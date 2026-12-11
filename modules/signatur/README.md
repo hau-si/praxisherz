@@ -14,7 +14,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was es kann
 
-- **Vorgang anlegen:** Patient (aus T2med oder per Namen), Dokument wählen, an das Pad am Arbeitsplatz senden; die Live-Ansicht zeigt, was der Patient gerade sieht.
+- **Vorgang anlegen:** Patient aus T2med – oder ohne Aufruf oben im Telefonbuch des Moduls Telefon suchen (Name, Geburtsdatum, Patientennummer) bzw. von Hand eingeben; mit Patientennummer öffnet ein Klick die Akte, und bei eingeschalteter Ablage „ohne Akte“ landet das PDF trotzdem in T2med. Dokument wählen, an das Pad am Arbeitsplatz senden; die Live-Ansicht zeigt, was der Patient gerade sieht.
   Dokumente lassen sich vor und nach der Unterschrift drucken.
 - **Vorgänge:** links die Liste mit Reitern, Suche und Filtern; abgeschlossene Vorgänge archivieren, abgebrochene löschen. Rückfragen (z. B. vor dem Löschen) erscheinen direkt am Knopf.
 - **Editor:** Dokumente aus Bausteinen – Text mit Platzhaltern (`{{patient}}`, `{{geburtsdatum}}`, `{{leistungen}}` …), Patientendaten, Ankreuzfeld,

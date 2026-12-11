@@ -40,19 +40,14 @@ if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
 
 try {
     $k = sg_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
+    if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     $darfVorgang = $k->recht('vorgaenge');
     $darfVorlage = $k->recht('vorlagen');
     if (!$darfVorgang && !$darfVorlage) $k->verweigern();
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
-        exit;
-    }
     if ($rel === '/hinweise') {
         // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
         header('Content-Type: application/json; charset=utf-8');
@@ -61,12 +56,26 @@ try {
         echo json_encode(['hinweise' => $darfVorgang ? Seite::hinweise(sg_basis()) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
+    if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
+        // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (KienzleUebergabe der Basis, mit T2med-Zugang).
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$darfVorgang || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
+        try {
+            if ($rel === '/patient-uebergabe') { echo json_encode(['code' => KienzleSignatur\Start::uebergeben((string)($_POST['ziel'] ?? ''), (string)($_POST['kontext'] ?? ''))]); exit; }
+            $_POST['code'] = KienzleSignatur\Start::ausUebergabe((string)($_POST['von'] ?? ''), (string)($_POST['code'] ?? ''), sg_fhir(), (string)($_SERVER['HTTP_HOST'] ?? ''));
+            $rel = '/start-einloesen';
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            http_response_code(409); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); exit;
+        }
+    }
     if ($rel === '/start-einloesen') {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$darfVorgang || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
         $z = Start::einloesen((string)($_POST['code'] ?? ''));
         if (!$z) { http_response_code(410); echo '{"error":"Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen."}'; exit; }
+        if (isset($z['fehler'])) { http_response_code(502); echo json_encode(['error' => $z['fehler']], JSON_UNESCAPED_UNICODE); exit; }
         echo json_encode($z, JSON_UNESCAPED_UNICODE);
         exit;
     }

@@ -20,8 +20,8 @@ final class Ansicht {
     public static ?array $google = null;
     public static ?array $googleVerbindung = null;
     public static bool $googleWartet = false;
+    public static int $googleWartetSeit = 0;
     private const TAG = ['vertretung' => 'hp-vert', 'impfstoff' => 'hp-impf', 'oeffnungszeiten' => 'hp-zeit', 'frei' => ''];
-    private const SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
 
     private static function h(string $s): string { return hp_h($s); }
 
@@ -52,8 +52,8 @@ final class Ansicht {
             return '<a class="button ' . ($an ? 'primary' : 'secondary') . ' mit-icon" href="' . self::h(self::u($ziel)) . '"' . ($an ? ' aria-current="page"' : '') . '>' . self::symbol($sym) . self::h($text) . '</a>';
         };
         $o = '<header class="seitenkopf hp-kopf"><div><p class="eyebrow">Homepage</p><h1>' . self::h($titel) . '</h1></div><nav class="start-tools hp-werkzeuge" aria-label="Homepage">' . $extra
-            . $link('/', 'Mitteilungen', 'start', 'liste') . $link('/oeffnungszeiten', 'Öffnungszeiten', 'oeffnungszeiten', 'uhr');
-        if (self::$r['admin']) $o .= $link('/einrichtung', 'Einrichtung', 'einrichtung', 'einrichtung');
+            . $link('/', 'Mitteilungen', 'start', 'start') . $link('/oeffnungszeiten', 'Öffnungszeiten', 'oeffnungszeiten', 'uhr');
+        if (self::$r['admin']) $o .= $link('/einrichtung', 'Einstellungen', 'einrichtung', 'einrichtung');
         return $o . '</nav></header>';
     }
 
@@ -68,7 +68,7 @@ final class Ansicht {
     private static function status(bool $verweis = true): string {
         if (!Homepage::eingerichtet()) {
             return '<p class="hp-status"><span class="tag warn">Homepage noch nicht verbunden</span> '
-                . (!$verweis ? '' : (self::$r['admin'] ? '<a href="' . self::h(self::u('/einrichtung')) . '">Jetzt einrichten</a>' : '<span class="muted">Bitte den Admin fragen (Homepage → Einrichtung).</span>')) . '</p>';
+                . (!$verweis ? '' : (self::$r['admin'] ? '<a href="' . self::h(self::u('/einrichtung')) . '">Jetzt einrichten</a>' : '<span class="muted">Bitte den Admin fragen (Homepage → Einstellungen).</span>')) . '</p>';
         }
         $s = Homepage::stand();
         $o = '<div class="hp-status">';
@@ -90,16 +90,16 @@ final class Ansicht {
             if (Mitteilungen::zustand($m) === 'aktiv') $jetzt[] = $m; else $rest[] = $m;
         }
         $neuOffen = self::$r['mitteilungen'] && (!empty($get['neu']) || !$alle);
-        $o = '<div class="hp">' . self::seitenkopf('start', 'Mitteilungen', self::$r['mitteilungen'] ? '<a class="button primary" href="' . self::h(self::u('/', ['neu' => 1])) . '#neu" data-neu>+ Neue Mitteilung</a>' : '')
+        $o = '<div class="hp">' . self::seitenkopf('start', 'Mitteilungen')
             . $meldung . self::status() . '<div class="hp-zwei"><div class="hp-links">';
         if (self::$r['mitteilungen']) {
             $o .= '<details class="card hp-neu" id="neu"' . ($neuOffen ? ' open' : '') . '><summary><h2>Neue Mitteilung</h2></summary>' . self::formular(null) . '</details>';
         }
         $o .= '<section class="card"><h2>Jetzt auf der Homepage</h2>';
-        if (!$jetzt) $o .= '<p class="muted">Gerade erscheint keine Mitteilung auf der Homepage.</p>';
+        if (!$jetzt) $o .= '<p class="leerstand">Gerade erscheint keine Mitteilung auf der Homepage.</p>';
         foreach ($jetzt as $m) $o .= self::zeile($m, (int)($get['id'] ?? 0));
         $o .= '</section><section class="card"><h2>Geplant und ausgeschaltet</h2>';
-        if (!$rest) $o .= '<p class="muted">Keine.</p>';
+        if (!$rest) $o .= '<p class="leerstand">Keine geplanten oder ausgeschalteten Mitteilungen.</p>';
         foreach ($rest as $m) $o .= self::zeile($m, (int)($get['id'] ?? 0));
         $o .= '</section>' . self::automatisch() . '</div>';
         $datum = is_string($get['datum'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $get['datum']) ? $get['datum'] : Mitteilungen::heute();
@@ -169,8 +169,8 @@ final class Ansicht {
             $fid = 'hp-s-' . $m['id'];
             $o .= '<form id="' . $fid . '" method="post" hidden>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="schalten"><input type="hidden" name="id" value="' . $m['id'] . '">'
                 . '<input type="hidden" name="an" value="' . ($m['aktiv'] ? '0' : '1') . '"></form>';
-            $schalter = '<button class="hp-schalter' . ($m['aktiv'] ? ' an' : '') . '" form="' . $fid . '" role="switch" aria-checked="' . ($m['aktiv'] ? 'true' : 'false') . '" title="'
-                . ($m['aktiv'] ? 'Ausschalten' : 'Einschalten') . '"><span class="hp-unsichtbar">' . ($m['aktiv'] ? 'Ausschalten' : 'Einschalten') . '</span></button>';
+            $schalter = '<button class="schalter' . ($m['aktiv'] ? ' an' : '') . '" form="' . $fid . '" role="switch" aria-checked="' . ($m['aktiv'] ? 'true' : 'false') . '" title="'
+                . ($m['aktiv'] ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . ($m['aktiv'] ? 'Ausschalten' : 'Einschalten') . '"></button>';
         }
         $o .= '<details class="fold hp-zeile" id="m' . $m['id'] . '" data-id="' . $m['id'] . '"' . ($offen === $m['id'] ? ' open' : '') . '><summary>' . $schalter
             . '<span class="hp-punkt hp-f-' . Mitteilungen::farbe($m) . '">' . Mitteilungen::svg(Mitteilungen::symbol($m)) . '</span>'
@@ -290,19 +290,24 @@ final class Ansicht {
         $st = self::$google ?? ['zeit' => 0, 'ok' => true, 'meldung' => '', 'beitraege' => []];
         if (!$st['ok'] && $st['meldung'] !== '') $o .= '<p class="error">Google: ' . self::h((string)$st['meldung']) . '</p>';
         if (!$e['aktiv']) return $o . '</section>';
+        $haengt = self::$googleWartetSeit > Google::WARTEN_LANG;
+        if ($haengt) $o .= '<p class="error">Die Übertragung wartet seit ' . (int)round(self::$googleWartetSeit / 60) . ' Minuten: Die Basis hat den Auftrag nicht abgeholt. '
+            . 'Bitte unter <a href="/verwaltung/updates">Einrichtung → Updates</a> die Basis aktualisieren (ab 0.22.0-beta.268 sieht sie jede Minute nach; ältere nur alle 30 Minuten). '
+            . 'Bleibt die Meldung danach stehen, den Server einmal neu starten (Einrichtung → Server → Neustart).</p>';
         $o .= '<h3>Gerade bei Google</h3>';
         if (!$beitraege) $o .= '<p class="muted leerstand">Heute ist keine passende Mitteilung aktiv.</p>';
         else {
             $o .= '<ul class="hp-gliste">';
             foreach ($beitraege as $b) {
                 $x = $st['beitraege'][$b['schluessel']] ?? null;
-                [$stufe, $text] = is_array($x) ? (Google::STATUS[$x['status'] ?? ''] ?? ['warn', 'in Prüfung']) : ['', 'wird übertragen'];
+                [$stufe, $text] = is_array($x) ? (Google::STATUS[$x['status'] ?? ''] ?? ['warn', 'in Prüfung'])
+                    : ($haengt || (!self::$googleWartet && !$st['ok']) ? ['err', 'nicht übertragen'] : ['', 'wird übertragen']);
                 $o .= '<li><b>' . self::h($b['titel']) . '</b> <span class="tag ' . $stufe . '">' . self::h($text) . '</span>'
                     . (is_array($x) && ($x['meldung'] ?? '') !== '' ? ' <span class="muted hp-klein">' . self::h((string)$x['meldung']) . '</span>' : '') . '</li>';
             }
             $o .= '</ul>';
         }
-        $o .= '<p class="muted hp-klein">' . (self::$googleWartet ? 'Wird gerade an Google übertragen … ' : '')
+        $o .= '<p class="muted hp-klein">' . (self::$googleWartet && !$haengt ? 'Wird gerade an Google übertragen (dauert bis zu zwei Minuten) … ' : '')
             . ($st['zeit'] > 0 ? 'Zuletzt abgeglichen: ' . self::h(date('d.m.Y, H:i', (int)$st['zeit'])) . ' Uhr. ' : '')
             . 'Google prüft neue Beiträge; „in Prüfung“ wird meist nach einigen Minuten zu „sichtbar“. Beiträge enthalten nur den Text der Mitteilung.</p>';
         return $o . '</section>';
@@ -311,7 +316,7 @@ final class Ansicht {
     public static function einrichtung(string $meldung, array $google = []): string {
         $url = Homepage::adresse();
         $hatSchluessel = Speicher::wert('schluessel') !== '';
-        $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einrichtung') . $meldung . self::status(false);
+        $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einstellungen') . $meldung . self::status(false);
         $o .= '<div data-einst><section class="card"><h2>Verbindung zur Homepage</h2>'
             . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" autocomplete="off">' . self::csrfFeld()
             . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url) . '" placeholder="https://www.praxis-beispiel.example.org" required>'

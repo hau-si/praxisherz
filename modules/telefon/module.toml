@@ -5,8 +5,8 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.81"
-core_api = "4"
+version = "0.1.0-beta.93"
+core_api = "6"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
 [system]
@@ -77,6 +77,11 @@ label = "Telefon: per Klick wählen und zurückrufen (eigenes Telefon klingelt z
 mfa = true
 
 [[rights]]
+id = "warteschlange"
+label = "Telefon: eigenes Telefon (am Arbeitsplatz) an der Warteschlange an- und abmelden"
+mfa = true
+
+[[rights]]
 id = "rufgruppen"
 label = "Telefon: Telefone in den Rufgruppen Normal und ROT an- und abmelden"
 mfa = true
@@ -122,9 +127,30 @@ purpose = "Telefonverzeichnis (Patienten mit Telefonnummern) aus T2med laden"
 required = false
 
 [[connections]]
+id = "t2med_geraet"
+purpose = "Akteneintrag zu einem Anliegen ohne Aufruf aus der Akte (Einstellung, nur nach Freigabe durch T2med)"
+required = false
+
+[[connections]]
 id = "nachrichten"
 purpose = "SMS an Anrufer aus den Vorgängen und an Patienten aus T2med (z. B. „Ihr Rezept liegt bereit“)"
 required = false
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "sono"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "signatur"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "kasse"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 [[exchange]]
 module = "fax"

@@ -327,7 +327,7 @@ install -m 0644 "$vorlagen/kienzle-zertifikat.service" "$vorlagen/kienzle-zertif
   "$vorlagen/kienzle-verbindungen.path" "$vorlagen/kienzle-verbindungen-anwenden.service" "$vorlagen/kienzle-ablage.service" "$vorlagen/kienzle-ablage.timer" "$vorlagen/kienzle-ablage-lauschen.service" "$vorlagen/kienzle-ablage-lauschen.timer" \
   "$vorlagen/kienzle-nachrichten.service" "$vorlagen/kienzle-nachrichten.timer" \
   "$vorlagen/kienzle-t2med-geraet.service" "$vorlagen/kienzle-t2med-geraet.timer" \
-  "$vorlagen/kienzle-google-beitraege.path" "$vorlagen/kienzle-google-beitraege.service" "$vorlagen/kienzle-google-beitraege-auffrischen.service" "$vorlagen/kienzle-google-beitraege-auffrischen.timer" \
+  "$vorlagen/kienzle-google-beitraege.timer" "$vorlagen/kienzle-google-beitraege.service" "$vorlagen/kienzle-google-beitraege-auffrischen.service" "$vorlagen/kienzle-google-beitraege-auffrischen.timer" \
   "$vorlagen/kienzle-sicherung.path" "$vorlagen/kienzle-sicherung-anwenden.service" "$vorlagen/kienzle-sicherung.service" "$vorlagen/kienzle-sicherung.timer" \
   "$vorlagen/kienzle-ueberblick.path" "$vorlagen/kienzle-ueberblick.service" "$vorlagen/kienzle-ueberblick.timer" \
   "$vorlagen/kienzle-drucker.path" "$vorlagen/kienzle-drucker-anwenden.service" "$vorlagen/kienzle-drucker.timer" \
@@ -347,13 +347,20 @@ KIENZLE_NGINX_RELOAD="" /opt/kienzle/core/current/bin/kienzle-web module || KIEN
 /opt/kienzle/core/current/bin/kienzle-verbindungen verteilen
 # Stand der Lizenz für das Webinterface ablegen (ohne Lizenzserver: „nicht eingerichtet“). Ein Fehler hält die Installation nicht auf.
 /opt/kienzle/core/current/bin/kienzle-lizenz pruefen || true
+# Bestätigte Firewall um neue feste Ports der Basis ergänzen (z. B. 8444 für den Agent); Netze und Wahl bleiben gleich.
+if [ -z "$nosystemd" ]; then
+  /opt/kienzle/core/current/bin/kienzle-firewall nachziehen || echo "Firewall konnte nicht angepasst werden – bitte unter Einrichtung → Sicherheit → Firewall neu laden."
+fi
 if [ -z "$nosystemd" ]; then
   systemctl daemon-reload
   # Der php-fpm-Dienst der Distribution (Pool www-data) wird nicht gebraucht.
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now kienzle-core-php.service kienzle-zertifikat.timer kienzle-firewall.path
   systemctl enable kienzle-firewall.service kienzle-update-start.service
-  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer kienzle-t2med-geraet.timer kienzle-module-auto.timer kienzle-aushang.timer kienzle-google-beitraege.path kienzle-google-beitraege-auffrischen.timer
+  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer kienzle-t2med-geraet.timer kienzle-module-auto.timer kienzle-aushang.timer kienzle-google-beitraege.timer kienzle-google-beitraege-auffrischen.timer
+  # Die frühere Pfad-Einheit der Google-Beiträge bemerkte Aufträge in den Unterordnern der Module nicht; jetzt sieht ein Zeitgeber jede Minute nach.
+  systemctl disable --now kienzle-google-beitraege.path >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/kienzle-google-beitraege.path
   # Die Pfad-Einheit der Verbindungen achtet seit Basis 0.22 auf ein Muster (je Auftrag eine Datei): eine laufende Einheit übernimmt das erst nach einem Neustart.
   systemctl try-restart kienzle-verbindungen.path || true
   # Druckserver: CUPS und smbd; nmbd (NetBIOS) und der AD-Dienst werden nicht gebraucht.

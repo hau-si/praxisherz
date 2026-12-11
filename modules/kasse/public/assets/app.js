@@ -20,7 +20,7 @@
   const euroFormat = new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'});
   const euro = cent => euroFormat.format(cent / 100);
   const datumDE = iso => iso.split('-').reverse().join('.');
-  const zeitDE = sekunden => new Date(sekunden * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'});
+  const zeitDE = sekunden => new Date(sekunden * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
   const komma = text => String(text).replace('.', ',');
   const kommaBetrag = cent => komma((cent / 100).toFixed(2));
   const neueId = () => crypto.randomUUID();
@@ -39,8 +39,9 @@
     teilen: null, empfaenger: null, mailAnfrage: null,
     bonFuer: null,               // Zahlung, zu der die Druckmeldung gehört
     quittung: {},                // Zahlung → Hinweis zur Quittung
-    ablageVersucht: new Set(), druckVersucht: new Set(), druckBeruehrt: false,
+    ablageVersucht: new Set(), druckVersucht: new Set(),
     rechnungen: {gesehen: null, spaeter: new Set(), stempel: '', zahlart: new Map()},
+    freiGefuellt: false,         // freie Eingabe einmal mit dem Patienten des Tabs (Telefonbuch/von Hand) vorbelegt
   };
 
   // ---- Meldung, Server, Sperre während eines Vorgangs ---------------------------------------------------------------------
@@ -240,14 +241,44 @@
     let anfrage = null;
     try { anfrage = JSON.parse(sessionStorage.getItem(schluessel) || 'null'); } catch { anfrage = null; }
     const passt = anfrage && anfrage.invoice_id === rechnung.id && (anfrage.method || 'card') === art;
-    if (!passt) anfrage = {invoice_id: rechnung.id, method: art, request_id: neueId(), ...druckWahl()};
+    if (!passt) anfrage = {invoice_id: rechnung.id, method: art, request_id: neueId()};
     sessionStorage.setItem(schluessel, JSON.stringify(anfrage));
     return [schluessel, anfrage];
   }
 
-  /** Vermerke unter einer Rechnung: gedruckt, per Post gesendet (oder unklar). */
+  /**
+   * Druck-Symbol an der Rechnung (Entwurf A): druckt das Original sofort am Praxisdrucker, damit der Patient die Rechnung schon vor dem
+   * Bezahlen in der Hand hat; daneben steht dann „gedruckt HH:MM“. Nach der Zahlung druckt die Kasse sie nicht noch einmal.
+   */
+  const vorabMoeglich = rechnung => !!(Z.stand.print?.office && rechnung.letter?.postable);
+  function vorabDruck(rechnung) {
+    const box = knoten('div', '', 'vorab-druck');
+    const knopf = knoten('button', '', 'ib' + (rechnung.printed_at ? ' an' : ''));
+    knopf.type = 'button';
+    const titel = rechnung.printed_at ? 'Rechnung noch einmal drucken' : 'Rechnung jetzt drucken (vor dem Bezahlen)';
+    knopf.title = titel;
+    knopf.setAttribute('aria-label', titel);
+    knopf.append(symbol('drucken'));
+    box.append(knopf);
+    if (rechnung.printed_at) {
+      const marke = knoten('span', ' gedruckt ' + new Date(rechnung.printed_at * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}), 'tag ok');
+      marke.prepend(symbol('haken'));
+      box.append(marke);
+    }
+    knopf.onclick = () => sperrend(async () => {
+      knopf.setAttribute('aria-busy', 'true');
+      try {
+        const antwort = await api('rechnung_vorab', {invoice_id: rechnung.id, nochmal: !!rechnung.printed_at});
+        if (antwort.message) meldung(antwort.message, true);
+      } finally { knopf.removeAttribute('aria-busy'); }
+      await laden();
+    });
+    return box;
+  }
+
+  /** Vermerke unter einer Rechnung: per E-Mail oder per Post gesendet (oder unklar); „gedruckt“ steht sonst am Druck-Symbol. */
   function rechnungsVermerke(zeile, rechnung) {
-    if (rechnung.printed_at) zeile.append(knoten('p', 'Rechnung gedruckt am ' + zeitDE(rechnung.printed_at), 'muted invoice-letter-note'));
+    if (rechnung.printed_at && !vorabMoeglich(rechnung)) zeile.append(knoten('p', 'Rechnung gedruckt am ' + zeitDE(rechnung.printed_at), 'muted invoice-letter-note'));
     const mail = rechnung.mail || {};
     if (mail.status) {
       const wann = mail.sent_at ? zeitDE(mail.sent_at) : '';
@@ -282,6 +313,7 @@
     if (neu) karte.classList.add('invoice-new');
     const zeile = knoten('div', '', 'invoice-line');
     zeile.append(knoten('span', `Rechnung ${rechnung.number} vom ${datumDE(rechnung.invoice_date)}${neu ? ' – neu' : ''}`), knoten('strong', betrag));
+    if (vorabMoeglich(rechnung)) zeile.append(vorabDruck(rechnung));
 
     const bezahlen = art => () => sperrend(async () => {
       const [schluessel, anfrage] = rechnungsAnfrage(rechnung, art);
@@ -380,7 +412,7 @@
     const gemerkt = Z.rechnungen.zahlart.get(rechnung.id);
     // Hinterlegter Versandweg des Patienten (Entwurf A): seine Schaltfläche ist grün markiert und vorgewählt, solange noch nichts verschickt ist.
     const wunsch = !wahl.gespeichert ? '' : wahl.weg === 'mail' && mailMoeglich && rechnung.mail?.status !== 'sent' ? 'mail' : wahl.weg === 'post' && postMoeglich && !brief.locked ? 'post' : '';
-    const vorwahl = arten.some(([wert]) => wert === gemerkt) ? gemerkt : wunsch || 'card';
+    const vorwahl = arten.some(([wert]) => wert === gemerkt) ? gemerkt : wunsch || (st.ablauf?.zahlart === 'cash' ? 'cash' : 'card');
     const chips = knoten('div', '', 'pay-method');
     chips.setAttribute('role', 'radiogroup');
     chips.setAttribute('aria-label', 'Zahlungsart');
@@ -464,19 +496,24 @@
 
   // Neue gedruckte Rechnungen erscheinen ohne Neuladen, solange keine Zahlungskarte offen ist. Neu gezeichnet wird nur bei
   // echten Änderungen, sonst verlöre eine gerade gewählte Zahlart (und der Fokus) ihren Platz.
+  // true = abgeglichen (oder nichts zu tun), false = gerade nicht möglich (Zahlungskarte offen, beschäftigt, Fehler)
   const rechnungenAbgleichen = async () => {
-    if (Z.beschaeftigt || document.hidden || !feld('payment').hidden || !Z.stand?.patient) return;
+    if (!Z.stand?.patient) return true;
+    if (Z.beschaeftigt || document.hidden || !feld('payment').hidden) return false;
     try {
       const frisch = await api('state', {}, true);
-      if (rechnungsStempel(frisch.invoices) === Z.rechnungen.stempel) return;
+      if (rechnungsStempel(frisch.invoices) === Z.rechnungen.stempel) return true;
       Z.stand.invoices = frisch.invoices;
       rechnungenZeigen();
-    } catch { /* beim nächsten Mal */ }
+      return true;
+    } catch { return false; }
   };
   setInterval(rechnungenAbgleichen, WARTEN_RECHNUNGEN);
-  // Klingel: Eine gerade gedruckte Rechnung erscheint nach höchstens etwa 2 s (der Wert kommt ohne Datenbank).
+  // Klingel: Eine gerade gedruckte Rechnung erscheint nach höchstens etwa 2 s (der Wert kommt ohne Datenbank). In der Startseite fragt
+  // nur die Startseite und meldet eine Änderung mit „ks-klingel“ (sonst fragten beide alle 2 s); verpasst = nachholen, ohne Anfrage.
   let klingel = null;
-  setInterval(async () => {
+  if (EINGEBETTET) setInterval(async () => { if (Z.klingelOffen && await rechnungenAbgleichen()) Z.klingelOffen = false; }, WARTEN_KLINGEL);
+  else setInterval(async () => {
     if (document.hidden || !Z.stand?.patient) return;
     try {
       const antwort = await fetch(BASIS + 'eingang-stand', {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}});
@@ -528,10 +565,26 @@
       rechnungen: (AUS_EINGANG || ausT2med) ? offen : 0, tab: document.body.dataset.tab || 'rechnung', versand: versandMarke(st),
     }, location.origin);
   }
+  // Freie Eingabe: Patient, der oben aus dem Telefonbuch oder von Hand gewählt ist (Praxisherz.patientWahl, sessionStorage „ph-patient“ des Tabs),
+  // trägt Name und Geburtsdatum für Beleg und Rechnung ein. „ersetzen“ = auf Wunsch von oben (auch leeren); sonst nur leere Felder füllen.
+  function freiPatient(d, ersetzen) {
+    if (!Z.stand || !Z.stand.manual) return;
+    const name = String(d.name || '').slice(0, 80), geb = /^\d{4}-\d{2}-\d{2}$/.test(d.geburt || '') ? d.geburt : '';
+    if (ersetzen || !feld('free-name').value) feld('free-name').value = name;
+    if (ersetzen || !feld('free-birth').value) feld('free-birth').value = geb;
+  }
+  function freiPatientAusTab() {
+    try {
+      const p = JSON.parse(sessionStorage.getItem('ph-patient') || 'null');
+      if (p && p.quelle) freiPatient({name: p.name, geburt: p.geburtsdatum}, false);
+    } catch { /* ohne sessionStorage */ }
+  }
   window.addEventListener('message', ereignis => {
     const d = ereignis.data;
     if (ereignis.origin !== location.origin || !d) return;
     if (d.typ === 'ks-versand-neu') { laden().catch(() => {}); return; }   // Versandweg wurde oben in der Patientenkarte geändert
+    if (d.typ === 'ks-frei-patient') { freiPatient(d, true); return; }      // Patient oben aus dem Telefonbuch/von Hand gewählt oder entfernt
+    if (d.typ === 'ks-klingel') { rechnungenAbgleichen().then(ok => { Z.klingelOffen = !ok; }); return; }   // neue Rechnung im Eingang (Startseite)
     if (d.typ !== 'ks-tab') return;
     reiterSetzen(d.tab);
     if (document.body.dataset.tab === 'igel') feld('service-search').focus();
@@ -622,7 +675,12 @@
   /** Zeile in „Leistungen verwalten“ mit Bearbeiten und Löschen. */
   function verwaltungsZeile(text, bearbeiten, loeschen) {
     const zeile = knoten('div', '', 'manage-row');
-    const stift = knoten('button', 'Bearbeiten', 'text-button'), weg = knoten('button', 'Löschen', 'text-button danger');
+    // Runde Symbolknöpfe wie überall (Knöpfe A); die Rückfrage beim Löschen bleibt ksRueckfrage, weil die eingebettete Ansicht core.js nicht lädt.
+    const stift = knoten('button', '', 'ib'), weg = knoten('button', '', 'ib rot');
+    stift.type = weg.type = 'button';
+    stift.title = 'Bearbeiten'; weg.title = 'Löschen';
+    stift.setAttribute('aria-label', 'Bearbeiten'); weg.setAttribute('aria-label', 'Löschen');
+    stift.append(symbol('bearbeiten')); weg.append(symbol('loeschen'));
     stift.onclick = bearbeiten;
     weg.onclick = () => sperrend(() => loeschen(zeile, weg));
     zeile.append(knoten('span', text), stift, weg);
@@ -870,7 +928,78 @@
   // ---- Zahlungskarte -----------------------------------------------------------------------------------------------------------
 
   const KARTEN_KNOEPFE = ['document', 'receipt', 'receipt-mail', 'receipt-print', 'receipt-share', 'retry', 'discard', 'cancel', 'nicht-bezahlt', 'mock-controls',
-    'mock-fhir-label', 'transfer-box', 'confirm-transfer', 'switch-cash', 'switch-transfer', 'switch-later'];
+    'mock-fhir-label', 'transfer-box', 'confirm-transfer', 'switch-cash', 'switch-transfer', 'switch-later', 'naechste'];
+
+  /** Überschrift nach der Zahlung (Entwurf A): „Bezahlt · 75,88 € mit Karte“. */
+  const bezahltTitel = z => 'Bezahlt · ' + euro(z.amount_cents) + ({cash: ' bar', transfer: ' per Überweisung'}[z.method] || ' mit Karte');
+
+  /**
+   * Liste nach der Zahlung (Entwurf A): was erledigt ist – Rechnung gedruckt (auch „schon vor der Zahlung, nicht erneut“),
+   * Beleg von selbst gedruckt, Eintrag in der T2med-Akte. Nur Zustände, keine Patientendaten.
+   */
+  function fertigListe(z) {
+    const st = Z.stand, zeilen = [];
+    const zeile = (stufe, text, unter = '') => {
+      const li = knoten('li', '', 'fl-' + stufe), zeichen = knoten('span', '', 'fl-i'), inhalt = knoten('div');
+      zeichen.append(symbol({ok: 'haken', err: 'schliessen'}[stufe] || 'uhr'));
+      inhalt.append(knoten('div', text));
+      if (unter) inhalt.append(knoten('div', unter, 'muted small'));
+      li.append(zeichen, inhalt);
+      zeilen.push(li);
+    };
+    const d = z.invoice_print;
+    if (d?.status === 'done' && d.vorher) zeile('ok', 'Rechnung gedruckt', d.info.replace(/^Schon vor der Zahlung gedruckt um/, 'schon vor der Zahlung um') + ' – nicht erneut gedruckt');
+    else if (d?.status === 'done') zeile('ok', 'Rechnung gedruckt', d.info);
+    else if (d?.status === 'simulated') zeile('ok', 'Rechnung aufbereitet (Testmodus, nichts gedruckt)', d.info);
+    else if (d?.status === 'failed') zeile('err', 'Rechnung nicht gedruckt', d.error);
+    else if (d) zeile('warte', 'Rechnung wird gedruckt …', d.label);
+    const b = z.beleg_auto, belegName = z.method === 'card' ? 'Kartenbeleg' : 'Quittung';
+    if (b === 'submitted') zeile('ok', belegName + ' gedruckt', 'Bondrucker');
+    else if (b === 'simulated') zeile('ok', belegName + ' im Testmodus nachgestellt (nichts gedruckt)');
+    else if (b === 'unknown') zeile('err', belegName + ': Druck nicht bestätigt', 'Drucker prüfen, bevor erneut gedruckt wird.');
+    else if (b) zeile('warte', belegName + ' wird gedruckt …');
+    if (!st.manual && (!st.ohne_akte || st.akte_ohne_aufruf)) {
+      if (z.doc_status === 'written') zeile('ok', st.fhir_mock ? 'Testdokumentation gespeichert (nichts in T2med geschrieben)' : 'In der T2med-Akte dokumentiert');
+      else zeile('warte', 'Noch nicht in der T2med-Akte', st.auto_dokument ? 'wird eingetragen …' : 'mit „' + feld('document').textContent + '“');
+    }
+    feld('fertig-liste').replaceChildren(...zeilen);
+    feld('fertig-liste').hidden = zeilen.length === 0;
+  }
+
+  /**
+   * Einstellung „Nach der Zahlung“ (ablauf.weiter): Ist der Vorgang abgeschlossen, geht die eingebettete Kasse nach 15 s (bzw. 3 s bei
+   * „gleich“) von selbst zur nächsten offenen Rechnung – wie ein Klick auf den Knopf. „Hier bleiben“ oder ein anderer Knopf hält das an.
+   */
+  function weiterPlanen(z) {
+    const art = Z.stand.ablauf?.weiter || 'stehen', hinweis = feld('weiter-hinweis');
+    const fertig = EINGEBETTET && z.doc_status === 'written' && !feld('naechste').hidden;
+    if (!fertig || art === 'stehen' || Z.weiterGestoppt === z.id) {
+      if (Z.weiterFuer !== z.id || !fertig || Z.weiterGestoppt === z.id) { clearInterval(Z.weiterUhr); hinweis.hidden = true; Z.weiterFuer = null; }
+      return;
+    }
+    if (Z.weiterFuer === z.id) return;
+    Z.weiterFuer = z.id;
+    let rest = art === 'sofort' ? 3 : 15;
+    const zeigen = () => { feld('weiter-text').textContent = `Geht in ${rest} s von selbst weiter`; };
+    zeigen();
+    hinweis.hidden = false;
+    clearInterval(Z.weiterUhr);
+    Z.weiterUhr = setInterval(() => {
+      if (Z.stand.payment?.id !== z.id || feld('payment').hidden) { clearInterval(Z.weiterUhr); hinweis.hidden = true; Z.weiterFuer = null; return; }
+      rest -= 1;
+      if (rest > 0) { zeigen(); return; }
+      clearInterval(Z.weiterUhr);
+      hinweis.hidden = true;
+      feld('naechste').click();
+    }, 1000);
+  }
+  const weiterStoppen = () => { if (Z.weiterFuer) Z.weiterGestoppt = Z.weiterFuer; clearInterval(Z.weiterUhr); feld('weiter-hinweis').hidden = true; };
+  feld('weiter-stopp').onclick = weiterStoppen;
+  feld('naechste').after(feld('weiter-hinweis'));   // Hinweis direkt unter dem Knopf „Nächste offene Rechnung“
+  feld('payment').addEventListener('click', ereignis => {
+    const knopf = ereignis.target.closest('button');
+    if (knopf && knopf.id !== 'naechste' && knopf.id !== 'weiter-stopp') weiterStoppen();
+  });
 
   /** Titel, Text und Zeichen der Zahlungskarte; blendet nebenbei die passenden Knöpfe ein. */
   function kartenInhalt(z) {
@@ -881,8 +1010,10 @@
         : st.akte_ohne_aufruf ? 'Die Zahlung wurde ohne Aufruf aus der Akte in T2med dokumentiert. Dieses Fenster kann geschlossen werden.'
         : st.ohne_akte ? 'Die Zahlung ist abgeschlossen. In T2med wurde nichts dokumentiert.'
         : st.fhir_mock ? 'Testdokumentation gespeichert. Es wurde nichts in t2med geschrieben. Dieses Fenster kann geschlossen werden.'
-          : 'Die Zahlung wurde in t2med dokumentiert. Dieses Fenster kann geschlossen werden.';
-      return ['Vorgang abgeschlossen', text, '✓'];
+          : EINGEBETTET ? '' : 'Die Zahlung wurde in t2med dokumentiert. Dieses Fenster kann geschlossen werden.';
+      // In der Startseite: gleich weiter zur nächsten offenen Rechnung (ein Klick statt in der Liste suchen)
+      if (EINGEBETTET) zeigen('naechste');
+      return [bezahltTitel(z), text, '✓'];
     }
     if (z.payment_status === 'successful') {
       const unklar = z.doc_status === 'unknown' || z.doc_status === 'writing';
@@ -890,8 +1021,7 @@
       feld('document').textContent = unklar ? 'Akte geprüft – erneut schreiben' : st.akte_ohne_aufruf ? 'Abschließen und in T2med eintragen' : st.manual || st.ohne_akte ? 'Vorgang abschließen' : 'Dokumentation in der Akte';
       feld('mock-fhir-label').hidden = !st.mock;
       feld('mock-fhir-fail').checked = st.mock_document_fail;
-      const titel = {cash: 'Barzahlung erfasst', transfer: 'Überweisung bestätigt'}[z.method] || 'Zahlung erfolgreich';
-      return [titel, st.manual ? 'Mit „Vorgang abschließen“ ist die manuelle Zahlung erledigt. In T2med wird nichts dokumentiert.'
+      return [bezahltTitel(z), st.manual ? 'Mit „Vorgang abschließen“ ist die manuelle Zahlung erledigt. In T2med wird nichts dokumentiert.'
         : st.akte_ohne_aufruf ? 'Mit „Abschließen und in T2med eintragen“ kommt die Zahlung ohne Aufruf aus der Akte in T2med (nur wenn Name und Geburtsdatum dort eindeutig passen).'
         : st.ohne_akte ? 'Mit „Vorgang abschließen“ ist die Zahlung erledigt. In T2med wird nichts dokumentiert.'
         : 'Mit „Dokumentation in der Akte“ wird die Zahlung in t2med dokumentiert und der Vorgang abgeschlossen.', '✓'];
@@ -950,10 +1080,15 @@
     if (!druck.hidden && offen) druck.textContent = 'Überweisungsdaten drucken';
     if (!druck.hidden && quittung) druck.textContent = 'Quittung drucken';
     if (z.quittung_message) Z.quittung[z.id] = z.quittung_message;
-    if (quittung && Z.quittung[z.id] && Z.bonFuer !== z.id) bonStand('Quittung: ' + Z.quittung[z.id]);
+    if (quittung && Z.quittung[z.id] && Z.bonFuer !== z.id && !z.beleg_auto) bonStand('Quittung: ' + Z.quittung[z.id]);
+    if (!druck.hidden && erfolgreich && ['submitted', 'simulated'].includes(z.beleg_auto) && Z.bonFuer !== z.id) druck.textContent = 'Beleg noch einmal drucken';
     if (erfolgreich) mailKnopfZeigen();
     ablageZeigen(z);
     rechnungsdruckZeigen(z);
+    // Nach der Zahlung (Entwurf A): grüne Karte, Betrag steht in der Überschrift, darunter die Liste des Erledigten.
+    feld('payment').classList.toggle('fertig', erfolgreich);
+    feld('payment-amount').hidden = erfolgreich;
+    if (erfolgreich) { fertigListe(z); feld('invoice-print-status').hidden = true; } else feld('fertig-liste').hidden = true;
     feld('payment-amount').textContent = euro(z.amount_cents);
     feld('payment-reference').textContent = z.t2med_invoice ? 'T2med-Rechnung ' + z.t2med_invoice : z.invoice_number ? 'Rechnungsnummer: ' + z.invoice_number : z.reference;
     Object.assign(feld('payment-error'), {textContent: z.error_message, hidden: !z.error_message});
@@ -962,6 +1097,23 @@
     feld('payment-description').textContent = text;
     if (zeichen === 'ueberweisung') feld('status-symbol').replaceChildren(symbol(zeichen, 'ico gross'));
     else feld('status-symbol').textContent = zeichen;
+    autoDokument(z);
+    weiterPlanen(z);
+  }
+
+  /**
+   * Einstellung „Nach der Bezahlung automatisch in T2med eintragen“ (fhir.auto_document): sobald die Zahlung erfolgreich ist, schreibt die
+   * Kasse den Eintrag selbst – wie ein Klick auf „Dokumentation in der Akte“. Je Zahlung nur ein Versuch; ungeklärte Schreibversuche und
+   * Fehler bleiben beim Knopf (dort mit Rückfrage), damit nichts doppelt in der Akte steht.
+   */
+  function autoDokument(z) {
+    const st = Z.stand;
+    if (!st.auto_dokument || !z || z.payment_status !== 'successful' || z.doc_status === 'written' || z.doc_status === 'unknown' || z.doc_status === 'writing') return;
+    if ((st.manual || st.ohne_akte) && !st.akte_ohne_aufruf) return;
+    Z.autoVersucht = Z.autoVersucht || new Set();
+    if (Z.autoVersucht.has(z.id) || feld('document').hidden) return;
+    Z.autoVersucht.add(z.id);
+    setTimeout(() => { if (!feld('document').hidden && Z.stand.payment?.id === z.id) feld('document').click(); }, 0);
   }
 
   function ueberweisungZeigen(z) {
@@ -977,7 +1129,7 @@
   async function zahlungAbfragen() {
     if (Z.beschaeftigt) { Z.zahlTimer = setTimeout(zahlungAbfragen, WARTEN_ZAHLUNG); return; }
     try {
-      Z.stand.payment = await api('status', {payment_id: Z.stand.payment.id});
+      Z.stand.payment = await api('status', {payment_id: Z.stand.payment.id}, true);
       zahlungZeigen();
     } catch (fehler) {
       meldung(fehler.message);
@@ -985,42 +1137,7 @@
     }
   }
 
-  // ---- Rechnungsdruck nach der Zahlung, Druckeinstellungen -----------------------------------------------------------------------
-
-  const druckWahl = () => (feld('print-box').hidden ? {} : {auto_print: feld('auto-print').checked});
-
-  function druckkastenZeigen() {
-    const d = Z.stand.print, kasten = feld('print-box');
-    kasten.hidden = !d || !(d.office || d.receipt);
-    if (kasten.hidden) return;
-    if (!Z.druckBeruehrt) feld('auto-print').checked = d.auto_print;
-    const ziele = [];
-    if (d.t2med_possible && (Z.stand.invoices || []).length) ziele.push('T2med-Rechnung → ' + d.office_label + (d.t2med_auto ? ' (immer, auch bei „Später“)' : ''));
-    if (d.app_possible) ziele.push('Rechnung aus der Leistungsauswahl → ' + (d.app_target === 'office' ? d.office_label : d.receipt_label));
-    if (ziele.length === 0) ziele.push(d.office ? 'T2med-Rechnungen → ' + d.office_label : 'Für App-Rechnungen Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.');
-    feld('print-targets').textContent = ziele.join(' · ');
-    feld('target-office').disabled = !d.office;
-    feld('target-receipt').disabled = !d.receipt;
-    feld('target-office-label').textContent = d.office ? d.office_label : 'Praxisdrucker (nicht eingerichtet)';
-    feld('target-receipt-label').textContent = d.receipt ? d.receipt_label : 'Bondrucker (nicht eingerichtet)';
-  }
-  feld('auto-print').onchange = () => { Z.druckBeruehrt = true; };
-  feld('print-settings-toggle').onclick = () => {
-    const bereich = feld('print-settings'), oeffnen = bereich.hidden;
-    bereich.hidden = !oeffnen;
-    feld('print-settings-toggle').setAttribute('aria-expanded', String(oeffnen));
-    if (!oeffnen) return;
-    feld('print-default').checked = Z.stand.print.auto_print;
-    feld('target-' + Z.stand.print.app_target).checked = true;
-  };
-  beiKlick('print-settings-save', async () => {
-    const ziel = document.querySelector('input[name="print-target"]:checked')?.value || Z.stand.print.app_target;
-    Z.stand.print = await api('print_settings', {auto_print: feld('print-default').checked, app_target: ziel});
-    Z.druckBeruehrt = false;
-    feld('print-settings').hidden = true;
-    druckkastenZeigen();
-    meldung('Druckeinstellungen gespeichert.');
-  });
+  // ---- Rechnungsdruck nach der Zahlung (Einstellung: Einstellungen → Zahlung & Druck) -----------------------------------------------------------------------
 
   /**
    * Hilfsaufträge nach erfolgreicher Zahlung (Rechnung drucken, Rechnungs-PDF ablegen): Der Server erledigt jeden höchstens
@@ -1084,6 +1201,7 @@
     if (!st.katalog) feld('manager').hidden = true;
     feld('patient-birth').textContent = st.patient.birthdate ? 'Geboren am ' + datumDE(st.patient.birthdate) : '';
     feld('free-patient').hidden = !st.manual;
+    if (st.manual && !Z.freiGefuellt) { Z.freiGefuellt = true; freiPatientAusTab(); }
     feld('practice-hint').hidden = st.local_receipts;
     const datum = feld('service-date');
     if (!datum.value) datum.value = st.today;
@@ -1091,10 +1209,12 @@
     steuerWahlZeigen();
     leistungenZeigen();
     rechnungenZeigen();
-    druckkastenZeigen();
+    if (!Z.zahlartGesetzt) { Z.zahlartGesetzt = true; if (st.ablauf?.zahlart === 'cash') zahlartWaehlen('cash'); }
     zahlungZeigen();
     inArbeitMarkieren();
-    if (EINGEBETTET) parent.postMessage('ks-refresh', location.origin);   // Startseite: Rechnungsliste aktualisieren
+    // Startseite: Rechnungsliste aktualisieren – nicht beim ersten Laden, die Startseite hat die Liste gerade erst geholt.
+    if (EINGEBETTET && Z.geladen) parent.postMessage('ks-refresh', location.origin);
+    Z.geladen = true;
     ansichtMelden();
   }
 
@@ -1167,7 +1287,6 @@
       ohne_unterschrift: fehlend.length > 0, services: [...Z.leistungen].sort(), groups: [...Z.kombis].sort(), reasons: begruendungen,
       service_date: feld('service-date').value, manual_amount: feld('manual').value.trim(), method: zahlart(),
       ...(st.manual ? {patient_name: feld('free-name').value.trim(), patient_birthdate: feld('free-birth').value} : {}),
-      ...druckWahl(),
     };
     // Anfrage samt Schlüssel vor dem Netzaufruf merken; bei verlorener Antwort wird dieselbe wiederverwendet.
     Z.startAnfrage ??= {...daten, request_id: neueId()};
@@ -1218,7 +1337,7 @@
     // T2med-Rechnung: Der Überweisungs-QR-Code steht auf der Rechnung. Wie „Überweisung“ in der Rechnungsliste: Rechnung
     // drucken (wenn eingeschaltet) und zurück zur Auswahl.
     const id = Z.stand.payment.invoice_id, rechnung = (Z.stand.invoices || []).find(r => r.id === id);
-    if (rechnung && Z.stand.print?.t2med_auto && !rechnung.printed_at) {
+    if (rechnung && Z.stand.print?.t2med_spaeter && !rechnung.printed_at) {
       const antwort = await api('invoice_later', {invoice_id: id});
       if (antwort.message) meldung(antwort.message, true);
     }
@@ -1229,6 +1348,7 @@
     zahlungZeigen();
     summeZeigen();
   });
+  feld('naechste').onclick = () => parent.postMessage({typ: 'ks-naechste'}, location.origin);
   beiKlick('confirm-transfer', async () => {
     const ja = await rueckfrage(feld('confirm-transfer'), {titel: 'Zahlungseingang bestätigen?', ja: 'Ja, eingegangen',
       zeilen: [['Patient', Z.stand.patient?.name || ''], ['Betrag', euro(Z.stand.payment.amount_cents)], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]});
@@ -1383,7 +1503,11 @@
     }
     Z.stand.payment = await api('document', {payment_id: z.id, bestaetigt: unklar});
     zahlungZeigen();
-    if (Z.stand.payment.doc_status === 'written') { Z.stand.completed = true; if (!Z.stand.payment.error_message) setTimeout(() => window.close(), 900); }
+    if (Z.stand.payment.doc_status === 'written') {
+      Z.stand.completed = true;
+      if (EINGEBETTET) parent.postMessage({typ: 'ks-fertig'}, location.origin);   // Startseite: neue Rechnungen öffnen sich wieder von selbst
+      else if (!Z.stand.payment.error_message) setTimeout(() => window.close(), 900);
+    }
   });
   const testAktion = daten => async () => { await api('mock', daten()); await laden(); };
   beiKlick('mock-success', testAktion(() => ({payment_id: Z.stand.payment.id, status: 'successful'})));
@@ -1453,7 +1577,9 @@
   }
   /** Startcode gegen den Besuch tauschen und die Adresse auf ?v=<Besuch> setzen. */
   async function codeEinloesen(code, mitEingebettet) {
-    const antwort = await api('exchange', {ticket: code});
+    // Beim Start aus T2med lädt der Server den Patienten gerade noch (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
+    meldung('Patient wird aus T2med geladen …', true);
+    const antwort = await api('exchange', {ticket: code}).finally(() => meldung(''));
     Z.besuch = antwort.visit_id;
     Z.marke = antwort.csrf;
     history.replaceState(null, '', BASIS + 'kassieren?' + (mitEingebettet ? 'eingebettet=1&' : '') + 'v=' + encodeURIComponent(Z.besuch));

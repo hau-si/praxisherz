@@ -15,6 +15,7 @@ const ZAHL_SYMBOL = {card: 'karte', cash: 'bar', transfer: 'ueberweisung'};
 const mitSymbol = (e, name) => { if (name) e.prepend(sym(name), ' '); return e; };
 const ART = {card: 'Karte', cash: 'Bar', transfer: 'Überweisung'};
 const ARTEN = [['alle', 'Alle'], ['t2med', 'T2med'], ['igel', 'IGeL']];
+let fertig = null;   // Rechnung, deren Vorgang abgeschlossen ist: dann öffnen sich neue Rechnungen wieder von selbst
 let rechte = {}, art = 'alle', items = [], erledigt = [], jetzt = Math.floor(Date.now() / 1000), letter = false, aktiv = null, filter = 'offen', bekannt = null, ersterLauf = true, versand = {};
 const markiert = new Set();   // für den Sammelversand markierte Rechnungen (nur im Browser)
 
@@ -40,7 +41,8 @@ function patientKarte() {
   const p = patient(), karte = $('patient-karte');
   const a = ansicht && (ansicht.modus === 'eingang' || (p && ansicht.visit === p.visit)) ? ansicht : null;
   const d = a || p;
-  karte.hidden = !d; document.querySelector('.start-right').classList.toggle('mit-patient', !!d);
+  karte.hidden = !d; document.querySelector('.start-right').classList.toggle('mit-patient', !!d || !!(window.Praxisherz && window.Praxisherz.patientWahl));
+  wahlZeigen(!d);
   if (!d) return;
   const ausT2med = !a || a.modus === 'patient';
   $('pk-name').textContent = d.name || 'Patient';
@@ -67,6 +69,20 @@ function patientKarte() {
   $('pk-zum').hidden = !p || aktiv === 'patient';
   $('pk-zum').title = p ? 'Zurück zu ' + p.name : '';
 }
+// Ohne Patienten aus T2med und ohne Rechnung rechts: Patient aus dem Telefonbuch oder von Hand wählen (Praxisherz.patientWahl, gleiche
+// Auswahl in allen Modulen). Die Wahl füllt Name und Geburtsdatum der freien Eingabe; in die Akte schreibt die freie Eingabe nie.
+let wahl = null;
+function freiOffen() { return /[?&]neu=1/.test(String($('work').getAttribute('src') || '')); }
+function freiMelden(p) { try { $('work').contentWindow.postMessage({typ: 'ks-frei-patient', name: p ? p.name : '', geburt: p ? p.geburtsdatum : ''}, location.origin); } catch { /* Ansicht lädt noch */ } }
+function wahlZeigen(an) {
+  const box = $('pk-wahl');
+  if (!box) return;
+  box.hidden = !an;
+  if (!an || wahl || !(window.Praxisherz && window.Praxisherz.patientWahl)) return;
+  wahl = window.Praxisherz.patientWahl(box, {modul: 'kasse', csrf: SUITE_CSRF,
+    waehlen: (p, beimLaden) => { if (beimLaden) return; if (freiOffen()) freiMelden(p); else frei(); },
+    entfernen: () => { if (freiOffen()) freiMelden(null); }});
+}
 // Versandweg der Rechnungen dieses Patienten von Hand festlegen (Klick auf das Abzeichen am Namen).
 function versandFeld(v) {
   const feld = $('pk-versand-feld');
@@ -76,14 +92,16 @@ function versandFeld(v) {
   const zeile = (wert, text) => { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), {type: 'radio', name: 'pk-vw', value: wert, checked: wert === aktuell}); l.append(r, text); return l; };
   const mail = Object.assign(document.createElement('input'), {type: 'email', placeholder: 'E-Mail-Adresse', value: v.email || v.t2email || '', autocomplete: 'off'});
   const handy = Object.assign(document.createElement('input'), {type: 'text', placeholder: 'Handynummer (für das Passwort per SMS)', value: v.handy || v.t2handy || '', autocomplete: 'off'});
+  mail.setAttribute('aria-label', 'E-Mail-Adresse'); handy.setAttribute('aria-label', 'Handynummer');
   const pwZeile = (wert, text) => { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), {type: 'radio', name: 'pk-pw', value: wert, checked: wert === (v.wunsch || '')}); l.append(r, text); return l; };
   const passwort = document.createElement('div'); passwort.className = 'passwort';
-  passwort.append(pwZeile('', 'Passwort nach Einstellung der Kasse'), pwZeile('sms', 'Passwort per SMS'), pwZeile('birthdate', 'Passwort ist das Geburtsdatum (TTMMJJJJ)'));
+  const pwTitel = document.createElement('span'); pwTitel.textContent = 'Passwort für die verschlüsselte Rechnung';
+  passwort.append(pwTitel, pwZeile('', 'Passwort nach Einstellung der Kasse'), pwZeile('sms', 'Passwort per SMS'), pwZeile('birthdate', 'Passwort ist das Geburtsdatum (TTMMJJJJ)'));
   const kontakt = document.createElement('div'); kontakt.className = 'kontakt'; kontakt.append(mail, handy, passwort);
   const titel = document.createElement('strong'); titel.textContent = 'Wie soll die Rechnung dieses Patienten verschickt werden?';
   const knoepfe = document.createElement('div'); knoepfe.className = 'knoepfe';
   const ok = Object.assign(document.createElement('button'), {type: 'button', className: 'primary', textContent: 'Merken'});
-  const zu = Object.assign(document.createElement('button'), {type: 'button', textContent: 'Abbrechen'});
+  const zu = Object.assign(document.createElement('button'), {type: 'button', className: 'secondary', textContent: 'Abbrechen'});
   knoepfe.append(ok, zu);
   feld.replaceChildren(titel, zeile('post', 'Per Post'), zeile('postdup', 'Per Post mit Duplikat'), zeile('mail', 'Per E-Mail (verschlüsselt)'), kontakt, zeile('', 'Kein fester Weg (Vorgabe der Einstellungen)'), knoepfe);
   const zeigen = () => { kontakt.hidden = (feld.querySelector('input[name=pk-vw]:checked') || {}).value !== 'mail'; };
@@ -126,15 +144,37 @@ function tabWaehlen(tab) {
 }
 function patientEntfernen() {
   try { sessionStorage.removeItem(PK); } catch { /* ohne sessionStorage */ }
+  if (PH) PH.vergessen();   // auch in den anderen Modulen dieses Tabs
   if (aktiv === 'patient' || aktiv === 'start') frei(); else patientKarte();
 }
 // Übergabe aus einem anderen Modul (#uebergabe=<code>, z. B. „Zur Kasse“ in Signatur): einmalig einlösen, dann wie ein Aufruf aus T2med.
 let uebergabe = null;
+// Patient dieses Tabs für alle Module (core.js): Kennung, unter der die Kasse den gerade übernommenen Patienten führt.
+const PH = window.Praxisherz && window.Praxisherz.patient;
+let uebernahmeId = '';
 (() => {
   const m = /^#uebergabe=([0-9a-f]{32})$/.exec(location.hash || '');
-  if (!m) return;
-  history.replaceState(null, '', location.pathname + location.search);
-  uebergabe = api('uebergabe_einloesen', {code: m[1]}).then(r => { startHash = '#' + (r.url.split('#')[1] || ''); }).catch(e => meldung(e.message));
+  if (m) {
+    history.replaceState(null, '', location.pathname + location.search);
+    // „Zur Kasse“ aus Signatur: derselbe Patient wie im Tab gemerkt (kein neuer Patient für die anderen Module).
+    const g = PH && PH.lesen();
+    if (g) uebernahmeId = g.id;
+    uebergabe = api('uebergabe_einloesen', {code: m[1]}).then(r => { startHash = '#' + (r.url.split('#')[1] || ''); }).catch(e => meldung(e.message));
+    return;
+  }
+  if (!PH) return;
+  // Gilt der Patient oben nicht mehr (anderswo entfernt oder neuer Patient aus T2med), verschwindet er hier auch.
+  const p = patient();
+  if (p && p.ph && !PH.gilt(p.ph)) { try { sessionStorage.removeItem(PK); } catch { /* ohne sessionStorage */ } }
+  if (startHash) return;
+  // Patient aus einem anderen Modul dieses Tabs (z. B. Fragebogen aus T2med) mit dessen T2med-Zugang übernehmen.
+  const schon = (patient() || {}).ph || '';
+  uebergabe = PH.holen('kasse', schon).then(h => {
+    if (!h) return null;
+    if (h.fehler) { meldung(h.fehler); return null; }
+    uebernahmeId = h.id;
+    return api('uebergabe_einloesen', {code: h.code, von: h.von}).then(r => { startHash = '#' + (r.url.split('#')[1] || ''); }).catch(e => meldung(e.message));
+  });
 })();
 function startOeffnen() {
   if (!startHash) return;
@@ -212,12 +252,12 @@ function detail(item) {
   handyAuf(); aktiv = item.id; $('work').hidden = true; const box = $('detail'); box.hidden = false; box.replaceChildren();
   const pdf = BASE + 'beleg.php?p=' + encodeURIComponent(item.id);
   box.append(el('h2', (item.t2med ? 'T2med-Rechnung ' : 'Rechnung ') + item.number), el('p', (item.patient || 'Patient') + ' · ' + euro(item.amount_cents) + ' · ' + (ART[item.method] || item.method)));
-  box.append(el('p', (item.open_transfer ? 'Überweisung offen (zurückgestellt) seit ' : 'Bezahlt am ') + new Date(item.at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}), 'muted'));
+  box.append(el('p', (item.open_transfer ? 'Überweisung offen (zurückgestellt) seit ' : 'Bezahlt am ') + new Date(item.at * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}), 'muted'));
   const aktionen = el('div', '', 'actions');
   const a = el('a', 'Rechnung / Beleg (PDF)', 'button secondary'); a.href = pdf; a.target = '_blank'; a.rel = 'noopener'; aktionen.append(a);
   box.append(aktionen);
   if (item.storno) {
-    const s = el('div', '', 'storno-box'); s.append(el('p', 'Storniert am ' + new Date(item.storno.at * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) + ' mit Stornorechnung ' + item.storno.number + '. Die ursprüngliche Rechnung bleibt für die Buchhaltung erhalten.', 'tag warn'));
+    const s = el('div', '', 'storno-box'); s.append(el('p', 'Storniert am ' + new Date(item.storno.at * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' mit Stornorechnung ' + item.storno.number + '. Die ursprüngliche Rechnung bleibt für die Buchhaltung erhalten.', 'tag warn'));
     const l = el('a', 'Stornorechnung (PDF)', 'button secondary'); l.href = BASE + 'beleg.php?s=' + encodeURIComponent(item.storno.id); l.target = '_blank'; l.rel = 'noopener'; s.append(l); box.append(s);
   } else if (rechte.storno) {
     const f = el('details', '', 'fold'); f.append(el('summary', item.open_transfer ? 'Offene Rechnung stornieren …' : 'Stornieren …'));
@@ -262,7 +302,12 @@ function zeile(invoice) {
     kasten.title = 'Für den Sammelversand markieren'; kasten.setAttribute('aria-label', 'Rechnung ' + invoice.number + ' für den Sammelversand markieren');
     kasten.onchange = () => { if (kasten.checked) markiert.add(invoice.id); else markiert.delete(invoice.id); versandLeiste(); };
     marken.prepend(kasten);
-    if (v.weg) marken.append(mitSymbol(el('span', v.weg === 'mail' ? 'E-Mail' : v.duplikat ? 'Post + Duplikat' : 'Post', 'tag versand-weg'), v.weg === 'mail' ? 'mail' : 'brief'));
+    if (v.weg) {   // nur geplant: eindeutig von „per Post“/„per E-Mail“ (verschickt) unterscheiden
+      const t = mitSymbol(el('span', 'geplant: ' + (v.weg === 'mail' ? 'E-Mail' : v.duplikat ? 'Post + Duplikat' : 'Post'), 'tag versand-weg'), v.weg === 'mail' ? 'mail' : 'brief');
+      t.title = 'Noch nicht verschickt. ' + (v.gespeichert ? 'Versandweg ist für diesen Patienten gespeichert.' : 'Kein Versandweg gespeichert – Vorgabe aus den Einstellungen (Sammelversand).')
+        + ' Zum Verschicken das Kästchen anhaken und in der Leiste versenden.';
+      marken.append(t);
+    }
     else if (v.wunsch) { const t = el('span', (v.wunsch === 'mail' ? 'E-Mail' : 'Post') + ' nicht möglich', 'tag warn'); t.title = v.grund || ''; marken.append(t); }
   }
   const knoepfe = el('span', '', 'vg-aktionen');
@@ -331,21 +376,31 @@ function anzeigen() {
   patientKarte();
 }
 function inArbeit() { try { return $('work').contentDocument.body.dataset.dirty === '1'; } catch { return false; } }
+// Läuft die Liste gerade, wird sie danach genau einmal neu geladen (statt mehrere Anfragen gleichzeitig).
+let listeLaeuft = null, listeNochmal = false;
 async function liste(still = false) {
+  if (listeLaeuft) { listeNochmal = true; return listeLaeuft; }
+  listeLaeuft = listeLaden(still);
+  try { await listeLaeuft; } finally { listeLaeuft = null; }
+  if (listeNochmal) { listeNochmal = false; await liste(true); }
+}
+async function listeLaden(still) {
   if (ersterLauf && uebergabe) { await uebergabe; uebergabe = null; }
   const startSeite = ersterLauf && (!!startHash || !!patient());
   if (ersterLauf && (startHash || patient())) handyAuf(true);   // Aufruf aus T2med oder gemerkter Patient: gleich zur Kassenansicht
   if (ersterLauf && startHash) startOeffnen(); else if (ersterLauf && patient()) zumPatienten();
   try {
-    const result = await api('open_inbox', {}, still); items = result.items || [];
-    try { const proc = await api('processed', {}, still); rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } catch { erledigt = []; } letter = !!(result.letter && result.letter.enabled); versand = result.versand || {};
+    // offene und erledigte Rechnungen gleichzeitig holen (früher nacheinander)
+    const [result, proc] = await Promise.all([api('open_inbox', {}, still), api('processed', {}, still).catch(() => null)]); items = result.items || [];
+    if (proc) { rechte = {...rechte, ...(proc.rights || {})}; erledigt = (proc.items || []).map(x => ({...x, erledigt: true})); } else erledigt = [];
+    letter = !!(result.letter && result.letter.enabled); versand = result.versand || {};
     jetzt = result.now || Math.floor(Date.now() / 1000); rechte = {...rechte, ...(result.rights || {})};
     items.sort((a, b) => b.received_at - a.received_at);
     // Die neueste Rechnung ist zuerst vorgewählt; später eingehende nur, wenn gerade nichts in Arbeit ist (nie mitten im Vorgang umschalten).
     const offen = items.filter(i => gruppe(i) === 'offen'), neueste = offen[0];
     const neu = neueste && bekannt && !bekannt.has(neueste.id);
     bekannt = new Set(items.map(i => i.id));
-    if (!startSeite && neueste && (ersterLauf || (neu && frisch(neueste) && aktiv === null && !inArbeit()))) oeffnen(neueste);
+    if (!startSeite && neueste && (ersterLauf || (neu && frisch(neueste) && (aktiv === null || (fertig !== null && aktiv === fertig)) && !inArbeit()))) oeffnen(neueste);
     if (ersterLauf && !neueste && !startSeite) frei();
     ersterLauf = false;
     anzeigen();
@@ -370,12 +425,24 @@ window.addEventListener('message', event => {
   if (event.origin !== location.origin) return;
   const d = event.data;
   if (d === 'ks-refresh') { liste(); tag(); return; }
+  if (d && d.typ === 'ks-fertig') { fertig = aktiv; return; }
+  if (d && d.typ === 'ks-naechste') {
+    // nächste offene Rechnung in der Reihenfolge der Liste (neueste oben), sonst die freie Eingabe
+    const naechste = items.filter(i => gruppe(i) === 'offen' && i.id !== aktiv)[0];
+    fertig = null;
+    if (naechste) oeffnen(naechste); else frei();
+    return;
+  }
   const sauber = x => ({visit: String(x.visit || ''), name: String(x.name || '').slice(0, 80), geburt: String(x.geburt || '').slice(0, 10), nummer: /^[1-9][0-9]{0,11}$/.test(String(x.nummer || '')) ? String(x.nummer) : '',
     rechnungen: Math.max(0, Number(x.rechnungen) || 0), tab: x.tab === 'igel' ? 'igel' : 'rechnung',
     versand: x.versand && typeof x.versand === 'object' ? {rechnung: /^[a-f0-9]{32}$/.test(String(x.versand.rechnung || '')) ? x.versand.rechnung : '', email: String(x.versand.email || '').slice(0, 254), handy: String(x.versand.handy || '').slice(0, 30), t2email: String(x.versand.t2email || '').slice(0, 254), t2handy: String(x.versand.t2handy || '').slice(0, 30), weg: ['post', 'mail'].includes(x.versand.weg) ? x.versand.weg : '', duplikat: !!x.versand.duplikat, passwort: ['sms', 'birthdate'].includes(x.versand.passwort) ? x.versand.passwort : '', wunsch: ['sms', 'birthdate'].includes(x.versand.wunsch) ? x.versand.wunsch : ''} : null});
   if (d && d.typ === 'ks-patient' && typeof d.visit === 'string') {
     const x = sauber(d);
-    try { sessionStorage.setItem(PK, JSON.stringify({visit: x.visit, name: x.name, geburt: x.geburt, nummer: x.nummer})); } catch { /* ohne sessionStorage */ }
+    // Kennung für die anderen Module: übernommen = die des Tabs, sonst (Aufruf aus T2med) neu merken; gleicher Besuch = gleiche Kennung.
+    const alt = patient();
+    let ph = alt && alt.visit === x.visit && alt.ph ? alt.ph : uebernahmeId;
+    if (!ph && PH) ph = PH.merken({modul: 'kasse', pfad: BASE, ref: x.visit, csrf: SUITE_CSRF, name: x.name, geburtsdatum: x.geburt, nummer: x.nummer});
+    try { sessionStorage.setItem(PK, JSON.stringify({visit: x.visit, name: x.name, geburt: x.geburt, nummer: x.nummer, ph})); } catch { /* ohne sessionStorage */ }
     ansicht = {modus: 'patient', ...x}; aktiv = 'patient'; anzeigen();
   } else if (d && d.typ === 'ks-ansicht' && typeof d.visit === 'string') {
     ansicht = {modus: 'eingang', ...sauber(d)}; patientKarte();
@@ -400,7 +467,11 @@ setInterval(async () => {
     const antwort = await fetch(BASE + 'eingang-stand', {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}});
     if (!antwort.ok) return;
     const stand = (await antwort.json()).stand || '';
-    if (klingel !== null && stand !== klingel) { liste(true); tag(true); }
+    if (klingel !== null && stand !== klingel) {
+      liste(true); tag(true);
+      // die eingebettete Kassenansicht fragt nicht selbst: Rechnungen des Patienten dort abgleichen
+      try { $('work').contentWindow.postMessage({typ: 'ks-klingel'}, location.origin); } catch { /* ohne Kassenansicht */ }
+    }
     klingel = stand;
   } catch { /* beim nächsten Mal */ }
 }, 2000);

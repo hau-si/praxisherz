@@ -81,7 +81,18 @@
   });
   // Der Patient bleibt im Tab erhalten (Seitenwechsel, neuer Vorgang, Wechsel zur Kasse und zurück), bis „Entfernen“.
   var SP = 'sg-patient', ZURUECK = 'sg-zurueck';
-  function merken(quelle, d) { try { sessionStorage.setItem(SP, JSON.stringify({ quelle: quelle, d: d })); } catch (e) { /* ohne sessionStorage */ } }
+  // Patient dieses Tabs für alle Module (core.js): „ph“ = Kennung, unter der Signatur ihn führt. Aufruf aus T2med = neu merken,
+  // Übernahme bzw. Übergabe der Kasse = Kennung des Tabs.
+  var PH = window.Praxisherz && window.Praxisherz.patient;
+  var BASIS = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
+  function merken(quelle, d, ph) {
+    if (!ph && PH) {
+      var csrfMeta = document.querySelector('meta[name="kienzle-csrf"]');
+      ph = quelle === 't2med' && d.kontext ? PH.merken({ modul: 'signatur', pfad: BASIS, ref: d.kontext, csrf: csrfMeta ? csrfMeta.content : '', name: d.patient, geburtsdatum: d.geburtsdatum })
+        : (PH.lesen() || {}).id || '';
+    }
+    try { sessionStorage.setItem(SP, JSON.stringify({ quelle: quelle, d: d, ph: ph || '' })); } catch (e) { /* ohne sessionStorage */ }
+  }
   function gemerkt() { try { var g = JSON.parse(sessionStorage.getItem(SP) || 'null'); return g && g.d && (g.quelle === 'kasse' || g.quelle === 't2med') ? g : null; } catch (e) { return null; } }
   (function () {
     var weg = document.getElementById('n-gewaehlt-weg');
@@ -98,6 +109,7 @@
       document.getElementById('n-gewaehlt-marke').classList.add('neutral');
       var zk = document.getElementById('n-zur-kasse'); if (zk) zk.hidden = true;
       try { sessionStorage.removeItem(SP); sessionStorage.removeItem(ZURUECK); } catch (e) { /* ohne sessionStorage */ }
+      if (PH) PH.vergessen();   // auch in den anderen Modulen dieses Tabs
       document.getElementById('n-patient').focus();
     });
   })();
@@ -139,15 +151,22 @@
   }
   // Start aus T2med: #launch=<Code> einlösen (einmalig) und den Patienten in „Neuer Vorgang“ eintragen.
   (function () {
-    var m = /^#launch=([0-9a-f]{64})$/.exec(location.hash || '');
+    // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt („&m=signatur“ hängt an).
+    var m = /^#launch=([0-9a-f]{64})(&m=[a-z0-9-]+)?$/.exec((function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })());
     var feld = document.getElementById('n-patient');
     if (!m || !feld) return;
     history.replaceState(null, '', location.pathname + location.search);
+    // Der Server lädt den Patienten gerade noch aus T2med (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
+    var laden = document.createElement('p');
+    laden.className = 'notice';
+    laden.textContent = 'Patient wird aus T2med geladen …';
+    feld.form.insertBefore(laden, feld.form.firstChild);
     var csrf = document.querySelector('meta[name="kienzle-csrf"]');
     var daten = new URLSearchParams({ 'kienzle-csrf': csrf ? csrf.content : '', code: m[1] });
     fetch(location.pathname.replace(/\/$/, '') + '/start-einloesen', { method: 'POST', body: daten, credentials: 'same-origin' })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {
+        laden.remove();
         var hinweis = document.createElement('p');
         hinweis.className = a.ok ? 'notice' : 'error';
         if (a.ok) {
@@ -159,7 +178,7 @@
         }
         feld.form.insertBefore(hinweis, feld.form.firstChild);
       })
-      .catch(function () { /* ohne Netz bleibt die Startseite wie gewohnt */ });
+      .catch(function () { laden.remove(); /* ohne Netz bleibt die Startseite wie gewohnt */ });
   })();
   // Übergabe aus der Kasse: Patient, Verweis und Leistungsliste in „Neuer Vorgang“ eintragen. Liefert false, wenn die Liste fehlt.
   function kasseUebernehmen(d) {
@@ -230,9 +249,23 @@
     box.scrollIntoView({ block: 'nearest' });
     return true;
   }
+  // Pad und Druck-Haken je Browser merken und beim nächsten Vorgang vorbelegen (Wunsch des Nutzers 11.12.2026: weniger Klicks).
+  // Die Vorwahl nach Arbeitsplatz (Server) geht beim Pad vor; gemerkt wird erst beim Absenden.
+  var DRUCK = 'sg-druck';
   (function () {
     var form = document.getElementById('n-form'), pad = document.getElementById('n-pad');
-    if (form && pad) form.addEventListener('submit', function () { try { if (pad.value) localStorage.setItem(PADWAHL, pad.value); } catch (e) { /* ohne localStorage */ } });
+    if (!form) return;
+    if (pad && !pad.value) {
+      try { var p = localStorage.getItem(PADWAHL); if (p && pad.querySelector('option[value="' + parseInt(p, 10) + '"]')) pad.value = String(parseInt(p, 10)); } catch (e) { /* ohne localStorage */ }
+    }
+    var haken = ['druck_vorher', 'druck_nachher'].map(function (n) { return form.querySelector('input[name="' + n + '"]'); }).filter(Boolean);
+    try { var d = JSON.parse(localStorage.getItem(DRUCK) || '{}'); haken.forEach(function (h) { if (d[h.name] === true) h.checked = true; }); } catch (e) { /* ohne localStorage */ }
+    form.addEventListener('submit', function () {
+      try {
+        if (pad && pad.value) localStorage.setItem(PADWAHL, pad.value);
+        var d = {}; haken.forEach(function (h) { d[h.name] = h.checked; }); localStorage.setItem(DRUCK, JSON.stringify(d));
+      } catch (e) { /* ohne localStorage */ }
+    });
   })();
   // #uebergabe=<base64url-JSON> aus der Kasse. Das Fragment geht nie an den Server; geprüft wird die Liste beim Anlegen noch einmal.
   (function () {
@@ -261,9 +294,65 @@
   })();
   // Gemerkten Patienten wieder eintragen (ohne neuen Aufruf aus T2med oder der Kasse).
   (function () {
-    if (/^#(launch|uebergabe)=/.test(ANFANG) || !document.getElementById('n-patient')) return;
-    var g = gemerkt(); if (!g) return;
-    if (g.quelle === 'kasse') kasseUebernehmen(g.d); else t2medUebernehmen(g.d);
+    var feld = document.getElementById('n-patient');
+    if (/^#(launch|uebergabe)=/.test(ANFANG) || !feld) return;
+    var g = gemerkt();
+    // Anderswo entfernt oder neuer Patient aus T2med: der bisherige gilt hier auch nicht mehr.
+    if (g && g.ph && PH && !PH.gilt(g.ph)) { try { sessionStorage.removeItem(SP); } catch (e) { /* ohne sessionStorage */ } g = null; }
+    if (g) { if (g.quelle === 'kasse') kasseUebernehmen(g.d); else t2medUebernehmen(g.d); }
+    if (!PH) return;
+    // Patient aus einem anderen Modul dieses Tabs (z. B. Kasse aus T2med) mit dessen T2med-Zugang übernehmen.
+    PH.holen('signatur', g && g.ph).then(function (h) {
+      if (!h) return;
+      var hinweis = document.createElement('p');
+      hinweis.className = h.fehler ? 'error' : 'notice';
+      hinweis.textContent = h.fehler || ('Patient ' + (h.name || '') + ' wird übernommen …');
+      feld.form.insertBefore(hinweis, feld.form.firstChild);
+      if (h.fehler) return;
+      var csrfMeta = document.querySelector('meta[name="kienzle-csrf"]');
+      fetch(BASIS + '/uebergabe-einloesen', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ 'kienzle-csrf': csrfMeta ? csrfMeta.content : '', code: h.code, von: h.von }) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (a) {
+          if (a.ok) {
+            t2medUebernehmen(a.j);
+            merken('t2med', a.j, h.id);
+            hinweis.textContent = 'Patient übernommen: ' + (a.j.patient || '');
+          } else {
+            hinweis.className = 'error';
+            hinweis.textContent = a.j.error || 'Der Patient ließ sich nicht übernehmen.';
+          }
+        })
+        .catch(function () { hinweis.remove(); });
+    });
+  })();
+  // Ohne Patienten aus T2med oder der Kasse: Patientenwahl der Basis (Telefonbuch oder von Hand, gleich in allen Modulen). Der gewählte
+  // Patient füllt die Felder des Formulars; die eigene Karte bleibt dann verborgen. Kommt ein Patient aus T2med oder der Kasse, tritt sie zurück.
+  (function () {
+    var ziel = document.getElementById('n-phwahl'), karte = document.getElementById('n-gewaehlt'), anzeige = document.getElementById('n-gewaehlt-anzeige');
+    var name = document.getElementById('n-patient'), form = document.getElementById('n-form');
+    if (!ziel || !karte || !anzeige || !name || !form || !window.Praxisherz || !window.Praxisherz.patientWahl) return;
+    var csrfMeta = document.querySelector('meta[name="kienzle-csrf"]'), wahl = null;
+    var setzen = function (id, w) { var f = document.getElementById(id); if (f) f.value = w; };
+    var fuellen = function (p) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
+      setzen('n-patient', p.name); setzen('n-vorname', p.vorname); setzen('n-nachname', p.nachname);
+      setzen('n-geburtsdatum', m ? m[3] + '.' + m[2] + '.' + m[1] : ''); setzen('n-nummer', p.nummer || '');
+      einwilligungenLaden();
+    };
+    var leeren = function () { ['n-patient', 'n-vorname', 'n-nachname', 'n-geburtsdatum', 'n-nummer'].forEach(function (id) { setzen(id, ''); }); einwilligungenLaden(); };
+    var umschalten = function () {
+      var eigener = !anzeige.hidden;   // Patient aus T2med oder der Kasse
+      ziel.hidden = eigener; karte.hidden = !eigener; name.required = eigener;
+      if (eigener) { setzen('n-nummer', ''); return; }
+      if (!wahl) wahl = window.Praxisherz.patientWahl(ziel, { modul: 'signatur', csrf: csrfMeta ? csrfMeta.content : '', ablage: ziel.getAttribute('data-ablage') || '', waehlen: fuellen, entfernen: leeren });
+      else wahl.neu();
+    };
+    new MutationObserver(umschalten).observe(anzeige, { attributes: true, attributeFilter: ['hidden'] });
+    // Erst nach den Startschritten (Aufruf aus T2med, Übergabe aus der Kasse, gemerkter Patient).
+    setTimeout(umschalten, 0);
+    form.addEventListener('submit', function (e) {
+      if (!ziel.hidden && !name.value.trim()) { e.preventDefault(); e.stopImmediatePropagation(); window.Praxisherz.meldung('Bitte zuerst den Patienten wählen: im Telefonbuch suchen oder „Von Hand“.', false, ziel); }
+    }, true);
   })();
   // Vorgang aus der Kasse angelegt: nach der Unterschrift zurück zur Kasse (dort wird bezahlt, der Patient steht noch oben).
   (function () {
@@ -308,21 +397,22 @@
     filtern();
   }
   // Solange ein Vorgang am Pad unterschrieben wird, die Liste alle 5 Sekunden neu laden (ohne das Formular erneut zu senden).
-  // Liegt ein Vorgang am Pad: Mit Live-Vorschau (Startseite) Bild und Stand alle 1,5 s holen und neu laden, sobald der Vorgang
-  // das Pad verlässt (Vorschau weg); sonst wie bisher alle 5 s neu laden.
+  // Liegt ein Vorgang am Pad: Mit Live-Vorschau (Startseite) Bild und Stand alle 2 s holen und neu laden, sobald der Vorgang
+  // das Pad verlässt (Vorschau weg); sonst wie bisher alle 5 s neu laden. Im Hintergrund-Tab wird nicht gefragt.
   var vorschau = document.querySelector('.us-padvorschau[data-vorschau]');
   if (vorschau) {
     var basis = vorschau.getAttribute('data-vorschau'), bild = vorschau.querySelector('img'), text = vorschau.querySelector('.us-pv-text'), zuletzt = '', fehlt = 0, gesehen = false;
     var holen = function () {
+      if (document.hidden) { setTimeout(holen, 3000); return; }
       fetch(basis + '.json', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Praxisherz-Hintergrund': '1' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-        if (!j) { fehlt++; if (gesehen || fehlt > 20) { location.replace(location.pathname + location.search); return; } setTimeout(holen, 1500); return; }
+        if (!j) { fehlt++; if (gesehen || fehlt > 15) { location.replace(location.pathname + location.search); return; } setTimeout(holen, 2000); return; }
         gesehen = true; fehlt = 0;
         var marke = j.seite + '/' + j.seiten + '/' + j.zeit;
         if (j.seite + '/' + j.seiten !== zuletzt.split('/').slice(0, 2).join('/')) { bild.src = basis + '.png?t=' + Date.now(); bild.hidden = false; }
         zuletzt = marke;
         vorschau.classList.add('live');
         text.textContent = 'Live · ' + (j.art === 'unterschrift' ? 'Unterschriftsseite' : 'Seite') + ' ' + j.seite + ' von ' + j.seiten + (j.art === 'unterschrift' ? (j.punkte > 0 ? ' · wird unterschrieben' : ' · noch keine Unterschrift') : '');
-        setTimeout(holen, 1500);
+        setTimeout(holen, 2000);
       }).catch(function () { setTimeout(holen, 3000); });
     };
     holen();
@@ -403,7 +493,10 @@
         .then(function (r) { if (!r.ok) throw new Error(); s.classList.toggle('an', an); s.setAttribute('aria-pressed', an ? 'true' : 'false');
           s.title = an ? 'Favorit entfernen' : 'Als Favorit oben anzeigen';
           var z = s.closest('.us-dokzeile'); if (an) z.setAttribute('data-fav', '1'); else z.removeAttribute('data-fav'); dokFiltern(); })
-        .catch(function () { s.title = 'Speichern nicht möglich. Bitte die Seite neu laden.'; });
+        .catch(function () {
+          var t = 'Favorit konnte nicht gespeichert werden. Bitte die Seite neu laden.';
+          if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(t, false, s); else s.title = t;
+        });
     });
   });
 })();

@@ -25,7 +25,7 @@ final class Ansicht {
         'monat-bestaetigt' => 'Danke – Ihre Zeiten sind bestätigt. Ändert sich danach noch etwas, bestätigen Sie erneut.', 'monat-zu' => 'Monat abgeschlossen. Die Zeiten sind jetzt gesperrt.', 'monat-offen' => 'Monat wieder geöffnet.', 'krank-au' => 'Vermerkt.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; Einstellungen zuletzt. */
-    public const SEITEN = ['/' => ['Meine Zeit', 'Meine Zeit', 'uhr', 'eigenes'], '/dienstplan' => ['Dienstplan', 'Dienstplan', 'liste', 'eigenes'], '/urlaub' => ['Urlaub', 'Urlaub', 'kalender', 'eigenes'], '/team' => ['Team', 'Team', 'team', 'leitung'], '/terminal' => ['Terminal', 'Stempel-Terminal', 'bildschirm', 'terminal'],
+    public const SEITEN = ['/' => ['Meine Zeit', 'Meine Zeit', 'start', 'eigenes'], '/dienstplan' => ['Dienstplan', 'Dienstplan', 'liste', 'eigenes'], '/urlaub' => ['Urlaub', 'Urlaub', 'kalender', 'eigenes'], '/team' => ['Team', 'Team', 'team', 'leitung'], '/terminal' => ['Terminal', 'Stempel-Terminal', 'bildschirm', 'terminal'],
         '/einstellungen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'einst']];
     /** Ohne Zeiterfassung heißt die erste Seite wie bisher. */
     public const START_OHNE_ZEIT = ['Start', 'Mein Bereich', 'start', 'eigenes'];
@@ -124,6 +124,8 @@ final class Ansicht {
         if (self::$r['dienstplan']) $zaehler['/dienstplan'] = count(Dienst::tauschListe(['angenommen']));
         $seiten = self::SEITEN;
         if (!Zeiten::an()) { $seiten['/'] = self::START_OHNE_ZEIT; unset($seiten['/terminal']); }
+        // Höchstens fünf Knöpfe (Gestaltungsregel): mit Team-Recht steht das Stempel-Terminal nur unter Einstellungen → Zeiterfassung.
+        if (self::$r['leitung'] && $route !== '/terminal') unset($seiten['/terminal']);
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Personal</p><h1>' . pe_h($titel !== '' ? $titel : ($seiten[$route] ?? self::SEITEN[$route])[1]) . '</h1></div><nav class="start-tools" aria-label="Personal">';
         foreach ($seiten as $pfad => [$text, , $symbol, $recht]) {
             if (!self::$r[$recht]) continue;

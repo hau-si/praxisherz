@@ -17,6 +17,11 @@ if ($rel === '') $rel = '/';
 
 try {
     $k = fx_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
+    if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     $rechte = ['admin' => $k->istAdmin(), 'senden' => $k->recht('senden'), 'eingang' => $k->recht('eingang'), 'telefonbuch' => $k->recht('telefonbuch')];
     if (!$rechte['senden'] && !$rechte['eingang'] && !$rechte['telefonbuch']) $k->verweigern();
     if ($rel === '/hinweise') {
@@ -25,16 +30,6 @@ try {
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
         echo json_encode(['hinweise' => Fax::hinweise($rechte, $base, $k)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        exit;
-    }
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
         exit;
     }
     if ($rel === '/hochladen' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
@@ -66,7 +61,8 @@ try {
         if (!($art === 'eingang' ? $rechte['eingang'] : $rechte['senden'])) $k->verweigern();
         $datei = (string)($_GET['datei'] ?? '');
         $pfad = Fax::pdfPfad($art, $datei, (string)($_GET['quelle'] ?? ''));
-        if ($art === 'eingang') Fax::alsGelesen(substr($datei, 0, -4));
+        // Als gelesen nur, wenn die Seite des Moduls das Fax öffnet (nicht über einen Link einer fremden Seite).
+        if ($art === 'eingang' && in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) Fax::alsGelesen(substr($datei, 0, -4));
         header('Content-Type: application/pdf');
         header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9_.-]/', '_', $datei) . '"');
         header('Cache-Control: private, no-store');
@@ -98,7 +94,7 @@ try {
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $braucht = match ($aktion) {
-                'senden', 'hochladen', 'quelle-loeschen', 'abbrechen', 'bericht-loeschen', 'fehler-uebernehmen', 'bericht-erneut-senden' => 'senden',
+                'senden', 'quelle-loeschen', 'abbrechen', 'bericht-loeschen', 'fehler-uebernehmen', 'bericht-erneut-senden' => 'senden',
                 'eingang-loeschen', 'eingang-wiederherstellen', 'papierkorb-loeschen', 'archivieren', 'archiv-zurueck' => 'eingang', 'kontakt-speichern', 'kontakt-loeschen', 'kontakt-favorit' => 'telefonbuch',
                 'einstellungen-speichern', 'aufbewahrung-speichern', 'drucker-speichern', 'nas-speichern', 'benachrichtigung-speichern', 'ocr-speichern', 'sperren-speichern' => 'admin',
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
@@ -123,7 +119,13 @@ try {
                 'abbrechen' => (function () { Fax::abbrechen((string)($_POST['id'] ?? '')); return 'Abbruch angefordert.'; })(),
                 'bericht-loeschen' => (function () { Fax::berichtLoeschen((string)($_POST['art'] ?? ''), (string)($_POST['json'] ?? '')); return 'Bericht gelöscht.'; })(),
                 'fehler-uebernehmen' => (function () { Fax::fehlerUebernehmen((string)($_POST['json'] ?? '')); return 'Ins Sendeprotokoll übernommen.'; })(),
-                'bericht-erneut-senden' => (function () use ($k) { Fax::berichtErneutSenden((string)($_POST['art'] ?? ''), (string)($_POST['json'] ?? ''), $k->benutzer()); return 'Fax erneut beauftragt. Der Stand steht unter „Fax senden“ bei „Laufende Aufträge“.'; })(),
+                'bericht-erneut-senden' => (function () use ($k) {
+                    $art = (string)($_POST['art'] ?? ''); $json = (string)($_POST['json'] ?? '');
+                    Fax::berichtErneutSenden($art, $json, $k->benutzer());
+                    // Der Fehlerbericht ist damit erledigt: Der neue Versuch bekommt seinen eigenen Bericht (ein Klick weniger).
+                    if ($art === 'fehler') { Fax::berichtLoeschen('fehler', $json); return 'Fax erneut beauftragt, der Fehlerbericht ist erledigt. Der neue Versuch erscheint im Sendeprotokoll oder – falls er wieder scheitert – hier.'; }
+                    return 'Fax erneut beauftragt. Der Stand steht unter „Fax senden“ bei „Laufende Aufträge“.';
+                })(),
                 'eingang-loeschen' => (function () { Fax::eingangLoeschen((string)($_POST['name'] ?? '')); return 'Fax in den Papierkorb gelegt. Dort bleibt es ' . Fax::PAPIERKORB_TAGE . ' Tage und lässt sich wiederherstellen.'; })(),
                 'eingang-wiederherstellen' => (function () { Fax::eingangWiederherstellen((string)($_POST['name'] ?? '')); return 'Fax wiederhergestellt. Es liegt wieder im Eingang.'; })(),
                 'papierkorb-loeschen' => (function () { Fax::papierkorbLoeschen((string)($_POST['name'] ?? '')); return 'Fax endgültig gelöscht.'; })(),
@@ -138,21 +140,9 @@ try {
                 'sperren-speichern' => (function () { Fax::sperrenSpeichern(!empty($_POST['ausland'])); return !empty($_POST['ausland']) ? 'Faxe ins Ausland sind erlaubt.' : 'Faxe ins Ausland sind gesperrt.'; })(),
                 'ocr-speichern' => (function () { Fax::ocrSpeichern(!empty($_POST['ocr']), !empty($_POST['drehen'])); return !empty($_POST['ocr']) ? 'Texterkennung ist an. Neue Faxe werden in den nächsten Minuten gelesen.' : 'Texterkennung ist aus; erkannte Texte wurden gelöscht.'; })(),
                 'nas-speichern' => (function () use ($k) { Fax::nasSpeichern($k, $_POST); return 'NAS-Einstellungen gespeichert.'; })(),
-                'hochladen' => (function () {
-                    $r = Fax::hochladen((array)($_FILES['dateien'] ?? []));
-                    $_GET['quelle'] = $_POST['quelle'] = Fax::UPLOAD;
-                    $_POST['vorgewaehlt'] = $r['dateien'];
-                    return count($r['dateien']) . ' Datei(en) übernommen und unten ausgewählt.' . ($r['fehler'] ? ' Nicht übernommen: ' . implode(' ', $r['fehler']) : '');
-                })(),
             };
         } catch (InvalidArgumentException | RuntimeException $e) {
             $fehler = $e->getMessage();
-        }
-        if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fx' && ($_POST['aktion'] ?? '') === 'hochladen') {   // Drag and Drop: Antwort als JSON
-            header('Content-Type: application/json; charset=utf-8');
-            header('Cache-Control: no-store');
-            echo json_encode(['ok' => $fehler === null, 'meldung' => $meldung, 'fehler' => $fehler, 'dateien' => (array)($_POST['vorgewaehlt'] ?? [])]);
-            exit;
         }
     }
     Fax::aufraeumen();

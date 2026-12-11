@@ -1,5 +1,5 @@
 /* Kasse-Einstellungen im Rahmen von Praxisherz: Seitenleiste, Hintergrund und Kopf kommen von core.css; hier nur Angleichungen an die Seitenstile der Kasse. */
-main.modul { max-width: 1240px; margin: 0; padding: 32px 40px 48px; }
+main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 main.modul .settings-main, main.modul .settings-card { max-width: none; }
 .seitenkopf { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .seitenkopf h1 { margin: 6px 0 0; }
@@ -64,6 +64,10 @@ main.modul { max-width: 1400px; }
 .vorgaenge .vg-scroll { overflow-x: auto; }
 .vorgaenge td.num, .vorgaenge th.num { text-align: right; white-space: nowrap; }
 .vorgaenge tr.vg-storno td { color: #7f1d1d; }
+.vorgaenge td.vg-t2med { min-width: 150px; }
+.vorgaenge td.vg-knoepfe { white-space: nowrap; }
+.vorgaenge td.vg-knoepfe .ib + .ib { margin-left: 4px; }
+.vorgaenge td.vg-t2med > span { display: inline-block; margin: 1px 0; white-space: nowrap; }
 
 /* Die Seitenleiste Praxisherz darf nicht von den Kassenstilen verändert werden (sonst ist sie höher als in anderen Modulen: Scrollbalken und Sprung beim Seitenwechsel). */
 aside.side .brand { justify-content: flex-start; gap: 12px; }
@@ -75,7 +79,7 @@ aside.side .brand .mark span { margin-top: 0; }
 .setup-group { overflow: visible; }
 
 /* Kassenansicht (Aufruf aus T2med) im Rahmen von Praxisherz: schmale Spalte wie bisher */
-main.modul:has(#welcome) { max-width: 780px; }
+main.modul #welcome { max-width: 780px; }
 
 /* Alle Seiten der Kasse gleich breit wie die Startseite (IGeL, Einstellungen, Vorgänge; Wunsch der Praxis). */
 .layout > main, main.modul { max-width: 1400px; }
@@ -114,15 +118,20 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .versand-leiste { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 2px; flex-wrap: wrap; }
 .versand-leiste[hidden] { display: none; }
 .versand-wahl { width: 18px; height: 18px; margin: 0 2px 0 0; cursor: pointer; }
-.tag.versand-weg { display: inline-flex; align-items: center; gap: 4px; }
+.tag.versand-weg { display: inline-flex; align-items: center; gap: 4px; background: transparent; color: #5c6e69; border: 1px dashed #5c6e69; font-weight: 400; }   /* nur geplant, nicht verschickt */
 /* Abzeichen am Patientennamen: hinterlegter Versandweg der Rechnung (grün) oder „? Versand“ (nichts hinterlegt). */
 .pk-versand { display: inline-block; align-self: flex-start; margin-top: 3px; white-space: nowrap; }
 .pk-versand { border: 0; font: inherit; cursor: pointer; }
 .pk-versand-feld { margin: 8px 0; padding: 12px 14px; display: grid; gap: 8px; max-width: 460px; }
 .pk-versand-feld[hidden], .pk-versand-feld .kontakt[hidden] { display: none; }
-.pk-versand-feld .pk-versand-feld .passwort{display:grid;gap:4px;grid-column:1/-1}
-.kontakt { display: grid; gap: 6px; }
-.pk-versand-feld label { display: flex; gap: 8px; align-items: center; }
+.pk-versand-feld > strong { margin-bottom: 2px; }
+.pk-versand-feld label { display: flex; gap: 10px; align-items: center; justify-content: flex-start; margin: 0; padding: 8px 10px; border: 1px solid #e3ebe8; border-radius: 10px; font-weight: 400; text-align: left; cursor: pointer; }
+.pk-versand-feld label:has(input:checked) { border-color: #12695d; background: #e5f3ed; }
+.pk-versand-feld input[type=radio] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: #12695d; }
+.pk-versand-feld .kontakt { display: grid; gap: 6px; margin: 0 0 4px 28px; }
+.pk-versand-feld .passwort { display: grid; gap: 4px; }
+.pk-versand-feld .passwort > span { font-size: 13px; color: #5c6e69; margin-top: 2px; }
+.pk-versand-feld .passwort label { padding: 6px 10px; font-size: 14px; }
 .pk-versand-feld input[type=text], .pk-versand-feld input[type=email] { width: 100%; }
 .pk-versand-feld .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
 .pk-versand.offen { background: #e3ebe8; color: #5c6e69; }

@@ -323,6 +323,6 @@ Speicher::pdo()->exec('DROP TABLE score_muster');
 Speicher::pdo()->exec('PRAGMA user_version = 8');
 Speicher::zuruecksetzen();
 check(Scores::eins($alt)['daten']['verfasser'] === '' && Scores::eins($alt)['aktiv'] && Scores::eins($eigen)['daten']['verfasser'] === 'Dr. med. Erika Beispiel'
-    && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 9, 'Umstellung: Vermerk entfernt, eigener Verfasser und Zustand bleiben');
+    && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'Umstellung: Vermerk entfernt, eigener Verfasser und Zustand bleiben');
 
 echo "Fragebogen-Scores: OK\n";

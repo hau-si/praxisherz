@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{Ansicht, Aufgaben, Bestellung, Dienstplan, Geraete, Muster, Notizen, Speicher, Vorrat};
+use KienzleTasks\{AblaufAnsicht, Ablaeufe, Ansicht, Aufgaben, Bestellung, Dienstplan, Geraete, Muster, Notizen, Speicher, Vorrat};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -34,6 +34,9 @@ function tk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = tk_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['listen' => $k->recht('listen'), 'geraete' => $k->recht('geraete'), 'bestellen' => $k->recht('bestellen'), 'vorrat' => $k->recht('vorrat')];
     $r['abhaken'] = $k->recht('abhaken') || $r['listen'] || $r['geraete'] || $r['bestellen'] || $r['vorrat'];
     if (!$r['abhaken']) $k->verweigern();
@@ -59,16 +62,6 @@ try {
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
-        exit;
-    }
     if ($rel === '/hinweise') {
         // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
         header('Content-Type: application/json; charset=utf-8');
@@ -144,6 +137,17 @@ try {
         }
     }
 
+    if ($rel === '/vorrat/lesen') {
+        // „Packung scannen“ im Formular „Artikel hinzufügen“ (tasks.js): liest den Code und liefert Ablaufdatum und Charge zum Eintragen.
+        // Körper JSON {code, artikel}; schreibt nichts.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['vorrat']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
+        if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        $json(Vorrat::packungLesen($in['code'] ?? '', (int)($in['artikel'] ?? 0)));
+    }
+
     if ($rel === '/etikett.css') {
         // Seitengröße für den Browserdruck auf Etiketten: die unter Praxis → Drucker eingestellte Größe.
         header('Content-Type: text/css; charset=utf-8');
@@ -203,7 +207,65 @@ try {
         $logins = array_column($personen, 'login');
         try {
             $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
+            // Abläufe: abarbeiten dürfen die Zuständigen (Arbeitsplatz heute oder Funktion), pflegen nur mit Recht „listen“.
+            $ablauf = static function () use ($wer, $gruppen, $r): array {
+                $a = Ablaeufe::ablauf((int)($_POST['ablauf'] ?? $_POST['id'] ?? 0)) ?? throw new InvalidArgumentException('Diesen Ablauf gibt es nicht mehr.');
+                if (!Ablaeufe::fuer($a, Aufgaben::platzVon($wer['login'])['platz'], Aufgaben::funktionenVon($wer['login'], $gruppen), $r['listen'])) throw new InvalidArgumentException('Für diesen Ablauf sind Sie nicht eingetragen.');
+                return $a;
+            };
+            $lauf = is_string($_POST['lauf'] ?? null) && preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $_POST['lauf']) ? $_POST['lauf'] : '';
             switch ($aktion) {
+                case 'ablauf-schritt':
+                    $a = $ablauf();
+                    $sid = (int)($_POST['schritt'] ?? 0);
+                    $zu = $base . '/ablaeufe?' . http_build_query(['ablauf' => (int)$a['id'], 'lauf' => $lauf]);
+                    try {
+                        $erg = Ablaeufe::erledigen($a, $lauf, $sid, $_POST, $wer);
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($zu . '&schritt=' . $sid, '', $e->getMessage());
+                    }
+                    tk_weiter($zu . ($erg['naechster'] ? '&schritt=' . $erg['naechster'] : ''), $erg['fertig'] ? 'ab-fertig' : 'ab-erledigt');
+                case 'ablauf-zurueck':
+                    $a = $ablauf();
+                    Ablaeufe::zuruecknehmen($a, $lauf, (int)($_POST['schritt'] ?? 0), $wer, $r['listen']);
+                    tk_weiter($base . '/ablaeufe?' . http_build_query(['ablauf' => (int)$a['id'], 'lauf' => $lauf, 'schritt' => (int)($_POST['schritt'] ?? 0)]), 'ab-zurueck');
+                case 'ablauf-speichern':
+                    $darf($r['listen']);
+                    try {
+                        $neu = Ablaeufe::speichern($id, $_POST);
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($base . '/ablaeufe?' . ($id > 0 ? 'bearbeiten=' . $id : 'neu=1'), '', $e->getMessage());
+                    }
+                    tk_weiter($base . '/ablaeufe?bearbeiten=' . $neu . ($id === 0 ? '&schritt=neu' : ''), 'ab-gespeichert');
+                case 'ablauf-aktiv':
+                    $darf($r['listen']);
+                    Ablaeufe::einschalten($id, ($_POST['an'] ?? '') === '1');
+                    tk_weiter($base . '/ablaeufe#alle', ($_POST['an'] ?? '') === '1' ? 'ab-an' : 'ab-aus');
+                case 'ablauf-loeschen':
+                    $darf($r['listen']);
+                    Ablaeufe::loeschen($id);
+                    tk_weiter($base . '/ablaeufe#alle', 'ab-weg');
+                case 'ablauf-muster':
+                    $darf($r['listen']);
+                    $neu = Ablaeufe::musterUebernehmen((string)($_POST['vorlage'] ?? ''), (string)($_POST['ziel'] ?? ''));
+                    tk_weiter($base . '/ablaeufe?bearbeiten=' . $neu, 'ab-muster');
+                case 'ablauf-schritt-speichern':
+                    $darf($r['listen']);
+                    $aid = (int)($_POST['ablauf'] ?? 0);
+                    try {
+                        $sid = Ablaeufe::schrittSpeichern($aid, $id, $_POST);
+                    } catch (InvalidArgumentException $e) {
+                        tk_weiter($base . '/ablaeufe?bearbeiten=' . $aid . '&schritt=' . ($id > 0 ? $id : 'neu'), '', $e->getMessage());
+                    }
+                    tk_weiter($base . '/ablaeufe?bearbeiten=' . $aid . '&schritt=' . $sid, 'ab-schritt');
+                case 'ablauf-schritt-loeschen':
+                    $darf($r['listen']);
+                    Ablaeufe::schrittLoeschen((int)($_POST['ablauf'] ?? 0), $id);
+                    tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0), 'ab-schritt-weg');
+                case 'ablauf-schritt-schieben':
+                    $darf($r['listen']);
+                    Ablaeufe::schrittSchieben((int)($_POST['ablauf'] ?? 0), $id, (int)($_POST['richtung'] ?? 0));
+                    tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id, 'ab-schritt-reihe');
                 case 'platz':
                     Aufgaben::platzWaehlen($wer['login'], (int)($_POST['platz'] ?? 0));
                     tk_weiter($base . '/', 'platz');
@@ -221,7 +283,7 @@ try {
                         // Abweichung: Praxisleitung per E-Mail benachrichtigen (über die Basis, ohne Patientendaten). Ein Fehler dabei hält das Abhaken nicht auf.
                         $ok = 'abweichung';
                         $an = Aufgaben::meldeAdressen();
-                        // Ob die E-Mail rausging, merkt sich das Modul (Listen → Benachrichtigung, roter Hinweis für die Praxisleitung).
+                        // Ob die E-Mail rausging, merkt sich das Modul (Einstellungen → Benachrichtigung, roter Hinweis für die Praxisleitung).
                         $merken = static fn(string $job, string $fehler = '') => method_exists($k, 'nachrichtMerken') ? $k->nachrichtMerken(Speicher::$data . '/melden-letzte.json', $job, $fehler) : null;
                         if ($an && !$k->nachrichtenBereit()['mail']) $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
                         if ($an && $k->nachrichtenBereit()['mail']) {
@@ -241,7 +303,7 @@ try {
                     tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0), 'notiz');
                 case 'zurueck':
                     Aufgaben::zuruecknehmen((int)($_POST['aufgabe'] ?? 0), $wer, $r['listen']);
-                    tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0));
+                    tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0), 'zurueckgenommen');
                 case 'meldung-speichern':
                     $darf($r['listen']);
                     Aufgaben::meldeAdressenSpeichern($_POST['adressen'] ?? '');
@@ -301,7 +363,22 @@ try {
                     tk_weiter($base . '/bestellung?ansicht=artikel#lieferanten', 'lieferant-weg');
                 case 'artikel-speichern':
                     $darf($r['bestellen']);
-                    Bestellung::artikelSpeichern($id, $_POST);
+                    $neu = Bestellung::artikelSpeichern($id, $_POST);
+                    if ($id === 0 && Ansicht::$etikettDrucker) {
+                        $doppelt = ($_POST['doppelt'] ?? '') === '1';
+                        Bestellung::etikettDoppeltMerken($wer['login'], $doppelt);
+                        if (($_POST['drucken'] ?? '') === '1') {
+                            $a = array_values(array_filter(Bestellung::artikel(), fn($x) => (int)$x['id'] === $neu))[0] ?? null;
+                            try {
+                                if (!$a) throw new RuntimeException('Artikel nicht gefunden.');
+                                $daten = Ansicht::bestellEtikettDaten($a, $eigeneAdresse() . '/bestellung');
+                                $k->etikettenDrucken($doppelt ? [$daten, $daten] : [$daten], 'Etikett Bestellung');
+                            } catch (RuntimeException|InvalidArgumentException $e) {
+                                tk_weiter($base . '/bestellung?ansicht=artikel', '', 'Artikel angelegt, das Etikett wurde aber nicht gedruckt: ' . $e->getMessage());
+                            }
+                            tk_weiter($base . '/bestellung?ansicht=artikel#artikel', $doppelt ? 'artikel-etiketten' : 'artikel-etikett');
+                        }
+                    }
                     tk_weiter($base . '/bestellung?ansicht=artikel#artikel', 'artikel');
                 case 'artikel-loeschen':
                     $darf($r['bestellen']);
@@ -328,8 +405,11 @@ try {
                     try {
                         $neu = Vorrat::speichern($id, $_POST);
                     } catch (InvalidArgumentException $e) {
-                        tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . ($id > 0 ? '&e=' . $id : '&neu=1'), '', $e->getMessage());
+                        $ba = is_string($_POST['ba'] ?? null) && ctype_digit($_POST['ba']) ? '&ba=' . (int)$_POST['ba'] : '';
+                        tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . ($id > 0 ? '&e=' . $id : '&neu=1' . $ba), '', $e->getMessage());
                     }
+                    // Aus der Kachelwahl: zurück zur Wahl für die nächste Packung; nach einem Scan zurück ins Scanfeld.
+                    if ($id === 0 && is_string($_POST['ba'] ?? null) && $_POST['ba'] !== '') tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . '&neu=1', 'vorrat');
                     tk_weiter($base . '/vorrat?ort=' . (int)($_POST['ort'] ?? 0) . (($_POST['gescannt'] ?? '') === '1' ? '&gescannt=1' : '#v' . $neu), 'vorrat');
                 case 'vorrat-ersetzt':
                     $darf($r['vorrat']);
@@ -445,6 +525,20 @@ try {
     $inhalt = match ($rel) {
         '/' => Ansicht::start($meldung, $gruppen),
         '/team' => Ansicht::team($meldung, $personen, $gruppen),
+        '/ablaeufe' => (static function () use ($meldung, $gruppen, $wer, $r): string {
+            $platz = Aufgaben::platzVon($wer['login'])['platz'];
+            $fids = Aufgaben::funktionenVon($wer['login'], $gruppen);
+            $schritt = static fn(): int => ($_GET['schritt'] ?? '') === 'neu' ? -1 : (int)($_GET['schritt'] ?? 0);
+            if ($r['listen'] && (($_GET['neu'] ?? '') === '1' || (int)($_GET['bearbeiten'] ?? 0) > 0)) {
+                $a = Ablaeufe::ablauf((int)($_GET['bearbeiten'] ?? 0));
+                return AblaufAnsicht::editor($meldung, $gruppen, $a, $a ? $schritt() : 0);
+            }
+            $a = Ablaeufe::ablauf((int)($_GET['ablauf'] ?? 0));
+            if ($a && Ablaeufe::fuer($a, $platz, $fids, $r['listen'])) {
+                return AblaufAnsicht::assistent($meldung, $gruppen, $a, is_string($_GET['lauf'] ?? null) && preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $_GET['lauf']) ? $_GET['lauf'] : '', $schritt());
+            }
+            return AblaufAnsicht::uebersicht($meldung, $gruppen, $platz, $fids);
+        })(),
         '/geraete' => Ansicht::geraete($meldung, $_GET, $gruppen),
         '/bestellung' => Ansicht::bestellung($meldung, $_GET, $gruppen, (string)($k->praxis()['name'] ?? '')),
         '/vorrat' => Ansicht::vorrat($meldung, $_GET, $gruppen),

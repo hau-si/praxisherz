@@ -3,6 +3,7 @@
 
   kienzle-firewall anwenden    Anfrage des Webinterfaces verarbeiten (kienzle-firewall.path)
   kienzle-firewall laden       bestätigte Regeln beim Start laden (kienzle-firewall.service)
+  kienzle-firewall nachziehen  bestätigte Regeln um neue Ports der Basis ergänzen und laden (Installer)
 """
 import sys
 from pathlib import Path
@@ -16,5 +17,10 @@ if __name__ == '__main__':
         sys.exit(0)
     if sys.argv[1:] == ['laden']:
         sys.exit(firewall.boot())
+    if sys.argv[1:] == ['nachziehen']:
+        ergebnis = firewall.nachziehen()
+        if ergebnis == 'angepasst':
+            print('Firewall: neue Ports der Basis ergänzt.')
+        sys.exit(1 if ergebnis == 'fehler' else 0)
     print(__doc__.strip(), file=sys.stderr)
     sys.exit(2)

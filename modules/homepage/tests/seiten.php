@@ -37,7 +37,7 @@ function ort(string $o): string { return preg_match('/#ORT=(.*)$/', $o, $m) ? $m
 check(str_contains(aufruf($dir, '/homepage/', ''), '#CODE=403'), 'ohne Recht kein Zugang');
 $o = aufruf($dir, '/homepage/', 'mitteilungen');
 check(str_contains($o, '#CODE=200') && str_contains($o, '<aside class="side">') && str_contains($o, 'Neue Mitteilung') && str_contains($o, 'details class="card hp-neu" id="neu" open')
-    && str_contains($o, 'Homepage noch nicht verbunden') && !str_contains($o, 'Einrichtung</a>'), 'Startseite im Rahmen, Neu offen ohne Mitteilungen, ohne Einrichtung');
+    && str_contains($o, 'Homepage noch nicht verbunden') && !str_contains($o, 'Einstellungen</a>'), 'Startseite im Rahmen, Neu offen ohne Mitteilungen, ohne Einrichtung');
 check(str_contains($o, 'trägt man unter <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a> ein') && !str_contains($o, 'value="vertretung"') && !str_contains($o, 'Vertretungspraxen</a>')
     && str_contains($o, 'id="hp-vorschau"') && str_contains($o, "script-src 'self'") === false, 'Praxishinweis, Vorschau');
 check(str_contains(aufruf($dir, '/homepage/einrichtung', 'mitteilungen'), '#CODE=403') && str_contains(aufruf($dir, '/homepage/plugin.zip', 'mitteilungen'), '#CODE=403'), 'Einrichtung und Plugin nur Admin');
@@ -59,7 +59,7 @@ $o = aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', $neu);
 $m = db($dir)->query('SELECT * FROM mitteilungen')->fetch();
 check(str_contains(ort($o), 'ok=angelegt') && str_ends_with(ort($o), '#m' . $m['id']) && (int)$m['aktiv'] === 1 && $m['praxen'] === '[]', 'angelegt');
 $o = aufruf($dir, '/homepage/?ok=angelegt', 'mitteilungen');
-check(str_contains($o, 'Mitteilung angelegt.') && str_contains($o, 'Jetzt auf der Homepage') && str_contains($o, 'hp-schalter an') && str_contains($o, 'Urlaubsvertretung'), 'Zeile mit Schalter');
+check(str_contains($o, 'Mitteilung angelegt.') && str_contains($o, 'Jetzt auf der Homepage') && str_contains($o, 'class="schalter an"') && str_contains($o, 'Urlaubsvertretung'), 'Zeile mit Schalter');
 check(str_contains($o, 'class="hp-v-leiste hp-f-grau"') && str_contains($o, 'Willkommen in der Praxis Dr. med. Erika Beispiel'), 'Vorschau mit Leiste');
 check(str_contains($o, 'Noch nicht übertragen') === false && str_contains($o, 'Homepage noch nicht verbunden'), 'ohne Verbindung nur vorgemerkt');
 // Fehler beim Speichern bleibt an der Zeile
@@ -89,7 +89,7 @@ check((int)db($dir)->query('SELECT COUNT(*) FROM mitteilungen')->fetchColumn() =
 
 // Einrichtung (Admin)
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
-check(str_contains($o, 'Plugin herunterladen') && str_contains($o, 'Version 0.') && str_contains($o, 'Einrichtung</a>') && str_contains($o, 'type="password"'), 'Einrichtungsseite');
+check(str_contains($o, 'Plugin herunterladen') && str_contains($o, 'Version 0.') && str_contains($o, 'Einstellungen</a>') && str_contains($o, 'type="password"'), 'Einrichtungsseite');
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'einrichten', 'url' => 'http://example.org', 'schluessel' => str_repeat('a', 64), 'kienzle-csrf' => $csrf]);
 check(str_contains(ort($o), 'fehler=') && db($dir)->query("SELECT COUNT(*) FROM einstellungen WHERE name = 'url'")->fetchColumn() == 0, 'nur https');
 // 127.0.0.1:9 (Discard) ist nicht erreichbar: gespeichert, Übertragung schlägt fehl und wird gemeldet.
@@ -162,6 +162,16 @@ $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
 check(str_contains($o, 'Gerade bei Google') && str_contains($o, '<b>Grippeimpfstoff ist lieferbar</b> <span class="tag ok">sichtbar</span>') && !str_contains($o, 'Ausgeschaltet</b>'), 'Liste mit Stand');
 file_put_contents("$dir/google-stand.json", json_encode(['zeit' => time(), 'ok' => false, 'meldung' => 'Google lehnt ab (HTTP 403).', 'beitraege' => []]));
 check(str_contains(aufruf($dir, '/homepage/einrichtung', '', 'admin'), 'Google: Google lehnt ab (HTTP 403).') && str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'Google-Beitr'), 'Fehler gemeldet');
+// Auftrag liegt lange unabgeholt: klare Meldung statt endlos „wird übertragen“
+file_put_contents("$dir/google-stand.json", json_encode(['zeit' => time(), 'ok' => true, 'meldung' => '', 'beitraege' => []]));
+file_put_contents("$dir/google/auftrag.json", '{"format":1,"beitraege":[]}');
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
+check(str_contains($o, 'Wird gerade an Google übertragen') && str_contains($o, '<span class="tag ">wird übertragen</span>') && !str_contains($o, 'nicht abgeholt'), 'frischer Auftrag: wird übertragen');
+touch("$dir/google/auftrag.json", time() - 900);
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
+check(str_contains($o, 'wartet seit 15 Minuten') && str_contains($o, '<span class="tag err">nicht übertragen</span>') && !str_contains($o, 'Wird gerade an Google'), 'hängender Auftrag gemeldet');
+check(str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'nicht übertragen'), 'hängender Auftrag als Hinweis');
+unlink("$dir/google/auftrag.json");
 aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'arten' => ['impfstoff'], 'kienzle-csrf' => $csrf]);
 check(json_decode((string)file_get_contents("$dir/google/auftrag.json"), true)['beitraege'] === [], 'ausgeschaltet: leere Liste löscht bei Google');
 check(!str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'Google-Beitr'), 'ausgeschaltet: kein Hinweis');

@@ -9,6 +9,41 @@ namespace KienzleFragebogen;
  */
 final class Start {
     public const GUELTIG = 300;
+
+    /** So lange wartet das Einlösen höchstens auf den Patienten aus T2med (der Abruf läuft nach der Antwort an den Starter). */
+    public const LADEN_SEKUNDEN = 25;
+
+    /**
+     * Schneller Start: Antwort an den Starter sofort, den Patienten lädt derselbe PHP-Prozess danach (fastcgi_finish_request), während der
+     * Browser schon öffnet. Außerhalb von PHP-FPM (Tests, Kommandozeile) wird gleich geladen.
+     */
+    /** Patient sofort laden (Übernahme aus einem anderen Modul: dort wartet der Browser schon im selben Aufruf). */
+    public static bool $sofort = false;
+
+    private static function nachDerAntwort(\Closure $laden): void {
+        if (self::$sofort || PHP_SAPI !== 'fpm-fcgi' || !function_exists('fastcgi_finish_request')) { $laden(); return; }
+        register_shutdown_function(static function () use ($laden): void { fastcgi_finish_request(); $laden(); });
+    }
+
+    /** Fehler beim Laden am Startcode vermerken (Text ohne Token; erscheint beim Einlösen im Browser). */
+    private static function ladefehler(string $hash, \Throwable $e): void {
+        $text = $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Der Patient ließ sich nicht aus T2med laden. Bitte erneut aus T2med öffnen.';
+        if (!($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException)) error_log('starter: ' . get_class($e));
+        Speicher::pdo()->prepare('UPDATE starts SET laedt = 0, fehler = ? WHERE hash = ?')->execute([mb_substr($text, 0, 1000), $hash]);
+    }
+
+    /** Wartet (ohne Sperre), bis der Patient zum Startcode geladen ist; höchstens LADEN_SEKUNDEN. */
+    private static function warten(string $hash, int $jetzt): void {
+        $frist = microtime(true) + self::LADEN_SEKUNDEN;
+        $s = Speicher::pdo()->prepare('SELECT laedt FROM starts WHERE hash = ? AND bis >= ?');
+        while (microtime(true) < $frist) {
+            $s->execute([$hash, $jetzt]);
+            $laedt = $s->fetchColumn();
+            $s->closeCursor();
+            if ($laedt === false || (int)$laedt === 0) return;
+            usleep(100000);
+        }
+    }
     public const KONTEXT_DAUER = 4 * 3600;
     /** Zweiter Knopf in T2med: öffnet mit dem Patienten gleich die Score-Seite. */
     public const SCHEMA_SCORES = 'praxisherz-scores';
@@ -22,18 +57,27 @@ final class Start {
         if ($token === '' || strlen($token) > 16000) throw new \InvalidArgumentException('T2med hat kein Zugriffstoken übergeben.');
         if (!$fhir->erlaubt($url)) throw new \InvalidArgumentException('Die von T2med übergebene FHIR-Adresse ist in Praxisherz nicht freigegeben (Einrichtung → T2med).');
         if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
-        $p = $fhir->patient($kontext, $token);
-        $patient = ['pid' => $p['id'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
-            'geschlecht' => Boegen::geschlecht((string)($p['geschlecht'] ?? ''))];
         $code = bin2hex(random_bytes(32));
+        $hash = hash('sha256', $code);
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
         $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);
-        $pdo->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
-            ->execute([$kontext, (string)json_encode($patient, JSON_UNESCAPED_UNICODE), $k->verschluesseln($token, 't2med'), $jetzt + self::KONTEXT_DAUER]);
-        $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel) VALUES (?, ?, ?, ?)')
-            ->execute([hash('sha256', $code), $kontext, $jetzt + self::GUELTIG, ($eingabe['schema'] ?? '') === self::SCHEMA_SCORES ? 'scores' : '']);
-        return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=fragebogen'];
+        $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 1)')->execute([$hash, $kontext, $jetzt + self::GUELTIG + self::LADEN_SEKUNDEN, ($eingabe['schema'] ?? '') === self::SCHEMA_SCORES ? 'scores' : '']);
+        self::nachDerAntwort(static function () use ($k, $fhir, $kontext, $token, $hash, $jetzt): void {
+            try {
+                $p = $fhir->patient($kontext, $token);
+                $patient = ['pid' => $p['id'], 'nummer' => (string)($p['nummer'] ?? ''), 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
+                    'geschlecht' => Boegen::geschlecht((string)($p['geschlecht'] ?? ''))];
+                $pdo = Speicher::pdo();
+                $pdo->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
+                    ->execute([$kontext, (string)json_encode($patient, JSON_UNESCAPED_UNICODE), $k->verschluesseln($token, 't2med'), $jetzt + self::KONTEXT_DAUER]);
+                $pdo->prepare('UPDATE starts SET laedt = 0 WHERE hash = ?')->execute([$hash]);
+            } catch (\Throwable $e) {
+                self::ladefehler($hash, $e);
+            }
+        });
+        // Direkt ins Modul (spart die Startseite der Basis); „&m=…“ braucht die Anmeldeseite der Basis, falls erst angemeldet werden muss.
+        return ['url' => 'https://' . $host . fb_basis() . '/#launch=' . $code . '&m=fragebogen'];
     }
 
     /**
@@ -43,7 +87,7 @@ final class Start {
     public static function ohneAkte(string $kontext, array $p, ?int $jetzt = null): array {
         \KienzleFhir::kontextPruefen($kontext);
         $jetzt ??= time();
-        $patient = ['pid' => $p['id'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
+        $patient = ['pid' => $p['id'], 'nummer' => (string)($p['nummer'] ?? ''), 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
             'geschlecht' => Boegen::geschlecht((string)($p['geschlecht'] ?? '')), 'ohne_akte' => true];
         Speicher::pdo()->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
             ->execute([$kontext, (string)json_encode($patient, JSON_UNESCAPED_UNICODE), '', $jetzt + self::KONTEXT_DAUER]);
@@ -56,10 +100,13 @@ final class Start {
         $jetzt ??= time();
         $pdo = Speicher::pdo();
         $h = hash('sha256', $code);
-        $s = $pdo->prepare('SELECT kontext, ziel FROM starts WHERE hash = ? AND bis >= ?');
+        self::warten($h, $jetzt);
+        $s = $pdo->prepare('SELECT kontext, ziel, laedt, fehler FROM starts WHERE hash = ? AND bis >= ?');
         $s->execute([$h, $jetzt]);
         $z = $s->fetch();
         $pdo->prepare('DELETE FROM starts WHERE hash = ?')->execute([$h]);
+        if ($z && (int)$z['laedt'] === 1) return ['fehler' => 'T2med hat den Patienten nicht rechtzeitig geliefert (über ' . self::LADEN_SEKUNDEN . ' Sekunden). Bitte erneut aus T2med öffnen.'];
+        if ($z && (string)$z['fehler'] !== '') return ['fehler' => (string)$z['fehler']];
         $p = $z ? self::patient((string)$z['kontext'], $jetzt) : null;
         return $p ? $p + ['ziel' => (string)$z['ziel']] : null;
     }
@@ -92,5 +139,34 @@ final class Start {
         if ($e['pid'] !== '') return $e['pid'] === (string)($patient['pid'] ?? '');
         $norm = static fn(string $s): string => mb_strtolower(trim((string)preg_replace('/\s+/u', ' ', $s)));
         return $e['geburtsdatum'] !== '' && $e['geburtsdatum'] === ($patient['geburtsdatum'] ?? '') && $norm($e['name']) === $norm((string)($patient['name'] ?? ''));
+    }
+
+    /**
+     * Patient dieses Tabs an ein anderes Modul weitergeben (KienzleUebergabe der Basis), mit dem T2med-Zugang dieses Kontexts.
+     * Liefert den Code für /<ziel>/#uebergabe=<code>.
+     */
+    public static function uebergeben(\KienzleModul $k, string $ziel, string $kontext, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        \KienzleFhir::kontextPruefen($kontext);
+        return \KienzleUebergabe::schreiben('fragebogen', $ziel, $kontext, self::token($k, $kontext, $jetzt) ?? '', (int)(self::patient($kontext, $jetzt)['bis'] ?? 0), '', $jetzt);
+    }
+
+    /** Übergabe aus einem anderen Modul einlösen: wie ein Aufruf aus T2med (Patient sofort laden); liefert den Startcode für einloesen(). */
+    public static function ausUebergabe(\KienzleModul $k, string $von, string $code, Fhir $fhir, string $host, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        $d = \KienzleUebergabe::lesen($von, 'fragebogen', $code, $jetzt);
+        $basis = $d['basis'] !== '' && $fhir->erlaubt($d['basis']) ? $d['basis'] : $fhir->basisUrl();
+        self::$sofort = true;
+        try {
+            $a = self::anlegen($k, ['context_id' => $d['kontext'], 'oauth_token' => $d['token'], 'fhir_base_url' => $basis], $fhir, $host, $jetzt);
+        } finally {
+            self::$sofort = false;
+        }
+        // Der Zugang endet wie beim ursprünglichen Aufruf aus T2med, nicht später.
+        Speicher::pdo()->prepare('UPDATE kontexte SET bis = ? WHERE kontext = ? AND bis > ?')->execute([$d['bis'], $d['kontext'], $d['bis']]);
+        if (!preg_match('/#launch=([0-9a-f]{64})/', (string)$a['url'], $m)) throw new \RuntimeException('Übernahme nicht möglich.');
+        return $m[1];
     }
 }

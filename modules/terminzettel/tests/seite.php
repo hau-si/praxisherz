@@ -78,13 +78,9 @@ check($alt2['name_text'] === 'Nur Name' && $alt2['address_text'] === '' && $alt2
 Seite::speichern($v);
 
 // Logo: Upload prüfen, Umrechnung durch lib/logo.py (hier Ersatz), Ablage, Layout, Entfernen
-wirft(fn() => Seite::uploadBytes(null), 'Upload ohne Datei');
-wirft(fn() => Seite::uploadBytes(['error' => UPLOAD_ERR_INI_SIZE]), 'Upload zu groß (php.ini)');
-file_put_contents("$dir/up.bin", str_repeat('x', Seite::LOGO_MAX_BYTES + 1));
-wirft(fn() => Seite::uploadBytes(['error' => UPLOAD_ERR_OK, 'tmp_name' => "$dir/up.bin"], false), 'Upload über 2 MB');
-wirft(fn() => Seite::uploadBytes(['error' => UPLOAD_ERR_OK, 'tmp_name' => "$dir/up.bin"]), 'Datei, die kein echter Upload ist');
-file_put_contents("$dir/up.bin", 'BILD');
-check(Seite::uploadBytes(['error' => UPLOAD_ERR_OK, 'tmp_name' => "$dir/up.bin"], false) === 'BILD', 'Upload lesen');
+wirft(fn() => Seite::rohBytes(''), 'Logo ohne Inhalt');
+wirft(fn() => Seite::rohBytes(str_repeat('x', Seite::LOGO_MAX_BYTES + 1)), 'Logo über 2 MB');
+check(Seite::rohBytes('BILD') === 'BILD', 'Logo roh lesen');
 check(!Seite::logoVorhanden() && Seite::logoDaten() === '', 'Anfangs kein Logo');
 wirft(fn() => Seite::logoSpeichern('BILD', fn() => ['code' => 2, 'out' => '', 'stderr' => 'Das Logo muss ein PNG-, JPEG- oder GIF-Bild sein.']), 'Ungültiges Bild akzeptiert');
 check(!Seite::logoVorhanden(), 'Ungültiges Bild abgelegt');

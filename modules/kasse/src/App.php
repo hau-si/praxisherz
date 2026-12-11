@@ -123,36 +123,117 @@ final class App {
         return $this->basisadresse() . '/#launch=' . $ticket;
     }
 
-    public function launch(array $input): array {
+    /** So lange wartet das Einlösen des Startlinks höchstens auf den Patienten aus T2med (Abruf läuft schon im Hintergrund). */
+    public const LADEN_SEKUNDEN = 25;
+    /** So lange gelten die beim Start mitgelesenen Kontaktdaten (Telefon, E-Mail) als frisch; danach wird neu aus T2med gelesen. */
+    public const KONTAKT_FRISCH = 600;
+
+    /** Eingaben eines Aufrufs aus T2med prüfen: [Kontext, Token]. */
+    private function aufrufPruefen(array $input): array {
         $live = $this->config->get('fhir', 'mode') === 'live';
         $kontext = self::string($input, 'context_id', 128);
         if (!preg_match('/^[A-Za-z0-9._-]+$/D', $kontext)) throw new Problem('Der T2med-Kontext ist ungültig.');
         $token = self::string($input, 'oauth_token', 16000, $live);
         $adresse = self::string($input, 'fhir_base_url', 1000, false);
         if ($live) $this->aufrufadressePruefen($adresse);
+        return [$kontext, $token];
+    }
 
-        $patient = $this->fhir->patient($kontext, $token);
-        $bis = $this->sitzungsende();
-        return $this->db->transaction(function () use ($kontext, $token, $patient, $bis): array {
-            $jetzt = time();
-            $this->db->query('DELETE FROM launch_tickets WHERE expires_at < ?', [$jetzt]);
-            $this->db->query('DELETE FROM browsers WHERE expires_at < ?', [$jetzt]);
-            $this->db->query("UPDATE visits SET oauth_cipher='' WHERE expires_at < ?", [$jetzt]);
-            $anschrift = json_encode($patient['address'] ?? [], JSON_THROW_ON_ERROR);
-            $nummer = (string)($patient['nummer'] ?? '');
-            // Ein offener Besuch desselben Patienten im selben Kontext wird fortgesetzt (z. B. nach erneutem Aufruf).
-            $offen = $this->db->one('SELECT id FROM visits WHERE context_id=? AND patient_id=? AND completed_at IS NULL ORDER BY created_at DESC LIMIT 1', [$kontext, $patient['id']]);
-            if ($offen !== null) {
-                $besuch = $offen['id'];
-                $this->db->query('UPDATE visits SET oauth_cipher=?, expires_at=?, patient_name=?, patient_birthdate=?, patient_address=?, patient_nummer=? WHERE id=?',
-                    [$this->encrypt($token), $bis, $patient['name'], $patient['birthdate'], $anschrift, $nummer, $besuch]);
-            } else {
-                $besuch = self::id();
-                $this->db->query('INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,patient_address,oauth_cipher,created_at,expires_at,patient_nummer) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                    [$besuch, $kontext, $patient['id'], $patient['name'], $patient['birthdate'], $anschrift, $this->encrypt($token), $jetzt, $bis, $nummer]);
-            }
-            return ['url' => $this->startlink($besuch)];
+    /** Patient zum Kontext aus T2med lesen und die Dauer (ohne Patientendaten) in aufrufzeiten.json merken. */
+    private function patientLaden(string $kontext, string $token, string $weg): array {
+        $echt = $this->config->get('fhir', 'mode') !== 'mock';
+        $beginn = hrtime(true);
+        $ok = false;
+        try {
+            $patient = $this->fhir->patient($kontext, $token);
+            $ok = true;
+            return $patient;
+        } finally {
+            if ($echt) (new Aufrufzeiten($this->config->get('app', 'state_dir')))->merken((int)((hrtime(true) - $beginn) / 1e6), $this->fhir->zeiten(), $ok, $weg);
+        }
+    }
+
+    /** Start aus T2med in einem Schritt (Übergabe aus anderen Modulen, Testpatient): Patient laden, Besuch anlegen, Startlink. */
+    public function launch(array $input, string $weg = 'direkt'): array {
+        [$kontext, $token] = $this->aufrufPruefen($input);
+        $patient = $this->patientLaden($kontext, $token, $weg);
+        return $this->db->transaction(fn(): array => ['url' => $this->startlink($this->besuchFuerPatient($kontext, $token, $patient, null))]);
+    }
+
+    /**
+     * Schneller Start für den Arbeitsplatz-Starter: legt sofort einen Platzhalter-Besuch (laedt = 1) mit Startlink an, damit der Browser
+     * schon öffnet, während T2med noch antwortet. Rückgabe [Antwort, Fortsetzung]; die Fortsetzung lädt den Patienten (nach der Antwort an den
+     * Starter, siehe seiten/starter.php). Das Einlösen des Startlinks wartet darauf (exchange()).
+     */
+    public function launchVorbereiten(array $input): array {
+        [$kontext, $token] = $this->aufrufPruefen($input);
+        $besuch = self::id();
+        $jetzt = time();
+        $url = $this->db->transaction(function () use ($besuch, $kontext, $jetzt): string {
+            $this->aufraeumen($jetzt);
+            // Ohne Token (oauth_cipher leer) und ohne Patient erscheint der Platzhalter in keiner Liste.
+            $this->db->query("INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,patient_address,oauth_cipher,created_at,expires_at,laedt) VALUES(?,?,'','Patient wird geladen','','[]','',?,?,1)",
+                [$besuch, $kontext, $jetzt, $jetzt + self::STARTLINK_SEKUNDEN + self::LADEN_SEKUNDEN]);
+            return $this->startlink($besuch);
         });
+        return [['url' => $url], fn() => $this->launchAbschliessen($besuch, $kontext, $token)];
+    }
+
+    /** Lädt den Patienten zum Platzhalter-Besuch; Fehler landen als Text am Besuch und erscheinen beim Einlösen im Browser. */
+    public function launchAbschliessen(string $besuch, string $kontext, string $token): void {
+        try {
+            $patient = $this->patientLaden($kontext, $token, 'starter');
+        } catch (Problem $p) {
+            $this->db->query('UPDATE visits SET laedt=0, ladefehler=? WHERE id=?', [mb_substr($p->getMessage(), 0, 1000), $besuch]);
+            return;
+        } catch (\Throwable $t) {
+            error_log('kienzle-kasse launch: ' . get_class($t));
+            $this->db->query('UPDATE visits SET laedt=0, ladefehler=? WHERE id=?', ['Der Patient ließ sich nicht aus T2med laden. Bitte erneut aus T2med öffnen.', $besuch]);
+            return;
+        }
+        $this->db->transaction(fn() => $this->besuchFuerPatient($kontext, $token, $patient, $besuch));
+    }
+
+    /** Abgelaufenes entfernen (in einer Transaktion aufrufen). */
+    private function aufraeumen(int $jetzt): void {
+        $this->db->query('DELETE FROM launch_tickets WHERE expires_at < ?', [$jetzt]);
+        $this->db->query('DELETE FROM browsers WHERE expires_at < ?', [$jetzt]);
+        $this->db->query("UPDATE visits SET oauth_cipher='', kontakt_cipher='' WHERE expires_at < ? AND (oauth_cipher<>'' OR kontakt_cipher<>'')", [$jetzt]);
+        // Platzhalter, deren Startlink nie eingelöst wurde (Tab geschlossen, Fehler)
+        $this->db->query("DELETE FROM visits WHERE patient_id='' AND expires_at < ? AND id NOT IN (SELECT visit_id FROM launch_tickets) AND id NOT IN (SELECT visit_id FROM visit_access)", [$jetzt]);
+    }
+
+    /**
+     * Besuch zum geladenen Patienten (in einer Transaktion aufrufen): Ein offener Besuch desselben Patienten im selben Kontext wird fortgesetzt
+     * (z. B. nach erneutem Aufruf), sonst ein neuer angelegt bzw. der Platzhalter $platzhalter gefüllt. Gibt die Kennung des Besuchs zurück.
+     */
+    private function besuchFuerPatient(string $kontext, string $token, array $patient, ?string $platzhalter): string {
+        $jetzt = time();
+        $bis = $this->sitzungsende();
+        $this->aufraeumen($jetzt);
+        $anschrift = json_encode($patient['address'] ?? [], JSON_THROW_ON_ERROR);
+        $nummer = (string)($patient['nummer'] ?? '');
+        $kontakt = $this->encrypt(json_encode(array_intersect_key($patient, array_flip(['id', 'given', 'family', 'gender', 'phone', 'email', 'address', 'birthdate'])), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $werte = [$this->encrypt($token), $bis, $patient['name'], $patient['birthdate'], $anschrift, $nummer, $kontakt, $jetzt];
+        $offen = $this->db->one('SELECT id FROM visits WHERE context_id=? AND patient_id=? AND completed_at IS NULL ORDER BY created_at DESC LIMIT 1', [$kontext, $patient['id']]);
+        if ($offen !== null) {
+            $this->db->query('UPDATE visits SET oauth_cipher=?, expires_at=?, patient_name=?, patient_birthdate=?, patient_address=?, patient_nummer=?, kontakt_cipher=?, kontakt_at=? WHERE id=?',
+                array_merge($werte, [$offen['id']]));
+            if ($platzhalter !== null) {
+                $this->db->query('UPDATE launch_tickets SET visit_id=? WHERE visit_id=?', [$offen['id'], $platzhalter]);
+                $this->db->query("DELETE FROM visits WHERE id=? AND patient_id=''", [$platzhalter]);
+            }
+            return $offen['id'];
+        }
+        if ($platzhalter !== null) {
+            $this->db->query("UPDATE visits SET oauth_cipher=?, expires_at=?, patient_name=?, patient_birthdate=?, patient_address=?, patient_nummer=?, kontakt_cipher=?, kontakt_at=?, patient_id=?, laedt=0, created_at=? WHERE id=? AND patient_id=''",
+                array_merge($werte, [$patient['id'], $jetzt, $platzhalter]));
+            return $platzhalter;
+        }
+        $besuch = self::id();
+        $this->db->query('INSERT INTO visits(oauth_cipher,expires_at,patient_name,patient_birthdate,patient_address,patient_nummer,kontakt_cipher,kontakt_at,id,context_id,patient_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+            array_merge($werte, [$besuch, $kontext, $patient['id'], $jetzt]));
+        return $besuch;
     }
 
     /** Die von T2med mitgeschickte FHIR-Adresse muss in launch_urls stehen; sonst eine Meldung zum Vergleichen. */
@@ -185,11 +266,26 @@ final class App {
     /** Löst einen Startlink ein (einmalig) und gibt dem Browser Zugriff auf den Besuch; legt bei Bedarf einen Browser-Schlüssel an. */
     public function exchange(string $ticket, ?string $cookie): array {
         if (!preg_match('/^[a-f0-9]{64}$/D', $ticket)) throw new Problem('Der Startlink ist ungültig.', 401);
-        return $this->db->transaction(function () use ($ticket, $cookie): array {
+        $hash = hash('sha256', $ticket);
+        // Start über den Arbeitsplatz-Starter: T2med antwortet vielleicht noch; höchstens LADEN_SEKUNDEN warten (ohne Schreibsperre).
+        $frist = microtime(true) + self::LADEN_SEKUNDEN;
+        while (true) {
+            $stand = $this->db->one('SELECT v.laedt FROM launch_tickets t JOIN visits v ON v.id = t.visit_id WHERE t.hash=? AND t.expires_at>=?', [$hash, time()]);
+            if ($stand === null || (int)$stand['laedt'] === 0 || microtime(true) >= $frist) break;
+            usleep(100000);
+        }
+        $ergebnis = $this->db->transaction(function () use ($hash, $cookie): array {
             $jetzt = time();
-            $eintrag = $this->db->one('SELECT hash, visit_id FROM launch_tickets WHERE hash=? AND expires_at>=?', [hash('sha256', $ticket), $jetzt]);
-            if ($eintrag === null) throw new Problem('Der Startlink ist abgelaufen oder wurde schon benutzt. Bitte erneut aus T2med öffnen.', 401);
+            $eintrag = $this->db->one('SELECT t.hash, t.visit_id, v.laedt, v.ladefehler FROM launch_tickets t JOIN visits v ON v.id = t.visit_id WHERE t.hash=? AND t.expires_at>=?', [$hash, $jetzt]);
+            if ($eintrag === null) return ['fehler' => 'Der Startlink ist abgelaufen oder wurde schon benutzt. Bitte erneut aus T2med öffnen.', 'http' => 401];
+            if ((int)$eintrag['laedt'] === 1) {
+                return ['fehler' => 'T2med hat den Patienten nicht rechtzeitig geliefert (über ' . self::LADEN_SEKUNDEN . ' Sekunden). Bitte erneut aus T2med öffnen.', 'http' => 504];
+            }
             $this->db->query('DELETE FROM launch_tickets WHERE hash=?', [$eintrag['hash']]);
+            if ($eintrag['ladefehler'] !== '') {
+                $this->db->query("DELETE FROM visits WHERE id=? AND patient_id=''", [$eintrag['visit_id']]);
+                return ['fehler' => $eintrag['ladefehler'], 'http' => 502];
+            }
 
             $browser = null;
             if ($cookie) $browser = $this->db->one('SELECT hash, csrf FROM browsers WHERE hash=? AND expires_at>=?', [hash('sha256', $cookie), $jetzt]);
@@ -201,6 +297,8 @@ final class App {
             $this->db->query('INSERT OR IGNORE INTO visit_access(browser_hash,visit_id) VALUES(?,?)', [$browser['hash'], $eintrag['visit_id']]);
             return ['cookie' => $cookie, 'csrf' => $browser['csrf'], 'visit_id' => $eintrag['visit_id']];
         });
+        if (isset($ergebnis['fehler'])) throw new Problem($ergebnis['fehler'], $ergebnis['http']);
+        return $ergebnis;
     }
 
     public function browser(?string $cookie): array {
@@ -235,6 +333,8 @@ final class App {
             'ohne_akte' => self::ohneAkte($visit),
             // gedruckte Rechnung: Zahlung geht über die Anmeldung ohne Aufruf aus der Akte in T2med (Einstellung, Zugang der Basis)
             'akte_ohne_aufruf' => $visit['patient_id'] === 'inbox' && $this->ohneAkteZugang() !== null,
+            // Einstellung: nach erfolgreicher Zahlung ohne Klick in T2med eintragen (app.js autoDokument)
+            'auto_dokument' => $this->config->get('fhir', 'auto_document', false) === true,
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
             'completed' => $visit['completed_at'] !== null,
             'signiert' => $this->signiert($visit),
@@ -258,6 +358,7 @@ final class App {
             'letter' => ['enabled' => $this->letter->enabled(), 'mode' => $this->letter->mode()],
             'versand' => $this->versandStand(),
             'print' => $this->printSettings(),
+            'ablauf' => $this->ablauf(),
             'max_amount_cents' => $this->config->get('app', 'max_amount_cents'),
         ];
     }
@@ -316,12 +417,27 @@ final class App {
             throw $abgelaufen();
         }
         $basis = $this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '');
-        $result = $this->launch(['context_id' => $d['kontext'], 'oauth_token' => $d['token'], 'fhir_base_url' => (string)$basis]);
+        $result = $this->launch(['context_id' => $d['kontext'], 'oauth_token' => $d['token'], 'fhir_base_url' => (string)$basis], 'uebergabe');
         $bis = (int)($d['bis'] ?? 0);
         // Gebundene Werte sind Text: deshalb kein MIN(), sondern Vergleich mit der Spalte (INTEGER-Affinität).
         if ($bis > $jetzt) $this->db->query('UPDATE visits SET expires_at=? WHERE context_id=? AND expires_at>?', [$bis, $d['kontext'], $bis]);
         return $result;
     }
+    /** Übergabe des Patienten eines Besuchs an ein anderes Modul (KienzleUebergabe der Basis); liefert den Code für #uebergabe=. */
+    public function uebergabeAn(array $visit, string $ziel, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        if (!class_exists('KienzleUebergabe')) throw new Problem('Dafür muss Praxisherz (Basis) aktualisiert werden.', 409);
+        if (self::isManual($visit) || in_array($visit['patient_id'], ['', 'inbox'], true) || $visit['oauth_cipher'] === '' || (int)($visit['laedt'] ?? 0) === 1) {
+            throw new Problem('Dieser Patient kam nicht aus T2med; er lässt sich nicht weitergeben.', 409);
+        }
+        try {
+            return \KienzleUebergabe::schreiben('kasse', $ziel, (string)$visit['context_id'], $this->decrypt((string)$visit['oauth_cipher']), (int)$visit['expires_at'],
+                (string)($this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '')), $jetzt);
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            throw new Problem($e->getMessage(), 409);
+        }
+    }
+
     public function manualOpen(): array {
         $id = self::id();
         $this->db->query('INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,patient_address,oauth_cipher,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?)',
@@ -566,6 +682,25 @@ final class App {
             error_log('kienzle-kasse: Beleg für die Buchhaltung: ' . get_class($e) . ': ' . $e->getMessage());
             return null;
         }
+    }
+    /**
+     * PDF für „Drucken“ in den Vorgängen: $art 'p' = Zahlung (T2med: Original aus dem Eingang, solange vorhanden; IGeL: Rechnung der Kasse),
+     * 'e' = noch nicht bezahlte Rechnung aus dem Eingang.
+     */
+    public function rechnungPdf(string $art, string $id): string {
+        if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Rechnung.', 422);
+        $tage = (int)$this->config->get('invoice_inbox', 'max_age_days', 14);
+        $weg = new Problem('Die T2med-Rechnung liegt nicht mehr vor (sie bleibt ' . $tage . ' Tage gespeichert). Bitte in T2med erneut drucken.', 404);
+        if ($art === 'e') {
+            $pdf = $this->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$id])['pdf'] ?? null;
+            return is_string($pdf) && str_starts_with($pdf, '%PDF-') ? $pdf : throw $weg;
+        }
+        $p = $this->db->one('SELECT inbox_id, invoice_json, t2med_invoice FROM payments WHERE id=?', [$id]) ?? throw new Problem('Zahlung nicht gefunden.', 404);
+        if ($p['inbox_id'] !== null || $p['t2med_invoice'] !== null) {
+            $pdf = $p['inbox_id'] !== null ? ($this->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$p['inbox_id']])['pdf'] ?? null) : null;
+            return is_string($pdf) && str_starts_with($pdf, '%PDF-') ? $pdf : throw $weg;
+        }
+        return $this->processedPdf($id);
     }
     public function buchhaltung(): Buchhaltung { return new Buchhaltung($this->db, $this->config, fn(string $k): ?string => $this->buchhaltungPdf($k)); }
     public function stornoPdf(string $stornoId): string {
@@ -1013,8 +1148,9 @@ final class App {
     /** Gelesene Rechnung speichern (getrennt vom PDF-Lesen, damit testbar). */
     public function storeInvoice(array $invoice, ?string $pdf = null, bool $viaLetter = false): array {
         if (!$viaLetter && !$this->config->get('invoice_inbox', 'enabled', false)) throw new Problem('Rechnungseingang ist deaktiviert.', 404);
-        // Die Original-PDF nur aufbewahren, wenn sie in den Netzwerkordner, zum Praxisdrucker oder per Post (Letterxpress) gehen soll.
-        $keep = ($viaLetter || $this->export->enabled() || $this->office->enabled() || $this->letter->enabled() || $this->rechnungMail->enabled()) && $pdf !== null ? $pdf : null;
+        // Die Original-PDF bleibt höchstens so lange wie der Eingang (invoice_inbox.max_age_days, Vorgabe 14 Tage) – zum Nachdruck aus den Vorgängen
+        // (Wunsch des Nutzers 11.12.2026), für Ablage, Praxisdrucker, Post und E-Mail. Danach löscht purgeInbox() sie.
+        $keep = $pdf;
         $result = $this->db->transaction(function () use ($invoice, $keep): array {
             $this->purgeInbox();
             $number = $invoice['number'];
@@ -1304,12 +1440,22 @@ final class App {
     public function invoiceLater(array $visit, array $input): array {
         $rechnungId = $this->rechnungFuerBesuch($visit, $input);
         $this->db->query('UPDATE invoice_inbox SET transfer_at = COALESCE(transfer_at, ?) WHERE id = ?', [time(), $rechnungId]);
+        if (!$this->printSettings()['t2med_spaeter']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
+        return $this->rechnungAusdrucken($rechnungId, false);
+    }
+    /** Druck-Symbol an der Rechnung: Original sofort am Praxisdrucker; nach der Zahlung wird sie dann nicht noch einmal gedruckt. */
+    public function rechnungVorab(array $visit, array $input): array {
+        $rechnungId = $this->rechnungFuerBesuch($visit, $input);
+        if (!$this->printSettings()['office']) throw new Problem('Der Praxisdrucker ist nicht eingerichtet (Einstellungen → Drucker).', 409);
+        return $this->rechnungAusdrucken($rechnungId, ($input['nochmal'] ?? false) === true);
+    }
+    /** Original der T2med-Rechnung am Praxisdrucker; ohne $nochmal höchstens einmal. */
+    private function rechnungAusdrucken(string $rechnungId, bool $nochmal): array {
         $druck = $this->printSettings();
-        if (!$druck['t2med_auto']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
-        return $this->db->locked('invoice-later-' . $rechnungId, function () use ($rechnungId, $druck): array {
+        return $this->db->locked('invoice-later-' . $rechnungId, function () use ($rechnungId, $druck, $nochmal): array {
             $r = $this->db->one('SELECT invoice_number, pdf, printed_at FROM invoice_inbox WHERE id = ?', [$rechnungId]);
             if ($r === null) throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
-            if ($r['printed_at'] !== null) return ['printed' => true, 'printed_at' => (int)$r['printed_at'], 'message' => 'Diese Rechnung wurde schon gedruckt.'];
+            if ($r['printed_at'] !== null && !$nochmal) return ['printed' => true, 'printed_at' => (int)$r['printed_at'], 'message' => 'Diese Rechnung wurde schon gedruckt.'];
             if ($r['pdf'] === null) throw new Problem('Original-PDF liegt nicht mehr vor. Bitte die Rechnung in T2med erneut auf „vKasse“ drucken.', 409);
             $ziel = $druck['office_label'];
             if ($this->config->get('sumup', 'mode') === 'live') {
@@ -1578,6 +1724,19 @@ final class App {
         foreach ($wegraeumen as $datei) @unlink($datei);
     }
 
+    /**
+     * Patientendaten zum Besuch: die beim Start mitgelesenen, solange sie höchstens KONTAKT_FRISCH Sekunden alt sind (spart einen zweiten
+     * Abruf bei T2med direkt nach dem Öffnen), sonst frisch aus T2med.
+     */
+    private function patientAusAkte(array $visit): array {
+        $cipher = (string)($visit['kontakt_cipher'] ?? '');
+        if ($cipher !== '' && (int)($visit['kontakt_at'] ?? 0) >= time() - self::KONTAKT_FRISCH) {
+            $daten = json_decode($this->decrypt($cipher), true);
+            if (is_array($daten) && isset($daten['id'])) return $daten;
+        }
+        return $this->fhir->patient($visit['context_id'], $this->decrypt($visit['oauth_cipher']));
+    }
+
     /** Telefon, E-Mail, Anschrift und Namen frisch aus T2med für die Übergabe an Signatur; ohne T2med-Zugang leer. */
     public function patientKontakt(array $visit): array {
         $ergebnis = [
@@ -1586,7 +1745,7 @@ final class App {
         ];
         if ($visit['oauth_cipher'] === '') return $ergebnis;
         try {
-            $daten = $this->fhir->patient($visit['context_id'], $this->decrypt($visit['oauth_cipher']));
+            $daten = $this->patientAusAkte($visit);
         } catch (Problem) {
             return ['hinweis' => 'Telefon und E-Mail konnten nicht aus T2med geladen werden.'] + $ergebnis;
         }
@@ -1609,7 +1768,7 @@ final class App {
         $antwort = ['email' => '', 'message' => ''];
         if ($visit['oauth_cipher'] === '') return $antwort;
         try {
-            $daten = $this->fhir->patient($visit['context_id'], $this->decrypt($visit['oauth_cipher']));
+            $daten = $this->patientAusAkte($visit);
         } catch (Problem) {
             $antwort['message'] = 'Die E-Mail-Adresse konnte nicht aus t2med geladen werden. Bitte selbst eintragen.';
             return $antwort;
@@ -2083,28 +2242,34 @@ final class App {
         });
     }
     // --- Rechnung automatisch drucken ----------------------------------------------------
-    /** Praxisweite Einstellung und verfügbare Drucker. */
+    /**
+     * Ablauf an der Kasse (Einstellungen → Zahlung & Druck): T2med-Rechnung drucken (immer|bezahlt|nie), eigene Rechnungen
+     * (nie|office|receipt), vorgewählte Zahlungsart (card|cash), nach der Zahlung (stehen|15|sofort). Ohne gespeicherten Wert
+     * gelten die früheren Einstellungen (office_printing.invoice_auto, Häkchen „Rechnung nach der Zahlung drucken“).
+     */
+    public function ablauf(): array {
+        $c = $this->config;
+        $rechnung = $c->get('ablauf', 'rechnung', null) ?? ($c->get('office_printing', 'invoice_auto', true) ? 'immer' : 'nie');
+        return ['rechnung' => (string)$rechnung, 'eigene' => (string)($c->get('ablauf', 'eigene', null) ?? self::eigeneAlt($this->db)),
+            'zahlart' => (string)$c->get('ablauf', 'zahlart', 'card'), 'weiter' => (string)$c->get('ablauf', 'weiter', '15')];
+    }
+    /** Frühere Einstellung der Kassenansicht (Häkchen und Ziel) für eigene Rechnungen. */
+    public static function eigeneAlt(Database $db): string {
+        $rows = array_column($db->query("SELECT key,value FROM settings WHERE key IN ('auto_print','app_print_target')")->fetchAll(), 'value', 'key');
+        if (($rows['auto_print'] ?? '0') !== '1') return 'nie';
+        return ($rows['app_print_target'] ?? '') === 'office' ? 'office' : 'receipt';
+    }
+    /** Verfügbare Drucker und was davon nach der Zahlung gedruckt wird. */
     public function printSettings(): array {
         $office = $this->office->enabled(); $receipt = (bool)$this->config->get('printing', 'enabled', false);
-        $rows = array_column($this->db->query("SELECT key,value FROM settings WHERE key IN ('auto_print','app_print_target')")->fetchAll(), 'value', 'key');
-        $target = $rows['app_print_target'] ?? ($receipt ? 'receipt' : 'office');
-        if ($target === 'receipt' && !$receipt) $target = 'office';
-        if ($target === 'office' && !$office) $target = $receipt ? 'receipt' : 'office';
+        $ablauf = $this->ablauf();
+        $target = $ablauf['eigene'] === 'nie' ? ($receipt ? 'receipt' : 'office') : $ablauf['eigene'];
         $model = $this->config->get('printing', 'model', 'tm-m10');
-        return ['office' => $office, 'receipt' => $receipt, 'auto_print' => ($rows['auto_print'] ?? '0') === '1' && ($office || $receipt),
+        return ['office' => $office, 'receipt' => $receipt, 'auto_print' => $ablauf['eigene'] !== 'nie' && ($target === 'office' ? $office : $receipt),
             'app_target' => $target, 'office_label' => $office ? 'Praxisdrucker „' . $this->office->label() . '“' : '',
             'receipt_label' => $receipt ? (Config::PRINTER_MODELS[$model]['label'] ?? 'Bondrucker') : '',
-            't2med_possible' => $office, 't2med_auto' => $office && (bool)$this->config->get('office_printing', 'invoice_auto', true), 'app_possible' => $this->config->practiceReady() && ($target === 'office' ? $office : $receipt)];
-    }
-    public function savePrintSettings(array $visit, array $input): array {
-        $auto = $input['auto_print'] ?? null; $target = $input['app_target'] ?? null;
-        if (!is_bool($auto) || !in_array($target, ['office', 'receipt'], true)) throw new Problem('Ungültige Druckeinstellung.');
-        $settings = $this->printSettings();
-        if (!$settings[$target]) throw new Problem($target === 'office' ? 'Der Praxisdrucker ist nicht eingerichtet.' : 'Der Bondrucker ist nicht eingerichtet.', 409);
-        foreach (['auto_print' => $auto ? '1' : '0', 'app_print_target' => $target] as $key => $value) {
-            $this->db->query('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at', [$key, $value, time()]);
-        }
-        return $this->printSettings();
+            't2med_possible' => $office, 't2med_auto' => $office && $ablauf['rechnung'] !== 'nie', 't2med_spaeter' => $office && $ablauf['rechnung'] === 'immer',
+            'app_possible' => $this->config->practiceReady() && ($target === 'office' ? $office : $receipt)];
     }
     /** Ziel für diese Zahlung: T2med-Rechnung immer Praxisdrucker, App-Rechnung laut Einstellung. */
     private function printTarget(array $payment): ?string {
@@ -2113,12 +2278,12 @@ final class App {
         if (empty($payment['invoice_json'])) return null;   // ohne lokale Rechnung nur der SumUp-Beleg
         return $settings[$settings['app_target']] ? $settings['app_target'] : null;
     }
-    /** Häkchen der Zahlungsseite; ohne Angabe gilt die praxisweite Einstellung. */
+    /** Rechnungsdruck dieser Zahlung nach der Einstellung der Praxis merken. */
     private function markAutoPrint(string $paymentId, array $input): void {
         $payment = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
-        // T2med-Rechnungen: Einstellung der Praxis (Einrichtung), keine Abfrage bei der Zahlung.
-        if (!empty($payment['inbox_id'])) $wanted = $this->printSettings()['t2med_auto'];
-        else $wanted = array_key_exists('auto_print', $input) ? $input['auto_print'] === true : $this->printSettings()['auto_print'];
+        // Nur die Einstellung der Praxis (Einstellungen → Zahlung & Druck); die Kasse fragt bei der Zahlung nicht mehr.
+        $druck = $this->printSettings();
+        $wanted = !empty($payment['inbox_id']) ? $druck['t2med_auto'] : $druck['auto_print'];
         $this->db->query('UPDATE payments SET auto_print=? WHERE id=?', [$wanted && $this->printTarget($payment) ? 1 : 0, $paymentId]);
     }
     /** Druckt die Rechnung höchstens einmal von selbst (oder erneut mit $again); Fehler werden gespeichert, nicht geworfen. */
@@ -2132,7 +2297,8 @@ final class App {
                 // Unter „Später (Überweisung)“ schon ausgedruckte T2med-Rechnung nicht doppelt drucken.
                 $vorher = $eingang !== null ? $this->db->one('SELECT printed_at FROM invoice_inbox WHERE id=?', [$eingang]) : null;
                 if (($vorher['printed_at'] ?? null) !== null) {
-                    $this->druckStand($paymentId, 'done', 'Schon vor der Zahlung gedruckt.');
+                    $um = (new \DateTimeImmutable('@' . (int)$vorher['printed_at']))->setTimezone(new \DateTimeZone($this->config->get('app', 'timezone')))->format('H:i');
+                    $this->druckStand($paymentId, 'done', self::VORHER . ' ' . $um . ' Uhr');
                     return;
                 }
             }
@@ -2170,6 +2336,8 @@ final class App {
         });
     }
 
+    /** Anfang des Druckvermerks, wenn die Rechnung schon vor der Zahlung gedruckt wurde (app.js erkennt ihn an `vorher`). */
+    private const VORHER = 'Schon vor der Zahlung gedruckt um';
     private function druckStand(string $paymentId, string $stand, string $info): void {
         $this->db->query("UPDATE payments SET print_status = ?, print_error = '', print_info = ? WHERE id = ?", [$stand, $info, $paymentId]);
     }
@@ -2187,11 +2355,14 @@ final class App {
         if (empty($p['auto_print'])) return null;
         $target = $this->printTarget($p);
         return ['status' => ($p['print_status'] ?? '') ?: 'pending', 'error' => $p['print_error'] ?? '', 'info' => $p['print_info'] ?? '',
+            'vorher' => str_starts_with((string)($p['print_info'] ?? ''), self::VORHER),
             'target' => $target, 'label' => $target ? $this->printSettings()[$target . '_label'] : ''];
     }
     /** Original-PDF löschen, sobald Ablage und Druck erledigt sind (bzw. nicht vorgesehen). */
     private function releaseInboxPdf(string $inboxId): void {
-        $row = $this->db->one('SELECT export_status FROM invoice_inbox WHERE id=?', [$inboxId]);
+        $row = $this->db->one('SELECT export_status, received_at FROM invoice_inbox WHERE id=?', [$inboxId]);
+        // Zum Nachdruck bleibt die PDF bis zum Ende der Frist des Eingangs; danach räumt purgeInbox() auf.
+        if ($row && (int)$row['received_at'] >= time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400) return;
         // Bis zum Abschluss (Akteneintrag) bleibt die PDF für Nachdrucke erhalten.
         $paid = $this->db->one("SELECT p.auto_print,p.print_status FROM payments p JOIN visits v ON v.id=p.visit_id WHERE p.inbox_id=? AND p.payment_status='successful' AND v.completed_at IS NOT NULL LIMIT 1", [$inboxId]);
         if (!$row || !$paid) return;
@@ -2223,6 +2394,8 @@ final class App {
         $ergebnis['discardable'] = self::discardable($p);
         $ergebnis['invoice_export'] = $this->exportState($p);
         $ergebnis['invoice_print'] = $this->printState($p);
+        // Von selbst gedruckter Beleg (Quittung nach Karte bzw. Bar), für die Liste nach der Zahlung.
+        $ergebnis['beleg_auto'] = $this->db->one('SELECT status FROM receipt_prints WHERE request_id = ?', ['quittung-' . $p['id']])['status'] ?? null;
         return $ergebnis;
     }
     private function exportState(array $p): ?array {

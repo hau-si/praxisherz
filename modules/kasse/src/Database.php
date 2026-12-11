@@ -5,7 +5,7 @@ namespace KienzleKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 33;
+    private const STAND = 34;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -42,6 +42,9 @@ final class Database {
             'visits' => [
                 'patient_address' => "TEXT NOT NULL DEFAULT '[]'",
                 'signatur_offen' => $z, 'patient_nummer' => $t, 'signiert_at' => $z,
+                // Seit Stand 34: Start aus T2med lädt den Patienten nach der Antwort an den Starter (laedt = 1, Fehlertext in ladefehler);
+                // Kontaktdaten aus diesem Abruf verschlüsselt für kurze Zeit (App::KONTAKT_FRISCH), damit kein zweiter Abruf nötig ist.
+                'laedt' => $z, 'ladefehler' => $t, 'kontakt_cipher' => $t, 'kontakt_at' => $z,
             ],
             'payments' => [
                 'doc_number' => $t, 'storno_at' => 'INTEGER', 'invoice_json' => 'TEXT', 'inbox_id' => 'TEXT', 't2med_invoice' => 'TEXT',

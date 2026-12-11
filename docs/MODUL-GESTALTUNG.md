@@ -186,10 +186,21 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
     Karte („T2m-Rechnung“ mit Herz, „IGeL“ mit Igel). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
   - Der Name hat Vorrang: Er wird nicht gekürzt, Knöpfe rücken notfalls in eine zweite Zeile.
   - Ohne Patient darf die Karte das Eingabefeld für den Namen tragen.
+  - **Ohne Patienten aus T2med: Patientenwahl der Basis** (Entwurf A, gewählt am 11.12.2026; Basis ab 0.22.0-beta.264), in allen Modulen gleich:
+    `Praxisherz.patientWahl(ziel, {modul, csrf, ablage, waehlen(p, beimLaden), entfernen()})`. Die leere Karte ist selbst das Suchfeld
+    (Name, Geburtsdatum TT.MM.JJJJ oder Patientennummer), die Treffer aus dem Telefonbuch des Moduls Telefon klappen darunter auf
+    (Pfeiltasten, Enter), daneben „Von Hand“ (Nachname, Vorname, Geburtsdatum, Patientennummer freiwillig). Nach der Wahl steht die Karte
+    mit Etikett „Telefonbuch“ bzw. „Von Hand“ da; mit Patientennummer öffnet ein Klick die Akte. `ablage` = Satz unter der Karte, wenn das
+    Modul mit Nummer und Geburtsdatum auch ohne Aufruf aus der Akte ablegen kann (Einstellung „ohne Akte“). Der gewählte Patient gilt für
+    alle Module des Tabs (`Praxisherz.patient.waehlen`), bekommt aber nie einen T2med-Zugang. `waehlen(p, true)` = beim Laden schon gewählt
+    (nicht von selbst weiterspringen). Genutzt in Signatur, Sono, Fragebogen (Schicken), Kasse (freie Eingabe) und Telefon (SMS).
 - **Der Patient bleibt erhalten,** bis er entfernt wird: beim Öffnen anderer Vorgänge, beim Wechsel auf andere Seiten des Moduls
   und beim Wechsel zwischen Modulen im selben Browser-Tab.
   - Gespeichert wird im `sessionStorage` des Tabs, nie auf dem Server und nie in `localStorage`. Mit dem Schließen des Tabs ist er weg.
   - Kasse: Schlüssel `ks-patient` (Besuch, Name, Geburtsdatum). Signatur: `sg-patient` (Übergabedaten).
+  - Kasse, Signatur, Sono, Fragebogen und Telefon teilen sich den Patienten des Tabs über `Praxisherz.patient` (`ph-patient`, Beschreibung in
+    `docs/MODUL-SCHNITTSTELLE.md`): Öffnen eines anderen dieser Module übernimmt ihn samt T2med-Zugang, „Entfernen“ nimmt ihn überall heraus,
+    ein neuer Aufruf aus T2med ersetzt ihn überall.
   - Läuft der T2med-Zugang ab (4 Stunden), verschwindet die Karte von selbst.
 - **Wechsel zwischen Modulen im selben Tab** (nicht in neuen Tabs), damit der Patient erhalten bleibt und der Rückweg stimmt:
   - Kasse → Signatur: „Zur Unterschrift“ öffnet Signatur im selben Tab mit `#uebergabe=…`. Darin stehen der Rückweg `zurueck`
@@ -201,6 +212,13 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   Geldschein, Bank, Brief.
 
 ### Markup der Patientenkarte
+
+**Seit Basis 0.22.0-beta.255 (core_api 5) nicht mehr selbst bauen**, sondern das Bauteil der Basis nehmen:
+`KienzleModul::patientKarte(['name' => …, 'info' => 'geb. … · Nr. …', 't2med' => true, 'nummer' => …, 'modul' => '<id>', 'csrf' => $k->csrf()], $knoepfe)`
+mit `KienzleModul::patientWeg('Patient entfernen')` (Mülltonne; `$typ = 'submit'` in einem Formular), im Browser `Praxisherz.patientKarte({…, knoepfe: […]})`
+und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.js die Akte bei Klick auf Herz oder Name. Die Karte steht oben über der
+ganzen Arbeitsfläche (bei drei Spalten über Mitte und rechter Spalte), nie klein in einer Seitenkarte. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
+und Signatur (Namensfeld in der Karte) bauen sie noch selbst, mit denselben Klassen.
 
 ```html
 <div class="patient-karte">

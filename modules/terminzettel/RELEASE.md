@@ -1,5 +1,26 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.44
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 1.3.0-beta.43
+
+- **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Schreibende Anfragen nur noch von Seiten dieses Servers (Kopf `Sec-Fetch-Site`, wie in den übrigen Modulen).
+- Nur mit Tests, nicht auf der VM geprüft.
+
+## 1.3.0-beta.42
+
+- **Aufgeräumt (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** alter Logo-Upload per Formular (`Seite::uploadBytes`, `$_FILES`) entfernt; das Logo geht nur noch roh an `/terminzettel/logo`.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 1.3.0-beta.41
+
+- Fehlerbehebung (gemeldet vom Nutzer 11.12.2026): Zwischen Anfangs- und Enddatum der nächsten Urlaube druckte der Bondrucker „?“ statt des Strichs. Die Codepage
+  des Druckers (cp858) kennt den langen Strich „–“ nicht. Typografische Zeichen, die die Codepage nicht kennt (Striche, deutsche Anführungszeichen, „…“, schmale Leerzeichen),
+  druckt der Bon jetzt in ihrer einfachen Form (`EINFACH` in `lib/terminzettel.py`). Test `tests/test_urlaub.py`. Nicht mit dem echten Drucker geprüft.
+
 ## 1.3.0-beta.40
 
 - **Nächste Urlaube mit Vertretung** (Wunsch des Nutzers 09.12.2026): Einstellungen → „Nächste Urlaube“ (Vorgabe aus). Ganz unten auf dem Bon, nach dem Endtext, stehen die Schließungen

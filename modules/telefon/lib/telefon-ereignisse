@@ -6,7 +6,9 @@ Warteschlange – keine Rufnummern, Namen oder Kanäle.
 Quellen:
   UserEvent KienzlefonCallEntered/KienzlefonCallRoute (Statistik-Haken von Kienzlefon, wenn das Sprachmenü an ist)
   QueueCallerJoin, AgentConnect, QueueCallerAbandon (Warteschlange; KF_STATS_CALL_ID über channelvars verknüpft)
-Zugang: <daten>/ami-ereignisse.json (nur lesen: user, agent). Läuft als Dienst kienzle-telefon-ereignisse, verbindet neu bei Abbruch.
+Dazu merkt der Dienst, welche Telefone sich von der Warteschlange abgemeldet haben (<daten>/warteschlange-ab.json, nur Nebenstellen),
+und meldet sie wieder ab, wenn die Anlage neu startet oder ein Wechsel der Rufgruppe sie angemeldet hat.
+Zugang: <daten>/ami-ereignisse.json (lesen: user, agent; schreiben nur agent = Warteschlange). Läuft als Dienst kienzle-telefon-ereignisse, verbindet neu bei Abbruch.
 """
 from __future__ import annotations
 
@@ -26,6 +28,48 @@ TZ = ZoneInfo('Europe/Berlin')
 CALL_ID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', re.I)
 ROUTE = re.compile(r'[a-z_]{1,30}')
 AUFBEWAHREN = 2 * 366 * 86400
+# Abmelden von der Warteschlange durch Taste oder Browser trägt diesen Grund (gleich WS_GRUND in lib/anlage.py und Anrufe::WS_GRUND).
+WS_GRUND = 'Praxisherz'
+WS_TELEFON = re.compile(r'PJSIP/(\d{2,8})')
+WS_PRUEFEN = 300
+
+
+def ab_datei() -> Path:
+    return DATA / 'warteschlange-ab.json'
+
+
+def ab_lesen() -> set:
+    try:
+        roh = json.loads(ab_datei().read_text(encoding='utf-8'))
+        return {str(n) for n in roh if re.fullmatch(r'\d{2,8}', str(n))} if isinstance(roh, list) else set()
+    except (OSError, ValueError):
+        return set()
+
+
+def ab_schreiben(ab: set) -> None:
+    neu = ab_datei().with_suffix('.neu')
+    neu.write_text(json.dumps(sorted(ab)) + '\n', encoding='utf-8')
+    os.chmod(neu, 0o600)
+    os.replace(neu, ab_datei())
+
+
+def schlange(e: dict, ab: set) -> tuple[bool, str]:
+    """Ein Ereignis der Warteschlange auswerten. Rückgabe: (Liste geändert?, Nebenstelle, die wieder abzumelden ist oder '').
+    Abmelden/Anmelden mit dem Grund WS_GRUND kommt von der Person (Taste, Browser) und ändert die Liste. Jedes andere Anmelden
+    eines gemerkten Telefons (Neustart, Wechsel der Rufgruppe, neu in der Warteschlange) wird zurückgenommen."""
+    art = e.get('event', '').lower()
+    if art not in ('queuememberpause', 'queuememberadded', 'queuemember'):
+        return False, ''
+    m = WS_TELEFON.fullmatch(e.get('stateinterface') or e.get('interface') or e.get('location') or '')
+    if not m:
+        return False, ''
+    nr, pausiert = m.group(1), e.get('paused') == '1'
+    if art == 'queuememberpause' and e.get('pausedreason') == WS_GRUND:
+        if pausiert != (nr in ab):
+            ab.symmetric_difference_update({nr})
+            return True, ''
+        return False, ''
+    return False, nr if not pausiert and nr in ab else ''
 
 
 def db(path: Path | None = None) -> sqlite3.Connection:
@@ -119,13 +163,26 @@ def lauf() -> None:
     sock.recv(200)                                  # Begrüßung
     sock.sendall((f"Action: Login\r\nUsername: {zugang['user']}\r\nSecret: {zugang['secret']}\r\nEvents: user,agent\r\n\r\n").encode())
     con = db()
-    zuletzt = 0
+    zuletzt = geprueft = 0
+    ab = ab_lesen()
+    angemeldet = False
     for msg in lesen(sock):
-        if msg.get('response', '').lower() == 'error':
-            raise ConnectionError('AMI: Anmeldung abgelehnt')
+        if not angemeldet:
+            if msg.get('response', '').lower() == 'error':
+                raise ConnectionError('AMI: Anmeldung abgelehnt')
+            angemeldet = msg.get('response', '').lower() == 'success'
         if 'event' in msg:
             verarbeiten(con, msg)
             con.commit()
+            geaendert, wieder = schlange(msg, ab)
+            if geaendert:
+                ab_schreiben(ab)
+            if wieder:
+                sock.sendall(f'Action: QueuePause\r\nInterface: PJSIP/{wieder}\r\nPaused: true\r\nReason: {WS_GRUND}\r\n\r\n'.encode())
+        # Beim Start und alle paar Minuten: Stand der Warteschlange abfragen (nach einem Neustart der Anlage sind alle angemeldet).
+        if angemeldet and ab and time.time() - geprueft > WS_PRUEFEN:
+            sock.sendall(b'Action: QueueStatus\r\n\r\n')
+            geprueft = time.time()
         if time.time() - zuletzt > 3600:
             aufraeumen(con)
             con.commit()

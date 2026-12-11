@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -146,6 +147,10 @@ func nameUnbekannt(err error) bool {
 // LookupHost ist austauschbar (Tests).
 var LookupHost = net.LookupHost
 
+// nameFehlt merkt sich, dass die Verbindung zum Server eben über eine IP-Adresse gehen musste (Name am PC unbekannt).
+// browserAdresse fragt dann nicht noch einmal: unter Windows dauert eine gescheiterte Namensauflösung oft mehrere Sekunden.
+var nameFehlt atomic.Bool
+
 // browserAdresse: Kennt der PC den Servernamen nicht, öffnet der Browser die Seite über die IP-Adresse des Servers (sie steht
 // im Zertifikat). Sonst bleibt die Adresse unverändert.
 func browserAdresse(link string, cfg *Config) string {
@@ -153,8 +158,10 @@ func browserAdresse(link string, cfg *Config) string {
 	if err != nil || len(cfg.ServerIPs) == 0 || net.ParseIP(ziel.Hostname()) != nil {
 		return link
 	}
-	if _, err := LookupHost(ziel.Hostname()); err == nil {
-		return link
+	if !nameFehlt.Load() {
+		if _, err := LookupHost(ziel.Hostname()); err == nil {
+			return link
+		}
 	}
 	if ziel.Port() != "" {
 		ziel.Host = net.JoinHostPort(cfg.ServerIPs[0], ziel.Port())
@@ -212,6 +219,7 @@ func pinnedClient(cfg *Config) *http.Client {
 			_, port, _ := net.SplitHostPort(adresse)
 			for _, ip := range cfg.ServerIPs {
 				if c, e := d.DialContext(ctx, netz, net.JoinHostPort(ip, port)); e == nil {
+					nameFehlt.Store(true)
 					return c, nil
 				}
 			}

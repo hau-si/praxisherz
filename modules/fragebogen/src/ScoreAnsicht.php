@@ -52,6 +52,7 @@ final class ScoreAnsicht {
         $daten = ['scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
             'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer()];
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
+            . '<div id="sc-pkarte"></div>'
             . '<div class="sc-zw"><aside class="sc-links">'
             . '<section class="card sc-patient" id="sc-patient" aria-live="polite"></section>'
             . '<section class="card" id="sc-angaben" hidden><h2>Angaben für alle Scores' . Ansicht::hilfe('Größe, Gewicht, Laborwerte und Vorerkrankungen geben Sie je Patient nur einmal ein; jeder Score, der sie braucht, ist damit vorbelegt. '

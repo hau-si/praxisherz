@@ -28,6 +28,7 @@ final class Config {
         $this->pruefeLetterxpress();
         $this->pruefeBondrucker();
         $this->pruefeBuerodrucker();
+        $this->pruefeAblauf();
         DocNumbers::validate((string)$this->get('numbers', 'igel_format', DocNumbers::DEFAULT_IGEL), 'numbers.igel_format');
         DocNumbers::validate((string)$this->get('numbers', 'storno_format', DocNumbers::DEFAULT_STORNO), 'numbers.storno_format');
         $this->pruefeRechnungseingang();
@@ -149,6 +150,7 @@ final class Config {
                 self::fehler('Für die Zertifikatsbindung muss ca_file ein absoluter Pfad zum T2med-Serverzertifikat sein.');
             }
         }
+        $this->schalter('fhir', 'auto_document', false);
         $kuerzel = $this->get('fhir', 'entry_code', 'ZAHLUNG');
         if (!is_string($kuerzel) || $kuerzel === '' || mb_strlen($kuerzel) > 20) self::fehler('Das Aktenkürzel braucht 1 bis 20 Zeichen.');
     }
@@ -206,6 +208,15 @@ final class Config {
         $breite = $this->get('printing', 'width_dots', $angaben['width_dots']);
         if (!self::ganzzahlIn($breite, 128, $angaben['max_dots'])) {
             self::fehler('Die Druckbreite für ' . $angaben['label'] . ' muss zwischen 128 und ' . $angaben['max_dots'] . ' Punkten liegen.');
+        }
+    }
+
+    /** Ablauf an der Kasse (Einstellungen → Zahlung & Druck); fehlende Werte = Vorgabe bzw. frühere Einstellung (App::ablauf). */
+    private function pruefeAblauf(): void {
+        $erlaubt = ['zahlart' => ['card', 'cash'], 'rechnung' => ['immer', 'bezahlt', 'nie'], 'eigene' => ['nie', 'office', 'receipt'], 'weiter' => ['15', 'sofort', 'stehen']];
+        foreach ($erlaubt as $feld => $werte) {
+            $wert = $this->get('ablauf', $feld, null);
+            if ($wert !== null && !in_array($wert, $werte, true)) self::fehler("ablauf.$feld: Dieser Wert ist nicht erlaubt.");
         }
     }
 

@@ -59,6 +59,31 @@ check(preg_match('#http://kienzle\.praxis\.example\.org:8780/[0-9a-f]{32}/\{mac\
 preg_match('#8780/([0-9a-f]{32})/#', $o, $m1);
 $datei = glob($dir . '/daten/prov/*/000413a1b2c3.xml');
 check(count($datei) === 1 && str_contains((string)file_get_contents($datei[0]), '<user_name idx="1" perm="R">201</user_name>'), 'Einstellungsdatei erzeugt');
+// Tasten und Kurzwahlen (Snom): gemeinsame Liste, eigene Liste je Telefon, Modell; Firmware je Modell
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=tasten', 'nebenstellen', 'benutzer', ['aktion' => 'tasten-speichern', 'kienzle-csrf' => $csrf, 'art' => ['kurzwahl'], 'ziel' => ['112'], 'name' => ['x']]), 'nur Admins'), 'Tasten nur Admins');
+$o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'kienzle-csrf' => $csrf, 'art' => ['blf', 'leer', 'kurzwahl', 'leer'], 'ziel' => ['202', '', '030 1234567', ''], 'name' => ['', '', 'Labor', '']]);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Tasten für alle Telefone') && str_contains($o, '3 für alle') && str_contains($o, 'value="030 1234567"'), 'Tasten für alle gespeichert');
+$xml = (string)file_get_contents($datei[0]);
+check(str_contains($xml, 'perm="">blf sip:202@{{HOST}}</fkey>') && str_contains($xml, 'label="Labor" perm="">speed 0301234567</fkey>') && !str_contains($xml, 'idx="1" context'), 'Tasten in der Einstellungsdatei');
+$o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'kienzle-csrf' => $csrf, 'art' => ['blf'], 'ziel' => ['799'], 'name' => ['']]);
+check(str_contains($o, 'vorhandene Nebenstelle') && str_contains((string)file_get_contents($datei[0]), 'blf sip:202@'), 'Lampe nur für vorhandene Nebenstellen; alter Stand bleibt');
+$o = aufruf($dir, '/telefon/einstellungen?b=tasten&tel=201', '', 'admin', ['aktion' => 'nebenstelle-tasten', 'kienzle-csrf' => $csrf, 'nummer' => '201', 'modell' => 'd735', 'eigene' => '1', 'art' => ['kurzwahl'], 'ziel' => ['112'], 'name' => ['Notruf']]);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'name="modell" value="D735"') && str_contains($o, 'name="eigene" value="1" checked') && str_contains($o, '1 eigene'), 'Eigene Tasten und Modell je Telefon');
+$xml = (string)file_get_contents($datei[0]);
+check(str_contains($xml, 'label="Notruf" perm="">speed 112</fkey>') && !str_contains($xml, 'blf sip:') && !str_contains($xml, 'firmware'), 'Eigene Tasten gehen vor; ohne Datei keine Firmware');
+mkdir("$dir/daten/firmware");
+file_put_contents("$dir/daten/firmware/D735.bin", str_repeat('F', 2048));
+$o = aufruf($dir, '/telefon/einstellungen?b=tasten&tel=201', '', 'admin', ['aktion' => 'nebenstelle-tasten', 'kienzle-csrf' => $csrf, 'nummer' => '201', 'modell' => 'D735']);
+$xml = (string)file_get_contents($datei[0]);
+check(preg_match('#<firmware perm="">http://\{\{HOST\}\}:8780/[0-9a-f]{32}/firmware/D735\.bin</firmware>#', $xml) === 1 && str_contains($xml, 'blf sip:202@'), 'Firmware-Adresse in der Einstellungsdatei; ohne Haken wieder die gemeinsamen Tasten');
+$o = aufruf($dir, '/telefon/einstellungen?b=einrichtung', '', 'admin');
+check(str_contains($o, 'Firmware der Telefone') && str_contains($o, '<strong>D735</strong>') && str_contains($o, 'data-tf-firmware="/telefon/firmware"'), 'Firmware in der Liste');
+check(str_contains(aufruf($dir, '/telefon/firmware?modell=D735&von=0&gesamt=5000', 'nebenstellen', 'benutzer', ['x' => '1']), 'nur Admins'), 'Firmware hochladen nur Admins');
+check(str_contains(aufruf($dir, '/telefon/firmware?modell=D735&von=0&gesamt=5000', '', 'admin', ['x' => '1']), 'Sitzung abgelaufen'), 'Firmware hochladen nur mit CSRF-Kopf');
+check(str_contains(aufruf($dir, '/telefon/firmware?modell=..&von=0&gesamt=5000', '', 'admin', ['x' => '1'], 0, ['HTTP_X_KIENZLE_CSRF' => $csrf]), 'Modell ungültig'), 'Firmware: Modell geprüft');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'firmware-loeschen', 'kienzle-csrf' => $csrf, 'modell' => 'D735']);
+check(str_contains($o, 'Firmware gelöscht') && !is_file("$dir/daten/firmware/D735.bin") && !str_contains((string)file_get_contents($datei[0]), 'firmware'), 'Firmware gelöscht, Adresse aus der Einstellungsdatei');
+aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'kienzle-csrf' => $csrf]);
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'prov-schluessel-neu', 'kienzle-csrf' => $csrf]);
 preg_match('#8780/([0-9a-f]{32})/#', $o, $m2);
 check(($m1[1] ?? '') !== '' && ($m2[1] ?? '') !== '' && $m1[1] !== $m2[1] && !is_dir($dir . '/daten/prov/' . $m1[1]) && is_file($dir . '/daten/prov/' . $m2[1] . '/000413a1b2c3.xml'), 'Neuer Schlüssel ersetzt den alten');
@@ -188,6 +213,7 @@ check(str_contains(aufruf($dir, '/telefon/anlage', 'status,nebenstellen', 'benut
 check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Nur auf der Seite'), 'Kanäle beenden nur auf der Seite „Telefonanlage“');
 check(str_contains(aufruf($dir, '/telefon/anlage', '', 'admin', ['aktion' => 'kanaele-beenden', 'kienzle-csrf' => $csrf]), 'Die Telefonanlage läuft nicht.'), 'Kanäle beenden ohne laufende Anlage');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'vorgaenge'), 'Anlage läuft nicht'), 'Live-Leiste einzeln');
+check(str_contains(aufruf($dir, '/telefon/leiste', 'statistik'), '#CODE=403'), 'Live-Leiste nur mit Recht für die Anliegen');
 // Der Zustand der Anlage wird einige Sekunden gemerkt (jede frische Auskunft startet mehrere Prozesse): Leiste und Startseite nehmen die
 // gemeinsame Auskunft, die Seite „Zustand der Anlage“ nur eine fast frische, und eine Änderung an der Anlage verwirft sie.
 $gemerkt = json_decode((string)file_get_contents("$dir/daten/status-zwischen.json"), true);
@@ -293,6 +319,34 @@ check(is_dir("$dir/daten/kienzlefon/spool/ready/20261126_111500_000004"), 'Papie
 aufruf($dir, '/telefon/vorgaenge?bereich=papierkorb', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'kienzle-csrf' => $csrf, 'id' => '20261126_111500_000004']);
 clearstatcache();
 check(!is_dir("$dir/daten/kienzlefon/spool/ready/20261126_111500_000004"), 'Endgültig gelöscht samt Aufnahmen');
+// Startseite Entwurf B: Live-Spalte rechts, kein Knopf „Anrufe“, Statistik als eigener Knopf, nächste Schritte als Reiter
+$o = aufruf($dir, '/telefon/', 'vorgaenge,anrufe,waehlen,statistik');
+check(str_contains($o, 'class="tf-arbeit tf-drei"') && str_contains($o, '<aside class="tf-seite"') && str_contains($o, 'data-quelle="/telefon/anrufe/stand?ziel=start"') && str_contains($o, 'Mein Telefon auswählen')
+    && str_contains($o, 'id="tf-leiste-stand"'), 'Startseite mit Live-Spalte');
+check(!str_contains($o, '/telefon/anrufe"><svg') && str_contains($o, '/telefon/statistik"><svg'), 'Kopf: Statistik statt Anrufe');
+check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge'), 'id="tf-anrufe-live"'), 'Live-Teil nur mit Recht „anrufe“');
+check(str_contains(aufruf($dir, '/telefon/anrufe/stand?ziel=start', 'anrufe'), 'keine Verbindung'), 'Live-Teil für die Startseite');
+// Warteschlange an/ab im Browser: nur mit eigenem Recht, nur mit eigenem Telefon
+check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge,anrufe', 'benutzer', ['aktion' => 'warteschlange', 'kienzle-csrf' => $csrf, 'an' => '0']), 'Dafür fehlt das Recht'), 'Warteschlange an/ab nur mit Recht');
+check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge,warteschlange', 'benutzer', ['aktion' => 'warteschlange', 'kienzle-csrf' => $csrf, 'an' => '0']), 'Mein Telefon'), 'Warteschlange an/ab braucht das eigene Telefon');
+check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge,warteschlange'), 'Mein Telefon auswählen'), 'Mit Recht „warteschlange“ lässt sich das Telefon wählen');
+// Beim Abmelden am PC: Einstellung nur Admin; die Hinweise nennen der Basis das Ziel nur mit Recht, Einstellung und eigenem Telefon
+check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge,warteschlange'), '"abmelden"'), 'Ohne Einstellung kein Ziel fürs Abmelden');
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=kanaele', 'nebenstellen', 'benutzer', ['aktion' => 'ws-abmelden', 'kienzle-csrf' => $csrf, 'abmelden' => '1']), 'nur Admins'), 'Abmelden am PC einstellen nur Admin');
+$o = aufruf($dir, '/telefon/einstellungen?b=kanaele', '', 'admin', ['aktion' => 'ws-abmelden', 'kienzle-csrf' => $csrf, 'abmelden' => '1']);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'name="abmelden" value="1" checked'), 'Abmelden am PC eingeschaltet');
+check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge,warteschlange'), '"abmelden"'), 'Ohne eigenes Telefon kein Ziel fürs Abmelden');
+aufruf($dir, '/telefon/', 'vorgaenge,warteschlange', 'benutzer', ['aktion' => 'mein-telefon', 'kienzle-csrf' => $csrf, 'nummer' => '201']);
+$o = aufruf($dir, '/telefon/hinweise', 'vorgaenge,warteschlange');
+check(str_contains($o, '"abmelden":{"ziel":"/telefon/warteschlange-ab","marke":"' . hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf) . '"}'), 'Hinweise nennen das Ziel fürs Abmelden');
+check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge'), '"abmelden"'), 'Ohne Recht kein Ziel fürs Abmelden');
+check(str_contains(aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge,warteschlange'), '#CODE=405'), 'Abmelden-Aufruf nur POST');
+check(str_contains(aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge,warteschlange', 'benutzer', ['x' => '1']), '#CODE=403'), 'Abmelden-Aufruf nur mit Marke');
+check(str_contains(aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge', 'benutzer', ['x' => '1'], 0, ['HTTP_X_PRAXISHERZ_ABMELDEN' => hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf)]), '#CODE=403'), 'Abmelden-Aufruf nur mit Recht');
+$o = aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge,warteschlange', 'benutzer', ['x' => '1'], 0, ['HTTP_X_PRAXISHERZ_ABMELDEN' => hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf)]);
+check(str_contains($o, '{"ok":true,"telefon":""}'), 'Abmelden-Aufruf ohne erreichbare Anlage scheitert still');
+aufruf($dir, '/telefon/', 'vorgaenge,warteschlange', 'benutzer', ['aktion' => 'mein-telefon', 'kienzle-csrf' => $csrf, 'nummer' => '']);
+aufruf($dir, '/telefon/einstellungen?b=kanaele', '', 'admin', ['aktion' => 'ws-abmelden', 'kienzle-csrf' => $csrf]);
 // Anrufe: Live-Übersicht und Wählen (ohne laufende Anlage).
 check(str_contains(aufruf($dir, '/telefon/anrufe', 'vorgaenge'), '#CODE=403'), 'Anrufe ohne Recht');
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,waehlen');
@@ -311,6 +365,7 @@ check(str_contains(aufruf($dir, '/telefon/anrufe', 'anrufe', 'benutzer', ['aktio
 $o = aufruf($dir, '/telefon/patienten/suche?q=muster', 'patienten');
 check(str_contains($o, '"verzeichnis":false') && str_contains($o, '"treffer":[]'), 'Suche ohne Verzeichnis');
 check(str_contains(aufruf($dir, '/telefon/patienten/suche?q=muster', 'anrufe'), '#CODE=403'), 'Suche braucht Recht patienten');
+check(str_contains(aufruf($dir, '/telefon/patienten/wahl?q=muster', 'patienten'), '"treffer":[]') && str_contains(aufruf($dir, '/telefon/patienten/wahl?q=muster', 'anrufe'), '#CODE=403'), 'Patientenwahl braucht Recht patienten');
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,patienten,statistik');
 check(str_contains($o, 'id="tf-suche"') && str_contains($o, '/telefon/statistik') && str_contains($o, 'tf-leiste'), 'Suchfeld oben, Reiter Statistik, Leiste');
 check(!str_contains(aufruf($dir, '/telefon/anrufe', 'anrufe'), 'id="tf-suche"'), 'kein Suchfeld ohne Recht');
@@ -320,6 +375,8 @@ $o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge');
 check(str_contains($o, 'Antworttexte für SMS') && str_contains($o, '#CODE=200') && str_contains(aufruf($dir, '/telefon/antworttexte', 'statistik'), '#CODE=403'), 'Seite Antworttexte und Recht');
 $o = aufruf($dir, '/telefon/sms', 'vorgaenge');
 check(str_contains($o, 'SMS an Patienten') && str_contains($o, '#CODE=200') && str_contains(aufruf($dir, '/telefon/sms', 'statistik'), '#CODE=403'), 'Seite SMS und Recht: ' . substr($o, -300));
+check(!str_contains($o, 'id="tf-sms-wahl"') && str_contains(aufruf($dir, '/telefon/sms', 'vorgaenge,patienten'), 'id="tf-sms-wahl" class="tf-sms-wahl" data-nr=""'), 'SMS: Patientenwahl nur mit Recht patienten');
+check(str_contains(aufruf($dir, '/telefon/sms?nr=4711', 'vorgaenge,patienten'), 'data-nr="4711"'), 'SMS: gewählte Patientennummer bleibt (Verzeichnis leer ⇒ keine Nummern)');
 $o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge', 'benutzer', ['aktion' => 'antworttexte-speichern', 'kienzle-csrf' => $csrf, 'kuerzel' => 'TEL', 'id' => [''], 'titel' => ['Neu'], 'art' => ['rezept'], 'text' => ['{{anrede}}, fertig.']]);
 check(str_contains($o, 'Antworttexte gespeichert.') && str_contains((string)file_get_contents("$dir/daten/antworttexte.json"), 'fertig'), 'Antworttexte speichern: ' . substr($o, -300));
 $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');

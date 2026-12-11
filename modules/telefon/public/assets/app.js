@@ -22,7 +22,8 @@
   });
 })();
 // Vorgänge: alle 20 Sekunden nur die Anzahl abfragen; bei neuen Vorgängen Hinweis zeigen und kurz piepen (kein Neuladen, damit
-// angefangene Kommentare und SMS-Texte nicht verloren gehen).
+// angefangene Kommentare und SMS-Texte nicht verloren gehen). Läuft mit Absicht auch im Hintergrund-Tab weiter: Der Ton soll
+// neue Anliegen melden, während an einem anderen Fenster gearbeitet wird (Wunsch des Nutzers).
 (() => {
   const seite = document.getElementById('tf-vorgaenge');
   if (!seite || !window.fetch) return;
@@ -140,7 +141,12 @@ document.addEventListener('click', (e) => {
       timer = setTimeout(() => {
         const meine = ++nr;
         fetch(box.dataset.quelle + '?q=' + encodeURIComponent(q), {credentials: 'same-origin', headers: {Accept: 'application/json'}})
-          .then(r => r.json()).then(d => { if (meine === nr) zeigen(d); }).catch(() => {});
+          .then(r => r.json().catch(() => ({})).then(d => {
+            if (meine !== nr) return;
+            if (!r.ok || !Array.isArray(d.treffer)) { liste.hidden = true; hinweis(d.error || d.fehler || ('Suche nicht möglich (HTTP ' + r.status + ').'), true); return; }
+            zeigen(d);
+          }))
+          .catch(() => { if (meine === nr) hinweis('Keine Verbindung zum Server.', true); });
       }, 200);
     });
     feld.addEventListener('keydown', (e) => {
@@ -154,16 +160,54 @@ document.addEventListener('click', (e) => {
     });
     document.addEventListener('click', (e) => { if (!box.contains(e.target)) liste.hidden = true; });
   }
+  // Patient dieses Tabs für alle Module (core.js). Im Telefon gilt er nur an diesem Arbeitsplatz (Browser); „tf-ph“ = Kennung, die das Telefon führt.
+  const PH = window.Praxisherz && window.Praxisherz.patient, TF_PH = 'tf-ph';
+  const formPost = (pfad, daten) => fetch(basis + pfad, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams(Object.assign({'kienzle-csrf': csrf}, daten))})
+    .then(r => r.json().catch(() => ({})).then(j => ({ok: r.ok, j})));
+  const tfPh = () => { try { return sessionStorage.getItem(TF_PH) || ''; } catch (e) { return ''; } };
+  const tfPhSetzen = (id) => { try { if (id) sessionStorage.setItem(TF_PH, id); else sessionStorage.removeItem(TF_PH); } catch (e) { /* ohne sessionStorage */ } };
+  // „Patienten aus T2med vergessen“ im Telefon nimmt ihn auch in den anderen Modulen dieses Tabs heraus.
+  document.querySelectorAll('input[name="aktion"][value="akte-vergessen"], input[name="aktion"][value="sms-vergessen"]').forEach((i) => {
+    i.form.addEventListener('submit', () => { if (PH) PH.vergessen(); tfPhSetzen(''); });
+  });
+  const uebernehmen = () => {
+    if (!PH || !csrf) return;
+    let schon = tfPh();
+    const weiter = () => PH.holen('telefon', schon).then((h) => {
+      if (!h) return;
+      if (h.fehler) { hinweis(h.fehler, true); return; }
+      hinweis('Patient ' + (h.name || '') + ' wird übernommen …');
+      return formPost('/uebergabe-einloesen', {code: h.code, von: h.von}).then((a) => {
+        if (!a.ok) { hinweis(a.j.error || 'Der Patient ließ sich nicht übernehmen.', true); return; }
+        tfPhSetzen(h.id);
+        location.reload();
+      });
+    }).catch(() => {});
+    // Anderswo entfernt oder neuer Patient aus T2med: der bisherige gilt an diesem Arbeitsplatz auch nicht mehr.
+    if (schon && !PH.gilt(schon)) {
+      tfPhSetzen(''); schon = '';
+      formPost('/patient-vergessen', {}).then((a) => { if (!a.ok) return; if (PH.lesen()) weiter(); else location.reload(); }).catch(() => {});
+      return;
+    }
+    weiter();
+  };
   // Aufruf aus T2med: „Telefonverzeichnis laden“ (Schritt für Schritt) oder „Akteneintrag aus Telefon“ (Server antwortet mit akte/weiter).
-  const m = location.hash.match(/launch=([0-9a-f]{64})/);
+  // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
+  const m = (() => { let h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
+  if (!m) uebernehmen();
   if (m) {
     history.replaceState(null, '', location.pathname + location.search);
     const anzeige = document.getElementById('tf-laden');
     const zeige = (t, fehler) => { if (anzeige) { anzeige.hidden = false; anzeige.className = 'tf-laden' + (fehler ? ' fehler' : ''); anzeige.textContent = t; } };
-    zeige('Aufruf aus T2med wird verarbeitet …');
+    zeige('Aufruf aus T2med wird verarbeitet, Patient wird geladen …');
     const schritt = () => post(basis + '/verzeichnis/schritt', {code: m[1]}, {'X-Kienzle-CSRF': csrf}).then((r) => {
       if (!r.ok) { zeige(r.j.fehler || ('Laden abgebrochen (HTTP ' + r.status + ').'), true); return; }
-      if (r.j.akte) { location.href = r.j.weiter; return; }
+      if (r.j.akte) {
+        // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Sono, Fragebogen übernehmen ihn beim Öffnen).
+        if (PH && r.j.kontext) { try { sessionStorage.setItem(TF_PH, PH.merken({modul: 'telefon', pfad: basis, ref: r.j.kontext, csrf, name: r.j.name, geburtsdatum: r.j.geburtsdatum})); } catch (e) { /* ohne sessionStorage */ } }
+        location.href = r.j.weiter;
+        return;
+      }
       if (r.j.fertig) {
         zeige('Fertig: ' + r.j.anzahl.toLocaleString('de-DE') + ' Patienten im Telefonverzeichnis.');
         return;
@@ -423,4 +467,76 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
       feld.value = zeilen.join('\n');
     }));
   });
+})();
+
+// Anliegen: die nächsten Schritte (In die Akte, SMS, Rücksprache, Kommentare) als Reiter. Ohne Skript bleiben es Ausklappzeilen untereinander.
+(() => {
+  document.querySelectorAll('[data-tf-tabs]').forEach((box) => {
+    const nav = box.querySelector('.tf-tabnav');
+    const knoepfe = Array.from(box.querySelectorAll('.tf-tabknopf'));
+    const felder = Array.from(box.querySelectorAll('.tf-tabfeld'));
+    if (!nav || knoepfe.length < 2) return;
+    const zeigen = (id) => {
+      knoepfe.forEach((k) => k.setAttribute('aria-selected', k.dataset.tab === id ? 'true' : 'false'));
+      felder.forEach((f) => { f.hidden = f.dataset.tabFeld !== id; });
+    };
+    felder.forEach((f) => f.querySelectorAll(':scope > details').forEach((d) => { d.open = true; }));
+    box.classList.add('an');
+    nav.hidden = false;
+    knoepfe.forEach((k) => k.addEventListener('click', () => zeigen(k.dataset.tab)));
+    // Ein Feld mit Fehlermeldung oder Sprungziel (#…) geht vor der Vorwahl.
+    const ziel = location.hash ? box.querySelector(location.hash.replace(/[^#\w-]/g, '')) : null;
+    const feld = ziel ? ziel.closest('.tf-tabfeld') : null;
+    zeigen(feld ? feld.dataset.tabFeld : (box.dataset.vor || knoepfe[0].dataset.tab));
+  });
+})();
+
+// Firmware der Telefone hochladen (Einstellungen → Einrichtung der Telefone): roh in Teilen, mit Fortschritt.
+(() => {
+  const box = document.querySelector('[data-tf-firmware]');
+  if (!box || !window.fetch) return;
+  const modell = box.querySelector('[data-fw-modell]');
+  const datei = box.querySelector('[data-fw-datei]');
+  const knopf = box.querySelector('[data-fw-senden]');
+  const balken = box.querySelector('[data-fw-balken]');
+  const stand = box.querySelector('[data-fw-stand]');
+  const teil = Number(box.dataset.teil) || 4194304;
+  const sagen = (text, fehler) => { stand.textContent = text; stand.classList.toggle('fehler', !!fehler); stand.classList.toggle('muted', !fehler); };
+  knopf.addEventListener('click', async () => {
+    const m = modell.value.trim().toUpperCase();
+    const d = datei.files && datei.files[0];
+    if (!/^[A-Z][A-Z0-9]{1,9}$/.test(m)) { sagen('Bitte das Modell angeben, z. B. D735.', true); modell.focus(); return; }
+    if (!d) { sagen('Bitte die Firmware-Datei wählen.', true); return; }
+    if (d.size > Number(box.dataset.max)) { sagen('Die Datei ist zu groß.', true); return; }
+    knopf.disabled = true; balken.hidden = false; balken.value = 0;
+    try {
+      for (let von = 0; von < d.size; von += teil) {
+        const r = await fetch(box.dataset.tfFirmware + '?modell=' + encodeURIComponent(m) + '&von=' + von + '&gesamt=' + d.size, {method: 'POST', credentials: 'same-origin',
+          headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': box.dataset.csrf, 'X-Telefon-Datei': encodeURIComponent(d.name)}, body: d.slice(von, von + teil)});
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.fehler || 'Hochladen nicht möglich (HTTP ' + r.status + ').');
+        balken.value = Math.round(100 * j.stand / d.size);
+        sagen('Wird hochgeladen … ' + balken.value + ' %');
+      }
+      sagen('Hochgeladen. Die Seite wird neu geladen …');
+      location.reload();
+    } catch (e) {
+      sagen(e.message || 'Keine Verbindung zum Server.', true);
+      knopf.disabled = false;
+    }
+  });
+})();
+
+// SMS an Patienten ohne Aufruf aus T2med: Patientenwahl der Basis (Telefonbuch oder von Hand, gilt im ganzen Tab). Mit Patientennummer
+// lädt die Seite mit ?nr= neu und zeigt dessen Handynummern aus dem Telefonbuch; ohne Nummer bleibt nur die Eingabe von Hand.
+(() => {
+  const box = document.getElementById('tf-sms-wahl');
+  if (!box || !window.Praxisherz || !window.Praxisherz.patientWahl) return;
+  const basis = location.pathname.replace(/^(\/[a-z0-9-]+).*$/, '$1');
+  const csrf = (document.querySelector('input[name="kienzle-csrf"]') || {}).value || '';
+  const jetzt = box.dataset.nr || '';
+  const gehe = (nr) => { if (nr !== jetzt) location.href = basis + '/sms' + (nr ? '?nr=' + encodeURIComponent(nr) : ''); };
+  window.Praxisherz.patientWahl(box, {modul: 'telefon', csrf,
+    waehlen: (p) => gehe(p.nummer || ''),
+    entfernen: () => gehe('')});
 })();

@@ -1,5 +1,34 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.37
+
+- **Google-Beiträge: kein endloses „wird übertragen“ (Meldung des Nutzers 11.12.2026):** Holt die Basis den Auftrag länger als fünf Minuten nicht
+  ab, steht unter Einstellungen → Google-Beiträge eine rote Meldung mit dem nächsten Schritt (Basis aktualisieren), der Beitrag trägt die Marke
+  „nicht übertragen“, und Praxisherz meldet es als Hinweis in der Seitenleiste. Scheitert die Übertragung insgesamt, steht am Beitrag ebenfalls
+  „nicht übertragen“ statt „wird übertragen“.
+- Die Ursache lag in der Basis (behoben in 0.22.0-beta.268: sie sieht jetzt jede Minute nach). Nicht gegen Google, nicht auf der VM geprüft.
+
+## 0.1.0-beta.36
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 0.1.0-beta.35
+
+- **README (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** „Einstellungen“ statt „Einrichtung“ für die Seiten des Moduls.
+- Nur Dokumentation.
+
+## 0.1.0-beta.34
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Ein/Aus der Mitteilungen mit dem Schalter der Basis (`button.schalter`); Leerzustände als `p.leerstand`; ungenutzte Konstante entfernt. Die Symbole der Mitteilungen bleiben die der Internetseite (gleich mit dem Plugin).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.33
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Im Seitenkopf nur noch ein Hauptknopf (der doppelte „+ Neue Mitteilung“ steht nur noch in der
+  Seite), „Einrichtung“ heißt wie in allen Modulen „Einstellungen“ (Adresse `/homepage/einrichtung` bleibt), „Mitteilungen“ mit Haus-Symbol. Das
+  WordPress-Plugin ist unverändert (nennt in WordPress noch „Homepage → Einrichtung“). Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.32
 
 - **Mitteilungen als Google-Beiträge** (Wunsch des Nutzers, Entwurf C): Homepage → Einrichtung → Google-Beiträge schaltet ein, welche aktiven

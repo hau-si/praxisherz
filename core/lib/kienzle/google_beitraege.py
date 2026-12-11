@@ -1,4 +1,4 @@
-"""Beiträge im Google-Unternehmensprofil (root, gestartet von kienzle-google-beitraege.path/.timer).
+"""Beiträge im Google-Unternehmensprofil (root, gestartet jede Minute von kienzle-google-beitraege.timer, alle 30 Minuten zum Auffrischen).
 
 Module mit der Verbindung „google_beitraege“ (z. B. Homepage) legen in /var/spool/kienzle/google/<id>/auftrag.json die Beiträge ab,
 die gerade im Profil stehen sollen (vollständige Liste, nur Text und Link). Dieser Lauf übernimmt den Auftrag, legt fehlende Beiträge
@@ -202,20 +202,32 @@ def _uid(mid: str) -> int:
         return -2                    # kein Benutzer: keine Datei passt
 
 
+def _fehler_stand(mid: str, meldung: str) -> None:
+    v._write(v.GOOGLE_STAND / f'{mid}.json', {'zeit': int(time.time()), 'ok': False, 'meldung': meldung[:300], 'beitraege': {}}, 0o640,
+             f'ks-{mid}' if v._group_exists(f'ks-{mid}') else None)
+
+
 def lauf(auffrischen: bool = False) -> None:
     """Je Modul: neuen Auftrag übernehmen und abgleichen. Ohne Auftrag nur, wenn auffrischen (Zeitgeber) und es Beiträge gibt oder der
     letzte Abgleich scheiterte – so bleibt der Lauf ohne Google-Beiträge ohne Netzverkehr."""
+    mods = module()
+    if not auffrischen and not any(os.path.lexists(v.GOOGLE_SPOOL / mid / 'auftrag.json') for mid in mods):
+        return                       # minütlicher Lauf ohne Auftrag: nichts sperren, nichts laden
     with v.sperre():
         config = v.load()
-        for mid in module():
-            raw = auftrag_lesen(v.GOOGLE_SPOOL / mid / 'auftrag.json', _uid(mid))
+        for mid in mods:
+            pfad = v.GOOGLE_SPOOL / mid / 'auftrag.json'
+            da = os.path.lexists(pfad)
+            raw = auftrag_lesen(pfad, _uid(mid))
             wunsch = None
+            if da and raw is None:   # Verweis, fremder Besitzer oder zu groß: abgelehnt – das Modul soll nicht endlos warten
+                _fehler_stand(mid, 'Der Auftrag des Moduls wurde nicht angenommen (keine gewöhnliche Datei des Moduls).')
+                continue
             if raw is not None:
                 try:
                     wunsch = pruefen(raw)
                 except v.Fehler as e:
-                    v._write(v.GOOGLE_STAND / f'{mid}.json', {'zeit': int(time.time()), 'ok': False, 'meldung': str(e), 'beitraege': {}}, 0o640,
-                             f'ks-{mid}' if v._group_exists(f'ks-{mid}') else None)
+                    _fehler_stand(mid, str(e))
                     continue
             elif not auffrischen:
                 continue
@@ -229,4 +241,12 @@ def lauf(auffrischen: bool = False) -> None:
                 v._write(v.GOOGLE_STAND / f'{mid}.json', {'zeit': int(time.time()), 'ok': True, 'meldung': '', 'beitraege': {}}, 0o640,
                          f'ks-{mid}' if v._group_exists(f'ks-{mid}') else None)
                 continue
-            abgleichen(config, mid, wunsch)
+            try:
+                abgleichen(config, mid, wunsch)
+            except Exception as e:   # noqa: BLE001 – der Auftrag ist schon übernommen: ohne Stand wartete das Modul für immer
+                merk = _json_lesen(_merkliste_pfad(mid))
+                if wunsch is not None:
+                    merk['wunsch'] = wunsch
+                merk['ok'] = False   # der Zeitgeber zum Auffrischen holt es nach
+                v._write(_merkliste_pfad(mid), merk, 0o600)
+                _fehler_stand(mid, 'Übertragung an Google abgebrochen (' + type(e).__name__ + '). Praxisherz versucht es in 30 Minuten erneut.')

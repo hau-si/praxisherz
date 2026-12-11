@@ -17,6 +17,8 @@ final class Einladungen {
     /** So lange nach dem Ablauf wird eine rechtzeitig gesendete Antwort noch angenommen (der Briefkasten hebt sie 30 Tage auf). */
     private const SPAET = 31 * 86400;
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
+    /** Größe des Fragebogens für den Briefkasten (dort höchstens 600 000 Zeichen samt Praxis und Titel). */
+    public const SAMMEL_MAX = 500000;
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------------
 
@@ -76,11 +78,18 @@ final class Einladungen {
      * Einladung anlegen. $patient: pid (T2med, optional), name, geburtsdatum (JJJJ-MM-TT), telefon, email.
      * @return array{id:string, code:string} code = SMS-Code (nur zum Verschicken, wird nicht gespeichert) oder ''
      */
-    public static function anlegen(\KienzleModul $k, int $bogenId, array $patient, bool $sms, string $wer, ?int $jetzt = null): array {
+    public static function anlegen(\KienzleModul $k, int|array $boegen, array $patient, bool $sms, string $wer, ?int $jetzt = null): array {
         $jetzt ??= time();
         if (self::einstellungen()['pruefung_sperre'] && Pruefung::veraendert()) throw new \InvalidArgumentException('Neue Einladungen sind gesperrt: Der Briefkasten auf dem Webspace wurde verändert (Einstellungen → Briefkasten).');
-        $b = Boegen::eins($bogenId);
-        if (!$b || !$b['aktiv']) throw new \InvalidArgumentException('Bitte einen eingeschalteten Fragebogen wählen.');
+        // Mehrere Bögen (Gruppe): ein Sammelbogen mit einem Link; nach dem Eingang wird er wieder je Bogen aufgeteilt (Sammelbogen).
+        $ids = is_int($boegen) ? [$boegen] : Auswahl::boegenPruefen($boegen);
+        $liste = [];
+        foreach ($ids as $bid) {
+            $b = Boegen::eins($bid);
+            if (!$b || !$b['aktiv']) throw new \InvalidArgumentException('Bitte einen eingeschalteten Fragebogen wählen.');
+            $liste[] = $b;
+        }
+        $b = $liste[0];
         $name = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)($patient['name'] ?? '')));
         if ($name === '' || mb_strlen($name) > 80) throw new \InvalidArgumentException('Bitte den Namen des Patienten angeben.');
         $geb = (string)($patient['geburtsdatum'] ?? '');
@@ -94,6 +103,9 @@ final class Einladungen {
         $geschlecht = Boegen::geschlecht((string)($patient['geschlecht'] ?? ''));
         $pid = (string)($patient['pid'] ?? '');
         if ($pid !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $pid)) $pid = '';
+        // Patientennummer nur ohne T2med-ID (Patient aus dem Telefonbuch oder von Hand); dient der Ablage ohne Aufruf aus der Akte.
+        $nummer = $pid === '' ? ltrim(trim((string)($patient['nummer'] ?? '')), '0') : '';
+        if ($nummer !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) throw new \InvalidArgumentException('Die Patientennummer besteht nur aus Ziffern.');
         $faktor = self::einstellungen()['faktor'];
         $sms = $faktor === 'sms' || ($faktor === 'waehlen' && $sms);
         $code = '';
@@ -105,11 +117,23 @@ final class Einladungen {
         [$schluessel, $geheimText] = self::schluesselPaar();
         $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         // Fragen nur für bestimmte Patienten (Geschlecht, Alter) schon hier auswählen: der Briefkasten erfährt beides nie.
-        $bogen = Boegen::fuerPatient($b['daten'], $geschlecht, Boegen::alter($geb, $jetzt));
-        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $b['titel'], (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        $teile = array_map(static fn($x) => ['bogen_id' => $x['id'], 'titel' => $x['titel'], 'bogen' => Boegen::fuerPatient($x['daten'], $geschlecht, Boegen::alter($geb, $jetzt))], $liste);
+        $titel = $b['titel'];
+        $teileJson = '';
+        if (count($teile) === 1) {
+            $bogen = $teile[0]['bogen'];
+        } else {
+            $s = Sammelbogen::bauen($teile);
+            $bogen = $s['bogen'];
+            $titel = Sammelbogen::titel(array_column($teile, 'titel'));
+            $teileJson = (string)json_encode($s['teile'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        $json = (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (strlen($json) > self::SAMMEL_MAX) throw new \InvalidArgumentException('Zusammen sind die Fragebögen zu groß für einen Link. Bitte weniger auf einmal schicken.');
+        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $titel, $json,
             $pid, $name, $geb, $tel, $mail, $schluessel, $k->verschluesseln($geheimText, 'einladung'), $code !== '' ? password_hash($code, PASSWORD_BCRYPT) : '', 'neu',
-            $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt, $geschlecht]);
+            $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt, $geschlecht, $teileJson, $nummer]);
         return ['id' => $id, 'code' => $code];
     }
 
@@ -131,7 +155,7 @@ final class Einladungen {
         }
         if (in_array('email', $wege, true)) {
             if ((string)$e['email'] === '') throw new \InvalidArgumentException('Für die E-Mail fehlt die Adresse.');
-            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], 'Fragebogen von ' . mb_substr($praxis, 0, 100), "Guten Tag,\n\nbitte füllen Sie vor Ihrem Termin den Fragebogen „" . $e['titel'] . "“ aus:\n\n" . $link
+            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], 'Fragebogen von ' . mb_substr($praxis, 0, 100), "Guten Tag,\n\nbitte füllen Sie vor Ihrem Termin " . self::welche($e) . " aus:\n\n" . $link
                 . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.\n\nMit freundlichen Grüßen\n" . $praxis)];
             $gesendet[] = 'E-Mail';
         }
@@ -149,6 +173,20 @@ final class Einladungen {
             Speicher::pdo()->prepare('UPDATE einladungen SET wege = ?, geaendert = ? WHERE id = ?')->execute([implode(',', array_unique(array_merge($alt, $wege))), time(), $e['id']]);
         }
         return $gesendet;
+    }
+
+    /** „den Fragebogen „A““ bzw. „die Fragebögen „A“, „B“ und „C““ (E-Mail an den Patienten). */
+    public static function welche(array $e): string {
+        $t = array_map(static fn($x) => '„' . $x . '“', self::teileTitel($e));
+        if (count($t) < 2) return 'den Fragebogen „' . $e['titel'] . '“';
+        $letzter = array_pop($t);
+        return 'die Fragebögen ' . implode(', ', $t) . ' und ' . $letzter;
+    }
+
+    /** Titel der Teile einer noch nicht ausgefüllten Einladung mit mehreren Bögen (sonst nur der eigene). @return list<string> */
+    public static function teileTitel(array $e): array {
+        $t = json_decode((string)($e['teile'] ?? ''), true);
+        return is_array($t) && $t ? array_map(static fn($x) => (string)($x['titel'] ?? ''), $t) : [(string)$e['titel']];
     }
 
     public static function wegMerken(string $id, string $weg): void {
@@ -382,9 +420,49 @@ final class Einladungen {
         $inhalt = ['antworten' => $antworten, 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '',
             'sprache' => isset($e['bogen']['sprachen'][$sprache]) ? $sprache : 'de'];
         if ($unklar) $inhalt['unklar'] = $unklar;     // nicht übernommene Eingaben mit ihrem Text: die Praxis prüft sie
+        $teile = json_decode((string)($e['teile'] ?? ''), true);
+        if (is_array($teile) && $teile) {
+            self::aufteilen($k, $e, $teile, $inhalt, $gebOk, $zeit);
+            return;
+        }
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
         if ($gebOk === 1) Rechnungsversand::melden($e, $inhalt);   // Versandwahl an die Kasse; bei falschem Geburtsdatum erst nach der Freigabe
+    }
+
+    /**
+     * Ausgefüllter Sammelbogen: je Teil eine eigene ausgefüllte Einladung. Der erste Teil bleibt unter der Kennung der Einladung, die
+     * weiteren bekommen neue; alle tragen in „gruppe“ die ursprüngliche Kennung. Danach geht alles wie bei einem einzelnen Bogen.
+     */
+    private static function aufteilen(\KienzleModul $k, array $e, array $teile, array $inhalt, int $gebOk, int $zeit): void {
+        $pdo = Speicher::pdo();
+        $pdo->beginTransaction();
+        try {
+            $neu = [];
+            foreach (Sammelbogen::aufteilen($teile, $inhalt) as $n => $t) {
+                $json = (string)json_encode($t['bogen'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                $antworten = $k->verschluesseln((string)json_encode($t['inhalt'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten');
+                $punkte = Boegen::punkte($t['bogen'], $t['inhalt']['antworten']);
+                if ($n === 0) {
+                    $id = $e['id'];
+                    $pdo->prepare('UPDATE einladungen SET bogen_id = ?, titel = ?, bogen = ?, teile = \'\', gruppe = ?, status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?,
+                        geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')->execute([$t['bogen_id'], $t['titel'], $json, $e['id'], $zeit, $antworten, $gebOk, $punkte, time(), $id]);
+                } else {
+                    $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
+                    $pdo->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, wege, ablauf, erstellt, erstellt_von,
+                        ausgefuellt, antworten, geb_ok, punkte, geaendert, geschlecht, gruppe, nummer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', \'\', \'ausgefuellt\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                        ->execute([$id, $t['bogen_id'], $t['titel'], $json, $e['pid'], $e['name'], $e['geburtsdatum'], $e['telefon'], $e['email'], $e['schluessel'], $e['wege'], $e['ablauf'],
+                            $e['erstellt'], $e['erstellt_von'], $zeit, $antworten, $gebOk, $punkte, time(), $e['geschlecht'], $e['id'], (string)($e['nummer'] ?? '')]);
+                }
+                $neu[] = [$id, $t['inhalt']];
+            }
+            $pdo->commit();
+        } catch (\Throwable $x) {
+            $pdo->rollBack();
+            throw $x;
+        }
+        if ($gebOk !== 1) return;
+        foreach ($neu as [$id, $hier]) if (($x = self::eins($id)) !== null) Rechnungsversand::melden($x, $hier);
     }
 
     /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). */

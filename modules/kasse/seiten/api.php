@@ -45,8 +45,19 @@ ks_json_antworten(static function (): array {
         },
         'manual' => static fn(): array => $link($app->manualStart($eingabe)),
         // Patient aus einem anderen Modul (z. B. Signatur nach einem Aufruf aus T2med) mit dessen T2med-Zugang.
-        'uebergabe_einloesen' => static fn(): array => $link($app->uebergabeEinloesen($text('code'),
-            (string)($GLOBALS['KS_TEST_AUSTAUSCH'] ?? '/var/spool/kienzle/austausch/kasse_signatur'))),
+        // „von“ = abgebendes Modul (Vorgabe Signatur, frühere Stände schicken es nicht mit); Ordner = gemeinsamer Austauschordner.
+        'uebergabe_einloesen' => static function () use ($app, $link, $text): array {
+            $von = $text('von', 32);
+            if ($von === '' || $von === 'signatur') $ordner = (string)($GLOBALS['KS_TEST_AUSTAUSCH'] ?? '/var/spool/kienzle/austausch/kasse_signatur');
+            elseif (class_exists('KienzleUebergabe') && in_array($von, \KienzleUebergabe::MODULE, true) && $von !== 'kasse') $ordner = \KienzleUebergabe::ordner('kasse', $von);
+            else throw new Problem('Unbekannte Übergabe.', 422);
+            return $link($app->uebergabeEinloesen($text('code'), $ordner));
+        },
+        // Patient dieses Tabs an ein anderes Modul weitergeben (z. B. Fragebogen): nur ein Besuch dieses Browsers mit T2med-Zugang.
+        'patient_uebergabe' => static function () use ($app, $text): array {
+            $besuch = $app->visit($app->browser(isset($_COOKIE['ks_browser']) ? (string)$_COOKIE['ks_browser'] : null), $text('visit_id'));
+            return ['code' => $app->uebergabeAn($besuch, $text('ziel', 32))];
+        },
         'manual_open' => static fn(): array => $link($app->manualOpen()),
         'inbox_visit' => static fn(): array => $link($app->inboxVisit($text('invoice_id')), 'kassieren'),
         'inbox_tag' => static fn(): array => $app->inboxTag($text('invoice_id'), $text('tag', 12), (bool)($eingabe['on'] ?? false)),
@@ -119,7 +130,7 @@ ks_json_antworten(static function (): array {
     $mitZahlung = ['confirm_transfer' => 'confirmTransfer', 'invoice_export' => 'invoiceExport', 'status' => 'poll', 'cancel' => 'cancel',
         'discard' => 'discard', 'reader_status' => 'readerAction', 'receipt_share' => 'receiptShare', 'receipt_recipient' => 'receiptRecipient'];
     $mitEingabe = ['start' => 'start', 'start_invoice' => 'startInvoice', 'switch_method' => 'switchMethod', 'invoice_letter' => 'invoiceLetter', 'invoice_email' => 'invoiceEmail',
-        'invoice_later' => 'invoiceLater', 'invoice_print' => 'invoicePrint', 'print_settings' => 'savePrintSettings',
+        'invoice_later' => 'invoiceLater', 'invoice_print' => 'invoicePrint', 'rechnung_vorab' => 'rechnungVorab',
         'receipt_email' => 'receiptEmail', 'receipt_print' => 'receiptPrint'];
     $nurBesuch = ['patient_kontakt' => 'patientKontakt', 'signatur_offen' => 'signaturOffen'];
     // Pflege des Leistungskatalogs und Testschalter: Antwort nur „ok“.

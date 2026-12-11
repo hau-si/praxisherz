@@ -4,8 +4,8 @@
 [module]
 id = "signatur"
 name = "Signatur"
-version = "0.1.0-beta.75"
-core_api = "4"
+version = "0.1.0-beta.85"
+core_api = "6"
 description = "Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen, auch zeitversetzt, und als PDF in T2med ablegen."
 
 [system]
@@ -36,6 +36,15 @@ label = "Signatur: Vorlagen und Vertragstexte ändern"
 [[starters]]
 schema = "praxisherz-signatur"
 label = "Signatur"
+
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+[[exchange]]
+module = "telefon"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "sono"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 [[exchange]]
 module = "fragebogen"

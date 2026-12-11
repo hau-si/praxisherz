@@ -20,7 +20,7 @@ const SHOW = {
 
 /** Zeitstempel (Sekunden) als „TT.MM.JJ, HH:MM“. */
 function when(seconds) {
-  return seconds ? new Date(seconds * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : '';
+  return seconds ? new Date(seconds * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
 }
 
 function el(tag, text, cls, attrs) {
@@ -159,6 +159,7 @@ function render(data) {
       note.append(el('a', ok ? 'Verbindung prüfen (Einrichtung → T2med)' : 'Jetzt in Praxisherz einrichten (Einrichtung → T2med)', null, {href: '/verwaltung/t2med'}));
       form.prepend(note);
       form.append(t2medSetupHelp());
+      if (data.aufrufzeiten && data.aufrufzeiten.eintraege.length) form.append(aufrufzeitenBox(data.aufrufzeiten));
     }
     form.oninput = form.onchange = event => {
       // Anderes Druckermodell: Breite leeren, der Server setzt die passende Breite.
@@ -233,7 +234,7 @@ function printerFold(id, done) {
 // Einmalige Einrichtung in einklappbaren Themenblöcken (alles Weitere steht in den Reitern daneben).
 const GROUPS = [
   {id: 'praxis', label: 'Praxis & Rechnungen', cards: ['s-practice', 's-tax', 's-app', 's-mail', 's-letterxpress', 'letter-printer-help', 's-versand', 's-invoice_export']},
-  {id: 'zahlung', label: 'Zahlung & T2med', cards: ['s-sumup', 's-fhir', 's-invoice_inbox', 'invoice-printer-help']},
+  {id: 'zahlung', label: 'Zahlung & T2med', cards: ['s-ablauf', 's-sumup', 's-fhir', 's-invoice_inbox', 'invoice-printer-help']},
   {id: 'drucker', label: 'Drucker', cards: ['s-printing', 's-office_printing']},
   {id: 'buchhaltung', label: 'Buchhaltung (DATEV, Lexware Office)', cards: ['s-buchhaltung']},
   {id: 'netz', label: 'Arbeitsplätze', cards: ['s-clients']},
@@ -323,6 +324,28 @@ window.addEventListener('hashchange', () => {
 function badge(tab, count) { const b = $('badge-' + tab); if (!b) return; b.hidden = !count; b.textContent = count ? String(count) : ''; }
 
 const GUIDE_URL = BASE + 'hilfe/t2med';
+/** Dauer der letzten Patientenabrufe aus T2med, zerlegt: Verbindung zum T2med-Server und Warten auf seine Antwort (ohne Patientendaten). */
+function aufrufzeitenBox(a) {
+  const sek = ms => (ms / 1000).toLocaleString('de-DE', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' s';
+  const d = el('details', null, 'how');
+  d.append(el('summary', 'Dauer der letzten Patientenaufrufe aus T2med (Mittel ' + sek(a.median) + ')'));
+  d.append(el('p', 'Verbindung = Namensauflösung, Netzwerk und Verschlüsselung bis zum T2med-Server. Warten auf T2med = Zeit, bis der T2med-Server den Patienten liefert. '
+    + 'Ist fast nur „Warten auf T2med“ lang, liegt es am T2med-Server (z. B. ausgelastet); ist „Verbindung“ lang, am Netz oder an der Namensauflösung des Servers. '
+    + 'Seit Kasse 2.3.4-beta.114 öffnet der Browser schon, während T2med noch antwortet.', 'muted small'));
+  const tabelle = el('table', null, 'zeiten');
+  const kopf = el('tr'); ['Zeit', 'Gesamt', 'Verbindung', 'Warten auf T2med', 'Ergebnis'].forEach(t => kopf.append(el('th', t))); tabelle.append(kopf);
+  for (const e of a.eintraege.slice(0, 15)) {
+    const z = el('tr');
+    const verbindung = Math.max(e.tls || 0, e.verbindung || 0);
+    z.append(el('td', new Date(e.z * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})),
+      el('td', sek(e.gesamt)), el('td', sek(verbindung)), el('td', sek(Math.max(0, (e.antwort || 0) - verbindung))),
+      el('td', e.ok ? 'in Ordnung' : 'Fehler', e.ok ? 'tag ok' : 'tag err'));
+    tabelle.append(z);
+  }
+  d.append(tabelle);
+  return d;
+}
+
 /** Anleitung für T2med: Drittanbieter-Zugriff mit Menüleisten-Button (Aufruf-Adresse zum Kopieren). */
 function t2medSetupHelp() {
   const d = el('details', null, 'how'); d.append(el('summary', 'In T2med einrichten: Button „Kartenzahlung“ in der Funktionsleiste'));
@@ -458,7 +481,7 @@ function renderCatalog(data) {
   const box = $('catalog-box'); box.replaceChildren();
   const apply = (result) => { renderCatalog(result); message(result.message); };
   // Liste
-  if (!data.services.length) box.append(el('p', 'Noch keine Leistungen angelegt.', 'muted'));
+  if (!data.services.length) box.append(el('p', 'Noch keine Leistungen angelegt.', 'leerstand'));
   else {
     const table = el('table', null, 'fw-table'), head = el('tr');
     for (const h of ['Bezeichnung', 'GOÄ', 'Faktor', 'Preis', 'MwSt.', 'Unterschrift', '']) head.append(el('th', h));
@@ -788,7 +811,7 @@ function zeichnen(node, a, b) {
 async function openReview(id, panel) {
   const {review} = await api('inbox_review', {id});
   panel.replaceChildren();
-  panel.append(el('p', 'Prüfe die Werte neben den Ausschnitten, korrigiere sie bei Bedarf und übernimm die Rechnung. Gelesen wurde per ' + review.source + '. Die PDF wird danach aus der Nachbearbeitung gelöscht.', 'muted small'));
+  panel.append(el('p', 'Prüfen Sie die Werte neben den Ausschnitten, korrigieren Sie sie bei Bedarf und übernehmen Sie die Rechnung. Gelesen wurde per ' + review.source + '. Die PDF wird danach aus der Nachbearbeitung gelöscht.', 'muted small'));
   const chip = {gelesen: ['gelesen', 'review-ok'], unsicher: ['unsicher', 'review-warn'], fehlt: ['nicht gefunden', 'review-miss']};
   const inputs = {};
   for (const key of ['number', 'date', 'total', 'patient']) {

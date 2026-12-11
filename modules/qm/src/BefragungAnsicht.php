@@ -82,7 +82,7 @@ final class BefragungAnsicht {
     }
 
     private static function quartale(array $d, array $ziele): string {
-        if (!$d['quartale']) return '<p class="muted">Noch keine Quartale mit Antworten.</p>';
+        if (!$d['quartale']) return '<p class="leerstand">Noch keine Quartale mit Antworten.</p>';
         $o = '<div class="qm-bf-tabelle"><table><thead><tr><th>Frage</th>';
         foreach ($d['quartale'] as $qu) $o .= '<th class="zahl">' . qm_h($qu['text']) . '</th>';
         $o .= '<th class="zahl">Ziel</th></tr></thead><tbody>';
@@ -193,7 +193,7 @@ final class BefragungAnsicht {
         }
         $o .= '<h2>Maßnahmen</h2>';
         $liste = Befragung::massnahmen();
-        if (!$liste) $o .= '<p>Keine Maßnahmen eingetragen.</p>';
+        if (!$liste) $o .= '<p class="leerstand">Keine Maßnahmen eingetragen.</p>';
         else {
             $o .= '<table class="liste"><thead><tr><th>Maßnahme</th><th>Beschlossen</th><th>Zuständig</th><th>Prüfung</th><th>Stand</th><th>Ergebnis</th></tr></thead><tbody>';
             foreach ($liste as $m) {
