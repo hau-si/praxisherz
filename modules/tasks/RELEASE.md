@@ -1,5 +1,23 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.32
+
+- **Abläufe** (Wunsch des Nutzers 11.12.2026; Wahl: Editor aus Entwurf C, Abarbeiten aus Entwurf B): neuer Reiter „Abläufe“ für Arbeiten aus mehreren
+  Schritten nacheinander, die sich wiederholen (jährlich, halbjährlich, vierteljährlich, monatlich oder einmalig) und einem Arbeitsplatz oder einer Funktion gehören.
+  - **Abarbeiten:** links die Schrittliste (erledigt mit Ergebnis, aktueller Schritt, spätere mit Datum), rechts der aktuelle Schritt mit
+    „Zurück“ und „Übernehmen und weiter“. Erledigte Schritte lassen sich ändern, der zuletzt erledigte zurücknehmen. Fällige Schritte stehen auch auf
+    „Meine Aufgaben“, im Zähler der Knopfleiste und im Überblick der Startseite.
+  - **Schritte:** abhaken, Zahl, Text, Link (öffnen und abhaken) und **Rechnung aus früheren Zahlen** mit Vorschlägen zur Wahl („gleich viel; +5 %; +10 %“
+    oder feste Zahlen) und Aufrunden auf volle 10 (einstellbar), je Grundlage einzeln oder zusammengezählt, auch „eigene Zahl“. Gerechnet wird nur auf dem Server;
+    angezeigt werden Rechenweg und der Wert des letzten Durchgangs.
+  - **Fälligkeit je Schritt (freiwillig):** sobald der vorige erledigt ist, n Tage danach oder ab einem festen Tag im Jahr des Beginns bzw. im Folgejahr.
+  - **Editor** (Praxisleitung, Recht „Listen“): links Gliederung mit Ablauf und Schritten (nach oben/unten schieben, „+ Schritt“), rechts die Felder; Ein/Aus-Schalter und Löschen in der Übersicht.
+  - **Mitgeliefert: „Grippeimpfstoff bestellen“** für die Funktion Impfmanagement, jährlich ab 01.12.: Impfdosen ab 60 und unter 60 Jahren eintragen,
+    Bestellmenge für das nächste Jahr (je Altersgruppe, gleich viel/+5 %/+10 %, auf 10 aufgerundet), Meldung im KV-Portal (Adresse unter „Bearbeiten“ eintragen),
+    Bestellung an Firma und Apotheke, SSB-Rezept an die Apotheke ab 01.08. im Folgejahr. Wird einmal angelegt; gelöscht kommt er nicht wieder, lässt sich aber unter „Mitgelieferte Abläufe“ neu übernehmen.
+- Datenbank 10 (Tabellen `ablaeufe`, `ablauf_schritte`, `ablauf_laeufe`, `ablauf_werte`); gespeichert werden nur Zahlen, Texte der Mitarbeitenden und wer wann erledigt hat.
+- Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.31
 
 - **Vorrat aus Bestellartikeln anlegen** (Wunsch des Nutzers 11.12.2026, Wahl: Entwurf C): „Artikel hinzufügen“ zeigt links alle Bestellartikel als

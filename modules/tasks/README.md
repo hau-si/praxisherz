@@ -21,6 +21,9 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Fälligkeit und Vorlauf je Aufgabe:** wöchentlich, monatlich, je Quartal, Halbjahr oder Jahr mit wählbarem Fälligkeitstag (z. B. 15. im 2. Monat des Quartals);
   „Anzeigen ab … Tagen vor der Fälligkeit“ lässt die Aufgabe erst kurz vorher erscheinen. Nicht Abgehaktes bleibt als überfällig stehen.
 - **Arbeitsplatz für heute** selbst wählen, aus dem Dienstplan des Moduls Personal oder aus dem Wochenplan übernehmen.
+- **Abläufe:** Arbeiten aus mehreren Schritten nacheinander, die sich wiederholen (z. B. jährlich), für einen Arbeitsplatz oder eine Funktion. Schritte: abhaken, Zahl, Text, Link
+  und Rechnung aus früheren Zahlen mit Vorschlägen zur Wahl (z. B. gleich viel, +5 %, +10 %, auf volle 10 aufgerundet); jeder Schritt kann ein eigenes Datum haben, ab dem er fällig ist.
+  Abarbeiten als Assistent (Schrittliste links, aktueller Schritt rechts), Editor für die Praxisleitung. Mitgeliefert: „Grippeimpfstoff bestellen“ für das Impfmanagement.
 - **Team-Tafel:** alle Arbeitsplätze auf einen Blick, Verlauf der erledigten Aufgaben.
 - **Gerätebuch:** Geräte mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern; Wartungen eintragen.
 - **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen. QR-Etiketten druckt Praxisherz direkt auf dem Etikettendrucker (Praxis → Drucker, Größe dort einstellbar, z. B. 50 × 25 mm für den Zebra ZD411) – beim Anlegen eines Artikels auf Wunsch gleich mit („Anlegen und Etikett drucken“, wahlweise 2×) – oder im Browser – als A4-Bogen zum Ausschneiden oder mit großem Artikelnamen für Etikettenbögen A4 mit 12 Etiketten zu 105 × 48 mm (z. B. Avery Zweckform 3424).
@@ -47,7 +50,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
 - **Aufgaben und Team-Tafel abhaken, Gerätebuch lesen, Leeres melden** (`abhaken`)
-- **Aufgabenlisten, Arbeitsplätze, Funktionen und Wochenplan pflegen** (`listen`)
+- **Aufgabenlisten, Abläufe, Arbeitsplätze, Funktionen und Wochenplan pflegen** (`listen`); Abläufe abarbeiten dürfen die Zuständigen mit `abhaken`
 - **Gerätebuch pflegen und Wartungen eintragen** (`geraete`)
 - **Bestellungen aufgeben: Artikel und Lieferanten pflegen, Bestellliste erstellen und abhaken** (`bestellen`); melden dürfen alle mit `abhaken`
 - **Vorrat pflegen: Artikel, Ablaufdaten, Lagerorte, Einstellungen** (`vorrat`); ansehen und nachbestellen dürfen alle mit `abhaken`

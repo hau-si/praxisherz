@@ -1,11 +1,15 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.249
+## 0.22.0-beta.250
 
 - **Nach außen keine „Kienzle“-Namen mehr** (Wunsch des Nutzers 11.12.2026): Kennung beim Abruf der Updates von GitHub `praxisherz-update` (vorher
   `kienzle-suite-update`), Start-ISO `praxisherz-iso`; gemeinsam mit Kasse 2.3.4-beta.113, Signatur 0.1.0-beta.76 und Telefon 0.1.0-beta.82 (Kennungen gegenüber
   T2med, SIP-Kennung der Telefonanlage). Neuer Test `tests/core/test_aussen_namen.py` lehnt „Kienzle“ in User-Agent- und SIP-Kennungen ab. Interne Namen
   (Dienste, Ordner, Namensräume) bleiben bewusst; Patientenseiten, Briefkasten, WordPress-Plugin und Lizenzserver enthielten schon keinen solchen Namen.
+
+## 0.22.0-beta.249
+
+- Gemeinsam mit Aufgaben 0.1.0-beta.32 (Abläufe): Suche der Seitenleiste findet „Abläufe“ (auch „Workflow“, „Grippeimpfstoff“), „Neu in Praxisherz“.
 
 ## 0.22.0-beta.248
 
