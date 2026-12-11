@@ -1,13 +1,17 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.52
+## 0.1.0-beta.53
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Ein Patient aus T2med steht oben in der Patientenkarte der Basis – rotes Feld mit großem
   Herz und „T2med“, Name groß, Geburtsdatum und Patientennummer, Mülltonne zum Entfernen; ein Klick auf Herz oder Name öffnet die Akte in T2med
   (`KienzleModul::patientKarte`/`Praxisherz.patientKarte`, core_api 5). Vorher war die Karte grau mit „Patient“ und ohne Herz. Auf der Seite Scores
   steht der Patient aus T2med jetzt ebenfalls in dieser Karte oben über der Seite (links bleibt nur die Wahl des Geschlechts, wenn es fehlt). Der Startcode
   merkt die Patientennummer mit. Seitenkopf: „Fragebogen“ statt „Anwendungen“ über der Überschrift, Startseite heißt „Einladungen“, Knopf „Start“ mit
-  Haus-Symbol. Braucht Basis 0.22.0-beta.254. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+  Haus-Symbol. Braucht Basis 0.22.0-beta.255. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
+## 0.1.0-beta.52
+
+- **Patient gilt in allen Modulen dieses Tabs (Wunsch des Nutzers, braucht Basis 0.22.0-beta.254):** Routen `/patient-uebergabe` und `/uebergabe-einloesen` (wie Signatur); Austauschordner neu mit Sono (damit fünf). `fragebogen.js` übernimmt beim Öffnen den Patienten des Tabs (auch auf der Score-Seite, Ereignis `ph-patient`), „Entfernen“ vergisst ihn auch für die anderen Module. Mit älterer Basis bleibt alles wie bisher. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
 
 ## 0.1.0-beta.51
 

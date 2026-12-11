@@ -214,7 +214,7 @@
         // Patient aus T2med: Patientenkarte der Basis oben über der ganzen Seite (rot mit Herz „T2med“)
         var g = {w: 'weiblich', m: 'männlich'}[t.geschlecht] || '';
         var weg = window.Praxisherz.patientWeg('Patient entfernen');
-        weg.addEventListener('click', function () { try { sessionStorage.removeItem('fb-patient'); } catch (e) { /* egal */ } schliessen(); laden(); });
+        weg.addEventListener('click', function () { try { sessionStorage.removeItem('fb-patient'); } catch (e) { /* egal */ } if (window.Praxisherz.patient) window.Praxisherz.patient.vergessen(); schliessen(); laden(); });
         oben.appendChild(window.Praxisherz.patientKarte({name: p.name, t2med: true, nummer: t.nummer || '', modul: 'fragebogen', csrf: csrf, knoepfe: [weg],
           info: [p.geburtsdatum ? 'geb. ' + datumDe(p.geburtsdatum) : '', p.alter !== null ? p.alter + ' Jahre' : 'Alter unbekannt', g || (t.geschlecht === 'd' ? 'divers' : 'Geschlecht unbekannt')].filter(Boolean).join(' · ')}));
         if (g) { karte.hidden = true; return; }
@@ -573,6 +573,8 @@
       var treffer = D.scores.filter(passt);
       if (treffer.length === 1) scoreOeffnen(treffer[0]);
     });
+    // Patient aus einem anderen Modul dieses Tabs übernommen (fragebogen.js): neu laden.
+    document.addEventListener('ph-patient', function () { schliessen(); laden(); });
     laden().then(function () {
       var s = D.scores.filter(function (x) { return x.id === D.offen; })[0];
       if (s && stand) scoreOeffnen(s);

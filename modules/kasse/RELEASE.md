@@ -1,6 +1,6 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
-## 2.3.4-beta.115
+## 2.3.4-beta.116
 
 - **Nach der Bezahlung automatisch in T2med eintragen (Wunsch des Nutzers 11.12.2026):** neue Einstellung unter Einstellungen → Zahlung & T2med →
   T2med-Anbindung (`fhir.auto_document`, Vorgabe aus). Ist sie an, schreibt die Kasse die Zahlung sofort nach dem Erfolg (Karte, bar, bestätigte
@@ -8,6 +8,10 @@
   Fehler bleibt der Knopf mit Hinweis stehen; ein ungeklärter Schreibversuch wird nie von selbst wiederholt (sonst stünde der Eintrag doppelt in der Akte).
   Gilt auch für gedruckte Rechnungen mit „Zahlung ohne Aufruf aus der Akte eintragen“, nicht für freie Eingaben ohne Akte. Seitenbreite 1400 px auch im
   Grundgerüst (vorher 1240 px, überschrieben). Nicht mit echtem T2med, SumUp oder auf der VM geprüft.
+
+## 2.3.4-beta.115
+
+- **Patient gilt in allen Modulen dieses Tabs (Wunsch des Nutzers, braucht Basis 0.22.0-beta.254):** Gibt einen Patienten aus T2med an Signatur, Sono und Fragebogen weiter (API `patient_uebergabe`, `App::uebergabeAn`) und übernimmt ihn von dort (`uebergabe_einloesen` mit `von`); Austauschordner neu mit Sono. `start.js`: Patient oben mit Kennung `ph`, gilt sie nicht mehr (anderswo entfernt oder neuer Patient aus T2med), verschwindet er; „Entfernen“ vergisst ihn auch für die anderen Module. Mit älterer Basis bleibt alles wie bisher. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
 
 ## 2.3.4-beta.114
 
