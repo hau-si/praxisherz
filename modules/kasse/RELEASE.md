@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.113
+
+- Kennung gegenüber T2med (User-Agent) heißt jetzt `praxisherz-kasse/<Version>` statt `kienzle-kasse/…`. Wunsch des Nutzers 11.12.2026. Nicht gegen echtes T2med bzw. den echten SIP-Anbieter geprüft.
+
 ## 2.3.4-beta.112
 
 - Startseite, Sammelversand (Frage des Nutzers): Die Marke des vorgesehenen Versandwegs heißt jetzt „geplant: Post“ bzw. „geplant: E-Mail“, grau mit
