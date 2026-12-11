@@ -1,4 +1,8 @@
 [
+  {"version": "0.22.0-beta.265", "punkte": [
+      {"titel": "Fragebogen schicken: übersichtlicher", "text": "Links stehen die Fragebögen als einfache Liste zum Anhaken – Ihre Favoriten oben, die übrigen nach Kategorien zum Aufklappen. Rechts bleiben Patient und die Knöpfe zum Drucken und Verschicken immer sichtbar, ohne Scrollen.", "link": "/fragebogen/", "modul": "fragebogen"}
+    ]
+  },
   {"version": "0.22.0-beta.264", "punkte": [
       {"titel": "Patient ohne T2med: überall dieselbe Suche", "text": "Ist kein Patient aus T2med aufgerufen, suchen Sie ihn in Signatur, Sono, Fragebogen, Kasse und bei SMS an Patienten oben direkt im Telefonbuch (Name, Geburtsdatum oder Patientennummer) oder geben ihn von Hand ein. Der gewählte Patient gilt für alle Module im selben Tab; mit Patientennummer öffnet ein Klick auf den Namen die Akte.", "link": "", "modul": ""}
     ]

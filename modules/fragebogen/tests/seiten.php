@@ -98,9 +98,9 @@ db($dir)->exec("DELETE FROM boegen WHERE titel = 'Unsinn'");
 $o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen');
 check(str_contains($o, 'class="fb-sym pf-9 gross"'), 'Symbol in der Vorlagenliste');
 $o = aufruf($dir, '/fragebogen/', 'einladen');
-check(str_contains($o, 'class="fb-sym pf-9 gross"'), 'Symbol in den Kacheln');
+check(str_contains($o, 'class="fb-sym pf-9 klein"'), 'Symbol in den Kacheln');
 // Kacheln beim Einladen (Entwurf C + Gruppen aus B): Stern und Reihenfolge je Benutzer, Gruppen, mehrere Bögen in einer Einladung
-check(str_contains($o, 'data-fb-ws') && str_contains($o, 'data-fb-korb') && str_contains($o, 'data-fb-kat="fav"') && str_contains($o, 'data-fb-kat="k:Aufnahme und Verwaltung"'), 'Kategorien, Kacheln und Korb');
+check(str_contains($o, 'data-fb-ws') && str_contains($o, 'data-fb-korb') && str_contains($o, 'data-fb-abschnitt="fav"') && str_contains($o, 'data-fb-abschnitt="k:Aufnahme und Verwaltung"'), 'Abschnitte, Zeilen und gewählte Bögen');
 $wahlApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_KIENZLE_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/auswahl', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
 $aufn = (int)db($dir)->query("SELECT id FROM boegen WHERE muster = 'aufnahme'")->fetchColumn();
 check(str_contains($wahlApi(['aktion' => 'favorit', 'id' => $aufn, 'an' => true], 'einladen', []), '#CODE=403'), 'Auswahl ohne CSRF');
@@ -113,8 +113,15 @@ $aktiv = array_map('intval', db($dir)->query('SELECT id FROM boegen WHERE aktiv 
 $umgekehrt = array_reverse($aktiv);
 check(str_contains($wahlApi(['aktion' => 'ordnen', 'ids' => $umgekehrt]), '"ok":true'), 'Reihenfolge gespeichert');
 $o = aufruf($dir, '/fragebogen/', 'einladen');
-preg_match_all('/data-fb-bogen="(\d+)"/', $o, $mm);
-check(array_map('intval', $mm[1]) === $umgekehrt, 'Kacheln in der eigenen Reihenfolge');
+// Die Liste zeigt Favoriten oben und den Rest je Kategorie; innerhalb jedes Abschnitts gilt die eigene Reihenfolge.
+preg_match_all('/data-fb-bogen="(\d+)" data-kat="([^"]*)" data-fav="(\d)"/', $o, $mm, PREG_SET_ORDER);
+$je = [];
+foreach ($mm as $m) $je[$m[3] === '1' ? 'fav' : $m[2]][] = (int)$m[1];
+$passt = count($mm) === count($umgekehrt) && isset($je['fav']);
+foreach ($je as $ids) if ($ids !== array_values(array_intersect($umgekehrt, $ids))) $passt = false;
+check($passt, 'Zeilen je Abschnitt in der eigenen Reihenfolge');
+check(strpos($o, 'data-fb-abschnitt="fav"') < strpos($o, 'data-fb-bogen="' . $aufn . '"') && strpos($o, 'data-fb-bogen="' . $aufn . '"') < strpos($o, 'data-fb-abschnitt="k:'), 'Favorit steht im Abschnitt Favoriten');
+check(strpos($o, 'name="weg" value="druck"') !== false && !str_contains($o, 'data-fb-kat='), 'Versandknöpfe rechts, keine Kategorienspalte mehr');
 check(str_contains($wahlApi(['aktion' => 'gruppe-speichern', 'name' => 'Nur einer', 'boegen' => [$aufn]]), '#CODE=422'), 'Gruppe braucht zwei Bögen');
 $g = $wahlApi(['aktion' => 'gruppe-speichern', 'name' => 'Neupatient', 'boegen' => [$aufn, $neu['id']]]);
 check(str_contains($g, '"ok":true') && str_contains($g, 'Neupatient'), 'Gruppe gespeichert');

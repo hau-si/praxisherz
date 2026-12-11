@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.265
+
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.62: „Neuen Fragebogen schicken“ als Liste mit festen Versandknöpfen rechts (siehe `modules/fragebogen/RELEASE.md`). Basis selbst unverändert.
+
 ## 0.22.0-beta.264
 
 - **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Bauteil `Praxisherz.patientWahl` in `core.js`/`core.css`: ohne Patienten aus T2med ist die leere Patientenkarte ein Suchfeld im Telefonbuch des Moduls Telefon (Treffer klappen darunter auf, Pfeiltasten und Enter), daneben „Von Hand“; danach Karte mit Etikett „Telefonbuch“ bzw. „Von Hand“, mit Patientennummer öffnet ein Klick die Akte. `Praxisherz.patient.waehlen` merkt so einen Patienten für alle Module des Tabs (ohne T2med-Zugang, `holen()` übergibt ihn nie). Die Basis selbst sieht keine Patientendaten: der Browser fragt das Telefon direkt.

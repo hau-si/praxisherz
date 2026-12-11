@@ -60,8 +60,24 @@
       }
     });
     var quelle = document.querySelector('[data-fb-quelle]');
-    if (quelle) { quelle.textContent = p ? '' : '(von Hand – oder in T2med beim Patienten „Fragebogen“ klicken)'; if (p && window.Praxisherz && window.Praxisherz.t2medMarke) quelle.appendChild(window.Praxisherz.t2medMarke()); else if (p) quelle.textContent = '(aus T2med)'; }
+    if (quelle) { quelle.textContent = p ? '' : 'von Hand – oder in T2med „Fragebogen“ klicken'; if (p && window.Praxisherz && window.Praxisherz.t2medMarke) quelle.appendChild(window.Praxisherz.t2medMarke()); else if (p) quelle.textContent = '(aus T2med)'; }
     document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = ''; });
+    // Steht der Patient schon fest (aus T2med oder gewählt), genügt rechts eine Zeile mit Name und Geburtsdatum; es bleiben Handynummer und E-Mail.
+    var kurz = function () {
+      var felder = document.querySelector('[data-fb-felder]');
+      var zeile = document.querySelector('[data-fb-kurz]');
+      var n = document.querySelector('[data-fb-feld="name"]');
+      var g = document.querySelector('[data-fb-feld="geburtsdatum"]');
+      var s = document.querySelector('[data-fb-feld="geschlecht"]');
+      if (!felder || !zeile || !n) return;
+      var fest = n.readOnly && n.value !== '';
+      felder.classList.toggle('kurz', fest);
+      felder.classList.toggle('kurz-geb', fest && !!g && g.value !== '');
+      felder.classList.toggle('kurz-geschlecht', fest && !!p && !!s && s.value !== '');
+      zeile.hidden = !fest;
+      zeile.textContent = fest ? n.value + (g && datumDe(g.value) ? ' · geb. ' + datumDe(g.value) : '') : '';
+    };
+    kurz();
     // Ohne Patienten aus T2med: dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand), füllt die Felder zum Schicken.
     if (!p && karte && karte.hasAttribute('data-wahl') && window.Praxisherz && window.Praxisherz.patientWahl) {
       var feld = function (n) { return document.querySelector('[data-fb-feld="' + n + '"]'); };
@@ -71,11 +87,13 @@
           if (feld('geburtsdatum')) { feld('geburtsdatum').value = w.geburtsdatum; feld('geburtsdatum').readOnly = !!w.geburtsdatum; }
           document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = w.nummer || ''; });
           if (quelle) quelle.textContent = w.quelle === 'telefonbuch' ? '(aus dem Telefonbuch)' : '(von Hand gewählt)';
+          kurz();
         },
         entfernen: function () {
           ['name', 'geburtsdatum'].forEach(function (n) { var i = feld(n); if (i) { i.value = ''; i.readOnly = false; } });
           document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = ''; });
-          if (quelle) quelle.textContent = '(von Hand – oder in T2med beim Patienten „Fragebogen“ klicken)';
+          if (quelle) quelle.textContent = 'von Hand – oder in T2med „Fragebogen“ klicken';
+          kurz();
         }});
     }
     document.querySelectorAll('[data-fb-frei-ablegen]').forEach(function (k) { k.hidden = !passt(k, p); });
@@ -686,9 +704,10 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
 })();
-// Fragebogen schicken (Entwurf C mit den Gruppen aus B, Wahl des Nutzers 11.12.2026): Kategorien links, Kacheln in eigener Reihenfolge
-// (Ziehen oder Alt + Pfeil, gespeichert je Benutzer), Stern = Favorit, Korb rechts mit der Reihenfolge der gewählten Bögen (ein Link für alle),
-// gespeicherte Gruppen für das ganze Team. Ohne Skript bleiben die Kacheln einfache Haken. Alle Texte als textContent.
+// Fragebogen schicken (zweiter Entwurf C, Wahl des Nutzers 11.12.2026): links eine Liste mit Haken – Favoriten oben, Gruppen, darunter die
+// Kategorien zum Aufklappen (eigene Reihenfolge je Abschnitt per Ziehen oder Alt + Pfeil, gespeichert je Benutzer, Stern = Favorit) –,
+// rechts fest der Patient, die gewählten Bögen in ihrer Reihenfolge (ein Link für alle) und die Versandknöpfe.
+// Gespeicherte Gruppen gelten für das ganze Team. Ohne Skript bleiben die Zeilen einfache Haken. Alle Texte als textContent.
 (function () {
   'use strict';
   function los() {
@@ -712,14 +731,11 @@
     var merken = ws.querySelector('[data-fb-gruppe-merken]');
     var gruppenBox = ws.querySelector('[data-fb-gruppen]');
     var suche = ws.querySelector('[data-fb-suche]');
-    var titelEl = ws.querySelector('[data-fb-kat-titel]');
-    var leerFav = ws.querySelector('[data-fb-leer-fav]');
+    var abschnitte = Array.prototype.slice.call(ws.querySelectorAll('[data-fb-abschnitt]'));
     var leerSuche = ws.querySelector('[data-fb-leer-suche]');
     var zuletzt = ws.querySelector('[data-fb-zuletzt]');
     var folgeFeld = form.querySelector('[data-fb-reihenfolge]');
     var folge = [];
-    var ansicht = daten.start || 'alle';
-    try { ansicht = sessionStorage.getItem('fb-ansicht') || ansicht; } catch (e) { /* egal */ }
     ws.classList.add('sortierbar');
 
     function el(tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; }
@@ -764,15 +780,16 @@
       anzahl.textContent = String(folge.length);
       if (folgeFeld) folgeFeld.value = folge.join(',');
       info.hidden = folge.length < 2;
-      info.textContent = folge.length < 2 ? '' : 'Ein Link für alle ' + folge.length + ' Fragebögen; der Patient füllt sie nacheinander aus. Jeder wird einzeln abgelegt.';
-      ablage.textContent = folge.length >= max ? 'Höchstens ' + max + ' Fragebögen auf einmal' : (folge.length ? 'Weiteren Fragebogen anklicken oder hierher ziehen' : 'Fragebogen anklicken oder hierher ziehen');
+      info.textContent = folge.length < 2 ? '' : 'Ein Link für alle ' + folge.length + ' Bögen, jeder wird einzeln abgelegt.';
+      ablage.textContent = folge.length >= max ? 'Höchstens ' + max + ' Fragebögen auf einmal' : 'Links einen Fragebogen anhaken';
+      ablage.hidden = folge.length > 0 && folge.length < max;
       merken.hidden = folge.length < 2;
       gruppenZeichnen();
     }
     function dazu(id, bei) {
       id = String(id);
       if (folge.indexOf(id) >= 0 || !kachel(id)) return true;
-      if (folge.length >= max) { var h = haken(id); if (h) h.checked = false; fehler('Höchstens ' + max + ' Fragebögen auf einmal.', bei || ablage); return false; }
+      if (folge.length >= max) { var h = haken(id); if (h) h.checked = false; fehler('Höchstens ' + max + ' Fragebögen auf einmal.', bei || teil); return false; }
       folge.push(id);
       var h2 = haken(id);
       if (h2) h2.checked = true;
@@ -803,49 +820,36 @@
     form.addEventListener('submit', function (e) {
       if (folgeFeld) folgeFeld.value = folge.join(',');
       var knopf = e.submitter;
-      if (knopf && knopf.name === 'weg' && !folge.length) { e.preventDefault(); fehler('Bitte zuerst einen Fragebogen wählen (Kachel anklicken).', teil); }
+      if (knopf && knopf.name === 'weg' && !folge.length) { e.preventDefault(); fehler('Bitte zuerst links einen Fragebogen anhaken.', teil); }
     });
 
-    // ---- Kategorien und Suche --------------------------------------------------------------------------------------------
-    var navKnoepfe = Array.prototype.slice.call(ws.querySelectorAll('[data-fb-kat]'));
+    // ---- Abschnitte (Favoriten, Kategorien) und Suche --------------------------------------------------------------------------
+    function abschnitt(name) { return abschnitte.filter(function (a) { return a.getAttribute('data-fb-abschnitt') === name; })[0] || null; }
+    function zaehlen() {
+      abschnitte.forEach(function (a) { var z = a.querySelector('[data-fb-zahl]'); if (z) z.textContent = String(a.querySelectorAll('.fb-kachel').length); });
+    }
     function filtern() {
       var q = suche ? suche.value.trim().toLowerCase() : '';
-      var titel = 'Alle Fragebögen';
-      navKnoepfe.forEach(function (b) {
-        var an = !q && b.getAttribute('data-fb-kat') === ansicht;
-        b.classList.toggle('aktiv', an);
-        b.setAttribute('aria-pressed', an ? 'true' : 'false');
-        if (an) titel = b.querySelector('span').textContent;
-      });
-      if (q) titel = 'Suche';
-      titelEl.textContent = titel;
       var n = 0;
       kacheln().forEach(function (k) {
-        var ok = q ? q.split(/\s+/).every(function (w) { return (k.getAttribute('data-suche') || '').indexOf(w) >= 0; })
-          : ansicht === 'alle' || (ansicht === 'fav' ? k.getAttribute('data-fav') === '1' : 'k:' + k.getAttribute('data-kat') === ansicht);
+        var ok = !q || q.split(/\s+/).every(function (w) { return (k.getAttribute('data-suche') || '').indexOf(w) >= 0; });
         k.hidden = !ok;
         if (ok) n++;
       });
-      leerFav.hidden = !(!q && ansicht === 'fav' && n === 0);
+      // Beim Suchen klappen alle Abschnitte auf; danach gilt wieder der Stand von vorher.
+      abschnitte.forEach(function (a) {
+        if (q) { if (!a.hasAttribute('data-vor')) a.setAttribute('data-vor', a.open ? '1' : '0'); a.open = true; }
+        else if (a.hasAttribute('data-vor')) { a.open = a.getAttribute('data-vor') === '1'; a.removeAttribute('data-vor'); }
+      });
       leerSuche.hidden = !(q && n === 0);
-      if (zuletzt) zuletzt.hidden = !!q || ansicht !== 'fav';
+      if (zuletzt) zuletzt.hidden = !!q;
     }
-    function ansichtSetzen(a) {
-      ansicht = a;
-      try { sessionStorage.setItem('fb-ansicht', a); } catch (e) { /* egal */ }
-      if (suche) suche.value = '';
-      filtern();
-    }
-    if (!navKnoepfe.some(function (b) { return b.getAttribute('data-fb-kat') === ansicht; })) ansicht = 'alle';
-    navKnoepfe.forEach(function (b) { b.addEventListener('click', function () { ansichtSetzen(b.getAttribute('data-fb-kat')); }); });
     if (suche) {
       suche.addEventListener('input', filtern);
       suche.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
     }
 
     // ---- Stern = Favorit (je Benutzer) ---------------------------------------------------------------------------------------
-    var favZahl = ws.querySelector('[data-fb-kat="fav"] [data-fb-kat-zahl]');
-    function favZaehlen() { if (favZahl) favZahl.textContent = String(kacheln().filter(function (k) { return k.getAttribute('data-fav') === '1'; }).length); }
     function favorit(k, an) {
       var stern = k.querySelector('[data-fb-stern]');
       var vorher = k.getAttribute('data-fav') === '1';
@@ -854,10 +858,14 @@
         stern.setAttribute('aria-pressed', x ? 'true' : 'false');
         while (stern.firstChild) stern.removeChild(stern.firstChild);
         stern.appendChild(sym(x ? 'stern-voll' : 'stern'));
-        favZaehlen();
+        // Favoriten stehen oben, alle anderen in ihrer Kategorie.
+        var ziel = abschnitt(x ? 'fav' : 'k:' + k.getAttribute('data-kat'));
+        var liste = ziel && ziel.querySelector('[data-fb-liste]');
+        if (liste && k.parentNode !== liste) liste.appendChild(k);
+        zaehlen();
       }
       stellen(an);
-      api({aktion: 'favorit', id: +k.getAttribute('data-fb-bogen'), an: an}).then(function () { if (ansicht === 'fav') filtern(); })
+      api({aktion: 'favorit', id: +k.getAttribute('data-fb-bogen'), an: an}).then(function () { ordnenSpeichern(); })
         .catch(function (x) { stellen(vorher); fehler(x, k); });
     }
     box.addEventListener('click', function (e) {
@@ -865,9 +873,9 @@
       if (stern) favorit(stern.closest('.fb-kachel'), stern.getAttribute('aria-pressed') !== 'true');
     });
 
-    // ---- Eigene Reihenfolge der Kacheln (Ziehen, Alt + Pfeil) und Ziehen in den Korb bzw. auf „Favoriten“ ------------------------
+    // ---- Eigene Reihenfolge der Zeilen (Ziehen, Alt + Pfeil), Ziehen in die Favoriten und nach rechts zu den gewählten Bögen --------
     function ordnenSpeichern() {
-      api({aktion: 'ordnen', ids: sichtbare().map(function (k) { return +k.getAttribute('data-fb-bogen'); })}).catch(function (x) { fehler(x, box); });
+      api({aktion: 'ordnen', ids: kacheln().map(function (k) { return +k.getAttribute('data-fb-bogen'); })}).catch(function (x) { fehler(x, box); });
     }
     var gezogen = null;
     function markenWeg() { ws.querySelectorAll('.ziel-vor, .ziel-nach, .ziel, .ziel-oben, .ziel-unten').forEach(function (x) { x.classList.remove('ziel-vor', 'ziel-nach', 'ziel', 'ziel-oben', 'ziel-unten'); }); }
@@ -880,7 +888,7 @@
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', k.querySelector('b').textContent);
     });
-    function nachHinten(e, k) { var r = k.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; }
+    function nachHinten(e, k) { var r = k.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; }
     box.addEventListener('dragover', function (e) {
       if (!gezogen || gezogen.art !== 'kachel') return;
       var k = e.target.closest && e.target.closest('.fb-kachel');
@@ -893,8 +901,15 @@
       var k = e.target.closest && e.target.closest('.fb-kachel');
       e.preventDefault();
       markenWeg();
+      var a = e.target.closest && e.target.closest('[data-fb-abschnitt]');
+      var fav = a && a.getAttribute('data-fb-abschnitt') === 'fav';
+      if (a && !a.contains(gezogen.el)) {
+        // In einen anderen Abschnitt: auf „Favoriten“ = Stern an, aus den Favoriten in die Liste = Stern aus; sonst bleibt die Zeile, wo sie ist.
+        if (fav) favorit(gezogen.el, true); else if (gezogen.el.getAttribute('data-fav') === '1') favorit(gezogen.el, false);
+        return;
+      }
       if (!k || k === gezogen.el) return;
-      box.insertBefore(gezogen.el, nachHinten(e, k) ? k.nextSibling : k);
+      k.parentNode.insertBefore(gezogen.el, nachHinten(e, k) ? k.nextSibling : k);
       ordnenSpeichern();
     });
     ws.addEventListener('dragend', function () { if (gezogen) gezogen.el.classList.remove('zieht'); gezogen = null; markenWeg(); });
@@ -907,28 +922,17 @@
       ablage.classList.remove('ziel');
       dazu(gezogen.el.getAttribute('data-fb-bogen'), ablage);
     });
-    var favKnopf = ws.querySelector('[data-fb-kat="fav"]');
-    if (favKnopf) {
-      favKnopf.addEventListener('dragover', function (e) { if (!gezogen || gezogen.art !== 'kachel') return; e.preventDefault(); favKnopf.classList.add('ziel'); });
-      favKnopf.addEventListener('dragleave', function () { favKnopf.classList.remove('ziel'); });
-      favKnopf.addEventListener('drop', function (e) {
-        if (!gezogen || gezogen.art !== 'kachel') return;
-        e.preventDefault();
-        favKnopf.classList.remove('ziel');
-        if (gezogen.el.getAttribute('data-fav') !== '1') favorit(gezogen.el, true);
-      });
-    }
     box.addEventListener('keydown', function (e) {
       if (!e.altKey || ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.key) < 0) return;
       var k = e.target.closest && e.target.closest('.fb-kachel');
       if (!k) return;
       e.preventDefault();
-      var liste = sichtbare();
+      var liste = sichtbare().filter(function (x) { return x.parentNode === k.parentNode; });
       var i = liste.indexOf(k);
       var vor = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
       var ziel = liste[vor ? i - 1 : i + 1];
       if (!ziel) return;
-      box.insertBefore(k, vor ? ziel : ziel.nextSibling);
+      k.parentNode.insertBefore(k, vor ? ziel : ziel.nextSibling);
       e.target.focus();
       ordnenSpeichern();
     });
@@ -989,7 +993,7 @@
         var wrap = el('div', 'fb-gruppe' + (ids.join(',') === folge.join(',') ? ' an' : ''));
         var wahl = el('button', 'fb-gruppe-wahl');
         wahl.type = 'button';
-        wahl.title = 'Diese Bögen in den Korb legen';
+        wahl.title = 'Diese Bögen wählen';
         wahl.appendChild(sym('ordner'));
         var t = el('span');
         t.appendChild(el('b', '', g.name));
@@ -1024,6 +1028,7 @@
       }).catch(function (y) { fehler(y, knopf); });
     });
 
+    zaehlen();
     filtern();
     korbZeichnen();
   }
