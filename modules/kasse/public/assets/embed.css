@@ -26,7 +26,6 @@ body.embed { background: transparent; margin: 0; }
 .embed .service { padding: 4px 4px; min-height: 40px; gap: 10px; }
 .embed .service .label { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; font-size: 14px; }
 .embed .service .label small { display: inline; font-size: 12px; margin: 0; }
-.embed #selection > .print-box { grid-column: 1 / -1; order: 9; margin: 0; }
 .embed .col-right .date-label { margin: 0; font-size: 12px; }
 .embed .col-right input { margin-top: 2px; }
 .embed .total { margin: 8px 0; }
@@ -97,3 +96,6 @@ html:has(body.embed), body.embed { overflow-x: hidden; }
 .embed.rechnung .invoice + .invoice { margin-top: 12px; }
 .pay-ico { flex: none; }
 @media (max-width: 640px) { .embed.rechnung .invoice { grid-template-columns: minmax(0, 1fr); } .embed.rechnung .invoice > .invoice-pay-box { grid-column: 1; } }
+.embed.rechnung .invoice-line { position: relative; }
+.embed.rechnung .invoice-line .vorab-druck { position: absolute; top: 12px; right: 14px; }
+.embed .payment-card.fertig { background: #f3faf7; border: 1px solid #a3d0c2; border-radius: 16px; padding: 22px 20px; margin-top: 12px; }

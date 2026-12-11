@@ -1,11 +1,30 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.263
+## 0.22.0-beta.264
 
 - **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Bauteil `Praxisherz.patientWahl` in `core.js`/`core.css`: ohne Patienten aus T2med ist die leere Patientenkarte ein Suchfeld im Telefonbuch des Moduls Telefon (Treffer klappen darunter auf, Pfeiltasten und Enter), daneben „Von Hand“; danach Karte mit Etikett „Telefonbuch“ bzw. „Von Hand“, mit Patientennummer öffnet ein Klick die Akte. `Praxisherz.patient.waehlen` merkt so einen Patienten für alle Module des Tabs (ohne T2med-Zugang, `holen()` übergibt ihn nie). Die Basis selbst sieht keine Patientendaten: der Browser fragt das Telefon direkt.
 - Seitenleiste: `.menu-app` trägt `data-modul` (Kennung des Moduls), damit Bauteile ein Modul finden; `core.css?v=88`, `core.js?v=37`.
 - Dokumentation: `docs/MODUL-GESTALTUNG.md` (Patientenwahl), `docs/MODUL-SCHNITTSTELLE.md` (Abfrage des Telefons, Ablage mit Patientennummer).
 - Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
+## 0.22.0-beta.263
+
+- **Schneller:** Die Anmeldeprüfung rechnete bei jeder Anfrage einen Passwort-Prüfwert (Argon2) aus – nur als Ersatz für Anmeldungen mit unbekanntem
+  Namen. Das kostete je Seite, je Datei und je Abfrage eines Moduls etwa 0,1–0,3 Sekunden Rechenzeit und 64 MB Speicher; die Kasse mit rund
+  20 Anfragen beim Öffnen und einer Abfrage alle 2 Sekunden war dadurch spürbar langsam, alle anderen Module ebenfalls. Der Ersatz-Prüfwert
+  entsteht jetzt einmal bei Bedarf und bleibt gespeichert (Einstellung `anmeldung.ersatzpruefwert`, Hash eines zufälligen Textes; neu, wenn sich
+  das Verfahren ändert). Unbekannte Namen kosten bei der Anmeldung weiter dieselbe Zeit wie bekannte.
+- CSS, Skripte und Symbole der Basis kommen gepackt (gzip, nur diese festen Dateien; Seiten und JSON mit Sitzungsmarken bleiben ungepackt).
+  Wirkt, sobald die nginx-Einstellung neu erzeugt wird (Update der Basis).
+- **core_api 6:** Modulhilfe `KienzleDatei` (`antwort`, `senden`, `pruefsumme`) liefert die festen Dateien der Module aus: mit `?v=<Prüfsumme>`
+  bzw. `?v=<Version>` ein Jahr gültig und unveränderlich, sonst eine Stunde, ETag mit 304, Text ab 1 KB gepackt, nur erlaubte Endungen
+  (Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`, Test `tests/php/modul_datei.php`, der auch prüft, dass jedes Modul seine Dateien vor jeder
+  anderen Arbeit darüber ausliefert). Alle Module mit Webseite nutzen ihn (Kasse 2.3.4-beta.124, Terminzettel 1.3.0-beta.44, Signatur
+  0.1.0-beta.84, QM 0.1.0-beta.22, Aufgaben 0.1.0-beta.35, Personal 0.1.0-beta.38, Fragebogen 0.1.0-beta.60, Sono 0.1.0-beta.29, Telefon
+  0.1.0-beta.90, Fax 0.1.0-beta.45, Homepage 0.1.0-beta.36).
+- Suche: „Rechnung drucken“, „Zahlungsart“, „Karte vorgewählt“, „nächste Rechnung“ führen zu Kasse → Einstellungen → Zahlung & Druck (Kasse 2.3.4-beta.124).
+- Eintrag unter „Neu in Praxisherz“.
+- Gemessen nur in der Testumgebung (Anmeldeprüfung vorher ~230 ms, nachher wenige Millisekunden), nicht auf der VM.
 
 ## 0.22.0-beta.262
 

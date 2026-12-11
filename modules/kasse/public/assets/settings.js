@@ -234,7 +234,7 @@ function printerFold(id, done) {
 // Einmalige Einrichtung in einklappbaren Themenblöcken (alles Weitere steht in den Reitern daneben).
 const GROUPS = [
   {id: 'praxis', label: 'Praxis & Rechnungen', cards: ['s-practice', 's-tax', 's-app', 's-mail', 's-letterxpress', 'letter-printer-help', 's-versand', 's-invoice_export']},
-  {id: 'zahlung', label: 'Zahlung & T2med', cards: ['s-sumup', 's-fhir', 's-invoice_inbox', 'invoice-printer-help']},
+  {id: 'zahlung', label: 'Zahlung & T2med', cards: ['s-ablauf', 's-sumup', 's-fhir', 's-invoice_inbox', 'invoice-printer-help']},
   {id: 'drucker', label: 'Drucker', cards: ['s-printing', 's-office_printing']},
   {id: 'buchhaltung', label: 'Buchhaltung (DATEV, Lexware Office)', cards: ['s-buchhaltung']},
   {id: 'netz', label: 'Arbeitsplätze', cards: ['s-clients']},

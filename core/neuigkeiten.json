@@ -1,6 +1,11 @@
 [
-  {"version": "0.22.0-beta.263", "punkte": [
+  {"version": "0.22.0-beta.264", "punkte": [
       {"titel": "Patient ohne T2med: überall dieselbe Suche", "text": "Ist kein Patient aus T2med aufgerufen, suchen Sie ihn in Signatur, Sono, Fragebogen, Kasse und bei SMS an Patienten oben direkt im Telefonbuch (Name, Geburtsdatum oder Patientennummer) oder geben ihn von Hand ein. Der gewählte Patient gilt für alle Module im selben Tab; mit Patientennummer öffnet ein Klick auf den Namen die Akte.", "link": "", "modul": ""}
+    ]
+  },
+  {"version": "0.22.0-beta.263", "punkte": [
+      {"titel": "Praxisherz ist schneller", "text": "Seiten und Module laden deutlich schneller, besonders die Kasse. Praxisherz hat bei jedem Aufruf unnötig einen aufwendigen Passwort-Prüfwert berechnet; das ist behoben.", "link": "", "modul": ""},
+      {"titel": "Kasse: Rechnung vorher drucken, klare Anzeige nach der Zahlung", "text": "Das Drucker-Symbol an der Rechnung druckt sie sofort, wenn der Patient sie schon vor dem Bezahlen möchte – nach der Zahlung kommt sie dann nicht noch einmal. Danach zeigt die Kasse, was erledigt ist, und geht von selbst zur nächsten offenen Rechnung. Was gedruckt wird und welche Zahlungsart vorgewählt ist, steht unter Einstellungen → Zahlung & Druck.", "link": "/kasse/einstellungen#s-ablauf", "modul": "kasse"}
     ]
   },
   {"version": "0.22.0-beta.260", "punkte": [

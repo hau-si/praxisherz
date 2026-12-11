@@ -113,6 +113,12 @@ try {
     // Kaputte Überlagerung (z. B. andere Version): Datei gilt weiter.
     $db->query("UPDATE settings SET value='kaputt' WHERE key='config_overrides'");
     check(Settings::effective($base) === $base, 'Unlesbare Einstellungen nicht ignoriert');
+    // Zahlung & Druck: frühere Einstellung „T2med-Rechnungen immer automatisch drucken“ wird übernommen, bis der Bereich gespeichert ist.
+    $alt = Settings::merge([], ['office_printing' => ['invoice_auto' => false]]);
+    check(($alt['ablauf']['rechnung'] ?? '') === 'nie' && !isset($alt['office_printing']['invoice_auto']), 'Frühere Druckeinstellung nicht übernommen');
+    $neu = Settings::merge([], ['office_printing' => ['invoice_auto' => false], 'ablauf' => ['rechnung' => 'bezahlt']]);
+    check($neu['ablauf']['rechnung'] === 'bezahlt', 'Gespeicherter Ablauf von der früheren Einstellung überschrieben');
+    check(array_keys(Settings::SCHEMA['ablauf']['fields']) === ['zahlart', 'rechnung', 'eigene', 'weiter'] && !isset(Settings::SCHEMA['office_printing']['fields']['invoice_auto']), 'Bereich „Zahlung & Druck“ fehlt');
     echo "Einstellungen, Anmeldung und Rechte über Praxisherz ok\n";
 } finally {
     foreach ($dirs as $dir) rmtree($dir);

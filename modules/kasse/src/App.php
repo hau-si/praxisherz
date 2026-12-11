@@ -358,6 +358,7 @@ final class App {
             'letter' => ['enabled' => $this->letter->enabled(), 'mode' => $this->letter->mode()],
             'versand' => $this->versandStand(),
             'print' => $this->printSettings(),
+            'ablauf' => $this->ablauf(),
             'max_amount_cents' => $this->config->get('app', 'max_amount_cents'),
         ];
     }
@@ -1439,12 +1440,22 @@ final class App {
     public function invoiceLater(array $visit, array $input): array {
         $rechnungId = $this->rechnungFuerBesuch($visit, $input);
         $this->db->query('UPDATE invoice_inbox SET transfer_at = COALESCE(transfer_at, ?) WHERE id = ?', [time(), $rechnungId]);
+        if (!$this->printSettings()['t2med_spaeter']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
+        return $this->rechnungAusdrucken($rechnungId, false);
+    }
+    /** Druck-Symbol an der Rechnung: Original sofort am Praxisdrucker; nach der Zahlung wird sie dann nicht noch einmal gedruckt. */
+    public function rechnungVorab(array $visit, array $input): array {
+        $rechnungId = $this->rechnungFuerBesuch($visit, $input);
+        if (!$this->printSettings()['office']) throw new Problem('Der Praxisdrucker ist nicht eingerichtet (Einstellungen → Drucker).', 409);
+        return $this->rechnungAusdrucken($rechnungId, ($input['nochmal'] ?? false) === true);
+    }
+    /** Original der T2med-Rechnung am Praxisdrucker; ohne $nochmal höchstens einmal. */
+    private function rechnungAusdrucken(string $rechnungId, bool $nochmal): array {
         $druck = $this->printSettings();
-        if (!$druck['t2med_auto']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
-        return $this->db->locked('invoice-later-' . $rechnungId, function () use ($rechnungId, $druck): array {
+        return $this->db->locked('invoice-later-' . $rechnungId, function () use ($rechnungId, $druck, $nochmal): array {
             $r = $this->db->one('SELECT invoice_number, pdf, printed_at FROM invoice_inbox WHERE id = ?', [$rechnungId]);
             if ($r === null) throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
-            if ($r['printed_at'] !== null) return ['printed' => true, 'printed_at' => (int)$r['printed_at'], 'message' => 'Diese Rechnung wurde schon gedruckt.'];
+            if ($r['printed_at'] !== null && !$nochmal) return ['printed' => true, 'printed_at' => (int)$r['printed_at'], 'message' => 'Diese Rechnung wurde schon gedruckt.'];
             if ($r['pdf'] === null) throw new Problem('Original-PDF liegt nicht mehr vor. Bitte die Rechnung in T2med erneut auf „vKasse“ drucken.', 409);
             $ziel = $druck['office_label'];
             if ($this->config->get('sumup', 'mode') === 'live') {
@@ -2231,28 +2242,34 @@ final class App {
         });
     }
     // --- Rechnung automatisch drucken ----------------------------------------------------
-    /** Praxisweite Einstellung und verfügbare Drucker. */
+    /**
+     * Ablauf an der Kasse (Einstellungen → Zahlung & Druck): T2med-Rechnung drucken (immer|bezahlt|nie), eigene Rechnungen
+     * (nie|office|receipt), vorgewählte Zahlungsart (card|cash), nach der Zahlung (stehen|15|sofort). Ohne gespeicherten Wert
+     * gelten die früheren Einstellungen (office_printing.invoice_auto, Häkchen „Rechnung nach der Zahlung drucken“).
+     */
+    public function ablauf(): array {
+        $c = $this->config;
+        $rechnung = $c->get('ablauf', 'rechnung', null) ?? ($c->get('office_printing', 'invoice_auto', true) ? 'immer' : 'nie');
+        return ['rechnung' => (string)$rechnung, 'eigene' => (string)($c->get('ablauf', 'eigene', null) ?? self::eigeneAlt($this->db)),
+            'zahlart' => (string)$c->get('ablauf', 'zahlart', 'card'), 'weiter' => (string)$c->get('ablauf', 'weiter', '15')];
+    }
+    /** Frühere Einstellung der Kassenansicht (Häkchen und Ziel) für eigene Rechnungen. */
+    public static function eigeneAlt(Database $db): string {
+        $rows = array_column($db->query("SELECT key,value FROM settings WHERE key IN ('auto_print','app_print_target')")->fetchAll(), 'value', 'key');
+        if (($rows['auto_print'] ?? '0') !== '1') return 'nie';
+        return ($rows['app_print_target'] ?? '') === 'office' ? 'office' : 'receipt';
+    }
+    /** Verfügbare Drucker und was davon nach der Zahlung gedruckt wird. */
     public function printSettings(): array {
         $office = $this->office->enabled(); $receipt = (bool)$this->config->get('printing', 'enabled', false);
-        $rows = array_column($this->db->query("SELECT key,value FROM settings WHERE key IN ('auto_print','app_print_target')")->fetchAll(), 'value', 'key');
-        $target = $rows['app_print_target'] ?? ($receipt ? 'receipt' : 'office');
-        if ($target === 'receipt' && !$receipt) $target = 'office';
-        if ($target === 'office' && !$office) $target = $receipt ? 'receipt' : 'office';
+        $ablauf = $this->ablauf();
+        $target = $ablauf['eigene'] === 'nie' ? ($receipt ? 'receipt' : 'office') : $ablauf['eigene'];
         $model = $this->config->get('printing', 'model', 'tm-m10');
-        return ['office' => $office, 'receipt' => $receipt, 'auto_print' => ($rows['auto_print'] ?? '0') === '1' && ($office || $receipt),
+        return ['office' => $office, 'receipt' => $receipt, 'auto_print' => $ablauf['eigene'] !== 'nie' && ($target === 'office' ? $office : $receipt),
             'app_target' => $target, 'office_label' => $office ? 'Praxisdrucker „' . $this->office->label() . '“' : '',
             'receipt_label' => $receipt ? (Config::PRINTER_MODELS[$model]['label'] ?? 'Bondrucker') : '',
-            't2med_possible' => $office, 't2med_auto' => $office && (bool)$this->config->get('office_printing', 'invoice_auto', true), 'app_possible' => $this->config->practiceReady() && ($target === 'office' ? $office : $receipt)];
-    }
-    public function savePrintSettings(array $visit, array $input): array {
-        $auto = $input['auto_print'] ?? null; $target = $input['app_target'] ?? null;
-        if (!is_bool($auto) || !in_array($target, ['office', 'receipt'], true)) throw new Problem('Ungültige Druckeinstellung.');
-        $settings = $this->printSettings();
-        if (!$settings[$target]) throw new Problem($target === 'office' ? 'Der Praxisdrucker ist nicht eingerichtet.' : 'Der Bondrucker ist nicht eingerichtet.', 409);
-        foreach (['auto_print' => $auto ? '1' : '0', 'app_print_target' => $target] as $key => $value) {
-            $this->db->query('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at', [$key, $value, time()]);
-        }
-        return $this->printSettings();
+            't2med_possible' => $office, 't2med_auto' => $office && $ablauf['rechnung'] !== 'nie', 't2med_spaeter' => $office && $ablauf['rechnung'] === 'immer',
+            'app_possible' => $this->config->practiceReady() && ($target === 'office' ? $office : $receipt)];
     }
     /** Ziel für diese Zahlung: T2med-Rechnung immer Praxisdrucker, App-Rechnung laut Einstellung. */
     private function printTarget(array $payment): ?string {
@@ -2261,12 +2278,12 @@ final class App {
         if (empty($payment['invoice_json'])) return null;   // ohne lokale Rechnung nur der SumUp-Beleg
         return $settings[$settings['app_target']] ? $settings['app_target'] : null;
     }
-    /** Häkchen der Zahlungsseite; ohne Angabe gilt die praxisweite Einstellung. */
+    /** Rechnungsdruck dieser Zahlung nach der Einstellung der Praxis merken. */
     private function markAutoPrint(string $paymentId, array $input): void {
         $payment = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
-        // T2med-Rechnungen: Einstellung der Praxis (Einrichtung), keine Abfrage bei der Zahlung.
-        if (!empty($payment['inbox_id'])) $wanted = $this->printSettings()['t2med_auto'];
-        else $wanted = array_key_exists('auto_print', $input) ? $input['auto_print'] === true : $this->printSettings()['auto_print'];
+        // Nur die Einstellung der Praxis (Einstellungen → Zahlung & Druck); die Kasse fragt bei der Zahlung nicht mehr.
+        $druck = $this->printSettings();
+        $wanted = !empty($payment['inbox_id']) ? $druck['t2med_auto'] : $druck['auto_print'];
         $this->db->query('UPDATE payments SET auto_print=? WHERE id=?', [$wanted && $this->printTarget($payment) ? 1 : 0, $paymentId]);
     }
     /** Druckt die Rechnung höchstens einmal von selbst (oder erneut mit $again); Fehler werden gespeichert, nicht geworfen. */
@@ -2280,7 +2297,8 @@ final class App {
                 // Unter „Später (Überweisung)“ schon ausgedruckte T2med-Rechnung nicht doppelt drucken.
                 $vorher = $eingang !== null ? $this->db->one('SELECT printed_at FROM invoice_inbox WHERE id=?', [$eingang]) : null;
                 if (($vorher['printed_at'] ?? null) !== null) {
-                    $this->druckStand($paymentId, 'done', 'Schon vor der Zahlung gedruckt.');
+                    $um = (new \DateTimeImmutable('@' . (int)$vorher['printed_at']))->setTimezone(new \DateTimeZone($this->config->get('app', 'timezone')))->format('H:i');
+                    $this->druckStand($paymentId, 'done', self::VORHER . ' ' . $um . ' Uhr');
                     return;
                 }
             }
@@ -2318,6 +2336,8 @@ final class App {
         });
     }
 
+    /** Anfang des Druckvermerks, wenn die Rechnung schon vor der Zahlung gedruckt wurde (app.js erkennt ihn an `vorher`). */
+    private const VORHER = 'Schon vor der Zahlung gedruckt um';
     private function druckStand(string $paymentId, string $stand, string $info): void {
         $this->db->query("UPDATE payments SET print_status = ?, print_error = '', print_info = ? WHERE id = ?", [$stand, $info, $paymentId]);
     }
@@ -2335,6 +2355,7 @@ final class App {
         if (empty($p['auto_print'])) return null;
         $target = $this->printTarget($p);
         return ['status' => ($p['print_status'] ?? '') ?: 'pending', 'error' => $p['print_error'] ?? '', 'info' => $p['print_info'] ?? '',
+            'vorher' => str_starts_with((string)($p['print_info'] ?? ''), self::VORHER),
             'target' => $target, 'label' => $target ? $this->printSettings()[$target . '_label'] : ''];
     }
     /** Original-PDF löschen, sobald Ablage und Druck erledigt sind (bzw. nicht vorgesehen). */
@@ -2373,6 +2394,8 @@ final class App {
         $ergebnis['discardable'] = self::discardable($p);
         $ergebnis['invoice_export'] = $this->exportState($p);
         $ergebnis['invoice_print'] = $this->printState($p);
+        // Von selbst gedruckter Beleg (Quittung nach Karte bzw. Bar), für die Liste nach der Zahlung.
+        $ergebnis['beleg_auto'] = $this->db->one('SELECT status FROM receipt_prints WHERE request_id = ?', ['quittung-' . $p['id']])['status'] ?? null;
         return $ergebnis;
     }
     private function exportState(array $p): ?array {

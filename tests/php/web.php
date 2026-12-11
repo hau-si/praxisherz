@@ -96,6 +96,17 @@ function test_unbekanntes_konto_gleiche_meldung(): void {
     $x = $b->post('/anmelden', ['login' => 'niemand', 'password' => 'Wiesen-Blume-Fahrrad-7'])->body;
     $y = $b->post('/anmelden', ['login' => 'anna', 'password' => 'falsch-falsch-falsch'])->body;
     check(str_contains($x, 'Anmeldename oder Passwort falsch') && str_contains($y, 'Anmeldename oder Passwort falsch'), 'Meldungen verraten gültige Konten');
+    // Der Ersatz-Prüfwert für unbekannte Namen entsteht einmal und bleibt; die Prüfung jeder Anfrage rechnet keinen Passwort-Hash mehr.
+    $ersatz = (string)$env->db->setting(Auth::ERSATZ);
+    check(password_get_info($ersatz)['algo'] !== null, 'Ersatz-Prüfwert fehlt nach Anmeldung mit unbekanntem Namen');
+    $b->post('/anmelden', ['login' => 'niemand-sonst', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($env->db->setting(Auth::ERSATZ) === $ersatz, 'Ersatz-Prüfwert bei jeder Anmeldung neu berechnet');
+    $t = microtime(true);
+    for ($i = 0; $i < 20; $i++) new Auth($env->db, $env->users, $env->audit, '192.0.2.10');
+    check(microtime(true) - $t < 0.5, 'Anmeldeprüfung rechnet bei jeder Anfrage einen Passwort-Hash');
+    $leer = new Env();
+    (new Browser($leer))->get('/anmelden');
+    check($leer->db->setting(Auth::ERSATZ) === null, 'Ersatz-Prüfwert ohne Anmeldeversuch berechnet');
 }
 
 function test_mitarbeiter_ohne_otp_und_rechte_je_modul(): void {

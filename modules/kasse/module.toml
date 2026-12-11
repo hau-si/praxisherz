@@ -5,8 +5,8 @@
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.124"
-core_api = "3"
+version = "2.3.4-beta.125"
+core_api = "6"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
 [system]
