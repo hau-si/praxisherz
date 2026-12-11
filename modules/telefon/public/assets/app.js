@@ -468,3 +468,61 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     }));
   });
 })();
+
+// Anliegen: die nächsten Schritte (In die Akte, SMS, Rücksprache, Kommentare) als Reiter. Ohne Skript bleiben es Ausklappzeilen untereinander.
+(() => {
+  document.querySelectorAll('[data-tf-tabs]').forEach((box) => {
+    const nav = box.querySelector('.tf-tabnav');
+    const knoepfe = Array.from(box.querySelectorAll('.tf-tabknopf'));
+    const felder = Array.from(box.querySelectorAll('.tf-tabfeld'));
+    if (!nav || knoepfe.length < 2) return;
+    const zeigen = (id) => {
+      knoepfe.forEach((k) => k.setAttribute('aria-selected', k.dataset.tab === id ? 'true' : 'false'));
+      felder.forEach((f) => { f.hidden = f.dataset.tabFeld !== id; });
+    };
+    felder.forEach((f) => f.querySelectorAll(':scope > details').forEach((d) => { d.open = true; }));
+    box.classList.add('an');
+    nav.hidden = false;
+    knoepfe.forEach((k) => k.addEventListener('click', () => zeigen(k.dataset.tab)));
+    // Ein Feld mit Fehlermeldung oder Sprungziel (#…) geht vor der Vorwahl.
+    const ziel = location.hash ? box.querySelector(location.hash.replace(/[^#\w-]/g, '')) : null;
+    const feld = ziel ? ziel.closest('.tf-tabfeld') : null;
+    zeigen(feld ? feld.dataset.tabFeld : (box.dataset.vor || knoepfe[0].dataset.tab));
+  });
+})();
+
+// Firmware der Telefone hochladen (Einstellungen → Einrichtung der Telefone): roh in Teilen, mit Fortschritt.
+(() => {
+  const box = document.querySelector('[data-tf-firmware]');
+  if (!box || !window.fetch) return;
+  const modell = box.querySelector('[data-fw-modell]');
+  const datei = box.querySelector('[data-fw-datei]');
+  const knopf = box.querySelector('[data-fw-senden]');
+  const balken = box.querySelector('[data-fw-balken]');
+  const stand = box.querySelector('[data-fw-stand]');
+  const teil = Number(box.dataset.teil) || 4194304;
+  const sagen = (text, fehler) => { stand.textContent = text; stand.classList.toggle('fehler', !!fehler); stand.classList.toggle('muted', !fehler); };
+  knopf.addEventListener('click', async () => {
+    const m = modell.value.trim().toUpperCase();
+    const d = datei.files && datei.files[0];
+    if (!/^[A-Z][A-Z0-9]{1,9}$/.test(m)) { sagen('Bitte das Modell angeben, z. B. D735.', true); modell.focus(); return; }
+    if (!d) { sagen('Bitte die Firmware-Datei wählen.', true); return; }
+    if (d.size > Number(box.dataset.max)) { sagen('Die Datei ist zu groß.', true); return; }
+    knopf.disabled = true; balken.hidden = false; balken.value = 0;
+    try {
+      for (let von = 0; von < d.size; von += teil) {
+        const r = await fetch(box.dataset.tfFirmware + '?modell=' + encodeURIComponent(m) + '&von=' + von + '&gesamt=' + d.size, {method: 'POST', credentials: 'same-origin',
+          headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': box.dataset.csrf, 'X-Telefon-Datei': encodeURIComponent(d.name)}, body: d.slice(von, von + teil)});
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.fehler || 'Hochladen nicht möglich (HTTP ' + r.status + ').');
+        balken.value = Math.round(100 * j.stand / d.size);
+        sagen('Wird hochgeladen … ' + balken.value + ' %');
+      }
+      sagen('Hochgeladen. Die Seite wird neu geladen …');
+      location.reload();
+    } catch (e) {
+      sagen(e.message || 'Keine Verbindung zum Server.', true);
+      knopf.disabled = false;
+    }
+  });
+})();
