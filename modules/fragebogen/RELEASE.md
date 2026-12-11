@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.56
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Verweis auf „Einstellungen“ der Homepage (vorher „Einrichtung“); Leerzustand der Bewertungsfragen als `p.leerstand`.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.55
 
 - Hinweis „Die Bewertung ist seit … nachquantensicher verschlüsselt … Aushang und QR-Codes bitte neu drucken“ unter Bewertung entfernt, ebenso die Einträge dazu unter „Neu in Praxisherz“ (Wunsch des Nutzers: noch nicht im Betrieb, es gibt keine alten Aushänge). `Bewertung::umgestellt` und `bw_umgestellt` entfallen; liegende Bewertungen mit dem alten Schlüssel bleiben lesbar.

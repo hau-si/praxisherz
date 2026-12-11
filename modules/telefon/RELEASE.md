@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.87
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** „Wartemusik löschen“ mit Löschrückfrage am Knopf; Leerzustand der Anliegenliste als `p.leerstand`.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.86
 
 - **Patient gilt nur an diesem Arbeitsplatz und im Tab für alle Module (Wunsch des Nutzers):** Der Patient aus T2med („Akteneintrag aus Telefon“, „SMS an Patienten“) gilt nicht mehr je Person, sondern je Browser (Cookie `tf_platz`, `Akte::$platz`): Öffnet dieselbe Person an einem anderen Browser einen anderen Patienten, bleibt hier der eigene. Teilnahme an der Übergabe im Tab: `/patient-uebergabe` (`Akte::uebergeben`, nur der gerade gemerkte Kontext), `/uebergabe-einloesen` (`Akte::ausUebergabe`), `/patient-vergessen`; `app.js` übernimmt beim Öffnen den Patienten des Tabs (Seite lädt neu), „Patienten aus T2med vergessen“ nimmt ihn überall heraus. Austauschordner mit Kasse, Signatur, Sono, Fragebogen. Braucht Basis 0.22.0-beta.257. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.

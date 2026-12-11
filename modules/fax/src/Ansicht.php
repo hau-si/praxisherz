@@ -33,7 +33,7 @@ final class Ansicht {
 
     /** Symbole der Menüpunkte (dieselbe Strichstärke und Größe wie in den Modulen Signatur und Kasse). */
     public static function symbol(string $route): string {
-        return self::sym(['/' => 'senden', '/eingang' => 'eingang', '/protokoll' => 'liste', '/fehler' => 'warnung', '/telefonbuch' => 'adressbuch', '/einstellungen' => 'einstellungen'][$route] ?? '');
+        return self::sym(['/' => 'start', '/eingang' => 'eingang', '/protokoll' => 'liste', '/fehler' => 'warnung', '/telefonbuch' => 'adressbuch', '/einstellungen' => 'einstellungen'][$route] ?? '');
     }
 
     /** Seitenkopf mit Unterseiten und Symbolen; Zähler für ungelesene Faxe und Fehlerberichte. */

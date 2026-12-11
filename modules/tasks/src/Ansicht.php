@@ -32,7 +32,14 @@ final class Ansicht {
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; „Listen“ (Pflege) steht zuletzt. */
     public const SEITEN = ['/' => ['Start', 'Meine Aufgaben', 'haus', 'abhaken'], '/team' => ['Team', 'Team', 'team', 'abhaken'], '/ablaeufe' => ['Abläufe', 'Abläufe', 'checkliste', 'abhaken'], '/geraete' => ['Gerätebuch', 'Gerätebuch', 'geraet', 'abhaken'],
-        '/bestellung' => ['Bestellung', 'Bestellung', 'wagen', 'abhaken'], '/vorrat' => ['Vorrat', 'Vorrat', 'vorrat', 'abhaken'], '/verlauf' => ['Verlauf', 'Verlauf', 'uhr', 'abhaken'], '/listen' => ['Listen', 'Listen', 'liste', 'listen']];
+        '/bestellung' => ['Bestellung', 'Bestellung', 'wagen', 'abhaken'], '/vorrat' => ['Vorrat', 'Vorrat', 'vorrat', 'abhaken'], '/verlauf' => ['Verlauf', 'Verlauf', 'uhr', 'abhaken'], '/listen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'listen']];
+    /**
+     * Knopfleiste: höchstens fünf Knöpfe (Gestaltungsregel). Knopf → Seiten, die als Reiter darunter stehen; der Knopf führt zur ersten.
+     * „Einstellungen“ (Pflege der Listen) steht zuletzt.
+     */
+    public const KNOEPFE = ['/' => ['/'], '/team' => ['/team', '/verlauf'], '/ablaeufe' => ['/ablaeufe'], '/bestellung' => ['/bestellung', '/vorrat', '/geraete'], '/listen' => ['/listen']];
+    /** Text eines Knopfs mit mehreren Seiten (sonst der Knopftext der Seite). */
+    private const KNOPF_TEXT = ['/bestellung' => 'Material'];
     /** Eigene Namen → gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private const SYMBOLE = ['haus' => 'start', 'team' => 'team', 'geraet' => 'geraet', 'uhr' => 'uhr', 'liste' => 'liste', 'muell' => 'loeschen', 'pdf' => 'pdf', 'qr' => 'qr', 'notiz' => 'notiz', 'haken' => 'haken', 'wagen' => 'warenkorb', 'plus' => 'plus', 'minus' => 'minus', 'drucker' => 'drucken', 'kopie' => 'kopieren', 'mail' => 'mail', 'zurueck' => 'rueckgaengig', 'stift' => 'bearbeiten', 'vorrat' => 'vorrat'];
 
@@ -96,13 +103,26 @@ final class Ansicht {
     /** Seitenkopf: links Modulname und Seitentitel, rechts auf jeder Seite dieselbe Knopfleiste. $zaehler: Pfad → Zahl. */
     public static function kopfzeile(string $route, array $zaehler = [], string $titel = ''): string {
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Aufgaben</p><h1>' . tk_h($titel !== '' ? $titel : self::SEITEN[$route][1]) . '</h1></div><nav class="start-tools" aria-label="Aufgaben">';
-        foreach (self::SEITEN as $pfad => [$text, , $symbol, $recht]) {
-            if (!self::$r[$recht]) continue;
-            $n = (int)($zaehler[$pfad] ?? 0);
-            $o .= '<a class="button ' . ($pfad === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . tk_h(self::u($pfad)) . '"' . ($pfad === $route ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . tk_h($text)
+        $unter = '';
+        foreach (self::KNOEPFE as $knopf => $seiten) {
+            $seiten = array_values(array_filter($seiten, static fn(string $s): bool => (bool)self::$r[self::SEITEN[$s][3]]));
+            if (!$seiten) continue;
+            [$text, , $symbol] = self::SEITEN[$seiten[0]];
+            $text = count($seiten) > 1 ? (self::KNOPF_TEXT[$knopf] ?? $text) : $text;
+            $n = array_sum(array_map(static fn(string $s): int => (int)($zaehler[$s] ?? 0), $seiten));
+            $aktiv = in_array($route, $seiten, true);
+            $o .= '<a class="button ' . ($aktiv ? 'primary' : 'secondary') . ' mit-icon" href="' . tk_h(self::u($seiten[0])) . '"' . ($aktiv ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . tk_h($text)
                 . ($n > 0 ? '<span class="zaehler">' . $n . '</span>' : '') . '</a>';
+            if ($aktiv && count($seiten) > 1) {
+                $unter = '<nav class="tk-reiter" aria-label="' . tk_h($text) . '">';
+                foreach ($seiten as $s) {
+                    $z = (int)($zaehler[$s] ?? 0);
+                    $unter .= '<a href="' . tk_h(self::u($s)) . '"' . ($s === $route ? ' aria-current="page"' : '') . '>' . self::ico(self::SEITEN[$s][2]) . tk_h(self::SEITEN[$s][0]) . ($z > 0 ? '<span class="zaehler">' . $z . '</span>' : '') . '</a>';
+                }
+                $unter .= '</nav>';
+            }
         }
-        return $o . '</nav></header>';
+        return $o . '</nav></header>' . $unter;
     }
 
     /** „Gilt für“ einer Aufgabe als Text. @param array<int,string> $plaetze @param array<int,string> $funktionen */
@@ -1195,7 +1215,7 @@ final class Ansicht {
             if ($a['intervall'] === 'einmal') continue;
             $gruppen[self::zielText($a, $plaetze, $funktionen)][] = $a;
         }
-        if (!$gruppen) $o .= '<p>Noch keine Aufgaben angelegt.</p>';
+        if (!$gruppen) $o .= '<p class="leerstand">Noch keine Aufgaben angelegt.</p>';
         foreach ($gruppen as $name => $liste) {
             $taeglich = array_values(array_filter($liste, fn($a) => $a['intervall'] === 'tag'));
             $rest = array_values(array_filter($liste, fn($a) => $a['intervall'] !== 'tag'));

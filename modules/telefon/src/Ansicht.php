@@ -457,8 +457,8 @@ final class Ansicht {
             . '<strong>Nur Musik verwenden, für die die Praxis die Rechte hat</strong> (z. B. GEMA-freie Musik); urheberrechtlich geschützte Musik in der Warteschleife ist meldepflichtig.</p>'
             . '<div class="tf-ansage-zeile"><input type="file" id="wm-datei" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a"><button type="button" class="secondary" id="wm-los" data-ziel="' . $h(tf_basis()) . '/wartemusik" data-csrf="' . $h($csrf)
             . '" data-max="' . Anlage::WARTEMUSIK_MAX . '">Hochladen und einschalten</button></div><p class="muted" id="wm-status" role="status"></p>';
-        if ($w['bereit']) $o .= '<form method="post" data-frage="Eingerichtete Wartemusik löschen? Danach hören Anrufer das Klingelzeichen."><input type="hidden" name="kienzle-csrf" value="' . $h($csrf)
-            . '"><input type="hidden" name="aktion" value="wartemusik"><input type="hidden" name="wahl" value="entfernen"><button class="small danger" type="submit">Wartemusik löschen</button></form>';
+        if ($w['bereit']) $o .= '<form method="post"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf)
+            . '"><input type="hidden" name="aktion" value="wartemusik"><input type="hidden" name="wahl" value="entfernen"><button class="small danger" type="submit" data-loeschen="Eingerichtete Wartemusik löschen? Danach hören Anrufer das Klingelzeichen.">Wartemusik löschen</button></form>';
         return self::karte('wartemusik', 'Wartemusik', $marke, $o);
     }
 
@@ -1044,7 +1044,7 @@ final class Ansicht {
                 . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf"><span><strong>' . $h($name) . '</strong><small>' . $h($typ . ' · ' . self::kurzzeit((string)$v['zeit']))
                 . '</small></span>' . ($text !== '' ? '<span class="tag ' . $marke . '">' . $h($text) . '</span>' : '') . '</span></a>';
         }
-        $o .= '<p class="vg-leer" id="tf-filter-leer" hidden>Nichts gefunden.</p></div>';
+        $o .= '<p class="leerstand" id="tf-filter-leer" hidden>Nichts gefunden.</p></div>';
         if ($bereich === 'erledigt') $o .= '<p class="vg-leer">Erledigte Anliegen werden 7 Tage nach dem Erledigen gelöscht.</p>';
         if ($bereich === 'papierkorb') $o .= '<p class="vg-leer">Gelöschte Anliegen bleiben hier 7 Tage und lassen sich wiederherstellen.</p>';
         $o .= '</aside><div class="tf-detail">';

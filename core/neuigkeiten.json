@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.22.0-beta.258",
+    "punkte": [
+      {"titel": "Aufgaben übersichtlicher", "text": "Oben stehen nur noch fünf Knöpfe: Start, Team (mit Verlauf), Abläufe, Material (Bestellung, Vorrat, Gerätebuch) und Einstellungen (früher „Listen“).", "link": "/tasks/", "modul": "tasks"},
+      {"titel": "Gleiche Knöpfe in allen Modulen", "text": "Löschen fragt überall gleich mit ✓ und ✕ nach, Ein/Aus-Schalter und Hinweise „keine Einträge“ sehen überall gleich aus, die Kasse zeigt Daten mit vierstelliger Jahreszahl.", "link": "", "modul": ""}
+    ]
+  },
+  {
     "version": "0.22.0-beta.257",
     "punkte": [
       {"titel": "Telefon kennt den Patienten des Tabs", "text": "Auch das Telefon übernimmt den Patienten, der im selben Browser-Tab in Kasse, Fragebogen, Signatur oder Sono gewählt ist. Ein Patient aus T2med gilt im Telefon nur an diesem Arbeitsplatz (Browser): Kolleginnen an anderen PCs behalten ihren eigenen Patienten.", "link": "", "modul": "telefon"}

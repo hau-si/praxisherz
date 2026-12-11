@@ -155,3 +155,16 @@ tr.ks-frage-zeile > td { padding: 0 8px; background: transparent; }
 .basket-line small.hw-hinweis{display:block}
 
 .invoice-versand{display:flex;flex-direction:column;gap:6px;margin:0 0 4px}.invoice-versand[hidden]{display:none}.invoice-versand-haken{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}.invoice-versand-feld{display:flex;flex-direction:column;gap:2px;font-size:13px;color:#5c6e69}.invoice-versand-feld input{font-size:15px;padding:8px 10px;border:1px solid #cad8d2;border-radius:8px}.invoice-versand p{margin:0}
+
+/* Leerzustand wie p.leerstand der Basis (die eingebettete Ansicht lädt core.css nicht) */
+p.leerstand { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 10px 0; padding: 18px 16px; border: 1px dashed #cad8d2; border-radius: 12px; background: #fbfcfb; color: #5c6e69; text-align: center; }
+p.leerstand[hidden] { display: none; }
+/* Symbole der Basis in Logo und Reitern (vorher eigene Zeichnungen) */
+.mark .ico { width: 26px; height: 26px; }
+.work-tab .ico { width: 18px; height: 18px; }
+/* Runde Symbolknöpfe wie .ib der Basis (die eingebettete Ansicht lädt core.css nicht) */
+button.ib { width: 34px; height: 34px; min-height: 0; padding: 0; display: inline-grid; place-items: center; flex: none; border-radius: 50%; background: #ffffff; border: 1px solid #dce5e2; color: #315f53; }
+button.ib svg { width: 18px; height: 18px; }
+button.ib:not(:disabled):hover { background: #eef4f1; filter: none; }
+button.ib.rot { color: #993d2b; }
+button.ib.rot:not(:disabled):hover { background: #fbeeea; border-color: #f3c9c3; }

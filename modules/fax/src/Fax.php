@@ -1197,32 +1197,6 @@ final class Fax {
         return $pdf . "trailer\n<< /Size " . (count($obj) + 1) . " /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n";
     }
 
-    /** Hochgeladene Dateien ($_FILES['dateien']) als Dokumente der Quelle „Upload“ ablegen. Liefert die Dateinamen. */
-    public static function hochladen(array $files): array {
-        $namen = (array)($files['name'] ?? []);
-        $out = [];
-        $fehler = [];
-        if (count($namen) > 20) throw new \InvalidArgumentException('Höchstens 20 Dateien auf einmal.');
-        foreach ($namen as $i => $orig) {
-            $err = (int)($files['error'][$i] ?? UPLOAD_ERR_NO_FILE);
-            if ($err === UPLOAD_ERR_NO_FILE) continue;
-            $tmp = (string)($files['tmp_name'][$i] ?? '');
-            $orig = mb_substr((string)$orig, 0, 120);
-            if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) { $fehler[] = "„{$orig}“ ist zu groß (höchstens 3 MB)."; continue; }
-            if ($err !== UPLOAD_ERR_OK || !is_uploaded_file($tmp) && !self::$testUpload) { $fehler[] = "„{$orig}“ ließ sich nicht hochladen."; continue; }
-            try {
-                $out[] = self::druckAblegen(self::UPLOAD, self::alsPdf((string)file_get_contents($tmp), $orig), $orig);
-            } catch (\InvalidArgumentException | \RuntimeException $e) {
-                $fehler[] = $e->getMessage();
-            }
-        }
-        if (!$out && !$fehler) throw new \InvalidArgumentException('Keine Datei gewählt.');
-        if ($fehler && !$out) throw new \InvalidArgumentException(implode(' ', $fehler));
-        return ['dateien' => $out, 'fehler' => $fehler];
-    }
-
-    public static bool $testUpload = false;
-
     /** Höchstgröße einer roh hochgeladenen Datei (PHP der Module: post_max_size 8M). */
     public const UPLOAD_MAX = 7 * 1024 * 1024;
 

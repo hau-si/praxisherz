@@ -5,7 +5,7 @@
 [module]
 id = "fax"
 name = "Fax"
-version = "0.1.0-beta.42"
+version = "0.1.0-beta.43"
 core_api = "3"
 description = "Papierloses Fax: am PC auf einen Faxdrucker drucken, Empfänger wählen, senden; Sendeprotokoll, Fehlerberichte, Faxeingang. Braucht das Modul Telefon (Telefonanlage); eine Praxis nur mit Fax richtet dort nur die Faxleitung ein."
 requires = ["telefon"]
@@ -22,7 +22,6 @@ upstream = "unix:/run/kienzle/fax/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
-uploads = true
 # Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
 hinweise = true
 

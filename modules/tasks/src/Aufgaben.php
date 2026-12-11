@@ -590,7 +590,7 @@ final class Aufgaben {
         $ue = count(array_filter(Geraete::liste(), fn($x) => $x['stufe'] === 'err'));
         return [
             ['title' => 'Erste Aufgabenliste angelegt', 'optional' => true, 'state' => $n > 0 ? 'done' : 'open',
-             'hint' => $n > 0 ? $n . ' Aufgaben in den Listen.' : 'Unter „Listen“ Aufgaben für Arbeitsplätze und Funktionen anlegen.', 'link' => '/tasks/listen'],
+             'hint' => $n > 0 ? $n . ' Aufgaben in den Listen.' : 'Unter „Einstellungen“ Aufgaben für Arbeitsplätze und Funktionen anlegen.', 'link' => '/tasks/listen'],
             ['title' => 'Geräte im Gerätebuch', 'optional' => true, 'state' => $g > 0 ? 'done' : 'open',
              'hint' => $g > 0 ? $g . ' Geräte eingetragen.' : 'Geräte mit Wartungsintervall und Ansprechpartner eintragen.', 'link' => '/tasks/geraete'],
             ['title' => 'Wartungen', 'optional' => true, 'state' => $ue > 0 ? 'open' : 'done',

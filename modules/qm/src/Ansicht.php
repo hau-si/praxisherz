@@ -45,7 +45,7 @@ final class Ansicht {
     private static function knopf(string $aktion, array $felder, string $text, string $klasse = '', string $frage = '', string $ziel = ''): string {
         $o = '<form method="post" class="inline"' . ($ziel !== '' ? ' action="' . qm_h($ziel) . '"' : '') . '>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="' . qm_h($aktion) . '">';
         foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . qm_h($k) . '" value="' . qm_h((string)$w) . '">';
-        return $o . '<button' . ($klasse !== '' ? ' class="' . qm_h($klasse) . '"' : '') . ($frage !== '' ? (str_ends_with($aktion, 'loeschen') ? ' title="' . qm_h($frage) . '" data-loeschen="Wirklich löschen?"' : ' data-frage="' . qm_h($frage) . '"') : '') . '>' . qm_h($text) . '</button></form>';
+        return $o . '<button' . ($klasse !== '' ? ' class="' . qm_h($klasse) . '"' : '') . ($frage !== '' ? (str_ends_with($aktion, 'loeschen') ? ' data-loeschen="' . qm_h($frage) . '"' : ' data-frage="' . qm_h($frage) . '"') : '') . '>' . qm_h($text) . '</button></form>';
     }
 
     public static function tag(string $text, string $art = ''): string { return '<span class="tag' . ($art !== '' ? ' ' . $art : '') . '">' . qm_h($text) . '</span>'; }
@@ -226,7 +226,7 @@ final class Ansicht {
         }
         $o .= '<ul class="qm-liste" id="qm-liste">' . $inhalt . '</ul>';
         if (!$liste) $o .= '<p class="muted leerstand">Keine Dokumente gefunden.' . ($filter['q'] !== '' && !$filter['text'] ? ' Tipp: „auch im Text der Dokumente suchen“ einschalten.' : '') . '</p>';
-        $o .= '<p class="muted qm-leer" hidden>Keine Treffer.</p></div>';
+        $o .= '<p class="leerstand qm-leer" hidden>Keine Treffer.</p></div>';
         if ($darf) $o .= '<p class="muted qm-ziehhilfe">Dokumente und Ordner lassen sich in einen anderen Ordner ziehen. Ohne Maus: Dokument anklicken und „Verschieben nach …“ wählen, bei Ordnern über „…“.</p>';
         $gueltige = array_values(array_filter($liste, fn($d) => $d['gueltig'] !== null && $d['zustand'] !== 'archiv'));
         if (self::$r['vorlegen'] && $gueltige && ($filter['tag'] !== '' || $filter['ordner'] !== '' || $filter['q'] !== '')) {
@@ -361,8 +361,8 @@ final class Ansicht {
         $ordner = $dok['ordner'] !== null ? Dokumente::ordner((int)$dok['ordner']) : null;
         $pfad = '';
         foreach (Dokumente::ordnerBaum() as $b) if ($ordner && $b['id'] === (int)$ordner['id']) $pfad = $b['pfad'];
-        $eyebrow = '<a href="' . qm_h(self::u('/handbuch')) . '">QM</a>' . ($ordner ? ' › <a href="' . qm_h(self::u('/handbuch', ['ordner' => $ordner['id']])) . '">' . qm_h($pfad) . '</a>' : '');
-        $o = '<div class="qm">' . self::seitenkopf('dokument', $eyebrow, $dok['titel'], '<p class="qm-tags">' . self::tagsZeigen($dok) . ((int)$dok['archiviert'] === 1 ? self::tag('Archiviert', 'err') : '') . '</p>') . $meldung;
+        $ort = $ordner ? '<a class="qm-ort" href="' . qm_h(self::u('/handbuch', ['ordner' => $ordner['id']])) . '">' . self::sym('ordner') . qm_h($pfad) . '</a> ' : '';
+        $o = '<div class="qm">' . self::seitenkopf('dokument', 'QM', $dok['titel'], '<p class="qm-tags">' . $ort . self::tagsZeigen($dok) . ((int)$dok['archiviert'] === 1 ? self::tag('Archiviert', 'err') : '') . '</p>') . $meldung;
         if (!$v) return $o . '<p class="muted">Dieses Dokument ist noch nicht freigegeben.</p></div>';
         $o .= self::schritte($dok, $gueltig, $entwurf);
 

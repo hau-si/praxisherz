@@ -20,7 +20,7 @@
   const euroFormat = new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'});
   const euro = cent => euroFormat.format(cent / 100);
   const datumDE = iso => iso.split('-').reverse().join('.');
-  const zeitDE = sekunden => new Date(sekunden * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'});
+  const zeitDE = sekunden => new Date(sekunden * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'});
   const komma = text => String(text).replace('.', ',');
   const kommaBetrag = cent => komma((cent / 100).toFixed(2));
   const neueId = () => crypto.randomUUID();
@@ -622,7 +622,12 @@
   /** Zeile in „Leistungen verwalten“ mit Bearbeiten und Löschen. */
   function verwaltungsZeile(text, bearbeiten, loeschen) {
     const zeile = knoten('div', '', 'manage-row');
-    const stift = knoten('button', 'Bearbeiten', 'text-button'), weg = knoten('button', 'Löschen', 'text-button danger');
+    // Runde Symbolknöpfe wie überall (Knöpfe A); die Rückfrage beim Löschen bleibt ksRueckfrage, weil die eingebettete Ansicht core.js nicht lädt.
+    const stift = knoten('button', '', 'ib'), weg = knoten('button', '', 'ib rot');
+    stift.type = weg.type = 'button';
+    stift.title = 'Bearbeiten'; weg.title = 'Löschen';
+    stift.setAttribute('aria-label', 'Bearbeiten'); weg.setAttribute('aria-label', 'Löschen');
+    stift.append(symbol('bearbeiten')); weg.append(symbol('loeschen'));
     stift.onclick = bearbeiten;
     weg.onclick = () => sperrend(() => loeschen(zeile, weg));
     zeile.append(knoten('span', text), stift, weg);
@@ -995,7 +1000,7 @@
   async function zahlungAbfragen() {
     if (Z.beschaeftigt) { Z.zahlTimer = setTimeout(zahlungAbfragen, WARTEN_ZAHLUNG); return; }
     try {
-      Z.stand.payment = await api('status', {payment_id: Z.stand.payment.id});
+      Z.stand.payment = await api('status', {payment_id: Z.stand.payment.id}, true);
       zahlungZeigen();
     } catch (fehler) {
       meldung(fehler.message);

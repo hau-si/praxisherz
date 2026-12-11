@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.119
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Kassenansicht im Rahmen mit normaler Knopfleiste (`Kopf::knoepfe`) statt „← Zur Kasse“; Patientenkarte, Logo und Reiter mit Symbolen der Basis statt eigener Zeichnungen; Leistungen und Kombinationen verwalten mit runden Knöpfen (Bearbeiten, roter Mülleimer, Rückfrage bleibt `ksRueckfrage`); Datum immer TT.MM.JJJJ; Leerzustände als `p.leerstand`; Statusabfrage der Kartenzahlung als Hintergrundabfrage; Hilfetext der Nachbearbeitung in Sie-Form.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 2.3.4-beta.118
 
 - Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.257 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.

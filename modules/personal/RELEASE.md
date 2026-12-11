@@ -1,5 +1,10 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.36
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** „Letzte Woche entfernen“ (Musterwochen im Dienstplan) mit Löschrückfrage. Das Stempel-Terminal fragt weiter bewusst ohne Hintergrund-Kennung (hält seine Sitzung wach).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.35
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Knopf „Meine Zeit“ mit Haus-Symbol; höchstens fünf Knöpfe: Wer das Recht „Team“ hat, findet das
