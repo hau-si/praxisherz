@@ -13,6 +13,8 @@ final class Google {
     public const ARTEN = ['impfstoff' => 'Impfstoff-Mitteilungen', 'frei' => 'Freie Texte', 'zeiten' => 'Urlaub, Schließungen, Feiertage und Sonderöffnungen aus den Öffnungszeiten'];
     public const MAX_TEXT = 1500;       // Grenze von Google
     public const MAX = 20;              // gleich google_beitraege.MAX_BEITRAEGE der Basis
+    /** Nach so vielen Sekunden ohne Abholung durch die Basis gilt die Übertragung als hängend (die Basis sieht jede Minute nach). */
+    public const WARTEN_LANG = 300;
     public const STATUS = ['sichtbar' => ['ok', 'sichtbar'], 'pruefung' => ['warn', 'in Prüfung'], 'abgelehnt' => ['err', 'abgelehnt'], 'fehler' => ['err', 'Fehler']];
 
     /** Tests: Verbindung vorgeben (sonst aus der Verbindungsdatei der Basis). */
@@ -117,9 +119,19 @@ final class Google {
         return $v !== null && is_file($v['ordner'] . '/auftrag.json');
     }
 
+    /** Seit wie vielen Sekunden wartet der Auftrag auf die Basis? 0 = es wartet keiner. */
+    public static function wartetSeit(?\KienzleModul $k): int {
+        if (!self::wartet($k)) return 0;
+        $zeit = (int)@filemtime(self::verbindung($k)['ordner'] . '/auftrag.json');
+        return $zeit > 0 ? max(1, time() - $zeit) : 1;
+    }
+
     /** Hinweis für Seitenleiste und Startseite der Basis, wenn die Übertragung an Google scheitert. */
     public static function hinweise(?\KienzleModul $k, string $base): array {
         if (!self::einstellung()['aktiv']) return [];
+        $seit = self::wartetSeit($k);
+        if ($seit > self::WARTEN_LANG) return [['titel' => 'Google-Beiträge: nicht übertragen', 'text' => 'Der Auftrag wartet seit ' . (int)round($seit / 60)
+            . ' Minuten auf die Basis. Bitte die Basis aktualisieren (Einrichtung → Updates).', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einrichtung#google']];
         $s = self::stand($k);
         if (!$s || $s['ok']) return [];
         return [['titel' => 'Google-Beiträge: Übertragung fehlgeschlagen', 'text' => mb_substr((string)$s['meldung'], 0, 200), 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1,

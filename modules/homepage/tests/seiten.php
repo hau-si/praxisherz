@@ -162,6 +162,16 @@ $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
 check(str_contains($o, 'Gerade bei Google') && str_contains($o, '<b>Grippeimpfstoff ist lieferbar</b> <span class="tag ok">sichtbar</span>') && !str_contains($o, 'Ausgeschaltet</b>'), 'Liste mit Stand');
 file_put_contents("$dir/google-stand.json", json_encode(['zeit' => time(), 'ok' => false, 'meldung' => 'Google lehnt ab (HTTP 403).', 'beitraege' => []]));
 check(str_contains(aufruf($dir, '/homepage/einrichtung', '', 'admin'), 'Google: Google lehnt ab (HTTP 403).') && str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'Google-Beitr'), 'Fehler gemeldet');
+// Auftrag liegt lange unabgeholt: klare Meldung statt endlos „wird übertragen“
+file_put_contents("$dir/google-stand.json", json_encode(['zeit' => time(), 'ok' => true, 'meldung' => '', 'beitraege' => []]));
+file_put_contents("$dir/google/auftrag.json", '{"format":1,"beitraege":[]}');
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
+check(str_contains($o, 'Wird gerade an Google übertragen') && str_contains($o, '<span class="tag ">wird übertragen</span>') && !str_contains($o, 'nicht abgeholt'), 'frischer Auftrag: wird übertragen');
+touch("$dir/google/auftrag.json", time() - 900);
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
+check(str_contains($o, 'wartet seit 15 Minuten') && str_contains($o, '<span class="tag err">nicht übertragen</span>') && !str_contains($o, 'Wird gerade an Google'), 'hängender Auftrag gemeldet');
+check(str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'nicht übertragen'), 'hängender Auftrag als Hinweis');
+unlink("$dir/google/auftrag.json");
 aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'arten' => ['impfstoff'], 'kienzle-csrf' => $csrf]);
 check(json_decode((string)file_get_contents("$dir/google/auftrag.json"), true)['beitraege'] === [], 'ausgeschaltet: leere Liste löscht bei Google');
 check(!str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'Google-Beitr'), 'ausgeschaltet: kein Hinweis');
