@@ -1,4 +1,8 @@
 [
+  {"version": "0.22.0-beta.265", "punkte": [
+      {"titel": "Einheitlicher bedienen", "text": "Reiter, Suchfelder, Meldungen und Rückfragen sehen in allen Modulen gleich aus: Unterseiten als Reiterzeile unter der Überschrift, Suchfelder mit „… suchen“, Fehlermeldungen rot und bleibend, Rückfragen nennen, was gelöscht wird. Zeiten in Listen heißen überall „heute 14:30“ oder „gestern 14:30“. Im QM steht „Neues Dokument“ jetzt oben im Handbuch; lange Erklärungen stecken hinter dem „?“-Knopf. Die Suche in der Seitenleiste findet auch Bestellliste, Urlaubsanträge, Dienstplan nach Arbeitsplätzen und die Bereiche des Terminzettels.", "link": "", "modul": ""}
+    ]
+  },
   {"version": "0.22.0-beta.264", "punkte": [
       {"titel": "Patient ohne T2med: überall dieselbe Suche", "text": "Ist kein Patient aus T2med aufgerufen, suchen Sie ihn in Signatur, Sono, Fragebogen, Kasse und bei SMS an Patienten oben direkt im Telefonbuch (Name, Geburtsdatum oder Patientennummer) oder geben ihn von Hand ein. Der gewählte Patient gilt für alle Module im selben Tab; mit Patientennummer öffnet ein Klick auf den Namen die Akte.", "link": "", "modul": ""}
     ]

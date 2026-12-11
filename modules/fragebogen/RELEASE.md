@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.62
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeiten in Listen auch mit Jahr, wenn es nicht das laufende ist; Rückfragen: „Einladung zurückziehen“ und „Neu übersetzen“ als `data-frage` (kein Löschen), „Verbindung zum Briefkasten trennen?“ kurz mit Erklärung im `title`, Score löschen ebenso; Leerzustand der Tablet-Liste; Suchfeld „Fragebogen suchen“. Nicht auf der VM.
+
 ## 0.1.0-beta.61
 
 - **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Beim Schicken ohne Patienten aus T2med oben dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand); sie füllt Name, Geburtsdatum und Patientennummer.

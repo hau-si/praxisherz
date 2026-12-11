@@ -21,7 +21,7 @@ ob_start();
 ?>
 <header class="seitenkopf"><div><p class="eyebrow">Kasse</p><h1>Kassieren</h1></div><?= \KienzleKasse\Kopf::knoepfe('start', $base, $igel, $einstellungen, '<span id="day-stats" class="muted small"></span>') ?></header>
 <div class="start-grid">
-<aside class="start-left vg-spalte" aria-label="Vorgänge"><div class="vg-kopf"><strong>Vorgänge</strong><button id="inv-refresh" class="ib" type="button" title="Liste aktualisieren" aria-label="Liste aktualisieren"><?= \KienzleKasse\Kopf::symbol('aktualisieren') ?></button></div><div class="vg-reiter" id="tabs" role="tablist"></div>
+<aside class="start-left vg-spalte" aria-label="Vorgänge"><div class="vg-kopf"><h2>Vorgänge</h2><button id="inv-refresh" class="ib" type="button" title="Liste aktualisieren" aria-label="Liste aktualisieren"><?= \KienzleKasse\Kopf::symbol('aktualisieren') ?></button></div><div class="vg-reiter" id="tabs" role="tablist"></div>
 <input id="inv-search" class="inv-search" type="search" placeholder="Name oder Rechnungsnummer suchen" autocomplete="off" aria-label="Rechnungen nach Namen suchen">
 <div class="vg-chips" id="kinds" role="group" aria-label="Art"></div>
 <button id="free-entry" class="free-entry" type="button">Freie Eingabe (IGeL, GOÄ)</button>

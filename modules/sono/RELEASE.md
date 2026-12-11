@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.31
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeiten in der Liste „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“ wie in allen Modulen (vorher „14:30 Uhr“ und Datum); Zeitraum-Reiter der Vorgänge mit `aria-current`; Warnungen (kein Gerät, fehlgeschlagene Übertragung) als `p.error`; „Abbrechen“ statt „Schließen“ im Geräteformular; Rückfrage „Zurück zur mitgelieferten Fassung“ als `data-frage`; Suchfeld „Name, Nummer oder Geburtsdatum suchen“. Nicht am Gerät, nicht auf der VM.
+
 ## 0.1.0-beta.30
 
 - **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Auf der Startseite und bei „Neue Untersuchung“ ohne Patienten aus T2med dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand); die Wahl öffnet „Neue Untersuchung“ mit Name, Geburtsdatum und Patientennummer – damit klappt die Ablage „ohne Akte“.

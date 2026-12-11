@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.86
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Meldungen `p.notice`/`p.error` wie die Basis (auch im Editor, Fehler mit `role="alert"`); Pad aus der Suche „Anlegen“ statt „Hinzufügen“; Leerzustand der Vorlagenliste als `leerstand`; Suchfelder „Patient, Vorgang oder Dokument suchen“, „Vorlage suchen“. Nicht am Pad, nicht auf der VM.
+
 ## 0.1.0-beta.85
 
 - **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Ohne Patienten aus T2med ist die leere Patientenkarte ein Suchfeld im Telefonbuch, daneben „Von Hand“; die Wahl füllt Name, Geburtsdatum und Patientennummer des neuen Vorgangs und gilt für alle Module im selben Tab.
