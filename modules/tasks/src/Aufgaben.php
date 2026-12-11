@@ -509,7 +509,7 @@ final class Aufgaben {
         $e = (string)$a['einheit'] !== '' ? ' ' . $a['einheit'] : '';
         return ['Messwert außerhalb des Sollbereichs: ' . mb_substr((string)$a['titel'], 0, 80),
             ($praxis !== '' ? $praxis . "\n\n" : '') . 'Aufgabe: ' . $a['titel'] . ' (' . $ziel . ")\nMesswert: " . self::zahlText((float)$ergebnis['wert']) . $e . "\nSollbereich: " . self::sollText($a)
-            . "\nNotiz: " . $ergebnis['notiz'] . "\nEingetragen von " . $wer['name'] . ' am ' . date('d.m.Y \u\m H:i', $zeit ?? time()) . " Uhr.\n\nDiese Nachricht kommt aus Praxisherz (Aufgaben → Listen → Benachrichtigung)."];
+            . "\nNotiz: " . $ergebnis['notiz'] . "\nEingetragen von " . $wer['name'] . ' am ' . date('d.m.Y \u\m H:i', $zeit ?? time()) . " Uhr.\n\nDiese Nachricht kommt aus Praxisherz (Aufgaben → Einstellungen → Benachrichtigung)."];
     }
 
     /** @return list<array> Messwerte mit Abweichung seit Tagesbeginn (für Überblick und „Team heute“) */

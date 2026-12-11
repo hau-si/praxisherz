@@ -22,7 +22,8 @@
   });
 })();
 // Vorgänge: alle 20 Sekunden nur die Anzahl abfragen; bei neuen Vorgängen Hinweis zeigen und kurz piepen (kein Neuladen, damit
-// angefangene Kommentare und SMS-Texte nicht verloren gehen).
+// angefangene Kommentare und SMS-Texte nicht verloren gehen). Läuft mit Absicht auch im Hintergrund-Tab weiter: Der Ton soll
+// neue Anliegen melden, während an einem anderen Fenster gearbeitet wird (Wunsch des Nutzers).
 (() => {
   const seite = document.getElementById('tf-vorgaenge');
   if (!seite || !window.fetch) return;
@@ -140,7 +141,12 @@ document.addEventListener('click', (e) => {
       timer = setTimeout(() => {
         const meine = ++nr;
         fetch(box.dataset.quelle + '?q=' + encodeURIComponent(q), {credentials: 'same-origin', headers: {Accept: 'application/json'}})
-          .then(r => r.json()).then(d => { if (meine === nr) zeigen(d); }).catch(() => {});
+          .then(r => r.json().catch(() => ({})).then(d => {
+            if (meine !== nr) return;
+            if (!r.ok || !Array.isArray(d.treffer)) { liste.hidden = true; hinweis(d.error || d.fehler || ('Suche nicht möglich (HTTP ' + r.status + ').'), true); return; }
+            zeigen(d);
+          }))
+          .catch(() => { if (meine === nr) hinweis('Keine Verbindung zum Server.', true); });
       }, 200);
     });
     feld.addEventListener('keydown', (e) => {

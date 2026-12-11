@@ -928,7 +928,7 @@ final class Ansicht {
         $o .= ($chips !== '' ? '<div><strong>Vorlagen</strong> <a class="small" href="' . $b . '/antworttexte">bearbeiten</a><div class="vg-chips tf-sms-texte" role="group" aria-label="Vorlagen">' . $chips . '</div></div>' : '')
             . '<label>Text<textarea name="text" rows="5" maxlength="' . Antworttexte::MAX_TEXT . '" required>' . $h((string)$c['text']) . '</textarea></label>'
             . '<small class="muted">Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen. SMS sind nicht verschlüsselt – bitte keine Befunde oder Diagnosen schreiben.</small>'
-            . ($p !== null ? '<label class="check"><input type="checkbox" name="akte" value="1" checked> In die T2med-Akte eintragen</label>' : '')
+            . ($p !== null ? '<label class="check"><input type="checkbox" name="akte" value="1" checked> In die Akte schreiben</label>' : '')
             . '<button class="primary mit-icon" type="submit" data-handy="an_frei,an">' . self::sym('senden') . 'SMS senden</button></form></section></div></div>';
         return $o;
     }
@@ -1267,9 +1267,9 @@ final class Ansicht {
                 . ($da && in_array($n, $vorgabe, true) ? ' checked' : '') . ($da ? '' : ' disabled') . '> ' . $h($titel)
                 . ($da ? '' : ' <small>(' . ($n === 'erledigt' ? 'erst nach „Erledigt“' : ($n === 'ki' ? 'noch keine' : 'leer')) . ')</small>') . '</label>';
         }
-        $o = '<section class="tf-ae" data-ae data-kopf="' . $h($bs['kopf']) . '"><div class="tf-ae-kopf"><strong>' . self::sym('dokument') . ' In die Akte</strong>' . $wahl
+        $o = '<section class="tf-ae" data-ae data-kopf="' . $h($bs['kopf']) . '"><div class="tf-ae-kopf"><strong>' . self::sym('dokument') . ' Akteneintrag</strong>' . $wahl
             . (is_array($st['akte'] ?? null) ? ' ' . self::tag('ok', 'geschrieben von ' . (string)($st['akte']['name'] ?? '') . ', ' . self::uhr((int)($st['akte']['zeit'] ?? 0))) : '') . '</div>';
-        $text = '<textarea name="text" rows="4" maxlength="2000" required data-akte-text>' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>';
+        $text = '<textarea name="text" rows="4" maxlength="2000" required data-akte-text aria-label="Text für die Akte">' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>';
         // Ein Knopf für beides: bei offenen Anliegen danach gleich erledigt (Haken vorbelegt, abwählbar)
         $knopf = ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true) : '')
             . '<button class="primary mit-icon" type="submit">' . self::sym('dokument') . ($offen ? 'In die Akte schreiben und erledigt' : 'In die Akte schreiben') . '</button>';
@@ -1284,7 +1284,7 @@ final class Ansicht {
             return $o . $formular('vorgang-akte', $text . $knopf, 'tf-form tf-breit', ['ohne' => (string)$ohne['nummer']]) . '</section>';
         }
         if (!is_array($p)) {
-            return $o . '<textarea rows="4" readonly data-akte-text>' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>'
+            return $o . '<textarea rows="4" readonly data-akte-text aria-label="Text für die Akte">' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>'
                 . '<p class="muted">Zum Schreiben: oben bei „Patient in T2med“ auf <b>Akte</b> klicken (oder die Akte in T2med öffnen), dann in T2med in der Funktionsleiste '
                 . '<b>„Akteneintrag aus Telefon“</b> klicken. Den Knopf richtet ein Admin unter Einrichtung → T2med ein.</p></section>';
         }
@@ -1326,7 +1326,7 @@ final class Ansicht {
                 $geb = $p['geburt'] !== '' ? date('d.m.Y', (int)strtotime($p['geburt'])) : '';
                 $o .= '<li><span><strong>' . $h(Verzeichnis::name($p)) . '</strong> <span class="muted">' . $h(trim(($geb !== '' ? '* ' . $geb : '') . ($p['nummer'] !== '' ? ' · Nr. ' . $p['nummer'] : ''), ' ·'))
                     . '</span><small class="muted">passt: ' . $h(self::gruende($p['gruende'])) . '</small></span>'
-                    . ($p['nummer'] !== '' ? '<button type="button" class="small secondary tf-akte" data-akte="' . $h($p['nummer']) . '">Akte öffnen</button>' : '') . '</li>';
+                    . ($p['nummer'] !== '' ? '<button type="button" class="small secondary tf-akte" data-akte="' . $h($p['nummer']) . '">Akte in T2med öffnen</button>' : '') . '</li>';
             }
             $o .= '</ul>';
         }

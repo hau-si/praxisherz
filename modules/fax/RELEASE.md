@@ -1,9 +1,15 @@
 # Release-Notizen Fax
 
-## 0.1.0-beta.44
+## 0.1.0-beta.45
 
 - **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.262): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
 - Braucht Basis 0.22.0-beta.262 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 0.1.0-beta.44
+
+- **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Schreibende Anfragen nur noch von Seiten dieses Servers (Kopf `Sec-Fetch-Site`, wie in den übrigen Modulen); ein Fax im Eingang gilt nur dann als gelesen, wenn die Seite des Moduls es öffnet (nicht über einen Link einer fremden Seite). Test dazu.
+- **README (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Faxdrucker „vFax“ (weitere unter Einstellungen → Faxdrucker) statt „vFax1 …“.
+- Nur Dokumentation.
 
 ## 0.1.0-beta.43
 

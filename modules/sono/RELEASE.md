@@ -1,10 +1,16 @@
 # Release-Notizen Sono (Modul `sono`)
 
-## 0.1.0-beta.28
+## 0.1.0-beta.29
 
 - **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.262): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
 - Warten auf Bilder: Die offene Untersuchung fragt alle 8 s nur noch nach der Zahl der Bilder (`GET /sono/bilder-zahl?id=`, `Studien::bilderZahl`) statt die ganze Seite mit Befund und PDF-Vorschau neu zu bauen.
 - Braucht Basis 0.22.0-beta.262 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 0.1.0-beta.28
+
+- **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Stand beim Zurückholen von Bildern (`/sono/holen-stand`) nur noch per POST mit Marke (sammelt Geholtes ein, schreibt also); fragt nicht im Hintergrund-Tab und zeigt Fehler des Servers an.
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Meldungen nach „Untersuchungsart ändern“ und „Wieder öffnen“.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
 
 ## 0.1.0-beta.27
 

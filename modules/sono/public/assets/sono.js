@@ -422,10 +422,12 @@
     if (!zeile) return;
     var id = zeile.getAttribute('data-so-holen'), runden = 0;
     var fragen = function () {
-      fetch(basis + '/holen-stand?id=' + encodeURIComponent(id), {credentials: 'same-origin', headers: {'X-Praxisherz-Hintergrund': '1'}})
-        .then(function (r) { return r.json(); })
+      // Im Hintergrund-Tab nicht fragen, sondern später wieder vorbeischauen.
+      if (document.hidden) { setTimeout(fragen, 3000); return; }
+      senden(basis + '/holen-stand?id=' + encodeURIComponent(id), null, {'X-Praxisherz-Hintergrund': '1'})
         .then(function (d) {
-          if (d && d.fehler) { zeile.removeAttribute('aria-busy'); zeile.textContent = 'Die Bilder konnten nicht geholt werden: ' + d.fehler; return; }
+          var fehler = d && (d.fehler || d.error);
+          if (fehler) { zeile.removeAttribute('aria-busy'); zeile.textContent = 'Die Bilder konnten nicht geholt werden: ' + fehler; return; }
           if (d && d.offen === 0) { location.reload(); return; }
           if (++runden < 240) setTimeout(fragen, 3000);
         })

@@ -669,7 +669,7 @@ final class Seite {
              'link' => '/signatur/einstellungen#pad'],
             ['title' => 'Vertragstexte der Praxis anpassen', 'optional' => true, 'state' => $musterOffen > 0 ? 'open' : 'done',
              'hint' => $musterOffen > 0 ? 'Die mitgelieferten Mustertexte sind nur Beispiele. Bitte prüfen und für Ihre Praxis ändern oder abschalten.' : 'Alle aktiven Vorlagen wurden von der Praxis bearbeitet.',
-             'link' => '/signatur/einstellungen#vorlagen'],
+             'link' => '/signatur/editor'],
         ];
     }
 }

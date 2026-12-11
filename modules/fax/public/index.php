@@ -20,6 +20,8 @@ try {
     // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
+    if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     $rechte = ['admin' => $k->istAdmin(), 'senden' => $k->recht('senden'), 'eingang' => $k->recht('eingang'), 'telefonbuch' => $k->recht('telefonbuch')];
     if (!$rechte['senden'] && !$rechte['eingang'] && !$rechte['telefonbuch']) $k->verweigern();
     if ($rel === '/hinweise') {
@@ -59,7 +61,8 @@ try {
         if (!($art === 'eingang' ? $rechte['eingang'] : $rechte['senden'])) $k->verweigern();
         $datei = (string)($_GET['datei'] ?? '');
         $pfad = Fax::pdfPfad($art, $datei, (string)($_GET['quelle'] ?? ''));
-        if ($art === 'eingang') Fax::alsGelesen(substr($datei, 0, -4));
+        // Als gelesen nur, wenn die Seite des Moduls das Fax öffnet (nicht über einen Link einer fremden Seite).
+        if ($art === 'eingang' && in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) Fax::alsGelesen(substr($datei, 0, -4));
         header('Content-Type: application/pdf');
         header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9_.-]/', '_', $datei) . '"');
         header('Cache-Control: private, no-store');

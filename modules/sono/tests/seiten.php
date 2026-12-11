@@ -108,8 +108,9 @@ $o = aufruf($dir, '/sono/?neu=1', ALLE);
 check(str_contains($o, 'so-artchip') && substr_count($o, 'class="ico so-art"') >= 7, 'Symbol je Untersuchungsart');
 $o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'holen', 'id' => '1']));
 check(str_contains(urldecode(ort($o)), 'Es gibt nichts zu holen'), 'Bilder holen ohne ausgelagerte Bilder: ' . ort($o));
-$o = aufruf($dir, '/sono/holen-stand?id=1', ALLE);
-check(json_decode(strstr($o, "\n#CODE", true), true) === ['offen' => 0, 'geholt' => 0, 'fehler' => ''] && code(aufruf($dir, '/sono/holen-stand?id=999', ALLE)) === 404, 'Stand des Zurückholens: ' . $o);
+$o = aufruf($dir, '/sono/holen-stand?id=1', ALLE, 'mitarbeiter', null, ['HTTP_X_KIENZLE_CSRF' => CSRF], '');
+check(json_decode(strstr($o, "\n#CODE", true), true) === ['offen' => 0, 'geholt' => 0, 'fehler' => ''] && code(aufruf($dir, '/sono/holen-stand?id=999', ALLE, 'mitarbeiter', null, ['HTTP_X_KIENZLE_CSRF' => CSRF], '')) === 404, 'Stand des Zurückholens: ' . $o);
+check(code(aufruf($dir, '/sono/holen-stand?id=1', ALLE)) === 403, 'Stand des Zurückholens nur per POST mit Marke');
 // Warten auf Bilder: nur die Zahl (gleich der Zahl, mit der die Seite gebaut wurde), nicht die ganze Seite
 $zahl = (int)db($dir)->query('SELECT COUNT(*) FROM bilder WHERE studie = 1')->fetchColumn();
 $o = aufruf($dir, '/sono/bilder-zahl?id=1', ALLE);
