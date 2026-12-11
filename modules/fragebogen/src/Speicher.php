@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 9;
+    public const VERSION = 10;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -144,6 +144,12 @@ final class Speicher {
                 $d['verfasser'] = '';
                 $aendern->execute([(string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), (int)$z['id']]);
             }
+        }
+        if ($v < 10) {
+            // Schneller Start aus T2med: Patient wird nach der Antwort an den Starter geladen (laedt), Fehler für den Browser (fehler).
+            $spalten = array_column($pdo->query('PRAGMA table_info(starts)')->fetchAll(), 'name');
+            if (!in_array('laedt', $spalten, true)) $pdo->exec('ALTER TABLE starts ADD COLUMN laedt INTEGER NOT NULL DEFAULT 0');
+            if (!in_array('fehler', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN fehler TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

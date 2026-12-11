@@ -20,9 +20,12 @@
 
   // ---- Start aus T2med ----------------------------------------------------------------------------------------------------
   (function () {
-    var m = (location.hash || '').match(/launch=([0-9a-f]{64})/);
+    // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
+    var m = (function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
     if (!m) return;
     history.replaceState(null, '', location.pathname + location.search);
+    // Der Server lädt den Patienten gerade noch aus T2med (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
+    melden('Patient wird aus T2med geladen …', true, document.querySelector('.seitenkopf'));
     var daten = new URLSearchParams();
     daten.set('kienzle-csrf', csrf);
     daten.set('code', m[1]);

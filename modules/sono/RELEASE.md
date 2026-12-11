@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.23
+
+- **Schneller Aufruf aus T2med (Wunsch des Nutzers, wie Kasse 2.3.4-beta.114):** Der Starter antwortet sofort, der Browser öffnet direkt das Modul (`/#launch=…&m=sono` unter dem Modulpfad, ohne Umweg über die Startseite), der Patient wird erst danach aus T2med geladen (`Start::nachDerAntwort` mit `fastcgi_finish_request`). Das Einlösen wartet bis `Start::LADEN_SEKUNDEN` = 25 s; ein Fehler beim Laden erscheint im Browser (Spalten `starts.laedt|fehler`, DB 6). Der Browser zeigt solange „Patient wird aus T2med geladen …“. T2med-Abrufe nutzen die wiederverwendete Verbindung der Basis (`KienzleFhir`). Nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.22
 
 - **Vorgänge (Wunsch des Nutzers):** neuer Knopf „Vorgänge“ im Seitenkopf (`/sono/vorgaenge`): alle Untersuchungen als Tabelle (Datum, Patient, Geburtsdatum,
