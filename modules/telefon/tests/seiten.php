@@ -83,6 +83,11 @@ check(str_contains(aufruf($dir, '/telefon/firmware?modell=D735&von=0&gesamt=5000
 check(str_contains(aufruf($dir, '/telefon/firmware?modell=..&von=0&gesamt=5000', '', 'admin', ['x' => '1'], 0, ['HTTP_X_KIENZLE_CSRF' => $csrf]), 'Modell ungültig'), 'Firmware: Modell geprüft');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'firmware-loeschen', 'kienzle-csrf' => $csrf, 'modell' => 'D735']);
 check(str_contains($o, 'Firmware gelöscht') && !is_file("$dir/daten/firmware/D735.bin") && !str_contains((string)file_get_contents($datei[0]), 'firmware'), 'Firmware gelöscht, Adresse aus der Einstellungsdatei');
+// Weitere Tastenarten: Bitte nicht stören, Rufumleitung, Heranholen, Parkplatz
+$o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'kienzle-csrf' => $csrf, 'art' => ['ruhe', 'umleitung', 'holen', 'parken'], 'ziel' => ['', '202', '', '702'], 'name' => ['', '', '', '']]);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, '4 für alle') && str_contains($o, 'Bitte nicht stören an/aus') && str_contains($o, 'value="702"'), 'Weitere Tastenarten gespeichert');
+$o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'kienzle-csrf' => $csrf, 'art' => ['umleitung'], 'ziel' => [''], 'name' => ['']]);
+check(str_contains($o, 'Für die Rufumleitung bitte das Ziel angeben'), 'Rufumleitung ohne Ziel abgelehnt');
 aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'kienzle-csrf' => $csrf]);
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'prov-schluessel-neu', 'kienzle-csrf' => $csrf]);
 preg_match('#8780/([0-9a-f]{32})/#', $o, $m2);
@@ -344,7 +349,7 @@ check(str_contains(aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge,wartesch
 check(str_contains(aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge,warteschlange', 'benutzer', ['x' => '1']), '#CODE=403'), 'Abmelden-Aufruf nur mit Marke');
 check(str_contains(aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge', 'benutzer', ['x' => '1'], 0, ['HTTP_X_PRAXISHERZ_ABMELDEN' => hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf)]), '#CODE=403'), 'Abmelden-Aufruf nur mit Recht');
 $o = aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge,warteschlange', 'benutzer', ['x' => '1'], 0, ['HTTP_X_PRAXISHERZ_ABMELDEN' => hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf)]);
-check(str_contains($o, '{"ok":true,"telefon":""}'), 'Abmelden-Aufruf ohne erreichbare Anlage scheitert still');
+check(str_contains($o, '{"ok":true,"telefon":"","rufgruppen":""}'), 'Abmelden-Aufruf ohne erreichbare Anlage scheitert still');
 aufruf($dir, '/telefon/', 'vorgaenge,warteschlange', 'benutzer', ['aktion' => 'mein-telefon', 'kienzle-csrf' => $csrf, 'nummer' => '']);
 aufruf($dir, '/telefon/einstellungen?b=kanaele', '', 'admin', ['aktion' => 'ws-abmelden', 'kienzle-csrf' => $csrf]);
 // Anrufe: Live-Übersicht und Wählen (ohne laufende Anlage).

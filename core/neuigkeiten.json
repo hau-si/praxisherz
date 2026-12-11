@@ -1,4 +1,9 @@
 [
+  {"version": "0.22.0-beta.268", "punkte": [
+      {"titel": "Telefon: Rufgruppen folgen Ihnen", "text": "Unter Telefon → Rufgruppen wählen Sie, in welchen Gruppen Ihr Telefon klingeln soll. Wo immer Sie sich anmelden, klingelt das Telefon dieses Arbeitsplatzes; das vorige wird abgemeldet.", "link": "/telefon/rufgruppen#folgen", "modul": "telefon"},
+      {"titel": "Telefon: mehr Tasten", "text": "Snom-Telefone bekommen auf Wunsch Tasten für „Bitte nicht stören“, Rufumleitung, „Anruf heranholen“ und Parkplätze (Telefon → Einstellungen → Tasten und Kurzwahlen).", "link": "/telefon/einstellungen?b=tasten", "modul": "telefon", "admin": true}
+    ]
+  },
   {"version": "0.22.0-beta.267", "punkte": [
       {"titel": "Telefon: abgemeldet bleibt abgemeldet", "text": "Ein von der Warteschlange abgemeldetes Telefon bleibt abgemeldet, auch nach einem Neustart der Telefonanlage oder einem Wechsel der Rufgruppe. Auf Wunsch meldet Praxisherz das Telefon Ihres Arbeitsplatzes beim Abmelden am PC von selbst ab und bei der nächsten Anmeldung wieder an (Telefon → Einstellungen → Kanäle und Warteschlange).", "link": "/telefon/einstellungen?b=kanaele", "modul": "telefon"}
     ]

@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.268
+
+- Suche der Seitenleiste findet „Rufgruppen folgen mir“ und die neuen Tasten des Telefons; Eintrag unter „Neu in Praxisherz“. Gehört zu Telefon 0.1.0-beta.94.
+
 ## 0.22.0-beta.267
 
 - **Beim Abmelden melden:** Ein Modul kann in seiner Hinweis-Antwort das Feld `abmelden` (Ziel im eigenen Pfad, Marke der Sitzung) liefern. Die

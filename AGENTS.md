@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.267 (Agent 2.8.3), Sono (`sono`) 0.1.0-beta.30, Personal (`personal`) 0.1.0-beta.38, Fragebogen (`fragebogen`) 0.1.0-beta.62, Briefkasten 0.1.0-beta.14, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.125, Terminzettel 1.3.0-beta.44, Signatur 0.1.0-beta.85, Telefon 0.1.0-beta.93, Fax 0.1.0-beta.45, QM (`qm`) 0.1.0-beta.22, Aufgaben (`tasks`) 0.1.0-beta.35, Homepage (`homepage`) 0.1.0-beta.36, Beispiel 0.2.1-beta.2; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.268 (Agent 2.8.3), Sono (`sono`) 0.1.0-beta.30, Personal (`personal`) 0.1.0-beta.38, Fragebogen (`fragebogen`) 0.1.0-beta.62, Briefkasten 0.1.0-beta.14, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.125, Terminzettel 1.3.0-beta.44, Signatur 0.1.0-beta.85, Telefon 0.1.0-beta.94, Fax 0.1.0-beta.45, QM (`qm`) 0.1.0-beta.22, Aufgaben (`tasks`) 0.1.0-beta.35, Homepage (`homepage`) 0.1.0-beta.36, Beispiel 0.2.1-beta.2; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -202,6 +202,13 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
   (Beschreibung `docs/MODUL-SCHNITTSTELLE.md`) → `core.js` `abmeldenPruefen|abmeldenMelden` (sessionStorage `ph-abmelden`; bei „Abmelden“, „Benutzer wechseln“, „Gehen stempeln und abmelden“) →
   `POST /telefon/warteschlange-ab` (Kopf `X-Praxisherz-Abmelden`) → `Anrufe::beimAbmelden` (merkt in `ws-von-selbst.json`); `Anrufe::nachAnmeldung` (im Hinweis-Abruf) meldet es bei der nächsten
   Anmeldung an dem Telefon wieder an, außer es wurde von Hand geschaltet. Stempeln im Modul Personal oder am Terminal meldet nicht ab. Nicht mit echtem Telefon, nicht im echten Browser-Ablauf, nicht auf der VM.
+- **Rufgruppen folgen der Person, weitere Tasten (Telefon beta.94, Basis beta.268, Auftrag des Nutzers 11.12.2026; keine Entwürfe gezeigt):** `Anrufe::folgenWunsch|folgenSetzen|folgen|folgenEnde`
+  (`<daten>/rufgruppen-person.json`: Login → normal, specialist, zuletzt geschaltetes Telefon; Karte `#folgen` auf `/telefon/rufgruppen`, Aktion `rufgruppen-folgen`, Recht `rufgruppen`): geschaltet wird im
+  Hinweis-Abruf nach Anmeldung/Platzwechsel und über `/warteschlange-ab` beim Abmelden; Standard-Telefone und Telefone, an denen noch jemand mit demselben Wunsch sitzt, bleiben angemeldet; Tests über
+  `Anrufe::$gruppen`. Tastenarten `ruhe` (`*41`, DB `kfxdnd/<n>`, Lampe `Custom:kfxdnd<n>`, interne Anrufe besetzt, an der Warteschlange abgemeldet – „aus“ meldet wieder an), `umleitung` (`*42<n>`, nur
+  interne Anrufe, Ziel nur Ziffern, DB-Marke `kfxcf/<n>`, nur das eigene Telefon schaltet, nie zweimal hintereinander `KFX_CF`), `holen` (`*8` = `Pickup()`, alle Telefone `call_group=pickup_group=1`),
+  `parken` (700 parkt, 701–704 holen; `res_parking.conf`, Hinweise `park:<n>@kfx-parken`; nur wenn keine Nebenstelle 700–704 heißt). Das eigene Telefon erkennt der Wählplan an `CALLERID(num)` (setzt
+  die Anlage je Endpunkt). Module `func_db`, `app_directed_pickup`, `res_parking`. Mit echtem Asterisk 20 über Local-Kanäle geprüft, **nicht mit echtem Telefon** (Weiterleiten an 700, Heranholen), nicht auf der VM.
 - **Kassenansicht Entwurf A (Kasse beta.124, Basis beta.263, Wahl des Nutzers 11.12.2026):** kein Häkchen „Rechnung nach der Zahlung drucken“ mehr in der Kasse; Einstellungen → Zahlung & Druck
   (`Settings::SCHEMA['ablauf']`: zahlart card|cash, rechnung immer|bezahlt|nie, eigene nie|office|receipt, weiter 15|sofort|stehen; `App::ablauf`, Rückfall auf `office_printing.invoice_auto`
   über `Settings::merge` und auf die DB-Werte `auto_print|app_print_target` über `App::eigeneAlt`). Druck-Symbol `.vorab-druck` an der Rechnung → API `rechnung_vorab` (`App::rechnungVorab`,
