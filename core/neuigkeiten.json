@@ -1,8 +1,36 @@
 [
   {
+    "version": "0.22.0-beta.246",
+    "punkte": [
+      {
+        "titel": "Monatsabschluss der Arbeitszeiten",
+        "text": "Nach dem Monatsende bestätigt jede Person ihre Zeiten, danach schließen Sie den Monat ab (Personal → Team → Zeiten). Abgeschlossene Zeiten lassen sich nicht mehr ändern. Dazu gibt es einen Arbeitszeitnachweis zum Drucken und eine Tabelle fürs Lohnbüro.",
+        "link": "/personal/team?ansicht=zeiten",
+        "modul": "personal"
+      },
+      {
+        "titel": "Auffälligkeiten bei den Arbeitszeiten",
+        "text": "Unter Team → Zeiten steht jetzt, was jemand ansehen sollte: zu lange Tage, fehlende oder zu späte Pausen, zu kurze Ruhezeit, fehlende Aufzeichnung bei Minijob, Sonntagsarbeit. Zeit außerhalb des Zeitmodells entfällt nicht mehr von selbst – Sie entscheiden über jede.",
+        "link": "/personal/team?ansicht=zeiten#auffaellig",
+        "modul": "personal"
+      },
+      {
+        "titel": "Stundenlohn, Pausenregel und Löschfrist",
+        "text": "Im Vertragsstand können Sie statt eines Monatsgehalts einen Stundenlohn eintragen. In den Einstellungen der Zeiterfassung wählen Sie, ob eine fehlende Pause abgezogen oder nur gemeldet wird, und nach wie vielen Jahren Arbeitszeiten gelöscht werden.",
+        "link": "/personal/einstellungen#zeit",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.244",
     "punkte": [
-      {"titel": "„Sonstiges“ im Fragebogen", "text": "Bei Fragen mit Auswahl oder Mehrfachauswahl können Sie im Editor „Sonstiges“ mit Textfeld einschalten. Patienten schreiben dann selbst hinein, was nicht in der Liste steht. Dafür muss der Briefkasten auf dem Webspace aktualisiert sein.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}
+      {
+        "titel": "„Sonstiges“ im Fragebogen",
+        "text": "Bei Fragen mit Auswahl oder Mehrfachauswahl können Sie im Editor „Sonstiges“ mit Textfeld einschalten. Patienten schreiben dann selbst hinein, was nicht in der Liste steht. Dafür muss der Briefkasten auf dem Webspace aktualisiert sein.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
     ]
   },
   {
