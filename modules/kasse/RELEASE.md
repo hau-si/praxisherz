@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.126
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Vorgänge: Zeitraum als Reiterzeile der Basis (`nav.unter-reiter`), Blättern mit den Symbolknöpfen der Basis, Excel-Knopf mit Symbol, eigene Klassen `ks-vg-*` (vorher kollidierten `vg-*` mit dem Bauteil der Vorgangsspalte); Knopfleiste als `<nav>`; „Vorgänge“ als Überschrift der Liste; Meldungskasten `#ks-meldung` in den Farben `notice`/`error` der Basis; Erklärtexte hinter dem „?“-Knopf (`Kopf::hilfe`) statt grauer Absätze (Vorgänge, Rechnungseingang, Sicherheitsprotokoll, Leistungen); Suchfeld „Ziffer oder Name suchen“; „Knopf“ statt „Button“. Nicht auf der VM.
+
 ## 2.3.4-beta.125
 
 - **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Ohne Patienten und ohne Rechnung rechts steht oben die gemeinsame Patientenwahl (Telefonbuch oder von Hand); die Wahl öffnet die freie Eingabe und trägt Name und Geburtsdatum für Beleg und Rechnung ein. In die Akte schreibt die freie Eingabe weiterhin nicht.

@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.92
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Reiter unter Anrufe und im Zeitraum der Statistik als `nav.unter-reiter` der Basis (eigene `tf-reiter`-Stile entfallen); Zeiten in Listen „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“ wie in allen Modulen (`kurzzeit`); Meldungen `p.notice`/`p.error` wie die Basis (`p.ok`/`p.fehler` entfallen); Hinweise aus Skripten: Fehler bleiben stehen (`role="alert"`); Rückfragen: „Offene Gespräche beenden“ als `data-frage` (kein Löschen), Wartemusik mit kurzer Frage und Erklärung im `title`; Platzhalter der Suchfelder nach dem Muster „… suchen“. Nicht auf der VM.
+
 ## 0.1.0-beta.91
 
 - **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Neue Abfrage `GET /telefon/patienten/wahl?q=` (Recht „im Telefonbuch suchen“) für die gemeinsame Patientenwahl der anderen Module: nur Patienten, nur Patientennummer, Namen und Geburtsdatum (nie Telefonnummern), jedes Wort muss passen (Name, TT.MM.JJJJ oder Patientennummer, auch mit führenden Nullen), höchstens 10 Treffer.

@@ -127,7 +127,7 @@ final class Ansicht {
         }
         $unter = '';
         if (isset(self::ANRUFE[$route]) && self::sichtbar('/anrufe') && self::sichtbar('/statistik')) {
-            $unter = '<nav class="tf-reiter tf-unter" aria-label="Anrufe">';
+            $unter = '<nav class="unter-reiter tf-unter" aria-label="Anrufe">';
             foreach (self::ANRUFE as $r => $text) $unter .= '<a href="' . $b . $r . '"' . ($r === $route ? ' aria-current="page"' : '') . '>' . tf_h($text) . '</a>';
             $unter .= '</nav>';
         }
@@ -206,12 +206,12 @@ final class Ansicht {
         if (!self::$patienten) return '';
         $b = tf_h(tf_basis());
         return '<div class="tf-suche" data-quelle="' . $b . '/patienten/suche" data-waehlen="' . (self::$waehlen ? $b . '/anrufe/waehlen' : '') . '" data-csrf="' . tf_h(self::$csrf) . '" data-modul="telefon">'
-            . '<input type="search" id="tf-suche" autocomplete="off" maxlength="100" placeholder="Patient suchen: Name, Nummer …" aria-label="Patient suchen">'
+            . '<input type="search" id="tf-suche" autocomplete="off" maxlength="100" placeholder="Name oder Nummer suchen" aria-label="Patient suchen">'
             . '<div class="tf-treffer" hidden role="listbox"></div></div>';
     }
 
     private static function meldungen(?string $meldung, ?string $fehler): string {
-        return ($meldung ? '<p class="ok" role="status">' . tf_h($meldung) . '</p>' : '') . ($fehler ? '<p class="fehler" role="alert">' . tf_h($fehler) . '</p>' : '');
+        return ($meldung ? '<p class="notice" role="status">' . tf_h($meldung) . '</p>' : '') . ($fehler ? '<p class="error" role="alert">' . tf_h($fehler) . '</p>' : '');
     }
 
     private static function zweckeVon(array $cfg, string $id): array {
@@ -246,7 +246,7 @@ final class Ansicht {
             . '<form method="post" class="tf-form"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="kanaele-beenden">'
             . '<p class="muted small">Zeigt die Anlage Gespräche an, obwohl niemand telefoniert und kein Fax läuft, ist das Ende eines Gesprächs nicht angekommen. '
             . 'Der Knopf beendet <strong>alle</strong> offenen Kanäle – auch echte Gespräche und laufende Faxe.</p>'
-            . '<button class="danger" type="submit" data-loeschen="Alle offenen Gespräche und Faxe beenden?">Offene Gespräche beenden</button></form>';
+            . '<button class="danger" type="submit" data-frage="Alle offenen Gespräche und Faxe beenden?">Offene Gespräche beenden</button></form>';
     }
 
     public static function uebersicht(array $cfg, array $status, bool $einstellungen, bool $faxBereit, ?string $meldung, ?string $fehler, string $route = '/anlage', ?array $kanaele = null, string $csrf = ''): string {
@@ -458,7 +458,7 @@ final class Ansicht {
             . '<div class="tf-ansage-zeile"><input type="file" id="wm-datei" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a"><button type="button" class="secondary" id="wm-los" data-ziel="' . $h(tf_basis()) . '/wartemusik" data-csrf="' . $h($csrf)
             . '" data-max="' . Anlage::WARTEMUSIK_MAX . '">Hochladen und einschalten</button></div><p class="muted" id="wm-status" role="status"></p>';
         if ($w['bereit']) $o .= '<form method="post"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf)
-            . '"><input type="hidden" name="aktion" value="wartemusik"><input type="hidden" name="wahl" value="entfernen"><button class="small danger" type="submit" data-loeschen="Eingerichtete Wartemusik löschen? Danach hören Anrufer das Klingelzeichen.">Wartemusik löschen</button></form>';
+            . '"><input type="hidden" name="aktion" value="wartemusik"><input type="hidden" name="wahl" value="entfernen"><button class="small danger" type="submit" data-loeschen="Wartemusik löschen?" title="Danach hören Anrufer das Klingelzeichen.">Wartemusik löschen</button></form>';
         return self::karte('wartemusik', 'Wartemusik', $marke, $o);
     }
 
@@ -908,7 +908,7 @@ final class Ansicht {
         }
         $o .= '</section></div><section class="card tf-sms tf-sms-neu"><h2>Neue SMS</h2>';
         if (!$c['bereit']) {
-            return $o . '<p class="fehler">SMS ist in Praxisherz noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).</p></section></div></div>';
+            return $o . '<p class="error">SMS ist in Praxisherz noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).</p></section></div></div>';
         }
         $nummern = Sms::nummern($p ?? $buch ?? []);
         $o .= '<form method="post" action="' . $b . '/sms' . ($buch !== null ? '?nr=' . rawurlencode((string)$c['nr']) : '') . '" class="tf-form">' . $csrf . '<input type="hidden" name="aktion" value="sms-senden">';
@@ -964,7 +964,7 @@ final class Ansicht {
         return $o . '</div>';
     }
 
-    /** Kurze Zeitangabe für die Liste: heute „08:45“, gestern „gestern, 08:45“, sonst „26.11., 08:45“. */
+    /** Zeitangabe für die Liste wie in allen Modulen (KienzleModul::wann): „heute 08:45“, „gestern 08:45“, „26.11. 08:45“, anderes Jahr „26.11.2025 08:45“. */
     private static function kurzzeit(string $wert, ?int $jetzt = null): string {
         try {
             $t = (new \DateTimeImmutable($wert))->setTimezone(new \DateTimeZone('Europe/Berlin'));
@@ -973,9 +973,9 @@ final class Ansicht {
         }
         $heute = (new \DateTimeImmutable('@' . ($jetzt ?? time())))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('Y-m-d');
         $tag = $t->format('Y-m-d');
-        if ($tag === $heute) return $t->format('H:i');
-        if ($tag === (new \DateTimeImmutable($heute . ' -1 day'))->format('Y-m-d')) return 'gestern, ' . $t->format('H:i');
-        return $t->format('d.m., H:i');
+        if ($tag === $heute) return 'heute ' . $t->format('H:i');
+        if ($tag === (new \DateTimeImmutable($heute . ' -1 day'))->format('Y-m-d')) return 'gestern ' . $t->format('H:i');
+        return $t->format(substr($tag, 0, 4) === substr($heute, 0, 4) ? 'd.m. H:i' : 'd.m.Y H:i');
     }
 
     private static function uhr(string|int $wert): string {
@@ -1135,7 +1135,7 @@ final class Ansicht {
         }
         if (array_key_exists('patienten', $c) && $c['patienten'] !== null && !Vorgaenge::systemfehler($v)) $o .= self::patientKasten($v, (array)$c['patienten'], (bool)($c['verzeichnis'] ?? false));
         if (isset($v['fehler'])) {
-            $o .= '<p class="fehler">' . $h($v['fehler']) . '</p>';
+            $o .= '<p class="error">' . $h($v['fehler']) . '</p>';
         } else {
             $o .= self::inhaltB($v, $nur, $formular);
             if (!Vorgaenge::systemfehler($v) && !$nur) $o .= self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []));
@@ -1460,9 +1460,9 @@ final class Ansicht {
         $h = 'tf_h';
         $b = $h(tf_basis());
         $o = '<div class="tf">' . self::kopfzeile('/statistik');
-        $o .= '<nav class="tf-reiter" aria-label="Zeitraum">';
+        $o .= '<nav class="unter-reiter" aria-label="Zeitraum">';
         foreach (['woche' => 'Letzte 7 Tage', 'monat' => 'Letzte 30 Tage', 'quartal' => 'Letzte 3 Monate'] as $z => $t) {
-            $o .= '<a class="button small ' . ($z === $zeitraum ? 'primary' : 'secondary') . '" href="' . $b . '/statistik?zeitraum=' . $z . '"' . ($z === $zeitraum ? ' aria-current="page"' : '') . '>' . $t . '</a>';
+            $o .= '<a href="' . $b . '/statistik?zeitraum=' . $z . '"' . ($z === $zeitraum ? ' aria-current="page"' : '') . '>' . $t . '</a>';
         }
         $o .= '</nav>';
         if (!$a['daten']) {
@@ -1525,7 +1525,7 @@ final class Ansicht {
             $o .= '<a class="vg-tab' . ($art === $k ? ' on' : '') . '" href="' . $b . '/telefonbuch?art=' . $k . '"' . ($art === $k ? ' aria-current="page"' : '') . '>' . $titel . '<span class="n">' . $zahl((int)$n) . '</span></a>';
         }
         $o .= '</nav><form method="get" action="' . $b . '/telefonbuch" class="tf-buch-suche"><input type="hidden" name="art" value="' . $art . '">'
-            . '<input type="search" name="q" maxlength="100" value="' . $h($d['q']) . '" placeholder="' . ($art === 'fest' ? 'Name oder Nummer suchen' : 'Name, Nummer oder Patientennummer') . '" aria-label="Im Telefonbuch suchen"></form>';
+            . '<input type="search" name="q" maxlength="100" value="' . $h($d['q']) . '" placeholder="' . ($art === 'fest' ? 'Name oder Nummer suchen' : 'Name, Nummer oder Patientennummer suchen') . '" aria-label="Im Telefonbuch suchen"></form>';
         if ($art === 'fest' && count($d['gruppen']) > 1) {
             $o .= '<div class="vg-chips" role="group" aria-label="Gruppe"><a class="vg-chip' . ($d['gruppe'] === '' ? ' on' : '') . '" href="' . $b . '/telefonbuch?art=fest">Alle</a>';
             foreach ($d['gruppen'] as $g => $n) $o .= '<a class="vg-chip' . ($d['gruppe'] === (string)$g ? ' on' : '') . '" href="' . $b . '/telefonbuch?' . $h(http_build_query(['art' => 'fest', 'gruppe' => (string)$g])) . '">' . $h((string)$g) . '</a>';
@@ -1615,7 +1615,7 @@ final class Ansicht {
             . '<p><button type="button" class="primary" id="tb-wahl">Datei auswählen</button><input type="file" id="tb-datei" accept=".csv,.txt,text/csv,text/plain" hidden></p>'
             . '<p class="muted">Auch große Listen (80 000 Patienten und mehr, bis ' . intdiv(Verzeichnis::IMPORT_MAX, 1_000_000) . ' MB).</p></div>'
             . '<div class="tf-buch-lauf" id="tb-lauf" hidden><progress class="progress" id="tb-balken" max="100" value="0"></progress><p id="tb-status" role="status" aria-live="polite"></p></div>'
-            . '<p id="tb-fehler" class="fehler" role="alert" hidden></p>'
+            . '<p id="tb-fehler" class="error" role="alert" hidden></p>'
             . '<p class="muted">Gebraucht werden die Spalten Patientennummer, Vorname, Nachname, Geburtsdatum und „Telefon (…)“. Alles andere in der Datei (Anschrift, E-Mail, Hausarzt …) wird nicht gespeichert; '
             . 'die Datei selbst wird nach dem Einlesen gelöscht. Die Nummern bleiben, wie sie in T2med stehen.'
             . ($st['zeit'] > 1 ? ' Zuletzt eingelesen am ' . date('d.m.Y, H:i', $st['zeit']) . ' Uhr.' : '') . '</p></section>';
@@ -1674,7 +1674,7 @@ final class Ansicht {
             . '<details class="how"><summary>Adresse für diesen Eintrag</summary><code>praxisherz-telefonverzeichnis://?kontextId=${kontextId}&amp;fhirBasisUrl=${fhirBasisUrl}&amp;oAuthToken=${oAuthToken}</code></details></li>'
             . '<li>Der Arbeitsplatz braucht den Praxisherz-Agent (<a href="/hilfe/arbeitsplatz">Einrichtung → Arbeitsplätze</a>).</li>'
             . '<li>In T2med den Eintrag aufrufen: Praxisherz öffnet sich und lädt das Verzeichnis (Fortschritt oben auf der Seite). Bei neuen Patienten oder geänderten Nummern einfach wiederholen.</li></ol></details>';
-        if ($t2med['eingerichtet'] && ($t2med['ohne_schluessel'] ?? false)) $i .= '<p class="fehler">' . $h(T2med::OHNE_SCHLUESSEL) . '</p>';
+        if ($t2med['eingerichtet'] && ($t2med['ohne_schluessel'] ?? false)) $i .= '<p class="error">' . $h(T2med::OHNE_SCHLUESSEL) . '</p>';
         $i .= '<p>' . ($st['zeit'] > 0 ? 'Zuletzt geladen: ' . $h(date('d.m.Y H:i', $st['zeit'])) . '. ' : '') . ($laeuft ? self::tag('warn', 'Laden läuft (' . (int)$laeuft['anzahl'] . ' bisher)') : '') . '</p>';
         $form = self::feld('ortsvorwahl', 'Ortsvorwahl der Praxis', $e['ortsvorwahl'], 'Für Telefonnummern ohne Vorwahl in T2med, z. B. 030. Gilt beim nächsten Laden. Mit Sprachmenü wählt auch die Telefonanlage Nummern ohne 0 mit dieser Vorwahl; ohne Eintrag lehnt sie solche Nummern ab.', 'text', ' maxlength="7" inputmode="tel"')
             . self::haken('anrufername', 'Name des Anrufers am Telefon anzeigen', $e['anrufername'], 'Bei eingehenden Anrufen zeigt das Telefon „Nachname, Vorname“, wenn die Nummer genau zu einem Patienten passt.');

@@ -79,12 +79,13 @@ document.addEventListener('click', (e) => {
   const basis = location.pathname.replace(/^(\/[a-z0-9-]+).*$/, '$1');
   const hinweis = (text, fehler, link) => {
     let h = document.getElementById('tf-hinweis');
-    if (!h) { h = document.createElement('div'); h.id = 'tf-hinweis'; h.setAttribute('role', 'status'); document.body.appendChild(h); }
-    h.className = 'tf-hinweis' + (fehler ? ' fehler' : '');
+    if (!h) { h = document.createElement('div'); h.id = 'tf-hinweis'; document.body.appendChild(h); }
+    h.setAttribute('role', fehler ? 'alert' : 'status');
+    h.className = 'tf-hinweis ' + (fehler ? 'error' : 'notice');
     h.textContent = text;
     if (link) { const a = document.createElement('a'); a.href = link; a.textContent = ' Jetzt wählen'; h.appendChild(a); }
     h.hidden = false;
-    clearTimeout(h._t); h._t = setTimeout(() => { h.hidden = true; }, fehler ? 9000 : 4000);
+    clearTimeout(h._t); if (!fehler) h._t = setTimeout(() => { h.hidden = true; }, 4000); // Fehler bleiben stehen (bis zur nächsten Meldung)
   };
   const post = (url, daten, kopf) => fetch(url, {method: 'POST', credentials: 'same-origin', headers: Object.assign({'Content-Type': 'application/json', Accept: 'application/json'}, kopf || {}), body: JSON.stringify(daten)})
     .then(r => r.text().then(t => { let j = null; try { j = JSON.parse(t); } catch (e) { j = null; } return {ok: r.ok, status: r.status, j: j || {}}; }));

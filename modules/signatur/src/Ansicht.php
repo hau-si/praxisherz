@@ -90,8 +90,8 @@ final class Ansicht {
         $csrfFeld = '<input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '">';
         $admin = $pad !== null;
         $o = '<div class="us">' . self::kopfzeile($route, $darfVorlage, $admin, $darfVorgang);
-        if ($meldung) $o .= '<p class="ok" role="status">' . $h($meldung) . '</p>';
-        if ($fehler) $o .= '<p class="fehler" role="alert">' . $h($fehler) . '</p>';
+        if ($meldung) $o .= '<p class="notice" role="status">' . $h($meldung) . '</p>';
+        if ($fehler) $o .= '<p class="error" role="alert">' . $h($fehler) . '</p>';
         $padNamen = [];
         foreach ($pads as $p) $padNamen[(int)$p['id']] = $p['name'];
 
@@ -184,7 +184,7 @@ final class Ansicht {
             $benutzt = [];
             foreach ($aktive as $v) foreach (Seite::gruppenVon($v) as $g) $benutzt[mb_strtolower($g)] ??= $g;
             foreach (Seite::alleGruppen($aktive) as $g) if (isset($benutzt[mb_strtolower($g)])) $chips .= '<button type="button" class="us-chip" data-filter="g:' . $h(mb_strtolower($g)) . '">' . $h($g) . '</button>';
-            $werkzeug = '<div class="us-dokwerkzeug"><input type="search" id="dok-suche" placeholder="Vorlage suchen …" aria-label="Vorlage suchen" autocomplete="off">'
+            $werkzeug = '<div class="us-dokwerkzeug"><input type="search" id="dok-suche" placeholder="Vorlage suchen" aria-label="Vorlage suchen" autocomplete="off">'
                 . '<div class="us-chips" role="group" aria-label="Gruppe">' . $chips . '</div>'
                 . ($zl !== '' ? '<div class="us-chips us-zuletzt"><span class="muted klein-text">Zuletzt:</span>' . $zl . '</div>' : '') . '</div>';
             $padOpt = '';
@@ -202,7 +202,7 @@ final class Ansicht {
             } else {
                 $rechts .= '<form method="post" class="us-form" id="n-form" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="neu"><input type="hidden" name="kontext" id="n-kontext" value=""><input type="hidden" name="leistungen_json" id="n-leistungen" value=""><input type="hidden" name="quelle" id="n-quelle" value=""><input type="hidden" name="quelle_ref" id="n-quelle-ref" value="">'
                     . '<div id="n-wahl" class="us-wahl" hidden><p><strong>Für diese Leistungen sind mehrere Vorlagen hinterlegt.</strong> Welche soll ans Pad?</p><div class="us-wahl-knoepfe"></div></div>'
-                    . $werkzeug . '<div class="us-dokliste" role="radiogroup" aria-label="Dokument">' . $opt . '</div><p class="muted" id="dok-leer" hidden>Keine passende Vorlage.</p>'
+                    . $werkzeug . '<div class="us-dokliste" role="radiogroup" aria-label="Dokument">' . $opt . '</div><p class="muted leerstand" id="dok-leer" hidden>Keine passende Vorlage.</p>'
                     . $padOpt
                     . '<div id="n-liste" class="us-liste" hidden><strong>Leistungen aus der Kasse</strong><ul id="n-liste-eintraege"></ul><p class="muted" id="n-liste-summe"></p></div>'
                     . '<details class="fold us-kontakt" id="n-kontakt"><summary>Weitere Patientendaten (für Platzhalter im Dokument)</summary><div class="us-body">'
@@ -231,7 +231,7 @@ final class Ansicht {
     private static function vorgangsliste(string $csrfFeld, array $vorgaenge, array $padNamen, bool $darfVorgang): string {
         $h = 'sg_h';
         $o = '<section class="card" id="vorgaenge"><div class="us-filter">'
-            . '<input type="search" id="vg-suche" placeholder="Suchen: Patient, Vorgang, Dokument" aria-label="Vorgänge durchsuchen" autocomplete="off">'
+            . '<input type="search" id="vg-suche" placeholder="Patient, Vorgang oder Dokument suchen" aria-label="Vorgänge durchsuchen" autocomplete="off">'
             . '<select id="vg-art" aria-label="Dokumentart"><option value="">Alle Dokumentarten</option>';
         foreach (Seite::ARTEN as $k => $l) $o .= '<option value="' . $h($k) . '">' . $h($l) . '</option>';
         $o .= '</select><select id="vg-status" aria-label="Status"><option value="">Alle Status</option>';
@@ -299,7 +299,7 @@ final class Ansicht {
         $nachGruppe = [];
         foreach ($vorlagen as $v) $nachGruppe[Seite::gruppenVon($v)[0] ?? 'Ohne Gruppe'][] = $v;
         uksort($nachGruppe, fn($a, $b) => $a === 'Ohne Gruppe' ? 1 : ($b === 'Ohne Gruppe' ? -1 : strcasecmp($a, $b)));
-        $liste = '<input type="search" id="ed-vsuche" placeholder="Vorlage suchen …" aria-label="Vorlage suchen" autocomplete="off">';
+        $liste = '<input type="search" id="ed-vsuche" placeholder="Vorlage suchen" aria-label="Vorlage suchen" autocomplete="off">';
         foreach ($nachGruppe as $gruppe => $vs) {
             usort($vs, fn($x, $y) => ((int)$y['favorit'] <=> (int)$x['favorit']) ?: strcasecmp((string)$x['titel'], (string)$y['titel']));
             $liste .= '<div class="ed-vgruppe"><p class="ed-vgkopf">' . $h($gruppe) . '</p>';
@@ -417,7 +417,7 @@ final class Ansicht {
                     . '<div><code>' . $h($a) . ':1002</code><div class="muted">antwortet auf Port 1002</div></div>'
                     . '<label>Name<input name="name" maxlength="40" required placeholder="z. B. Pad Empfang"></label>'
                     . '<label>Arbeitsplatz<input name="arbeitsplatz" maxlength="60" placeholder="z. B. Anmeldung"></label>'
-                    . '<button class="primary small" type="submit">Hinzufügen</button></form>';
+                    . '<button class="primary small" type="submit">Anlegen</button></form>';
             }
             $o .= '</div>';
         }
@@ -438,7 +438,7 @@ final class Ansicht {
     private static function pad(string $csrfFeld, array $pad): string {
         $h = 'sg_h';
         $stand = $pad['installiert']
-            ? '<p class="ok" role="status">Installiert' . ($pad['version'] !== '' ? ': signoPAD-API Linux ' . $h($pad['version']) : '') . ($pad['zeit'] > 0 ? ', hochgeladen am ' . $h(date('d.m.Y H:i', (int)$pad['zeit'])) : '') . ($pad['von'] !== '' ? ' von ' . $h($pad['von']) : '') . '.</p>'
+            ? '<p class="notice" role="status">Installiert' . ($pad['version'] !== '' ? ': signoPAD-API Linux ' . $h($pad['version']) : '') . ($pad['zeit'] > 0 ? ', hochgeladen am ' . $h(date('d.m.Y H:i', (int)$pad['zeit'])) : '') . ($pad['von'] !== '' ? ' von ' . $h($pad['von']) : '') . '.</p>'
             : '<p class="muted">Noch nicht hochgeladen. Ohne diese Software kann das Pad nicht angesprochen werden.</p>';
         $o = '<details class="fold" id="pad"' . ($pad['installiert'] ? '' : ' open') . '><summary><h2>Pad-Software von signotec</h2>'
             . ($pad['installiert'] ? '<span class="tag ok">✓ erledigt</span>' : '<span class="tag warn">offen</span>') . '</summary><div class="us-body">' . $stand

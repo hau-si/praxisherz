@@ -36,7 +36,7 @@ Gemeinsame Regeln für die Oberfläche aller Module Praxisherz. Sie gelten zusä
     „(N)“ im Text. Bei 0 kein Zähler.
   - Knöpfe für Unterseiten, die der Benutzer nicht darf oder die ausgeschaltet sind, fehlen ganz (nicht ausgegraut).
   - **Höchstens vier bis fünf Knöpfe.** Was man selten braucht (Einrichtung, Zustand, Sprachmenü …), steht hinter „Einstellungen“ als
-    Reiterzeile direkt unter dem Seitenkopf (`nav.tf-reiter.tf-unter` im Telefon: `Ansicht::EINRICHTUNG`); „Einstellungen“ führt zur
+    Reiterzeile direkt unter dem Seitenkopf (`nav.unter-reiter`, im Telefon aus `Ansicht::EINRICHTUNG`); „Einstellungen“ führt zur
     ersten erlaubten Unterseite und bleibt auf allen hervorgehoben.
 - Ein Suchfeld des Moduls (z. B. Patientensuche im Telefon) steht rechts hinter der Knopfleiste.
 - Weitere Angaben (Tageswerte der Kasse, Testmodus) stehen vor den Knöpfen in derselben Leiste.
@@ -44,6 +44,11 @@ Gemeinsame Regeln für die Oberfläche aller Module Praxisherz. Sie gelten zusä
   und Rechte nicht auseinanderlaufen (Beispiele: `Ansicht::SEITEN` in Fax und Telefon, `Kopf::knoepfe` in der Kasse).
 
 - **Protokolle** stehen nicht unten auf der Seite, sondern in einem eigenen Reiter „Protokoll“ rechts oben (`?ansicht=protokoll`).
+- **Zweite Reiterzeile (seit Basis 0.22.0-beta.265):** Unterseiten einer Seite (Fax: Eingang | Sendeprotokoll; Telefon: Anrufe | Statistik;
+  Aufgaben: Bestellung | Vorrat | Gerätebuch; Personal: Reiter einer Akte) immer als `<nav class="unter-reiter" aria-label="…">` mit
+  `<a>`-Pillen direkt unter dem Seitenkopf, aktuelle mit `aria-current="page"`, Zähler als `<span class="n">`. Unterbereiche **innerhalb
+  einer Karte oder Spalte** (Zeitraum, Fassungen, Filter) als `nav.vg-reiter` mit `a.vg-tab` (Bauteil der Vorgangsspalte, aktiv = `on`
+  oder `aria-current`). Keine eigenen Reiter-Stile je Modul mehr (`tf-reiter`, `fx-reiter`, `tk-reiter`, `pe-unter` sind entfallen).
 - **Aktualisieren/Nach Updates sehen** ist ein runder Drehpfeil ganz rechts in der Knopfleiste (`button.dreh`, Titel und `aria-label`
   sagen, was er tut), kein Textknopf am Seitenende.
 - **Basis-Seiten** bekommen denselben Kopf über `V::page($titel, $inhalt, $nav, $praxis, $gruppe, ['werkzeuge' => …])` mit
@@ -93,6 +98,9 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 | Abbrechen | `ib` | Kreuz `M6 6l12 12M18 6L6 18` |
 | Löschen, entfernen | `ib rot` + `data-loeschen` | Mülleimer `M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3` |
 
+- **Wortwahl der Knöpfe:** „Anlegen“ = etwas Eigenes mit eigener Karte oder Seite entsteht (Vorlage, Artikel, Pad, Dokument, Ordner);
+  „Hinzufügen“ = ein Eintrag kommt in eine Liste, Gruppe oder einen Bogen (Baustein, Arbeitsplatz, Zeile); „Eintragen“ = ein Ereignis
+  oder eine Zeit wird festgehalten (Nachweis, Dienst, Stempelzeit). Das Gegenstück zu „Speichern“ heißt „Abbrechen“, nie „Schließen“.
 - **Löschen ist immer doppelt abgesichert.** Der Knopf trägt `data-loeschen="Kurze Frage?"` (z. B. „Fax endgültig löschen?“,
   höchstens etwa 30 Zeichen). `core.js` ersetzt ihn beim ersten Klick durch „Frage ✓ ✕“; erst ✓ führt die Aktion aus, ✕ oder Esc
   bricht ab. Das gilt für Formular-Knöpfe (`type="submit"`) und für Knöpfe mit eigenem Skript (`onclick`).
@@ -109,7 +117,15 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - **Einstellungsseiten:** Bereiche als `details.fold` (mit `id`, Überschrift im `summary`, Zustand als `tag ok|warn|err`) in einem Behälter `<div data-einst>`. `core.js` zeigt sie als Liste links (Punkt grün/gelb/rot, Rot zuerst) und Inhalt rechts.
   Liegen die Bereiche auf mehreren Seiten (Telefon), baut das Modul dieselbe Leiste selbst: `<div class="einst-an"><nav class="einst-nav">` mit Zwischenüberschriften `<small class="einst-gruppe">` und Links `<a class="an"><i class="einst-pkt rot|gelb|grau"></i>Titel</a>`, daneben `<div class="einst-inhalt">` mit genau einem Bereich (`?b=<id>`).
 - **Zähler:** `.zaehler` bzw. `.badge` (rot = jetzt handeln), `.zaehler.leise` (grau = zur Kenntnis). Keine eigenen Zähler-Stile im Modul.
-- **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler); aus Skripten `Praxisherz.meldung(text, ok, bei)`.
+- **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler) – in Basis und allen Modulen dieselben
+  Klassen (die älteren `p.ok`/`p.fehler` gibt es seit Basis 0.22.0-beta.265 nicht mehr); aus Skripten `Praxisherz.meldung(text, ok, bei)`,
+  ein eigener Kasten im Modul trägt dieselben Klassen `notice`/`error`. Fehler bleiben stehen, Erfolgsmeldungen dürfen verschwinden.
+- **Suchfelder:** `<input type="search">` mit Platzhalter nach dem Muster „Name oder Nummer suchen“ (was gesucht wird + „suchen“), ohne
+  Doppelpunkt-Form („Suchen: …“); bei Sofortsuche im Browser kein Knopf „Suchen“ daneben. Parameter neuer Suchfelder: `suche`
+  (Kasse, Signatur, Fax, Telefon-Anliegen, Aufgaben; Sono, QM und Telefonbuch haben historisch `q`).
+- **Leerzustände:** `<p class="muted leerstand">` bzw. `KienzleModul::leer(symbol, text, knopf)` für leere Listen, nie ein nackter grauer Satz.
+- **Zeitangaben in Listen:** „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem anderen Jahr „03.12.2025 14:30“ – `KienzleModul::wann($zeit)`
+  (Basis ab 0.22.0-beta.265; Module mit eigener Hilfsfunktion halten dasselbe Format).
 - **Ladezustand:** POST-Formulare bekommen ihn von selbst; eigene Abfragen setzen `aria-busy="true"` am Knopf.
 - **Geld-Rückfragen (Kasse):** Aufklappfeld unter der Zeile mit Patient, Betrag, Folge (`window.ksRueckfrage`).
 
@@ -157,8 +173,8 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
 ### Inhalt
 
 - Inhalte in Karten (`section.card` mit `<h2>`), Einstellungen als Ausklappzeilen (`details.fold`), Rotes (Handlungsbedarf) zuerst.
-- Zustände als `tag ok|warn|err`. Meldungen nach einer Aktion: `Web::flash` bzw. `<p class="ok" role="status">` /
-  `<p class="fehler" role="alert">` direkt unter dem Seitenkopf.
+- Zustände als `tag ok|warn|err`. Meldungen nach einer Aktion: `Web::flash` bzw. `<p class="notice" role="status">` /
+  `<p class="error" role="alert">` direkt unter dem Seitenkopf.
 - Keine Inline-Styles (die CSP der Module verbietet sie); Stufen und Farben als CSS-Klassen.
 - Nach Änderungen an der Stildatei die Versionsangabe der Datei erneuern (`?v=` aus der Prüfsumme, wie in `Ansicht::kopf`).
 

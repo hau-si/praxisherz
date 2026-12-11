@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.36
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Material-Reiter als `nav.unter-reiter`, Unterreiter von Bestellung und Vorrat als `nav.vg-reiter` der Basis (eigene `tk-reiter`-Stile entfallen); Zeiten in Listen auch mit Jahr; Leerzustände (leere Bestellliste mit Symbol, Notizen, Dokumente) als `leerstand`; Kalenderblätter brechen auf schmalen Bildschirmen nicht mehr aus (`minmax(min(420px, 100%), 1fr)`); Suchziele der Seitenleiste für Leer melden, Bestellliste, Bestellt, Artikel und Lieferanten. Nicht auf der VM.
+
 ## 0.1.0-beta.35
 
 - **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).

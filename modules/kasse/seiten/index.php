@@ -147,7 +147,7 @@ if ($rahmen) { ?>
       <a id="catalog-gear" class="gear" href="<?= $base ?>igel" target="_top" title="Leistungsliste bearbeiten" aria-label="Leistungsliste bearbeiten"><?= $sym('einstellungen') ?></a>
       <button id="manage-toggle" type="button" class="text-button" aria-expanded="false">Leistungen verwalten</button>
     </div>
-    <input id="service-search" class="service-search" type="search" autocomplete="off" placeholder="Suchen: Ziffer oder Name" aria-label="Leistungen suchen">
+    <input id="service-search" class="service-search" type="search" autocomplete="off" placeholder="Ziffer oder Name suchen" aria-label="Leistungen suchen">
     <p id="practice-hint" class="muted" hidden>Für eigene Leistungsbelege und GOÄ-Rechnungen bitte Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.</p>
     <div id="groups-section" hidden>
       <h3>Kombinationen</h3>

@@ -50,7 +50,6 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .us-treffer-zeile { grid-template-columns: 1.2fr 1.2fr 1.2fr auto; }
 @media (max-width: 800px) { .us-pad-fest, .us-treffer-zeile { grid-template-columns: 1fr 1fr; } }
 
-.ok.nahe, .fehler.nahe { margin: 10px 0; }
 
 .us-platz { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 6px; }
 .us-platz button { font-family: ui-monospace, monospace; }
@@ -116,7 +115,6 @@ button.ed-baustein:hover { border-color: var(--teal); filter: none; }
 .ed-dok select { width: auto; }
 .ed-aktionen { display: flex; gap: 8px; align-items: center; }
 #ed-speichern.ed-ungespeichert::after { content: " •"; }
-.ed-meldung.ok { color: var(--ok); } .ed-meldung.fehler { color: var(--error); }
 .ed-zeile { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-areas: 'griff typ knoepfe' 'griff inhalt inhalt'; gap: 4px 10px; align-items: start; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 12px; background: #fbfcfb; cursor: pointer; }
 .ed-zeile.an { border-color: var(--teal); box-shadow: 0 0 0 2px #a3d0c2; background: #ffffff; }
 .ed-zeile.ziel, .ed-ende.ziel { border-color: var(--teal); border-style: dashed; background: #f3faf7; }

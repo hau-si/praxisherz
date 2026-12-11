@@ -34,12 +34,8 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .pe-aktekopf { display: flex; align-items: center; gap: 14px; }
 .pe-aktekopf h2 { margin: 0 0 2px; font-size: 20px; }
 
-/* Reiter der Akte und Unterzeile der Seite */
-.pe-reiter, .pe-unter { display: flex; gap: 18px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 14px 0 16px; }
-.pe-unter { margin-top: 0; }
-.pe-reiter a, .pe-unter a { padding: 8px 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: #5c6e69; font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.pe-reiter a:hover, .pe-unter a:hover { color: var(--teal); }
-.pe-reiter a.on, .pe-unter a.on { color: var(--teal); border-bottom-color: var(--teal); }
+/* Reiter der Akte (Bauteil .vg-reiter der Basis) und Unterzeile der Seite (nav.unter-reiter der Basis) */
+.pe-reiter { margin: 14px 0 16px; }
 
 /* Kennzahlen */
 .pe-werte { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 8px 0 4px; }
