@@ -322,6 +322,20 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
 - Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen elf Modulen außer Beispiel: QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
 
+### Beim Abmelden melden: Feld `abmelden` (ab Basis 0.22.0-beta.267)
+
+Ein Modul, das beim Abmelden der Person etwas zurücknehmen muss (Telefon: eigenes Telefon von der Warteschlange abmelden), darf neben `hinweise`
+das Feld `abmelden` liefern:
+
+```json
+{"hinweise": [], "abmelden": {"ziel": "/telefon/warteschlange-ab", "marke": "<64 Hex-Zeichen>"}}
+```
+
+- `ziel` muss im Pfad des meldenden Moduls liegen, `marke` ist ein nur in dieser Sitzung gültiger Wert (z. B. HMAC über die CSRF-Marke).
+- Die Basis merkt beides je Browser-Tab und ruft `ziel` einmal mit `POST` und dem Kopf `X-Praxisherz-Abmelden: <marke>` auf, bevor sie abmeldet
+  („Abmelden“, „Benutzer wechseln“, „Gehen stempeln und abmelden“). Sie wartet höchstens zwei Sekunden und meldet danach in jedem Fall ab.
+- Das Modul prüft Marke und Recht selbst und darf nichts voraussetzen: Wird der Browser einfach geschlossen, kommt kein Aufruf.
+
 ### Stand der Zeiterfassung: Feld `stempel` (ab Basis 0.22.0-beta.128)
 
 Ein Modul, in dem die angemeldete Person ihre Arbeitszeit stempelt (Personal), darf neben `hinweise` das Feld `stempel` liefern:
@@ -497,9 +511,9 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
 - Im Browser (Seiten im Rahmen, `core.js`): `Praxisherz.symbol(name, klasse)` und `Praxisherz.t2medMarke(titel)` liefern fertige Elemente. Eingebettete Seiten ohne `core.js` nutzen `/assets/symbole.svg#<name>`.
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
-- `KienzleModul::wann(int $zeit, bool $uhr = true, ?int $jetzt = null): string` (Basis ab 0.22.0-beta.267) schreibt eine Zeit so, wie Listen sie überall zeigen: „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem anderen Jahr „03.12.2025 14:30“; `$uhr = false` lässt die Uhrzeit weg. Module, die mit einer älteren Basis laufen müssen, halten in einer eigenen Hilfsfunktion dasselbe Format.
+- `KienzleModul::wann(int $zeit, bool $uhr = true, ?int $jetzt = null): string` (Basis ab 0.22.0-beta.268) schreibt eine Zeit so, wie Listen sie überall zeigen: „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem anderen Jahr „03.12.2025 14:30“; `$uhr = false` lässt die Uhrzeit weg. Module, die mit einer älteren Basis laufen müssen, halten in einer eigenen Hilfsfunktion dasselbe Format.
 - `KienzleModul::leer(string $symbol, string $text, string $knopf = ''): string` liefert den Leerzustand einer Liste (`p.muted.leerstand` mit Symbol).
-- Bauteil `nav.unter-reiter` (Basis ab 0.22.0-beta.267): zweite Reiterzeile unter dem Seitenkopf mit `<a>`-Pillen, aktuelle mit `aria-current="page"`, Zähler als `<span class="n">`; Regeln in `docs/MODUL-GESTALTUNG.md`.
+- Bauteil `nav.unter-reiter` (Basis ab 0.22.0-beta.268): zweite Reiterzeile unter dem Seitenkopf mit `<a>`-Pillen, aktuelle mit `aria-current="page"`, Zähler als `<span class="n">`; Regeln in `docs/MODUL-GESTALTUNG.md`.
 
 ## Feste Dateien der Module (core_api 6, Basis ab 0.22.0-beta.263)
 

@@ -1,8 +1,21 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.93
+## 0.1.0-beta.94
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeitraum der Statistik als `nav.unter-reiter` der Basis (eigene `tf-reiter`-Stile entfallen); Zeiten in Listen „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“ wie in allen Modulen (`kurzzeit`); Meldungen `p.notice`/`p.error` wie die Basis (`p.ok`/`p.fehler` entfallen); Hinweise aus Skripten: Fehler bleiben stehen (`role="alert"`); Rückfragen: „Offene Gespräche beenden“ als `data-frage` (kein Löschen), Wartemusik mit kurzer Frage und Erklärung im `title`; Platzhalter der Suchfelder nach dem Muster „… suchen“. Nicht auf der VM.
+
+## 0.1.0-beta.93
+
+- **Abmeldung von der Warteschlange bleibt (Auftrag des Nutzers 11.12.2026):** Wer sein Telefon mit der Taste oder im Browser abmeldet, bleibt
+  abgemeldet – auch nach einem Neustart der Telefonanlage und nach einem Wechsel der Rufgruppe. Der Dienst der Anrufstatistik merkt die
+  abgemeldeten Telefone (nur die Nebenstellen, Datei `warteschlange-ab.json`) und meldet sie wieder ab, sobald die Anlage sie anmeldet; sein
+  Zugang zur Anlage darf dafür die Warteschlange schalten, sonst weiter nichts.
+- **Beim Abmelden am PC (Einstellung, Vorgabe aus):** Einstellungen → Kanäle und Warteschlange → „Telefon des Arbeitsplatzes von der
+  Warteschlange abmelden“. Bei „Abmelden“, „Benutzer wechseln“ und „Gehen stempeln und abmelden“ klingelt das Telefon der Person bei Anrufen
+  von außen nicht mehr. Meldet sich an dem Telefon wieder jemand mit dem Recht an, ist es von selbst wieder angemeldet (nicht, wenn es von Hand
+  abgemeldet wurde). Stempeln im Modul Personal oder am Terminal meldet das Telefon nicht ab. Braucht Basis 0.22.0-beta.267.
+- Geprüft mit Tests und echtem Asterisk 20 (merken, wieder abmelden, Lampe). Nicht mit echtem Telefon, der Ablauf beim Abmelden nicht im Browser,
+  nicht auf der VM.
 
 ## 0.1.0-beta.92
 

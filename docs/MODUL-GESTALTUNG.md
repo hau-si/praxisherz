@@ -44,7 +44,7 @@ Gemeinsame Regeln für die Oberfläche aller Module Praxisherz. Sie gelten zusä
   und Rechte nicht auseinanderlaufen (Beispiele: `Ansicht::SEITEN` in Fax und Telefon, `Kopf::knoepfe` in der Kasse).
 
 - **Protokolle** stehen nicht unten auf der Seite, sondern in einem eigenen Reiter „Protokoll“ rechts oben (`?ansicht=protokoll`).
-- **Zweite Reiterzeile (seit Basis 0.22.0-beta.267):** Unterseiten einer Seite (Fax: Eingang | Sendeprotokoll; Telefon: Anrufe | Statistik;
+- **Zweite Reiterzeile (seit Basis 0.22.0-beta.268):** Unterseiten einer Seite (Fax: Eingang | Sendeprotokoll; Telefon: Anrufe | Statistik;
   Aufgaben: Bestellung | Vorrat | Gerätebuch; Personal: Reiter einer Akte) immer als `<nav class="unter-reiter" aria-label="…">` mit
   `<a>`-Pillen direkt unter dem Seitenkopf, aktuelle mit `aria-current="page"`, Zähler als `<span class="n">`. Unterbereiche **innerhalb
   einer Karte oder Spalte** (Zeitraum, Fassungen, Filter) als `nav.vg-reiter` mit `a.vg-tab` (Bauteil der Vorgangsspalte, aktiv = `on`
@@ -118,14 +118,14 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
   Liegen die Bereiche auf mehreren Seiten (Telefon), baut das Modul dieselbe Leiste selbst: `<div class="einst-an"><nav class="einst-nav">` mit Zwischenüberschriften `<small class="einst-gruppe">` und Links `<a class="an"><i class="einst-pkt rot|gelb|grau"></i>Titel</a>`, daneben `<div class="einst-inhalt">` mit genau einem Bereich (`?b=<id>`).
 - **Zähler:** `.zaehler` bzw. `.badge` (rot = jetzt handeln), `.zaehler.leise` (grau = zur Kenntnis). Keine eigenen Zähler-Stile im Modul.
 - **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler) – in Basis und allen Modulen dieselben
-  Klassen (die älteren `p.ok`/`p.fehler` gibt es seit Basis 0.22.0-beta.267 nicht mehr); aus Skripten `Praxisherz.meldung(text, ok, bei)`,
+  Klassen (die älteren `p.ok`/`p.fehler` gibt es seit Basis 0.22.0-beta.268 nicht mehr); aus Skripten `Praxisherz.meldung(text, ok, bei)`,
   ein eigener Kasten im Modul trägt dieselben Klassen `notice`/`error`. Fehler bleiben stehen, Erfolgsmeldungen dürfen verschwinden.
 - **Suchfelder:** `<input type="search">` mit Platzhalter nach dem Muster „Name oder Nummer suchen“ (was gesucht wird + „suchen“), ohne
   Doppelpunkt-Form („Suchen: …“); bei Sofortsuche im Browser kein Knopf „Suchen“ daneben. Parameter neuer Suchfelder: `suche`
   (Kasse, Signatur, Fax, Telefon-Anliegen, Aufgaben; Sono, QM und Telefonbuch haben historisch `q`).
 - **Leerzustände:** `<p class="muted leerstand">` bzw. `KienzleModul::leer(symbol, text, knopf)` für leere Listen, nie ein nackter grauer Satz.
 - **Zeitangaben in Listen:** „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem anderen Jahr „03.12.2025 14:30“ – `KienzleModul::wann($zeit)`
-  (Basis ab 0.22.0-beta.267; Module mit eigener Hilfsfunktion halten dasselbe Format).
+  (Basis ab 0.22.0-beta.268; Module mit eigener Hilfsfunktion halten dasselbe Format).
 - **Ladezustand:** POST-Formulare bekommen ihn von selbst; eigene Abfragen setzen `aria-busy="true"` am Knopf.
 - **Geld-Rückfragen (Kasse):** Aufklappfeld unter der Zeile mit Patient, Betrag, Folge (`window.ksRueckfrage`).
 

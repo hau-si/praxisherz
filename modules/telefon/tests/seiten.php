@@ -330,6 +330,23 @@ check(str_contains(aufruf($dir, '/telefon/anrufe/stand?ziel=start', 'anrufe'), '
 check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge,anrufe', 'benutzer', ['aktion' => 'warteschlange', 'kienzle-csrf' => $csrf, 'an' => '0']), 'Dafür fehlt das Recht'), 'Warteschlange an/ab nur mit Recht');
 check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge,warteschlange', 'benutzer', ['aktion' => 'warteschlange', 'kienzle-csrf' => $csrf, 'an' => '0']), 'Mein Telefon'), 'Warteschlange an/ab braucht das eigene Telefon');
 check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge,warteschlange'), 'Mein Telefon auswählen'), 'Mit Recht „warteschlange“ lässt sich das Telefon wählen');
+// Beim Abmelden am PC: Einstellung nur Admin; die Hinweise nennen der Basis das Ziel nur mit Recht, Einstellung und eigenem Telefon
+check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge,warteschlange'), '"abmelden"'), 'Ohne Einstellung kein Ziel fürs Abmelden');
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=kanaele', 'nebenstellen', 'benutzer', ['aktion' => 'ws-abmelden', 'kienzle-csrf' => $csrf, 'abmelden' => '1']), 'nur Admins'), 'Abmelden am PC einstellen nur Admin');
+$o = aufruf($dir, '/telefon/einstellungen?b=kanaele', '', 'admin', ['aktion' => 'ws-abmelden', 'kienzle-csrf' => $csrf, 'abmelden' => '1']);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'name="abmelden" value="1" checked'), 'Abmelden am PC eingeschaltet');
+check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge,warteschlange'), '"abmelden"'), 'Ohne eigenes Telefon kein Ziel fürs Abmelden');
+aufruf($dir, '/telefon/', 'vorgaenge,warteschlange', 'benutzer', ['aktion' => 'mein-telefon', 'kienzle-csrf' => $csrf, 'nummer' => '201']);
+$o = aufruf($dir, '/telefon/hinweise', 'vorgaenge,warteschlange');
+check(str_contains($o, '"abmelden":{"ziel":"/telefon/warteschlange-ab","marke":"' . hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf) . '"}'), 'Hinweise nennen das Ziel fürs Abmelden');
+check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge'), '"abmelden"'), 'Ohne Recht kein Ziel fürs Abmelden');
+check(str_contains(aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge,warteschlange'), '#CODE=405'), 'Abmelden-Aufruf nur POST');
+check(str_contains(aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge,warteschlange', 'benutzer', ['x' => '1']), '#CODE=403'), 'Abmelden-Aufruf nur mit Marke');
+check(str_contains(aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge', 'benutzer', ['x' => '1'], 0, ['HTTP_X_PRAXISHERZ_ABMELDEN' => hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf)]), '#CODE=403'), 'Abmelden-Aufruf nur mit Recht');
+$o = aufruf($dir, '/telefon/warteschlange-ab', 'vorgaenge,warteschlange', 'benutzer', ['x' => '1'], 0, ['HTTP_X_PRAXISHERZ_ABMELDEN' => hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf)]);
+check(str_contains($o, '{"ok":true,"telefon":""}'), 'Abmelden-Aufruf ohne erreichbare Anlage scheitert still');
+aufruf($dir, '/telefon/', 'vorgaenge,warteschlange', 'benutzer', ['aktion' => 'mein-telefon', 'kienzle-csrf' => $csrf, 'nummer' => '']);
+aufruf($dir, '/telefon/einstellungen?b=kanaele', '', 'admin', ['aktion' => 'ws-abmelden', 'kienzle-csrf' => $csrf]);
 // Anrufe: Live-Übersicht und Wählen (ohne laufende Anlage).
 check(str_contains(aufruf($dir, '/telefon/anrufe', 'vorgaenge'), '#CODE=403'), 'Anrufe ohne Recht');
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,waehlen');
