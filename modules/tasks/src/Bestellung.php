@@ -175,6 +175,16 @@ final class Bestellung {
         return (int)$p->lastInsertId();
     }
 
+    /** Gemerkte Wahl „Etikett 2× drucken“ beim Anlegen eines Artikels, je Person (Einstellung `etikett_doppelt:<login>`). */
+    public static function etikettDoppelt(string $login): bool {
+        return $login !== '' && Aufgaben::einstellung('etikett_doppelt:' . $login) === '1';
+    }
+
+    public static function etikettDoppeltMerken(string $login, bool $an): void {
+        if ($login === '' || strlen($login) > 64) return;
+        Speicher::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute(['etikett_doppelt:' . $login, $an ? '1' : '0']);
+    }
+
     /** Artikel aus der Liste nehmen; eine offene Meldung dazu fällt weg, Bestelltes bleibt im Verlauf. */
     public static function artikelLoeschen(int $id): void {
         $p = Speicher::pdo();
