@@ -1,5 +1,10 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.35
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Knopf „Meine Zeit“ mit Haus-Symbol; höchstens fünf Knöpfe: Wer das Recht „Team“ hat, findet das
+  Stempel-Terminal unter Einstellungen → Zeiterfassung (Konten nur mit Terminal-Recht sehen den Knopf weiter). Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.34
 
 - **Gestempelt und gewertet (Wahl des Nutzers 10.12.2026: Entwurf C, Überstunden freigeben, ohne Kernzeit):** Die Monatsliste (Meine Zeit und Akte → Zeiten)

@@ -1,8 +1,15 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.80
+
+- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.256 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.79
 
-- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.255 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Patientenkarte mit Herz und Personensymbol aus den Symbolen der Basis (vorher eigene
+  Zeichnung), „Entfernen“ ist eine Mülltonne (`KienzleModul::patientWeg`, core_api 5). „Einstellungen“ im Seitenkopf mit Zahnrad **und** Text; Seite
+  durchgehend 1400 px breit (alte Regeln mit 940/1180 px entfernt). Akte per Klick auf die Karte gibt es in Signatur noch nicht (der Startcode kennt die
+  Patientennummer nicht). Braucht Basis 0.22.0-beta.255. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
 
 ## 0.1.0-beta.78
 

@@ -962,6 +962,22 @@
     feld('payment-description').textContent = text;
     if (zeichen === 'ueberweisung') feld('status-symbol').replaceChildren(symbol(zeichen, 'ico gross'));
     else feld('status-symbol').textContent = zeichen;
+    autoDokument(z);
+  }
+
+  /**
+   * Einstellung „Nach der Bezahlung automatisch in T2med eintragen“ (fhir.auto_document): sobald die Zahlung erfolgreich ist, schreibt die
+   * Kasse den Eintrag selbst – wie ein Klick auf „Dokumentation in der Akte“. Je Zahlung nur ein Versuch; ungeklärte Schreibversuche und
+   * Fehler bleiben beim Knopf (dort mit Rückfrage), damit nichts doppelt in der Akte steht.
+   */
+  function autoDokument(z) {
+    const st = Z.stand;
+    if (!st.auto_dokument || !z || z.payment_status !== 'successful' || z.doc_status === 'written' || z.doc_status === 'unknown' || z.doc_status === 'writing') return;
+    if ((st.manual || st.ohne_akte) && !st.akte_ohne_aufruf) return;
+    Z.autoVersucht = Z.autoVersucht || new Set();
+    if (Z.autoVersucht.has(z.id) || feld('document').hidden) return;
+    Z.autoVersucht.add(z.id);
+    setTimeout(() => { if (!feld('document').hidden && Z.stand.payment?.id === z.id) feld('document').click(); }, 0);
   }
 
   function ueberweisungZeigen(z) {

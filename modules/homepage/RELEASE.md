@@ -1,5 +1,11 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.33
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Im Seitenkopf nur noch ein Hauptknopf (der doppelte „+ Neue Mitteilung“ steht nur noch in der
+  Seite), „Einrichtung“ heißt wie in allen Modulen „Einstellungen“ (Adresse `/homepage/einrichtung` bleibt), „Mitteilungen“ mit Haus-Symbol. Das
+  WordPress-Plugin ist unverändert (nennt in WordPress noch „Homepage → Einrichtung“). Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.32
 
 - **Mitteilungen als Google-Beiträge** (Wunsch des Nutzers, Entwurf C): Homepage → Einrichtung → Google-Beiträge schaltet ein, welche aktiven

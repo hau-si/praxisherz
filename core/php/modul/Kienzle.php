@@ -35,6 +35,21 @@ final class KienzleModul {
         return \Kienzle\Core\Symbole::t2medMarke($titel);
     }
 
+    /**
+     * Patientenkarte der Basis (core_api 5, Basis ab 0.22.0-beta.255): oben über der Arbeitsfläche, bei Patienten aus T2med rot mit großem Herz.
+     * $p: name, info, t2med, etikett, nummer, modul, csrf, id, klasse (Beschreibung in Symbole::patientKarte und docs/MODUL-GESTALTUNG.md).
+     */
+    public static function patientKarte(array $p, string $knoepfe = ''): string {
+        require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::patientKarte($p, $knoepfe);
+    }
+
+    /** Knopf „Patient entfernen“ (Mülltonne) für die Patientenkarte (core_api 5). */
+    public static function patientWeg(string $titel = 'Patient entfernen', string $attr = '', string $typ = 'button'): string {
+        require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::patientWeg($titel, $attr, $typ);
+    }
+
     /** Einheitlicher Leerzustand einer Liste: Symbol, ein Satz, auf Wunsch ein Knopf (fertiges HTML; core_api 3). */
     public static function leer(string $symbol, string $text, string $knopf = ''): string {
         require_once dirname(__DIR__) . '/Symbole.php';

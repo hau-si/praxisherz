@@ -179,6 +179,39 @@ final class Symbole {
         return '<span class="tag t2med" title="' . htmlspecialchars($titel, ENT_QUOTES) . '">' . self::svg('herz-voll') . 'T2med</span>';
     }
 
+    /**
+     * Patientenkarte (Entwurf B3, docs/MODUL-GESTALTUNG.md) in allen Modulen gleich, oben über der Arbeitsfläche. $p: name, info (Zeile unter dem
+     * Namen), t2med (true = Patient per FHIR aus T2med: rotes Feld mit großem Herz), etikett (Text des neutralen Feldes, Vorgabe „Patient“),
+     * nummer (Patientennummer aus T2med; mit modul und csrf öffnet ein Klick auf Herz oder Name die Akte über /arbeitsplatz/akte), id, klasse.
+     * $knoepfe: fertiges HTML rechts (Entfernen mit patientWeg()).
+     */
+    public static function patientKarte(array $p, string $knoepfe = ''): string {
+        $h = static fn($s): string => htmlspecialchars((string)$s, ENT_QUOTES);
+        $t2 = ($p['t2med'] ?? false) === true;
+        $nr = ltrim(trim((string)($p['nummer'] ?? '')), '0');
+        $modul = (string)($p['modul'] ?? '');
+        $csrf = (string)($p['csrf'] ?? '');
+        $akte = $t2 && preg_match('/^[1-9][0-9]{0,11}$/D', $nr) && preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul) && $csrf !== '';
+        $klasse = trim('patient-karte' . ($akte ? ' mit-akte' : '') . ' ' . (string)($p['klasse'] ?? ''));
+        $o = '<section class="' . $h($klasse) . '"' . (($p['id'] ?? '') !== '' ? ' id="' . $h($p['id']) . '"' : '')
+            . ($akte ? ' data-pk-nummer="' . $h($nr) . '" data-pk-modul="' . $h($modul) . '" data-pk-csrf="' . $h($csrf) . '"' : '')
+            . ' aria-label="Patient">';
+        $inhalt = $t2 ? self::svg('herz-voll', 'ico pk-herz') . '<span>T2med</span>' : self::svg('person', 'ico pk-person') . '<span>' . $h($p['etikett'] ?? 'Patient') . '</span>';
+        $o .= $akte ? '<button type="button" class="pk-marke pk-akte" title="Patientenakte in T2med öffnen">' . $inhalt . '</button>'
+            : '<div class="pk-marke' . ($t2 ? '' : ' neutral') . '"' . ($t2 ? ' title="Patient aus T2med übergeben"' : '') . '>' . $inhalt . '</div>';
+        $name = '<strong>' . $h($p['name'] ?? '') . '</strong>';
+        $o .= '<div class="pk-text">' . ($akte ? '<button type="button" class="pk-name pk-akte" title="Patientenakte in T2med öffnen">' . $name . '</button>' : $name)
+            . '<span class="pk-info">' . $h($p['info'] ?? '') . '</span></div>';
+        return $o . ($knoepfe !== '' ? '<div class="pk-knoepfe">' . $knoepfe . '</div>' : '') . '</section>';
+    }
+
+    /** Knopf „Patient entfernen“ der Patientenkarte: Mülltonne mit Titel. $attr = weitere Attribute (fertiges HTML), $typ = button oder submit. */
+    public static function patientWeg(string $titel = 'Patient entfernen', string $attr = '', string $typ = 'button'): string {
+        $t = htmlspecialchars($titel, ENT_QUOTES);
+        return '<button type="' . ($typ === 'submit' ? 'submit' : 'button') . '" class="pk-knopf pk-weg pk-symbol" title="' . $t . '" aria-label="' . $t . '"'
+            . ($attr !== '' ? ' ' . $attr : '') . '>' . self::svg('loeschen') . '</button>';
+    }
+
     /** Alle Symbole als eine SVG-Datei mit <symbol id="…"> (core/public/assets/symbole.svg) – für Skripte: <svg class="ico"><use href="/assets/symbole.svg#name"/></svg>. */
     public static function sammlung(): string {
         $o = '<svg xmlns="http://www.w3.org/2000/svg">' . "\n";

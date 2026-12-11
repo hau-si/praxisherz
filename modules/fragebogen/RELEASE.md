@@ -1,8 +1,18 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.54
+
+- Hinweis „Die Bewertung ist seit … nachquantensicher verschlüsselt … Aushang und QR-Codes bitte neu drucken“ unter Bewertung entfernt, ebenso die Einträge dazu unter „Neu in Praxisherz“ (Wunsch des Nutzers: noch nicht im Betrieb, es gibt keine alten Aushänge). `Bewertung::umgestellt` und `bw_umgestellt` entfallen; liegende Bewertungen mit dem alten Schlüssel bleiben lesbar.
+- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.256 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.53
 
-- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.255 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Ein Patient aus T2med steht oben in der Patientenkarte der Basis – rotes Feld mit großem
+  Herz und „T2med“, Name groß, Geburtsdatum und Patientennummer, Mülltonne zum Entfernen; ein Klick auf Herz oder Name öffnet die Akte in T2med
+  (`KienzleModul::patientKarte`/`Praxisherz.patientKarte`, core_api 5). Vorher war die Karte grau mit „Patient“ und ohne Herz. Auf der Seite Scores
+  steht der Patient aus T2med jetzt ebenfalls in dieser Karte oben über der Seite (links bleibt nur die Wahl des Geschlechts, wenn es fehlt). Der Startcode
+  merkt die Patientennummer mit. Seitenkopf: „Fragebogen“ statt „Anwendungen“ über der Überschrift, Startseite heißt „Einladungen“, Knopf „Start“ mit
+  Haus-Symbol. Braucht Basis 0.22.0-beta.255. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
 
 ## 0.1.0-beta.52
 

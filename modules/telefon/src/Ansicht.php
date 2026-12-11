@@ -40,7 +40,9 @@ final class Ansicht {
     public static bool $antworttexte = false;
 
     /** Knöpfe im Seitenkopf (Entwurf A, 29.11.2026): Tägliches vorn, alles zum Einrichten hinter „Einstellungen“. */
-    public const SEITEN = ['/' => 'Start', '/sms' => 'SMS', '/anrufe' => 'Anrufe', '/telefonbuch' => 'Telefonbuch', '/statistik' => 'Statistik', '/einstellungen' => 'Einstellungen'];
+    public const SEITEN = ['/' => 'Start', '/sms' => 'SMS', '/anrufe' => 'Anrufe', '/telefonbuch' => 'Telefonbuch', '/einstellungen' => 'Einstellungen'];
+    /** Unterseiten hinter „Anrufe“ (Reiter unter dem Seitenkopf; höchstens fünf Knöpfe in der Leiste). */
+    public const ANRUFE = ['/anrufe' => 'Anrufe', '/statistik' => 'Statistik'];
     /** Unterseiten hinter „Einstellungen“ (Reiter unter dem Seitenkopf). */
     public const EINRICHTUNG = ['/einstellungen' => 'Einstellungen', '/anlage' => 'Zustand der Anlage', '/rufgruppen' => 'Rufgruppen', '/sprachmenue' => 'Sprachablauf',
         '/antworttexte' => 'Antworttexte'];
@@ -112,14 +114,23 @@ final class Ansicht {
         $gruppe = isset(self::EINRICHTUNG[$route]);
         $links = '';
         foreach (self::SEITEN as $r => $titel) {
-            $ziel = $r === '/einstellungen' ? ($gruppe ? $route : self::einrichtungZiel()) : $r;
+            $ziel = match ($r) {
+                '/einstellungen' => $gruppe ? $route : self::einrichtungZiel(),
+                '/anrufe' => isset(self::ANRUFE[$route]) ? $route : (self::sichtbar('/anrufe') ? '/anrufe' : (self::sichtbar('/statistik') ? '/statistik' : null)),
+                default => $r,
+            };
             if ($ziel === null || (!self::sichtbar($ziel) && $ziel !== $route)) continue;
-            $aktuell = $r === '/einstellungen' ? $gruppe : ($r === $route || ($r === '/' && $route === '/vorgaenge'));
+            $aktuell = $r === '/einstellungen' ? $gruppe : ($r === $route || ($r === '/' && $route === '/vorgaenge') || ($r === '/anrufe' && isset(self::ANRUFE[$route])));
             $zahl = $r === '/' && self::$vorgaenge ? '<span class="zaehler">' . self::$vorgaenge . '</span>' : '';
             $links .= '<a class="button ' . ($aktuell ? 'primary' : 'secondary') . ' mit-icon" href="' . $b . $ziel . '"' . ($aktuell ? ' aria-current="page"' : '') . '>'
                 . self::symbol($r) . tf_h($titel) . $zahl . '</a>';
         }
         $unter = '';
+        if (isset(self::ANRUFE[$route]) && self::sichtbar('/anrufe') && self::sichtbar('/statistik')) {
+            $unter = '<nav class="tf-reiter tf-unter" aria-label="Anrufe">';
+            foreach (self::ANRUFE as $r => $text) $unter .= '<a href="' . $b . $r . '"' . ($r === $route ? ' aria-current="page"' : '') . '>' . tf_h($text) . '</a>';
+            $unter .= '</nav>';
+        }
         return '<header class="seitenkopf"><div><p class="eyebrow">Telefon</p><h1>' . tf_h($ueberschrift ?? self::TITEL[$route] ?? 'Telefon') . '</h1></div>'
             . '<nav class="start-tools" aria-label="Telefon">' . $links . '</nav>' . self::suchfeld() . '</header>' . $unter
             . '<div id="tf-laden" class="tf-laden" hidden role="status"></div>';
@@ -854,14 +865,17 @@ final class Ansicht {
         $b = $h(tf_basis());
         $p = is_array($c['patient'] ?? null) ? $c['patient'] : null;
         $csrf = '<input type="hidden" name="kienzle-csrf" value="' . $h((string)$c['csrf']) . '">';
-        $o = '<div class="tf">' . self::kopfzeile('/sms') . self::meldungen($meldung, $fehler) . '<div class="tf-sms-seite"><div>';
+        $o = '<div class="tf">' . self::kopfzeile('/sms') . self::meldungen($meldung, $fehler);
         if ($p !== null) {
+            // Patientenkarte der Basis oben über der Seite (rot mit Herz „T2med“, Klick öffnet die Akte); Mülltonne = diesen Patienten vergessen
             tf_modul();
             $geb = (string)$p['geburt'] !== '' ? date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
-            $o .= '<section class="card tf-sms-patient"><h2>' . $h(trim($p['vorname'] . ' ' . $p['nachname'])) . ' ' . \KienzleModul::t2medMarke('Patient aus T2med aufgerufen') . '</h2>'
-                . '<p class="muted">' . ($geb !== '' ? 'geb. ' . $h($geb) : '') . ((string)$p['nummer'] !== '' ? ($geb !== '' ? ' · ' : '') . 'Patientennummer ' . $h((string)$p['nummer']) : '') . '</p>'
-                . '<form method="post" action="' . $b . '/sms">' . $csrf . '<input type="hidden" name="aktion" value="sms-vergessen"><button class="small secondary" type="submit">Anderer Patient (diesen vergessen)</button></form></section>';
-        } else {
+            $o .= \KienzleModul::patientKarte(['name' => trim($p['vorname'] . ' ' . $p['nachname']), 't2med' => true, 'nummer' => (string)$p['nummer'], 'modul' => 'telefon',
+                'csrf' => (string)$c['csrf'], 'klasse' => 'tf-sms-pk', 'info' => implode(' · ', array_filter([$geb !== '' ? 'geb. ' . $geb : '', (string)$p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']))],
+                '<form method="post" action="' . $b . '/sms">' . $csrf . '<input type="hidden" name="aktion" value="sms-vergessen">' . \KienzleModul::patientWeg('Patient vergessen', '', 'submit') . '</form>');
+        }
+        $o .= '<div class="tf-sms-seite"><div>';
+        if ($p === null) {
             $o .= '<section class="card tf-sms-patient"><h2>Kein Patient aufgerufen</h2><p>Öffnen Sie in T2med die Akte des Patienten und klicken Sie in der Funktionsleiste auf <strong>SMS an Patienten</strong>. '
                 . 'Der Patient erscheint dann hier mit seinen Handynummern.</p><p class="muted small">Die Aufrufadresse für T2med steht unter Einrichtung → T2med → Drittanbieter-Anbindung. Ohne Aufruf können Sie rechts eine Nummer von Hand eintragen.</p></section>';
         }
@@ -1253,12 +1267,18 @@ final class Ansicht {
                 . '<b>„Akteneintrag aus Telefon“</b> klicken. Den Knopf richtet ein Admin unter Einrichtung → T2med ein.</p></section>';
         }
         $wer = trim($p['vorname'] . ' ' . $p['nachname']) . ($p['geburt'] !== '' ? ', geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '');
-        if (!Akte::passt($v, $p)) {
+        // Patientenkarte der Basis: der in T2med geöffnete Patient (rot mit Herz, Klick öffnet die Akte), Mülltonne = vergessen
+        tf_modul();
+        $passt = Akte::passt($v, $p);
+        $o .= \KienzleModul::patientKarte(['name' => trim($p['vorname'] . ' ' . $p['nachname']), 't2med' => true, 'nummer' => (string)($p['nummer'] ?? ''), 'modul' => 'telefon',
+            'csrf' => self::$csrf, 'info' => implode(' · ', array_filter([$p['geburt'] !== '' ? 'geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '',
+            $passt ? 'passt zu diesem Anliegen' : 'passt nicht zu diesem Anliegen']))],
+            $formular('akte-vergessen', \KienzleModul::patientWeg('Patient aus T2med vergessen', '', 'submit'), 'tf-inline'));
+        if (!$passt) {
             return $o . '<p class="tf-akte-warnung">' . self::tag('warn', 'anderer Patient') . ' In T2med ist <b>' . $h($wer) . '</b> geöffnet – das passt nicht zu diesem Anliegen. '
-                . 'Bitte die richtige Akte öffnen und in T2med erneut „Akteneintrag aus Telefon“ klicken.</p>'
-                . $formular('akte-vergessen', '<button type="submit" class="link">Patienten aus T2med vergessen</button>', 'tf-inline') . '</section>';
+                . 'Bitte die richtige Akte öffnen und in T2med erneut „Akteneintrag aus Telefon“ klicken.</p></section>';
         }
-        return $o . '<p>' . \KienzleModul::t2medMarke('In T2med geöffnet') . ' ' . self::tag('ok', 'passt') . ' <b>' . $h($wer) . '</b></p>'
+        return $o
             . $formular('vorgang-akte', $text . '<button class="primary mit-icon" type="submit">' . self::sym('dokument') . 'In die Akte schreiben</button>', 'tf-form tf-breit') . '</section>';
     }
 

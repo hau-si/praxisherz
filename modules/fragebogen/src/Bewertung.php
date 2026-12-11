@@ -88,13 +88,7 @@ final class Bewertung {
         if ($s !== '' && Speicher::wert('bw_geheim') !== '' && (strlen((string)base64_decode($s, true)) === 1220 || !$hybrid)) return $s;
         [$oeffentlich, $geheim] = Einladungen::schluesselPaar(self::BK_HYBRID);
         if ($s !== '' && strlen((string)base64_decode($oeffentlich, true)) !== 1220) return $s;      // ML-KEM ging gerade doch nicht: alter bleibt
-        if ($s !== '') {
-            Speicher::setzen('bw_geheim_alt', Speicher::wert('bw_geheim'));
-            // Hinweis „Aushang neu drucken“ nur, wenn der alte Schlüssel schon länger galt (bei einer frischen Einrichtung entsteht der erste
-            // Schlüssel vor dem ersten Abgleich mit P-256 und wird gleich danach ersetzt; gedruckt war da noch nichts).
-            $seit = (int)Speicher::wert('bw_seit');
-            if ($seit === 0 || time() - $seit > 86400) Speicher::setzen('bw_umgestellt', (string)time());
-        }
+        if ($s !== '') Speicher::setzen('bw_geheim_alt', Speicher::wert('bw_geheim'));     // liegende Bewertungen bleiben lesbar
         Speicher::setzen('bw_geheim', $k->verschluesseln($geheim, 'bewertung'));
         Speicher::setzen('bw_schluessel', $oeffentlich);
         Speicher::setzen('bw_seit', (string)time());
@@ -103,9 +97,6 @@ final class Bewertung {
 
     /** Ab dieser Version nimmt der Briefkasten hybrid verschlüsselte Bewertungen an (Einladungen schon ab Einladungen::BK_HYBRID). */
     public const BK_HYBRID = '0.1.0-beta.12';
-
-    /** Seit der Umstellung auf das Hybridverfahren (Unix-Zeit), 0 = nie umgestellt: Aushang und QR-Codes neu drucken. */
-    public static function umgestellt(): int { return (int)Speicher::wert('bw_umgestellt'); }
 
     /** Link für QR-Code und Aushang; '' ohne Briefkasten. */
     /** Woher eine Bewertung kam (steht verschlüsselt im Paket). Kürzel = Anhang am Link hinter dem Abdruck. */

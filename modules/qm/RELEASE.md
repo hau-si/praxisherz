@@ -1,5 +1,10 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.20
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Lesemappe mit runden Knöpfen (Lesen, Prüfen und vidieren, Öffnen) statt großer Textknöpfe;
+  Knopf „Meine Lesemappe“ mit Haus-Symbol. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.19
 
 - **Vidieren gibt nur noch die Fassung frei, die Sie vor sich hatten.** Wurde der Entwurf inzwischen geändert, bittet die Seite, die neue Fassung zu lesen.

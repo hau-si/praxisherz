@@ -1,8 +1,17 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.117
+
+- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.256 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 2.3.4-beta.116
 
-- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.255 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+- **Nach der Bezahlung automatisch in T2med eintragen (Wunsch des Nutzers 11.12.2026):** neue Einstellung unter Einstellungen → Zahlung & T2med →
+  T2med-Anbindung (`fhir.auto_document`, Vorgabe aus). Ist sie an, schreibt die Kasse die Zahlung sofort nach dem Erfolg (Karte, bar, bestätigte
+  Überweisung) in die Akte – ohne Klick auf „Dokumentation in der Akte“ (`app.js` `autoDokument`, je Zahlung ein Versuch; Zustand `auto_dokument`). Bei einem
+  Fehler bleibt der Knopf mit Hinweis stehen; ein ungeklärter Schreibversuch wird nie von selbst wiederholt (sonst stünde der Eintrag doppelt in der Akte).
+  Gilt auch für gedruckte Rechnungen mit „Zahlung ohne Aufruf aus der Akte eintragen“, nicht für freie Eingaben ohne Akte. Seitenbreite 1400 px auch im
+  Grundgerüst (vorher 1240 px, überschrieben). Nicht mit echtem T2med, SumUp oder auf der VM geprüft.
 
 ## 2.3.4-beta.115
 
