@@ -191,6 +191,10 @@ step 'Arbeitsplatz-Starter (core/client/starter)'
 if command -v go >/dev/null; then (cd core/client/starter && go vet ./... && go test ./...); else echo 'go nicht installiert – Starter-Tests übersprungen.'; fi
 for h in core/client/install-linux.sh core/client/install-macos.command; do bash -n "$h"; done
 
+step 'Browser: Kassieren, Anliegen erledigen, Fragebogen schicken'
+# Echter Browser (Chromium über Playwright für Python) gegen die Vorschau mit erfundenen Daten; ohne Playwright oder Browser übersprungen.
+if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
+
 step 'module.toml: alle Module im Repository'
 core/bin/kienzle-modul-pruefen --alle modules
 
