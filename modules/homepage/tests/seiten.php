@@ -59,7 +59,7 @@ $o = aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', $neu);
 $m = db($dir)->query('SELECT * FROM mitteilungen')->fetch();
 check(str_contains(ort($o), 'ok=angelegt') && str_ends_with(ort($o), '#m' . $m['id']) && (int)$m['aktiv'] === 1 && $m['praxen'] === '[]', 'angelegt');
 $o = aufruf($dir, '/homepage/?ok=angelegt', 'mitteilungen');
-check(str_contains($o, 'Mitteilung angelegt.') && str_contains($o, 'Jetzt auf der Homepage') && str_contains($o, 'hp-schalter an') && str_contains($o, 'Urlaubsvertretung'), 'Zeile mit Schalter');
+check(str_contains($o, 'Mitteilung angelegt.') && str_contains($o, 'Jetzt auf der Homepage') && str_contains($o, 'class="schalter an"') && str_contains($o, 'Urlaubsvertretung'), 'Zeile mit Schalter');
 check(str_contains($o, 'class="hp-v-leiste hp-f-grau"') && str_contains($o, 'Willkommen in der Praxis Dr. med. Erika Beispiel'), 'Vorschau mit Leiste');
 check(str_contains($o, 'Noch nicht übertragen') === false && str_contains($o, 'Homepage noch nicht verbunden'), 'ohne Verbindung nur vorgemerkt');
 // Fehler beim Speichern bleibt an der Zeile

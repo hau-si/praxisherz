@@ -1,5 +1,10 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.21
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Löschen zeigt die genaue Frage; „QM“ über dem Dokumenttitel, der Ordner steht als Verweis bei den Schlagwörtern; Leerzustände als `p.leerstand`.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.20
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Lesemappe mit runden Knöpfen (Lesen, Prüfen und vidieren, Öffnen) statt großer Textknöpfe;

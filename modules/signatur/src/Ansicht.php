@@ -50,8 +50,8 @@ final class Ansicht {
         $hinweis = in_array($v['status'], ['unterschrieben', 'uebertragen'], true)
             ? 'Unterschrieben am ' . self::datum((int)$v['unterschrieben']) . '. Das PDF wird gerade erzeugt; bitte gleich erneut öffnen.'
             : 'Noch nicht unterschrieben (' . (Seite::STATI[$v['status']] ?? $v['status']) . ').';
-        return '<div class="us"><header class="seitenkopf"><div><p class="eyebrow">' . $h($v['patient']) . '</p><h1>' . $h($v['titel']) . '</h1></div></header>'
-            . '<p class="muted">' . $h($hinweis) . '</p><div class="card us-dokument">' . $h($v['text']) . '</div></div>';
+        return '<div class="us"><header class="seitenkopf"><div><p class="eyebrow">Signatur</p><h1>' . $h($v['titel']) . '</h1></div></header>'
+            . '<p class="muted"><strong>' . $h($v['patient']) . '</strong> · ' . $h($hinweis) . '</p><div class="card us-dokument">' . $h($v['text']) . '</div></div>';
     }
 
     /** Knöpfe zu einem Vorgang je nach Status. */
@@ -249,11 +249,11 @@ final class Ansicht {
 
     private static function symbolKnopf(string $csrfFeld, string $aktion, int $id, string $symbol, string $titel, string $frage, bool $rot = false, bool $haupt = false): string {
         return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="ib' . ($rot ? ' rot' : '') . ($haupt ? ' haupt' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'
-            . ($frage !== '' ? ($rot ? ' data-loeschen="Wirklich löschen?"' : ' data-frage="' . sg_h($frage) . '"') : '') . '>' . $symbol . '</button></form> ';
+            . ($frage !== '' ? ($rot ? ' data-loeschen="' . sg_h($frage) . '"' : ' data-frage="' . sg_h($frage) . '"') : '') . '>' . $symbol . '</button></form> ';
     }
 
     private static function knopf(string $csrfFeld, string $aktion, int $id, string $text, string $klasse, string $frage = ''): string {
-        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="' . $klasse . '" type="submit"' . ($frage !== '' ? ' data-frage="' . sg_h($frage) . '"' : '') . '>' . $text . '</button></form> ';
+        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="' . $klasse . '" type="submit"' . ($frage !== '' ? (str_contains($klasse, 'danger') ? ' data-loeschen="' : ' data-frage="') . sg_h($frage) . '"' : '') . '>' . $text . '</button></form> ';
     }
 
     /** Gewählte Vorlage im Editor (?vorlage=<id> oder „neu“); von public/index.php gesetzt. */

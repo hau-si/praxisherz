@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.258
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** `p.leerstand[hidden]` bleibt versteckt (`core.css?v=87`); Suche findet „Einstellungen“ der Aufgaben. Dazu Module: Kasse beta.119, Signatur beta.82, Telefon beta.87, Personal beta.36, QM beta.21, Homepage beta.34, Fragebogen beta.56, Fax beta.43, Terminzettel beta.42, Aufgaben beta.33.
+- Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.257
 
 - **Telefon nimmt am Patienten des Tabs teil (Wunsch des Nutzers):** `KienzleUebergabe::MODULE` um `telefon` ergänzt. Höchstzahl der Austauschordner je

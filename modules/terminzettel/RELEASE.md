@@ -1,5 +1,10 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.42
+
+- **Aufgeräumt (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** alter Logo-Upload per Formular (`Seite::uploadBytes`, `$_FILES`) entfernt; das Logo geht nur noch roh an `/terminzettel/logo`.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 1.3.0-beta.41
 
 - Fehlerbehebung (gemeldet vom Nutzer 11.12.2026): Zwischen Anfangs- und Enddatum der nächsten Urlaube druckte der Bondrucker „?“ statt des Strichs. Die Codepage

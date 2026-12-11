@@ -1,5 +1,10 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.34
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Ein/Aus der Mitteilungen mit dem Schalter der Basis (`button.schalter`); Leerzustände als `p.leerstand`; ungenutzte Konstante entfernt. Die Symbole der Mitteilungen bleiben die der Internetseite (gleich mit dem Plugin).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.33
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Im Seitenkopf nur noch ein Hauptknopf (der doppelte „+ Neue Mitteilung“ steht nur noch in der

@@ -248,17 +248,6 @@ final class Seite {
         return is_string($b) && $b !== '' ? 'data:image/png;base64,' . base64_encode($b) : '';
     }
 
-    /** Hochgeladene Datei ($_FILES-Eintrag) lesen und grob prüfen. @throws \InvalidArgumentException */
-    public static function uploadBytes(mixed $f, bool $echterUpload = true): string {
-        if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) throw new \InvalidArgumentException('Bitte zuerst ein Bild auswählen.');
-        if (in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) throw new \InvalidArgumentException('Das Logo darf höchstens 2 MB groß sein.');
-        $tmp = (string)($f['tmp_name'] ?? '');
-        if ($f['error'] !== UPLOAD_ERR_OK || $tmp === '' || ($echterUpload && !is_uploaded_file($tmp))) throw new \InvalidArgumentException('Das Hochladen hat nicht geklappt. Bitte noch einmal versuchen.');
-        $bytes = (string)@file_get_contents($tmp, false, null, 0, self::LOGO_MAX_BYTES + 1);
-        if ($bytes === '' || strlen($bytes) > self::LOGO_MAX_BYTES) throw new \InvalidArgumentException('Das Logo darf höchstens 2 MB groß sein.');
-        return $bytes;
-    }
-
     /** Logo als rohe Anfrage (fetch, kein Formular-Upload: Modul-Dienste nehmen keine Multipart-Uploads an): Größe prüfen. */
     public static function rohBytes(string $bytes): string {
         if ($bytes === '') throw new \InvalidArgumentException('Bitte zuerst ein Bild auswählen.');

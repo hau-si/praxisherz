@@ -215,17 +215,6 @@ check(count($offs[1]) === 5 && substr($p, (int)$offs[1][4], 7) === '5 0 obj', 'O
 wirft(fn() => Fax::alsPdf('PK' . str_repeat("\0", 30), 'Brief.docx'), 'Word abgelehnt', 'Word- und LibreOffice');
 wirft(fn() => Fax::alsPdf(''), 'leer abgelehnt');
 
-// Hochladen (Drag and Drop)
-Fax::$testUpload = true;
-file_put_contents("$dir/a.jpg", $jpg); file_put_contents("$dir/b.txt", 'Text');
-$r = Fax::hochladen(['name' => ['Scan.jpg', 'Notiz.txt', 'fehlt.pdf'], 'tmp_name' => ["$dir/a.jpg", "$dir/b.txt", ''], 'error' => [0, 0, UPLOAD_ERR_NO_FILE]]);
-check(count($r['dateien']) === 1 && count($r['fehler']) === 1 && str_contains($r['fehler'][0], 'Notiz.txt'), 'Upload: JPEG angenommen, Text abgelehnt');
-check(Fax::quelle('Upload')[0]['titel'] === 'Scan.jpg' && Fax::quellenZaehler()['Upload'] === 1, 'Upload als Quelle „Upload“');
-wirft(fn() => Fax::hochladen(['name' => ['b.txt'], 'tmp_name' => ["$dir/b.txt"], 'error' => [0]]), 'nur Fehler', 'Nur PDF');
-wirft(fn() => Fax::hochladen(['name' => [''], 'tmp_name' => [''], 'error' => [UPLOAD_ERR_NO_FILE]]), 'keine Datei', 'Keine Datei');
-wirft(fn() => Fax::hochladen(['name' => ['g.pdf'], 'tmp_name' => ['x'], 'error' => [UPLOAD_ERR_INI_SIZE]]), 'zu groß', '3 MB');
-Fax::$testUpload = false;
-Fax::quelleLoeschen('Upload', [Fax::quelle('Upload')[0]['datei']]);
 // Roh hochladen (assets/app.js sendet jede Datei einzeln im Anfragekörper)
 $roh = Fax::hochladenRoh($jpg, '../Scan vom Labor.jpg');
 check(Fax::quelle('Upload')[0]['titel'] === '..Scan vom Labor.jpg' && Fax::quelle('Upload')[0]['datei'] === $roh, 'Roh hochgeladen, Pfad aus dem Namen entfernt');

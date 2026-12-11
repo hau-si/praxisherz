@@ -98,7 +98,7 @@ try {
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $braucht = match ($aktion) {
-                'senden', 'hochladen', 'quelle-loeschen', 'abbrechen', 'bericht-loeschen', 'fehler-uebernehmen', 'bericht-erneut-senden' => 'senden',
+                'senden', 'quelle-loeschen', 'abbrechen', 'bericht-loeschen', 'fehler-uebernehmen', 'bericht-erneut-senden' => 'senden',
                 'eingang-loeschen', 'eingang-wiederherstellen', 'papierkorb-loeschen', 'archivieren', 'archiv-zurueck' => 'eingang', 'kontakt-speichern', 'kontakt-loeschen', 'kontakt-favorit' => 'telefonbuch',
                 'einstellungen-speichern', 'aufbewahrung-speichern', 'drucker-speichern', 'nas-speichern', 'benachrichtigung-speichern', 'ocr-speichern', 'sperren-speichern' => 'admin',
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
@@ -144,21 +144,9 @@ try {
                 'sperren-speichern' => (function () { Fax::sperrenSpeichern(!empty($_POST['ausland'])); return !empty($_POST['ausland']) ? 'Faxe ins Ausland sind erlaubt.' : 'Faxe ins Ausland sind gesperrt.'; })(),
                 'ocr-speichern' => (function () { Fax::ocrSpeichern(!empty($_POST['ocr']), !empty($_POST['drehen'])); return !empty($_POST['ocr']) ? 'Texterkennung ist an. Neue Faxe werden in den nächsten Minuten gelesen.' : 'Texterkennung ist aus; erkannte Texte wurden gelöscht.'; })(),
                 'nas-speichern' => (function () use ($k) { Fax::nasSpeichern($k, $_POST); return 'NAS-Einstellungen gespeichert.'; })(),
-                'hochladen' => (function () {
-                    $r = Fax::hochladen((array)($_FILES['dateien'] ?? []));
-                    $_GET['quelle'] = $_POST['quelle'] = Fax::UPLOAD;
-                    $_POST['vorgewaehlt'] = $r['dateien'];
-                    return count($r['dateien']) . ' Datei(en) übernommen und unten ausgewählt.' . ($r['fehler'] ? ' Nicht übernommen: ' . implode(' ', $r['fehler']) : '');
-                })(),
             };
         } catch (InvalidArgumentException | RuntimeException $e) {
             $fehler = $e->getMessage();
-        }
-        if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fx' && ($_POST['aktion'] ?? '') === 'hochladen') {   // Drag and Drop: Antwort als JSON
-            header('Content-Type: application/json; charset=utf-8');
-            header('Cache-Control: no-store');
-            echo json_encode(['ok' => $fehler === null, 'meldung' => $meldung, 'fehler' => $fehler, 'dateien' => (array)($_POST['vorgewaehlt'] ?? [])]);
-            exit;
         }
     }
     Fax::aufraeumen();

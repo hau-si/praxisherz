@@ -62,7 +62,7 @@ final class BewertungAnsicht {
             . self::verlaufBild(Bewertung::verlauf($zeit)) . '</section>';
 
         $o .= '<section class="card"><h2>Je Frage</h2>';
-        if (!$a['fragen']) $o .= '<p class="muted">Keine Frage mit Gesichtern angelegt.</p>';
+        if (!$a['fragen']) $o .= '<p class="leerstand">Keine Frage mit Gesichtern angelegt.</p>';
         foreach ($a['fragen'] as $i => $f) {
             $davor = $vor['fragen'][$i]['schnitt'] ?? null;
             $o .= '<div class="fb-bw-frage"><p><b>' . fb_h($f['text']) . '</b> <span class="muted">' . $f['n'] . ' ' . ($f['n'] === 1 ? 'Antwort' : 'Antworten') . '</span></p><div class="fb-bw-zeile">' . self::verteilung($f['verteilung'], $f['n'])
@@ -174,7 +174,7 @@ final class BewertungAnsicht {
         if ($link === '') return '<section class="card"><p class="muted">Der QR-Code steht hier, sobald der Briefkasten verbunden ist.</p></section>';
         return '<section class="card"><h2>QR-Code zur Bewertung</h2><div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($aushang, 'role="img" aria-label="QR-Code zur Bewertung"') . '</div><div>'
             . '<p>Patienten scannen den Code mit der Handykamera und bewerten die Praxis in einer Minute – ohne Namen und ohne Anmeldung. Der Code gilt dauerhaft.</p>'
-            . '<p class="fb-link"><code>' . fb_h($link) . '</code></p><p class="muted klein">Den Link können Sie in eine E-Mail oder auf den Terminzettel setzen. Bitte immer vollständig, mit dem Teil hinter „#“. Für die Internetseite gibt es im Modul Homepage unter „Einrichtung“ einen fertigen Knopf.</p>'
+            . '<p class="fb-link"><code>' . fb_h($link) . '</code></p><p class="muted klein">Den Link können Sie in eine E-Mail oder auf den Terminzettel setzen. Bitte immer vollständig, mit dem Teil hinter „#“. Für die Internetseite gibt es im Modul Homepage unter „Einstellungen“ einen fertigen Knopf.</p>'
             . '<div class="fb-aktionen"><a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/bewertung/aushang.pdf')) . '" target="_blank" rel="noopener">' . Ansicht::ico('druck') . 'Aushang fürs Wartezimmer (A4)</a></div>'
             . '<p class="muted klein">Der Aushang öffnet sich als PDF zum Drucken: Name der Praxis, die Frage „Wie zufrieden sind Sie mit uns?“ und der QR-Code.</p></div></div></section>';
     }

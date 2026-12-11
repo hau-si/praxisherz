@@ -20,7 +20,7 @@ const SHOW = {
 
 /** Zeitstempel (Sekunden) als „TT.MM.JJ, HH:MM“. */
 function when(seconds) {
-  return seconds ? new Date(seconds * 1000).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : '';
+  return seconds ? new Date(seconds * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
 }
 
 function el(tag, text, cls, attrs) {
@@ -481,7 +481,7 @@ function renderCatalog(data) {
   const box = $('catalog-box'); box.replaceChildren();
   const apply = (result) => { renderCatalog(result); message(result.message); };
   // Liste
-  if (!data.services.length) box.append(el('p', 'Noch keine Leistungen angelegt.', 'muted'));
+  if (!data.services.length) box.append(el('p', 'Noch keine Leistungen angelegt.', 'leerstand'));
   else {
     const table = el('table', null, 'fw-table'), head = el('tr');
     for (const h of ['Bezeichnung', 'GOÄ', 'Faktor', 'Preis', 'MwSt.', 'Unterschrift', '']) head.append(el('th', h));
@@ -811,7 +811,7 @@ function zeichnen(node, a, b) {
 async function openReview(id, panel) {
   const {review} = await api('inbox_review', {id});
   panel.replaceChildren();
-  panel.append(el('p', 'Prüfe die Werte neben den Ausschnitten, korrigiere sie bei Bedarf und übernimm die Rechnung. Gelesen wurde per ' + review.source + '. Die PDF wird danach aus der Nachbearbeitung gelöscht.', 'muted small'));
+  panel.append(el('p', 'Prüfen Sie die Werte neben den Ausschnitten, korrigieren Sie sie bei Bedarf und übernehmen Sie die Rechnung. Gelesen wurde per ' + review.source + '. Die PDF wird danach aus der Nachbearbeitung gelöscht.', 'muted small'));
   const chip = {gelesen: ['gelesen', 'review-ok'], unsicher: ['unsicher', 'review-warn'], fehlt: ['nicht gefunden', 'review-miss']};
   const inputs = {};
   for (const key of ['number', 'date', 'total', 'patient']) {

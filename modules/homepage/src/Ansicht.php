@@ -21,7 +21,6 @@ final class Ansicht {
     public static ?array $googleVerbindung = null;
     public static bool $googleWartet = false;
     private const TAG = ['vertretung' => 'hp-vert', 'impfstoff' => 'hp-impf', 'oeffnungszeiten' => 'hp-zeit', 'frei' => ''];
-    private const SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">';
 
     private static function h(string $s): string { return hp_h($s); }
 
@@ -96,10 +95,10 @@ final class Ansicht {
             $o .= '<details class="card hp-neu" id="neu"' . ($neuOffen ? ' open' : '') . '><summary><h2>Neue Mitteilung</h2></summary>' . self::formular(null) . '</details>';
         }
         $o .= '<section class="card"><h2>Jetzt auf der Homepage</h2>';
-        if (!$jetzt) $o .= '<p class="muted">Gerade erscheint keine Mitteilung auf der Homepage.</p>';
+        if (!$jetzt) $o .= '<p class="leerstand">Gerade erscheint keine Mitteilung auf der Homepage.</p>';
         foreach ($jetzt as $m) $o .= self::zeile($m, (int)($get['id'] ?? 0));
         $o .= '</section><section class="card"><h2>Geplant und ausgeschaltet</h2>';
-        if (!$rest) $o .= '<p class="muted">Keine.</p>';
+        if (!$rest) $o .= '<p class="leerstand">Keine geplanten oder ausgeschalteten Mitteilungen.</p>';
         foreach ($rest as $m) $o .= self::zeile($m, (int)($get['id'] ?? 0));
         $o .= '</section>' . self::automatisch() . '</div>';
         $datum = is_string($get['datum'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $get['datum']) ? $get['datum'] : Mitteilungen::heute();
@@ -169,8 +168,8 @@ final class Ansicht {
             $fid = 'hp-s-' . $m['id'];
             $o .= '<form id="' . $fid . '" method="post" hidden>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="schalten"><input type="hidden" name="id" value="' . $m['id'] . '">'
                 . '<input type="hidden" name="an" value="' . ($m['aktiv'] ? '0' : '1') . '"></form>';
-            $schalter = '<button class="hp-schalter' . ($m['aktiv'] ? ' an' : '') . '" form="' . $fid . '" role="switch" aria-checked="' . ($m['aktiv'] ? 'true' : 'false') . '" title="'
-                . ($m['aktiv'] ? 'Ausschalten' : 'Einschalten') . '"><span class="hp-unsichtbar">' . ($m['aktiv'] ? 'Ausschalten' : 'Einschalten') . '</span></button>';
+            $schalter = '<button class="schalter' . ($m['aktiv'] ? ' an' : '') . '" form="' . $fid . '" role="switch" aria-checked="' . ($m['aktiv'] ? 'true' : 'false') . '" title="'
+                . ($m['aktiv'] ? 'Ausschalten' : 'Einschalten') . '" aria-label="' . ($m['aktiv'] ? 'Ausschalten' : 'Einschalten') . '"></button>';
         }
         $o .= '<details class="fold hp-zeile" id="m' . $m['id'] . '" data-id="' . $m['id'] . '"' . ($offen === $m['id'] ? ' open' : '') . '><summary>' . $schalter
             . '<span class="hp-punkt hp-f-' . Mitteilungen::farbe($m) . '">' . Mitteilungen::svg(Mitteilungen::symbol($m)) . '</span>'

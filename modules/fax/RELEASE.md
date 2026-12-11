@@ -1,5 +1,10 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.43
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Startknopf mit Symbol „Start“; alter Upload-Weg per Formular (`Fax::hochladen`, `$_FILES`, `[web] uploads`) entfernt – Dateien gehen nur noch roh an `/fax/hochladen`.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.42
 
 - **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** „Erneut senden“ an einem Fehlerbericht erledigt den Bericht gleich mit; der neue Versuch bekommt

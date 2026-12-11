@@ -562,7 +562,7 @@ final class DienstAnsicht {
             $o .= '<ul class="pe-liste">';
             foreach ($muster as $v) $o .= '<li><div><strong>' . self::h($v['name']) . '</strong> <span class="muted">' . (int)$v['dienste'] . ((int)$v['dienste'] === 1 ? ' Dienst' : ' Dienste')
                 . ((int)$v['wochen'] > 1 ? ' · wiederholt sich nach ' . (int)$v['wochen'] . ' Wochen' : '') . '</span></div>'
-                . ((int)$v['wochen'] > 1 ? Ansicht::form('dienst-vorlage-kuerzen', ['id' => $v['id']], 'inline', $ziel) . '<button class="secondary" type="submit" data-frage="' . self::h('Woche ' . (int)$v['wochen'] . ' aus diesem Muster entfernen?') . '">Letzte Woche entfernen</button></form>' : '')
+                . ((int)$v['wochen'] > 1 ? Ansicht::form('dienst-vorlage-kuerzen', ['id' => $v['id']], 'inline', $ziel) . '<button class="secondary" type="submit" data-loeschen="' . self::h('Woche ' . (int)$v['wochen'] . ' aus diesem Muster entfernen?') . '">Letzte Woche entfernen</button></form>' : '')
                 . Ansicht::form('dienst-vorlage-loeschen', ['id' => $v['id']], 'inline', $ziel) . Ansicht::muell('Musterwoche löschen', 'Musterwoche löschen?') . '</form></li>';
             $o .= '</ul>';
         }
