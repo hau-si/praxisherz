@@ -28,7 +28,7 @@ final class Start {
             ->execute([hash('sha256', $code), $patient['name'], $patient['geburtsdatum'], $kontext, $jetzt + self::GUELTIG, (string)($patient['telefon'] ?? ''), (string)($patient['email'] ?? ''), (string)($patient['adresse'] ?? ''),
                 (string)($patient['vorname'] ?? ''), (string)($patient['nachname'] ?? ''), (string)($patient['geschlecht'] ?? 'unknown'), (string)($patient['id'] ?? '')]);
         // Für „In T2med übernehmen“: das Token bleibt verschlüsselt auf dem Server, so lange der Kontext gilt (4 Stunden wie bei T2med).
-        Speicher::tokenMerken($kontext, $token, $jetzt + 4 * 3600);
+        Speicher::tokenMerken($kontext, $token, $jetzt + 4 * 3600, $patient);
         // Das Fragment wird weder an nginx übertragen noch protokolliert. &m: Modul für die Weiterleitung der Basis.
         return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=signatur'];
     }

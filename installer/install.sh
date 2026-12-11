@@ -155,8 +155,8 @@ install -d -m 0700 -o ks-core -g ks-core /var/lib/kienzle/core /var/lib/kienzle/
 install -d -m 0755 -o root -g root /var/lib/kienzle/firewall /var/lib/kienzle/update /var/lib/kienzle/lizenz /var/lib/kienzle/verbindungen
 install -d -m 0755 -o root -g root /etc/kienzle/verbindungen /etc/kienzle/verbindungen/module /etc/kienzle/schluessel /var/spool/kienzle /var/spool/kienzle/ablage
 install -d -m 0755 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage
-install -d -m 0755 -o root -g root /var/spool/kienzle/nachrichten
-install -d -m 0700 -o ks-nachrichten -g ks-nachrichten /var/lib/kienzle/nachrichten
+install -d -m 0755 -o root -g root /var/spool/kienzle/nachrichten /var/spool/kienzle/google
+install -d -m 0755 -o ks-nachrichten -g ks-nachrichten /var/lib/kienzle/nachrichten
 install -d -m 0700 -o root -g root /etc/kienzle/sicherung /var/cache/kienzle-sicherung
 install -d -m 0755 -o root -g root /var/lib/kienzle/sicherung /var/lib/kienzle/ueberblick /var/lib/kienzle/servername /var/lib/kienzle/module /etc/kienzle/module
 install -d -m 0700 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage/.ssh
@@ -169,6 +169,24 @@ fi
 release=/opt/kienzle/core/releases/$version
 tmp=$(mktemp -d /opt/kienzle/core/releases/.neu.XXXXXX)
 cp -r -- "$src/." "$tmp/"
+# Agent-Programme (Praxisherz-Setup.exe, Selbstaktualisierung der Agents): liegen im Release-Archiv, ein Git-Klon hat sie nicht
+# (core/client-dist ist nicht in git). Dann hier bauen (Go aus Ubuntu); geht das nicht, die Programme der zuletzt installierten Version nehmen.
+# Ohne sie gäbe es unter Einrichtung → Arbeitsplätze nur ein Paket mit Skripten.
+if [ ! -f "$tmp/client-dist/SHA256SUMS" ] && [ -f "$here/scripts/starter-bauen" ] && [ -d "$here/core/client/starter" ]; then
+  schritt='Agent-Programme'; echo '== Agent-Programme bauen'
+  if ! command -v go >/dev/null; then wait_apt; DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends golang-go || true; fi
+  gocache=$(mktemp -d)
+  if ! { command -v go >/dev/null && STARTER_ZIEL="$tmp/client-dist" GOCACHE="$gocache" GOPATH="$gocache/pfad" GOTOOLCHAIN=local \
+         bash "$here/scripts/starter-bauen"; }; then
+    rm -rf -- "$tmp/client-dist"; vorher=''
+    for d in /opt/kienzle/core/releases/*/client-dist; do
+      if [ -f "$d/SHA256SUMS" ] && { [ -z "$vorher" ] || [ "$d/SHA256SUMS" -nt "$vorher/SHA256SUMS" ]; }; then vorher=$d; fi
+    done
+    if [ -n "$vorher" ]; then cp -r -- "$vorher" "$tmp/client-dist"; echo "Hinweis: Agent-Programme nicht gebaut, die bisherigen übernommen ($vorher)."
+    else echo 'Hinweis: Agent-Programme fehlen (Bauen nicht möglich). Einrichtung → Arbeitsplätze bietet dann nur Skripte an; Update über Einrichtung → Updates bringt sie mit.'; fi
+  fi
+  rm -rf -- "$gocache"
+fi
 # Installer mit ablegen: Damit kann der Updater später auf genau diese Version zurückspringen.
 rm -rf -- "$tmp/installer"; mkdir "$tmp/installer"; cp -r -- "$here/installer/." "$tmp/installer/"
 # Mitgelieferte Module (ohne Beispielmodul): installierbar über Einrichtung → Module.
@@ -308,11 +326,15 @@ install -m 0644 "$vorlagen/kienzle-zertifikat.service" "$vorlagen/kienzle-zertif
   "$vorlagen/kienzle-lizenz.path" "$vorlagen/kienzle-lizenz-anwenden.service" "$vorlagen/kienzle-lizenz.service" "$vorlagen/kienzle-lizenz.timer" \
   "$vorlagen/kienzle-verbindungen.path" "$vorlagen/kienzle-verbindungen-anwenden.service" "$vorlagen/kienzle-ablage.service" "$vorlagen/kienzle-ablage.timer" "$vorlagen/kienzle-ablage-lauschen.service" "$vorlagen/kienzle-ablage-lauschen.timer" \
   "$vorlagen/kienzle-nachrichten.service" "$vorlagen/kienzle-nachrichten.timer" \
+  "$vorlagen/kienzle-t2med-geraet.service" "$vorlagen/kienzle-t2med-geraet.timer" \
+  "$vorlagen/kienzle-google-beitraege.path" "$vorlagen/kienzle-google-beitraege.service" "$vorlagen/kienzle-google-beitraege-auffrischen.service" "$vorlagen/kienzle-google-beitraege-auffrischen.timer" \
   "$vorlagen/kienzle-sicherung.path" "$vorlagen/kienzle-sicherung-anwenden.service" "$vorlagen/kienzle-sicherung.service" "$vorlagen/kienzle-sicherung.timer" \
   "$vorlagen/kienzle-ueberblick.path" "$vorlagen/kienzle-ueberblick.service" "$vorlagen/kienzle-ueberblick.timer" \
   "$vorlagen/kienzle-drucker.path" "$vorlagen/kienzle-drucker-anwenden.service" "$vorlagen/kienzle-drucker.timer" \
   "$vorlagen/kienzle-servername.path" "$vorlagen/kienzle-servername-anwenden.service" "$vorlagen/kienzle-neustart.path" "$vorlagen/kienzle-neustart-anwenden.service" \
-  "$vorlagen/kienzle-module.path" "$vorlagen/kienzle-module-anwenden.service" "$vorlagen/kienzle-module-pruefen.service" "$vorlagen/kienzle-module-pruefen.timer" \
+  "$vorlagen/kienzle-module.path" "$vorlagen/kienzle-module-anwenden.service" "$vorlagen/kienzle-module-pruefen.service" "$vorlagen/kienzle-module-pruefen.timer" "$vorlagen/kienzle-module-auto.service" "$vorlagen/kienzle-module-auto.timer" \
+  "$vorlagen/kienzle-aushang.service" "$vorlagen/kienzle-aushang.timer" \
+  "$vorlagen/kienzle-uebersetzung-lokal.service" "$vorlagen/kienzle-libretranslate.service" \
   /etc/systemd/system/
 chmod 0644 /etc/systemd/system/kienzle-core-php.service
 
@@ -325,13 +347,19 @@ KIENZLE_NGINX_RELOAD="" /opt/kienzle/core/current/bin/kienzle-web module || KIEN
 /opt/kienzle/core/current/bin/kienzle-verbindungen verteilen
 # Stand der Lizenz für das Webinterface ablegen (ohne Lizenzserver: „nicht eingerichtet“). Ein Fehler hält die Installation nicht auf.
 /opt/kienzle/core/current/bin/kienzle-lizenz pruefen || true
+# Bestätigte Firewall um neue feste Ports der Basis ergänzen (z. B. 8444 für den Agent); Netze und Wahl bleiben gleich.
+if [ -z "$nosystemd" ]; then
+  /opt/kienzle/core/current/bin/kienzle-firewall nachziehen || echo "Firewall konnte nicht angepasst werden – bitte unter Einrichtung → Sicherheit → Firewall neu laden."
+fi
 if [ -z "$nosystemd" ]; then
   systemctl daemon-reload
   # Der php-fpm-Dienst der Distribution (Pool www-data) wird nicht gebraucht.
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now kienzle-core-php.service kienzle-zertifikat.timer kienzle-firewall.path
   systemctl enable kienzle-firewall.service kienzle-update-start.service
-  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer
+  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer kienzle-t2med-geraet.timer kienzle-module-auto.timer kienzle-aushang.timer kienzle-google-beitraege.path kienzle-google-beitraege-auffrischen.timer
+  # Die Pfad-Einheit der Verbindungen achtet seit Basis 0.22 auf ein Muster (je Auftrag eine Datei): eine laufende Einheit übernimmt das erst nach einem Neustart.
+  systemctl try-restart kienzle-verbindungen.path || true
   # Druckserver: CUPS und smbd; nmbd (NetBIOS) und der AD-Dienst werden nicht gebraucht.
   systemctl disable --now nmbd.service samba-ad-dc.service >/dev/null 2>&1 || true
   systemctl enable avahi-daemon.service cups.service smbd.service >/dev/null 2>&1 || true
@@ -373,6 +401,11 @@ if [ -n "$auto_names" ]; then
 fi
 /opt/kienzle/core/current/bin/kienzle-ueberblick sammeln >/dev/null || echo 'Hinweis: Einrichtungs-Überblicke der Module nicht lesbar.'
 /opt/kienzle/core/current/bin/kienzle-module pruefen --sofort >/dev/null 2>&1 || true   # Angebot für Einrichtung → Module (GitHub darf fehlen)
+if [ -n "$restore" ]; then
+  # Nach der Komplett-Wiederherstellung: gesicherte Module wieder installieren, Drucker anlegen, den Rest auflisten.
+  schritt='Module und Drucker nach der Wiederherstellung'; echo '== Module und Drucker nach der Wiederherstellung'
+  /opt/kienzle/core/current/bin/kienzle-sicherung nacharbeit || echo 'Hinweis: Module und Drucker bitte unter Einrichtung → Module und Praxis → Drucker prüfen.'
+fi
 if [ -n "$admin_reset" ]; then /opt/kienzle/core/current/bin/kienzle-admin zuruecksetzen "$admin_reset"; fi
 if [ -n "$nosystemd" ] || [ -n "$update" ]; then exit 0; fi
 if ! /opt/kienzle/core/current/bin/kienzle-admin benutzer 2>/dev/null | grep -q 'Basis-Admin'; then

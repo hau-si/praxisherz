@@ -1,5 +1,1110 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.249
+
+- Gemeinsam mit Aufgaben 0.1.0-beta.32 (Abläufe): Suche der Seitenleiste findet „Abläufe“ (auch „Workflow“, „Grippeimpfstoff“), „Neu in Praxisherz“.
+
+## 0.22.0-beta.248
+
+- **Fehlerbehebung zu beta.232 (Port 8444 für den Agent):** Die Firewall speichert bestätigte Regeln fest ab und erzeugte sie nur beim Laden über
+  Einrichtung → Sicherheit → Firewall neu. Auf Servern, deren Firewall vor beta.232 bestätigt wurde, blieb Port 8444 deshalb zu; der Agent meldete
+  „Eigenes Zertifikat noch nicht eingetragen … :8444: i/o timeout“. Neu: `kienzle-firewall nachziehen` (`firewall.nachziehen`) erzeugt die Regeln aus der
+  letzten bestätigten Wahl (`status.json`: gleiche Netze, Art, Module, eigene Ports) neu und ergänzt nur die festen Ports der Basis; läuft im Installer
+  und beim Start des Servers (`boot`). Die Firewall-Seite nennt Port 8444 und warnt, wenn er in den geladenen Regeln fehlt. Nicht auf der VM geprüft.
+- **Firewall-Tabelle heißt jetzt `inet praxisherz`** (Wunsch des Nutzers, vorher `inet kienzle`). Jede geladene Regeldatei entfernt die alte Tabelle;
+  `nachziehen` stellt gespeicherte Regeln beim Update und Start von selbst um, „nicht bestätigt“ bringt auch eine Firewall mit altem Namen zurück.
+  Zum Aufheben im Notfall jetzt `sudo nft delete table inet praxisherz`.
+- **Agent 2.8.1 – Drucker mit altem Servernamen** (gemeldet vom Nutzer 11.12.2026): Zeigte ein eigener virtueller Drucker (vKasse, vBriefversand, vTermine …) noch auf
+  einen Namen, den der PC nicht mehr kennt (z. B. `kienzle.praxis.internal`), ließ Windows ihn weder umstellen noch löschen (0x80070002, 0x80070001). Jetzt nimmt
+  `drucker-agent.ps1` (`RegistrierungEntfernen`) in diesem Fall nur den Eintrag dieses eigenen Druckers aus der Registrierung
+  (`HKLM:\SYSTEM\CurrentControlSet\Control\Print\Printers\<Name>`, Druckwarteschlange dabei angehalten) und legt ihn neu an; der Anschluss bleibt. So am PC des Nutzers
+  von Hand erfolgreich ausgeführt; der Agent selbst nicht unter Windows geprüft.
+
+## 0.22.0-beta.247
+
+- Gemeinsam mit Aufgaben 0.1.0-beta.31 (Vorrat aus Bestellartikeln anlegen, Ablaufdatum per Scan): „Neu in Praxisherz“.
+
+## 0.22.0-beta.246
+
+- Gemeinsam mit Fragebogen 0.1.0-beta.50 (Muster „Aufnahmebogen Vertretung“): „Neu in Praxisherz“.
+
+## 0.22.0-beta.245
+
+- Fehlerbehebung zu beta.241: Konnte `verbindungen.py` den Ordner für Google-Beiträge (`/var/spool/kienzle/google/<id>`) nicht anlegen, brach das Verteilen der
+  Verbindungen ab. Jetzt nur ein Hinweis; die übrigen Verbindungen des Moduls kommen trotzdem an. Tests nutzen einen eigenen Ordner (`KIENZLE_GOOGLE_SPOOL`;
+  auf GitHub liefen sie ohne root-Rechte rot). Nicht auf der VM geprüft.
+
+## 0.22.0-beta.244
+
+- Gemeinsam mit Fragebogen 0.1.0-beta.49 und Briefkasten 0.1.0-beta.14 („Sonstiges“ mit Textfeld bei Auswahlfragen): „Neu in Praxisherz“.
+
+## 0.22.0-beta.243
+
+- **Medizinische Symbole** (für die Symbolwahl der Fragebögen, Wahl des Nutzers: Entwurf C): neue Gruppe „Medizin“ in `Symbole::GRUPPEN` mit `puls`, `lunge`, `magen`,
+  `niere`, `gehirn`, `knochen`, `tropfen`, `spritze`, `tablette`, `waage`, `thermometer`, `kind`, `rauchen`, `glas`, `schlaf`, `bewegung`, `ernaehrung`, `reise`,
+  `schutz`, `stimmung`, `schmerz`, `virus`; `symbole.svg` neu erzeugt. Suche „Symbol des Fragebogens“. Gemeinsam mit Fragebogen 0.1.0-beta.48. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.242
+
+- Gemeinsam mit Personal 0.1.0-beta.34 (Zeitmodelle, gestempelt/gewertet mit Rechenweg, Überstunden freigeben): Suchbegriffe „Zeitmodelle“ und
+  „Zeit außerhalb des Rahmens freigeben“ (`View::SUCHE_MODULE`), „Neu in Praxisherz“.
+
+## 0.22.0-beta.241
+
+- **Beiträge im Google-Unternehmensprofil** (Wunsch des Nutzers, Wahl: Entwurf C mit Knopf „Mehr erfahren“ zur Homepage): neue Verbindung
+  `google_beitraege` für Module. Das Modul legt die vollständige Liste der Beiträge in `/var/spool/kienzle/google/<id>/auftrag.json` ab; der
+  root-Dienst `kienzle-google-beitraege` (`.path`, dazu `-auffrischen.timer` alle 30 Minuten; `core/lib/kienzle/google_beitraege.py`) legt sie mit dem
+  Google-Zugang der Basis an (`mybusiness.googleapis.com/v4/…/localPosts`, Art STANDARD), ändert und löscht sie und meldet den Zustand
+  (sichtbar, in Prüfung, abgelehnt, Fehler) ohne Texte nach `/etc/kienzle/verbindungen/google/<id>.json`. Standortwechsel löscht die Beiträge am alten Standort;
+  bei Google von Hand gelöschte Beiträge legt der Dienst neu an. Ohne Beiträge kein Netzverkehr.
+- Standorte merken jetzt ihr Google-Konto (`konto`, für ältere Einrichtungen beim ersten Beitrag nachgeschlagen). Verbinden, Trennen und Standortwahl verteilen neu.
+- Einrichtung → Verbindungen → Google: Hinweis auf die Beiträge und auf die zusätzliche Schnittstelle „Google My Business API“. Suche „Google-Beiträge“.
+- Module-Dienste dürfen in `/var/spool/kienzle/google/<id>` schreiben und den Stand lesen (`open_basedir`); wirkt nach `install.sh` bzw. Update und Neuinstallation des Moduls.
+- **Nicht gegen das echte Google geprüft** (nur nachgestellte Schnittstelle; Beitrags-Schnittstelle braucht die Freigabe durch Google), nicht auf der VM.
+
+## 0.22.0-beta.240
+
+- **Verbindungen nach Google-/Gmail-Anmeldung:** Die Seite zeigte nach erfolgreicher Anmeldung zugleich „nicht verbunden“ und „verbunden“, Zähler erst nach
+  dem Neuladen richtig. Ursache: `verbindungen.py` löscht die Auftragsdatei vor dem (langsamen) Tokentausch, die Seite hielt den Auftrag für erledigt und lud
+  nicht mehr neu. Jetzt Marke `arbeitet.json` im Stand, solange ein Auftrag läuft (`Connections::arbeitet`, höchstens 180 s); bis dahin „Wird übernommen …“ und
+  automatisches Neuladen. Gemeinsam mit Homepage 0.1.0-beta.31. Nicht mit echtem Google/Gmail geprüft.
+
+## 0.22.0-beta.239
+
+- Gemeinsam mit Personal 0.1.0-beta.33 (Schalter für Fortbildungen und Nachweise); in der Basis nur Versionsstand und „Neu in Praxisherz“.
+
+## 0.22.0-beta.238
+
+- **Öffnungszeiten wurden seit Basis beta.167 nicht mehr verteilt:** Das Paket enthält seitdem `feiertage`, der Dienst
+  `verbindungen.py` kannte das Feld nicht (`ZEITEN_FELDER`) und lehnte jedes Paket ab – die Seite zeigte endlos „wird verteilt …“,
+  Telefon, Homepage, Personal und Google bekamen keine Änderungen. Feld ergänzt; Test `test_felder_wie_php` vergleicht die Felder mit `Zeiten::paket`.
+- Scheitert das Verteilen, merkt sich der Dienst die Meldung (`zeiten_fehler` im Stand), und die Seite Öffnungszeiten zeigt
+  „nicht verteilt“ mit dem Grund. Haben die Module einen anderen Stand, obwohl nichts wartet und kein Fehler gemeldet ist, verteilt die Seite
+  beim Öffnen erneut (nach diesem Update geschieht das von selbst). Nicht auf der VM geprüft.
+
+## 0.22.0-beta.237
+
+- Zusammen mit Fragebogen 0.1.0-beta.45 und Briefkasten 0.1.0-beta.13: Bewertung am Praxis-Tablet geht nach der Umstellung der Verschlüsselung wieder
+  (das Tablet lernt den neuen Abdruck des Bewertungsschlüssels beim Abgleich). Neuigkeiten-Eintrag. Nicht am iPad, nicht auf der VM geprüft.
+
+## 0.22.0-beta.236
+
+- **Öffnungszeiten, Schließung eintragen:** „So hört es der Anrufer“ und „So steht es auf der Homepage“ aktualisieren sich beim Tippen
+  (auch bei einem neuen Eintrag). `core.js` schickt das Formular mit `aktion=vorschau` an `/verwaltung/zeiten`; der Server rechnet die Texte
+  (`Zeiten::ereignisPruefen|vorschau`) und speichert nichts. Unvollständige Eingabe: letzter Stand bleibt blass stehen.
+- Nach „Speichern“ schließt sich der gespeicherte Eintrag; es erscheint ein leeres Formular (`?neu=1&monat=…`), damit der nächste Urlaub
+  nicht den vorigen überschreibt (Wunsch des Nutzers). Nur in den Tests geprüft, nicht im Browser auf der VM.
+
+## 0.22.0-beta.235
+
+- **Ordnerliste auf dem Netzwerkspeicher für Module:** `KienzleModul::auflisten($ziel, $ordner)` / `aufgelistet($kennung)` (Anfrage mit
+  `art: liste` im Ordner `holen`, Antwort mit den Dateinamen in `geholt`; `ablage.holen`). Nur Namen, nichts wird geholt oder gelöscht;
+  Verbindungsfehler und fehlende Ordner liefern nie eine leere Liste (`Remote.listing(…, streng=True)`), höchstens `LISTE_MAX` = 5000 Namen.
+  Genutzt vom Modul Fax 0.1.0-beta.40 (exportierte Faxe archivieren, wenn sie aus dem Exportordner entfernt wurden). Nicht mit echtem NAS geprüft.
+
+## 0.22.0-beta.234
+
+- Symbole `abspielen` und `anhalten` (für die Aufnahmen im Modul Telefon 0.1.0-beta.81); Neuigkeiten-Eintrag zur neuen Ansicht der Anliegen.
+
+## 0.22.0-beta.233
+
+- Neuigkeiten: Eintrag zur automatischen KI-Zusammenfassung im Modul Telefon (0.1.0-beta.79). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.232
+
+- **Eigenes Zertifikat je Agent (Agent 2.8.0, enthält die Behebung aus 2.7.2; Wunsch des Nutzers):** Der Agent erzeugt beim ersten Start einen eigenen Schlüssel mit Zertifikat
+  (ECDSA P-256, liegt geschützt in `agent.json`) und trägt es über den neuen Port **8444** einmal beim Server ein (`POST /agent/zertifikat`,
+  nginx fordert dort ein Zertifikat an, die Basis vergleicht den SHA-256-Fingerabdruck; Tabelle `arbeitsplatz_zertifikate`, DB 7). Danach nimmt
+  der Server Anfragen dieses Arbeitsplatzes nur noch mit genau diesem Zertifikat an – über Port 443 nicht mehr. Ein abgefangener Zugang
+  allein nützt damit nichts. Ältere Agents arbeiten weiter wie bisher, bis sie sich aktualisiert haben. „Paket erneut ausführen“ löscht den
+  Eintrag (neuer PC, kaputte `agent.json`). Liste unter Einrichtung → Arbeitsplätze mit Marke „Zertifikat“. Die Firewall öffnet 8444 für
+  dieselben Netze wie 443 (nach dem Update einmal unter Einrichtung → Sicherheit → Firewall „Anwenden“ und bestätigen, falls eine eigene
+  Firewall-Einstellung aktiv ist). Eigener Port, damit Browser an PCs mit Praxisausweis oder Arztausweis nicht nach einem Zertifikat fragen.
+  Nur mit Tests (Go, PHP, nginx-Vorlage) geprüft; nicht unter Windows/macOS, nicht mit echtem nginx/Firewall auf der VM.
+
+## 0.22.0-beta.231
+
+- **Fehler behoben** (vom Nutzer gemeldet 10.12.2026: Praxisherz-Setup.exe nur wenige KB groß, Fehler beim Start): Wird die Basis aus einem Git-Klon
+  installiert (`git pull` + `sudo bash installer/install.sh`), fehlten die Agent-Programme (`core/client-dist` ist nicht in git, nur im Release-Archiv).
+  Einrichtung → Arbeitsplätze bot dann nur Pakete mit Skripten an, und Agents bekamen keine Programme zur Aktualisierung. `install.sh` baut sie jetzt in
+  diesem Fall selbst (installiert dafür `golang-go` aus Ubuntu, `STARTER_ZIEL` für `scripts/starter-bauen`); geht das nicht, übernimmt es die Programme
+  der zuletzt installierten Version und sagt das. Bauen in der Sitzung geprüft (Go 1.24, acht Dateien mit Prüfsummen); nicht auf der VM, nicht unter
+  Windows.
+
+## 0.22.0-beta.230
+
+- **Fehler behoben, Praxisherz-Agent 2.7.2** (vom Nutzer gemeldet 10.12.2026: „json: cannot unmarshal array into Go struct field Soll.soll.programme“ jede
+  Minute im Protokoll des Agents): Liegen auf dem Server keine gebauten Agent-Programme (`core/client-dist`, z. B. nach Aktualisierung per `git pull`
+  statt über ein Release), schickte die Basis `programme` als leere Liste `[]` statt als Objekt. Agents bis 2.7.1 lasen dann gar keinen Sollzustand
+  (keine Drucker, Aufrufadressen, Zertifikate). Die Basis schickt `programme` und `kontexte` jetzt immer als Objekt (`Web::agentSoll`); der Agent 2.7.2
+  nimmt auch `[]` als leer an (`Zuordnung`). Auf dem betroffenen Server reicht das Update der Basis. Nicht unter Windows und nicht auf der VM geprüft.
+- Lokale Übersetzung (LibreTranslate 1.10.0): Paketliste `core/lib/kienzle/libretranslate/requirements.lock` mit waitress 3.0.2 (vorher 2.1.2) und
+  requests 2.34.2 (vorher 2.31.0) wegen bekannter Schwachstellen. flask 2.2.5 und werkzeug 2.3.8 bleiben, weil LibreTranslate genau diese Fassungen
+  verlangt (auch die neueste Fassung); der Dienst lauscht nur auf 127.0.0.1 und verlangt den Schlüssel. Geprüft in der Sitzung mit nachgestellten
+  Sprachmodellen (Übersetzen über waitress, 403 ohne Schlüssel); nicht mit echten Sprachmodellen, nicht auf der VM. Eingerichtete Übersetzung behält ihre
+  Pakete, bis sie neu eingerichtet wird. Versionstabelle im README (Telefon beta.78: Sicherheitsupdates für Kokoro).
+
+## 0.22.0-beta.229
+
+- „Neu in Praxisherz“: Telefon wandelt Aufnahmen auf Knopfdruck mit KI in Text um und nimmt Anliegen auf Wunsch ohne Whisper an (Telefon beta.77). Versionstabelle im README.
+- „Neu in Praxisherz“: Hybridverfahren in Fragebogen und Homepage auch auf Ubuntu 26.04 (Fragebogen beta.42, Homepage beta.28).
+- Modulverwaltung: `ConditionPathExists=|…` gilt wie bei systemd als „eine davon genügt“ (`module._bedingung_offen`); vorher zählte jede einzeln, und ein Dienst mit zwei solchen Bedingungen galt als nicht eingerichtet. Nicht auf der VM.
+
+## 0.22.0-beta.228
+
+- Suche: Einträge „KI-Zusammenfassung“, „Einfacher Telefonablauf“ und „Ansage bei geschlossener Praxis“ und „Google-Stimme“ (Telefon beta.76). „Neu in Praxisherz“ und
+  Versionstabelle im README. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.227
+
+- **TLS nachquantensicher:** nginx bietet den hybriden Schlüsseltausch X25519MLKEM768 an (`ssl_ecdh_curve`), danach X25519, P-256, P-384. Kennt das OpenSSL des Servers ihn nicht, schreibt `kienzle-web` nach der Ablehnung durch `nginx -t` die klassische Liste und merkt den Stand in `/var/lib/kienzle/core/tls.json`; Anzeige unter Einrichtung → Sicherheit → Zugang. Neuigkeiten-Eintrag; Beschreibung des Hybridformats für Bewertung und Online-Anfrage in `docs/MODUL-SCHNITTSTELLE.md`. Nicht auf der VM (Ubuntu 26.04, OpenSSL 3.5) geprüft; hier nur OpenSSL 3.0 (Ersatzweg).
+
+## 0.22.0-beta.226
+
+- „Neu in Praxisherz“: Kasse zeigt neue Rechnungen sofort, Zahl in der Seitenleiste nur für offene Rechnungen (Kasse beta.111).
+- Suche der Seitenleiste: „Vorgänge (alle Untersuchungen)“ in Sono, Patientensuche springt in die Vorgänge von Sono (Sono beta.22). „Neu in Praxisherz“, Versionstabelle im README.
+
+## 0.22.0-beta.225
+
+- „Neu in Praxisherz“: Kasse schneller (Kasse beta.110). Versionstabelle im README. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.224
+
+- Fragebogen/Briefkasten: nachquantensichere Verschlüsselung (X25519 + ML-KEM-768); Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`, Neuigkeiten-Eintrag, Versionstabelle im README.
+
+## 0.22.0-beta.223
+
+- „Neu in Praxisherz“: Terminzettel mit „Nächste Urlaube“ (Terminzettel beta.40). Versionstabelle im README.
+
+## 0.22.0-beta.222
+
+- „Neu in Praxisherz“: Sono mit Indikation und den Abschnitten Prostata/Uterus (Sono beta.21). Versionstabelle im README. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.221
+
+- „Neu in Praxisherz“: Kachel „Feedback“ in der Online-Anfrage der Homepage (Homepage beta.26). Versionstabelle im README. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.220
+
+- **Echtheitsprüfung des Briefkastens (Fragebogen beta.37):** `scripts/briefkasten-soll.py` erzeugt die Soll-Prüfsummen der öffentlichen Briefkasten-Dateien; `tests/run-all.sh` prüft, dass sie zum Stand von `briefkasten/public` passen. Neuigkeiten-Eintrag. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.219
+
+- „Neu in Praxisherz“: Online-Anfrage der Homepage mit Kacheln, mehreren Anliegen und Terminbuchung (Homepage beta.25, Telefon beta.75). Versionstabelle im README. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.218
+
+- **Kontext ohne Patientennummer** (für die Kasse, Wunsch des Nutzers): `KienzleFhir::kontextOhneAkte` nimmt jetzt auch `'pruefen' => callable`
+  (z. B. genauer Namensvergleich mit der gedruckten Rechnung); dann gilt nur genau ein Treffer mit demselben Geburtsdatum, für den die Prüfung
+  zutrifft. Ohne Nummer, T2med-ID und Prüfung weiter kein Kontext; ohne Geburtsdatum nie. Test in `tests/php/fhir.php`. Nicht gegen echtes T2med.
+
+## 0.22.0-beta.217
+
+- **Herkunftsvermerke zu Projekten ohne MIT-Lizenz entfernt (Wunsch des Nutzers 08.12.2026):** Hinweise auf t2med-sumup und t2med-terminzettel in README, `docs/PLAN.md` und `docs/PLAN-EIGENER-CODE.md` gestrichen; die MIT-Hinweise für Kienzlefax und Kienzlefon (Fax, Telefon) bleiben unverändert. Zusammen mit Kasse beta.105 und Terminzettel beta.39. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.216
+
+- **Anbindung an die Projekte von Thomas Kienzle beendet (Wunsch des Nutzers 08.12.2026):** Fax und Telefon werden hier eigenständig weiterentwickelt; nichts wird mehr aus seinen Repositories nachgezogen, und die Doku spricht nicht mehr von Abstimmung oder gemeinsamer Pflege (`docs/ARCHITEKTUR.md`, `docs/PLAN-FAX-TELEFON.md`, `docs/PLAN-EIGENER-CODE.md`). Die MIT-Lizenzhinweise der übernommenen Teile (`LICENSE`-Anhang, `modules/telefon/kienzlefon/HERKUNFT.md`, Dateiköpfe) bleiben unverändert bestehen. Mitgeliefertes Modul Telefon 0.1.0-beta.74. Nur Dokumentation, kein Verhalten geändert.
+
+## 0.22.0-beta.215
+
+- **Anmeldung ohne Aufruf aus der Akte wird nutzbar** (Wunsch des Nutzers): Unter Einrichtung → T2med → „Anmeldung ohne Aufruf aus der Akte“
+  stehen jetzt LANR (Arzt) und BSNR (nur bei mehreren Betriebsstätten); beide gehen mit dem Zugang an die Module (`t2med_geraet.lanr|bsnr`,
+  `KienzleModul::t2medZugang`). Neu `KienzleFhir::kontextOhneAkte()`: Patient über die T2med-ID lesen (Geburtsdatum muss passen) oder nach
+  Name und Geburtsdatum suchen (nur genau ein Treffer mit derselben Patientennummer), Arztrolle über die LANR, Betriebsstätte, `POST /Encounter`,
+  Kontrolle über den neuen Kontext. Antworten liefern jetzt auch den `Location`-Kopf. Genutzt von Sono 0.1.0-beta.20, Fragebogen 0.1.0-beta.36
+  und Signatur 0.1.0-beta.75, jeweils nur mit eigener Einstellung (Vorgabe aus) und erst nach Freigabe durch T2med.
+- Schritte im Bereich berichtigt: Das Client-Secret zeigt T2med einmal beim Anlegen des Drittanbieter-Zugangs (keinen eigenen Knopf).
+- Tests: `tests/php/fhir.php` (Suche, Prüfung der Nummer, ID-Weg, BSNR, Verwechslungsschutz), `tests/php/verbindungen.php`,
+  `tests/core/test_t2med_geraet.py`. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
+## 0.22.0-beta.214
+
+- **Sono-Bilder neu** (Wunsch des Nutzers): `sono-start`, `sono-vergleich` und `sono-geraete` zeigen den Stand von Sono 0.1.0-beta.19.
+  Muster-Befund und Bausteine waren schon aktuell. Keine Änderung am Programm.
+
+## 0.22.0-beta.213
+
+- **Neues Erklärvideo und Schaubilder** (Wunsch des Nutzers): Das Video (`scripts/video-bauen.py`, 70 Szenen, knapp 9 Minuten) zeigt jetzt alle
+  Bilder, auch Sono, Rechnungsversand, Scores, Patientenbefragung, Öffnungszeiten, Feiertage und Bereitschaftsdienst; der Schluss nennt nicht mehr
+  „Open Source“. Das Schaubild „Weg der Rechnung“ zeigt nach der Kasse zwei Wege: Patient da = kassieren, Patient nicht da = Post über
+  Letterxpress oder E-Mail mit Passwort per SMS, nach Wunsch aus Fragebogen oder Unterschriftenpad. Im Schaubild „Basis und Module“ fehlte Sono.
+  Das Video liegt weiter nicht im Repository. Keine Änderung am Programm.
+
+## 0.22.0-beta.212
+
+- **Alle Bilder neu erzeugt** (Wunsch des Nutzers): Die Bildschirmfotos in `docs/screenshots` (Haupt-README und READMEs der Module) zeigen
+  jetzt die aktuelle Oberfläche, u. a. die Seitenleiste mit neutralem Logo und der Farbe der Person nur im Bereich mit Avatar und Name
+  (manche Bilder zeigten noch den früheren Eintrag „Mein Konto“ ohne Farbe). Nur erfundene Daten. Keine Änderung am Programm.
+
+## 0.22.0-beta.211
+
+- **T2med-Zugriff der Module an einer Stelle** (Entscheidung des Nutzers 08.12.2026): Signatur, Fragebogen, Sono und Telefon hatten je eine
+  eigene Kopie für Anfragen an T2med (cURL, Zertifikat, Größengrenze, Fehlermeldungen). Die Modulhilfe enthält jetzt die Klasse `KienzleFhir`
+  (Patient zum Kontext lesen, Kontaktdaten ändern, PDF ablegen, Transaktion senden, Antwort prüfen); die Module erben davon und enthalten nur
+  noch ihre eigenen Ressourcen. Neue Schnittstellenfassung `core_api = "4"` (`core/API`), beschrieben in `docs/MODUL-SCHNITTSTELLE.md`.
+  Die Kasse behält ihren eigenen Aufbau. Kleine Angleichung: Adressen aus dem Aufruf von T2med gelten jetzt in allen vier Modulen nur mit https
+  (vorher nur im Telefon geprüft; http scheiterte ohnehin an der Verbindung). Test `tests/php/fhir.php`. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
+## 0.22.0-beta.210
+
+- **Device Flow: Hinweis auf die Anmeldung in T2med** (Angabe des Nutzers): Auf der Seite zur Eingabe des Gerätecodes muss man sich zuerst
+  einmal mit den Benutzerdaten aus T2med anmelden. Das steht jetzt in den Schritten unter Einrichtung → T2med → „Anmeldung ohne Aufruf aus
+  der Akte“ und im Kasten „In T2med bestätigen“. Nur Text; Test in `tests/php/verbindungen.php`.
+
+## 0.22.0-beta.209
+
+- `docs/KARTENANMELDUNG.md`: empfohlener Kartenleser HID OMNIKEY 5022 / 5022 CL und Karten MIFARE DESFire EV3 (Angabe des Nutzers; die bisherigen Beispiele bleiben als „ebenfalls möglich“). Keine Änderung am Programm. Mitgeliefertes Modul Aufgaben 0.1.0-beta.29 (Handscanner Inateck BCST-73 in der Beschreibung).
+
+## 0.22.0-beta.208
+
+- `README.md`: Abschnitt und Bilder zum Rechnungsversand der Kasse (E-Mail, Post, Sammelversand). `scripts/bildschirmfotos-seiten.py` erzeugt die Bilder `kasse-versand-mail`, `kasse-versand-post` und `kasse-sammelversand` (die Vorschau-Kasse hat weder Letterxpress noch E-Mail; das Skript schaltet beides nur in den Antworten an den Testbrowser ein). Dazu der Muster-Befund von Sono als Bild und PDF (`docs/beispiele/sono-befund-abdomen.pdf`). Keine Änderung am Programm. Mitgelieferte Module Kasse 2.3.4-beta.104, Sono 0.1.0-beta.17.
+
+## 0.22.0-beta.207
+
+- **Device Flow: eigenes Zertifikat des Anmeldeservers** (Fehler vom Nutzer gemeldet: „Der Anmeldeserver von T2med zeigt ein anderes
+  Zertifikat als die FHIR-Verbindung“). Der Anmeldeserver von T2med (Port 16596) hat ein eigenes Zertifikat. Unter Einrichtung → T2med →
+  „Anmeldung ohne Aufruf aus der Akte“ gibt es jetzt „Zertifikat des Anmeldeservers abrufen“ mit Fingerabdruck und „Übernehmen und fest
+  hinterlegen“ (wie bei der FHIR-Verbindung). Ohne eigenes Zertifikat gilt weiter das feste Zertifikat der FHIR-Verbindung; die Meldung
+  sagt jetzt, was zu tun ist. Ein neues Secret behält das Zertifikat, eine andere Adresse des Anmeldeservers verwirft es. Test mit
+  getrennten Zertifikaten in `tests/core/test_t2med_geraet.py`. Nicht mit echtem T2med geprüft.
+
+## 0.22.0-beta.206
+
+- **Nach „Basis wiederherstellen“ funktionierten Export, Drucker und Sicherung der Module nicht mehr** (Fehler seit beta.203, gefunden von der
+  Prüfung auf echtem Ubuntu 26.04 bei GitHub): Die Wiederherstellung gab das Modulverzeichnis dem Benutzer der Weboberfläche, und die Dienste
+  mit root-Rechten lehnen es seit beta.203 dann als „nicht vertrauenswürdig“ ab. Das Modulverzeichnis wird jetzt nicht mehr zurückgespielt
+  (es beschreibt, was gerade installiert ist) und bleibt bei root. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.205
+
+Fehlerbehebungen nach der Durchsicht des ganzen Programms.
+
+- **Module aktualisieren sich nachts jetzt wirklich von selbst.** Bisher scheiterte der nächtliche Lauf an einem Schreibschutz des Dienstes.
+  Neu: eigener Dienst `kienzle-module-auto` (einmal je Nacht ab 02:10 Uhr).
+- **Bricht ein Update ab,** zum Beispiel weil der Datenträger voll ist, läuft Praxisherz mit der bisherigen Version weiter und zeigt eine klare
+  Fehlermeldung. Bisher blieb es bis zum Neustart stehen. Das gilt auch für Module.
+- **Die Sicherung ist vollständiger:** Sie enthält jetzt auch die Liste der Module mit Versionen, den Update-Kanal und die Drucker der Praxis.
+  Nach einem Totalausfall installiert die Wiederherstellung die Module wieder, legt die Drucker neu an, übernimmt den Zeitplan der Sicherung
+  und listet auf, was noch von Hand zu tun ist. Kennwörter von Dateifreigaben stehen nicht in der Sicherung und müssen neu vergeben werden.
+  Die neuen Angaben stehen erst in Sicherungen, die nach diesem Update laufen.
+- **E-Mails, SMS-Codes und Änderungen an Verbindungen verdrängen sich nicht mehr gegenseitig:** je Auftrag eine eigene Datei statt einer
+  gemeinsamen. Die Meldung „Eine Änderung wird gerade übernommen“ entfällt.
+- **Neuer Test „jede Route mit jeder Rolle“** (`tests/php/routen_rollen.php`): 93 Routen der Basis mit nicht angemeldet, Mitarbeiterin, MFA und
+  Administrator; eine neue Route ohne Eintrag lässt den Test scheitern. Er hat keine Lücke gefunden.
+- **Veröffentlichung auf GitHub:** Schreibrecht nur noch im letzten Schritt; vor jeder Vorabversion läuft dieselbe vollständige Prüfung
+  (mit `shellcheck` und `ruff`) wie bei jedem Push.
+- Wer per `git pull` aktualisiert: einmal `sudo bash installer/install.sh` ausführen (neue Dienste). Nur mit Tests geprüft, nicht auf der VM;
+  die geänderten Workflows sind noch nicht auf GitHub gelaufen.
+
+## 0.22.0-beta.204
+
+- **T2med-Verbindung prüfen ohne `/metadata` (Vorgabe von T2med):** „Verbindung prüfen“ unter Einrichtung → T2med ruft keine FHIR-Funktion mehr auf.
+  Geprüft werden nur noch Erreichbarkeit und Zertifikat (bei festem Zertifikat der Fingerabdruck); der API-Schlüssel wird dabei nicht mehr gesendet.
+  T2med hat `GET /metadata` als nicht freigegeben genannt, und jeder FHIR-Aufruf braucht ohnehin das Token aus dem Aufruf in der Akte.
+  Schlüssel und Pfad der FHIR-Adresse zeigt deshalb erst der erste Aufruf eines Moduls aus T2med. Test prüft, dass kein HTTP-Aufruf ankommt.
+  Nicht mit echtem T2med und nicht auf der VM geprüft.
+- **Anmeldung bei T2med ohne Aufruf aus der Akte (OAuth Device Flow), vorbereitet** (Wunsch des Nutzers): nach dem Integrationsleitfaden
+  von T2med (Abschnitte 1a, 5.1a, 11, 12; auf der Funktionsübersicht ab T2med 26.10 geführt). Unter Einrichtung → T2med, Reiter
+  FHIR-Verbindung, steht zugeklappt „Anmeldung ohne Aufruf aus der Akte“: Client-ID, Client-Secret, freiwillig die Adresse des
+  Anmeldeservers (Vorgabe: Rechner der FHIR-Adresse, Port 16596), Knöpfe „Anmelden“, „Ich habe bestätigt – jetzt prüfen“,
+  „Anmeldung beenden“. Der root-Dienst (`core/lib/kienzle/t2med_geraet.py`, `verbindungen.geraet_lauf`, neuer Timer
+  `kienzle-t2med-geraet.timer`, jede Minute) fragt die Bestätigung ab (`authorization_pending`, `slow_down` +5 s, `expired_token`,
+  `access_denied`), erneuert das Zugangstoken 3 Minuten vor Ablauf über den Refresh-Token (auch getauschte Refresh-Tokens) und
+  beendet die Anmeldung bei `invalid_grant`. Client-Authentifizierung nur im Kopf (Basic), nie im Körper; Zertifikat wie bei der
+  FHIR-Verbindung (fester Fingerabdruck bzw. eigene CA). Client-Secret, Refresh-Token und Gerätecode bleiben root-eigen
+  (`konfiguration.json`, 0600); Module bekommen nur das kurzlebige Zugangstoken, wenn sie die neue Verbindung `t2med_geraet`
+  anmelden (`/etc/kienzle/verbindungen/zugang/<modul>.json`, 0640, im `open_basedir` nur die eigene Datei). PHP-Hilfen
+  `KienzleModul::t2medZugang()` und `KienzleT2med` (Suche nach Patient, Arztrolle, Behandlungsort; Encounter für `createKontext`;
+  Kontext-ID aus `Location`). Anfragen des Webinterfaces und der Timer sperren sich gegenseitig (`verbindungen.sperre`).
+  **Noch nutzt kein Modul diese Anmeldung**; erst nach Freigabe durch T2med. Tests mit nachgebautem Anmeldeserver
+  (`tests/core/test_t2med_geraet.py`, `tests/php/verbindungen.php`). Nicht mit echtem T2med, nicht auf der VM.
+- **Für alle Fachrichtungen:** README und `docs/ARCHITEKTUR.md` beschreiben Praxisherz als Software für Arztpraxen aller
+  Fachrichtungen, die mit T2med arbeiten (bisher „Hausarztpraxen“).
+
+## 0.22.0-beta.203
+
+Sicherheit: Behebungen aus der Durchsicht des ganzen Programms (Praxisherz-Agent 2.7.1).
+
+- **Uhrzeit stellen nur noch als Administrator.** Vorher konnte jedes angemeldete Konto die Uhr des Servers stellen.
+- **Zweiter Faktor lässt sich nicht mehr durchprobieren:** Nach zehn falschen Codes ist der zweite Schritt für dieses Konto eine Zeit lang
+  gesperrt, egal von welchem Gerät. Auch „Passwort ändern“ bremst jetzt falsche Eingaben des alten Passworts.
+- **Neue Administratoren müssen sich neu anmelden:** Bekommt ein Konto über eine Gruppe oder direkt Administratorrechte, enden seine
+  laufenden Sitzungen. So gilt die Pflicht zum zweiten Faktor sofort und nicht erst nach der nächsten Anmeldung.
+- **Dienste mit root-Rechten prüfen strenger, was sie lesen:**
+  - Das Modulverzeichnis wird nur noch gelesen, wenn es eine gewöhnliche Datei von root ist, die sonst niemand ändern darf
+    (`manifest.registry_lesen`); die Angaben eines virtuellen Druckers werden vor dem Schreiben der Dienstdatei geprüft.
+  - Beim Zurückspielen (Sicherung, Rückweg nach einem Update) werden Verknüpfungen nie verfolgt, sondern als Verknüpfung behandelt.
+  - Die Ordner `eingang`, `holen` und `geholt` der Ablage werden nur noch als echte Ordner angelegt und umgestellt.
+  - Dienstdateien der Module dürfen Programme nur mit vollem Pfad und ohne Sonderzeichen für Vorrechte starten; Zeitgeber und
+    Pfadwächter dürfen nur die Dienste des eigenen Moduls anstoßen.
+- **Praxisherz-Agent 2.7.1 (Windows):** Der Zugang des Agents (`agent.json`) ist nur noch für das System und Administratoren lesbar. Das
+  Setup übernimmt den Datenordner `ProgramData\Praxisherz` vollständig (Besitzer, Rechte), auch wenn ihn vorher jemand anderes angelegt hat,
+  und GDT-Dateien werden nicht mehr in einen verknüpften Ordner geschrieben. **Für die neuen Ordnerrechte das Setup an den PCs einmal neu
+  ausführen** (Einrichtung → Arbeitsplätze); der Agent selbst aktualisiert sich von allein.
+- Nur mit Tests geprüft; nicht unter Windows, nicht auf der VM.
+
+## 0.22.0-beta.202
+
+- **Dokumentation auf den Stand vom 08.12.2026 gebracht** (keine Änderung am Programm):
+  - `README.md`: Modultabelle mit allen Funktionen der letzten Tage (Rechnungsversand, Scores, Sono, SMS, Online-Anfrage, Stempeln mit Karte …),
+    Arbeitsplätze mit allen Modulen aus T2med und dem Zertifikat für Handy und Tablet, neuer Abschnitt „Datenschutz und Datensicherheit auf einen Blick“,
+    Verweis auf den Briefkasten.
+  - `docs/ARCHITEKTUR.md`: Stand, Aufbau mit allen heutigen Modulen, Briefkasten, Lizenzserver, ISO und VM; Beschäftigtendaten jetzt im Modul Personal
+    (statt Kienzlezeit); neue Tabelle „Daten, die den Praxisserver verlassen“.
+  - READMEs der Module: Menüwege an die heutige Seitenleiste angepasst (Einrichtung → Module, Einrichtung → Verbindungen, Einrichtung → T2med),
+    fehlende Rechte ergänzt (Sono, Telefon). Briefkasten: Abschnitt zum Schutz der Daten.
+- Mitgelieferte Module: Kasse 2.3.4-beta.101, Terminzettel 1.3.0-beta.38, Signatur 0.1.0-beta.71, QM 0.1.0-beta.18, Personal 0.1.0-beta.30,
+  Fragebogen 0.1.0-beta.33, Sono 0.1.0-beta.15, Telefon 0.1.0-beta.70, Fax 0.1.0-beta.38, Homepage 0.1.0-beta.22 (nur Beschreibung); Briefkasten 0.1.0-beta.10.
+
+## 0.22.0-beta.201
+
+- **Zertifikat für Handy und Tablet:** Unter Einrichtung → Arbeitsplätze steht „Zertifikat herunterladen und installieren (PC und Handy)“ jetzt als eigene Ausklappzeile
+  (vorher doppelt eingeklappt unter „Von Hand einrichten“, deshalb kaum zu finden) mit großem Knopf `praxisherz-ca.crt`, einem Knopf „Zertifikat (auch Handy)“ oben rechts
+  und der Adresse zum Eintippen am Handy. Neue Schritt-für-Schritt-Anleitung für Android (Chrome) und iPhone/iPad (Safari). Suche: „Zertifikat“, „Handy“, „nicht sicher“.
+  Für Nicht-Admins steht die Zertifikat-Anleitung ebenfalls offen auf der Seite. Nicht auf echtem Handy geprüft.
+
+## 0.22.0-beta.200
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Modul-Update: der Rückweg konnte Daten löschen.** Die Sicherungsstände vor einem Update wurden nach dem Namen sortiert; ab der zehnten
+  Vorabversion („beta.10“ steht dabei vor „beta.9“) wurde dadurch der gerade angelegte Stand als „ältester“ gelöscht. Scheiterte danach das
+  Update, löschte der Rückweg den Datenordner des Moduls und fand nichts zum Zurückspielen. Jetzt wird nach der Zeit sortiert, der neue Stand
+  nie gelöscht, und ohne Sicherungsstand bleiben die Daten unangetastet (Meldung im Protokoll). Zurückgespielt wird erst in einen
+  Nachbarordner und dann getauscht.
+- **Nach dem Rückweg gehörten die Daten root.** Sicherungsstand und zurückgespielte Daten behalten jetzt Besitzer und Gruppe je Datei; das
+  Modul konnte vorher nach einem gescheiterten Update nicht mehr in seine Datenbank schreiben.
+- **Lizenz: die Frist von 21 Tagen begann neu,** wenn derselbe oder ein anderer ungültiger Schlüssel noch einmal eingetragen wurde. Die Frist
+  läuft jetzt vom ersten Tag ohne gültige Lizenz an weiter; erst ein gültiger Schlüssel beendet sie.
+- Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.199
+
+- **Sichtschutz mit Schaltflächen (Praxisherz-Agent 2.7.0, Wünsche der Praxis; keine Entwürfe gezeigt):**
+  - **„Abmelden“ und „Herunterfahren“** – je PC einstellbar unter Einrichtung → Sicherheit → Karten, Tabelle „PCs mit Kartenleser“
+    (Vorgabe aus). Beide fragen vorher nach („Ja, …“ / „Abbrechen“); die Rückfrage verschwindet nach 12 Sekunden von selbst. Windows
+    meldet ab bzw. fährt herunter, ohne Programme zum Beenden zu zwingen (Programme mit ungespeicherter Arbeit dürfen nachfragen).
+  - **„Pause beginnen“ und „Ausstempeln“** – allgemeine Einstellung „Auf dem Sichtschutz Ausstempeln und Pause beginnen anbieten“
+    (Vorgabe aus; braucht das Modul Personal ab 0.1.0-beta.29). Der Klick gilt für die Person, deren Karte zuletzt an diesem PC
+    anerkannt wurde, und zählt mit der Uhrzeit des Klicks. Die Basis merkt ihn vor (`POST /agent/stempel` mit der Marke des PCs, je
+    Abnehmen der Karte einmal Pause und einmal Ausstempeln, Eintrag im Protokoll) und gibt die Liste dem Modul Personal mit dessen nächster
+    Anfrage (Kopf `X-Kienzle-Karte`, Feld `wuensche`, PHP `$k->kartenStempel()`; höchstens 7 Tage, 40 Einträge). Am Bildschirm steht
+    deshalb „… gemerkt“. Den Namen der Person zeigt der Sichtschutz nicht.
+  - Hinweis: Wer am Sichtschutz steht, kann für die zuletzt angemeldete Person Pause oder Ausstempeln auslösen (wie an einer Stempeluhr
+    ohne Karte); einstempeln geht dort nicht.
+- Hinweis-Antwort der Module: Feld `stempel.meldung` – hat ein Modul gerade von selbst gestempelt (Anmeldung mit der Mitarbeiterkarte), zeigt
+  die Basis den Satz einmal an.
+- Suche der Seitenleiste: „Herunterfahren“, „Abmelden“, „Ausstempeln“, „Pause“ führen zu den neuen Einstellungen.
+- Mitgeliefertes Modul Personal 0.1.0-beta.29.
+- **Nicht geprüft:** unter Windows (Fenster, Mausklick, Abmelden, Herunterfahren), mit echter Karte und echtem Leser, auf der VM. Geprüft mit
+  Tests (Logik der Schaltflächen, Lage und Treffer, Anfrage an den Server, Seiten); das Programm baut für Windows und macOS.
+
+## 0.22.0-beta.198
+
+- Mitgelieferte Module Sono 0.1.0-beta.14 und Fragebogen 0.1.0-beta.31: Akteneinträge gehen mit den Kürzeln der Karteikartentypen von T2med
+  in die Akte (Sono „s“, Familienanamnese „fa“, Sozialanamnese „soz“, Alkohol „alc“, Rauchen „nic“) und stehen dort nicht mehr unter „Sonstige“.
+  Eintrag unter „Neu in Praxisherz“. Nicht mit echtem T2med geprüft.
+
+## 0.22.0-beta.197
+
+- **Module erfahren die aufliegende Mitarbeiterkarte:** Liegt am PC des Browsers eine geprüfte Karte auf dem Leser, reicht die Basis
+  Anmeldename, Zeitpunkt des Auflegens und Arbeitsplatz an Modulseiten weiter (Kopf `X-Kienzle-Karte`, PHP `$k->karte()`; nur mit
+  eingeschalteter Kartenanmeldung und mit dem Leser verbundenem Browser). Erste Nutzung: Stempeln mit Karte im Modul Personal
+  0.1.0-beta.28. Die nginx-Einrichtung der Module bekommt dafür eine Zeile mehr (wirkt nach dem Update von selbst). Nicht mit echter
+  Karte oder echtem Leser geprüft.
+
+## 0.22.0-beta.196
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.13 (Bausteine als Tabelle mit Gliederung, Seitenangabe R/L/B an der Diagnose). Suche der
+  Seitenleiste um passende Wörter ergänzt.
+
+## 0.22.0-beta.195
+
+- Mitgelieferte Module Kasse 2.3.4-beta.99 (Quittung automatisch drucken bei Kartenzahlung) und Telefon 0.1.0-beta.69 (Zeichen und Anzahl
+  der SMS unter dem SMS-Text). Suche der Seitenleiste um passende Wörter ergänzt.
+
+## 0.22.0-beta.194
+
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.30 (Editor mit Gliederung zum Ziehen, Einstellung für neue Kontaktdaten). Suche der
+  Seitenleiste: „Kontaktdaten ersetzen“ führt zur neuen Einstellung. Bildschirmfoto des Editors erneuert.
+
+## 0.22.0-beta.193
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.12 (Anamnese als eigene Zeile in T2med, Voruntersuchungen aufgeklappt und sicherer zugeordnet).
+  An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.192
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.11 (Aortenscreening: Ziffer 01747 und Zeile „Anamnese“). An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.191
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.10 (Leistungsziffern für Thorax und Urogenital vorbelegt). An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.190
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.9: Akteneintrag mit einer Zeile je Organ und abgesetzter Beurteilung, Schallbedingungen bei jeder Untersuchung.
+- Sono außerdem: Leistungsziffern (Kasse/Privat) je Untersuchung, neue Untersuchung „Aortenscreening“. Neues Symbol `sono-aorta`.
+- Einrichtung → Verbindungen → Netzwerkspeicher: Der Basisordner eines neuen Ziels ist mit „Praxisherz“ vorbelegt (Wunsch des Nutzers).
+- Die Suche in der Seitenleiste findet „Leistung“, „Ziffern“, „Aortenscreening“ und „Schallbedingungen“. Eintrag unter „Neu in Praxisherz“. Nicht auf der VM.
+
+## 0.22.0-beta.189
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.8 (Meldung nach dem Anlegen einer Untersuchung steht oben, nicht im Patientenfeld). An der Basis selbst ändert sich nichts.
+
+## 0.22.0-beta.188
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.7: neue Standarduntersuchung „Thoraxsonographie“ mit Befundbausteinen (Bausteine nicht fachlich geprüft).
+- Mitgeliefertes Modul Aufgaben 0.1.0-beta.27 (nur ein Test, der an festen Kalendertagen hing).
+- Neues Symbol `sono-thorax` in der Symboltabelle (Gruppe „Sonographie“). Die Suche in der Seitenleiste findet „Thorax“, „Lunge“, „Pleura“
+  und „Pleuraerguss“. Eintrag unter „Neu in Praxisherz“. Nicht auf der VM.
+
+## 0.22.0-beta.187
+
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.29: Rauchen mit Packungsjahren, Art des Eintrags in T2med je Frage (eigener Freitext mit
+  Überschrift, Anamnese, Befund), überarbeitete Muster „Aufnahmebogen Privatpatienten“ und „Aufnahmebogen (ausführlich)“, neun neue Muster
+  (Rechnungsversand, Reisemedizin mit Selbstzahler-Vertrag, Kopfschmerz, ACT als Gerüst, DMP Asthma/COPD/KHK/Diabetes Typ 2/Osteoporose).
+- Suche in der Seitenleiste findet „Rauchen“, „Packungsjahre“, „Eintragsart“, „Reisemedizin“, „DMP“ und „Kopfschmerz“. Eintrag unter „Neu in Praxisherz“.
+- **Lesezugriff auf den Netzwerkspeicher für Module:** Ein Modul mit der Verbindung „ablage“ kann einzelne Dateien, die es dort abgelegt hat,
+  zurückholen lassen (`$k->holen($ziel, $ordner, $name)`, `$k->geholt($kennung)`, `$k->geholtLoeschen($kennung)`, `$k->holenMoeglich()`). Der
+  Dienst der Ablage (`ablage.holen`) holt die Datei mit Prüfung durch zweites Lesen nach `<Modul>/geholt/`, löscht auf dem Netzwerkspeicher
+  nichts und versucht jede Anfrage genau einmal; der schnelle Durchlauf (alle 15 Sekunden) erledigt Anfragen sofort. Nicht abgeholte Dateien
+  verschwinden nach einer Stunde. Die Zugangsdaten bleiben bei der Basis. Die Ordner `holen` und `geholt` legt die Basis beim Verteilen der
+  Verbindungen an (nach dem Update einmal Einrichtung → Verbindungen speichern oder den Server neu starten, falls „Bilder holen“ im Sono
+  „nicht eingerichtet“ meldet). Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`. Nur mit nachgebautem Netzwerkspeicher getestet.
+- **Symbole für die Sonographie** in der Symboltabelle (Gruppe „Sonographie“: `sono-abdomen`, `sono-urogenital`, `sono-carotis`, `sono-echo`,
+  `sono-venen`, `sono-schilddruese`).
+- Mitgeliefertes Modul Sono 0.1.0-beta.6: Symbol je Untersuchungsart, Diagnosen an allen mitgelieferten Vorlagen, Beispiel zum Aussehen des
+  Befund-PDF, Bilder auslagern und über den Lesezugriff zurückholen.
+- Nicht auf der VM geprüft.
+
+## 0.22.0-beta.186
+
+- Mitgeliefert: Fragebogen 0.1.0-beta.28 (Antworten als eigener Eintragstyp in T2med: Familienanamnese, Sozialanamnese, Alkohol, mit „Pat:“ davor).
+  Die Suche findet „Eintragstypen in T2med“. Nicht mit echtem T2med und nicht auf der VM geprüft.
+- Versionstabelle im README berichtigt (Aufgaben stand nach einer Zusammenführung eine Nummer zu hoch).
+
+## 0.22.0-beta.185
+
+- **SMS nur an gültige Handynummern** (Wunsch des Nutzers): Überall, wo Praxisherz eine SMS verschickt, wird die Nummer der Form nach geprüft
+  (deutsche Nummern nur mit Mobilvorwahl 015x/016x/017x, ausländische mit Ländervorwahl); Festnetznummern werden abgelehnt – auch zentral im
+  Nachrichten-Ausgang für alle Module (`KienzleModul::smsSenden`, neu `KienzleModul::handy`). Knöpfe mit `data-handy="feld"` graut `core.js` aus,
+  solange im genannten Feld keine gültige Handynummer steht (`Praxisherz.handy`). Basis: „Test-SMS senden“ unter Einrichtung → Verbindungen;
+  „Code per SMS senden“ bei der Anmeldung ist ausgegraut, wenn im Konto keine gültige Handynummer steht.
+- Mitgeliefert: Kasse 2.3.4-beta.98 (neue Einstellung: ohne gültige Handynummer und ohne Einwilligung in das Geburtsdatum per Post),
+  Telefon 0.1.0-beta.68, Fragebogen 0.1.0-beta.27.
+- Der Lizenzserver (SMS an die eigene Nummer der Verwaltung) ist nicht geändert. Nicht im Browser und nicht auf der VM geprüft.
+
+## 0.22.0-beta.184
+
+- **Praxislogo für Briefkopf:** Einrichtung → Praxisdaten hat einen neuen Abschnitt. Ein Admin hinterlegt dort einmal das Logo (PNG oder JPEG,
+  höchstens 300 KB); Module, die es brauchen, bekommen es von der Basis (neue Verbindung `briefkopf`, `docs/MODULE-TOML.md`). Als Erstes nutzt
+  es das Modul Sono im Kopf des Befund-PDF. Die Datei liest der Browser und schickt sie im Formular mit; geprüft werden Art, Größe und Dateianfang.
+- **Seitenleiste:** Das Praxisherz-Logo oben sieht wieder aus wie im übrigen Design. Die Farbe der angemeldeten Person trägt nur noch der
+  Bereich mit Avatar und Name darunter (Wunsch des Nutzers); beim Überfahren erscheint der Rahmen in derselben Farbe.
+- Mitgeliefertes Modul Sono 0.1.0-beta.5 (Diagnosen an Bausteinen, Procedere, drei Aussehen für das Befund-PDF mit Praxislogo); die Suche
+  findet „Praxislogo“, „Briefkopf“, „Diagnose“ und „Procedere“.
+- Nicht auf der VM geprüft.
+
+## 0.22.0-beta.183
+
+- Mitgeliefert: Kasse 2.3.4-beta.97 (hinterlegter Versandweg als Abzeichen am Patientennamen, Schaltfläche „Wunsch“ grün und vorgewählt).
+  Keine Änderung am Programm der Basis.
+
+## 0.22.0-beta.182
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.4 (genormte Echo-Messwerte ohne Zuordnung, Bilder auf Wunsch zusätzlich als TIFF in die Akte, Aufrufe
+  „Archiv“ und „Schnellstart“ aus T2med, Kennung der Untersuchungsart in der Warteliste); die Suche findet „Schnellstart“ und „TIFF“. Nicht auf der VM.
+
+## 0.22.0-beta.181
+
+- Mitgeliefert: Fragebogen 0.1.0-beta.26 (Editor: „+“ zwischen den Bausteinen, Seite springt nicht mehr, Bedingung „nicht leer“). Dazu gehört
+  Briefkasten 0.1.0-beta.9. Keine Änderung am Programm der Basis.
+
+## 0.22.0-beta.180
+
+- Mitgeliefert: Kasse 2.3.4-beta.96, Fragebogen 0.1.0-beta.25, Signatur 0.1.0-beta.70 (Patient wählt beim Rechnungsversand per E-Mail, ob das
+  Passwort per SMS kommt oder sein Geburtsdatum ist, und unterschreibt das; vorbelegt ist E-Mail mit SMS). Dazu Briefkasten 0.1.0-beta.8.
+  Keine Änderung am Programm der Basis. Nicht am Pad, nicht im Browser am Handy und nicht auf der VM geprüft.
+
+## 0.22.0-beta.179
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.3 (Vorbefund vorbelegt, Untersuchungsart Schilddrüse); die Suche findet „Schilddrüse“. Nicht auf der VM.
+
+## 0.22.0-beta.178
+
+- Mitgeliefert: Signatur 0.1.0-beta.69 und Kasse 2.3.4-beta.95 (Patient wählt den Rechnungsversand am Unterschriftenpad, wie im Fragebogen).
+  Keine Änderung am Programm der Basis. Nicht am Pad und nicht auf der VM geprüft.
+
+## 0.22.0-beta.177
+
+- Mitgeliefert: Kasse 2.3.4-beta.94 (Fehler behoben: Rechnung per E-Mail ließ sich unter Ubuntu 26.04 nicht verschlüsseln).
+
+## 0.22.0-beta.176
+
+- **Öffnungszeiten und Feiertage kommen von selbst bei den Modulen an:** Die Basis verteilt Wochenzeiten, Schließungen und Feiertage jetzt einmal am
+  Tag von selbst (beim ersten Aufruf der Startseite oder einer Modulseite). Bisher geschah das nur nach einer Änderung oder beim Öffnen der Seite
+  Öffnungszeiten – ein neu installiertes Modul Personal kannte die Feiertage sonst nicht und zählte sie als Urlaubstage.
+- Mitgeliefert: Fragebogen 0.1.0-beta.24 und Kasse 2.3.4-beta.93 (Patient wählt den Rechnungsversand im Fragebogen), Personal 0.1.0-beta.27.
+- Nicht auf der VM geprüft.
+
+## 0.22.0-beta.175
+
+- Mitgeliefertes Modul Sono 0.1.0-beta.2 (Übernahme erkennt Dateinamen der Form `35_20261015-172937_1`; Arbeitsplätze ohne Gerätevorwahl). Nicht auf der VM.
+- Nur Tests: Der Test „SFTP-Speicher als zweites Ziel“ (beta.172) scheiterte auf Rechnern mit `ssh-keygen`, weil sein erfundener Schlüssel dort geprüft wurde; deshalb entstand auf GitHub keine Vorabversion. Am Programm ändert sich nichts.
+
+## 0.22.0-beta.174
+
+- **Suche und „Neu in Praxisherz“** kennen die neuen Funktionen der Module: „SMS an Patienten“ (Telefon 0.1.0-beta.67) und
+  „Rechnungsversand“ mit E-Mail, Sammelversand und Duplikat (Kasse 2.3.4-beta.92). An der Basis selbst ändert sich sonst nichts.
+
+## 0.22.0-beta.173
+
+- Neues mitgeliefertes Modul **Sono** 0.1.0-beta.1 (Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder und Clips zurück in den
+  Netzwerkordner je Patientennummer, Befund aus Bausteinen mit vorgewähltem Normalbefund, Messwerte vom Gerät, Vergleich mit Voruntersuchungen,
+  PDF und Eintrag in die T2med-Akte, Anleitungen für die Geräte, Übernahme alter Bilderordner). Einzelheiten: `modules/sono/RELEASE.md`.
+- Seitenleiste: Symbol für Sono; Suche findet die Seiten und Einstellungen von Sono und springt in die Untersuchungsliste.
+- Vorschau und Bildskript kennen Sono (`scripts/modul-vorschau/init-sono.php`, Bilder `sono-start`, `sono-vergleich`, `sono-geraete`).
+- Nicht an einem echten Sonogerät, nicht mit echtem T2med, nicht auf der VM geprüft.
+- Test „Storage Box als zweites Ziel“ läuft jetzt auch auf GitHub (dort prüft `ssh-keygen` den erfundenen Testschlüssel); beta.172 wurde deshalb
+  nicht als Vorabversion veröffentlicht.
+
+## 0.22.0-beta.172
+
+- **Onlinespeicher: Hetzner Storage Box oder anderer Speicher mit SFTP-Zugang als zweites Ziel** (Wunsch des Nutzers). Der Speicher wird wie ein
+  Netzwerkspeicher unter Einrichtung → Verbindungen als SFTP-Ziel eingetragen (Storage Box: Port 23) und erscheint dann unter
+  Einrichtung → Sicherung → „Onlinespeicher (zweite Sicherung)“ in der Auswahl. Eigenes Repository mit eigenem Passwort wie beim S3-Speicher;
+  das Schlüsselblatt nennt Server, Port, Benutzer, Ordner, Fingerabdruck, das Passwort der Online-Sicherung und den SSH-Schlüssel.
+  Wiederherstellen nach Totalausfall: `install.sh --wiederherstellen`, Auswahl SFTP, Frage nach der zweiten Sicherung mit „ja“.
+  Der Speicher darf nicht zugleich das erste Ziel sein; SMB-Freigaben gehen als zweites Ziel nicht.
+- Nur mit Tests und nachgebautem Speicher geprüft: **nicht mit einer echten Storage Box, nicht auf der VM.**
+
+## 0.22.0-beta.171
+
+- **Onlinespeicher als zweite Sicherung** (Einrichtung → Sicherung → „Onlinespeicher (zweite Sicherung)“, Wunsch des Nutzers): zusätzlich zum
+  Netzwerkspeicher sichert Praxisherz in einen Speicher mit S3-Schnittstelle. Zur Auswahl stehen Hetzner Object Storage (Falkenstein, Nürnberg),
+  IONOS Object Storage (Berlin, Frankfurt) und Synology C2 Object Storage (Europa; laut Anbieter Frankfurt), dazu „Anderer Anbieter“ mit eigener Adresse.
+  - Eigenes restic-Repository mit **eigenem Passwort**; verschlüsselt wird auf dem Server, der Anbieter sieht nur verschlüsselte Daten.
+  - Gesichert wird bei jeder Sicherung in beide Ziele, auch wenn das erste Ziel ausfällt. Wöchentlich aufräumen (gleiche Aufbewahrung) und prüfen.
+    Fehler erscheinen als Warnung und gehen per E-Mail an die eingetragenen Empfänger.
+  - **Schlüsselblatt:** neuer Abschnitt mit Anbieter, Adresse, Bucket, Ordner, Zugangsschlüssel, geheimem Schlüssel und dem Passwort der
+    Online-Sicherung. Nach dem Einrichten liegt ein neues Blatt zum Drucken bereit.
+  - Wiederherstellen nach Totalausfall auch aus dem Onlinespeicher (`install.sh --wiederherstellen`, Auswahl 5). Jede der beiden Sicherungen
+    enthält das Passwort der anderen, damit danach beide weiterlaufen.
+  - Zugangsdaten liegen nur für root auf dem Server (`/etc/kienzle/sicherung/einstellungen.json`, `passwort-online`), nie im Status, den das
+    Webinterface liest, nie im Protokoll.
+- Keine Entwürfe gezeigt (ein weiterer Ausklappbereich im vorhandenen Stil). Nur mit Tests und nachgebautem Speicher geprüft: **nicht mit einem
+  echten Anbieter, nicht mit echtem restic gegen S3, nicht auf der VM.** Standorte der Anbieter aus deren Dokumentation (Dezember 2026);
+  Datenschutz (AV-Vertrag) nicht rechtlich geprüft.
+
+## 0.22.0-beta.170
+
+- Mitgeliefertes Modul Personal 0.1.0-beta.26 (Urlaubsplan: Jahr des Teams als Kalender mit einem Strich je abwesender Person). Nicht auf der VM.
+
+## 0.22.0-beta.169
+
+- Mitgeliefertes Modul Personal 0.1.0-beta.25 (Hinweis auf verfallenden Resturlaub mit Bestätigung in der Personalakte; krank rot im
+  Urlaubsplan; Urlaubsplan mit Woche, Monat und Jahr). Suche: „Resturlaub“, „verfällt“, „Jahresübersicht“, „Urlaubskalender“ führen zu
+  Personal → Urlaub. Nicht auf der VM.
+
+## 0.22.0-beta.168
+
+- Mitgeliefertes Modul Personal 0.1.0-beta.24 (Heiligabend und Silvester je Vertragsstand mit Vorgabe nach Tarif; Vertragsstand „ohne Gehalt“
+  für Gesellschafterinnen und Gesellschafter). Suche: „Gesellschafter“, „ohne Gehalt“ führen zu Personal → Team. Nicht auf der VM.
+
+## 0.22.0-beta.167
+
+- Öffnungszeiten: Das Paket `zeiten` für die Module enthält zusätzlich `feiertage` (von, bis, tage mit Datum und Name): alle gewählten Feiertage
+  vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung. Personal 0.1.0-beta.23 zählt damit an keinem Feiertag einen
+  Urlaubstag. Andere Module lesen das Feld nicht. Suche: „Heiligabend“, „Silvester“. Nicht auf der VM.
+
+## 0.22.0-beta.166
+
+- „Neu in Praxisherz“ und Suche in der Seitenleiste („Tarif“, „Gehaltstabelle“, „TV-Ärzte“ → Personal → Einstellungen → Tarif): Tarife mit
+  Gültigkeit, Tabelle aus dem Tarifvertrag übernehmen, TV-Ärzte/VKA – Personal 0.1.0-beta.22. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.165
+
+- „Neu in Praxisherz“: Dienstplan (Arbeitsplatz wechselt zu einer Uhrzeit, Filter nach MFA/Arzt, Farben der Arbeitsplätze) und Gehalt und Kosten
+  (Filter, Stundenlohn mit Krankheitstagen) – Personal 0.1.0-beta.21, Aufgaben 0.1.0-beta.26. `docs/MODUL-SCHNITTSTELLE.md`: `plaetze.json` kann je
+  Arbeitsplatz `farbe` (1–20) nennen. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.164
+
+- „Neu in Praxisherz“ und Suche: Urlaubsberechnung mit Rechenzettel, Zuschlägen, gesetzlichem und vertraglichem Urlaub sowie Sonderurlaub
+  (Personal 0.1.0-beta.20). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.163
+
+- **Meine Farbe: 20 Farben, Wahl am Avatar (Wunsch des Nutzers):** Unter „Mein Konto“ klappt ein Klick auf den runden Avatar mit den Initialen die
+  Farbwahl auf; den eigenen Bereich „Meine Farbe“ gibt es nicht mehr. Zur Wahl stehen jetzt 20 statt 10 Farben (neu: Dunkelblau, Indigo, Lila, Weinrot,
+  Braun, Dunkelgrün, Petrol, Himmelblau, Anthrazit, Magenta; weiße Schrift bleibt darauf lesbar). Module erhalten Farben bis 20
+  (`KienzleModul::menue|personen`). Ohne eigene Wahl kann sich die bisher zugeteilte Farbe einzelner Konten ändern.
+  Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
+## 0.22.0-beta.162
+
+- **„Mein Konto“ nur noch einmal in der Seitenleiste (Wunsch des Nutzers):** Der Eintrag unter dem Suchfeld entfällt; zu „Mein Konto“ führt der
+  farbige Kopf mit Avatar und Name (darunter klein „Mein Konto“ und, wenn abweichend, der Anmeldename). `core.js` liest den Anmeldenamen jetzt aus
+  `a.side-person[data-login]`. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.161
+
+- „Neu in Praxisherz“ und Suche: Dienstplan mit Balken, Pausen mit Uhrzeit, Arbeitsplatz je Block und Tagesansicht (Personal 0.1.0-beta.18).
+  `docs/MODUL-SCHNITTSTELLE.md`: `dienstplan.json` nennt bei wechselndem Arbeitsplatz je Block eine Zeile. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.160
+
+- **Farbe je Person – man sieht sofort, wer angemeldet ist (Entwurf B):** Der Kopf der Seitenleiste trägt jetzt die Farbe der angemeldeten Person, mit
+  Avatar und Name (Klick führt zu „Mein Konto“); das gilt auf allen Seiten der Basis und der Module. Jede Person wählt ihre Farbe unter „Mein Konto →
+  Meine Farbe“ aus zehn Farben; ohne Wahl vergibt Praxisherz die Farben der Reihe nach, damit sich die Konten von Anfang an unterscheiden. Die
+  Praxisleitung kann die Farbe unter „Benutzer und Gruppen“ im Konto der Person ändern. Dieselbe Farbe haben die Avatare in der Benutzerliste, unter
+  „Wer arbeitet jetzt?“ auf der Anmeldeseite und im Modul Personal (ab 0.1.0-beta.17).
+- **Nur noch eine Handynummer:** Die Felder „Handynummer“ und „Handynummer für SMS-Code (Ersatz)“ unter „Mein Konto“ sind zusammengeführt. Der SMS-Code
+  für Admin-Konten geht an die eine Handynummer des Kontos. Eine bisher nur für den SMS-Code hinterlegte Nummer wird übernommen und gilt weiter, bis Sie
+  eine andere speichern. Für den SMS-Code muss die Nummer als Handynummer lesbar sein (01701234567 oder +491701234567); sonst weist die Seite darauf hin.
+- Module: Menü-Kopf mit `name` und `farbe`, Personenliste mit `farbe` je Person (`$k->personen()`, 0 = unbekannt).
+- Nur mit Tests und in der lokalen Vorschau (Chromium, auch 390 px) geprüft, nicht auf der VM. Nach dem Update einmal neu laden, falls die Seitenleiste
+  noch die alte Darstellung zeigt.
+
+## 0.22.0-beta.159
+
+- „Neu in Praxisherz“ und die Suche der Seitenleiste kennen die neuen Schichten je Person und die Muster über mehrere Wochen im Dienstplan
+  (Modul Personal ab 0.1.0-beta.16); mitgeliefertes Modul Personal in dieser Fassung.
+
+## 0.22.0-beta.158
+
+- **Handynummer im Benutzerkonto:** Unter „Mein Konto“ gibt es den Bereich „Handynummer“ (nur Ziffern, Leerzeichen und + / ( ) -; leer entfernt sie).
+  E-Mail-Adresse und Handynummer werden damit an einer Stelle gepflegt; das Modul Personal (ab 0.1.0-beta.15) übernimmt beide in die Personalakte.
+- **Module:** `[web] personen = "kontakt"` in `module.toml` liefert wie `"alle"` alle aktiven Konten, dazu je Konto die bestätigte E-Mail-Adresse und die
+  Handynummer (`$k->personen()` mit `email` und `handy`). Nur für Module, die das brauchen (derzeit Personal); alle anderen bekommen wie bisher keine
+  Kontaktdaten. Nach einer Änderung im Konto wird die zwischengespeicherte Personenliste sofort verworfen.
+- Suche in der Seitenleiste: „Handy“, „Mobilnummer“ führen zu Mein Konto → Handynummer.
+- **Nicht geprüft:** auf der VM und mit echtem nginx; nur Tests. Vorab wurden keine Entwürfe gezeigt.
+
+## 0.22.0-beta.157
+
+- „Neu in Praxisherz“ und Suche: Rechner für den Beginn der Berufsjahre (Personal 0.1.0-beta.14). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.156
+
+- **Praxisurlaub für alle Mitarbeiter:** Bei einer Schließung der Art „Urlaub“ (Praxis → Öffnungszeiten) gibt es den Haken „Bei allen Mitarbeitern in diesem
+  Zeitraum Urlaub eintragen“. Das Modul Personal (ab 0.1.0-beta.13) trägt den Zeitraum dann bei jeder Person als genehmigten Urlaub ein, bei Teilzeit nur an den
+  Arbeitstagen. Nur bei ganztägiger Schließung; im Paket `zeiten` steht dafür das neue Feld `personal` je Eintrag (ältere Module übergehen es).
+- **Nicht geprüft:** auf der VM; nur Tests. Vorab wurden keine Entwürfe gezeigt.
+
+## 0.22.0-beta.155
+
+- „Neu in Praxisherz“: Eintrag zur Übersicht bei Urlaubsanträgen (Personal 0.1.0-beta.12). Vorschau der Module: Die Beispieldaten für Personal ließen sich an
+  manchen Wochentagen nicht anlegen (behoben). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.154
+
+- „Neu in Praxisherz“: Eintrag zu den mitgelieferten Scores (Fragebogen 0.1.0-beta.23). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.153
+
+- „Neu in Praxisherz“: Eintrag zum Urlaub bei Teilzeit und zum Zusatzurlaub (Personal 0.1.0-beta.11); Suchwörter „Teilzeit“, „Zusatzurlaub“, „Schwerbehinderung“,
+  „Rundung“. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.152
+
+- „Neu in Praxisherz“: Eintrag zum Urlaubsantrag mit Freizeitausgleich und Kalender (Personal 0.1.0-beta.10); Suchwörter „FZA“, „Freizeitausgleich“, „abfeiern“
+  führen zur Urlaubsseite. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.151
+
+- „Neu in Praxisherz“: Eintrag zum Schiebeschalter in den Vorlagen des Fragebogens (Fragebogen 0.1.0-beta.22), Suchwörter „einschalten“, „ausschalten“, „aktivieren“
+  führen zu den Vorlagen. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.150
+
+- „Neu in Praxisherz“: Eintrag zu den zwei neuen Fragebogen-Mustern (Fragebogen 0.1.0-beta.21). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.149
+
+- Nur Versionsstand zum Briefkasten 0.1.0-beta.7 (Test läuft auch ohne Node). Keine Änderung an der Basis.
+
+## 0.22.0-beta.148
+
+- „Neu in Praxisherz“: Eintrag zur größeren Darstellung des Fragebogens auf Tablets und zur wählbaren Schriftgröße (Briefkasten 0.1.0-beta.6).
+  Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.147
+
+- „Neu in Praxisherz“: Eintrag zum neuen QM-Handbuch (ein Baum mit Ordnern und Dokumenten, Verschieben per Ziehen, „+“ an jedem Ordner; QM 0.1.0-beta.17),
+  Suchwörter „verschieben“ und „Unterordner“ führen zum Handbuch. Zusammenführung mit `beta`. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.146
+
+- „Neu in Praxisherz“ und `docs/MODUL-SCHNITTSTELLE.md` kennen den Kommentar zu Scores (Fragebogen 0.1.0-beta.20, Platzhalter `{{kommentar}}`).
+  Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.145
+
+- Nur Versionsstand: Fragebogen 0.1.0-beta.19 (Schalter der Scores farbig, „+ Tablet“ beim Ausgeben). Keine Änderung an der Basis.
+
+## 0.22.0-beta.144
+
+- Suche und „Neu in Praxisherz“ kennen den Reiter „Patientenbefragung“ im QM (QM 0.1.0-beta.16, Fragebogen 0.1.0-beta.18); Austauschordner `fragebogen_qm` in
+  `docs/MODUL-SCHNITTSTELLE.md` beschrieben; Vorschau und Bildschirmfoto `qm-befragung`. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.143
+
+- Suche und „Neu in Praxisherz“ kennen die neue Seite „Scores“ des Moduls Fragebogen (Fragebogen 0.1.0-beta.17); Format der Score-Datei in
+  `docs/MODUL-SCHNITTSTELLE.md`; Vorschau mit drei erfundenen Beispiel-Scores, Bilder `fragebogen-scores.png` und `fragebogen-score-editor.png`. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.142
+
+- „Neu in Praxisherz“ nennt das Einlesen großer Listen im Telefonbuch (Telefon 0.1.0-beta.66: Fortschrittsbalken, Ziehen und Ablegen). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.141
+
+- Suche und „Neu in Praxisherz“ kennen den Knopf „Praxis bewerten“ der Homepage (Homepage 0.1.0-beta.21, Fragebogen 0.1.0-beta.16); Austauschordner
+  `fragebogen_homepage` in `docs/MODUL-SCHNITTSTELLE.md` beschrieben. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.140
+
+- Suche oben links und „Neu in Praxisherz“ kennen das neue Telefonbuch des Moduls Telefon (Telefon 0.1.0-beta.65: feste Nummern, Patienten bearbeiten, Liste aus T2med einlesen).
+  Vorschau und Bilder: `telefon-telefonbuch.png`, feste Nummern in den Beispieldaten. Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.139
+
+- **Suche und „Neu in Praxisherz“** kennen die neuen Seiten des Moduls Fragebogen (ab Fragebogen 0.1.0-beta.15): „Tablet“, „iPad“, „Wartezimmer“ führen zu
+  Fragebogen → Einstellungen → Tablets; „Bewertung“, „Zufriedenheit“, „Feedback“, „Aushang“ zur Praxisbewertung. Versionstabelle im Haupt-README nachgezogen.
+- Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.138
+
+- „Neu in Praxisherz“: Einträge zur Warteliste beim Scannen und zu großen QR-Etiketten (Aufgaben 0.1.0-beta.25) sowie zum Umbenennen von Dokumenten der Personalakte
+  (Personal 0.1.0-beta.9). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.137
+
+- **Bilder für Sprachablauf, Anrufe und Rufgruppen des Telefons** (Wunsch des Nutzers): drei neue Bilder in `docs/screenshots`, eingebunden im Haupt-README und im README des Moduls Telefon.
+  Die lokale Vorschau schaltet dafür Sprachmenü und Rufgruppen ein (erfundene Zeiten, erfundene bestätigte Teilnahme) und zeigt auf der Seite „Anrufe“ einen erfundenen Stand
+  statt der Verbindung zur Anlage. Das Erklärvideo hat drei Szenen dazu. Die Versionstabelle im Haupt-README ist nachgezogen.
+- Keine Änderung am Programm. Die Bilder stammen aus der Vorschau, nicht von einer echten Anlage.
+
+## 0.22.0-beta.136
+
+- **Lizenz:** Abschnitt 6 und Anhang nennen nur noch die aus Kienzlefax übernommenen Teile (MIT, Copyright wie im Original); die Teile aus t2med-sumup und
+  t2med-terminzettel (ohne Lizenz veröffentlicht) werden durch eigenen Code ersetzt. Die Lizenzdatei liegt zusätzlich in den Modulen Fax, Telefon und Terminzettel;
+  der Test hält alle Kopien gleich. Neu: `CONTRIBUTING.md` (Beiträge nur unter MIT, kein Code ohne Lizenz). Stand der Herkunft: `docs/PLAN-EIGENER-CODE.md`.
+- **Eigener Code statt Übernahme (Basis):** Die wenigen Stellen aus t2med-sumup sind neu geschrieben: `core/php/Command.php` (ganz), `core/php/Database.php`
+  (Verbindung, `migrate`, `query`, `one`, `transaction`; nebenbei: scheitert `BEGIN`, bleibt die Verschachtelungstiefe nicht mehr hängen, ein gescheitertes `ROLLBACK`
+  verdeckt den ersten Fehler nicht), `core/client/install-linux.sh`, Abschnitte von `install-windows.ps1` (Architektur, Prüfsumme, Aufrufadressen) und des Go-Starters
+  (Felder heißen intern `ServerAdresse`/`StarterSchluessel`, JSON-Namen unverändert). Neue Tests für verschachtelte Transaktionen und `Command`.
+  Mit Tests geprüft; **`install-windows.ps1` nicht unter Windows, nichts auf der VM.**
+
+## 0.22.0-beta.135
+
+- **Einrichtung → T2med:** eigener Reiter „Drittanbieter-Anbindung“ vor „Funktionsleiste“ mit der Anleitung „Drittanbieter-Zugriffe verwalten“ und allen Aufrufadressen (FHIR-Platzhalter). Der Reiter „Funktionsleiste“ beschreibt nur noch den Knopf. Verweise (Arbeitsplätze, Suche) zeigen auf den neuen Reiter. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.134
+
+- **Beschreibungen und Bilder auf dem aktuellen Stand** (Wunsch des Nutzers): Alle Bilder in `docs/screenshots` sind mit dem heutigen Stand neu erzeugt. Neu sind Bilder vom Praxisaushang
+  und von der Anmeldung mit Mitarbeiterkarte; das Schaubild oben im README zeigt jetzt auch Personal und Fragebogen. Das Haupt-README nennt die aktuellen Versionen, das Modul Fragebogen
+  (mit Bildern), die Suche nach Einstellungen, den Praxisaushang, die Mitarbeiterkarte und die Prüfung im Dienstplan.
+- Die README-Dateien aller Module sind nachgezogen; statt einer Versionsnummer, die immer wieder veraltete, steht dort der Verweis auf die Release-Notizen.
+- Bildskripte: Die Basis-Seiten zeigen alle zehn Module in der Seitenleiste; das Erklärvideo hat Szenen für Aushang, Mitarbeiterkarte und Fragebogen.
+- Keine Änderung am Programm. Sprachablauf, Anrufe und Rufgruppen des Telefons haben weiter kein Bild (die lokale Vorschau zeigt sie nur leer).
+
+## 0.22.0-beta.133
+
+- **Dokumentation:** `docs/PLAN-EIGENER-CODE.md` – was die MIT-Lizenz für den von Thomas Kienzle übernommenen Code erlaubt (Verkauf ohne Vertrag,
+  Pflicht: MIT-Hinweis mitliefern), Bestand der übernommenen Teile und Plan: Hinweis auch in den Modularchiven von Fax, Telefon und Terminzettel,
+  Regel für künftige Beiträge, optional interne Namen und Neubau. Keine Änderung am Programm. Keine Rechtsberatung.
+
+## 0.22.0-beta.132
+
+- **Suche in der Seitenleiste findet Einstellungen besser:** Sie finden jetzt auch einzelne Einstellungen mit eigenen Worten, zum Beispiel „Sichtschutz“ (Einrichtung → Sicherheit → Karten),
+  „Töne“ oder „Ton aus“ (Mein Konto → Hinweise), „Rechner sperren“, „Etiketten“, „Lizenz“, „Abmeldung“. Die Suche verzeiht Mehrzahl und Endungen („Töne“ findet „Ton“) und beide
+  Schreibweisen der Umlaute; Treffer im Titel stehen oben. Neu im Index: die Einstellungen des eigenen Kontos (für alle Konten, mit Sprung direkt zur Zeile) und viele einzelne
+  Einstellungsbereiche der Module (Telefon, Kasse, Signatur, Personal, Fax, Fragebogen, Homepage, Terminzettel).
+- Ein Sprungziel, das eine Ausklappzeile umschließt, öffnet diese Zeile.
+- Nicht auf der VM geprüft. Die Suche kennt nur die im Index eingetragenen Einstellungen (`View::SUCHE_BASIS`, `SUCHE_KONTO`, `SUCHE_MODULE`), nicht jeden einzelnen Schalter.
+
+## 0.22.0-beta.131
+
+- **Neuigkeiten und Vorschau:** Eintrag unter „Neu in Praxisherz“ zum Dienstplan (Ruhezeit und Höchstarbeitszeit, Personal 0.1.0-beta.6); die Beispieldaten der Modul-Vorschau
+  zeigen eine solche Warnung. Sonst unverändert. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.130
+
+- **Suche und Neuigkeiten:** Seiten „Dienstplan“ und „Diensttausch“ des Moduls Personal (Personal 0.1.0-beta.5) in der Suche der Seitenleiste; Einträge unter „Neu in Praxisherz“
+  (Dienstplan, Freigabe von Zeitkorrekturen). Sonst unverändert. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.129
+
+- **Neuigkeiten:** Einträge zum Scannen von Packungen und zur Suche in langen Auswahlfeldern im Modul Aufgaben (Aufgaben 0.1.0-beta.22).
+
+## 0.22.0-beta.128
+
+- **Suche und Neuigkeiten:** Seiten „Urlaub“ und „Stundenkonto“ des Moduls Personal (Personal 0.1.0-beta.4) in der Suche der Seitenleiste; Eintrag unter „Neu in Praxisherz“.
+- **Neuigkeiten:** Eintrag zu den Gesprächsvorlagen im Modul Personal (Personal 0.1.0-beta.3).
+- **Nachfrage zur Zeiterfassung:** Meldet ein Modul in seiner Hinweis-Antwort das Feld `stempel` (Personal ab 0.1.0-beta.2), fragt die Basis nach der Anmeldung einmal am Tag
+  „Arbeitsbeginn jetzt stempeln?“ und beim Abmelden unter „Mein Konto“ „Arbeitsende jetzt stempeln?“. Gestempelt wird nur auf Knopfdruck. „Benutzer wechseln“ fragt bewusst nicht.
+  Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.
+- **Personenliste für Module:** `[web] personen = "alle"` liefert auch aktive Konten, die noch kein Recht im Modul haben (ohne Rechte in der Liste). Anlass: Beim Anlegen einer Personalakte
+  stand unter „Konto in Praxisherz“ nur das eigene Konto zur Wahl.
+- Suche der Seitenleiste findet die Zeiterfassung im Modul Personal.
+- Mit Tests und im Browser (nachgestellte Antworten) geprüft; nicht auf der VM.
+
+## 0.22.0-beta.127
+
+- **Feste Farbstufen:** Die Basis legt ihre Farben oben in `core.css` als Variablen fest (`--weiss`, `--grau-1…12`, `--gruen-1…10`, `--rot-1…11`, `--gelb-1…6`, `--blau-1…6`; hell = kleine Zahl) und nutzt sonst keine
+  Einzelwerte mehr. Aus knapp 300 verschiedenen Farbwerten in Basis und Modulen sind 46 geworden; ähnliche Töne sind auf die nächste Stufe angeglichen. Die bisherigen Namen (`--teal`, `--line`, `--soft`, `--muted`,
+  `--error`, `--ok`) bleiben und verweisen auf die Stufen. Module schreiben denselben Wert aus (sie müssen auch mit einer älteren Basis richtig aussehen). Test `test_farbstufen`.
+- Im Browser geprüft (Bildschirmfotos neu), nicht auf der VM.
+
+## 0.22.0-beta.126
+
+- **Sichtschutz statt Sperre** (Wunsch des Nutzers, 02.12.2026; Wahl: Entwurf A „schwarz mit Uhrzeit“ als Vorgabe, Entwurf C „Praxisfarbe mit Praxisname“ je PC
+  wählbar): Wird die Mitarbeiterkarte abgenommen, deckt der Agent alle Bildschirme des PCs mit einer ruhigen Seite ab. Windows bleibt angemeldet, die Programme
+  laufen weiter; legt jemand eine Karte auf und wird sie anerkannt, verschwindet die Seite und man arbeitet an derselben Stelle weiter.
+- **Zweiter Weg ohne Karte:** Eine beliebige Taste zeigt auf der Seite ein Feld für Anmeldename und Passwort. Geprüft wird am Server
+  (`POST /agent/sichtschutz`, `Auth::passwortPruefen`, dieselben Bremsen wie bei der Anmeldung); der PC weist sich mit einer Marke aus, die der Agent zur letzten
+  anerkannten Karte bekommen hat (in der Datenbank nur als Prüfsumme). Der Agent erfährt das Ergebnis bei seiner nächsten Abfrage (`sichtschutz_offen`) und
+  nimmt dann auch ein vorgemerktes Sperren zurück. In Praxisherz selbst meldet man sich danach wie gewohnt im Browser an.
+- **Einrichtung → Sicherheit → Karten:** „Sichtschutz“ und „Aussehen“ allgemein und je PC (Wie oben / Sichtschutz / Kein Sichtschutz); zusammen mit „Rechner
+  sperren“ und der Verzögerung ergibt das je PC: nichts, nur Sichtschutz, Sichtschutz und nach einigen Minuten die Windows-Sperre, oder sofort sperren.
+  Verzögerung jetzt bis 1800 Sekunden. `Karten::sichtschutz|aussehen|schutzRegel|schutzPlatz|schutzOeffnen|schutzOffen`.
+- **Praxisherz-Agent 2.6.0:** Der Dienst schreibt `sichtschutz.json` in den Datenordner (`schutz.go`); das Symbol-Programm (`--tray`) zeigt das Fenster über alle
+  Bildschirme (`schutz_windows.go`) und schluckt, solange es sichtbar ist, Windows-Tasten, Alt+Tab, Alt+Esc, Alt+F4, Alt+Leertaste und Strg+Esc.
+- **Grenzen:** Der Sichtschutz schützt vor Blicken und schnellem Zugriff, er ist keine Sperre: Strg+Alt+Entf lässt sich unter Windows nicht abfangen, und läuft
+  das Symbol-Programm nicht, erscheint keine Seite. Deshalb zusätzlich „Rechner sperren“ nach einigen Minuten einstellen. Nach dem Aufheben mit Passwort
+  liegt kein Sichtschutz mehr, bis wieder eine Karte aufgelegt und abgenommen wird.
+- **Nicht unter Windows geprüft** (auch nicht das Fenster selbst): Logik, Datei, Eingabefeld und Server sind getestet (`core/client/starter/schutz_test.go`,
+  `tests/php/karten.php`), das Programm ist für Windows übersetzt. Nur unter Windows; macOS und Linux haben noch keinen Kartenleser.
+
+## 0.22.0-beta.125
+
+- **Karten: „Rechner sperren“ je PC und mit Verzögerung** (Wunsch des Nutzers, 02.12.2026). Einrichtung → Sicherheit → Karten: allgemein „Sperren erst nach …
+  Sekunden“ (0 = sofort, höchstens 600); in der Liste „PCs mit Kartenleser“ je PC „Wie oben / Sperren / Nicht sperren“ und eine eigene Verzögerung
+  (`Karten::platzRegel|platzSpeichern|sperrRegel`, Einstellungen `karte.verzoegerung`, `karte.platz.<id>`, Aktion `platz-regel`). Die Spalte „Gilt“ zeigt, was am PC wirkt.
+- Abgemeldet wird in Praxisherz weiterhin sofort beim Abnehmen; die Verzögerung betrifft nur den Sperrbildschirm. Legt in dieser Zeit die nächste Person ihre
+  Karte auf und wird sie anerkannt, sperrt der Rechner nicht (Wechsel am Empfang). Andere Programme auf dem Bildschirm bleiben bis zum Sperren sichtbar.
+- **Praxisherz-Agent 2.5.1:** Antwort des Servers mit `sperren_nach` (Sekunden); der Agent merkt das Sperren vor und führt es nach der Frist aus (`karte.go`,
+  `sperrenWennFaellig`), nimmt höchstens 600 Sekunden an und vergisst die Vormerkung, wenn die Kartenanmeldung ausgeschaltet wird.
+- Nur mit Tests geprüft (nachgebaute Karte und nachgebauter Leser); nicht mit echter Karte, echtem Leser oder unter Windows.
+
+## 0.22.0-beta.124
+
+- **Kontrast:** Grauer Text (`--muted` und die festen Grautöne) ist jetzt `#5c6e69` und erreicht auf Weiß und auf dem Seitenhintergrund mindestens 4,5:1 (vorher teils darunter). Test `test_kontrast_grauer_text`.
+- **Feste Stufen für abgerundete Ecken:** 0, 2, 4, 6, 8, 10, 12, 14, 16 px und 999 px (rund); Zwischenwerte in Basis und Modulen angeglichen. Test `test_radien`.
+- **Einstellungs-Gerüst nachträglich einrichten:** `Praxisherz.einst(kasten)` baut die Bereichsleiste auch für Inhalte, die ein Modul erst per Skript erzeugt (Kasse 2.3.4-beta.87); Zustand der Punkte auch aus `.mark-icon.error|open`.
+  Einträge der Leiste stehen immer linksbündig.
+- Im Browser geprüft (PC und 390 px), nicht auf der VM. Feste Stufen für Farben (Variablen statt Einzelwerten) stehen noch aus.
+- **Bilder und README neu:** Alle Bildschirmfotos in `docs/screenshots` sind mit dem aktuellen Stand neu erzeugt (nur erfundene Daten), dazu das neue Bild „Telefon – Einstellungen“; die Modultabelle im README nennt wieder die aktuellen Versionen, die Szenenliste des Erklärvideos ist ergänzt.
+
+
+## 0.22.0-beta.123
+
+- **Anmelden mit Mitarbeiterkarte** (Wunsch des Nutzers, 02.12.2026; Beschreibung `docs/KARTENANMELDUNG.md`): Karte auf den Leser am PC legen = angemeldet,
+  Karte abnehmen = abgemeldet; auf Wunsch sperrt der Agent dabei den Rechner (Windows-Sperrbildschirm). Karten: MIFARE DESFire EV2/EV3; die Karte wird bei jedem
+  Auflegen vom Server mit AES geprüft (`core/php/Desfire.php`), der Agent reicht nur Befehle durch (`POST /agent/karte`), am PC liegt kein Schlüssel. Der Schlüssel
+  je Karte wird aus einem Hauptschlüssel der Praxis und der Kartennummer berechnet; in der Datenbank stehen weder Kartennummern noch Kartenschlüssel.
+- **Einrichtung → Sicherheit → Karten:** einschalten, „Rechner sperren beim Abnehmen“, Passwort zusätzlich (einmal am Tag / nie / immer), Karten anlernen und
+  entfernen, Browser eines PCs mit seinem Leser verbinden (einmal je PC durch einen Admin; Cookie `ph_leser`). Konten mit Admin-Rechten brauchen immer mindestens
+  einmal am Tag die volle Anmeldung; nach einer Kartenanmeldung fragen Einstellungen und heikle Aktionen zusätzlich nach dem Passwort.
+- Sitzungen einer Karte enden sofort beim Abnehmen, beim Ausschalten und wenn sich der Agent 90 Sekunden nicht meldet. Seiten wechseln dann von selbst zur Anmeldung
+  (`body[data-karte]`, Abfrage alle 3 Sekunden; für Module im Menü-Kopf `karte`).
+- **Praxisherz-Agent 2.5.0:** beobachtet unter Windows den Kartenleser (PC/SC über `winscard.dll`, ohne Zusatzpakete), `karte.go`, `karte_windows.go`.
+  macOS und Linux: noch kein Kartenleser (der Agent bräuchte dort die Bibliotheken des Systems); die Einstellung „Rechner sperren“ ist vorbereitet.
+- Datenbank der Basis: Fassung 6 (Tabellen `karten`, `karten_lage`, `karten_browser`, `karten_sitzungen`, `karten_vorgaenge`).
+- **Nicht mit echter Karte, echtem Leser oder unter Windows geprüft:** Die Tests rechnen gegen eine nachgebaute Karte (`tests/php/karten.php`) und einen
+  nachgebauten Leser (`core/client/starter/karte_test.go`). Vor dem Einsatz bitte mit einem Leser und wenigen Karten ausprobieren. Anmeldung in T2med mit der
+  Karte ist nur geplant (siehe Beschreibung), nicht gebaut.
+## 0.22.0-beta.122
+
+- **Neues Modul „Personal“** (0.1.0-beta.1) wird mitgeliefert: Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Dokumente und Fristen (Einzelheiten: `modules/personal/RELEASE.md`).
+  Die Basis kennt dafür das Symbol in der Seitenleiste und die Seiten des Moduls in der Suche.
+- Mit Tests und im Browser (lokale Vorschau) geprüft; nicht auf der VM.
+
+## 0.22.0-beta.121
+
+- **Neues Symbol** `vorrat` (Paket) in der gemeinsamen Tabelle, für die Seite „Vorrat“ des Moduls Aufgaben (0.1.0-beta.18).
+- Suche der Seitenleiste findet „Vorrat“ (Notfallkoffer, Medikamente, Ablaufdatum, SSB) im Modul Aufgaben.
+- „Neu in Praxisherz“: Eintrag zu Vorrat, Gruppen und SSB.
+
+## 0.22.0-beta.120
+
+- **Feste Schriftstufen** (Paket 3, A8/B6): Basis und Module nutzen am Bildschirm nur noch 12, 13, 14, 15, 16, 18, 20, 24, 28 und 32 px; Zwischengrößen (12,5 · 13,5 · 17 · 21 …) sind angeglichen,
+  nichts ist mehr kleiner als 12 px (Ausnahme: Beschriftung der Leiste unten am Handy). Test `tests/core/test_schrift.py` hält das fest; Druck- und Etikettenstile sind ausgenommen.
+- Stichproben im Browser (PC und 390 px); nicht auf der VM. Farbkontraste sind noch nicht einzeln nachgemessen.
+
+## 0.22.0-beta.119
+
+- **Einstellungs-Leiste auch vom Server gebaut:** Die Bereichsleiste links (`.einst-nav`) gibt es jetzt auch als Links mit Zwischenüberschriften (`.einst-gruppe`) und grauem Punkt für „ausgeschaltet“
+  (`.einst-pkt.grau`) – für Module, deren Einstellungen auf mehreren Seiten liegen (Telefon 0.1.0-beta.56).
+- **Drei neue Symbole** in der gemeinsamen Tabelle: `ansage` (Lautsprecher), `musik`, `tasten`.
+- Suche der Seitenleiste: Ziele des Telefons heißen wie die neuen Bereiche.
+- Mit Tests und im Browser (lokale Vorschau) geprüft; nicht auf der VM.
+
+## 0.22.0-beta.118
+
+- **Abo-Rechner mit den Preisen des Lizenzservers:** Die Lizenzprüfung liefert jetzt die Preisangaben des Tarifs mit (Grundpreis, Preis je weiterer Stelle,
+  Nachlass im Jahresabo; Lizenzserver 0.1.0-beta.12). Rechner, Preistext und „Jährlich zahlen – … % günstiger“ auf der Lizenzseite nutzen sie (`Lizenz::tarif`,
+  `Lizenz::preisCent(…, $tarif)`, `kienzle-lizenz` übernimmt das Feld `tarif` geprüft). Ohne Angabe (älterer Lizenzserver) gelten die bisherigen festen Preise.
+- Mit Tests geprüft (auch von Ende zu Ende mit dem echten Lizenzserver); nicht auf der VM.
+
+## 0.22.0-beta.117
+
+- **Einheitlicher Leerzustand** (Paket 3): Hinweise wie „Noch keine …“ stehen überall in demselben ruhigen Kasten (`p.leerstand`); neu `KienzleModul::leer(symbol, text, knopf)` bzw. `Symbole::leer` mit Symbol und Knopf.
+- Mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.116
+
+- **Einstellungen der Module einheitlich, zweiter Teil:** Das Gerüst `data-einst` versteht jetzt auch Seiten aus Karten (`section.card` mit Überschrift). Fax, Homepage und Fragebogen nutzen es.
+- Mit Tests und im Browser geprüft, nicht auf der VM.
+
+## 0.22.0-beta.115
+
+- **Einheitliche Symbole in Basis und allen Modulen** (Wunsch des Nutzers, Paket 1 der Vereinheitlichung): eine Tabelle `core/php/Symbole.php` mit rund 85 Symbolen, Strichstärke überall 2.
+  Module holen sie mit `KienzleModul::symbol()` (neue Schnittstelle `core_api = "3"`, `core/API`), Skripte mit `Praxisherz.symbol()` bzw. aus `/assets/symbole.svg`. Emoji und Zeichen als Symbol
+  (Karte, Geld, Zahnrad, Herz, Brief, Hörer, Stern) sind durch gezeichnete Symbole ersetzt. Neuer Test `tests/core/test_symbole.py` lehnt eigene Zeichnungen, Emoji und andere Strichstärken in Modulen ab.
+- **Patient aus T2med überall gleich gekennzeichnet** (Wunsch des Nutzers): Marke mit rotem Herz und „T2med“ (`.tag.t2med`, `KienzleModul::t2medMarke()`, `Praxisherz.t2medMarke()`).
+- **Datumsfelder mit Tasten** (Wunsch des Nutzers): h = heute, g = gestern, m = morgen, + und − springen einen Tag; gilt auf allen Seiten der Basis und der Module im Rahmen.
+- **Schließungen: Vertretungspraxen per „Weitere Vertretungspraxis“ ergänzen**, ohne vorher zu speichern; Von und Bis jeder Zeile sind mit dem ganzen Zeitraum vorbelegt und folgen ihm, solange sie niemand von Hand ändert.
+- Letzte Anrede in Du-Form berichtigt (Verbindungen).
+- Mit Tests und im Browser (Chromium) geprüft, nicht auf der VM.
+- **Rückfragen ohne Browser-Fenster** (Paket 2, erster Teil): `data-frage="…?"` an Knopf oder Formular fragt an Ort und Stelle mit ✓/✕ (wie `data-loeschen`, neutrale Farbe); `Praxisherz.meldung(text, ok, bei)` ersetzt `alert()`. Fax, Telefon, QM, Homepage und Signatur nutzen das; die Kasse folgt mit den Geld-Rückfragen.
+- **Ein Zähler- und ein Meldungs-Stil** für Basis und Module (rot = jetzt handeln, grau = zur Kenntnis; grün/rot umrandete Meldungen), deutlicherer Fokusrahmen bei Tastaturbedienung.
+- **Ladezustand am Knopf:** Nach dem Absenden zeigt der Knopf, dass gearbeitet wird, und nimmt keinen zweiten Klick an (`aria-busy`, `data-ohne-warten` schaltet es ab).
+- **Hilfe an Ort und Stelle** (Wahl des Nutzers: Entwurf A): `V::hilfe()` / `KienzleModul::hilfe()` ergeben einen „?“-Knopf, die Erklärung klappt direkt darunter auf. Die bisherigen „i“-Tipps der Basis nutzen ihn; erster Einsatz bei Vertretung (Öffnungszeiten).
+- **Einstellungen der Module einheitlich** (Wahl des Nutzers: Entwurf C): Ein Behälter `data-einst` mit Ausklappzeilen wird zu „Bereiche links mit Zustandspunkt, Inhalt rechts“ (Rot zuerst; am Handy Leiste oben). Erstes Modul: Signatur; die übrigen folgen.
+
+## 0.22.0-beta.114
+
+- **Öffnungszeiten in der Seitenleiste auch auf Modulseiten** (Rückmeldung des Nutzers: Mitarbeiter mit dem Recht sahen den Eintrag nicht): `X-Kienzle-Menue` trägt jetzt die
+  Basis-Rechte (`basis`), `KienzleModul::menue()|rahmen()` geben sie an die Seitenleiste weiter.
+- **Urlaube für alle zum Ansehen** (Wunsch des Nutzers): Wer das Recht „Öffnungszeiten“ nicht hat, sieht unter Praxis den Eintrag „Urlaube“ und die Liste der Urlaube und
+  Schließungen nur lesend (`/verwaltung/zeiten?ansicht=urlaube`, `ZeitenSeite::urlaubeSeite(true)`); alles andere bleibt dem Recht vorbehalten. Eintragen dürfen weiter alle mit dem
+  Recht „Öffnungszeiten“ (bei der MFA vorgewählt). Mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.113
+
+- **Etiketten (Zebra): kein Text mehr übereinander** (Rückmeldung des Nutzers: Wartungsdatum lag auf dem Geräte-Etikett über anderem Text). Ursache: ZPL druckt Text, der nicht in
+  den Block (`^FB`) passt, über die letzte Zeile. `KienzleEtikett` bricht jetzt selbst um (`umbrechen`: nach Wörtern, lange Wörter mit Trennstrich, Rest mit „…“), jede Zeile mit eigenem
+  `^FO`; QR-Code höchstens 40 % der Breite, Titel höchstens zwei Zeilen, wenn mehrere Zeilen folgen. Mit Tests geprüft (Zeilen untereinander, innerhalb der Etikettenhöhe); nicht am echten Drucker.
+
+## 0.22.0-beta.112
+
+- **Öffnungszeiten neu geordnet** (Wahl des Nutzers: Entwurf A): Reiter Kalender | Urlaube | Regelmäßige Zeiten | Aushang | Einstellungen. Unter „Einstellungen“
+  liegen Feiertage, Bereitschaftsdienst und Vertretungspraxen als Unterreiter (`ZeitenSeite::EINSTELLUNGEN`, `nav.zt-unter`); Adressen bleiben gleich (`?ansicht=feiertage|dienst|praxen`).
+  Symbol `st:zahnrad`, `core.css` v66. Mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.111
+
+- **Etikettendrucker** (Wunsch des Nutzers, Zebra ZD411): neue Druckerart „Etikettendrucker Zebra (ZPL über Port 9100)“ unter Praxis → Drucker (`drucker.py` Art `zebra`,
+  RAW-Warteschlange, Beschreibung „Praxisherz Etikettendrucker“, Testetikett in ZPL). Unter „Wofür welcher Drucker?“ die Rolle **Etikettendrucker**, die **Etikettengröße**
+  (50 × 25 mm vorgewählt; 38 × 25, 57 × 32, 62 × 29, 76 × 51, 100 × 50, 102 × 76, 102 × 152 mm) und die Auflösung (203/300 dpi), Einstellungen `drucker.etikett`, `drucker.etikett_dpi`.
+- Für Module: `X-Kienzle-Drucker` mit `etikett` und `etikettformat`; `KienzleModul::etikett()` und `etikettenDrucken()` (Klasse `KienzleEtikett`: ZPL mit QR-Code links,
+  Titel und Zeilen rechts, Schriftgrößen nach Etikettenhöhe, Text umbrochen und gekürzt, `^` und `~` entfernt).
+- **Öffnungszeiten:** neuer Reiter **„Urlaube“** (Wunsch des Nutzers) mit allen Urlauben, Fortbildungen, Schließungen und Sonderöffnungen (Art, Zeitraum, stundenweise, Dauer,
+  Vertretung), vergangene eingeklappt; in der Suche der Seitenleiste. `core.css` v65 (`.tabelle-scroll`).
+- Doku `docs/MODUL-SCHNITTSTELLE.md`: Etiketten, „Vom Pad nehmen“ (Fragebogen ↔ Signatur).
+- Mit Tests geprüft; **nicht mit einem echten Zebra-Drucker** (ZPL-Ausgabe nur in Tests geprüft).
+
+## 0.22.0-beta.110
+
+- Doku: Anzeige am Unterschriftenpad über den Austauschordner Fragebogen ↔ Signatur (`docs/MODUL-SCHNITTSTELLE.md`); „Neu in Praxisherz“ für Fragebogen 0.1.0-beta.3
+  (QR-Code direkt auf den Bondrucker, am Pad zeigen, Archiv, eigenes Recht zum Löschen) und Signatur 0.1.0-beta.61.
+
+## 0.22.0-beta.109
+
+- **Fehlgeschlagener Versand fällt auf** (Wunsch des Nutzers: Gmail-Anmeldung lief nach einer Woche ab, und niemand merkte, dass die Module keine E-Mails mehr verschickten):
+  - Der Versanddienst der Module merkt sich je Art (E-Mail, SMS), ob der Versand klappt (`/var/lib/kienzle/nachrichten/stand.json`, ohne Empfänger und Inhalte). Ein Fehlschlag steht sofort beim ersten Versuch rot unter Einrichtung → Verbindungen (Kachel „Fehler“, Grund und seit wann) und als roter Punkt im Einrichtungs-Überblick der Startseite. Der nächste erfolgreiche Versand hebt das auf.
+  - Abgelaufene oder widerrufene Google-Anmeldung („invalid_grant“) wird verständlich erklärt: neu verbinden, und läuft sie nach einer Woche wieder ab, steht die App bei Google noch auf „Test“ (Google Auth Platform → Zielgruppe → „App veröffentlichen“).
+  - Für Module: `KienzleModul::nachrichtMerken|nachrichtGemerkt` (letzte Benachrichtigung eines Zwecks merken und anzeigen). `nachricht()` meldet bei einem Auftrag, der länger als zwei Minuten liegt, dass der Versand gerade scheitert. Regel in `docs/MODUL-SCHNITTSTELLE.md`.
+  - Der Ordner `/var/lib/kienzle/nachrichten` ist jetzt lesbar (0755; der Zähler darin bleibt 0600), die Basis liest nur `stand.json`.
+- Mit Tests geprüft (nachgestellter Versand und Google-Antwort); nicht mit echtem Gmail-Konto.
+
+## 0.22.0-beta.108
+
+- **Lokale Übersetzung ließ sich nicht einrichten** („[Errno 2] No such file or directory: 'runuser'“): Der Dienst `kienzle-uebersetzung-lokal` hat `/usr/sbin`
+  nicht im Suchpfad. Systembefehle (`runuser`, `useradd`, `userdel`, `systemctl`, `apt-get`) laufen jetzt mit vollem Pfad (`_bin`); Fehler eines Befehls stehen mit
+  seiner letzten Meldung auf der Seite. Fehlt `python3-venv`, installiert die Einrichtung es nach.
+- **Deinstallieren** (Wunsch des Nutzers): Knopf „Deinstallieren“ unter Einrichtung → Verbindungen → „Übersetzung auf diesem Server“ in jedem Zustand außer „aus“,
+  auch während oder nach einer gescheiterten Einrichtung. Entfernt Dienst, Programme, Sprachmodelle, Schlüssel und den Systembenutzer `ks-libretranslate`.
+  Ein während des Laufs abgelegter Auftrag wird im selben Lauf erledigt.
+- Mit Tests geprüft; nicht auf Ubuntu 26.04 (Sprachmodelle aus der Testumgebung nicht erreichbar).
+
+## 0.22.0-beta.107
+
+- **Übersetzung auf diesem Server** (Wunsch des Nutzers): Einrichtung → Verbindungen → „Übersetzung auf diesem Server“. LibreTranslate 1.10 (ohne Torch) läuft als Dienst
+  `kienzle-libretranslate` nur auf 127.0.0.1:5005 und nur mit Schlüssel (Kopfzeile `X-Praxisherz-Schluessel`, eigene WSGI-Hülle `core/lib/kienzle/libretranslate_dienst.py`),
+  ohne Netz nach außen (`IPAddressDeny=any`), als Systembenutzer `ks-libretranslate`. Texte verlassen den Server nicht; Module dürfen damit Antworten von Patienten übersetzen.
+- Einrichten wählt die Sprachen (Deutsch und Englisch immer dabei); der Dienst `kienzle-uebersetzung-lokal.service` (angestoßen von `verbindungen.py`, Auftrag in
+  `/var/lib/kienzle/verbindungen/uebersetzung-lokal-auftrag.json`) legt die Python-Umgebung aus `core/lib/kienzle/libretranslate/requirements.lock` (mit Prüfsummen, Python 3.13 und 3.14)
+  an, lädt die Sprachmodelle (Internet) und erzeugt den Schlüssel `/etc/kienzle/libretranslate.key`. Entfernen löscht Programme und Modelle.
+- Neue Verbindung für Module: `uebersetzung_lokal` (Adresse, Schlüssel, Sprachen; `docs/MODULE-TOML.md`).
+- Mit Tests geprüft (Auftrag, Verteilung, Schlüsselprüfung, Paketliste mit Prüfsummen installiert); **echte Übersetzung nicht geprüft** (die Sprachmodelle liegen auf argos-net.com,
+  das aus der Testumgebung gesperrt ist), nicht auf Ubuntu 26.04.
+
+## 0.22.0-beta.106
+
+- **Praxisherz-Agent 2.4.6:** Die geplante Aufgabe startet den Agent zur Sicherheit alle 5 Minuten; läuft er schon (Lebenszeichen in `status.json` jünger als
+  3 Minuten, keine laufende Aktualisierung), endet der zweite Start jetzt still. Bisher stand dann alle 5 Minuten fälschlich „ein anderer Agent läuft noch und gibt
+  nicht frei“ im Protokoll (`AndererAgentLebt`).
+- Selbstaktualisierung: Bricht die Übertragung ab („unexpected EOF“) oder ist sie unvollständig, versucht der Agent es sofort noch zweimal statt erst nach 10 Minuten.
+- Drucker: Scheitert der Anschluss `http://…` mit 0x80070002, fehlt meist das Internetdrucken von Windows; der Agent löscht dann seinen Merker und schaltet es
+  beim nächsten Versuch wieder ein. Die Meldung sagt das.
+- Mit Go-Tests geprüft; **nicht unter Windows**.
+
+## 0.22.0-beta.105
+
+- Neues Modul **Fragebogen** (0.1.0-beta.1) und Briefkasten (`briefkasten/`, 0.1.0-beta.1): Symbol und Suchziele in der Seitenleiste, Eintrag unter „Neu in Praxisherz“.
+  Vorschau für Bildschirmfotos (`scripts/modul-vorschau`). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.104
+
+- Suche in der Seitenleiste: Aufgaben → Bestellung. „Neu in Praxisherz“: Bestellliste mit QR-Etiketten (Aufgaben 0.1.0-beta.10). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.103
+
+- „Neu in Praxisherz“: Eintrag zu Fälligkeit und Vorlauf der Aufgaben (Modul Aufgaben 0.1.0-beta.9). Sonst keine Änderung an der Basis.
+
+## 0.22.0-beta.102
+
+- **Nicht signierte Versionen mit Warnung zulassen** (Wunsch des Nutzers): Das Erststart-Programm (`iso/holen.py`, fertige VM und Start-ISO) zeigt vor einer nicht
+  signierten Version eine deutliche Warnung und fragt am Bildschirm „Trotzdem installieren? (j/n)“; bei „n“ wird nichts ausgepackt und nach zwei Minuten erneut gefragt.
+  Neue Option `--vorabversion-erlauben`: Der Kanal „stabil“ nimmt, solange es keine Endversion gibt, die neueste Vorabversion (nur zusammen mit `--unsigniert-erlauben`).
+- Die fertige VM startet mit `--kanal stabil --unsigniert-erlauben --vorabversion-erlauben`: Gibt es eine signierte Endversion, wird sie ohne Warnung genommen,
+  sonst die neueste Vorabversion nach Bestätigung. Download-Seite (Lizenzserver 0.1.0-beta.10) nennt das.
+- **Start-ISO wie die VM:** Vorgabe im Startmenü ist jetzt die Endversion aus `main` (Kanal „stabil“), nicht signiert oder ersatzweise die neueste Vorabversion nur
+  nach Warnung und Rückfrage (`kienzle.vorab=1`). Weitere Einträge: nur signierte Endversion, Beta-Vorabversionen. Die Einträge für die Zweige entfallen
+  (holen über den Lizenzserver kennt keine Zweige). Die Updates in der Weboberfläche erlauben nicht signierte Versionen schon bisher in beiden Kanälen (Vorgabe „Ohne Signaturprüfung“).
+- Mit Tests geprüft (Schein-GitHub-Server: Rückgriff, Warnung, Rückfrage; Startzeile der ISO); nicht auf einer echten VM.
+
+## 0.22.0-beta.101
+
+- **Praxisaushang als PDF** (Wunsch des Nutzers, Entwurf B): Praxis → Öffnungszeiten → **Aushang**. Vorlage mit Platzhaltern `{{titel}}`, `{{zeitraum}}`, `{{von}}`, `{{bis}}`,
+  `{{wieder_da}}`, `{{grund}}`, `{{vertretung}}` (Kästen mit Anschrift und Telefon der Vertretungspraxen, je Zeitraum), `{{hinweis}}`, `{{praxis}}`; `#` = Überschrift, `**fett**`;
+  Knöpfe fügen die Platzhalter ein, Vorschau mit der nächsten Schließung. „Große Schrift“ wahlweise. Unten immer der Notfallkasten (112, 116 117). An jeder Schließung
+  „Aushang (PDF)“ und wahlweise ein eigener Text nur für diese Schließung. Eigener kleiner PDF-Schreiber (`core/php/Pdf.php`, Helvetica, ohne fremde Bibliotheken).
+- **Automatischer Druck:** 1 bis 14 **Praxisöffnungstage** vor der Schließung (nur Tage mit Sprechzeiten; Feiertage und andere Schließungen zählen nicht), auf einem
+  gewählten echten Drucker. Dienst `kienzle-aushang.timer` (täglich 07:05 und nach dem Start, als ks-core über `lp`), jede Schließung nur einmal; ändert sich der Zeitraum
+  oder Text, wird neu gedruckt. „Zuletzt automatisch“ zeigt das Ergebnis.
+- **Stundenweise Schließung:** neues Feld „Nur stundenweise geschlossen“ (z. B. `12-18`) bei Urlaub, Fortbildung und Geschlossen. Texte, Ansage und Aushang nennen die
+  Stunden („jeweils von 12:00 bis 18:00 Uhr“), „wieder da“ rechnet mit den verbleibenden Sprechzeiten. Das Paket `zeiten` enthält dazu `stunden` und `offen` (verbleibende
+  Sprechzeiten je Tag); Feiertage bleiben daneben bestehen. Google-Unternehmensprofil: solche Tage als Sonderzeiten mit den verbleibenden Sprechzeiten.
+- Nach dem Update einmal `sudo bash installer/install.sh` (neuer Timer). Nur mit Tests und nachgestelltem `lp` geprüft; **nicht mit echtem Drucker**, nicht auf der VM.
+
+## 0.22.0-beta.100
+
+- **Fertige VM zum Herunterladen** (Wunsch des Nutzers, zusätzlich zur Start-ISO): `vm/bauen.sh` baut aus dem offiziellen Ubuntu-Server-26.04-Cloud-Abbild
+  (Prüfsumme und Signatur geprüft) eine VM mit 50 GB Festplatte als `praxisherz-vm.ova` (VMware, VirtualBox, Proxmox ab 8.2; 4 Kerne, 8 GB vorgegeben) und
+  `praxisherz-vm-hyperv.zip` (VHDX, Hyper-V Generation 2). Darin nur das Erststart-Programm der Start-ISO (`iso/holen.py`), Release-Schlüssel, Adressen des
+  Lizenzservers und `vm/erststart` – kein Geheimnis, nichts Lizenzpflichtiges. Beim ersten Start: Passwort für den Wartungszugang `praxisadmin`
+  (`vm/erststart/konto.py`), Lizenzschlüssel, Installation; Netz per DHCP, Platte wächst mit, eigene Maschinen- und SSH-Kennungen je VM.
+- **Abbilder zum Herunterladen nur aus `main`** (Wunsch des Nutzers): Workflow `vm.yml` (neu, Release „vm-abbild“, auch monatlich) und `iso.yml` laufen nur noch auf `main`.
+  Die VM installiert den Kanal „stabil“; sie funktioniert also erst, wenn es eine signierte Endversion gibt.
+- Geprüft: Tests, Bau hier im Container (ohne Signaturprüfung, weil der Schlüsselserver von hier nicht erreichbar ist) und Start in QEMU (Passwortabfrage,
+  Anmeldung, Netz, Plattengröße). **Nicht** mit VMware, Hyper-V, VirtualBox oder Proxmox und nicht bis zum Ende der Installation (Lizenzserver von hier nicht erreichbar).
+
 ## 0.22.0-beta.99
 
 - **Neue Voraussetzungen** (Angabe des Nutzers): mindestens 2 Kerne, 4 GB Arbeitsspeicher, 50 GB Festplatte; empfohlen 4 Kerne, 8 GB, 200 GB. Der Installer

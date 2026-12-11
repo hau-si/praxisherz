@@ -1,0 +1,88 @@
+# Personal – Modul von Praxisherz
+
+Personalakten der Praxis: Vertrag und Gehalt nach Tarif, Fortbildungen und Pflichtnachweise mit Auffrischung, Mitarbeitergespräche, Dokumente und Fristen.
+
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+
+![personal-team](../../docs/screenshots/personal-team.png)
+
+![personal-fristen](../../docs/screenshots/personal-fristen.png)
+
+![personal-start](../../docs/screenshots/personal-start.png)
+
+![personal-zeiten](../../docs/screenshots/personal-zeiten.png)
+
+![personal-urlaub](../../docs/screenshots/personal-urlaub.png)
+
+![personal-dienstplan](../../docs/screenshots/personal-dienstplan.png)
+
+## Was es kann
+
+- **Team:** je Person eine Akte mit Stammdaten, Notfallkontakt, Eintritt, Probezeit, Befristung und Austritt.
+- **Vertragsstände mit „gültig ab“:** Wochenstunden, Arbeitstage, Urlaubstage, Tätigkeitsgruppe; Erhöhen und Senken bleibt im Verlauf, künftige Stände lassen sich vorab eintragen.
+- **Gehalt nach Tarif** (Vorgabe: Tarifvertrag für Medizinische Fachangestellte): Berufsjahr, Stufe, Monatsgehalt bei Teilzeit, Datum und Betrag der nächsten Stufe; auch Ausbildungsvergütung oder frei vereinbartes Gehalt.
+- **Beginn der Berufsjahre berechnen:** in den Stammdaten aus der Stufe („Stufe 7 seit …“) oder aus einer Tabelle der Abschnitte (Tätigkeit, Elternzeit,
+  Ausbildung, Unterbrechung; je Zeile „zählt ganz / zur Hälfte / nicht“).
+- **Urlaub im Vertragsstand:** Standardurlaub, Zuschlag wegen Alter, Zuschlag wegen Behinderung und weitere Urlaubstage einzeln; Rechenzettel Zeile für Zeile, getrennt nach gesetzlichem Mindesturlaub und vertraglichem Zusatzurlaub; Umrechnen und Runden bei Teilzeit, gesetzliche Regeln bei Eintritt oder Austritt im Jahr und für Jugendliche unter 18 Jahren (Hilfe zum Rechnen, nicht rechtlich geprüft).
+- **Tarife mit Gültigkeit:** Tabellen je Tarif (MFA; Ärztinnen und Ärzte nach TV-Ärzte/VKA mit den Entgeltgruppen I bis IV) mit „gültig ab“ und „gültig bis“. Eine neue Tabelle fügen Sie aus dem Tarifvertrag ein (im PDF markieren, kopieren, einfügen), prüfen die Vorschau und übernehmen sie. Für TV-Ärzte/VKA sind keine Beträge mitgeliefert.
+- **Feiertage** kommen aus Praxis → Öffnungszeiten: an diesen Tagen kostet Urlaub keinen Urlaubstag, das Soll im Stundenkonto ist 0; die Liste steht unter Einstellungen → Urlaub und Stundenkonto.
+- **Rechner:** Stundenlohn mit und ohne Urlaub, je anwesender Stunde, Sonderzahlung (Weihnachtsgeld) nach Tarif, Jahresgehalt, Kosten für die Praxis.
+- **Ohne Gehalt:** Für Ärztinnen und Ärzte, die Gesellschafter sind, gibt es den Vertragsstand „ohne Gehalt“ – Stunden, Arbeitstage, Urlaub, Zeiterfassung und Dienstplan mit Arbeitsplätzen bleiben, Beträge führt Praxisherz nicht.
+- **Heiligabend und Silvester:** ganzer, halber oder kein Urlaubstag – für die Praxis einstellbar und je Vertragsstand; Vorgabe nach Tarif (TV-Ärzte/VKA: ganzer Tag frei).
+- **Gehalt und Kosten:** Übersicht über alle Beschäftigten.
+- **Fortbildungen und Nachweise** mit Auffrischung (z. B. NäPA, Strahlenschutz, jährliche Unterweisungen); die Arten sind änderbar.
+- **Mitarbeitergespräche** mit Vorlagen je Art (Leitfragen für Jahres-, Probezeit-, Feedback-, Gehalts-, Rückkehr-, Kritik- und Ausbildungsgespräch; Inhalt verschlüsselt gespeichert) und **Dokumente** als PDF, nach Art geordnet, umbenennbar.
+- **Fristen** nach Datum, auf Wunsch einmal am Tag per E-Mail an die Praxisleitung; Hinweise auf der Startseite von Praxisherz.
+- **Meine Zeit:** Stempeluhr (Kommen, Pause, Gehen), eigene Woche mit Ist und Soll, eigene Zeiten des Monats; dazu der eigene Vertrag, die eigenen Fortbildungen und was ansteht.
+- **Zeiterfassung:** Nachfrage beim An- und Abmelden, pauschale Umkleidezeit, Pflichtpausen werden ergänzt und markiert, Warnungen (10 Stunden, Ruhezeit, 48 Stunden je Woche, fehlende Abmeldung),
+  Korrektur und Nachtrag nur mit Grund und Protokoll, Übersicht für die Praxisleitung, Monat als Tabelle (CSV) für das Lohnbüro, Terminal für einen Chip-Leser; auf Wunsch stempelt die erste Anmeldung mit der Mitarbeiterkarte am Tag den Arbeitsbeginn von selbst, „Pause beginnen“ und „Ausstempeln“ stehen dann auf dem Sichtschutz des PCs, und das Auflegen der Karte beendet die Pause; an einem PC mit Kartenleser und Praxisherz-Agent stempelt auch die Mitarbeiterkarte (auflegen = Kommen bzw. Gehen, Bestätigung mit Ton am Bildschirm).
+- **Gestempelt und gewertet:** Je Tag steht die gestempelte und die gewertete Zeit; ein Klick zeigt den Rechenweg. Zeitmodelle legen fest, ab wann und bis wann Arbeitszeit zählt (z. B. erst ab 7 Uhr); Zeit außerhalb zählt, wenn die Praxisleitung sie als Überstunden freigibt.
+
+- **Urlaub:** Urlaubsplan des Teams für Woche, Monat oder Jahr (krank in Rot), Hinweis auf verfallenden Resturlaub mit Bestätigung in der Akte, „Mein Jahr“, Antrag und Genehmigung (auch halbe Tage), Krank, Fortbildung, Berufsschule, Sonderurlaub und Freizeitausgleich (FZA), Kalender im Antrag mit markiertem Zeitraum, Anträge mit Monats- oder Jahresübersicht (beantragte Tage hervorgehoben), Urlaub bei Teilzeit automatisch umgerechnet (mit Rundung, Zusatzurlaub ab Alter und bei Schwerbehinderung), Urlaubskonto je Jahr mit Rest und Verfall, Praxisurlaub aus Praxis → Öffnungszeiten auf Wunsch bei allen als Urlaub eingetragen (bei Teilzeit nur an den Arbeitstagen), Feiertage aus Praxis → Öffnungszeiten kosten nie einen Urlaubstag; für Heiligabend und Silvester ist einstellbar, ob sie einen ganzen, einen halben oder keinen Urlaubstag kosten.
+  Mindestbesetzung. Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten.
+- **Stundenkonto:** gestempelte Zeit gegen das Soll aus dem Vertrag, je Monat mit laufendem Stand; Startwert, Auszahlung und Korrektur als Buchung mit Grund.
+- **Dienstplan mit Balken:** jeder Dienst als Balken auf einer Zeitleiste, Pausen mit Uhrzeit in eigener Farbe, Arbeitsplatz je Block (vor und nach der Pause), Tagesansicht mit der Zahl der Anwesenden
+- **Dienstplan:** Warnung bei zu kurzer Ruhezeit (unter 11 Stunden), mehr als 10 Stunden am Tag oder 48 Stunden in der Woche (unter 18: 12, 8 und 40 Stunden), auch vor dem Bestätigen eines Tauschs; Woche nach Personen oder nach Arbeitsplätzen, Schichten und freie Uhrzeiten, Entwurf und Veröffentlichen, Vorwoche kopieren, mehrere Musterwochen
+  (z. B. „Normal“ und „Unterbesetzt“; auch als Wechsel über mehrere Wochen, der sich wiederholt), Schichten für alle oder je Person, Tauschwunsch mit Bestätigung. Feste Stunden je Wochentag im Vertrag; das Wochensoll bleibt beim Tauschen gleich.
+  Der eingetragene Arbeitsplatz gilt im Modul Aufgaben als Arbeitsplatz des Tages.
+- **Korrekturen mit Freigabe:** Eigene Zeiten korrigiert man per Antrag; die Praxisleitung gibt frei oder lehnt ab. Bis wann es ohne Freigabe geht, ist einstellbar.
+
+## Was man braucht
+
+- Nichts außer der Basis (für die Zeiterfassung ab 0.22.0-beta.128); wer mit Chips stempeln möchte: ein Lesegerät, das sich wie eine Tastatur verhält, an einem Rechner am Eingang. Wer mit der Mitarbeiterkarte stempeln möchte: Kartenanmeldung der Basis (Einrichtung → Sicherheit → Karten, ab Basis 0.22.0-beta.197) mit Kartenleser und Praxisherz-Agent am PC; „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz ab Basis 0.22.0-beta.199. Für die Erinnerung per E-Mail die E-Mail-Verbindung der Basis (Einrichtung → Verbindungen).
+
+## Einrichten
+
+1. Unter Einrichtung → Module „Personal“ installieren.
+2. Unter Praxis → Benutzer und Gruppen die Rechte vergeben (siehe unten).
+3. Unter Personal → Einstellungen → Tarif die Tabelle einmal mit dem Tarifvertrag Ihrer Ärztekammer vergleichen.
+4. Unter Personal → Team die Akten anlegen, jeweils das Konto in Praxisherz wählen und den ersten Vertragsstand eintragen.
+5. Auf Wunsch unter Einstellungen → Erinnerungen die E-Mail-Adresse der Praxisleitung eintragen.
+6. Unter Einstellungen → Zeiterfassung die Umkleidezeit und das Nachfragen einstellen. Stempeln kann, wer eine Akte mit verknüpftem Konto hat.
+7. Für den Urlaub: unter Praxis → Öffnungszeiten → Einstellungen → Feiertage das Bundesland wählen; im Vertragsstand jeder Person die Arbeitstage anhaken; unter Personal → Urlaub → Übersicht
+   bei jedem Namen den Rest aus dem Vorjahr eintragen. Unter Einstellungen → „Urlaub und Stundenkonto“ Verfallstag, Mindestbesetzung und – wenn gewünscht – den Stichtag des Stundenkontos setzen
+   und vorhandene Plus- oder Minusstunden je Person als Buchung „Startwert“ eintragen.
+
+8. Für den Dienstplan: im Vertragsstand die festen Stunden je Wochentag eintragen; unter Einstellungen → Dienstplan die Schichten anlegen; das Recht für den Dienstplan vergeben.
+   Arbeitsplätze kommen aus dem Modul Aufgaben (sie erscheinen, sobald dort einmal eine Seite geöffnet wurde).
+9. Unter Einstellungen → Zeiterfassung wählen, bis wann eine eigene Korrektur ohne Freigabe gilt (Vorgabe: in der laufenden Woche).
+10. Unter Einstellungen → Zeitmodelle bei Bedarf einen Rahmen anlegen (z. B. „zählt frühestens ab 07:00“) und als Vorgabe wählen; Ausnahmen je Person in der Akte im Reiter „Zeiten“.
+
+## Rechte
+
+Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
+
+- **Den eigenen Bereich sehen und Arbeitszeit stempeln** (`eigenes`, für die MFA vorgewählt)
+- **Personalakten anlegen und pflegen, Dokumente, Fristen und Erinnerungen** (`akte`)
+- **Verträge, Gehalt, Tarif und Kosten sehen und ändern** (`gehalt`)
+- **Mitarbeitergespräche lesen und eintragen** (`gespraeche`)
+- **Fortbildungen, Unterweisungen und Nachweise aller eintragen** (`fortbildungen`)
+- **Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben** (`zeiten`)
+- **Urlaub genehmigen, Abwesenheiten und Stundenkonten führen** (`urlaub`)
+- **Dienstplan schreiben, veröffentlichen und Tausch bestätigen** (`dienstplan`)
+- **Stempel-Terminal bedienen** (`terminal`, für das Konto am Rechner mit dem Chip- oder Kartenleser)
+
+## Stand
+
+Alle vier Stufen sind gebaut (Akte und Gehalt, Zeiterfassung, Urlaub mit Stundenkonto, Dienstplan). Nicht auf echter Hardware und nicht arbeitsrechtlich geprüft.
+Nicht auf der VM geprüft, der Chip-Leser nicht mit einem echten Gerät. Die Regeln der Zeiterfassung, des Urlaubs und des Stundenkontos sind nicht rechtlich geprüft. Die Tarifzahlen sind nicht am Vertragstext geprüft; der Rechner ersetzt nicht die Abrechnung des Lohnbüros.

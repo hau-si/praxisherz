@@ -31,6 +31,8 @@ final class Arbeitsplaetze {
             $alt = $this->db->one('SELECT id, name FROM arbeitsplaetze WHERE rechner=? AND ip=?', [$rechner, $ip]);
             if ($alt) {
                 $this->db->query('UPDATE arbeitsplaetze SET token_hash=?, system=?, zuletzt=? WHERE id=?', [self::hash($token), $system, time(), $alt['id']]);
+                // Neu eingerichtet: Der Agent erzeugt ein neues Zertifikat und trägt es selbst ein.
+                $this->db->query('DELETE FROM arbeitsplatz_zertifikate WHERE platz=?', [$alt['id']]);
                 return ['id' => $alt['id'], 'token' => $token, 'name' => $alt['name']];
             }
             if ((int)$this->db->one('SELECT COUNT(*) n FROM arbeitsplaetze')['n'] >= 200) throw new Problem('Zu viele Arbeitsplätze (höchstens 200). Bitte alte unter Arbeitsplätze entfernen.', 409);
@@ -45,6 +47,31 @@ final class Arbeitsplaetze {
     public function pruefen(string $header): ?array {
         if (!preg_match('/^Bearer ([0-9a-f]{64})$/D', $header, $m)) return null;
         return $this->db->one('SELECT * FROM arbeitsplaetze WHERE token_hash=?', [self::hash($m[1])]);
+    }
+
+    /**
+     * Fingerabdruck (SHA-256 über DER, hex) des Zertifikats, das nginx am Zertifikats-Port weitergibt ($ssl_client_escaped_cert:
+     * URL-kodiertes PEM). '' ohne oder bei unlesbarem Zertifikat. Gültigkeit und Aussteller zählen nicht: Es gilt nur der eingetragene
+     * Abdruck; dass der Agent den Schlüssel dazu besitzt, hat der TLS-Handshake gezeigt.
+     */
+    public static function zertAbdruck(string $roh): string {
+        if ($roh === '' || strlen($roh) > 16384) return '';
+        if (!preg_match('/-----BEGIN CERTIFICATE-----([A-Za-z0-9+\/=\s]+)-----END CERTIFICATE-----/', rawurldecode($roh), $m)) return '';
+        $der = base64_decode((string)preg_replace('/\s+/', '', $m[1]), true);
+        return $der === false || $der === '' ? '' : hash('sha256', $der);
+    }
+
+    /** Eingetragener Abdruck des Arbeitsplatzes oder null. */
+    public function zertifikat(string $platz): ?string {
+        $z = $this->db->one('SELECT sha256 FROM arbeitsplatz_zertifikate WHERE platz=?', [$platz]);
+        return $z ? (string)$z['sha256'] : null;
+    }
+
+    /** Zertifikat eintragen (nur, wenn noch keines eingetragen ist). true, wenn danach genau dieses gilt. */
+    public function zertifikatEintragen(string $platz, string $abdruck): bool {
+        if (!preg_match('/^[0-9a-f]{64}$/D', $abdruck)) return false;
+        $this->db->query('INSERT OR IGNORE INTO arbeitsplatz_zertifikate(platz, sha256, seit) VALUES(?,?,?)', [$platz, $abdruck, time()]);
+        return hash_equals((string)$this->zertifikat($platz), $abdruck);
     }
 
     /**
@@ -92,8 +119,13 @@ final class Arbeitsplaetze {
 
     /** @return list<array> alle Arbeitsplätze, Name sortiert, mit „online“. */
     public function liste(): array {
-        $out = $this->db->query('SELECT id, name, rechner, system, version, ip, zuletzt, zustand, erstellt FROM arbeitsplaetze ORDER BY name COLLATE NOCASE')->fetchAll();
-        foreach ($out as &$p) $p['online'] = time() - (int)$p['zuletzt'] <= self::ONLINE;
+        $out = $this->db->query('SELECT a.id, a.name, a.rechner, a.system, a.version, a.ip, a.zuletzt, a.zustand, a.erstellt, z.seit AS zert_seit FROM arbeitsplaetze a '
+            . 'LEFT JOIN arbeitsplatz_zertifikate z ON z.platz=a.id ORDER BY a.name COLLATE NOCASE')->fetchAll();
+        foreach ($out as &$p) {
+            $p['online'] = time() - (int)$p['zuletzt'] <= self::ONLINE;
+            $p['zertifikat'] = $p['zert_seit'] !== null;
+            unset($p['zert_seit']);
+        }
         return $out;
     }
 

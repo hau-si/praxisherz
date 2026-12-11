@@ -2,7 +2,7 @@
 
 Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen – das unterschriebene PDF kommt in die Akte in T2med.
 
-Version 0.1.0-beta.59 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![signatur-vorgaenge](../../docs/screenshots/signatur-vorgaenge.png)
 
@@ -16,20 +16,25 @@ Version 0.1.0-beta.59 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 
 - **Vorgang anlegen:** Patient (aus T2med oder per Namen), Dokument wählen, an das Pad am Arbeitsplatz senden; die Live-Ansicht zeigt, was der Patient gerade sieht.
   Dokumente lassen sich vor und nach der Unterschrift drucken.
+- **Vorgänge:** links die Liste mit Reitern, Suche und Filtern; abgeschlossene Vorgänge archivieren, abgebrochene löschen. Rückfragen (z. B. vor dem Löschen) erscheinen direkt am Knopf.
 - **Editor:** Dokumente aus Bausteinen – Text mit Platzhaltern (`{{patient}}`, `{{geburtsdatum}}`, `{{leistungen}}` …), Patientendaten, Ankreuzfeld,
   Einzel- und Mehrfachauswahl, Aufzählung, Bild, Trennlinie, Seitenumbruch; Vorschau wie am Pad. Favoriten, Gruppen, Export und Import von Vorlagen.
 - **Mehr:** zweite Unterschrift (z. B. Ärztin), Sprachfassungen mit Übersetzung, Einwilligungen mit Gültigkeit, Vorlage je IGeL-Leistung aus der Kasse (ist eine hinterlegt, geht sie ohne weiteren Klick ans Pad; passen mehrere, stehen sie zur Wahl).
-- **Ablage:** PDF und auf Wunsch ein Akteneintrag in T2med; Start aus der Kasse gibt das Dokument an die Kasse zurück, die es ablegt.
+- **QR-Code eines Fragebogens:** Das Modul Fragebogen kann einen QR-Code auf dem Pad zeigen, den der Patient mit dem Handy scannt („Fertig“ am Pad oder „Vom Pad nehmen“ im Modul Fragebogen beendet die Anzeige;
+  ein Vorgang der Signatur hat immer Vorrang).
+- **Einstellungen** im einheitlichen Aufbau: links die Bereiche (Pads, Pad-Software, Einwilligungen), rechts immer nur ein Bereich.
+- **Rechnungsversand:** Eine Auswahlfrage kann festlegen, wie der Patient Rechnungen bekommt (Brief, Brief mit Duplikat, E-Mail mit Passwort per SMS oder Geburtsdatum; eine Möglichkeit lässt sich vorbelegen); die Kasse übernimmt die Wahl als Voreinstellung.
+- **Ablage:** PDF und auf Wunsch ein Akteneintrag in T2med; Start aus der Kasse gibt das Dokument an die Kasse zurück, die es ablegt. Nach Freigabe durch T2med auch nach mehr als 4 Stunden (Einstellung für Admins, nutzt die Anmeldung der Basis ohne Aufruf aus der Akte).
 
 ## Was man braucht
 
 - Unterschriftenpad signotec Delta (oder Alpha) mit Netzwerkanschluss (Ethernet/PoE), ein Pad je Arbeitsplatz.
 - Die Pad-Software von signotec (signoPAD-API für Linux) lädt ein Admin selbst als ZIP hoch; sie wird nicht mitgeliefert.
-- Verbindung T2med (Praxis → Verbindungen), für Übersetzungen die Verbindung „Übersetzung“.
+- T2med-Anbindung (Einrichtung → T2med; Aufruf `praxisherz-signatur://` in T2med eintragen), für Übersetzungen die Verbindung „Übersetzung“ (Einrichtung → Verbindungen).
 
 ## Einrichten
 
-1. Unter Betrieb → Module die Signatur installieren.
+1. Unter Einrichtung → Module die Signatur installieren.
 2. Signatur → Einstellungen: Pad-Software hochladen, Pads eintragen (Suche im Netzwerk, Anleitung für das Servicemenü des Pads).
 3. Eigene Dokumente im Editor anlegen oder die Mustervorlagen anpassen.
 

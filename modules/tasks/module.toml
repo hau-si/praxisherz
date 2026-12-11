@@ -4,9 +4,9 @@
 [module]
 id = "tasks"
 name = "Aufgaben"
-version = "0.1.0-beta.8"
-core_api = "2"
-description = "Aufgabenlisten für Arbeitsplätze (Labor, Empfang …) und Funktionen (Impfmanagerin …) zum Abhaken, Team-Tafel, Wochenplan und Gerätebuch mit Wartungsintervallen und Ansprechpartnern."
+version = "0.1.0-beta.32"
+core_api = "3"
+description = "Aufgabenlisten für Arbeitsplätze (Labor, Empfang …) und Funktionen (Impfmanagerin …) zum Abhaken, Team-Tafel, Wochenplan, Gerätebuch mit Wartungsintervallen und Ansprechpartnern Bestellliste je Lieferant mit QR-Etiketten sowie Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente)."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
@@ -25,7 +25,7 @@ hinweise = true
 
 [[rights]]
 id = "abhaken"
-label = "Aufgaben: eigene Aufgaben und die Team-Tafel sehen und abhaken, Gerätebuch lesen"
+label = "Aufgaben: Aufgaben und Team-Tafel abhaken, Gerätebuch lesen, Leeres melden"
 mfa = true
 
 [[rights]]
@@ -33,8 +33,21 @@ id = "listen"
 label = "Aufgaben: Aufgabenlisten, Arbeitsplätze, Funktionen und Wochenplan pflegen"
 
 [[rights]]
+id = "bestellen"
+label = "Aufgaben: Bestellungen aufgeben, Artikel und Lieferanten pflegen"
+
+[[rights]]
+id = "vorrat"
+label = "Aufgaben: Vorrat pflegen (Notfallkoffer, Medikamente, Ablaufdaten)"
+mfa = true
+
+[[rights]]
 id = "geraete"
 label = "Aufgaben: Gerätebuch pflegen und Wartungen eintragen"
+
+[[exchange]]
+module = "personal"
+purpose = "Arbeitsplätze an den Dienstplan im Modul Personal geben; der Dienstplan bestimmt den Arbeitsplatz des Tages"
 
 [[connections]]
 id = "nachrichten"

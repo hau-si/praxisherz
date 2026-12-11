@@ -2,6 +2,13 @@
 declare(strict_types=1);
 
 spl_autoload_register(static function (string $class): void {
+    // Gemeinsamer T2med-Zugriff der Basis (\KienzleFhir, core_api 4) steht in der Modulhilfe; laden, falls noch nicht geschehen.
+    if ($class === 'KienzleFhir') {
+        foreach ([(string)getenv('KIENZLE_SUITE_HILFE'), '/opt/kienzle/core/current/php/modul/Kienzle.php', dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php'] as $helfer) {
+            if ($helfer !== '' && @is_file($helfer)) { require_once $helfer; return; }
+        }
+        return;
+    }
     if (str_starts_with($class, 'KienzleSignatur\\')) {
         $file = __DIR__ . '/' . substr($class, strlen('KienzleSignatur\\')) . '.php';
         if (is_file($file)) require $file;

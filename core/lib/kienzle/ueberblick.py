@@ -11,6 +11,8 @@ import os
 import re
 import subprocess
 import time
+
+from . import manifest
 from pathlib import Path
 
 # runuser liegt in /usr/sbin; der Dienst hat nicht immer sbin im PATH: absoluten Pfad bestimmen.
@@ -58,8 +60,8 @@ def _write(path: Path, data: dict) -> None:
 def collect() -> int:
     REQUEST.unlink(missing_ok=True)
     try:
-        registry = json.loads(MODULES.read_text(encoding='utf-8')).get('modules', [])
-    except FileNotFoundError:
+        registry = manifest.registry_lesen(MODULES)['modules']
+    except manifest.Unsicher:
         registry = []
     known = set()
     for m in registry:

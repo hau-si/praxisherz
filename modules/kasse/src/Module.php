@@ -79,6 +79,12 @@ final class Module {
             'hint' => 'Einstellungen → Praxis & Rechnungen (Sammelversand aus T2med über den Drucker „vBriefversand“)', 'link' => $link('s-letterxpress')];
         $items[] = ['title' => 'Rechnungen im Netzwerkspeicher ablegen (z. B. für die Steuerberatung)', 'state' => $config->get('invoice_export', 'enabled', false) ? 'done' : 'open', 'optional' => true,
             'hint' => 'Einstellungen → Praxis & Rechnungen', 'link' => $link('s-invoice_export')];
+        $datevZiel = (string)$config->get('buchhaltung', 'datev_ziel', '');
+        if ($config->get('buchhaltung', 'datev', false) && $datevZiel !== '' && !isset(Suite::targets()[$datevZiel])) {
+            $items[] = ['title' => 'Buchhaltung: Ziel der DATEV-Datei im Netzwerkspeicher fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen von Praxisherz, dann hier wählen', 'link' => $link('s-buchhaltung')];
+        }
+        $items[] = ['title' => 'Buchhaltung: DATEV-Datei für die Steuerkanzlei oder Lexware Office', 'state' => $config->get('buchhaltung', 'datev', false) || $config->get('buchhaltung', 'lexware', false) ? 'done' : 'open', 'optional' => true,
+            'hint' => 'Einstellungen → Buchhaltung (Konten mit der Steuerkanzlei abstimmen)', 'link' => $link('s-buchhaltung')];
         return $items;
     }
 

@@ -4,8 +4,8 @@
 [module]
 id = "qm"
 name = "QM"
-version = "0.1.0-beta.9"
-core_api = "2"
+version = "0.1.0-beta.19"
+core_api = "3"
 description = "QM-Handbuch: Dokumente schreiben, vidieren, den Mitarbeitenden zur Kenntnis vorlegen und das Lesen bestätigen lassen. Ordner, Tags, Suche, Wiedervorlage, Import von Word-Dateien (QEP)."
 
 [system]
@@ -39,6 +39,15 @@ label = "QM: Dokumente prüfen und vidieren (freigeben), archivieren"
 [[rights]]
 id = "vorlegen"
 label = "QM: Dokumente zur Kenntnis vorlegen und den Lesestand sehen"
+
+[[rights]]
+id = "befragung"
+label = "QM: Patientenbefragung auswerten, Ziele und Maßnahmen pflegen"
+
+# Zahlen der anonymen Praxisbewertung aus dem Modul Fragebogen (befragung.json; nur Summen, das QM liest nur).
+[[exchange]]
+module = "fragebogen"
+purpose = "Zahlen der anonymen Praxisbewertung für die Patientenbefragung im QM lesen"
 
 [backup]
 paths = ["/var/lib/kienzle/qm"]

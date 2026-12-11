@@ -37,14 +37,14 @@ final class SettingsPage {
         $admin = Suite::isAdmin();
         $rights = Suite::rights();
         if ($action === 'status') return ['logged_in' => true, 'csrf' => $k->csrf(), 'role' => $admin ? 'admin' : 'staff', 'user' => $k->name() ?: $k->benutzer()];
-        if (!in_array($action, ['get', 'audit', 'inbox_overview', 'catalog'], true) && !$k->csrfGueltig($csrf)) throw new Problem('Sitzung abgelaufen. Bitte Seite neu laden.', 403);
+        if (!in_array($action, ['get', 'audit', 'inbox_overview', 'catalog', 'buchhaltung'], true) && !$k->csrfGueltig($csrf)) throw new Problem('Sitzung abgelaufen. Bitte Seite neu laden.', 403);
         $staff = !$admin;
         if ($staff) $this->requireStaffRight($action, $rights);
         if (!$staff && in_array($action, self::CONFIRM, true) && !$k->frischBestaetigt()) {
             throw new Problem(self::CONFIRM_ERROR, 403);
         }
         // Alles, was etwas verändert, im Protokoll festhalten (ohne Werte).
-        if (!in_array($action, ['get', 'status', 'audit', 'inbox_overview', 'catalog', 'test'], true)) {
+        if (!in_array($action, ['get', 'status', 'audit', 'inbox_overview', 'catalog', 'test', 'buchhaltung', 'buchhaltung_kategorien'], true)) {
             $this->audit->write($action, $this->who() . ($action === 'save' ? ' ' . App::string($input, 'section', 40) : ''));
         }
         $result = match ($action) {
@@ -54,6 +54,11 @@ final class SettingsPage {
             'audit' => ['lines' => $this->audit->recent(40)],
             'save' => $this->save(App::string($input, 'section', 40), is_array($input['values'] ?? null) ? $input['values'] : []),
             'test' => ['message' => $this->test(App::string($input, 'kind', 40))],
+            'buchhaltung' => $this->buchhaltung((int)($input['jahr'] ?? 0)),
+            'buchhaltung_erzeugen' => $this->buchhaltungErzeugen(App::string($input, 'monat', 7)),
+            'buchhaltung_erneut' => $this->buchhaltungErneut(App::string($input, 'monat', 7, false)),
+            'buchhaltung_unklar' => $this->buchhaltungUnklar(App::string($input, 'posten', 34), ($input['vorhanden'] ?? null) === true),
+            'buchhaltung_kategorien' => $this->lexware(fn(Lexware $l) => ['kategorien' => $l->kategorien()]),
             'inbox_review' => $this->reviewOpen(App::string($input, 'id', 32)),
             'inbox_review_page' => ['image' => InvoiceReview::page($this->rejectedPdf(App::string($input, 'id', 32)), (int)($input['page'] ?? 1))],
             'inbox_review_apply' => $this->reviewApply($input),
@@ -113,6 +118,11 @@ final class SettingsPage {
         $config = Settings::save($this->db, $this->base, $section, $values);
         Module::refreshOverview($config);
         $message = 'Gespeichert. Gilt ab sofort für alle Arbeitsplätze.';
+        if ($section === 'buchhaltung') {
+            (new Buchhaltung($this->db, $config))->beginnMerken(time());
+            if ($config->get('buchhaltung', 'lexware', false)) $message .= ' Ab jetzt gehen neue Zahlungen innerhalb einer Minute an Lexware Office.';
+            if ($config->get('buchhaltung', 'datev', false)) $message .= ' Die DATEV-Datei für diesen Monat entsteht am 1. des nächsten Monats; frühere Monate über die Monatskacheln.';
+        }
         if ($section === 'invoice_inbox' && $config->get('invoice_inbox', 'enabled', false)) $message .= ' Der Drucker „vKasse“ steht in Praxisherz bereit (Praxis → Drucker); auf den Windows-PCs richtet ihn der Praxisherz-Agent ein.';
         return $this->view() + ['message' => $message];
     }
@@ -136,12 +146,62 @@ final class SettingsPage {
                 return 'Testseite übergeben: Auftrag ' . $office->send(ReceiptPdf::convert($svg), 'Praxisherz Kasse Testseite') . '.';
             case 'export':
                 return (new InvoiceExport($config))->check();
+            case 'lexware':
+                return $this->lexware(fn(Lexware $l) => ['message' => $l->pruefen()])['message'];
             case 'letterxpress':
                 return (new Letterxpress($config, $this->http ?? new HttpClient(), $this->db))->check();
             default:
                 throw new Problem('Unbekannter Test.', 404);
         }
     }
+
+    // ---- Buchhaltung (DATEV und Lexware Office) ----------------------------------------------------------------------
+
+    private function buch(): Buchhaltung {
+        $config = $this->config();
+        return new Buchhaltung($this->db, $config, static function (string $k) use ($config): ?string { return (new App($config))->buchhaltungPdf($k); });
+    }
+    /** Monatskacheln eines Jahres und Stand der Übertragungen. */
+    private function buchhaltung(int $jahr): array {
+        $b = $this->buch(); $jetzt = time();
+        $jahre = $b->jahre($jetzt);
+        if (!in_array($jahr, $jahre, true)) $jahr = $jahre[0];
+        $lex = $this->db->one("SELECT SUM(status IN ('offen','sendet')) AS offen, SUM(status='fehler') AS fehler, SUM(status='pruefen') AS pruefen, MAX(gesendet) AS zuletzt FROM buch_lexware");
+        $letzter = $this->db->one('SELECT monat,erstellt,anzahl,art FROM buch_stapel ORDER BY id DESC LIMIT 1');
+        return ['jahr' => $jahr, 'jahre' => $jahre, 'monate' => $b->monate($jahr, $jetzt), 'konten' => $b->konten(), 'vorgaben' => Buchhaltung::VORGABEN,
+            'datev' => $b->datev(), 'lexware' => $b->lexware(), 'test' => $this->config()->get('sumup', 'mode') === 'mock',
+            'lexware_stand' => ['offen' => (int)($lex['offen'] ?? 0), 'fehler' => (int)($lex['fehler'] ?? 0), 'pruefen' => (int)($lex['pruefen'] ?? 0), 'zuletzt' => $lex['zuletzt'] !== null ? (int)$lex['zuletzt'] : null],
+            'datev_zuletzt' => $letzter ? ['monat' => $letzter['monat'], 'erstellt' => (int)$letzter['erstellt'], 'anzahl' => (int)$letzter['anzahl'], 'art' => $letzter['art']] : null,
+            'ziele' => Suite::targets()];
+    }
+    private function buchhaltungErzeugen(string $monat): array {
+        $b = $this->buch();
+        $s = $b->stapelErzeugen($monat, 'hand', time());
+        $jahr = (int)substr($monat, 0, 4);
+        if (!$s) return $this->buchhaltung($jahr) + ['message' => 'Für diesen Monat ist nichts offen; frühere Dateien lassen sich unten erneut herunterladen.'];
+        $ablage = $b->stapel($s['id']);
+        $text = 'DATEV-Datei mit ' . $s['anzahl'] . ($s['anzahl'] === 1 ? ' Buchung' : ' Buchungen') . ' erstellt.';
+        if ($ablage['ablage'] === 'ok') $text .= ' An den Netzwerkspeicher übergeben.';
+        elseif ($ablage['ablage'] === 'fehler') $text .= ' Ablage im Netzwerkspeicher fehlgeschlagen: ' . $ablage['ablage_text'];
+        return $this->buchhaltung($jahr) + ['message' => $text, 'stapel' => $s['id']];
+    }
+    private function buchhaltungErneut(string $monat): array {
+        $n = $this->buch()->erneutSenden($monat);
+        return $this->buchhaltung($monat !== '' ? (int)substr($monat, 0, 4) : 0) + ['message' => $n ? $n . ' Übertragung(en) an Lexware Office neu eingereiht; sie laufen innerhalb einer Minute.' : 'Keine fehlgeschlagenen Übertragungen.'];
+    }
+    /** Unklare Übertragung an Lexware Office nach dem Nachsehen erledigen (Beleg vorhanden bzw. erneut senden). */
+    private function buchhaltungUnklar(string $posten, bool $vorhanden): array {
+        $ok = $this->buch()->unklarErledigen($posten, $vorhanden, time());
+        if (!$ok) throw new Problem('Diese Übertragung wartet nicht mehr auf eine Prüfung. Bitte die Seite neu laden.', 409);
+        $jahr = (int)($this->db->one('SELECT monat FROM buch_lexware WHERE posten=?', [$posten])['monat'] ?? 0);
+        return $this->buchhaltung($jahr) + ['message' => $vorhanden ? 'Als übertragen vermerkt.' : 'Neu eingereiht; die Übertragung läuft innerhalb einer Minute.'];
+    }
+    private function lexware(callable $aktion): array {
+        try { return $aktion(Lexware::ausConfig($this->config(), $this->lexwareSenden)); }
+        catch (LexwareFehler $e) { throw new Problem($e->getMessage(), 502); }
+    }
+    /** Nur für Tests: Ersatz für die Anfragen an Lexware Office. */
+    public ?\Closure $lexwareSenden = null;
 
     private function catalog(): Catalog { return new Catalog($this->db, $this->config()); }
     private function catalogChange(callable $change, string $message): array {

@@ -2,32 +2,68 @@
 declare(strict_types=1);
 namespace Kienzle\Core;
 
-/** Begrenzter Prozessaufruf ohne Shell; Ein-/Ausgabe nur in privaten temporären Dateien.
- *  Übernommen aus kienzle-suite-beta (src/Command.php). */
+/**
+ * Startet ein Programm direkt (Argumentliste, keine Shell) mit Zeitgrenze und Größengrenze für die Ausgabe.
+ * Eingabe, Ausgabe und Fehlerausgabe laufen über anonyme temporäre Dateien des Prozesses, nicht über Pipes:
+ * so kann kein voller Puffer das Programm blockieren, und andere Benutzer sehen die Daten nicht.
+ */
 final class Command {
-    public static function run(array $arguments, string $input, int $seconds = 15, int $maxOutput = 8388608): array {
-        $in = tmpfile(); $out = tmpfile(); $err = tmpfile(); $process = null;
+    private const FEHLER_GRENZE = 65536;
+    private const TAKT_US = 50000;
+
+    /** @return array{code:int, output:string|false, stderr:string|false} */
+    public static function run(array $arguments, string $input, int $seconds = 15, int $maxOutput = 8 * 1024 * 1024): array {
+        $kanaele = ['ein' => tmpfile(), 'aus' => tmpfile(), 'fehler' => tmpfile()];
+        $prozess = null;
         try {
-            if (!$in || !$out || !$err) throw new Problem('Aufruf konnte nicht vorbereitet werden.', 500);
-            if (fwrite($in, $input) !== strlen($input)) throw new Problem('Eingabedaten konnten nicht vorbereitet werden.', 500);
-            rewind($in);
-            $process = proc_open($arguments, [0 => $in, 1 => $out, 2 => $err], $pipes);
-            if (!is_resource($process)) throw new Problem('Aufruf konnte nicht gestartet werden.', 500);
-            $deadline = microtime(true) + $seconds;
-            do {
-                $state = proc_get_status($process);
-                if (fstat($out)['size'] > $maxOutput || fstat($err)['size'] > 65536 || microtime(true) > $deadline) {
-                    throw new Problem('Aufruf wurde nicht rechtzeitig bestätigt oder die Ausgabe ist zu groß.', 502);
-                }
-                if (!$state['running']) break;
-                usleep(50000);
-            } while (true);
-            rewind($out); rewind($err);
-            return ['code' => $state['exitcode'], 'output' => stream_get_contents($out, $maxOutput + 1),
-                'stderr' => stream_get_contents($err, 65537)];
+            foreach ($kanaele as $kanal) {
+                if ($kanal === false) throw new Problem('Aufruf konnte nicht vorbereitet werden.', 500);
+            }
+            $geschrieben = fwrite($kanaele['ein'], $input);
+            if ($geschrieben === false || $geschrieben < strlen($input)) {
+                throw new Problem('Eingabedaten konnten nicht vorbereitet werden.', 500);
+            }
+            fseek($kanaele['ein'], 0);
+
+            $prozess = proc_open($arguments, [$kanaele['ein'], $kanaele['aus'], $kanaele['fehler']], $unbenutzt);
+            if (!is_resource($prozess)) throw new Problem('Aufruf konnte nicht gestartet werden.', 500);
+
+            $ende = microtime(true) + $seconds;
+            $exitCode = self::abwarten($prozess, $kanaele, $ende, $maxOutput);
+
+            fseek($kanaele['aus'], 0);
+            fseek($kanaele['fehler'], 0);
+            return [
+                'code' => $exitCode,
+                'output' => stream_get_contents($kanaele['aus'], $maxOutput + 1),
+                'stderr' => stream_get_contents($kanaele['fehler'], self::FEHLER_GRENZE + 1),
+            ];
         } finally {
-            if (is_resource($process)) { if (proc_get_status($process)['running']) proc_terminate($process, 9); proc_close($process); }
-            foreach ([$in, $out, $err] as $file) if (is_resource($file)) fclose($file);
+            if (is_resource($prozess)) {
+                if (proc_get_status($prozess)['running']) proc_terminate($prozess, 9);
+                proc_close($prozess);
+            }
+            foreach ($kanaele as $kanal) {
+                if (is_resource($kanal)) fclose($kanal);
+            }
         }
+    }
+
+    /** Wartet auf das Ende des Prozesses; bricht ab, wenn die Zeit abläuft oder eine Ausgabe die Grenze überschreitet. */
+    private static function abwarten($prozess, array $kanaele, float $ende, int $maxOutput): int {
+        while (true) {
+            $stand = proc_get_status($prozess);
+            $zuGross = self::groesse($kanaele['aus']) > $maxOutput || self::groesse($kanaele['fehler']) > self::FEHLER_GRENZE;
+            if ($zuGross || microtime(true) > $ende) {
+                throw new Problem('Aufruf hat zu lange gedauert oder zu viel ausgegeben.', 502);
+            }
+            if ($stand['running'] === false) return (int)$stand['exitcode'];
+            usleep(self::TAKT_US);
+        }
+    }
+
+    private static function groesse($datei): int {
+        $info = fstat($datei);
+        return $info === false ? 0 : (int)$info['size'];
     }
 }

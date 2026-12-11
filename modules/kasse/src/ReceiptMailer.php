@@ -2,65 +2,149 @@
 declare(strict_types=1);
 namespace KienzleKasse;
 
+use PHPMailer\PHPMailer\Exception as MailFehler;
+use PHPMailer\PHPMailer\PHPMailer;
+
+/**
+ * Verschickt den Zahlungsbeleg als PDF – über SMTP oder über die Gmail-Schnittstelle.
+ * Meldungen nennen nie Rohfehler des Mailservers (die könnten Adressen oder Zugangsdaten enthalten).
+ */
 class ReceiptMailer {
+    private const BIBLIOTHEKEN = ['/usr/share/php/libphp-phpmailer/autoload.php', __DIR__ . '/vendor/phpmailer/autoload.php'];
+
     public function __construct(private Config $config) {}
-    /** Systempaket (per apt aktuell gehalten) zuerst, sonst die mitgelieferte Kopie in src/vendor/phpmailer. */
+
+    /** Bevorzugt das per apt gepflegte Paket, sonst die Kopie unter src/vendor/phpmailer. */
     public static function loadLibrary(): void {
-        if (class_exists(\PHPMailer\PHPMailer\PHPMailer::class, false)) return;
-        foreach (['/usr/share/php/libphp-phpmailer/autoload.php', __DIR__ . '/vendor/phpmailer/autoload.php'] as $autoload) {
-            if (!is_file($autoload)) continue;
-            require_once $autoload;
-            if (class_exists(\PHPMailer\PHPMailer\PHPMailer::class)) return;
+        if (class_exists(PHPMailer::class, false)) return;
+        foreach (self::BIBLIOTHEKEN as $datei) {
+            if (!is_file($datei)) continue;
+            require_once $datei;
+            if (class_exists(PHPMailer::class)) return;
         }
-        throw new Problem('Mailbibliothek fehlt (src/vendor/phpmailer). Bitte die Anwendung neu installieren oder aktualisieren.', 503);
+        throw new Problem('PHPMailer ist nicht vorhanden (src/vendor/phpmailer). Bitte das Modul neu installieren oder aktualisieren.', 503);
     }
-    public function message(string $email, string $pdf, string $reference): \PHPMailer\PHPMailer\PHPMailer {
-        if (!$this->config->get('mail', 'enabled', false)) throw new Problem('E-Mail-Versand ist noch nicht eingerichtet (Einstellungen → E-Mail-Versand).', 409);
+
+    private function wert(string $schluessel, mixed $vorgabe = null): mixed {
+        return $this->config->get('mail', $schluessel, $vorgabe);
+    }
+
+    private function ueberGmail(): bool {
+        return $this->wert('art', 'smtp') === 'gmail';
+    }
+
+    public function message(string $email, string $pdf, string $reference): PHPMailer {
+        return $this->aufbauen($email, 'Ihr Zahlungsbeleg', ['im Anhang finden Sie Ihren Zahlungsbeleg als PDF-Datei.'], $pdf, 'Zahlungsbeleg-' . preg_replace('/[^A-Za-z0-9_-]/', '', $reference) . '.pdf');
+    }
+
+    public static function rechnungsDatei(string $nummer, string $endung): string {
+        return 'Rechnung-' . preg_replace('/[^A-Za-z0-9_-]/', '', $nummer) . '.' . $endung;
+    }
+
+    /** Rechnung als verschlüsseltes PDF oder als ZIP-Datei mit Passwort; $hinweis sagt, wie der Patient zum Passwort kommt (nie das Passwort selbst). */
+    public function invoiceMessage(string $email, string $anhang, string $nummer, string $hinweis, bool $zip = false): PHPMailer {
+        $text = $zip
+            ? ['im Anhang finden Sie Ihre Rechnung in einer ZIP-Datei mit Passwort. Nach dem Entpacken können Sie die Rechnung (PDF) wie gewohnt öffnen, speichern und weitergeben.',
+                'Öffnet Ihr Gerät die ZIP-Datei nicht, hilft ein Entpackprogramm, das ZIP-Dateien mit AES-Verschlüsselung unterstützt.']
+            : ['im Anhang finden Sie Ihre Rechnung als PDF-Datei. Zum Schutz Ihrer Daten ist die Datei mit einem Passwort verschlüsselt.'];
+        return $this->aufbauen($email, 'Ihre Rechnung', array_merge($text, ['', $hinweis]), $anhang, self::rechnungsDatei($nummer, $zip ? 'zip' : 'pdf'), $zip ? 'application/zip' : 'application/pdf');
+    }
+
+    private function aufbauen(string $email, string $betreff, array $zeilen, string $pdf, string $dateiname, string $art = 'application/pdf'): PHPMailer {
+        if (!$this->wert('enabled', false)) throw new Problem('Der E-Mail-Versand ist noch nicht eingerichtet (Einstellungen → E-Mail-Versand).', 409);
         self::loadLibrary();
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || preg_match('/[\r\n]/', $email)) throw new Problem('Bitte eine gültige E-Mail-Adresse eingeben.');
-        $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
-        if ($this->config->get('mail', 'art', 'smtp') !== 'gmail') {
-            $mail->isSMTP(); $mail->Host = $this->config->get('mail', 'host'); $mail->Port = $this->config->get('mail', 'port');
-            $mail->SMTPAuth = $this->config->get('mail', 'username', '') !== '';
-            $mail->Username = $this->config->get('mail', 'username', ''); $mail->Password = $this->config->get('mail', 'password', '');
-            $mail->SMTPSecure = $this->config->get('mail', 'encryption') === 'smtps' ? 'ssl' : 'tls';
-            $mail->Timeout = 15; $mail->getSMTPInstance()->Timelimit = 20; $mail->SMTPDebug = 0;
-            $mail->SMTPOptions = ['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false]];
-        }
-        $mail->CharSet = 'UTF-8';
-        $mail->setFrom($this->config->get('mail', 'from_address'), $this->config->get('mail', 'from_name', ''));
-        $mail->addAddress($email);
-        $mail->Subject = 'Ihr Zahlungsbeleg';
-        $mail->Body = "Guten Tag,\r\n\r\nanbei erhalten Sie Ihren Zahlungsbeleg als PDF.\r\n\r\nMit freundlichen Grüßen\r\n" . $this->config->get('mail', 'from_name', '');
-        $mail->addStringAttachment($pdf, 'Zahlungsbeleg-' . preg_replace('/[^A-Za-z0-9_-]/', '', $reference) . '.pdf', 'base64', 'application/pdf');
-        return $mail;
+        $gueltig = filter_var($email, FILTER_VALIDATE_EMAIL) !== false && !preg_match('/[\r\n]/', $email);
+        if (!$gueltig) throw new Problem('Diese E-Mail-Adresse ist ungültig.');
+
+        $nachricht = new PHPMailer(true);
+        if (!$this->ueberGmail()) $this->smtpEinstellen($nachricht);
+        $absender = (string)$this->wert('from_name', '');
+        $nachricht->CharSet = 'UTF-8';
+        $nachricht->setFrom($this->wert('from_address'), $absender);
+        $nachricht->addAddress($email);
+        $nachricht->Subject = $betreff;
+        $nachricht->Body = implode("\r\n", array_merge(['Guten Tag,', ''], $zeilen, ['', 'Freundliche Grüße', $absender]));
+        $nachricht->addStringAttachment($pdf, $dateiname, 'base64', $art);
+        return $nachricht;
     }
-    /** Gmail: Nachricht mit PHPMailer bauen (ohne SMTP) und über die Gmail-Schnittstelle senden. Fehlertexte ohne Schlüssel. */
-    private function sendGmail(\PHPMailer\PHPMailer\PHPMailer $mail): void {
+
+    private function smtpEinstellen(PHPMailer $m): void {
+        $benutzer = (string)$this->wert('username', '');
+        $m->isSMTP();
+        $m->Host = $this->wert('host');
+        $m->Port = $this->wert('port');
+        $m->SMTPAuth = $benutzer !== '';
+        $m->Username = $benutzer;
+        $m->Password = $this->wert('password', '');
+        // smtps = TLS ab dem ersten Byte, sonst STARTTLS
+        $m->SMTPSecure = $this->wert('encryption') === 'smtps' ? 'ssl' : 'tls';
+        $m->SMTPOptions = ['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false]];
+        $m->SMTPDebug = 0;
+        $m->Timeout = 15;
+        $m->getSMTPInstance()->Timelimit = 20;
+    }
+
+    /** Gmail: PHPMailer baut nur die MIME-Nachricht, gesendet wird über die Gmail-API mit frischem Zugriffstoken. */
+    private function sendGmail(PHPMailer $mail): void {
         $mail->preSend();
-        $raw = rtrim(strtr(base64_encode($mail->getSentMIMEMessage()), '+/', '-_'), '=');
-        $token = $this->googlePost('https://oauth2.googleapis.com/token', http_build_query(['client_id' => $this->config->get('mail', 'client_id'), 'client_secret' => $this->config->get('mail', 'client_secret'),
-            'refresh_token' => $this->config->get('mail', 'refresh_token'), 'grant_type' => 'refresh_token']), ['Content-Type: application/x-www-form-urlencoded']);
-        if (!is_string($token['access_token'] ?? null) || $token['access_token'] === '') throw new Problem('Google hat die Anmeldung der Gmail-Verbindung abgelehnt. Bitte unter Einrichtung → Verbindungen neu anmelden.', 502);
-        $this->googlePost('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', json_encode(['raw' => $raw], JSON_THROW_ON_ERROR), ['Authorization: Bearer ' . $token['access_token'], 'Content-Type: application/json']);
-    }
-    protected function googlePost(string $url, string $body, array $headers): array {
-        $curl = curl_init($url);
-        curl_setopt_array($curl, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => array_merge(['Accept: application/json'], $headers), CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2]);
-        $out = curl_exec($curl); $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE); curl_close($curl);
-        if ($out === false || $status < 200 || $status >= 300) throw new Problem('Gmail hat den Versand nicht bestätigt (HTTP ' . $status . '). Verbindung unter Einrichtung → Verbindungen prüfen, bevor erneut gesendet wird.', 502);
-        $json = json_decode((string)$out, true);
-        return is_array($json) ? $json : [];
-    }
-    public function send(string $email, string $pdf, string $reference): void {
-        try {
-            $mail = $this->message($email, $pdf, $reference);
-            if ($this->config->get('mail', 'art', 'smtp') === 'gmail') $this->sendGmail($mail); else $mail->send();
+        $roh = rtrim(strtr(base64_encode($mail->getSentMIMEMessage()), '+/', '-_'), '=');
+        $anmeldung = http_build_query([
+            'client_id' => $this->wert('client_id'),
+            'client_secret' => $this->wert('client_secret'),
+            'refresh_token' => $this->wert('refresh_token'),
+            'grant_type' => 'refresh_token',
+        ]);
+        $antwort = $this->googlePost('https://oauth2.googleapis.com/token', $anmeldung, ['Content-Type: application/x-www-form-urlencoded']);
+        $zugriff = $antwort['access_token'] ?? null;
+        if (!is_string($zugriff) || $zugriff === '') {
+            throw new Problem('Google hat die Anmeldung der Gmail-Verbindung abgelehnt. Bitte unter Einrichtung → Verbindungen neu anmelden.', 502);
         }
-        catch (\PHPMailer\PHPMailer\Exception) {
-            // SMTP-Rohfehler können Adressen oder Zugangsdaten enthalten.
-            throw new Problem('Der Mailserver hat den Versand nicht bestätigt. SMTP-Einstellungen und Empfängerpostfach prüfen, bevor erneut gesendet wird.', 502);
+        $this->googlePost('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', json_encode(['raw' => $roh], JSON_THROW_ON_ERROR),
+            ['Authorization: Bearer ' . $zugriff, 'Content-Type: application/json']);
+    }
+
+    protected function googlePost(string $url, string $body, array $headers): array {
+        $verbindung = curl_init($url);
+        curl_setopt_array($verbindung, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_HTTPHEADER => array_merge(['Accept: application/json'], $headers),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 20,
+        ]);
+        $inhalt = curl_exec($verbindung);
+        $status = (int)curl_getinfo($verbindung, CURLINFO_RESPONSE_CODE);
+        unset($verbindung);
+        if ($inhalt === false || $status < 200 || $status > 299) {
+            throw new Problem("Gmail hat den Versand nicht bestätigt (HTTP $status). Bitte die Verbindung unter Einrichtung → Verbindungen prüfen, bevor Sie erneut senden.", 502);
+        }
+        $daten = json_decode((string)$inhalt, true);
+        return is_array($daten) ? $daten : [];
+    }
+
+    public function send(string $email, string $pdf, string $reference): void {
+        $this->abschicken(fn(): PHPMailer => $this->message($email, $pdf, $reference));
+    }
+
+    public function sendInvoice(string $email, string $anhang, string $nummer, string $hinweis, bool $zip = false): void {
+        $this->abschicken(fn(): PHPMailer => $this->invoiceMessage($email, $anhang, $nummer, $hinweis, $zip));
+    }
+
+    private function abschicken(\Closure $bauen): void {
+        try {
+            $nachricht = $bauen();
+            if ($this->ueberGmail()) {
+                $this->sendGmail($nachricht);
+            } else {
+                $nachricht->send();
+            }
+        } catch (MailFehler) {
+            throw new Problem('Der Mailserver hat den Versand nicht bestätigt. Bitte SMTP-Einstellungen und Empfängeradresse prüfen, bevor Sie erneut senden.', 502);
         }
     }
 }

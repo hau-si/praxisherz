@@ -1,5 +1,6 @@
 'use strict';
-const MUELL = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/></svg>';
+// Gemeinsame Symbole der Basis (gleiche Zeichnungen wie core/php/Symbole.php, aus /assets/symbole.svg).
+const sym = (name, klasse = 'ico') => { const NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use'); g.setAttribute('class', klasse); g.setAttribute('viewBox', '0 0 24 24'); g.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/assets/symbole.svg#' + name); g.append(u); return g; };
 const $ = id => document.getElementById(id);
 // Webpfad des Moduls in Praxisherz (z. B. /kasse/). Anmeldung und Rechte kommen von Praxisherz.
 const BASE = document.body.dataset.base || '/';
@@ -11,6 +12,7 @@ const SHOW = {
   'sumup.api_key': v => v.mode === 'live', 'sumup.affiliate_key': v => v.mode === 'live', 'sumup.app_id': v => v.mode === 'live',
   'sumup.merchant_code': v => v.mode === 'live', 'sumup.reader_id': v => v.mode === 'live',
   'fhir.entry_code': v => v.mode === 'live', 'mail.from_name': v => v.enabled,
+  'versand.passwort': v => v.email, 'versand.form': v => v.email,
   'letterxpress.color': v => v.enabled,
   'letterxpress.duplex': v => v.enabled, 'letterxpress.shipping': v => v.enabled, 'letterxpress.registered': v => v.enabled,
   'tax.rate': v => !v.small_business, 'tax.manual_vat': v => !v.small_business, 'tax.exempt_note': v => !v.small_business, 'tax.small_business_note': v => v.small_business,
@@ -102,6 +104,7 @@ function render(data) {
   const root = $('sections');
   document.querySelectorAll('[data-generated]').forEach(node => node.remove());
   for (const section of data.sections) {
+    if (section.id === 'buchhaltung') { root.append(renderBuchhaltung(section)); continue; }
     const card = el('section', null, 'card settings-card', {id: 's-' + section.id, 'data-generated': '1'});
     card.append(el('h2', section.label));
     const form = el('form', null, 'settings-form');
@@ -229,9 +232,10 @@ function printerFold(id, done) {
 // ---- Reiter: laufende Arbeit, Praxisangaben, Drucker, einmalige Einrichtung ---------------
 // Einmalige Einrichtung in einklappbaren Themenblöcken (alles Weitere steht in den Reitern daneben).
 const GROUPS = [
-  {id: 'praxis', label: 'Praxis & Rechnungen', cards: ['s-practice', 's-tax', 's-app', 's-mail', 's-letterxpress', 'letter-printer-help', 's-invoice_export']},
+  {id: 'praxis', label: 'Praxis & Rechnungen', cards: ['s-practice', 's-tax', 's-app', 's-mail', 's-letterxpress', 'letter-printer-help', 's-versand', 's-invoice_export']},
   {id: 'zahlung', label: 'Zahlung & T2med', cards: ['s-sumup', 's-fhir', 's-invoice_inbox', 'invoice-printer-help']},
   {id: 'drucker', label: 'Drucker', cards: ['s-printing', 's-office_printing']},
+  {id: 'buchhaltung', label: 'Buchhaltung (DATEV, Lexware Office)', cards: ['s-buchhaltung']},
   {id: 'netz', label: 'Arbeitsplätze', cards: ['s-clients']},
   {id: 'sicherheit', label: 'Protokoll', cards: ['s-audit']},
 ];
@@ -258,7 +262,7 @@ function layoutTabs(data) {
   }
   for (const tab of TABS) {
     if (!tab.groups) { for (const id of tab.cards) { const card = $(id); if (card) $('panel-' + tab.id).append(card); } continue; }
-    const panel = $('panel-' + tab.id); const lead = $('s-checklist'); if (lead) panel.append(lead);
+    const feld = $('panel-' + tab.id); const panel = feld.querySelector(':scope > .einst-inhalt') || feld; const lead = $('s-checklist'); if (lead) panel.append(lead);
     for (const group of tab.groups) {
       let box = $('group-' + group.id);
       if (!box) { box = el('details', null, 'setup-group fold', {id: 'group-' + group.id}); const sum = el('summary'); sum.append(el('span', '○', 'mark-icon'), el('strong', group.label), el('span', '', 'tag', {id: 'tag-' + group.id})); box.append(sum); }
@@ -269,6 +273,8 @@ function layoutTabs(data) {
   }
   const open = renderChecklist(data);
   rankGroups();
+  // Einheitliche Einstellungen (Entwurf 3c): Bereiche links mit Zustandspunkt, Inhalt rechts – das Gerüst baut die Basis (core.js, Praxisherz.einst).
+  if (window.Praxisherz && window.Praxisherz.einst) window.Praxisherz.einst($('panel-einrichtung'));
   if (!activeTab) {
     for (const id of lastOpenCards) openGroupOf(id);
     openGroupOf(location.hash.slice(1));
@@ -280,7 +286,8 @@ function layoutTabs(data) {
 // Themenblöcke wie in der Basis: Rot (erneut nötig/Fehler) zuerst, dann Offenes, dann Fertiges; Rotes und Offenes ist aufgeklappt.
 let lastItems = [];
 function rankGroups() {
-  const panel = $('panel-einrichtung'); if (!panel) return;
+  const feld = $('panel-einrichtung'); if (!feld) return;
+  const panel = feld.querySelector(':scope > .einst-inhalt') || feld;
   const rows = [];
   for (const group of GROUPS) {
     const box = $('group-' + group.id); if (!box) continue;
@@ -465,7 +472,7 @@ function renderCatalog(data) {
       edit.onclick = () => fillCatalogForm(sv);
       // Knöpfe A (docs/MODUL-GESTALTUNG.md): runder Mülleimer, core.js fragt an der Stelle nach (data-loeschen)
       const del = el('button', '', 'ib rot', {type: 'button', title: 'Aus der Auswahl löschen (frühere Zahlungen bleiben erhalten)', 'aria-label': '„' + sv.label + '“ löschen', 'data-loeschen': 'Wirklich löschen?'});
-      del.innerHTML = MUELL;
+      del.replaceChildren(sym('loeschen'));
       del.onclick = () => busy(del, async () => apply(await api('catalog_service_delete', {id: sv.id})));
       actions.append(edit, ' ', del); tr.append(actions); table.append(tr);
     }
@@ -560,7 +567,7 @@ function renderCatalog(data) {
     row.append(el('span', g.label + ' · ' + eur(sum) + ' (' + data.services.filter(s => g.services.includes(s.id)).map(s => s.label).join(', ') + ')'));
     const edit = el('button', 'Bearbeiten', 'secondary small-button', {type: 'button'});
     const del = el('button', '', 'ib rot', {type: 'button', title: 'Kombination löschen (die Einzelleistungen bleiben erhalten)', 'aria-label': 'Kombination „' + g.label + '“ löschen', 'data-loeschen': 'Wirklich löschen?'});
-    del.innerHTML = MUELL;
+    del.replaceChildren(sym('loeschen'));
     del.onclick = () => busy(del, async () => apply(await api('catalog_group_delete', {id: g.id})));
     edit.onclick = () => { gid.value = g.id; glabel.value = g.label; members.querySelectorAll('input').forEach(c => { c.checked = g.services.includes(c.value); }); gsave.textContent = 'Kombination speichern'; greset.hidden = false; glabel.focus(); };
     row.append(edit, ' ', del); box.append(row);
@@ -600,7 +607,7 @@ function renderInbox(data) {
         const neu = el('button', 'Als neue Vorlage', 'primary', {type: 'button'});
         const fix = el('button', 'Nur diese Rechnung von Hand', 'secondary', {type: 'button'});
         const weg = el('button', '', 'ib rot', {type: 'button', title: 'Rechnung löschen (PDF wird entfernt)', 'aria-label': 'Nicht erkannte Rechnung löschen', 'data-loeschen': 'Rechnung löschen?'});
-        weg.innerHTML = MUELL;
+        weg.replaceChildren(sym('loeschen'));
         const panel = el('div', null, 'review');
         panel.hidden = true;
         neu.onclick = () => { panel.hidden = false; vorlageEditor(panel, null, r.id, data); };
@@ -621,7 +628,6 @@ function renderInbox(data) {
 }
 
 // ---- Rechnungsvorlagen (Wahl des Nutzers 30.11.2026: Liste aus Entwurf C, Rechteck ziehen aus A, Probe aus B) -------------------
-const STIFT_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 const VORLAGE_FARBE = {merkmal: '#5b6b67', number: '#1b6fc4', date: '#7a4fc2', total: '#12695d', patient: '#c2410c', birth: '#b45309', transfer: '#0e7490'};
 function renderVorlagen(data, box) {
   const card = el('div', null, 'vl-liste');
@@ -642,8 +648,8 @@ function renderVorlagen(data, box) {
   const eingebaut = zeile('T2med-Liquidation (eingebaut)', 'Re.-Nr., Re.-Datum, Gesamtsumme, Patient – eigene Ergänzungen unter „T2med-Rechnungen übernehmen“', 'immer aktiv', []);
   card.append(eingebaut);
   for (const v of data.vorlagen || []) {
-    const bearbeiten = el('button', '', 'ib', {type: 'button', title: 'Vorlage bearbeiten', 'aria-label': 'Vorlage „' + v.name + '“ bearbeiten'}); bearbeiten.innerHTML = STIFT_SVG;
-    const weg = el('button', '', 'ib rot', {type: 'button', title: 'Vorlage löschen', 'aria-label': 'Vorlage „' + v.name + '“ löschen', 'data-loeschen': 'Vorlage löschen?'}); weg.innerHTML = MUELL;
+    const bearbeiten = el('button', '', 'ib', {type: 'button', title: 'Vorlage bearbeiten', 'aria-label': 'Vorlage „' + v.name + '“ bearbeiten'}); bearbeiten.replaceChildren(sym('bearbeiten'));
+    const weg = el('button', '', 'ib rot', {type: 'button', title: 'Vorlage löschen', 'aria-label': 'Vorlage „' + v.name + '“ löschen', 'data-loeschen': 'Vorlage löschen?'}); weg.replaceChildren(sym('loeschen'));
     bearbeiten.onclick = () => { panel.hidden = false; vorlageEditor(panel, v, (data.rejected.find(r => r.pdf) || {}).id || '', data); };
     weg.onclick = () => busy(weg, async () => { const r = await api('vorlage_loeschen', {id: v.id}); renderInbox(r); message(r.message); });
     const beschr = ['number', 'date', 'total', 'patient'].map(f => (v.labels[f] || [])[0]).filter(Boolean).join(', ');
@@ -839,3 +845,186 @@ async function loadInbox() {
   catch (error) { $('inbox-box').replaceChildren(el('p', error.message, 'muted')); }
 }
 if ($('inbox-load')) $('inbox-load').onclick = loadInbox;
+
+
+// ---- Buchhaltung: Monatskacheln, DATEV-Datei und Lexware Office (Entwurf C mit Kacheln aus B) ----------------------
+let buchJahr = 0, buchMonat = '', buchStand = null;
+const euroText = c => (c / 100).toLocaleString('de-DE', {style: 'currency', currency: 'EUR'});
+const BUCH_ZUSTAND = {leer: ['keine Zahlungen', ''], laeuft: ['läuft', ''], bereit: ['○ bereit', 'opt'], uebertragen: ['✓ übertragen', 'ok'], nachtrag: ['! Nachtrag', 'warn']};
+const KONTEN = [['karte', 'Kartenzahlung (SumUp)'], ['bar', 'Barzahlung'], ['ueberweisung', 'Überweisung'], ['frei', 'Erlöse ohne Umsatzsteuer (Heilbehandlung)'], ['ust19', 'Erlöse mit 19 % Umsatzsteuer'], ['ust7', 'Erlöse mit 7 % Umsatzsteuer']];
+
+/** Schalter (Bauteil der Basis) für ein Häkchenfeld; der Wert steht im versteckten Kästchen des Formulars. */
+function buchSchalter(input, label) {
+  input.hidden = true;
+  const b = el('button', null, 'schalter' + (input.checked ? ' an' : ''), {type: 'button', role: 'switch', 'aria-checked': String(input.checked), 'aria-label': label});
+  b.onclick = () => { input.checked = !input.checked; b.classList.toggle('an', input.checked); b.setAttribute('aria-checked', String(input.checked)); input.dispatchEvent(new Event('change', {bubbles: true})); };
+  return b;
+}
+function buchFeld(form, section, key) {
+  const f = section.fields.find(x => x.key === key); const id = 'f-buchhaltung-' + key;
+  let input;
+  if (f.type === 'bool') { input = el('input', null, null, {type: 'checkbox', id, name: key}); input.checked = !!f.value; }
+  else if (f.type === 'choice') { input = el('select', null, null, {id, name: key}); for (const [v, t] of Object.entries(f.choices)) { const o = el('option', t, null, {value: v}); if (v === (f.value ?? '')) o.selected = true; input.append(o); } }
+  else { input = el('input', null, null, {id, name: key, type: f.type === 'secret' ? 'password' : 'text', autocomplete: 'off', spellcheck: 'false'});
+    if (f.type === 'secret') input.placeholder = f.value.set ? 'gespeichert – leer lassen zum Behalten' : 'noch nicht gesetzt'; else input.value = f.value ?? ''; }
+  form.append(input.type === 'checkbox' ? input : document.createTextNode(''));
+  return {f, input, id};
+}
+/** Zeile „Beschriftung + Hilfetext | Eingabe“ wie im Entwurf. */
+function buchZeile(titel, hilfe, rechts) {
+  const z = el('div', null, 'bh-zeile'), l = el('div');
+  l.append(el('b', titel)); if (hilfe) l.append(el('small', hilfe));
+  z.append(l, rechts); return z;
+}
+function renderBuchhaltung(section) {
+  const card = el('section', null, 'card settings-card bh', {id: 's-buchhaltung', 'data-generated': '1'});
+  const v = Object.fromEntries(section.fields.map(f => [f.key, f.value]));
+  const kopf = el('div', null, 'bh-kopf'); kopf.append(el('h2', 'Buchhaltung'));
+  kopf.append(el('span', v.datev || v.lexware ? 'eingeschaltet' : 'aus', 'tag ' + (v.datev || v.lexware ? 'ok' : '')));
+  card.append(kopf, el('p', 'Bezahlte Rechnungen gehen ohne weiteren Klick an die Buchhaltung: als DATEV-Datei für die Steuerkanzlei (monatlich) und/oder sofort an Lexware Office. Stornos werden gegengebucht, offene Überweisungen kommen erst mit dem Zahlungseingang.', 'muted'));
+  // Monatskacheln
+  const kacheln = el('div', null, 'bh-uebersicht', {id: 'bh-uebersicht'});
+  kacheln.append(el('p', 'Übertragungen werden geladen …', 'muted'));
+  card.append(kacheln);
+
+  const form = el('form', null, 'settings-form bh-form');
+  const grid = el('div', null, 'bh-grid');
+  // DATEV
+  const d = el('div', null, 'bh-karte'), dk = el('div', null, 'bh-karte-kopf');
+  const datev = buchFeld(form, section, 'datev');
+  dk.append(el('h3', 'DATEV-Datei'), buchSchalter(datev.input, 'DATEV-Datei jeden Monat erstellen'));
+  d.append(dk, el('p', 'Am 1. jedes Monats erstellt die Kasse die Datei für den Vormonat (Buchungsstapel im DATEV-Format, dazu die Belege als PDF). Die Steuerkanzlei liest sie in DATEV ein.', 'muted small'));
+  const ziel = buchFeld(form, section, 'datev_ziel'), ordner = buchFeld(form, section, 'datev_ordner');
+  d.append(buchZeile('Ablage', 'Netzwerkspeicher (Einrichtung → Verbindungen)', ziel.input), buchZeile('Unterordner', '{jahr} wird ersetzt', ordner.input));
+  const berater = buchFeld(form, section, 'berater'), mandant = buchFeld(form, section, 'mandant');
+  const nummern = el('span', null, 'bh-nummern'); berater.input.placeholder = 'Berater'; mandant.input.placeholder = 'Mandant'; berater.input.inputMode = mandant.input.inputMode = 'numeric'; nummern.append(berater.input, mandant.input);
+  d.append(buchZeile('Beraternummer / Mandantennummer', 'Von der Steuerkanzlei', nummern));
+  const rahmen = buchFeld(form, section, 'kontenrahmen');
+  d.append(buchZeile('Kontenrahmen', 'Wie in der Steuerkanzlei', rahmen.input));
+  d.append(el('p', '', 'muted small', {id: 'bh-datev-zuletzt'}));
+  // Lexware Office
+  const x = el('div', null, 'bh-karte'), xk = el('div', null, 'bh-karte-kopf');
+  const lex = buchFeld(form, section, 'lexware');
+  xk.append(el('h3', 'Lexware Office'), buchSchalter(lex.input, 'Zahlungen sofort an Lexware Office senden'));
+  x.append(xk, el('p', 'Jede Zahlung wird innerhalb einer Minute als Beleg angelegt, ein Storno als Gutschrift. Den Abgleich mit dem Bankkonto macht Lexware Office.', 'muted small'));
+  const key = buchFeld(form, section, 'lexware_key');
+  x.append(buchZeile('API-Schlüssel', 'In Lexware Office: Einstellungen → Erweiterungen → Public API', key.input));
+  const frei = buchFeld(form, section, 'lexware_frei'), ust = buchFeld(form, section, 'lexware_ust');
+  const kat = (feld, titel) => { const sel = el('select', null, null, {name: feld.f.key, id: feld.id}); sel.append(el('option', feld.input.value ? 'gewählt (' + feld.input.value.slice(0, 8) + '…)' : '– bitte Kategorien laden –', null, {value: feld.input.value})); feld.input = sel; return buchZeile(titel, '', sel); };
+  x.append(kat(frei, 'Kategorie: Erlöse ohne Umsatzsteuer'), kat(ust, 'Kategorie: Erlöse mit Umsatzsteuer (IGeL)'));
+  const knoepfe = el('div', null, 'row-buttons');
+  const laden = el('button', 'Kategorien laden', 'secondary', {type: 'button'}), pruefen = el('button', 'Verbindung prüfen', 'secondary', {type: 'button'});
+  laden.onclick = () => busy(laden, async () => {
+    const r = await api('buchhaltung_kategorien');
+    for (const feld of [frei, ust]) {
+      const alt = feld.input.value; feld.input.replaceChildren(el('option', '– bitte wählen –', null, {value: ''}));
+      for (const k of r.kategorien) { const o = el('option', (k.gruppe ? k.gruppe + ': ' : '') + k.name, null, {value: k.id}); if (k.id === alt) o.selected = true; feld.input.append(o); }
+    }
+    message(r.kategorien.length + ' Kategorien geladen. Bitte wählen und speichern.');
+  });
+  pruefen.onclick = () => busy(pruefen, async () => { message((await api('test', {kind: 'lexware'})).message); });
+  knoepfe.append(laden, pruefen); x.append(knoepfe, el('p', '', 'muted small', {id: 'bh-lexware-stand'}));
+  grid.append(d, x); form.append(grid);
+  // Konten
+  form.append(el('h3', 'Konten'));
+  const tabelle = el('div', null, 'bh-konten');
+  const konten = {};
+  for (const [k, t] of KONTEN) { const feld = buchFeld(form, section, 'konto_' + k); feld.input.inputMode = 'numeric'; konten[k] = feld.input; tabelle.append(buchZeile(t, '', feld.input)); }
+  const vorschlag = () => { const vg = (buchStand && buchStand.vorgaben[rahmen.input.value]) || {}; for (const [k, input] of Object.entries(konten)) input.placeholder = vg[k] ? 'Vorschlag ' + vg[k] : ''; };
+  rahmen.input.addEventListener('change', vorschlag); card._vorschlag = vorschlag;
+  form.append(tabelle, el('p', 'Leere Felder nehmen den Vorschlag des Kontenrahmens. Bitte mit der Steuerkanzlei abstimmen.', 'muted small'));
+  // Datenschutz
+  form.append(el('h3', 'Datenschutz'));
+  const namen = buchFeld(form, section, 'namen'), pdf = buchFeld(form, section, 'pdf');
+  form.append(buchZeile('Patientenname im Buchungstext', 'Aus: nur Rechnungsnummer und Zahlungsart', buchSchalter(namen.input, 'Patientenname im Buchungstext')));
+  form.append(buchZeile('Rechnungs-PDF mitschicken', 'Enthält Name, Anschrift und Leistungen (ärztliche Schweigepflicht: Vertrag zur Auftragsverarbeitung mit Lexware bzw. der Steuerkanzlei nötig)', buchSchalter(pdf.input, 'Rechnungs-PDF mitschicken')));
+  const speichern = el('button', 'Speichern', 'primary', {type: 'submit'}); const leiste = el('div', null, 'row-buttons'); leiste.append(speichern); form.append(leiste);
+  form.onsubmit = event => { event.preventDefault(); busy(speichern, async () => {
+    const werte = {};
+    for (const f of section.fields) { const i = form.elements[f.key]; if (i) werte[f.key] = f.type === 'bool' ? i.checked : i.value; }
+    const result = await api('save', {section: 'buchhaltung', values: werte});
+    render(result); message(result.message); location.hash = 's-buchhaltung';
+  }); };
+  card.append(form);
+  buchLaden(buchJahr);
+  return card;
+}
+async function buchLaden(jahr, monat) {
+  try { buchStand = await api('buchhaltung', {jahr}); } catch (e) { const b = $('bh-uebersicht'); if (b) b.replaceChildren(el('p', e.message, 'inline-error')); return; }
+  buchJahr = buchStand.jahr; if (monat) buchMonat = monat;
+  buchZeichnen();
+}
+function buchZeichnen() {
+  const box = $('bh-uebersicht'); if (!box || !buchStand) return;
+  $('s-buchhaltung')._vorschlag?.();
+  const s = buchStand; box.replaceChildren();
+  const kopf = el('div', null, 'bh-zeile');
+  const jahr = el('select', null, null, {'aria-label': 'Jahr'}); for (const j of s.jahre) { const o = el('option', String(j), null, {value: String(j)}); if (j === s.jahr) o.selected = true; jahr.append(o); }
+  jahr.onchange = () => { buchMonat = ''; buchLaden(Number(jahr.value)); };
+  const titel = el('div'); titel.append(el('b', 'Übertragungen ' + s.jahr), el('small', [s.datev ? 'DATEV-Datei' : '', s.lexware ? 'Lexware Office' : ''].filter(Boolean).join(' und ') || 'Buchhaltung ausgeschaltet – Dateien lassen sich trotzdem von Hand erstellen.'));
+  kopf.append(titel, jahr); box.append(kopf);
+  if (s.test) box.append(el('p', 'Testmodus: Testzahlungen erscheinen hier mit „TEST“ und gehen nie an Lexware Office.', 'notice'));
+  const reihe = el('div', null, 'bh-monate');
+  if (!buchMonat || !s.monate.some(m => m.monat === buchMonat)) buchMonat = (s.monate.slice().reverse().find(m => m.zustand === 'nachtrag' || m.zustand === 'bereit') || s.monate[s.monate.length - 1] || {}).monat || '';
+  for (const m of s.monate) {
+    const [text, cls] = BUCH_ZUSTAND[m.zustand];
+    const k = el('button', null, 'bh-monat' + (m.monat === buchMonat ? ' aktiv' : '') + (m.zustand === 'leer' ? ' leer' : ''), {type: 'button', 'aria-pressed': String(m.monat === buchMonat)});
+    k.append(el('b', m.label), el('span', m.zustand === 'nachtrag' ? '! ' + m.offen + ' nachzutragen' : text, 'tag ' + cls));
+    if (s.lexware && m.lexware.fehler) k.append(el('span', '! Lexware', 'tag err'));
+    if (m.lexware.pruefen) k.append(el('span', '? Lexware prüfen', 'tag err'));
+    k.onclick = () => { buchMonat = m.monat; buchZeichnen(); };
+    reihe.append(k);
+  }
+  box.append(reihe);
+  const m = s.monate.find(x => x.monat === buchMonat);
+  if (m) box.append(buchDetail(m));
+  const dz = $('bh-datev-zuletzt'); if (dz) dz.textContent = s.datev_zuletzt ? 'Zuletzt: ' + when(s.datev_zuletzt.erstellt) + ' · ' + s.datev_zuletzt.monat + ', ' + s.datev_zuletzt.anzahl + ' Buchungen' : '';
+  const ls = $('bh-lexware-stand'); if (ls) ls.textContent = s.lexware ? 'Warteschlange: ' + s.lexware_stand.offen + ' offen' + (s.lexware_stand.fehler ? ', ' + s.lexware_stand.fehler + ' mit Fehler' : '') + (s.lexware_stand.pruefen ? ', ' + s.lexware_stand.pruefen + ' bitte prüfen' : '') + (s.lexware_stand.zuletzt ? ' · zuletzt gesendet ' + when(s.lexware_stand.zuletzt) : '') : '';
+}
+function buchDetail(m) {
+  const box = el('div', null, 'bh-detail');
+  const kopf = el('div', null, 'bh-zahlen');
+  for (const [z, t] of [[String(m.anzahl), 'Buchungen'], [euroText(m.summe), 'Summe (nach Storno)'], [String(m.offen), 'noch nicht in einer DATEV-Datei']]) { const k = el('div'); k.append(el('b', z), el('small', t)); kopf.append(k); }
+  box.append(el('h3', m.label), kopf);
+  if (m.zustand === 'nachtrag') box.append(el('p', 'Nach der letzten DATEV-Datei kamen ' + m.offen + ' Buchungen für diesen Monat dazu (z. B. eine spät bestätigte Überweisung). Sie kommen als eigene Nachtrags-Datei, nie doppelt.', 'notice error'));
+  if (m.zustand === 'laeuft') box.append(el('p', 'Der Monat läuft noch. Die Datei entsteht am 1. des nächsten Monats von selbst (wenn eingeschaltet); was danach dazukommt, folgt als Nachtrag.', 'muted small'));
+  const tools = el('div', null, 'row-buttons');
+  if (m.offen) {
+    const b = el('button', m.zustand === 'nachtrag' ? 'Nachtrag jetzt erstellen' : 'DATEV-Datei jetzt erstellen', 'primary', {type: 'button'});
+    b.onclick = () => busy(b, async () => { const r = await api('buchhaltung_erzeugen', {monat: m.monat}); buchStand = r; buchZeichnen(); message(r.message); if (r.stapel) location.href = BASE + 'buchhaltung-datei.php?stapel=' + r.stapel; });
+    tools.append(b);
+  }
+  if (buchStand.lexware && m.lexware.fehler) {
+    const b = el('button', 'Fehlgeschlagene erneut an Lexware Office senden', 'secondary', {type: 'button'});
+    b.onclick = () => busy(b, async () => { const r = await api('buchhaltung_erneut', {monat: m.monat}); buchStand = r; buchZeichnen(); message(r.message); });
+    tools.append(b);
+  }
+  if (tools.children.length) box.append(tools);
+  // Übertragungen mit unklarem Ausgang: nie von selbst wiederholt (sonst womöglich doppelter Beleg). Erst in Lexware Office nachsehen.
+  if (m.lexware.unklar.length) {
+    box.append(el('p', 'Bei ' + (m.lexware.unklar.length === 1 ? 'dieser Übertragung' : 'diesen Übertragungen') + ' an Lexware Office kam keine klare Antwort. Bitte in Lexware Office nach der Belegnummer suchen und hier angeben, ob der Beleg dort ist.', 'notice error'));
+    const liste = el('ul', null, 'bh-stapel');
+    for (const u of m.lexware.unklar) {
+      const li = el('li'), info = el('div'), knoepfe = el('div', null, 'row-buttons');
+      info.append(el('b', (u.storno ? 'Gutschrift ' : 'Beleg ') + u.nummer), el('small', u.datum.split('-').reverse().join('.') + ' · ' + euroText(u.summe) + ' · ' + u.text));
+      const da = el('button', 'In Lexware Office vorhanden', 'secondary', {type: 'button'});
+      const neu = el('button', 'Nicht vorhanden – erneut senden', 'secondary', {type: 'button', 'data-frage': 'Sicher nicht in Lexware Office vorhanden? Sonst entsteht der Beleg doppelt.'});
+      const erledigen = (knopf, vorhanden) => busy(knopf, async () => { const r = await api('buchhaltung_unklar', {posten: u.posten, vorhanden}); buchStand = r; buchZeichnen(); message(r.message); });
+      da.onclick = () => erledigen(da, true); neu.onclick = () => erledigen(neu, false);
+      knoepfe.append(da, neu); li.append(info, knoepfe); liste.append(li);
+    }
+    box.append(liste);
+  }
+  if (buchStand.lexware) box.append(el('p', 'Lexware Office: ' + m.lexware.ok + ' übertragen, ' + m.lexware.offen + ' wartend' + (m.lexware.fehler ? ', ' + m.lexware.fehler + ' mit Fehler (' + m.lexware.text + ')' : '') + (m.lexware.pruefen ? ', ' + m.lexware.pruefen + ' bitte prüfen' : ''), m.lexware.fehler || m.lexware.pruefen ? 'inline-error' : 'muted small'));
+  if (m.stapel.length) {
+    const liste = el('ul', null, 'bh-stapel');
+    for (const st of m.stapel.slice().reverse()) {
+      const li = el('li'), info = el('div');
+      info.append(el('b', (st.art === 'auto' ? 'Automatisch' : 'Von Hand') + ' am ' + when(st.erstellt)), el('small', st.anzahl + ' Buchungen · ' + euroText(st.summe) + (st.ablage === 'ok' ? ' · abgelegt: ' + st.ablage_text : st.ablage === 'fehler' ? ' · Ablage fehlgeschlagen: ' + st.ablage_text : '')));
+      const a = el('a', '⬇ Herunterladen', 'button secondary', {href: BASE + 'buchhaltung-datei.php?stapel=' + st.id});
+      li.append(info, a); liste.append(li);
+    }
+    box.append(liste);
+  }
+  return box;
+}

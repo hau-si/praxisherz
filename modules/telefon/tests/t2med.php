@@ -25,11 +25,16 @@ $faelle = json_decode((string)file_get_contents(__DIR__ . '/nummern.json'), true
 foreach ($faelle as [$roh, $vw, $soll]) check(Verzeichnis::schluessel($roh, $vw) === $soll, "Nummer $roh ($vw): " . var_export(Verzeichnis::schluessel($roh, $vw), true));
 check(Verzeichnis::anzeige('49301234567') === '0301234567' && Verzeichnis::suchname('Jürgen', 'Groß') === 'juergen gross', 'Anzeige und Suchname');
 
+// Laden ist vorübergehend ausgesetzt (T2med erlaubt laut Funktionsübersicht keinen Komplettabgleich aller Patienten)
+wirft(fn() => Verzeichnis::starten(['context_id' => 'k0', 'oauth_token' => 'tok', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'],
+    new T2med(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']), $k, 'kienzle.example.org'), 'Laden ausgesetzt', 'vorübergehend ausgesetzt');
+Verzeichnis::$ausgesetzt = false; // ab hier: Laden selbst testen, so als sei es mit T2med geklärt
+
 // T2med nachgestellt: zwei Seiten, Weiterblättern nur auf demselben Server
 final class TestT2med extends T2med {
     public array $aufrufe = [];
     public array $seiten = [];
-    protected function anfrage(string $url, string $token): array { $this->aufrufe[] = [$url, $token]; return ['status' => 200, 'body' => $this->seiten[$url] ?? ['resourceType' => 'Bundle', 'entry' => []]]; }
+    protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $body = null, array $mehr = [], string $profil = ''): array { $this->aufrufe[] = [$url, $token]; return ['status' => 200, 'body' => $this->seiten[$url] ?? ['resourceType' => 'Bundle', 'entry' => []]]; }
 }
 $basis = 'https://t2med.example.org/aps/fhir/api/r4';
 $p = static fn(string $id, string $nr, string $vor, string $nach, string $geb, array $tel, array $extra = []) => ['resource' => ['resourceType' => 'Patient', 'id' => $id,
@@ -153,6 +158,13 @@ $html = Ansicht::anrufeStand($stand, 'x', true);
 check(str_contains($html, '<strong>Mustermann, Max</strong>') && str_contains($html, 'data-akte="4711"') && str_contains($html, 'Beispiel, Erika') && str_contains($html, 'data-suche="01519876543"'), 'Namen, Akte, Suchen');
 Ansicht::$patienten = false;
 check(!str_contains(Ansicht::anrufeStand($stand, 'x', true), 'Mustermann'), 'ohne Recht keine Namen');
+// Feste Nummern überstehen ein erneutes Laden aus T2med und „Patienten löschen“.
+$apo = Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234590']], 'fest');
+Verzeichnis::$ausgesetzt = false;
+$s4 = Verzeichnis::starten(['context_id' => 'k5', 'oauth_token' => 'tok', 'fhir_base_url' => $basis], $t, $k, 'kienzle.example.org');
+preg_match('/#launch=([0-9a-f]{64})/', $s4['url'], $mm);
+Verzeichnis::schritt($mm[1], $t, $k);
+check(Verzeichnis::stand()['fest'] === 1 && Verzeichnis::stand()['patienten'] === 4 && Verzeichnis::name(Verzeichnis::nachNummer('030 1234590')) === 'Apotheke am Markt', 'feste Nummer bleibt beim Laden aus T2med: ' . json_encode(Verzeichnis::stand()));
 Verzeichnis::loeschen();
-check(!is_file(Verzeichnis::datei()) && Verzeichnis::stand()['anzahl'] === 0, 'Verzeichnis gelöscht');
+check(Verzeichnis::stand()['patienten'] === 0 && Verzeichnis::stand()['fest'] === 1, 'Patienten gelöscht, feste Nummer bleibt');
 echo "t2med.php: alles in Ordnung\n";

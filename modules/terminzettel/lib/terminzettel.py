@@ -1,172 +1,188 @@
 #!/usr/bin/env python3
+"""Druckdienst des Terminzettels: T2med-Terminliste vom virtuellen Drucker „vTermine“ als Bon ausgeben.
+
+Ablauf eines Auftrags:
+
+1. ``auftrag_lesen``   – Auftragsdatei von ippeveprinter übernehmen und sofort löschen.
+2. ``extract_text``    – Text gewinnen (PDF direkt, PostScript/XPS über eine PDF-Zwischenstufe, Bild-PDF per Texterkennung).
+3. ``parse_t2med``     – Patientenname und Termine aus der Tabelle „Terminzeitpunkt / Termintyp“ lesen.
+4. ``render``          – Bon als ESC/POS-Befehle bauen (Logo, Praxiskopf, Termine mit Kalender-QR, Fußtext, Absage-QR).
+5. ``an_drucker``      – Bytes roh per ``lp`` an die Warteschlange des Bondruckers geben.
+
+Datenschutz: Meldungen und Protokoll enthalten nur feste Texte, nie Inhalte des Belegs.
+"""
 from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
 import json
 import os
 import re
-import shutil
 import resource
+import shutil
 import stat
-import time
-import fcntl
 import subprocess
 import sys
 import tempfile
 import textwrap
-from collections import OrderedDict
+import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 try:
-    import tomllib  # Python 3.11+
-except ModuleNotFoundError:  # pragma: no cover
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - nur Python vor 3.11
     import tomli as tomllib  # type: ignore
 
+HIER = Path(__file__).resolve().parent
+if str(HIER) not in sys.path:
+    sys.path.insert(0, str(HIER))
+
+import bonbild  # noqa: E402
+import kalender_qr  # noqa: E402
+
+# --- Pfade und feste Werte ---------------------------------------------------------------------------------------
+
 DATA = Path(os.environ.get("KIENZLE_DATEN") or "/var/lib/kienzle/terminzettel")
-DEFAULT_CONFIG = str(Path(__file__).resolve().parent / "config.toml")
-# Von der Einstellungsseite des Moduls geschrieben (Layout) bzw. von der Basis übernommen (Drucker); überlagert config.toml.
-WEB_OVERLAY = str(DATA / "layout.json")
-BASIS = str(DATA / "basis.json")
-# Praxislogo (Graustufen-PNG), von der Einstellungsseite abgelegt.
-LOGO = str(DATA / "logo.png")
-# Bondrucker-Modelle: Druckbreite in Punkten und Zeichen je Zeile (Font A, 12 Punkte breit).
+DEFAULT_CONFIG = str(HIER / "config.toml")
+WEB_OVERLAY = str(DATA / "layout.json")   # Layout von der Einstellungsseite
+BASIS = str(DATA / "basis.json")          # Bondrucker und Papierbreite aus Praxis → Drucker
+LOGO = str(DATA / "logo.png")             # Praxislogo (Graustufen-PNG)
+LOG_FILE = "druckprotokoll.txt"
+WORK = Path(tempfile.gettempdir())
+LP = "/usr/bin/lp"
+MAX_INPUT = 8 << 20                       # 8 MiB je Auftrag
+JOB_TIMEOUT = 60
+PROGRAMM_FRIST = 30
+
+# Druckermodell → (Breite in Punkten, Zeichen je Zeile in Schrift A)
 MODELS = {"tm-m10": (420, 35), "tm-m30iii": (576, 48)}
 SIZES = ("1x1", "1x2", "2x1", "2x2", "2x3", "3x3", "4x4")
 QR_POSITIONS = ("right", "left", "below")
-WORK = Path(tempfile.gettempdir())
-LP = "/usr/bin/lp"
-MAX_INPUT = 8 * 1024 * 1024
-JOB_TIMEOUT = 60
+KODIERUNGEN = ("cp858", "cp850", "cp437", "latin-1", "ascii")
+WOCHENTAGE = ("Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa.", "So.")
+FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+UMGEBUNG = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "HOME": "/nonexistent"}
 
 
 class TicketError(ValueError):
-    """Nur feste, vom Programm vorgegebene Meldungen; niemals Beleginhalte."""
+    """Fehler mit fester, für Anwender verständlicher Meldung. Enthält nie Inhalte des Belegs."""
 
 
-def safe_text(text: str) -> str:
-    if any((ord(char) < 32 and char not in "\n\r\t\f") or 127 <= ord(char) < 160
-           for char in text):
-        raise TicketError("Der Beleg enthält unzulässige Steuerzeichen.")
+def eprint(*teile: object) -> None:
+    print(*teile, file=sys.stderr)
+
+
+def pruefe_zeichen(text: str) -> str:
+    """Steuerzeichen (außer Zeilen-, Seiten- und Tabulatorwechsel) könnten Druckerbefehle einschleusen: ablehnen."""
+    for zeichen in text:
+        code = ord(zeichen)
+        if (code < 0x20 and zeichen not in "\t\n\f\r") or 0x7F <= code <= 0x9F:
+            raise TicketError("Im Beleg stehen unzulässige Steuerzeichen.")
     return text
 
 
-def ensure_runtime() -> None:
-    """Keine Speicherauszüge mit Patientendaten."""
+def cfg_bool(abschnitt: dict[str, Any], schluessel: str, vorgabe: bool) -> bool:
+    """Schalter aus den Einstellungen; nur echte Wahrheitswerte gelten (kein „ja“, keine 1)."""
+    wert = abschnitt.get(schluessel, vorgabe)
+    if wert is True or wert is False:
+        return wert
+    raise TicketError("Ein Schalter in den Einstellungen ist weder true noch false.")
+
+
+def kein_speicherabbild() -> None:
+    """Abstürze dürfen keine Speicherabbilder mit Patientendaten hinterlassen."""
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
-WEEKDAYS = {
-    "Mo": "Mo.", "Di": "Di.", "Mi": "Mi.", "Do": "Do.",
-    "Fr": "Fr.", "Sa": "Sa.", "So": "So.",
-}
+# --- Druckprotokoll für die Einstellungsseite --------------------------------------------------------------------
 
-APPOINTMENT_RE = re.compile(
-    r"^\s*(?P<weekday>Mo|Di|Mi|Do|Fr|Sa|So)\.?\s+"
-    r"(?P<date>\d{1,2}\.\d{1,2}\.\d{4}),\s*"
-    r"(?P<time>\d{1,2}:\d{2})\s+"
-    r"(?P<type>\S.*)\s*$"
-)
-
-
-@dataclass
-class Appointment:
-    weekday: str
-    date: str
-    time: str
-    kind: str
-
-    @property
-    def dt(self) -> datetime:
-        return datetime.strptime(f"{self.date} {self.time}", "%d.%m.%Y %H:%M")
-
-
-@dataclass
-class ParsedTicket:
-    patient: str
-    appointments: list[Appointment]
-
-
-def eprint(*args: object) -> None:
-    print(*args, file=sys.stderr)
-
-
-LOG_FILE = "druckprotokoll.txt"
-
-
-_START = time.monotonic()
-_ZEITEN: dict[str, float] = {}
+_BEGINN = time.monotonic()
+_DAUER: dict[str, float] = {}
 
 
 @contextlib.contextmanager
-def zeit(name: str):
-    """Dauer eines Schritts messen (für das Druckprotokoll: Wo bleibt die Zeit?)."""
-    begin = time.monotonic()
+def zeit(schritt: str):
+    """Dauer eines Arbeitsschritts aufsummieren (das Protokoll zeigt, wo die Zeit bleibt)."""
+    start = time.monotonic()
     try:
         yield
     finally:
-        _ZEITEN[name] = _ZEITEN.get(name, 0.0) + time.monotonic() - begin
+        _DAUER[schritt] = _DAUER.get(schritt, 0.0) + (time.monotonic() - start)
 
 
-def sekunden(value: float) -> str:
-    return (f"{value:.1f}" if value >= 0.1 else f"{value:.2f}").replace(".", ",") + " s"
+def sekunden(wert: float) -> str:
+    text = f"{wert:.1f}" if wert >= 0.1 else f"{wert:.2f}"
+    return text.replace(".", ",") + " s"
 
 
 def zeiten_text() -> str:
-    """z. B. „Umwandlung 0,8 s · Texterkennung 6,2 s · … · gesamt 7,5 s“ (nur Schritte, die gelaufen sind)."""
-    teile = [f"{name} {sekunden(value)}" for name, value in _ZEITEN.items()]
-    return " · ".join(teile + [f"gesamt {sekunden(time.monotonic() - _START)}"])
+    """„Textlesen 0,05 s · Auswertung 0,01 s · … · gesamt 0,4 s“ – nur Schritte, die gelaufen sind."""
+    teile = [f"{schritt} {sekunden(dauer)}" for schritt, dauer in _DAUER.items()]
+    teile.append(f"gesamt {sekunden(time.monotonic() - _BEGINN)}")
+    return " · ".join(teile)
 
 
 def job_log(text: str) -> None:
-    """Kurzes Protokoll der letzten Aufträge für die Einstellungsseite (feste Texte, keine Patientendaten)."""
+    """Zeile ans Druckprotokoll hängen; es bleiben die letzten 40. Nur feste Texte, nie Patientendaten."""
     try:
-        path = DATA / LOG_FILE
+        ziel = DATA / LOG_FILE
         try:
-            old = path.read_text(encoding="utf-8").splitlines()[-39:]
+            bisher = ziel.read_text(encoding="utf-8").splitlines()
         except OSError:
-            old = []
-        old.append(datetime.now().strftime("%d.%m.%Y %H:%M:%S") + "  " + text)
-        tmp = path.with_suffix(".neu")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write("\n".join(old) + "\n")
-        os.replace(tmp, path)
-    except Exception:  # Protokoll ist nur Hilfe, nie Grund für einen Fehler
+            bisher = []
+        zeilen = bisher[-39:] + [f"{datetime.now():%d.%m.%Y %H:%M:%S}  {text}"]
+        neu = ziel.with_suffix(".neu")
+        with os.fdopen(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as datei:
+            datei.write("\n".join(zeilen) + "\n")
+        os.replace(neu, ziel)
+    except Exception:  # Das Protokoll ist eine Hilfe und darf keinen Druck verhindern.
         pass
 
 
-def job_kind(data: bytes) -> str:
-    if data.startswith(b"%PDF-"):
-        return "PDF"
-    if data.startswith(b"%!PS"):
-        return "PostScript"
-    if data.startswith(b"PK\x03\x04"):
-        return "XPS"
+def job_kind(daten: bytes) -> str:
+    for kennung, art in ((b"%PDF-", "PDF"), (b"%!PS", "PostScript"), (b"PK\x03\x04", "XPS")):
+        if daten.startswith(kennung):
+            return art
     return "Text"
 
 
-def load_config(path: str, overlay: str | None = WEB_OVERLAY) -> dict[str, Any]:
-    with open(path, "rb") as fh:
-        cfg = tomllib.load(fh)
-    if cfg.get("debug") or cfg.get("output", {}).get("transport", "cups") != "cups":
-        raise TicketError("Alte Konfiguration: Bitte die neue Beispieldatei verwenden.")
+# --- Einstellungen -----------------------------------------------------------------------------------------------
+
+def _queue_ok(name: Any, *, aus_layout: bool = False) -> bool:
+    """Name einer CUPS-Warteschlange prüfen; der virtuelle Drucker selbst ist als Ziel verboten (Schleife)."""
+    muster = r"[A-Za-z0-9_.-]{1,64}" if aus_layout else r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}"
+    return isinstance(name, str) and re.fullmatch(muster, name) is not None and name.casefold() != "terminzettel"
+
+
+def load_config(path: str, overlay: str | None = ...) -> dict[str, Any]:  # type: ignore[assignment]
+    """config.toml lesen, Layout der Einstellungsseite (layout.json) und Bondrucker der Basis (basis.json) darüberlegen.
+
+    Ohne layout.json gilt config.toml allein (Betrieb ohne Einstellungsseite).
+    """
+    with open(path, "rb") as datei:
+        cfg = tomllib.load(datei)
+    veraltet = bool(cfg.get("debug")) or cfg.get("output", {}).get("transport", "cups") != "cups"
+    if veraltet:
+        raise TicketError("Die Grundeinstellungen stammen aus einer alten Fassung und werden nicht mehr unterstützt.")
+    if overlay is ...:
+        overlay = WEB_OVERLAY
     if overlay:
         try:
-            with open(overlay, "rb") as fh:
-                data = fh.read(65537)
+            with open(overlay, "rb") as datei:
+                roh = datei.read(65537)
         except FileNotFoundError:
-            return cfg  # Eigenständiger Betrieb ohne Webinterface.
+            return cfg
         except OSError:
             raise TicketError("Einstellungen aus dem Webinterface nicht lesbar. Bitte den Server-Installer erneut ausführen.") from None
         try:
-            settings = json.loads(data.decode("utf-8"))
+            web = json.loads(roh.decode("utf-8"))
         except (UnicodeError, ValueError):
             raise TicketError("Einstellungen aus dem Webinterface sind beschädigt. Bitte dort erneut speichern.") from None
-        apply_overlay(cfg, settings, printing=True)
+        apply_overlay(cfg, web, printing=True)
     apply_basis(cfg)
     return cfg
 
@@ -174,20 +190,19 @@ def load_config(path: str, overlay: str | None = WEB_OVERLAY) -> dict[str, Any]:
 def apply_basis(cfg: dict[str, Any], path: str | None = None) -> None:
     """Bondrucker laut Praxis → Drucker (Zuordnung „Bondrucker“), von der Einstellungsseite in basis.json abgelegt."""
     try:
-        with open(path or BASIS, "rb") as fh:
-            data = json.loads(fh.read(65537).decode("utf-8"))
-        queue = data["drucker"]["bon"]
+        with open(path or BASIS, "rb") as datei:
+            warteschlange = json.loads(datei.read(65537).decode("utf-8"))["drucker"]["bon"]
     except (OSError, ValueError, KeyError, TypeError):
-        queue = ""
-    if not isinstance(queue, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", queue) or queue.casefold() == "terminzettel":
         return
-    cfg.setdefault("output", {})["queue"] = queue
+    if _queue_ok(warteschlange):
+        cfg.setdefault("output", {})["queue"] = warteschlange
 
 
 def _text(value: Any, limit: int = 1000) -> str:
     if not isinstance(value, str) or len(value) > limit:
         raise TicketError("Ungültiger Text in den Terminzettel-Einstellungen.")
-    return safe_text(value.replace("\r\n", "\n").replace("\r", "\n")).replace("\t", " ").replace("\f", " ")
+    einheitlich = value.replace("\r\n", "\n").replace("\r", "\n")
+    return pruefe_zeichen(einheitlich).replace("\t", " ").replace("\f", " ")
 
 
 def _choice(value: Any, allowed: tuple[str, ...]) -> str:
@@ -196,28 +211,31 @@ def _choice(value: Any, allowed: tuple[str, ...]) -> str:
     return value
 
 
+def _schalter(value: Any) -> bool:
+    if type(value) is not bool:
+        raise TicketError("Ungültige Auswahl in den Terminzettel-Einstellungen.")
+    return value
+
+
 def apply_overlay(cfg: dict[str, Any], web: Any, *, printing: bool = False) -> dict[str, Any]:
-    """Webeinstellungen übernehmen: Drucker, Texte, Schriftgrößen, Kalender-QR."""
+    """Webeinstellungen übernehmen: Drucker, Texte, Schriftgrößen, Logo, Kalender- und Absage-QR."""
     if not isinstance(web, dict):
         raise TicketError("Einstellungen aus dem Webinterface sind beschädigt. Bitte dort erneut speichern.")
     if printing and web.get("enabled") is False:
         raise TicketError("Der Terminzettel ist in den Einstellungen ausgeschaltet.")
     output, layout, escpos = cfg.setdefault("output", {}), cfg.setdefault("layout", {}), cfg.setdefault("escpos", {})
     if "queue" in web:
-        queue = web["queue"]
-        if queue is None:
+        if web["queue"] is None:
             if printing:
                 raise TicketError("Kein Bondrucker eingerichtet. Bitte in den Einstellungen unter „Drucker einrichten“ einen Bondrucker anlegen.")
-        elif not isinstance(queue, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", queue) or queue.casefold() == "terminzettel":
-            raise TicketError("Ungültige Zielwarteschlange.")
+        elif _queue_ok(web["queue"], aus_layout=True):
+            output["queue"] = web["queue"]
         else:
-            output["queue"] = queue
+            raise TicketError("Der Name der Druckerwarteschlange ist ungültig.")
     if "model" in web:
         layout["page_width_dots"], layout["columns"] = MODELS[_choice(web["model"], tuple(MODELS))]
     if "cut" in web:
-        if type(web["cut"]) is not bool:
-            raise TicketError("Ungültige Auswahl in den Terminzettel-Einstellungen.")
-        escpos["cut"] = "partial" if web["cut"] else "none"
+        escpos["cut"] = "partial" if _schalter(web["cut"]) else "none"
     for name in ("header", "footer"):
         block = web.get(name)
         if block is None:
@@ -226,70 +244,65 @@ def apply_overlay(cfg: dict[str, Any], web: Any, *, printing: bool = False) -> d
             raise TicketError("Einstellungen aus dem Webinterface sind beschädigt.")
         section = cfg.setdefault(name, {})
         if "enabled" in block:
-            if type(block["enabled"]) is not bool:
-                raise TicketError("Ungültige Auswahl in den Terminzettel-Einstellungen.")
-            section["enabled"] = block["enabled"]
+            section["enabled"] = _schalter(block["enabled"])
         if "text" in block:
             section["text"] = _text(block["text"])
         if "align" in block:
             section["align"] = _choice(block["align"], ("left", "center", "right"))
         if "bold" in block:
-            if type(block["bold"]) is not bool:
-                raise TicketError("Ungültige Auswahl in den Terminzettel-Einstellungen.")
-            section["bold"] = block["bold"]
+            section["bold"] = _schalter(block["bold"])
         if "size" in block:
             layout[name + "_size"] = _choice(block["size"], SIZES)
-        # Erste Zeile des Textes abweichend gestalten (nur Praxiskopf): Schriftgröße und fett.
         if name == "header":
-            for key in ("first_size", "first_bold"):
-                layout.pop("header_" + key, None)
+            # Erste Textzeile (Praxisname) darf eine eigene Größe und Stärke haben.
+            layout.pop("header_first_size", None)
+            layout.pop("header_first_bold", None)
             if block.get("first_size") not in (None, ""):
                 layout["header_first_size"] = _choice(block["first_size"], SIZES)
             if block.get("first_bold") not in (None, ""):
-                if type(block["first_bold"]) is not bool:
-                    raise TicketError("Ungültige Auswahl in den Terminzettel-Einstellungen.")
-                layout["header_first_bold"] = block["first_bold"]
+                layout["header_first_bold"] = _schalter(block["first_bold"])
     logo = web.get("logo")
     if isinstance(logo, dict):
-        if type(logo.get("enabled")) is not bool:
-            raise TicketError("Ungültige Auswahl in den Terminzettel-Einstellungen.")
+        an = _schalter(logo.get("enabled"))
         width = logo.get("width_dots", 288)
         if type(width) is not int or not 32 <= width <= 384:
             raise TicketError("Logo-Breite muss zwischen 32 und 384 Punkten liegen.")
-        cfg["logo"] = {"enabled": logo["enabled"], "width_dots": width, "align": _choice(logo.get("align", "center"), ("left", "center", "right"))}
+        cfg["logo"] = {"enabled": an, "width_dots": width, "align": _choice(logo.get("align", "center"), ("left", "center", "right"))}
     heading = web.get("heading")
     if isinstance(heading, dict):
         if "text" in heading:
             layout["heading"] = _text(heading["text"], 60)
         if "size" in heading:
             layout["heading_size"] = _choice(heading["size"], SIZES)
-    appointments = web.get("appointments")
-    if isinstance(appointments, dict):
-        if "size" in appointments:
-            layout["appointment_size"] = _choice(appointments["size"], SIZES)
-        if "show_patient" in appointments:
-            if type(appointments["show_patient"]) is not bool:
-                raise TicketError("Ungültige Auswahl in den Terminzettel-Einstellungen.")
-            layout["show_patient"] = appointments["show_patient"]
+    termine = web.get("appointments")
+    if isinstance(termine, dict):
+        if "size" in termine:
+            layout["appointment_size"] = _choice(termine["size"], SIZES)
+        if "show_patient" in termine:
+            layout["show_patient"] = _schalter(termine["show_patient"])
     cancel = web.get("cancel")
     if isinstance(cancel, dict):
-        if type(cancel.get("enabled")) is not bool:
-            raise TicketError("Ungültige Auswahl in den Terminzettel-Einstellungen.")
+        an = _schalter(cancel.get("enabled"))
         width = cancel.get("width_dots", 292)
         if type(width) is not int or not 64 <= width <= 384:
             raise TicketError("QR-Größe muss zwischen 64 und 384 Punkten liegen.")
         to = _text(cancel.get("to", ""), 100).strip()
-        if cancel["enabled"] and not re.fullmatch(r"[^\s@<>,;]{1,64}@[^\s@<>,;]{1,60}\.[^\s@<>,;]{2,20}", to):
+        if an and not re.fullmatch(r"[^\s@<>,;]{1,64}@[^\s@<>,;]{1,60}\.[^\s@<>,;]{2,20}", to):
             raise TicketError("Absage-QR: Bitte eine gültige E-Mail-Adresse als Empfänger eintragen.")
-        cfg["cancel_qr"] = {"enabled": cancel["enabled"], "to": to, "subject": _text(cancel.get("subject", ""), 100),
+        cfg["cancel_qr"] = {"enabled": an, "to": to, "subject": _text(cancel.get("subject", ""), 100),
                             "body": _text(cancel.get("body", ""), 400), "caption": _text(cancel.get("caption", ""), 80), "width_dots": width}
+    urlaub = web.get("urlaub")
+    if isinstance(urlaub, dict):
+        tage = urlaub.get("days", 90)
+        if type(tage) is not int or not 1 <= tage <= 365:
+            raise TicketError("Nächste Urlaube: Der Zeitraum muss zwischen 1 und 365 Tagen liegen.")
+        cfg["urlaub"] = {"enabled": _schalter(urlaub.get("enabled")), "days": tage, "heading": _text(urlaub.get("heading", ""), 60),
+                         "size": _choice(urlaub.get("size", "1x1"), SIZES)}
     qr = web.get("qr")
     if isinstance(qr, dict):
         calendar = cfg.setdefault("calendar_qr", {})
         if "enabled" in qr:
-            if type(qr["enabled"]) is not bool:
-                raise TicketError("Ungültige Auswahl in den Terminzettel-Einstellungen.")
-            calendar["enabled"] = qr["enabled"]
+            calendar["enabled"] = _schalter(qr["enabled"])
         if "position" in qr:
             calendar["position"] = _choice(qr["position"], QR_POSITIONS)
         if "width_dots" in qr:
@@ -302,454 +315,488 @@ def apply_overlay(cfg: dict[str, Any], web: Any, *, printing: bool = False) -> d
 
 
 def parse_size(value: Any, default: tuple[int, int]) -> tuple[int, int]:
-    """Schriftgröße „BreitexHöhe“ als Vielfaches der Druckerschrift (GS !)."""
+    """Schriftgröße „BreitexHöhe“ als Vielfaches der Druckerschrift, z. B. „2x3“ → (2, 3)."""
     if value is None:
         return default
     if value not in SIZES:
-        raise TicketError("Ungültige Schriftgröße.")
-    width, height = (int(part) for part in value.split("x"))
-    return width, height
+        raise TicketError("Unbekannte Schriftgröße.")
+    breite, _, hoehe = value.partition("x")
+    return int(breite), int(hoehe)
 
 
-def run_checked(args: list[str], *, input_bytes: bytes | None = None,
-                temp_dir: str | None = None) -> bytes:
-    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8",
-           "HOME": "/nonexistent", "TMPDIR": temp_dir or str(WORK)}
+# --- Text aus dem Auftrag gewinnen -------------------------------------------------------------------------------
+
+def programm(befehl: list[str], *, eingabe: bytes | None = None, ordner: str | None = None) -> bytes:
+    """Hilfsprogramm mit fester Umgebung starten; Daten nur über stdin/stdout, Fehlerausgabe wird verworfen."""
+    umgebung = dict(UMGEBUNG, TMPDIR=ordner or str(WORK))
     try:
-        proc = subprocess.run(args, input=input_bytes, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, check=False, timeout=30, env=env)
+        lauf = subprocess.run(befehl, input=eingabe, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              check=False, timeout=PROGRAMM_FRIST, env=umgebung)
     except (OSError, subprocess.TimeoutExpired):
-        raise TicketError("Die Dateiumwandlung konnte nicht abgeschlossen werden.") from None
-    if proc.returncode != 0:
-        raise TicketError("Die Dateiumwandlung ist fehlgeschlagen.")
-    if len(proc.stdout) > MAX_INPUT:
-        raise TicketError("Der umgewandelte Beleg ist zu groß.")
-    return proc.stdout
+        raise TicketError("Ein Hilfsprogramm zum Umwandeln ließ sich nicht ausführen oder brauchte zu lange.") from None
+    if lauf.returncode:
+        raise TicketError("Das Umwandeln des Belegs ist gescheitert.")
+    if len(lauf.stdout) > MAX_INPUT:
+        raise TicketError("Nach dem Umwandeln ist der Beleg zu groß.")
+    return lauf.stdout
 
 
-def _ocr_text(source: str, data: bytes | None, temp_dir: str | None) -> str:
-    """Seite als Bild lesen (Tesseract) und die Textschicht mit Spalten zurückgeben; Bild und Ergebnis laufen nur per Pipe."""
-    image = run_checked(["pdftoppm", "-f", "1", "-l", "1", "-singlefile",
-                         "-scale-to", "2500", "-gray", "-png", source],
-                        input_bytes=data, temp_dir=temp_dir)
-    # Die Textschicht erhält Spalten und Einrückungen für mehrzeilige Termintypen.
-    searchable = run_checked(["tesseract", "stdin", "stdout", "-l", "deu", "--psm", "6",
-                              "-c", "tessedit_create_pdf=1", "-c", "textonly_pdf=1"],
-                             input_bytes=image, temp_dir=temp_dir)
-    return run_checked(["pdftotext", "-layout", "-", "-"],
-                       input_bytes=searchable, temp_dir=temp_dir).decode("utf-8", "strict")
+def _texterkennung(quelle: str, daten: bytes | None, ordner: str | None) -> str:
+    """Bild-PDF lesen: Seite als Graustufenbild → Tesseract erzeugt ein PDF nur mit Textebene → pdftotext mit Layout.
+
+    Über die Textebene bleiben Spalten und Einrückungen erhalten (wichtig für mehrzeilige Terminarten).
+    Alle Zwischenergebnisse laufen durch Pipes, nichts landet auf der Platte.
+    """
+    seite = programm(["pdftoppm", "-f", "1", "-l", "1", "-singlefile", "-scale-to", "2500", "-gray", "-png", quelle],
+                     eingabe=daten, ordner=ordner)
+    textebene = programm(["tesseract", "stdin", "stdout", "-l", "deu", "--psm", "6",
+                          "-c", "tessedit_create_pdf=1", "-c", "textonly_pdf=1"], eingabe=seite, ordner=ordner)
+    return programm(["pdftotext", "-layout", "-", "-"], eingabe=textebene, ordner=ordner).decode("utf-8", "strict")
 
 
-def extract_pdf_text(source: str, cfg: dict[str, Any], *, data: bytes | None = None,
-                     temp_dir: str | None = None) -> str:
+def pdf_text(quelle: str, cfg: dict[str, Any], *, daten: bytes | None = None, ordner: str | None = None) -> str:
+    """Text eines PDF; ohne Textebene per Texterkennung (nur einseitig, mit Plausibilitätsprüfung)."""
     with zeit("Textlesen"):
-        text = run_checked(["pdftotext", "-layout", source, "-"],
-                           input_bytes=data, temp_dir=temp_dir).decode("utf-8", "strict")
+        text = programm(["pdftotext", "-layout", quelle, "-"], eingabe=daten, ordner=ordner).decode("utf-8", "strict")
     if text.strip():
         return text
-    if not cfg_bool(cfg.get("input", {}), "ocr_if_needed", True):
-        raise TicketError("Der Beleg enthält keinen auslesbaren Text; Texterkennung ist deaktiviert.")
-    # Nicht stillschweigend nur die erste Seite eines mehrseitigen Bild-PDF lesen.
-    info = run_checked(["pdfinfo", source], input_bytes=data, temp_dir=temp_dir)
-    if not re.search(rb"^Pages:\s+1\s*$", info, re.MULTILINE):
-        raise TicketError("Für die Texterkennung ist genau eine PDF-Seite erforderlich.")
+    erkennen = cfg_bool(cfg.get("input", {}), "ocr_if_needed", True)
+    if not erkennen:
+        raise TicketError("Im Beleg ist kein Text lesbar, und die Texterkennung ist ausgeschaltet.")
+    # Bei mehreren Seiten würde nur die erste gelesen; das soll nicht unbemerkt passieren.
+    angaben = programm(["pdfinfo", quelle], eingabe=daten, ordner=ordner)
+    if re.search(rb"(?m)^Pages:\s+1\s*$", angaben) is None:
+        raise TicketError("Texterkennung geht nur bei einem PDF mit genau einer Seite.")
     try:
         with zeit("Texterkennung"):
-            text = _ocr_text(source, data, temp_dir)
+            text = _texterkennung(quelle, daten, ordner)
     except TicketError:
-        raise TicketError("Texterkennung fehlgeschlagen. Bitte Tesseract und das deutsche Sprachpaket prüfen.") from None
+        raise TicketError("Die Texterkennung ist gescheitert. Sind Tesseract und das deutsche Sprachpaket installiert?") from None
     if not text.strip():
-        raise TicketError("Die Texterkennung hat keinen lesbaren Text gefunden.")
-    ticket = parse_t2med(text)
-    weekdays = tuple(WEEKDAYS.values())
-    if any(item.weekday != weekdays[item.dt.weekday()] for item in ticket.appointments):
-        raise TicketError("Texterkennung unplausibel: Wochentag und Datum stimmen nicht überein.")
+        raise TicketError("Die Texterkennung hat auf der Seite keinen Text gefunden.")
+    # Verlesene Ziffern fallen meist auf, weil der Wochentag nicht mehr zum Datum passt.
+    for termin in parse_t2med(text).appointments:
+        if WOCHENTAGE[termin.dt.weekday()] != termin.weekday:
+            raise TicketError("Die Texterkennung hat sich vermutlich verlesen: Wochentag passt nicht zum Datum.")
     return text
 
 
-def extract_text(data: bytes, cfg: dict[str, Any]) -> str:
-    if len(data) > MAX_INPUT:
-        raise TicketError("Der Beleg ist zu groß (höchstens 8 MiB).")
-    if data.startswith(b"%PDF-"):
-        return extract_pdf_text("-", cfg, data=data)
-    if data.startswith((b"%!PS", b"PK\x03\x04")):
-        with tempfile.TemporaryDirectory(prefix="job-", dir=WORK) as td:
-            # Der Bereinigungsdienst überspringt noch aktive Aufträge.
-            with open(Path(td) / ".lock", "w") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                source, pdf = Path(td) / "input", Path(td) / "input.pdf"
-                source.write_bytes(data)
-                with zeit("Umwandlung"):
-                    if data.startswith(b"%!PS"):
-                        run_checked(["gs", "-q", "-dSAFER", "-dNOPAUSE", "-dBATCH", "-sDEVICE=pdfwrite",
-                                     "-sOutputFile=" + str(pdf), str(source)], temp_dir=td)
-                    else:
-                        # Ubuntu liefert das Werkzeug aus libgxps-utils als „xpstopdf“; „gxps2pdf“ nur ältere Pakete.
-                        tool = "xpstopdf" if shutil.which("xpstopdf", path="/usr/bin:/bin") else "gxps2pdf"
-                        run_checked([tool, str(source), str(pdf)], temp_dir=td)
-                return extract_pdf_text(str(pdf), cfg, temp_dir=td)
-    encoding = str(cfg.get("input", {}).get("text_encoding", "utf-8"))
-    # Der Windows-Treiber „Generic / Text Only“ liefert ANSI (Windows-1252): Umlaute sind dann kein gültiges UTF-8.
-    for candidate in dict.fromkeys((encoding, "cp1252")):
+def _ueber_pdf(daten: bytes, cfg: dict[str, Any]) -> str:
+    """PostScript (Mac) oder XPS (Windows) erst in ein PDF wandeln. Der Arbeitsordner ist gesperrt, solange er
+    gebraucht wird; der Aufräumdienst lässt ihn dann in Ruhe."""
+    with tempfile.TemporaryDirectory(prefix="job-", dir=WORK) as ordner:
+        with open(Path(ordner, ".lock"), "w") as sperre:
+            fcntl.flock(sperre, fcntl.LOCK_EX)
+            eingang, pdf = Path(ordner, "input"), Path(ordner, "input.pdf")
+            eingang.write_bytes(daten)
+            with zeit("Umwandlung"):
+                if daten.startswith(b"%!PS"):
+                    befehl = ["gs", "-q", "-dSAFER", "-dNOPAUSE", "-dBATCH", "-sDEVICE=pdfwrite", f"-sOutputFile={pdf}", str(eingang)]
+                else:
+                    # Ubuntu nennt das Programm aus libgxps-utils „xpstopdf“, ältere Pakete „gxps2pdf“.
+                    werkzeug = "xpstopdf" if shutil.which("xpstopdf", path=UMGEBUNG["PATH"]) else "gxps2pdf"
+                    befehl = [werkzeug, str(eingang), str(pdf)]
+                programm(befehl, ordner=ordner)
+            return pdf_text(str(pdf), cfg, ordner=ordner)
+
+
+def extract_text(daten: bytes, cfg: dict[str, Any]) -> str:
+    """Text aus PDF, PostScript, XPS oder reinem Text (UTF-8 bzw. Windows-1252 vom Treiber „Nur Text“)."""
+    art = job_kind(daten)
+    if len(daten) > MAX_INPUT:
+        raise TicketError("Der Beleg ist zu groß; erlaubt sind höchstens 8 MiB.")
+    if art == "PDF":
+        return pdf_text("-", cfg, daten=daten)
+    if art in ("PostScript", "XPS"):
+        return _ueber_pdf(daten, cfg)
+    gewuenscht = str(cfg.get("input", {}).get("text_encoding", "utf-8"))
+    for kodierung in [gewuenscht] + (["cp1252"] if gewuenscht != "cp1252" else []):
         try:
-            return data.decode(candidate, "strict")
+            return daten.decode(kodierung)
         except (UnicodeError, LookupError):
-            continue
-    raise TicketError("Textkodierung ungültig. Bitte PDF oder PostScript verwenden.")
-
-
-def read_spool(path: str) -> bytes:
-    """Auftragsdatei des Druckservers lesen und sofort entfernen (nur eigene, einfache Dateien)."""
-    ensure_runtime()
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as fh:
-        metadata = os.fstat(fh.fileno())
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.geteuid() or metadata.st_nlink != 1:
-            raise TicketError("Ungültige Auftragsdatei.")
-        try:
-            os.unlink(path)
-        except OSError:
             pass
-        data = fh.read(MAX_INPUT + 1)
-    if len(data) > MAX_INPUT:
-        raise TicketError("Der Beleg ist zu groß (höchstens 8 MiB).")
-    return data
+    raise TicketError("Der Text des Auftrags ist weder UTF-8 noch Windows-1252. Bitte als PDF oder PostScript drucken.")
 
 
-def parse_t2med(text: str) -> ParsedTicket:
-    text = safe_text(text).replace("\u00a0", " ").replace("\r\n", "\n").replace("\r", "\n")
-    pages = [page for page in text.split("\f") if page.strip()]
-    if len(pages) != 1:
-        raise TicketError("Genau eine nichtleere Seite erforderlich.")
-    lines = pages[0].expandtabs(8).splitlines()
-    headers = [i for i, line in enumerate(lines) if "Terminzeitpunkt" in line and "Termintyp" in line]
-    if len(headers) != 1:
-        raise TicketError("Tabellenkopf Terminzeitpunkt / Termintyp fehlt oder kommt mehrfach vor.")
-    header = headers[0]
-    names = [line.strip() for line in lines[:header] if line.strip() and not line.strip().upper().startswith("TERMINE")]
-    if not names:
-        raise TicketError("Patientenname fehlt.")
-    appointments: list[Appointment] = []
-    current = None
-    type_column = 0
-    for line in lines[header + 1:]:
-        if not line.strip():
-            current = None  # Abgesetzte Praxisfußzeilen gehören nicht zum letzten Termin.
-            continue
-        match = APPOINTMENT_RE.fullmatch(line)
-        if match:
-            try:
-                date_time = datetime.strptime(match.group("date") + " " + match.group("time"), "%d.%m.%Y %H:%M")
-            except ValueError:
-                raise TicketError("Ungültiges Datum oder ungültige Uhrzeit.") from None
-            current = Appointment(
-                weekday=WEEKDAYS[match.group("weekday")],
-                date=date_time.strftime("%d.%m.%Y"),
-                time=date_time.strftime("%H:%M"),
-                kind=" ".join(match.group("type").split()),
-            )
-            appointments.append(current)
-            type_column = match.start("type")
-            continue
-        # Auch beschädigte Terminzeilen dürfen nicht als Beschreibung verschwinden.
-        if re.match(r"^\s*(?:[^\W\d_]+\.?\s+)?\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b", line):
-            raise TicketError("Unvollständige oder ungültige Terminzeile.")
-        indent = len(line) - len(line.lstrip())
-        if current is not None and indent >= type_column:
-            current.kind += " " + " ".join(line.split())
-        else:
-            current = None  # Nicht eingerückter Fußtext beendet die Fortsetzung.
-    if not appointments:
-        raise TicketError("Keine T2med-Termine gefunden.")
-    seen = set()
-    unique = []
-    for appointment in appointments:
-        key = (appointment.date, appointment.time, appointment.kind)
-        if key not in seen:
-            seen.add(key)
-            unique.append(appointment)
-    unique.sort(key=lambda appointment: appointment.dt)
-    return ParsedTicket(patient=names[-1], appointments=unique)
+def auftrag_lesen(pfad: str) -> bytes:
+    """Auftragsdatei übernehmen: nur eine einfache, eigene Datei ohne weitere Verweise; danach sofort löschen."""
+    kein_speicherabbild()
+    with os.fdopen(os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as datei:
+        angaben = os.fstat(datei.fileno())
+        if not (stat.S_ISREG(angaben.st_mode) and angaben.st_uid == os.geteuid() and angaben.st_nlink == 1):
+            raise TicketError("Die Auftragsdatei wird nicht angenommen.")
+        with contextlib.suppress(OSError):
+            os.unlink(pfad)
+        inhalt = datei.read(MAX_INPUT + 1)
+    if len(inhalt) > MAX_INPUT:
+        raise TicketError("Der Beleg ist zu groß; erlaubt sind höchstens 8 MiB.")
+    return inhalt
 
 
-def cfg_bool(section: dict[str, Any], key: str, default: bool) -> bool:
-    val = section.get(key, default)
-    if not isinstance(val, bool):
-        raise TicketError("Ein Konfigurationsschalter muss true oder false sein.")
-    return val
+# --- Terminliste aus T2med auswerten -----------------------------------------------------------------------------
+
+@dataclass
+class Appointment:
+    weekday: str   # „Mo.“ … „So.“
+    date: str      # TT.MM.JJJJ
+    time: str      # HH:MM
+    kind: str      # Terminart, Leerraum zusammengefasst
+
+    @property
+    def dt(self) -> datetime:
+        return datetime.strptime(self.date + " " + self.time, "%d.%m.%Y %H:%M")
 
 
-def align_text(line: str, width: int, align: str) -> str:
-    line = line.rstrip()
-    if len(line) >= width:
-        return line
-    if align == "center":
-        return line.center(width)
-    if align == "right":
-        return line.rjust(width)
-    return line
+@dataclass
+class ParsedTicket:
+    patient: str
+    appointments: list[Appointment]
 
 
-class EscPosRenderer:
-    ESC = b"\x1b"
-    GS = b"\x1d"
-
-    def __init__(self, cfg: dict[str, Any]):
-        self.cfg = cfg
-        esc = cfg.get("escpos", {})
-        layout = cfg.get("layout", {})
-        self.encoding = str(esc.get("encoding", "cp858"))
-        self.codepage = int(esc.get("codepage", 19))
-        self.columns = int(layout.get("columns", 35))
-        if self.encoding not in ("cp858", "cp850", "cp437", "latin-1", "ascii"):
-            raise TicketError("Für ESC/POS eine unterstützte Einbyte-Kodierung verwenden.")
-        if not 8 <= self.columns <= 64 or not 0 <= self.codepage <= 255:
-            raise TicketError("Ungültige Druckbreite oder Codepage.")
-        self.base_columns = self.columns
-        self.page_width = int(layout.get("page_width_dots", 420))
-        if self.page_width not in (420, 576):
-            raise TicketError("Ungültige Druckbreite.")
-        double_width = cfg_bool(layout, "double_width", True)
-        double_height = cfg_bool(layout, "double_height", True)
-        self.default_size = (2 if double_width else 1, 2 if double_height else 1)
-        heading_default = (self.default_size[0], 2 if cfg_bool(layout, "heading_double_height", True) else 1)
-        self.sizes = {
-            "header": parse_size(layout.get("header_size"), self.default_size),
-            "heading": parse_size(layout.get("heading_size"), heading_default),
-            "appointment": parse_size(layout.get("appointment_size"), self.default_size),
-            "footer": parse_size(layout.get("footer_size"), self.default_size),
-        }
-        self.columns = self.base_columns // self.default_size[0]
-        self.buf = bytearray()
-        self._align = "left"
-        self._bold = False
-        self._size = (1, 1)
-
-    def raw(self, data: bytes) -> None:
-        self.buf.extend(data)
-
-    def init(self) -> None:
-        esc = self.cfg.get("escpos", {})
-        if cfg_bool(esc, "initialize", True):
-            self.raw(self.ESC + b"@")
-        self.raw(self.ESC + b"t" + bytes([self.codepage & 0xFF]))
-        font = str(esc.get("font", "A")).upper()
-        self.raw(self.ESC + b"M" + (b"\x01" if font == "B" else b"\x00"))
-
-    def set_align(self, align: str) -> None:
-        align = align.lower()
-        n = {"left": 0, "center": 1, "right": 2}.get(align, 0)
-        if align != self._align:
-            self.raw(self.ESC + b"a" + bytes([n]))
-            self._align = align
-
-    def set_bold(self, enabled: bool) -> None:
-        if enabled != self._bold:
-            self.raw(self.ESC + b"E" + (b"\x01" if enabled else b"\x00"))
-            self._bold = enabled
-
-    def set_double_height(self, enabled: bool) -> None:
-        self.set_scale(self._size[0], 2 if enabled else 1)
-
-    def set_size(self, double_height: bool, double_width: bool) -> None:
-        self.set_scale(2 if double_width else 1, 2 if double_height else 1)
-
-    def set_scale(self, width: int, height: int) -> None:
-        if (width, height) != self._size:
-            self.raw(self.GS + b"!" + bytes([((width - 1) << 4) | (height - 1)]))
-            self._size = (width, height)
-
-    def cols(self, size: tuple[int, int]) -> int:
-        """Zeichen je Zeile bei dieser Schriftbreite."""
-        return max(4, self.base_columns // size[0])
-
-    def reset_style(self) -> None:
-        self.set_size(False, False)
-        self.set_bold(False)
-        self.set_align("left")
-
-    def encode(self, text: str) -> bytes:
-        replacement = str(self.cfg.get("escpos", {}).get("unencodable", "?"))[:1] or "?"
-        try:
-            return text.encode(self.encoding)
-        except UnicodeEncodeError:
-            safe = text.encode(self.encoding, "replace").decode(self.encoding, "replace")
-            if replacement != "?":
-                safe = safe.replace("?", replacement)
-            return safe.encode(self.encoding, "replace")
-
-    def line(self, text: str = "", *, align: str | None = None,
-             bold: bool | None = None, double_height: bool | None = None,
-             size: tuple[int, int] | None = None) -> None:
-        if align is not None:
-            self.set_align(align)
-        if bold is not None:
-            self.set_bold(bold)
-        if size is None:
-            if double_height is None:
-                size = self.default_size
-            else:
-                size = (self.default_size[0], 2 if double_height else 1)
-        self.set_scale(*size)
-        self.raw(self.encode(safe_text(text)) + b"\n")
-
-    def wrapped(self, text: str, *, align: str = "left", bold: bool = False,
-                initial_indent: str = "", subsequent_indent: str = "",
-                size: tuple[int, int] | None = None) -> None:
-        size = size or self.default_size
-        columns = self.cols(size)
-        width = max(4, columns - len(initial_indent))
-        chunks = textwrap.wrap(text.strip(), width=width, break_long_words=True,
-                               break_on_hyphens=False) or [""]
-        for i, chunk in enumerate(chunks):
-            indent = initial_indent if i == 0 else subsequent_indent
-            line = indent + chunk
-            if align == "center":
-                line = align_text(line, columns, "center")
-            elif align == "right":
-                line = align_text(line, columns, "right")
-            self.line(line.rstrip(), align=align, bold=bold, size=size)
-
-    def block(self, section_name: str, size: tuple[int, int] | None = None,
-              first_size: tuple[int, int] | None = None, first_bold: bool | None = None) -> None:
-        sec = self.cfg.get(section_name, {})
-        if not cfg_bool(sec, "enabled", True):
-            return
-        text = str(sec.get("text", "")).strip("\n")
-        if not text:
-            return
-        align = str(sec.get("align", "center"))
-        bold = cfg_bool(sec, "bold", False)
-        size = size or self.default_size
-        first_pending = first_size is not None or first_bold is not None
-        for logical in text.splitlines():
-            if not logical.strip():
-                self.line("", align=align, bold=bold, size=size)
-                continue
-            line_size, line_bold = size, bold
-            if first_pending:   # erste Textzeile (samt Umbruch) abweichend gestaltet
-                line_size = first_size or size
-                line_bold = bold if first_bold is None else first_bold
-            for wrapped in textwrap.wrap(logical.strip(), width=self.cols(line_size),
-                                         break_long_words=True, break_on_hyphens=False) or [""]:
-                self.line(wrapped, align=align, bold=line_bold, size=line_size)
-            first_pending = False
-
-    def finish(self) -> bytes:
-        esc = self.cfg.get("escpos", {})
-        self.reset_style()
-        feed_lines = int(esc.get("feed_lines", 4))
-        if not 0 <= feed_lines <= 20:
-            raise TicketError("Papiervorschub muss zwischen 0 und 20 liegen.")
-        if feed_lines > 0:
-            self.raw(b"\n" * feed_lines)
-        cut = str(esc.get("cut", "partial")).lower()
-        if cut == "partial":
-            self.raw(self.GS + b"V\x01")
-        elif cut == "full":
-            self.raw(self.GS + b"V\x00")
-        elif cut in ("none", "off", "false", ""):
-            pass
-        else:
-            raise ValueError("escpos.cut muss 'partial', 'full' oder 'none' sein")
-        return bytes(self.buf)
+# Eine Terminzeile in T2med: „Do. 17.09.2026, 09:00   Kontrolle“ (Punkt hinter dem Wochentag darf fehlen).
+_TERMIN = re.compile(r"\s*(?P<tag>Mo|Di|Mi|Do|Fr|Sa|So)\.?\s+(?P<datum>\d{1,2}\.\d{1,2}\.\d{4}),"
+                     r"\s*(?P<uhr>\d{1,2}:\d{2})\s+(?P<art>\S.*)")
+# Sieht nach einer Terminzeile aus (Datum vorn), passt aber nicht ganz: lieber ablehnen als still verlieren.
+_VERDAECHTIG = re.compile(r"\s*(?:[^\W\d_]+\.?\s+)?\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b")
 
 
-def append_appointment_row(r: EscPosRenderer, appointment: Appointment, cfg: dict[str, Any]) -> bool:
-    """Links große Druckerschrift, rechts genau der zugehörige Offline-QR."""
+def _einzige_seite(text: str) -> list[str]:
+    seiten = [s for s in text.split("\f") if s.strip()]
+    if len(seiten) != 1:
+        raise TicketError("Der Beleg muss genau eine beschriebene Seite haben.")
+    return seiten[0].expandtabs(8).splitlines()
+
+
+def _termin(treffer: re.Match) -> Appointment:
     try:
-        calendar = cfg.get("calendar_qr", {})
-        if not isinstance(calendar, dict):
-            raise ValueError("invalid QR configuration")
-        if not cfg_bool(calendar, "enabled", False):
-            return False
-        from calendar_qr import CalendarAppointment, appointment_summary, build_icalendar, build_qr_image
-        from escpos import page_image
+        wann = datetime.strptime(f"{treffer['datum']} {treffer['uhr']}", "%d.%m.%Y %H:%M")
+    except ValueError:
+        raise TicketError("Ein Termin hat ein unmögliches Datum oder eine unmögliche Uhrzeit.") from None
+    return Appointment(treffer["tag"] + ".", f"{wann:%d.%m.%Y}", f"{wann:%H:%M}", " ".join(treffer["art"].split()))
 
-        font_width = 10 if str(cfg.get("escpos", {}).get("font", "A")).upper() == "B" else 12
-        width_scale, height_scale = r.sizes["appointment"]
-        char_width, char_height = font_width * width_scale, 24 * height_scale
-        # TM-m10: 420, TM-m30III: 576 Druckpunkte; Font A 12 x 24 Punkte.
-        page_width = r.page_width
-        position = calendar.get("position", "right")
-        if position not in QR_POSITIONS:
-            raise ValueError("invalid QR configuration")
-        qr_config = dict(calendar)
-        qr_config.pop("position", None)
-        qr_config["summary"] = appointment_summary(calendar.get("summary", "Termin Arztpraxis"), appointment.kind)
-        payload = build_icalendar([CalendarAppointment(start=appointment.dt)], qr_config)
-        requested = calendar.get("max_width_dots", 256)
-        if type(requested) is not int or not 64 <= requested <= 384:
-            raise ValueError("invalid QR configuration")
-        if position == "below":
-            qr_config["max_width_dots"] = min(requested, 384, page_width)
-        else:
-            # Mindestens die Uhrzeit muss vollständig neben den QR passen.
-            qr_config["max_width_dots"] = min(requested, page_width - 5 * char_width - 12)
-        if qr_config["max_width_dots"] < 64:
-            raise ValueError("appointment font too large for QR beside text")
-        bitmap = build_qr_image(payload, qr_config)
-        line_height = char_height + 6
-        if position == "below":
-            text_x, columns = 0, r.cols(r.sizes["appointment"])
-        elif position == "left":
-            text_x = bitmap.width + 12
-            columns = min(r.cols(r.sizes["appointment"]), (page_width - text_x) // char_width)
-        else:
-            text_x = 0
-            columns = min(r.cols(r.sizes["appointment"]), (page_width - bitmap.width - 12) // char_width)
-        lines = [appointment.time] + (textwrap.wrap(appointment.kind, width=max(1, columns),
-                 break_long_words=True, break_on_hyphens=False) or [""])
-        text_height = len(lines) * line_height
-        if position == "below":
-            qr_x, qr_y = (page_width - bitmap.width) // 2, text_height + 4
-            page_height = ((qr_y + bitmap.height + 23) // 24) * 24 + 8
-        else:
-            qr_x, qr_y = (page_width - bitmap.width if position == "right" else 0), 0
-            page_height = max(((bitmap.height + 23) // 24) * 24, text_height) + 8
-        if page_height > 2400:
-            raise ValueError("appointment row too high")
 
-        # Zuerst vollständig bauen: bei jedem Fehler bleibt der normale Textbon erhalten.
-        addition = EscPosRenderer(cfg)
-        addition.raw(b"\x1dP\xcb\xcb")  # 203 dpi, Koordinaten in Druckpunkten.
-        addition.raw(b"\x1bL\x1bT\x00")
-        addition.raw(b"\x1bW\x00\x00\x00\x00" + page_width.to_bytes(2, "little")
-                     + page_height.to_bytes(2, "little"))
-        addition.set_scale(width_scale, height_scale)
-        for index, line in enumerate(lines):
-            addition.raw(b"\x1b$" + text_x.to_bytes(2, "little") + b"\x1d$"
-                         + (index * line_height + char_height - 1).to_bytes(2, "little"))
-            addition.raw(addition.encode(safe_text(line)))
-        addition.raw(page_image(bitmap, qr_x, qr_y, page_width=page_width))
-        addition.raw(b"\x0c")  # Den Block drucken und in den Standardmodus zurückkehren.
-        addition.reset_style()
-        addition.raw(b"\x1dP\x00\x00")
-        r.reset_style()
-        r.raw(bytes(addition.buf))
+def parse_t2med(beleg: str) -> ParsedTicket:
+    """Terminliste (DIN A6) aus T2med lesen.
+
+    Aufbau: oben „TERMINE“ und der Patientenname, dann die Kopfzeile „Terminzeitpunkt  Termintyp“ und je Termin eine
+    Zeile. Lange Terminarten laufen in eingerückten Folgezeilen weiter. Gleiche Termine zählen einmal; das Ergebnis
+    ist nach Zeitpunkt sortiert.
+    """
+    pruefe_zeichen(beleg)
+    zeilen = _einzige_seite(beleg.replace(" ", " ").replace("\r\n", "\n").replace("\r", "\n"))
+    koepfe = [nr for nr, zeile in enumerate(zeilen) if "Terminzeitpunkt" in zeile and "Termintyp" in zeile]
+    if len(koepfe) != 1:
+        raise TicketError("Die Kopfzeile „Terminzeitpunkt / Termintyp“ fehlt oder steht mehrmals im Beleg.")
+    kopf = koepfe[0]
+
+    patient = next((z.strip() for z in reversed(zeilen[:kopf]) if z.strip() and not z.strip().upper().startswith("TERMINE")), None)
+    if patient is None:
+        raise TicketError("Im Beleg steht kein Patientenname.")
+
+    gefunden: list[Appointment] = []
+    offen: Appointment | None = None   # Termin, an den eingerückte Folgezeilen angehängt werden
+    spalte = 0                         # Spalte, in der die Terminart beginnt
+    for zeile in zeilen[kopf + 1:]:
+        if zeile.strip() == "":
+            offen = None   # nach einer Leerzeile folgt der Fuß der Praxis, keine Fortsetzung mehr
+            continue
+        treffer = _TERMIN.fullmatch(zeile)
+        if treffer:
+            offen = _termin(treffer)
+            gefunden.append(offen)
+            spalte = treffer.start("art")
+        elif _VERDAECHTIG.match(zeile):
+            raise TicketError("Eine Terminzeile ist unvollständig oder ungültig.")
+        elif offen is not None and len(zeile) - len(zeile.lstrip()) >= spalte:
+            offen.kind = offen.kind + " " + " ".join(zeile.split())
+        else:
+            offen = None
+    if not gefunden:
+        raise TicketError("Im Beleg wurden keine Termine aus T2med gefunden.")
+
+    einmal: dict[tuple[str, str, str], Appointment] = {}
+    for termin in gefunden:
+        einmal.setdefault((termin.date, termin.time, termin.kind), termin)
+    return ParsedTicket(patient, sorted(einmal.values(), key=lambda termin: termin.dt))
+
+
+# --- ESC/POS-Bon -------------------------------------------------------------------------------------------------
+
+def _zwei(wert: int) -> bytes:
+    return wert.to_bytes(2, "little")
+
+
+def _buendig(text: str, breite: int, art: str) -> str:
+    text = text.rstrip()
+    if len(text) < breite and art == "center":
+        return text.center(breite)
+    if len(text) < breite and art == "right":
+        return text.rjust(breite)
+    return text
+
+
+def _umbrechen(text: str, breite: int) -> list[str]:
+    """Umbruch an Leerzeichen, überlange Wörter werden geteilt; Bindestriche bleiben ganz. Nie eine leere Liste."""
+    return textwrap.wrap(text, width=breite, break_long_words=True, break_on_hyphens=False) or [""]
+
+
+# Einfache Form typografischer Zeichen für Bondrucker, deren Codepage sie nicht kennt (sonst druckt der Drucker „?“).
+EINFACH = {"\u2013": "-", "\u2014": "-", "\u2012": "-", "\u2010": "-", "\u2011": "-", "\u2212": "-", "\u201e": '"', "\u201c": '"', "\u201d": '"',
+           "\u201a": "'", "\u2018": "'", "\u2019": "'", "\u00ab": '"', "\u00bb": '"', "\u2026": "...", "\u00a0": " ", "\u202f": " ", "\u2009": " ",
+           "\u00b7": "-", "\u2022": "*"}
+
+
+def _kodierbar(zeichen: str, kodierung: str) -> bool:
+    try:
+        zeichen.encode(kodierung)
         return True
-    except Exception as exc:
-        # Nur feste technische Meldungen; niemals Payload oder Fremdfehlermeldungen.
-        message = "calendar QR payload too large" if type(exc).__name__ == "PayloadTooLarge" else "calendar QR generation failed"
-        eprint(message)
+    except UnicodeEncodeError:
         return False
 
 
-def append_logo(r: EscPosRenderer, cfg: dict[str, Any]) -> None:
-    """Praxislogo oben, mittig, als Raster (GS v 0). Ohne lesbare Logodatei bleibt der Bon wie bisher."""
-    section = cfg.get("logo", {})
-    if not cfg_bool(section, "enabled", False):
+class Bon:
+    """Sammelt die Druckerbefehle eines Bons.
+
+    Ausrichtung, Fettdruck und Schriftgröße werden nur gesendet, wenn sie sich ändern. Die Zeichen je Zeile hängen
+    von der Schriftbreite ab: doppelt breite Schrift halbiert sie.
+    """
+
+    AUSRICHTUNG = {"left": 0, "center": 1, "right": 2}
+
+    def __init__(self, cfg: dict[str, Any]):
+        self.cfg = cfg
+        druck, layout = cfg.get("escpos", {}), cfg.get("layout", {})
+        self.kodierung = str(druck.get("encoding", "cp858"))
+        self.codepage = int(druck.get("codepage", 19))
+        self.spalten = int(layout.get("columns", 35))
+        if self.kodierung not in KODIERUNGEN:
+            raise TicketError("Die Zeichenkodierung für den Bondrucker wird nicht unterstützt.")
+        if not (8 <= self.spalten <= 64 and 0 <= self.codepage <= 255):
+            raise TicketError("Zeichen je Zeile oder Codepage außerhalb des erlaubten Bereichs.")
+        self.seitenbreite = int(layout.get("page_width_dots", 420))
+        if self.seitenbreite not in bonbild.SEITENBREITEN:
+            raise TicketError("Unbekannte Papierbreite des Bondruckers.")
+        breit = 2 if cfg_bool(layout, "double_width", True) else 1
+        hoch = 2 if cfg_bool(layout, "double_height", True) else 1
+        self.standard = (breit, hoch)
+        ueberschrift = (breit, 2 if cfg_bool(layout, "heading_double_height", True) else 1)
+        self.groessen = {
+            "header": parse_size(layout.get("header_size"), self.standard),
+            "heading": parse_size(layout.get("heading_size"), ueberschrift),
+            "appointment": parse_size(layout.get("appointment_size"), self.standard),
+            "footer": parse_size(layout.get("footer_size"), self.standard),
+        }
+        self.daten = bytearray()
+        self.stand = {"ausrichtung": "left", "fett": False, "groesse": (1, 1)}
+
+    # Grundbefehle
+
+    def roh(self, befehle: bytes) -> None:
+        self.daten += befehle
+
+    def anfang(self) -> None:
+        druck = self.cfg.get("escpos", {})
+        if cfg_bool(druck, "initialize", True):
+            self.roh(b"\x1b@")
+        self.roh(b"\x1bt" + bytes([self.codepage % 256]))
+        schrift_b = str(druck.get("font", "A")).upper() == "B"
+        self.roh(b"\x1bM" + (b"\x01" if schrift_b else b"\x00"))
+
+    def ausrichten(self, art: str) -> None:
+        art = art.lower()
+        if art != self.stand["ausrichtung"]:
+            self.roh(b"\x1ba" + bytes([self.AUSRICHTUNG.get(art, 0)]))
+            self.stand["ausrichtung"] = art
+
+    def fett(self, an: bool) -> None:
+        if an != self.stand["fett"]:
+            self.roh(b"\x1bE" + (b"\x01" if an else b"\x00"))
+            self.stand["fett"] = an
+
+    def groesse(self, breit: int, hoch: int) -> None:
+        if (breit, hoch) != self.stand["groesse"]:
+            self.roh(b"\x1d!" + bytes([(breit - 1) * 16 + (hoch - 1)]))
+            self.stand["groesse"] = (breit, hoch)
+
+    def grundstil(self) -> None:
+        self.groesse(1, 1)
+        self.fett(False)
+        self.ausrichten("left")
+
+    def zeichen_je_zeile(self, groesse: tuple[int, int]) -> int:
+        return max(4, self.spalten // groesse[0])
+
+    def kodiert(self, text: str) -> bytes:
+        """Text in die Codepage des Druckers; fehlende Zeichen werden zum eingestellten Ersatzzeichen."""
+        try:
+            return text.encode(self.kodierung)
+        except UnicodeEncodeError:
+            pass
+        # Typografische Zeichen, die die Codepage nicht kennt, durch ihre einfache Form ersetzen (z. B. „–“ im Urlaubszeitraum → „-“).
+        text = "".join(c if _kodierbar(c, self.kodierung) else EINFACH.get(c, c) for c in text)
+        ersatz = str(self.cfg.get("escpos", {}).get("unencodable", "?"))[:1] or "?"
+        ohne = text.encode(self.kodierung, "replace").decode(self.kodierung, "replace")
+        if ersatz != "?":
+            ohne = ohne.replace("?", ersatz)
+        return ohne.encode(self.kodierung, "replace")
+
+    # Zeilen und Absätze
+
+    def zeile(self, text: str = "", *, ausrichtung: str | None = None, fett: bool | None = None,
+              groesse: tuple[int, int] | None = None) -> None:
+        if ausrichtung is not None:
+            self.ausrichten(ausrichtung)
+        if fett is not None:
+            self.fett(fett)
+        self.groesse(*(groesse or self.standard))
+        self.roh(self.kodiert(pruefe_zeichen(text)) + b"\n")
+
+    def absatz(self, text: str, *, ausrichtung: str = "left", fett: bool = False, groesse: tuple[int, int] | None = None) -> None:
+        """Umbrochener Text; zentriert/rechts wird zusätzlich mit Leerzeichen aufgefüllt."""
+        groesse = groesse or self.standard
+        breite = self.zeichen_je_zeile(groesse)
+        for stueck in _umbrechen(text.strip(), breite):
+            if ausrichtung in ("center", "right"):
+                stueck = _buendig(stueck, breite, ausrichtung)
+            self.zeile(stueck.rstrip(), ausrichtung=ausrichtung, fett=fett, groesse=groesse)
+
+    def textblock(self, name: str, groesse: tuple[int, int], erste_groesse: tuple[int, int] | None = None,
+                  erste_fett: bool | None = None) -> None:
+        """Kopf- oder Fußtext aus den Einstellungen; die erste beschriebene Zeile darf anders aussehen."""
+        abschnitt = self.cfg.get(name, {})
+        if not cfg_bool(abschnitt, "enabled", True):
+            return
+        text = str(abschnitt.get("text", "")).strip("\n")
+        if not text:
+            return
+        ausrichtung = str(abschnitt.get("align", "center"))
+        fett = cfg_bool(abschnitt, "bold", False)
+        besonders = erste_groesse is not None or erste_fett is not None
+        for absatz in text.splitlines():
+            if not absatz.strip():
+                self.zeile("", ausrichtung=ausrichtung, fett=fett, groesse=groesse)
+                continue
+            g, f = groesse, fett
+            if besonders:
+                g = erste_groesse or groesse
+                f = fett if erste_fett is None else erste_fett
+                besonders = False
+            for stueck in _umbrechen(absatz.strip(), self.zeichen_je_zeile(g)):
+                self.zeile(stueck, ausrichtung=ausrichtung, fett=f, groesse=g)
+
+    def abschluss(self) -> bytes:
+        druck = self.cfg.get("escpos", {})
+        self.grundstil()
+        vorschub = int(druck.get("feed_lines", 4))
+        if vorschub < 0 or vorschub > 20:
+            raise TicketError("Der Papiervorschub muss 0 bis 20 Zeilen betragen.")
+        self.roh(b"\n" * vorschub)
+        schnitt = str(druck.get("cut", "partial")).lower()
+        befehl = {"partial": b"\x1dV\x01", "full": b"\x1dV\x00", "none": b"", "off": b"", "false": b"", "": b""}.get(schnitt)
+        if befehl is None:
+            raise ValueError("escpos.cut: erlaubt sind partial, full oder none")
+        self.roh(befehl)
+        return bytes(self.daten)
+
+
+def _qr_zeile(bon: Bon, termin: Appointment, cfg: dict[str, Any], kalender: dict[str, Any]) -> bytes:
+    """Termin im Seitenmodus: Uhrzeit und Terminart als Druckerschrift, daneben (oder darunter) der Kalender-QR.
+
+    Koordinaten in Druckpunkten (203 dpi). Schrift A ist 12 × 24 Punkte, Schrift B 10 Punkte breit.
+    """
+    zeichen_b = (10 if str(cfg.get("escpos", {}).get("font", "A")).upper() == "B" else 12)
+    faktor_b, faktor_h = bon.groessen["appointment"]
+    zeichen_b, zeichen_h = zeichen_b * faktor_b, 24 * faktor_h
+    papier = bon.seitenbreite
+    lage = kalender.get("position", "right")
+    if lage not in QR_POSITIONS:
+        raise ValueError("QR-Lage unbekannt")
+
+    einstellungen = {k: v for k, v in kalender.items() if k != "position"}
+    einstellungen["summary"] = kalender_qr.kalendertitel(kalender.get("summary", "Termin Arztpraxis"), termin.kind)
+    inhalt = kalender_qr.ical([kalender_qr.KalenderTermin(start=termin.dt)], einstellungen)
+    wunsch = kalender.get("max_width_dots", 256)
+    if type(wunsch) is not int or not 64 <= wunsch <= 384:
+        raise ValueError("QR-Breite ungültig")
+    # Steht der Code neben dem Text, muss wenigstens die Uhrzeit (5 Zeichen) samt Abstand daneben passen.
+    platz = min(wunsch, 384, papier) if lage == "below" else min(wunsch, papier - 5 * zeichen_b - 12)
+    if platz < 64:
+        raise ValueError("Terminschrift zu groß für den QR daneben")
+    einstellungen["max_width_dots"] = platz
+    code = kalender_qr.qr_bild(inhalt, einstellungen)
+
+    spalten = bon.zeichen_je_zeile(bon.groessen["appointment"])
+    text_x = code.width + 12 if lage == "left" else 0
+    if lage != "below":
+        frei = papier - code.width - 12
+        spalten = min(spalten, frei // zeichen_b)
+    texte = [termin.time, *_umbrechen(termin.kind, max(1, spalten))]
+    zeilenhoehe = zeichen_h + 6
+    texthoehe = zeilenhoehe * len(texte)
+
+    def auf_streifen(wert: int) -> int:
+        return -(-wert // 24) * 24
+
+    if lage == "below":
+        qr_x, qr_y = (papier - code.width) // 2, texthoehe + 4
+        hoehe = auf_streifen(qr_y + code.height) + 8
+    else:
+        qr_x, qr_y = (papier - code.width if lage == "right" else 0), 0
+        hoehe = max(auf_streifen(code.height), texthoehe) + 8
+    if hoehe > bonbild.SEITEN_HOEHE:
+        raise ValueError("Terminzeile zu hoch für den Seitenmodus")
+
+    teile = [b"\x1dP\xcb\xcb",                      # Maßeinheit 1/203 Zoll = ein Druckpunkt
+             b"\x1bL",                              # Seitenmodus an
+             b"\x1bT\x00",                          # Druckrichtung normal
+             b"\x1bW" + _zwei(0) + _zwei(0) + _zwei(papier) + _zwei(hoehe)]
+    vergroessert = (faktor_b, faktor_h) != (1, 1)
+    if vergroessert:
+        teile.append(b"\x1d!" + bytes([(faktor_b - 1) * 16 + (faktor_h - 1)]))
+    for nr, text in enumerate(texte):
+        teile.append(b"\x1b$" + _zwei(text_x) + b"\x1d$" + _zwei(nr * zeilenhoehe + zeichen_h - 1))
+        teile.append(bon.kodiert(pruefe_zeichen(text)))
+    teile.append(bonbild.seitenbild(code, qr_x, qr_y, seitenbreite=papier))
+    teile.append(b"\x0c")                           # Seite drucken, zurück in den Standardmodus
+    if vergroessert:
+        teile.append(b"\x1d!\x00")
+    teile.append(b"\x1dP\x00\x00")                  # Maßeinheit wieder Druckervorgabe
+    return b"".join(teile)
+
+
+def _termin_mit_qr(bon: Bon, termin: Appointment, cfg: dict[str, Any]) -> bool:
+    """Terminzeile mit Kalender-QR anhängen. False, wenn der QR aus ist oder nicht gelingt – dann druckt der
+    Aufrufer die einfache Textzeile. Der Block wird erst ganz gebaut, ein Fehler hinterlässt nichts auf dem Bon."""
+    kalender = cfg.get("calendar_qr", {})
+    try:
+        if not isinstance(kalender, dict):
+            raise ValueError("calendar_qr ist keine Tabelle")
+        if not cfg_bool(kalender, "enabled", False):
+            return False
+        block = _qr_zeile(bon, termin, cfg, kalender)
+    except Exception as fehler:
+        # Feste Meldungen (die Vorschau wertet sie aus), nie Inhalte oder fremde Fehlertexte.
+        eprint("calendar QR payload too large" if isinstance(fehler, kalender_qr.QrZuGross) else "calendar QR generation failed")
+        return False
+    bon.grundstil()
+    bon.roh(block)
+    return True
+
+
+def _logo(bon: Bon, cfg: dict[str, Any]) -> None:
+    """Praxislogo oben als Raster (GS v 0). Fehlt die Datei oder klappt etwas nicht, gibt es den Bon ohne Logo."""
+    abschnitt = cfg.get("logo", {})
+    if not cfg_bool(abschnitt, "enabled", False):
         return
     try:
-        from escpos import raster_image
         from logo import bitmap
-        image = bitmap(LOGO, int(section.get("width_dots", 288)), r.page_width)
-        if image is None:
+        bild = bitmap(LOGO, int(abschnitt.get("width_dots", 288)), bon.seitenbreite)
+        if bild is None:
             return
-        align = section.get("align", "center")
-        r.set_align(align if align in ("left", "center", "right") else "center")
-        r.raw(raster_image(image))
-    except Exception:  # Logo ist Zierde: ein Fehler darf den Ausdruck nie verhindern
+        lage = abschnitt.get("align", "center")
+        bon.ausrichten(lage if lage in Bon.AUSRICHTUNG else "center")
+        bon.roh(bonbild.raster(bild))
+    except Exception:
         eprint("Logo konnte nicht gedruckt werden.")
 
 
@@ -772,9 +819,6 @@ def cancel_mailto(cancel: dict[str, Any], ticket: "ParsedTicket | None" = None, 
     subject = cancel_fill(str(cancel.get("subject", "")), ticket, 2).replace("\n", " ").strip()
     return ("mailto:" + quote(str(cancel.get("to", "")), safe="@.+-_") + "?subject=" + quote(subject, safe="")
             + "&body=" + quote(body, safe="")).encode("ascii")
-
-
-FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
 def _bar_lines(caption: str) -> list[str]:
@@ -838,226 +882,314 @@ def cancel_block_image(qr_image, caption: str):
     return img.convert("1", dither=Image.NONE)
 
 
-def append_cancel_qr(r: EscPosRenderer, cfg: dict[str, Any], ticket: "ParsedTicket | None" = None) -> None:
-    """Absage-QR auf dem Bon: Balken mit der Aufforderung oben, darunter der QR-Code im runden Rahmen; er öffnet eine vorbereitete
-    E-Mail zum Absagen. Ein Fehler darf den Ausdruck nie verhindern (ohne Schrift oder Bildbibliothek gibt es Text und schlichten QR)."""
-    cancel = cfg.get("cancel_qr", {})
-    if not isinstance(cancel, dict) or not cfg_bool(cancel, "enabled", False):
+def _absage_qr(bon: Bon, cfg: dict[str, Any], ticket: ParsedTicket | None = None) -> None:
+    """Absage-QR unten auf dem Bon: öffnet eine vorbereitete E-Mail an die Praxis. Passt die Terminliste nicht in den
+    Code, erst die kurze Liste, dann gar keine. Ein Fehler verhindert nie den Ausdruck (dann ohne Balken oder ohne QR)."""
+    absage = cfg.get("cancel_qr", {})
+    if not isinstance(absage, dict) or not cfg_bool(absage, "enabled", False):
         return
     try:
-        from calendar_qr import PayloadTooLarge, build_qr_image
-        from escpos import raster_image
-        caption = str(cancel.get("caption", "")).strip()
-        # 32 Punkte für Rahmen und Abstand (2 × (6 + 10)): Der ganze Block darf höchstens 384 Punkte breit sein (Rastergrenze).
-        room = min(int(cancel.get("width_dots", 292)), r.page_width - 32, 352)
-        qr = None
-        for stufe in (0, 1, 2):   # passt die Terminliste nicht mehr in den QR-Code, erst kürzer, dann ohne Termine
+        beschriftung = str(absage.get("caption", "")).strip()
+        # Rahmen und Abstand brauchen 2 × (6 + 10) Punkte; der ganze Block darf höchstens 384 Punkte breit sein.
+        platz = max(64, min(int(absage.get("width_dots", 292)), bon.seitenbreite - 32, 352))
+        code = None
+        for stufe in (0, 1, 2):
             try:
-                qr = build_qr_image(cancel_mailto(cancel, ticket, stufe), {"max_width_dots": max(64, room)})
+                code = kalender_qr.qr_bild(cancel_mailto(absage, ticket, stufe), {"max_width_dots": platz})
                 break
-            except PayloadTooLarge:
+            except kalender_qr.QrZuGross:
                 if stufe == 2:
                     raise
-        r.line("")
+        bon.zeile("")
         try:
-            image = cancel_block_image(qr, caption)
+            bild = cancel_block_image(code, beschriftung)
         except Exception:
-            image = qr
-            if caption:
-                r.wrapped(caption, align="center", bold=True, size=r.sizes["footer"])
-        r.set_align("center")
-        r.raw(raster_image(image))
+            bild = code
+            if beschriftung:
+                bon.absatz(beschriftung, ausrichtung="center", fett=True, groesse=bon.groessen["footer"])
+        bon.ausrichten("center")
+        bon.roh(bonbild.raster(bild))
     except Exception:
         eprint("Absage-QR konnte nicht gedruckt werden (Text zu lang?).")
 
 
-def render_escpos(ticket: ParsedTicket, cfg: dict[str, Any]) -> bytes:
-    r = EscPosRenderer(cfg)
-    layout = cfg.get("layout", {})
-    r.init()
+# --- Nächste Urlaube mit Vertretung (aus Praxis → Öffnungszeiten, Verbindung „zeiten“) --------------------------------
 
-    append_logo(r, cfg)
-    first_bold = layout.get("header_first_bold")
-    r.block("header", r.sizes["header"],
-            first_size=parse_size(layout.get("header_first_size"), r.sizes["header"]) if layout.get("header_first_size") else None,
-            first_bold=first_bold if isinstance(first_bold, bool) else None)
-    if cfg_bool(cfg.get("header", {}), "enabled", True) and str(cfg.get("header", {}).get("text", "")).strip():
-        r.line("")
-
-    heading = str(layout.get("heading", "IHRE TERMINE"))
-    if heading:
-        r.line(heading, align="center", bold=True, size=r.sizes["heading"])
-        r.set_double_height(False)
-        r.line("")
-
-    if cfg_bool(layout, "show_patient", True):
-        r.wrapped(ticket.patient, align="left", bold=True, size=r.sizes["appointment"])
-        r.line("")
-
-    groups: OrderedDict[str, list[Appointment]] = OrderedDict()
-    for appt in ticket.appointments:
-        groups.setdefault(appt.date, []).append(appt)
-
-    for group_idx, (date, appts) in enumerate(groups.items()):
-        first = appts[0]
-        date_line = f"{first.weekday} {date}"
-        # Bei sehr großer Schrift umbrechen statt am Papierrand abzuschneiden.
-        r.wrapped(date_line, align="left", bold=True, size=r.sizes["appointment"])
-
-        for appt in appts:
-            if append_appointment_row(r, appt, cfg):
-                continue
-            prefix = f"{appt.time}  "
-            size = r.sizes["appointment"]
-            available = max(4, r.cols(size) - len(prefix))
-            chunks = textwrap.wrap(appt.kind, width=available, break_long_words=True,
-                                   break_on_hyphens=False) or [""]
-            r.line(prefix + chunks[0], align="left", bold=False, size=size)
-            for chunk in chunks[1:]:
-                r.line(" " * len(prefix) + chunk, align="left", bold=False, size=size)
-
-        if group_idx < len(groups) - 1:
-            r.line("", size=r.sizes["appointment"])
-
-    footer_text = str(cfg.get("footer", {}).get("text", "")).strip()
-    if cfg_bool(cfg.get("footer", {}), "enabled", True) and footer_text:
-        r.line("")
-        if cfg_bool(layout, "footer_separator", True):
-            separator = str(layout.get("separator_char", "-"))[:1] or "-"
-            r.line(separator * r.cols(r.sizes["footer"]), align="left", bold=False, size=r.sizes["footer"])
-        r.block("footer", r.sizes["footer"])
-
-    append_cancel_qr(r, cfg, ticket)
-    return r.finish()
+VERBINDUNG = Path(os.environ.get("KIENZLE_VERBINDUNG", "/etc/kienzle/verbindungen/module/terminzettel.json"))
+URLAUB_ARTEN = ("urlaub", "fortbildung", "geschlossen")   # Schließungen; Feiertage und Sonderöffnungen gehören nicht dazu
+URLAUB_MAX = 6                                            # so viele Einträge passen sinnvoll auf einen Bon
 
 
-def render_text(ticket: ParsedTicket, cfg: dict[str, Any]) -> bytes:
-    layout = cfg.get("layout", {})
-    output = cfg.get("output", {})
-    columns = int(layout.get("columns", 35))
-    if not 8 <= columns <= 64:
-        raise TicketError("Druckbreite muss zwischen 8 und 64 liegen.")
-    lines: list[str] = []
-
-    header = str(cfg.get("header", {}).get("text", "")).strip("\n")
-    if cfg_bool(cfg.get("header", {}), "enabled", True) and header:
-        lines.extend(header.splitlines())
-        lines.append("")
-    heading = str(layout.get("heading", "IHRE TERMINE"))
-    if heading:
-        lines.append(heading)
-        lines.append("")
-    if cfg_bool(layout, "show_patient", True):
-        lines.extend(textwrap.wrap(ticket.patient, columns) or [ticket.patient])
-        lines.append("")
-
-    groups: OrderedDict[str, list[Appointment]] = OrderedDict()
-    for appt in ticket.appointments:
-        groups.setdefault(appt.date, []).append(appt)
-    for idx, (date, appts) in enumerate(groups.items()):
-        lines.append(f"{appts[0].weekday} {date}")
-        for appt in appts:
-            prefix = f"{appt.time}  "
-            chunks = textwrap.wrap(appt.kind, max(8, columns - len(prefix)),
-                                   break_long_words=True, break_on_hyphens=False) or [""]
-            lines.append(prefix + chunks[0])
-            lines.extend(" " * len(prefix) + c for c in chunks[1:])
-        if idx < len(groups) - 1:
-            lines.append("")
-
-    footer = str(cfg.get("footer", {}).get("text", "")).strip("\n")
-    if cfg_bool(cfg.get("footer", {}), "enabled", True) and footer:
-        lines.append("")
-        lines.extend(footer.splitlines())
-    lines.append("")
-    return safe_text("\n".join(lines)).encode(str(output.get("text_encoding", "utf-8")), "replace")
-
-
-def render(ticket: ParsedTicket, cfg: dict[str, Any]) -> bytes:
-    fmt = str(cfg.get("output", {}).get("format", "escpos")).lower()
-    if fmt == "escpos":
-        return render_escpos(ticket, cfg)
-    if fmt in ("text", "plain", "plaintext"):
-        return render_text(ticket, cfg)
-    raise ValueError(f"Unbekanntes output.format: {fmt}")
-
-
-def make_payload(data: bytes, cfg: dict[str, Any]) -> bytes:
-    text = safe_text(extract_text(data, cfg))
+def _urlaub_paket() -> list[dict[str, Any]]:
     try:
-        with zeit("Auswertung"):
-            ticket = parse_t2med(text)
-    except TicketError:
-        raise
+        paket = json.loads(VERBINDUNG.read_text(encoding="utf-8")).get("zeiten")
+    except (OSError, ValueError, AttributeError):
+        return []
+    ereignisse = paket.get("ereignisse") if isinstance(paket, dict) and paket.get("format") == 1 else None
+    return [e for e in ereignisse if isinstance(e, dict)] if isinstance(ereignisse, list) else []
+
+
+def _datum(wert: Any) -> date | None:
+    try:
+        return date.fromisoformat(wert) if isinstance(wert, str) and len(wert) == 10 else None
     except ValueError:
-        raise TicketError("Ungültiger Beleg: eine Seite, ein Patient und vollständige Termine erforderlich.") from None
+        return None
+
+
+def urlaub_zeilen(cfg: dict[str, Any], heute: date | None = None) -> list[tuple[str, list[str]]]:
+    """(„21.12. – 02.01.“, [„Vertretung: Praxis Beispiel, Ort, Tel. …“]) je Schließung der nächsten „days“ Tage; leer, wenn aus oder nichts ansteht."""
+    einst = cfg.get("urlaub")
+    if not isinstance(einst, dict) or not cfg_bool(einst, "enabled", False):
+        return []
+    heute = heute or date.today()
+    ende = heute + timedelta(days=int(einst.get("days", 90)))
+    ereignisse = einst["paket"] if isinstance(einst.get("paket"), list) else _urlaub_paket()
+    treffer = []
+    for e in ereignisse:
+        von, bis = _datum(e.get("von")), _datum(e.get("bis"))
+        if e.get("art") not in URLAUB_ARTEN or von is None or bis is None or e.get("stunden") or bis < heute or von > ende:
+            continue
+        treffer.append((von, bis, e))
+    treffer.sort(key=lambda t: (t[0], t[1]))
+    zeilen = []
+    for von, bis, e in treffer[:URLAUB_MAX]:
+        jahr = lambda d: f"{d:%d.%m.%Y}" if d.year != heute.year else f"{d:%d.%m.}"  # noqa: E731
+        spanne = jahr(von) if von == bis else f"{jahr(von)} – {jahr(bis)}"
+        praxen = []
+        vertretungen = e.get("vertretung") if isinstance(e.get("vertretung"), list) else []
+        for v in vertretungen:
+            for p in (v.get("praxen") if isinstance(v, dict) and isinstance(v.get("praxen"), list) else []):
+                if not isinstance(p, dict):
+                    continue
+                teile = [str(p.get(k, "")).strip() for k in ("name", "strasse", "ort")]
+                if str(p.get("telefon", "")).strip():
+                    teile.append("Tel. " + str(p["telefon"]).strip())
+                text = ", ".join(t for t in teile if t)
+                if text and text not in praxen:
+                    praxen.append(text)
+        zeilen.append((spanne, ["Vertretung: " + praxen[0]] + praxen[1:] if praxen else []))
+    return zeilen
+
+
+def _urlaub_block(bon: Bon, cfg: dict[str, Any]) -> None:
+    zeilen = urlaub_zeilen(cfg)
+    if not zeilen:
+        return
+    einst = cfg["urlaub"]
+    groesse = parse_size(einst.get("size"), bon.groessen["footer"])
+    bon.zeile("")
+    if str(einst.get("heading", "")).strip():
+        bon.absatz(str(einst["heading"]), ausrichtung="left", fett=True, groesse=groesse)
+    for spanne, praxen in zeilen:
+        bon.absatz(spanne, ausrichtung="left", fett=True, groesse=groesse)
+        for praxis in praxen:
+            bon.absatz(praxis, ausrichtung="left", fett=False, groesse=groesse)
+
+
+def _nach_tagen(termine: list[Appointment]) -> list[list[Appointment]]:
+    """Termine je Datum zusammenfassen, in der Reihenfolge des ersten Auftretens."""
+    tage: dict[str, list[Appointment]] = {}
+    for termin in termine:
+        tage.setdefault(termin.date, []).append(termin)
+    return list(tage.values())
+
+
+def render_escpos(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
+    bon = Bon(cfg)
+    gestaltung = cfg.get("layout", {})
+    kopf, fuss = cfg.get("header", {}), cfg.get("footer", {})
+    bon.anfang()
+    _logo(bon, cfg)
+
+    erste_groesse = gestaltung.get("header_first_size")
+    erste_fett = gestaltung.get("header_first_bold")
+    bon.textblock("header", bon.groessen["header"],
+                  parse_size(erste_groesse, bon.groessen["header"]) if erste_groesse else None,
+                  erste_fett if isinstance(erste_fett, bool) else None)
+    if cfg_bool(kopf, "enabled", True) and str(kopf.get("text", "")).strip():
+        bon.zeile("")
+
+    ueberschrift = str(gestaltung.get("heading", "IHRE TERMINE"))
+    if ueberschrift:
+        bon.zeile(ueberschrift, ausrichtung="center", fett=True, groesse=bon.groessen["heading"])
+        bon.groesse(bon.stand["groesse"][0], 1)
+        bon.zeile("")
+
+    termin_groesse = bon.groessen["appointment"]
+    if cfg_bool(gestaltung, "show_patient", True):
+        bon.absatz(liste.patient, fett=True, groesse=termin_groesse)
+        bon.zeile("")
+
+    tage = _nach_tagen(liste.appointments)
+    for nr, tag in enumerate(tage):
+        # Datum fett; bei sehr großer Schrift umbrochen statt abgeschnitten.
+        bon.absatz(f"{tag[0].weekday} {tag[0].date}", fett=True, groesse=termin_groesse)
+        for termin in tag:
+            if _termin_mit_qr(bon, termin, cfg):
+                continue
+            vorn = termin.time + "  "
+            stuecke = _umbrechen(termin.kind, max(4, bon.zeichen_je_zeile(termin_groesse) - len(vorn)))
+            for i, stueck in enumerate(stuecke):
+                bon.zeile((vorn if i == 0 else " " * len(vorn)) + stueck, ausrichtung="left", fett=False, groesse=termin_groesse)
+        if nr + 1 < len(tage):
+            bon.zeile("", groesse=termin_groesse)
+
+    fusstext = str(fuss.get("text", "")).strip()
+    if cfg_bool(fuss, "enabled", True) and fusstext:
+        bon.zeile("")
+        if cfg_bool(gestaltung, "footer_separator", True):
+            strich = str(gestaltung.get("separator_char", "-"))[:1] or "-"
+            fuss_groesse = bon.groessen["footer"]
+            bon.zeile(strich * bon.zeichen_je_zeile(fuss_groesse), ausrichtung="left", fett=False, groesse=fuss_groesse)
+        bon.textblock("footer", bon.groessen["footer"])
+
+    _urlaub_block(bon, cfg)
+    _absage_qr(bon, cfg, liste)
+    return bon.abschluss()
+
+
+def render_text(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
+    """Schlichter Textbon ohne Druckerbefehle (für Drucker, die nur Text verstehen)."""
+    gestaltung = cfg.get("layout", {})
+    breite = int(gestaltung.get("columns", 35))
+    if not 8 <= breite <= 64:
+        raise TicketError("Zeichen je Zeile müssen zwischen 8 und 64 liegen.")
+    kopf, fuss = cfg.get("header", {}), cfg.get("footer", {})
+    aus: list[str] = []
+
+    kopftext = str(kopf.get("text", "")).strip("\n")
+    if cfg_bool(kopf, "enabled", True) and kopftext:
+        aus += [*kopftext.splitlines(), ""]
+    ueberschrift = str(gestaltung.get("heading", "IHRE TERMINE"))
+    if ueberschrift:
+        aus += [ueberschrift, ""]
+    if cfg_bool(gestaltung, "show_patient", True):
+        aus += textwrap.wrap(liste.patient, breite) or [liste.patient]
+        aus.append("")
+
+    tage = _nach_tagen(liste.appointments)
+    for nr, tag in enumerate(tage):
+        aus.append(f"{tag[0].weekday} {tag[0].date}")
+        for termin in tag:
+            vorn = termin.time + "  "
+            stuecke = _umbrechen(termin.kind, max(8, breite - len(vorn)))
+            aus.append(vorn + stuecke[0])
+            aus += [" " * len(vorn) + s for s in stuecke[1:]]
+        if nr + 1 < len(tage):
+            aus.append("")
+
+    fusstext = str(fuss.get("text", "")).strip("\n")
+    if cfg_bool(fuss, "enabled", True) and fusstext:
+        aus += ["", *fusstext.splitlines()]
+    urlaube = urlaub_zeilen(cfg)
+    if urlaube:
+        aus.append("")
+        if str(cfg["urlaub"].get("heading", "")).strip():
+            aus.append(str(cfg["urlaub"]["heading"]))
+        for spanne, praxen in urlaube:
+            aus += [spanne] + [z for praxis in praxen for z in textwrap.wrap(praxis, breite)]
+    aus.append("")
+    kodierung = str(cfg.get("output", {}).get("text_encoding", "utf-8"))
+    return pruefe_zeichen("\n".join(aus)).encode(kodierung, "replace")
+
+
+def render(liste: ParsedTicket, cfg: dict[str, Any]) -> bytes:
+    art = str(cfg.get("output", {}).get("format", "escpos")).lower()
+    if art == "escpos":
+        return render_escpos(liste, cfg)
+    if art in {"text", "plain", "plaintext"}:
+        return render_text(liste, cfg)
+    raise ValueError(f"output.format „{art}“ wird nicht unterstützt")
+
+
+def make_payload(daten: bytes, cfg: dict[str, Any]) -> bytes:
+    """Auftrag → fertige Druckdaten."""
+    text = pruefe_zeichen(extract_text(daten, cfg))
+    with zeit("Auswertung"):
+        try:
+            liste = parse_t2med(text)
+        except TicketError:
+            raise
+        except ValueError:
+            raise TicketError("Der Beleg ist kein gültiger Terminzettel aus T2med.") from None
     with zeit("Bon aufbauen (mit Logo und QR)"):
-        return render(ticket, cfg)
+        return render(liste, cfg)
 
 
-def send_cups(payload: bytes, cfg: dict[str, Any], *, copies: int = 1) -> None:
-    """ESC/POS-Daten roh an die Warteschlange des Bondruckers (lp, als Modul-Benutzer)."""
-    queue = str(cfg.get("output", {}).get("queue", ""))
-    if not queue:
+# --- Ausgabe und Programmstart -----------------------------------------------------------------------------------
+
+def an_drucker(daten: bytes, cfg: dict[str, Any], *, exemplare: int = 1) -> None:
+    """Druckdaten roh an die Warteschlange des Bondruckers (lp, als Modulbenutzer).
+
+    Titel des Auftrags ist immer „Terminzettel“: weder Patientenname noch Dateiname gelangen in CUPS.
+    """
+    ziel = str(cfg.get("output", {}).get("queue", ""))
+    if ziel == "":
         raise TicketError("Kein Bondrucker zugeordnet. Bitte unter Praxis → Drucker bei „Wofür welcher Drucker?“ den Bondrucker wählen.")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}", queue) or queue.casefold() == "terminzettel":
-        raise TicketError("Ungültige Zielwarteschlange.")
-    if type(copies) is not int or not 1 <= copies <= 99:
-        raise TicketError("Ungültige Anzahl Druckexemplare.")
-    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "HOME": "/nonexistent"}
-    # Weder Name noch Dateiname des Patienten gehen in die Druckauftrags-Metadaten.
-    args = [LP, "-d", queue, "-t", "Terminzettel", "-n", str(copies), "-o", "raw", "-o", f"job-cancel-after={JOB_TIMEOUT}"]
+    if not _queue_ok(ziel):
+        raise TicketError("Der Name der Druckerwarteschlange ist ungültig.")
+    if type(exemplare) is not int or not 0 < exemplare < 100:
+        raise TicketError("Die Anzahl der Ausdrucke muss zwischen 1 und 99 liegen.")
+    befehl = [LP, "-d", ziel, "-t", "Terminzettel", "-n", str(exemplare), "-o", "raw", "-o", f"job-cancel-after={JOB_TIMEOUT}"]
     try:
-        proc = subprocess.run(args, input=payload, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False, timeout=JOB_TIMEOUT, env=env)
+        lauf = subprocess.run(befehl, input=daten, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False,
+                              timeout=JOB_TIMEOUT, env=dict(UMGEBUNG))
     except (OSError, subprocess.TimeoutExpired):
-        raise TicketError("Der Druckauftrag konnte nicht abgegeben werden. Bitte den Drucker prüfen.") from None
-    if proc.returncode != 0:
+        raise TicketError("Der Auftrag ließ sich nicht an den Bondrucker übergeben. Bitte den Drucker prüfen.") from None
+    if lauf.returncode != 0:
         raise TicketError("Der Bondrucker hat den Druckauftrag abgelehnt. Bitte unter Praxis → Drucker prüfen.")
 
 
+BEISPIEL = "TERMINE\nTestperson\nTerminzeitpunkt   Termintyp\nDo. 17.09.2026, 09:00 Kontrolle\n"
+
+
+def _befehlszeile() -> argparse.ArgumentParser:
+    teile = argparse.ArgumentParser(description="Terminliste aus T2med als Bon auf dem Bondrucker ausgeben")
+    teile.add_argument("input", nargs="?", help="Auftragsdatei (von ippeveprinter)")
+    teile.add_argument("--config", default=DEFAULT_CONFIG, help="Grundeinstellungen (TOML)")
+    teile.add_argument("--version", action="version", version="Terminzettel (Modul von Praxisherz)")
+    art = teile.add_mutually_exclusive_group()
+    art.add_argument("--check", action="store_true", help="Auftrag nur prüfen: nichts drucken, Datei behalten")
+    art.add_argument("--self-test", action="store_true", help="Selbsttest mit erfundenem Beispiel, ohne Druck")
+    return teile
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Einseitiger T2med-Terminbeleg auf 58-mm-Bondrucker")
-    parser.add_argument("input", nargs="?", help="Auftragsdatei vom Druckserver")
-    parser.add_argument("--config", default=DEFAULT_CONFIG)
-    parser.add_argument("--version", action="version", version="Terminzettel (Modul 1.0.0, Programm 1.3.1)")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="Beleg prüfen, ohne Druck oder Datenexport")
-    mode.add_argument("--self-test", action="store_true", help="Selbsttest mit künstlichen Daten, ohne Druck")
-    args = parser.parse_args()
+    args = _befehlszeile().parse_args()
+    nur_pruefen = args.check
     try:
         if args.self_test:
-            ticket = parse_t2med("TERMINE\nTestperson\nTerminzeitpunkt   Termintyp\nDo. 17.09.2026, 09:00 Kontrolle\n")
-            render(ticket, {})
+            render(parse_t2med(BEISPIEL), {})
             print("Selbsttest erfolgreich.")
             return 0
         if not args.input:
-            raise TicketError("Es fehlt eine Eingabedatei.")
-        if args.check:
-            ensure_runtime()
-            with open(args.input, "rb") as fh:
-                data = fh.read(MAX_INPUT + 1)
+            raise TicketError("Bitte eine Auftragsdatei angeben.")
+        if nur_pruefen:
+            kein_speicherabbild()
+            with open(args.input, "rb") as datei:
+                daten = datei.read(MAX_INPUT + 1)
         else:
-            data = read_spool(args.input)
-            job_log(f"Auftrag erhalten: {job_kind(data)}, {len(data)} Bytes")
-        cfg = load_config(args.config)
-        payload = make_payload(data, cfg)
-        if args.check:
+            daten = auftrag_lesen(args.input)
+            job_log(f"Auftrag erhalten: {job_kind(daten)}, {len(daten)} Bytes")
+        einstellungen = load_config(args.config)
+        druckdaten = make_payload(daten, einstellungen)
+        if nur_pruefen:
             print("Belegprüfung erfolgreich.")
-        else:
-            with zeit("Übergabe an den Drucker"):
-                send_cups(payload, cfg)
-            job_log("Bon an die Warteschlange „" + str(cfg.get("output", {}).get("queue", "")) + "“ übergeben")
-            job_log("Zeiten: " + zeiten_text())
+            return 0
+        with zeit("Übergabe an den Drucker"):
+            an_drucker(druckdaten, einstellungen)
+        job_log(f"Bon an die Warteschlange „{einstellungen.get('output', {}).get('queue', '')}“ übergeben")
+        job_log("Zeiten: " + zeiten_text())
         return 0
-    except TicketError as exc:
-        eprint("terminzettel: " + str(exc))
-        if not args.check:
-            job_log("Fehler: " + str(exc) + " (nach " + sekunden(time.monotonic() - _START) + ")")
+    except TicketError as fehler:
+        eprint(f"terminzettel: {fehler}")
+        if not nur_pruefen:
+            job_log(f"Fehler: {fehler} (nach {sekunden(time.monotonic() - _BEGINN)})")
         return 1
     except (Exception, KeyboardInterrupt):
-        # Fremde Fehlertexte können Beleginhalte enthalten. Keine Tracebacks oder Rohmeldungen.
-        eprint("terminzettel: Verarbeitung fehlgeschlagen. Bitte Konfiguration und Drucker prüfen.")
-        if not args.check:
+        # Fremde Fehlertexte könnten Inhalte des Belegs enthalten: keine Rohmeldung, kein Traceback.
+        eprint("terminzettel: Der Terminzettel konnte nicht verarbeitet werden. Bitte Einstellungen und Drucker prüfen.")
+        if not nur_pruefen:
             job_log("Fehler: Verarbeitung fehlgeschlagen")
         return 1
 

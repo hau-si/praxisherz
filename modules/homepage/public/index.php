@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleHomepage\{Anfragen, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
+use KienzleHomepage\{Anfragen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -41,6 +41,9 @@ try {
     Ansicht::$praxisName = $k->praxis()['name'];
     Ansicht::$zeiten = Zeiten::hinweise($k);
     Ansicht::$zeitenDa = Zeiten::paket($k) !== null;
+    Ansicht::$google = Google::verbindung($k) !== null ? (Google::stand($k) ?? ['zeit' => 0, 'ok' => true, 'meldung' => '', 'beitraege' => []]) : null;
+    Ansicht::$googleVerbindung = Google::verbindung($k);
+    Ansicht::$googleWartet = Google::wartet($k);
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
@@ -49,7 +52,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
-        echo json_encode(['hinweise' => array_merge(Homepage::hinweise(hp_basis()), $r['admin'] ? Anfragen::hinweise(hp_basis()) : [])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(['hinweise' => array_merge(Homepage::hinweise(hp_basis()), $r['admin'] ? Anfragen::hinweise(hp_basis()) : [], $r['admin'] ? Google::hinweise($k, hp_basis()) : [])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
@@ -149,9 +152,22 @@ try {
                 case 'anfrage':
                     // Online-Anfrage (Rezept, Überweisung, Sonstiges): Einstellungen speichern und mit dem Schlüssel an die Homepage übertragen.
                     $darf($r['admin']);
-                    Anfragen::speichern($k, !empty($_POST['aktiv']), !empty($_POST['knopf']), is_array($_POST['arten'] ?? null) ? $_POST['arten'] : []);
+                    Anfragen::speichern($k, !empty($_POST['aktiv']), !empty($_POST['knopf']), is_array($_POST['arten'] ?? null) ? $_POST['arten'] : [],
+                        is_string($_POST['termin'] ?? null) ? $_POST['termin'] : '');
                     $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
                     hp_weiter($base . '/einrichtung', $s['ok'] ? 'anfrage' : '', $s['ok'] ? '' : $s['meldung'], '#anfrage');
+                case 'bewertung':
+                    // Knopf „Praxis bewerten“: führt auf die anonyme Bewertung des Moduls Fragebogen.
+                    $darf($r['admin']);
+                    Bewertung::speichern(!empty($_POST['aktiv']), !empty($_POST['knopf']), (string)($_POST['text'] ?? ''));
+                    $s = Homepage::eingerichtet() ? Homepage::uebertragen($k) : ['ok' => true];
+                    hp_weiter($base . '/einrichtung', $s['ok'] ? 'bewertung' : '', $s['ok'] ? '' : $s['meldung'], '#bewertung');
+                case 'google':
+                    // Beiträge im Google-Unternehmensprofil (Entwurf C): Regel speichern und gleich ablegen.
+                    $darf($r['admin']);
+                    Google::speichern($_POST);
+                    Google::abgleich($k);
+                    hp_weiter($base . '/einrichtung', 'google', '', '#google');
                 case 'trennen':
                     $darf($r['admin']);
                     Homepage::trennen();
@@ -173,7 +189,7 @@ try {
     $meldung = Ansicht::meldung($ok, $fehler);
     $inhalt = match ($rel) {
         '/' => Ansicht::start($_GET, $meldung),
-        '/einrichtung' => Ansicht::einrichtung($meldung),
+        '/einrichtung' => Ansicht::einrichtung($meldung, Google::beitraege($k)),
         '/oeffnungszeiten' => Ansicht::oeffnungszeiten($meldung, Oeffnung::woche($k), Oeffnung::fuerHomepage($k), Oeffnung::dienste($k), Oeffnung::notdienst($k)),
     };
     echo $k->rahmen('Homepage', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf(), $rel === '/oeffnungszeiten')]);

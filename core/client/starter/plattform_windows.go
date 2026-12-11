@@ -48,6 +48,15 @@ func versteckt(cmd *exec.Cmd) *exec.Cmd {
 	return cmd
 }
 
+// dateiSchuetzen: nur SYSTEM und Administratoren dürfen die Datei lesen (Vererbung vom Datenordner aus, in dem Benutzer lesen dürfen).
+func dateiSchuetzen(pfad string) error {
+	out, err := versteckt(exec.Command("icacls.exe", pfad, "/inheritance:r", "/grant:r", "*S-1-5-18:F", "*S-1-5-32-544:F")).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("icacls: %s", strings.TrimSpace(strings.ToValidUTF8(string(out), "?")))
+	}
+	return nil
+}
+
 func reg(args ...string) error {
 	out, err := versteckt(exec.Command("reg.exe", args...)).CombinedOutput()
 	if err != nil {
@@ -129,7 +138,7 @@ func (w *windowsPlattform) druckerSkript(liste []Drucker, extra ...string) (stri
 	}
 	args := append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", skript, "-Liste", datei}, extra...)
 	if cfg, err := loadConfig(filepath.Join(w.ordner, "client.json")); err == nil {
-		ip := serverIPv4(cfg.ServerURL)
+		ip := serverIPv4(cfg.ServerAdresse)
 		if ip == "" && len(cfg.ServerIPs) > 0 {
 			ip = cfg.ServerIPs[0] // Servername an diesem PC unbekannt: Adresse aus Praxisherz
 		}
@@ -161,6 +170,13 @@ func (w *windowsPlattform) GDTOrdner() string {
 	if _, err := os.Stat(ordner); err != nil {
 		_ = os.MkdirAll(ordner, 0o775)
 		_ = versteckt(exec.Command("icacls.exe", ordner, "/grant", "*S-1-5-32-545:(OI)(CI)M")).Run()
+	}
+	// Der Agent schreibt hier mit Systemrechten: nie durch eine Verknüpfung hindurch (ein Benutzer könnte den Ordner vorab als
+	// Verweis auf einen fremden Ordner angelegt haben).
+	for _, teil := range []string{`C:\Praxisherz`, ordner} {
+		if info, err := os.Lstat(teil); err != nil || !info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return ""
+		}
 	}
 	return ordner
 }

@@ -76,11 +76,12 @@ final class Homepage {
     /** Nach jeder Änderung: übertragen, wenn eingerichtet; sonst nur vormerken. Liefert den neuen Stand oder null. */
     public static function nachAenderung(\KienzleModul $k): ?array {
         Speicher::setzen('ausstehend', '1');
+        Google::abgleich($k);                 // Beiträge im Google-Profil (nur mit Einstellung unter Einrichtung → Google-Beiträge)
         return self::eingerichtet() ? self::uebertragen($k) : null;
     }
 
     /** Alle Mitteilungen an die Homepage schicken; hält das Ergebnis fest (ohne Schlüssel oder Inhalte). */
-    public static function uebertragen(\KienzleModul $k): array {
+    public static function uebertragen(\KienzleModul $k, bool $nachUpdate = true): array {
         if (!self::eingerichtet()) throw new \InvalidArgumentException('Die Homepage ist noch nicht eingerichtet.');
         try {
             $geheim = $k->entschluesseln(Speicher::wert('schluessel'), 'wordpress');
@@ -90,8 +91,10 @@ final class Homepage {
         $hinweise = array_merge(Mitteilungen::fuerHomepage(), Zeiten::fuerHomepage($k));   // eigene und automatische aus Praxis → Öffnungszeiten
         $zeit = time();
         // Öffnungszeiten-Karte (Kurzcode [praxisherz_oeffnungszeiten]); fehlt sie, bleibt die Karte auf der Homepage leer.
+        // Bewertung (ab Plugin 0.6.0): Link zur anonymen Praxisbewertung aus dem Modul Fragebogen, Knopf und Kurzcode [praxisherz_bewertung].
         // Online-Anfrage (Formular und schwebender Knopf): öffentlicher Schlüssel und Einstellungen; fehlt der Eintrag, ist das Formular aus.
-        $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k), 'anfrage' => Anfragen::fuerHomepage($k)],
+        $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k), 'anfrage' => Anfragen::fuerHomepage($k), 'bewertung' => Bewertung::fuerHomepage(),
+            'signatur' => self::signaturPaar($k)[1]],   // öffentlicher Signaturschlüssel für Plugin-Updates (ab Plugin 0.7.0; das Plugin merkt sich den ersten)
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . self::ROUTE, $koerper, [
             'Content-Type: application/json; charset=utf-8',
@@ -101,7 +104,14 @@ final class Homepage {
         $j = json_decode($antwort, true);
         if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) {
             Speicher::setzen('ausstehend', '0');
-            self::pluginPruefen($k, $j);
+            // Wurde das Plugin eben erneuert, gleich noch einmal übertragen: Die alte Fassung hat neue Einstellungen (z. B. den Link zur
+            // Terminbuchung ab Plugin 0.8.0) beim Speichern verworfen, die neue übernimmt sie.
+            if (self::pluginPruefen($k, $j) && $nachUpdate) {
+                $stand = Speicher::wert('plugin_wp');      // Vermerk „eben erneuert“ bleibt für die Anzeige
+                $zweite = self::uebertragen($k, false);
+                Speicher::setzen('plugin_wp', $stand);
+                return $zweite;
+            }
             return self::festhalten(true, '', count($hinweise));
         }
         return self::festhalten(false, self::fehlerText($code, $j, $fehler, $weiter), 0);
@@ -202,19 +212,60 @@ final class Homepage {
      * Plugin in WordPress aktuell halten (ab Plugin 0.5.0): meldet WordPress eine ältere Version und ist die automatische Aktualisierung dort
      * eingeschaltet, die eigenen Dateien des Plugins schicken (unterschrieben). Ältere Plugins melden keine Version (einmal von Hand ersetzen).
      */
-    public static function pluginPruefen(\KienzleModul $k, array $antwort): void {
+    /** @return bool true = Plugin wurde eben erneuert */
+    public static function pluginPruefen(\KienzleModul $k, array $antwort): bool {
         $wp = is_string($antwort['plugin'] ?? null) && preg_match('/^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/D', $antwort['plugin']) ? $antwort['plugin'] : '';
         $auto = ($antwort['auto'] ?? false) === true;
         $neu = self::pluginVersion();
         $stand = ['zeit' => time(), 'version' => $wp, 'auto' => $auto, 'ok' => true, 'meldung' => ''];
+        $erneuert = false;
         if ($wp !== '' && $auto && version_compare($wp, $neu, '<')) {
-            $dateien = [];
-            foreach (self::PLUGIN_DATEIEN as $f) $dateien[$f] = base64_encode((string)file_get_contents(dirname(__DIR__) . '/wordpress/' . self::PLUGIN . '/' . $f));
-            [$ok, $a, $meldung] = self::rest($k, '/?rest_route=/praxisherz/v1/plugin', ['version' => $neu, 'dateien' => $dateien]);
+            $dateien = $roh = [];
+            foreach (self::PLUGIN_DATEIEN as $f) $roh[$f] = (string)file_get_contents(dirname(__DIR__) . '/wordpress/' . self::PLUGIN . '/' . $f);
+            foreach ($roh as $f => $inhalt) $dateien[$f] = base64_encode($inhalt);
+            // Unterschrift mit dem Signaturschlüssel dieses Praxisservers: Der Übertragungsschlüssel allein (er steht in WordPress) reicht nicht für Programmcode.
+            $signatur = bin2hex(sodium_crypto_sign_detached(self::signaturText($neu, $roh), self::signaturPaar($k)[0]));
+            [$ok, $a, $meldung] = self::rest($k, '/?rest_route=/praxisherz/v1/plugin', ['version' => $neu, 'dateien' => $dateien, 'signatur' => $signatur]);
             $stand = $ok ? ['version' => (string)($a['plugin'] ?? $neu), 'aktualisiert' => time(), 'von' => $wp] + $stand : ['ok' => false, 'meldung' => $meldung] + $stand;
             if (!$ok) error_log('homepage: Plugin-Aktualisierung fehlgeschlagen');
+            $erneuert = $ok;
+        }
+        if (($antwort['signatur'] ?? '') === 'anders') {
+            $stand = ['ok' => false, 'meldung' => 'WordPress kennt einen anderen Signaturschlüssel (Praxisserver neu aufgesetzt?). Bitte in WordPress unter Einstellungen → Praxisherz-Hinweise „Signaturschlüssel neu lernen“ wählen; bis dahin installiert die Homepage keine neuen Versionen des Plugins von selbst.'] + $stand;
         }
         Speicher::setzen('plugin_wp', (string)json_encode($stand, JSON_UNESCAPED_UNICODE));
+        return $erneuert;
+    }
+
+    /**
+     * Signaturschlüssel dieses Praxisservers für Plugin-Updates (Ed25519); entsteht beim ersten Gebrauch von selbst.
+     * Der geheime Teil liegt verschlüsselt (Zweck „plugin-signatur“) im Modul und verlässt den Server nie.
+     * @return array{0:string,1:string} geheimer Schlüssel (roh), öffentlicher Schlüssel (64 Hex-Zeichen)
+     */
+    public static function signaturPaar(\KienzleModul $k): array {
+        $pub = Speicher::wert('signatur_oeffentlich');
+        if (preg_match('/^[0-9a-f]{64}$/D', $pub)) {
+            try {
+                $geheim = (string)base64_decode($k->entschluesseln(Speicher::wert('signatur_geheim'), 'plugin-signatur'), true);
+                if (strlen($geheim) === SODIUM_CRYPTO_SIGN_SECRETKEYBYTES && hash_equals($pub, bin2hex(sodium_crypto_sign_publickey_from_secretkey($geheim)))) return [$geheim, $pub];
+            } catch (\Throwable) {
+                // unlesbar (z. B. Modulschlüssel neu): neues Paar; WordPress meldet dann „anders“
+            }
+        }
+        $paar = sodium_crypto_sign_keypair();
+        $geheim = sodium_crypto_sign_secretkey($paar);
+        $pub = bin2hex(sodium_crypto_sign_publickey($paar));
+        Speicher::setzen('signatur_geheim', $k->verschluesseln(base64_encode($geheim), 'plugin-signatur'));
+        Speicher::setzen('signatur_oeffentlich', $pub);
+        return [$geheim, $pub];
+    }
+
+    /** Text, der unterschrieben wird: Version und Prüfsumme jeder Datei, nach Namen sortiert (gleich praxisherz_hinweise_signatur_text im Plugin; Test). */
+    public static function signaturText(string $version, array $inhalt): string {
+        ksort($inhalt, SORT_STRING);
+        $t = "praxisherz-plugin-v1\n" . $version . "\n";
+        foreach ($inhalt as $name => $roh) $t .= $name . ':' . hash('sha256', (string)$roh) . "\n";
+        return $t;
     }
 
     /** Plugin in WordPress laut letzter Übertragung: ['version', 'auto', 'ok', 'meldung', 'aktualisiert'?] oder null. */

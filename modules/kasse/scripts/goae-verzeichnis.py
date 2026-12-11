@@ -7,7 +7,8 @@ Die GOÄ ist als Verordnung ein amtliches Werk (§ 5 UrhG) und frei nutzbar.
 
 Aufruf:  python3 scripts/goae-verzeichnis.py <pfad/zu/index.md> > public/assets/goae-verzeichnis.json
 
-Ausgabe: {"stand": …, "punktwert": 5.82873, "eintraege": [[nummer, abschnitt, punkte, einfachsatz_cent, rahmen, text, nur_einfach], …]}
+Ausgabe: {"stand": …, "punktwert": 5.82873, "eintraege": [[nummer, abschnitt, punkte, einfachsatz_cent, rahmen, text, nur_einfach, hoechstwert], …]}
+hoechstwert: „H1“ bis „H4“ = fällt unter den Höchstwert dieser Gruppe, „=H1“ … = Höchstwert-Ziffer der Gruppe (3541.H usw.), sonst leer.
 nur_einfach = 1: Zuschlag, nur mit dem einfachen Gebührensatz berechnungsfähig.
 rahmen: standard (2,3/3,5), technical (1,8/2,5: Abschnitt A, E, O) oder lab (1,15/1,3: Abschnitt M und Nr. 437), § 5 GOÄ.
 """
@@ -27,7 +28,9 @@ KORREKTUREN = {('4114', 'Lithium'): '4214'}
 ZEILENBRUCH = {'K1': (' 4. Lebensjahr', '120')}
 # Die DM-Spalte der Quelle (alter Stand) passt hier nicht zur Punktzahl; maßgeblich ist die Punktzahl.
 DM_ABWEICHUNG = {'2518', '2542'}
-NUMMER = re.compile(r'^(?:\d{1,4}[a-z]?|[A-K](?: ?\d)?)$')
+NUMMER = re.compile(r'^(?:\d{1,4}[a-z]?(?:\.H[1-4]?)?|[A-K](?: ?\d)?)$')
+# Höchstwerte im Abschnitt M (Allgemeine Bestimmung 6): Ziffern mit H1 bis H4 und die Höchstwert-Ziffer der Gruppe.
+HOECHSTWERT = {'3541.H': 'H1', '3630.H': 'H2', '3631.H': 'H3', '3633.H': 'H4'}
 # Zuschläge, die nur mit dem einfachen Gebührensatz berechnet werden dürfen (Abschnitt B II, V, VI und C VI, VIII).
 NUR_EINFACH = {'401', '404', '405', '406'} | {str(n) for n in range(440, 450)}
 
@@ -119,8 +122,14 @@ def main(pfad: str) -> None:
         rahmen = 'lab' if teil == 'M' or nummer == '437' else 'technical' if teil in ('E', 'O') or nummer in technisch else 'standard'
         cent = int((int(punkte) * PUNKTWERT).quantize(Decimal(1), rounding=ROUND_HALF_UP))
         einfach = not nummer[0].isdigit() or nummer in NUR_EINFACH
-        eintraege.append([nummer, teil, int(punkte), cent, rahmen, leistung, 1 if einfach else 0])
+        h = re.search(r'\.(H[1-4])$', nummer)
+        hoechst = '=' + HOECHSTWERT[nummer] if nummer in HOECHSTWERT else h.group(1) if h else ''
+        if nummer.endswith('.H') and nummer not in HOECHSTWERT:
+            raise ValueError('Unbekannte Höchstwert-Ziffer: ' + nummer)
+        eintraege.append([nummer, teil, int(punkte), cent, rahmen, leistung, 1 if einfach else 0, hoechst])
     print('ohne Punktzahl:', ' '.join(ohne), file=sys.stderr)
+    if sorted(e[0] for e in eintraege if e[7].startswith('=')) != sorted(HOECHSTWERT):
+        raise ValueError('Höchstwert-Ziffern fehlen')
     if len(eintraege) < 2000:
         raise ValueError(f'Zu wenige Einträge gelesen: {len(eintraege)}')
     json.dump({'quelle': 'GOÄ, Anlage Gebührenverzeichnis (amtlicher Text, gesetze-im-internet.de)',

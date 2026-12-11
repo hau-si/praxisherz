@@ -27,4 +27,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/kienzle/homepage
+ReadWritePaths=/var/lib/kienzle/homepage -/var/spool/kienzle/google/homepage

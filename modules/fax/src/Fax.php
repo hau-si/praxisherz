@@ -57,6 +57,18 @@ final class Fax {
         return strlen($n) >= 6 && strlen($n) <= 20 ? $n : '';
     }
 
+    /** Vorwahlen (hinter 49), die nie angewählt werden: teure Sonderrufnummern und Auskunft. Gleiche Liste im Wählplan fax-out (Telefon). */
+    public const GESPERRT = ['900', '137', '138', '118', '19'];
+
+    /** Darf an diese (normalisierte) Nummer gefaxt werden? Liefert '' oder den Grund in Alltagssprache. */
+    public static function zielGesperrt(string $norm): string {
+        if (!str_starts_with($norm, '49')) {
+            return self::einstellungen()['ausland'] ? '' : 'Faxe ins Ausland sind ausgeschaltet (ein Admin kann sie unter Fax → Einstellungen → Sperren erlauben).';
+        }
+        foreach (self::GESPERRT as $v) if (str_starts_with($norm, '49' . $v)) return 'Sonderrufnummern (0900, 0137, 0138, 019, 118) sind für Faxe gesperrt.';
+        return '';
+    }
+
     /** Lesbar: 49301234567 → 030 1234567, sonst +33 … */
     public static function anzeige(string $n): string {
         if ($n === '') return '';
@@ -89,6 +101,7 @@ final class Fax {
             if ($num === '' && preg_match('/^[\d\s+\/().-]{6,30}$/D', $name)) { $num = $name; $name = ''; }   // Nummer direkt ins Suchfeld getippt
             $norm = self::nummer($num);
             if ($norm === '') throw new \InvalidArgumentException("Empfänger $i: Faxnummer fehlt oder ist ungültig.");
+            if (($grund = self::zielGesperrt($norm)) !== '') throw new \InvalidArgumentException("Empfänger $i: $grund");
             if ($name === '') $name = self::anzeige($norm);
             $out[] = ['name' => self::zeile($name, "Empfänger $i: Name", 80), 'nummer' => $norm, 'merken' => !empty($e['merken']) && $kontakt === 0];
         }
@@ -179,6 +192,8 @@ final class Fax {
      * erst in staging/ und gehen dann atomar nach queue/. Danach werden die Quelldateien gelöscht. Liefert die Anzahl der Aufträge.
      */
     public static function sendenAuswahl(array $schluessel, array $empfaenger, string $aufloesung, bool $ecm, bool $einzeln, string $benutzer): int {
+        // Zielsperre an der einen Stelle, durch die jeder Auftrag geht (auch „erneut senden“ und Drucker mit fester Nummer).
+        foreach ($empfaenger as $e) if (($grund = self::zielGesperrt((string)($e['nummer'] ?? ''))) !== '') throw new \InvalidArgumentException($grund);
         if (!self::austauschBereit()) throw new \RuntimeException('Das Modul Telefon fehlt oder ist noch nicht verbunden (Einrichtung → Module).');
         $schluessel = array_values(array_unique(array_filter(array_map('strval', $schluessel), fn($x) => $x !== '')));
         if (!$schluessel) throw new \InvalidArgumentException('Bitte mindestens ein Dokument auswählen.');
@@ -464,7 +479,11 @@ final class Fax {
         @unlink($f);
         $an = self::einstellungen()['mail_eingang'];
         if (!$an) return 0;
-        if (!$k->nachrichtenBereit()['mail']) { error_log('fax: Benachrichtigung bei Faxeingang eingestellt, aber E-Mail ist in der Basis nicht eingerichtet.'); return 0; }
+        if (!$k->nachrichtenBereit()['mail']) {
+            error_log('fax: Benachrichtigung bei Faxeingang eingestellt, aber E-Mail ist in der Basis nicht eingerichtet.');
+            self::meldenMerken($k, '', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
+            return 0;
+        }
         $seiten = 0;
         foreach ($namen as $n) {
             $j = is_string($n) && self::dateiname($n . '.json') ? json_decode((string)@file_get_contents(self::ordner('eingang') . '/' . $n . '.json'), true) : null;
@@ -476,12 +495,23 @@ final class Fax {
             . "Öffnen: Praxisherz → Fax → Eingang.\n\nDiese Nachricht enthält aus Datenschutzgründen weder Absender noch Inhalt.\n"
             . ($praxis !== '' ? "\n$praxis\n" : '');
         try {
-            $k->mailSenden($an, $anzahl === 1 ? 'Neues Fax eingegangen' : "$anzahl neue Faxe eingegangen", $text);
+            self::meldenMerken($k, $k->mailSenden($an, $anzahl === 1 ? 'Neues Fax eingegangen' : "$anzahl neue Faxe eingegangen", $text));
         } catch (\Throwable $e) {
             error_log('fax: Benachrichtigung nicht abgelegt: ' . $e->getMessage());
+            self::meldenMerken($k, '', $e->getMessage());
             return 0;
         }
         return $anzahl;
+    }
+
+    /** Letzte E-Mail bei Faxeingang merken (nur Auftrag oder Fehler, keine Adressen), damit die Einstellungen zeigen, ob sie rausging. */
+    private static function meldenMerken(\KienzleModul $k, string $job, string $fehler = ''): void {
+        if (method_exists($k, 'nachrichtMerken')) $k->nachrichtMerken(self::$data . '/melden-letzte.json', $job, $fehler);
+    }
+
+    /** Stand der letzten E-Mail bei Faxeingang: ['stand' => gesendet|wartet|fehler|unbekannt, 'meldung', 'zeit'] oder null. */
+    public static function meldenStand(\KienzleModul $k): ?array {
+        return method_exists($k, 'nachrichtGemerkt') ? $k->nachrichtGemerkt(self::$data . '/melden-letzte.json') : null;
     }
 
     /** Texterkennung empfangener Faxe ein/aus (mit Drehen falsch herum empfangener Seiten); aus löscht die erkannten Texte. */
@@ -579,23 +609,29 @@ final class Fax {
     }
 
     // ---- Eingang -------------------------------------------------------------------------------------------------
-    /** Empfangene Faxe, neueste zuerst. $ort: „eingang“ oder „papierkorb“ (gelöschte Faxe, PAPIERKORB_TAGE lang wiederherstellbar). */
+    /**
+     * Empfangene Faxe, neueste zuerst. $ort: „eingang“, „archiv“ (archivierte Faxe; liegen im selben Ordner, nur markiert) oder
+     * „papierkorb“ (gelöschte Faxe, PAPIERKORB_TAGE lang wiederherstellbar).
+     */
     public static function eingang(string $ort = 'eingang'): array {
         $dir = self::ordner($ort === 'papierkorb' ? 'eingang-papierkorb' : 'eingang');
         $gelesen = self::gelesen();
+        $archiv = $ort === 'papierkorb' ? [] : self::archiv();
         $namen = [];
         foreach (self::kontakte() as $k) $namen[$k['nummer']] = $k['name'];
         $out = [];
         foreach (glob($dir . '/*.json') ?: [] as $f) {
             $b = basename($f, '.json');
             if (!preg_match('/^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$/D', $b) || !is_file("$dir/$b.pdf")) continue;
+            if ($ort !== 'papierkorb' && isset($archiv[$b]) !== ($ort === 'archiv')) continue;
             $m = json_decode((string)@file_get_contents($f), true);
             if (!is_array($m)) continue;
             $abs = (string)($m['absender'] ?? '');
             $norm = self::nummer($abs);
             $out[] = ['name' => $b, 'zeit' => strtotime((string)($m['empfangen'] ?? '')) ?: (int)filemtime($f), 'absender' => $abs,
                 'kontakt' => $namen[$norm] ?? ($namen[$abs] ?? ''), 'seiten' => $m['seiten'] ?? null, 'status' => (string)($m['status'] ?? ''),
-                'gelesen' => isset($gelesen[$b]), 'erkannt' => is_file("$dir/$b.txt"), 'geloescht' => $ort === 'papierkorb' ? (int)filemtime($f) : 0];
+                'gelesen' => isset($gelesen[$b]), 'erkannt' => is_file("$dir/$b.txt"), 'geloescht' => $ort === 'papierkorb' ? (int)filemtime($f) : 0,
+                'archiviert' => (int)($archiv[$b] ?? 0)];
         }
         usort($out, fn($a, $b) => $b['zeit'] <=> $a['zeit']);
         return $out;
@@ -617,7 +653,34 @@ final class Fax {
         if (!preg_match('/^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$/D', $name)) throw new \InvalidArgumentException('Fax ungültig.');
         // Nicht endgültig: Das Fax wandert in den Papierkorb und lässt sich PAPIERKORB_TAGE lang wiederherstellen (Wunsch des Nutzers).
         self::eingangVerschieben($name, self::ordner('eingang'), self::ordner('eingang-papierkorb'));
+        self::archivMerken($name, false);   // wiederhergestellt liegt es wieder im Eingang
     }
+
+    // ---- Archiv: erledigte Faxe aus dem Eingang (von Hand oder automatisch, wenn das Fax aus dem Exportordner verschwunden ist) ------
+    private static function archiv(): array {
+        $d = json_decode((string)@file_get_contents(self::$data . '/archiv.json'), true);
+        return is_array($d) ? array_filter($d, 'is_int') : [];
+    }
+
+    private static function archivMerken(string $name, bool $an): void {
+        $a = self::archiv();
+        if ($an === isset($a[$name])) return;
+        if ($an) $a[$name] = time(); else unset($a[$name]);
+        // Einträge zu gelöschten Faxen entfernen (Aufbewahrungsfrist, Papierkorb)
+        $a = array_filter($a, fn($z, $n) => is_file(self::ordner('eingang') . '/' . $n . '.pdf'), ARRAY_FILTER_USE_BOTH);
+        file_put_contents(self::$data . '/archiv.json', (string)json_encode($a));
+        @chmod(self::$data . '/archiv.json', 0600);
+    }
+
+    /** Fax archivieren (zugleich als gelesen markieren) bzw. zurück in den Eingang legen. */
+    public static function archivieren(string $name, bool $an = true): void {
+        if (!preg_match('/^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$/D', $name)) throw new \InvalidArgumentException('Fax ungültig.');
+        if (!is_file(self::ordner('eingang') . "/$name.pdf")) throw new \InvalidArgumentException('Dieses Fax gibt es nicht mehr.');
+        if ($an) self::alsGelesen($name);
+        self::archivMerken($name, $an);
+    }
+
+    public static function archivAnzahl(): int { return count(self::eingang('archiv')); }
 
     public const PAPIERKORB_TAGE = 7;
 
@@ -654,8 +717,13 @@ final class Fax {
      * Was ansteht, für Seitenleiste und Startseite der Basis: ungelesene Faxe (Recht „eingang“) und nicht gesendete Faxe (Recht „senden“).
      * Nur Zahlen, keine Absender oder Empfänger. @return list<array{titel:string,text:string,marke:string,stufe:string,zahl:int,link:string}>
      */
-    public static function hinweise(array $rechte, string $base): array {
+    public static function hinweise(array $rechte, string $base, ?\KienzleModul $k = null): array {
         $out = [];
+        // Ging die letzte E-Mail bei Faxeingang nicht raus (z. B. Google-Anmeldung abgelaufen), sieht es der Admin rot – sonst bliebe es unbemerkt.
+        $m = !empty($rechte['admin']) && $k && self::einstellungen()['mail_eingang'] ? self::meldenStand($k) : null;
+        if ($m && $m['stand'] === 'fehler' && $m['zeit'] > time() - 7 * 86400) {
+            $out[] = ['titel' => 'E-Mail bei Faxeingang nicht verschickt', 'text' => mb_substr($m['meldung'], 0, 160), 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen'];
+        }
         $neu = !empty($rechte['eingang']) ? self::ungelesen() : 0;
         if ($neu > 0) $out[] = ['titel' => $neu === 1 ? '1 neues Fax' : $neu . ' neue Faxe', 'text' => 'Im Eingang, noch nicht gelesen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $neu, 'ton' => true, 'link' => $base . '/eingang'];
         $fehler = !empty($rechte['senden']) ? count(self::berichte('fehler')) : 0;
@@ -740,10 +808,18 @@ final class Fax {
         $ex = is_array($d['export'] ?? null) ? $d['export'] : [];
         $la = is_array($d['lausch'] ?? null) ? $d['lausch'] : [];
         return ['eingang_tage' => $tage('eingang_tage', 90), 'protokoll_tage' => $tage('protokoll_tage', 90), 'drucker_tage' => $tage('drucker_tage', 14),
-            'export' => ['ziel' => (string)($ex['ziel'] ?? ''), 'ordner' => (string)($ex['ordner'] ?? 'Fax-Eingang'), 'jahresordner' => (bool)($ex['jahresordner'] ?? true)],
+            'export' => ['ziel' => (string)($ex['ziel'] ?? ''), 'ordner' => (string)($ex['ordner'] ?? 'Fax-Eingang'), 'jahresordner' => (bool)($ex['jahresordner'] ?? true),
+                'archivieren' => (bool)($ex['archivieren'] ?? true)],
             'lausch' => ['ziel' => (string)($la['ziel'] ?? ''), 'ordner' => (string)($la['ordner'] ?? 'Fax-Ausgang')],
             'mail_eingang' => array_values(array_filter((array)($d['mail_eingang'] ?? []), fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL))),
-            'ocr' => (bool)($d['ocr'] ?? true), 'drehen' => (bool)($d['drehen'] ?? true)];
+            'ocr' => (bool)($d['ocr'] ?? true), 'drehen' => (bool)($d['drehen'] ?? true), 'ausland' => (bool)($d['ausland'] ?? false)];
+    }
+
+    /** Faxe ins Ausland erlauben (Vorgabe: gesperrt). Sonderrufnummern bleiben immer gesperrt. */
+    public static function sperrenSpeichern(bool $ausland): void {
+        $d = self::roh();
+        $d['ausland'] = $ausland;
+        self::rohSchreiben($d);
     }
 
     public static function aufbewahrungSpeichern(array $p): void {
@@ -860,7 +936,8 @@ final class Fax {
         $d = self::roh();
         $ziel = (string)($p['export_ziel'] ?? '');
         if ($ziel !== '' && !isset($ziele[$ziel])) throw new \InvalidArgumentException('Export: unbekanntes Ziel.');
-        $d['export'] = ['ziel' => $ziel, 'ordner' => self::ordnerName((string)($p['export_ordner'] ?? ''), 'Exportordner') ?: 'Fax-Eingang', 'jahresordner' => !empty($p['export_jahresordner'])];
+        $d['export'] = ['ziel' => $ziel, 'ordner' => self::ordnerName((string)($p['export_ordner'] ?? ''), 'Exportordner') ?: 'Fax-Eingang', 'jahresordner' => !empty($p['export_jahresordner']),
+            'archivieren' => !empty($p['export_archivieren'])];
         $lziel = (string)($p['lausch_ziel'] ?? '');
         if ($lziel !== '' && !isset($ziele[$lziel])) throw new \InvalidArgumentException('Lauschordner: unbekanntes Ziel.');
         $lordner = self::ordnerName((string)($p['lausch_ordner'] ?? ''), 'Lauschordner') ?: 'Fax-Ausgang';
@@ -872,9 +949,26 @@ final class Fax {
         $k->lauschen($lziel === '' ? null : $lziel, $lordner, self::ENDUNGEN);
     }
 
+    /**
+     * Exportierte Faxe: Name → {z: Zeit des Exports, ziel, ordner (wirklicher Ordner, mit Jahr/Monat), datei, job (Auftrag an die Basis),
+     * g: Ablage auf dem NAS bestätigt, gz: seit wann}. Einträge älterer Fassungen (nur die Zeit) werden nie abgeglichen.
+     */
     private static function exportiert(): array {
         $d = json_decode((string)@file_get_contents(self::$data . '/exportiert.json'), true);
-        return is_array($d) ? $d : [];
+        $out = [];
+        foreach (is_array($d) ? $d : [] as $n => $x) {
+            if (!is_string($n)) continue;
+            $out[$n] = is_array($x) ? ['z' => (int)($x['z'] ?? 0), 'ziel' => (string)($x['ziel'] ?? ''), 'ordner' => (string)($x['ordner'] ?? ''), 'datei' => (string)($x['datei'] ?? ''),
+                'job' => (string)($x['job'] ?? ''), 'g' => (int)($x['g'] ?? 0), 'gz' => (int)($x['gz'] ?? 0)]
+                : ['z' => (int)$x, 'ziel' => '', 'ordner' => '', 'datei' => '', 'job' => '', 'g' => 0, 'gz' => 0];
+        }
+        return $out;
+    }
+
+    private static function exportiertSchreiben(array $schon): void {
+        $schon = array_filter($schon, fn($x, $name) => is_file(self::ordner('eingang') . '/' . $name . '.pdf') || $x['z'] > time() - 30 * 86400, ARRAY_FILTER_USE_BOTH);
+        file_put_contents(self::$data . '/exportiert.json', (string)json_encode($schon, JSON_UNESCAPED_UNICODE));
+        @chmod(self::$data . '/exportiert.json', 0600);
     }
 
     /** Höchstens so lange wartet die Ablage auf dem NAS auf die Texterkennung (danach legt sie das Fax ohne ab). */
@@ -887,7 +981,10 @@ final class Fax {
         $schon = self::exportiert();
         $n = 0;
         $warten = self::einstellungen()['ocr'] && is_executable('/usr/bin/tesseract');
-        foreach (array_reverse(self::eingang()) as $f) {
+        // Auch archivierte Faxe (von Hand archiviert, bevor die Texterkennung fertig war), sonst kämen sie nie auf das NAS.
+        $alle = [...self::eingang(), ...self::eingang('archiv')];
+        usort($alle, fn($a, $b) => $a['zeit'] <=> $b['zeit']);
+        foreach ($alle as $f) {
             if (isset($schon[$f['name']])) continue;
             // Erst ablegen, wenn die Texterkennung fertig ist (Seiten gedreht, Textebene eingefügt): Ein Programm, das den Ordner abholt,
             // soll nie die unfertige Fassung bekommen. Nur wenn die Erkennung hängt, nach EXPORT_WARTEN trotzdem (mit Eintrag im Protokoll).
@@ -900,19 +997,100 @@ final class Fax {
             $von = self::dateiTitel($f['kontakt'] !== '' ? $f['kontakt'] : ($f['absender'] !== '' ? self::nummer($f['absender']) ?: $f['absender'] : 'unbekannt'));
             $name = date('Y-m-d_H-i', $f['zeit']) . '_' . $von . '_' . ($f['seiten'] !== null && $f['seiten'] !== '' ? (int)$f['seiten'] . 'S_' : '') . substr(preg_replace('/\D/', '', $f['name']), -6) . '.pdf';
             try {
-                $k->ablegen($e['ziel'], $pdf, $name, $e['ordner'] . ($e['jahresordner'] ? '/{jahr}/{monat}' : ''), (new \DateTimeImmutable())->setTimestamp($f['zeit']));
-                $schon[$f['name']] = time();
+                $datum = (new \DateTimeImmutable())->setTimestamp($f['zeit']);
+                $job = (string)$k->ablegen($e['ziel'], $pdf, $name, $e['ordner'] . ($e['jahresordner'] ? '/{jahr}/{monat}' : ''), $datum);
+                $schon[$f['name']] = ['z' => time(), 'ziel' => $e['ziel'], 'ordner' => $e['ordner'] . ($e['jahresordner'] ? '/' . $datum->format('Y/m') : ''),
+                    'datei' => $name, 'job' => $job, 'g' => 0, 'gz' => 0];
                 $n++;
             } catch (\Throwable $ex) {
                 error_log('fax: Export: ' . $ex->getMessage());
                 break;
             }
         }
-        if ($n > 0) {
-            $schon = array_filter($schon, fn($z, $name) => is_file(self::ordner('eingang') . '/' . $name . '.pdf') || $z > time() - 30 * 86400, ARRAY_FILTER_USE_BOTH);
-            file_put_contents(self::$data . '/exportiert.json', (string)json_encode($schon));
-            @chmod(self::$data . '/exportiert.json', 0600);
+        if ($n > 0) self::exportiertSchreiben($schon);
+        return $n;
+    }
+
+    /** So oft fragt der Abgleich die Exportordner auf dem NAS ab (Sekunden). */
+    public const ABGLEICH_ABSTAND = 120;
+    /** Nur Faxe abgleichen, die höchstens so viele Tage zuvor exportiert wurden. */
+    public const ABGLEICH_TAGE = 60;
+    /** Höchstens so viele Ordner je Abgleich. */
+    public const ABGLEICH_ORDNER = 5;
+    /**
+     * Verschwindet der Ablageauftrag innerhalb dieser Frist aus dem Ausgang, hat die Basis das Fax abgelegt (aufgeben würde sie erst nach
+     * 48 stündlichen Versuchen; dann liegt der Auftrag im Ordner „fehlgeschlagen“, den das Modul nicht lesen kann).
+     */
+    public const ABLAGE_FRIST = 40 * 3600;
+
+    /**
+     * Exportierte Faxe, die aus dem Exportordner auf dem NAS verschwunden sind (z. B. von T2med eingelesen und dort gelöscht), als gelesen
+     * archivieren (Einstellung „archivieren“, Vorgabe an). Vorsichtig: archiviert wird nur, wenn die Ablage bestätigt ist (Auftrag erledigt
+     * oder Datei schon einmal im Ordner gesehen) und eine danach gestellte, vollständige Ordnerliste die Datei nicht mehr enthält. Scheitert
+     * die Verbindung oder fehlt der Ordner, passiert nichts. Liefert die Zahl der archivierten Faxe.
+     */
+    public static function abgleichen(\KienzleModul $k, ?int $jetzt = null): int {
+        $jetzt ??= time();
+        $e = self::einstellungen()['export'];
+        if (!$e['archivieren'] || $e['ziel'] === '' || !method_exists($k, 'auflisten') || !$k->holenMoeglich()) return 0;
+        $schon = self::exportiert();
+        $archiv = self::archiv();
+        $ausgang = (string)(((array)$k->verbindung('ablage'))['ausgang'] ?? '');
+        $st = json_decode((string)@file_get_contents(self::$data . '/abgleich.json'), true);
+        $st = ['anfragen' => is_array($st['anfragen'] ?? null) ? $st['anfragen'] : [], 'zuletzt' => (int)($st['zuletzt'] ?? 0)];
+        $geaendert = false;
+        $n = 0;
+        // 1. Ablage bestätigt: Der Auftrag ist aus dem Ausgang der Basis verschwunden, bevor sie aufgeben konnte.
+        foreach ($schon as $name => $x) {
+            if ($x['g'] || $x['job'] === '' || $ausgang === '' || is_file("$ausgang/{$x['job']}.json")) continue;
+            $schon[$name] = $jetzt - $x['z'] < self::ABLAGE_FRIST ? ['g' => 1, 'gz' => $jetzt, 'job' => ''] + $x : ['job' => ''] + $x;
+            $geaendert = true;
         }
+        // 2. Ergebnisse der Ordnerlisten
+        foreach ($st['anfragen'] as $job => $a) {
+            $r = is_string($job) && is_array($a) ? $k->aufgelistet($job) : ['ok' => false];
+            if ($r === null) {
+                if ($jetzt - (int)($a['zeit'] ?? 0) < 900) continue;   // noch nicht bearbeitet; nach 15 Minuten aufgeben
+                $r = ['ok' => false];
+            }
+            if (is_string($job)) $k->geholtLoeschen($job);
+            unset($st['anfragen'][$job]);
+            if (!$r['ok']) continue;
+            $da = array_flip($r['namen']);
+            foreach ($schon as $name => $x) {
+                if ($x['ziel'] !== ($a['ziel'] ?? null) || $x['ordner'] !== ($a['ordner'] ?? null) || $x['datei'] === '' || isset($archiv[$name])) continue;
+                if (isset($da[$x['datei']])) {
+                    if (!$x['g']) { $schon[$name] = ['g' => 1, 'gz' => (int)$a['zeit']] + $x; $geaendert = true; }
+                    continue;
+                }
+                // Fehlt: nur archivieren, wenn die Ablage vor der Anfrage bestätigt war und die Liste vollständig ist.
+                if (!$x['g'] || $x['gz'] > (int)$a['zeit'] || empty($r['vollstaendig'])) continue;
+                if (!is_file(self::ordner('eingang') . "/$name.pdf")) continue;
+                self::archivieren($name);
+                $archiv[$name] = $jetzt;
+                $n++;
+            }
+        }
+        // 3. Neue Ordnerlisten anfragen (je Ordner eine; nur Ordner mit noch nicht archivierten Faxen im Eingang)
+        if (!$st['anfragen'] && $jetzt - $st['zuletzt'] >= self::ABGLEICH_ABSTAND) {
+            $ordner = [];
+            foreach ($schon as $name => $x) {
+                if ($x['datei'] === '' || isset($archiv[$name]) || $x['z'] < $jetzt - self::ABGLEICH_TAGE * 86400 || !is_file(self::ordner('eingang') . "/$name.pdf")) continue;
+                $ordner[$x['ziel'] . "\n" . $x['ordner']] = [$x['ziel'], $x['ordner']];
+            }
+            foreach (array_slice(array_values($ordner), 0, self::ABGLEICH_ORDNER) as [$ziel, $o]) {
+                try {
+                    $st['anfragen'][$k->auflisten($ziel, $o)] = ['ziel' => $ziel, 'ordner' => $o, 'zeit' => $jetzt];
+                } catch (\Throwable $ex) {
+                    error_log('fax: Abgleich: ' . $ex->getMessage());
+                    break;
+                }
+            }
+            $st['zuletzt'] = $jetzt;
+        }
+        file_put_contents(self::$data . '/abgleich.json', (string)json_encode($st, JSON_UNESCAPED_UNICODE));
+        @chmod(self::$data . '/abgleich.json', 0600);
+        if ($geaendert) self::exportiertSchreiben($schon);
         return $n;
     }
 
@@ -1220,7 +1398,7 @@ final class Fax {
         $start = time();
         $n = 0;
         try {
-            foreach (self::eingang() as $f) {
+            foreach ([...self::eingang(), ...self::eingang('archiv')] as $f) {
                 if ($n >= $max || time() - $start > $sekunden) break;
                 $ziel = self::textPfad($f['name']);
                 if (is_file($ziel)) continue;
@@ -1292,6 +1470,7 @@ final class Fax {
             $r = ['abgeholt' => self::abholen(), 'sofort' => self::sofortSenden(), 'lausch' => 0, 'export' => 0];
             if ($k) {
                 try { $r['lausch'] = self::lauschHolen($k); $r['export'] = self::exportieren($k); } catch (\Throwable $e) { error_log('fax: ' . $e->getMessage()); }
+                try { $r['archiviert'] = self::abgleichen($k); } catch (\Throwable $e) { error_log('fax: Abgleich: ' . $e->getMessage()); }
                 $r['gemeldet'] = self::eingangMelden($k);
             }
             $r['aufgeraeumt'] = self::aufraeumen();

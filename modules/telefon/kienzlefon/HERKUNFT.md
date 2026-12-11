@@ -1,7 +1,7 @@
 # Kienzlefon im Modul Telefon
 
 Unveränderte Übernahme von [thomaskien/kienzlefon](https://github.com/thomaskien/kienzlefon) 2.7 (Commit `af33f2f`, 26.11.2026),
-Urheber Thomas Kienzle, MIT-Lizenz (`LICENSE`, `THIRD_PARTY_NOTICES.md`). Thomas entwickelt hier weiter.
+Urheber Thomas Kienzle, MIT-Lizenz (`LICENSE`, `THIRD_PARTY_NOTICES.md`). Seit dem 08.12.2026 wird nichts mehr aus seinem Repository nachgezogen; die Hinweise zu Urheber und Lizenz bleiben.
 
 **Übernommen:** Python-Paket `kienzlefon/`, Tests, Dokumentation, Konfigurationsvorlage, Skripte für Kokoro und Google-TTS,
 die alte Weboberfläche `webinterface/` (nur als Vorlage für die Seiten des Moduls).

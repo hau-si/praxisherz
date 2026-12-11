@@ -5,7 +5,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-use Kienzle\Core\{Feiertage, Groups, Problem, Zeiten};
+use Kienzle\Core\{Connections, Feiertage, Groups, Problem, Zeiten};
 
 function test_feiertage(): void {
     check(Feiertage::ostern(2026) === '2026-04-05' && Feiertage::ostern(2027) === '2027-03-28' && Feiertage::ostern(2030) === '2030-04-21', 'Ostern falsch');
@@ -45,6 +45,13 @@ function test_eingaben_und_texte(): void {
     $e = $z->ereignis($id);
     check(count($z->ereignisse()) === 1 && count($e['vertretung']) === 2 && $e['vertretung'][1]['praxen'] === [$b], 'Vertretung je Zeitraum');
     problem(fn() => $z->ereignisSpeichern(['art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2026-12-20']), 422, 'Bis vor Von');
+    // Praxisurlaub für alle Mitarbeiter (Modul Personal): nur Art „Urlaub“, nur ganztags; steht als „personal“ im Paket
+    check($e['personal'] === false && $z->paket()['ereignisse'][0]['personal'] === false, 'ohne Haken kein Urlaub bei den Mitarbeitern');
+    $z->ereignisSpeichern(['id' => $id, 'art' => 'urlaub', 'titel' => 'Weihnachtsurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'homepage' => '1', 'telefon' => '1', 'personal' => '1',
+        'v_von' => ['2026-12-23', '2027-01-02'], 'v_bis' => ['2026-12-31', '2027-01-03'], 'v_praxis' => [$a, $b]]);
+    check($z->ereignis($id)['personal'] === true && $z->paket()['ereignisse'][0]['personal'] === true, 'Haken „Urlaub bei allen Mitarbeitern“ gespeichert und im Paket');
+    problem(fn() => $z->ereignisSpeichern(['art' => 'fortbildung', 'von' => '2026-12-28', 'personal' => '1']), 422, 'Urlaub für alle nur bei Art Urlaub');
+    problem(fn() => $z->ereignisSpeichern(['art' => 'urlaub', 'von' => '2026-12-28', 'stunden' => '14-18', 'personal' => '1']), 422, 'Urlaub für alle nur ganztags');
     problem(fn() => $z->ereignisSpeichern(['art' => 'urlaub', 'von' => '2026-12-23', 'v_von' => ['2026-12-01'], 'v_bis' => [''], 'v_praxis' => [$a]]), 422, 'Vertretung außerhalb');
     problem(fn() => $z->ereignisSpeichern(['art' => 'sonder', 'von' => '2026-12-31']), 422, 'Sonderöffnung ohne Zeiten');
     problem(fn() => $z->ereignisSpeichern(['art' => 'urlaub', 'von' => '31.02.2026']), 422, 'ungültiges Datum');
@@ -66,6 +73,11 @@ function test_eingaben_und_texte(): void {
     check(in_array('f-rosenmontag-2027', $ids, true) && !in_array('f-neujahr-2027', $ids, true), 'Feiertage im Paket nach Auswahl');
     check(!in_array('f-weihnachten-1-2026', $ids, true) && !in_array('f-heiligabend-2026', $ids, true), 'Feiertag im Urlaub doppelt');
     check(in_array('f-weihnachten-1-2028', $ids, true), 'Feiertage der nächsten Jahre fehlen');
+    // Vollständige Feiertagsliste (für Urlaubstage im Modul Personal): auch vergangene und solche im Praxisurlaub, abgewählte nicht
+    $ft = array_column($p['feiertage']['tage'], 'name', 'datum');
+    $jahr0 = (int)substr(Zeiten::heute(), 0, 4);
+    check($p['feiertage']['von'] === ($jahr0 - 1) . '-01-01' && $p['feiertage']['bis'] === ($jahr0 + 2) . '-12-31' && isset($ft[$jahr0 . '-12-25'], $ft[($jahr0 - 1) . '-12-25'], $ft[$jahr0 . '-12-24'])
+        && !isset($ft[$jahr0 . '-01-01']) && !isset($ft[($jahr0 + 1) . '-01-01']) && array_keys($ft) === array_unique(array_keys($ft)), 'Feiertagsliste im Paket: ' . json_encode(array_slice($ft, 0, 4)));
     $u = $p['ereignisse'][array_search($id, $ids, true)];
     check($u['vertretung'][0]['praxen'][0]['name'] === 'Praxis Dr. med. Erika Beispiel' && !isset($u['vertretung'][0]['praxen'][0]['id']) && $u['homepage'] && $u['ansage'] !== '', 'Vertretung im Paket');
     check(strlen(json_encode($p, JSON_UNESCAPED_UNICODE)) < 60000, 'Paket zu groß');
@@ -100,10 +112,24 @@ function test_seite_und_recht(): void {
     $pid = (new Zeiten($env->db))->praxen()[0]['id'];
     $r = $m->post('/verwaltung/zeiten', ['aktion' => 'ereignis', 'art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'titel' => 'Weihnachtsurlaub', 'homepage' => '1', 'telefon' => '1',
         'v_von' => ['', ''], 'v_bis' => ['', ''], 'v_praxis' => [$pid, '']]);
-    check($r->status === 303 && str_starts_with((string)$r->header('Location'), '/verwaltung/zeiten?e='), 'Schließung speichern');
+    // Nach dem Speichern schließt das Formular: leeres Formular für den nächsten Eintrag, Kalender im Monat des Eintrags.
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/zeiten?neu=1&monat=2026-12', 'Schließung speichern: ' . $r->header('Location'));
     req_v($env);
     $p = $m->follow();
-    check(str_contains($p->body, 'So hört es der Anrufer') && str_contains($p->body, 'In dieser Zeit vertritt uns Praxis Dr. med. Erika Beispiel') && str_contains($p->body, 'class="t u'), 'Seite nach dem Speichern');
+    check(str_contains($p->body, 'Neue Schließung') && !str_contains($p->body, 'name="id"') && str_contains($p->body, 'class="t u') && str_contains($p->body, 'Gespeichert.'), 'Seite nach dem Speichern');
+    $eid = (new Zeiten($env->db))->ereignisse()[0]['id'];
+    $p = $m->get('/verwaltung/zeiten?e=' . $eid);
+    check(str_contains($p->body, 'So hört es der Anrufer') && str_contains($p->body, 'In dieser Zeit vertritt uns Praxis Dr. med. Erika Beispiel') && str_contains($p->body, 'data-zt-ansage'), 'Eintrag öffnen');
+    // Vorschau beim Tippen: rechnet aus der Eingabe, speichert nichts
+    $vs = $m->post('/verwaltung/zeiten', ['aktion' => 'vorschau', 'art' => 'urlaub', 'von' => '2027-02-01', 'bis' => '2027-02-05', 'titel' => '', 'telefon' => '1',
+        'v_von' => [''], 'v_bis' => [''], 'v_praxis' => [$pid]]);
+    $j = json_decode($vs->body, true);
+    check($vs->status === 200 && $j['ok'] === true && str_contains($j['ansage'], 'vertritt uns Praxis Dr. med. Erika Beispiel') && str_contains($j['satz'], '01.02. bis 05.02.')
+        && count((new Zeiten($env->db))->ereignisse()) === 1, 'Vorschau: ' . $vs->body);
+    $vf = json_decode($m->post('/verwaltung/zeiten', ['aktion' => 'vorschau', 'art' => 'urlaub', 'von' => '2027-02-05', 'bis' => '2027-02-01'])->body, true);
+    check($vf['ok'] === false && str_contains($vf['fehler'], 'liegt vor'), 'Vorschau mit Fehler');
+    $neuSeite = $m->get('/verwaltung/zeiten?neu=1')->body;
+    check(str_contains($neuSeite, 'data-zt-vorschau') && str_contains($neuSeite, 'So hört es der Anrufer'), 'Vorschau auch bei neuem Eintrag');
     $f = $m->post('/verwaltung/zeiten', ['aktion' => 'ereignis', 'art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2026-12-01', 'titel' => '<b>x']);
     check($f->status === 422 && str_contains($f->body, 'liegt vor') && str_contains($f->body, '&lt;b&gt;x'), 'Fehler mit Eingabe zurück');
     $w = $m->post('/verwaltung/zeiten', ['aktion' => 'woche', 'sprech' => ['08:00-12:00', '08-12', '', '', '', '', ''], 'telefon' => array_fill(0, 7, '')]);
@@ -115,6 +141,13 @@ function test_seite_und_recht(): void {
     $fs = $m->get('/verwaltung/zeiten?ansicht=feiertage&jahr=2027')->body;
     check(str_contains($fs, 'Mariä Himmelfahrt') && str_contains($fs, 'nur in Teilen des Landes') && str_contains($fs, 'name="haken[]" value="neujahr" checked'), 'Feiertagsliste Bayern');
     check(str_contains($m->get('/verwaltung/zeiten?ansicht=praxen')->body, 'Praxis Dr. med. Erika Beispiel'), 'Praxenliste');
+    $ein = $m->get('/verwaltung/zeiten?ansicht=dienst')->body;
+    check(str_contains($ein, '>Einstellungen</a>') && str_contains($ein, 'nav class="zt-unter"') && str_contains($ein, 'class="on" href="/verwaltung/zeiten?ansicht=dienst"')
+        && str_contains($ein, 'href="/verwaltung/zeiten?ansicht=praxen"') && !str_contains($ein, 'mit-icon" href="/verwaltung/zeiten?ansicht=praxen"'), 'Reiter Einstellungen mit Unterreitern (Entwurf A)');
+    check(!str_contains($m->get('/verwaltung/zeiten?ansicht=woche')->body, 'zt-unter'), 'Unterreiter nur unter Einstellungen');
+    $ul = $m->get('/verwaltung/zeiten?ansicht=urlaube')->body;
+    check(str_contains($ul, 'Urlaube und Schließungen') && str_contains($ul, '>Weihnachtsurlaub</a>') && str_contains($ul, '12 Tage') && str_contains($ul, '<td>Praxis Dr. med. Erika Beispiel</td>')
+        && str_contains($ul, 'aria-current="page"') && str_contains($ul, '?ansicht=urlaube'), 'Reiter Urlaube mit Liste');
     $wo = $m->get('/verwaltung/zeiten?ansicht=woche')->body;
     check(str_contains($wo, 'value="08:00-12:00"') && str_contains($wo, 'data-zeiten data-tag="mo" data-art="sprech"') && str_contains($wo, 'details class="zt-kopie" data-kopie="di"')
         && substr_count($wo, 'data-kopie-ziel') === 42, 'Wochenansicht mit Kopieren');
@@ -124,6 +157,11 @@ function test_seite_und_recht(): void {
     // Recht einzeln entziehen
     $env->users->setBasisRechte($cid, []);
     check($m->get('/verwaltung/zeiten')->status === 403, 'ohne Recht erreichbar');
+    // Ohne Recht: Urlaube nur ansehen (Wunsch des Nutzers), Menüpunkt „Urlaube“ statt „Öffnungszeiten“
+    $nur = $m->get('/verwaltung/zeiten?ansicht=urlaube');
+    check($nur->status === 200 && str_contains($nur->body, 'Weihnachtsurlaub') && !str_contains($nur->body, '?e=') && str_contains($nur->body, 'href="/verwaltung/zeiten?ansicht=urlaube"')
+        && !str_contains($nur->body, 'href="/verwaltung/zeiten"') && !str_contains($nur->body, '>Schließung</a>'), 'Urlaube ohne Recht nur lesen');
+    check($m->post('/verwaltung/zeiten?ansicht=urlaube', ['aktion' => 'ereignis-loeschen', 'id' => 'x'])->status === 403, 'ohne Recht nichts ändern');
     // Admin: Matrix zeigt das Basis-Recht, Speichern übernimmt es
     [$admin] = admin_browser($env);
     $admin->web = fn() => $admin->defaultWeb(null, null, $c);
@@ -132,6 +170,12 @@ function test_seite_und_recht(): void {
     $admin->post('/verwaltung/benutzer/' . $cid, ['display' => 'Carla', 'active' => '1', 'rollen_gesendet' => '1', 'rolle' => ['MFA'], 'recht' => ['core:zeiten']]);
     check($env->users->basisRechte($cid) === ['zeiten'], 'Recht über die Matrix nicht gesetzt');
     check(str_contains($admin->get('/verwaltung/zeiten')->body, 'href="/verwaltung/benutzer"'), 'Admin: volles Menü');
+    // Lehnt der Dienst das Paket ab, zeigt die Seite die Meldung statt endlos „wird verteilt …“.
+    while (anfragen_v($env)) req_v($env);
+    $st = json_decode((string)file_get_contents(Connections::$state . '/status.json'), true);
+    file_put_contents(Connections::$state . '/status.json', json_encode(['zeiten' => ['stand' => 'alt'], 'zeiten_fehler' => ['meldung' => 'Öffnungszeiten: Aufbau <ungültig>.', 'zeit' => time()]] + $st));
+    $fb = $admin->get('/verwaltung/zeiten')->body;
+    check(str_contains($fb, 'nicht verteilt</span> Öffnungszeiten: Aufbau &lt;ungültig&gt;.') && !str_contains($fb, 'wird verteilt'), 'Fehler beim Verteilen nicht angezeigt');
     Zeiten::$heute = null;
 }
 
@@ -203,9 +247,17 @@ function test_google(): void {
     $b->post('/verwaltung/verbindungen', ['aktion' => 'entfernen', 'was' => 'google']);
     check(req_v($env) === ['action' => 'google', 'loeschen' => true], 'Trennen');
     $z = $b->get('/verwaltung/zeiten?neu=1')->body;
-    @unlink($env->dir . '/anfragen/verbindungen.json');
+    anfragen_v_leeren($env);
     check(str_contains($z, 'name="google" value="1" checked') && str_contains($z, 'Google-Unternehmensprofil: <span class="tag err">'), 'Haken Google und Stand');
+    // Einmal am Tag von selbst verteilen, auch ohne Besuch der Seite (Module wie Personal brauchen die Feiertage)
     $zt = new Zeiten($env->db);
+    $env->db->store('zeiten.verteilt', 'alt|2000-01-01');
+    $env->db->store('zeiten.versuch', '');
+    check($zt->taeglich(null, fn() => true) === false && $zt->taeglich($c, fn() => false, '', 1000000) === false && anfragen_v($env) === [], 'ohne Dienst oder ohne Modul wird nichts verteilt');
+    check($zt->taeglich($c, fn() => true, 'Praxis Beispiel', 1000000) === true && ($q = req_v($env))['action'] === 'zeiten' && isset($q['daten']['feiertage']) && !$zt->ausstehend(), 'tägliches Verteilen schreibt das Paket');
+    check($zt->taeglich($c, fn() => true, '', 1000001) === false && anfragen_v($env) === [], 'am selben Tag nicht noch einmal');
+    $env->db->store('zeiten.ausstehend', '1');
+    check($zt->taeglich($c, fn() => true, '', 1000100) === false && $zt->taeglich($c, fn() => true, '', 1000700) === true && req_v($env)['action'] === 'zeiten', 'nach einem Versuch zehn Minuten Ruhe, dann erneut');
     $id = $zt->ereignisSpeichern(['art' => 'urlaub', 'von' => '2026-12-23', 'google' => '1']);
     $zt->feiertageSpeichern('BW', [], [], true, true, false);
     $paket = $zt->paket();

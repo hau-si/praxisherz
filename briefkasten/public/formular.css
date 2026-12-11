@@ -1,0 +1,62 @@
+/* Praxisherz-Briefkasten: Fragebogen für Patienten (eine Frage je Bildschirm, große Knöpfe) und Einrichtungsseite. */
+*{box-sizing:border-box}
+:root{--gruen:#12695d;--dunkel:#10241f;--linie:#cfdcd8;--sanft:#e3f1ec;--grau:#5c6f6a}
+/* Alle Maße hängen an rem: Die Schriftgröße (Wahl im Kopf, auf Tablets von vornherein größer) vergrößert die ganze Seite mit. */
+html{-webkit-text-size-adjust:100%;font-size:100%}
+html.gr-1{font-size:120%}html.gr-2{font-size:145%}
+body{margin:0;font:1.0625rem/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eef3f1;color:var(--dunkel)}
+main{max-width:34rem;margin:0 auto;min-height:100vh;background:#fff;display:flex;flex-direction:column}
+body.verwaltung main,main>h1{padding:1.5rem 1rem}
+.kopf{background:var(--gruen);color:#fff;padding:1.4rem 1.25rem 1rem}
+.kopf b{display:block;font-size:1.05rem}.kopf .titel{display:block;opacity:.92}.kopf small{display:block;opacity:.85;margin-top:.15rem}
+.fort{height:6px;background:#ffffff44;border-radius:3px;margin-top:.7rem;overflow:hidden}.fort i{display:block;height:6px;background:#fff;border-radius:3px;transition:width .2s}
+.inhalt{padding:1.4rem 1.25rem;flex:1}
+.inhalt h2{font-size:1.35rem;line-height:1.3;margin:0 0 .8rem}
+.text{margin:0 0 .8rem}.hinweis{color:var(--grau);font-size:.95rem;margin:0 0 1rem}
+.feld{display:block;font-weight:650;margin:1rem 0}.feld span{display:block;margin-bottom:.3rem}
+input,textarea,.eingabe{display:block;width:100%;font:inherit;padding:.75rem .8rem;border:1.5px solid var(--linie);border-radius:12px;background:#fff;color:inherit}
+input:focus,textarea:focus{outline:3px solid #12695d55;border-color:var(--gruen)}
+.einheit{color:var(--grau);font-size:.95rem}
+.wahl{display:flex;flex-direction:column;gap:.55rem}.wahl.reihe{flex-direction:row}
+.option{display:flex;gap:.7rem;align-items:center;width:100%;min-height:3.3rem;text-align:left;font:inherit;font-weight:600;padding:.75rem 1rem;border:1.5px solid var(--linie);border-radius:14px;background:#fff;color:inherit;cursor:pointer}
+.option.halb{justify-content:center;font-size:1.1rem}
+.option .zahl{font-size:1.25rem;min-width:1.6rem;font-weight:750}
+.option[aria-pressed=true]{border-color:var(--gruen);background:var(--sanft)}
+.option.mehr[aria-pressed=true]::after{content:"✓";margin-left:auto;color:var(--gruen);font-weight:800}
+.unterschrift{position:relative;border:1.5px dashed #9bb3ad;border-radius:14px;background:#fbfdfc;touch-action:none}
+.unterschrift canvas{display:block;width:100%;height:200px;touch-action:none;cursor:crosshair}
+.unterschrift .linie{position:absolute;left:1rem;right:1rem;bottom:2.2rem;border-top:1px solid #c5d3cf;font-size:.8rem;color:#8aa09a;padding-top:.2rem;pointer-events:none}
+button.klein{margin-top:.6rem;font:inherit;font-size:.95rem;font-weight:650;background:none;border:0;color:var(--gruen);padding:.3rem 0;cursor:pointer}
+.schloss{margin:0 1.25rem 1rem;font-size:.85rem;color:#315f53;background:#e8f1ee;padding:.6rem .8rem;border-radius:10px}
+.schloss::before{content:"🔒 "}
+.unten{position:sticky;bottom:0;display:flex;gap:.6rem;padding:.9rem 1.25rem 1.2rem;background:#fff;border-top:1px solid #e2eae7}
+.unten button{flex:1;min-width:0;font:inherit;font-weight:700;min-height:3.1rem;padding:.4rem .6rem;overflow-wrap:anywhere;border-radius:12px;border:0;cursor:pointer}
+.unten .haupt{background:var(--gruen);color:#fff}.unten .zweit{background:#edf2f0;color:var(--dunkel)}
+.unten button:disabled{opacity:.6}
+.fehler{background:#fbe9e7;color:#a12a1c;padding:.7rem .9rem;border-radius:10px;font-weight:600}
+.ok{background:#e3f5e8;color:#1d6b37;padding:.7rem .9rem;border-radius:10px;font-weight:600}
+.status{font-weight:600;color:var(--gruen)}
+.pruef{list-style:none;margin:0;padding:0}.pruef li{border-top:1px solid #e2eae7}
+.pruef .zeile{display:flex;flex-direction:column;align-items:flex-start;gap:.1rem;width:100%;text-align:left;background:none;border:0;font:inherit;padding:.65rem 0;color:inherit;cursor:pointer}
+.pruef .f{font-size:.9rem;color:var(--grau)}.pruef .a{font-weight:650}
+.fertig h2{color:var(--gruen)}
+.laden,.klein{color:var(--grau);padding:1.5rem 1.25rem}
+.karte{border:1px solid #dfe3e8;border-radius:10px;padding:1rem;margin:0 1rem 1rem}
+.karte label{display:block;font-weight:600;margin:0 0 .8rem}.karte small{display:block;font-weight:400;color:var(--grau)}
+.karte button{font:inherit;font-weight:700;padding:.6rem 1.2rem;border:0;border-radius:8px;background:var(--gruen);color:#fff}
+pre.schluessel{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f5f7;padding:.7rem;border-radius:6px;font:600 .95rem ui-monospace,monospace;user-select:all}
+body.verwaltung .fehler,body.verwaltung .ok{margin:0 1rem 1rem}
+@media(min-width:40rem){main{margin:1rem auto;min-height:calc(100vh - 2rem);min-height:calc(100dvh - 2rem);border-radius:18px;overflow:hidden;box-shadow:0 10px 30px #1d3a3322}}
+/* Tablets und große Bildschirme: größere Schrift und die Breite nutzen, kein schmaler Kasten in der Mitte */
+@media(min-width:700px){html{font-size:125%}html.gr-1{font-size:150%}html.gr-2{font-size:180%}main{max-width:min(46rem,calc(100vw - 2rem))}.unterschrift canvas{height:280px}}
+.schrift{float:right;display:flex;gap:.3rem;margin:-.2rem 0 .4rem .8rem}
+main[dir=rtl] .schrift{float:left;margin:-.2rem .8rem .4rem 0}
+.schrift button{display:flex;align-items:center;justify-content:center;width:min(2.6rem,48px);height:min(2.6rem,48px);padding:0;font:inherit;font-weight:700;line-height:1;color:#fff;background:#ffffff22;border:1.5px solid #ffffff66;border-radius:10px;cursor:pointer}
+.schrift .gr0{font-size:.85rem}.schrift .gr1{font-size:1.1rem}.schrift .gr2{font-size:1.4rem}
+.schrift button[aria-pressed=true]{background:#fff;color:var(--gruen);border-color:#fff}
+.schrift button:focus-visible{outline:3px solid #ffffffaa;outline-offset:2px}
+.sprachen{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1rem}
+.sprachen .sprache{font:inherit;font-size:.9rem;font-weight:600;padding:.35rem .8rem;border:1.5px solid var(--linie);border-radius:999px;background:#fff;color:inherit;cursor:pointer}
+.sprachen .sprache[aria-pressed=true]{border-color:var(--gruen);background:var(--sanft)}
+main[dir=rtl] .option{text-align:right}
+main[dir=rtl] .schloss::before{content:""}

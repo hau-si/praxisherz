@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS visits (
     patient_name TEXT NOT NULL, patient_birthdate TEXT NOT NULL DEFAULT '', patient_address TEXT NOT NULL DEFAULT '[]',
     oauth_cipher TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
     completed_at INTEGER, mock_document_fail INTEGER NOT NULL DEFAULT 0,
-    signatur_offen INTEGER NOT NULL DEFAULT 0, patient_nummer TEXT NOT NULL DEFAULT ''
+    signatur_offen INTEGER NOT NULL DEFAULT 0, patient_nummer TEXT NOT NULL DEFAULT '', signiert_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS visits_context ON visits(context_id, patient_id);
 CREATE TABLE IF NOT EXISTS launch_tickets (
@@ -42,12 +42,12 @@ CREATE TABLE IF NOT EXISTS payments (
     export_status TEXT NOT NULL DEFAULT '', export_error TEXT NOT NULL DEFAULT '', export_path TEXT NOT NULL DEFAULT '',
     auto_print INTEGER NOT NULL DEFAULT 0, print_status TEXT NOT NULL DEFAULT '', print_error TEXT NOT NULL DEFAULT '', print_info TEXT NOT NULL DEFAULT '',
     t2med_done_at INTEGER, payment_method TEXT NOT NULL DEFAULT 'card',
-    corrected_cents INTEGER, voided_at INTEGER, correction_note TEXT NOT NULL DEFAULT ''
+    corrected_cents INTEGER, voided_at INTEGER, correction_note TEXT NOT NULL DEFAULT '',
+    ohne_unterschrift_von TEXT NOT NULL DEFAULT '', ohne_unterschrift_at INTEGER,
+    ohne_umsatz_seit INTEGER, geklaert TEXT NOT NULL DEFAULT ''
 );
 CREATE UNIQUE INDEX IF NOT EXISTS reader_busy ON payments(reader_id)
     WHERE payment_status IN ('starting','pending','unknown','cancel_requested');
-CREATE UNIQUE INDEX IF NOT EXISTS visit_unfinished_payment ON payments(visit_id)
-    WHERE payment_status IN ('starting','pending','unknown','cancel_requested','successful');
 CREATE INDEX IF NOT EXISTS payment_visit ON payments(visit_id, created_at);
 CREATE TABLE IF NOT EXISTS mock_records (
     payment_id TEXT PRIMARY KEY REFERENCES payments(id), resource_json TEXT NOT NULL, created_at INTEGER NOT NULL
@@ -66,7 +66,12 @@ CREATE TABLE IF NOT EXISTS invoice_inbox (
     patient_name TEXT NOT NULL, patient_birthdate TEXT NOT NULL,
     received_at INTEGER NOT NULL, superseded_at INTEGER,
     pdf BLOB, export_status TEXT NOT NULL DEFAULT '', export_error TEXT NOT NULL DEFAULT '', export_path TEXT NOT NULL DEFAULT '',
-    printed_at INTEGER, lxp_status TEXT NOT NULL DEFAULT '', lxp_job_id TEXT NOT NULL DEFAULT '', lxp_sent_at INTEGER, lxp_mode TEXT NOT NULL DEFAULT '', lxp_error TEXT NOT NULL DEFAULT ''
+    printed_at INTEGER, lxp_status TEXT NOT NULL DEFAULT '', lxp_job_id TEXT NOT NULL DEFAULT '', lxp_sent_at INTEGER, lxp_mode TEXT NOT NULL DEFAULT '', lxp_error TEXT NOT NULL DEFAULT '',
+    lxp_duplikat INTEGER NOT NULL DEFAULT 0, mail_status TEXT NOT NULL DEFAULT '', mail_sent_at INTEGER, mail_weg TEXT NOT NULL DEFAULT ''
+);
+-- Versandweg je Patient (Schlüssel = HMAC über Name und Geburtsdatum, kein Klartext; Kontakt verschlüsselt).
+CREATE TABLE IF NOT EXISTS patient_versand (
+    schluessel TEXT PRIMARY KEY, weg TEXT NOT NULL DEFAULT '', duplikat INTEGER NOT NULL DEFAULT 0, kontakt TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, quelle TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS invoice_inbox_number ON invoice_inbox(invoice_number, superseded_at);
 CREATE TABLE IF NOT EXISTS settings (
@@ -91,3 +96,18 @@ CREATE TABLE IF NOT EXISTS invoice_templates (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, marker TEXT NOT NULL, labels TEXT NOT NULL DEFAULT '{}',
   hits INTEGER NOT NULL DEFAULT 0, last_hit INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
+-- Buchhaltung (Buchhaltung.php): DATEV-Buchungsstapel je Monat (CSV wird gespeichert, damit ein erneuter Download gleich bleibt)
+-- und Übertragung an Lexware Office. Posten = 'z:<Zahlung>' (Zahlungseingang) oder 's:<Storno>' (Gegenbuchung); keine Patientendaten.
+CREATE TABLE IF NOT EXISTS buch_stapel (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, monat TEXT NOT NULL, erstellt INTEGER NOT NULL, art TEXT NOT NULL DEFAULT 'hand',
+  anzahl INTEGER NOT NULL, summe_cents INTEGER NOT NULL, csv BLOB NOT NULL, ablage TEXT NOT NULL DEFAULT '', ablage_text TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS buch_stapel_monat ON buch_stapel(monat);
+CREATE TABLE IF NOT EXISTS buch_datev (
+  posten TEXT PRIMARY KEY, stapel INTEGER NOT NULL REFERENCES buch_stapel(id), monat TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS buch_lexware (
+  posten TEXT PRIMARY KEY, monat TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'offen', extern_id TEXT NOT NULL DEFAULT '',
+  fehler TEXT NOT NULL DEFAULT '', versuche INTEGER NOT NULL DEFAULT 0, naechster INTEGER NOT NULL DEFAULT 0, gesendet INTEGER
+);
+CREATE INDEX IF NOT EXISTS buch_lexware_status ON buch_lexware(status, naechster);

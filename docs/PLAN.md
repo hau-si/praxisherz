@@ -8,8 +8,6 @@ noch nicht. Die Tests `tests/firewall.php`, `tests/updater.php`, `tests/security
 `tests/firewall-apply.sh` dieses Stands laufen grün (PHP 8.3, geprüft am 22.11.2026).
 Dateipfade unten ohne Präfix beziehen sich auf diesen Stand.
 
-Der übernommene Code stand unter MIT (© Dr. Thomas Kienzle und Mitwirkende). Praxisherz hat seit Basis 0.22.0-beta.83 eine eigene Nutzungslizenz (`LICENSE`);
-der MIT-Hinweis für die übernommenen Teile steht in deren Anhang.
 
 ## Grundentscheidungen
 
@@ -175,7 +173,7 @@ Prüfung der Namensbeschränkung), Ersteinrichtung mit OTP-App, Anmeldung, Mitar
 
 **Ergebnis (prüfbar):**
 
-- Eigene nftables-Tabelle `inet kienzle`, andere Regeln des Servers bleiben unberührt.
+- Eigene nftables-Tabelle `inet praxisherz` (bis Basis 0.22.0-beta.247 `inet kienzle`), andere Regeln des Servers bleiben unberührt.
 - Immer freigegeben aus den Praxisnetzen: 443 (Basis). SSH ist wählbar. Modul-Ports aus `modules.json` schaltet der Admin einzeln frei.
 - **Neu gegenüber der Beta:** Richtlinie `drop` als Vorgabe (Beta: `accept`, nur verwaltete Ports gesperrt). Der bisherige Modus bleibt als Wahl „nur verwaltete Ports sperren“.
 - Schutz vor Aussperren bleibt:

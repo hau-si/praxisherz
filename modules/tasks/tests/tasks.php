@@ -30,7 +30,7 @@ check($z(['intervall' => 'quartal'], '2026-11-28') === ['schluessel' => '2026-Q4
 check($z(['intervall' => 'halbjahr'], '2026-06-30') === ['schluessel' => '2026-H1', 'von' => '2026-01-01', 'bis' => '2026-06-30'], 'Halbjahr');
 check($z(['intervall' => 'jahr'], '2026-11-28') === ['schluessel' => '2026', 'von' => '2026-01-01', 'bis' => '2026-12-31'], 'Jahr');
 $t = ['intervall' => 'tage', 'n' => 14, 'start' => '2026-11-02'];
-check($z($t, '2026-11-01') === null && $z($t, '2026-11-15')['schluessel'] === 'T0' && $z($t, '2026-11-16') === ['schluessel' => 'T1', 'von' => '2026-11-16', 'bis' => '2026-11-29'], 'alle 14 Tage ab Beginn');
+check($z($t, '2026-11-01') === null && $z($t, '2026-11-15')['schluessel'] === 'T2026-11-02' && $z($t, '2026-11-16') === ['schluessel' => 'T2026-11-16', 'von' => '2026-11-16', 'bis' => '2026-11-29'], 'alle 14 Tage ab Beginn');
 
 // Aufgaben anlegen und prüfen
 [$empfang, $labor] = array_column(Aufgaben::plaetze(), 'id');
@@ -58,6 +58,39 @@ check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'wahl'], 
 Aufgaben::platzWaehlen('anna', 0);
 check(Aufgaben::platzVon('anna')['quelle'] === 'plan', 'Wahl zurückgenommen');
 check(fehler(fn() => Aufgaben::platzWaehlen('anna', 999), 'gibt es nicht'), 'unbekannter Arbeitsplatz bei der Wahl');
+// Dienstplan des Moduls Personal: geht vor dem Wochenplan, die eigene Wahl vor beidem
+\KienzleTasks\Dienstplan::melden();
+check(!is_file(\KienzleTasks\Dienstplan::$austausch . '/plaetze.json'), 'ohne Austauschordner wird nichts gemeldet');
+$aus = sys_get_temp_dir() . '/tasks-austausch-' . bin2hex(random_bytes(4));
+mkdir($aus, 0700);
+register_shutdown_function(static function () use ($aus) { exec('rm -r ' . escapeshellarg($aus)); });
+\KienzleTasks\Dienstplan::$austausch = $aus;
+\KienzleTasks\Dienstplan::melden();
+$gemeldet = json_decode((string)file_get_contents("$aus/plaetze.json"), true);
+check($gemeldet['format'] === 1 && in_array(['id' => $labor, 'name' => 'Labor'], $gemeldet['plaetze'], true) && count($gemeldet['plaetze']) === count(Aufgaben::plaetze()), 'Arbeitsplätze für den Dienstplan gemeldet');
+Aufgaben::platzSpeichern($labor, 'Labor', 12);
+\KienzleTasks\Dienstplan::melden();
+check(in_array(['id' => $labor, 'name' => 'Labor', 'farbe' => 12], json_decode((string)file_get_contents("$aus/plaetze.json"), true)['plaetze'], true), 'Farbe des Arbeitsplatzes gemeldet');
+try { Aufgaben::platzSpeichern($labor, 'Labor', 21); check(false, 'unbekannte Farbe angenommen'); } catch (InvalidArgumentException $e) { check(true, ''); }
+Aufgaben::platzSpeichern($labor, 'Labor');
+check((int)array_column(Aufgaben::plaetze(), 'farbe', 'id')[$labor] === 12, 'Umbenennen ohne Farbangabe lässt die Farbe stehen');
+Aufgaben::platzSpeichern($labor, 'Labor', 0);
+$morgen = date('Y-m-d', strtotime('+1 day'));
+file_put_contents("$aus/dienstplan.json", json_encode(['format' => 1, 'tage' => [$heute => ['anna' => [[450, 780, $empfang], [900, 1080, $labor], 'unsinn', [1, 2, 0]], 'ben' => [[450, 780, 999]]], $morgen => ['anna' => [[900, 1080, $labor], [450, 780, $empfang]]]]]));
+\KienzleTasks\Dienstplan::vergessen();
+\KienzleTasks\Dienstplan::$minute = 600;
+check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'dienst'], 'Dienstplan vor dem Wochenplan: laufender Dienst');
+\KienzleTasks\Dienstplan::$minute = 800;
+check(Aufgaben::platzVon('anna')['platz'] === $labor, 'zwischen zwei Diensten gilt der nächste');
+\KienzleTasks\Dienstplan::$minute = 1200;
+check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'dienst'] && Aufgaben::platzVon('anna', $morgen)['platz'] === $labor, 'nach dem letzten Dienst der letzte; an anderen Tagen der erste gemeldete');
+check(Aufgaben::platzVon('ben')['quelle'] !== 'dienst' && Aufgaben::platzVon('carla')['quelle'] !== 'dienst', 'unbekannter Arbeitsplatz oder niemand gemeldet: Dienstplan zählt nicht');
+Aufgaben::platzWaehlen('anna', $empfang);
+check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'wahl'], 'eigene Wahl geht auch vor dem Dienstplan');
+Aufgaben::platzWaehlen('anna', 0);
+\KienzleTasks\Dienstplan::$austausch = '/var/spool/kienzle/austausch/personal_tasks';
+\KienzleTasks\Dienstplan::vergessen();
+\KienzleTasks\Dienstplan::$minute = null;
 check(Aufgaben::besetzung([$anna, $ben]) === [$labor => ['Anna Muster']], 'Besetzung heute');
 
 // Funktionen: einzelne Personen und Gruppe der Basis
@@ -79,9 +112,13 @@ $a = array_values(array_filter(Aufgaben::anstehend(), fn($x) => (int)$x['id'] ==
 check($a['erledigt']['login'] === 'anna' && $a['erledigt']['kuerzel'] === 'AM' && $a['gruppe'] === 'heute', 'wer zuerst abhakt, steht drin');
 check(fehler(fn() => Aufgaben::zuruecknehmen($kuehl, $ben, false), 'jemand anderes'), 'fremden Haken nicht zurücknehmen');
 Aufgaben::zuruecknehmen($kuehl, $ben, true);
-$st = Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], '2026-11-25'));
+// Stichtag mitten im Quartal und nie vor dem Anlegen der Aufgaben (ein festes Datum lag irgendwann in der Vergangenheit)
+$mitte = new DateTimeImmutable($heute);
+$quartalsende = static fn(DateTimeImmutable $d) => $d->setDate((int)$d->format('Y'), (int)ceil((int)$d->format('n') / 3) * 3, 1)->modify('last day of this month');
+if ((int)$mitte->diff($quartalsende($mitte))->days <= 14) $mitte = $mitte->modify('+21 days');
+$st = Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], $mitte->format('Y-m-d')));
 check($st === ['offen' => 3, 'gesamt' => 3], 'Zählung: heute und diese Woche, das Quartal erst in den letzten 7 Tagen: ' . json_encode($st));
-check(Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], '2026-12-28'))['gesamt'] === 4, 'Quartalsaufgabe zählt kurz vor dem Ende mit');
+check(Aufgaben::stand(Aufgaben::anstehend(['platz' => $labor, 'funktionen' => [$impf]], $quartalsende($mitte)->modify('-3 days')->format('Y-m-d')))['gesamt'] === 4, 'Quartalsaufgabe zählt kurz vor dem Ende mit');
 Aufgaben::abhaken($kuehl, $anna, strtotime('yesterday 08:00'));
 check(array_values(array_filter(Aufgaben::anstehend(), fn($x) => (int)$x['id'] === $kuehl))[0]['erledigt'] === null, 'Haken von gestern gilt heute nicht');
 Aufgaben::abhaken($bestand, $anna);
@@ -196,19 +233,79 @@ check(!is_file($dd['pfad']) && Geraete::dokumente($steri) === [] && fehler(fn() 
 $q = KienzleTasks\Qr::matrix('https://praxis.example.org/tasks/geraete?geraet=1');
 check(count($q) >= 21 && count($q) === count($q[0]) && $q[0][0] === true && str_starts_with(KienzleTasks\Qr::svg('x'), '<svg'), 'QR-Code für das Etikett');
 
+// Fälligkeit im Zeitraum und Vorlauf (Wunsch des Nutzers 01.12.2026)
+$basis = ['n' => 0, 'start' => '', 'wochentage' => '12345', 'erstellt' => 0];
+$dg = static fn(array $a, string $tag) => Aufgaben::durchgang($a + $basis, $tag);
+check($dg(['intervall' => 'quartal'], '2026-11-28') === ['schluessel' => '2026-Q4', 'von' => '2026-10-01', 'bis' => '2026-12-31', 'ende' => '2026-12-31'], 'ohne Wahl wie bisher: ganzer Zeitraum, fällig am Ende');
+$q2 = ['intervall' => 'quartal', 'f_monat' => 2, 'f_tag' => 15, 'vorlauf' => 7];
+check($dg($q2, '2026-11-07') === ['schluessel' => '2026-Q3', 'von' => '2026-08-08', 'bis' => '2026-08-15', 'ende' => '2026-11-07'] && $dg($q2 + ['erstellt' => strtotime('2026-09-01')], '2026-11-07') === null,
+    'Quartal, fällig 15. im 2. Monat, 7 Tage vorher: am 7.11. noch der Q3-Durchgang (nur wenn die Aufgabe damals schon bestand)');
+check($dg($q2, '2026-11-08') === ['schluessel' => '2026-Q4', 'von' => '2026-11-08', 'bis' => '2026-11-15', 'ende' => '2027-02-07'], 'ab 8.11. sichtbar, fällig 15.11., bleibt bis zum nächsten Durchgang');
+check($dg($q2, '2027-02-07')['schluessel'] === '2026-Q4' && $dg($q2, '2027-02-08')['schluessel'] === '2027-Q1', 'nächster Durchgang ersetzt den alten erst mit seinem Vorlauf');
+$q1 = ['intervall' => 'quartal', 'f_monat' => 1, 'f_tag' => 1, 'vorlauf' => 14];
+check($dg($q1, '2026-12-18') === ['schluessel' => '2027-Q1', 'von' => '2026-12-18', 'bis' => '2027-01-01', 'ende' => '2027-03-17'] && $dg($q1, '2026-12-17')['schluessel'] === '2026-Q4', 'Vorlauf reicht ins vorige Quartal');
+check($dg(['intervall' => 'monat', 'f_tag' => 31], '2026-02-10')['bis'] === '2026-02-28' && $dg(['intervall' => 'monat', 'f_tag' => 10, 'vorlauf' => 3], '2026-02-06')['schluessel'] === '2026-01' && $dg(['intervall' => 'monat', 'f_tag' => 10, 'vorlauf' => 3], '2026-02-07')['von'] === '2026-02-07', 'Monat: Tag 31 im Februar = letzter Tag; Vorlauf');
+check($dg(['intervall' => 'woche', 'f_tag' => 3, 'vorlauf' => 2], '2026-11-23') === ['schluessel' => '2026-W48', 'von' => '2026-11-23', 'bis' => '2026-11-25', 'ende' => '2026-11-29'], 'Woche: fällig Mittwoch, ab Montag sichtbar');
+check($dg(['intervall' => 'jahr', 'f_monat' => 3, 'f_tag' => 31, 'vorlauf' => 30], '2026-03-01')['bis'] === '2026-03-31' && $dg(['intervall' => 'jahr', 'f_monat' => 3, 'f_tag' => 31, 'vorlauf' => 30, 'erstellt' => strtotime('2026-01-05')], '2026-02-28') === null, 'Jahr: fällig 31. März, 30 Tage vorher');
+check($dg(['intervall' => 'halbjahr', 'f_monat' => 6, 'f_tag' => 0], '2026-06-01')['bis'] === '2026-06-30' && $dg(['intervall' => 'halbjahr'], '2026-08-01')['schluessel'] === '2026-H2', 'Halbjahr');
+$tg = ['intervall' => 'tage', 'n' => 14, 'start' => '2026-11-02', 'vorlauf' => 3];
+check($dg($tg, '2026-11-11') === null && $dg($tg, '2026-11-12')['bis'] === '2026-11-15' && $dg($tg, '2026-11-26')['schluessel'] === 'T2026-11-16', 'alle 14 Tage mit Vorlauf');
+check(Aufgaben::faelligText(['intervall' => 'quartal'] + $q2) === 'fällig 15. im 2. Monat des Quartals, sichtbar 1 Woche vorher' && Aufgaben::faelligText(['intervall' => 'quartal']) === ''
+    && Aufgaben::faelligText(['intervall' => 'jahr', 'f_monat' => 3, 'f_tag' => 31, 'vorlauf' => 14]) === 'fällig am 31. März, sichtbar 2 Wochen vorher', 'Fälligkeit in Worten');
+$t9 = (int)strtotime('2026-11-01 08:00:00');
+check(fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'alle', 'intervall' => 'monat', 'vorlauf' => '28'], $t9), 'höchstens 27') && fehler(fn() => Aufgaben::speichern(0, ['titel' => 'X', 'ziel' => 'alle', 'intervall' => 'monat', 'vorlauf' => 'bald'], $t9), 'Zahl'), 'Vorlauf: Grenze je Intervall');
+$hyg = Aufgaben::speichern(0, ['titel' => 'Hygieneplan prüfen', 'ziel' => 'alle', 'intervall' => 'quartal', 'f_monat_quartal' => '2', 'f_tag' => '15', 'vorlauf' => '7', 'f_wochentag' => '3'], $t9);
+$ha = Aufgaben::aufgabe($hyg);
+check((int)$ha['f_monat'] === 2 && (int)$ha['f_tag'] === 15 && (int)$ha['vorlauf'] === 7, 'Fälligkeit gespeichert (Monatsfeld je Intervall)');
+$fh = static fn(string $tag) => array_values(array_filter(Aufgaben::anstehend(null, $tag), fn($x) => (int)$x['id'] === $hyg))[0] ?? null;
+check($fh('2026-11-07') === null && $fh('2026-11-08')['gruppe'] === 'spaeter' && $fh('2026-11-08')['rest'] === 7 && $fh('2026-11-12')['gruppe'] === 'woche' && $fh('2026-11-15')['gruppe'] === 'heute', 'Mein Tag: erst mit Vorlauf, dann nach Fälligkeit gruppiert');
+check($fh('2026-11-20')['ueberfaellig'] && $fh('2026-11-20')['gruppe'] === 'heute' && !array_filter(Aufgaben::versaeumt(7, '2026-11-20')['liste'], fn($x) => (int)$x['id'] === $hyg), 'nach der Fälligkeit überfällig, aber noch nicht versäumt');
+check(fehler(fn() => Aufgaben::abhaken($hyg, $anna, (int)strtotime('2026-11-05 09:00:00')), 'nicht an'), 'vor dem Vorlauf nicht abhakbar');
+check(Aufgaben::abhaken($hyg, $anna, (int)strtotime('2026-11-20 09:00:00'))['neu'] && !$fh('2026-11-20')['ueberfaellig'], 'verspätet abgehakt');
+check(count(array_filter(Aufgaben::versaeumt(7, '2027-05-12')['liste'], fn($x) => (int)$x['id'] === $hyg)) === 1, 'Q1-Durchgang ohne Haken: versäumt, sobald Q2 erscheint');
+Aufgaben::loeschen($hyg);
+
 // Umstellung einer Datenbank von Version 1 (beta.1 bis beta.3) auf die aktuelle Version: Spalten für Messwert und Notiz, Tabelle Einstellungen
 $alt = Speicher::pdo();
-foreach (['aufgaben' => ['mess', 'einheit', 'soll_min', 'soll_max'], 'erledigt' => ['wert', 'abweichung', 'notiz']] as $tab => $spalten) foreach ($spalten as $sp) $alt->exec("ALTER TABLE $tab DROP COLUMN $sp");
+foreach (['aufgaben' => ['mess', 'einheit', 'soll_min', 'soll_max', 'f_monat', 'f_tag', 'vorlauf'], 'erledigt' => ['wert', 'abweichung', 'notiz'], 'plaetze' => ['farbe']] as $tab => $spalten) foreach ($spalten as $sp) $alt->exec("ALTER TABLE $tab DROP COLUMN $sp");
 $alt->exec('DROP TABLE einstellungen');
 $alt->exec('DROP TABLE notizen');
 $alt->exec('DROP TABLE dokumente');
+foreach (['ablauf_werte', 'ablauf_laeufe', 'ablauf_schritte', 'ablaeufe', 'bestellungen', 'vorrat', 'vorrat_codes', 'artikel', 'lieferanten', 'artikelgruppen', 'lagerorte'] as $t) $alt->exec("DROP TABLE $t");
 $alt->exec('PRAGMA user_version = 1');
 $vorher = (int)$alt->query('SELECT COUNT(*) FROM erledigt')->fetchColumn();
 unset($alt);
 Speicher::zuruecksetzen();
 $neu = Speicher::pdo();
-check((int)$neu->query('PRAGMA user_version')->fetchColumn() === 3 && (int)$neu->query('SELECT COUNT(*) FROM notizen')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM erledigt WHERE wert IS NULL AND abweichung = 0 AND notiz = \'\'')->fetchColumn() === $vorher
-    && (int)$neu->query('SELECT COUNT(*) FROM aufgaben WHERE mess = 0')->fetchColumn() > 0 && Aufgaben::meldeAdressen() === [], 'Datenbank von Version 1 umgestellt, Einträge bleiben');
+check((int)$neu->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && (int)$neu->query('SELECT COUNT(*) FROM lagerorte')->fetchColumn() === 2 && (int)$neu->query('SELECT COUNT(*) FROM artikel')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM notizen')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM erledigt WHERE wert IS NULL AND abweichung = 0 AND notiz = \'\'')->fetchColumn() === $vorher
+    && (int)$neu->query('SELECT COUNT(*) FROM ablauf_laeufe')->fetchColumn() === 0
+    && (int)$neu->query('SELECT COUNT(*) FROM aufgaben WHERE mess = 0 AND vorlauf = 0 AND f_monat = 0')->fetchColumn() > 0 && Aufgaben::meldeAdressen() === [], 'Datenbank von Version 1 umgestellt, Einträge bleiben');
+
+// „Alle n Tage“: Haken gelten nur für ihren Durchgang – auch wenn Beginn oder Abstand später geändert werden
+$tz = static fn(string $tag): int => (int)strtotime($tag . ' 09:00:00');
+$filter = Aufgaben::speichern(0, ['titel' => 'Wasserfilter wechseln', 'ziel' => 'alle', 'intervall' => 'tage', 'n' => '14', 'start' => '2026-09-01'], $tz('2026-09-01'));
+$ft = static fn(string $tag) => array_values(array_filter(Aufgaben::anstehend(null, $tag), fn($x) => (int)$x['id'] === $filter))[0] ?? null;
+check(Aufgaben::abhaken($filter, $anna, $tz('2026-09-02'))['neu'] && Aufgaben::abhaken($filter, $anna, $tz('2026-09-16'))['neu'] && $ft('2026-09-17')['erledigt'] !== null, 'alle 14 Tage: zwei Durchgänge abgehakt');
+check(!Aufgaben::abhaken($filter, $ben, $tz('2026-09-17'))['neu'], 'alle 14 Tage: im selben Durchgang kein zweiter Haken');
+Aufgaben::speichern($filter, ['titel' => 'Wasserfilter wechseln', 'ziel' => 'alle', 'intervall' => 'tage', 'n' => '14', 'start' => '2026-12-01'], $tz('2026-11-30'));
+check($ft('2026-12-01') !== null && $ft('2026-12-01')['erledigt'] === null && $ft('2026-12-16')['erledigt'] === null, 'neuer Beginn: alte Haken gelten nicht für die neuen Durchgänge');
+$neu = Aufgaben::abhaken($filter, $ben, $tz('2026-12-02'));
+check($neu['neu'] && $ft('2026-12-03')['erledigt']['name'] === 'Ben Beispiel' && $ft('2026-12-15')['erledigt'] === null, 'neuer Beginn: neuer Haken wird angenommen und gilt nur für seinen Durchgang');
+Aufgaben::speichern($filter, ['titel' => 'Wasserfilter wechseln', 'ziel' => 'alle', 'intervall' => 'tage', 'n' => '10', 'start' => '2026-12-05'], $tz('2026-12-03'));
+check($ft('2026-12-05')['erledigt'] === null && Aufgaben::abhaken($filter, $anna, $tz('2026-12-05'))['neu'], 'neuer Abstand und Beginn: Durchgang ist offen');
+check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM erledigt WHERE aufgabe = $filter")->fetchColumn() === 4, 'frühere Haken bleiben im Verlauf');
+
+// Umstellung vorhandener Daten (DB 9): „T<Nummer>“ wird zum ersten Tag des Durchgangs; was nicht zum heutigen Beginn passt, zählt nicht mehr
+$alt = Aufgaben::speichern(0, ['titel' => 'Notfallkoffer prüfen', 'ziel' => 'alle', 'intervall' => 'tage', 'n' => '14', 'start' => '2026-11-02'], $tz('2026-11-02'));
+$ein = Speicher::pdo()->prepare('INSERT INTO erledigt (aufgabe, periode, login, name, kuerzel, zeit) VALUES (?, ?, ?, ?, ?, ?)');
+$ein->execute([$alt, 'T1', 'anna', 'Anna Muster', 'AM', $tz('2026-11-18')]);   // passt: Durchgang ab 16.11.
+$ein->execute([$alt, 'T0', 'anna', 'Anna Muster', 'AM', $tz('2026-06-03')]);   // aus einer früheren Zählung
+Speicher::pdo()->exec('PRAGMA user_version = 8');
+Speicher::zuruecksetzen();
+$per = Speicher::pdo()->query("SELECT periode FROM erledigt WHERE aufgabe = $alt ORDER BY zeit")->fetchAll(PDO::FETCH_COLUMN);
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && $per === ['T0', 'T2026-11-16'], 'Umstellung: passender Haken bekommt das Datum, der alte bleibt nur im Verlauf');
+$fa = static fn(string $tag) => array_values(array_filter(Aufgaben::anstehend(null, $tag), fn($x) => (int)$x['id'] === $alt))[0] ?? null;
+check($fa('2026-11-20')['erledigt'] !== null && $fa('2026-11-03')['erledigt'] === null, 'Umstellung: laufender Durchgang bleibt abgehakt, der erste nicht durch den alten Haken');
 
 // Einrichtungs-Überblick
 $u = Aufgaben::ueberblick();

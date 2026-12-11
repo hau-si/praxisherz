@@ -1,11 +1,11 @@
 name: Start-ISO
 # Baut die kleine Start-ISO (iso/bauen.sh) und legt sie als Release „start-iso“ ab (immer die neueste, wird ersetzt).
 # Der Updater der Suite ignoriert dieses Release (Tag passt nicht zu core-v… / <modul>-v…).
-# Gestartet von Hand (Actions → Start-ISO → Run workflow) und bei Änderungen an iso/ oder den Release-Schlüsseln auf beta und main.
+# Gestartet von Hand (Actions → Start-ISO → Run workflow) und bei Änderungen an iso/ oder den Release-Schlüsseln – nur aus main (Abbilder zum Herunterladen nur aus main).
 on:
   workflow_dispatch:
   push:
-    branches: [beta, main]
+    branches: [main]
     paths: ['iso/**', 'installer/release-keys/**', '.github/workflows/iso.yml']
 permissions:
   contents: write
@@ -14,9 +14,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   iso:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false   # das Zugriffstoken bleibt nicht im Arbeitsordner (gh nimmt GH_TOKEN)
       - name: Werkzeuge
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xorriso gpgv gnupg dirmngr
       - name: Tests der ISO-Teile

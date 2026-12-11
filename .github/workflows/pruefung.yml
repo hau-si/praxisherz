@@ -1,17 +1,25 @@
 name: Prüfung
+# Die eine Prüfung für alles: läuft bei jedem Push und wird von den Veröffentlichungs-Läufen (beta.yml, release.yml) als
+# erster Schritt aufgerufen (workflow_call) – dort also mit denselben Werkzeugen (shellcheck, ruff) wie hier.
+# Nur Leserechte; das Zugriffstoken bleibt nach dem Auschecken nicht im Arbeitsordner (persist-credentials: false).
 on:
   push:
     branches: [main, beta]
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 jobs:
   tests:
     runs-on: ubuntu-latest
+    env:
+      PRUEFWERKZEUGE: pflicht   # shellcheck und ruff dürfen hier nicht fehlen (tests/run-all.sh)
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       # Dazu die Werkzeuge des Moduls Kasse (PDF, Bilder, Excel-Prüfung, Texterkennung).
-      - run: sudo apt-get update && sudo apt-get install -y shellcheck php-cli php-sqlite3 php-mbstring php-gd php-curl php-xml php-zip openssl nginx librsvg2-bin poppler-utils qpdf fonts-dejavu-core ghostscript python3-openpyxl python3-pil python3-fonttools python3-qrcode tesseract-ocr tesseract-ocr-deu asterisk asterisk-modules asterisk-prompt-de libtiff-tools python3-reportlab python3-pypdf python3-pytest python3-cryptography python3-yaml ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y shellcheck php-cli php-sqlite3 php-mbstring php-gd php-curl php-xml php-zip openssl nginx librsvg2-bin poppler-utils qpdf fonts-dejavu-core ghostscript python3-openpyxl python3-pil python3-fonttools dcmtk python3-pydicom python3-numpy python3-qrcode tesseract-ocr tesseract-ocr-deu asterisk asterisk-modules asterisk-prompt-de libtiff-tools python3-reportlab python3-pypdf python3-pytest python3-cryptography python3-yaml ffmpeg
       - run: python3 -m pip install --user --break-system-packages ruff
       # Paketdienst von Asterisk anhalten; der Faxtest des Moduls Telefon startet eine eigene Instanz.
       - run: sudo systemctl stop asterisk || true
@@ -24,8 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     container: ubuntu:26.04
     steps:
-      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates python3 shellcheck restic php-cli php-sqlite3 php-mbstring php-gd php-curl php-xml php-zip openssl librsvg2-bin poppler-utils qpdf fonts-dejavu-core ghostscript python3-openpyxl python3-pil python3-fonttools python3-qrcode tesseract-ocr tesseract-ocr-deu asterisk asterisk-modules asterisk-prompt-de libtiff-tools python3-reportlab python3-pypdf python3-pytest python3-cryptography python3-yaml python3-venv ffmpeg
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates python3 shellcheck restic php-cli php-sqlite3 php-mbstring php-gd php-curl php-xml php-zip openssl librsvg2-bin poppler-utils qpdf fonts-dejavu-core ghostscript python3-openpyxl python3-pil python3-fonttools dcmtk python3-pydicom python3-numpy python3-qrcode tesseract-ocr tesseract-ocr-deu asterisk asterisk-modules asterisk-prompt-de libtiff-tools python3-reportlab python3-pypdf python3-pytest python3-cryptography python3-yaml python3-venv ffmpeg
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       # Im Container gehört der Arbeitsordner einem anderen Benutzer; git braucht die ausdrückliche Freigabe.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # Im Container läuft alles als root; die Tests prüfen Dateirechte über die Modusbits.

@@ -187,7 +187,18 @@ def _abo(a) -> dict:
             'stellen': {k: zahl(stellen.get(k), 99) for k in ANTEILE} if stellen else {},
             'zahlweise': 'jahr' if a.get('zahlweise') == 'jahr' else 'monat', 'bezahlt_bis': zahl(a.get('bezahlt_bis'), 2 ** 40), 'preis_cent': zahl(a.get('preis_cent'), 10 ** 8),
             'code': a.get('code') if isinstance(a.get('code'), str) and re.fullmatch(r'[A-Z0-9]{4,16}', a['code']) else '',
-            'gutschrift_monate': zahl(a.get('gutschrift_monate'), 999)}
+            'gutschrift_monate': zahl(a.get('gutschrift_monate'), 999), 'tarif': _tarif(a.get('tarif'))}
+
+
+def _tarif(t) -> dict:
+    """Preisangaben des Tarifs (Lizenzserver ab 0.1.0-beta.12) für den Rechner der Lizenzseite; fehlt etwas, rechnet die Basis mit ihren festen Werten."""
+    if not isinstance(t, dict):
+        return {}
+    werte = {'grund_cent': (0, 10 ** 6), 'viertel_cent': (0, 10 ** 6), 'nachlass': (0, 50)}
+    out = {k: t.get(k) for k in werte}
+    if not all(isinstance(v, int) and not isinstance(v, bool) and werte[k][0] <= v <= werte[k][1] for k, v in out.items()):
+        return {}
+    return out
 
 
 def _ablauf(s: dict) -> int:
@@ -195,6 +206,8 @@ def _ablauf(s: dict) -> int:
     if s.get('status') == 'gueltig' and s.get('geprueft'):
         a = int(s['geprueft']) + GUELTIGKEIT
         return min(a, int(s['gueltig_bis'])) if s.get('gueltig_bis') else a
+    if s.get('status') == 'keiner':
+        return int(s.get('beginn') or time.time())
     return int(s.get('seit') or s.get('beginn') or time.time())
 
 
@@ -212,7 +225,8 @@ def pruefen(erzwingen: bool = False) -> dict:
     key = schluessel()
     s['schluessel'] = 'PH-…-' + key[-5:] if key else ''
     if not key:
-        for k in ('status', 'praxis', 'typ', 'gueltig_bis', 'geprueft', 'seit', 'fehler', 'abo'):
+        # „seit“ bleibt: Wird der Schlüssel entfernt und wieder eingetragen, läuft die Frist weiter und beginnt nicht neu.
+        for k in ('status', 'praxis', 'typ', 'gueltig_bis', 'geprueft', 'fehler', 'abo'):
             s.pop(k, None)
         s['status'] = 'keiner'
     else:
@@ -246,9 +260,18 @@ def schluessel_setzen(key: str) -> None:
         _schreiben(ETC / 'schluessel', key + '\n', 0o600)
     else:
         raise Fehler('Lizenzschlüssel hat nicht die richtige Form.')
-    # Neuer Schlüssel: alter Stand zählt nicht mehr, die Frist ohne Schlüssel (beginn) bleibt.
+    # Neuer Schlüssel: Der alte Stand zählt nicht mehr, eine schon laufende Frist aber läuft weiter. Sonst ließe sie sich
+    # durch erneutes Eintragen (auch desselben, abgelaufenen Schlüssels) beliebig oft neu beginnen. Erst eine gültige
+    # Antwort des Lizenzservers beendet sie (pruefen).
     alt = lesen()
-    _schreiben(STATE / 'status.json', json.dumps({k: alt[k] for k in ('beginn',) if k in alt}), 0o644)
+    neu = {k: alt[k] for k in ('beginn',) if k in alt}
+    now = int(time.time())
+    if alt.get('status') == 'gueltig' and alt.get('geprueft'):
+        if _ablauf(alt) < now:
+            neu['seit'] = _ablauf(alt)
+    elif alt.get('seit') or alt.get('beginn'):
+        neu['seit'] = int(alt.get('seit') or alt['beginn'])
+    _schreiben(STATE / 'status.json', json.dumps(neu), 0o644)
 
 
 def handle() -> None:

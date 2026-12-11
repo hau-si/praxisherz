@@ -12,6 +12,7 @@ Angestoßen von kienzle-telefon-zeiten.path (Verbindungsdatei neu geschrieben) u
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -78,6 +79,25 @@ def gewuenscht(p: dict, heute: date, belegt: set[int]) -> dict[str, dict]:
         if bis < heute or von > heute + timedelta(days=TAGE_VORAUS) or bis < von or len(out) >= MAX:
             continue
         art = str(e.get('art', ''))
+        stunden = [x for x in e.get('stunden', []) if isinstance(x, str) and re.fullmatch(r'\d{2}:\d{2}-\d{2}:\d{2}', x)] if isinstance(e.get('stunden'), list) else []
+        if stunden and art != 'sonder':
+            # Stundenweise Schließung: je Tag und Zeitraum eine Ansage nur in diesen Stunden, mit Sperre der Telefonzeiten.
+            tag = max(von, heute)
+            while tag <= min(bis, heute + timedelta(days=TAGE_VORAUS)) and len(out) < MAX:
+                for f in stunden:
+                    a, b = f.split('-')
+                    while zu in belegt:
+                        zu -= 1
+                    ende = datetime.combine(tag, datetime.min.time()) + timedelta(hours=int(b[:2]), minutes=int(b[3:]))
+                    name = f'Praxisherz: {str(e.get("titel") or "Schließung")[:50]} ({tag.strftime("%d.%m.%Y")} {f})'
+                    out[kennung(f'{e.get("id", "")}:{tag.isoformat()}:{f}')] = {
+                        'name': name[:100], 'announcement': e['ansage'].strip()[:2000], 'priority': zu,
+                        'valid_from': datetime.combine(tag, datetime.strptime(a, '%H:%M').time()).isoformat(timespec='seconds'),
+                        'expires_at': ende.isoformat(timespec='seconds'), 'block_phone_hours': True, 'position': 'statt_begruessung',
+                        'source': 'tts', 'quelle': QUELLE}
+                    zu -= 1
+                tag += timedelta(days=1)
+            continue
         if art == 'feiertag':
             while feier in belegt:
                 feier -= 1
@@ -159,7 +179,12 @@ def abgleich(heute: date | None = None) -> str:
     if fehler.get('stand') == stand and 0 <= jetzt - int(fehler.get('zeit') or 0) < FEHLER_PAUSE:
         return 'wartet (letzter Versuch fehlgeschlagen, neuer Versuch nach einer Stunde)'
     try:
-        return _abgleich(p, stand, heute)
+        meldung = _abgleich(p, stand, heute)
+        # Einfacher Ablauf: „Praxis geschlossen“ je Zeitabschnitt (Vertretung, Bereitschaftsdienst, Wiederöffnung) neu erzeugen.
+        r = subprocess.run([str(HERE / 'einfach-erzeugen')], capture_output=True, text=True, timeout=3600, env={**os.environ, 'KIENZLE_DATEN': str(DATA)})
+        if r.returncode != 0:
+            raise RuntimeError('Einfacher Ablauf: ' + (r.stderr or r.stdout).strip()[-300:])
+        return ', '.join(x for x in (meldung, r.stdout.strip()) if x)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         try:
             _json_schreiben(STAND, {**_lesen(STAND), 'fehler': {'stand': stand, 'zeit': jetzt}}, 0o600)

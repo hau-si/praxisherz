@@ -4,9 +4,9 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .tk .seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .tk .seitenkopf h1 { margin: 6px 0 0; }
 .tk .start-tools { display: flex; gap: 8px; flex-wrap: wrap; }
-.tk h2 { font-size: 17px; }
+.tk h2 { font-size: 18px; }
 .tk h3 { font-size: 15px; margin: 18px 0 6px; }
-.tk .tag.ok { background: #e3f3ea; color: #16503f; }
+.tk .tag.ok { background: #e5f3ed; color: #16503f; }
 .tk .tag.err { background: #f9e4df; color: #993d2b; }
 .tk-klein { font-size: 13px; margin: 6px 0 0; }
 .tk-unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -22,19 +22,19 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 
 /* Abhaklisten */
 ul.tk-liste { list-style: none; margin: 0; padding: 0; }
-ul.tk-liste li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #edf0ee; scroll-margin-top: 80px; }
+ul.tk-liste li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eef4f1; scroll-margin-top: 80px; }
 ul.tk-liste li:last-child { border-bottom: 0; }
-ul.tk-liste li:target { background: #f4faf7; }
+ul.tk-liste li:target { background: #f3faf7; }
 form.tk-haken { margin: 0; flex: none; }
-button.tk-box { width: 28px; height: 28px; min-width: 0; padding: 0; border: 2px solid #9fb3ae; border-radius: 8px; background: #fff; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-button.tk-box:hover { border-color: var(--teal); background: #eef6f3; }
+button.tk-box { width: 28px; height: 28px; min-width: 0; padding: 0; border: 2px solid #b9c7c3; border-radius: 8px; background: #ffffff; color: #ffffff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+button.tk-box:hover { border-color: var(--teal); background: #eef4f1; }
 button.tk-box.an, button.tk-box.an:hover { background: var(--teal); border-color: var(--teal); }
-button.tk-box svg { width: 16px; height: 16px; }
+button.tk-box svg { width: 16px; height: 16px; stroke-width: 3; }
 .tk-text { flex: 1; min-width: 0; }
 .tk-text strong { display: block; font-weight: 600; }
 .tk-text small { display: block; }
-li.fertig .tk-text strong { color: #71837e; font-weight: 400; text-decoration: line-through; }
-.tk-wer { font-size: 12px; color: #4f635e; background: #e9f0ee; border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
+li.fertig .tk-text strong { color: #5c6e69; font-weight: 400; text-decoration: line-through; }
+.tk-wer { font-size: 12px; color: #4f635e; background: #eef4f1; border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
 
 /* Team-Tafel */
 .tk-abschnitt { margin: 20px 0 10px; }
@@ -56,7 +56,7 @@ fieldset.tk-tage label.check { margin: 0; }
 .tk-reihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .tk-reihe form.inline { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; margin: 0; }
 .tk-reihe form.inline > input[type=text] { width: 280px; max-width: 60vw; }
-details.tk-innen { border-top: 1px solid #edf0ee; padding: 8px 0; }
+details.tk-innen { border-top: 1px solid #eef4f1; padding: 8px 0; }
 details.tk-innen > summary { cursor: pointer; font-weight: 600; }
 table.tk-plan select { min-width: 110px; }
 [hidden] { display: none !important; }
@@ -66,15 +66,15 @@ table.tk-quote progress.progress { display: inline-block; width: 160px; vertical
 
 /* Messwert und Notiz beim Abhaken (Entwurf B) */
 ul.tk-liste li { flex-wrap: wrap; }
-a.tk-box { width: 28px; height: 28px; border: 2px solid #9fb3ae; border-radius: 8px; background: #fff; display: inline-flex; flex: none; box-sizing: border-box; }
+a.tk-box { width: 28px; height: 28px; border: 2px solid #b9c7c3; border-radius: 8px; background: #ffffff; display: inline-flex; flex: none; box-sizing: border-box; }
 a.tk-box:hover, li.auf a.tk-box { border-color: var(--teal); box-shadow: 0 0 0 3px #d5ebe4; }
-.tk-panel { flex-basis: 100%; margin: 2px 0 4px 40px; padding: 14px 16px; background: #f6faf8; border: 1px solid var(--line); border-radius: 12px; }
+.tk-panel { flex-basis: 100%; margin: 2px 0 4px 40px; padding: 14px 16px; background: #f3faf7; border: 1px solid var(--line); border-radius: 12px; }
 .tk-panelform { margin: 0; }
 .tk-pfelder { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
 .tk-pfelder label { margin: 0; }
 .tk-pfelder .tk-pnotiz { flex: 1; min-width: 240px; }
 .tk-pfelder input { margin-bottom: 0; }
-.tk-wertfeld { display: flex; align-items: center; margin-top: 6px; border: 1px solid #c7d6d1; border-radius: 10px; background: #fff; overflow: hidden; }
+.tk-wertfeld { display: flex; align-items: center; margin-top: 6px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; overflow: hidden; }
 .tk-wertfeld input[type=text] { width: 86px; border: 0; margin: 0; padding: 9px 6px 9px 10px; font-size: 16px; font-weight: 600; text-align: right; background: transparent; box-shadow: none; }
 .tk-wertfeld .tk-einheit { padding: 0 10px 0 2px; color: #4f635e; }
 .tk-panel .actions { margin: 12px 0 0; }
@@ -83,7 +83,7 @@ li.fertig .tk-notiz { text-decoration: none; }
 .tk-wert { font-weight: 650; white-space: nowrap; }
 .tk-wert.rot { color: #993d2b; }
 .tk-reihe-mw { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.tk-mw { display: inline-block; min-width: 34px; padding: 2px 6px; border-radius: 7px; background: var(--soft); text-align: center; font-size: 13px; font-weight: 600; }
+.tk-mw { display: inline-block; min-width: 34px; padding: 2px 6px; border-radius: 8px; background: var(--soft); text-align: center; font-size: 13px; font-weight: 600; }
 .tk-mw.rot { background: #f9e4df; color: #993d2b; }
 .tk-messfelder { margin-top: 12px; }
 ul.tk-liste.eng .tk-panel { margin-left: 0; }
@@ -92,17 +92,17 @@ ul.tk-liste.eng .tk-panel { margin-left: 0; }
 .tk-kartenkopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .tk-kartenkopf h2 { margin: 0; }
 .tk-muster { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; margin-top: 10px; }
-.tk-musterkarte { border: 1px solid #dfe6e3; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; }
+.tk-musterkarte { border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; }
 .tk-musterkarte h3 { margin: 0 0 6px; font-size: 15px; }
-.tk-musterkarte ul { margin: 0 0 10px; padding-left: 18px; font-size: 13.5px; flex: 1; }
+.tk-musterkarte ul { margin: 0 0 10px; padding-left: 18px; font-size: 14px; flex: 1; }
 .tk-musterform { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .tk-musterform label { flex: 1; min-width: 150px; margin: 0; }
 
 /* Pinnwand im Team (Entwurf C) */
 .tk-abschnitt small { font-weight: 400; font-size: 13px; margin-left: 6px; }
-.tk-pin { position: relative; background: #fff6cf; border: 1px solid #ecd98a; border-radius: 12px; padding: 10px 48px 10px 12px; margin: 0 0 10px; }
+.tk-pin { position: relative; background: #fff0ca; border: 1px solid #ecd28a; border-radius: 12px; padding: 10px 48px 10px 12px; margin: 0 0 10px; }
 .tk-pin p { margin: 0 0 4px; overflow-wrap: anywhere; }
-.tk-pin small { color: #7a6a25; }
+.tk-pin small { color: #6b4d00; }
 .tk-pinform { position: absolute; right: 8px; top: 8px; margin: 0; }
 details.tk-pinneu > summary { list-style: none; cursor: pointer; text-align: center; border: 1px dashed #b9c7c3; border-radius: 12px; padding: 8px; color: var(--teal); font-weight: 600; }
 details.tk-pinneu > summary::-webkit-details-marker { display: none; }
@@ -114,7 +114,7 @@ details.tk-pinneu textarea { width: 100%; box-sizing: border-box; }
 .tk-aktekopf h2 { margin: 0; font-size: 24px; }
 .tk-fuell { flex: 1; }
 .tk-aktereiter { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 0 0 12px; }
-.tk-aktereiter a { padding: 6px 0; color: #7b8f89; font-weight: 700; font-size: 14px; border-bottom: 2px solid transparent; text-decoration: none; }
+.tk-aktereiter a { padding: 6px 0; color: #5c6e69; font-weight: 700; font-size: 14px; border-bottom: 2px solid transparent; text-decoration: none; }
 .tk-aktereiter a.on { color: var(--teal); border-bottom-color: var(--teal); }
 .tk-aktereiter .n { font-weight: 600; margin-left: 3px; }
 .tk-pdf { width: 36px; height: 36px; border-radius: 10px; background: #f9e4df; color: #993d2b; display: inline-grid; place-items: center; flex: none; }
@@ -123,3 +123,204 @@ details.tk-pinneu textarea { width: 100%; box-sizing: border-box; }
 .tk-ablage .ico { vertical-align: -4px; }
 .tk-ablage-stand { margin: 8px 0 0; font-weight: 600; }
 .tk-ablage-stand.fehler { color: #993d2b; }
+
+/* Bestellung (Kacheln zum Melden, Bestellliste je Lieferant) */
+.tk-bestellreiter { display: flex; gap: 22px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 0 0 14px; }
+.tk-bestellreiter a { padding: 6px 0; color: #5c6e69; font-weight: 700; font-size: 14px; border-bottom: 2px solid transparent; text-decoration: none; }
+.tk-bestellreiter a.on { color: var(--teal); border-bottom-color: var(--teal); }
+.tk-bestellreiter .n { font-weight: 600; margin-left: 3px; }
+.tk-bestellsuche { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; }
+.tk-suchform { flex: 1 1 320px; margin: 0; }
+.tk-suchform input { width: 100%; margin: 0; }
+.tk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk .chip { display: inline-block; border: 1px solid #cad8d2; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: #315f53; background: #ffffff; text-decoration: none; cursor: pointer; min-width: 0; }
+.tk .chip.an, .tk .chip:hover { background: var(--teal); color: #ffffff; border-color: var(--teal); }
+ul.tk-kacheln { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.tk-kachel { background: #ffffff; border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; scroll-margin-top: 90px; }
+.tk-kachel.leer { background: #fff8e6; border-color: #ecd28a; }
+.tk-kachel:target { box-shadow: 0 0 0 3px #d5ebe4; }
+.tk-kachel-form { margin: 0; }
+.tk-kachel-name { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0; margin: 0; box-shadow: none; color: inherit; font: inherit; font-weight: 650; font-size: 15px; line-height: 1.35; cursor: pointer; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+button.tk-kachel-name:hover { color: var(--teal); }
+.tk-kachel-name small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.tk-kachel-fuss { display: flex; align-items: center; gap: 6px; margin-top: auto; }
+.tk-kachel-fuss form.inline { margin: 0; }
+.tk .ib.haupt { background: var(--teal); border-color: var(--teal); color: #ffffff; }
+details.tk-menge > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.tk-mengeform { margin: 6px 0 0; }
+.tk-mengechips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.tk-mengeform input[type=number] { width: 90px; margin: 0; }
+.tk-kachel.neu { border-style: dashed; justify-content: center; align-items: center; }
+.tk-kachel.neu a { display: inline-flex; gap: 6px; align-items: center; font-weight: 650; text-decoration: none; padding: 16px; }
+.tk-bestellleiste { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #ffffff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin-top: 16px; }
+.tk-blaetter { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; align-items: start; }
+.tk-blaetter > .card { margin: 0; }
+.tk-blatt { border: 1px solid #cad8d2; box-shadow: 0 6px 18px rgba(0, 0, 0, .06); padding: 18px 20px; margin: 10px 0 12px; background: #ffffff; }
+.tk-blatt h3 { margin: 0 0 2px; font-size: 18px; }
+.tk-blatt p { margin: 0 0 4px; font-size: 13px; }
+table.tk-bestelltabelle { width: 100%; margin-top: 8px; }
+table.tk-bestelltabelle td { vertical-align: middle; }
+.tk-menge-zahl { font-weight: 700; white-space: nowrap; }
+.tk-bestellknoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.tk-bestelltform { margin: 0; }
+.tk-lgruppe { margin-top: 14px; }
+.tk-lgruppe h3 { margin: 0; }
+/* Seite eines Artikels (Ziel des QR-Etiketts, auch am Handy) */
+.tk-scan { max-width: 560px; }
+.tk-scan h2 { font-size: 24px; margin: 2px 0 4px; }
+.tk-scanstand { display: flex; gap: 10px; align-items: flex-start; border-radius: 12px; padding: 12px 14px; margin: 12px 0; }
+.tk-scanstand.ok { background: #e5f3ed; color: #16503f; }
+.tk-scanstand.warn { background: #fff8e6; color: #6b4d00; }
+.tk-scanstand small { display: block; }
+.tk-scanform { margin: 12px 0; }
+button.tk-gross { width: 100%; justify-content: center; padding: 16px; font-size: 18px; }
+.tk button.mit-icon { display: inline-flex; align-items: center; gap: 6px; }
+/* Listen: Bereiche links, Inhalt rechts (Gerüst der Basis, [data-einst]) */
+.tk .einst-nav button { justify-content: flex-start; width: 100%; }
+.tk .einst-inhalt > details.fold { margin: 0 0 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 14px; background: #ffffff; }
+.tk .einst-inhalt > details.fold > summary h2 { margin: 0 0 8px; }
+
+/* Gruppen und SSB der Bestellartikel */
+.tk .tag.tk-ssb { background: #e6eefb; color: #1f4f82; }
+.tk-kachel-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tk-kgruppe { margin: 0 0 18px; }
+.tk-kgruppe > h3 { margin: 0 0 8px; }
+.tk-kgruppe > h3 small { font-weight: 500; }
+ul.tk-kneu { margin-top: 12px; }
+.tk-reihe > small { white-space: nowrap; }
+.tk-form label.check { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; }
+
+/* Vorrat mit Ablaufdatum (Entwurf A) */
+.tk-vkacheln { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; }
+.tk-vk { background: #ffffff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+.tk-vk strong { display: block; font-size: 24px; line-height: 1.2; }
+.tk-vk span { color: var(--muted); font-size: 13px; }
+.tk-vk.rot { background: #fbeeea; border-color: #f0b9a3; }
+.tk-vk.rot strong { color: #993d2b; }
+.tk-vk.gelb { background: #fff8e6; border-color: #ecd28a; }
+.tk-vk.gelb strong { color: #886100; }
+table.tk-vorrat { width: 100%; }
+table.tk-vorrat td { vertical-align: middle; }
+table.tk-vorrat tr { scroll-margin-top: 90px; }
+table.tk-vorrat tr:target td { background: #f3faf7; }
+table.tk-vorrat small { color: var(--muted); }
+.tk-vaktionen { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.tk-vaktionen form.inline { margin: 0; }
+ul.tk-liste li form.inline { margin: 0; flex: none; }
+@media (max-width: 760px) { .tk-vkacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); } table.tk-vorrat { min-width: 640px; } }
+
+/* Suchfeld über langen Auswahlfeldern (tasks.js, select[data-suchwahl]) */
+label input.tk-suchwahl { margin-bottom: 4px; }
+.tk-suchwahl-stand { display: block; min-height: 0; margin-top: 4px; font-size: 12px; font-weight: 400; color: #5c6e69; }
+.tk-suchwahl-stand:empty { display: none; }
+
+/* Scannen im Vorrat: Feld mit Symbol, Knopf und „?“ in einer Zeile; das versteckte Formular für „Leer melden“ */
+.tk-scan { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; flex-wrap: wrap; }
+.tk-scan .tk-scanfeld { position: relative; flex: 1 1 260px; max-width: 420px; margin: 0; }
+.tk-scan .tk-scanfeld svg { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; margin-top: -9px; color: #5c6e69; pointer-events: none; }
+.tk-scan label.tk-scanfeld input[name=scan] { margin: 0; padding-left: 38px; }
+.tk-scanform { display: none; }
+
+/* Warteliste der Scans bei „Leer melden“ */
+.tk-scanwarte { margin: 0 0 16px; }
+.tk-scanwarte-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tk-scanwarte-kopf h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; margin: 0; }
+.tk-scanwarte-kopf h2 svg { width: 20px; height: 20px; }
+.tk-scanwarte-kopf .n { font-size: 13px; background: var(--grau-3); border-radius: 999px; padding: 1px 9px; }
+ol.tk-scanliste { list-style: none; margin: 8px 0 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.tk-scanzeile { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 10px; border-left: 4px solid var(--grau-6); border-bottom: 1px solid var(--grau-3); }
+.tk-scanzeile.ok { border-left-color: var(--gruen-6); }
+.tk-scanzeile.warn { border-left-color: var(--gelb-4); background: var(--gelb-1); }
+.tk-scanzeile.err { border-left-color: var(--rot-8); background: var(--rot-2); }
+.tk-scanzeile.leise { opacity: .7; }
+.tk-scanwas { flex: 1 1 240px; min-width: 0; }
+.tk-scanwas strong, .tk-scanwas small { display: block; }
+.tk-scanwas small { color: var(--grau-9); overflow-wrap: anywhere; }
+.tk-scanfrage { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 650; }
+.tk-scanwarte[hidden] { display: none; }
+/* Arbeitsplätze: Punkt in der gewählten Farbe (Klassen pf-1 … pf-20 der Basis setzen --pf) */
+.tk-farbpunkt { display: inline-block; width: 16px; height: 16px; border-radius: 999px; background: var(--pf, #e3ebe8); border: 1px solid #cad8d2; flex: none; align-self: center; }
+
+/* Vorrat → „Artikel hinzufügen“ (Entwurf C): Bestellartikel als Kacheln links, kurzes Formular rechts */
+.tk-felder .tk-voll { grid-column: 1 / -1; }
+.tk-vneu { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.tk-vneu > .card { margin-bottom: 18px; }
+.tk-vneu-suche { margin: 0 0 14px; }
+.tk-vneu-suche input { margin: 0; }
+ul.tk-vneu-kacheln { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.tk-vneu-kacheln .tk-kachel { padding: 10px 12px; }
+.tk-vneu-kacheln .tk-kachel a { text-decoration: none; }
+.tk-vneu-kacheln .tk-kachel.gew { border: 2px solid var(--teal); background: #f3faf7; }
+.tk-vneu-form { position: sticky; top: 16px; }
+label.tk-vneu-scan { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 2px dashed var(--teal); border-radius: 12px; padding: 10px 12px; background: #f3faf7; margin: 0 0 10px; }
+label.tk-vneu-scan svg { width: 22px; height: 22px; flex: none; }
+label.tk-vneu-scan span { flex: none; font-size: 16px; }
+label.tk-vneu-scan input { margin: 0; flex: 1 1 200px; }
+.tk-vneu-stand { border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; background: #eef4f1; }
+.tk-vneu-stand.ok { background: #e5f3ed; border: 1px solid #d5ebe4; }
+.tk-vneu-stand.warn { background: #fff8e6; border: 1px solid #ecd28a; }
+.tk-vneu-stand.fehler { background: #fbeeea; border: 1px solid #f0b9a3; color: #993d2b; }
+.tk-form input.tk-auto:not([type=checkbox]):not([type=radio]) { background: #f3faf7; border-color: var(--teal); }
+.tk-vneu-mehr { margin: 12px 0 4px; }
+.tk-vneu-mehr > summary { cursor: pointer; color: #5c6e69; }
+.tk-vneu-mehr .tk-felder { margin-top: 10px; }
+@media (max-width: 900px) { .tk-vneu { grid-template-columns: 1fr; } .tk-vneu-form { position: static; order: -1; } }
+
+/* Abläufe (Wahl des Nutzers 11.12.2026): Assistent mit Schrittliste links (Entwurf B), Editor mit Gliederung links (Entwurf C) */
+.tk-ab { display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .tk-ab { grid-template-columns: 1fr; } }
+.tk-ab > .card { margin: 0; }
+.tk-ab-kopf { margin: 0 0 12px; }
+.tk-ab-liste h2 { margin: 0 0 10px; font-size: 16px; }
+ol.tk-ab-schritte, ol.tk-ab-gl { list-style: none; margin: 0; padding: 0; }
+ol.tk-ab-schritte li, ol.tk-ab-gl li { display: flex; align-items: center; gap: 6px; border-radius: 10px; margin-bottom: 4px; }
+ol.tk-ab-schritte li > a, ol.tk-ab-gl li > a { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; color: inherit; text-decoration: none; }
+ol.tk-ab-schritte li > a:hover, ol.tk-ab-gl li > a:hover { background: #f1f5f4; }
+ol.tk-ab-schritte i, ol.tk-ab-gl i { flex: none; width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 600; background: #e3ebe8; color: #203c43; }
+ol.tk-ab-schritte i svg, ol.tk-ab-gl i svg { width: 14px; height: 14px; }
+ol.tk-ab-schritte span, ol.tk-ab-gl span:not(.tk-ab-pfeile) { min-width: 0; }
+ol.tk-ab-schritte strong, ol.tk-ab-gl strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+ol.tk-ab-schritte small, ol.tk-ab-gl small { display: block; color: #5c6e69; }
+ol.tk-ab-schritte li.fertig strong { font-weight: 400; color: #4f635e; }
+ol.tk-ab-schritte li.fertig i { background: #1f6f5c; color: #ffffff; }
+ol.tk-ab-schritte li.aktuell i { background: #ffffff; border: 2px solid #1f6f5c; color: #1f6f5c; }
+ol.tk-ab-schritte li.wartet i, ol.tk-ab-schritte li.spaeter i { background: #f1f5f4; color: #5c6e69; }
+ol.tk-ab-schritte li.spaeter strong, ol.tk-ab-schritte li.wartet strong { color: #5c6e69; font-weight: 400; }
+ol.tk-ab-schritte li.gew, ol.tk-ab-gl li.gew { background: #e5f3ed; }
+ol.tk-ab-gl li.kopf { border-bottom: 1px solid #eef4f1; border-radius: 10px 10px 0 0; padding-bottom: 4px; margin-bottom: 8px; }
+.tk-ab-pfeile { display: flex; gap: 2px; padding-right: 6px; }
+.tk-ab-pfeile form.inline { margin: 0; }
+.tk-ab-pfeile .ib, .ib.klein { width: 28px; height: 28px; }
+.tk-ab-pfeile .ib svg { width: 14px; height: 14px; }
+.tk-ab-schritt h2 { margin: 4px 0 8px; }
+.tk-ab-schritt label:not(.check):not(.tk-chip) { display: block; margin: 12px 0 0; }
+.tk-ab-warte { background: #f1f5f4; border-radius: 10px; padding: 12px 14px; color: #4f635e; }
+.tk-ab-erledigt { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #e5f3ed; color: #16503f; border-radius: 10px; padding: 10px 14px; }
+.tk-ab-erledigt svg { width: 16px; height: 16px; }
+.tk-ab-zurueck { margin: 8px 0 0; }
+.tk-ab-fort { flex: none; min-width: 44px; text-align: center; font-size: 13px; font-weight: 600; color: #16503f; background: #e5f3ed; border-radius: 999px; padding: 4px 8px; }
+fieldset.tk-chips { border: 0; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+fieldset.tk-chips legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+label.tk-chip { margin: 0 !important; cursor: pointer; }
+label.tk-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+label.tk-chip span { display: inline-block; border: 1px solid #cad8d2; border-radius: 999px; padding: 6px 14px; font-weight: 600; background: #ffffff; }
+label.tk-chip input:checked + span { background: #1f6f5c; border-color: #1f6f5c; color: #ffffff; }
+label.tk-chip input:focus-visible + span { outline: 2px solid #2d6aa8; outline-offset: 2px; }
+.tk-ab-karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 12px 0 4px; }
+.tk-ab-karte { border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 14px; }
+.tk-ab-was { margin: 0; font-weight: 600; }
+.tk-ab-zahl { margin: 6px 0 0; font-size: 28px; font-weight: 700; color: #16503f; }
+.tk-ab-erg { display: none; }
+.tk-ab-erg label { margin-top: 6px; }
+/* Gewählten Vorschlag zeigen (ohne Skript) */
+.tk-ab-rech:has(input[value="0"]:checked) .tk-ab-erg[data-w="0"], .tk-ab-rech:has(input[value="1"]:checked) .tk-ab-erg[data-w="1"],
+.tk-ab-rech:has(input[value="2"]:checked) .tk-ab-erg[data-w="2"], .tk-ab-rech:has(input[value="3"]:checked) .tk-ab-erg[data-w="3"],
+.tk-ab-rech:has(input[value="4"]:checked) .tk-ab-erg[data-w="4"], .tk-ab-rech:has(input[value="5"]:checked) .tk-ab-erg[data-w="5"],
+.tk-ab-rech:has(input[value="eigen"]:checked) .tk-ab-erg[data-w="eigen"] { display: block; }
+fieldset.tk-ab-faellig { border: 0; padding: 0; margin: 16px 0 0; }
+fieldset.tk-ab-faellig legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+fieldset.tk-ab-faellig label.check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
+fieldset.tk-ab-faellig label.check input.tk-ab-kurz { display: inline-block; width: 76px; height: auto; min-height: 36px; margin: 0; flex: none; }
+fieldset.tk-ab-faellig label.check select { display: inline-block; width: auto; min-height: 36px; margin: 0; flex: none; }
+.tk-musterkarte ol { margin: 0 0 10px; padding-left: 20px; font-size: 14px; flex: 1; }
+form.tk-schaltform { margin: 0; }

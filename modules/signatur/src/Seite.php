@@ -398,6 +398,19 @@ final class Seite {
         $telAlt = self::zeile($in['telefon_alt'] ?? '', 'Telefon', 40, false);
         $mailAlt = self::zeile($in['email_alt'] ?? '', 'E-Mail', 254, false);
         $kontaktNeu = ['telefon' => $telefon !== '' && $telefon !== $telAlt ? $telefon : '', 'email' => $email !== '' && $email !== $mailAlt ? $email : ''];
+        if ($kontext !== '') {
+            // Der Patient gehört zum Kontext: Kennung, Name und Geburtsdatum kommen aus dem Aufruf von T2med, nie aus dem Formular.
+            // Sonst ließe sich ein Dokument oder eine Telefonnummer in die Akte eines anderen Patienten schreiben.
+            $kp = Speicher::kontextPatient($kontext, $jetzt);
+            if ($kp === null) throw new \InvalidArgumentException('Die T2med-Verbindung ist abgelaufen. Bitte den Patienten neu aus T2med aufrufen oder „Anderen Patienten wählen“.');
+            $gebKontext = preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $kp['geburtsdatum'], $g) ? $g[3] . '.' . $g[2] . '.' . $g[1] : $kp['geburtsdatum'];
+            if (self::namensform($patient) !== self::namensform($kp['name']) || ($geburtsdatum !== '' && $gebKontext !== '' && $geburtsdatum !== $gebKontext)) {
+                throw new \InvalidArgumentException('Name oder Geburtsdatum passen nicht zum Patienten, der aus T2med aufgerufen wurde. Bitte den Patienten neu aus T2med aufrufen oder „Anderen Patienten wählen“.');
+            }
+            if ($geburtsdatum === '') $geburtsdatum = $gebKontext;
+            $patientId = $kp['id'];
+            if ($patientId !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $patientId)) $patientId = '';
+        }
         $kontaktStatus = !empty($in['kontakt_uebernehmen']) && $patientId !== '' && $kontext !== '' && ($kontaktNeu['telefon'] !== '' || $kontaktNeu['email'] !== '') ? 'offen' : '';
         // Leistungsliste aus der Kasse: Summe und Texte kommen aus der Liste, nicht aus dem Formular.
         $liste = self::leistungenPruefen($in['leistungen_json'] ?? '');
@@ -437,6 +450,11 @@ final class Seite {
                 json_encode($bloecke, JSON_UNESCAPED_UNICODE), (int)($vorlage['version'] ?? 1), (string)($vorlage['kuerzel'] ?? ''),
                 (string)$vorlage['zweite'], (string)$vorlage['sprache'], (int)$vorlage['ablauf'], self::patientSchluessel($patientId, $patient, $geburtsdatum)]);
         return (int)self::pdo()->lastInsertId();
+    }
+
+    /** Name zum Vergleichen: klein geschrieben, Leerraum zusammengezogen. */
+    private static function namensform(string $name): string {
+        return mb_strtolower(trim((string)preg_replace('/\s+/u', ' ', $name)));
     }
 
     /**

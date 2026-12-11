@@ -200,12 +200,15 @@ class Remote:
         self.command(cds + [f'rename {quote(part)} {quote(name)}'])
         return '/'.join([p for p in [self.t['ordner'], folder] if p] + [name])
 
-    def listing(self, folder: str) -> list[str]:
-        """Dateinamen (keine Ordner) eines Ordners auf dem NAS; leer, wenn der Ordner fehlt."""
+    def listing(self, folder: str, streng: bool = False) -> list[str]:
+        """Dateinamen (keine Ordner) eines Ordners auf dem NAS; leer, wenn der Ordner fehlt.
+        streng: Fehler (auch fehlender Ordner) werfen statt einer leeren Liste – wer daraus „Datei ist weg“ schließt, braucht das."""
         parts = [p for p in self.t['ordner'].split('/') + folder.split('/') if p]
         try:
             out = self.command(self._cds(parts) + (['ls -1'] if self.t['art'] == 'sftp' else ['ls']))
         except Fehler:
+            if streng:
+                raise
             return []
         names = []
         for line in out.splitlines():
@@ -371,6 +374,90 @@ def listen(module_dir: Path, targets: dict[str, dict]) -> dict:
     return info
 
 
+HOLEN_MAX = 40          # Dateien je Durchlauf und Modul
+LISTE_MAX = 5000        # Dateinamen je Ordnerliste (Antwort an das Modul)
+
+
+class _Fertig(Exception):
+    """Ordnerliste erledigt (kein Holen einer Datei)."""
+
+
+HOLEN_ALT = 3600        # geholte Dateien, die das Modul nicht abgeholt hat, und liegengebliebene Anfragen nach einer Stunde entfernen
+
+
+def hat_holen(module_dir: Path) -> bool:
+    ordner = module_dir / 'holen'
+    return ordner.is_dir() and not ordner.is_symlink() and any(ordner.glob('*.json'))
+
+
+def holen(module_dir: Path, targets: dict[str, dict]) -> int:
+    """Lesezugriff: einzelne Dateien vom NAS zurückholen, ohne sie dort zu löschen.
+
+    Das Modul schreibt <Modul>/holen/<kennung>.json: {"ziel": "<id>", "ordner": "Sono/4711/2026-01-02_Abdomen_S1", "name": "Bild-001.jpg"}.
+    Die Datei landet in <Modul>/geholt/<kennung>.daten, das Ergebnis in <kennung>.json ({"ok": true} oder {"ok": false, "meldung": …}).
+    Mit "art": "liste" (ohne "name") liefert die Antwort stattdessen die Dateinamen des Ordners: {"ok": true, "namen": […]} – nur Namen,
+    keine Inhalte; scheitert die Verbindung oder fehlt der Ordner, {"ok": false} (nie eine leere Liste, damit kein Modul daraus
+    „alles gelöscht“ schließt). Jede Anfrage wird genau einmal versucht; liefert die Zahl der geholten Dateien."""
+    quelle, ziel = module_dir / 'holen', module_dir / 'geholt'
+    if not ziel.is_dir() or ziel.is_symlink() or quelle.is_symlink():
+        return 0
+    grenze = time.time() - HOLEN_ALT
+    for alt in list(ziel.iterdir()) + list(quelle.iterdir()):       # nicht abgeholte Dateien, halbe Anfragen
+        try:
+            if alt.is_file() and not alt.is_symlink() and alt.stat().st_mtime < grenze:
+                alt.unlink()
+        except OSError:
+            pass
+    geholt = 0
+    for meta in sorted(quelle.glob('*.json'))[:HOLEN_MAX]:
+        job = meta.stem
+        ergebnis = {'ok': False, 'zeit': int(time.time())}
+        try:
+            if not JOB.match(job) or meta.is_symlink() or meta.stat().st_size > 2048:
+                raise Fehler('Anfrage ungültig.')
+            req = json.loads(meta.read_text(encoding='utf-8'))
+            if not isinstance(req, dict):
+                raise Fehler('Anfrage ungültig.')
+            target = targets.get(str(req.get('ziel')))
+            if target is None:
+                raise Fehler('Unbekanntes Ziel.')
+            folder = remote_dir(str(req.get('ordner', '')))
+            if '{' in folder or '}' in folder:
+                raise Fehler('Ordner ungültig.')
+            if req.get('art') == 'liste':
+                with tempfile.TemporaryDirectory(prefix='kienzle-ablage-') as tmp:
+                    namen = Remote(target, Path(tmp)).listing(folder, streng=True)
+                ergebnis.update(ok=True, namen=namen[:LISTE_MAX], vollstaendig=len(namen) <= LISTE_MAX)
+                raise _Fertig
+            name = str(req.get('name', ''))
+            if not NAME.match(name):
+                raise Fehler('Dateiname ungültig.')
+            with tempfile.TemporaryDirectory(prefix='kienzle-ablage-') as tmp:
+                local = Path(tmp) / 'datei'
+                Remote(target, Path(tmp)).fetch(folder, name, local)
+                if local.stat().st_size > MAX_FILE:
+                    raise Fehler('Die Datei ist zu groß.')
+                dest = ziel / f'{job}.daten'
+                shutil.copyfile(local, dest)
+                os.chmod(dest, 0o664)       # wie im Eingang des Lauschordners: das Modul liest als Besitzer des Ordners
+            ergebnis.update(ok=True, groesse=dest.stat().st_size)
+            geholt += 1
+        except _Fertig:
+            pass
+        except (Fehler, OSError, ValueError, subprocess.SubprocessError) as e:
+            ergebnis['meldung'] = str(e)[:200]
+        try:
+            meta.unlink()
+        except OSError:
+            pass
+        if JOB.match(job):
+            antwort = ziel / f'.{job}.neu'
+            antwort.write_text(json.dumps(ergebnis, ensure_ascii=False), encoding='utf-8')
+            os.chmod(antwort, 0o664)
+            os.replace(antwort, ziel / f'{job}.json')
+    return geholt
+
+
 def _sperre(blocking: bool):
     """Sperrdatei: Auftragsdurchlauf und schneller Lauschordner-Durchlauf schreiben beide status.json und dürfen sich nicht überlappen."""
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
@@ -388,13 +475,19 @@ def lauschen_nur() -> dict:
     Läuft gerade der Auftragsdurchlauf, wird ausgesetzt; ohne Lauschordner-Anfrage endet der Lauf sofort."""
     module_dirs = [p for p in sorted(SPOOL.iterdir()) if p.is_dir() and not p.is_symlink()
                    and re.fullmatch(r'[a-z][a-z0-9-]{1,28}', p.name) and (p / 'lauschen.anfrage').is_file()] if SPOOL.is_dir() else []
-    if not module_dirs:
+    hol_dirs = [p for p in sorted(SPOOL.iterdir()) if p.is_dir() and not p.is_symlink()
+                and re.fullmatch(r'[a-z][a-z0-9-]{1,28}', p.name) and hat_holen(p)] if SPOOL.is_dir() else []
+    if not module_dirs and not hol_dirs:
         return {}
     sperre = _sperre(False)
     if sperre is None:
         return {}
     try:
         targets = load_targets()
+        for p in hol_dirs:                  # Lesezugriff der Module (Bilder zurückholen): wartet nicht auf den stündlichen Durchlauf
+            holen(p, targets)
+        if not module_dirs:
+            return {}
         try:
             old = json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('auftraege', {})
         except (OSError, ValueError):
@@ -466,6 +559,8 @@ def _abarbeiten() -> dict:
                     info['zustand'] = 'aufgegeben'
             jobs[key] = info
     for module_dir in sorted(p for p in SPOOL.iterdir() if p.is_dir() and not p.is_symlink()) if SPOOL.is_dir() else []:
+        if re.fullmatch(r'[a-z][a-z0-9-]{1,28}', module_dir.name) and hat_holen(module_dir):
+            holen(module_dir, targets)
         if re.fullmatch(r'[a-z][a-z0-9-]{1,28}', module_dir.name) and (module_dir / 'lauschen.anfrage').is_file():
             jobs[f'{module_dir.name}/lauschen'] = listen(module_dir, targets)
     # Erledigte Einträge eine Woche lang anzeigen.

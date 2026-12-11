@@ -1,0 +1,591 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "DMP KHK – Verlaufsbogen",
+ "kurz": "Vor dem DMP-Termin: Brustenge, Atemnot, Blutdruck, Medikamente, Rauchen, Bewegung; etwa 5 Minuten",
+ "daten": {
+  "einleitung": "Bitte beantworten Sie die Fragen vor Ihrem Kontrolltermin. Gemeint ist jeweils die Zeit seit dem letzten Termin, wenn nichts anderes dabeisteht.\n\nBei anhaltendem Brustschmerz oder Atemnot in Ruhe rufen Sie bitte sofort den Notruf 112.",
+  "bausteine": [
+   {
+    "id": "ap",
+    "typ": "auswahl",
+    "frage": "Haben Sie Brustenge, Druck oder Schmerzen in der Brust?",
+    "kurz": "Angina pectoris",
+    "pflicht": true,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Nur bei starker Belastung",
+      "punkte": 0
+     },
+     {
+      "text": "Bei normaler Belastung (z. B. Treppe, zügiges Gehen)",
+      "punkte": 0
+     },
+     {
+      "text": "Schon bei leichter Belastung",
+      "punkte": 0
+     },
+     {
+      "text": "Auch in Ruhe",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "apverlauf",
+    "typ": "auswahl",
+    "frage": "Haben die Beschwerden zugenommen?",
+    "kurz": "AP-Verlauf",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Ich habe keine Beschwerden",
+      "punkte": 0
+     },
+     {
+      "text": "Unverändert",
+      "punkte": 0
+     },
+     {
+      "text": "Seltener geworden",
+      "punkte": 0
+     },
+     {
+      "text": "Häufiger oder stärker geworden",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "nitro",
+    "typ": "auswahl",
+    "frage": "Wie oft brauchten Sie in den letzten vier Wochen Nitro-Spray oder -Kapseln?",
+    "kurz": "Nitro-Bedarf",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Nie",
+      "punkte": 0
+     },
+     {
+      "text": "1- bis 2-mal",
+      "punkte": 0
+     },
+     {
+      "text": "Wöchentlich",
+      "punkte": 0
+     },
+     {
+      "text": "Häufiger",
+      "punkte": 0
+     },
+     {
+      "text": "Ich habe keines",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "atemnot",
+    "typ": "auswahl",
+    "frage": "Bekommen Sie Atemnot?",
+    "kurz": "Atemnot",
+    "pflicht": true,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Bei starker Belastung",
+      "punkte": 0
+     },
+     {
+      "text": "Bei normaler Belastung",
+      "punkte": 0
+     },
+     {
+      "text": "Bei leichter Belastung",
+      "punkte": 0
+     },
+     {
+      "text": "In Ruhe oder nachts im Liegen",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "beine",
+    "typ": "janein",
+    "frage": "Haben Sie geschwollene Beine oder Knöchel?",
+    "kurz": "Ödeme",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "schwindel",
+    "typ": "janein",
+    "frage": "Hatten Sie Schwindel, Herzstolpern, Herzrasen oder eine Ohnmacht?",
+    "kurz": "Schwindel/Rhythmus/Synkope",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "khs",
+    "typ": "janein",
+    "frage": "Waren Sie seit dem letzten Termin wegen des Herzens im Krankenhaus oder beim Notdienst (auch Herzkatheter)?",
+    "kurz": "Krankenhaus/Notdienst",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "khsn",
+    "typ": "zahl",
+    "frage": "Wie oft?",
+    "kurz": "Krankenhaus/Notdienst",
+    "einheit": "mal",
+    "min": 0,
+    "max": 50,
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "khs",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "medtreu",
+    "typ": "auswahl",
+    "frage": "Nehmen Sie Ihre Medikamente wie verordnet?",
+    "kurz": "Medis wie verordnet",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Ja, immer",
+      "punkte": 0
+     },
+     {
+      "text": "Meistens",
+      "punkte": 0
+     },
+     {
+      "text": "Ich vergesse sie öfter",
+      "punkte": 0
+     },
+     {
+      "text": "Ich habe etwas abgesetzt oder geändert",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "medaend",
+    "typ": "textlang",
+    "frage": "Was haben Sie abgesetzt oder geändert, und warum?",
+    "kurz": "Medis geändert",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "medtreu",
+     "wert": 3
+    }
+   },
+   {
+    "id": "mednw",
+    "typ": "janein",
+    "frage": "Haben Sie Nebenwirkungen bemerkt?",
+    "kurz": "Nebenwirkungen",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "mednww",
+    "typ": "textlang",
+    "frage": "Welche Nebenwirkungen?",
+    "kurz": "Nebenwirkungen",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "mednw",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "medplan",
+    "typ": "janein",
+    "frage": "Brauchen Sie einen neuen Medikamentenplan oder neue Rezepte?",
+    "kurz": "Plan/Rezepte nötig",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "nwfrage",
+    "typ": "mehrfach",
+    "frage": "Bemerken Sie etwas davon?",
+    "kurz": "Mögliche Nebenwirkungen",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Muskelschmerzen",
+      "punkte": 0
+     },
+     {
+      "text": "Blaue Flecken, Nasen- oder Zahnfleischbluten",
+      "punkte": 0
+     },
+     {
+      "text": "Schwarzer Stuhl",
+      "punkte": 0
+     },
+     {
+      "text": "Reizhusten",
+      "punkte": 0
+     },
+     {
+      "text": "Schwindel beim Aufstehen",
+      "punkte": 0
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0
+     }
+    ],
+    "hilfe": "Mehrere Antworten möglich."
+   },
+   {
+    "id": "rrselbst",
+    "typ": "janein",
+    "frage": "Messen Sie Ihren Blutdruck selbst?",
+    "kurz": "RR-Selbstmessung",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "rrwerte",
+    "typ": "text",
+    "frage": "Welche Werte messen Sie meistens?",
+    "kurz": "RR zu Hause",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "rrselbst",
+     "wert": "ja"
+    },
+    "hilfe": "Zum Beispiel 135/80. Bringen Sie Ihre Aufzeichnungen gern mit."
+   },
+   {
+    "id": "rauch",
+    "typ": "auswahl",
+    "frage": "Rauchen Sie?",
+    "kurz": "Raucher",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Nein, nie",
+      "punkte": 0
+     },
+     {
+      "text": "Früher",
+      "punkte": 0
+     },
+     {
+      "text": "Ja",
+      "punkte": 0
+     }
+    ],
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "zig",
+    "typ": "zahl",
+    "frage": "Wie viele Zigaretten rauchen Sie pro Tag?",
+    "kurz": "Zigaretten/Tag",
+    "einheit": "Zigaretten",
+    "min": 0,
+    "max": 200,
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "rauch",
+     "wert": 2
+    },
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "rauchjahre",
+    "typ": "zahl",
+    "frage": "Seit wie vielen Jahren rauchen Sie?",
+    "kurz": "Raucher seit",
+    "einheit": "Jahren",
+    "min": 0,
+    "max": 100,
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "rauch",
+     "wert": 2
+    },
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "py",
+    "typ": "ergebnis",
+    "frage": "Packungsjahre",
+    "kurz": "Packungsjahre",
+    "rechnung": "packyears",
+    "zig": "zig",
+    "jahre": "rauchjahre",
+    "stufen": [],
+    "akte": true,
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "rauchstopp",
+    "typ": "janein",
+    "frage": "Möchten Sie mit dem Rauchen aufhören und wünschen dazu Unterstützung?",
+    "kurz": "Wunsch Rauchstopp",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "rauch",
+     "wert": 2
+    },
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "bewegung",
+    "typ": "auswahl",
+    "frage": "An wie vielen Tagen pro Woche bewegen Sie sich mindestens 30 Minuten (z. B. zügiges Gehen, Radfahren)?",
+    "kurz": "Bewegung",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "An keinem Tag",
+      "punkte": 0
+     },
+     {
+      "text": "An 1–2 Tagen",
+      "punkte": 0
+     },
+     {
+      "text": "An 3–4 Tagen",
+      "punkte": 0
+     },
+     {
+      "text": "An 5 oder mehr Tagen",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "sport",
+    "typ": "janein",
+    "frage": "Nehmen Sie an einer Herzsportgruppe teil?",
+    "kurz": "Herzsport",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "ernaehr",
+    "typ": "auswahl",
+    "frage": "Wie oft essen Sie Gemüse, Obst, Vollkorn und Fisch statt Fertiggerichten, Wurst und Süßem?",
+    "kurz": "Ernährung",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Fast immer",
+      "punkte": 0
+     },
+     {
+      "text": "Oft",
+      "punkte": 0
+     },
+     {
+      "text": "Selten",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "stimmung",
+    "typ": "auswahl",
+    "frage": "Wie oft fühlten Sie sich in den letzten zwei Wochen niedergeschlagen oder ohne Freude an Dingen, die Sie sonst gern tun?",
+    "kurz": "Stimmung gedrückt",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Gar nicht",
+      "punkte": 0
+     },
+     {
+      "text": "An einzelnen Tagen",
+      "punkte": 0
+     },
+     {
+      "text": "An mehr als der Hälfte der Tage",
+      "punkte": 0
+     },
+     {
+      "text": "Fast jeden Tag",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "impf",
+    "typ": "mehrfach",
+    "frage": "Welche Impfungen haben Sie bekommen?",
+    "kurz": "Impfungen",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Grippe in dieser Saison",
+      "punkte": 0
+     },
+     {
+      "text": "Pneumokokken",
+      "punkte": 0
+     },
+     {
+      "text": "Corona-Auffrischung",
+      "punkte": 0
+     },
+     {
+      "text": "Keine",
+      "punkte": 0
+     },
+     {
+      "text": "Weiß ich nicht",
+      "punkte": 0
+     }
+    ],
+    "hilfe": "Mehrere Antworten möglich."
+   },
+   {
+    "id": "groesse",
+    "typ": "zahl",
+    "frage": "Wie groß sind Sie?",
+    "kurz": "Körpergröße",
+    "einheit": "cm",
+    "min": 0,
+    "max": 250,
+    "pflicht": false,
+    "akte": true,
+    "t2med": "groesse"
+   },
+   {
+    "id": "gewicht",
+    "typ": "zahl",
+    "frage": "Wie viel wiegen Sie zurzeit?",
+    "kurz": "Gewicht",
+    "einheit": "kg",
+    "min": 0,
+    "max": 400,
+    "pflicht": false,
+    "akte": true,
+    "t2med": "gewicht"
+   },
+   {
+    "id": "bmi",
+    "typ": "ergebnis",
+    "frage": "BMI",
+    "kurz": "BMI",
+    "rechnung": "bmi",
+    "groesse": "groesse",
+    "gewicht": "gewicht",
+    "akte": true,
+    "stufen": [
+     {
+      "ab": 0,
+      "text": "Untergewicht"
+     },
+     {
+      "ab": 18.5,
+      "text": "Normalgewicht"
+     },
+     {
+      "ab": 25,
+      "text": "Übergewicht"
+     },
+     {
+      "ab": 30,
+      "text": "Adipositas"
+     }
+    ]
+   },
+   {
+    "id": "schulung",
+    "typ": "janein",
+    "frage": "Haben Sie schon an einer Schulung zu Ihrer Erkrankung teilgenommen?",
+    "kurz": "Schulung besucht",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "schulungw",
+    "typ": "janein",
+    "frage": "Möchten Sie an einer Schulung teilnehmen?",
+    "kurz": "Schulung gewünscht",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "schulung",
+     "wert": "nein"
+    }
+   },
+   {
+    "id": "ziel",
+    "typ": "textlang",
+    "frage": "Was möchten Sie bis zum nächsten Termin erreichen?",
+    "kurz": "Eigenes Ziel",
+    "pflicht": false,
+    "akte": true,
+    "hilfe": "Zum Beispiel: mehr Bewegung, Gewicht, Rauchstopp, Medikamente regelmäßig nehmen."
+   },
+   {
+    "id": "sonst",
+    "typ": "textlang",
+    "frage": "Was möchten Sie heute besprechen?",
+    "kurz": "Anliegen",
+    "pflicht": false,
+    "akte": true
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "DMPK",
+  "akte": true
+ }
+}

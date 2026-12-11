@@ -19,6 +19,7 @@ Aufrufe (als ks-telefon):
 """
 from __future__ import annotations
 
+import datetime
 import glob
 import ipaddress
 import json
@@ -337,6 +338,14 @@ def check(cfg: dict) -> dict:
         raise Fehler('Wartemusik: Klingelzeichen oder Musik wählen.')
     out['kienzlefon'] = {'aktiv': kz.get('aktiv') is True, 'tts': tts, 'google': google, 'wartemusik': wartemusik,
                          'whisper_genau': kz.get('whisper_genau') is True, 'rufgruppen': kz.get('rufgruppen') is True}
+    # Einfacher Ablauf (lib/kzf_einfach.py): Tasten 1/2/3/9, Texte; Vorgabe an.
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import kzf_einfach
+    try:
+        out['kienzlefon']['einfach'] = kzf_einfach.pruefen(kz.get('einfach'))
+    except kzf_einfach.Fehler as e:
+        raise Fehler(f'Einfacher Ablauf: {e}') from None
     if out['kienzlefon']['rufgruppen'] and not out['kienzlefon']['aktiv']:
         raise Fehler('Rufgruppen brauchen das eingeschaltete Sprachmenü.')
     if out['kienzlefon']['aktiv'] and not tel.get('leitung_ein'):
@@ -543,6 +552,8 @@ exten => sipgate-phone,1,NoOp(KFX CAPACITY request=sipgate-phone)
  same => n,Return()
 """
 
+FAX_GESPERRT = ('900', '137', '138', '118', '19')   # hinter der 0: wie Fax::GESPERRT im Modul fax (Test vergleicht)
+
 FAX_OUT = r"""
 ; =============================================================================
 ; FAX-AUSGANG (aus Kienzlefax)
@@ -562,6 +573,14 @@ exten => h,1,NoOp(fax-out h-extension | jobid=${KFX_JOBID} DIALSTATUS=${DIALSTAT
 
 exten => _49X.,1,NoOp(FAX OUT normalize 49... -> national | jobid=${KFX_JOBID})
  same => n,Goto(0${EXTEN:2},1)
+
+; Zielsperre (Praxisherz): teure Sonderrufnummern und Auskunft werden nie angefaxt (gleiche Liste wie Fax::GESPERRT im Modul fax).
+@SPERREN@
+; KFX_CAPACITY_DEFERRED=1 heißt hier nur: die h-Extension meldet nicht noch einmal.
+exten => kfx_gesperrt,1,NoOp(FAX OUT gesperrtes Ziel | jobid=${KFX_JOBID})
+ same => n,AGI(@AGI@,${KFX_JOBID},dial_end,CHANUNAVAIL,21)
+ same => n,Set(KFX_CAPACITY_DEFERRED=1)
+ same => n,Hangup(21)
 
 exten => _0X.,1,NoOp(FAX OUT | jobid=${KFX_JOBID})
  same => n,Set(JITTERBUFFER(adaptive)=default)
@@ -701,7 +720,8 @@ def render_extensions(c: dict) -> tuple[str, str]:
         national = ('; voip2gsm: internationale Ziele ohne + bzw. 00.\nexten => _+X.,1,Goto(00${EXTEN:1},1)\nexten => _0049X.,1,Goto(0${EXTEN:4},1)\n'
                     'exten => _[1-9]X.,1,Goto(00${EXTEN},1)\n') if ANBIETER[line['anbieter']].get('national') else (
             '; Ziele national (0…), international (00…) oder ohne 00 gespeichert (wie das Modul fax: 49…, 33…).\nexten => _[1-9]X.,1,Goto(00${EXTEN},1)\n')
-        out += (FAX_OUT.replace('@NATIONAL@', national).replace('@AGI@', agi).replace('@ENDPOINT@', endpoint(line['id']))
+        sperren = ''.join(f'exten => _{v}{p}X.,1,Goto(kfx_gesperrt,1)\n' for p in FAX_GESPERRT for v in ('0', '0049'))
+        out += (FAX_OUT.replace('@NATIONAL@', national).replace('@SPERREN@', sperren.rstrip('\n')).replace('@AGI@', agi).replace('@ENDPOINT@', endpoint(line['id']))
                 .replace('@KENNUNG@', c['fax']['kennung']).replace('@NAME@', c['fax']['name']).replace('@KURZ@', kennung_kurz(c['fax']['name'])))
         out += FAX_IN.replace('@SPOOL@', str(AST / 'spool' / 'fax-empfang')).replace('@EMPFANG@', str(PROGRAM / 'lib' / 'kfx' / 'fax-empfangen'))
     out += '\n#tryinclude "/etc/asterisk/extensions-kfx-telefonie.conf"\n'
@@ -735,7 +755,10 @@ def render_extensions(c: dict) -> tuple[str, str]:
         if not tel['ausland']:
             out += 'exten => _00X.,1,NoOp(Auslandsgespraech gesperrt)\n same => n,Playback(ss-noservice)\n same => n,Hangup(21)\n'
         if not tel['sonderrufnummern']:
-            for p in ('_0900X.', '_0137X.', '_0138X.', '_118XX', '_118XXX'):
+            # auch in der Schreibweise mit Landesvorwahl (0049900…, +49900…), die bei erlaubtem Ausland sonst an der Sperre vorbeiginge
+            gesperrt = ('_0900X.', '_0137X.', '_0138X.', '_118XX', '_118XXX', '_0049900X.', '_0049137X.', '_0049138X.', '_0049118X.',
+                        '_+49900X.', '_+49137X.', '_+49138X.', '_+49118X.')
+            for p in gesperrt:
                 out += f'exten => {p},1,NoOp(Sonderrufnummer gesperrt)\n same => n,Playback(ss-noservice)\n same => n,Hangup(21)\n'
         out += 'exten => _X.,1,Goto(kfx-phone-out,${EXTEN},1)\n'
         gate = '' if tel['aus_zaehlt'] else 'dial'
@@ -871,6 +894,8 @@ KZF_SOURCE = PROGRAM / 'kienzlefon'          # unverändert übernommenes Kienzl
 KZF_DATA = DATA / 'kienzlefon'
 ERLEDIGT_TAGE = 7                             # erledigte Vorgänge werden danach gelöscht
 TON_TAGE = 14                                 # Tonaufnahmen der Anliegen (Spool von Kienzlefon) werden danach gelöscht
+WAHLPROTOKOLL_TAGE = 30                       # Wahlprotokolle von Kienzlefon (enthalten Rufnummern): ältere Zeilen streicht die Pflege
+WAHLPROTOKOLL_ZEILEN = 20000                  # … und mehr Zeilen bleiben nie stehen (die neuesten bleiben)
 MOH = KZF_DATA / 'wartemusik'                 # Wiedergabeformate der Wartemusik (statt /var/lib/asterisk/moh/kienzlefon-wartemusik)
 PLACHETKA = PROGRAM / 'medien' / 'johannes-plachetka-warteschlange.mp3'
 KZF_CONFIG = KZF_DATA / 'kienzlefon.toml'
@@ -925,6 +950,30 @@ def sprachausgabe_wirksam(gewaehlt: str, google: bool) -> str:
     return 'google' if gewaehlt == 'piper' and google and not piper_bereit() else gewaehlt
 
 
+# Ohne eingetragene Ortsvorwahl: Nummern ohne führende 0 dürfen in kein Ortsnetz gehen. Kienzlefon verlangt eine Vorwahl; mit dieser
+# (019… ist immer gesperrt, sperre_019) lehnt seine Wahlprüfung solche Nummern ab, statt sie in ein fremdes Ortsnetz zu wählen.
+OHNE_ORTSVORWAHL = '0199'
+
+
+def ortsvorwahl() -> str:
+    """Ortsvorwahl der Praxis (Telefon → Einstellungen → Telefonbuch, Datei t2med/einstellungen.json) oder ''."""
+    try:
+        wert = str(json.loads((DATA / 't2med' / 'einstellungen.json').read_text(encoding='utf-8')).get('ortsvorwahl', ''))
+    except (OSError, ValueError, AttributeError):
+        return ''
+    return wert if re.fullmatch(r'0[1-9][0-9]{1,5}', wert) else ''
+
+
+def national(nummer: str) -> str:
+    """Rufnummer in der Schreibweise mit 0 (49301234567 → 0301234567); '' bei allem anderen."""
+    n = str(nummer).lstrip('+')
+    if n.startswith('0049'):
+        n = n[2:]
+    if re.fullmatch(r'49[1-9][0-9]{4,15}', n):
+        return '0' + n[2:]
+    return n if re.fullmatch(r'0[1-9][0-9]{4,15}', n) else ''
+
+
 def kienzlefon_toml(c: dict) -> str:
     """kienzlefon.toml: die gespeicherte Fassung (später aus den Seiten des Moduls) bzw. die Vorlage von Kienzlefon, mit den Ordnern
     des Moduls und den Angaben der Anlage. Geheimnisse (rotes Telefon) werden einmal erzeugt und bleiben."""
@@ -973,6 +1022,14 @@ def kienzlefon_toml(c: dict) -> str:
     ]
     if c.get('praxis'):
         werte.append(('praxis', 'name', c['praxis']))
+    # Wahlregeln aus den Einstellungen der Praxis, nie aus der Beispieldatei (dort stehen eine fremde Ortsvorwahl und Rufnummer).
+    sonder = bool(tel.get('sonderrufnummern'))
+    werte += [('wahlregeln', 'ortsvorwahl', ortsvorwahl() or OHNE_ORTSVORWAHL), ('wahlregeln', 'international_gesperrt', not tel.get('ausland')),
+              ('wahlregeln', 'sperre_0900', not sonder), ('wahlregeln', 'sperre_0137', not sonder), ('wahlregeln', 'sperre_118', not sonder),
+              ('wahlregeln', 'sperre_019', True)]
+    eigene = national(tel.get('kennung_aus') or tel.get('nummer_ein') or '')
+    if eigene:
+        werte.append(('wahlregeln', 'praxisrufnummer', eigene))
     for section, key, value in werte:
         text = toml_set(text, section, key, value)
     # Ohne „audio_beilegen“ behält Kienzlefon die Tonaufnahmen im Spool (spool/ready/<id>/audio); die Seite „Vorgänge“ spielt sie ab,
@@ -1190,6 +1247,9 @@ def anwenden(cfg: dict) -> dict:
         files[CONTROL_CONF] = '; Rufgruppen sind ausgeschaltet.\n'
         CONTROL_AMI.unlink(missing_ok=True)
     files = pfade_ersetzen(files)
+    if c['kienzlefon']['aktiv']:
+        KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+        write(KZF_DATA / 'einfach.json', json.dumps(c['kienzlefon']['einfach'], ensure_ascii=False, indent=1) + '\n', 0o640)
     old = ''
     for name in ('pjsip.conf', 'pjsip-kfx-telefonie.conf'):
         try:
@@ -1278,9 +1338,10 @@ def kanaele_beenden() -> dict:
 
 
 def status() -> dict:
-    if not running():
+    # Die erste Abfrage zeigt zugleich, ob die Anlage läuft (kein eigener Aufruf dafür: die Seiten fragen den Zustand oft ab).
+    code, reg = rx('pjsip show registrations')
+    if code != 0:
         return {'laeuft': False}
-    _, reg = rx('pjsip show registrations')
     _, con = rx('pjsip show contacts')
     _, chans = rx('core show channels count')
     _, queue = rx('queue show praxis')
@@ -1290,10 +1351,61 @@ def status() -> dict:
             'gespraeche': int(m.group(1)) if m else 0, 'wartend': int(q.group(1)) if q else 0}
 
 
+def protokoll_kuerzen(pfad: Path, now: float, tage: int = WAHLPROTOKOLL_TAGE, hoechstens: int = WAHLPROTOKOLL_ZEILEN) -> int:
+    """Zeilenprotokoll von Kienzlefon (JSON je Zeile mit „zeit“) kürzen: Zeilen älter als die Frist und Zeilen ohne lesbare Zeit
+    streichen, höchstens die neuesten „hoechstens“ Zeilen behalten. Ersetzt die Datei in einem Schritt (Rechte bleiben); hängt Kienzlefon
+    genau währenddessen eine Zeile an, bleibt die Datei bis zum nächsten Lauf unverändert. Liefert die Zahl der gestrichenen Zeilen."""
+    try:
+        if pfad.is_symlink() or not pfad.is_file():
+            return 0
+        vorher = pfad.stat()
+        zeilen = pfad.read_bytes().splitlines(keepends=True)
+    except OSError:
+        return 0
+    behalten = []
+    for z in zeilen:
+        try:
+            zeit = datetime.datetime.fromisoformat(str(json.loads(z).get('zeit', '')))
+            if zeit.tzinfo is None:
+                zeit = zeit.astimezone()
+            if zeit.timestamp() >= now - tage * 86400:
+                behalten.append(z if z.endswith(b'\n') else z + b'\n')
+        except (ValueError, AttributeError, OverflowError):
+            pass
+    behalten = behalten[-hoechstens:] if hoechstens > 0 else []
+    weg = len(zeilen) - len(behalten)
+    if weg <= 0:
+        return 0
+    tmp = pfad.with_name(f'.{pfad.name}.neu.{os.getpid()}')
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.write(fd, b''.join(behalten))
+            os.fchmod(fd, vorher.st_mode & 0o777)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        if pfad.stat().st_size != vorher.st_size:      # inzwischen angehängt: nichts verlieren, nächster Lauf kürzt
+            tmp.unlink()
+            return 0
+        os.replace(tmp, pfad)
+    except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        return 0
+    return weg
+
+
 def pflege(now: float | None = None) -> int:
-    """Protokolle älter als 7 Tage und liegengebliebene Empfangsdateien löschen."""
+    """Protokolle älter als 7 Tage und liegengebliebene Empfangsdateien löschen; Wahlprotokolle auf WAHLPROTOKOLL_TAGE kürzen."""
     now = now or time.time()
     removed = 0
+    # Datensparsamkeit: Kienzlefon schreibt jede Wahl (Anrufer, gewählte Nummer) und jede Bedienung der Ansagen per Telefon in ein
+    # Zeilenprotokoll, das sonst unbegrenzt wüchse.
+    for name in ('telefonie-audit.jsonl', 'ansagen-ivr-audit.jsonl'):
+        removed += protokoll_kuerzen(KZF_DATA / name, now)
     # Datensparsamkeit: erledigte Vorgänge nach 7 Tagen; fertig verarbeitete Anrufe im Spool von Kienzlefon (Klartext der Anliegen)
     # nach 2 Tagen, fehlgeschlagene nach 7 Tagen.
     # Spool von Kienzlefon: Tonaufnahmen (zum Anhören auf der Seite „Vorgänge“) nach TON_TAGE Tagen; die Klartext-Abschrift

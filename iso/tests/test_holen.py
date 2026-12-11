@@ -1,4 +1,5 @@
 """holen.py gegen einen lokalen Schein-GitHub-Server: signiert, unsigniert, manipuliert, Zweig-Rückfall."""
+import contextlib
 import hashlib
 import http.server
 import importlib.util
@@ -109,6 +110,37 @@ class Holen(unittest.TestCase):
         rc, ziel = self.lauf('--kanal', 'beta', '--unsigniert-erlauben')
         self.assertEqual(rc, 0)
         self.assertEqual((ziel / 'core' / 'VERSION').read_text(), '0.21.5-beta.1')
+
+    def test_stabil_ohne_endversion_nimmt_vorabversion_mit_warnung(self):
+        self.setze([self.release('0.22.0-beta.9', False, vorab=True)])
+        self.assertEqual(self.lauf('--kanal', 'stabil', '--unsigniert-erlauben')[0], 1)          # ohne Erlaubnis kein Rückgriff
+        self.assertEqual(self.lauf('--kanal', 'stabil', '--vorabversion-erlauben')[0], 1)        # nur zusammen mit --unsigniert-erlauben
+        fehler = io.StringIO()
+        with contextlib.redirect_stderr(fehler):
+            rc, ziel = self.lauf('--kanal', 'stabil', '--unsigniert-erlauben', '--vorabversion-erlauben')
+        self.assertEqual(rc, 0)
+        self.assertEqual((ziel / 'core' / 'VERSION').read_text(), '0.22.0-beta.9')
+        self.assertIn('WARNUNG: Es gibt noch keine Endversion', fehler.getvalue())
+        # Gibt es eine signierte Endversion, bleibt es bei ihr (ohne Warnung).
+        self.setze([self.release('0.22.0', True), self.release('0.22.1-beta.1', False, vorab=True)])
+        fehler = io.StringIO()
+        with contextlib.redirect_stderr(fehler):
+            rc, ziel = self.lauf('--kanal', 'stabil', '--unsigniert-erlauben', '--vorabversion-erlauben')
+        self.assertEqual((rc, (ziel / 'core' / 'VERSION').read_text()), (0, '0.22.0'))
+        self.assertNotIn('WARNUNG', fehler.getvalue())
+
+    def test_rueckfrage_am_bildschirm(self):
+        self.setze([self.release('0.22.0-beta.9', False, vorab=True)])
+        ziel = Path(self.tmp.name) / 'rueckfrage'
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(holen.Fehler):
+                holen.release_holen('beta', True, self.keys, ziel, bestaetigen=lambda: False)
+        self.assertFalse(ziel.exists())   # abgelehnt: nichts ausgepackt
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertIn('UNSIGNIERT', holen.release_holen('beta', True, self.keys, ziel, bestaetigen=lambda: True))
+        self.assertTrue(holen.am_bildschirm_bestaetigen(lambda _t: ' Ja '))
+        self.assertFalse(holen.am_bildschirm_bestaetigen(lambda _t: ''))
+        self.assertFalse(holen.am_bildschirm_bestaetigen(lambda _t: (_ for _ in ()).throw(EOFError())))
 
     def test_falscher_schluessel_wird_abgelehnt(self):
         self.setze([self.release('0.21.4', True)])

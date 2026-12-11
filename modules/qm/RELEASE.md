@@ -1,5 +1,70 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.19
+
+- **Vidieren gibt nur noch die Fassung frei, die Sie vor sich hatten.** Wurde der Entwurf inzwischen geändert, bittet die Seite, die neue Fassung zu lesen.
+- **Gleichzeitiges Bearbeiten überschreibt nichts mehr unbemerkt.** Die zweite Person sieht, wer gespeichert hat; ihr Text bleibt im Editor, und sie
+  entscheidet selbst. Titel, Ordner, Tags und Text werden zusammen gespeichert oder gar nicht.
+- Nur mit Tests geprüft, nicht im Browser und nicht auf der VM.
+
+## 0.1.0-beta.18
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg an die heutige Seitenleiste angepasst (Einrichtung → Module). Keine Änderung am Programm.
+
+## 0.1.0-beta.17
+
+- **Handbuch als ein Baum** (Wunsch und Wahl des Nutzers: Entwurf B): Die Dokumente stehen direkt in ihren Ordnern, Ordner klappen auf und zu (der Browser merkt
+  sich das). Die mittlere Liste entfällt, die Vorschau rechts ist größer. Suche, Zustände und Tags filtern den Baum; Ordner ohne Treffer verschwinden dabei.
+- **Verschieben per Ziehen:** Dokumente und ganze Ordner lassen sich in einen anderen Ordner oder ganz nach oben ziehen. Das Ziel leuchtet auf, zugeklappte Ordner
+  öffnen sich nach kurzem Darüberhalten. Danach erscheint eine Meldung mit „Rückgängig“.
+- **„Verschieben nach …“ ohne Ziehen** (Handy, Tablet, Tastatur): Knopf in der Vorschau eines Dokuments und im Menü „…“ eines Ordners, mit Ordnersuche.
+- **Kleines „+“ an jedem Ordner in jeder Tiefe:** Neues Dokument, neuer Unterordner oder Dateien importieren – jeweils gleich in diesem Ordner. Das Menü „…“
+  daneben ersetzt „Ordner verwalten“ (umbenennen, verschieben, nur diesen Ordner zeigen, löschen).
+- Technik: `Dokumente::bewegen` (alles oder nichts, liefert den Rückweg), `POST /qm/verschieben` (JSON, Recht „schreiben“). Beim Verschieben eines Ordners
+  gelten jetzt dieselben Regeln wie beim Anlegen (höchstens sieben Ebenen, kein gleicher Name am Ziel). Der Verlauf eines Dokuments nennt das neue Ziel.
+- Geprüft mit Tests und in Chromium (lokale Vorschau, auch 390 px breit). Nicht auf der VM, Ziehen nicht mit Firefox oder Safari, „Verschieben nach …“ nicht
+  auf einem echten Handy geprüft.
+
+## 0.1.0-beta.16
+
+- **Neuer Reiter „Patientenbefragung“** (Wunsch des Nutzers; gewählt: Quartalsbericht mit Maßnahmen, dazu Ziele je Frage mit Ampel): zeigt das Ergebnis der
+  anonymen Praxisbewertung aus dem Modul Fragebogen – je Frage Durchschnitt, Balken mit Zielstrich und Ampel (Ziel erreicht, knapp darunter, unter Ziel),
+  darunter die Tabelle nach Quartalen. Zeitraum 30 Tage, 90 Tage, 12 Monate oder alles.
+- **Ziele** je Frage (1,0 bis 4,0). Die Ampel erscheint erst ab 5 Antworten. Liegt eine Frage in den letzten 90 Tagen unter dem Ziel, steht das in „Mein Überblick“.
+- **Maßnahmen:** was beschlossen wurde, wann, wer zuständig ist, wann die Wirkung geprüft wird, Stand (offen, erledigt) und Ergebnis. Eine fällige Prüfung
+  erscheint ebenfalls in „Mein Überblick“.
+- **„Als Nachweis drucken“:** Ergebnis, Ziele, Quartale und Maßnahmen auf einer Seite mit Unterschriftszeile.
+- Neues Recht „Patientenbefragung auswerten, Ziele und Maßnahmen pflegen“ (`befragung`); bitte unter Praxis → Benutzer und Gruppen vergeben.
+- Das QM liest nur Summen aus dem Austauschordner `fragebogen_qm` (braucht Fragebogen ab 0.1.0-beta.18). Einzelne Bewertungen und die Anmerkungen der
+  Patienten bleiben im Fragebogen; Fragen und Aushang werden weiter dort gepflegt. Datenbank Fassung 2.
+- Nur mit Tests und im Browser der lokalen Vorschau geprüft (auch 390 px), **nicht auf der VM**; der Austauschordner entsteht erst nach dem Update der Module.
+
+## 0.1.0-beta.15
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Hinweise, „Team heute“); Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 0.1.0-beta.14
+
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.13
+
+- Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.12
+
+- Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.11
+
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.10
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM.
+- **Rückfragen an Ort und Stelle** statt Browser-Fenster (z. B. vor dem Löschen oder erneuten Senden): Frage mit ✓ und ✕ direkt am Knopf; Fehlermeldungen erscheinen auf der Seite.
+- Seitenkopf wie in den anderen Modulen (Knöpfe mit Symbol); die Adresse eines Links wird im Editor in einem Feld neben dem Knopf eingegeben.
+
 ## 0.1.0-beta.9
 
 - **Import aus Confluence (Atlassian):** Unter „Import“ lässt sich der HTML-Export eines Confluence-Bereichs als ZIP übernehmen („Bereich exportieren → HTML“). Jede Seite wird ein Entwurf, Seiten mit Unterseiten werden Ordner, die Startseite des Bereichs liegt oben. Übernommen werden Überschriften, Listen, Tabellen, Info-Kästen (als Zitat), Aufgabenlisten (als Checkliste), Bilder und Links zwischen den Seiten (zeigen auf die neuen Dokumente); Inhaltsverzeichnisse, Smileys und Personenverweise entfallen, angehängte Dateien werden nur gezählt. Erneut übernommene Seiten werden übersprungen (`quelle = confluence:<Seiten-ID>`).

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.5.0
+ * Version: 0.9.1
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -14,19 +14,22 @@
  * er steht unter Einstellungen → Praxisherz-Hinweise und wird in Praxisherz unter Homepage → Einrichtung eingetragen.
  * Das Plugin speichert nur die Texte der Mitteilungen, keine Daten von Besuchern; es setzt keine Cookies.
  *
- * Online-Anfrage (ab 0.4.0, Kurzcode [praxisherz_anfrage] und schwebender Knopf): Der Browser verschlüsselt das Formular mit dem
+ * Online-Anfrage (ab 0.4.0; ab 0.8.0 mehrere Anliegen in einer Anfrage, mehrere Überweisungen und Kachel „Termin buchen“ = Link der Praxis in neuer Seite; ab 0.8.1 Kachel „Feedback“ zur anonymen Bewertung; Kurzcode [praxisherz_anfrage] und schwebender Knopf): Der Browser verschlüsselt das Formular mit dem
  * öffentlichen Schlüssel des Praxisservers (ECDH P-256, HKDF-SHA-256, AES-256-GCM). Das Plugin speichert nur diesen Geheimtext, bis der
- * Praxisserver ihn abholt (POST /?rest_route=/praxisherz/v1/anfragen, unterschrieben wie oben), höchstens 7 Tage. Spamschutz ohne
+ * Praxisserver ihn abholt (POST /?rest_route=/praxisherz/v1/anfragen, unterschrieben wie oben), höchstens 7 Tage. Jede Anfrage ist eine eigene Zeile der
+ * Optionstabelle (ab 0.7.0; vorher eine gemeinsame Liste, in der sich gleichzeitige Absendungen überschreiben konnten). Spamschutz ohne
  * Fremddienst: Fangfeld, einmal gültiges Ticket mit Mindestzeit, Rechenaufgabe im Browser, Grenzen je Anschluss (nur als Prüfsumme).
  *
  * Automatische Aktualisierung (ab 0.5.0, abschaltbar unter Einstellungen → Praxisherz-Hinweise): Der Praxisserver schickt eine neuere
  * Fassung dieses Plugins (POST /?rest_route=/praxisherz/v1/plugin, unterschrieben wie oben). Ersetzt werden nur die eigenen Dateien
- * aus PRAXISHERZ_HINWEISE_DATEIEN und nur durch eine höhere Version.
+ * aus PRAXISHERZ_HINWEISE_DATEIEN und nur durch eine höhere Version. Ab 0.7.0 muss das Paket zusätzlich mit dem Signaturschlüssel des
+ * Praxisservers (Ed25519) unterschrieben sein. Dessen öffentlichen Teil merkt sich das Plugin bei der ersten Übertragung; der geheime Teil
+ * verlässt den Praxisserver nie. Der Schlüssel oben allein genügt damit nicht mehr, um Programmcode einzuspielen.
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.5.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.9.1');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -65,8 +68,9 @@ register_activation_hook(__FILE__, 'praxisherz_hinweise_schluessel');
 register_uninstall_hook(__FILE__, 'praxisherz_hinweise_entfernen');
 
 function praxisherz_hinweise_entfernen(): void {
-    foreach (['praxisherz_hinweise_schluessel', 'praxisherz_hinweise', 'praxisherz_hinweise_zuletzt', 'praxisherz_hinweise_kasten_ziel', 'praxisherz_hinweise_kasten_lage', 'praxisherz_oeffnung',
-        'praxisherz_anfrage', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen', 'praxisherz_hinweise_auto', 'praxisherz_hinweise_aktualisiert'] as $o) delete_option($o);
+    foreach (['praxisherz_hinweise_schluessel', 'praxisherz_hinweise_signaturschluessel', 'praxisherz_hinweise', 'praxisherz_hinweise_zuletzt', 'praxisherz_hinweise_kasten_ziel', 'praxisherz_hinweise_kasten_lage', 'praxisherz_oeffnung',
+        'praxisherz_anfrage', 'praxisherz_bewertung', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen', 'praxisherz_hinweise_auto', 'praxisherz_hinweise_aktualisiert'] as $o) delete_option($o);
+    foreach ([PRAXISHERZ_ANFRAGE_EINTRAG, PRAXISHERZ_ANFRAGE_TICKET, PRAXISHERZ_ANFRAGE_ZAEHLER] as $praefix) praxisherz_ablage_aelter($praefix, 9999999999);
 }
 
 // ---- Empfang ------------------------------------------------------------------------------------------------------------
@@ -120,7 +124,7 @@ function praxisherz_hinweise_bereinigen($daten): ?array {
             if ($p !== '') $punkte[] = $p;
         }
         $out[] = ['id' => $h['id'], 'art' => $h['art'], 'titel' => praxisherz_hinweise_text($h['titel'] ?? '', 200), 'kurz' => praxisherz_hinweise_text($h['kurz'] ?? '', 600),
-            'text' => praxisherz_hinweise_text($h['text'] ?? '', 1000), 'punkte' => $punkte, 'von' => praxisherz_hinweise_datum($h['von'] ?? ''),
+            'text' => praxisherz_hinweise_text($h['text'] ?? '', 1000), 'punkte' => $punkte, 'liste' => praxisherz_hinweise_text($h['liste'] ?? '', 60), 'von' => praxisherz_hinweise_datum($h['von'] ?? ''),
             'bis' => praxisherz_hinweise_datum($h['bis'] ?? ''), 'orte' => $orte,
             'farbe' => in_array($h['farbe'] ?? '', PRAXISHERZ_HINWEISE_FARBEN, true) ? $h['farbe'] : PRAXISHERZ_HINWEISE_FARBE_ZUR_ART[$h['art']],
             'symbol' => is_string($h['symbol'] ?? null) && array_key_exists($h['symbol'], PRAXISHERZ_HINWEISE_SYMBOLE) ? $h['symbol'] : PRAXISHERZ_HINWEISE_SYMBOL_ZUR_ART[$h['art']]];
@@ -231,10 +235,13 @@ function praxisherz_hinweise_empfangen($anfrage) {
     if ($oeffnung) update_option('praxisherz_oeffnung', $oeffnung, true); else delete_option('praxisherz_oeffnung');
     $anfrage = praxisherz_anfrage_bereinigen($daten['anfrage'] ?? null);
     if ($anfrage) update_option('praxisherz_anfrage', $anfrage, true); else delete_option('praxisherz_anfrage');
+    $bewertung = praxisherz_bewertung_bereinigen($daten['bewertung'] ?? null);
+    if ($bewertung) update_option('praxisherz_bewertung', $bewertung, true); else delete_option('praxisherz_bewertung');
     update_option('praxisherz_hinweise_zuletzt', (int)$daten['zeit'], false);
     praxisherz_hinweise_cache_leeren();
     // Version und Schalter der automatischen Aktualisierung: danach schickt der Praxisserver bei Bedarf eine neuere Fassung.
-    return new WP_REST_Response(['ok' => true, 'anzahl' => count($hinweise), 'plugin' => PRAXISHERZ_HINWEISE_VERSION, 'auto' => praxisherz_hinweise_auto()], 200);
+    return new WP_REST_Response(['ok' => true, 'anzahl' => count($hinweise), 'plugin' => PRAXISHERZ_HINWEISE_VERSION, 'auto' => praxisherz_hinweise_auto(),
+        'signatur' => praxisherz_hinweise_signatur_merken($daten['signatur'] ?? null)], 200);
 }
 
 /** Seitencache gängiger Plugins leeren, damit die Änderung sofort sichtbar ist. */
@@ -280,10 +287,13 @@ function praxisherz_hinweise_html(array $h, string $ort, ?string $heute = null):
     if ($ort === 'leiste') return '<div' . $attr . ' role="note">' . $svg . '<span class="ph-kurz">' . esc_html($h['kurz']) . '</span></div>';
     $inhalt = '';
     if ($h['titel'] !== '') $inhalt .= '<strong class="ph-titel" id="ph-titel-' . esc_attr($ort . '-' . $h['id']) . '">' . $svg . '<span>' . esc_html($h['titel']) . '</span></strong>';
-    if ($h['punkte']) $inhalt .= '<ul class="ph-punkte"><li>' . implode('</li><li>', array_map('esc_html', $h['punkte'])) . '</li></ul>';
-    if ($h['text'] !== '') $inhalt .= '<p class="ph-text">' . nl2br(esc_html($h['text'])) . '</p>';
+    // Ab 0.9.1: mit Überschrift der Liste („Vertretungspraxen:“) erst der Text, dann Überschrift und Punkte.
+    $titel = (string)($h['liste'] ?? '');
+    $liste = $h['punkte'] ? ($titel !== '' ? '<p class="ph-liste">' . esc_html($titel) . '</p>' : '') . '<ul class="ph-punkte"><li>' . implode('</li><li>', array_map('esc_html', $h['punkte'])) . '</li></ul>' : '';
+    $text = $h['text'] !== '' ? '<p class="ph-text">' . nl2br(esc_html($h['text'])) . '</p>' : '';
+    $inhalt .= $titel !== '' ? $text . $liste : $liste . $text;
     if ($ort === 'fenster') {
-        $stand = substr(md5($h['kurz'] . $h['text'] . implode('|', $h['punkte'])), 0, 8);
+        $stand = substr(md5($h['kurz'] . $h['text'] . $titel . implode('|', $h['punkte'])), 0, 8);
         return '<div' . $attr . ' data-stand="' . $stand . '" role="dialog" aria-modal="true" aria-labelledby="ph-titel-fenster-' . esc_attr($h['id']) . '">'
             . '<div class="ph-fenster-box"><button type="button" class="ph-zu" aria-label="Schließen">&times;</button>' . $inhalt . '</div></div>';
     }
@@ -312,7 +322,7 @@ add_action('wp_enqueue_scripts', function () {
         wp_enqueue_style('praxisherz-anfrage', plugins_url('anfrage.css', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION);
         wp_enqueue_script('praxisherz-anfrage', plugins_url('anfrage.js', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION, true);
     }
-    if (empty($d['hinweise']) && empty($oeffnung)) return;
+    if (empty($d['hinweise']) && empty($oeffnung) && !praxisherz_bewertung_einstellungen()) return;
     wp_enqueue_style('praxisherz-hinweise', plugins_url('hinweise.css', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION);
     if (!empty($d['hinweise'])) wp_enqueue_script('praxisherz-hinweise', plugins_url('hinweise.js', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION, true);
     if (!empty($oeffnung)) wp_enqueue_script('praxisherz-oeffnung', plugins_url('oeffnung.js', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION, true);
@@ -329,6 +339,7 @@ add_action('wp_footer', function () {
     if (!$GLOBALS['praxisherz_hinweise_leiste']) echo praxisherz_hinweise_block('leiste', 'ph-nachreichen'); // phpcs:ignore WordPress.Security.EscapeOutput
     echo praxisherz_hinweise_block('fenster'); // phpcs:ignore WordPress.Security.EscapeOutput
     echo praxisherz_anfrage_knopf(); // phpcs:ignore WordPress.Security.EscapeOutput -- in praxisherz_anfrage_formular maskiert
+    echo praxisherz_bewertung_knopf(true); // phpcs:ignore WordPress.Security.EscapeOutput -- in praxisherz_bewertung_knopf maskiert
     // Startseiten, die das Theme selbst zusammenbaut (ohne den Inhalt einer Seite): Kasten hier ausgeben, das Skript setzt ihn an
     // die eingestellte Stelle bzw. automatisch nach den ersten Abschnitt.
     if (!$GLOBALS['praxisherz_hinweise_kasten'] && is_front_page()) {
@@ -365,8 +376,17 @@ add_action('admin_post_praxisherz_hinweise_neuer_schluessel', function () {
     if (!current_user_can('manage_options')) wp_die('Keine Berechtigung.');
     check_admin_referer('praxisherz_hinweise_neuer_schluessel');
     update_option('praxisherz_hinweise_schluessel', '', false);
+    delete_option('praxisherz_hinweise_signaturschluessel');   // neuer Schlüssel = neue Verbindung: der Signaturschlüssel wird neu gelernt
     praxisherz_hinweise_schluessel();
     wp_safe_redirect(admin_url('options-general.php?page=praxisherz-hinweise&neu=1'));
+    exit;
+});
+
+add_action('admin_post_praxisherz_hinweise_signatur', function () {
+    if (!current_user_can('manage_options')) wp_die('Keine Berechtigung.');
+    check_admin_referer('praxisherz_hinweise_signatur');
+    delete_option('praxisherz_hinweise_signaturschluessel');
+    wp_safe_redirect(admin_url('options-general.php?page=praxisherz-hinweise&signatur=1'));
     exit;
 });
 
@@ -398,6 +418,7 @@ function praxisherz_hinweise_seite(): void {
     $orte = ['leiste' => 'Leiste oben', 'kasten' => 'Kasten Startseite', 'fenster' => 'Fenster', 'kurzcode' => 'Kurzcode'];
     echo '<div class="wrap"><h1>Praxisherz-Hinweise</h1>';
     if (!empty($_GET['stelle'])) echo '<div class="notice notice-success"><p>Stelle für den Kasten gespeichert.</p></div>';
+    if (!empty($_GET['signatur'])) echo '<div class="notice notice-success"><p>Der Signaturschlüssel wird mit der nächsten Übertragung neu gelernt.</p></div>';
     if (!empty($_GET['auto'])) echo '<div class="notice notice-success"><p>Einstellung zur automatischen Aktualisierung gespeichert.</p></div>';
     if (!empty($_GET['neu'])) echo '<div class="notice notice-warning"><p>Neuer Schlüssel erzeugt. Bitte in Praxisherz unter Homepage → Einrichtung neu eintragen.</p></div>';
     echo '<h2>Schlüssel für Praxisherz</h2><p>In Praxisherz unter <strong>Homepage → Einrichtung</strong> zusammen mit der Adresse dieser Homepage eintragen.</p>'
@@ -413,7 +434,17 @@ function praxisherz_hinweise_seite(): void {
     echo '<p><label><input type="checkbox" name="auto" value="1"' . (praxisherz_hinweise_auto() ? ' checked' : '') . '> Neue Versionen dieses Plugins von Praxisherz automatisch installieren</label></p>'
         . '<p class="description">Praxisherz schickt neue Versionen selbst (unterschrieben mit dem Schlüssel oben). Ersetzt werden nur die Dateien dieses Plugins. Ausgeschaltet: neue Versionen in Praxisherz unter Homepage → Einrichtung herunterladen und hier hochladen.</p>';
     submit_button('Speichern', 'secondary', 'submit', false);
-    echo '</form><h2>Zuletzt empfangen</h2>';
+    $sig = praxisherz_hinweise_signaturschluessel();
+    echo '</form><p>' . ($sig !== '' ? 'Signaturschlüssel des Praxisservers: <code>' . esc_html(substr($sig, 0, 16)) . '…</code>. Nur damit unterschriebene Versionen werden installiert.'
+        : 'Der Signaturschlüssel des Praxisservers ist noch nicht bekannt; er kommt mit der nächsten Übertragung von selbst. Bis dahin wird nichts automatisch installiert.') . '</p>';
+    if ($sig !== '') {
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="praxisherz_hinweise_signatur">';
+        wp_nonce_field('praxisherz_hinweise_signatur');
+        echo '<p class="description">Nur nötig, wenn der Praxisserver neu aufgesetzt wurde und Praxisherz „anderer Signaturschlüssel“ meldet.</p>';
+        submit_button('Signaturschlüssel neu lernen', 'secondary', 'submit', false, ['onclick' => "return confirm('Der nächste Praxisserver, der mit dem Schlüssel oben überträgt, darf dann Versionen dieses Plugins installieren. Fortfahren?')"]);
+        echo '</form>';
+    }
+    echo '<h2>Zuletzt empfangen</h2>';
     if (empty($d['empfangen'])) echo '<p>Noch nichts empfangen.</p>';
     else {
         echo '<p>' . esc_html(wp_date('d.m.Y H:i', (int)$d['empfangen'])) . ' – ' . count($liste) . ' Mitteilungen.</p>';
@@ -446,7 +477,7 @@ function praxisherz_hinweise_seite(): void {
         . 'Eigene Überschrift: <code>[praxisherz_oeffnungszeiten titel="Sprechzeiten"]</code>, ohne Überschrift: <code>titel=""</code>.</p>'
         . '<h2>Online-Anfrage</h2>';
     $anfrage = praxisherz_anfrage_einstellungen();
-    $offen = count(praxisherz_anfragen_liste());
+    $offen = praxisherz_anfragen_zahl();
     echo $anfrage ? '<p>Eingeschaltet (in Praxisherz unter Homepage → Einrichtung). Formular an beliebiger Stelle mit <code>[praxisherz_anfrage]</code>'
         . ($anfrage['knopf'] ? '; dazu der schwebende Knopf unten rechts' : '') . '. Noch nicht abgeholt: ' . (int)$offen . ' (nur verschlüsselt gespeichert).</p>'
         : '<p>Ausgeschaltet. Einschalten in Praxisherz unter Homepage → Einrichtung → Online-Anfrage.</p>';
@@ -460,16 +491,29 @@ define('PRAXISHERZ_ANFRAGE_BITS', 16);            // Rechenaufgabe: so viele fü
 define('PRAXISHERZ_ANFRAGE_MAX', 300);            // höchstens so viele nicht abgeholte Anfragen
 define('PRAXISHERZ_ANFRAGE_TAGE', 7);             // nicht abgeholte Anfragen danach löschen
 define('PRAXISHERZ_ANFRAGE_MIN_SEKUNDEN', 4);     // so lange braucht ein Mensch mindestens zum Ausfüllen
+define('PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN', 5);   // höchstens so viele Überweisungen je Anfrage (gleich Anfragen::MAX_UEBERWEISUNGEN)
+define('PRAXISHERZ_ANFRAGE_TERMIN_MAX', 500);     // Länge des Links zur Terminbuchung (gleich Anfragen::TERMIN_MAX)
 define('PRAXISHERZ_ANFRAGE_SPKI', '3059301306072a8648ce3d020106082a8648ce3d030107034200');
 
-/** Einstellungen vom Praxisserver säubern: öffentlicher Schlüssel (SPKI P-256), Arten, Knopf; null = aus. */
+/**
+ * Einstellungen vom Praxisserver säubern: öffentlicher Schlüssel (SPKI P-256 oder ab 0.9.0 hybrid „PHQ1“ + X25519 + ML-KEM-768, 1220 Byte),
+ * Arten, Knopf; null = aus.
+ */
 function praxisherz_anfrage_bereinigen($d): ?array {
-    if (!is_array($d) || !is_string($d['schluessel'] ?? null)) return null;
+    if (!is_array($d) || !is_string($d['schluessel'] ?? null) || strlen($d['schluessel']) > 2200) return null;
     $der = base64_decode($d['schluessel'], true);
-    if ($der === false || strlen($der) !== 91 || strpos(bin2hex($der), PRAXISHERZ_ANFRAGE_SPKI) !== 0) return null;
+    $p256 = $der !== false && strlen($der) === 91 && strpos(bin2hex($der), PRAXISHERZ_ANFRAGE_SPKI) === 0;
+    $hybrid = $der !== false && strlen($der) === 1220 && strncmp($der, 'PHQ1', 4) === 0;
+    if (!$p256 && !$hybrid) return null;
     $arten = array_values(array_intersect(array_keys(PRAXISHERZ_ANFRAGE_ARTEN), is_array($d['arten'] ?? null) ? $d['arten'] : []));
-    if (!$arten) return null;
-    return ['schluessel' => base64_encode($der), 'arten' => $arten, 'knopf' => ($d['knopf'] ?? false) === true];
+    $termin = is_string($d['termin'] ?? null) && praxisherz_anfrage_termin($d['termin']) ? $d['termin'] : '';
+    if (!$arten && $termin === '') return null;
+    return ['schluessel' => base64_encode($der), 'arten' => $arten, 'knopf' => ($d['knopf'] ?? false) === true, 'termin' => $termin];
+}
+
+/** Link zur Terminbuchung: nur https, ohne Leerzeichen und Anführungszeichen (gleiche Regel wie Anfragen::terminGueltig im Modul). */
+function praxisherz_anfrage_termin(string $url): bool {
+    return strlen($url) <= PRAXISHERZ_ANFRAGE_TERMIN_MAX && preg_match('~^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?#][^\s"\'<>\\\\]*)?$~D', $url) === 1;
 }
 
 function praxisherz_anfrage_einstellungen(): ?array {
@@ -513,29 +557,133 @@ function praxisherz_anfrage_zaehlen(string $name, int $dauer, bool $erhoehen): i
     return $n;
 }
 
-/** Nicht abgeholte Anfragen (nur Geheimtext), ältere als PRAXISHERZ_ANFRAGE_TAGE fallen weg. */
-function praxisherz_anfragen_liste(?int $jetzt = null): array {
+// ---- Ablage: eigene Zeilen in der Optionstabelle ------------------------------------------------------------------------
+// Anfragen, eingelöste Tickets und die Zähler je Anschluss liegen je als eigene Zeile in der Optionstabelle (ohne eigene Tabelle).
+// Angelegt wird mit INSERT IGNORE: Der Name ist dort eindeutig, die Datenbank lässt von zwei gleichzeitigen Versuchen genau einen
+// gelingen. So sichert auch WordPress selbst seine Sperren. Bewusst nicht über add_option()/get_option(): die prüfen erst und schreiben
+// dann, und ihr Zwischenspeicher kennt Zeilen anderer Aufrufe nicht. Jeder Wert beginnt mit zehn Ziffern (Zeit), damit sich Altes mit
+// einem einzigen Vergleich löschen lässt.
+
+define('PRAXISHERZ_ANFRAGE_EINTRAG', 'praxisherz_afe_');   // + 16–32 Hexzeichen; Wert: Eingangszeit, „:“, Paket als JSON
+define('PRAXISHERZ_ANFRAGE_TICKET', 'praxisherz_aft_');    // + Zufallsteil des Tickets; Wert: Ablaufzeit
+define('PRAXISHERZ_ANFRAGE_ZAEHLER', 'praxisherz_afz_');   // + Art, Anschluss-Prüfsumme, Platz; Wert: Ablaufzeit
+
+/** Legt die Zeile an, wenn es den Namen noch nicht gibt. true nur für den einen Aufruf, der sie angelegt hat. */
+function praxisherz_ablage_neu(string $name, string $wert): bool {
+    global $wpdb;
+    return $wpdb->query($wpdb->prepare("INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $name, $wert)) === 1;
+}
+
+/** Zeilen mit diesem Namensanfang in der Reihenfolge des Eingangs: Name => Wert. */
+function praxisherz_ablage_liste(string $praefix, int $max): array {
+    global $wpdb;
+    $zeilen = $wpdb->get_results($wpdb->prepare("SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d", $wpdb->esc_like($praefix) . '%', $max), ARRAY_A);
+    $out = [];
+    foreach (is_array($zeilen) ? $zeilen : [] as $z) $out[(string)$z['option_name']] = (string)$z['option_value'];
+    return $out;
+}
+
+function praxisherz_ablage_zahl(string $praefix): int {
+    global $wpdb;
+    return (int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like($praefix) . '%'));
+}
+
+function praxisherz_ablage_weg(string $name): bool {
+    global $wpdb;
+    return $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name = %s", $name)) === 1;
+}
+
+/** Löscht Zeilen mit diesem Namensanfang, deren Zeit (die ersten zehn Ziffern des Werts) vor $grenze liegt. */
+function praxisherz_ablage_aelter(string $praefix, int $grenze): int {
+    global $wpdb;
+    return (int)$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value < %s", $wpdb->esc_like($praefix) . '%', sprintf('%010d', max(0, $grenze))));
+}
+
+/** Nimmt einen von $grenze Plätzen (gleichzeitige Aufrufe bekommen nie denselben). false: alle belegt. */
+function praxisherz_anfrage_platz(string $name, int $grenze, int $bis): bool {
+    for ($i = 0; $i < $grenze; $i++) if (praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_ZAEHLER . $name . '_' . $i, sprintf('%010d', $bis))) return true;
+    return false;
+}
+
+/** Abgelaufenes entfernen: Anfragen nach PRAXISHERZ_ANFRAGE_TAGE, eingelöste Tickets und Zähler nach ihrer Ablaufzeit. */
+function praxisherz_anfragen_aufraeumen(int $jetzt): void {
+    praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_EINTRAG, $jetzt - PRAXISHERZ_ANFRAGE_TAGE * 86400 + 1);
+    praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_TICKET, $jetzt);
+    praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_ZAEHLER, $jetzt);
+}
+
+/** Speichert eine Anfrage als eigene Zeile und liefert ihre Kennung (null: die Datenbank hat nicht gespeichert). */
+function praxisherz_anfrage_speichern(array $paket, int $zeit, ?string $id = null): ?string {
+    $wert = sprintf('%010d', max(0, $zeit)) . ':' . wp_json_encode($paket);
+    for ($versuch = 0; $versuch < 3; $versuch++) {
+        $k = $id !== null && $versuch === 0 ? $id : bin2hex(random_bytes(8));
+        if (praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_EINTRAG . $k, $wert)) return $k;
+    }
+    return null;
+}
+
+/**
+ * Frühere Ablage (bis 0.6.x: alle Anfragen in der einen Option „praxisherz_anfragen“) einmalig übernehmen. Mehrfach und gleichzeitig
+ * aufrufbar: Jede Anfrage behält ihre Kennung, doppelt angelegt wird nichts; erst danach fällt die alte Option weg.
+ */
+function praxisherz_anfragen_uebernehmen(): void {
+    $alt = get_option('praxisherz_anfragen', null);
+    if ($alt === null || $alt === false) return;
+    foreach (is_array($alt) ? $alt : [] as $id => $a) {
+        if (!is_array($a) || !is_array($a['paket'] ?? null)) continue;
+        $id = (string)$id;
+        $id = preg_match('/^[0-9a-f]{16,32}$/D', $id) ? $id : null;
+        // Gibt es die Kennung schon (zweiter Lauf zur selben Zeit), ist die Anfrage bereits übernommen.
+        if ($id !== null) praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_EINTRAG . $id, sprintf('%010d', max(0, (int)($a['zeit'] ?? 0))) . ':' . wp_json_encode($a['paket']));
+        else praxisherz_anfrage_speichern($a['paket'], (int)($a['zeit'] ?? 0));
+    }
+    delete_option('praxisherz_anfragen');
+}
+
+/** Nicht abgeholte Anfragen (nur Geheimtext) in der Reihenfolge des Eingangs: Kennung => [zeit, paket]. Ältere als PRAXISHERZ_ANFRAGE_TAGE fallen weg. */
+function praxisherz_anfragen_liste(?int $jetzt = null, int $max = 1000): array {
     $jetzt = $jetzt ?? time();
-    $l = get_option('praxisherz_anfragen', []);
-    $l = is_array($l) ? $l : [];
-    $neu = array_filter($l, function ($a) use ($jetzt) { return is_array($a) && (int)($a['zeit'] ?? 0) > $jetzt - PRAXISHERZ_ANFRAGE_TAGE * 86400; });
-    if (count($neu) !== count($l)) update_option('praxisherz_anfragen', $neu, false);
-    return $neu;
+    praxisherz_anfragen_uebernehmen();
+    praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_EINTRAG, $jetzt - PRAXISHERZ_ANFRAGE_TAGE * 86400 + 1);
+    $out = [];
+    foreach (praxisherz_ablage_liste(PRAXISHERZ_ANFRAGE_EINTRAG, $max) as $name => $wert) {
+        $paket = preg_match('/^[0-9]{10}:/', $wert) ? json_decode(substr($wert, 11), true) : null;
+        if (!is_array($paket)) { praxisherz_ablage_weg($name); continue; }   // unlesbare Zeile: nie ausliefern, nicht ewig behalten
+        $out[substr($name, strlen(PRAXISHERZ_ANFRAGE_EINTRAG))] = ['zeit' => (int)substr($wert, 0, 10), 'paket' => $paket];
+    }
+    return $out;
+}
+
+/** Zahl der nicht abgeholten Anfragen. */
+function praxisherz_anfragen_zahl(?int $jetzt = null): int {
+    $jetzt = $jetzt ?? time();
+    praxisherz_anfragen_uebernehmen();
+    praxisherz_ablage_aelter(PRAXISHERZ_ANFRAGE_EINTRAG, $jetzt - PRAXISHERZ_ANFRAGE_TAGE * 86400 + 1);
+    return praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_EINTRAG);
 }
 
 /** Aufbau des verschlüsselten Pakets aus dem Browser prüfen (Inhalt kann WordPress nicht lesen). */
 function praxisherz_anfrage_paket($p): ?array {
-    if (!is_array($p) || ($p['v'] ?? null) !== 1) return null;
+    if (!is_array($p) || !in_array($p['v'] ?? null, [1, 2], true)) return null;
     $epk = base64_decode((string)($p['epk'] ?? ''), true);
     $iv = base64_decode((string)($p['iv'] ?? ''), true);
     $ct = base64_decode((string)($p['ct'] ?? ''), true);
-    if ($epk === false || strlen($epk) !== 65 || $epk[0] !== "\x04" || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || strlen($ct) > 20000) return null;
+    if ($epk === false || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || strlen($ct) > 20000) return null;
+    if ($p['v'] === 2) {
+        // Fassung 2 (hybrid): epk = X25519 (32 Byte), kem = ML-KEM-768-Chiffrat (1088 Byte)
+        $kem = base64_decode((string)($p['kem'] ?? ''), true);
+        if (strlen($epk) !== 32 || $kem === false || strlen($kem) !== 1088) return null;
+        return ['v' => 2, 'epk' => base64_encode($epk), 'kem' => base64_encode($kem), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)];
+    }
+    if (strlen($epk) !== 65 || $epk[0] !== "\x04") return null;
     return ['v' => 1, 'epk' => base64_encode($epk), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct)];
 }
 
 /**
  * Prüfung einer abgeschickten Anfrage. Liefert ['ok', paket] zum Speichern, ['still'] (Fangfeld gefüllt: scheinbar angenommen, verworfen)
- * oder ['fehler', Meldung für den Besucher]. Zählt Ticket und Anschluss erst bei Erfolg.
+ * oder ['fehler', Meldung für den Besucher]. Ticket und Plätze je Anschluss werden erst nach allen anderen Prüfungen und jeweils in einem
+ * Schritt belegt: Von mehreren gleichzeitigen Absendungen mit demselben Ticket kommt genau eine durch, und die Grenzen je Anschluss
+ * (5 je Stunde, 10 je Tag) gelten auch für gleichzeitige Absendungen.
  */
 function praxisherz_anfrage_pruefen($d, int $jetzt, string $ip): array {
     if (!is_array($d)) return ['fehler', 'Die Anfrage ist unvollständig. Bitte die Seite neu laden.'];
@@ -546,18 +694,20 @@ function praxisherz_anfrage_pruefen($d, int $jetzt, string $ip): array {
     }
     $alter = $jetzt - (int)$m[1];
     if ($alter < PRAXISHERZ_ANFRAGE_MIN_SEKUNDEN) return ['fehler', 'Bitte einen Moment warten und erneut senden.'];
-    if ($alter > 7200 || get_transient('ph_af_t_' . $m[2])) return ['fehler', 'Das Formular ist abgelaufen. Bitte die Seite neu laden.'];
+    if ($alter > 7200) return ['fehler', 'Das Formular ist abgelaufen. Bitte die Seite neu laden.'];
     if (!praxisherz_anfrage_pow_ok($ticket, (string)($d['zahl'] ?? ''), PRAXISHERZ_ANFRAGE_BITS)) return ['fehler', 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut senden.'];
-    $a = praxisherz_anfrage_anschluss($ip, $jetzt);
-    if (praxisherz_anfrage_zaehlen('ph_af_h_' . $a, HOUR_IN_SECONDS, false) >= 5 || praxisherz_anfrage_zaehlen('ph_af_d_' . $a, DAY_IN_SECONDS, false) >= 10) {
-        return ['fehler', 'Von diesem Anschluss kamen heute schon viele Anfragen. Bitte rufen Sie uns an.'];
-    }
     $paket = praxisherz_anfrage_paket($d['paket'] ?? null);
     if ($paket === null) return ['fehler', 'Die Anfrage ließ sich nicht verschlüsseln. Bitte einen aktuellen Browser verwenden.'];
-    if (count(praxisherz_anfragen_liste($jetzt)) >= PRAXISHERZ_ANFRAGE_MAX) return ['fehler', 'Zurzeit sind keine Online-Anfragen möglich. Bitte rufen Sie uns an.'];
-    set_transient('ph_af_t_' . $m[2], 1, 7300);
-    praxisherz_anfrage_zaehlen('ph_af_h_' . $a, HOUR_IN_SECONDS, true);
-    praxisherz_anfrage_zaehlen('ph_af_d_' . $a, DAY_IN_SECONDS, true);
+    praxisherz_anfragen_aufraeumen($jetzt);
+    if (praxisherz_anfragen_zahl($jetzt) >= PRAXISHERZ_ANFRAGE_MAX) return ['fehler', 'Zurzeit sind keine Online-Anfragen möglich. Bitte rufen Sie uns an.'];
+    $a = praxisherz_anfrage_anschluss($ip, $jetzt);   // wechselt täglich: die Plätze des Tages brauchen kein Datum im Namen
+    $stunde = 'h_' . $a . '_' . intdiv($jetzt, HOUR_IN_SECONDS);
+    $viele = ['fehler', 'Von diesem Anschluss kamen heute schon viele Anfragen. Bitte rufen Sie uns an.'];
+    // Vorab nur nachsehen, damit eine abgewiesene Absendung ihr Ticket behält; verbindlich sind die Plätze unten.
+    if (praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_ZAEHLER . $stunde . '_') >= 5 || praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_ZAEHLER . 'd_' . $a . '_') >= 10) return $viele;
+    // Ticket einlösen: Die Zeile lässt sich nur einmal anlegen (bleibt bis nach dem Ende der Gültigkeit des Tickets).
+    if (!praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_TICKET . $m[2], sprintf('%010d', (int)$m[1] + 7300))) return ['fehler', 'Das Formular ist abgelaufen. Bitte die Seite neu laden.'];
+    if (!praxisherz_anfrage_platz($stunde, 5, (intdiv($jetzt, HOUR_IN_SECONDS) + 1) * HOUR_IN_SECONDS) || !praxisherz_anfrage_platz('d_' . $a, 10, $jetzt + DAY_IN_SECONDS)) return $viele;
     return ['ok', $paket];
 }
 
@@ -582,14 +732,17 @@ function praxisherz_anfrage_empfangen($anfrage) {
     $nummer = strtoupper(bin2hex(random_bytes(3)));
     if ($e[0] === 'still') return praxisherz_anfrage_antwort(['ok' => true, 'nummer' => $nummer]);
     if ($e[0] !== 'ok') return praxisherz_anfrage_antwort(['ok' => false, 'message' => $e[1]], 400);
-    $l = praxisherz_anfragen_liste();
-    $id = bin2hex(random_bytes(8));
-    $l[$id] = ['zeit' => time(), 'paket' => $e[1]];
-    update_option('praxisherz_anfragen', $l, false);
+    // Erst bestätigen, wenn die Anfrage wirklich gespeichert ist (eigene Zeile, überschreibt nichts und wird von nichts überschrieben).
+    if (praxisherz_anfrage_speichern($e[1], time()) === null) {
+        return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Die Anfrage konnte nicht gespeichert werden. Bitte laden Sie die Seite neu oder rufen Sie uns an.'], 503);
+    }
     return praxisherz_anfrage_antwort(['ok' => true, 'nummer' => $nummer]);
 }
 
-/** Praxisserver holt ab: quittierte Anfragen löschen, die nächsten (höchstens 50) zurückgeben. */
+/**
+ * Praxisserver holt ab: quittierte Anfragen löschen, die nächsten (höchstens 50) zurückgeben. Gelöscht wird nur, was der Praxisserver
+ * mit seiner Kennung quittiert hat – jede Anfrage einzeln; was währenddessen neu eingeht, bleibt unberührt.
+ */
 function praxisherz_anfragen_abgeben($anfrage) {
     $koerper = (string)$anfrage->get_body();
     if (strlen($koerper) > 65536) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'zu groß'], 413);
@@ -597,37 +750,75 @@ function praxisherz_anfragen_abgeben($anfrage) {
         praxisherz_hinweise_schluessel(), 0, time());
     if ($grund !== null) return praxisherz_anfrage_antwort(['ok' => false, 'message' => $grund], 403);
     $d = json_decode($koerper, true);
-    $l = praxisherz_anfragen_liste();
-    $weg = 0;
-    foreach (array_slice(is_array($d['quittung'] ?? null) ? $d['quittung'] : [], 0, 500) as $id) {
-        if (is_string($id) && isset($l[$id])) { unset($l[$id]); $weg++; }
+    praxisherz_anfragen_uebernehmen();
+    praxisherz_anfragen_aufraeumen(time());
+    foreach (array_slice(is_array($d) && is_array($d['quittung'] ?? null) ? $d['quittung'] : [], 0, 500) as $id) {
+        if (is_string($id) && preg_match('/^[0-9a-f]{16,32}$/D', $id)) praxisherz_ablage_weg(PRAXISHERZ_ANFRAGE_EINTRAG . $id);
     }
-    if ($weg > 0) update_option('praxisherz_anfragen', $l, false);
     $out = [];
-    foreach (array_slice($l, 0, 50, true) as $id => $a) $out[] = ['id' => (string)$id, 'zeit' => (int)$a['zeit'], 'paket' => $a['paket']];
-    return praxisherz_anfrage_antwort(['ok' => true, 'anfragen' => $out, 'offen' => count($l)]);
+    foreach (praxisherz_anfragen_liste(null, 50) as $id => $a) $out[] = ['id' => (string)$id, 'zeit' => (int)$a['zeit'], 'paket' => $a['paket']];
+    return praxisherz_anfrage_antwort(['ok' => true, 'anfragen' => $out, 'offen' => praxisherz_anfragen_zahl()]);
 }
 
-/** Formular (Kurzcode und Fenster); $p unterscheidet mehrere Formulare auf einer Seite. */
+/** Symbole der Anliegen (Strichzeichnungen, Farbe aus dem Text). */
+define('PRAXISHERZ_ANFRAGE_SYMBOLE', [
+    'termin' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3v3H8z"/>',
+    'rezept' => '<rect x="3" y="9" width="18" height="7" rx="3.5" transform="rotate(-40 12 12.5)"/><path d="M9.5 9.2l5 5.2"/>',
+    'ueberweisung' => '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 15h7M13 12l3 3-3 3"/>',
+    'sonstiges' => '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+    'feedback' => '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8 6.6 19.7l1.1-6.1-4.5-4.2 6.1-.8z"/>',
+    'neu' => '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
+]);
+
+function praxisherz_anfrage_symbol(string $name, string $klasse = 'ph-af-sym'): string {
+    return '<svg class="' . esc_attr($klasse) . '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . PRAXISHERZ_ANFRAGE_SYMBOLE[$name] . '</svg>';
+}
+
+/** Kachel „Termin buchen“: Link zur Terminbuchung der Praxis, groß in einer neuen Seite. */
+function praxisherz_anfrage_termin_link(string $url, string $klasse): string {
+    return '<a class="' . esc_attr($klasse) . '" href="' . esc_url($url) . '" target="_blank" rel="noopener">' . praxisherz_anfrage_symbol('termin')
+        . '<span><b>Termin buchen ' . praxisherz_anfrage_symbol('neu', 'ph-af-neuseite') . '</b><small>öffnet die Terminbuchung in neuer Seite</small></span></a>';
+}
+
+/**
+ * Formular der Online-Anfrage (ab 0.8.0: Kacheln zum Ankreuzen, mehrere Anliegen in einer Anfrage, mehrere Überweisungen).
+ * Name, Geburtsdatum und Telefon stehen nur einmal da; „Weiteres Anliegen“ nach dem Absenden behält sie.
+ */
 function praxisherz_anfrage_formular(string $p): string {
     $a = praxisherz_anfrage_einstellungen();
     if (!$a) return '';
+    $arten = $a['arten'];
+    $termin = (string)($a['termin'] ?? '');
     $route = home_url('/?rest_route=/praxisherz/v1');
     $datenschutz = function_exists('get_privacy_policy_url') ? (string)get_privacy_policy_url() : '';
     $f = function (string $name, string $label, string $attr = '') use ($p) {
         return '<label class="ph-af-feld" for="' . esc_attr($p . '-' . $name) . '">' . esc_html($label) . '</label><input id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . '>';
     };
+    $klein = ['rezept' => 'Folgerezept anfragen', 'ueberweisung' => 'zu einer oder mehreren Fachrichtungen', 'sonstiges' => 'Nachricht an die Praxis'];
+    $titel = ['rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'sonstiges' => 'Sonstiges'];
+    $einzeln = count($arten) === 1 && $termin === '';
     $o = '<div class="ph-anfrage" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($a['schluessel']) . '">'
-        . '<form class="ph-af" autocomplete="on"><div class="ph-af-arten' . (count($a['arten']) < 2 ? ' ph-af-einzeln' : '') . '" role="radiogroup" aria-label="Worum geht es?">';
-    foreach ($a['arten'] as $i => $art) {
-        $o .= '<label><input type="radio" name="art" value="' . esc_attr($art) . '"' . ($i === 0 ? ' checked' : '') . '><span>' . esc_html(PRAXISHERZ_ANFRAGE_ARTEN[$art]) . '</span></label>';
+        . '<div class="ph-af-kacheln' . ($einzeln ? ' ph-af-einzeln' : '') . (count($arten) + ($termin !== '' ? 1 : 0) === 1 ? ' ph-af-eine' : '') . '">'
+        . ($arten && !$einzeln ? '<p class="ph-af-frage">Wie können wir Ihnen helfen? <span>Mehreres möglich.</span></p>' : '');
+    if ($termin !== '') $o .= praxisherz_anfrage_termin_link($termin, 'ph-af-kachel ph-af-termin');
+    // Feedback (ab 0.8.1): Kachel zur anonymen Praxisbewertung, wenn in Praxisherz „Praxis bewerten“ eingerichtet ist (neue Seite, WordPress speichert nichts).
+    $bewertung = praxisherz_bewertung_einstellungen();
+    foreach ($arten as $art) {
+        $o .= '<label class="ph-af-kachel"><input type="checkbox" name="art" value="' . esc_attr($art) . '" form="' . esc_attr($p) . '-form"' . ($einzeln ? ' checked' : '') . '>'
+            . praxisherz_anfrage_symbol($art) . '<span><b>' . esc_html($titel[$art]) . '</b><small>' . esc_html($klein[$art]) . '</small></span><i class="ph-af-chk" aria-hidden="true"></i></label>';
     }
-    $o .= '</div><div class="ph-af-reihe"><div>' . $f('vorname', 'Vorname', 'required maxlength="60" autocomplete="given-name"') . '</div><div>' . $f('nachname', 'Nachname', 'required maxlength="60" autocomplete="family-name"') . '</div></div>'
+    if ($bewertung) {
+        $o .= '<a class="ph-af-kachel ph-af-feedback" href="' . esc_url($bewertung['link']) . '" target="_blank" rel="noopener nofollow">' . praxisherz_anfrage_symbol('feedback')
+            . '<span><b>Feedback ' . praxisherz_anfrage_symbol('neu', 'ph-af-neuseite') . '</b><small>Lob, Kritik, Anregungen – anonym, öffnet in neuer Seite</small></span></a>';
+    }
+    $o .= '</div>';
+    if (!$arten) return $o . '</div>';
+    $o .= '<form class="ph-af" id="' . esc_attr($p) . '-form" autocomplete="on"><div class="ph-af-stamm"><div class="ph-af-reihe"><div>' . $f('vorname', 'Vorname', 'required maxlength="60" autocomplete="given-name"') . '</div><div>' . $f('nachname', 'Nachname', 'required maxlength="60" autocomplete="family-name"') . '</div></div>'
         . '<div class="ph-af-reihe"><div>' . $f('geburtsdatum', 'Geburtsdatum', 'type="date" required min="1900-01-01" autocomplete="bday"') . '</div><div>'
-        . $f('telefon', 'Telefon für Rückfragen', 'type="tel" required maxlength="30" autocomplete="tel"') . '</div></div>';
-    if (in_array('rezept', $a['arten'], true)) {
-        $o .= '<fieldset class="ph-af-teil" data-art="rezept"><legend>Welche Medikamente?</legend><div class="ph-af-meds">'
-            . '<div class="ph-af-med"><input name="med_name" required maxlength="80" placeholder="Name, z. B. Ramipril" aria-label="Medikament">'
+        . $f('telefon', 'Telefon für Rückfragen', 'type="tel" required maxlength="30" autocomplete="tel"') . '</div></div></div>';
+    if (in_array('rezept', $arten, true)) {
+        $o .= '<fieldset class="ph-af-teil" data-art="rezept"><legend>' . praxisherz_anfrage_symbol('rezept') . 'Rezept – welche Medikamente?</legend><div class="ph-af-liste" data-max="10">'
+            . '<div class="ph-af-med ph-af-zeile"><input name="med_name" required maxlength="80" placeholder="Name, z. B. Ramipril" aria-label="Medikament">'
             . '<input name="med_staerke" maxlength="30" placeholder="Stärke, z. B. 5 mg" aria-label="Stärke"><input name="med_menge" maxlength="30" placeholder="Packung, z. B. N3" aria-label="Packungsgröße">'
             . '<button type="button" class="ph-af-weg" aria-label="Medikament entfernen" hidden>&times;</button></div></div>'
             . '<button type="button" class="ph-af-plus">+ weiteres Medikament</button>'
@@ -635,15 +826,17 @@ function praxisherz_anfrage_formular(string $p): string {
             . '<label><input type="radio" name="abgabe_rezept" value="karte" checked> E-Rezept auf die Versichertenkarte</label>'
             . '<label><input type="radio" name="abgabe_rezept" value="abholen"> In der Praxis abholen</label></div></fieldset>';
     }
-    if (in_array('ueberweisung', $a['arten'], true)) {
-        $o .= '<fieldset class="ph-af-teil" data-art="ueberweisung"><legend>Überweisung</legend>' . $f('fachrichtung', 'Zu welcher Fachrichtung?', 'required maxlength="80" placeholder="z. B. Kardiologie"')
-            . '<label class="ph-af-feld" for="' . esc_attr($p) . '-grund">Grund (kurz)</label><textarea id="' . esc_attr($p) . '-grund" name="grund" maxlength="500" rows="2"></textarea>'
+    if (in_array('ueberweisung', $arten, true)) {
+        $o .= '<fieldset class="ph-af-teil" data-art="ueberweisung"><legend>' . praxisherz_anfrage_symbol('ueberweisung') . 'Überweisung – zu welcher Fachrichtung?</legend>'
+            . '<div class="ph-af-liste" data-max="' . (int)PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN . '"><div class="ph-af-ueb ph-af-zeile"><input name="fachrichtung" required maxlength="80" placeholder="Fachrichtung, z. B. Kardiologie" aria-label="Fachrichtung">'
+            . '<input name="grund" maxlength="500" placeholder="Grund (kurz, freiwillig)" aria-label="Grund"><button type="button" class="ph-af-weg" aria-label="Überweisung entfernen" hidden>&times;</button></div></div>'
+            . '<button type="button" class="ph-af-plus">+ weitere Überweisung</button>'
             . '<div class="ph-af-wahl" role="radiogroup" aria-label="Wie möchten Sie die Überweisung?"><span>Wie möchten Sie die Überweisung?</span>'
             . '<label><input type="radio" name="abgabe_ueberweisung" value="abholen" checked> In der Praxis abholen</label>'
             . '<label><input type="radio" name="abgabe_ueberweisung" value="post"> Per Post</label></div></fieldset>';
     }
-    if (in_array('sonstiges', $a['arten'], true)) {
-        $o .= '<fieldset class="ph-af-teil" data-art="sonstiges"><legend>Ihr Anliegen</legend><label class="ph-af-feld" for="' . esc_attr($p) . '-nachricht">Ihre Nachricht</label>'
+    if (in_array('sonstiges', $arten, true)) {
+        $o .= '<fieldset class="ph-af-teil" data-art="sonstiges"><legend>' . praxisherz_anfrage_symbol('sonstiges') . 'Ihr Anliegen</legend><label class="ph-af-feld" for="' . esc_attr($p) . '-nachricht">Ihre Nachricht</label>'
             . '<textarea id="' . esc_attr($p) . '-nachricht" name="nachricht" required maxlength="1500" rows="4"></textarea></fieldset>';
     }
     $o .= '<div class="ph-af-fang" aria-hidden="true"><label>Webseite <input name="webseite" tabindex="-1" autocomplete="off"></label></div>'
@@ -653,7 +846,8 @@ function praxisherz_anfrage_formular(string $p): string {
         . '<div class="ph-af-fuss"><button type="submit" class="ph-af-senden">Anfrage senden</button><span class="ph-af-schloss">verschlüsselt übertragen</span></div>'
         . '<p class="ph-af-status" role="status" aria-live="polite"></p></form>'
         . '<div class="ph-af-fertig" hidden tabindex="-1"><strong>Vielen Dank, Ihre Anfrage ist angekommen.</strong><p>Ihre Vorgangsnummer: <b class="ph-af-nummer"></b>. Wir melden uns, wenn sie bearbeitet ist.</p>'
-        . '<button type="button" class="ph-af-neu">Weitere Anfrage</button></div>'
+        . '<div class="ph-af-weiter"><button type="button" class="ph-af-neu">+ Weiteres Anliegen</button>' . ($termin !== '' ? praxisherz_anfrage_termin_link($termin, 'ph-af-zweit') : '') . '</div>'
+        . '<p class="ph-af-klein">„Weiteres Anliegen“ behält Name, Geburtsdatum und Telefon – Sie füllen nur das neue Anliegen aus.</p></div>'
         . '<noscript><p>Für die Online-Anfrage bitte JavaScript einschalten oder rufen Sie uns an.</p></noscript></div>';
     return $o;
 }
@@ -668,21 +862,78 @@ function praxisherz_anfrage_knopf(): string {
     $a = praxisherz_anfrage_einstellungen();
     if (!$a || empty($a['knopf'])) return '';
     $kurz = ['rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'sonstiges' => 'Anfrage'];
-    $text = implode(' · ', array_map(function ($x) use ($kurz) { return $kurz[$x]; }, $a['arten']));
-    return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . esc_html($text) . '</button>'
+    $teile = array_map(function ($x) use ($kurz) { return $kurz[$x]; }, $a['arten']);
+    if (!empty($a['termin'])) array_unshift($teile, 'Termin');
+    return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . praxisherz_anfrage_symbol(!empty($a['termin']) ? 'termin' : 'sonstiges') . '<span>' . esc_html(implode(' · ', $teile)) . '</span></button>'
         . '<dialog class="ph-af-fenster" aria-labelledby="ph-af-fenster-titel"><div class="ph-af-kopf"><h2 id="ph-af-fenster-titel">Anfrage an die Praxis</h2>'
         . '<button type="button" class="ph-af-zu" aria-label="Schließen">&times;</button></div>' . praxisherz_anfrage_formular('ph-af-f') . '</dialog>';
 }
+
+// ---- Praxis bewerten (ab 0.6.0) ----------------------------------------------------------------------------------------
+// Der Knopf führt auf die anonyme Bewertungsseite der Praxis (eigene Subdomain); WordPress speichert und sieht dabei nichts.
+
+/** Einstellungen vom Praxisserver säubern: https-Link auf die Seite /b mit Schlüsselabdruck, Beschriftung, Knopf; null = aus. */
+function praxisherz_bewertung_bereinigen($d): ?array {
+    if (!is_array($d) || !is_string($d['link'] ?? null) || strlen($d['link']) > 300) return null;
+    if (!preg_match('~^(https://[a-z0-9.-]{1,200}|http://127\.0\.0\.1(:[0-9]{1,5})?)(/[A-Za-z0-9._/-]{0,100})?/b#[A-Za-z0-9_-]{22}\.h$~D', $d['link'])) return null;
+    $text = is_string($d['text'] ?? null) ? trim(preg_replace('/[\x00-\x1F\x7F<>]+/u', ' ', $d['text'])) : '';
+    if ($text === '' || strlen($text) > 160) $text = 'Praxis bewerten';
+    return ['link' => $d['link'], 'text' => $text, 'knopf' => ($d['knopf'] ?? false) === true];
+}
+
+function praxisherz_bewertung_einstellungen(): ?array {
+    $b = get_option('praxisherz_bewertung', null);
+    return is_array($b) && !empty($b['link']) ? $b : null;
+}
+
+/** Knopf als Link in neuem Tab. $schwebend = fest unten links (nur wenn in Praxisherz eingeschaltet), sonst an Ort und Stelle (Kurzcode). */
+function praxisherz_bewertung_knopf(bool $schwebend, string $text = ''): string {
+    $b = praxisherz_bewertung_einstellungen();
+    if (!$b || ($schwebend && empty($b['knopf']))) return '';
+    return '<a class="ph-bw-knopf' . ($schwebend ? ' ph-bw-schwebend' : '') . '" href="' . esc_url($b['link']) . '" target="_blank" rel="noopener nofollow">'
+        . '<span class="ph-bw-stern" aria-hidden="true"></span>' . esc_html($text !== '' ? $text : $b['text']) . '</a>';
+}
+
+add_shortcode('praxisherz_bewertung', function ($atts) {
+    $a = shortcode_atts(['text' => ''], is_array($atts) ? $atts : []);
+    return praxisherz_bewertung_knopf(false, substr(trim((string)$a['text']), 0, 160));
+});
 
 // ---- Automatische Aktualisierung (ab 0.5.0) -----------------------------------------------------------------------------
 
 function praxisherz_hinweise_auto(): bool { return get_option('praxisherz_hinweise_auto', '1') !== '0'; }
 
+/** Öffentlicher Signaturschlüssel des Praxisservers (64 Hex-Zeichen) oder ''. */
+function praxisherz_hinweise_signaturschluessel(): string {
+    $s = get_option('praxisherz_hinweise_signaturschluessel', '');
+    return is_string($s) && preg_match('/^[0-9a-f]{64}$/D', $s) ? $s : '';
+}
+
+/**
+ * Signaturschlüssel aus einer Übertragung: Der erste wird gemerkt, ein anderer nie übernommen (nur ein WordPress-Admin setzt ihn zurück).
+ * Liefert 'neu', 'bekannt', 'anders' oder 'fehlt'.
+ */
+function praxisherz_hinweise_signatur_merken($w): string {
+    if (!is_string($w) || !preg_match('/^[0-9a-f]{64}$/D', $w)) return 'fehlt';
+    $alt = praxisherz_hinweise_signaturschluessel();
+    if ($alt === '') { update_option('praxisherz_hinweise_signaturschluessel', $w, false); return 'neu'; }
+    return hash_equals($alt, $w) ? 'bekannt' : 'anders';
+}
+
+/** Text, den der Praxisserver unterschreibt: Version und Prüfsumme jeder Datei, nach Namen sortiert (gleich Homepage::signaturText). */
+function praxisherz_hinweise_signatur_text(string $version, array $inhalt): string {
+    ksort($inhalt, SORT_STRING);
+    $t = "praxisherz-plugin-v1\n" . $version . "\n";
+    foreach ($inhalt as $name => $roh) $t .= $name . ':' . hash('sha256', (string)$roh) . "\n";
+    return $t;
+}
+
 /**
  * Neue Fassung prüfen und einspielen. $d = ['version' => '0.5.1', 'dateien' => [Name => Base64]]. Liefert null oder den Grund der Ablehnung.
  * Nur bekannte Dateinamen, nur eine höhere Version, Kopf der Hauptdatei muss passen; erst alle neben die alten schreiben, dann umbenennen.
+ * $oeffentlich: gemerkter Signaturschlüssel des Praxisservers; ohne gültige Unterschrift ($d['signatur'], Ed25519 über Version und Prüfsummen) wird nichts geschrieben.
  */
-function praxisherz_hinweise_plugin_einspielen($d, string $ordner, string $jetzig): ?string {
+function praxisherz_hinweise_plugin_einspielen($d, string $ordner, string $jetzig, string $oeffentlich): ?string {
     if (!is_array($d) || !is_string($d['version'] ?? null) || !preg_match('/^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/D', $d['version'])) return 'Version fehlt';
     if (version_compare($d['version'], $jetzig, '<=')) return 'nicht neuer';
     $dateien = is_array($d['dateien'] ?? null) ? $d['dateien'] : [];
@@ -695,6 +946,15 @@ function praxisherz_hinweise_plugin_einspielen($d, string $ordner, string $jetzi
     }
     $kopf = substr($inhalt['praxisherz-hinweise.php'], 0, 2000);
     if (strpos($kopf, '<?php') !== 0 || !preg_match('/Plugin Name: Praxisherz-Hinweise/', $kopf) || !preg_match('/\*\s*Version:\s*' . preg_quote($d['version'], '/') . '\s*$/m', $kopf)) return 'Kopf der Hauptdatei passt nicht';
+    if (!preg_match('/^[0-9a-f]{64}$/D', $oeffentlich)) return 'Signaturschlüssel des Praxisservers noch nicht bekannt (er kommt mit der nächsten Übertragung)';
+    if (!function_exists('sodium_crypto_sign_verify_detached')) return 'Signaturprüfung auf dieser Homepage nicht möglich (bitte von Hand aktualisieren)';
+    $sig = is_string($d['signatur'] ?? null) && preg_match('/^[0-9a-f]{128}$/D', $d['signatur']) ? hex2bin($d['signatur']) : '';
+    try {
+        $echt = $sig !== '' && sodium_crypto_sign_verify_detached($sig, praxisherz_hinweise_signatur_text($d['version'], $inhalt), hex2bin($oeffentlich));
+    } catch (Throwable $e) {
+        $echt = false;
+    }
+    if (!$echt) return 'Unterschrift des Pakets stimmt nicht';
     if (!is_dir($ordner) || !is_writable($ordner)) return 'Plugin-Ordner nicht beschreibbar (bitte von Hand aktualisieren)';
     $neu = [];
     foreach ($inhalt as $name => $roh) {
@@ -702,11 +962,12 @@ function praxisherz_hinweise_plugin_einspielen($d, string $ordner, string $jetzi
         if (file_put_contents($tmp, $roh) !== strlen($roh)) { foreach ($neu as $t) @unlink($t); @unlink($tmp); return 'Schreiben fehlgeschlagen'; }
         $neu[$name] = $tmp;
     }
+    $fehler = null;
     foreach ($neu as $name => $tmp) {
-        rename($tmp, $ordner . '/' . $name);
+        if (!@rename($tmp, $ordner . '/' . $name)) { @unlink($tmp); $fehler = 'Ersetzen von ' . $name . ' fehlgeschlagen (bitte von Hand aktualisieren)'; continue; }
         if (function_exists('opcache_invalidate')) @opcache_invalidate($ordner . '/' . $name, true);
     }
-    return null;
+    return $fehler;
 }
 
 function praxisherz_hinweise_plugin_route($anfrage) {
@@ -717,7 +978,7 @@ function praxisherz_hinweise_plugin_route($anfrage) {
     if ($grund !== null) return new WP_REST_Response(['ok' => false, 'message' => $grund], 403);
     if (!praxisherz_hinweise_auto()) return new WP_REST_Response(['ok' => false, 'message' => 'Automatische Aktualisierung ist in WordPress ausgeschaltet.'], 409);
     $d = json_decode($koerper, true);
-    $grund = praxisherz_hinweise_plugin_einspielen($d, __DIR__, PRAXISHERZ_HINWEISE_VERSION);
+    $grund = praxisherz_hinweise_plugin_einspielen($d, __DIR__, PRAXISHERZ_HINWEISE_VERSION, praxisherz_hinweise_signaturschluessel());
     if ($grund === 'nicht neuer') return new WP_REST_Response(['ok' => true, 'plugin' => PRAXISHERZ_HINWEISE_VERSION, 'unveraendert' => true], 200);
     if ($grund !== null) return new WP_REST_Response(['ok' => false, 'message' => $grund], 422);
     update_option('praxisherz_hinweise_aktualisiert', ['zeit' => time(), 'von' => PRAXISHERZ_HINWEISE_VERSION, 'nach' => $d['version']], false);

@@ -1,18 +1,43 @@
 /* Praxisherz-Hinweise: Online-Anfrage. Zurückhaltend, damit es zu den meisten Themes passt; Farbe über --ph-af-farbe änderbar. */
 .ph-anfrage { --ph-af-farbe: #2f6f62; max-width: 640px; font-size: 16px; line-height: 1.45; }
 .ph-anfrage *, .ph-af-fenster * { box-sizing: border-box; }
-.ph-af-arten { display: flex; border: 1px solid var(--ph-af-farbe); border-radius: 10px; overflow: hidden; margin: 0 0 12px; }
-.ph-af-arten.ph-af-einzeln { display: none; }
-.ph-af-arten label { flex: 1; margin: 0; cursor: pointer; display: flex; }
-.ph-af-arten input { position: absolute; opacity: 0; pointer-events: none; }
-.ph-af-arten span { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px 6px; font-weight: 600; color: var(--ph-af-farbe); }
-.ph-af-arten input:checked + span { background: var(--ph-af-farbe); color: #fff; }
-.ph-af-arten input:focus-visible + span { outline: 3px solid #f2b84b; outline-offset: -3px; }
+.ph-af-frage { flex-basis: 100%; margin: 0 0 2px; font-weight: 700; font-size: 18px; }
+.ph-af-frage span { font-weight: 400; font-size: 14px; color: #5c6b67; }
+.ph-af-kacheln { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 12px; }
+.ph-af-kacheln .ph-af-frage { grid-column: 1 / -1; }
+.ph-af-kacheln.ph-af-einzeln { display: none; }
+.ph-af-kacheln.ph-af-eine { grid-template-columns: 1fr; }
+.ph-af-kachel { position: relative; display: flex; gap: 12px; align-items: center; min-height: 64px; padding: 12px 40px 12px 14px; margin: 0; border: 1.5px solid var(--ph-af-farbe); border-radius: 12px;
+  color: var(--ph-af-farbe); background: #fff; cursor: pointer; text-decoration: none; line-height: 1.25; }
+.ph-af-kachel b { display: block; font-size: 17px; }
+.ph-af-kachel small { display: block; font-size: 13px; color: #5c6b67; margin-top: 2px; }
+.ph-af-kachel input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.ph-af-kachel.ph-af-an { background: #e8f1ee; }
+.ph-af-kachel:has(input:focus-visible), .ph-af-kachel:focus-visible { outline: 3px solid #f2b84b; outline-offset: 2px; }
+.ph-af-chk { position: absolute; right: 12px; top: 12px; width: 22px; height: 22px; border: 2px solid var(--ph-af-farbe); border-radius: 6px; background: #fff; }
+.ph-af-an .ph-af-chk { background: var(--ph-af-farbe); }
+.ph-af-an .ph-af-chk::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ph-af-feedback { grid-column: 1 / -1; min-height: 52px; padding-right: 14px; border-style: dashed; }
+.ph-af-feedback .ph-af-sym { width: 28px; height: 28px; }
+.ph-af-termin { background: var(--ph-af-farbe); color: #fff; padding-right: 14px; }
+.ph-af-termin small { color: #dcebe6; }
+.ph-af-termin:hover, .ph-af-termin:focus { color: #fff; filter: brightness(1.08); }
+.ph-af-sym { width: 34px; height: 34px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ph-af-neuseite { width: 15px; height: 15px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ph-af-teil legend .ph-af-sym { width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; }
+.ph-af-teil legend { color: var(--ph-af-farbe); float: left; width: 100%; }
+.ph-af-teil legend + * { clear: both; }
+.ph-af-ueb { display: grid; grid-template-columns: 1fr 1fr 32px; gap: 6px; margin-bottom: 6px; align-items: center; }
+.ph-af-weiter { display: flex; flex-wrap: wrap; gap: 8px; }
+.ph-af-zweit { display: inline-flex; align-items: center; gap: 8px; border: 1.5px solid var(--ph-af-farbe); color: var(--ph-af-farbe); border-radius: 9px; padding: 9px 16px; font-weight: 600; text-decoration: none; background: #fff; }
+.ph-af-zweit .ph-af-sym { width: 22px; height: 22px; }
+.ph-af-zweit small { display: none; }
+.ph-af-klein { font-size: 13px; color: #5c6b67; margin: 10px 0 0 !important; }
 .ph-af-reihe { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .ph-af-feld { display: block; font-weight: 600; margin: 10px 0 4px; }
 .ph-anfrage input:not([type="radio"]):not([type="checkbox"]), .ph-anfrage textarea { width: 100%; padding: 9px 10px; border: 1px solid #b9b3a7; border-radius: 8px; font: inherit; background: #fff; color: #222; }
 .ph-anfrage input:focus, .ph-anfrage textarea:focus { outline: 2px solid var(--ph-af-farbe); outline-offset: 1px; }
-.ph-af-teil { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+.ph-af-teil { border: 0; border-top: 1px solid #e5e1d8; padding: 10px 0 0; margin: 12px 0 0; min-width: 0; }
 .ph-af-teil[hidden] { display: none; }
 .ph-af-teil legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
 .ph-af-med { display: grid; grid-template-columns: 2fr 1fr 1fr 32px; gap: 6px; margin-bottom: 6px; align-items: center; }
@@ -34,16 +59,34 @@
 .ph-af-fertig { border: 1px solid #b9dccd; background: #eef7f2; border-radius: 10px; padding: 14px 16px; }
 .ph-af-fertig p { margin: 6px 0 12px; }
 /* Schwebender Knopf und Fenster */
-.ph-af-knopf { --ph-af-farbe: #2f6f62; position: fixed; right: 18px; bottom: 18px; z-index: 9998; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.ph-af-knopf { --ph-af-farbe: #2f6f62; display: inline-flex; align-items: center; gap: 8px; position: fixed; right: 18px; bottom: 18px; z-index: 9998; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
 .ph-af-fenster { box-sizing: border-box; border: 0; border-radius: 16px; padding: 18px 20px; width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
 .ph-af-fenster::backdrop { background: rgba(0,0,0,.45); }
 .ph-af-kopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
 .ph-af-kopf h2 { margin: 0; font-size: 20px; }
+.ph-af-knopf .ph-af-sym { width: 22px; height: 22px; }
+.ph-af-fenster .ph-anfrage { max-width: none; }
 .ph-af-zu { border: 0; background: none; font-size: 28px; line-height: 1; cursor: pointer; padding: 0 4px; }
 @media (max-width: 600px) {
   .ph-af-reihe { grid-template-columns: 1fr; }
   .ph-af-med { grid-template-columns: 1fr 1fr 32px; }
   .ph-af-med input:first-child { grid-column: 1 / -1; }
   .ph-af-fenster { width: 100vw; max-width: 100vw; height: 100%; max-height: 100%; margin: 0; border-radius: 0; }
-  .ph-af-knopf { right: 12px; bottom: 12px; padding: 10px 14px; }
+  .ph-af-knopf { right: 12px; bottom: 12px; padding: 12px 16px; max-width: calc(100vw - 24px); }
+  .ph-af-kacheln { grid-template-columns: 1fr; gap: 8px; }
+  .ph-af-kachel { min-height: 56px; padding: 10px 40px 10px 12px; }
+  .ph-af-sym { width: 30px; height: 30px; }
+  .ph-af-frage span { display: block; }
+  .ph-af-ueb { grid-template-columns: 1fr 32px; border: 1px solid #e5e1d8; border-radius: 10px; padding: 8px; margin-bottom: 8px; }
+  .ph-af-ueb input:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .ph-af-ueb input:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .ph-af-ueb .ph-af-weg { grid-column: 2; grid-row: 1; }
+  .ph-af-fuss .ph-af-senden, .ph-af-weiter > * { width: 100%; justify-content: center; text-align: center; }
+  .ph-af-fenster { padding: 14px 14px 24px; }
+  .ph-anfrage input:not([type="radio"]):not([type="checkbox"]), .ph-anfrage textarea { font-size: 16px; }
+}
+/* Sehr schmale Handys: im Knopf nur das Symbol und „Anfrage“ */
+@media (max-width: 380px) {
+  .ph-af-knopf span { display: none; }
+  .ph-af-knopf::after { content: "Anfrage"; }
 }

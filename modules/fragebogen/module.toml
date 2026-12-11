@@ -1,0 +1,119 @@
+# Fragebogen: Patienten füllen Fragebögen (Aufnahmebogen, Datenschutz mit Unterschrift, Vorsorge, Skalen mit Punkten) zu Hause aus.
+# Der Link führt zum Briefkasten auf einer Subdomain der Praxis (Ordner briefkasten/); die Antworten werden im Browser verschlüsselt
+# und nur von diesem Server gelesen. Ablage als PDF in T2med.
+
+[module]
+id = "fragebogen"
+name = "Fragebogen"
+version = "0.1.0-beta.50"
+core_api = "4"
+description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-mbstring", "php-gd", "python3", "python3-cryptography"]
+user = "ks-fragebogen"
+data = "/var/lib/kienzle/fragebogen"
+services = ["kienzle-fragebogen-abgleich.service", "kienzle-fragebogen-abgleich.timer"]
+
+[web]
+path = "/fragebogen"
+upstream = "unix:/run/kienzle/fragebogen/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+# Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
+hinweise = true
+
+[[rights]]
+id = "einladen"
+label = "Fragebogen: Patienten einladen und Einladungen zurückziehen"
+mfa = true
+
+[[rights]]
+id = "lesen"
+label = "Fragebogen: Antworten ansehen und als PDF in T2med ablegen"
+mfa = true
+
+[[rights]]
+id = "loeschen"
+label = "Fragebogen: Fragebögen und Einladungen aus der Liste löschen"
+
+[[rights]]
+id = "vorlagen"
+label = "Fragebogen: Fragebögen und Scores anlegen, ändern, importieren und exportieren"
+
+# Scores füllt der Arzt oder das Praxisteam selbst aus (Vorschlag: nur Ärztinnen und Ärzte; deshalb für die MFA nicht vorgewählt).
+[[rights]]
+id = "scores"
+label = "Fragebogen: Scores für Patienten ausfüllen, Verlauf sehen und in T2med ablegen"
+
+[[rights]]
+id = "bewertung"
+label = "Fragebogen: Auswertung der Praxisbewertung ansehen, Aushang drucken"
+
+# Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/fragebogen
+[[starters]]
+schema = "praxisherz-fragebogen"
+label = "Fragebogen"
+
+# Zweiter Knopf in T2med: öffnet mit dem Patienten gleich die Seite „Scores“.
+[[starters]]
+schema = "praxisherz-scores"
+label = "Scores"
+
+# QR-Code auf dem Unterschriftenpad des Moduls Signatur zeigen (pad-qr/<kennung>.json; Signatur meldet ihre Pads in pads.json).
+[[exchange]]
+module = "signatur"
+purpose = "QR-Code des Fragebogens auf dem Unterschriftenpad zeigen, damit der Patient ihn mit dem Handy scannt"
+
+# Link zur anonymen Praxisbewertung für den Knopf auf der Internetseite (bewertung.json; nur Adresse und Schlüsselabdruck).
+[[exchange]]
+module = "homepage"
+purpose = "Link zur anonymen Praxisbewertung an die Homepage geben (Knopf „Praxis bewerten“)"
+
+# Zahlen der anonymen Praxisbewertung für den Reiter „Patientenbefragung“ im QM (befragung.json; nur Summen, keine Anmerkungen).
+[[exchange]]
+module = "qm"
+purpose = "Zahlen der anonymen Praxisbewertung an das QM geben (Patientenbefragung als Nachweis)"
+
+# Versandwahl des Patienten für Privatrechnungen (versand/<kennung>.json: Name, Geburtsdatum, Brief oder E-Mail, Kontakt); die Kasse löscht die Datei.
+[[exchange]]
+module = "kasse"
+purpose = "Wahl des Patienten im Fragebogen, wie er Rechnungen bekommt (Brief oder E-Mail), als Voreinstellung an die Kasse geben"
+
+[[connections]]
+id = "t2med"
+purpose = "Patient aus T2med übernehmen und den ausgefüllten Fragebogen als PDF in die Akte legen (FHIR)"
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Ausgefüllte Fragebögen auch ohne geöffnete Akte ablegen (Einstellung, nur nach Freigabe durch T2med)"
+required = false
+
+[[connections]]
+id = "nachrichten"
+purpose = "Link und Sicherheitscode per SMS oder E-Mail an den Patienten schicken (über den Nachrichten-Ausgang der Basis)"
+required = false
+
+[[connections]]
+id = "uebersetzung"
+purpose = "Fragebögen mit DeepL in andere Sprachen übersetzen (nur Texte der Vorlage, nie Antworten)"
+required = false
+
+[[connections]]
+id = "uebersetzung_lokal"
+purpose = "Antworten in anderer Sprache auf dem Praxisserver ins Deutsche übersetzen (Texte verlassen den Server nicht)"
+required = false
+
+[backup]
+paths = ["/var/lib/kienzle/fragebogen"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"

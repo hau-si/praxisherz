@@ -8,7 +8,17 @@ import sys
 import time
 from pathlib import Path
 
-repo = Path(os.environ['RESTIC_REPOSITORY'])
+repo = os.environ['RESTIC_REPOSITORY']
+if repo.startswith('s3:https://'):
+    # Nachgebauter Onlinespeicher: Ordner FAKE_S3/<endpunkt>/<bucket>/<ordner>; ohne passende Zugangsdaten wie beim Anbieter abgelehnt.
+    if os.environ.get('AWS_SECRET_ACCESS_KEY') != os.environ.get('FAKE_S3_GEHEIM') or not os.environ.get('AWS_ACCESS_KEY_ID'):
+        print('Fatal: unable to open config file: Stat: The access key ID you provided does not exist in our records.', file=sys.stderr)
+        sys.exit(1)
+    repo = os.environ['FAKE_S3'] + '/' + repo[len('s3:https://'):]
+if repo.startswith('sftp:'):
+    # Nachgebauter SFTP-Speicher: Ordner FAKE_SFTP/<benutzer@host>/<pfad>.
+    repo = os.environ['FAKE_SFTP'] + '/' + repo[len('sftp:'):].replace(':', '/', 1)
+repo = Path(repo)
 pw = Path(os.environ['RESTIC_PASSWORD_FILE']).read_text().strip()
 args = sys.argv[1:]
 while args and args[0] == '-o':

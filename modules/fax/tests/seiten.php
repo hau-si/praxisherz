@@ -31,6 +31,7 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'benut
 $o = aufruf($dir, '/fax/', 'senden,eingang');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'Fax senden') && str_contains($o, '20260101-120000-abcdef.pdf'), 'Startseite');
 check(str_contains(aufruf($dir, '/fax/eingang', 'eingang'), 'Noch keine Faxe empfangen'), 'Eingang');
+check(str_contains(aufruf($dir, '/fax/eingang?archiv=1', 'eingang'), 'Das Archiv ist leer'), 'Archiv');
 check(str_contains(aufruf($dir, '/fax/eingang?papierkorb=1', 'eingang'), 'Der Papierkorb ist leer.') && str_contains(aufruf($dir, '/fax/eingang?papierkorb=1', 'senden'), '#CODE=403'), 'Papierkorb des Eingangs, nur mit Recht');
 check(str_contains(aufruf($dir, '/fax/eingang', 'senden', 'benutzer', ['aktion' => 'eingang-wiederherstellen', 'kienzle-csrf' => $csrf, 'name' => '20260101-100000_ab_1']), '#CODE=403'), 'Wiederherstellen nur mit dem Recht „eingang“');
 check(str_starts_with(aufruf($dir, '/fax/hinweise', 'eingang'), '{"hinweise":[]}') && str_contains(aufruf($dir, '/fax/hinweise', ''), '#CODE=403')
@@ -78,7 +79,7 @@ check(str_contains($o, 'Kein Favorit mehr') && !str_contains($o, 'class="fx-ster
 check(str_contains(aufruf($dir, '/fax/telefonbuch', 'telefonbuch'), 'class="ib rot" type="submit" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen='), 'Löschen als runder Knopf mit Rückfrage (Knöpfe A)');
 check(str_contains(aufruf($dir, '/fax/telefonbuch', 'senden', 'benutzer', ['aktion' => 'kontakt-favorit', 'kienzle-csrf' => $csrf, 'id' => '1', 'an' => '1']), 'Dafür fehlt das Recht'), 'Stern braucht Recht Telefonbuch');
 $o = aufruf($dir, '/fax/', 'senden');
-check(str_contains($o, '⟲ Labor Beispiel') && str_contains($o, '&quot;name&quot;:&quot;Klinik Beispiel&quot;'), 'Zuletzt und Telefonbuch für die Suche');
+check(preg_match('#</svg> Labor Beispiel#', $o) === 1 && str_contains($o, '&quot;name&quot;:&quot;Klinik Beispiel&quot;'), 'Zuletzt und Telefonbuch für die Suche');
 // Roher Upload über einen echten HTTP-Server (PHP-Testserver mit nachgestellten Kopfzeilen der Basis).
 $port = 18000 + random_int(0, 999);
 file_put_contents("$dir/router.php", '<?php $_SERVER += ["KIENZLE_PFAD" => "/fax", "KIENZLE_BENUTZER" => "mfa1", "KIENZLE_ROLLE" => "benutzer", "KIENZLE_RECHTE" => $_SERVER["HTTP_X_TEST_RECHTE"] ?? "senden", "KIENZLE_CSRF" => str_repeat("a", 32)]; require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';');

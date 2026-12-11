@@ -114,6 +114,37 @@ $treffer = Dokumente::liste(['q' => 'desinf', 'text' => '1'], true);
 check(array_column($treffer, 'id') === [$id2, $id, $id3] && str_contains($treffer[2]['treffer'], 'Desinfektion des Notfallkoffers'), 'auch im Text');
 check(array_column(Dokumente::liste(['tag' => 'notfall'], true), 'id') === [$id3] && Dokumente::alleTags() === ['Hygiene' => 2, 'IfSG' => 1, 'Notfall' => 1], 'Tags');
 check(array_column(Dokumente::liste(['ordner' => $hyg], true), 'id') === [$id], 'Ordner mit Unterordnern');
+
+// Verschieben (Ziehen im Handbuch, „Verschieben nach …“) mit Rückweg
+$not = $baum[2]['id'];
+check(Dokumente::ordnerPfadText($sub) === $baum[1]['name'] . ' › Labor' && Dokumente::ordnerPfadText(null) === 'oberste Ebene', 'Pfad als Text');
+$e = Dokumente::bewegen([['art' => 'dok', 'id' => $id, 'ziel' => $sub]], $anna);
+check((int)Dokumente::dokument($id)['ordner'] === $sub && $e['zurueck'] === [['art' => 'dok', 'id' => $id, 'ziel' => $hyg]] && $e['text'] === '„Händedesinfektion“ nach „' . $baum[1]['name'] . ' › Labor“ verschoben.', 'Dokument verschoben: ' . $e['text']);
+check(str_starts_with(Dokumente::verlauf($id)[0]['was'], 'Verschoben nach: ') && array_column(Dokumente::liste(['ordner' => $hyg], true), 'id') === [$id], 'Verlauf nennt das Ziel, Dokument bleibt im Oberordner auffindbar');
+Dokumente::bewegen($e['zurueck'], $anna);
+check((int)Dokumente::dokument($id)['ordner'] === $hyg, 'Rückgängig legt das Dokument zurück');
+wirft(fn() => Dokumente::bewegen([['art' => 'dok', 'id' => $id, 'ziel' => $hyg]], $anna), 'liegt schon dort');
+wirft(fn() => Dokumente::bewegen([['art' => 'dok', 'id' => $id, 'ziel' => 99999]], $anna), 'Ziel unbekannt');
+wirft(fn() => Dokumente::bewegen([['art' => 'ordner', 'id' => $hyg, 'ziel' => $sub]], $anna), 'Ordner in eigenen Unterordner');
+wirft(fn() => Dokumente::bewegen([], $anna), 'nichts gewählt');
+$e = Dokumente::bewegen([['art' => 'ordner', 'id' => $sub, 'ziel' => $not], ['art' => 'dok', 'id' => $id3, 'ziel' => $not]], $anna);
+check((int)Dokumente::ordner($sub)['eltern'] === $not && (int)Dokumente::dokument($id3)['ordner'] === $not && str_starts_with($e['text'], '2 Einträge nach „') && count($e['zurueck']) === 2, 'Ordner und Dokument zusammen: ' . $e['text']);
+Dokumente::bewegen($e['zurueck'], $anna);
+check((int)Dokumente::ordner($sub)['eltern'] === $hyg && Dokumente::dokument($id3)['ordner'] === null, 'beides zurück, ohne Ordner = oberste Ebene');
+// Alles oder nichts: scheitert ein Posten, bleibt auch der erste, wo er war.
+wirft(fn() => Dokumente::bewegen([['art' => 'dok', 'id' => $id3, 'ziel' => $not], ['art' => 'ordner', 'id' => 99999, 'ziel' => $not]], $anna), 'unbekannter Ordner');
+check(Dokumente::dokument($id3)['ordner'] === null, 'nichts verschoben, wenn ein Posten scheitert');
+$gleich = Dokumente::ordnerAnlegen('Labor', $not);
+wirft(fn() => Dokumente::bewegen([['art' => 'ordner', 'id' => $sub, 'ziel' => $not]], $anna), 'gleicher Ordnername am Ziel');
+Dokumente::ordnerLoeschen($gleich);
+$kette = [Dokumente::ordnerAnlegen('Tief 1', null)];
+for ($i = 2; $i <= 7; $i++) $kette[] = Dokumente::ordnerAnlegen('Tief ' . $i, end($kette));
+wirft(fn() => Dokumente::ordnerAnlegen('Tief 8', end($kette)), 'achte Ebene');
+wirft(fn() => Dokumente::bewegen([['art' => 'ordner', 'id' => $hyg, 'ziel' => $kette[4]]], $anna), 'Verschieben über die siebte Ebene hinaus');
+Dokumente::bewegen([['art' => 'ordner', 'id' => $hyg, 'ziel' => $kette[3]]], $anna);
+Dokumente::bewegen([['art' => 'ordner', 'id' => $hyg, 'ziel' => 0]], $anna);
+check(Dokumente::ordner($hyg)['eltern'] === null, 'Ordner mit zwei Ebenen darunter bis zur siebten Ebene und wieder nach oben');
+foreach (array_reverse($kette) as $kid) Dokumente::ordnerLoeschen($kid);
 check(Dokumente::entwurfVerwerfen($id3, $anna) === true && Dokumente::dokument($id3) === null, 'Entwurf ohne gültige Fassung verworfen = gelöscht');
 
 // Bilder
@@ -265,6 +296,33 @@ array_map('unlink', glob("$dir/tmp/upload-*"));
 // Gerüste, Überblick
 foreach (Gerueste::alle() as $k => $g) check(Html::reinigen($g['inhalt']) !== '' && in_array($g['ordner'], Speicher::ORDNER, true), "Gerüst $k");
 $u = Dokumente::ueberblick();
+// Stand: Vidieren gibt nur die gelesene Fassung frei; gleichzeitiges Bearbeiten überschreibt nichts
+$ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];
+$sid = Dokumente::anlegen(['titel' => 'Umgang mit Beschwerden', 'ordner' => 0, 'tags' => '', 'pruef_monate' => 12, 'inhalt' => '<p>Erste Fassung.</p>'], $anna);
+$gelesen = Dokumente::stand(Dokumente::dokument($sid));
+check(preg_match('/^e\d+-[0-9a-f]{16}$/', $gelesen) === 1, 'Stand eines Entwurfs: Kennung und Prüfsumme');
+Dokumente::einreichen($sid, $anna);
+check(Dokumente::stand(Dokumente::dokument($sid)) === $gelesen, 'Einreichen ändert den Stand nicht (gleicher Text)');
+Dokumente::inhaltSpeichern($sid, '<p>Zweite Fassung, die niemand geprüft hat.</p>', '', $anna);
+try { Dokumente::vidieren($sid, $arzt, 'EB', null, false, $gelesen); $m = ''; } catch (InvalidArgumentException $e) { $m = $e->getMessage(); }
+check(str_contains($m, 'Nicht vidiert') && str_contains($m, 'geändert') && Dokumente::dokument($sid)['gueltig'] === null, 'Vidieren nach zwischenzeitlicher Änderung abgelehnt');
+wirft(fn() => Dokumente::vidieren($sid, $arzt, 'EB', null, false, ''), 'Vidieren ohne Stand aus dem Formular abgelehnt');
+Dokumente::vidieren($sid, $arzt, 'EB', null, false, Dokumente::stand(Dokumente::dokument($sid)));
+$sd = Dokumente::dokument($sid);
+check($sd['gueltig'] !== null && str_contains(Dokumente::version((int)$sd['gueltig'])['inhalt'], 'Zweite Fassung') && Dokumente::stand($sd) === 'g' . (int)$sd['gueltig'], 'mit aktuellem Stand vidiert; Stand ohne Entwurf = gültige Fassung');
+// Anna und Ben öffnen dieselbe gültige Fassung; Anna speichert zuerst
+$offen = Dokumente::stand($sd);
+$feld = static fn(string $titel, string $inhalt): array => ['titel' => $titel, 'ordner' => 0, 'tags' => '', 'pruef_monate' => 12, 'inhalt' => $inhalt, 'notiz' => ''];
+$ev = Dokumente::speichern($sid, $feld('Umgang mit Beschwerden', '<p>Annas Fassung.</p>'), $offen, $anna);
+try { Dokumente::speichern($sid, $feld('Beschwerden (Ben)', '<p>Bens Fassung.</p>'), $offen, $ben); $k = null; } catch (KienzleQm\Konflikt $e) { $k = $e->getMessage(); }
+check($k !== null && str_contains($k, 'Anna Muster') && str_contains($k, 'nichts verloren'), 'gleichzeitiges Bearbeiten: verständliche Meldung mit Namen');
+$sd = Dokumente::dokument($sid);
+check($sd['titel'] === 'Umgang mit Beschwerden' && str_contains(Dokumente::version($ev)['inhalt'], 'Annas Fassung') && (int)$sd['entwurf'] === $ev, 'gleichzeitiges Bearbeiten: nichts überschrieben, auch der Titel nicht');
+check(Dokumente::speichern($sid, $feld('Beschwerden (Ben)', '<p>Bens Fassung.</p>'), Dokumente::stand($sd), $ben) === $ev && str_contains(Dokumente::version($ev)['inhalt'], 'Bens Fassung') && Dokumente::dokument($sid)['titel'] === 'Beschwerden (Ben)', 'bewusstes Speichern mit dem neuen Stand ersetzt');
+// Eigenschaften und Inhalt zusammen: scheitert eines, bleibt beides
+try { Dokumente::speichern($sid, ['titel' => 'Neuer Titel', 'ordner' => 0, 'tags' => '', 'pruef_monate' => 12, 'inhalt' => '<p>x</p>', 'notiz' => str_repeat('n', 400)], Dokumente::stand(Dokumente::dokument($sid)), $ben); $m = ''; } catch (InvalidArgumentException $e) { $m = $e->getMessage(); }
+check($m !== '' && Dokumente::dokument($sid)['titel'] === 'Beschwerden (Ben)' && !Speicher::pdo()->inTransaction(), 'Fehler beim Inhalt: auch der Titel bleibt, keine offene Transaktion');
+
 check(count($u) === 3 && $u[0]['state'] === 'done' && $u[1]['state'] === 'done' && array_filter($u, fn($i) => !$i['optional']) === [], 'Überblick');
 check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && substr(sprintf('%o', fileperms("$dir/qm.db")), -3) === '600', 'Schema und Rechte der Datenbank');
 

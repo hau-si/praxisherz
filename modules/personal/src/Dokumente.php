@@ -1,0 +1,82 @@
+<?php
+declare(strict_types=1);
+namespace KienzlePersonal;
+
+use InvalidArgumentException;
+
+/** PDF-Dokumente der Personalakte; Dateien unter <daten>/dokumente/<sha256>.pdf (nur für das Modul lesbar). */
+final class Dokumente {
+    public const KATEGORIEN = ['vertrag' => 'Arbeitsvertrag und Nachträge', 'zeugnis' => 'Zeugnisse und Abschlüsse', 'zertifikat' => 'Zertifikate und Fortbildungen', 'nachweis' => 'Pflichtnachweise',
+        'erklaerung' => 'Erklärungen (Schweigepflicht, Datenschutz)', 'abmahnung' => 'Abmahnung und Schriftverkehr', 'sonst' => 'Sonstiges'];
+    public const MAX = 7 * 1024 * 1024;
+    public const JE_PERSON = 100;
+
+    private static function pdo(): \PDO { return Speicher::pdo(); }
+    public static function ordner(): string { return Speicher::$data . '/dokumente'; }
+
+    public static function liste(int $mitarbeiter): array {
+        $st = self::pdo()->prepare('SELECT id, kategorie, titel, groesse, name, zeit FROM dokumente WHERE mitarbeiter = ? ORDER BY kategorie, zeit DESC, id DESC');
+        $st->execute([$mitarbeiter]);
+        return $st->fetchAll();
+    }
+
+    public static function speichern(int $mitarbeiter, string $kategorie, mixed $titel, string $inhalt, array $wer): int {
+        if (!Personal::mitarbeiter($mitarbeiter)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        if (!isset(self::KATEGORIEN[$kategorie])) throw new InvalidArgumentException('Bitte die Art des Dokuments wählen.');
+        $titel = Personal::zeile(preg_replace('/\.pdf$/i', '', is_string($titel) ? basename(str_replace('\\', '/', $titel)) : ''), 'Titel des Dokuments', 100);
+        if ($inhalt === '') throw new InvalidArgumentException('Die Datei ist leer.');
+        if (strlen($inhalt) > self::MAX) throw new InvalidArgumentException('Die Datei ist zu groß (höchstens 7 MB).');
+        if (!str_starts_with($inhalt, '%PDF-')) throw new InvalidArgumentException('Nur PDF-Dateien. Andere Dokumente bitte zuerst als PDF speichern.');
+        if (count(self::liste($mitarbeiter)) >= self::JE_PERSON) throw new InvalidArgumentException('Höchstens ' . self::JE_PERSON . ' Dokumente je Person.');
+        $dir = self::ordner();
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new \RuntimeException('Ablage nicht anlegbar.');
+        $datei = hash('sha256', $inhalt) . '.pdf';
+        if (file_put_contents($dir . '/' . $datei, $inhalt, LOCK_EX) !== strlen($inhalt)) throw new \RuntimeException('Datei nicht speicherbar.');
+        @chmod($dir . '/' . $datei, 0600);
+        self::pdo()->prepare('INSERT INTO dokumente (mitarbeiter, kategorie, titel, datei, groesse, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$mitarbeiter, $kategorie, $titel, $datei, strlen($inhalt), (string)$wer['login'], (string)$wer['name'], time()]);
+        $id = (int)self::pdo()->lastInsertId();
+        Personal::merken($mitarbeiter, $wer, 'Dokument „' . $titel . '“ abgelegt');
+        return $id;
+    }
+
+    /** Titel und Art eines Dokuments ändern (die Datei bleibt). Liefert die Akte (Mitarbeiter-ID). */
+    public static function aendern(int $id, mixed $titel, mixed $kategorie, array $wer): int {
+        $st = self::pdo()->prepare('SELECT titel, kategorie, mitarbeiter FROM dokumente WHERE id = ?');
+        $st->execute([$id]);
+        $d = $st->fetch();
+        if (!$d) throw new InvalidArgumentException('Dieses Dokument gibt es nicht mehr.');
+        if (!is_string($kategorie) || !isset(self::KATEGORIEN[$kategorie])) throw new InvalidArgumentException('Bitte die Art des Dokuments wählen.');
+        $titel = Personal::zeile($titel, 'Titel des Dokuments', 100);
+        if ($titel === $d['titel'] && $kategorie === $d['kategorie']) return (int)$d['mitarbeiter'];
+        self::pdo()->prepare('UPDATE dokumente SET titel = ?, kategorie = ? WHERE id = ?')->execute([$titel, $kategorie, $id]);
+        $was = [];
+        if ($titel !== $d['titel']) $was[] = 'umbenannt in „' . $titel . '“';
+        if ($kategorie !== $d['kategorie']) $was[] = 'verschoben nach „' . self::KATEGORIEN[$kategorie] . '“';
+        Personal::merken((int)$d['mitarbeiter'], $wer, 'Dokument „' . $d['titel'] . '“ ' . implode(' und ', $was));
+        return (int)$d['mitarbeiter'];
+    }
+
+    /** @return array{titel:string,pfad:string,mitarbeiter:int}|null */
+    public static function dokument(int $id): ?array {
+        $st = self::pdo()->prepare('SELECT titel, datei, mitarbeiter FROM dokumente WHERE id = ?');
+        $st->execute([$id]);
+        $d = $st->fetch();
+        if (!$d || !preg_match('/^[0-9a-f]{64}\.pdf$/D', (string)$d['datei']) || !is_file(self::ordner() . '/' . $d['datei'])) return null;
+        return ['titel' => (string)$d['titel'], 'pfad' => self::ordner() . '/' . $d['datei'], 'mitarbeiter' => (int)$d['mitarbeiter']];
+    }
+
+    /** Löscht den Eintrag; die Datei nur, wenn kein anderer Eintrag sie nutzt (gleicher Inhalt = gleiche Datei). */
+    public static function loeschen(int $id, ?array $wer = null): int {
+        $st = self::pdo()->prepare('SELECT titel, datei, mitarbeiter FROM dokumente WHERE id = ?');
+        $st->execute([$id]);
+        $d = $st->fetch();
+        if (!$d) throw new InvalidArgumentException('Dieses Dokument gibt es nicht mehr.');
+        self::pdo()->prepare('DELETE FROM dokumente WHERE id = ?')->execute([$id]);
+        $st = self::pdo()->prepare('SELECT COUNT(*) FROM dokumente WHERE datei = ?');
+        $st->execute([$d['datei']]);
+        if ((int)$st->fetchColumn() === 0 && preg_match('/^[0-9a-f]{64}\.pdf$/D', (string)$d['datei'])) @unlink(self::ordner() . '/' . $d['datei']);
+        if ($wer) Personal::merken((int)$d['mitarbeiter'], $wer, 'Dokument „' . $d['titel'] . '“ gelöscht');
+        return (int)$d['mitarbeiter'];
+    }
+}

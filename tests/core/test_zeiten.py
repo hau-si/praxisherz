@@ -14,6 +14,36 @@ PAKET = {'format': 1, 'stand': 'ab' * 16, 'praxis': 'Praxis Beispiel', 'woche': 
          'ereignisse': [{'id': 'f-neujahr-2027', 'art': 'feiertag', 'titel': 'Neujahr', 'von': '2027-01-01', 'bis': '2027-01-01'}]}
 
 
+class Briefkopf(unittest.TestCase):
+    """Praxislogo für den Briefkopf: nur PNG/JPEG bis 300 KB, verteilt an Module mit der Verbindung „briefkopf“; der Stand zeigt nie die Bilddaten."""
+
+    PNG = b'\x89PNG\r\n\x1a\n' + b'\x00' * 40
+
+    def test_pruefen_und_verteilen(self):
+        import base64
+        c = {'t2med': None, 'mail': None, 'ablage': []}
+        v.set_briefkopf(c, {'typ': 'png', 'daten': base64.b64encode(self.PNG).decode()})
+        self.assertEqual((c['briefkopf']['typ'], c['briefkopf']['groesse'], len(c['briefkopf']['stand'])), ('png', len(self.PNG), 16))
+        for bad in ({'typ': 'gif', 'daten': 'AAAA'}, {'typ': 'jpeg', 'daten': base64.b64encode(self.PNG).decode()}, {'typ': 'png', 'daten': 'kein base64!'},
+                    {'typ': 'png', 'daten': base64.b64encode(self.PNG + b'\x00' * 300_000).decode()}, {'typ': 'png'}, 'nein'):
+            with self.assertRaises(v.Fehler):
+                v.set_briefkopf({}, bad)
+        self.assertIn('briefkopf', manifest.CONNECTIONS)
+        mods = [{'module': {'id': 'sono'}, 'connections': [{'id': 'briefkopf'}]}, {'module': {'id': 'andere'}, 'connections': [{'id': 'mail'}]}]
+        with mock.patch.object(v, '_write') as w, mock.patch.object(v, 'registry', return_value=mods), mock.patch.object(v, '_group_exists', return_value=True), \
+                mock.patch.object(v, 'KEYS', Path('/nonexistent-keys')), mock.patch.object(Path, 'exists', return_value=True), \
+                mock.patch.object(Path, 'is_dir', return_value=False):
+            v.distribute(c)
+        written = {Path(call.args[0]).name: call.args[1] for call in w.call_args_list}
+        self.assertEqual(written['sono.json']['briefkopf']['typ'], 'png')
+        self.assertNotIn('briefkopf', written['andere.json'])
+        with mock.patch.object(v, '_write') as w, mock.patch.object(v, 'registry', return_value=[]):
+            v.view(c)
+        self.assertEqual(set(w.call_args[0][1]['briefkopf']), {'typ', 'stand', 'groesse'})
+        v.set_briefkopf(c, {'entfernen': True})
+        self.assertIsNone(c['briefkopf'])
+
+
 class Zeiten(unittest.TestCase):
     def test_pruefen(self):
         c = {}
@@ -24,6 +54,32 @@ class Zeiten(unittest.TestCase):
             with self.assertRaises(v.Fehler):
                 v.set_zeiten({}, bad)
         self.assertIn('zeiten', manifest.CONNECTIONS)
+
+    def test_felder_wie_php(self):
+        # Jedes Feld, das Zeiten::paket (PHP) schickt, muss der Dienst annehmen – sonst lehnt er jedes Paket ab
+        # (so geschehen mit „feiertage“ seit Basis beta.167: die Seite zeigte endlos „wird verteilt“).
+        import re
+        php = (Path(__file__).resolve().parents[2] / 'core' / 'php' / 'Zeiten.php').read_text(encoding='utf-8')
+        m = re.search(r"\$d = \[('format'.*?)\];\n", php)
+        self.assertIsNotNone(m)
+        felder = set(re.findall(r"'(\w+)' =>", m.group(1))) | {'stand'}
+        self.assertGreaterEqual(felder, {'format', 'praxis', 'woche', 'ereignisse', 'feiertage'})
+        self.assertLessEqual(felder, v.ZEITEN_FELDER)
+        v.set_zeiten({}, {**PAKET, 'feiertage': {'von': '2025-01-01', 'bis': '2028-12-31', 'tage': [{'datum': '2027-01-01', 'name': 'Neujahr'}]}})
+
+    def test_fehler_im_stand(self):
+        # Scheitert das Verteilen, merkt sich der Stand die Meldung (Seite Öffnungszeiten zeigt sie); ein Erfolg löscht sie wieder.
+        geschrieben = {}
+        def schreiben(pfad, daten, *a): geschrieben.update(daten)
+        c = {'t2med': None, 'mail': None, 'ablage': []}
+        with mock.patch.object(v, 'load', return_value=c), mock.patch.object(v, '_write', side_effect=schreiben), mock.patch.object(v, 'registry', return_value=[]), \
+                mock.patch.object(v, 'save'), mock.patch.object(v, 'distribute', return_value=[]), mock.patch.object(v, 'STATE', Path('/nonexistent-state')):
+            v._handle(json.dumps({'action': 'zeiten', 'daten': {**PAKET, 'fremd': 1}}).encode())
+            self.assertIn('Aufbau ungültig', geschrieben['zeiten_fehler']['meldung'])
+            with mock.patch.object(Path, 'read_text', side_effect=lambda *a, **k: json.dumps(geschrieben)):
+                v._handle(json.dumps({'action': 'zeiten', 'daten': PAKET}).encode())
+        self.assertIsNone(geschrieben['zeiten_fehler'])
+        self.assertTrue(geschrieben['letzte']['ok'])
 
     def test_verteilen(self):
         c = {'t2med': None, 'mail': None, 'ablage': [], 'zeiten': PAKET}
@@ -81,6 +137,19 @@ class Google(unittest.TestCase):
         self.assertEqual(len(tage), 5, tage)
         self.assertTrue(tage[2]['closed'], 'Schließung geht vor Sonderöffnung am 24.12.')
         self.assertEqual(tage[4]['openTime'], {'hours': 8})
+
+    def test_inhalt_stundenweise(self):
+        z = {'woche': {'sprech': {'mo': ['08:00-12:00', '14:00-18:00']}},
+             'ereignisse': [{'id': 's', 'art': 'fortbildung', 'von': '2027-01-04', 'bis': '2027-01-05', 'stunden': ['12:00-18:00'], 'google': True,
+                             'offen': {'2027-01-04': ['08:00-12:00'], '2027-01-05': []}},
+                            {'id': 'z', 'art': 'urlaub', 'von': '2027-01-04', 'bis': '2027-01-04', 'google': True}]}
+        tage = v.google_inhalt(z, date(2027, 1, 1))['specialHours']['specialHourPeriods']
+        self.assertEqual(len(tage), 2, tage)
+        self.assertTrue(tage[0]['closed'], 'ganze Schließung geht vor stundenweiser')
+        self.assertEqual(tage[1], {'startDate': {'year': 2027, 'month': 1, 'day': 5}, 'endDate': {'year': 2027, 'month': 1, 'day': 5}, 'closed': True})
+        z['ereignisse'].pop()
+        tage = v.google_inhalt(z, date(2027, 1, 1))['specialHours']['specialHourPeriods']
+        self.assertEqual((tage[0]['openTime'], tage[0]['closeTime']), ({'hours': 8}, {'hours': 12}), 'verbleibende Sprechzeit')
 
     def test_verbinden_ort_und_uebertragen(self):
         tag = (date.today() + timedelta(days=10)).isoformat()

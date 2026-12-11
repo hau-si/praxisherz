@@ -296,6 +296,9 @@ try {
                     $bearbeite = ['id' => (int)($_POST['id'] ?? 0), 'art' => (string)($_POST['art'] ?? 'sonstige'), 'titel' => (string)($_POST['titel'] ?? ''), 'text' => (string)($_POST['text'] ?? ''), 'aktiv' => !empty($_POST['aktiv']) ? 1 : 0, 'muster' => 0];
                     throw $e;
                 }
+            } elseif ($aktion === 'ohne-akte' && $k->istAdmin()) {
+                Seite::einstellungSetzen('ohne_akte', ($_POST['ohne_akte'] ?? '') === '1' ? '1' : '');
+                $meldung = 'Gespeichert.';
             } elseif ($aktion === 'einwilligung-zeit' && ($darfVorlage || $k->istAdmin())) {
                 Seite::einwilligungMonateSetzen($_POST['monate'] ?? '');
                 $meldung = 'Gültigkeit von Einwilligungen gespeichert.';
@@ -324,6 +327,7 @@ try {
     if ($k->istAdmin() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') Ansicht::$padBearbeiten = (int)($_GET['pad'] ?? 0);
     Ansicht::$editorVorlage = (string)($_GET['vorlage'] ?? '');
     Seite::aufraeumen();
+    \KienzleSignatur\Uebergabe::aufraeumen();   // nicht eingelöste Übergaben an die Kasse (mit T2med-Zugang) nach kurzer Frist entfernen
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     echo $k->rahmen('Signatur', Ansicht::seite($rel, $k->csrf(), Seite::vorgaenge(), Seite::vorlagen(), $darfVorgang, $darfVorlage, $meldung, $fehler, $bearbeite, $k->istAdmin() ? Pad::status() : null, Seite::pads(), Seite::aktuellerVorgang(), (string)($k->arbeitsplatz()['name'] ?? '')), ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);

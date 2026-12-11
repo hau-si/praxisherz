@@ -2,7 +2,7 @@
 // Legt erfundene Beispieldaten für die Vorschau von Terminzettel, Signatur, QM, Fax, Telefon und Homepage an: php scripts/modul-vorschau/init.php  (Ziel $VORSCHAU_DATEN, Standard /tmp/modul-vorschau)
 $root = dirname(__DIR__, 2);
 $ziel = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
-foreach (['signatur', 'terminzettel', 'qm', 'tasks', 'fax', 'telefon', 'homepage', 'austausch', 'schluessel'] as $m) if (!is_dir("$ziel/$m")) mkdir("$ziel/$m", 0755, true);
+foreach (['signatur', 'terminzettel', 'qm', 'tasks', 'personal', 'fax', 'telefon', 'homepage', 'austausch', 'schluessel'] as $m) if (!is_dir("$ziel/$m")) mkdir("$ziel/$m", 0755, true);
 putenv("KIENZLE_DATEN=$ziel/signatur");
 require $root . '/modules/signatur/src/bootstrap.php';
 use KienzleSignatur\{Pad, Seite, Speicher};
@@ -77,6 +77,38 @@ if (!(int)KienzleQm\Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fe
         $q::vidieren($x, $arzt, 'EB', $t + 600);
     }
 }
+// QM: Patientenbefragung (erfundene Zahlen, wie sie der Fragebogen in den Austauschordner schreibt), Ziele und Maßnahmen
+if (!is_dir("$ziel/austausch/fragebogen_qm")) mkdir("$ziel/austausch/fragebogen_qm", 0755, true);
+if (!is_file("$ziel/austausch/fragebogen_qm/befragung.json")) {
+    $bfFragen = ['gesamt' => 'Wie zufrieden sind Sie insgesamt mit unserer Praxis?', 'warten' => 'Wie zufrieden waren Sie mit der Wartezeit?', 'team' => 'Wie freundlich wurden Sie empfangen und betreut?',
+        'erklaert' => 'Wie gut wurde Ihnen alles erklärt?'];
+    $bfJe = static function (int $n, array $schnitte) use ($bfFragen): array {
+        $o = [];
+        foreach (array_keys($bfFragen) as $i => $id) $o[$id] = ['n' => $n - $i % 2, 'schnitt' => $schnitte[$i], 'verteilung' => [intdiv($n, 2), intdiv($n, 3), intdiv($n, 8), intdiv($n, 24)]];
+        return $o;
+    };
+    $bfZeit = static fn(int $n, float $s, ?float $vor, array $schnitte): array => ['anzahl' => $n, 'schnitt' => $s, 'vor' => $vor, 'texte' => intdiv($n, 6),
+        'quellen' => ['tablet' => intdiv($n * 6, 10), 'aushang' => intdiv($n * 2, 10), 'homepage' => intdiv($n, 10), 'link' => $n - intdiv($n * 6, 10) - intdiv($n * 2, 10) - intdiv($n, 10)], 'fragen' => $bfJe($n, $schnitte)];
+    $bfQ = [];
+    $bfJahr = (int)date('Y'); $bfNr = intdiv((int)date('n') - 1, 3) + 1;
+    foreach ([[52, [3.6, 2.8, 3.7, 3.5]], [61, [3.5, 2.5, 3.7, 3.4]], [58, [3.4, 2.6, 3.6, 3.3]], [47, [3.4, 2.9, 3.5, 3.3]], [39, [3.3, 3.0, 3.6, 3.2]]] as [$n, $sch]) {
+        array_unshift($bfQ, ['q' => $bfJahr . '-' . $bfNr, 'anzahl' => $n, 'schnitt' => round(array_sum($sch) / 4, 2), 'fragen' => $bfJe($n, $sch)]);
+        if (--$bfNr < 1) { $bfNr = 4; $bfJahr--; }
+    }
+    file_put_contents("$ziel/austausch/fragebogen_qm/befragung.json", json_encode(['format' => 1, 'an' => true, 'stand' => date('Y-m-d'), 'fragen' => array_map(fn($id, $t) => ['id' => $id, 'text' => $t], array_keys($bfFragen), $bfFragen),
+        'zeit' => ['30' => $bfZeit(21, 3.4, 3.3, [3.6, 2.9, 3.7, 3.5]), '90' => $bfZeit(64, 3.4, 3.3, [3.6, 2.7, 3.7, 3.4]), '365' => $bfZeit(218, 3.3, 3.3, [3.5, 2.7, 3.6, 3.4]), 'alle' => $bfZeit(257, 3.3, null, [3.5, 2.7, 3.6, 3.4])],
+        'quartale' => $bfQ], JSON_UNESCAPED_UNICODE));
+    KienzleQm\Befragung::zieleSpeichern(['gesamt' => '3,5', 'warten' => '3,0', 'team' => '3,5', 'erklaert' => '3,5']);
+    $bfWer = ['login' => 'anna', 'name' => 'Dr. med. Erika Beispiel'];
+    KienzleQm\Befragung::massnahmeSpeichern(0, ['titel' => 'Termine am Montagvormittag entzerren (längere Abstände)', 'frage' => 'warten', 'beschlossen' => date('Y-m-d', time() - 20 * 86400), 'zustaendig' => 'Carla Muster',
+        'pruefung' => date('Y-m-d', time() + 70 * 86400)], $bfWer);
+    KienzleQm\Befragung::massnahmeSpeichern(0, ['titel' => 'Bei Verzögerung über 20 Minuten im Wartezimmer Bescheid geben', 'frage' => 'warten', 'beschlossen' => date('Y-m-d', time() - 60 * 86400), 'zustaendig' => 'Dana Beispiel',
+        'pruefung' => date('Y-m-d', time() - 2 * 86400)], $bfWer);
+    $bfId = KienzleQm\Befragung::massnahmeSpeichern(0, ['titel' => 'Merkblatt „Ihr Rezept“ am Empfang auslegen', 'frage' => 'erklaert', 'beschlossen' => date('Y-m-d', time() - 150 * 86400), 'zustaendig' => 'Ben Beispiel',
+        'pruefung' => date('Y-m-d', time() - 60 * 86400)], $bfWer);
+    KienzleQm\Befragung::massnahmeSpeichern($bfId, ['status' => 'erledigt', 'ergebnis' => 'Frage „erklärt“ von 3,2 auf 3,4 gestiegen'] + KienzleQm\Befragung::massnahme($bfId), $bfWer, date('Y-m-d', time() - 58 * 86400));
+}
+
 require __DIR__ . '/init-fax-telefon.php';
 echo "Daten in $ziel\n";
 
@@ -107,3 +139,12 @@ file_put_contents("$ziel/verbindungen/homepage.json", json_encode($hpVerb, JSON_
 
 // Tasks: Aufgabenlisten, Wochenplan und Gerätebuch
 require __DIR__ . '/init-tasks.php';
+
+// Personal: Akten, Vertragsstände, Fortbildungen, Gespräche und Fristen
+require __DIR__ . '/init-personal.php';
+
+// Fragebogen: Einladungen in allen Zuständen
+require __DIR__ . '/init-fragebogen.php';
+
+// Sono: Geräte, Untersuchungen mit gezeichneten Beispielbildern, Voruntersuchungen
+require __DIR__ . '/init-sono.php';

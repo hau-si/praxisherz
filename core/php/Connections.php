@@ -10,6 +10,8 @@ namespace Kienzle\Core;
 final class Connections {
     public static string $state = '/var/lib/kienzle/verbindungen';
     public static string $unit = '/etc/systemd/system/kienzle-verbindungen.path';
+    /** Stand des Nachrichten-Ausgangs der Module (core/lib/kienzle/nachrichten.py): je Art ok, Meldung, seit wann es scheitert. */
+    public static string $nachrichtenStand = '/var/lib/kienzle/nachrichten/stand.json';
 
     public function __construct(private Database $db) {}
 
@@ -18,12 +20,28 @@ final class Connections {
         $s = is_array($s) ? $s : [];
         return ['t2med' => is_array($s['t2med'] ?? null) ? $s['t2med'] : null, 'mail' => is_array($s['mail'] ?? null) ? $s['mail'] : null, 'sms' => is_array($s['sms'] ?? null) ? $s['sms'] : null,
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
-            'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null,
+            'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'zeiten_fehler' => is_array($s['zeiten_fehler'] ?? null) ? $s['zeiten_fehler'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
+            'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
+            't2med_geraet' => is_array($s['t2med_geraet'] ?? null) ? $s['t2med_geraet'] : null,
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
             'hinweise' => array_values(array_filter((array)($s['hinweise'] ?? []), 'is_string')), 'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null,
-            'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => is_file($this->request()), 'service' => is_file(self::$unit)];
+            'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => $this->wartend() !== [] || $this->arbeitet(), 'service' => is_file(self::$unit)];
+    }
+
+    /**
+     * Scheitert der Versand von E-Mail oder SMS für die Module gerade? Liefert je Art (mail, sms) nur die Fehlschläge:
+     * ['meldung' => …, 'seit' => Zeit des ersten Fehlschlags]. Ein späterer Erfolg löscht den Eintrag.
+     */
+    public function versandFehler(): array {
+        $d = json_decode((string)@file_get_contents(self::$nachrichtenStand), true);
+        $out = [];
+        foreach (['mail', 'sms'] as $art) {
+            $x = is_array($d) && is_array($d[$art] ?? null) ? $d[$art] : null;
+            if ($x && ($x['ok'] ?? true) === false) $out[$art] = ['meldung' => mb_substr((string)($x['meldung'] ?? ''), 0, 300), 'seit' => (int)($x['seit'] ?? 0)];
+        }
+        return $out;
     }
 
     public function saveT2med(array $in): void {
@@ -35,6 +53,40 @@ final class Connections {
         $this->write(['action' => 't2med', 'daten' => $d]);
     }
 
+    /**
+     * Anmeldung ohne Aufruf aus der Akte (OAuth Device Flow, vorbereitet): Client-ID und Client-Secret aus T2med, Adresse des
+     * Anmeldeservers freiwillig. Leeres Secret = unverändert. Gespeichert und geprüft wird im root-Dienst (t2med_geraet.py).
+     */
+    public function saveT2medGeraet(array $in): void {
+        $cid = trim((string)($in['client_id'] ?? ''));
+        if (!preg_match('/^[A-Za-z0-9._-]{1,200}$/D', $cid)) throw new Problem('Client-ID: nur Buchstaben, Ziffern, Punkt, Binde- und Unterstrich.', 422);
+        $url = trim((string)($in['auth_url'] ?? ''));
+        if ($url !== '' && !preg_match('#^https://#', $url)) throw new Problem('Adresse des Anmeldeservers: bitte mit https:// angeben oder leer lassen.', 422);
+        foreach (['lanr' => 'LANR', 'bsnr' => 'BSNR'] as $feld => $name) {
+            $in[$feld] = trim((string)($in[$feld] ?? ''));
+            if ($in[$feld] !== '' && !preg_match('/^\d{9}$/D', $in[$feld])) throw new Problem($name . ': neun Ziffern.', 422);
+        }
+        $d = ['client_id' => $cid, 'client_secret' => (string)($in['client_secret'] ?? ''), 'auth_url' => $url, 'lanr' => $in['lanr'], 'bsnr' => $in['bsnr']];
+        if (($in['client_secret_entfernen'] ?? false) === true) $d['client_secret_entfernen'] = true;
+        $this->write(['action' => 't2med-geraet', 'daten' => $d]);
+    }
+
+    /** Device Flow: Zertifikat des Anmeldeservers abrufen bzw. nach Prüfung des Fingerabdrucks fest hinterlegen. */
+    public function t2medGeraetZertifikat(string $fingerabdruck = ''): void {
+        if ($fingerabdruck === '') { $this->write(['action' => 't2med-geraet-zertifikat-holen']); return; }
+        if (!preg_match('/^[0-9a-f]{64}$/D', $fingerabdruck)) throw new Problem('Fingerabdruck ungültig.', 422);
+        $this->write(['action' => 't2med-geraet-zertifikat-uebernehmen', 'fingerprint' => $fingerabdruck]);
+    }
+
+    /** Device Flow: 'starten' (Code anfordern), 'pruefen' (Bestätigung abfragen), 'trennen' (Anmeldung beenden), 'entfernen'. */
+    public function t2medGeraet(string $was): void {
+        match ($was) {
+            'starten', 'pruefen', 'trennen' => $this->write(['action' => 't2med-geraet-' . $was]),
+            'entfernen' => $this->write(['action' => 't2med-geraet', 'loeschen' => true]),
+            default => throw new Problem('Unbekannte Aktion.', 422),
+        };
+    }
+
     public function saveLetterxpress(array $in): void {
         $this->write(['action' => 'letterxpress', 'daten' => ['username' => trim((string)($in['username'] ?? '')), 'api_key' => trim((string)($in['api_key'] ?? '')),
             'modus' => ($in['modus'] ?? '') === 'live' ? 'live' : 'test']]);
@@ -44,13 +96,23 @@ final class Connections {
         $this->write(['action' => 'uebersetzung', 'daten' => ['api_key' => trim((string)($in['api_key'] ?? ''))]]);
     }
 
+    /** Lokale Übersetzung (LibreTranslate) einrichten bzw. Sprachen ändern; der root-Dienst lädt Programme und Modelle (einige Minuten). */
+    public function saveUebersetzungLokal(array $sprachen): void {
+        $sprachen = array_values(array_unique(array_filter(array_map('strval', $sprachen), static fn($s) => preg_match('/^[a-z]{2}$/D', $s) === 1)));
+        $this->write(['action' => 'uebersetzung_lokal', 'daten' => ['sprachen' => $sprachen]]);
+    }
+
+    public function removeUebersetzungLokal(): void {
+        $this->write(['action' => 'uebersetzung_lokal', 'daten' => ['entfernen' => true]]);
+    }
+
     private const GMAIL_KEY = 'gmail_offen';
 
     /** Schritt 1 der Gmail-Anmeldung: Client-ID und Absender merken, Zustandswert für die Rückleitung erzeugen. */
     public function gmailStart(string $clientId, string $sender): void {
         $clientId = trim($clientId); $sender = trim($sender);
         if (!preg_match('/^[A-Za-z0-9._-]{10,200}$/D', $clientId)) throw new Problem('Client-ID ungültig (sie endet meist auf .apps.googleusercontent.com).', 422);
-        if (!filter_var($sender, FILTER_VALIDATE_EMAIL) || strlen($sender) > 254) throw new Problem('Absender: bitte die Gmail-Adresse eingeben, mit der du dich anmeldest.', 422);
+        if (!filter_var($sender, FILTER_VALIDATE_EMAIL) || strlen($sender) > 254) throw new Problem('Absender: bitte die Gmail-Adresse eingeben, mit der Sie sich anmelden.', 422);
         $this->db->store(self::GMAIL_KEY, json_encode(['client_id' => $clientId, 'absender' => $sender, 'state' => bin2hex(random_bytes(16)), 'bis' => time() + 1800], JSON_THROW_ON_ERROR));
     }
 
@@ -76,6 +138,11 @@ final class Connections {
         if ($code === '' || !hash_equals($p['state'], (string)($query['state'] ?? ''))) throw new Problem('In der Adresse fehlt der Code, oder sie gehört zu einer anderen Anmeldung. Bitte die ganze Adresse aus der Browserleiste einfügen (beginnt mit http://localhost/?state=…).', 422);
         $this->write(['action' => 'gmail', 'daten' => ['client_id' => $p['client_id'], 'client_secret' => trim($secret), 'absender' => $p['absender'], 'code' => $code]]);
         $this->db->store(self::GMAIL_KEY, '');
+    }
+
+    /** Praxislogo für den Briefkopf (PNG/JPEG als Base64) an die Module verteilen lassen; leer = entfernen. */
+    public function saveBriefkopf(string $typ, string $base64): void {
+        $this->write(['action' => 'briefkopf', 'daten' => $base64 === '' ? ['entfernen' => true] : ['typ' => $typ, 'daten' => $base64]]);
     }
 
     /** Öffnungszeiten (fertig ausgerechnetes Paket aus Zeiten::paket) an die Module verteilen lassen. */
@@ -129,8 +196,13 @@ final class Connections {
         $n = preg_replace('/[\s\/()-]+/', '', trim($raw)) ?? '';
         if (str_starts_with($n, '00')) $n = '+' . substr($n, 2);
         elseif (str_starts_with($n, '0')) $n = '+49' . substr($n, 1);
-        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $n)) throw new Problem('Handynummer bitte so eingeben: +491701234567 oder 01701234567.', 422);
+        if (!self::mobil($n)) throw new Problem('Bitte eine gültige Handynummer eingeben: +491701234567 oder 01701234567.', 422);
         return $n;
+    }
+
+    /** Internationale Nummer, die der Form nach ein Handy sein kann: deutsche nur mit Mobilvorwahl 015x/016x/017x, ausländische werden nicht beurteilt. */
+    public static function mobil(string $n): bool {
+        return preg_match('/^\+[1-9][0-9]{7,14}$/D', $n) === 1 && (!str_starts_with($n, '+49') || preg_match('/^\+491[567][0-9]{7,10}$/D', $n) === 1);
     }
 
     public function testSms(string $to): void { $this->write(['action' => 'pruefen', 'art' => 'testsms', 'an' => self::phone($to)]); }
@@ -192,19 +264,44 @@ final class Connections {
 
     public function acceptHostkey(string $id, string $fingerprint): void { $this->write(['action' => 'hostkey-uebernehmen', 'id' => $id, 'fingerprint' => $fingerprint]); }
 
-    private function request(): string { return $this->db->directory . '/anfragen/verbindungen.json'; }
+    /** Höchstzahl wartender Aufträge; darüber nimmt die Weboberfläche nichts mehr an (der Dienst läuft dann offenbar nicht). */
+    public const MAX_WARTEND = 40;
+
+    /** Führt der root-Dienst gerade einen Auftrag aus (Marke „arbeitet.json“, höchstens 3 Minuten alt – danach gilt sie als liegengeblieben)? */
+    public function arbeitet(): bool {
+        $d = json_decode((string)@file_get_contents(self::$state . '/arbeitet.json'), true);
+        return is_array($d) && is_int($d['seit'] ?? null) && $d['seit'] > time() - 180;
+    }
+
+    /**
+     * Wartende Aufträge an den root-Dienst (älteste zuerst). Je Auftrag eine eigene Datei „verbindungen-<Zeit>-<Zufall>.json“:
+     * Mail, SMS-Code und Einstellungen überschreiben sich so nicht. Die frühere einzelne Datei „verbindungen.json“ zählt mit.
+     * @return list<string>
+     */
+    public function wartend(): array {
+        $dir = $this->db->directory . '/anfragen';
+        $out = [];
+        foreach (is_dir($dir) ? (scandir($dir) ?: []) : [] as $n) {
+            if (preg_match('/^verbindungen(-\d{1,20}-[0-9a-f]{8,32})?\.json$/D', $n)) $out[] = $dir . '/' . $n;
+        }
+        // Die frühere einzelne Datei zuerst, dann nach der Zeit im Namen.
+        usort($out, fn($a, $b) => [basename($a) !== 'verbindungen.json', $a] <=> [basename($b) !== 'verbindungen.json', $b]);
+        return $out;
+    }
 
     private function write(array $request): void {
         if (!is_file(self::$unit)) throw new Problem('Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
-        if (is_file($this->request())) throw new Problem('Eine Änderung wird gerade übernommen. Bitte kurz warten.', 409);
-        $dir = dirname($this->request());
+        $dir = $this->db->directory . '/anfragen';
         if (!is_dir($dir) && !mkdir($dir, 0700) && !is_dir($dir)) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
-        $tmp = $dir . '/.verbindungen.' . bin2hex(random_bytes(4));
+        if (count($this->wartend()) >= self::MAX_WARTEND) throw new Problem('Es warten noch zu viele Aufträge. Bitte kurz warten und erneut versuchen.', 503);
+        $tmp = $dir . '/.verbindungen.' . bin2hex(random_bytes(8));
         $fh = fopen($tmp, 'x');
         if (!$fh) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
         chmod($tmp, 0600);   // enthält ggf. Passwörter: nur ks-core und root
-        fwrite($fh, json_encode($request, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-        fclose($fh);
-        if (!rename($tmp, $this->request())) { @unlink($tmp); throw new Problem('Anfrage konnte nicht gespeichert werden.', 500); }
+        $ok = fwrite($fh, json_encode($request, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) !== false;
+        $ok = fclose($fh) && $ok;
+        // Eindeutiger Name (Zeit in Mikrosekunden für die Reihenfolge, dazu Zufall): rename ersetzt nie einen fremden Auftrag.
+        $ziel = sprintf('%s/verbindungen-%016d-%s.json', $dir, (int)(microtime(true) * 1000000), bin2hex(random_bytes(8)));
+        if (!$ok || file_exists($ziel) || !rename($tmp, $ziel)) { @unlink($tmp); throw new Problem('Anfrage konnte nicht gespeichert werden.', 500); }
     }
 }

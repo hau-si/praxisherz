@@ -174,6 +174,35 @@ function test_migration_alte_rechte_werden_einzelrechte(): void {
     check($env->users->access($id) === ['kasse' => ['admin' => true, 'rights' => ['paid']]], 'Alte Rechte nicht übernommen: ' . json_encode($env->users->access($id)));
 }
 
+function test_datenbank_verschachtelte_transaktionen(): void {
+    $env = new Env();
+    $db = $env->db;
+    check($db->transaction(fn() => $db->transaction(fn() => 7)) === 7, 'Ergebnis der Transaktion fehlt');
+    try {
+        $db->transaction(function () use ($db): void {
+            $db->store('test.aussen', 'a');
+            $db->transaction(function () use ($db): void { $db->store('test.innen', 'i'); throw new LogicException('innen'); });
+        });
+        throw new RuntimeException('Fehler der inneren Transaktion verschluckt');
+    } catch (LogicException) {}
+    check($db->setting('test.aussen') === null && $db->setting('test.innen') === null, 'Fehler innen hat außen nicht zurückgerollt');
+    $db->transaction(fn() => $db->store('test.danach', 'd'));
+    check($db->setting('test.danach') === 'd' && $db->one('SELECT 1 AS x WHERE 0') === null, 'nach dem Zurückrollen nicht wieder nutzbar');
+    $db->query('PRAGMA user_version=' . (Kienzle\Core\Database::VERSION + 1));
+    try { $db->migrate(); throw new LogicException('neuere Datenbank angenommen'); } catch (RuntimeException) {}
+}
+
+function test_befehl_ohne_shell(): void {
+    $r = Kienzle\Core\Command::run(['/bin/sh', '-c', 'cat; echo fehler >&2; exit 3'], "eingabe\n");
+    check($r['code'] === 3 && $r['output'] === "eingabe\n" && $r['stderr'] === "fehler\n", 'Ein-/Ausgabe oder Rückgabewert falsch: ' . json_encode($r));
+    foreach ([[['/bin/sleep', '5'], 1, 1024], [['/bin/sh', '-c', 'head -c 5000 /dev/zero'], 5, 100]] as [$args, $sek, $max]) {
+        $start = microtime(true);
+        try { Kienzle\Core\Command::run($args, '', $sek, $max); throw new LogicException('Grenze nicht durchgesetzt: ' . $args[0]); }
+        catch (Kienzle\Core\Problem) {}
+        check(microtime(true) - $start < 4, 'Abbruch zu spät');
+    }
+}
+
 function test_konfiguration(): void {
     $c = Config::fromArray(['hostnames' => ['kienzle.example.org', '192.0.2.5', '2001:db8::5']]);
     foreach (['kienzle.example.org', 'KIENZLE.example.org', 'kienzle.example.org:443', '192.0.2.5', '[2001:db8::5]', '[2001:db8::5]:443'] as $ok) check($c->ownHost($ok), "eigener Name „{$ok}“ abgelehnt");

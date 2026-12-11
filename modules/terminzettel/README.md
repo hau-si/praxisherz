@@ -2,7 +2,7 @@
 
 Termine aus T2med groß und lesbar auf dem Bondrucker – mit Praxislogo, Kalender-QR-Code je Termin und QR-Code zum Absagen.
 
-Version 1.3.0-beta.31 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![terminzettel](../../docs/screenshots/terminzettel.png)
 
@@ -10,8 +10,10 @@ Version 1.3.0-beta.31 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 
 - In T2med die Terminliste auf den Drucker „vTermine“ drucken; der Zettel kommt sofort aus dem Bondrucker.
 - Layout mit Vorschau: Logo (links, Mitte oder rechts), Kopf- und Endtext, Schriftgrößen, Patientenname ein oder aus.
+- Auf Wunsch ganz unten die nächsten Urlaube mit Vertretungspraxis (aus Praxis → Öffnungszeiten, Zeitraum einstellbar).
 - Kalender-QR je Termin (Termin direkt ins Handy übernehmen) und Absage-QR (vorbereitete E-Mail an die Praxis).
 - Protokoll der letzten Druckaufträge mit der Dauer jedes Schritts.
+- **Hinweis bei Druckfehler:** Schlägt der letzte Druck fehl, meldet das Modul es bis zu 3 Tage lang in der Seitenleiste und auf der Startseite von Praxisherz.
 
 ## Was man braucht
 
@@ -20,7 +22,7 @@ Version 1.3.0-beta.31 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 
 ## Einrichten
 
-1. Unter Betrieb → Module den Terminzettel installieren.
+1. Unter Einrichtung → Module den Terminzettel installieren.
 2. Terminzettel öffnen: Bondrucker wählen, Logo hochladen, Texte anpassen, „Beispiel-Terminzettel drucken“.
 
 ## Rechte

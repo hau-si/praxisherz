@@ -51,6 +51,7 @@ final class Vorgaenge {
             $number = (string)($r['t2med_invoice'] ?: ($r['doc_number'] ?: ($r['transaction_id'] ?: $r['reference'])));
             $out[] = ['id' => $r['id'], 'source' => 'payment', 'date' => $day, 'time' => $time, 'art' => $t2med ? 'T2med' : 'IGeL', 'number' => $number, 'patient' => (string)$r['pname'], 'birthdate' => (string)$r['pbirth'],
                 'method' => $method, 'status' => $status, 'invoice_cents' => $amount, 'vat_cents' => $vat, 'net_cents' => $t2med ? 0 : $amount - $vat, 'paid_cents' => $status === 'bezahlt' ? $amount : 0, 'storno' => (string)($r['snumber'] ?? ''),
+                'ohne_unterschrift' => (string)($r['ohne_unterschrift_von'] ?? '') !== '' ? ['von' => (string)$r['ohne_unterschrift_von'], 'zeit' => $when((int)$r['ohne_unterschrift_at'])[1]] : null,
                 'done_date' => $r['t2med_done_at'] !== null ? $when((int)$r['t2med_done_at'])[0] : '', 'can_done' => $t2med && $r['payment_status'] === 'successful' && $r['storno_at'] === null, 'can_storno' => $r['storno_at'] === null && in_array($r['payment_status'], ['successful', 'transfer_open'], true), 'sort' => (int)($r['paid_at'] ?? $r['created_at'])];
         }
         // Noch nicht bezahlte T2med-Rechnungen aus dem Eingang (offen, zurückgestellt, überwiesen, abgelaufen).
@@ -67,7 +68,19 @@ final class Vorgaenge {
                 'method' => $post ? 'transfer' : '', 'status' => $status, 'post' => $post, 'can_post' => $this->config->get('letterxpress', 'enabled', false) && $i['lxp_status'] === '' && is_string($i['pdf']) && str_starts_with($i['pdf'], '%PDF-'), 'invoice_cents' => (int)$i['amount_cents'], 'vat_cents' => 0, 'net_cents' => 0, 'paid_cents' => 0, 'storno' => '', 'done_date' => '', 'can_done' => false, 'sort' => (int)$i['received_at']];
         }
         usort($out, static fn($a, $b) => $b['sort'] <=> $a['sort']);
-        return ['period' => ['art' => $art, 'label' => $p['label'], 'file' => $p['file'], 'from' => $p['from'], 'to' => $p['to']], 'items' => $out, 'now' => time()];
+        // Stand der Buchhaltung je Zahlung (nur wenn DATEV oder Lexware Office eingeschaltet ist).
+        $buch = new Buchhaltung($this->db, $this->config);
+        $buchAn = $buch->datev() || $buch->lexware();
+        if ($buchAn) {
+            $stand = $buch->stand(array_column(array_filter($out, static fn($r) => $r['source'] === 'payment'), 'id'));
+            foreach ($out as &$r) {
+                if ($r['source'] !== 'payment') continue;
+                $s = $stand[$r['id']] ?? [];
+                $r['buchung'] = ['datev' => !empty($s['datev']), 'lexware' => (string)($s['lexware'] ?? '')];
+            }
+            unset($r);
+        }
+        return ['buchhaltung' => $buchAn ? ['datev' => $buch->datev(), 'lexware' => $buch->lexware()] : null, 'period' => ['art' => $art, 'label' => $p['label'], 'file' => $p['file'], 'from' => $p['from'], 'to' => $p['to']], 'items' => $out, 'now' => time()];
     }
 
     public function filename(string $art, string $date): string { return 'Vorgaenge-' . $this->period($art, $date)['file'] . '.xlsx'; }

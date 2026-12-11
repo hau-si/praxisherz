@@ -76,6 +76,12 @@ function test_agent(): void {
     $prog = ap_req($b, 'GET', '/agent/programm/praxisherz-starter-windows-amd64.exe', [], $auth);
     check($prog->status === 200 && $prog->body === 'MZ-Testprogramm', 'Programm laden');
     check(ap_req($b, 'GET', '/agent/programm/kienzle-starter-windows-amd64.exe', [], $auth)->status === 404, 'früherer Programmname gibt es nicht mehr');
+    // Ohne gebaute Programme (Server per git aktualisiert): leere Zuordnung als Objekt, sonst lesen Agents bis 2.7.1 keinen Sollzustand
+    $dist = Web::$clientDist;
+    Web::$clientDist = $env->dir . '/leer';
+    $roh = ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body;
+    check(str_contains($roh, '"programme":{}') && !str_contains($roh, '"programme":[]'), 'leere Programme als {}: ' . substr($roh, 0, 300));
+    Web::$clientDist = $dist;
     check(ap_req($b, 'GET', '/agent/programm/praxisherz-starter-gibtsnicht.exe', [], $auth)->status === 404 && ap_req($b, 'GET', '/agent/programm/praxisherz-starter-windows-amd64.exe')->status === 401, 'Programm nur vorhanden und mit Zugang');
     // Neuinstallation am selben PC: gleicher Eintrag, neuer Zugang
     $a2 = json_decode(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'EMPFANG-PC<script>'], ['authorization' => 'Bearer ' . $k])->body, true);
@@ -137,6 +143,41 @@ function test_agent(): void {
     Web::$clientDist = '';
 }
 
+/** Eigenes Zertifikat des Agents: am Zertifikats-Port eintragen, danach nur noch mit genau diesem Zertifikat (Basis beta.228). */
+function test_agent_zertifikat(): void {
+    [$env, $st] = st_env();
+    [$b] = admin_browser($env); st_web($env, $st, $b);
+    $zert = function (string $name) use ($env): string {
+        exec('openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ' . escapeshellarg($env->dir . "/$name.key") . ' -out ' . escapeshellarg($env->dir . "/$name.crt")
+            . ' -subj /CN=Praxisherz-Agent -days 2 2>/dev/null', $o, $code);
+        check($code === 0, 'Agent-Zertifikat nicht erzeugt');
+        return rawurlencode((string)file_get_contents($env->dir . "/$name.crt"));   // so gibt nginx es weiter ($ssl_client_escaped_cert)
+    };
+    $eins = $zert('eins'); $zwei = $zert('zwei');
+    $pem = (string)file_get_contents($env->dir . '/eins.crt');
+    check(Arbeitsplaetze::zertAbdruck($eins) === openssl_x509_fingerprint($pem, 'sha256') && Arbeitsplaetze::zertAbdruck('') === '' && Arbeitsplaetze::zertAbdruck('kaputt') === '', 'Fingerabdruck wie OpenSSL');
+    $port = function (string $method, string $path, array $h, ?string $z, array $json = []) use ($b): Response {
+        return ($b->web)()->handle(new Request($method, $path, [], [], [], ['host' => 'kienzle.example.org'] + $h, '192.0.2.50', $json ? (string)json_encode($json) : '{}', $z));
+    };
+    $a = json_decode(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'LABOR-PC', 'system' => 'windows'], ['authorization' => 'Bearer ' . $st->key()])->body, true);
+    $auth = ['authorization' => 'Bearer ' . $a['token']];
+    check(ap_req($b, 'POST', '/agent/abholen', [], $auth)->status === 200, 'ohne eingetragenes Zertifikat wie bisher');
+    check(ap_req($b, 'POST', '/agent/zertifikat', [], $auth)->status === 400, 'über Port 443 nicht eintragbar');
+    check($port('POST', '/agent/zertifikat', $auth, '')->status === 400, 'ohne vorgelegtes Zertifikat nicht eintragbar');
+    check($port('POST', '/agent/zertifikat', ['authorization' => 'Bearer ' . str_repeat('1', 64)], $eins)->status === 401, 'ohne gültigen Zugang nicht eintragbar');
+    check($port('POST', '/agent/zertifikat', $auth, $eins)->status === 200 && $port('POST', '/agent/zertifikat', $auth, $eins)->status === 200, 'eintragen (zweimal gleich: ok)');
+    check($port('POST', '/agent/zertifikat', $auth, $zwei)->status === 409, 'anderes Zertifikat ersetzt das eingetragene nicht');
+    check(ap_req($b, 'POST', '/agent/abholen', [], $auth)->status === 401, 'danach über 443 abgelehnt');
+    check($port('POST', '/agent/abholen', $auth, $zwei)->status === 401 && $port('POST', '/agent/abholen', $auth, '')->status === 401, 'fremdes oder fehlendes Zertifikat abgelehnt');
+    check($port('POST', '/agent/abholen', $auth, $eins)->status === 200 && $port('POST', '/agent/karte', $auth, $eins, ['ereignis' => 'entfernt'])->status === 200, 'mit eigenem Zertifikat angenommen');
+    check(str_contains($b->get('/hilfe/arbeitsplatz')->body, '>Zertifikat</span>'), 'Liste zeigt das Zertifikat');
+    // Paket neu ausführen (Anmelden mit dem Starter-Schlüssel): Eintrag gelöscht, neues Zertifikat eintragbar.
+    $a2 = json_decode(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'LABOR-PC', 'system' => 'windows'], ['authorization' => 'Bearer ' . $st->key()])->body, true);
+    $auth2 = ['authorization' => 'Bearer ' . $a2['token']];
+    check($a2['id'] === $a['id'] && $port('POST', '/agent/zertifikat', $auth2, $zwei)->status === 200 && $port('POST', '/agent/abholen', $auth2, $zwei)->status === 200, 'Neuanmeldung erlaubt neues Zertifikat');
+}
+
 test_gdt();
 test_agent();
+test_agent_zertifikat();
 echo "arbeitsplaetze.php: alles in Ordnung\n";

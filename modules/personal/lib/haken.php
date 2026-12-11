@@ -1,0 +1,50 @@
+<?php
+declare(strict_types=1);
+// Haken des Moduls (laufen als ks-personal, nie als root): install, update, remove, busy, health; dazu „erinnern“ (Timer, einmal am Tag).
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use KienzlePersonal\{Fristen, Speicher};
+
+$haken = (string)($argv[1] ?? '');
+try {
+    if ($haken === 'install' || $haken === 'update') {
+        Speicher::pdo();
+        echo "Personal bereit.\n";
+        exit(0);
+    }
+    if ($haken === 'remove' || $haken === 'busy') exit(0); // Daten bleiben erhalten
+    if ($haken === 'health') {
+        foreach (['pdo_sqlite', 'mbstring', 'sodium'] as $ext) {
+            if (!extension_loaded($ext)) { echo "PHP-Erweiterung fehlt: $ext\n"; exit(1); }
+        }
+        Speicher::pdo()->query('SELECT COUNT(*) FROM mitarbeiter')->fetchColumn();
+        exit(0);
+    }
+    if ($haken === 'erinnern') {
+        // Neue Fristen per E-Mail an die Praxisleitung (über den Nachrichten-Ausgang der Basis). Ohne Adressen oder ohne E-Mail der Basis bleibt
+        // alles ungemeldet liegen und geht raus, sobald beides eingerichtet ist.
+        $an = Fristen::mailAdressen();
+        if (!$an) exit(0);
+        $k = pe_modul();
+        $merken = static fn(string $job, string $fehler = '') => method_exists($k, 'nachrichtMerken') ? $k->nachrichtMerken(Speicher::$data . '/erinnerung-letzte.json', $job, $fehler) : null;
+        if (!$k->nachrichtenBereit()['mail']) { $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).'); exit(0); }
+        $p = Speicher::pdo();
+        $p->beginTransaction();   // scheitert das Ablegen, bleiben die Fristen ungemeldet
+        $mail = Fristen::mail((string)($k->verbindung('nachrichten')['praxis'] ?? ''));
+        if (!$mail) { $p->rollBack(); exit(0); }
+        try {
+            $merken($k->mailSenden($an, $mail['betreff'], $mail['text']));
+            $p->commit();
+        } catch (Throwable $e) {
+            $p->rollBack();
+            $merken('', $e->getMessage());
+            echo "Erinnerung nicht verschickt.\n";
+            exit(1);
+        }
+        exit(0);
+    }
+    echo "Unbekannter Haken.\n";
+    exit(2);
+} catch (Throwable $e) {
+    echo 'Fehler: ' . $e->getMessage() . "\n";
+    exit(1);
+}

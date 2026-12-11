@@ -20,7 +20,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['KIENZLE_DATEN' => "$dir/daten", 'KIENZLE_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', 'PATH' => '/usr/bin:/bin'];
+    $env = ['KIENZLE_AUSTAUSCH_FRAGEBOGEN' => "$dir/austausch", 'KIENZLE_DATEN' => "$dir/daten", 'KIENZLE_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', 'PATH' => '/usr/bin:/bin'];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -30,6 +30,8 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     check($err === '', "$uri: PHP-Meldung: $err");
     return $out;
 }
+/** Stand des Dokuments, wie ihn das Formular der Seite mitschickt. */
+function stand(string $seite): string { return preg_match('/name="stand" value="([^"]*)"/', $seite, $m) ? html_entity_decode($m[1]) : ''; }
 function db(string $dir): PDO { return new PDO('sqlite:' . $dir . '/daten/qm.db', null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]); }
 
 $alle = 'lesen,schreiben,vidieren,vorlegen';
@@ -62,11 +64,21 @@ check(str_contains(aufruf($dir, '/qm/bild', 'ben', 'schreiben', 'mitarbeiter', n
 check(str_contains(aufruf($dir, '/qm/bild', 'ben', 'schreiben', 'mitarbeiter', null, '<svg/>', ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=422'), 'SVG abgelehnt');
 $o = aufruf($dir, $bild['url'], 'anna', 'lesen');
 check(str_starts_with($o, "\x89PNG"), 'Bild ausliefern');
-aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'speichern', 'kienzle-csrf' => $csrf, 'titel' => 'Notfallplan Praxis', 'ordner' => '3', 'tags' => 'Notfall, Einarbeitung',
+$geoeffnet = stand(aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'ben', 'lesen,schreiben'));
+check(preg_match('/^e\d+-[0-9a-f]{16}$/', $geoeffnet) === 1, 'Editor schickt den Stand mit');
+aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'speichern', 'kienzle-csrf' => $csrf, 'stand' => $geoeffnet, 'titel' => 'Notfallplan Praxis', 'ordner' => '3', 'tags' => 'Notfall, Einarbeitung',
     'pruef_monate' => '12', 'inhalt' => '<h2>Ablauf</h2><p onclick="x">Notruf 112</p><img src="' . $bild['url'] . '"><script>alert(1)</script>', 'notiz' => 'erste Fassung']);
 $v = db($dir)->query("SELECT * FROM versionen WHERE dokument = $id")->fetch();
 check(str_contains($v['inhalt'], 'Notruf 112') && !str_contains($v['inhalt'], 'onclick') && !str_contains($v['inhalt'], 'script') && str_contains($v['inhalt'], $bild['url']), 'gespeichert und gereinigt');
 check(db($dir)->query("SELECT titel FROM dokumente WHERE id = $id")->fetchColumn() === 'Notfallplan Praxis', 'Eigenschaften gespeichert');
+// Anna hatte den Editor vor Bens Speichern geöffnet: ihr Speichern überschreibt nichts, ihre Eingabe steht weiter im Editor
+$o = aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'anna', 'schreiben', 'mitarbeiter', ['aktion' => 'speichern', 'kienzle-csrf' => $csrf, 'stand' => $geoeffnet, 'titel' => 'Notfallplan (Anna)', 'ordner' => '3', 'tags' => 'Notfall',
+    'pruef_monate' => '24', 'inhalt' => '<p>Annas Text: Notruf und Defibrillator</p><script>x</script>', 'notiz' => 'Annas Notiz']);
+check(str_contains($o, '#CODE=409') && str_contains($o, 'Nicht gespeichert') && str_contains($o, 'Ben Beispiel') && str_contains($o, 'role="alert"'), 'gleichzeitiges Bearbeiten: Meldung statt Überschreiben');
+check(str_contains($o, 'Annas Text: Notruf und Defibrillator') && !str_contains($o, '<script>x') && str_contains($o, 'value="Notfallplan (Anna)"') && str_contains($o, 'value="Annas Notiz"') && str_contains($o, 'data-ungespeichert="1"')
+    && str_contains($o, 'Aktuelle Fassung in einem neuen Tab ansehen'), 'gleichzeitiges Bearbeiten: eigene Eingabe bleibt im Editor');
+check(db($dir)->query("SELECT titel FROM dokumente WHERE id = $id")->fetchColumn() === 'Notfallplan Praxis' && str_contains((string)db($dir)->query("SELECT inhalt FROM versionen WHERE dokument = $id")->fetchColumn(), 'Notruf 112'), 'gleichzeitiges Bearbeiten: gespeicherter Stand unverändert');
+check(stand($o) !== $geoeffnet && stand($o) !== '', 'nach der Meldung trägt das Formular den neuen Stand (bewusstes Speichern möglich)');
 check(str_contains(aufruf($dir, "/qm/dokument/$id", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'vidieren', 'kienzle-csrf' => $csrf]), '#CODE=303')
     && db($dir)->query("SELECT gueltig FROM dokumente WHERE id = $id")->fetchColumn() === null, 'Vidieren nur mit Recht');
 aufruf($dir, "/qm/dokument/$id", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'einreichen', 'kienzle-csrf' => $csrf]);
@@ -74,7 +86,18 @@ $o = aufruf($dir, '/qm/', 'erika', 'vidieren');
 check(str_contains($o, 'Zum Vidieren') && str_contains($o, 'Notfallplan Praxis'), 'Startseite: zum Vidieren');
 $o = aufruf($dir, "/qm/dokument/$id?ansicht=entwurf", 'erika', 'vidieren,vorlegen');
 check(str_contains($o, 'Vidieren und freigeben') && str_contains($o, 'value="EB"') && str_contains($o, 'Zurückweisen'), 'Dokumentseite zum Prüfen');
-aufruf($dir, "/qm/dokument/$id", 'erika', 'vidieren', 'mitarbeiter', ['aktion' => 'vidieren', 'kuerzel' => 'EB', 'kienzle-csrf' => $csrf]);
+$vs = stand($o);
+check($vs !== '', 'Vidieren-Formular schickt den Stand mit');
+// Zwischen Lesen und Klick speichert Ben noch einmal: Erika gibt die ungelesene Fassung nicht frei
+$bearb = aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'ben', 'lesen,schreiben');
+aufruf($dir, "/qm/dokument/$id?bearbeiten=1", 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'speichern', 'kienzle-csrf' => $csrf, 'stand' => stand($bearb), 'titel' => 'Notfallplan Praxis', 'ordner' => '3', 'tags' => 'Notfall, Einarbeitung',
+    'pruef_monate' => '12', 'inhalt' => '<h2>Ablauf</h2><p>Notruf 112</p><img src="' . $bild['url'] . '"><p>Nachtrag</p>', 'notiz' => 'Nachtrag']);
+$w = aufruf($dir, "/qm/dokument/$id", 'erika', 'vidieren', 'mitarbeiter', ['aktion' => 'vidieren', 'kuerzel' => 'EB', 'kienzle-csrf' => $csrf, 'stand' => $vs]);
+check(str_contains($w, '#CODE=303') && db($dir)->query("SELECT gueltig FROM dokumente WHERE id = $id")->fetchColumn() === null, 'Vidieren einer zwischenzeitlich geänderten Fassung abgelehnt');
+check(str_contains(aufruf($dir, "/qm/dokument/$id", 'erika', 'vidieren', 'mitarbeiter', ['aktion' => 'vidieren', 'kuerzel' => 'EB', 'kienzle-csrf' => $csrf]), '#CODE=303')
+    && db($dir)->query("SELECT gueltig FROM dokumente WHERE id = $id")->fetchColumn() === null, 'Vidieren ohne Stand abgelehnt');
+$o = aufruf($dir, "/qm/dokument/$id?ansicht=entwurf", 'erika', 'vidieren,vorlegen');
+aufruf($dir, "/qm/dokument/$id", 'erika', 'vidieren', 'mitarbeiter', ['aktion' => 'vidieren', 'kuerzel' => 'EB', 'kienzle-csrf' => $csrf, 'stand' => stand($o)]);
 check((int)db($dir)->query("SELECT gueltig FROM dokumente WHERE id = $id")->fetchColumn() === (int)$v['id'], 'vidiert');
 
 // Vorlegen an die Gruppe MFA, Lesen bestätigen
@@ -96,9 +119,9 @@ check(!str_contains($o, 'Passwort an example.org'), 'fremde Fehlermeldung über 
 
 // Handbuch, Suche, Druck
 $o = aufruf($dir, '/qm/handbuch?q=notf', 'anna', 'lesen');
-check(str_contains($o, '<mark>Notf</mark>allplan Praxis') && str_contains($o, 'data-live="#qm-liste"') && !str_contains($o, 'Ordner verwalten'), 'Handbuch mit Suche');
+check(str_contains($o, '<mark>Notf</mark>allplan Praxis') && str_contains($o, 'data-live="#qm-liste"') && !str_contains($o, 'qm-plus') && !str_contains($o, 'draggable') && !str_contains($o, 'id="qm-ziel"'), 'Handbuch mit Suche, ohne Schreibrecht nichts zum Verschieben');
 $o = aufruf($dir, "/qm/handbuch?tag=Einarbeitung&d=$id", 'erika', 'vorlegen,schreiben');
-check(str_contains($o, 'Alle 1 gültigen Dokumente dieser Auswahl vorlegen') && str_contains($o, 'Geprüft und freigegeben') && str_contains($o, 'Ordner verwalten'), 'Handbuch mit Vorschau und Sammel-Vorlage');
+check(str_contains($o, 'Alle 1 gültigen Dokumente dieser Auswahl vorlegen') && str_contains($o, 'Geprüft und freigegeben') && str_contains($o, 'data-ziel-wahl="dok:' . $id . '"'), 'Handbuch mit Vorschau und Sammel-Vorlage');
 $o = aufruf($dir, "/qm/druck/$id", 'anna', 'lesen');
 check(str_contains($o, 'Praxis Dr. med. Erika Beispiel') && str_contains($o, 'Freigabe: EB') && str_contains($o, 'Notruf 112') && !str_contains($o, '<aside'), 'Druckansicht');
 check(str_contains(aufruf($dir, '/qm/dokument/999', 'anna', 'lesen'), '#CODE=404') && str_contains(aufruf($dir, '/qm/gibtsnicht', 'anna', 'lesen'), '#CODE=404'), 'unbekannte Seiten');
@@ -109,6 +132,30 @@ aufruf($dir, '/qm/handbuch', 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'or
 check((int)db($dir)->query("SELECT eltern FROM ordner WHERE name = 'Labor'")->fetchColumn() === 2, 'Ordner angelegt');
 $o = aufruf($dir, '/qm/handbuch', 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'ordner-loeschen', 'id' => '3', 'kienzle-csrf' => $csrf]);
 check(str_contains($o, '#CODE=303') && db($dir)->query('SELECT COUNT(*) FROM ordner WHERE id = 3')->fetchColumn() == 1, 'Ordner mit Inhalt bleibt');
+
+// Baum mit Ordnern und Dokumenten: „+“ an jedem Ordner, Ziehen, „Verschieben nach …“
+$labor = (int)db($dir)->query("SELECT id FROM ordner WHERE name = 'Labor'")->fetchColumn();
+$o = aufruf($dir, "/qm/handbuch?d=$id", 'ben', 'schreiben');
+check(str_contains($o, '<li class="qm-o" data-ordner="' . $labor . '"') && str_contains($o, 'href="/qm/neu?ordner=' . $labor . '"') && str_contains($o, 'href="/qm/import?ordner=' . $labor . '"')
+    && str_contains($o, 'name="eltern" value="' . $labor . '"') && str_contains($o, 'href="/qm/neu"') && str_contains($o, 'Neuer Unterordner'), '„+“ am Unterordner und ganz oben');
+check(str_contains($o, '<li class="qm-d gewaehlt" data-dok="' . $id . '"') && str_contains($o, 'draggable="true"') && str_contains($o, 'data-ziel="' . $labor . '"') && str_contains($o, 'data-ziel-wahl="ordner:' . $labor . '"'), 'Dokument im Baum, Ziehen und Zielwahl');
+check(preg_match('#<li class="qm-o" data-ordner="3" id="o3">.*?<details open>#s', $o) === 1, 'Weg zum gewählten Dokument ist aufgeklappt');
+check(str_contains(aufruf($dir, "/qm/import?ordner=$labor", 'ben', 'schreiben'), '<option value="' . $labor . '" selected>'), 'Import mit vorgewähltem Ordner');
+$json = static fn(string $o): array => (array)json_decode(explode("\n#CODE=", $o)[0], true);
+$koerper = json_encode(['posten' => [['art' => 'dok', 'id' => $id, 'ziel' => $labor]]]);
+check(str_contains(aufruf($dir, '/qm/verschieben', 'anna', 'lesen', 'mitarbeiter', null, $koerper, ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=403'), 'Verschieben nur mit „schreiben“');
+check(str_contains(aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, $koerper, ['HTTP_X_KIENZLE_CSRF' => 'falsch']), '#CODE=403'), 'Verschieben ohne CSRF');
+check(str_contains(aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, $koerper, ['HTTP_X_KIENZLE_CSRF' => $csrf, 'HTTP_SEC_FETCH_SITE' => 'cross-site']), '#CODE=403'), 'Verschieben von fremder Seite');
+check(str_contains(aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, 'kein json', ['HTTP_X_KIENZLE_CSRF' => $csrf]), '#CODE=422'), 'Verschieben mit unlesbarer Angabe');
+$a = aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, $koerper, ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+check(str_contains($a, '#CODE=200') && ($json($a)['ok'] ?? false) === true && $json($a)['zurueck'] === [['art' => 'dok', 'id' => $id, 'ziel' => 3]] && (int)db($dir)->query("SELECT ordner FROM dokumente WHERE id = $id")->fetchColumn() === $labor, 'Dokument per Anfrage verschoben: ' . $a);
+$a = aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, json_encode(['posten' => [['art' => 'ordner', 'id' => 2, 'ziel' => $labor]]]), ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+check(str_contains($a, '#CODE=422') && str_contains($json($a)['error'] ?? '', 'nicht in sich selbst'), 'Ordner in eigenen Unterordner: ' . $a);
+aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, json_encode(['posten' => $json(aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, json_encode(['posten' => [['art' => 'ordner', 'id' => $labor, 'ziel' => 0]]]), ['HTTP_X_KIENZLE_CSRF' => $csrf]))['zurueck']]), ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+check((int)db($dir)->query("SELECT eltern FROM ordner WHERE id = $labor")->fetchColumn() === 2, 'Ordner nach oben und per Rückgängig zurück');
+aufruf($dir, '/qm/verschieben', 'ben', 'schreiben', 'mitarbeiter', null, json_encode(['posten' => [['art' => 'dok', 'id' => $id, 'ziel' => 3]]]), ['HTTP_X_KIENZLE_CSRF' => $csrf]);
+$o = aufruf($dir, '/qm/handbuch', 'ben', 'schreiben', 'mitarbeiter', ['aktion' => 'ordner-aendern', 'id' => (string)$labor, 'name' => 'Labor und Proben', 'kienzle-csrf' => $csrf]);
+check(str_contains($o, '#CODE=303') && db($dir)->query("SELECT name || '|' || eltern FROM ordner WHERE id = $labor")->fetchColumn() === 'Labor und Proben|2', 'Umbenennen aus dem Menü lässt den Ordner an seinem Platz');
 
 // Import (roh, wie im Browser)
 $z = new ZipArchive();
@@ -172,5 +219,72 @@ $k = $voll('erika', 'vorlegen')['team'][0];
 check($k['wert'] === 'alles gelesen' && $k['stufe'] === 'ok' && $k['zeilen'] === [], 'alles gelesen');
 
 check(str_contains(aufruf($dir, '/qm/hinweise', 'anna', ''), '#CODE=403') && str_contains(aufruf($dir, '/qm/hinweise', 'anna', 'lesen', 'mitarbeiter', ['x' => '1']), '#CODE=405'), 'Hinweise nur mit Zugang und nur lesend');
+
+// ---- Patientenbefragung: Zahlen aus dem Fragebogen (Austauschordner), Ziele, Maßnahmen, Nachweis ----------------------------
+check(str_contains(aufruf($dir, '/qm/befragung', 'anna', 'lesen'), '#CODE=403') && str_contains(aufruf($dir, '/qm/befragung/druck', 'anna', 'lesen,schreiben,vidieren,vorlegen'), '#CODE=403'), 'Patientenbefragung nur mit Recht');
+check(!str_contains(aufruf($dir, '/qm/', 'anna', 'lesen'), '/qm/befragung') && str_contains(aufruf($dir, '/qm/', 'erika', 'lesen,befragung'), 'href="/qm/befragung"'), 'Knopf nur mit Recht');
+$o = aufruf($dir, '/qm/befragung', 'erika', 'befragung');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'Noch keine Zahlen') && str_contains($o, 'Maßnahme hinzufügen') && str_contains($o, 'aria-current="page"'), 'ohne Fragebogen: Erklärung, Maßnahmen trotzdem');
+mkdir("$dir/austausch", 0770, true);
+$fr = static fn(int $n, ?float $s): array => ['n' => $n, 'schnitt' => $s, 'verteilung' => [$n, 0, 0, 0]];
+$zt = static fn(int $n, array $fragen, ?float $vor = null): array => ['anzahl' => $n, 'schnitt' => 3.1, 'vor' => $vor, 'texte' => 2, 'quellen' => ['tablet' => $n, 'aushang' => 0, 'homepage' => 0, 'link' => 0], 'fragen' => $fragen];
+$daten = ['format' => 1, 'an' => true, 'stand' => '2026-12-03', 'fragen' => [['id' => 'gesamt', 'text' => 'Wie zufrieden sind Sie <b>insgesamt</b>?'], ['id' => 'warten', 'text' => 'Wie zufrieden waren Sie mit der Wartezeit?'],
+        ['id' => 'team', 'text' => 'Wie freundlich war das Team?'], ['id' => 'BÖSE', 'text' => 'x'], ['id' => 'ohne']],
+    'zeit' => ['30' => $zt(3, ['gesamt' => $fr(3, 3.7), 'warten' => $fr(3, 2.0), 'team' => $fr(3, 3.9)]), '90' => $zt(40, ['gesamt' => $fr(40, 3.6), 'warten' => $fr(40, 2.6), 'team' => $fr(38, 3.4)], 3.3),
+        '365' => $zt(90, ['gesamt' => $fr(90, 3.5), 'warten' => $fr(90, 2.8), 'team' => $fr(88, 3.6)]), 'alle' => $zt(120, ['gesamt' => $fr(120, 3.5), 'warten' => $fr(120, 2.9), 'team' => $fr(118, 3.6)])],
+    'quartale' => [['q' => '2026-3', 'anzahl' => 50, 'schnitt' => 3.2, 'fragen' => ['gesamt' => $fr(50, 3.4), 'warten' => $fr(50, 3.1), 'team' => $fr(50, 3.6)]],
+        ['q' => '2026-4', 'anzahl' => 40, 'schnitt' => 3.1, 'fragen' => ['gesamt' => $fr(40, 3.6), 'warten' => $fr(40, 2.6), 'team' => $fr(2, 1.0)]], ['q' => 'kaputt', 'anzahl' => 9]]];
+file_put_contents("$dir/austausch/befragung.json", json_encode($daten));
+$o = aufruf($dir, '/qm/befragung', 'erika', 'befragung');
+check(str_contains($o, '<b>40</b> Antworten') && str_contains($o, 'Zeitraum davor 3,3') && str_contains($o, 'Sie &lt;b&gt;insgesamt&lt;/b&gt;?') && !str_contains($o, 'BÖSE') && str_contains($o, 'kein Ziel')
+    && str_contains($o, 'Q3 2026') && str_contains($o, 'Q4 2026') && !str_contains($o, 'kaputt') && str_contains($o, '2 Anmerkungen') && !str_contains($o, ' style="') && !str_contains($o, 'unter Ziel'), '90 Tage ohne Ziele: Zahlen, Quartale, Text maskiert');
+$bp = static fn(array $p): array => $p + ['kienzle-csrf' => str_repeat('b', 64)];
+check(str_contains(aufruf($dir, '/qm/befragung', 'anna', 'lesen,schreiben', 'mitarbeiter', $bp(['aktion' => 'ziele', 'ziel' => ['warten' => '3,0']])), '#CODE=403'), 'Ziele nur mit Recht');
+check(str_contains(aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', ['aktion' => 'ziele', 'ziel' => ['warten' => '3,0']]), '#CODE=403'), 'Ziele nicht ohne CSRF');
+aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', $bp(['aktion' => 'ziele', 'ziel' => ['warten' => '5']]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM befragung_ziele')->fetchColumn() === 0, 'Ziel über 4 abgelehnt');
+check(str_contains(aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', $bp(['aktion' => 'ziele', 'zeit' => '365', 'ziel' => ['gesamt' => '3.5', 'warten' => '3,0', 'team' => '3,5', 'x y' => '2']])), '#CODE=303'), 'Ziele gespeichert');
+check(db($dir)->query('SELECT frage, zehntel FROM befragung_ziele ORDER BY frage')->fetchAll(PDO::FETCH_KEY_PAIR) == ['gesamt' => 35, 'team' => 35, 'warten' => 30], 'Ziele in Zehnteln, Komma und Punkt');
+$o = aufruf($dir, '/qm/befragung', 'erika', 'befragung');
+check(str_contains($o, 'Ziel erreicht') && str_contains($o, 'knapp darunter') && str_contains($o, 'unter Ziel') && str_contains($o, 'class="wert unter"') && str_contains($o, 'class="ziel"') && str_contains($o, 'value="3,0"')
+    && str_contains($o, 'qm-bf-unter') && substr_count($o, 'class="zahl qm-bf-') === 5, 'Ampel: erreicht, knapp, unter; Quartal mit 2 Antworten ohne Farbe');
+$o = aufruf($dir, '/qm/befragung?zeit=30', 'erika', 'befragung');
+check(str_contains($o, 'zu wenige Antworten') && !str_contains($o, '>unter Ziel<') && str_contains($o, '<b>3</b> Antworten'), '30 Tage: unter fünf Antworten keine Ampel');
+$h = $hin('erika', 'befragung');
+check(count($h) === 1 && $h[0]['titel'] === '1 Frage unter dem Ziel' && $h[0]['link'] === '/qm/befragung?zeit=90' && $h[0]['stufe'] === 'warn', 'Hinweis: Frage unter dem Ziel');
+check(array_filter($hin('anna', 'lesen'), fn($x) => str_contains(json_encode($x), 'Ziel')) === [], 'Hinweis nur mit Recht');
+aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', $bp(['aktion' => 'ziele', 'ziel' => ['warten' => '']]));
+check($hin('erika', 'befragung') === [] && (int)db($dir)->query('SELECT COUNT(*) FROM befragung_ziele')->fetchColumn() === 2, 'leeres Feld löscht das Ziel');
+// Maßnahmen
+$o = aufruf($dir, '/qm/befragung?neu=1', 'erika', 'befragung');
+check(str_contains($o, 'Neue Maßnahme') && str_contains($o, '<option value="Anna Muster">') && str_contains($o, '<option value="warten">'), 'Formular mit Personen und Fragen');
+aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', $bp(['aktion' => 'massnahme', 'titel' => '', 'beschlossen' => '2026-11-02']));
+aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', $bp(['aktion' => 'massnahme', 'titel' => 'X', 'beschlossen' => '2026-11-02', 'pruefung' => '2026-10-01']));
+check((int)db($dir)->query('SELECT COUNT(*) FROM massnahmen')->fetchColumn() === 0, 'Maßnahme ohne Titel oder mit Prüfung vor Beschluss abgelehnt');
+$o = aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', $bp(['aktion' => 'massnahme', 'zeit' => '365', 'titel' => 'Terminvergabe <i>entzerren</i>', 'frage' => 'warten', 'beschlossen' => '2026-11-02', 'zustaendig' => 'Anna Muster', 'pruefung' => '2026-11-30']));
+check(str_contains($o, '#CODE=303'), 'Maßnahme angelegt');
+$mid = (int)db($dir)->query('SELECT id FROM massnahmen')->fetchColumn();
+$o = aufruf($dir, '/qm/befragung', 'erika', 'befragung');
+check(str_contains($o, 'Terminvergabe &lt;i&gt;entzerren&lt;/i&gt;') && str_contains($o, 'beschlossen 02.11.2026') && str_contains($o, 'zuständig: Anna Muster') && str_contains($o, 'Prüfung fällig')
+    && str_contains($o, 'Zur Frage: Wie zufrieden waren Sie mit der Wartezeit?') && str_contains($o, 'data-loeschen="Maßnahme löschen?"'), 'Maßnahme in der Liste, Prüfung fällig');
+$h = $hin('erika', 'befragung');
+check(count($h) === 1 && $h[0]['titel'] === '1 Maßnahme zu prüfen' && $h[0]['link'] === '/qm/befragung#massnahmen', 'Hinweis: Maßnahme prüfen');
+check(str_contains(aufruf($dir, "/qm/befragung?m=$mid", 'erika', 'befragung'), 'Maßnahme bearbeiten'), 'Bearbeiten-Formular');
+aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', $bp(['aktion' => 'massnahme', 'id' => (string)$mid, 'titel' => 'Terminvergabe entzerren', 'frage' => 'warten', 'beschlossen' => '2026-11-02', 'zustaendig' => 'Anna Muster',
+    'pruefung' => '2026-11-30', 'status' => 'erledigt', 'ergebnis' => 'Wartezeit im Dezember besser']));
+$m = db($dir)->query('SELECT * FROM massnahmen')->fetch();
+check($m['status'] === 'erledigt' && $m['erledigt_am'] === date('Y-m-d') && $m['ergebnis'] === 'Wartezeit im Dezember besser' && $m['von'] === 'Dr. med. Erika Beispiel' && $hin('erika', 'befragung') === [], 'erledigt mit Ergebnis, Hinweis weg');
+aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', $bp(['aktion' => 'massnahme-status', 'id' => (string)$mid, 'erledigt' => '0']));
+check(db($dir)->query('SELECT status FROM massnahmen')->fetchColumn() === 'offen', 'wieder geöffnet');
+aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', $bp(['aktion' => 'massnahme-status', 'id' => (string)$mid, 'erledigt' => '1']));
+// Nachweis
+$o = aufruf($dir, '/qm/befragung/druck?zeit=365', 'erika', 'befragung');
+check(str_contains($o, 'Patientenbefragung – Nachweis') && str_contains($o, 'Praxis Dr. med. Erika Beispiel') && str_contains($o, 'letzte 12 Monate') && str_contains($o, 'Antworten: 90') && str_contains($o, 'Herkunft der Antworten: Tablet 90')
+    && str_contains($o, 'Terminvergabe entzerren') && str_contains($o, 'Wartezeit im Dezember besser') && str_contains($o, 'Stand 03.12.2026') && !str_contains($o, '<aside') && !str_contains($o, ' style="'), 'Nachweis zum Drucken');
+check(str_contains(aufruf($dir, '/qm/befragung', 'anna', 'lesen,schreiben', 'mitarbeiter', $bp(['aktion' => 'massnahme-loeschen', 'id' => (string)$mid])), '#CODE=403') && (int)db($dir)->query('SELECT COUNT(*) FROM massnahmen')->fetchColumn() === 1, 'Löschen nur mit Recht');
+aufruf($dir, '/qm/befragung', 'erika', 'befragung', 'mitarbeiter', $bp(['aktion' => 'massnahme-loeschen', 'id' => (string)$mid]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM massnahmen')->fetchColumn() === 0, 'Maßnahme gelöscht');
+file_put_contents("$dir/austausch/befragung.json", '{"format":2}');
+check(str_contains(aufruf($dir, '/qm/befragung', 'erika', 'befragung'), 'Noch keine Zahlen'), 'unbekanntes Format wird nicht gelesen');
 
 echo "qm seiten: alle Tests grün\n";

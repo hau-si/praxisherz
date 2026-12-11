@@ -54,15 +54,16 @@ class Vorlagen(unittest.TestCase):
         self.assertIn('/var/lib/kienzle/lizenz/', text)
 
     def test_lizenztext_ueberall_gleich(self):
-        # Die Lizenz liegt dreimal vor (Repository, Update-Archiv der Basis, Modul Kasse) und muss überall dieselbe sein.
+        # Die Lizenz liegt im Repository, im Update-Archiv der Basis und in den Archiven der Module mit übernommenem Code vor und muss überall dieselbe sein.
         text = (ROOT / 'LICENSE').read_text(encoding='utf-8')
-        for p in ('core/LICENSE', 'modules/kasse/LICENSE'):
+        for p in ('core/LICENSE', 'modules/kasse/LICENSE', 'modules/fax/LICENSE', 'modules/telefon/LICENSE', 'modules/terminzettel/LICENSE'):
             self.assertEqual((ROOT / p).read_text(encoding='utf-8'), text, p)
         for teil in ('Nutzungslizenz von Praxisherz', 'Copyright (c) 2026 Dr. Simon Hauck', 'nur mit einem gültigen Lizenzschlüssel', 'kostenpflichtigen Abonnement',
-                     'Ärzte in Weiterbildung zählen nicht', 'modules/telefon/kienzlefon', 'Copyright (c) 2026 Dr. Thomas Kienzle und Mitwirkende', 'Permission is hereby granted'):
+                     'Ärzte in Weiterbildung zählen nicht', 'modules/telefon/kienzlefon', 'Copyright (c) 2026 Dr. Thomas Kienzle',
+                     'aus Kienzlefax übernommenen Teilen', 'Permission is hereby granted'):
             self.assertIn(teil, text)
         # Entscheidung vom 29.11.2026: keine Beschränkung auf Praxisformen oder Arztzahl mehr.
-        for weg in ('Medizinische Versorgungszentren', 'investorengeführte', 'höchstens 20', 'kostenfrei erlaubt'):
+        for weg in ('SumUp-Suite', 'Medizinische Versorgungszentren', 'investorengeführte', 'höchstens 20', 'kostenfrei erlaubt'):
             self.assertNotIn(weg, text)
         self.assertFalse(text.startswith('MIT License'))
         self.assertTrue((ROOT / 'modules/telefon/kienzlefon/LICENSE').read_text(encoding='utf-8').startswith('MIT License'), 'Kienzlefon bleibt MIT')
@@ -112,6 +113,13 @@ class Vorlagen(unittest.TestCase):
             der = subprocess.run(['openssl', 'pkey', '-pubin', '-in', str(k), '-outform', 'DER'], capture_output=True, check=True).stdout
             import hashlib
             self.assertIn(hashlib.sha256(der).hexdigest(), readme, f'{k.name}: Fingerabdruck fehlt in README.md')
+
+    def test_agent_programme_aus_git_klon(self):
+        """Ein Git-Klon hat core/client-dist nicht: install.sh baut die Agent-Programme oder übernimmt die bisherigen (sonst Setup nur Skripte)."""
+        t = (ROOT / 'installer' / 'install.sh').read_text()
+        self.assertIn('STARTER_ZIEL="$tmp/client-dist"', t)
+        self.assertIn('/opt/kienzle/core/releases/*/client-dist', t)
+        self.assertIn('${STARTER_ZIEL:-', (ROOT / 'scripts' / 'starter-bauen').read_text())
 
     def test_keine_echten_adressen(self):
         for f in [ROOT / 'installer' / 'autoinstall.yaml', *VORLAGEN.iterdir()]:

@@ -23,3 +23,12 @@ p.fuss { font-size: 11.5px; color: #55706a; margin: 0; }
 .tk-etikett strong { display: block; font-size: 15px; }
 .tk-etikett small { display: block; font-size: 11.5px; color: #33474a; }
 .tk-etikett small.praxis { color: #7b8f89; margin-top: 3px; }
+/* Bestellliste */
+p.anschrift { margin: 0 0 12px; color: #33474a; }
+td.menge, th.menge { width: 130px; font-weight: 700; white-space: nowrap; }
+td.nr, th.nr { width: 130px; }
+/* QR-Etiketten der Bestellung (A4-Bogen) */
+.tk-etiketten { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk-etiketten .tk-etikett { width: 86mm; box-sizing: border-box; margin: 0; page-break-inside: avoid; }
+.tk-etiketten .tk-etikett .tk-qr { width: 24mm; height: 24mm; }
+.tk-etiketten .tk-etikett > div { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }

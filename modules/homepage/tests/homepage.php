@@ -5,7 +5,7 @@ require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/wp-nachbau.php';
 require dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php';
-use KienzleHomepage\{Homepage, Mitteilungen, Praxen, Speicher, Zeiten};
+use KienzleHomepage\{Ansicht, Homepage, Mitteilungen, Praxen, Speicher, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $text = ''): void {
@@ -196,6 +196,14 @@ check(count($auto) === 2, 'automatische Mitteilungen: ' . count($auto));
 check(preg_match('/^m9\d{8}$/', $auto[0]['id']) === 1 && $auto[0]['von'] === '2026-12-09' && $auto[0]['bis'] === '2027-01-03' && $auto[0]['farbe'] === 'rot' && $auto[0]['symbol'] === 'urlaub', 'Urlaub: Nummer, Vorlauf 14 Tage, Farbe');
 check($auto[0]['punkte'][0] === '23.12.–31.12.: Praxis Dr. med. Erika Beispiel, Musterstraße 1, 12345 Musterstadt, Tel. 01234 56789' && str_contains($auto[0]['text'], 'Rezepte bitte'), 'Vertretung je Zeitraum: ' . json_encode($auto[0]['punkte'], JSON_UNESCAPED_UNICODE));
 check(str_contains($auto[0]['kurz'], 'Vertretung: 23.12.–31.12.: Praxis Dr. med. Erika Beispiel') && $auto[1]['von'] === '2026-12-29' && $auto[1]['symbol'] === 'kalender', 'Kurztext und Feiertag (3 Tage vorher)');
+$n = 0;
+foreach ($paket['ereignisse'][0]['vertretung'] ?? [] as $v) $n += count($v['praxen']);
+check($auto[0]['liste'] === ($n === 1 ? 'Vertretungspraxis:' : 'Vertretungspraxen:') && $auto[1]['liste'] === '', 'Überschrift der Liste: ' . $auto[0]['liste']);
+$bl = praxisherz_hinweise_bereinigen(['format' => 1, 'hinweise' => [$auto[0]]]);
+$html = praxisherz_hinweise_html($bl[0], 'kasten', '2026-12-20');
+check(str_contains($html, '<p class="ph-liste">' . $auto[0]['liste'] . '</p><ul class="ph-punkte">') && strpos($html, 'ph-text') < strpos($html, 'ph-liste'), 'Plugin: erst Text, dann „Vertretungspraxis:“ und Liste');
+$v = Ansicht::vorschau([$auto[0]], '2026-12-20');
+check(str_contains($v, 'hp-v-liste') && str_contains($v, $auto[0]['liste']), 'Vorschau mit Überschrift der Liste');
 Zeiten::speichern(['aktiv' => '1', 'orte' => ['fenster'], 'farbe' => 'blau', 'symbol' => 'standard', 'vorlauf' => '7', 'feiertage' => '0']);
 $auto = Zeiten::hinweise($k);
 check($auto[0]['orte'] === ['fenster'] && $auto[0]['farbe'] === 'blau' && $auto[0]['von'] === '2026-12-16' && $auto[1]['von'] === '2027-01-01', 'Einstellungen wirken');

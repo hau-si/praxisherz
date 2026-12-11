@@ -46,19 +46,58 @@ Sobald das Repository privat ist, braucht auch dieser Abruf einen Zugang (Deploy
 
 ## Download-Seite (download.praxisherz.de)
 
-Dieselben Dateien liefern auch die öffentliche Download-Seite der Start-ISO aus (ohne Lizenzschlüssel; Anleitung je VM-Programm, Prüfsumme).
-Die ISO holt der Lizenzserver mit seinem GitHub-Zugang aus dem Release „start-iso“ und hebt sie im Ordner `daten/cache` auf; eine neu gebaute ISO lädt er von selbst neu.
+Dieselben Dateien liefern auch die öffentliche Download-Seite aus (ohne Lizenzschlüssel; Anleitung je VM-Programm, Prüfsummen): die **fertige VM**
+(`praxisherz-vm.ova`, `praxisherz-vm-hyperv.zip`, Release „vm-abbild“) und die **Start-ISO** (Release „start-iso“). Beide werden nur aus `main` gebaut.
+Der Lizenzserver holt die Dateien mit seinem GitHub-Zugang und hebt sie im Ordner `daten/cache` auf (zusammen rund 1,8 GB Platz im Webspace); neu gebaute Dateien lädt er von selbst neu.
 
 1. Im Webspace eine **Subdomain** `download.praxisherz.de` anlegen, mit SSL-Zertifikat (Let's Encrypt) und „immer HTTPS“.
-2. Als **Zielordner** denselben Ordner wie beim Lizenzserver angeben: `lizenzserver/public`. Kein zweites Einrichten nötig.
-3. `https://download.praxisherz.de` öffnen. Der **erste** Download dauert etwas länger (der Lizenzserver lädt die ISO, rund 130 MB, einmal von GitHub).
-   Ob die ISO gefunden wird, zeigt auch die Verwaltung unter „Verbindung“ → Zugang prüfen („Start-ISO vorhanden“).
+2. Als **Zielordner** (Dokumentstammverzeichnis) den Ordner `lizenzserver/download` angeben – neben `lizenzserver/public` des Lizenzservers, z. B. `praxisherz/lizenzserver/download`.
+   Kein zweites Einrichten nötig: Er nutzt dieselben Einstellungen. (Mit `public` als Zielordner erschiene die Verwaltung, weil manche Webspaces den Namen der Subdomain nicht weitergeben.)
+3. `https://download.praxisherz.de` öffnen. Der **erste** Download einer Datei dauert länger (der Lizenzserver lädt sie einmal von GitHub, die VM rund 800 MB).
+   Welche Dateien gefunden werden, zeigt auch die Verwaltung unter „Verbindung“ → Zugang prüfen („zum Herunterladen: …“).
+   Die Dateien erscheinen erst, wenn die Workflows „Fertige VM“ und „Start-ISO“ auf `main` gelaufen sind.
 
 Ohne Subdomain ist die Seite unter `https://lizenz.praxisherz.de/download` erreichbar. Je Adresse sind höchstens 10 Downloads in der Stunde möglich.
 
+## Verwaltung (Adminpanel)
+
+`https://lizenz.praxisherz.de/verwaltung` – Reiter:
+
+- **Lizenzen:** Schlüssel ausstellen, Datum setzen, sperren, Server lösen; je Lizenz einen **Tarif** zuteilen (z. B. Sonderpreis).
+- **Tarife:** Grundpreis (mit der ersten Arztstelle), Preis je weiterer Stelle, Nachlass im Jahresabo. Neue Abos bekommen den Standardtarif.
+  Ein Preis wird nie nachträglich geändert: „Neue Fassung“ gilt für neue Abos, bestehende stellen Sie mit „Abos auf neue Fassung umstellen“ um (Stripe rechnet anteilig).
+- **Empfehlungen und Partner:** Übersicht „Praxis wirbt Praxis“; Vertriebspartner mit Code, Link `…/download?ref=<CODE>` und Provision, Abrechnung je Monat.
+- **Zahlungen:** bezahlte Rechnungen und Monatssummen (netto). Für die Buchhaltung zählen die Belege bei Stripe.
+- **Einstellungen:** Bezahlung (aus, Testmodus ohne Zahlungsdienst, Stripe), Stripe-Schlüssel, Zwei-Faktor-Anmeldung, GitHub-Zugang.
+- **Protokoll:** Änderungen in der Verwaltung und Meldungen von Stripe.
+
+### Stripe (vorerst nur Testmodus)
+
+1. Bei **stripe.com** anmelden, oben rechts **Testmodus** einschalten.
+2. **Entwickler → API-Schlüssel** → beim Geheimschlüssel „Testschlüssel anzeigen“, kopieren (`sk_test_…`).
+3. Verwaltung → **Einstellungen** → Stripe: Schlüssel und Umsatzsteuer eintragen, Passwort, **Speichern**.
+4. **Bei Stripe einrichten** anklicken. Das legt Produkt, Preise, Kundenportal und die Meldungen an `…/zahlung/stripe` an.
+5. Oben unter **Bezahlung** „Stripe“ wählen, Passwort, Speichern.
+6. Ausprobieren: In Praxisherz unter Einrichtung → Updates → Lizenz ein Abo abschließen, auf der Bezahlseite die Testkarte `4242 4242 4242 4242`
+   (beliebiges künftiges Datum, beliebige Prüfnummer) verwenden, danach „Jetzt prüfen“. Die Lizenz ist verlängert; Verwaltung → Zahlungen und Protokoll zeigen es.
+
+Echte Schlüssel (`sk_live_…`) nimmt diese Fassung nicht an. Vorher nötig: Firma, Geschäftskonto, AGB/Widerruf, Impressum, Rechnungsangaben bei Stripe.
+
+### Zwei-Faktor-Anmeldung
+
+Nach dem Passwort fragt die Anmeldung nach einem zweiten Schritt. Wege (einzeln oder beide):
+
+- **Authenticator-App:** Einstellungen → Zwei-Faktor-Anmeldung → **Einrichten**, QR-Code scannen, Code und Passwort eintragen. „Neues Gerät einrichten“ ersetzt die App bei einem Handywechsel.
+- **Code per SMS:** Konto bei seven.io (gleicher Anbieter wie die SMS-Verbindung in Praxisherz), unter „Zugang zu seven.io“ den API-Schlüssel eintragen, dann die Handynummer;
+  sie gilt erst nach Eingabe des Bestätigungscodes. Bei der Anmeldung „Code per SMS schicken“. Höchstens 3 SMS je 10 Minuten und Anschluss, 10 je Stunde insgesamt; ein Code gilt 5 Minuten und 5 Versuche.
+- **Wiederherstellungscodes:** Beim ersten Einschalten erscheinen einmalig zehn Codes (ABCD-EFGH). Ausdrucken oder im Passwortmanager speichern. Jeder ersetzt einmal den zweiten Schritt
+  („Kein Zugriff auf App oder Handy?“); danach App bzw. Nummer neu einrichten. „Neue Codes erzeugen“ macht die alten ungültig. Gespeichert sind nur Prüfwerte.
+
+Notweg ohne Codes: per FTP in `daten/config.php` die Zeilen `'totp' => '…'` und `'sms_nummer' => '…'` löschen.
+
 ## Wichtig
 
-- `daten/config.php` enthält den **geheimen Signierschlüssel** und den GitHub-Token. Nie weitergeben, nie ins Repository.
+- `daten/config.php` enthält den **geheimen Signierschlüssel**, den GitHub-Token, den Stripe-Schlüssel und das Webhook-Geheimnis. Nie weitergeben, nie ins Repository.
   **Sichern** (zusammen mit `daten/lizenzen.sqlite`): Geht der Signierschlüssel verloren, braucht jeder Praxisserver ein Update mit dem neuen
   öffentlichen Schlüssel – das er dann nicht mehr bekommt.
 - Der Schlüssel einer Praxis wird nur **einmal** angezeigt (gespeichert wird nur sein Prüfwert). Verloren? Neuen ausstellen, alten sperren.
@@ -73,6 +112,8 @@ Ohne Subdomain ist die Seite unter `https://lizenz.praxisherz.de/download` errei
 ```bash
 php lizenzserver/tests/lizenzserver.php
 php lizenzserver/tests/download.php
+php lizenzserver/tests/stripe.php       # Tarife, Partner, Stripe (nachgestellt: tests/stripe-nachbau.php)
+php lizenzserver/tests/verwaltung.php   # Adminpanel über den echten Eingang
 ```
 
 Von Ende zu Ende mit dem Prüfdienst der Basis: `tests/core/test_lizenz.py`.

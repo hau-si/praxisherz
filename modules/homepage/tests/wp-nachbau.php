@@ -19,17 +19,123 @@ function wp_optionen(): array {
 }
 function wp_optionen_schreiben(array $o): void {
     $f = getenv('WP_OPTIONEN');
-    if ($f) file_put_contents($f, json_encode($o, JSON_UNESCAPED_UNICODE));
-    else $GLOBALS['wp_optionen_speicher'] = $o;
+    if ($f) {
+        // Erst daneben schreiben, dann umbenennen: Leser (auch andere Prozesse) sehen nie eine halbe Datei.
+        $tmp = $f . '.' . getmypid() . '.tmp';
+        file_put_contents($tmp, json_encode($o, JSON_UNESCAPED_UNICODE));
+        rename($tmp, $f);
+    } else $GLOBALS['wp_optionen_speicher'] = $o;
+}
+/**
+ * Lesen–Ändern–Schreiben als ein Schritt (Sperre über eine Nachbardatei), damit mehrere Prozesse (php -S mit PHP_CLI_SERVER_WORKERS) wie
+ * mit einer echten Datenbank arbeiten: Jede einzelne Anweisung ist unteilbar, mehrere hintereinander sind es nicht.
+ */
+function wp_optionen_aendern(callable $f) {
+    $datei = getenv('WP_OPTIONEN');
+    $h = $datei ? fopen($datei . '.sperre', 'c') : null;
+    if ($h) flock($h, LOCK_EX);
+    try {
+        $o = wp_optionen();
+        $vorher = $o;
+        $r = $f($o);
+        if ($o !== $vorher) wp_optionen_schreiben($o);
+        return $r;
+    } finally {
+        if ($h) { flock($h, LOCK_UN); fclose($h); }
+    }
 }
 function get_option($n, $v = false) { $o = wp_optionen(); return array_key_exists($n, $o) ? $o[$n] : $v; }
-function update_option($n, $w, $autoload = null) { $o = wp_optionen(); $o[$n] = $w; wp_optionen_schreiben($o); return true; }
-function delete_option($n) { $o = wp_optionen(); unset($o[$n]); wp_optionen_schreiben($o); return true; }
+function update_option($n, $w, $autoload = null) { return wp_optionen_aendern(function (array &$o) use ($n, $w) { $o[$n] = $w; return true; }); }
+function delete_option($n) { return wp_optionen_aendern(function (array &$o) use ($n) { unset($o[$n]); return true; }); }
+function wp_json_encode($w, $flags = 0, $tiefe = 512) { return json_encode($w, $flags, $tiefe); }
+const ARRAY_A = 'ARRAY_A';
+
+/**
+ * Nachbau von $wpdb für genau die Anweisungen, mit denen das Plugin eigene Zeilen der Optionstabelle anlegt, zählt, liest und löscht
+ * (INSERT IGNORE, SELECT … LIKE, SELECT COUNT(*), DELETE … = / LIKE … AND option_value <). Die Zeilen liegen bei den übrigen Optionen
+ * (Name => Text), in der Reihenfolge des Anlegens. Jede andere Anweisung lässt den Test scheitern.
+ */
+class Wpdb_Nachbau {
+    public string $options = 'wp_options';
+    /** Mitschrift der Anweisungen (für Tests). */
+    public array $anweisungen = [];
+    public function esc_like($s) { return addcslashes((string)$s, '_%\\'); }
+    public function prepare($sql, ...$werte) {
+        $i = 0;
+        return preg_replace_callback('/%[sd]/', function ($m) use (&$i, $werte) {
+            $w = $werte[$i++];
+            return $m[0] === '%d' ? (string)(int)$w : "'" . addslashes((string)$w) . "'";
+        }, (string)$sql);
+    }
+    private function teile(string $sql): array {
+        preg_match_all("/'((?:[^'\\\\]|\\\\.)*)'/s", $sql, $m);
+        return array_map('stripslashes', $m[1]);
+    }
+    private function muster(string $like): string {
+        $re = '';
+        for ($i = 0, $n = strlen($like); $i < $n; $i++) {
+            $c = $like[$i];
+            if ($c === '\\' && $i + 1 < $n) $re .= preg_quote($like[++$i], '/');
+            elseif ($c === '%') $re .= '.*';
+            elseif ($c === '_') $re .= '.';
+            else $re .= preg_quote($c, '/');
+        }
+        return '/^' . $re . '$/s';
+    }
+    public function query($sql) {
+        $sql = (string)$sql;
+        $this->anweisungen[] = strtok($sql, ' ') . ' ' . (strpos($sql, 'IGNORE') !== false ? 'IGNORE' : '');
+        $t = $this->teile($sql);
+        $kern = preg_replace("/'(?:[^'\\\\]|\\\\.)*'/s", '?', $sql);
+        if ($kern === "INSERT IGNORE INTO wp_options (option_name, option_value, autoload) VALUES (?, ?, ?)") {
+            return wp_optionen_aendern(function (array &$o) use ($t) {
+                if (array_key_exists($t[0], $o)) return 0;
+                $o[$t[0]] = $t[1];
+                return 1;
+            });
+        }
+        if ($kern === 'DELETE FROM wp_options WHERE option_name = ?') {
+            return wp_optionen_aendern(function (array &$o) use ($t) { $da = array_key_exists($t[0], $o); unset($o[$t[0]]); return $da ? 1 : 0; });
+        }
+        if ($kern === 'DELETE FROM wp_options WHERE option_name LIKE ? AND option_value < ?') {
+            $re = $this->muster($t[0]);
+            return wp_optionen_aendern(function (array &$o) use ($re, $t) {
+                $n = 0;
+                foreach ($o as $name => $wert) if (preg_match($re, (string)$name) && is_string($wert) && strcmp($wert, $t[1]) < 0) { unset($o[$name]); $n++; }
+                return $n;
+            });
+        }
+        throw new RuntimeException('Nachbau kennt diese Anweisung nicht: ' . $kern);
+    }
+    public function get_results($sql, $art = null) {
+        $sql = (string)$sql;
+        $t = $this->teile($sql);
+        $kern = preg_replace("/'(?:[^'\\\\]|\\\\.)*'/s", '?', $sql);
+        if (!preg_match('/^SELECT option_name, option_value FROM wp_options WHERE option_name LIKE \? ORDER BY option_id ASC LIMIT (\d+)$/', $kern, $m)) throw new RuntimeException('Nachbau kennt diese Anweisung nicht: ' . $kern);
+        $re = $this->muster($t[0]);
+        $out = [];
+        foreach (wp_optionen() as $name => $wert) {
+            if (count($out) >= (int)$m[1]) break;
+            if (preg_match($re, (string)$name) && is_string($wert)) $out[] = ['option_name' => (string)$name, 'option_value' => $wert];
+        }
+        return $out;
+    }
+    public function get_var($sql) {
+        $sql = (string)$sql;
+        $t = $this->teile($sql);
+        $kern = preg_replace("/'(?:[^'\\\\]|\\\\.)*'/s", '?', $sql);
+        if ($kern !== 'SELECT COUNT(*) FROM wp_options WHERE option_name LIKE ?') throw new RuntimeException('Nachbau kennt diese Anweisung nicht: ' . $kern);
+        $re = $this->muster($t[0]);
+        return (string)count(array_filter(array_keys(wp_optionen()), function ($name) use ($re) { return preg_match($re, (string)$name) === 1; }));
+    }
+}
+$GLOBALS['wpdb'] = new Wpdb_Nachbau();
 function add_action($haken, $f, $prio = 10, $n = 1) { $GLOBALS['wp_haken'][$haken][] = $f; return true; }
 function add_filter($haken, $f, $prio = 10, $n = 1) { $GLOBALS['wp_haken'][$haken][] = $f; return true; }
 function do_action($haken, ...$a) { foreach ($GLOBALS['wp_haken'][$haken] ?? [] as $f) $f(...$a); }
 function apply_filters($haken, $wert, ...$a) { foreach ($GLOBALS['wp_haken'][$haken] ?? [] as $f) $wert = $f($wert, ...$a); return $wert; }
 function add_shortcode($name, $f) { $GLOBALS['wp_kurzcodes'][$name] = $f; }
+function shortcode_atts($vorgabe, $atts) { return array_merge($vorgabe, array_intersect_key((array)$atts, $vorgabe)); }
 function register_activation_hook($datei, $f) {}
 function register_uninstall_hook($datei, $f) {}
 function register_rest_route($ns, $route, $def) { $GLOBALS['wp_routen']['/' . $ns . $route] = $def; }

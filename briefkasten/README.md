@@ -1,0 +1,58 @@
+# Praxisherz-Briefkasten für Fragebögen
+
+Kleines PHP-Programm für eine eigene Subdomain der Praxis (PHP ab 8.1 mit `pdo_sqlite` und `mbstring`, kein WordPress). Hier öffnen Patientinnen und Patienten
+den Link aus dem Modul **Fragebogen**. Der Briefkasten kennt keine Namen und keine Geburtsdaten; die Antworten liegen hier nur verschlüsselt, bis der
+Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
+
+## So schützt der Briefkasten die Daten
+
+1. **Einladung:** Der Praxisserver legt für jede Einladung ab: eine zufällige Kennung, den Ablauf, den Aufbau des Fragebogens und einen
+   öffentlichen Schlüssel nur für diese Einladung (bei SMS-Schutz zusätzlich einen Prüfwert des Codes). Namen, Geburtsdatum oder Patientennummer
+   kommen nicht hierher. Der Praxisserver verbindet sich dafür selbst (ausgehend, HMAC-unterschrieben); er ist aus dem Internet nicht erreichbar.
+2. **Link:** Hinter dem „#“ im Link steht der Abdruck dieses Schlüssels. Dieser Teil des Links erreicht nie einen Server; passt der Schlüssel im
+   Briefkasten nicht dazu, zeigt der Browser nichts an.
+3. **Ausfüllen:** Der Browser des Patienten verschlüsselt die Antworten, bevor sie den Briefkasten erreichen (seit Briefkasten beta.11 hybrid und
+   nachquantensicher: X25519 und ML-KEM-768 zugleich, je mit einem Schlüssel nur für diese Sendung, HKDF-SHA-256, AES-256-GCM; ältere Einladungen
+   ECDH P-256). `pq.js` enthält dafür @noble/post-quantum und @noble/curves (MIT, `pq.LICENSE.txt`). Das eingetippte Geburtsdatum geht verschlüsselt mit und wird erst auf dem
+   Praxisserver geprüft. Keine Cookies, kein Speicher im Browser, keine fremden Dienste; gegen massenhaftes Absenden eine kleine Rechenaufgabe im Browser.
+4. **Abholen:** Der Praxisserver fragt jede Minute nach, holt den Geheimtext ab, entschlüsselt ihn und quittiert. Danach löscht der Briefkasten
+   die Antwort. Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten nach 30 Tagen. Protokolliert werden nur Fehler, ohne Inhalt.
+
+Der Praxisserver prüft die ausgelieferten Dateien in zufälligen Abständen auf Veränderung (Fragebogen → Einstellungen → Briefkasten, `scripts/briefkasten-soll.py` erzeugt die Soll-Prüfsummen; bei jeder Änderung an `briefkasten/public` neu ausführen). Restrisiko: Wer den Webspace übernimmt, könnte die Seite so verändern, dass künftige Eingaben abfließen. Darum liegt der Briefkasten auf einer
+eigenen Subdomain ohne WordPress und ohne andere Programme.
+
+## Einrichten (einmalig)
+
+1. **Subdomain anlegen**, z. B. `fragebogen.example.org`, mit SSL-Zertifikat (Let's Encrypt) und „immer HTTPS“.
+2. **Dateien bringen:** den Ordner `briefkasten` aus dem Repository per Git (Plesk „Git“, wie beim Lizenzserver) oder FTP auf den Webspace legen.
+3. **Zielordner (Dokumentstamm) der Subdomain** auf `briefkasten/public` stellen. Nur dieser Ordner darf aus dem Internet erreichbar sein
+   (`src`, `daten` und `tests` sperren sich zusätzlich per `.htaccess`).
+4. Auf dem eigenen PC eine Textdatei `einrichtung.txt` anlegen, Inhalt: ein selbst gewählter Code mit mindestens 12 Zeichen. Per FTP oder Dateimanager in den
+   Ordner `briefkasten/daten` hochladen.
+5. `https://fragebogen.example.org/einrichten` öffnen, Code eingeben, **Einrichten** klicken. Die Seite zeigt **Adresse** und **Verbindungsschlüssel**.
+6. In Praxisherz: **Fragebogen → Einstellungen → Briefkasten** beide Angaben eintragen, **Speichern und prüfen**.
+
+Die Datei `einrichtung.txt` wird danach von selbst gelöscht. Neuer Schlüssel: Datei erneut hochladen und `/einrichten` erneut öffnen; danach den neuen Schlüssel
+in Praxisherz eintragen. Zeigt der Webspace bei `/einrichten` „nicht gefunden“, wertet er die `.htaccess` nicht aus: `/index.php/einrichten` verwenden und als
+Adresse `https://fragebogen.example.org/index.php` eintragen.
+
+## Tablet und Bewertung
+
+Ab 0.1.0-beta.4 liefert der Briefkasten zwei weitere Seiten, eingerichtet wird beides im Modul Fragebogen:
+
+- `/t/<Kennung>` – Seite für ein Tablet im Wartezimmer (Koppeln per QR-Code aus Fragebogen → Einstellungen → Tablets).
+- `/b` – anonyme Praxisbewertung (Link, QR-Code und Aushang unter Fragebogen → Bewertung).
+
+Auch hier kennt der Briefkasten keine Namen und keine Geburtsdaten; Bewertungen liegen nur verschlüsselt und nur mit dem Tag hier, bis der Praxisserver sie abholt.
+
+## Aktualisieren
+
+Wie beim Lizenzserver: in Plesk unter „Git“ **Pull** und **Deploy** (Zweig `beta` bzw. später `main`). Die Fassung steht unten auf der Startseite der Subdomain.
+Der Ordner `briefkasten/daten` (Einstellungen und Datenbank) ist nicht im Repository und muss eine Bereitstellung überstehen.
+
+## Tests
+
+```bash
+php briefkasten/tests/briefkasten.php
+php modules/fragebogen/tests/fragebogen.php
+```

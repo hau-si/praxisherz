@@ -8,10 +8,6 @@
     var el = document.getElementById(id);
     if (el && el.tagName === 'DETAILS') { el.open = true; el.scrollIntoView(); }
   }
-  document.addEventListener('click', function (e) {
-    var b = e.target && e.target.closest ? e.target.closest('[data-bestaetigen]') : null;
-    if (b && !window.confirm(b.getAttribute('data-bestaetigen'))) e.preventDefault();
-  });
   // Weitere Patientendaten (aus T2med oder der Kasse) in die Felder eintragen; das Aufklappfeld öffnet sich, sobald etwas drinsteht.
   function kontaktFuellen(d) {
     var geb = String(d.geburtsdatum || '');
@@ -118,9 +114,9 @@
       .then(function (a) {
         zk.removeAttribute('aria-busy');
         if (a.ok && /^\/[a-z0-9-]{1,31}\/#uebergabe=[0-9a-f]{32}$/.test(a.j.url || '')) { location.href = a.j.url; return; }
-        window.alert(a.j.error || 'Die Übergabe an die Kasse ist nicht möglich.');
+        window.Praxisherz.meldung(a.j.error || 'Die Übergabe an die Kasse ist nicht möglich.', false, zk);
       })
-      .catch(function () { zk.removeAttribute('aria-busy'); window.alert('Keine Verbindung zum Server.'); });
+      .catch(function () { zk.removeAttribute('aria-busy'); window.Praxisherz.meldung('Keine Verbindung zum Server.', false, zk); });
   });
   // Platzhalter-Knöpfe in den Vorlagen: {{name}} an der Cursorstelle des Textfelds einfügen.
   document.addEventListener('click', function (e) {

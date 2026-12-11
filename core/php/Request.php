@@ -14,6 +14,9 @@ final class Request {
         public readonly array $headers = [],
         public readonly string $remote = '',
         public readonly string $body = '',             // nur für JSON-Schnittstellen (/agent/…, /arbeitsplatz/akte), höchstens 64 KB
+        // Zertifikat, das ein Agent am Zertifikats-Port vorgelegt hat (nginx $ssl_client_escaped_cert, URL-kodiertes PEM).
+        // null = Anfrage kam nicht über diesen Port; '' = dort ohne Zertifikat. Ein Browser kann den Wert nicht setzen (kein HTTP_-Kopf).
+        public readonly ?string $agentZert = null,
     ) {}
 
     public static function fromGlobals(): self {
@@ -23,7 +26,8 @@ final class Request {
         $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
         $body = $method === 'POST' && (str_starts_with($path, '/agent/') || $path === '/arbeitsplatz/akte') ? (string)file_get_contents('php://input', false, null, 0, 65536) : '';
         return new self($method, $path === '' ? '/' : $path,
-            self::strings($_GET), self::strings($_POST), self::strings($_COOKIE), $headers, (string)($_SERVER['REMOTE_ADDR'] ?? ''), $body);
+            self::strings($_GET), self::strings($_POST), self::strings($_COOKIE), $headers, (string)($_SERVER['REMOTE_ADDR'] ?? ''), $body,
+            isset($_SERVER['KIENZLE_AGENT_ZERT']) && is_string($_SERVER['KIENZLE_AGENT_ZERT']) ? $_SERVER['KIENZLE_AGENT_ZERT'] : null);
     }
 
     /** Nur Texte und Listen von Texten übernehmen (keine verschachtelten Felder). */

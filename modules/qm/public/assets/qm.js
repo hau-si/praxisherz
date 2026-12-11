@@ -1,36 +1,193 @@
-// Qualitätsmanagement: Editor, Bilder, Import, Sofortsuche, Rückfragen. Ohne fremde Bibliotheken (CSP: nur eigene Skripte).
+// Qualitätsmanagement: Handbuch-Baum (Ziehen, Menüs, Verschieben), Editor, Bilder, Import, Sofortsuche. Ohne fremde Bibliotheken (CSP: nur eigene Skripte).
 (() => {
   'use strict';
   const meta = (n) => (document.querySelector('meta[name="' + n + '"]') || {}).content || '';
   const csrf = meta('kienzle-csrf');
   const basis = meta('qm-basis') || '/qm';
 
-  // Rückfragen vor heiklen Knöpfen
+  // Rückfragen vor heiklen Knöpfen stellt core.js (data-frage, data-loeschen).
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-frage]');
-    if (b && !window.confirm(b.dataset.frage)) e.preventDefault();
     if (e.target.closest('[data-drucken]')) window.print();
   });
 
-  // Sofortsuche in der Liste (Namensschnipsel im Titel und in den Tags)
-  document.querySelectorAll('input[data-live]').forEach((feld) => {
-    const tabelle = document.querySelector(feld.dataset.live);
-    if (!tabelle) return;
-    const leer = tabelle.parentElement.querySelector('.qm-leer');
-    const filtern = () => {
-      const q = feld.value.trim().toLowerCase();
-      let sichtbar = 0;
-      tabelle.querySelectorAll('tbody tr').forEach((tr) => {
-        const an = q === '' || (tr.dataset.suche || '').includes(q);
-        tr.hidden = !an;
-        if (an) sichtbar++;
+  // ---- Handbuch: Baum mit Ordnern und Dokumenten ----
+  const baum = document.querySelector('.qm-b');
+  const liste = document.getElementById('qm-liste');
+  const lager = (art, name, wert) => { try { if (wert === undefined) return window[art].getItem(name); if (wert === null) window[art].removeItem(name); else window[art].setItem(name, wert); } catch (_) { /* gesperrt */ } return null; };
+  /** Welche Ordner auf- oder zugeklappt sind, merkt sich der Browser ({id: true|false}). */
+  const klappLesen = () => { try { return JSON.parse(lager('localStorage', 'qm-baum') || '{}') || {}; } catch (_) { return {}; } };
+  const klappMerken = (id, auf) => { const k = klappLesen(); k[id] = auf; lager('localStorage', 'qm-baum', JSON.stringify(k)); };
+  if (baum && liste) {
+    const gefiltert = baum.dataset.gefiltert === '1';
+    if (baum.dataset.auf) klappMerken(baum.dataset.auf, true);
+    const klapp = klappLesen();
+    if (!gefiltert) {
+      liste.querySelectorAll('li.qm-o').forEach((li) => {
+        const d = li.querySelector(':scope > details');
+        const w = klapp[li.dataset.ordner];
+        // Der Weg zum gewählten Dokument bleibt offen, auch wenn der Ordner zuletzt zugeklappt war.
+        if (w === true || (w === false && !li.querySelector('li.qm-d.gewaehlt'))) d.open = w;
       });
-      if (leer) leer.hidden = sichtbar > 0 || tabelle.querySelectorAll('tbody tr').length === 0;
+    }
+    let stumm = false;
+    liste.addEventListener('toggle', (e) => {
+      const li = e.target.parentElement;
+      if (!stumm && !gefiltert && li && li.matches('li.qm-o') && e.target.parentElement.parentElement.closest('#qm-liste')) klappMerken(li.dataset.ordner, e.target.open);
+    }, true);
+
+    // Sofortsuche (Namensschnipsel im Titel und in den Tags): Ordner ohne Treffer verschwinden, die anderen klappen auf.
+    const feld = document.querySelector('input[data-live]');
+    if (feld) {
+      const leer = baum.querySelector('.qm-leer');
+      let vorher = null;
+      const filtern = () => {
+        const q = feld.value.trim().toLowerCase();
+        const ordner = [...liste.querySelectorAll('li.qm-o')];
+        stumm = true;
+        if (q !== '' && vorher === null) vorher = ordner.map((li) => li.querySelector(':scope > details').open);
+        let sichtbar = 0;
+        liste.querySelectorAll('li.qm-d').forEach((li) => { const an = q === '' || (li.dataset.suche || '').includes(q); li.hidden = !an; if (an) sichtbar++; });
+        ordner.forEach((li, i) => {
+          const d = li.querySelector(':scope > details');
+          if (q === '') { li.hidden = false; if (vorher) d.open = vorher[i]; return; }
+          li.hidden = !li.querySelector('li.qm-d:not([hidden])');
+          d.open = true;
+        });
+        if (q === '') vorher = null;
+        if (leer) leer.hidden = sichtbar > 0 || liste.querySelectorAll('li.qm-d').length === 0;
+        setTimeout(() => { stumm = false; }, 0);
+      };
+      // Volltextsuche bleibt beim Server; ohne Häkchen filtert die Seite sofort.
+      const text = feld.form && feld.form.querySelector('input[name="text"]');
+      feld.addEventListener('input', () => { if (!text || !text.checked) filtern(); });
+    }
+
+    // Menüs („+“ und „…“): nur eines offen, Klick daneben oder Esc schließt.
+    const menues = () => baum.querySelectorAll('details.qm-menue[open]');
+    baum.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('details.qm-menue') && e.target.open) menues().forEach((m) => { if (m !== e.target) m.open = false; }); }, true);
+    document.addEventListener('click', (e) => { menues().forEach((m) => { if (!m.contains(e.target)) m.open = false; }); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menues().forEach((m) => { m.open = false; }); });
+  }
+
+  // Verschieben: Ziehen im Baum oder „Verschieben nach …“; danach Meldung mit „Rückgängig“.
+  const toast = (text, zurueck) => {
+    const alt = document.querySelector('.qm-toast'); if (alt) alt.remove();
+    const t = document.createElement('div');
+    t.className = 'qm-toast'; t.setAttribute('role', 'status');
+    const s = document.createElement('span'); s.textContent = text; t.appendChild(s);
+    if (zurueck && zurueck.length) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Rückgängig';
+      b.addEventListener('click', () => { b.disabled = true; bewegen(zurueck, true); });
+      t.appendChild(b);
+    }
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), zurueck && zurueck.length ? 20000 : 6000);
+  };
+  async function bewegen(posten, zurueckholen) {
+    try {
+      const r = await fetch(basis + '/verschieben', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf }, body: JSON.stringify({ posten }) });
+      const d = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Verschieben nicht möglich.');
+      posten.forEach((p) => { if (p.ziel > 0) klappMerken(p.ziel, true); });
+      lager('sessionStorage', 'qm-verschoben', JSON.stringify({ text: zurueckholen ? 'Rückgängig gemacht.' : d.text, zurueck: zurueckholen ? [] : d.zurueck, y: window.scrollY }));
+      // Ohne die alten Meldungen der Adresse neu laden; der Baum kommt frisch vom Server (Zähler, Reihenfolge).
+      const u = new URL(location.href); ['ok', 'fehler', 's', 'auf'].forEach((k) => u.searchParams.delete(k));
+      location.replace(u.pathname + u.search);
+    } catch (err) {
+      window.Praxisherz.meldung(err.message, false, baum || document.querySelector('main'));
+    }
+  }
+  const verschoben = lager('sessionStorage', 'qm-verschoben');
+  if (verschoben) {
+    lager('sessionStorage', 'qm-verschoben', null);
+    try { const v = JSON.parse(verschoben); if (baum) { window.scrollTo(0, v.y || 0); toast(v.text, v.zurueck); } } catch (_) { /* nichts */ }
+  }
+
+  if (baum && baum.dataset.ziehen === '1') {
+    let zieh = null;       // {art, id, el, eltern}
+    let ziel = null;
+    let warte = null;
+    const elternVon = (el) => { const o = el.parentElement.closest('li.qm-o'); return o ? Number(o.dataset.ordner) : 0; };
+    const zielVon = (el) => { const o = el.closest && el.closest('li.qm-o'); return o ? { id: Number(o.dataset.ordner), el: o } : { id: 0, el: baum }; };
+    const erlaubt = (z) => zieh && z.id !== zieh.eltern && !(zieh.art === 'ordner' && (z.el === zieh.el || zieh.el.contains(z.el)));
+    const zielSetzen = (z) => {
+      if (ziel && (!z || ziel.el !== z.el)) { ziel.el.classList.remove('qm-ziel'); clearTimeout(warte); }
+      if (z && (!ziel || ziel.el !== z.el)) {
+        z.el.classList.add('qm-ziel');
+        // Zugeklappte Ordner öffnen sich, wenn man kurz darüber hält.
+        const d = z.el.querySelector(':scope > details');
+        if (d && !d.open) warte = setTimeout(() => { d.open = true; }, 700);
+      }
+      ziel = z;
     };
-    // Volltextsuche bleibt beim Server; ohne Häkchen filtert die Seite sofort.
-    const text = feld.form && feld.form.querySelector('input[name="text"]');
-    feld.addEventListener('input', () => { if (!text || !text.checked) filtern(); });
-  });
+    baum.addEventListener('dragstart', (e) => {
+      const el = e.target.closest && e.target.closest('li.qm-d, li.qm-o');
+      if (!el || !baum.contains(el) || (el.matches('li.qm-o') && !e.target.closest('summary')) || e.target.closest('.qm-werk')) return;
+      zieh = { art: el.matches('li.qm-d') ? 'dok' : 'ordner', id: Number(el.dataset.dok || el.dataset.ordner), el, eltern: elternVon(el) };
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', (el.querySelector('.qm-titel span, .qm-oname') || el).textContent);
+      setTimeout(() => el.classList.add('qm-zieht'), 0);
+    });
+    baum.addEventListener('dragover', (e) => {
+      if (!zieh) return;
+      const z = zielVon(e.target);
+      if (!erlaubt(z)) { zielSetzen(null); return; }
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      zielSetzen(z);
+    });
+    baum.addEventListener('dragleave', (e) => { if (!baum.contains(e.relatedTarget)) zielSetzen(null); });
+    baum.addEventListener('drop', (e) => {
+      if (!zieh) return;
+      const z = zielVon(e.target);
+      if (!erlaubt(z)) return;
+      e.preventDefault();
+      const p = [{ art: zieh.art, id: zieh.id, ziel: z.id }];
+      zielSetzen(null);
+      bewegen(p, false);
+    });
+    baum.addEventListener('dragend', () => { if (zieh) zieh.el.classList.remove('qm-zieht'); zielSetzen(null); zieh = null; });
+  }
+
+  // „Verschieben nach …“: Ordner aus einer Liste mit Suche wählen (Handy, Tablet, Tastatur).
+  const dialog = document.getElementById('qm-ziel');
+  if (dialog && dialog.showModal) {
+    let was = null;
+    const suche = document.getElementById('qm-ziel-suche');
+    const keiner = document.getElementById('qm-ziel-leer');
+    const knoepfe = [...dialog.querySelectorAll('button[data-ziel]')];
+    const filtern = () => {
+      const q = suche.value.trim().toLowerCase();
+      let n = 0;
+      knoepfe.forEach((b) => { const an = !b.dataset.aus && (q === '' || (b.dataset.suche || '').includes(q)); b.parentElement.hidden = !an; if (an) n++; });
+      keiner.hidden = n > 0;
+    };
+    document.querySelectorAll('[data-ziel-wahl]').forEach((k) => {
+      k.hidden = false;
+      k.addEventListener('click', () => {
+        const [art, id] = k.dataset.zielWahl.split(':');
+        was = { art, id: Number(id) };
+        // Ein Ordner kann nicht in sich selbst oder einen seiner Unterordner.
+        const li = art === 'ordner' ? document.getElementById('o' + id) : null;
+        const tabu = li ? [li, ...li.querySelectorAll('li.qm-o')].map((o) => o.dataset.ordner) : [];
+        knoepfe.forEach((b) => { if (tabu.includes(b.dataset.ziel)) b.dataset.aus = '1'; else delete b.dataset.aus; });
+        document.getElementById('qm-ziel-was').textContent = (art === 'ordner' ? 'Ordner „' : '„') + (k.dataset.name || '') + '“';
+        suche.value = '';
+        filtern();
+        const m = k.closest('details.qm-menue'); if (m) m.open = false;
+        dialog.showModal();
+        suche.focus();
+      });
+    });
+    suche.addEventListener('input', filtern);
+    dialog.addEventListener('click', (e) => {
+      if (e.target.closest('[data-zu]') || e.target === dialog) { dialog.close(); return; }
+      const b = e.target.closest('button[data-ziel]');
+      if (!b || !was) return;
+      dialog.close();
+      bewegen([{ art: was.art, id: was.id, ziel: Number(b.dataset.ziel) }], false);
+    });
+  }
 
   // Vorlegen: Gruppe wählen = alle Personen der Gruppe wählen
   document.querySelectorAll('form.qm-vorlegen').forEach((f) => {
@@ -42,7 +199,7 @@
       });
     });
     f.addEventListener('submit', (e) => {
-      if (!f.querySelector('input[name="personen[]"]:checked, input[name="gruppen[]"]:checked')) { e.preventDefault(); window.alert('Bitte mindestens eine Person oder Gruppe wählen.'); }
+      if (!f.querySelector('input[name="personen[]"]:checked, input[name="gruppen[]"]:checked')) { e.preventDefault(); window.Praxisherz.meldung('Bitte mindestens eine Person oder Gruppe wählen.', false, f); }
     });
   });
 
@@ -72,8 +229,10 @@
     const feld = document.getElementById('qm-inhalt');
     const status = document.getElementById('qm-status');
     const bildwahl = document.getElementById('qm-bilddatei');
-    let geaendert = false;
+    // Nach „inzwischen von jemand anderem geändert“ zeigt der Server die eigene, noch nicht gespeicherte Eingabe: beim Verlassen warnen.
+    let geaendert = form.hasAttribute('data-ungespeichert');
     let bereich = null;
+    if (geaendert) status.textContent = 'Nicht gespeichert';
     try { document.execCommand('defaultParagraphSeparator', false, 'p'); document.execCommand('styleWithCSS', false, false); } catch (_) { /* ältere Browser */ }
     if (editor.innerHTML.trim() === '') editor.innerHTML = '<p><br></p>';
     const merken = () => { const s = window.getSelection(); if (s.rangeCount && editor.contains(s.anchorNode)) bereich = s.getRangeAt(0).cloneRange(); };
@@ -133,8 +292,23 @@
       } else if (c === 'bild') {
         merken(); bildwahl.click();
       } else if (c === 'link') {
-        const url = window.prompt('Adresse (https://…)', 'https://');
-        if (url && /^(https?:\/\/|mailto:)/i.test(url)) document.execCommand('createLink', false, url);
+        // Adresse in einem kleinen Feld neben dem Knopf abfragen (kein Browser-Fenster); die Auswahl im Text vorher merken.
+        const sel = window.getSelection(); const bereich = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+        const alt = b.parentElement.querySelector('.qm-linkfeld'); if (alt) { alt.remove(); return; }
+        const feld = document.createElement('input');
+        feld.type = 'url'; feld.className = 'qm-linkfeld'; feld.value = 'https://'; feld.placeholder = 'https://…'; feld.setAttribute('aria-label', 'Adresse des Links, mit Eingabetaste übernehmen');
+        b.after(feld); feld.focus(); feld.setSelectionRange(feld.value.length, feld.value.length);
+        feld.addEventListener('keydown', (x) => {
+          if (x.key === 'Escape') { feld.remove(); return; }
+          if (x.key !== 'Enter') return;
+          x.preventDefault();
+          const url = feld.value.trim(); feld.remove();
+          if (!/^(https?:\/\/|mailto:)/i.test(url)) { status.textContent = 'Die Adresse muss mit https:// beginnen.'; return; }
+          if (bereich) { sel.removeAllRanges(); sel.addRange(bereich); }
+          document.execCommand('createLink', false, url); geaendert = true;
+        });
+        feld.addEventListener('blur', () => setTimeout(() => feld.remove(), 150));
+        return;
       } else if (c === 'formatBlock') {
         document.execCommand('formatBlock', false, b.dataset.wert);
       } else {

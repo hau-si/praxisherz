@@ -1,0 +1,226 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "GAD-7",
+            "kurz": "Ängstlichkeit, 7 Fragen (0–21)",
+            "hinweis": "Die Fragen stehen hier nur als Stichworte. Dem Patienten bitte den Originalfragebogen vorlegen oder den vollen Wortlaut hier eintragen (Zeitraum: die letzten 2 Wochen).\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Spitzer RL, Kroenke K, Williams JBW, Löwe B, Arch Intern Med 2006;166:1092–1097",
+            "verfasser": "",
+            "kategorien": [
+                "Psyche"
+            ],
+            "felder": [
+                {
+                    "id": "f1",
+                    "typ": "auswahl",
+                    "frage": "1. Nervosität, Ängstlichkeit oder Anspannung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f2",
+                    "typ": "auswahl",
+                    "frage": "2. Sorgen nicht stoppen oder kontrollieren können",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f3",
+                    "typ": "auswahl",
+                    "frage": "3. Übermäßige Sorgen über verschiedene Dinge",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f4",
+                    "typ": "auswahl",
+                    "frage": "4. Schwierigkeiten, sich zu entspannen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f5",
+                    "typ": "auswahl",
+                    "frage": "5. Rastlosigkeit, Stillsitzen fällt schwer",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f6",
+                    "typ": "auswahl",
+                    "frage": "6. Schnelle Verärgerung oder Gereiztheit",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f7",
+                    "typ": "auswahl",
+                    "frage": "7. Angst, als könnte etwas Schlimmes passieren",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "überhaupt nicht",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "an einzelnen Tagen",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "an mehr als der Hälfte der Tage",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "beinahe jeden Tag",
+                            "punkte": 3
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "GAD-7",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "minimal",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 5,
+                            "text": "mild",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 10,
+                            "text": "mittelgradig",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 15,
+                            "text": "schwer",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "GAD-7 vom {{datum}}: {{ergebnis}} ({{stufe}})"
+        }
+    ]
+}

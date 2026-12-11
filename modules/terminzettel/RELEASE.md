@@ -1,5 +1,57 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.41
+
+- Fehlerbehebung (gemeldet vom Nutzer 11.12.2026): Zwischen Anfangs- und Enddatum der nächsten Urlaube druckte der Bondrucker „?“ statt des Strichs. Die Codepage
+  des Druckers (cp858) kennt den langen Strich „–“ nicht. Typografische Zeichen, die die Codepage nicht kennt (Striche, deutsche Anführungszeichen, „…“, schmale Leerzeichen),
+  druckt der Bon jetzt in ihrer einfachen Form (`EINFACH` in `lib/terminzettel.py`). Test `tests/test_urlaub.py`. Nicht mit dem echten Drucker geprüft.
+
+## 1.3.0-beta.40
+
+- **Nächste Urlaube mit Vertretung** (Wunsch des Nutzers 09.12.2026): Einstellungen → „Nächste Urlaube“ (Vorgabe aus). Ganz unten auf dem Bon, nach dem Endtext, stehen die Schließungen
+  (Urlaub, Fortbildung, Geschlossen) der nächsten 1, 2, 3, 6 Monate oder des nächsten Jahres mit den Vertretungspraxen aus Praxis → Öffnungszeiten (höchstens sechs; Feiertage,
+  Sonderöffnungen und stundenweise Schließungen nicht). Überschrift und Schriftgröße einstellbar. Neue Verbindung `zeiten` (nicht Pflicht). Vorschau mit erfundenem Beispiel.
+  Tests `tests/test_urlaub.py`, `tests/seite.php`. Nicht auf der VM, nicht mit dem echten Drucker geprüft.
+
+## 1.3.0-beta.39
+
+- Herkunftsvermerk zu einem Projekt ohne Lizenz aus dem Kopf der `module.toml` entfernt (Wunsch des Nutzers 08.12.2026). Nicht auf der VM geprüft.
+
+## 1.3.0-beta.38
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg an die heutige Seitenleiste angepasst (Einrichtung → Module). Keine Änderung am Programm.
+
+## 1.3.0-beta.37
+
+- **Eigener Code statt Übernahme:** Der Code aus t2med-terminzettel 1.3.1 von Dr. Thomas Kienzle (dort ohne Lizenz veröffentlicht) ist vollständig neu geschrieben:
+  `lib/terminzettel.py` neu gegliedert, `lib/kalender_qr.py` statt `calendar_qr.py`, `lib/bonbild.py` statt `escpos.py`, `lib/config.toml` neu gefasst, Tests neu
+  (`test_auswertung`, `test_einlesen`, `test_kalender`, `test_bon_qr`, `test_druckdienst`, `hilfen.py`). 693 Vergleichsfälle (Auswertung des Terminblatts, Druckdaten für
+  viele Layouts, Kalendereinträge, QR-Bilder) liefern Byte für Byte dasselbe wie vorher. Geändert: Wortlaut einiger Fehlermeldungen, Ausgabe von `--version`.
+  Gleiche Zeilen mit dem Original: vorher bis 100 % je Datei, jetzt höchstens 6 % (allgemeine Zeilen).
+- **Lizenzdatei im Modul:** `LICENSE` (Nutzungslizenz von Praxisherz) liegt jetzt auch im Modularchiv.
+- Mit Tests geprüft (auch echte Texterkennung); **nicht auf der VM, nicht mit echtem Bondrucker.**
+
+## 1.3.0-beta.36
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Hinweis bei Druckfehler); Bild neu erzeugt. Keine Änderung am Programm.
+
+## 1.3.0-beta.35
+
+- **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 1.3.0-beta.34
+
+- Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 1.3.0-beta.33
+
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 1.3.0-beta.32
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM.
+
 ## 1.3.0-beta.31
 
 - Neues README des Moduls (`README.md`): was es kann, was man braucht, Einrichten, Rechte, mit Bildern. Bilder neu erzeugt. Keine Änderung am Programm.

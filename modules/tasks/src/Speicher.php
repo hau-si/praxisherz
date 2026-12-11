@@ -7,7 +7,11 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 3;
+    public const VERSION = 10;
+
+    /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
+    public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
+    public const LAGERORTE = ['Notfallkoffer', 'Medikamentenvorrat'];
 
     /** Arbeitsplätze und Funktionen beim ersten Start (frei änderbar). */
     public const PLAETZE = ['Empfang', 'Labor', 'Telefon', 'Eingriffsraum'];
@@ -115,6 +119,83 @@ final class Speicher {
                 login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL, erledigt INTEGER NOT NULL DEFAULT 0, erledigt_name TEXT NOT NULL DEFAULT \'\')');
             $pdo->exec('CREATE TABLE dokumente (id INTEGER PRIMARY KEY AUTOINCREMENT, geraet INTEGER NOT NULL REFERENCES geraete(id) ON DELETE CASCADE, titel TEXT NOT NULL,
                 datei TEXT NOT NULL, groesse INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        }
+        if ($v < 4) {
+            // Fälligkeit im Zeitraum (Monat/Tag bzw. Wochentag, 0 = letzter) und Vorlauf in Tagen (0 = ab Beginn des Zeitraums), Wunsch des Nutzers 01.12.2026.
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN f_monat INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN f_tag INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE aufgaben ADD COLUMN vorlauf INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 5) {
+            // Bestellliste (Wahl des Nutzers 01.12.2026: Kacheln zum Melden, Bestellliste je Lieferant). mengen = Standardmengen „1, 2, 5“;
+            // bestellungen: je Artikel höchstens eine offene Zeile (bestellt = 0), Bestelltes bleibt für den Verlauf.
+            $pdo->exec('CREATE TABLE lieferanten (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kundennr TEXT NOT NULL DEFAULT \'\', email TEXT NOT NULL DEFAULT \'\',
+                telefon TEXT NOT NULL DEFAULT \'\', notiz TEXT NOT NULL DEFAULT \'\', aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE artikel (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, lieferant INTEGER NOT NULL REFERENCES lieferanten(id), artnr TEXT NOT NULL DEFAULT \'\',
+                einheit TEXT NOT NULL DEFAULT \'Stück\', mehrzahl TEXT NOT NULL DEFAULT \'\', mengen TEXT NOT NULL DEFAULT \'1\', notiz TEXT NOT NULL DEFAULT \'\', aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE bestellungen (id INTEGER PRIMARY KEY AUTOINCREMENT, artikel INTEGER NOT NULL REFERENCES artikel(id) ON DELETE CASCADE, menge INTEGER NOT NULL,
+                login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL, bestellt INTEGER NOT NULL DEFAULT 0, bestellt_name TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE UNIQUE INDEX bestellungen_offen ON bestellungen (artikel) WHERE bestellt = 0');
+        }
+        if ($v < 6) {
+            // Gruppen und Kennzeichen SSB (Sprechstundenbedarf) der Bestellartikel; Vorrat mit Ablaufdatum je Lagerort (Notfallkoffer, Medikamentenvorrat …),
+            // Wahl des Nutzers 02.12.2026: Entwurf A (Liste nach Ablaufdatum). vorlauf = Monate vor Ablauf (0 = Standard aus den Einstellungen);
+            // artikel = verknüpfter Bestellartikel (0 = keiner); nachbestellt = Zeit des Nachbestellens; auto = die Automatik hat diesen Ablauf schon gemeldet.
+            $pdo->exec('ALTER TABLE artikel ADD COLUMN gruppe INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE artikel ADD COLUMN ssb INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('CREATE TABLE artikelgruppen (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE lagerorte (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE vorrat (id INTEGER PRIMARY KEY AUTOINCREMENT, ort INTEGER NOT NULL REFERENCES lagerorte(id), name TEXT NOT NULL, fach TEXT NOT NULL DEFAULT \'\',
+                art TEXT NOT NULL DEFAULT \'\', ssb INTEGER NOT NULL DEFAULT 0, menge TEXT NOT NULL DEFAULT \'\', charge TEXT NOT NULL DEFAULT \'\', ablauf TEXT NOT NULL DEFAULT \'\',
+                vorlauf INTEGER NOT NULL DEFAULT 0, artikel INTEGER NOT NULL DEFAULT 0, notiz TEXT NOT NULL DEFAULT \'\', nachbestellt INTEGER NOT NULL DEFAULT 0,
+                nachbestellt_name TEXT NOT NULL DEFAULT \'\', auto INTEGER NOT NULL DEFAULT 0, aktiv INTEGER NOT NULL DEFAULT 1)');
+            $st = $pdo->prepare('INSERT INTO artikelgruppen (name, pos) VALUES (?, ?)');
+            foreach (self::ARTIKELGRUPPEN as $i => $n) $st->execute([$n, $i]);
+            $st = $pdo->prepare('INSERT INTO lagerorte (name, pos) VALUES (?, ?)');
+            foreach (self::LAGERORTE as $i => $n) $st->execute([$n, $i]);
+        }
+        if ($v < 7) {
+            // Scannen (Wunsch des Nutzers 02.12.2026): code = Kennung der Packung („pzn:…“, „gtin:…“, „code:…“) am Vorrat und am Bestellartikel;
+            // vorrat_codes merkt je Kennung, was beim ersten Scannen von Hand eingetragen wurde (Name und Packungsgröße stehen nicht im Code).
+            $pdo->exec('ALTER TABLE artikel ADD COLUMN code TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE vorrat ADD COLUMN code TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('CREATE TABLE vorrat_codes (code TEXT PRIMARY KEY, name TEXT NOT NULL, art TEXT NOT NULL DEFAULT \'\', ssb INTEGER NOT NULL DEFAULT 0, menge TEXT NOT NULL DEFAULT \'\',
+                vorlauf INTEGER NOT NULL DEFAULT 0, artikel INTEGER NOT NULL DEFAULT 0, fach TEXT NOT NULL DEFAULT \'\')');
+        }
+        if ($v < 8) {
+            // Farbe je Arbeitsplatz (Wunsch des Nutzers 05.12.2026): 1–20 = Farben der Basis, 0 = keine gewählt; der Dienstplan (Personal) zeigt sie.
+            $pdo->exec('ALTER TABLE plaetze ADD COLUMN farbe INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 9 && $v >= 1) {
+            // „Alle n Tage“: Der Schlüssel eines Hakens war die laufende Nummer seit dem Beginn („T3“). Nach einer Änderung von Beginn oder Abstand
+            // galten alte Haken für neue Durchgänge. Jetzt ist der Schlüssel der erste Tag des Durchgangs („T2026-12-01“). Umgestellt wird nur,
+            // was zum heutigen Beginn und Abstand passt (abgehakt im Durchgang oder höchstens n − 1 Tage davor = Vorlauf); alles andere
+            // stammt aus einer früheren Zählung und bleibt mit dem alten Schlüssel im Verlauf, zählt aber für keinen Durchgang mehr.
+            $um = $pdo->prepare('UPDATE OR IGNORE erledigt SET periode = ? WHERE aufgabe = ? AND periode = ?');
+            foreach ($pdo->query("SELECT e.aufgabe, e.periode, e.zeit, a.n, a.start FROM erledigt e JOIN aufgaben a ON a.id = e.aufgabe WHERE a.intervall = 'tage' AND e.periode GLOB 'T[0-9]*'")->fetchAll() as $e) {
+                $nr = substr((string)$e['periode'], 1);
+                $start = \DateTimeImmutable::createFromFormat('!Y-m-d', (string)$e['start']);
+                $n = max(2, (int)$e['n']);
+                if (!$start || !ctype_digit($nr) || strlen($nr) > 6) continue;
+                $von = $start->modify('+' . ((int)$nr * $n) . ' days');
+                $tag = date('Y-m-d', (int)$e['zeit']);
+                if ($tag < $von->modify('-' . ($n - 1) . ' days')->format('Y-m-d') || $tag > $von->modify('+' . ($n - 1) . ' days')->format('Y-m-d')) continue;
+                $um->execute(['T' . $von->format('Y-m-d'), (int)$e['aufgabe'], (string)$e['periode']]);
+            }
+        }
+        if ($v < 10) {
+            // Abläufe (Wunsch des Nutzers 11.12.2026): Schritte nacheinander, je Durchgang einmal; Werte je Durchgang und Schritt.
+            // faellig: '' | tage:N | datum:MM-TT:J; quellen: Kennungen früherer Zahl-Schritte; vorschlaege: „0;+5 %;+10 %“.
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ablaeufe (id INTEGER PRIMARY KEY AUTOINCREMENT, titel TEXT NOT NULL, hinweis TEXT NOT NULL DEFAULT \'\', art TEXT NOT NULL, ziel INTEGER NOT NULL DEFAULT 0,
+                intervall TEXT NOT NULL, start TEXT NOT NULL, aktiv INTEGER NOT NULL DEFAULT 1, muster TEXT NOT NULL DEFAULT \'\', pos INTEGER NOT NULL DEFAULT 0, erstellt INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ablauf_schritte (id INTEGER PRIMARY KEY AUTOINCREMENT, ablauf INTEGER NOT NULL REFERENCES ablaeufe(id) ON DELETE CASCADE, pos INTEGER NOT NULL DEFAULT 0,
+                titel TEXT NOT NULL, hinweis TEXT NOT NULL DEFAULT \'\', art TEXT NOT NULL, einheit TEXT NOT NULL DEFAULT \'\', quellen TEXT NOT NULL DEFAULT \'\', zusammen INTEGER NOT NULL DEFAULT 0,
+                vorschlaege TEXT NOT NULL DEFAULT \'\', runden INTEGER NOT NULL DEFAULT 0, link TEXT NOT NULL DEFAULT \'\', faellig TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ablauf_laeufe (id INTEGER PRIMARY KEY AUTOINCREMENT, ablauf INTEGER NOT NULL REFERENCES ablaeufe(id) ON DELETE CASCADE, schluessel TEXT NOT NULL,
+                begonnen INTEGER NOT NULL, fertig INTEGER NOT NULL DEFAULT 0, UNIQUE (ablauf, schluessel))');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ablauf_werte (lauf INTEGER NOT NULL REFERENCES ablauf_laeufe(id) ON DELETE CASCADE, schritt INTEGER NOT NULL REFERENCES ablauf_schritte(id) ON DELETE CASCADE,
+                wert REAL, text TEXT NOT NULL DEFAULT \'\', daten TEXT NOT NULL DEFAULT \'\', login TEXT NOT NULL, name TEXT NOT NULL, kuerzel TEXT NOT NULL, zeit INTEGER NOT NULL,
+                geaendert INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (lauf, schritt))');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

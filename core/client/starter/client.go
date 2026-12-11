@@ -24,10 +24,10 @@ import (
 
 // Config entspricht client.json. Contexts ordnet jedem URL-Schema die Adresse des Moduls zu (Pfad auf dem Server).
 type Config struct {
-	ServerURL   string            `json:"server_url"`
-	LauncherKey string            `json:"launcher_key"`
-	CertSHA256  string            `json:"certificate_sha256"`
-	Contexts    map[string]string `json:"kontexte"`
+	ServerAdresse     string            `json:"server_url"`
+	StarterSchluessel string            `json:"launcher_key"`
+	CertSHA256        string            `json:"certificate_sha256"`
+	Contexts          map[string]string `json:"kontexte"`
 	// ServerIPs: IPv4-Adressen des Servers. Kennt der PC den Servernamen nicht (kein Eintrag im Router oder in der hosts-Datei),
 	// verbinden Agent und Starter über diese Adressen; das Zertifikat wird weiter auf den Servernamen geprüft.
 	ServerIPs []string `json:"server_ips,omitempty"`
@@ -61,11 +61,11 @@ func loadConfig(file string) (*Config, error) {
 			return nil, fmt.Errorf("client.json: ungültiger Eintrag %q", s)
 		}
 	}
-	u, err := url.Parse(c.ServerURL)
+	u, err := url.Parse(c.ServerAdresse)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") {
 		return nil, errors.New("client.json: server_url muss eine https-Adresse ohne Pfad sein")
 	}
-	if !keyRe.MatchString(c.LauncherKey) {
+	if !keyRe.MatchString(c.StarterSchluessel) {
 		return nil, errors.New("client.json: launcher_key fehlt oder ist ungültig")
 	}
 	if c.CertSHA256 != "" {
@@ -149,24 +149,24 @@ var LookupHost = net.LookupHost
 // browserAdresse: Kennt der PC den Servernamen nicht, öffnet der Browser die Seite über die IP-Adresse des Servers (sie steht
 // im Zertifikat). Sonst bleibt die Adresse unverändert.
 func browserAdresse(link string, cfg *Config) string {
-	u, err := url.Parse(link)
-	if err != nil || len(cfg.ServerIPs) == 0 || net.ParseIP(u.Hostname()) != nil {
+	ziel, err := url.Parse(link)
+	if err != nil || len(cfg.ServerIPs) == 0 || net.ParseIP(ziel.Hostname()) != nil {
 		return link
 	}
-	if _, err := LookupHost(u.Hostname()); err == nil {
+	if _, err := LookupHost(ziel.Hostname()); err == nil {
 		return link
 	}
-	if u.Port() != "" {
-		u.Host = net.JoinHostPort(cfg.ServerIPs[0], u.Port())
+	if ziel.Port() != "" {
+		ziel.Host = net.JoinHostPort(cfg.ServerIPs[0], ziel.Port())
 	} else {
-		u.Host = cfg.ServerIPs[0]
+		ziel.Host = cfg.ServerIPs[0]
 	}
-	return u.String()
+	return ziel.String()
 }
 
 // pinnedClient prüft das Serverzertifikat über den Fingerabdruck (und Gültigkeit und Name), nicht über Zertifizierungsstellen.
 func pinnedClient(cfg *Config) *http.Client {
-	host := hostOnly(cfg.ServerURL)
+	host := hostOnly(cfg.ServerAdresse)
 	tr := &http.Transport{
 		TLSClientConfig: &tls.Config{
 			MinVersion:         tls.VersionTLS12,
@@ -192,7 +192,7 @@ func pinnedClient(cfg *Config) *http.Client {
 					}
 				}
 				now := time.Now()
-				if now.Before(cert.NotBefore) || now.After(cert.NotAfter) {
+				if now.Compare(cert.NotBefore) < 0 || now.Compare(cert.NotAfter) > 0 {
 					return errors.New("das Zertifikat des Servers ist abgelaufen oder noch nicht gültig")
 				}
 				if err := cert.VerifyHostname(host); err != nil {
@@ -258,35 +258,40 @@ func run(cfg *Config, raw string, client *http.Client) (string, error) {
 		body["extra"] = l.Extra
 	}
 	payload, _ := json.Marshal(body)
-	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(cfg.ServerURL, "/")+path, bytes.NewReader(payload))
+	adresse := strings.TrimRight(cfg.ServerAdresse, "/") + path
+	anfrageStart, err := http.NewRequest(http.MethodPost, adresse, bytes.NewReader(payload))
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+cfg.LauncherKey)
-	resp, err := client.Do(req)
+	// Der Starter-Schlüssel weist den PC aus; die Basis prüft ihn vor dem Modul (nginx /_starter-pruefen).
+	anfrageStart.Header = http.Header{
+		"Content-Type":  {"application/json"},
+		"Authorization": {"Bearer " + cfg.StarterSchluessel},
+	}
+	antwort, err := client.Do(anfrageStart)
 	if err != nil {
 		return "", fmt.Errorf("der Server ist nicht erreichbar: %w", err)
 	}
-	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
-	var out struct {
-		URL   string `json:"url"`
-		Error string `json:"error"`
+	defer antwort.Body.Close()
+	roh, _ := io.ReadAll(io.LimitReader(antwort.Body, 64<<10))
+	// Antwort des Moduls: {"url": …} bei Erfolg, sonst {"error": …}.
+	var ergebnis struct {
+		Link   string `json:"url"`
+		Fehler string `json:"error"`
 	}
-	_ = json.Unmarshal(data, &out)
-	if resp.StatusCode != http.StatusOK || out.URL == "" {
-		msg := out.Error
-		if msg == "" {
-			msg = fmt.Sprintf("Antwort %d", resp.StatusCode)
+	_ = json.Unmarshal(roh, &ergebnis)
+	if antwort.StatusCode != http.StatusOK || ergebnis.Link == "" {
+		grund := ergebnis.Fehler
+		if grund == "" {
+			grund = fmt.Sprintf("Antwort %d", antwort.StatusCode)
 		}
-		return "", fmt.Errorf("der Server lehnt den Start ab: %s", msg)
+		return "", fmt.Errorf("der Server lehnt den Start ab: %s", grund)
 	}
 	// Nur ein Link auf denselben Server wird geöffnet.
-	lu, err := url.Parse(out.URL)
-	su, _ := url.Parse(cfg.ServerURL)
-	if err != nil || lu.Scheme != "https" || lu.Host != su.Host {
+	link, err := url.Parse(ergebnis.Link)
+	server, _ := url.Parse(cfg.ServerAdresse)
+	if err != nil || link.Scheme != "https" || link.Host != server.Host {
 		return "", errors.New("der Server hat einen unerwarteten Link geschickt")
 	}
-	return out.URL, nil
+	return ergebnis.Link, nil
 }

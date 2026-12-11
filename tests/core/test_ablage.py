@@ -104,7 +104,7 @@ class Umgebung(unittest.TestCase):
                'KIENZLE_VERB_ETC': self.t / 'etc', 'KIENZLE_VERB_SCHLUESSEL': self.t / 'schluessel', 'KIENZLE_VERB_STATE': self.t / 'state-verb',
                'KIENZLE_VERB_REQUEST': self.t / 'anfragen/verbindungen.json', 'KIENZLE_VERB_MODULES': self.t / 'modules.json', 'KIENZLE_VERB_CHOWN': '0',
                'KIENZLE_VERB_UID': os.getuid(), 'KIENZLE_NACHRICHTEN_SPOOL': self.t / 'nachrichten', 'KIENZLE_NACHRICHTEN_KONFIG': self.t / 'etc/nachrichten.json',
-               'KIENZLE_NACHRICHTEN_STATE': self.t / 'state-nachrichten'}
+               'KIENZLE_NACHRICHTEN_STATE': self.t / 'state-nachrichten', 'KIENZLE_GOOGLE_SPOOL': self.t / 'google'}
         patcher = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -244,6 +244,84 @@ class Ablage(Umgebung):
         self.lauschen(ordner='nicht-vorhanden')
         self.assertEqual(self.ab.process()['fax/lauschen']['anzahl'], 0)          # fehlender Ordner ist kein Fehler
 
+    def holen(self, job, name='Bild-001.jpg', ziel='steuerbuero', ordner='Sono/4711/2026-01-02_Abdomen_S1', module='sono'):
+        d = self.t / 'spool' / module
+        for o in ('holen', 'geholt'):
+            (d / o).mkdir(parents=True, exist_ok=True)
+        (d / 'holen' / f'{job}.json').write_text(json.dumps({'ziel': ziel, 'ordner': ordner, 'name': name}))
+        return d
+
+    def test_lesezugriff_holen(self):
+        """Module holen einzelne Dateien vom NAS zurück; dort bleibt die Datei liegen. Jede Anfrage wird genau einmal versucht."""
+        for target, wurzel in ((self.SMB, 'nas/praxis/Kienzle/Ablage'), (self.SFTP, 'nas/sftp/kienzle')):
+            self.targets(target)
+            nas = self.t / wurzel / 'Sono/4711/2026-01-02_Abdomen_S1'
+            nas.mkdir(parents=True)
+            (nas / 'Bild-001.jpg').write_bytes(b'JPEG erfunden')
+            d = self.holen('anfrage-0001', ziel=target['id'])
+            self.holen('anfrage-0002', name='Bild-999.jpg', ziel=target['id'])
+            self.holen('anfrage-0003', ordner='../draussen', ziel=target['id'])
+            self.holen('anfrage-0004', ordner='Sono/{jahr}', ziel=target['id'])
+            self.holen('anfrage-0005', name='../../etc/passwd', ziel=target['id'])
+            self.holen('anfrage-0006', ziel='gibtsnicht')
+            self.assertEqual(self.ab.lauschen_nur(), {}, 'der schnelle Durchlauf erledigt es, ohne status.json anzufassen')
+            self.assertEqual((d / 'geholt/anfrage-0001.daten').read_bytes(), b'JPEG erfunden')
+            self.assertEqual(oct((d / 'geholt/anfrage-0001.daten').stat().st_mode & 0o777), '0o664')
+            self.assertTrue(json.loads((d / 'geholt/anfrage-0001.json').read_text())['ok'])
+            self.assertTrue((nas / 'Bild-001.jpg').is_file(), 'auf dem NAS bleibt die Datei')
+            for n in range(2, 7):
+                e = json.loads((d / f'geholt/anfrage-000{n}.json').read_text())
+                self.assertFalse(e['ok'], n)
+                self.assertTrue(e['meldung'], n)
+                self.assertFalse((d / f'geholt/anfrage-000{n}.daten').exists(), n)
+            self.assertEqual(list((d / 'holen').iterdir()), [], 'keine Wiederholung')
+            self.assertFalse((self.t / 'state-ablage/status.json').exists())
+            # Auch der stündliche Durchlauf holt; nicht abgeholte Dateien verschwinden nach einer Stunde.
+            self.holen('anfrage-0007', ziel=target['id'])
+            self.ab.process()
+            self.assertTrue((d / 'geholt/anfrage-0007.daten').is_file())
+            alt = time.time() - self.ab.HOLEN_ALT - 60
+            os.utime(d / 'geholt/anfrage-0001.daten', (alt, alt))
+            os.utime(d / 'geholt/anfrage-0001.json', (alt, alt))
+            self.holen('anfrage-0008', ziel=target['id'])
+            self.ab.lauschen_nur()
+            self.assertFalse((d / 'geholt/anfrage-0001.daten').exists() or (d / 'geholt/anfrage-0001.json').exists())
+            self.assertTrue((d / 'geholt/anfrage-0008.daten').is_file())
+            shutil.rmtree(d)
+            (self.t / 'state-ablage/status.json').unlink()
+        # Ohne den Ordner „geholt“ (legt nur die Basis an) passiert nichts.
+        d = self.t / 'spool/sono'
+        (d / 'holen').mkdir(parents=True)
+        (d / 'holen/anfrage-0009.json').write_text(json.dumps({'ziel': 'sicherung', 'ordner': 'Sono', 'name': 'Bild-001.jpg'}))
+        self.ab.lauschen_nur()
+        self.assertFalse((d / 'geholt').exists())
+
+    def test_lesezugriff_ordnerliste(self):
+        """Module fragen nur die Dateinamen eines Ordners ab (Fax: aus dem Exportordner entfernte Faxe archivieren). Fehler nie als leere Liste."""
+        for target, wurzel in ((self.SMB, 'nas/praxis/Kienzle/Ablage'), (self.SFTP, 'nas/sftp/kienzle')):
+            self.targets(target)
+            nas = self.t / wurzel / 'Fax-Eingang/2026/03'
+            nas.mkdir(parents=True)
+            (nas / '2026-03-01_10-15_Klinik_Beispiel_2S_100123.pdf').write_bytes(b'PDF erfunden')
+            (nas / 'Unterordner').mkdir()
+            d = self.t / 'spool/fax'
+            for o in ('holen', 'geholt'):
+                (d / o).mkdir(parents=True, exist_ok=True)
+            anfragen = {'liste-0001': 'Fax-Eingang/2026/03', 'liste-0002': 'Fax-Eingang/2026/04', 'liste-0003': '../draussen'}
+            for job, ordner in anfragen.items():
+                (d / 'holen' / f'{job}.json').write_text(json.dumps({'art': 'liste', 'ziel': target['id'], 'ordner': ordner}))
+            self.ab.lauschen_nur()
+            e = json.loads((d / 'geholt/liste-0001.json').read_text())
+            self.assertEqual((e['ok'], e['namen'], e['vollstaendig']), (True, ['2026-03-01_10-15_Klinik_Beispiel_2S_100123.pdf'], True))
+            self.assertFalse((d / 'geholt/liste-0001.daten').exists())
+            self.assertTrue((nas / '2026-03-01_10-15_Klinik_Beispiel_2S_100123.pdf').is_file(), 'nichts gelöscht')
+            for job in ('liste-0002', 'liste-0003'):
+                e = json.loads((d / f'geholt/{job}.json').read_text())
+                self.assertFalse(e['ok'], job)
+                self.assertNotIn('namen', e, 'fehlender Ordner ist keine leere Liste')
+            shutil.rmtree(d)
+            (self.t / 'state-ablage/status.json').unlink(missing_ok=True)
+
     def test_sftp_ablegen_und_serverschluessel(self):
         self.targets(self.SFTP)
         self.job(ziel='sicherung')
@@ -311,10 +389,12 @@ def make_cert(folder: Path, cn='localhost') -> tuple[Path, Path]:
 
 
 class Fhir(http.server.BaseHTTPRequestHandler):
+    aufrufe: list = []
+
     def do_GET(self):
-        ok = self.path == '/fhir/metadata' and self.headers.get('X-API-Key') == 'api-schluessel-1'
-        body = b'{"resourceType":"CapabilityStatement"}' if ok else b'{"resourceType":"OperationOutcome"}'
-        self.send_response(200 if ok else 401)
+        Fhir.aufrufe.append(self.path)               # die Prüfung darf keinen FHIR-Aufruf machen (kein /metadata, Vorgabe von T2med)
+        body = b'{"resourceType":"OperationOutcome"}'
+        self.send_response(401)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -399,6 +479,21 @@ class Verbindungen(Umgebung):
         self.request({'action': 't2med', 'loeschen': True})
         self.assertNotIn('t2med', json.loads((self.t / 'etc/module/beispiel.json').read_text()))
 
+    def test_eingang_als_verweis(self):
+        """Der Ausgangsordner gehört dem Modul; legt es dort „eingang“ als Verweis an, darf root dessen Ziel nicht umstellen."""
+        self.registry(extra_connections=[{'id': 'ablage', 'purpose': 'Export', 'required': False}])
+        fremd = self.t / 'fremd'
+        fremd.mkdir(mode=0o700)
+        (self.t / 'spool/zeit').mkdir(parents=True)
+        os.symlink(fremd, self.t / 'spool/zeit/eingang')
+        self.request({'action': 'ziel', 'daten': self.SMB})
+        self.assertEqual(oct(fremd.stat().st_mode & 0o7777), '0o700')
+        self.assertFalse((self.t / 'etc/module/zeit.json').exists() and 'ablage' in json.loads((self.t / 'etc/module/zeit.json').read_text()))
+        (self.t / 'spool/zeit/eingang').unlink()
+        self.request({'action': 'verteilen'})
+        self.assertEqual(oct((self.t / 'spool/zeit/eingang').stat().st_mode & 0o7777), '0o2770')
+        self.assertIn('ablage', json.loads((self.t / 'etc/module/zeit.json').read_text()))
+
     def test_ziele_und_serverschluessel(self):
         self.registry()
         self.request({'action': 'ziel', 'daten': {**self.SFTP, 'hostkey': ''}})
@@ -438,8 +533,8 @@ class Verbindungen(Umgebung):
         pem = crt.read_text()
         c = {}
         self.vb.set_t2med(c, {'base_url': base, 'api_key': 'api-schluessel-1', 'ca_pem': pem, 'pin': True})
-        self.assertIn('CapabilityStatement', self.vb.test_t2med(c['t2med']))
-        self.assertIn('Token', self.vb.test_t2med({**c['t2med'], 'api_key': 'falsch'}))   # 401: Secret allein nicht prüfbar
+        self.assertIn('Zertifikat stimmt', self.vb.test_t2med(c['t2med']))
+        self.assertIn('kein API-Schlüssel', self.vb.test_t2med({**c['t2med'], 'api_key': ''}))
         _, other = make_cert(self.t / '..' / self.t.name, 'anders') if False else make_cert(self.t, 'localhost2')
         with self.assertRaises(self.vb.Fehler):
             self.vb.test_t2med({**c['t2med'], 'ca_pem': other.read_text(), 'pin': False})   # fremde CA: TLS-Fehler
@@ -457,7 +552,8 @@ class Verbindungen(Umgebung):
         self.assertNotIn('zertifikat', s['t2med'] and s['t2med']['zertifikat'] or '')
         s = self.request({'action': 'zertifikat-uebernehmen', 'fingerprint': fp})
         self.assertEqual((s['t2med']['zertifikat'], s['t2med']['pin'], s['zertifikate']), (fp, True, {}))
-        self.assertIn('CapabilityStatement', self.vb.test_t2med(json.loads((self.t / 'etc/konfiguration.json').read_text())['t2med']))
+        self.assertIn('Zertifikat stimmt', self.vb.test_t2med(json.loads((self.t / 'etc/konfiguration.json').read_text())['t2med']))
+        self.assertEqual(Fhir.aufrufe, [], 'kein HTTP-Aufruf an T2med')
 
     def test_mail_verbindung(self):
         calls = []
@@ -502,6 +598,63 @@ class Verbindungen(Umgebung):
             self.assertEqual(len(sent), 1)
             with self.assertRaises(self.vb.Fehler):
                 self.vb.send_mail(None, ['it@example.org'], 'x', 'y')
+
+    def test_je_auftrag_eine_datei(self):
+        """Mail, SMS-Code und Einstellungen überschreiben sich nicht mehr: Der Dienst arbeitet alle wartenden Aufträge der Reihe nach ab,
+        die frühere einzelne Datei zuerst."""
+        self.registry()
+        ordner = self.t / 'anfragen'
+        ablauf = []
+        def dispatch(config, req):
+            ablauf.append(req.get('nr'))
+            if req.get('nr') == 2:      # während des Laufs kommt ein weiterer Auftrag dazu
+                (ordner / 'verbindungen-0000000000000009-00000000000000aa.json').write_text(json.dumps({'action': 'x', 'nr': 9}))
+            return 'erledigt'
+
+        (ordner / 'verbindungen-0000000000000003-00000000000000bb.json').write_text(json.dumps({'action': 'x', 'nr': 3}))
+        (ordner / 'verbindungen-0000000000000002-00000000000000cc.json').write_text(json.dumps({'action': 'x', 'nr': 2}))
+        (ordner / 'verbindungen.json').write_text(json.dumps({'action': 'x', 'nr': 1}))          # Auftrag der früheren Fassung (während eines Updates)
+        (ordner / 'verbindungen-0000000000000004-00000000000000dd.json').write_text('kein json')
+        (ordner / 'verbindungen-fremd.json').write_text(json.dumps({'action': 'x', 'nr': 'fremd'}))   # passt nicht auf das Muster: bleibt liegen
+        (ordner / '.verbindungen.abcd').write_text(json.dumps({'action': 'x', 'nr': 'halb'}))         # noch nicht fertig geschrieben
+        (ordner / 'verbindungen-0000000000000005-00000000000000ee.json').mkdir()                  # Ordner statt Datei: wird entfernt, hält nichts auf
+        with mock.patch.object(self.vb, 'dispatch', side_effect=dispatch):
+            self.vb.handle()
+        self.assertEqual(ablauf, [1, 2, 3, 9])
+        self.assertEqual(sorted(p.name for p in ordner.iterdir()), ['.verbindungen.abcd', 'verbindungen-fremd.json'])
+        self.assertEqual(self.vb.wartende(), [])
+        s = json.loads((self.t / 'state-verb' / 'status.json').read_text())
+        self.assertTrue(s['letzte']['ok'])
+
+    def test_marke_arbeitet_waehrend_des_auftrags(self):
+        """Die Auftragsdatei ist beim Ausführen schon weg; die Marke hält die Seite Verbindungen so lange auf „wird übernommen“."""
+        self.registry()
+        marke = self.t / 'state-verb' / self.vb.ARBEITET
+        gesehen = []
+
+        def dispatch(config, req):
+            gesehen.append(marke.is_file() and json.loads(marke.read_text())['seit'] > 0)
+            return 'ok'
+        (self.t / 'anfragen' / 'verbindungen-0000000000000001-00000000000000aa.json').write_text(json.dumps({'action': 'x'}))
+        with mock.patch.object(self.vb, 'dispatch', side_effect=dispatch):
+            self.vb.handle()
+        self.assertEqual(gesehen, [True])
+        self.assertFalse(marke.exists())
+
+    def test_auftrag_fremder_benutzer_wird_verworfen(self):
+        self.registry()
+        ordner = self.t / 'anfragen'
+        (ordner / 'verbindungen-0000000000000001-00000000000000aa.json').write_text(json.dumps({'action': 't2med', 'daten': self.T2MED}))
+        with mock.patch.dict(os.environ, {'KIENZLE_VERB_UID': str(os.getuid() + 1)}):
+            self.vb.handle()
+        self.assertIsNone(self.vb.load()['t2med'])
+        self.assertEqual(list(ordner.iterdir()), [])
+
+    def test_pfad_einheit_sieht_alle_auftraege(self):
+        einheit = (ROOT / 'installer' / 'vorlagen' / 'kienzle-verbindungen.path').read_text(encoding='utf-8')
+        self.assertIn('PathExistsGlob=/var/lib/kienzle/core/anfragen/verbindungen*.json\n', einheit)
+        self.assertNotIn('PathExists=', einheit)
+        self.assertIn('systemctl try-restart kienzle-verbindungen.path', (ROOT / 'installer' / 'install.sh').read_text(encoding='utf-8'))
 
     def test_anfragen_absichern(self):
         self.registry()
@@ -587,6 +740,27 @@ class Nachrichten(Verbindungen):
         with contextlib.redirect_stdout(io.StringIO()):
             r = self.na.abarbeiten(send=lambda cfg, job: None)
         self.assertEqual((r['gesendet'], r['wartet']), (self.na.GRENZE['sms'], 1))
+
+    def test_stand_fuer_die_basis(self):
+        """Ein Fehlschlag steht sofort (beim ersten Versuch) in stand.json, ohne Empfänger; ein Erfolg hebt ihn wieder auf."""
+        def abgelaufen(cfg, job):
+            raise self.na.Fehler('Die Anmeldung bei Google ist abgelaufen (an fax@example.org, Tel. +49 170 1234567).')
+        self.auftrag('20261126-0900-mail', {'art': 'mail', 'an': 'fax@example.org', 'betreff': 'Neues Fax', 'text': 'x'})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.na.abarbeiten(now=1000, send=abgelaufen)
+            self.na.abarbeiten(now=2000, send=abgelaufen)
+        datei = self.t / 'state-nachrichten' / 'stand.json'
+        st = json.loads(datei.read_text())
+        self.assertEqual((st['mail']['ok'], st['mail']['seit']), (False, 1000), 'seit dem ersten Fehlschlag')
+        self.assertIn('abgelaufen', st['mail']['meldung'])
+        self.assertNotIn('fax@example.org', datei.read_text())
+        self.assertNotIn('1234567', datei.read_text())
+        self.assertEqual(oct(datei.stat().st_mode & 0o777), '0o644')
+        self.assertEqual(oct((self.t / 'state-nachrichten').stat().st_mode & 0o777), '0o755')
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.na.abarbeiten(now=3000, send=lambda cfg, job: None)
+        self.assertEqual(json.loads(datei.read_text())['mail'], {'ok': True, 'meldung': '', 'seit': 0, 'zeit': 3000})
+        self.assertNotIn('Mail-Passwort-1', datei.read_text())
 
     def test_ohne_sms_zugang(self):
         self.request({'action': 'sms', 'loeschen': True})

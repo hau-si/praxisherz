@@ -1,0 +1,129 @@
+# Anmelden mit Mitarbeiterkarte
+
+Stand: Basis 0.22.0-beta.123, Agent 2.5.0. **Nicht mit echter Karte, echtem Leser oder unter Windows geprüft** (nur mit nachgebauter Karte und
+nachgebautem Leser in den Tests).
+
+## Was es tut
+
+- Karte auf den Leser am PC legen: Die Person ist in Praxisherz angemeldet.
+- Karte abnehmen: Die Person ist abgemeldet; offene Seiten wechseln innerhalb von etwa drei Sekunden zur Anmeldung. Auf Wunsch sperrt der Agent den
+  Rechner (Windows-Sperrbildschirm). Entsperrt wird wie gewohnt (PIN oder Passwort des Windows-Kontos); mit der Karte geht das nicht.
+  Das Sperren ist je PC einstellbar (wie allgemein / sperren / nicht sperren) und auf Wunsch verzögert (0 bis 600 Sekunden): Abgemeldet wird sofort,
+  gesperrt erst nach der Frist – und gar nicht, wenn vorher die nächste Person ihre Karte auflegt. Bis dahin bleiben andere Programme (z. B. T2med) sichtbar;
+  am Empfang mit Patienten in Sichtweite deshalb kurz halten.
+- Je nach Einstellung verlangt Praxisherz zusätzlich das Passwort: einmal am Tag (Vorgabe), nie oder immer.
+
+## Was man braucht
+
+| Teil | Empfehlung |
+|---|---|
+| Kartenleser je PC | USB, kontaktlos, PC/SC. Empfohlen: **HID OMNIKEY 5022 / 5022 CL** (Angabe des Nutzers); ebenfalls möglich z. B. ACS ACR1252U, Identiv uTrust 3700 F |
+| Karte je Person | Empfohlen: **MIFARE DESFire EV3** (2K genügt; EV2 geht auch), neu und unbeschrieben |
+| Am PC | Praxisherz-Agent ab 2.5.0 unter Windows |
+
+Nicht geeignet: 125-kHz-Karten und MIFARE Classic (lassen sich kopieren), Karten mit zufälliger Kennung („Random ID“).
+
+## Einrichten
+
+1. Einrichtung → Sicherheit → Karten: „Anmeldung mit Karte einschalten“, Sperren und Passwort wählen, speichern.
+2. An jedem PC mit Leser einmal als Admin anmelden und dort „Diesen Browser verbinden“ wählen (PC in der Liste auswählen).
+3. „Karte anlernen“: Person und PC wählen, „Anlernen“, dann die neue Karte auf den Leser legen. Fertig, wenn die Karte in der Liste steht.
+4. Karte abnehmen und zum Anmelden neu auflegen.
+
+Karte verloren: in der Liste entfernen. Sie meldet dann niemanden mehr an.
+
+## Wie es sicher ist
+
+- Die Karte wird bei jedem Auflegen vom **Server** geprüft (gegenseitige Prüfung mit AES-128, DESFire-Befehl 0xAA). Der Agent am PC reicht nur
+  Befehle und Antworten durch (`POST /agent/karte`); am PC liegt kein Schlüssel. Eine kopierte Kartennummer genügt nicht.
+- Jede Karte hat einen eigenen Schlüssel: berechnet aus dem Hauptschlüssel der Praxis (verschlüsselt in den Einstellungen der Basis) und der
+  Kartennummer. In der Datenbank stehen weder Kartennummern (nur ein Prüfwert) noch Kartenschlüssel. Der Hauptschlüssel ist Teil der Sicherung.
+- Welcher Browser an welchem Leser steht, legt ein Admin fest (Cookie `ph_leser`, zufällig, auf dem Server nur als SHA-256). Andere Geräte im Netz
+  werden nicht angemeldet, auch wenn irgendwo eine Karte aufliegt.
+- Sitzungen einer Karte enden beim Abnehmen, beim Ausschalten der Funktion und wenn sich der Agent 90 Sekunden nicht meldet.
+- Konten mit Admin-Rechten: mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). Nach einer Kartenanmeldung verlangen
+  Einstellungen und heikle Aktionen zusätzlich Passwort (und Code).
+- Kontaktkarten im selben Leser (z. B. ein Praxisausweis) fasst Praxisherz nicht an: Nur kontaktlose Karten bekommen Befehle.
+- Protokoll: `karte-ok`, `karte-aufgelegt`, `karte-abgenommen`, `karte-abgelehnt`, `karte-angelernt`, `karte-entfernt`.
+
+## Technik in Kürze
+
+- Server: `core/php/Desfire.php` (Rechenwege), `core/php/Karten.php` (Anlernen, Prüfen, aufliegende Karte, Browser, Einstellungen),
+  `Auth::loginWithCard`, Prüfung der Bindung in `Auth::session`, Seiten in `Web.php` (`kartenBody`, `kartenAction`, `kartenAnmeldung`).
+- Agent: `core/client/starter/karte.go` (Wächter, alle 0,5 s), `karte_windows.go` (PC/SC über `winscard.dll`, Sperren über
+  `WTSDisconnectSession`). Lebenszeichen `karte` in `/agent/abholen`; Sollzustand `karte.an`.
+- Anlernen: Anwendung `PHZ` (50 48 5A) mit einem AES-Schlüssel anlegen, mit dem Auslieferungsschlüssel prüfen, eigenen Schlüssel schreiben
+  (0xC4), zur Kontrolle damit erneut prüfen.
+
+## Sichtschutz (seit Basis 0.22.0-beta.126, Agent 2.6.0)
+
+Statt Windows zu sperren, kann der PC beim Abnehmen der Karte eine ruhige Seite über alle Bildschirme legen. Windows bleibt angemeldet, die Programme
+(auch T2med) laufen darunter weiter.
+
+- **Einstellen:** Einrichtung → Sicherheit → Karten, allgemein und je PC: „Sichtschutz“ (ja/nein) und „Aussehen“ – schwarz mit Uhrzeit (Vorgabe) oder
+  Praxisfarbe mit Praxisname und dem Satz „Einen Moment bitte – wir sind gleich für Sie da.“ (für Plätze, auf die Patienten sehen). Namen von Mitarbeitern
+  zeigt die Seite nie.
+- **Aufheben:** Karte auflegen (etwa eine Sekunde), oder eine beliebige Taste drücken und Anmeldename und Passwort eingeben. Das Passwort prüft der Server;
+  am PC wird es nicht gespeichert. Fünf Fehlversuche sperren den PC für diesen Weg wie bei der Anmeldung. In Praxisherz selbst meldet man sich danach im
+  Browser an.
+- **Empfehlung:** Sichtschutz sofort **und** „Rechner sperren“ nach z. B. 300 Sekunden. Kommt in dieser Zeit niemand, greift die echte Windows-Sperre.
+- **Ablauf:** Mit jeder anerkannten Karte bekommt der Agent vom Server Aussehen, Praxisname und eine Marke für diesen PC. Beim Abnehmen schreibt der Dienst
+  `sichtschutz.json` in den Datenordner; das Symbol-Programm (läuft als angemeldeter Benutzer) zeigt das Fenster. Das Fenster schickt Anmeldename, Passwort
+  und Marke an `POST /agent/sichtschutz`; der Dienst erfährt das Ergebnis bei seiner nächsten Abfrage und räumt die Datei weg.
+- **Grenzen (wichtig):** Es ist ein Schutz vor Blicken und schnellem Zugriff, keine Sperre. Strg+Alt+Entf lässt Windows nicht abfangen; läuft das
+  Symbol-Programm nicht, erscheint keine Seite. Nach dem Aufheben mit Passwort liegt kein Sichtschutz, bis wieder eine Karte aufgelegt und abgenommen wird.
+  Nicht unter Windows geprüft.
+- **Schaltflächen (seit Basis 0.22.0-beta.199, Agent 2.7.0):** unten auf der ruhigen Seite, mit der Maus zu bedienen.
+  - „Abmelden“ und „Herunterfahren“: je PC in der Tabelle „PCs mit Kartenleser“ (Vorgabe aus). Nach dem Klick fragt die Seite nach
+    („Ja, …“ / „Abbrechen“, 12 Sekunden); dann ruft das Symbol-Programm `shutdown.exe /l` bzw. `/s /t 0` auf (ohne Zwang: Programme mit
+    ungespeicherter Arbeit dürfen nachfragen).
+  - „Pause beginnen“ und „Ausstempeln“: allgemeine Einstellung „Auf dem Sichtschutz … anbieten“ (Vorgabe aus, braucht das Modul Personal).
+    Das Fenster schickt Marke und Wunsch an `POST /agent/stempel`; er gilt für die Person der zuletzt anerkannten Karte dieses PCs (der
+    Anmeldename liegt dafür im Stand der Marke), je Marke einmal Pause und einmal Ausstempeln, nicht nach dem Aufheben mit Passwort. Die
+    Basis legt den Wunsch in `settings` `karte.stempelwuensche` (7 Tage, höchstens 40) und gibt die Liste dem Modul Personal im Kopf
+    `X-Kienzle-Karte` mit (`wuensche`); das Modul stempelt mit der Uhrzeit des Klicks und merkt sich die Kennungen.
+  - Wer vor dem Sichtschutz steht, kann diese Schaltflächen bedienen – auch für die Person, die gerade gegangen ist. Einstempeln geht dort nicht.
+
+## Stempeln mit der Karte (seit Basis 0.22.0-beta.197, Personal 0.1.0-beta.28)
+
+Ein PC mit Leser kann zugleich Stempel-Platz sein: Dort ist im Browser ein Konto mit dem Recht „Stempel-Terminal bedienen“ angemeldet und die
+Seite Personal → Stempel-Terminal geöffnet. Jedes Auflegen einer angelernten Karte stempelt einmal (Kommen, Gehen oder Pause beenden); die
+Seite bestätigt groß und mit Ton. Die Basis prüft die Karte wie bei der Anmeldung und reicht nur den Anmeldenamen an das Modul weiter. Der
+Browser muss mit dem Leser verbunden sein (Karten → „Diesen Browser verbinden“). Soll der PC beim Abnehmen der Karte nicht sperren, für
+diesen PC „Rechner sperren: nein“ wählen. Der Leser selbst gibt kein Zeichen. Nicht mit echter Karte geprüft.
+
+**Am eigenen PC (seit Basis 0.22.0-beta.199, Personal 0.1.0-beta.29):** Unter Personal → Einstellungen → Zeiterfassung lässt sich wählen,
+dass die erste Anmeldung mit der Karte am Tag den Arbeitsbeginn stempelt und dass das Auflegen der Karte eine laufende Pause beendet.
+Zusammen mit „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz braucht es für den Arbeitstag keinen Klick im Browser.
+
+## Offen
+
+- **Kartenleser unter macOS und Linux:** Der Agent wird ohne Systembibliotheken gebaut; PC/SC braucht dort eine eigene Fassung.
+- **Windows per Karte entsperren:** geht mit einem gemeinsamen lokalen Windows-Konto nicht ohne Zusatzsoftware oder Domäne.
+- **Terminalserver:** Der Leser muss am PC des Agents hängen; Sitzungen über Remotedesktop sind nicht bedacht.
+
+## Plan: Anmeldung in T2med mit der Karte (nicht gebaut)
+
+Ziel: Liegt die Karte auf, soll auch T2med mit dem passenden Benutzer arbeiten. Ist diese Person dort schon angemeldet, geschieht nichts; sonst
+wird der Benutzerwechsel angestoßen.
+
+Was feststeht:
+
+- Die dokumentierte FHIR-Schnittstelle von T2med kennt weder „wer ist am Client angemeldet“ noch „Benutzer wechseln“. Nach der Vorgabe von T2med
+  nutzt Praxisherz nur dokumentierte Funktionen.
+- Praxisherz kennt am PC bisher nur die GDT-Übergabe (Akte öffnen) und die Aufrufe aus der Funktionsleiste.
+
+Schritte:
+
+1. **Zuordnung:** Je Konto in Praxisherz das T2med-Benutzerkürzel hinterlegen (Benutzer und Gruppen). Braucht keinen Zugriff auf T2med.
+2. **Anfrage an T2med** (API@t2med.de): Gibt es einen unterstützten Weg, (a) den am Client angemeldeten Benutzer zu erfahren und (b) den
+   Benutzerwechsel von außen anzustoßen – etwa als Startparameter, Aufrufadresse oder GDT-Satz? Gibt es eine Anmeldung über einen fremden
+   Anmeldedienst (OpenID Connect; Praxisherz ist bereits Anbieter, Einrichtung → Dienste)?
+3. **Je nach Antwort:**
+   - *Aufruf oder Parameter vorhanden:* Der Agent stößt nach dem Auflegen den Wechsel an (neue Auftragsart neben `gdt`), T2med fragt selbst
+     nach dem Passwort. Kein T2med-Passwort in Praxisherz.
+   - *Anmeldung über OpenID Connect möglich:* T2med meldet über Praxisherz an; die Karte gilt dann für beide.
+   - *Nichts davon:* Praxisherz zeigt nach dem Auflegen nur einen Hinweis („In T2med ist vielleicht noch jemand anderes angemeldet“). Ein
+     Fernsteuern der T2med-Oberfläche (Tastatureingaben, gespeichertes Passwort am PC) wird **nicht** gebaut: unsicher und ohne Zusage von T2med.
+4. **Abnehmen der Karte:** Der gesperrte Windows-Bildschirm schützt auch T2med. Ein Abmelden in T2med selbst nur, wenn T2med dafür einen
+   Weg nennt.

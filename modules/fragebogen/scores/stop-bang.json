@@ -1,0 +1,114 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "STOP-BANG",
+            "kurz": "Risiko einer obstruktiven Schlafapnoe",
+            "hinweis": "BMI über 35, Alter über 50 und männliches Geschlecht (je 1 Punkt) wertet der Score aus den Patientendaten.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Chung F et al., Anesthesiology 2008;108:812–821",
+            "verfasser": "",
+            "kategorien": [
+                "Pneumologie"
+            ],
+            "felder": [
+                {
+                    "id": "schnarchen",
+                    "typ": "janein",
+                    "frage": "Lautes Schnarchen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "muede",
+                    "typ": "janein",
+                    "frage": "Tagsüber oft müde oder schläfrig",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "apnoe",
+                    "typ": "janein",
+                    "frage": "Atemaussetzer im Schlaf beobachtet",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "hypertonie",
+                    "typ": "janein",
+                    "frage": "Bluthochdruck",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "hypertonie",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "gewicht",
+                    "typ": "zahl",
+                    "frage": "Gewicht",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "gewicht",
+                    "einheit": "kg",
+                    "min": 1,
+                    "max": 400
+                },
+                {
+                    "id": "groesse",
+                    "typ": "zahl",
+                    "frage": "Körpergröße",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "groesse",
+                    "einheit": "cm",
+                    "min": 30,
+                    "max": 250
+                },
+                {
+                    "id": "hals",
+                    "typ": "janein",
+                    "frage": "Halsumfang über 40 cm",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "STOP-BANG",
+                    "formel": "summe + wenn(gewicht / (groesse / 100) ^ 2 > 35; 1; 0) + wenn(alter > 50; 1; 0) + maennlich",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "niedriges Risiko für Schlafapnoe",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "mittleres Risiko für Schlafapnoe",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 5,
+                            "text": "hohes Risiko für mittel- bis schwergradige Schlafapnoe",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}; Alter {{alter}}, {{geschlecht}}"
+        }
+    ]
+}

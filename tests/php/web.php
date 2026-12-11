@@ -117,6 +117,11 @@ function test_mitarbeiter_ohne_otp_und_rechte_je_modul(): void {
     $seite = $k->rahmen('Kasse', '<p id="inhalt">Hallo</p>', ['roh' => true, 'kopf' => '<link rel="stylesheet" href="/kasse/assets/x.css">']);
     check(str_contains($seite, '<aside class="side">') && str_contains($seite, 'href="/kasse/" class="current"') && str_contains($seite, '<p id="inhalt">Hallo</p>') && str_contains($seite, '/kasse/assets/x.css')
         && !str_contains($seite, '/verwaltung/server') && !str_contains($seite, 'action="/abmelden"') && str_contains($seite, 'class="modul"'), 'Rahmen für Modulseiten falsch');
+    check(str_contains($seite, 'href="/verwaltung/zeiten?ansicht=urlaube"') && !str_contains($seite, 'href="/verwaltung/zeiten"'), 'Modulseite ohne Recht: Menüpunkt „Urlaube“');
+    $env->users->setBasisRechte($id, ['zeiten']);
+    $mz = new KienzleModul('kasse', ['KIENZLE_MENUE' => $b->get('/_auth/kasse')->header('X-Kienzle-Menue'), 'KIENZLE_BENUTZER' => 'bert', 'REQUEST_URI' => '/kasse/']);
+    check(str_contains($mz->rahmen('Kasse', '<p>x</p>', ['roh' => true]), 'href="/verwaltung/zeiten">'), 'Modulseite mit Recht: Öffnungszeiten in der Seitenleiste');
+    $env->users->setBasisRechte($id, []);
     $start = $b->get('/')->body;
     check(str_contains($start, '<summary class="menu-title">Anwendungen</summary>') && str_contains($start, 'data-menu="anwendungen"') && !str_contains($start, '<span class="menu-title">Einstellungen</span>'), 'Anwendungen fehlen oder Einstellungen stehen doppelt in der Seitenleiste');
     check($b->get('/_auth/beispiel')->status === 403, 'Zugang zu nicht freigegebenem Modul');
@@ -194,6 +199,8 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check($b->post('/verwaltung/praxis', ['aktion' => 'konto', 'holder' => 'Praxis Beispiel', 'iban' => 'DE02 1203 0000 0000 2020 51'])->status === 200 && str_contains($b->get('/verwaltung/praxis?bereich=konto')->body, 'DE02 1203 0000 0000 2020 51'), 'Kontodaten nicht gespeichert');
     check($b->post('/verwaltung/praxis', ['aktion' => 'steuer', 'tax_id' => '12/345/67890', 'small_business' => '1'])->status === 200 && str_contains($b->get('/verwaltung/praxis?bereich=steuer')->body, '12/345/67890'), 'Steuerangaben nicht gespeichert');
     check(Connections::phone('0151 123 456 78') === '+4915112345678' && Connections::phone('0049 151 12345678') === '+4915112345678' && Connections::phone('+43 660 1234567') === '+436601234567', 'Handynummer nicht normalisiert');
+    foreach (['030 1234567', '08651 12345', '+49 30 1234567'] as $fest) { try { Connections::phone($fest); check(false, 'Festnetznummer als Handynummer angenommen'); } catch (\Kienzle\Core\Problem $e) { } }
+    check(Connections::mobil('+4915112345678') && Connections::mobil('+436601234567') && !Connections::mobil('+49301234567') && !Connections::mobil('015112345678'), 'Prüfung der Handynummer falsch');
     try { Connections::phone('12345'); check(false, 'zu kurze Nummer angenommen'); } catch (\Kienzle\Core\Problem $e) { }
     $fake = ['token_hash' => 'sms-test'];
     $code = $env->auth->smsCodeIssue($fake);
@@ -540,8 +547,34 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
     check(count((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen()) === 2, 'Liste wird kurz zwischengespeichert');
     $env->users->setAccess($bert, 'beispiel', true, []);
     check((string)$b->get('/_auth/beispiel')->header('X-Kienzle-Personen') === '', 'Personenliste an ein Modul ohne [web] personen');
+    // personen = "alle": auch Konten ohne Zugang zum Modul, dann ohne Rechte (z. B. Personal: Akte mit einem Konto verknüpfen)
+    $mods['kasse']['web']['personen'] = 'alle';
+    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    [$emil] = $env->user('emil');
+    $env->db->store('personen.kasse', '');
+    $p = (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen();
+    $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
+    check(count($e) === 1 && $e[0]['rechte'] === [] && $e[0]['admin'] === false && in_array('bert', array_column($p, 'login'), true), 'personen = "alle" liefert auch Konten ohne Zugang: ' . json_encode(array_column($p, 'login')));
+    check(!array_key_exists('email', $e[0]) && !str_contains(rawurldecode((string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')), '"e":'), 'ohne personen = "kontakt" keine Kontaktdaten');
+    // personen = "kontakt": dazu bestätigte E-Mail-Adresse und Handynummer (Personal: Kontaktdaten der Akte kommen aus dem Konto)
+    $mods['kasse']['web']['personen'] = 'kontakt';
+    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    $env->db->store('mail.adresse.' . $emil, 'emil@example.org');
+    $env->users->handySetzen($emil, '0151 23456789');
+    $env->db->store('personen.kasse', '');
+    $p = (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen();
+    $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
+    $bp = array_values(array_filter($p, fn($x) => $x['login'] === 'bert'));
+    check(count($e) === 1 && $e[0]['email'] === 'emil@example.org' && $e[0]['handy'] === '0151 23456789' && $bp[0]['email'] === '' && $bp[0]['handy'] === '', 'personen = "kontakt" liefert E-Mail und Handynummer: ' . json_encode($e));
+    check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","e":"keine adresse","m":"<b>"}]')]))->personen()[0] + [] === ['login' => 'eva', 'name' => 'Eva', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 0, 'email' => '', 'handy' => ''], 'Kontaktdaten werden geprüft');
+    check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","f":3},{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 3
+        && (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 0 && $e[0]['farbe'] === $env->users->farbe($emil), 'Farbe der Person in der Personenliste, Unsinn verworfen');
+    $menue = (new KienzleModul('kasse', ['KIENZLE_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue')]))->menue();
+    check($menue['farbe'] >= 1 && $menue['farbe'] <= 10 && $menue['login'] !== '', 'Menü der Module nennt die Farbe der Person');
     check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"../x","n":"X"},{"l":"eva","n":"","g":[1,"MFA"]}]')]))->personen()
-        === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => []]], 'Personenliste wird nicht geprüft');
+        === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => [], 'farbe' => 0]], 'Personenliste wird nicht geprüft');
 }
 
 function test_benutzer_wechseln_und_personen_dieses_pcs(): void {

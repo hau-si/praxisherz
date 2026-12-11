@@ -1,0 +1,10 @@
+[Unit]
+Description=Praxisherz Google-Beiträge alle 30 Minuten auffrischen
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=30min
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

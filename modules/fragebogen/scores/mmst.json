@@ -1,0 +1,162 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "MMST",
+            "kurz": "Mini-Mental-Status-Test (0–30)",
+            "hinweis": "Eingetragen werden die erreichten Punkte je Abschnitt; die Aufgaben selbst stehen nicht hier (Testbogen ist geschützt). Bildung, Sprache und Sinnesbehinderungen beeinflussen das Ergebnis.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Folstein MF et al., J Psychiatr Res 1975;12:189–198; Einteilung nach S3-Leitlinie Demenzen",
+            "verfasser": "",
+            "kategorien": [
+                "Neurologie",
+                "Geriatrie"
+            ],
+            "felder": [
+                {
+                    "id": "zeit",
+                    "typ": "zahl",
+                    "frage": "Orientierung zur Zeit",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "ort",
+                    "typ": "zahl",
+                    "frage": "Orientierung zum Ort",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "merken",
+                    "typ": "zahl",
+                    "frage": "Merkfähigkeit (3 Wörter)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 3
+                },
+                {
+                    "id": "rechnen",
+                    "typ": "zahl",
+                    "frage": "Aufmerksamkeit und Rechnen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 5
+                },
+                {
+                    "id": "erinnern",
+                    "typ": "zahl",
+                    "frage": "Erinnern (3 Wörter)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 3
+                },
+                {
+                    "id": "benennen",
+                    "typ": "zahl",
+                    "frage": "Benennen (2 Gegenstände)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 2
+                },
+                {
+                    "id": "nachsprechen",
+                    "typ": "zahl",
+                    "frage": "Nachsprechen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 1
+                },
+                {
+                    "id": "befehl",
+                    "typ": "zahl",
+                    "frage": "Dreiteiliger Befehl",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 3
+                },
+                {
+                    "id": "lesen",
+                    "typ": "zahl",
+                    "frage": "Lesen und Ausführen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 1
+                },
+                {
+                    "id": "schreiben",
+                    "typ": "zahl",
+                    "frage": "Satz schreiben",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 1
+                },
+                {
+                    "id": "zeichnen",
+                    "typ": "zahl",
+                    "frage": "Figur abzeichnen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "einheit": "",
+                    "min": 0,
+                    "max": 1
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "MMST",
+                    "formel": "zeit + ort + merken + rechnen + erinnern + benennen + nachsprechen + befehl + lesen + schreiben + zeichnen",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "vereinbar mit schwerer Demenz",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 10,
+                            "text": "vereinbar mit mittelschwerer Demenz",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 20,
+                            "text": "vereinbar mit leichter Demenz",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 27,
+                            "text": "unauffällig",
+                            "art": "ok"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

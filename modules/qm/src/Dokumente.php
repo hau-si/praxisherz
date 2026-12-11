@@ -31,6 +31,7 @@ final class Dokumente {
 
     private static function transaktion(callable $f): mixed {
         $pdo = self::pdo();
+        if ($pdo->inTransaction()) return $f();   // schon in einer Transaktion (Speichern von Eigenschaften und Inhalt zusammen)
         $pdo->beginTransaction();
         try {
             $r = $f();
@@ -169,11 +170,85 @@ final class Dokumente {
         self::tun('UPDATE ordner SET name = ? WHERE id = ?', [$name, $id]);
     }
 
+    /** Ebenen unterhalb eines Ordners (0 = keine Unterordner). */
+    private static function ordnerHoehe(int $id): int {
+        $h = 0;
+        $stufe = [$id];
+        while ($h < 20) {
+            $naechste = [];
+            foreach ($stufe as $s) foreach (self::alle('SELECT id FROM ordner WHERE eltern = ?', [$s]) as $r) $naechste[] = (int)$r['id'];
+            if (!$naechste) break;
+            $h++;
+            $stufe = $naechste;
+        }
+        return $h;
+    }
+
     public static function ordnerVerschieben(int $id, ?int $eltern): void {
-        if (!self::ordner($id)) throw new \InvalidArgumentException('Ordner nicht gefunden.');
+        $o = self::ordner($id) ?? throw new \InvalidArgumentException('Ordner nicht gefunden.');
         if ($eltern !== null && in_array($eltern, self::ordnerMitUnterordnern($id), true)) throw new \InvalidArgumentException('Ein Ordner kann nicht in sich selbst liegen.');
         if ($eltern !== null && !self::ordner($eltern)) throw new \InvalidArgumentException('Zielordner nicht gefunden.');
-        self::tun('UPDATE ordner SET eltern = ? WHERE id = ?', [$eltern, $id]);
+        if (($o['eltern'] === null ? null : (int)$o['eltern']) === $eltern) return;
+        if (($eltern === null ? 0 : self::ordnerTiefe($eltern) + 1) + self::ordnerHoehe($id) > 6) throw new \InvalidArgumentException('Höchstens sieben Ebenen.');
+        if (self::eins('SELECT id FROM ordner WHERE ' . ($eltern === null ? 'eltern IS NULL' : 'eltern = ?') . ' AND name = ? COLLATE NOCASE AND id <> ?', $eltern === null ? [$o['name'], $id] : [$eltern, $o['name'], $id])) {
+            throw new \InvalidArgumentException('Einen Ordner mit diesem Namen gibt es dort schon.');
+        }
+        $pos = (int)(self::eins('SELECT COALESCE(MAX(pos), -1) + 1 AS p FROM ordner WHERE ' . ($eltern === null ? 'eltern IS NULL' : 'eltern = ?'), $eltern === null ? [] : [$eltern])['p'] ?? 0);
+        self::tun('UPDATE ordner SET eltern = ?, pos = ? WHERE id = ?', [$eltern, $pos, $id]);
+    }
+
+    /** Pfad eines Ordners für Meldungen und den Verlauf („Praxisorganisation › Hygiene“). */
+    public static function ordnerPfadText(?int $id): string {
+        if ($id === null) return 'oberste Ebene';
+        $teile = [];
+        for ($i = 0; $i < 20 && $id !== null && ($o = self::ordner($id)); $i++) {
+            array_unshift($teile, $o['name']);
+            $id = $o['eltern'] === null ? null : (int)$o['eltern'];
+        }
+        return implode(' › ', $teile);
+    }
+
+    /**
+     * Dokumente und Ordner in einen anderen Ordner legen (Ziehen im Handbuch, „Verschieben nach …“). Alles oder nichts.
+     * „zurueck“ sind dieselben Posten mit dem früheren Ort: noch einmal übergeben macht den Schritt rückgängig.
+     * @param list<array{art:string,id:int,ziel:int}> $posten ziel 0 = oberste Ebene
+     * @param array{login:string,name:string} $wer
+     * @return array{text:string,zurueck:list<array{art:string,id:int,ziel:int}>}
+     */
+    public static function bewegen(array $posten, array $wer): array {
+        if (!$posten || count($posten) > 200) throw new \InvalidArgumentException('Nichts zum Verschieben gewählt.');
+        return self::transaktion(function () use ($posten, $wer): array {
+            $zurueck = [];
+            $namen = [];
+            $orte = [];
+            foreach ($posten as $p) {
+                if (!is_array($p)) throw new \InvalidArgumentException('Angabe nicht lesbar.');
+                $id = (int)($p['id'] ?? 0);
+                $ziel = (int)($p['ziel'] ?? 0) ?: null;
+                if ($ziel !== null && !self::ordner($ziel)) throw new \InvalidArgumentException('Zielordner nicht gefunden.');
+                if (($p['art'] ?? '') === 'dok') {
+                    $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+                    $alt = $d['ordner'] === null ? null : (int)$d['ordner'];
+                    if ($alt === $ziel) continue;
+                    self::tun('UPDATE dokumente SET ordner = ?, geaendert = ? WHERE id = ?', [$ziel, time(), $id]);
+                    self::merken($id, $wer, 'Verschoben nach: ' . self::ordnerPfadText($ziel));
+                    $namen[] = $d['titel'];
+                } elseif (($p['art'] ?? '') === 'ordner') {
+                    $o = self::ordner($id) ?? throw new \InvalidArgumentException('Ordner nicht gefunden.');
+                    $alt = $o['eltern'] === null ? null : (int)$o['eltern'];
+                    if ($alt === $ziel) continue;
+                    self::ordnerVerschieben($id, $ziel);
+                    $namen[] = $o['name'];
+                } else {
+                    throw new \InvalidArgumentException('Angabe nicht lesbar.');
+                }
+                $zurueck[] = ['art' => $p['art'], 'id' => $id, 'ziel' => (int)$alt];
+                $orte[(int)$ziel] = self::ordnerPfadText($ziel);
+            }
+            if (!$zurueck) throw new \InvalidArgumentException('Das liegt schon dort.');
+            $wohin = count($orte) === 1 ? ' nach ' . (key($orte) === 0 ? 'ganz oben' : '„' . current($orte) . '“') : '';
+            return ['text' => (count($namen) === 1 ? '„' . $namen[0] . '“' : count($namen) . ' Einträge') . $wohin . ' verschoben.', 'zurueck' => array_reverse($zurueck)];
+        });
     }
 
     /** Nur leere Ordner (keine Dokumente, auch keine archivierten, keine Unterordner). */
@@ -233,6 +308,37 @@ final class Dokumente {
         $m = (int)$w;
         if (!in_array($m, [0, 6, 12, 24, 36], true)) throw new \InvalidArgumentException('Prüfintervall: 6, 12, 24 oder 36 Monate oder keines.');
         return $m;
+    }
+
+    /**
+     * Stand des Dokuments für alle, die es gerade lesen oder bearbeiten: Kennung und Prüfsumme des Entwurfs, ohne Entwurf die gültige Fassung.
+     * Formulare schicken ihn mit (Feld „stand“); hat sich der Stand bis zum Speichern oder Vidieren geändert, wird nichts überschrieben bzw. freigegeben.
+     */
+    public static function stand(array $d): string {
+        $v = $d['entwurf'] !== null ? self::version((int)$d['entwurf']) : null;
+        return $v ? 'e' . (int)$v['id'] . '-' . substr(hash('sha256', (string)$v['inhalt']), 0, 16) : 'g' . (int)($d['gueltig'] ?? 0);
+    }
+
+    /** Wer hat zuletzt etwas am Dokument getan (für die Meldung bei gleichzeitigem Bearbeiten)? */
+    private static function zuletztVon(int $id): string {
+        $z = self::eins('SELECT wer FROM verlauf WHERE dokument = ? ORDER BY id DESC LIMIT 1', [$id]);
+        return $z && trim((string)$z['wer']) !== '' ? (string)$z['wer'] : 'jemand anderes';
+    }
+
+    /**
+     * Speichern aus dem Editor: Eigenschaften und Inhalt zusammen – entweder beides oder nichts. $stand ist der Stand beim Öffnen des Editors
+     * ({@see stand}); hat inzwischen jemand anderes gespeichert, vidiert oder den Entwurf verworfen, wird nichts überschrieben ({@see Konflikt}).
+     */
+    public static function speichern(int $id, array $daten, string $stand, array $wer, ?int $zeit = null): int {
+        return self::transaktion(function () use ($id, $daten, $stand, $wer, $zeit): int {
+            $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+            if (!hash_equals(self::stand($d), $stand)) {
+                throw new Konflikt('Nicht gespeichert: Seit Sie das Dokument geöffnet haben, hat ' . self::zuletztVon($id) . ' es geändert. Ihr Text steht unten weiter im Editor, es ist nichts verloren. '
+                    . 'Bitte vergleichen Sie mit der aktuellen Fassung. Wenn Sie jetzt noch einmal auf „Speichern“ klicken, ersetzt Ihr Text die Fassung der anderen Person.');
+            }
+            self::eigenschaftenSpeichern($id, $daten, $wer);
+            return self::inhaltSpeichern($id, is_string($daten['inhalt'] ?? null) ? $daten['inhalt'] : '', is_string($daten['notiz'] ?? null) ? $daten['notiz'] : '', $wer, $zeit);
+        });
     }
 
     /** Eigenschaften (Titel, Ordner, Tags, Prüfintervall) gelten sofort und sind nicht versioniert. */
@@ -305,14 +411,18 @@ final class Dokumente {
      * Vidieren: Entwurf (auch ohne vorheriges Einreichen) wird gültig, die bisherige gültige Version „ersetzt“. Offene Lesepflichten der alten
      * Version gehen auf die neue über. Die nächste Prüfung ist das Vidierdatum plus Prüfintervall.
      */
-    public static function vidieren(int $id, array $wer, string $kuerzel, ?int $zeit = null, bool $erneutVorlegen = false): void {
+    public static function vidieren(int $id, array $wer, string $kuerzel, ?int $zeit = null, bool $erneutVorlegen = false, ?string $stand = null): void {
         $zeit ??= time();
-        $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
-        $v = $d['entwurf'] !== null ? self::version((int)$d['entwurf']) : null;
-        if (!$v) throw new \InvalidArgumentException('Es gibt keinen Entwurf zum Vidieren.');
-        if (trim($v['text']) === '' && !str_contains($v['inhalt'], '<img')) throw new \InvalidArgumentException('Ein leeres Dokument kann nicht vidiert werden.');
         $kuerzel = self::zeile($kuerzel !== '' ? $kuerzel : self::kuerzel($wer['name']), 'Kürzel', 6);
-        self::transaktion(function () use ($d, $v, $id, $wer, $kuerzel, $zeit, $erneutVorlegen): void {
+        self::transaktion(function () use ($id, $wer, $kuerzel, $zeit, $erneutVorlegen, $stand): void {
+            $d = self::dokument($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+            $v = $d['entwurf'] !== null ? self::version((int)$d['entwurf']) : null;
+            if (!$v) throw new \InvalidArgumentException('Es gibt keinen Entwurf zum Vidieren.');
+            // Freigegeben wird nur die Fassung, die die vidierende Person vor sich hatte ($stand aus dem Formular; null nur für Aufrufe ohne Seite).
+            if ($stand !== null && !hash_equals(self::stand($d), $stand)) {
+                throw new \InvalidArgumentException('Nicht vidiert: Der Entwurf wurde geändert, seit Sie ihn geöffnet haben. Bitte lesen Sie die Fassung, die jetzt angezeigt wird, und vidieren Sie dann erneut.');
+            }
+            if (trim($v['text']) === '' && !str_contains($v['inhalt'], '<img')) throw new \InvalidArgumentException('Ein leeres Dokument kann nicht vidiert werden.');
             if ($d['gueltig'] !== null) {
                 self::tun('UPDATE versionen SET status = ? WHERE id = ?', ['ersetzt', (int)$d['gueltig']]);
                 self::tun('UPDATE OR IGNORE lesepflicht SET version = ? WHERE version = ? AND gelesen = 0', [(int)$v['id'], (int)$d['gueltig']]);

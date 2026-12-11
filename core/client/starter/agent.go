@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -39,27 +40,51 @@ var UpdatePause = 10 * time.Minute
 var DownloadFrist = 3 * time.Minute
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.4.5"
+const version = "2.8.1"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
 	ID    string `json:"id"`
 	Token string `json:"token"`
 	Name  string `json:"name"`
+	// Eigenes Zertifikat (zertifikat.go): Schlüssel und Zertifikat als PEM; Gebunden = beim Server eingetragen.
+	Schluessel string `json:"schluessel,omitempty"`
+	Zertifikat string `json:"zertifikat,omitempty"`
+	Gebunden   bool   `json:"gebunden,omitempty"`
 }
 
 // Soll ist der Sollzustand aus Praxisherz.
 type Soll struct {
-	ServerURL   string            `json:"server_url"`
-	ServerIPs   []string          `json:"server_ips"`
-	LauncherKey string            `json:"launcher_key"`
-	Programme   map[string]string `json:"programme"`
-	Kontexte    map[string]string `json:"kontexte"`
-	Drucker     []Drucker         `json:"drucker"`
-	CA          string            `json:"ca"`
-	GDT         struct {
+	ServerAdresse     string    `json:"server_url"`
+	ServerIPs         []string  `json:"server_ips"`
+	StarterSchluessel string    `json:"launcher_key"`
+	Programme         Zuordnung `json:"programme"`
+	Kontexte          Zuordnung `json:"kontexte"`
+	Drucker           []Drucker `json:"drucker"`
+	CA                string    `json:"ca"`
+	GDT               struct {
 		Ordner string `json:"ordner"`
 	} `json:"gdt"`
+	// Karte: Anmeldung mit Mitarbeiterkarte eingeschaltet (der Agent beobachtet dann den Kartenleser, karte.go).
+	Karte struct {
+		An bool `json:"an"`
+	} `json:"karte"`
+}
+
+// Zuordnung ist ein JSON-Objekt Name → Wert. Eine leere Liste `[]` (so schickte die Basis bis beta.230 eine leere Zuordnung) gilt als leer.
+type Zuordnung map[string]string
+
+func (z *Zuordnung) UnmarshalJSON(b []byte) error {
+	if t := strings.TrimSpace(string(b)); t == "[]" || t == "null" {
+		*z = Zuordnung{}
+		return nil
+	}
+	m := map[string]string{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return err
+	}
+	*z = m
+	return nil
 }
 
 // Drucker ist ein virtueller Drucker der Module (IPP-Adresse auf dem Server).
@@ -114,6 +139,13 @@ type Agent struct {
 	updateFehlerSoll string
 	updateVersuch    time.Time
 	updateFehler     string
+	// Mitarbeiterkarte: Leser (nil = dieses System hat keinen), Wächter und Schalter aus dem Sollzustand.
+	Kartenleser Kartenleser
+	karten      *Kartenwaechter
+	karteAn     atomic.Bool
+	// Eigenes Zertifikat: Client mit Zertifikat und letzter Versuch, es einzutragen.
+	mtls          *http.Client
+	bindenVersuch time.Time
 }
 
 // Status schreibt der Agent nach status.json im Datenordner (für alle Benutzer lesbar, ohne Geheimnisse und Patientendaten);
@@ -153,7 +185,7 @@ func (a *Agent) statusSchreiben(fehler error) {
 		a.status.Fehler = kuerzen(fehler.Error(), 200)
 	}
 	if a.cfg != nil {
-		a.status.Server = hostOnly(a.cfg.ServerURL)
+		a.status.Server = hostOnly(a.cfg.ServerAdresse)
 	}
 	ohneZeit := a.status
 	ohneZeit.Zeit = 0
@@ -307,14 +339,14 @@ func Anmelden(ordner string, client *http.Client) (AgentConfig, error) {
 	rechner, _ := os.Hostname()
 	body, _ := json.Marshal(map[string]string{"rechner": rechner, "system": systemName()})
 	var ac AgentConfig
-	if err := anfrage(client, http.MethodPost, cfg.ServerURL+"/agent/anmelden", "Bearer "+cfg.LauncherKey, body, &ac); err != nil {
+	if err := anfrage(client, http.MethodPost, cfg.ServerAdresse+"/agent/anmelden", "Bearer "+cfg.StarterSchluessel, body, &ac); err != nil {
 		return AgentConfig{}, err
 	}
 	if !idRe.MatchString(ac.ID) || !tokenRe.MatchString(ac.Token) {
 		return AgentConfig{}, errors.New("unerwartete Antwort beim Anmelden")
 	}
 	data, _ := json.MarshalIndent(ac, "", "  ")
-	if err := schreibeAtomar(filepath.Join(ordner, "agent.json"), data, 0o600); err != nil {
+	if err := schreibeGeheim(filepath.Join(ordner, "agent.json"), data); err != nil {
 		return AgentConfig{}, err
 	}
 	return ac, nil
@@ -377,23 +409,38 @@ func (a *Agent) Laden() error {
 	if a.Client == nil {
 		a.Client = pinnedClient(cfg)
 	}
+	a.mtls = nil
+	if err := a.zertVorbereiten(); err != nil {
+		// Ohne eigenes Zertifikat geht es wie bisher weiter (nur mit dem Zugang), solange der Server keines verlangt.
+		protokoll(a.Ordner, "Eigenes Zertifikat: %v", err)
+	}
 	return nil
 }
 
 // Schritt: eine Abfrage mit allen Folgen. errNeustart, wenn ein neues Programm eingespielt wurde.
 func (a *Agent) Schritt() error {
-	body, _ := json.Marshal(map[string]string{"version": version, "stand": a.stand, "zustand": a.zustand})
+	meldung := map[string]any{"version": version, "stand": a.stand, "zustand": a.zustand}
+	if a.karten != nil {
+		meldung["karte"] = a.karten.Liegt() // Lebenszeichen: ohne es gilt die Karte auf dem Server als abgenommen
+	}
+	body, _ := json.Marshal(meldung)
 	var r struct {
 		Auftraege []Auftrag `json:"auftraege"`
 		Stand     string    `json:"stand"`
 		Name      string    `json:"name"`
 		Soll      *Soll     `json:"soll"`
+		// SichtschutzOffen: Der Sichtschutz dieses PCs wurde mit Anmeldename und Passwort aufgehoben.
+		SichtschutzOffen bool `json:"sichtschutz_offen"`
 	}
-	if err := anfrage(a.Client, http.MethodPost, a.cfg.ServerURL+"/agent/abholen", "Bearer "+a.ac.Token, body, &r); err != nil {
+	adresse, client := a.verbindung()
+	if err := anfrage(client, http.MethodPost, adresse+"/agent/abholen", "Bearer "+a.ac.Token, body, &r); err != nil {
 		return err
 	}
 	if r.Name != "" {
 		a.status.Name = r.Name
+	}
+	if r.SichtschutzOffen && a.karten != nil {
+		a.karten.Oeffnen()
 	}
 	for _, auf := range r.Auftraege {
 		ok, text := a.ausfuehren(auf)
@@ -401,7 +448,7 @@ func (a *Agent) Schritt() error {
 			a.status.AkteZeit, a.status.AkteOk = time.Now().Unix(), ok
 		}
 		erg, _ := json.Marshal(map[string]any{"auftrag": auf.ID, "ok": ok, "text": text})
-		_ = anfrage(a.Client, http.MethodPost, a.cfg.ServerURL+"/agent/ergebnis", "Bearer "+a.ac.Token, erg, nil)
+		_ = anfrage(client, http.MethodPost, adresse+"/agent/ergebnis", "Bearer "+a.ac.Token, erg, nil)
 	}
 	if r.Soll != nil {
 		err := a.angleichen(r.Soll)
@@ -427,6 +474,9 @@ func (a *Agent) ausfuehren(auf Auftrag) (bool, string) {
 			return false, "GDT-Auftrag ungültig"
 		}
 		ordner := a.Plattform.GDTOrdner()
+		if ordner == "" {
+			return false, "GDT-Ordner ist kein gewöhnlicher Ordner (Verknüpfung?)"
+		}
 		if err := os.MkdirAll(ordner, 0o775); err != nil {
 			return false, "GDT-Ordner nicht anlegbar"
 		}
@@ -455,6 +505,7 @@ func hashOf(v any) string {
 
 // angleichen bringt den PC auf den Sollzustand. Fehler einzelner Teile landen im Zustand (Seite „Arbeitsplätze“).
 func (a *Agent) angleichen(s *Soll) error {
+	a.karteAn.Store(s.Karte.An)
 	var meldungen []string
 	fehler := false
 	// 1. Programm: neue Fassung laden, Prüfsumme prüfen, austauschen; danach neu starten (die geplante Aufgabe startet neu).
@@ -495,12 +546,12 @@ func (a *Agent) angleichen(s *Soll) error {
 		}
 	}
 	if len(s.Kontexte) > 0 {
-		neu := map[string]any{"server_url": s.ServerURL, "launcher_key": s.LauncherKey, "certificate_sha256": a.cfg.CertSHA256, "kontexte": s.Kontexte}
-		if s.LauncherKey == "" {
-			neu["launcher_key"] = a.cfg.LauncherKey
+		neu := map[string]any{"server_url": s.ServerAdresse, "launcher_key": s.StarterSchluessel, "certificate_sha256": a.cfg.CertSHA256, "kontexte": s.Kontexte}
+		if s.StarterSchluessel == "" {
+			neu["launcher_key"] = a.cfg.StarterSchluessel
 		}
-		if s.ServerURL == "" {
-			neu["server_url"] = a.cfg.ServerURL
+		if s.ServerAdresse == "" {
+			neu["server_url"] = a.cfg.ServerAdresse
 		}
 		ips := nurIPv4(s.ServerIPs)
 		if len(ips) == 0 {
@@ -582,19 +633,14 @@ func (a *Agent) aktualisieren(soll string) error {
 	// „wird aktualisiert“ zeigen, nicht „läuft nicht“, falls dieser Prozess sich beendet, bevor er wieder antwortet.
 	a.status.WirdAktualisiert, a.status.AktualisierungSeit = true, time.Now().Unix()
 	a.statusSchreiben(nil)
-	req, _ := http.NewRequest(http.MethodGet, a.cfg.ServerURL+"/agent/programm/"+assetName, nil)
-	req.Header.Set("Authorization", "Bearer "+a.ac.Token)
-	laden := *a.Client // gleiche Zertifikatsprüfung, aber längere Frist für die große Datei
-	laden.Timeout = DownloadFrist
-	resp, err := laden.Do(req)
-	if err != nil {
-		return fmt.Errorf("Laden fehlgeschlagen: %w", err)
+	// Abgebrochene Übertragung („unexpected EOF“, z. B. kurz gestörtes WLAN): gleich noch zweimal versuchen statt 10 Minuten zu warten.
+	var data []byte
+	var err error
+	for versuch := 0; versuch < 3; versuch++ {
+		if data, err = a.programmLaden(); err == nil {
+			break
+		}
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Antwort %d", resp.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	if err != nil {
 		return err
 	}
@@ -622,6 +668,31 @@ func (a *Agent) aktualisieren(soll string) error {
 	return nil
 }
 
+// programmLaden holt das neue Programm vom Server (gleiche Zertifikatsprüfung, längere Frist für die große Datei).
+func (a *Agent) programmLaden() ([]byte, error) {
+	adresse, client := a.verbindung()
+	req, _ := http.NewRequest(http.MethodGet, adresse+"/agent/programm/"+assetName, nil)
+	req.Header.Set("Authorization", "Bearer "+a.ac.Token)
+	laden := *client
+	laden.Timeout = DownloadFrist
+	resp, err := laden.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Laden fehlgeschlagen: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Antwort %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return nil, fmt.Errorf("Übertragung abgebrochen: %w", err)
+	}
+	if resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength {
+		return nil, fmt.Errorf("Übertragung unvollständig (%d von %d Bytes)", len(data), resp.ContentLength)
+	}
+	return data, nil
+}
+
 func dateiHash(pfad string) (string, error) {
 	f, err := os.Open(pfad)
 	if err != nil {
@@ -639,6 +710,34 @@ func dateiHash(pfad string) (string, error) {
 func schreibeAtomar(pfad string, data []byte, mode os.FileMode) error {
 	tmp := pfad + ".tmp"
 	if err := os.WriteFile(tmp, data, mode); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, pfad); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// schreibeGeheim: wie schreibeAtomar, aber die Datei ist schon geschützt, bevor der Inhalt darin steht (unter Windows gilt der Modus
+// 0600 nicht: dort erbt eine neue Datei „Benutzer: Lesen“ vom Datenordner; dateiSchuetzen nimmt das zurück).
+func schreibeGeheim(pfad string, data []byte) error {
+	tmp := pfad + ".tmp"
+	_ = os.Remove(tmp)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := dateiSchuetzen(tmp); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("Zugang ließ sich nicht schützen: %w", err)
+	}
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	if err := os.Rename(tmp, pfad); err != nil {
@@ -679,6 +778,8 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			}
 		}
 		if a.cfg != nil {
+			a.zertBinden()
+			a.kartenStarten(stop)
 			a.anstoss()
 			err := a.Schritt()
 			if errors.Is(err, errNeustart) {
@@ -701,6 +802,25 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 		case <-time.After(pause):
 		}
 	}
+}
+
+// kartenStarten: einmal je Lauf den Wächter für den Kartenleser starten (nur wo es einen Leser gibt).
+func (a *Agent) kartenStarten(stop <-chan struct{}) {
+	if a.karten != nil || a.Kartenleser == nil {
+		return
+	}
+	a.karten = &Kartenwaechter{
+		Leser:     a.Kartenleser,
+		Server:    kartenServer(a.verbindung, a.ac.Token),
+		Sperren:   rechnerSperren,
+		Protokoll: func(format string, args ...any) { protokoll(a.Ordner, format, args...) },
+		Schutz: func(v *SchutzVorgabe) {
+			if err := sichtschutzSchreiben(a.Ordner, v, a.status.Name, time.Now()); err != nil {
+				protokoll(a.Ordner, "Sichtschutz: %v", err)
+			}
+		},
+	}
+	go a.karten.Schleife(stop, a.karteAn.Load)
 }
 
 // skriptMitBOM: UTF-8-Kennung vor dem Skript (Windows PowerShell 5.1 liest sonst ANSI).

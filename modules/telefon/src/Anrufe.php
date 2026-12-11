@@ -97,20 +97,42 @@ final class Anrufe {
         return is_array($d) ? $d : [];
     }
 
+    /** Schlüssel des Arbeitsplatzes in plaetze.json („@<id>“; Anmeldenamen beginnen nie mit @) oder '' ohne gewählten Arbeitsplatz. */
+    private static function platzSchluessel(\KienzleModul $k): string {
+        $p = $k->arbeitsplatz();
+        return $p !== null && preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $p['id']) ? '@' . $p['id'] : '';
+    }
+
+    /**
+     * Hot Desking (Wunsch des Nutzers, 02.12.2026): Steht am Arbeitsplatz der Person ein Telefon (Zuordnung Arbeitsplatz → Telefon),
+     * gilt dieses von selbst – wer sich an einen anderen Platz setzt, wählt mit dem Telefon dort. Sonst das selbst gewählte Telefon.
+     */
     public static function meinTelefon(\KienzleModul $k, array $cfg): string {
-        $nr = (string)(self::plaetze()[$k->benutzer()] ?? '');
+        $alle = array_column($cfg['nebenstellen'] ?? [], 'nummer'); $p = self::plaetze();
+        $platz = self::platzSchluessel($k);
+        $nr = $platz !== '' ? (string)($p[$platz] ?? '') : '';
+        if ($nr !== '' && in_array($nr, $alle, true)) return $nr;
+        $nr = (string)($p[$k->benutzer()] ?? '');
+        return in_array($nr, $alle, true) ? $nr : '';
+    }
+
+    /** Telefon, das fest zum Arbeitsplatz der Person gehört ('' = keines oder kein Arbeitsplatz gewählt). */
+    public static function platzTelefon(\KienzleModul $k, array $cfg): string {
+        $platz = self::platzSchluessel($k);
+        $nr = $platz !== '' ? (string)(self::plaetze()[$platz] ?? '') : '';
         return in_array($nr, array_column($cfg['nebenstellen'] ?? [], 'nummer'), true) ? $nr : '';
     }
 
-    public static function meinTelefonSetzen(\KienzleModul $k, array $cfg, string $nr): void {
+    public static function meinTelefonSetzen(\KienzleModul $k, array $cfg, string $nr, bool $fuerPlatz = false): void {
         if ($nr !== '' && !in_array($nr, array_column($cfg['nebenstellen'] ?? [], 'nummer'), true)) throw new \InvalidArgumentException('Unbekanntes Telefon.');
-        $p = self::plaetze();
-        if ($nr === '') unset($p[$k->benutzer()]); else $p[$k->benutzer()] = $nr;
-        $json = (string)json_encode($p);
-        $tmp = Anlage::$data . '/.plaetze.' . bin2hex(random_bytes(4));
-        file_put_contents($tmp, $json);
-        chmod($tmp, 0600);
-        rename($tmp, Anlage::$data . '/plaetze.json');
+        $wer = $k->benutzer();
+        if ($fuerPlatz) { $wer = self::platzSchluessel($k); if ($wer === '') throw new \InvalidArgumentException('Bitte zuerst unter „Mein Konto“ den Arbeitsplatz wählen.'); }
+        // Unter Sperre lesen, ändern, schreiben: Zwei Personen, die gleichzeitig ihr Telefon wählen, überschrieben sich sonst.
+        Anlage::gesperrt('plaetze', static function () use ($wer, $nr): void {
+            $p = self::plaetze();
+            if ($nr === '') unset($p[$wer]); else $p[$wer] = $nr;
+            Anlage::atomar(Anlage::$data . '/plaetze.json', (string)json_encode($p), 0600);
+        });
     }
 
     /** Wählen: erst klingelt das eigene Telefon, nach dem Abheben wählt die Anlage die Nummer. */

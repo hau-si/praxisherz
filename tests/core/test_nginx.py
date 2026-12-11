@@ -59,7 +59,31 @@ class Vorlage(unittest.TestCase):
         self.assertIn('access_log off;', self.conf)
         # Ubuntu 26.04 setzt server_tokens schon in nginx.conf (http-Ebene); hier nur in den server-Blöcken.
         self.assertFalse(re.search(r'^server_tokens', self.conf, re.M))
-        self.assertEqual(self.conf.count('    server_tokens off;'), 4)   # zwei Server auf 443, zwei auf 80
+        self.assertEqual(self.conf.count('    server_tokens off;'), 5)   # zwei Server auf 443, zwei auf 80, einer für Agents
+
+    def test_agent_port_mit_zertifikat(self):
+        # Eigener Port für Agents: nur deren Pfade, Zertifikat des Gegenübers geht als KIENZLE_AGENT_ZERT an die Basis; auf 443 nie.
+        teile = self.conf.split('listen 8444 ssl;')
+        self.assertEqual(len(teile), 2)
+        agent = teile[1]
+        self.assertNotIn('ssl_verify_client', teile[0])
+        self.assertNotIn('KIENZLE_AGENT_ZERT', teile[0])
+        for zeile in ('ssl_verify_client optional_no_ca;', 'ssl_protocols TLSv1.3;', 'ssl_session_cache off;', 'ssl_session_tickets off;',
+                      'fastcgi_param KIENZLE_AGENT_ZERT $ssl_client_escaped_cert;', 'location / { return 404; }'):
+            self.assertIn(zeile, agent)
+        self.assertNotIn('/anmelden', agent)
+        self.assertNotIn('auth_request', agent)
+        self.assertEqual(nginx.AGENT_PORT, 8444)
+        wurzel = Path(__file__).resolve().parents[2]
+        self.assertIn(f'public const AGENT_PORT = {nginx.AGENT_PORT};', (wurzel / 'core/php/Web.php').read_text())
+        self.assertIn(f'var AgentPort = "{nginx.AGENT_PORT}"', (wurzel / 'core/client/starter/zertifikat.go').read_text())
+        from kienzle import firewall
+        self.assertEqual(firewall.AGENT_PORT, nginx.AGENT_PORT)
+        pfad = re.compile(nginx.AGENT_PFADE)
+        for gut in ('/agent/abholen', '/agent/zertifikat', '/agent/karte', '/agent/ergebnis', '/agent/programm/praxisherz-starter-windows-amd64.exe'):
+            self.assertTrue(pfad.match(gut), gut)
+        for schlecht in ('/agent/anmelden', '/agent/sichtschutz', '/verwaltung', '/agent/programm/../x', '/agent/abholen/x'):
+            self.assertFalse(pfad.match(schlecht), schlecht)
 
     def test_jedes_modul_wird_geprueft(self):
         for mid, path in (('beispiel', '/beispiel'), ('kasse', '/kasse')):
@@ -142,23 +166,42 @@ class Vorlage(unittest.TestCase):
 
 
 class Befehl(unittest.TestCase):
-    def run_cli(self, tmp, *args, nginx_ok=True):
+    def run_cli(self, tmp, *args, nginx_ok=True, ohne_mlkem=False):
         cfg = Path(tmp) / 'core.json'
         cfg.write_text(json.dumps({'hostnames': HOSTS}))
         fake = Path(tmp) / 'nginx'
-        fake.write_text('#!/bin/sh\nexit %d\n' % (0 if nginx_ok else 1))
+        site = Path(tmp) / 'kienzle.conf'
+        pruef = f'grep -q X25519MLKEM768 {site} && exit 1\n' if ohne_mlkem else ''
+        fake.write_text('#!/bin/sh\n' + pruef + 'exit %d\n' % (0 if nginx_ok else 1))
         fake.chmod(0o755)
         env = dict(os.environ, KIENZLE_CORE_CONFIG=str(cfg), KIENZLE_MODULES_JSON=str(Path(tmp) / 'modules.json'),
                    KIENZLE_NGINX_SITE=str(Path(tmp) / 'kienzle.conf'), KIENZLE_NGINX=str(fake), KIENZLE_NGINX_RELOAD='', KIENZLE_CORE_USER='', KIENZLE_VERTEILEN='',
-                   KIENZLE_DRUCKER_ABGLEICH='', KIENZLE_APPARMOR_DIR=str(Path(tmp) / 'apparmor'))
+                   KIENZLE_DRUCKER_ABGLEICH='', KIENZLE_APPARMOR_DIR=str(Path(tmp) / 'apparmor'),
+                   KIENZLE_TLS_STAND=str(Path(tmp) / 'tls.json'))
         return subprocess.run([sys.executable, '-IB', str(ROOT / 'core' / 'bin' / 'kienzle-web'), *args], capture_output=True, text=True, env=env, timeout=60)
+
+    def test_tls_hybrid_und_ersatz(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self.run_cli(tmp, 'schreiben', str(ROOT / 'modules'))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn(f'ssl_ecdh_curve {nginx.PQ_GRUPPEN};', (Path(tmp) / 'kienzle.conf').read_text())
+            self.assertEqual(json.loads((Path(tmp) / 'tls.json').read_text()), {'pq': True})
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self.run_cli(tmp, 'schreiben', str(ROOT / 'modules'), ohne_mlkem=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            conf = (Path(tmp) / 'kienzle.conf').read_text()
+            self.assertIn(f'ssl_ecdh_curve {nginx.ERSATZ_GRUPPEN};', conf)
+            self.assertNotIn('MLKEM', conf)
+            self.assertEqual(json.loads((Path(tmp) / 'tls.json').read_text()), {'pq': False})
+            self.assertIn('OpenSSL zu alt', r.stdout)
 
     def test_schreiben(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = self.run_cli(tmp, 'schreiben', str(ROOT / 'modules'))
             self.assertEqual(r.returncode, 0, r.stderr)
             reg = json.loads((Path(tmp) / 'modules.json').read_text())
-            self.assertEqual([m['module']['id'] for m in reg['modules']], ['beispiel', 'fax', 'homepage', 'kasse', 'qm', 'signatur', 'tasks', 'telefon', 'terminzettel'])
+            self.assertEqual([m['module']['id'] for m in reg['modules']],
+                         ['beispiel', 'fax', 'fragebogen', 'homepage', 'kasse', 'personal', 'qm', 'signatur', 'sono', 'tasks', 'telefon', 'terminzettel'])
             self.assertIn('/_auth/beispiel', (Path(tmp) / 'kienzle.conf').read_text())
             self.assertEqual(oct((Path(tmp) / 'modules.json').stat().st_mode & 0o777), '0o640')
 
@@ -217,7 +260,10 @@ class EchtesNginx(unittest.TestCase):
             t = Path(tmp)
             subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(t / 'server.key'), '-out', str(t / 'server.crt'),
                             '-days', '1', '-subj', '/CN=kienzle.example.org'], check=True, capture_output=True)
+            # Wie kienzle-web: zuerst hybrid (OpenSSL ab 3.5), sonst klassisch.
             conf = nginx.render(HOSTS, manifest.check_all(ROOT / 'modules')).replace(nginx.CA_DIR + '/', tmp + '/')
+            if 'MLKEM' not in subprocess.run(['openssl', 'list', '-kem-algorithms'], capture_output=True, text=True).stdout.upper():
+                conf = conf.replace(nginx.PQ_GRUPPEN, nginx.ERSATZ_GRUPPEN)
             # Nur für die Prüfung: hoher Port ohne IPv6 (Testumgebung), http2-Schalter erst ab nginx 1.25
             conf = re.sub(r'\n\s*listen \[::\]:(443|80)[^\n]*', '', conf).replace('listen 443', 'listen 127.0.0.1:18443')
             conf = conf.replace('listen 80', 'listen 127.0.0.1:18080').replace('    http2 on;\n', '')

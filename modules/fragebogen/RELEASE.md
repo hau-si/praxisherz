@@ -1,0 +1,455 @@
+# Release-Notizen Fragebogen (Modul `fragebogen`)
+
+## 0.1.0-beta.50
+
+- **Neues Muster „Aufnahmebogen Vertretung“ (Wunsch des Nutzers):** `muster/vertretung.json` (Kürzel FBV, Symbol Checkliste) für Patienten, die zur
+  Vertretung kommen – nur das Wichtigste: Anlass, eigene Praxis, Telefon und E-Mail (beide Pflicht), Schwangerschaft (nur Frauen), Erkrankungen, Medikamente,
+  Allergien, Sonstiges, Datenschutzhinweis und Unterschrift; mit englischer und ukrainischer Fassung. Vorhandene Installationen bekommen es einmal
+  ausgeschaltet dazu (`Boegen::musterAnlegen`). Datenschutztext nicht rechtlich geprüft; nicht mit T2med, nicht auf der VM.
+
+## 0.1.0-beta.49
+
+- **„Sonstiges“ mit Textfeld bei Auswahl und Mehrfachauswahl (Wunsch des Nutzers):** Haken „Zusätzlich ‚Sonstiges‘ mit Textfeld anzeigen“ im Editor
+  (Baustein-Feld `sonstiges`, geht an den Briefkasten). Der Patient sieht „Sonstiges“ als letzte Antwort; wählt er sie, erscheint ein Textfeld (höchstens
+  300 Zeichen, leer wird bemängelt). Die Antwort ist dann ein Text (Auswahl) bzw. ein Text am Ende der Liste (Mehrfachauswahl); Ansicht, PDF und Akte zeigen
+  „Sonstiges: …“, Punkte zählt sie nicht, Bedingungen auf eine Antwortnummer passen nie zum eigenen Text (`Boegen::sonstigesGueltig|optionText`, gleich in
+  `formular.js`, Test). **Briefkasten 0.1.0-beta.14 nötig** – ein älterer Briefkasten zeigt „Sonstiges“ nicht an. Nur mit nachgestelltem Briefkasten in
+  Chromium geprüft, nicht am echten Handy, nicht auf dem Webspace oder der VM.
+
+## 0.1.0-beta.48
+
+- **Symbol und Farbe je Fragebogen** (Wunsch des Nutzers, Wahl: Entwurf C): im Editor links neben dem Titel ein Knopf, der eine Übersicht der Symbole
+  (Medizin, Sonographie, Allgemein) und 20 Farben aufklappt. Das Symbol steht in den Kacheln „Neuen Fragebogen schicken“, klein vor dem Namen des Bogens in der
+  Liste der Einladungen und in der Vorlagenliste. Gespeichert in den Daten des Bogens (`symbol`, `farbe`; `Boegen::SYMBOLE`, `FARBEN`, `aussehen`), unbekannte Werte
+  fallen auf „Dokument“ bzw. die Vorgabefarbe zurück. Mitgelieferte Muster zeigen ein passendes Symbol, solange keines gewählt ist (`MUSTER_SYMBOL`, auch in
+  vorhandenen Installationen). Geht nicht an den Briefkasten. Die medizinischen Symbole kommen aus der Basis 0.22.0-beta.243; mit älterer Basis bietet der Editor nur
+  die vorhandenen an. Nur in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
+## 0.1.0-beta.47
+
+- **Muster „Aufnahmebogen Privatpatienten“ neu sortiert (Wunsch des Nutzers):** Grund und Hausarzt, Kontakt, Beruf, Gesundheit (Schwangerschaft,
+  Erkrankungen, Operationen, Medikamente, Allergien, Rauchen mit Packungsjahren, Größe/Gewicht/BMI), Mitteilung, dann Versicherung, Rechnungsempfänger,
+  Rechnungsversand, GOÄ-Hinweis, Einwilligung PVS und Unterschrift. Sprachfassungen in derselben Reihenfolge. E-Mail und Telefon werden nur einmal
+  gefragt; die Hilfetexte sagen, dass dorthin auch Rechnung bzw. SMS-Passwort gehen (`Rechnungsversand::wahl` nimmt die ersten des Bogens).
+  Übersetzung „no memories“ → „no reminders“ (Englisch, Ukrainisch). Vorhandene Installationen bekommen das geänderte Muster nur über „Muster neu
+  hinzufügen“. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.46
+
+- **Editor, Gliederung:** Nach dem Verschieben einer Zeile (Ziehen oder Alt + Pfeil) bleibt die Liste an ihrer Stelle stehen; vorher sprang sie nach oben,
+  weil das Neuzeichnen die eigene Bildlaufstelle der Gliederung verlor. Beim Ziehen rollt die Gliederung (und bei Bedarf die Seite) von selbst, sobald die Maus
+  in die Nähe des oberen oder unteren Rands kommt – je näher am Rand, desto schneller. Nur in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
+## 0.1.0-beta.45
+
+- **Bewertung am Praxis-Tablet nach der Umstellung der Verschlüsselung:** `Tablets::fuerBriefkasten` schickt je Tablet `bw` = aktueller Abdruck des
+  Bewertungsschlüssels, nur für dieses Tablet verschlüsselt (`Tablets::bewertungPaket`, Nonce aus dem Abdruck – gleicher Abdruck, gleiches Paket). So lernt ein
+  vor der Umstellung gekoppeltes Tablet den neuen Schlüssel ohne neuen QR-Code. Braucht Briefkasten 0.1.0-beta.13; bis dahin hilft nur neu koppeln
+  (Einstellungen → Tablets → „Neu koppeln“ und QR-Code am iPad scannen). Soll-Prüfsummen für Briefkasten beta.13. Nicht am iPad, nicht auf der VM geprüft.
+
+## 0.1.0-beta.44
+
+- Änderungen von 0.1.0-beta.43 am Fehlermanagement der ML-KEM-Prüfung zurückgenommen (Wunsch des Nutzers): Stand wie 0.1.0-beta.42. Das Hybridverfahren lief auf der
+  VM schon mit 0.1.0-beta.42; der Hinweis zeigte nur kurz noch das alte Ergebnis der Prüfung (Zwischenspeicher, nach 5 Minuten erneut geprüft).
+
+## 0.1.0-beta.43
+
+- Hybridverfahren: Scheitert die Prüfung von `lib/mlkem.py`, nennt der Hinweis jetzt die Fehlermeldung (letzte Zeile der Fehlerausgabe, maskiert;
+  `Mlkem::fehler`, Speicher `mlkem_fehler`). Nach einem Modul-Update wird sofort neu geprüft (Zwischenspeicher mit Dateistand). Die Selbstprobe
+  hängt nicht mehr an der Bibliothek des Servers; deren Abstürze (auch der Rust-Bindung) werden abgefangen. Anlass: auf der VM des Nutzers weiter
+  „Ersatzverfahren“ nach beta.42, Ursache dort noch offen. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.42
+
+- **Hybridverfahren auch auf Ubuntu 26.04** (Einladungen und Bewertung): Ubuntu liefert `python3-cryptography` in Fassung 46, ML-KEM gibt es dort erst ab 47 – der Server
+  blieb deshalb beim bisherigen Verfahren P-256, und „Modul neu installieren“ half nicht. Neu: `lib/mlkem_rein.py` = ML-KEM-768 nach FIPS 203 in reinem
+  Python (gleiche Formate: Seed 64, Schlüssel 1184, Chiffrat 1088 Byte), benutzt von `lib/mlkem.py`, wenn die Bibliothek es nicht kann; kann sie es,
+  wird sie bevorzugt. Bitgleich gegen cryptography 50 geprüft (Schlüssel, Kapseln, Entkapseln, implizite Ablehnung; Test
+  `modules/fragebogen/tests/test_mlkem.py`). Nicht in konstanter Zeit (Entkapseln nur im Hintergrund-Abgleich). Fragebogen und Homepage liefern
+  dieselben Dateien (Test). Hinweistext korrigiert. Nicht auf der VM geprüft. Offene Einladungen mit dem alten Verfahren bleiben, bis sie neu verschickt werden.
+
+## 0.1.0-beta.41
+
+- **Bewertung nachquantensicher** (Wunsch des Nutzers): Sobald der Briefkasten beta.12 meldet und ML-KEM geht, bekommt die Bewertung einen Hybridschlüssel (X25519 + ML-KEM-768). Damit ändert sich ihr Link: **ältere Aushänge und QR-Codes führen nicht mehr zur Bewertung** (Wunsch des Nutzers); die Bewertungsseite erinnert 60 Tage lang daran, den Aushang neu zu drucken. Der Knopf auf der Homepage stellt sich von selbst um. Bewertungen, die vor der Umstellung abgegeben wurden, bleiben lesbar. Fällt ML-KEM beim Abholen aus, bleiben Bewertungen im Briefkasten liegen statt verworfen zu werden. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.40
+
+- **Nachquantensicher (hybrid), Wunsch des Nutzers:** Neue Einladungen werden mit X25519 + ML-KEM-768 geschützt (Briefkasten beta.11). ML-KEM rechnet `lib/mlkem.py` mit „python3-cryptography“ (neu in den Paketen des Moduls); fehlt es, gilt das bisherige P-256-Verfahren als Ersatz. Unten auf der Startseite zeigt eine Zeile, ob das Hybridverfahren aktiv ist oder das Ersatzverfahren, und wie viele offene Einladungen noch das bisherige nutzen. Bereits verschickte Einladungen bleiben lesbar. Format in `docs/MODUL-SCHNITTSTELLE.md`. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.39
+
+- Die Ansicht der Praxis zeigt bei „Rechnungsversand laut Patient“, ob die Wahl noch für die Kasse bereitliegt oder schon übernommen wurde (zur Fehlersuche). Die Kasse ordnet die Wahl jetzt auch bei zweitem Vornamen zu (Kasse beta.109). Nicht auf der VM geprüft.
+
+## 0.1.0-beta.38
+
+- **„Erneut an die Kasse geben“** an ausgefüllten Bögen mit Rechnungsversand-Wahl (nach der Freigabe): schreibt die Wahl noch einmal in den Austauschordner und meldet Erfolg oder den Grund des Scheiterns,
+  statt wie bisher ohne Nachprüfung „an die Kasse gegeben“ zu zeigen.
+
+## 0.1.0-beta.37
+
+- **Echtheitsprüfung des Briefkastens** (Wunsch des Nutzers 08.12.2026): `src/Pruefung.php` ruft in zufälligen Abständen (20–90 Minuten, aus dem Abgleich-Dienst) die öffentlichen
+  Seiten (`/f/…`, `/b`, `/t/…`) und alle darin verlinkten Skripte und Stile wie ein Patient ab (wechselnde Browserkennung, zufällige Adressen, keine Patientendaten) und prüft:
+  strenge Content-Security-Policy, nur bekannte Dateien aus dem eigenen Ordner, nichts Eingebettetes, keine Ereignis-Attribute/iframes, SHA-256 gegen `briefkasten-soll.json`.
+  Bei Abweichung: roter Hinweis (Seitenleiste, Überblick, Einstellungen → Briefkasten), Einstellung „Neue Einladungen sperren“ (Vorgabe aus). Knopf „Auf Veränderung prüfen“.
+  Unbekannte Briefkasten-Versionen sind nur „nicht vergleichbar“ (kein Alarm). Grenze: Ein Angreifer könnte der Prüfung die echten Dateien zeigen (Frühwarnung, kein Beweis).
+  Den Briefkasten auf dem Webspace müssen Sie dafür nicht aktualisieren. Soll-Prüfsummen mit `scripts/briefkasten-soll.py` (Test in `tests/run-all.sh`). Nicht mit echtem Webspace.
+
+## 0.1.0-beta.36
+
+- **Ablage ohne geöffnete Akte** (Wunsch des Nutzers): Einstellungen → „Auch ohne geöffnete Akte ablegen“ (Vorgabe aus, nur nach Freigabe
+  durch T2med). Die automatische Ablage wartet dann nicht mehr auf den Aufruf aus der Akte: Für Einladungen mit T2med-ID holt sie einen
+  Kontext über die Anmeldung der Basis (`KienzleFhir::kontextOhneAkte`, Geburtsdatum muss passen). Einladungen ohne T2med-ID warten weiter.
+  Braucht Basis 0.22.0-beta.215 für diese Einstellung. Verbindung `t2med_geraet` (freiwillig). Nicht mit echtem T2med, nicht auf der VM.
+
+## 0.1.0-beta.35
+
+- **T2med-Zugriff über die Basis:** Für die Praxis ändert sich nichts Sichtbares; Anfragen, Prüfung des Zertifikats und Fehlermeldungen kommen jetzt aus der Basis (`\KienzleFhir`). Braucht Basis 0.22.0-beta.211 oder neuer (`core_api = "4"`); eine ältere Basis lehnt das Modul ab, also zuerst die Basis aktualisieren. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
+## 0.1.0-beta.34
+
+- **Ein übergroßes Unterschrift-Bild** wird nicht mehr angenommen und kann die automatische Ablage nicht mehr lahmlegen. Im PDF steht dann ein
+  Hinweis „Bitte prüfen“. Scheitert die Ablage an einem einzelnen Bogen, werden die übrigen trotzdem abgelegt. Der Briefkasten ist unverändert.
+- Nicht mit T2med und nicht auf der VM geprüft.
+
+## 0.1.0-beta.33
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Karteikartentypen mit den vorbelegten Kürzeln (fa, soz, alc, nic) genannt. Keine Änderung am Programm.
+
+## 0.1.0-beta.32
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Spät abgeholte Fragebögen gehen nicht mehr verloren.** Füllte ein Patient kurz vor Ablauf aus und holte der Praxisserver erst nach dem
+  Ablauf ab (Server aus, Internet gestört), war der Schlüssel schon gelöscht und die Antworten ließen sich nicht mehr lesen. Der Schlüssel
+  bleibt jetzt 31 Tage über den Ablauf hinaus; in dieser Zeit werden Antworten noch übernommen.
+- **Eine ungültige Eingabe verwirft nicht mehr den ganzen Bogen.** Passt eine freie Eingabe nicht (z. B. „1,80 m“ im Zahlenfeld), wird der
+  Rest übernommen; die Eingabe steht mit „Bitte prüfen – Eingabe nicht übernommen“ beim Fragebogen und im PDF.
+- Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem Webspace.
+
+## 0.1.0-beta.31
+
+- **Kürzel wie in T2med vorbelegt** (Wunsch des Nutzers, nach der Liste der Karteikartentypen von T2med): Familienanamnese „fa“, Sozialanamnese
+  „soz“, Alkohol „alc“ gelten, solange unter Einstellungen → „Eintragstypen in T2med“ nichts gespeichert wurde. Wer die Felder leer speichert,
+  behält die Antworten wie bisher im Eintrag des Fragebogens.
+- **Rauchen geht an den Karteikartentyp Nikotin:** Die fertige Gruppe „Rauchen (mit Packungsjahren)“ und die mitgelieferten Muster schicken den
+  eigenen Eintrag mit dem Kürzel „nic“ statt „Rauchen“. Vorhandene Fragebögen ändern sich nicht: dort im Editor bei den Rauchen-Fragen die
+  Überschrift auf „nic“ stellen oder das Muster neu hinzufügen.
+- Eine leere Antwort erzeugt keinen eigenen Eintrag mehr („Pat: –“).
+- Nicht mit echtem T2med geprüft.
+
+## 0.1.0-beta.30
+
+- **Editor übersichtlicher** (Wunsch des Nutzers, gewählt: Entwurf A): Links steht die **Gliederung** – jede Frage eine kurze Zeile mit Nummer,
+  Art und Marken („wenn …“, „Pflicht“, „nur Praxis“). Eine Zeile anklicken: Rechts steht nur dieser Baustein zum Bearbeiten. **Verschieben:**
+  Zeile mit der Maus an die neue Stelle ziehen, oder Alt + Pfeil nach oben/unten, oder wie bisher die Pfeilknöpfe. Ein neuer Baustein kommt
+  hinter den gewählten (die kleinen „+“ zwischen den Fragen gibt es nicht mehr). Seltene Angaben sind eingeklappt, der Stand steht daneben:
+  „Nur zeigen, wenn …“, „Nur für bestimmte Patienten“, „Eintrag in T2med“. Einleitung, Kürzel und Punkte des Bogens stehen unter
+  „Bogen-Einstellungen“. Passt eine Bedingung nach dem Verschieben nicht mehr (die Frage steht jetzt vor der, auf die sie sich bezieht),
+  zeigt die Gliederung das rot an. Am Tablet (ohne Maus) verschieben die Pfeilknöpfe. Nur in der Vorschau (Chromium) geprüft.
+- **Neue Kontaktdaten aus dem Fragebogen** (Wunsch des Nutzers): Unter Einstellungen → „Schutz und Zeiten“ lässt sich getrennt für
+  Telefonnummer und E-Mail-Adresse wählen, was beim Ablegen geschieht, wenn der Patient etwas anderes angibt als in T2med steht:
+  Rückfrage (wie bisher, Vorgabe), automatisch eintragen, wenn in T2med nichts steht (sonst Rückfrage), immer automatisch ersetzen,
+  automatisch zusätzlich eintragen (Vorhandenes bleibt) oder nie in die Patientendaten (nur Akteneintrag). Die Rückfrage hat dazu den
+  dritten Knopf „Zusätzlich eintragen“. Scheitert das Schreiben in T2med, bleibt es bei der Rückfrage. Nicht mit echtem T2med geprüft.
+
+## 0.1.0-beta.29
+
+- **Rauchen mit Packungsjahren** (Wunsch des Nutzers): Im Editor gibt es unter „+“ die fertige Gruppe „Rauchen (mit Packungsjahren)“: „Rauchen Sie?“,
+  „Wie viele Zigaretten pro Tag?“, „Seit wie vielen Jahren?“ und ein Rechenfeld. Das Rechenfeld kennt neben Summe und BMI jetzt die
+  **Packungsjahre** (Zigaretten pro Tag ÷ 20 × Jahre, eine Nachkommastelle). Fehlt eine der beiden Angaben, steht nichts in der Akte.
+- **Art des Eintrags je Frage** (Wunsch des Nutzers): Bei jeder Frage und jedem Rechenfeld lässt sich wählen, wohin die Antwort in T2med geht:
+  in den gemeinsamen Eintrag des Bogens (wie bisher), in einen **eigenen Freitext-Eintrag mit Überschrift** (z. B. „Rauchen“, höchstens
+  20 Zeichen), in die **Anamnese** oder in den **Befund**. Fragen mit derselben Wahl landen zusammen in einem Eintrag. Alles geht in einer
+  Übertragung an T2med; die Vorschau der Einladung zeigt die eigenen Einträge getrennt.
+- **Muster „Aufnahmebogen Privatpatienten“ und „Aufnahmebogen (ausführlich)“ ersetzt** durch die Fassungen des Nutzers, überarbeitet:
+  Kurztexte für die Akte bei allen Fragen (ohne doppelten Doppelpunkt), Hinweise wie „Medis:“ stehen nicht mehr sichtbar unter der Frage,
+  Rauchen mit Jahren und Packungsjahren (auch für frühere Raucher) als eigener Eintrag „Rauchen“, BMI mit Einstufung, Fragen zur Arbeit nur
+  nach ausgefülltem Beruf, Schwangerschaft nur bei Frauen von 14 bis 49. Im Privatbogen steht die Unterschrift zur Einwilligung für die
+  Verrechnungsstelle direkt hinter der Einwilligung; die Frage zum Rechnungsversand ist die des Nutzers (E-Mail mit SMS vorbelegt), die
+  eigenen Unterschriften je Versandweg entfallen – die Unterschrift am Ende bestätigt alle Angaben. Englische und ukrainische Fassung ergänzt.
+  In vorhandenen Installationen: Vorlagen → „Muster neu hinzufügen“ oder die Datei importieren.
+- **Neun neue Muster** (Wünsche des Nutzers), alle ausgeschaltet und zum Anpassen gedacht:
+  - **Rechnungsversand (Privatpatienten):** für bekannte Privatpatienten nur die Frage nach dem Versandweg; „E-Mail, Passwort per SMS“ ist
+    vorgewählt, dazu E-Mail-Adresse, Handynummer und Unterschrift. Die Wahl geht wie beim Privatbogen an die Kasse.
+  - **Reisemedizinische Beratung:** Land, Reiseziel, Reisebeginn und -ende, Art der Reise (Hotelaufenthalt, Trekking, Langzeitaufenthalt, enge
+    soziale Kontakte) und Reisezweck in der Reihenfolge der Eingabemaske des Nutzers; dazu Vorerkrankungen, Immunschwäche, Medikamente,
+    Allergien, Schwangerschaft, Impfpass, frühere Reiseimpfungen, Malaria, Reiseapotheke. Am Ende Kostenhinweis (keine Kassenleistung, Rechnung
+    nach GOÄ, **viele Kassen erstatten Reiseimpfungen** – vorher nachfragen), Behandlungsvertrag über die Selbstzahler-Leistung und Unterschrift.
+    Ohne festen Betrag; **nicht rechtlich geprüft**.
+  - **Kopfschmerz-Fragebogen:** eigene Fragen (Tage im Monat, Dauer, Ort, Art, Stärke, Begleitzeichen, Auslöser, Schmerzmitteltage,
+    Warnzeichen, Ausfalltage).
+  - **ACT – Asthmakontrolltest:** nur Gerüst mit Punkten 1–5 und Wertung (ab 20 gut, 25 vollständig kontrolliert); der Wortlaut ist geschützt
+    und muss von der Praxis eingetragen werden (wie beim CAT-Test).
+  - **DMP-Verlaufsbögen** für Asthma, COPD, KHK, Diabetes mellitus Typ 2 und Osteoporose: eigene Fragen der Praxis für die Zeit seit dem letzten
+    Termin (Beschwerden, Notfälle, Medikamente, Rauchen mit Packungsjahren, Bewegung, Impfungen, BMI, Schulung, eigenes Ziel). Sie ersetzen
+    nicht die DMP-Dokumentation und sind **nicht fachlich geprüft**.
+- **Neue Muster kommen auch in vorhandene Installationen:** jedes später mitgelieferte Muster wird einmal ausgeschaltet angelegt (gelöschte
+  kommen nicht wieder). Geänderte Muster wie die beiden Aufnahmebögen holt „Muster neu hinzufügen“ unter Vorlagen (legt alle Muster mit dem
+  Zusatz „neues Muster“ zusätzlich an).
+- Die neuen Muster haben keine Sprachfassungen.
+- Der Briefkasten bleibt unverändert (Rechenfelder und die Art des Eintrags gehen nie dorthin).
+- Nicht mit echtem T2med geprüft (Anamnese-/Befund-Eintrag und eigene Überschrift als Kürzel nur nach der Beschreibung der Schnittstelle),
+  nicht auf der VM. Die ukrainischen Texte der neuen Fragen sind nicht von einer Muttersprachlerin geprüft. Keine Entwürfe gezeigt.
+- **Ein Auswahlfeld für beide Wege in die Akte:** „Art des Eintrags in T2med“ im Editor bietet jetzt zusammen an: eigener Freitext mit
+  Überschrift, Anamnese, Befund (neu in dieser Version) und die festen Eintragstypen Familienanamnese, Sozialanamnese, Alkohol aus beta.28
+  (Kürzel in den Einstellungen, „Pat:“ davor). Intern heißt die Liste der neuen Arten `Boegen::EINTRAGSARTEN`, die der Eintragstypen bleibt
+  `Boegen::EINTRAEGE` (`akteEintraegeTyp`).
+
+## 0.1.0-beta.28
+
+- **Eigener Eintragstyp in T2med je Frage** (Wunsch des Nutzers): Im Editor (Baustein → „Akteneintrag und nur für bestimmte Patienten“) wählen Sie
+  für eine Frage „Familienanamnese“, „Sozialanamnese“ oder „Alkohol“. Die Antwort steht dann nicht im Akteneintrag des Fragebogens, sondern als
+  eigener Eintrag dieser Art in der Akte – immer mit „Pat:“ davor (Angabe des Patienten). Es gibt nur diese drei Arten.
+- **Einmal einrichten:** Einstellungen → „Eintragstypen in T2med“: je Art das Kürzel eintragen, das die Zeilenart in Ihrem T2med hat. Ohne Kürzel
+  bleibt die Antwort wie bisher im Akteneintrag des Fragebogens. Die Kürzel sind nicht vorbelegt.
+- Keine Entwürfe gezeigt. Nicht mit echtem T2med, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.27
+
+- **SMS nur an Handynummern** (Wunsch des Nutzers): „Per SMS“ ist beim Anlegen einer Einladung ausgegraut, bis eine der Form nach gültige Handynummer
+  eingetragen ist; an der Einladung ebenso, wenn die gespeicherte Nummer keine Handynummer ist. Festnetznummern gelten nicht mehr (auch nicht für den SMS-Code).
+- Das Ausgrauen beim Anlegen braucht Basis 0.22.0-beta.185; mit älterer Basis prüft nur der Server. Nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.26
+
+- **Editor: „+“ zwischen den Bausteinen** (Wunsch des Nutzers): Vor jedem Baustein steht ein kleines „+“. Ein Klick zeigt die Arten; nach der Wahl
+  steht der neue Baustein genau an dieser Stelle. „Baustein hinzufügen“ am Ende bleibt.
+- **Fehler behoben: Die Seite sprang bei Änderungen nach oben.** Nach dem Verschieben, Einfügen oder Ändern einer Bedingung bleibt die Seite jetzt
+  an ihrer Stelle; auch nach dem Speichern kehrt sie dorthin zurück.
+- **Bedingung „nicht leer“:** „Zeigen: nur wenn …“ geht jetzt auch nach freien Eingaben (kurzer und langer Text, Zahl, Datum, Telefonnummer,
+  E-Mail-Adresse) – mit „nicht leer (ausgefüllt)“ oder „leer (nicht ausgefüllt)“. **Dafür muss der Briefkasten auf dem Webspace mindestens
+  0.1.0-beta.9 sein;** ein älterer zeigt Fragen mit dieser Bedingung nie an.
+- Im Browser der Vorschau geprüft; nicht auf der VM, nicht mit dem Briefkasten auf dem Webspace. Es wurden keine Entwürfe gezeigt.
+
+## 0.1.0-beta.25
+
+- **Rechnungsversand: Passwortweg wählen und unterschreiben** (Wunsch des Nutzers): Die Frage „Rechnungsversand“ kennt jetzt zwei E-Mail-Antworten:
+  „per E-Mail, Passwort per SMS“ und „per E-Mail, Passwort ist das Geburtsdatum“. Im Editor lässt sich eine Antwort **vorbelegen**
+  („Vorbelegte Antwort“); der Patient kann sie ändern. Die Kasse verschickt dem Patienten danach so, wie er es gewählt hat.
+- Muster „Privatpatient“: vorbelegt ist „per E-Mail als geschützte Datei – das Passwort kommt per SMS“; bei beiden E-Mail-Antworten bestätigt der
+  Patient seinen Wunsch mit einer **Unterschrift** (bei SMS zusätzlich Pflichtfeld Handynummer). Die Unterschrift steht im PDF des Fragebogens.
+- **Vorhandene Installationen:** Muster werden nicht neu angelegt. Bitte unter Vorlagen die Frage zum Rechnungsversand im Editor anpassen
+  (Antworten, Bedeutung, Vorbelegung, Unterschrift mit „nur wenn“). Die bisherige Bedeutung „per E-Mail“ bleibt gültig (Passwort nach Einstellung der Kasse).
+- Die Vorbelegung zeigt der Briefkasten erst ab 0.1.0-beta.8 – **bitte den Briefkasten auf dem Webspace aktualisieren**.
+- Keine Entwürfe gezeigt. Wortlaut der Einwilligung nicht rechtlich geprüft; nicht im Browser am Handy und nicht auf der VM geprüft.
+
+## 0.1.0-beta.24
+
+- **Rechnungsversand im Fragebogen** (Wunsch des Nutzers): Der Patient wählt selbst, ob er Privatrechnungen **per Brief** (auf Wunsch mit Duplikat)
+  oder **per E-Mail** bekommt. Die Wahl geht an das Modul Kasse und ist dort die Voreinstellung für diesen Patienten (Einzel- und Sammelversand).
+  - Im Editor hat jede Auswahlfrage den Haken „Rechnungsversand“; darunter legen Sie je Antwort fest, was sie bedeutet (Brief, Brief mit Duplikat,
+    E-Mail, keine Bedeutung).
+  - E-Mail-Adresse und Handynummer (für das Passwort per SMS) nimmt der Fragebogen zuerst aus Fragen, die nur bei der Antwort „E-Mail“ erscheinen,
+    sonst aus den ersten Fragen dieser Art im Bogen, sonst aus der Einladung.
+  - Gemeldet wird, sobald der Bogen ausgefüllt ist und das Geburtsdatum stimmt – sonst erst nach „Geprüft – freigeben“. Beim ausgefüllten Bogen
+    steht, was der Patient gewählt hat.
+  - Das Muster **„Aufnahmebogen Privatpatienten“** enthält die drei Fragen jetzt (auch auf Englisch). Ein schon angelegter Bogen ändert sich nicht:
+    dort die Frage im Editor ergänzen.
+- Der Briefkasten auf dem Webspace braucht dafür keine neue Fassung.
+- **Nicht geprüft:** auf der VM, mit echtem Briefkasten auf dem Webspace. Für den Editor wurden keine Entwürfe gezeigt.
+
+## 0.1.0-beta.23
+
+- **51 Scores sind jetzt mitgeliefert – alle ausgeschaltet** (Wunsch des Nutzers; bisher gab es sie nur als Datei zum Importieren). Sie stehen unter
+  Vorlagen → Scores mit der Marke „bitte prüfen“; die Praxis prüft Formeln, Grenzwerte und Wortlaut und schaltet per Schiebeschalter ein, was sie nutzen will.
+  Ohne Gewähr: Die Rechenwege sind mit Proben geprüft, die Sollwerte aber nicht an den Originalarbeiten. Fragebögen mit geschütztem Wortlaut sind nur in
+  Stichworten enthalten; ob die Praxis sie verwenden darf, klärt sie selbst.
+- Jeder mitgelieferte Score wird nur einmal angelegt (Ordner `scores` des Moduls, `Scores::musterAnlegen`, Merkliste `score_muster`, Datenbank-Fassung 9):
+  Gelöschte kommen nicht wieder, geänderte bleiben unverändert, und gibt es schon einen Score mit gleichem Namen (z. B. aus einer früher importierten Datei),
+  wird nichts doppelt angelegt. Was eine Praxis schon eingeschaltet hat, bleibt eingeschaltet.
+- Der Verfasser-Vermerk der früher verteilten Score-Dateien entfällt: Die mitgelieferten Scores tragen keinen, und bei schon importierten wird er entfernt.
+- Geprüft mit Tests und in Chromium in der lokalen Vorschau; nicht auf der VM, nicht mit echtem T2med.
+
+## 0.1.0-beta.22
+
+- **Ein- und Ausschalten per Schiebeschalter** direkt in der Liste unter Vorlagen, für Fragebögen und für Scores (Wunsch des Nutzers: das Häkchen beim
+  Bearbeiten wurde kaum gefunden). Ein Klick schaltet sofort um; ausgeschaltete Zeilen sind blasser. Das Häkchen „Eingeschaltet“ beim Bearbeiten bleibt.
+  Bei den Scores ersetzt der Schalter den Knopf „Einschalten/Ausschalten“; nicht eingeschaltete Scores tragen weiter die Marke „bitte prüfen“.
+- Neue Aktion `bogen-aktiv` (`Boegen::einschalten`, Recht „Vorlagen“). Auf dem Handy stehen Schalter und Knöpfe unter dem Text.
+- Das Dateifeld hinter „Importieren“ ist jetzt sicher versteckt (war je nach Browser neben dem Knopf sichtbar).
+- Geprüft mit Tests und in Chromium in der lokalen Vorschau (breit und 390 px); nicht auf der VM.
+
+## 0.1.0-beta.21
+
+- **Zwei neue Muster** (Wunsch des Nutzers, aus seinen Bögen übernommen), als Dateien im Ordner `muster/` des Moduls (`Muster::dateien`, gleiches Format wie der
+  Export unter Vorlagen), jeweils mit englischer Fassung und **ausgeschaltet** angelegt:
+  - „Aufnahmebogen (ausführlich)“: zusätzlich Einwilligung in Erinnerungen per SMS/E-Mail, Notfallkontakt, Beruf (Stunden, sitzend/stehend, geistig/körperlich),
+    Schwangerschaftsfrage nur bei Frauen, Unterschrift.
+  - „Aufnahmebogen Privatpatienten“: dazu Anschrift, private Krankenversicherung, Art der Versicherung, Tarif, Rechnungsempfänger, Hinweis zur GOÄ sowie die
+    Einwilligung zur Abrechnung über eine Verrechnungsstelle mit eigener Unterschrift. **Der Einwilligungstext nennt die Verrechnungsstelle des Nutzers; jede
+    Praxis muss ihn vor dem Einschalten durch den Text ihrer eigenen Stelle ersetzen oder die Bausteine löschen.**
+- Neue Installationen bekommen die Muster von selbst; bestehende über Vorlagen → „Muster neu hinzufügen“.
+- Texte nicht rechtlich geprüft; nicht auf der VM geprüft.
+
+## 0.1.0-beta.20
+
+- Scores: Feld „Kommentar“ unter den Fragen (freiwillig, höchstens 500 Zeichen). Der Kommentar steht im Akteneintrag, beim Kopieren und im Verlauf der Mappe
+  (verschlüsselt gespeichert); im Ausgabetext am Platzhalter `{{kommentar}}`, sonst als eigene Zeile „Kommentar: …“ am Ende. Vorhandene und importierte
+  Scores brauchen keine Änderung. Nur mit Tests und im Testbrowser geprüft, nicht auf der VM und nicht mit echtem T2med.
+
+## 0.1.0-beta.19
+
+- Scores (Vorlagen → Scores): „Einschalten“ ist jetzt grün, „Ausschalten“ rot (Wunsch des Nutzers; beide Knöpfe sahen fast gleich aus).
+- Ausgeben ohne eingerichtetes Tablet: Admins sehen neben „Am Pad zeigen“ einen kleinen Knopf „+ Tablet“, der zur Karte „Tablets“ der Einstellungen führt
+  (Wunsch des Nutzers; der Knopf „Ans Tablet“ erscheint wie bisher erst, wenn ein Tablet angelegt ist). Ohne Adminrecht bleibt die Stelle leer.
+- Nur mit Tests und in der lokalen Vorschau geprüft, nicht auf der VM.
+
+## 0.1.0-beta.18
+
+- **Zahlen der Praxisbewertung für das QM:** Beim Abgleich schreibt das Modul die Summen der Bewertung (Anzahl, Durchschnitt und Verteilung je Frage, für
+  30 Tage, 90 Tage, 12 Monate, alles und die letzten Quartale) in den Austauschordner `fragebogen_qm`. Das QM zeigt sie im neuen Reiter „Patientenbefragung“
+  (QM ab 0.1.0-beta.16). Einzelne Bewertungen und Anmerkungen verlassen das Modul nicht. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.17
+
+- **Scores für die Sprechstunde** (Wunsch des Nutzers, Wahl: Entwurf C mit dem Verlauf aus B): neue Seite „Scores“. Links der Patient (aus T2med über den
+  Knopf „Scores“ oder „Fragebogen“, sonst von Hand), rechts die Scores mit Suche, Fachgebieten als Filter und eigenen Favoriten. Der Score rechnet beim
+  Ausfüllen mit; Alter und Geschlecht kommen vom Patienten. „In die Mappe“ merkt das Ergebnis, „Verlauf dieses Patienten“ zeigt frühere Werte, mit geöffnetem
+  T2med-Patienten legt „In T2med ablegen“ alle Ergebnisse von heute als **einen Akteneintrag** ab; sonst „Text kopieren“.
+- **Angaben für alle Scores:** Größe, Gewicht, Kreatinin, Blutdruck, Bluthochdruck, Diabetes und weitere feste Angaben gibt man je Patient nur einmal ein; jeder
+  Score, der sie braucht, übernimmt sie (mit Datum, ältere werden als „alt“ markiert). Größe und Gewicht kommen auch aus einem ausgefüllten Fragebogen.
+  **Aus T2med lassen sie sich nicht lesen** – die Schnittstelle gibt nur Name, Geburtsdatum und Geschlecht her (Vorgabe von T2med: nur dokumentierte Funktionen).
+- **Praxisherz liefert keine Scores mit** (Entscheidung des Nutzers). Unter Vorlagen → Scores legt man sie im **Editor** an: Felder (Ja/Nein, Auswahl,
+  Mehrfachauswahl, Zahl) mit Punkten, beliebig viele Ergebnisse mit **Formel** (rechnen, vergleichen, `wenn`, `min`, `max`, `runden`, `ln`, `exp` …), Stufen mit
+  Farbe, und der **Ausgabetext** mit Platzhaltern (`{{titel}}`, `{{ergebnis}}`, `{{stufe}}`, `{{angaben}}`, `{{datum}}`, jede Kennung). Rechts „Ausprobieren“ rechnet sofort mit.
+- **Export und Import** als Datei (`praxisherz-score`, Format in `docs/MODUL-SCHNITTSTELLE.md`) zum Weitergeben, z. B. im Forum. Die Datei enthält nie
+  Patientendaten. Übernommene Scores sind **ausgeschaltet, bis jemand sie geprüft und eingeschaltet hat**; jede Datei und jede Seite trägt den Hinweis „ohne Gewähr“.
+- Gerechnet wird nur auf dem Praxisserver, mit einer eigenen kleinen Formelsprache (kein Programmcode aus der Datei). Angaben und Verlauf liegen verschlüsselt in
+  der Datenbank, der Patient nur als Prüfsumme. Einstellungen → Scores: Aufbewahrung des Verlaufs (Vorgabe 2 Jahre), ab wann eine Angabe als alt gilt, Kürzel des Akteneintrags.
+- Neues Recht „Scores ausfüllen“ (`scores`, für die MFA nicht vorgewählt); anlegen, ändern, importieren mit dem Recht `vorlagen`. Zweiter T2med-Aufruf
+  `praxisherz-scores://` („Scores“, Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung). Datenbank Fassung 8.
+- Nicht geprüft: echtes T2med (Akteneintrag nur gegen die nachgestellte Schnittstelle), VM. Kein PDF für Scores. Ob das Rechnen von Scores unter das
+  Medizinprodukterecht fällt und welche Scores urheberrechtlich geschützt sind, ist nicht geklärt – auch deshalb liefert das Modul keine mit.
+
+## 0.1.0-beta.16
+
+- **Bewertung auch über die Homepage** (Wunsch des Nutzers): Das Modul meldet dem Modul Homepage den Link zur Bewertung (Austauschordner `fragebogen_homepage`,
+  nur Adresse und Schlüsselabdruck); dort gibt es unter Einrichtung den Knopf „Praxis bewerten“. Daten, Schlüssel, Fragen und Auswertung bleiben hier.
+- **Herkunft in der Auswertung:** Tablet, Aushang, Homepage und Link werden getrennt gezählt. Der QR-Code des Aushangs trägt dafür ein eigenes Kürzel –
+  **einen schon gedruckten Aushang bitte neu drucken**, sonst zählt er als „Link“ (er funktioniert weiter). Braucht den Briefkasten ab 0.1.0-beta.5.
+- Nach dem Update einmal `sudo bash installer/install.sh` bzw. das Update der Basis, damit der Austauschordner entsteht. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.15
+
+- **Tablet im Wartezimmer** (Wunsch des Nutzers, Wahl: Entwurf B mit Geburtsdatum aus C): Unter Einstellungen → Tablets ein Tablet anlegen und einmal mit dem
+  QR-Code koppeln (Seite des Briefkastens, als Symbol auf den Home-Bildschirm legen, am iPad „Geführter Zugriff“; keine App aus dem App Store). Beim Ausgeben
+  gibt es dann den Weg „Ans Tablet“: Der Fragebogen erscheint dort ohne Scannen, mit den Anfangsbuchstaben; der Patient tippt sein Geburtsdatum ein und füllt aus.
+  „Vom Tablet nehmen“ holt ihn zurück; nach 60 Minuten verfällt der Auftrag am Tablet von selbst (die Einladung bleibt). Läuft über das Internet, das Tablet muss nicht im Praxisnetz sein.
+- **Anonyme Praxisbewertung** (Wahl: Entwurf 2, vier Gesichter): neue Seite „Bewertung“ mit Auswertung (Durchschnitt, Vergleich mit dem Zeitraum davor,
+  Verlauf nach Wochen bzw. Monaten, Verteilung je Frage, Anmerkungen nur mit Monat), Reiter „Fragen“ (Fragen, Einleitung und Dank frei änderbar, Fragen ergänzen,
+  umsortieren, entfernen) und Reiter „QR-Code und Aushang“ (Link, QR-Code, **Aushang A4 als PDF** fürs Wartezimmer). Erreichbar auch über den Knopf am Tablet.
+  Bewertungen kommen ohne Namen an; gespeichert wird nur der Tag. Abschaltbar.
+- Neues Recht „Auswertung der Praxisbewertung ansehen“ (`bewertung`); Fragen ändern mit dem Recht `vorlagen`, Anmerkungen löschen mit `loeschen`, Tablets nur Admins.
+- Zeigt der Briefkasten auf dem Webspace noch die alte Fassung, steht das als Hinweis bei den Tablets (dort den Briefkasten aktualisieren, ab 0.1.0-beta.4).
+- Datenbank-Fassung 7. Geprüft mit Tests (echter Briefkasten per `php -S`, Entschlüsselung unter Node) und in Chromium; **nicht mit einem echten iPad, nicht auf
+  einem echten Webspace, nicht auf der VM**. Bildschirmfotos für das README fehlen noch.
+
+## 0.1.0-beta.14
+
+- Anleitung im README: Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter Funktionsleiste.
+
+## 0.1.0-beta.13
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht, jetzt mit Bildern (Startseite, Vorlagen-Editor); Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 0.1.0-beta.12
+
+- **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.11
+
+- Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.10
+
+- Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.9
+
+- **Einstellungen im neuen einheitlichen Aufbau** (Wahl des Nutzers: Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts; am Handy als Leiste oben. Braucht Basis 0.22.0-beta.116. Im Browser geprüft, nicht auf der VM.
+
+## 0.1.0-beta.8
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Einladungen für Patienten aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“. Mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.7
+
+- **Automatisch nach T2med** (Wunsch des Nutzers): Ausgefüllte Bögen mit passendem Geburtsdatum gehen als PDF samt Akteneintrag von selbst in die Akte, sobald ein gültiger
+  T2med-Zugang für diesen Patienten da ist (Start aus T2med mit „Fragebogen“, höchstens 4 Stunden alt; Prüfung jede Minute im Dienst `kienzle-fragebogen-abgleich`,
+  `src/Uebertragung.php`). Abgelegt von „automatisch“; Fehler stehen am Bogen und werden nach 10 Minuten erneut versucht. Einstellung „Ausgefüllte Fragebögen automatisch in
+  T2med ablegen“ (Vorgabe an). Der Knopf „In T2med ablegen“ bleibt.
+- **Andere Telefonnummer oder E-Mail:** nicht mehr per Häkchen, sondern als Frage am Bogen: „Ja, in T2med ersetzen“ (PUT Patient, nur telecom) oder „Nein, nur als Akteneintrag“
+  (eigener Eintrag mit den neuen Angaben). Ohne gültigen Zugang wird die Wahl gemerkt und beim nächsten Öffnen des Patienten ausgeführt. Offene Fragen als Hinweis
+  „Fragebogen: neue Kontaktdaten“ und Marke „Kontakt prüfen“ in der Liste. Spalten `kontakt_offen` (verschlüsselt), `auto_fehler`, `auto_versuch` (DB 6).
+- Mit Tests geprüft (nachgestellte T2med-Schnittstelle); nicht mit echtem T2med.
+
+## 0.1.0-beta.6
+
+- **Größe und Gewicht für T2med vorbereitet** (Wunsch des Nutzers): Zahl-Fragen haben im Editor die Auswahl „In T2med als: Körpergröße (cm) / Gewicht (kg)“ (`t2med`, `Boegen::T2MED`).
+  Im Akteneintrag stehen sie immer als „Körpergröße: 180 cm“ und „Gewicht: 81 kg“; `Boegen::messwerte` liefert die Werte (auch aus den Feldern eines BMI-Rechenfelds, Meter werden
+  in cm umgerechnet). Die Ansicht zeigt „Für T2med vorgemerkt“. Als eigener Messwert geht noch nichts an T2med: dafür gibt es bisher keine dokumentierte Schnittstelle. Die Muster
+  (Aufnahmebogen) sind markiert. Nicht mit echtem T2med geprüft.
+
+## 0.1.0-beta.5
+
+- **Akteneintrag in T2med: eine Zeile je Frage** (Wunsch des Nutzers): erst der Titel des Fragebogens, darunter jede Antwort, jedes Rechenfeld und die Punkte in einer eigenen Zeile (statt mit „;“ hintereinander). Die Vorschau in der Ansicht zeigt es genauso. Nicht mit echtem T2med geprüft.
+
+## 0.1.0-beta.4
+
+- **Vom Pad nehmen** (Wunsch des Nutzers): Steht der QR-Code am Unterschriftenpad oder wartet er auf ein freies Pad, zeigt die Einladung das an, mit Knopf „Vom Pad nehmen“
+  (Aktion `pad-weg`, `Pad::stand|wegnehmen`, Spalte `einladungen.pad`, DB 5). Wartende Aufträge löscht das Modul, angezeigte beendet der Pad-Dienst der Signatur über `<kennung>.weg`.
+- Mit Tests geprüft; nicht am echten Pad.
+
+## 0.1.0-beta.3
+
+- **Ausgeben mit einem Klick** (Wunsch des Nutzers): „QR-Code drucken“ legt die Einladung an und druckt den Bon sofort auf dem Bondrucker der Praxis (Praxis → Drucker,
+  ESC/POS roh über `$k->drucken(…, ['raw'])`, `src/Bon.php`: Text in Codepage 858, QR-Code als Rasterbild aus dem eigenen QR-Erzeuger, 58 oder 80 mm) – ohne Druckdialog.
+  „Erneut drucken“ an offenen Einladungen ebenso. „Am Bildschirm zeigen“ legt nur an (QR-Code in der Ansicht).
+- **QR-Code am Unterschriftenpad** (Wunsch des Nutzers): Knopf „Am Pad zeigen“; Auftrag `pad-qr/<kennung>.json` (QR-Matrix, Titel, Praxis, Frist 5 Minuten, keine Patientendaten)
+  im neuen Austauschordner mit der Signatur (`[[exchange]] module = "signatur"`, `src/Pad.php`). Die Signatur meldet ihre Pads in `pads.json`; ohne Pad ist der Knopf gesperrt.
+- **Archiv:** Reiter „Archiv“, runde Knöpfe „Archivieren“/„Zurückholen“ in jeder Zeile der Liste und in der Ansicht (Recht `lesen`), Spalte `einladungen.archiviert` (DB 4).
+  Archivierte Bögen zählen nicht mehr in Hinweisen und Zählern; gelöscht wird nach denselben Fristen wie bisher.
+- **Löschen mit eigenem Recht** `loeschen` (nicht für die MFA vorgewählt): Mülleimer in jeder Zeile und in der Ansicht, mit Rückfrage. Offene Einladungen erst zurückziehen.
+- Mit Tests geprüft; nicht mit echtem Bondrucker oder Pad.
+
+## 0.1.0-beta.2
+
+- **Sprachen** (Wunsch des Nutzers): Sprachfassungen je Fragebogen (Englisch, Türkisch, Arabisch, Russisch, Ukrainisch, Polnisch, Rumänisch, Französisch, Italienisch, Spanisch)
+  mit DeepL erzeugen (Verbindung `uebersetzung`, nur Texte der Vorlage) und von Hand verbessern (Vorlagen → Fragebogen → Sprachfassungen). Der Patient wählt die Sprache auf
+  der ersten Seite; Bedienwörter in allen diesen Sprachen, Arabisch von rechts nach links. Die Antworten zum Ankreuzen erscheinen in der Praxis auf Deutsch.
+- **Freitexte lokal übersetzen:** Knopf „Freitexte übersetzen“ an einem ausgefüllten Bogen (Verbindung `uebersetzung_lokal`, LibreTranslate auf dem Praxisserver, Basis
+  0.22.0-beta.107); die Übersetzung steht unter der Antwort, im PDF und im Akteneintrag.
+- **Nur für bestimmte Patienten:** je Frage Geschlecht und Alter; entschieden beim Einladen auf dem Praxisserver (Geschlecht und Geburtsdatum aus T2med oder von Hand),
+  der Briefkasten erfährt beides nie. Folgefragen („nur wenn …“) wie bisher.
+- **Rechenfelder:** Summe der Punkte gewählter Fragen (z. B. CAT-Wert) oder BMI aus Größe und Gewicht, mit Stufen; nur für die Praxis sichtbar.
+- **Akteneintrag:** Kurztexte je Frage und je Antwort („Text | Punkte | Kurztext“), Schalter „in den Akteneintrag“, Kürzel je Bogen; beim Ablegen schreibt Praxisherz nach dem PDF
+  einen Freitext-Eintrag (Observation mit Kürzel) mit Vorschau in der Ansicht.
+- **Telefonnummer und E-Mail:** neue Bausteine; weichen sie von T2med ab, schlägt die Ansicht vor, sie beim Ablegen zu übernehmen (`PUT /Patient` mit If-Match, nur `telecom`).
+- **Versand sichtbar:** an jeder Einladung der Stand jeder SMS/E-Mail („wird verschickt“, „verschickt“, „nicht verschickt“ mit Meldung des Versanddienstes).
+- Muster aktualisiert (Kurztexte, BMI, Schwangerschaft nur Frauen 12–55, Telefon/E-Mail, CAT-Wert als Rechenfeld); „Muster neu hinzufügen“ legt sie zusätzlich an. DB 3.
+- Geprüft mit Tests und Chromium; nicht mit echtem T2med (Akteneintrag, Kontakt), echtem DeepL oder echten Sprachmodellen.
+
+## 0.1.0-beta.1
+
+- **Neues Modul** (Wunsch des Nutzers, 01.12.2026; Oberfläche Entwurf A, Patientenseite Entwurf B, eigener Briefkasten statt WordPress):
+  Patientinnen und Patienten füllen Fragebögen zu Hause aus; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück.
+- **Ablauf:** In T2med beim Patienten „Fragebogen“ klicken (Aufruf `praxisherz-fragebogen://`, Patient per FHIR) oder den Patienten von Hand eintragen →
+  Fragebogen wählen → Link als QR-Bon (Druck über den Browser, 80 mm oder A4), per SMS oder per E-Mail (Nachrichten-Ausgang der Basis). Der QR-Code lässt sich
+  auch direkt vom Bildschirm scannen.
+- **Sicherheit:** je Einladung eigenes Schlüsselpaar P-256 (geheimer Teil verschlüsselt auf dem Server); in den Briefkasten gehen nur Kennung, Ablauf, öffentlicher
+  Schlüssel und Aufbau des Fragebogens, nie Name oder Geburtsdatum. Der Link trägt hinter `#` den Schlüsselabdruck (erreicht keinen Server). Der Browser
+  verschlüsselt (ECDH, HKDF-SHA-256, AES-256-GCM, gebunden an die Einladung). Abholen jede Minute (Dienst `kienzle-fragebogen-abgleich.timer`), HMAC-unterschrieben
+  mit Zufallswert, danach im Briefkasten gelöscht. Antworten liegen verschlüsselt im Modul.
+- **Zweiter Schutz (Einstellungen):** nur Geburtsdatum, Geburtsdatum und SMS-Code (eigene SMS, höchstens 5 Versuche) oder je Einladung wählbar. Das Geburtsdatum
+  prüft der Praxisserver; passt es nicht, ist „In T2med ablegen“ gesperrt, bis jemand „Geprüft – freigeben“ klickt.
+- **Zeiten (Einstellungen):** Gültigkeit des Links, Aufbewahrung nach der Ablage, Aufbewahrung abgelaufener Einladungen. Ausgefüllte, nicht abgelegte Bögen werden nie von selbst gelöscht.
+- **Startseite (Entwurf A):** links die Liste (Ausgefüllt | Verschickt | Abgelegt | Abgelaufen, Suche, Filter je Fragebogen), rechts Patientenkarte, Antworten (Skalen
+  als Punktreihe, Punktzahl mit Stufe, Unterschrift als Bild), „In T2med ablegen“ (PDF als DocumentReference; nur wenn der in T2med geöffnete Patient passt:
+  T2med-Kennung bzw. Name und Geburtsdatum), „PDF ansehen“, „Neuen Fragebogen schicken“.
+- **Vorlagen:** Editor mit Bausteinen (Hinweistext, Ja/Nein, Auswahl, Mehrfachauswahl, Skala, kurzer/langer Text, Datum, Zahl, Unterschrift), Pflichtfragen,
+  Folgefragen („nur wenn …“), Punkte und Stufen; Export/Import als Datei. Muster: Aufnahmebogen, Datenschutzerklärung mit Unterschrift, Gesundheitsuntersuchung,
+  CAT-Test (nur Gerüst mit Punkten, Wortlaut selbst eintragen – urheberrechtlich geschützt; bis dahin ausgeschaltet).
+- Rechte `einladen`, `lesen` (beide MFA-Vorlage), `vorlagen`; Einstellungen nur für Admins. Hinweise an die Basis (Zahl der ausgefüllten Bögen, Ton) ohne Namen.
+- Geprüft mit Tests (echter Briefkasten über `php -S`, Verschlüsselung mit `formular.js` unter Node) und Chromium (Modulseiten und Patientenseite in Handygröße).
+  **Nicht geprüft:** echte T2med-Ablage, echter Webspace mit HTTPS, echter SMS-/E-Mail-Versand, Bondrucker, Ubuntu 26.04.

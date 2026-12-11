@@ -1,0 +1,253 @@
+"""Einfacher Telefonablauf (lib/kzf_einfach.py): Prüfung der Einstellungen, Zeitabschnitte „geschlossen“ mit Vertretung und
+Bereitschaftsdienst, Telefonbuch und der Ablauf am Telefon mit nachgestelltem Kanal. Nur erfundene Daten (Praxis Beispiel, 0301234…)."""
+import json
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+MODUL = HERE.parent
+sys.path.insert(0, str(MODUL / 'lib'))
+sys.path.insert(0, str(MODUL / 'kienzlefon'))
+import kzf_einfach as ke  # noqa: E402
+
+MONTAG = date(2026, 12, 7)          # ein Montag
+
+
+def paket(**mehr) -> dict:
+    p = {'format': 1, 'praxis': 'Praxis Beispiel',
+         'woche': {'sprech': {'mo': ['08:00-12:00', '14:00-18:00'], 'di': ['08:00-12:00'], 'mi': [], 'do': ['08:00-12:00'], 'fr': ['08:00-12:00'], 'sa': [], 'so': []},
+                   'telefon': {'mo': ['08:00-12:00'], 'di': ['08:00-12:00'], 'mi': [], 'do': [], 'fr': [], 'sa': [], 'so': []}},
+         'praxen': [{'id': 'a1b2c3d4e5f60718', 'name': 'Praxis Dr. Erika Beispiel', 'strasse': 'Musterweg 1', 'ort': '12345 Musterstadt', 'telefon': '030 1234567'}],
+         'ereignisse': [], 'dienste': []}
+    p.update(mehr)
+    return p
+
+
+class Einstellungen(unittest.TestCase):
+    def test_vorgaben(self):
+        e = ke.pruefen({})
+        self.assertTrue(e['an'])
+        self.assertEqual(e['tasten'], {'rezept': '1', 'termin': '2', 'praxis': '3', 'fach': '9'})
+        a = ke.ansagen(e)
+        self.assertIn('die 1', a['rezept_menue'])
+        self.assertIn('die 9', a['fach_menue'])
+
+    def test_fehler(self):
+        with self.assertRaises(ke.Fehler):
+            ke.pruefen({'tasten': {'rezept': '1', 'termin': '1'}})
+        with self.assertRaises(ke.Fehler):
+            ke.pruefen({'tasten': {'rezept': '', 'termin': ''}})
+        with self.assertRaises(ke.Fehler):
+            ke.pruefen({'tasten': {'praxis': '12'}})
+        with self.assertRaises(ke.Fehler):
+            ke.pruefen({'texte': {'danke': 'x' * 601}})
+
+    def test_taste_aus_und_eigener_text(self):
+        e = ke.pruefen({'tasten': {'praxis': ''}, 'texte': {'danke': ' Danke\nschön ', 'unbekannt': 'x'}})
+        self.assertNotIn('praxis_menue', ke.ansagen(e))
+        self.assertEqual(e['texte'], {'danke': 'Danke schön'})
+
+    def test_php_gleich(self):
+        """TEXTE/TASTEN/FUNKTIONEN in src/Einfach.php müssen gleich bleiben."""
+        if not shutil.which('php'):
+            self.skipTest('php fehlt')
+        code = ("require 'src/Anlage.php'; require 'src/Einfach.php'; echo json_encode(['t' => KienzleTelefon\\Einfach::TEXTE, "
+                "'k' => KienzleTelefon\\Einfach::TASTEN, 'f' => KienzleTelefon\\Einfach::FUNKTIONEN]);")
+        r = subprocess.run(['php', '-r', code], cwd=MODUL, capture_output=True, text=True, check=True)
+        d = json.loads(r.stdout)
+        self.assertEqual({k: list(v) for k, v in ke.TEXTE.items()}, d['t'])
+        self.assertEqual(ke.TASTEN, d['k'])
+        self.assertEqual(ke.FUNKTIONEN, d['f'])
+
+
+class Zeiten(unittest.TestCase):
+    e = ke.pruefen({})
+
+    def test_abends_bis_morgen(self):
+        jetzt = datetime.combine(MONTAG, datetime.min.time()).replace(hour=19)
+        liste = ke.abschnitte(paket(), jetzt, self.e, tage=3)
+        x = next(a for a in liste if a['von'] <= jetzt < a['bis'])
+        self.assertIn('Wir sind morgen ab 8 Uhr wieder für Sie da.', x['text'])
+        self.assertIn('1 1 2', x['text'])
+        # Mittagspause am Montag
+        mittag = next(a for a in liste if a['von'] == jetzt.replace(hour=12))
+        self.assertEqual(mittag['bis'], jetzt.replace(hour=14))
+        self.assertIn('heute ab 14 Uhr', mittag['text'])
+
+    def test_mittwoch_bereitschaftsdienst_und_wochentag(self):
+        dienste = [{'wann': 'mi', 'von': '13:00', 'bis': '19:00', 'praxis': 'a1b2c3d4e5f60718'}]
+        jetzt = datetime.combine(MONTAG + timedelta(days=2), datetime.min.time()).replace(hour=9)
+        liste = ke.abschnitte(paket(dienste=dienste), jetzt, self.e, tage=3)
+        vorher = next(a for a in liste if a['von'] <= jetzt < a['bis'])
+        self.assertIn('Heute ab 13 Uhr übernimmt den ärztlichen Bereitschaftsdienst: Praxis Dr. Erika Beispiel, Musterweg 1, 12345 Musterstadt, Telefon 0 3 0, 1 2 3 4 5 6 7.',
+                      vorher['text'])
+        waehrend = next(a for a in liste if a['von'] <= jetzt.replace(hour=15) < a['bis'])
+        self.assertIn('übernimmt bis 19 Uhr', waehrend['text'])
+        self.assertIn('Wir sind morgen ab 8 Uhr', waehrend['text'])
+
+    def test_urlaub_mit_vertretung(self):
+        di = (MONTAG + timedelta(days=1)).isoformat()
+        fr = (MONTAG + timedelta(days=4)).isoformat()
+        ev = [{'id': 'u1', 'art': 'urlaub', 'von': di, 'bis': fr,
+               'vertretung': [{'von': di, 'bis': fr, 'praxen': [{'name': 'Praxis Dr. Max Mustermann', 'telefon': '030 7654321'}]}]}]
+        jetzt = datetime.combine(MONTAG + timedelta(days=1), datetime.min.time()).replace(hour=10)
+        liste = ke.abschnitte(paket(ereignisse=ev), jetzt, self.e, tage=8)
+        x = next(a for a in liste if a['von'] <= jetzt < a['bis'])
+        self.assertIn('Heute vertritt uns Praxis Dr. Max Mustermann, Telefon 0 3 0, 7 6 5 4 3 2 1.', x['text'])
+        self.assertIn('Wir sind am Montag ab 8 Uhr wieder für Sie da.', x['text'])
+
+
+class Telefonbuch(unittest.TestCase):
+    def test_bekannt(self):
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        (t / 't2med').mkdir()
+        con = sqlite3.connect(t / 't2med' / 'patienten.sqlite')
+        con.execute("CREATE TABLE patienten (rid INTEGER PRIMARY KEY, nachname TEXT, vorname TEXT, art TEXT)")
+        con.execute("CREATE TABLE telefone (rid INTEGER, original TEXT, schluessel TEXT)")
+        con.execute("INSERT INTO patienten VALUES (1, 'Mustermann', 'Max', 'patient'), (2, 'Labor Beispiel', '', 'fest')")
+        con.execute("INSERT INTO telefone VALUES (1, '0301234567', '49301234567'), (2, '0307654321', '49307654321')")
+        con.commit()
+        con.close()
+        self.assertTrue(ke.nummer_bekannt(t, '+49 30 1234567'))
+        self.assertTrue(ke.nummer_bekannt(t, '0301234567'))
+        self.assertFalse(ke.nummer_bekannt(t, '0307654321'))     # feste Nummer, kein Patient
+        self.assertFalse(ke.nummer_bekannt(t, '0309999999'))
+        self.assertFalse(ke.nummer_bekannt(t, None))
+
+
+def _config(t: Path):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from kienzlefon.config import load_config
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pub = t / 'pub.pem'
+    pub.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+    src = (MODUL / 'kienzlefon/config/kienzlefon.toml.example').read_text(encoding='utf-8')
+    for alt, neu in {'/var/spool/asterisk/kienzlefon': str(t / 'kienzlefon/spool'), '/run/kienzlefon': str(t / 'run'), '/var/lib/asterisk/sounds/kienzlefon': str(t / 'prompts'),
+                     '/var/lib/kienzlefon/ansagen-master': str(t / 'masters'), '/var/lib/kienzlefon/models': str(t / 'models'), '/srv/telepraxis/dahl/inbox': str(t / 'inbox'),
+                     '/etc/kienzlefon/telepraxis-public.pem': str(pub), '/usr/local/bin/kienzlefon-kokoro-tts-generate': str(t / 'kg'),
+                     '/var/lib/kienzlefon/kokoro-thorsten': str(t / 'km'), '/var/lib/kienzlefon/piper-voices': str(t / 'voices'),
+                     '/var/lib/kienzlefon/ansagen-upload': str(t / 'up'), 'CHANGE_ME_RED_PHONE_SECRET': 'geheim-test', 'CHANGE_ME_MAIN_NUMBER': '49301110000'}.items():
+        src = src.replace(alt, neu)
+    (t / 'k.toml').write_text(src, encoding='utf-8')
+    return load_config(t / 'k.toml')
+
+
+class Kanal:
+    """Nachgestellter AGI-Kanal: Tasten je Ansage (Dateiname), Aufnahmen als kleine WAV-Dateien."""
+
+    def __init__(self, nummer: str, tasten: dict[str, str]):
+        self.environment = {'agi_callerid': nummer}
+        self.tasten = dict(tasten)
+        self.gespielt: list[str] = []
+        self.aufnahmen: list[str] = []
+        self.ziel = None
+
+    def stream_file(self, pfad, digits=''):
+        name = Path(pfad).name
+        self.gespielt.append(name)
+        return self.tasten.pop(name, '') if digits else ''
+
+    def command(self, _cmd):
+        return SimpleNamespace(result=0)
+
+    def set_variable(self, *_):
+        pass
+
+    def goto(self, ziel):
+        self.ziel = ziel
+
+    def record(self, pfad, silence_seconds=0, max_seconds=0):
+        p = Path(pfad)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b'RIFF' + b'\0' * 200)
+        self.aufnahmen.append(p.name)
+        return SimpleNamespace(status='SUCCESS', present=True)
+
+
+@unittest.skipUnless(subprocess.run([sys.executable, '-c', 'import cryptography'], capture_output=True).returncode == 0, 'python3-cryptography fehlt')
+class Ablauf(unittest.TestCase):
+    def setUp(self):
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        self.t = t
+        self.config = _config(t)
+        self.kzf = t / 'kienzlefon'
+        self.kzf.mkdir(exist_ok=True)
+        (self.kzf / 'einfach.json').write_text(json.dumps({'an': True}))
+        klasse = ke.ablauf_klasse()
+
+        class Test(klasse):
+            def _worker_healthy(self):
+                return True
+        self.Klasse = Test
+
+    def anruf(self, nummer, tasten, *, offen: bool, telefon: bool, bekannt: bool = False):
+        k = Kanal(nummer, tasten)
+        cls = type(self.config)
+        with mock.patch.object(cls, 'practice_is_open', return_value=offen), mock.patch.object(cls, 'phone_is_open', return_value=telefon), \
+                mock.patch.object(cls, 'specialist_is_available', return_value=False), mock.patch.object(cls, 'current_override', return_value=None), \
+                mock.patch.object(ke, 'nummer_bekannt', return_value=bekannt):
+            self.Klasse(self.config, k, self.kzf).run()
+        return k
+
+    def vorgaenge(self) -> list[dict]:
+        return [json.loads(p.read_text()) for p in self.kzf.rglob('call.json')]
+
+    def test_bekannte_nummer_nur_name(self):
+        k = self.anruf('0301234567', {'greeting_open': '1'}, offen=True, telefon=True, bekannt=True)
+        self.assertEqual(k.aufnahmen, ['name.wav', 'anliegen.wav'])
+        self.assertNotIn('geburtsdatum', k.gespielt)
+        v = self.vorgaenge()
+        self.assertEqual(len(v), 1)
+        self.assertEqual(v[0]['_kienzlefon']['ivr_kategorie'], 'rezept_ueberweisung')
+
+    def test_unbekannte_nummer_mit_geburtsdatum_termin(self):
+        k = self.anruf('0309999999', {'greeting_open': '2'}, offen=True, telefon=True)
+        self.assertEqual(k.aufnahmen, ['name.wav', 'geburtsdatum.wav', 'grund.wav'])
+        self.assertEqual(self.vorgaenge()[0]['typ'], 'termin')
+
+    def test_taste_3_warteschlange(self):
+        k = self.anruf('0309999999', {'greeting_open': '3'}, offen=True, telefon=True)
+        self.assertEqual(k.ziel, self.config.ivr.queue_context)
+        self.assertEqual(k.aufnahmen, [])
+
+    def test_geschlossen_tasten_1_2_gehen_3_nicht(self):
+        k = self.anruf('0309999999', {'greeting_closed': '3', 'ungueltig': '', 'rezept_menue': '1'}, offen=False, telefon=False)
+        self.assertIsNone(k.ziel)
+        self.assertNotIn('praxis_menue', k.gespielt)
+        self.assertIn('praxis_zu', k.gespielt)
+        self.assertEqual(k.aufnahmen[-1], 'anliegen.wav')
+
+    def test_taste_9_fachpersonal(self):
+        k = self.anruf('0309999999', {'greeting_open': '9'}, offen=True, telefon=True)
+        self.assertEqual(k.ziel, 'kienzlefon-specialist,s,1')
+
+    def test_ohne_nummer_rueckruf(self):
+        k = self.anruf('unknown', {'greeting_open': '1'}, offen=True, telefon=True)
+        self.assertIn('telefon.wav', k.aufnahmen)
+        self.assertIn('geburtsdatum.wav', k.aufnahmen)
+
+    def test_geschlossen_ansage_abschnitt(self):
+        jetzt = datetime.now().replace(second=0, microsecond=0)
+        zu = self.kzf / 'einfach' / 'zu'
+        zu.mkdir(parents=True)
+        (zu / '0123456789abcdef.ulaw').write_bytes(b'x')
+        (self.kzf / 'einfach' / 'zu.json').write_text(json.dumps({'abschnitte': [{'von': (jetzt - timedelta(hours=1)).isoformat(),
+                                                                                  'bis': (jetzt + timedelta(hours=1)).isoformat(), 'datei': '0123456789abcdef', 'text': 't'}]}))
+        with mock.patch.object(self.Klasse, '_jetzt', return_value=jetzt):
+            k = self.anruf('0309999999', {}, offen=False, telefon=False)
+        self.assertIn('0123456789abcdef', k.gespielt)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -8,7 +8,7 @@ Transkription, Ansagen, KI). Beide MIT-Lizenz, von Dr. Thomas Kienzle.
 
 - Zwei Module: **`fax`** (Pfad `/fax`) und **`telefon`** (Pfad `/telefon`).
 - Die **Telefonanlage (Asterisk) gehört zum Modul Telefon**. Fax braucht Telefon.
-- Der Code wird **übernommen**; danach kann Thomas die Module hier weiterentwickeln.
+- Der Code wird **übernommen**. Seit dem 08.12.2026 (Beschluss des Nutzers) werden die Module hier eigenständig weiterentwickelt, ohne Anbindung an die Repositories von Thomas Kienzle; seine MIT-Hinweise bleiben.
 - **Alles** wird übernommen (Fax, Warteschlange, Sprachmenü, Whisper, Ansagen, KI, Middleware, App-Schnittstellen).
 - **SMS an Anrufer** soll möglich sein (über die SMS-Verbindung der Basis).
 - Die Telefonanlage bleibt im Modul Telefon (Prüfung am 26.11.2026: in der Basis wäre Asterisk weniger abgeschottet, mehr root-Code

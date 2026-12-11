@@ -1,0 +1,10 @@
+[Unit]
+Description=Praxisherz Praxisaushang jeden Morgen drucken (wenn fällig)
+
+[Timer]
+OnCalendar=*-*-* 07:05
+OnBootSec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

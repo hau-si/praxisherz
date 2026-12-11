@@ -10,6 +10,7 @@ namespace KienzleTerminzettel;
 final class Seite {
     public static string $data = '/var/lib/kienzle/terminzettel';
     public static string $helper = '/opt/kienzle/core/current/php/modul/Kienzle.php';
+    public const URLAUB_TAGE = ['30' => '1 Monat', '60' => '2 Monate', '90' => '3 Monate', '180' => '6 Monate', '365' => '1 Jahr'];
     public const QR_SIZES = ['small' => 224, 'medium' => 292, 'large' => 384];
     /** Logobreite in Druckpunkten (Papier 58 mm: 420 Punkte, 80 mm: 576). */
     public const LOGO_DOTS = ['small' => 160, 'medium' => 256, 'large' => 384];
@@ -50,6 +51,10 @@ final class Seite {
             'cancel_body' => ['text', 'Nachrichtentext', "Guten Tag,\n\nleider muss ich meinen Termin am\n\n{{termine}}\n\nabsagen.\n\nViele Grüße,\n{{patient}}"],
             'cancel_caption' => ['string', 'Aufforderung im Balken über dem QR-Code', 'Verhindert? Bitte absagen.'],
             'cancel_size' => ['choice', 'Größe des Absage-QR-Codes', 'medium', ['small' => 'Klein', 'medium' => 'Mittel', 'large' => 'Groß']],
+            'urlaub_enabled' => ['bool', 'Nächste Urlaube mit Vertretung ganz unten drucken', false],
+            'urlaub_tage' => ['choice', 'Zeitraum (so weit in die Zukunft)', '90', self::URLAUB_TAGE],
+            'urlaub_heading' => ['string', 'Überschrift', 'Unsere nächsten Urlaube'],
+            'urlaub_size' => ['choice', 'Schriftgröße', '1x1', self::SIZES],
             'cut' => ['bool', 'Bon abschneiden', true],
         ];
     }
@@ -230,6 +235,7 @@ final class Seite {
             'caption' => $values['cancel_caption'], 'width_dots' => self::QR_SIZES[$values['cancel_size']]];
         $o['footer']['enabled'] = trim($values['footer_text']) !== '';
         $o['qr']['width_dots'] = self::QR_SIZES[$values['qr_size']];
+        $o['urlaub'] = ['enabled' => $values['urlaub_enabled'], 'days' => (int)$values['urlaub_tage'], 'heading' => $values['urlaub_heading'], 'size' => $values['urlaub_size']];
         return $o;
     }
 

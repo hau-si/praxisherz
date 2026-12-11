@@ -1,0 +1,132 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Wells-Score TVT",
+            "kurz": "klinische Wahrscheinlichkeit einer tiefen Beinvenenthrombose",
+            "hinweis": "Ab 2 Punkten ist eine TVT wahrscheinlich (Bildgebung), darunter unwahrscheinlich (D-Dimere).\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Wells PS et al., N Engl J Med 2003;349:1227–1235",
+            "verfasser": "",
+            "kategorien": [
+                "Angiologie",
+                "Notfall"
+            ],
+            "felder": [
+                {
+                    "id": "krebs",
+                    "typ": "janein",
+                    "frage": "Aktive Krebserkrankung",
+                    "hilfe": "Behandlung in den letzten 6 Monaten oder palliativ",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "laehmung",
+                    "typ": "janein",
+                    "frage": "Lähmung oder kürzliche Ruhigstellung des Beins",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "bettruhe",
+                    "typ": "janein",
+                    "frage": "Bettruhe über 3 Tage oder große Operation in den letzten 12 Wochen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "schmerz",
+                    "typ": "janein",
+                    "frage": "Schmerz oder Verhärtung entlang der tiefen Venen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "schwellung",
+                    "typ": "janein",
+                    "frage": "Schwellung des ganzen Beins",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "umfang",
+                    "typ": "janein",
+                    "frage": "Unterschenkel über 3 cm dicker als auf der Gegenseite",
+                    "hilfe": "10 cm unter der Tuberositas tibiae gemessen",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "oedem",
+                    "typ": "janein",
+                    "frage": "Eindrückbares Ödem am betroffenen Bein",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "kollateral",
+                    "typ": "janein",
+                    "frage": "Sichtbare oberflächliche Kollateralvenen (keine Varizen)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "frueher",
+                    "typ": "janein",
+                    "frage": "Frühere dokumentierte TVT",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "alternative",
+                    "typ": "janein",
+                    "frage": "Andere Diagnose mindestens ebenso wahrscheinlich",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": -2,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "Wells-Score",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": -2,
+                            "text": "TVT unwahrscheinlich",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 2,
+                            "text": "TVT wahrscheinlich",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

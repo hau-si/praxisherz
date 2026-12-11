@@ -65,9 +65,30 @@ final class Einrichtung {
         }
         // Bezahlung: '' = aus, 'test' = nachgestellter Zahlungsdienst zum Ausprobieren (bucht kein Geld). Ein echter Zahlungsdienst folgt (docs/ABO.md).
         if ($zahlung !== null) {
-            if (!in_array($zahlung, ['', 'test'], true)) throw new Fehler('Unbekannte Einstellung für die Bezahlung.');
+            if (!in_array($zahlung, ['', 'test', 'stripe'], true) || ($zahlung === 'stripe' && empty($config['stripe_geheim']))) throw new Fehler('Unbekannte Einstellung für die Bezahlung.');
             $config['zahlung'] = $zahlung;
         }
+        return $this->schreiben($config);
+    }
+
+    /**
+     * Einzelne Einstellungen der Verwaltung setzen (Bezahlung, Stripe-Schlüssel, Webhook-Geheimnis, Umsatzsteuer, Zwei-Faktor-Geheimnis,
+     * SMS-Zugang und Handynummer für Anmeldecodes, Prüfwerte der Wiederherstellungscodes).
+     * null als Wert entfernt den Eintrag. Andere Schlüssel sind nicht erlaubt.
+     */
+    public function setzen(array $config, array $werte): array {
+        foreach ($werte as $k => $v) {
+            if (!in_array($k, ['zahlung', 'stripe_geheim', 'stripe_webhook', 'steuer', 'totp', 'sms_schluessel', 'sms_absender', 'sms_nummer', 'wiederherstellung'], true)) throw new Fehler('Unbekannte Einstellung.');
+            if ($k === 'zahlung' && !in_array($v, ['', 'test', 'stripe'], true)) throw new Fehler('Unbekannte Einstellung für die Bezahlung.');
+            if ($k === 'sms_nummer' && $v !== null && !preg_match('/^\+[1-9][0-9]{7,14}$/D', (string)$v)) throw new Fehler('Handynummer ungültig.');
+            if ($k === 'wiederherstellung' && $v !== null && (!is_array($v) || count($v) > 20 || array_filter($v, fn($w) => !is_string($w) || !preg_match('/^[0-9a-f]{64}$/D', $w)))) throw new Fehler('Wiederherstellungscodes ungültig.');
+            if ($v === null) unset($config[$k]);
+            else $config[$k] = $v;
+        }
+        return $this->schreiben($config);
+    }
+
+    private function schreiben(array $config): array {
         if (!is_dir($this->daten) && !mkdir($this->daten, 0700, true)) throw new Fehler('Der Ordner „daten“ lässt sich nicht anlegen.');
         $datei = $this->daten . '/config.php';
         $tmp = $datei . '.neu';
@@ -140,7 +161,8 @@ final class Einrichtung {
             . '<label>GitHub-Zugang (Token) <input type="password" name="token" autocomplete="off"><small>Nur Lesen. Leer lassen, solange das Repository öffentlich ist' . ($erst ? '' : ' oder der Token bleiben soll') . '.</small></label>'
             . '<label>Adresse dieses Lizenzservers <input name="adresse" value="' . $wert('adresse', (string)($config['adresse'] ?? $vorschlag)) . '"></label>'
             . '<label>Bezahlung (Abonnement) <select name="zahlung"><option value=""' . (($config['zahlung'] ?? '') === '' ? ' selected' : '') . '>aus – Schlüssel nur von Hand ausstellen</option>'
-            . '<option value="test"' . (($config['zahlung'] ?? '') === 'test' ? ' selected' : '') . '>Testmodus – nachgestellte Bezahlseite, es wird kein Geld abgebucht</option></select>'
+            . '<option value="test"' . (($config['zahlung'] ?? '') === 'test' ? ' selected' : '') . '>Testmodus – nachgestellte Bezahlseite, es wird kein Geld abgebucht</option>'
+            . (!empty($config['stripe_geheim']) ? '<option value="stripe"' . (($config['zahlung'] ?? '') === 'stripe' ? ' selected' : '') . '>Stripe (eingerichtet in der Verwaltung)</option>' : '') . '</select>'
             . '<small>Ein echter Zahlungsdienst wird später angebunden.</small></label>'
             . '<button>Einrichten</button></form></main></body></html>';
     }

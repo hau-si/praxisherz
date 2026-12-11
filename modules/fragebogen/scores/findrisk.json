@@ -1,0 +1,147 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "FINDRISK",
+            "kurz": "Risiko für Typ-2-Diabetes in 10 Jahren",
+            "hinweis": "Alter, BMI (aus Größe und Gewicht) und Taillenumfang (Grenzen je nach Geschlecht) bewertet der Score selbst.\nFür Erwachsene ohne bekannten Diabetes. Nutzungsbedingungen der deutschen Fassung bitte selbst prüfen.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Lindström J, Tuomilehto J, Diabetes Care 2003;26:725–731; deutsche Fassung: Deutsche Diabetes-Stiftung",
+            "verfasser": "",
+            "kategorien": [
+                "Diabetologie",
+                "Vorsorge"
+            ],
+            "felder": [
+                {
+                    "id": "gewicht",
+                    "typ": "zahl",
+                    "frage": "Gewicht",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "gewicht",
+                    "einheit": "kg",
+                    "min": 1,
+                    "max": 400
+                },
+                {
+                    "id": "groesse",
+                    "typ": "zahl",
+                    "frage": "Körpergröße",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "groesse",
+                    "einheit": "cm",
+                    "min": 30,
+                    "max": 250
+                },
+                {
+                    "id": "taille",
+                    "typ": "zahl",
+                    "frage": "Taillenumfang",
+                    "hilfe": "in Höhe des Nabels",
+                    "freiwillig": false,
+                    "angabe": "bauchumfang",
+                    "einheit": "cm",
+                    "min": 20,
+                    "max": 250
+                },
+                {
+                    "id": "bewegung",
+                    "typ": "janein",
+                    "frage": "Täglich mindestens 30 Minuten körperlich aktiv",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 0,
+                    "punkte_nein": 2
+                },
+                {
+                    "id": "obst",
+                    "typ": "janein",
+                    "frage": "Täglich Obst, Gemüse oder dunkles Brot",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 0,
+                    "punkte_nein": 1
+                },
+                {
+                    "id": "blutdruckmittel",
+                    "typ": "janein",
+                    "frage": "Wurden schon einmal Medikamente gegen Bluthochdruck verordnet",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "zucker",
+                    "typ": "janein",
+                    "frage": "Wurden schon einmal zu hohe Blutzuckerwerte festgestellt",
+                    "hilfe": "z. B. bei einer Untersuchung, Krankheit oder in der Schwangerschaft",
+                    "freiwillig": false,
+                    "punkte": 5,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "familie",
+                    "typ": "auswahl",
+                    "frage": "Diabetes in der Verwandtschaft",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "nein",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "Großeltern, Tante, Onkel, Cousine oder Cousin",
+                            "punkte": 3
+                        },
+                        {
+                            "text": "Eltern, Geschwister oder Kind",
+                            "punkte": 5
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "FINDRISK",
+                    "formel": "summe + wenn(alter < 35; 0; wenn(alter < 45; 1; wenn(alter < 55; 2; wenn(alter < 65; 3; 4)))) + wenn(gewicht / (groesse / 100) ^ 2 < 25; 0; wenn(gewicht / (groesse / 100) ^ 2 <= 30; 1; 3)) + wenn(weiblich; wenn(taille < 80; 0; wenn(taille <= 88; 3; 4)); wenn(taille < 94; 0; wenn(taille <= 102; 3; 4)))",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "niedrig – etwa 1 von 100 erkrankt in 10 Jahren",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 7,
+                            "text": "leicht erhöht – etwa 4 von 100",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 12,
+                            "text": "erhöht – etwa 17 von 100",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 15,
+                            "text": "hoch – etwa 33 von 100",
+                            "art": "err"
+                        },
+                        {
+                            "ab": 21,
+                            "text": "sehr hoch – etwa 50 von 100",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "FINDRISK vom {{datum}}: {{ergebnis}} ({{stufe}})\n{{angaben}}; Alter {{alter}}, {{geschlecht}}"
+        }
+    ]
+}

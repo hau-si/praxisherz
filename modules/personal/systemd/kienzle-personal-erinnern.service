@@ -1,0 +1,30 @@
+# Praxisherz, Modul personal: neue Fristen einmal am Tag per E-Mail an die Praxisleitung melden (über den Nachrichten-Ausgang der Basis).
+[Unit]
+Description=Praxisherz Modul personal (Fristen per E-Mail melden)
+
+[Service]
+Type=oneshot
+User=ks-personal
+Environment=KIENZLE_DATEN=/var/lib/kienzle/personal
+ExecStart=/usr/bin/php /opt/kienzle/personal/current/lib/haken.php erinnern
+TimeoutStartSec=55
+UMask=0077
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/kienzle/personal -/var/spool/kienzle/nachrichten/personal

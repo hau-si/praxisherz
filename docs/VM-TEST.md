@@ -37,13 +37,13 @@ Ergebnis je Punkt hier abhaken und in `docs/RELEASE.md` bei der Version vermerke
 ## Meilenstein 3 – Firewall (Basis 0.3.0)
 
 Zweites Gerät bereithalten, das **nicht** im freigegebenen Netz liegt (z. B. Telefon im Gäste-WLAN), und eine Konsole an der VM
-(Hypervisor), falls man sich doch aussperrt: `sudo nft delete table inet kienzle` hebt die Firewall sofort auf.
+(Hypervisor), falls man sich doch aussperrt: `sudo nft delete table inet praxisherz` hebt die Firewall sofort auf.
 
 1. [ ] Einrichtung → Sicherheit → Firewall: vorgeschlagen ist das Netz dieses Arbeitsplatzes, SSH an, „Alles andere gesperrt“.
 2. [ ] Ein Netz wählen, in dem dieser Arbeitsplatz nicht liegt: Die Seite lehnt ab („wäre ausgesperrt“).
 3. [ ] Laden, **nicht** bestätigen: Nach 2 Minuten ist der vorherige Zustand zurück (`sudo nft list ruleset`).
 4. [ ] Laden und bestätigen: Zustand „aktiv“. Vom Gerät außerhalb ist weder 443 noch SSH erreichbar, vom Arbeitsplatz beides.
-5. [ ] `sudo nft list table inet kienzle` zeigt nur 443 (+ 22) für das Praxisnetz; `ping` geht weiter.
+5. [ ] `sudo nft list table inet praxisherz` zeigt nur 443 (+ 22) für das Praxisnetz; `ping` geht weiter.
 6. [ ] Neustart der VM: Firewall ist sofort wieder aktiv (`systemctl status kienzle-firewall`).
 7. [ ] Firewall ausschalten: Tabelle verschwindet, alles wieder erreichbar.
 
@@ -73,7 +73,7 @@ Test-NAS oder zweite VM mit Samba-Freigabe und SFTP; ein Test-SMTP-Konto; wenn m
 4. [ ] Testauftrag als Modul: `sudo -u ks-beispiel` eine Datei nach `/var/spool/kienzle/ablage/beispiel/` legen (siehe
        `docs/MODUL-SCHNITTSTELLE.md`), nach höchstens 5 Minuten liegt sie auf dem NAS.
 5. [ ] E-Mail eintragen, „Anmeldung prüfen“: erfolgreich, es wird keine Nachricht verschickt.
-6. [ ] T2med eintragen (mit Zertifikat), „Verbindung prüfen“: CapabilityStatement.
+6. [ ] T2med eintragen (mit Zertifikat), „Verbindung prüfen“: „erreichbar, Zertifikat stimmt“ (kein FHIR-Aufruf).
 7. [ ] `sudo -u ks-core cat /etc/kienzle/verbindungen/ablage.json` wird verweigert.
 
 ## Meilenstein 6 – Sicherung (Basis 0.6.0)
@@ -142,7 +142,7 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
 4. [ ] Ein Modul neu installieren: Dessen Drucker kommt am PC nach kurzer Zeit von selbst dazu.
 5. [ ] „Akte öffnen“ aus einem Modul (z. B. Telefon): T2med öffnet die Akte (GDT-Datei in `C:\Praxisherz\GDT`).
 6. [ ] Entfernen: Windows-Einstellungen → Apps → „Praxisherz-Agent“ → Deinstallieren; Aufgabe und Symbol sind weg.
-7. [ ] Notweg: Auf einem PC ohne Agent die eingeklappten Schritte unter „Von Hand einrichten“ (Zertifikat, Drucker) durchgehen.
+7. [ ] Notweg: Auf einem PC ohne Agent die eingeklappten Schritte unter „Zertifikat herunterladen …“ und „Drucker von Hand einrichten“ durchgehen.
 
 ## Basis 0.16.0 – Module über das Webinterface, Kasse (sumup 2.0)
 

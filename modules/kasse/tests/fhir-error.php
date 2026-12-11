@@ -28,3 +28,5 @@ check(str_contains($m, 'HTTP 401') && str_contains($m, 'Client Secret') && str_c
 check(str_contains(message(404, null), 'HTTP 404') && str_contains(message(500, null), 'HTTP 500'), 'Status fehlt');
 check(!str_contains($m, 'token'), 'Token in der Meldung');
 echo "OK: Fehlermeldung beim Patientenabruf.\n";
+// Eigene Kennung der Zahlung im Akteneintrag: Namensraum von Praxisherz, nicht der eines anderen Produkts (Wunsch von T2med)
+check(str_starts_with(FhirClient::PAYMENT, 'https://praxisherz.de/') && !str_contains(strtolower(FhirClient::PAYMENT), 'kienzle'), 'Kennung der Zahlung');

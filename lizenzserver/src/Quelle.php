@@ -10,9 +10,9 @@ namespace Praxisherz\Lizenzserver;
 final class Quelle {
     private const TAG = '/^(core|[a-z][a-z0-9-]{1,28})-v(\d[0-9A-Za-z.-]*)$/D';
     private const NAME = '/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/D';
-    /** Release der Start-ISO (Workflow iso.yml): kein Teil für den Updater, nur für die Download-Seite. */
-    public const ISO_TAG = 'start-iso';
-    public const ISO_NAME = 'praxisherz-start.iso';
+    /** Dateien für die Download-Seite: Name => Release (Workflows iso.yml und vm.yml, nur aus main). Kein Teil für den Updater. */
+    public const DOWNLOADS = ['praxisherz-vm.ova' => 'vm-abbild', 'praxisherz-vm-hyperv.zip' => 'vm-abbild', 'praxisherz-start.iso' => 'start-iso'];
+    public const MAX_DOWNLOAD = 2000 * 1024 * 1024;
     public const MAX = 300 * 1024 * 1024;
 
     public function __construct(private string $quelle, private string $token, private string $cache) {
@@ -36,10 +36,11 @@ final class Quelle {
         foreach ($liste as $r) {
             if (!is_array($r) || ($r['draft'] ?? false)) continue;
             $tag = (string)($r['tag_name'] ?? '');
-            if (!preg_match(self::TAG, $tag) && $tag !== self::ISO_TAG) continue;
+            $download = in_array($tag, self::DOWNLOADS, true);
+            if (!preg_match(self::TAG, $tag) && !$download) continue;
             $assets = [];
             foreach ((array)($r['assets'] ?? []) as $a) {
-                if (is_array($a) && preg_match(self::NAME, (string)($a['name'] ?? '')) && (int)($a['size'] ?? 0) <= self::MAX) $assets[$a['name']] = ['id' => (int)($a['id'] ?? 0), 'size' => (int)($a['size'] ?? 0)];
+                if (is_array($a) && preg_match(self::NAME, (string)($a['name'] ?? '')) && (int)($a['size'] ?? 0) <= ($download ? self::MAX_DOWNLOAD : self::MAX)) $assets[$a['name']] = ['id' => (int)($a['id'] ?? 0), 'size' => (int)($a['size'] ?? 0)];
             }
             $out[] = ['tag' => $r['tag_name'], 'prerelease' => (bool)($r['prerelease'] ?? false), 'notes' => mb_substr((string)($r['body'] ?? ''), 0, 4000),
                 'published' => substr((string)($r['published_at'] ?? ''), 0, 20), 'assets' => $assets];
@@ -95,27 +96,33 @@ final class Quelle {
     }
 
     /**
-     * Angaben zur aktuellen Start-ISO für die Download-Seite (null, wenn es keine gibt): Größe, Datum, SHA-256 und Stand aus den Notizen des Workflows.
-     * @return array{groesse:int, datum:string, sha256:string, stand:string}|null
+     * Angaben zu den Dateien der Download-Seite (nur vorhandene): Name => Größe, Datum, SHA-256 und Stand aus den Notizen der Workflows
+     * („SHA-256 <name>: …“, bei der Start-ISO „SHA-256: …“).
+     * @return array<string, array{groesse:int, datum:string, sha256:string, stand:string}>
      */
-    public function startIso(): ?array {
-        foreach ($this->roh() as $r) {
-            if ($r['tag'] !== self::ISO_TAG || !isset($r['assets'][self::ISO_NAME])) continue;
-            preg_match('/SHA-256:\s*([0-9a-f]{64})/', $r['notes'], $sha);
-            preg_match('/Stand:\s*([0-9a-f]{7,40})/', $r['notes'], $stand);
-            return ['groesse' => $r['assets'][self::ISO_NAME]['size'], 'datum' => $r['published'], 'sha256' => $sha[1] ?? '', 'stand' => substr($stand[1] ?? '', 0, 7)];
+    public function downloads(): array {
+        $out = [];
+        $roh = $this->roh();
+        foreach (self::DOWNLOADS as $name => $tag) {   // Reihenfolge wie auf der Seite
+            foreach ($roh as $r) {
+                if ($r['tag'] !== $tag || !isset($r['assets'][$name])) continue;
+                preg_match('/SHA-256 ' . preg_quote($name, '/') . ':\s*([0-9a-f]{64})/', $r['notes'], $sha) || preg_match('/SHA-256:\s*([0-9a-f]{64})/', $r['notes'], $sha);
+                preg_match('/Stand:\s*([0-9a-f]{7,40})/', $r['notes'], $stand);
+                $out[$name] = ['groesse' => $r['assets'][$name]['size'], 'datum' => $r['published'], 'sha256' => $sha[1] ?? '', 'stand' => substr($stand[1] ?? '', 0, 7)];
+            }
         }
-        return null;
+        return $out;
     }
 
-    /** Pfad der Start-ISO im Cache. Der Name enthält die Kennung bei GitHub: eine neu gebaute ISO wird neu geladen, die alte gelöscht. */
-    public function startIsoDatei(): string {
+    /** Pfad einer Datei der Download-Seite im Cache. Der Name enthält die Kennung bei GitHub: eine neu gebaute Datei wird neu geladen, die alte gelöscht. */
+    public function downloadDatei(string $name): string {
+        $tag = self::DOWNLOADS[$name] ?? throw new Fehler('Datei nicht gefunden.', 404);
         $asset = null;
-        foreach ($this->roh() as $r) if ($r['tag'] === self::ISO_TAG) $asset = $r['assets'][self::ISO_NAME] ?? null;
-        if (!$asset) throw new Fehler('Die Start-ISO ist gerade nicht verfügbar.', 404);
-        $ziel = $this->cache . '/' . self::ISO_TAG . '-' . (int)$asset['id'] . '__' . self::ISO_NAME;
-        foreach (glob($this->cache . '/' . self::ISO_TAG . '-*__' . self::ISO_NAME) ?: [] as $alt) if ($alt !== $ziel) @unlink($alt);
-        return $this->holen($asset, self::ISO_NAME, $ziel);
+        foreach ($this->roh() as $r) if ($r['tag'] === $tag) $asset = $r['assets'][$name] ?? null;
+        if (!$asset) throw new Fehler('Die Datei ist gerade nicht verfügbar.', 404);
+        $ziel = $this->cache . '/' . $tag . '-' . (int)$asset['id'] . '__' . $name;
+        foreach (glob($this->cache . '/' . $tag . '-*__' . $name) ?: [] as $alt) if ($alt !== $ziel) @unlink($alt);
+        return $this->holen($asset, $name, $ziel);
     }
 
     private function aufraeumen(): void {
@@ -126,8 +133,9 @@ final class Quelle {
     public function pruefen(): string {
         @unlink($this->cache . '/releases.json');
         try {
-            $teile = array_filter($this->roh(), fn($r) => $r['tag'] !== self::ISO_TAG);
-            return count($teile) . ' Releases gefunden' . ($this->startIso() ? ', Start-ISO vorhanden' : '');
+            $teile = array_filter($this->roh(), fn($r) => !in_array($r['tag'], self::DOWNLOADS, true));
+            $dl = $this->downloads();
+            return count($teile) . ' Releases gefunden' . ($dl ? ', zum Herunterladen: ' . implode(', ', array_keys($dl)) : '');
         } catch (\Throwable $e) {
             return 'Fehler: ' . $e->getMessage();
         }

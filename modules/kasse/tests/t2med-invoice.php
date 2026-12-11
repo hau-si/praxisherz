@@ -89,6 +89,13 @@ try {
     $sample = T2medInvoice::fromPdf((string)file_get_contents(__DIR__ . '/fixtures/t2med-beispielrechnung.pdf'), 1000000);
     check($sample === ['number' => 'IG2026-0001', 'invoice_date' => '2026-05-28', 'amount_cents' => 7588, 'patient_name' => 'Max Mustermann', 'patient_birthdate' => '1990-01-01'], 'Beispielrechnung falsch gelesen');
 
+    // Parallele Hilfsprogramme (Texterkennung je Seite): Reihenfolge der Ergebnisse, Umgebung, Zeitgrenze.
+    $par = \KienzleKasse\Command::runParallel([['/bin/sh', '-c', 'sleep 0.3; echo eins'], ['/bin/sh', '-c', 'echo "$OMP_THREAD_LIMIT"'], ['/bin/sh', '-c', 'exit 3']], 5, 1000, ['OMP_THREAD_LIMIT' => '1']);
+    check(trim($par[0]['output']) === 'eins' && trim($par[1]['output']) === '1' && $par[2]['code'] === 3, 'Parallele Aufrufe: Ergebnisse falsch');
+    $t0 = microtime(true);
+    \KienzleKasse\Command::runParallel([['/bin/sh', '-c', 'sleep 0.6'], ['/bin/sh', '-c', 'sleep 0.6'], ['/bin/sh', '-c', 'sleep 0.6']], 5);
+    check(microtime(true) - $t0 < 1.5, 'Parallele Aufrufe laufen nacheinander');
+    rejects(fn() => \KienzleKasse\Command::runParallel([['/bin/sh', '-c', 'sleep 5']], 1), 'Zeitgrenze paralleler Aufrufe greift nicht', 502);
     // Bild-PDF ohne Textebene: Texterkennung (nur, wenn pdftoppm und tesseract mit „deu“ vorhanden sind).
     $ocrReady = is_executable('/usr/bin/pdftoppm') || is_executable('/usr/local/bin/pdftoppm');
     $ocrReady = $ocrReady && (is_executable('/usr/bin/tesseract') || is_executable('/usr/local/bin/tesseract'));
@@ -120,7 +127,14 @@ try {
     // Abgelehnter Druck landet maskiert in der Übersicht; eingegangene Rechnungen zeigen nur Initialen.
     $cfg = configuration(); $dirs[] = $cfg->get('app', 'state_dir'); $app = new App($cfg); $app->db->migrate();
     rejects(fn() => $app->inboxReceive("%PDF-1.4\nkein lesbarer Inhalt"), 'Unlesbares PDF übernommen');
+    check(App::eingangStand($cfg->get('app', 'state_dir')) === '', 'Klingel ohne neue Rechnung');
     $app->storeInvoice(T2medInvoice::parse(invoiceText(), 100000));
+    $klingel = App::eingangStand($cfg->get('app', 'state_dir'));
+    $k2 = configuration(); $dirs[] = $k2->get('app', 'state_dir'); $a2 = new App($k2); $a2->db->migrate();
+    $a2->storeInvoice(T2medInvoice::parse(invoiceText(), 100000));
+    $vorher = App::eingangStand($k2->get('app', 'state_dir'));
+    $a2->storeInvoice(T2medInvoice::parse(invoiceText(number: 'RE2026-0043'), 100000));
+    check($klingel !== '' && $vorher !== '' && App::eingangStand($k2->get('app', 'state_dir')) !== $vorher, 'Klingel ändert sich nicht bei neuer Rechnung');
     $view = KienzleKasse\InboxOverview::build($app->db, $cfg);
     check(count($view['items']) === 1 && $view['items'][0]['status'] === 'offen' && $view['items'][0]['patient'] === 'Erika Musterfrau' && $view['items'][0]['birthdate'] === '1980-04-12' && $view['items'][0]['deletable'], 'Eingangsübersicht falsch');
     check(count($view['rejected']) === 1 && $view['rejected'][0]['reason'] !== '', 'Abgelehnter Druck nicht protokolliert');
@@ -209,6 +223,19 @@ try {
     $autoApp->storeInvoice(['number' => 'RE2026-0061'] + $parsed);
     $cardPay = $autoApp->startInvoice($v4, ['request_id' => App::id(), 'invoice_id' => $autoApp->state($v4, $b4)['invoices'][0]['id']]);
     check(!isset($cardPay['quittung']), 'Quittung bei Kartenzahlung gedruckt');
+    // Einstellung „Quittung automatisch drucken bei Kartenzahlung“: nach dem Erfolg genau ein Druck (Testmodus: simuliert).
+    $kartenValues = $autoValues; $kartenValues['printing']['card_receipt_auto'] = true; $kartenValues['printing']['cash_receipt_auto'] = false;
+    $kartenValues['app']['state_dir'] = sys_get_temp_dir() . '/ks-t2med-karte-' . bin2hex(random_bytes(6)); $dirs[] = $kartenValues['app']['state_dir'];
+    $kartenApp = new App(new Config($kartenValues)); $kartenApp->db->migrate();
+    [$v5, $b5] = visit($kartenApp);
+    $kartenApp->storeInvoice(['number' => 'RE2026-0070'] + $parsed);
+    $rechnung = static fn(string $nr): string => array_values(array_filter($kartenApp->state($v5, $b5)['invoices'], static fn($i) => ($i['number'] ?? $i['invoice_number'] ?? '') === $nr))[0]['id'];
+    $karte = $kartenApp->startInvoice($v5, ['request_id' => App::id(), 'invoice_id' => $rechnung('RE2026-0070')]);
+    check(($karte['method'] ?? '') === 'card' && $karte['payment_status'] !== 'successful', 'Kartenzahlung nicht gestartet: ' . json_encode($karte));
+    check($kartenApp->db->one('SELECT status FROM receipt_prints WHERE payment_id=?', [$karte['id']]) === null, 'Quittung schon vor dem Erfolg der Kartenzahlung gedruckt');
+    $kartenApp->mock($v5, ['payment_id' => $karte['id'], 'status' => 'successful']);
+    $drucke = $kartenApp->db->query('SELECT request_id, status FROM receipt_prints WHERE payment_id=?', [$karte['id']])->fetchAll();
+    check(count($drucke) === 1 && $drucke[0]['status'] === 'simulated' && $drucke[0]['request_id'] === 'quittung-' . $karte['id'], 'Quittung nach Kartenzahlung nicht automatisch gedruckt: ' . json_encode($drucke));
     $badValues = $autoValues; $badValues['printing']['cash_receipt_auto'] = 'ja';
     try { new Config($badValues); throw new RuntimeException('Ungültiger Wert akzeptiert'); } catch (\RuntimeException $e) { check(str_contains($e->getMessage(), 'cash_receipt_auto'), 'Falsche Ablehnung: ' . $e->getMessage()); }
     // Abgelaufene, nie kassierte Rechnungen werden nicht angeboten und später entfernt.
