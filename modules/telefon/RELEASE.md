@@ -9,7 +9,7 @@
 - **Beim Abmelden am PC (Einstellung, Vorgabe aus):** Einstellungen → Kanäle und Warteschlange → „Telefon des Arbeitsplatzes von der
   Warteschlange abmelden“. Bei „Abmelden“, „Benutzer wechseln“ und „Gehen stempeln und abmelden“ klingelt das Telefon der Person bei Anrufen
   von außen nicht mehr. Meldet sich an dem Telefon wieder jemand mit dem Recht an, ist es von selbst wieder angemeldet (nicht, wenn es von Hand
-  abgemeldet wurde). Stempeln im Modul Personal oder am Terminal meldet das Telefon nicht ab. Braucht Basis 0.22.0-beta.266.
+  abgemeldet wurde). Stempeln im Modul Personal oder am Terminal meldet das Telefon nicht ab. Braucht Basis 0.22.0-beta.267.
 - Geprüft mit Tests und echtem Asterisk 20 (merken, wieder abmelden, Lampe). Nicht mit echtem Telefon, der Ablauf beim Abmelden nicht im Browser,
   nicht auf der VM.
 

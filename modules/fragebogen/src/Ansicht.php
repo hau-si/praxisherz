@@ -377,43 +377,44 @@ final class Ansicht {
         $o = '<section class="card fb-einladen" id="einladen"><h2>Neuen Fragebogen schicken</h2>';
         if (!Postfach::eingerichtet()) $o .= '<p class="fb-warnung">Der Briefkasten ist noch nicht verbunden' . (self::$r['admin'] ? ' (<a href="' . fb_h(self::u('/einstellungen')) . '">Einstellungen</a>)' : ' – bitte den Admin fragen') . '. Einladungen werden erst danach erreichbar.</p>';
         if (!$boegen) return $o . '<p class="muted">Kein Fragebogen eingeschaltet' . (self::$r['vorlagen'] ? ' (<a href="' . fb_h(self::u('/vorlagen')) . '">Vorlagen</a>)' : '') . '.</p></section>';
-        // Entwurf C mit den Gruppen aus B (Wahl des Nutzers 11.12.2026): links Kategorien, Mitte Kacheln (eigene Reihenfolge, Stern = Favorit),
-        // rechts der Korb mit Patient, gewählten Bögen in ihrer Reihenfolge und den Versandwegen. Ohne Skript: Kacheln mit Haken, Reihenfolge der Kacheln.
+        // Zweiter Entwurf C (Wahl des Nutzers 11.12.2026, der erste war zu unübersichtlich): links eine schlichte Liste mit Haken – Favoriten oben,
+        // Gruppen, darunter die Kategorien zum Aufklappen –, rechts fest der Patient, die gewählten Bögen und die Versandknöpfe (ohne Scrollen erreichbar).
+        // Ohne Skript: Zeilen mit Haken in der Reihenfolge der Liste.
         $wer = $k->name() !== '' ? $k->name() : $k->benutzer();
         $boegen = Auswahl::sortiert($boegen, $k->benutzer());
         $favoriten = count(array_filter($boegen, static fn($b) => $b['favorit']));
-        $kats = Auswahl::kategorien($boegen);
-        $nav = '<nav class="fb-kat" aria-label="Kategorien" data-fb-kats>'
-            . '<button type="button" class="fb-kat-knopf" data-fb-kat="fav">' . self::ico('stern-voll') . '<span>Favoriten</span><small data-fb-kat-zahl>' . $favoriten . '</small></button>';
-        foreach ($kats as $kat) {
-            $n = count(array_filter($boegen, static fn($b) => $b['kategorie'] === $kat));
-            $nav .= '<button type="button" class="fb-kat-knopf" data-fb-kat="k:' . fb_h($kat) . '">' . self::ico('ordner') . '<span>' . fb_h($kat) . '</span><small>' . $n . '</small></button>';
-        }
-        $nav .= '<button type="button" class="fb-kat-knopf" data-fb-kat="alle">' . self::ico('liste') . '<span>Alle</span><small>' . count($boegen) . '</small></button>'
-            . (self::$r['vorlagen'] ? '<a class="fb-kat-neu muted klein" href="' . fb_h(self::u('/vorlagen')) . '" title="Die Kategorie stellen Sie je Fragebogen unter Vorlagen ein">' . self::ico('bearbeiten') . 'Kategorien ändern</a>' : '')
-            . '</nav>';
-        $kacheln = '';
+        $zeilen = ['fav' => ''];
+        foreach (Auswahl::kategorien($boegen) as $kat) $zeilen['k:' . $kat] = '';
         foreach ($boegen as $b) {
             $fragen = count(array_filter($b['daten']['bausteine'] ?? [], static fn($x) => $x['typ'] !== 'info'));
-            $kacheln .= '<div class="fb-kachel" data-fb-bogen="' . $b['id'] . '" data-kat="' . fb_h($b['kategorie']) . '" data-fav="' . ($b['favorit'] ? '1' : '0') . '" data-suche="' . fb_h(mb_strtolower($b['titel'] . ' ' . $b['kurz'] . ' ' . $b['kategorie'])) . '">'
-                . '<label class="fb-kachel-wahl"><input type="checkbox" name="boegen[]" value="' . $b['id'] . '" data-fb-wahl>' . self::bogenSymbol(Boegen::aussehen($b), 'gross')
+            $zeilen[$b['favorit'] ? 'fav' : 'k:' . $b['kategorie']] .= '<div class="fb-kachel" data-fb-bogen="' . $b['id'] . '" data-kat="' . fb_h($b['kategorie']) . '" data-fav="' . ($b['favorit'] ? '1' : '0') . '" data-suche="' . fb_h(mb_strtolower($b['titel'] . ' ' . $b['kurz'] . ' ' . $b['kategorie'])) . '">'
+                . '<label class="fb-kachel-wahl"><input type="checkbox" name="boegen[]" value="' . $b['id'] . '" data-fb-wahl>' . self::bogenSymbol(Boegen::aussehen($b), 'klein')
                 . '<b>' . fb_h($b['titel']) . '</b><small>' . fb_h($b['kurz'] !== '' ? $b['kurz'] : $fragen . ' Fragen') . '</small></label>'
-                . '<button type="button" class="fb-stern" data-fb-stern aria-pressed="' . ($b['favorit'] ? 'true' : 'false') . '" title="Favorit" aria-label="' . fb_h($b['titel']) . ' als Favorit">'
+                . '<button type="button" class="fb-stern" data-fb-stern aria-pressed="' . ($b['favorit'] ? 'true' : 'false') . '" title="Favorit (steht dann oben)" aria-label="' . fb_h($b['titel']) . ' als Favorit">'
                 . self::ico($b['favorit'] ? 'stern-voll' : 'stern') . '</button></div>';
+        }
+        $liste = '';
+        foreach ($zeilen as $name => $inhalt) {
+            $fav = $name === 'fav';
+            // Favoriten stehen offen; die Kategorien sind zugeklappt, solange es Favoriten gibt.
+            $abschnitt = '<details class="fb-abschnitt' . ($fav ? ' fav' : '') . '" data-fb-abschnitt="' . fb_h($name) . '"' . ($fav || !$favoriten ? ' open' : '') . '><summary>' . self::ico($fav ? 'stern-voll' : 'ordner')
+                . '<span>' . ($fav ? 'Favoriten' : fb_h(substr($name, 2))) . '</span><small data-fb-zahl>' . substr_count($inhalt, 'class="fb-kachel"') . '</small></summary><div class="fb-abschnitt-liste" data-fb-liste>' . $inhalt . '</div></details>';
+            // Gespeicherte Gruppen und „Zuletzt geschickt“ stehen gleich unter den Favoriten.
+            if ($fav) $abschnitt .= '<div class="fb-gruppen" data-fb-gruppen hidden></div>';
+            $liste .= $abschnitt;
         }
         $titel = array_column($boegen, 'titel', 'id');
         $zuletzt = array_values(array_filter(Auswahl::zuletzt($wer), static fn($id) => isset($titel[$id])));
-        $mitte = '<div class="fb-mitte"><div class="fb-gruppen" data-fb-gruppen hidden></div>'
-            . '<div class="fb-mitte-kopf"><h3 data-fb-kat-titel>Fragebögen</h3><span class="muted klein" data-fb-ziehen-hinweis>Ziehen zum Sortieren · Stern = Favorit</span>'
-            . '<input type="search" class="fb-suche" placeholder="Suchen" aria-label="Fragebogen suchen" data-fb-suche></div>'
-            . '<div class="fb-kacheln" data-fb-kacheln>' . $kacheln . '</div>'
-            . '<p class="fb-leer-fav" data-fb-leer-fav hidden>' . self::ico('stern') . 'Noch keine Favoriten: an einer Kachel den Stern anklicken – oder eine Kachel auf „Favoriten“ ziehen.</p>'
+        $mitte = '<div class="fb-mitte"><div class="fb-mitte-kopf"><input type="search" class="fb-suche" placeholder="Fragebogen suchen" aria-label="Fragebogen suchen" data-fb-suche>'
+            . (self::$r['vorlagen'] ? '<a class="ib" href="' . fb_h(self::u('/vorlagen')) . '" title="Kategorien ändern (je Fragebogen unter Vorlagen)" aria-label="Kategorien ändern">' . self::ico('bearbeiten') . '</a>' : '') . '</div>'
+            . '<div class="fb-kacheln" data-fb-kacheln>' . $liste . '</div>'
             . '<p class="muted" data-fb-leer-suche hidden>Kein Fragebogen passt zur Suche.</p>'
-            . ($zuletzt ? '<div class="fb-zuletzt" data-fb-zuletzt hidden><h3>Zuletzt geschickt</h3><div class="fb-zuletzt-liste">' . implode('', array_map(static fn($id) => '<button type="button" class="fb-zuletzt-knopf" data-fb-dazu="' . $id . '">'
-                . self::ico('plus') . fb_h($titel[$id]) . '</button>', $zuletzt)) . '</div></div>' : '') . '</div>';
+            . ($zuletzt ? '<div class="fb-zuletzt" data-fb-zuletzt><h3>Zuletzt geschickt</h3><div class="fb-zuletzt-liste">' . implode('', array_map(static fn($id) => '<button type="button" class="fb-zuletzt-knopf" data-fb-dazu="' . $id . '">'
+                . self::ico('plus') . fb_h($titel[$id]) . '</button>', array_slice($zuletzt, 0, 6))) . '</div></div>' : '')
+            . '<p class="muted klein" data-fb-ziehen-hinweis>Stern = Favorit · Ziehen oder Alt + Pfeil: eigene Reihenfolge</p></div>';
         $faktor = Einladungen::einstellungen()['faktor'];
         $n = $k->nachrichtenBereit();
-        $korb = '<aside class="fb-korb"><fieldset class="fb-patient-felder" data-fb-felder><legend>Patient <small data-fb-quelle>(von Hand – oder in T2med beim Patienten „Fragebogen“ klicken)</small></legend><div class="fb-raster">'
+        $korb = '<aside class="fb-korb"><fieldset class="fb-patient-felder" data-fb-felder><legend>Patient <small data-fb-quelle>von Hand – oder in T2med „Fragebogen“ klicken</small></legend><p class="fb-korb-patient" data-fb-kurz hidden></p><div class="fb-raster">'
             . '<label>Name<input name="name" maxlength="80" autocomplete="off" required data-fb-feld="name"></label>'
             . '<label>Geburtsdatum<input type="date" name="geburtsdatum" required data-fb-feld="geburtsdatum"></label>'
             . '<label>Geschlecht<select name="geschlecht" data-fb-feld="geschlecht"><option value="">unbekannt</option><option value="w">weiblich</option><option value="m">männlich</option><option value="d">divers</option></select></label>'
@@ -422,24 +423,23 @@ final class Ansicht {
             . '<input type="hidden" name="nummer" value="" data-fb-nummer>'
             . ($faktor === 'waehlen' ? '<label class="fb-check"><input type="checkbox" name="sms_code" value="1"> Zusätzlich einen Code per SMS verlangen</label>' : '')
             . ($faktor === 'sms' ? '<p class="muted klein">Der Patient bekommt zusätzlich einen Code per SMS (Einstellungen).</p>' : '') . '</fieldset>'
-            . '<div class="fb-korb-teil" data-fb-korb-teil><h3>Zum Schicken (<span data-fb-anzahl>0</span>)</h3><ol class="fb-korb-liste" data-fb-korb></ol>'
-            . '<p class="fb-ablage" data-fb-ablage>Fragebogen anklicken oder hierher ziehen</p><p class="muted klein" data-fb-korb-info hidden></p>'
+            . '<div class="fb-korb-teil" data-fb-korb-teil><h3>Schicken (<span data-fb-anzahl>0</span>)</h3><ol class="fb-korb-liste" data-fb-korb></ol>'
+            . '<p class="fb-ablage" data-fb-ablage>Links einen Fragebogen anhaken</p><p class="muted klein" data-fb-korb-info hidden></p>'
             . '<details class="fb-gruppe-merken" data-fb-gruppe-merken hidden><summary>' . self::ico('ordner') . 'Als Gruppe merken</summary>'
             . '<label>Name der Gruppe<input maxlength="' . Auswahl::GRUPPE_NAME_MAX . '" placeholder="z. B. Neupatient privat" data-fb-gruppe-name></label>'
             . '<button type="button" class="secondary mit-icon" data-fb-gruppe-speichern>' . self::ico('haken') . 'Gruppe speichern</button>'
             . '<p class="muted klein">Gruppen gelten für alle im Team. Gleicher Name ersetzt die Gruppe.</p></details></div>'
-            . '<p class="fb-weg-frage">Wie bekommt der Patient den Fragebogen? Ein Klick legt die Einladung an und druckt bzw. verschickt sofort; mehrere Bögen gehen mit einem Link.</p>'
             . '<div class="fb-aktionen"><button class="primary mit-icon" name="weg" value="druck"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker)"') . '>' . self::ico('druck') . 'QR-Code drucken</button>'
-            . '<button class="secondary mit-icon" name="weg" value="pad"' . (self::$pad ? '' : ' disabled title="Kein Unterschriftenpad eingerichtet (Modul Signatur)"') . '>' . self::ico('pad') . 'Am Pad zeigen</button>'
+            . '<button class="secondary mit-icon" name="weg" value="pad"' . (self::$pad ? '' : ' disabled title="Kein Unterschriftenpad eingerichtet (Modul Signatur)"') . '>' . self::ico('pad') . 'Am Pad</button>'
             . self::tabletKnoepfe(null)
             . '<button class="secondary mit-icon" name="weg" value="sms" data-handy="telefon"' . ($n['sms'] ? '' : ' disabled title="SMS ist in der Basis nicht eingerichtet"') . '>' . self::ico('sms') . 'Per SMS</button>'
             . '<button class="secondary mit-icon" name="weg" value="email"' . ($n['mail'] ? '' : ' disabled title="E-Mail ist in der Basis nicht eingerichtet"') . '>' . self::ico('mail') . 'Per E-Mail</button>'
-            . '<button class="secondary mit-icon" name="weg" value="qr" title="Nur anlegen; der QR-Code steht dann hier am Bildschirm">' . self::ico('bild') . 'Am Bildschirm zeigen</button></div>'
-            . '<p class="muted klein">Gültig ' . Einladungen::einstellungen()['link_tage'] . ' Tage, nur einmal. Im Link stehen keine Patientendaten; zur Sicherheit fragt der Fragebogen nach dem Geburtsdatum.</p></aside>';
-        $daten = ['gruppen' => Auswahl::gruppen(), 'max' => Auswahl::BOEGEN_MAX, 'start' => $favoriten > 0 ? 'fav' : 'alle'];
+            . '<button class="secondary mit-icon" name="weg" value="qr" title="Nur anlegen; der QR-Code steht dann hier am Bildschirm">' . self::ico('bild') . 'Am Bildschirm</button></div>'
+            . '<p class="muted klein">Ein Klick druckt bzw. verschickt sofort. Gültig ' . Einladungen::einstellungen()['link_tage'] . ' Tage, nur einmal; im Link stehen keine Patientendaten.</p></aside>';
+        $daten = ['gruppen' => Auswahl::gruppen(), 'max' => Auswahl::BOEGEN_MAX];
         $o .= self::form('einladen', [], 'fb-einladen-form') . '<input type="hidden" name="kontext" value="" data-fb-kontext><input type="hidden" name="reihenfolge" value="" data-fb-reihenfolge>'
             . '<script type="application/json" id="fb-auswahl">' . str_replace('</', '<\/', (string)json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'
-            . '<div class="fb-ws" data-fb-ws>' . $nav . $mitte . $korb . '</div></form>';
+            . '<div class="fb-ws" data-fb-ws>' . $mitte . $korb . '</div></form>';
         return $o . '</section>';
     }
 

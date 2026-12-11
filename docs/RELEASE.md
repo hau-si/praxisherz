@@ -1,11 +1,15 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.266
+## 0.22.0-beta.267
 
 - **Beim Abmelden melden:** Ein Modul kann in seiner Hinweis-Antwort das Feld `abmelden` (Ziel im eigenen Pfad, Marke der Sitzung) liefern. Die
   Basis ruft das Ziel einmal auf, bevor sie abmeldet („Abmelden“, „Benutzer wechseln“, „Gehen stempeln und abmelden“), und wartet darauf höchstens
   zwei Sekunden (`core.js?v=38`, Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`). Das Telefon meldet damit das Telefon des Arbeitsplatzes von der
   Warteschlange ab. Nicht im Browser geprüft.
+
+## 0.22.0-beta.266
+
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.62: „Neuen Fragebogen schicken“ als Liste mit festen Versandknöpfen rechts (siehe `modules/fragebogen/RELEASE.md`). Basis selbst unverändert.
 
 ## 0.22.0-beta.265
 
