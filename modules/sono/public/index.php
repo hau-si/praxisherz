@@ -463,10 +463,9 @@ try {
             $mitte = '<section class="card">' . KienzleModul::leer('bild', isset($_GET['leer']) ? 'Zu diesem Patienten gibt es in Sono noch keine Untersuchung.' : 'Links eine Untersuchung wählen – oder den Patienten in T2med öffnen und dort „Sono“ anklicken.') . '</section>';
         }
         $zurueck = $s || $neu ? '<p class="so-zurueck"><a class="button secondary mit-icon" href="' . sono_h(Ansicht::u('/', ['bereich' => $bereich, 'liste' => 1])) . '">' . Ansicht::ico('zurueck') . 'Zur Liste</a></p>' : '';
-        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div class="so-gitter' . ($s || $neu ? ' so-auf' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
-            // Arbeitsbereich rechts neben der Liste: Patientenkarte oben über Befund und Vorschau (eigenes Raster, damit die lange Liste links die Zeilen nicht dehnt)
-            . '<div class="so-arbeit' . ($rechts === '' ? ' ohne-rechts' : '') . '">' . ($oben !== '' ? '<div class="so-oben">' . $zurueck . $oben . '</div>' : '')
-            . '<div class="so-mitte">' . ($oben === '' ? $zurueck : '') . $mitte . '</div>' . ($rechts !== '' ? '<div class="so-rechts">' . $rechts . '</div>' : '') . '</div></div>' . Ansicht::dialog();
+        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div class="so-gitter' . ($rechts === '' ? ' ohne-rechts' : '') . ($s || $neu ? ' so-auf' : '') . ($oben !== '' ? ' mit-oben' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
+            . ($oben !== '' ? '<div class="so-oben">' . $zurueck . $oben . '</div>' : '')
+            . '<div class="so-mitte">' . ($oben === '' ? $zurueck : '') . $mitte . '</div>' . ($rechts !== '' ? '<div class="so-rechts">' . $rechts . '</div>' : '') . '</div>' . Ansicht::dialog();
     }
     echo $k->rahmen('Sono', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
 } catch (Throwable $e) {
