@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.37
+
+- README mit Bild der Abläufe; keine Änderung am Programm.
+
 ## 0.1.0-beta.36
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Material-Reiter als `nav.unter-reiter`, Unterreiter von Bestellung und Vorrat als `nav.vg-reiter` der Basis (eigene `tk-reiter`-Stile entfallen); Zeiten in Listen auch mit Jahr; Leerzustände (leere Bestellliste mit Symbol, Notizen, Dokumente) als `leerstand`; Kalenderblätter brechen auf schmalen Bildschirmen nicht mehr aus (`minmax(min(420px, 100%), 1fr)`); Suchziele der Seitenleiste für Leer melden, Bestellliste, Bestellt, Artikel und Lieferanten. Nicht auf der VM.

@@ -19,11 +19,13 @@ final class Urlaub {
     /** Entgeltfortzahlung im Krankheitsfall: sechs Wochen (§ 3 EFZG). */
     public const KRANK_LANG = 42;
     /** Arten, die Mitarbeiter selbst beantragen; alles andere trägt die Praxisleitung ein. */
+    /** Über diesen Arten kann „krank“ liegen (der Eintrag darunter bleibt stehen). Urlaub kostet an diesen Tagen keine Tage; ein Freizeitausgleich bleibt verbraucht. */
+    public const UNTER_KRANK = ['urlaub', 'ausgleich', 'sonder', 'fortbildung', 'schule'];
     public const SELBST = ['urlaub', 'ausgleich', 'sonder', 'fortbildung'];
     /** Arten, die Urlaubstage kosten bzw. nur an Arbeitstagen zählen. */
     public const STATUS = ['beantragt' => 'beantragt', 'genehmigt' => 'genehmigt', 'abgelehnt' => 'abgelehnt', 'zurueck' => 'zurückgezogen'];
     public const HALB = ['' => 'ganzer Tag', 'vm' => 'nur vormittags frei', 'nm' => 'nur nachmittags frei'];
-    public const VORGABEN = ['urlaub_verfall' => '03-31', 'urlaub_mindest' => '0', 'urlaub_mail' => '1', 'urlaub_start' => '', 'urlaub_rundung' => 'auf', 'urlaub_alter' => '55', 'urlaub_alter_tage' => '2', 'urlaub_2412' => 'halb', 'urlaub_3112' => 'halb'];
+    public const VORGABEN = ['urlaub_verfall' => '03-31', 'urlaub_verfall_hinweis' => '1', 'urlaub_mindest' => '0', 'urlaub_mail' => '1', 'urlaub_start' => '', 'urlaub_rundung' => 'auf', 'urlaub_alter' => '55', 'urlaub_alter_tage' => '2', 'urlaub_2412' => 'halb', 'urlaub_3112' => 'halb'];
     /** Heiligabend und Silvester: so viel Urlaub kostet der Tag (und so viel Soll hat er). Vorgabe „halb“: nach dem Manteltarifvertrag MFA sind beide Tage ab 12 Uhr frei. */
     public const HALBTAGE = ['ganz' => 'ganzer Urlaubstag (normaler Arbeitstag)', 'halb' => 'halber Urlaubstag (ab Mittag frei)', 'frei' => 'kein Urlaubstag (ganzer Tag frei)'];
     /** Auf so viele Arbeitstage je Woche beziehen sich die Urlaubstage eines Vertragsstands mit „umrechnen“. */
@@ -77,6 +79,7 @@ final class Urlaub {
         Speicher::einstellen('urlaub_verfall', $v);
         Speicher::einstellen('urlaub_mindest', (string)$mind);
         Speicher::einstellen('urlaub_mail', ($d['urlaub_mail'] ?? '') === '1' ? '1' : '0');
+        Speicher::einstellen('urlaub_verfall_hinweis', ($d['urlaub_verfall_hinweis'] ?? '') === '1' ? '1' : '0');
         if (isset($d['urlaub_rundung'])) {
             if (!is_string($d['urlaub_rundung']) || !isset(self::RUNDUNG[$d['urlaub_rundung']])) throw new InvalidArgumentException('Bitte wählen, wie Bruchteile von Urlaubstagen gerundet werden.');
             Speicher::einstellen('urlaub_rundung', $d['urlaub_rundung']);
@@ -468,8 +471,9 @@ final class Urlaub {
         // Prüfungen und Eintragen zusammen (siehe gesperrt): zwei gleichzeitige Anfragen ergeben nie zwei Einträge für dieselben Tage.
         $id = self::gesperrt(function () use ($m, $art, $von, $bis, $halb, $notiz, $wer, $leitung, $au): int {
             foreach (self::liste((int)$m['id'], $von, $bis) as $a) {
-                // Krank im Urlaub: Die Krankheit wird über den Urlaub gelegt, die Urlaubstage dieser Tage sind dann nicht verbraucht.
-                if ($art === 'krank' && $a['art'] === 'urlaub') continue;
+                // Krank über Urlaub, Freizeitausgleich, Sonderurlaub, Fortbildung oder Berufsschule: Die Krankheit wird darübergelegt, der Eintrag darunter bleibt.
+                // Urlaubstage dieser Tage sind dann nicht verbraucht; ein Freizeitausgleich bleibt verbraucht (siehe Konto::monat).
+                if ($art === 'krank' && in_array($a['art'], self::UNTER_KRANK, true)) continue;
                 throw new InvalidArgumentException('In diesem Zeitraum ist schon etwas eingetragen: ' . self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . '.');
             }
             if ($art === 'urlaub' && !$leitung) {
@@ -542,8 +546,21 @@ final class Urlaub {
         $st->execute([$ja ? 'genehmigt' : 'abgelehnt', $antwort, (string)$wer['login'], (string)$wer['name'], time(), $a['login'] === $wer['login'] ? 1 : 0, $id]);
         // Zwei Entscheidungen im selben Augenblick: nur die erste gilt (und steht im Verlauf).
         if ($st->rowCount() !== 1) throw new InvalidArgumentException('Diesen Antrag gibt es nicht mehr, oder er ist schon entschieden.');
-        Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ($ja ? ' genehmigt' : ' abgelehnt'));
+        $fehlt = $ja && ($m = Personal::mitarbeiter((int)$a['mitarbeiter'])) ? self::fehlt($m, $a) : 0.0;
+        Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ($ja ? ' genehmigt' : ' abgelehnt')
+            . ($fehlt > 0 ? ' (Urlaubskonto damit um ' . self::tageText($fehlt) . ' überzogen)' : ''));
         return $a;
+    }
+
+    /**
+     * Reichen die Urlaubstage für diesen Urlaub (beantragt oder genehmigt, er ist im Konto schon abgezogen)? Liefert, wie viele Tage fehlen
+     * – das Jahr mit dem größten Fehlbetrag –, sonst 0. Seit dem Antrag kann sich das Konto geändert haben (anderer Urlaub, Vertragsstand, Korrektur).
+     */
+    public static function fehlt(array $m, array $a): float {
+        if ($a['art'] !== 'urlaub') return 0.0;
+        $f = 0.0;
+        for ($j = (int)substr((string)$a['von'], 0, 4); $j <= (int)substr((string)$a['bis'], 0, 4) && $j < (int)substr((string)$a['von'], 0, 4) + 3; $j++) $f = max($f, -self::konto($m, $j)['frei']);
+        return $f > 0.001 ? $f : 0.0;
     }
 
     /** Eigenen Antrag zurückziehen, solange er nicht entschieden ist. */
@@ -724,7 +741,9 @@ final class Urlaub {
         if (!Personal::mitarbeiter($ma)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
         if ($jahr < 2000 || $jahr > 2100) throw new InvalidArgumentException('Bitte ein Jahr wählen.');
         $u = trim((string)($d['uebertrag'] ?? ''));
-        $ueber = $u === '' ? null : round(Personal::zahl($u, 'Rest aus dem Vorjahr', 0, 200) * 2) / 2;
+        $u = str_replace('−', '-', $u);
+        // Mit Minus: Im Vorjahr wurde mehr Urlaub genommen, als zustand; das geht vom neuen Jahr ab.
+        $ueber = $u === '' ? null : round(Personal::zahl(ltrim($u, '+-'), 'Rest aus dem Vorjahr', 0, 200) * 2) / 2 * (str_starts_with($u, '-') ? -1 : 1);
         $z = is_string($d['zusatz'] ?? null) ? str_replace('−', '-', trim($d['zusatz'])) : '';
         $minus = str_starts_with($z, '-');
         $zusatz = $z === '' ? 0.0 : round(Personal::zahl(ltrim($z, '+-'), 'Korrektur', 0, 100) * 2) / 2 * ($minus ? -1 : 1);
@@ -744,6 +763,7 @@ final class Urlaub {
      * Urlaubskonto eines Jahres.
      * @return array{jahr:int, anspruch:float, uebertrag:float, uebertrag_fest:bool, zusatz:float, notiz:string, genommen:float, geplant:float, beantragt:float,
      *   verfallen:float, verfaellt:float, verfall:string, gesamt:float, frei:float, gesetzlich:float, vertraglich:float, monate:int, ganz:bool}
+     *   bleibt = Rest, der am Verfallstag nicht verfallen ist, weil der Hinweis nicht bestätigt war; hinweis = der Hinweis dieses Jahres ist bestätigt (oder nicht nötig);
      *   verfallen = schon verfallener Rest; verfaellt = Rest, der am Verfallstag wegfällt, wenn nichts mehr dazukommt (nur vor dem Verfallstag)
      */
     public static function konto(array $m, int $jahr, ?string $heute = null): array {
@@ -754,7 +774,8 @@ final class Urlaub {
         $ueber = $fest ? (float)$z['uebertrag'] : 0.0;
         if (!$fest && $jahr > self::startjahr() && ($m['eintritt'] === '' || (int)substr((string)$m['eintritt'], 0, 4) < $jahr)) {
             $vor = self::konto($m, $jahr - 1, $heute);
-            $ueber = max(0.0, $vor['frei'] + $vor['beantragt']);
+            // Auch ein Minus geht ins neue Jahr: Wer im Vorjahr mehr Urlaub genommen hat, als zustand, hat entsprechend weniger.
+            $ueber = $vor['frei'] + $vor['beantragt'];
         }
         $erster = "$jahr-01-01";
         $letzter = "$jahr-12-31";
@@ -773,13 +794,16 @@ final class Urlaub {
             }
         }
         $rest = $verfall === '' ? 0.0 : max(0.0, $ueber - $bisVerfall);
-        $vorbei = $verfall !== '' && $heute > $verfall;
+        $nach = $verfall !== '' && $heute > $verfall;
+        // Rest aus dem Vorjahr verfällt nur, wenn die Person vorher auf den Verfall hingewiesen wurde und das festgehalten ist (Einstellung „urlaub_verfall_hinweis“).
+        $hinweis = self::einstellung('urlaub_verfall_hinweis') !== '1' || self::kenntnis($ma, $jahr);
+        $vorbei = $nach && $hinweis;
         $info = self::anspruchInfo($m, $jahr);
         $anspruch = $info['tage'];
         $zusatz = $z ? (float)$z['zusatz'] : 0.0;
         $gesamt = $anspruch + $ueber + $zusatz - ($vorbei ? $rest : 0.0);
         return ['jahr' => $jahr, 'anspruch' => $anspruch, 'uebertrag' => $ueber, 'uebertrag_fest' => $fest, 'zusatz' => $zusatz, 'notiz' => $z ? (string)$z['notiz'] : '',
-            'genommen' => $genommen, 'geplant' => $geplant, 'beantragt' => $beantragt, 'verfallen' => $vorbei ? $rest : 0.0, 'verfaellt' => $vorbei ? 0.0 : $rest, 'verfall' => $verfall,
+            'genommen' => $genommen, 'geplant' => $geplant, 'beantragt' => $beantragt, 'verfallen' => $vorbei ? $rest : 0.0, 'verfaellt' => $nach ? 0.0 : $rest, 'bleibt' => $nach && !$hinweis ? $rest : 0.0, 'hinweis' => $hinweis, 'verfall' => $verfall,
             'gesamt' => $gesamt, 'frei' => $gesamt - $genommen - $geplant - $beantragt,
             'gesetzlich' => $info['gesetzlich'], 'vertraglich' => $info['vertraglich'], 'monate' => $info['monate'], 'ganz' => $info['ganz']];
     }
@@ -817,6 +841,13 @@ final class Urlaub {
             ->execute([(int)$m['id'], $h['jahr'], $h['tage'], $h['verfall'], $h['text'], $leitung ? 'leitung' : 'selbst', time(), (string)$wer['login'], (string)$wer['name']]);
         Personal::merken((int)$m['id'], $wer, 'Hinweis „' . self::tageText($h['tage']) . ' Resturlaub aus ' . $h['aus'] . ' verfallen am ' . Personal::d($h['verfall']) . '“ '
             . ($leitung ? 'übergeben (von der Praxisleitung vermerkt)' : 'erhalten und bestätigt'));
+    }
+
+    /** Ist der Hinweis „Resturlaub verfällt“ dieses Jahres für die Person festgehalten? (Bestätigen geht nur bis zum Verfallstag.) */
+    public static function kenntnis(int $ma, int $jahr): bool {
+        $st = self::pdo()->prepare('SELECT 1 FROM urlaub_kenntnis WHERE mitarbeiter = ? AND jahr = ?');
+        $st->execute([$ma, $jahr]);
+        return $st->fetchColumn() !== false;
     }
 
     /** @return list<array> bestätigte Hinweise einer Person, neuester zuerst */

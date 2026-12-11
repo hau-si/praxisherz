@@ -15,7 +15,7 @@ use InvalidArgumentException;
 final class Zeiten {
     /** Nur für Tests: fester Augenblick. */
     public static ?int $jetzt = null;
-    public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1', 'zeit_frei' => 'woche', 'zeit_modell' => '0',
+    public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1', 'zeit_zweite' => '1', 'zeit_frei' => 'woche', 'zeit_modell' => '0',
         'zeit_karte_kommt' => '0', 'zeit_karte_weiter' => '1', 'zeit_pause_auto' => '1', 'zeit_aufbewahren' => '0'];
     /** Aufbewahrung der Arbeitszeiten: frühestens nach so vielen Jahren löschen (§ 16 Abs. 2 ArbZG und § 17 MiLoG verlangen mindestens zwei). */
     public const AUFBEWAHREN_MIN = 2;
@@ -49,7 +49,7 @@ final class Zeiten {
     public static function an(): bool { return self::einstellung('zeit_an') === '1'; }
 
     public static function einstellungenSpeichern(array $d): void {
-        foreach (['zeit_an', 'zeit_fragen_an', 'zeit_fragen_ab', 'zeit_selbst', 'zeit_karte_kommt', 'zeit_karte_weiter', 'zeit_pause_auto'] as $k) Speicher::einstellen($k, ($d[$k] ?? '') === '1' ? '1' : '0');
+        foreach (['zeit_an', 'zeit_fragen_an', 'zeit_fragen_ab', 'zeit_selbst', 'zeit_karte_kommt', 'zeit_karte_weiter', 'zeit_pause_auto', 'zeit_zweite'] as $k) Speicher::einstellen($k, ($d[$k] ?? '') === '1' ? '1' : '0');
         Speicher::einstellen('zeit_frei', is_string($d['zeit_frei'] ?? null) && isset(self::FREI[$d['zeit_frei']]) ? $d['zeit_frei'] : self::VORGABEN['zeit_frei']);
         foreach (['zeit_um_kommt' => 'Umkleidezeit beim Kommen', 'zeit_um_geht' => 'Umkleidezeit beim Gehen'] as $k => $was) {
             Speicher::einstellen($k, (string)(int)Personal::zahl($d[$k] ?? '0', $was, 0, self::UMKLEIDE_MAX));
@@ -674,6 +674,14 @@ final class Zeiten {
         return self::einstellung('zeit_selbst') === '1' && $tag >= date('Y-m-01', (int)strtotime(substr(self::heute(), 0, 7) . '-15 -1 month')) && $tag <= self::heute();
     }
 
+    /**
+     * Zweite Person für die eigene Zeit: Auch wer das Recht „zeiten“ hat, ändert die eigene Zeit dann nur wie alle anderen – sofort im Rahmen
+     * von „ohne Freigabe“, sonst als Antrag, den eine andere Person freigibt. $ma = Akte, um die es geht; $eigene = Akte der handelnden Person.
+     */
+    public static function zweitePerson(int $ma, int $eigene): bool {
+        return $eigene > 0 && $ma === $eigene && self::einstellung('zeit_zweite') === '1';
+    }
+
     /** Gilt eine eigene Korrektur für diesen Tag sofort (Einstellung „ohne Freigabe“)? Sonst wird sie ein Antrag. */
     public static function ohneAntrag(string $tag): bool {
         if (!self::selbstErlaubt($tag)) return false;
@@ -799,9 +807,10 @@ final class Zeiten {
 
     /**
      * Korrektur der eigenen Zeit beantragen. $art: aendern | nachtragen | loeschen. Geprüft wird wie beim Speichern; geändert wird nichts.
+     * $immer: Antrag für jeden Tag möglich (eigene Zeit von jemandem mit dem Recht „zeiten“, siehe zweitePerson).
      * @return int Nummer des Antrags
      */
-    public static function beantragen(string $art, int $id, array $d, array $wer, int $eigene): int {
+    public static function beantragen(string $art, int $id, array $d, array $wer, int $eigene, bool $immer = false): int {
         $verboten = 'Für diesen Tag können Sie keine Korrektur beantragen. Bitte an die Praxisleitung wenden.';
         $m = $eigene > 0 ? Personal::mitarbeiter($eigene) : null;
         if (!$m) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
@@ -812,7 +821,7 @@ final class Zeiten {
         if ($art === 'nachtragen') {
             $tag = Personal::datum($d['tag'] ?? '', 'Tag', false);
             if ($tag > self::heute()) throw new InvalidArgumentException('Der Tag liegt in der Zukunft.');
-            if (!self::selbstErlaubt($tag)) throw new InvalidArgumentException($verboten);
+            if (!$immer && !self::selbstErlaubt($tag)) throw new InvalidArgumentException($verboten);
             Abschluss::gesperrt($eigene, $tag);
             [$kommt, $geht, $pausen] = self::pruefen($d, $tag, false);
             self::frei($eigene, $kommt, $geht, 0);
@@ -820,7 +829,7 @@ final class Zeiten {
         } else {
             $e = self::eintrag($id);
             if (!$e || $e['geloescht'] === 1) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
-            if ($e['mitarbeiter'] !== $eigene || !self::selbstErlaubt($e['tag'])) throw new InvalidArgumentException($verboten);
+            if ($e['mitarbeiter'] !== $eigene || (!$immer && !self::selbstErlaubt($e['tag']))) throw new InvalidArgumentException($verboten);
             Abschluss::gesperrt($eigene, $e['tag']);
             $st = self::pdo()->prepare('SELECT COUNT(*) FROM zeit_antraege WHERE eintrag = ? AND status = \'offen\'');
             $st->execute([$id]);

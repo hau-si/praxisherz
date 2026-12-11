@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.273
+
+- Bilder in `docs/screenshots` neu erzeugt (Telefon-Startseite mit drei Spalten, Kasse mit neuer Kassenansicht u. a.), neu `telefon-tasten` und
+  `tasks-ablaeufe`; README, Modul-README von Telefon und Aufgaben und die Szenenliste des Erklärvideos ergänzt. Die Vorschau der Module zeigt eine
+  erfundene Tastenbelegung. Gehört zu Telefon 0.1.0-beta.96 und Aufgaben 0.1.0-beta.37.
+
+## 0.22.0-beta.272
+
+- Personal 0.1.0-beta.41 (Resturlaub verfällt nur nach bestätigtem Hinweis, eigene Zeiten nur mit zweiter Person, Krankheit im Stundenkonto, Prüfung beim
+  Genehmigen; siehe `modules/personal/RELEASE.md`): Suche der Seitenleiste kennt die beiden neuen Einstellungen, „Neu in Praxisherz“ nennt die Änderungen.
+  Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.271
 
 - Suche der Seitenleiste findet „Rufgruppen folgen mir“ und die neuen Tasten des Telefons; Eintrag unter „Neu in Praxisherz“. Gehört zu Telefon 0.1.0-beta.95.
