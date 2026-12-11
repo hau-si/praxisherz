@@ -272,6 +272,10 @@ class T2med(unittest.TestCase):
                 break
         self.assertEqual(json.loads(merk.read_text()), [])
         self.assertFalse(pausiert(), 'Anmelden durch die Person bleibt')
+        # Weitere Tasten: Lampe für „Bitte nicht stören“ ist da, Parken und Heranholen sind geladen
+        self.assertIn('*41201', rx('core show hints'))
+        self.assertIn('Running', rx('module show like res_parking'))
+        self.assertIn('Running', rx('module show like app_directed_pickup'))
         rx('core stop now')
 
 
