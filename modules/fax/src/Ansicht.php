@@ -40,12 +40,22 @@ final class Ansicht {
     private static function kopfzeile(string $route, array $rechte, int $ungelesen, int $fehler): string {
         $b = fx_h(fx_basis());
         $links = '';
+        // Höchstens fünf Knöpfe (Gestaltungsregel): Fehlerberichte sind ein Reiter unter „Sendeprotokoll“.
         foreach (self::SEITEN as $r => $t) {
-            if (!self::darf($r, $rechte)) continue;
-            $zahl = $r === '/eingang' && $ungelesen > 0 ? ' <span class="fx-zahl">' . $ungelesen . '</span>' : ($r === '/fehler' && $fehler > 0 ? ' <span class="fx-zahl fehler-zahl">' . $fehler . '</span>' : '');
-            $links .= '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' small mit-icon" href="' . $b . $r . '"' . ($route === $r ? ' aria-current="page"' : '') . '>' . self::symbol($r) . fx_h($t) . $zahl . '</a>';
+            if ($r === '/fehler' || !self::darf($r, $rechte)) continue;
+            $aktuell = $route === $r || ($r === '/protokoll' && $route === '/fehler');
+            $zahl = $r === '/eingang' && $ungelesen > 0 ? '<span class="zaehler">' . $ungelesen . '</span>' : ($r === '/protokoll' && $fehler > 0 ? '<span class="zaehler" title="Fehlerberichte">' . $fehler . '</span>' : '');
+            $links .= '<a class="button ' . ($aktuell ? 'primary' : 'secondary') . ' mit-icon" href="' . $b . $r . '"' . ($aktuell ? ' aria-current="page"' : '') . '>' . self::symbol($r) . fx_h($t) . $zahl . '</a>';
         }
-        return '<header class="seitenkopf"><div><p class="eyebrow">Fax</p><h1>' . fx_h(self::SEITEN[$route]) . '</h1></div><nav class="start-tools" aria-label="Fax">' . $links . '</nav></header>';
+        $unter = '';
+        if (($route === '/protokoll' || $route === '/fehler') && self::darf('/fehler', $rechte)) {
+            $unter = '<nav class="fx-reiter" aria-label="Sendeprotokoll">';
+            foreach (['/protokoll' => 'Gesendet', '/fehler' => 'Fehlerberichte'] as $r => $t) {
+                $unter .= '<a href="' . $b . $r . '"' . ($route === $r ? ' aria-current="page"' : '') . '>' . fx_h($t) . ($r === '/fehler' && $fehler > 0 ? '<span class="zaehler">' . $fehler . '</span>' : '') . '</a>';
+            }
+            $unter .= '</nav>';
+        }
+        return '<header class="seitenkopf"><div><p class="eyebrow">Fax</p><h1>' . fx_h(self::SEITEN[$route]) . '</h1></div><nav class="start-tools" aria-label="Fax">' . $links . '</nav></header>' . $unter;
     }
 
     public static function darf(string $route, array $r): bool {
@@ -191,10 +201,10 @@ final class Ansicht {
             $grund = $r['abgebrochen'] ? self::tag('warn', 'abgebrochen') : ($art === 'fehler' ? fx_h(self::grund($r['grund'])) : self::tag('ok', 'gesendet'));
             $o .= '<tr><td>' . self::zeit($r['zeit']) . '</td><td>' . fx_h($r['name']) . '<div class="muted klein">' . fx_h(Fax::anzeige($r['nummer'])) . '</div></td><td>' . fx_h($r['datei'])
                 . '</td><td>' . fx_h($r['seiten']) . '</td><td>' . $grund . ($r['versuche'] > 1 ? '<div class="muted klein">' . $r['versuche'] . ' Versuche</div>' : '') . '</td><td class="fx-knoepfe">'
-                . ($r['pdf'] !== '' ? '<a class="button small secondary" href="' . $b . '/pdf?art=' . $art . '&amp;datei=' . fx_h($r['pdf']) . '" target="_blank" rel="noopener">Bericht</a>' : '')
+                . ($r['pdf'] !== '' ? '<a class="ib" href="' . $b . '/pdf?art=' . $art . '&amp;datei=' . fx_h($r['pdf']) . '" target="_blank" rel="noopener" title="Bericht ansehen" aria-label="Bericht ansehen">' . self::sym('ansehen') . '</a>' : '')
                 . ($r['original'] ? '<form method="post" data-frage="Fax an ' . fx_h($r['name'] !== '' ? $r['name'] : Fax::anzeige($r['nummer'])) . ' erneut senden?">' . self::csrf($d['csrf'])
-                    . '<input type="hidden" name="aktion" value="bericht-erneut-senden"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="small primary" type="submit">Erneut senden</button></form>' : '')
-                . ($art === 'fehler' ? '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="fehler-uebernehmen"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="small" type="submit" title="Als erledigt ins Sendeprotokoll">Erledigt</button></form>' : '')
+                    . '<input type="hidden" name="aktion" value="bericht-erneut-senden"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="ib" type="submit" title="Erneut senden" aria-label="Erneut senden">' . self::sym('senden') . '</button></form>' : '')
+                . ($art === 'fehler' ? '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="fehler-uebernehmen"><input type="hidden" name="json" value="' . fx_h($r['json']) . '"><button class="ib" type="submit" title="Als erledigt ins Sendeprotokoll" aria-label="Als erledigt ins Sendeprotokoll">' . self::sym('haken') . '</button></form>' : '')
                 . '<form method="post">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="bericht-loeschen"><input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="json" value="' . fx_h($r['json']) . '">' . self::loeschKnopf('Bericht löschen') . '</form></td></tr>';
         }
         return $o . '</table></section>';
@@ -262,7 +272,7 @@ final class Ansicht {
             elseif ($ocr && !($e['erkannt'] ?? true)) $abs .= '<div class="muted klein">Text wird erkannt …</div>';
             $o .= '<tr class="' . ($e['gelesen'] ? '' : 'fx-neu') . '" data-vorschau="' . $b . '/vorschau?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf"><td>' . self::zeit($e['zeit']) . ($e['gelesen'] ? '' : ' ' . self::tag('ok', 'neu')) . '</td><td>' . $abs . '</td><td>'
                 . fx_h((string)($e['seiten'] ?? '')) . ($e['status'] !== '' && $e['status'] !== 'SUCCESS' ? ' ' . self::tag('warn', 'unvollständig') : '') . '</td><td class="fx-knoepfe">'
-                . '<a class="button small primary mit-icon" href="' . $b . '/pdf?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf" target="_blank" rel="noopener">' . self::sym('ansehen') . 'Öffnen</a>'
+                . '<a class="ib" href="' . $b . '/pdf?art=eingang&amp;datei=' . fx_h($e['name']) . '.pdf" target="_blank" rel="noopener" title="Fax öffnen" aria-label="Fax öffnen">' . self::sym('ansehen') . '</a>'
                 . '<form method="post" action="' . $hier . '">' . self::csrf($d['csrf']) . '<input type="hidden" name="aktion" value="' . ($archiv ? 'archiv-zurueck' : 'archivieren') . '"><input type="hidden" name="name" value="' . fx_h($e['name']) . '">'
                 . ($archiv ? '<button class="ib" type="submit" title="Zurück in den Eingang" aria-label="Zurück in den Eingang">' . self::sym('rueckgaengig') . '</button>'
                     : '<button class="ib" type="submit" title="Archivieren" aria-label="Archivieren">' . self::sym('archiv') . '</button>') . '</form>'

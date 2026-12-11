@@ -28,7 +28,7 @@ final class Ansicht {
         'scores-import' => 'Scores übernommen. Sie sind noch ausgeschaltet: bitte jeden prüfen (Stift → „Ausprobieren“) und dann einschalten.',
     ];
     /** Pfad → [Knopftext, Symbol, Recht]; Einstellungen zuletzt. */
-    public const SEITEN = ['/' => ['Start', 'liste', 'start'], '/scores' => ['Scores', 'statistik', 'scores'], '/vorlagen' => ['Vorlagen', 'dok', 'vorlagen'], '/bewertung' => ['Bewertung', 'stern', 'bewertung'], '/einstellungen' => ['Einstellungen', 'zahn', 'admin']];
+    public const SEITEN = ['/' => ['Start', 'start', 'start'], '/scores' => ['Scores', 'statistik', 'scores'], '/vorlagen' => ['Vorlagen', 'dok', 'vorlagen'], '/bewertung' => ['Bewertung', 'stern', 'bewertung'], '/einstellungen' => ['Einstellungen', 'zahn', 'admin']];
     /** Eigene Namen → gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private const SYMBOLE = ['liste' => 'liste', 'dok' => 'pdf', 'zahn' => 'einstellungen', 'dreh' => 'aktualisieren', 'druck' => 'drucken', 'sms' => 'sms', 'mail' => 'mail', 'auge' => 'ansehen', 'hoch' => 'hoch', 'muell' => 'loeschen', 'plus' => 'plus', 'stift' => 'bearbeiten', 'haken' => 'haken', 'zurueck' => 'rueckgaengig', 'export' => 'herunter', 'sprache' => 'sprache', 'import' => 'export', 'archiv' => 'archiv', 'pad' => 'pad', 'bild' => 'qr', 'stern' => 'stern', 'tablet' => 'bildschirm', 'statistik' => 'statistik'];
 
@@ -116,7 +116,7 @@ final class Ansicht {
     }
 
     public static function kopfzeile(string $route, int $zahl = 0, string $titel = 'Fragebogen'): string {
-        $o = '<header class="seitenkopf"><div><p class="eyebrow">Anwendungen</p><h1>' . fb_h($titel) . '</h1></div><nav class="start-tools" aria-label="Fragebogen">';
+        $o = '<header class="seitenkopf"><div><p class="eyebrow">Fragebogen</p><h1>' . fb_h($titel) . '</h1></div><nav class="start-tools" aria-label="Fragebogen">';
         foreach (self::SEITEN as $pfad => [$text, $symbol, $recht]) {
             if (!self::$r[$recht]) continue;
             $o .= '<a class="button ' . ($pfad === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . fb_h(self::u($pfad)) . '"' . ($pfad === $route ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . fb_h($text)
@@ -403,12 +403,12 @@ final class Ansicht {
         $reiter = isset(Einladungen::REITER[$q['reiter'] ?? '']) ? (string)$q['reiter'] : (self::$r['lesen'] ? 'ausgefuellt' : 'verschickt');
         if (!self::$r['lesen'] && in_array($reiter, ['ausgefuellt', 'abgelegt', 'archiv'], true)) $reiter = 'verschickt';
         $e = is_string($q['id'] ?? null) ? Einladungen::eins($q['id']) : null;
-        $rechts = '<div id="fb-patient" class="patient-karte" hidden><div class="pk-marke neutral"><span>Patient</span></div><div class="pk-text"><strong data-fb-p="name"></strong><span data-fb-p="info"></span></div>'
-            . '<div class="pk-knoepfe"><button type="button" class="secondary" data-fb-patient-weg>Entfernen</button></div></div>';
+        // Patientenkarte der Basis (rot mit Herz „T2med“); fragebogen.js zeichnet sie, sobald ein Patient aus T2med im Tab gespeichert ist.
+        $rechts = '<div id="fb-patient"></div>';
         $eReiter = $e ? Einladungen::reiter($e['status'], (int)$e['archiviert']) : '';
         if ($e) $rechts .= self::detail($k, $e, $eReiter);
         if (self::$r['einladen']) $rechts .= self::einladen($k);
-        return self::kopfzeile('/', self::$r['lesen'] ? $zaehler['ausgefuellt'] : 0) . $meldung . '<div class="fb-zw">' . self::spalte($e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . self::verschluesselung();
+        return self::kopfzeile('/', self::$r['lesen'] ? $zaehler['ausgefuellt'] : 0, 'Einladungen') . $meldung . '<div class="fb-zw">' . self::spalte($e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . self::verschluesselung();
     }
 
     /** Fußzeile der Startseite: ob neue Einladungen mit dem hybriden (X25519 + ML-KEM-768) oder dem Ersatzverfahren (P-256) verschlüsselt werden. */

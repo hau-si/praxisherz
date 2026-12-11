@@ -20,6 +20,7 @@ final class SettingsHelp {
         'fhir.mode' => ['tip' => 'Wie die Kartenzahlungsseite mit T2med spricht.',
             'options' => ['mock' => 'Testpatient „Max Mustermann“, es wird nichts in eine Akte geschrieben.',
                 'live' => 'Patient aus dem T2med-Aufruf, Zahlungen werden in der Akte dokumentiert. Nur zusammen mit SumUp „Live“.']],
+        'fhir.auto_document' => ['tip' => 'Ist die Zahlung erfolgreich (Karte, bar oder bestätigte Überweisung), trägt die Kasse sie sofort in die T2med-Akte ein – ohne Klick auf „Dokumentation in der Akte“. Klappt das nicht (z. B. T2med nicht erreichbar oder Aufruf aus der Akte abgelaufen), bleibt der Knopf mit dem Hinweis stehen. Ein ungeklärter Schreibversuch wird nie von selbst wiederholt, damit nichts doppelt in der Akte steht.'],
         'fhir.entry_code' => ['tip' => 'Kürzel, unter dem die Zahlung in der Patientenakte erscheint.', 'example' => 'ZAHLUNG'],
         'bank.purpose' => ['tip' => 'Vorlage für den Verwendungszweck. {nummer} wird durch die Rechnungsnummer (bei T2med-Rechnungen die T2med-Nummer) ersetzt, {betrag} durch den Betrag. Der Verwendungszweck steckt auch im QR-Code.', 'example' => 'Rechnung {nummer}'],
         'practice.append_sumup_receipt' => ['tip' => 'Statt der eigenen Zahlungsbestätigung wird der originale SumUp-Beleg an die Rechnung angehängt.'],

@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.82
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** SMS an Patienten: Patient aus T2med in der Patientenkarte der Basis oben über der Seite
+  (rotes Herz, Klick öffnet die Akte, Mülltonne = Patient vergessen; vorher kleine Marke in einer Karte). Akteneintrag im Anliegen: der in T2med geöffnete
+  Patient ebenfalls als Patientenkarte („passt“ bzw. „passt nicht zu diesem Anliegen“). Seitenkopf mit höchstens fünf Knöpfen: „Statistik“ ist jetzt ein
+  Reiter unter „Anrufe“ (`Ansicht::ANRUFE`). core_api 5, braucht Basis 0.22.0-beta.246. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.81
 
 - **Neue Ansicht der Anliegen (Entwurf B, Wahl des Nutzers 10.12.2026):** links je Angabe eine Kachel mit erkanntem Text und – bei einer Aufnahme – Abspielknopf

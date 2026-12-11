@@ -1100,6 +1100,66 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     svg.appendChild(use);
     return svg;
   };
+  /**
+   * Patientenkarte der Basis (wie KienzleModul::patientKarte): o = {name, info, t2med, etikett, nummer, modul, csrf, id, klasse, knoepfe: [Elemente]}.
+   * Bei Patienten aus T2med rot mit großem Herz; mit Patientennummer, modul und csrf öffnet ein Klick auf Herz oder Name die Akte.
+   */
+  window.Praxisherz.patientKarte = function (o) {
+    o = o || {};
+    var nr = String(o.nummer || '').replace(/^0+/, '');
+    var akte = !!o.t2med && /^[1-9][0-9]{0,11}$/.test(nr) && /^[a-z][a-z0-9-]{1,28}$/.test(o.modul || '') && !!o.csrf;
+    var k = document.createElement('section');
+    k.className = 'patient-karte' + (akte ? ' mit-akte' : '') + (o.klasse ? ' ' + o.klasse : '');
+    if (o.id) k.id = o.id;
+    k.setAttribute('aria-label', 'Patient');
+    if (akte) { k.setAttribute('data-pk-nummer', nr); k.setAttribute('data-pk-modul', o.modul); k.setAttribute('data-pk-csrf', o.csrf); }
+    var marke = document.createElement(akte ? 'button' : 'div');
+    marke.className = 'pk-marke' + (akte ? ' pk-akte' : '') + (o.t2med ? '' : ' neutral');
+    if (akte) { marke.type = 'button'; marke.title = 'Patientenakte in T2med öffnen'; } else if (o.t2med) marke.title = 'Patient aus T2med übergeben';
+    marke.appendChild(window.Praxisherz.symbol(o.t2med ? 'herz-voll' : 'person', 'ico ' + (o.t2med ? 'pk-herz' : 'pk-person')));
+    var et = document.createElement('span'); et.textContent = o.t2med ? 'T2med' : (o.etikett || 'Patient'); marke.appendChild(et);
+    k.appendChild(marke);
+    var text = document.createElement('div'); text.className = 'pk-text';
+    var name = document.createElement('strong'); name.textContent = o.name || '';
+    if (akte) { var b = document.createElement('button'); b.type = 'button'; b.className = 'pk-name pk-akte'; b.title = 'Patientenakte in T2med öffnen'; b.appendChild(name); text.appendChild(b); }
+    else text.appendChild(name);
+    var info = document.createElement('span'); info.className = 'pk-info'; info.textContent = o.info || ''; text.appendChild(info);
+    k.appendChild(text);
+    if (o.knoepfe && o.knoepfe.length) {
+      var kn = document.createElement('div'); kn.className = 'pk-knoepfe';
+      o.knoepfe.forEach(function (e) { if (e) kn.appendChild(e); });
+      k.appendChild(kn);
+    }
+    return k;
+  };
+  /** Knopf „Patient entfernen“ (Mülltonne) für die Patientenkarte. */
+  window.Praxisherz.patientWeg = function (titel) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'pk-knopf pk-weg pk-symbol';
+    b.title = titel || 'Patient entfernen'; b.setAttribute('aria-label', b.title);
+    b.appendChild(window.Praxisherz.symbol('loeschen'));
+    return b;
+  };
+  // Klick auf Herz oder Name einer Patientenkarte mit Patientennummer: Akte in T2med öffnen (GDT über den Praxisherz-Agent am Arbeitsplatz).
+  // Die Kasse hat einen eigenen Weg (Karte ohne data-pk-modul).
+  document.addEventListener('click', function (e) {
+    var k = e.target && e.target.closest ? e.target.closest('.pk-akte') : null;
+    var karte = k ? k.closest('.patient-karte[data-pk-modul]') : null;
+    if (!karte) return;
+    var info = karte.querySelector('.pk-info');
+    var alt = info ? info.textContent : '';
+    var hinweis = function (t) {
+      if (!info) return;
+      info.textContent = t;
+      setTimeout(function () { info.textContent = alt; }, 5000);
+    };
+    fetch('/arbeitsplatz/akte', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+      body: JSON.stringify({modul: karte.getAttribute('data-pk-modul'), csrf: karte.getAttribute('data-pk-csrf'), patientennummer: karte.getAttribute('data-pk-nummer')})})
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+        hinweis(r.ok ? 'Akte wird in T2med geöffnet (' + (j.platz || 'dieser PC') + ').' : (j.error || 'Akte öffnen nicht möglich (HTTP ' + r.status + ').'));
+      }); })
+      .catch(function () { hinweis('Keine Verbindung zum Server.'); });
+  });
   /** Marke „T2med“ mit rotem Herz: Patient per FHIR aus T2med übergeben. */
   // Meldung an Ort und Stelle statt window.alert: Praxisherz.meldung('Text', false, knopf). ok = true: grün, verschwindet nach 6 s.
   window.Praxisherz.meldung = function (text, ok, bei) {

@@ -1,5 +1,12 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.23
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Patientenkarte aus der Basis (core_api 5): großes rotes Herz, ein Klick auf Herz oder Name
+  öffnet die Akte in T2med (mit Patientennummer). Die Karte steht jetzt oben über Befund und PDF-Vorschau (vorher nur über der mittleren Spalte);
+  „Anderer Patient“ ist eine Mülltonne. Seitenkopf: „Sono“ statt „Anwendungen“, Überschrift = Name der Seite (z. B. „Untersuchungen“), erster Knopf
+  mit Haus-Symbol. Braucht Basis 0.22.0-beta.246. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.22
 
 - **Vorgänge (Wunsch des Nutzers):** neuer Knopf „Vorgänge“ im Seitenkopf (`/sono/vorgaenge`): alle Untersuchungen als Tabelle (Datum, Patient, Geburtsdatum,
