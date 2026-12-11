@@ -97,7 +97,7 @@ if (flaeche) {
     const meldung = sessionStorage.getItem('fx-meldung');
     sessionStorage.removeItem('fx-vor'); sessionStorage.removeItem('fx-meldung');
     window.fxVorUpload = vor.map((n) => 'Upload/' + n);
-    if (meldung) { const m = document.createElement('p'); m.className = 'ok'; m.setAttribute('role', 'status'); m.textContent = meldung; flaeche.before(m); }
+    if (meldung) { const m = document.createElement('p'); m.className = 'notice'; m.setAttribute('role', 'status'); m.textContent = meldung; flaeche.before(m); }
   } catch (_) { /* ohne Speicher: einfach ohne Vorauswahl */ }
 }
 

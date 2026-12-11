@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.270 (Agent 2.8.3), Sono (`sono`) 0.1.0-beta.30, Personal (`personal`) 0.1.0-beta.39, Fragebogen (`fragebogen`) 0.1.0-beta.62, Briefkasten 0.1.0-beta.14, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.125, Terminzettel 1.3.0-beta.44, Signatur 0.1.0-beta.85, Telefon 0.1.0-beta.94, Fax 0.1.0-beta.45, QM (`qm`) 0.1.0-beta.22, Aufgaben (`tasks`) 0.1.0-beta.35, Homepage (`homepage`) 0.1.0-beta.37, Beispiel 0.2.1-beta.2; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.271 (Agent 2.8.3), Sono (`sono`) 0.1.0-beta.32, Personal (`personal`) 0.1.0-beta.40, Fragebogen (`fragebogen`) 0.1.0-beta.63, Briefkasten 0.1.0-beta.14, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.126, Terminzettel 1.3.0-beta.45, Signatur 0.1.0-beta.86, Telefon 0.1.0-beta.95, Fax 0.1.0-beta.46, QM (`qm`) 0.1.0-beta.23, Aufgaben (`tasks`) 0.1.0-beta.36, Homepage (`homepage`) 0.1.0-beta.38, Beispiel 0.2.1-beta.2; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -158,6 +158,14 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
   Telefon-Pfad über `.menu-app[data-modul]`. Signatur (`#n-phwahl`, DB 16 `vorgaenge.nummer|vorname|nachname`, `Ablage::patientFuerT2med`), Fragebogen (`#fb-patient[data-wahl]`, DB 12 `einladungen.nummer`,
   `Uebertragung::patientFuerT2med` = Nachname = letztes Wort), Sono (`Ansicht::patientWahl`, Start → `?neu=1`), Kasse (`#pk-wahl`, `ks-frei-patient` an die freie Eingabe), Telefon-SMS (`#tf-sms-wahl`, `?nr=` →
   `Verzeichnis::nachPatientennummer`). **Neue Patientenauswahl ohne T2med immer über dieses Bauteil.** Nur in der Vorschau (Chromium) geprüft, Kasse nicht; nicht mit T2med, nicht auf der VM.
+- **Sono: Löschen in der Befundkarte, Patientenkarte nur „Patient entfernen“ (Sono beta.32, Basis beta.270, Wunsch des Nutzers 11.12.2026):** `Ansicht::knoepfe` liefert nur noch den `pk-weg`-Link (`data-so-weg`: `sono.js` vergisst den Patienten des Tabs), `Ansicht::untersuchungKnoepfe|untersuchungFormulare` = rotes Löschen mit `data-loeschen` bzw. „Von der Warteliste nehmen“ neben „PDF ansehen“ (im Abschluss-Formular über `form=`-Attribut). `a.button.pk-weg` in `core.css` weiß/rot (sonst gewann `a.button`). Ein vom Nutzer gezeigter Leerraum vor dem Befund kam von einem fehlenden Update auf der VM – das Raster (`mit-oben`) bleibt unverändert (Wunsch des Nutzers: nur den Löschknopf versetzen).
+- **Einheitlich bedienen, dritte Durchsicht (Basis beta.270, alle elf Module mit Webseite, Auftrag des Nutzers 11.12.2026 „alles korrigieren, ohne Rückfrage“):**
+  Bauteil `nav.unter-reiter` (zweite Reiterzeile unter dem Seitenkopf; Unterbereiche in Karten als `nav.vg-reiter` mit `a.vg-tab`) ersetzt `tf-reiter`, `fx-reiter`, `tk-reiter`, `pe-unter`;
+  Meldungen überall `p.notice`/`p.error` (kein `p.ok`/`p.fehler` mehr – `meldungNahe` in `core.js` sucht `main > div > p.notice|p.error`); `KienzleModul::wann()` = Zeitformat
+  „heute 14:30 | gestern 14:30 | 03.12. 14:30 | 03.12.2025 14:30“ (Module halten lokale Hilfsfunktionen im gleichen Format); Rückfragen kurz (≤ 30 Zeichen, Erklärung im `title`,
+  kein Löschen ⇒ `data-frage`); Wortwahl Anlegen/Hinzufügen/Eintragen/Abbrechen und Suchfeld-Platzhalter „… suchen“ in `docs/MODUL-GESTALTUNG.md`; Kasse `Kopf::hilfe`, Klassen `ks-vg-*`
+  (vorher kollidierte `vg-*` mit dem Bauteil der Vorgangsspalte); QM „Neues Dokument“ als Hauptknopf in der Handbuch-Spalte. **Bewusst gelassen:** Suchparameter `q` in Sono, QM und
+  Telefonbuch (Adressen in Tests und Verweisen), Terminzettel ohne `[data-einst]` (Formular mit Vorschau; Bereiche haben jetzt Ids), Telefon-Hinweise als schwebender Kasten.
 - **Einheitliches Design, zweite Durchsicht (Basis beta.259, Kasse beta.119, Signatur beta.82, Telefon beta.88, Personal beta.36, QM beta.21, Homepage beta.34, Fragebogen beta.56, Fax beta.43, Terminzettel beta.42, Aufgaben beta.33; Auftrag des Nutzers 11.12.2026):**
   Aufgaben-Kopf = `Ansicht::KNOEPFE` (Start, Team|Verlauf, Abläufe, Material = Bestellung|Vorrat|Gerätebuch, Einstellungen = früher „Listen“), Reiter `nav.tk-reiter`;
   Löschen überall `data-loeschen` mit genauer Frage (Kasse eingebettet: `.ib rot` + `ksRueckfrage`, weil ohne core.js); Leerzustände `p.leerstand` (Kasse mit Kopie in `style.css`);
@@ -207,7 +215,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
   (Beschreibung `docs/MODUL-SCHNITTSTELLE.md`) → `core.js` `abmeldenPruefen|abmeldenMelden` (sessionStorage `ph-abmelden`; bei „Abmelden“, „Benutzer wechseln“, „Gehen stempeln und abmelden“) →
   `POST /telefon/warteschlange-ab` (Kopf `X-Praxisherz-Abmelden`) → `Anrufe::beimAbmelden` (merkt in `ws-von-selbst.json`); `Anrufe::nachAnmeldung` (im Hinweis-Abruf) meldet es bei der nächsten
   Anmeldung an dem Telefon wieder an, außer es wurde von Hand geschaltet. Stempeln im Modul Personal oder am Terminal meldet nicht ab. Nicht mit echtem Telefon, nicht im echten Browser-Ablauf, nicht auf der VM.
-- **Rufgruppen folgen der Person, weitere Tasten (Telefon beta.94, Basis beta.270, Auftrag des Nutzers 11.12.2026; keine Entwürfe gezeigt):** `Anrufe::folgenWunsch|folgenSetzen|folgen|folgenEnde`
+- **Rufgruppen folgen der Person, weitere Tasten (Telefon beta.95, Basis beta.271, Auftrag des Nutzers 11.12.2026; keine Entwürfe gezeigt):** `Anrufe::folgenWunsch|folgenSetzen|folgen|folgenEnde`
   (`<daten>/rufgruppen-person.json`: Login → normal, specialist, zuletzt geschaltetes Telefon; Karte `#folgen` auf `/telefon/rufgruppen`, Aktion `rufgruppen-folgen`, Recht `rufgruppen`): geschaltet wird im
   Hinweis-Abruf nach Anmeldung/Platzwechsel und über `/warteschlange-ab` beim Abmelden; Standard-Telefone und Telefone, an denen noch jemand mit demselben Wunsch sitzt, bleiben angemeldet; Tests über
   `Anrufe::$gruppen`. Tastenarten `ruhe` (`*41`, DB `kfxdnd/<n>`, Lampe `Custom:kfxdnd<n>`, interne Anrufe besetzt, an der Warteschlange abgemeldet – „aus“ meldet wieder an), `umleitung` (`*42<n>`, nur

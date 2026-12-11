@@ -225,7 +225,7 @@ final class Ansicht {
 
     /** Unterzeile der Seite Team: Akten | Fristen | Gehalt und Kosten. */
     private static function teamReiter(string $ansicht, int $dringend): string {
-        $o = '<nav class="pe-unter" aria-label="Ansichten">';
+        $o = '<nav class="unter-reiter" aria-label="Ansichten">';
         foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'zeiten' => ['Zeiten', self::$r['zeiten']], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']]] as $k => [$text, $darf]) {
             if (!$darf) continue;
             $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
@@ -288,8 +288,8 @@ final class Ansicht {
         $unter = array_filter([$m['beruf'] !== '' ? $m['beruf'] : Personal::ARTEN[$m['art']], $m['eintritt'] !== '' ? 'seit ' . Personal::d($m['eintritt']) . ' in der Praxis' : '',
             $m['austritt'] !== '' ? ($m['aktiv'] ? 'bis ' : 'ausgeschieden am ') . Personal::d($m['austritt']) : ($m['befristet_bis'] !== '' ? 'befristet bis ' . Personal::d($m['befristet_bis']) : '')], fn($t) => $t !== '');
         $o = '<section class="card"><div class="pe-aktekopf">' . self::avatar($m, 'gross') . '<div><h2>' . pe_h($m['name']) . '</h2><span class="muted">' . pe_h(implode(' · ', $unter)) . '</span></div></div>'
-            . '<nav class="pe-reiter" aria-label="Bereiche der Akte">';
-        foreach ($erlaubt as $k => [$text]) $o .= '<a href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => $k])) . '"' . ($k === $reiter ? ' class="on" aria-current="page"' : '') . '>' . $text . '</a>';
+            . '<nav class="vg-reiter pe-reiter" aria-label="Bereiche der Akte">';
+        foreach ($erlaubt as $k => [$text]) $o .= '<a class="vg-tab' . ($k === $reiter ? ' on' : '') . '" href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => $k])) . '"' . ($k === $reiter ? ' aria-current="page"' : '') . '>' . $text . '</a>';
         $o .= '</nav>';
         $o .= match ($reiter) {
             'stamm' => self::reiterStamm($m, $personen, $fristen),

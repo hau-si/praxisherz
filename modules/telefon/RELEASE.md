@@ -1,6 +1,6 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.94
+## 0.1.0-beta.95
 
 - **Rufgruppen folgen der Person (Auftrag des Nutzers 11.12.2026):** Rufgruppen → „Meine Rufgruppen folgen mir“: Jede Person mit dem Recht für
   die Rufgruppen wählt, in welchen Gruppen (Normal, ROT) ihr Telefon klingeln soll. Meldet sie sich an einem Arbeitsplatz an, klingelt dessen
@@ -12,6 +12,10 @@
   leuchtet, ein Druck holt es; nach 3 Minuten klingelt es wieder beim Parkenden). Parken gibt es nur, wenn kein Telefon 700–704 heißt.
 - Mit Tests und echtem Asterisk 20 geprüft (Lampen, Umschalten, Parken und Zurückholen über nachgestellte Anrufe). **Nicht mit echtem Telefon**
   (Weiterleiten an 700, Heranholen, Schreibweise der Tasten), nicht auf der VM.
+
+## 0.1.0-beta.94
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeitraum der Statistik als `nav.unter-reiter` der Basis (eigene `tf-reiter`-Stile entfallen); Zeiten in Listen „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“ wie in allen Modulen (`kurzzeit`); Meldungen `p.notice`/`p.error` wie die Basis (`p.ok`/`p.fehler` entfallen); Hinweise aus Skripten: Fehler bleiben stehen (`role="alert"`); Rückfragen: „Offene Gespräche beenden“ als `data-frage` (kein Löschen), Wartemusik mit kurzer Frage und Erklärung im `title`; Platzhalter der Suchfelder nach dem Muster „… suchen“. Nicht auf der VM.
 
 ## 0.1.0-beta.93
 

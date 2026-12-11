@@ -107,7 +107,7 @@ final class Ansicht {
     public static function wann(int $t): string {
         if ($t <= 0) return '';
         $tag = date('Y-m-d', $t);
-        return ($tag === date('Y-m-d') ? 'heute' : ($tag === date('Y-m-d', time() - 86400) ? 'gestern' : date('d.m.', $t))) . ' ' . date('H:i', $t);
+        return ($tag === date('Y-m-d') ? 'heute' : ($tag === date('Y-m-d', time() - 86400) ? 'gestern' : date(date('Y', $t) === date('Y') ? 'd.m.' : 'd.m.Y', $t))) . ' ' . date('H:i', $t);
     }
 
     public static function meldung(?string $ok, ?string $fehler): string {
@@ -326,7 +326,7 @@ final class Ansicht {
                 }
                 $o .= '</div></div>';
             }
-            if (self::$r['einladen']) $o .= '<div class="fb-aktionen">' . self::form('zurueckziehen', ['id' => $e['id']], 'rechts') . '<button class="secondary mit-icon" data-loeschen="Einladung zurückziehen? Der Link gilt dann nicht mehr.">'
+            if (self::$r['einladen']) $o .= '<div class="fb-aktionen">' . self::form('zurueckziehen', ['id' => $e['id']], 'rechts') . '<button class="secondary mit-icon" data-frage="Einladung zurückziehen? Der Link gilt dann nicht mehr.">'
                 . self::ico('zurueck') . 'Zurückziehen</button></form></div>';
             return $o . '</section>';
         }
@@ -574,7 +574,7 @@ final class Ansicht {
             $o .= '<li><b>' . fb_h(Boegen::SPRACHEN_DE[$code]) . '</b> <small class="muted">' . fb_h($name) . '</small> ' . ($vorhanden ? self::tag('vorhanden', 'ok') : '')
                 . ($vorhanden ? '<a class="ib" href="' . fb_h(self::u('/vorlagen', ['id' => $b['id'], 'sprache' => $code])) . '" title="Ansehen und verbessern" aria-label="' . fb_h(Boegen::SPRACHEN_DE[$code]) . ' ansehen">' . self::ico('stift') . '</a>' : '')
                 . (self::$deepl ? self::form('sprache-deepl', ['id' => $b['id'], 'sprache' => $code], 'inline') . '<button class="ib" title="' . ($vorhanden ? 'Mit DeepL neu übersetzen (ersetzt Änderungen)' : 'Mit DeepL übersetzen')
-                    . '" aria-label="' . fb_h(Boegen::SPRACHEN_DE[$code]) . ' mit DeepL übersetzen"' . ($vorhanden ? ' data-loeschen="Neu übersetzen? Eigene Änderungen gehen verloren."' : '') . '>' . self::ico('sprache') . '</button></form>' : '')
+                    . '" aria-label="' . fb_h(Boegen::SPRACHEN_DE[$code]) . ' mit DeepL übersetzen"' . ($vorhanden ? ' data-frage="Neu übersetzen? Eigene Änderungen gehen verloren."' : '') . '>' . self::ico('sprache') . '</button></form>' : '')
                 . '</li>';
         }
         $o .= '</ul>';
@@ -626,7 +626,7 @@ final class Ansicht {
         if (Speicher::wert('bk_tablets') === '0') $o .= '<p class="fb-warnung">Der Briefkasten auf dem Webspace ist älter und kennt Tablets und Bewertung noch nicht. Bitte dort den Ordner <code>briefkasten</code> aktualisieren (Git oder FTP).</p>';
         $offen = is_string($q['tablet'] ?? null) ? $q['tablet'] : '';
         $liste = Tablets::liste();
-        if (!$liste) $o .= '<p class="muted">Noch kein Tablet angelegt.</p>';
+        if (!$liste) $o .= '<p class="muted leerstand">Noch kein Tablet angelegt.</p>';
         foreach ($liste as $t) {
             $an = Tablets::verbunden($t);
             $o .= '<details class="fold fb-tablet"' . ($offen === $t['id'] ? ' open' : '') . '><summary><b>' . fb_h($t['name']) . '</b> '
@@ -676,7 +676,7 @@ final class Ansicht {
                 . self::echtheit()
                 . '<div class="fb-aktionen">' . self::form('abgleich', ['zurueck' => 'einstellungen'], 'inline') . '<button class="secondary mit-icon">' . self::ico('dreh') . 'Verbindung prüfen</button></form>'
                 . self::form('briefkasten-pruefen', [], 'inline') . '<button class="secondary mit-icon">' . self::ico('haken') . 'Auf Veränderung prüfen</button></form>'
-                . self::form('briefkasten-trennen', [], 'inline') . '<button class="secondary" data-loeschen="Verbindung trennen? Offene Einladungen bleiben im Briefkasten, werden aber nicht mehr abgeholt.">Trennen</button></form></div>';
+                . self::form('briefkasten-trennen', [], 'inline') . '<button class="secondary" data-loeschen="Verbindung zum Briefkasten trennen?" title="Offene Einladungen bleiben im Briefkasten, werden aber nicht mehr abgeholt.">Verbindung trennen</button></form></div>';
         } else {
             $o .= '<p>Der Briefkasten ist ein kleines Programm auf einer eigenen Subdomain der Praxis (z. B. <code>fragebogen.praxis-beispiel.example.org</code>). Dort öffnen Patienten den Link; '
                 . 'ihre Antworten liegen dort nur verschlüsselt, bis dieser Server sie abholt.</p>';

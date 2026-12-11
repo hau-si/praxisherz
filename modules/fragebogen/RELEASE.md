@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.63
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeiten in Listen auch mit Jahr, wenn es nicht das laufende ist; Rückfragen: „Einladung zurückziehen“ und „Neu übersetzen“ als `data-frage` (kein Löschen), „Verbindung zum Briefkasten trennen?“ kurz mit Erklärung im `title`, Score löschen ebenso; Leerzustand der Tablet-Liste; Suchfeld „Fragebogen suchen“. Nicht auf der VM.
+
 ## 0.1.0-beta.62
 
 - **„Neuen Fragebogen schicken“ übersichtlicher (Rückmeldung des Nutzers 11.12.2026: die Kacheln waren unübersichtlich, die Versandknöpfe standen ganz unten; Wahl: neuer Entwurf C):** links eine schlichte Liste mit Haken – Favoriten oben, darunter die gespeicherten Gruppen, „Zuletzt geschickt“ und die Kategorien zum Aufklappen –, rechts fest der Patient, die gewählten Bögen und die Versandknöpfe (bleiben beim Scrollen der Liste stehen). Die Kategorienspalte und die Kacheln entfallen.

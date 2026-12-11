@@ -32,7 +32,7 @@ function meldung(text, ok = false) {
   const roh = String(text || 'Das hat nicht geklappt. Bitte noch einmal versuchen.');
   const technik = [];
   const satz = roh.replace(/\s*\((HTTP \d{3})\)/g, (_, t) => { technik.push(t); return ''; }).replace(/\s+\./g, '.').trim();
-  kasten.className = 'ks-meldung ' + (ok ? 'ok' : 'fehler');
+  kasten.className = 'ks-meldung ' + (ok ? 'notice' : 'error'); // Farben wie p.notice/p.error der Basis
   kasten.setAttribute('role', ok ? 'status' : 'alert');
   kasten.textContent = '';
   const zeile = document.createElement('span'); zeile.className = 'ks-m-text'; zeile.textContent = satz; kasten.appendChild(zeile);
@@ -55,8 +55,13 @@ async function api(action, body = {}) {
   return j;
 }
 const gruppeStatus = s => s === 'bezahlt' ? 'bezahlt' : s === 'storniert' ? 'storniert' : s === 'offen' ? 'offen' : /Letterxpress|Postversand/.test(s) ? 'post' : 'zurueck';
+// Zeitraum (Tag | Woche | Monat | Jahr) als Reiterzeile der Basis (nav.unter-reiter), Filter als kleine Chips.
 function chips(box, list, current, set) {
-  box.replaceChildren(...list.map(([id, text]) => { const b = mitSymbol(el('button', text, 'start-tab' + (id === current ? ' on' : '')), ZAHL_SYMBOL[id]); b.type = 'button'; b.onclick = () => set(id); return b; }));
+  const reiter = box.classList.contains('unter-reiter');
+  box.replaceChildren(...list.map(([id, text]) => {
+    const b = mitSymbol(el('button', text, reiter ? '' : 'start-tab' + (id === current ? ' on' : '')), ZAHL_SYMBOL[id]);
+    b.type = 'button'; if (reiter && id === current) b.setAttribute('aria-current', 'page'); b.onclick = () => set(id); return b;
+  }));
 }
 const sortWert = (r, k) => k === 'date' ? r.date + ' ' + r.time : k === 'invoice_cents' ? r.invoice_cents : String(r[k] || '');
 function sortieren(rows) {
