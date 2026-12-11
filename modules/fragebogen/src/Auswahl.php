@@ -109,7 +109,10 @@ final class Auswahl {
 
     /** Zuletzt von dieser Person verschickte Bögen (neueste zuerst, ohne doppelte). @return list<int> */
     public static function zuletzt(string $wer): array {
-        $s = Speicher::pdo()->prepare('SELECT bogen_id, teile FROM einladungen WHERE erstellt_von = ? ORDER BY erstellt DESC, rowid LIMIT 40');
+        // Neueste zuerst; in derselben Sekunde die später angelegte Einladung zuerst, Teile einer aufgeteilten Gruppe in ihrer Reihenfolge
+        // (vorher stand eine ältere Einladung derselben Sekunde vor der Gruppe – Test wackelte auf GitHub).
+        $s = Speicher::pdo()->prepare("SELECT bogen_id, teile FROM einladungen e WHERE erstellt_von = ?
+            ORDER BY erstellt DESC, CASE WHEN gruppe <> '' THEN COALESCE((SELECT g.rowid FROM einladungen g WHERE g.id = e.gruppe), rowid) ELSE rowid END DESC, rowid LIMIT 40");
         $s->execute([$wer]);
         $o = [];
         foreach ($s->fetchAll() as $z) {

@@ -345,7 +345,7 @@ try {
                     if ($weg === 'tablet' && !Tablets::eins($tablet)) throw new InvalidArgumentException('Dieses Tablet gibt es nicht mehr.');
                     $t2 = Start::patient((string)($_POST['kontext'] ?? ''));
                     $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'geschlecht' => (string)($t2['geschlecht'] ?? '')]
-                        : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? ''), 'geschlecht' => (string)($_POST['geschlecht'] ?? '')];
+                        : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? ''), 'geschlecht' => (string)($_POST['geschlecht'] ?? ''), 'nummer' => (string)($_POST['nummer'] ?? '')];
                     $patient['telefon'] = trim((string)($_POST['telefon'] ?? '')) !== '' ? (string)$_POST['telefon'] : (string)($t2['telefon'] ?? '');
                     $patient['email'] = trim((string)($_POST['email'] ?? '')) !== '' ? (string)$_POST['email'] : (string)($t2['email'] ?? '');
                     if ($weg === 'sms' && Einladungen::handy((string)$patient['telefon']) === '') throw new InvalidArgumentException('Für den Versand per SMS fehlt eine gültige Handynummer.');

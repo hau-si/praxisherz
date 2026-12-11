@@ -419,6 +419,7 @@ final class Ansicht {
             . '<label>Geschlecht<select name="geschlecht" data-fb-feld="geschlecht"><option value="">unbekannt</option><option value="w">weiblich</option><option value="m">männlich</option><option value="d">divers</option></select></label>'
             . '<label>Handynummer<input name="telefon" maxlength="40" inputmode="tel" autocomplete="off" data-fb-feld="telefon"></label>'
             . '<label>E-Mail<input type="email" name="email" maxlength="254" autocomplete="off" data-fb-feld="email"></label></div>'
+            . '<input type="hidden" name="nummer" value="" data-fb-nummer>'
             . ($faktor === 'waehlen' ? '<label class="fb-check"><input type="checkbox" name="sms_code" value="1"> Zusätzlich einen Code per SMS verlangen</label>' : '')
             . ($faktor === 'sms' ? '<p class="muted klein">Der Patient bekommt zusätzlich einen Code per SMS (Einstellungen).</p>' : '') . '</fieldset>'
             . '<div class="fb-korb-teil" data-fb-korb-teil><h3>Zum Schicken (<span data-fb-anzahl>0</span>)</h3><ol class="fb-korb-liste" data-fb-korb></ol>'
@@ -448,7 +449,9 @@ final class Ansicht {
         if (!self::$r['lesen'] && in_array($reiter, ['ausgefuellt', 'abgelegt', 'archiv'], true)) $reiter = 'verschickt';
         $e = is_string($q['id'] ?? null) ? Einladungen::eins($q['id']) : null;
         // Patientenkarte der Basis (rot mit Herz „T2med“); fragebogen.js zeichnet sie, sobald ein Patient aus T2med im Tab gespeichert ist.
-        $rechts = '<div id="fb-patient"></div>';
+        // Ohne Patienten aus T2med: Auswahl aus dem Telefonbuch oder von Hand (Praxisherz.patientWahl), nur mit Recht zum Einladen.
+        $ablage = Einladungen::einstellungen()['ohne_akte'] ? ' data-ablage="Ausgefüllte Bögen werden mit Patientennummer und Geburtsdatum auch ohne Aufruf aus der Akte abgelegt."' : '';
+        $rechts = '<div id="fb-patient"' . (self::$r['einladen'] ? ' data-wahl' . $ablage : '') . '></div>';
         $eReiter = $e ? Einladungen::reiter($e['status'], (int)$e['archiviert']) : '';
         if ($e) $rechts .= self::detail($k, $e, $eReiter);
         if (self::$r['einladen']) $rechts .= self::einladen($k);

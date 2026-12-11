@@ -41,6 +41,7 @@
     quittung: {},                // Zahlung → Hinweis zur Quittung
     ablageVersucht: new Set(), druckVersucht: new Set(), druckBeruehrt: false,
     rechnungen: {gesehen: null, spaeter: new Set(), stempel: '', zahlart: new Map()},
+    freiGefuellt: false,         // freie Eingabe einmal mit dem Patienten des Tabs (Telefonbuch/von Hand) vorbelegt
   };
 
   // ---- Meldung, Server, Sperre während eines Vorgangs ---------------------------------------------------------------------
@@ -528,10 +529,25 @@
       rechnungen: (AUS_EINGANG || ausT2med) ? offen : 0, tab: document.body.dataset.tab || 'rechnung', versand: versandMarke(st),
     }, location.origin);
   }
+  // Freie Eingabe: Patient, der oben aus dem Telefonbuch oder von Hand gewählt ist (Praxisherz.patientWahl, sessionStorage „ph-patient“ des Tabs),
+  // trägt Name und Geburtsdatum für Beleg und Rechnung ein. „ersetzen“ = auf Wunsch von oben (auch leeren); sonst nur leere Felder füllen.
+  function freiPatient(d, ersetzen) {
+    if (!Z.stand || !Z.stand.manual) return;
+    const name = String(d.name || '').slice(0, 80), geb = /^\d{4}-\d{2}-\d{2}$/.test(d.geburt || '') ? d.geburt : '';
+    if (ersetzen || !feld('free-name').value) feld('free-name').value = name;
+    if (ersetzen || !feld('free-birth').value) feld('free-birth').value = geb;
+  }
+  function freiPatientAusTab() {
+    try {
+      const p = JSON.parse(sessionStorage.getItem('ph-patient') || 'null');
+      if (p && p.quelle) freiPatient({name: p.name, geburt: p.geburtsdatum}, false);
+    } catch { /* ohne sessionStorage */ }
+  }
   window.addEventListener('message', ereignis => {
     const d = ereignis.data;
     if (ereignis.origin !== location.origin || !d) return;
     if (d.typ === 'ks-versand-neu') { laden().catch(() => {}); return; }   // Versandweg wurde oben in der Patientenkarte geändert
+    if (d.typ === 'ks-frei-patient') { freiPatient(d, true); return; }      // Patient oben aus dem Telefonbuch/von Hand gewählt oder entfernt
     if (d.typ !== 'ks-tab') return;
     reiterSetzen(d.tab);
     if (document.body.dataset.tab === 'igel') feld('service-search').focus();
@@ -1107,6 +1123,7 @@
     if (!st.katalog) feld('manager').hidden = true;
     feld('patient-birth').textContent = st.patient.birthdate ? 'Geboren am ' + datumDE(st.patient.birthdate) : '';
     feld('free-patient').hidden = !st.manual;
+    if (st.manual && !Z.freiGefuellt) { Z.freiGefuellt = true; freiPatientAusTab(); }
     feld('practice-hint').hidden = st.local_receipts;
     const datum = feld('service-date');
     if (!datum.value) datum.value = st.today;

@@ -1,5 +1,11 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.29
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Auf der Startseite und bei „Neue Untersuchung“ ohne Patienten aus T2med dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand); die Wahl öffnet „Neue Untersuchung“ mit Name, Geburtsdatum und Patientennummer – damit klappt die Ablage „ohne Akte“.
+- Abstand unter der Patientenkarte behoben (die lange Liste links streckte die obere Zeile).
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
 ## 0.1.0-beta.28
 
 - **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Stand beim Zurückholen von Bildern (`/sono/holen-stand`) nur noch per POST mit Marke (sammelt Geholtes ein, schreibt also); fragt nicht im Hintergrund-Tab und zeigt Fehler des Servers an.

@@ -96,6 +96,11 @@ try {
         $json(['treffer' => array_map(fn($p) => ['name' => Verzeichnis::name($p), 'geburt' => $p['geburt'] !== '' ? date('d.m.Y', (int)strtotime($p['geburt'])) : '',
             'nummer' => $p['art'] === 'patient' ? $p['nummer'] : '', 'telefone' => $p['telefone'], 'gruppe' => $p['art'] === 'fest' ? ($p['gruppe'] !== '' ? $p['gruppe'] : 'feste Nummer') : ''], $liste), 'verzeichnis' => Verzeichnis::stand()['anzahl'] > 0]);
     }
+    if ($rel === '/patienten/wahl') {
+        // Patientenwahl der anderen Module (Praxisherz.patientWahl der Basis): nur Patientennummer, Namen und Geburtsdatum, keine Telefonnummern.
+        if (!$darfPatienten) $json(['fehler' => 'Für die Suche im Telefonbuch fehlt das Recht „Telefon: im Telefonbuch suchen“.'], 403);
+        $json(['treffer' => Verzeichnis::patientWahl((string)($_GET['q'] ?? ''), 10), 'verzeichnis' => Verzeichnis::stand()['anzahl'] > 0]);
+    }
     if (in_array($rel, ['/patient-uebergabe', '/uebergabe-einloesen', '/patient-vergessen'], true)) {
         // Patient im selben Tab an ein anderes Modul geben, von dort übernehmen oder vergessen (KienzleUebergabe der Basis, mit T2med-Zugang).
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['error' => 'POST erforderlich.'], 405);
@@ -528,8 +533,11 @@ try {
             'eintrag' => $eintrag, 'neu' => $darfBuch && isset($_GET['neu']) && $eintrag === null, 'einlesen' => isset($_GET['einlesen']), 'import' => $import, 'darf' => $darfBuch, 'csrf' => $k->csrf()], $meldung, $fehler);
     } elseif ($rel === '/sms') {
         $akte = Akte::aktuell($k);
+        // Ohne Aufruf aus T2med: Patient aus dem Telefonbuch (Patientenwahl der Basis, ?nr=<Patientennummer>) liefert seine Handynummern.
+        $nr = is_string($_GET['nr'] ?? null) ? (string)$_GET['nr'] : '';
+        $buch = $akte === null && $darfPatienten && $nr !== '' ? Verzeichnis::nachPatientennummer($nr) : null;
         $gesendet = array_map(fn($e) => $e + ['stand' => $k->nachricht($e['job'])], Sms::liste($k));
-        $inhalt = Ansicht::sms(['patient' => $akte['patient'] ?? null, 'bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => $k->praxis(), 'texte' => Antworttexte::laden()['texte'], 'gesendet' => $gesendet,
+        $inhalt = Ansicht::sms(['patient' => $akte['patient'] ?? null, 'buch' => $buch, 'wahl' => $akte === null && $darfPatienten, 'nr' => preg_match('/^[0-9]{1,12}$/D', $nr) ? $nr : '', 'bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => $k->praxis(), 'texte' => Antworttexte::laden()['texte'], 'gesendet' => $gesendet,
             'text' => $fehler !== null ? (string)($_POST['text'] ?? '') : '', 'an' => $fehler !== null ? (string)($_POST['an_frei'] ?? '') : '', 'csrf' => $k->csrf()], $meldung, $fehler);
     } elseif ($rel === '/antworttexte') {
         $inhalt = Ansicht::antworttexte(Antworttexte::laden() + ['admin' => $admin, 'ohne_akte' => Akte::ohneAkteAn(), 'patient_merken' => Akte::merken(), 'ohne_zugang' => method_exists($k, 't2medZugang') && $k->t2medZugang(0) !== null], $k->csrf(), $meldung, $fehler);

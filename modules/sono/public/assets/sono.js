@@ -416,6 +416,31 @@
       });
     });
   })();
+  // ---- Patientenwahl der Basis ohne Aufruf aus T2med (Telefonbuch oder von Hand, gleich in allen Modulen) -------------------------
+  // Startseite: die Wahl führt zu „Neue Untersuchung“. Dort füllt der Patient Name (Nachname, Vorname), Geburtsdatum und Patientennummer;
+  // die Felder von Hand treten dann zurück und kommen mit „Patient entfernen“ wieder.
+  (function () {
+    var ziel = document.getElementById('so-phwahl');
+    if (!ziel || !window.Praxisherz || !window.Praxisherz.patientWahl) return;
+    var formular = ziel.getAttribute('data-formular') === '1', form = document.querySelector('#so-neu form');
+    var feld = function (n) { return form ? form.querySelector('[name="' + n + '"]') : null; };
+    var zeigen = function (an) {
+      document.querySelectorAll('[data-so-handtext], [data-so-handfelder]').forEach(function (e) { e.hidden = !an; });
+      var name = feld('name'); if (name) name.required = an;
+    };
+    window.Praxisherz.patientWahl(ziel, {
+      modul: 'sono', csrf: csrf, ablage: ziel.getAttribute('data-ablage') || '',
+      waehlen: function (p, beimLaden) {
+        if (!formular) { if (!beimLaden) location.href = ziel.getAttribute('data-neu') || (basis + '/?neu=1'); return; }
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
+        if (feld('name')) feld('name').value = p.nachname + (p.vorname ? ', ' + p.vorname : '');
+        if (feld('geburtsdatum')) feld('geburtsdatum').value = m ? m[3] + '.' + m[2] + '.' + m[1] : '';
+        if (feld('nummer')) feld('nummer').value = p.nummer || '';
+        zeigen(false);
+      },
+      entfernen: function () { ['name', 'geburtsdatum', 'nummer'].forEach(function (n) { if (feld(n)) feld(n).value = ''; }); zeigen(true); }
+    });
+  })();
   // ---- Bilder aus dem Netzwerkordner: warten, bis die Basis sie geholt hat, dann neu laden -----------------------------------
   (function () {
     var zeile = document.querySelector('[data-so-holen]');

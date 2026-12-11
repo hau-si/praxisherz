@@ -41,7 +41,8 @@ function patientKarte() {
   const p = patient(), karte = $('patient-karte');
   const a = ansicht && (ansicht.modus === 'eingang' || (p && ansicht.visit === p.visit)) ? ansicht : null;
   const d = a || p;
-  karte.hidden = !d; document.querySelector('.start-right').classList.toggle('mit-patient', !!d);
+  karte.hidden = !d; document.querySelector('.start-right').classList.toggle('mit-patient', !!d || !!(window.Praxisherz && window.Praxisherz.patientWahl));
+  wahlZeigen(!d);
   if (!d) return;
   const ausT2med = !a || a.modus === 'patient';
   $('pk-name').textContent = d.name || 'Patient';
@@ -67,6 +68,20 @@ function patientKarte() {
   $('pk-weg').hidden = !p || !ausT2med;
   $('pk-zum').hidden = !p || aktiv === 'patient';
   $('pk-zum').title = p ? 'Zurück zu ' + p.name : '';
+}
+// Ohne Patienten aus T2med und ohne Rechnung rechts: Patient aus dem Telefonbuch oder von Hand wählen (Praxisherz.patientWahl, gleiche
+// Auswahl in allen Modulen). Die Wahl füllt Name und Geburtsdatum der freien Eingabe; in die Akte schreibt die freie Eingabe nie.
+let wahl = null;
+function freiOffen() { return /[?&]neu=1/.test(String($('work').getAttribute('src') || '')); }
+function freiMelden(p) { try { $('work').contentWindow.postMessage({typ: 'ks-frei-patient', name: p ? p.name : '', geburt: p ? p.geburtsdatum : ''}, location.origin); } catch { /* Ansicht lädt noch */ } }
+function wahlZeigen(an) {
+  const box = $('pk-wahl');
+  if (!box) return;
+  box.hidden = !an;
+  if (!an || wahl || !(window.Praxisherz && window.Praxisherz.patientWahl)) return;
+  wahl = window.Praxisherz.patientWahl(box, {modul: 'kasse', csrf: SUITE_CSRF,
+    waehlen: (p, beimLaden) => { if (beimLaden) return; if (freiOffen()) freiMelden(p); else frei(); },
+    entfernen: () => { if (freiOffen()) freiMelden(null); }});
 }
 // Versandweg der Rechnungen dieses Patienten von Hand festlegen (Klick auf das Abzeichen am Namen).
 function versandFeld(v) {

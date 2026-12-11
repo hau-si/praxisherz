@@ -61,6 +61,23 @@
     });
     var quelle = document.querySelector('[data-fb-quelle]');
     if (quelle) { quelle.textContent = p ? '' : '(von Hand – oder in T2med beim Patienten „Fragebogen“ klicken)'; if (p && window.Praxisherz && window.Praxisherz.t2medMarke) quelle.appendChild(window.Praxisherz.t2medMarke()); else if (p) quelle.textContent = '(aus T2med)'; }
+    document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = ''; });
+    // Ohne Patienten aus T2med: dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand), füllt die Felder zum Schicken.
+    if (!p && karte && karte.hasAttribute('data-wahl') && window.Praxisherz && window.Praxisherz.patientWahl) {
+      var feld = function (n) { return document.querySelector('[data-fb-feld="' + n + '"]'); };
+      window.Praxisherz.patientWahl(karte, {modul: 'fragebogen', csrf: csrf, ablage: karte.getAttribute('data-ablage') || '',
+        waehlen: function (w) {
+          if (feld('name')) { feld('name').value = w.name; feld('name').readOnly = true; }
+          if (feld('geburtsdatum')) { feld('geburtsdatum').value = w.geburtsdatum; feld('geburtsdatum').readOnly = !!w.geburtsdatum; }
+          document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = w.nummer || ''; });
+          if (quelle) quelle.textContent = w.quelle === 'telefonbuch' ? '(aus dem Telefonbuch)' : '(von Hand gewählt)';
+        },
+        entfernen: function () {
+          ['name', 'geburtsdatum'].forEach(function (n) { var i = feld(n); if (i) { i.value = ''; i.readOnly = false; } });
+          document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = ''; });
+          if (quelle) quelle.textContent = '(von Hand – oder in T2med beim Patienten „Fragebogen“ klicken)';
+        }});
+    }
     document.querySelectorAll('[data-fb-frei-ablegen]').forEach(function (k) { k.hidden = !passt(k, p); });
     document.querySelectorAll('[data-fb-ablegen]').forEach(function (k) {
       if (k.hasAttribute('data-gesperrt')) return;
