@@ -173,7 +173,7 @@ Prüfung der Namensbeschränkung), Ersteinrichtung mit OTP-App, Anmeldung, Mitar
 
 **Ergebnis (prüfbar):**
 
-- Eigene nftables-Tabelle `inet kienzle`, andere Regeln des Servers bleiben unberührt.
+- Eigene nftables-Tabelle `inet praxisherz` (bis Basis 0.22.0-beta.246 `inet kienzle`), andere Regeln des Servers bleiben unberührt.
 - Immer freigegeben aus den Praxisnetzen: 443 (Basis). SSH ist wählbar. Modul-Ports aus `modules.json` schaltet der Admin einzeln frei.
 - **Neu gegenüber der Beta:** Richtlinie `drop` als Vorgabe (Beta: `accept`, nur verwaltete Ports gesperrt). Der bisherige Modus bleibt als Wahl „nur verwaltete Ports sperren“.
 - Schutz vor Aussperren bleibt:
