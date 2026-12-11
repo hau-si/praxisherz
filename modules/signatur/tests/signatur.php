@@ -634,6 +634,15 @@ $auftrag = json_decode((string)file_get_contents("$dir/austausch/an-kasse/$ueber
 check($auftrag['vorgang'] === $ueberKasse && $auftrag['ref'] === 'visit_abc-1' && $auftrag['zeit'] === 1795000000 && (fileperms("$dir/austausch/an-kasse/$ueberKasse.json") & 0777) === 0660, 'Auftrag für die Kasse (0660)');
 check(Seite::vorgang($ohne)['ablage'] === 'manuell' && Seite::vorgang($ohne)['status'] === 'unterschrieben', 'ohne Weg: manuell');
 check(Seite::vorgang($ohnePdf)['ablage'] === '', 'ohne PDF noch warten');
+// Kontaktdaten gehen mit der Ablage von selbst nach T2med, wenn beim Anlegen angehakt (ohne Extra-Knopf)
+$fake->putStatus = 200;
+$mitKontakt = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'patient_id' => 'p1', 'telefon_alt' => '0711 1234', 'telefon' => '0711 4242', 'kontakt_uebernehmen' => '1'], 'x', $praxis, 'kontext-1');
+Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', unterschrieben=?, ablage='' WHERE id=?")->execute([1795000000, $mitKontakt]);
+file_put_contents("$dir/unterschriften/$mitKontakt.pdf", "%PDF-1.4 erfunden $mitKontakt");
+$fake->aufrufe = [];
+\KienzleSignatur\Ablage::lauf(fn() => $fake);
+$puts = array_values(array_filter($fake->aufrufe, fn($a) => $a[0] === 'PUT'));
+check(Seite::vorgang($mitKontakt)['ablage'] === 'erledigt' && Seite::vorgang($mitKontakt)['kontakt_status'] === 'geschrieben' && count($puts) === 1 && $puts[0][4]['telecom'][0]['value'] === '0711 4242', 'Kontaktdaten mit der Ablage übernommen');
 // Rechnungsversand: Einzelauswahl mit Bedeutung je Möglichkeit; die Wahl geht nach der Unterschrift an die Kasse (versand/<kennung>.json).
 $rvB = Bausteine::pruefen([['typ' => 'einzel', 'frage' => 'Wie möchten Sie Rechnungen erhalten?', 'optionen' => ['Per Brief', '', 'Brief und Kopie', 'Per E-Mail', 'Egal'], 'versand' => ['post', 'x', 'postdup', 'email', 'unsinn']],
     ['typ' => 'mehrfach', 'frage' => 'F', 'optionen' => ['a', 'b'], 'versand' => ['post', 'email']], ['typ' => 'einzel', 'frage' => 'G', 'optionen' => ['a', 'b'], 'versand' => ['', 'quatsch']]]);

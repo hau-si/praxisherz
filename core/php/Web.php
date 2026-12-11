@@ -4612,7 +4612,8 @@ final class Web {
 
     /** Nur eigene, einfache Pfade als Weiterleitungsziel (keine fremden Adressen, kein „//“). */
     private function next(string $target): string {
-        return preg_match('#^/(?!/)[A-Za-z0-9/_.-]{0,200}$#D', $target) && !str_contains($target, '..') && !str_starts_with($target, '/_') ? $target : '/';
+        // Pfad im eigenen Server, auf Wunsch mit einfacher Abfrage (?bereich=…&id=…), damit man nach der Anmeldung wieder genau dort steht.
+        return preg_match('#^/(?!/)[A-Za-z0-9/_.-]{0,200}(\?[A-Za-z0-9_.=&%+-]{0,300})?$#D', $target) && !str_contains($target, '..') && !str_starts_with($target, '/_') ? $target : '/';
     }
 
     /** Ziel nach der Code-Eingabe bzw. OTP-Einrichtung (beim Passwortschritt gemerkt). */

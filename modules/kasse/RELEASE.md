@@ -1,5 +1,12 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.117
+
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** Nach dem Kassieren aus dem Eingang zeigt die Karte „Nächste offene Rechnung“ (öffnet sie direkt in der
+  Startseite, `ks-naechste`); ist ein Vorgang fertig, meldet der eingebettete Teil `ks-fertig`, statt das Fenster zu schließen, und die Startseite
+  wählt die neueste offene Rechnung. Barzahlung behält ihre Rückfrage (Schutz vor Storno mit neuer Nummer).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 2.3.4-beta.116
 
 - **Nach der Bezahlung automatisch in T2med eintragen (Wunsch des Nutzers 11.12.2026):** neue Einstellung unter Einstellungen → Zahlung & T2med →

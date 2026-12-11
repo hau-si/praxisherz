@@ -67,6 +67,12 @@ class Ablage {
                     }
                     self::setzen($vid, 'uebertragen', 'erledigt', $hinweis);
                     $log[] = "Vorgang $vid: in T2med abgelegt";
+                    // Kontaktdaten gleich mit übernehmen, wenn beim Anlegen angehakt (Wunsch des Nutzers 11.12.2026: ohne Extra-Knopf).
+                    // Nur einmal von selbst; scheitert es, bleibt der Knopf in der Vorgangsliste mit der Meldung.
+                    if (($v['kontakt_status'] ?? '') === 'offen') {
+                        try { Seite::kontaktUebernehmen($vid, $fhir(), $jetzt); $log[] = "Vorgang $vid: Kontaktdaten in T2med übernommen"; }
+                        catch (\Throwable) { $log[] = "Vorgang $vid: Kontaktdaten nicht übernommen (Knopf in der Vorgangsliste)"; }
+                    }
                 } else {
                     self::setzen($vid, 'unterschrieben', 'manuell', '');
                 }
