@@ -520,7 +520,7 @@ main.modul { max-width: 1400px; }
 .pk-text span { font-size: 13px; color: var(--grau-9); }
 .pk-knoepfe { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; justify-content: flex-end; }
 .pk-knopf, a.button.pk-knopf { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 8px 13px; border-radius: 10px; font-size: 14px; }
-.pk-weg { background: var(--weiss); border: 1px solid var(--rot-4); color: var(--rot-10); }
+.pk-weg, a.button.pk-weg { background: var(--weiss); border: 1px solid var(--rot-4); color: var(--rot-10); }   /* auch als Link (Sono): sonst gewinnt a.button */
 .patient-karte [hidden] { display: none !important; }
 .patient-karte[hidden] { display: none; }
 .pk-marke svg.ico { width: 28px; height: 28px; }
