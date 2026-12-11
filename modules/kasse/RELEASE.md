@@ -1,9 +1,14 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
-## 2.3.4-beta.120
+## 2.3.4-beta.121
 
 - **Barrierefreier (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Felder für E-Mail-Adresse und Handynummer in der Versandwahl der Patientenkarte mit Beschriftung für Bildschirmleser.
 - Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 2.3.4-beta.120
+
+- **Auswahl des Versandwegs am Patienten aufgeräumt** (Meldung des Nutzers 11.12.2026: „schaut schrecklich aus“): Die Auswahlknöpfe wurden von der Regel der Basis für Eingabefelder auf volle Breite gezogen und schoben den Text nach rechts; dazu galt eine Regel für die Passwortwahl wegen eines doppelten Selektors nie. Jetzt je Weg eine Zeile mit Knopf links (gewählte Zeile grün hinterlegt), E-Mail, Handynummer und Passwortwahl eingerückt unter „Per E-Mail“ mit Überschrift „Passwort für die verschlüsselte Rechnung“, „Abbrechen“ als zweitrangiger Knopf.
+- Nur mit den Stilen in Chromium geprüft, nicht auf der VM.
 
 ## 2.3.4-beta.119
 

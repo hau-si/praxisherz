@@ -309,6 +309,47 @@ check($e['status'] === 'ausgefuellt' && (int)$e['geb_ok'] === 1 && $e['geheim'] 
 check(!str_contains($e['antworten'], 'Ramipril'), 'Antworten verschlüsselt gespeichert');
 check((int)$db->query('SELECT COUNT(*) FROM antworten')->fetchColumn() === 0 && (int)$db->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === 0, 'nach der Quittung im Briefkasten gelöscht');
 
+// ---- Mehrere Fragebögen in einer Einladung (Sammelbogen): ein Link, nach dem Eingang je Bogen aufgeteilt -------------------------
+$zweit = Boegen::speichern(0, 'Zweiter Testbogen', 'Erfundene Fragen', true, ['einleitung' => 'Noch ein paar Fragen.', 'kategorie' => 'Test', 'bausteine' => [
+    ['id' => 'grund', 'typ' => 'text', 'frage' => 'Welcher andere Grund?'],
+    ['id' => 'ja1', 'typ' => 'janein', 'frage' => 'Treiben Sie Sport?', 'pflicht' => true],
+    ['id' => 'wie', 'typ' => 'text', 'frage' => 'Welchen Sport?', 'wenn' => ['id' => 'ja1', 'wert' => 'ja']]]], 'anna');
+check(\KienzleFragebogen\Auswahl::kategorie(Boegen::eins($zweit)) === 'Test', 'Kategorie gespeichert');
+try { Einladungen::anlegen($k, [], $patient, false, 'anna'); check(false, 'leere Auswahl angenommen'); } catch (InvalidArgumentException) {}
+try { Einladungen::anlegen($k, array_fill(0, 7, $zweit), $patient, false, 'anna'); } catch (InvalidArgumentException) { check(false, 'doppelte Bögen zählen nur einmal'); }
+$grp = Einladungen::anlegen($k, [$zweit, $aufnahme['id']], $patient, false, 'anna');
+$e = Einladungen::eins($grp['id']);
+$teile = json_decode($e['teile'], true);
+check(count($teile) === 2 && $teile[0]['bogen_id'] === $zweit && $e['titel'] === 'Zweiter Testbogen · Aufnahmebogen', 'Sammelbogen mit zwei Teilen in der gewählten Reihenfolge');
+$neuGrund = array_search('grund', $teile[1]['ids'], true);
+check($neuGrund !== false && $neuGrund !== 'grund' && ($teile[0]['ids']['grund'] ?? '') === 'grund', 'doppelte Kennung im zweiten Teil umbenannt');
+$ids = array_column($e['bogen']['bausteine'], 'id');
+check(count($ids) === count(array_unique($ids)) && $e['bogen']['bausteine'][0]['typ'] === 'info' && $e['bogen']['bausteine'][0]['frage'] === 'Zweiter Testbogen', 'Kennungen eindeutig, vor jedem Teil sein Titel');
+check(str_contains(Einladungen::welche($e), '„Zweiter Testbogen“ und „Aufnahmebogen“'), 'E-Mail nennt beide Bögen');
+check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Sammelbogen hochgeladen');
+[$code, $auf] = bk($url, '/f/' . $grp['id'] . '/oeffnen', ['code' => '']);
+check($code === 200 && $auf['titel'] === 'Zweiter Testbogen · Aufnahmebogen' && count($auf['bogen']['bausteine']) === count(Boegen::fuerBriefkasten($e['bogen'])['bausteine']), 'Briefkasten zeigt den Sammelbogen wie einen Bogen');
+$ant = ['grund' => 'Beratung', 'ja1' => 'ja', 'wie' => 'Schwimmen', $neuGrund => 'Kontrolle', 'med' => 'nein', 'all' => 'nein', 'rauch' => 0];
+$b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $grp['id'], 'geburtsdatum' => '1970-04-01', 'antworten' => $ant], $auf['schluessel'], $grp['id']);
+[$code, $j] = bk($url, '/f/' . $grp['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+check($code === 200, 'Sammelbogen abgeschickt: ' . json_encode($j));
+$s = Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+check($s['ok'] && $s['neu'] === 1, 'Sammelbogen abgeholt: ' . json_encode($s));
+$z = Speicher::pdo()->prepare('SELECT id FROM einladungen WHERE gruppe = ? ORDER BY rowid');
+$z->execute([$grp['id']]);
+$teilIds = $z->fetchAll(PDO::FETCH_COLUMN);
+check(count($teilIds) === 2 && $teilIds[0] === $grp['id'], 'nach dem Eingang zwei ausgefüllte Bögen');
+$t1 = Einladungen::eins($teilIds[0]);
+$t2 = Einladungen::eins($teilIds[1]);
+$i1 = Einladungen::antworten($k, $t1);
+$i2 = Einladungen::antworten($k, $t2);
+check($t1['status'] === 'ausgefuellt' && (int)$t1['bogen_id'] === $zweit && $t1['titel'] === 'Zweiter Testbogen' && $t1['teile'] === '' && $i1['antworten'] === ['grund' => 'Beratung', 'ja1' => 'ja', 'wie' => 'Schwimmen'], 'erster Teil mit seinen Antworten');
+check($t2['status'] === 'ausgefuellt' && (int)$t2['bogen_id'] === $aufnahme['id'] && $t2['name'] === $t1['name'] && (int)$t2['geb_ok'] === 1 && ($i2['antworten']['grund'] ?? '') === 'Kontrolle'
+    && !isset($i2['antworten']['ja1']) && $t2['geheim'] === '' && !str_contains($t2['antworten'], 'Kontrolle'), 'zweiter Teil mit ursprünglichen Kennungen, verschlüsselt');
+check(str_contains(Pdf::fragebogen($t2, $i2, 'Praxis'), 'Aufnahmebogen'), 'PDF je Teil');
+check(\KienzleFragebogen\Auswahl::zuletzt('anna')[0] === $zweit, 'zuletzt geschickt nennt die Bögen der Gruppe');
+foreach ($teilIds as $tid) Einladungen::loeschen($tid);
+
 // Ersatzverfahren (P-256) weiter lesbar; ein Paket der falschen Fassung wird verworfen (kein Herabstufen).
 Mlkem::$python = '/nonexistent/python3';
 $alt = Einladungen::anlegen($k, $aufnahme['id'], $patient, true, 'anna');

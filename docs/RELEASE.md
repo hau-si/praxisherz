@@ -1,10 +1,14 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.260
+## 0.22.0-beta.261
 
-- **Dokumentation (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** `docs/MODUL-SCHNITTSTELLE.md` nennt alle Module mit Hinweisen und die Antwort des Telefons beim Einlösen einer Übergabe; Beispielmodul mit Datei `VERSION` (0.2.1-beta.2). Dazu Module: Kasse beta.120, Fragebogen beta.57, Terminzettel beta.43; Fax, Signatur, Telefon und Sono in den oben genannten Versionen.
+- **Dokumentation (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** `docs/MODUL-SCHNITTSTELLE.md` nennt alle Module mit Hinweisen und die Antwort des Telefons beim Einlösen einer Übergabe; Beispielmodul mit Datei `VERSION` (0.2.1-beta.2). Dazu Module: Kasse beta.121, Fragebogen beta.58, Terminzettel beta.43; Fax, Signatur, Telefon und Sono in den oben genannten Versionen.
 - **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Gefundene Drucker werden mit „Anlegen“ angelegt (wie beim Eintragen von Hand, vorher „Übernehmen“); die Suche der Seitenleiste nennt „Gerätebuch“ (Aufgaben) und „Bausteine“ (Sono) wie die Knöpfe. Dazu Module: Aufgaben beta.34, Signatur beta.83, Personal beta.37, Telefon beta.89, Sono beta.28, Homepage beta.35, Fax beta.44.
 - Nicht auf der VM geprüft.
+
+## 0.22.0-beta.260
+
+- Suche: „Gruppe“, „mehrere Fragebögen“, „Favoriten“, „Kategorie“, „sortieren“ führen zum Schicken im Fragebogen (Fragebogen 0.1.0-beta.57); Eintrag unter „Neu in Praxisherz“. Nicht auf der VM geprüft.
 
 ## 0.22.0-beta.259
 

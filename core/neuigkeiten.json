@@ -1,4 +1,8 @@
 [
+  {"version": "0.22.0-beta.260", "punkte": [
+      {"titel": "Fragebogen: mehrere Bögen auf einmal", "text": "Beim Schicken wählen Sie mehrere Fragebögen; der Patient bekommt einen Link und füllt sie nacheinander aus, jeder wird einzeln abgelegt. Häufige Zusammenstellungen merken Sie sich als Gruppe. Die Kacheln ordnen Sie selbst per Ziehen, mit Stern als Favorit und nach Kategorien.", "link": "/fragebogen/", "modul": "fragebogen"}
+    ]
+  },
   {
     "version": "0.22.0-beta.259",
     "punkte": [
