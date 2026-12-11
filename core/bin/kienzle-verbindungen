@@ -4,7 +4,7 @@
   kienzle-verbindungen anwenden    Anfrage des Webinterfaces verarbeiten (kienzle-verbindungen.path)
   kienzle-verbindungen verteilen   Zugangsdaten neu an die Module verteilen (nach Installation oder Entfernen eines Moduls)
   kienzle-verbindungen t2med-geraet  Anmeldung ohne Aufruf aus der Akte: abfragen und Token erneuern (kienzle-t2med-geraet.timer)
-  kienzle-verbindungen google-beitraege [auffrischen]   Beiträge der Module im Google-Profil abgleichen (kienzle-google-beitraege.path/.timer)
+  kienzle-verbindungen google-beitraege [auffrischen]   Beiträge der Module im Google-Profil abgleichen (kienzle-google-beitraege.timer)
   kienzle-verbindungen uebersetzung-lokal   lokale Übersetzung (LibreTranslate) einrichten oder entfernen (kienzle-uebersetzung-lokal.service)
 """
 import sys

@@ -160,6 +160,39 @@ class Beitraege(unittest.TestCase):
         self.assertNotIn(alt, self.google.posts, 'am alten Standort gelöscht')
         self.assertTrue(all(n.startswith('accounts/111/locations/333/') for n in self.google.posts))
 
+    def test_ohne_auftrag_ohne_sperre(self):
+        """Der minütliche Lauf ohne Auftrag sperrt und lädt nichts."""
+        with mock.patch.object(v, 'sperre', side_effect=AssertionError('gesperrt')):
+            gb.lauf()
+
+    def test_abbruch_hinterlaesst_stand(self):
+        """Bricht der Abgleich unerwartet ab, steht das im Stand (sonst wartete das Modul für immer), und der Zeitgeber holt nach."""
+        self.auftrag([{'schluessel': 'm1', 'text': 'Text.', 'url': ''}])
+        with mock.patch.object(gb, 'abgleichen', side_effect=KeyError('x')):
+            gb.lauf()
+        self.assertFalse(self.stand()['ok'])
+        self.assertIn('abgebrochen', self.stand()['meldung'])
+        gb.lauf(auffrischen=True)
+        self.assertTrue(self.stand()['ok'])
+        self.assertEqual(self.stand()['beitraege']['m1']['status'], 'pruefung')
+
+    def test_fremder_auftrag_gemeldet(self):
+        f = Path(self.tmp.name) / 'spool' / 'homepage' / 'auftrag.json'
+        f.write_text('{"format": 1, "beitraege": []}')
+        with mock.patch.dict(os.environ, {'KIENZLE_GOOGLE_UID': str(os.getuid() + 1)}):
+            gb.lauf()
+        self.assertFalse(f.exists())
+        self.assertIn('nicht angenommen', self.stand()['meldung'])
+
+    def test_zeitgeber_statt_pfad(self):
+        """systemd bemerkt Dateien in Unterordnern eines Musters nicht: jede Minute per Zeitgeber, keine Pfad-Einheit."""
+        vorlagen = Path(__file__).resolve().parents[2] / 'installer' / 'vorlagen'
+        self.assertFalse((vorlagen / 'kienzle-google-beitraege.path').exists())
+        self.assertIn('OnUnitInactiveSec=1min', (vorlagen / 'kienzle-google-beitraege.timer').read_text())
+        install = (vorlagen.parent / 'install.sh').read_text()
+        self.assertIn('kienzle-google-beitraege.timer kienzle-google-beitraege-auffrischen.timer', install)
+        self.assertIn('rm -f /etc/systemd/system/kienzle-google-beitraege.path', install)
+
     def test_ungueltiger_auftrag(self):
         (Path(self.tmp.name) / 'spool' / 'homepage' / 'auftrag.json').write_text('{"format": 1, "beitraege": [{"schluessel": "m1"}]}')
         gb.lauf()
