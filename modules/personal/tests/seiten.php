@@ -458,6 +458,36 @@ $o = aufruf($dir, '/personal/zeiten.csv?monat=2026-12&ma=1', 'anna', 'eigenes');
 check(str_contains($o, '#CODE=200') && str_contains($o, '"Anna Muster <b>";"01.12.2026";"Di";"07:58";"17:45"') && str_contains($o, 'Abmeldung fehlt'), 'eigene Zeiten als CSV');
 check(str_contains(aufruf($dir, '/personal/zeiten.csv?monat=2026-12', 'anna', 'eigenes'), '#CODE=403') && str_contains(aufruf($dir, '/personal/zeiten.csv?monat=2026-12&ma=2', 'anna', 'eigenes'), '#CODE=403'), 'fremde Zeiten nicht als CSV');
 check(str_contains(aufruf($dir, '/personal/zeiten.csv?monat=2026-12', 'ben', 'eigenes,zeiten'), '"Summe Dezember 2026"'), 'alle Zeiten mit dem Recht „zeiten“');
+// Arbeitszeitnachweis, Tabelle fürs Lohnbüro, Monatsabschluss
+$o = aufruf($dir, '/personal/nachweis?monat=2026-12', 'anna', 'eigenes');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'Arbeitszeitnachweis Dezember 2026') && str_contains($o, 'Anna Muster &lt;b&gt;') && !str_contains($o, 'Muster <b>') && str_contains($o, '/personal/assets/nachweis.css')
+    && str_contains($o, 'Praxis Dr. med. Erika Beispiel') && str_contains($o, 'Noch nicht abgeschlossen') && !str_contains($o, 'style="') && !str_contains($o, 'onclick'), 'eigener Arbeitszeitnachweis');
+check(str_contains(aufruf($dir, '/personal/nachweis?monat=2026-12&ma=2', 'anna', 'eigenes'), '#CODE=403') && str_contains(aufruf($dir, '/personal/nachweis?monat=2026-12&ma=1', 'ben', 'eigenes,zeiten'), 'Arbeitszeitnachweis Dezember 2026')
+    && str_contains(aufruf($dir, '/personal/nachweis?ma=999', 'ben', 'eigenes,zeiten'), '#CODE=404'), 'fremder Nachweis nur mit dem Recht „zeiten“');
+check(str_contains(aufruf($dir, '/personal/assets/nachweis.js', 'anna', 'eigenes'), 'window.print') && str_contains(aufruf($dir, '/personal/assets/nachweis.css', 'anna', 'eigenes'), '.nw-tage'), 'Dateien des Nachweises');
+check(str_contains(aufruf($dir, '/personal/lohn.csv?monat=2026-12', 'ben', 'eigenes,zeiten,akte'), '#CODE=403') && str_contains(aufruf($dir, '/personal/lohn.csv?monat=2026-12', 'erika', 'eigenes,gehalt'), '"Gearbeitet (Stunden)"'), 'Tabelle fürs Lohnbüro nur mit dem Recht für Gehälter');
+$o = aufruf($dir, '/personal/team?ansicht=zeiten&monat=2026-11', 'ben', 'eigenes,zeiten');
+check(str_contains($o, 'id="monatsabschluss"') && str_contains($o, 'id="auffaellig"') && !str_contains($o, 'lohn.csv') && str_contains(aufruf($dir, '/personal/team?ansicht=zeiten&monat=2026-11', 'erika', 'eigenes,zeiten,gehalt'), 'lohn.csv?monat=2026-11'), 'Karten Monatsabschluss und Auffälligkeiten');
+check(str_contains(ort(aufruf($dir, '/personal/?monat=2026-12', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'monat-bestaetigen', 'monat' => '2026-12']))), 'fehler='), 'laufender Monat lässt sich nicht bestätigen');
+check(str_contains(ort(aufruf($dir, '/personal/?monat=2026-11', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'monat-bestaetigen', 'monat' => '2026-11']))), 'ok=monat-bestaetigt') && (int)db($dir)->query("SELECT bestaetigt FROM zeit_monate WHERE mitarbeiter = 1 AND monat = '2026-11'")->fetchColumn() > 0, 'Monat bestätigt');
+aufruf($dir, '/personal/?monat=2026-11', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'monat-abschliessen', 'ma' => '1', 'monat' => '2026-11']));
+check((int)db($dir)->query("SELECT zu FROM zeit_monate WHERE mitarbeiter = 1 AND monat = '2026-11'")->fetchColumn() === 0, 'Abschließen nur mit Recht');
+$o = aufruf($dir, '/personal/team?ansicht=zeiten&monat=2026-11', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'monat-abschliessen', 'ma' => '1', 'monat' => '2026-11']));
+check(str_contains(ort($o), 'ok=monat-zu') && (int)db($dir)->query("SELECT zu FROM zeit_monate WHERE mitarbeiter = 1 AND monat = '2026-11'")->fetchColumn() > 0, 'Monat abgeschlossen: ' . ort($o));
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeiten&monat=2026-11', 'ben', 'eigenes,zeiten');
+check(str_contains($o, 'Änderungen sind gesperrt') && str_contains($o, 'value="monat-oeffnen"') && !str_contains($o, 'nachtrag=1'), 'abgeschlossener Monat in der Akte');
+check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=zeiten&monat=2026-11', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-nachtragen', 'ma' => '1', 'tag' => '2026-11-12', 'kommt' => '08:00', 'geht' => '12:00', 'grund' => 'Probe']))), 'fehler='), 'Nachtrag im abgeschlossenen Monat abgelehnt');
+aufruf($dir, '/personal/team?ansicht=zeiten&monat=2026-11', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'monat-oeffnen', 'ma' => '1', 'monat' => '2026-11']));
+check((int)db($dir)->query("SELECT zu FROM zeit_monate WHERE mitarbeiter = 1 AND monat = '2026-11'")->fetchColumn() > 0, 'Öffnen nur mit Recht');
+check(str_contains(ort(aufruf($dir, '/personal/team?ansicht=zeiten&monat=2026-11', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'monat-oeffnen', 'ma' => '1', 'monat' => '2026-11']))), 'ok=monat-offen'), 'Monat wieder geöffnet');
+check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'ueberstunden-nicht', 'ma' => '1', 'tag' => '2026-12-01', 'grund' => '']))), 'fehler='), '„nicht werten“ nur mit Grund');
+$o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten');
+check(str_contains($o, 'name="zeit_pause_auto" value="1"') && str_contains($o, 'name="zeit_aufbewahren"') && str_contains($o, 'placeholder="nie"'), 'Einstellungen: Pausenregel und Löschfrist');
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten');
+check(str_contains($o, 'name="schutz_von"') && str_contains($o, 'name="schutz_bis"'), 'Schutzzeit im Reiter Zeiten');
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-akte', 'ma' => '1', 'zeit' => '1', 'chip' => '', 'schutz_von' => '2027-03-01', 'schutz_bis' => '']));
+check(str_contains(ort($o), 'ok=zeit-akte') && db($dir)->query('SELECT schutz_von FROM mitarbeiter WHERE id = 1')->fetchColumn() === '2027-03-01', 'Schutzzeit gespeichert');
+aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-akte', 'ma' => '1', 'zeit' => '1', 'chip' => '', 'schutz_von' => '', 'schutz_bis' => '']));
 // Einstellungen: Umkleidezeit, ausschalten
 check(!str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte'), 'id="zeit"'), 'Einstellungen der Zeiterfassung nur mit Recht');
 $o = aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten');

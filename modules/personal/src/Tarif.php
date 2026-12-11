@@ -295,6 +295,15 @@ final class Tarif {
         return self::plusJahre($seit, 1 - (int)$t['stufen'][$stufe]);
     }
 
+    /** Gesetzlicher Mindestlohn in Cent je Stunde ab dem Datum (Mindestlohngesetz; neue Stufen hier ergänzen). */
+    public const MINDESTLOHN = ['2025-01-01' => 1282, '2026-01-01' => 1390, '2027-01-01' => 1460];
+
+    public static function mindestlohn(string $tag): int {
+        $c = 0;
+        foreach (self::MINDESTLOHN as $ab => $cent) if ($ab <= $tag) $c = $cent;
+        return $c;
+    }
+
     private static function plusJahre(string $datum, int $jahre): string { return Nachweise::plusMonate($datum, $jahre * 12); }
 
     /**
@@ -320,6 +329,9 @@ final class Tarif {
             $o['stufe_text'] = $o['berufsjahr'] . '. Ausbildungsjahr';
             $o['voll_cent'] = (int)$t['azubi'][$o['berufsjahr'] - 1];
             $o['tarif_cent'] = (int)round($o['voll_cent'] * $anteil);
+        } elseif ($o['modus'] === 'stunde') {
+            // Stundenlohn: Bezahlt werden die gearbeiteten Stunden (Export fürs Lohnbüro). Der Monatsbetrag hier ist eine Schätzung aus den vereinbarten Wochenstunden.
+            $o['tarif_cent'] = (int)round((int)($v['lohn_cent'] ?? 0) * $t['teiler'] * $stunden / (float)$t['wochenstunden']);
         } elseif ($o['modus'] === 'ohne') {
             $o['zulage_cent'] = 0;                                                       // ohne Gehalt: alle Beträge 0, Stunden bleiben
         } else {

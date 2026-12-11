@@ -10,7 +10,14 @@ use InvalidArgumentException;
  * vergangene Tage bekannt bleiben). Bei „krank“ wird nie ein Grund gespeichert.
  */
 final class Urlaub {
-    public const ARTEN = ['urlaub' => 'Urlaub', 'ausgleich' => 'Freizeitausgleich (FZA)', 'sonder' => 'Sonderurlaub', 'fortbildung' => 'Fortbildung', 'schule' => 'Berufsschule', 'krank' => 'Krank'];
+    public const ARTEN = ['urlaub' => 'Urlaub', 'ausgleich' => 'Freizeitausgleich (FZA)', 'sonder' => 'Sonderurlaub', 'fortbildung' => 'Fortbildung', 'schule' => 'Berufsschule', 'krank' => 'Krank',
+        'mutterschutz' => 'Mutterschutz / Beschäftigungsverbot', 'elternzeit' => 'Elternzeit'];
+    /** Vermerk zur Arbeitsunfähigkeitsbescheinigung bei „krank“ (nie eine Diagnose). */
+    public const AU = ['' => 'noch offen', 'eau' => 'elektronisch abgerufen (eAU)', 'papier' => 'liegt auf Papier vor', 'ohne' => 'nicht nötig'];
+    /** Ab so vielen Kalendertagen Krankheit ohne Vermerk erinnert Praxisherz an die Bescheinigung (§ 5 EFZG: länger als drei Kalendertage). */
+    public const AU_AB = 4;
+    /** Entgeltfortzahlung im Krankheitsfall: sechs Wochen (§ 3 EFZG). */
+    public const KRANK_LANG = 42;
     /** Arten, die Mitarbeiter selbst beantragen; alles andere trägt die Praxisleitung ein. */
     public const SELBST = ['urlaub', 'ausgleich', 'sonder', 'fortbildung'];
     /** Arten, die Urlaubstage kosten bzw. nur an Arbeitstagen zählen. */
@@ -454,11 +461,12 @@ final class Urlaub {
         $halb = (string)($d['halb'] ?? '');
         if (!isset(self::HALB[$halb])) $halb = '';
         if ($halb !== '' && ($von !== $bis || !in_array($art, ['urlaub', 'ausgleich'], true))) throw new InvalidArgumentException('Ein halber Tag geht nur für einen einzelnen Urlaubs- oder Ausgleichstag.');
-        $notiz = $art === 'krank' ? '' : Personal::zeile($d['notiz'] ?? '', 'Notiz', 200, true);   // bei „krank“ nie ein Grund
+        $notiz = in_array($art, ['krank', 'mutterschutz'], true) ? '' : Personal::zeile($d['notiz'] ?? '', 'Notiz', 200, true);   // bei „krank“ und Mutterschutz nie ein Grund
+        $au = $art === 'krank' && is_string($d['au'] ?? null) && isset(self::AU[$d['au']]) ? $d['au'] : '';
         $tage = self::tage($m, $von, $bis, $halb);
         if (in_array($art, ['urlaub', 'ausgleich'], true) && $tage <= 0) throw new InvalidArgumentException('In diesem Zeitraum liegt kein Arbeitstag. Bitte den Vertragsstand (Arbeitstage) und die Daten prüfen.');
         // Prüfungen und Eintragen zusammen (siehe gesperrt): zwei gleichzeitige Anfragen ergeben nie zwei Einträge für dieselben Tage.
-        $id = self::gesperrt(function () use ($m, $art, $von, $bis, $halb, $notiz, $wer, $leitung): int {
+        $id = self::gesperrt(function () use ($m, $art, $von, $bis, $halb, $notiz, $wer, $leitung, $au): int {
             foreach (self::liste((int)$m['id'], $von, $bis) as $a) {
                 // Krank im Urlaub: Die Krankheit wird über den Urlaub gelegt, die Urlaubstage dieser Tage sind dann nicht verbraucht.
                 if ($art === 'krank' && $a['art'] === 'urlaub') continue;
@@ -482,13 +490,47 @@ final class Urlaub {
                     }
                 }
             }
-            self::pdo()->prepare('INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, halb, status, notiz, login, name, zeit, e_login, e_name, e_zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            self::pdo()->prepare('INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, halb, status, notiz, login, name, zeit, e_login, e_name, e_zeit, au) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([(int)$m['id'], $art, $von, $bis, $halb, $leitung ? 'genehmigt' : 'beantragt', $notiz, (string)$wer['login'], (string)$wer['name'], time(),
-                    $leitung ? (string)$wer['login'] : '', $leitung ? (string)$wer['name'] : '', $leitung ? time() : 0]);
+                    $leitung ? (string)$wer['login'] : '', $leitung ? (string)$wer['name'] : '', $leitung ? time() : 0, $au]);
             return (int)self::pdo()->lastInsertId();
         });
-        if ($art !== 'krank') Personal::merken((int)$m['id'], $wer, self::ARTEN[$art] . ' ' . self::spanne($von, $bis) . ($leitung ? ' eingetragen' : ' beantragt'));
+        if (!in_array($art, ['krank', 'mutterschutz'], true)) Personal::merken((int)$m['id'], $wer, self::ARTEN[$art] . ' ' . self::spanne($von, $bis) . ($leitung ? ' eingetragen' : ' beantragt'));
         return $id;
+    }
+
+    /** Vermerk zur Bescheinigung an einem Krankheitseintrag setzen (nur Praxisleitung). */
+    public static function auSetzen(int $id, mixed $au): void {
+        $a = self::eintrag($id);
+        if (!$a || $a['art'] !== 'krank') throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+        if (!is_string($au) || !isset(self::AU[$au])) throw new InvalidArgumentException('Bitte den Vermerk wählen.');
+        self::pdo()->prepare('UPDATE abwesenheiten SET au = ? WHERE id = ?')->execute([$au, $id]);
+    }
+
+    /**
+     * Krankheit, die jemand ansehen sollte: Bescheinigung fehlt (ab dem vierten Kalendertag ohne Vermerk) und Krankheit von mehr als sechs Wochen
+     * am Stück (aufeinanderfolgende Einträge, höchstens drei Kalendertage Abstand, zählen zusammen). Ob es dieselbe Krankheit ist, weiß Praxisherz nicht.
+     * @return list<array{m:array,art:string,von:string,bis:string,tage:int,id:int}>
+     */
+    public static function krankHinweise(array $team, ?string $heute = null): array {
+        $heute ??= self::heute();
+        $ab = Zeiten::plus($heute, -200);
+        $out = [];
+        foreach ($team as $m) {
+            $l = array_values(array_filter(self::liste((int)$m['id'], $ab, $heute, ['genehmigt']), fn($a) => $a['art'] === 'krank'));
+            $kette = null;
+            foreach ($l as $a) {
+                $dauer = (int)round((strtotime(min((string)$a['bis'], $heute) . ' 12:00:00') - strtotime((string)$a['von'] . ' 12:00:00')) / 86400) + 1;
+                if ((string)$a['au'] === '' && $dauer >= self::AU_AB && $a['von'] >= Zeiten::plus($heute, -60)) $out[] = ['m' => $m, 'art' => 'au', 'von' => (string)$a['von'], 'bis' => (string)$a['bis'], 'tage' => $dauer, 'id' => (int)$a['id']];
+                if ($kette && $a['von'] <= Zeiten::plus($kette['bis'], 4)) $kette['bis'] = max($kette['bis'], (string)$a['bis']);
+                else $kette = ['von' => (string)$a['von'], 'bis' => (string)$a['bis'], 'id' => (int)$a['id']];
+            }
+            if ($kette && $kette['bis'] >= Zeiten::plus($heute, -14)) {
+                $tage = (int)round((strtotime(min($kette['bis'], $heute) . ' 12:00:00') - strtotime($kette['von'] . ' 12:00:00')) / 86400) + 1;
+                if ($tage > self::KRANK_LANG) $out[] = ['m' => $m, 'art' => 'lang', 'von' => $kette['von'], 'bis' => $kette['bis'], 'tage' => $tage, 'id' => $kette['id']];
+            }
+        }
+        return $out;
     }
 
     /** Genehmigen oder ablehnen (nur offene Anträge). Die Person sieht das Ergebnis als Hinweis, bis sie die Urlaubsseite öffnet. */
@@ -519,7 +561,7 @@ final class Urlaub {
         // Praxisurlaub bleibt als „zurueck“ gemerkt, sonst trüge ihn der nächste Abgleich mit den Öffnungszeiten wieder ein.
         if ((string)($a['praxis'] ?? '') !== '' && $a['status'] === 'genehmigt') self::pdo()->prepare('UPDATE abwesenheiten SET status = \'zurueck\', e_login = ?, e_name = ?, e_zeit = ?, gesehen = 1 WHERE id = ?')->execute([(string)$wer['login'], (string)$wer['name'], time(), $id]);
         else self::pdo()->prepare('DELETE FROM abwesenheiten WHERE id = ?')->execute([$id]);
-        if ($a['art'] !== 'krank') Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ' gestrichen');
+        if (!in_array($a['art'], ['krank', 'mutterschutz'], true)) Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ' gestrichen');
         return $a;
     }
 

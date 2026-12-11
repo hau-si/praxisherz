@@ -1,7 +1,13 @@
 [
-  {"version": "0.22.0-beta.269", "punkte": [
+  {"version": "0.22.0-beta.270", "punkte": [
       {"titel": "Einheitlicher bedienen", "text": "Reiter, Suchfelder, Meldungen und Rückfragen sehen in allen Modulen gleich aus: Unterseiten als Reiterzeile unter der Überschrift, Suchfelder mit „… suchen“, Fehlermeldungen rot und bleibend, Rückfragen nennen, was gelöscht wird. Zeiten in Listen heißen überall „heute 14:30“ oder „gestern 14:30“. Im QM steht „Neues Dokument“ jetzt oben im Handbuch; lange Erklärungen stecken hinter dem „?“-Knopf. Die Suche in der Seitenleiste findet auch Bestellliste, Urlaubsanträge, Dienstplan nach Arbeitsplätzen und die Bereiche des Terminzettels.", "link": "", "modul": ""},
       {"titel": "Sono: Löschen nur noch beim Befund", "text": "Die Untersuchung löschen Sie unten in der Befundkarte neben „PDF ansehen“ (roter Knopf mit Rückfrage). Oben in der Patientenkarte entfernen Sie wie in den anderen Modulen nur den Patienten aus der Ansicht; die Untersuchung bleibt.", "link": "/sono/", "modul": "sono"}
+    ]
+  },
+  {"version": "0.22.0-beta.269", "punkte": [
+      {"titel": "Monatsabschluss der Arbeitszeiten", "text": "Nach dem Monatsende bestätigt jede Person ihre Zeiten, danach schließen Sie den Monat ab (Personal → Team → Zeiten). Abgeschlossene Zeiten lassen sich nicht mehr ändern. Dazu gibt es einen Arbeitszeitnachweis zum Drucken und eine Tabelle fürs Lohnbüro.", "link": "/personal/team?ansicht=zeiten", "modul": "personal"},
+      {"titel": "Auffälligkeiten bei den Arbeitszeiten", "text": "Unter Team → Zeiten steht jetzt, was jemand ansehen sollte: zu lange Tage, fehlende oder zu späte Pausen, zu kurze Ruhezeit, fehlende Aufzeichnung bei Minijob, Sonntagsarbeit. Zeit außerhalb des Zeitmodells entfällt nicht mehr von selbst – Sie entscheiden über jede.", "link": "/personal/team?ansicht=zeiten#auffaellig", "modul": "personal"},
+      {"titel": "Stundenlohn, Pausenregel und Löschfrist", "text": "Im Vertragsstand können Sie statt eines Monatsgehalts einen Stundenlohn eintragen. In den Einstellungen der Zeiterfassung wählen Sie, ob eine fehlende Pause abgezogen oder nur gemeldet wird, und nach wie vielen Jahren Arbeitszeiten gelöscht werden.", "link": "/personal/einstellungen#zeit", "modul": "personal"}
     ]
   },
   {"version": "0.22.0-beta.268", "punkte": [

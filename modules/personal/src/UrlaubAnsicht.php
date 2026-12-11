@@ -8,7 +8,7 @@ final class UrlaubAnsicht {
     public const ANSICHTEN = ['plan' => ['Urlaubsplan', false], 'jahr' => ['Mein Jahr', false], 'konto' => ['Stundenkonto', false], 'antraege' => ['Anträge', true], 'team' => ['Übersicht', true]];
     /** Art → Klasse der Zelle im Plan */
     private const STRICHE = 5;   // höchstens so viele Striche je Tag im Jahr des Teams, der letzte steht dann für „und weitere“
-    private const KLASSE = ['urlaub' => 'u', 'ausgleich' => 'g', 'sonder' => 's', 'fortbildung' => 'f', 'schule' => 'f', 'krank' => 'k'];
+    private const KLASSE = ['urlaub' => 'u', 'ausgleich' => 'g', 'sonder' => 's', 'fortbildung' => 'f', 'schule' => 'f', 'krank' => 'k', 'mutterschutz' => 'x', 'elternzeit' => 'x'];
 
     private static function h(string $t): string { return pe_h($t); }
     private static function u(array $q): string { return Ansicht::u('/urlaub', $q); }
@@ -340,7 +340,7 @@ final class UrlaubAnsicht {
         $zurueck = self::u(array_filter(['ansicht' => in_array($get['ansicht'] ?? '', ['jahr', 'antraege'], true) ? $get['ansicht'] : '', 'monat' => is_string($get['monat'] ?? null) ? $get['monat'] : '']));
         $arten = $leitung ? Urlaub::ARTEN : array_intersect_key(Urlaub::ARTEN, array_flip(Urlaub::SELBST));
         $o = '<section class="card"><h2>' . ($leitung ? 'Abwesenheit eintragen oder beantragen' : 'Urlaub oder Freizeitausgleich beantragen') . '</h2>';
-        if ($leitung) $o .= '<p class="muted">Was Sie hier eintragen, gilt sofort als genehmigt. Bei „Krank“ wird kein Grund gespeichert; andere sehen im Plan nur „abwesend“.</p>';
+        if ($leitung) $o .= '<p class="muted">Was Sie hier eintragen, gilt sofort als genehmigt. Bei „Krank“ und „Mutterschutz / Beschäftigungsverbot“ wird kein Grund gespeichert; andere sehen im Plan nur „abwesend“.</p>';
         elseif ($ich) $o .= '<p class="muted">Frei in ' . substr($heute, 0, 4) . ': <strong>' . self::h(Personal::komma(Urlaub::konto($ich, (int)substr($heute, 0, 4))['frei'], 1)) . ' Tage</strong>. Die Praxisleitung entscheidet über den Antrag; Sie sehen das Ergebnis hier und auf der Startseite.</p>';
         $o .= Ansicht::form('urlaub-antrag', [], 'pe-form', $zurueck) . '<div class="pe-felder">';
         if ($leitung) {
@@ -351,7 +351,9 @@ final class UrlaubAnsicht {
         $o .= Ansicht::wahl('Art', 'art', $arten, 'urlaub') . Ansicht::feld('Erster Tag', 'von', $von, 'date', ' required data-pe-von' . ($leitung ? '' : ' min="' . $heute . '"'))
             . Ansicht::feld('Letzter Tag', 'bis', $datum($get['bis'] ?? '') ?: $von, 'date', ' data-pe-bis' . ($leitung ? '' : ' min="' . $heute . '"'))
             . Ansicht::wahl('Halber Tag ' . Ansicht::hilfe('Nur für einen einzelnen Tag: zählt als halber Urlaubstag.'), 'halb', Urlaub::HALB, '')
-            . Ansicht::feld('Notiz (freiwillig)', 'notiz', '', 'text', ' maxlength="200"') . '</div>' . self::zeitraum($heute, $leitung)
+            . Ansicht::feld('Notiz (freiwillig)', 'notiz', '', 'text', ' maxlength="200"')
+            . ($leitung ? Ansicht::wahl('Bei „Krank“: Bescheinigung ' . Ansicht::hilfe('Vermerk, ob die Arbeitsunfähigkeitsbescheinigung vorliegt (elektronisch bei der Krankenkasse abgerufen oder auf Papier). Es wird nie eine Diagnose gespeichert. Fehlt der Vermerk ab dem vierten Kalendertag, erinnert Praxisherz unter Team → Zeiten.'), 'au', Urlaub::AU, '') : '')
+            . '</div>' . self::zeitraum($heute, $leitung)
             . '<p class="actions"><button class="primary">' . ($leitung ? 'Eintragen' : 'Antrag stellen') . '</button> <a class="button secondary" href="' . self::h($zurueck) . '">Abbrechen</a></p></form></section>';
         return $o;
     }
@@ -446,16 +448,17 @@ final class UrlaubAnsicht {
         $o .= '</table></div><p class="muted pe-klein">Soll = Wochenstunden geteilt durch die Arbeitstage laut Vertrag. Feiertage, Urlaub, Krankheit, Fortbildung und Berufsschule senken das Soll; ein Freizeitausgleich (FZA) nicht. Der heutige Tag zählt ab morgen.</p></section>';
         $o .= '<section class="card"><h2>Buchungen</h2>';
         if ($v['buchungen']) {
-            $o .= '<div class="pe-breit"><table><tr><th>Datum</th><th class="pe-zahl">Stunden</th><th>Grund</th><th>von</th><th></th></tr>';
+            $o .= '<div class="pe-breit"><table><tr><th>Datum</th><th>Art</th><th class="pe-zahl">Stunden</th><th>Grund</th><th>von</th><th></th></tr>';
             foreach ($v['buchungen'] as $b) {
-                $o .= '<tr><td>' . Personal::d((string)$b['datum']) . '</td><td class="pe-zahl">' . Konto::text((int)$b['minuten']) . '</td><td>' . self::h((string)$b['grund']) . '</td><td>' . self::h((string)$b['name']) . '</td><td class="pe-zahl">'
+                $o .= '<tr><td>' . Personal::d((string)$b['datum']) . '</td><td>' . self::h(Konto::ARTEN[(string)($b['art'] ?? 'korrektur')][0] ?? 'Korrektur') . '</td><td class="pe-zahl">' . Konto::text((int)$b['minuten']) . '</td><td>' . self::h((string)$b['grund']) . '</td><td>' . self::h((string)$b['name']) . '</td><td class="pe-zahl">'
                     . (self::darf() ? Ansicht::form('konto-buchung-loeschen', ['id' => (int)$b['id']], 'inline', $hier) . Ansicht::muell('Buchung löschen', 'Buchung löschen?') . '</form>' : '') . '</td></tr>';
             }
             $o .= '</table></div>';
         } else $o .= '<p class="muted leerstand">Keine Buchungen. Startwert, Auszahlungen und Korrekturen trägt die Praxisleitung hier ein.</p>';
         if (self::darf()) {
             $o .= '<h3>Neue Buchung</h3>' . Ansicht::form('konto-buchen', ['ma' => $m['id']], 'pe-form', $hier) . '<div class="pe-felder">' . Ansicht::feld('Datum', 'datum', Urlaub::heute(), 'date', ' required')
-                . Ansicht::feld('Stunden (z. B. 12:30 oder −8)', 'stunden', '', 'text', ' required maxlength="8"') . Ansicht::feld('Grund (z. B. Startwert, Auszahlung)', 'grund', '', 'text', ' required maxlength="200"')
+                . Ansicht::wahl('Art ' . Ansicht::hilfe('Auszahlung und Verfall ziehen die Stunden immer ab, auch ohne Minuszeichen. Ausgezahlte Stunden stehen im Export fürs Lohnbüro. Startwert und Korrektur buchen mit dem eingegebenen Vorzeichen.'), 'art', array_map(fn($x) => $x[0], Konto::ARTEN), 'korrektur')
+                . Ansicht::feld('Stunden (z. B. 12:30 oder −8)', 'stunden', '', 'text', ' required maxlength="8"') . Ansicht::feld('Grund (z. B. laut Absprache vom …)', 'grund', '', 'text', ' required maxlength="200"')
                 . '</div><p class="actions"><button class="primary">Buchen</button></p></form>';
         }
         return $o . '</section>';

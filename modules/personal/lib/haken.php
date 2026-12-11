@@ -22,6 +22,8 @@ try {
     if ($haken === 'erinnern') {
         // Neue Fristen per E-Mail an die Praxisleitung (über den Nachrichten-Ausgang der Basis). Ohne Adressen oder ohne E-Mail der Basis bleibt
         // alles ungemeldet liegen und geht raus, sobald beides eingerichtet ist.
+        // Zuerst die Löschfrist der Arbeitszeiten (Einstellungen → Zeiterfassung); ohne eingetragene Frist geschieht nichts.
+        try { \KienzlePersonal\Abschluss::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung: ' . get_class($e)); }
         $an = Fristen::mailAdressen();
         if (!$an) exit(0);
         $k = pe_modul();
