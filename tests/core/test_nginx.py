@@ -73,6 +73,10 @@ class Vorlage(unittest.TestCase):
             self.assertIn(zeile, agent)
         self.assertNotIn('/anmelden', agent)
         self.assertNotIn('auth_request', agent)
+        # Programm gepackt (langsame Leitungen), nur Binärdaten – nie JSON mit Zugangsdaten, nie auf 443.
+        self.assertIn('gzip_types application/octet-stream;', agent)
+        self.assertNotIn('json', agent.split('gzip_types', 1)[1].split(';', 1)[0])
+        self.assertNotIn('gzip', teile[0])
         self.assertEqual(nginx.AGENT_PORT, 8444)
         wurzel = Path(__file__).resolve().parents[2]
         self.assertIn(f'public const AGENT_PORT = {nginx.AGENT_PORT};', (wurzel / 'core/php/Web.php').read_text())

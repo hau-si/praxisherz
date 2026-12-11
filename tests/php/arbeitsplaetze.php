@@ -74,7 +74,7 @@ function test_agent(): void {
     $r2 = json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0', 'stand' => $r['stand']], $auth)->body, true);
     check(!isset($r2['soll']) && $r2['stand'] === $r['stand'], 'Sollzustand nur bei Änderung');
     $prog = ap_req($b, 'GET', '/agent/programm/praxisherz-starter-windows-amd64.exe', [], $auth);
-    check($prog->status === 200 && $prog->body === 'MZ-Testprogramm', 'Programm laden');
+    check($prog->status === 200 && $prog->body === 'MZ-Testprogramm' && $prog->header('X-Praxisherz-Groesse') === '15', 'Programm laden (mit Größe für die Prozentanzeige)');
     check(ap_req($b, 'GET', '/agent/programm/kienzle-starter-windows-amd64.exe', [], $auth)->status === 404, 'früherer Programmname gibt es nicht mehr');
     // Ohne gebaute Programme (Server per git aktualisiert): leere Zuordnung als Objekt, sonst lesen Agents bis 2.7.1 keinen Sollzustand
     $dist = Web::$clientDist;

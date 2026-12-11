@@ -3821,7 +3821,9 @@ final class Web {
             return Response::json(['ok' => true]);
         }
         if ($r->method === 'GET' && preg_match('#^/agent/programm/(praxisherz-starter-[a-z0-9-]+(?:\.exe)?)$#D', $r->path, $m) && isset($this->agentProgramme()[$m[1]])) {
-            return new Response(200, (string)file_get_contents($this->clientDist() . '/' . $m[1]), [['Content-Type', 'application/octet-stream'], ['Cache-Control', 'no-store']]);
+            // X-Praxisherz-Groesse: für die Prozentanzeige des Agents (nginx schickt gepackt, ohne Content-Length der Datei).
+            $daten = (string)file_get_contents($this->clientDist() . '/' . $m[1]);
+            return new Response(200, $daten, [['Content-Type', 'application/octet-stream'], ['Cache-Control', 'no-store'], ['X-Praxisherz-Groesse', (string)strlen($daten)]]);
         }
         return Response::json(['error' => 'Unbekannt.'], 404);
     }
