@@ -1,5 +1,9 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.46
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Reiter Eingang | Sendeprotokoll als `nav.unter-reiter` der Basis (eigene `fx-reiter`-Stile entfallen); Zeiten in allen Listen (auch Sendeprotokoll und Telefonbuch) als „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“, mit Jahr, wenn es nicht das laufende ist; Meldungen `p.notice`/`p.error` wie die Basis; Suchfeld „Absender oder Faxtext suchen“. Nicht auf der VM.
+
 ## 0.1.0-beta.45
 
 - **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).

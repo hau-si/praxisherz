@@ -49,7 +49,7 @@ final class Ansicht {
         $mit = static fn(array $neu): string => self::u('/vorgaenge', array_filter($neu + $f + ['seite' => 1], static fn($w) => $w !== '' && $w !== 'alle' && $w !== 1 && $w !== '1'));
         $o = '<section class="card so-vorgaenge"><form method="get" action="' . sono_h(self::u('/vorgaenge')) . '" class="so-vg-filter" role="search">';
         $o .= '<div class="vg-reiter so-vg-zeit" aria-label="Zeitraum">';
-        foreach (Studien::ZEITEN as $w => $t) $o .= '<a class="vg-tab' . ($w === $f['zeit'] ? ' on' : '') . '" href="' . sono_h($mit(['zeit' => $w, 'seite' => 1])) . '">' . $t . '</a>';
+        foreach (Studien::ZEITEN as $w => $t) $o .= '<a class="vg-tab' . ($w === $f['zeit'] ? ' on' : '') . '" href="' . sono_h($mit(['zeit' => $w, 'seite' => 1])) . '"' . ($w === $f['zeit'] ? ' aria-current="page"' : '') . '>' . $t . '</a>';
         $o .= '</div>';
         $r = Studien::zeitraum($f['zeit'], $f['tag']);
         if ($r !== null) {
@@ -64,7 +64,7 @@ final class Ansicht {
         $o .= '</select><select name="art" aria-label="Untersuchung" data-so-sofort><option value="">Alle Untersuchungen</option>';
         foreach (Bausteine::ARTEN as $w => $t) $o .= '<option value="' . $w . '"' . ($w === $f['art'] ? ' selected' : '') . '>' . sono_h($t) . '</option>';
         $o .= '<option value="frei"' . ($f['art'] === 'frei' ? ' selected' : '') . '>Ohne Art (übernommen)</option>';
-        $o .= '</select><input type="search" name="q" value="' . sono_h($f['q']) . '" placeholder="Name, Patientennummer oder Geburtsdatum" aria-label="Suchen" maxlength="60"><button class="secondary mit-icon" type="submit">' . self::ico('suche') . 'Suchen</button></form>';
+        $o .= '</select><input type="search" name="q" value="' . sono_h($f['q']) . '" placeholder="Name, Nummer oder Geburtsdatum suchen" aria-label="Suchen" maxlength="60"><button class="secondary mit-icon" type="submit">' . self::ico('suche') . 'Suchen</button></form>';
         $n = (int)$erg['gesamt'];
         $o .= '<p class="muted">' . ($n === 1 ? '1 Untersuchung' : $n . ' Untersuchungen') . ($f['q'] !== '' ? ' zu „' . sono_h($f['q']) . '“' : '') . '</p>';
         if (!$erg['zeilen']) return $o . \KienzleModul::leer('bild', 'Keine Untersuchung für diese Auswahl.') . '</section>';
@@ -92,8 +92,11 @@ final class Ansicht {
         return ($ok !== '' ? ($oben ? '<div class="notice" role="status">' . sono_h($ok) . '</div>' : '<p class="notice" role="status">' . sono_h($ok) . '</p>') : '') . ($fehler !== '' ? '<p class="notice warn" role="alert">' . sono_h($fehler) . '</p>' : '');
     }
 
+    /** Zeitangabe wie in allen Modulen (KienzleModul::wann): „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, anderes Jahr „03.12.2025 14:30“. */
     public static function zeit(int $t, ?int $jetzt = null): string {
-        return date('Y-m-d', $t) === date('Y-m-d', $jetzt ?? time()) ? date('H:i', $t) . ' Uhr' : date('d.m.Y', $t);
+        $jetzt ??= time();
+        $tag = date('Y-m-d', $t);
+        return ($tag === date('Y-m-d', $jetzt) ? 'heute' : ($tag === date('Y-m-d', $jetzt - 86400) ? 'gestern' : date(date('Y', $t) === date('Y', $jetzt) ? 'd.m.' : 'd.m.Y', $t))) . ' ' . date('H:i', $t);
     }
 
     // ---- linke Spalte -------------------------------------------------------------------------------------------------------
@@ -165,7 +168,7 @@ final class Ansicht {
             $o .= ($vorwahl === -1 ? '' : '<label class="chip"><input type="radio" name="geraet" value="0"' . ($vorwahl === 0 ? ' checked' : '') . '>Alle Geräte</label>') . '</div>'
                 . ($vorwahl === -1 ? '<p class="hinweis">Bitte das Gerät wählen, an dem untersucht wird.</p>' : '') . '</fieldset>';
         } elseif ($geraete) $o .= '<input type="hidden" name="geraet" value="' . (int)$geraete[0]['id'] . '">';
-        else $o .= '<p class="notice warn">Es ist noch kein Sonogerät eingerichtet. Der Auftrag wird angelegt, erscheint aber auf keinem Gerät.</p>';
+        else $o .= '<p class="error" role="alert">Es ist noch kein Sonogerät eingerichtet. Der Auftrag wird angelegt, erscheint aber auf keinem Gerät.</p>';
         return $o . '<p><button class="primary mit-icon" type="submit">' . self::ico('senden') . 'Auf die Warteliste des Geräts</button></p></form></section>';
     }
 
@@ -231,10 +234,10 @@ final class Ansicht {
         if ($hindernis === '') {
             $o .= '<span class="so-teile"><label><input type="checkbox" name="teile[]" value="pdf" checked' . ((int)$s['dok_ok'] ? ' disabled' : '') . '> PDF in die Akte' . ((int)$s['dok_ok'] ? ' (schon übertragen)' : '') . '</label><label><input type="checkbox" name="teile[]" value="eintrag" checked> Sono-Eintrag, Diagnosen und Procedere in die Akte</label></span>';
         } else $o .= '<p class="hinweis so-hindernis">' . self::ico('info') . sono_h($hindernis) . '</p>';
-        $o .= '<span class="so-knoepfe"><a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener" id="so-pdf">' . self::ico('pdf') . 'PDF ansehen</a>';
+        $o .= '<span class="so-knoepfe">' . self::untersuchungKnoepfe($s, true) . '<a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener" id="so-pdf">' . self::ico('pdf') . 'PDF ansehen</a>';
         if ($hindernis === '') $o .= '<button class="primary mit-icon" type="submit" name="aktion" value="senden">' . self::ico('senden') . 'An T2med übertragen</button>';
         else $o .= '<button class="secondary mit-icon" type="submit" name="aktion" value="abschliessen" data-frage="Ohne Übertragung an T2med abschließen? Das PDF bleibt hier und im Netzwerkordner.">' . self::ico('haken') . 'Ohne T2med abschließen</button>';
-        return $o . '</span></form>' . ($s['fehler'] !== '' ? '<p class="notice warn">Letzter Versuch: ' . sono_h($s['fehler']) . '</p>' : '') . '</section>';
+        return $o . '</span></form>' . self::untersuchungFormulare($s) . ($s['fehler'] !== '' ? '<p class="error">Letzter Versuch: ' . sono_h($s['fehler']) . '</p>' : '') . '</section>';
     }
 
     /** Diagnosen des Befunds zum An- und Abwählen (wird nach jedem Speichern neu vom Server geholt). */
@@ -368,7 +371,7 @@ final class Ansicht {
                 . '<p class="hinweis">Legt eine neue Untersuchung mit Kopien der Bilder an. Den Befund schreiben Sie dort wie gewohnt und übertragen ihn bei Bedarf an T2med (dafür den Patienten aus T2med in Sono öffnen).</p></form></section>';
         }
         $o .= '<div class="so-lesen">' . self::befundText($text) . '</div><p class="hinweis">' . sono_h(($s['kontext'] !== '' ? 'An T2med übertragen' : 'Ohne T2med abgeschlossen') . ($s['uebertragen_von'] !== '' ? ' von ' . $s['uebertragen_von'] : '') . '.') . '</p>'
-            . '<div class="so-abschluss"><span class="so-knoepfe"><a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener">' . self::ico('pdf') . 'PDF ansehen</a>';
+            . '<div class="so-abschluss">' . self::untersuchungKnoepfe($s) . '<span class="so-knoepfe"><a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener">' . self::ico('pdf') . 'PDF ansehen</a>';
         if ($befundRecht) {
             $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" class="inline">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="oeffnen"><input type="hidden" name="id" value="' . (int)$s['id'] . '">'
                 . '<button class="secondary mit-icon" type="submit" data-frage="Befund wieder öffnen? In T2med bleibt das bisherige Dokument stehen; beim erneuten Übertragen kommt ein weiteres dazu.">' . self::ico('bearbeiten') . 'Wieder öffnen</button></form>';
@@ -376,17 +379,35 @@ final class Ansicht {
         return $o . '</span></div></section>';
     }
 
-    /** Knöpfe in der Patientenkarte einer Untersuchung. */
-    public static function knoepfe(array $s, array $geraete, bool $befundRecht): string {
+    /**
+     * Knopf in der Patientenkarte einer Untersuchung: nur „Patient entfernen“ (Wunsch des Nutzers 11.12.2026, wie in den anderen Modulen:
+     * der Patient verschwindet aus der Ansicht und aus dem Tab, die Untersuchung bleibt). Löschen und „Von der Warteliste nehmen“
+     * stehen unten in der Befundkarte neben „PDF ansehen“.
+     */
+    public static function knoepfe(array $s, array $geraete, bool $befundRecht, string $bereich = 'offen'): string {
+        return '<a class="button pk-knopf pk-weg pk-symbol" href="' . sono_h(self::u('/', ['bereich' => $bereich, 'liste' => 1])) . '" title="Patient entfernen (Untersuchung bleibt)" aria-label="Patient entfernen" data-so-weg>' . self::ico('loeschen') . '</a>';
+    }
+
+    /** Löschen (rot, mit Rückfrage) bzw. „Von der Warteliste nehmen“ als eigene Formulare neben „PDF ansehen“; $extern = Knopf steht in einem anderen Formular (form=). */
+    public static function untersuchungKnoepfe(array $s, bool $extern = false): string {
+        $form = static fn(string $aktion, string $inhalt): string => '<form method="post" action="' . sono_h(self::u('/')) . '" class="inline" id="so-' . $aktion . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . (int)$s['id'] . '">' . $inhalt . '</form>';
         $o = '';
-        $form = static fn(string $aktion, string $inhalt): string => '<form method="post" action="' . sono_h(self::u('/')) . '" class="inline">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . (int)$s['id'] . '">' . $inhalt . '</form>';
         if ($s['status'] === 'warteliste' && !empty(self::$r['auftrag'])) {
-            $o .= $form('abbrechen', '<button class="ib" type="submit" title="Von der Warteliste nehmen" aria-label="Von der Warteliste nehmen" data-frage="Auftrag von der Warteliste nehmen?">' . self::ico('schliessen') . '</button>');
-        }
-        if ($befundRecht && $s['status'] !== 'warteliste') {
-            $o .= $form('loeschen', '<button class="ib rot" type="submit" title="Untersuchung löschen" aria-label="Untersuchung löschen" data-loeschen="Untersuchung mit Bildern hier löschen?">' . self::ico('loeschen') . '</button>');
+            $knopf = '<button class="secondary mit-icon" type="submit"' . ($extern ? ' form="so-abbrechen"' : '') . ' data-frage="Auftrag von der Warteliste nehmen?">' . self::ico('schliessen') . 'Von der Warteliste nehmen</button>';
+            $o .= $extern ? $knopf : $form('abbrechen', $knopf);
+        } elseif ($s['status'] !== 'warteliste' && !empty(self::$r['befund'])) {
+            $knopf = '<button class="ib rot" type="submit"' . ($extern ? ' form="so-loeschen"' : '') . ' title="Untersuchung löschen" aria-label="Untersuchung löschen" data-loeschen="Untersuchung mit Bildern löschen?">' . self::ico('loeschen') . '</button>';
+            $o .= $extern ? $knopf : $form('loeschen', $knopf);
         }
         return $o;
+    }
+
+    /** Die leeren Formulare zu untersuchungKnoepfe(…, true) – außerhalb des Abschluss-Formulars. */
+    public static function untersuchungFormulare(array $s): string {
+        $form = static fn(string $aktion): string => '<form method="post" action="' . sono_h(self::u('/')) . '" class="inline" id="so-' . $aktion . '" hidden>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . (int)$s['id'] . '"></form>';
+        if ($s['status'] === 'warteliste' && !empty(self::$r['auftrag'])) return $form('abbrechen');
+        if ($s['status'] !== 'warteliste' && !empty(self::$r['befund'])) return $form('loeschen');
+        return '';
     }
 
     /** Großansicht (ein Bild oder zwei nebeneinander); gefüllt vom Skript. */

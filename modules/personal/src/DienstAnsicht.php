@@ -103,7 +103,7 @@ final class DienstAnsicht {
         $zu = self::u($q + ['woche' => $montag === Zeiten::montag(Zeiten::heute()) ? '' : $montag]);
         $o = '<div class="pe-dz" id="dp-zeit"><div class="pe-dz-kopf"><h3>Tagesansicht</h3><nav class="pe-dz-tage" aria-label="Tag">';
         foreach ($tage as $d) $o .= '<a href="' . self::h(self::u($q + ['woche' => $montag, 'zeit' => $d])) . '#dp-zeit"' . ($d === $tag ? ' class="on" aria-current="true"' : '') . '>' . self::tagText($d) . '</a>';
-        $o .= '</nav><span class="pe-fuell"></span><a class="button secondary" href="' . self::h($zu) . '">Schließen</a></div>'
+        $o .= '</nav><span class="pe-fuell"></span><a class="button secondary" href="' . self::h($zu) . '">Abbrechen</a></div>'
             . '<div class="pe-breit"><table class="pe-dz-t"><thead><tr><th class="n" scope="col">Name</th><th scope="col"><span class="sr-only">Uhrzeit</span>' . self::achse($r) . '</th></tr></thead><tbody>';
         $amTag = [];
         foreach ($team as $m) {
@@ -175,7 +175,7 @@ final class DienstAnsicht {
             }
         }
         $offen = count(Dienst::tauschListe($leitung ? ['offen', 'angenommen'] : ['offen']));
-        $o .= '<nav class="pe-unter" aria-label="Ansichten">';
+        $o .= '<nav class="unter-reiter" aria-label="Ansichten">';
         foreach (self::ANSICHTEN as $k => $text) {
             if ($k === 'plaetze' && !Dienst::plaetze()) continue;
             $o .= '<a href="' . self::h(self::u(['ansicht' => $k === 'plan' ? '' : $k, 'woche' => $k === 'tausch' || $montag === Zeiten::montag($heute) ? '' : $montag])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . '>' . $text
@@ -463,7 +463,7 @@ final class DienstAnsicht {
         }
         if (count($liste) < Dienst::MAX_JE_TAG) {
             $o .= Ansicht::form('dienst-speichern', ['ma' => $m['id'], 'id' => 0, 'datum' => $tag], 'pe-form pe-dp-form', $hier) . ($liste ? '<p class="muted">Weiterer Dienst an diesem Tag (z. B. nachmittags):</p>' : '') . $felder(null)
-                . '<div class="pe-zeile"><button class="button primary mit-icon" type="submit">' . Ansicht::ico('plus') . 'Eintragen</button><a class="button secondary" href="' . self::h($hier) . '">Schließen</a></div></form>';
+                . '<div class="pe-zeile"><button class="button primary mit-icon" type="submit">' . Ansicht::ico('plus') . 'Eintragen</button><a class="button secondary" href="' . self::h($hier) . '">Abbrechen</a></div></form>';
         }
         $o .= $schichten ? '<p class="muted">Wählen Sie eine Schicht, trägt Praxisherz deren Uhrzeit, Pausen und Arbeitsplätze in die Felder ein; Sie können sie danach für diesen Tag ändern.</p>'
             : '<p class="muted">Tipp: Unter Einstellungen → Dienstplan legen Sie Schichten an (z. B. „Früh 7:30–13:00“); dann genügt hier eine Auswahl.</p>';

@@ -520,7 +520,7 @@ main.modul { max-width: 1400px; }
 .pk-text span { font-size: 13px; color: var(--grau-9); }
 .pk-knoepfe { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; justify-content: flex-end; }
 .pk-knopf, a.button.pk-knopf { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 8px 13px; border-radius: 10px; font-size: 14px; }
-.pk-weg { background: var(--weiss); border: 1px solid var(--rot-4); color: var(--rot-10); }
+.pk-weg, a.button.pk-weg { background: var(--weiss); border: 1px solid var(--rot-4); color: var(--rot-10); }   /* auch als Link (Sono): sonst gewinnt a.button */
 .patient-karte [hidden] { display: none !important; }
 .patient-karte[hidden] { display: none; }
 .pk-marke svg.ico { width: 28px; height: 28px; }
@@ -795,8 +795,15 @@ ul.ueberblick .tag.err { background: var(--rot-3); color: var(--rot-10); }
 .vg-kopf strong, .vg-kopf h2 { margin: 0; font-size: 16px; }
 .vg-reiter { display: flex; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .vg-reiter .vg-tab { min-height: 0; padding: 6px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--grau-9); font-size: 13px; font-weight: 700; cursor: pointer; margin-bottom: -1px; text-decoration: none; }
-.vg-reiter .vg-tab.on { color: var(--teal); border-bottom-color: var(--teal); }
+.vg-reiter .vg-tab.on, .vg-reiter .vg-tab[aria-current] { color: var(--teal); border-bottom-color: var(--teal); }
 .vg-reiter .vg-tab .n { font-weight: 600; margin-left: 4px; }
+/* Reiterzeile unter dem Seitenkopf (Unterseiten eines Knopfes, Zeiträume): Pillen, aktiv = aria-current="page"; in allen Modulen gleich.
+   Reiter innerhalb einer Karte (Akte, Fassung, Filter) nehmen .vg-reiter mit .vg-tab (Unterstrich). */
+nav.unter-reiter { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }
+nav.unter-reiter a, nav.unter-reiter button { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; color: inherit; background: var(--weiss); font: inherit; font-size: 14px; cursor: pointer; }
+nav.unter-reiter a svg, nav.unter-reiter button svg { width: 16px; height: 16px; }
+nav.unter-reiter a[aria-current], nav.unter-reiter button[aria-current] { background: var(--soft); font-weight: 700; }
+nav.unter-reiter .n { font-weight: 600; margin-left: 2px; }
 .vg-spalte input[type="search"] { width: 100%; margin: 0; padding: 8px 10px; box-sizing: border-box; }
 .vg-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .vg-chips .vg-chip { min-height: 0; padding: 3px 10px; border-radius: 999px; border: 0; background: var(--soft); color: var(--gruen-9); font-size: 12px; font-weight: 700; cursor: pointer; }

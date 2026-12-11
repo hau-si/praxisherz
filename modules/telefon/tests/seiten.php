@@ -295,7 +295,7 @@ check(str_contains($o, 'Steuerung startet') && str_contains($o, 'name="aktion" v
 check(str_contains(aufruf($dir, '/telefon/rufgruppen', '', 'admin'), 'Standards speichern'), 'Standards für Admins');
 check(str_contains(aufruf($dir, '/telefon/', 'rufgruppen'), '/telefon/rufgruppen"><svg'), 'Knopf Rufgruppen');
 $o = aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'rufgruppe-schalten', 'kienzle-csrf' => $csrf, 'gruppe' => 'normal', 'nummer' => '202', 'an' => '0', 'revision' => 'r1:x:1']);
-check(str_contains($o, 'class="fehler"'), 'Schalten ohne Anlage meldet Fehler');
+check(str_contains($o, 'class="error"'), 'Schalten ohne Anlage meldet Fehler');
 check(str_contains(aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'rufgruppen-speichern', 'kienzle-csrf' => $csrf]), 'nur Admins'), 'Standards nur Admin');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'sprachmenue-speichern', 'kienzle-csrf' => $csrf, 'aktiv' => '1', 'tts' => 'piper']);
 check(str_contains((string)file_get_contents("$dir/daten/asterisk/etc/manager_kienzlefon_control.conf"), 'ausgeschaltet') && !is_file("$dir/daten/kienzlefon/control-ami.json"), 'Rufgruppen wieder aus');
@@ -359,7 +359,7 @@ $tel = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true)['n
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,waehlen', 'benutzer', ['aktion' => 'mein-telefon', 'kienzle-csrf' => $csrf, 'nummer' => $tel]);
 check(str_contains($o, 'Beim Wählen klingelt zuerst dieses Telefon') && str_contains($o, 'value="' . $tel . '" selected'), 'Mein Telefon gespeichert');
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,waehlen', 'benutzer', ['aktion' => 'anrufen', 'kienzle-csrf' => $csrf, 'nummer' => '0301234567']);
-check(str_contains($o, 'class="fehler"'), 'Wählen ohne Anlage meldet Fehler');
+check(str_contains($o, 'class="error"'), 'Wählen ohne Anlage meldet Fehler');
 check(str_contains(aufruf($dir, '/telefon/anrufe', 'anrufe', 'benutzer', ['aktion' => 'anrufen', 'kienzle-csrf' => $csrf, 'nummer' => '0301234567']), 'fehlt das Recht'), 'Wählen nur mit Recht');
 // T2med-Telefonverzeichnis, Statistik
 $o = aufruf($dir, '/telefon/patienten/suche?q=muster', 'patienten');

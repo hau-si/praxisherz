@@ -83,8 +83,7 @@ progress.progress{display:block;width:100%;height:8px;margin:6px 0 10px}
 details.how li{margin:6px 0;overflow-wrap:anywhere}
 
 /* Meldung an der Stelle (statt Browser-Fenster), mit „Details“ für technische Angaben */
-.ks-meldung{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:12px;border:1px solid #f3c9c3;background:#fbeeea;color:#7f1d1d}
-.ks-meldung.ok{border-color:#bfe0d2;background:#e5f3ed;color:#16503f}
+.ks-meldung{display:flex;align-items:flex-start;gap:10px;margin:0 0 12px}
 .ks-meldung .ks-m-text{flex:1}
 .ks-meldung details{font-size:13px}
 .ks-meldung summary{cursor:pointer;text-decoration:underline}

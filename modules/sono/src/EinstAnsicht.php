@@ -44,7 +44,7 @@ final class EinstAnsicht {
             . '<label>Umlaute in Patientennamen<select name="zeichensatz">';
         foreach (Geraete::ZEICHENSAETZE as $id => $t) $o .= '<option value="' . $id . '"' . (($g['zeichensatz'] ?? 'latin1') === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
         $o .= '</select></label></div>' . ($g ? '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($g['aktiv'] ? ' checked' : '') . '> Gerät ist in Betrieb</label>' : '')
-            . '<p><button class="primary" type="submit">' . ($g ? 'Speichern' : 'Hinzufügen') . '</button> <a class="button secondary" href="' . self::h(Ansicht::u('/einstellungen')) . '#geraete">Schließen</a></p></form>';
+            . '<p><button class="primary" type="submit">' . ($g ? 'Speichern' : 'Hinzufügen') . '</button> <a class="button secondary" href="' . self::h(Ansicht::u('/einstellungen')) . '#geraete">Abbrechen</a></p></form>';
         if ($g) {
             // Arbeitsplatz
             $hier = $platz !== null && in_array($platz['id'], array_column($g['plaetze'], 'id'), true);
@@ -241,7 +241,7 @@ final class EinstAnsicht {
         $o .= '</div></fieldset></div></div></div><p class="so-ed-fuss"><button class="primary" type="submit">Speichern</button> <span class="hinweis so-ed-ohne">Einen Abschnitt entfernen: seinen Namen leeren.</span><span class="hinweis" data-so-ungespeichert hidden>Noch nicht gespeichert.</span></p></form>';
         if ($v['eigen']) {
             $o .= '<form method="post" action="' . self::h(Ansicht::u('/bausteine', ['art' => $art])) . '" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="bausteine-zurueck"><input type="hidden" name="art" value="' . $art . '">'
-                . '<button class="secondary" type="submit" data-loeschen="Eigene Fassung verwerfen und die mitgelieferte nehmen?">Zurück zur mitgelieferten Fassung</button></form>';
+                . '<button class="secondary" type="submit" data-frage="Eigene Fassung verwerfen und die mitgelieferte nehmen?">Zurück zur mitgelieferten Fassung</button></form>';
         }
         return $o . '</section>';
     }
