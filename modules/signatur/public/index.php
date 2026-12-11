@@ -67,6 +67,7 @@ try {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$darfVorgang || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
         $z = Start::einloesen((string)($_POST['code'] ?? ''));
         if (!$z) { http_response_code(410); echo '{"error":"Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen."}'; exit; }
+        if (isset($z['fehler'])) { http_response_code(502); echo json_encode(['error' => $z['fehler']], JSON_UNESCAPED_UNICODE); exit; }
         echo json_encode($z, JSON_UNESCAPED_UNICODE);
         exit;
     }

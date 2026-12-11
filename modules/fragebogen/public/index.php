@@ -130,6 +130,7 @@ try {
         if ($methode !== 'POST' || !($r['start'] || $r['scores']) || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
         $p = Start::einloesen((string)($_POST['code'] ?? ''));
         if (!$p) $json(['error' => 'Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen.'], 410);
+        if (isset($p['fehler'])) $json(['error' => $p['fehler']], 502);
         $json(['patient' => $p]);
     }
     if (preg_match('#^/(pdf|druck)/([A-Za-z0-9_-]{22})$#D', $rel, $m)) {

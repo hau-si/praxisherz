@@ -10,6 +10,38 @@ namespace KienzleSignatur;
 final class Start {
     public const GUELTIG = 300;
 
+    /** So lange wartet das Einlösen höchstens auf den Patienten aus T2med (der Abruf läuft nach der Antwort an den Starter). */
+    public const LADEN_SEKUNDEN = 25;
+
+    /**
+     * Schneller Start: Antwort an den Starter sofort, den Patienten lädt derselbe PHP-Prozess danach (fastcgi_finish_request), während der
+     * Browser schon öffnet. Außerhalb von PHP-FPM (Tests, Kommandozeile) wird gleich geladen.
+     */
+    private static function nachDerAntwort(\Closure $laden): void {
+        if (PHP_SAPI !== 'fpm-fcgi' || !function_exists('fastcgi_finish_request')) { $laden(); return; }
+        register_shutdown_function(static function () use ($laden): void { fastcgi_finish_request(); $laden(); });
+    }
+
+    /** Fehler beim Laden am Startcode vermerken (Text ohne Token; erscheint beim Einlösen im Browser). */
+    private static function ladefehler(string $hash, \Throwable $e): void {
+        $text = $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Der Patient ließ sich nicht aus T2med laden. Bitte erneut aus T2med öffnen.';
+        if (!($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException)) error_log('starter: ' . get_class($e));
+        Speicher::pdo()->prepare('UPDATE starts SET laedt = 0, fehler = ? WHERE hash = ?')->execute([mb_substr($text, 0, 1000), $hash]);
+    }
+
+    /** Wartet (ohne Sperre), bis der Patient zum Startcode geladen ist; höchstens LADEN_SEKUNDEN. */
+    private static function warten(string $hash, int $jetzt): void {
+        $frist = microtime(true) + self::LADEN_SEKUNDEN;
+        $s = Speicher::pdo()->prepare('SELECT laedt FROM starts WHERE hash = ? AND bis >= ?');
+        while (microtime(true) < $frist) {
+            $s->execute([$hash, $jetzt]);
+            $laedt = $s->fetchColumn();
+            $s->closeCursor();
+            if ($laedt === false || (int)$laedt === 0) return;
+            usleep(100000);
+        }
+    }
+
     /** @param array<string,mixed> $eingabe context_id, fhir_base_url, oauth_token (JSON des Starters) */
     public static function anlegen(array $eingabe, Fhir $fhir, string $host, ?int $jetzt = null): array {
         $jetzt ??= time();
@@ -20,17 +52,25 @@ final class Start {
         if ($token === '' || strlen($token) > 16000) throw new \InvalidArgumentException('T2med hat kein Zugriffstoken übergeben.');
         if (!$fhir->erlaubt($url)) throw new \InvalidArgumentException('Die von T2med übergebene FHIR-Adresse ist in Praxisherz nicht freigegeben (Einrichtung → T2med).');
         if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
-        $patient = $fhir->patient($kontext, $token);
         $code = bin2hex(random_bytes(32));
+        $hash = hash('sha256', $code);
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
-        $pdo->prepare('INSERT INTO starts (hash, patient, geburtsdatum, kontext, bis, telefon, email, adresse, vorname, nachname, geschlecht, pid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([hash('sha256', $code), $patient['name'], $patient['geburtsdatum'], $kontext, $jetzt + self::GUELTIG, (string)($patient['telefon'] ?? ''), (string)($patient['email'] ?? ''), (string)($patient['adresse'] ?? ''),
-                (string)($patient['vorname'] ?? ''), (string)($patient['nachname'] ?? ''), (string)($patient['geschlecht'] ?? 'unknown'), (string)($patient['id'] ?? '')]);
-        // Für „In T2med übernehmen“: das Token bleibt verschlüsselt auf dem Server, so lange der Kontext gilt (4 Stunden wie bei T2med).
-        Speicher::tokenMerken($kontext, $token, $jetzt + 4 * 3600, $patient);
-        // Das Fragment wird weder an nginx übertragen noch protokolliert. &m: Modul für die Weiterleitung der Basis.
-        return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=signatur'];
+        $pdo->prepare("INSERT INTO starts (hash, patient, geburtsdatum, kontext, bis, laedt) VALUES (?, '', '', ?, ?, 1)")->execute([$hash, $kontext, $jetzt + self::GUELTIG + self::LADEN_SEKUNDEN]);
+        self::nachDerAntwort(static function () use ($fhir, $kontext, $token, $hash, $jetzt): void {
+            try {
+                $patient = $fhir->patient($kontext, $token);
+                Speicher::pdo()->prepare('UPDATE starts SET patient = ?, geburtsdatum = ?, telefon = ?, email = ?, adresse = ?, vorname = ?, nachname = ?, geschlecht = ?, pid = ?, laedt = 0 WHERE hash = ?')
+                    ->execute([$patient['name'], $patient['geburtsdatum'], (string)($patient['telefon'] ?? ''), (string)($patient['email'] ?? ''), (string)($patient['adresse'] ?? ''),
+                        (string)($patient['vorname'] ?? ''), (string)($patient['nachname'] ?? ''), (string)($patient['geschlecht'] ?? 'unknown'), (string)($patient['id'] ?? ''), $hash]);
+                // Für „In T2med übernehmen“: das Token bleibt verschlüsselt auf dem Server, so lange der Kontext gilt (4 Stunden wie bei T2med).
+                Speicher::tokenMerken($kontext, $token, $jetzt + 4 * 3600, $patient);
+            } catch (\Throwable $e) {
+                self::ladefehler($hash, $e);
+            }
+        });
+        // Direkt ins Modul (spart die Startseite der Basis); „&m=signatur“ braucht die Anmeldeseite der Basis, falls erst angemeldet werden muss.
+        return ['url' => 'https://' . $host . sg_basis() . '/#launch=' . $code . '&m=signatur'];
     }
 
     /** Einmal einlösen (löscht den Code); null, wenn unbekannt, abgelaufen oder schon benutzt. */
@@ -39,10 +79,15 @@ final class Start {
         $jetzt ??= time();
         $pdo = Speicher::pdo();
         $h = hash('sha256', $code);
-        $st = $pdo->prepare('SELECT patient, geburtsdatum, kontext, telefon, email, adresse, vorname, nachname, geschlecht, pid AS patient_id FROM starts WHERE hash = ? AND bis >= ?');
+        self::warten($h, $jetzt);
+        $st = $pdo->prepare('SELECT patient, geburtsdatum, kontext, telefon, email, adresse, vorname, nachname, geschlecht, pid AS patient_id, laedt, fehler FROM starts WHERE hash = ? AND bis >= ?');
         $st->execute([$h, $jetzt]);
         $z = $st->fetch(\PDO::FETCH_ASSOC);
         $pdo->prepare('DELETE FROM starts WHERE hash = ?')->execute([$h]);
-        return $z ?: null;
+        if ($z && (int)$z['laedt'] === 1) return ['fehler' => 'T2med hat den Patienten nicht rechtzeitig geliefert (über ' . self::LADEN_SEKUNDEN . ' Sekunden). Bitte erneut aus T2med öffnen.'];
+        if ($z && (string)$z['fehler'] !== '') return ['fehler' => (string)$z['fehler']];
+        if (!$z) return null;
+        unset($z['laedt'], $z['fehler']);
+        return $z;
     }
 }
