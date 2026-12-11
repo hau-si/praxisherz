@@ -1,5 +1,10 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.32
+
+- **Löschen nur noch in der Befundkarte (Wunsch des Nutzers 11.12.2026):** Der rote Löschknopf mit Rückfrage steht unten in der Befundkarte neben „PDF ansehen“ (offene wie fertige Befunde; „Von der Warteliste nehmen“ ebenso dort). In der Patientenkarte oben gibt es wie in den anderen Modulen nur noch „Patient entfernen“: Der Patient verschwindet aus der Ansicht und aus dem Tab, die Untersuchung bleibt.
+- **Leerraum zwischen Patientenkarte und Befund behoben:** Bei einer langen Liste links (viele fertige Befunde) rutschten Befund und Bilder weit nach unten. Der Arbeitsbereich rechts neben der Liste hat jetzt ein eigenes Raster (`div.so-arbeit`), die Liste dehnt nichts mehr. Nur in der Vorschau geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.31
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeiten in der Liste „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“ wie in allen Modulen (vorher „14:30 Uhr“ und Datum); Zeitraum-Reiter der Vorgänge mit `aria-current`; Warnungen (kein Gerät, fehlgeschlagene Übertragung) als `p.error`; „Abbrechen“ statt „Schließen“ im Geräteformular; Rückfrage „Zurück zur mitgelieferten Fassung“ als `data-frage`; Suchfeld „Name, Nummer oder Geburtsdatum suchen“. Nicht am Gerät, nicht auf der VM.

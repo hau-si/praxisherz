@@ -1,14 +1,12 @@
 /* Modul Sono. Farben, Schriftgrößen und Radien nur aus den festen Stufen der Basis (docs/MODUL-GESTALTUNG.md). */
-.so-gitter { display: grid; grid-template-columns: 330px minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
-.so-gitter.ohne-rechts { grid-template-columns: 330px minmax(0, 1fr); }
+.so-gitter { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; align-items: start; }
 .so-mitte > * + *, .so-rechts > * + * { margin-top: 14px; }
-/* Patientenkarte oben über Befund und Vorschau: die Liste links reicht über beide Zeilen */
-.so-gitter.mit-oben { grid-template-rows: auto 1fr; }   /* sonst verteilt die lange Liste links ihre Höhe auch auf die Zeile der Karte */
-.so-gitter.mit-oben #so-spalte { grid-column: 1; grid-row: 1 / span 2; }
-.so-gitter.mit-oben .so-oben { grid-column: 2 / -1; grid-row: 1; }
-.so-gitter.mit-oben .so-oben .patient-karte { margin: 0; }
-.so-gitter.mit-oben .so-mitte { grid-column: 2; grid-row: 2; }
-.so-gitter.mit-oben .so-rechts { grid-column: 3; grid-row: 2; }
+/* Arbeitsbereich: Patientenkarte oben über Befund (Mitte) und Vorschau/Bilder (rechts); eigenes Raster, damit die lange Liste links
+   die Zeilen nicht dehnt (vorher ein Raster für alles: die Karte bekam je nach Browser die halbe Höhe der Liste als Leerraum) */
+.so-arbeit { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; min-width: 0; }
+.so-arbeit.ohne-rechts { grid-template-columns: minmax(0, 1fr); }
+.so-oben { grid-column: 1 / -1; }
+.so-oben .patient-karte { margin: 0; }
 .so-zurueck { display: none; margin: 0 0 10px; }
 .so-neu { margin: 0 0 10px; }
 .so-neu .button { width: 100%; justify-content: center; }
@@ -149,17 +147,11 @@ details.how li { margin: 6px 0; }
 
 @media (max-width: 1250px) {
   .so-gitter { grid-template-columns: 300px minmax(0, 1fr); }
-  .so-rechts { grid-column: 2; }
-  .so-gitter.mit-oben { grid-template-rows: auto auto 1fr; }
-  .so-gitter.mit-oben #so-spalte { grid-row: 1 / span 3; }
-  .so-gitter.mit-oben .so-rechts { grid-column: 2; grid-row: 3; }
+  .so-arbeit { grid-template-columns: minmax(0, 1fr); }
   .so-raster { grid-template-columns: repeat(4, 1fr); }
 }
 @media (max-width: 760px) {
-  .so-gitter, .so-gitter.ohne-rechts { grid-template-columns: minmax(0, 1fr); }
-  .so-gitter.mit-oben { grid-template-rows: none; }
-  .so-rechts { grid-column: 1; }
-  .so-gitter.mit-oben #so-spalte, .so-gitter.mit-oben .so-oben, .so-gitter.mit-oben .so-mitte, .so-gitter.mit-oben .so-rechts { grid-column: 1; grid-row: auto; }
+  .so-gitter { grid-template-columns: minmax(0, 1fr); }
   .so-gitter.so-auf #so-spalte { display: none; }
   .so-gitter.so-auf .so-zurueck { display: block; }
   .organ { grid-template-columns: minmax(0, 1fr); gap: 4px; }
