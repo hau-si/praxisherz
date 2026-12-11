@@ -268,7 +268,25 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
-        echo json_encode(['hinweise' => $darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // Warteschlange: Nach der Anmeldung meldet sich ein Telefon wieder an, das das Abmelden am PC abgemeldet hat; „abmelden“ sagt der Basis,
+        // wohin sie beim Abmelden melden soll (nur mit Recht, eingeschalteter Einstellung und eigenem Telefon).
+        $zusatz = [];
+        if ($darfSchlange && Anrufe::abmeldenAn()) {
+            $cfg = Anlage::laden();
+            Anrufe::nachAnmeldung($k, $cfg);
+            if ($k->csrf() !== '' && Anrufe::meinTelefon($k, $cfg) !== '') $zusatz['abmelden'] = ['ziel' => tf_basis() . '/warteschlange-ab', 'marke' => Anrufe::abmeldenMarke($k->csrf())];
+        }
+        echo json_encode($zusatz + ['hinweise' => $darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+    if ($rel === '/warteschlange-ab') {
+        // Aufruf der Basis beim Abmelden am PC: eigenes Telefon von der Warteschlange abmelden (Marke der Sitzung, keine Eingaben).
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') { http_response_code(405); echo '{"error":"Nur POST."}'; exit; }
+        if (!$darfSchlange || $k->csrf() === '' || !hash_equals(Anrufe::abmeldenMarke($k->csrf()), (string)($_SERVER['HTTP_X_PRAXISHERZ_ABMELDEN'] ?? ''))) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
+        try { $nr = Anrufe::beimAbmelden($k, Anlage::laden()); } catch (RuntimeException) { $nr = ''; }
+        echo json_encode(['ok' => true, 'telefon' => $nr]);
         exit;
     }
     if ($rel === '/leiste') {
@@ -335,12 +353,12 @@ try {
                 $aktion === 'antworttexte-speichern' => $darfVorgaenge && $rel === '/antworttexte',
                 in_array($aktion, ['buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'], true) => $darfBuch && $rel === '/telefonbuch',
                 in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
-                $aktion === 'ki-speichern' => $admin && $rel === '/einstellungen',
+                $aktion === 'ki-speichern', $aktion === 'ws-abmelden' => $admin && $rel === '/einstellungen',
                 default => $darfNebenstellen,
             };
             if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht.');
             $neu = match ($aktion) {
-                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
+                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'ws-abmelden', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
@@ -392,6 +410,9 @@ try {
                 $meldung = 'Antworttexte gespeichert.';
             } elseif ($aktion === 'anrufen') {
                 $meldung = Anrufe::waehlen($k, $cfg, (string)($_POST['nummer'] ?? ''));
+            } elseif ($aktion === 'ws-abmelden') {
+                Anrufe::abmeldenSetzen(($_POST['abmelden'] ?? '') === '1');
+                $meldung = 'Gespeichert.';
             } elseif ($aktion === 'warteschlange') {
                 $meldung = Anrufe::warteschlange($k, $cfg, ($_POST['an'] ?? '') === '1');
             } elseif ($aktion === 'mein-telefon') {

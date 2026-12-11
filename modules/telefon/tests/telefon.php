@@ -294,6 +294,19 @@ check(str_contains(Anrufe::warteschlange($k, $cfgA, true), 'angemeldet') && $ges
 Anrufe::$ami = fn() => [['response' => 'Error', 'message' => 'Interface not found']];
 $abgelehnt = ''; try { Anrufe::warteschlange($k, $cfgA, false); } catch (RuntimeException $e) { $abgelehnt = $e->getMessage(); }
 check(str_contains($abgelehnt, 'gehört nicht zur Warteschlange'), 'Telefon nicht in der Warteschlange');
+// Beim Abmelden am PC: nur mit eingeschalteter Einstellung; die nächste Anmeldung an dem Telefon meldet es wieder an
+$gesendet = [];
+Anrufe::$ami = function (string $name, array $felder) use (&$gesendet) { $gesendet[] = [$name, $felder]; return [['response' => 'Success']]; };
+check(!Anrufe::abmeldenAn() && Anrufe::beimAbmelden($k, $cfgA) === '' && $gesendet === [], 'Abmelden am PC: ohne Einstellung nichts');
+Anrufe::abmeldenSetzen(true);
+check(Anrufe::abmeldenAn() && Anrufe::beimAbmelden($k, $cfgA) === '203' && $gesendet[0] === ['QueuePause', ['Interface' => 'PJSIP/203', 'Paused' => 'true', 'Reason' => 'Praxisherz']], 'Abmelden am PC meldet das Telefon ab');
+check(Anrufe::nachAnmeldung($k, $cfgA) === '203' && $gesendet[1][1]['Paused'] === 'false' && Anrufe::nachAnmeldung($k, $cfgA) === '', 'Nächste Anmeldung meldet es einmal wieder an');
+Anrufe::beimAbmelden($k, $cfgA);
+Anrufe::warteschlange($k, $cfgA, false);
+check(Anrufe::nachAnmeldung($k, $cfgA) === '', 'Von Hand abgemeldet bleibt abgemeldet');
+check(strlen(Anrufe::abmeldenMarke('abc')) === 64 && Anrufe::abmeldenMarke('abc') !== Anrufe::abmeldenMarke('abd'), 'Marke je Sitzung');
+Anrufe::abmeldenSetzen(false);
+check(!Anrufe::abmeldenAn(), 'Einstellung wieder aus');
 $html = Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null, null, '', 'ab');
 check(str_contains($html, 'name="aktion" value="warteschlange"') && str_contains($html, 'Warteschlange: abgemeldet') && str_contains($html, 'name="an" value="1"') && str_contains($html, '>Anmelden</button>'), 'Knopf Warteschlange an/ab');
 check(!str_contains(Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null), 'value="warteschlange"'), 'Ohne Recht oder Mitgliedschaft kein Knopf');
