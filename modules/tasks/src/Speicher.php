@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 9;
+    public const VERSION = 10;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -182,6 +182,20 @@ final class Speicher {
                 if ($tag < $von->modify('-' . ($n - 1) . ' days')->format('Y-m-d') || $tag > $von->modify('+' . ($n - 1) . ' days')->format('Y-m-d')) continue;
                 $um->execute(['T' . $von->format('Y-m-d'), (int)$e['aufgabe'], (string)$e['periode']]);
             }
+        }
+        if ($v < 10) {
+            // Abläufe (Wunsch des Nutzers 11.12.2026): Schritte nacheinander, je Durchgang einmal; Werte je Durchgang und Schritt.
+            // faellig: '' | tage:N | datum:MM-TT:J; quellen: Kennungen früherer Zahl-Schritte; vorschlaege: „0;+5 %;+10 %“.
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ablaeufe (id INTEGER PRIMARY KEY AUTOINCREMENT, titel TEXT NOT NULL, hinweis TEXT NOT NULL DEFAULT \'\', art TEXT NOT NULL, ziel INTEGER NOT NULL DEFAULT 0,
+                intervall TEXT NOT NULL, start TEXT NOT NULL, aktiv INTEGER NOT NULL DEFAULT 1, muster TEXT NOT NULL DEFAULT \'\', pos INTEGER NOT NULL DEFAULT 0, erstellt INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ablauf_schritte (id INTEGER PRIMARY KEY AUTOINCREMENT, ablauf INTEGER NOT NULL REFERENCES ablaeufe(id) ON DELETE CASCADE, pos INTEGER NOT NULL DEFAULT 0,
+                titel TEXT NOT NULL, hinweis TEXT NOT NULL DEFAULT \'\', art TEXT NOT NULL, einheit TEXT NOT NULL DEFAULT \'\', quellen TEXT NOT NULL DEFAULT \'\', zusammen INTEGER NOT NULL DEFAULT 0,
+                vorschlaege TEXT NOT NULL DEFAULT \'\', runden INTEGER NOT NULL DEFAULT 0, link TEXT NOT NULL DEFAULT \'\', faellig TEXT NOT NULL DEFAULT \'\')');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ablauf_laeufe (id INTEGER PRIMARY KEY AUTOINCREMENT, ablauf INTEGER NOT NULL REFERENCES ablaeufe(id) ON DELETE CASCADE, schluessel TEXT NOT NULL,
+                begonnen INTEGER NOT NULL, fertig INTEGER NOT NULL DEFAULT 0, UNIQUE (ablauf, schluessel))');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS ablauf_werte (lauf INTEGER NOT NULL REFERENCES ablauf_laeufe(id) ON DELETE CASCADE, schritt INTEGER NOT NULL REFERENCES ablauf_schritte(id) ON DELETE CASCADE,
+                wert REAL, text TEXT NOT NULL DEFAULT \'\', daten TEXT NOT NULL DEFAULT \'\', login TEXT NOT NULL, name TEXT NOT NULL, kuerzel TEXT NOT NULL, zeit INTEGER NOT NULL,
+                geaendert INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (lauf, schritt))');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

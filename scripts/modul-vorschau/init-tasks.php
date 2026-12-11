@@ -112,3 +112,21 @@ $g::wartung($ekg, $tag(-180), 'STK ohne Befund', $ben, time() - 180 * 86400);
 $g::speichern(0, ['name' => 'Kühlschrank Impfstoffe', 'standort' => 'Labor', 'seriennr' => '4711-0004', 'art' => 'Temperatur täglich als Aufgabe', 'monate' => '0', 'firma' => 'Kältetechnik Beispiel', 'telefon' => '030 555 0102']);
 $bd = $g::speichern(0, ['name' => 'Blutdruckmessgerät 3', 'standort' => 'Sprechzimmer 2', 'seriennr' => '4711-0005', 'art' => 'MTK', 'monate' => '24', 'firma' => 'Eichdienst Beispiel', 'email' => 'termin@example.org']);
 $g::wartung($bd, $tag(-300), 'MTK bestanden', $dana, time() - 300 * 86400);
+
+// Abläufe: mitgelieferter Ablauf „Grippeimpfstoff bestellen“ (Funktion Impfmanagement = Carla) mit erfundenem letzten Durchgang; im laufenden sind zwei Zahlen eingetragen.
+$ab = 'KienzleTasks\Ablaeufe';
+$grippe = array_values(array_filter($ab::liste(), fn($x) => $x['muster'] === 'grippe'))[0] ?? null;
+if ($grippe && !$ab::fruehere((int)$grippe['id'], '9999')) {
+    $jetzt = $ab::durchgang($grippe)['schluessel'];
+    $vorher = $ab::plusMonate($jetzt, -12);
+    $ab::speichern((int)$grippe['id'], ['titel' => $grippe['titel'], 'hinweis' => $grippe['hinweis'], 'ziel' => 'funktion:' . $grippe['ziel'], 'intervall' => 'jahr', 'start' => $vorher]);
+    $grippe = $ab::ablauf((int)$grippe['id']);
+    $s = array_column($ab::schritte((int)$grippe['id']), 'id');
+    $t = (int)strtotime($vorher . ' 10:00');
+    foreach ([[0, ['wert' => '180']], [1, ['wert' => '85']], [2, ['wahl' => '1']], [3, []], [4, ['text' => 'Firma Impfstoff Beispiel: 190 + 90 Dosen; Apotheke am Markt informiert']]] as $n => [$i, $d]) {
+        $ab::erledigen($grippe, $vorher, (int)$s[$i], $d, $carla, $t + $n * 86400, date('Y-m-d', $t + $n * 86400));
+    }
+    $ab::erledigen($grippe, $vorher, (int)$s[5], [], $dana, (int)strtotime(substr($vorher, 0, 4) + 1 . '-08-03 09:00'), (substr($vorher, 0, 4) + 1) . '-08-03');
+    $ab::erledigen($grippe, $jetzt, (int)$s[0], ['wert' => '190'], $carla);
+    $ab::erledigen($grippe, $jetzt, (int)$s[1], ['wert' => '93'], $carla);
+}

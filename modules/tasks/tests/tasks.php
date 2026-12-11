@@ -271,13 +271,14 @@ foreach (['aufgaben' => ['mess', 'einheit', 'soll_min', 'soll_max', 'f_monat', '
 $alt->exec('DROP TABLE einstellungen');
 $alt->exec('DROP TABLE notizen');
 $alt->exec('DROP TABLE dokumente');
-foreach (['bestellungen', 'vorrat', 'vorrat_codes', 'artikel', 'lieferanten', 'artikelgruppen', 'lagerorte'] as $t) $alt->exec("DROP TABLE $t");
+foreach (['ablauf_werte', 'ablauf_laeufe', 'ablauf_schritte', 'ablaeufe', 'bestellungen', 'vorrat', 'vorrat_codes', 'artikel', 'lieferanten', 'artikelgruppen', 'lagerorte'] as $t) $alt->exec("DROP TABLE $t");
 $alt->exec('PRAGMA user_version = 1');
 $vorher = (int)$alt->query('SELECT COUNT(*) FROM erledigt')->fetchColumn();
 unset($alt);
 Speicher::zuruecksetzen();
 $neu = Speicher::pdo();
 check((int)$neu->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && (int)$neu->query('SELECT COUNT(*) FROM lagerorte')->fetchColumn() === 2 && (int)$neu->query('SELECT COUNT(*) FROM artikel')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM notizen')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM erledigt WHERE wert IS NULL AND abweichung = 0 AND notiz = \'\'')->fetchColumn() === $vorher
+    && (int)$neu->query('SELECT COUNT(*) FROM ablauf_laeufe')->fetchColumn() === 0
     && (int)$neu->query('SELECT COUNT(*) FROM aufgaben WHERE mess = 0 AND vorlauf = 0 AND f_monat = 0')->fetchColumn() > 0 && Aufgaben::meldeAdressen() === [], 'Datenbank von Version 1 umgestellt, Einträge bleiben');
 
 // „Alle n Tage“: Haken gelten nur für ihren Durchgang – auch wenn Beginn oder Abstand später geändert werden

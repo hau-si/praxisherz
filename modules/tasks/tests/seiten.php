@@ -147,7 +147,8 @@ check(str_contains($o, '#ORT=/tasks/geraete?geraet=1&reiter=wartungen&ok=wartung
 $o = aufruf($dir, '/tasks/verlauf', 'anna', 'abhaken');
 check(str_contains($o, 'Kühlschrank-Temperatur') && str_contains($o, 'Anna Muster') && str_contains($o, 'ohne Befund') && str_contains($o, 'Sterilisator'), 'Verlauf');
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken'));
-check(count($h) === 1 && $h[0] === ['titel' => 'Meine Aufgaben', 'text' => 'Labor · 1 von 2 erledigt', 'marke' => '1 offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/'], 'Hinweise Anna: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(count($h) === 2 && $h[0] === ['titel' => 'Meine Aufgaben', 'text' => 'Labor · 1 von 2 erledigt', 'marke' => '1 offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/']
+    && $h[1] === ['titel' => 'Grippeimpfstoff bestellen', 'text' => 'Schritt 1 von 6: Impfdosen ab 60 Jahren in diesem Jahr', 'marke' => 'fällig', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/ablaeufe'], 'Hinweise Anna (mit mitgeliefertem Ablauf, Funktion Impfmanagement): ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 db($dir)->exec("UPDATE geraete SET naechste = '$alt'");
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,geraete'));
 check(count($h) === 2 && $h[1]['stufe'] === 'err' && $h[1]['zahl'] === 1 && $h[1]['link'] === '/tasks/geraete' && str_contains($h[1]['text'], '1 Gerät'), 'Hinweise Ben mit Gerät: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
@@ -488,6 +489,47 @@ aufruf($dir, '/tasks/vorrat?ansicht=einstellungen', 'ben', 'vorrat', 'mitarbeite
 check(str_contains(aufruf($dir, '/tasks/vorrat', 'anna', 'abhaken'), '>Kühlschrank</a>'), 'neuer Lagerort als Reiter');
 $o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat', 'mitarbeiter', $post(['aktion' => 'vorrat-loeschen', 'id' => '3']));
 check(str_contains($o, 'ok=vorrat-weg') && (int)db($dir)->query('SELECT aktiv FROM vorrat WHERE id = 3')->fetchColumn() === 0, 'Artikel gelöscht');
+
+// Abläufe: mitgelieferter Grippe-Ablauf (Funktion Impfmanagement = Anna), Assistent, Editor, Rechte
+$k = date('Y') . '-12-01' <= date('Y-m-d') ? date('Y') . '-12-01' : ((int)date('Y') - 1) . '-12-01';
+$o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken');
+check(str_contains($o, 'href="/tasks/ablaeufe" aria-current="page"') && str_contains($o, 'Grippeimpfstoff bestellen') && str_contains($o, 'Schritt 1 von 6') && !str_contains($o, 'Alle Abläufe') && !str_contains($o, ' style="'), 'Übersicht der Abläufe für die MFA');
+$o = aufruf($dir, '/tasks/ablaeufe?ablauf=1&lauf=' . $k, 'anna', 'abhaken');
+check(str_contains($o, 'Schritt 1 von 6 · Zahl') && str_contains($o, 'name="aktion" value="ablauf-schritt"') && str_contains($o, 'Übernehmen und weiter') && str_contains($o, 'class="aktuell gew"'), 'Assistent am ersten Schritt');
+check(!str_contains(aufruf($dir, '/tasks/ablaeufe?ablauf=1', 'ben', 'abhaken,geraete'), 'Schritt 1 von 6 ·'), 'nicht Zuständige sehen den Assistenten nicht');
+$o = aufruf($dir, '/tasks/ablaeufe', 'ben', 'abhaken,geraete', 'mitarbeiter', $post(['aktion' => 'ablauf-schritt', 'ablauf' => '1', 'lauf' => $k, 'schritt' => '1', 'wert' => '5']));
+check(str_contains($o, 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM ablauf_werte')->fetchColumn() === 0, 'nicht Zuständige können nichts erledigen');
+$o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-schritt', 'ablauf' => '1', 'lauf' => $k, 'schritt' => '1', 'wert' => 'viel']));
+check(str_contains($o, '#ORT=/tasks/ablaeufe?ablauf=1&lauf=' . $k . '&schritt=1&fehler='), 'falsche Zahl: zurück zum Schritt mit Meldung');
+foreach ([['1', '190'], ['2', '93']] as [$sid, $wert]) {
+    $o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-schritt', 'ablauf' => '1', 'lauf' => $k, 'schritt' => $sid, 'wert' => $wert]));
+    check(str_contains($o, '#ORT=/tasks/ablaeufe?ablauf=1&lauf=' . $k . '&schritt=' . ($sid + 1) . '&ok=ab-erledigt'), "Schritt $sid erledigt, weiter zum nächsten");
+}
+$o = aufruf($dir, '/tasks/ablaeufe?ablauf=1&lauf=' . $k, 'anna', 'abhaken');
+check(str_contains($o, 'Schritt 3 von 6 · Rechnung') && str_contains($o, '<span>+10 %</span>') && str_contains($o, '210 Dosen') && str_contains($o, '190 + 10 % = 209 → auf volle 10 aufgerundet: 210') && str_contains($o, 'name="eigen[1]"'), 'Rechnung mit Vorschlägen');
+$o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-schritt', 'ablauf' => '1', 'lauf' => $k, 'schritt' => '3', 'wahl' => '2']));
+check(str_contains($o, 'ok=ab-erledigt') && db($dir)->query('SELECT wert FROM ablauf_werte WHERE schritt = 3')->fetchColumn() == 320, 'Bestellmenge gespeichert (210 + 110)');
+check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken'), 'id="ablaeufe"'), 'Abläufe auf „Meine Aufgaben“');
+// Zurücknehmen: nur der letzte, eigener Schritt
+check(str_contains(aufruf($dir, '/tasks/ablaeufe?ablauf=1&lauf=' . $k . '&schritt=3', 'anna', 'abhaken'), 'Schritt zurücknehmen'), 'Zurücknehmen angeboten');
+$o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-zurueck', 'ablauf' => '1', 'lauf' => $k, 'schritt' => '3']));
+check(str_contains($o, 'ok=ab-zurueck') && (int)db($dir)->query('SELECT COUNT(*) FROM ablauf_werte WHERE schritt = 3')->fetchColumn() === 0, 'Schritt zurückgenommen');
+// Pflege nur mit Recht „listen“
+$o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-loeschen', 'id' => '1']));
+check(str_contains($o, 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM ablaeufe')->fetchColumn() === 1, 'Löschen ohne Recht abgelehnt');
+check(!str_contains(aufruf($dir, '/tasks/ablaeufe?bearbeiten=1', 'anna', 'abhaken'), 'Schritt bearbeiten'), 'Editor ohne Recht nicht');
+$o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin');
+check(str_contains($o, 'Alle Abläufe') && str_contains($o, 'Neuer Ablauf') && str_contains($o, 'role="switch" aria-checked="true"') && str_contains($o, 'data-loeschen="Ablauf mit allen Durchgängen löschen?"') && str_contains($o, 'Mitgelieferte Abläufe'), 'Übersicht für die Praxisleitung');
+$o = aufruf($dir, '/tasks/ablaeufe?bearbeiten=1&schritt=3', 'erika', '', 'admin');
+check(str_contains($o, 'Schritt bearbeiten') && str_contains($o, 'name="quellen[]" value="1" checked') && str_contains($o, 'value="0; +5 %; +10 %"') && str_contains($o, 'title="Nach oben: Bestellmenge') && !str_contains($o, ' style="'), 'Editor: Schritt mit Rechnung');
+$o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-speichern', 'id' => '0', 'titel' => 'Hygieneschulung', 'ziel' => 'alle', 'intervall' => 'jahr', 'start' => date('Y-m-d')]));
+check(str_contains($o, '#ORT=/tasks/ablaeufe?bearbeiten=2&schritt=neu&ok=ab-gespeichert'), 'neuer Ablauf, weiter zum ersten Schritt');
+$o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-schritt-speichern', 'ablauf' => '2', 'id' => '0', 'titel' => 'Termin festlegen', 'art' => 'haken', 'faellig_art' => 'sofort']));
+check(str_contains($o, 'bearbeiten=2&schritt=7&ok=ab-schritt'), 'Schritt angelegt');
+$o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-aktiv', 'id' => '2', 'an' => '0']));
+check(str_contains($o, 'ok=ab-aus') && (int)db($dir)->query('SELECT aktiv FROM ablaeufe WHERE id = 2')->fetchColumn() === 0, 'ausgeschaltet');
+$o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-loeschen', 'id' => '2']));
+check(str_contains($o, 'ok=ab-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM ablaeufe')->fetchColumn() === 1, 'gelöscht');
 
 // Haken des Moduls
 foreach (['install', 'health', 'update'] as $h) {
