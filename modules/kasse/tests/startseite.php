@@ -204,6 +204,21 @@ $a2->db->query("UPDATE payments SET fhir_resource_id='manuell' WHERE id=?", [$p6
 check($vgAkte()['akte'] === 'hand', 'Abschluss ohne Akte nicht erkannt');
 $a2->db->query("UPDATE payments SET doc_status='unknown' WHERE id=?", [$p60['id']]);
 check($vgAkte()['akte'] === 'unklar', 'ungeklärter Akteneintrag nicht erkannt');
+// Drucken aus den Vorgängen (Wunsch des Nutzers): T2med-Original bleibt die Frist des Eingangs (14 Tage) gespeichert, auch ohne Ablage/Post/Mail.
+$pdf70 = "%PDF-1.4\n% erfundene Testrechnung\n";
+$a2->storeInvoice(['number' => 'RE2026-0070', 'invoice_date' => date('Y-m-d'), 'amount_cents' => 900, 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1980-03-04'], $pdf70);
+$o70 = array_values(array_filter($vg->list('tag', date('Y-m-d'))['items'], fn($r) => $r['number'] === 'RE2026-0070'))[0];
+check($o70['source'] === 'inbox' && $o70['pdf'] === true && $a2->rechnungPdf('e', $o70['id']) === $pdf70, 'offene T2med-Rechnung nicht druckbar');
+[$dv70] = enter($a2, $a2->inboxVisit($o70['id'])['url']);
+$a2->startInvoice($dv70, ['invoice_id' => $o70['id'], 'method' => 'cash', 'request_id' => bin2hex(random_bytes(16))]);
+$p70 = array_values(array_filter($vg->list('tag', date('Y-m-d'))['items'], fn($r) => $r['number'] === 'RE2026-0070' && $r['source'] === 'payment'))[0];
+check($p70['pdf'] === true && $a2->rechnungPdf('p', $p70['id']) === $pdf70, 'bezahlte T2med-Rechnung in der Frist nicht druckbar');
+check($p60['pdf'] === false, 'T2med-Rechnung ohne gespeichertes PDF als druckbar gemeldet');
+try { $a2->rechnungPdf('p', $p60['id']); throw new RuntimeException('Fehlende T2med-Rechnung geliefert'); } catch (Problem $e) { check($e->http === 404 && str_contains($e->getMessage(), '14 Tage'), 'Meldung bei fehlender Rechnung'); }
+$a2->db->query('UPDATE invoice_inbox SET received_at=? WHERE id=?', [time() - 20 * 86400, $o70['id']]);
+$a2->storeInvoice(['number' => 'RE2026-0071', 'invoice_date' => date('Y-m-d'), 'amount_cents' => 100, 'patient_name' => 'Max Mustermann', 'patient_birthdate' => '1975-01-02']);   // räumt auf
+check($a2->db->one('SELECT pdf IS NULL AS weg FROM invoice_inbox WHERE id=?', [$o70['id']])['weg'] === 1, 'T2med-PDF nach Ablauf der Frist nicht gelöscht');
+foreach ($vg->list('tag', date('Y-m-d'))['items'] as $r) if ($r['art'] === 'IGeL' && $r['source'] === 'payment') { check($r['pdf'] === true, 'IGeL-Rechnung nicht druckbar'); break; }
 check($vg->markDone([$p60['id']], false) === 1, 'Haken entfernen ohne Wirkung');
 try { $vg->markDone(['nicht-hex'], true); throw new RuntimeException('Ungültige ID beim Abhaken akzeptiert'); } catch (Problem) {}
 $xlsx = $vg->workbook('tag', date('Y-m-d'), 'alle');

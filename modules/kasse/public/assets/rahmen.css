@@ -65,6 +65,8 @@ main.modul { max-width: 1400px; }
 .vorgaenge td.num, .vorgaenge th.num { text-align: right; white-space: nowrap; }
 .vorgaenge tr.vg-storno td { color: #7f1d1d; }
 .vorgaenge td.vg-t2med { min-width: 150px; }
+.vorgaenge td.vg-knoepfe { white-space: nowrap; }
+.vorgaenge td.vg-knoepfe .ib + .ib { margin-left: 4px; }
 .vorgaenge td.vg-t2med > span { display: inline-block; margin: 1px 0; white-space: nowrap; }
 
 /* Die Seitenleiste Praxisherz darf nicht von den Kassenstilen verändert werden (sonst ist sie höher als in anderen Modulen: Scrollbalken und Sprung beim Seitenwechsel). */
