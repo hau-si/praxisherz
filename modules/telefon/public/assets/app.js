@@ -155,12 +155,13 @@ document.addEventListener('click', (e) => {
     document.addEventListener('click', (e) => { if (!box.contains(e.target)) liste.hidden = true; });
   }
   // Aufruf aus T2med: „Telefonverzeichnis laden“ (Schritt für Schritt) oder „Akteneintrag aus Telefon“ (Server antwortet mit akte/weiter).
-  const m = location.hash.match(/launch=([0-9a-f]{64})/);
+  // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
+  const m = (() => { let h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
   if (m) {
     history.replaceState(null, '', location.pathname + location.search);
     const anzeige = document.getElementById('tf-laden');
     const zeige = (t, fehler) => { if (anzeige) { anzeige.hidden = false; anzeige.className = 'tf-laden' + (fehler ? ' fehler' : ''); anzeige.textContent = t; } };
-    zeige('Aufruf aus T2med wird verarbeitet …');
+    zeige('Aufruf aus T2med wird verarbeitet, Patient wird geladen …');
     const schritt = () => post(basis + '/verzeichnis/schritt', {code: m[1]}, {'X-Kienzle-CSRF': csrf}).then((r) => {
       if (!r.ok) { zeige(r.j.fehler || ('Laden abgebrochen (HTTP ' + r.status + ').'), true); return; }
       if (r.j.akte) { location.href = r.j.weiter; return; }

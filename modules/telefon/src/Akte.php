@@ -12,6 +12,7 @@ namespace KienzleTelefon;
 final class Akte {
     public const SCHEMA = 'praxisherz-telefon';
     private const START_GUELTIG = 600;          // Code aus dem Aufruf: 10 Minuten
+    public const LADEN_SEKUNDEN = 25;          // so lange wartet das Einlösen auf den Patienten aus T2med
     private const SITZUNG = 3 * 3600;          // Patient aus T2med am Arbeitsplatz merken (Token gilt höchstens 4 Stunden)
 
     private static function ordner(): string {
@@ -44,9 +45,41 @@ final class Akte {
         if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
         self::aufraeumen($jetzt);
         $code = bin2hex(random_bytes(32));
-        self::dateiSchreiben(self::ordner() . '/start-' . hash('sha256', $code) . '.json', $k->verschluesseln((string)json_encode(['kontext' => $kontext, 'basis' => $url, 'token' => $token,
-            'ziel' => $ziel === 'sms' ? 'sms' : 'akte', 'bis' => $jetzt + self::START_GUELTIG]), 'akte'));
-        return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=telefon'];
+        $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
+        $start = ['kontext' => $kontext, 'basis' => $url, 'token' => $token, 'ziel' => $ziel === 'sms' ? 'sms' : 'akte', 'bis' => $jetzt + self::START_GUELTIG];
+        self::dateiSchreiben($datei, $k->verschluesseln((string)json_encode($start + ['laedt' => true]), 'akte'));
+        // Schneller Start: Antwort an den Starter sofort, den Patienten erst danach aus T2med lesen (der Browser öffnet sich parallel).
+        self::nachDerAntwort(static function () use ($t2med, $k, $datei, $start): void {
+            try {
+                $p = $t2med->patientZumKontext($start['basis'], $start['kontext'], $start['token']);
+                $neu = $start + ['patient' => $p];
+            } catch (\Throwable $e) {
+                $text = $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Der Patient ließ sich nicht aus T2med laden. Bitte erneut aus T2med öffnen.';
+                if (!($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException)) error_log('telefon akte: ' . get_class($e));
+                $neu = $start + ['fehler' => mb_substr($text, 0, 1000)];
+            }
+            if (is_file($datei)) self::dateiSchreiben($datei, $k->verschluesseln((string)json_encode($neu), 'akte'));
+        });
+        // Direkt ins Modul (spart die Startseite der Basis); „&m=telefon“ braucht die Anmeldeseite der Basis, falls erst angemeldet werden muss.
+        return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
+    }
+
+    /** Unter PHP-FPM nach dem Senden der Antwort ausführen, sonst (Tests, Kommandozeile) sofort. */
+    private static function nachDerAntwort(\Closure $laden): void {
+        if (PHP_SAPI !== 'fpm-fcgi' || !function_exists('fastcgi_finish_request')) { $laden(); return; }
+        register_shutdown_function(static function () use ($laden): void { fastcgi_finish_request(); $laden(); });
+    }
+
+    /** Startdatei lesen; wartet (höchstens LADEN_SEKUNDEN), solange der Patient noch aus T2med geladen wird. */
+    private static function startLesen(string $datei, \KienzleModul $k): ?array {
+        $frist = microtime(true) + self::LADEN_SEKUNDEN;
+        do {
+            $roh = @file_get_contents($datei);
+            $s = is_string($roh) ? json_decode($k->entschluesseln(trim($roh), 'akte'), true) : null;
+            if (!is_array($s) || empty($s['laedt'])) return is_array($s) ? $s : null;
+            usleep(100000);
+        } while (microtime(true) < $frist);
+        return $s;
     }
 
     /** Gehört der Code zu einem Aufruf „Akteneintrag aus Telefon“ (und nicht zum Laden des Telefonverzeichnisses)? */
@@ -58,12 +91,14 @@ final class Akte {
     public static function einloesen(string $code, T2med $t2med, \KienzleModul $k, ?int $jetzt = null, ?string &$ziel = null): array {
         $jetzt ??= time();
         $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
-        $roh = preg_match('/^[0-9a-f]{64}$/D', $code) ? @file_get_contents($datei) : false;
+        $s = preg_match('/^[0-9a-f]{64}$/D', $code) ? self::startLesen($datei, $k) : null;
         @unlink($datei);
-        $s = is_string($roh) ? json_decode($k->entschluesseln(trim($roh), 'akte'), true) : null;
         if (!is_array($s) || (int)($s['bis'] ?? 0) < $jetzt) throw new \InvalidArgumentException('Der Aufruf aus T2med ist abgelaufen. Bitte in T2med erneut „Akteneintrag aus Telefon“ klicken.');
         $ziel = ($s['ziel'] ?? '') === 'sms' ? 'sms' : 'akte';
-        $p = $t2med->patientZumKontext((string)$s['basis'], (string)$s['kontext'], (string)$s['token']);
+        if (!empty($s['laedt'])) throw new \RuntimeException('T2med hat den Patienten nicht rechtzeitig geliefert (über ' . self::LADEN_SEKUNDEN . ' Sekunden). Bitte erneut aus T2med öffnen.');
+        if (is_string($s['fehler'] ?? null)) throw new \RuntimeException($s['fehler']);
+        // Ältere Startdateien (vor dem Update angelegt) haben noch keinen Patienten.
+        $p = is_array($s['patient'] ?? null) ? $s['patient'] : $t2med->patientZumKontext((string)$s['basis'], (string)$s['kontext'], (string)$s['token']);
         self::dateiSchreiben(self::benutzerDatei($k->benutzer()), $k->verschluesseln((string)json_encode(['patient' => $p, 'kontext' => $s['kontext'], 'basis' => $s['basis'],
             'token' => $s['token'], 'seit' => $jetzt, 'bis' => $jetzt + self::SITZUNG]), 'akte'));
         return $p;
