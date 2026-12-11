@@ -136,24 +136,6 @@ if ($rahmen) { ?>
 </section>
 
 <section id="selection" class="card">
-  <div id="print-box" class="print-box" hidden>
-    <div class="print-row">
-      <label class="check"><input id="auto-print" type="checkbox"> Rechnung nach der Zahlung drucken</label>
-      <button id="print-settings-toggle" type="button" class="text-button" aria-expanded="false">Druckeinstellungen</button>
-    </div>
-    <p id="print-targets" class="muted small"></p>
-    <div id="print-settings" class="print-settings" hidden>
-      <label class="check"><input id="print-default" type="checkbox"> Häkchen standardmäßig setzen (gilt für alle Arbeitsplätze)</label>
-      <fieldset id="print-target-set">
-        <legend>In der App erzeugte Rechnungen drucken auf</legend>
-<?php foreach (['office', 'receipt'] as $ziel) { ?>
-        <label class="check"><input id="target-<?= $ziel ?>" type="radio" name="print-target" value="<?= $ziel ?>"> <span id="target-<?= $ziel ?>-label"></span></label>
-<?php } ?>
-      </fieldset>
-      <p class="muted small">T2med-Rechnungen werden immer auf dem Praxisdrucker gedruckt.</p>
-      <button id="print-settings-save" type="button" class="secondary">Speichern</button>
-    </div>
-  </div>
   <div id="invoices-section" class="invoices" hidden>
     <h2>Offene T2med-Rechnung</h2>
     <div id="invoices"></div>
@@ -286,6 +268,7 @@ if ($rahmen) { ?>
   <p id="payment-description"></p>
   <strong id="payment-amount" class="payment-amount"></strong>
   <p id="payment-reference" class="muted reference"></p>
+  <ul id="fertig-liste" class="fertig-liste" hidden></ul>
   <p id="payment-error" class="inline-error" hidden></p>
   <div id="transfer-box" class="transfer-box" hidden>
     <div id="transfer-qr"></div>
@@ -307,7 +290,7 @@ if ($rahmen) { ?>
 // Aktionen der Zahlungskarte ohne Zwischenraum hintereinander (sichtbar ist je Zustand nur ein Teil davon).
 echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
     ['document', 'primary wide', 'Dokumentation in der Akte'],
-    ['naechste', 'primary wide', 'Nächste offene Rechnung'],
+    ['naechste', 'primary wide', 'Nächste offene Rechnung →'],
     ['confirm-transfer', 'primary wide', 'Zahlungseingang bestätigt'],
     ['retry', 'primary wide', 'Erneut versuchen'],
     ['switch-cash', 'secondary wide', 'Stattdessen bar bezahlt'],
@@ -319,6 +302,7 @@ echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
     ['receipt-share', 'text-button', 'Beleglink / E-Mail-Adresse ändern'],
 ])), "\n";
 ?>
+  <p id="weiter-hinweis" class="muted small weiter-hinweis" role="status" hidden><span id="weiter-text"></span> · <button id="weiter-stopp" type="button" class="text-button">Hier bleiben</button></p>
   <div class="receipt-share" id="receipt-share-panel" hidden>
     <p class="muted" id="receipt-share-message" role="status"></p>
     <div id="receipt-share-details" hidden>

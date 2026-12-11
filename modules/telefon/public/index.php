@@ -62,6 +62,9 @@ Akte::$platz = $tfPlatz;
 
 try {
     $k = tf_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $admin = $k->istAdmin();
     $darfStatus = $k->recht('status');
     $darfNebenstellen = $k->recht('nebenstellen');
@@ -132,16 +135,6 @@ try {
         } catch (InvalidArgumentException | RuntimeException $e) {
             $json(['fehler' => $e->getMessage()], 422);
         }
-    }
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
-        exit;
     }
     if (preg_match('#^/ansage/([a-z][a-z0-9_]{0,63})\.wav$#D', $rel, $m)) {
         // Erzeugte Ansage zum Anhören auf der Seite „Sprachmenü“ (feste Praxistexte, keine Anruferdaten).

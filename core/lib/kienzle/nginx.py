@@ -179,7 +179,10 @@ def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
            f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '',
            '    location = /ca.crt {', f'        alias {CA_DIR}/ca.crt;', '        default_type application/x-x509-ca-cert;',
            '        add_header Content-Disposition "attachment; filename=praxisherz-ca.crt" always;', '    }', '',
-           '    location ^~ /assets/ {', f'        alias {CORE_ROOT}/public/assets/;', '        add_header X-Content-Type-Options nosniff always;', '    }', '']
+           '    location ^~ /assets/ {', f'        alias {CORE_ROOT}/public/assets/;', '        add_header X-Content-Type-Options nosniff always;',
+           '        # Nur feste Dateien (CSS, Skripte, Symbole) gepackt; Seiten und JSON mit Sitzungsmarken bleiben ungepackt (kein BREACH).',
+           '        gzip on;', '        gzip_types text/css application/javascript text/javascript image/svg+xml;', '        gzip_min_length 1024;',
+           '        gzip_comp_level 6;', '        gzip_vary on;', '    }', '']
     for m in registry.get('modules', []):
         if m.get('web'):
             out += _module(m) + ['']

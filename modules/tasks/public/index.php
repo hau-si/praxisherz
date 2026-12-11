@@ -34,6 +34,9 @@ function tk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = tk_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['listen' => $k->recht('listen'), 'geraete' => $k->recht('geraete'), 'bestellen' => $k->recht('bestellen'), 'vorrat' => $k->recht('vorrat')];
     $r['abhaken'] = $k->recht('abhaken') || $r['listen'] || $r['geraete'] || $r['bestellen'] || $r['vorrat'];
     if (!$r['abhaken']) $k->verweigern();
@@ -59,16 +62,6 @@ try {
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
-        exit;
-    }
     if ($rel === '/hinweise') {
         // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
         header('Content-Type: application/json; charset=utf-8');

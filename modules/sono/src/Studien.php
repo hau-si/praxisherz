@@ -193,6 +193,13 @@ final class Studien {
         return $s->fetchAll();
     }
 
+    /** Zahl der Bilder einer Untersuchung (gleich count(bilder())) – für das Warten auf Bilder, ohne die ganze Seite zu bauen. */
+    public static function bilderZahl(int $studie): int {
+        $s = Speicher::pdo()->prepare('SELECT COUNT(*) FROM bilder WHERE studie = ?');
+        $s->execute([$studie]);
+        return (int)$s->fetchColumn();
+    }
+
     public static function bild(int $id): ?array {
         $s = Speicher::pdo()->prepare('SELECT * FROM bilder WHERE id = ?');
         $s->execute([$id]);

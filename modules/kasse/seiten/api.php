@@ -130,7 +130,7 @@ ks_json_antworten(static function (): array {
     $mitZahlung = ['confirm_transfer' => 'confirmTransfer', 'invoice_export' => 'invoiceExport', 'status' => 'poll', 'cancel' => 'cancel',
         'discard' => 'discard', 'reader_status' => 'readerAction', 'receipt_share' => 'receiptShare', 'receipt_recipient' => 'receiptRecipient'];
     $mitEingabe = ['start' => 'start', 'start_invoice' => 'startInvoice', 'switch_method' => 'switchMethod', 'invoice_letter' => 'invoiceLetter', 'invoice_email' => 'invoiceEmail',
-        'invoice_later' => 'invoiceLater', 'invoice_print' => 'invoicePrint', 'print_settings' => 'savePrintSettings',
+        'invoice_later' => 'invoiceLater', 'invoice_print' => 'invoicePrint', 'rechnung_vorab' => 'rechnungVorab',
         'receipt_email' => 'receiptEmail', 'receipt_print' => 'receiptPrint'];
     $nurBesuch = ['patient_kontakt' => 'patientKontakt', 'signatur_offen' => 'signaturOffen'];
     // Pflege des Leistungskatalogs und Testschalter: Antwort nur „ok“.

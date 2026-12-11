@@ -86,6 +86,9 @@ function sono_datei(string $pfad, string $typ): never {
 
 try {
     $k = sono_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['auftrag' => $k->recht('auftrag'), 'befund' => $k->recht('befund'), 'bausteine' => $k->recht('bausteine'), 'admin' => $k->istAdmin()];
     $r['start'] = $r['auftrag'] || $r['befund'];
     if (!$r['start'] && !$r['bausteine']) $k->verweigern();
@@ -95,16 +98,6 @@ try {
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
     $csrfKopf = static fn(): bool => !$fremd && $k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null);
 
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
-        exit;
-    }
     if ($rel === '/hinweise') {
         // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
@@ -160,6 +153,13 @@ try {
         if ($p === null && $b && !$film && (int)$b['ausgelagert']) $p = Studien::datei($b, 'klein');     // ausgelagert: bis zum Zurückholen nur die Vorschau
         if ($p === null) { http_response_code(404); exit; }
         sono_datei($p, $film ? 'video/mp4' : 'image/jpeg');
+    }
+    if ($rel === '/bilder-zahl' && $methode === 'GET') {
+        // Warten auf Bilder (sono.js, alle 8 s): nur die Zahl – früher holte die Seite sich dafür selbst ganz neu (mit Befund und Vorschau)
+        if (!$r['start']) $k->verweigern();
+        $s = Studien::eins((int)($_GET['id'] ?? 0));
+        if (!$s) $json(['error' => 'Nicht gefunden.'], 404);
+        $json(['zahl' => Studien::bilderZahl((int)$s['id'])]);
     }
     if ($rel === '/holen-stand' && $methode === 'GET') {
         // Abfrage der Seite, solange Bilder aus dem Netzwerkordner geholt werden (nur Zahlen)

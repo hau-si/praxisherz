@@ -110,6 +110,12 @@ $o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'holen', 'id
 check(str_contains(urldecode(ort($o)), 'Es gibt nichts zu holen'), 'Bilder holen ohne ausgelagerte Bilder: ' . ort($o));
 $o = aufruf($dir, '/sono/holen-stand?id=1', ALLE);
 check(json_decode(strstr($o, "\n#CODE", true), true) === ['offen' => 0, 'geholt' => 0, 'fehler' => ''] && code(aufruf($dir, '/sono/holen-stand?id=999', ALLE)) === 404, 'Stand des Zurückholens: ' . $o);
+// Warten auf Bilder: nur die Zahl (gleich der Zahl, mit der die Seite gebaut wurde), nicht die ganze Seite
+$zahl = (int)db($dir)->query('SELECT COUNT(*) FROM bilder WHERE studie = 1')->fetchColumn();
+$o = aufruf($dir, '/sono/bilder-zahl?id=1', ALLE);
+check(json_decode(strstr($o, "\n#CODE", true), true) === ['zahl' => $zahl] && code(aufruf($dir, '/sono/bilder-zahl?id=999', ALLE)) === 404, 'Zahl der Bilder: ' . $o);
+check(str_contains(aufruf($dir, '/sono/?id=1', ALLE), 'data-so-zahl="' . $zahl . '" data-so-quelle="/sono/bilder-zahl?id=1"'), 'Seite ohne Zahl der Bilder');
+check(!str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/sono.js'), 'fetch(location.href'), 'Warten auf Bilder holt die ganze Seite');
 $o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'pdf', 'pdf_layout' => 'a']));
 check(str_contains(ort($o), '#pdf') && db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'pdf_layout'")->fetchColumn() === 'a', 'Layout gespeichert');
 aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post(['aktion' => 'pdf', 'pdf_layout' => 'zzz']));

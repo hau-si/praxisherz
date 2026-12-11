@@ -1,5 +1,28 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.121
+
+- **Schnellerer Seitenaufbau (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis
+  (core_api 6): mit Versionsangabe (`?v=`) behält der Browser sie ein Jahr (nach einem Update ändert sich die Adresse), sonst eine Stunde und danach
+  nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert die Kasse vor jeder anderen Arbeit aus.
+- Startseite: offene und erledigte Rechnungen werden gleichzeitig geholt (vorher nacheinander), gleichzeitige Aktualisierungen zusammengefasst;
+  die eingebettete Kassenansicht meldet beim ersten Laden kein „Liste neu laden“ mehr (das waren drei überflüssige Anfragen bei jedem Öffnen).
+- Klingel des Rechnungseingangs: In der Startseite fragt nur noch die Startseite alle 2 s nach und gibt eine Änderung an die eingebettete
+  Kassenansicht weiter (`ks-klingel`); vorher fragten beide.
+- Braucht Basis 0.22.0-beta.262 oder neuer; den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 2.3.4-beta.120
+
+- **Kassenansicht Entwurf A (Wahl des Nutzers 11.12.2026):** Das Häkchen „Rechnung nach der Zahlung drucken“ und die „Druckeinstellungen“ sind aus der Kasse verschwunden; neu ist der Bereich
+  Einstellungen → Zahlung & Druck (`ablauf`): vorgewählte Zahlungsart (Karte, Vorgabe | Bar; ein Versandwunsch des Patienten geht vor), T2med-Rechnung drucken (nach Karte, Bar und
+  bei „Später“ = bisherige Vorgabe | nur nach Karte und Bar | nie von selbst), eigene Rechnungen (nicht | Praxisdrucker | Bondrucker), nach der Zahlung (nach 15 s | gleich (3 s) zur
+  nächsten offenen Rechnung | stehen lassen). Frühere Werte (`office_printing.invoice_auto`, Häkchen und Ziel der Kassenansicht) gelten, bis der Bereich gespeichert ist.
+- Druck-Symbol an der Rechnung (`rechnung_vorab`, `App::rechnungVorab`): druckt das Original sofort am Praxisdrucker, daneben „gedruckt HH:MM“; ein zweiter Klick druckt noch einmal.
+  Nach der Zahlung druckt die Kasse eine vorher gedruckte Rechnung nicht erneut.
+- Nach der Zahlung: grüne Karte „Bezahlt · Betrag mit Karte“ mit Liste des Erledigten (Rechnung gedruckt – auch „schon vor der Zahlung, nicht erneut“ –, Beleg von selbst gedruckt
+  (`beleg_auto`), Eintrag in der T2med-Akte), darunter „Nächste offene Rechnung“ mit Zeitanzeige und „Hier bleiben“; jeder andere Knopf hält das Weitergehen an.
+- Nur mit Tests und in der Vorschau (Chromium, nachgestellter Praxisdrucker) geprüft; nicht mit echtem Drucker, SumUp, T2med oder auf der VM.
+
 ## 2.3.4-beta.119
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Kassenansicht im Rahmen mit normaler Knopfleiste (`Kopf::knoepfe`) statt „← Zur Kasse“; Patientenkarte, Logo und Reiter mit Symbolen der Basis statt eigener Zeichnungen; Leistungen und Kombinationen verwalten mit runden Knöpfen (Bearbeiten, roter Mülleimer, Rückfrage bleibt `ksRueckfrage`); Datum immer TT.MM.JJJJ; Leerzustände als `p.leerstand`; Statusabfrage der Kartenzahlung als Hintergrundabfrage; Hilfetext der Nachbearbeitung in Sie-Form.

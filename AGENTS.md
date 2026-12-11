@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.260 (Agent 2.8.3), Sono (`sono`) 0.1.0-beta.27, Personal (`personal`) 0.1.0-beta.36, Fragebogen (`fragebogen`) 0.1.0-beta.57, Briefkasten 0.1.0-beta.14, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.119, Terminzettel 1.3.0-beta.42, Signatur 0.1.0-beta.82, Telefon 0.1.0-beta.88, Fax 0.1.0-beta.43, QM (`qm`) 0.1.0-beta.21, Aufgaben (`tasks`) 0.1.0-beta.33, Homepage (`homepage`) 0.1.0-beta.34, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.262 (Agent 2.8.3), Sono (`sono`) 0.1.0-beta.28, Personal (`personal`) 0.1.0-beta.37, Fragebogen (`fragebogen`) 0.1.0-beta.58, Briefkasten 0.1.0-beta.14, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.121, Terminzettel 1.3.0-beta.43, Signatur 0.1.0-beta.83, Telefon 0.1.0-beta.89, Fax 0.1.0-beta.44, QM (`qm`) 0.1.0-beta.22, Aufgaben (`tasks`) 0.1.0-beta.34, Homepage (`homepage`) 0.1.0-beta.35, Beispiel 0.2.1-beta.1; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -178,6 +178,20 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Muster „Aufnahmebogen Vertretung“ (Fragebogen beta.50, Basis beta.246, Wunsch des Nutzers 10.12.2026):** `muster/vertretung.json` (in `Muster::DATEIEN`, `MUSTER_SYMBOL`), Telefon/E-Mail Pflicht, Sprachen en/uk; Musterzahl in den Tests (16) bei neuen Mustern mitziehen.
 - **Agent-Sollzustand (Basis beta.230, Agent 2.7.2):** Zuordnungen im Sollzustand (`programme`, `kontexte`) immer als `(object)` senden – leeres PHP-Array wird `[]`, und ältere Agents verwerfen dann den ganzen Sollzustand. Auf der VM fehlte `core/client-dist` nach `git pull` + `install.sh` (nicht in git) ⇒ Setup nur wenige KB groß; seit Basis beta.231 baut `install.sh` die Programme dann selbst (`golang-go`, `STARTER_ZIEL` für `scripts/starter-bauen`), sonst übernimmt es die der zuletzt installierten Version.
 - **Sicherheitsupdates der Python-Paketlisten (Telefon beta.78, Basis beta.230, Auftrag des Nutzers 10.12.2026):** Kokoro-Liste mit torch 2.15.0+cpu und transformers 5.27.0 (Kokoro nutzt nur `AlbertModel`; geprüft mit zufälligen Gewichten, nicht mit dem echten Modell), LibreTranslate-Liste mit waitress 3.0.2 und requests 2.34.2 (flask/werkzeug verlangt LibreTranslate 1.10.0 genau so; nur 127.0.0.1). Dependabot sieht nur Dateien `requirements*.txt` – die Listen `*.lock` von Piper, Whisper und LibreTranslate mit `pip-audit --no-deps -r` prüfen (Piper/Whisper ohne Befund am 10.12.2026). Warnungen zu `kienzlefon/scripts/kokoro/…` verwirft der Nutzer.
+- **Kassenansicht Entwurf A (Kasse beta.120, Basis beta.261, Wahl des Nutzers 11.12.2026):** kein Häkchen „Rechnung nach der Zahlung drucken“ mehr in der Kasse; Einstellungen → Zahlung & Druck
+  (`Settings::SCHEMA['ablauf']`: zahlart card|cash, rechnung immer|bezahlt|nie, eigene nie|office|receipt, weiter 15|sofort|stehen; `App::ablauf`, Rückfall auf `office_printing.invoice_auto`
+  über `Settings::merge` und auf die DB-Werte `auto_print|app_print_target` über `App::eigeneAlt`). Druck-Symbol `.vorab-druck` an der Rechnung → API `rechnung_vorab` (`App::rechnungVorab`,
+  setzt `invoice_inbox.printed_at`; danach druckt `autoPrint` nicht erneut, Vermerk `VORHER` → `invoice_print.vorher`). Nach der Zahlung: `fertigListe`, `bezahltTitel`, `weiterPlanen` in `app.js`,
+  `beleg_auto` = Stand von `receipt_prints` `quittung-<id>`. Nicht mit echtem Drucker/SumUp/T2med, nicht auf der VM.
+- **Schneller (Basis beta.262, alle Module mit Webseite, Frage des Nutzers 11.12.2026 „Seitenaufbau der Kasse dauert lange“, dann „auch bei anderen Modulen“):** `Auth` rechnete im Konstruktor
+  bei **jeder** Anfrage einen Argon2-Hash (Ersatz für unbekannte Namen; ~250 ms und 64 MB je Anfrage, auch jede `/_auth/<modul>`-Prüfung). Jetzt
+  `Auth::ersatzPruefwert()` nur bei Anmeldung mit unbekanntem Namen, gemerkt in `settings` `anmeldung.ersatzpruefwert`. **Nie wieder Passwort-Hashes
+  oder andere teure Arbeit in Konstruktoren, die jede Anfrage baut.** nginx: `/assets/` der Basis mit gzip (nur CSS/JS/SVG, nie HTML/JSON). Feste
+  Dateien aller Module über `KienzleDatei` der Modulhilfe (**core_api 6**, alle Module mit Webseite auf 6; `?v=<Prüfsumme>` bzw. Kasse
+  `?v=<Version>` ⇒ ein Jahr `immutable`, sonst 1 h + ETag/304, gzip ab 1 KB) **ganz am Anfang des Routers** (Test `tests/php/modul_datei.php` prüft
+  das für jedes Modul – neue Module genauso). Kasse: `start.js` lädt `open_inbox` und `processed` gleichzeitig, fasst Aktualisierungen zusammen,
+  nur die Startseite fragt `eingang-stand` (meldet `ks-klingel` ins iframe), `app.js` meldet beim ersten Laden kein `ks-refresh`. Sono: Warten auf
+  Bilder über `GET /sono/bilder-zahl?id=` statt die ganze Seite. Nicht auf der VM gemessen.
 
 ### Feste Regeln des Nutzers (haben Vorrang vor Vorschlägen von Werkzeugen)
 
