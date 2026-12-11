@@ -126,15 +126,37 @@ function tabWaehlen(tab) {
 }
 function patientEntfernen() {
   try { sessionStorage.removeItem(PK); } catch { /* ohne sessionStorage */ }
+  if (PH) PH.vergessen();   // auch in den anderen Modulen dieses Tabs
   if (aktiv === 'patient' || aktiv === 'start') frei(); else patientKarte();
 }
 // Übergabe aus einem anderen Modul (#uebergabe=<code>, z. B. „Zur Kasse“ in Signatur): einmalig einlösen, dann wie ein Aufruf aus T2med.
 let uebergabe = null;
+// Patient dieses Tabs für alle Module (core.js): Kennung, unter der die Kasse den gerade übernommenen Patienten führt.
+const PH = window.Praxisherz && window.Praxisherz.patient;
+let uebernahmeId = '';
 (() => {
   const m = /^#uebergabe=([0-9a-f]{32})$/.exec(location.hash || '');
-  if (!m) return;
-  history.replaceState(null, '', location.pathname + location.search);
-  uebergabe = api('uebergabe_einloesen', {code: m[1]}).then(r => { startHash = '#' + (r.url.split('#')[1] || ''); }).catch(e => meldung(e.message));
+  if (m) {
+    history.replaceState(null, '', location.pathname + location.search);
+    // „Zur Kasse“ aus Signatur: derselbe Patient wie im Tab gemerkt (kein neuer Patient für die anderen Module).
+    const g = PH && PH.lesen();
+    if (g) uebernahmeId = g.id;
+    uebergabe = api('uebergabe_einloesen', {code: m[1]}).then(r => { startHash = '#' + (r.url.split('#')[1] || ''); }).catch(e => meldung(e.message));
+    return;
+  }
+  if (!PH) return;
+  // Gilt der Patient oben nicht mehr (anderswo entfernt oder neuer Patient aus T2med), verschwindet er hier auch.
+  const p = patient();
+  if (p && p.ph && !PH.gilt(p.ph)) { try { sessionStorage.removeItem(PK); } catch { /* ohne sessionStorage */ } }
+  if (startHash) return;
+  // Patient aus einem anderen Modul dieses Tabs (z. B. Fragebogen aus T2med) mit dessen T2med-Zugang übernehmen.
+  const schon = (patient() || {}).ph || '';
+  uebergabe = PH.holen('kasse', schon).then(h => {
+    if (!h) return null;
+    if (h.fehler) { meldung(h.fehler); return null; }
+    uebernahmeId = h.id;
+    return api('uebergabe_einloesen', {code: h.code, von: h.von}).then(r => { startHash = '#' + (r.url.split('#')[1] || ''); }).catch(e => meldung(e.message));
+  });
 })();
 function startOeffnen() {
   if (!startHash) return;
@@ -380,7 +402,11 @@ window.addEventListener('message', event => {
     versand: x.versand && typeof x.versand === 'object' ? {rechnung: /^[a-f0-9]{32}$/.test(String(x.versand.rechnung || '')) ? x.versand.rechnung : '', email: String(x.versand.email || '').slice(0, 254), handy: String(x.versand.handy || '').slice(0, 30), t2email: String(x.versand.t2email || '').slice(0, 254), t2handy: String(x.versand.t2handy || '').slice(0, 30), weg: ['post', 'mail'].includes(x.versand.weg) ? x.versand.weg : '', duplikat: !!x.versand.duplikat, passwort: ['sms', 'birthdate'].includes(x.versand.passwort) ? x.versand.passwort : '', wunsch: ['sms', 'birthdate'].includes(x.versand.wunsch) ? x.versand.wunsch : ''} : null});
   if (d && d.typ === 'ks-patient' && typeof d.visit === 'string') {
     const x = sauber(d);
-    try { sessionStorage.setItem(PK, JSON.stringify({visit: x.visit, name: x.name, geburt: x.geburt, nummer: x.nummer})); } catch { /* ohne sessionStorage */ }
+    // Kennung für die anderen Module: übernommen = die des Tabs, sonst (Aufruf aus T2med) neu merken; gleicher Besuch = gleiche Kennung.
+    const alt = patient();
+    let ph = alt && alt.visit === x.visit && alt.ph ? alt.ph : uebernahmeId;
+    if (!ph && PH) ph = PH.merken({modul: 'kasse', pfad: BASE, ref: x.visit, csrf: SUITE_CSRF, name: x.name, geburtsdatum: x.geburt, nummer: x.nummer});
+    try { sessionStorage.setItem(PK, JSON.stringify({visit: x.visit, name: x.name, geburt: x.geburt, nummer: x.nummer, ph})); } catch { /* ohne sessionStorage */ }
     ansicht = {modus: 'patient', ...x}; aktiv = 'patient'; anzeigen();
   } else if (d && d.typ === 'ks-ansicht' && typeof d.visit === 'string') {
     ansicht = {modus: 'eingang', ...sauber(d)}; patientKarte();

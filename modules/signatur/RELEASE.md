@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.78
+
+- **Patient gilt in allen Modulen dieses Tabs (Wunsch des Nutzers, braucht Basis 0.22.0-beta.254):** Routen `/patient-uebergabe` (weitergeben, `Start::uebergeben`) und `/uebergabe-einloesen` (übernehmen, `Start::ausUebergabe`, Patient sofort geladen, Zugang endet wie beim ursprünglichen Aufruf); Austauschordner neu mit Sono. `app.js`: übernimmt beim Öffnen den Patienten des Tabs, „Entfernen“ vergisst ihn auch für die anderen Module. Mit älterer Basis bleibt alles wie bisher. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.77
 
 - **Schneller Aufruf aus T2med (Wunsch des Nutzers, wie Kasse 2.3.4-beta.114):** Der Starter antwortet sofort, der Browser öffnet direkt das Modul (`/#launch=…&m=signatur` unter dem Modulpfad, ohne Umweg über die Startseite), der Patient wird erst danach aus T2med geladen (`Start::nachDerAntwort` mit `fastcgi_finish_request`). Das Einlösen wartet bis `Start::LADEN_SEKUNDEN` = 25 s; ein Fehler beim Laden erscheint im Browser (Spalten `starts.laedt|fehler`, DB 15). Der Browser zeigt solange „Patient wird aus T2med geladen …“. T2med-Abrufe nutzen die wiederverwendete Verbindung der Basis (`KienzleFhir`). Nicht gegen echtes T2med, nicht auf der VM geprüft.

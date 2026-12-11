@@ -1114,6 +1114,53 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (ok) setTimeout(function () { m.remove(); }, 6000);
     return m;
   };
+  // Patient dieses Tabs für alle Module (Kasse, Signatur, Sono, Fragebogen): Wer einen Patienten aus T2med öffnet, merkt ihn hier
+  // (ohne Token: nur Modul, Pfad, Verweis, CSRF-Marke des Moduls und Anzeige). Ein anderes Modul holt ihn sich beim nächsten Öffnen mit
+  // dem T2med-Zugang über eine einmalige Übergabe des Servers. Neuer Aufruf aus T2med = neuer Patient; „Entfernen“ = vergessen.
+  // Jedes Modul merkt sich die Kennung (id) des Patienten, den es übernommen hat; passt sie nicht mehr, entfernt es seinen Patienten.
+  window.Praxisherz.patient = (function () {
+    var KEY = 'ph-patient', DAUER = 4 * 3600 * 1000;
+    function lesen() {
+      try {
+        var p = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+        if (p && /^[0-9a-f]{16}$/.test(p.id || '') && Number(p.zeit) + DAUER > Date.now()) return p;
+        sessionStorage.removeItem(KEY);
+      } catch (e) { /* ohne sessionStorage */ }
+      return null;
+    }
+    function merken(d) {
+      var alt = lesen();
+      if (alt && alt.modul === d.modul && alt.ref === d.ref) return alt.id;
+      var id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      var p = { id: id, zeit: Date.now(), modul: String(d.modul), pfad: String(d.pfad).replace(/\/$/, ''), ref: String(d.ref), csrf: String(d.csrf || ''),
+        name: String(d.name || '').slice(0, 120), geburtsdatum: String(d.geburtsdatum || '').slice(0, 10), nummer: String(d.nummer || '').slice(0, 12) };
+      try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* ohne sessionStorage */ }
+      return id;
+    }
+    function vergessen() { try { sessionStorage.removeItem(KEY); } catch (e) { /* ohne sessionStorage */ } }
+    /** Gilt der Patient mit dieser Kennung noch (nicht entfernt, kein neuer Patient aus T2med)? */
+    function gilt(id) { var p = lesen(); return !!p && p.id === id; }
+    /**
+     * Für Modul „modul“: Patient aus einem anderen Modul übernehmen? Liefert ein Promise mit null (nichts zu tun), {code, von, id}
+     * (Übergabe für /uebergabe-einloesen bzw. die Kasse) oder {fehler, id}. „schon“ = Kennung, die das Modul bereits hat.
+     */
+    function holen(modul, schon) {
+      var p = lesen();
+      if (!p || p.modul === modul || p.id === schon || !/^\/[a-z0-9-]{1,31}$/.test(p.pfad)) return Promise.resolve(null);
+      var anfrage = p.modul === 'kasse'
+        ? fetch(p.pfad + '/api.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-Csrf': p.csrf },
+            body: JSON.stringify({ action: 'patient_uebergabe', visit_id: p.ref, ziel: modul }) })
+        : fetch(p.pfad + '/patient-uebergabe', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ 'kienzle-csrf': p.csrf, kontext: p.ref, ziel: modul }) });
+      return anfrage.then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (a) {
+          if (a.ok && /^[0-9a-f]{32}$/.test(a.j.code || '')) return { code: a.j.code, von: p.modul, id: p.id, name: p.name };
+          // Zugang abgelaufen, Modul nicht erreichbar oder neu angemeldet: Patient nicht weiter anbieten.
+          vergessen();
+          return { fehler: (a.j.error || 'Der Patient ließ sich nicht übernehmen.') + ' Bitte bei Bedarf erneut aus T2med öffnen.', id: p.id };
+        }, function () { return null; });
+    }
+    return { lesen: lesen, merken: merken, vergessen: vergessen, gilt: gilt, holen: holen };
+  })();
   window.Praxisherz.t2medMarke = function (titel) {
     var m = document.createElement('span');
     m.className = 'tag t2med';

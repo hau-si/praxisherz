@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.115
+
+- **Patient gilt in allen Modulen dieses Tabs (Wunsch des Nutzers, braucht Basis 0.22.0-beta.254):** Gibt einen Patienten aus T2med an Signatur, Sono und Fragebogen weiter (API `patient_uebergabe`, `App::uebergabeAn`) und übernimmt ihn von dort (`uebergabe_einloesen` mit `von`); Austauschordner neu mit Sono. `start.js`: Patient oben mit Kennung `ph`, gilt sie nicht mehr (anderswo entfernt oder neuer Patient aus T2med), verschwindet er; „Entfernen“ vergisst ihn auch für die anderen Module. Mit älterer Basis bleibt alles wie bisher. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 2.3.4-beta.114
 
 - **Schneller Start aus T2med (Wunsch des Nutzers: Patientenaufruf dauert teils 10 s):**

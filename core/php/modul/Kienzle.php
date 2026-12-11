@@ -1012,3 +1012,97 @@ final class KienzleEtikett {
         return mb_substr(trim((string)preg_replace('/[\s\x00-\x1f\x7f^~]+/u', ' ', $t)), 0, 120);
     }
 }
+
+/**
+ * Patientenübergabe zwischen Modulen samt T2med-Zugang (Kontext und Token), damit ein Patient aus T2med im selben Browser-Tab in
+ * mehreren Modulen gilt (z. B. Kasse aus T2med, danach Fragebogen ohne erneuten Aufruf). Weg: gemeinsamer Austauschordner beider Module
+ * ([[exchange]] in beiden module.toml) → uebergabe-<ziel>/<name>.json, Fassung 2: Inhalt mit einem Schlüssel aus dem einmaligen Code
+ * verschlüsselt (secretbox), der Code steht nur im Browser. Format und Regeln: docs/MODUL-SCHNITTSTELLE.md („Patientenübergabe“).
+ */
+final class KienzleUebergabe {
+    /** Sekunden, die eine Übergabe gilt. Der Browser löst sofort ein; die Frist fängt nur einen geschlossenen Tab ab. */
+    public const GUELTIG = 120;
+    public const FASSUNG = 2;
+    /** Module, die einen Patienten aus T2med untereinander weitergeben (je Paar ein Austauschordner). */
+    public const MODULE = ['kasse', 'signatur', 'sono', 'fragebogen'];
+    /** Wurzel der Austauschordner (Tests setzen einen eigenen Ordner). */
+    public static string $basis = '/var/spool/kienzle/austausch';
+
+    public static function ordner(string $a, string $b): string {
+        foreach ([$a, $b] as $m) if (!preg_match('/^[a-z][a-z0-9_]{1,31}$/D', $m)) throw new InvalidArgumentException('Ungültiges Modul.');
+        $paar = [$a, $b];
+        sort($paar);
+        return self::$basis . '/' . implode('_', $paar);
+    }
+
+    /** Ist der gemeinsame Ordner beider Module da (beide installiert und einander angemeldet)? */
+    public static function bereit(string $von, string $ziel): bool {
+        return $von !== $ziel && in_array($von, self::MODULE, true) && in_array($ziel, self::MODULE, true) && is_dir(self::ordner($von, $ziel));
+    }
+
+    private static function name(string $code): string {
+        return bin2hex(sodium_crypto_generichash('praxisherz-uebergabe-v2|datei', (string)hex2bin($code), 16));
+    }
+
+    private static function schluessel(string $code): string {
+        return sodium_crypto_generichash('praxisherz-uebergabe-v2|schluessel', (string)hex2bin($code), SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+    }
+
+    /** Abgelaufene Übergaben in einem Ordner entfernen (auch liegengebliebene Zwischendateien und Zeiten in der Zukunft). */
+    private static function aufraeumen(string $ordner, int $jetzt, int $frist): void {
+        foreach (array_merge(glob($ordner . '/*.json') ?: [], glob($ordner . '/.*.tmp') ?: []) as $alt) {
+            if (is_link($alt) || !is_file($alt)) continue;
+            $zeit = @filemtime($alt);
+            if ($zeit === false || $zeit < $jetzt - $frist || $zeit > $jetzt + $frist) @unlink($alt);
+        }
+    }
+
+    /** Legt die Übergabe an und liefert den Code (32 Hex-Zeichen) für die Adresse /<ziel>/#uebergabe=<code>. */
+    public static function schreiben(string $von, string $ziel, string $kontext, string $token, int $bis, string $fhirBasis = '', ?int $jetzt = null): string {
+        $jetzt ??= time();
+        KienzleFhir::kontextPruefen($kontext);
+        if ($token === '' || strlen($token) > 16000) throw new InvalidArgumentException('Der T2med-Zugang ist abgelaufen. Bitte die Akte frisch aus T2med öffnen.');
+        if ($bis <= $jetzt) throw new InvalidArgumentException('Der T2med-Zugang ist abgelaufen (höchstens 4 Stunden nach dem Aufruf). Bitte die Akte frisch aus T2med öffnen.');
+        if (!self::bereit($von, $ziel)) throw new RuntimeException('Für diese Übergabe fehlt der gemeinsame Ordner der beiden Module (bitte beide Module aktualisieren).');
+        $ordner = self::ordner($von, $ziel) . '/uebergabe-' . $ziel;
+        if (!is_dir($ordner) && !@mkdir($ordner, 0770)) throw new RuntimeException('Übergabeordner nicht anlegbar.');
+        @chmod($ordner, 0770);
+        self::aufraeumen($ordner, $jetzt, self::GUELTIG);
+        $code = bin2hex(random_bytes(16));
+        $name = self::name($code);
+        $klar = json_encode(['kontext' => $kontext, 'token' => $token, 'bis' => $bis, 'zeit' => $jetzt, 'von' => $von, 'basis' => $fhirBasis], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $daten = json_encode(['v' => self::FASSUNG, 'von' => $von, 'zeit' => $jetzt,
+            'daten' => base64_encode($nonce . sodium_crypto_secretbox($klar, $nonce, self::schluessel($code)))], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        sodium_memzero($klar);
+        $tmp = $ordner . '/.' . $name . '.tmp';
+        if (file_put_contents($tmp, $daten) !== strlen($daten)) { @unlink($tmp); throw new RuntimeException('Übergabe nicht schreibbar.'); }
+        chmod($tmp, 0660);   // das Zielmodul muss lesen und löschen dürfen (ACL des Austauschordners)
+        if (!rename($tmp, $ordner . '/' . $name . '.json')) { @unlink($tmp); throw new RuntimeException('Übergabe nicht schreibbar.'); }
+        return $code;
+    }
+
+    /**
+     * Übergabe einmalig einlösen: Datei lesen und sofort löschen. Liefert {kontext, token, bis, basis, von}; wirft, wenn sie fehlt,
+     * abgelaufen ist oder sich nicht öffnen lässt (unbekannte Fassung oder verändert: nie raten).
+     */
+    public static function lesen(string $von, string $ziel, string $code, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $abgelaufen = new InvalidArgumentException('Die Übergabe ist abgelaufen oder schon verwendet. Bitte den Patienten erneut aus T2med öffnen.');
+        if (!preg_match('/^[0-9a-f]{32}$/D', $code) || !self::bereit($von, $ziel)) throw $abgelaufen;
+        $ordner = self::ordner($von, $ziel) . '/uebergabe-' . $ziel;
+        $datei = $ordner . '/' . self::name($code) . '.json';
+        $roh = is_file($datei) && !is_link($datei) && filesize($datei) <= 20000 ? (string)file_get_contents($datei) : '';
+        @unlink($datei);
+        if (is_dir($ordner)) self::aufraeumen($ordner, $jetzt, 300);
+        $huelle = $roh !== '' ? json_decode($roh, true) : null;
+        $kiste = is_array($huelle) && ($huelle['v'] ?? null) === self::FASSUNG && is_string($huelle['daten'] ?? null) ? base64_decode($huelle['daten'], true) : false;
+        $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+        $klar = is_string($kiste) && strlen($kiste) > $n + SODIUM_CRYPTO_SECRETBOX_MACBYTES
+            ? sodium_crypto_secretbox_open(substr($kiste, $n), substr($kiste, 0, $n), self::schluessel($code)) : false;
+        $d = $klar !== false ? json_decode($klar, true) : null;
+        if (!is_array($d) || !is_string($d['kontext'] ?? null) || !is_string($d['token'] ?? null) || ($d['von'] ?? '') !== $von
+            || (int)($d['zeit'] ?? 0) < $jetzt - self::GUELTIG || (int)($d['zeit'] ?? 0) > $jetzt + 60 || (int)($d['bis'] ?? 0) <= $jetzt) throw $abgelaufen;
+        return ['kontext' => $d['kontext'], 'token' => $d['token'], 'bis' => (int)$d['bis'], 'basis' => (string)($d['basis'] ?? ''), 'von' => $von];
+    }
+}

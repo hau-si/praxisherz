@@ -420,6 +420,21 @@ final class App {
         if ($bis > $jetzt) $this->db->query('UPDATE visits SET expires_at=? WHERE context_id=? AND expires_at>?', [$bis, $d['kontext'], $bis]);
         return $result;
     }
+    /** Übergabe des Patienten eines Besuchs an ein anderes Modul (KienzleUebergabe der Basis); liefert den Code für #uebergabe=. */
+    public function uebergabeAn(array $visit, string $ziel, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        if (!class_exists('KienzleUebergabe')) throw new Problem('Dafür muss Praxisherz (Basis) aktualisiert werden.', 409);
+        if (self::isManual($visit) || in_array($visit['patient_id'], ['', 'inbox'], true) || $visit['oauth_cipher'] === '' || (int)($visit['laedt'] ?? 0) === 1) {
+            throw new Problem('Dieser Patient kam nicht aus T2med; er lässt sich nicht weitergeben.', 409);
+        }
+        try {
+            return \KienzleUebergabe::schreiben('kasse', $ziel, (string)$visit['context_id'], $this->decrypt((string)$visit['oauth_cipher']), (int)$visit['expires_at'],
+                (string)($this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '')), $jetzt);
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            throw new Problem($e->getMessage(), 409);
+        }
+    }
+
     public function manualOpen(): array {
         $id = self::id();
         $this->db->query('INSERT INTO visits(id,context_id,patient_id,patient_name,patient_birthdate,patient_address,oauth_cipher,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?)',

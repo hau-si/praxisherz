@@ -17,8 +17,11 @@ final class Start {
      * Schneller Start: Antwort an den Starter sofort, den Patienten lädt derselbe PHP-Prozess danach (fastcgi_finish_request), während der
      * Browser schon öffnet. Außerhalb von PHP-FPM (Tests, Kommandozeile) wird gleich geladen.
      */
+    /** Patient sofort laden (Übernahme aus einem anderen Modul: dort wartet der Browser schon im selben Aufruf). */
+    public static bool $sofort = false;
+
     private static function nachDerAntwort(\Closure $laden): void {
-        if (PHP_SAPI !== 'fpm-fcgi' || !function_exists('fastcgi_finish_request')) { $laden(); return; }
+        if (self::$sofort || PHP_SAPI !== 'fpm-fcgi' || !function_exists('fastcgi_finish_request')) { $laden(); return; }
         register_shutdown_function(static function () use ($laden): void { fastcgi_finish_request(); $laden(); });
     }
 
@@ -136,5 +139,34 @@ final class Start {
         if ($e['pid'] !== '') return $e['pid'] === (string)($patient['pid'] ?? '');
         $norm = static fn(string $s): string => mb_strtolower(trim((string)preg_replace('/\s+/u', ' ', $s)));
         return $e['geburtsdatum'] !== '' && $e['geburtsdatum'] === ($patient['geburtsdatum'] ?? '') && $norm($e['name']) === $norm((string)($patient['name'] ?? ''));
+    }
+
+    /**
+     * Patient dieses Tabs an ein anderes Modul weitergeben (KienzleUebergabe der Basis), mit dem T2med-Zugang dieses Kontexts.
+     * Liefert den Code für /<ziel>/#uebergabe=<code>.
+     */
+    public static function uebergeben(\KienzleModul $k, string $ziel, string $kontext, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        \KienzleFhir::kontextPruefen($kontext);
+        return \KienzleUebergabe::schreiben('fragebogen', $ziel, $kontext, self::token($k, $kontext, $jetzt) ?? '', (int)(self::patient($kontext, $jetzt)['bis'] ?? 0), '', $jetzt);
+    }
+
+    /** Übergabe aus einem anderen Modul einlösen: wie ein Aufruf aus T2med (Patient sofort laden); liefert den Startcode für einloesen(). */
+    public static function ausUebergabe(\KienzleModul $k, string $von, string $code, Fhir $fhir, string $host, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        $d = \KienzleUebergabe::lesen($von, 'fragebogen', $code, $jetzt);
+        $basis = $d['basis'] !== '' && $fhir->erlaubt($d['basis']) ? $d['basis'] : $fhir->basisUrl();
+        self::$sofort = true;
+        try {
+            $a = self::anlegen($k, ['context_id' => $d['kontext'], 'oauth_token' => $d['token'], 'fhir_base_url' => $basis], $fhir, $host, $jetzt);
+        } finally {
+            self::$sofort = false;
+        }
+        // Der Zugang endet wie beim ursprünglichen Aufruf aus T2med, nicht später.
+        Speicher::pdo()->prepare('UPDATE kontexte SET bis = ? WHERE kontext = ? AND bis > ?')->execute([$d['bis'], $d['kontext'], $d['bis']]);
+        if (!preg_match('/#launch=([0-9a-f]{64})/', (string)$a['url'], $m)) throw new \RuntimeException('Übernahme nicht möglich.');
+        return $m[1];
     }
 }
