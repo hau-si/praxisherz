@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.246
+
+- Gemeinsam mit Fragebogen 0.1.0-beta.50 (Muster „Aufnahmebogen Vertretung“): „Neu in Praxisherz“.
+
 ## 0.22.0-beta.245
 
 - Fehlerbehebung zu beta.241: Konnte `verbindungen.py` den Ordner für Google-Beiträge (`/var/spool/kienzle/google/<id>`) nicht anlegen, brach das Verteilen der
