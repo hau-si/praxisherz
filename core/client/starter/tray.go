@@ -46,7 +46,8 @@ type Ansicht struct {
 // gerade)? Dann ist ein zweiter Start (die geplante Aufgabe startet zur Sicherheit alle 5 Minuten) kein Fehler und endet still.
 func AndererAgentLebt(ordner string, jetzt time.Time) bool {
 	s, ok := StatusLesen(ordner)
-	return ok && !s.WirdAktualisiert && s.Zeit > 0 && jetzt.Unix()-s.Zeit <= 180
+	// Auch während einer Aktualisierung: Beim Laden hält der Agent das Lebenszeichen frisch (seit 2.8.2); hängt er, veraltet es.
+	return ok && s.Zeit > 0 && jetzt.Unix()-s.Zeit <= 180
 }
 
 // StatusLesen liest status.json; ok=false, wenn es (noch) keine gibt.
@@ -64,6 +65,31 @@ func StatusLesen(ordner string) (Status, bool) {
 // geplanten Aufgabe (beta.18): Eine Selbstaktualisierung, die dort hängen bleibt, zeigt sich am Ende trotzdem als Fehler.
 const aktualisierenFrist = 6 * 60
 
+// ladeProzent: „45 %“ oder leer, wenn die Größe unbekannt ist.
+func ladeProzent(s Status) string {
+	if s.LadenGesamt <= 0 {
+		return ""
+	}
+	p := s.LadenBytes * 100 / s.LadenGesamt
+	if p > 100 {
+		p = 100
+	}
+	return fmt.Sprintf("%d %%", p)
+}
+
+// ladeText: Fortschritt beim Laden, z. B. „45 % (3,1 von 7,0 MB)“ oder „3,1 MB geladen“; leer, solange nichts gemeldet ist.
+func ladeText(s Status) string {
+	mb := func(n int64) string { return strings.Replace(fmt.Sprintf("%.1f", float64(n)/(1<<20)), ".", ",", 1) }
+	switch {
+	case s.LadenZeit == 0:
+		return ""
+	case s.LadenGesamt > 0:
+		return ladeProzent(s) + " (" + mb(s.LadenBytes) + " von " + mb(s.LadenGesamt) + " MB)"
+	default:
+		return mb(s.LadenBytes) + " MB geladen"
+	}
+}
+
 // AnsichtBauen macht aus dem Zustand die Zeilen des Fensters. Ein Zustand älter als 3 Minuten heißt: Der Agent läuft nicht –
 // außer der Dienst hat sich laut status.json gerade erst selbst aktualisiert (dann „wird aktualisiert“, blau, bis zu 6 Minuten).
 func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
@@ -75,7 +101,9 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 	if seit == 0 {
 		seit = s.Zeit
 	}
-	haengt := vorhanden && s.WirdAktualisiert && alter <= 180 && jetzt.Unix()-seit > aktualisierenFrist
+	// Kommen beim Laden noch Daten (langsame Leitung), hängt nichts – auch wenn es länger als die Frist dauert.
+	laedt := vorhanden && s.WirdAktualisiert && s.LadenZeit > 0 && jetzt.Unix()-s.LadenZeit <= 90
+	haengt := vorhanden && s.WirdAktualisiert && !laedt && alter <= 180 && jetzt.Unix()-seit > aktualisierenFrist
 	wirdAktualisiert := vorhanden && s.WirdAktualisiert && !haengt && alter <= aktualisierenFrist
 	alt := !wirdAktualisiert && !haengt && (!vorhanden || alter > 180)
 	switch {
@@ -85,7 +113,14 @@ func AnsichtBauen(s Status, vorhanden bool, jetzt time.Time) Ansicht {
 			" nicht fertig – PC neu starten; hilft das nicht, Praxisherz-Setup erneut ausführen", Rot})
 	case wirdAktualisiert:
 		v.Farbe, v.Kopf = Blau, "wird aktualisiert …"
-		v.Zeilen = append(v.Zeilen, Zeile{"Praxisherz-Agent", "lädt die neue Fassung und startet gleich neu, bitte kurz warten", Blau})
+		text := "lädt die neue Fassung und startet gleich neu, bitte kurz warten"
+		if p := ladeText(s); p != "" {
+			if pr := ladeProzent(s); pr != "" {
+				v.Kopf = "wird aktualisiert … " + pr
+			}
+			text = "lädt die neue Fassung: " + p + " – startet danach neu"
+		}
+		v.Zeilen = append(v.Zeilen, Zeile{"Praxisherz-Agent", text, Blau})
 	case alt:
 		v.Farbe, v.Kopf = Rot, "Agent läuft nicht"
 		v.Zeilen = append(v.Zeilen, Zeile{"Praxisherz-Agent", "keine Rückmeldung – PC neu starten oder Paket erneut ausführen", Rot})

@@ -1,5 +1,20 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.252
+
+- **Agent 2.8.2: Aktualisierung über langsame Leitungen (VPN).** Die Selbstaktualisierung brach nach festen 3 Minuten ab („Übertragung abgebrochen:
+  context deadline exceeded … reading body“). Jetzt bricht der Agent nur ab, wenn `DownloadStille` = 60 s lang keine Daten kommen (höchstens
+  `DownloadFrist` = 30 Minuten insgesamt), und hält währenddessen das Lebenszeichen in `status.json` frisch. Dadurch meldet der Start der geplanten
+  Aufgabe alle 5 Minuten während einer Aktualisierung nicht mehr fälschlich „ein anderer Agent läuft noch und gibt nicht frei“ (`AndererAgentLebt` zählt
+  ein frisches Lebenszeichen jetzt auch während der Aktualisierung; hängt der Agent, veraltet es nach 3 Minuten wie bisher).
+- **Prozentanzeige beim Aktualisieren** (Wunsch des Nutzers): Das Symbol in der Taskleiste zeigt „wird aktualisiert … 45 %“ und „lädt die neue Fassung:
+  45 % (3,1 von 7,0 MB)“. Der Agent schreibt den Fortschritt alle 2 Sekunden (`LadenTakt`) nach `status.json` (`laden_bytes|laden_gesamt|laden_zeit`);
+  die Größe kommt aus `Content-Length` oder der neuen Kopfzeile `X-Praxisherz-Groesse` der Basis (gepackt fehlt die Länge). Solange Daten kommen,
+  zeigt das Symbol auch nach mehr als 6 Minuten nicht „Update hängt“. Den Fortschritt sieht man erst bei der nächsten Aktualisierung nach 2.8.2.
+- **nginx am Agent-Port 8444 schickt das Programm gepackt** (`gzip_types application/octet-stream`, etwa halbe Datenmenge; Go entpackt selbst). Das hilft
+  schon Agent 2.8.1 beim Laden von 2.8.2. JSON-Antworten mit Zugangsdaten bleiben ungepackt. Nicht auf der VM, nicht unter Windows und nicht über ein
+  echtes VPN geprüft.
+
 ## 0.22.0-beta.251
 
 - **Agent am Port 8444: „Unbekannter Servername“ behoben.** Am Zertifikats-Port schickt der Agent die Kopfzeile `Host: <name>:8444`; die Basis nahm

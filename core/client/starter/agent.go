@@ -11,6 +11,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -24,6 +25,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -36,11 +38,18 @@ var DruckerPause = 10 * time.Minute
 // Vorher lud der Agent alle 2 Sekunden neu, und das Symbol stand dauerhaft auf „wird aktualisiert“ (blau).
 var UpdatePause = 10 * time.Minute
 
-// DownloadFrist: so lange darf das Laden des neuen Programms dauern (die üblichen 20 Sekunden reichen bei langsamem Netz nicht).
-var DownloadFrist = 3 * time.Minute
+// DownloadFrist: so lange darf das Laden des neuen Programms höchstens dauern. Abgebrochen wird vorher nur, wenn DownloadStille
+// lang keine Daten kommen (2.8.2: vorher galten feste 3 Minuten, über VPN zu kurz – „context deadline exceeded … reading body“).
+var DownloadFrist = 30 * time.Minute
+
+// LadenTakt: so oft schreibt der Agent beim Laden den Fortschritt nach status.json (Prozentanzeige im Symbol).
+var LadenTakt = 2 * time.Second
+
+// DownloadStille: so lange darf beim Laden des Programms nichts ankommen, bevor abgebrochen wird.
+var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.8.1"
+const version = "2.8.2"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -172,6 +181,10 @@ type Status struct {
 	WirdAktualisiert bool `json:"wird_aktualisiert,omitempty"`
 	// AktualisierungSeit: Beginn der laufenden Aktualisierung (Unix-Zeit); das Symbol zeigt nach aktualisierenFrist einen Fehler.
 	AktualisierungSeit int64 `json:"aktualisierung_seit,omitempty"`
+	// Fortschritt beim Laden der neuen Fassung (2.8.2): angekommene Bytes, Größe der Datei (0 = unbekannt), Zeit der letzten Daten.
+	LadenBytes  int64 `json:"laden_bytes,omitempty"`
+	LadenGesamt int64 `json:"laden_gesamt,omitempty"`
+	LadenZeit   int64 `json:"laden_zeit,omitempty"`
 	// AktualisierungFehler: Grund der zuletzt gescheiterten Aktualisierung (ohne Zugangsdaten), leer nach Erfolg.
 	AktualisierungFehler string `json:"aktualisierung_fehler,omitempty"`
 }
@@ -517,6 +530,7 @@ func (a *Agent) angleichen(s *Soll) error {
 				fehler = true
 			} else if err := a.aktualisieren(soll); err != nil {
 				a.status.WirdAktualisiert, a.status.AktualisierungSeit = false, 0
+				a.status.LadenBytes, a.status.LadenGesamt, a.status.LadenZeit = 0, 0, 0
 				a.updateFehlerSoll, a.updateVersuch, a.updateFehler = soll, time.Now(), kuerzen(err.Error(), 160)
 				a.status.AktualisierungFehler = a.updateFehler
 				logError(a.Ordner, fmt.Errorf("Aktualisierung gescheitert: %w", err))
@@ -675,22 +689,88 @@ func (a *Agent) programmLaden() ([]byte, error) {
 	req.Header.Set("Authorization", "Bearer "+a.ac.Token)
 	laden := *client
 	laden.Timeout = DownloadFrist
+	ctx, abbrechen := context.WithCancel(context.Background())
+	defer abbrechen()
+	req = req.WithContext(ctx)
+	// Wächter: bricht ab, wenn DownloadStille lang keine Daten kamen; solange Daten fließen, hält er das Lebenszeichen frisch
+	// (status.json), damit ein zweiter Start der geplanten Aufgabe den ladenden Agent nicht für hängend hält.
+	stille := DownloadStille
+	var zuletzt, bytesDa, gesamt atomic.Int64
+	zuletzt.Store(time.Now().UnixNano())
+	var still atomic.Bool
+	fertig := make(chan struct{})
+	defer close(fertig)
+	stand := a.status
+	go func() {
+		takt := time.NewTicker(min(stille/4, LadenTakt))
+		defer takt.Stop()
+		for {
+			select {
+			case <-fertig:
+				return
+			case <-takt.C:
+				if time.Since(time.Unix(0, zuletzt.Load())) > stille {
+					still.Store(true)
+					abbrechen()
+					return
+				}
+				stand.LadenBytes, stand.LadenGesamt, stand.LadenZeit = bytesDa.Load(), gesamt.Load(), time.Unix(0, zuletzt.Load()).Unix()
+				lebenszeichen(a.Ordner, stand)
+			}
+		}
+	}()
 	resp, err := laden.Do(req)
 	if err != nil {
+		if still.Load() {
+			return nil, fmt.Errorf("Laden fehlgeschlagen: %s lang keine Antwort", stille)
+		}
 		return nil, fmt.Errorf("Laden fehlgeschlagen: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("Antwort %d", resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	// Größe für die Prozentanzeige: Content-Length, beim gepackten Versand (nginx gzip) die Kopfzeile des Servers.
+	if resp.ContentLength > 0 {
+		gesamt.Store(resp.ContentLength)
+	} else if n, e := strconv.ParseInt(resp.Header.Get("X-Praxisherz-Groesse"), 10, 64); e == nil && n > 0 && n <= 64<<20 {
+		gesamt.Store(n)
+	}
+	data, err := io.ReadAll(&fortschritt{r: io.LimitReader(resp.Body, 64<<20), zuletzt: &zuletzt, bytes: &bytesDa})
 	if err != nil {
+		if still.Load() {
+			return nil, fmt.Errorf("Übertragung abgebrochen: %s lang keine Daten (%d Bytes angekommen)", stille, len(data))
+		}
 		return nil, fmt.Errorf("Übertragung abgebrochen: %w", err)
 	}
-	if resp.ContentLength > 0 && int64(len(data)) != resp.ContentLength {
-		return nil, fmt.Errorf("Übertragung unvollständig (%d von %d Bytes)", len(data), resp.ContentLength)
+	if g := gesamt.Load(); g > 0 && int64(len(data)) != g {
+		return nil, fmt.Errorf("Übertragung unvollständig (%d von %d Bytes)", len(data), g)
 	}
 	return data, nil
+}
+
+// fortschritt merkt sich den Zeitpunkt der letzten angekommenen Daten (für den Wächter in programmLaden).
+type fortschritt struct {
+	r       io.Reader
+	zuletzt *atomic.Int64
+	bytes   *atomic.Int64
+}
+
+func (f *fortschritt) Read(p []byte) (int, error) {
+	n, err := f.r.Read(p)
+	if n > 0 {
+		f.zuletzt.Store(time.Now().UnixNano())
+		f.bytes.Add(int64(n))
+	}
+	return n, err
+}
+
+// lebenszeichen schreibt eine Kopie des Zustands mit frischer Zeit nach status.json (während einer langen Übertragung; sonst
+// schreibt das der Abruf). Eine Kopie, weil der Wächter neben dem Hauptablauf läuft.
+func lebenszeichen(ordner string, s Status) {
+	s.Zeit = time.Now().Unix()
+	data, _ := json.MarshalIndent(s, "", "  ")
+	_ = schreibeAtomar(filepath.Join(ordner, "status.json"), data, 0o644)
 }
 
 func dateiHash(pfad string) (string, error) {
