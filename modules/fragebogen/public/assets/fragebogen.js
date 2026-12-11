@@ -61,6 +61,7 @@
     });
     var quelle = document.querySelector('[data-fb-quelle]');
     if (quelle) { quelle.textContent = p ? '' : '(von Hand – oder in T2med beim Patienten „Fragebogen“ klicken)'; if (p && window.Praxisherz && window.Praxisherz.t2medMarke) quelle.appendChild(window.Praxisherz.t2medMarke()); else if (p) quelle.textContent = '(aus T2med)'; }
+    document.querySelectorAll('[data-fb-frei-ablegen]').forEach(function (k) { k.hidden = !passt(k, p); });
     document.querySelectorAll('[data-fb-ablegen]').forEach(function (k) {
       if (k.hasAttribute('data-gesperrt')) return;
       var ok = passt(k, p);

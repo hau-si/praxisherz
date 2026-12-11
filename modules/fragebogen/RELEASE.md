@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.54
+
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** Passt das Geburtsdatum zum Patienten aus T2med, gibt „Geprüft – freigeben und ablegen“ den Bogen frei
+  und legt ihn in einem Schritt in die Akte (`freigeben` mit `und=ablegen`).
+- Nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.53
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Ein Patient aus T2med steht oben in der Patientenkarte der Basis – rotes Feld mit großem

@@ -123,7 +123,13 @@ try {
                 'abbrechen' => (function () { Fax::abbrechen((string)($_POST['id'] ?? '')); return 'Abbruch angefordert.'; })(),
                 'bericht-loeschen' => (function () { Fax::berichtLoeschen((string)($_POST['art'] ?? ''), (string)($_POST['json'] ?? '')); return 'Bericht gelöscht.'; })(),
                 'fehler-uebernehmen' => (function () { Fax::fehlerUebernehmen((string)($_POST['json'] ?? '')); return 'Ins Sendeprotokoll übernommen.'; })(),
-                'bericht-erneut-senden' => (function () use ($k) { Fax::berichtErneutSenden((string)($_POST['art'] ?? ''), (string)($_POST['json'] ?? ''), $k->benutzer()); return 'Fax erneut beauftragt. Der Stand steht unter „Fax senden“ bei „Laufende Aufträge“.'; })(),
+                'bericht-erneut-senden' => (function () use ($k) {
+                    $art = (string)($_POST['art'] ?? ''); $json = (string)($_POST['json'] ?? '');
+                    Fax::berichtErneutSenden($art, $json, $k->benutzer());
+                    // Der Fehlerbericht ist damit erledigt: Der neue Versuch bekommt seinen eigenen Bericht (ein Klick weniger).
+                    if ($art === 'fehler') { Fax::berichtLoeschen('fehler', $json); return 'Fax erneut beauftragt, der Fehlerbericht ist erledigt. Der neue Versuch erscheint im Sendeprotokoll oder – falls er wieder scheitert – hier.'; }
+                    return 'Fax erneut beauftragt. Der Stand steht unter „Fax senden“ bei „Laufende Aufträge“.';
+                })(),
                 'eingang-loeschen' => (function () { Fax::eingangLoeschen((string)($_POST['name'] ?? '')); return 'Fax in den Papierkorb gelegt. Dort bleibt es ' . Fax::PAPIERKORB_TAGE . ' Tage und lässt sich wiederherstellen.'; })(),
                 'eingang-wiederherstellen' => (function () { Fax::eingangWiederherstellen((string)($_POST['name'] ?? '')); return 'Fax wiederhergestellt. Es liegt wieder im Eingang.'; })(),
                 'papierkorb-loeschen' => (function () { Fax::papierkorbLoeschen((string)($_POST['name'] ?? '')); return 'Fax endgültig gelöscht.'; })(),

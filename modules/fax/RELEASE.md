@@ -1,5 +1,11 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.42
+
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** „Erneut senden“ an einem Fehlerbericht erledigt den Bericht gleich mit; der neue Versuch bekommt
+  seinen eigenen Bericht (Sendeprotokoll oder wieder Fehlerberichte).
+- Nicht mit echter Anlage, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.41
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Seitenkopf mit fünf Knöpfen – „Fehlerberichte“ ist ein Reiter unter „Sendeprotokoll“

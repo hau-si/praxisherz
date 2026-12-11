@@ -870,7 +870,7 @@
   // ---- Zahlungskarte -----------------------------------------------------------------------------------------------------------
 
   const KARTEN_KNOEPFE = ['document', 'receipt', 'receipt-mail', 'receipt-print', 'receipt-share', 'retry', 'discard', 'cancel', 'nicht-bezahlt', 'mock-controls',
-    'mock-fhir-label', 'transfer-box', 'confirm-transfer', 'switch-cash', 'switch-transfer', 'switch-later'];
+    'mock-fhir-label', 'transfer-box', 'confirm-transfer', 'switch-cash', 'switch-transfer', 'switch-later', 'naechste'];
 
   /** Titel, Text und Zeichen der Zahlungskarte; blendet nebenbei die passenden Knöpfe ein. */
   function kartenInhalt(z) {
@@ -882,6 +882,8 @@
         : st.ohne_akte ? 'Die Zahlung ist abgeschlossen. In T2med wurde nichts dokumentiert.'
         : st.fhir_mock ? 'Testdokumentation gespeichert. Es wurde nichts in t2med geschrieben. Dieses Fenster kann geschlossen werden.'
           : 'Die Zahlung wurde in t2med dokumentiert. Dieses Fenster kann geschlossen werden.';
+      // In der Startseite: gleich weiter zur nächsten offenen Rechnung (ein Klick statt in der Liste suchen)
+      if (EINGEBETTET) zeigen('naechste');
       return ['Vorgang abgeschlossen', text, '✓'];
     }
     if (z.payment_status === 'successful') {
@@ -1245,6 +1247,7 @@
     zahlungZeigen();
     summeZeigen();
   });
+  feld('naechste').onclick = () => parent.postMessage({typ: 'ks-naechste'}, location.origin);
   beiKlick('confirm-transfer', async () => {
     const ja = await rueckfrage(feld('confirm-transfer'), {titel: 'Zahlungseingang bestätigen?', ja: 'Ja, eingegangen',
       zeilen: [['Patient', Z.stand.patient?.name || ''], ['Betrag', euro(Z.stand.payment.amount_cents)], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]});
@@ -1399,7 +1402,11 @@
     }
     Z.stand.payment = await api('document', {payment_id: z.id, bestaetigt: unklar});
     zahlungZeigen();
-    if (Z.stand.payment.doc_status === 'written') { Z.stand.completed = true; if (!Z.stand.payment.error_message) setTimeout(() => window.close(), 900); }
+    if (Z.stand.payment.doc_status === 'written') {
+      Z.stand.completed = true;
+      if (EINGEBETTET) parent.postMessage({typ: 'ks-fertig'}, location.origin);   // Startseite: neue Rechnungen öffnen sich wieder von selbst
+      else if (!Z.stand.payment.error_message) setTimeout(() => window.close(), 900);
+    }
   });
   const testAktion = daten => async () => { await api('mock', daten()); await laden(); };
   beiKlick('mock-success', testAktion(() => ({payment_id: Z.stand.payment.id, status: 'successful'})));

@@ -110,4 +110,12 @@ check(str_contains(aufruf($dir, '/fax/einstellungen', '', 'admin'), 'name="ocr" 
 check(str_contains(aufruf($dir, '/fax/einstellungen', '', 'admin', ['aktion' => 'ocr-speichern', 'kienzle-csrf' => $csrf, 'ocr' => '1', 'drehen' => '1']), 'Texterkennung ist an'), 'Texterkennung mit Drehen an');
 check(str_contains(aufruf($dir, '/fax/einstellungen', '', 'admin'), 'name="drehen" value="1" checked>'), 'Schalter Drehen gespeichert');
 check(str_contains(aufruf($dir, '/fax/einstellungen', 'senden', 'benutzer', ['aktion' => 'ocr-speichern', 'kienzle-csrf' => $csrf, 'ocr' => '1']), '#CODE=403'), 'Texterkennung nur Admin');
+// Erneut senden aus einem Fehlerbericht erledigt den Bericht gleich mit (ein Klick weniger)
+if (!is_dir("$dir/daten/fehler/original")) mkdir("$dir/daten/fehler/original", 0700, true);
+$fj = 'Brief__JOB-20260101-130000-bbbbbb.json';
+file_put_contents("$dir/daten/fehler/$fj", json_encode(['job_id' => 'JOB-20260101-130000-bbbbbb', 'status' => 'FAILED', 'recipient' => ['name' => 'Dr. Erika Beispiel', 'number' => '49301112223'],
+    'source' => ['filename_original' => 'Brief.pdf'], 'result' => ['reason' => 'BUSY'], 'attempt' => ['current' => 3], 'options' => ['ecm' => true, 'resolution' => 'fine']]));
+file_put_contents("$dir/daten/fehler/original/Brief__JOB-20260101-130000-bbbbbb.pdf", "%PDF-1.4\n%%EOF\n");
+$o = aufruf($dir, '/fax/fehler', 'senden', 'benutzer', ['aktion' => 'bericht-erneut-senden', 'kienzle-csrf' => $csrf, 'art' => 'fehler', 'json' => $fj]);
+check(str_contains($o, 'der Fehlerbericht ist erledigt') && !is_file("$dir/daten/fehler/$fj") && str_contains($o, 'Keine Fehlerberichte.'), 'Erneut senden erledigt den Fehlerbericht');
 echo "seiten.php (fax): alles in Ordnung\n";
