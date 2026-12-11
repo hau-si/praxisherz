@@ -1,6 +1,10 @@
 [
-  {"version": "0.22.0-beta.266", "punkte": [
+  {"version": "0.22.0-beta.267", "punkte": [
       {"titel": "Telefon: abgemeldet bleibt abgemeldet", "text": "Ein von der Warteschlange abgemeldetes Telefon bleibt abgemeldet, auch nach einem Neustart der Telefonanlage oder einem Wechsel der Rufgruppe. Auf Wunsch meldet Praxisherz das Telefon Ihres Arbeitsplatzes beim Abmelden am PC von selbst ab und bei der nächsten Anmeldung wieder an (Telefon → Einstellungen → Kanäle und Warteschlange).", "link": "/telefon/einstellungen?b=kanaele", "modul": "telefon"}
+    ]
+  },
+  {"version": "0.22.0-beta.266", "punkte": [
+      {"titel": "Fragebogen schicken: übersichtlicher", "text": "Links stehen die Fragebögen als einfache Liste zum Anhaken – Ihre Favoriten oben, die übrigen nach Kategorien zum Aufklappen. Rechts bleiben Patient und die Knöpfe zum Drucken und Verschicken immer sichtbar, ohne Scrollen.", "link": "/fragebogen/", "modul": "fragebogen"}
     ]
   },
   {"version": "0.22.0-beta.265", "punkte": [
