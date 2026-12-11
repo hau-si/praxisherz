@@ -205,6 +205,8 @@ final class Boegen {
         $bogen['symbol'] = self::symbolGueltig($d['symbol'] ?? null) ? $d['symbol'] : self::SYMBOL_VORGABE;
         $farbe = $d['farbe'] ?? 0;
         $bogen['farbe'] = (is_int($farbe) || (is_string($farbe) && ctype_digit($farbe))) && (int)$farbe >= 0 && (int)$farbe <= self::FARBEN ? (int)$farbe : 0;
+        $kategorie = Auswahl::kategorieText($d['kategorie'] ?? '');
+        if ($kategorie !== '') $bogen['kategorie'] = $kategorie;      // Ordnung der Kacheln beim Einladen; leer = Kategorie des Musters bzw. „Weitere“
         $bogen['sprachen'] = self::sprachenPruefen(is_array($d['sprachen'] ?? null) ? $d['sprachen'] : [], $bogen);
         return $bogen;
     }
@@ -713,6 +715,7 @@ final class Boegen {
 
     public static function loeschen(int $id): void {
         Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$id]);   // verschickte Einladungen behalten ihre eigene Kopie
+        Auswahl::bogenWeg($id);
     }
 
     /** Fragebogen ein- oder ausschalten (Schalter in der Vorlagenliste); der Inhalt bleibt unverändert. */

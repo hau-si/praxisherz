@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Ansicht, Bewertung, BewertungAnsicht, Bon, Boegen, Einladungen, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung};
+use KienzleFragebogen\{Ansicht, Auswahl, Bewertung, BewertungAnsicht, Bon, Boegen, Einladungen, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -231,6 +231,28 @@ try {
         }
         $json(['ok' => true, 'url' => $base . '/vorlagen?art=scores&ok=' . (count($ids) === 1 ? 'score-import' : 'scores-import')]);
     }
+    if ($rel === '/auswahl') {
+        // Kacheln beim Einladen: Stern und Reihenfolge je Benutzer, gespeicherte Gruppen für alle. JSON, Suite-CSRF im Kopf.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$r['einladen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 20001);
+        $d = strlen($roh) <= 20000 ? json_decode($roh, true) : null;
+        if (!is_array($d)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        try {
+            $ids = static fn(mixed $l): array => is_array($l) ? array_values(array_filter($l, 'is_int')) : [];
+            match ((string)($d['aktion'] ?? '')) {
+                'favorit' => Auswahl::favorit($k->benutzer(), (int)($d['id'] ?? 0), ($d['an'] ?? false) === true),
+                'ordnen' => Auswahl::ordnen($k->benutzer(), $ids($d['ids'] ?? null)),
+                'gruppe-speichern' => Auswahl::gruppeSpeichern((string)($d['name'] ?? ''), $ids($d['boegen'] ?? null), $wer),
+                'gruppe-loeschen' => Auswahl::gruppeLoeschen((int)($d['id'] ?? 0)),
+                default => throw new InvalidArgumentException('Unbekannte Aktion.'),
+            };
+        } catch (InvalidArgumentException $x) {
+            $json(['error' => $x->getMessage()], 422);
+        }
+        $json(['ok' => true, 'gruppen' => Auswahl::gruppen()]);
+    }
     if ($rel === '/scores/api') {
         // Rechnen, Merken und Ablegen der Scores: JSON hin und zurück, Suite-CSRF im Kopf. Gerechnet wird nur hier auf dem Server.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
@@ -328,7 +350,11 @@ try {
                     $patient['email'] = trim((string)($_POST['email'] ?? '')) !== '' ? (string)$_POST['email'] : (string)($t2['email'] ?? '');
                     if ($weg === 'sms' && Einladungen::handy((string)$patient['telefon']) === '') throw new InvalidArgumentException('Für den Versand per SMS fehlt eine gültige Handynummer.');
                     if ($weg === 'email' && trim((string)$patient['email']) === '') throw new InvalidArgumentException('Für den Versand per E-Mail fehlt die E-Mail-Adresse.');
-                    $neu = Einladungen::anlegen($k, (int)($_POST['bogen'] ?? 0), $patient, ($_POST['sms_code'] ?? '') === '1', $wer);
+                    // Gewählte Bögen (Kacheln mit Haken, ältere Formulare: ein „bogen“) in der Reihenfolge des Korbs (reihenfolge = Kennungen mit Komma).
+                    $wahl = is_array($_POST['boegen'] ?? null) ? array_values(array_filter($_POST['boegen'], 'is_string')) : (is_string($_POST['bogen'] ?? null) ? [$_POST['bogen']] : []);
+                    $folge = array_values(array_filter(explode(',', (string)($_POST['reihenfolge'] ?? '')), 'ctype_digit'));
+                    $wahl = array_values(array_unique(array_merge(array_values(array_intersect($folge, $wahl)), $wahl)));
+                    $neu = Einladungen::anlegen($k, $wahl, $patient, ($_POST['sms_code'] ?? '') === '1', $wer);
                     if (Postfach::eingerichtet()) Einladungen::abgleichen($k, $praxis);       // gleich in den Briefkasten, damit der Link sofort gilt
                     $e = Einladungen::eins($neu['id']);
                     $fehler = '';
@@ -480,6 +506,7 @@ try {
                             ['einleitung' => (string)($_POST['einleitung'] ?? ''), 'bausteine' => is_array($daten['bausteine'] ?? null) ? $daten['bausteine'] : [],
                                 'wertung' => ['aktiv' => ($_POST['wertung'] ?? '') === '1', 'stufen' => $stufen], 'kuerzel' => (string)($_POST['kuerzel'] ?? 'FB'),
                                 'akte' => ($_POST['akte'] ?? '') === '1',
+                                'kategorie' => (string)($_POST['kategorie'] ?? ''),
                                 'symbol' => (string)($_POST['symbol'] ?? ''), 'farbe' => (string)($_POST['farbe'] ?? '0'), 'sprachen' => $bid > 0 ? (Boegen::eins($bid)['daten']['sprachen'] ?? []) : []], $wer);
                     } catch (InvalidArgumentException $x) {
                         fb_weiter($base . '/vorlagen?' . ($bid > 0 ? 'id=' . $bid : 'neu=1'), '', $x->getMessage());

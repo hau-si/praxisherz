@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 10;
+    public const VERSION = 11;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -150,6 +150,15 @@ final class Speicher {
             $spalten = array_column($pdo->query('PRAGMA table_info(starts)')->fetchAll(), 'name');
             if (!in_array('laedt', $spalten, true)) $pdo->exec('ALTER TABLE starts ADD COLUMN laedt INTEGER NOT NULL DEFAULT 0');
             if (!in_array('fehler', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN fehler TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 11) {
+            // Mehrere Fragebögen in einer Einladung: „teile“ = Teile des Sammelbogens (JSON), „gruppe“ = Kennung der ursprünglichen Einladung
+            // bei den nach dem Eingang aufgeteilten Bögen. Favoriten und Reihenfolge der Kacheln je Benutzer; gespeicherte Gruppen für alle.
+            $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
+            if (!in_array('teile', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN teile TEXT NOT NULL DEFAULT ''");
+            if (!in_array('gruppe', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN gruppe TEXT NOT NULL DEFAULT ''");
+            $pdo->exec('CREATE TABLE IF NOT EXISTS bogen_wahl (benutzer TEXT NOT NULL, bogen_id INTEGER NOT NULL, pos INTEGER NOT NULL DEFAULT 0, favorit INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (benutzer, bogen_id))');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS gruppen (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, boegen TEXT NOT NULL, geaendert INTEGER NOT NULL, geaendert_von TEXT NOT NULL DEFAULT \'\')');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

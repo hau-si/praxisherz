@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.260
+
+- Suche: „Gruppe“, „mehrere Fragebögen“, „Favoriten“, „Kategorie“, „sortieren“ führen zum Schicken im Fragebogen (Fragebogen 0.1.0-beta.57); Eintrag unter „Neu in Praxisherz“. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.259
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** `p.leerstand[hidden]` bleibt versteckt (`core.css?v=87`); Suche findet „Einstellungen“ der Aufgaben. Dazu Module: Kasse beta.119, Signatur beta.82, Telefon beta.88, Personal beta.36, QM beta.21, Homepage beta.34, Fragebogen beta.56, Fax beta.43, Terminzettel beta.42, Aufgaben beta.33.
