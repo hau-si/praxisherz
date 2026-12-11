@@ -1,5 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.50
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Ein Patient aus T2med steht oben in der Patientenkarte der Basis – rotes Feld mit großem
+  Herz und „T2med“, Name groß, Geburtsdatum und Patientennummer, Mülltonne zum Entfernen; ein Klick auf Herz oder Name öffnet die Akte in T2med
+  (`KienzleModul::patientKarte`/`Praxisherz.patientKarte`, core_api 5). Vorher war die Karte grau mit „Patient“ und ohne Herz. Auf der Seite Scores
+  steht der Patient aus T2med jetzt ebenfalls in dieser Karte oben über der Seite (links bleibt nur die Wahl des Geschlechts, wenn es fehlt). Der Startcode
+  merkt die Patientennummer mit. Seitenkopf: „Fragebogen“ statt „Anwendungen“ über der Überschrift, Startseite heißt „Einladungen“, Knopf „Start“ mit
+  Haus-Symbol. Braucht Basis 0.22.0-beta.246. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.49
 
 - **„Sonstiges“ mit Textfeld bei Auswahl und Mehrfachauswahl (Wunsch des Nutzers):** Haken „Zusätzlich ‚Sonstiges‘ mit Textfeld anzeigen“ im Editor

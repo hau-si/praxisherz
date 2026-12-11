@@ -80,7 +80,7 @@ final class Ansicht {
         $link = static fn(string $ziel, string $text, string $r, string $sym): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . qm_h(self::u($ziel)) . '"'
             . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . '</a>';
         $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1>' . $extra . '</div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
-            . $link('/', 'Meine Lesemappe', 'start', 'eingang') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
+            . $link('/', 'Meine Lesemappe', 'start', 'start') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
         if (!empty(self::$r['befragung'])) $o .= $link('/befragung', 'Patientenbefragung', 'befragung', 'statistik');
         if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import', 'import') . $link('/neu', 'Neues Dokument', 'neu', 'plus');
         return $o . '</nav></header>';
@@ -118,24 +118,24 @@ final class Ansicht {
             $o .= '<div class="qm-eintrag"><div><a href="' . qm_h(self::u('/dokument/' . $m['id'])) . '"><strong>' . qm_h($m['titel']) . '</strong></a><br><span class="muted">Version ' . (int)$m['nummer']
                 . ' · vorgelegt von ' . qm_h($m['von']) . ' am ' . self::d((int)$m['am']) . '</span>'
                 . ($m['frist'] !== '' ? ' ' . ($spaet ? self::tag('überfällig seit ' . self::d($m['frist']), 'err') : '<span class="muted">· bis ' . self::d($m['frist']) . '</span>') : '')
-                . '</div><a class="button" href="' . qm_h(self::u('/dokument/' . $m['id'])) . '">Lesen</a></div>';
+                . '</div><a class="ib" href="' . qm_h(self::u('/dokument/' . $m['id'])) . '" title="Lesen" aria-label="Lesen">' . self::sym('ansehen') . '</a></div>';
         }
         if (self::$r['vidieren']) {
             $o .= '<h2 id="vidieren" class="qm-abstand">Zum Vidieren</h2>';
             if (!$vid) $o .= '<p class="muted leerstand">Nichts liegt zur Prüfung vor.</p>';
             foreach ($vid as $v) $o .= '<div class="qm-eintrag"><div><strong>' . qm_h($v['titel']) . '</strong><br><span class="muted">Version ' . (int)$v['nummer'] . ' von ' . qm_h($v['autor_name'])
-                . ' · eingereicht am ' . self::d((int)$v['eingereicht']) . '</span></div><a class="button secondary" href="' . qm_h(self::u('/dokument/' . $v['id'], ['ansicht' => 'entwurf'])) . '">Prüfen</a></div>';
+                . ' · eingereicht am ' . self::d((int)$v['eingereicht']) . '</span></div><a class="ib" href="' . qm_h(self::u('/dokument/' . $v['id'], ['ansicht' => 'entwurf'])) . '" title="Prüfen und vidieren" aria-label="Prüfen und vidieren">' . self::sym('ansehen') . '</a></div>';
         }
         if ($faellig) {
             $o .= '<h2 class="qm-abstand">Prüfung fällig</h2>';
             foreach ($faellig as $f) $o .= '<div class="qm-eintrag"><div><strong>' . qm_h($f['titel']) . '</strong><br><span class="muted">fällig seit ' . self::d($f['naechste_pruefung'])
-                . '</span></div><a class="button secondary" href="' . qm_h(self::u('/dokument/' . $f['id'])) . '">Öffnen</a></div>';
+                . '</span></div><a class="ib" href="' . qm_h(self::u('/dokument/' . $f['id'])) . '" title="Öffnen" aria-label="Öffnen">' . self::sym('ansehen') . '</a></div>';
         }
         if ($entw) {
             $o .= '<h2 class="qm-abstand">Entwürfe in Arbeit</h2>';
             foreach (array_slice($entw, 0, 10) as $e) $o .= '<div class="qm-eintrag"><div><strong>' . qm_h($e['titel']) . '</strong><br><span class="muted">Version ' . (int)$e['nummer'] . ' · '
                 . qm_h($e['autor_name']) . ' · ' . self::d((int)$e['geaendert']) . '</span>' . ($e['notiz'] !== '' ? '<br><span class="muted">' . qm_h($e['notiz']) . '</span>' : '')
-                . '</div><a class="button secondary" href="' . qm_h(self::u('/dokument/' . $e['id'], ['ansicht' => 'entwurf'])) . '">Öffnen</a></div>';
+                . '</div><a class="ib" href="' . qm_h(self::u('/dokument/' . $e['id'], ['ansicht' => 'entwurf'])) . '" title="Öffnen" aria-label="Öffnen">' . self::sym('ansehen') . '</a></div>';
         }
         $o .= '</section><section class="card"><h2>Zuletzt freigegeben</h2>';
         $neu = Dokumente::zuletztFreigegeben();

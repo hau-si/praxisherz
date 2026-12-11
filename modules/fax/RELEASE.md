@@ -1,5 +1,11 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.41
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Seitenkopf mit fünf Knöpfen – „Fehlerberichte“ ist ein Reiter unter „Sendeprotokoll“
+  (Gesendet | Fehlerberichte, Zähler am Knopf). Zähler im Stil der Basis (`.zaehler`). In den Listen runde Knöpfe statt Textknöpfen: Fax öffnen,
+  Bericht ansehen, Erneut senden, Erledigt. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.40
 
 - **Archiv im Faxeingang; aus dem Exportordner entfernte Faxe werden von selbst archiviert** (Wunsch des Nutzers). Liest ein anderes Programm

@@ -1,5 +1,12 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.76
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Patientenkarte mit Herz und Personensymbol aus den Symbolen der Basis (vorher eigene
+  Zeichnung), „Entfernen“ ist eine Mülltonne (`KienzleModul::patientWeg`, core_api 5). „Einstellungen“ im Seitenkopf mit Zahnrad **und** Text; Seite
+  durchgehend 1400 px breit (alte Regeln mit 940/1180 px entfernt). Akte per Klick auf die Karte gibt es in Signatur noch nicht (der Startcode kennt die
+  Patientennummer nicht). Braucht Basis 0.22.0-beta.246. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.75
 
 - **Ablage nach mehr als 4 Stunden** (Wunsch des Nutzers): Einstellungen → „Ablage nach mehr als 4 Stunden“ (nur Admin, Vorgabe aus, nur nach

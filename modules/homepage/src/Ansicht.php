@@ -52,8 +52,8 @@ final class Ansicht {
             return '<a class="button ' . ($an ? 'primary' : 'secondary') . ' mit-icon" href="' . self::h(self::u($ziel)) . '"' . ($an ? ' aria-current="page"' : '') . '>' . self::symbol($sym) . self::h($text) . '</a>';
         };
         $o = '<header class="seitenkopf hp-kopf"><div><p class="eyebrow">Homepage</p><h1>' . self::h($titel) . '</h1></div><nav class="start-tools hp-werkzeuge" aria-label="Homepage">' . $extra
-            . $link('/', 'Mitteilungen', 'start', 'liste') . $link('/oeffnungszeiten', 'Öffnungszeiten', 'oeffnungszeiten', 'uhr');
-        if (self::$r['admin']) $o .= $link('/einrichtung', 'Einrichtung', 'einrichtung', 'einrichtung');
+            . $link('/', 'Mitteilungen', 'start', 'start') . $link('/oeffnungszeiten', 'Öffnungszeiten', 'oeffnungszeiten', 'uhr');
+        if (self::$r['admin']) $o .= $link('/einrichtung', 'Einstellungen', 'einrichtung', 'einrichtung');
         return $o . '</nav></header>';
     }
 
@@ -68,7 +68,7 @@ final class Ansicht {
     private static function status(bool $verweis = true): string {
         if (!Homepage::eingerichtet()) {
             return '<p class="hp-status"><span class="tag warn">Homepage noch nicht verbunden</span> '
-                . (!$verweis ? '' : (self::$r['admin'] ? '<a href="' . self::h(self::u('/einrichtung')) . '">Jetzt einrichten</a>' : '<span class="muted">Bitte den Admin fragen (Homepage → Einrichtung).</span>')) . '</p>';
+                . (!$verweis ? '' : (self::$r['admin'] ? '<a href="' . self::h(self::u('/einrichtung')) . '">Jetzt einrichten</a>' : '<span class="muted">Bitte den Admin fragen (Homepage → Einstellungen).</span>')) . '</p>';
         }
         $s = Homepage::stand();
         $o = '<div class="hp-status">';
@@ -90,7 +90,7 @@ final class Ansicht {
             if (Mitteilungen::zustand($m) === 'aktiv') $jetzt[] = $m; else $rest[] = $m;
         }
         $neuOffen = self::$r['mitteilungen'] && (!empty($get['neu']) || !$alle);
-        $o = '<div class="hp">' . self::seitenkopf('start', 'Mitteilungen', self::$r['mitteilungen'] ? '<a class="button primary" href="' . self::h(self::u('/', ['neu' => 1])) . '#neu" data-neu>+ Neue Mitteilung</a>' : '')
+        $o = '<div class="hp">' . self::seitenkopf('start', 'Mitteilungen')
             . $meldung . self::status() . '<div class="hp-zwei"><div class="hp-links">';
         if (self::$r['mitteilungen']) {
             $o .= '<details class="card hp-neu" id="neu"' . ($neuOffen ? ' open' : '') . '><summary><h2>Neue Mitteilung</h2></summary>' . self::formular(null) . '</details>';
@@ -311,7 +311,7 @@ final class Ansicht {
     public static function einrichtung(string $meldung, array $google = []): string {
         $url = Homepage::adresse();
         $hatSchluessel = Speicher::wert('schluessel') !== '';
-        $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einrichtung') . $meldung . self::status(false);
+        $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einstellungen') . $meldung . self::status(false);
         $o .= '<div data-einst><section class="card"><h2>Verbindung zur Homepage</h2>'
             . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" autocomplete="off">' . self::csrfFeld()
             . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url) . '" placeholder="https://www.praxis-beispiel.example.org" required>'

@@ -3339,7 +3339,7 @@ final class Web {
             . ($pending ? '<p class="error">Anmeldung läuft: bitte Schritt 2 unten ausführen.</p>' : '')
             . '<p class="muted">Überträgt die Öffnungszeiten und die Schließ- und Sondertage aus <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a> in den Google-Eintrag der Praxis '
             . '(Google Suche und Maps), automatisch nach jeder Änderung. Vertretungen kennt Google nicht; sie stehen weiter auf der Homepage und in der Telefonansage. '
-            . 'Mitteilungen aus dem Modul Homepage kann es zusätzlich als Beiträge zeigen (Homepage → Einrichtung → Google-Beiträge).</p>';
+            . 'Mitteilungen aus dem Modul Homepage kann es zusätzlich als Beiträge zeigen (Homepage → Einstellungen → Google-Beiträge).</p>';
         if ($g && $ort !== '') {
             $o .= '<div class="status-ok">Verbunden mit: ' . V::h((string)$g['titel']) . '</div>'
                 . ($letzte ? '<p class="' . ($letzte['ok'] ? 'muted' : 'error') . '">Zuletzt ' . V::h(V::date((int)$letzte['zeit'])) . ': ' . V::h((string)$letzte['meldung']) . '</p>' : '<p class="muted">Noch nicht übertragen.</p>');

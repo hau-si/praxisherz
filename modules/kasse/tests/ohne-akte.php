@@ -55,6 +55,7 @@ try {
     $app->kontextOhneAkte = fn() => throw new RuntimeException('darf nicht aufgerufen werden');
     [$v, $b, $z] = bar($app, 'RE2026-0101', 'Erika Musterfrau', '1980-04-12');
     check($app->state($v, $b)['akte_ohne_aufruf'] === false, 'ohne Einstellung kein Eintrag angekündigt');
+    check($app->state($v, $b)['auto_dokument'] === false, 'automatischer Eintrag ist ohne Einstellung aus');
     $d = $app->document($v, $z['id']);
     check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [], 'ohne Einstellung nichts an T2med');
 
@@ -72,6 +73,13 @@ try {
     };
     [$v, $b, $z] = bar($app, 'RE2026-0102', 'Dr. Erika Musterfrau', '1980-04-12');
     check($app->state($v, $b)['akte_ohne_aufruf'] === true, 'Eintrag ohne Aufruf nicht angekündigt');
+    // Einstellung „Nach der Bezahlung automatisch in T2med eintragen“ kommt im Zustand an (app.js schreibt dann ohne Klick)
+    $werte = konfig($s, true)->values;
+    $werte['fhir']['auto_document'] = true;
+    check((new App(new Config($werte), $http))->state($v, $b)['auto_dokument'] === true, 'automatischer Eintrag nicht angekündigt');
+    $werte['fhir']['auto_document'] = 'ja';
+    $falsch = false; try { new Config($werte); } catch (Throwable) { $falsch = true; }
+    check($falsch, 'fhir.auto_document muss true oder false sein');
     $d = $app->document($v, $z['id']);
     check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [['zugang-1', 'kx-1']], 'Zahlung ohne Aufruf aus der Akte eingetragen: ' . json_encode([$d, $http->aufrufe]));
     check($gesucht === [['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1980-04-12']], 'Suche: ' . json_encode($gesucht));

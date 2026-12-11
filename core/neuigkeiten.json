@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.22.0-beta.246",
+    "punkte": [
+      {"titel": "Zahlung ohne Klick in die Akte", "text": "Auf Wunsch trägt die Kasse eine Zahlung gleich nach der Bezahlung in die T2med-Akte ein, ohne Klick auf „Dokumentation in der Akte“. Einschalten unter Kasse → Einstellungen → T2med-Anbindung.", "link": "/kasse/einstellungen#s-fhir", "modul": "kasse"},
+      {"titel": "Patient aus T2med überall gleich", "text": "Ein Patient, der aus T2med kommt, steht jetzt in allen Modulen oben in derselben Karte mit großem rotem Herz. Ein Klick auf Herz oder Name öffnet die Akte in T2med (wo die Patientennummer bekannt ist)."}
+    ]
+  },
+  {
     "version": "0.22.0-beta.244",
     "punkte": [
       {"titel": "„Sonstiges“ im Fragebogen", "text": "Bei Fragen mit Auswahl oder Mehrfachauswahl können Sie im Editor „Sonstiges“ mit Textfeld einschalten. Patienten schreiben dann selbst hinein, was nicht in der Liste steht. Dafür muss der Briefkasten auf dem Webspace aktualisiert sein.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}

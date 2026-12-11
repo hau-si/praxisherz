@@ -40,7 +40,7 @@ $post = static fn(array $d) => $d + ['kienzle-csrf' => CSRF];
 // Zugang
 check(str_contains(aufruf($dir, '/fragebogen/', ''), '#CODE=403'), 'ohne Recht kein Zugang');
 $o = aufruf($dir, '/fragebogen/', 'einladen,lesen');
-check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Fragebogen</h1>') && str_contains($o, 'Neuen Fragebogen schicken') && str_contains($o, 'Der Briefkasten ist noch nicht verbunden'), 'Startseite');
+check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Einladungen</h1>') && str_contains($o, 'Neuen Fragebogen schicken') && str_contains($o, 'Der Briefkasten ist noch nicht verbunden'), 'Startseite');
 check(str_contains($o, 'Aufnahmebogen') && !str_contains($o, 'CAT-Test (COPD)</b>') && !str_contains($o, 'href="/fragebogen/einstellungen"') && !str_contains($o, 'href="/fragebogen/vorlagen"'), 'Muster, CAT aus, keine Einstellungen/Vorlagen für die MFA');
 check(!str_contains($o, ' style="'), 'keine Inline-Stile (CSP)');
 check(str_contains(aufruf($dir, '/fragebogen/einstellungen', 'einladen,lesen'), '#CODE=403'), 'Einstellungen nur für Admins');

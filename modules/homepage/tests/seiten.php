@@ -37,7 +37,7 @@ function ort(string $o): string { return preg_match('/#ORT=(.*)$/', $o, $m) ? $m
 check(str_contains(aufruf($dir, '/homepage/', ''), '#CODE=403'), 'ohne Recht kein Zugang');
 $o = aufruf($dir, '/homepage/', 'mitteilungen');
 check(str_contains($o, '#CODE=200') && str_contains($o, '<aside class="side">') && str_contains($o, 'Neue Mitteilung') && str_contains($o, 'details class="card hp-neu" id="neu" open')
-    && str_contains($o, 'Homepage noch nicht verbunden') && !str_contains($o, 'Einrichtung</a>'), 'Startseite im Rahmen, Neu offen ohne Mitteilungen, ohne Einrichtung');
+    && str_contains($o, 'Homepage noch nicht verbunden') && !str_contains($o, 'Einstellungen</a>'), 'Startseite im Rahmen, Neu offen ohne Mitteilungen, ohne Einrichtung');
 check(str_contains($o, 'trägt man unter <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a> ein') && !str_contains($o, 'value="vertretung"') && !str_contains($o, 'Vertretungspraxen</a>')
     && str_contains($o, 'id="hp-vorschau"') && str_contains($o, "script-src 'self'") === false, 'Praxishinweis, Vorschau');
 check(str_contains(aufruf($dir, '/homepage/einrichtung', 'mitteilungen'), '#CODE=403') && str_contains(aufruf($dir, '/homepage/plugin.zip', 'mitteilungen'), '#CODE=403'), 'Einrichtung und Plugin nur Admin');
@@ -89,7 +89,7 @@ check((int)db($dir)->query('SELECT COUNT(*) FROM mitteilungen')->fetchColumn() =
 
 // Einrichtung (Admin)
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
-check(str_contains($o, 'Plugin herunterladen') && str_contains($o, 'Version 0.') && str_contains($o, 'Einrichtung</a>') && str_contains($o, 'type="password"'), 'Einrichtungsseite');
+check(str_contains($o, 'Plugin herunterladen') && str_contains($o, 'Version 0.') && str_contains($o, 'Einstellungen</a>') && str_contains($o, 'type="password"'), 'Einrichtungsseite');
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'einrichten', 'url' => 'http://example.org', 'schluessel' => str_repeat('a', 64), 'kienzle-csrf' => $csrf]);
 check(str_contains(ort($o), 'fehler=') && db($dir)->query("SELECT COUNT(*) FROM einstellungen WHERE name = 'url'")->fetchColumn() == 0, 'nur https');
 // 127.0.0.1:9 (Discard) ist nicht erreichbar: gespeichert, Übertragung schlägt fehl und wird gemeldet.
