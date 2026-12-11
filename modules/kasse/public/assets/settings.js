@@ -331,7 +331,7 @@ function aufrufzeitenBox(a) {
   d.append(el('summary', 'Dauer der letzten Patientenaufrufe aus T2med (Mittel ' + sek(a.median) + ')'));
   d.append(el('p', 'Verbindung = Namensauflösung, Netzwerk und Verschlüsselung bis zum T2med-Server. Warten auf T2med = Zeit, bis der T2med-Server den Patienten liefert. '
     + 'Ist fast nur „Warten auf T2med“ lang, liegt es am T2med-Server (z. B. ausgelastet); ist „Verbindung“ lang, am Netz oder an der Namensauflösung des Servers. '
-    + 'Seit Kasse 2.3.4-beta.112 öffnet der Browser schon, während T2med noch antwortet.', 'muted small'));
+    + 'Seit Kasse 2.3.4-beta.114 öffnet der Browser schon, während T2med noch antwortet.', 'muted small'));
   const tabelle = el('table', null, 'zeiten');
   const kopf = el('tr'); ['Zeit', 'Gesamt', 'Verbindung', 'Warten auf T2med', 'Ergebnis'].forEach(t => kopf.append(el('th', t))); tabelle.append(kopf);
   for (const e of a.eintraege.slice(0, 15)) {

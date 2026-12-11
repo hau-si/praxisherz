@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -12,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -129,6 +131,7 @@ type testServer struct {
 	ergebnis  []map[string]any
 	abfragen  int
 	geladen   int
+	senden    func(w http.ResponseWriter) // statt der ganzen Datei auf einmal (Test des Wächters beim Laden)
 }
 
 func neuerTestServer(t *testing.T, programm []byte) *testServer {
@@ -169,6 +172,10 @@ func neuerTestServer(t *testing.T, programm []byte) *testServer {
 			w.Write([]byte(`{"ok":true}`))
 		case "/agent/programm/" + assetName:
 			ts.geladen++
+			if ts.senden != nil {
+				ts.senden(w)
+				return
+			}
 			w.Write(ts.programm)
 		default:
 			w.WriteHeader(404)
@@ -376,6 +383,27 @@ func TestAlteDruckerBreiter(t *testing.T) {
 	}
 	if strings.Index(alte, "$namen -contains") > strings.Index(alte, "$hosts -contains $h") || !strings.Contains(txt, "$hosts += $ServerIp") {
 		t.Fatal("eingerichtete Drucker müssen zuerst ausgenommen werden; Server-IP gehört zu den Adressen")
+	}
+}
+
+// Lässt sich ein eigener Drucker nicht löschen (0x80070001, alter Servername), nimmt der Agent nur dessen Eintrag aus der Registrierung,
+// bei angehaltener Druckwarteschlange, und legt ihn neu an (am PC des Nutzers am 11.12.2026 von Hand bewährt).
+func TestDruckerRegistrierungNurEigene(t *testing.T) {
+	txt := druckerSkriptText()
+	f := txt[strings.Index(txt, "function RegistrierungEntfernen"):strings.Index(txt, "# Drucker anlegen wie install-drucker.ps1")]
+	for _, muss := range []string{"'^[A-Za-z0-9_-]{1,40}$'", "$list | Where-Object { $_.name -eq $Name }", "Stop-Service Spooler", "Start-Service Spooler",
+		"'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Print\\Printers\\' + $Name", "Remove-Item -LiteralPath $schluessel"} {
+		if !strings.Contains(f, muss) {
+			t.Fatalf("RegistrierungEntfernen: %q fehlt", muss)
+		}
+	}
+	if strings.Count(txt, "Remove-Item -LiteralPath") != 1 || strings.Count(txt, "RegistrierungEntfernen ") != 1 {
+		t.Fatal("Registrierung nur an genau einer Stelle löschen")
+	}
+	einrichten := txt[strings.Index(txt, "# Erreichbarkeit vorab"):]
+	i := strings.Index(einrichten, "RegistrierungEntfernen $d.name")
+	if i < 0 || i < strings.Index(einrichten, "Remove-Printer ") || !strings.Contains(einrichten[i:], "if (Anlegen $d 4)") {
+		t.Fatal("Registrierung erst nach gescheitertem Remove-Printer, danach neu anlegen")
 	}
 }
 
@@ -647,5 +675,56 @@ func TestEigenesZertifikat(t *testing.T) {
 	}
 	if got := mtlsAdresse("https://praxisherz.example.org/x?y", "8444"); got != "https://praxisherz.example.org:8444" {
 		t.Fatalf("Adresse: %s", got)
+	}
+}
+
+// TestProgrammLadenLangsam: Über langsame Leitungen (VPN) bricht das Laden nicht nach fester Zeit ab, solange Daten kommen
+// (2.8.2; vorher 3 Minuten insgesamt), wohl aber, wenn DownloadStille lang nichts ankommt. Das Lebenszeichen bleibt frisch.
+func TestProgrammLadenLangsam(t *testing.T) {
+	alt, altTakt := DownloadStille, LadenTakt
+	DownloadStille, LadenTakt = 300*time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() { DownloadStille, LadenTakt = alt, altTakt })
+	programm := []byte(strings.Repeat("Programm ", 40))
+	ts := neuerTestServer(t, programm)
+	dir := agentOrdner(t, ts)
+	if _, err := Anmelden(dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "praxisherz-starter")
+	os.WriteFile(exe, []byte("altes Programm"), 0o755)
+	a := &Agent{Ordner: dir, Programm: exe, Plattform: &testPlattform{ordner: dir}}
+	if err := a.Laden(); err != nil {
+		t.Fatal(err)
+	}
+	// Stetig, aber insgesamt länger als die Stille-Frist: muss gehen.
+	ts.senden = func(w http.ResponseWriter) {
+		w.Header().Set("X-Praxisherz-Groesse", fmt.Sprint(len(programm))) // wie hinter nginx mit gzip: ohne Content-Length
+		for i := 0; i < len(programm); i += 36 {
+			w.Write(programm[i:min(i+36, len(programm))])
+			w.(http.Flusher).Flush()
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	_ = os.Remove(filepath.Join(dir, "status.json"))
+	data, err := a.programmLaden()
+	if err != nil || !bytes.Equal(data, programm) {
+		t.Fatalf("stetiges Laden: %v (%d Bytes)", err, len(data))
+	}
+	if s, ok := StatusLesen(dir); !ok || time.Now().Unix()-s.Zeit > 5 || s.LadenGesamt != int64(len(programm)) || s.LadenBytes <= 0 || s.LadenZeit == 0 {
+		t.Fatalf("Lebenszeichen mit Fortschritt während des Ladens nicht geschrieben: %+v", s)
+	}
+	// Bleibt stehen: Abbruch mit verständlichem Grund.
+	ts.senden = func(w http.ResponseWriter) {
+		w.Header().Set("Content-Length", fmt.Sprint(len(programm)))
+		w.Write(programm[:50])
+		w.(http.Flusher).Flush()
+		time.Sleep(2 * time.Second)
+	}
+	start := time.Now()
+	if _, err := a.programmLaden(); err == nil || !strings.Contains(err.Error(), "keine Daten") {
+		t.Fatalf("stehende Übertragung: %v", err)
+	}
+	if time.Since(start) > 1500*time.Millisecond {
+		t.Fatal("Abbruch zu spät")
 	}
 }

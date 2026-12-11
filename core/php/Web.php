@@ -224,7 +224,8 @@ final class Web {
 
     private function route(Request $r): Response {
         if ($r->path === '/_health') return $this->health();
-        if (!$this->config->ownHost($r->header('host'))) throw new Problem('Unbekannter Servername.', 421);
+        // Am Zertifikats-Port der Agents (nginx setzt dort immer KIENZLE_AGENT_ZERT) schickt der Agent „name:8444“.
+        if (!$this->config->ownHost($r->header('host'), $r->agentZert !== null ? self::AGENT_PORT : 443)) throw new Problem('Unbekannter Servername.', 421);
         if ($r->path === '/_starter-pruefen') return $this->starterPruefen($r);
         if (str_starts_with($r->path, '/agent/')) return $this->agentApi($r);
         if (preg_match('#^/_auth/([a-z][a-z0-9-]{1,28})$#D', $r->path, $m)) return $this->forward($r, $m[1]);
@@ -2761,10 +2762,25 @@ final class Web {
         foreach ($o['catalog'] as $id => $p) {
             $ports .= V::checkbox('modules[]', $id, $p['module'] . ': ' . $p['name'] . ' (' . $p['proto'] . ' ' . $p['ports'] . ($p['scope'] === 'any' ? ', von überall' : '') . ')', in_array($id, $c['modules'], true));
         }
+        // Feste Ports der Basis einzeln zeigen, mit Zustand aus den geladenen Regeln (status.json des root-Dienstes).
+        $geladen = array_map('intval', (array)($st['ports'] ?? []));
+        $fest = '';
+        $fehlt = [];
+        foreach (self::FESTE_PORTS as $port => $text) {
+            $marke = '';
+            if ($st['state'] === 'active') {
+                $offen = in_array($port, $geladen, true);
+                if (!$offen) $fehlt[] = $port;
+                $marke = ' <span class="tag ' . ($offen ? 'ok">offen' : 'err">fehlt in den geladenen Regeln') . '</span>';
+            }
+            $fest .= '<li data-fw-port="' . $port . '"><strong>tcp ' . $port . '</strong> – ' . V::h($text) . $marke . '</li>';
+        }
+        $fest = '<ul class="fw-fest">' . $fest . '</ul>';
         $body .= '<form method="post" action="/verwaltung/firewall" class="box wide">' . $csrf
             . '<h2>Freigegebene Netze</h2><p>Nur aus diesen Netzen ist Praxisherz erreichbar. Dieses Gerät: <code>' . V::h($o['client']['ip']) . '</code></p>' . $netBoxes
             . V::input('extra', 'Weitere Netze (z. B. VPN), mit Komma getrennt', 'text', (string)($input['extra'] ?? ''), 'placeholder="10.8.0.0/24"')
-            . '<h2>Dienste der Basis</h2><p>HTTPS (443) ist immer aus den freigegebenen Netzen offen, ebenso Port 80: Er leitet nur auf die sichere Adresse weiter.</p>'
+            . '<h2>Dienste der Basis</h2><p>Diese Ports sind immer aus den freigegebenen Netzen offen:</p>' . $fest
+            . ($fehlt ? '<p class="error">Port ' . implode(', ', $fehlt) . ' ist in den geladenen Regeln noch nicht offen. Bitte unten „Firewall laden“ und bestätigen.</p>' : '')
             . V::checkbox('ssh', '1', 'SSH (Fernwartung)', (bool)$c['ssh']) . V::checkbox('ipp', '1', 'Drucken über IPP (631)', (bool)$c['ipp'])
             . V::checkbox('samba', '1', 'Drucken über Windows-Freigabe (Samba, 445)', (bool)$c['samba'])
             . ($ports !== '' ? '<h2>Ports der Module</h2><p>Module melden ihre Ports an; sie sind zu, bis sie hier freigeschaltet werden.</p>' . $ports : '')
@@ -3721,6 +3737,9 @@ final class Web {
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */
     /** Zertifikats-Port der Agents (gleich AGENT_PORT in core/lib/kienzle/nginx.py und AgentPort im Agent). */
     public const AGENT_PORT = 8444;
+    /** Ports der Basis, die die Firewall immer für die freigegebenen Netze öffnet (gleich firewall.py: UMLEITUNG_PORT, WEB_PORT, AGENT_PORT). */
+    private const FESTE_PORTS = [443 => 'HTTPS (Praxisherz im Browser)', 80 => 'leitet nur auf die sichere Adresse weiter',
+        self::AGENT_PORT => 'Praxisherz-Agent an den Arbeitsplätzen (Anmeldung mit eigenem Zertifikat)'];
 
     private function agentApi(Request $r): Response {
         $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
@@ -3802,7 +3821,9 @@ final class Web {
             return Response::json(['ok' => true]);
         }
         if ($r->method === 'GET' && preg_match('#^/agent/programm/(praxisherz-starter-[a-z0-9-]+(?:\.exe)?)$#D', $r->path, $m) && isset($this->agentProgramme()[$m[1]])) {
-            return new Response(200, (string)file_get_contents($this->clientDist() . '/' . $m[1]), [['Content-Type', 'application/octet-stream'], ['Cache-Control', 'no-store']]);
+            // X-Praxisherz-Groesse: für die Prozentanzeige des Agents (nginx schickt gepackt, ohne Content-Length der Datei).
+            $daten = (string)file_get_contents($this->clientDist() . '/' . $m[1]);
+            return new Response(200, $daten, [['Content-Type', 'application/octet-stream'], ['Cache-Control', 'no-store'], ['X-Praxisherz-Groesse', (string)strlen($daten)]]);
         }
         return Response::json(['error' => 'Unbekannt.'], 404);
     }

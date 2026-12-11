@@ -240,3 +240,87 @@ ol.tk-scanliste { list-style: none; margin: 8px 0 0; padding: 0; max-height: 360
 .tk-scanwarte[hidden] { display: none; }
 /* Arbeitsplätze: Punkt in der gewählten Farbe (Klassen pf-1 … pf-20 der Basis setzen --pf) */
 .tk-farbpunkt { display: inline-block; width: 16px; height: 16px; border-radius: 999px; background: var(--pf, #e3ebe8); border: 1px solid #cad8d2; flex: none; align-self: center; }
+
+/* Vorrat → „Artikel hinzufügen“ (Entwurf C): Bestellartikel als Kacheln links, kurzes Formular rechts */
+.tk-felder .tk-voll { grid-column: 1 / -1; }
+.tk-vneu { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.tk-vneu > .card { margin-bottom: 18px; }
+.tk-vneu-suche { margin: 0 0 14px; }
+.tk-vneu-suche input { margin: 0; }
+ul.tk-vneu-kacheln { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.tk-vneu-kacheln .tk-kachel { padding: 10px 12px; }
+.tk-vneu-kacheln .tk-kachel a { text-decoration: none; }
+.tk-vneu-kacheln .tk-kachel.gew { border: 2px solid var(--teal); background: #f3faf7; }
+.tk-vneu-form { position: sticky; top: 16px; }
+label.tk-vneu-scan { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 2px dashed var(--teal); border-radius: 12px; padding: 10px 12px; background: #f3faf7; margin: 0 0 10px; }
+label.tk-vneu-scan svg { width: 22px; height: 22px; flex: none; }
+label.tk-vneu-scan span { flex: none; font-size: 16px; }
+label.tk-vneu-scan input { margin: 0; flex: 1 1 200px; }
+.tk-vneu-stand { border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; background: #eef4f1; }
+.tk-vneu-stand.ok { background: #e5f3ed; border: 1px solid #d5ebe4; }
+.tk-vneu-stand.warn { background: #fff8e6; border: 1px solid #ecd28a; }
+.tk-vneu-stand.fehler { background: #fbeeea; border: 1px solid #f0b9a3; color: #993d2b; }
+.tk-form input.tk-auto:not([type=checkbox]):not([type=radio]) { background: #f3faf7; border-color: var(--teal); }
+.tk-vneu-mehr { margin: 12px 0 4px; }
+.tk-vneu-mehr > summary { cursor: pointer; color: #5c6e69; }
+.tk-vneu-mehr .tk-felder { margin-top: 10px; }
+@media (max-width: 900px) { .tk-vneu { grid-template-columns: 1fr; } .tk-vneu-form { position: static; order: -1; } }
+
+/* Abläufe (Wahl des Nutzers 11.12.2026): Assistent mit Schrittliste links (Entwurf B), Editor mit Gliederung links (Entwurf C) */
+.tk-ab { display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .tk-ab { grid-template-columns: 1fr; } }
+.tk-ab > .card { margin: 0; }
+.tk-ab-kopf { margin: 0 0 12px; }
+.tk-ab-liste h2 { margin: 0 0 10px; font-size: 16px; }
+ol.tk-ab-schritte, ol.tk-ab-gl { list-style: none; margin: 0; padding: 0; }
+ol.tk-ab-schritte li, ol.tk-ab-gl li { display: flex; align-items: center; gap: 6px; border-radius: 10px; margin-bottom: 4px; }
+ol.tk-ab-schritte li > a, ol.tk-ab-gl li > a { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; color: inherit; text-decoration: none; }
+ol.tk-ab-schritte li > a:hover, ol.tk-ab-gl li > a:hover { background: #f1f5f4; }
+ol.tk-ab-schritte i, ol.tk-ab-gl i { flex: none; width: 24px; height: 24px; border-radius: 999px; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 600; background: #e3ebe8; color: #203c43; }
+ol.tk-ab-schritte i svg, ol.tk-ab-gl i svg { width: 14px; height: 14px; }
+ol.tk-ab-schritte span, ol.tk-ab-gl span:not(.tk-ab-pfeile) { min-width: 0; }
+ol.tk-ab-schritte strong, ol.tk-ab-gl strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+ol.tk-ab-schritte small, ol.tk-ab-gl small { display: block; color: #5c6e69; }
+ol.tk-ab-schritte li.fertig strong { font-weight: 400; color: #4f635e; }
+ol.tk-ab-schritte li.fertig i { background: #1f6f5c; color: #ffffff; }
+ol.tk-ab-schritte li.aktuell i { background: #ffffff; border: 2px solid #1f6f5c; color: #1f6f5c; }
+ol.tk-ab-schritte li.wartet i, ol.tk-ab-schritte li.spaeter i { background: #f1f5f4; color: #5c6e69; }
+ol.tk-ab-schritte li.spaeter strong, ol.tk-ab-schritte li.wartet strong { color: #5c6e69; font-weight: 400; }
+ol.tk-ab-schritte li.gew, ol.tk-ab-gl li.gew { background: #e5f3ed; }
+ol.tk-ab-gl li.kopf { border-bottom: 1px solid #eef4f1; border-radius: 10px 10px 0 0; padding-bottom: 4px; margin-bottom: 8px; }
+.tk-ab-pfeile { display: flex; gap: 2px; padding-right: 6px; }
+.tk-ab-pfeile form.inline { margin: 0; }
+.tk-ab-pfeile .ib, .ib.klein { width: 28px; height: 28px; }
+.tk-ab-pfeile .ib svg { width: 14px; height: 14px; }
+.tk-ab-schritt h2 { margin: 4px 0 8px; }
+.tk-ab-schritt label:not(.check):not(.tk-chip) { display: block; margin: 12px 0 0; }
+.tk-ab-warte { background: #f1f5f4; border-radius: 10px; padding: 12px 14px; color: #4f635e; }
+.tk-ab-erledigt { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #e5f3ed; color: #16503f; border-radius: 10px; padding: 10px 14px; }
+.tk-ab-erledigt svg { width: 16px; height: 16px; }
+.tk-ab-zurueck { margin: 8px 0 0; }
+.tk-ab-fort { flex: none; min-width: 44px; text-align: center; font-size: 13px; font-weight: 600; color: #16503f; background: #e5f3ed; border-radius: 999px; padding: 4px 8px; }
+fieldset.tk-chips { border: 0; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+fieldset.tk-chips legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+label.tk-chip { margin: 0 !important; cursor: pointer; }
+label.tk-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+label.tk-chip span { display: inline-block; border: 1px solid #cad8d2; border-radius: 999px; padding: 6px 14px; font-weight: 600; background: #ffffff; }
+label.tk-chip input:checked + span { background: #1f6f5c; border-color: #1f6f5c; color: #ffffff; }
+label.tk-chip input:focus-visible + span { outline: 2px solid #2d6aa8; outline-offset: 2px; }
+.tk-ab-karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 12px 0 4px; }
+.tk-ab-karte { border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 14px; }
+.tk-ab-was { margin: 0; font-weight: 600; }
+.tk-ab-zahl { margin: 6px 0 0; font-size: 28px; font-weight: 700; color: #16503f; }
+.tk-ab-erg { display: none; }
+.tk-ab-erg label { margin-top: 6px; }
+/* Gewählten Vorschlag zeigen (ohne Skript) */
+.tk-ab-rech:has(input[value="0"]:checked) .tk-ab-erg[data-w="0"], .tk-ab-rech:has(input[value="1"]:checked) .tk-ab-erg[data-w="1"],
+.tk-ab-rech:has(input[value="2"]:checked) .tk-ab-erg[data-w="2"], .tk-ab-rech:has(input[value="3"]:checked) .tk-ab-erg[data-w="3"],
+.tk-ab-rech:has(input[value="4"]:checked) .tk-ab-erg[data-w="4"], .tk-ab-rech:has(input[value="5"]:checked) .tk-ab-erg[data-w="5"],
+.tk-ab-rech:has(input[value="eigen"]:checked) .tk-ab-erg[data-w="eigen"] { display: block; }
+fieldset.tk-ab-faellig { border: 0; padding: 0; margin: 16px 0 0; }
+fieldset.tk-ab-faellig legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+fieldset.tk-ab-faellig label.check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; }
+fieldset.tk-ab-faellig label.check input.tk-ab-kurz { display: inline-block; width: 76px; height: auto; min-height: 36px; margin: 0; flex: none; }
+fieldset.tk-ab-faellig label.check select { display: inline-block; width: auto; min-height: 36px; margin: 0; flex: none; }
+.tk-musterkarte ol { margin: 0 0 10px; padding-left: 20px; font-size: 14px; flex: 1; }
+form.tk-schaltform { margin: 0; }
