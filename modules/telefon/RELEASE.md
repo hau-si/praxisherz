@@ -1,8 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.85
+
+- **Patient gilt nur an diesem Arbeitsplatz und im Tab für alle Module (Wunsch des Nutzers):** Der Patient aus T2med („Akteneintrag aus Telefon“, „SMS an Patienten“) gilt nicht mehr je Person, sondern je Browser (Cookie `tf_platz`, `Akte::$platz`): Öffnet dieselbe Person an einem anderen Browser einen anderen Patienten, bleibt hier der eigene. Teilnahme an der Übergabe im Tab: `/patient-uebergabe` (`Akte::uebergeben`, nur der gerade gemerkte Kontext), `/uebergabe-einloesen` (`Akte::ausUebergabe`), `/patient-vergessen`; `app.js` übernimmt beim Öffnen den Patienten des Tabs (Seite lädt neu), „Patienten aus T2med vergessen“ nimmt ihn überall heraus. Austauschordner mit Kasse, Signatur, Sono, Fragebogen. Braucht Basis 0.22.0-beta.256. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.84
 
-- **Patient gilt nur an diesem Arbeitsplatz und im Tab für alle Module (Wunsch des Nutzers):** Der Patient aus T2med („Akteneintrag aus Telefon“, „SMS an Patienten“) gilt nicht mehr je Person, sondern je Browser (Cookie `tf_platz`, `Akte::$platz`): Öffnet dieselbe Person an einem anderen Browser einen anderen Patienten, bleibt hier der eigene. Teilnahme an der Übergabe im Tab: `/patient-uebergabe` (`Akte::uebergeben`, nur der gerade gemerkte Kontext), `/uebergabe-einloesen` (`Akte::ausUebergabe`), `/patient-vergessen`; `app.js` übernimmt beim Öffnen den Patienten des Tabs (Seite lädt neu), „Patienten aus T2med vergessen“ nimmt ihn überall heraus. Austauschordner mit Kasse, Signatur, Sono, Fragebogen. Braucht Basis 0.22.0-beta.255. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** SMS an Patienten: Patient aus T2med in der Patientenkarte der Basis oben über der Seite
+  (rotes Herz, Klick öffnet die Akte, Mülltonne = Patient vergessen; vorher kleine Marke in einer Karte). Akteneintrag im Anliegen: der in T2med geöffnete
+  Patient ebenfalls als Patientenkarte („passt“ bzw. „passt nicht zu diesem Anliegen“). Seitenkopf mit höchstens fünf Knöpfen: „Statistik“ ist jetzt ein
+  Reiter unter „Anrufe“ (`Ansicht::ANRUFE`). core_api 5, braucht Basis 0.22.0-beta.255. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
 
 ## 0.1.0-beta.83
 

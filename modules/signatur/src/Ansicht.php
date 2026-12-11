@@ -12,16 +12,15 @@ final class Ansicht {
 
     private static function datum(int $t): string { return $t > 0 ? date('d.m.Y H:i', $t) : '–'; }
 
-    /** Seitenkopf wie in der Kasse: Reiter Start, Vorgänge, Editor; rechts ein kleines Zahnrad für die Einstellungen. */
+    /** Seitenkopf wie in der Kasse: Start, Vorgänge, Editor und zuletzt Einstellungen (Zahnrad mit Text). */
     private static function kopfzeile(string $route, bool $darfVorlage, bool $admin, bool $darfVorgang = true): string {
         $link = static fn(string $ziel, string $text, string $r, string $icon = ''): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . sg_h(sg_basis()) . $ziel . '"' . ($route === $r ? ' aria-current="page"' : '') . '>' . $icon . $text . '</a>';
         $titel = ['/' => 'Unterschriften', '/vorgaenge' => 'Vorgänge', '/editor' => 'Editor', '/einstellungen' => 'Einstellungen'][$route];
-        $o = '<header class="seitenkopf"><div><p class="eyebrow">Signatur</p><h1>' . $titel . '</h1></div><span class="start-tools">';
+        $o = '<header class="seitenkopf"><div><p class="eyebrow">Signatur</p><h1>' . $titel . '</h1></div><nav class="start-tools" aria-label="Signatur">';
         if ($darfVorgang) $o .= $link('/', 'Start', '/', self::sym('start')) . $link('/vorgaenge', 'Vorgänge', '/vorgaenge', self::sym('liste'));
         if ($darfVorlage) $o .= $link('/editor', 'Editor', '/editor', self::sym('bearbeiten'));
-        if ($darfVorlage || $admin) $o .= '<a class="button ' . ($route === '/einstellungen' ? 'primary' : 'secondary') . ' us-zahnrad" href="' . sg_h(sg_basis()) . '/einstellungen" title="Einstellungen" aria-label="Einstellungen"'
-            . ($route === '/einstellungen' ? ' aria-current="page"' : '') . '>' . self::sym('einstellungen') . '</a>';
-        return $o . '</span></header>';
+        if ($darfVorlage || $admin) $o .= $link('/einstellungen', 'Einstellungen', '/einstellungen', self::sym('einstellungen'));
+        return $o . '</nav></header>';
     }
 
     /** Eine Zeile der Vorgangsliste mit Daten für die Filter (Art, Status, Suchtext). */
@@ -147,10 +146,10 @@ final class Ansicht {
         // Patientenkarte (Entwurf B3, Bauteil der Basis, docs/MODUL-GESTALTUNG.md): ohne Patient mit Namensfeld, sonst Name groß,
         // Etikett „T2med“ mit Herz (bei Patienten aus T2med) und die Knöpfe „Zur Kasse“ (Übergabe aus der Kasse) und „Entfernen“.
         $kasse = function_exists('sg_modulPfad') && Uebergabe::kasseBereit() ? sg_modulPfad('kasse') : null;
-        if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke"><svg class="pk-herz" viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 5 6.4 5c2 0 3.4 1.1 4.1 2.3h3C14.2 6.1 15.6 5 17.6 5 21 5 23.1 8.4 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg><svg class="pk-person" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span id="n-gewaehlt-quelle">Patient</span></div>'
+        if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke">' . \KienzleModul::symbol('herz-voll', 'ico pk-herz') . \KienzleModul::symbol('person', 'ico pk-person') . '<span id="n-gewaehlt-quelle">Patient</span></div>'
             . '<div class="pk-text"><div id="n-gewaehlt-anzeige" class="us-pk-anzeige" hidden><strong id="n-gewaehlt-name"></strong><span id="n-gewaehlt-info"></span></div>'
             . '<div id="n-patient-feld"><label for="n-patient" class="sr-only">Patient</label><input id="n-patient" name="patient" form="n-form" maxlength="80" required placeholder="Name des Patienten, z. B. Max Mustermann"></div></div>'
-            . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a><button type="button" class="pk-knopf pk-weg" id="n-gewaehlt-weg" hidden>' . self::sym('schliessen') . ' Entfernen</button></div></section>';
+            . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a>' . \KienzleModul::patientWeg('Patient entfernen', 'id="n-gewaehlt-weg" hidden') . '</div></section>';
 
         $aktive = array_values(array_filter($vorlagen, fn($v) => (int)$v['aktiv']));
         if ($darfVorgang) {

@@ -950,22 +950,21 @@ Einladungen::abgleichen($k, $praxisName);
 check(Bewertung::anzahl() === 2 && Speicher::wert('bw_quittung') === '[]', 'kein zweites Mal gezählt, im Briefkasten gelöscht');
 
 // Umstellung der Bewertung auf das Hybridverfahren: neuer Schlüssel; schon gesendete Bewertungen (P-256) bleiben lesbar.
-check(strlen((string)base64_decode(Bewertung::schluessel($k), true)) === (Mlkem::verfuegbar() ? 1220 : 91) && Bewertung::umgestellt() === 0, 'frische Einrichtung: Bewertung hybrid, ohne Hinweis zum Neudrucken');
+check(strlen((string)base64_decode(Bewertung::schluessel($k), true)) === (Mlkem::verfuegbar() ? 1220 : 91), 'frische Einrichtung: Bewertung hybrid');
 if (Mlkem::verfuegbar()) {
     $bwMax = (int)Speicher::pdo()->query('SELECT MAX(id) FROM bewertungen')->fetchColumn();
     $bwSicher = [Speicher::wert('bw_schluessel'), Speicher::wert('bw_geheim')];
     Speicher::setzen('bw_schluessel', '');
     Mlkem::$python = '/nonexistent/python3';
     $alt = Bewertung::schluessel($k);
-    Speicher::setzen('bw_seit', (string)(time() - 2 * 86400));     // der alte Schlüssel galt schon länger (Aushang gedruckt)
     check(strlen((string)base64_decode($alt, true)) === 91, 'ohne ML-KEM: Bewertung mit P-256');
     Einladungen::abgleichen($k, $praxisName);
     Mlkem::$python = null;
     [, $bAlt, [$code]] = $bewerten(['gesamt' => 4], $jetzt);
     check($code === 200 && $bAlt['paket']['v'] === 1, 'Bewertung mit dem alten Schlüssel abgegeben');
     $neu = Bewertung::schluessel($k);
-    check(strlen((string)base64_decode($neu, true)) === 1220 && Bewertung::umgestellt() > 0 && Speicher::wert('bw_geheim_alt') !== '', 'umgestellt: Hybridschlüssel, alter geheimer Teil gemerkt');
-    check(str_contains(BewertungAnsicht::seite($k, '', []), 'data-fb-bw-umgestellt'), 'Hinweis: Aushang neu drucken');
+    check(strlen((string)base64_decode($neu, true)) === 1220 && Speicher::wert('bw_geheim_alt') !== '', 'umgestellt: Hybridschlüssel, alter geheimer Teil gemerkt');
+    check(!str_contains(BewertungAnsicht::seite($k, '', []), 'nachquantensicher'), 'kein Hinweis zum Neudrucken (noch nicht im Betrieb)');
     Einladungen::abgleichen($k, $praxisName);
     check(Bewertung::anzahl() === 3, 'Bewertung von vor der Umstellung übernommen');
     [, $bNeu, [$code]] = $bewerten(['gesamt' => 3], $jetzt);
@@ -973,7 +972,6 @@ if (Mlkem::verfuegbar()) {
     Einladungen::abgleichen($k, $praxisName);
     check(Bewertung::anzahl() === 4, 'hybride Bewertung übernommen');
     Speicher::pdo()->prepare('DELETE FROM bewertungen WHERE id > ?')->execute([$bwMax]);    // spätere Zählungen bleiben gleich
-    Speicher::setzen('bw_umgestellt', '');
     Speicher::setzen('bw_geheim_alt', '');
 }
 $heute = date('Y-m-d', $jetzt);

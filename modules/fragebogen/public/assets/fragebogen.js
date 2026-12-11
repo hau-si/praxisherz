@@ -40,10 +40,12 @@
     var p = patient();
     var karte = document.getElementById('fb-patient');
     if (karte) {
-      karte.hidden = !p;
-      if (p) {
-        karte.querySelector('[data-fb-p="name"]').textContent = p.name;
-        karte.querySelector('[data-fb-p="info"]').textContent = (p.geburtsdatum ? 'geb. ' + datumDe(p.geburtsdatum) + ' · ' : '') + 'aus T2med';
+      while (karte.firstChild) karte.removeChild(karte.firstChild);
+      if (p && window.Praxisherz && window.Praxisherz.patientKarte) {
+        var weg = window.Praxisherz.patientWeg('Patient entfernen');
+        weg.addEventListener('click', function () { patientSetzen(null); if (window.Praxisherz && window.Praxisherz.patient) window.Praxisherz.patient.vergessen(); zeigen(); });
+        karte.appendChild(window.Praxisherz.patientKarte({name: p.name, t2med: true, nummer: p.nummer || '', modul: 'fragebogen', csrf: csrf,
+          info: [p.geburtsdatum ? 'geb. ' + datumDe(p.geburtsdatum) : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '), knoepfe: [weg]}));
       }
     }
     document.querySelectorAll('[data-fb-kontext]').forEach(function (i) { i.value = p ? p.kontext : ''; });
@@ -633,8 +635,6 @@
   }
 
   function start() {
-    var weg = document.querySelector('[data-fb-patient-weg]');
-    if (weg) weg.addEventListener('click', function () { patientSetzen(null); if (PH) PH.vergessen(); zeigen(); });
     var drucken = document.querySelector('[data-fb-drucken]');
     if (drucken) { drucken.addEventListener('click', function () { window.print(); }); setTimeout(function () { window.print(); }, 300); }
     filter();

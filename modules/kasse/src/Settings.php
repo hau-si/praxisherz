@@ -28,6 +28,7 @@ final class Settings {
             'mode' => ['type' => 'choice', 'label' => 'Anbindung', 'choices' => ['mock' => 'Testmodus (Testpatient, keine Akteneinträge)', 'live' => 'Live (echte Patientenakte)'],
                 'help' => 'Adresse, Schlüssel und Zertifikat von T2med stehen zentral unter Einrichtung → T2med von Praxisherz.'],
             'entry_code' => ['type' => 'string', 'label' => 'Aktenkürzel', 'default' => 'ZAHLUNG'],
+            'auto_document' => ['type' => 'bool', 'label' => 'Nach der Bezahlung automatisch in T2med eintragen', 'default' => false],
         ]],
         'practice' => ['label' => 'Belege (Praxisname und Anschrift: Einrichtung → Praxisdaten von Praxisherz)', 'fields' => [
             'append_sumup_receipt' => ['type' => 'bool', 'label' => 'Originalen SumUp-Beleg statt lokaler Zahlungsbestätigung anhängen'],

@@ -7,7 +7,7 @@ namespace KienzleSono;
  * Der Befundtext entsteht nur hier auf dem Server (Bausteine::text); das Skript schickt die Auswahl und bekommt die Vorschau zurück.
  */
 final class Ansicht {
-    public const SEITEN = ['/' => ['Untersuchungen', 'bild', 'start'], '/vorgaenge' => ['Vorgänge', 'liste', 'start'], '/bausteine' => ['Bausteine', 'checkliste', 'bausteine'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'admin']];
+    public const SEITEN = ['/' => ['Untersuchungen', 'start', 'start'], '/vorgaenge' => ['Vorgänge', 'liste', 'start'], '/bausteine' => ['Bausteine', 'checkliste', 'bausteine'], '/einstellungen' => ['Einstellungen', 'einstellungen', 'admin']];
     public const FARBE = ['warteliste' => 'gelb', 'bilder' => 'blau', 'befund' => 'blau', 'uebertragen' => 'gruen', 'abgebrochen' => 'grau'];
     public const MARKE = ['warteliste' => ['Am Gerät', 'warn'], 'bilder' => ['Bilder da', 'ok'], 'befund' => ['Befund offen', ''], 'uebertragen' => ['Fertig', 'ok'], 'abgebrochen' => ['Abgebrochen', '']];
     /** @var array<string,bool> */
@@ -33,8 +33,8 @@ final class Ansicht {
             . '<script src="' . sono_h($base) . '/assets/sono.js' . $v('sono.js') . '" defer></script>';
     }
 
-    public static function kopfzeile(string $route, int $zahl = 0, string $titel = 'Sono'): string {
-        $o = '<header class="seitenkopf"><div><p class="eyebrow">Anwendungen</p><h1>' . sono_h($titel) . '</h1></div><nav class="start-tools" aria-label="Sono">';
+    public static function kopfzeile(string $route, int $zahl = 0, string $titel = ''): string {
+        $o = '<header class="seitenkopf"><div><p class="eyebrow">Sono</p><h1>' . sono_h($titel !== '' ? $titel : (self::SEITEN[$route][0] ?? 'Sono')) . '</h1></div><nav class="start-tools" aria-label="Sono">';
         foreach (self::SEITEN as $pfad => [$text, $symbol, $recht]) {
             if (empty(self::$r[$recht])) continue;
             $o .= '<a class="button ' . ($pfad === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . sono_h(self::u($pfad)) . '"' . ($pfad === $route ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . sono_h($text)
@@ -130,14 +130,15 @@ final class Ansicht {
     public static function patientKarte(array $s, string $knoepfe = '', string $zusatz = ''): string {
         $t2 = ($s['quelle'] ?? '') === 't2med' || ($s['kontext'] ?? '') !== '';
         $teile = array_filter([$s['geburtsdatum'] !== '' ? 'geb. ' . Studien::datumText($s['geburtsdatum']) : '', $s['nummer'] !== '' ? 'Nr. ' . $s['nummer'] : 'ohne Patientennummer', $zusatz]);
-        return '<div class="patient-karte" id="patient-karte"><div class="pk-marke' . ($t2 ? '' : ' neutral') . '">' . ($t2 ? self::ico('herz-voll', 'ico pk-herz') . '<span>T2med</span>' : self::ico('person', 'ico pk-person') . '<span>Patient</span>') . '</div>'
-            . '<div class="pk-text"><strong>' . sono_h($s['name']) . '</strong><span>' . sono_h(implode(' · ', $teile)) . '</span></div><div class="pk-knoepfe">' . $knoepfe . '</div></div>';
+        // Bauteil der Basis (core_api 5): rot mit großem Herz bei Patienten aus T2med, Klick auf Herz oder Name öffnet die Akte
+        return \KienzleModul::patientKarte(['id' => 'patient-karte', 'name' => $s['name'], 'info' => implode(' · ', $teile), 't2med' => $t2,
+            'nummer' => (string)$s['nummer'], 'modul' => 'sono', 'csrf' => self::$csrf], $knoepfe);
     }
 
     // ---- neue Untersuchung -------------------------------------------------------------------------------------------------------
     public static function neu(?array $patient, array $geraete, int $vorwahl, string $art = ''): string {
         $o = '';
-        if ($patient) $o .= self::patientKarte($patient + ['quelle' => 't2med'], '<a class="button secondary pk-knopf" href="' . sono_h(self::u('/', ['neu' => 1])) . '">Anderer Patient</a>');
+        if ($patient) $o .= self::patientKarte($patient + ['quelle' => 't2med'], '<a class="button pk-knopf pk-weg pk-symbol" href="' . sono_h(self::u('/', ['neu' => 1])) . '" title="Patient entfernen" aria-label="Patient entfernen">' . self::ico('loeschen') . '</a>');
         $o .= '<section class="card" id="so-neu"><h2>Neue Untersuchung</h2><form method="post" action="' . sono_h(self::u('/')) . '" class="stack">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anlegen">';
         if ($patient) $o .= '<input type="hidden" name="kontext" value="' . sono_h((string)$patient['kontext']) . '">';
         else {

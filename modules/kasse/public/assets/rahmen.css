@@ -1,5 +1,5 @@
 /* Kasse-Einstellungen im Rahmen von Praxisherz: Seitenleiste, Hintergrund und Kopf kommen von core.css; hier nur Angleichungen an die Seitenstile der Kasse. */
-main.modul { max-width: 1240px; margin: 0; padding: 32px 40px 48px; }
+main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 main.modul .settings-main, main.modul .settings-card { max-width: none; }
 .seitenkopf { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .seitenkopf h1 { margin: 6px 0 0; }
@@ -75,7 +75,7 @@ aside.side .brand .mark span { margin-top: 0; }
 .setup-group { overflow: visible; }
 
 /* Kassenansicht (Aufruf aus T2med) im Rahmen von Praxisherz: schmale Spalte wie bisher */
-main.modul:has(#welcome) { max-width: 780px; }
+main.modul #welcome { max-width: 780px; }
 
 /* Alle Seiten der Kasse gleich breit wie die Startseite (IGeL, Einstellungen, Vorgänge; Wunsch der Praxis). */
 .layout > main, main.modul { max-width: 1400px; }

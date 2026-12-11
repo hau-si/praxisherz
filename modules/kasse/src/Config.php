@@ -149,6 +149,7 @@ final class Config {
                 self::fehler('Für die Zertifikatsbindung muss ca_file ein absoluter Pfad zum T2med-Serverzertifikat sein.');
             }
         }
+        $this->schalter('fhir', 'auto_document', false);
         $kuerzel = $this->get('fhir', 'entry_code', 'ZAHLUNG');
         if (!is_string($kuerzel) || $kuerzel === '' || mb_strlen($kuerzel) > 20) self::fehler('Das Aktenkürzel braucht 1 bis 20 Zeichen.');
     }

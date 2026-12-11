@@ -464,7 +464,7 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 
 ### Patient für alle Module im selben Tab (Basis ab 0.22.0-beta.254)
 
-Kasse, Signatur, Sono, Fragebogen und (seit 0.22.0-beta.255) Telefon teilen sich den Patienten eines Browser-Tabs. Im Telefon gilt er zusätzlich nur
+Kasse, Signatur, Sono, Fragebogen und (seit 0.22.0-beta.256) Telefon teilen sich den Patienten eines Browser-Tabs. Im Telefon gilt er zusätzlich nur
 für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen Browser. Gemeinsame Teile der Basis:
 
 - **Browser:** `Praxisherz.patient` (`core.js`), gespeichert im `sessionStorage` `ph-patient` = `{id, zeit, modul, pfad, ref, csrf, name, geburtsdatum, nummer}`

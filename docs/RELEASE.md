@@ -1,10 +1,20 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.255
+## 0.22.0-beta.256
 
 - **Telefon nimmt am Patienten des Tabs teil (Wunsch des Nutzers):** `KienzleUebergabe::MODULE` um `telefon` ergänzt. Höchstzahl der Austauschordner je
   Modul (`manifest.LIMITS['exchange']`) von 5 auf 10, weil Telefon und Fragebogen nun je sechs haben. **Ältere Basis lehnt die neuen Module ab
   („höchstens 5 Einträge“): zuerst die Basis aktualisieren.** Nicht auf der VM geprüft.
+
+## 0.22.0-beta.255
+
+- **Patientenkarte als Bauteil für alle Module (core_api 5, Auftrag des Nutzers 11.12.2026: Patient aus T2med überall oben wie in der Kasse, mit großem
+  rotem Herz):** `KienzleModul::patientKarte($p, $knoepfe)` und `patientWeg()` (`Symbole::patientKarte|patientWeg`), im Browser
+  `Praxisherz.patientKarte({…})` und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet ein Klick auf Herz oder Name die Akte
+  (`POST /arbeitsplatz/akte`, Hinweis in der Karte). Herz 28 px, Stile für klickbare Karten und Mülltonne jetzt in `core.css`. Umgestellt: Fragebogen,
+  Scores, Sono, Signatur, Telefon (SMS, Akteneintrag). Dateifelder überall wie ein zweiter Knopf. Suche: „Automatisch in T2med eintragen“ (Kasse),
+  Homepage „Einstellungen“. Gemeinsam mit Fragebogen 0.1.0-beta.50, Sono 0.1.0-beta.23, Signatur 0.1.0-beta.76, Telefon 0.1.0-beta.82, Fax 0.1.0-beta.41,
+  QM 0.1.0-beta.20, Homepage 0.1.0-beta.33, Personal 0.1.0-beta.35 und Kasse 2.3.4-beta.112. Nur mit den Tests geprüft, nicht auf der VM.
 
 ## 0.22.0-beta.254
 
