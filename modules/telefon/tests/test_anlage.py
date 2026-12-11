@@ -774,6 +774,46 @@ class EinrichtungTelefone(unittest.TestCase):
             self.assertIn('{{HOST}}', text)
             self.assertEqual(oct(datei.stat().st_mode & 0o777), '0o600')
             self.assertEqual(a.provisionierung_schreiben(c), [])   # unverändert
+            # Tasten: gemeinsame Liste für alle, eigene Liste je Telefon geht vor; Lampe (BLF) nur für vorhandene Nebenstellen
+            self.assertNotIn('functionKeys', text)
+            zweite = c['nebenstellen'][1]['nummer']
+            cfg['tasten'] = [{'art': 'blf', 'ziel': zweite, 'name': ''}, {'art': 'leer'}, {'art': 'kurzwahl', 'ziel': '030 1234-567', 'name': 'Labor & Co'}, {'art': 'leer'}]
+            c = a.check(cfg)
+            self.assertEqual(len(c['tasten']), 3)   # leere Taste am Ende fällt weg, die in der Mitte hält den Platz
+            self.assertIsNone(c['nebenstellen'][0]['tasten'])
+            a.provisionierung_schreiben(c)
+            text = datei.read_text(encoding='utf-8')
+            self.assertIn(f'<fkey idx="0" context="active" label="{c["nebenstellen"][1]["name"]}" perm="">blf sip:{zweite}@{{{{HOST}}}}</fkey>', text)
+            self.assertIn('<fkey idx="2" context="active" label="Labor &amp; Co" perm="">speed 0301234567</fkey>', text)
+            self.assertNotIn('idx="1"', text.split('functionKeys')[1])
+            cfg['nebenstellen'][0]['tasten'] = [{'art': 'kurzwahl', 'ziel': '112', 'name': 'Notruf'}]
+            a.provisionierung_schreiben(a.check(cfg))
+            text = datei.read_text(encoding='utf-8')
+            self.assertIn('speed 112', text)
+            self.assertNotIn('blf sip:', text)
+            cfg['nebenstellen'][0]['tasten'] = []   # eigene leere Liste = keine Tasten an diesem Telefon
+            a.provisionierung_schreiben(a.check(cfg))
+            self.assertNotIn('functionKeys', datei.read_text(encoding='utf-8'))
+            for falsch in ([{'art': 'blf', 'ziel': '799'}], [{'art': 'kurzwahl', 'ziel': 'abc'}], [{'art': 'x'}], [{'art': 'leer'}] * 25, 'x'):
+                with self.assertRaises(a.Fehler):
+                    a.check({**cfg, 'tasten': falsch})
+            # Firmware: nur mit Modell am Telefon und hochgeladener Datei des Modells
+            cfg['nebenstellen'][0]['tasten'] = None
+            cfg['nebenstellen'][0]['modell'] = 'd735'
+            a.provisionierung_schreiben(a.check(cfg))
+            self.assertNotIn('firmware', datei.read_text(encoding='utf-8'))
+            (Path(d) / 'firmware').mkdir()
+            (Path(d) / 'firmware' / 'D735.bin').write_bytes(b'x')
+            a.provisionierung_schreiben(a.check(cfg))
+            text = datei.read_text(encoding='utf-8')
+            self.assertIn(f'<firmware perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin</firmware>', text)
+            self.assertIn('auto_update', text)
+            with self.assertRaises(a.Fehler):
+                a.check({**cfg, 'nebenstellen': [{**cfg['nebenstellen'][0], 'modell': '../x'}]})
+            cfg['tasten'] = []
+            cfg['nebenstellen'][0]['modell'] = ''
+            c = a.check(cfg)
+            a.provisionierung_schreiben(c)
             # Neuer Schlüssel: der alte Ordner verschwindet.
             cfg['provisionierung']['schluessel'] = 'cd' * 16
             a.provisionierung_schreiben(a.check(cfg))
@@ -820,6 +860,16 @@ class ProvDienst(unittest.TestCase):
                 self.assertEqual(hole(f'/{"00" * 16}/000413a1b2c3.xml')[0], 404)      # falscher Schlüssel
                 self.assertEqual(hole(f'/{schluessel}/000413a1b2c4.xml')[0], 404)    # unbekannte MAC
                 self.assertEqual(hole('/../../etc/passwd')[0], 404)
+                # Firmware: nur mit gültigem Schlüssel, nur die Datei des Modells, kein Weg aus dem Ordner
+                (Path(d) / 'firmware').mkdir()
+                (Path(d) / 'firmware' / 'D735.bin').write_bytes(b'FW' * 200000)
+                c2 = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+                c2.request('GET', f'/{schluessel}/firmware/D735.bin', headers={'Host': 'praxis.example.org:8780'})
+                r2 = c2.getresponse()
+                self.assertEqual((r2.status, r2.getheader('Content-Type'), len(r2.read())), (200, 'application/octet-stream', 400000))
+                self.assertEqual(hole(f'/{"00" * 16}/firmware/D735.bin')[0], 404)
+                self.assertEqual(hole(f'/{schluessel}/firmware/D999.bin')[0], 404)
+                self.assertEqual(hole(f'/{schluessel}/firmware/../prov/x.bin')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/000413a1b2c3.xml', 'böse host')[0], 400)
                 dienst.fehler.clear()
                 for _ in range(dienst.FEHLER_MAX):
@@ -831,6 +881,46 @@ class ProvDienst(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Lampen(unittest.TestCase):
+    """BLF: jede Nebenstelle meldet ihren Zustand (Hint), Telefone dürfen ihn abonnieren, das Modul dafür ist geladen."""
+
+    def test_hints(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = load(Path(d))
+            c = a.check(beispiel())
+            dateien = a.render(c)
+            alles = '\n'.join(dateien.values())
+            for x in c['nebenstellen']:
+                self.assertIn(f'exten => {x["nummer"]},hint,PJSIP/{x["nummer"]}\n', alles)
+            self.assertEqual(alles.count('allow_subscribe=yes'), len(c['nebenstellen']))
+            self.assertIn('res_pjsip_exten_state', a.MODULES)
+
+    def test_warteschlange_an_ab(self):
+        """Eine Taste meldet das Telefon an der Warteschlange ab und wieder an; ihre Lampe zeigt den Zustand (nur bei Telefonen der Warteschlange)."""
+        with tempfile.TemporaryDirectory() as d:
+            a = load(Path(d))
+            roh = beispiel()
+            roh['tasten'] = [{'art': 'warteschlange', 'ziel': 'egal', 'name': ''}]
+            c = a.check(roh)
+            self.assertEqual(c['tasten'], [{'art': 'warteschlange', 'ziel': '', 'name': 'Warteschlange'}])
+            alles = '\n'.join(a.render(c).values())
+            drin = [x for x in c['nebenstellen'] if x['warteschlange']]
+            self.assertTrue(drin)
+            for x in c['nebenstellen']:
+                hint = f'exten => *40{x["nummer"]},hint,Queue:praxis_pause_PJSIP/{x["nummer"]}\n'
+                xml = a.snom_datei(x, c['tasten'])
+                if x['warteschlange']:
+                    self.assertIn(hint, alles)
+                    self.assertIn(f'label="Warteschlange" perm="">blf sip:*40{x["nummer"]}@{{{{HOST}}}}</fkey>', xml)
+                else:
+                    self.assertNotIn(hint, alles)
+                    self.assertNotIn('*40', xml)
+            self.assertIn('exten => *40,1,NoOp(Warteschlange an/ab)', alles)
+            self.assertIn('PauseQueueMember(,${KFX_WS})', alles)
+            self.assertIn('exten => _*40X.,1,Goto(*40,1)', alles)
+            self.assertIn('write=call,originate,reporting,agent', a.base_files()['manager.conf'])
 
 
 class OffeneKanaele(unittest.TestCase):
