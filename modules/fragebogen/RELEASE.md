@@ -1,8 +1,15 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.62
+## 0.1.0-beta.63
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeiten in Listen auch mit Jahr, wenn es nicht das laufende ist; Rückfragen: „Einladung zurückziehen“ und „Neu übersetzen“ als `data-frage` (kein Löschen), „Verbindung zum Briefkasten trennen?“ kurz mit Erklärung im `title`, Score löschen ebenso; Leerzustand der Tablet-Liste; Suchfeld „Fragebogen suchen“. Nicht auf der VM.
+
+## 0.1.0-beta.62
+
+- **„Neuen Fragebogen schicken“ übersichtlicher (Rückmeldung des Nutzers 11.12.2026: die Kacheln waren unübersichtlich, die Versandknöpfe standen ganz unten; Wahl: neuer Entwurf C):** links eine schlichte Liste mit Haken – Favoriten oben, darunter die gespeicherten Gruppen, „Zuletzt geschickt“ und die Kategorien zum Aufklappen –, rechts fest der Patient, die gewählten Bögen und die Versandknöpfe (bleiben beim Scrollen der Liste stehen). Die Kategorienspalte und die Kacheln entfallen.
+- Steht der Patient schon fest (aus T2med oder oben gewählt), zeigt die rechte Spalte nur eine Zeile mit Name und Geburtsdatum und darunter Handynummer und E-Mail (Wunsch des Nutzers: der Patient steht ja schon oben).
+- Stern, eigene Reihenfolge (Ziehen oder Alt + Pfeil, je Abschnitt), Gruppen und mehrere Bögen mit einem Link bleiben; ein Stern holt den Bogen nach oben zu den Favoriten, ohne Stern steht er wieder in seiner Kategorie. Die Suche klappt alle Abschnitte auf.
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht auf der VM.
 
 ## 0.1.0-beta.61
 
