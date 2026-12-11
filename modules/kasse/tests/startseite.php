@@ -195,6 +195,15 @@ check($p60['status'] === 'bezahlt' && $p60['can_done'] === true && $p60['done_da
 check($vg->markDone([$p60['id']], true) === 1, 'Abhaken ohne Wirkung');
 $p60 = array_values(array_filter($vg->list('tag', date('Y-m-d'))['items'], fn($r) => $r['number'] === 'RE2026-0060'))[0];
 check($p60['done_date'] === date('Y-m-d'), 'Abhak-Datum fehlt');
+// Akteneintrag ist eine eigene Angabe (Spalte „In T2med“): unabhängig vom Haken „abgerechnet“.
+$vgAkte = fn() => array_values(array_filter($vg->list('tag', date('Y-m-d'))['items'], fn($r) => $r['number'] === 'RE2026-0060'))[0];
+check(in_array($p60['akte'], ['offen', 'hand', 'test'], true) && $p60['akte_date'] === '', 'Stand des Akteneintrags fehlt');
+$a2->db->query("UPDATE payments SET doc_status='written', fhir_resource_id='Observation/123', fhir_written_at=? WHERE id=?", [time(), $p60['id']]);
+check($vgAkte()['akte'] === 'ok' && $vgAkte()['akte_date'] === date('Y-m-d'), 'Akteneintrag nicht als geschrieben angezeigt');
+$a2->db->query("UPDATE payments SET fhir_resource_id='manuell' WHERE id=?", [$p60['id']]);
+check($vgAkte()['akte'] === 'hand', 'Abschluss ohne Akte nicht erkannt');
+$a2->db->query("UPDATE payments SET doc_status='unknown' WHERE id=?", [$p60['id']]);
+check($vgAkte()['akte'] === 'unklar', 'ungeklärter Akteneintrag nicht erkannt');
 check($vg->markDone([$p60['id']], false) === 1, 'Haken entfernen ohne Wirkung');
 try { $vg->markDone(['nicht-hex'], true); throw new RuntimeException('Ungültige ID beim Abhaken akzeptiert'); } catch (Problem) {}
 $xlsx = $vg->workbook('tag', date('Y-m-d'), 'alle');

@@ -106,6 +106,21 @@ function buchung(r) {
   if (an.lexware && b.lexware) td.append(el('span', b.lexware === 'ok' ? '✓ Lexware' : b.lexware === 'fehler' ? '! Lexware' : b.lexware === 'pruefen' ? '? Lexware prüfen' : 'Lexware wartet', b.lexware === 'ok' ? 'tag ok' : b.lexware === 'fehler' || b.lexware === 'pruefen' ? 'tag err' : 'muted small'));
   return td;
 }
+/** Akteneintrag der Zahlung in T2med: geschrieben, von Hand, offen, ungeklärt oder Fehler. */
+function akteMarke(td, r) {
+  if (!r.akte || r.status === 'Überweisung offen' && r.akte === 'offen') return;
+  const d = r.akte_date ? ' ' + r.akte_date.split('-').reverse().join('.') : '';
+  const [text, klasse, titel] = {
+    ok: ['✓ Akte' + d, 'tag ok', 'Zahlung in der T2med-Akte dokumentiert'],
+    hand: ['Akte von Hand', 'tag', 'Ohne Akteneintrag abgeschlossen (z. B. freie Eingabe): bei Bedarf in T2med von Hand dokumentieren'],
+    test: ['Akte (Test)', 'tag', 'Testmodus: nur nachgestellt, nichts in T2med geschrieben'],
+    unklar: ['? Akte prüfen', 'tag warn', 'Schreibversuch ungeklärt: bitte in der T2med-Akte nachsehen'],
+    fehler: ['! Akte fehlt', 'tag err', 'Akteneintrag fehlgeschlagen'],
+    offen: ['Akte offen', 'muted small', 'Noch kein Akteneintrag'],
+  }[r.akte] || [];
+  if (!text) return;
+  const s = el('span', text, klasse); s.title = titel; td.append(s, ' ');
+}
 function zeigen() {
   chips($('vg-art'), ARTEN.filter(([id]) => data.rights.periods || (id !== 'monat' && id !== 'jahr')), art, id => { art = id; laden(); });
   chips($('vg-pay'), PAYS, pay, id => { pay = id; zeigen(); });
@@ -122,7 +137,8 @@ function zeigen() {
     if (r.storno) status_td.append(' ', el('span', r.storno, 'muted small'));
     if (r.ohne_unterschrift) { const o = el('span', 'ohne Unterschrift', 'tag warn'); o.title = 'Ohne Unterschrift kassiert, bestätigt von ' + r.ohne_unterschrift.von + ' um ' + r.ohne_unterschrift.zeit + ' Uhr'; status_td.append(' ', o, ' ', el('span', r.ohne_unterschrift.von, 'muted small')); }
     const betrag = el('td', euro(r.invoice_cents), 'num');
-    const ist = el('td'); if (r.art === 'T2med' && r.can_done) ist.append(el('span', r.done_date ? '✓ ' + r.done_date.split('-').reverse().join('.') : '–', r.done_date ? 'tag ok' : 'muted'));
+    const ist = el('td', '', 'vg-t2med'); akteMarke(ist, r);
+    if (r.art === 'T2med' && r.can_done) { const h = el('span', r.done_date ? '✓ abgerechnet ' + r.done_date.split('-').reverse().join('.') : 'nicht abgehakt', r.done_date ? 'tag ok' : 'muted small'); h.title = r.done_date ? 'In T2med als abgerechnet abgehakt' : 'Noch nicht als abgerechnet abgehakt („T2med: Auswahl abhaken“)'; ist.append(h); }
     tr.append(c0, el('td', r.date.split('-').reverse().join('.') + ' ' + r.time), el('td', r.art, 'tag ' + (r.art === 'T2med' ? 'info' : 'ok')), el('td', r.number), el('td', r.patient || '–'), mitSymbol(el('td', ZAHLUNG[r.method] || ''), ZAHL_SYMBOL[r.method]), status_td, betrag, ist);
     if (data.buchhaltung) tr.append(buchung(r));
     if (data.rights.letter) { const pk = el('td'); if (r.can_post) { const pb = el('button', 'Per Post senden', 'secondary small'); pb.type = 'button'; pb.setAttribute('aria-label', 'Rechnung ' + r.number + ' per Post senden'); pb.onclick = () => perPost(r, pb); pk.append(pb); } tr.append(pk); }
