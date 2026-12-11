@@ -104,9 +104,39 @@ final class Akte {
         return $p;
     }
 
-    private static function benutzerDatei(string $login): string { return self::ordner() . '/benutzer-' . hash('sha256', 'akte:' . $login) . '.json'; }
+    /**
+     * Arbeitsplatz = dieser Browser (Cookie „tf_platz“, setzt public/index.php): Der Patient gilt nur dort, nicht an einem anderen Browser
+     * derselben Person, die dort vielleicht gerade einen anderen Patienten bearbeitet. Ohne Cookie (Kommandozeile, Tests) je Person.
+     */
+    public static string $platz = '';
 
-    /** Patient aus T2med, den diese Person zuletzt aufgerufen hat (noch gültig), sonst null. */
+    private static function benutzerDatei(string $login): string {
+        $schluessel = preg_match('/^[0-9a-f]{64}$/D', self::$platz) ? 'platz:' . self::$platz : 'akte:' . $login;
+        return self::ordner() . '/benutzer-' . hash('sha256', $schluessel) . '.json';
+    }
+
+    /** Patient aus einem anderen Modul dieses Tabs übernehmen (KienzleUebergabe der Basis), wie ein Aufruf „Akteneintrag aus Telefon“. */
+    public static function ausUebergabe(\KienzleModul $k, T2med $t2med, string $von, string $code, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        $d = \KienzleUebergabe::lesen($von, 'telefon', $code, $jetzt);
+        $basis = rtrim($d['basis'] !== '' && $t2med->erlaubt($d['basis']) ? $d['basis'] : $t2med->basisUrl(), '/');
+        $p = $t2med->patientZumKontext($basis, $d['kontext'], $d['token']);
+        self::dateiSchreiben(self::benutzerDatei($k->benutzer()), $k->verschluesseln((string)json_encode(['patient' => $p, 'kontext' => $d['kontext'], 'basis' => $basis,
+            'token' => $d['token'], 'seit' => $jetzt, 'bis' => min($jetzt + self::SITZUNG, $d['bis'])]), 'akte'));
+        return $p;
+    }
+
+    /** Patient dieses Arbeitsplatzes an ein anderes Modul weitergeben; nur der gerade gemerkte (gleicher Kontext). */
+    public static function uebergeben(\KienzleModul $k, string $ziel, string $kontext, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        $s = self::aktuell($k, $jetzt);
+        if ($s === null || $kontext === '' || !hash_equals((string)$s['kontext'], $kontext)) throw new \InvalidArgumentException('An diesem Arbeitsplatz ist dieser Patient aus T2med nicht mehr geöffnet.');
+        return \KienzleUebergabe::schreiben('telefon', $ziel, (string)$s['kontext'], (string)$s['token'], (int)$s['bis'], (string)($s['basis'] ?? ''), $jetzt);
+    }
+
+    /** Patient aus T2med, der an diesem Arbeitsplatz (Browser) zuletzt aufgerufen wurde (noch gültig), sonst null. */
     public static function aktuell(\KienzleModul $k, ?int $jetzt = null): ?array {
         $roh = @file_get_contents(self::benutzerDatei($k->benutzer()));
         if (!is_string($roh)) return null;

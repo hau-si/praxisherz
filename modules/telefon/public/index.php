@@ -52,6 +52,14 @@ if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
     }
 }
 
+// Arbeitsplatz = dieser Browser: der Patient aus T2med („Akteneintrag“, „SMS an Patienten“) gilt nur hier (Akte::$platz).
+$tfPlatz = (string)($_COOKIE['tf_platz'] ?? '');
+if (!preg_match('/^[0-9a-f]{64}$/D', $tfPlatz)) {
+    $tfPlatz = bin2hex(random_bytes(32));
+    setcookie('tf_platz', $tfPlatz, ['expires' => time() + 400 * 86400, 'path' => $base . '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+}
+Akte::$platz = $tfPlatz;
+
 try {
     $k = tf_modul();
     $admin = $k->istAdmin();
@@ -86,6 +94,19 @@ try {
         $json(['treffer' => array_map(fn($p) => ['name' => Verzeichnis::name($p), 'geburt' => $p['geburt'] !== '' ? date('d.m.Y', (int)strtotime($p['geburt'])) : '',
             'nummer' => $p['art'] === 'patient' ? $p['nummer'] : '', 'telefone' => $p['telefone'], 'gruppe' => $p['art'] === 'fest' ? ($p['gruppe'] !== '' ? $p['gruppe'] : 'feste Nummer') : ''], $liste), 'verzeichnis' => Verzeichnis::stand()['anzahl'] > 0]);
     }
+    if (in_array($rel, ['/patient-uebergabe', '/uebergabe-einloesen', '/patient-vergessen'], true)) {
+        // Patient im selben Tab an ein anderes Modul geben, von dort übernehmen oder vergessen (KienzleUebergabe der Basis, mit T2med-Zugang).
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['error' => 'POST erforderlich.'], 405);
+        if (!$darfVorgaenge || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        try {
+            if ($rel === '/patient-vergessen') { Akte::vergessen($k); $json(['ok' => true]); }
+            if ($rel === '/patient-uebergabe') $json(['code' => Akte::uebergeben($k, (string)($_POST['ziel'] ?? ''), (string)($_POST['kontext'] ?? ''))]);
+            $p = Akte::ausUebergabe($k, tf_t2med($k), (string)($_POST['von'] ?? ''), (string)($_POST['code'] ?? ''));
+            $json(['ok' => true, 'name' => trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? ''))]);
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $json(['error' => $e->getMessage()], 409);
+        }
+    }
     if (in_array($rel, ['/verzeichnis/schritt', '/anrufe/waehlen'], true)) {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['fehler' => 'POST erforderlich.'], 405);
         if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
@@ -100,8 +121,10 @@ try {
             if (Akte::istStart((string)($ein['code'] ?? ''))) {
                 if (!$darfVorgaenge) $json(['fehler' => 'Für Akteneinträge und SMS an Patienten fehlt das Recht „Anliegen“.'], 403);
                 $ziel = 'akte';
-                Akte::einloesen((string)$ein['code'], tf_t2med($k), $k, null, $ziel);
-                $json(['ok' => true, 'akte' => true, 'weiter' => tf_basis() . ($ziel === 'sms' ? '/sms' : '/?akte=1')]);
+                $p = Akte::einloesen((string)$ein['code'], tf_t2med($k), $k, null, $ziel);
+                // Kontext und Name für den Patienten dieses Tabs (andere Module übernehmen ihn beim Öffnen).
+                $json(['ok' => true, 'akte' => true, 'weiter' => tf_basis() . ($ziel === 'sms' ? '/sms' : '/?akte=1'), 'kontext' => (string)(Akte::aktuell($k)['kontext'] ?? ''),
+                    'name' => trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? '')), 'geburtsdatum' => (string)($p['geburt'] ?? '')]);
             }
             // Telefonverzeichnis aus T2med laden (Schritt für Schritt, mit dem Code aus dem Aufruf)
             if (!$darfPatienten && !$admin) $json(['fehler' => 'Für das Telefonverzeichnis fehlt das Recht „Patienten suchen“.'], 403);

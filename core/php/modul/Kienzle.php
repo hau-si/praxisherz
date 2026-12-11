@@ -1024,7 +1024,7 @@ final class KienzleUebergabe {
     public const GUELTIG = 120;
     public const FASSUNG = 2;
     /** Module, die einen Patienten aus T2med untereinander weitergeben (je Paar ein Austauschordner). */
-    public const MODULE = ['kasse', 'signatur', 'sono', 'fragebogen'];
+    public const MODULE = ['kasse', 'signatur', 'sono', 'fragebogen', 'telefon'];
     /** Wurzel der Austauschordner (Tests setzen einen eigenen Ordner). */
     public static string $basis = '/var/spool/kienzle/austausch';
 

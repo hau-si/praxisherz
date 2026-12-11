@@ -83,6 +83,33 @@ wirft(fn() => Akte::einloesen((string)$tf['launch'], $tLeer, $k), 'Ladefehler be
 check(count($tLeer->aufrufe) === $vorher && !Akte::istStart((string)$tf['launch']), 'Einlösen fragt T2med nicht erneut, Code verbraucht');
 $k2 = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa2'], "$dir/verbindungen", "$dir/schluessel");
 check(Akte::aktuell($k)['patient']['nachname'] === 'Mustermann' && Akte::aktuell($k2) === null, 'nur für die Person, die aufgerufen hat');
+// Arbeitsplatz = Browser (Cookie tf_platz): an einem anderen Browser derselben Person gilt der Patient nicht.
+Akte::$platz = str_repeat('a', 64);
+$rp = Akte::starten($ein, $t, $k, 'praxisherz.example.org');
+parse_str((string)parse_url($rp['url'], PHP_URL_FRAGMENT), $tp);
+Akte::einloesen((string)$tp['launch'], $t, $k);
+check(Akte::aktuell($k)['kontext'] === 'ctx-1' && Akte::aktuell($k2)['kontext'] === 'ctx-1', 'am selben Arbeitsplatz gilt der Patient (auch nach Benutzerwechsel)');
+Akte::$platz = str_repeat('b', 64);
+check(Akte::aktuell($k) === null, 'an einem anderen Browser derselben Person kein Patient');
+// Patient im selben Tab aus einem anderen Modul übernehmen und weitergeben (KienzleUebergabe der Basis)
+$uw = "$dir/austausch";
+mkdir("$uw/kasse_telefon", 0770, true); mkdir("$uw/fragebogen_telefon", 0770, true);
+\KienzleUebergabe::$basis = $uw;
+$cu = \KienzleUebergabe::schreiben('kasse', 'telefon', 'ctx-k', 'token-k', time() + 600, $basis);
+$vorher = count($t->aufrufe);
+$pu = Akte::ausUebergabe($k, $t, 'kasse', $cu);
+$au = Akte::aktuell($k);
+check($pu['nachname'] === 'Mustermann' && $au['kontext'] === 'ctx-k' && $au['token'] === 'token-k' && (int)$au['bis'] <= time() + 600 && count($t->aufrufe) === $vorher + 1, 'Übernahme aus der Kasse an diesem Arbeitsplatz');
+Akte::$platz = str_repeat('a', 64);
+check(Akte::aktuell($k)['kontext'] === 'ctx-1', 'der andere Arbeitsplatz behält seinen Patienten');
+Akte::$platz = str_repeat('b', 64);
+$cw = Akte::uebergeben($k, 'fragebogen', 'ctx-k');
+$dw = \KienzleUebergabe::lesen('telefon', 'fragebogen', $cw);
+check($dw['kontext'] === 'ctx-k' && $dw['token'] === 'token-k', 'Weitergabe an den Fragebogen mit demselben Zugang');
+wirft(fn() => Akte::uebergeben($k, 'fragebogen', 'ctx-1'), 'fremder Kontext wird nicht weitergegeben', 'nicht mehr geöffnet');
+Akte::vergessen($k);
+check(Akte::aktuell($k) === null, 'vergessen nur an diesem Arbeitsplatz');
+Akte::$platz = '';
 check(Akte::passt($rezept, $p) && !Akte::passt(['daten' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '02.02.1960']], $p)
     && !Akte::passt(['daten' => ['vorname' => 'Moritz', 'nachname' => 'Mustermann']], $p) && Akte::passt(['daten' => ['nachname' => 'MUSTERMANN', 'geburtsdatum' => '1. Februar 1960']], $p)
     && !Akte::passt(['daten' => ['nachname' => 'unbekannt']], $p), 'Patient passt nur bei gleichem Namen und Geburtsdatum');

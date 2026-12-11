@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.255
+
+- **Telefon nimmt am Patienten des Tabs teil (Wunsch des Nutzers):** `KienzleUebergabe::MODULE` um `telefon` ergänzt. Höchstzahl der Austauschordner je
+  Modul (`manifest.LIMITS['exchange']`) von 5 auf 10, weil Telefon und Fragebogen nun je sechs haben. **Ältere Basis lehnt die neuen Module ab
+  („höchstens 5 Einträge“): zuerst die Basis aktualisieren.** Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.254
 
 - **Patient für alle Module im selben Tab (Wunsch des Nutzers):** Wer einen Patienten aus T2med öffnet (Kasse, Signatur, Sono, Fragebogen), merkt ihn im
