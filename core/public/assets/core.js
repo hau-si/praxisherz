@@ -471,7 +471,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       leiste.appendChild(k);
       return k;
     }
-    function weiter() { stempelWeg(); if (formular) { formular.setAttribute('data-stempel-ok', '1'); formular.submit(); } }
+    function weiter() { stempelWeg(); if (formular) { formular.setAttribute('data-stempel-ok', '1'); formular.setAttribute('data-abmelden-ok', '1'); abmeldenMelden().then(function () { formular.submit(); }); } }
     var ja = knopf(art === 'an' ? 'Kommen stempeln' : 'Gehen stempeln und abmelden', 'primary', function () {
       gefragtMerken();
       Array.prototype.forEach.call(leiste.querySelectorAll('button'), function (k) { k.disabled = true; });
@@ -501,11 +501,44 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     // Im Modul selbst steht die Stempeluhr; dort nicht zusätzlich fragen.
     if (jetzt === 'aus' && stempel.an && !gefragt() && location.pathname.indexOf(pfad + '/') !== 0) stempelFragen('an');
   }
+  /*
+   * Beim Abmelden melden: Ein Modul kann in seiner Antwort „abmelden“ mitschicken (ziel im eigenen Pfad, marke der Sitzung). Die Basis ruft
+   * das Ziel einmal auf, bevor sie abmeldet oder den Benutzer wechselt (Telefon: eigenes Telefon von der Warteschlange abmelden).
+   * Gemerkt je Tab, weil die Hinweise nicht auf jeder Seite frisch geladen werden.
+   */
+  function abLesen() { try { var a = JSON.parse(sessionStorage.getItem('ph-abmelden') || '{}'); return a && typeof a === 'object' ? a : {}; } catch (e) { return {}; } }
+  function abmeldenPruefen(pfad, d) {
+    var a = abLesen(), s = d && d.abmelden;
+    var ziel = s && typeof s === 'object' ? text(s.ziel, 80) : '', marke = s && typeof s === 'object' ? text(s.marke, 64) : '';
+    if (ziel.indexOf(pfad + '/') === 0 && !/[\s"'<>\\?#]/.test(ziel) && /^[0-9a-f]{64}$/.test(marke)) a[pfad] = { ziel: ziel, marke: marke }; else delete a[pfad];
+    try { sessionStorage.setItem('ph-abmelden', JSON.stringify(a)); } catch (e) { /* dann wird beim Abmelden nichts gemeldet */ }
+  }
+  function abmeldenMelden() {
+    var a = abLesen(), alle = [];
+    Object.keys(a).forEach(function (pfad) {
+      var s = a[pfad];
+      if (!s || typeof s.ziel !== 'string' || s.ziel.indexOf(pfad + '/') !== 0 || !/^[0-9a-f]{64}$/.test(s.marke)) return;
+      alle.push(fetch(s.ziel, { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { Accept: 'application/json', 'X-Praxisherz-Abmelden': s.marke, 'X-Praxisherz-Hintergrund': '1' } }).catch(function () { return null; }));
+    });
+    try { sessionStorage.removeItem('ph-abmelden'); } catch (e) { /* gleichgültig */ }
+    // Höchstens zwei Sekunden warten: Das Abmelden darf daran nicht hängen.
+    return Promise.race([Promise.all(alle), new Promise(function (ok) { setTimeout(ok, 2000); })]);
+  }
   if (abmelden) {
     abmelden.addEventListener('submit', function (e) {
-      if (abmelden.getAttribute('data-stempel-ok') || !stempel || stempel.stand === 'aus' || !stempel.ab) return;
+      if (abmelden.getAttribute('data-abmelden-ok')) return;
       e.preventDefault();
-      stempelFragen('ab', abmelden);
+      if (!abmelden.getAttribute('data-stempel-ok') && stempel && stempel.stand !== 'aus' && stempel.ab) { stempelFragen('ab', abmelden); return; }
+      abmelden.setAttribute('data-abmelden-ok', '1');
+      abmeldenMelden().then(function () { abmelden.submit(); });
+    });
+  }
+  var wechselKnopf = document.querySelector('a.wechsel');
+  if (wechselKnopf) {
+    wechselKnopf.addEventListener('click', function (e) {
+      if (!Object.keys(abLesen()).length) return;
+      e.preventDefault();
+      abmeldenMelden().then(function () { location.href = wechselKnopf.href; });
     });
   }
   function teamPruefen(pfad, d) {
@@ -702,6 +735,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
         .then(function (d) {
           var zeilen = pruefen(pfad, d);
           stempelPruefen(pfad, d);
+          abmeldenPruefen(pfad, d);
           if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d) }; merken(pfad, zeilen); }
           else if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] };
         })
