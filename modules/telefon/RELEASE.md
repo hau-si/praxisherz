@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.95
+
+- **Rufgruppen folgen der Person (Auftrag des Nutzers 11.12.2026):** Rufgruppen → „Meine Rufgruppen folgen mir“: Jede Person mit dem Recht für
+  die Rufgruppen wählt, in welchen Gruppen (Normal, ROT) ihr Telefon klingeln soll. Meldet sie sich an einem Arbeitsplatz an, klingelt dessen
+  Telefon in diesen Gruppen; wechselt sie den Platz oder meldet sich ab, wird das vorige Telefon wieder abgemeldet – außer es ist ein
+  Standard-Telefon der Gruppe oder dort sitzt noch jemand mit demselben Wunsch. Geschaltet wird, sobald nach der Anmeldung eine Seite geöffnet ist.
+- **Weitere Tasten für Snom-Telefone:** „Bitte nicht stören an/aus“ (Lampe an = Ruhe; interne Anrufer hören „besetzt“, das Telefon ist an der
+  Warteschlange abgemeldet), „Rufumleitung an/aus“ mit festem Ziel (nur interne Anrufe; Anrufe aus der Warteschlange werden nicht umgeleitet),
+  „Klingelnden Anruf heranholen“ (auch als Nummer `*8`), „Parkplatz 701–704“ (Gespräch an 700 weiterleiten parkt es, die Lampe des Parkplatzes
+  leuchtet, ein Druck holt es; nach 3 Minuten klingelt es wieder beim Parkenden). Parken gibt es nur, wenn kein Telefon 700–704 heißt.
+- Mit Tests und echtem Asterisk 20 geprüft (Lampen, Umschalten, Parken und Zurückholen über nachgestellte Anrufe). **Nicht mit echtem Telefon**
+  (Weiterleiten an 700, Heranholen, Schreibweise der Tasten), nicht auf der VM.
+
 ## 0.1.0-beta.94
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeitraum der Statistik als `nav.unter-reiter` der Basis (eigene `tf-reiter`-Stile entfallen); Zeiten in Listen „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“ wie in allen Modulen (`kurzzeit`); Meldungen `p.notice`/`p.error` wie die Basis (`p.ok`/`p.fehler` entfallen); Hinweise aus Skripten: Fehler bleiben stehen (`role="alert"`); Rückfragen: „Offene Gespräche beenden“ als `data-frage` (kein Löschen), Wartemusik mit kurzer Frage und Erklärung im `title`; Platzhalter der Suchfelder nach dem Muster „… suchen“. Nicht auf der VM.

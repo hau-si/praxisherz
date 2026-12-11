@@ -271,11 +271,18 @@ try {
         // Warteschlange: Nach der Anmeldung meldet sich ein Telefon wieder an, das das Abmelden am PC abgemeldet hat; „abmelden“ sagt der Basis,
         // wohin sie beim Abmelden melden soll (nur mit Recht, eingeschalteter Einstellung und eigenem Telefon).
         $zusatz = [];
+        $ziel = false;
         if ($darfSchlange && Anrufe::abmeldenAn()) {
             $cfg = Anlage::laden();
             Anrufe::nachAnmeldung($k, $cfg);
-            if ($k->csrf() !== '' && Anrufe::meinTelefon($k, $cfg) !== '') $zusatz['abmelden'] = ['ziel' => tf_basis() . '/warteschlange-ab', 'marke' => Anrufe::abmeldenMarke($k->csrf())];
+            $ziel = Anrufe::meinTelefon($k, $cfg) !== '';
         }
+        // Rufgruppen folgen der Person: nach Anmeldung oder Platzwechsel umschalten; beim Abmelden wieder abmelden.
+        if ($darfRufgruppen && is_file(Anlage::$data . '/rufgruppen-person.json')) {
+            $w = Anrufe::folgenWunsch($k->benutzer());
+            if ($w['normal'] || $w['specialist']) $ziel = Anrufe::folgen($k, Anlage::laden()) !== '' || $ziel;
+        }
+        if ($ziel && $k->csrf() !== '') $zusatz['abmelden'] = ['ziel' => tf_basis() . '/warteschlange-ab', 'marke' => Anrufe::abmeldenMarke($k->csrf())];
         echo json_encode($zusatz + ['hinweise' => $darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
@@ -284,9 +291,10 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') { http_response_code(405); echo '{"error":"Nur POST."}'; exit; }
-        if (!$darfSchlange || $k->csrf() === '' || !hash_equals(Anrufe::abmeldenMarke($k->csrf()), (string)($_SERVER['HTTP_X_PRAXISHERZ_ABMELDEN'] ?? ''))) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
-        try { $nr = Anrufe::beimAbmelden($k, Anlage::laden()); } catch (RuntimeException) { $nr = ''; }
-        echo json_encode(['ok' => true, 'telefon' => $nr]);
+        if ((!$darfSchlange && !$darfRufgruppen) || $k->csrf() === '' || !hash_equals(Anrufe::abmeldenMarke($k->csrf()), (string)($_SERVER['HTTP_X_PRAXISHERZ_ABMELDEN'] ?? ''))) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
+        try { $nr = $darfSchlange ? Anrufe::beimAbmelden($k, Anlage::laden()) : ''; } catch (RuntimeException) { $nr = ''; }
+        $gr = $darfRufgruppen ? Anrufe::folgenEnde($k) : '';
+        echo json_encode(['ok' => true, 'telefon' => $nr, 'rufgruppen' => $gr]);
         exit;
     }
     if ($rel === '/leiste') {
@@ -338,7 +346,7 @@ try {
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen',
                 'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
-            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'];
+            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'];
             // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
             $rsStatus = $vorgang ? Vorgaenge::stand((string)($_POST['id'] ?? ''))['status'] : '';
             $vorgangErlaubt = $darfVorgaenge ? ($aktion !== 'vorgang-zurueck' || $darfRuecksprache || $admin)
@@ -346,7 +354,7 @@ try {
             if (!$admin && !in_array($aktion, $nur, true)) throw new InvalidArgumentException('Das dürfen nur Admins.');
             $erlaubt = match (true) {
                 $vorgang => $vorgangErlaubt && in_array($rel, ['/', '/vorgaenge'], true),
-                $aktion === 'rufgruppe-schalten', $aktion === 'rufgruppen-speichern' => $darfRufgruppen && $rel === '/rufgruppen',
+                $aktion === 'rufgruppe-schalten', $aktion === 'rufgruppen-speichern', $aktion === 'rufgruppen-folgen' => $darfRufgruppen && $rel === '/rufgruppen',
                 $aktion === 'anrufen' => $darfWaehlen && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'mein-telefon' => ($darfWaehlen || $darfAnrufe || $darfSchlange) && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'warteschlange' => $darfSchlange && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
@@ -358,7 +366,7 @@ try {
             };
             if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht.');
             $neu = match ($aktion) {
-                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'ws-abmelden', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
+                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'ws-abmelden', 'rufgruppe-schalten', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
@@ -419,6 +427,8 @@ try {
                 $fuerPlatz = ($_POST['platz'] ?? '') === '1';
                 Anrufe::meinTelefonSetzen($k, $cfg, (string)($_POST['nummer'] ?? ''), $fuerPlatz);
                 $meldung = $fuerPlatz ? 'Gespeichert. Wer an diesem Arbeitsplatz arbeitet, wählt von selbst mit diesem Telefon.' : 'Gespeichert. Beim Wählen klingelt zuerst dieses Telefon.';
+            } elseif ($aktion === 'rufgruppen-folgen') {
+                $meldung = Anrufe::folgenSetzen($k, $cfg, ($_POST['normal'] ?? '') === '1', ($_POST['specialist'] ?? '') === '1');
             } elseif ($aktion === 'rufgruppe-schalten') {
                 $meldung = Anlage::rufgruppeSchalten($_POST);
             } elseif ($aktion === 'rufgruppen-speichern') {
@@ -596,7 +606,7 @@ try {
             $daten = ['bereit' => false];
             $fehler ??= $e->getMessage();
         }
-        $inhalt = Ansicht::rufgruppen($daten, $k->csrf(), $admin, $meldung, $fehler);
+        $inhalt = Ansicht::rufgruppen($daten + ['folgen' => Anrufe::folgenWunsch($k->benutzer()), 'mein' => Anrufe::meinTelefon($k, $cfg)], $k->csrf(), $admin, $meldung, $fehler);
     } elseif ($startseite && in_array($rel, ['/', '/vorgaenge'], true)) {
         $nurRs = !$darfVorgaenge;
         $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : ($nurRs ? 'ruecksprache' : 'neu');
