@@ -1,0 +1,133 @@
+"""Die wichtigsten Abläufe im echten Browser (Chromium über Playwright) gegen die Vorschau mit erfundenen Daten:
+Kassieren (bar), Anliegen im Telefon erledigen, Fragebogen schicken. Ohne Playwright oder Browser übersprungen.
+Aufruf: python3 -B -m unittest -v tests/browser/test_ablaeufe.py"""
+import os
+import pathlib
+import re
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import unittest
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+BROWSER = next((c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), None)
+
+
+def freier_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def warten_auf(port):
+    for _ in range(100):
+        try:
+            socket.create_connection(('127.0.0.1', port), timeout=0.2).close()
+            return
+        except OSError:
+            time.sleep(0.1)
+    raise RuntimeError('Vorschau-Server startet nicht')
+
+
+@unittest.skipUnless(sync_playwright and shutil.which('php'), 'Playwright oder php fehlt')
+class Ablaeufe(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix='ph-browser-')
+        cls.server = []
+        cls.ports = {}
+        for name, ordner in (('kasse', 'kasse-vorschau'), ('module', 'modul-vorschau')):
+            env = dict(os.environ, VORSCHAU_DATEN=f'{cls.tmp}/{name}')
+            subprocess.run(['php', f'scripts/{ordner}/init.php'], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            port = freier_port()
+            cls.server.append(subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', f'scripts/{ordner}/router.php'], cwd=ROOT, env=env,
+                                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            warten_auf(port)
+            cls.ports[name] = port
+        cls.pw = sync_playwright().start()
+        try:
+            cls.browser = cls.pw.chromium.launch(args=['--no-proxy-server', '--no-sandbox'], **({'executable_path': BROWSER} if BROWSER else {}))
+        except Exception as e:  # kein Browser installiert
+            cls.tearDownClass()
+            raise unittest.SkipTest(f'Kein Browser: {e}') from None
+
+    @classmethod
+    def tearDownClass(cls):
+        if getattr(cls, 'browser', None):
+            cls.browser.close()
+        if getattr(cls, 'pw', None):
+            cls.pw.stop()
+        for s in cls.server:
+            s.terminate()
+            s.wait(timeout=10)
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def seite(self, name, pfad, breite=1720):
+        pg = self.browser.new_page(viewport={'width': breite, 'height': 1000})
+        self.addCleanup(pg.close)
+        self.fehler = []
+        pg.on('pageerror', lambda e: self.fehler.append(str(e)))
+        pg.goto(f'http://127.0.0.1:{self.ports[name]}{pfad}', wait_until='networkidle')
+        return pg
+
+    def reiter(self, pg):
+        return [' '.join(t.split()) for t in pg.locator('.vg-tab').all_inner_texts()]
+
+    def warte_reiter(self, pg, name, zahl):
+        # Die Seiten verbieten per CSP das Auswerten von Text als Skript; deshalb über Locator warten.
+        pg.locator('.vg-tab', has_text=re.compile(rf'{name}\s*{zahl}\b')).first.wait_for()
+
+    def test_kassieren_bar(self):
+        pg = self.seite('kasse', '/kasse/', 1280)
+        self.warte_reiter(pg, 'Offen', 2)
+        f = pg.frame_locator('iframe')
+        f.locator('.pay-method input[value=cash]').locator('visible=true').first.check(force=True)
+        knopf = f.locator('button.invoice-go')
+        self.assertIn('Bar', knopf.inner_text())
+        knopf.click()
+        # Barzahlung behält die Rückfrage mit Patient und Betrag
+        f.get_by_text('Ja, bar erhalten').click()
+        f.get_by_text('Bezahlt ·').first.wait_for()
+        self.assertIn('bar', f.locator('body').inner_text())
+        f.get_by_text('Vorgang abschließen').first.click()
+        self.warte_reiter(pg, 'Offen', 1)
+        self.assertIn('Bezahlt 4', self.reiter(pg))
+        self.assertEqual(self.fehler, [])
+
+    def test_anliegen_erledigen(self):
+        pg = self.seite('module', '/telefon/')
+        self.assertIn('Neu3', [t.replace(' ', '') for t in self.reiter(pg)])
+        name = pg.locator('.vg-zeile.aktiv').first.inner_text().splitlines()[0]
+        pg.locator('.tf-detail form:has(input[name=aktion][value=vorgang-erledigt]) button').click()
+        pg.wait_for_load_state('networkidle')
+        self.assertIn('Als erledigt markiert', ' '.join(pg.locator('.notice').all_inner_texts()))
+        stand = [t.replace(' ', '') for t in self.reiter(pg)]
+        self.assertIn('Neu2', stand)
+        self.assertIn('Erledigt1', stand)
+        pg.goto(f'http://127.0.0.1:{self.ports["module"]}/telefon/?bereich=erledigt', wait_until='networkidle')
+        self.assertIn(name, pg.locator('.vg-liste').inner_text())
+        self.assertEqual(self.fehler, [])
+
+    def test_fragebogen_schicken(self):
+        pg = self.seite('module', '/fragebogen/', 1440)
+        pg.locator('.fb-kachel input[type=checkbox]').first.check()
+        self.assertEqual(pg.locator('[data-fb-anzahl]').inner_text(), '1')
+        pg.fill('aside.fb-korb input[name=name]', 'Max Mustermann')
+        pg.fill('aside.fb-korb input[name=geburtsdatum]', '1980-02-03')
+        pg.locator('.fb-aktionen button[value=qr]').click()
+        pg.wait_for_load_state('networkidle')
+        self.assertIn('Einladung angelegt', ' '.join(pg.locator('.notice').all_inner_texts()))
+        self.assertIn('reiter=verschickt', pg.url)
+        self.assertIn('Max Mustermann', pg.locator('main').inner_text())
+        self.assertEqual(self.fehler, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

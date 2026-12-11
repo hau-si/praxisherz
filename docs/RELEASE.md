@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.274
+
+- **Browser-Tests für die wichtigsten Abläufe:** `tests/browser/test_ablaeufe.py` klickt in einem echten Browser (Chromium über Playwright für
+  Python) durch die Vorschau mit erfundenen Daten: Rechnung bar kassieren und abschließen (Kasse), Anliegen erledigen (Telefon), Fragebogen
+  schicken (Fragebogen); jeder Test scheitert auch bei einem Skriptfehler der Seite. `tests/run-all.sh` führt sie aus, wenn Playwright
+  installiert ist (sonst übersprungen); die Prüfung auf GitHub installiert Playwright und nutzt das Chrome des Runners. Keine Änderung am Programm.
+
 ## 0.22.0-beta.273
 
 - Bilder in `docs/screenshots` neu erzeugt (Telefon-Startseite mit drei Spalten, Kasse mit neuer Kassenansicht u. a.), neu `telefon-tasten` und
