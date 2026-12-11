@@ -27,7 +27,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was es kann
 
-- **Startseite:** links die Rechnungen aus T2med (Filter offen, bezahlt, zurückgestellt, alle; Namenssuche; die neueste ist vorgewählt), rechts die Kasse.
+- **Startseite:** links die Rechnungen aus T2med (Filter offen, bezahlt, zurückgestellt, alle; Namenssuche; die neueste ist vorgewählt), rechts die Kasse. Ohne Patienten aus T2med steht oben die gemeinsame Patientenwahl (Telefonbuch des Moduls Telefon oder von Hand); sie öffnet die freie Eingabe mit Name und Geburtsdatum.
   Aus T2med öffnet sich dieselbe Seite mit dem Patienten in der Patientenkarte.
 - **Rechnungseingang:** In T2med auf den Drucker „vKasse“ drucken – die Kasse liest Nummer, Datum, Betrag und Patient (auch per Texterkennung).
   Nicht erkannte Rechnungen lassen sich anhand von Bildausschnitten nachbearbeiten.

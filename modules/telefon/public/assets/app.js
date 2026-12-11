@@ -526,3 +526,17 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     }
   });
 })();
+
+// SMS an Patienten ohne Aufruf aus T2med: Patientenwahl der Basis (Telefonbuch oder von Hand, gilt im ganzen Tab). Mit Patientennummer
+// lädt die Seite mit ?nr= neu und zeigt dessen Handynummern aus dem Telefonbuch; ohne Nummer bleibt nur die Eingabe von Hand.
+(() => {
+  const box = document.getElementById('tf-sms-wahl');
+  if (!box || !window.Praxisherz || !window.Praxisherz.patientWahl) return;
+  const basis = location.pathname.replace(/^(\/[a-z0-9-]+).*$/, '$1');
+  const csrf = (document.querySelector('input[name="kienzle-csrf"]') || {}).value || '';
+  const jetzt = box.dataset.nr || '';
+  const gehe = (nr) => { if (nr !== jetzt) location.href = basis + '/sms' + (nr ? '?nr=' + encodeURIComponent(nr) : ''); };
+  window.Praxisherz.patientWahl(box, {modul: 'telefon', csrf,
+    waehlen: (p) => gehe(p.nummer || ''),
+    entfernen: () => gehe('')});
+})();

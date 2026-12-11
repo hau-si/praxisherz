@@ -879,8 +879,14 @@ final class Ansicht {
                 'csrf' => (string)$c['csrf'], 'klasse' => 'tf-sms-pk', 'info' => implode(' · ', array_filter([$geb !== '' ? 'geb. ' . $geb : '', (string)$p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']))],
                 '<form method="post" action="' . $b . '/sms">' . $csrf . '<input type="hidden" name="aktion" value="sms-vergessen">' . \KienzleModul::patientWeg('Patient vergessen', '', 'submit') . '</form>');
         }
+        // Ohne Aufruf aus T2med: Patientenwahl der Basis (Telefonbuch oder von Hand, gilt im ganzen Tab); mit Patientennummer lädt die Seite
+        // mit ?nr= neu und bietet dessen Handynummern aus dem Telefonbuch an (ohne Akteneintrag).
+        $buch = $p === null && is_array($c['buch'] ?? null) ? $c['buch'] : null;
+        if ($p === null && !empty($c['wahl'])) $o .= '<div id="tf-sms-wahl" class="tf-sms-wahl" data-nr="' . $h((string)($c['nr'] ?? '')) . '"></div>';
         $o .= '<div class="tf-sms-seite"><div>';
-        if ($p === null) {
+        if ($buch !== null) {
+            $o .= '<section class="card tf-sms-patient"><h2>Patient aus dem Telefonbuch</h2><p>Die Nummern rechts stammen aus dem Telefonbuch. Ohne Aufruf aus T2med kommt kein Eintrag in die Akte.</p></section>';
+        } elseif ($p === null) {
             $o .= '<section class="card tf-sms-patient"><h2>Kein Patient aufgerufen</h2><p>Öffnen Sie in T2med die Akte des Patienten und klicken Sie in der Funktionsleiste auf <strong>SMS an Patienten</strong>. '
                 . 'Der Patient erscheint dann hier mit seinen Handynummern.</p><p class="muted small">Die Aufrufadresse für T2med steht unter Einrichtung → T2med → Drittanbieter-Anbindung. Ohne Aufruf können Sie rechts eine Nummer von Hand eintragen.</p></section>';
         }
@@ -900,8 +906,8 @@ final class Ansicht {
         if (!$c['bereit']) {
             return $o . '<p class="fehler">SMS ist in Praxisherz noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).</p></section></div></div>';
         }
-        $nummern = $p !== null ? Sms::nummern($p) : [];
-        $o .= '<form method="post" action="' . $b . '/sms" class="tf-form">' . $csrf . '<input type="hidden" name="aktion" value="sms-senden">';
+        $nummern = Sms::nummern($p ?? $buch ?? []);
+        $o .= '<form method="post" action="' . $b . '/sms' . ($buch !== null ? '?nr=' . rawurlencode((string)$c['nr']) : '') . '" class="tf-form">' . $csrf . '<input type="hidden" name="aktion" value="sms-senden">';
         if ($nummern) {
             $o .= '<fieldset><legend>An</legend>';
             $erste = true;
@@ -912,11 +918,11 @@ final class Ansicht {
             }
             $o .= '<label>Andere Nummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="leer lassen, wenn oben gewählt"></label></fieldset>';
         } else {
-            $o .= ($p !== null ? '<p class="tag warn">In der T2med-Akte steht keine Telefonnummer.</p>' : '')
+            $o .= ($p !== null ? '<p class="tag warn">In der T2med-Akte steht keine Telefonnummer.</p>' : ($buch !== null ? '<p class="tag warn">Im Telefonbuch steht für diesen Patienten keine Nummer.</p>' : ''))
                 . '<label>Handynummer<input name="an_frei" type="tel" maxlength="40" value="' . $h((string)$c['an']) . '" placeholder="0170 1234567" required></label>';
         }
         $chips = '';
-        $anliegen = Sms::alsAnliegen($p);
+        $anliegen = Sms::alsAnliegen($p ?? $buch);
         foreach ($c['texte'] as $t) {
             $fertig = Antworttexte::einsetzen((string)$t['text'], $anliegen, (array)$c['praxis']);
             $chips .= '<button type="button" class="vg-chip" data-sms-text="' . $h($fertig) . '" title="' . $h($fertig) . '">' . $h((string)$t['titel']) . '</button>';

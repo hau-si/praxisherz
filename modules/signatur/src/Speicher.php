@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 15;
+    public const VERSION = 16;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -216,6 +216,10 @@ final class Speicher {
             $spalten = array_column($pdo->query('PRAGMA table_info(starts)')->fetchAll(), 'name');
             if (!in_array('laedt', $spalten, true)) $pdo->exec('ALTER TABLE starts ADD COLUMN laedt INTEGER NOT NULL DEFAULT 0');
             if (!in_array('fehler', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN fehler TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 16) {
+            // Patient aus dem Telefonbuch (Patientenwahl der Basis): Patientennummer und Namensteile für die Ablage ohne Aufruf aus der Akte.
+            foreach (['nummer', 'vorname', 'nachname'] as $spalte) $pdo->exec('ALTER TABLE vorgaenge ADD COLUMN ' . $spalte . ' TEXT NOT NULL DEFAULT ""');
         }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();

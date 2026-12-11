@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.125
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Ohne Patienten und ohne Rechnung rechts steht oben die gemeinsame Patientenwahl (Telefonbuch oder von Hand); die Wahl öffnet die freie Eingabe und trägt Name und Geburtsdatum für Beleg und Rechnung ein. In die Akte schreibt die freie Eingabe weiterhin nicht.
+- Nur mit Tests geprüft; die Kasse nicht in der Vorschau im Browser, nicht auf der VM.
+
 ## 2.3.4-beta.124
 
 - **Schnellerer Seitenaufbau (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis
