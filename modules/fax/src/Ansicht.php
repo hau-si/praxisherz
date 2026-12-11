@@ -12,7 +12,7 @@ final class Ansicht {
         return '<link rel="stylesheet" href="' . fx_h($base) . '/assets/style.css' . $v('style.css') . '"><script src="' . fx_h($base) . '/assets/app.js' . $v('app.js') . '" defer></script>';
     }
 
-    private static function zeit(int $t): string { return $t > 0 ? date('d.m.Y H:i', $t) : '–'; }
+    private static function zeit(int $t): string { return self::wann($t); }
 
     private static function groesse(int $b): string { return $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
 
@@ -49,7 +49,7 @@ final class Ansicht {
         }
         $unter = '';
         if (($route === '/protokoll' || $route === '/fehler') && self::darf('/fehler', $rechte)) {
-            $unter = '<nav class="fx-reiter" aria-label="Sendeprotokoll">';
+            $unter = '<nav class="unter-reiter" aria-label="Sendeprotokoll">';
             foreach (['/protokoll' => 'Gesendet', '/fehler' => 'Fehlerberichte'] as $r => $t) {
                 $unter .= '<a href="' . $b . $r . '"' . ($route === $r ? ' aria-current="page"' : '') . '>' . fx_h($t) . ($r === '/fehler' && $fehler > 0 ? '<span class="zaehler">' . $fehler . '</span>' : '') . '</a>';
             }
@@ -67,10 +67,10 @@ final class Ansicht {
 
     public static function seite(string $route, array $d): string {
         $o = '<div class="fx">' . self::kopfzeile($route, $d['rechte'], $d['ungelesen'], $d['fehlerzahl']);
-        if ($d['meldung']) $o .= '<p class="ok" role="status">' . fx_h($d['meldung']) . '</p>';
-        if ($d['fehler']) $o .= '<p class="fehler" role="alert">' . fx_h($d['fehler']) . '</p>';
+        if ($d['meldung']) $o .= '<p class="notice" role="status">' . fx_h($d['meldung']) . '</p>';
+        if ($d['fehler']) $o .= '<p class="error" role="alert">' . fx_h($d['fehler']) . '</p>';
         if (!$d['telefon'] && in_array($route, ['/', '/eingang'], true)) {
-            $o .= '<p class="fehler">Das Modul <strong>Telefon</strong> fehlt oder ist noch nicht verbunden. Ohne es kann Praxisherz keine Faxe senden oder empfangen (Einrichtung → Module).</p>';
+            $o .= '<p class="error" role="alert">Das Modul <strong>Telefon</strong> fehlt oder ist noch nicht verbunden. Ohne es kann Praxisherz keine Faxe senden oder empfangen (Einrichtung → Module).</p>';
         }
         return $o . match ($route) {
             '/' => self::senden($d), '/eingang' => self::eingang($d), '/protokoll' => self::berichte($d, 'protokoll'), '/fehler' => self::berichte($d, 'fehler'),
@@ -107,7 +107,7 @@ final class Ansicht {
     private static function wann(int $t): string {
         if ($t <= 0) return '–';
         $tage = (int)((strtotime('today') - strtotime(date('Y-m-d', $t))) / 86400);
-        return match (true) { $tage <= 0 => 'heute ' . date('H:i', $t), $tage === 1 => 'gestern ' . date('H:i', $t), default => date('d.m. H:i', $t) };
+        return match (true) { $tage <= 0 => 'heute ' . date('H:i', $t), $tage === 1 => 'gestern ' . date('H:i', $t), default => date(date('Y', $t) === date('Y') ? 'd.m. H:i' : 'd.m.Y H:i', $t) };
     }
 
     /**
@@ -217,7 +217,7 @@ final class Ansicht {
         return match ($m['stand']) {
             'gesendet' => '<p class="muted">Letzte Benachrichtigung' . $wann . ': verschickt.</p>',
             'wartet' => '<p class="fx-hinweis">Letzte Benachrichtigung' . $wann . ': ' . fx_h($m['meldung']) . '</p>',
-            default => '<p class="fehler">Letzte Benachrichtigung' . $wann . ' nicht verschickt: ' . fx_h($m['meldung']) . '</p>',
+            default => '<p class="error">Letzte Benachrichtigung' . $wann . ' nicht verschickt: ' . fx_h($m['meldung']) . '</p>',
         };
     }
 
@@ -260,7 +260,7 @@ final class Ansicht {
         $kopf = ($archiv ? '<h2>Archiv</h2><p class="muted">Erledigte Faxe. ' . (($d['einstellungen']['export']['archivieren'] ?? false) && $d['einstellungen']['export']['ziel'] !== ''
                 ? 'Faxe, die aus dem Exportordner auf dem NAS entfernt wurden (z. B. weil T2med sie eingelesen hat), landen von selbst hier.' : '') . '</p>' : '')
             . '<form method="get" class="fx-suchzeile" role="search">' . ($archiv ? '<input type="hidden" name="archiv" value="1">' : '') . '<input type="search" name="suche" value="' . fx_h($suche) . '" maxlength="100" placeholder="'
-            . ($ocr ? 'Suchen in Absender und Faxtext …' : 'Suchen nach Absender …') . '" aria-label="Faxe durchsuchen"><button class="secondary" type="submit">Suchen</button>'
+            . ($ocr ? 'Absender oder Faxtext suchen' : 'Absender suchen') . '" aria-label="Faxe durchsuchen"><button class="secondary" type="submit">Suchen</button>'
             . ($suche !== '' ? '<a class="button secondary" href="' . $hier . '">Alle zeigen</a>' : '') . $korbLink . '</form>';
         if (!$d['eingang']) return '<section class="card">' . $kopf . '<p class="muted">' . ($suche !== '' ? 'Kein Fax gefunden.' : ($archiv ? 'Das Archiv ist leer.' : ($zahl > 0 ? 'Keine Faxe im Eingang. Erledigte Faxe stehen im Archiv.' : 'Noch keine Faxe empfangen.'))) . '</p></section>';
         $o = '<section class="card">' . $kopf . ($suche !== '' ? '<p class="muted klein">' . count($d['eingang']) . ' Treffer</p>' : '')

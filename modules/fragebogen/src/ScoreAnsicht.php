@@ -103,7 +103,7 @@ final class ScoreAnsicht {
                 . '<a class="ib" href="' . fb_h(Ansicht::u('/scores/export', ['id' => $s['id']])) . '" title="Als Datei zum Weitergeben sichern" aria-label="' . fb_h($s['titel']) . ' als Datei sichern">' . Ansicht::ico('export') . '</a>'
                 . '<a class="ib" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores', 'score' => $s['id']])) . '" title="Bearbeiten" aria-label="' . fb_h($s['titel']) . ' bearbeiten">' . Ansicht::ico('stift') . '</a>'
                 . Ansicht::form('score-loeschen', ['id' => $s['id']], 'inline') . '<button class="ib rot" type="submit" title="Score „' . fb_h($s['titel']) . '“ löschen" aria-label="Score „' . fb_h($s['titel']) . '“ löschen"'
-                . ' data-loeschen="Score löschen? Der Verlauf der Patienten bleibt.">' . Ansicht::ico('muell') . '</button></form></li>';
+                . ' data-loeschen="Score löschen?" title="Der Verlauf der Patienten bleibt.">' . Ansicht::ico('muell') . '</button></form></li>';
         }
         return $o . '</ul></section><p class="muted klein">' . fb_h(Scores::HINWEIS) . ' Importierte Scores sind ausgeschaltet, bis Sie sie geprüft und eingeschaltet haben. '
             . 'Zum Weitergeben (z. B. im Forum) die Datei aus „Als Datei sichern“ hochladen; sie enthält nie Patientendaten.</p>';

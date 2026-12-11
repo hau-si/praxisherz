@@ -511,6 +511,9 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
 - Im Browser (Seiten im Rahmen, `core.js`): `Praxisherz.symbol(name, klasse)` und `Praxisherz.t2medMarke(titel)` liefern fertige Elemente. Eingebettete Seiten ohne `core.js` nutzen `/assets/symbole.svg#<name>`.
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
+- `KienzleModul::wann(int $zeit, bool $uhr = true, ?int $jetzt = null): string` (Basis ab 0.22.0-beta.270) schreibt eine Zeit so, wie Listen sie überall zeigen: „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem anderen Jahr „03.12.2025 14:30“; `$uhr = false` lässt die Uhrzeit weg. Module, die mit einer älteren Basis laufen müssen, halten in einer eigenen Hilfsfunktion dasselbe Format.
+- `KienzleModul::leer(string $symbol, string $text, string $knopf = ''): string` liefert den Leerzustand einer Liste (`p.muted.leerstand` mit Symbol).
+- Bauteil `nav.unter-reiter` (Basis ab 0.22.0-beta.270): zweite Reiterzeile unter dem Seitenkopf mit `<a>`-Pillen, aktuelle mit `aria-current="page"`, Zähler als `<span class="n">`; Regeln in `docs/MODUL-GESTALTUNG.md`.
 
 ## Feste Dateien der Module (core_api 6, Basis ab 0.22.0-beta.263)
 

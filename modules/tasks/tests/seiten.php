@@ -41,7 +41,7 @@ check(str_contains($o, '#CODE=200') && str_contains($o, '<aside class="side">') 
 check(str_contains($o, 'href="/tasks/" aria-current="page"><svg') && str_contains($o, 'href="/tasks/team"') && str_contains($o, 'href="/tasks/bestellung"') && str_contains($o, 'Material')
     && !str_contains($o, 'href="/tasks/listen"') && substr_count(explode('</header>', $o)[0], 'class="button ') <= 5, 'Knopfleiste mit höchstens fünf Knöpfen, ohne „Einstellungen“ für die MFA');
 $g = aufruf($dir, '/tasks/geraete', 'anna', 'abhaken');
-check(str_contains($g, '<nav class="tk-reiter" aria-label="Material">') && str_contains($g, 'href="/tasks/geraete" aria-current="page"') && str_contains($g, 'href="/tasks/vorrat"'), 'Gerätebuch als Reiter unter „Material“');
+check(str_contains($g, '<nav class="unter-reiter" aria-label="Material">') && str_contains($g, 'href="/tasks/geraete" aria-current="page"') && str_contains($g, 'href="/tasks/vorrat"'), 'Gerätebuch als Reiter unter „Material“');
 check(str_contains(aufruf($dir, '/tasks/verlauf', 'anna', 'abhaken'), 'href="/tasks/verlauf" aria-current="page"'), 'Verlauf als Reiter unter „Team“');
 check(str_contains($o, 'Bitte oben den Arbeitsplatz für heute wählen'), 'Hinweis ohne Arbeitsplatz');
 check(str_contains(aufruf($dir, '/tasks/', 'anna', ''), '#CODE=403'), 'ohne Recht kein Zugang');

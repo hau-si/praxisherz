@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.45
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Meldungen `p.notice`/`p.error` wie die Basis; alle Bereiche der Einstellungen mit Kennung (`#termine`, `#endtext`, `#qr`, `#absage`, `#urlaub`, `#protokoll`), die Suche der Seitenleiste findet sie einzeln. Der gemeinsame Rahmen `[data-einst]` bleibt bewusst aus (ein Formular mit Vorschau). Nicht mit echtem Drucker.
+
 ## 1.3.0-beta.44
 
 - **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).

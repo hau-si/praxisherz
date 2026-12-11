@@ -197,7 +197,7 @@ function meldung(text, ok = false) {
   const roh = String(text || 'Das hat nicht geklappt. Bitte noch einmal versuchen.');
   const technik = [];
   const satz = roh.replace(/\s*\((HTTP \d{3})\)/g, (_, t) => { technik.push(t); return ''; }).replace(/\s+\./g, '.').trim();
-  kasten.className = 'ks-meldung ' + (ok ? 'ok' : 'fehler');
+  kasten.className = 'ks-meldung ' + (ok ? 'notice' : 'error'); // Farben wie p.notice/p.error der Basis
   kasten.setAttribute('role', ok ? 'status' : 'alert');
   kasten.textContent = '';
   const zeile = document.createElement('span'); zeile.className = 'ks-m-text'; zeile.textContent = satz; kasten.appendChild(zeile);

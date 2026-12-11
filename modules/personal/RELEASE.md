@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.40
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Unterreiter (Team, Dienstplan, Urlaub) als `nav.unter-reiter`, Reiter der Akte als `nav.vg-reiter` der Basis (eigene `pe-unter`/`pe-reiter`-Stile bis auf den Abstand entfallen); „Abbrechen“ statt „Schließen“ im Dienstformular; Suchziele der Seitenleiste für Dienstplan nach Arbeitsplätzen, Diensttausch, Urlaubsanträge und Mein Urlaubsjahr; doppelter Suchtreffer „Tarif und Gehaltstabelle“ entfernt. Nicht auf der VM.
+
 ## 0.1.0-beta.39
 
 Wünsche des Nutzers vom 11.12.2026 nach der Frage, ob die Zeiterfassung den gesetzlichen Vorgaben genügt. Keine Entwürfe gezeigt. **Nicht rechtlich geprüft,

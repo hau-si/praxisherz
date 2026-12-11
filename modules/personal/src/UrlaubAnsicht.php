@@ -60,7 +60,7 @@ final class UrlaubAnsicht {
         }
         if ($ich && ($get['neu'] ?? '') !== '1') $o .= self::restKarte($ich, self::u(array_intersect_key($get, ['ansicht' => 1, 'jahr' => 1, 'monat' => 1])));
         $offen = $leitung ? count(Urlaub::offene()) : 0;
-        $o .= '<nav class="pe-unter" aria-label="Ansichten">';
+        $o .= '<nav class="unter-reiter" aria-label="Ansichten">';
         foreach (self::ANSICHTEN as $k => [$text, $nur]) {
             if (($nur && !$leitung) || ($k === 'konto' && !($ich && Konto::fuer($ich))) || ($k === 'jahr' && !$ich)) continue;
             $o .= '<a href="' . self::h(self::u(['ansicht' => $k === 'plan' ? '' : $k])) . '"' . ($k === $ansicht && !$fremd ? ' class="on" aria-current="page"' : '') . '>' . $text

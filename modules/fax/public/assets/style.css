@@ -97,7 +97,4 @@ tr[data-vorschau] { cursor: default; }
 
 /* Papierkorb des Eingangs */
 .zaehler.fx-grau { background: #e3ebe8; color: #315f53; }
-/* Reiter unter dem Seitenkopf (Sendeprotokoll: Gesendet | Fehlerberichte) */
-.fx-reiter { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }
-.fx-reiter a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; color: inherit; background: #ffffff; }
-.fx-reiter a[aria-current="page"] { background: var(--soft); font-weight: 700; }
+/* Reiter unter dem Seitenkopf (Sendeprotokoll: Gesendet | Fehlerberichte): Bauteil nav.unter-reiter der Basis */

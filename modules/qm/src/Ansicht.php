@@ -82,7 +82,7 @@ final class Ansicht {
         $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1>' . $extra . '</div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
             . $link('/', 'Meine Lesemappe', 'start', 'start') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
         if (!empty(self::$r['befragung'])) $o .= $link('/befragung', 'Patientenbefragung', 'befragung', 'statistik');
-        if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import', 'import') . $link('/neu', 'Neues Dokument', 'neu', 'plus');
+        if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import', 'import');
         return $o . '</nav></header>';
     }
 
@@ -159,10 +159,11 @@ final class Ansicht {
         $o = '<div class="qm">' . self::seitenkopf('handbuch', 'QM', 'Handbuch') . $meldung . '<div class="qm-baumseite' . ($gewaehlt > 0 ? ' mit-dok' : '') . '">';
 
         // Suche und Filter
-        $o .= '<section class="card qm-baum"><form class="qm-filter" method="get" action="' . qm_h(self::u('/handbuch')) . '" role="search">';
+        $o .= '<section class="card qm-baum">' . (self::$r['schreiben'] ? '<p class="qm-neu"><a class="button primary mit-icon" href="' . qm_h(self::u('/neu', $ordnerId > 0 ? ['ordner' => $ordnerId] : [])) . '">' . self::sym('plus') . 'Neues Dokument</a></p>' : '')
+            . '<form class="qm-filter" method="get" action="' . qm_h(self::u('/handbuch')) . '" role="search">';
         foreach (['ordner', 'tag', 'zustand'] as $k) if ($filter[$k] !== '') $o .= '<input type="hidden" name="' . $k . '" value="' . qm_h((string)$filter[$k]) . '">';
-        $o .= '<div class="qm-suchzeile"><label class="qm-unsichtbar" for="qm-suche">Suche</label><input id="qm-suche" name="q" type="search" value="' . qm_h($filter['q']) . '" placeholder="Namensschnipsel, z. B. „desinf“" autocomplete="off" data-live="#qm-liste">'
-            . '<button class="secondary">Suchen</button></div><label class="check"><input type="checkbox" name="text" value="1"' . ($filter['text'] ? ' checked' : '') . '> auch im Text der Dokumente suchen</label><div class="qm-chips">';
+        $o .= '<div class="qm-suchzeile"><label class="qm-unsichtbar" for="qm-suche">Suche</label><input id="qm-suche" name="q" type="search" value="' . qm_h($filter['q']) . '" placeholder="Dokument suchen, z. B. „desinf“" autocomplete="off" data-live="#qm-liste">'
+            . '</div><label class="check"><input type="checkbox" name="text" value="1"' . ($filter['text'] ? ' checked' : '') . '> auch im Text der Dokumente suchen</label><div class="qm-chips">';
         $zustaende = ['' => 'Alle'] + ($mitEntwuerfen ? ['entwurf' => 'Entwurf', 'pruefung' => 'Zur Prüfung'] : []) + ['freigegeben' => 'Freigegeben', 'faellig' => 'Prüfung fällig', 'archiv' => 'Archiv'];
         foreach ($zustaende as $k => $t) $o .= '<a class="qm-chip' . ($filter['zustand'] === $k ? ' an' : '') . '" href="' . qm_h(self::u('/handbuch', array_merge($filter, ['zustand' => $k]))) . '">' . qm_h($t) . '</a>';
         $o .= '</div>';
@@ -368,8 +369,8 @@ final class Ansicht {
 
         // Umschalter zwischen gültiger Fassung und Entwurf
         if (!$bearbeiten && $gueltig && $entwurf) {
-            $o .= '<nav class="qm-reiter" aria-label="Fassung"><a href="' . qm_h(self::u('/dokument/' . $id)) . '"' . ((int)$v['id'] === (int)$gueltig['id'] ? ' class="an" aria-current="page"' : '') . '>Gültige Fassung (Version ' . (int)$gueltig['nummer'] . ')</a>'
-                . '<a href="' . qm_h(self::u('/dokument/' . $id, ['ansicht' => 'entwurf'])) . '"' . ((int)$v['id'] === (int)$entwurf['id'] ? ' class="an" aria-current="page"' : '') . '>' . ($entwurf['status'] === 'pruefung' ? 'Zur Prüfung' : 'Entwurf') . ' Version ' . (int)$entwurf['nummer'] . '</a></nav>';
+            $o .= '<nav class="vg-reiter qm-reiter" aria-label="Fassung"><a class="vg-tab" href="' . qm_h(self::u('/dokument/' . $id)) . '"' . ((int)$v['id'] === (int)$gueltig['id'] ? ' aria-current="page"' : '') . '>Gültige Fassung (Version ' . (int)$gueltig['nummer'] . ')</a>'
+                . '<a class="vg-tab" href="' . qm_h(self::u('/dokument/' . $id, ['ansicht' => 'entwurf'])) . '"' . ((int)$v['id'] === (int)$entwurf['id'] ? ' aria-current="page"' : '') . '>' . ($entwurf['status'] === 'pruefung' ? 'Zur Prüfung' : 'Entwurf') . ' Version ' . (int)$entwurf['nummer'] . '</a></nav>';
         }
         $o .= '<div class="qm-zwei-schmal"><div>';
         if ($bearbeiten) {
@@ -401,7 +402,7 @@ final class Ansicht {
         $o .= '</div><div class="qm-seite">' . self::aktionen($dok, $v, $gueltig, $entwurf, $bearbeiten, $personen);
         if ($gueltig && (self::$r['vorlegen'] || self::$r['vidieren'])) $o .= self::lesestandKarte($gueltig);
         elseif ($gueltig && ($mein = array_values(array_filter(Dokumente::lesestand((int)$gueltig['id']), fn($l) => $l['login'] === self::$login && (int)$l['gelesen'] > 0)))) {
-            $o .= '<section class="card"><p class="ok">✓ Von Ihnen gelesen am ' . self::d((int)$mein[0]['gelesen']) . '.</p></section>';
+            $o .= '<section class="card"><p class="notice" role="status">Von Ihnen gelesen am ' . self::d((int)$mein[0]['gelesen']) . '.</p></section>';
         }
         if ($darfAlt) $o .= self::versionenKarte($dok, (int)$v['id']) . self::verlaufKarte($id);
         return $o . '</div></div></div>';

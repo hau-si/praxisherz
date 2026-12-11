@@ -35,12 +35,10 @@ ob_start();
 <section class="card settings-card printer-card" id="letter-printer-help" hidden><details class="fold" id="letter-printer-fold"><summary><span class="mark-icon open" id="letter-printer-mark" aria-hidden="true">○</span><h2>Drucker „vBriefversand“</h2><span class="tag" id="letter-printer-tag"></span></summary>
 <div id="letter-printer-status"></div>
 </details></section>
-<section class="card settings-card" id="s-inbox-list"><h2>Rechnungseingang</h2>
-<p class="muted">Die Rechnungsliste steht jetzt unter „Vorgänge“ (Startseite der Kasse). Hier erscheinen nur Rechnungen, die der Drucker „vKasse“ angenommen, aber nicht übernommen hat.</p>
+<section class="card settings-card" id="s-inbox-list"><h2>Rechnungseingang <?= \KienzleKasse\Kopf::hilfe('Die Rechnungsliste steht unter „Vorgänge“ (Startseite der Kasse). Hier erscheinen nur Rechnungen, die der Drucker „vKasse“ angenommen, aber nicht übernommen hat.') ?></h2>
 <div class="row-buttons"><button id="inbox-load" class="secondary" type="button">Aktualisieren</button></div>
 <div id="inbox-box"><p class="muted">Wird geladen …</p></div></section>
-<section class="card settings-card" id="s-audit"><h2>Sicherheitsprotokoll</h2>
-<p class="muted">Änderungen an dieser Einstellungsseite mit Zeit, Adresse des Geräts und Benutzer – nie mit Passwörtern oder Werten. Anmeldungen protokolliert Praxisherz (Einrichtung → Sicherheit, Protokoll).</p>
+<section class="card settings-card" id="s-audit"><h2>Sicherheitsprotokoll <?= \KienzleKasse\Kopf::hilfe('Änderungen an dieser Einstellungsseite mit Zeit, Adresse des Geräts und Benutzer – nie mit Passwörtern oder Werten. Anmeldungen protokolliert Praxisherz (Einrichtung → Sicherheit, Protokoll).') ?></h2>
 <div class="row-buttons"><button id="audit-load" class="secondary" type="button">Letzte Vorgänge anzeigen</button></div>
 <pre id="audit-list" class="audit-list" hidden></pre></section>
 <p class="settings-foot"><a href="<?= $base ?>">Zur Kasse</a> · <a href="/">Zu Praxisherz</a></p>

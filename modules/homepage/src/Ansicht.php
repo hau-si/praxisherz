@@ -317,7 +317,7 @@ final class Ansicht {
         $url = Homepage::adresse();
         $hatSchluessel = Speicher::wert('schluessel') !== '';
         $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einstellungen') . $meldung . self::status(false);
-        $o .= '<div data-einst><section class="card"><h2>Verbindung zur Homepage</h2>'
+        $o .= '<div data-einst><section class="card"><h2>Verbindung zur Homepage ' . \KienzleModul::hilfe('Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.') . '</h2>'
             . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" autocomplete="off">' . self::csrfFeld()
             . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url) . '" placeholder="https://www.praxis-beispiel.example.org" required>'
             . '<label for="e-schluessel">Schlüssel aus WordPress <span class="muted">(Einstellungen → Praxisherz-Hinweise)</span></label>'
@@ -325,10 +325,9 @@ final class Ansicht {
             . '<div class="row-buttons"><button name="aktion" value="einrichten">Speichern und prüfen</button>';
         if (Homepage::eingerichtet()) {
             $o .= '<button name="aktion" value="uebertragen" class="secondary" formnovalidate>Jetzt übertragen</button>'
-                . '<button name="aktion" value="trennen" class="danger" formnovalidate data-loeschen="Verbindung zur Homepage trennen? Die Mitteilungen bleiben hier gespeichert.">Verbindung trennen</button>';
+                . '<button name="aktion" value="trennen" class="secondary" formnovalidate data-loeschen="Verbindung zur Homepage trennen?" title="Die Mitteilungen bleiben hier gespeichert.">Verbindung trennen</button>';
         }
-        $o .= '</div></form><p class="muted hp-klein">Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. '
-            . 'Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.</p></section>';
+        $o .= '</div></form></section>';
         $o .= '<section class="card"><h2>WordPress einrichten</h2><ol class="steps">'
             . '<li><a class="button secondary" href="' . self::h(self::u('/plugin.zip')) . '" download>Plugin herunterladen</a> <span class="muted">praxisherz-hinweise.zip, Version ' . self::h(Homepage::pluginVersion()) . '</span></li>'
             . '<li>In WordPress: <b>Plugins → Installieren → Plugin hochladen</b> → Datei wählen → <b>Jetzt installieren</b> → <b>Aktivieren</b>.</li>'
@@ -403,10 +402,9 @@ final class Ansicht {
             . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf „Termin · Rezept · Überweisung · Anfrage“ unten rechts auf jeder Seite</label>'
             . '<fieldset class="hp-arten"><legend>Angebotene Arten</legend>';
         foreach (Anfragen::ARTEN as $k => $t) $o .= '<label class="check"><input type="checkbox" name="arten[]" value="' . $k . '"' . (in_array($k, $e['arten'], true) ? ' checked' : '') . '> ' . self::h($t) . '</label>';
-        $o .= '</fieldset><label for="hp-termin">Link zur Terminbuchung (T2med)</label>'
+        $o .= '</fieldset><label for="hp-termin">Link zur Terminbuchung (T2med) ' . \KienzleModul::hilfe('Die Adresse Ihrer Online-Terminbuchung, z. B. aus T2med. Dann erscheint auf der Homepage die Kachel „Termin buchen“; sie öffnet die Buchung groß in einer neuen Seite.') . '</label>'
             . '<input id="hp-termin" name="termin" type="url" maxlength="' . Anfragen::TERMIN_MAX . '" placeholder="https://…" value="' . self::h($e['termin']) . '">'
-            . '<p class="muted hp-klein">Die Adresse Ihrer Online-Terminbuchung, z. B. aus T2med. Dann erscheint auf der Homepage die Kachel „Termin buchen“; sie öffnet die Buchung groß in einer neuen Seite. '
-            . 'Leer = keine Terminbuchung. Nur https-Adressen.</p>'
+            . '<p class="muted hp-klein">Leer = keine Terminbuchung. Nur https-Adressen.</p>'
             . '<div class="row-buttons"><button>Speichern und übertragen</button></div></form>'
             . '<p class="muted hp-klein">Zusätzlich lässt sich das Formular mit dem Kurzcode <code>[praxisherz_anfrage]</code> auf eine eigene Seite setzen. '
             . 'Bitte die Datenschutzerklärung der Homepage um die Online-Anfrage ergänzen. Mehrere Anliegen und Terminbuchung ab Plugin-Version 0.8.0 (aktualisiert sich selbst).</p>';
@@ -477,10 +475,9 @@ final class Ansicht {
             . '<div class="hp-code"><code>[praxisherz_oeffnungszeiten]</code><button type="button" class="secondary" data-kopieren="[praxisherz_oeffnungszeiten]">Kopieren</button></div>'
             . '<p class="muted hp-klein">Andere Überschrift: <code>[praxisherz_oeffnungszeiten titel="Sprechzeiten"]</code>, ohne Überschrift: <code>titel=""</code>.</p></section>';
 
-        $o .= '</div><aside class="card hp-vorschau-karte" aria-label="Vorschau"><h2>So sieht es auf der Homepage aus</h2>'
+        $o .= '</div><aside class="card hp-vorschau-karte" aria-label="Vorschau"><h2>So sieht es auf der Homepage aus ' . \KienzleModul::hilfe('Zustand jetzt. Auf der Homepage rechnet der Browser jede Minute neu: „Jetzt geöffnet“, „Mittagspause“ oder „Gerade geschlossen – öffnet in …“; außerhalb der Sprechzeiten erscheint der zuständige Bereitschaftsdienst, bei Urlaub die Vertretung.') . '</h2>'
             . ($daten ? self::karte($daten) : '<p class="muted leerstand">Noch nichts zu zeigen: Sprechzeiten unter Praxis → Öffnungszeiten eintragen.</p>')
-            . '<p class="muted hp-klein">Zustand jetzt. Auf der Homepage rechnet der Browser jede Minute neu: „Jetzt geöffnet“, „Mittagspause“ oder „Gerade geschlossen – öffnet in …“; '
-            . 'außerhalb der Sprechzeiten erscheint der zuständige Bereitschaftsdienst, bei Urlaub die Vertretung.</p></aside></div></div>';
+            . '</aside></div></div>';
         return $o;
     }
 }

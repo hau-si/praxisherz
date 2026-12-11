@@ -49,7 +49,7 @@
     return b;
   }
   function aendern() { geaendert = true; $('ed-speichern').classList.add('ed-ungespeichert'); }
-  function meldung(text, fehler) { var m = $('ed-meldung'); m.textContent = text; m.hidden = !text; m.className = 'ed-meldung ' + (fehler ? 'fehler' : 'ok'); }
+  function meldung(text, fehler) { var m = $('ed-meldung'); m.textContent = text; m.hidden = !text; m.className = 'ed-meldung ' + (fehler ? 'error' : 'notice'); m.setAttribute('role', fehler ? 'alert' : 'status'); }
 
   // ---- Dokument (Mitte) ----
   function kurz(b) {

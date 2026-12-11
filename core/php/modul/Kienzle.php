@@ -56,6 +56,17 @@ final class KienzleModul {
         return \Kienzle\Core\Symbole::leer($symbol, $text, $knopf);
     }
 
+    /**
+     * Zeitpunkt in Listen, in allen Modulen gleich (Basis ab 0.22.0-beta.266): „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem
+     * anderen Jahr „03.12.2025 14:30“; mit $uhr = false ohne Uhrzeit („heute“, „gestern“, „03.12.“, „03.12.2025“).
+     */
+    public static function wann(int $zeit, bool $uhr = true, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        $tag = date('Y-m-d', $zeit);
+        $t = $tag === date('Y-m-d', $jetzt) ? 'heute' : ($tag === date('Y-m-d', $jetzt - 86400) ? 'gestern' : date(date('Y', $zeit) === date('Y', $jetzt) ? 'd.m.' : 'd.m.Y', $zeit));
+        return $uhr ? $t . ' ' . date('H:i', $zeit) : $t;
+    }
+
     /** Hilfe an Ort und Stelle: runder „?“-Knopf, der Text erscheint beim Klick direkt darunter (core_api 3). */
     public static function hilfe(string $text): string {
         require_once dirname(__DIR__) . '/Symbole.php';

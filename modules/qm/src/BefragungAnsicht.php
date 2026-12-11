@@ -35,9 +35,9 @@ final class BefragungAnsicht {
         $d = Befragung::lesen();
         $ziele = Befragung::ziele();
         $o = '<main class="modul qm">' . Ansicht::seitenkopf('befragung', 'QM', 'Patientenbefragung') . $meldung;
-        $o .= '<div class="qm-bf-leiste"><nav class="qm-chips" aria-label="Zeitraum">';
+        $o .= '<div class="qm-bf-leiste"><nav class="unter-reiter" aria-label="Zeitraum">';
         foreach (Befragung::ZEITEN as $z => $text) {
-            $o .= '<a class="qm-chip' . ((string)$z === $zeit ? ' an" aria-current="true' : '') . '" href="' . qm_h(Ansicht::u('/befragung', ['zeit' => (string)$z])) . '">' . qm_h($text) . '</a>';
+            $o .= '<a href="' . qm_h(Ansicht::u('/befragung', ['zeit' => (string)$z])) . '"' . ((string)$z === $zeit ? ' aria-current="page"' : '') . '>' . qm_h($text) . '</a>';
         }
         $o .= '</nav><span class="qm-bf-rechts"><a href="' . qm_h(self::FRAGEBOGEN . '?ansicht=fragen') . '">Fragen ändern (Fragebogen)</a>'
             . '<a class="button secondary mit-icon" target="_blank" rel="noopener" href="' . qm_h(Ansicht::u('/befragung/druck', ['zeit' => $zeit])) . '">' . Ansicht::sym('drucken') . 'Als Nachweis drucken</a></span></div>';
