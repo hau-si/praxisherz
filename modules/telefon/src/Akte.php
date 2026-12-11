@@ -107,11 +107,22 @@ final class Akte {
     /**
      * Arbeitsplatz = dieser Browser (Cookie „tf_platz“, setzt public/index.php): Der Patient gilt nur dort, nicht an einem anderen Browser
      * derselben Person, die dort vielleicht gerade einen anderen Patienten bearbeitet. Ohne Cookie (Kommandozeile, Tests) je Person.
+     * Einstellung (nur Admin, Wunsch des Nutzers): MERKEN = platz (Vorgabe) | benutzer (an allen Browsern derselben Person).
      */
     public static string $platz = '';
 
+    public const MERKEN = ['platz' => 'je Arbeitsplatz (Browser)', 'benutzer' => 'je Benutzer (an allen Arbeitsplätzen derselben Person)'];
+
+    public static function merken(): string { return is_file(self::ordner() . '/patient-je-benutzer.an') ? 'benutzer' : 'platz'; }
+
+    public static function merkenSetzen(string $art): void {
+        if (!isset(self::MERKEN[$art])) throw new \InvalidArgumentException('Unbekannte Wahl, wo der Patient gemerkt wird.');
+        $f = self::ordner() . '/patient-je-benutzer.an';
+        if ($art === 'benutzer') { if (!is_file($f)) file_put_contents($f, '1'); } elseif (is_file($f)) unlink($f);
+    }
+
     private static function benutzerDatei(string $login): string {
-        $schluessel = preg_match('/^[0-9a-f]{64}$/D', self::$platz) ? 'platz:' . self::$platz : 'akte:' . $login;
+        $schluessel = self::merken() === 'platz' && preg_match('/^[0-9a-f]{64}$/D', self::$platz) ? 'platz:' . self::$platz : 'akte:' . $login;
         return self::ordner() . '/benutzer-' . hash('sha256', $schluessel) . '.json';
     }
 

@@ -1,9 +1,13 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.87
+## 0.1.0-beta.88
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** „Wartemusik löschen“ mit Löschrückfrage am Knopf; Leerzustand der Anliegenliste als `p.leerstand`.
 - Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.87
+
+- **Einstellbar, wo der Patient aus T2med gemerkt wird (Wunsch des Nutzers):** Telefon → Einstellungen → Antworttexte, Feld „Patient aus T2med merken“ (nur Admins): „je Arbeitsplatz (Browser)“ (Vorgabe, wie bisher) oder „je Benutzer“ (gilt an allen PCs derselben Person, Marke `patient-je-benutzer.an` im Ordner `akte`, `Akte::merken|merkenSetzen`). Beim Umstellen ist ein schon gemerkter Patient nicht mehr gewählt und muss einmal neu aus T2med aufgerufen werden. Nicht im Browser, nicht gegen echtes T2med, nicht auf der VM geprüft.
 
 ## 0.1.0-beta.86
 

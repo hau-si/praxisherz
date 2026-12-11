@@ -1,9 +1,15 @@
 [
   {
-    "version": "0.22.0-beta.258",
+    "version": "0.22.0-beta.259",
     "punkte": [
       {"titel": "Aufgaben übersichtlicher", "text": "Oben stehen nur noch fünf Knöpfe: Start, Team (mit Verlauf), Abläufe, Material (Bestellung, Vorrat, Gerätebuch) und Einstellungen (früher „Listen“).", "link": "/tasks/", "modul": "tasks"},
       {"titel": "Gleiche Knöpfe in allen Modulen", "text": "Löschen fragt überall gleich mit ✓ und ✕ nach, Ein/Aus-Schalter und Hinweise „keine Einträge“ sehen überall gleich aus, die Kasse zeigt Daten mit vierstelliger Jahreszahl.", "link": "", "modul": ""}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.258",
+    "punkte": [
+      {"titel": "Telefon: Patient je Arbeitsplatz oder je Benutzer", "text": "Unter Telefon → Einstellungen → Antworttexte legen Sie fest, ob der aus T2med aufgerufene Patient nur an diesem PC gilt oder an allen PCs derselben Person.", "link": "/telefon/antworttexte", "modul": "telefon"}
     ]
   },
   {
