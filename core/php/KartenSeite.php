@@ -1,0 +1,120 @@
+<?php
+declare(strict_types=1);
+namespace Kienzle\Core;
+
+use Kienzle\Core\View as V;
+
+/**
+ * Oberfläche „Einrichtung → Sicherheit → Karten“ (aus Web.php herausgelöst): Einstellungen, angelernte Karten, Anlernen,
+ * Browser an den Lesern. Nur Ausgabe; Prüfen und Speichern in Karten, Routen und Aktionen in Web::kartenAction().
+ */
+final class KartenSeite {
+    public function __construct(private Karten $k, private Arbeitsplaetze $ap, private Users $users, private string $csrf, private ?Request $req) {}
+
+    private function hidden(string $action, array $extra = []): string {
+        $out = V::csrf($this->csrf) . '<input type="hidden" name="aktion" value="' . V::h($action) . '">';
+        foreach ($extra as $name => $v) $out .= '<input type="hidden" name="' . V::h($name) . '" value="' . V::h($v) . '">';
+        return $out;
+    }
+
+    public function body(): string {
+        $csrf = V::csrf($this->csrf);
+        $plaetze = $this->ap->liste();
+        $hier = $this->req ? $this->k->browserPlatz((string)$this->req->cookie(Karten::COOKIE)) : null;
+        $vorwahl = $hier ?? ($this->req ? ($this->ap->fuerBrowser($this->req->remote, (string)$this->req->cookie(Arbeitsplaetze::COOKIE))['id'] ?? '') : '');
+        $platzWahl = '';
+        foreach ($plaetze as $p) $platzWahl .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $vorwahl ? ' selected' : '') . '>' . V::h($p['name'] . ($p['online'] ? '' : ' (nicht verbunden)')) . '</option>';
+        $aussehenWahl = '';
+        foreach (Karten::AUSSEHEN as $id => $text) $aussehenWahl .= '<option value="' . $id . '"' . ($this->k->aussehen() === $id ? ' selected' : '') . '>' . V::h($text) . '</option>';
+        $art = '';
+        foreach (Karten::PASSWORT as $id => $text) $art .= '<option value="' . $id . '"' . ($this->k->passwort() === $id ? ' selected' : '') . '>' . V::h($text) . '</option>';
+        $o = '<p>Jede Person bekommt eine Karte. Karte auf den Leser am PC legen: angemeldet. Karte abnehmen: abgemeldet, auf Wunsch wird der Rechner gesperrt. '
+            . V::hilfe('Gebraucht werden: der Praxisherz-Agent auf dem PC (Windows), ein USB-Kartenleser für kontaktlose Karten (PC/SC, z. B. ACS ACR1252U) und Karten vom Typ MIFARE DESFire EV2 oder EV3. '
+                . 'Einfache Karten (125 kHz, MIFARE Classic) lassen sich kopieren und werden nicht angenommen. Die Karte wird bei jedem Auflegen vom Server mit einem geheimen Schlüssel geprüft; die Kartennummer allein genügt nicht.') . '</p>'
+            . '<form method="post" action="/verwaltung/karten">' . $this->hidden('speichern')
+            . V::checkbox('an', '1', 'Anmeldung mit Karte einschalten', $this->k->an())
+            . V::checkbox('sperren', '1', 'Rechner sperren, wenn die Karte abgenommen wird (Windows-Sperrbildschirm; entsperren wie gewohnt)', $this->k->sperren())
+            . '<label>Sperren erst nach … Sekunden (0 = sofort, höchstens ' . Karten::VERZOEGERUNG_MAX . ') ' . V::hilfe('In dieser Zeit kann die nächste Person ihre Karte auflegen; dann wird nicht gesperrt. '
+                . 'Abgemeldet wird in Praxisherz immer sofort. Andere Programme auf dem Bildschirm (z. B. T2med) bleiben bis zum Sperren sichtbar. Je PC lässt sich das unten anders einstellen.')
+            . '<input type="number" name="verzoegerung" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . $this->k->verzoegerung() . '" required></label>'
+            . V::checkbox('schutz', '1', 'Sichtschutz: Bildschirm abdecken, sobald die Karte abgenommen wird (Windows bleibt angemeldet)', $this->k->sichtschutz())
+            . '<label>Aussehen des Sichtschutzes ' . V::hilfe('Der Sichtschutz verdeckt alle Bildschirme des PCs und verschwindet, sobald eine Karte anerkannt ist – oder nach Anmeldename und Passwort (beliebige Taste drücken). '
+                . 'Er schützt vor Blicken und schnellem Zugriff, ersetzt aber nicht die Windows-Sperre: Mit Strg+Alt+Entf kommt man an ihm vorbei. Deshalb am besten zusätzlich „Rechner sperren“ nach einigen Minuten einstellen.')
+            . '<select name="aussehen">' . $aussehenWahl . '</select></label>'
+            . V::checkbox('stempel', '1', 'Auf dem Sichtschutz „Ausstempeln“ und „Pause beginnen“ anbieten (braucht das Modul Personal mit Zeiterfassung)', $this->k->stempel())
+            . '<label>Passwort zusätzlich zur Karte<select name="passwort">' . $art . '</select></label>'
+            . '<p class="muted">Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
+            . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.</p><button>Speichern</button></form>';
+        if (!$plaetze) return $o . '<p class="muted leerstand">Noch kein Arbeitsplatz mit Praxisherz-Agent. Zuerst unter Einrichtung → Arbeitsplätze einen PC einrichten.</p>';
+
+        // Angelernte Karten
+        $o .= '<h3 id="karten-liste">Karten</h3>';
+        $lernen = $this->k->anlernen();
+        if ($lernen && isset($lernen['ergebnis'])) {
+            $o .= $lernen['ergebnis']['ok'] ? V::notice((string)$lernen['ergebnis']['text']) : V::error('Anlernen nicht gelungen: ' . $lernen['ergebnis']['text']);
+            $this->k->anlernenBeenden();
+            $lernen = null;
+        }
+        $zeilen = '';
+        foreach ($this->k->liste() as $c) {
+            $zeilen .= '<tr><td>' . V::h($c['display'] !== '' ? $c['display'] : $c['login']) . ((int)$c['active'] === 1 ? '' : ' <span class="tag warn">Konto nicht aktiv</span>') . '</td><td>' . V::h($c['name']) . '</td>'
+                . '<td>' . date('d.m.Y', (int)$c['erstellt']) . '</td><td>' . ((int)$c['zuletzt'] > 0 ? date('d.m.Y H:i', (int)$c['zuletzt']) . ($c['platz'] !== '' ? ' · ' . V::h($c['platz']) : '') : '–') . '</td>'
+                . '<td><form method="post" action="/verwaltung/karten">' . $this->hidden('karte-loeschen', ['id' => (string)$c['id']])
+                . '<button class="ib rot" title="Karte entfernen" aria-label="Karte entfernen" data-loeschen="Karte entfernen?">' . V::icon('st:papierkorb') . '</button></form></td></tr>';
+        }
+        $o .= $zeilen !== '' ? '<div class="tabelle-rahmen"><table><thead><tr><th>Person</th><th>Bezeichnung</th><th>Angelernt</th><th>Zuletzt benutzt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            : '<p class="muted leerstand">Noch keine Karte angelernt.</p>';
+        if ($lernen) {
+            $wer = $this->users->find((int)$lernen['user_id']);
+            $wo = $this->ap->holen((string)$lernen['platz']);
+            $o .= '<div class="box notice" role="status"><p><strong>Jetzt die neue Karte auf den Leser von „' . V::h((string)($wo['name'] ?? '')) . '“ legen</strong> (für ' . V::h((string)($wer['display'] ?? '') !== '' ? $wer['display'] : (string)($wer['login'] ?? ''))
+                . '). Die Seite wartet noch ' . max(0, (int)$lernen['bis'] - time()) . ' Sekunden.</p>'
+                . '<form method="post" action="/verwaltung/karten">' . $this->hidden('anlernen-abbrechen') . '<button class="secondary">Abbrechen</button></form></div>';
+        } else {
+            $personen = '';
+            foreach ($this->users->all() as $u) if ((int)$u['active'] === 1) $personen .= '<option value="' . (int)$u['id'] . '">' . V::h($u['display'] !== '' ? $u['display'] . ' (' . $u['login'] . ')' : $u['login']) . '</option>';
+            $o .= '<details class="fold" id="anlernen"' . ($this->k->an() ? '' : ' hidden') . '><summary>Karte anlernen</summary><form method="post" action="/verwaltung/karten">' . $this->hidden('anlernen')
+                . '<label>Person<select name="person" required>' . $personen . '</select></label>'
+                . '<label>Am Leser von<select name="platz" required>' . $platzWahl . '</select></label>'
+                . V::input('name', 'Bezeichnung (freiwillig, z. B. „Ersatzkarte“)', 'text', '', 'maxlength="40"')
+                . '<p class="muted">Nur neue Karten nehmen. Nach „Anlernen“ haben Sie drei Minuten Zeit, die Karte aufzulegen.</p><button>Anlernen</button></form></details>';
+        }
+
+        // Browser an den Lesern
+        $zahl = $this->k->browserZahl();
+        $o .= '<h3 id="karten-leser">PCs mit Kartenleser</h3><p>An jedem PC mit Leser einmal hier anmelden und diesen Browser mit dem PC verbinden. Erst dann meldet die Karte dort an. '
+            . V::hilfe('So weiß Praxisherz sicher, welcher Browser an welchem Leser steht. Die Verbindung gilt nur für diesen Browser und dieses Windows-Konto (zwei Jahre) und lässt sich hier wieder trennen.') . '</p>';
+        $hierName = '';
+        foreach ($plaetze as $p) if ($p['id'] === $hier) $hierName = (string)$p['name'];
+        $o .= $hier !== null ? '<p><span class="tag ok">Dieser Browser ist verbunden mit „' . V::h($hierName) . '“</span></p>' : '<p><span class="tag warn">Dieser Browser ist mit keinem Leser verbunden</span></p>';
+        $o .= '<form method="post" action="/verwaltung/karten" class="row">' . $this->hidden('browser-verbinden') . '<label>Dieser PC ist<select name="platz" required>' . $platzWahl . '</select></label><button>Diesen Browser verbinden</button></form>';
+        // Je PC: verbundene Browser, Sperren und Verzögerung (leer = wie oben eingestellt)
+        $zeilen = '';
+        foreach ($plaetze as $p) {
+            $n = $zahl[$p['id']] ?? 0;
+            $regel = $this->k->platzRegel((string)$p['id']);
+            [$sp, $nach] = $this->k->sperrRegel((string)$p['id']);
+            $wahl = '';
+            foreach (['' => 'Wie oben', 'ja' => 'Sperren', 'nein' => 'Nicht sperren'] as $wert => $text) $wahl .= '<option value="' . $wert . '"' . ($regel['sperren'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
+            [$schutz, $aus, $knoepfe] = $this->k->schutzRegel((string)$p['id']);
+            $schutzWahl = '';
+            foreach (['' => 'Wie oben', 'ja' => 'Sichtschutz', 'nein' => 'Kein Sichtschutz'] as $wert => $text) $schutzWahl .= '<option value="' . $wert . '"' . ($regel['schutz'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
+            $ausWahl = '';
+            foreach (['' => 'Wie oben'] + Karten::AUSSEHEN as $wert => $text) $ausWahl .= '<option value="' . $wert . '"' . ($regel['aussehen'] === (string)$wert ? ' selected' : '') . '>' . V::h($text) . '</option>';
+            $f = 'pr-' . V::h((string)$p['id']);
+            $zeilen .= '<tr><td>' . V::h($p['name']) . '<form method="post" action="/verwaltung/karten" id="' . $f . '">' . $this->hidden('platz-regel', ['platz' => (string)$p['id']]) . '</form></td>'
+                . '<td>' . ($n > 0 ? $n . ' Browser' : '<span class="muted">kein Browser</span>') . '</td>'
+                . '<td><select name="schutz" form="' . $f . '" aria-label="Sichtschutz an ' . V::h($p['name']) . '">' . $schutzWahl . '</select></td>'
+                . '<td><select name="aussehen" form="' . $f . '" aria-label="Aussehen des Sichtschutzes an ' . V::h($p['name']) . '">' . $ausWahl . '</select></td>'
+                . '<td><label class="check"><input type="checkbox" name="knoepfe" value="1" form="' . $f . '"' . ($regel['knoepfe'] ? ' checked' : '') . ' aria-label="Schaltflächen Abmelden und Herunterfahren auf dem Sichtschutz an ' . V::h($p['name']) . '"> zeigen</label></td>'
+                . '<td><select name="sperren" form="' . $f . '" aria-label="Sperren an ' . V::h($p['name']) . '">' . $wahl . '</select></td>'
+                . '<td><input type="number" name="verzoegerung" form="' . $f . '" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . ($regel['verzoegerung'] ?? '') . '" placeholder="wie oben" aria-label="Verzögerung in Sekunden an ' . V::h($p['name']) . '"></td>'
+                . '<td class="muted">' . ($schutz ? 'Sichtschutz (' . ($aus === 'c' ? 'Praxisfarbe' : 'schwarz') . ($knoepfe ? ', mit Abmelden und Herunterfahren' : '') . '), ' : '') . ($sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht') . '</td>'
+                . '<td><span class="row"><button class="small secondary" form="' . $f . '">Speichern</button>'
+                . ($n > 0 ? '<form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
+                    . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form>' : '') . '</span></td></tr>';
+        }
+        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Sichtschutz</th><th>Aussehen</th><th>Abmelden, Herunterfahren ' . V::hilfe('Zeigt auf dem Sichtschutz dieses PCs unten rechts zwei kleine Schaltflächen: „Abmelden“ meldet das Windows-Konto ab, „Herunterfahren“ schaltet den PC aus. Beides fragt vorher nach. Achtung: Nicht gespeicherte Arbeit in offenen Programmen geht dabei verloren, und jede Person am PC kann die Schaltflächen bedienen. Nur mit Sichtschutz.') . '</th><th>Rechner</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
+        return $o;
+    }
+}

@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.275
+
+- Aufgeräumt, ohne Änderung für Anwender: Die Seite „Einrichtung → Sicherheit → Karten“ steht in der eigenen Klasse `KartenSeite`
+  (`core/php/KartenSeite.php`, aus `Web.php` herausgelöst; Aktionen bleiben in `Web::kartenAction`). Gehört zu Telefon 0.1.0-beta.97
+  (Ansicht des Telefons aufgeteilt).
+
 ## 0.22.0-beta.274
 
 - **Browser-Tests für die wichtigsten Abläufe:** `tests/browser/test_ablaeufe.py` klickt in einem echten Browser (Chromium über Playwright für

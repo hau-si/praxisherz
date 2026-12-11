@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.97
+
+- Aufgeräumt, ohne Änderung für Anwender: `src/Ansicht.php` (über 2000 Zeilen) aufgeteilt – Einstellungen und Sprachablauf stehen in
+  `src/EinstAnsicht.php`, das Telefonbuch in `src/BuchAnsicht.php`, die Statistik in `src/StatistikAnsicht.php`; Rahmen und Formularbausteine
+  bleiben in `Ansicht` und werden geerbt. Mit den Tests des Moduls und den Browser-Tests geprüft.
+
 ## 0.1.0-beta.96
 
 - Startseite bei schmalem Fenster: Die drei Spalten gibt es erst ab etwa 1560 px Breite (vorher wurde die Mitte zu schmal, die KI-Zusammenfassung
