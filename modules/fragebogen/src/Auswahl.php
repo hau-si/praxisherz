@@ -109,15 +109,20 @@ final class Auswahl {
 
     /** Zuletzt von dieser Person verschickte Bögen (neueste zuerst, ohne doppelte). @return list<int> */
     public static function zuletzt(string $wer): array {
-        $s = Speicher::pdo()->prepare('SELECT bogen_id, teile FROM einladungen WHERE erstellt_von = ? ORDER BY erstellt DESC, rowid LIMIT 40');
+        // Neueste zuerst (bei gleicher Sekunde die später angelegte); aufgeteilte Gruppen (Spalte gruppe) bleiben beisammen, in ihrer Reihenfolge.
+        $s = Speicher::pdo()->prepare('SELECT bogen_id, teile, id, gruppe FROM einladungen WHERE erstellt_von = ? ORDER BY erstellt DESC, rowid DESC LIMIT 60');
         $s->execute([$wer]);
-        $o = [];
+        $gruppen = [];
         foreach ($s->fetchAll() as $z) {
             $teile = json_decode((string)$z['teile'], true);
-            foreach (is_array($teile) && $teile ? array_column($teile, 'bogen_id') : [(int)$z['bogen_id']] as $id) {
-                if (!in_array((int)$id, $o, true)) $o[] = (int)$id;
-                if (count($o) >= self::ZULETZT) return $o;
-            }
+            $ids = is_array($teile) && $teile ? array_map('intval', array_column($teile, 'bogen_id')) : [(int)$z['bogen_id']];
+            $schluessel = (string)($z['gruppe'] !== '' && $z['gruppe'] !== null ? $z['gruppe'] : $z['id']);
+            $gruppen[$schluessel] = array_merge($ids, $gruppen[$schluessel] ?? []);   // absteigend gelesen: Vorgänger davor
+        }
+        $o = [];
+        foreach ($gruppen as $ids) foreach ($ids as $id) {
+            if (!in_array($id, $o, true)) $o[] = $id;
+            if (count($o) >= self::ZULETZT) return $o;
         }
         return $o;
     }

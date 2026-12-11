@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.59
+
+- „Zuletzt geschickt“ ordnet Einladungen aus derselben Sekunde richtig (die zuletzt angelegte vorn) und hält die Teile einer aufgeteilten Gruppe in ihrer Reihenfolge beisammen. Fiel nur in der Prüfung auf GitHub auf (Test lief dort langsamer). Nur mit Tests geprüft.
+
 ## 0.1.0-beta.58
 
 - **Barrierefreier (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Felder der Sprachfassungen nennen für Bildschirmleser Sprache und Ausgangstext.
