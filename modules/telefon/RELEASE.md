@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.90
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Neue Abfrage `GET /telefon/patienten/wahl?q=` (Recht „im Telefonbuch suchen“) für die gemeinsame Patientenwahl der anderen Module: nur Patienten, nur Patientennummer, Namen und Geburtsdatum (nie Telefonnummern), jedes Wort muss passen (Name, TT.MM.JJJJ oder Patientennummer, auch mit führenden Nullen), höchstens 10 Treffer.
+- **SMS an Patienten ohne Aufruf aus T2med:** Patient aus dem Telefonbuch oder von Hand wählen; mit Patientennummer bietet die Seite dessen Handynummern aus dem Telefonbuch an (`Verzeichnis::nachPatientennummer`, ohne Akteneintrag).
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
 ## 0.1.0-beta.89
 
 - **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Schreibende Anfragen nur von Seiten dieses Servers; Live-Leiste (`/telefon/leiste`) nur mit dem Recht für die Anliegen; Fehler der Patientensuche erscheinen als Meldung; Textfeld des Akteneintrags mit Beschriftung für Bildschirmleser. Die Abfrage neuer Anliegen mit Ton läuft wie gewünscht auch im Hintergrund-Tab weiter (nur Kommentar).

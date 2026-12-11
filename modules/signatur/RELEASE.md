@@ -1,5 +1,11 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.84
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Ohne Patienten aus T2med ist die leere Patientenkarte ein Suchfeld im Telefonbuch, daneben „Von Hand“; die Wahl füllt Name, Geburtsdatum und Patientennummer des neuen Vorgangs und gilt für alle Module im selben Tab.
+- **Ablage mit Patientennummer:** Vorgänge merken die Patientennummer (DB 16, Spalten `nummer`, `vorname`, `nachname`); mit der Einstellung „ohne Akte“ legt Signatur auch solche Vorgänge über die Anmeldung der Basis in T2med ab (Suche nach Nachname und Geburtsdatum, die Patientennummer muss genau passen), sonst wie bisher „manuell“.
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
 ## 0.1.0-beta.83
 
 - **Sicherer und sparsamer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Schreibende Anfragen nur von Seiten dieses Servers; Live-Vorschau des Pads fragt alle 2 s (vorher 1,5 s) und nicht im Hintergrund-Tab; scheitert das Speichern eines Favoriten, erscheint eine Meldung.

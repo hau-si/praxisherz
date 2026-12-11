@@ -734,10 +734,23 @@ check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Anmeld
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage = '' WHERE id = ?")->execute([$alt]);
 \KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
 $av = Seite::vorgang($alt);
-check($av['ablage'] === 'erledigt' && $av['kontext'] === 'k-neu' && $ga->r[0] === ['zugang-sg', ['pid' => 'p1', 'geburtsdatum' => '1970-04-01']] && $ga->r[1] === ['pdf', 'k-neu', 'zugang-sg'],
+check($av['ablage'] === 'erledigt' && $av['kontext'] === 'k-neu' && $ga->r[0][0] === 'zugang-sg' && $ga->r[0][1]['pid'] === 'p1' && $ga->r[0][1]['geburtsdatum'] === '1970-04-01' && $ga->r[1] === ['pdf', 'k-neu', 'zugang-sg'],
     'nach 4 Stunden ohne Akte abgelegt: ' . json_encode([$av['ablage'], $av['meldung'], $ga->r]));
 check(str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null, null, Pad::status()), 'value="ohne-akte"') && !str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null), 'value="ohne-akte"'), 'Einstellung nur für Admins');
+// Patient aus dem Telefonbuch (ohne Aufruf aus T2med): Patientennummer, Name und Geburtsdatum gehen an die Anmeldung der Basis
+$tb = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '12.04.1970', 'nummer' => '04711'], 'x', $praxis, '');
+check(Seite::vorgang($tb)['nummer'] === '4711', 'Patientennummer ohne führende Null gespeichert');
+wirft(fn() => Seite::vorgangAnlegen(['vorlage_id' => $at, 'patient' => 'Max Mustermann', 'nummer' => '47a'], 'x', $praxis, ''), 'Patientennummer mit Buchstaben');
+Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', unterschrieben=1795000000, ablage='' WHERE id=?")->execute([$tb]);
+file_put_contents("$dir/unterschriften/$tb.pdf", "%PDF-1.4 erfunden $tb");
+$ga->r = [];
+\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
+check(Seite::vorgang($tb)['ablage'] === 'erledigt' && ($ga->r[0][1] ?? null) === ['pid' => '', 'nummer' => '4711', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-12'],
+    'Telefonbuch-Patient ohne Aufruf abgelegt: ' . json_encode([Seite::vorgang($tb)['ablage'], Seite::vorgang($tb)['meldung'], $ga->r]));
 Seite::einstellungSetzen('ohne_akte', '');
+Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage='', status='unterschrieben', kontext='' WHERE id=?")->execute([$tb]);
+\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
+check(Seite::vorgang($tb)['ablage'] === 'manuell', 'ohne Einstellung bleibt der Telefonbuch-Patient bei „manuell“');
 // Patientenübergabe an die Kasse mit dem T2med-Zugang
 Speicher::tokenMerken('k-ueb', 'tok-ueb', time() + 3600);
 $code = \KienzleSignatur\Uebergabe::anKasse('k-ueb');

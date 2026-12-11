@@ -456,7 +456,9 @@ try {
         } elseif ($neu && $r['auftrag']) {
             $patient = is_string($_GET['kontext'] ?? null) ? Start::patient($_GET['kontext']) : null;
             $mitte = Ansicht::neu($patient, $geraete, Geraete::fuerPlatz($k->arbeitsplatz()), isset(Bausteine::ARTEN[(string)($_GET['art'] ?? '')]) ? (string)$_GET['art'] : '');
+            if (!$patient) $oben = Ansicht::patientWahl(true);
         } else {
+            if ($r['auftrag']) $oben = Ansicht::patientWahl(false);
             $mitte = '<section class="card">' . KienzleModul::leer('bild', isset($_GET['leer']) ? 'Zu diesem Patienten gibt es in Sono noch keine Untersuchung.' : 'Links eine Untersuchung wählen – oder den Patienten in T2med öffnen und dort „Sono“ anklicken.') . '</section>';
         }
         $zurueck = $s || $neu ? '<p class="so-zurueck"><a class="button secondary mit-icon" href="' . sono_h(Ansicht::u('/', ['bereich' => $bereich, 'liste' => 1])) . '">' . Ansicht::ico('zurueck') . 'Zur Liste</a></p>' : '';

@@ -3,6 +3,7 @@
 .so-gitter.ohne-rechts { grid-template-columns: 330px minmax(0, 1fr); }
 .so-mitte > * + *, .so-rechts > * + * { margin-top: 14px; }
 /* Patientenkarte oben über Befund und Vorschau: die Liste links reicht über beide Zeilen */
+.so-gitter.mit-oben { grid-template-rows: auto 1fr; }   /* sonst verteilt die lange Liste links ihre Höhe auch auf die Zeile der Karte */
 .so-gitter.mit-oben #so-spalte { grid-column: 1; grid-row: 1 / span 2; }
 .so-gitter.mit-oben .so-oben { grid-column: 2 / -1; grid-row: 1; }
 .so-gitter.mit-oben .so-oben .patient-karte { margin: 0; }
@@ -115,6 +116,7 @@
 
 /* Formulare, Einstellungen, Bausteine */
 .so-felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; align-items: end; margin: 0 0 10px; }
+.so-felder[hidden] { display: none; }
 .so-felder label { margin: 0; }
 .so-wahl { border: 0; padding: 0; margin: 0 0 12px; }
 .so-wahl legend { font-weight: 700; font-size: 14px; padding: 0; margin-bottom: 6px; }
@@ -148,12 +150,14 @@ details.how li { margin: 6px 0; }
 @media (max-width: 1250px) {
   .so-gitter { grid-template-columns: 300px minmax(0, 1fr); }
   .so-rechts { grid-column: 2; }
+  .so-gitter.mit-oben { grid-template-rows: auto auto 1fr; }
   .so-gitter.mit-oben #so-spalte { grid-row: 1 / span 3; }
   .so-gitter.mit-oben .so-rechts { grid-column: 2; grid-row: 3; }
   .so-raster { grid-template-columns: repeat(4, 1fr); }
 }
 @media (max-width: 760px) {
   .so-gitter, .so-gitter.ohne-rechts { grid-template-columns: minmax(0, 1fr); }
+  .so-gitter.mit-oben { grid-template-rows: none; }
   .so-rechts { grid-column: 1; }
   .so-gitter.mit-oben #so-spalte, .so-gitter.mit-oben .so-oben, .so-gitter.mit-oben .so-mitte, .so-gitter.mit-oben .so-rechts { grid-column: 1; grid-row: auto; }
   .so-gitter.so-auf #so-spalte { display: none; }

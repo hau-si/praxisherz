@@ -78,7 +78,7 @@ function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
     check(str_contains($html, '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'), 'Karte verborgen, bis Antworten da sind');
     check(str_contains($html, '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div>'), 'Karte „Team heute“ verborgen, bis ein Modul Kacheln liefert');
     // Die Quelle steht in der Seitenleiste: dort setzt core.js den Zähler, die Karte nutzt dieselbe Abfrage.
-    check(str_contains($html, '<div class="menu-app" draggable="true" data-app="' . $pfad . '/" data-hinweise="' . $pfad . '" data-name="' . $env->modules->name('kasse') . '">') && substr_count($html, ' data-hinweise="') === 1,
+    check(str_contains($html, '<div class="menu-app" draggable="true" data-app="' . $pfad . '/" data-modul="kasse" data-hinweise="' . $pfad . '" data-name="' . $env->modules->name('kasse') . '">') && substr_count($html, ' data-hinweise="') === 1,
         'Seitenleiste markiert nur das meldende Modul');
     $menue = (new KienzleModul('kasse', ['KIENZLE_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue'), 'REQUEST_URI' => $pfad . '/']));
     check($menue->menue()['hinweise'] === [$pfad . '/'], 'Menü für Modulseiten nennt die meldenden Module: ' . json_encode($menue->menue()['hinweise']));

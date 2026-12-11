@@ -325,6 +325,35 @@
         .catch(function () { hinweis.remove(); });
     });
   })();
+  // Ohne Patienten aus T2med oder der Kasse: Patientenwahl der Basis (Telefonbuch oder von Hand, gleich in allen Modulen). Der gewählte
+  // Patient füllt die Felder des Formulars; die eigene Karte bleibt dann verborgen. Kommt ein Patient aus T2med oder der Kasse, tritt sie zurück.
+  (function () {
+    var ziel = document.getElementById('n-phwahl'), karte = document.getElementById('n-gewaehlt'), anzeige = document.getElementById('n-gewaehlt-anzeige');
+    var name = document.getElementById('n-patient'), form = document.getElementById('n-form');
+    if (!ziel || !karte || !anzeige || !name || !form || !window.Praxisherz || !window.Praxisherz.patientWahl) return;
+    var csrfMeta = document.querySelector('meta[name="kienzle-csrf"]'), wahl = null;
+    var setzen = function (id, w) { var f = document.getElementById(id); if (f) f.value = w; };
+    var fuellen = function (p) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
+      setzen('n-patient', p.name); setzen('n-vorname', p.vorname); setzen('n-nachname', p.nachname);
+      setzen('n-geburtsdatum', m ? m[3] + '.' + m[2] + '.' + m[1] : ''); setzen('n-nummer', p.nummer || '');
+      einwilligungenLaden();
+    };
+    var leeren = function () { ['n-patient', 'n-vorname', 'n-nachname', 'n-geburtsdatum', 'n-nummer'].forEach(function (id) { setzen(id, ''); }); einwilligungenLaden(); };
+    var umschalten = function () {
+      var eigener = !anzeige.hidden;   // Patient aus T2med oder der Kasse
+      ziel.hidden = eigener; karte.hidden = !eigener; name.required = eigener;
+      if (eigener) { setzen('n-nummer', ''); return; }
+      if (!wahl) wahl = window.Praxisherz.patientWahl(ziel, { modul: 'signatur', csrf: csrfMeta ? csrfMeta.content : '', ablage: ziel.getAttribute('data-ablage') || '', waehlen: fuellen, entfernen: leeren });
+      else wahl.neu();
+    };
+    new MutationObserver(umschalten).observe(anzeige, { attributes: true, attributeFilter: ['hidden'] });
+    // Erst nach den Startschritten (Aufruf aus T2med, Übergabe aus der Kasse, gemerkter Patient).
+    setTimeout(umschalten, 0);
+    form.addEventListener('submit', function (e) {
+      if (!ziel.hidden && !name.value.trim()) { e.preventDefault(); e.stopImmediatePropagation(); window.Praxisherz.meldung('Bitte zuerst den Patienten wählen: im Telefonbuch suchen oder „Von Hand“.', false, ziel); }
+    }, true);
+  })();
   // Vorgang aus der Kasse angelegt: nach der Unterschrift zurück zur Kasse (dort wird bezahlt, der Patient steht noch oben).
   (function () {
     var form = document.getElementById('n-form');

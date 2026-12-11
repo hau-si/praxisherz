@@ -533,6 +533,24 @@ button.pk-name { display: block; width: auto; align-self: flex-start; border: 0;
 .pk-symbol svg.ico { color: var(--rot-10); }
 .pk-knoepfe form { margin: 0; display: inline-flex; }
 @media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } }
+/* Patientenwahl ohne T2med (Entwurf A, beta.261): leere Patientenkarte mit Suche im Telefonbuch und „Von Hand“ (Praxisherz.patientWahl in core.js) */
+.ph-wahl .ph-suche { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ph-wahl .ph-suche > svg.ico { width: 22px; height: 22px; color: var(--grau-9); flex: none; }
+.ph-wahl .ph-suche input { flex: 1; min-width: 200px; font-size: 18px; }
+.ph-wahl .ph-wahl-hinweis { flex-basis: 100%; font-size: 13px; }
+.ph-treffer { list-style: none; margin: -4px 0 10px; padding: 6px; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 12px; box-shadow: 0 8px 22px #24463d18; max-width: 760px; }
+.ph-treffer[hidden], .ph-hand[hidden] { display: none; }
+.ph-treffer li { display: flex; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.ph-treffer li.aktiv, .ph-treffer li[data-i]:hover { background: var(--gruen-2); }
+.ph-treffer li strong { min-width: 200px; }
+.ph-treffer li.ph-treffer-fuss { cursor: default; font-size: 13px; }
+.ph-treffer li.ph-treffer-fuss:hover { background: none; }
+.ph-hand { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px 12px; align-items: end; margin: -4px 0 10px; padding: 14px 16px; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 12px; }
+.ph-hand label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; margin: 0; }
+.ph-hand .ph-hand-fehler { grid-column: 1 / -1; margin: 0; }
+.ph-ablage { display: flex; gap: 6px; align-items: center; margin: -4px 0 10px; font-size: 13px; color: var(--gruen-10); }
+.ph-ablage svg.ico { width: 16px; height: 16px; }
+@media (max-width: 760px) { .ph-hand { grid-template-columns: 1fr 1fr; } .ph-treffer li { flex-wrap: wrap; gap: 4px 10px; } .ph-treffer li strong { min-width: 0; flex-basis: 100%; } }
 /* Praxis → Öffnungszeiten (Basis beta.55, Entwurf B mit Feiertagsteil aus A) */
 .zt-kopf { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
 .zt-kopf a.button:last-child { margin-left: auto; }
