@@ -394,6 +394,20 @@ $o = aufruf($dir, '/personal/team?id=1&reiter=zeiten&monat=2026-12&z=1', 'ben', 
 check(str_contains($o, 'name="pause_frei"') && str_contains($o, 'Chip für das Terminal') && str_contains($o, 'Nimmt an der Zeiterfassung teil') && !str_contains($o, 'Vertrag und Gehalt'), 'Reiter „Zeiten“ der Akte');
 $o = aufruf($dir, '/personal/team?id=1&reiter=zeiten&monat=2026-12&z=1', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-aendern', 'id' => '1', 'ma' => '1', 'kommt' => '07:58', 'geht' => '17:45', 'pausen' => '', 'grund' => 'Notfall', 'pause_frei' => '1']));
 check(ort($o) === '/personal/team?id=1&reiter=zeiten&monat=2026-12&ok=zeit#zeiten' && str_contains(aufruf($dir, ort($o), 'ben', 'eigenes,zeiten'), 'ohne Pflichtpause'), 'Leitung: ohne Pflichtpause: ' . ort($o));
+// Eigene Zeit mit dem Recht „zeiten“: nur als Antrag an eine zweite Person (älterer Tag), nie sofort
+db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('zeit_zweite', '1') ON CONFLICT(name) DO UPDATE SET wert = '1'");   // die Formulare oben haben den Haken nicht mitgeschickt
+$vorA = (int)db($dir)->query('SELECT COUNT(*) FROM zeit_antraege')->fetchColumn();
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeiten&monat=2026-10&nachtrag=1', 'anna', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-nachtragen', 'ma' => '1', 'tag' => '2026-10-13', 'kommt' => '08:00', 'geht' => '12:00', 'pausen' => '', 'grund' => 'vergessen']));
+check(str_contains(ort($o), 'ok=zeit-antrag') && (int)db($dir)->query('SELECT COUNT(*) FROM zeit_antraege')->fetchColumn() === $vorA + 1 && (int)db($dir)->query("SELECT COUNT(*) FROM zeiten WHERE tag = '2026-10-13'")->fetchColumn() === 0,
+    'eigene Zeit mit Recht „zeiten“ wird ein Antrag: ' . ort($o));
+$aid = (int)db($dir)->query('SELECT MAX(id) FROM zeit_antraege')->fetchColumn();
+$o = aufruf($dir, '/personal/team?ansicht=zeiten', 'anna', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-antrag-entscheiden', 'id' => (string)$aid, 'ja' => '1']));
+check(str_contains(ort($o), 'fehler=') && (int)db($dir)->query("SELECT COUNT(*) FROM zeiten WHERE tag = '2026-10-13'")->fetchColumn() === 0, 'die eigene Korrektur gibt niemand selbst frei');
+$o = aufruf($dir, '/personal/team?ansicht=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-antrag-entscheiden', 'id' => (string)$aid, 'ja' => '1']));
+check(str_contains(ort($o), 'ok=zeit-antrag-ja') && (int)db($dir)->query("SELECT COUNT(*) FROM zeiten WHERE tag = '2026-10-13' AND geloescht = 0")->fetchColumn() === 1, 'eine zweite Person gibt frei: ' . ort($o));
+db($dir)->exec("DELETE FROM zeiten WHERE tag = '2026-10-13'");
+db($dir)->exec("DELETE FROM zeit_antraege WHERE id = $aid");
+check(str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,zeiten'), 'name="zeit_zweite"'), 'Einstellung „zweite Person“');
 $o = aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'anna', 'eigenes,akte', 'mitarbeiter', $post(['aktion' => 'zeit-akte', 'ma' => '1', 'zeit' => '1', 'chip' => '0004711']));
 check(str_contains(ort($o), 'fehler=') && db($dir)->query('SELECT chip FROM mitarbeiter WHERE id = 1')->fetchColumn() === '', 'Chip zuordnen nur mit dem Recht „zeiten“');
 $o = aufruf($dir, '/personal/team?id=1&reiter=zeiten', 'ben', 'eigenes,zeiten', 'mitarbeiter', $post(['aktion' => 'zeit-akte', 'ma' => '1', 'zeit' => '1', 'chip' => '0004711']));
@@ -594,6 +608,7 @@ check(str_contains($o, 'id="urlaub"') && str_contains($o, 'kommende Feiertage be
 check(!str_contains(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,akte'), 'id="urlaub"'), 'Einstellungen nur mit dem Recht');
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-einst', 'urlaub_verfall' => '31.03.', 'urlaub_mindest' => '2', 'urlaub_mail' => '1', 'konto_ab' => '2026-12-01']));
 check(ort($o) === '/personal/einstellungen?ok=urlaub-einst#urlaub', 'Einstellungen gespeichert: ' . ort($o));
+check(str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'name="urlaub_verfall_hinweis"'), 'Einstellung „verfällt nur mit Hinweis“');
 $o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'erika', '', 'admin');
 check(str_contains($o, 'class="knapp"') && str_contains($o, 'Mindestbesetzung'), 'Mindestbesetzung im Plan');
 $o = aufruf($dir, '/personal/urlaub?ansicht=konto', 'anna', 'eigenes');

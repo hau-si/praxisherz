@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.270
+
+- Personal 0.1.0-beta.40 (Resturlaub verfällt nur nach bestätigtem Hinweis, eigene Zeiten nur mit zweiter Person, Krankheit im Stundenkonto, Prüfung beim
+  Genehmigen; siehe `modules/personal/RELEASE.md`): Suche der Seitenleiste kennt die beiden neuen Einstellungen, „Neu in Praxisherz“ nennt die Änderungen.
+  Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.269
 
 - Personal 0.1.0-beta.39 (Monatsabschluss, Arbeitszeitnachweis, Auffälligkeiten, Tabelle fürs Lohnbüro, Stundenlohn, Löschfrist; siehe `modules/personal/RELEASE.md`):
