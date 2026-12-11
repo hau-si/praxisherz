@@ -64,8 +64,11 @@ try {
     } catch (Problem $p) { check(str_contains($p->getMessage(), '20,11'), 'Meldung nennt nicht die genaue Gebühr: ' . $p->getMessage()); }
     check((int)$app->db->one("SELECT price_cents FROM services WHERE label='Eingehende Beratung'")['price_cents'] === 2011, 'Leistung nicht gespeichert');
 
-    // Ausgelieferte Datei über den Router: JSON mit eigenem Inhaltstyp.
-    check(str_contains(file_get_contents(dirname(__DIR__) . '/public/index.php'), "'json' => 'application/json; charset=utf-8'"), 'Router liefert JSON nicht aus');
+    // Ausgelieferte Datei über den Router: JSON mit eigenem Inhaltstyp (gemeinsame Auslieferung der Basis, KienzleDatei).
+    check(str_contains(file_get_contents(dirname(__DIR__) . '/public/index.php'), "\\KienzleDatei::senden(\$root . '/public/assets', \$m[1], ['css', 'js', 'json',"), 'Router liefert JSON nicht aus');
+    if (!class_exists('KienzleDatei')) require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+    [$status, $kopf] = KienzleDatei::antwort(dirname(GoaeVerzeichnis::datei()), basename(GoaeVerzeichnis::datei()), ['css', 'js', 'json', 'svg', 'png', 'ppd']);
+    check($status === 200 && $kopf['Content-Type'] === 'application/json; charset=utf-8', 'GOÄ-Verzeichnis nicht als JSON ausgeliefert');
     echo "GOÄ-Verzeichnis ok\n";
 } finally {
     foreach ($dirs as $dir) if (is_dir($dir)) exec('rm -rf ' . escapeshellarg($dir));

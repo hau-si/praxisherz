@@ -186,7 +186,7 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
     Karte („T2m-Rechnung“ mit Herz, „IGeL“ mit Igel). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
   - Der Name hat Vorrang: Er wird nicht gekürzt, Knöpfe rücken notfalls in eine zweite Zeile.
   - Ohne Patient darf die Karte das Eingabefeld für den Namen tragen.
-  - **Ohne Patienten aus T2med: Patientenwahl der Basis** (Entwurf A, gewählt am 11.12.2026; Basis ab 0.22.0-beta.263), in allen Modulen gleich:
+  - **Ohne Patienten aus T2med: Patientenwahl der Basis** (Entwurf A, gewählt am 11.12.2026; Basis ab 0.22.0-beta.264), in allen Modulen gleich:
     `Praxisherz.patientWahl(ziel, {modul, csrf, ablage, waehlen(p, beimLaden), entfernen()})`. Die leere Karte ist selbst das Suchfeld
     (Name, Geburtsdatum TT.MM.JJJJ oder Patientennummer), die Treffer aus dem Telefonbuch des Moduls Telefon klappen darunter auf
     (Pfeiltasten, Enter), daneben „Von Hand“ (Nachname, Vorname, Geburtsdatum, Patientennummer freiwillig). Nach der Wahl steht die Karte

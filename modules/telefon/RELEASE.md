@@ -1,10 +1,15 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.90
+## 0.1.0-beta.91
 
 - **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Neue Abfrage `GET /telefon/patienten/wahl?q=` (Recht „im Telefonbuch suchen“) für die gemeinsame Patientenwahl der anderen Module: nur Patienten, nur Patientennummer, Namen und Geburtsdatum (nie Telefonnummern), jedes Wort muss passen (Name, TT.MM.JJJJ oder Patientennummer, auch mit führenden Nullen), höchstens 10 Treffer.
 - **SMS an Patienten ohne Aufruf aus T2med:** Patient aus dem Telefonbuch oder von Hand wählen; mit Patientennummer bietet die Seite dessen Handynummern aus dem Telefonbuch an (`Verzeichnis::nachPatientennummer`, ohne Akteneintrag).
 - Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
+## 0.1.0-beta.90
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
 
 ## 0.1.0-beta.89
 
