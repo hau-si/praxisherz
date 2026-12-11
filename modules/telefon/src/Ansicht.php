@@ -1407,6 +1407,17 @@ final class Ansicht {
             $o .= '</div></section>';
         }
         $o .= '</div>';
+        // Rufgruppen folgen der Person (Hot Desking): Wunsch je Person, gilt für das Telefon des Arbeitsplatzes, an dem sie angemeldet ist.
+        $f = (array)($d['folgen'] ?? []);
+        $mein = (string)($d['mein'] ?? '');
+        $an = !empty($f['normal']) || !empty($f['specialist']);
+        $o .= '<section class="card tf-folgen" id="folgen"><h2>Meine Rufgruppen folgen mir ' . self::tag($an ? 'ok' : '', $an ? 'an' : 'aus')
+            . self::hilfe('Wählen Sie, in welchen Rufgruppen Ihr Telefon klingeln soll. Melden Sie sich an einem Arbeitsplatz an, klingelt dessen Telefon in diesen Gruppen. Wechseln Sie den Platz oder melden Sie sich ab („Abmelden“, „Benutzer wechseln“), wird das vorige Telefon dort wieder abgemeldet – außer es gehört zu den Standard-Telefonen der Gruppe oder eine andere Person mit demselben Wunsch sitzt dort. Geschaltet wird, sobald Sie nach der Anmeldung eine Seite öffnen.') . '</h2>'
+            . '<form method="post" action="' . $b . '/rufgruppen" class="tf-inline"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="rufgruppen-folgen">'
+            . '<label class="check"><input type="checkbox" name="normal" value="1"' . (!empty($f['normal']) ? ' checked' : '') . '> Normal</label>'
+            . '<label class="check"><input type="checkbox" name="specialist" value="1"' . (!empty($f['specialist']) ? ' checked' : '') . '> ROT</label>'
+            . '<button class="small secondary" type="submit">Speichern</button></form>'
+            . '<p class="muted">' . ($mein !== '' ? 'Ihr Telefon jetzt: ' . $h($mein) . '.' : 'Sie haben gerade kein Telefon: Wählen Sie unter „Mein Konto“ den Arbeitsplatz und auf der Startseite des Telefons das Telefon dazu.') . '</p></section>';
         if ($admin) {
             $zeilen = '';
             foreach ($d['telefone'] as $t) {
@@ -1949,7 +1960,9 @@ final class Ansicht {
             }
             $wahl .= '</nav>';
             $erkl = '<p class="muted">Belegung der Funktionstasten der Snom-Telefone, in der Reihenfolge der Tasten am Gerät. <b>Lampe (BLF)</b> zeigt, ob eine Nebenstelle frei ist, klingelt oder spricht; ein Druck ruft sie an. '
-                . '<b>Kurzwahl</b> wählt eine Nummer. Die Telefone übernehmen die Tasten beim nächsten Start (automatische Einrichtung mit MAC-Adresse). Ein Punkt ● am Telefon heißt: eigene Belegung.</p>';
+                . '<b>Kurzwahl</b> wählt eine Nummer. <b>Warteschlange an/ab</b> und <b>Bitte nicht stören</b> schalten das eigene Telefon um (Lampe an = abgemeldet bzw. Ruhe); bei Ruhe hören interne Anrufer „besetzt“. '
+                . '<b>Rufumleitung</b> leitet interne Anrufe an das Ziel im Feld daneben (Ziffern, z. B. eine andere Nebenstelle; Anrufe aus der Warteschlange leitet sie nicht um). <b>Heranholen</b> nimmt den Anruf an, der gerade an einem anderen Telefon klingelt. '
+                . '<b>Parkplatz</b> (701–704 im Feld daneben): Ein Gespräch parken Sie, indem Sie es an 700 weiterleiten; die Lampe des belegten Parkplatzes leuchtet, ein Druck holt das Gespräch an dieses Telefon. Die Telefone übernehmen die Tasten beim nächsten Start (automatische Einrichtung mit MAC-Adresse). Ein Punkt ● am Telefon heißt: eigene Belegung.</p>';
             if ($gewaehlt === null) {
                 $form = $liste . $zeilen((array)($cfg['tasten'] ?? []));
                 $tInhalt = $erkl . $wahl . '<h3>Tasten für alle Telefone</h3>' . self::formular($csrf, 'tasten-speichern', $form, 'Speichern', 'tf-form tf-breit');

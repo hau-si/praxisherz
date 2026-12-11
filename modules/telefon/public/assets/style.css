@@ -328,3 +328,4 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-firmware { margin-top: 14px; }
 .tf-firmware h3 { display: flex; align-items: center; gap: 6px; }
 .tf-seite .tf-ws { margin-top: 8px; flex-wrap: wrap; }
+.tf-folgen { margin-top: 12px; }

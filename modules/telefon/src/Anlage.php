@@ -496,7 +496,8 @@ final class Anlage {
 
     /** Höchstzahl der Tasten je Telefon und Arten (gleich TASTEN_MAX/TASTEN_ARTEN in lib/anlage.py). */
     public const TASTEN_MAX = 24;
-    public const TASTEN_ARTEN = ['leer' => '– frei –', 'blf' => 'Lampe (BLF) einer Nebenstelle', 'kurzwahl' => 'Kurzwahl', 'warteschlange' => 'Warteschlange an/ab'];
+    public const TASTEN_ARTEN = ['leer' => '– frei –', 'blf' => 'Lampe (BLF) einer Nebenstelle', 'kurzwahl' => 'Kurzwahl', 'warteschlange' => 'Warteschlange an/ab', 'ruhe' => 'Bitte nicht stören an/aus',
+        'umleitung' => 'Rufumleitung an/aus (Ziel angeben)', 'holen' => 'Klingelnden Anruf heranholen', 'parken' => 'Parkplatz 701–704'];
     /** Größte Firmware-Datei und Größe eines Teils beim Hochladen. */
     public const FIRMWARE_MAX = 300 * 1024 * 1024;
     public const FIRMWARE_TEIL = 4 * 1024 * 1024;

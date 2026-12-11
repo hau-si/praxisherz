@@ -486,7 +486,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
                 f'\n[{n}]\ntype=aor\nmax_contacts=1\nremove_existing=yes\nqualify_frequency=30\n'
                 f'\n[{n}]\ntype=endpoint\ntransport=transport-kfx-phone\ncontext=kfx-phone-local\ndisallow=all\nallow=g722,alaw,ulaw\n'
                 f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\n'
-                f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\n{acl}')
+                f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n{acl}')
     return out, phone
 
 
@@ -742,17 +742,46 @@ def render_extensions(c: dict) -> tuple[str, str]:
     for x in c['nebenstellen']:
         n = x['nummer']
         # Zustand der Nebenstelle für die Lampen (BLF) der anderen Telefone
-        out += (f'exten => {n},hint,PJSIP/{n}\nexten => {n},1,NoOp(Interner Anruf zu {n})\n same => n,Set(KFX_INTERNAL_TARGET_STATE=${{DEVICE_STATE(PJSIP/{n})}})\n'
+        # Rufumleitung (nur Telefone mit dieser Taste, nur interne Anrufe, nie zweimal hintereinander) und „Bitte nicht stören“
+        ziel = umleitung_ziel(x, c['tasten'])
+        out += f'exten => {n},hint,PJSIP/{n}\nexten => {n},1,NoOp(Interner Anruf zu {n})\n'
+        if ziel:
+            out += f' same => n,GotoIf($["${{DB_EXISTS(kfxcf/{n})}}${{KFX_CF}}"="1"]?um)\n'
+        out += (f' same => n,Set(KFX_INTERNAL_TARGET_STATE=${{IF($["${{DB_EXISTS(kfxdnd/{n})}}"="1"]?RUHE:${{DEVICE_STATE(PJSIP/{n})}})}})\n'
                 f' same => n,GotoIf($["${{KFX_INTERNAL_TARGET_STATE}}"="NOT_INUSE"]?dial:busy)\n same => n(dial),Dial(PJSIP/{n},120)\n'
-                f' same => n,Hangup()\n same => n(busy),NoOp(Interner Anruf zu {n} abgewiesen: ${{KFX_INTERNAL_TARGET_STATE}})\n same => n,Hangup(17)\n\n')
+                f' same => n,Hangup()\n same => n(busy),NoOp(Interner Anruf zu {n} abgewiesen: ${{KFX_INTERNAL_TARGET_STATE}})\n same => n,Hangup(17)\n')
+        if ziel:
+            out += (f' same => n(um),Set(__KFX_CF=x)\n same => n,Goto(kfx-phone-local,{ziel},1)\n'
+                    f'exten => {UML_CODE}{n},hint,Custom:kfxcf{n}\nexten => {UML_CODE}{n},1,NoOp(Rufumleitung an/aus)\n'
+                    f' same => n,GotoIf($["${{CALLERID(num)}}"!="{n}"]?ende)\n same => n,Answer()\n same => n,GotoIf($["${{DB_EXISTS(kfxcf/{n})}}"="1"]?aus)\n'
+                    f' same => n,Set(DB(kfxcf/{n})=1)\n same => n,Set(DEVICE_STATE(Custom:kfxcf{n})=INUSE)\n same => n(ende),Hangup()\n'
+                    f' same => n(aus),NoOp(${{DB_DELETE(kfxcf/{n})}})\n same => n,Set(DEVICE_STATE(Custom:kfxcf{n})=NOT_INUSE)\n same => n,Hangup()\n')
+        out += f'exten => {RUHE_CODE}{n},hint,Custom:kfxdnd{n}\n\n'
     # Warteschlange an/ab mit einer Taste: Pause in allen Warteschlangen umschalten; der Hinweis zeigt den Zustand für die Lampe der Taste.
     for x in c['nebenstellen']:
         if x['warteschlange']:
             out += f'exten => {WS_CODE}{x["nummer"]},hint,Queue:praxis_pause_PJSIP/{x["nummer"]}\n'
-    out += (f'exten => {WS_CODE},1,NoOp(Warteschlange an/ab)\n same => n,Set(KFX_WS=PJSIP/${{CHANNEL(endpoint)}})\n same => n,Answer()\n'
+    # Das eigene Telefon erkennt die Anlage an der Absendernummer, die sie dem Telefon selbst gibt (callerid des Endpunkts; nur Ziffern gelten).
+    eigen = ' same => n,Set(KFX_N=${FILTER(0-9,${CALLERID(num)})})\n same => n,Set(KFX_WS=PJSIP/${KFX_N})\n same => n,Answer()\n'
+    out += (f'exten => {WS_CODE},1,NoOp(Warteschlange an/ab)\n{eigen}'
             ' same => n,GotoIf($["${QUEUE_MEMBER(praxis,paused,${KFX_WS})}"="1"]?an)\n'
             f' same => n,PauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\n'
             f' same => n(an),UnpauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\nexten => _{WS_CODE}X.,1,Goto({WS_CODE},1)\n\n')
+    # Bitte nicht stören: interne Anrufe hören „besetzt“, das Telefon ist an der Warteschlange abgemeldet; „aus“ meldet es wieder an.
+    out += (f'exten => {RUHE_CODE},1,NoOp(Bitte nicht stören an/aus)\n{eigen}'
+            ' same => n,GotoIf($["${KFX_N}"=""]?ende)\n same => n,GotoIf($["${DB_EXISTS(kfxdnd/${KFX_N})}"="1"]?aus)\n'
+            ' same => n,Set(DB(kfxdnd/${KFX_N})=1)\n same => n,Set(DEVICE_STATE(Custom:kfxdnd${KFX_N})=INUSE)\n'
+            f' same => n,PauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n(ende),Hangup()\n'
+            ' same => n(aus),NoOp(${DB_DELETE(kfxdnd/${KFX_N})})\n same => n,Set(DEVICE_STATE(Custom:kfxdnd${KFX_N})=NOT_INUSE)\n'
+            f' same => n,UnpauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\nexten => _{RUHE_CODE}X.,1,Goto({RUHE_CODE},1)\n\n')
+    # Klingelnden Anruf eines anderen Telefons heranholen (alle Telefone sind in einer Gruppe)
+    out += f'exten => {HOLEN_CODE},1,NoOp(Anruf heranholen)\n same => n,Pickup()\n same => n,Hangup()\n\n'
+    # Parken: Weiterleiten an PARK_EXT parkt, die Nummer des Parkplatzes holt den Anruf zurück; nur wenn die Nummern frei sind.
+    if not {x['nummer'] for x in c['nebenstellen']} & {PARK_EXT, *PARK_PLAETZE}:
+        out += f'exten => {PARK_EXT},1,NoOp(Anruf parken)\n same => n,Park(default,s)\n same => n,Hangup()\n'
+        for p in PARK_PLAETZE:
+            out += f'exten => {p},hint,park:{p}@kfx-parken\nexten => {p},1,ParkedCall(default,{p})\n same => n,Hangup()\n'
+        out += '\n'
     tel = c['telefon']
     if tel.get('leitung_aus') and c['kienzlefon']['aktiv']:
         # Mit Kienzlefon: Ausgang genau wie Kienzlefax; Kienzlefon ersetzt ihn durch seine Wahlregeln (kienzlefon-outbound).
@@ -831,7 +860,7 @@ MODULES = (
     'bridge_simple', 'bridge_native_rtp', 'bridge_holding', 'bridge_builtin_features', 'bridge_builtin_interval_features',
     'pbx_config', 'app_dial', 'app_queue', 'app_playback', 'app_stack', 'app_system', 'app_exec', 'app_senddtmf', 'app_read',
     'app_record', 'app_echo', 'app_userevent', 'app_transfer', 'app_verbose', 'res_speech', 'res_agi', 'res_fax', 'res_fax_spandsp', 'res_musiconhold', 'res_clioriginate',
-    'func_groupcount', 'func_lock', 'func_callerid', 'func_channel', 'func_strings', 'func_logic', 'func_math', 'func_devstate',
+    'func_groupcount', 'func_db', 'app_directed_pickup', 'res_parking', 'func_lock', 'func_callerid', 'func_channel', 'func_strings', 'func_logic', 'func_math', 'func_devstate',
     'func_jitterbuffer', 'func_global', 'func_env', 'func_sha1', 'func_rand', 'func_timeout', 'func_pjsip_endpoint', 'func_pjsip_contact', 'func_pjsip_aor',
 )
 
@@ -885,6 +914,8 @@ def base_files() -> dict[str, str]:
         'indications.conf': INDICATIONS,
         'udptl.conf': '[general]\nudptlstart=4000\nudptlend=4999\n',
         'features.conf': '[general]\n',
+        'res_parking.conf': ('[general]\n\n[default]\ncontext => kfx-parken\n'
+                             f'parkpos => {PARK_PLAETZE[0]}-{PARK_PLAETZE[-1]}\nparkinghints => no\nparkingtime => 180\ncomebacktoorigin => yes\n'),
         'ccss.conf': '[general]\n',
         'acl.conf': '',
         'pjproject.conf': '',
@@ -1206,12 +1237,26 @@ def running() -> bool:
 
 MODELL = re.compile(r'^[A-Z][A-Z0-9]{1,9}$')   # Snom-Modell, z. B. D735 (für die Firmware-Datei)
 TASTEN_MAX = 24
-TASTEN_ARTEN = ('leer', 'blf', 'kurzwahl', 'warteschlange')
+TASTEN_ARTEN = ('leer', 'blf', 'kurzwahl', 'warteschlange', 'ruhe', 'umleitung', 'holen', 'parken')
 # Taste „Warteschlange an/ab“: Diese Nummer schaltet um, die Lampe (Hinweis <Code><Nebenstelle>) leuchtet, solange das Telefon abgemeldet ist.
 WS_CODE = '*40'
 # Grund der Abmeldung: daran erkennt lib/telefon-ereignisse die Abmeldung durch die Person und merkt sie (gleich WS_GRUND dort).
 WS_GRUND = 'Praxisherz'
 KURZWAHL = re.compile(r'^[0-9+*#]{1,30}$')
+# Weitere Tasten: Bitte nicht stören (Lampe = an), Rufumleitung interner Anrufe an ein festes Ziel (Lampe = an), klingelnden Anruf heranholen,
+# Parkplatz (Lampe = belegt; Druck holt den Anruf; geparkt wird durch Weiterleiten an PARK_EXT).
+RUHE_CODE, UML_CODE, HOLEN_CODE = '*41', '*42', '*8'
+PARK_EXT, PARK_PLAETZE = '700', ('701', '702', '703', '704')
+UML_ZIEL = re.compile(r'^[0-9]{2,30}$')
+TASTEN_NAMEN = {'warteschlange': 'Warteschlange', 'ruhe': 'Nicht stören', 'umleitung': 'Umleitung', 'holen': 'Heranholen'}
+
+
+def umleitung_ziel(x: dict, gemeinsam: list) -> str:
+    """Ziel der Taste „Rufumleitung“ dieses Telefons (erste solche Taste; eigene Tasten gehen vor), '' = keine."""
+    for t in (gemeinsam if x.get('tasten') is None else x['tasten']) or []:
+        if t['art'] == 'umleitung' and t['ziel'] != x['nummer']:
+            return t['ziel']
+    return ''
 
 
 def _tasten(raw, wo: str, namen: dict) -> list:
@@ -1232,8 +1277,21 @@ def _tasten(raw, wo: str, namen: dict) -> list:
         if art == 'leer':
             out.append({'art': 'leer', 'ziel': '', 'name': ''})
             continue
-        if art == 'warteschlange':
-            out.append({'art': art, 'ziel': '', 'name': (_name(t.get('name'), f'{wo}: Taste {n}: Beschriftung', 20) or 'Warteschlange')[:20]})
+        if art in ('warteschlange', 'ruhe', 'holen'):
+            out.append({'art': art, 'ziel': '', 'name': (_name(t.get('name'), f'{wo}: Taste {n}: Beschriftung', 20) or TASTEN_NAMEN[art])[:20]})
+            continue
+        if art == 'umleitung':
+            if not UML_ZIEL.match(ziel):
+                raise Fehler(f'{wo}: Taste {n}: Für die Rufumleitung bitte das Ziel angeben (nur Ziffern, z. B. eine Nebenstelle oder eine Rufnummer).')
+            out.append({'art': art, 'ziel': ziel, 'name': (_name(t.get('name'), f'{wo}: Taste {n}: Beschriftung', 20) or TASTEN_NAMEN[art])[:20]})
+            continue
+        if art == 'parken':
+            ziel = ziel or PARK_PLAETZE[0]
+            if ziel not in PARK_PLAETZE:
+                raise Fehler(f'{wo}: Taste {n}: Parkplatz bitte {PARK_PLAETZE[0]} bis {PARK_PLAETZE[-1]}.')
+            if set(namen) & {PARK_EXT, *PARK_PLAETZE}:
+                raise Fehler(f'{wo}: Taste {n}: Parken braucht die Nummern {PARK_EXT} bis {PARK_PLAETZE[-1]}; sie sind an Telefone vergeben.')
+            out.append({'art': art, 'ziel': ziel, 'name': (_name(t.get('name'), f'{wo}: Taste {n}: Beschriftung', 20) or f'Parken {ziel}')[:20]})
             continue
         if art == 'blf' and ziel not in namen:
             raise Fehler(f'{wo}: Taste {n}: Für die Lampe (BLF) bitte eine vorhandene Nebenstelle angeben.')
@@ -1281,8 +1339,12 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '') -> str
     for i, t in enumerate(tasten or []):
         if t['art'] == 'leer' or (t['art'] == 'warteschlange' and not x.get('warteschlange')):
             continue
-        if t['art'] == 'warteschlange':
-            t = {**t, 'art': 'blf', 'ziel': WS_CODE + x['nummer']}
+        if t['art'] in ('warteschlange', 'ruhe', 'umleitung'):
+            t = {**t, 'art': 'blf', 'ziel': {'warteschlange': WS_CODE, 'ruhe': RUHE_CODE, 'umleitung': UML_CODE}[t['art']] + x['nummer']}
+        elif t['art'] == 'holen':
+            t = {**t, 'art': 'kurzwahl', 'ziel': HOLEN_CODE}
+        elif t['art'] == 'parken':
+            t = {**t, 'art': 'blf'}
         wert = f'blf sip:{t["ziel"]}@{{{{HOST}}}}' if t['art'] == 'blf' else f'speed {t["ziel"]}'
         zeilen += f'\n    <fkey idx="{i}" context="active" label={quoteattr(t["name"])} perm="">{escape(wert)}</fkey>'
     block = f'\n  <functionKeys e="2">{zeilen}\n  </functionKeys>' if zeilen else ''

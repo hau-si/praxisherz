@@ -11,6 +11,8 @@ namespace KienzleTelefon;
 final class Anrufe {
     /** @var callable|null Nur Tests: statt AMI; bekommt den Aktionsnamen und die Felder, liefert die Nachrichten. */
     public static $ami = null;
+    /** Für Tests: Ersatz für die Rufgruppen der Anlage – fn('lesen') liefert wie Anlage::rufgruppenLesen, fn('schalten', [...]) schaltet. */
+    public static $gruppen = null;
 
     private static function aktion(?Ami &$ami, string $name, array $felder = []): array {
         if (self::$ami) return (self::$ami)($name, $felder);
@@ -159,6 +161,93 @@ final class Anrufe {
             });
         }
         return $an ? 'Telefon ' . $eigen . ' ist an der Warteschlange angemeldet.' : 'Telefon ' . $eigen . ' ist von der Warteschlange abgemeldet. Es klingelt bei Anrufen von außen nicht mehr.';
+    }
+
+    // ---- Rufgruppen folgen der Person (Auftrag des Nutzers 11.12.2026) -------------------------------------------
+    // Je Person: in welchen Rufgruppen ihr Telefon klingeln soll. Meldet sie sich an einem Arbeitsplatz an, klingelt dessen Telefon
+    // in diesen Gruppen; wechselt sie den Platz oder meldet sich ab, wird das vorige Telefon dort wieder abgemeldet.
+    public const GRUPPEN = ['normal' => 'Normal', 'specialist' => 'ROT'];
+
+    private static function folgenAlle(): array {
+        $a = json_decode((string)@file_get_contents(Anlage::$data . '/rufgruppen-person.json'), true);
+        return is_array($a) ? array_filter($a, 'is_array') : [];
+    }
+
+    /** Wunsch der Person: ['normal' => bool, 'specialist' => bool, 'telefon' => zuletzt geschaltetes Telefon]. */
+    public static function folgenWunsch(string $login): array {
+        $e = self::folgenAlle()[$login] ?? [];
+        return ['normal' => !empty($e['normal']), 'specialist' => !empty($e['specialist']), 'telefon' => is_string($e['telefon'] ?? null) ? $e['telefon'] : ''];
+    }
+
+    private static function folgenMerken(string $login, ?array $e): void {
+        Anlage::gesperrt('plaetze', static function () use ($login, $e): void {
+            $a = self::folgenAlle();
+            if ($e === null) unset($a[$login]); else $a[$login] = $e;
+            Anlage::atomar(Anlage::$data . '/rufgruppen-person.json', (string)json_encode((object)$a), 0600);
+        });
+    }
+
+    private static function gruppen(string $was, array $p = []): array|string {
+        if (self::$gruppen) return (self::$gruppen)($was, $p);
+        return $was === 'lesen' ? Anlage::rufgruppenLesen() : Anlage::rufgruppeSchalten($p);
+    }
+
+    /** Telefon in den gewünschten Gruppen an- oder abmelden; nur wo zugelassen und nötig. Abmelden nie, wenn dort eine andere Person mit demselben Wunsch sitzt. */
+    private static function folgenSchalten(string $login, string $nr, array $wunsch, bool $an): void {
+        $d = self::gruppen('lesen');
+        if (!is_array($d) || !($d['bereit'] ?? false)) return;
+        $t = null;
+        foreach ($d['telefone'] ?? [] as $x) if (($x['nummer'] ?? '') === $nr) $t = $x;
+        if ($t === null) return;
+        foreach (array_keys(self::GRUPPEN) as $g) {
+            if (!$wunsch[$g] || !($t[$g]['zugelassen'] ?? false) || (bool)($t[$g]['jetzt'] ?? false) === $an) continue;
+            if (!$an) {
+                // Standard-Telefone der Gruppe bleiben; ebenso, wenn noch jemand mit diesem Wunsch an dem Telefon sitzt.
+                if ($t[$g]['standard'] ?? false) continue;
+                foreach (self::folgenAlle() as $wer => $e) if ($wer !== $login && ($e['telefon'] ?? '') === $nr && !empty($e[$g])) continue 2;
+            }
+            self::gruppen('schalten', ['gruppe' => $g, 'nummer' => $nr, 'an' => $an ? '1' : '0', 'revision' => (string)($d['revision'] ?? '')]);
+            $d = self::gruppen('lesen');      // neue Revision für den nächsten Schritt
+            if (!is_array($d) || !($d['bereit'] ?? false)) return;
+        }
+    }
+
+    /** Wunsch speichern und gleich anwenden. */
+    public static function folgenSetzen(\KienzleModul $k, array $cfg, bool $normal, bool $rot): string {
+        $login = $k->benutzer();
+        $alt = self::folgenWunsch($login);
+        if ($alt['telefon'] !== '') self::folgenSchalten($login, $alt['telefon'], $alt, false);
+        if (!$normal && !$rot) { self::folgenMerken($login, null); return 'Gespeichert. Ihre Rufgruppen folgen Ihnen nicht mehr.'; }
+        self::folgenMerken($login, ['normal' => $normal, 'specialist' => $rot, 'telefon' => '']);
+        $nr = self::folgen($k, $cfg);
+        return 'Gespeichert.' . ($nr !== '' ? ' Telefon ' . $nr . ' klingelt jetzt in Ihren Rufgruppen.' : ' Sobald Sie an einem Arbeitsplatz mit Telefon angemeldet sind, klingelt dessen Telefon in Ihren Rufgruppen.');
+    }
+
+    /** Nach der Anmeldung oder einem Platzwechsel: voriges Telefon abmelden, jetziges anmelden. Liefert das jetzige Telefon oder ''. */
+    public static function folgen(\KienzleModul $k, array $cfg): string {
+        if (!is_file(Anlage::$data . '/rufgruppen-person.json')) return '';
+        $login = $k->benutzer();
+        $w = self::folgenWunsch($login);
+        if (!$w['normal'] && !$w['specialist']) return '';
+        $mein = self::meinTelefon($k, $cfg);
+        if ($mein === $w['telefon']) return $mein;
+        try {
+            if ($w['telefon'] !== '') self::folgenSchalten($login, $w['telefon'], $w, false);
+            if ($mein !== '') self::folgenSchalten($login, $mein, $w, true);
+        } catch (\RuntimeException | \InvalidArgumentException) { return ''; }
+        self::folgenMerken($login, ['normal' => $w['normal'], 'specialist' => $w['specialist'], 'telefon' => $mein]);
+        return $mein;
+    }
+
+    /** Beim Abmelden am PC: das Telefon der Person in ihren Rufgruppen wieder abmelden. */
+    public static function folgenEnde(\KienzleModul $k): string {
+        if (!is_file(Anlage::$data . '/rufgruppen-person.json')) return '';
+        $login = $k->benutzer();
+        $w = self::folgenWunsch($login);
+        if ($w['telefon'] === '') return '';
+        try { self::folgenSchalten($login, $w['telefon'], $w, false); } catch (\RuntimeException | \InvalidArgumentException) { return ''; }
+        self::folgenMerken($login, ['normal' => $w['normal'], 'specialist' => $w['specialist'], 'telefon' => '']);
+        return $w['telefon'];
     }
 
     /** Einstellung: beim Abmelden am PC das Telefon des Arbeitsplatzes von der Warteschlange abmelden (Vorgabe aus). */

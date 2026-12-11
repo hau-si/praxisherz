@@ -307,6 +307,40 @@ check(Anrufe::nachAnmeldung($k, $cfgA) === '', 'Von Hand abgemeldet bleibt abgem
 check(strlen(Anrufe::abmeldenMarke('abc')) === 64 && Anrufe::abmeldenMarke('abc') !== Anrufe::abmeldenMarke('abd'), 'Marke je Sitzung');
 Anrufe::abmeldenSetzen(false);
 check(!Anrufe::abmeldenAn(), 'Einstellung wieder aus');
+// Rufgruppen folgen der Person: Wunsch je Person; Telefon des Arbeitsplatzes wird an-, das vorige abgemeldet (Anlage nachgestellt)
+$grStand = ['201' => ['normal' => false, 'specialist' => false], '202' => ['normal' => true, 'specialist' => false], '203' => ['normal' => false, 'specialist' => false], '204' => ['normal' => false, 'specialist' => false]];
+$grAuftraege = [];
+Anrufe::$gruppen = function (string $was, array $p) use (&$grStand, &$grAuftraege) {
+    if ($was === 'lesen') {
+        $t = [];
+        foreach ($grStand as $nr => $g) $t[] = ['nummer' => (string)$nr, 'name' => 'x', 'normal' => ['zugelassen' => true, 'standard' => (string)$nr === '202', 'jetzt' => $g['normal']],
+            'specialist' => ['zugelassen' => (string)$nr !== '204', 'standard' => false, 'jetzt' => $g['specialist']]];
+        return ['ok' => true, 'bereit' => true, 'revision' => 'r' . count($grAuftraege), 'telefone' => $t];
+    }
+    $grAuftraege[] = $p['nummer'] . ':' . $p['gruppe'] . ':' . $p['an'] . ':' . $p['revision'];
+    $grStand[$p['nummer']][$p['gruppe']] = $p['an'] === '1';
+    return 'ok';
+};
+check(Anrufe::folgen($k, $cfgA) === '' && $grAuftraege === [], 'Rufgruppen folgen: ohne Wunsch nichts');
+check(str_contains(Anrufe::folgenSetzen($k, $cfgA, true, true), 'Telefon 203 klingelt jetzt') && $grAuftraege === ['203:normal:1:r0', '203:specialist:1:r1'], 'Rufgruppen folgen: eigenes Telefon angemeldet (je Schritt neue Revision)');
+check(Anrufe::folgen($k, $cfgA) === '203' && count($grAuftraege) === 2, 'Rufgruppen folgen: gleiches Telefon, nichts zu tun');
+// Platzwechsel: Telefon des Arbeitsplatzes p3 ist 204 (ROT dort nicht zugelassen); das vorige 203 wird abgemeldet
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p3'), $cfgA, '204', true);
+check(Anrufe::folgen($amPlatz('admin', 'p3'), $cfgA) === '204' && array_slice($grAuftraege, 2) === ['203:normal:0:r2', '203:specialist:0:r3', '204:normal:1:r4'] && $grStand['204']['specialist'] === false, 'Rufgruppen folgen: Platzwechsel');
+// Zweite Person mit demselben Wunsch am selben Telefon: Abmelden der ersten lässt es angemeldet; Standard-Telefone bleiben immer
+Anrufe::folgenSetzen($amPlatz('carla', 'p3'), $cfgA, true, false);
+$vorher = count($grAuftraege);
+check(Anrufe::folgenEnde($amPlatz('admin', 'p3')) === '204' && count($grAuftraege) === $vorher && $grStand['204']['normal'] === true, 'Rufgruppen folgen: andere Person sitzt noch dort');
+check(Anrufe::folgenEnde($amPlatz('carla', 'p3')) === '204' && $grStand['204']['normal'] === false && Anrufe::folgenEnde($amPlatz('carla', 'p3')) === '', 'Rufgruppen folgen: Abmelden am PC meldet das Telefon ab');
+Anrufe::meinTelefonSetzen($amPlatz('carla', 'p4'), $cfgA, '202', true);
+Anrufe::folgen($amPlatz('carla', 'p4'), $cfgA);
+$vorher = count($grAuftraege);
+check(Anrufe::folgenEnde($amPlatz('carla', 'p4')) === '202' && count($grAuftraege) === $vorher && $grStand['202']['normal'] === true, 'Rufgruppen folgen: Standard-Telefon bleibt angemeldet');
+check(str_contains(Anrufe::folgenSetzen($k, $cfgA, false, false), 'folgen Ihnen nicht mehr') && Anrufe::folgenWunsch('admin') === ['normal' => false, 'specialist' => false, 'telefon' => ''], 'Rufgruppen folgen: ausgeschaltet');
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p3'), $cfgA, '', true); Anrufe::meinTelefonSetzen($amPlatz('carla', 'p4'), $cfgA, '', true);
+Anrufe::$gruppen = null;
+$html = Ansicht::rufgruppen(['bereit' => true, 'bestaetigt' => true, 'revision' => 'r', 'stand' => 's', 'telefone' => [], 'folgen' => ['normal' => true, 'specialist' => false], 'mein' => '203'], 'x', false, null, null);
+check(str_contains($html, 'name="aktion" value="rufgruppen-folgen"') && str_contains($html, 'name="normal" value="1" checked') && !str_contains($html, 'name="specialist" value="1" checked') && str_contains($html, 'Ihr Telefon jetzt: 203'), 'Rufgruppen folgen: Karte auf der Seite');
 $html = Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null, null, '', 'ab');
 check(str_contains($html, 'name="aktion" value="warteschlange"') && str_contains($html, 'Warteschlange: abgemeldet') && str_contains($html, 'name="an" value="1"') && str_contains($html, '>Anmelden</button>'), 'Knopf Warteschlange an/ab');
 check(!str_contains(Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null), 'value="warteschlange"'), 'Ohne Recht oder Mitgliedschaft kein Knopf');

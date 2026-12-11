@@ -897,6 +897,50 @@ class Lampen(unittest.TestCase):
             self.assertEqual(alles.count('allow_subscribe=yes'), len(c['nebenstellen']))
             self.assertIn('res_pjsip_exten_state', a.MODULES)
 
+    def test_weitere_tasten(self):
+        """Bitte nicht stören, Rufumleitung, Heranholen, Parken: Prüfung der Angaben, Wählplan, Einstellungsdatei."""
+        with tempfile.TemporaryDirectory() as d:
+            a = load(Path(d))
+            roh = beispiel()
+            n1, n2 = roh['nebenstellen'][0]['nummer'], roh['nebenstellen'][1]['nummer']
+            roh['tasten'] = [{'art': 'ruhe'}, {'art': 'umleitung', 'ziel': n2}, {'art': 'holen', 'name': 'Holen'}, {'art': 'parken', 'ziel': '703'}, {'art': 'parken'}]
+            c = a.check(roh)
+            self.assertEqual([(t['art'], t['ziel'], t['name']) for t in c['tasten']],
+                             [('ruhe', '', 'Nicht stören'), ('umleitung', n2, 'Umleitung'), ('holen', '', 'Holen'), ('parken', '703', 'Parken 703'),
+                              ('parken', '701', 'Parken 701')])
+            x = c['nebenstellen'][0]
+            xml = a.snom_datei(x, c['tasten'])
+            for wert in (f'blf sip:*41{n1}@{{{{HOST}}}}', f'blf sip:*42{n1}@{{{{HOST}}}}', 'speed *8', 'blf sip:703@{{HOST}}', 'blf sip:701@{{HOST}}'):
+                self.assertIn(f'perm="">{wert}</fkey>', xml)
+            alles = '\n'.join(a.render(c).values())
+            self.assertIn(f'exten => *41{n1},hint,Custom:kfxdnd{n1}\n', alles)
+            self.assertIn(f'exten => *42{n1},hint,Custom:kfxcf{n1}\n', alles)
+            self.assertIn(f' same => n,GotoIf($["${{DB_EXISTS(kfxcf/{n1})}}${{KFX_CF}}"="1"]?um)\n', alles)
+            self.assertIn(f' same => n,Goto(kfx-phone-local,{n2},1)\n', alles)
+            self.assertIn(f'same => n,GotoIf($["${{CALLERID(num)}}"!="{n1}"]?ende)', alles, 'Umleitung schaltet nur das eigene Telefon')
+            self.assertNotIn(f'exten => *42{n2},hint', alles, 'keine Umleitung auf sich selbst')
+            self.assertIn('exten => *8,1,NoOp(Anruf heranholen)\n same => n,Pickup()', alles)
+            self.assertIn('exten => 700,1,NoOp(Anruf parken)\n same => n,Park(default,s)', alles)
+            self.assertIn('exten => 704,hint,park:704@kfx-parken\nexten => 704,1,ParkedCall(default,704)', alles)
+            self.assertEqual(alles.count('call_group=1\npickup_group=1'), len(c['nebenstellen']))
+            self.assertIn('parkpos => 701-704', a.base_files()['res_parking.conf'])
+            for m in ('func_db', 'app_directed_pickup', 'res_parking'):
+                self.assertIn(m, a.MODULES)
+            # ohne Taste keine Umleitung im Wählplan; ungültige Angaben werden abgelehnt
+            ohne = '\n'.join(a.render(a.check(beispiel())).values())
+            self.assertNotIn('kfxcf', ohne)
+            for falsch in ({'art': 'umleitung', 'ziel': ''}, {'art': 'umleitung', 'ziel': '+49301234'}, {'art': 'parken', 'ziel': '705'}):
+                roh['tasten'] = [falsch]
+                with self.assertRaises(a.Fehler):
+                    a.check(roh)
+            # Parkplätze nur, wenn die Nummern 700–704 frei sind
+            belegt = beispiel()
+            belegt['nebenstellen'][0]['nummer'] = '701'
+            self.assertNotIn('Park(default', '\n'.join(a.render(a.check(belegt)).values()))
+            belegt['tasten'] = [{'art': 'parken', 'ziel': '702'}]
+            with self.assertRaises(a.Fehler):
+                a.check(belegt)
+
     def test_warteschlange_an_ab(self):
         """Eine Taste meldet das Telefon an der Warteschlange ab und wieder an; ihre Lampe zeigt den Zustand (nur bei Telefonen der Warteschlange)."""
         with tempfile.TemporaryDirectory() as d:
