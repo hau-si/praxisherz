@@ -1,4 +1,8 @@
 [
+  {"version": "0.22.0-beta.266", "punkte": [
+      {"titel": "Telefon: abgemeldet bleibt abgemeldet", "text": "Ein von der Warteschlange abgemeldetes Telefon bleibt abgemeldet, auch nach einem Neustart der Telefonanlage oder einem Wechsel der Rufgruppe. Auf Wunsch meldet Praxisherz das Telefon Ihres Arbeitsplatzes beim Abmelden am PC von selbst ab und bei der nächsten Anmeldung wieder an (Telefon → Einstellungen → Kanäle und Warteschlange).", "link": "/telefon/einstellungen?b=kanaele", "modul": "telefon"}
+    ]
+  },
   {"version": "0.22.0-beta.265", "punkte": [
       {"titel": "Telefon: neue Startseite", "text": "Links die Anliegen, in der Mitte das gewählte Anliegen, rechts sehen Sie jetzt gleich, wer wartet und wer telefoniert, und wählen von dort. Die nächsten Schritte am Anliegen (In die Akte, SMS, Rücksprache, Kommentare) sind Reiter.", "link": "/telefon/", "modul": "telefon"},
       {"titel": "Telefon: Warteschlange an- und abmelden", "text": "Eine Taste am Snom-Telefon meldet es von der Warteschlange ab und wieder an; die Lampe leuchtet, solange es abgemeldet ist. Dasselbe geht im Browser auf der Startseite des Telefons für das Telefon Ihres Arbeitsplatzes (eigenes Recht).", "link": "/telefon/", "modul": "telefon"},

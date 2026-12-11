@@ -193,7 +193,7 @@ class T2med(unittest.TestCase):
         env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t), 'KIENZLE_PROGRAMM': str(MODUL), 'KIENZLE_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
         cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
                'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456'}, 'netz': {'lokal': '192.0.2.0/24'},
-               'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24}], 'kienzlefon': {'aktiv': True, 'tts': 'piper'}}
+               'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24, 'warteschlange': True}], 'kienzlefon': {'aktiv': True, 'tts': 'piper'}}
         r = subprocess.run(['/usr/bin/python3', '-B', str(MODUL / 'lib/anlage.py'), 'anwenden'], input=json.dumps(cfg), capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         php = ('require $argv[1] . "/src/bootstrap.php"; use KienzleTelefon\\{Anlage, Verzeichnis};'
@@ -247,6 +247,31 @@ class T2med(unittest.TestCase):
         self.assertRegex(zeilen[0][0], r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$')
         roh = db.read_bytes()
         self.assertNotIn(b'1234567', roh, 'Nummer in der Statistik gespeichert')
+        # Warteschlange an/ab: Abmeldung mit dem Grund „Praxisherz“ wird gemerkt; ein fremdes Anmelden (Wechsel der Rufgruppe) nimmt der Dienst zurück.
+        def pausiert():
+            return '(paused' in rx('queue show praxis')
+        rx('queue add member PJSIP/201 to praxis')      # mit Sprachmenü trägt sonst der Steuerungsdienst die Telefone ein
+        rx('queue pause member PJSIP/201 queue praxis reason Praxisherz')
+        merk = t / 'warteschlange-ab.json'
+        for _ in range(20):
+            time.sleep(0.25)
+            if merk.exists():
+                break
+        self.assertEqual(json.loads(merk.read_text()), ['201'], 'Abmeldung nicht gemerkt')
+        self.assertIn('InUse', rx('core show hint *40201'), 'Lampe der Taste zeigt die Abmeldung nicht')
+        rx('queue unpause member PJSIP/201 queue praxis')
+        for _ in range(20):
+            time.sleep(0.25)
+            if pausiert():
+                break
+        self.assertTrue(pausiert(), 'Telefon nach fremdem Anmelden nicht wieder abgemeldet')
+        rx('queue unpause member PJSIP/201 queue praxis reason Praxisherz')
+        for _ in range(20):
+            time.sleep(0.25)
+            if json.loads(merk.read_text()) == []:
+                break
+        self.assertEqual(json.loads(merk.read_text()), [])
+        self.assertFalse(pausiert(), 'Anmelden durch die Person bleibt')
         rx('core stop now')
 
 

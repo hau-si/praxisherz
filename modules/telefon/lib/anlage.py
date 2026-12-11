@@ -48,7 +48,7 @@ RTP_START, RTP_END = 12000, 12999
 AMI_PORT = 5038
 AMI_USER = 'kienzle-fax'
 AMI_WEB_USER = 'kienzle-web'
-AMI_EREIGNISSE_USER = 'kienzle-ereignisse'   # Anrufstatistik (lib/telefon-ereignisse): nur lesen
+AMI_EREIGNISSE_USER = 'kienzle-ereignisse'   # Anrufstatistik (lib/telefon-ereignisse): lesen, dazu Warteschlange (agent)
 CA_LIST = '/etc/ssl/certs/ca-certificates.crt'
 
 # Anbietervorlagen (pjsip-provider.sh und telefonie-queue.sh von Kienzlefax).
@@ -750,8 +750,9 @@ def render_extensions(c: dict) -> tuple[str, str]:
         if x['warteschlange']:
             out += f'exten => {WS_CODE}{x["nummer"]},hint,Queue:praxis_pause_PJSIP/{x["nummer"]}\n'
     out += (f'exten => {WS_CODE},1,NoOp(Warteschlange an/ab)\n same => n,Set(KFX_WS=PJSIP/${{CHANNEL(endpoint)}})\n same => n,Answer()\n'
-            ' same => n,GotoIf($["${QUEUE_MEMBER(praxis,paused,${KFX_WS})}"="1"]?an)\n same => n,PauseQueueMember(,${KFX_WS})\n same => n,Hangup()\n'
-            f' same => n(an),UnpauseQueueMember(,${{KFX_WS}})\n same => n,Hangup()\nexten => _{WS_CODE}X.,1,Goto({WS_CODE},1)\n\n')
+            ' same => n,GotoIf($["${QUEUE_MEMBER(praxis,paused,${KFX_WS})}"="1"]?an)\n'
+            f' same => n,PauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\n'
+            f' same => n(an),UnpauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\nexten => _{WS_CODE}X.,1,Goto({WS_CODE},1)\n\n')
     tel = c['telefon']
     if tel.get('leitung_aus') and c['kienzlefon']['aktiv']:
         # Mit Kienzlefon: Ausgang genau wie Kienzlefax; Kienzlefon ersetzt ihn durch seine Wahlregeln (kienzlefon-outbound).
@@ -876,9 +877,9 @@ def base_files() -> dict[str, str]:
                          f'; Seite „Anrufe“ der Weboberfläche: Zustand lesen und per Klick wählen (keine Systembefehle).\n'
                          f'[{AMI_WEB_USER}]\nsecret={ami_secret("ami-web.json", AMI_WEB_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
                          'read=call,reporting\nwrite=call,originate,reporting,agent\n\n'
-                         '; Anrufstatistik (lib/telefon-ereignisse): nur Ereignisse lesen, nichts ändern.\n'
+                         '; Anrufstatistik (lib/telefon-ereignisse): Ereignisse lesen; schreiben nur „agent“ (abgemeldete Telefone der Warteschlange wieder abmelden).\n'
                          f'[{AMI_EREIGNISSE_USER}]\nsecret={ami_secret("ami-ereignisse.json", AMI_EREIGNISSE_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
-                         'read=user,agent\nwrite=\n\n'
+                         'read=user,agent\nwrite=agent\n\n'
                          f'; Zugang des Steuerungsdienstes für die Rufgruppen (nur wenn eingeschaltet, sonst leer)\n#tryinclude "{CONTROL_CONF}"\n'),
         'musiconhold.conf': '; Wartemusik folgt mit Kienzlefon (Stufe 2); die Warteschlange klingelt.\n[general]\n',
         'indications.conf': INDICATIONS,
@@ -1208,6 +1209,8 @@ TASTEN_MAX = 24
 TASTEN_ARTEN = ('leer', 'blf', 'kurzwahl', 'warteschlange')
 # Taste „Warteschlange an/ab“: Diese Nummer schaltet um, die Lampe (Hinweis <Code><Nebenstelle>) leuchtet, solange das Telefon abgemeldet ist.
 WS_CODE = '*40'
+# Grund der Abmeldung: daran erkennt lib/telefon-ereignisse die Abmeldung durch die Person und merkt sie (gleich WS_GRUND dort).
+WS_GRUND = 'Praxisherz'
 KURZWAHL = re.compile(r'^[0-9+*#]{1,30}$')
 
 

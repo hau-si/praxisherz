@@ -322,6 +322,20 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
 - Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen elf Modulen außer Beispiel: QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
 
+### Beim Abmelden melden: Feld `abmelden` (ab Basis 0.22.0-beta.266)
+
+Ein Modul, das beim Abmelden der Person etwas zurücknehmen muss (Telefon: eigenes Telefon von der Warteschlange abmelden), darf neben `hinweise`
+das Feld `abmelden` liefern:
+
+```json
+{"hinweise": [], "abmelden": {"ziel": "/telefon/warteschlange-ab", "marke": "<64 Hex-Zeichen>"}}
+```
+
+- `ziel` muss im Pfad des meldenden Moduls liegen, `marke` ist ein nur in dieser Sitzung gültiger Wert (z. B. HMAC über die CSRF-Marke).
+- Die Basis merkt beides je Browser-Tab und ruft `ziel` einmal mit `POST` und dem Kopf `X-Praxisherz-Abmelden: <marke>` auf, bevor sie abmeldet
+  („Abmelden“, „Benutzer wechseln“, „Gehen stempeln und abmelden“). Sie wartet höchstens zwei Sekunden und meldet danach in jedem Fall ab.
+- Das Modul prüft Marke und Recht selbst und darf nichts voraussetzen: Wird der Browser einfach geschlossen, kommt kein Aufruf.
+
 ### Stand der Zeiterfassung: Feld `stempel` (ab Basis 0.22.0-beta.128)
 
 Ein Modul, in dem die angemeldete Person ihre Arbeitszeit stempelt (Personal), darf neben `hinweise` das Feld `stempel` liefern:

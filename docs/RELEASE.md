@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.266
+
+- **Beim Abmelden melden:** Ein Modul kann in seiner Hinweis-Antwort das Feld `abmelden` (Ziel im eigenen Pfad, Marke der Sitzung) liefern. Die
+  Basis ruft das Ziel einmal auf, bevor sie abmeldet („Abmelden“, „Benutzer wechseln“, „Gehen stempeln und abmelden“), und wartet darauf höchstens
+  zwei Sekunden (`core.js?v=38`, Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`). Das Telefon meldet damit das Telefon des Arbeitsplatzes von der
+  Warteschlange ab. Nicht im Browser geprüft.
+
 ## 0.22.0-beta.265
 
 - Suche der Seitenleiste findet die neuen Einstellungen des Telefons (Tasten, Kurzwahl, Lampe/BLF, Warteschlange an/ab, Firmware); Eintrag unter
