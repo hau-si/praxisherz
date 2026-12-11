@@ -262,7 +262,12 @@ function zeile(invoice) {
     kasten.title = 'Für den Sammelversand markieren'; kasten.setAttribute('aria-label', 'Rechnung ' + invoice.number + ' für den Sammelversand markieren');
     kasten.onchange = () => { if (kasten.checked) markiert.add(invoice.id); else markiert.delete(invoice.id); versandLeiste(); };
     marken.prepend(kasten);
-    if (v.weg) marken.append(mitSymbol(el('span', v.weg === 'mail' ? 'E-Mail' : v.duplikat ? 'Post + Duplikat' : 'Post', 'tag versand-weg'), v.weg === 'mail' ? 'mail' : 'brief'));
+    if (v.weg) {   // nur geplant: eindeutig von „per Post“/„per E-Mail“ (verschickt) unterscheiden
+      const t = mitSymbol(el('span', 'geplant: ' + (v.weg === 'mail' ? 'E-Mail' : v.duplikat ? 'Post + Duplikat' : 'Post'), 'tag versand-weg'), v.weg === 'mail' ? 'mail' : 'brief');
+      t.title = 'Noch nicht verschickt. ' + (v.gespeichert ? 'Versandweg ist für diesen Patienten gespeichert.' : 'Kein Versandweg gespeichert – Vorgabe aus den Einstellungen (Sammelversand).')
+        + ' Zum Verschicken das Kästchen anhaken und in der Leiste versenden.';
+      marken.append(t);
+    }
     else if (v.wunsch) { const t = el('span', (v.wunsch === 'mail' ? 'E-Mail' : 'Post') + ' nicht möglich', 'tag warn'); t.title = v.grund || ''; marken.append(t); }
   }
   const knoepfe = el('span', '', 'vg-aktionen');

@@ -1,5 +1,11 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.112
+
+- Startseite, Sammelversand (Frage des Nutzers): Die Marke des vorgesehenen Versandwegs heißt jetzt „geplant: Post“ bzw. „geplant: E-Mail“, grau mit
+  gestricheltem Rand, und erklärt beim Darüberfahren, dass noch nichts verschickt ist und ob der Weg beim Patienten gespeichert ist oder aus der Einstellung
+  „Sammelversand: Patienten ohne gespeicherten Versandweg“ kommt. Vorher sah „Post“ aus wie „verschickt“. Nur die Anzeige geändert; nicht auf der VM geprüft.
+
 ## 2.3.4-beta.111
 
 - **Neue Rechnung erscheint sofort (Wunsch des Nutzers):** Statt alle 10 s (Kassenansicht) bzw. 15 s (Liste der Startseite) erscheint eine gerade gedruckte
