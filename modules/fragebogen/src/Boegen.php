@@ -223,7 +223,7 @@ final class Boegen {
     /** Symbol der mitgelieferten Muster, solange im Bogen keines gewählt ist (auch für vorhandene Installationen). */
     public const MUSTER_SYMBOL = ['aufnahme' => 'checkliste', 'aufnahmelang' => 'checkliste', 'datenschutz' => 'schutz', 'checkup' => 'puls', 'cat' => 'lunge',
         'privat' => 'euro', 'rgversand' => 'euro', 'reise' => 'reise', 'kopfschmerz' => 'schmerz', 'act' => 'lunge', 'dmpasthma' => 'lunge', 'dmpcopd' => 'lunge',
-        'dmpkhk' => 'herz', 'dmpdm2' => 'tropfen', 'dmposteo' => 'knochen'];
+        'dmpkhk' => 'herz', 'dmpdm2' => 'tropfen', 'dmposteo' => 'knochen', 'vertretung' => 'checkliste'];
 
     /** Gewähltes Symbol und Farbe eines Bogens (Zeile aus alle()/eins()). */
     public static function aussehen(array $b): array {

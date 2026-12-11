@@ -1469,7 +1469,9 @@
   }
   /** Startcode gegen den Besuch tauschen und die Adresse auf ?v=<Besuch> setzen. */
   async function codeEinloesen(code, mitEingebettet) {
-    const antwort = await api('exchange', {ticket: code});
+    // Beim Start aus T2med lädt der Server den Patienten gerade noch (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
+    meldung('Patient wird aus T2med geladen …', true);
+    const antwort = await api('exchange', {ticket: code}).finally(() => meldung(''));
     Z.besuch = antwort.visit_id;
     Z.marke = antwort.csrf;
     history.replaceState(null, '', BASIS + 'kassieren?' + (mitEingebettet ? 'eingebettet=1&' : '') + 'v=' + encodeURIComponent(Z.besuch));

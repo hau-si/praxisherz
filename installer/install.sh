@@ -347,6 +347,10 @@ KIENZLE_NGINX_RELOAD="" /opt/kienzle/core/current/bin/kienzle-web module || KIEN
 /opt/kienzle/core/current/bin/kienzle-verbindungen verteilen
 # Stand der Lizenz für das Webinterface ablegen (ohne Lizenzserver: „nicht eingerichtet“). Ein Fehler hält die Installation nicht auf.
 /opt/kienzle/core/current/bin/kienzle-lizenz pruefen || true
+# Bestätigte Firewall um neue feste Ports der Basis ergänzen (z. B. 8444 für den Agent); Netze und Wahl bleiben gleich.
+if [ -z "$nosystemd" ]; then
+  /opt/kienzle/core/current/bin/kienzle-firewall nachziehen || echo "Firewall konnte nicht angepasst werden – bitte unter Einrichtung → Sicherheit → Firewall neu laden."
+fi
 if [ -z "$nosystemd" ]; then
   systemctl daemon-reload
   # Der php-fpm-Dienst der Distribution (Pool www-data) wird nicht gebraucht.

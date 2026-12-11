@@ -151,6 +151,14 @@ final class Bestellung {
         return $a;
     }
 
+    /** Packungscode beim Bestellartikel hinterlegen, wenn er noch keinen hat und kein anderer Artikel denselben Code trägt (aus dem Vorrat). */
+    public static function codeErgaenzen(int $id, string $code): void {
+        if ($code === '' || str_starts_with($code, 'artikel:')) return;
+        $a = self::einArtikel($id);
+        if (!$a || (string)$a['code'] !== '' || self::zumCode($code)) return;
+        Speicher::pdo()->prepare('UPDATE artikel SET code = ? WHERE id = ? AND code = \'\'')->execute([$code, $id]);
+    }
+
     public static function artikelSpeichern(int $id, array $in): int {
         $name = Aufgaben::zeile($in['name'] ?? '', 'Name des Artikels', 100);
         $lief = (int)($in['lieferant'] ?? 0);
@@ -173,6 +181,16 @@ final class Bestellung {
         if ((int)$p->query('SELECT COUNT(*) FROM artikel WHERE aktiv = 1')->fetchColumn() >= self::MAX_ARTIKEL) throw new InvalidArgumentException('Es sind schon ' . self::MAX_ARTIKEL . ' Artikel angelegt.');
         $p->prepare('INSERT INTO artikel (name, lieferant, artnr, einheit, mehrzahl, mengen, notiz, gruppe, ssb, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($w);
         return (int)$p->lastInsertId();
+    }
+
+    /** Gemerkte Wahl „Etikett 2× drucken“ beim Anlegen eines Artikels, je Person (Einstellung `etikett_doppelt:<login>`). */
+    public static function etikettDoppelt(string $login): bool {
+        return $login !== '' && Aufgaben::einstellung('etikett_doppelt:' . $login) === '1';
+    }
+
+    public static function etikettDoppeltMerken(string $login, bool $an): void {
+        if ($login === '' || strlen($login) > 64) return;
+        Speicher::pdo()->prepare('INSERT INTO einstellungen (name, wert) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute(['etikett_doppelt:' . $login, $an ? '1' : '0']);
     }
 
     /** Artikel aus der Liste nehmen; eine offene Meldung dazu fällt weg, Bestelltes bleibt im Verlauf. */

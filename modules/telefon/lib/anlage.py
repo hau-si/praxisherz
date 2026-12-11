@@ -456,7 +456,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
     external = f'external_signaling_address={ext}\nexternal_media_address={ext}\n' if ext else ''
     local = ''.join(f'local_net={n}\n' for n in nets)
     out = ('; Erzeugt vom Modul telefon von Praxisherz (Vorlagen aus Kienzlefax). Änderungen gehen verloren.\n\n'
-           '[system]\ntype=system\ncompact_headers=yes\n\n[global]\ntype=global\nuser_agent=KienzleSuite\n\n'
+           '[system]\ntype=system\ncompact_headers=yes\n\n[global]\ntype=global\nuser_agent=Praxisherz\n\n'
            f'[transport-udp]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{PROVIDER_PORT}\n{external}{local}')
     if tls:
         out += (f'\n[transport-1und1-tls]\ntype=transport\nprotocol=tls\nbind=0.0.0.0:{TLS_PORT}\nmethod=tlsv1_2\nverify_server=yes\n'

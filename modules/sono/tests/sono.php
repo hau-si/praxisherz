@@ -168,7 +168,7 @@ check(str_contains(Anleitungen::text('samsung'), 'HS40'), 'Anleitung nennt das H
 
 // --- Untersuchung aus T2med ---
 $start = Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'geheim-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'praxis.example.org');
-check(preg_match('~^https://praxis\.example\.org/#launch=([0-9a-f]{64})&m=sono$~', $start['url'], $m) === 1, 'Startadresse');
+check(preg_match('~^https://praxis\.example\.org/sono/#launch=([0-9a-f]{64})&m=sono$~', $start['url'], $m) === 1, 'Startadresse');
 wirft(fn() => Start::anlegen($k, ['context_id' => 'ctx-2', 'oauth_token' => 't', 'fhir_base_url' => 'https://boese.example.org'], $fhir, 'praxis.example.org'), 'fremde FHIR-Adresse muss scheitern');
 $pat = Start::einloesen($m[1]);
 check($pat !== null && $pat['nummer'] === '4711' && $pat['geschlecht'] === 'm' && $pat['ziel'] === '' && Start::einloesen($m[1]) === null, 'Startcode nur einmal');

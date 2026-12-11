@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 14;
+    public const VERSION = 15;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -210,6 +210,12 @@ final class Speicher {
         if ($v < 14) {
             // Patient je T2med-Kontext (ID, Name, Geburtsdatum): Vorgänge mit Kontext werden dagegen geprüft.
             foreach (['pid', 'patient', 'geburtsdatum'] as $spalte) $pdo->exec('ALTER TABLE tokens ADD COLUMN ' . $spalte . ' TEXT NOT NULL DEFAULT ""');
+        }
+        if ($v < 15) {
+            // Schneller Start aus T2med: Patient wird nach der Antwort an den Starter geladen (laedt), Fehler für den Browser (fehler).
+            $spalten = array_column($pdo->query('PRAGMA table_info(starts)')->fetchAll(), 'name');
+            if (!in_array('laedt', $spalten, true)) $pdo->exec('ALTER TABLE starts ADD COLUMN laedt INTEGER NOT NULL DEFAULT 0');
+            if (!in_array('fehler', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN fehler TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();

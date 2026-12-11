@@ -55,7 +55,7 @@ wirft(fn() => Verzeichnis::starten(['context_id' => 'k1', 'oauth_token' => 'tok'
 wirft(fn() => Verzeichnis::starten(['context_id' => 'k1', 'oauth_token' => '${oAuthToken}', 'fhir_base_url' => $basis], $t, $k, 'kienzle.example.org'), 'Platzhalter statt Token', 'Zugriffstoken');
 Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '030', 'anrufername' => '1']);
 $start = Verzeichnis::starten(['context_id' => 'k1', 'oauth_token' => 'geheimes-token', 'fhir_base_url' => $basis . '/'], $t, $k, 'kienzle.example.org');
-check(preg_match('#^https://kienzle\.example\.org/\#launch=([0-9a-f]{64})&m=telefon$#D', $start['url'], $m) === 1, 'Startlink');
+check(preg_match('#^https://kienzle\.example\.org/telefon/\#launch=([0-9a-f]{64})&m=telefon$#D', $start['url'], $m) === 1, 'Startlink');
 check(!str_contains((string)file_get_contents("$dir/daten/t2med/laden.json"), 'geheimes-token'), 'Token nur verschlüsselt');
 wirft(fn() => Verzeichnis::schritt(str_repeat('0', 64), $t, $k), 'falscher Code', 'Bitte frisch');
 $r1 = Verzeichnis::schritt($m[1], $t, $k, 1);

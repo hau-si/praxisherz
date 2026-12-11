@@ -139,15 +139,22 @@
   }
   // Start aus T2med: #launch=<Code> einlösen (einmalig) und den Patienten in „Neuer Vorgang“ eintragen.
   (function () {
-    var m = /^#launch=([0-9a-f]{64})$/.exec(location.hash || '');
+    // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt („&m=signatur“ hängt an).
+    var m = /^#launch=([0-9a-f]{64})(&m=[a-z0-9-]+)?$/.exec((function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })());
     var feld = document.getElementById('n-patient');
     if (!m || !feld) return;
     history.replaceState(null, '', location.pathname + location.search);
+    // Der Server lädt den Patienten gerade noch aus T2med (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
+    var laden = document.createElement('p');
+    laden.className = 'notice';
+    laden.textContent = 'Patient wird aus T2med geladen …';
+    feld.form.insertBefore(laden, feld.form.firstChild);
     var csrf = document.querySelector('meta[name="kienzle-csrf"]');
     var daten = new URLSearchParams({ 'kienzle-csrf': csrf ? csrf.content : '', code: m[1] });
     fetch(location.pathname.replace(/\/$/, '') + '/start-einloesen', { method: 'POST', body: daten, credentials: 'same-origin' })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {
+        laden.remove();
         var hinweis = document.createElement('p');
         hinweis.className = a.ok ? 'notice' : 'error';
         if (a.ok) {
@@ -159,7 +166,7 @@
         }
         feld.form.insertBefore(hinweis, feld.form.firstChild);
       })
-      .catch(function () { /* ohne Netz bleibt die Startseite wie gewohnt */ });
+      .catch(function () { laden.remove(); /* ohne Netz bleibt die Startseite wie gewohnt */ });
   })();
   // Übergabe aus der Kasse: Patient, Verweis und Leistungsliste in „Neuer Vorgang“ eintragen. Liefert false, wenn die Liste fehlt.
   function kasseUebernehmen(d) {

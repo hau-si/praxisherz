@@ -106,7 +106,7 @@ final class Verzeichnis {
         $auftrag = ['code' => hash('sha256', $code), 'basis' => $url, 'naechste' => $url . '/Patient', 'token' => $k->verschluesseln($token, 't2med-token'),
             'seiten' => 0, 'anzahl' => 0, 'start' => $jetzt, 'bis' => $jetzt + self::GUELTIG, 'fehler' => ''];
         self::auftragSchreiben($auftrag);
-        return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=telefon'];
+        return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
     }
 
     private static function auftragSchreiben(array $a): void {

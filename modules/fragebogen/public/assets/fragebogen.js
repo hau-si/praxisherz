@@ -72,15 +72,21 @@
   }
 
   function startcode() {
-    var m = (location.hash || '').match(/launch=([0-9a-f]{64})/);
+    // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
+    var m = (function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
     if (!m) return Promise.resolve();
     history.replaceState(null, '', location.pathname + location.search);
+    // Der Server lädt den Patienten gerade noch aus T2med (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
+    var laden = el('p', 'notice', 'Patient wird aus T2med geladen …');
+    var kopfLaden = document.querySelector('.seitenkopf');
+    if (kopfLaden) kopfLaden.after(laden);
     var daten = new URLSearchParams();
     daten.set('kienzle-csrf', csrf);
     daten.set('code', m[1]);
     return fetch(basis + '/start-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
       .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
       .then(function (a) {
+        laden.remove();
         if (a.ok && a.j.patient) {
           patientSetzen(a.j.patient);
           // Knopf „Scores“ in T2med: gleich auf die Score-Seite (der Patient steht im Speicher dieses Tabs)
@@ -92,7 +98,7 @@
         var kopf = document.querySelector('.seitenkopf');
         if (kopf) kopf.after(f);
       })
-      .catch(function () { /* Netz */ });
+      .catch(function () { laden.remove(); /* Netz */ });
   }
 
   // ---- Liste filtern ------------------------------------------------------------------------------------------------------

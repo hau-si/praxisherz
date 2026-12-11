@@ -148,7 +148,7 @@ class GitHub:
     def _get(self, url: str, limit: int, accept: str) -> bytes:
         if not url.startswith('https://'):
             raise Fehler('Nur HTTPS-Adressen.')
-        req = urllib.request.Request(url, headers={'User-Agent': 'kienzle-suite-update', 'Accept': accept})
+        req = urllib.request.Request(url, headers={'User-Agent': 'praxisherz-update', 'Accept': accept})
         try:
             with self.opener.open(req, timeout=60) as r:
                 data = r.read(limit + 1)

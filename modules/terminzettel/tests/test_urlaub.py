@@ -66,6 +66,12 @@ class Urlaub(unittest.TestCase):
         app.VERBINDUNG = Path("/nicht/vorhanden.json")
         self.assertEqual(app.urlaub_zeilen({"urlaub": {"enabled": True, "days": 30}}, HEUTE), [])
 
+    def test_strich_ohne_fragezeichen(self):   # cp858 kennt „–“ nicht; der Bondrucker druckte „?“
+        bon = app.Bon({})
+        self.assertEqual(bon.kodiert("21.12. \u2013 02.01.2027"), b"21.12. - 02.01.2027")
+        self.assertEqual(bon.kodiert("\u201eHallo\u201c \u2026"), b'"Hallo" ...')
+        self.assertEqual(bon.kodiert("Grüße"), "Grüße".encode("cp858"))
+
 
 if __name__ == "__main__":
     unittest.main()

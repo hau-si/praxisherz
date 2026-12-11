@@ -1,13 +1,24 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.50
+## 0.1.0-beta.52
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Ein Patient aus T2med steht oben in der Patientenkarte der Basis – rotes Feld mit großem
   Herz und „T2med“, Name groß, Geburtsdatum und Patientennummer, Mülltonne zum Entfernen; ein Klick auf Herz oder Name öffnet die Akte in T2med
   (`KienzleModul::patientKarte`/`Praxisherz.patientKarte`, core_api 5). Vorher war die Karte grau mit „Patient“ und ohne Herz. Auf der Seite Scores
   steht der Patient aus T2med jetzt ebenfalls in dieser Karte oben über der Seite (links bleibt nur die Wahl des Geschlechts, wenn es fehlt). Der Startcode
   merkt die Patientennummer mit. Seitenkopf: „Fragebogen“ statt „Anwendungen“ über der Überschrift, Startseite heißt „Einladungen“, Knopf „Start“ mit
-  Haus-Symbol. Braucht Basis 0.22.0-beta.246. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+  Haus-Symbol. Braucht Basis 0.22.0-beta.254. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
+## 0.1.0-beta.51
+
+- **Schneller Aufruf aus T2med (Wunsch des Nutzers, wie Kasse 2.3.4-beta.114):** Der Starter antwortet sofort, der Browser öffnet direkt das Modul (`/#launch=…&m=fragebogen` unter dem Modulpfad, ohne Umweg über die Startseite), der Patient wird erst danach aus T2med geladen (`Start::nachDerAntwort` mit `fastcgi_finish_request`). Das Einlösen wartet bis `Start::LADEN_SEKUNDEN` = 25 s; ein Fehler beim Laden erscheint im Browser (Spalten `starts.laedt|fehler`, DB 10). Der Browser zeigt solange „Patient wird aus T2med geladen …“. T2med-Abrufe nutzen die wiederverwendete Verbindung der Basis (`KienzleFhir`). Nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.50
+
+- **Neues Muster „Aufnahmebogen Vertretung“ (Wunsch des Nutzers):** `muster/vertretung.json` (Kürzel FBV, Symbol Checkliste) für Patienten, die zur
+  Vertretung kommen – nur das Wichtigste: Anlass, eigene Praxis, Telefon und E-Mail (beide Pflicht), Schwangerschaft (nur Frauen), Erkrankungen, Medikamente,
+  Allergien, Sonstiges, Datenschutzhinweis und Unterschrift; mit englischer und ukrainischer Fassung. Vorhandene Installationen bekommen es einmal
+  ausgeschaltet dazu (`Boegen::musterAnlegen`). Datenschutztext nicht rechtlich geprüft; nicht mit T2med, nicht auf der VM.
 
 ## 0.1.0-beta.49
 
