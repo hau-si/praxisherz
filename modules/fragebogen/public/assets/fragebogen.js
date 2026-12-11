@@ -669,3 +669,346 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
 })();
+// Fragebogen schicken (Entwurf C mit den Gruppen aus B, Wahl des Nutzers 11.12.2026): Kategorien links, Kacheln in eigener Reihenfolge
+// (Ziehen oder Alt + Pfeil, gespeichert je Benutzer), Stern = Favorit, Korb rechts mit der Reihenfolge der gewählten Bögen (ein Link für alle),
+// gespeicherte Gruppen für das ganze Team. Ohne Skript bleiben die Kacheln einfache Haken. Alle Texte als textContent.
+(function () {
+  'use strict';
+  function los() {
+    var ws = document.querySelector('[data-fb-ws]');
+    var form = ws && ws.closest('form');
+    var datenEl = document.getElementById('fb-auswahl');
+    if (!ws || !form || !datenEl) return;
+    var meta = document.querySelector('meta[name="kienzle-csrf"]');
+    var csrf = meta ? meta.getAttribute('content') : '';
+    var basis = (location.pathname.match(/^\/[a-z0-9-]+/) || ['/fragebogen'])[0];
+    var daten = {};
+    try { daten = JSON.parse(datenEl.textContent || '{}'); } catch (e) { daten = {}; }
+    var max = daten.max || 6;
+    var gruppen = daten.gruppen || [];
+    var box = ws.querySelector('[data-fb-kacheln]');
+    var korb = ws.querySelector('[data-fb-korb]');
+    var anzahl = ws.querySelector('[data-fb-anzahl]');
+    var info = ws.querySelector('[data-fb-korb-info]');
+    var ablage = ws.querySelector('[data-fb-ablage]');
+    var teil = ws.querySelector('[data-fb-korb-teil]');
+    var merken = ws.querySelector('[data-fb-gruppe-merken]');
+    var gruppenBox = ws.querySelector('[data-fb-gruppen]');
+    var suche = ws.querySelector('[data-fb-suche]');
+    var titelEl = ws.querySelector('[data-fb-kat-titel]');
+    var leerFav = ws.querySelector('[data-fb-leer-fav]');
+    var leerSuche = ws.querySelector('[data-fb-leer-suche]');
+    var zuletzt = ws.querySelector('[data-fb-zuletzt]');
+    var folgeFeld = form.querySelector('[data-fb-reihenfolge]');
+    var folge = [];
+    var ansicht = daten.start || 'alle';
+    try { ansicht = sessionStorage.getItem('fb-ansicht') || ansicht; } catch (e) { /* egal */ }
+    ws.classList.add('sortierbar');
+
+    function el(tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; }
+    function sym(name) { return window.Praxisherz && window.Praxisherz.symbol ? window.Praxisherz.symbol(name) : document.createTextNode(''); }
+    function kacheln() { return Array.prototype.slice.call(box.querySelectorAll('.fb-kachel')); }
+    function sichtbare() { return kacheln().filter(function (k) { return !k.hidden; }); }
+    function kachel(id) { return box.querySelector('.fb-kachel[data-fb-bogen="' + id + '"]'); }
+    function haken(id) { var k = kachel(id); return k ? k.querySelector('[data-fb-wahl]') : null; }
+    function fehler(x, bei) { if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(x && x.message ? x.message : String(x), false, bei || ws); }
+    function api(d) {
+      return fetch(basis + '/auswahl', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf}, body: JSON.stringify(d)})
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status); return j; }); });
+    }
+
+    // ---- Korb: gewählte Bögen in ihrer Reihenfolge -------------------------------------------------------------------------
+    function korbZeichnen() {
+      while (korb.firstChild) korb.removeChild(korb.firstChild);
+      folge.forEach(function (id, i) {
+        var k = kachel(id);
+        if (!k) return;
+        var li = el('li');
+        li.draggable = true;
+        li.setAttribute('data-id', id);
+        var s = k.querySelector('.fb-sym');
+        if (s) { var c = s.cloneNode(true); c.className = c.className.replace(/\bgross\b/, 'klein'); li.appendChild(c); }
+        li.appendChild(el('span', 't', k.querySelector('b').textContent));
+        var griff = el('button', 'griff');
+        griff.type = 'button';
+        griff.title = 'Ziehen oder Alt + Pfeil: Reihenfolge ändern';
+        griff.setAttribute('aria-label', (i + 1) + '. ' + k.querySelector('b').textContent + ' – Reihenfolge ändern mit Alt und Pfeil');
+        griff.appendChild(sym('griff'));
+        var x = el('button', 'ib');
+        x.type = 'button';
+        x.title = 'Herausnehmen';
+        x.setAttribute('aria-label', k.querySelector('b').textContent + ' herausnehmen');
+        x.appendChild(sym('schliessen'));
+        x.addEventListener('click', function () { weg(id); });
+        li.appendChild(griff);
+        li.appendChild(x);
+        korb.appendChild(li);
+      });
+      anzahl.textContent = String(folge.length);
+      if (folgeFeld) folgeFeld.value = folge.join(',');
+      info.hidden = folge.length < 2;
+      info.textContent = folge.length < 2 ? '' : 'Ein Link für alle ' + folge.length + ' Fragebögen; der Patient füllt sie nacheinander aus. Jeder wird einzeln abgelegt.';
+      ablage.textContent = folge.length >= max ? 'Höchstens ' + max + ' Fragebögen auf einmal' : (folge.length ? 'Weiteren Fragebogen anklicken oder hierher ziehen' : 'Fragebogen anklicken oder hierher ziehen');
+      merken.hidden = folge.length < 2;
+      gruppenZeichnen();
+    }
+    function dazu(id, bei) {
+      id = String(id);
+      if (folge.indexOf(id) >= 0 || !kachel(id)) return true;
+      if (folge.length >= max) { var h = haken(id); if (h) h.checked = false; fehler('Höchstens ' + max + ' Fragebögen auf einmal.', bei || ablage); return false; }
+      folge.push(id);
+      var h2 = haken(id);
+      if (h2) h2.checked = true;
+      korbZeichnen();
+      return true;
+    }
+    function weg(id) {
+      id = String(id);
+      folge = folge.filter(function (x) { return x !== id; });
+      var h = haken(id);
+      if (h) h.checked = false;
+      korbZeichnen();
+    }
+    function setzen(ids) {
+      folge.slice().forEach(function (id) { var h = haken(id); if (h) h.checked = false; });
+      folge = [];
+      ids.forEach(function (id) { if (folge.length < max && kachel(id)) { folge.push(String(id)); haken(id).checked = true; } });
+      korbZeichnen();
+    }
+    box.addEventListener('change', function (e) {
+      var h = e.target;
+      if (!h.matches || !h.matches('[data-fb-wahl]')) return;
+      if (h.checked) dazu(h.value, h.closest('.fb-kachel')); else weg(h.value);
+    });
+    // Nach „Zurück“ im Browser können Haken schon gesetzt sein.
+    kacheln().forEach(function (k) { var h = k.querySelector('[data-fb-wahl]'); if (h && h.checked) folge.push(h.value); });
+    ws.querySelectorAll('[data-fb-dazu]').forEach(function (b) { b.addEventListener('click', function () { dazu(b.getAttribute('data-fb-dazu'), b); }); });
+    form.addEventListener('submit', function (e) {
+      if (folgeFeld) folgeFeld.value = folge.join(',');
+      var knopf = e.submitter;
+      if (knopf && knopf.name === 'weg' && !folge.length) { e.preventDefault(); fehler('Bitte zuerst einen Fragebogen wählen (Kachel anklicken).', teil); }
+    });
+
+    // ---- Kategorien und Suche --------------------------------------------------------------------------------------------
+    var navKnoepfe = Array.prototype.slice.call(ws.querySelectorAll('[data-fb-kat]'));
+    function filtern() {
+      var q = suche ? suche.value.trim().toLowerCase() : '';
+      var titel = 'Alle Fragebögen';
+      navKnoepfe.forEach(function (b) {
+        var an = !q && b.getAttribute('data-fb-kat') === ansicht;
+        b.classList.toggle('aktiv', an);
+        b.setAttribute('aria-pressed', an ? 'true' : 'false');
+        if (an) titel = b.querySelector('span').textContent;
+      });
+      if (q) titel = 'Suche';
+      titelEl.textContent = titel;
+      var n = 0;
+      kacheln().forEach(function (k) {
+        var ok = q ? q.split(/\s+/).every(function (w) { return (k.getAttribute('data-suche') || '').indexOf(w) >= 0; })
+          : ansicht === 'alle' || (ansicht === 'fav' ? k.getAttribute('data-fav') === '1' : 'k:' + k.getAttribute('data-kat') === ansicht);
+        k.hidden = !ok;
+        if (ok) n++;
+      });
+      leerFav.hidden = !(!q && ansicht === 'fav' && n === 0);
+      leerSuche.hidden = !(q && n === 0);
+      if (zuletzt) zuletzt.hidden = !!q || ansicht !== 'fav';
+    }
+    function ansichtSetzen(a) {
+      ansicht = a;
+      try { sessionStorage.setItem('fb-ansicht', a); } catch (e) { /* egal */ }
+      if (suche) suche.value = '';
+      filtern();
+    }
+    if (!navKnoepfe.some(function (b) { return b.getAttribute('data-fb-kat') === ansicht; })) ansicht = 'alle';
+    navKnoepfe.forEach(function (b) { b.addEventListener('click', function () { ansichtSetzen(b.getAttribute('data-fb-kat')); }); });
+    if (suche) {
+      suche.addEventListener('input', filtern);
+      suche.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    }
+
+    // ---- Stern = Favorit (je Benutzer) ---------------------------------------------------------------------------------------
+    var favZahl = ws.querySelector('[data-fb-kat="fav"] [data-fb-kat-zahl]');
+    function favZaehlen() { if (favZahl) favZahl.textContent = String(kacheln().filter(function (k) { return k.getAttribute('data-fav') === '1'; }).length); }
+    function favorit(k, an) {
+      var stern = k.querySelector('[data-fb-stern]');
+      var vorher = k.getAttribute('data-fav') === '1';
+      function stellen(x) {
+        k.setAttribute('data-fav', x ? '1' : '0');
+        stern.setAttribute('aria-pressed', x ? 'true' : 'false');
+        while (stern.firstChild) stern.removeChild(stern.firstChild);
+        stern.appendChild(sym(x ? 'stern-voll' : 'stern'));
+        favZaehlen();
+      }
+      stellen(an);
+      api({aktion: 'favorit', id: +k.getAttribute('data-fb-bogen'), an: an}).then(function () { if (ansicht === 'fav') filtern(); })
+        .catch(function (x) { stellen(vorher); fehler(x, k); });
+    }
+    box.addEventListener('click', function (e) {
+      var stern = e.target.closest && e.target.closest('[data-fb-stern]');
+      if (stern) favorit(stern.closest('.fb-kachel'), stern.getAttribute('aria-pressed') !== 'true');
+    });
+
+    // ---- Eigene Reihenfolge der Kacheln (Ziehen, Alt + Pfeil) und Ziehen in den Korb bzw. auf „Favoriten“ ------------------------
+    function ordnenSpeichern() {
+      api({aktion: 'ordnen', ids: sichtbare().map(function (k) { return +k.getAttribute('data-fb-bogen'); })}).catch(function (x) { fehler(x, box); });
+    }
+    var gezogen = null;
+    function markenWeg() { ws.querySelectorAll('.ziel-vor, .ziel-nach, .ziel, .ziel-oben, .ziel-unten').forEach(function (x) { x.classList.remove('ziel-vor', 'ziel-nach', 'ziel', 'ziel-oben', 'ziel-unten'); }); }
+    kacheln().forEach(function (k) { k.draggable = true; });
+    box.addEventListener('dragstart', function (e) {
+      var k = e.target.closest && e.target.closest('.fb-kachel');
+      if (!k) return;
+      gezogen = {art: 'kachel', el: k};
+      k.classList.add('zieht');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', k.querySelector('b').textContent);
+    });
+    function nachHinten(e, k) { var r = k.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; }
+    box.addEventListener('dragover', function (e) {
+      if (!gezogen || gezogen.art !== 'kachel') return;
+      var k = e.target.closest && e.target.closest('.fb-kachel');
+      e.preventDefault();
+      markenWeg();
+      if (k && k !== gezogen.el) k.classList.add(nachHinten(e, k) ? 'ziel-nach' : 'ziel-vor');
+    });
+    box.addEventListener('drop', function (e) {
+      if (!gezogen || gezogen.art !== 'kachel') return;
+      var k = e.target.closest && e.target.closest('.fb-kachel');
+      e.preventDefault();
+      markenWeg();
+      if (!k || k === gezogen.el) return;
+      box.insertBefore(gezogen.el, nachHinten(e, k) ? k.nextSibling : k);
+      ordnenSpeichern();
+    });
+    ws.addEventListener('dragend', function () { if (gezogen) gezogen.el.classList.remove('zieht'); gezogen = null; markenWeg(); });
+    var korbZiel = ws.querySelector('.fb-korb');
+    korbZiel.addEventListener('dragover', function (e) { if (!gezogen || gezogen.art !== 'kachel') return; e.preventDefault(); ablage.classList.add('ziel'); });
+    korbZiel.addEventListener('dragleave', function (e) { if (!korbZiel.contains(e.relatedTarget)) ablage.classList.remove('ziel'); });
+    korbZiel.addEventListener('drop', function (e) {
+      if (!gezogen || gezogen.art !== 'kachel') return;
+      e.preventDefault();
+      ablage.classList.remove('ziel');
+      dazu(gezogen.el.getAttribute('data-fb-bogen'), ablage);
+    });
+    var favKnopf = ws.querySelector('[data-fb-kat="fav"]');
+    if (favKnopf) {
+      favKnopf.addEventListener('dragover', function (e) { if (!gezogen || gezogen.art !== 'kachel') return; e.preventDefault(); favKnopf.classList.add('ziel'); });
+      favKnopf.addEventListener('dragleave', function () { favKnopf.classList.remove('ziel'); });
+      favKnopf.addEventListener('drop', function (e) {
+        if (!gezogen || gezogen.art !== 'kachel') return;
+        e.preventDefault();
+        favKnopf.classList.remove('ziel');
+        if (gezogen.el.getAttribute('data-fav') !== '1') favorit(gezogen.el, true);
+      });
+    }
+    box.addEventListener('keydown', function (e) {
+      if (!e.altKey || ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.key) < 0) return;
+      var k = e.target.closest && e.target.closest('.fb-kachel');
+      if (!k) return;
+      e.preventDefault();
+      var liste = sichtbare();
+      var i = liste.indexOf(k);
+      var vor = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+      var ziel = liste[vor ? i - 1 : i + 1];
+      if (!ziel) return;
+      box.insertBefore(k, vor ? ziel : ziel.nextSibling);
+      e.target.focus();
+      ordnenSpeichern();
+    });
+
+    // ---- Reihenfolge im Korb (Ziehen, Alt + Pfeil) --------------------------------------------------------------------------------
+    korb.addEventListener('dragstart', function (e) {
+      var li = e.target.closest && e.target.closest('li');
+      if (!li) return;
+      gezogen = {art: 'korb', el: li};
+      li.classList.add('zieht');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', li.textContent);
+    });
+    function unten(e, li) { var r = li.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; }
+    korb.addEventListener('dragover', function (e) {
+      if (!gezogen || gezogen.art !== 'korb') return;
+      var li = e.target.closest && e.target.closest('li');
+      e.preventDefault();
+      markenWeg();
+      if (li && li !== gezogen.el) li.classList.add(unten(e, li) ? 'ziel-unten' : 'ziel-oben');
+    });
+    korb.addEventListener('drop', function (e) {
+      if (!gezogen || gezogen.art !== 'korb') return;
+      var li = e.target.closest && e.target.closest('li');
+      e.preventDefault();
+      markenWeg();
+      if (!li || li === gezogen.el) return;
+      var von = gezogen.el.getAttribute('data-id');
+      folge = folge.filter(function (x) { return x !== von; });
+      var i = folge.indexOf(li.getAttribute('data-id'));
+      folge.splice(unten(e, li) ? i + 1 : i, 0, von);
+      korbZeichnen();
+    });
+    korb.addEventListener('keydown', function (e) {
+      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      var li = e.target.closest && e.target.closest('li');
+      if (!li) return;
+      e.preventDefault();
+      var id = li.getAttribute('data-id');
+      var i = folge.indexOf(id);
+      var j = e.key === 'ArrowUp' ? i - 1 : i + 1;
+      if (j < 0 || j >= folge.length) return;
+      folge.splice(i, 1);
+      folge.splice(j, 0, id);
+      korbZeichnen();
+      var neu = korb.querySelector('li[data-id="' + id + '"] .griff');
+      if (neu) neu.focus();
+    });
+
+    // ---- Gespeicherte Gruppen (für das ganze Team) -------------------------------------------------------------------------------
+    function gruppenZeichnen() {
+      while (gruppenBox.firstChild) gruppenBox.removeChild(gruppenBox.firstChild);
+      var da = 0;
+      gruppen.forEach(function (g) {
+        var ids = g.boegen.map(String).filter(function (id) { return kachel(id); });
+        if (!ids.length) return;
+        da++;
+        var wrap = el('div', 'fb-gruppe' + (ids.join(',') === folge.join(',') ? ' an' : ''));
+        var wahl = el('button', 'fb-gruppe-wahl');
+        wahl.type = 'button';
+        wahl.title = 'Diese Bögen in den Korb legen';
+        wahl.appendChild(sym('ordner'));
+        var t = el('span');
+        t.appendChild(el('b', '', g.name));
+        t.appendChild(el('small', '', ids.map(function (id) { return kachel(id).querySelector('b').textContent; }).join(' · ')));
+        wahl.appendChild(t);
+        wahl.addEventListener('click', function () { setzen(ids); });
+        var x = el('button', 'fb-gruppe-weg');
+        x.type = 'button';
+        x.title = 'Gruppe löschen';
+        x.setAttribute('aria-label', 'Gruppe ' + g.name + ' löschen');
+        x.setAttribute('data-loeschen', 'Gruppe „' + g.name + '“ löschen?');
+        x.appendChild(sym('schliessen'));
+        x.addEventListener('click', function () {
+          api({aktion: 'gruppe-loeschen', id: g.id}).then(function (j) { gruppen = j.gruppen || []; gruppenZeichnen(); }).catch(function (y) { fehler(y, gruppenBox); });
+        });
+        wrap.appendChild(wahl);
+        wrap.appendChild(x);
+        gruppenBox.appendChild(wrap);
+      });
+      gruppenBox.hidden = da === 0;
+    }
+    var nameFeld = merken.querySelector('[data-fb-gruppe-name]');
+    nameFeld.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); merken.querySelector('[data-fb-gruppe-speichern]').click(); } });
+    merken.querySelector('[data-fb-gruppe-speichern]').addEventListener('click', function (e) {
+      var knopf = e.currentTarget;
+      api({aktion: 'gruppe-speichern', name: nameFeld.value, boegen: folge.map(Number)}).then(function (j) {
+        gruppen = j.gruppen || [];
+        gruppenZeichnen();
+        merken.open = false;
+        if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung('Gruppe „' + nameFeld.value.trim() + '“ gespeichert.', true, knopf);
+        nameFeld.value = '';
+      }).catch(function (y) { fehler(y, knopf); });
+    });
+
+    filtern();
+    korbZeichnen();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
+})();
