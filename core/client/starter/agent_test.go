@@ -379,6 +379,27 @@ func TestAlteDruckerBreiter(t *testing.T) {
 	}
 }
 
+// Lässt sich ein eigener Drucker nicht löschen (0x80070001, alter Servername), nimmt der Agent nur dessen Eintrag aus der Registrierung,
+// bei angehaltener Druckwarteschlange, und legt ihn neu an (am PC des Nutzers am 11.12.2026 von Hand bewährt).
+func TestDruckerRegistrierungNurEigene(t *testing.T) {
+	txt := druckerSkriptText()
+	f := txt[strings.Index(txt, "function RegistrierungEntfernen"):strings.Index(txt, "# Drucker anlegen wie install-drucker.ps1")]
+	for _, muss := range []string{"'^[A-Za-z0-9_-]{1,40}$'", "$list | Where-Object { $_.name -eq $Name }", "Stop-Service Spooler", "Start-Service Spooler",
+		"'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Print\\Printers\\' + $Name", "Remove-Item -LiteralPath $schluessel"} {
+		if !strings.Contains(f, muss) {
+			t.Fatalf("RegistrierungEntfernen: %q fehlt", muss)
+		}
+	}
+	if strings.Count(txt, "Remove-Item -LiteralPath") != 1 || strings.Count(txt, "RegistrierungEntfernen ") != 1 {
+		t.Fatal("Registrierung nur an genau einer Stelle löschen")
+	}
+	einrichten := txt[strings.Index(txt, "# Erreichbarkeit vorab"):]
+	i := strings.Index(einrichten, "RegistrierungEntfernen $d.name")
+	if i < 0 || i < strings.Index(einrichten, "Remove-Printer ") || !strings.Contains(einrichten[i:], "if (Anlegen $d 4)") {
+		t.Fatal("Registrierung erst nach gescheitertem Remove-Printer, danach neu anlegen")
+	}
+}
+
 func druckerSkriptText() string { b, _ := os.ReadFile("drucker-agent.ps1"); return string(b) }
 
 func TestDruckerEntfernenRobust(t *testing.T) {

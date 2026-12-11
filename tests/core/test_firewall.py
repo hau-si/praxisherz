@@ -27,7 +27,7 @@ case "$1" in
   -c) cat > /dev/null; exit 0;;
   -f) if [ "$2" = - ]; then input=$(cat); else input=$(cat "$2"); fi
       if [ "${FAKE_FAIL:-0}" = 1 ]; then echo 'Error: kaputt' >&2; exit 1; fi
-      printf '%s\n' "$input" | sed -n '/^table inet kienzle {/,$p' > "$FAKE_TABLE"; exit 0;;
+      printf '%s\n' "$input" | sed -n '/^table inet praxisherz {/,$p' > "$FAKE_TABLE"; exit 0;;
   list) [ -s "$FAKE_TABLE" ] && cat "$FAKE_TABLE" || exit 1; exit 0;;
   delete) : > "$FAKE_TABLE"; exit 0;;
 esac
@@ -87,6 +87,9 @@ class Dienst(unittest.TestCase):
         self.assertEqual(s['ports'], [80, 443, 445, 631, 2222, 8444])
         r = self.rules()
         self.assertIn('policy drop;', r)                     # Vorgabe: alles zu
+        self.assertIn('table inet praxisherz {', r)
+        self.assertIn('delete table inet kienzle', r)       # früherer Name wird entfernt
+        self.assertNotIn('table inet kienzle {', r)
         self.assertIn('ip saddr { 192.0.2.0/24 } tcp dport { 80, 443, 445, 631, 2222, 8444 } accept', r)
         self.assertIn('ip6 saddr { fd12::/16 } tcp dport { 80, 443, 445, 631, 2222, 8444 } accept', r)
         self.assertEqual(oct((self.t / 'etc/firewall.nft').stat().st_mode & 0o777), '0o600')
@@ -170,10 +173,45 @@ class Dienst(unittest.TestCase):
         self.assertFalse((self.t / 'etc/firewall.nft').exists())
         self.assertEqual((self.t / 'table').read_text(), '')
 
+    def test_nachziehen_ergaenzt_agent_port(self):   # Regeln von vor Basis beta.232 hatten 8444 nicht
+        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24'], 'ssh': True, 'modules': ['beispiel/1']}, confirm_after=1)
+        alt = self.rules().replace(', 8444', '')
+        (self.t / 'etc/firewall.nft').write_text(alt)
+        st = self.state()
+        st['ports'] = [80, 443, 2222]
+        (self.t / 'state/status.json').write_text(json.dumps(st))
+        self.assertEqual(self.fw.nachziehen(), 'angepasst')
+        self.assertIn('ip saddr { 192.0.2.0/24 } tcp dport { 80, 443, 2222, 8444, 8766 } accept', self.rules())
+        self.assertIn('8444', (self.t / 'table').read_text())
+        self.assertEqual(self.state()['ports'], [80, 443, 2222, 8444])
+        self.assertEqual(self.state()['modules'], ['beispiel/1'])
+        self.assertEqual(oct((self.t / 'etc/firewall.nft').stat().st_mode & 0o777), '0o600')
+        self.assertEqual(self.fw.nachziehen(), 'gleich')
+
+    def test_nachziehen_benennt_tabelle_um(self):   # bis beta.247 hieß die Tabelle „kienzle“
+        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)
+        (self.t / 'etc/firewall.nft').write_text(self.rules().replace('praxisherz', 'kienzle'))
+        self.assertEqual(self.fw.nachziehen(), 'angepasst')
+        self.assertIn('table inet praxisherz {', self.rules())
+
+    def test_nachziehen_beim_start(self):
+        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)
+        (self.t / 'etc/firewall.nft').write_text(self.rules().replace(', 8444', ''))
+        self.assertEqual(self.fw.boot(), 0)
+        self.assertIn('8444', (self.t / 'table').read_text())
+
+    def test_nachziehen_ohne_bestaetigte_firewall(self):
+        self.assertEqual(self.fw.nachziehen(), 'aus')
+        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)
+        self.request({'action': 'disable'})
+        self.assertEqual(self.fw.nachziehen(), 'aus')
+        self.assertFalse((self.t / 'etc/firewall.nft').exists())
+
     def test_befehl(self):
         cli = [sys.executable, '-IB', str(ROOT / 'core' / 'bin' / 'kienzle-firewall')]
         self.assertEqual(subprocess.run(cli, capture_output=True).returncode, 2)
         self.assertEqual(subprocess.run([*cli, 'laden'], capture_output=True, env=dict(os.environ)).returncode, 0)
+        self.assertEqual(subprocess.run([*cli, 'nachziehen'], capture_output=True, env=dict(os.environ)).returncode, 0)
 
 
 class EchtesNft(unittest.TestCase):
