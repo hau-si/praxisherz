@@ -47,6 +47,7 @@ try {
     Ansicht::$google = Google::verbindung($k) !== null ? (Google::stand($k) ?? ['zeit' => 0, 'ok' => true, 'meldung' => '', 'beitraege' => []]) : null;
     Ansicht::$googleVerbindung = Google::verbindung($k);
     Ansicht::$googleWartet = Google::wartet($k);
+    Ansicht::$googleWartetSeit = Google::wartetSeit($k);
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 

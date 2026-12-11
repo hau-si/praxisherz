@@ -1,0 +1,13 @@
+# Praxisherz: jede Minute nachsehen, ob ein Modul (z. B. Homepage) Beiträge für das Google-Unternehmensprofil abgelegt hat.
+# Ohne Auftrag endet der Lauf sofort (kein Netzverkehr). Eine Pfad-Einheit taugt hier nicht: systemd bemerkt neue Dateien
+# in den Unterordnern je Modul (/var/spool/kienzle/google/<modul>/auftrag.json) nicht.
+[Unit]
+Description=Praxisherz Google-Beiträge jede Minute übertragen
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

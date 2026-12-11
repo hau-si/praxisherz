@@ -1,7 +1,11 @@
 [
-  {"version": "0.22.0-beta.268", "punkte": [
+  {"version": "0.22.0-beta.269", "punkte": [
       {"titel": "Telefon: Rufgruppen folgen Ihnen", "text": "Unter Telefon → Rufgruppen wählen Sie, in welchen Gruppen Ihr Telefon klingeln soll. Wo immer Sie sich anmelden, klingelt das Telefon dieses Arbeitsplatzes; das vorige wird abgemeldet.", "link": "/telefon/rufgruppen#folgen", "modul": "telefon"},
       {"titel": "Telefon: mehr Tasten", "text": "Snom-Telefone bekommen auf Wunsch Tasten für „Bitte nicht stören“, Rufumleitung, „Anruf heranholen“ und Parkplätze (Telefon → Einstellungen → Tasten und Kurzwahlen).", "link": "/telefon/einstellungen?b=tasten", "modul": "telefon", "admin": true}
+    ]
+  },
+  {"version": "0.22.0-beta.268", "punkte": [
+      {"titel": "Google-Beiträge kommen schneller an", "text": "Mitteilungen der Homepage gehen jetzt innerhalb von etwa einer Minute an Ihr Google-Unternehmensprofil. Bleibt eine Übertragung hängen, sagt Praxisherz das deutlich, statt dauerhaft „wird übertragen“ zu zeigen.", "link": "/homepage/einrichtung#google", "modul": "homepage"}
     ]
   },
   {"version": "0.22.0-beta.267", "punkte": [
