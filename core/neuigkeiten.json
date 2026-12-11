@@ -1,4 +1,8 @@
 [
+  {"version": "0.22.0-beta.268", "punkte": [
+      {"titel": "Google-Beiträge kommen schneller an", "text": "Mitteilungen der Homepage gehen jetzt innerhalb von etwa einer Minute an Ihr Google-Unternehmensprofil. Bleibt eine Übertragung hängen, sagt Praxisherz das deutlich, statt dauerhaft „wird übertragen“ zu zeigen.", "link": "/homepage/einrichtung#google", "modul": "homepage"}
+    ]
+  },
   {"version": "0.22.0-beta.267", "punkte": [
       {"titel": "Telefon: abgemeldet bleibt abgemeldet", "text": "Ein von der Warteschlange abgemeldetes Telefon bleibt abgemeldet, auch nach einem Neustart der Telefonanlage oder einem Wechsel der Rufgruppe. Auf Wunsch meldet Praxisherz das Telefon Ihres Arbeitsplatzes beim Abmelden am PC von selbst ab und bei der nächsten Anmeldung wieder an (Telefon → Einstellungen → Kanäle und Warteschlange).", "link": "/telefon/einstellungen?b=kanaele", "modul": "telefon"}
     ]

@@ -20,6 +20,7 @@ final class Ansicht {
     public static ?array $google = null;
     public static ?array $googleVerbindung = null;
     public static bool $googleWartet = false;
+    public static int $googleWartetSeit = 0;
     private const TAG = ['vertretung' => 'hp-vert', 'impfstoff' => 'hp-impf', 'oeffnungszeiten' => 'hp-zeit', 'frei' => ''];
 
     private static function h(string $s): string { return hp_h($s); }
@@ -289,19 +290,24 @@ final class Ansicht {
         $st = self::$google ?? ['zeit' => 0, 'ok' => true, 'meldung' => '', 'beitraege' => []];
         if (!$st['ok'] && $st['meldung'] !== '') $o .= '<p class="error">Google: ' . self::h((string)$st['meldung']) . '</p>';
         if (!$e['aktiv']) return $o . '</section>';
+        $haengt = self::$googleWartetSeit > Google::WARTEN_LANG;
+        if ($haengt) $o .= '<p class="error">Die Übertragung wartet seit ' . (int)round(self::$googleWartetSeit / 60) . ' Minuten: Die Basis hat den Auftrag nicht abgeholt. '
+            . 'Bitte unter <a href="/verwaltung/updates">Einrichtung → Updates</a> die Basis aktualisieren (ab 0.22.0-beta.268 sieht sie jede Minute nach; ältere nur alle 30 Minuten). '
+            . 'Bleibt die Meldung danach stehen, den Server einmal neu starten (Einrichtung → Server → Neustart).</p>';
         $o .= '<h3>Gerade bei Google</h3>';
         if (!$beitraege) $o .= '<p class="muted leerstand">Heute ist keine passende Mitteilung aktiv.</p>';
         else {
             $o .= '<ul class="hp-gliste">';
             foreach ($beitraege as $b) {
                 $x = $st['beitraege'][$b['schluessel']] ?? null;
-                [$stufe, $text] = is_array($x) ? (Google::STATUS[$x['status'] ?? ''] ?? ['warn', 'in Prüfung']) : ['', 'wird übertragen'];
+                [$stufe, $text] = is_array($x) ? (Google::STATUS[$x['status'] ?? ''] ?? ['warn', 'in Prüfung'])
+                    : ($haengt || (!self::$googleWartet && !$st['ok']) ? ['err', 'nicht übertragen'] : ['', 'wird übertragen']);
                 $o .= '<li><b>' . self::h($b['titel']) . '</b> <span class="tag ' . $stufe . '">' . self::h($text) . '</span>'
                     . (is_array($x) && ($x['meldung'] ?? '') !== '' ? ' <span class="muted hp-klein">' . self::h((string)$x['meldung']) . '</span>' : '') . '</li>';
             }
             $o .= '</ul>';
         }
-        $o .= '<p class="muted hp-klein">' . (self::$googleWartet ? 'Wird gerade an Google übertragen … ' : '')
+        $o .= '<p class="muted hp-klein">' . (self::$googleWartet && !$haengt ? 'Wird gerade an Google übertragen (dauert bis zu zwei Minuten) … ' : '')
             . ($st['zeit'] > 0 ? 'Zuletzt abgeglichen: ' . self::h(date('d.m.Y, H:i', (int)$st['zeit'])) . ' Uhr. ' : '')
             . 'Google prüft neue Beiträge; „in Prüfung“ wird meist nach einigen Minuten zu „sichtbar“. Beiträge enthalten nur den Text der Mitteilung.</p>';
         return $o . '</section>';

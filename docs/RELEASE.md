@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.268
+
+- **Google-Beiträge blieben auf „wird übertragen“ (Meldung des Nutzers 11.12.2026):** Die Pfad-Einheit `kienzle-google-beitraege.path` achtete auf
+  `/var/spool/kienzle/google/*/auftrag.json`; systemd bemerkt neue Dateien in den Unterordnern eines solchen Musters aber nicht. Der Auftrag eines
+  Moduls wurde deshalb erst beim nächsten Auffrischen (alle 30 Minuten) oder gar nicht abgeholt. Jetzt sieht `kienzle-google-beitraege.timer` jede
+  Minute nach (ohne Auftrag endet der Lauf sofort, ohne Sperre und ohne Netzverkehr); `install.sh` entfernt die Pfad-Einheit.
+- Bricht der Abgleich unerwartet ab oder wird der Auftrag nicht angenommen (keine gewöhnliche Datei des Moduls), steht das jetzt im Stand für das
+  Modul; vorher blieb der Stand leer und das Modul wartete ohne Ende. Der Zeitgeber zum Auffrischen holt einen abgebrochenen Abgleich nach.
+- Mitgeliefertes Modul Homepage 0.1.0-beta.37. Nur mit Tests geprüft, nicht mit echtem systemd, nicht gegen Google, nicht auf der VM.
+
 ## 0.22.0-beta.267
 
 - **Beim Abmelden melden:** Ein Modul kann in seiner Hinweis-Antwort das Feld `abmelden` (Ziel im eigenen Pfad, Marke der Sitzung) liefern. Die
