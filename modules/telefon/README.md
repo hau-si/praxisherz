@@ -45,7 +45,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat.
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
   Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC.
-- **SMS an Patienten:** eigene Seite „SMS“; mit dem Aufruf „SMS an Patienten“ aus T2med steht der Patient mit seinen Handynummern schon da. Unter dem Text stehen Zeichenzahl und Anzahl der SMS.
+- **SMS an Patienten:** eigene Seite „SMS“; mit dem Aufruf „SMS an Patienten“ aus T2med steht der Patient mit seinen Handynummern schon da; ohne Aufruf oben im Telefonbuch suchen oder von Hand eingeben (mit Patientennummer kommen die Handynummern aus dem Telefonbuch, ein Akteneintrag entsteht dann nicht). Unter dem Text stehen Zeichenzahl und Anzahl der SMS.
   Vorgegebene Texte (z. B. „Rezept versandt“) mit einem Klick, auf Wunsch mit Akteneintrag.
 - **Antworttexte:** vorbereitete SMS-Texte je Art des Anliegens mit Platzhaltern; ein Klick am Anliegen setzt den Text ein.
 - **Akteneintrag in T2med:** Aus einem Anliegen entsteht auf Wunsch ein Eintrag in der Akte (Patient in T2med mit „Akteneintrag aus Telefon“ öffnen; Name und Geburtsdatum müssen passen).
@@ -78,7 +78,7 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **per Klick wählen und zurückrufen (eigenes Telefon klingelt zuerst)** (`waehlen`)
 - **Telefone in den Rufgruppen Normal und ROT an- und abmelden** (`rufgruppen`)
 - **Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern** (`sprachmenue`)
-- **Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen** (`patienten`)
+- **Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen** (`patienten`; auch die Patientenwahl der anderen Module fragt damit das Telefonbuch ab)
 - **Telefonbuch bearbeiten und Liste aus T2med einlesen** (`telefonbuch`)
 - **Anrufstatistik sehen (ohne Nummern und Namen)** (`statistik`)
 
