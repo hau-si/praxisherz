@@ -20,6 +20,8 @@ import socket
 import stat
 import subprocess
 import time
+
+from . import manifest
 from pathlib import Path
 
 E = os.environ.get
@@ -57,6 +59,7 @@ KINDS = {
     'tm-m30iii': {'label': 'Bondrucker Epson TM-m30III (80 mm)', 'port': 9100, 'name': 'TM-m30III'},
     'bon': {'label': 'Bondrucker (ESC/POS, RAW über Port 9100)', 'port': 9100, 'name': 'Bondrucker'},
     'office': {'label': 'A4-Drucker im Netzwerk (IPP / AirPrint)', 'port': 631, 'name': 'Praxisdrucker'},
+    'zebra': {'label': 'Etikettendrucker Zebra (ZPL über Port 9100, z. B. ZD411)', 'port': 9100, 'name': 'Etiketten'},
 }
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$')
 URI = re.compile(r'^(socket|ipp|ipps|dnssd|usb|lpd)://[A-Za-z0-9%._~:/?&=@+\-]{1,300}$')
@@ -113,6 +116,14 @@ def ppd_text(p: dict) -> str:
     lines += [f'*PaperDimension {n}/{n}: "{w} {h}"' for n, w, h in sizes]
     lines += ['*DefaultFont: Courier', '*Font Courier: Standard "(001.007)" Standard ROM', '']
     return '\n'.join(lines)
+
+
+def _registry() -> list[dict]:
+    """Module aus dem Modulverzeichnis; ein nicht vertrauenswürdiges Verzeichnis zählt wie „keine Module“ (es entsteht nichts daraus)."""
+    try:
+        return manifest.registry_lesen(MODULES)['modules']
+    except manifest.Unsicher:
+        return []
 
 
 def _read(path: Path, default):
@@ -343,7 +354,7 @@ def add(kind: str, name: str, addr: str, share: list[str]) -> str:
             raise Fehler('Bitte die IP-Adresse oder den Namen des Druckers eintragen, z. B. 192.0.2.80.')
         addr = resolve_local(addr)
         if not probe(addr, spec['port']):
-            raise Fehler(f'Unter {addr} antwortet kein ' + ('IPP-Drucker (Port 631)' if kind == 'office' else 'Bondrucker (Port 9100)')
+            raise Fehler(f'Unter {addr} antwortet kein ' + {'office': 'IPP-Drucker (Port 631)', 'zebra': 'Etikettendrucker (Port 9100)'}.get(kind, 'Bondrucker (Port 9100)')
                          + '. Ist der Drucker eingeschaltet, im Netzwerk und die Adresse richtig?')
         uri = f'ipp://{bracket(addr)}/ipp/print' if kind == 'office' else f'socket://{bracket(addr)}:9100'
     _check_share(share)
@@ -353,7 +364,8 @@ def add(kind: str, name: str, addr: str, share: list[str]) -> str:
         raise Fehler(f'Es gibt bereits einen Drucker „{name}“, der nicht von Praxisherz angelegt wurde. Bitte einen anderen Namen wählen.')
     if name.lower() in existing and existing[name.lower()]['modul']:
         raise Fehler(f'„{name}“ ist ein virtueller Drucker eines Moduls.')
-    args = ['-p', name, '-v', uri, '-m', 'everywhere' if kind == 'office' else 'raw', '-D', f'{MARK} ' + ('Praxisdrucker' if kind == 'office' else 'Bondrucker'),
+    art = {'office': 'Praxisdrucker', 'zebra': 'Etikettendrucker'}.get(kind, 'Bondrucker')
+    args = ['-p', name, '-v', uri, '-m', 'everywhere' if kind == 'office' else 'raw', '-D', f'{MARK} {art}',
             '-L', spec['label'], '-o', f'printer-is-shared={"true" if "ipp" in share else "false"}', '-E']
     if kind == 'office':
         args += ['-o', 'media-default=iso_a4_210x297mm']
@@ -429,8 +441,12 @@ def test_page(name: str) -> str:
     q = {x['name']: x for x in queues()}.get(name)
     if not q:
         raise Fehler('Drucker nicht gefunden.')
-    raw = 'Bondrucker' in q['description']
-    data = (b'\x1b@Praxisherz\nTestseite ' + time.strftime('%d.%m.%Y %H:%M').encode() + b'\n\n\n\n\x1dV\x00') if raw else _test_pdf()
+    raw = 'Bondrucker' in q['description'] or 'Etikettendrucker' in q['description']
+    if 'Etikettendrucker' in q['description']:
+        # ZPL: ein Etikett mit zwei Zeilen; ^CI28 = UTF-8. Größe bestimmt der Drucker selbst (Etikettenlücke).
+        data = ('^XA^CI28^FO20,20^A0N,32,32^FDPraxisherz^FS^FO20,60^A0N,24,24^FDTestetikett ' + time.strftime('%d.%m.%Y %H:%M') + '^FS^XZ').encode()
+    else:
+        data = (b'\x1b@Praxisherz\nTestseite ' + time.strftime('%d.%m.%Y %H:%M').encode() + b'\n\n\n\n\x1dV\x00') if raw else _test_pdf()
     out = run('lp', '-d', name, '-t', 'Praxisherz Testseite', *(['-o', 'raw'] if raw else []), data=data, timeout=30)
     m = re.search(r'request id is (\S+)', out)
     return f'Testseite an „{name}“ geschickt' + (f' (Auftrag {m.group(1)}).' if m else '.')
@@ -480,6 +496,11 @@ def unit_name(sch: str) -> str:
 def unit_text(p: dict, port: int) -> str:
     """systemd-Einheit für einen IPP-Everywhere-Drucker eines Moduls: ippeveprinter als Modul-Benutzer, nur localhost."""
     mid = p['modul']
+    # Die Werte landen in einer Einheit, die root startet: nur die Schreibweisen des Manifests, nie Leerraum oder Zeilenumbrüche.
+    if (not manifest.ID.match(str(mid)) or not manifest.PRINTER.match(str(p['name'])) or not manifest.REL_PATH.match(str(p['command']))
+            or '..' in str(p['command']).split('/') or not p['formats'] or not all(isinstance(f, str) and manifest.FORMAT.match(f) for f in p['formats'])
+            or not re.fullmatch(r'[a-z0-9-]{1,80}', str(p['scheme'])) or not isinstance(port, int)):
+        raise Fehler('Angaben des Druckers sind ungültig.')
     spool = DATA / mid / 'druckauftraege'
     cmd = PROGRAMS / mid / 'current' / p['command']
     return (f'# Praxisherz: virtueller Drucker „{p["name"]}“ des Moduls {mid} (von kienzle-drucker erzeugt).\n[Unit]\n'
@@ -564,7 +585,7 @@ def sync() -> list[str]:
     Drei Arten: command → IPP-Everywhere-Drucker (ippeveprinter als ks-<id> auf localhost) mit CUPS-Warteschlange
     „everywhere“; ppd mit backend → Backend und PPD aus dem Modulordner; ppd ohne backend → Ausgabe der Filter verwerfen
     (Backend kienzle-leer der Basis)."""
-    registry = _read(MODULES, {}).get('modules', [])
+    registry = _registry()
     wanted = {}
     for m in registry:
         mid = m['module']['id']
@@ -670,7 +691,7 @@ def fileshares() -> list[dict]:
     except Fehler:
         taken = set()
     out = []
-    for m in _read(MODULES, {}).get('modules', []):
+    for m in _registry():
         mid = m['module']['id']
         user = (m.get('system') or {}).get('user', '')
         for f in m.get('fileshares') or []:
@@ -790,6 +811,74 @@ def set_workgroup(name: str) -> str:
     _write(STATE / 'netz.json', n, 0o644)
     _restart('smbd.service')
     return f'Arbeitsgruppe {name.upper()} gespeichert.'
+
+
+# ---- Sicherung: Bestand der echten Drucker ------------------------------------------------------------------------
+def bestand() -> dict:
+    """Für die Datensicherung: von Praxisherz angelegte echte Drucker (Name, Adresse, Beschreibung, Freigabe), die Arbeitsgruppe und
+    welche Dateifreigaben eingeschaltet sind. Virtuelle Drucker der Module fehlen bewusst (sie entstehen mit dem Modul neu).
+    Kennwörter der Dateifreigaben stehen nirgends in einer Datei und sind deshalb nie dabei."""
+    drucker = []
+    if Path(BIN['lpstat']).is_file():
+        for q in queues():
+            if q['managed'] and not q['modul'] and NAME.match(q['name']) and URI.match(q['uri']):
+                drucker.append({'name': q['name'], 'uri': q['uri'], 'beschreibung': q['description'][:120], 'freigabe': q['share']})
+    return {'drucker': drucker, 'arbeitsgruppe': network()['arbeitsgruppe'], 'dateifreigaben': sorted(k for k, an in _read(STATE / 'dateifreigaben.json', {}).items() if an)}
+
+
+def wiederherstellen(b: dict) -> tuple[list[str], list[str]]:
+    """Nach einer Komplett-Wiederherstellung: echte Drucker aus bestand() wieder anlegen. Liefert (erledigt, offen) in Alltagssprache; wirft nie."""
+    done: list[str] = []
+    offen: list[str] = []
+    if not isinstance(b, dict):
+        return done, offen
+    rows = [r for r in b.get('drucker') or [] if isinstance(r, dict)]
+    try:
+        if rows:
+            ensure_cups()
+        vorhanden = {q['name'].lower() for q in queues()} if rows else set()
+    except (Fehler, OSError, subprocess.SubprocessError):
+        return done, [f'Drucker „{r.get("name")}“ ({address(str(r.get("uri", "")))}): bitte unter Praxis → Drucker neu hinzufügen (der Druckdienst antwortet nicht).' for r in rows]
+    for r in rows:
+        name, uri, desc = str(r.get('name', '')), str(r.get('uri', '')), str(r.get('beschreibung', ''))
+        share = [x for x in r.get('freigabe') or [] if x in SHARES] if isinstance(r.get('freigabe'), list) else []
+        if not NAME.match(name) or not URI.match(uri) or not desc.startswith(MARK) or re.match(rf'^{MARK} Modul ', desc):
+            continue
+        if name.lower() in vorhanden:
+            continue
+        hinweis = f'Drucker „{name}“ ({address(uri)}): bitte unter Praxis → Drucker neu hinzufügen'
+        office = 'Praxisdrucker' in desc
+        model = 'raw' if not office else ('everywhere' if uri.startswith(('ipp://', 'ipps://', 'dnssd://')) else generic_driver())
+        if not model:
+            offen.append(hinweis + ' (kein passender Treiber gefunden).')
+            continue
+        args = ['-p', name, '-v', uri, '-m', model, '-D', re.sub(r'[^A-Za-z0-9 ._:()äöüÄÖÜß-]', '', desc)[:120],
+                '-o', f'printer-is-shared={"true" if "ipp" in share else "false"}', '-E']
+        if office:
+            args += ['-o', 'media-default=iso_a4_210x297mm']
+        try:
+            run('lpadmin', *args, timeout=90)
+        except (Fehler, OSError, subprocess.SubprocessError):
+            offen.append(hinweis + ' (er antwortete nicht – eingeschaltet und im Netzwerk?).')
+            continue
+        _set_share(name, share)
+        vorhanden.add(name.lower())
+        done.append(f'Drucker „{name}“ wieder angelegt ({address(uri)}).')
+    gruppe = str(b.get('arbeitsgruppe', ''))
+    if WORKGROUP.match(gruppe) and gruppe.upper() != network()['arbeitsgruppe']:
+        try:
+            set_workgroup(gruppe)
+            done.append(f'Arbeitsgruppe {gruppe.upper()} für das Windows-Netz gesetzt.')
+        except (Fehler, OSError, subprocess.SubprocessError):
+            offen.append(f'Arbeitsgruppe „{gruppe.upper()}“: bitte unter Praxis → Drucker → Windows-Netz neu eintragen.')
+    for key in b.get('dateifreigaben') or []:
+        if isinstance(key, str) and FILESHARE_KEY.match(key):
+            offen.append(f'Dateifreigabe „{key}“: bitte unter Praxis → Drucker wieder einschalten und ein Kennwort vergeben (Kennwörter stehen nicht in der Sicherung).')
+    try:
+        samba()
+    except (Fehler, OSError, subprocess.SubprocessError):
+        pass
+    return done, offen
 
 
 # ---- Status und Anfragen -----------------------------------------------------------------------------------------

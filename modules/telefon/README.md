@@ -3,7 +3,7 @@
 Telefonanlage auf dem Praxisserver: Leitungen, Telefone, Warteschlange, Sprachmenü mit Ansagen – und aufgesprochene Anliegen der Anrufer
 (Rezept, Termin, Überweisung, Rückruf) als Text zum Abarbeiten.
 
-Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
+Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). Teil von [Praxisherz](../../README.md); Basis und andere Module stehen dort.
 
 ![telefon-vorgaenge](../../docs/screenshots/telefon-vorgaenge.png)
 
@@ -11,11 +11,31 @@ Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 
 ![telefon-anlage](../../docs/screenshots/telefon-anlage.png)
 
+![telefon-einstellungen](../../docs/screenshots/telefon-einstellungen.png)
+
+![telefon-sprachablauf](../../docs/screenshots/telefon-sprachablauf.png)
+
+![telefon-anrufe](../../docs/screenshots/telefon-anrufe.png)
+
+![telefon-rufgruppen](../../docs/screenshots/telefon-rufgruppen.png)
+
+![telefon-telefonbuch](../../docs/screenshots/telefon-telefonbuch.png)
+
 ## Was es kann
 
 - **Anlage:** Leitungen der Anbieter, Telefone der Praxis (automatische Einrichtung für Snom-Telefone über die MAC-Adresse), Warteschlange, Rufgruppen,
   Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit.
-- **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten.
+- **Telefonbuch:** feste Nummern (Apotheken, Labor, Pflegedienste …) mit Gruppen, dazu die Patienten. Die Patienten kommen aus einer CSV-Liste der Patientensuche von T2med
+  (Telefonbuch → Liste aus T2med einlesen; Datei auswählen oder auf die Fläche ziehen, auch sehr lange Listen mit 80 000 Patienten, mit Fortschrittsbalken): erst Vorschau, dann einlesen; bei eigenen Änderungen wählen Sie für alle „übernehmen“, „verwerfen“ oder „zusammenführen“.
+  Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche; gespeichert werden nur Name, Geburtsdatum, Patientennummer und Telefonnummern.
+- **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten (auch stundenweise Schließungen: Ansage nur in diesen Stunden).
+- **Einfacher Ablauf (Vorgabe):** 1 = Rezept oder Überweisung, 2 = Terminwunsch (beide auch bei geschlossener Praxis), 3 = Praxis (Warteschlange, nur zu Telefonzeiten), 9 = medizinisches Fachpersonal. Steht die Nummer im Telefonbuch, fragt das Telefon nur den Namen, sonst Name und Geburtsdatum; danach das Anliegen als Aufnahme. Ist die Praxis zu, sagt es Vertretung bzw. Bereitschaftsdienst aus Praxis → Öffnungszeiten an und wann die Praxis wieder öffnet. Tasten und Texte im Sprachablauf grafisch einstellbar; umschaltbar auf das ausführliche Menü.
+- **Google-Stimme:** Unter Einstellungen → Sprachmenü und Stimme alle 30 deutschen Chirp3-HD-Stimmen zur Auswahl, Knopf „Anhören“ für eine kurze Probe (nur ein fester Beispielsatz geht an Google). Nach einem Wechsel werden die Ansagen neu erzeugt.
+- **KI-Zusammenfassung (freiwillig, nur Admin):** Knopf „Mit KI zusammenfassen“ am Anliegen; dorthin geht nur das Anliegen (Aufnahme oder Text), nie Name, Geburtsdatum oder Nummern. Eigener KI-Server im Praxisnetz (OpenAI-kompatibel, z. B. Ollama), IONOS AI Model Hub (Rechenzentrum in Deutschland) oder OpenAI; Modell und Anweisung (Prompt) einstellbar. Externe Dienste erst nach Bestätigung der Datenschutz-Hinweise (Vertrag zur Auftragsverarbeitung, Rechtsgrundlage, Schweigepflicht).
+- **Mit KI in Text umwandeln:** Knopf am Anliegen; die Aufnahme des Anliegens (nie die von Name oder Geburtsdatum) wird über den eingestellten KI-Dienst in Text umgewandelt und steht als Kommentar „KI-Text“ da.
+- **Ansicht der Anliegen:** Aufnahmen mit Text als Kacheln, ein Klick spielt ab, ein Klick in die Kurve springt an die Stelle; KI-Zusammenfassung daneben (rot bei dringend). Akteneintrag mit Auswahl: Zusammenfassung, Transkription, „Erledigt von wem und wann“. Der einfache Ablauf fragt Vor- und Nachnamen in einer Aufnahme.
+- **Automatisch an die KI:** Unter Einstellungen → KI-Zusammenfassung wählbar (zusammenfassen, in Text umwandeln oder beides); neue Anliegen gehen dann ohne Knopfdruck an die KI, das Ergebnis steht nach etwa einer Minute bei den Kommentaren. Bei OpenAI nutzt das Modul die Schnittstelle „Responses“.
+- **Ohne Whisper:** Unter Einstellungen → Aufnahme wählbar; Anliegen kommen ohne Sprachmodell als Tonaufnahme an („(Aufnahme anhören)“), Text bei Bedarf über die KI. Namen bleiben dann nur als Aufnahme.
 - **Anliegen (Startseite):** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus ein Anliegen (Name, Geburtsdatum,
   Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Bearbeitung, Rücksprache, Erledigt, Papierkorb; Suche, Arten), rechts das gewählte Anliegen:
   Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Tonaufnahme 14 Tage anhören. Oben eine Leiste mit dem Zustand der Anlage,
@@ -25,9 +45,14 @@ Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat.
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
   Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC.
+- **SMS an Patienten:** eigene Seite „SMS“; mit dem Aufruf „SMS an Patienten“ aus T2med steht der Patient mit seinen Handynummern schon da. Unter dem Text stehen Zeichenzahl und Anzahl der SMS.
+  Vorgegebene Texte (z. B. „Rezept versandt“) mit einem Klick, auf Wunsch mit Akteneintrag.
+- **Antworttexte:** vorbereitete SMS-Texte je Art des Anliegens mit Platzhaltern; ein Klick am Anliegen setzt den Text ein.
+- **Akteneintrag in T2med:** Aus einem Anliegen entsteht auf Wunsch ein Eintrag in der Akte (Patient in T2med mit „Akteneintrag aus Telefon“ öffnen; Name und Geburtsdatum müssen passen).
 - **Anrufe:** Live-Übersicht (wer wartet, wer telefoniert), per Klick wählen über das eigene Telefon.
 - **Statistik:** Anrufe je Tag, Anliegen, angenommene Anrufe, Wartezeit, Zeiten mit den meisten Anrufen – ohne Nummern und Namen.
 - **T2med:** Patienten suchen und die Akte am Arbeitsplatz öffnen.
+- **Einstellungen:** links die Bereiche (Anschluss, Geräte, Ansage, Anliegen) mit farbigem Punkt für den Zustand, rechts immer nur ein Bereich. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen. Admins können hängende Gespräche unter „Zustand der Anlage“ beenden.
 
 ## Was man braucht
 
@@ -37,9 +62,9 @@ Version 0.1.0-beta.46 (Zweig `beta`). Teil von [Praxisherz](../../README.md); Ba
 
 ## Einrichten
 
-1. Unter Betrieb → Module „Telefon“ installieren.
-2. Telefon → Einstellungen → Leitungen und Telefone: Leitung eintragen, Telefone anlegen, Rufnummern zuordnen.
-3. Optional: Sprachmenü, Ansagen, Wartemusik und Spracherkennung einschalten.
+1. Unter Einrichtung → Module „Telefon“ installieren.
+2. Telefon → Einstellungen: links die Bereiche Leitungen, Rufnummern und Telefone (Rotes steht zuerst): Leitung eintragen, Rufnummern zuordnen, Telefone anlegen.
+3. Optional: unter „Sprachmenü und Stimme“ das Sprachmenü einschalten; der Bereich „Sprachablauf“ zeigt den Weg eines Anrufs als Kette von Bausteinen (Zeiten, Ansagen, Tasten, Wartemusik), „Aufnahme“ die Spracherkennung.
 
 ## Rechte
 
@@ -54,7 +79,12 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Telefone in den Rufgruppen Normal und ROT an- und abmelden** (`rufgruppen`)
 - **Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern** (`sprachmenue`)
 - **Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen** (`patienten`)
+- **Telefonbuch bearbeiten und Liste aus T2med einlesen** (`telefonbuch`)
 - **Anrufstatistik sehen (ohne Nummern und Namen)** (`statistik`)
+
+## Hot Desking
+
+Unter „Anrufe“ lässt sich jedem Arbeitsplatz ein Telefon zuordnen. Wer sich dort anmeldet, wählt von selbst mit diesem Telefon; den Arbeitsplatz wählt jede Person einmal unter „Mein Konto“.
 
 ## Stand
 

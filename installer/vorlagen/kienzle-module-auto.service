@@ -1,0 +1,13 @@
+# Praxisherz: Module mit neuerer Version nachts selbst aktualisieren (root), sofern unter Einrichtung → Module eingeschaltet.
+# Ohne ProtectSystem (wie kienzle-module-anwenden): Der Dienst installiert Pakete, legt Benutzer an und schreibt Einheiten und die nginx-Konfiguration.
+[Unit]
+Description=Praxisherz Module automatisch aktualisieren
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kienzle/core/current/bin/kienzle-module automatisch
+TimeoutStartSec=3600
+ProtectHome=yes
+PrivateTmp=yes

@@ -42,7 +42,7 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
    Schlüsselblatt, Schnappschüsse am NAS, Probe-Wiederherstellung – und darunter die Punkte der Module.
 8. **Einrichtung → Arbeitsplätze:** Auf jedem Windows-PC einmal `Praxisherz-Setup.exe` ausführen. Der Praxisherz-Agent
    richtet Zertifikat, Starter für T2med und die virtuellen Drucker der Module ein und hält sie aktuell. Für Mac, Linux
-   oder wenn etwas schiefgeht, steht dort jeder Schritt eingeklappt unter „Von Hand einrichten“.
+   oder wenn etwas schiefgeht, steht dort jeder Schritt zum Aufklappen (Zertifikat, auch für Handy und Tablet, und Drucker von Hand).
 
 ## Unbeaufsichtigt (autoinstall)
 
@@ -55,7 +55,21 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
 4. Beim ersten Start läuft der Installer von Praxisherz von selbst. Den Einrichtungslink zeigt danach
    `sudo journalctl -u kienzle-erstinstallation` bzw. `sudo kienzle-admin einrichtungslink`.
 
-## Start-ISO (iso/): einfachster Weg
+## Fertige VM (vm/): einfachster Weg
+
+Auf **https://download.praxisherz.de** gibt es Praxisherz als fertige virtuelle Maschine: `praxisherz-vm.ova` für VMware, VirtualBox und Proxmox (Import ab 8.2)
+und `praxisherz-vm-hyperv.zip` (Festplatte `praxisherz.vhdx` für Hyper-V Generation 2, Sicherheit: „Microsoft UEFI-Zertifizierungsstelle“). Die Seite zeigt die
+Schritte je Programm. Grundlage ist das offizielle Ubuntu-Server-26.04-Cloud-Abbild mit 50 GB Festplatte; wer sie vor dem ersten Start vergrößert (empfohlen 200 GB),
+bekommt den Platz beim Start von selbst. Gebaut wird nur aus `main` (`.github/workflows/vm.yml`, Release „vm-abbild“, monatlich neu); die VM installiert dann den
+Kanal „stabil“. Ist die gefundene Version nicht signiert oder gibt es noch keine Endversion (dann die neueste Vorabversion), erscheint am Bildschirm eine
+Warnung mit der Frage „Trotzdem installieren? (j/n)“; bei „n“ wird nach zwei Minuten erneut gefragt. Dasselbe gilt für nicht signierte Versionen der Start-ISO.
+
+Beim ersten Start fragt der Server auf der ersten Konsole: zuerst ein Passwort für den Wartungszugang `praxisadmin` (für Konsole und SSH), dann den
+Lizenzschlüssel. Danach lädt er Praxisherz über den Lizenzserver und installiert es (`praxisherz-erststart.service`, Fortschritt mit
+`journalctl -fu praxisherz-erststart`). Netz per DHCP, Servername `praxisherz`, Tastatur deutsch, Zeitzone Berlin. Arbeitsspeicher wie im Betrieb (4 GB genügen).
+Geprüft in einer Test-VM (QEMU): Passwortabfrage, Anmeldung, Netz, Vergrößern der Platte; nicht mit VMware, Hyper-V, VirtualBox oder Proxmox selbst.
+
+## Start-ISO (iso/)
 
 **Lizenzschlüssel:** Seit Basis 0.22.0-beta.87 fragt der Server beim ersten Start am Bildschirm nach dem Lizenzschlüssel
 (`PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`, ein Testschlüssel genügt) und lädt Praxisherz erst dann über den Lizenzserver. Ohne gültigen Schlüssel
@@ -70,8 +84,8 @@ davon starten.
   (2,7 GB) und im Arbeitsspeicher gehalten; mit 4 oder 6 GB bricht der Start mit „Unable to find a live file system“ ab (getestet 30.11.2026). Nach der Installation genügen 4 GB. Eine feste Adresse für den Download: Menüeintrag mit „e“ bearbeiten (Hinweis steht in der Menüdatei).
 - **Eingaben:** Nur drei Ubuntu-Bildschirme bleiben: **Netzwerk** (DHCP oder feste Adresse), **Datenträger** (Platte und Größe, Rest bleibt frei)
   und **Servername/Benutzer/Passwort** (Vorschlag: Servername `praxisherz`, Benutzer `praxisadmin`). Sprache, Tastatur (de), Zeitzone, SSH-Server und Sicherheitsupdates laufen ohne Rückfrage.
-- **Startmenü:** Vorgabe ist *Beta (unsignierte Vorabversionen erlaubt)*, solange es keine signierte Endversion gibt; dazu *stabil (signiert)*, *Zweig main* oder *Zweig beta* (nur wenn es kein Release gibt).
-  Unsignierte Stände gibt es nur durch ausdrückliche Menüwahl; bei Releases schützt dann noch die Prüfsumme des Manifests, beim Zweig nichts.
+- **Startmenü:** Vorgabe ist *Endversion*: die neueste Endversion aus `main`; ist sie nicht signiert oder gibt es noch keine (dann die neueste Vorabversion), erscheint am
+  Bildschirm eine Warnung mit Rückfrage (j/n). Dazu *nur signierte Endversion* und *Beta-Vorabversionen*. Die Einträge für die Zweige entfallen (Repository privat).
 - **Danach** holt `kienzle-holen` beim ersten Start das neueste Release des Kanals, prüft die Ed25519-Signatur mit den Schlüsseln aus
   `installer/release-keys` (in der ISO eingebettet), packt es nach `/opt/kienzle-installer` und startet `install.sh`. Schlägt etwas fehl, bleibt das
   System bestehen und der Dienst versucht es nach 2 Minuten erneut (`sudo journalctl -u kienzle-erstinstallation`).
@@ -109,6 +123,11 @@ Mehrfaches Ausführen ist erlaubt; Schlüssel, Zertifizierungsstelle, Daten und 
 ## Nach einem Totalausfall
 
 1. Neue VM wie oben, Praxisherz herunterladen.
-2. `sudo bash installer/install.sh --wiederherstellen` und die Angaben vom Schlüsselblatt eingeben
+2. `sudo bash installer/install.sh --wiederherstellen` und die Angaben vom Schlüsselblatt eingeben (Netzwerkspeicher oder,
+   wenn auch der ausgefallen ist, Auswahl 5 „Onlinespeicher“)
    (Ablage, Passwort). Bei SFTP zeigt der Installer den neuen SSH-Schlüssel des Servers; ihn kurz am NAS erlauben.
 3. Servername und Zertifizierungsstelle sind die alten: Die Arbeitsplätze müssen nichts neu einrichten.
+4. Am Ende installiert der Installer die gesicherten Module wieder und legt die Drucker der Praxis neu an. Was er nicht selbst
+   herstellen kann, listet er unter „Nach der Wiederherstellung ist noch zu tun“ auf (z. B. ein Modul, das gerade nur in einer
+   älteren Version angeboten wird, einen ausgeschalteten Drucker oder das Kennwort einer Dateifreigabe). Fehlende Module zeigt
+   auch Einrichtung → Sicherung als Warnung, bis sie installiert sind.

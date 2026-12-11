@@ -1,38 +1,63 @@
 <?php
 declare(strict_types=1);
+// Zahlungsbeleg eines Besuchs als PDF (GET ?v=<Besuch>&p=<Zahlung>, mit &download=1 als Datei). Gelingt das nicht, erscheint
+// eine kleine Fehlerseite mit „Erneut versuchen“ (receipt.js).
 use KienzleKasse\{App, Problem, Suite};
 
-header('Content-Type: text/html; charset=utf-8');
-header('Cache-Control: no-store');
-header('Referrer-Policy: no-referrer');
-header('X-Content-Type-Options: nosniff');
-header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
-$receipt = null; $error = '';
-try {
-    if ($_SERVER['REQUEST_METHOD'] !== 'GET') throw new Problem('GET erforderlich.', 405);
+$sperren = ["default-src 'none'", "script-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"];
+foreach (['Cache-Control' => 'no-store', 'X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'no-referrer',
+    'Content-Security-Policy' => implode('; ', $sperren)] as $name => $wert) header("$name: $wert");
+
+/** Liefert [PDF, Zahlungs-ID] oder wirft ein Problem mit Meldung für die Fehlerseite. */
+$belegHolen = static function (): array {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') throw new Problem('GET erforderlich.', 405);
     if (!Suite::can('kassieren')) throw new Problem('Für die Kasse fehlt das Recht „Kartenzahlung und Barzahlung aus T2med“.', 403);
     $app = ks_app();
-    $browser = $app->browser($_COOKIE['ks_browser'] ?? null);
-    $visit = $app->visit($browser, App::string($_GET, 'v', 32));
-    $id = App::string($_GET, 'p', 32);
-    $receipt = $app->receipt($visit, $id);
-    header('Content-Type: application/pdf');
-    $disposition = ($_GET['download'] ?? '') === '1' ? 'attachment' : 'inline';
-    header('Content-Disposition: ' . $disposition . '; filename="Zahlungsbeleg-' . preg_replace('/[^a-f0-9]/', '', $id) . '.pdf"');
-    header('Content-Length: ' . strlen($receipt));
-    echo $receipt;
-    exit;
-} catch (Problem $e) {
-    http_response_code($e->http); $error = $e->getMessage();
-} catch (Throwable $e) {
-    error_log('kienzle-kasse receipt: ' . get_class($e));
-    http_response_code(500); $error = 'Der Beleg konnte nicht geladen werden. Bitte erneut versuchen.';
+    $besuch = $app->visit($app->browser($_COOKIE['ks_browser'] ?? null), App::string($_GET, 'v', 32));
+    $zahlung = App::string($_GET, 'p', 32);
+    return [$app->receipt($besuch, $zahlung), $zahlung];
+};
+
+try {
+    [$pdf, $zahlung] = $belegHolen();
+    $art = ($_GET['download'] ?? null) === '1' ? 'attachment' : 'inline';
+    $datei = 'Zahlungsbeleg-' . preg_replace('/[^0-9a-f]+/', '', $zahlung) . '.pdf';
+    foreach (['Content-Type' => 'application/pdf', 'Content-Disposition' => "$art; filename=\"$datei\"", 'Content-Length' => (string)strlen($pdf)] as $name => $wert) {
+        header("$name: $wert");
+    }
+    echo $pdf;
+    return;
+} catch (Problem $p) {
+    $status = $p->http;
+    $meldung = $p->getMessage();
+} catch (\Throwable $t) {
+    error_log('kienzle-kasse receipt: ' . get_class($t));
+    $status = 500;
+    $meldung = 'Der Beleg konnte nicht geladen werden. Bitte erneut versuchen.';
 }
-$base = ks_h(Suite::base() . '/');
+http_response_code($status);
+header('Content-Type: text/html; charset=UTF-8');
+$assets = ks_h(Suite::base() . '/assets/');
 ?>
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zahlungsbeleg · Kasse</title><link rel="stylesheet" href="<?= $base ?>assets/receipt.css"><script src="<?= $base ?>assets/receipt.js" defer></script></head>
-<body><main class="receipt-page"><div class="receipt-toolbar"><button id="receipt-retry" type="button">Erneut versuchen</button><button id="receipt-close" type="button">Fenster schließen</button></div>
-<section class="receipt-error" role="alert"><h1>Beleg nicht verfügbar</h1><p><?= ks_h($error) ?></p></section>
-</main></body></html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zahlungsbeleg · Kasse</title>
+<link rel="stylesheet" href="<?= $assets ?>receipt.css">
+<script src="<?= $assets ?>receipt.js" defer></script>
+</head>
+<body>
+<main class="receipt-page">
+  <div class="receipt-toolbar">
+    <button type="button" id="receipt-retry">Erneut versuchen</button>
+    <button type="button" id="receipt-close">Fenster schließen</button>
+  </div>
+  <section class="receipt-error" role="alert">
+    <h1>Beleg nicht verfügbar</h1>
+    <p><?= ks_h($meldung) ?></p>
+  </section>
+</main>
+</body>
+</html>

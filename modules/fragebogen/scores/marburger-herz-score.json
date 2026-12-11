@@ -1,0 +1,82 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Marburger Herz-Score",
+            "kurz": "KHK als Ursache von Brustschmerz in der Hausarztpraxis",
+            "hinweis": "Den Punkt für Alter und Geschlecht (Männer ab 55, Frauen ab 65 Jahren) vergibt der Score aus den Patientendaten.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Bösner S et al., CMAJ 2010;182:1295–1300; NVL Chronische KHK",
+            "verfasser": "",
+            "kategorien": [
+                "Kardiologie"
+            ],
+            "felder": [
+                {
+                    "id": "gefaess",
+                    "typ": "janein",
+                    "frage": "Bekannte Gefäßerkrankung",
+                    "hilfe": "KHK, Schlaganfall/TIA oder pAVK",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "belastung",
+                    "typ": "janein",
+                    "frage": "Beschwerden sind belastungsabhängig",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "palpation",
+                    "typ": "janein",
+                    "frage": "Schmerz durch Druck auf den Brustkorb NICHT auslösbar",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "vermutung",
+                    "typ": "janein",
+                    "frage": "Patient vermutet das Herz als Ursache",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "Marburger Herz-Score",
+                    "formel": "summe + wenn((maennlich und alter >= 55) oder (weiblich und alter >= 65); 1; 0)",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "KHK wenig wahrscheinlich (unter 2,5 %)",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "mittlere Wahrscheinlichkeit einer KHK (etwa 17 %)",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 4,
+                            "text": "hohe Wahrscheinlichkeit einer KHK (etwa 50 %)",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}; Alter {{alter}}, {{geschlecht}}"
+        }
+    ]
+}

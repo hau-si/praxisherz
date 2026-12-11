@@ -1,0 +1,248 @@
+<?php
+declare(strict_types=1);
+namespace KienzleSono;
+
+/** Oberfläche der Einstellungen (Geräte, Messwerte, Bilder und Ablage, Akteneintrag, Bilder übernehmen, Zustand) und der Bausteine. */
+final class EinstAnsicht {
+    public const CLIPS = ['video' => 'Als Film (MP4) mit einem Standbild', 'einzel' => 'Als Einzelbilder (JPEG)', 'beides' => 'Film und Einzelbilder'];
+    public const UMFANG = ['voll' => 'Messwerte, Befund und Beurteilung', 'kurz' => 'Nur die Beurteilung'];
+
+    private static function h(string $s): string { return sono_h($s); }
+    private static function form(string $aktion, string $anker = ''): string {
+        return '<form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . ($anker !== '' ? '#' . $anker : '') . '" class="stack">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="' . $aktion . '">';
+    }
+
+    // ---- Geräte -------------------------------------------------------------------------------------------------------
+    private static function geraete(\KienzleModul $k, array $q, string $server): string {
+        $liste = Geraete::liste();
+        $dienst = Geraete::dienst();
+        $platz = $k->arbeitsplatz();
+        $o = '<section class="card" id="geraete"><h2>Sonogeräte ' . Ansicht::hilfe('Jedes Gerät bekommt einen eigenen Namen (AE-Titel). Der Server gibt jedem Gerät einen eigenen Servernamen; so sieht jedes Gerät nur seine eigene Warteliste. Bilder nimmt der Server nur von hier eingetragenen Geräten an.') . '</h2>';
+        if ($liste) {
+            $o .= '<ul class="so-zeilen">';
+            foreach ($liste as $g) {
+                $plaetze = implode(', ', array_column($g['plaetze'], 'name'));
+                $o .= '<li><span><strong>' . self::h($g['name']) . '</strong><small>Gerätename ' . self::h($g['ae']) . ' · Servername ' . self::h($g['server_ae']) . ($plaetze !== '' ? ' · vorgewählt an: ' . self::h($plaetze) : '')
+                    . '</small></span><span class="tag ' . (!$g['aktiv'] ? '' : ($g['gesehen'] ? 'ok' : 'warn')) . '">' . (!$g['aktiv'] ? 'Aus' : ($g['gesehen'] ? 'Zuletzt ' . Ansicht::zeit($g['gesehen']) : 'Noch nichts empfangen')) . '</span><span class="so-zk">'
+                    . '<a class="ib" href="' . self::h(Ansicht::u('/einstellungen', ['g' => $g['id']])) . '#geraete" title="Bearbeiten und Anleitung" aria-label="' . self::h($g['name']) . ' bearbeiten">' . Ansicht::ico('bearbeiten') . '</a>'
+                    . '<form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . '#geraete" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="geraet-loeschen"><input type="hidden" name="g" value="' . $g['id'] . '">'
+                    . '<button class="ib rot" type="submit" title="Entfernen" aria-label="' . self::h($g['name']) . ' entfernen" data-loeschen="Gerät entfernen?">' . Ansicht::ico('loeschen') . '</button></form></span></li>';
+            }
+            $o .= '</ul>';
+        } else $o .= '<p class="leerstand">Noch kein Gerät eingerichtet.</p>';
+        if (count($liste) > 1) $o .= self::wahlPlaetze($platz);
+        foreach (Geraete::unbekannte() as $u) {
+            $o .= '<p class="notice warn">Ein Gerät mit dem Namen „' . self::h($u['ae']) . '“ hat ' . (int)$u['zahl'] . ' Bild(er) geschickt (zuletzt ' . Ansicht::zeit((int)$u['zeit']) . '), ist aber nicht eingerichtet. Die Bilder wurden nicht angenommen. '
+                . (preg_match('/^[A-Za-z0-9_-]{1,16}$/D', $u['ae']) ? '<a href="' . self::h(Ansicht::u('/einstellungen', ['g' => 'neu', 'ae' => $u['ae']])) . '#geraete">Als Gerät einrichten</a>' : '') . '</p>';
+        }
+        $gid = (string)($q['g'] ?? '');
+        $g = ctype_digit($gid) ? Geraete::eins((int)$gid) : null;
+        if (!$g && $gid !== 'neu') return $o . '<p><a class="button primary mit-icon" href="' . self::h(Ansicht::u('/einstellungen', ['g' => 'neu'])) . '#geraete">' . Ansicht::ico('plus') . 'Gerät hinzufügen</a></p></section>';
+        $o .= '<div class="so-kasten"><h3>' . ($g ? self::h($g['name']) . ' bearbeiten' : 'Gerät hinzufügen') . '</h3>' . self::form('geraet', 'geraete') . '<input type="hidden" name="g" value="' . ($g['id'] ?? 0) . '"><div class="so-felder">'
+            . '<label>Bezeichnung in Praxisherz<input name="name" required maxlength="40" value="' . self::h($g['name'] ?? '') . '" placeholder="z. B. Sono Zimmer 2"></label>'
+            . '<label>Name des Geräts (AE-Titel) ' . Ansicht::hilfe('Diesen Namen tragen Sie auch am Gerät als dessen „AE Title“ ein. Großbuchstaben, Ziffern, „_“ und „-“, höchstens 16 Zeichen, z. B. HS40.') . '<input name="ae" required maxlength="16" pattern="[A-Za-z0-9_\-]{1,16}" value="' . self::h($g['ae'] ?? (preg_match('/^[A-Za-z0-9_-]{1,16}$/D', (string)($q['ae'] ?? '')) ? strtoupper((string)$q['ae']) : '')) . '" placeholder="HS40"></label>'
+            . '<label>Umlaute in Patientennamen<select name="zeichensatz">';
+        foreach (Geraete::ZEICHENSAETZE as $id => $t) $o .= '<option value="' . $id . '"' . (($g['zeichensatz'] ?? 'latin1') === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
+        $o .= '</select></label></div>' . ($g ? '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($g['aktiv'] ? ' checked' : '') . '> Gerät ist in Betrieb</label>' : '')
+            . '<p><button class="primary" type="submit">' . ($g ? 'Speichern' : 'Hinzufügen') . '</button> <a class="button secondary" href="' . self::h(Ansicht::u('/einstellungen')) . '#geraete">Schließen</a></p></form>';
+        if ($g) {
+            // Arbeitsplatz
+            $hier = $platz !== null && in_array($platz['id'], array_column($g['plaetze'], 'id'), true);
+            $o .= '<h3>Arbeitsplatz ' . Ansicht::hilfe('An einem zugeordneten Arbeitsplatz ist dieses Gerät bei „Neue Untersuchung“ vorgewählt. Zuordnen geht nur an dem PC selbst (er muss ein Arbeitsplatz von Praxisherz sein: Mein Konto → Mein Arbeitsplatz).') . '</h3>';
+            if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist kein Arbeitsplatz von Praxisherz. Öffnen Sie diese Seite an dem PC, der neben dem Gerät steht.</p>';
+            else {
+                $o .= '<form method="post" action="' . self::h(Ansicht::u('/einstellungen', ['g' => $g['id']])) . '#geraete" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="' . ($hier ? 'platz-loesen' : 'platz') . '"><input type="hidden" name="g" value="' . $g['id'] . '">'
+                    . '<button class="secondary mit-icon" type="submit">' . Ansicht::ico('bildschirm') . ($hier ? 'Zuordnung zu diesem Arbeitsplatz („' . self::h($platz['name']) . '“) lösen' : 'Diesem Arbeitsplatz („' . self::h($platz['name']) . '“) zuordnen') . '</button></form>';
+            }
+            // Werte und Anleitungen
+            $o .= '<h3>Am Gerät einzutragen</h3><div class="so-tabelle"><table><thead><tr><th>Wofür</th><th>AE Title des Servers</th><th>IP-Adresse (Host)</th><th>Port</th></tr></thead><tbody>';
+            foreach (Anleitungen::werte($g, $server, $dienst['ports']) as [$wofuer, $ae, $ip, $port]) $o .= '<tr><td>' . self::h($wofuer) . '</td><td><code>' . self::h($ae) . '</code></td><td><code>' . self::h($ip) . '</code></td><td><code>' . self::h($port) . '</code></td></tr>';
+            $o .= '<tr><td>Das Gerät selbst (eigener AE Title)</td><td colspan="3"><code>' . self::h($g['ae']) . '</code></td></tr></tbody></table></div>'
+                . '<p class="hinweis">Als IP-Adresse die Adresse des Praxisherz-Servers eintragen (nicht den Namen). Unter Einrichtung → Sicherheit → Firewall müssen die Ports ' . (int)$dienst['ports']['warteliste'] . ' und ' . (int)$dienst['ports']['bilder'] . ' für das Netz freigegeben sein, in dem das Gerät steht.</p>';
+            foreach (Anleitungen::HERSTELLER as $hid => [$titel, $schritte]) {
+                $o .= '<details class="how" id="anleitung-' . $hid . '"><summary>Anleitung: ' . self::h($titel) . '</summary><ol>';
+                foreach ($schritte as $s) $o .= '<li>' . self::h($s) . '</li>';
+                $o .= '</ol></details>';
+            }
+            $o .= '<p class="hinweis">' . self::h(Anleitungen::HINWEIS) . '</p>';
+        }
+        return $o . '</div></section>';
+    }
+
+    // ---- Messwerte -------------------------------------------------------------------------------------------------------
+    private static function messwerte(array $q): string {
+        $liste = Geraete::liste();
+        $o = '<section class="card" id="messwerte"><h2>Messwerte ' . Ansicht::hilfe('Schickt das Gerät Messungen mit (Messbericht, „Structured Report“), ordnen Sie hier einmal zu, welche Messung zu welchem Wert im Befund gehört. Die Zuordnung ist das Profil des Geräts; es lässt sich als Datei weitergeben und bei einem gleichen Gerät einlesen.') . '</h2>';
+        if (!$liste) return $o . '<p class="leerstand">Erst ein Gerät einrichten.</p></section>';
+        $mg = (int)($q['mg'] ?? $liste[0]['id']);
+        $g = Geraete::eins($mg) ?? $liste[0];
+        if (count($liste) > 1) {
+            $o .= '<p class="chips">';
+            foreach ($liste as $x) $o .= '<a class="chip' . ($x['id'] === $g['id'] ? ' an' : '') . '" href="' . self::h(Ansicht::u('/einstellungen', ['mg' => $x['id']])) . '#messwerte">' . self::h($x['name']) . '</a>';
+            $o .= '</p>';
+        }
+        $zeilen = Messwerte::empfangen($g);
+        $bekannt = array_flip(array_column($zeilen, 'kennung'));
+        foreach ($g['profil']['zuordnung'] as $z) {   // im Profil, aber von diesem Gerät noch nicht empfangen (z. B. nach dem Einlesen einer Profildatei)
+            $kn = Messwerte::kennung($z);
+            if (!isset($bekannt[$kn])) $zeilen[] = ['kennung' => $kn, 'schema' => $z['schema'], 'code' => $z['code'], 'bedeutung' => $z['bedeutung'], 'pfad' => $z['pfad'], 'einheit' => '', 'beispiel' => '', 'ziel' => $z['ziel'], 'faktor' => (float)$z['faktor'], 'vorschlag' => false, 'genormt' => false];
+        }
+        $o .= self::form('zuordnung', 'messwerte') . '<input type="hidden" name="g" value="' . $g['id'] . '"><div class="so-felder"><label>Name des Profils<input name="profil_name" maxlength="60" value="' . self::h($g['profil']['name']) . '" placeholder="z. B. HS40 Echo"></label>'
+            . '<label>Hersteller und Modell<input name="profil_hersteller" maxlength="60" value="' . self::h($g['profil']['hersteller']) . '"></label></div>';
+        if (!$zeilen) $o .= '<p class="leerstand">Von diesem Gerät sind noch keine Messwerte angekommen. Machen Sie eine Untersuchung mit Messungen (am Gerät muss „Structured Report“ bzw. „Storage SR“ eingeschaltet sein) – danach stehen die Messungen hier zur Zuordnung.</p>';
+        else {
+            $o .= '<div class="so-tabelle"><table><thead><tr><th>Messung des Geräts</th><th>Beispiel</th><th>gehört zu</th><th>mal</th></tr></thead><tbody>';
+            foreach ($zeilen as $i => $z) {
+                $o .= '<tr><td><strong>' . self::h($z['bedeutung'] !== '' ? $z['bedeutung'] : $z['code']) . '</strong>' . ($z['pfad'] !== '' ? '<br><small>' . self::h($z['pfad']) . '</small>' : '')
+                    . '<input type="hidden" name="z[' . $i . '][schema]" value="' . self::h($z['schema']) . '"><input type="hidden" name="z[' . $i . '][code]" value="' . self::h($z['code']) . '"><input type="hidden" name="z[' . $i . '][bedeutung]" value="' . self::h($z['bedeutung']) . '"><input type="hidden" name="z[' . $i . '][pfad]" value="' . self::h($z['pfad']) . '"></td>'
+                    . '<td>' . self::h(trim($z['beispiel'] . ' ' . $z['einheit'])) . '</td><td><select name="z[' . $i . '][ziel]" aria-label="Standardwert"><option value="">– nicht übernehmen –</option>';
+                foreach (Messwerte::STANDARD as $key => [$name, $einheit]) $o .= '<option value="' . $key . '"' . ($z['ziel'] === $key ? ' selected' : '') . '>' . self::h($name . ($einheit !== '' ? ' (' . $einheit . ')' : '')) . '</option>';
+                $o .= '</select>' . ($z['vorschlag'] ? ' <span class="tag">Vorschlag</span>' : '') . ($z['genormt'] ? ' <span class="tag ok">genormt</span>' : '') . '</td><td><input name="z[' . $i . '][faktor]" value="' . self::h(Messwerte::zahl($z['faktor'])) . '" inputmode="decimal" size="5" maxlength="10" aria-label="Umrechnungsfaktor"></td></tr>';
+            }
+            $o .= '</tbody></table></div><p class="hinweis">„mal“ rechnet die Einheit um (z. B. cm → mm: 10). Vorschläge gelten erst nach dem Speichern. Mit „genormt“ gekennzeichnete Messungen der Echokardiographie tragen eine herstellerübergreifende Kennung und werden auch ohne Speichern übernommen; die Einheit rechnet Praxisherz dabei selbst um.</p>';
+        }
+        $o .= '<p><button class="primary" type="submit">Zuordnung speichern</button> <a class="button secondary mit-icon" href="' . self::h(Ansicht::u('/profil/' . $g['id'] . '.json')) . '">' . Ansicht::ico('export') . 'Profil als Datei</a> '
+            . '<label class="button secondary mit-icon so-datei">' . Ansicht::ico('import') . 'Profil einlesen<input type="file" accept=".json,application/json" data-profil="' . self::h(Ansicht::u('/profil/' . $g['id'])) . '" hidden></label></p></form>';
+        return $o . '</section>';
+    }
+
+    // ---- Bilder, Ablage, Akte, Warteliste -------------------------------------------------------------------------------------------------------
+    private static function bilder(\KienzleModul $k): string {
+        $a = $k->verbindung('ablage');
+        $ziel = Speicher::wert('ablage_ziel');
+        $o = '<section class="card" id="bilder"><h2>Bilder und Netzwerkordner</h2>' . self::form('bilder', 'bilder') . '<fieldset class="so-wahl"><legend>Clips vom Gerät speichern</legend>';
+        foreach (self::CLIPS as $id => $t) $o .= '<label class="check"><input type="radio" name="clips" value="' . $id . '"' . (Speicher::wert('clips', 'video') === $id ? ' checked' : '') . '> ' . self::h($t) . '</label>';
+        $o .= '</fieldset><p class="hinweis">Einzelne Bilder werden immer als JPEG gespeichert. Die Wahl gilt für neu empfangene Clips.</p>';
+        if (!$a || !($a['ziele'] ?? [])) $o .= '<p class="notice warn">Es ist noch kein Netzwerkspeicher für dieses Modul freigegeben (Einrichtung → Verbindungen → Netzwerkspeicher, dort „Sono“ ankreuzen). Bis dahin bleiben die Bilder nur auf dem Server.</p>';
+        else {
+            $o .= '<div class="so-felder"><label>Netzwerkordner für Bilder und Befunde<select name="ablage_ziel"><option value="">– nicht ablegen –</option>';
+            foreach ($a['ziele'] as $z) $o .= '<option value="' . self::h((string)$z['id']) . '"' . ($ziel === (string)$z['id'] ? ' selected' : '') . '>' . self::h((string)$z['name']) . '</option>';
+            $o .= '</select></label><label>Unterordner<input name="ablage_ordner" maxlength="80" value="' . self::h(Speicher::wert('ablage_ordner', 'Sono')) . '"></label></div>'
+                . '<p class="hinweis">Darin entsteht je Patient ein Ordner mit der <strong>Patientennummer aus T2med</strong> und je Untersuchung ein Unterordner, z. B. <code>' . self::h(Uebertragung::unterordner(['nummer' => '4711', 'bilder_zeit' => time(), 'erstellt' => time(), 'art' => 'abdomen', 'nr' => 'PH00000123']))
+                . '</code> mit <code>Bild-001.jpg</code>, <code>Clip-004.mp4</code> und <code>Befund.pdf</code>. Die Dateinamen enthalten keinen Patientennamen.</p>';
+        }
+        $o .= '<div class="so-felder"><label>Bilder auf dem Server behalten (Monate) ' . Ansicht::hilfe('0 = unbegrenzt. Sonst werden Bilder, die schon im Netzwerkordner liegen, nach dieser Zeit ausgelagert: Die großen Dateien liegen dann nur noch im Netzwerkordner, auf dem Server bleibt eine kleine Vorschau. Die Untersuchung bleibt sichtbar; für den Vergleich holt der Knopf „Bilder holen“ die Bilder in voller Größe zurück (nach einer Woche liegen sie wieder nur im Netzwerkordner). Bitte die Ordner im Netzwerkordner dafür nicht umbenennen oder verschieben.')
+            . '<input name="behalten_monate" inputmode="numeric" maxlength="3" value="' . (int)Speicher::wert('behalten_monate', '0') . '"></label>'
+            . '<label>Auftrag bleibt auf der Warteliste (Stunden)<input name="warteliste_stunden" inputmode="numeric" maxlength="2" value="' . (int)Speicher::wert('warteliste_stunden', '16') . '"></label></div>'
+            . '<p><button class="primary" type="submit">Speichern</button></p></form></section>';
+        return $o;
+    }
+
+    private static function pdf(\KienzleModul $k): string {
+        $text = ['a' => 'Logo links, Anschrift rechts, Bilder am Ende zu zweit', 'b' => 'Farbiger Kopf, Befund links, Bilder in einer Spalte rechts', 'c' => 'Logo mittig, Beurteilung, Diagnose und Procedere oben im Kasten, Bilder zu dritt'];
+        $o = '<section class="card" id="pdf"><h2>Befund-PDF ' . Ansicht::hilfe('Das Aussehen gilt für alle Untersuchungsarten und für neu erzeugte Befunde. Schon übertragene Befunde bleiben, wie sie sind.') . '</h2>' . self::form('pdf', 'pdf') . '<fieldset class="so-wahl"><legend>Aussehen</legend>';
+        foreach (Pdf::LAYOUTS as $id => $name) $o .= '<label class="check"><input type="radio" name="pdf_layout" value="' . $id . '"' . (Uebertragung::layout() === $id ? ' checked' : '') . '> <b>' . self::h($name) . '</b> – ' . self::h($text[$id]) . '</label>';
+        $l = Uebertragung::layout();
+        $o .= '</fieldset><div class="so-pdfbsp" data-so-pdfbsp="' . self::h(Ansicht::u('/beispiel/')) . '"><h3>Beispiel: <span data-so-pdfbsp-name>' . self::h(Pdf::LAYOUTS[$l]) . '</span> '
+            . Ansicht::hilfe('So sieht ein Befund im gewählten Aussehen aus – mit erfundenen Angaben, aber mit Ihrem Briefkopf und Logo. Beim Wechsel der Auswahl wechselt das Beispiel; gespeichert wird erst mit „Speichern“.') . '</h3>'
+            . '<iframe title="Beispiel-Befund" src="' . self::h(Ansicht::u('/beispiel/' . $l . '.pdf')) . '#toolbar=0&amp;view=FitH"></iframe>'
+            . '<p class="lead"><a data-so-pdfbsp-link href="' . self::h(Ansicht::u('/beispiel/' . $l . '.pdf')) . '" target="_blank" rel="noopener">Beispiel in neuem Fenster öffnen</a></p></div>';
+        return $o . '<p class="lead">' . (Uebertragung::logo($k) !== '' ? 'Das Praxislogo ist hinterlegt und steht im Kopf des Befunds.' : 'Noch kein Praxislogo hinterlegt – der Kopf zeigt nur Name und Anschrift.')
+            . ' Das Logo pflegt ein Admin an einer Stelle für alle Module: <a href="/verwaltung/praxis#logo">Einrichtung → Praxisdaten → Praxislogo für Briefkopf</a>.</p><button>Speichern</button></form></section>';
+    }
+
+    private static function akte(): string {
+        $o = '<section class="card" id="akte"><h2>Eintrag in T2med ' . Ansicht::hilfe('Beim Übertragen entsteht in der Patientenakte ein Texteintrag mit diesem Kürzel und das PDF als Dokument. Das Kürzel muss es in T2med als Karteikartentyp geben (Vorgabe „s“ = Sono), sonst steht der Eintrag dort unter „Sonstige“. T2med nimmt Einträge nur an, solange die Akte aus T2med heraus geöffnet wurde (höchstens 4 Stunden).') . '</h2>' . self::form('akte', 'akte')
+            . '<div class="so-felder"><label>Kürzel des Eintrags<input name="akte_kuerzel" maxlength="12" pattern="[A-Za-z0-9ÄÖÜäöü]{1,12}" value="' . self::h(Speicher::wert('akte_kuerzel', 's')) . '"></label><label>Inhalt des Eintrags<select name="akte_umfang">';
+        $leistung = '<label>Kürzel der Zeile „Leistung“ ' . Ansicht::hilfe('Die Leistungsziffern gehen als eigene Freitextzeile mit diesem Kürzel an T2med (Vorgabe „Leistung“). Die Zeilenart muss es in T2med geben, sonst lehnt T2med die Übertragung ab. Ohne Kürzel stehen sie abgesetzt am Ende des Sono-Eintrags.') . '<input name="leistung_kuerzel" maxlength="12" pattern="[A-Za-z0-9ÄÖÜäöü]{0,12}" value="' . self::h(Speicher::wert('leistung_kuerzel', Bausteine::LEISTUNG_KUERZEL)) . '" placeholder="leer = im Sono-Eintrag"></label>';
+        foreach (self::UMFANG as $id => $t) $o .= '<option value="' . $id . '"' . (Speicher::wert('akte_umfang', 'voll') === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
+        $o .= '</select></label>' . $leistung . '<label>Bilder in der Akte ' . Ansicht::hilfe('Die für das PDF gewählten Bilder stehen immer im Befund-PDF. Auf Wunsch kommen sie zusätzlich als eigene Datei in die Akte, eine Seite je Bild und so groß wie möglich. „Eigenes PDF“ nutzt den von T2med dokumentierten Weg. „TIFF-Datei“ ist bei T2med nicht dokumentiert: erst nutzen, wenn T2med es bestätigt hat, und zuerst an einem Testpatienten ausprobieren.') . '<select name="akte_bilder">';
+        foreach (Uebertragung::BILDER as $id => $t) $o .= '<option value="' . $id . '"' . (Uebertragung::bilderArt() === $id ? ' selected' : '') . '>' . self::h($t . ($id === 'tiff' ? ' – nicht von T2med dokumentiert' : '')) . '</option>';
+        $o .= '</select></label>'
+            . '<label>Ohne Aufruf aus der Akte übertragen ' . Ansicht::hilfe('Nur nach Freigabe durch T2med. Ist der Patient nicht (mehr) aus T2med geöffnet, z. B. bei einem neuen Befund zu übernommenen Bildern oder nach mehr als 4 Stunden, nutzt Sono die Anmeldung der Basis (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte): Patient nach Name und Geburtsdatum suchen, nur bei genau einem Treffer mit derselben Patientennummer, dann ablegen.') . '<select name="ohne_akte">'
+            . '<option value="">Aus (nur mit Aufruf aus der Akte)</option><option value="1"' . (Speicher::wert('ohne_akte') === '1' ? ' selected' : '') . '>Ein</option></select></label></div>'
+            . '<h3>Schnellstart aus T2med ' . Ansicht::hilfe('Neben „Sono“ gibt es in T2med (Einrichtung → T2med → Drittanbieter-Anbindung) drei Schnellstart-Knöpfe und „Archiv“. Ein Schnellstart setzt den geöffneten Patienten mit einem Klick auf die Warteliste des Geräts an diesem Arbeitsplatz. „Archiv“ zeigt die bisherigen Untersuchungen des Patienten.') . '</h3><div class="so-felder">';
+        foreach ([1, 2, 3] as $n) {
+            $o .= '<label>Schnellstart ' . $n . '<select name="schnell_' . $n . '">';
+            foreach (Bausteine::ARTEN as $id => $t) $o .= '<option value="' . $id . '"' . (Start::schnellArt($n) === $id ? ' selected' : '') . '>' . self::h($t) . '</option>';
+            $o .= '</select></label>';
+        }
+        return $o . '</div><p><button class="primary" type="submit">Speichern</button></p></form></section>';
+    }
+
+    /** Arbeitsplätze ohne Vorwahl (z. B. Anmeldung): dort wählt man bei jeder neuen Untersuchung das Gerät. */
+    private static function wahlPlaetze(?array $platz): string {
+        $liste = Geraete::wahlPlaetze();
+        $o = '<div class="so-wahlplaetze"><h3>Arbeitsplätze ohne festes Gerät ' . Ansicht::hilfe('Für Plätze wie die Anmeldung, an denen Untersuchungen für verschiedene Geräte angelegt werden: Dort ist kein Gerät vorgewählt, und es muss bei jeder neuen Untersuchung gewählt werden. Einstellen geht nur an dem PC selbst.') . '</h3>';
+        if ($liste) {
+            $o .= '<ul class="so-zeilen">';
+            foreach ($liste as $p) {
+                $o .= '<li><span><strong>' . self::h($p['name'] !== '' ? $p['name'] : 'Arbeitsplatz') . '</strong><small>Gerät wird bei jeder Untersuchung gewählt</small></span><form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . '#geraete" class="inline">' . Ansicht::csrfFeld()
+                    . '<input type="hidden" name="aktion" value="platz-wahl-loesen"><input type="hidden" name="platz" value="' . self::h($p['id']) . '"><button class="ib rot" type="submit" title="Entfernen" aria-label="Entfernen" data-loeschen="Entfernen?">' . Ansicht::ico('loeschen') . '</button></form></li>';
+            }
+            $o .= '</ul>';
+        }
+        if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist kein Arbeitsplatz von Praxisherz (Mein Konto → Mein Arbeitsplatz).</p>';
+        elseif (!Geraete::istWahlPlatz($platz)) {
+            $o .= '<form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . '#geraete" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="platz-wahl">'
+                . '<button class="secondary mit-icon" type="submit">' . Ansicht::ico('bildschirm') . 'An diesem Arbeitsplatz („' . self::h($platz['name']) . '“) das Gerät immer wählen lassen</button></form>';
+        }
+        return $o . '</div>';
+    }
+
+    private static function import(): string {
+        $st = Import::stand();
+        return '<section class="card" id="uebernahme"><h2>Bilder übernehmen ' . Ansicht::hilfe('Für Bilder aus einem früheren Programm, das sie je Patient in Ordnern abgelegt hat. Sie erscheinen danach als Voruntersuchungen beim Patienten. Die Dateien im alten Ordner bleiben unverändert.') . '</h2>'
+            . '<p class="lead">Wählen Sie den Ordner, in dem die bisherigen Sonobilder liegen. Praxisherz liest JPEG, PNG, MP4 und DICOM (.dcm); GDT-Dateien liefern Name und Geburtsdatum.</p>'
+            . '<p class="hinweis">Beispiel: Die Bilder liegen unter <code>SonoGDT\\35\\20261015\\35_20261015-172937_1.jpg</code> (Patientennummer, Datum, Uhrzeit, laufende Nummer). Dann den Ordner <code>SonoGDT</code> wählen. Bei solchen Dateinamen liest Praxisherz Nummer, Datum, Uhrzeit und Reihenfolge direkt aus dem Namen.</p>'
+            . '<div id="so-import" data-ziel="' . self::h(Ansicht::u('/import')) . '" data-vorschau="' . self::h(Ansicht::u('/import/vorschau')) . '" data-teil="' . Import::TEIL . '"><div class="so-felder"><label>Welcher Ordner trägt die Patientennummer? <select id="so-ebene">'
+            . '<option value="1">Der oberste Ordner im gewählten Ordner</option><option value="2">Die zweite Ebene</option><option value="3">Die dritte Ebene</option></select></label>'
+            . '<label class="button secondary mit-icon so-datei">' . Ansicht::ico('ordner') . 'Ordner wählen<input type="file" id="so-ordner" webkitdirectory multiple hidden></label></div>'
+            . '<div id="so-imp-vorschau" hidden></div><p id="so-imp-start" hidden><button type="button" class="primary mit-icon" id="so-imp-los">' . Ansicht::ico('import') . 'Jetzt übernehmen</button></p>'
+            . '<progress id="so-imp-balken" max="100" value="0" hidden></progress><p class="hinweis" id="so-imp-stand" role="status"></p></div>'
+            . '<p class="hinweis">Bisher übernommen: ' . $st['studien'] . ' Untersuchungen mit ' . $st['bilder'] . ' Bildern' . ($st['wartend'] ? ' · ' . $st['wartend'] . ' DICOM-Dateien werden noch gewandelt' : '') . '. Doppelte Dateien werden übersprungen; die Übernahme lässt sich beliebig oft wiederholen. Die Seite muss dabei geöffnet bleiben.</p></section>';
+    }
+
+    private static function zustand(): string {
+        $d = Geraete::dienst();
+        $zeile = static fn(string $t, bool $ok, string $gut, string $schlecht): string => '<li><span><strong>' . sono_h($t) . '</strong></span><span class="tag ' . ($ok ? 'ok' : 'err') . '">' . sono_h($ok ? $gut : $schlecht) . '</span></li>';
+        $fehler = (int)Speicher::wert('empfang_fehler', '0');
+        return '<section class="card" id="zustand"><h2>Zustand</h2><ul class="so-zeilen">' . $zeile('Warteliste für die Geräte (Port ' . $d['ports']['warteliste'] . ')', $d['warteliste'], 'läuft', 'läuft nicht')
+            . $zeile('Bildempfang (Port ' . $d['ports']['bilder'] . ')', $d['bilder'], 'läuft', 'läuft nicht') . '</ul>'
+            . ($fehler > time() - 7 * 86400 ? '<p class="notice warn">Am ' . date('d.m.Y \u\m H:i', $fehler) . ' Uhr kam eine Datei an, die nicht gewandelt werden konnte (z. B. ein nicht unterstütztes Bildformat). Am Gerät als Bildformat „JPEG“ oder „unkomprimiert“ wählen.</p>' : '')
+            . '<p class="hinweis">Die Verbindung der Geräte ist nicht verschlüsselt und kennt keine Anmeldung (so arbeitet DICOM in der Praxis üblicherweise). Geschützt wird über die Firewall (nur das Netz der Geräte freigeben) und die Liste der eingetragenen Geräte.</p></section>';
+    }
+
+    public static function einstellungen(\KienzleModul $k, array $q, string $server): string {
+        return '<div data-einst>' . self::geraete($k, $q, $server) . self::messwerte($q) . self::bilder($k) . self::pdf($k) . self::akte() . self::import() . self::zustand() . '</div>';
+    }
+
+    // ---- Bausteine -------------------------------------------------------------------------------------------------------
+    /** Bausteine einer Untersuchungsart (Entwurf C): links die Gliederung (baut sono.js), rechts der gewählte Teil; ohne Skript stehen alle Teile untereinander. */
+    public static function bausteine(string $art): string {
+        $v = Bausteine::vorlage($art);
+        $o = '<p class="chips so-arten">';
+        foreach (Bausteine::ARTEN as $id => $name) $o .= '<a class="chip' . ($id === $art ? ' an' : '') . '" href="' . self::h(Ansicht::u('/bausteine', ['art' => $id])) . '">' . self::h($name) . '</a>';
+        $schreibweise = 'Je Zeile ein Baustein. + davor: gehört zum Normalbefund und ist vorgewählt. ! davor: auffällig, erscheint in der Beurteilung. Ohne Zeichen: neutral. '
+            . 'Diagnose: hinter dem Text mit senkrechten Strichen ICD-Code, Klartext, dauer oder akut und – wenn gewünscht – die Seite R, L oder B anhängen, z. B. „!Harnstau | N13.3 | Harnstauungsniere | akut | R“.';
+        $o .= '</p><section class="card" id="so-bausteine"><div class="so-kartenkopf"><h2>' . self::h(Bausteine::ARTEN[$art]) . ' ' . Ansicht::hilfe('„Normal“ gehört zum Normalbefund und ist beim Befunden vorgewählt, „Auffällig“ erscheint in der Beurteilung. '
+            . 'Eine Diagnose (ICD-Code) geht als gesichert an T2med; eine Dauerdiagnose je Patient nur beim ersten Mal. Seite: R = rechts, L = links, B = beidseits. Die mitgelieferten Codes sind Vorschläge – bitte prüfen. Schon geschriebene Befunde ändern sich nicht.')
+            . '</h2><span class="tag' . ($v['eigen'] ? ' ok' : '') . '">' . ($v['eigen'] ? 'Eigene Fassung' : 'Mitgelieferte Fassung') . '</span></div>'
+            . '<form method="post" action="' . self::h(Ansicht::u('/bausteine', ['art' => $art])) . '" class="stack" data-so-bsed="' . $art . '">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="bausteine"><input type="hidden" name="art" value="' . $art . '">'
+            . '<div class="so-ed"><nav class="so-ed-gl" data-so-gl aria-label="Gliederung" hidden></nav><div class="so-ed-inhalt">';
+        $i = 0;
+        $o .= '<div data-so-organe>';
+        foreach (array_merge($v['organe'], [['id' => '', 'name' => '', 'bausteine' => []], ['id' => '', 'name' => '', 'bausteine' => []]]) as $org) {
+            $o .= '<div class="so-bs" data-so-organ><input type="hidden" name="organ[' . $i . '][id]" value="' . self::h($org['id']) . '"><label>' . ($org['name'] === '' ? 'Neuer Abschnitt' : 'Abschnitt') . '<input name="organ[' . $i . '][name]" maxlength="60" value="' . self::h($org['name']) . '"' . ($org['name'] === '' ? ' placeholder="z. B. Schilddrüse (leer lassen = keiner)"' : '') . '></label>'
+                . '<label class="so-bs-nur">Gilt für<select name="organ[' . $i . '][nur]">' . implode('', array_map(static fn($w, $t) => '<option value="' . $w . '"' . ($w === ($org['nur'] ?? '') ? ' selected' : '') . '>' . self::h($t) . '</option>', array_keys(Bausteine::NUR), Bausteine::NUR)) . '</select></label>'
+                . '<textarea name="organ[' . $i . '][text]" rows="' . max(4, min(14, count($org['bausteine']) + 1)) . '" aria-label="Bausteine" spellcheck="true">' . self::h(Bausteine::alsText($org)) . '</textarea>'
+                . '<p class="hinweis so-bs-schreib">' . self::h($schreibweise) . '</p></div>';
+            $i++;
+        }
+        $o .= '</div><div class="so-ed-teil" data-so-teil="Überschrift und Beurteilung"><label>Überschrift des Befunds<input name="titel" required maxlength="80" value="' . self::h($v['titel']) . '"></label>'
+            . '<label>Beurteilung, wenn nichts Auffälliges gewählt ist<textarea name="normal" rows="2" maxlength="400">' . self::h($v['normal']) . '</textarea></label></div>'
+            . '<div class="so-ed-teil" data-so-teil="Indikation-Vorschläge"><label>Vorschläge für die Indikation (je Zeile einer)<textarea name="indikation" rows="6" maxlength="2400">' . self::h(implode("\n", $v['indikation'])) . '</textarea></label></div>'
+            . '<div class="so-ed-teil" data-so-teil="Procedere-Vorschläge"><label>Vorschläge für das Procedere (je Zeile einer)<textarea name="procedere" rows="6" maxlength="2400">' . self::h(implode("\n", $v['procedere'])) . '</textarea></label></div>'
+            . '<div class="so-ed-teil" data-so-teil="Leistungsziffern"><div class="so-felder"><label>Leistungsziffern Kasse (Vorbelegung)<textarea name="leistung_kasse" rows="2" maxlength="' . Bausteine::LEISTUNG_MAX . '">' . self::h($v['leistung']['kasse']) . '</textarea></label>'
+            . '<label>Leistungsziffern Privat (Vorbelegung)<textarea name="leistung_privat" rows="2" maxlength="' . Bausteine::LEISTUNG_MAX . '">' . self::h($v['leistung']['privat']) . '</textarea></label></div>'
+            . '<p class="hinweis">Im Befund wählt man Kasse oder Privat, die Ziffern stehen dann dort und lassen sich ändern. Mit <code>{seite}</code> im Text erscheint zusätzlich die Wahl rechts/links (eingesetzt wird „re“ bzw. „li“). Bitte die Ziffern selbst prüfen.</p></div>'
+            . '<div class="so-ed-teil" data-so-teil="Messwerte"><fieldset class="so-wahl"><legend>Messwerte in diesem Befund</legend><div class="so-haken">';
+        foreach (Messwerte::STANDARD as $key => [$name, $einheit]) $o .= '<label class="check"><input type="checkbox" name="werte[]" value="' . $key . '"' . (in_array($key, $v['werte'], true) ? ' checked' : '') . '> ' . self::h($name) . '</label>';
+        $o .= '</div></fieldset></div></div></div><p class="so-ed-fuss"><button class="primary" type="submit">Speichern</button> <span class="hinweis so-ed-ohne">Einen Abschnitt entfernen: seinen Namen leeren.</span><span class="hinweis" data-so-ungespeichert hidden>Noch nicht gespeichert.</span></p></form>';
+        if ($v['eigen']) {
+            $o .= '<form method="post" action="' . self::h(Ansicht::u('/bausteine', ['art' => $art])) . '" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="bausteine-zurueck"><input type="hidden" name="art" value="' . $art . '">'
+                . '<button class="secondary" type="submit" data-loeschen="Eigene Fassung verwerfen und die mitgelieferte nehmen?">Zurück zur mitgelieferten Fassung</button></form>';
+        }
+        return $o . '</section>';
+    }
+}

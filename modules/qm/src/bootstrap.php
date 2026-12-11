@@ -10,6 +10,8 @@ spl_autoload_register(static function (string $class): void {
 
 $daten = (string)getenv('KIENZLE_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) KienzleQm\Speicher::$data = $daten;
+$austausch = (string)getenv('KIENZLE_AUSTAUSCH_FRAGEBOGEN');
+if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) KienzleQm\Befragung::$austausch = $austausch;
 
 /** Webpfad des Moduls (von der Basis in KIENZLE_PFAD übergeben). */
 function qm_basis(): string {

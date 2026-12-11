@@ -1,0 +1,48 @@
+name: Fertige VM
+# Baut die fertige VM (vm/bauen.sh) und legt sie als Release „vm-abbild“ ab (immer die neueste, wird ersetzt): praxisherz-vm.ova und praxisherz-vm-hyperv.zip.
+# Abbilder zum Herunterladen nur aus main (Wunsch des Nutzers, 30.11.2026); die VM installiert dann den Kanal „stabil“ (nur signierte Endversionen).
+# Die Download-Seite des Lizenzservers reicht die Dateien weiter. Der Updater ignoriert dieses Release (Tag passt nicht zu core-v… / <modul>-v…).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['vm/**', 'iso/holen.py', 'installer/release-keys/**', 'installer/lizenz/**', '.github/workflows/vm.yml']
+  schedule:
+    - cron: '17 3 5 * *'   # monatlich neu, damit das Ubuntu-Abbild aktuell bleibt
+permissions:
+  contents: write
+concurrency:
+  group: vm-abbild
+  cancel-in-progress: false
+jobs:
+  vm:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false   # das Zugriffstoken bleibt nicht im Arbeitsordner (gh nimmt GH_TOKEN)
+      - name: Werkzeuge
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-utils libguestfs-tools gnupg dirmngr gpgv python3-yaml
+          # libguestfs braucht lesbare Kernel und KVM (beschleunigt, sonst sehr langsam)
+          sudo chmod 0644 /boot/vmlinuz-* || true
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
+      - name: Tests
+        run: python3 -B vm/tests/test_vm.py
+      - name: VM bauen
+        run: sudo -E env VM_KANAL=stabil bash vm/bauen.sh vm-aus
+      - name: Veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            printf 'Fertige VM Praxisherz (Ubuntu Server 26.04 LTS). Beim ersten Start: Passwort für den Wartungszugang „praxisadmin“ und Lizenzschlüssel.\n\n'
+            printf 'Bauzweig: %s, Stand: %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA"
+            for f in vm-aus/praxisherz-vm.ova vm-aus/praxisherz-vm-hyperv.zip; do printf 'SHA-256 %s: %s\n' "$(basename "$f")" "$(sha256sum "$f" | cut -d' ' -f1)"; done
+          } > notizen.md
+          cat notizen.md
+          gh release delete vm-abbild --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create vm-abbild vm-aus/praxisherz-vm.ova vm-aus/praxisherz-vm-hyperv.zip --target "$GITHUB_SHA" --title 'Fertige VM (neueste)' --notes-file notizen.md

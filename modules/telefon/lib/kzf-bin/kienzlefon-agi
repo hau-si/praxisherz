@@ -1,9 +1,44 @@
 #!/usr/bin/python3 -B
 # Startskript des Moduls telefon für „kienzlefon-agi“ aus Kienzlefon 2.7 (kienzlefon.cli:agi_main); ersetzt /opt/kienzlefon/venv/bin/kienzlefon-agi.
+# Ist der einfache Ablauf eingeschaltet und sind seine Ansagen erzeugt (lib/kzf_einfach.py), läuft er statt des Menüs von Kienzlefon.
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'kienzlefon'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from kienzlefon.cli import agi_main  # noqa: E402
 
-sys.exit(agi_main())
+
+def einfach() -> int | None:
+    import argparse
+    import logging
+    p = argparse.ArgumentParser(add_help=False)
+    p.add_argument('--config', default='/etc/kienzlefon/kienzlefon.toml')
+    p.add_argument('--phase', choices=('full', 'opening', 'menu'), default='full')
+    p.add_argument('--initial-digit', default='')
+    a, _ = p.parse_known_args()
+    try:
+        from kienzlefon.config import load_config
+        import kzf_einfach
+        config = load_config(Path(a.config))
+        kzf = Path(config.paths.spool).parent
+        if not kzf_einfach.bereit(kzf):
+            return None
+        klasse = kzf_einfach.ablauf_klasse()
+    except Exception:  # noqa: BLE001 – im Zweifel das bisherige Menü von Kienzlefon
+        logging.exception('Einfacher Ablauf nicht nutzbar, bisheriges Menü')
+        return None
+    from kienzlefon.agi import AgiChannel
+    from kienzlefon.ivr import ALL_DIGITS
+    ivr = klasse(config, AgiChannel(), kzf)
+    if a.phase == 'opening':
+        ivr.run_opening()
+    elif a.phase == 'menu':
+        ivr.run_menu(a.initial_digit if a.initial_digit in ALL_DIGITS else None)
+    else:
+        ivr.run()
+    return 0
+
+
+_r = einfach()
+sys.exit(agi_main() if _r is None else _r)

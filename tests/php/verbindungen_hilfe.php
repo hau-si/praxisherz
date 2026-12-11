@@ -9,6 +9,7 @@ function con_env(array $status = []): array {
     $env = new Env();
     Connections::$state = $env->dir . '/verb'; mkdir(Connections::$state);
     Connections::$unit = $env->dir . '/kienzle-verbindungen.path'; touch(Connections::$unit);
+    Connections::$nachrichtenStand = $env->dir . '/nachrichten-stand.json';
     file_put_contents(Connections::$state . '/status.json', json_encode($status + [
         't2med' => ['base_url' => 'https://t2med.example.org:16567/fhir', 'launch_urls' => ['https://t2med.example.org:16567/fhir'], 'pin' => false, 'api_key_gesetzt' => true, 'zertifikat' => ''],
         'mail' => null, 'ablage' => [['id' => 'steuerbuero', 'name' => 'Steuer<b>büro', 'art' => 'smb', 'host' => 'nas.example.org', 'freigabe' => 'praxis', 'ordner' => 'Kienzle', 'passwort_gesetzt' => true]],
@@ -18,8 +19,24 @@ function con_env(array $status = []): array {
     return [$env, new Connections($env->db)];
 }
 
+/** Wartende Aufträge an den Verbindungsdienst (je Auftrag eine Datei, älteste zuerst). */
+function anfragen_v(Env $env): array {
+    $out = [];
+    foreach (is_dir($env->dir . '/anfragen') ? scandir($env->dir . '/anfragen') : [] as $n) {
+        if (preg_match('/^verbindungen(-\d{1,20}-[0-9a-f]{8,32})?\.json$/D', $n)) $out[] = $env->dir . '/anfragen/' . $n;
+    }
+    // Die frühere einzelne Datei zuerst, dann nach der Zeit im Namen.
+    usort($out, fn($a, $b) => [basename($a) !== 'verbindungen.json', $a] <=> [basename($b) !== 'verbindungen.json', $b]);
+    return $out;
+}
+
+/** Alle wartenden Aufträge verwerfen. */
+function anfragen_v_leeren(Env $env): void { foreach (anfragen_v($env) as $f) unlink($f); }
+
+/** Ältesten wartenden Auftrag lesen und entfernen. */
 function req_v(Env $env): array {
-    $f = $env->dir . '/anfragen/verbindungen.json';
+    $f = anfragen_v($env)[0] ?? '';
+    check($f !== '', 'kein Auftrag an den Verbindungsdienst');
     $r = json_decode((string)file_get_contents($f), true);
     check(substr(sprintf('%o', fileperms($f)), -3) === '600', 'Anfrage mit Passwörtern nicht 0600');
     unlink($f);

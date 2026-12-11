@@ -5,13 +5,13 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.51"
-core_api = "2"
+version = "0.1.0-beta.81"
+core_api = "4"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
 [system]
 packages = ["asterisk", "asterisk-modules", "asterisk-prompt-de", "php-fpm", "php-cli", "php-mbstring", "php-curl", "php-sqlite3", "python3", "python3-reportlab", "python3-pypdf", "python3-cryptography", "ghostscript", "qpdf", "libtiff-tools", "acl", "ffmpeg", "python3-venv", "espeak-ng", "libsndfile1", "libgomp1", "git"]
-services = ["kienzle-telefon-asterisk.service", "kienzle-telefon-fax.service", "kienzle-telefon-pflege.service", "kienzle-telefon-pflege.timer", "kienzle-telefon-ansagen.service", "kienzle-telefon-ansagen.path", "kienzle-telefon-whisper.service", "kienzle-telefon-whisper.path", "kienzle-telefon-steuerung.service", "kienzle-telefon-steuerung.path", "kienzle-telefon-prov.service", "kienzle-telefon-ereignisse.service", "kienzle-telefon-zeiten.service", "kienzle-telefon-zeiten.path", "kienzle-telefon-zeiten.timer"]
+services = ["kienzle-telefon-asterisk.service", "kienzle-telefon-fax.service", "kienzle-telefon-pflege.service", "kienzle-telefon-pflege.timer", "kienzle-telefon-ansagen.service", "kienzle-telefon-ansagen.path", "kienzle-telefon-whisper.service", "kienzle-telefon-whisper.path", "kienzle-telefon-steuerung.service", "kienzle-telefon-steuerung.path", "kienzle-telefon-prov.service", "kienzle-telefon-ereignisse.service", "kienzle-telefon-zeiten.service", "kienzle-telefon-zeiten.path", "kienzle-telefon-zeiten.timer", "kienzle-telefon-ki.service", "kienzle-telefon-ki.timer"]
 disables = ["asterisk.service"]
 user = "ks-telefon"
 data = "/var/lib/kienzle/telefon"
@@ -87,7 +87,12 @@ label = "Telefon: Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern"
 
 [[rights]]
 id = "patienten"
-label = "Telefon: Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen"
+label = "Telefon: im Telefonbuch suchen und Akte in T2med öffnen"
+mfa = true
+
+[[rights]]
+id = "telefonbuch"
+label = "Telefon: Telefonbuch bearbeiten und Liste aus T2med einlesen"
 mfa = true
 
 [[rights]]
@@ -102,6 +107,10 @@ label = "Telefonverzeichnis aus T2med laden"
 schema = "praxisherz-telefon"
 label = "Akteneintrag aus Telefon"
 
+[[starters]]
+schema = "praxisherz-sms"
+label = "SMS an Patienten"
+
 [[connections]]
 id = "zeiten"
 purpose = "Öffnungs- und Telefonzeiten sowie Ansagen bei Urlaub, Feiertagen und Vertretung aus Praxis → Öffnungszeiten"
@@ -114,7 +123,7 @@ required = false
 
 [[connections]]
 id = "nachrichten"
-purpose = "SMS an Anrufer aus den Vorgängen (z. B. „Ihr Rezept liegt bereit“)"
+purpose = "SMS an Anrufer aus den Vorgängen und an Patienten aus T2med (z. B. „Ihr Rezept liegt bereit“)"
 required = false
 
 [[exchange]]

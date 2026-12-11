@@ -59,6 +59,15 @@ check(Fax::kontakt($kid)['nummer'] === '49309876543', 'Kontakt gespeichert (norm
 $e = Fax::empfaenger([['kontakt' => (string)$kid], ['name' => 'Dr. Erika Beispiel', 'nummer' => '030 1112223', 'merken' => '1'], ['name' => '', 'nummer' => '']]);
 check(count($e) === 2 && $e[0]['name'] === 'Labor Beispiel' && $e[0]['nummer'] === '49309876543' && $e[1]['merken'], 'Empfänger aus Telefonbuch und Eingabe');
 wirft(fn() => Fax::empfaenger([['name' => 'X', 'nummer' => '1']]), 'ungültige Nummer', 'Faxnummer');
+// Zielsperre: teure Sonderrufnummern nie, Ausland nur nach Freigabe durch einen Admin
+foreach (['0900 123456', '+49 137 123456', '0138 1234567', '0118 331', '0190 123456', '0049 900 123456'] as $teuer) wirft(fn() => Fax::empfaenger([['name' => 'X', 'nummer' => $teuer]]), "Sonderrufnummer $teuer", 'Sonderrufnummern');
+check(Fax::zielGesperrt('4930123456') === '' && Fax::zielGesperrt('491901234') !== '' && Fax::einstellungen()['ausland'] === false, 'Ortsnetz frei, 019 gesperrt, Ausland als Vorgabe aus');
+wirft(fn() => Fax::empfaenger([['name' => 'X', 'nummer' => '0033 1 23456789']]), 'Ausland gesperrt', 'Ausland');
+wirft(fn() => Fax::sendenAuswahl(['x/y.pdf'], [['name' => 'X', 'nummer' => '49900123456', 'merken' => false]], 'fine', true, true, 'anna'), 'Sperre auch an der Sendestelle', 'Sonderrufnummern');
+Fax::sperrenSpeichern(true);
+check(Fax::empfaenger([['name' => 'X', 'nummer' => '0033 1 23456789']])[0]['nummer'] === '33123456789', 'Ausland nach Freigabe möglich');
+wirft(fn() => Fax::empfaenger([['name' => 'X', 'nummer' => '0900 123456']]), 'Sonderrufnummer trotz Auslandsfreigabe', 'Sonderrufnummern');
+Fax::sperrenSpeichern(false);
 wirft(fn() => Fax::empfaenger([]), 'kein Empfänger', 'mindestens einen');
 wirft(fn() => Fax::empfaenger([['kontakt' => '999']]), 'unbekannter Kontakt', 'nicht gefunden');
 
@@ -268,6 +277,48 @@ if (Fax::einstellungen()['ocr'] && is_executable('/usr/bin/tesseract')) {
     check(Fax::exportieren($km) === 1, 'nach der Texterkennung abgelegt');
     Fax::eingangLoeschen($frisch);
 }
+// Abgleich: aus dem Exportordner entfernte Faxe (z. B. von T2med eingelesen) werden als gelesen archiviert – nur bei bestätigter Ablage
+mkdir("$dir/holen", 0770); mkdir("$dir/geholt", 0770);
+file_put_contents("$verb/fax.json", json_encode(['ablage' => ['ausgang' => "$dir/ausgang", 'eingang' => "$dir/lauscheingang", 'holen' => "$dir/holen", 'geholt' => "$dir/geholt",
+    'ziele' => [['id' => 'steuerbuero', 'name' => 'NAS Praxis']]]]));
+$kh = new KienzleModul('fax', ['KIENZLE_BENUTZER' => 'x'], $verb);
+$fx = '20260301-101500_49301234500_1772360100123';
+check(Fax::einstellungen()['export']['archivieren'] === false && Fax::abgleichen($kh) === 0 && !glob("$dir/holen/*.json"), 'Abgleich aus, wenn nicht gewählt');
+Fax::nasSpeichern($km, ['export_ziel' => 'steuerbuero', 'export_ordner' => 'Fax-Eingang', 'export_jahresordner' => '1', 'export_archivieren' => '1', 'lausch_ziel' => 'steuerbuero', 'lausch_ordner' => 'Fax-Ausgang']);
+$antwort = function (array|false $namen) use ($dir): void {          // nachgestellte Basis (ablage.holen, art „liste“)
+    foreach (glob("$dir/holen/*.json") ?: [] as $f) {
+        $a = json_decode((string)file_get_contents($f), true);
+        check($a['art'] === 'liste' && $a['ziel'] === 'steuerbuero' && $a['ordner'] === 'Fax-Eingang/2026/03', 'Ordnerliste angefragt: ' . $a['ordner']);
+        file_put_contents("$dir/geholt/" . basename($f), json_encode($namen === false ? ['ok' => false, 'meldung' => 'NT_STATUS_IO_TIMEOUT'] : ['ok' => true, 'namen' => $namen, 'vollstaendig' => true]));
+        unlink($f);
+    }
+};
+$t = time();
+check(Fax::abgleichen($kh, $t) === 0 && count(glob("$dir/holen/*.json")) === 1, 'Ordner angefragt');
+$antwort([]);
+check(Fax::abgleichen($kh, $t + 10) === 0 && !in_array($fx, array_column(Fax::eingang('archiv'), 'name'), true), 'Datei fehlt, aber Ablage noch nicht bestätigt: nichts');
+check(!glob("$dir/geholt/*"), 'Ergebnis aufgeräumt');
+array_map('unlink', glob("$dir/ausgang/2*.json") ?: []);              // Basis hat abgelegt
+check(Fax::abgleichen($kh, $t + 20) === 0 && !glob("$dir/holen/*.json"), 'Ablage bestätigt, Abstand eingehalten');
+check(Fax::abgleichen($kh, $t + 20 + Fax::ABGLEICH_ABSTAND) === 0 && count(glob("$dir/holen/*.json")) === 1, 'nach dem Abstand neu angefragt');
+$antwort([$meta['name'], 'anderes.pdf']);
+check(Fax::abgleichen($kh, $t + 30 + Fax::ABGLEICH_ABSTAND) === 0, 'Datei noch da');
+check(Fax::abgleichen($kh, $t + 30 + 2 * Fax::ABGLEICH_ABSTAND) === 0, 'neu angefragt');
+$antwort(false);
+check(Fax::abgleichen($kh, $t + 40 + 2 * Fax::ABGLEICH_ABSTAND) === 0 && in_array($fx, array_column(Fax::eingang(), 'name'), true), 'NAS nicht erreichbar: nichts archiviert');
+check(Fax::abgleichen($kh, $t + 40 + 3 * Fax::ABGLEICH_ABSTAND) === 0, 'wieder angefragt');
+$antwort(['anderes.pdf']);
+check(Fax::abgleichen($kh, $t + 50 + 3 * Fax::ABGLEICH_ABSTAND) === 1, 'aus dem Exportordner entfernt: archiviert');
+$arch = array_values(array_filter(Fax::eingang('archiv'), fn($e) => $e['name'] === $fx));
+check(count($arch) === 1 && $arch[0]['gelesen'] && !in_array($fx, array_column(Fax::eingang(), 'name'), true) && Fax::archivAnzahl() >= 1, 'im Archiv und gelesen, nicht mehr im Eingang');
+check(Fax::abgleichen($kh, $t + 50 + 5 * Fax::ABGLEICH_ABSTAND) === 0 && !glob("$dir/holen/*.json"), 'keine Anfrage mehr ohne offene Faxe');
+check(Fax::exportieren($km) === 0, 'archiviertes Fax nicht erneut exportiert');
+Fax::archivieren($fx, false);
+check(in_array($fx, array_column(Fax::eingang(), 'name'), true) && !Fax::eingang('archiv'), 'zurück in den Eingang');
+Fax::archivieren($fx);
+check(in_array($fx, array_column(Fax::eingang('archiv'), 'name'), true), 'von Hand archiviert');
+wirft(fn() => Fax::archivieren('../x'), 'Name geprüft', 'ungültig');
+Fax::archivieren($fx, false);
 Fax::nasSpeichern($km, ['export_ziel' => '', 'lausch_ziel' => '']);
 check(!is_file("$dir/ausgang/lauschen.anfrage") && Fax::exportieren($km) === 0, 'Lauschordner und Export wieder aus');
 Fax::nasSpeichern($km, ['export_ziel' => 'steuerbuero', 'export_ordner' => 'Fax-Eingang', 'lausch_ziel' => 'steuerbuero', 'lausch_ordner' => 'Fax-Ausgang']);
@@ -305,6 +356,17 @@ $mail = json_decode((string)file_get_contents($mails[0]), true);
 check(count($mails) === 1 && $mail['art'] === 'mail' && $mail['an'] === ['empfang@example.org', 'mfa@example.org'] && $mail['betreff'] === 'Neues Fax eingegangen'
     && str_contains($mail['text'], 'Ein neues Fax ist eingegangen (2 Seiten).') && !str_contains($mail['text'], '1234500'), 'Benachrichtigung ohne Absender');
 check(Fax::eingangMelden($km) === 0, 'nur einmal gemeldet');
+// Rückmeldung: wartet, verschickt oder (z. B. abgelaufene Google-Anmeldung) nicht verschickt – sichtbar in den Einstellungen und als roter Hinweis
+$job = basename($mails[0], '.json');
+check(Fax::meldenStand($km)['stand'] === 'wartet' && str_contains(Ansicht::meldenZeile(Fax::meldenStand($km)), 'Wird verschickt'), 'Benachrichtigung wartet');
+unlink($mails[0]);
+file_put_contents("$dir/nachrichten/$job.ergebnis", json_encode(['stand' => 'fehler', 'meldung' => 'Die Anmeldung bei Google ist abgelaufen.', 'zeit' => time()]));
+check(str_contains(Ansicht::meldenZeile(Fax::meldenStand($km)), 'nicht verschickt: Die Anmeldung bei Google ist abgelaufen.'), 'Fehlschlag in den Einstellungen');
+$rot = array_values(array_filter(Fax::hinweise(['admin' => true], '/fax', $km), fn($x) => $x['titel'] === 'E-Mail bei Faxeingang nicht verschickt'));
+check(count($rot) === 1 && $rot[0]['stufe'] === 'err' && $rot[0]['link'] === '/fax/einstellungen', 'roter Hinweis für Admins');
+check(!array_filter(Fax::hinweise(['admin' => false, 'eingang' => true], '/fax', $km), fn($x) => $x['marke'] === 'Fehler' && str_starts_with($x['titel'], 'E-Mail')), 'nicht für alle');
+file_put_contents("$dir/nachrichten/$job.ergebnis", json_encode(['stand' => 'gesendet', 'meldung' => 'E-Mail verschickt.', 'zeit' => time()]));
+check(str_contains(Ansicht::meldenZeile(Fax::meldenStand($km)), 'verschickt.') && !array_filter(Fax::hinweise(['admin' => true], '/fax', $km), fn($x) => $x['marke'] === 'Fehler'), 'nach Erfolg kein Hinweis');
 Fax::benachrichtigungSpeichern(['mail_eingang' => '']);
 check(Fax::einstellungen()['mail_eingang'] === [], 'Benachrichtigung aus');
 $r = Fax::pflege($km);
@@ -437,7 +499,7 @@ $html = Ansicht::seite('/', $basis + ['kontakte' => Fax::kontakte(), 'aktive' =>
 check(str_contains($html, 'Überweisung Max Mustermann') && str_contains($html, 'Fehler &lt;i&gt;') && str_contains($html, 'empfaenger[4][nummer]') && !str_contains($html, 'href="/fax/einstellungen"'), 'Senden-Seite');
 check(substr_count($html, '<form') === substr_count($html, '</form>'), 'Formulare geschlossen');
 check(substr_count($html, 'name="auswahl[]"') >= 2 && substr_count($html, ' checked><span class="fx-nr" aria-hidden="true">1</span>') === 1, 'neuestes Dokument vorgewählt');
-check(str_contains($html, '★ Labor Beispiel') && str_contains($html, '⟲ Klinik') && str_contains($html, '/fax/vorschau?dok='), 'Favoriten, Zuletzt, Vorschau');
+check(preg_match('#<svg class="ico"[^>]*>.*?</svg> Labor Beispiel#', $html) === 1 && preg_match('#</svg> Klinik#', $html) === 1 && !str_contains($html, '★') && str_contains($html, '/fax/vorschau?dok='), 'Favoriten, Zuletzt, Vorschau');
 check(substr_count($html, 'class="fx-empfaenger">') === 1 && substr_count($html, 'class="fx-empfaenger" hidden data-weitere') === 4, 'ein Empfänger, weitere über +');
 $html = Ansicht::seite('/eingang', $basis + ['eingang' => Fax::eingang()]);
 check(!Fax::eingang() || str_contains($html, 'data-vorschau="/fax/vorschau?art=eingang&amp;datei='), 'Eingang mit Vorschau beim Überfahren');

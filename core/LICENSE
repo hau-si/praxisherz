@@ -50,8 +50,8 @@ eigenen Lizenzen.
 Der Ordner modules/telefon/kienzlefon (Kienzlefon von Thomas Kienzle, Wartemusik von Johannes Plachetka) bleibt
 unter der MIT-Lizenz; maßgeblich sind die Dateien LICENSE und THIRD_PARTY_NOTICES.md in diesem Ordner.
 
-Teile dieser Software wurden aus Programmen von Dr. Thomas Kienzle übernommen (SumUp-Suite, Kienzlefax), die unter
-der MIT-Lizenz veröffentlicht wurden. Für diese übernommenen Teile bleibt der Hinweis im Anhang erhalten.
+Teile der Module Fax und Telefon wurden aus Kienzlefax von Dr. Thomas Kienzle übernommen, das unter der MIT-Lizenz
+veröffentlicht wurde. Für diese übernommenen Teile bleibt der Hinweis im Anhang erhalten.
 
 7. Haftung
 
@@ -59,9 +59,9 @@ Die Software wird so bereitgestellt, wie sie ist. Die Haftung des Rechteinhabers
 Fahrlässigkeit beschränkt, soweit gesetzlich zulässig.
 
 
-Anhang: Hinweis zu den aus der SumUp-Suite und Kienzlefax übernommenen Teilen
+Anhang: Hinweis zu den aus Kienzlefax übernommenen Teilen
 
-Copyright (c) 2026 Dr. Thomas Kienzle und Mitwirkende
+Copyright (c) 2026 Dr. Thomas Kienzle
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

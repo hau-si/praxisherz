@@ -1,0 +1,95 @@
+"""Prüft die GitHub-Workflows (.github/workflows): Schreibrecht nur im Veröffentlichungs-Job, dieselbe Prüfung (mit shellcheck
+und ruff) vor jeder Veröffentlichung, kein Zugriffstoken im ausgecheckten Arbeitsordner."""
+import re
+import subprocess
+import unittest
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError:      # python3-yaml fehlt: am eigenen Rechner überspringen, auf GitHub ist es installiert
+    yaml = None
+
+ROOT = Path(__file__).resolve().parents[2]
+WF = ROOT / '.github' / 'workflows'
+
+
+def laden(name: str) -> dict:
+    return yaml.safe_load((WF / name).read_text(encoding='utf-8'))
+
+
+@unittest.skipIf(yaml is None, 'python3-yaml nicht installiert')
+class Workflows(unittest.TestCase):
+    def test_schreibrecht_nur_zum_veroeffentlichen(self):
+        for name in ('beta.yml', 'release.yml'):
+            w = laden(name)
+            self.assertEqual(w['permissions'], {'contents': 'read'}, name)
+            schreibend = [j for j, d in w['jobs'].items() if (d.get('permissions') or {}).get('contents') == 'write']
+            self.assertEqual(schreibend, ['veroeffentlichen'], name)
+            v = w['jobs']['veroeffentlichen']
+            # Der Job mit Schreibrecht führt keinen Code aus dem Repository aus: kein Auschecken, keine Tests, kein Bauen.
+            self.assertEqual([s.get('uses', '').split('@')[0] for s in v['steps'] if 'uses' in s], ['actions/download-artifact'], name)
+            text = '\n'.join(s.get('run', '') for s in v['steps'])
+            for verboten in ('run-all.sh', 'starter-bauen', 'release-bauen', 'python3', 'bash '):
+                self.assertNotIn(verboten, text, name)
+            self.assertIn('gh release create', text)
+            self.assertIn('bauen', v['needs'])
+            # Gebaut wird erst nach der Prüfung, und die Prüfung ist dieselbe wie bei jedem Push.
+            self.assertIn('pruefung', w['jobs']['bauen']['needs'], name)
+            self.assertEqual(w['jobs']['pruefung']['uses'], './.github/workflows/pruefung.yml', name)
+            self.assertEqual(w['jobs']['pruefung'].get('permissions'), {'contents': 'read'}, name)
+
+    def test_pruefung_ist_aufrufbar_und_hat_die_werkzeuge(self):
+        w = laden('pruefung.yml')
+        on = w.get('on', w.get(True))           # YAML liest „on“ als Wahrheitswert
+        self.assertIn('workflow_call', on)
+        self.assertEqual(w['permissions'], {'contents': 'read'})
+        tests = w['jobs']['tests']
+        self.assertEqual(tests['env']['PRUEFWERKZEUGE'], 'pflicht')
+        text = '\n'.join(s.get('run', '') for s in tests['steps'])
+        self.assertRegex(text, r'apt-get install[^\n]* shellcheck')
+        self.assertIn('ruff', text)
+        self.assertIn('bash tests/run-all.sh', text)
+
+    def test_kein_token_im_arbeitsordner(self):
+        for datei in sorted(WF.glob('*.yml')):
+            w = yaml.safe_load(datei.read_text(encoding='utf-8'))
+            for job, d in w['jobs'].items():
+                for s in d.get('steps') or []:
+                    if s.get('uses', '').startswith('actions/checkout@'):
+                        self.assertIs((s.get('with') or {}).get('persist-credentials'), False, f'{datei.name}: {job}')
+
+    def test_werte_aus_dem_lauf_nur_ueber_umgebungsvariablen(self):
+        """Ausdrücke ${{ … }} nie direkt in Shell-Zeilen (Einschleusen über Tag- oder Dateinamen)."""
+        for name in ('beta.yml', 'release.yml'):
+            for job, d in laden(name)['jobs'].items():
+                for s in d.get('steps') or []:
+                    self.assertNotIn('${{', s.get('run', ''), f'{name}: {job}')
+
+
+class Testlauf(unittest.TestCase):
+    """tests/run-all.sh: Mit PRUEFWERKZEUGE=pflicht ist ein fehlendes Prüfwerkzeug ein Fehler, sonst nur ein Hinweis."""
+
+    def funktion(self) -> str:
+        text = (ROOT / 'tests' / 'run-all.sh').read_text(encoding='utf-8')
+        m = re.search(r'^werkzeug_fehlt\(\) \{\n.*?^\}\n', text, re.M | re.S)
+        self.assertIsNotNone(m)
+        self.assertIn('ruff check --no-cache --select E,F,W,B --line-length 180', text)
+        self.assertIn('werkzeug_fehlt ruff', text)
+        self.assertIn('werkzeug_fehlt shellcheck', text)
+        self.assertNotIn('Stilprüfung übersprungen', text)
+        return m.group(0)
+
+    def test_pflicht_oder_hinweis(self):
+        f = self.funktion()
+        frei = subprocess.run(['bash', '-c', f + 'werkzeug_fehlt ruff; echo weiter'], capture_output=True, text=True, env={'PATH': '/usr/bin:/bin'})
+        self.assertEqual(frei.returncode, 0)
+        self.assertIn('weiter', frei.stdout)
+        pflicht = subprocess.run(['bash', '-c', f + 'werkzeug_fehlt ruff; echo weiter'], capture_output=True, text=True, env={'PATH': '/usr/bin:/bin', 'PRUEFWERKZEUGE': 'pflicht'})
+        self.assertEqual(pflicht.returncode, 1)
+        self.assertNotIn('weiter', pflicht.stdout)
+        self.assertIn('ruff fehlt', pflicht.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()

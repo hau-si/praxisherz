@@ -1,0 +1,259 @@
+// Personal (Modul personal): kleine Helfer im Browser. Ohne Skript bleiben alle Formulare benutzbar (dann sind alle Felder sichtbar).
+(() => {
+  'use strict';
+
+  // Team: Liste nach Namen filtern (nur im Browser)
+  const suche = document.querySelector('[data-pe-suche]');
+  if (suche) {
+    suche.addEventListener('input', () => {
+      const q = suche.value.trim().toLowerCase();
+      document.querySelectorAll('.vg-zeile[data-name]').forEach((z) => { z.hidden = q !== '' && !z.dataset.name.toLowerCase().includes(q); });
+    });
+  }
+
+  // Vertrag: nur die Felder zeigen, die zur Wahl passen (Gehalt nach Tarif | eigenes Gehalt; Sonderzahlung als Betrag)
+  const koppeln = (wahl, merkmal) => {
+    document.querySelectorAll('select[' + wahl + ']').forEach((sel) => {
+      const form = sel.closest('form') || document;
+      const zeigen = () => form.querySelectorAll('[' + merkmal + ']').forEach((f) => {
+        const an = f.getAttribute(merkmal).split(' ').includes(sel.value);
+        f.hidden = !an;
+        f.querySelectorAll('input, select, textarea').forEach((x) => { x.disabled = !an; });
+      });
+      sel.addEventListener('change', zeigen);
+      zeigen();
+    });
+  };
+  koppeln('data-pe-modus', 'data-pe-nur');
+  koppeln('data-pe-sonder', 'data-pe-nur-sonder');
+
+  // Tarif: alle Beträge der Tabelle um einen Prozentsatz erhöhen (auf volle Cent gerundet; gespeichert erst mit „Speichern“)
+  const zahl = (s) => { const n = parseFloat(String(s).replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+  document.addEventListener('click', (e) => {
+    const knopf = e.target.closest('[data-pe-erhoehen]');
+    if (!knopf) return;
+    const form = knopf.closest('form');
+    const p = zahl((form.querySelector('[data-pe-prozent]') || {}).value || '');
+    if (p === null || p <= -50 || p > 50) return;
+    form.querySelectorAll('[data-pe-betrag]').forEach((f) => {
+      const n = zahl(f.value);
+      if (n !== null && n > 0) f.value = (Math.round(n * (100 + p)) / 100).toFixed(2).replace('.', ',');
+    });
+  });
+
+  // Akte: PDF roh hochladen (Klick, Tastatur oder Hineinziehen); danach die Seite mit Meldung neu laden
+  document.querySelectorAll('[data-hochladen]').forEach((feld) => {
+    const wahl = feld.querySelector('input[type="file"]');
+    const stand = feld.querySelector('.pe-ablage-stand');
+    const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+    const sagen = (text, fehler) => { stand.hidden = false; stand.textContent = text; stand.classList.toggle('fehler', !!fehler); };
+    const senden = (datei) => {
+      if (!datei) return;
+      if (datei.size > 7 * 1024 * 1024) { sagen('Die Datei ist zu groß (höchstens 7 MB).', true); return; }
+      sagen('„' + datei.name + '“ wird hochgeladen …');
+      fetch(feld.dataset.hochladen, { method: 'POST', credentials: 'same-origin', body: datei,
+        headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Personal-Datei': encodeURIComponent(datei.name),
+          'X-Personal-Kategorie': (document.getElementById('pe-kategorie') || {}).value || '' } })
+        .then((r) => r.json().catch(() => ({ error: 'Hochladen nicht möglich.' })).then((d) => ({ ok: r.ok, d })))
+        .then(({ ok, d }) => {
+          if (!ok || d.error) { sagen(d.error || 'Hochladen nicht möglich.', true); return; }
+          window.location.href = feld.dataset.weiter + (feld.dataset.weiter.includes('?') ? '&' : '?') + 'ok=dok';
+        })
+        .catch(() => sagen('Hochladen nicht möglich. Bitte die Verbindung prüfen.', true));
+    };
+    feld.addEventListener('click', (e) => { if (e.target !== wahl) wahl.click(); });
+    feld.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wahl.click(); } });
+    wahl.addEventListener('change', () => senden(wahl.files[0]));
+    ['dragenter', 'dragover'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.add('ziel'); }));
+    ['dragleave', 'drop'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.remove('ziel'); }));
+    feld.addEventListener('drop', (e) => senden(e.dataTransfer.files[0]));
+  });
+
+  // Urlaubsantrag: Der letzte Tag folgt dem ersten; im Kalender darunter setzt der erste Klick den ersten, der zweite den letzten Tag.
+  const zr = document.querySelector('[data-pe-zeitraum]');
+  const von = document.querySelector('input[data-pe-von]');
+  const bis = document.querySelector('input[data-pe-bis]');
+  if (von && bis) {
+    const gueltig = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+    const zwei = (n) => String(n).padStart(2, '0');
+    const plus = (d, n) => { const t = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + n)); return t.getUTCFullYear() + '-' + zwei(t.getUTCMonth() + 1) + '-' + zwei(t.getUTCDate()); };
+    const wtag = (d) => (new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10))).getUTCDay() + 6) % 7;
+    const deutsch = (d) => d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4);
+    const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+    const TAGE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+    let vorher = von.value;
+    let wartet = gueltig(von.value) && bis.value === von.value;
+    let monat = (gueltig(von.value) ? von.value : (zr ? zr.dataset.heute : '') || '').slice(0, 7);
+    let zeichnen = () => {};
+    let faerben = () => {};
+
+    von.addEventListener('change', () => {
+      if (!gueltig(von.value)) return;
+      // folgt, solange der letzte Tag leer ist, noch dem alten ersten Tag entspricht oder vor dem neuen läge
+      if (!gueltig(bis.value) || bis.value === vorher || bis.value < von.value) { bis.value = von.value; wartet = true; }
+      bis.min = von.value;
+      vorher = von.value;
+      monat = von.value.slice(0, 7);
+      zeichnen();
+    });
+    bis.addEventListener('change', () => { wartet = false; faerben(); });
+
+    if (zr && monat) {
+      let daten = { feiertag: {}, zu: [] };
+      try { daten = JSON.parse(zr.querySelector('script').textContent) || daten; } catch (e) { /* ohne Feiertage */ }
+      const feiertag = daten.feiertag && !Array.isArray(daten.feiertag) ? daten.feiertag : {};
+      const zu = new Set(daten.zu || []);
+      const min = zr.dataset.min || '';
+      const el = (name, klasse, text) => { const e = document.createElement(name); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; };
+      const kopf = el('div', 'pe-zr-kopf');
+      const blatt = (richtung, titel) => {
+        const b = el('button', 'ib');
+        b.type = 'button'; b.title = titel; b.setAttribute('aria-label', titel);
+        if (window.Praxisherz && window.Praxisherz.symbol) b.appendChild(window.Praxisherz.symbol(richtung < 0 ? 'zurueck' : 'weiter')); else b.textContent = richtung < 0 ? '‹' : '›';
+        b.addEventListener('click', () => { monat = plus(monat + '-15', richtung * 30).slice(0, 7); zeichnen(); });
+        return b;
+      };
+      const text = el('p', 'pe-zr-text');
+      text.setAttribute('role', 'status');
+      const monate = el('div', 'pe-zr-monate');
+      kopf.append(blatt(-1, 'Monat davor'), text, blatt(1, 'Monat danach'));
+      zr.append(kopf, monate);
+      zr.hidden = false;
+
+      faerben = (zeiger) => {
+        const a = gueltig(von.value) ? von.value : '';
+        let e = gueltig(bis.value) && bis.value >= a ? bis.value : a;
+        const probe = wartet && zeiger && a && zeiger > a;
+        if (probe) e = zeiger;
+        monate.querySelectorAll('button[data-d]').forEach((b) => {
+          const d = b.dataset.d;
+          const drin = a !== '' && d >= a && d <= e;
+          b.classList.toggle('in', drin);
+          b.classList.toggle('rand', drin && (d === a || d === e));
+          b.classList.toggle('probe', drin && !!probe);
+          b.setAttribute('aria-pressed', drin ? 'true' : 'false');
+        });
+        if (!a) { text.textContent = 'Im Kalender den ersten Tag anklicken.'; return; }
+        const n = Math.round((Date.parse(e) - Date.parse(a)) / 86400000) + 1;
+        text.textContent = (n === 1 ? TAGE[wtag(a)] + ', ' + deutsch(a) + ' · 1 Tag' : TAGE[wtag(a)] + ', ' + deutsch(a) + ' bis ' + TAGE[wtag(e)] + ', ' + deutsch(e) + ' · ' + n + ' Kalendertage')
+          + (wartet ? ' – für mehrere Tage jetzt den letzten Tag anklicken' : '');
+      };
+
+      zeichnen = () => {
+        monate.textContent = '';
+        for (let i = 0; i < 2; i++) {
+          const m = i === 0 ? monat : plus(monat + '-15', 30).slice(0, 7);
+          const kasten = el('div', 'pe-monat');
+          kasten.appendChild(el('h3', '', MONATE[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4)));
+          const gitter = el('div', 'pe-tage pe-zr-tage');
+          TAGE.forEach((t) => gitter.appendChild(el('span', 'kopf', t)));
+          for (let l = wtag(m + '-01'); l > 0; l--) gitter.appendChild(el('span'));
+          for (let d = m + '-01'; d.slice(0, 7) === m; d = plus(d, 1)) {
+            const b = el('button', '', String(+d.slice(8, 10)));
+            b.type = 'button';
+            b.dataset.d = d;
+            const name = feiertag[d] !== undefined ? (feiertag[d] || 'Feiertag') : (zu.has(d) ? 'Praxis geschlossen' : '');
+            if (feiertag[d] !== undefined) b.classList.add('ft'); else if (wtag(d) > 4) b.classList.add('we'); else if (zu.has(d)) b.classList.add('zu');
+            if (d === zr.dataset.heute) b.classList.add('heute');
+            b.title = deutsch(d) + (name ? ' · ' + name : '');
+            b.setAttribute('aria-label', TAGE[wtag(d)] + ', ' + deutsch(d) + (name ? ', ' + name : ''));
+            if (min && d < min) b.disabled = true;
+            gitter.appendChild(b);
+          }
+          kasten.appendChild(gitter);
+          monate.appendChild(kasten);
+        }
+        faerben();
+      };
+
+      monate.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-d]');
+        if (!b || b.disabled) return;
+        const d = b.dataset.d;
+        if (wartet && gueltig(von.value) && d > von.value) { bis.value = d; wartet = false; } else { von.value = d; bis.value = d; bis.min = d; vorher = d; wartet = true; }
+        faerben();
+      });
+      monate.addEventListener('mouseover', (e) => { const b = e.target.closest('button[data-d]'); if (b && wartet) faerben(b.dataset.d); });
+      monate.addEventListener('mouseleave', () => { if (wartet) faerben(); });
+      zeichnen();
+    }
+  }
+
+  // Dienstplan: Eine gewählte Schicht trägt ihre Uhrzeit, Pausen und Arbeitsplätze in die Felder ein (sichtbar und beim Speichern sicher übernommen)
+  document.addEventListener('change', (e) => {
+    const wahl = e.target.closest && e.target.closest('select[data-pe-schicht]');
+    if (!wahl || !wahl.form) return;
+    const o = wahl.options[wahl.selectedIndex];
+    let w = null;
+    try { w = o && o.dataset.schicht ? JSON.parse(o.dataset.schicht) : null; } catch (x) { w = null; }
+    if (!w || typeof w !== 'object') return;
+    ['von', 'bis', 'p1von', 'p1bis', 'p2von', 'p2bis', 'pause', 'platz', 'w1um', 'w1platz', 'w2um', 'w2platz', 'w3um', 'w3platz', 'w4um', 'w4platz'].forEach((n) => {
+      const f = wahl.form.elements[n];
+      if (f && typeof w[n] === 'string') f.value = w[n];
+    });
+    const mehr = wahl.form.querySelector('details.pe-dp-mehr');
+    if (mehr && (w.p2von || w.pause)) mehr.open = true;
+    const wechsel = wahl.form.querySelector('details.pe-dp-wechsel');
+    if (wechsel && w.w1um) wechsel.open = true;
+  });
+
+  // Zeiterfassung: Uhr der Stempelkarte läuft im Browser weiter
+  const uhren = document.querySelectorAll('[data-pe-uhr]');
+  if (uhren.length) {
+    const zwei = (n) => String(n).padStart(2, '0');
+    const ticken = () => { const d = new Date(); uhren.forEach((u) => { u.textContent = zwei(d.getHours()) + ':' + zwei(d.getMinutes()); }); };
+    ticken();
+    setInterval(ticken, 5000);
+  }
+
+  // Terminal: Das Feld für den Chip behält den Zeiger; die letzte Meldung verschwindet nach kurzer Zeit (der Nächste soll sie nicht für seine halten)
+  const chip = document.querySelector('[data-pe-chip]');
+  if (chip) {
+    chip.focus();
+    document.addEventListener('click', (e) => { if (!e.target.closest('a, button, input, summary')) chip.focus(); });
+    window.addEventListener('focus', () => chip.focus());
+    const meldung = document.querySelector('[data-pe-chip-meldung]');
+    if (meldung && meldung.textContent.trim() !== '') setTimeout(() => { meldung.textContent = ''; }, 8000);
+  }
+
+  // Terminal mit Mitarbeiterkarte: Die Basis prüft die Karte am Leser dieses PCs; die Seite fragt alle zwei Sekunden, ob eine neu aufliegt.
+  // Bestätigung groß am Bildschirm und als Ton (Kommen steigend, Gehen fallend, Fehler tief). Die Abfrage hält die Sitzung des Terminals wach.
+  const karte = document.querySelector('[data-pe-karte]');
+  const bild = document.querySelector('[data-pe-karte-bild]');
+  if (karte && bild) {
+    const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+    let audio = null, aus = null;
+    const audioAn = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) { audio = null; } };
+    document.addEventListener('pointerdown', audioAn);
+    document.addEventListener('keydown', audioAn);
+    const ton = (art) => {
+      audioAn();
+      if (!audio || audio.state !== 'running') return;
+      const folge = { kommt: [660, 880], weiter: [660, 880], geht: [880, 660], schon: [660], fehler: [220, 220] }[art] || [660];
+      folge.forEach((hz, i) => {
+        const o = audio.createOscillator(), g = audio.createGain(), ab = audio.currentTime + i * 0.2;
+        o.type = art === 'fehler' ? 'square' : 'sine'; o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, ab); g.gain.exponentialRampToValueAtTime(0.25, ab + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ab + 0.17);
+        o.connect(g); g.connect(audio.destination); o.start(ab); o.stop(ab + 0.18);
+      });
+    };
+    const zeigen = (d) => {
+      bild.className = 'pe-karte-bild ' + (d.art === 'fehler' ? 'fehler' : (d.art === 'geht' ? 'geht' : (d.art === 'schon' ? 'schon' : 'kommt')));
+      bild.querySelector('strong').textContent = d.titel || (d.art === 'fehler' ? 'Nicht gestempelt' : (d.name || 'Karte erkannt'));
+      bild.querySelector('span').textContent = d.text || '';
+      bild.hidden = false;
+      ton(d.art);
+      clearTimeout(aus);
+      aus = setTimeout(() => { bild.hidden = true; }, d.art === 'fehler' ? 9000 : 6000);
+    };
+    const fragen = () => {
+      if (document.hidden) return;
+      fetch(karte.getAttribute('data-pe-karte'), { method: 'POST', credentials: 'same-origin', headers: { 'X-Kienzle-Csrf': csrf, Accept: 'application/json' } })
+        .then((r) => r.json())
+        .then((d) => { if (d && d.error) { zeigen({ art: 'fehler', text: d.error }); clearInterval(takt); } else if (d && d.neu) zeigen(d); })
+        .catch(() => { /* Server kurz nicht erreichbar: beim nächsten Mal wieder */ });
+    };
+    const takt = setInterval(fragen, 2000);
+    fragen();
+  }
+})();

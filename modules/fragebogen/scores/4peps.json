@@ -1,0 +1,146 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "4PEPS",
+            "kurz": "klinische Wahrscheinlichkeit einer Lungenembolie in vier Stufen",
+            "hinweis": "Alter (unter 50: −2, 50–64: −1), männliches Geschlecht (+2), Puls unter 80 (−1) und Sättigung unter 95 % (+3) wertet der Score selbst.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Roy PM et al., JAMA Cardiol 2021;6:669–677",
+            "verfasser": "",
+            "kategorien": [
+                "Pneumologie",
+                "Angiologie"
+            ],
+            "felder": [
+                {
+                    "id": "lunge",
+                    "typ": "janein",
+                    "frage": "Chronische Atemwegserkrankung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": -1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "puls",
+                    "typ": "zahl",
+                    "frage": "Puls",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "puls",
+                    "einheit": "/min",
+                    "min": 20,
+                    "max": 300
+                },
+                {
+                    "id": "thorax",
+                    "typ": "janein",
+                    "frage": "Brustschmerz UND akute Atemnot",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "oestrogen",
+                    "typ": "janein",
+                    "frage": "Östrogenhaltige Hormonbehandlung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "vte",
+                    "typ": "janein",
+                    "frage": "Frühere Thrombose oder Lungenembolie",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "synkope",
+                    "typ": "janein",
+                    "frage": "Synkope",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "immobil",
+                    "typ": "janein",
+                    "frage": "Immobilität in den letzten 4 Wochen",
+                    "hilfe": "Operation, Gips am Bein, über 3 Tage bettlägerig",
+                    "freiwillig": false,
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "sauerstoff",
+                    "typ": "zahl",
+                    "frage": "Sauerstoffsättigung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "sauerstoff",
+                    "einheit": "%",
+                    "min": 40,
+                    "max": 100
+                },
+                {
+                    "id": "wade",
+                    "typ": "janein",
+                    "frage": "Wadenschmerz oder einseitiges Beinödem",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 3,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "wahrscheinlich",
+                    "typ": "janein",
+                    "frage": "Lungenembolie ist die wahrscheinlichste Diagnose",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "punkte": 5,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "4PEPS",
+                    "formel": "summe + wenn(alter < 50; -2; wenn(alter < 65; -1; 0)) + 2 * maennlich + wenn(puls < 80; -1; 0) + wenn(sauerstoff < 95; 3; 0)",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": -6,
+                            "text": "sehr niedrig: Lungenembolie ohne weitere Tests ausgeschlossen",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 0,
+                            "text": "niedrig: D-Dimer; ausgeschlossen bei unter 1000 µg/l",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 6,
+                            "text": "mittel: D-Dimer; ausgeschlossen unter altersangepasstem Grenzwert (ab 50 J.: Alter × 10 µg/l, sonst 500)",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 13,
+                            "text": "hoch: Bildgebung ohne D-Dimer",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}; Alter {{alter}}, {{geschlecht}}"
+        }
+    ]
+}

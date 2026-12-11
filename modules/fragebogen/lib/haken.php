@@ -1,0 +1,48 @@
+<?php
+declare(strict_types=1);
+// Haken des Moduls (laufen als ks-fragebogen, nie als root): install, update, remove, busy, health; dazu „abgleich“ (Dienst kienzle-fragebogen-abgleich, jede Minute).
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleFragebogen\{Boegen, Einladungen, Speicher};
+
+$haken = (string)($argv[1] ?? '');
+try {
+    if ($haken === 'install' || $haken === 'update') {
+        Speicher::pdo();
+        Boegen::musterAnlegen();
+        Einladungen::aufraeumen();
+        echo "Fragebogen bereit.\n";
+        exit(0);
+    }
+    if ($haken === 'abgleich') {
+        // Nur Zahlen ins Protokoll, nie Namen oder Inhalte.
+        Speicher::pdo();
+        // Abgleich und Ablage sind getrennte Schritte: Scheitert der Abgleich unerwartet, läuft die Ablage trotzdem (und umgekehrt beim nächsten Lauf).
+        $abgleichFehler = null;
+        try {
+            $s = Einladungen::abgleichen(fb_modul(), Speicher::wert('praxis'));
+            if ($s['neu'] > 0 || $s['verworfen'] > 0 || !$s['ok']) echo ($s['ok'] ? 'Fragebögen: ' . $s['neu'] . ' neu, ' . $s['verworfen'] . ' verworfen' : 'Briefkasten: ' . $s['meldung']) . "\n";
+        } catch (Throwable $x) {
+            $abgleichFehler = $x;
+            echo 'Abgleich: Fehler ' . get_class($x) . "\n";
+        }
+        // Echtheitsprüfung des Briefkastens (zufällig alle 20–90 Minuten); Fehler dürfen den Abgleich nie stören.
+        try { KienzleFragebogen\Pruefung::lauf(); } catch (Throwable) { echo "Briefkastenprüfung: Fehler\n"; }
+        // Automatisch nach T2med (nur mit gültigem Zugang aus einem Start in T2med); nur Zahlen ins Protokoll.
+        $u = KienzleFragebogen\Uebertragung::automatisch(fb_modul(), fb_fhir(), Speicher::wert('praxis'));
+        if ($u['abgelegt'] + $u['kontakt'] + $u['fehler'] > 0) echo 'T2med: ' . $u['abgelegt'] . ' abgelegt, ' . $u['kontakt'] . ' Kontaktdaten, ' . $u['fehler'] . ' Fehler' . "\n";
+        exit($abgleichFehler === null ? 0 : 1);
+    }
+    if ($haken === 'remove' || $haken === 'busy') exit(0); // Daten bleiben erhalten
+    if ($haken === 'health') {
+        foreach (['pdo_sqlite', 'curl', 'mbstring', 'openssl', 'sodium'] as $ext) {
+            if (!extension_loaded($ext)) { echo "PHP-Erweiterung fehlt: $ext\n"; exit(1); }
+        }
+        Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn();
+        exit(0);
+    }
+    echo "Unbekannter Haken.\n";
+    exit(2);
+} catch (Throwable $e) {
+    echo 'Fehler: ' . get_class($e) . "\n";
+    exit(1);
+}

@@ -33,6 +33,34 @@ function test_konto_profilkopf_und_email_bestaetigen(): void {
     $ok = $b->post('/konto/email-code', ['code' => str_replace('-', ' ', $m[1])]);
     check($ok->status === 200 && $env->users->email($id) === 'anna@example.org' && str_contains($ok->body, 'bestätigt'), 'Bestätigung gilt nicht');
     check(str_contains($b->post('/konto/email-code', ['code' => $m[1]])->body, 'Der Code stimmt nicht'), 'Code zweimal verwendbar');
+    // Handynummer: pflegt die Person selbst; Module mit personen = "kontakt" (Personal) übernehmen sie
+    check(preg_match('#id="k-handy"[^>]*><summary><h2>.*?Handynummer</h2><span class="tag[^"]*">nicht hinterlegt#s', $b->get('/konto')->body) === 1, 'Bereich Handynummer fehlt');
+    check(str_contains($b->post('/konto/handy', ['handy' => 'ruf mich an'])->body, 'nur Ziffern') && $env->users->handy($id) === '', 'ungültige Handynummer angenommen');
+    $r = $b->post('/konto/handy', ['handy' => ' 0151  23456789 ']);
+    check(str_contains($r->body, 'Handynummer gespeichert') && $env->users->handy($id) === '0151 23456789' && str_contains($r->body, 'value="0151 23456789"'), 'Handynummer nicht gespeichert');
+    $b->post('/konto/handy', ['handy' => '+49 151 2345678']);
+    check($env->users->handy($id) === '+49 151 2345678', 'Handynummer mit Ländervorwahl');
+    $b->post('/konto/handy', ['handy' => '']);
+    check($env->users->handy($id) === '', 'Handynummer nicht entfernt');
+    // Eine Nummer für alles: die frühere „Handynummer für SMS-Code“ gilt weiter, bis hier eine gespeichert wird; ein eigenes Feld gibt es nicht mehr
+    $env->db->store('telefon.' . $id, '+4915112345678');
+    $seite = $b->get('/konto')->body;
+    check($env->users->handy($id) === '+4915112345678' && str_contains($seite, 'value="+4915112345678"') && !str_contains($seite, 'Handynummer für SMS-Code') && !str_contains($seite, '/konto/telefon') && substr_count($seite, 'autocomplete="tel"') === 1, 'frühere SMS-Nummer nicht übernommen oder Feld doppelt');
+    check($b->post('/konto/telefon', ['telefon' => '0170 1234567'])->status === 404, 'alter Weg /konto/telefon noch offen');
+    $b->post('/konto/handy', ['handy' => '0170 1234567']);
+    check($env->users->handy($id) === '0170 1234567' && $env->db->setting('telefon.' . $id) === null, 'neue Nummer ersetzt die frühere SMS-Nummer');
+    $b->post('/konto/handy', ['handy' => '']);
+    check($env->users->handy($id) === '', 'Handynummer ganz entfernt');
+    // Meine Farbe: Avatar und Kopf der Seitenleiste
+    $f = $env->users->farbe($id);
+    $seite = $b->get('/konto')->body;
+    check($f >= 1 && $f <= 20 && str_contains($seite, '<div class="side-kopf pf-' . $f . '">') && str_contains($seite, 'class="side-person" href="/konto"') && str_contains($seite, '<details class="avatar-farbe" id="k-farbe"><summary title="Meine Farbe ändern"') && !str_contains($seite, '<h2>Meine Farbe</h2>') && substr_count($seite, 'class="farbwahl pf-') === 20
+        && str_contains($seite, 'class="farbwahl pf-' . $f . ' gew"'), 'Kopf der Seitenleiste in der Farbe der Person, Farbwahl mit 20 Farben am Avatar');
+    $neu = $f % 20 + 1;
+    $r = $b->post('/konto/farbe', ['farbe' => (string)$neu]);
+    check(str_contains($r->body, 'Farbe gespeichert') && $env->users->farbe($id) === $neu && str_contains($r->body, '<div class="side-kopf pf-' . $neu . '">') && str_contains($r->body, 'class="avatar pf-' . $neu . '"'), 'Farbe nicht gespeichert');
+    check(str_contains($b->post('/konto/farbe', ['farbe' => '21'])->body, 'gibt es nicht') && $env->users->farbe($id) === $neu, 'unbekannte Farbe angenommen');
+    $b->post('/konto/handy', ['handy' => '0151 23456789']);
     // Fünf falsche Eingaben verbrauchen den Code, auch der richtige gilt danach nicht mehr.
     $b->post('/konto/email', ['email' => 'anna2@example.org']);
     $code2 = req_v($env); preg_match('#\n(\d{4}-\d{4}-\d{4}-\d{4})\n#', $code2['text'], $m2);
@@ -56,9 +84,9 @@ function test_passwort_vergessen_per_mail(): void {
     $b = mail_browser($env, $c);
     check(str_contains($b->get('/anmelden')->body, 'Passwort vergessen?'), 'Link auf der Anmeldeseite fehlt');
     $same = $b->post('/passwort-vergessen', ['email' => 'unbekannt@example.org']);
-    check($same->status === 200 && !is_file($env->dir . '/anfragen/verbindungen.json'), 'unbekannte Adresse löst Versand aus');
+    check($same->status === 200 && anfragen_v($env) === [], 'unbekannte Adresse löst Versand aus');
     $r = $b->post('/passwort-vergessen', ['email' => 'chef@example.org']);
-    check(!is_file($env->dir . '/anfragen/verbindungen.json') && str_contains($r->body, 'ein Link unterwegs'), 'Admin mit App bekommt Link oder andere Antwort');
+    check(anfragen_v($env) === [] && str_contains($r->body, 'ein Link unterwegs'), 'Admin mit App bekommt Link oder andere Antwort');
     $r = $b->post('/passwort-vergessen', ['email' => 'BERT@example.org']);
     $q = req_v($env);
     check(str_contains($r->body, 'ein Link unterwegs') && $q['an'] === 'bert@example.org' && preg_match('#/einrichten\?t=([A-Za-z0-9_-]{43})#', $q['text'], $m) === 1, 'Link-Mail für bert fehlt');
@@ -83,7 +111,7 @@ function test_passwort_vergessen_ohne_mail_verbindung(): void {
     $b = mail_browser($env, $c);
     check(!str_contains($b->get('/anmelden')->body, 'Passwort vergessen?'), 'Link ohne E-Mail-Verbindung sichtbar');
     check($b->post('/passwort-vergessen', ['email' => 'a@example.org'])->status === 429 || true, '');
-    check(!is_file($env->dir . '/anfragen/verbindungen.json'), 'Anfrage ohne E-Mail-Verbindung');
+    check(anfragen_v($env) === [], 'Anfrage ohne E-Mail-Verbindung');
 }
 
 run_tests();

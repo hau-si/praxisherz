@@ -12,7 +12,12 @@ bekommt nur die Verbindungen, die es in [[connections]] anmeldet, lesbar nur fü
 """
 from __future__ import annotations
 
+import base64
+import binascii
+import contextlib
+import fcntl
 import grp
+import pwd
 import hashlib
 import json
 import os
@@ -28,7 +33,10 @@ import time
 import urllib.parse
 from pathlib import Path
 
+from . import manifest
 from . import ablage
+from . import t2med_geraet
+from . import uebersetzung_lokal
 
 E = os.environ.get
 ETC = Path(E('KIENZLE_VERB_ETC', '/etc/kienzle/verbindungen'))
@@ -38,6 +46,9 @@ REQUEST = Path(E('KIENZLE_VERB_REQUEST', '/var/lib/kienzle/core/anfragen/verbind
 MODULES = Path(E('KIENZLE_VERB_MODULES', '/var/lib/kienzle/core/modules.json'))
 SPOOL = Path(E('KIENZLE_ABLAGE_SPOOL', '/var/spool/kienzle/ablage'))
 NACHRICHTEN_SPOOL = Path(E('KIENZLE_NACHRICHTEN_SPOOL', '/var/spool/kienzle/nachrichten'))
+ZUGANG = ETC / 'zugang'                              # Zugangstoken des Device Flow je Modul (t2med_geraet)
+GOOGLE_SPOOL = Path(E('KIENZLE_GOOGLE_SPOOL', '/var/spool/kienzle/google'))   # Beiträge für das Google-Profil je Modul (google_beitraege)
+GOOGLE_STAND = ETC / 'google'                        # Stand der Beiträge je Modul (root:ks-<id>, 0640; ohne Inhalte)
 ABLAGE_PUB = Path(E('KIENZLE_ABLAGE_SCHLUESSEL', '/var/lib/kienzle/ablage/.ssh/id_ed25519') + '.pub')
 OPENSSL = E('KIENZLE_OPENSSL', '/usr/bin/openssl')
 CHOWN = E('KIENZLE_VERB_CHOWN', '1') == '1'          # Tests ohne root: 0
@@ -76,11 +87,24 @@ def load() -> dict:
     except FileNotFoundError:
         data = {}
     return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
-            'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google')}
+            'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'),
+            't2med_geraet': data.get('t2med_geraet')}
 
 
 def save(config: dict) -> None:
     _write(ETC / 'konfiguration.json', config, 0o600)
+
+
+@contextlib.contextmanager
+def sperre():
+    """Nur ein Lauf auf einmal ändert die Konfiguration (Anfragen des Webinterfaces und der minütliche Lauf des Device Flow)."""
+    ETC.mkdir(mode=0o755, parents=True, exist_ok=True)
+    fd = os.open(ETC / '.sperre', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
 
 
 def _text(value, name: str, limit: int, required: bool = True) -> str:
@@ -359,7 +383,8 @@ def test_sms_send(c: dict | None, to: str) -> str:
 
 
 ZEITEN_MAX = 60_000
-ZEITEN_FELDER = {'format', 'stand', 'praxis', 'woche', 'ereignisse', 'praxen', 'dienste', 'notdienst', 'notruf'}
+# Felder des Pakets aus Zeiten::paket (PHP) – gleich halten, sonst wird jedes Paket abgelehnt (Test test_felder_wie_php).
+ZEITEN_FELDER = {'format', 'stand', 'praxis', 'woche', 'ereignisse', 'praxen', 'dienste', 'notdienst', 'notruf', 'feiertage'}
 
 
 def set_zeiten(config: dict, d: dict) -> None:
@@ -376,6 +401,30 @@ def set_zeiten(config: dict, d: dict) -> None:
     if len(json.dumps(d, ensure_ascii=False)) > ZEITEN_MAX:
         raise Fehler('Öffnungszeiten: zu viele Einträge.')
     config['zeiten'] = d
+
+
+BRIEFKOPF_MAX = 300_000                                  # Bytes des Logos (Base64 passt damit in eine Formularanfrage der Basis)
+BRIEFKOPF_ARTEN = {'png': b'\x89PNG\r\n\x1a\n', 'jpeg': b'\xff\xd8\xff'}
+
+
+def set_briefkopf(config: dict, d: dict) -> None:
+    """Praxislogo für den Briefkopf (Einrichtung → Praxisdaten): PNG oder JPEG, an Module mit der Verbindung „briefkopf“ verteilt.
+    Geprüft werden nur Art, Größe und Dateianfang; das Bild wird hier nie geöffnet oder umgerechnet."""
+    if not isinstance(d, dict):
+        raise Fehler('Praxislogo: Aufbau ungültig.')
+    if d.get('entfernen'):
+        config['briefkopf'] = None
+        return
+    typ, daten = d.get('typ'), d.get('daten')
+    if typ not in BRIEFKOPF_ARTEN or not isinstance(daten, str) or len(daten) > BRIEFKOPF_MAX * 4 // 3 + 8:
+        raise Fehler('Praxislogo: nur PNG oder JPEG bis 300 KB.')
+    try:
+        roh = base64.b64decode(daten, validate=True)
+    except (ValueError, binascii.Error):
+        raise Fehler('Praxislogo: Datei nicht lesbar.') from None
+    if not roh.startswith(BRIEFKOPF_ARTEN[typ]) or len(roh) > BRIEFKOPF_MAX:
+        raise Fehler('Praxislogo: nur PNG oder JPEG bis 300 KB.')
+    config['briefkopf'] = {'typ': typ, 'daten': base64.b64encode(roh).decode('ascii'), 'stand': hashlib.sha256(roh).hexdigest()[:16], 'groesse': len(roh)}
 
 
 def set_target(config: dict, d: dict) -> None:
@@ -398,12 +447,9 @@ def set_target(config: dict, d: dict) -> None:
 # ---- Verteilen ---------------------------------------------------------------------------------------------------
 def registry() -> list[dict]:
     try:
-        info = os.stat(MODULES, follow_symlinks=False)
-    except FileNotFoundError:
-        return []
-    if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022 or (CHOWN and info.st_uid != 0):
-        raise Fehler('Modulverzeichnis ist nicht vertrauenswürdig.')
-    return json.loads(MODULES.read_text(encoding='utf-8')).get('modules', [])
+        return manifest.registry_lesen(MODULES)['modules']
+    except manifest.Unsicher as e:
+        raise Fehler(str(e)) from e
 
 
 def _group_exists(name: str) -> bool:
@@ -414,6 +460,26 @@ def _group_exists(name: str) -> bool:
         return True
     except KeyError:
         return False
+
+
+def _eigener_ordner(path: Path, user: str, group: str | None) -> None:
+    """Unterordner in einem Ordner anlegen, den ein Modul-Benutzer beschreiben darf: Rechte und Besitzer nur am Ordner selbst.
+
+    Liegt dort ein Verweis oder etwas anderes als ein Ordner, wird nichts geändert (sonst bekäme das Modul das Ziel des Verweises geschenkt)."""
+    try:
+        os.mkdir(path, 0o2770)
+    except FileExistsError:
+        pass
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as e:
+        raise Fehler(f'{path.name} ist kein Ordner (Verweis?), nichts verteilt.') from e
+    try:
+        os.fchmod(fd, 0o2770)
+        if group:
+            os.fchown(fd, pwd.getpwnam(user).pw_uid, grp.getgrnam(group).gr_gid)
+    finally:
+        os.close(fd)
 
 
 def distribute(config: dict) -> list[str]:
@@ -437,6 +503,10 @@ def distribute(config: dict) -> list[str]:
         out = {}
         if 't2med' in ids and config['t2med']:
             out['t2med'] = config['t2med']
+        if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet'):
+            g = config['t2med_geraet']
+            out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': g.get('client_id', ''),
+                                   'lanr': g.get('lanr', ''), 'bsnr': g.get('bsnr', '')}
         if 'mail' in ids and config['mail']:
             out['mail'] = config['mail']
         if 'letterxpress' in ids and config.get('letterxpress'):
@@ -445,6 +515,10 @@ def distribute(config: dict) -> list[str]:
             out['uebersetzung'] = {**config['uebersetzung'], 'url': deepl_url(config['uebersetzung']['api_key'])}
         if 'zeiten' in ids and config.get('zeiten'):
             out['zeiten'] = config['zeiten']
+        if 'briefkopf' in ids and config.get('briefkopf'):
+            out['briefkopf'] = config['briefkopf']
+        if 'uebersetzung_lokal' in ids and (lokal := uebersetzung_lokal.fuer_modul()):
+            out['uebersetzung_lokal'] = lokal
         if 'ablage' in ids:
             spool = SPOOL / mid
             spool.mkdir(mode=0o2770, parents=True, exist_ok=True)
@@ -452,11 +526,16 @@ def distribute(config: dict) -> list[str]:
             if CHOWN and _group_exists('ks-ablage'):
                 shutil.chown(spool, group, 'ks-ablage')
             inbox = spool / 'eingang'
-            inbox.mkdir(mode=0o2770, exist_ok=True)
-            os.chmod(inbox, 0o2770)
-            if CHOWN and _group_exists('ks-ablage'):
-                shutil.chown(inbox, group, 'ks-ablage')
-            out['ablage'] = {'ausgang': str(spool), 'eingang': str(inbox), 'ziele': [{'id': t['id'], 'name': t['name']} for t in config['ablage']]}
+            # eingang: Rückweg; holen/geholt: Lesezugriff (Anfragen des Moduls und zurückgeholte Dateien, siehe ablage.holen).
+            # Der Ordner darüber gehört dem Modul – deshalb nie durch einen Verweis hindurch Rechte setzen.
+            try:
+                for name in ('eingang', 'holen', 'geholt'):
+                    _eigener_ordner(spool / name, group, 'ks-ablage' if CHOWN and _group_exists('ks-ablage') else None)
+            except Fehler as e:
+                notes.append(f'{mid}: {e}')
+                continue
+            out['ablage'] = {'ausgang': str(spool), 'eingang': str(inbox), 'holen': str(spool / 'holen'), 'geholt': str(spool / 'geholt'),
+                             'ziele': [{'id': t['id'], 'name': t['name']} for t in config['ablage']]}
         if 'nachrichten' in ids:
             # Ausgang für SMS und E-Mail: das Modul legt Aufträge ab, ks-nachrichten verschickt sie mit den Zugängen der Basis.
             ausgang = NACHRICHTEN_SPOOL / mid
@@ -466,6 +545,23 @@ def distribute(config: dict) -> list[str]:
                 shutil.chown(ausgang, group, 'ks-nachrichten')
             out['nachrichten'] = {'ausgang': str(ausgang), 'sms': bool(config.get('sms')), 'mail': bool(config.get('mail'))}
             senden.append(mid)
+        if 'google_beitraege' in ids:
+            # Beiträge im Google-Unternehmensprofil: das Modul legt die gewünschten Beiträge in seinem Ordner ab (auftrag.json),
+            # kienzle-google-beitraege überträgt sie mit dem Zugang der Basis und schreibt den Stand nach /etc/kienzle/verbindungen/google/<id>.json.
+            try:
+                GOOGLE_SPOOL.mkdir(mode=0o755, parents=True, exist_ok=True)
+                _eigener_ordner(GOOGLE_SPOOL / mid, group, group if CHOWN else None)
+                ordner_da = True
+            except OSError as e:   # die übrigen Verbindungen des Moduls bleiben davon unberührt
+                notes.append(f'{mid}: Ordner für Google-Beiträge nicht anlegbar ({e.strerror or e})')
+                ordner_da = False
+            except Fehler as e:
+                notes.append(f'{mid}: {e}')
+                ordner_da = False
+            if ordner_da:
+                g = config.get('google') or {}
+                out['google_beitraege'] = {'ordner': str(GOOGLE_SPOOL / mid), 'stand': str(GOOGLE_STAND / f'{mid}.json'),
+                                           'verbunden': bool(g.get('ort')), 'titel': g.get('titel', '')}
         _write(ETC / 'module' / f'{mid}.json', out, 0o640, group)
         wanted.add(f'{mid}.json')
     for old in (ETC / 'module').glob('*.json') if (ETC / 'module').is_dir() else []:
@@ -474,7 +570,56 @@ def distribute(config: dict) -> list[str]:
     # Zugänge für den Nachrichten-Dienst (nur ks-nachrichten liest sie) und die Liste der Module, deren Ausgang er abarbeitet.
     _write(ETC / 'nachrichten.json', {'sms': config.get('sms') or None, 'mail': config.get('mail') or None, 'module': sorted(senden)}, 0o640,
            'ks-nachrichten' if _group_exists('ks-nachrichten') else None)
+    geraet_verteilen(config)
     return notes
+
+
+# ---- Device Flow (Anmeldung ohne Aufruf aus der Akte, vorbereitet) -----------------------------------------------
+def _geraet_module() -> list[str]:
+    try:
+        return [m['module']['id'] for m in registry() if any(c['id'] == 't2med_geraet' for c in m.get('connections', []))
+                and _group_exists(f"ks-{m['module']['id']}")]
+    except (Fehler, OSError, ValueError, KeyError):
+        return []
+
+
+def geraet_verteilen(config: dict, token: str | None = None) -> None:
+    """Zugangstoken an die Module mit „t2med_geraet“ verteilen. token None = das zuletzt geholte (root-eigen), sofern noch gültig."""
+    g, t2 = config.get('t2med_geraet') or {}, config.get('t2med')
+    datei = ETC / 't2med-zugang.json'
+    if token:
+        _write(datei, {'token': token, 'bis': int(g.get('zugang_bis') or 0)}, 0o600)
+    else:
+        try:
+            alt = json.loads(datei.read_text(encoding='utf-8'))
+            token = alt['token'] if int(alt.get('bis', 0)) > time.time() and g.get('refresh_token') else None
+        except (OSError, ValueError, KeyError, TypeError):
+            token = None
+    if not (t2 and g.get('refresh_token')):
+        token = None
+        datei.unlink(missing_ok=True)
+    t2med_geraet.zugang_schreiben(ZUGANG, _geraet_module(), token, int(g.get('zugang_bis') or 0), (t2 or {}).get('base_url', ''),
+                                  lambda pfad, daten, modus, gruppe: _write(pfad, daten, modus, gruppe if _group_exists(gruppe) else None))
+
+
+def geraet_lauf() -> None:
+    """Minütlicher Lauf (kienzle-t2med-geraet.timer): laufende Anmeldung abfragen, Zugangstoken rechtzeitig erneuern."""
+    with sperre():
+        config = load()
+        g, t2 = config.get('t2med_geraet'), config.get('t2med')
+        if not g or not t2:
+            return
+        vorher = json.dumps(g, sort_keys=True)
+        try:
+            token = t2med_geraet.abfragen(t2, g) if g.get('vorgang') else t2med_geraet.erneuern(t2, g)
+        except t2med_geraet.Fehler as e:
+            g['fehler'] = str(e)[:300]
+            token = None
+        if json.dumps(g, sort_keys=True) != vorher:
+            save(config)
+            geraet_verteilen(config, token)
+            view(config)
+
 
 
 def fetch_certificate(base_url: str) -> str:
@@ -495,6 +640,8 @@ def fetch_certificate(base_url: str) -> str:
 
 # ---- Prüfen ------------------------------------------------------------------------------------------------------
 def test_t2med(c: dict) -> str:
+    """Server und Zertifikat prüfen, ohne einen FHIR-Aufruf: T2med erlaubt nur die dokumentierten Funktionen (kein /metadata),
+    und jeder Aufruf braucht das Token, das es nur beim Öffnen aus der Akte mitgibt. Schlüssel und Pfad prüft der erste Aufruf aus T2med."""
     if not c:
         raise Fehler('T2med ist nicht eingerichtet.')
     ctx = ssl.create_default_context()
@@ -505,42 +652,19 @@ def test_t2med(c: dict) -> str:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
-    url = urllib.parse.urlparse(c['base_url'] + '/metadata')
+    url = urllib.parse.urlparse(c['base_url'])
     try:
         with socket.create_connection((url.hostname, url.port or 443), timeout=10) as raw, ctx.wrap_socket(raw, server_hostname=url.hostname) as s:
             if c.get('pin'):
                 der = ssl.PEM_cert_to_DER_cert(c['ca_pem'])
                 if hashlib.sha256(s.getpeercert(binary_form=True)).digest() != hashlib.sha256(der).digest():
                     raise Fehler('Der T2med-Server zeigt ein anderes Zertifikat als eingetragen.')
-            path = url.path + ('?' + url.query if url.query else '')
-            s.sendall(f'GET {path} HTTP/1.1\r\nHost: {url.hostname}\r\nAccept: application/fhir+json\r\nX-API-Key: {c.get("api_key", "")}\r\nConnection: close\r\n\r\n'.encode())
-            data = b''
-            while len(data) < 2_000_000:
-                chunk = s.recv(65536)
-                if not chunk:
-                    break
-                data += chunk
     except (OSError, ssl.SSLError) as e:
         hint = ' Das Zertifikat lässt sich unter Einrichtung → T2med abrufen und nach Prüfung des Fingerabdrucks übernehmen.' if 'CERTIFICATE_VERIFY_FAILED' in str(e) else ''
         raise Fehler(f'T2med nicht erreichbar: {str(e)[:120]}.{hint}') from None
-    head, _, body = data.partition(b'\r\n\r\n')
-    status = head.split(b' ', 2)[1:2]
-    code = status[0].decode('ascii', 'replace')[:3] if status else '?'
-    if code in ('401', '403'):
-        # T2med verlangt für die FHIR-Abfragen neben dem Client Secret (X-API-Key) das OAuth-Token, das es nur beim Aufruf aus der Akte mitgibt.
-        # Die Prüfung hat kein Token und kann das Secret deshalb nicht allein bestätigen; Server und Zertifikat sind aber in Ordnung.
-        return (f'T2med ist erreichbar und das Zertifikat stimmt (HTTP {code}). Das Client Secret lässt sich hier nicht allein prüfen, '
-                'weil T2med zusätzlich das Token verlangt, das es nur beim Öffnen der Kasse aus T2med mitgibt. Bitte die Kasse einmal aus T2med öffnen.')
-    if code == '404':
-        raise Fehler('T2med kennt diese Adresse nicht (HTTP 404). Der Pfad der FHIR-Adresse stimmt nicht, meist …/aps/fhir/api/r4.')
-    if status != [b'200'] or b'CapabilityStatement' not in body:
-        kind = ''
-        for line in head.split(b'\r\n')[1:]:
-            if line.lower().startswith(b'content-type:'):
-                kind = line.split(b':', 1)[1].strip().decode('ascii', 'replace')[:60]
-        raise Fehler(f'T2med antwortet (HTTP {code}{", " + kind if kind else ""}), aber nicht wie ein FHIR-Server unter {url.path}. '
-                     'Adresse (Port und Pfad) prüfen: sie muss auf die FHIR-Schnittstelle von T2med zeigen, nicht auf die Weboberfläche.')
-    return 'FHIR-Server antwortet (CapabilityStatement).'
+    ohne = '' if c.get('api_key') else ' Es ist noch kein API-Schlüssel eingetragen.'
+    return ('T2med ist erreichbar und das Zertifikat stimmt. Schlüssel und Pfad der FHIR-Adresse prüft erst der erste Aufruf aus T2med '
+            '(T2med gibt das nötige Token nur beim Öffnen aus der Akte mit).' + ohne)
 
 
 def _smtp(c: dict, action) -> None:
@@ -577,6 +701,11 @@ def _google_post(url: str, data: bytes, headers: dict) -> dict:
             err = {}
         fehler = err.get('error')
         why = err.get('error_description') or (fehler if isinstance(fehler, str) else '') or (fehler.get('message') if isinstance(fehler, dict) else '') or ''
+        if fehler == 'invalid_grant':
+            # Dauer-Token abgelaufen oder widerrufen; im Teststatus der Google-App nach 7 Tagen (Google Auth Platform → Zielgruppe).
+            raise Fehler('Die Anmeldung bei Google ist abgelaufen oder wurde widerrufen. Bitte unter Einrichtung → Verbindungen neu mit Google verbinden. '
+                         'Läuft sie nach einer Woche wieder ab, steht die App bei Google noch auf „Test“: Google Auth Platform → Zielgruppe → '
+                         '„App veröffentlichen“.') from None
         raise Fehler(f'Google lehnt ab (HTTP {e.code})' + (f': {CONTROL.sub(" ", str(why))[:160]}' if why else '') + '.') from None
     except (OSError, ValueError) as e:
         raise Fehler(f'Google nicht erreichbar: {str(e)[:100]}') from None
@@ -693,12 +822,15 @@ def google_orte(config: dict) -> None:
                 continue
             adr = o.get('storefrontAddress') or {}
             zeilen = [*(adr.get('addressLines') or [])[:2], ' '.join(x for x in (adr.get('postalCode', ''), adr.get('locality', '')) if x)]
-            orte.append({'name': o['name'], 'titel': CONTROL.sub(' ', str(o.get('title', '')))[:120], 'adresse': CONTROL.sub(' ', ', '.join(z for z in zeilen if z))[:200]})
+            orte.append({'name': o['name'], 'konto': kname, 'titel': CONTROL.sub(' ', str(o.get('title', '')))[:120],
+                         'adresse': CONTROL.sub(' ', ', '.join(z for z in zeilen if z))[:200]})
     if not orte:
         raise Fehler('Im Google-Konto wurde kein Unternehmensprofil gefunden. Bitte mit dem Konto anmelden, das das Profil verwaltet.')
     g['orte'] = orte
     if len(orte) == 1 and not g.get('ort'):
         g['ort'], g['titel'] = orte[0]['name'], orte[0]['titel']
+    if (gewaehlt := next((o for o in orte if o['name'] == g.get('ort')), None)):
+        g['konto'] = gewaehlt['konto']               # Beiträge (localPosts) brauchen Konto und Standort
 
 
 def set_google_ort(config: dict, d: dict) -> None:
@@ -708,7 +840,7 @@ def set_google_ort(config: dict, d: dict) -> None:
     ort = next((o for o in g.get('orte', []) if o['name'] == d.get('ort')), None)
     if not ort:
         raise Fehler('Bitte einen Standort aus der Liste wählen.')
-    g['ort'], g['titel'] = ort['name'], ort['titel']
+    g['ort'], g['titel'], g['konto'] = ort['name'], ort['titel'], ort.get('konto', '')
     g['regular'], g['special'] = d.get('regular') is True, d.get('special') is True
 
 
@@ -740,7 +872,21 @@ def google_inhalt(zeiten: dict, heute=None) -> dict:
         except ValueError:
             continue
         tag = max(von, heute)
+        # Stundenweise Schließung: je Tag die verbleibenden Sprechzeiten (Feld „offen“ der Basis) wie eine Sonderöffnung.
+        teil = e.get('offen') if e.get('stunden') and isinstance(e.get('offen'), dict) else None
         while tag <= min(bis, heute + timedelta(days=GBP_VORAUS)):
+            if teil is not None:
+                rest = teil.get(tag.isoformat())
+                if isinstance(rest, list) and tag not in belegt:
+                    belegt[tag] = 'sonder'
+                    gueltig = [x for x in rest if isinstance(x, str) and re.fullmatch(r'\d{2}:\d{2}-\d{2}:\d{2}', x)][:4]
+                    for f in gueltig:
+                        a, b = f.split('-')
+                        sonder.append({'_tag': tag, 'startDate': _datum(tag), 'openTime': _zeit(a), 'endDate': _datum(tag), 'closeTime': _zeit(b)})
+                    if not gueltig:
+                        sonder.append({'_tag': tag, 'startDate': _datum(tag), 'endDate': _datum(tag), 'closed': True})
+                tag += timedelta(days=1)
+                continue
             offen = e.get('art') == 'sonder'
             if not offen or tag not in belegt:          # Schließung geht vor Sonderöffnung am selben Tag
                 belegt[tag] = 'sonder' if offen else 'zu'
@@ -884,39 +1030,107 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'ablage': [{**{k: v for k, v in t.items() if k != 'passwort'}, 'passwort_gesetzt': bool(t.get('passwort')),
                        'fingerprint': ablage.fingerprint(t['hostkey']) if t.get('hostkey') else ''} for t in config['ablage']],
            'zeiten': {'stand': config['zeiten'].get('stand', '')} if config.get('zeiten') else None,
+           'briefkopf': {k: config['briefkopf'].get(k) for k in ('typ', 'stand', 'groesse')} if config.get('briefkopf') else None,
+           'uebersetzung_lokal': uebersetzung_lokal.fuer_ansicht(),
            'google': _google_status(config.get('google')),
-           'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else ''}
+           't2med_geraet': t2med_geraet.ansicht(config.get('t2med_geraet')),
+           'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else '',
+           # Letzter gescheiterter Versuch, die Öffnungszeiten zu verteilen (Seite Öffnungszeiten zeigt ihn); ein Erfolg löscht ihn.
+           'zeiten_fehler': old.get('zeiten_fehler') if isinstance(old.get('zeiten_fehler'), dict) else None}
     out.update(extra or {})
     _write(STATE / 'status.json', out, 0o644)
     return out
 
 
 # ---- Anfragen ----------------------------------------------------------------------------------------------------
-def handle() -> None:
-    uid = app_uid()
+WARTEND = re.compile(r'^-\d{1,20}-[0-9a-f]{8,32}$')
+MAX_JE_LAUF = 200
+
+
+def wartende() -> list[Path]:
+    """Wartende Aufträge der Weboberfläche, älteste zuerst. Je Auftrag eine Datei „verbindungen-<Zeit>-<Zufall>.json“ (Mail, SMS-Code und
+    Einstellungen überschreiben sich so nicht mehr); die frühere einzelne Datei „verbindungen.json“ wird weiter verstanden und kommt zuerst."""
+    stamm, endung = REQUEST.stem, REQUEST.suffix
     try:
-        fd = os.open(REQUEST, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        namen = os.listdir(REQUEST.parent)
     except OSError:
-        return
+        return []
+    neu = sorted(n for n in namen if n.startswith(stamm + '-') and n.endswith(endung) and WARTEND.match(n[len(stamm):len(n) - len(endung)]))
+    return ([REQUEST] if REQUEST.name in namen else []) + [REQUEST.parent / n for n in neu]
+
+
+def _lesen(pfad: Path, uid: int) -> bytes | None:
+    """Auftragsdatei lesen und in jedem Fall entfernen (auch Unbrauchbares: sonst liefe die Pfad-Einheit im Kreis)."""
+    raw = None
     try:
-        info = os.fstat(fd)
-        raw = os.read(fd, 65537) if stat.S_ISREG(info.st_mode) and info.st_size <= 65536 and (uid < 0 or info.st_uid == uid) else None
-    finally:
-        os.close(fd)
+        fd = os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        fd = -1
+    if fd >= 0:
         try:
-            os.unlink(REQUEST)
+            info = os.fstat(fd)
+            raw = os.read(fd, 65537) if stat.S_ISREG(info.st_mode) and info.st_size <= 65536 and (uid < 0 or info.st_uid == uid) else None
+        finally:
+            os.close(fd)
+    try:
+        os.unlink(pfad)
+    except IsADirectoryError:
+        try:
+            os.rmdir(pfad)
+        except OSError:
+            shutil.rmtree(pfad, ignore_errors=True)
+    except OSError:
+        pass
+    return raw
+
+
+ARBEITET = 'arbeitet.json'
+
+
+def _einer(raw: bytes | None) -> None:
+    """Einen Auftrag ausführen. Die Auftragsdatei ist da schon weg; damit die Seite Verbindungen trotzdem weiter „wird übernommen“
+    zeigt und sich neu lädt (Anmeldung bei Google dauert einige Sekunden), liegt währenddessen die Marke „arbeitet.json“ im Stand-Ordner."""
+    with sperre():
+        marke = STATE / ARBEITET
+        try:
+            _write(marke, {'seit': int(time.time())}, 0o644)
         except OSError:
             pass
-    config = load()
+        try:
+            _handle(raw)
+        finally:
+            marke.unlink(missing_ok=True)
+
+
+def _handle(raw: bytes | None) -> None:
+    config = load()            # je Auftrag frisch: der vorige kann Einstellungen geändert haben
+    req = None
     try:
         req = json.loads(raw) if raw else None
         if not isinstance(req, dict):
             raise Fehler('Anfrage ungültig.')
         result = dispatch(config, req)
         view(config, {'letzte': {'ok': True, 'meldung': result, 'zeit': int(time.time())}})
-    except (Fehler, ablage.Fehler, ValueError, TypeError, KeyError) as e:
-        msg = str(e) if isinstance(e, (Fehler, ablage.Fehler)) else 'Anfrage ungültig.'
-        view(config, {'letzte': {'ok': False, 'meldung': msg[:300], 'zeit': int(time.time())}})
+    except (Fehler, ablage.Fehler, t2med_geraet.Fehler, ValueError, TypeError, KeyError) as e:
+        msg = str(e) if isinstance(e, (Fehler, ablage.Fehler, t2med_geraet.Fehler)) else 'Anfrage ungültig.'
+        extra = {'letzte': {'ok': False, 'meldung': msg[:300], 'zeit': int(time.time())}}
+        if isinstance(req, dict) and req.get('action') == 'zeiten':
+            extra['zeiten_fehler'] = {'meldung': msg[:300], 'zeit': int(time.time())}
+        view(config, extra)
+
+
+def handle() -> None:
+    """Alle wartenden Aufträge der Reihe nach abarbeiten (auch solche, die währenddessen dazukommen)."""
+    uid = app_uid()
+    erledigt = 0
+    while erledigt < MAX_JE_LAUF:
+        liste = wartende()
+        if not liste:
+            return
+        for pfad in liste[:MAX_JE_LAUF - erledigt]:
+            erledigt += 1
+            _einer(_lesen(pfad, uid))
+    # Rest: Die Pfad-Einheit startet den Dienst erneut, solange noch Aufträge liegen.
 
 
 def _test_record(key: str, ok: bool, message: str) -> None:
@@ -942,6 +1156,62 @@ def dispatch(config: dict, req: dict) -> str:
         notes = distribute(config)
         view(config, {'hinweise': notes})
         return 'T2med-Verbindung gespeichert und an die Module verteilt.' if config['t2med'] else 'T2med-Verbindung entfernt.'
+    if action == 't2med-geraet':
+        if req.get('loeschen') is True:
+            config['t2med_geraet'] = None
+        else:
+            config['t2med_geraet'] = t2med_geraet.setzen(config.get('t2med_geraet'), d, _url)
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return 'Anmeldung ohne Aufruf aus der Akte gespeichert.' if config['t2med_geraet'] else 'Anmeldung ohne Aufruf aus der Akte entfernt.'
+    if action == 't2med-geraet-starten':
+        g = config.get('t2med_geraet')
+        vorgang = t2med_geraet.starten(config.get('t2med'), g)
+        g.update({'vorgang': vorgang, 'fehler': ''})
+        save(config)
+        return f'Bitte in T2med bestätigen: Adresse öffnen und den Code {vorgang["user_code"]} eingeben.'
+    if action == 't2med-geraet-pruefen':
+        g, t2 = config.get('t2med_geraet'), config.get('t2med')
+        if not g or not g.get('vorgang') or not t2:
+            raise Fehler('Es läuft keine Anmeldung.')
+        token = t2med_geraet.abfragen(t2, g, sofort=True)
+        save(config)
+        if token:
+            geraet_verteilen(config, token)
+            return 'Bei T2med angemeldet.'
+        if g.get('vorgang'):
+            return 'Noch nicht bestätigt. Bitte den Code in T2med eingeben; Praxisherz fragt jede Minute selbst nach.'
+        raise Fehler(g.get('fehler') or 'Die Anmeldung ist gescheitert.')
+    if action == 't2med-geraet-zertifikat-holen':
+        g, t2 = config.get('t2med_geraet'), config.get('t2med')
+        if not g or not t2:
+            raise Fehler('Bitte zuerst Client-ID und Client-Secret speichern.')
+        pem = fetch_certificate(t2med_geraet.basis(t2, g))
+        try:
+            bisher = json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('zertifikate') or {}
+        except (OSError, ValueError):
+            bisher = {}
+        view(config, {'zertifikate': {**bisher, 't2med_geraet': {'pem': pem, 'fingerprint': t2med_geraet.fingerabdruck(pem)}}})
+        return 'Zertifikat des Anmeldeservers abgerufen. Bitte den Fingerabdruck prüfen und übernehmen.'
+    if action == 't2med-geraet-zertifikat-uebernehmen':
+        status = json.loads((STATE / 'status.json').read_text(encoding='utf-8'))
+        cand = (status.get('zertifikate') or {}).get('t2med_geraet')
+        if not cand or not config.get('t2med_geraet') or cand.get('fingerprint') != req.get('fingerprint'):
+            raise Fehler('Kein abgerufenes Zertifikat mit diesem Fingerabdruck.')
+        config['t2med_geraet']['ca_pem'] = _cert(cand['pem'])
+        config['t2med_geraet']['fehler'] = ''
+        save(config)
+        status['zertifikate'].pop('t2med_geraet', None)
+        _write(STATE / 'status.json', status, 0o644)
+        view(config)
+        return 'Zertifikat des Anmeldeservers fest hinterlegt.'
+    if action == 't2med-geraet-trennen':
+        g = config.get('t2med_geraet') or {}
+        for k in ('refresh_token', 'vorgang', 'verbunden_seit', 'zugang_bis', 'fehler'):
+            g.pop(k, None)
+        save(config)
+        geraet_verteilen(config)
+        return 'Anmeldung bei T2med beendet; Module bekommen kein Zugangstoken mehr.'
     if action == 'mail':
         if req.get('loeschen') is True:
             config['mail'] = None
@@ -979,6 +1249,16 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Übersetzung (DeepL) gespeichert und an die Module verteilt.' if config.get('uebersetzung') else 'Übersetzung entfernt.'
+    if action == 'uebersetzung_lokal':
+        try:
+            return uebersetzung_lokal.auftrag(d)
+        except uebersetzung_lokal.Fehler as e:
+            raise Fehler(str(e)) from None
+    if action == 'briefkopf':
+        set_briefkopf(config, d)
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return 'Praxislogo gespeichert und an die Module verteilt.' if config.get('briefkopf') else 'Praxislogo entfernt.'
     if action == 'zeiten':
         set_zeiten(config, d)
         save(config)
@@ -989,17 +1269,17 @@ def dispatch(config: dict, req: dict) -> str:
             except Fehler as e:
                 meldung += f' Google: {e}'
             save(config)
-        view(config, {'hinweise': distribute(config)})
+        view(config, {'hinweise': distribute(config), 'zeiten_fehler': None})
         return meldung
     if action == 'google':
         if req.get('loeschen') is True:
             config['google'] = None
             save(config)
-            view(config)
+            view(config, {'hinweise': distribute(config)})
             return 'Google-Unternehmensprofil getrennt.'
         set_google(config, d)
         save(config)
-        view(config)
+        view(config, {'hinweise': distribute(config)})
         return 'Mit Google verbunden.' + (' Bitte den Standort wählen.' if not config['google']['ort'] else '')
     if action == 'google-ort':
         set_google_ort(config, d)
@@ -1008,7 +1288,8 @@ def dispatch(config: dict, req: dict) -> str:
             meldung = google_sync(config) if config.get('zeiten') else 'Standort gespeichert.'
         finally:
             save(config)
-            view(config)
+            # Module mit Google-Beiträgen erfahren den Standort (sie legen ihre Beiträge daraufhin neu ab).
+            view(config, {'hinweise': distribute(config)})
         return meldung
     if action == 'google-sync':
         if req.get('orte') is True:

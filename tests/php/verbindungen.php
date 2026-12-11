@@ -11,7 +11,7 @@ use Kienzle\Core\Connections;
 /** Seit Basis beta.61 zeigt /verwaltung/verbindungen Kacheln; jede Verbindung steht unter ?v=… . Für die Prüfungen alles zusammen. */
 function verb_alle(Browser $b): string {
     $o = $b->get('/verwaltung/verbindungen')->body;
-    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
+    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'lokal', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
     return $o;
 }
 
@@ -37,8 +37,36 @@ function test_anfragen(): void {
     problem(fn() => $c->test('alles'), 422, 'unbekannte Prüfung');
     problem(fn() => $c->remove('ablage'), 422, 'unbekanntes Entfernen');
     $c->test('ziel', 'sicherung');
-    problem(fn() => $c->test('t2med'), 409, 'zweite Anfrage, solange die erste wartet');
-    check($c->status()['pending'], 'wartende Anfrage nicht angezeigt');
+    // Je Auftrag eine eigene Datei: Ein zweiter Auftrag überschreibt den ersten nicht und scheitert nicht (früher 409).
+    $c->test('t2med');
+    $c->sendMail('max@example.org', 'Betreff', "Text\n");
+    check(count(anfragen_v($env)) === 3 && $c->status()['pending'], 'wartende Aufträge nicht nebeneinander abgelegt');
+    foreach (anfragen_v($env) as $f) {
+        check(preg_match('#/verbindungen-\d{16}-[0-9a-f]{16}\.json$#D', $f) === 1, 'Dateiname eines Auftrags: ' . basename($f));
+        check(substr(sprintf('%o', fileperms($f)), -3) === '600', 'Auftrag nicht 0600');
+    }
+    check(glob($env->dir . '/anfragen/.verbindungen.*') === [], 'halbe Datei blieb liegen');
+    check(req_v($env) === ['action' => 'pruefen', 'art' => 'ziel', 'id' => 'sicherung'] && req_v($env)['art'] === 't2med' && req_v($env)['action'] === 'mail-senden',
+        'Aufträge nicht in der Reihenfolge des Eingangs');
+    check(!$c->status()['pending'], 'ohne Auftrag wartet nichts');
+    // Der Dienst löscht den Auftrag schon beim Start; solange er arbeitet (Marke „arbeitet.json“), gilt der Auftrag weiter als wartend.
+    file_put_contents(Connections::$state . '/arbeitet.json', json_encode(['seit' => time()]));
+    [$wb] = admin_browser($env);
+    $wb->web = fn() => $wb->defaultWeb(null, null, $c);
+    $p = $wb->get('/verwaltung/verbindungen?v=mail');
+    check($c->status()['pending'] && str_contains($p->body, 'Wird übernommen') && in_array(['Refresh', '2'], $p->headers, true), 'Dienst arbeitet: Seite wartet weiter und lädt neu');
+    file_put_contents(Connections::$state . '/arbeitet.json', json_encode(['seit' => time() - 600]));
+    check(!$c->status()['pending'], 'liegengebliebene Marke zählt nicht');
+    unlink(Connections::$state . '/arbeitet.json');
+    // Ein Auftrag der früheren Fassung (eine einzelne Datei) zählt weiter als wartend und wird nicht überschrieben.
+    file_put_contents($env->dir . '/anfragen/verbindungen.json', '{"action":"verteilen"}'); chmod($env->dir . '/anfragen/verbindungen.json', 0600);
+    $c->test('t2med');
+    check(count(anfragen_v($env)) === 2 && req_v($env) === ['action' => 'verteilen'], 'frühere einzelne Datei überschrieben oder nicht zuerst');
+    anfragen_v_leeren($env);
+    // Läuft der Dienst nicht, sammelt sich nicht beliebig viel an.
+    for ($i = 0; $i < Connections::MAX_WARTEND; $i++) $c->test('t2med');
+    problem(fn() => $c->test('t2med'), 503, 'mehr Aufträge als erlaubt angenommen');
+    anfragen_v_leeren($env);
 }
 
 function test_seite(): void {
@@ -61,21 +89,23 @@ function test_seite(): void {
     check(str_contains($p->body, '<section class="card"><h2><svg class="h-ico"'), 'Verbindungen: gewählte Verbindung ohne Karte oder Symbol');
     // Einrichtung → T2med: Reiter FHIR-Verbindung, GDT, Funktionsleiste
     $p = $b->get('/verwaltung/t2med');
-    check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && preg_match('#<nav class="start-tools" aria-label="T2med">(.*?)</nav>#s', $p->body, $leiste) === 1 && substr_count($leiste[1], 'class="button ') === 3, 'T2med: Reiterleiste fehlt');
+    check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && preg_match('#<nav class="start-tools" aria-label="T2med">(.*?)</nav>#s', $p->body, $leiste) === 1 && substr_count($leiste[1], 'class="button ') === 4 && strpos($leiste[1], 'Drittanbieter-Anbindung') < strpos($leiste[1], 'Funktionsleiste'), 'T2med: Reiterleiste fehlt');
     check(preg_match('#<a class="button primary mit-icon" href="/verwaltung/t2med" aria-current="page">#', $p->body) === 1, 'T2med: Reiter FHIR nicht gewählt');
     check(str_contains($p->body, 'value="https://t2med.example.org:16567/fhir"') && str_contains($p->body, 'gespeichert – leer lassen') && str_contains($p->body, 'name="zurueck" value="t2med"'), 'T2med: Formular unvollständig');
     check(str_contains($p->body, 'FHIR-Server antwortet') && preg_match('#<h2><svg class="h-ico"[^>]*>.*?</svg>Verbindung zu T2med \(FHIR\) <span class="tag ok">✓ eingerichtet</span></h2>#s', $p->body) === 1, 'T2med: Prüfung oder Status fehlt');
     check(!str_contains($p->body, '<script>') && str_contains($p->body, 'data-menu="praxis"') && !str_contains($p->body, 'data-menu="einrichten"'), 'T2med: Seitenleiste ohne Gruppe Einrichten');
     $p = $b->get('/verwaltung/t2med?reiter=funktionsleiste');
-    check(str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'praxisherz-kasse://?kontextId=') && str_contains($p->body, 'praxisherz-igel://'), 'Funktionsleiste: alle Aufrufadressen');
-    check(!str_contains($p->body, 'kienzle-') && !str_contains($p->body, 'name="base_url"'), 'Funktionsleiste: keine früheren Adressen, kein Formular');
+    check(!str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'Aktion hinzufügen') && str_contains($p->body, 'href="/verwaltung/t2med?reiter=drittanbieter"'), 'Funktionsleiste: nur Knopf, Verweis auf Drittanbieter-Anbindung');
+    $p = $b->get('/verwaltung/t2med?reiter=drittanbieter');
+    check(str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'praxisherz-kasse://?kontextId=') && str_contains($p->body, 'praxisherz-igel://'), 'Drittanbieter-Anbindung: alle Aufrufadressen');
+    check(!str_contains($p->body, 'kienzle-') && !str_contains($p->body, 'name="base_url"'), 'Drittanbieter-Anbindung: keine früheren Adressen, kein Formular');
     check(!str_contains($p->body, 'IGeL <b>') && str_contains($p->body, 'IGeL &lt;b&gt;'), 'Kontext nicht maskiert');
     $p = $b->get('/verwaltung/t2med?reiter=gdt');
     check(str_contains($p->body, 'C:\\Praxisherz\\GDT\\AUFRUFi.gdt') && str_contains($p->body, 'T2MED_PX') && str_contains($p->body, 'Noch kein Arbeitsplatz'), 'GDT: Anleitung fehlt');
     check($b->get('/verwaltung/t2med?reiter=<x>')->status === 200, 'unbekannter Reiter → FHIR');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 't2med', 'zurueck' => 't2med']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med', 'Rückweg zur Seite T2med');
-    @unlink($env->dir . '/anfragen/verbindungen.json');
+    anfragen_v_leeren($env);
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ziel', 'id' => 'steuerbuero', 'name' => 'Steuerbüro', 'art' => 'smb', 'host' => 'nas.example.org', 'freigabe' => 'praxis',
         'ordner' => 'Kienzle', 'benutzer' => 'k', 'passwort' => '']);
     check($r->status === 303 && req_v($env)['daten']['passwort'] === '', 'Ziel speichern über die Seite');
@@ -85,6 +115,73 @@ function test_seite(): void {
     $m = new Browser($env); $m->web = fn() => $m->defaultWeb(null, null, $c);
     $m->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     check($m->get('/verwaltung/verbindungen')->status === 403, 'Mitarbeiter auf der Verbindungsseite');
+}
+
+/** Anmeldung ohne Aufruf aus der Akte (Device Flow, vorbereitet): Anfragen, Seite, Hilfen für Module. */
+function test_t2med_geraet(): void {
+    [$env, $c] = con_env();
+    $c->saveT2medGeraet(['client_id' => ' praxisherz ', 'client_secret' => 'Geheim-1', 'auth_url' => '']);
+    check(req_v($env) === ['action' => 't2med-geraet', 'daten' => ['client_id' => 'praxisherz', 'client_secret' => 'Geheim-1', 'auth_url' => '', 'lanr' => '', 'bsnr' => '']], 'Device Flow: Anfrage');
+    $c->saveT2medGeraet(['client_id' => 'praxisherz', 'lanr' => ' 123456789 ', 'bsnr' => '']);
+    check(req_v($env)['daten']['lanr'] === '123456789', 'Device Flow: LANR');
+    foreach (['lanr' => '12345', 'bsnr' => 'abc'] as $feld => $wert) {
+        try { $c->saveT2medGeraet(['client_id' => 'praxisherz', $feld => $wert]); throw new LogicException('ungültige ' . $feld . ' angenommen'); } catch (\Kienzle\Core\Problem) {}
+    }
+    problem(fn() => $c->saveT2medGeraet(['client_id' => 'a b']), 422, 'Client-ID mit Leerzeichen');
+    problem(fn() => $c->saveT2medGeraet(['client_id' => 'x', 'auth_url' => 'http://t2med.example.org']), 422, 'Anmeldeserver ohne https');
+    foreach (['starten', 'pruefen', 'trennen'] as $w) { $c->t2medGeraet($w); check(req_v($env) === ['action' => 't2med-geraet-' . $w], "Device Flow: $w"); }
+    $c->t2medGeraet('entfernen');
+    check(req_v($env) === ['action' => 't2med-geraet', 'loeschen' => true], 'Device Flow: entfernen');
+    problem(fn() => $c->t2medGeraet('alles'), 422, 'unbekannter Schritt');
+    $c->t2medGeraetZertifikat();
+    check(req_v($env) === ['action' => 't2med-geraet-zertifikat-holen'], 'Device Flow: Zertifikat abrufen');
+    $c->t2medGeraetZertifikat(str_repeat('ab', 32));
+    check(req_v($env) === ['action' => 't2med-geraet-zertifikat-uebernehmen', 'fingerprint' => str_repeat('ab', 32)], 'Device Flow: Zertifikat übernehmen');
+    problem(fn() => $c->t2medGeraetZertifikat('xyz'), 422, 'Fingerabdruck ungültig');
+
+    // Seite: ohne Einrichtung zugeklappt mit Hinweis auf die Freigabe, mit laufender Anmeldung offen mit Code und Adresse
+    foreach ([null, ['client_id' => 'praxisherz', 'secret_gesetzt' => true, 'auth_url' => '', 'verbunden' => false, 'seit' => 0, 'zugang_bis' => 0,
+        'vorgang' => ['user_code' => 'ABCD-EFGH', 'uri' => 'https://t2med.example.org:16596/geraet?code=<x>', 'bis' => time() + 300], 'fehler' => '']] as $g) {
+        [$env, $c] = con_env(['t2med_geraet' => $g] + ($g ? ['zertifikate' => ['t2med_geraet' => ['fingerprint' => str_repeat('cd', 32)]]] : []));
+        [$b] = admin_browser($env);
+        $b->web = fn() => $b->defaultWeb(null, null, $c);
+        $p = $b->get('/verwaltung/t2med')->body;
+        check(str_contains($p, 'id="t2med-geraet"') && str_contains($p, 'freigegeben hat') && str_contains($p, 'name="client_secret"'), 'Device Flow: Bereich fehlt');
+        if ($g === null) check(str_contains($p, '<details class="fold" id="t2med-geraet">') && str_contains($p, 'nicht eingerichtet') && !str_contains($p, 'value="starten"'), 'Device Flow: ohne Einrichtung');
+        else check(str_contains($p, '<details class="fold" open id="t2med-geraet">') && str_contains($p, 'ABCD-EFGH') && str_contains($p, 'code=&lt;x&gt;')
+            && str_contains($p, 'value="pruefen"') && str_contains($p, 'value="trennen"') && !str_contains($p, 'Geheim')
+            && str_contains($p, 'Benutzerdaten aus T2med') && str_contains($p, 'Zertifikat des Anmeldeservers abrufen') && str_contains($p, str_repeat('cd', 32)) && str_contains($p, 'Übernehmen und fest hinterlegen'), 'Device Flow: laufende Anmeldung');
+    }
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-geraet-schritt', 'schritt' => 'starten', 'zurueck' => 't2med']);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med' && req_v($env) === ['action' => 't2med-geraet-starten'], 'Device Flow: Knopf Anmelden');
+
+    // Hilfen für Module: Zugang nur aus der eigenen Datei und nur, solange gültig
+    $dir = tmpdir();
+    mkdir("$dir/verb"); mkdir("$dir/zugang");
+    file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/zeit.json", 'client_id' => 'praxisherz']]));
+    $k = new KienzleModul('zeit', ['X' => '1'], "$dir/verb", $dir);
+    check($k->t2medZugang() === null, 'ohne Datei kein Zugang');
+    file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir']));
+    check($k->t2medZugang() === ['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir', 'lanr' => '', 'bsnr' => ''], 'Zugang gelesen');
+    file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/zeit.json", 'client_id' => 'praxisherz', 'lanr' => '123456789', 'bsnr' => '12345678x']]));
+    check(($k->t2medZugang()['lanr'] ?? '') === '123456789' && ($k->t2medZugang()['bsnr'] ?? 'x') === '', 'LANR aus der Basis, ungültige BSNR verworfen');
+    file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 10]));
+    check($k->t2medZugang() === null, 'bald abgelaufener Zugang');
+    file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/kasse.json"]]));
+    check($k->t2medZugang() === null, 'fremde Datei');
+    check(KienzleT2med::patientSuche('Muster mann', 'Max', '1970-04-01') === '/Patient?family=Muster%20mann&given=Max&birthdate=1970-04-01', 'Patientensuche');
+    check(KienzleT2med::patientSuche('Mustermann', '', '1970-04-01') === '/Patient?family=Mustermann&birthdate=1970-04-01', 'Patientensuche ohne Vorname');
+    foreach ([['', 'Max', '1970-04-01'], ['Mustermann', 'Max', '1970-02-30'], ['Mus' . "\n" . 'ter', 'Max', '1970-04-01']] as [$n, $v, $d]) {
+        try { KienzleT2med::patientSuche($n, $v, $d); throw new LogicException('ungültige Suche angenommen'); } catch (InvalidArgumentException) {}
+    }
+    check(KienzleT2med::arztSuche('Beispiel', '123456789') === '/Practitioner?name=Beispiel&identifier=123456789' && KienzleT2med::ortSuche('arzt-1') === '/Organization?practitioner=arzt-1', 'Arzt- und Ortssuche');
+    $e = KienzleT2med::kontextRessource('pat-1', 'arzt-1', 'ort-1');
+    check($e['resourceType'] === 'Encounter' && $e['meta']['profile'] === [KienzleT2med::ENCOUNTER] && $e['subject']['reference'] === 'Patient/pat-1'
+        && $e['participant'][0]['individual']['reference'] === 'Practitioner/arzt-1' && $e['serviceProvider']['reference'] === 'Organization/ort-1' && !isset($e['episodeOfCare']), 'Encounter');
+    check(KienzleT2med::kontextRessource('p', 'a', 'o', 'fall-1')['episodeOfCare'] === [['reference' => 'EpisodeOfCare/fall-1']], 'Encounter mit Behandlungsfall');
+    try { KienzleT2med::kontextRessource('../x', 'a', 'o'); throw new LogicException('ungültige Kennung angenommen'); } catch (InvalidArgumentException) {}
+    check(KienzleT2med::kontextAusLocation('https://t2med.example.org/aps/fhir/api/r4/Encounter/K-4711/_history/0') === 'K-4711'
+        && KienzleT2med::kontextAusLocation('/Patient/1') === null, 'Kontext aus Location');
 }
 
 function test_modul_hilfen(): void {
@@ -134,16 +231,45 @@ function test_nachrichten(): void {
     $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt bereit.');
     check(json_decode((string)file_get_contents("$dir/ausgang/$job.json"), true) === ['art' => 'sms', 'an' => '+491701234567', 'text' => 'Ihr Rezept liegt bereit.'], 'SMS-Auftrag');
     check(decoct(fileperms("$dir/ausgang/$job.json") & 0777) === '640' && !glob("$dir/ausgang/.*.neu"), 'Rechte oder halbfertiger Auftrag');
-    check($k->nachricht($job)['stand'] === 'wartet', 'wartet');
+    check($k->nachricht($job) === ['stand' => 'wartet', 'meldung' => 'Wird verschickt …'], 'wartet');
+    touch("$dir/ausgang/$job.json", time() - 300);
+    check(str_contains($k->nachricht($job)['meldung'], 'klappt gerade nicht'), 'wartet lange: Versand scheitert');
+    $k->nachrichtMerken("$dir/letzte.json", $job);
+    check($k->nachrichtGemerkt("$dir/letzte.json")['stand'] === 'wartet' && $k->nachrichtGemerkt("$dir/fehlt.json") === null, 'gemerkt: wartet');
+    $k->nachrichtMerken("$dir/letzte.json", '', 'E-Mail ist in der Basis nicht eingerichtet.');
+    $g = $k->nachrichtGemerkt("$dir/letzte.json");
+    check($g['stand'] === 'fehler' && $g['meldung'] === 'E-Mail ist in der Basis nicht eingerichtet.' && $g['zeit'] >= time() - 5 && (fileperms("$dir/letzte.json") & 0777) === 0600, 'gemerkt: Fehler');
+    $k->nachrichtMerken("$dir/letzte.json", $job);
     unlink("$dir/ausgang/$job.json");
     file_put_contents("$dir/ausgang/$job.ergebnis", json_encode(['stand' => 'gesendet', 'meldung' => 'SMS verschickt.', 'zeit' => 1]));
     check($k->nachricht($job) === ['stand' => 'gesendet', 'meldung' => 'SMS verschickt.'], 'Ergebnis');
+    check(array_intersect_key($k->nachrichtGemerkt("$dir/letzte.json"), ['stand' => 1, 'meldung' => 1]) === ['stand' => 'gesendet', 'meldung' => 'SMS verschickt.'], 'gemerkt: gesendet');
     check($k->nachricht('../x')['stand'] === 'unbekannt', 'Pfad im Auftrag');
-    foreach ([fn() => $k->smsSenden('0170123', 'x'), fn() => $k->smsSenden('+491701234567', str_repeat('x', 321)), fn() => $k->mailSenden('keine', 'a', 'b')] as $f) {
+    check(KienzleModul::handy('0170 / 123 45 67') === '+491701234567' && KienzleModul::handy('030 1234567') === '' && KienzleModul::handy('+43 660 1234567') === '+436601234567' && KienzleModul::handy('') === '', 'KienzleModul::handy falsch');
+    foreach ([fn() => $k->smsSenden('0170123', 'x'), fn() => $k->smsSenden('+49301234567', 'x'), fn() => $k->smsSenden('+491701234567', str_repeat('x', 321)), fn() => $k->mailSenden('keine', 'a', 'b')] as $f) {
         try { $f(); throw new LogicException('ungültig angenommen'); } catch (InvalidArgumentException) {}
     }
     try { $k->mailSenden('fax@example.org', 'Neues Fax', 'Text'); throw new LogicException('Mail ohne Zugang angenommen'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'E-Mail ist in der Basis nicht eingerichtet'), 'Meldung'); }
     try { (new KienzleModul('fax', ['X' => '1'], $dir, $dir))->smsSenden('+491701234567', 'x'); throw new LogicException('ohne Verbindung angenommen'); } catch (RuntimeException) {}
+}
+
+// Scheitert der Versand für die Module (z. B. abgelaufene Google-Anmeldung), sieht man es sofort: rot unter Verbindungen und im Überblick.
+function test_versand_fehler(): void {
+    [$env, $c] = con_env(['mail' => ['art' => 'gmail', 'client_id' => '1234567890-abc.apps.googleusercontent.com', 'absender' => 'praxis@gmail.example', 'secret_gesetzt' => true, 'verbunden' => true]]);
+    check($c->versandFehler() === [], 'ohne Stand-Datei kein Fehler');
+    file_put_contents(Connections::$nachrichtenStand, json_encode(['mail' => ['ok' => false, 'meldung' => 'Die Anmeldung bei Google ist abgelaufen <b>.', 'seit' => 1764000000, 'zeit' => time()],
+        'sms' => ['ok' => true, 'meldung' => '', 'seit' => 0, 'zeit' => time()]]));
+    check(array_keys($c->versandFehler()) === ['mail'] && $c->versandFehler()['mail']['seit'] === 1764000000, 'nur Fehlschläge');
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $v = $b->get('/verwaltung/verbindungen?v=mail')->body;
+    check(str_contains($v, 'E-Mails der Module werden nicht verschickt (seit ') && str_contains($v, 'abgelaufen &lt;b&gt;.'), 'Fehler unter E-Mail-Versand');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, 'verb-kachel fehler" href="/verwaltung/verbindungen?v=mail"'), 'Kachel rot');
+    $o = new \Kienzle\Core\Overview($env->db, $env->users, $env->modules, null, null, $c);
+    $p = array_values(array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Versand von E-Mail und SMS')));
+    check(count($p) === 1 && $p[0]['state'] === 'error' && $p[0]['link'] === '/verwaltung/verbindungen?v=mail', 'Punkt im Überblick');
+    file_put_contents(Connections::$nachrichtenStand, json_encode(['mail' => ['ok' => true, 'meldung' => '', 'seit' => 0, 'zeit' => time()]]));
+    check(!array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Versand von E-Mail')), 'nach Erfolg kein Punkt');
 }
 
 function test_letterxpress(): void {
@@ -183,6 +309,31 @@ function test_uebersetzung(): void {
     check(req_v($env) === ['action' => 'uebersetzung', 'loeschen' => true], 'DeepL: Entfernen-Anfrage falsch');
 }
 
+function test_uebersetzung_lokal(): void {
+    $auswahl = ['tr' => 'Türkisch', 'ar' => 'Arabisch', 'ru' => 'Russisch'];
+    [$env, $c] = con_env(['uebersetzung_lokal' => ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => $auswahl]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $page = $b->get('/verwaltung/verbindungen?v=lokal')->body;
+    check(str_contains($page, 'Übersetzung auf diesem Server') && str_contains($page, 'value="tr"') && str_contains($page, '>Einrichten</button>') && !str_contains($page, 'Deinstallieren</button>'), 'Abschnitt lokale Übersetzung');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, '?v=lokal'), 'Kachel lokale Übersetzung');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'uebersetzung-lokal', 'sprachen' => ['tr', 'ar', '../x']]);
+    check($r->status === 303 && req_v($env) === ['action' => 'uebersetzung_lokal', 'daten' => ['sprachen' => ['tr', 'ar']]], 'Einrichten-Anfrage');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'uebersetzung-lokal-weg']);
+    check(req_v($env) === ['action' => 'uebersetzung_lokal', 'daten' => ['entfernen' => true]], 'Entfernen-Anfrage');
+    [$env2, $c2] = con_env(['uebersetzung_lokal' => ['zustand' => 'bereit', 'meldung' => '', 'sprachen' => ['de', 'en', 'tr'], 'sprachen_neu' => [], 'auswahl' => $auswahl]]);
+    [$b2] = admin_browser($env2);
+    $b2->web = fn() => $b2->defaultWeb(null, null, $c2);
+    $page = $b2->get('/verwaltung/verbindungen?v=lokal')->body;
+    check(str_contains($page, 'Bereit. Sprachen: Türkisch') && str_contains($page, 'value="tr" checked') && str_contains($page, 'Sprachen übernehmen') && str_contains($page, 'Deinstallieren</button>'), 'bereit');
+    foreach (['laeuft_einrichtung' => true, 'fehler' => true, 'wird_entfernt' => false] as $zustand => $knopf) {
+        [$env3, $c3] = con_env(['uebersetzung_lokal' => ['zustand' => $zustand, 'meldung' => 'runuser fehlt', 'sprachen' => [], 'sprachen_neu' => ['de', 'en'], 'auswahl' => $auswahl]]);
+        [$b3] = admin_browser($env3);
+        $b3->web = fn() => $b3->defaultWeb(null, null, $c3);
+        check(str_contains($b3->get('/verwaltung/verbindungen?v=lokal')->body, 'Deinstallieren</button>') === $knopf, "Deinstallieren bei $zustand");
+    }
+}
+
 function test_gmail(): void {
     [$env, $c] = con_env([]);
     [$b] = admin_browser($env);
@@ -196,7 +347,7 @@ function test_gmail(): void {
     parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
     check($q['scope'] === 'https://www.googleapis.com/auth/gmail.send' && $q['redirect_uri'] === 'http://localhost' && $q['access_type'] === 'offline' && strlen($q['state']) === 32, 'Anmelde-Adresse falsch');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'gmail', 'client_secret' => 'GOCSPX-geheim', 'adresse' => 'http://localhost/?state=falsch&code=4/abc']);
-    check($r->status === 422 && !file_exists($env->dir . '/anfragen/verbindungen.json'), 'Falscher Zustandswert angenommen');
+    check($r->status === 422 && anfragen_v($env) === [], 'Falscher Zustandswert angenommen');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'gmail', 'client_secret' => 'GOCSPX-geheim', 'adresse' => 'http://localhost/?state=' . $q['state'] . '&code=4%2Fabc&scope=x']);
     check($r->status === 303 && req_v($env) === ['action' => 'gmail', 'daten' => ['client_id' => '1234567890-abc.apps.googleusercontent.com', 'client_secret' => 'GOCSPX-geheim', 'absender' => 'praxis@gmail.example', 'code' => '4/abc']], 'Gmail-Anfrage falsch');
     check(!str_contains(verb_alle($b), 'accounts.google.com'), 'Anmeldung nach Abschluss noch offen');
@@ -216,6 +367,26 @@ function test_testnachricht(): void {
     check($r->status === 303 && req_v($env) === ['action' => 'pruefen', 'art' => 'testmail', 'an' => 'it@example.org'], 'Testnachricht-Anfrage');
     $page = $b->post('/verwaltung/verbindungen', ['aktion' => 'testmail', 'an' => 'kein-mail']);
     check(str_contains($page->body, 'gültige Empfängeradresse'), 'ungültiger Empfänger');
+}
+
+function test_praxislogo(): void {
+    [$env, $c] = con_env();
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $seite = $b->get('/verwaltung/praxis')->body;
+    check(str_contains($seite, 'Praxislogo für Briefkopf') && str_contains($seite, 'data-logo-datei') && !str_contains($seite, 'Logo entfernen'), 'Karte Praxislogo fehlt');
+    $bild = imagecreatetruecolor(40, 20);
+    ob_start(); imagepng($bild); $png = (string)ob_get_clean();
+    foreach ([['typ' => 'png', 'daten' => base64_encode('kein Bild')], ['typ' => 'jpeg', 'daten' => base64_encode($png)], ['typ' => 'gif', 'daten' => base64_encode($png)], ['typ' => 'png', 'daten' => '%%%']] as $falsch) {
+        $r = $b->post('/verwaltung/praxis', ['aktion' => 'logo'] + $falsch);
+        check($r->status === 422 && anfragen_v($env) === [], 'falsches Logo angenommen: ' . $falsch['typ']);
+    }
+    $r = $b->post('/verwaltung/praxis', ['aktion' => 'logo', 'typ' => 'png', 'daten' => base64_encode($png)]);
+    check($r->status === 200 && req_v($env) === ['action' => 'briefkopf', 'daten' => ['typ' => 'png', 'daten' => base64_encode($png)]], 'Logo-Anfrage');
+    $seite = $b->get('/verwaltung/praxis')->body;
+    check(str_contains($seite, 'src="data:image/png;base64,' . base64_encode($png) . '"') && str_contains($seite, 'Logo entfernen'), 'Logo wird nicht gezeigt');
+    $r = $b->post('/verwaltung/praxis', ['aktion' => 'logo-entfernen']);
+    check($r->status === 200 && req_v($env) === ['action' => 'briefkopf', 'daten' => ['entfernen' => true]] && !str_contains($b->get('/verwaltung/praxis')->body, 'praxis-logo'), 'Logo entfernen');
 }
 
 run_tests();

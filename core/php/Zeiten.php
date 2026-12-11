@@ -11,6 +11,8 @@ namespace Kienzle\Core;
 final class Zeiten {
     public const TAGE = ['mo' => 'Montag', 'di' => 'Dienstag', 'mi' => 'Mittwoch', 'do' => 'Donnerstag', 'fr' => 'Freitag', 'sa' => 'Samstag', 'so' => 'Sonntag'];
     public const ARTEN = ['urlaub' => 'Urlaub', 'fortbildung' => 'Fortbildung', 'geschlossen' => 'Geschlossen', 'sonder' => 'Sonderöffnung'];
+    /** Schließungen (alle Arten außer Sonderöffnung); sie können auch nur stundenweise gelten (Feld „stunden“). */
+    public const SCHLIESSUNGEN = ['urlaub', 'fortbildung', 'geschlossen'];
     public const MAX_EREIGNISSE = 60;
     public const MAX_PRAXEN = 30;
     public const MAX_ABSCHNITTE = 8;
@@ -61,7 +63,7 @@ final class Zeiten {
 
     /** @return list<array> Schließungen und Sonderöffnungen, nach Beginn */
     public function ereignisse(): array {
-        $out = array_values(array_filter($this->lesen('ereignisse', []), 'is_array'));
+        $out = array_values(array_map(fn($e) => $e + ['stunden' => '', 'aushang' => '', 'google' => false, 'personal' => false], array_filter($this->lesen('ereignisse', []), 'is_array')));
         usort($out, fn($a, $b) => [$a['von'], $a['bis']] <=> [$b['von'], $b['bis']]);
         return $out;
     }
@@ -92,6 +94,15 @@ final class Zeiten {
         if ($pflicht && $v === '') throw new Problem($was . ': bitte ausfüllen.', 422);
         if (mb_strlen($v) > $max) throw new Problem($was . ': höchstens ' . $max . ' Zeichen.', 422);
         if (preg_match('/[\x00-\x1f\x7f<>]/u', $v)) throw new Problem($was . ': unerlaubte Zeichen.', 422);
+        return $v;
+    }
+
+    /** Mehrzeiliger Text (Aushang): Zeilenumbrüche bleiben, sonst wie text(). */
+    public static function mehrzeilig(mixed $v, string $was, int $max): string {
+        $v = trim(str_replace(["\r\n", "\r"], "\n", (string)$v));
+        $v = (string)preg_replace(['/[ \t]+/u', '/\n{3,}/'], [' ', "\n\n"], $v);
+        if (mb_strlen($v) > $max) throw new Problem($was . ': höchstens ' . $max . ' Zeichen.', 422);
+        if (preg_match('/[\x00-\x09\x0b-\x1f\x7f<>]/u', $v)) throw new Problem($was . ': unerlaubte Zeichen.', 422);
         return $v;
     }
 
@@ -233,6 +244,17 @@ final class Zeiten {
     public function ereignisSpeichern(array $in): string {
         $id = (string)($in['id'] ?? '');
         if ($id !== '' && !$this->ereignis($id)) throw new Problem('Eintrag nicht gefunden.', 404);
+        $e = $this->ereignisPruefen($in);
+        $alle = array_values(array_filter($this->ereignisse(), fn($x) => $x['id'] !== $e['id'] && $x['bis'] >= self::plus(self::heute(), -60)));   // alte Einträge nach 60 Tagen weg
+        if (count($alle) >= self::MAX_EREIGNISSE) throw new Problem('Höchstens ' . self::MAX_EREIGNISSE . ' Einträge.', 422);
+        $alle[] = $e;
+        $this->schreiben('ereignisse', $alle);
+        return $e['id'];
+    }
+
+    /** Eingabe des Formulars prüfen und als Eintrag liefern, ohne zu speichern (auch für die Vorschau beim Tippen). */
+    public function ereignisPruefen(array $in): array {
+        $id = (string)($in['id'] ?? '');
         $art = (string)($in['art'] ?? '');
         if (!isset(self::ARTEN[$art])) throw new Problem('Art: bitte wählen.', 422);
         $von = self::datum($in['von'] ?? '', 'Von');
@@ -241,8 +263,13 @@ final class Zeiten {
         if ((new \DateTimeImmutable($von))->diff(new \DateTimeImmutable($bis))->days > 120) throw new Problem('Höchstens 120 Tage am Stück.', 422);
         $e = ['id' => $id !== '' ? $id : bin2hex(random_bytes(8)), 'art' => $art, 'titel' => self::text($in['titel'] ?? '', 'Bezeichnung', 80), 'von' => $von, 'bis' => $bis,
             'zeiten' => $art === 'sonder' ? implode(', ', self::fenster((string)($in['zeiten'] ?? ''), 'Geöffnet')) : '',
+            // Stundenweise Schließung (z. B. „14-18“): an jedem Tag des Zeitraums nur in diesen Stunden geschlossen; leer = ganztags.
+            'stunden' => $art !== 'sonder' ? implode(', ', self::fenster((string)($in['stunden'] ?? ''), 'Nur stundenweise geschlossen')) : '',
+            'aushang' => self::mehrzeilig($in['aushang'] ?? '', 'Eigener Aushangtext', 3000),
             'hinweis' => self::text($in['hinweis'] ?? '', 'Zusätzlicher Hinweis', 200), 'homepage' => ($in['homepage'] ?? '') === '1', 'telefon' => ($in['telefon'] ?? '') === '1',
-            'google' => ($in['google'] ?? '') === '1', 'vertretung' => []];
+            'google' => ($in['google'] ?? '') === '1', 'personal' => ($in['personal'] ?? '') === '1', 'vertretung' => []];
+        // Praxisurlaub für alle: das Modul Personal trägt den Zeitraum bei jeder Person als Urlaub ein (nur ganze Tage, nur Art „Urlaub“).
+        if ($e['personal'] && ($art !== 'urlaub' || $e['stunden'] !== '')) throw new Problem('Urlaub bei allen Mitarbeitern eintragen: das geht nur bei der Art „Urlaub“ und ganztägiger Schließung.', 422);
         if ($art === 'sonder' && $e['zeiten'] === '') throw new Problem('Sonderöffnung: bitte die Zeiten eintragen.', 422);
         $abschnitte = [];
         $vv = (array)($in['v_von'] ?? []); $vb = (array)($in['v_bis'] ?? []); $vp = (array)($in['v_praxis'] ?? []);
@@ -260,11 +287,15 @@ final class Zeiten {
         if (count($abschnitte) > self::MAX_ABSCHNITTE) throw new Problem('Höchstens ' . self::MAX_ABSCHNITTE . ' Vertretungszeiträume.', 422);
         ksort($abschnitte);
         $e['vertretung'] = array_values($abschnitte);
-        $alle = array_values(array_filter($this->ereignisse(), fn($x) => $x['id'] !== $e['id'] && $x['bis'] >= self::plus(self::heute(), -60)));   // alte Einträge nach 60 Tagen weg
-        if (count($alle) >= self::MAX_EREIGNISSE) throw new Problem('Höchstens ' . self::MAX_EREIGNISSE . ' Einträge.', 422);
-        $alle[] = $e;
-        $this->schreiben('ereignisse', $alle);
-        return $e['id'];
+        return $e;
+    }
+
+    /** Vorschau für das Formular: Ansage, Überschrift und Satz der Homepage. */
+    public function vorschau(array $in): array {
+        $e = $this->ereignisPruefen($in);
+        $praxen = [];
+        foreach ($this->praxen() as $p) $praxen[$p['id']] = $p;
+        return ['ansage' => $this->ansage($e, $praxen), 'titel' => self::titel($e), 'satz' => self::satz($e)];
     }
 
     public function ereignisLoeschen(string $id): void {
@@ -311,6 +342,76 @@ final class Zeiten {
     /** Zeitraum kurz: „23.12. – 03.01.“ oder „05.02.“ */
     public static function spanne(string $von, string $bis): string { return $von === $bis ? self::kurz($von) : self::kurz($von) . ' – ' . self::kurz($bis); }
 
+    /** „von 14:00 bis 18:00 Uhr“ (mehrere Zeiträume mit „und“). */
+    public static function stundenText(string $stunden): string {
+        $t = [];
+        foreach (array_filter(array_map('trim', explode(',', $stunden))) as $f) { [$a, $b] = explode('-', $f); $t[] = 'von ' . $a . ' bis ' . $b . ' Uhr'; }
+        return implode(' und ', $t);
+    }
+
+    private static function minuten(string $hm): int { [$h, $m] = array_map('intval', explode(':', $hm)); return $h * 60 + $m; }
+
+    /**
+     * Öffnungsfenster ohne die geschlossenen Stunden, z. B. [08:00-12:00, 14:00-18:00] ohne [14:00-18:00] = [08:00-12:00].
+     * @param list<string> $offen @param list<string> $zu @return list<string>
+     */
+    public static function abziehen(array $offen, array $zu): array {
+        $out = [];
+        foreach ($offen as $f) {
+            [$a, $b] = array_map(fn($x) => self::minuten($x), explode('-', $f));
+            $teile = [[$a, $b]];
+            foreach ($zu as $z) {
+                [$x, $y] = array_map(fn($w) => self::minuten($w), explode('-', $z));
+                $neu = [];
+                foreach ($teile as [$p, $q]) {
+                    if ($y <= $p || $x >= $q) { $neu[] = [$p, $q]; continue; }
+                    if ($x > $p) $neu[] = [$p, $x];
+                    if ($y < $q) $neu[] = [$y, $q];
+                }
+                $teile = $neu;
+            }
+            foreach ($teile as [$p, $q]) if ($q > $p) $out[] = sprintf('%02d:%02d-%02d:%02d', intdiv($p, 60), $p % 60, intdiv($q, 60), $q % 60);
+        }
+        return $out;
+    }
+
+    /** Regelmäßige Sprechzeiten des Wochentags. @return list<string> */
+    public function sprechAm(string $d): array {
+        $tag = array_keys(self::TAGE)[(int)(new \DateTimeImmutable($d))->format('N') - 1];
+        return self::fenster($this->woche()['sprech'][$tag], 'Sprechzeiten');
+    }
+
+    /**
+     * Tatsächliche Sprechzeiten an einem Datum: regelmäßige Zeiten, ersetzt durch eine Sonderöffnung, ohne Feiertage und Schließungen
+     * (ganztags oder stundenweise). Ohne $ohne = alle Einträge; mit $ohne bleibt dieser Eintrag außen vor. @return list<string>
+     */
+    public function offenAm(string $d, string $ohne = ''): array {
+        $f = $this->sprechAm($d);
+        $zu = [];
+        foreach ($this->ereignisse() as $e) {
+            if ($e['id'] === $ohne || $d < $e['von'] || $d > $e['bis']) continue;
+            if ($e['art'] === 'sonder') $f = self::fenster($e['zeiten'], 'Geöffnet');
+            elseif ($e['stunden'] === '') return [];
+            else $zu = array_merge($zu, self::fenster($e['stunden'], 'Geschlossen'));
+        }
+        foreach ($this->feiertagsliste((int)substr($d, 0, 4)) as $t) if ($t['aktiv'] && $t['datum'] === $d) return [];
+        return self::abziehen($f, $zu);
+    }
+
+    /** „Montag, 04.01.2027“ bzw. bei stundenweiser Schließung „Freitag, 05.12.2026, ab 18:00 Uhr“: wann die Praxis danach wieder geöffnet hat. */
+    public function wiederDa(array $e): string {
+        $tag = static fn(string $d): string => self::TAGE[array_keys(self::TAGE)[(int)(new \DateTimeImmutable($d))->format('N') - 1]] . ', ' . self::lang($d);
+        if (($e['stunden'] ?? '') !== '') {
+            $ende = max(array_map(fn($f) => explode('-', $f)[1], self::fenster($e['stunden'], 'Geschlossen')));
+            foreach ($this->offenAm($e['bis']) as $f) if (explode('-', $f)[0] >= $ende) return $tag($e['bis']) . ', ab ' . explode('-', $f)[0] . ' Uhr';
+        }
+        for ($d = self::plus($e['bis'], 1), $i = 0; $i < 60; $d = self::plus($d, 1), $i++) {
+            $f = $this->offenAm($d);
+            if ($f) return $tag($d) . ', ab ' . explode('-', $f[0])[0] . ' Uhr';
+        }
+        return '';
+    }
+
     /** Gesprochenes Datum: „23. Dezember“, mit Wochentag „Montag, den 5. Februar“. */
     public static function gesprochen(string $d, bool $wochentag = false): string {
         $t = new \DateTimeImmutable($d . ' 12:00');
@@ -334,6 +435,7 @@ final class Zeiten {
     /** Überschrift für Homepage und Listen. */
     public static function titel(array $e): string {
         if (($e['titel'] ?? '') !== '') return $e['titel'];
+        if (($e['stunden'] ?? '') !== '') return 'Praxis zeitweise geschlossen';
         return match ($e['art']) { 'sonder' => 'Geänderte Öffnungszeiten', 'feiertag' => 'Feiertag', default => 'Praxis geschlossen' };
     }
 
@@ -342,6 +444,7 @@ final class Zeiten {
         $wann = $e['von'] === $e['bis'] ? 'am ' . self::kurz($e['von']) : 'vom ' . self::kurz($e['von']) . ' bis ' . self::kurz($e['bis']);
         if ($e['art'] === 'sonder') return 'Die Praxis ist ' . $wann . ' nur ' . str_replace('-', '–', $e['zeiten']) . ' Uhr geöffnet.';
         if ($e['art'] === 'feiertag') return 'Die Praxis ist am ' . self::kurz($e['von']) . ' (' . $e['titel'] . ') geschlossen.';
+        if (($e['stunden'] ?? '') !== '') return 'Die Praxis ist ' . $wann . ($e['von'] === $e['bis'] ? ' ' : ' jeweils ') . self::stundenText($e['stunden']) . ' geschlossen.';
         return 'Die Praxis ist ' . $wann . ' geschlossen.';
     }
 
@@ -351,7 +454,8 @@ final class Zeiten {
         if ($e['art'] === 'feiertag') $s .= 'am ' . $e['titel'] . ', ' . self::gesprochen($e['von']) . ', ist unsere Praxis geschlossen.';
         elseif ($e['art'] === 'sonder') $s .= ($e['von'] === $e['bis'] ? 'am ' . self::gesprochen($e['von'], true) : 'vom ' . self::gesprochen($e['von']) . ' bis ' . self::gesprochen($e['bis']))
             . ' ist unsere Praxis nur von ' . self::uhrSprechen($e['zeiten']) . ' geöffnet.';
-        else $s .= 'unsere Praxis ist ' . ($e['von'] === $e['bis'] ? 'am ' . self::gesprochen($e['von'], true) : 'vom ' . self::gesprochen($e['von']) . ' bis ' . self::gesprochen($e['bis'])) . ' geschlossen.';
+        else $s .= 'unsere Praxis ist ' . ($e['von'] === $e['bis'] ? 'am ' . self::gesprochen($e['von'], true) : 'vom ' . self::gesprochen($e['von']) . ' bis ' . self::gesprochen($e['bis']))
+            . (($e['stunden'] ?? '') !== '' ? ($e['von'] === $e['bis'] ? '' : ' jeweils') . ' von ' . self::uhrSprechen($e['stunden']) : '') . ' geschlossen.';
         foreach ($e['vertretung'] ?? [] as $v) {
             $namen = array_values(array_filter(array_map(fn($id) => $praxen[$id] ?? null, $v['praxen'])));
             if (!$namen) continue;
@@ -378,6 +482,14 @@ final class Zeiten {
         return $h . ' Uhr' . ($m ? ' ' . $m : '');
     }
 
+    /** Bei stundenweiser Schließung: Datum → verbleibende Sprechzeiten (ab heute); sonst leer. */
+    private function offenJeTag(array $e): object {
+        $out = [];
+        if (($e['stunden'] ?? '') === '' || $e['art'] === 'feiertag') return (object)$out;
+        for ($d = max($e['von'], self::heute()), $i = 0; $d <= $e['bis'] && $i < 130; $d = self::plus($d, 1), $i++) $out[$d] = $this->offenAm($d);
+        return (object)$out;
+    }
+
     // ---- Paket für die Module ---------------------------------------------------------------------------------------
 
     /**
@@ -398,7 +510,7 @@ final class Zeiten {
         $geschlossen = [];   // Tage, die eine Schließung schon abdeckt (Feiertag darin nicht doppelt ansagen)
         foreach ($this->ereignisse() as $e) {
             if ($e['bis'] < $heute) continue;
-            if ($e['art'] !== 'sonder') for ($d = $e['von']; $d <= $e['bis']; $d = self::plus($d, 1)) $geschlossen[$d] = true;
+            if ($e['art'] !== 'sonder' && $e['stunden'] === '') for ($d = $e['von']; $d <= $e['bis']; $d = self::plus($d, 1)) $geschlossen[$d] = true;
             $liste[] = $e;
         }
         $f = $this->feiertage();
@@ -415,7 +527,10 @@ final class Zeiten {
         foreach ($liste as $e) {
             $out[] = ['id' => $e['id'], 'art' => $e['art'], 'titel' => self::titel($e), 'von' => $e['von'], 'bis' => $e['bis'],
                 'zeiten' => $e['zeiten'] !== '' ? explode(', ', $e['zeiten']) : [], 'homepage' => $e['homepage'], 'telefon' => $e['telefon'], 'google' => ($e['google'] ?? false) === true,
+                'personal' => ($e['personal'] ?? false) === true,
                 'satz' => self::satz($e), 'hinweis' => $e['hinweis'], 'ansage' => $this->ansage($e, $praxen),
+                // Stundenweise Schließung: geschlossene Stunden und je Tag die verbleibenden Sprechzeiten (Homepage, Google; Telefon sperrt nur die Stunden).
+                'stunden' => ($e['stunden'] ?? '') !== '' ? explode(', ', $e['stunden']) : [], 'offen' => $this->offenJeTag($e),
                 'vertretung' => array_map(fn($v) => ['von' => $v['von'], 'bis' => $v['bis'], 'praxen' => array_values(array_map(
                     fn($id) => array_intersect_key($praxen[$id], array_flip(['name', 'strasse', 'ort', 'telefon', 'zusatz'])), array_filter($v['praxen'], fn($id) => isset($praxen[$id]))))], $e['vertretung'])];
         }
@@ -424,7 +539,14 @@ final class Zeiten {
         // Bereitschaftsdienst: Regeln (Woche, Feiertage) und einzelne Tage ab gestern; Praxis als Kennung aus praxen.
         $dienste = array_values(array_map(fn($x) => array_diff_key($x, ['id' => 1]), array_filter($this->dienste(),
             fn($x) => isset($praxen[$x['praxis']]) && ($x['wann'] !== 'datum' || $x['datum'] >= self::plus($heute, -1)))));
-        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst()];
+        // Alle aktiven Feiertage vom Vorjahr an als schlichte Liste – auch vergangene und solche in einer Schließung (für Urlaubstage im Modul Personal).
+        $tage = [];
+        if ($f['land'] !== '') {
+            for ($j = $jahr - 1; $j < $jahr + self::JAHRE; $j++) foreach ($this->feiertagsliste($j) as $t) if ($t['aktiv']) $tage[$t['datum']] = $t['name'];
+            ksort($tage);
+        }
+        $feiertage = ['von' => ($jahr - 1) . '-01-01', 'bis' => ($jahr + self::JAHRE - 1) . '-12-31', 'tage' => array_map(fn($dt, $n) => ['datum' => (string)$dt, 'name' => $n], array_keys($tage), $tage)];
+        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst(), 'feiertage' => $feiertage];
         $d['stand'] = substr(hash('sha256', json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32);
         return $d;
     }
@@ -442,6 +564,25 @@ final class Zeiten {
         $this->db->store('zeiten.ausstehend', '');
         $this->db->store('zeiten.verteilt', $p['stand'] . '|' . self::heute());
         return true;
+    }
+
+    /**
+     * Einmal am Tag von selbst verteilen – auch wenn niemand die Seite Öffnungszeiten öffnet (Aufruf bei jeder Modulseite und auf der Startseite).
+     * Sonst bekäme ein neu installiertes Modul (z. B. Personal: Feiertage für die Urlaubstage) die Zeiten erst nach einem Besuch der Seite.
+     * Billig, wenn nichts zu tun ist (zwei Einstellungen lesen); nach einem Versuch zehn Minuten Ruhe. Wirft nie.
+     * @param callable():bool $nutzer gibt es ein Modul, das die Zeiten braucht? (wird nur gefragt, wenn etwas aussteht)
+     */
+    public function taeglich(?Connections $c, callable $nutzer, string $praxisName = '', ?int $jetzt = null): bool {
+        if (!$c) return false;
+        try {
+            if ($this->db->setting('zeiten.verteilt') !== null && !$this->ausstehend()) return false;
+            $jetzt ??= time();
+            if ($jetzt - (int)$this->db->setting('zeiten.versuch') < 600 || !$nutzer()) return false;
+            $this->db->store('zeiten.versuch', (string)$jetzt);
+            return $this->verteilen($c, $praxisName);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /** Muss neu verteilt werden? (Änderung wartet oder seit dem letzten Verteilen ist ein Tag vergangen – vergangene Einträge fallen heraus.) */

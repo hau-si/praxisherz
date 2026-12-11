@@ -32,7 +32,7 @@ final class Akte {
     }
 
     /** Aufruf aus T2med über den Starter (Schema praxisherz-telefon): Code anlegen; liefert den Link (#launch=…) für den Browser. */
-    public static function starten(array $eingabe, T2med $t2med, \KienzleModul $k, string $host, ?int $jetzt = null): array {
+    public static function starten(array $eingabe, T2med $t2med, \KienzleModul $k, string $host, ?int $jetzt = null, string $ziel = 'akte'): array {
         $jetzt ??= time();
         $kontext = (string)($eingabe['context_id'] ?? '');
         $token = (string)($eingabe['oauth_token'] ?? '');
@@ -45,7 +45,7 @@ final class Akte {
         self::aufraeumen($jetzt);
         $code = bin2hex(random_bytes(32));
         self::dateiSchreiben(self::ordner() . '/start-' . hash('sha256', $code) . '.json', $k->verschluesseln((string)json_encode(['kontext' => $kontext, 'basis' => $url, 'token' => $token,
-            'bis' => $jetzt + self::START_GUELTIG]), 'akte'));
+            'ziel' => $ziel === 'sms' ? 'sms' : 'akte', 'bis' => $jetzt + self::START_GUELTIG]), 'akte'));
         return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=telefon'];
     }
 
@@ -54,14 +54,15 @@ final class Akte {
         return preg_match('/^[0-9a-f]{64}$/D', $code) === 1 && is_file(self::ordner() . '/start-' . hash('sha256', $code) . '.json');
     }
 
-    /** Code einlösen (einmal): Patient zum Kontext aus T2med lesen und für diese Person merken. Liefert den Patienten. */
-    public static function einloesen(string $code, T2med $t2med, \KienzleModul $k, ?int $jetzt = null): array {
+    /** Code einlösen (einmal): Patient zum Kontext aus T2med lesen und für diese Person merken. Liefert den Patienten; $ziel = akte oder sms (wohin der Browser danach geht). */
+    public static function einloesen(string $code, T2med $t2med, \KienzleModul $k, ?int $jetzt = null, ?string &$ziel = null): array {
         $jetzt ??= time();
         $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
         $roh = preg_match('/^[0-9a-f]{64}$/D', $code) ? @file_get_contents($datei) : false;
         @unlink($datei);
         $s = is_string($roh) ? json_decode($k->entschluesseln(trim($roh), 'akte'), true) : null;
         if (!is_array($s) || (int)($s['bis'] ?? 0) < $jetzt) throw new \InvalidArgumentException('Der Aufruf aus T2med ist abgelaufen. Bitte in T2med erneut „Akteneintrag aus Telefon“ klicken.');
+        $ziel = ($s['ziel'] ?? '') === 'sms' ? 'sms' : 'akte';
         $p = $t2med->patientZumKontext((string)$s['basis'], (string)$s['kontext'], (string)$s['token']);
         self::dateiSchreiben(self::benutzerDatei($k->benutzer()), $k->verschluesseln((string)json_encode(['patient' => $p, 'kontext' => $s['kontext'], 'basis' => $s['basis'],
             'token' => $s['token'], 'seit' => $jetzt, 'bis' => $jetzt + self::SITZUNG]), 'akte'));
@@ -102,12 +103,76 @@ final class Akte {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
         $w = static fn(string $k): string => is_scalar($d[$k] ?? null) && !in_array(trim((string)$d[$k]), ['', 'unbekannt'], true) ? trim((string)$d[$k]) : '';
         $quelle = ($d['quelle'] ?? '') === 'homepage' ? 'Online-Anfrage über die Homepage' : 'Anliegen am Telefon';
+        $teile = self::teile($w);
+        // Mehrere Anliegen (auch Online-Anfrage mit Rezept und Überweisungen): je Anliegen Art und Inhalt.
+        foreach ((array)($d['anliegen_liste'] ?? []) as $i => $a) {
+            if (!is_array($a)) continue;
+            $wa = static fn(string $k): string => is_scalar($a[$k] ?? null) && !in_array(trim((string)$a[$k]), ['', 'unbekannt'], true) ? trim((string)$a[$k]) : '';
+            $innen = self::teile($wa);
+            $teile[] = ($i + 1) . '. ' . (Vorgaenge::TYPEN[(string)($a['typ'] ?? '')] ?? 'Anliegen') . ($innen ? ' (' . implode(', ', $innen) . ')' : '');
+        }
+        $art = Vorgaenge::TYPEN[(string)($v['typ'] ?? '')] ?? 'Anliegen';
+        return mb_substr($quelle . ' – ' . $art . ($teile ? ': ' . implode('. ', $teile) : '') . '.', 0, 2000);
+    }
+
+    /** Letzter KI-Kommentar einer Art (ki = Zusammenfassung, kitext = Text der Aufnahmen) oder null. */
+    public static function kiKommentar(array $v, string $art): ?array {
+        $treffer = null;
+        foreach ((array)($v['kommentare'] ?? []) as $x) if (is_array($x) && ($x['art'] ?? '') === $art) $treffer = $x;
+        return $treffer;
+    }
+
+    /**
+     * Bausteine des Akteneintrags zum Auswählen (Entwurf B, Wunsch des Nutzers 10.12.2026): kopf (immer), ki (Zusammenfassung),
+     * text (Transkription: Angaben zum Anliegen, mit dem KI-Text der Aufnahmen, sonst dem Text von Whisper), erledigt (von wem, wann).
+     * Leere Bausteine fehlen. Name, Geburtsdatum und Nummern stehen nie darin (die Akte gehört ja zum Patienten).
+     */
+    public static function bausteine(array $v): array {
+        $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
+        $zeit = '';
+        try { $zeit = (new \DateTimeImmutable((string)($v['zeit'] ?? '')))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i'); } catch (\Exception) {}
+        $quelle = ($d['quelle'] ?? '') === 'homepage' ? 'Online-Anfrage' : 'Telefon';
+        $out = ['kopf' => trim($quelle . ' ' . $zeit) . ' – ' . Vorgaenge::typText($v)];
+        $ki = self::kiKommentar($v, 'ki');
+        if ($ki !== null && trim((string)$ki['text']) !== '') $out['ki'] = 'Zusammenfassung: ' . preg_replace('/\s*\n\s*/', ' ', trim((string)$ki['text']));
+        $kitext = (array)(self::kiKommentar($v, 'kitext')['dateien'] ?? []);
+        foreach ((array)($d['_kienzlefon']['audio'] ?? []) as $a) {
+            $datei = is_array($a) ? (string)($a['datei'] ?? '') : '';
+            $feld = is_array($a) ? (string)($a['feld'] ?? '') : '';
+            if (isset($kitext[$datei]) && in_array($feld, Ki::FELDER, true) && !isset($a['index'])) $d[$feld] = (string)$kitext[$datei];
+        }
+        $w = static fn(string $k): string => is_scalar($d[$k] ?? null) && !in_array(trim((string)$d[$k]), ['', 'unbekannt', '(Aufnahme anhören)'], true) ? trim((string)$d[$k]) : '';
+        $teile = self::teile($w);
+        foreach ((array)($d['anliegen_liste'] ?? []) as $i => $a) {
+            if (!is_array($a)) continue;
+            $wa = static fn(string $k): string => is_scalar($a[$k] ?? null) && !in_array(trim((string)$a[$k]), ['', 'unbekannt'], true) ? trim((string)$a[$k]) : '';
+            $innen = self::teile($wa);
+            $teile[] = ($i + 1) . '. ' . (Vorgaenge::TYPEN[(string)($a['typ'] ?? '')] ?? 'Anliegen') . ($innen ? ' (' . implode(', ', $innen) . ')' : '');
+        }
+        if ($teile) $out['text'] = implode("\n", $teile);
+        $e = $v['stand']['erledigt'] ?? null;
+        if (is_array($e)) {
+            $wann = (new \DateTimeImmutable('@' . (int)($e['zeit'] ?? 0)))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i');
+            $out['erledigt'] = 'Erledigt von ' . (string)($e['name'] ?? '') . ', ' . $wann;
+        }
+        return array_map(fn($x) => mb_substr((string)$x, 0, 1500), $out);
+    }
+
+    /** Eintrag aus den gewählten Bausteinen (Vorgabe: Zusammenfassung, sonst Transkription; Erledigt, wenn vermerkt). */
+    public static function zusammensetzen(array $bausteine, ?array $wahl = null): string {
+        $wahl ??= [isset($bausteine['ki']) ? 'ki' : 'text', 'erledigt'];
+        $zeilen = [$bausteine['kopf']];
+        foreach (['ki', 'text', 'erledigt'] as $b) if (in_array($b, $wahl, true) && isset($bausteine[$b])) $zeilen[] = $bausteine[$b];
+        return mb_substr(implode("\n", $zeilen), 0, 2000);
+    }
+
+    /** Inhalt eines Anliegens als kurze Teile (Medikamente, Überweisung, Grund, Anliegen, Abgabe). @param callable(string):string $w */
+    private static function teile(callable $w): array {
         $teile = [];
         if ($w('medikamente') !== '') $teile[] = 'Medikamente: ' . implode('; ', array_filter(array_map('trim', preg_split('/\n+/', $w('medikamente')) ?: [])));
         if ($w('fachrichtung') !== '') $teile[] = 'Überweisung zu: ' . $w('fachrichtung');
         foreach (['grund' => 'Grund', 'anliegen' => 'Anliegen', 'abgabe' => 'Abgabe'] as $f => $l) if ($w($f) !== '') $teile[] = $l . ': ' . preg_replace('/\s*\n\s*/', ' ', $w($f));
-        $art = Vorgaenge::TYPEN[(string)($v['typ'] ?? '')] ?? 'Anliegen';
-        return mb_substr($quelle . ' – ' . $art . ($teile ? ': ' . implode('. ', $teile) : '') . '.', 0, 2000);
+        return $teile;
     }
 
     /** Eintrag schreiben (nur bei passendem Patienten) und am Anliegen festhalten. */

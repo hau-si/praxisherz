@@ -1,5 +1,66 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.40
+
+- **Archiv im Faxeingang; aus dem Exportordner entfernte Faxe werden von selbst archiviert** (Wunsch des Nutzers). Liest ein anderes Programm
+  (z. B. T2med) die exportierten Faxe aus dem Exportordner auf dem Netzwerkspeicher ein und löscht sie dort, markiert das Modul das Fax als
+  gelesen und legt es ins Archiv (Einstellung unter Fax → Einstellungen → Netzwerkspeicher, Vorgabe an). Etwa alle zwei Minuten fragt das
+  Modul die Dateinamen der Exportordner ab (nur Namen, über die Basis 0.22.0-beta.235). Archiviert wird nur, wenn die Ablage auf dem NAS
+  bestätigt ist und eine spätere, vollständige Liste die Datei nicht mehr enthält; ist der Netzwerkspeicher nicht erreichbar oder fehlt der
+  Ordner, passiert nichts. Faxe, die vor diesem Update exportiert wurden, gleicht das Modul nicht ab.
+- Im Eingang gibt es je Fax einen Knopf „Archivieren“, im Archiv „Zurück in den Eingang“. Archivierte Faxe zählen nicht als neu, die Suche
+  funktioniert auch im Archiv; die Aufbewahrungsfrist gilt wie im Eingang.
+- Nur mit Tests (nachgestellter Netzwerkspeicher) geprüft; nicht mit echtem NAS, T2med oder auf der VM.
+
+## 0.1.0-beta.39
+
+- **Sicherheit: Sperren für Faxziele.** Faxe an teure Sondernummern (0900, 0137, 0138, 118, 019) werden abgelehnt. **Faxe ins Ausland sind
+  ab jetzt gesperrt**, bis ein Administrator sie unter Fax → Einstellungen → „Sperren“ erlaubt. Vorher konnte jedes Konto mit dem Recht
+  „Senden“ an beliebige Nummern faxen. Nur mit Tests geprüft; nicht mit echter Leitung.
+
+## 0.1.0-beta.38
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg an die heutige Seitenleiste angepasst (Einrichtung → Module). Keine Änderung am Programm.
+
+## 0.1.0-beta.37
+
+- **Lizenzdatei im Modul:** `LICENSE` mit dem MIT-Hinweis für die aus Kienzlefax übernommenen Teile liegt jetzt auch im Modularchiv (Pflicht der MIT-Lizenz). Keine Änderung am Programm.
+
+## 0.1.0-beta.36
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Papierkorb, Hinweise, Einstellungen); Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 0.1.0-beta.35
+
+- **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.34
+
+- Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.33
+
+- Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.32
+
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.31
+
+- **Einstellungen im neuen einheitlichen Aufbau** (Wahl des Nutzers: Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts; am Handy als Leiste oben. Braucht Basis 0.22.0-beta.116. Im Browser geprüft, nicht auf der VM.
+
+## 0.1.0-beta.30
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Favoriten-Stern und Verlauf sind gezeichnete Symbole.
+- **Rückfragen an Ort und Stelle** statt Browser-Fenster (z. B. vor dem Löschen oder erneuten Senden): Frage mit ✓ und ✕ direkt am Knopf; Fehlermeldungen erscheinen auf der Seite.
+
+## 0.1.0-beta.29
+
+- **Rückmeldung zur E-Mail bei Faxeingang** (Wunsch des Nutzers): Einstellungen → Benachrichtigung zeigt, ob die letzte E-Mail verschickt wurde, noch wartet oder scheiterte (mit Grund, z. B. abgelaufene Google-Anmeldung). Scheiterte sie, bekommen Admins einen roten Hinweis im Überblick und an „Fax“ in der Seitenleiste. Braucht Basis 0.22.0-beta.109 (ältere Basis: nichts ändert sich).
+- Mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.28
 
 - **Text im Fax markierbar** (Wunsch des Nutzers): Die Texterkennung legt die erkannte Schrift jetzt unsichtbar über die Seiten (durchsuchbare PDF). Das Fax sieht unverändert aus; Text lässt sich markieren, kopieren und mit Strg+F suchen. Ein Lauf je Seite liefert Text und Textebene (Tesseract `textonly_pdf`), qpdf legt sie über das Fax (`Fax::textebeneEinfuegen`); hat die PDF schon Text, kommt keine zweite Ebene dazu. Gilt für neu empfangene Faxe.

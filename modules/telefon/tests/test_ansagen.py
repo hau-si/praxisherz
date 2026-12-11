@@ -83,7 +83,7 @@ class Kokoro(unittest.TestCase):
         fake.write_text('import json, os\nfrom pathlib import Path\nINSTALL_ROOT = Path("/opt/kienzlefon/kokoro")\nSOURCE = Path(__file__).resolve().parent\n'
                         'def install(config):\n    if os.geteuid() != 0:\n        raise RuntimeError("root")\n'
                         '    pakete = (SOURCE / "requirements-cpu.lock.txt").read_text()\n'
-                        '    Path(os.environ["ERGEBNIS"]).write_text(json.dumps([str(INSTALL_ROOT), str(config), "transformers==4.57.6" in pakete,'
+                        '    Path(os.environ["ERGEBNIS"]).write_text(json.dumps([str(INSTALL_ROOT), str(config), "transformers==5.27.0" in pakete,'
                         ' (SOURCE / "model_manifest.json").read_text()]))\n')
         env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t / 'daten'), 'KIENZLE_KOKORO_INSTALLER': str(fake), 'ERGEBNIS': str(t / 'ergebnis.json')}
         r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/kokoro-einrichten')], env=env, capture_output=True, text=True)
@@ -92,14 +92,16 @@ class Kokoro(unittest.TestCase):
                                                                          True, '{"modell": "test"}'], 'Paketliste des Moduls, Modellliste von Kienzlefon')
 
     def test_paketliste(self):
-        """Die Paketliste des Moduls weicht von Kienzlefon nur in den Sicherheitsupdates ab."""
+        """Die Paketliste des Moduls weicht von Kienzlefon nur in den Sicherheitsupdates (und deren neuen Abhängigkeiten) ab."""
         def pakete(p):
             return dict(z.split('==', 1) for z in p.read_text().splitlines() if '==' in z and not z.startswith('#'))
         alt = pakete(MODUL / 'kienzlefon/scripts/kokoro/requirements-cpu.lock.txt')
         neu = pakete(MODUL / 'lib/kokoro/requirements-cpu.lock.txt')
-        self.assertEqual(set(alt), set(neu))
-        self.assertEqual({k: v for k, v in neu.items() if alt[k] != v},
-                         {'certifi': '2026.10.18', 'filelock': '4.2.1', 'setuptools': '84.1.0', 'tokenizers': '0.22.2', 'transformers': '4.57.6'})
+        self.assertEqual(set(neu) - set(alt), {'httpcore2', 'httpx2', 'kernels', 'tomlkit', 'truststore'}, 'neue Abhängigkeiten von transformers 5')
+        self.assertEqual(set(alt) - set(neu), set())
+        self.assertEqual({k: v for k, v in neu.items() if k in alt and alt[k] != v},
+                         {'certifi': '2026.10.18', 'filelock': '4.4.2', 'setuptools': '84.1.0', 'tokenizers': '0.23.3', 'transformers': '5.27.0',
+                          'torch': '2.15.0+cpu', 'huggingface-hub': '2.6.0', 'hf-xet': '1.8.2'})
 
     def test_entfernen(self):
         t = Path(tempfile.mkdtemp())

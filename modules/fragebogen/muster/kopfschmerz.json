@@ -1,0 +1,423 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Kopfschmerz-Fragebogen",
+ "kurz": "Eigene Fragen der Praxis zu Häufigkeit, Art, Begleitzeichen, Schmerzmitteln und Warnzeichen, etwa 8 Minuten",
+ "daten": {
+  "einleitung": "Mit Ihren Angaben können wir Ihre Kopfschmerzen besser einordnen. Wenn Sie verschiedene Arten von Kopfschmerz haben, beschreiben Sie bitte die, die Sie am meisten belastet.",
+  "bausteine": [
+   {
+    "id": "seit",
+    "typ": "auswahl",
+    "frage": "Seit wann haben Sie Kopfschmerzen?",
+    "kurz": "Seit",
+    "pflicht": true,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Seit wenigen Tagen",
+      "punkte": 0
+     },
+     {
+      "text": "Seit Wochen",
+      "punkte": 0
+     },
+     {
+      "text": "Seit Monaten",
+      "punkte": 0
+     },
+     {
+      "text": "Seit Jahren",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "tage",
+    "typ": "zahl",
+    "frage": "An wie vielen Tagen im Monat haben Sie Kopfschmerzen?",
+    "kurz": "Kopfschmerztage/Monat",
+    "einheit": "Tagen",
+    "min": 0,
+    "max": 31,
+    "pflicht": true,
+    "akte": true
+   },
+   {
+    "id": "dauer",
+    "typ": "auswahl",
+    "frage": "Wie lange dauert der Kopfschmerz ohne Medikament?",
+    "kurz": "Dauer",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Minuten",
+      "punkte": 0
+     },
+     {
+      "text": "Bis 4 Stunden",
+      "punkte": 0
+     },
+     {
+      "text": "4 Stunden bis 3 Tage",
+      "punkte": 0
+     },
+     {
+      "text": "Länger als 3 Tage",
+      "punkte": 0
+     },
+     {
+      "text": "Dauerkopfschmerz",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "ort",
+    "typ": "mehrfach",
+    "frage": "Wo sitzt der Schmerz?",
+    "kurz": "Ort",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Einseitig",
+      "punkte": 0
+     },
+     {
+      "text": "Beidseitig",
+      "punkte": 0
+     },
+     {
+      "text": "Stirn / Schläfen",
+      "punkte": 0
+     },
+     {
+      "text": "Hinter dem Auge",
+      "punkte": 0
+     },
+     {
+      "text": "Hinterkopf / Nacken",
+      "punkte": 0
+     },
+     {
+      "text": "Ganzer Kopf",
+      "punkte": 0
+     }
+    ],
+    "hilfe": "Mehrere Antworten möglich."
+   },
+   {
+    "id": "charakter",
+    "typ": "mehrfach",
+    "frage": "Wie fühlt sich der Schmerz an?",
+    "kurz": "Charakter",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Pulsierend / pochend",
+      "punkte": 0
+     },
+     {
+      "text": "Drückend / wie ein Band",
+      "punkte": 0
+     },
+     {
+      "text": "Stechend / bohrend",
+      "punkte": 0
+     },
+     {
+      "text": "Dumpf",
+      "punkte": 0
+     }
+    ],
+    "hilfe": "Mehrere Antworten möglich."
+   },
+   {
+    "id": "staerke",
+    "typ": "skala",
+    "frage": "Wie stark ist der Schmerz meistens?",
+    "kurz": "Stärke (0–10)",
+    "min": 0,
+    "max": 10,
+    "links": "kein Schmerz",
+    "rechts": "stärkster vorstellbarer Schmerz",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "begleit",
+    "typ": "mehrfach",
+    "frage": "Was tritt zusammen mit dem Kopfschmerz auf?",
+    "kurz": "Begleitzeichen",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Übelkeit oder Erbrechen",
+      "punkte": 0
+     },
+     {
+      "text": "Lichtempfindlichkeit",
+      "punkte": 0
+     },
+     {
+      "text": "Lärmempfindlichkeit",
+      "punkte": 0
+     },
+     {
+      "text": "Sehstörungen vor dem Schmerz (Flimmern, Zickzacklinien)",
+      "punkte": 0
+     },
+     {
+      "text": "Kribbeln oder Taubheit",
+      "punkte": 0
+     },
+     {
+      "text": "Tränendes oder rotes Auge, laufende Nase auf der Schmerzseite",
+      "punkte": 0
+     },
+     {
+      "text": "Schwindel",
+      "punkte": 0
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0
+     }
+    ],
+    "hilfe": "Mehrere Antworten möglich."
+   },
+   {
+    "id": "bewegung",
+    "typ": "auswahl",
+    "frage": "Wie wirkt sich körperliche Bewegung (z. B. Treppensteigen) auf den Schmerz aus?",
+    "kurz": "Bei Bewegung",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Wird schlimmer",
+      "punkte": 0
+     },
+     {
+      "text": "Kein Unterschied",
+      "punkte": 0
+     },
+     {
+      "text": "Wird besser",
+      "punkte": 0
+     },
+     {
+      "text": "Ich muss mich bewegen, Ruhe halte ich nicht aus",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "ausloeser",
+    "typ": "mehrfach",
+    "frage": "Was löst den Kopfschmerz aus oder verstärkt ihn?",
+    "kurz": "Auslöser",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Stress",
+      "punkte": 0
+     },
+     {
+      "text": "Entspannung nach Stress (z. B. Wochenende)",
+      "punkte": 0
+     },
+     {
+      "text": "Schlafmangel oder zu viel Schlaf",
+      "punkte": 0
+     },
+     {
+      "text": "Ausgelassene Mahlzeiten",
+      "punkte": 0
+     },
+     {
+      "text": "Alkohol",
+      "punkte": 0
+     },
+     {
+      "text": "Wetterwechsel",
+      "punkte": 0
+     },
+     {
+      "text": "Monatsblutung",
+      "punkte": 0
+     },
+     {
+      "text": "Bildschirmarbeit",
+      "punkte": 0
+     },
+     {
+      "text": "Verspannung im Nacken",
+      "punkte": 0
+     },
+     {
+      "text": "Kein Auslöser bekannt",
+      "punkte": 0
+     }
+    ],
+    "hilfe": "Mehrere Antworten möglich."
+   },
+   {
+    "id": "mittel",
+    "typ": "zahl",
+    "frage": "An wie vielen Tagen im Monat nehmen Sie Schmerzmittel oder Migränemittel?",
+    "kurz": "Schmerzmitteltage/Monat",
+    "einheit": "Tagen",
+    "min": 0,
+    "max": 31,
+    "pflicht": false,
+    "akte": true,
+    "hilfe": "Ab etwa 10 Tagen im Monat können Schmerzmittel selbst Kopfschmerzen auslösen."
+   },
+   {
+    "id": "mittelw",
+    "typ": "textlang",
+    "frage": "Welche Mittel nehmen Sie, und helfen sie?",
+    "kurz": "Mittel",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "vorbeug",
+    "typ": "janein",
+    "frage": "Nehmen Sie ein Medikament zur Vorbeugung oder haben Sie früher eines genommen?",
+    "kurz": "Vorbeugung",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "vorbeugw",
+    "typ": "text",
+    "frage": "Welches, und mit welchem Erfolg?",
+    "kurz": "Vorbeugung",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "vorbeug",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "warn",
+    "typ": "mehrfach",
+    "frage": "Trifft etwas davon zu?",
+    "kurz": "WARNZEICHEN",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Plötzlich einsetzender, stärkster Kopfschmerz meines Lebens",
+      "punkte": 0
+     },
+     {
+      "text": "Fieber oder steifer Nacken",
+      "punkte": 0
+     },
+     {
+      "text": "Lähmung, Sprach- oder Sehstörung, Verwirrtheit",
+      "punkte": 0
+     },
+     {
+      "text": "Krampfanfall",
+      "punkte": 0
+     },
+     {
+      "text": "Kopfschmerz nach Sturz oder Schlag auf den Kopf",
+      "punkte": 0
+     },
+     {
+      "text": "Der Kopfschmerz ist neu oder deutlich anders als früher",
+      "punkte": 0
+     },
+     {
+      "text": "Zunahme beim Husten, Pressen oder Bücken",
+      "punkte": 0
+     },
+     {
+      "text": "Nichts davon",
+      "punkte": 0
+     }
+    ],
+    "hilfe": "Bei plötzlichem stärkstem Kopfschmerz, Lähmungen oder Sprachstörungen rufen Sie bitte sofort den Notruf 112."
+   },
+   {
+    "id": "familie",
+    "typ": "janein",
+    "frage": "Haben nahe Verwandte Migräne oder häufige Kopfschmerzen?",
+    "kurz": "Familie",
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "ausfall",
+    "typ": "zahl",
+    "frage": "An wie vielen Tagen in den letzten drei Monaten konnten Sie wegen Kopfschmerzen nicht arbeiten oder Ihren Alltag nicht schaffen?",
+    "kurz": "Ausfalltage/3 Monate",
+    "einheit": "Tagen",
+    "min": 0,
+    "max": 92,
+    "pflicht": false,
+    "akte": true
+   },
+   {
+    "id": "schlaf",
+    "typ": "auswahl",
+    "frage": "Wie schlafen Sie?",
+    "kurz": "Schlaf",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Gut",
+      "punkte": 0
+     },
+     {
+      "text": "Einschlafstörungen",
+      "punkte": 0
+     },
+     {
+      "text": "Durchschlafstörungen",
+      "punkte": 0
+     },
+     {
+      "text": "Zu wenig Schlaf",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "tagebuch",
+    "typ": "janein",
+    "frage": "Führen Sie einen Kopfschmerzkalender?",
+    "kurz": "Kopfschmerzkalender",
+    "pflicht": false,
+    "akte": true,
+    "hilfe": "Wenn ja, bringen Sie ihn bitte zum Termin mit."
+   },
+   {
+    "id": "sonst",
+    "typ": "textlang",
+    "frage": "Was möchten Sie uns sonst noch mitteilen?",
+    "kurz": "Mitteilung",
+    "pflicht": false,
+    "akte": true
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "KOPF",
+  "akte": true
+ }
+}

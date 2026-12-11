@@ -1,0 +1,110 @@
+<?php
+declare(strict_types=1);
+// Gedruckte T2med-Rechnung bar kassiert: Zahlung über die Anmeldung ohne Aufruf aus der Akte in T2med (nur erfundene Daten).
+date_default_timezone_set('Europe/Berlin');
+require dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleKasse\{App, Config, HttpClient};
+
+function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
+/** Nimmt nur den Akteneintrag (Transaktion) an und merkt sich Token und Kontext. */
+final class AkteHttp extends HttpClient {
+    public array $aufrufe = [];
+    public int $status = 200;
+    public function __construct() {}
+    public function request(string $method, string $url, array $headers, ?array $body = null, string $caFile = '', bool $pinCertificate = false): array {
+        if ($method !== 'POST' || !str_ends_with($url, '/r4')) throw new RuntimeException('Unerwarteter Aufruf ' . $method . ' ' . $url);
+        $token = ''; foreach ($headers as $h) if (str_starts_with($h, 'Authorization: Bearer ')) $token = substr($h, 22);
+        $kontext = '';
+        foreach ($body['entry'][0]['resource']['identifier'] ?? [] as $i) if (($i['system'] ?? '') === 'https://fhir.t2med.de/identifier/kontext') $kontext = $i['value'];
+        $this->aufrufe[] = [$token, $kontext];
+        if ($this->status !== 200) return ['status' => $this->status, 'body' => null];
+        return ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'type' => 'transaction-response', 'entry' => [['response' => ['status' => '201 Created', 'location' => 'Observation/obs-1/_history/1']]]]];
+    }
+}
+function konfig(string $state, bool $ohneAkte): Config {
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v['app']['state_dir'] = $state; $v['app']['encryption_key'] = str_repeat('b', 64);
+    $v['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
+    $v['fhir'] = ['mode' => 'live', 'base_url' => 'https://t2med.test/aps/fhir/api/r4', 'launch_urls' => ['https://t2med.test/aps/fhir/api/r4'], 'api_key' => 'f', 'entry_code' => 'ZAHLUNG', 'ca_file' => ''];
+    $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14, 'ohne_akte' => $ohneAkte];
+    return new Config($v);
+}
+function besuch(App $app, string $url): array {
+    parse_str((string)parse_url($url, PHP_URL_FRAGMENT), $f);
+    $x = $app->exchange($f['launch'], null); $b = $app->browser($x['cookie']);
+    return [$app->visit($b, $x['visit_id']), $b];
+}
+/** Rechnung in den Eingang, bar kassieren; liefert Vorgang, Browser und Zahlung. */
+function bar(App $app, string $nummer, string $name, string $geb): array {
+    $app->storeInvoice(['number' => $nummer, 'invoice_date' => date('Y-m-d'), 'amount_cents' => 2000, 'patient_name' => $name, 'patient_birthdate' => $geb]);
+    $id = ''; foreach ($app->openInbox() as $o) if ($o['number'] === $nummer) $id = $o['id'];
+    [$v, $b] = besuch($app, $app->inboxVisit($id)['url']);
+    $z = $app->startInvoice($v, ['invoice_id' => $id, 'method' => 'cash', 'request_id' => App::id()]);
+    check($z['payment_status'] === 'successful', 'Barzahlung nicht erfolgreich');
+    return [$v, $b, $z];
+}
+
+$dirs = [];
+try {
+    check(App::namensTeile('Dr. med. Erika Maria Musterfrau') === [['Erika Maria', 'Musterfrau'], ['Erika', 'Maria Musterfrau']] && App::namensTeile('Musterfrau') === [], 'Namensteilung');
+
+    // 1. Einstellung aus: wie bisher nur abschließen, nichts an T2med.
+    $dirs[] = $s = sys_get_temp_dir() . '/ks-oa-' . bin2hex(random_bytes(6)); mkdir($s, 0700);
+    $http = new AkteHttp(); $app = new App(konfig($s, false), $http); $app->db->migrate();
+    $app->zugangOhneAkte = fn() => ['token' => 'zugang-1', 'lanr' => '123456789'];
+    $app->kontextOhneAkte = fn() => throw new RuntimeException('darf nicht aufgerufen werden');
+    [$v, $b, $z] = bar($app, 'RE2026-0101', 'Erika Musterfrau', '1980-04-12');
+    check($app->state($v, $b)['akte_ohne_aufruf'] === false, 'ohne Einstellung kein Eintrag angekündigt');
+    $d = $app->document($v, $z['id']);
+    check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [], 'ohne Einstellung nichts an T2med');
+
+    // 2. Einstellung an: Suche nach Name und Geburtsdatum, Eintrag mit Zugangstoken und neuem Kontext.
+    $dirs[] = $s = sys_get_temp_dir() . '/ks-oa-' . bin2hex(random_bytes(6)); mkdir($s, 0700);
+    $http = new AkteHttp(); $app = new App(konfig($s, true), $http); $app->db->migrate();
+    $gesucht = [];
+    $app->zugangOhneAkte = fn() => ['token' => 'zugang-1', 'lanr' => '123456789'];
+    $app->kontextOhneAkte = function (array $zugang, array $p) use (&$gesucht): string {
+        $gesucht[] = array_diff_key($p, ['pruefen' => 1]);
+        // die Prüfung des Aufrufers: Name in T2med muss zum Namen auf der Rechnung passen
+        if (($p['nachname'] ?? '') === 'Musterfrau') check(($p['pruefen'])(['name' => 'Erika Musterfrau', 'geburtsdatum' => '1980-04-12']) && !($p['pruefen'])(['name' => 'Erika Muster', 'geburtsdatum' => '1980-04-12']), 'Namensprüfung');
+        if (($p['nachname'] ?? '') === 'Musterfrau' || ($p['pid'] ?? '') === 'pat-7') return 'kx-' . count($gesucht);
+        throw new RuntimeException('In T2med gibt es keinen Patienten mit diesem Namen, Geburtsdatum.');
+    };
+    [$v, $b, $z] = bar($app, 'RE2026-0102', 'Dr. Erika Musterfrau', '1980-04-12');
+    check($app->state($v, $b)['akte_ohne_aufruf'] === true, 'Eintrag ohne Aufruf nicht angekündigt');
+    $d = $app->document($v, $z['id']);
+    check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [['zugang-1', 'kx-1']], 'Zahlung ohne Aufruf aus der Akte eingetragen: ' . json_encode([$d, $http->aufrufe]));
+    check($gesucht === [['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1980-04-12']], 'Suche: ' . json_encode($gesucht));
+
+    // 3. Patient kam früher aus T2med: Lesen über seine T2med-ID statt Suche.
+    $app->db->query("INSERT INTO visits(id, context_id, patient_id, patient_name, patient_birthdate, patient_address, oauth_cipher, created_at, expires_at) VALUES('alt1', 'ctx-alt', 'pat-7', 'Max Mustermann', '1975-01-02', '[]', '', 1, 2)");
+    $gesucht = []; $http->aufrufe = [];
+    [$v, , $z] = bar($app, 'RE2026-0103', 'Max Mustermann', '1975-01-02');
+    $d = $app->document($v, $z['id']);
+    check(print_r($d, true) && $d["error_message"] === "" && $gesucht === [["pid" => "pat-7", 'geburtsdatum' => '1975-01-02']] && $http->aufrufe === [['zugang-1', 'kx-1']], 'über T2med-ID: ' . json_encode([$d, $gesucht, $http->aufrufe]));
+
+    // 4. Nicht gefunden: beide Namensteilungen versucht, Zahlung trotzdem abgeschlossen, Hinweis statt Eintrag.
+    $gesucht = []; $http->aufrufe = [];
+    [$v, , $z] = bar($app, 'RE2026-0104', 'Anna Lena Beispiel', '1990-05-06');
+    $d = $app->document($v, $z['id']);
+    check($d['doc_status'] === 'written' && str_contains($d['error_message'], 'Nicht in T2med eingetragen') && str_contains($d['error_message'], 'von Hand') && $http->aufrufe === []
+        && array_column($gesucht, 'nachname') === ['Beispiel', 'Lena Beispiel'], 'nicht gefunden: ' . json_encode([$d, $gesucht]));
+
+    // 5. Ohne Zugang der Basis (abgemeldet): wie bisher, ohne Hinweis.
+    $app->zugangOhneAkte = fn() => null;
+    [$v, $b, $z] = bar($app, 'RE2026-0105', 'Erika Musterfrau', '1980-04-12');
+    check($app->state($v, $b)['akte_ohne_aufruf'] === false && $app->document($v, $z['id'])['error_message'] === '', 'ohne Anmeldung nur abschließen');
+
+    // 6. T2med lehnt den Eintrag ab: abgeschlossen mit Hinweis, kein Wiederholen über die Kasse.
+    $app->zugangOhneAkte = fn() => ['token' => 'zugang-2', 'lanr' => '123456789'];
+    $http->status = 422; $http->aufrufe = [];
+    [$v, , $z] = bar($app, 'RE2026-0106', 'Erika Musterfrau', '1980-04-12');
+    $d = $app->document($v, $z['id']);
+    check($d['doc_status'] === 'written' && str_contains($d['error_message'], 'Nicht in T2med eingetragen') && count($http->aufrufe) === 1, 'Ablehnung: ' . json_encode($d));
+    $http->status = 503;
+    [$v, , $z] = bar($app, 'RE2026-0107', 'Erika Musterfrau', '1980-04-12');
+    check(str_contains($app->document($v, $z['id'])['error_message'], 'ungeklärt'), 'unklarer Ausgang: in der Akte nachsehen');
+    echo "Kasse: Zahlung ohne Aufruf aus der Akte in Ordnung.\n";
+} finally {
+    foreach ($dirs as $d) if (is_dir($d)) exec('rm -rf ' . escapeshellarg($d));
+}

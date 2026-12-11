@@ -1,0 +1,508 @@
+<?php
+declare(strict_types=1);
+namespace KienzleFragebogen;
+
+/**
+ * Einladungen: je Einladung eine Zufallskennung und ein eigenes Schlüsselpaar (P-256). Der geheime Teil bleibt verschlüsselt hier;
+ * in den Briefkasten gehen nur Kennung, Ablauf, öffentlicher Schlüssel, Aufbau des Fragebogens und ggf. der Prüfwert des SMS-Codes –
+ * nie Name oder Geburtsdatum. Der Link trägt hinter „#“ den Abdruck des öffentlichen Schlüssels, damit ein veränderter Briefkasten
+ * keinen anderen Schlüssel unterschieben kann.
+ */
+final class Einladungen {
+    public const REITER = ['ausgefuellt' => 'Ausgefüllt', 'verschickt' => 'Verschickt', 'abgelegt' => 'Abgelegt', 'abgelaufen' => 'Abgelaufen', 'archiv' => 'Archiv'];
+    private const STATUS = ['ausgefuellt' => ['ausgefuellt'], 'verschickt' => ['neu', 'offen'], 'abgelegt' => ['abgelegt'], 'abgelaufen' => ['abgelaufen', 'zurueckgezogen']];
+    public const FAKTOREN = ['geburtsdatum' => 'Nur Geburtsdatum', 'sms' => 'Geburtsdatum und SMS-Code', 'waehlen' => 'Bei jeder Einladung wählen'];
+    private const INFO = 'praxisherz-fragebogen-v1';
+    private const INFO2 = 'praxisherz-fragebogen-v2';
+    /** So lange nach dem Ablauf wird eine rechtzeitig gesendete Antwort noch angenommen (der Briefkasten hebt sie 30 Tage auf). */
+    private const SPAET = 31 * 86400;
+    private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
+
+    // ---- Einstellungen ---------------------------------------------------------------------------------------------------------
+
+    /** Was mit einer Telefonnummer bzw. E-Mail-Adresse aus dem Fragebogen geschieht, die von T2med abweicht (je Angabe einstellbar). */
+    public const KONTAKT_REGELN = ['frage' => 'Rückfrage beim Praxisteam', 'leer' => 'Automatisch eintragen, wenn in T2med nichts steht – sonst Rückfrage',
+        'ersetzen' => 'Immer automatisch ersetzen', 'zusatz' => 'Automatisch zusätzlich eintragen (Vorhandenes bleibt)', 'nie' => 'Nie in die Patientendaten – nur als Akteneintrag'];
+
+    /** @return array{faktor:string, link_tage:int, behalten_tage:int, abgelaufen_tage:int, automatisch:bool, kontakt_telefon:string, kontakt_email:string} */
+    public static function einstellungen(): array {
+        $d = json_decode(Speicher::wert('einstellungen'), true);
+        $d = is_array($d) ? $d : [];
+        $zahl = static fn(string $n, int $vor, int $min, int $max): int => is_int($d[$n] ?? null) ? max($min, min($max, $d[$n])) : $vor;
+        return ['faktor' => isset(self::FAKTOREN[$d['faktor'] ?? '']) ? $d['faktor'] : 'geburtsdatum', 'link_tage' => $zahl('link_tage', 14, 1, 90),
+            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false, 'ohne_akte' => ($d['ohne_akte'] ?? false) === true, 'pruefung_sperre' => ($d['pruefung_sperre'] ?? false) === true,
+            'kontakt_telefon' => isset(self::KONTAKT_REGELN[$d['kontakt_telefon'] ?? '']) ? $d['kontakt_telefon'] : 'frage', 'kontakt_email' => isset(self::KONTAKT_REGELN[$d['kontakt_email'] ?? '']) ? $d['kontakt_email'] : 'frage'];
+    }
+
+    public static function einstellungenSpeichern(array $p): void {
+        $faktor = (string)($p['faktor'] ?? '');
+        if (!isset(self::FAKTOREN[$faktor])) throw new \InvalidArgumentException('Bitte den zweiten Schutz wählen.');
+        $o = ['faktor' => $faktor, 'automatisch' => ($p['automatisch'] ?? '') === '1', 'ohne_akte' => ($p['ohne_akte'] ?? '') === '1', 'pruefung_sperre' => ($p['pruefung_sperre'] ?? '') === '1'];
+        foreach (['kontakt_telefon', 'kontakt_email'] as $n) {   // fehlt die Angabe (älteres Formular), bleibt es bei der Rückfrage
+            $w = (string)($p[$n] ?? 'frage');
+            if (!isset(self::KONTAKT_REGELN[$w])) throw new \InvalidArgumentException('Bitte wählen, was mit neuen Kontaktdaten geschieht.');
+            $o[$n] = $w;
+        }
+        foreach (['link_tage' => [1, 90, 'Gültigkeit des Links'], 'behalten_tage' => [1, 365, 'Aufbewahrung nach der Ablage'], 'abgelaufen_tage' => [1, 365, 'Aufbewahrung abgelaufener Einladungen']] as $n => [$min, $max, $text]) {
+            $w = trim((string)($p[$n] ?? ''));
+            if (!preg_match('/^\d{1,3}$/D', $w) || (int)$w < $min || (int)$w > $max) throw new \InvalidArgumentException($text . ': bitte ' . $min . ' bis ' . $max . ' Tage.');
+            $o[$n] = (int)$w;
+        }
+        Speicher::setzen('einstellungen', (string)json_encode($o));
+    }
+
+    // ---- Hilfen -------------------------------------------------------------------------------------------------------------
+
+    public static function abdruck(string $spkiB64): string {
+        return substr(rtrim(strtr(base64_encode(hash('sha256', (string)base64_decode($spkiB64, true), true)), '+/', '-_'), '='), 0, 22);
+    }
+
+    public static function link(array $e): string { return Postfach::adresse() . '/f/' . $e['id'] . '#' . self::abdruck($e['schluessel']); }
+
+    /** Handynummer ins Format +49… bringen; '' wenn keine gültige Nummer. */
+    public static function handy(string $nr): string {
+        $n = (string)preg_replace('/[\s()\/.-]/', '', $nr);
+        if (str_starts_with($n, '00')) $n = '+' . substr($n, 2);
+        elseif (str_starts_with($n, '0')) $n = '+49' . substr($n, 1);
+        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $n)) return '';
+        return str_starts_with($n, '+49') && !preg_match('/^\+491[567][0-9]{7,10}$/D', $n) ? '' : $n;   // deutsche Nummern nur mit Mobilvorwahl
+    }
+
+    private static function datumDe(string $iso): string { return preg_match('/^\d{4}-\d{2}-\d{2}$/D', $iso) ? substr($iso, 8, 2) . '.' . substr($iso, 5, 2) . '.' . substr($iso, 0, 4) : ''; }
+
+    // ---- Anlegen ------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Einladung anlegen. $patient: pid (T2med, optional), name, geburtsdatum (JJJJ-MM-TT), telefon, email.
+     * @return array{id:string, code:string} code = SMS-Code (nur zum Verschicken, wird nicht gespeichert) oder ''
+     */
+    public static function anlegen(\KienzleModul $k, int $bogenId, array $patient, bool $sms, string $wer, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        if (self::einstellungen()['pruefung_sperre'] && Pruefung::veraendert()) throw new \InvalidArgumentException('Neue Einladungen sind gesperrt: Der Briefkasten auf dem Webspace wurde verändert (Einstellungen → Briefkasten).');
+        $b = Boegen::eins($bogenId);
+        if (!$b || !$b['aktiv']) throw new \InvalidArgumentException('Bitte einen eingeschalteten Fragebogen wählen.');
+        $name = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)($patient['name'] ?? '')));
+        if ($name === '' || mb_strlen($name) > 80) throw new \InvalidArgumentException('Bitte den Namen des Patienten angeben.');
+        $geb = (string)($patient['geburtsdatum'] ?? '');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) || !checkdate((int)substr($geb, 5, 2), (int)substr($geb, 8, 2), (int)substr($geb, 0, 4)) || $geb > date('Y-m-d', $jetzt)) {
+            throw new \InvalidArgumentException('Bitte das Geburtsdatum angeben – der Patient muss es zur Sicherheit eingeben.');
+        }
+        $tel = trim((string)($patient['telefon'] ?? ''));
+        $mail = trim((string)($patient['email'] ?? ''));
+        if ($mail !== '' && (strlen($mail) > 254 || !filter_var($mail, FILTER_VALIDATE_EMAIL))) throw new \InvalidArgumentException('Die E-Mail-Adresse ist ungültig.');
+        if ($tel !== '' && !preg_match('/^[0-9 +()\/.-]{3,40}$/D', $tel)) throw new \InvalidArgumentException('Die Telefonnummer ist ungültig.');
+        $geschlecht = Boegen::geschlecht((string)($patient['geschlecht'] ?? ''));
+        $pid = (string)($patient['pid'] ?? '');
+        if ($pid !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $pid)) $pid = '';
+        $faktor = self::einstellungen()['faktor'];
+        $sms = $faktor === 'sms' || ($faktor === 'waehlen' && $sms);
+        $code = '';
+        if ($sms) {
+            if (self::handy($tel) === '') throw new \InvalidArgumentException('Für den SMS-Code fehlt eine gültige Handynummer.');
+            if (!$k->nachrichtenBereit()['sms']) throw new \InvalidArgumentException('SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen); der SMS-Code kann nicht verschickt werden.');
+            $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        }
+        [$schluessel, $geheimText] = self::schluesselPaar();
+        $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
+        // Fragen nur für bestimmte Patienten (Geschlecht, Alter) schon hier auswählen: der Briefkasten erfährt beides nie.
+        $bogen = Boegen::fuerPatient($b['daten'], $geschlecht, Boegen::alter($geb, $jetzt));
+        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $b['titel'], (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            $pid, $name, $geb, $tel, $mail, $schluessel, $k->verschluesseln($geheimText, 'einladung'), $code !== '' ? password_hash($code, PASSWORD_BCRYPT) : '', 'neu',
+            $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt, $geschlecht]);
+        return ['id' => $id, 'code' => $code];
+    }
+
+    /**
+     * Link per SMS und/oder E-Mail verschicken (über den Nachrichten-Ausgang der Basis); den SMS-Code immer in einer eigenen SMS.
+     * Texte ohne Gesundheitsangaben. @return list<string> was verschickt wurde (für die Meldung)
+     */
+    public static function verschicken(\KienzleModul $k, array $e, array $wege, string $code, string $praxis): array {
+        $praxis = $praxis !== '' ? $praxis : 'Ihre Praxis';
+        $bis = date('d.m.Y', (int)$e['ablauf']);
+        $link = self::link($e);
+        $gesendet = [];
+        $jobs = [];
+        if (in_array('sms', $wege, true)) {
+            $nr = self::handy((string)$e['telefon']);
+            if ($nr === '') throw new \InvalidArgumentException('Für die SMS fehlt eine gültige Handynummer.');
+            $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, mb_substr($praxis, 0, 60) . ': Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis ' . $bis . '): ' . $link), 'zeit' => time()];
+            $gesendet[] = 'SMS';
+        }
+        if (in_array('email', $wege, true)) {
+            if ((string)$e['email'] === '') throw new \InvalidArgumentException('Für die E-Mail fehlt die Adresse.');
+            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], 'Fragebogen von ' . mb_substr($praxis, 0, 100), "Guten Tag,\n\nbitte füllen Sie vor Ihrem Termin den Fragebogen „" . $e['titel'] . "“ aus:\n\n" . $link
+                . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.\n\nMit freundlichen Grüßen\n" . $praxis)];
+            $gesendet[] = 'E-Mail';
+        }
+        if ($code !== '') {
+            $jobs[] = ['art' => 'SMS-Code', 'zeit' => time(), 'job' => $k->smsSenden(self::handy((string)$e['telefon']), mb_substr($praxis, 0, 60) . ': Ihr Code für den Fragebogen lautet ' . $code . '. Bitte nicht weitergeben.')];
+            $gesendet[] = 'SMS-Code';
+        }
+        if ($jobs) {
+            $alt = json_decode((string)(self::eins((string)$e['id'])['nachrichten'] ?? '[]'), true);
+            Speicher::pdo()->prepare('UPDATE einladungen SET nachrichten = ? WHERE id = ?')
+                ->execute([(string)json_encode(array_slice(array_merge(is_array($alt) ? $alt : [], $jobs), -10)), $e['id']]);
+        }
+        if ($wege) {
+            $alt = array_filter(explode(',', (string)$e['wege']));
+            Speicher::pdo()->prepare('UPDATE einladungen SET wege = ?, geaendert = ? WHERE id = ?')->execute([implode(',', array_unique(array_merge($alt, $wege))), time(), $e['id']]);
+        }
+        return $gesendet;
+    }
+
+    public static function wegMerken(string $id, string $weg): void {
+        $e = self::eins($id);
+        if (!$e) return;
+        $alt = array_filter(explode(',', (string)$e['wege']));
+        Speicher::pdo()->prepare('UPDATE einladungen SET wege = ? WHERE id = ?')->execute([implode(',', array_unique(array_merge($alt, [$weg]))), $id]);
+    }
+
+    // ---- Lesen ------------------------------------------------------------------------------------------------------------
+
+    public static function eins(string $id): ?array {
+        if (!preg_match('/^[A-Za-z0-9_-]{22}$/D', $id)) return null;
+        $s = Speicher::pdo()->prepare('SELECT * FROM einladungen WHERE id = ?');
+        $s->execute([$id]);
+        $e = $s->fetch();
+        if (!$e) return null;
+        $e['bogen'] = (array)json_decode($e['bogen'], true);
+        return $e;
+    }
+
+    /** Antworten einer ausgefüllten Einladung (entschlüsselt). */
+    public static function antworten(\KienzleModul $k, array $e): array {
+        if ($e['antworten'] === '') return [];
+        $d = json_decode($k->entschluesseln($e['antworten'], 'antworten'), true);
+        return is_array($d) ? $d : [];
+    }
+
+    public static function reiter(string $status, int $archiviert = 0): string {
+        if ($archiviert === 1) return 'archiv';
+        foreach (self::STATUS as $r => $l) if (in_array($status, $l, true)) return $r;
+        return 'abgelaufen';
+    }
+
+    /** Archivieren geht für alles außer offenen Einladungen (die laufen noch im Briefkasten). */
+    public static function archivierbar(array $e): bool { return !in_array($e['status'], ['neu', 'offen'], true); }
+
+    public static function archivieren(string $id, bool $an): void {
+        $e = self::eins($id);
+        if (!$e) throw new \InvalidArgumentException('Diesen Fragebogen gibt es nicht mehr.');
+        if ($an && !self::archivierbar($e)) throw new \InvalidArgumentException('Offene Einladungen bitte erst zurückziehen.');
+        Speicher::pdo()->prepare('UPDATE einladungen SET archiviert = ?, geaendert = ? WHERE id = ?')->execute([$an ? 1 : 0, time(), $id]);
+    }
+
+    /** @return list<array> Einladungen eines Reiters, Neueste zuerst (ohne Antworten). */
+    public static function liste(string $reiter): array {
+        $archiv = $reiter === 'archiv';
+        $st = $archiv ? array_merge(...array_values(self::STATUS)) : (self::STATUS[$reiter] ?? self::STATUS['ausgefuellt']);
+        $s = Speicher::pdo()->prepare('SELECT id, bogen_id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler, tablet FROM einladungen WHERE archiviert = '
+            . ($archiv ? '1' : '0') . ' AND status IN (' . implode(',', array_fill(0, count($st), '?')) . ') ORDER BY CASE status WHEN \'ausgefuellt\' THEN ausgefuellt WHEN \'abgelegt\' THEN abgelegt ELSE geaendert END DESC LIMIT 300');
+        $s->execute($st);
+        return $s->fetchAll();
+    }
+
+    /** @return array<string,int> Anzahl je Reiter */
+    public static function zaehler(): array {
+        $o = array_fill_keys(array_keys(self::REITER), 0);
+        foreach (Speicher::pdo()->query('SELECT status, archiviert, COUNT(*) AS n FROM einladungen GROUP BY status, archiviert') as $z) $o[self::reiter($z['status'], (int)$z['archiviert'])] += (int)$z['n'];
+        return $o;
+    }
+
+    // ---- Ändern -----------------------------------------------------------------------------------------------------------
+
+    /** Offene Einladung zurückziehen (Link gilt nicht mehr; der Briefkasten löscht sie beim nächsten Abgleich). */
+    public static function zurueckziehen(string $id): void {
+        $e = self::eins($id);
+        if (!$e || !in_array($e['status'], ['neu', 'offen'], true)) throw new \InvalidArgumentException('Nur offene Einladungen lassen sich zurückziehen.');
+        Tablets::wegnehmen($e);
+        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'zurueckgezogen\', weg_offen = ?, geheim = \'\', sms_hash = \'\', geaendert = ? WHERE id = ?')
+            ->execute([$e['status'] === 'offen' ? 1 : 0, time(), $id]);
+    }
+
+    /** Ausgefüllten, abgelegten oder abgelaufenen Fragebogen ganz löschen. */
+    public static function loeschen(string $id): void {
+        $e = self::eins($id);
+        if (!$e) return;
+        if (in_array($e['status'], ['neu', 'offen'], true)) throw new \InvalidArgumentException('Offene Einladungen bitte erst zurückziehen.');
+        if ($e['status'] === 'zurueckgezogen' && (int)$e['weg_offen'] === 1) throw new \InvalidArgumentException('Die Einladung wird gerade aus dem Briefkasten entfernt. Bitte in einer Minute erneut.');
+        Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$id]);
+    }
+
+    /** Antworten (mit Übersetzungen) wieder verschlüsselt speichern. */
+    public static function inhaltSpeichern(\KienzleModul $k, string $id, array $inhalt): void {
+        Speicher::pdo()->prepare('UPDATE einladungen SET antworten = ?, geaendert = ? WHERE id = ?')
+            ->execute([$k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), time(), $id]);
+    }
+
+    /** Telefonnummer und E-Mail-Adresse aus den Antworten (erste beantwortete Frage dieser Art), für „Kontakt in T2med übernehmen“. */
+    public static function kontakt(array $e, array $inhalt): array {
+        $o = ['telefon' => '', 'email' => ''];
+        foreach ($e['bogen']['bausteine'] as $b) {
+            $w = $inhalt['antworten'][$b['id']] ?? null;
+            if ($b['typ'] === 'telefon' && $o['telefon'] === '' && is_string($w)) $o['telefon'] = $w;
+            if ($b['typ'] === 'email' && $o['email'] === '' && is_string($w)) $o['email'] = $w;
+        }
+        return $o;
+    }
+
+    /** Stand der verschickten Nachrichten: [art, zeit, stand (wartet|gesendet|fehler|unbekannt), meldung]. */
+    public static function nachrichtenStand(\KienzleModul $k, array $e): array {
+        $o = [];
+        foreach ((array)json_decode((string)($e['nachrichten'] ?? '[]'), true) as $n) {
+            if (!is_array($n) || !is_string($n['job'] ?? null)) continue;
+            $st = $k->nachricht($n['job']);
+            $o[] = ['art' => (string)($n['art'] ?? ''), 'zeit' => (int)($n['zeit'] ?? 0), 'stand' => $st['stand'], 'meldung' => $st['meldung']];
+        }
+        return $o;
+    }
+
+    /** Freitexte (kurzer/langer Text), die übersetzt werden können: id → Text. */
+    public static function freitexte(array $e, array $inhalt): array {
+        $o = [];
+        foreach ($e['bogen']['bausteine'] as $b) {
+            $w = $inhalt['antworten'][$b['id']] ?? null;
+            if (in_array($b['typ'], ['text', 'textlang'], true) && is_string($w) && trim($w) !== '') $o[$b['id']] = $w;
+        }
+        return $o;
+    }
+
+    /**
+     * Freitexte mit der lokalen Übersetzung (LibreTranslate auf dem Praxisserver) ins Deutsche übersetzen und speichern.
+     * Ausgangssprache: die Sprache, in der der Patient den Bogen ausgefüllt hat, sonst automatisch erkannt. @return int Anzahl
+     */
+    public static function uebersetzen(\KienzleModul $k, array $e, Lokal $lokal): int {
+        $inhalt = self::antworten($k, $e);
+        $texte = self::freitexte($e, $inhalt);
+        if (!$texte) return 0;
+        $quelle = (string)($inhalt['sprache'] ?? 'de');
+        $neu = $lokal->texte(array_values($texte), $quelle === 'de' ? 'auto' : $quelle, 'de');
+        $inhalt['uebersetzt'] = array_combine(array_keys($texte), $neu);
+        $inhalt['uebersetzt_von'] = $quelle;
+        self::inhaltSpeichern($k, (string)$e['id'], $inhalt);
+        return count($texte);
+    }
+
+    /** Geburtsdatum stimmte nicht: nach Prüfung durch die Praxis trotzdem freigeben. */
+    public static function freigeben(string $id, string $wer): void {
+        Speicher::pdo()->prepare('UPDATE einladungen SET geb_ok = 1, freigegeben_von = ?, geaendert = ? WHERE id = ? AND status = \'ausgefuellt\' AND geb_ok = 0')->execute([$wer, time(), $id]);
+    }
+
+    public static function abgelegt(string $id, string $wer, string $pid): void {
+        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'abgelegt\', abgelegt = ?, abgelegt_von = ?, pid = CASE WHEN pid = \'\' THEN ? ELSE pid END, geaendert = ? WHERE id = ?')
+            ->execute([time(), $wer, $pid, time(), $id]);
+    }
+
+    // ---- Abgleich mit dem Briefkasten -------------------------------------------------------------------------------------
+
+    /** Ab dieser Version nimmt der Briefkasten Hybridschlüssel (Fassung 2) an. */
+    public const BK_HYBRID = '0.1.0-beta.11';
+
+    /**
+     * Welches Verfahren neue Einladungen bekommen: hybrid nur, wenn dieser Server ML-KEM kann und der Briefkasten es kennt (Version aus dem
+     * letzten Abgleich). @return array{hybrid:bool, grund:string} grund = ''|mlkem|briefkasten
+     */
+    public static function verfahren(string $mindestens = self::BK_HYBRID): array {
+        if (!Mlkem::verfuegbar()) return ['hybrid' => false, 'grund' => 'mlkem'];
+        $v = Speicher::wert('bk_version');
+        if ($v === '' || !version_compare($v, $mindestens, '>=')) return ['hybrid' => false, 'grund' => 'briefkasten'];
+        return ['hybrid' => true, 'grund' => ''];
+    }
+
+    /**
+     * Schlüsselpaar für eine Einladung. Mit ML-KEM (lib/mlkem.py) hybrid: „PHQ1“ + X25519 (32) + ML-KEM-768 (1184 Byte), geheim = JSON {x, m};
+     * sonst das bisherige P-256-Paar (geheim = PEM). @return array{0:string, 1:string} öffentlich (Base64), geheim
+     */
+    public static function schluesselPaar(string $mindestens = self::BK_HYBRID): array {
+        if (self::verfahren($mindestens)['hybrid'] && ($m = Mlkem::erzeugen()) !== null) {
+            $x = random_bytes(32);
+            return [base64_encode('PHQ1' . sodium_crypto_scalarmult_base($x) . $m['ek']),
+                (string)json_encode(['x' => base64_encode($x), 'm' => base64_encode($m['seed'])])];
+        }
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        if ($key === false || !openssl_pkey_export($key, $pem)) throw new \RuntimeException('Schlüssel ließ sich nicht erzeugen.');
+        $der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', (string)(openssl_pkey_get_details($key)['key'] ?? '')), true);
+        if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel ließ sich nicht erzeugen.');
+        return [base64_encode($der), $pem];
+    }
+
+    /**
+     * Paket aus dem Browser entschlüsseln. Fassung 1: ECDH P-256, HKDF-SHA-256 (Salz epk), AES-256-GCM, Zusatzdaten INFO|Kennung.
+     * Fassung 2 (hybrid): ML-KEM-768 und X25519; beide Geheimnisse (ML-KEM zuerst) in HKDF-SHA-256 mit Salz epk + kem, INFO2.
+     * $geheim: P-256-Schlüssel (Fassung 1) oder Text aus schluesselPaar (PEM bzw. JSON).
+     */
+    public static function entschluesseln(array $paket, \OpenSSLAsymmetricKey|string $geheim, string $id): array {
+        $epk = base64_decode((string)($paket['epk'] ?? ''), true);
+        $iv = base64_decode((string)($paket['iv'] ?? ''), true);
+        $ct = base64_decode((string)($paket['ct'] ?? ''), true);
+        if ($epk === false || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17) throw new \InvalidArgumentException('Unbekanntes Format.');
+        if (is_string($geheim) && !str_starts_with($geheim, '{')) {
+            $geheim = openssl_pkey_get_private($geheim);
+            if ($geheim === false) throw new \RuntimeException('Schlüssel');
+        }
+        if (($paket['v'] ?? null) === 2) {
+            $kem = base64_decode((string)($paket['kem'] ?? ''), true);
+            $g = is_string($geheim) ? json_decode($geheim, true) : null;
+            $x = is_array($g) ? base64_decode((string)($g['x'] ?? ''), true) : false;
+            $m = is_array($g) ? base64_decode((string)($g['m'] ?? ''), true) : false;
+            if (strlen($epk) !== 32 || $kem === false || strlen($kem) !== 1088) throw new \InvalidArgumentException('Unbekanntes Format.');
+            if ($x === false || $m === false || strlen($x) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
+            try {
+                $xg = sodium_crypto_scalarmult($x, $epk);
+            } catch (\SodiumException) {
+                throw new \InvalidArgumentException('Schlüssel passt nicht.');   // Punkt niedriger Ordnung: absichtlich verändert
+            }
+            $mg = Mlkem::entkapseln($m, $kem);          // wirft RuntimeException: Antwort bleibt liegen, wird später erneut versucht
+            $schluessel = hash_hkdf('sha256', $mg . $xg, 32, self::INFO2, $epk . $kem);
+            $zusatz = self::INFO2 . '|' . $id;
+        } elseif (($paket['v'] ?? null) === 1 && $geheim instanceof \OpenSSLAsymmetricKey && strlen($epk) === 65 && $epk[0] === "\x04") {
+            $peer = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode(hex2bin(self::SPKI_P256) . $epk), 64, "\n") . "-----END PUBLIC KEY-----\n");
+            $gemeinsam = $peer === false ? false : openssl_pkey_derive($peer, $geheim, 32);
+            if ($gemeinsam === false || strlen($gemeinsam) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
+            $schluessel = hash_hkdf('sha256', $gemeinsam, 32, self::INFO, $epk);
+            $zusatz = self::INFO . '|' . $id;
+        } else {
+            throw new \InvalidArgumentException('Unbekanntes Format.');
+        }
+        $klar = openssl_decrypt(substr($ct, 0, -16), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, substr($ct, -16), $zusatz);
+        $d = $klar === false ? null : json_decode($klar, true);
+        if (!is_array($d)) throw new \InvalidArgumentException('Inhalt beschädigt oder verändert.');
+        return $d;
+    }
+
+    /** Antwort prüfen und speichern (verschlüsselt). Wirft bei Unsinn. */
+    private static function uebernehmen(\KienzleModul $k, array $e, array $d, int $zeit): void {
+        if (($d['id'] ?? '') !== $e['id']) throw new \InvalidArgumentException('Kennung passt nicht.');
+        $unklar = [];
+        $antworten = Boegen::antwortenPruefen($e['bogen'], $d['antworten'] ?? null, $unklar);
+        $geb = (string)($d['geburtsdatum'] ?? '');
+        $gebOk = $e['geburtsdatum'] === '' ? -1 : ($geb === $e['geburtsdatum'] ? 1 : 0);
+        $sprache = (string)($d['sprache'] ?? 'de');
+        $inhalt = ['antworten' => $antworten, 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '',
+            'sprache' => isset($e['bogen']['sprachen'][$sprache]) ? $sprache : 'de'];
+        if ($unklar) $inhalt['unklar'] = $unklar;     // nicht übernommene Eingaben mit ihrem Text: die Praxis prüft sie
+        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
+            ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
+        if ($gebOk === 1) Rechnungsversand::melden($e, $inhalt);   // Versandwahl an die Kasse; bei falschem Geburtsdatum erst nach der Freigabe
+    }
+
+    /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). */
+    private static function fuerBriefkasten(array $e, string $praxis): array {
+        return ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'schluessel' => $e['schluessel'], 'sms' => $e['sms_hash'],
+            'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => Boegen::fuerBriefkasten($e['bogen'])]];
+    }
+
+    /**
+     * Abgleich (Dienst jede Minute und gleich nach dem Anlegen): neue Einladungen hochladen, zurückgezogene entfernen, Antworten
+     * abholen, entschlüsseln, prüfen und quittieren; danach aufräumen. Ins Protokoll nur Zahlen.
+     * @return array{ok:bool, meldung:string, neu:int, verworfen:int}
+     */
+    public static function abgleichen(\KienzleModul $k, string $praxis): array {
+        self::aufraeumen();
+        if (!Postfach::eingerichtet()) return ['ok' => true, 'meldung' => 'aus', 'neu' => 0, 'verworfen' => 0];
+        $pdo = Speicher::pdo();
+        $quittung = json_decode(Speicher::wert('quittung'), true);
+        $quittung = is_array($quittung) ? array_values(array_filter($quittung, 'is_string')) : [];
+        $neu = $verworfen = 0;
+        $bwQuittung = json_decode(Speicher::wert('bw_quittung'), true);
+        $bwQuittung = is_array($bwQuittung) ? array_values(array_filter($bwQuittung, 'is_int')) : [];
+        for ($runde = 0; $runde < 6; $runde++) {
+            $hoch = [];
+            foreach ($pdo->query('SELECT * FROM einladungen WHERE status = \'neu\' LIMIT 100')->fetchAll() as $e) {
+                $e['bogen'] = (array)json_decode($e['bogen'], true);
+                $hoch[] = self::fuerBriefkasten($e, $praxis);
+            }
+            $weg = $pdo->query('SELECT id FROM einladungen WHERE weg_offen = 1 LIMIT 200')->fetchAll(\PDO::FETCH_COLUMN);
+            // Tablets und Bewertung: Die Listen gehen jedes Mal ganz mit (klein), damit ein neu eingerichteter Briefkasten von selbst stimmt.
+            $post = Tablets::wartend(time());
+            [$ok, $antwort, $meldung] = Postfach::abgleich($k, ['neu' => $hoch, 'weg' => $weg, 'quittung' => $quittung, 'tablets' => Tablets::fuerBriefkasten($k, $praxis),
+                'tablet_auftrag' => $post['auftrag'], 'tablet_weg' => $post['weg'], 'umfrage' => Bewertung::fuerBriefkasten($k, $praxis), 'bewertung_quittung' => $bwQuittung]);
+            if (!$ok) {
+                Postfach::festhalten(false, $meldung, $neu);
+                return ['ok' => false, 'meldung' => $meldung, 'neu' => $neu, 'verworfen' => $verworfen];
+            }
+            $quittung = [];
+            Speicher::setzen('quittung', '[]');
+            Tablets::erledigt($post['bis']);
+            // Ein älterer Briefkasten kennt Tablets und Bewertung noch nicht (meldet „tablets“ nicht): in den Einstellungen anzeigen.
+            Speicher::setzen('bk_tablets', array_key_exists('tablets', $antwort) ? '1' : '0');
+            // Version des Briefkastens: erst ab BK_HYBRID nimmt er Hybridschlüssel an (ein älterer lehnte sonst den ganzen Abgleich ab).
+            $bkv = is_string($antwort['version'] ?? null) && preg_match('/^[0-9A-Za-z.+-]{1,40}$/D', $antwort['version']) ? $antwort['version'] : '';
+            if ($bkv !== Speicher::wert('bk_version')) Speicher::setzen('bk_version', $bkv);
+            Tablets::standMerken($antwort['tablets'] ?? null);
+            Bewertung::melden($k);
+            $bw = Bewertung::uebernehmen($k, $antwort['bewertungen'] ?? null, $bwQuittung);
+            $bwQuittung = $bw['quittung'];
+            Speicher::setzen('bw_quittung', (string)json_encode($bwQuittung));
+            Bewertung::meldenQm();
+            foreach ($hoch as $h) $pdo->prepare('UPDATE einladungen SET status = \'offen\', geaendert = ? WHERE id = ? AND status = \'neu\'')->execute([time(), $h['id']]);
+            foreach ($weg as $w) $pdo->prepare('UPDATE einladungen SET weg_offen = 0 WHERE id = ?')->execute([$w]);
+            foreach (is_array($antwort['antworten'] ?? null) ? $antwort['antworten'] : [] as $a) {
+                $id = is_array($a) && is_string($a['id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{22}$/D', $a['id']) ? $a['id'] : null;
+                if ($id === null) continue;
+                $e = self::eins($id);
+                try {
+                    // Auch abgelaufene Einladungen: Der Briefkasten nimmt nur bis zum Ablauf an; war der Praxisserver danach eine
+                    // Weile nicht erreichbar, liegt die rechtzeitig gesendete Antwort dort noch und darf nicht verloren gehen.
+                    if (!$e || !in_array($e['status'], ['offen', 'abgelaufen'], true) || $e['geheim'] === '') throw new \InvalidArgumentException('unbekannt');
+                    $geheim = $k->entschluesseln($e['geheim'], 'einladung');
+                    self::uebernehmen($k, $e, self::entschluesseln(is_array($a['paket'] ?? null) ? $a['paket'] : [], $geheim, $id), max(0, min(time(), (int)($a['zeit'] ?? time()))));
+                    $neu++;
+                } catch (\InvalidArgumentException) {
+                    $verworfen++;          // unlesbar, verändert oder unbekannt: im Briefkasten löschen
+                } catch (\Throwable) {
+                    continue;              // z. B. Modulschlüssel gerade nicht lesbar: liegen lassen
+                }
+                $quittung[] = $id;
+                Speicher::setzen('quittung', (string)json_encode($quittung));
+            }
+            // Im Briefkasten fehlende offene Einladungen (z. B. Briefkasten neu eingerichtet) erneut hochladen, solange sie gelten.
+            if (is_array($antwort['offen'] ?? null) && !($antwort['mehr'] ?? false)) {
+                $dort = array_flip(array_filter($antwort['offen'], 'is_string'));
+                $beantwortet = array_flip($quittung);
+                foreach ($pdo->query('SELECT id FROM einladungen WHERE status = \'offen\'')->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+                    if (!isset($dort[$id]) && !isset($beantwortet[$id])) $pdo->prepare('UPDATE einladungen SET status = \'neu\' WHERE id = ? AND ablauf > ?')->execute([$id, time()]);
+                }
+            }
+            $nochNeu = (int)$pdo->query('SELECT COUNT(*) FROM einladungen WHERE status = \'neu\' AND ablauf > ' . time())->fetchColumn();
+            if (!($antwort['mehr'] ?? false) && !$quittung && $nochNeu === 0 && !$bwQuittung) break;
+        }
+        Postfach::festhalten(true, '', $neu);
+        return ['ok' => true, 'meldung' => '', 'neu' => $neu, 'verworfen' => $verworfen];
+    }
+
+    /** Abgelaufene Einladungen markieren (Schlüssel löschen); nach den eingestellten Fristen ganz löschen. */
+    public static function aufraeumen(?int $jetzt = null): void {
+        $jetzt ??= time();
+        $e = self::einstellungen();
+        $pdo = Speicher::pdo();
+        // Der Schlüssel bleibt noch SPAET: Eine vor dem Ablauf gesendete Antwort kann so lange im Briefkasten liegen.
+        $pdo->prepare('UPDATE einladungen SET status = \'abgelaufen\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE status IN (\'neu\', \'offen\') AND ablauf < ?')->execute([$jetzt, $jetzt - 600]);
+        $pdo->prepare('UPDATE einladungen SET geheim = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
+        $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
+        $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
+        $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);
+        $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
+    }
+
+    /** Für Seitenleiste und Startseite der Basis: ausgefüllte, noch nicht abgelegte Bögen; gestörter Abgleich. Ohne Namen. */
+    public static function hinweise(string $base): array {
+        $o = [];
+        $n = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen WHERE status = \'ausgefuellt\' AND archiviert = 0')->fetchColumn();
+        if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ($n === 1 ? ' ausgefüllt' : ' ausgefüllt'), 'text' => 'Bitte ansehen und in T2med ablegen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n,
+            'link' => $base . '/?reiter=ausgefuellt', 'ton' => true];
+        $kf = Uebertragung::offeneEntscheidungen();
+        if ($kf > 0) $o[] = ['titel' => 'Fragebogen: neue Kontaktdaten', 'text' => 'Patient hat andere Telefonnummer oder E-Mail angegeben – in T2med übernehmen?', 'marke' => 'prüfen',
+            'stufe' => 'warn', 'zahl' => $kf, 'link' => $base . '/?reiter=abgelegt'];
+        $s = Postfach::stand();
+        if (Postfach::eingerichtet() && $s && !$s['ok'] && time() - (int)$s['zeit'] < 3600) $o[] = ['titel' => 'Fragebogen: Briefkasten nicht erreichbar', 'text' => mb_substr((string)$s['meldung'], 0, 200),
+            'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen'];
+        if (Pruefung::veraendert()) {
+            $p = Pruefung::stand();
+            $o[] = ['titel' => 'Fragebogen: Briefkasten verändert!', 'text' => 'Die Dateien auf dem Webspace stimmen nicht mit der Version überein (' . mb_substr(implode(', ', (array)$p['abweichend']), 0, 160) . '). Bitte den Webspace prüfen.',
+                'marke' => 'Warnung', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einstellungen#briefkasten'];
+        }
+        return $o;
+    }
+}

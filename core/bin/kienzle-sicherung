@@ -8,6 +8,8 @@
   kienzle-sicherung komplett [--json DATEI]
                                 Nach Totalausfall alles aus der letzten Sicherung holen (ruft der Installer mit
                                 --wiederherstellen auf; fragt Ablage und Passwort vom Schlüsselblatt ab)
+  kienzle-sicherung nacharbeit  Nach „komplett“, wenn die Basis eingerichtet ist: gesicherte Module wieder installieren, Drucker
+                                wieder anlegen und auflisten, was von Hand zu tun bleibt (ruft der Installer auf)
   kienzle-sicherung einstellungen-pruefen DATEI ORDNER
                                 Export der Einstellungen entschlüsseln und zur Ansicht nach ORDNER auspacken
   kienzle-sicherung einstellungen-einspielen DATEI
@@ -34,8 +36,18 @@ key_text: list = [None]
 def interactive() -> tuple[dict, str]:
     """Angaben vom Schlüsselblatt abfragen."""
     from kienzle import ablage
-    print('Wo liegt die Sicherung?  1) SFTP  2) SMB-Freigabe  3) restic-REST-Server  4) Ordner auf diesem Server')
+    print('Wo liegt die Sicherung?  1) SFTP  2) SMB-Freigabe  3) restic-REST-Server  4) Ordner auf diesem Server  5) Onlinespeicher')
     art = ask('Auswahl', '1')
+    if art == '5':
+        namen = list(s.ANBIETER)
+        print('Anbieter:  ' + '  '.join(f'{i + 1}) {s.ANBIETER[a]["name"]}' for i, a in enumerate(namen)))
+        wahl = ask('Auswahl', '1')
+        if not wahl.isdigit() or not 1 <= int(wahl) <= len(namen):
+            raise s.Fehler('Unbekannte Auswahl.')
+        ziel = {'art': 's3', 'anbieter': namen[int(wahl) - 1], 'endpunkt': ask('Adresse (Endpunkt) vom Schlüsselblatt, ohne https://'), 'bucket': ask('Bucket'),
+                'ordner': ask('Ordner', 'praxisherz'), 'region': ask('Region (leer = keine)') if namen[int(wahl) - 1] == 'andere' else '',
+                'kennung': ask('Zugangsschlüssel (Access Key)'), 'geheim': getpass.getpass('Geheimer Schlüssel (Secret Key): ').strip()}
+        return ziel, getpass.getpass('Passwort der Online-Sicherung vom Schlüsselblatt: ').replace(' ', '')
     if art == '4':
         ziel = {'art': 'lokal', 'pfad': ask('Ordner')}
     elif art == '3':
@@ -65,6 +77,9 @@ def interactive() -> tuple[dict, str]:
             t['freigabe'] = ask('Freigabe')
             t['passwort'] = getpass.getpass('Passwort der Freigabe: ')
         ziel = {'art': 'ziel', 'direkt': t, 'ordner': ask('Unterordner der Sicherung', 'praxisherz-sicherung')}
+        if art == '1' and ask('Ist das die zweite Sicherung (Onlinespeicher, z. B. Storage Box)? (ja/nein)', 'nein') == 'ja':
+            ziel['zweit'] = True
+            return ziel, getpass.getpass('Passwort der Online-Sicherung vom Schlüsselblatt: ').replace(' ', '')
     else:
         raise s.Fehler('Unbekannte Auswahl.')
     return ziel, getpass.getpass('Passwort vom Schlüsselblatt: ').replace(' ', '')
@@ -89,6 +104,16 @@ if __name__ == '__main__':
                 ziel, password = interactive()
             parts = s.full_restore(ziel, password, key_text[0])
             print(f'Wiederhergestellt: {len(parts)} Teile aus der letzten Sicherung.')
+        elif cmd == ['nacharbeit']:
+            r = s.nacharbeit()
+            for zeile in r['erledigt']:
+                print('  erledigt: ' + zeile)
+            if r['offen']:
+                print('Nach der Wiederherstellung ist noch zu tun:')
+                for zeile in r['offen']:
+                    print('  - ' + zeile)
+            elif r['erledigt']:
+                print('Module und Drucker sind wieder eingerichtet.')
         elif len(cmd) == 3 and cmd[0] == 'einstellungen-pruefen':
             files = s.import_settings(Path(cmd[1]), getpass.getpass('Passwort des Exports: '), False, Path(cmd[2]))
             print(f'{len(files)} Dateien nach {cmd[2]} ausgepackt.')

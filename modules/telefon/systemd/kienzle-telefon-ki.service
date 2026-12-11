@@ -1,0 +1,31 @@
+# Praxisherz, Modul telefon: neue Anliegen automatisch an die KI geben (nur wenn unter Einstellungen → KI-Zusammenfassung gewählt).
+[Unit]
+Description=Praxisherz Modul telefon (Anliegen automatisch an die KI)
+ConditionPathExists=/var/lib/kienzle/telefon/ki-auto.an
+
+[Service]
+Type=oneshot
+User=ks-telefon
+Environment=KIENZLE_DATEN=/var/lib/kienzle/telefon
+ExecStart=/usr/bin/php /opt/kienzle/telefon/current/lib/haken.php ki
+TimeoutStartSec=300
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/kienzle/telefon

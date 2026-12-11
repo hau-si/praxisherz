@@ -22,6 +22,7 @@ final class Auth {
     public const REMEMBER_IDLE = 2592000;        // gemerkte Geräte: 30 Tage ohne Nutzung …
     public const REMEMBER_MAX = 15811200;        // … höchstens 6 Monate
     public const CONFIRM_SECONDS = 86400;        // heikle Aktionen: Bestätigung gilt 24 Stunden
+    public const OTP_KONTO_VERSUCHE = 10;        // falsche Codes je Konto über alle Sitzungen, dann 15 Minuten Sperre (verdoppelt sich)
     public const OTP_TRIES = 5;                  // Fehlversuche bei der Code-Eingabe je Sitzung
     private const GLOBAL_LIMIT = 200;            // Fehlversuche aller Absender je Stunde vor einer kurzen Pause
 
@@ -52,10 +53,29 @@ final class Auth {
             usleep(self::$failDelay);
             throw new Problem('Anmeldename oder Passwort falsch.', 401);
         }
-        $this->throttle->clear('login');
         $stage = !$this->users->needsOtp($user) ? 'full' : ($this->users->hasOtp($user) ? 'otp' : 'enroll');
+        // Der Fehlzähler fällt erst mit der fertigen Anmeldung. Sonst ließe sich der zweite Faktor durchprobieren: nach jedem falschen
+        // Code einmal das (bekannte) Passwort eingeben und der Zähler stünde wieder auf null.
+        if ($stage === 'full') $this->throttle->clear('login');
         $this->audit->write($user['login'], 'passwort-ok', $stage === 'full' ? 'angemeldet' : 'weiter: ' . $stage);
         return ['token' => $this->open((int)$user['id'], $stage, $remember, $agent), 'stage' => $stage, 'user' => $user];
+    }
+
+    /**
+     * Nur Anmeldename und Passwort prüfen, ohne eine Sitzung zu öffnen (Sichtschutz am PC aufheben). Dieselben Bremsen wie bei
+     * der Anmeldung. @return array das Konto
+     */
+    public function passwortPruefen(string $login, string $password, string $ereignis): array {
+        $this->checkLock();
+        $user = $this->users->byLogin($login);
+        $ok = $user ? $this->users->verifyPassword($user, $password) : password_verify($password, $this->dummyHash) && false;
+        if (!$ok || (int)$user['active'] !== 1) {
+            $this->failed($ereignis . '-fehlgeschlagen', $user ? $user['login'] : '');
+            usleep(self::$failDelay);
+            throw new Problem('Anmeldename oder Passwort falsch.', 401);
+        }
+        if (!$this->users->needsOtp($user)) $this->throttle->clear('login');
+        return $user;
     }
 
     /** Zweiter Schritt: OTP-Code oder Wiederherstellungscode. Liefert den neuen Sitzungsschlüssel. */
@@ -63,11 +83,15 @@ final class Auth {
         if ($session['stage'] !== 'otp') throw new Problem('Dieser Schritt ist nicht vorgesehen.', 409);
         $this->checkLock();
         $user = $this->users->find((int)$session['user_id']);
+        // Eigene Bremse je Konto (nicht je Absender): falsche Codes zählen über alle Anmeldungen und Adressen hinweg.
+        $jeKonto = new Throttle($this->db, 'otp-konto:' . (int)$session['user_id']);
+        $jeKonto->check('otp');
         $recovery = preg_match('/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/D', trim($code)) === 1;
         $ok = $user && ($recovery ? $this->users->useRecoveryCode((int)$user['id'], $code) : ($this->users->verifyOtp($user, $code, self::time()) || $this->smsCodeValid($session, $code)));
         if (!$ok) {
             $failures = (int)$session['otp_failures'] + 1;
             $this->failed('code-fehlgeschlagen', $user['login'] ?? '');
+            $jeKonto->fail('otp', self::OTP_KONTO_VERSUCHE, 900);
             if ($failures >= self::OTP_TRIES) {
                 $this->db->query('DELETE FROM sessions WHERE token_hash=?', [$session['token_hash']]);
                 throw new Problem('Zu viele falsche Codes. Bitte neu anmelden.', 401);
@@ -78,6 +102,7 @@ final class Auth {
             throw new Problem('Code falsch oder schon verwendet.', 401);
         }
         $this->throttle->clear('login');
+        $jeKonto->clear('otp');
         $this->audit->write($user['login'], $recovery ? 'wiederherstellungscode-verwendet' : 'code-ok', 'angemeldet; uebrig ' . $this->users->recoveryLeft((int)$user['id']));
         return $this->promote($session, 'full');
     }
@@ -116,6 +141,18 @@ final class Auth {
         $stage = $this->users->needsOtp($user) && !$this->users->hasOtp($user) ? 'enroll' : 'full';
         $this->audit->write($user['login'], 'passkey-ok', $stage === 'full' ? 'angemeldet' : 'weiter: ' . $stage);
         return ['token' => $this->open($userId, $stage, $remember, $agent), 'stage' => $stage, 'user' => $user];
+    }
+
+    /**
+     * Anmelden mit Mitarbeiterkarte (bereits von Karten geprüft; die Karte liegt auf dem Leser des Arbeitsplatzes). Heikle Aktionen
+     * verlangen danach trotzdem Passwort (und Code): Die Sitzung gilt nicht als bestätigt.
+     * @return array{token:string, stage:string, user:array}
+     */
+    public function loginWithCard(int $userId, string $agent, string $wo): array {
+        $user = $this->users->find($userId);
+        if (!$user || (int)$user['active'] !== 1) throw new Problem('Dieses Konto ist nicht aktiv.', 401);
+        $this->audit->write($user['login'], 'karte-ok', 'angemeldet an ' . $wo);
+        return ['token' => $this->open($userId, 'full', false, $agent, false), 'stage' => 'full', 'user' => $user];
     }
 
     /** Heikle Aktion mit Passkey bestätigen (bereits geprüft, für genau dieses Konto). */
@@ -168,6 +205,13 @@ final class Auth {
         if ($stage !== null && $row['stage'] !== $stage) return null;
         $remember = (int)$row['remember'] === 1;
         if ($remember && !hash_equals((string)$row['net'], self::net($this->client))) return null;   // gestohlenes Cookie nützt von außen nichts
+        // Sitzung an einer Mitarbeiterkarte: gilt nur, solange genau diese Karte geprüft auf dem Leser liegt und der Agent sich meldet.
+        $k = $this->db->one('SELECT ks.karte, l.karte AS liegt, l.gesehen FROM karten_sitzungen ks LEFT JOIN karten_lage l ON l.platz=ks.platz WHERE ks.token_hash=?', [$row['token_hash']]);
+        if ($k && ($k['liegt'] !== $k['karte'] || (int)$k['gesehen'] < $now - Karten::FRISCH)) {
+            $this->db->query('DELETE FROM sessions WHERE token_hash=?', [$row['token_hash']]);
+            return null;
+        }
+        $row['karte'] = $k ? 1 : 0;
         $max = $row['stage'] !== 'full' ? self::STEP_SECONDS : ($remember ? self::REMEMBER_MAX : $this->maxSeconds());
         if ((int)$row['created_at'] < $now - $max) {
             $this->db->query('DELETE FROM sessions WHERE token_hash=?', [$row['token_hash']]);
@@ -267,13 +311,13 @@ final class Auth {
         return $browser . ' auf ' . $system;
     }
 
-    private function open(int $userId, string $stage, bool $remember, string $agent): string {
+    private function open(int $userId, string $stage, bool $remember, string $agent, bool $bestaetigt = true): string {
         $now = self::time();
         $this->db->query('DELETE FROM sessions WHERE expires_at<?', [$now]);
         $token = self::token();
         $ttl = $stage !== 'full' ? self::STEP_SECONDS : ($remember ? self::REMEMBER_IDLE : $this->idleSeconds());
         $this->db->query('INSERT INTO sessions(token_hash,user_id,stage,csrf,created_at,expires_at,last_used,confirmed_at,remember,net,label) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-            [hash('sha256', $token), $userId, $stage, bin2hex(random_bytes(24)), $now, $now + $ttl, $now, $stage === 'full' ? $now : 0,
+            [hash('sha256', $token), $userId, $stage, bin2hex(random_bytes(24)), $now, $now + $ttl, $now, $stage === 'full' && $bestaetigt ? $now : 0,
              $remember ? 1 : 0, $remember ? self::net($this->client) : '', $remember ? self::describeAgent($agent) : '']);
         return $token;
     }

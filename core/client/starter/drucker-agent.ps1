@@ -162,6 +162,29 @@ function Antwortet([string]$url) {
     try { Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop | Out-Null; return $true }
     catch { return [bool]$_.Exception.Response }
 }
+# Anschluss „http://…“ scheitert mit 0x80070002 (Datei nicht gefunden), wenn Windows das Internetdrucken nicht (mehr) kennt, z. B. nach
+# einem Funktionsupdate: Merker löschen, damit der nächste Lauf es wieder einschaltet.
+function InternetdruckenPruefen {
+    if ($script:fristFehler -match '0x80070002' -and $script:merker) {
+        Remove-Item $script:merker -ErrorAction SilentlyContinue
+        if ($script:grund -notmatch 'Internetdrucken') { $script:grund += ' (Internetdrucken von Windows fehlt vermutlich; wird beim nächsten Versuch neu eingeschaltet)' }
+    }
+}
+# Letzter Weg zum Löschen eines eigenen Druckers, wenn das Löschen über Windows scheitert: Druckwarteschlange anhalten, nur den Schlüssel
+# HKLM\…\Print\Printers\<Name> entfernen, Warteschlange starten. $Name ist geprüft (nur Buchstaben, Ziffern, _ und -, aus der Liste
+# des Servers), andere Drucker bleiben unberührt. Der Anschluss bleibt und wird beim Neuanlegen wieder benutzt.
+function RegistrierungEntfernen([string]$Name) {
+    $script:regFehler = ''
+    if ($Name -notmatch '^[A-Za-z0-9_-]{1,40}$' -or !($list | Where-Object { $_.name -eq $Name })) { $script:regFehler = 'kein eigener Drucker'; return }
+    $schluessel = 'HKLM:\SYSTEM\CurrentControlSet\Control\Print\Printers\' + $Name
+    if (!(Test-Path -LiteralPath $schluessel)) { $script:regFehler = 'kein Eintrag in der Registrierung'; return }
+    MitFrist { Stop-Service Spooler -Force -ErrorAction Stop } -Sekunden 40 | Out-Null
+    if ((Get-Service Spooler).Status -ne 'Stopped') { Stop-Process -Name spoolsv -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
+    try { Remove-Item -LiteralPath $schluessel -Recurse -Force -ErrorAction Stop } catch { $script:regFehler = (FehlerText $_) }
+    Start-Service Spooler -ErrorAction SilentlyContinue
+    try { (Get-Service Spooler).WaitForStatus('Running', '00:00:30') } catch { }
+    Start-Sleep 3
+}
 # Drucker anlegen wie install-drucker.ps1: Anschluss (http://…), kurz warten, Drucker mit dem IPP-Klassentreiber; mehrere Versuche.
 function Anlegen($d, [int]$Versuche = 2) {
     for ($i = 1; $i -le $Versuche -and !(Get-Printer -Name $d.name -ErrorAction SilentlyContinue); $i++) {
@@ -169,6 +192,7 @@ function Anlegen($d, [int]$Versuche = 2) {
         if (!(Get-PrinterPort -Name $d.url -ErrorAction SilentlyContinue)) {
             MitFrist { param($u) Add-PrinterPort -Name $u -ErrorAction Stop } @($d.url) | Out-Null
             if ($script:fristFehler -and !$script:grund) { $script:grund = 'Anschluss: ' + $script:fristFehler }
+            InternetdruckenPruefen
             Start-Sleep 3
         }
         MitFrist { param($n, $u) Add-Printer -Name $n -DriverName 'Microsoft IPP Class Driver' -PortName $u -ErrorAction Stop } @($d.name, $d.url) -Sekunden 40 | Out-Null
@@ -181,7 +205,8 @@ $todo = @($list | Where-Object { $p = Get-Printer -Name $_.name -ErrorAction Sil
 $ok = $list.Count - $todo.Count
 if ($todo.Count) {
     # Internetdrucken nur einmal einschalten (DISM dauert als Systemdienst oft Minuten); danach merkt sich der Agent das.
-    $merker = Join-Path (Split-Path -Parent $Liste) 'internetdrucken.ok'
+    $script:merker = Join-Path (Split-Path -Parent $Liste) 'internetdrucken.ok'
+    $merker = $script:merker
     if (!(Test-Path $merker)) {
         $f = MitFrist { Enable-WindowsOptionalFeature -Online -FeatureName Printing-Foundation-InternetPrinting-Client -NoRestart -ErrorAction Stop } -Sekunden 100
         if ($f -and $f.RestartNeeded) { Write-Output 'Drucker: Windows muss einmal neu gestartet werden (Internetdrucken eingeschaltet)'; exit 1 }
@@ -196,6 +221,7 @@ foreach ($d in $todo) {
     if (!(Get-PrinterPort -Name $d.url -ErrorAction SilentlyContinue)) {
         MitFrist { param($u) Add-PrinterPort -Name $u -ErrorAction Stop } @($d.url) | Out-Null
         if ($script:fristFehler -and !$grund) { $grund = 'Anschluss: ' + $script:fristFehler }
+        InternetdruckenPruefen
         Start-Sleep 3
     }
     $p = Get-Printer -Name $d.name -ErrorAction SilentlyContinue
@@ -214,7 +240,17 @@ foreach ($d in $todo) {
         MitFrist { param($n)
             Get-PrintJob -PrinterName $n -ErrorAction SilentlyContinue | Remove-PrintJob -ErrorAction SilentlyContinue
             Remove-Printer -Name $n -ErrorAction Stop } @($d.name) -Sekunden 30 | Out-Null
-        if (Get-Printer -Name $d.name -ErrorAction SilentlyContinue) { $alt += $d.name; if ($script:fristFehler -and !$grund) { $grund = 'Entfernen: ' + $script:fristFehler }; continue }
+        if (Get-Printer -Name $d.name -ErrorAction SilentlyContinue) {
+            $entfernenFehler = $script:fristFehler
+            # Windows kann den Drucker nicht löschen (z. B. 0x80070001, weil sein alter Servername nicht mehr aufgelöst wird): nur diesen
+            # eigenen Drucker bei angehaltener Druckwarteschlange aus der Registrierung nehmen (am PC des Nutzers am 11.12.2026 bewährt).
+            RegistrierungEntfernen $d.name
+            if (Get-Printer -Name $d.name -ErrorAction SilentlyContinue) {
+                $alt += $d.name
+                if (!$grund) { $grund = 'Entfernen: ' + $(if ($entfernenFehler) { $entfernenFehler } else { 'ließ sich nicht entfernen' }) + $(if ($script:regFehler) { '; Registrierung: ' + $script:regFehler } else { '' }) }
+                continue
+            }
+        }
         Start-Sleep 2
         if (Anlegen $d 4) { $ok++; $neu += $d.name } else { $fehlt += $d.name }
         continue

@@ -1,0 +1,262 @@
+/*
+ * Praxisherz-Briefkasten: Tablet in der Praxis (z. B. im Wartezimmer). Die Praxis schickt einen Fragebogen direkt hierher, ohne QR-Code.
+ * Koppeln: einmal den QR-Code aus Praxisherz (Fragebogen → Einstellungen → Tablets) scannen. Hinter „#“ stehen das Geheimnis des
+ * Tablets (erreicht nie einen Server) und der Abdruck des Schlüssels der Bewertung. Aus dem Geheimnis entstehen (HKDF-SHA-256)
+ *   - der Zugang, mit dem das Tablet alle paar Sekunden nach einem Auftrag fragt (der Briefkasten kennt nur dessen Prüfwert), und
+ *   - der Schlüssel, mit dem nur dieses Tablet den Auftrag lesen kann (AES-256-GCM; Initialen, Titel, Prüfwert des Geburtsdatums).
+ * Der Patient tippt sein Geburtsdatum ein; erst wenn es stimmt (PBKDF2-Prüfwert), öffnet sich der Fragebogen. Texte nur als Text.
+ */
+(function () {
+  'use strict';
+  var kodierer = new TextEncoder();
+  var krypto = (typeof globalThis !== 'undefined' && globalThis.crypto) || (typeof window !== 'undefined' && window.crypto);
+  var ABSTAND = 5000;
+  var VERSUCHE = 5;
+
+  function b64(bytes) {
+    var s = '';
+    var u = new Uint8Array(bytes);
+    for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+    return btoa(s);
+  }
+  function vonB64(text) {
+    var s = atob(String(text).replace(/-/g, '+').replace(/_/g, '/'));
+    var u = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u;
+  }
+  function url64(bytes) { return b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+
+  async function ableiten(geheim, info) {
+    var hk = await krypto.subtle.importKey('raw', geheim, 'HKDF', false, ['deriveBits']);
+    return new Uint8Array(await krypto.subtle.deriveBits({name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: kodierer.encode(info)}, hk, 256));
+  }
+  /** Zugang (43 Zeichen) für die Abfragen am Briefkasten. */
+  async function zugang(geheim64) { return url64(await ableiten(vonB64(geheim64), 'praxisherz-tablet-zugang')); }
+
+  /** Auftrag der Praxis entschlüsseln; Zusatzdaten = Kennung des Tablets und der Einladung. */
+  async function auftragLesen(geheim64, tabletId, einladung, paket) {
+    var roh = await ableiten(vonB64(geheim64), 'praxisherz-tablet-auftrag');
+    var aes = await krypto.subtle.importKey('raw', roh, 'AES-GCM', false, ['decrypt']);
+    var klar = await krypto.subtle.decrypt({name: 'AES-GCM', iv: vonB64(paket.iv), additionalData: kodierer.encode('praxisherz-tablet-v1|' + tabletId + '|' + einladung)}, aes, vonB64(paket.ct));
+    return JSON.parse(new TextDecoder().decode(klar));
+  }
+
+  /** Aktuellen Abdruck des Bewertungsschlüssels lesen (von der Praxis nur für dieses Tablet verschlüsselt); '' = unbrauchbar. */
+  async function bewertungLesen(geheim64, tabletId, paket) {
+    var roh = await ableiten(vonB64(geheim64), 'praxisherz-tablet-bewertung');
+    var aes = await krypto.subtle.importKey('raw', roh, 'AES-GCM', false, ['decrypt']);
+    var klar = await krypto.subtle.decrypt({name: 'AES-GCM', iv: vonB64(paket.iv), additionalData: kodierer.encode('praxisherz-tablet-bewertung-v1|' + tabletId)}, aes, vonB64(paket.ct));
+    var a = new TextDecoder().decode(klar);
+    return /^[A-Za-z0-9_-]{22}$/.test(a) ? a : '';
+  }
+
+  /** Stimmt das eingetippte Geburtsdatum (JJJJ-MM-TT)? Vergleich mit dem Prüfwert aus dem Auftrag. */
+  async function gebStimmt(geb, auftrag) {
+    var k = await krypto.subtle.importKey('raw', kodierer.encode(geb), 'PBKDF2', false, ['deriveBits']);
+    var bits = new Uint8Array(await krypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: vonB64(auftrag.salz), iterations: auftrag.runden}, k, 256));
+    var soll = vonB64(auftrag.pruef);
+    if (soll.length !== bits.length) return false;
+    var d = 0;
+    for (var i = 0; i < bits.length; i++) d |= bits[i] ^ soll[i];
+    return d === 0;
+  }
+
+  /** „1.4.1970“, „01 04 1970“ → „1970-04-01“; sonst ''. */
+  function datum(tag, monat, jahr) {
+    var t = parseInt(tag, 10), m = parseInt(monat, 10), j = parseInt(jahr, 10);
+    if (!(t >= 1 && t <= 31 && m >= 1 && m <= 12 && j >= 1900 && j <= 2200)) return '';
+    var d = new Date(Date.UTC(j, m - 1, t));
+    if (d.getUTCDate() !== t || d.getUTCMonth() !== m - 1) return '';
+    return j + '-' + (m < 10 ? '0' : '') + m + '-' + (t < 10 ? '0' : '') + t;
+  }
+
+  function el(tag, klasse, text) {
+    var e = document.createElement(tag);
+    if (klasse) e.className = klasse;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function start() {
+    var main = document.getElementById('tb');
+    if (!main) return;
+    var basis = main.getAttribute('data-basis') || '';
+    var id = main.getAttribute('data-id') || '';
+    var merk = 'ph-tablet:' + id;
+    var teile = (location.hash || '').replace(/^#/, '');
+    try {
+      if (/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}$/.test(teile)) window.localStorage.setItem(merk, teile);
+      else teile = window.localStorage.getItem(merk) || '';
+    } catch (e) { /* privater Modus: dann nur mit dem Link */ }
+    var z = {geheim: teile.split('.')[0] || '', bewertung: teile.split('.')[1] || '', token: '', stand: null, auftrag: null, versuche: 0, sicht: '', fertig: '', meldung: '', bisMeldung: 0};
+
+    function leeren() { while (main.firstChild) main.removeChild(main.firstChild); }
+    function fehler(text) {
+      leeren();
+      var b = el('section', 'tb-bild');
+      b.appendChild(el('p', 'tb-gross', 'Tablet nicht verbunden'));
+      b.appendChild(el('p', 'tb-klein', text));
+      main.appendChild(b);
+      z.sicht = 'fehler';
+    }
+    function uhrzeit() {
+      var d = new Date();
+      return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+    }
+
+    function ruhe() {
+      if (z.meldung && Date.now() >= z.bisMeldung) z.meldung = '';
+      var marke = JSON.stringify([z.stand && z.stand.praxis, z.stand && z.stand.name, z.stand && z.stand.bewertung, z.meldung, z.bewertung]);
+      if (z.sicht === 'ruhe' && marke === z.marke) { var u = main.querySelector('.tb-uhr'); if (u) u.textContent = uhrzeit(); return; }
+      z.marke = marke;
+      leeren();
+      var b = el('section', 'tb-bild');
+      b.appendChild(el('p', 'tb-uhr', uhrzeit()));
+      b.appendChild(el('p', 'tb-gross', (z.stand && z.stand.praxis) || 'Ihre Praxis'));
+      b.appendChild(el('p', 'tb-klein', z.meldung || 'Hier erscheint Ihr Fragebogen, sobald die Praxis ihn startet.'));
+      if (z.stand && z.stand.bewertung && z.bewertung) {
+        var k = el('button', 'tb-bewerten', '★ Praxis bewerten (anonym)');
+        k.type = 'button';
+        k.addEventListener('click', function () {
+          try { window.sessionStorage.setItem('ph-tablet', JSON.stringify({zurueck: location.href, tablet: {id: id, token: z.token}})); } catch (e) { /* ohne Rückkehr */ }
+          location.href = basis + '/b#' + z.bewertung;
+        });
+        b.appendChild(k);
+      }
+      b.appendChild(el('span', 'tb-ecke', (z.stand && z.stand.name) || ''));
+      var netz = el('span', 'tb-netz', 'Keine Verbindung');
+      netz.hidden = true;
+      b.appendChild(netz);
+      main.appendChild(b);
+      z.sicht = 'ruhe';
+    }
+
+    function bogen(a) {
+      leeren();
+      var b = el('section', 'tb-bild');
+      b.appendChild(el('p', 'tb-klein', 'Fragebogen für'));
+      b.appendChild(el('p', 'tb-uhr', a.initialen || ''));
+      b.appendChild(el('p', 'tb-klein', a.titel || ''));
+      b.appendChild(el('p', 'tb-frage', 'Bitte tippen Sie Ihr Geburtsdatum ein.'));
+      var f = el('form', 'tb-datum');
+      f.setAttribute('autocomplete', 'off');
+      var felder = [['Tag', 2, 'TT'], ['Monat', 2, 'MM'], ['Jahr', 4, 'JJJJ']].map(function (x, i) {
+        var l = el('label');
+        var e = el('input');
+        e.type = 'text';
+        e.inputMode = 'numeric';
+        e.maxLength = x[1];
+        e.placeholder = x[2];
+        e.setAttribute('aria-label', x[0]);
+        e.setAttribute('autocomplete', 'off');
+        e.addEventListener('input', function () {
+          e.value = e.value.replace(/\D/g, '');
+          if (e.value.length >= x[1] && felder[i + 1]) felder[i + 1].focus();
+        });
+        l.appendChild(e);
+        l.appendChild(el('small', '', x[0]));
+        f.appendChild(l);
+        return e;
+      });
+      var meld = el('p', 'tb-meldung');
+      meld.setAttribute('role', 'alert');
+      var los = el('button', 'tb-knopf', 'Das bin ich – Start');
+      b.appendChild(f);
+      b.appendChild(meld);
+      b.appendChild(los);
+      los.type = 'button';
+      var pruefen = async function () {
+        var geb = datum(felder[0].value, felder[1].value, felder[2].value);
+        if (!geb) { meld.textContent = 'Bitte Tag, Monat und Jahr eintippen, z. B. 01 04 1970.'; return; }
+        los.disabled = true;
+        var ok = false;
+        try { ok = await gebStimmt(geb, a); } catch (e) { ok = false; }
+        if (ok) {
+          try { window.sessionStorage.setItem('ph-tablet', JSON.stringify({zurueck: location.href, geb: geb})); } catch (e) { /* ohne Rückkehr */ }
+          location.href = basis + '/f/' + a.einladung + '#' + a.abdruck;
+          return;
+        }
+        z.versuche++;
+        los.disabled = false;
+        if (z.versuche >= VERSUCHE) {
+          z.fertig = a.einladung;               // Auftrag beim nächsten Abholen zurückgeben
+          z.auftrag = null;
+          z.meldung = 'Das Geburtsdatum stimmte nicht. Bitte wenden Sie sich an die Anmeldung.';
+          z.bisMeldung = Date.now() + 30000;
+          z.sicht = '';
+          ruhe();
+          return;
+        }
+        meld.textContent = 'Das Geburtsdatum stimmt nicht. Ist der Fragebogen für Sie? Sonst wenden Sie sich bitte an die Anmeldung.';
+        felder.forEach(function (e) { e.value = ''; });
+        felder[0].focus();
+      };
+      los.addEventListener('click', pruefen);
+      f.addEventListener('submit', function (e) { e.preventDefault(); pruefen(); });
+      main.appendChild(b);
+      z.sicht = 'bogen:' + a.einladung;
+    }
+
+    async function abholen() {
+      var koerper = {token: z.token};
+      if (z.fertig) koerper.fertig = z.fertig;
+      var r = await fetch(basis + '/t/' + id + '/abholen', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(koerper)});
+      var j = await r.json().catch(function () { return {}; });
+      if (r.status === 403 || r.status === 404) { fehler(j.fehler || 'Bitte den QR-Code in Praxisherz erneut scannen.'); return; }
+      if (!r.ok) throw new Error('netz');
+      if (z.fertig) { z.fertig = ''; j.auftrag = null; }
+      z.stand = j;
+      // Neuer Schlüssel der Bewertung (z. B. nach einer Umstellung der Verschlüsselung): Abdruck übernehmen, ohne neu zu koppeln.
+      if (j.bw && j.bw.ct && j.bw.ct !== z.bwPaket) {
+        var neu = '';
+        try { neu = await bewertungLesen(z.geheim, id, j.bw); } catch (e) { neu = ''; }
+        z.bwPaket = j.bw.ct;
+        if (neu && neu !== z.bewertung) {
+          z.bewertung = neu;
+          z.marke = '';
+          try { window.localStorage.setItem(merk, z.geheim + '.' + neu); } catch (e) { /* privater Modus */ }
+        }
+      }
+      if (j.auftrag && j.auftrag.paket) {
+        if (z.sicht !== 'bogen:' + j.auftrag.einladung) {
+          var a = await auftragLesen(z.geheim, id, j.auftrag.einladung, j.auftrag.paket);
+          a.einladung = j.auftrag.einladung;
+          z.auftrag = a;
+          z.versuche = 0;
+          bogen(a);
+        }
+      } else {
+        if (z.sicht.indexOf('bogen:') === 0 || z.sicht === 'fehler') z.sicht = '';
+        z.auftrag = null;
+        ruhe();
+      }
+    }
+
+    function runde() {
+      abholen().then(function () {
+        var n = main.querySelector('.tb-netz');
+        if (n) n.hidden = true;
+      }).catch(function () {
+        var n = main.querySelector('.tb-netz');
+        if (n) n.hidden = false;
+        if (z.sicht === '') ruhe();
+      }).then(function () { setTimeout(runde, ABSTAND); });
+    }
+
+    if (!krypto || !krypto.subtle) { fehler('Dieser Browser kann nicht verschlüsseln. Bitte einen aktuellen Browser verwenden.'); return; }
+    if (!z.geheim) { fehler('Bitte den QR-Code aus Praxisherz scannen (Fragebogen → Einstellungen → Tablets).'); return; }
+    // Bildschirm wach halten, wo der Browser das erlaubt (sonst am Gerät „Automatische Sperre: Nie“ einstellen).
+    var wach = function () { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) { /* nicht unterstützt */ } };
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') wach(); });
+    document.addEventListener('pointerdown', wach, {once: true});
+    wach();
+    setInterval(function () { if (z.sicht === 'ruhe') ruhe(); }, 10000);
+    zugang(z.geheim).then(function (t) { z.token = t; ruhe(); runde(); }).catch(function () { fehler('Der QR-Code ist unvollständig. Bitte erneut scannen.'); });
+  }
+
+  if (typeof module === 'object' && module.exports) module.exports = {zugang: zugang, auftragLesen: auftragLesen, bewertungLesen: bewertungLesen, gebStimmt: gebStimmt, datum: datum};
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  }
+})();

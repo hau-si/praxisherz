@@ -15,74 +15,143 @@ final class Anfragen {
     private const TYP = ['rezept' => 'rezeptbestellung', 'ueberweisung' => 'ueb_req', 'sonstiges' => 'sonstiges'];
     public const ABGABE = ['karte' => 'E-Rezept auf die Versichertenkarte', 'abholen' => 'In der Praxis abholen', 'post' => 'Per Post'];
     private const INFO = 'praxisherz-anfrage-v1';
+    private const INFO2 = 'praxisherz-anfrage-v2';
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
     public const ROUTE = '/?rest_route=/praxisherz/v1/anfragen';
+    /** Höchstens so viele Überweisungen und Anliegen in einer Anfrage (Plugin: PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN). */
+    public const MAX_UEBERWEISUNGEN = 5;
+    public const MAX_TEILE = 8;
+    /** Link zur Online-Terminbuchung (z. B. von T2med): nur https, höchstens so lang. */
+    public const TERMIN_MAX = 500;
 
     /** Austauschordner mit dem Modul Telefon. */
     public static string $austausch = '/var/spool/kienzle/austausch/homepage_telefon';
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------
 
-    /** @return array{aktiv:bool, knopf:bool, arten:list<string>} */
+    /** @return array{aktiv:bool, knopf:bool, arten:list<string>, termin:string} */
     public static function einstellungen(): array {
         $d = json_decode(Speicher::wert('anfrage'), true);
         $arten = is_array($d['arten'] ?? null) ? array_values(array_intersect(array_keys(self::ARTEN), $d['arten'])) : array_keys(self::ARTEN);
-        return ['aktiv' => ($d['aktiv'] ?? false) === true, 'knopf' => ($d['knopf'] ?? true) === true, 'arten' => $arten];
+        $termin = is_string($d['termin'] ?? null) && self::terminGueltig($d['termin']) ? $d['termin'] : '';
+        return ['aktiv' => ($d['aktiv'] ?? false) === true, 'knopf' => ($d['knopf'] ?? true) === true, 'arten' => $arten, 'termin' => $termin];
     }
 
-    public static function speichern(\KienzleModul $k, bool $aktiv, bool $knopf, array $arten): void {
+    /** Link zur Terminbuchung: https, ohne Leerzeichen und Anführungszeichen (gleiche Regel wie praxisherz_anfrage_termin im Plugin). */
+    public static function terminGueltig(string $url): bool {
+        return strlen($url) <= self::TERMIN_MAX && preg_match('~^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?#][^\s"\'<>\\\\]*)?$~D', $url) === 1;
+    }
+
+    public static function speichern(\KienzleModul $k, bool $aktiv, bool $knopf, array $arten, string $termin = ''): void {
         $arten = array_values(array_intersect(array_keys(self::ARTEN), array_map('strval', $arten)));
-        if ($aktiv && !$arten) throw new \InvalidArgumentException('Bitte mindestens eine Art wählen (Rezept, Überweisung oder Sonstiges).');
+        $termin = trim($termin);
+        if ($termin !== '' && !self::terminGueltig($termin)) throw new \InvalidArgumentException('Der Link zur Terminbuchung muss mit https:// beginnen (ohne Leerzeichen).');
+        if ($aktiv && !$arten && $termin === '') throw new \InvalidArgumentException('Bitte mindestens eine Art wählen (Rezept, Überweisung oder Sonstiges) oder den Link zur Terminbuchung eintragen.');
         if ($aktiv) self::schluessel($k);
-        Speicher::setzen('anfrage', (string)json_encode(['aktiv' => $aktiv, 'knopf' => $knopf, 'arten' => $arten]));
+        Speicher::setzen('anfrage', (string)json_encode(['aktiv' => $aktiv, 'knopf' => $knopf, 'arten' => $arten, 'termin' => $termin]));
     }
 
     /** Für die Übertragung an WordPress: öffentlicher Schlüssel und Einstellungen, oder null (Formular aus). */
     public static function fuerHomepage(\KienzleModul $k): ?array {
         $e = self::einstellungen();
         if (!$e['aktiv']) return null;
-        return ['schluessel' => self::schluessel($k)['oeffentlich'], 'arten' => $e['arten'], 'knopf' => $e['knopf']];
+        return ['schluessel' => self::schluessel($k)['oeffentlich'], 'arten' => $e['arten'], 'knopf' => $e['knopf'], 'termin' => $e['termin']];
     }
 
     // ---- Schlüssel ---------------------------------------------------------------------------------------------------------
 
+    /** Ab dieser Plugin-Version kennt WordPress Hybridschlüssel (Fassung 2); ein älteres Plugin schaltete die Anfrage sonst ab. */
+    public const PLUGIN_HYBRID = '0.9.0';
+
     /**
-     * Schlüsselpaar P-256 (einmal erzeugt): öffentlicher Teil als SPKI (Base64) für den Browser, geheimer Teil nur verschlüsselt mit dem
-     * Modulschlüssel der Basis. @return array{oeffentlich:string, geheim:string} geheim = verschlüsselter PEM-Text
+     * Welches Verfahren der Schlüssel der Online-Anfrage haben soll: hybrid (X25519 + ML-KEM-768), wenn dieser Server ML-KEM kann und das
+     * Plugin es kennt (Version aus der letzten Übertragung). @return array{hybrid:bool, grund:string} grund = ''|mlkem|plugin
+     */
+    public static function verfahren(): array {
+        if (!Mlkem::verfuegbar()) return ['hybrid' => false, 'grund' => 'mlkem'];
+        $wp = json_decode(Speicher::wert('plugin_wp'), true);
+        $v = is_array($wp) && is_string($wp['version'] ?? null) ? $wp['version'] : '';
+        if ($v === '' || !version_compare($v, self::PLUGIN_HYBRID, '>=')) return ['hybrid' => false, 'grund' => 'plugin'];
+        return ['hybrid' => true, 'grund' => ''];
+    }
+
+    /** Ist der gespeicherte öffentliche Schlüssel hybrid („PHQ1“, 1220 Byte)? */
+    public static function istHybrid(string $oeffentlichB64): bool {
+        $roh = base64_decode($oeffentlichB64, true);
+        return $roh !== false && strlen($roh) === 1220 && str_starts_with($roh, 'PHQ1');
+    }
+
+    /**
+     * Schlüsselpaar der Online-Anfrage: öffentlicher Teil (Base64) für den Browser, geheimer Teil nur verschlüsselt mit dem Modulschlüssel
+     * der Basis. Hybrid „PHQ1“ + X25519 + ML-KEM-768 (geheim = JSON {x, m}), sonst P-256 (geheim = PEM). Ein P-256-Schlüssel wird ersetzt,
+     * sobald das Hybridverfahren geht; der alte geheime Teil bleibt als anfrage_geheim_alt für Anfragen, die schon in WordPress liegen.
+     * @return array{oeffentlich:string, geheim:string}
      */
     public static function schluessel(\KienzleModul $k): array {
         $pub = Speicher::wert('anfrage_oeffentlich');
         $geheim = Speicher::wert('anfrage_geheim');
-        if ($pub !== '' && $geheim !== '') return ['oeffentlich' => $pub, 'geheim' => $geheim];
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
-        if ($key === false || !openssl_pkey_export($key, $pem)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
-        $pubPem = (string)(openssl_pkey_get_details($key)['key'] ?? '');
-        $der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', $pubPem), true);
-        if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
-        $geheim = $k->verschluesseln($pem, 'anfrage');
+        $hybrid = self::verfahren()['hybrid'];
+        if ($pub !== '' && $geheim !== '' && (self::istHybrid($pub) || !$hybrid)) return ['oeffentlich' => $pub, 'geheim' => $geheim];
+        $paar = null;
+        if ($hybrid && ($m = Mlkem::erzeugen()) !== null) {
+            $x = random_bytes(32);
+            $paar = [base64_encode('PHQ1' . sodium_crypto_scalarmult_base($x) . $m['ek']), (string)json_encode(['x' => base64_encode($x), 'm' => base64_encode($m['seed'])])];
+        }
+        if ($paar === null) {
+            if ($pub !== '' && $geheim !== '') return ['oeffentlich' => $pub, 'geheim' => $geheim];
+            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+            if ($key === false || !openssl_pkey_export($key, $pem)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
+            $der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', (string)(openssl_pkey_get_details($key)['key'] ?? '')), true);
+            if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
+            $paar = [base64_encode($der), $pem];
+        }
+        if ($geheim !== '') Speicher::setzen('anfrage_geheim_alt', $geheim);
+        $geheim = $k->verschluesseln($paar[1], 'anfrage');
         Speicher::setzen('anfrage_geheim', $geheim);
-        Speicher::setzen('anfrage_oeffentlich', base64_encode($der));
-        return ['oeffentlich' => base64_encode($der), 'geheim' => $geheim];
+        Speicher::setzen('anfrage_oeffentlich', $paar[0]);
+        return ['oeffentlich' => $paar[0], 'geheim' => $geheim];
     }
 
     // ---- Entschlüsseln und prüfen ------------------------------------------------------------------------------------------
 
     /**
-     * Paket aus dem Browser entschlüsseln: {v:1, epk (65 Byte, unkomprimierter Punkt), iv (12 Byte), ct (Geheimtext mit 16 Byte GCM-Etikett)}.
-     * @param \OpenSSLAsymmetricKey $geheim geheimer P-256-Schlüssel
+     * Paket aus dem Browser entschlüsseln. Fassung 1: {v:1, epk (65 Byte P-256), iv, ct}, ECDH → HKDF-SHA-256 (Salz epk, Info INFO) → AES-256-GCM
+     * (Zusatzdaten INFO). Fassung 2: {v:2, epk (X25519, 32), kem (ML-KEM-768, 1088), iv, ct}, ML-KEM- ‖ X25519-Geheimnis → HKDF (Salz epk ‖ kem,
+     * Info INFO2) → AES-256-GCM (Zusatzdaten INFO2). $geheim: P-256-Schlüssel oder Text (PEM bzw. JSON {x, m}).
      */
-    public static function entschluesseln(array $paket, \OpenSSLAsymmetricKey $geheim): array {
+    public static function entschluesseln(array $paket, \OpenSSLAsymmetricKey|string $geheim): array {
         $epk = base64_decode((string)($paket['epk'] ?? ''), true);
         $iv = base64_decode((string)($paket['iv'] ?? ''), true);
         $ct = base64_decode((string)($paket['ct'] ?? ''), true);
-        if (($paket['v'] ?? null) !== 1 || $epk === false || strlen($epk) !== 65 || $epk[0] !== "\x04" || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || strlen($ct) > 20000) {
+        if ($epk === false || $iv === false || strlen($iv) !== 12 || $ct === false || strlen($ct) < 17 || strlen($ct) > 20000) throw new \InvalidArgumentException('Unbekanntes Format.');
+        if (is_string($geheim) && !str_starts_with($geheim, '{')) {
+            $geheim = openssl_pkey_get_private($geheim);
+            if ($geheim === false) throw new \RuntimeException('Schlüssel');
+        }
+        if (($paket['v'] ?? null) === 2) {
+            $kem = base64_decode((string)($paket['kem'] ?? ''), true);
+            $g = is_string($geheim) ? json_decode($geheim, true) : null;
+            $x = is_array($g) ? base64_decode((string)($g['x'] ?? ''), true) : false;
+            $m = is_array($g) ? base64_decode((string)($g['m'] ?? ''), true) : false;
+            if (strlen($epk) !== 32 || $kem === false || strlen($kem) !== 1088) throw new \InvalidArgumentException('Unbekanntes Format.');
+            if ($x === false || $m === false || strlen($x) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
+            try {
+                $xg = sodium_crypto_scalarmult($x, $epk);
+            } catch (\SodiumException) {
+                throw new \InvalidArgumentException('Schlüssel passt nicht.');
+            }
+            $schluessel = hash_hkdf('sha256', Mlkem::entkapseln($m, $kem) . $xg, 32, self::INFO2, $epk . $kem);
+            $zusatz = self::INFO2;
+        } elseif (($paket['v'] ?? null) === 1 && $geheim instanceof \OpenSSLAsymmetricKey && strlen($epk) === 65 && $epk[0] === "\x04") {
+            $peer = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode(hex2bin(self::SPKI_P256) . $epk), 64, "\n") . "-----END PUBLIC KEY-----\n");
+            $gemeinsam = $peer === false ? false : openssl_pkey_derive($peer, $geheim, 32);
+            if ($gemeinsam === false || strlen($gemeinsam) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
+            $schluessel = hash_hkdf('sha256', $gemeinsam, 32, self::INFO, $epk);
+            $zusatz = self::INFO;
+        } else {
             throw new \InvalidArgumentException('Unbekanntes Format.');
         }
-        $peer = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode(hex2bin(self::SPKI_P256) . $epk), 64, "\n") . "-----END PUBLIC KEY-----\n");
-        $gemeinsam = $peer === false ? false : openssl_pkey_derive($peer, $geheim, 32);
-        if ($gemeinsam === false || strlen($gemeinsam) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
-        $schluessel = hash_hkdf('sha256', $gemeinsam, 32, self::INFO, $epk);
-        $klar = openssl_decrypt(substr($ct, 0, -16), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, substr($ct, -16), self::INFO);
+        $klar = openssl_decrypt(substr($ct, 0, -16), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, substr($ct, -16), $zusatz);
         $d = $klar === false ? null : json_decode($klar, true);
         if (!is_array($d)) throw new \InvalidArgumentException('Inhalt beschädigt oder verändert.');
         return $d;
@@ -98,48 +167,90 @@ final class Anfragen {
     }
 
     /**
-     * Inhalt prüfen und ins Format der Anliegen bringen (wirft bei Unsinn; solche Anfragen werden verworfen). Verlangt Einwilligung,
-     * gültige Namen, ein Geburtsdatum in der Vergangenheit, eine Telefonnummer und höchstens zwei Links (Spam).
+     * Inhalt prüfen und ins Format der Anliegen bringen. Verworfen (Ausnahme) wird nur, was sicher kein echtes Anliegen ist: unbekannte Art,
+     * fehlende Einwilligung, kaputte Zeichen oder mehr als zwei Links (Spam). Fehlerhafte Angaben (Name, Geburtsdatum, Telefon, Medikamente …)
+     * kommen trotzdem im Telefon an, mit dem Feld „pruefen“ (was nicht stimmt); die Eingabe bleibt so, wie sie geschickt wurde (gekürzt).
+     * Ab Plugin 0.8.0 kann eine Anfrage mehrere Anliegen tragen ({anliegen: [{art, …}, …]}, dazu mehrere Überweisungen). Die Anfrage bleibt
+     * im Telefon eine Karte: bei einem Anliegen wie bisher, bei mehreren als „Mehrere Anliegen“ mit einer Liste zum Abhaken (anliegen_liste).
      */
     public static function pruefen(array $d, int $zeit): array {
-        $art = (string)($d['art'] ?? '');
-        if (!isset(self::ARTEN[$art])) throw new \InvalidArgumentException('Art');
         if (($d['einwilligung'] ?? false) !== true) throw new \InvalidArgumentException('Einwilligung');
+        // Frühere Form (bis Plugin 0.7.x): genau eine Art oben im Paket.
+        $roh = is_array($d['anliegen'] ?? null) ? array_values($d['anliegen']) : (isset($d['art']) ? [$d] : []);
+        $roh = array_values(array_filter($roh, static fn($a) => is_array($a) && isset(self::ARTEN[(string)($a['art'] ?? '')])));
+        if (!$roh) throw new \InvalidArgumentException('Art');
+        $maengel = [];
+        // Text holen; zu lang oder leer (Pflicht) ist ein Mangel, kein Grund zum Verwerfen.
+        $feld = static function (mixed $w, int $max, string $name, bool $pflicht = false, bool $zeilen = false) use (&$maengel): string {
+            $t = self::text($w, 100000, false, $zeilen);
+            if (mb_strlen($t) > $max) { $maengel[] = $name . ' zu lang (gekürzt)'; $t = mb_substr($t, 0, $max); }
+            if ($pflicht && $t === '') $maengel[] = $name . ' fehlt';
+            return $t;
+        };
         $name = '/^[\p{L}][\p{L}\p{M} .\'-]{0,59}$/uD';
-        $vorname = self::text($d['vorname'] ?? '', 60, true);
-        $nachname = self::text($d['nachname'] ?? '', 60, true);
-        if (!preg_match($name, $vorname) || !preg_match($name, $nachname)) throw new \InvalidArgumentException('Name');
-        $geb = \DateTimeImmutable::createFromFormat('!Y-m-d', (string)($d['geburtsdatum'] ?? ''), new \DateTimeZone('Europe/Berlin'));
-        if (!$geb || $geb->format('Y-m-d') !== ($d['geburtsdatum'] ?? '') || (int)$geb->format('Y') < 1900 || $geb->getTimestamp() > $zeit) throw new \InvalidArgumentException('Geburtsdatum');
-        $telefon = self::text($d['telefon'] ?? '', 30, true);
-        if (!preg_match('/^\+?[0-9 ()\/-]{6,30}$/D', $telefon) || strlen((string)preg_replace('/\D/', '', $telefon)) < 6) throw new \InvalidArgumentException('Telefon');
-        $p = ['quelle' => 'homepage', 'vorname' => $vorname, 'nachname' => $nachname, 'geburtsdatum' => $geb->format('d.m.Y'), 'telefon' => $telefon];
-        if ($art === 'rezept') {
-            $zeilen = [];
-            foreach (array_slice(is_array($d['medikamente'] ?? null) ? $d['medikamente'] : [], 0, 11) as $m) {
-                if (!is_array($m)) continue;
-                $mn = self::text($m['name'] ?? '', 80);
-                if ($mn === '') continue;
-                $zusatz = trim(self::text($m['staerke'] ?? '', 30) . ' ' . self::text($m['menge'] ?? '', 30));
-                $zeilen[] = $mn . ($zusatz !== '' ? ' – ' . $zusatz : '');
-            }
-            if (!$zeilen || count($zeilen) > 10) throw new \InvalidArgumentException('Medikamente');
-            $p['medikamente'] = implode("\n", $zeilen);
-            $abgabe = (string)($d['abgabe'] ?? '');
-            if (!in_array($abgabe, ['karte', 'abholen'], true)) throw new \InvalidArgumentException('Abgabe');
-            $p['abgabe'] = self::ABGABE[$abgabe];
-        } elseif ($art === 'ueberweisung') {
-            $p['fachrichtung'] = self::text($d['fachrichtung'] ?? '', 80, true);
-            $p['grund'] = self::text($d['grund'] ?? '', 500, false, true);
-            $abgabe = (string)($d['abgabe'] ?? '');
-            if (!in_array($abgabe, ['abholen', 'post'], true)) throw new \InvalidArgumentException('Abgabe');
-            $p['abgabe'] = self::ABGABE[$abgabe];
+        $vorname = $feld($d['vorname'] ?? '', 60, 'Vorname', true);
+        $nachname = $feld($d['nachname'] ?? '', 60, 'Nachname', true);
+        if ($vorname !== '' && !preg_match($name, $vorname)) $maengel[] = 'Vorname enthält ungewöhnliche Zeichen';
+        if ($nachname !== '' && !preg_match($name, $nachname)) $maengel[] = 'Nachname enthält ungewöhnliche Zeichen';
+        $gebRoh = is_string($d['geburtsdatum'] ?? null) ? mb_substr(trim($d['geburtsdatum']), 0, 20) : '';
+        $geb = \DateTimeImmutable::createFromFormat('!Y-m-d', $gebRoh, new \DateTimeZone('Europe/Berlin'));
+        if ($geb && $geb->format('Y-m-d') === $gebRoh && (int)$geb->format('Y') >= 1900 && $geb->getTimestamp() <= $zeit) {
+            $gebText = $geb->format('d.m.Y');
         } else {
-            $p['anliegen'] = self::text($d['nachricht'] ?? '', 1500, true, true);
+            $gebText = (string)preg_replace('/[^0-9.\/ -]/', '', $gebRoh);
+            $maengel[] = $gebRoh === '' ? 'Geburtsdatum fehlt' : 'Geburtsdatum ungültig';
         }
-        if (preg_match_all('#https?://|www\.#i', implode(' ', $p)) > 2) throw new \InvalidArgumentException('Links');
+        $telefon = $feld($d['telefon'] ?? '', 30, 'Telefonnummer', true);
+        if ($telefon !== '' && (!preg_match('/^\+?[0-9 ()\/-]{6,30}$/D', $telefon) || strlen((string)preg_replace('/\D/', '', $telefon)) < 6)) $maengel[] = 'Telefonnummer ungültig';
+        $p = ['quelle' => 'homepage', 'vorname' => $vorname, 'nachname' => $nachname, 'geburtsdatum' => $gebText, 'telefon' => $telefon];
+
+        // Anliegen einzeln prüfen: höchstens ein Rezept und ein sonstiges Anliegen, höchstens MAX_UEBERWEISUNGEN Überweisungen.
+        $teile = [];
+        $zahl = ['rezept' => 0, 'ueberweisung' => 0, 'sonstiges' => 0];
+        $grenze = ['rezept' => 1, 'ueberweisung' => self::MAX_UEBERWEISUNGEN, 'sonstiges' => 1];
+        foreach (array_slice($roh, 0, self::MAX_TEILE + 4) as $a) {
+            $art = (string)$a['art'];
+            if (++$zahl[$art] > $grenze[$art] || count($teile) >= self::MAX_TEILE) { $maengel[] = 'zu viele Anliegen (gekürzt)'; continue; }
+            $t = ['typ' => self::TYP[$art]];
+            if ($art === 'rezept') {
+                $zeilen = [];
+                foreach (array_slice(is_array($a['medikamente'] ?? null) ? $a['medikamente'] : [], 0, 11) as $m) {
+                    if (!is_array($m)) continue;
+                    $mn = $feld($m['name'] ?? '', 80, 'Medikament');
+                    if ($mn === '') continue;
+                    $zusatz = trim($feld($m['staerke'] ?? '', 30, 'Stärke') . ' ' . $feld($m['menge'] ?? '', 30, 'Menge'));
+                    $zeilen[] = $mn . ($zusatz !== '' ? ' – ' . $zusatz : '');
+                }
+                if (!$zeilen) $maengel[] = 'kein Medikament angegeben';
+                if (count($zeilen) > 10) { $maengel[] = 'mehr als 10 Medikamente (gekürzt)'; $zeilen = array_slice($zeilen, 0, 10); }
+                $t['medikamente'] = implode("\n", $zeilen);
+                $abgabe = (string)($a['abgabe'] ?? '');
+                if (!in_array($abgabe, ['karte', 'abholen'], true)) $maengel[] = 'Abgabe nicht gewählt';
+                else $t['abgabe'] = self::ABGABE[$abgabe];
+            } elseif ($art === 'ueberweisung') {
+                $t['fachrichtung'] = $feld($a['fachrichtung'] ?? '', 80, 'Fachrichtung', true);
+                $t['grund'] = $feld($a['grund'] ?? '', 500, 'Grund', false, true);
+                $abgabe = (string)($a['abgabe'] ?? '');
+                if (!in_array($abgabe, ['abholen', 'post'], true)) $maengel[] = 'Abgabe nicht gewählt';
+                else $t['abgabe'] = self::ABGABE[$abgabe];
+            } else {
+                $t['anliegen'] = $feld($a['nachricht'] ?? '', 1500, 'Anliegen', true, true);
+            }
+            $teile[] = $t;
+        }
+        $alles = (string)json_encode([$p, $teile], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (preg_match_all('#https?://|www\.#i', $alles) > 2) throw new \InvalidArgumentException('Links');
+        if (count($teile) === 1) {
+            $typ = $teile[0]['typ'];
+            unset($teile[0]['typ']);
+            $p += $teile[0];
+        } else {
+            $typ = 'mehrere_anliegen';
+            $p['anliegen_liste'] = $teile;
+        }
+        if ($maengel) $p['pruefen'] = 'Bitte prüfen: ' . implode(', ', array_unique($maengel)) . '.';
         $p['_kienzlefon'] = ['erstellt_am' => date('c', $zeit)];
-        return ['typ' => self::TYP[$art], 'received_at' => date('c', $zeit), 'payload' => $p];
+        return ['typ' => $typ, 'received_at' => date('c', $zeit), 'payload' => $p];
     }
 
     // ---- Übergabe an das Modul Telefon ---------------------------------------------------------------------------------------
@@ -200,8 +311,9 @@ final class Anfragen {
         $telefon = self::telefonSchluessel();
         if ($telefon === null) return self::festhalten(false, 'Das Modul Telefon fehlt oder ist noch nicht verbunden; die Anfragen bleiben verschlüsselt auf der Homepage.');
         try {
-            $geheim = openssl_pkey_get_private($k->entschluesseln(Speicher::wert('anfrage_geheim'), 'anfrage'));
-            if ($geheim === false) throw new \RuntimeException();
+            $geheim = $k->entschluesseln(Speicher::wert('anfrage_geheim'), 'anfrage');
+            // Nach dem Wechsel auf das Hybridverfahren: Anfragen, die noch mit dem alten Schlüssel (P-256) verschlüsselt wurden.
+            $alt = Speicher::wert('anfrage_geheim_alt') !== '' ? $k->entschluesseln(Speicher::wert('anfrage_geheim_alt'), 'anfrage') : '';
         } catch (\Throwable) {
             return self::festhalten(false, 'Der Schlüssel der Online-Anfrage ist nicht lesbar.');
         }
@@ -220,11 +332,12 @@ final class Anfragen {
                 if ($wpId === null) continue;
                 $zeit = max(0, min(time(), (int)($a['zeit'] ?? time())));
                 try {
-                    $vorgang = self::pruefen(self::entschluesseln(is_array($a['paket'] ?? null) ? $a['paket'] : [], $geheim), $zeit);
+                    $vorgang = self::pruefen(self::entschluesseln($p = is_array($a['paket'] ?? null) ? $a['paket'] : [], ($p['v'] ?? null) === 1 && $alt !== '' && str_starts_with($geheim, '{') ? $alt : $geheim), $zeit);
                     self::anTelefon($vorgang, self::kennung($wpId, $zeit), $telefon);
                     $neu++;
-                } catch (\InvalidArgumentException) {
-                    $verworfen++;        // unlesbar oder unsinnig (Spam): löschen
+                } catch (\InvalidArgumentException $x) {
+                    $verworfen++;        // unlesbar oder sicher kein Anliegen (Spam): löschen, Grund merken (ohne Inhalt)
+                    self::verworfenMerken($x->getMessage(), $zeit);
                 } catch (\Throwable) {
                     continue;            // Austauschordner gerade nicht beschreibbar: liegen lassen, später erneut
                 }
@@ -233,6 +346,22 @@ final class Anfragen {
             }
         }
         return self::festhalten(true, '', $neu, $verworfen);
+    }
+
+    /** Gründe fürs Verwerfen in Alltagssprache (die Ausnahmen tragen nur Kurzwörter, nie Inhalte). */
+    public const VERWORFEN = ['Links' => 'mehr als zwei Links (Spam)', 'Einwilligung' => 'ohne Einwilligung', 'Art' => 'unbekannte Art', 'Zeichenkodierung' => 'unlesbare Zeichen'];
+
+    /** Verworfene Anfrage festhalten: nur Zeit und Grund, höchstens 50 Einträge, 30 Tage. */
+    private static function verworfenMerken(string $grund, int $zeit): void {
+        $l = self::verworfen();
+        $l[] = ['zeit' => $zeit, 'grund' => self::VERWORFEN[$grund] ?? 'nicht lesbar oder beschädigt'];
+        Speicher::setzen('anfrage_verworfen', (string)json_encode(array_slice($l, -50), JSON_UNESCAPED_UNICODE));
+    }
+
+    /** @return list<array{zeit:int,grund:string}> verworfene Anfragen der letzten 30 Tage */
+    public static function verworfen(): array {
+        $l = json_decode(Speicher::wert('anfrage_verworfen'), true);
+        return array_values(array_filter(is_array($l) ? $l : [], static fn($x) => is_array($x) && (int)($x['zeit'] ?? 0) > time() - 30 * 86400 && is_string($x['grund'] ?? null)));
     }
 
     /** Was ansteht, für Seitenleiste und Startseite: nur wenn das Abholen scheitert. */

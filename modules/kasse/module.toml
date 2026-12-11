@@ -1,19 +1,19 @@
 # Kasse: Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang, GOÄ-Leistungen, Barzahlung, Belege,
-# Rechnung per Post (Letterxpress), Ablage für die Steuerberatung. Auf Grundlage von kienzle-sumup (Branch
-# rechnungseingang, 1.4.1-rechnung.57) von Dr. Thomas Kienzle, für Praxisherz 2.0 umgebaut.
+# Rechnung per Post (Letterxpress), Ablage für die Steuerberatung. Hervorgegangen aus kienzle-sumup
+# (Branch rechnungseingang).
 
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.81"
-core_api = "2"
+version = "2.3.4-beta.112"
+core_api = "3"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
 [system]
-packages = ["php-fpm", "php-cli", "php-curl", "php-sqlite3", "php-mbstring", "php-gd", "librsvg2-bin", "qpdf", "fonts-dejavu-core", "poppler-utils", "tesseract-ocr", "tesseract-ocr-deu", "ghostscript", "cups-client"]
+packages = ["php-fpm", "php-cli", "php-curl", "php-sqlite3", "php-mbstring", "php-gd", "php-zip", "librsvg2-bin", "qpdf", "fonts-dejavu-core", "poppler-utils", "tesseract-ocr", "tesseract-ocr-deu", "ghostscript", "cups-client"]
 user = "ks-kasse"
 data = "/var/lib/kienzle/kasse"
-services = ["kienzle-kasse-signatur.service", "kienzle-kasse-signatur.path"]
+services = ["kienzle-kasse-signatur.service", "kienzle-kasse-signatur.path", "kienzle-kasse-buchhaltung.service", "kienzle-kasse-buchhaltung.timer", "kienzle-kasse-zahlungen.service", "kienzle-kasse-zahlungen.timer"]
 
 [web]
 path = "/kasse"
@@ -46,7 +46,7 @@ mfa = true
 
 [[rights]]
 id = "letter"
-label = "Kasse: Rechnungen per Post (Letterxpress) senden"
+label = "Kasse: Rechnungen per Post oder E-Mail versenden (auch Sammelversand)"
 
 [[rights]]
 id = "catalog"
@@ -89,13 +89,27 @@ share = ["ipp"]
 module = "signatur"
 purpose = "Unterschriebene PDFs aus Signatur in die T2med-Akte schreiben (mit dem T2med-Zugang der Kasse)"
 
+[[exchange]]
+module = "fragebogen"
+purpose = "Versandwahl des Patienten aus dem Fragebogen (Brief oder E-Mail) als Voreinstellung für den Rechnungsversand übernehmen"
+
 [[connections]]
 id = "t2med"
 purpose = "Patient lesen und Zahlung in die Akte schreiben (FHIR)"
 
 [[connections]]
+id = "t2med_geraet"
+purpose = "Zahlung zu gedruckten Rechnungen ohne Aufruf aus der Akte eintragen (Einstellung, nach Freigabe durch T2med)"
+required = false
+
+[[connections]]
 id = "mail"
 purpose = "Zahlungsbelege per E-Mail an Patienten senden"
+required = false
+
+[[connections]]
+id = "nachrichten"
+purpose = "Passwort der verschlüsselten Rechnung per SMS an den Patienten senden"
 required = false
 
 [[connections]]

@@ -1,5 +1,94 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.75
+
+- **Ablage nach mehr als 4 Stunden** (Wunsch des Nutzers): Einstellungen → „Ablage nach mehr als 4 Stunden“ (nur Admin, Vorgabe aus, nur nach
+  Freigabe durch T2med). Ist der Aufruf aus der Akte abgelaufen, holt die Ablage im Hintergrund einen neuen Kontext über die Anmeldung der
+  Basis (T2med-ID des Patienten, Geburtsdatum muss passen). Vorgänge aus der Kasse und ohne T2med-Aufruf bleiben wie bisher. Braucht Basis
+  0.22.0-beta.215 für diese Einstellung. Verbindung `t2med_geraet` (freiwillig). Nicht mit echtem T2med, nicht auf der VM.
+
+## 0.1.0-beta.74
+
+- **T2med-Zugriff über die Basis:** Für die Praxis ändert sich nichts Sichtbares; Anfragen, Prüfung des Zertifikats und Fehlermeldungen kommen jetzt aus der Basis (`\KienzleFhir`). Braucht Basis 0.22.0-beta.211 oder neuer (`core_api = "4"`); eine ältere Basis lehnt das Modul ab, also zuerst die Basis aktualisieren. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
+## 0.1.0-beta.73
+
+- **„Zur Kasse“ ist sicherer:** Der T2med-Zugang liegt bei der Übergabe nicht mehr lesbar auf dem Server, sondern verschlüsselt; der Schlüssel steht
+  nur in der einmaligen Adresse im Browser. Nicht eingelöste Übergaben verschwinden nach zwei Minuten von selbst.
+  **Bitte die Kasse zusammen mit der Signatur aktualisieren** (Kasse ab 2.3.4-beta.103), sonst meldet „Zur Kasse“ „Übergabe abgelaufen“.
+- Nicht mit T2med, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.72
+
+- **Sicherheit: Der Patient eines Vorgangs gehört fest zum Aufruf aus T2med.** Bisher kamen Name und Patienten-Kennung aus dem Formular;
+  ein Dokument oder eine geänderte Telefonnummer hätte so in der Akte eines anderen Patienten landen können. Jetzt merkt sich das Modul
+  beim Aufruf aus T2med den Patienten (Kennung, Name, Geburtsdatum) und nimmt die Kennung nur noch von dort; passen Name oder
+  Geburtsdatum nicht dazu, wird der Vorgang abgelehnt. Ist der Aufruf älter als vier Stunden, muss der Patient neu aus T2med
+  aufgerufen werden (oder „Anderen Patienten wählen“). Nur mit Tests geprüft; nicht mit T2med.
+
+## 0.1.0-beta.71
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüwege an die heutige Seitenleiste angepasst (Einrichtung → Module, Einrichtung → T2med, Einrichtung → Verbindungen). Keine Änderung am Programm.
+
+## 0.1.0-beta.70
+
+- **Rechnungsversand: Passwortweg wählen** (Wunsch des Nutzers, wie im Fragebogen): Die Einzelauswahl „Rechnungsversand“ kennt zusätzlich
+  „per E-Mail, Passwort per SMS“ und „per E-Mail, Passwort ist das Geburtsdatum“. Im Editor lässt sich eine Möglichkeit **vorbelegen**
+  („Vorbelegt“); am Pad ist sie dann schon angekreuzt und kann geändert werden. Die Kasse verschickt dem Patienten so, wie er es gewählt hat.
+- Der Patient bestätigt die Wahl mit seiner Unterschrift unter dem Dokument (Wahl und Unterschrift stehen im selben PDF). Schreiben Sie in den
+  Text der Frage, dass er den Versand so wünscht. Vorhandene Vorlagen ändern sich nicht von selbst: Frage im Editor anpassen.
+- Keine Entwürfe gezeigt. Wortlaut nicht rechtlich geprüft; nicht am Pad und nicht auf der VM geprüft.
+
+## 0.1.0-beta.69
+
+- **Rechnungsversand am Pad wählen** (Wunsch des Nutzers, wie im Modul Fragebogen): Im Editor bekommt eine Einzelauswahl den Haken
+  „Rechnungsversand“; je Möglichkeit legen Sie fest, was sie bedeutet (Brief, Brief mit Duplikat, E-Mail). Nach der Unterschrift geht die Wahl an
+  die Kasse und ist dort die Voreinstellung für diesen Patienten. E-Mail-Adresse und Handynummer kommen aus dem Baustein „Patientendaten“ (am Pad
+  bestätigt oder geändert), sonst aus dem Vorgang. Nötig sind Name und Geburtsdatum des Patienten (Start aus T2med oder aus der Kasse). In der
+  Vorgangsliste steht „Rechnungsversand laut Patient: …“.
+- Nur mit Tests geprüft; nicht am Pad, nicht auf der VM. Es wurden keine Entwürfe gezeigt (Aufbau wie im Fragebogen).
+
+## 0.1.0-beta.68
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Vorgangsliste, QR-Code vom Pad nehmen, Einstellungen); Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 0.1.0-beta.67
+
+- **Erklärungen hinter dem „?“:** Lange graue Erklärtexte unter Überschriften der Einstellungen erscheinen jetzt erst nach einem Klick auf das runde „?“ neben der Überschrift.
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.66
+
+- Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.65
+
+- Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.64
+
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.63
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Vorgänge mit Patient aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“.
+- **Rückfragen an Ort und Stelle** statt Browser-Fenster (z. B. vor dem Löschen oder erneuten Senden): Frage mit ✓ und ✕ direkt am Knopf; Fehlermeldungen erscheinen auf der Seite.
+- **Einstellungen im neuen einheitlichen Aufbau** (Bereiche links mit Zustandspunkt, Inhalt rechts).
+
+## 0.1.0-beta.62
+
+- **QR-Code vom Pad nehmen:** `padqr.py` beendet die Anzeige, sobald der Fragebogen `pad-qr/<kennung>.weg` ablegt (`weg_marke`, Ergebnis „weggenommen“); der Pad-Dienst räumt
+  übrig gebliebene Marken nach 10 Minuten weg. Mit Tests geprüft; nicht am echten Pad.
+
+## 0.1.0-beta.61
+
+- **QR-Code des Fragebogens am Pad** (Wunsch des Nutzers): neuer Austauschordner mit dem Modul Fragebogen (`[[exchange]] module = "fragebogen"`,
+  `/var/spool/kienzle/austausch/fragebogen_signatur`, im Pad-Dienst als `KIENZLE_AUSTAUSCH_FRAGEBOGEN` und in `ReadWritePaths`). Der Pad-Dienst meldet die Namen der
+  eingerichteten Pads in `pads.json` (`paddienst.pads_melden`) und zeigt Aufträge `pad-qr/<kennung>.json` auf dem ersten freien Pad (`qr_einsammeln` → `lib/padqr.py`,
+  Seite `padseiten.qrseite` mit Knopf „Fertig“). Die Anzeige endet mit „Fertig“, nach 3 Minuten oder sobald ein Vorgang der Signatur für dieses Pad wartet. Aufträge,
+  die 5 Minuten kein freies Pad finden, verfallen. Nur das erwartete Format wird angenommen (quadratische 0/1-Matrix, kurze Texte).
+- Mit Tests geprüft (Ersatzgerät); nicht an einem echten Pad.
+
 ## 0.1.0-beta.60
 
 - **Aus der Kasse direkt ans Pad** (Wunsch des Nutzers): Ist für eine der übergebenen IGeL-Leistungen eine Vorlage hinterlegt (GOÄ-Ziffer oder Name unter „IGeL-Leistungen“ der Vorlage), legt Signatur den Vorgang sofort an und schickt ihn ans Pad – ohne Klick auf „Vorgang anlegen und ans Pad senden“. Passen mehrere Vorlagen, erscheint oben der Kasten „Für diese Leistungen sind mehrere Vorlagen hinterlegt“ mit je einem Knopf; ein Klick schickt die gewählte ans Pad. Ohne hinterlegte Vorlage bleibt es wie bisher beim vorgewählten IGeL-Vertrag zum Bestätigen.

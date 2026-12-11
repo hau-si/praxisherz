@@ -1,0 +1,74 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Uhrentest (Shulman)",
+            "kurz": "Uhr zeichnen, Bewertung 1 bis 6",
+            "hinweis": "Aufgabe: Ziffernblatt mit allen Zahlen zeichnen und die Zeiger auf „10 nach 11“ stellen.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Shulman KI et al., Int J Geriatr Psychiatry 1993;8:487–496",
+            "verfasser": "",
+            "kategorien": [
+                "Geriatrie"
+            ],
+            "felder": [
+                {
+                    "id": "uhr",
+                    "typ": "auswahl",
+                    "frage": "Zeichnung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "1 – perfekt",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "2 – leichte räumliche Fehler (z. B. Abstände ungleich)",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "3 – Uhrzeit falsch bei erhaltener räumlicher Darstellung",
+                            "punkte": 3
+                        },
+                        {
+                            "text": "4 – mittelgradige räumliche Desorganisation",
+                            "punkte": 4
+                        },
+                        {
+                            "text": "5 – schwere räumliche Desorganisation",
+                            "punkte": 5
+                        },
+                        {
+                            "text": "6 – keine Darstellung einer Uhr",
+                            "punkte": 6
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "Uhrentest",
+                    "formel": "uhr",
+                    "einheit": "",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 1,
+                            "text": "unauffällig",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 3,
+                            "text": "auffällig – weitere Demenzabklärung",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: Score {{ergebnis}} – {{stufe}}"
+        }
+    ]
+}

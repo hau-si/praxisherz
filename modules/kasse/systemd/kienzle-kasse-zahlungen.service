@@ -1,0 +1,32 @@
+# Praxisherz, Modul kasse: Kartenzahlungen ohne Ergebnis mit SumUp abgleichen (auch nach geschlossenem Fenster oder abgelaufenem Besuch),
+# damit bezahlte Zahlungen erfasst werden und das Terminal nicht belegt bleibt. Ohne laufende Zahlung endet der Lauf sofort.
+# Ausgelöst von kienzle-kasse-zahlungen.timer.
+[Unit]
+Description=Praxisherz Modul kasse (Abgleich laufender Kartenzahlungen)
+
+[Service]
+Type=oneshot
+User=ks-kasse
+Environment=KIENZLE_DATEN=/var/lib/kienzle/kasse
+ExecStart=/usr/bin/php /opt/kienzle/kasse/current/bin/kienzle-kasse zahlungen
+TimeoutStartSec=5min
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/kienzle/kasse

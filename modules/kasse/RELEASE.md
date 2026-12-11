@@ -1,5 +1,264 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.112
+
+- Startseite, Sammelversand (Frage des Nutzers): Die Marke des vorgesehenen Versandwegs heißt jetzt „geplant: Post“ bzw. „geplant: E-Mail“, grau mit
+  gestricheltem Rand, und erklärt beim Darüberfahren, dass noch nichts verschickt ist und ob der Weg beim Patienten gespeichert ist oder aus der Einstellung
+  „Sammelversand: Patienten ohne gespeicherten Versandweg“ kommt. Vorher sah „Post“ aus wie „verschickt“. Nur die Anzeige geändert; nicht auf der VM geprüft.
+
+## 2.3.4-beta.111
+
+- **Neue Rechnung erscheint sofort (Wunsch des Nutzers):** Statt alle 10 s (Kassenansicht) bzw. 15 s (Liste der Startseite) erscheint eine gerade gedruckte
+  Rechnung nach etwa 1–2 s. Der Eingang setzt nach jeder neuen Rechnung eine Klingel (`App::eingangMelden`, Datei `eingang.stand` im Datenordner);
+  offene Seiten fragen sie alle 2 s über `GET /kasse/eingang-stand` ab (ohne Datenbank, ohne Patientendaten, Recht „kassieren“, Kopf
+  `X-Praxisherz-Hintergrund`) und laden die Rechnungen nur bei einer Änderung neu. Die bisherige Abfrage bleibt als Rückfall (Kassenansicht jetzt alle 30 s).
+  Kein dauerhaftes Push: das hielte je offenem Fenster einen PHP-Prozess der Kasse belegt. In der Vorschau (Chromium) nach etwa 1 s geprüft.
+- **Zahl in der Seitenleiste nur für offene Rechnungen (Wunsch des Nutzers):** Hinweise zu Kartenzahlungen und zur Buchhaltung stehen weiter in
+  „Mein Überblick“, zählen aber nicht mehr in die Zahl am Menüeintrag (zahl 0).
+- Nicht auf der VM geprüft.
+
+## 2.3.4-beta.110
+
+- **Schneller (Wunsch des Nutzers: Seitenaufbau langsam, Erkennung früher schneller):**
+  - Startseite: Die Liste der offenen Rechnungen las bei jedem Aufruf und jeder Aktualisierung (alle 15 s) den ganzen Inhalt jeder gespeicherten PDF
+    (`substr()` lädt in SQLite den ganzen Inhalt); jetzt nur noch „vorhanden“. Offene Vorgänge aus T2med werden einmal je Abfrage gelesen statt je Patient,
+    der Versandweg je Rechnung nur noch einmal ermittelt, und die Basis wird je Liste nur einmal gefragt, ob SMS eingerichtet ist.
+  - Datenbank 33: Index auf der Eingangszeit der Rechnungen und auf der Zuordnung Zahlung → Rechnung (Startseite und Aufräumen beim Rechnungseingang).
+  - Texterkennung: Die (höchstens vier) Seiten einer Bild-Rechnung werden gleichzeitig gerendert und erkannt, die Prozessorkerne auf die Seiten verteilt
+    (`Command::runParallel`, `OMP_THREAD_LIMIT`). In der Testumgebung (4 Kerne) 3 Seiten 2,9 s → 1,2 s; eine Seite unverändert etwa 1 s.
+  - Nicht auf der VM gemessen.
+
+## 2.3.4-beta.109
+
+- **Neue Gruppe „Versandt“ (Wunsch des Nutzers):** Rechnungen, die per Post oder E-Mail verschickt (auch im Testmodus), in der Praxis gedruckt oder als überwiesen gemerkt wurden – auch die offene Überweisung aus der Kasse –, stehen nicht mehr unter „Offen“, sondern unter „Versandt“ (neuer Reiter). Die Abzeichen „E-Mail/Post nicht möglich“ und das Kästchen für den Sammelversand entfallen dort. Die Zahl im Menü zählt sie nicht mehr als offen.
+- **Doppelversand nur nach Rückfrage:** Eine schon per Post oder E-Mail gesendete Rechnung lässt sich weiter senden, aber nur nach der Rückfrage „wurde schon … gesendet – wirklich noch einmal?“ (Feld `nochmal`); ohne sie lehnt der Server ab, auch bei E-Mail (bisher nur Post). Der Sammelversand überspringt Versandtes weiter.
+- **E-Mail und Handynummer aus T2med:** Kommt der Patient aus T2med, trägt das Feld „Wie soll die Rechnung verschickt werden?“ am Patientennamen Adresse und Handynummer aus der Akte schon ein (nur wenn nichts gespeichert ist).
+- **Fehlerbehebung Fragebogen-Wahl:** Die Wahl des Patienten wird auch zugeordnet, wenn auf einer Seite ein zweiter Vorname steht (Prüfwert aus erstem und letztem Namensteil, zusätzlich zum vollen). Die Austauschdatei wird erst gelöscht, wenn das Speichern gelang.
+  Test `tests/versand.php`. Nur in der Vorschau geprüft, nicht auf der VM.
+
+## 2.3.4-beta.108
+
+- **Passwortweg von Hand wählen:** Im Feld am Patientennamen gibt es bei „Per E-Mail“ jetzt auch die Wahl des Passworts (nach Einstellung der Kasse, per SMS, Geburtsdatum TTMMJJJJ); die Wahl des Patienten aus dem Fragebogen ist vorbelegt.
+- **Fehlerbehebung:** Eine Versandwahl „E-Mail“ aus Fragebogen oder Pad ohne Adresse wurde verworfen (Datei gelöscht, „?“ blieb). Jetzt bleibt der Wunsch gemerkt, die Adresse trägt die Praxis nach.
+  Test `tests/versand.php`. Nur in der Vorschau geprüft, nicht auf der VM.
+
+## 2.3.4-beta.107
+
+- **Versandweg an der Patientenkarte festlegen** (Wunsch des Nutzers): Ein Klick auf das Abzeichen „? Versand“ (bzw. „E-Mail“/„Post“) am Patientennamen oben öffnet ein Feld:
+  Per Post, mit Duplikat, per E-Mail (Adresse, Handynummer) oder „kein fester Weg“. „Merken“ speichert den Weg für den Patienten, die Rechnungsansicht darunter
+  wird sofort neu geladen. Gilt für Patienten aus T2med und aus dem Rechnungseingang.
+- **Fehlerbehebung:** Die Versandwahl aus Fragebogen und Unterschriftenpad wurde nur beim Öffnen des Rechnungseingangs übernommen. Wurde der Patient
+  direkt aus T2med geöffnet, blieb „?“ stehen, obwohl er der E-Mail zugestimmt hatte. Jetzt übernimmt auch das Laden der Rechnungen eines Patienten die Wahl.
+  Test `tests/versand.php`. Nur in der Vorschau geprüft, nicht auf der VM.
+
+## 2.3.4-beta.106
+
+- **Gedruckte Rechnung kassiert: Zahlung trotzdem in die Akte** (Wunsch des Nutzers): Einstellungen → T2med-Rechnungen übernehmen → „Zahlung zu
+  gedruckten Rechnungen auch ohne Aufruf aus der Akte in T2med eintragen“ (Vorgabe aus, nur nach Freigabe durch T2med, nur im Live-Betrieb).
+  Mit Anmeldung der Basis (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte) schreibt „Abschließen und in T2med eintragen“ den Zahlungseintrag:
+  Kam der Patient früher schon aus T2med (gleicher Name und Geburtsdatum, genau eine T2med-ID), wird er über diese ID gelesen, sonst nach Name
+  und Geburtsdatum gesucht; der Name in T2med muss zum Namen auf der Rechnung passen und genau ein Patient übrig bleiben. Klappt etwas nicht, ist
+  die Zahlung trotzdem abgeschlossen und die Kasse zeigt „Nicht in T2med eingetragen … von Hand dokumentieren“ (bei unklarem Ausgang: in der Akte
+  nachsehen); das Fenster bleibt dann offen. Verbindung `t2med_geraet` (freiwillig), braucht Basis 0.22.0-beta.218. Test `tests/ohne-akte.php`.
+  Nicht mit echtem T2med, nicht auf der VM.
+
+## 2.3.4-beta.105
+
+- Herkunftsvermerk zu einem Projekt ohne Lizenz aus dem Kopf der `module.toml` entfernt (Wunsch des Nutzers 08.12.2026). Nicht auf der VM geprüft.
+
+## 2.3.4-beta.104
+
+- Beschreibung (`README.md`): drei neue Bilder zum Rechnungsversand – Rechnung aus T2med per E-Mail (verschlüsselt, Passwort per SMS), per Post über Letterxpress mit Duplikat, Sammelversand mit Rückfrage. Keine Änderung am Programm. Die Bilder zeigen erfundene Daten; Letterxpress und E-Mail sind dafür im Testbrowser eingeschaltet.
+
+## 2.3.4-beta.103
+
+Fehlerbehebungen nach der Durchsicht.
+
+- **Kartenterminal bleibt nicht mehr dauerhaft belegt.** Bleibt eine Kartenzahlung ungeklärt, weil die Antwort von SumUp verloren ging, und kennt
+  SumUp zehn Minuten lang keinen Umsatz dazu, gilt die Zahlung als nicht erfolgt. Wer stornieren darf, kann sie auch sofort mit
+  „Am Terminal geprüft: nicht bezahlt“ beenden (frühestens nach zwei Minuten, nur wenn SumUp keinen Umsatz meldet; wird mit dem Anmeldenamen protokolliert).
+  Einen Tag lang fragt die Kasse bei SumUp nach, ob die Zahlung doch noch eingegangen ist, und meldet das dann.
+- **Kartenzahlungen werden im Hintergrund abgeglichen** (neuer Dienst, jede Minute). Wird das Fenster während der Zahlung geschlossen, erfasst die
+  Kasse die Zahlung trotzdem und zeigt den Hinweis „Kartenzahlung ohne Abschluss“.
+- **Lexware Office: keine doppelten Belege mehr.** Ist unklar, ob ein Beleg angekommen ist, sendet die Kasse ihn nicht mehr von selbst erneut.
+  Unter Einstellungen → Buchhaltung steht dann „bitte prüfen“; nach dem Nachsehen in Lexware Office wählen Sie „vorhanden“ oder „erneut senden“.
+- **Übergabe aus der Signatur:** wird nach dem Einlösen sofort gelöscht, gilt nur noch zwei Minuten und ist verschlüsselt (Signatur ab 0.1.0-beta.73;
+  Übergaben einer älteren Signatur funktionieren weiter).
+- Datenbank der Kasse: Version 32. Nicht gegen echtes SumUp oder Lexware Office, nicht im Browser und nicht auf der VM geprüft.
+
+## 2.3.4-beta.102
+
+- **Kennung der Zahlung im Namensraum von Praxisherz** (Wunsch von T2med: keine Verwechslung mit Produkten von Dr. Kienzle): Der Akteneintrag einer
+  Zahlung trägt als `identifier` jetzt `https://praxisherz.de/fhir/identifier/zahlung` statt der Adresse des früheren Projekts `t2med-sumup`.
+  Die Kennung wird nur geschrieben, nie gesucht; ältere Einträge in T2med bleiben unverändert. Test in `tests/fhir-error.php`. Nicht mit echtem T2med geprüft.
+- README: „Kassieren in der Arztpraxis“ statt „in der Hausarztpraxis“ (Praxisherz ist für alle Fachrichtungen).
+
+## 2.3.4-beta.101
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüwege an die heutige Seitenleiste angepasst (Einrichtung → Module, Einrichtung → Verbindungen, Einrichtung → T2med → Drittanbieter-Anbindung); ergänzt: Abzeichen des Versandwegs am Patientennamen, SMS nur an gültige Handynummern und Postversand ohne Handynummer, erneutes Kassieren nach Storno, Protokoll bei Änderungen an Leistungen. Keine Änderung am Programm.
+
+## 2.3.4-beta.100
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Nach einem Storno lässt sich wieder kassieren.** Eine stornierte Zahlung zählte weiter als „Zahlung dieses Vorgangs“; ein neuer Versuch
+  für dieselbe Rechnung scheiterte mit einem Datenbankfehler. Doppelte Zahlungen für einen Vorgang bleiben ausgeschlossen (Datenbank-Stand 31).
+- **Rechnungen aus dem Eingang ohne Aufruf aus T2med werden abgeschlossen.** Nach der Zahlung versuchte die Kasse einen Akteneintrag ohne
+  Patientenbezug; der Vorgang blieb auf „Akteneintrag offen“ stehen. Solche Vorgänge schließen jetzt wie die freie Eingabe ohne Akteneintrag ab
+  („Vorgang abschließen“). Mit Aufruf aus T2med bleibt alles wie bisher.
+- **Startseite zeigt alle offenen Rechnungen,** nicht mehr nur die 30 neuesten Zeilen des Eingangs (bezahlte und ersetzte zählten dabei mit).
+- **Leistungen und Preise ändern nur noch mit dem Recht „Leistungen verwalten“.** Bisher genügte das Recht zu kassieren; der Knopf erscheint
+  jetzt nur mit dem Recht, und jede Änderung steht mit Anmeldename im Protokoll.
+- Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem T2med oder Kartengerät.
+
+## 2.3.4-beta.99
+
+- **Quittung automatisch drucken bei Kartenzahlung** (Wunsch des Nutzers): neue Einstellung unter Einstellungen → Bondrucker, neben der für
+  Barzahlung. Nach jeder erfolgreichen Kartenzahlung kommt der Beleg von selbst aus dem Bondrucker (derselbe wie bei „Beleg drucken“), je
+  Zahlung nur einmal. Scheitert der Druck, bleibt die Zahlung gültig; „Beleg drucken“ druckt erneut. Vorgabe: aus. Im Testmodus wird nur
+  vermerkt, nichts gedruckt. Nicht mit echtem Bondrucker und Kartengerät geprüft; vollständiger Testlauf auf Wunsch ausgelassen.
+
+## 2.3.4-beta.98
+
+- **Neue Einstellung** (Einstellungen → Rechnungsversand, Wunsch des Nutzers): „Per Post senden, wenn die gültige Handynummer für das Passwort per
+  SMS fehlt und der Patient dem Geburtsdatum als Passwort nicht zugestimmt hat“. Der Sammelversand wählt für solche Patienten dann von selbst den
+  Brief (mit Duplikat, wenn so gemerkt). Hat der Patient im Fragebogen oder am Pad das Geburtsdatum als Passwort gewählt, bleibt es bei der E-Mail.
+  Vorgabe: aus. Braucht den eingeschalteten Postversand.
+- **Handynummer wird der Form nach geprüft:** Für das Passwort per SMS gilt nur eine Handynummer (deutsche Nummern mit 015x/016x/017x, ausländische
+  mit Ländervorwahl); Festnetznummern nicht mehr. In der Rechnungskarte bleibt der Knopf „per E-Mail senden“ ausgegraut, bis die Nummer stimmt.
+- Keine Entwürfe gezeigt. Nicht im Browser, nicht mit echtem Versand und nicht auf der VM geprüft.
+
+## 2.3.4-beta.97
+
+- **Hinterlegter Versandweg an der Kasse sichtbar und vorgewählt** (Wunsch des Nutzers, Entwurf A): Ist für den Patienten ein Versandweg
+  hinterlegt (in der Kasse gemerkt, im Fragebogen oder am Unterschriftenpad gewählt), steht er als grünes Abzeichen am Patientennamen
+  („E-Mail · SMS“, „E-Mail · Geburtsdatum“, „Post“, „Post · Duplikat“). Bei Rechnungen, die über „vKasse“ kamen, ist die passende
+  Schaltfläche grün mit „Wunsch“ markiert und vorgewählt – also „Per E-Mail“ statt Letterxpress, wenn der Patient das wünscht.
+  Alle anderen Wege (Karte, Bar, Überweisung, Per Post) bleiben wählbar. Ohne hinterlegten Weg steht „? Versand“ am Namen, vorgewählt bleibt Karte.
+- Unverändert: Bei Post mit Duplikat und beidseitigem Druck fügt die Kasse bei ungerader Seitenzahl eine Leerseite ein, damit das Duplikat
+  auf einem neuen Blatt beginnt (seit beta.92, Test vorhanden).
+- Nur in der Vorschau (Chromium) geprüft; nicht mit echtem Mail-/SMS-Versand, Letterxpress oder auf der VM.
+
+## 2.3.4-beta.96
+
+- **Passwortweg nach Wunsch des Patienten** (Wunsch des Nutzers): Hat der Patient im Fragebogen oder am Unterschriftenpad gewählt, ob das Passwort
+  der Rechnung per SMS kommt oder sein Geburtsdatum ist, verschickt die Kasse diesem Patienten so – unabhängig von der Einstellung unter
+  Einstellungen → Rechnungsversand, die nur noch gilt, wenn der Patient nichts gewählt hat. Der Wunsch steht in der Rechnungskarte („per E-Mail,
+  Passwort per SMS“) und bleibt, wenn Sie nur die Adresse ändern; bei „per Post“ entfällt er. Wünscht der Patient die SMS und fehlt die
+  Handynummer oder der SMS-Versand, nennt die Kasse das als Hindernis (Ersatz per Post nach Ihrer Einstellung).
+- Keine Entwürfe gezeigt. Nicht mit echtem Mail-/SMS-Versand und nicht auf der VM geprüft.
+
+## 2.3.4-beta.95
+
+- **Versandweg vom Unterschriftenpad:** Wählt der Patient den Rechnungsversand im Modul Signatur am Pad, übernimmt die Kasse das ebenso als
+  Voreinstellung wie aus dem Fragebogen; in der Rechnung steht dann „Vom Patienten am Unterschriftenpad gewählt“. Nicht auf der VM geprüft.
+
+## 2.3.4-beta.94
+
+- **Fehler behoben: Rechnung per E-Mail ließ sich unter Ubuntu 26.04 nicht verschlüsseln** („Die Rechnung ließ sich nicht verschlüsseln. Es wurde
+  nichts verschickt.“). Ubuntu 26.04 erlaubt dem Programm qpdf (AppArmor) nur Dateien mit der Endung `.pdf`; die Kasse gab ihm eine Zwischendatei
+  ohne Endung und das Passwort über eine Datei, die es nicht lesen durfte. Jetzt enden alle Zwischendateien auf `.pdf`, das Passwort kommt über
+  eine Pipe (weiterhin nie auf der Befehlszeile). Aus demselben Grund blieb vor dem Versand per Post oder E-Mail der Rechteschutz der
+  T2med-Rechnung bestehen, und das Duplikat konnte die Seitenzahl nicht lesen – beides behoben.
+- Aufgefallen durch die Prüfung auf GitHub (dort ist AppArmor aktiv). **Nicht geprüft:** auf der VM.
+
+## 2.3.4-beta.93
+
+- **Versandweg aus dem Fragebogen** (Wunsch des Nutzers): Wählt der Patient im Modul Fragebogen, wie er Rechnungen bekommen möchte (Brief, Brief mit
+  Duplikat oder E-Mail), übernimmt die Kasse das als Voreinstellung für diesen Patienten – für die einzelne Rechnung und den Sammelversand. In der
+  Rechnung steht dann „Vom Patienten im Fragebogen gewählt“. Wer den Weg in der Kasse von Hand ändert, ersetzt die Wahl; es gilt immer die jüngste.
+  „E-Mail“ ohne gültige Adresse wird nicht übernommen.
+- Der Patient wird jetzt auch erkannt, wenn der Name anders geschrieben ist („Mustermann, Max“, „Max Mustermann“, mit oder ohne Titel); bisher
+  gemerkte Versandwege bleiben gültig.
+- Technik: Austauschordner mit dem Modul Fragebogen, Datenbank-Fassung 30.
+- **Nicht geprüft:** auf der VM (Austauschordner mit echten Rechten).
+
+## 2.3.4-beta.92
+
+- **Rechnung per E-Mail, verschlüsselt** (Wunsch des Nutzers; Einstellungen → „Rechnungsversand“): Rechnungen aus dem Eingang gehen auf Wunsch per
+  E-Mail an den Patienten. Die Rechnung ist dabei geschützt, wahlweise
+  - als **verschlüsseltes PDF** (AES-256) oder
+  - als **ZIP-Datei mit Passwort** (AES-256); nach dem Entpacken ist das PDF frei und lässt sich ohne Passwort weiterleiten, z. B. an die Versicherung.
+  Das Passwort kommt wahlweise **per SMS** auf das Handy (zwölf Zeichen, zweiter Weg; braucht Einrichtung → Verbindungen → SMS) oder ist das
+  **Geburtsdatum** des Patienten (TTMMJJJJ; bequem, aber deutlich schwächer – der Hinweis steht in den Einstellungen).
+  In der Rechnung gibt es dafür die neue Zahlungsart „Per E-Mail“; E-Mail-Adresse und Handynummer kommen, wenn vorhanden, aus T2med.
+- **Versandweg je Patient dauerhaft merken:** Post oder E-Mail, bei Post zusätzlich „mit Duplikat“ (Haken „Für diesen Patienten merken“).
+  Gespeichert wird unter einem Prüfwert aus Name und Geburtsdatum; Adresse und Handynummer liegen verschlüsselt in der Datenbank der Kasse.
+- **Duplikat beim Postversand:** Auf Wunsch hängt die Kasse eine Kopie mit dem Aufdruck „Duplikat“ an den Brief (einzeln wählbar, je Patient merkbar,
+  Vorgabe in den Einstellungen).
+- **Sammelversand:** In der Liste „Offen“ lassen sich Rechnungen anhaken („Alle markieren“) und mit einem Knopf versenden. Jede Rechnung geht den
+  für den Patienten gemerkten Weg, sonst den in den Einstellungen gewählten Standard (nichts oder Post); geht E-Mail nicht (keine Adresse, keine
+  Handynummer), auf Wunsch ersatzweise per Post. Vor dem Versand zeigt eine Rückfrage, wie viele Rechnungen welchen Weg nehmen; danach steht bei
+  jeder Rechnung, was geschehen ist. Höchstens 50 Rechnungen auf einmal; nötig ist das Recht „Rechnungen versenden“.
+- Im Testmodus der Kasse wird nichts verschickt (weder Brief noch E-Mail noch SMS).
+- Technik: neues Paket `php-zip`, Verbindung `nachrichten` der Basis, Datenbank-Fassung 29.
+- **Nicht geprüft:** echter E-Mail- und SMS-Versand, Letterxpress mit Duplikat, die VM. Geprüft mit Tests (`tests/versand.php`: PDF und ZIP werden
+  mit dem Passwort wieder geöffnet) und in der lokalen Vorschau. Für die Oberfläche wurden keine Entwürfe gezeigt. ZIP-Dateien mit AES öffnen
+  nicht alle Geräte ohne Zusatzprogramm (der Windows-Explorer älterer Fassungen z. B. nicht).
+
+## 2.3.4-beta.91
+
+- **Eigener Code statt Übernahme:** Die Teile der Kasse, die aus t2med-sumup 1.4.1 von Dr. Thomas Kienzle stammten (dort ohne Lizenz veröffentlicht), sind neu geschrieben:
+  Kernklassen (`App.php` in den betroffenen Funktionen, `SumUpClient`, `FhirClient`, `HttpClient`, `Command`, `Config`, `Database`, `InvoiceReceipt`, `ReceiptPdf`,
+  `ReceiptPrinter`, `ReceiptMailer`, `Catalog`, `ServiceCatalog`, `Money`, `TransportError`, Beispiel-Konfiguration), Oberfläche (`app.js`, `seiten/api.php`, `index.php`,
+  `receipt.php`, `starter.php`, `settings-api.php`, neu `json-rahmen.php`) und die zugehörigen Tests (neu `tests/kassen-hilfe.php`). Öffentliche Schnittstellen, Datenbank,
+  gespeicherte Daten, JSON-Felder und Belegausgabe (Byte für Byte verglichen) bleiben gleich; einzelne Fehlermeldungen sind neu formuliert. Gleiche Zeilen mit dem Original
+  (ab 25 Zeichen): vorher bis 100 % je Datei, jetzt höchstens 8 % und nur allgemeine Zeilen (Signaturen, Standardaufrufe). Das Tabellenschema (`schema.sql`) bleibt als Datenformat.
+- **Lizenzdatei:** Anhang nennt nur noch die aus Kienzlefax übernommenen Teile. Stand der Herkunft: `docs/PLAN-EIGENER-CODE.md`.
+- Mit allen Tests der Kasse und Chromium in der lokalen Vorschau geprüft; **nicht auf der VM, nicht mit echtem SumUp-Terminal, T2med oder Bondrucker.**
+
+## 2.3.4-beta.90
+
+- Beschreibung des Moduls (`README.md`): statt einer veralteten Versionsnummer steht dort der Verweis auf die Release-Notizen; Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 2.3.4-beta.89
+
+- Kassieren ohne Unterschrift wird mit Namen protokolliert: Wer die Rückfrage bestätigt, steht mit Namen, Anmeldenamen und Uhrzeit an der Zahlung (Datenbank 28). Unter Vorgänge trägt die Zahlung die Marke „ohne Unterschrift“ mit dem Namen; das Protokoll der Einstellungen vermerkt Anmeldename und Zahlungskennung (ohne Patientendaten).
+- Nur mit Tests geprüft, nicht auf der VM.
+
+## 2.3.4-beta.88
+
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 2.3.4-beta.87
+
+- **Einstellungen mit Bereichen links:** Die Einrichtung der Kasse zeigt ihre Gruppen (Zahlung & T2med, Rechnungseingang, Praxis & Rechnungen, Drucker, Buchhaltung, Arbeitsplätze, Protokoll) jetzt wie die anderen Module in einer Leiste links, Rotes zuerst; rechts steht immer nur ein Bereich. Am Handy liegt die Leiste oben (braucht Basis 0.22.0-beta.124; mit älterer Basis wie bisher).
+- Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 2.3.4-beta.86
+
+- Test `tests/hoechstwert.php` vergleicht die Rechnung im Browser nur, wenn Node.js vorhanden ist (die Prüfung im Ubuntu-26.04-Container hat keins). Keine Änderung am Programm.
+
+## 2.3.4-beta.85
+
+- **Neu: Höchstwerte der Laborziffern** (Wunsch des Nutzers). Laborleistungen mit der Kennung H1 bis H4 (z. B. „3562.H1“ Cholesterin) dürfen zusammen höchstens den Höchstwert ihrer Gruppe kosten (GOÄ Abschnitt M, Allgemeine Bestimmung 6: 3541.H = 480 Punkte, 3630.H = 870, 3631.H = 1400, 3633.H = 550). Ist die Summe höher, bleiben die Einzelleistungen auf der Rechnung (mit „Einzeln … €, im Höchstwert enthalten“ und 0,00 €), und die Kasse setzt die Höchstwert-Ziffer mit dem Höchstbetrag dazu. Sie rechnet mit dem niedrigsten Faktor der Gruppe, so wird nie zu viel berechnet. Das gilt in der Auswahl, auf Beleg und Rechnung, im Akteneintrag, in der Übergabe an Signatur und in der Buchhaltung.
+- **GOÄ-Verzeichnis ergänzt:** Die 63 Laborziffern mit H-Kennung und die 4 Höchstwert-Ziffern fehlten bisher (das Einleseprogramm erkannte „3562.H1“ nicht als Nummer). Die Suche findet sie auch ohne Kennung („3562“); vorhandene Einträge sind unverändert.
+- **Neu: Rückfrage bei fehlender Unterschrift** (Wunsch des Nutzers). Ist bei einer gewählten Leistung „Unterschrift erforderlich“ angehakt und aus Signatur noch kein unterschriebenes Dokument eingegangen, fragt die Kasse vor dem Kassieren an der Stelle nach („Ohne Unterschrift kassieren?“). Ohne Bestätigung lehnt auch der Server die Zahlung ab. Als unterschrieben gilt der Besuch, sobald das PDF aus Signatur bei der Kasse ankommt, bei Patienten aus T2med auch eine Unterschrift desselben Patienten aus den letzten 12 Stunden. Datenbank 27.
+- Mit Tests und in der lokalen Vorschau geprüft, **nicht auf der VM** und nicht mit echtem Signatur-Pad. Die Höchstwert-Regel bitte einmal an einer echten Laborrechnung mit der Abrechnungsstelle gegenprüfen.
+
+
+## 2.3.4-beta.84
+
+- **Neu: Buchhaltung** (Wahl des Nutzers: Entwurf C mit den Monatskacheln aus B; Patientennamen standardmäßig aus, einstellbar). Unter Einstellungen → Buchhaltung (nur Admins):
+  - **DATEV-Datei:** am Ersten jedes Monats wird der Vormonat als Buchungsstapel (DATEV-Format EXTF 7.0, Windows-1252) erstellt und als ZIP mit den Rechnungs-PDFs bereitgestellt, auf Wunsch im Netzwerkspeicher abgelegt (Ordner `Buchhaltung/{jahr}`). Konten für SKR03/SKR04 mit Vorschlägen (Karte, bar, Überweisung, Erlöse steuerfrei/7 %/19 %), Berater- und Mandantennummer. Storno als Gegenbuchung. Jede Buchung steht in genau einer Datei; was später dazukommt, geht in einen Nachtrag. Gespeicherte Dateien bleiben unverändert herunterladbar.
+  - **Lexware Office:** jede Zahlung sofort als Beleg (Storno als Gutschrift), Sammelkontakt statt Patientenkontakt, auf Wunsch mit Rechnungs-PDF; bei Störungen bis zu 8 Versuche, Fehler erscheinen als Hinweis. „Erneut senden“ je Monat.
+  - **Monatskacheln** mit dem Stand je Monat (läuft, bereit, übertragen, Nachtrag), Knöpfe „DATEV-Datei jetzt erstellen“ und Herunterladen; Spalte „Buchhaltung“ in den Vorgängen.
+  - Erfasst wird erst ab dem Monat des Einschaltens; Zahlungen im Testmodus gehen nie an Lexware Office.
+  - Rechnungs-PDFs aus T2med bleiben höchstens 100 Tage, solange die Buchhaltung sie noch braucht.
+- Neuer Dienst `kienzle-kasse-buchhaltung.timer` (jede Minute, tut nichts, solange beides aus ist). Datenbank 26.
+- Mit Tests geprüft (auch ZIP und CSV-Aufbau, Lexware mit nachgestellter Schnittstelle). **Nicht geprüft:** Import der Datei in DATEV, echtes Lexware-Office-Konto (die Beschreibung der Schnittstelle war aus der Sitzung nicht erreichbar, der Aufbau folgt dem bekannten Stand), nicht auf der VM. Konten bitte mit der Steuerkanzlei abstimmen.
+
+
+## 2.3.4-beta.83
+
+- Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 2.3.4-beta.82
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. Zahlungsarten, Zahnrad und Druckhinweis mit gezeichneten Symbolen; Patienten aus T2med tragen die gemeinsame Marke mit rotem Herz und „T2med“.
+- **Rückfragen bei Geld ohne Browser-Fenster** (Wahl des Nutzers: Entwurf B): Bei „bar erhalten?“, Storno, Zahlungseingang, Versand per Post und Löschen klappt unter der Zeile ein Feld mit Patient, Betrag und Folge auf (`rueckfrage.js`, `window.ksRueckfrage`); der Storno-Grund wird dort eingetragen.
+- **Kasse am Handy** (Wahl des Nutzers: Entwurf A): Unter 760 px zeigt die Startseite zuerst die Rechnungen; Antippen öffnet die Kassenansicht als ganze Seite, „Rechnungen“ führt zurück. Im Browser bei 390 px geprüft, nicht am echten Handy.
+
 ## 2.3.4-beta.81
 
 - Test `tests/cash.php` rechnet in der Zeitzone der Praxis (Europe/Berlin); am Monatsletzten kurz vor Mitternacht UTC schlug er sonst fehl. Keine Änderung am Programm.

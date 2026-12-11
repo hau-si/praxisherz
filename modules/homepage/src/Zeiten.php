@@ -47,6 +47,13 @@ final class Zeiten {
 
     private static function spanne(string $von, string $bis): string { return $von === $bis ? self::kurz($von) : self::kurz($von) . '–' . self::kurz($bis); }
 
+    /** Überschrift der Liste (ab Plugin 0.9.1 vor den Punkten): „Vertretungspraxis:“ oder „Vertretungspraxen:“. */
+    private static function listentitel(array $e): string {
+        $n = 0;
+        foreach ($e['vertretung'] as $v) $n += count($v['praxen']);
+        return $n === 0 ? '' : ($n === 1 ? 'Vertretungspraxis:' : 'Vertretungspraxen:');
+    }
+
     /** Eine Zeile je Vertretungspraxis (mit Zeitraum, wenn es mehrere Zeiträume gibt). */
     private static function punkte(array $e): array {
         $out = [];
@@ -80,7 +87,7 @@ final class Zeiten {
             // Das Plugin nimmt nur „m“ + Ziffern; feste Nummer ab 900000000 aus der Kennung (eigene Mitteilungen zählen von 1 an).
             $out[] = ['id' => 'm' . (900000000 + crc32((string)$e['id']) % 100000000), 'art' => $gruppe === 'sonder' ? 'oeffnungszeiten' : ($punkte ? 'vertretung' : 'frei'),
                 'titel' => (string)$e['titel'], 'kurz' => $kurz, 'text' => trim($e['satz'] . ($e['hinweis'] !== '' ? "\n" . $e['hinweis'] : '')),
-                'punkte' => $punkte, 'von' => $ab, 'bis' => $e['bis'], 'orte' => $s['orte'],
+                'punkte' => $punkte, 'liste' => self::listentitel($e), 'von' => $ab, 'bis' => $e['bis'], 'orte' => $s['orte'],
                 'farbe' => $s['farbe'] !== 'standard' ? $s['farbe'] : self::ART[$gruppe][0], 'symbol' => $s['symbol'] !== 'standard' ? $s['symbol'] : self::ART[$gruppe][1],
                 'automatisch' => true, 'beginn' => $e['von']];
         }

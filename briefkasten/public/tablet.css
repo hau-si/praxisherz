@@ -1,0 +1,33 @@
+/* Praxisherz-Briefkasten: Tablet in der Praxis (Ruhebild in Praxisfarbe mit Uhrzeit, Geburtsdatum vor dem Start) und Gesichter der Bewertung. */
+body.tablet{margin:0;background:#12695d;color:#fff;font:20px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+body.tablet *{box-sizing:border-box}
+#tb{min-height:100vh;min-height:100dvh;display:flex}
+.tb-bild{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2rem 1.5rem calc(2rem + env(safe-area-inset-bottom))}
+.tb-uhr{font-size:clamp(4rem,16vw,9rem);font-weight:700;letter-spacing:-.03em;line-height:1;margin:0 0 1rem;font-variant-numeric:tabular-nums}
+.tb-gross{font-size:clamp(1.5rem,4vw,2.4rem);font-weight:700;margin:0 0 .5rem}
+.tb-klein{font-size:clamp(1.05rem,2.4vw,1.4rem);opacity:.85;margin:0 0 .4rem;max-width:34rem}
+.tb-frage{font-size:clamp(1.15rem,2.6vw,1.5rem);font-weight:600;margin:1.6rem 0 .8rem}
+.tb-bewerten{margin-top:2.2rem;font:inherit;font-weight:700;color:#fff;background:none;border:2px solid #fff;border-radius:14px;padding:.8rem 1.6rem;cursor:pointer}
+.tb-bewerten:active{background:#ffffff22}
+.tb-ecke{position:absolute;right:1.2rem;bottom:calc(1rem + env(safe-area-inset-bottom));font-size:.9rem;opacity:.6}
+.tb-netz{position:absolute;left:1.2rem;bottom:calc(1rem + env(safe-area-inset-bottom));font-size:.9rem;background:#ffffff26;border-radius:999px;padding:.2rem .8rem}
+.tb-datum{display:flex;gap:.7rem;justify-content:center}
+.tb-datum label{display:flex;flex-direction:column;gap:.3rem;font-size:.9rem;opacity:.95}
+.tb-datum input{width:5.2rem;font:inherit;font-size:2rem;font-weight:700;text-align:center;padding:.6rem .3rem;border:2px solid #ffffff88;border-radius:14px;background:#fff;color:#10241f;-webkit-user-select:text;user-select:text}
+.tb-datum label:last-child input{width:8rem}
+.tb-datum input:focus{outline:4px solid #ffffff66}
+.tb-meldung{min-height:1.6rem;margin:.9rem 0 0;font-weight:600;max-width:34rem}
+.tb-knopf{margin-top:.9rem;font:inherit;font-size:1.3rem;font-weight:700;color:#12695d;background:#fff;border:0;border-radius:14px;padding:.9rem 2.4rem;cursor:pointer}
+.tb-knopf:disabled{opacity:.6}
+#tb .laden,#tb .fehler{margin:auto;padding:2rem;color:#fff;background:none}
+
+/* Bewertung: vier Gesichter, ein Tippen geht weiter */
+.bw-gesichter{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;margin-top:1.2rem}
+.bw-gesicht{display:flex;flex-direction:column;align-items:center;gap:.35rem;font:inherit;padding:.9rem .2rem;border:1.5px solid var(--linie);border-radius:16px;background:#fff;color:inherit;cursor:pointer}
+.bw-gesicht[aria-pressed=true]{border-color:var(--gruen);background:var(--sanft)}
+.bw-bild{font-size:2.6rem;line-height:1}
+.bw-wort{font-size:.82rem;font-weight:650;text-align:center;line-height:1.2}
+body.bewertung .schloss{margin-top:0}
+body.bewertung .status{color:var(--grau)}
+@media (max-width:380px){.bw-gesichter{grid-template-columns:repeat(2,1fr)}}
+@media (min-width:700px){body.bewertung main{max-width:40rem}.bw-bild{font-size:3.4rem}.bw-wort{font-size:1rem}}

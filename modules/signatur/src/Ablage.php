@@ -20,9 +20,10 @@ class Ablage {
     /**
      * Ein Durchlauf: Antworten der Kasse übernehmen, dann offene unterschriebene Vorgänge ablegen.
      * @param callable():Fhir $fhir liefert den T2med-Zugang (erst bei Bedarf)
+     * @param (callable():?array)|null $zugang Anmeldung ohne Aufruf aus der Akte (KienzleModul::t2medZugang); nur mit Einstellung „ohne_akte“
      * @return list<string> Protokollzeilen (ohne Patientendaten)
      */
-    public static function lauf(callable $fhir, ?int $jetzt = null): array {
+    public static function lauf(callable $fhir, ?int $jetzt = null, ?callable $zugang = null): array {
         $jetzt ??= time();
         $log = [];
         foreach (self::antworten() as [$vid, $ok, $meldung]) {
@@ -38,6 +39,7 @@ class Ablage {
             Seite::einwilligungMerken($v, $jetzt);
             $pdf = Seite::pdfPfad($vid);
             if ($pdf === null) continue; // PDF entsteht noch (Pad-Dienst)
+            if (Rechnungsversand::melden($v)) $log[] = "Vorgang $vid: Rechnungsversand an die Kasse gemeldet";
             try {
                 if ($v['quelle'] === 'kasse') {
                     if (!self::anKasse($v, (string)file_get_contents($pdf), $jetzt)) { self::setzen($vid, 'unterschrieben', 'manuell', 'Die Kasse ist nicht erreichbar (Austauschordner fehlt). Das PDF liegt in der Signatur.'); continue; }
@@ -45,6 +47,14 @@ class Ablage {
                     $log[] = "Vorgang $vid: an die Kasse übergeben";
                 } elseif ($v['kontext'] !== '') {
                     $token = Speicher::tokenHolen((string)$v['kontext'], $jetzt);
+                    if ($token === null && ($z = self::ohneAkte($v, $zugang)) !== null) {
+                        // Aufruf älter als 4 Stunden: neuer Kontext über die Anmeldung der Basis (T2med-ID des Patienten, Geburtsdatum geprüft)
+                        $r = $fhir()->kontextOhneAkte($z, ['pid' => $v['patient_id'], 'geburtsdatum' => $v['geburtsdatum']]);
+                        Speicher::pdo()->prepare('UPDATE vorgaenge SET kontext = ? WHERE id = ?')->execute([$r['kontext'], $vid]);
+                        $v['kontext'] = $r['kontext'];
+                        $token = (string)$z['token'];
+                        $log[] = "Vorgang $vid: Kontext ohne Aufruf aus der Akte angelegt";
+                    }
                     if ($token === null) { self::setzen($vid, 'unterschrieben', 'fehler', 'T2med-Zugang abgelaufen (höchstens 4 Stunden nach dem Aufruf). Bitte die Akte frisch aus T2med öffnen und „Erneut ablegen“ wählen.'); continue; }
                     $zeit = (int)$v['unterschrieben'] ?: $jetzt;
                     $fhir()->dokumentAblegen((string)$v['kontext'], $token, (string)file_get_contents($pdf), (string)$v['titel'], $zeit);
@@ -66,6 +76,17 @@ class Ablage {
             }
         }
         return $log;
+    }
+
+    /**
+     * Ablegen ohne Aufruf aus der Akte (Device Flow der Basis, Einstellung „ohne_akte“, nur nach Freigabe durch T2med): Zugang, wenn
+     * eingeschaltet und der Vorgang aus T2med kam (T2med-ID des Patienten und Geburtsdatum bekannt); sonst null.
+     */
+    public static function ohneAkte(array $v, ?callable $zugang): ?array {
+        if ($zugang === null || Seite::einstellung('ohne_akte') !== '1' || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
+        if ((string)($v['patient_id'] ?? '') === '' || (string)($v['geburtsdatum'] ?? '') === '') return null;
+        $z = $zugang();
+        return is_array($z) ? $z : null;
     }
 
     /** @return array{string,string} Kürzel und Text des Akteneintrags (leer = kein Eintrag; Kürzel ohne Angabe „SIGN“). */

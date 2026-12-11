@@ -23,7 +23,8 @@ final class Anlage {
             'ueberlauf' => ['leitung' => '', 'nummer' => ''], 'kanaele' => ['gesamt' => 4, 'telefon' => 3, 'fax' => 3, 'ueberlauf' => 2],
             'warteschlange' => ['max_wartend' => 5], 'nebenstellen' => [], 'netz' => ['lokal' => '', 'erlaubt' => '', 'extern' => ''],
             'provisionierung' => ['aktiv' => false, 'schluessel' => ''],
-            'kienzlefon' => ['aktiv' => false, 'tts' => 'piper', 'google' => ['schluessel' => '', 'stimme' => '', 'tempo' => ''], 'wartemusik' => 'klingelzeichen', 'whisper_genau' => false, 'rufgruppen' => false]];
+            'kienzlefon' => ['aktiv' => false, 'tts' => 'piper', 'google' => ['schluessel' => '', 'stimme' => '', 'tempo' => ''], 'wartemusik' => 'klingelzeichen', 'whisper_genau' => false, 'rufgruppen' => false,
+                'einfach' => ['an' => true, 'tasten' => Einfach::TASTEN, 'texte' => []]]];
     }
 
     public static function laden(): array {
@@ -76,8 +77,78 @@ final class Anlage {
         return $n === 0 ? 'Es waren keine Gespräche offen.' : ($n === 1 ? '1 offener Kanal wurde beendet.' : $n . ' offene Kanäle wurden beendet.');
     }
 
-    public static function status(): array {
-        try { return self::python('status', null); } catch (\RuntimeException) { return ['laeuft' => false]; }
+    /** So viele Sekunden gilt eine Auskunft der Anlage für alle Seiten und Leisten (jede frische Auskunft startet mehrere Prozesse). */
+    public const STATUS_FRIST = 8;
+    /** Seiten, die Leitungen und Telefone einzeln zeigen (Zustand, Einstellungen). */
+    public const STATUS_GENAU = 2;
+    /** Fragt gerade schon ein anderer Aufruf, reicht eine Auskunft bis zu diesem Alter (hängt die Anlage, stauen sich die Aufrufe nicht). */
+    public const STATUS_ALT = 45;
+
+    private static function statusDatei(): string { return self::$data . '/status-zwischen.json'; }
+
+    private static function statusGemerkt(int $hoechstens): ?array {
+        $d = json_decode((string)@file_get_contents(self::statusDatei()), true);
+        if (!is_array($d) || !is_array($d['status'] ?? null) || !is_bool($d['status']['laeuft'] ?? null)) return null;
+        $alter = time() - (int)($d['zeit'] ?? 0);
+        return $alter >= 0 && $alter <= $hoechstens ? $d['status'] : null;
+    }
+
+    /** Gemerkten Zustand verwerfen (nach jeder Änderung an der Anlage): die nächste Seite fragt frisch. */
+    public static function statusVergessen(): void { @unlink(self::statusDatei()); }
+
+    /**
+     * Zustand der Anlage (läuft, Leitungen, Telefone, Gespräche, Wartende). Höchstens $frist Sekunden alt; 0 = frisch fragen.
+     * Der Zwischenstand liegt im Datenordner (0600) und enthält nur Kennungen der Leitungen, Nummern der Nebenstellen und Zahlen.
+     */
+    public static function status(int $frist = self::STATUS_FRIST): array {
+        if ($frist > 0 && ($s = self::statusGemerkt($frist)) !== null) return $s;
+        $sperre = $frist > 0 ? @fopen(self::statusDatei() . '.sperre', 'c') : false;
+        if ($sperre !== false && !flock($sperre, LOCK_EX | LOCK_NB)) {
+            // Ein anderer Aufruf fragt gerade: dessen Vorgänger-Auskunft nehmen, sonst auf sein Ergebnis warten.
+            $s = self::statusGemerkt(self::STATUS_ALT);
+            if ($s === null) { flock($sperre, LOCK_EX); $s = self::statusGemerkt($frist); }
+            if ($s !== null) { fclose($sperre); return $s; }
+        }
+        try {
+            try { $s = self::python('status', null); } catch (\RuntimeException) { $s = ['laeuft' => false]; }
+            if (!is_bool($s['laeuft'] ?? null)) $s = ['laeuft' => false];
+            try { self::atomar(self::statusDatei(), (string)json_encode(['zeit' => time(), 'status' => $s]), 0600); } catch (\RuntimeException) {}
+        } finally {
+            if ($sperre !== false) fclose($sperre);
+        }
+        return $s;
+    }
+
+    /** Datei in einem Schritt ersetzen (tmp + rename im selben Ordner). Ohne $modus bleiben die Rechte der vorhandenen Datei (sonst 0600). */
+    public static function atomar(string $ziel, string $inhalt, ?int $modus = null): void {
+        $modus ??= is_file($ziel) ? (fileperms($ziel) & 0777) : 0600;
+        $tmp = dirname($ziel) . '/.' . basename($ziel) . '.neu.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, $inhalt) !== strlen($inhalt) || !chmod($tmp, $modus) || !rename($tmp, $ziel)) {
+            @unlink($tmp);
+            throw new \RuntimeException('Datei ließ sich nicht schreiben.');
+        }
+    }
+
+    /** @var array<string, array{0: resource, 1: int}> offene Sperren dieses Aufrufs (verschachtelt erlaubt) */
+    private static array $sperren = [];
+
+    /**
+     * Lesen – ändern – schreiben unter einer Sperre (flock auf <daten>/<name>.sperre): Zwei gleichzeitige Aufrufe arbeiten nacheinander,
+     * sonst überschriebe der zweite die Änderung des ersten. Im selben Aufruf darf die Sperre verschachtelt genommen werden.
+     */
+    public static function gesperrt(string $name, callable $tun): mixed {
+        if (!preg_match('/^[a-z]{1,20}$/D', $name)) throw new \InvalidArgumentException('Unbekannte Sperre.');
+        if (!isset(self::$sperren[$name])) {
+            $f = @fopen(self::$data . '/' . $name . '.sperre', 'c');
+            if ($f === false || !flock($f, LOCK_EX)) throw new \RuntimeException('Die Daten sind gerade gesperrt. Bitte noch einmal versuchen.');
+            self::$sperren[$name] = [$f, 0];
+        }
+        self::$sperren[$name][1]++;
+        try {
+            return $tun();
+        } finally {
+            if (--self::$sperren[$name][1] === 0) { flock(self::$sperren[$name][0], LOCK_UN); fclose(self::$sperren[$name][0]); unset(self::$sperren[$name]); }
+        }
     }
 
     /** Passwörter für den Generator entschlüsseln und den Praxisnamen der Basis mitgeben. */
@@ -326,6 +397,19 @@ final class Anlage {
 
     public static function whisperBereit(): bool { return is_file(self::$data . '/whisper/bereit.json'); }
 
+    /** „Ohne Whisper“ (Marke für den Worker, lib/kzf_anpassung.py): Anliegen nur als Aufnahme, Text bei Bedarf über die KI. */
+    public static function ohneWhisper(): bool { return is_file(self::$data . '/whisper/ohne.json'); }
+
+    /** Nimmt die Anlage aufgesprochene Anliegen an (Whisper oder ohne Whisper)? */
+    public static function aufnahmeAn(): bool { return self::whisperBereit() || self::ohneWhisper(); }
+
+    public static function ohneWhisperSetzen(bool $an): void {
+        $f = self::$data . '/whisper/ohne.json';
+        if (!$an) { if (is_file($f)) unlink($f); return; }
+        if (!is_dir(dirname($f))) mkdir(dirname($f), 0750, true);
+        self::atomar($f, json_encode(['seit' => time()]) . "\n", 0640);
+    }
+
     /** Läuft der Whisper-Worker (Herzschlag von Kienzlefon höchstens 30 s alt)? */
     public static function whisperLaeuft(): bool {
         $f = self::$data . '/kienzlefon/run/whisper-health.json';
@@ -451,7 +535,19 @@ final class Anlage {
     }
 
     // ---- Aufruf des Generators -----------------------------------------------------------------------------------
+    /** Aufrufe, die an der Anlage nichts ändern (alle anderen verwerfen den gemerkten Zustand). */
+    private const NUR_LESEN = ['status', 'pruefen', 'kanaele', 'sprachmenue-lesen', 'rufgruppen-lesen'];
+
     public static function python(string $aktion, ?array $eingabe): array {
+        if (!in_array($aktion, self::NUR_LESEN, true)) self::statusVergessen();
+        try {
+            return self::pythonAufruf($aktion, $eingabe);
+        } finally {
+            if (!in_array($aktion, self::NUR_LESEN, true)) self::statusVergessen();
+        }
+    }
+
+    private static function pythonAufruf(string $aktion, ?array $eingabe): array {
         if (self::$runner) return (self::$runner)($aktion, $eingabe);
         $script = dirname(__DIR__) . '/lib/anlage.py';
         $env = ['KIENZLE_DATEN' => self::$data, 'PATH' => '/usr/bin:/bin', 'LANG' => 'C.UTF-8'];

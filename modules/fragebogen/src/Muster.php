@@ -1,0 +1,98 @@
+<?php
+declare(strict_types=1);
+namespace KienzleFragebogen;
+
+/**
+ * Mitgelieferte Fragebögen (eigene Texte, in Vorlagen frei änderbar). Der CAT-Test ist nur als Gerüst dabei: Sein Wortlaut ist
+ * urheberrechtlich geschützt; die Praxis trägt ihn selbst ein, wenn sie ihn verwenden darf. Bis dahin ist das Muster ausgeschaltet.
+ */
+final class Muster {
+    private static function wahl(array $texte): array { return array_map(static fn($t) => ['text' => $t, 'punkte' => 0], $texte); }
+
+    /** @return array<string, array{titel:string, kurz:string, aktiv:bool, einleitung:string, bausteine:list<array>, wertung:array}> */
+    public static function alle(): array {
+        return self::eingebaut() + self::dateien();
+    }
+
+    /**
+     * Muster aus dem Ordner „muster“ des Moduls (Dateien im Austauschformat „praxisherz-fragebogen“, wie sie der Export unter Vorlagen
+     * erzeugt). Sie werden ausgeschaltet angelegt: Die Praxis sieht sie durch, passt sie an (z. B. den Text ihrer Verrechnungsstelle) und
+     * schaltet sie dann ein. Unlesbare Dateien werden übergangen.
+     */
+    public static function dateien(): array {
+        $aus = [];
+        foreach (self::DATEIEN as $schluessel) {
+            $d = json_decode((string)@file_get_contents(dirname(__DIR__) . '/muster/' . $schluessel . '.json'), true);
+            if (!is_array($d) || ($d['format'] ?? '') !== 'praxisherz-fragebogen' || !is_array($d['daten'] ?? null)) continue;
+            $aus[$schluessel] = ['titel' => (string)($d['titel'] ?? ''), 'kurz' => (string)($d['kurz'] ?? ''), 'aktiv' => false] + $d['daten'];
+        }
+        return $aus;
+    }
+    public const DATEIEN = ['aufnahmelang', 'privat', 'rgversand', 'reise', 'kopfschmerz', 'act', 'dmpasthma', 'dmpcopd', 'dmpkhk', 'dmpdm2', 'dmposteo', 'vertretung'];
+
+    private static function eingebaut(): array {
+        return [
+            'aufnahme' => ['titel' => 'Aufnahmebogen', 'kurz' => 'Für neue Patientinnen und Patienten, etwa 10 Minuten', 'aktiv' => true, 'kuerzel' => 'ANAM',
+                'einleitung' => "Herzlich willkommen in unserer Praxis!\n\nDamit wir uns gut auf Ihren Besuch vorbereiten können, bitten wir Sie um einige Angaben zu Ihrer Gesundheit. Fragen, die Sie nicht beantworten möchten, können Sie überspringen.",
+                'wertung' => ['aktiv' => false, 'stufen' => []],
+                'bausteine' => [
+                    ['id' => 'grund', 'typ' => 'textlang', 'frage' => 'Weshalb kommen Sie zu uns?', 'hilfe' => 'Beschwerden, Wunsch nach Vorsorge, Überweisung …', 'pflicht' => true, 'kurz' => 'Anlass'],
+                    ['id' => 'hausarzt', 'typ' => 'text', 'frage' => 'Wer ist Ihre Hausärztin oder Ihr Hausarzt?', 'hilfe' => 'Name und Ort', 'kurz' => 'HA'],
+                    ['id' => 'erkr', 'typ' => 'mehrfach', 'frage' => 'Welche Erkrankungen sind bei Ihnen bekannt?', 'hilfe' => 'Mehrere Antworten möglich.', 'kurz' => 'Vorerkrankungen',
+                        'optionen' => self::wahl(['Bluthochdruck', 'Zuckerkrankheit (Diabetes)', 'Herzerkrankung', 'Asthma oder COPD', 'Schilddrüsenerkrankung', 'Krebserkrankung', 'Depression oder Angsterkrankung', 'Keine davon'])],
+                    ['id' => 'erkrw', 'typ' => 'textlang', 'frage' => 'Weitere Erkrankungen', 'kurz' => 'weitere Erkr.'],
+                    ['id' => 'op', 'typ' => 'janein', 'frage' => 'Wurden Sie schon einmal operiert?', 'kurz' => 'OPs', 'akte' => false],
+                    ['id' => 'opw', 'typ' => 'textlang', 'frage' => 'Welche Operationen (mit Jahr)?', 'wenn' => ['id' => 'op', 'wert' => 'ja'], 'kurz' => 'OPs'],
+                    ['id' => 'med', 'typ' => 'janein', 'frage' => 'Nehmen Sie regelmäßig Medikamente ein?', 'pflicht' => true, 'kurz' => 'Dauermedikation'],
+                    ['id' => 'medw', 'typ' => 'textlang', 'frage' => 'Welche Medikamente nehmen Sie ein?', 'hilfe' => 'Name, Stärke und wie oft, z. B. „Ramipril 5 mg, morgens 1“', 'wenn' => ['id' => 'med', 'wert' => 'ja'], 'kurz' => 'Medikation'],
+                    ['id' => 'all', 'typ' => 'janein', 'frage' => 'Haben Sie Allergien oder Unverträglichkeiten?', 'pflicht' => true, 'kurz' => 'Allergien'],
+                    ['id' => 'allw', 'typ' => 'text', 'frage' => 'Welche Allergien oder Unverträglichkeiten?', 'hilfe' => 'Auch Medikamente, Pflaster, Latex', 'wenn' => ['id' => 'all', 'wert' => 'ja'], 'kurz' => 'Allergien'],
+                    ['id' => 'blut', 'typ' => 'janein', 'frage' => 'Nehmen Sie blutverdünnende Medikamente ein?', 'kurz' => 'Antikoagulation'],
+                    ['id' => 'rauch', 'typ' => 'auswahl', 'frage' => 'Rauchen Sie?', 'kurz' => 'Raucher', 'optionen' => self::wahl(['Nein, nie', 'Früher', 'Ja'])],
+                    ['id' => 'groesse', 'typ' => 'zahl', 'frage' => 'Wie groß sind Sie?', 'einheit' => 'cm', 'min' => 50, 'max' => 250, 'kurz' => 'Größe', 't2med' => 'groesse'],
+                    ['id' => 'gewicht', 'typ' => 'zahl', 'frage' => 'Wie viel wiegen Sie?', 'einheit' => 'kg', 'min' => 2, 'max' => 400, 'kurz' => 'Gewicht', 't2med' => 'gewicht'],
+                    ['id' => 'bmi', 'typ' => 'ergebnis', 'frage' => 'BMI', 'rechnung' => 'bmi', 'groesse' => 'groesse', 'gewicht' => 'gewicht',
+                        'stufen' => [['ab' => 0, 'text' => 'Untergewicht'], ['ab' => 18.5, 'text' => 'Normalgewicht'], ['ab' => 25, 'text' => 'Übergewicht'], ['ab' => 30, 'text' => 'Adipositas']]],
+                    ['id' => 'schw', 'typ' => 'auswahl', 'frage' => 'Sind Sie schwanger oder könnten Sie schwanger sein?', 'kurz' => 'Schwangerschaft', 'optionen' => self::wahl(['Nein', 'Ja', 'Unsicher']),
+                        'nur' => ['geschlecht' => ['w', 'd'], 'alter_min' => 12, 'alter_max' => 55]],
+                    ['id' => 'sonst', 'typ' => 'textlang', 'frage' => 'Möchten Sie uns noch etwas mitteilen?', 'kurz' => 'Sonstiges'],
+                    ['id' => 'handy', 'typ' => 'telefon', 'frage' => 'Unter welcher Handynummer erreichen wir Sie?', 'hilfe' => 'Für Rückfragen und Terminerinnerungen', 'kurz' => 'Handy', 'akte' => false],
+                    ['id' => 'mail', 'typ' => 'email', 'frage' => 'Ihre E-Mail-Adresse', 'kurz' => 'E-Mail', 'akte' => false],
+                ]],
+            'datenschutz' => ['titel' => 'Datenschutzerklärung', 'kurz' => 'Information nach DSGVO mit Einwilligungen und Unterschrift', 'aktiv' => true,
+                'einleitung' => "Bitte lesen Sie unsere Datenschutzinformation und bestätigen Sie mit Ihrer Unterschrift, dass Sie sie erhalten haben.",
+                'wertung' => ['aktiv' => false, 'stufen' => []],
+                'bausteine' => [
+                    ['id' => 'info', 'typ' => 'info', 'frage' => 'Datenschutzinformation', 'text' => "Wir verarbeiten Ihre Daten, um Sie ärztlich zu behandeln und die Behandlung abzurechnen (Art. 9 Abs. 2 lit. h DSGVO). Ihre Daten werden vertraulich behandelt und unterliegen der ärztlichen Schweigepflicht.\n\nDaten geben wir nur weiter, wenn ein Gesetz es erlaubt oder Sie eingewilligt haben, zum Beispiel an Ihre Krankenkasse, die Kassenärztliche Vereinigung oder an mitbehandelnde Ärztinnen und Ärzte.\n\nWir bewahren Ihre Behandlungsunterlagen grundsätzlich zehn Jahre nach Abschluss der Behandlung auf.\n\nSie haben das Recht auf Auskunft, Berichtigung, Löschung im Rahmen der Aufbewahrungspflichten, Einschränkung der Verarbeitung und Datenübertragbarkeit sowie das Recht auf Beschwerde bei der Aufsichtsbehörde.\n\n(Bitte diesen Text in Fragebogen → Vorlagen an Ihre Praxis anpassen: Name, Anschrift, Datenschutzbeauftragte.)"],
+                    ['id' => 'gelesen', 'typ' => 'mehrfach', 'frage' => 'Bestätigung', 'pflicht' => true, 'optionen' => self::wahl(['Ich habe die Datenschutzinformation gelesen.'])],
+                    ['id' => 'befund', 'typ' => 'janein', 'frage' => 'Dürfen wir Befunde und Arztbriefe mit Ihrer Hausärztin bzw. Ihrem Hausarzt austauschen?', 'pflicht' => true],
+                    ['id' => 'erinnern', 'typ' => 'janein', 'frage' => 'Möchten Sie an Termine per SMS oder E-Mail erinnert werden?'],
+                    ['id' => 'ort', 'typ' => 'text', 'frage' => 'Ort', 'pflicht' => true],
+                    ['id' => 'unterschrift', 'typ' => 'unterschrift', 'frage' => 'Ihre Unterschrift', 'hilfe' => 'Bitte mit dem Finger oder der Maus im Feld unterschreiben.', 'pflicht' => true],
+                ]],
+            'checkup' => ['titel' => 'Gesundheitsuntersuchung', 'kurz' => 'Fragen zur Vorsorge (Check-up), etwa 8 Minuten', 'aktiv' => true,
+                'einleitung' => "Bitte beantworten Sie vor Ihrer Gesundheitsuntersuchung diese Fragen. So bleibt im Gespräch mehr Zeit für Ihre Anliegen.",
+                'wertung' => ['aktiv' => false, 'stufen' => []],
+                'bausteine' => [
+                    ['id' => 'fam', 'typ' => 'mehrfach', 'frage' => 'Gab es bei Eltern oder Geschwistern eine dieser Erkrankungen?', 'hilfe' => 'Mehrere Antworten möglich.',
+                        'optionen' => self::wahl(['Herzinfarkt oder Schlaganfall vor dem 60. Lebensjahr', 'Zuckerkrankheit (Diabetes)', 'Darmkrebs', 'Brustkrebs', 'Andere Krebserkrankung', 'Keine davon / weiß nicht'])],
+                    ['id' => 'beschw', 'typ' => 'janein', 'frage' => 'Haben Sie zurzeit Beschwerden?', 'pflicht' => true],
+                    ['id' => 'beschww', 'typ' => 'textlang', 'frage' => 'Welche Beschwerden haben Sie?', 'wenn' => ['id' => 'beschw', 'wert' => 'ja']],
+                    ['id' => 'rauch', 'typ' => 'auswahl', 'frage' => 'Rauchen Sie?', 'optionen' => self::wahl(['Nein, nie', 'Früher', 'Ja, gelegentlich', 'Ja, täglich'])],
+                    ['id' => 'alk', 'typ' => 'auswahl', 'frage' => 'Wie oft trinken Sie Alkohol?', 'optionen' => self::wahl(['Nie', 'Einmal im Monat oder seltener', '2- bis 4-mal im Monat', '2- bis 3-mal in der Woche', '4-mal in der Woche oder öfter'])],
+                    ['id' => 'bew', 'typ' => 'auswahl', 'frage' => 'Wie oft bewegen Sie sich so, dass Sie ins Schwitzen kommen?', 'optionen' => self::wahl(['Selten oder nie', '1- bis 2-mal in der Woche', '3-mal in der Woche oder öfter'])],
+                    ['id' => 'rr', 'typ' => 'auswahl', 'frage' => 'Ist bei Ihnen ein erhöhter Blutdruck bekannt?', 'optionen' => self::wahl(['Nein', 'Ja, wird behandelt', 'Ja, wird nicht behandelt', 'Weiß nicht'])],
+                    ['id' => 'impf', 'typ' => 'auswahl', 'frage' => 'Ist Ihr Impfschutz (z. B. Tetanus) aktuell?', 'hilfe' => 'Bitte bringen Sie Ihren Impfpass mit.', 'optionen' => self::wahl(['Ja', 'Nein', 'Weiß nicht'])],
+                    ['id' => 'stim', 'typ' => 'skala', 'frage' => 'Wie fühlen Sie sich insgesamt?', 'min' => 0, 'max' => 5, 'links' => 'sehr schlecht', 'rechts' => 'sehr gut'],
+                    ['id' => 'fragen', 'typ' => 'textlang', 'frage' => 'Welche Fragen möchten Sie im Gespräch klären?'],
+                ]],
+            'cat' => ['titel' => 'CAT-Test (COPD)', 'kurz' => 'Wortlaut bitte selbst eintragen (Nutzungsrecht klären), danach einschalten', 'aktiv' => false,
+                'einleitung' => 'Bitte geben Sie bei jeder Frage an, was am besten auf Sie zutrifft.',
+                'wertung' => ['aktiv' => false, 'stufen' => []], 'kuerzel' => 'CAT',
+                'bausteine' => array_merge(array_map(static fn(int $i) => ['id' => 'c' . $i, 'typ' => 'skala', 'frage' => 'Frage ' . $i . ' (Wortlaut aus der Vorlage eintragen)', 'min' => 0, 'max' => 5,
+                    'links' => 'Aussage für 0 eintragen', 'rechts' => 'Aussage für 5 eintragen', 'pflicht' => true, 'kurz' => 'CAT ' . $i, 'akte' => false], range(1, 8)),
+                    [['id' => 'catwert', 'typ' => 'ergebnis', 'frage' => 'CAT-Wert', 'kurz' => 'CAT', 'rechnung' => 'summe', 'felder' => array_map(static fn(int $i) => 'c' . $i, range(1, 8)),
+                        'stufen' => [['ab' => 0, 'text' => 'geringe Auswirkung'], ['ab' => 10, 'text' => 'mittlere Auswirkung'], ['ab' => 21, 'text' => 'hohe Auswirkung'], ['ab' => 31, 'text' => 'sehr hohe Auswirkung']]]])],
+        ];
+    }
+}

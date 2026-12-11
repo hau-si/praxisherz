@@ -1,0 +1,830 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Aufnahmebogen (ausführlich)",
+ "kurz": "Mit Beruf, Notfallkontakt, Rauchen mit Packungsjahren, BMI und Unterschrift, etwa 10 Minuten",
+ "daten": {
+  "einleitung": "Herzlich willkommen in unserer Praxis!\n\nDamit wir uns gut auf Ihren Besuch vorbereiten können, bitten wir Sie um einige Angaben zu Ihrer Gesundheit. Fragen, die Sie nicht beantworten möchten, können Sie überspringen.",
+  "bausteine": [
+   {
+    "id": "grund",
+    "typ": "textlang",
+    "frage": "Weshalb kommen Sie zu uns?",
+    "hilfe": "Beschwerden, Wunsch nach Vorsorge, Überweisung …",
+    "pflicht": true,
+    "akte": true,
+    "kurz": "Grund"
+   },
+   {
+    "id": "hausarzt",
+    "typ": "text",
+    "frage": "Wer ist Ihre Hausärztin oder Ihr Hausarzt?",
+    "hilfe": "Name und Ort",
+    "pflicht": false,
+    "akte": true,
+    "kurz": "Alter HA"
+   },
+   {
+    "id": "b78s7d2c",
+    "typ": "email",
+    "frage": "Wie lautet Ihre E-Mail-Adresse?",
+    "hilfe": "Für Rückfragen und – wenn Sie möchten – Terminerinnerungen.",
+    "pflicht": false,
+    "akte": true,
+    "kurz": "E-Mail"
+   },
+   {
+    "id": "baszr34t",
+    "typ": "telefon",
+    "frage": "Wie lautet Ihre Telefonnummer (bevorzugt Handynummer)?",
+    "hilfe": "z. B. 0160123456789",
+    "pflicht": false,
+    "akte": true,
+    "kurz": "Tel"
+   },
+   {
+    "id": "erinnerung",
+    "typ": "mehrfach",
+    "frage": "Dürfen wir Sie an Termine erinnern und Ihnen Mitteilungen der Praxis schicken?",
+    "hilfe": "Freiwillig. Sie können die Einwilligung jederzeit ohne Angabe von Gründen in der Praxis widerrufen. Mehrere Antworten möglich.",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Ja, per SMS",
+      "punkte": 0
+     },
+     {
+      "text": "Ja, per E-Mail",
+      "punkte": 0
+     },
+     {
+      "text": "Nein, bitte keine Erinnerungen",
+      "punkte": 0
+     }
+    ],
+    "kurz": "Erinnerungen"
+   },
+   {
+    "id": "notfallname",
+    "typ": "text",
+    "frage": "Wen dürfen wir im Notfall benachrichtigen?",
+    "hilfe": "Name und Beziehung zu Ihnen, z. B. „Erika Mustermann, Ehefrau“",
+    "pflicht": false,
+    "akte": true,
+    "kurz": "Notfallkontakt"
+   },
+   {
+    "id": "notfalltel",
+    "typ": "telefon",
+    "frage": "Telefonnummer dieser Person",
+    "pflicht": false,
+    "akte": true,
+    "kurz": "Notfallkontakt Tel"
+   },
+   {
+    "id": "beruf",
+    "typ": "text",
+    "frage": "Welchen Beruf üben Sie aus?",
+    "hilfe": "Auch „Rentner“, „Schüler“, „Studium“ oder „zurzeit nicht berufstätig“",
+    "pflicht": false,
+    "akte": true,
+    "kurz": "Beruf"
+   },
+   {
+    "id": "berufstd",
+    "typ": "zahl",
+    "frage": "Wie viele Stunden arbeiten Sie pro Woche?",
+    "pflicht": false,
+    "akte": true,
+    "min": 0,
+    "max": 100,
+    "einheit": "Stunden/Woche",
+    "kurz": "Wochenarbeitszeit",
+    "wenn": {
+     "id": "beruf",
+     "op": "gefuellt"
+    }
+   },
+   {
+    "id": "berufhaltung",
+    "typ": "auswahl",
+    "frage": "Wie arbeiten Sie überwiegend?",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Überwiegend sitzend",
+      "punkte": 0
+     },
+     {
+      "text": "Überwiegend stehend",
+      "punkte": 0
+     },
+     {
+      "text": "Überwiegend gehend",
+      "punkte": 0
+     },
+     {
+      "text": "Abwechselnd",
+      "punkte": 0
+     }
+    ],
+    "kurz": "Arbeit",
+    "wenn": {
+     "id": "beruf",
+     "op": "gefuellt"
+    }
+   },
+   {
+    "id": "berufart",
+    "typ": "auswahl",
+    "frage": "Ist Ihre Arbeit eher geistig oder körperlich?",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Überwiegend geistig",
+      "punkte": 0
+     },
+     {
+      "text": "Überwiegend körperlich",
+      "punkte": 0
+     },
+     {
+      "text": "Beides etwa gleich",
+      "punkte": 0
+     }
+    ],
+    "kurz": "Art der Arbeit",
+    "wenn": {
+     "id": "beruf",
+     "op": "gefuellt"
+    }
+   },
+   {
+    "id": "erkr",
+    "typ": "mehrfach",
+    "frage": "Welche Erkrankungen sind bei Ihnen bekannt?",
+    "hilfe": "Mehrere Antworten möglich.",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Bluthochdruck",
+      "punkte": 0
+     },
+     {
+      "text": "Zuckerkrankheit (Diabetes)",
+      "punkte": 0
+     },
+     {
+      "text": "Herzerkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Asthma oder COPD",
+      "punkte": 0
+     },
+     {
+      "text": "Schilddrüsenerkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Krebserkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Depression oder Angsterkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Keine davon",
+      "punkte": 0
+     }
+    ],
+    "kurz": "VE"
+   },
+   {
+    "id": "erkrw",
+    "typ": "textlang",
+    "frage": "Weitere Erkrankungen",
+    "pflicht": false,
+    "akte": true,
+    "kurz": "VE weitere"
+   },
+   {
+    "id": "op",
+    "typ": "janein",
+    "frage": "Wurden Sie schon einmal operiert?",
+    "pflicht": false,
+    "akte": true,
+    "kurz": "OPs"
+   },
+   {
+    "id": "opw",
+    "typ": "textlang",
+    "frage": "Welche Operationen (mit Jahr)?",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "op",
+     "wert": "ja"
+    },
+    "kurz": "OPs"
+   },
+   {
+    "id": "med",
+    "typ": "janein",
+    "frage": "Nehmen Sie regelmäßig Medikamente ein?",
+    "pflicht": true,
+    "akte": true,
+    "kurz": "Medis"
+   },
+   {
+    "id": "medw",
+    "typ": "textlang",
+    "frage": "Welche Medikamente nehmen Sie ein?",
+    "hilfe": "Name, Stärke und wie oft, z. B. „Ramipril 5 mg, morgens 1“",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "med",
+     "wert": "ja"
+    },
+    "kurz": "Medis"
+   },
+   {
+    "id": "all",
+    "typ": "janein",
+    "frage": "Haben Sie Allergien oder Unverträglichkeiten?",
+    "pflicht": true,
+    "akte": true,
+    "kurz": "ALLERGIEN"
+   },
+   {
+    "id": "allw",
+    "typ": "text",
+    "frage": "Welche Allergien oder Unverträglichkeiten?",
+    "hilfe": "Auch Medikamente, Pflaster, Latex",
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "all",
+     "wert": "ja"
+    },
+    "kurz": "ALLERGIEN"
+   },
+   {
+    "id": "rauch",
+    "typ": "auswahl",
+    "frage": "Rauchen Sie?",
+    "pflicht": false,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Nein, nie",
+      "punkte": 0
+     },
+     {
+      "text": "Früher",
+      "punkte": 0
+     },
+     {
+      "text": "Ja",
+      "punkte": 0
+     }
+    ],
+    "kurz": "Raucher",
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "bi5f19rs",
+    "typ": "zahl",
+    "frage": "Wie viele Zigaretten rauchen Sie pro Tag?",
+    "pflicht": false,
+    "akte": true,
+    "min": 0,
+    "max": 200,
+    "einheit": "Zigaretten",
+    "wenn": {
+     "id": "rauch",
+     "wert": 2
+    },
+    "kurz": "Zigaretten/Tag",
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "rauchjahre",
+    "typ": "zahl",
+    "frage": "Seit wie vielen Jahren rauchen Sie?",
+    "kurz": "Raucher seit",
+    "einheit": "Jahren",
+    "min": 0,
+    "max": 100,
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "rauch",
+     "wert": 2
+    },
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "py",
+    "typ": "ergebnis",
+    "frage": "Packungsjahre",
+    "kurz": "Packungsjahre",
+    "rechnung": "packyears",
+    "zig": "bi5f19rs",
+    "jahre": "rauchjahre",
+    "stufen": [],
+    "akte": true,
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "exzig",
+    "typ": "zahl",
+    "frage": "Wie viele Zigaretten pro Tag haben Sie geraucht?",
+    "kurz": "Früher Zigaretten/Tag",
+    "einheit": "Zigaretten",
+    "min": 0,
+    "max": 200,
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "rauch",
+     "wert": 1
+    },
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "exjahre",
+    "typ": "zahl",
+    "frage": "Wie viele Jahre haben Sie geraucht?",
+    "kurz": "Geraucht",
+    "einheit": "Jahre",
+    "min": 0,
+    "max": 100,
+    "pflicht": false,
+    "akte": true,
+    "wenn": {
+     "id": "rauch",
+     "wert": 1
+    },
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "pyex",
+    "typ": "ergebnis",
+    "frage": "Packungsjahre (früher)",
+    "kurz": "Packungsjahre (früher)",
+    "rechnung": "packyears",
+    "zig": "exzig",
+    "jahre": "exjahre",
+    "stufen": [],
+    "akte": true,
+    "eintrag": {
+     "art": "freitext",
+     "titel": "nic"
+    }
+   },
+   {
+    "id": "groesse",
+    "typ": "zahl",
+    "frage": "Wie groß sind Sie?",
+    "pflicht": false,
+    "akte": true,
+    "min": 50,
+    "max": 250,
+    "einheit": "cm",
+    "t2med": "groesse"
+   },
+   {
+    "id": "gewicht",
+    "typ": "zahl",
+    "frage": "Wie viel wiegen Sie?",
+    "pflicht": false,
+    "akte": true,
+    "min": 4,
+    "max": 220,
+    "einheit": "kg",
+    "t2med": "gewicht"
+   },
+   {
+    "id": "bmi",
+    "typ": "ergebnis",
+    "frage": "BMI",
+    "kurz": "BMI",
+    "rechnung": "bmi",
+    "groesse": "groesse",
+    "gewicht": "gewicht",
+    "akte": true,
+    "stufen": [
+     {
+      "ab": 0,
+      "text": "Untergewicht"
+     },
+     {
+      "ab": 18.5,
+      "text": "Normalgewicht"
+     },
+     {
+      "ab": 25,
+      "text": "Übergewicht"
+     },
+     {
+      "ab": 30,
+      "text": "Adipositas"
+     }
+    ]
+   },
+   {
+    "id": "schw",
+    "typ": "auswahl",
+    "frage": "Sind Sie schwanger oder könnten Sie schwanger sein?",
+    "pflicht": true,
+    "akte": true,
+    "nur": {
+     "geschlecht": [
+      "w"
+     ],
+     "alter_min": 14,
+     "alter_max": 49
+    },
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Ja",
+      "punkte": 0
+     },
+     {
+      "text": "Unsicher",
+      "punkte": 0
+     },
+     {
+      "text": "Trifft nicht zu",
+      "punkte": 0
+     }
+    ],
+    "kurz": "Schwanger"
+   },
+   {
+    "id": "sonst",
+    "typ": "textlang",
+    "frage": "Möchten Sie uns noch etwas mitteilen?",
+    "pflicht": false,
+    "akte": true,
+    "kurz": "Mitteilung"
+   },
+   {
+    "id": "unterschrift",
+    "typ": "unterschrift",
+    "frage": "Bitte bestätigen Sie Ihre Angaben mit Ihrer Unterschrift",
+    "pflicht": true,
+    "akte": false
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "FB",
+  "akte": true,
+  "sprachen": {
+   "en": {
+    "titel": "Intake form",
+    "einleitung": "A warm welcome to our practice!\n\nTo help us prepare properly for your visit, we would like to ask you for some information about your health. You may skip any questions you do not wish to answer.",
+    "bausteine": {
+     "grund": {
+      "frage": "Why are you coming to see us?",
+      "hilfe": "Complaints, requests for preventive care, referrals …"
+     },
+     "hausarzt": {
+      "frage": "Who is your GP?",
+      "hilfe": "Name and place"
+     },
+     "b78s7d2c": {
+      "frage": "What is your email address?",
+      "hilfe": "For any enquiries and – if you’d like – appointment reminders."
+     },
+     "baszr34t": {
+      "frage": "What is your telephone number (preferably your mobile number)?",
+      "hilfe": "e.g. 0160123456789"
+     },
+     "erinnerung": {
+      "frage": "May we remind you of your appointments and send you messages from the surgery?",
+      "hilfe": "Voluntary. You may withdraw your consent at any time at the surgery without giving a reason. Multiple answers are possible.",
+      "optionen": [
+       "Yes, by text message",
+       "Yes, by email",
+       "No, please, no memories"
+      ]
+     },
+     "notfallname": {
+      "frage": "Who should we contact in an emergency?",
+      "hilfe": "Name and relationship to you, e.g. ‘Erika Mustermann, wife’"
+     },
+     "notfalltel": {
+      "frage": "This person's telephone number"
+     },
+     "beruf": {
+      "frage": "What is your occupation?",
+      "hilfe": "Also ‘pensioner’, ‘school pupil’, ‘student’ or ‘currently not in employment’"
+     },
+     "berufstd": {
+      "frage": "How many hours do you work each week?",
+      "einheit": "Hours per week"
+     },
+     "berufhaltung": {
+      "frage": "How do you mainly work?",
+      "optionen": [
+       "Mostly sedentary",
+       "Mostly standing",
+       "Mostly walking",
+       "Alternately"
+      ]
+     },
+     "berufart": {
+      "frage": "Is your work more mental or physical?",
+      "optionen": [
+       "Predominantly mental",
+       "Predominantly physical",
+       "Both are roughly the same"
+      ]
+     },
+     "erkr": {
+      "frage": "What medical conditions do you have?",
+      "hilfe": "Multiple answers are possible.",
+      "optionen": [
+       "High blood pressure",
+       "Diabetes",
+       "Heart disease",
+       "Asthma or COPD",
+       "Thyroid disorder",
+       "Cancer",
+       "Depression or anxiety disorder",
+       "None of the above"
+      ]
+     },
+     "erkrw": {
+      "frage": "Other conditions"
+     },
+     "op": {
+      "frage": "Have you ever had an operation?"
+     },
+     "opw": {
+      "frage": "Which operations (with the year)?"
+     },
+     "med": {
+      "frage": "Do you take any medication regularly?"
+     },
+     "medw": {
+      "frage": "What medication are you taking?",
+      "hilfe": "Name, strength and frequency, e.g. ‘Ramipril 5 mg, 1 in the morning’"
+     },
+     "all": {
+      "frage": "Do you have any allergies or intolerances?"
+     },
+     "allw": {
+      "frage": "What allergies or intolerances do you have?",
+      "hilfe": "Medicines, plasters and latex, too"
+     },
+     "rauch": {
+      "frage": "Do you smoke?",
+      "optionen": [
+       "No, never",
+       "In the past",
+       "Yes"
+      ]
+     },
+     "bi5f19rs": {
+      "frage": "How many cigarettes do you smoke per day?",
+      "einheit": "cigarettes"
+     },
+     "groesse": {
+      "frage": "How tall are you?",
+      "einheit": "cm"
+     },
+     "gewicht": {
+      "frage": "How much do you weigh?",
+      "einheit": "kg"
+     },
+     "schw": {
+      "frage": "Are you pregnant, or could you be pregnant?",
+      "optionen": [
+       "No",
+       "Yes",
+       "Uncertain",
+       "Not applicable"
+      ]
+     },
+     "sonst": {
+      "frage": "Is there anything else you’d like to tell us?"
+     },
+     "unterschrift": {
+      "frage": "Please confirm your details by signing below"
+     },
+     "rauchjahre": {
+      "frage": "For how many years have you been smoking?",
+      "einheit": "years"
+     },
+     "exzig": {
+      "frage": "How many cigarettes per day did you smoke?",
+      "einheit": "cigarettes"
+     },
+     "exjahre": {
+      "frage": "For how many years did you smoke?",
+      "einheit": "years"
+     },
+     "py": {
+      "frage": "Pack-years"
+     },
+     "pyex": {
+      "frage": "Pack-years (former)"
+     },
+     "bmi": {
+      "frage": "BMI"
+     }
+    }
+   },
+   "uk": {
+    "titel": "Анкета для прийому",
+    "einleitung": "Щиро вітаємо вас у нашій клініці!\n\nЩоб ми могли якнайкраще підготуватися до вашого візиту, просимо вас надати деяку інформацію про ваш стан здоров’я. Питання, на які ви не бажаєте відповідати, можна пропустити.",
+    "bausteine": {
+     "grund": {
+      "frage": "Чому ви звертаєтеся до нас?",
+      "hilfe": "Скарги, бажання пройти профілактичне обстеження, направлення до фахівця…"
+     },
+     "hausarzt": {
+      "frage": "Хто є вашим сімейним лікарем?",
+      "hilfe": "Ім'я та місце проживання"
+     },
+     "b78s7d2c": {
+      "frage": "Яка у вас адреса електронної пошти?",
+      "hilfe": "У разі виникнення запитань та — якщо бажаєте — для нагадувань про зустрічі."
+     },
+     "baszr34t": {
+      "frage": "Який у вас номер телефону (бажано номер мобільного)?",
+      "hilfe": "наприклад, 0160123456789"
+     },
+     "erinnerung": {
+      "frage": "Чи можемо ми нагадувати Вам про призначені зустрічі та надсилати повідомлення від клініки?",
+      "hilfe": "На добровільній основі. Ви можете будь-коли відкликати свою згоду в клініці без зазначення причин. Можливі кілька варіантів відповіді.",
+      "optionen": [
+       "Так, через SMS",
+       "Так, електронною поштою",
+       "Ні, будь ласка, ніяких спогадів"
+      ]
+     },
+     "notfallname": {
+      "frage": "Кому ми можемо повідомити у разі надзвичайної ситуації?",
+      "hilfe": "Ім’я та стосунки з вами, наприклад: «Еріка Мустерманн, дружина»"
+     },
+     "notfalltel": {
+      "frage": "Номер телефону цієї особи"
+     },
+     "beruf": {
+      "frage": "Якою професією Ви займаєтеся?",
+      "hilfe": "А також «пенсіонери», «учні», «студенти» або «наразі не працюють»"
+     },
+     "berufstd": {
+      "frage": "Скільки годин на тиждень ви працюєте?",
+      "einheit": "Годин на тиждень"
+     },
+     "berufhaltung": {
+      "frage": "Як ви переважно працюєте?",
+      "optionen": [
+       "Переважно сидячий",
+       "Переважно стоячи",
+       "Переважно пішки",
+       "По черзі"
+      ]
+     },
+     "berufart": {
+      "frage": "Ваша робота — це скоріше розумова чи фізична?",
+      "optionen": [
+       "Переважно розумовий",
+       "Переважно фізичний",
+       "Обидва приблизно однакові"
+      ]
+     },
+     "erkr": {
+      "frage": "Які захворювання у вас діагностовано?",
+      "hilfe": "Можна вибрати кілька варіантів відповіді.",
+      "optionen": [
+       "Гіпертонія",
+       "Цукровий діабет (діабет)",
+       "Серцева хвороба",
+       "Астма або ХОЗЛ",
+       "Захворювання щитовидної залози",
+       "Рак",
+       "Депресія чи тривожний розлад",
+       "Жодне з них"
+      ]
+     },
+     "erkrw": {
+      "frage": "Інші захворювання"
+     },
+     "op": {
+      "frage": "Вас коли-небудь оперували?"
+     },
+     "opw": {
+      "frage": "Які операції (з зазначенням року)?"
+     },
+     "med": {
+      "frage": "Ви регулярно приймаєте ліки?"
+     },
+     "medw": {
+      "frage": "Які ліки ви приймаєте?",
+      "hilfe": "Назва, дозування та частота прийому, наприклад: «Раміприл 5 мг, 1 таблетка вранці»"
+     },
+     "all": {
+      "frage": "Чи є у вас алергія або непереносимість?"
+     },
+     "allw": {
+      "frage": "Які алергії чи непереносимості?",
+      "hilfe": "А також ліки, пластирі, латекс"
+     },
+     "rauch": {
+      "frage": "Ви курите?",
+      "optionen": [
+       "Ні, ніколи",
+       "Раніше",
+       "Так"
+      ]
+     },
+     "bi5f19rs": {
+      "frage": "Скільки сигарет ви курите на день?",
+      "einheit": "сигарет"
+     },
+     "groesse": {
+      "frage": "Який у вас зріст?",
+      "einheit": "см"
+     },
+     "gewicht": {
+      "frage": "Скільки ви важите?",
+      "einheit": "кг"
+     },
+     "schw": {
+      "frage": "Ви вагітні або, можливо, вагітні?",
+      "optionen": [
+       "Ні",
+       "Так",
+       "Невизначено",
+       "Не відповідає дійсності"
+      ]
+     },
+     "sonst": {
+      "frage": "Чи хочете ви ще щось нам повідомити?"
+     },
+     "unterschrift": {
+      "frage": "Будь ласка, підтвердьте свої дані своїм підписом"
+     },
+     "rauchjahre": {
+      "frage": "Скільки років ви курите?",
+      "einheit": "років"
+     },
+     "exzig": {
+      "frage": "Скільки сигарет на день ви курили?",
+      "einheit": "сигарет"
+     },
+     "exjahre": {
+      "frage": "Скільки років ви курили?",
+      "einheit": "років"
+     },
+     "py": {
+      "frage": "Пачко-роки"
+     },
+     "pyex": {
+      "frage": "Пачко-роки (раніше)"
+     },
+     "bmi": {
+      "frage": "ІМТ"
+     }
+    }
+   }
+  }
+ }
+}

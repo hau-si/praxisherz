@@ -16,7 +16,7 @@ import (
 func testConfig(t *testing.T, srv *httptest.Server) *Config {
 	t.Helper()
 	sum := sha256.Sum256(srv.Certificate().Raw)
-	return &Config{ServerURL: srv.URL, LauncherKey: "0123456789abcdef0123456789abcdef", CertSHA256: hex.EncodeToString(sum[:]),
+	return &Config{ServerAdresse: srv.URL, StarterSchluessel: "0123456789abcdef0123456789abcdef", CertSHA256: hex.EncodeToString(sum[:]),
 		Contexts: map[string]string{"praxisherz-kasse": "/starter/kasse", "praxisherz-signatur": "/starter/signatur"}}
 }
 
@@ -35,7 +35,7 @@ func TestStartMitSchemaUndPfad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gotPath != "/starter/signatur" || gotAuth != "Bearer "+cfg.LauncherKey {
+	if gotPath != "/starter/signatur" || gotAuth != "Bearer "+cfg.StarterSchluessel {
 		t.Fatalf("Pfad %q, Kopf %q", gotPath, gotAuth)
 	}
 	if gotBody["schema"] != "praxisherz-signatur" {

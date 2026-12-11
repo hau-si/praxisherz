@@ -17,7 +17,7 @@ interface Zahlung {
     /** Adresse des Kundenportals (Zahlungsart, Rechnungen, Kündigung). */
     public function portal(array $abo, string $zurueck): string;
     /** Einen Monatspreis gutschreiben (Praxis wirbt Praxis). */
-    public function gutschrift(array $abo, int $cent): void;
+    public function gutschrift(array $abo, int $cent, string $kennung = ''): void;
 }
 
 /**
@@ -37,7 +37,7 @@ final class ZahlungTest implements Zahlung {
     public function aendern(array $abo): void {}
     public function pausieren(array $abo, bool $pause): void {}
     public function portal(array $abo, string $zurueck): string { return $this->seite($abo, $zurueck, 'portal'); }
-    public function gutschrift(array $abo, int $cent): void {}
+    public function gutschrift(array $abo, int $cent, string $kennung = ''): void {}
 }
 
 /** Gemeinsame Abläufe für die Anfragen der Praxisserver (/v1/abo/…) und die Meldungen des Zahlungsdienstes. */
@@ -76,11 +76,20 @@ final class AboDienst {
         return ['url' => $this->dienst()->portal($abo, self::zurueck((string)($anfrage['zurueck'] ?? '')))];
     }
 
-    /** Bezahlte Rechnung verbuchen, Werbe-Gutschriften an den Zahlungsdienst weitergeben. */
-    public function bezahlt(int $lizenz, int $bis = 0): void {
-        foreach ($this->abos->bezahlt($lizenz, $bis) as $wer) {
+    /** Bezahlte Rechnung verbuchen, Werbe-Gutschriften an den Zahlungsdienst weitergeben. Liefert die Lizenzen mit neuer Gutschrift. */
+    public function bezahlt(int $lizenz, int $bis = 0, int $nettoCent = -1, string $beleg = ''): array {
+        $gut = $this->abos->bezahlt($lizenz, $bis, $nettoCent, $beleg);
+        foreach ($gut as $wer) {
             $abo = $this->abos->von($wer);
-            if ($abo['stellen'] !== [] && $this->zahlung) $this->zahlung->gutschrift($abo, Preis::monat($abo['stellen']));
+            // Kennung je geworbener Lizenz und Empfänger: Wird die Meldung wiederholt, schreibt der Zahlungsdienst nicht doppelt gut.
+            if ($abo['stellen'] !== [] && $this->zahlung) $this->zahlung->gutschrift($abo, $this->abos->monatspreis($abo), 'werbung-' . $lizenz . '-' . $wer);
         }
+        return $gut;
+    }
+
+    /** Tarif einer Lizenz von Hand setzen; bei laufendem Abo auch beim Zahlungsdienst (anteilig ab sofort). */
+    public function tarifSetzen(int $lizenz, int $tarif): void {
+        $abo = $this->abos->tarifSetzen($lizenz, $tarif);
+        if (in_array($abo['stand'], ['aktiv', 'pausiert'], true) && $this->zahlung) $this->zahlung->aendern($abo);
     }
 }

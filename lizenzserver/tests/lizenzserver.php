@@ -9,6 +9,8 @@ require __DIR__ . '/../src/Verwaltung.php';
 require __DIR__ . '/../src/Preis.php';
 require __DIR__ . '/../src/Abos.php';
 require __DIR__ . '/../src/Zahlung.php';
+require __DIR__ . '/../src/Tarife.php';
+require __DIR__ . '/../src/Partner.php';
 
 $fehler = 0;
 function pruefe(bool $ok, string $text): void {
@@ -79,6 +81,17 @@ for ($i = 0; $i < 3; $i++) $l->merken('test');
 pruefe(!$l->erlaubt('test', 3, 600) && $l->erlaubt('test', 4, 600) && $l->erlaubt('anderer', 1, 600), 'Bremse falsch');
 $l->loeschen($did);
 pruefe(count($l->liste()) === 1 && $l->stand($demo, SERVER_A)['status'] === 'unbekannt', 'Löschen');
+// Die Nummer einer gelöschten Lizenz wird nie neu vergeben (an ihr hängen Abo, Zahlungen und Empfehlungen) – auch nicht, wenn es die höchste war.
+$hoch = $l->ausstellen('Praxis Max Mustermann', 'demo', time() + 86400);
+$hochNr = (int)$l->liste()[0]['id'];
+foreach ($l->liste() as $z) if (Lizenzen::hash($hoch) === $z['hash']) $hochNr = (int)$z['id'];
+$l->loeschen($hochNr);
+$nach = $l->ausstellen('Praxis Erika Musterfrau', 'demo', time() + 86400);
+$nachNr = 0;
+foreach ($l->liste() as $z) if (Lizenzen::hash($nach) === $z['hash']) $nachNr = (int)$z['id'];
+pruefe($nachNr > $hochNr && $l->eine($hochNr) === null, 'Nummer einer gelöschten Lizenz neu vergeben: ' . $hochNr . ' → ' . $nachNr);
+$l->loeschen($nachNr);
+pruefe(count($l->liste()) === 1, 'Aufräumen nach der Nummernprüfung');
 
 // Datum aus dem Formular
 pruefe(Verwaltung::bis('') === 0 && date('H:i:s', Verwaltung::bis('2027-01-31') + 0) !== '' && Verwaltung::bis('2027-01-31') > mktime(0, 0, 0, 1, 31, 2027) - 86400, 'Datum');

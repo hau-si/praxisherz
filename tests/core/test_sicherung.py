@@ -281,8 +281,15 @@ class Wiederherstellen(Umgebung):
         self.s.backup()
         self.db('spätere Fassung')
         (self.t / 'data/core/core.sqlite-wal').write_text('alt')
+        # Das Modulverzeichnis beschreibt, was jetzt installiert ist: es bleibt stehen (und damit bei root), sonst lesen es die root-Dienste nicht mehr.
+        verzeichnis = self.t / 'data/core/modules.json'
+        vorher = verzeichnis.read_text() if verzeichnis.is_file() else None
+        if vorher is not None:
+            verzeichnis.write_text(vorher + '\n')
         msg = self.s.restore_part('latest', 'core', ['true'], ['true'])
         self.assertIn('wiederhergestellt', msg)
+        if vorher is not None:
+            self.assertEqual(verzeichnis.read_text(), vorher + '\n')
         self.assertEqual(self.db_value(), 'erste Fassung')
         self.assertFalse((self.t / 'data/core/core.sqlite-wal').exists())
         self.assertTrue((self.t / 'data/core/anfragen').is_dir())
@@ -318,6 +325,396 @@ class Totalausfall(Umgebung):
         self.assertIn('wiederhergestellt', self.s.restore_part('latest', 'core', ['true'], ['true']))
         with self.assertRaisesRegex(self.s.Fehler, 'schon Daten'):
             self.s.full_restore(ziel, pw.strip())
+
+
+class TotalausfallMitModulen(Umgebung):
+    """Komplett-Wiederherstellung: Update-Kanal, Zeitplan, Modul-Schalter und die Liste der Module kommen zurück; Module und Drucker
+    stellt nacharbeit() wieder her oder meldet klar, was zu tun bleibt."""
+
+    def vorbereiten(self):
+        (self.t / 'data/beispiel/t2med').mkdir(parents=True)
+        (self.t / 'data/beispiel/daten.txt').write_text('Modul-Daten')
+        registry = {'modules': [{'module': {'id': 'beispiel', 'name': 'Beispiel', 'version': '1.2.0'}, 'backup': {'paths': [str(self.t / 'data/beispiel')], 'snapshot': None}},
+                                {'module': {'id': 'zusatz', 'name': 'Zusatz', 'version': '0.3.0-beta.4', 'requires': ['beispiel']}},
+                                {'module': {'id': 'alt', 'name': 'Altmodul', 'version': '2.0.0'}}]}
+        (self.t / 'data/core/modules.json').write_text(json.dumps(registry))
+        (self.t / 'data/update').mkdir()
+        (self.t / 'data/update/einstellungen.json').write_text(json.dumps({'kanal': 'beta', 'signatur': 'beta'}))
+        (self.t / 'data/module').mkdir()
+        (self.t / 'data/module/status.json').write_text(json.dumps({'auto': False, 'running': {'id': 'x'}, 'installed': []}))
+        self.ready()
+        self.s.set_schedule({'haeufigkeit': 'woechentlich', 'uhrzeit': '21:15', 'wochentag': 2})
+        bestand = {'drucker': [{'name': 'A4-Empfang', 'uri': 'ipp://192.0.2.90/ipp/print', 'beschreibung': 'Praxisherz Praxisdrucker', 'freigabe': ['ipp']}],
+                   'arbeitsgruppe': 'PRAXIS', 'dateifreigaben': ['fax/ablage']}
+        import kienzle.drucker
+        with mock.patch.object(kienzle.drucker, 'bestand', return_value=bestand):
+            self.s.backup()
+        pw = (self.t / 'etc/kienzle/sicherung/passwort').read_text()
+        out = self.restore_all()
+        system = out / str(self.t / 'data/sicherung/stand/system').lstrip('/')
+        self.assertEqual(json.loads((system / 'update.json').read_text()), {'kanal': 'beta', 'signatur': 'beta'})
+        m = json.loads((system / 'module.json').read_text())
+        self.assertFalse(m['automatisch'])
+        self.assertEqual([(r['id'], r['version']) for r in m['module']], [('beispiel', '1.2.0'), ('zusatz', '0.3.0-beta.4'), ('alt', '2.0.0')])
+        self.assertEqual(json.loads((system / 'drucker.json').read_text()), bestand)
+        # Nie das eigene Passwort, auch nicht über den Systemstand.
+        for datei in out.rglob('*'):
+            if datei.is_file():
+                self.assertNotIn(pw.strip().encode(), datei.read_bytes(), datei)
+        shutil.rmtree(out)
+        for d in ('etc/kienzle', 'data', 'timer.d'):
+            shutil.rmtree(self.t / d)
+        (self.t / 'data/core').mkdir(parents=True)
+        (self.t / 'etc/kienzle').mkdir(parents=True)
+        return pw.strip(), bestand
+
+    def test_einstellungen_und_plan_kommen_zurueck(self):
+        pw, bestand = self.vorbereiten()
+        self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw)
+        self.assertEqual(json.loads((self.t / 'data/update/einstellungen.json').read_text()), {'kanal': 'beta', 'signatur': 'beta'})
+        self.assertEqual(json.loads((self.t / 'data/module/status.json').read_text()), {'auto': False})      # nur der Schalter, kein alter Zustand
+        self.assertIn('OnCalendar=Wed *-*-* 21:15:00', (self.t / 'timer.d/zeitplan.conf').read_text())
+        self.assertEqual((self.t / 'data/beispiel/daten.txt').read_text(), 'Modul-Daten')
+        plan = json.loads((self.t / 'data/sicherung/nacharbeit.json').read_text())
+        self.assertEqual([(r['id'], r['version'], r['braucht']) for r in plan['module']],
+                         [('beispiel', '1.2.0', []), ('zusatz', '0.3.0-beta.4', ['beispiel']), ('alt', '2.0.0', [])])
+        self.assertEqual(plan['drucker'], bestand)
+        self.assertEqual(oct((self.t / 'data/sicherung/nacharbeit.json').stat().st_mode & 0o777), '0o600')
+
+    def test_nacharbeit_installiert_oder_meldet(self):
+        pw, bestand = self.vorbereiten()
+        self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw)
+        import kienzle.drucker
+        import kienzle.module as mo
+        # Der Installer schreibt das Modulverzeichnis vor der Nacharbeit neu (auf der neuen VM ist noch kein Modul installiert).
+        (self.t / 'data/core/modules.json').write_text(json.dumps({'modules': []}))
+        da: dict = {}
+        ablauf = []
+
+        def install(mid, version):
+            ablauf.append((mid, version))
+            if mid == 'zusatz' and 'beispiel' not in da:
+                raise mo.Fehler('Zusatz braucht zuerst das Modul „beispiel“.')
+            da[mid] = {}
+            return 'ok'
+
+        # Angeboten: beispiel neuer als gesichert, zusatz gleich, alt nur in älterer Fassung.
+        angebot = {'available': [{'id': 'zusatz', 'version': '0.3.0-beta.4'}, {'id': 'beispiel', 'version': '1.3.0'}, {'id': 'alt', 'version': '1.9.0'}]}
+        with mock.patch.object(mo, 'STATE', self.t / 'modulstand'), mock.patch.object(mo, 'check', return_value=angebot), \
+                mock.patch.object(mo, 'installed', side_effect=lambda: dict(da)), \
+                mock.patch.object(mo, 'account') as account, mock.patch.object(mo, 'install', side_effect=install), mock.patch.object(mo, 'set_status'), \
+                mock.patch.object(kienzle.drucker, 'wiederherstellen', return_value=(['Drucker wieder angelegt.'], ['Dateifreigabe „fax/ablage“: bitte …'])) as drucker:
+            r = self.s.nacharbeit()
+            drucker.assert_called_once_with(bestand)
+            self.assertEqual(ablauf, [('beispiel', '1.3.0'), ('zusatz', '0.3.0-beta.4')])          # erst das gebrauchte Modul, nie die ältere Fassung
+            self.assertEqual([c.args[0] for c in account.call_args_list], ['beispiel', 'alt', 'zusatz'])   # Besitz der Daten auch für später
+            self.assertEqual(self.s.nacharbeit(), {'erledigt': [], 'offen': []})                     # Plan ist abgearbeitet
+        self.assertIn('Modul „Beispiel“ 1.3.0 wieder installiert (gesichert war 1.2.0).', r['erledigt'])
+        self.assertIn('Modul „Zusatz“ 0.3.0-beta.4 wieder installiert.', r['erledigt'])
+        self.assertTrue(any('Altmodul' in z and 'NICHT installieren' in z and '2.0.0' in z for z in r['offen']), r['offen'])
+        self.assertTrue(any('fax/ablage' in z for z in r['offen']))
+        self.assertFalse((self.t / 'data/sicherung/nacharbeit.json').exists())
+        st = self.status()
+        self.assertEqual(st['letzte_wiederherstellung']['offen'], r['offen'])
+        self.assertTrue(any('fehlen noch Module: Altmodul' in w for w in st['warnungen']), st['warnungen'])
+        # Sobald das Modul installiert ist, verschwindet die Warnung.
+        (self.t / 'data/core/modules.json').write_text(json.dumps({'modules': [{'module': {'id': 'alt'}}]}))
+        self.assertFalse(any('fehlen noch Module' in w for w in self.s.set_status()['warnungen']))
+
+    def test_nacharbeit_ohne_angebot_und_mit_fehlschlag(self):
+        pw, _ = self.vorbereiten()
+        self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw)
+        import kienzle.drucker
+        import kienzle.module as mo
+        angebot = {'available': [{'id': 'beispiel', 'version': '1.2.0'}]}
+        with mock.patch.object(mo, 'STATE', self.t / 'modulstand'), mock.patch.object(mo, 'check', return_value=angebot), \
+                mock.patch.object(mo, 'installed', return_value={}), \
+                mock.patch.object(mo, 'account'), mock.patch.object(mo, 'install', side_effect=OSError(28, 'voll')), mock.patch.object(mo, 'set_status'), \
+                mock.patch.object(kienzle.drucker, 'wiederherstellen', return_value=([], [])):
+            r = self.s.nacharbeit()
+        self.assertEqual(r['erledigt'], [])
+        self.assertTrue(any('Beispiel' in z and 'ließ sich nicht wieder installieren' in z for z in r['offen']), r['offen'])
+        self.assertTrue(any('Zusatz' in z and 'wird hier nicht angeboten' in z for z in r['offen']), r['offen'])
+
+    def test_datenbank_im_unterordner_bleibt_im_unterordner(self):
+        pw, _ = self.vorbereiten()
+        echt = self.s.Repo
+
+        class MitUnterordner(echt):          # legt nach dem Zurückholen eine Datenbank in einen Unterordner des Stands
+            def ok(repo, *args, **kw):       # noqa: N805
+                out = super().ok(*args, **kw)
+                if args[:1] == ('restore',):
+                    ziel = Path(args[args.index('--target') + 1]) / str(self.t / 'data/sicherung/stand/beispiel/t2med').lstrip('/')
+                    ziel.mkdir(parents=True)
+                    (ziel / 'patienten.sqlite').write_text('erfunden')
+                return out
+
+        with mock.patch.object(self.s, 'Repo', MitUnterordner):
+            self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw)
+        self.assertEqual((self.t / 'data/beispiel/t2med/patienten.sqlite').read_text(), 'erfunden')
+        self.assertFalse((self.t / 'data/beispiel/patienten.sqlite').exists())
+        self.assertFalse((self.t / 'data/system').exists())
+
+
+@unittest.skipIf(REAL, 'nur mit nachgebautem restic (kein Onlinespeicher in der Testumgebung)')
+class Onlinespeicher(Umgebung):
+    """Zweite Sicherung in einen Onlinespeicher (S3): eigenes Repository, eigenes Passwort, Zugangsdaten nur für root und auf dem Blatt."""
+    GEHEIM = 'ErfundenerGeheimerSchluessel0123456789'
+    ANGABEN = {'anbieter': 'hetzner', 'endpunkt': 'fsn1.your-objectstorage.com', 'bucket': 'praxis-beispiel', 'ordner': '', 'kennung': 'ERFUNDENEKENNUNG01', 'geheim': GEHEIM}
+
+    def setUp(self):
+        super().setUp()
+        # restic bekommt nur die Umgebung des Dienstes: der nachgebaute Anbieter liest Ordner und gültigen Schlüssel über ein Startskript.
+        self.geheim(self.GEHEIM)
+        start = self.t / 'bin/restic'
+        start.write_text(f'#!/bin/sh\nFAKE_S3="{self.t}/s3" FAKE_SFTP="{self.t}/sftp" FAKE_S3_GEHEIM="$(cat "{self.t}/s3-geheim")" exec "{RESTIC}" "$@"\n')
+        start.chmod(0o755)
+        self.s.RESTIC = str(start)
+        self.wolke = self.t / 's3/fsn1.your-objectstorage.com/praxis-beispiel/praxisherz'
+
+    def geheim(self, wert):
+        (self.t / 's3-geheim').write_text(wert)
+
+    def online(self):
+        self.ready()
+        (self.t / 'data/sicherung/blatt.html').unlink()
+        return self.s.online_setup(dict(self.ANGABEN), 'Praxis Beispiel')
+
+    def test_angaben_pruefen(self):
+        ok = self.s.check_online(dict(self.ANGABEN, endpunkt='https://FSN1.your-objectstorage.com/'))
+        self.assertEqual((ok['art'], ok['endpunkt'], ok['region'], ok['ordner']), ('s3', 'fsn1.your-objectstorage.com', 'fsn1', 'praxisherz'))
+        self.assertEqual(self.s.check_target(dict(self.ANGABEN, art='s3')), ok)
+        frei = self.s.check_online(dict(self.ANGABEN, anbieter='andere', endpunkt='s3.example.org', region='de-1'))
+        self.assertEqual((frei['endpunkt'], frei['region']), ('s3.example.org', 'de-1'))
+        for falsch in ({'anbieter': 'unbekannt'}, {'endpunkt': 'hel1.your-objectstorage.com'}, {'endpunkt': 's3.example.org'}, {'bucket': 'Groß'}, {'bucket': 'a/../b'},
+                       {'ordner': '../x'}, {'ordner': 'a b'}, {'kennung': 'mit leer'}, {'geheim': 'kurz'}, {'geheim': 'mit leerzeichen drin'},
+                       {'anbieter': 'andere', 'endpunkt': 'localhost'}, {'anbieter': 'andere', 'endpunkt': 's3.example.org/pfad'},
+                       {'anbieter': 'andere', 'endpunkt': 'a@b.example.org'}):
+            with self.assertRaises(self.s.Fehler, msg=str(falsch)):
+                self.s.check_online({**self.ANGABEN, **falsch})
+        for a in self.s.ANBIETER.values():                       # nur Standorte in Deutschland (Synology: Europa, laut Anbieter Frankfurt)
+            self.assertFalse(any(h.startswith(('hel1', 'us-', 'tw-')) or 'eu-south' in h for h in a['orte']))
+
+    def test_erst_die_sicherung_dann_online(self):
+        with self.assertRaisesRegex(self.s.Fehler, 'zuerst die Datensicherung'):
+            self.s.online_setup(dict(self.ANGABEN), 'Praxis Beispiel')
+        self.assertFalse((self.t / 'etc/kienzle/sicherung/passwort-online').exists())
+
+    def test_falsche_zugangsdaten(self):
+        self.ready()
+        with self.assertRaisesRegex(self.s.Fehler, 'nicht erreichbar oder Zugangsdaten falsch'):
+            self.s.online_setup(dict(self.ANGABEN, geheim='FalscherGeheimerSchluessel99'), 'Praxis Beispiel')
+        self.assertFalse((self.t / 'etc/kienzle/sicherung/passwort-online').exists(), 'Passwort bleibt nach Fehlschlag liegen')
+        self.assertNotIn('online', self.s.settings())
+
+    def test_einrichten_blatt_und_status(self):
+        self.assertIn('Onlinespeicher eingerichtet', self.online())
+        pw1 = (self.t / 'etc/kienzle/sicherung/passwort').read_text().strip()
+        pw2 = (self.t / 'etc/kienzle/sicherung/passwort-online').read_text().strip()
+        self.assertNotEqual(pw1, pw2, 'Online-Sicherung braucht ein eigenes Passwort')
+        self.assertEqual(stat_mode(self.t / 'etc/kienzle/sicherung/passwort-online'), 0o600)
+        self.assertEqual(stat_mode(self.t / 'etc/kienzle/sicherung/einstellungen.json'), 0o600)
+        self.assertTrue((self.wolke / 'config').is_file())
+        html = (self.t / 'data/sicherung/blatt.html').read_text()
+        for teil in (pw1, pw2, self.GEHEIM, 'ERFUNDENEKENNUNG01', 'praxis-beispiel', 'https://fsn1.your-objectstorage.com', 'Hetzner Object Storage (Falkenstein)',
+                     'Onlinespeicher (zweite Sicherung)'):
+            self.assertIn(teil, html)
+        st = self.status()
+        self.assertEqual(st['online']['bucket'], 'praxis-beispiel')
+        self.assertEqual(st['online']['ort'], 'Falkenstein')
+        roh = json.dumps(st)
+        for geheim in (self.GEHEIM, 'ERFUNDENEKENNUNG01', pw2):
+            self.assertNotIn(geheim, roh, 'Zugangsdaten im Status, den das Webinterface liest')
+        self.assertIn(self.s.ONLINE_STALE, st['warnungen'])
+        self.assertTrue(any('Schlüsselblatt' in w for w in st['warnungen']))
+        with self.assertRaisesRegex(self.s.Fehler, 'schon eingerichtet'):
+            self.s.online_setup(dict(self.ANGABEN), 'Praxis Beispiel')
+
+    def test_sichern_in_beide_ziele(self):
+        self.online()
+        self.s.backup()
+        st = self.status()
+        self.assertTrue(st['letzte_sicherung']['ok'] and st['online_sicherung']['ok'] and st['online_sicherung']['snapshot'])
+        self.assertNotIn(self.s.ONLINE_STALE, st['warnungen'])
+        snap = next((self.wolke / 'snapshots').iterdir()) / 'daten'
+        self.assertTrue((snap / str(self.t / 'data/sicherung/stand/core/core.sqlite').lstrip('/')).is_file(), 'Stand der Datenbank fehlt im Onlinespeicher')
+        self.assertFalse((snap / str(self.t / 'etc/kienzle/sicherung/passwort-online').lstrip('/')).exists(), 'eigenes Passwort in der Online-Sicherung')
+        self.assertFalse((snap / str(self.t / 'data/sicherung/blatt.html').lstrip('/')).exists())
+        self.assertTrue((snap / str(self.t / 'etc/kienzle/sicherung/passwort').lstrip('/')).is_file(), 'Passwort der ersten Sicherung fehlt (für die Rückkehr)')
+        lokal = self.restore_all()
+        self.assertTrue((lokal / str(self.t / 'etc/kienzle/sicherung/passwort-online').lstrip('/')).is_file())
+        self.assertFalse((lokal / str(self.t / 'etc/kienzle/sicherung/passwort').lstrip('/')).exists())
+        self.assertIn('in Ordnung', self.s.online_care())
+        self.assertIn('--keep-daily 7', (self.wolke / 'forget.log').read_text())
+        self.assertTrue(self.status()['online_pruefung']['ok'])
+
+    def test_erstes_ziel_faellt_aus_online_laeuft(self):
+        self.online()
+        shutil.rmtree(self.t / 'repo-eltern/repo')
+        with self.assertRaises(self.s.Fehler):
+            self.s.backup()
+        st = self.status()
+        self.assertFalse(st['letzte_sicherung']['ok'])
+        self.assertTrue(st['online_sicherung']['ok'], 'Online-Sicherung muss trotzdem laufen')
+
+    def test_online_faellt_aus_wird_gemeldet(self):
+        self.online()
+        self.geheim('beim-anbieter-geaendert')
+        r = self.s.backup()
+        self.assertTrue(r['ok'], 'die erste Sicherung darf nicht scheitern')
+        st = self.status()
+        self.assertFalse(st['online_sicherung']['ok'])
+        self.assertNotIn(self.GEHEIM, json.dumps(st))
+        self.assertIn(self.s.ONLINE_STALE, st['warnungen'])
+        self.assertTrue(self.s.online_problem())
+        self.assertEqual(self.s.daily(time.time()), ['gesichert', 'aufgeräumt', 'geprüft', 'Probe'])
+        self.geheim(self.GEHEIM)
+        self.assertEqual(self.s.daily(time.time() + 8 * 86400), ['gesichert', 'Onlinespeicher gesichert', 'aufgeräumt', 'geprüft', 'Onlinespeicher geprüft'])
+
+    def test_entfernen_und_wieder_anbinden(self):
+        self.online()
+        self.s.backup()
+        pw2 = (self.t / 'etc/kienzle/sicherung/passwort-online').read_text()
+        self.assertIn('bleiben beim Anbieter', self.s.online_remove())
+        st = self.status()
+        self.assertIsNone(st['online'])
+        self.assertFalse(any('Onlinespeicher' in w for w in st['warnungen']))
+        self.assertTrue((self.wolke / 'config').is_file())
+        self.s.backup()
+        self.assertIsNone(self.status().get('online_sicherung'))
+        self.s.online_setup(dict(self.ANGABEN), 'Praxis Beispiel')            # dieselbe Ablage, dasselbe Passwort
+        self.assertEqual((self.t / 'etc/kienzle/sicherung/passwort-online').read_text(), pw2)
+        self.s.online_remove()
+        with self.assertRaises(self.s.Fehler):
+            self.s.online_remove()
+
+    def test_fremde_sicherung_im_ordner(self):
+        self.online()
+        self.s.online_remove()
+        (self.t / 'etc/kienzle/sicherung/passwort-online').unlink()
+        with self.assertRaisesRegex(self.s.Fehler, 'anderen Passwort'):
+            self.s.online_setup(dict(self.ANGABEN), 'Praxis Beispiel')
+        self.assertFalse((self.t / 'etc/kienzle/sicherung/passwort-online').exists())
+
+    def test_totalausfall_aus_dem_onlinespeicher(self):
+        self.online()
+        self.s.backup()
+        pw1 = (self.t / 'etc/kienzle/sicherung/passwort').read_text()
+        pw2 = (self.t / 'etc/kienzle/sicherung/passwort-online').read_text()
+        for d in ('etc/kienzle', 'data', 'repo-eltern/repo'):                   # Server und NAS sind weg
+            shutil.rmtree(self.t / d)
+        (self.t / 'data/core').mkdir(parents=True)
+        (self.t / 'etc/kienzle').mkdir(parents=True)
+        ziel = dict(self.ANGABEN, art='s3')
+        with self.assertRaises(self.s.Fehler):
+            self.s.full_restore(ziel, 'falsches-passwort')
+        self.assertFalse((self.t / 'etc/kienzle/sicherung/passwort-online').exists(), 'falsches Passwort bleibt liegen')
+        self.assertTrue(self.s.full_restore(ziel, pw2.strip()))
+        self.assertEqual(self.db_value(), 'erste Fassung')
+        self.assertEqual((self.t / 'etc/kienzle/ca/ca.key').read_text(), 'erfundener-ca-schluessel')
+        s = self.s.settings()
+        self.assertEqual(s['ziel']['art'], 'lokal', 'das erste Ziel bleibt das erste Ziel')
+        self.assertEqual((s['online']['bucket'], s['online']['geheim']), ('praxis-beispiel', self.GEHEIM))
+        self.assertEqual((self.t / 'etc/kienzle/sicherung/passwort').read_text(), pw1, 'Passwort der ersten Sicherung kommt aus dem Onlinespeicher zurück')
+        self.assertEqual((self.t / 'etc/kienzle/sicherung/passwort-online').read_text(), pw2)
+
+    def test_export_ohne_online_passwort(self):
+        self.online()
+        for mit in (False, True):
+            self.s.export_settings('Ein-sehr-langes-Export-Passwort', mit)
+            datei = next((self.t / 'data/sicherung/export').glob('*.kse'))
+            namen = self.s.import_settings(datei, 'Ein-sehr-langes-Export-Passwort', False, self.t / f'ausgepackt-{mit}')
+            self.assertEqual(any(n.endswith('sicherung/passwort-online') for n in namen), mit)
+
+    def test_ueber_anfragen(self):
+        self.ready()
+        req = self.t / 'anfragen/sicherung.json'
+        req.write_text(json.dumps({'action': 'online-einrichten', 'online': self.ANGABEN, 'praxis': 'Praxis Beispiel'}))
+        self.s.handle()
+        self.assertTrue(self.status()['letzte']['ok'], self.status()['letzte'])
+        req.write_text(json.dumps({'action': 'jetzt'}))
+        self.s.handle()
+        self.assertIn('Auch im Onlinespeicher', self.status()['letzte']['meldung'])
+        req.write_text(json.dumps({'action': 'online-pruefen'}))
+        self.s.handle()
+        self.assertTrue(self.status()['letzte']['ok'])
+        req.write_text(json.dumps({'action': 'online-entfernen'}))
+        self.s.handle()
+        self.assertIsNone(self.status()['online'])
+
+    # ---- Speicher mit SFTP-Zugang (z. B. Storage Box) als zweites Ziel ----
+    def box(self, art='sftp'):
+        (self.t / 'etc/kienzle/verbindungen').mkdir(parents=True, exist_ok=True)
+        ziel = {'id': 'box', 'name': 'Storage Box', 'art': art, 'host': 'u000000.example.org', 'ordner': '', 'benutzer': 'u000000'}
+        ziel.update({'port': 23, 'hostkey': 'u000000.example.org ssh-ed25519 ' + 'A' * 68} if art == 'sftp' else {'freigabe': 'daten', 'passwort': 'x'})
+        (self.t / 'etc/kienzle/verbindungen/konfiguration.json').write_text(json.dumps({'ablage': [ziel]}))
+        (self.t / 'data/ablage/.ssh').mkdir(parents=True, exist_ok=True)
+        (self.t / 'data/ablage/.ssh/id_ed25519').write_text(Schluesselblatt.KEY + '\n')
+        self.kiste = self.t / 'sftp/u000000@u000000.example.org/praxisherz-sicherung'
+
+    def test_sftp_speicher_als_zweites_ziel(self):
+        self.ready()
+        self.box()
+        (self.t / 'data/sicherung/blatt.html').unlink()
+        self.assertIn('Onlinespeicher eingerichtet', self.s.online_setup({'art': 'ziel', 'id': 'box', 'ordner': ''}, 'Praxis Beispiel'))
+        o = self.s.settings()['online']
+        self.assertEqual((o['art'], o['zweit'], o['id'], o['ordner']), ('ziel', True, 'box', 'praxisherz-sicherung'))
+        self.assertTrue((self.kiste / 'config').is_file())
+        pw2 = (self.t / 'etc/kienzle/sicherung/passwort-online').read_text().strip()
+        self.assertEqual(json.loads((self.kiste / 'config').read_text())['pw'], pw2, 'SFTP-Onlinespeicher braucht das eigene Passwort')
+        html = (self.t / 'data/sicherung/blatt.html').read_text()
+        for teil in (pw2, 'u000000.example.org', '<code style="font-size:11pt;word-break:break-all">23</code>', 'BEGIN OPENSSH PRIVATE KEY',
+                     'Onlinespeicher (zweite Sicherung)', 'Fingerabdruck des Servers'):
+            self.assertIn(teil, html)
+        st = self.status()
+        self.assertEqual((st['online']['anbieter'], st['online']['endpunkt'], st['online']['ordner']), ('sftp', 'u000000.example.org:23', 'praxisherz-sicherung'))
+        self.assertIn('Storage Box', st['online']['name'])
+        self.s.backup()
+        st = self.status()
+        self.assertTrue(st['letzte_sicherung']['ok'] and st['online_sicherung']['ok'])
+        snap = next((self.kiste / 'snapshots').iterdir()) / 'daten'
+        self.assertTrue((snap / str(self.t / 'data/ablage/.ssh/id_ed25519').lstrip('/')).is_file())
+        self.assertFalse((snap / str(self.t / 'etc/kienzle/sicherung/passwort-online').lstrip('/')).exists())
+        self.assertIn('in Ordnung', self.s.online_care())
+        # Totalausfall: Server und erstes Ziel weg, zurück aus der Storage Box.
+        pw1 = (self.t / 'etc/kienzle/sicherung/passwort').read_text()
+        direkt = json.loads((self.t / 'etc/kienzle/verbindungen/konfiguration.json').read_text())['ablage'][0]
+        for d in ('etc/kienzle', 'data', 'repo-eltern/repo'):
+            shutil.rmtree(self.t / d)
+        (self.t / 'data/core').mkdir(parents=True)
+        (self.t / 'etc/kienzle').mkdir(parents=True)
+        # Ohne Schlüssel vom Blatt (der erfundene Testschlüssel besteht die Prüfung durch ssh-keygen nicht; die hat ihren eigenen Test).
+        self.assertTrue(self.s.full_restore({'art': 'ziel', 'zweit': True, 'direkt': direkt, 'ordner': 'praxisherz-sicherung'}, pw2))
+        self.assertEqual(self.db_value(), 'erste Fassung')
+        self.assertEqual((self.t / 'etc/kienzle/sicherung/passwort').read_text(), pw1)
+        self.assertEqual((self.t / 'etc/kienzle/sicherung/passwort-online').read_text().strip(), pw2)
+        self.assertEqual((self.s.settings()['ziel']['art'], self.s.settings()['online']['id']), ('lokal', 'box'))
+
+    def test_sftp_speicher_pruefen(self):
+        self.ready()
+        with self.assertRaisesRegex(self.s.Fehler, 'gibt es unter Verbindungen nicht'):
+            self.s.check_online({'art': 'ziel', 'id': 'box'})
+        self.box('smb')
+        with self.assertRaisesRegex(self.s.Fehler, 'nur ein Speicher mit SFTP'):
+            self.s.check_online({'art': 'ziel', 'id': 'box'})
+        self.box()
+        with self.assertRaises(self.s.ablage.Fehler):
+            self.s.check_online({'art': 'ziel', 'id': 'box', 'ordner': '../x'})
+        echt = self.s.settings
+        self.s.settings = lambda: {**echt(), 'ziel': {'art': 'ziel', 'id': 'box', 'ordner': 'a'}}
+        with self.assertRaisesRegex(self.s.Fehler, 'schon das erste Ziel'):
+            self.s.check_online({'art': 'ziel', 'id': 'box', 'ordner': 'b'})
+
+    def test_gleiche_liste_in_php(self):
+        php = (ROOT / 'core/php/Backup.php').read_text(encoding='utf-8')
+        for kennung, a in self.s.ANBIETER.items():
+            self.assertIn(f"'{kennung}' => ['{a['name']}'", php)
+            for host, (ort, _) in a['orte'].items():
+                self.assertIn(f"'{host}' => '{ort}'", php)
+
+
+def stat_mode(p):
+    return os.stat(p).st_mode & 0o777
 
 
 class Einstellungen(Umgebung):

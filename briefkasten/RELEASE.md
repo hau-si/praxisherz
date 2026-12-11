@@ -1,0 +1,87 @@
+# Briefkasten für Fragebögen – Release-Notizen
+
+## 0.1.0-beta.14
+
+- **„Sonstiges“ mit Textfeld:** `formular.js` zeigt bei Auswahl und Mehrfachauswahl mit `sonstiges` einen letzten Knopf „Sonstiges“ (11 Sprachen) und
+  darunter ein Textfeld; die Antwort ist dann der eingegebene Text. **Briefkasten auf dem Webspace aktualisieren** (`public/formular.js`). Nur in Chromium
+  mit nachgestelltem Server geprüft.
+
+## 0.1.0-beta.13
+
+- **Bewertung am Praxis-Tablet ging nach der Umstellung auf die nachquantensichere Verschlüsselung nicht mehr:** Das Tablet hatte beim Koppeln den Abdruck
+  des alten Bewertungsschlüssels gespeichert und lehnte den neuen Schlüssel ab („Link unvollständig oder verändert“). Jetzt schickt die Praxis (Fragebogen
+  beta.45) beim Abgleich je Tablet den aktuellen Abdruck mit, verschlüsselt nur für dieses Tablet (AES-256-GCM, Schlüssel aus dem Koppel-Geheimnis, Info
+  `praxisherz-tablet-bewertung`); der Briefkasten speichert das Paket (Spalte `tablets.bw`, wird beim Start ergänzt) und gibt es bei `/t/<id>/abholen` als
+  `bw` weiter. `tablet.js` übernimmt den neuen Abdruck, ohne neu zu koppeln. Der Briefkasten kann den Abdruck weder lesen noch fälschen.
+  **Briefkasten auf dem Webspace aktualisieren** (`src/Briefkasten.php`, `public/tablet.js`). Nicht auf dem Webspace und nicht am iPad geprüft.
+
+## 0.1.0-beta.12
+
+- **Bewertung nachquantensicher:** `/b/senden` nimmt auch Pakete der Fassung 2 (X25519 + ML-KEM-768) an, die Bewertungsseite lädt `pq.js`. Größere Anfragen erlaubt (Platz für die Hybrid-Teile). Der Praxisserver stellt die Bewertung erst um, wenn dieser Briefkasten läuft (Fragebogen beta.41): **Briefkasten auf dem Webspace aktualisieren.** Nicht auf dem Webspace geprüft.
+
+## 0.1.0-beta.11
+
+- **Nachquantensicher (hybrid):** Neue Einladungen verwenden einen Schlüssel „PHQ1“ aus X25519 und ML-KEM-768 (FIPS 203). Der Browser verschlüsselt mit beiden Verfahren zugleich (HKDF-SHA-256 über beide Geheimnisse, AES-256-GCM); wer eines knackt, kommt trotzdem nicht an die Antworten. Neue Datei `public/pq.js` (gebündelt aus @noble/post-quantum und @noble/curves, MIT, Lizenztext `pq.LICENSE.txt`; kein Nachladen von fremden Servern). Der Briefkasten nimmt Schlüssel und Pakete beider Fassungen an; bestehende Einladungen (P-256, Fassung 1) bleiben gültig. **Der Briefkasten auf dem Webspace muss aktualisiert werden** (auch `pq.js` hochladen). Tablet-Kopplung und Bewertung bleiben bei P-256. Nicht auf dem Webspace und nicht im echten Browser geprüft (nur Node).
+
+## 0.1.0-beta.10
+
+- `README.md`: neuer Abschnitt „So schützt der Briefkasten die Daten“ (Einladung, Link, Verschlüsselung im Browser, Abholen und Löschen, Restrisiko). Keine Änderung am Programm.
+
+## 0.1.0-beta.9
+
+- Folgefragen können jetzt auch von einer freien Eingabe abhängen: zeigen, wenn ein Textfeld (auch Zahl, Datum, Telefon, E-Mail) „nicht leer“ bzw.
+  „leer“ ist (gehört zu Fragebogen 0.1.0-beta.26). Nicht auf dem Webspace geprüft.
+
+## 0.1.0-beta.8
+
+- Auswahlfragen können eine **vorbelegte Antwort** haben (Feld `vorwahl` des Fragebogens ab 0.1.0-beta.25, z. B. Rechnungsversand per E-Mail mit
+  Passwort per SMS). Der Patient kann sie ändern. Nicht im Browser geprüft.
+
+## 0.1.0-beta.7
+
+- Nur der Test: Die Prüfung der Schriftstufen im Skript entfällt, wenn Node fehlt (Prüfung auf GitHub unter Ubuntu 26.04). Keine Änderung am Briefkasten selbst.
+
+## 0.1.0-beta.6
+
+- **Größere Darstellung auf Tablets:** Fragebogen und Bewertung nutzen auf Tablets und großen Bildschirmen die Breite (bisher ein schmaler Kasten in der Mitte) und
+  zeigen eine größere Schrift; das Unterschriftsfeld ist dort höher. Alle Maße hängen an der Schriftgröße.
+- **Schriftgröße wählbar:** drei Knöpfe „A“ oben rechts (normal, groß, sehr groß). Am eigenen Gerät merkt der Browser die Wahl; am Tablet der Praxis gilt sie nur
+  bis zur Rückkehr zum Ruhebild, der nächste Patient beginnt wieder normal.
+- Geprüft in Chromium in den Größen eines iPads (hoch und quer) und eines Handys; nicht auf einem echten iPad und nicht auf einem echten Webspace.
+  **Der Briefkasten muss auf dem Webspace aktualisiert werden**, das Modul Fragebogen bleibt unverändert.
+
+## 0.1.0-beta.5
+
+- Bewertung: Der Link trägt hinter dem Schlüsselabdruck wahlweise die Herkunft („.a“ = Aushang, „.h“ = Homepage). Sie steht nur hinter `#`, erreicht den
+  Briefkasten nie und geht verschlüsselt mit der Bewertung an die Praxis, damit die Auswertung Tablet, Aushang, Homepage und Link unterscheiden kann.
+  Ältere Links ohne Anhang gelten weiter. Nicht auf einem echten Webspace geprüft.
+
+## 0.1.0-beta.4
+
+- **Tablet im Wartezimmer:** neue Seite `/t/<Kennung>` für ein fest aufgestelltes Tablet (Ruhebild mit Uhrzeit und Praxisname). Die Praxis schickt einen Fragebogen
+  direkt dorthin; angezeigt werden nur die Anfangsbuchstaben, der Fragebogen öffnet sich erst nach dem richtigen Geburtsdatum (fünf Versuche, geprüft im Tablet gegen
+  einen Prüfwert – der Briefkasten kennt weiterhin weder Namen noch Geburtsdatum). Der Auftrag liegt hier nur verschlüsselt; den Schlüssel dazu trägt allein das
+  gekoppelte Tablet (hinter `#` im Koppel-Link, erreicht nie den Server), der Briefkasten kennt nur einen Prüfwert des Zugangs. Nach dem Absenden oder nach
+  drei Minuten ohne Eingabe kehrt das Tablet zum Ruhebild zurück.
+- **Anonyme Praxisbewertung:** neue Seite `/b` (vier Gesichter, eine Frage je Bildschirm, Freitext), erreichbar vom Tablet, per QR-Code oder Link. Fragen und Texte
+  kommen von der Praxis. Die Bewertung wird im Browser für die Praxis verschlüsselt; gespeichert wird dazu nur der Tag, keine Uhrzeit, keine Adresse; abgeholt
+  wird in zufälliger Reihenfolge. Schutz vor Unfug: Einmal-Ticket mit Rechenaufgabe, Mindestzeit, Obergrenzen je Anschluss und je Tablet.
+- Der Abgleich mit dem Praxisserver kennt dafür neue Felder (`tablets`, `tablet_auftrag`, `tablet_weg`, `umfrage`, `bewertung_quittung`); ältere Module arbeiten unverändert weiter.
+- **Nach dem Update des Moduls Fragebogen muss auch der Briefkasten auf dem Webspace aktualisiert werden**, sonst gibt es Tablet und Bewertung nicht.
+- Geprüft mit Tests und Chromium; nicht auf einem echten Webspace und nicht mit einem echten iPad.
+
+## 0.1.0-beta.3
+
+- Nur Tests: Der Testserver sucht sich einen freien Port und wartet bis 15 s auf den Start (die Prüfung auf GitHub unter Ubuntu 26.04 scheiterte einmal beim Anlauf). Keine Änderung am Briefkasten selbst.
+
+## 0.1.0-beta.2
+
+- Sprachwahl auf der ersten Seite (Sprachfassungen der Praxis), Bedienwörter in elf Sprachen, Arabisch von rechts nach links; Felder für Telefonnummer und E-Mail;
+  die gewählte Sprache geht verschlüsselt mit. Größere Fragebögen (bis 600 000 Zeichen mit Sprachfassungen).
+
+## 0.1.0-beta.1
+
+- Erste Fassung für das Modul „Fragebogen“: Patientenseite (eine Frage je Bildschirm, Unterschrift, Prüfseite), Verschlüsselung im Browser,
+  Prüfung des Schlüsselabdrucks aus dem Link, SMS-Code (höchstens 5 Versuche), Spamschutz ohne fremde Dienste (Ticket, Mindestzeit, Rechenaufgabe, Fangfeld,
+  Bremse je Anschluss nur als Prüfwert), Abgleich mit dem Praxisserver (HMAC, jede Unterschrift nur einmal), Einrichtung im Browser über `daten/einrichtung.txt`.
+- Mit Tests geprüft (`php -S`, Node, Chromium); nicht auf einem echten Webspace.

@@ -1,0 +1,97 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "CHA₂DS₂-VASc",
+            "kurz": "Schlaganfallrisiko bei Vorhofflimmern",
+            "hinweis": "Alter (65–74: 1, ab 75: 2) und weibliches Geschlecht (1) rechnet der Score aus den Patientendaten.\nDie Stufen sind nur eine grobe Einordnung; die Empfehlung zur Antikoagulation richtet sich nach der aktuellen Leitlinie (weibliches Geschlecht allein gilt dort nicht als Risikofaktor).\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Lip GYH et al., Chest 2010;137:263–272",
+            "verfasser": "",
+            "kategorien": [
+                "Kardiologie",
+                "Gerinnung"
+            ],
+            "felder": [
+                {
+                    "id": "herzinsuffizienz",
+                    "typ": "janein",
+                    "frage": "Herzinsuffizienz",
+                    "hilfe": "klinisch oder LVEF vermindert",
+                    "freiwillig": false,
+                    "angabe": "herzinsuffizienz",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "hypertonie",
+                    "typ": "janein",
+                    "frage": "Bluthochdruck",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "hypertonie",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "diabetes",
+                    "typ": "janein",
+                    "frage": "Diabetes mellitus",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "diabetes",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "schlaganfall",
+                    "typ": "janein",
+                    "frage": "Schlaganfall, TIA oder Thromboembolie",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "angabe": "schlaganfall",
+                    "punkte": 2,
+                    "punkte_nein": 0
+                },
+                {
+                    "id": "gefaess",
+                    "typ": "janein",
+                    "frage": "Gefäßerkrankung",
+                    "hilfe": "Herzinfarkt, pAVK oder Aortenplaque",
+                    "freiwillig": false,
+                    "angabe": "gefaesserkrankung",
+                    "punkte": 1,
+                    "punkte_nein": 0
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "CHA₂DS₂-VASc",
+                    "formel": "summe + wenn(alter >= 75; 2; wenn(alter >= 65; 1; 0)) + weiblich",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "niedrig",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 1,
+                            "text": "mittel",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 2,
+                            "text": "erhöht",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} ({{stufe}})\n{{angaben}}; Alter {{alter}}, {{geschlecht}}"
+        }
+    ]
+}

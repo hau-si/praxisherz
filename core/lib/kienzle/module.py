@@ -21,6 +21,7 @@ Haken laufen nie als root.
 """
 from __future__ import annotations
 
+import errno
 import fcntl
 import glob
 import json
@@ -95,7 +96,8 @@ def auto_enabled() -> bool:
 
 
 def auto_update() -> list[str]:
-    """Module mit neuerer Version selbst aktualisieren (täglich nach der Prüfung, außer abgeschaltet).
+    """Module mit neuerer Version selbst aktualisieren (nachts über kienzle-module-auto.service, außer abgeschaltet).
+    Der Aufrufer braucht Schreibrechte auf /etc, /usr und /opt: nie aus einem Dienst mit ProtectSystem aufrufen.
     Ein beschäftigtes Modul (Haken busy) wird übersprungen und am nächsten Tag erneut versucht."""
     if not auto_enabled():
         return []
@@ -274,6 +276,18 @@ def validate(folder: Path, mid: str) -> dict:
             raise Fehler(f'Dienst {name}: muss genau „User=ks-{mid}“ enthalten.')
         if re.search(r'(?m)^\s*(Group|SupplementaryGroups|DynamicUser|PermissionsStartOnly|AmbientCapabilities)\s*=', text) or '+/' in text or '!/' in text:
             raise Fehler(f'Dienst {name}: Gruppen, Rechte und Befehle mit Vorrechten sind nicht erlaubt.')
+        # Befehle: nur in Diensten, nur mit vollem Pfad und höchstens „-“ davor (systemd führt „+“, „!“ auch kombiniert und ohne Pfad als root aus).
+        ganz = re.sub(r'\\\r?\n', ' ', text)
+        for befehle in re.findall(r'(?m)^\s*Exec[A-Za-z]*\s*=(.*)$', ganz):
+            if not name.endswith('.service'):
+                raise Fehler(f'Dienst {name}: Befehle sind nur in .service-Dateien erlaubt.')
+            for befehl in re.split(r'\s;\s', befehle):
+                if befehl.strip() and not re.match(r'^\s*-?/[^\s]', befehl):
+                    raise Fehler(f'Dienst {name}: Befehle brauchen den vollen Pfad und dürfen keine Vorrechte anfordern.')
+        # Auslöser (.path, .timer, .socket) starten nur Dienste dieses Moduls.
+        for ziel in re.findall(r'(?m)^\s*(?:Unit|Service)\s*=\s*(.*?)\s*$', text):
+            if ziel not in m['system']['services']:
+                raise Fehler(f'Dienst {name}: darf nur Dienste des eigenen Moduls auslösen.')
     return m
 
 
@@ -398,8 +412,9 @@ def fpm_conf(m: dict) -> str:
     mid = m['module']['id']
     readable = [*(x['path'] + '/' for x in m.get('exchange', [])),
                 f'/opt/kienzle/{mid}/', f'/var/lib/kienzle/{mid}/', '/opt/kienzle/core/', f'/etc/kienzle/verbindungen/module/{mid}.json',
+                f'/etc/kienzle/verbindungen/zugang/{mid}.json',
                 f'/etc/kienzle/schluessel/{mid}.key', '/var/lib/kienzle/drucker/status.json', f'/var/spool/kienzle/ablage/{mid}/',
-                f'/var/spool/kienzle/nachrichten/{mid}/',
+                f'/var/spool/kienzle/nachrichten/{mid}/', f'/var/spool/kienzle/google/{mid}/', f'/etc/kienzle/verbindungen/google/{mid}.json',
                 '/etc/kienzle/ca/ca.crt', '/etc/kienzle/ca/server.crt', '/tmp/', '/usr/bin/', '/usr/share/fonts/', '/usr/share/fonts-dejavu-core/']
     return '\n'.join([
         f'; Praxisherz, Modul {mid}: eigene php-fpm-Instanz als ks-{mid}. Von der Modulverwaltung geschrieben; Änderungen gehen verloren.',
@@ -431,7 +446,7 @@ def fpm_unit(m: dict, binary: str) -> str:
         'ProtectKernelModules=yes', 'ProtectKernelLogs=yes', 'ProtectControlGroups=yes', 'ProtectClock=yes', 'ProtectHostname=yes',
         'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6', 'RestrictNamespaces=yes', 'RestrictRealtime=yes', 'RestrictSUIDSGID=yes',
         'LockPersonality=yes', 'SystemCallArchitectures=native', 'CapabilityBoundingSet=',
-        f'ReadWritePaths=/var/lib/kienzle/{mid} /run/kienzle/{mid} -/var/spool/kienzle/ablage/{mid} -/var/spool/kienzle/nachrichten/{mid}'
+        f'ReadWritePaths=/var/lib/kienzle/{mid} /run/kienzle/{mid} -/var/spool/kienzle/ablage/{mid} -/var/spool/kienzle/nachrichten/{mid} -/var/spool/kienzle/google/{mid}'
         + ''.join(f' -{x["path"]}' for x in m.get('exchange', [])),
         '', '[Install]', 'WantedBy=multi-user.target', ''])
 
@@ -593,15 +608,18 @@ def _bedingung_offen(n: str) -> bool:
         text = (UNITS / n).read_text(encoding='utf-8')
     except OSError:
         return False
+    oder = []                                         # Bedingungen mit „|“: es genügt eine (systemd: auslösende Bedingungen)
     for zeile in text.splitlines():
         if zeile.startswith('ConditionPathExists='):
-            pfad = zeile.split('=', 1)[1].strip().lstrip('|')
-            if pfad.startswith('!'):
-                if Path(pfad[1:]).exists():
-                    return True
-            elif pfad and not Path(pfad).exists():
+            pfad = zeile.split('=', 1)[1].strip()
+            liste = pfad.startswith('|')
+            pfad = pfad.lstrip('|')
+            erfuellt = not Path(pfad[1:]).exists() if pfad.startswith('!') else (not pfad or Path(pfad).exists())
+            if liste:
+                oder.append(erfuellt)
+            elif not erfuellt:
                 return True
-    return False
+    return bool(oder) and not any(oder)
 
 
 def _long_running(n: str) -> bool:
@@ -669,23 +687,71 @@ def _ohne_sonderdateien(folder: str, names: list[str]) -> list[str]:
     return skip
 
 
+def _besitz_uebernehmen(src: Path, dst: Path) -> None:
+    """Besitzer und Gruppe jeder Datei von src auf die Kopie dst übertragen (copytree als root legt sonst alles als root an)."""
+    if os.geteuid() != 0:
+        return
+    for folder, dirs, files in os.walk(src):
+        rel = os.path.relpath(folder, src)
+        for n in ['', *dirs, *files]:
+            q = os.path.join(folder, n) if n else folder
+            z = os.path.normpath(os.path.join(dst, rel, n))
+            try:
+                st = os.lstat(q)
+                os.lchown(z, st.st_uid, st.st_gid)
+            except OSError:
+                continue   # nicht mitkopiert (Socket, Pipe) oder inzwischen entfernt
+
+
+def _snap_zeit(p: Path) -> int:
+    """Zeitstempel am Ende des Ordnernamens „<version>-<ns>“; nach dem Namen sortiert läge „beta.10“ vor „beta.9“."""
+    ende = p.name.rsplit('-', 1)[-1]
+    return int(ende) if ende.isdigit() else 0
+
+
 def snapshot(mid: str, version: str) -> Path | None:
     data = DATA / mid
     if not data.is_dir():
         return None
     target = STATE / 'schnappschuesse' / mid / f'{version}-{time.time_ns()}'
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    shutil.copytree(data, target, symlinks=True, ignore=_ohne_sonderdateien)
-    snaps = sorted(target.parent.iterdir())
-    for old in snaps[:-KEEP_SNAPSHOTS]:
+    try:
+        shutil.copytree(data, target, symlinks=True, ignore=_ohne_sonderdateien)
+    except BaseException:
+        shutil.rmtree(target, ignore_errors=True)   # halber Schnappschuss (z. B. Datenträger voll): nie als Rückweg, Platz freigeben
+        raise
+    _besitz_uebernehmen(data, target)
+    snaps = sorted((p for p in target.parent.iterdir() if p != target), key=_snap_zeit)
+    for old in snaps[:-(KEEP_SNAPSHOTS - 1)]:
         shutil.rmtree(old, ignore_errors=True)
     return target
 
 
 def restore(mid: str, snap: Path) -> None:
+    """Datenordner aus dem Schnappschuss zurückholen. Der bisherige Ordner verschwindet erst, wenn die Kopie vollständig da ist."""
     data = DATA / mid
-    shutil.rmtree(data, ignore_errors=True)
-    shutil.copytree(snap, data, symlinks=True)
+    if not snap.is_dir():
+        raise Fehler('Der Schnappschuss der Daten fehlt; die Daten bleiben unverändert.')
+    neu = data.with_name(data.name + '.zurueck')
+    alt = data.with_name(data.name + '.vorher')
+    shutil.rmtree(neu, ignore_errors=True)
+    shutil.rmtree(alt, ignore_errors=True)
+    shutil.copytree(snap, neu, symlinks=True)
+    _besitz_uebernehmen(snap, neu)
+    if os.geteuid() == 0 and not OWNER:
+        # Schnappschüsse älterer Fassungen gehören ganz root: Was root gehört, bekommt wieder der Modulbenutzer.
+        user = pwd.getpwnam(owner(mid))
+        for folder, dirs, files in os.walk(neu):
+            for n in ['', *dirs, *files]:
+                q = os.path.join(folder, n) if n else folder
+                if os.lstat(q).st_uid == 0:
+                    os.lchown(q, user.pw_uid, user.pw_gid)
+    had = data.exists()
+    if had:
+        os.rename(data, alt)
+    os.rename(neu, data)
+    if had:
+        shutil.rmtree(alt, ignore_errors=True)
 
 
 # ---- Abläufe -----------------------------------------------------------------------------------------------------
@@ -709,13 +775,25 @@ def install(mid: str, version: str | None = None) -> str:
         raise Fehler(f'{have["module"]["name"]} ist gerade beschäftigt (z. B. laufende Zahlung). Bitte später erneut versuchen.')
     log(f'{mid}: {"Aktualisierung " + current + " → " if current else "Installation "}{new} ({origin}) gestartet.')
     set_status(running={'action': 'aktualisieren' if have else 'installieren', 'id': mid, 'step': 'installieren', 'since': int(time.time())})
-    snap = snapshot(mid, current) if have else None
+    # Erst Pakete und Benutzer (scheitert das, ist noch nichts kopiert und nichts angehalten), dann der Schnappschuss.
     packages(m)
     disable_package_services(m)
     account(mid)
-    if have:
-        stop(mid)
-    previous = deploy(folder, m)
+    angehalten = False
+    try:
+        snap = snapshot(mid, current) if have else None
+        if have:
+            angehalten = True
+            stop(mid)
+        previous = deploy(folder, m)
+    except BaseException as e:
+        # Nach dem Anhalten darf das Modul nie stehen bleiben (z. B. voller Datenträger): alte Fassung wieder starten.
+        shutil.rmtree(work, ignore_errors=True)
+        if angehalten:
+            _wieder_starten(mid)
+        if isinstance(e, OSError) and e.errno == errno.ENOSPC:
+            raise Fehler('Der Datenträger ist voll. Das Modul läuft unverändert weiter.') from None
+        raise
     try:
         names = units(PROGRAMS / mid / 'current', m)
         register()
@@ -728,13 +806,19 @@ def install(mid: str, version: str | None = None) -> str:
             start(unit_names(other))
         if not healthy(m):
             raise Fehler('Das Modul antwortet nach dem Start nicht (hooks.health).')
-    except Fehler as e:
-        log(f'{mid}: Fehler: {e}')
+    except (Fehler, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e0:
+        # Auch unerwartete Fehler (nicht nur „Fehler“) gehen den Rückweg, sonst bliebe das Modul angehalten.
+        voll = isinstance(e0, OSError) and e0.errno == errno.ENOSPC
+        e = e0 if isinstance(e0, Fehler) else Fehler('Der Datenträger ist voll.' if voll else f'Vorgang fehlgeschlagen ({type(e0).__name__}).')
+        log(f'{mid}: Fehler: {e}' + ('' if isinstance(e0, Fehler) else f' [{type(e0).__name__}: {str(e0)[:300]}]'))
         if have and previous is not None:
             stop(mid)
             _switch(mid, previous)
             if snap is not None:
-                restore(mid, snap)
+                try:
+                    restore(mid, snap)
+                except (Fehler, OSError) as e3:
+                    log(f'{mid}: Daten nicht zurückgeholt: {e3 if isinstance(e3, Fehler) else type(e3).__name__}')
             try:
                 old = validate(PROGRAMS / mid / 'current', mid)
                 start(units(PROGRAMS / mid / 'current', old))
@@ -744,12 +828,25 @@ def install(mid: str, version: str | None = None) -> str:
             log(f'{mid}: auf {current} zurückgesprungen.')
             raise Fehler(f'{e} Zurück auf {current}.') from None
         _remove(mid, m, delete_data=False, run_hook=False)
-        raise
+        raise e from None
     finally:
         shutil.rmtree(work, ignore_errors=True)
     cleanup(mid)
     log(f'{mid}: {new} {"aktualisiert" if have else "installiert"}.')
     return f'{m["module"]["name"]} {new} ' + ('aktualisiert, Dienste neu gestartet.' if have else 'installiert. Rechte vergeben unter Praxis → Benutzer und Gruppen.')
+
+
+def _wieder_starten(mid: str) -> None:
+    """Dienste der installierten Fassung wieder starten; wirft nie (Aufruf aus dem Abbruchweg)."""
+    try:
+        old = validate(PROGRAMS / mid / 'current', mid)
+        start(units(PROGRAMS / mid / 'current', old))
+        log(f'{mid}: abgebrochen, Dienste der bisherigen Version wieder gestartet.')
+    except (Fehler, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
+        try:
+            log(f'{mid}: Dienste ließen sich nach dem Abbruch nicht starten: {e if isinstance(e, Fehler) else type(e).__name__}')
+        except OSError:
+            pass
 
 
 def _remove(mid: str, m: dict | None, delete_data: bool, run_hook: bool = True) -> None:

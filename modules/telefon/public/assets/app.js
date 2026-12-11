@@ -1,8 +1,4 @@
-// Modul Telefon: Rückfrage vor Löschen und anderen folgenreichen Knöpfen (Formular mit data-confirm).
-document.addEventListener('submit', (e) => {
-  const f = e.target.closest('form[data-confirm]');
-  if (f && !window.confirm(f.getAttribute('data-confirm'))) e.preventDefault();
-});
+// Modul Telefon. Rückfragen vor folgenreichen Knöpfen stellt core.js (data-frage am Formular, data-loeschen am Knopf).
 // Eigene Wartemusik: Datei roh per fetch senden (Module haben keine Formular-Uploads), danach Seite neu laden.
 (() => {
   const los = document.getElementById('wm-los');
@@ -64,10 +60,13 @@ document.addEventListener('click', (e) => {
   const von = knopf.getAttribute('data-zeiten-von');
   const form = knopf.closest('form');
   let n = 0;
+  // Die Öffnungszeiten stehen seit dem Sprachablauf-Diagramm in einem anderen Bereich: Die Werte bringt der Knopf selbst mit.
+  let werte = {};
+  try { werte = JSON.parse(knopf.getAttribute('data-zeiten-werte') || '{}') || {}; } catch (err) { werte = {}; }
   form.querySelectorAll('input[name^="zeit["]').forEach((feld) => {
     const tag = feld.name.replace(/^zeit\[[^\]]*\]\[/, '').replace(/\]$/, '');
     const quelle = document.querySelector('input[name="zeit[' + von + '][' + tag + ']"]');
-    if (quelle) { feld.value = quelle.value; n++; }
+    if (quelle) { feld.value = quelle.value; n++; } else if (typeof werte[tag] === 'string') { feld.value = werte[tag]; n++; }
   });
   const status = form.querySelector('[data-zeiten-status]');
   if (status) status.textContent = n ? 'Übernommen – bitte unten auf „Speichern“ drücken.' : 'Keine Öffnungszeiten gefunden.';
@@ -114,17 +113,17 @@ document.addEventListener('click', (e) => {
     };
     const zeigen = (d) => {
       liste.innerHTML = ''; aktiv = -1;
-      if (!d.verzeichnis) { liste.innerHTML = '<p class="muted">Kein Telefonverzeichnis geladen (Einstellungen → T2med-Telefonverzeichnis).</p>'; liste.hidden = false; return; }
+      if (!d.verzeichnis) { liste.innerHTML = '<p class="muted">Das Telefonbuch ist noch leer (Seite „Telefonbuch“).</p>'; liste.hidden = false; return; }
       if (!d.treffer.length) { liste.innerHTML = '<p class="muted">Nichts gefunden.</p>'; liste.hidden = false; return; }
       d.treffer.forEach((p) => {
         const z = document.createElement('div'); z.className = 'tf-treffer-zeile'; z.setAttribute('role', 'option');
         const n = document.createElement('div');
         const b = document.createElement('strong'); b.textContent = p.name; n.appendChild(b);
-        const m = document.createElement('span'); m.className = 'muted'; m.textContent = (p.geburt ? ' · ' + p.geburt : '') + (p.nummer ? ' · Nr. ' + p.nummer : ''); n.appendChild(m);
+        const m = document.createElement('span'); m.className = 'muted'; m.textContent = (p.geburt ? ' · ' + p.geburt : '') + (p.nummer ? ' · Nr. ' + p.nummer : '') + (p.gruppe ? ' · ' + p.gruppe : ''); n.appendChild(m);
         const t = document.createElement('div'); t.className = 'tf-treffer-tel';
         p.telefone.forEach((tel) => {
           const k = document.createElement(box.dataset.waehlen ? 'button' : 'span');
-          if (box.dataset.waehlen) { k.type = 'button'; k.className = 'link tf-tel-waehlen'; k.dataset.nummer = tel; k.title = 'Anrufen (Ihr Telefon klingelt zuerst)'; k.textContent = '📞 ' + tel; } else { k.textContent = tel; }
+          if (box.dataset.waehlen) { k.type = 'button'; k.className = 'link tf-tel-waehlen'; k.dataset.nummer = tel; k.title = 'Anrufen (Ihr Telefon klingelt zuerst)'; k.textContent = ' ' + tel; if (window.Praxisherz && window.Praxisherz.symbol) k.insertBefore(window.Praxisherz.symbol('telefon'), k.firstChild); } else { k.textContent = tel; }
           t.appendChild(k);
         });
         n.appendChild(t);
@@ -209,6 +208,41 @@ document.addEventListener('click', (e) => {
   }, 10000);
 })();
 
+// SMS-Zähler unter jedem SMS-Text: Zeichen und Zahl der SMS (übliche SMS-Regel: 160 Zeichen, mehrteilig je 153; mit Zeichen außerhalb des
+// SMS-Alphabets – z. B. Emojis – 70 bzw. je 67). Die Zeichen ^ { } [ ] ~ | \ € zählen doppelt.
+const smsZahl = (text) => {
+  const einfach = '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà';
+  const doppelt = '^{}[]~|\\€';
+  let n = 0;
+  let gsm = true;
+  for (const z of text) {
+    if (einfach.includes(z)) n += 1;
+    else if (doppelt.includes(z)) n += 2;
+    else { gsm = false; break; }
+  }
+  if (!gsm) n = text.length;   // UTF-16-Einheiten, so rechnet der Versand
+  const [eine, teil] = gsm ? [160, 153] : [70, 67];
+  return {zeichen: n, sms: n === 0 ? 0 : (n <= eine ? 1 : Math.ceil(n / teil)), gsm};
+};
+if (typeof module !== 'undefined') module.exports = {smsZahl};
+(() => {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.tf-sms textarea[name="text"]').forEach((feld) => {
+    const zeile = document.createElement('small');
+    zeile.className = 'muted tf-sms-zahl';
+    zeile.setAttribute('aria-live', 'polite');
+    feld.insertAdjacentElement('afterend', zeile);
+    const zeigen = () => {
+      const z = smsZahl(feld.value);
+      zeile.textContent = z.zeichen + ' Zeichen · ' + z.sms + ' SMS' + (z.gsm ? '' : ' (Sonderzeichen: nur 70 Zeichen je SMS)');
+      zeile.classList.toggle('viel', z.sms > 1);
+    };
+    feld.addEventListener('input', zeigen);
+    feld.closest('.tf-sms').querySelectorAll('[data-sms-text]').forEach((k) => k.addEventListener('click', () => setTimeout(zeigen, 0)));
+    zeigen();
+  });
+})();
+
 // Antworttexte: Knopf am Anliegen setzt den Text ein; auf der Einstellungsseite fügt ein Platzhalter-Knopf {{…}} ins zuletzt benutzte Textfeld ein.
 (() => {
   document.querySelectorAll('.tf-sms').forEach((box) => {
@@ -229,4 +263,164 @@ document.addEventListener('click', (e) => {
     zuletzt.focus();
     zuletzt.selectionStart = zuletzt.selectionEnd = a + p.length;
   }));
+})();
+
+// Einstellungen: Frühere Links mit Anker (…/einstellungen#leitungen) führen in den passenden Bereich der Leiste links.
+(() => {
+  const anker = location.hash.slice(1);
+  if (!anker || !/^[a-z0-9-]+$/.test(anker)) return;
+  const ziel = document.querySelector('.tf-einst .einst-nav a[data-b="' + anker + '"]');
+  if (ziel && !ziel.classList.contains('an') && ziel.pathname === location.pathname) location.replace(ziel.href);
+})();
+
+// Telefonbuch: Liste aus T2med (CSV) einlesen. Die Datei geht roh in Teilen an den Server (auch sehr große Listen), danach liest
+// der Server sie in kurzen Schritten; der Balken zeigt beides. Datei wählen oder auf die Fläche ziehen – es beginnt sofort.
+(() => {
+  const ablage = document.getElementById('tb-ablage');
+  if (!ablage) return;
+  const wahl = document.getElementById('tb-datei');
+  const lauf = document.getElementById('tb-lauf');
+  const balken = document.getElementById('tb-balken');
+  const status = document.getElementById('tb-status');
+  const fehler = document.getElementById('tb-fehler');
+  const zahl = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  let aktiv = false;
+  const zeigen = (anteil, text) => { balken.value = Math.round(anteil * 100); status.textContent = text; };
+  const senden = (url, koerper) => fetch(url, {method: 'POST', credentials: 'same-origin', body: koerper,
+    headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': ablage.dataset.csrf, 'X-Praxisherz-Hintergrund': '1'}})
+    .then(r => r.text().then(t => {
+      let j = null;
+      try { j = JSON.parse(t); } catch (e) { j = null; }
+      if (r.ok && j && j.ok) return j;
+      throw new Error((j && j.fehler) || ('Das Einlesen hat nicht geklappt (HTTP ' + r.status + '). Bitte noch einmal versuchen.'));
+    }), () => { throw new Error('Keine Verbindung zum Server. Bitte noch einmal versuchen.'); });
+  const abbruch = text => {
+    aktiv = false;
+    lauf.hidden = true;
+    ablage.hidden = false;
+    wahl.value = '';
+    fehler.textContent = text;
+    fehler.hidden = false;
+  };
+  // Hochladen = erste Hälfte des Balkens, Lesen = bis 95 %, Vergleich = Rest.
+  const lesen = () => senden(ablage.dataset.ziel + '/lesen', '').then(j => {
+    if (j.phase === 'bereit') { zeigen(1, 'Fertig – der Vergleich wird angezeigt …'); location.href = ablage.dataset.weiter; return null; }
+    if (j.phase === 'vergleich') zeigen(0.95, zahl(j.patienten) + ' Patienten gelesen. Vergleich mit dem Telefonbuch …');
+    else zeigen(0.5 + 0.45 * j.anteil, 'Liste wird gelesen … ' + zahl(j.patienten) + ' Patienten');
+    return lesen();
+  });
+  const hochladen = (datei, von) => {
+    const teil = Number(ablage.dataset.teil);
+    return senden(ablage.dataset.ziel + '?von=' + von + '&gesamt=' + datei.size, datei.slice(von, von + teil)).then(j => {
+      zeigen(0.5 * j.da / datei.size, 'Wird hochgeladen … ' + Math.round(100 * j.da / datei.size) + ' %');
+      return j.phase === 'lesen' ? lesen() : hochladen(datei, j.da);
+    });
+  };
+  const start = datei => {
+    if (aktiv || !datei) return;
+    fehler.hidden = true;
+    if (/\.xlsx?$/i.test(datei.name)) { abbruch('Das ist eine Excel-Datei. Bitte in T2med als CSV ausgeben oder in Excel als „CSV UTF-8“ speichern.'); return; }
+    if (datei.size < 1) { abbruch('Die Datei ist leer.'); return; }
+    if (datei.size > Number(ablage.dataset.max)) { abbruch('Die Datei ist zu groß (höchstens ' + Math.floor(Number(ablage.dataset.max) / 1e6) + ' MB). Bitte die Suche in T2med in zwei Teilen ausgeben.'); return; }
+    aktiv = true;
+    ablage.hidden = true;
+    lauf.hidden = false;
+    zeigen(0, 'Wird hochgeladen … 0 %');
+    hochladen(datei, 0).catch(e => abbruch(e.message));
+  };
+  document.getElementById('tb-wahl').addEventListener('click', () => wahl.click());
+  wahl.addEventListener('change', () => start(wahl.files[0]));
+  // Ziehen und Ablegen: Die ganze Seite nimmt die Datei nicht als Download an, die Fläche zeigt, wo sie hingehört.
+  ['dragenter', 'dragover'].forEach(n => ablage.addEventListener(n, e => { e.preventDefault(); ablage.classList.add('zieht'); }));
+  ['dragleave', 'drop'].forEach(n => ablage.addEventListener(n, e => { e.preventDefault(); ablage.classList.remove('zieht'); }));
+  ablage.addEventListener('drop', e => start(e.dataTransfer && e.dataTransfer.files[0]));
+  ['dragover', 'drop'].forEach(n => window.addEventListener(n, e => { if (!aktiv) e.preventDefault(); }));
+  window.addEventListener('beforeunload', e => { if (aktiv && balken.value < 100) { e.preventDefault(); e.returnValue = ''; } });
+})();
+
+// Hörprobe der Google-Stimme (Einstellungen → Sprachmenü): holt einen festen Beispielsatz von /telefon/stimmprobe, Fehler stehen darunter.
+(function () {
+  const feld = document.querySelector('[data-stimmprobe]');
+  if (!feld) return;
+  const knopf = feld.querySelector('[data-stimme-hoeren]');
+  const stand = feld.querySelector('[data-stimme-stand]');
+  const ton = feld.querySelector('[data-stimme-ton]');
+  const wahl = feld.querySelector('select[name=google_stimme]');
+  const tempo = feld.closest('form') && feld.closest('form').querySelector('input[name=google_tempo]');
+  const anfang = stand.textContent;
+  knopf.addEventListener('click', async () => {
+    knopf.disabled = true;
+    stand.textContent = 'Hörprobe wird geladen …';
+    try {
+      const q = new URLSearchParams({ stimme: wahl.value, tempo: tempo ? tempo.value.trim() : '' });
+      const adresse = feld.dataset.stimmprobe + '?' + q.toString();
+      // Erst prüfen (Fehlertext von Google zeigen), dann abspielen – blob:-Adressen verbietet die Sicherheitsregel der Seite.
+      const r = await fetch(adresse, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error((await r.text()).slice(0, 300) || 'Hörprobe nicht möglich (HTTP ' + r.status + ').');
+      ton.src = adresse;
+      await ton.play();
+      stand.textContent = anfang;
+    } catch (e) {
+      stand.textContent = e.message;
+    } finally {
+      knopf.disabled = false;
+    }
+  });
+})();
+
+// Anliegen (Entwurf B): Aufnahmen direkt abspielen; Klick oder Ziehen in der Lautstärkekurve springt an die Stelle. Es spielt immer nur eine Aufnahme.
+(function () {
+  const kacheln = document.querySelectorAll('[data-ton]');
+  if (!kacheln.length) return;
+  const zeit = (s) => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  kacheln.forEach((k) => {
+    const ton = k.querySelector('[data-ton-audio]');
+    const knopf = k.querySelector('[data-ton-knopf]');
+    const feld = k.querySelector('[data-ton-welle]');
+    const anzeige = k.querySelector('[data-ton-zeit]');
+    const stand = k.querySelector('.tf-welle-stand');
+    const svg = k.querySelector('.tf-welle');
+    const breite = svg ? svg.viewBox.baseVal.width : 0;
+    const dauer = () => (isFinite(ton.duration) && ton.duration > 0 ? ton.duration : parseFloat(k.dataset.dauer || '0'));
+    const zeichnen = () => {
+      const d = dauer();
+      if (stand && d > 0) stand.setAttribute('width', String(breite * Math.min(1, ton.currentTime / d)));
+      if (anzeige && d > 0) anzeige.textContent = (ton.currentTime > 0 ? zeit(ton.currentTime) + ' / ' : '') + zeit(d);
+    };
+    const spielen = () => {
+      document.querySelectorAll('[data-ton-audio]').forEach((a) => { if (a !== ton) a.pause(); });
+      ton.play().catch(() => {});
+    };
+    knopf.addEventListener('click', () => { if (ton.paused) spielen(); else ton.pause(); });
+    ton.addEventListener('play', () => k.classList.add('spielt'));
+    ton.addEventListener('pause', () => k.classList.remove('spielt'));
+    ton.addEventListener('ended', () => { k.classList.remove('spielt'); ton.currentTime = 0; zeichnen(); });
+    ton.addEventListener('timeupdate', zeichnen);
+    ton.addEventListener('loadedmetadata', zeichnen);
+    if (!feld) return;
+    const springen = (ev) => {
+      const r = feld.getBoundingClientRect();
+      const anteil = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+      const setzen = () => { ton.currentTime = anteil * dauer(); zeichnen(); };
+      if (ton.readyState >= 1) setzen(); else { ton.preload = 'auto'; ton.addEventListener('loadedmetadata', setzen, { once: true }); ton.load(); }
+    };
+    let zieht = false;
+    feld.addEventListener('pointerdown', (ev) => { zieht = true; feld.setPointerCapture(ev.pointerId); springen(ev); });
+    feld.addEventListener('pointermove', (ev) => { if (zieht) springen(ev); });
+    feld.addEventListener('pointerup', (ev) => { if (!zieht) return; zieht = false; springen(ev); spielen(); });
+  });
+})();
+
+// Akteneintrag: Bausteine an- und abwählen setzt den Text neu zusammen (Kopf immer, dann Zusammenfassung, Transkription, Erledigt).
+(function () {
+  document.querySelectorAll('[data-ae]').forEach((box) => {
+    const feld = box.querySelector('[data-akte-text]');
+    const wahl = box.querySelectorAll('[data-akte-teil]');
+    if (!feld) return;
+    wahl.forEach((w) => w.addEventListener('change', () => {
+      const zeilen = [box.dataset.kopf];
+      wahl.forEach((x) => { if (x.checked && x.dataset.text) zeilen.push(x.dataset.text); });
+      feld.value = zeilen.join('\n');
+    }));
+  });
 })();

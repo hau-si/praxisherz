@@ -3,6 +3,7 @@ Nur erfundene Daten (Rufnummern aus dem Bereich 030 123…, Netze 192.0.2.0/24, 
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -68,6 +69,15 @@ class Anlage(unittest.TestCase):
         self.assertEqual(c['leitungen'][1]['proxy'], 'sbc.sip.plusnet.de')
         self.assertEqual(c['netz']['erlaubt'], '192.0.2.0/24')
         self.assertFalse(c['telefon']['ausland'])
+
+    def test_einfacher_ablauf(self):
+        b = beispiel()
+        b['kienzlefon'] = {'aktiv': True, 'einfach': {'an': True, 'tasten': {'rezept': '1', 'termin': '2', 'praxis': '', 'fach': '9'}, 'texte': {'danke': 'Danke.'}}}
+        c = self.a.check(b)
+        self.assertEqual(c['kienzlefon']['einfach']['tasten']['praxis'], '')
+        self.assertEqual(c['kienzlefon']['einfach']['texte'], {'danke': 'Danke.'})
+        b['kienzlefon']['einfach']['tasten']['fach'] = '1'
+        self.fehler(b, 'Einfacher Ablauf')
 
     def test_pruefung_fehler(self):
         b = beispiel()
@@ -155,6 +165,19 @@ class Anlage(unittest.TestCase):
         self.assertIn('exten => _+X.,1,Goto(00${EXTEN:1},1)', e)
         self.assertNotIn('Auslandsgespraech gesperrt', e)
         self.assertIn(' same => n,Goto(dial)\n', e)
+
+    def test_fax_zielsperre(self):
+        """Der Wählplan für Faxe lehnt teure Sonderrufnummern ab – gleiche Liste wie im Modul fax."""
+        e = ''.join(self.a.render_extensions(self.a.check(beispiel())))
+        block = e.split('[fax-out]')[1].split('[kfx_sendfax]')[0]
+        for v in self.a.FAX_GESPERRT:
+            self.assertIn(f'exten => _0{v}X.,1,Goto(kfx_gesperrt,1)', block)
+            self.assertIn(f'exten => _0049{v}X.,1,Goto(kfx_gesperrt,1)', block)
+        self.assertIn('exten => kfx_gesperrt,1,', block)
+        self.assertNotIn('@SPERREN@', e)
+        php = (HERE.parent.parent / 'fax' / 'src' / 'Fax.php').read_text()
+        liste = re.search(r"const GESPERRT = \[([^\]]*)\]", php).group(1)
+        self.assertEqual(tuple(re.findall(r"'(\d+)'", liste)), self.a.FAX_GESPERRT)
 
     def test_nur_telefon_ohne_fax(self):
         b = beispiel()
@@ -264,6 +287,62 @@ class Anlage(unittest.TestCase):
         self.assertEqual(self.a.pflege(), 1)
         self.assertTrue((log / 'messages.log').exists())
 
+    def test_pflege_wahlprotokoll(self):
+        """Die Wahlprotokolle von Kienzlefon (mit Rufnummern) wachsen nicht unbegrenzt: Frist und Obergrenze, Rechte bleiben."""
+        import datetime
+        kzf = self.tmp / 'kienzlefon'
+        kzf.mkdir(parents=True, exist_ok=True)
+        now = time.time()
+
+        def zeile(tage: float, nr: str) -> str:
+            zeit = datetime.datetime.fromtimestamp(now - tage * 86400, datetime.timezone(datetime.timedelta(hours=1))).isoformat(timespec='seconds')
+            return json.dumps({'zeit': zeit, 'caller_id': '201', 'gewaehlt': nr, 'freigegeben': True, 'normalisiert': nr, 'grund': ''}) + '\n'
+        wahl = kzf / 'telefonie-audit.jsonl'
+        alt = zeile(400, '0301234501') + zeile(31, '0301234502') + 'kaputt\n' + '{"ohne": "zeit"}\n[1]\n'
+        wahl.write_text(alt + zeile(29, '0301234503') + zeile(0.1, '0301234504'), encoding='utf-8')
+        os.chmod(wahl, 0o640)
+        ansagen = kzf / 'ansagen-ivr-audit.jsonl'
+        ansagen.write_text(zeile(90, '0301234505'), encoding='utf-8')
+        frisch = kzf / 'frisch.jsonl'
+        frisch.write_text(zeile(1, '0301234506'), encoding='utf-8')
+        self.assertEqual(self.a.pflege(now=now), 6)
+        text = wahl.read_text(encoding='utf-8')
+        self.assertEqual([json.loads(z)['gewaehlt'] for z in text.splitlines()], ['0301234503', '0301234504'])
+        self.assertEqual(wahl.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(ansagen.read_text(encoding='utf-8'), '')
+        self.assertEqual(self.a.pflege(now=now), 0)                                   # nichts mehr zu tun: Datei bleibt, wie sie ist
+        self.assertEqual(sorted(x.name for x in kzf.iterdir()), ['ansagen-ivr-audit.jsonl', 'frisch.jsonl', 'telefonie-audit.jsonl'])
+        # Obergrenze: die neuesten Zeilen bleiben
+        wahl.write_text(''.join(zeile(1, f'03012345{i:02d}') for i in range(30)), encoding='utf-8')
+        self.assertEqual(self.a.protokoll_kuerzen(wahl, now, hoechstens=10), 20)
+        self.assertEqual([json.loads(z)['gewaehlt'] for z in wahl.read_text(encoding='utf-8').splitlines()], [f'03012345{i:02d}' for i in range(20, 30)])
+        # Fehlende Datei und Verweis: nichts tun
+        self.assertEqual(self.a.protokoll_kuerzen(kzf / 'fehlt.jsonl', now), 0)
+        ziel = self.tmp / 'fremd.jsonl'
+        ziel.write_text(zeile(400, '0301234507'), encoding='utf-8')
+        (kzf / 'verweis.jsonl').symlink_to(ziel)
+        self.assertEqual(self.a.protokoll_kuerzen(kzf / 'verweis.jsonl', now), 0)
+        self.assertIn('0301234507', ziel.read_text(encoding='utf-8'))
+        self.assertGreaterEqual(self.a.WAHLPROTOKOLL_TAGE, 7)
+
+    def test_status_wenige_aufrufe(self):
+        """Der Zustand kostet höchstens vier Aufrufe von Asterisk; läuft die Anlage nicht, nur einen."""
+        aufrufe = []
+        antworten = {'pjsip show registrations': ' kfx-leitung-l1-registration/sip:sip.example.invalid   kfx-leitung-l1-auth   Registered\n',
+                     'pjsip show contacts': '  Contact:  201/sip:201@192.0.2.21:5060;ob              4d6f3a2c1b Avail        12.345\n',
+                     'core show channels count': '2 active channels\n1 active call\n', 'queue show praxis': 'praxis has 3 calls (max 5)\n'}
+        echt = self.a.rx
+        try:
+            self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (0, antworten[befehl]))[1]
+            self.assertEqual(self.a.status(), {'laeuft': True, 'leitungen': {'l1': 'Registered'}, 'telefone': {'201': 'Avail'}, 'gespraeche': 1, 'wartend': 3})
+            self.assertEqual(len(aufrufe), 4)
+            aufrufe.clear()
+            self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (1, 'Unable to connect to remote asterisk'))[1]
+            self.assertEqual(self.a.status(), {'laeuft': False})
+            self.assertEqual(len(aufrufe), 1)
+        finally:
+            self.a.rx = echt
+
     def test_aufruf_ueber_stdin(self):
         env = {**os.environ, 'KIENZLE_DATEN': str(self.tmp), 'KIENZLE_ASTERISK': '/bin/false'}
         r = subprocess.run([sys.executable, '-B', str(LIB), 'pruefen'], input=json.dumps(beispiel()), capture_output=True, text=True, env=env)
@@ -304,7 +383,8 @@ class KienzlefonBruecke(unittest.TestCase):
         with self.assertRaises(self.a.Fehler):
             self.a.check(self.cfg(tts='espeak'))
         self.assertEqual(self.a.check(beispiel())['kienzlefon'], {'aktiv': False, 'tts': 'piper', 'wartemusik': 'klingelzeichen', 'whisper_genau': False, 'rufgruppen': False,
-                         'google': {'schluessel': '', 'stimme': 'de-DE-Chirp3-HD-Enceladus', 'tempo': 0.93}})
+                         'google': {'schluessel': '', 'stimme': 'de-DE-Chirp3-HD-Enceladus', 'tempo': 0.93},
+                         'einfach': {'an': True, 'tasten': {'rezept': '1', 'termin': '2', 'praxis': '3', 'fach': '9'}, 'texte': {}}})
         b = self.cfg()
         b['kienzlefon']['wartemusik'] = 'radio'
         with self.assertRaises(self.a.Fehler):
@@ -400,6 +480,40 @@ class KienzlefonBruecke(unittest.TestCase):
         regeln = load_config(self.tmp / 'kienzlefon' / 'kienzlefon.toml').dial_rules
         ziel = format_sip_target(regeln, decide_number(regeln, '01601234567'), 'kfx-leitung-l2')
         self.assertEqual(ziel, '01601234567')
+
+    def test_wahlregeln_aus_den_einstellungen(self):
+        """Ortsvorwahl, Praxisnummer und Sperren kommen aus den Einstellungen – nie die Beispielwerte (02331 / 123456) der Vorlage."""
+        sys.path.insert(0, str(HERE.parent / 'kienzlefon'))
+        try:
+            from kienzlefon.config import load_config
+            from kienzlefon.dialing import decide_number
+        finally:
+            sys.path.remove(str(HERE.parent / 'kienzlefon'))
+        datei = self.tmp / 'kienzlefon' / 'kienzlefon.toml'
+        b = self.cfg()
+        self.a.anwenden(b)
+        toml = datei.read_text()
+        self.assertNotIn('02331', toml.split('[wahlregeln]')[1].split('\n[')[0])
+        self.assertNotIn('praxisrufnummer = "123456"', toml)
+        regeln = load_config(datei).dial_rules
+        self.assertEqual(regeln.practice_number, self.a.national(self.a.check(b)['telefon']['kennung_aus']))
+        # Ohne Ortsvorwahl: Nummern ohne 0 werden abgelehnt, nicht in ein fremdes Ortsnetz gewählt.
+        self.assertFalse(decide_number(regeln, '123456').allowed)
+        self.assertTrue(decide_number(regeln, '030123456').allowed)
+        for gesperrt in ('0033123456789', '0900123456', '0137123456', '11833'):
+            self.assertFalse(decide_number(regeln, gesperrt).allowed, gesperrt)
+        # Mit Ortsvorwahl und erlaubten Zielen (Haken der Anlage) gilt beides auch mit Sprachmenü.
+        (self.tmp / 't2med').mkdir(exist_ok=True)
+        (self.tmp / 't2med' / 'einstellungen.json').write_text(json.dumps({'ortsvorwahl': '030'}))
+        b['telefon']['ausland'] = b['telefon']['sonderrufnummern'] = True
+        self.a.anwenden(b)
+        regeln = load_config(datei).dial_rules
+        self.assertEqual(decide_number(regeln, '123456').normalized, '4930123456')
+        for erlaubt in ('0033123456789', '0900123456', '0137123456', '11833'):
+            self.assertTrue(decide_number(regeln, erlaubt).allowed, erlaubt)
+        self.assertFalse(decide_number(regeln, '0190123456').allowed)
+        self.assertEqual([self.a.national(x) for x in ('4930123456', '+4930123456', '030123456', '004930123456', '123', 'x')],
+                         ['030123456', '030123456', '030123456', '030123456', '', ''])
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'ffmpeg fehlt')
     def test_wartemusik(self):

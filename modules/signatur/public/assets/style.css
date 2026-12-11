@@ -2,9 +2,6 @@
 main.modul { max-width: 940px; margin: 0; padding: 32px 40px 48px; }
 .seitenkopf { margin-bottom: 8px; }
 .seitenkopf h1 { margin: 6px 0 0; }
-.us .ok, .us .fehler { padding: 10px 14px; border-radius: 9px; font-weight: 600; }
-.us .ok { background: #e5f3ed; }
-.us .fehler { color: var(--error); background: #fbeeea; }
 .us-form { display: grid; gap: 6px; max-width: none; }
 .us-form label { font-weight: 600; margin-top: 6px; }
 .us-form label.check { font-weight: 400; display: flex; gap: 8px; align-items: center; margin-top: 2px; }
@@ -12,18 +9,18 @@ main.modul { max-width: 940px; margin: 0; padding: 32px 40px 48px; }
 .us-form .aktionen, .us-form > button { margin-top: 10px; }
 .us-tabelle td, .us-tabelle th { vertical-align: top; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .us-status { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--soft); font-size: 13px; font-weight: 600; }
-.us-status.s-wartet { background: #fff6dd; }
+.us-status.s-wartet { background: #fff8e6; }
 .us-status.s-uebertragen { background: #e5f3ed; }
 .us-status.s-fehler { background: #fbeeea; color: var(--error); }
 .us-status.s-abgebrochen { color: var(--muted); }
 .klein-text { font-size: 13px; }
-.us details.fold { border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 0 0 8px; padding: 0 14px; }
+.us details.fold { border: 1px solid var(--line); border-radius: 12px; background: #ffffff; margin: 0 0 8px; padding: 0 14px; }
 .us details.fold > summary { padding: 11px 0; cursor: pointer; }
 .us details.fold > summary h2 { display: inline; font-size: 16px; }
-.us details.fold[open] > summary { border-bottom: 1px solid #edf0ee; margin-bottom: 8px; }
+.us details.fold[open] > summary { border-bottom: 1px solid #eef4f1; margin-bottom: 8px; }
 .us-body { padding: 4px 0 12px; }
 .us-loeschen { margin: 8px 0 12px; }
-.us code { background: var(--soft); padding: 1px 5px; border-radius: 5px; font-size: 13px; }
+.us code { background: var(--soft); padding: 1px 5px; border-radius: 6px; font-size: 13px; }
 @media (max-width: 900px) { main.modul { padding: 20px 16px 40px; } }
 .us-schritte li { margin: 6px 0; }
 .us-upload { display: grid; gap: 6px; max-width: 560px; margin: 12px 0; }
@@ -33,7 +30,7 @@ main.modul { max-width: 940px; margin: 0; padding: 32px 40px 48px; }
 .us-pad-zeile label { display: grid; gap: 3px; font-weight: 600; font-size: 12px; }
 .us-pad-zeile label.check { display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 14px; padding-bottom: 8px; }
 @media (max-width: 800px) { .us-pad-zeile { grid-template-columns: 1fr 1fr; } }
-.us-status.s-am_pad { background: #dff0ee; color: var(--teal); }
+.us-status.s-am_pad { background: #e5f3ed; color: var(--teal); }
 
 .seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .start-tools { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -44,7 +41,7 @@ main.modul { max-width: 940px; margin: 0; padding: 32px 40px 48px; }
 /* Eingerichtete Pads: feste Zeilen mit Stift und Mülleimer */
 .us-pad-fest { display: grid; grid-template-columns: 1.6fr 1.4fr 90px auto; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .us-pad-aktion { display: flex; gap: 6px; justify-content: flex-end; }
-.icon-knopf { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #315f53; cursor: pointer; padding: 0; }
+.icon-knopf { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: #ffffff; color: #315f53; cursor: pointer; padding: 0; }
 .icon-knopf:hover { background: var(--soft); }
 .icon-knopf:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .us-suche { display: flex; gap: 8px; align-items: end; margin: 8px 0; }
@@ -69,11 +66,11 @@ main.modul { max-width: 1180px; }
 .us-kopf { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
 .us-vz { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .us-vz:last-child { border-bottom: 0; }
-.us-vz.am-pad { background: #f2f9f7; margin: 0 -12px; padding: 12px; border-radius: 10px; }
+.us-vz.am-pad { background: #f3faf7; margin: 0 -12px; padding: 12px; border-radius: 10px; }
 .us-vz-kopf { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
 .us-vz .aktionen { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
 .us-dokliste { display: grid; margin-bottom: 8px; }
-.us-form label.us-dok { display: flex; gap: 13px; align-items: center; min-height: 62px; border-bottom: 1px solid #edf0ee; cursor: pointer; font-weight: 400; margin: 0; }
+.us-form label.us-dok { display: flex; gap: 13px; align-items: center; min-height: 62px; border-bottom: 1px solid #eef4f1; cursor: pointer; font-weight: 400; margin: 0; }
 .us-dok input { width: 21px; height: 21px; accent-color: var(--teal); flex-shrink: 0; }
 .us-dok span { display: grid; gap: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -91,16 +88,16 @@ main.modul { max-width: 1400px; }
 
 /* Live-Vorschau des Pads in der Vorgangskarte */
 .us-padvorschau { margin: 8px 0 4px; }
-.us-padvorschau img { display: block; width: 100%; border-radius: 8px; border: 1px solid #cfdcd7; background: #fff; }
+.us-padvorschau img { display: block; width: 100%; border-radius: 8px; border: 1px solid #cad8d2; background: #ffffff; }
 .us-pv-stand { display: flex; align-items: center; gap: 7px; margin-top: 5px; }
-.us-pv-punkt { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #9aa5a2; }
-.us-padvorschau.live .us-pv-punkt { background: #2fb36b; }
+.us-pv-punkt { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #8a9b96; }
+.us-padvorschau.live .us-pv-punkt { background: #2e9a6b; }
 
 /* Kopf: kleines Zahnrad rechts (nur Symbol), Symbol-Knöpfe in der linken Spalte (Archivieren, Löschen rot) */
 .us-zahnrad { padding: 0; width: 42px; }
 .us-zahnrad svg { margin: 0; width: 20px; height: 20px; }
 button.us-symbol, a.us-symbol { display: inline-grid; place-items: center; min-height: 30px; width: 32px; padding: 0; background: var(--soft); color: #315f53; border-radius: 8px; }
-button.us-symbol.rot { background: #fdecea; color: #b42318; }
+button.us-symbol.rot { background: #fbeeea; color: #b42318; }
 button.us-symbol svg, a.us-symbol svg { width: 16px; height: 16px; }
 
 /* Editor (Entwurf C): Bausteine | Dokument | Eigenschaften + Vorschau am Pad */
@@ -109,13 +106,13 @@ button.us-symbol svg, a.us-symbol svg { width: 16px; height: 16px; }
 .ed-links h2, .ed-rechts h2 { font-size: 16px; margin: 0 0 8px; }
 .ed-abstand { margin-top: 20px !important; }
 .ed-palette { display: flex; flex-direction: column; gap: 6px; }
-button.ed-baustein { justify-content: flex-start; gap: 8px; min-height: 38px; background: #fff; color: #203c43; border: 1px solid var(--line); font-weight: 600; cursor: grab; }
+button.ed-baustein { justify-content: flex-start; gap: 8px; min-height: 38px; background: #ffffff; color: #203c43; border: 1px solid var(--line); font-weight: 600; cursor: grab; }
 button.ed-baustein:hover { border-color: var(--teal); filter: none; }
 .ed-vorlagen { display: flex; flex-direction: column; gap: 4px; }
-.ed-vorlage { display: block; padding: 8px 10px; border-radius: 9px; border: 1px solid transparent; color: #203c43; text-decoration: none; font-weight: 600; font-size: 14px; }
+.ed-vorlage { display: block; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; color: #203c43; text-decoration: none; font-weight: 600; font-size: 14px; }
 .ed-vorlage small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
 .ed-vorlage:hover { background: var(--soft); }
-.ed-vorlage.an { border-color: var(--teal); background: #f2f9f7; }
+.ed-vorlage.an { border-color: var(--teal); background: #f3faf7; }
 .ed-vorlage.aus { opacity: .7; }
 .ed-vorlage.neu { color: var(--teal); }
 .ed-kopf { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
@@ -126,21 +123,21 @@ button.ed-baustein:hover { border-color: var(--teal); filter: none; }
 #ed-speichern.ed-ungespeichert::after { content: " •"; }
 .ed-meldung.ok { color: var(--ok); } .ed-meldung.fehler { color: var(--error); }
 .ed-zeile { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-areas: 'griff typ knoepfe' 'griff inhalt inhalt'; gap: 4px 10px; align-items: start; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 12px; background: #fbfcfb; cursor: pointer; }
-.ed-zeile.an { border-color: var(--teal); box-shadow: 0 0 0 2px #a3d0c2; background: #fff; }
-.ed-zeile.ziel, .ed-ende.ziel { border-color: var(--teal); border-style: dashed; background: #f2f9f7; }
-.ed-griff { grid-area: griff; color: #a6b5b0; cursor: grab; user-select: none; line-height: 1.4; }
-.ed-typ { grid-area: typ; font-size: 10.5px; font-weight: 750; letter-spacing: .4px; overflow-wrap: anywhere; color: var(--teal); text-transform: uppercase; padding-top: 3px; }
+.ed-zeile.an { border-color: var(--teal); box-shadow: 0 0 0 2px #a3d0c2; background: #ffffff; }
+.ed-zeile.ziel, .ed-ende.ziel { border-color: var(--teal); border-style: dashed; background: #f3faf7; }
+.ed-griff { grid-area: griff; color: #b9c7c3; cursor: grab; user-select: none; line-height: 1.4; }
+.ed-typ { grid-area: typ; font-size: 12px; font-weight: 750; letter-spacing: .4px; overflow-wrap: anywhere; color: var(--teal); text-transform: uppercase; padding-top: 3px; }
 .ed-inhalt { grid-area: inhalt; font-size: 14px; overflow-wrap: anywhere; }
 .ed-inhalt p, .ed-inhalt h3, .ed-inhalt ul, .ed-inhalt ol { margin: 0 0 4px; }
 .ed-inhalt h3 { font-size: 16px; }
 .ed-zknoepfe { grid-area: knoepfe; display: flex; gap: 4px; }
-button.ed-mini { min-height: 28px; min-width: 28px; padding: 0 7px; font-size: 13px; background: var(--soft); color: #315f53; border-radius: 7px; }
-button.ed-mini.rot { background: #fdecea; color: #b42318; }
+button.ed-mini { min-height: 28px; min-width: 28px; padding: 0 7px; font-size: 13px; background: var(--soft); color: #315f53; border-radius: 8px; }
+button.ed-mini.rot { background: #fbeeea; color: #b42318; }
 button.ed-mini.breit { padding: 0 9px; }
 .ed-ende { border: 1.5px dashed #a3d0c2; border-radius: 12px; padding: 12px; text-align: center; color: var(--teal); font-weight: 600; font-size: 14px; margin-top: 8px; }
-.ed-chip { font-size: 11px; background: var(--soft); border-radius: 6px; padding: 1px 7px; color: #315f53; font-weight: 600; }
+.ed-chip { font-size: 12px; background: var(--soft); border-radius: 6px; padding: 1px 7px; color: #315f53; font-weight: 600; }
 .ed-kasten, .ed-kreis { display: inline-block; width: 13px; height: 13px; border: 2px solid #315f53; margin-right: 6px; vertical-align: -2px; }
-.ed-kasten { border-radius: 3px; } .ed-kreis { border-radius: 50%; }
+.ed-kasten { border-radius: 4px; } .ed-kreis { border-radius: 50%; }
 .ed-feld { border: 1px solid #cad8d2; border-radius: 6px; padding: 4px 8px; margin: 3px 0; }
 .ed-feld em { color: var(--teal); font-style: normal; font-weight: 650; font-size: 12px; float: right; }
 .ed-typkopf { font-weight: 750; color: var(--teal); margin: 0 0 8px; }
@@ -152,16 +149,16 @@ button.ed-mini.breit { padding: 0 9px; }
 .ed-bild { display: block; max-width: 100%; height: auto; }
 .ed-bild.b20 { width: 20%; } .ed-bild.b30 { width: 30%; } .ed-bild.b40 { width: 40%; } .ed-bild.b50 { width: 50%; } .ed-bild.b60 { width: 60%; }
 .ed-bild.b70 { width: 70%; } .ed-bild.b80 { width: 80%; } .ed-bild.b90 { width: 90%; } .ed-bild.b100 { width: 100%; }
-.ed-pad { background: #1f2a28; border-radius: 16px; padding: 14px; }
-.ed-padscreen { background: #fff; border-radius: 6px; padding: 14px; font-size: 12px; line-height: 1.5; min-height: 260px; max-height: 560px; overflow-y: auto; }
+.ed-pad { background: #1d2b27; border-radius: 16px; padding: 14px; }
+.ed-padscreen { background: #ffffff; border-radius: 6px; padding: 14px; font-size: 12px; line-height: 1.5; min-height: 260px; max-height: 560px; overflow-y: auto; }
 .ed-padscreen p, .ed-padscreen h3 { margin: 0 0 6px; } .ed-padscreen h3 { font-size: 14px; }
 .ed-pt { font-weight: 700; font-size: 13px; margin-bottom: 8px; color: var(--teal); }
-.ed-seitenwechsel { text-align: center; color: var(--muted); border-top: 1px dashed var(--line); margin: 8px 0; font-size: 11px; }
+.ed-seitenwechsel { text-align: center; color: var(--muted); border-top: 1px dashed var(--line); margin: 8px 0; font-size: 12px; }
 .ed-pknoepfe { display: flex; gap: 8px; margin-top: 10px; }
-.ed-pknoepfe span { flex: 1; text-align: center; padding: 6px; border-radius: 6px; background: var(--soft); font-size: 11px; }
-.ed-pknoepfe span.h { background: var(--teal); color: #fff; }
+.ed-pknoepfe span { flex: 1; text-align: center; padding: 6px; border-radius: 6px; background: var(--soft); font-size: 12px; }
+.ed-pknoepfe span.h { background: var(--teal); color: #ffffff; }
 /* Eintrag in die T2med-Akte je Baustein */
-.ed-akte { margin-top: 14px; border-top: 1px solid var(--line, #dde3ea); padding-top: 8px; }
+.ed-akte { margin-top: 14px; border-top: 1px solid var(--line, #e6eefb); padding-top: 8px; }
 .ed-akte summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 .ed-akte textarea { display: block; width: 100%; margin: 6px 0; }
 #ed-kuerzel { width: 90px; }
@@ -169,23 +166,23 @@ button.ed-mini.breit { padding: 0 9px; }
 .us-dokwerkzeug { display: grid; gap: 8px; margin-bottom: 8px; }
 .us-dokwerkzeug input[type=search] { width: 100%; }
 .us-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.us-chip { border: 1px solid #d5dde3; background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; color: inherit; }
-.us-chip.an { background: var(--teal, #0f766e); border-color: var(--teal, #0f766e); color: #fff; }
-.us-zuletzt .us-chip { background: #f4f7f6; }
-.us-dokzeile { display: flex; align-items: center; border-bottom: 1px solid #edf0ee; }
+.us-chip { border: 1px solid #dce5e2; background: #ffffff; border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; color: inherit; }
+.us-chip.an { background: var(--teal, #12695d); border-color: var(--teal, #12695d); color: #ffffff; }
+.us-zuletzt .us-chip { background: #f1f5f4; }
+.us-dokzeile { display: flex; align-items: center; border-bottom: 1px solid #eef4f1; }
 .us-dokzeile .us-dok { flex: 1; border-bottom: 0 !important; }
-.us-stern { background: none; border: 0; padding: 8px; color: #9aa6ae; cursor: pointer; }
+.us-stern { background: none; border: 0; padding: 8px; color: #8a9b96; cursor: pointer; }
 .us-stern.an { color: #d99a00; }
 .us-stern.an svg { fill: currentColor; }
 #ed-vsuche { width: 100%; margin-bottom: 6px; }
-.ed-vgkopf { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #6b7780; font-weight: 600; }
+.ed-vgkopf { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #5c6e69; font-weight: 600; }
 .ed-fav { color: #d99a00; }
 #ed-gruppen { width: 220px; }
 .ed-platzhalter { max-width: 100%; }
 .ed-austausch { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .ed-austausch .button.klein { display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; padding: 6px 10px; min-height: 0; border-radius: 8px; cursor: pointer; background: var(--soft); color: #315f53; text-decoration: none; margin: 0; }
 /* Weitere Einstellungen der Vorlage, Gültigkeit von Einwilligungen */
-.ed-mehr { margin: 0 0 12px; border: 1px solid var(--line, #dde3ea); border-radius: 10px; padding: 6px 12px; background: #fbfcfb; }
+.ed-mehr { margin: 0 0 12px; border: 1px solid var(--line, #e6eefb); border-radius: 10px; padding: 6px 12px; background: #fbfcfb; }
 .ed-mehr summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 .ed-mehr-felder { padding: 4px 0 8px; }
 .us-gueltig { justify-self: start; margin-top: 3px; font-size: 12px; }
@@ -195,24 +192,25 @@ button.ed-mini.breit { padding: 0 9px; }
 .ed-reihe { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ed-reihe select { width: auto; }
 .ed-fassungen { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; }
-.ed-hinweis { background: #fff7e0; border: 1px solid #f0d58a; border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.ed-hinweis { background: #fff8e6; border: 1px solid #ecd28a; border-radius: 8px; padding: 8px 10px; font-size: 14px; }
 select.us-sprache { width: auto; min-height: 34px; padding: 2px 6px; font-size: 13px; margin-right: 4px; }
 
 /* Symbolknöpfe wie in der Basis (Knöpfe A, docs/MODUL-GESTALTUNG.md): rund */
-.icon-knopf, button.us-symbol, a.us-symbol { width: 34px; height: 34px; min-height: 0; border-radius: 50%; background: #fff; border: 1px solid var(--line); color: #315f53; }
-button.us-symbol.rot { background: #fff; color: #993d2b; }
+.icon-knopf, button.us-symbol, a.us-symbol { width: 34px; height: 34px; min-height: 0; border-radius: 50%; background: #ffffff; border: 1px solid var(--line); color: #315f53; }
+button.us-symbol.rot { background: #ffffff; color: #993d2b; }
 button.us-symbol svg, a.us-symbol svg { width: 18px; height: 18px; }
 
 /* Vorgangsspalte wie in der Kasse (Bauteil vg-* aus core.css): 380 px links */
 .us-grid { grid-template-columns: 380px minmax(0, 1fr); }
 @media (max-width: 900px) { .us-grid { grid-template-columns: 1fr; } }
 .vg-spalte .us-vz { padding: 8px 8px 8px 10px; border-bottom: 0; margin: 0; }
-.vg-spalte .us-vz.am-pad { margin: 0; padding: 8px 8px 8px 10px; background: #e3f1ec; }
+.vg-spalte .us-vz.am-pad { margin: 0; padding: 8px 8px 8px 10px; background: #e5f3ed; }
 .vg-spalte .us-status { font-size: 12px; white-space: nowrap; }
 .vg-spalte .vg-zeile-kopf { cursor: default; }
-.ib.haupt { background: var(--teal); border-color: var(--teal); color: #fff; }
-.ib.haupt:hover { background: #0f5a50; }
+.ib.haupt { background: var(--teal); border-color: var(--teal); color: #ffffff; }
+.ib.haupt:hover { background: #12695d; }
 /* Mehrere Vorlagen für die Leistungen aus der Kasse: Auswahl, ein Klick schickt ans Pad */
 .us-wahl { border: 1px solid var(--teal); border-radius: 10px; padding: 12px 14px; margin: 10px 0; background: var(--soft); }
 .us-wahl p { margin: 0 0 8px; }
 .us-wahl-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+.us-chip svg.ico { width: 15px; height: 15px; vertical-align: -2px; margin-right: 5px; }

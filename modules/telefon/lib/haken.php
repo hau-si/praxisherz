@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls telefon (laufen als ks-telefon, nie als root): install, update, remove, busy, health.
+// Haken des Moduls telefon (laufen als ks-telefon, nie als root): install, update, remove, busy, health, ki.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 use KienzleTelefon\Anlage;
 
@@ -10,7 +10,17 @@ try {
         Anlage::python('status', null);   // prüft, dass python3 und der Generator laufen
         // Nach einem Update die Asterisk-Dateien aus den gespeicherten Einstellungen neu erzeugen (Vorlagen können sich ändern).
         if (Anlage::eingerichtet()) Anlage::anwenden(tf_modul());
+        // Ansagen neu erzeugen (u. a. die des einfachen Ablaufs seit beta.76); läuft ein Auftrag, übernimmt das der tägliche Abgleich.
+        if (Anlage::eingerichtet() && (Anlage::laden()['kienzlefon']['aktiv'] ?? false) && Anlage::ttsBereit()) {
+            try { Anlage::auftrag('erzeugen'); } catch (InvalidArgumentException) {}
+        }
         echo "Telefon bereit.\n";
+        exit(0);
+    }
+    if ($haken === 'ki') {
+        // Dienst kienzle-telefon-ki (jede Minute): neue Anliegen automatisch an die KI. Nur Zahlen ins Protokoll, nie Inhalte.
+        [$ok, $fehler] = KienzleTelefon\Ki::automatisch(tf_modul());
+        if ($ok || $fehler) echo "KI automatisch: $ok erledigt, $fehler fehlgeschlagen.\n";
         exit(0);
     }
     if ($haken === 'remove') exit(0);   // Einstellungen bleiben im Datenordner

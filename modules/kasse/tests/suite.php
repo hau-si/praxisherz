@@ -64,6 +64,11 @@ try {
     // Seiten: Kasse nur mit Recht „kassieren“, Einstellungen nur mit Rechten, unbekannte Adressen 404, Dateien aus assets.
     [$code, $html] = page($root, admin_server(['REQUEST_URI' => '/kasse/']));
     check($code === 200 && str_contains($html, '/kasse/assets/start.js') && str_contains($html, 'id="inv-search"') && str_contains($html, 'id="work"') && str_contains($html, 'name="kienzle-csrf" content="' . TEST_CSRF . '"'), 'Startseite der Kasse fehlt');
+    // Klingel des Rechnungseingangs: nur ein Wert, nur mit Recht „kassieren“, nur GET
+    [$code, $klingel] = page($root, admin_server(['REQUEST_URI' => '/kasse/eingang-stand']));
+    check($code === 200 && preg_match('/^\{"stand":"[^"]*"\}$/', trim($klingel)) === 1, 'Klingel des Eingangs: ' . $klingel);
+    [$code] = page($root, staff_server(['paid']) + ['REQUEST_URI' => '/kasse/eingang-stand']);
+    check($code === 403, 'Klingel ohne Recht kassieren');
     $server = admin_server(['REQUEST_URI' => '/kasse/kassieren']);
     [$code, $html] = page($root, $server);
     check($code === 200 && str_contains($html, 'data-base="/kasse/"') && str_contains($html, 'name="kienzle-csrf" content="' . TEST_CSRF . '"') && str_contains($html, '/kasse/assets/app.js'), 'Kasse nicht unter /kasse/');
@@ -136,6 +141,11 @@ try {
     check(str_contains($appJs, '#uebergabe=') && str_contains($appJs, 'signaturSenden') && str_contains($indexPhp, 'id="sign-send"') && str_contains($indexPhp, "=== 'signatur'"), 'Knopf „Zur Unterschrift“ (Übergabe an Signatur) fehlt');
     check(str_contains($appJs, 's.signature') && str_contains($appJs, '!noetig'), 'Knopf „Zur Unterschrift“ nur bei Leistungen mit Unterschrift');
     $seiten = dirname(__DIR__) . '/seiten/';
+    // Leistungen und Preise ändert auch über die Schnittstelle der Kassenansicht nur, wer das Recht „catalog“ hat.
+    $api = (string)file_get_contents($seiten . 'api.php');
+    $ab = strpos($api, 'if (isset($pflege[$aktion])) {');
+    check($ab !== false && ($recht = strpos($api, "if (!Suite::can('catalog')) throw new Problem(", $ab)) !== false && $recht < strpos($api, '$app->{$methode}(', $ab), 'api.php: Katalogpflege ohne Prüfung des Rechts „catalog“');
+    check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js'), "feld('manage-toggle').hidden = !st.katalog;"), 'app.js blendet „Leistungen verwalten“ ohne Recht nicht aus');
     check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), "'/igel' => 'igel.php'") && str_contains((string)file_get_contents($seiten . 'igel.php'), 'id="s-catalog"') && !str_contains((string)file_get_contents($seiten . 'settings.php'), 'id="s-catalog"'), 'IGeL-Liste liegt nicht auf eigener Seite');
     foreach (['start', 'vorgaenge', 'settings', 'igel'] as $seite) check(str_contains((string)file_get_contents($seiten . $seite . '.php'), 'Kopf::knoepfe('), 'Seitenkopf mit Symbolen fehlt: ' . $seite);
     check(str_contains((string)file_get_contents($seiten . 'start.php'), 'id="inv-refresh"') && str_contains((string)file_get_contents($seiten . 'settings.php'), 'id="checklist-fold"'), 'Aktualisieren-Knopf oder zuklappbare Einrichtungsliste fehlt');

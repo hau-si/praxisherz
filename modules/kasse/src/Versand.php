@@ -1,0 +1,235 @@
+<?php
+declare(strict_types=1);
+namespace KienzleKasse;
+
+/**
+ * Rechnungsversand: Versandweg je Patient (Post oder verschlüsselte E-Mail, bei Post mit oder ohne Duplikat) und Sammelversand
+ * markierter Rechnungen nach diesen Angaben bzw. der Regel aus den Einstellungen.
+ * Der Patient wird nur über einen Prüfwert aus Name und Geburtsdatum wiedererkannt (kein Klartext); E-Mail-Adresse und
+ * Handynummer liegen verschlüsselt in der Datenbank.
+ */
+final class Versand {
+    public const STANDARD = ['none' => 'Auslassen (nur Patienten mit gespeichertem Versandweg)', 'post' => 'Per Post'];
+    public const MAX = 50;
+
+    public function __construct(private Config $config, private Database $db, private Letterxpress $post, private RechnungMail $mail) {}
+
+    private function geheim(): string { return hex2bin((string)$this->config->get('app', 'encryption_key')); }
+
+    /** Austauschordner mit dem Modul Fragebogen: dort legt der Fragebogen die Versandwahl des Patienten ab (versand/<kennung>.json). */
+    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_kasse';
+    /** Austauschordner mit dem Modul Signatur: dieselbe Frage am Unterschriftenpad (ebenfalls versand/<kennung>.json). */
+    public static string $austauschSignatur = '/var/spool/kienzle/austausch/kasse_signatur';
+    private const TITEL = ['dr', 'dr.', 'med', 'med.', 'prof', 'prof.', 'dent', 'dent.', 'herr', 'frau'];
+
+    /**
+     * Prüfwert des Patienten: Namensteile ohne Titel in fester Reihenfolge + Geburtsdatum. So passen „Mustermann, Max“ auf der Rechnung
+     * und „Max Mustermann“ aus dem Fragebogen zusammen.
+     */
+    public function schluessel(string $name, string $geburt): string {
+        $teile = array_values(array_diff(explode(' ', T2medInvoice::name($name)), self::TITEL, ['']));
+        sort($teile, SORT_STRING);
+        return hash_hmac('sha256', 'versand2|' . implode(' ', $teile) . '|' . $geburt, $this->geheim());
+    }
+
+    /**
+     * Kurzer Prüfwert: nur erster und letzter Namensteil (ohne Titel), damit ein zweiter Vorname auf der einen Seite („Max Peter Mustermann“)
+     * die Zuordnung nicht verhindert. Eine Wahl wird unter beiden Prüfwerten abgelegt; gelesen wird zuerst der volle.
+     */
+    private function schluesselKurz(string $name, string $geburt): string {
+        $teile = array_values(array_diff(explode(' ', T2medInvoice::name($name)), self::TITEL, ['']));
+        if (count($teile) <= 2) return $this->schluessel($name, $geburt);   // schon kurz: derselbe Prüfwert
+        $kurz = [$teile[0], $teile[count($teile) - 1]];
+        sort($kurz, SORT_STRING);
+        return hash_hmac('sha256', 'versand2|' . implode(' ', $kurz) . '|' . $geburt, $this->geheim());
+    }
+
+    /** Prüfwert der ersten Fassung (Name in der Schreibweise der Rechnung); wird noch gelesen und beim Speichern ersetzt. */
+    private function schluesselAlt(string $name, string $geburt): string {
+        return hash_hmac('sha256', 'versand|' . T2medInvoice::name($name) . '|' . $geburt, $this->geheim());
+    }
+
+    private function zeile(string $name, string $geburt): ?array {
+        return $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluessel($name, $geburt)])
+            ?? $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluesselKurz($name, $geburt)])
+            ?? $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluesselAlt($name, $geburt)]);
+    }
+
+    /** $passwort: Wunsch des Patienten für das Passwort der E-Mail (sms | birthdate), '' = Einstellung der Kasse; liegt verschlüsselt beim Kontakt. */
+    private function speichern(string $name, string $geburt, string $weg, bool $duplikat, string $email, string $handy, string $quelle, string $passwort = ''): void {
+        $passwort = $weg === 'mail' && isset(RechnungMail::WEGE[$passwort]) ? $passwort : '';
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $kontakt = $email === '' && $handy === '' ? '' : base64_encode($nonce . sodium_crypto_secretbox((string)json_encode(['email' => $email, 'handy' => $handy] + ($passwort !== '' ? ['passwort' => $passwort] : [])), $nonce, $this->geheim()));
+        $this->db->query('DELETE FROM patient_versand WHERE schluessel=?', [$this->schluesselAlt($name, $geburt)]);
+        foreach (array_unique([$this->schluessel($name, $geburt), $this->schluesselKurz($name, $geburt)]) as $s) {
+            $this->db->query('INSERT INTO patient_versand(schluessel,weg,duplikat,kontakt,quelle,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(schluessel) DO UPDATE SET weg=excluded.weg,duplikat=excluded.duplikat,kontakt=excluded.kontakt,quelle=excluded.quelle,updated_at=excluded.updated_at',
+                [$s, $weg, $duplikat ? 1 : 0, $kontakt, $quelle, time()]);
+        }
+    }
+
+    /**
+     * Versandwahl der Patienten aus dem Modul Fragebogen übernehmen (Frage „Wie möchten Sie Ihre Rechnungen erhalten?“): je Datei ein Patient,
+     * gespeichert als Voreinstellung wie von Hand gemerkt (Quelle „fragebogen“). Jede Datei wird danach gelöscht; Unbrauchbares ebenfalls.
+     * Fehlt zur Wahl „E-Mail“ die Adresse, wird der Wunsch trotzdem gemerkt; die Adresse trägt die Praxis in der Kasse nach. Wirft nie.
+     */
+    public function uebernehmen(): int {
+        $n = 0;
+        try {
+            $dateien = [];
+            foreach (['fragebogen' => self::$austausch, 'signatur' => self::$austauschSignatur] as $quelle => $ordner) {
+                foreach (is_dir($ordner . '/versand') ? (glob($ordner . '/versand/*.json') ?: []) : [] as $datei) $dateien[$datei] = $quelle;
+            }
+            foreach (array_slice($dateien, 0, 200, true) as $datei => $quelle) {
+                if (!preg_match('/^[a-f0-9]{16}\.json$/D', basename($datei)) || is_link($datei)) continue;
+                $roh = (int)@filesize($datei) <= 4096 ? @file_get_contents($datei) : false;
+                $behalten = false;   // Misslingt nur das Speichern (z. B. Datenbank gesperrt), bleibt die Datei für den nächsten Versuch liegen
+                try {
+                    $d = is_string($roh) ? json_decode($roh, true) : null;
+                    if (!is_array($d) || ($d['format'] ?? null) !== 1) continue;
+                    $name = is_string($d['name'] ?? null) ? trim($d['name']) : '';
+                    $geb = is_string($d['geburtsdatum'] ?? null) ? $d['geburtsdatum'] : '';
+                    $weg = (string)($d['weg'] ?? '');
+                    if ($name === '' || mb_strlen($name) > 80 || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) || !in_array($weg, ['post', 'mail'], true)) continue;
+                    $email = is_string($d['email'] ?? null) ? trim($d['email']) : '';
+                    if ($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254)) $email = '';
+                    $handy = RechnungMail::handy(is_string($d['handy'] ?? null) ? trim($d['handy']) : '');
+                    $passwort = is_string($d['passwort'] ?? null) && isset(RechnungMail::WEGE[$d['passwort']]) ? $d['passwort'] : '';
+                    $behalten = true;
+                    $this->speichern($name, $geb, $weg, $weg === 'post' && ($d['duplikat'] ?? false) === true, $email, $handy, $quelle, $passwort);
+                    $behalten = false;
+                    $n++;
+                } finally {
+                    if (!$behalten) @unlink($datei);
+                }
+            }
+        } catch (\Throwable) {
+            // Der Austausch darf die Kasse nie aufhalten.
+        }
+        return $n;
+    }
+
+    private function kontaktLesen(string $cipher): array {
+        $roh = base64_decode($cipher, true);
+        $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+        $klar = $roh !== false && strlen($roh) > $n ? sodium_crypto_secretbox_open(substr($roh, $n), substr($roh, 0, $n), $this->geheim()) : false;
+        $d = $klar !== false ? json_decode($klar, true) : null;
+        return ['email' => is_array($d) && is_string($d['email'] ?? null) ? $d['email'] : '', 'handy' => is_array($d) && is_string($d['handy'] ?? null) ? $d['handy'] : '',
+            'passwort' => is_array($d) && is_string($d['passwort'] ?? null) && isset(RechnungMail::WEGE[$d['passwort']]) ? $d['passwort'] : ''];
+    }
+
+    private function rechnung(string $id): array {
+        if (!preg_match('/^[a-f0-9]{32}$/D', $id)) throw new Problem('Ungültige Rechnung.', 422);
+        return $this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$id]) ?? throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
+    }
+
+    /**
+     * Versandweg des Patienten dieser Rechnung: gespeichert oder die Vorgabe aus den Einstellungen.
+     * @return array{weg:string,duplikat:bool,email:string,handy:string,gespeichert:bool}
+     */
+    public function wahl(array $row): array {
+        $g = $this->zeile((string)$row['patient_name'], (string)$row['patient_birthdate']);
+        if ($g !== null) return ['weg' => (string)$g['weg'], 'duplikat' => (bool)$g['duplikat'], 'gespeichert' => true, 'quelle' => (string)($g['quelle'] ?? '')] + $this->kontaktLesen((string)$g['kontakt']);
+        return ['weg' => $this->config->get('versand', 'standard', 'none') === 'post' ? 'post' : '', 'duplikat' => (bool)$this->config->get('versand', 'duplikat', false),
+            'email' => '', 'handy' => '', 'passwort' => '', 'gespeichert' => false, 'quelle' => ''];
+    }
+
+    public function wahlZurRechnung(string $id): array { return $this->wahl($this->rechnung($id)); }
+
+    /** Versandweg dauerhaft für den Patienten dieser Rechnung speichern (weg: '' = keiner, post, mail). */
+    public function merken(string $id, array $eingabe): array {
+        $row = $this->rechnung($id);
+        if ((string)$row['patient_name'] === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$row['patient_birthdate'])) {
+            throw new Problem('Auf dieser Rechnung fehlen Name oder Geburtsdatum; der Versandweg lässt sich dem Patienten nicht zuordnen.', 409);
+        }
+        $weg = (string)($eingabe['weg'] ?? '');
+        if (!in_array($weg, ['', 'post', 'mail'], true)) throw new Problem('Unbekannter Versandweg.', 422);
+        $email = trim((string)($eingabe['email'] ?? ''));
+        $handyRoh = trim((string)($eingabe['handy'] ?? ''));
+        if ($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254)) throw new Problem('Bitte eine gültige E-Mail-Adresse eingeben.', 422);
+        $handy = RechnungMail::handy($handyRoh);
+        if ($handyRoh !== '' && $handy === '') throw new Problem('Bitte die Handynummer mit Vorwahl eingeben, z. B. 0170 1234567.', 422);
+        if ($weg === 'mail' && $email === '') throw new Problem('Für den Versand per E-Mail fehlt die E-Mail-Adresse.', 422);
+        // Der Wunsch des Patienten für das Passwort (aus Fragebogen oder Unterschriftenpad) bleibt, solange es bei E-Mail bleibt.
+        $wunsch = $weg === 'mail' ? $this->wahl($row)['passwort'] : '';
+        if ($weg === 'mail' && array_key_exists('passwort', $eingabe)) $wunsch = isset(RechnungMail::WEGE[(string)$eingabe['passwort']]) ? (string)$eingabe['passwort'] : '';   // von Hand gewählt (leer = Einstellung der Kasse)
+        if ($weg === 'mail' && $this->mail->wegFuer($wunsch) === 'sms' && $handy === '') throw new Problem('Für das Passwort per SMS fehlt die Handynummer.', 422);
+        $this->speichern((string)$row['patient_name'], (string)$row['patient_birthdate'], $weg, !empty($eingabe['duplikat']), $email, $handy, '', $wunsch);
+        return $this->wahl($row);
+    }
+
+    /** Gespeicherten Versandweg des Patienten dieser Rechnung löschen (es gilt wieder die Vorgabe). */
+    public function vergessen(string $id): array {
+        $row = $this->rechnung($id);
+        foreach ([$this->schluessel((string)$row['patient_name'], (string)$row['patient_birthdate']), $this->schluesselKurz((string)$row['patient_name'], (string)$row['patient_birthdate']), $this->schluesselAlt((string)$row['patient_name'], (string)$row['patient_birthdate'])] as $s) $this->db->query('DELETE FROM patient_versand WHERE schluessel=?', [$s]);
+        return $this->wahl($row);
+    }
+
+    /**
+     * Was beim Sammelversand mit dieser Rechnung geschähe: weg post|mail oder '' mit Grund.
+     * @return array{weg:string,duplikat:bool,grund:string,gespeichert:bool}
+     */
+    public function plan(array $row, ?array $w = null): array {
+        $w ??= $this->wahl($row);
+        $aus = fn(string $weg, string $grund = ''): array => ['weg' => $weg, 'duplikat' => $weg === 'post' && $w['duplikat'], 'grund' => $grund, 'gespeichert' => $w['gespeichert']];
+        $postGrund = match (true) {
+            !$this->post->enabled() => 'Versand per Post ist nicht eingeschaltet.',
+            $row['pdf'] === null => 'Original-PDF liegt nicht mehr vor.',
+            Letterxpress::locked($row) => 'Bereits per Post gesendet.',
+            default => '',
+        };
+        if ($w['weg'] === 'mail') {
+            $grund = ($row['mail_status'] ?? '') === 'sent' ? 'Bereits per E-Mail gesendet.' : $this->mail->hindernis($row, $w['email'], $w['handy'], $w['passwort']);
+            if ($grund === '') return $aus('mail');
+            // Passwort per SMS, aber keine gültige Handynummer – und der Patient hat dem Geburtsdatum als Passwort nicht zugestimmt: auf Wunsch der Praxis per Post.
+            $ohneHandy = $this->config->get('versand', 'ohne_handy', false) && ($row['mail_status'] ?? '') !== 'sent' && $w['passwort'] !== 'birthdate'
+                && $this->mail->wegFuer($w['passwort']) === 'sms' && !RechnungMail::mobil($w['handy'])
+                && $this->mail->hindernis($row, $w['email'], '+4917000000000', $w['passwort']) === '';   // sonst stünde dem Versand noch etwas anderes im Weg
+            if ($ohneHandy && $postGrund === '') return $aus('post');
+            $ersatz = $this->config->get('versand', 'ersatz', false) && ($row['mail_status'] ?? '') !== 'sent';
+            return $ersatz && $postGrund === '' ? $aus('post') : $aus('', $grund);
+        }
+        if ($w['weg'] === 'post') return $postGrund === '' ? $aus('post') : $aus('', $postGrund);
+        return $aus('', 'Kein Versandweg für diesen Patienten gespeichert.');
+    }
+
+    /** Kurzfassung für Listen (ohne Kontaktdaten). */
+    public function planKurz(array $row): array {
+        $w = $this->wahl($row);
+        return $this->plan($row, $w) + ['wunsch' => $w['weg']];
+    }
+
+    /** Eine Rechnung nach Plan versenden. */
+    public function senden(string $id): array {
+        $row = $this->rechnung($id);
+        $plan = $this->plan($row);
+        if ($plan['weg'] === '') throw new Problem('Rechnung ' . $row['invoice_number'] . ': ' . $plan['grund'], 409);
+        if ($plan['weg'] === 'post') return ['weg' => 'post'] + $this->post->send($id, $plan['duplikat']);
+        $w = $this->wahl($row);
+        return ['weg' => 'mail'] + $this->mail->send($id, $w['email'], $w['handy'], $w['passwort']);
+    }
+
+    /** Sammelversand: jede Rechnung einzeln, Fehler werden gesammelt statt abzubrechen. */
+    public function sammel(array $ids): array {
+        $ids = array_values(array_unique(array_filter($ids, 'is_string')));
+        if (!$ids) throw new Problem('Keine Rechnung ausgewählt.', 422);
+        if (count($ids) > self::MAX) throw new Problem('Bitte höchstens ' . self::MAX . ' Rechnungen auf einmal auswählen.', 422);
+        $post = $mail = 0;
+        $fehler = [];
+        foreach ($ids as $id) {
+            try {
+                $e = $this->senden($id);
+                if (($e['status'] ?? '') === 'unknown') $fehler[] = (string)$e['message'];
+                elseif ($e['weg'] === 'post') $post++;
+                else $mail++;
+            } catch (Problem $p) {
+                $fehler[] = $p->getMessage();
+            }
+        }
+        $teile = [];
+        if ($post) $teile[] = $post . ' per Post';
+        if ($mail) $teile[] = $mail . ' per E-Mail';
+        $text = $teile ? 'Versendet: ' . implode(', ', $teile) . '.' : 'Es wurde nichts versendet.';
+        if ($fehler) $text .= ' Nicht versendet: ' . count($fehler) . ' (' . mb_substr(implode(' ', array_unique($fehler)), 0, 500) . ')';
+        return ['post' => $post, 'mail' => $mail, 'fehler' => count($fehler), 'message' => $text];
+    }
+}

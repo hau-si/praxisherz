@@ -65,7 +65,7 @@ class Gueltig(unittest.TestCase):
 
     def test_alle_module_im_repository_gueltig(self):
         result = manifest.check_all(ROOT / 'modules')
-        self.assertEqual(result['core_api'], ['1', '2'])
+        self.assertEqual(result['core_api'], ['1', '2', '3', '4'])
         self.assertIn('beispiel', [m['module']['id'] for m in result['modules']])
 
     def test_beispiel_in_der_dokumentation_entspricht_dem_beispielmodul(self):
@@ -103,7 +103,7 @@ class Gueltig(unittest.TestCase):
         self.assertEqual(m['firewall'][0]['scope'], 'any')
 
     def test_api_aus_core_api(self):
-        self.assertEqual(manifest.supported_api(), frozenset({'1', '2'}))
+        self.assertEqual(manifest.supported_api(), frozenset({'1', '2', '3', '4'}))
         self.assertRegex((ROOT / 'core' / 'VERSION').read_text().strip(), manifest.VERSION)
 
 
@@ -129,7 +129,7 @@ class Grundregeln(Fehler):
         ok = manifest.check_text(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = true'))
         self.assertEqual([(r['id'], r['mfa']) for r in ok['rights']], [('ansehen', True), ('bearbeiten', False)])
         self.invalid(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = "ja"'), 'rights[1].mfa', 'true oder false')
-        for mid, soll in (('tasks', ['abhaken']), ('qm', ['lesen']), ('fax', ['senden', 'eingang', 'telefonbuch'])):
+        for mid, soll in (('tasks', ['abhaken', 'vorrat']), ('personal', ['eigenes']), ('qm', ['lesen']), ('sono', ['auftrag']), ('fax', ['senden', 'eingang', 'telefonbuch'])):
             m = manifest.check_folder(ROOT / 'modules' / mid)
             self.assertEqual([r['id'] for r in m['rights'] if r['mfa']], soll, mid)
 
@@ -178,7 +178,7 @@ class Modul(Fehler):
 
     def test_core_api(self):
         self.invalid(replace('core_api = "1"', 'core_api = 1'), 'module.core_api', 'ungültig')
-        self.invalid(replace('core_api = "1"', 'core_api = "3"'), 'module.core_api', 'nicht unterstützt')
+        self.invalid(replace('core_api = "1"', 'core_api = "9"'), 'module.core_api', 'nicht unterstützt')
         self.invalid(replace('core_api = "1"\n', ''), 'module', '„core_api“ fehlt')
 
 
@@ -198,6 +198,27 @@ class System(Fehler):
         self.invalid(replace('packages = ["sqlite3"]', 'packages = "sqlite3"'), 'system.packages', 'Liste')
         self.invalid(replace('packages = ["sqlite3"]', 'packages = [' + ', '.join(f'"p{i}x"' for i in range(51)) + ']'),
                      'system.packages', 'höchstens 50')
+
+    def test_modulverzeichnis_lesen(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'modules.json'
+            self.assertEqual(manifest.registry_lesen(p), {'modules': []})
+            p.write_text(json.dumps({'modules': [{'module': {'id': 'kasse'}}]}))
+            os.chmod(p, 0o640)
+            self.assertEqual(manifest.registry_lesen(p)['modules'][0]['module']['id'], 'kasse')
+            for inhalt in ('kein json', '[]', json.dumps({'modules': [{'module': {'id': 'x\nUser=root'}}]}), json.dumps({'modules': ['x']})):
+                p.write_text(inhalt)
+                with self.assertRaises(manifest.Unsicher, msg=inhalt):
+                    manifest.registry_lesen(p)
+            p.write_text('{}')
+            os.chmod(p, 0o660)
+            with self.assertRaises(manifest.Unsicher):
+                manifest.registry_lesen(p)
+            os.chmod(p, 0o640)
+            os.symlink(p, Path(t) / 'verweis')
+            with self.assertRaises(manifest.Unsicher):
+                manifest.registry_lesen(Path(t) / 'verweis')
 
     def test_dienste(self):
         for bad in ('ssh.service', 'kienzle-andere-worker.service', 'kienzle-beispiel-worker.mount', '../x.service'):
@@ -284,6 +305,17 @@ class Web(Fehler):
         self.invalid(replace(up, up + '\nprotocol = "uwsgi"'), 'web.protocol')
         self.invalid(replace(up, up + '\nentry = "public/index.php"'), 'web.entry', 'nur mit')
         self.invalid(replace(up, up + '\nprotocol = "fastcgi"\nentry = "../x.php"'), 'web.entry')
+
+    def test_personen_alle(self):
+        # [web] personen = "alle": auch Konten ohne Zugang zum Modul (Personal: Akte mit einem Konto verknüpfen)
+        up = 'upstream = "unix:/run/kienzle/beispiel/web.sock"'
+        zwei = replace('core_api = "1"', 'core_api = "2"')
+        self.assertEqual(manifest.check_text(zwei.replace(up, up + '\npersonen = "alle"'))['web']['personen'], 'alle')
+        self.assertIs(manifest.check_text(zwei.replace(up, up + '\npersonen = true'))['web']['personen'], True)
+        # "kontakt": wie "alle", dazu E-Mail-Adresse und Handynummer der Konten (Personal)
+        self.assertEqual(manifest.check_text(zwei.replace(up, up + '\npersonen = "kontakt"'))['web']['personen'], 'kontakt')
+        self.invalid(zwei.replace(up, up + '\npersonen = "jeder"'), 'web.personen')
+        self.invalid(replace(up, up + '\npersonen = "alle"'), 'web.personen', 'core_api')
 
     def test_hinweise_fuer_die_startseite(self):
         # [web] hinweise = true: Das Modul meldet der Startseite, was ansteht (GET <pfad>/hinweise); erst mit core_api 2.
@@ -570,7 +602,7 @@ class Befehl(Ordner):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), manifest.check_folder(BEISPIEL_DIR))
         r = self.run_cli('--alle', '--json', str(ROOT / 'modules'))
-        self.assertEqual(json.loads(r.stdout)['core_api'], ['1', '2'])
+        self.assertEqual(json.loads(r.stdout)['core_api'], ['1', '2', '3', '4'])
 
     def test_ungueltig(self):
         folder = self.module(text=replace(VERSION_LINE, 'version = "1"'))

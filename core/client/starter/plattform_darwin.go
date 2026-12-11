@@ -111,7 +111,7 @@ func (m *macPlattform) druckerHost(liste []Drucker) (string, []string) {
 	if err != nil {
 		return "", hosts
 	}
-	u, _ := url.Parse(cfg.ServerURL)
+	u, _ := url.Parse(cfg.ServerAdresse)
 	name := ""
 	if u != nil {
 		name = u.Hostname()
@@ -129,7 +129,7 @@ func (m *macPlattform) druckerHost(liste []Drucker) (string, []string) {
 	if _, err := net.LookupHost(name); err == nil {
 		return "", hosts
 	}
-	if ip := serverIPv4(cfg.ServerURL); ip != "" {
+	if ip := serverIPv4(cfg.ServerAdresse); ip != "" {
 		return ip, hosts
 	}
 	if len(cfg.ServerIPs) > 0 {

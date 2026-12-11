@@ -26,11 +26,11 @@ und für dieses Modul Admin ist oder mindestens ein Recht hat. Ein Basis-Admin h
 | `X-Kienzle-Rechte` | `KIENZLE_RECHTE` | Rechte aus `[[rights]]`, mit Komma getrennt; leer möglich |
 | `X-Kienzle-Csrf` | `KIENZLE_CSRF` | CSRF-Marke dieser Sitzung für dieses Modul (64 Hexzeichen) |
 | `X-Kienzle-Bestaetigt` | `KIENZLE_BESTAETIGT` | Unix-Zeit der letzten Bestätigung mit Passwort+OTP oder Passkey |
-| `X-Kienzle-Menue` | `KIENZLE_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, admin, login), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
-| `X-Kienzle-Drucker` | `KIENZLE_DRUCKER` | Zuordnung der Drucker aus Praxis → Drucker (URL-kodiertes JSON: buero, bon); im PHP-Helfer `druckerRollen()` |
+| `X-Kienzle-Menue` | `KIENZLE_MENUE` | Menü der Seitenleiste (URL-kodiertes JSON: apps, ids, admin, login, name, farbe = Farbe der Person 1–20 für den Kopf der Seitenleiste), nur Anwendungen mit Zugang, ohne Zähler und ohne Sitzungs-Marke; im PHP-Helfer `menue()` bzw. `rahmen()` |
+| `X-Kienzle-Drucker` | `KIENZLE_DRUCKER` | Zuordnung der Drucker aus Praxis → Drucker (URL-kodiertes JSON: buero, bon, etikett, bonbreite, etikettformat); im PHP-Helfer `druckerRollen()`, `bonBreite()`, `etikett()` |
 | `X-Kienzle-Praxis` | `KIENZLE_PRAXIS` | Praxisname und Anschrift (URL-kodiertes JSON: name, street, city, contact); im PHP-Helfer `praxis()` |
 | `X-Kienzle-Pfad` | `KIENZLE_PFAD` | Webpfad des Moduls, z. B. `/kasse` |
-| `X-Kienzle-Personen` | `KIENZLE_PERSONEN` | nur mit `[web] personen = true` (core_api 2): aktive Konten mit Zugang zu diesem Modul (URL-kodiertes JSON: `l` Anmeldename, `n` Name, `g` Gruppen, `a` Modul-Admin, `r` Rechte im Modul); im PHP-Helfer `personen()`, 30 Sekunden zwischengespeichert |
+| `X-Kienzle-Personen` | `KIENZLE_PERSONEN` | nur mit `[web] personen = true` (core_api 2): aktive Konten mit Zugang zu diesem Modul (URL-kodiertes JSON: `l` Anmeldename, `n` Name, `g` Gruppen, `a` Modul-Admin, `r` Rechte im Modul, `f` Farbe der Person 1–20 – im PHP-Helfer `farbe`, 0 = unbekannt; als Klasse `pf-<n>` setzt `core.css` die Variable `--pf`; nur mit `personen = "kontakt"` dazu `e` bestätigte E-Mail-Adresse und `m` Handynummer); im PHP-Helfer `personen()`, 30 Sekunden zwischengespeichert |
 
 **Fälschungssicher:** Bei HTTP-Modulen ersetzt nginx gleichnamige Kopfzeilen des Browsers. Bei FastCGI tragen die
 Werte keine `HTTP_`-Vorsilbe; Kopfzeilen eines Browsers kommen in PHP immer als `HTTP_…` an und können
@@ -63,6 +63,18 @@ falls erst angemeldet werden muss). Der Code verlässt den Browser dabei nicht.
 
 Die Basis weiß, an welchem PC der Browser sitzt, wenn dort der Praxisherz-Agent läuft (gleiche Adresse oder unter Mein Konto gewählt).
 PHP: `$k->arbeitsplatz()` liefert `['id', 'name', 'online']` oder `null`.
+
+**Aufliegende Mitarbeiterkarte (seit Basis 0.22.0-beta.197):** Ist die Anmeldung mit Karte eingeschaltet, der Browser mit dem Kartenleser
+seines PCs verbunden und liegt dort eine geprüfte Karte, liefert `$k->karte()` `['login', 'seit', 'platz']` (Anmeldename der Person,
+Unix-Zeit des Auflegens, Kennung des Arbeitsplatzes), sonst `null` (auch bei älterer Basis). Die Angabe kommt nur von der Basis
+(Kopf `X-Kienzle-Karte`), nie aus dem Browser. Ein Auflegen erkennt man an `platz` + `login` + `seit`; wer darauf eine Aktion auslöst,
+merkt sich diese Marke und führt sie je Auflegen nur einmal aus (Beispiel: `Zeiten::karte` im Modul Personal).
+
+**Am Sichtschutz vorgemerkte Stempel (seit Basis 0.22.0-beta.199, nur Modul `personal`):** `$k->kartenStempel()` liefert eine Liste aus
+`['id' (16 Hex-Zeichen), 'login', 'art' (geht | pause), 'zeit' (Unix-Zeit des Klicks)]`, älteste zuerst – Klicks auf „Ausstempeln“ und
+„Pause beginnen“ am Sichtschutz eines PCs, für die Person der zuletzt dort anerkannten Karte. Die Basis schickt die Liste bis zu sieben
+Tage lang bei jeder Anfrage mit (Feld `wuensche` im Kopf `X-Kienzle-Karte`, auch ohne aufliegende Karte); das Modul merkt sich die
+Kennungen, die es verarbeitet hat (`Zeiten::kartenStempel`).
 
 Den Patienten in T2med öffnen (GDT-Satz 6301 an den Agent des PCs): aus der Modulseite per JavaScript
 
@@ -103,11 +115,40 @@ Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module le
 | `t2med` | `base_url`, `launch_urls` (Liste), `api_key`, `ca_pem` (leer = Zertifikate des Systems), `pin` (nur genau dieses Zertifikat) |
 | `mail` | `host`, `port`, `sicherheit` (`starttls`/`smtps`), `benutzer`, `passwort`, `absender` |
 | `ablage` | `ausgang` (Ordner für Aufträge), `ziele` (Liste mit `id` und `name`, **ohne** Zugangsdaten) |
-| `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`)), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste). Die Basis schreibt die Datei nach jeder Änderung und spätestens beim nächsten Öffnen der Seite an einem neuen Tag neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
+| `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `feiertage` (`von`, `bis`, `tage` mit `datum`/`name`: alle gewählten Feiertage vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `personal` (true = Praxisurlaub: das Modul Personal trägt den Zeitraum bei allen Mitarbeitern als Urlaub ein; nur Art `urlaub`, ganztags), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`)), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste). Die Basis schreibt die Datei nach jeder Änderung und spätestens beim nächsten Öffnen der Seite an einem neuen Tag neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
 
 ```php
 $fhir = $k->verbindung('t2med');      // null, wenn nicht eingerichtet
 ```
+
+## T2med ohne Aufruf aus der Akte (Device Flow, vorbereitet ab Basis 0.22.0-beta.204)
+
+Neben dem Deep Link kennt T2med eine Anmeldung nach OAuth 2.0 Device Flow (Integrationsleitfaden FHIR-API, Abschnitte 1a und 5.1a;
+auf fhir.t2med.de/funktionsumfang ab T2med 26.10 geführt). **Erst nutzen, wenn T2med die Erweiterung in der Anlage 2 für Praxisherz
+freigegeben hat.**
+
+- Die Praxis trägt unter Einrichtung → T2med (Bereich „Anmeldung ohne Aufruf aus der Akte“) Client-ID und Client-Secret ein und
+  bestätigt die Anmeldung einmal in T2med
+  (auf der Seite des Anmeldeservers zuerst mit den Benutzerdaten aus T2med anmelden, dann den Gerätecode eingeben). Client-Secret und Refresh-Token bleiben root-eigen in der Basis
+  (`core/lib/kienzle/t2med_geraet.py`, Dienst `kienzle-t2med-geraet.timer`, jede Minute: Anmeldung abfragen, Token rechtzeitig erneuern).
+- Die Praxis trägt dort außerdem die LANR des Arztes ein (und die BSNR, wenn er in mehreren Betriebsstätten arbeitet): Daraus
+  entstehen Arztrolle und Behandlungsort des Kontexts.
+- Ein Modul meldet `[[connections]] id = "t2med_geraet"` (zusätzlich zu `"t2med"`) an. Es bekommt `t2med_geraet` = `{datei, client_id, lanr, bsnr}`;
+  die Datei `/etc/kienzle/verbindungen/zugang/<modul>.json` (root:ks-<modul>, 0640) enthält `token`, `bis`, `base_url` und fehlt, solange
+  die Praxis nicht angemeldet ist.
+- PHP: `$k->t2medZugang()` liefert `['token', 'bis', 'base_url', 'lanr', 'bsnr']` oder null. Der übliche Weg (Basis ab
+  0.22.0-beta.215) ist `$fhir->kontextOhneAkte($zugang, $patient)` (`\KienzleFhir`): kennt das Modul die T2med-ID (`pid`), liest es den
+  Patienten direkt und verlangt dasselbe Geburtsdatum; sonst sucht es nach Name und Geburtsdatum und nimmt nur genau einen Treffer mit
+  derselben Patientennummer (ohne Nummer kein Kontext). Dann Arztrolle (LANR), Behandlungsort (bei mehreren nach BSNR), `POST /Encounter`
+  und zur Kontrolle `GET /Patient?identifier=<kontext>`. Liefert `['kontext', 'patient']`; das Token zum Schreiben ist `$zugang['token']`.
+  Module prüfen `method_exists(…, 'kontextOhneAkte')` (ältere Basis) und bieten es nur als Einstellung an (Vorgabe aus). Von Hand geht es
+  so: Damit sucht das Modul Patient, Arztrolle und Behandlungsort
+  (`KienzleT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `KienzleT2med::kontextRessource()` per
+  `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`KienzleT2med::kontextAusLocation`). Ab dann
+  wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
+- Ohne Nummer und T2med-ID (Basis ab beta.218) nur mit `pruefen` => callable(array $p): bool (z. B. Name wie auf der Rechnung).
+- Genutzt von Sono, Fragebogen, Signatur und Kasse (je Einstellung „ohne Aufruf aus der Akte“, Vorgabe aus). Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
+  Angabe nimmt T2med den jüngsten passenden.
 
 ## Nachrichten-Ausgang (SMS und E-Mail)
 
@@ -121,10 +162,38 @@ $bereit = $k->nachrichtenBereit();                     // ['sms' => bool, 'mail'
 $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt zur Abholung bereit.');      // höchstens 320 Zeichen
 $job = $k->mailSenden(['empfang@example.org'], 'Neues Fax eingegangen', $text);       // 1–5 Adressen, nur Text
 $k->nachricht($job);                                    // ['stand' => 'wartet'|'gesendet'|'fehler'|'unbekannt', 'meldung' => …]
+// Ab Basis 0.22.0-beta.109: letzte Benachrichtigung eines Zwecks merken und anzeigen (Datei im eigenen Datenordner)
+$k->nachrichtMerken($daten . '/melden-letzte.json', $job);            // oder ('', 'Grund'), wenn schon das Ablegen scheiterte
+$k->nachrichtGemerkt($daten . '/melden-letzte.json');                 // wie nachricht() plus 'zeit'; null = noch keine
 ```
+
+**Rückmeldung ist Pflicht:** Wer automatisch Nachrichten verschickt (z. B. „E-Mail bei Faxeingang“), zeigt in seinen Einstellungen, ob die
+letzte rausging, und meldet einen Fehlschlag als roten Hinweis (`stufe: err`) an die Verantwortlichen. Sonst bleibt unbemerkt, wenn etwa
+die Google-Anmeldung der Basis abgelaufen ist. Die Basis selbst zeigt einen Fehlschlag zusätzlich rot unter Einrichtung → Verbindungen
+und im Einrichtungs-Überblick (`/var/lib/kienzle/nachrichten/stand.json`). Ein Auftrag, der länger als zwei Minuten liegt, meldet
+`wartet` mit dem Hinweis, dass der Versand gerade scheitert.
 
 Texte so knapp wie möglich und **ohne Befunde, Diagnosen oder Anhänge**; SMS und E-Mail sind nicht Ende-zu-Ende verschlüsselt.
 Eigene Dienste des Moduls, die Nachrichten ablegen, tragen `-/var/spool/kienzle/nachrichten/<id>` in `ReadWritePaths` ein.
+
+## Beiträge im Google-Unternehmensprofil (seit Basis 0.22.0-beta.241)
+
+Module mit `[[connections]] id = "google_beitraege"` bekommen in ihrer Verbindungsdatei `google_beitraege` = `{ordner, stand, verbunden, titel}`.
+Das Modul schreibt die **vollständige** Liste der Beiträge, die gerade im Profil stehen sollen, nach `<ordner>/auftrag.json`
+(erst als Datei mit anderem Namen schreiben, dann umbenennen):
+
+```json
+{"format": 1, "beitraege": [{"schluessel": "m12", "text": "Grippeimpfstoff ist lieferbar. …", "url": "https://www.praxis-beispiel.example.org"}]}
+```
+
+- `schluessel`: `[a-z0-9_-]{1,40}`, je Beitrag fest (gleicher Schlüssel = derselbe Beitrag bei Google, Änderung = PATCH).
+- `text`: 1–1500 Zeichen, keine Steuerzeichen außer Zeilenumbruch; `url`: leer oder `https://…` (Knopf „Mehr erfahren“).
+- Höchstens 20 Beiträge. Eine leere Liste löscht alle Beiträge des Moduls bei Google.
+
+Der root-Dienst `kienzle-google-beitraege` (Pfad-Einheit, dazu alle 30 Minuten) liest den Auftrag (nur gewöhnliche Datei des Modul-Benutzers),
+entfernt ihn, gleicht mit Google ab (`mybusiness.googleapis.com/v4/…/localPosts`, Art `STANDARD`) und schreibt den Stand nach `stand`
+(root:ks-<id>, 0640): `{zeit, ok, meldung, titel, beitraege: {<schluessel>: {status: sichtbar|pruefung|abgelehnt|fehler, seit, meldung}}}` – ohne Texte.
+Zugang und Standort bleiben in der Basis (Einrichtung → Verbindungen → Google-Unternehmensprofil).
 
 ## Netzwerkspeicher
 
@@ -161,6 +230,15 @@ $auftrag = $k->drucken('Praxisdrucker', $pdf, 'Rechnung RE-42', ['media=A4', 'si
 $k->drucken('TM-m30III', $escpos, 'Bon', ['raw']);
 ```
 
+Etiketten (Zebra, ZPL) in der unter Praxis → Drucker eingestellten Größe (z. B. 50 × 25 mm, 203 oder 300 dpi):
+
+```php
+$k->etikett();   // ['breite' => 50, 'hoehe' => 25, 'dpi' => 203, 'name' => '50x25']
+$k->etikettenDrucken([['titel' => 'Handschuhe M', 'zeilen' => ['Lieferant'], 'qr' => 'https://…']], 'Etiketten');
+```
+
+Ohne zugeordneten Etikettendrucker wirft `etikettenDrucken()` eine `RuntimeException` mit Hinweis auf Praxis → Drucker.
+
 `drucken()` ruft `lp` als Modul-Benutzer auf und liefert die Auftragsnummer; der Titel darf keine Patientendaten enthalten.
 Virtuelle Drucker des Moduls (`[[printers]]` in `module.toml`) legt die Basis beim Installieren bzw. Aktualisieren an
 und entfernt sie mit dem Modul:
@@ -178,6 +256,38 @@ Mit der Verbindung „ablage“ kann ein Modul auch Dateien vom NAS holen: `$k->
 ein (leeres Ziel schaltet aus). `ks-ablage` holt neue Dateien mit den genannten Endungen (höchstens 20 je Durchlauf) nach
 `$k->lauschenEingang()`, prüft sie durch zweites Lesen und löscht sie erst danach auf dem NAS. Das Modul liest und löscht die Dateien dort
 selbst. Dateien mit gleichem Namen werden nicht überschrieben (Vorsatz `1-`, `2-` …).
+
+### Lesezugriff: einzelne Dateien zurückholen (seit Basis 0.22.0-beta.187)
+
+Ein Modul kann eine Datei, die es im Netzwerkspeicher abgelegt hat, wieder holen lassen – zum Beispiel ausgelagerte Bilder. Auf dem
+Netzwerkspeicher wird dabei nichts gelöscht oder geändert.
+
+```php
+if ($k->holenMoeglich()) $kennung = $k->holen('nas', 'Sono/4711/2026-01-02_Abdomen_S1', 'Bild-001.jpg');
+// später (meist nach wenigen Sekunden):
+$e = $k->geholt($kennung);            // null = noch unterwegs
+if ($e && $e['ok']) { $daten = file_get_contents($e['pfad']); }   // sonst $e['meldung']
+$k->geholtLoeschen($kennung);
+```
+
+- Ordner relativ zum Ziel wie beim Ablegen, aber ohne `{jahr}`/`{monat}`; Dateiname nach denselben Regeln wie beim Ablegen.
+- Die Basis versucht jede Anfrage genau einmal (kein Wiederholen), prüft die Datei durch zweites Lesen und begrenzt sie auf 200 MB.
+  Nicht abgeholte Dateien löscht sie nach einer Stunde. Der Inhalt ist ungeprüft – das Modul prüft selbst, ob es die erwartete Art Datei ist.
+- `holenMoeglich()` ist falsch, solange die Verbindung „ablage“ fehlt oder die Basis die Ordner noch nicht angelegt hat; Module, die auch mit
+  einer älteren Basis laufen sollen, fragen vorher `method_exists($k, 'holenMoeglich')`.
+
+### Ordnerliste (seit Basis 0.22.0-beta.235)
+
+Nur die Dateinamen eines Ordners abfragen, z. B. um zu sehen, ob ein anderes Programm abgelegte Dateien schon abgeholt hat:
+
+```php
+if (method_exists($k, 'auflisten') && $k->holenMoeglich()) $kennung = $k->auflisten('nas', 'Fax-Eingang/2026/03');
+$e = $k->aufgelistet($kennung);       // null = noch unterwegs; ['ok' => true, 'namen' => [...], 'vollstaendig' => bool] oder ['ok' => false, 'meldung' => …]
+$k->geholtLoeschen($kennung);
+```
+
+- Fehlt der Ordner oder scheitert die Verbindung, ist `ok` falsch – nie eine leere Liste. Höchstens 5000 Namen (`vollstaendig`).
+- Eine ältere Basis beantwortet die Anfrage mit `ok` = falsch.
 
 ## Seiten im Rahmen von Praxisherz
 
@@ -212,6 +322,23 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
 - Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`), Tasks (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`) und Signatur (`Seite::hinweise`).
 
+### Stand der Zeiterfassung: Feld `stempel` (ab Basis 0.22.0-beta.128)
+
+Ein Modul, in dem die angemeldete Person ihre Arbeitszeit stempelt (Personal), darf neben `hinweise` das Feld `stempel` liefern:
+
+```json
+{"hinweise": [], "stempel": {"stand": "aus", "seit": "", "fragen_an": true, "fragen_ab": true, "ziel": "/personal/stempeln", "marke": "<64 Hex-Zeichen>"}}
+```
+
+- `stand`: `aus` | `an` | `pause`; `seit`: Uhrzeit `HH:MM` oder leer. `fragen_an`/`fragen_ab`: ob die Basis nachfragen soll (Einstellung des Moduls).
+- Bei `stand = aus` und `fragen_an` zeigt die Basis außerhalb des Moduls einmal am Tag je Browser die Leiste „Arbeitsbeginn jetzt stempeln?“. Bei `an`/`pause` und `fragen_ab`
+  fragt sie beim Abmelden unter „Mein Konto“ (`form.profil-abmelden`) „Arbeitsende jetzt stempeln?“. „Benutzer wechseln“ fragt nicht (am gemeinsamen PC wechselt man den ganzen Tag).
+- Auf Knopfdruck schickt die Basis `POST <ziel>` mit `{"art": "kommt"}` bzw. `{"art": "geht"}` und der Kopfzeile `X-Praxisherz-Stempel: <marke>`; Antwort `{"ok": true, "stand": …, "text": …}`.
+  `ziel` muss im meldenden Modul liegen. Die Marke leitet das Modul aus der CSRF-Marke der Sitzung ab (HMAC), sie gilt nur für diesen einen Zweck; das Modul prüft zusätzlich `Sec-Fetch-Site`.
+- Das Modul stempelt nur für die angemeldete Person und nur Kommen und Gehen.
+- `meldung` (freiwillig, ab Basis 0.22.0-beta.199, höchstens 120 Zeichen): Das Modul hat bei dieser Anfrage von selbst gestempelt (Anmeldung mit der
+  Mitarbeiterkarte); die Basis zeigt den Satz einmal als Meldung.
+
 ### Kacheln für „Team heute“ (ab Basis 0.22.0-beta.75)
 
 Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlich das Feld `team` liefern – nur an Personen, die den Überblick
@@ -228,6 +355,81 @@ Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlic
 - Nur Namen von Mitarbeitenden, **keine Patientendaten**. Die Basis legt diese Daten nicht im Browser ab.
 - Umgesetzt in Tasks (`Ansicht::teamKacheln`) und QM (`Dokumente::teamKacheln`).
 
+## Verschlüsselung der Fragebogen-Antworten (Praxisserver ↔ Briefkasten ↔ Browser)
+
+- **Fassung 1 (bisher, Ersatzverfahren):** Schlüssel der Einladung = SPKI P-256 (91 Byte). Paket `{v:1, epk (65 Byte, unkomprimiert), iv (12), ct}`;
+  ECDH P-256 → HKDF-SHA-256 (Salz = epk, Info `praxisherz-fragebogen-v1`) → AES-256-GCM, Zusatzdaten `praxisherz-fragebogen-v1|<Kennung>`.
+- **Fassung 2 (hybrid, Fragebogen beta.40/Briefkasten beta.11):** Schlüssel = `PHQ1` + X25519 (32 Byte) + ML-KEM-768-Kapselungsschlüssel (1184 Byte),
+  zusammen 1220 Byte. Paket `{v:2, epk (X25519, 32), kem (ML-KEM-Chiffrat, 1088), iv (12), ct}`; Schlüsselmaterial = ML-KEM-Geheimnis ‖ X25519-Geheimnis
+  (je 32 Byte) → HKDF-SHA-256 (Salz = epk ‖ kem, Info `praxisherz-fragebogen-v2`) → AES-256-GCM, Zusatzdaten `praxisherz-fragebogen-v2|<Kennung>`.
+  Geheimer Teil im Modul: JSON `{x: X25519 (32), m: ML-KEM-Seed (64)}`, verschlüsselt mit Zweck `einladung`. ML-KEM rechnet `lib/mlkem.py`
+  (python3-cryptography); ohne das legt das Modul Fassung 1 an.
+- Abdruck im Link = SHA-256 über die rohen Schlüsselbytes (beide Fassungen), Base64url, 22 Zeichen.
+- **Bewertung** (Kennung `Bewertung::KENNUNG`) nutzt dieselben Fassungen (Fassung 2 ab Briefkasten beta.12). **Online-Anfrage der Homepage** ebenso, aber mit
+  Info `praxisherz-anfrage-v1|v2` und Zusatzdaten = Info ohne Kennung; Fassung 2 ab Plugin 0.9.0. Beide behalten nach der Umstellung den alten geheimen
+  Teil für Pakete der Fassung 1, die noch beim Briefkasten bzw. in WordPress liegen.
+
+## Anzeige am Unterschriftenpad (Fragebogen → Signatur)
+
+Das Pad gehört dem Modul Signatur. Andere Module zeigen dort etwas nur über den Austauschordner `fragebogen_signatur`:
+Signatur schreibt `pads.json` (`{"pads": [Namen], "zeit"}`, nur eingerichtete Pads); das Modul legt `pad-qr/<16 Hex>.json` ab
+(`{"format": "praxisherz-pad-qr", "version": 1, "praxis", "titel", "host", "bis", "qr": [Zeilen aus 0/1]}`, erst unter Punktnamen, dann umbenennen, 0660).
+Der Pad-Dienst benennt ihn in `.laeuft` um, zeigt den QR-Code auf dem ersten freien Pad und löscht den Auftrag danach; keine Patientendaten im Auftrag.
+„Vom Pad nehmen“: wartende Aufträge (`.json`) löscht das Modul selbst, für angezeigte legt es `<kennung>.weg` ab; der Pad-Dienst beendet dann die Anzeige.
+
+## Link zur Praxisbewertung (Fragebogen → Homepage)
+
+Austauschordner `fragebogen_homepage` (beide Module melden ihn mit `[[exchange]]` an). Fragebogen schreibt `bewertung.json`
+(`{"format": 1, "an": true|false, "link": "https://…/b#<Abdruck>.h"}`, erst unter anderem Namen, dann umbenennen, 0660) bei jedem Abgleich, wenn sich
+etwas geändert hat. Homepage liest nur, prüft den Link (https, Seite `/b`, Abdruck mit „.h“) und gibt ihn an das WordPress-Plugin. Keine Bewertungen,
+keine Schlüssel, keine Patientendaten in diesem Ordner.
+
+## Zahlen der Praxisbewertung (Fragebogen → QM)
+
+Austauschordner `fragebogen_qm` (beide Module melden ihn mit `[[exchange]]` an). Fragebogen schreibt `befragung.json` bei jedem Abgleich, wenn sich etwas
+geändert hat (erst unter anderem Namen, dann umbenennen, 0660); das QM liest nur und prüft jeden Wert:
+
+```json
+{"format": 1, "an": true, "stand": "JJJJ-MM-TT", "fragen": [{"id": "gesamt", "text": "…"}],
+ "zeit": {"30": {"anzahl": 21, "schnitt": 3.4, "vor": 3.3, "texte": 3, "quellen": {"tablet": 12, "aushang": 5, "homepage": 2, "link": 2},
+                 "fragen": {"gesamt": {"n": 21, "schnitt": 3.6, "verteilung": [14, 5, 2, 0]}}}, "90": {}, "365": {}, "alle": {}},
+ "quartale": [{"q": "2026-4", "anzahl": 52, "schnitt": 3.4, "fragen": {"gesamt": {"n": 52, "schnitt": 3.6}}}]}
+```
+
+`fragen` = nur Fragen mit vier Gesichtern; `schnitt` 1–4 (4 = sehr zufrieden) oder `null`; `verteilung` = Anzahl für 4, 3, 2, 1; `vor` = Durchschnitt des
+gleich langen Zeitraums davor; `texte` = nur die Anzahl der Anmerkungen; höchstens die letzten 8 Quartale. **Nur Summen:** keine einzelnen Bewertungen,
+keine Anmerkungen, keine Schlüssel in diesem Ordner. Ziele und Maßnahmen liegen nur im QM.
+
+## Rechnungsversand laut Patient (Fragebogen → Kasse, Signatur → Kasse)
+
+Austauschordner `fragebogen_kasse` (beide Module melden ihn mit `[[exchange]]` an). Hat eine Auswahlfrage des Fragebogens die Bedeutung
+„Rechnungsversand“ (Baustein-Feld `versand`: je Antwort `post`, `postdup`, `emailsms`, `emailgeb`, `email` oder leer; Feld `vorwahl` = Nummer der vorbelegten Antwort), schreibt der Fragebogen nach dem Ausfüllen – bei
+falschem Geburtsdatum erst nach der Freigabe durch die Praxis – `versand/<16 Hex>.json` (erst unter anderem Namen, dann umbenennen, 0660):
+
+```json
+{"format": 1, "name": "Max Mustermann", "geburtsdatum": "1975-01-01", "zeit": 1796554800,
+ "weg": "mail", "duplikat": false, "email": "max@example.org", "handy": "0170 1234567", "passwort": "sms"}
+```
+
+`weg` = `post` oder `mail`; `duplikat` nur bei `post`; `email` und `handy` dürfen leer sein; `passwort` (freiwillig, nur bei `mail`) = `sms` oder `birthdate`: so hat der Patient den Passwortweg gewählt, die Kasse nimmt ihn statt ihrer Einstellung (fehlt das Feld, gilt die Einstellung). Die Kasse liest die Dateien beim Laden der
+Rechnungsliste und vor dem Sammelversand, prüft jeden Wert, speichert die Wahl als Voreinstellung des Patienten (Prüfwert aus Namensteilen und
+Geburtsdatum, Kontakt verschlüsselt, Quelle „fragebogen“) und **löscht die Datei**. „E-Mail“ ohne gültige Adresse wird nicht übernommen. Eine
+spätere Wahl von Hand in der Kasse ersetzt die des Patienten und umgekehrt (die jüngste gilt). Mehr als Name, Geburtsdatum, Weg und Kontakt steht
+nie in diesem Ordner.
+
+Das Modul Signatur schreibt dieselben Dateien nach `versand/` im Austauschordner `kasse_signatur`, wenn eine Einzelauswahl des Dokuments die
+Bedeutung „Rechnungsversand“ hat (Baustein-Feld `versand`) – nach der Unterschrift am Pad und nur, wenn der Vorgang Name und Geburtsdatum kennt.
+Die Kasse liest beide Ordner gleich und vermerkt als Quelle „signatur“.
+
+## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
+
+Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.
+Aufgaben schreibt `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name", "farbe"}]}`; `farbe` 1–20 = Farbe der Basis, fehlt ohne Wahl), Personal liest daraus die Arbeitsplätze für den Dienstplan.
+Personal schreibt `dienstplan.json` (`{"format": 1, "tage": {"JJJJ-MM-TT": {"<anmeldename>": [[von, bis, platz], …]}}}`, Minuten seit Mitternacht): nur veröffentlichte Wochen,
+heute bis 21 Tage voraus, nur Dienste mit Arbeitsplatz und verknüpftem Konto. Wechselt der Arbeitsplatz innerhalb eines Dienstes (nach einer Pause oder zu einer Uhrzeit),
+steht je Block eine Zeile (Blöcke ohne Arbeitsplatz fehlen); sonst eine Zeile für den ganzen Dienst. Aufgaben nimmt den Platz des laufenden, sonst des ersten Dienstes des Tages; „selbst gewählt“ geht vor.
+Keine Gehalts-, Urlaubs- oder Krankheitsangaben im Ordner.
+
 ## Patientenübergabe zwischen Modulen
 
 Ein Patient, der in einem Modul aus T2med geöffnet wurde (mit T2med-Kontext und Zugriffstoken), lässt sich an ein anderes Modul
@@ -235,14 +437,103 @@ weitergeben, damit dieses ebenfalls in die Akte schreiben kann (z. B. Signatur �
 
 - **Gemeinsamer Austauschordner** beider Module (`[[exchange]]` in beiden `module.toml`, z. B. `/var/spool/kienzle/austausch/kasse_signatur`).
   Nur die beiden Modulbenutzer haben Zugriff (ACL der Basis).
-- Das abgebende Modul schreibt `uebergabe-<ziel>/<code>.json` mit `code` = 32 Hex-Zeichen (zufällig), Inhalt
-  `{"kontext", "token", "bis", "zeit", "von"}`, Dateirechte 0660 (das Ziel muss lesen und löschen), erst unter einem Punktnamen schreiben,
-  dann umbenennen. Alte Übergaben (älter als 5 Minuten) räumt es selbst weg.
+- Das abgebende Modul würfelt `code` = 32 Hex-Zeichen (16 zufällige Bytes). Der Code steht **nur** in der Adresse des Browsers, nie in
+  einer Datei. Es schreibt `uebergabe-<ziel>/<name>.json` (**Fassung 2**) mit
+  - `name` = 32 Hex-Zeichen = `sodium_crypto_generichash('praxisherz-uebergabe-v2|datei', <16 Bytes des Codes als Schlüssel>, 16)`,
+  - Inhalt `{"v": 2, "von", "zeit", "daten"}`; `daten` = Base64 von Nonce (24 Bytes) + `sodium_crypto_secretbox` über das JSON
+    `{"kontext", "token", "bis", "zeit", "von"}` mit dem Schlüssel
+    `sodium_crypto_generichash('praxisherz-uebergabe-v2|schluessel', <16 Bytes des Codes als Schlüssel>, 32)`.
+  Die Datei allein (z. B. in einer Sicherung des Ordners) gibt damit weder Kontext noch Token her. Dateirechte 0660 (das Ziel muss lesen
+  und löschen), erst unter einem Punktnamen (`.<name>.tmp`) schreiben, dann umbenennen.
 - Der Browser geht **im selben Tab** zu `/<ziel>/#uebergabe=<code>` (Fragment, geht nicht an den Server und nicht ins Protokoll).
-- Das Zielmodul löst einmalig ein: Datei lesen und sofort löschen, nur annehmen, wenn `zeit` höchstens 5 Minuten alt ist, dann wie beim
-  Aufruf aus T2med den Patienten über FHIR lesen (prüft Kontext und Token) und einen eigenen Vorgang anlegen. Der Zugang endet spätestens
-  zu `bis` (ursprünglicher Aufruf plus 4 Stunden).
+- Das Zielmodul löst einmalig ein: Datei lesen und **sofort löschen** (auch wenn sie sich nicht öffnen lässt), nur annehmen, wenn `v` = 2
+  ist, die Entschlüsselung gelingt und das innere `zeit` höchstens **2 Minuten** alt ist; dann wie beim Aufruf aus T2med den Patienten
+  über FHIR lesen (prüft Kontext und Token) und einen eigenen Vorgang anlegen. Der Zugang endet spätestens zu `bis` (ursprünglicher Aufruf
+  plus 4 Stunden). Eine unbekannte Fassung wird abgelehnt, nie geraten.
+- **Aufräumen von beiden Seiten:** Nicht eingelöste Dateien (Tab geschlossen) verfallen nach 2 Minuten. Das abgebende Modul löscht sie bei
+  jeder neuen Übergabe, bei seinen Seitenaufrufen und in seinem Dauerdienst (Signatur: `Uebergabe::aufraeumen`, `paddienst.py`); das
+  Zielmodul löscht bei jedem Einlösen alles im Ordner, was älter als 5 Minuten ist.
+- **Frühere Fassung (ältere Stände von Signatur und Kasse):** `uebergabe-<ziel>/<code>.json` mit dem Inhalt
+  `{"kontext", "token", "bis", "zeit", "von"}` im Klartext, 5 Minuten gültig. Verhalten bei gemischten Ständen: Eine neue Kasse nimmt die
+  frühere Fassung einer älteren Signatur noch an (Datei ohne `v`, wird ebenfalls sofort gelöscht). Eine ältere Kasse findet die Datei der
+  Fassung 2 nicht und meldet „Die Übergabe ist abgelaufen oder schon verwendet“ – dann die Kasse aktualisieren; die Datei verfällt von selbst.
 - Ohne T2med-Zugang (Patient von Hand) gibt es keine Übergabe mit Token; dann reicht die Übergabe der Angaben (z. B. Kasse → Signatur mit
   `#uebergabe=<base64url-JSON>`).
 
 Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Signatur `src/Uebergabe.php`, Kasse `App::uebergabeEinloesen`).
+
+## Gemeinsame Symbole, T2med-Marke und Datumstasten (core_api 3, Basis ab 0.22.0-beta.115)
+
+- `KienzleModul::symbol(string $name, string $klasse = 'ico'): string` liefert ein Symbol aus der Tabelle der Basis (`core/php/Symbole.php`), unbekannte Namen ergeben eine leere Zeichenkette.
+- `KienzleModul::t2medMarke(string $titel = 'Patient aus T2med übergeben'): string` liefert die Marke mit rotem Herz und „T2med“. In allen Modulen gleich; nur für Patienten, die per FHIR aus T2med kamen.
+- Im Browser (Seiten im Rahmen, `core.js`): `Praxisherz.symbol(name, klasse)` und `Praxisherz.t2medMarke(titel)` liefern fertige Elemente. Eingebettete Seiten ohne `core.js` nutzen `/assets/symbole.svg#<name>`.
+- Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
+- `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
+
+## Gemeinsamer T2med-Zugriff (core_api 4, Basis ab 0.22.0-beta.211)
+
+Die Modulhilfe (`core/php/modul/Kienzle.php`) enthält die Klasse `KienzleFhir`. Module mit T2med-Zugriff erben davon
+(`class Fhir extends \KienzleFhir`) und schreiben nur ihre eigenen Ressourcen; Anfragen, Zertifikatsprüfung und Antwortprüfung sind
+dann an einer Stelle. Erzeugt wird sie mit der Verbindung „t2med“ der Basis und dem Zertifikat daraus: `new Fhir($v, $caDatei)`.
+
+- `erlaubt($url)` – Adresse aus dem Aufruf von T2med nur, wenn sie in der Basis hinterlegt ist (nur https); `basisUrl()`, `ohneSchluessel()`, `kontextPruefen($kontext)`.
+- `patient($kontext, $token)` – Patient zum Kontext (id, nummer, name, vorname, nachname, geschlecht, geburtsdatum, telefon, email, adresse); `patientLesen($ressource)` für eine schon geladene Ressource.
+- `kontaktSchreiben($id, $token, $telefon, $email, $zusatz = [])` – nur Telefon/E-Mail ersetzen bzw. mit `$zusatz` ergänzen, PUT mit If-Match.
+- `dokumentAblegen($kontext, $token, $pdf, $titel, $zeit)` – DocumentReference „Anhang“; die Beschreibung setzt das Modul, indem es `dokumentRessource` überschreibt (Hilfen `anhangRessource`, `titel`, `dateiname`).
+- `transaktionSenden($token, $bundle)` – Transaktion an die FHIR-Adresse; jeder Teil muss angenommen sein.
+- `antwortPruefen($status, $body)`, `fehlerText($body)` – Fehler mit verständlicher Meldung, höchstens 160 Zeichen von T2med, nie Zugangsdaten.
+- `anfrage($url, $token, $methode, $body, $mehr, $profil)` (geschützt) – die eine Stelle mit cURL: nur HTTPS, keine Weiterleitungen,
+  Zertifikat der Basis oder Bindung an dessen Schlüssel, Antwort höchstens `GRENZE` Bytes. Einstellbar je Modul über die Konstanten
+  `AGENT`, `GRENZE`, `ZEIT_LESEN`, `ZEIT_SCHREIBEN`, `PREFER_LESEN`. Tests überschreiben `anfrage`.
+
+Nur dokumentierte Funktionen von T2med; neue Aufrufe erst nach Abgleich mit fhir.t2med.de/funktionsumfang. Die Kasse hat einen eigenen
+Aufbau (`FhirClient`) und nutzt die Klasse nicht. Module laden die Klasse über ihren Autoloader aus der Modulhilfe, falls sie noch nicht geladen ist.
+
+## Geräteprofil des Moduls Sono (`praxisherz-sono-profil`)
+
+Sonogeräte schicken Messwerte als Messbericht (DICOM SR) mit eigenen Bezeichnungen. Das Geräteprofil ordnet sie den Standardwerten von Praxisherz zu
+(`Messwerte::STANDARD`, z. B. `lvedd`, `ef`, `leber_mcl` – nur ergänzen, nie umbenennen). Es lässt sich unter Sono → Einstellungen → Messwerte
+exportieren und an einem anderen Gerät oder in einer anderen Praxis einlesen. Die Datei ist JSON (UTF-8, höchstens 512 KB) und enthält nie Patientendaten
+oder Messwerte. Beim Einlesen ersetzt sie die Zuordnung des Geräts; unlesbare Zeilen werden übergangen und gezählt.
+
+```json
+{"format": "praxisherz-sono-profil", "version": 1, "name": "Beispielgerät Echo", "hersteller": "Beispiel",
+ "zuordnung": [{"schema": "99BEISPIEL", "code": "L-1", "bedeutung": "LVIDd", "pfad": "Left Ventricle", "ziel": "lvedd", "faktor": 10}]}
+```
+
+`schema`, `code`, `bedeutung` und `pfad` bezeichnen den Messwert des Geräts (wie empfangen), `ziel` den Standardwert, `faktor` die Umrechnung in dessen
+Einheit (cm → mm: 10).
+
+Genormte Kennungen der Echokardiographie (`Messwerte::GENORMT`, Schema `LN` bzw. `SCT`/`SRT`) gelten auch ohne Zeile im Profil; eine Zeile des
+Profils für dieselbe Kennung geht vor.
+
+## Score-Datei des Moduls Fragebogen (`praxisherz-score`)
+
+Praxen legen Scores an und tauschen sie als Datei (Vorlagen → Scores → Export/Import); die mitgelieferten Scores liegen im selben Format im Ordner
+`modules/fragebogen/scores` (je Datei ein Score, Dateiname = Kennung; angelegt werden sie ausgeschaltet und nur einmal, `Scores::musterAnlegen`). Die Datei ist JSON (UTF-8, höchstens 2 MB)
+und enthält nie Patientendaten. Beim Import gilt „alles oder nichts“; übernommene Scores sind ausgeschaltet, bis sie geprüft und eingeschaltet wurden.
+
+```json
+{"format": "praxisherz-score", "version": 1, "hinweis": "Ohne Gewähr. …",
+ "scores": [{"titel": "Beispiel-Score", "kurz": "erfundenes Beispiel", "hinweis": "…", "quelle": "…", "verfasser": "…", "kategorien": ["Beispiel"],
+   "felder": [
+     {"id": "sturz", "typ": "janein", "frage": "Sturz im letzten Jahr", "punkte": 2, "punkte_nein": 0},
+     {"id": "gehen", "typ": "auswahl", "frage": "Gehen", "optionen": [{"text": "sicher", "punkte": 0}, {"text": "unsicher", "punkte": 1}]},
+     {"id": "gewicht", "typ": "zahl", "frage": "Gewicht", "angabe": "gewicht"},
+     {"id": "schritte", "typ": "zahl", "frage": "Schritte am Tag", "einheit": "Schritte", "min": 0, "max": 100000, "freiwillig": true}],
+   "ergebnisse": [{"id": "punkte", "titel": "Punkte", "formel": "summe + wenn(alter >= 75; 2; 0)", "einheit": "Punkte", "stellen": 0,
+     "stufen": [{"ab": 0, "text": "gering", "art": "ok"}, {"ab": 3, "text": "hoch", "art": "err"}]}],
+   "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} ({{stufe}})"}]}
+```
+
+- **Felder** (höchstens 60): `typ` = `janein` (Punkte bei Ja, Vorgabe 1, und bei Nein, Vorgabe 0), `auswahl` (eine Antwort), `mehrfach` (Punkte der
+  gewählten Antworten zusammen), `zahl` (mit `einheit`, `min`, `max`). `id` = Kennung für Formeln (Kleinbuchstaben, Ziffern, `_`). `freiwillig` = ohne Antwort zählt 0.
+  `angabe` verbindet das Feld mit einer gemeinsamen Angabe des Patienten (feste Liste `Scores::ANGABEN`, z. B. `groesse`, `gewicht`, `kreatinin`,
+  `blutdruck_sys`, `diabetes`, `hypertonie`); Einheit und Grenzen kommen dann von dort.
+- **Ergebnisse** (höchstens 8): `formel` in der Formelsprache des Moduls (`src/Formel.php`): Zahlen mit Komma oder Punkt, `+ - * / ^`, Klammern, Vergleiche
+  `< <= > >= = <>`, `und`, `oder`, `nicht`, Funktionen mit Semikolon `wenn(bedingung; dann; sonst)`, `min`, `max`, `runden(x; stellen)`, `aufrunden`, `abrunden`,
+  `abs`, `wurzel`, `ln`, `log10`, `exp`, `summe(…)`. Namen: Kennungen der Felder und früherer Ergebnisse, dazu fest `alter`, `weiblich`, `maennlich` (1 oder 0)
+  und `summe` (Punkte aller Felder außer Zahlenfeldern). Es wird kein Programmcode ausgeführt. `stufen`: gilt ab dem Wert `ab`; `art` = `ok`, `warn`, `err` oder leer.
+- **Ausgabe:** Text für Akteneintrag und Zwischenablage mit Platzhaltern `{{titel}}`, `{{datum}}`, `{{ergebnis}}`, `{{stufe}}` (erstes Ergebnis), `{{angaben}}`
+  (alle Antworten), `{{alter}}`, `{{geschlecht}}`, `{{patient}}`, `{{<kennung>}}` (Antwort bzw. Ergebnis), `{{<kennung>.stufe}}` und `{{kommentar}}` (freier Kommentar beim
+  Ausfüllen, höchstens 500 Zeichen; ohne diesen Platzhalter steht er als Zeile „Kommentar: …“ am Ende).

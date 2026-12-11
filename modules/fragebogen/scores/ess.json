@@ -1,0 +1,246 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Epworth Sleepiness Scale (ESS)",
+            "kurz": "Tagesschläfrigkeit (0–24)",
+            "hinweis": "Die Situationen stehen nur als Stichworte; der Fragebogen ist geschützt und lizenzpflichtig (Nutzungsbedingungen beachten).\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Johns MW, Sleep 1991;14:540–545",
+            "verfasser": "",
+            "kategorien": [
+                "Neurologie"
+            ],
+            "felder": [
+                {
+                    "id": "f1",
+                    "typ": "auswahl",
+                    "frage": "1. Im Sitzen lesen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "würde nie einnicken",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "geringe Wahrscheinlichkeit",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "mittlere Wahrscheinlichkeit",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "hohe Wahrscheinlichkeit",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f2",
+                    "typ": "auswahl",
+                    "frage": "2. Fernsehen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "würde nie einnicken",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "geringe Wahrscheinlichkeit",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "mittlere Wahrscheinlichkeit",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "hohe Wahrscheinlichkeit",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f3",
+                    "typ": "auswahl",
+                    "frage": "3. Passiv in der Öffentlichkeit sitzen (Theater, Vortrag)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "würde nie einnicken",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "geringe Wahrscheinlichkeit",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "mittlere Wahrscheinlichkeit",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "hohe Wahrscheinlichkeit",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f4",
+                    "typ": "auswahl",
+                    "frage": "4. Als Beifahrer eine Stunde ohne Pause",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "würde nie einnicken",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "geringe Wahrscheinlichkeit",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "mittlere Wahrscheinlichkeit",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "hohe Wahrscheinlichkeit",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f5",
+                    "typ": "auswahl",
+                    "frage": "5. Am Nachmittag hinlegen, um auszuruhen",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "würde nie einnicken",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "geringe Wahrscheinlichkeit",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "mittlere Wahrscheinlichkeit",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "hohe Wahrscheinlichkeit",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f6",
+                    "typ": "auswahl",
+                    "frage": "6. Sitzen und sich unterhalten",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "würde nie einnicken",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "geringe Wahrscheinlichkeit",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "mittlere Wahrscheinlichkeit",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "hohe Wahrscheinlichkeit",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f7",
+                    "typ": "auswahl",
+                    "frage": "7. Nach dem Mittagessen ruhig sitzen (ohne Alkohol)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "würde nie einnicken",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "geringe Wahrscheinlichkeit",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "mittlere Wahrscheinlichkeit",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "hohe Wahrscheinlichkeit",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "f8",
+                    "typ": "auswahl",
+                    "frage": "8. Als Fahrer bei verkehrsbedingtem Halt",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "würde nie einnicken",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "geringe Wahrscheinlichkeit",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "mittlere Wahrscheinlichkeit",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "hohe Wahrscheinlichkeit",
+                            "punkte": 3
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "ESS",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "unauffällig",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 11,
+                            "text": "erhöhte Tagesschläfrigkeit – Abklärung empfohlen",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 16,
+                            "text": "ausgeprägte Tagesschläfrigkeit",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}"
+        }
+    ]
+}

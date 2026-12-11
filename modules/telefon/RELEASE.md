@@ -1,5 +1,255 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.81
+
+- **Neue Ansicht der Anliegen (Entwurf B, Wahl des Nutzers 10.12.2026):** links je Angabe eine Kachel mit erkanntem Text und – bei einer Aufnahme – Abspielknopf
+  und Lautstärkekurve; ein Klick in die Kurve springt an die Stelle (auch Ziehen), es spielt immer nur eine Aufnahme. Rechts die KI-Zusammenfassung; ist das
+  Anliegen dringend, ist der Kasten rot. Kein Aufklappen mehr für Aufnahmen. Die Aufnahmen werden in Teilen ausgeliefert (Range), damit das Springen geht.
+  Den Text der KI zeigt die Kachel der jeweiligen Aufnahme; KI-Kommentare stehen nicht mehr doppelt bei den Kommentaren.
+- **Akteneintrag zum Auswählen:** KI-Zusammenfassung, Transkription und „Erledigt, von wem und wann“ an- und abwählbar, Vorschau zum Ändern; „Erledigt“
+  merkt jetzt Person und Zeit. Auch erledigte Anliegen lassen sich noch in die Akte schreiben. Name, Geburtsdatum und Nummern stehen nie im Eintrag.
+- **Name in einer Aufnahme:** Der einfache Ablauf fragt „Bitte nennen Sie Ihren Vor- und Nachnamen.“ statt zweimal; das letzte Wort gilt als Nachname
+  (Doppelnamen ohne Bindestrich werden dabei falsch geteilt – bitte im Telefonbuch prüfen). Eigene Texte für Vor- und Nachname entfallen; die Ansage wird
+  nach dem Update neu erzeugt. Ältere Anliegen bleiben wie sie sind.
+- Nur in der Vorschau mit erfundenem Ton geprüft; nicht mit echtem Anruf, Whisper, T2med oder auf der VM.
+
+## 0.1.0-beta.80
+
+- **Kein Name der KI am Anliegen** (Wunsch des Nutzers 10.12.2026): KI-Zusammenfassung und KI-Text stehen nur noch mit „KI“ statt „KI (Modell)“ bei den
+  Kommentaren (auch bereits vorhandene), der Hinweis unter dem Knopf nennt den Anbieter nicht mehr. Die Einstellungen zeigen Anbieter und Modell weiter.
+
+## 0.1.0-beta.79
+
+- **KI-Zusammenfassung bei OpenAI über „Responses“** (Fehler vom Nutzer gemeldet 10.12.2026: „HTTP 401 … Missing scopes: model.request“ beim Zusammenfassen,
+  das Umwandeln in Text ging mit demselben Schlüssel): Bei OpenAI fragt das Modul jetzt `/v1/responses` statt `/v1/chat/completions` (mit `store: false`).
+  IONOS und ein eigener KI-Server bleiben bei Chat completions. Nicht gegen das echte OpenAI geprüft (aus der Sitzung gesperrt), nur mit nachgestellter Antwort.
+- **Automatisch an die KI** (Wunsch des Nutzers): unter Einstellungen → KI-Zusammenfassung „Automatisch an die KI senden“ – nur auf Knopfdruck (Vorgabe),
+  zusammenfassen, in Text umwandeln oder beides. Neuer Dienst `kienzle-telefon-ki.timer` (jede Minute; startet nur, wenn die Einstellung an ist) nimmt
+  nur Anliegen ab dem Einschalten, je Anliegen und Art einmal; bei Fehlern bis zu drei Versuche im Abstand von fünf Minuten, danach bleibt der Knopf.
+  Ins Protokoll gehen nur Zahlen. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.78
+
+- **Sicherheitsupdates für Kokoro** (GitHub-Sicherheitshinweise, Auftrag des Nutzers 10.12.2026): Paketliste `lib/kokoro/requirements-cpu.lock.txt`
+  mit torch 2.15.0+cpu (vorher 2.8.0), transformers 5.27.0 (vorher 4.57.6), huggingface-hub 2.6.0, tokenizers 0.23.3, filelock 4.4.2, hf-xet 1.8.2;
+  neu als Abhängigkeiten von transformers 5: httpcore2, httpx2, kernels, tomlkit, truststore. Kokoro nutzt aus transformers nur `AlbertModel`/`AlbertConfig`
+  und lädt mit `weights_only=True`. Geprüft in der Sitzung (Python 3.13): Auflösung ohne Konflikte (`pip check`), Kokoro-Modell mit zufälligen Gewichten
+  speichern, laden und rechnen, deutsche Lautschrift (misaki, `lang_code="d"`). **Nicht mit dem echten Modell** (Hugging Face aus der Sitzung gesperrt),
+  nicht mit der CPU-Fassung von torch (Paketquelle von PyTorch gesperrt; geprüft mit derselben Version von PyPI), nicht auf der VM. Bereits eingerichtetes
+  Kokoro behält seine Pakete; neu einrichten (Kokoro entfernen und wieder einrichten) holt die neuen.
+- Die Warnungen zu `kienzlefon/scripts/kokoro/requirements-cpu.lock.txt` betreffen die unveränderte Datei von Kienzlefon, die nicht benutzt wird.
+
+## 0.1.0-beta.77
+
+- **Mit KI in Text umwandeln** (Wunsch des Nutzers 10.12.2026): Knopf am Anliegen, sobald die KI eingeschaltet und ein Modell für die Umwandlung in Text
+  eingetragen ist. Wandelt die Aufnahmen des Anliegens über den eingestellten KI-Dienst (`/audio/transcriptions`) in Text um, unabhängig von Whisper;
+  Ergebnis verschlüsselt als Kommentar „KI-Text“ (`Ki::inText`, Aktion `vorgang-ki-text`, Recht `vorgaenge`). Nur Aufnahmen der Anliegenfelder gehen
+  hinaus, nie die Aufnahmen von Name oder Geburtsdatum. Whisper bleibt für die Annahme der Anrufe nötig. Keine Entwürfe gezeigt.
+- **Ohne Whisper** (Wunsch des Nutzers 10.12.2026, Einstellungen → Aufnahme, nur Admin): Anliegen werden auch ohne Whisper angenommen. Der Worker läuft
+  dann ohne Sprachmodell (`kzf_anpassung.OhneUmwandlung`, Marke `<daten>/whisper/ohne.json`, Aktion `ohne-whisper`), legt jedes Anliegen mit seinen
+  Aufnahmen ab und schreibt statt Text „(Aufnahme anhören)“; Text gibt es über „Mit KI in Text umwandeln“. Wechsel der Wahl startet den Worker neu
+  (`wahl_beobachten`, Exit 75). Dienst `kienzle-telefon-whisper` startet bei `bereit.json` **oder** `ohne.json` (Bedingungen mit „|“). Namen bleiben ohne
+  Whisper nur als Aufnahme (gehen nie an einen KI-Dienst). Piper erkennt keine Sprache (nur Sprachausgabe).
+- Nicht gegen OpenAI, IONOS oder einen echten KI-Server geprüft (nachgestellt), nicht mit echtem Anruf, systemd des Servers oder auf der VM.
+
+## 0.1.0-beta.76
+
+- **Einfacher Telefonablauf** (Wunsch des Nutzers, Vorgabe für alle): 1 = Rezept oder Überweisung, 2 = Terminwunsch, 3 = Warteschlange der Praxis
+  (nur zu Telefonzeiten), 9 = medizinisches Fachpersonal. 1 und 2 gehen auch bei geschlossener Praxis. Bekannte Nummer im Telefonbuch: nur Vor- und
+  Nachname; unbekannte Nummer: zusätzlich das Geburtsdatum; ohne übertragene Nummer eine Rückrufnummer; danach das Anliegen als eine Aufnahme. Es steht
+  wie bisher unter „Anliegen“ (Art „Rezept/Überweisung“ bzw. „Termin“) mit Tonaufnahme; Whisper wandelt im Hintergrund in Text um.
+  Ablauf `lib/kzf_einfach.py` (Unterklasse des IVR von Kienzlefon; Kienzlefon selbst unverändert), Start über `lib/kzf-bin/kienzlefon-agi`; solange die
+  Ansagen fehlen, läuft das bisherige Menü.
+- **Praxis geschlossen:** Ansage mit Vertretungspraxis bzw. Bereitschaftsdienst aus Praxis → Öffnungszeiten (mit Telefonnummer) und wann die Praxis
+  wieder öffnet; vorab erzeugt je Zeitabschnitt für acht Tage (`lib/einfach-erzeugen`, beim Auftrag „Ansagen erzeugen“, nach Änderungen der Zeiten
+  und täglich).
+- **Grafisch einstellbar** unter Sprachablauf: Kette „geöffnet“/„geschlossen“ mit Bausteinen (Tasten, Rezept, Termin, Name und Geburtsdatum,
+  Praxis, Vertretung und Wiederöffnung mit Vorschau der nächsten Ansagen); Umschalter „einfach/ausführlich“ (`src/Einfach.php`, Aktion
+  `einfach-speichern`, Recht `sprachmenue`). Keine Entwürfe gezeigt.
+- **KI-Zusammenfassung** (freiwillig, Einstellungen → KI-Zusammenfassung, nur Admin; `src/Ki.php`): eigener KI-Server mit OpenAI-kompatibler
+  Schnittstelle (z. B. Ollama, LM Studio), IONOS AI Model Hub (Rechenzentrum in Deutschland, Wunsch des Nutzers) oder OpenAI; Modell, Umwandlung der Aufnahme (Whisper hier oder beim Dienst) und Anweisung (Prompt)
+  einstellbar. Knopf „Mit KI zusammenfassen“ am Anliegen; gesendet werden nur die Angaben zum Anliegen (Medikamente, Fachrichtung, Grund, Anliegen bzw.
+  deren Aufnahmen), nie Name, Geburtsdatum oder Nummern. Ergebnis verschlüsselt als Kommentar „KI-Zusammenfassung“. Schlüssel verschlüsselt gespeichert.
+- **Datenschutz-Warnung:** Ein externer Dienst (OpenAI oder Server außerhalb des Praxisnetzes) lässt sich erst speichern, wenn die Hinweise bestätigt
+  sind (Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO, Rechtsgrundlage nach Art. 9 DSGVO, Schweigepflicht § 203 StGB, Information der Patienten,
+  Datenschutz-Folgenabschätzung); Name und Zeit der Bestätigung werden vermerkt, ein neues Ziel verlangt eine neue Bestätigung. Nicht rechtlich geprüft.
+- **Google-Stimme wählen und anhören** (Einstellungen → Sprachmenü und Stimme → Google): Auswahl aller 30 deutschen Chirp3-HD-Stimmen (weiblich/männlich,
+  Vorgabe Enceladus; eine früher eingetragene andere Stimme bleibt wählbar), Knopf „Anhören“ spielt einen festen Beispielsatz (`src/Stimmprobe.php`,
+  Route `/telefon/stimmprobe`, nur Admin; an Google geht nur dieser Satz, Proben zwischengespeichert in `<daten>/stimmproben/`). Nach einem Wechsel von
+  Stimme oder Tempo werden die Ansagen von selbst neu erzeugt, wenn Google sie spricht. Keine Entwürfe gezeigt.
+- Nicht mit echtem Asterisk-Anruf, nicht auf der VM, nicht gegen OpenAI, IONOS, Google oder einen echten KI-Server geprüft (nur nachgestellt).
+
+## 0.1.0-beta.75
+
+- **Online-Anfragen mit mehreren Anliegen** (zusammen mit Homepage beta.25): Vorschlag für den Akteneintrag nennt jedes Anliegen der Karte
+  („1. Rezept (…). 2. Überweisung (…)“), die Platzhalter {{medikamente}} und {{fachrichtung}} der Antworttexte nehmen die Angaben aller Anliegen.
+  Die Karte „Mehrere Anliegen“ mit Haken je Anliegen gab es schon. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.74
+
+- Nur Dokumentation: `kienzlefon/HERKUNFT.md` vermerkt, dass die Anbindung an die Projekte von Thomas Kienzle seit dem 08.12.2026 beendet ist (kein Nachziehen aus seinem Repository mehr); Urheber- und Lizenzhinweise bleiben. Kein Verhalten geändert.
+
+## 0.1.0-beta.73
+
+- **T2med-Zugriff über die Basis:** Für die Praxis ändert sich nichts Sichtbares; Anfragen, Prüfung des Zertifikats und Fehlermeldungen kommen jetzt aus der Basis (`\KienzleFhir`). Braucht Basis 0.22.0-beta.211 oder neuer (`core_api = "4"`); eine ältere Basis lehnt das Modul ab, also zuerst die Basis aktualisieren. Nicht gegen echtes T2med und nicht auf der VM geprüft.
+
+## 0.1.0-beta.72
+
+- **Gleichzeitige Änderungen an einem Anliegen gehen nicht mehr verloren** (Kommentar, Übernehmen, Erledigen, Rücksprache); dasselbe gilt für „Mein Telefon“.
+- **Weniger Last:** Der Zustand der Anlage wird für alle offenen Plätze gemeinsam nur noch alle paar Sekunden abgefragt. Die Leiste auf der Startseite
+  kann dadurch bis zu etwa 8 Sekunden hinter der Anlage liegen; nach einer Änderung an der Anlage ist die Anzeige sofort frisch.
+- **Datensparsamkeit:** Das Wahlprotokoll der Anlage (gewählte Rufnummern) und das Protokoll der Ansagen-Bedienung werden täglich gekürzt:
+  Einträge älter als 30 Tage werden gelöscht, mehr als 20 000 Zeilen bleiben nie stehen.
+- Nicht mit echter Anlage und nicht auf der VM geprüft.
+
+## 0.1.0-beta.71
+
+- **Sicherheit: Sperren beim Wählen wirken jetzt.** Mit Sprachmenü galt bisher eine Beispiel-Ortsvorwahl, und die Sperren für Ausland und
+  teure Sondernummern (0900, 0137, 118, 019) waren wirkungslos. Die Anlage nimmt jetzt die Ortsvorwahl aus den Einstellungen des Moduls
+  (Telefon → Einstellungen) und schaltet die Sperren ein. **Ist keine Ortsvorwahl eingetragen, lassen sich Nummern ohne führende 0 nicht
+  wählen** – bitte eintragen. Nach dem Ändern der Ortsvorwahl wird die Anlage von selbst neu eingerichtet.
+- **Fax: teure Sondernummern sind auch in der Anlage gesperrt** (0900, 0137, 0138, 118, 019; auch mit 0049 oder +49 davor), ebenso am
+  Telefon ohne Sprachmenü.
+- Nur mit Tests geprüft; nicht mit echter Anlage oder Leitung, nicht auf der VM.
+
+## 0.1.0-beta.70
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg angepasst (Einrichtung → Module); fehlendes Recht „Telefonbuch bearbeiten und Liste aus T2med einlesen“ (`telefonbuch`) ergänzt. Keine Änderung am Programm.
+
+## 0.1.0-beta.69
+
+- **SMS: Zeichen und Anzahl der SMS** (Wunsch des Nutzers): Unter jedem SMS-Text („SMS an Patienten“ und „Antwort per SMS“ am Anliegen)
+  steht beim Tippen, wie viele Zeichen der Text hat und als wie viele SMS er verschickt wird: bis 160 Zeichen eine SMS, darüber je 153
+  Zeichen eine weitere. Mit Zeichen außerhalb des SMS-Alphabets (z. B. Emojis, Gedankenstrich „–“) passen nur 70 bzw. je 67 Zeichen in eine
+  SMS – das steht dann dabei. Die Zeichen ^ { } [ ] ~ | \ € zählen doppelt. Die Abrechnung macht der SMS-Anbieter; die Anzeige rechnet nach
+  der allgemeinen SMS-Regel und wurde nicht gegen dessen Rechnung geprüft. Vollständiger Testlauf auf Wunsch ausgelassen.
+
+## 0.1.0-beta.68
+
+- **SMS nur an Handynummern** (Wunsch des Nutzers): „SMS senden“ am Anliegen und auf der Seite „SMS an Patienten“ ist ausgegraut, bis eine der Form
+  nach gültige Handynummer eingetragen oder gewählt ist (deutsche Nummern mit 015x/016x/017x, ausländische mit Ländervorwahl). Festnetznummern aus
+  der T2med-Akte lassen sich nicht mehr wählen (bisher nur Warnung). Der Server lehnt solche Nummern ebenfalls ab.
+- Das Ausgrauen im Browser braucht Basis 0.22.0-beta.185; mit älterer Basis prüft nur der Server. Nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.67
+
+- **SMS an Patienten** (Wunsch des Nutzers): neue Seite „SMS“ im Kopf des Moduls.
+  - Aufruf **aus T2med** mit dem neuen Eintrag „SMS an Patienten“ (Aufrufadresse `praxisherz-sms://…`, steht unter Einrichtung → T2med →
+    Drittanbieter-Anbindung): der Patient erscheint mit seinen Handynummern, die SMS ist sofort schreibbar. Der Patient bleibt höchstens drei
+    Stunden je Mitarbeiterin gemerkt („Anderen Patienten“ entfernt ihn).
+  - **Vorgegebene Texte** mit einem Klick, z. B. das neue Muster „Rezept versandt“; eigene Texte legen Sie wie bisher unter „Antworttexte“ an
+    (Platzhalter für Anrede und Praxis werden eingesetzt).
+  - Auf Wunsch entsteht dazu ein **Akteneintrag** in T2med. Ohne Aufruf aus T2med lässt sich eine Nummer von Hand eintragen.
+  - Liste „Zuletzt gesendet“ mit dem Stand jeder SMS von heute. Versand über die SMS-Verbindung der Basis; Recht „Anliegen“.
+- **Nicht geprüft:** echter SMS-Versand, Aufruf aus echtem T2med, die VM. Für die Seite wurden keine Entwürfe gezeigt.
+
+## 0.1.0-beta.66
+
+- **Telefonbuch: große Listen aus T2med einlesen** (Wunsch des Nutzers: 5 000 bis 80 000 Patienten, Fortschrittsbalken, Ziehen und Ablegen):
+  - Die Datei geht in Teilen von 2 MB an den Server (vorher eine Anfrage, höchstens 7,5 MB – 80 000 Patienten sind etwa 20 bis 40 MB); jetzt bis 64 MB.
+  - Der Server liest die Liste danach in kurzen Schritten in eine Zwischentabelle und rechnet den Vergleich; die Seite zeigt einen **Fortschrittsbalken**
+    („Wird hochgeladen … %“, „Liste wird gelesen … n Patienten“, „Vergleich mit dem Telefonbuch …“). Keine Anfrage läuft mehr in eine Zeitgrenze.
+  - **Ziehen und Ablegen:** Datei auf die Fläche ziehen oder „Datei auswählen“; das Einlesen beginnt sofort (den Knopf „Prüfen“ gibt es nicht mehr).
+    Fehler (Excel-Datei, fremde Liste, keine Verbindung) stehen rot an der Stelle; danach kann man gleich eine andere Datei wählen.
+  - Der Vergleich braucht wenig Speicher: Unveränderte Patienten zählt die Datenbank, nur neue und geänderte laufen stapelweise durch. Die hochgeladene Datei
+    wird gelöscht, sobald sie gelesen ist (nicht erst nach der Entscheidung); in der Zwischentabelle steht nur, was das Telefonbuch braucht.
+  - Knopf „Einlesen“ zeigt den Wartezustand.
+- **Behoben: „bei Klick auf Prüfen passiert nichts“.** Das Skript der Seite (`app.js`) wurde ohne Prüfsumme eingebunden; der Browser hielt nach dem Update eine Stunde
+  lang das alte Skript vor, in dem der Knopf noch nicht vorkam. Jetzt trägt die Adresse die Prüfsumme der Datei (wie `style.css`).
+- Geprüft mit einer erzeugten, erfundenen Liste im Spaltenformat der T2med-Patientensuche (34 Spalten): 5 000 und 80 000 Patienten (18 MB) im Test und in der lokalen
+  Vorschau mit Chromium (Dateiwahl und Ziehen; 80 000 Patienten in wenigen Sekunden gelesen, eingelesen in etwa einer Sekunde, zweites Einlesen mit 3 000 Änderungen).
+  Nicht auf der VM und nicht mit einer echten Liste geprüft; dort dauert es je nach Rechner länger.
+- Die Zwischentabelle wird geleert statt verworfen: Unter PHP 8.5 (Ubuntu 26.04, Prüfung auf GitHub) lehnte SQLite das Verwerfen ab, solange noch eine Abfrage offen war
+  („database table is locked“); hier mit PHP 8.3 fiel das nicht auf.
+
+## 0.1.0-beta.65
+
+- **Telefonbuch** (neue Seite, Wunsch des Nutzers; Entwurf: Liste links, Eintrag rechts): zwei Reiter.
+  - **Feste Nummern** (Apotheken, Labor, Pflegedienste, Kollegen …): Name, Gruppe, bis zu acht Nummern mit Art, Bemerkung. Unabhängig von T2med; sie bleiben bei jedem Einlesen
+    und beim Löschen der Patienten stehen. Ruft eine feste Nummer an, steht ihr Name am Telefon und unter „Anrufe“; das Suchfeld oben findet sie.
+  - **Patienten:** ansehen, von Hand ändern, anlegen, löschen. Ein geänderter Patient aus T2med trägt die Marke „geändert“.
+- **Liste aus T2med einlesen** (statt des Ladens über die Schnittstelle, das T2med nicht gestattet): In T2med die Patientensuche als CSV-Liste ausgeben, auf der Seite auswählen.
+  Praxisherz zeigt zuerst, was sich ändern würde (neu, unverändert, in T2med geändert, abweichend, fehlend); eingelesen wird erst nach Bestätigung.
+  - Abweichend = hier von Hand geändert **und** in T2med anders. Dafür gilt eine Wahl für alle: **T2med übernehmen**, **verwerfen** (eigene Fassung bleibt) oder
+    **zusammenführen** (Name und Geburtsdatum aus T2med, Nummern beider Seiten). Ist ein Patient in T2med seit dem letzten Einlesen unverändert, bleibt die eigene Änderung ohne Rückfrage.
+  - Patienten, die in der Datei fehlen, bleiben stehen; auf Wunsch (Haken) werden sie entfernt. Von Hand angelegte Patienten und feste Nummern bleiben immer.
+  - Gespeichert werden nur Patientennummer, Name, Geburtsdatum und die Spalten „Telefon (…)“ mit ihrer Art; Anschrift, E-Mail usw. nicht. Verstorbene und Zeilen ohne Patientennummer
+    werden ausgelassen. Die Datei wird nach dem Einlesen gelöscht (liegen gelassen: nach einer Stunde). Höchstens 7,5 MB.
+  - Die Nummern bleiben, wie sie in T2med stehen; es wird keine 0 ergänzt. Nummern ohne Vorwahl gelten mit der eingestellten Ortsvorwahl; was sich keinem Anrufer zuordnen lässt, zählt die Vorschau.
+- Neues Recht „Telefonbuch bearbeiten“ (für die MFA vorgeschlagen); ansehen und suchen wie bisher mit „Patienten suchen“.
+- Einstellungen → Patienten aus T2med: verweist auf das Telefonbuch; „Löschen“ entfernt nur noch die Patienten.
+- Technik: gleiche Datei wie bisher (`t2med/patienten.sqlite`), neue Spalten kommen beim ersten Öffnen dazu (Fassung 2); `lib/anrufername.agi` unverändert.
+- Getestet mit erfundenen Listen im Aufbau der Beispieldatei des Nutzers (Tests `telefonbuch.php`, `seiten.php`) und in der lokalen Vorschau.
+  **Nicht geprüft:** auf der VM, mit einer großen echten Liste (Dauer bei mehreren tausend Patienten), mit dem Anrufernamen an echten Telefonen.
+  In der Beispieldatei gibt T2med nur vier Arten aus (Privat, Mobil, Arbeit, Sonstiges); weitere Arten in T2med („Mobil privat“ …) fehlen im Export.
+
+## 0.1.0-beta.64
+
+- Beschreibung des Moduls (`README.md`): Bilder von Sprachablauf, Anrufen und Rufgruppen ergänzt (Wunsch des Nutzers; erfundene Beispieldaten aus der lokalen Vorschau). Keine Änderung am Programm.
+
+## 0.1.0-beta.63
+
+- **Lizenzdatei im Modul:** `LICENSE` mit dem MIT-Hinweis für die aus Kienzlefax übernommenen Teile (`lib/kfx`, Vorlagen der Anlage) liegt jetzt auch im Modularchiv (Pflicht der MIT-Lizenz); Kienzlefon behält seine eigene MIT-Lizenz im Ordner `kienzlefon/`. Keine Änderung am Programm.
+
+## 0.1.0-beta.62
+
+- **Laden des Telefonverzeichnisses aus T2med vorübergehend ausgesetzt.** Die Funktionsübersicht der T2med-FHIR-Schnittstelle (https://fhir.t2med.de/funktionsumfang/) erlaubt bei Patienten nur die Suche über Kontext-Identifier, die Suche nach Name und Geburtsdatum und das Lesen per ID; alles andere gilt als nicht unterstützt. Das Verzeichnis holte dagegen alle Patienten über `GET …/Patient` ohne Parameter. Bis mit T2med geklärt ist, ob und wie ein solcher Abgleich freigegeben wird, stößt das Modul keinen neuen Ladevorgang mehr an (Risiko sonst: Sperre des API-Schlüssels oder des Drittanbieter-Zugriffs).
+- Bereits geladene Namen, die Anrufererkennung daraus und die Suche funktionieren unverändert weiter. Die Einstellungen zeigen einen Hinweis; der Aufruf aus T2med meldet die Aussetzung, statt zu laden.
+- Schalter im Code: `Verzeichnis::$ausgesetzt`. Geprüft mit Tests (`tests/t2med.php`, `tests/seiten.php`). **Nicht mit echtem T2med geprüft.**
+
+## 0.1.0-beta.61
+
+- Verweise auf die Aufrufadressen zeigen auf den neuen Reiter Einrichtung → T2med → Drittanbieter-Anbindung (Basis 0.22.0-beta.135).
+
+## 0.1.0-beta.60
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Antworttexte, Akteneintrag in T2med, Einstellungen mit Bild, Gespräche beenden); Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 0.1.0-beta.59
+
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.58
+
+- **Erklärungen hinter dem „?“:** Lange Hinweise an Feldern und Häkchen der Einstellungen erscheinen nicht mehr nur beim Überfahren mit der Maus, sondern nach einem Klick auf das runde „?“ direkt darunter (auch am Handy erreichbar).
+- Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.57
+
+- Schriftgrößen auf die festen Stufen der Basis gebracht (12, 13, 14, 15, 16, 18, 20, 24, 28 px; nichts mehr unter 12 px). Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.56
+
+- **Einstellungen übersichtlicher** (Wahl des Nutzers 02.12.2026: Entwurf A): Statt fünf Reitern und langer Ausklappliste gibt es links eine Leiste mit Bereichen unter Zwischenüberschriften –
+  Anschluss (Rufnummern, Leitungen, Kanäle und Warteschlange, Netz), Geräte (Telefone, Einrichtung der Telefone, Rufgruppen, Zustand der Anlage), Ansage (Sprachablauf, Sprachmenü und Stimme),
+  Anliegen (Aufnahme, Antworttexte, Patienten aus T2med). Rechts steht genau ein Bereich. Ein Punkt zeigt den Zustand (rot = fehlt, gelb = offen, grau = aus); ohne Wahl öffnet sich zuerst, was rot ist.
+  Der Bereich steht in der Adresse (`?b=…`); frühere Links mit Anker (`#leitungen`) führen weiter ans Ziel. Die Aufnahme von Anliegen (Whisper) hat einen eigenen Bereich.
+- **Sprachablauf als Diagramm** (Entwurf A): Die Seite „Sprachmenü“ heißt „Sprachablauf“ und zeigt den Weg eines Anrufs als Kette von oben nach unten – Anruf kommt → Ist die Praxis geöffnet? →
+  geöffnet: Begrüßung → Auswahl mit Tasten → Ist Telefonzeit? → Warteschlange → Wartemusik → Telefone klingeln; geschlossen: Ansage → Anliegen aufnehmen; darunter die eigenen Wege (Apotheken, Fachstellen)
+  und weitere Texte. Jeder Baustein zeigt kurz, was eingestellt ist; ein Klick öffnet rechts seine Zeiten, Texte oder Tasten. Die Reihenfolge selbst ist fest (sie gehört zur Anlage).
+- „Zeiten der Praxis übernehmen“ bringt die Öffnungszeiten jetzt selbst mit, weil sie in einem anderen Baustein stehen.
+- Braucht Basis 0.22.0-beta.119 (Leiste, Symbole). Mit Tests und im Browser (lokale Vorschau, auch 390 px) geprüft; nicht auf der VM, nicht mit laufender Anlage oder echten Telefonen.
+
+## 0.1.0-beta.55
+
+- **Hot Desking** (Wunsch des Nutzers): Auf der Seite „Anrufe“ lässt sich das Telefon dem Arbeitsplatz zuordnen („Telefon am Arbeitsplatz …“). Wer an diesem PC arbeitet, wählt von selbst mit diesem Telefon; ohne Zuordnung gilt weiter das selbst gewählte Telefon. Voraussetzung: Arbeitsplatz unter „Mein Konto“ gewählt (Praxisherz-Agent). Zuordnung in `plaetze.json` unter „@<Arbeitsplatz>“ (`Anrufe::platzTelefon`). Mit Tests geprüft, nicht auf der VM und nicht mit echten Telefonen; die Zugehörigkeit zu Rufgruppen ändert sich dadurch nicht.
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.54
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM. „In T2med geöffnet“ am Anliegen zeigt die gemeinsame Marke mit rotem Herz und „T2med“.
+- **Rückfragen an Ort und Stelle** statt Browser-Fenster (z. B. vor dem Löschen oder erneuten Senden): Frage mit ✓ und ✕ direkt am Knopf; Fehlermeldungen erscheinen auf der Seite.
+
+## 0.1.0-beta.53
+
+- Anliegen von der Homepage mit fehlerhaften Angaben zeigen oben den Hinweis „Achtung – Bitte prüfen: …“ (Feld `pruefen`, Homepage 0.1.0-beta.14).
+
+## 0.1.0-beta.52
+
+- **Stundenweise Schließung** (Basis 0.22.0-beta.101): Für Schließungen mit Stunden legt der Abgleich je Tag und Zeitraum eine eigene Sonderansage an, die nur in diesen
+  Stunden gilt (mit Sperre der Telefonzeiten); davor und danach läuft das Sprachmenü normal. Ganze Schließungen wie bisher.
+- Nur mit Tests geprüft, nicht mit echter Anlage.
+
 ## 0.1.0-beta.51
 
 - **Antworttexte für SMS** (Wunsch des Nutzers): neue Seite Einstellungen → **Antworttexte** (Recht „Anliegen“). Je Text Name, Art (Rezept, Überweisung, Termin, Rückruf, Sonstiges oder alle) und Text mit Platzhaltern `{{anrede}}`, `{{vorname}}`, `{{nachname}}`, `{{medikamente}}`, `{{fachrichtung}}`, `{{praxis}}`, `{{praxis_telefon}}`, `{{datum}}` (Knöpfe fügen sie ein). Am Anliegen stehen unter „Antwort per SMS“ die passenden Texte als Knöpfe (erst die der eigenen Art, dann „alle“); ein Klick setzt den Text ein, „SMS senden und erledigt“ schickt und erledigt. Muster für den Anfang; gilt auch für Anrufe.

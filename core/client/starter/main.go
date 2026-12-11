@@ -32,7 +32,7 @@ func main() {
 			return
 		case "--oeffnen":
 			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
-				_ = openBrowser(browserAdresse(cfg.ServerURL+"/", cfg))
+				_ = openBrowser(browserAdresse(cfg.ServerAdresse+"/", cfg))
 			}
 			return
 		case "--protokoll":
@@ -70,6 +70,9 @@ func main() {
 			// Dauerbetrieb (geplante Aufgabe „Praxisherz-Agent“ mit Systemrechten). Nur ein Agent je PC: ein zweiter Start wartet
 			// höchstens eine Minute, bis der erste endet (nach einer Aktualisierung), sonst beendet er sich.
 			if !einzigerDienst() {
+				if AndererAgentLebt(datenOrdner(), time.Now()) {
+					return // der laufende Agent arbeitet: kein Fehler (Start der geplanten Aufgabe alle 5 Minuten)
+				}
 				// Nicht stumm beenden: Sonst sieht niemand, warum die Aktualisierung „hängt“ (z. B. läuft noch eine frühere Fassung
 				// aus einem alten Ordner; das Installationsprogramm entfernt sie).
 				logError(datenOrdner(), errors.New("ein anderer Agent läuft noch und gibt nicht frei; bitte das Paket von der Seite „Arbeitsplätze“ neu installieren"))
@@ -82,7 +85,7 @@ func main() {
 					_ = os.Remove(r)
 				}
 			}
-			a := &Agent{Ordner: datenOrdner(), Programm: exe, Plattform: neuePlattform(datenOrdner())}
+			a := &Agent{Ordner: datenOrdner(), Programm: exe, Plattform: neuePlattform(datenOrdner()), Kartenleser: neuerKartenleser()}
 			if err := a.Dienst(nil); err != nil {
 				// Neues Programm eingespielt: selbst neu starten. Die geplante Aufgabe startet bei einem Ende mit Fehlercode
 				// nicht neu (das hielt Agenten nach der ersten Aktualisierung an); zur Sicherheit startet sie zusätzlich alle 5 Minuten.

@@ -1,0 +1,151 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "Child-Pugh-Score",
+            "kurz": "Schweregrad der Leberzirrhose",
+            "hinweis": "Bei cholestatischen Lebererkrankungen (PBC, PSC) gelten andere Bilirubingrenzen.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Pugh RNH et al., Br J Surg 1973;60:646–649",
+            "verfasser": "",
+            "kategorien": [
+                "Gastroenterologie"
+            ],
+            "felder": [
+                {
+                    "id": "bilirubin",
+                    "typ": "auswahl",
+                    "frage": "Bilirubin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "unter 2 mg/dl",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "2 bis 3 mg/dl",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "über 3 mg/dl",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "albumin",
+                    "typ": "auswahl",
+                    "frage": "Albumin",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "über 3,5 g/dl",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "2,8 bis 3,5 g/dl",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "unter 2,8 g/dl",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "inr",
+                    "typ": "auswahl",
+                    "frage": "INR",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "unter 1,7",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "1,7 bis 2,3",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "über 2,3",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "aszites",
+                    "typ": "auswahl",
+                    "frage": "Aszites",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "kein",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "gering, gut behandelbar",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "mäßig bis ausgeprägt, schlecht behandelbar",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "enzephalopathie",
+                    "typ": "auswahl",
+                    "frage": "Hepatische Enzephalopathie",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "keine",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "Grad I–II",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "Grad III–IV",
+                            "punkte": 3
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "Child-Pugh",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 5,
+                            "text": "Child A – kompensiert (1-Jahres-Überleben etwa 100 %)",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 7,
+                            "text": "Child B – deutlich eingeschränkt (etwa 80 %)",
+                            "art": "warn"
+                        },
+                        {
+                            "ab": 10,
+                            "text": "Child C – dekompensiert (etwa 45 %)",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

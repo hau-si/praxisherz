@@ -1,0 +1,125 @@
+{
+    "format": "praxisherz-score",
+    "version": 1,
+    "hinweis": "Ohne Gewähr. Vor dem Einschalten Formeln, Grenzwerte und Wortlaut selbst prüfen.",
+    "scores": [
+        {
+            "titel": "ACR/EULAR RA",
+            "kurz": "Klassifikationskriterien der rheumatoiden Arthritis 2010",
+            "hinweis": "Voraussetzung: mindestens ein Gelenk mit sicherer Synovitis, die nicht besser durch eine andere Erkrankung erklärt ist. Große Gelenke: Schulter, Ellenbogen, Hüfte, Knie, Sprunggelenk.\nVor dem Einschalten bitte Punktwerte, Grenzen und Wortlaut mit der Originalarbeit bzw. der aktuellen Leitlinie vergleichen.",
+            "quelle": "Aletaha D et al., Arthritis Rheum 2010;62:2569–2581",
+            "verfasser": "",
+            "kategorien": [
+                "Rheumatologie"
+            ],
+            "felder": [
+                {
+                    "id": "gelenke",
+                    "typ": "auswahl",
+                    "frage": "Gelenkbeteiligung",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "1 großes Gelenk",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "2 bis 10 große Gelenke",
+                            "punkte": 1
+                        },
+                        {
+                            "text": "1 bis 3 kleine Gelenke",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "4 bis 10 kleine Gelenke",
+                            "punkte": 3
+                        },
+                        {
+                            "text": "mehr als 10 Gelenke, davon mindestens 1 kleines",
+                            "punkte": 5
+                        }
+                    ]
+                },
+                {
+                    "id": "serologie",
+                    "typ": "auswahl",
+                    "frage": "Serologie (RF und ACPA)",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "beide negativ",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "mindestens einer niedrig positiv",
+                            "punkte": 2
+                        },
+                        {
+                            "text": "mindestens einer hoch positiv (über 3-fach der Norm)",
+                            "punkte": 3
+                        }
+                    ]
+                },
+                {
+                    "id": "entzuendung",
+                    "typ": "auswahl",
+                    "frage": "CRP und BSG",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "beide normal",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "mindestens eines erhöht",
+                            "punkte": 1
+                        }
+                    ]
+                },
+                {
+                    "id": "dauer",
+                    "typ": "auswahl",
+                    "frage": "Dauer der Beschwerden",
+                    "hilfe": "",
+                    "freiwillig": false,
+                    "optionen": [
+                        {
+                            "text": "unter 6 Wochen",
+                            "punkte": 0
+                        },
+                        {
+                            "text": "6 Wochen oder länger",
+                            "punkte": 1
+                        }
+                    ]
+                }
+            ],
+            "ergebnisse": [
+                {
+                    "id": "punkte",
+                    "titel": "ACR/EULAR RA",
+                    "formel": "summe",
+                    "einheit": "Punkte",
+                    "stellen": 0,
+                    "stufen": [
+                        {
+                            "ab": 0,
+                            "text": "Klassifikationskriterien nicht erfüllt",
+                            "art": "ok"
+                        },
+                        {
+                            "ab": 6,
+                            "text": "als rheumatoide Arthritis klassifizierbar",
+                            "art": "err"
+                        }
+                    ]
+                }
+            ],
+            "ausgabe": "{{titel}} vom {{datum}}: {{ergebnis}} – {{stufe}}\n{{angaben}}"
+        }
+    ]
+}

@@ -1,5 +1,72 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.15
+
+Fehlerbehebungen nach einer Durchsicht des ganzen Programms.
+
+- **Eine gelöschte Lizenz vererbt nichts mehr.** Die Nummer der zuletzt angelegten Lizenz wurde nach dem Löschen neu vergeben; die nächste neue
+  Lizenz übernahm dann Abo, Kundennummer beim Zahlungsdienst und Empfehlungen der gelöschten. Nummern werden jetzt nie wieder vergeben, mit der
+  Lizenz wird ihr Abo-Eintrag entfernt (bezahlte Rechnungen bleiben in der Übersicht), und bei laufendem oder pausiertem Abo lehnt die
+  Verwaltung das Löschen ab (erst kündigen oder nur sperren).
+- **Meldungen von Stripe gehen nicht mehr verloren.** Eine Meldung galt als verarbeitet, bevor sie verarbeitet war; scheiterte die Buchung
+  (Datenbank gesperrt, Stripe nicht erreichbar), blieb die bezahlte Rechnung ohne Verlängerung, und die Wiederholung wurde als „schon
+  verarbeitet“ abgewiesen. Buchung und Merker gelingen jetzt zusammen oder gar nicht; bei einem vorübergehenden Fehler antwortet der Server mit
+  503, und Stripe schickt die Meldung erneut. Die Gutschrift „Praxis wirbt Praxis“ trägt eine Kennung, damit Stripe sie auch bei einer
+  Wiederholung nur einmal bucht.
+- Nur mit Tests und nachgestelltem Stripe geprüft; nicht gegen echtes Stripe, nicht auf dem Webspace.
+
+## 0.1.0-beta.14
+
+- **Zwei-Faktor-Anmeldung auch per SMS** (Wunsch des Nutzers): Anmeldung jetzt in zwei Schritten (erst Passwort, dann App-Code, SMS-Code oder Wiederherstellungscode, 5 Minuten Zeit).
+  SMS über seven.io (`src/Sms.php`, Schlüssel/Absender/Nummer in `daten/config.php`); die Nummer gilt erst nach Bestätigung per Code. Codes sechsstellig, 5 Minuten, 5 Versuche;
+  höchstens 3 SMS je 10 Minuten und Anschluss, 10 je Stunde. Eine SMS geht erst nach richtigem Passwort hinaus.
+- **Wiederherstellungscodes:** zehn Einmal-Codes beim ersten Einschalten (nur einmal angezeigt, gespeichert als SHA-256-Prüfwert), Anmeldung mit Code meldet die übrigen und steht im Protokoll;
+  „Neue Codes erzeugen“, „Neues Gerät einrichten“ für die App. Ohne zweiten Faktor werden die Codes entfernt. App entfernen verlangt nur noch das Passwort (die Sitzung ist bereits mit zweitem Schritt angemeldet).
+- Test mit nachgestelltem seven.io (`tests/sms-nachbau.php`). Nicht mit echtem seven.io und nicht auf dem Webspace geprüft.
+
+## 0.1.0-beta.13
+
+- Fehlerbehebung: Lizenzen, Abos, Tarife, Partner und Protokoll nutzen eine gemeinsame Datenbankverbindung (`Lizenzen::verbindung`). Getrennte Verbindungen zur selben Datei
+  sperrten sich gelegentlich gegenseitig („database is locked“, aufgefallen im Test auf GitHub). Nicht auf dem Webspace geprüft.
+
+## 0.1.0-beta.12
+
+- **Adminpanel mit Reitern** (Wunsch des Nutzers): Lizenzen | Tarife | Empfehlungen und Partner | Zahlungen | Einstellungen | Protokoll, Abmelden oben rechts.
+- **Tarife** (`src/Tarife.php`): Grundpreis mit erster Arztstelle, Preis je weiterer Stelle (in Viertel teilbar), Nachlass im Jahresabo. Gespeicherte Preise ändern sich nie:
+  „Neue Fassung“ legt einen neuen Tarif an und löst den alten ab, bestehende Abos bleiben darauf, bis sie mit „Abos auf neue Fassung umstellen“ umgestellt werden.
+  Neue Abos bekommen den Standardtarif; einzelnen Lizenzen lässt sich ein anderer Tarif zuteilen (Sonderpreis). Die Abo-Auskunft an den Praxisserver enthält die
+  Preisangaben des Tarifs, damit der Rechner der Basis gleich rechnet (Basis 0.22.0-beta.118). `Preis.php` rechnet mit einem Tarif oder den bisherigen festen Werten.
+- **Stripe im Testmodus** (`src/Stripe.php`): Schlüssel (nur `sk_test_`/`rk_test_`) und Umsatzsteuer unter Einstellungen, nur mit Passwort. „Bei Stripe einrichten“ legt Produkt,
+  Steuersatz, die vier Preise je Tarif, das Kundenportal und den Webhook `…/zahlung/stripe` an (API-Fassung fest `2024-06-20`) und speichert dessen Geheimnis.
+  Abo abschließen = Kunde + Bezahlseite (Checkout, Posten Grundpreis und weitere Viertelstelle, Gutscheincodes erlaubt), Stellen oder Tarif ändern = Posten anteilig angleichen,
+  Pause = Abbuchung aussetzen, Kundenportal, Gratismonat (Praxis wirbt Praxis) = Guthaben brutto beim Kunden.
+- **Meldungen von Stripe** an `POST /zahlung/stripe`: Signatur geprüft (HMAC, höchstens 5 Minuten alt), jede Meldung und jede Rechnung nur einmal. Bezahlte Rechnung
+  (erste oder Folgerechnung) verlängert die Lizenz bis zum Ende des bezahlten Zeitraums plus 5 Tage; Anpassungsrechnungen werden nur vermerkt. Kündigung, beendetes Abo und
+  fehlgeschlagene Zahlungen stehen im Protokoll. Kommt die Rechnung vor dem Abschluss an, wird das Abo über seine Kennzeichnung zugeordnet. Seite `/zahlung/fertig` als Rücksprung.
+- **Vertriebspartner** (`src/Partner.php`): Name, Code, Provision in Prozent, Link `…/download?ref=<code>` (die Download-Seite zeigt Partner und Code). Ein Partnercode beim
+  Abo-Abschluss ordnet die Praxis dem Partner zu. Abrechnung je Monat aus den bezahlten Nettobeträgen, Auszahlung von Hand abhaken; Partner aussetzen.
+- **Zahlungen:** bezahlte Rechnungen (netto, Beleg mit Link ins Stripe-Dashboard) und Monatssummen. **Protokoll** (`src/Protokoll.php`) aller Änderungen und Meldungen, ohne Geheimnisse.
+- **Zwei-Faktor-Anmeldung** (`src/Totp.php`, QR-Code mit `src/Qr.php`): Code aus einer Authenticator-App, jeder Code nur einmal; Ein- und Ausschalten mit Passwort und Code.
+- Mit Tests geprüft (`tests/stripe.php` mit nachgestelltem Stripe, `tests/verwaltung.php` über den echten Eingang). **Nicht gegen das echte Stripe, nicht auf dem Webspace.**
+## 0.1.0-beta.11
+
+- **Download-Seite mit eigenem Zielordner `lizenzserver/download`** (Meldung des Nutzers: `download.praxisherz.de` zeigte die Verwaltung, weil der Webspace den
+  Namen der Subdomain nicht an das Programm weitergibt). Die Subdomain zeigt jetzt auf `…/lizenzserver/download`; dort liegt nur eine kleine Startdatei, die das
+  gemeinsame Programm in die Download-Seite schickt – mit denselben Einstellungen (`daten`) und demselben GitHub-Zugang. In diesem Ordner gibt es keine Verwaltung
+  und keine Schnittstelle für Praxisserver. `/download` auf dem Lizenzserver bleibt.
+- Mit Tests geprüft (eigener PHP-Server auf dem neuen Ordner, beliebiger Name); nicht auf dem echten Webspace.
+
+## 0.1.0-beta.10
+
+- Download-Seite: Hinweis beim ersten Start der fertigen VM, dass ohne signierte Endversion nach einer Warnung und Bestätigung die neueste Vorabversion installiert wird. Mit Tests geprüft, nicht auf dem echten Webspace.
+
+## 0.1.0-beta.9
+
+- **Download-Seite mit beiden Wegen** (Wunsch des Nutzers): oben die **fertige VM** (empfohlen; `praxisherz-vm.ova` für VMware, VirtualBox, Proxmox ab 8.2 und
+  `praxisherz-vm-hyperv.zip` für Hyper-V), darunter die **Start-ISO**. Je Programm die Schritte zum Importieren, die ISO-Anleitung eingeklappt; Prüfsummen zum Aufklappen.
+- `Quelle::downloads|downloadDatei` (ersetzt `startIso|startIsoDatei`): Dateien aus den Releases „vm-abbild“ und „start-iso“ (nur aus `main` gebaut), bis 2 GB je Datei.
+- Mit Tests geprüft; nicht auf dem echten Webspace und nicht mit den echten Dateien von GitHub.
+
 ## 0.1.0-beta.8
 
 - **Download-Seite für die Start-ISO** (Wunsch des Nutzers, Entwurf C): auf der Subdomain `download.praxisherz.de` (Zielordner wie der Lizenzserver: `public`) bzw. unter `/download`.

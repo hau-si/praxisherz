@@ -84,7 +84,19 @@ $cfg = Anlage::laden();
 $html = Ansicht::uebersicht($cfg, $status, true, false, 'Gespeichert.', null);
 check(str_contains($html, 'angemeldet') && str_contains($html, '1&amp;1 Hauptnummer') && str_contains($html, 'Gespräche gerade: 1'), 'Übersicht');
 $html = Ansicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], ['nummer' => '202', 'passwort' => 'Testpasswort123456789012'], 'kienzle.praxis.example.org', null, 'Fehler <b>');
-check(str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'Testpasswort123456789012') && str_contains($html, 'Fehler &lt;b&gt;'), 'Einstellungen mit Zugang');
+// Seit dem Umbau auf Bereiche (links die Leiste, rechts ein Bereich) zeigt die Seite genau einen Bereich: mit Zugang die Telefone, mit Leitung die Leitungen.
+check(str_contains($html, 'Testpasswort123456789012') && str_contains($html, 'Fehler &lt;b&gt;') && !str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'id="telefone"'), 'Einstellungen mit Zugang');
+Ansicht::$admin = true;
+Ansicht::$einstellungen = true;
+$html = Ansicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], null, 'kienzle.praxis.example.org', null, null);
+check(str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'class="einst-nav"') && str_contains($html, '<small class="einst-gruppe">Anschluss</small>')
+    && str_contains($html, 'href="/telefon/einstellungen?b=leitungen" data-b="leitungen" class="an" aria-current="page"') && !str_contains($html, 'id="telefone"'), 'Einstellungen: Bereich Leitungen, Leiste links');
+Ansicht::$bereich = 'netz';
+$html = Ansicht::einstellungen($cfg, $status, $k->csrf(), true, null, null, 'kienzle.praxis.example.org', null, null);
+check(str_contains($html, 'id="netz"') && str_contains($html, 'name="lokal"') && !str_contains($html, 'id="leitungen"'), 'Einstellungen: gewählter Bereich');
+Ansicht::$bereich = 'gibt-es-nicht';
+check(str_contains(Ansicht::einstellungen($cfg, $status, $k->csrf(), false, null, null, 'kienzle.praxis.example.org', null, null), 'id="telefone"'), 'Ohne Admin nur die Telefone');
+Ansicht::$bereich = '';
 check(!str_contains($html, 'SIP;geheim') && !str_contains($html, $cfg['leitungen'][0]['passwort']), 'Leitungspasswort nie in der Seite');
 $html = Ansicht::einstellungen($cfg, ['laeuft' => false], $k->csrf(), false, null, null, 'x', null, null);
 check(!str_contains($html, 'id="leitungen"') && str_contains($html, 'id="telefone"') && !str_contains($html, 'zugang-zeigen'), 'Mitarbeiter sieht nur Telefone');
@@ -141,7 +153,7 @@ check(Vorgaenge::einsammeln() === 0 && file_get_contents("$dir/austausch-hp/tele
 $hpId = '20261130_071200_web-0a1b2c3d';
 $roh = json_encode(['typ' => 'rezeptbestellung', 'received_at' => '2026-11-30T07:12:00+01:00', 'payload' => ['quelle' => 'homepage', 'vorname' => 'Max', 'nachname' => 'Mustermann',
     'geburtsdatum' => '01.02.1960', 'telefon' => '0123 456789', 'medikamente' => "Ramipril 5 mg – N3\nMetformin 1000 mg – N3", 'abgabe' => 'E-Rezept auf die Versichertenkarte',
-    '_kienzlefon' => ['erstellt_am' => '2026-11-30T07:12:00+01:00']]]);
+    'pruefen' => 'Bitte prüfen: Geburtsdatum ungültig.', '_kienzlefon' => ['erstellt_am' => '2026-11-30T07:12:00+01:00']]]);
 $sk = random_bytes(32);
 $iv = random_bytes(12);
 openssl_public_encrypt($sk, $ek, openssl_pkey_get_public((string)file_get_contents($pub)), OPENSSL_PKCS1_OAEP_PADDING);
@@ -154,7 +166,8 @@ $hp = array_values(array_filter($l, fn($v) => $v['id'] === $hpId));
 check(count($hp) === 1 && ($hp[0]['daten']['nachname'] ?? '') === 'Mustermann' && Vorgaenge::typText($hp[0]) === 'Homepage · Rezept' && glob("$dir/austausch-hp/anfragen/*") === []
     && decoct(fileperms("$dir/daten/kienzlefon/vorgaenge/$hpId.json.enc") & 0777) === '600', 'Anfrage von der Homepage übernommen: ' . json_encode($hp));
 $html = $alle($hp, 'neu', $k->csrf());
-check(str_contains($html, 'Homepage · Rezept') && str_contains($html, 'Metformin 1000 mg') && str_contains($html, 'E-Rezept auf die Versichertenkarte') && !str_contains($html, 'Anruf von'), 'Anfrage auf der Seite');
+check(str_contains($html, 'Homepage · Rezept') && str_contains($html, 'Metformin 1000 mg') && str_contains($html, 'E-Rezept auf die Versichertenkarte') && !str_contains($html, 'Anruf von')
+    && str_contains($html, 'class="tf-pruefen-hinweis"') && str_contains($html, 'Bitte prüfen: Geburtsdatum ungültig.'), 'Anfrage auf der Seite (mit Hinweis „Bitte prüfen“)');
 $falsch = $paket;
 $falsch['tag'] = base64_encode(random_bytes(16));
 try {
@@ -202,6 +215,7 @@ $smsJobs = glob("$dir/nachrichten/*.json");
 check(count($smsJobs) === 1 && json_decode((string)file_get_contents($smsJobs[0]), true)['an'] === '+491701234567', 'SMS-Auftrag abgelegt');
 $liste = Vorgaenge::smsListe();
 check(count($liste['20261126_091400_000001']) === 1 && !str_contains((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/sms.json"), '1701234567'), 'SMS gemerkt ohne Nummer');
+wirft(fn() => Vorgaenge::smsSenden($ks, '20261126_091400_000001', '030 1234567', 'x'), 'SMS an Festnetznummer');
 wirft(fn() => Vorgaenge::smsSenden($ks, 'gibtsnicht', '+491701234567', 'x'), 'SMS zu unbekanntem Vorgang');
 $sms = ['bereit' => true, 'praxis' => 'Praxis Beispiel', 'stand' => ['20261126_091400_000001' => ['stand' => 'gesendet', 'meldung' => '', 'zeit' => time()]]];
 $v = Vorgaenge::liste($k);
@@ -256,6 +270,17 @@ wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567'), 'Wählen ohne eigenes Te
 wirft(fn() => Anrufe::meinTelefonSetzen($k, $cfgA, '999'), 'Unbekanntes Telefon');
 Anrufe::meinTelefonSetzen($k, $cfgA, '203');
 check(Anrufe::meinTelefon($k, $cfgA) === '203', 'Mein Telefon gespeichert');
+// Hot Desking: Das Telefon gehört zum Arbeitsplatz und gilt dort für jede Person; ohne Zuordnung bleibt das eigene Telefon.
+wirft(fn() => Anrufe::meinTelefonSetzen($k, $cfgA, '203', true), 'Platz-Telefon ohne Arbeitsplatz', 'Arbeitsplatz');
+$amPlatz = fn(string $wer, string $platz) => new KienzleModul('telefon', ['KIENZLE_BENUTZER' => $wer, 'KIENZLE_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => $platz, 'name' => 'Empfang 1', 'online' => true]))] + $server, "$dir/verbindungen", "$dir/schluessel");
+$andere = array_values(array_filter(array_column($neb, 'nummer'), fn($n) => (string)$n !== '203'))[0];
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, (string)$andere, true);
+check(Anrufe::meinTelefon($amPlatz('admin', 'p1'), $cfgA) === (string)$andere && Anrufe::platzTelefon($amPlatz('admin', 'p1'), $cfgA) === (string)$andere, 'Hot Desking: Telefon des Arbeitsplatzes geht vor');
+check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === (string)$andere, 'Hot Desking: gilt für jede Person an diesem Platz');
+check(Anrufe::meinTelefon($amPlatz('admin', 'p2'), $cfgA) === '203' && Anrufe::meinTelefon($k, $cfgA) === '203', 'Hot Desking: anderer Platz ohne Zuordnung → eigenes Telefon');
+check(str_contains(Ansicht::anrufe(['laeuft' => false], $cfgA, 'x', true, (string)$andere, null, null, ['id' => 'p1', 'name' => 'Empfang 1', 'online' => true], (string)$andere), 'Telefon am Arbeitsplatz „Empfang 1“'), 'Hot Desking: Auswahl auf der Seite Anrufe');
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '', true);
+check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === '', 'Hot Desking: Zuordnung entfernt');
 check(str_contains(Anrufe::waehlen($k, $cfgA, '+49 30 1234567'), 'Telefon 203 klingelt'), 'Wählen');
 check($gesendet[0][0] === 'Originate' && $gesendet[0][1]['Channel'] === 'PJSIP/203' && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Context'] === 'kfx-phone-local', 'Originate-Auftrag');
 wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567;Hangup'), 'Ungültige Nummer');
@@ -267,4 +292,82 @@ check(str_contains($html, 'Offene Kanäle (1)') && str_contains($html, 'PJSIP/l2
     && str_contains($html, 'data-loeschen="Alle offenen Gespräche und Faxe beenden?"'), 'Offene Kanäle mit Knopf');
 check(!str_contains(Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true], true, false, null, null, '/anlage'), 'kanaele-beenden'), 'Ohne Admin kein Knopf');
 check(str_contains(Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true], true, false, null, null, '/anlage', [], $k->csrf()), 'Keine offenen Kanäle.'), 'Keine offenen Kanäle');
+
+// Zustand der Anlage: Eine Auskunft gilt einige Sekunden für alle Seiten und Leisten (jede frische startet mehrere Prozesse);
+// nach einer Änderung an der Anlage und nach Ablauf der Frist wird frisch gefragt.
+$fragen = 0;
+$antwort = ['laeuft' => true, 'leitungen' => ['l1' => 'Registered'], 'telefone' => ['202' => 'Avail'], 'gespraeche' => 1, 'wartend' => 2];
+Anlage::$runner = function (string $aktion, ?array $ein) use (&$fragen, &$antwort) { if ($aktion === 'status') { $fragen++; return $antwort; } return ['ok' => true, 'beendet' => 0, 'kanaele' => []]; };
+Anlage::statusVergessen();
+check(Anlage::status() === $antwort && Anlage::status() === $antwort && Anlage::status(Anlage::STATUS_GENAU) === $antwort && $fragen === 1, 'Zustand: drei Abfragen, eine Auskunft der Anlage');
+check((fileperms("$dir/daten/status-zwischen.json") & 0777) === 0600, 'Zustand gemerkt (0600)');
+$antwort['gespraeche'] = 0;
+check(Anlage::status()['gespraeche'] === 1 && Anlage::status(0)['gespraeche'] === 0 && $fragen === 2 && Anlage::status()['gespraeche'] === 0 && $fragen === 2, 'Zustand: 0 fragt frisch und merkt das Ergebnis');
+$alt = fn(int $s) => file_put_contents("$dir/daten/status-zwischen.json", json_encode(['zeit' => time() - $s, 'status' => ['laeuft' => true, 'gespraeche' => 7]]));
+$alt(Anlage::STATUS_GENAU + 1);
+check(Anlage::status()['gespraeche'] === 7 && Anlage::status(Anlage::STATUS_GENAU)['gespraeche'] === 0 && $fragen === 3, 'Zustand: Seiten mit Einzelheiten nehmen nur eine fast frische Auskunft');
+$alt(Anlage::STATUS_FRIST + 1);
+check(Anlage::status()['gespraeche'] === 0 && $fragen === 4, 'Zustand: nach der Frist frisch');
+$alt(-60);
+check(Anlage::status()['gespraeche'] === 0 && $fragen === 5, 'Zustand: Auskunft aus der Zukunft (Uhr verstellt) zählt nicht');
+file_put_contents("$dir/daten/status-zwischen.json", '{"zeit":' . time() . ',"status":"kaputt"}');
+check(Anlage::status()['laeuft'] === true && $fragen === 6, 'Zustand: beschädigte Datei zählt nicht');
+Anlage::kanaele();
+check(Anlage::status()['laeuft'] === true && $fragen === 6, 'Zustand: Lesen der Kanäle verwirft nichts');
+Anlage::kanaeleBeenden();
+check(!is_file("$dir/daten/status-zwischen.json") && Anlage::status()['laeuft'] === true && $fragen === 7, 'Zustand: nach einer Änderung an der Anlage frisch');
+// Fragt gerade ein anderer Aufruf (Sperre gehalten), reicht dessen Vorgänger-Auskunft: Hängt die Anlage, stauen sich die Aufrufe nicht.
+$halter = fopen("$dir/daten/status-zwischen.json.sperre", 'c');
+check(flock($halter, LOCK_EX), 'Sperre für den Test');
+$alt(Anlage::STATUS_FRIST + 5);
+check(Anlage::status()['gespraeche'] === 7 && $fragen === 7, 'Zustand: während ein anderer fragt, die letzte Auskunft');
+fclose($halter);
+Anlage::$runner = fn() => throw new RuntimeException('antwortet nicht');
+Anlage::statusVergessen();
+check(Anlage::status() === ['laeuft' => false], 'Zustand: Anlage antwortet nicht');
+Anlage::$runner = null;
+Anlage::statusVergessen();
+
+// Gleichzeitig am selben Anliegen: Acht Aufrufe kommentieren, haken ab und wählen ihr Telefon im selben Augenblick – nichts geht verloren.
+$vid = '20261126_101500_000009';
+file_put_contents("$dir/daten/kienzlefon/vorgaenge/$vid.json.enc", '{}');
+$los = microtime(true) + 1.0;
+$arbeiter = [];
+for ($n = 0; $n < 8; $n++) {
+    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
+        . ' use KienzleTelefon\{Anlage, Anrufe, Vorgaenge}; Anlage::$data = ' . var_export("$dir/daten", true) . ';'
+        . ' $k = new KienzleModul("telefon", ' . var_export(['KIENZLE_BENUTZER' => "person$n"] + $server, true) . ', ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
+        . ' while (microtime(true) < ' . var_export($los, true) . ') usleep(500);'
+        . ' for ($i = 0; $i < 5; $i++) { Vorgaenge::kommentieren($k, ' . var_export($vid, true) . ', "Notiz ' . $n . '-$i"); Vorgaenge::anliegenAbhaken($k, ' . var_export($vid, true) . ', ' . $n . ' * 5 + $i, true);'
+        . ' Vorgaenge::dringend(' . var_export($vid, true) . ', true); Anrufe::meinTelefonSetzen($k, ' . var_export($cfgA, true) . ', "20" . ($i % 4 + 1)); }';
+    $ob = dirname(__DIR__, 3) . PATH_SEPARATOR . $dir;
+    $arbeiter[] = [proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . $ob, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes), $pipes];
+}
+foreach ($arbeiter as [$p, $pipes]) {
+    $err = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+    check(proc_close($p) === 0 && $err === '', 'Gleichzeitig: Aufruf ohne Fehler (' . $err . ')');
+}
+$texte = array_column(Vorgaenge::kommentare($k, $vid), 'text');
+$st = Vorgaenge::stand($vid);
+check(count($texte) === 40 && count(array_unique($texte)) === 40, 'Gleichzeitig: alle 40 Kommentare da (' . count($texte) . ')');
+check(count($st['anliegen']) === 40 && $st['dringend'] === true, 'Gleichzeitig: alle 40 Haken da (' . count($st['anliegen']) . ')');
+$pl = json_decode((string)file_get_contents("$dir/daten/plaetze.json"), true);
+check(count(array_filter(array_keys($pl), fn($w) => str_starts_with((string)$w, 'person'))) === 8 && ($pl['admin'] ?? '') === '203', 'Gleichzeitig: Telefon jeder Person gemerkt');
+check((fileperms("$dir/daten/plaetze.json") & 0777) === 0600 && (fileperms("$dir/daten/kienzlefon/vorgaenge/$vid.stand.json") & 0777) === 0600
+    && (fileperms("$dir/daten/kienzlefon/vorgaenge/$vid.kommentare") & 0777) === 0600, 'Gleichzeitig: Dateien bleiben 0600');
+check(glob("$dir/daten/kienzlefon/vorgaenge/.*.neu.*") === [] && glob("$dir/daten/.*.neu.*") === [], 'Keine Zwischendateien übrig');
+// Verschieben nimmt Stand und Kommentare mit; eine Sperre darf im selben Aufruf verschachtelt genommen werden (Rücksprache = Kommentar + Stand).
+Vorgaenge::verschieben($vid, 'erledigt');
+check(Vorgaenge::ort($vid) === 'erledigt' && count(Vorgaenge::kommentare($k, $vid)) === 40 && count(Vorgaenge::stand($vid)['anliegen']) === 40, 'Erledigt: Stand und Kommentare ziehen mit');
+check(Anlage::gesperrt('vorgaenge', fn() => Anlage::gesperrt('vorgaenge', fn() => 'innen')) === 'innen', 'Sperre verschachtelt');
+wirft(fn() => Anlage::gesperrt('../x', fn() => 1), 'Name der Sperre geprüft');
+try { Anlage::gesperrt('vorgaenge', fn() => throw new RuntimeException('x')); } catch (RuntimeException) {}
+$frei = fopen("$dir/daten/vorgaenge.sperre", 'c');
+check(flock($frei, LOCK_EX | LOCK_NB), 'Sperre nach einem Fehler wieder frei');
+fclose($frei);
+check(Vorgaenge::loeschen($vid) === false && Vorgaenge::loeschen($vid) === true && Vorgaenge::ort($vid) === null, 'Löschen: erst Papierkorb, dann endgültig');
+// Rechte einer vorhandenen Datei bleiben beim Ersetzen erhalten.
+file_put_contents("$dir/daten/probe.txt", 'a'); chmod("$dir/daten/probe.txt", 0640);
+Anlage::atomar("$dir/daten/probe.txt", 'b');
+check(file_get_contents("$dir/daten/probe.txt") === 'b' && (fileperms("$dir/daten/probe.txt") & 0777) === 0640, 'Ersetzen behält die Rechte');
 echo "telefon.php: alles in Ordnung\n";

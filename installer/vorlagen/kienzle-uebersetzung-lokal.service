@@ -1,0 +1,17 @@
+# Praxisherz, Basis: lokale Übersetzung (LibreTranslate) einrichten oder entfernen. Angestoßen aus Einrichtung → Verbindungen
+# (verbindungen.py legt den Auftrag ab). Lädt Programme und Sprachmodelle aus dem Internet; kann einige Minuten dauern.
+[Unit]
+Description=Praxisherz lokale Übersetzung einrichten
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kienzle/core/current/bin/kienzle-verbindungen uebersetzung-lokal
+TimeoutStartSec=1800
+UMask=0022
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes

@@ -4,6 +4,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 
 LIB = os.path.join(os.path.dirname(__file__), '..', 'lib')
@@ -218,6 +219,22 @@ class DienstTest(unittest.TestCase):
         paddienst.einmal(self.c, lambda vid: (gestartet.append(vid), P())[1])
         self.assertEqual(sorted(gestartet), [1, 3])  # läuft noch: nichts Neues
 
+    def test_uebergaben_aufraeumen(self):
+        """Nicht eingelöste Übergaben an die Kasse verfallen nach kurzer Frist, auch ohne Seitenaufruf."""
+        with tempfile.TemporaryDirectory() as d:
+            jetzt = time.time()
+            namen = {'a' * 32 + '.json': 500, 'b' * 32 + '.json': 10, '.' + 'c' * 32 + '.tmp': 500, 'anderes.txt': 500, 'd' * 32 + '.json': -500}
+            for name, alter in namen.items():
+                pfad = os.path.join(d, name)
+                with open(pfad, 'w') as f:
+                    f.write('{}')
+                os.utime(pfad, (jetzt - alter, jetzt - alter))
+            paddienst.UEBERGABE['zuletzt'] = 0.0
+            self.assertEqual(paddienst.uebergaben_aufraeumen(d, jetzt, takt=0), 3)
+            self.assertEqual(sorted(os.listdir(d)), ['anderes.txt', 'b' * 32 + '.json'])
+            self.assertEqual(paddienst.uebergaben_aufraeumen(d, jetzt + 1000, takt=3600), 0)  # Takt: nicht bei jedem Durchlauf
+            self.assertEqual(paddienst.uebergaben_aufraeumen(os.path.join(d, 'fehlt'), jetzt, takt=0), 0)
+
     def test_absturz_setzt_fehler(self):
         class P:
             returncode = 1
@@ -289,6 +306,16 @@ class FormularTest(unittest.TestCase):
         v = self.c.execute('SELECT * FROM vorgaenge WHERE id=1').fetchone()
         f = Fake(tasten)
         return padauftrag.ablauf(self.c, v, f, self.ordner), f
+
+    def test_vorbelegte_moeglichkeit(self):
+        bl = [{'id': 'rg', 'typ': 'einzel', 'frage': 'Rechnung?', 'optionen': ['Brief', 'E-Mail mit SMS', 'E-Mail mit Geburtsdatum'], 'vorwahl': 1, 'pflicht': True},
+              {'id': 'x', 'typ': 'einzel', 'frage': 'X', 'optionen': ['a', 'b'], 'vorwahl': 9}, {'id': 'y', 'typ': 'einzel', 'frage': 'Y', 'optionen': ['a', 'b'], 'vorwahl': True}]
+        import padformular
+        a = padformular.antworten_start(bl)
+        self.assertEqual(a, {'rg': 1, 'x': None, 'y': None})
+        self.assertEqual(padformular.fehlend(bl, a), [])
+        padformular.antippen(bl, a, 'o:rg:2')
+        self.assertEqual(a['rg'], 2)
 
     def test_seiten_und_tastflaechen(self):
         import padformular

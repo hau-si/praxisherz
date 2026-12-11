@@ -4,7 +4,7 @@ declare(strict_types=1);
 // T2med ist nachgestellt. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Akte, Anlage, Ansicht, Antworttexte, T2med, Vorgaenge};
+use KienzleTelefon\{Akte, Anlage, Ansicht, Antworttexte, Sms, T2med, Vorgaenge};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -24,13 +24,13 @@ $praxis = ['name' => 'Praxis Dr. med. Erika Beispiel', 'contact' => 'Tel. 01234 
 
 // ---- Antworttexte ----
 $d = Antworttexte::laden();
-check($d['kuerzel'] === 'TEL' && count($d['texte']) === 6, 'Muster beim ersten Öffnen');
+check($d['kuerzel'] === 'TEL' && count($d['texte']) === 7, 'Muster beim ersten Öffnen');
 $rezept = ['id' => 'r1', 'typ' => 'rezeptbestellung', 'daten' => ['quelle' => 'homepage', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.02.1960',
     'telefon' => '0170 1234567', 'medikamente' => "Ramipril – 5 mg N3\nMetformin – 1000 mg", 'abgabe' => 'E-Rezept auf die Versichertenkarte'], 'stand' => Vorgaenge::stand('r1')];
 $fuer = Antworttexte::fuer($rezept, $praxis);
-check(array_column($fuer, 'titel') === ['E-Rezept auf der Karte', 'Rezept zum Abholen', 'Bitte zurückrufen', 'Erledigt'], 'Rezept: eigene Art zuerst, dann alle: ' . json_encode(array_column($fuer, 'titel')));
+check(array_column($fuer, 'titel') === ['E-Rezept auf der Karte', 'Rezept versandt', 'Rezept zum Abholen', 'Bitte zurückrufen', 'Erledigt'], 'Rezept: eigene Art zuerst, dann alle: ' . json_encode(array_column($fuer, 'titel')));
 check($fuer[0]['text'] === 'Guten Tag Max Mustermann, Ihr E-Rezept liegt auf Ihrer Versichertenkarte und kann in jeder Apotheke eingelöst werden. Ihre Praxis Dr. med. Erika Beispiel', 'eingesetzt: ' . $fuer[0]['text']);
-check($fuer[2]['text'] === 'Guten Tag Max Mustermann, bitte rufen Sie uns wegen Ihres Anliegens zurück (01234 56789). Ihre Praxis Dr. med. Erika Beispiel', 'Telefon der Praxis: ' . $fuer[2]['text']);
+check($fuer[3]['text'] === 'Guten Tag Max Mustermann, bitte rufen Sie uns wegen Ihres Anliegens zurück (01234 56789). Ihre Praxis Dr. med. Erika Beispiel', 'Telefon der Praxis: ' . $fuer[3]['text']);
 check(Antworttexte::einsetzen('{{anrede}}: {{medikamente}} am {{datum}} {{fachrichtung}}.', $rezept, $praxis, strtotime('2026-11-30 10:00')) === 'Guten Tag Max Mustermann: Ramipril – 5 mg N3, Metformin – 1000 mg am 30.11.2026.', 'Platzhalter, leere fallen weg');
 check(Antworttexte::einsetzen('{{anrede}}, x', ['typ' => 'termin', 'daten' => ['vorname' => 'unbekannt']], []) === 'Guten Tag, x', 'ohne Namen');
 check(Antworttexte::art('rueckruf_tel_grund') === 'rueckruf' && Antworttexte::art('ueb_req') === 'ueberweisung' && Antworttexte::art('mehrere_anliegen') === 'sonstiges', 'Arten');
@@ -79,6 +79,12 @@ check(Akte::passt($rezept, $p) && !Akte::passt(['daten' => ['vorname' => 'Max', 
     && !Akte::passt(['daten' => ['vorname' => 'Moritz', 'nachname' => 'Mustermann']], $p) && Akte::passt(['daten' => ['nachname' => 'MUSTERMANN', 'geburtsdatum' => '1. Februar 1960']], $p)
     && !Akte::passt(['daten' => ['nachname' => 'unbekannt']], $p), 'Patient passt nur bei gleichem Namen und Geburtsdatum');
 check(Akte::text($rezept) === 'Online-Anfrage über die Homepage – Rezept: Medikamente: Ramipril – 5 mg N3; Metformin – 1000 mg. Abgabe: E-Rezept auf die Versichertenkarte.', 'Vorschlag: ' . Akte::text($rezept));
+$mehr = ['typ' => 'mehrere_anliegen', 'daten' => ['quelle' => 'homepage', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'anliegen_liste' => [
+    ['typ' => 'rezeptbestellung', 'medikamente' => "Ramipril – 5 mg N3", 'abgabe' => 'In der Praxis abholen'],
+    ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'abgabe' => 'Per Post'], ['typ' => 'ueb_req', 'fachrichtung' => 'Orthopädie']]]];
+check(Akte::text($mehr) === 'Online-Anfrage über die Homepage – Mehrere Anliegen: 1. Rezept (Medikamente: Ramipril – 5 mg N3, Abgabe: In der Praxis abholen). '
+    . '2. Überweisung (Überweisung zu: Kardiologie, Abgabe: Per Post). 3. Überweisung (Überweisung zu: Orthopädie).', 'Vorschlag bei mehreren Anliegen: ' . Akte::text($mehr));
+check(Antworttexte::einsetzen('{{medikamente}} / {{fachrichtung}}', $mehr, []) === 'Ramipril – 5 mg N3 / Kardiologie, Orthopädie', 'Platzhalter aus mehreren Anliegen');
 // Anliegen im Ordner anlegen (Format 2 wie von der Homepage) und Eintrag schreiben
 mkdir("$dir/daten/kienzlefon/vorgaenge", 0700, true);
 $k->verschluesseln('x', 'vorgaenge');
@@ -112,6 +118,53 @@ $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf
 check(str_contains($html, 'Akteneintrag aus Telefon') && !str_contains($html, 'In die Akte schreiben'), 'ohne Aufruf: Anleitung');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1971-03-04'] + $p], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'anderer Patient') && str_contains($html, 'Erika Musterfrau') && !str_contains($html, 'In die Akte schreiben'), 'anderer Patient: Warnung');
+// ---- SMS an Patienten: Aufruf „SMS an Patienten“ aus T2med, Nummern aus der Akte, Vorlagen, Versand, Akteneintrag ----
+check(Sms::nummer('0170 / 123 45 67') === '+491701234567' && Sms::nummer('0049 30 1234567') === '+49301234567' && Sms::nummer('12') === '', 'Nummern vereinheitlicht');
+check(Sms::handy('0170 1234567') === '+491701234567' && Sms::handy('030 1234567') === '' && Sms::handy('') === '', 'Sms::handy falsch');
+check(Sms::mobil('0170 1234567') && !Sms::mobil('030 1234567') && Sms::mobil('+43 664 1234567'), 'Handynummer erkannt');
+$t->patient['entry'][0]['resource']['telecom'] = [['system' => 'phone', 'value' => '030 1234567'], ['system' => 'phone', 'value' => '0170 1234567'], ['system' => 'email', 'value' => 'max@example.org']];
+$r = Akte::starten(['schema' => Sms::SCHEMA] + $ein, $t, $k, 'praxisherz.example.org', null, 'sms');
+parse_str((string)parse_url($r['url'], PHP_URL_FRAGMENT), $teile);
+$ziel = '';
+$ps = Akte::einloesen((string)$teile['launch'], $t, $k, null, $ziel);
+check($ziel === 'sms' && $ps['telefone'] === ['030 1234567', '0170 1234567'], 'Aufruf „SMS an Patienten“ liefert Ziel und Nummern');
+$nummern = Sms::nummern($ps);
+check(array_column($nummern, 'nummer') === ['+491701234567', '+49301234567'] && $nummern[0]['mobil'] && !$nummern[1]['mobil'], 'Handynummer zuerst');
+mkdir("$dir/nachrichten", 0770);
+$kontext = ['patient' => $ps, 'bereit' => false, 'praxis' => $praxis, 'texte' => Antworttexte::muster(), 'gesendet' => [], 'text' => '', 'an' => '', 'csrf' => 'tok'];
+$html = Ansicht::sms($kontext, null, null);
+check(str_contains($html, 'Max Mustermann') && str_contains($html, 'noch nicht eingerichtet') && !str_contains($html, 'name="text"'), 'Seite ohne eingerichtete SMS');
+wirft(fn() => Sms::senden($k, $t, '0170 1234567', 'Ihr Rezept ist fertig.', false, 'TEL'), 'ohne Nachrichten-Ausgang', 'nicht eingerichtet');
+@mkdir("$dir/verbindungen", 0700);
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => false]]));
+$k = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa1', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'benutzer', 'KIENZLE_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
+$html = Ansicht::sms(['bereit' => true] + $kontext, null, null);
+check(str_contains($html, 'name="an" value="+491701234567" checked') && str_contains($html, 'disabled> ') && str_contains($html, 'keine Handynummer') && str_contains($html, 'data-handy="an_frei,an"') && str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, Ihr Rezept ist heute per Post an Sie abgeschickt worden. Ihre Praxis Dr. med. Erika Beispiel"')
+    && str_contains($html, 'name="akte" value="1" checked') && str_contains($html, 'Heute noch keine SMS'), 'Seite mit Patient: ' . substr($html, (int)strpos($html, 'tf-sms-neu'), 900));
+$html = Ansicht::sms(['patient' => null, 'bereit' => true] + $kontext, null, null);
+check(str_contains($html, 'Kein Patient aufgerufen') && str_contains($html, 'name="an_frei"') && !str_contains($html, 'name="akte"') && str_contains($html, 'data-sms-text="Guten Tag, Ihr Rezept'), 'Seite ohne Patient');
+wirft(fn() => Sms::senden($k, $t, '12', 'Text', false, 'TEL'), 'ungültige Nummer', 'Handynummer');
+wirft(fn() => Sms::senden($k, $t, '0170 1234567', '', false, 'TEL'), 'leerer Text', 'SMS-Text');
+$t->aufrufe = [];
+$m = Sms::senden($k, $t, '0170 1234567', "Ihr Rezept ist heute\nabgeschickt worden.", true, 'TEL', strtotime('2026-12-06 09:00'));
+$auftraege = glob("$dir/nachrichten/*.json") ?: [];
+$auftrag = json_decode((string)file_get_contents($auftraege[0]), true);
+check(count($auftraege) === 1 && $auftrag['art'] === 'sms' && $auftrag['an'] === '+491701234567' && str_contains($auftrag['text'], 'abgeschickt'), 'SMS beauftragt');
+$eintrag = end($t->aufrufe);
+check(str_contains($m, 'In die T2med-Akte eingetragen') && $eintrag[2] === 'POST' && $eintrag[3]['entry'][0]['resource']['valueString'] === 'SMS an Patient (+491701234567): Ihr Rezept ist heute abgeschickt worden.'
+    && $eintrag[3]['entry'][0]['resource']['extension'][0]['valueString'] === 'TEL', 'Akteneintrag zur SMS: ' . $m);
+$zuletzt = Sms::liste($k, strtotime('2026-12-06 09:05'));
+check(count($zuletzt) === 1 && $zuletzt[0]['name'] === 'Max Mustermann' && !str_contains((string)file_get_contents(glob("$dir/daten/akte/sms-*.json")[0]), 'Mustermann'), 'Zuletzt gesendet (verschlüsselt)');
+check(Sms::liste($k, strtotime('2026-12-07 09:01')) === [] && Sms::liste($k2) === [], 'Liste nur einen Tag und nur für die eigene Person');
+// Fremde Nummer: SMS geht hinaus, aber kein Akteneintrag beim aufgerufenen Patienten.
+$vorher = count($t->aufrufe);
+$m = Sms::senden($k, $t, '0171 7654321', 'Bitte rufen Sie uns an.', true, 'TEL');
+check(str_contains($m, 'Kein Akteneintrag') && count($t->aufrufe) === $vorher && count(glob("$dir/nachrichten/*.json") ?: []) === 2, 'fremde Nummer ohne Akteneintrag');
+$t->status = 403;
+check(str_contains(Sms::senden($k, $t, '0170 1234567', 'Text', true, 'TEL'), 'Akteneintrag ist nicht gelungen'), 'abgelehnter Akteneintrag wird gemeldet');
+$t->status = 200;
+$html = Ansicht::sms(['bereit' => true, 'gesendet' => [['job' => 'x', 'zeit' => strtotime('2026-12-06 09:00'), 'name' => 'Max Mustermann', 'stand' => ['stand' => 'gesendet', 'meldung' => '']]]] + $kontext, 'SMS wird verschickt.', null);
+check(str_contains($html, 'Max Mustermann</span><span class="tag ok">gesendet</span>') && str_contains($html, 'SMS wird verschickt.'), 'Zuletzt gesendet auf der Seite');
 Akte::vergessen($k);
 check(Akte::aktuell($k) === null, 'vergessen');
 echo "antworten.php: alles in Ordnung\n";

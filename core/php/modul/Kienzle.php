@@ -20,6 +20,33 @@ final class KienzleModul {
         $this->server = $server ?: $_SERVER;
     }
 
+    /**
+     * Gemeinsames Symbol der Basis als SVG (core_api 3, Basis ab 0.22.0-beta.114), z. B. KienzleModul::symbol('loeschen').
+     * Namen und Übersicht: core/php/Symbole.php und docs/MODUL-GESTALTUNG.md. Module führen keine eigenen Symboltabellen.
+     */
+    public static function symbol(string $name, string $klasse = 'ico'): string {
+        if (!class_exists('Kienzle\\Core\\Symbole', false)) require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::svg($name, $klasse);
+    }
+
+    /** Einheitliche Marke „T2med“ mit rotem Herz für Patienten, die per FHIR aus T2med übergeben wurden (in allen Modulen gleich). */
+    public static function t2medMarke(string $titel = 'Patient aus T2med übergeben'): string {
+        if (!class_exists('Kienzle\\Core\\Symbole', false)) require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::t2medMarke($titel);
+    }
+
+    /** Einheitlicher Leerzustand einer Liste: Symbol, ein Satz, auf Wunsch ein Knopf (fertiges HTML; core_api 3). */
+    public static function leer(string $symbol, string $text, string $knopf = ''): string {
+        require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::leer($symbol, $text, $knopf);
+    }
+
+    /** Hilfe an Ort und Stelle: runder „?“-Knopf, der Text erscheint beim Klick direkt darunter (core_api 3). */
+    public static function hilfe(string $text): string {
+        require_once dirname(__DIR__) . '/Symbole.php';
+        return \Kienzle\Core\Symbole::hilfe($text);
+    }
+
     /** Angemeldeter Benutzer (von der Basis über nginx weitergereicht; nie aus Kopfzeilen des Browsers). */
     public function benutzer(): string { return (string)($this->server['KIENZLE_BENUTZER'] ?? ''); }
     public function name(): string { return rawurldecode((string)($this->server['KIENZLE_NAME'] ?? '')); }
@@ -45,7 +72,9 @@ final class KienzleModul {
         $hin = [];
         foreach (is_array($d['hinweise'] ?? null) ? $d['hinweise'] : [] as $p) if (is_string($p) && isset($apps[$p])) $hin[] = $p;
         $sitzung = is_array($d) && is_int($d['sitzung'] ?? null) ? max(0, min(31536000, $d['sitzung'])) : 0;
-        return ['apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
+        $basis = array_values(array_filter(is_array($d['basis'] ?? null) ? $d['basis'] : [], static fn($r) => is_string($r) && preg_match('/^[a-z]{1,20}$/D', $r)));
+        return ['basis' => $basis, 'apps' => $apps, 'ids' => $ids, 'todo' => $todo, 'hinweise' => $hin, 'sitzung' => $sitzung, 'karte' => is_array($d) && ($d['karte'] ?? false) === true, 'ton' => is_array($d) && ($d['ton'] ?? false) === true, 'zaehler' => $z, 'offen' => $offen, 'admin' => is_array($d) && ($d['admin'] ?? false) === true, 'name' => is_array($d) && is_string($d['name'] ?? null) ? mb_substr($d['name'], 0, 100) : '', 'farbe' => is_array($d) && is_int($d['farbe'] ?? null) && $d['farbe'] >= 1 && $d['farbe'] <= 20 ? $d['farbe'] : 0,
+            'login' => is_array($d) && is_string($d['login'] ?? null) ? $d['login'] : $this->benutzer()];
     }
 
     /**
@@ -58,8 +87,15 @@ final class KienzleModul {
         foreach (is_array($d) ? $d : [] as $p) {
             if (!is_array($p) || !is_string($p['l'] ?? null) || !preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/D', $p['l'])) continue;
             $txt = static fn($v): array => array_values(array_filter(is_array($v) ? $v : [], fn($x) => is_string($x) && $x !== '' && mb_strlen($x) <= 60));
-            $out[] = ['login' => $p['l'], 'name' => mb_substr(is_string($p['n'] ?? null) && $p['n'] !== '' ? $p['n'] : $p['l'], 0, 100),
-                'gruppen' => $txt($p['g'] ?? []), 'admin' => ($p['a'] ?? false) === true, 'rechte' => $txt($p['r'] ?? [])];
+            $z = ['login' => $p['l'], 'name' => mb_substr(is_string($p['n'] ?? null) && $p['n'] !== '' ? $p['n'] : $p['l'], 0, 100),
+                'gruppen' => $txt($p['g'] ?? []), 'admin' => ($p['a'] ?? false) === true, 'rechte' => $txt($p['r'] ?? []),
+                'farbe' => is_int($p['f'] ?? null) && $p['f'] >= 1 && $p['f'] <= 20 ? $p['f'] : 0];
+            // Nur mit `personen = "kontakt"`: bestätigte E-Mail-Adresse und Handynummer des Kontos ('' = nicht hinterlegt).
+            if (array_key_exists('e', $p) || array_key_exists('m', $p)) {
+                $z['email'] = is_string($p['e'] ?? null) && strlen($p['e']) <= 254 && filter_var($p['e'], FILTER_VALIDATE_EMAIL) ? $p['e'] : '';
+                $z['handy'] = is_string($p['m'] ?? null) && preg_match('/^\+?[0-9][0-9 \/()-]{4,28}$/D', $p['m']) ? $p['m'] : '';
+            }
+            $out[] = $z;
         }
         return $out;
     }
@@ -71,11 +107,12 @@ final class KienzleModul {
     public function rahmen(string $titel, string $inhalt, array $extra = []): string {
         $file = dirname(__DIR__) . '/View.php';
         if (!is_file($file)) return $inhalt;
+        require_once dirname(__DIR__) . '/Symbole.php';   // die Symbole des Rahmens (View::icon) stehen in der gemeinsamen Tabelle
         require_once $file;
         $m = $this->menue();
-        $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'admin' => $m['admin'],
-            'csrf' => '', 'sitzung' => $m['sitzung'], 'ton' => $m['ton'], 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
-            'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'],
+        $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'name' => $m['name'] !== '' ? $m['name'] : $this->name(), 'farbe' => $m['farbe'], 'admin' => $m['admin'],
+            'csrf' => '', 'sitzung' => $m['sitzung'], 'karte' => $m['karte'], 'ton' => $m['ton'], 'updates' => $m['zaehler']['updates'], 'module' => $m['zaehler']['module'], 'sicherung' => $m['zaehler']['sicherung'], 'einrichtung' => $m['zaehler']['einrichtung'],
+            'offenLogo' => $m['admin'] && $m['zaehler']['einrichtung'] > 0, 'offen' => $m['offen'], 'basis' => $m['basis'],
             'pfad' => (string)parse_url((string)($this->server['REQUEST_URI'] ?? '/'), PHP_URL_PATH)];
         foreach ($nav['appmeta'] as $href => $meta) $nav['appmeta'][$href] = ['todo' => count(array_keys($m['todo'], $href, true)), 'hinweise' => in_array($href, $m['hinweise'], true)] + $meta;
         return \Kienzle\Core\View::page($titel, $inhalt, $nav, $this->praxis()['name'], null, $extra);
@@ -99,6 +136,31 @@ final class KienzleModul {
         return is_array($d) && is_string($d['id'] ?? null) && is_string($d['name'] ?? null) ? ['id' => $d['id'], 'name' => $d['name'], 'online' => ($d['online'] ?? false) === true] : null;
     }
 
+    /**
+     * Mitarbeiterkarte, die gerade geprüft auf dem Kartenleser am PC dieses Browsers liegt: ['login', 'seit' (Unix-Zeit des Auflegens), 'platz'];
+     * null ohne Karte, ohne Kartenanmeldung oder bei einer älteren Basis. Die Basis hat die Karte geprüft; das Modul entscheidet, was es damit tut.
+     */
+    public function karte(): ?array {
+        $d = json_decode(rawurldecode((string)($this->server['KIENZLE_KARTE'] ?? '')), true);
+        return is_array($d) && is_string($d['login'] ?? null) && $d['login'] !== '' && is_int($d['seit'] ?? null) && is_string($d['platz'] ?? null)
+            ? ['login' => $d['login'], 'seit' => $d['seit'], 'platz' => $d['platz']] : null;
+    }
+
+    /**
+     * Am Sichtschutz eines PCs vorgemerkte Stempel („Ausstempeln“, „Pause beginnen“; nur für das Modul Personal): Liste aus
+     * ['id', 'login', 'art' (geht|pause), 'zeit' (Unix-Zeit des Klicks)], älteste zuerst. Die Basis liefert sie einige Tage lang
+     * bei jeder Anfrage mit; das Modul merkt sich die Kennungen, die es verarbeitet hat.
+     */
+    public function kartenStempel(): array {
+        $d = json_decode(rawurldecode((string)($this->server['KIENZLE_KARTE'] ?? '')), true);
+        $out = [];
+        foreach (is_array($d) && is_array($d['wuensche'] ?? null) ? $d['wuensche'] : [] as $w) {
+            if (is_array($w) && is_string($w['id'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $w['id']) && is_string($w['login'] ?? null) && $w['login'] !== ''
+                && in_array($w['art'] ?? '', ['geht', 'pause'], true) && is_int($w['zeit'] ?? null)) $out[] = ['id' => $w['id'], 'login' => $w['login'], 'art' => $w['art'], 'zeit' => $w['zeit']];
+        }
+        return $out;
+    }
+
     /** Kontodaten und Steuerangaben der Basis (Einrichtung → Praxisdaten): holder, iban, bic, bank_name, tax_id, small_business. */
     public function stammdaten(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_PRAXIS'] ?? '')), true);
@@ -112,7 +174,7 @@ final class KienzleModul {
     public function druckerRollen(): array {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
         $out = [];
-        foreach (['buero', 'bon'] as $k) $out[$k] = is_array($d) && is_string($d[$k] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D', $d[$k]) ? $d[$k] : '';
+        foreach (['buero', 'bon', 'etikett'] as $k) $out[$k] = is_array($d) && is_string($d[$k] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/D', $d[$k]) ? $d[$k] : '';
         return $out;
     }
 
@@ -120,6 +182,29 @@ final class KienzleModul {
     public function bonBreite(): int {
         $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
         return is_array($d) && ($d['bonbreite'] ?? null) === 80 ? 80 : 58;
+    }
+
+    /** Etikettengrößen, die die Basis kennt (Praxis → Drucker → „Wofür welcher Drucker?“), Breite × Höhe in mm. */
+    public const ETIKETTEN = ['50x25' => [50, 25], '38x25' => [38, 25], '57x32' => [57, 32], '62x29' => [62, 29], '76x51' => [76, 51], '100x50' => [100, 50], '102x76' => [102, 76], '102x152' => [102, 152]];
+
+    /** Eingestellte Etikettengröße und Auflösung des Etikettendruckers: ['breite' => mm, 'hoehe' => mm, 'dpi' => 203|300, 'name' => '50x25']. */
+    public function etikett(): array {
+        $d = json_decode(rawurldecode((string)($this->server['KIENZLE_DRUCKER'] ?? '')), true);
+        $e = is_array($d) && is_array($d['etikettformat'] ?? null) ? $d['etikettformat'] : [];
+        $name = is_string($e['groesse'] ?? null) && isset(self::ETIKETTEN[$e['groesse']]) ? $e['groesse'] : '50x25';
+        return ['breite' => self::ETIKETTEN[$name][0], 'hoehe' => self::ETIKETTEN[$name][1], 'dpi' => ($e['dpi'] ?? null) === 300 ? 300 : 203, 'name' => $name];
+    }
+
+    /**
+     * Etiketten auf den zugeordneten Etikettendrucker (Zebra, ZPL) drucken, passend zur eingestellten Größe. Je Etikett:
+     * ['titel' => fett, 'zeilen' => [klein, …], 'qr' => Adresse für den QR-Code (links) oder '']. Liefert die Auftragsnummer.
+     */
+    public function etikettenDrucken(array $etiketten, string $auftrag = 'Etiketten'): string {
+        $queue = $this->druckerRollen()['etikett'];
+        if ($queue === '') throw new RuntimeException('Kein Etikettendrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
+        if (!$etiketten) throw new InvalidArgumentException('Keine Etiketten ausgewählt.');
+        if (count($etiketten) > 500) throw new InvalidArgumentException('Höchstens 500 Etiketten auf einmal.');
+        return $this->drucken($queue, KienzleEtikett::zpl($etiketten, $this->etikett()), $auftrag, ['raw']);
     }
 
     public function csrf(): string { return (string)($this->server['KIENZLE_CSRF'] ?? ''); }
@@ -141,6 +226,23 @@ final class KienzleModul {
     public function verbindung(string $art): ?array {
         $data = json_decode((string)@file_get_contents($this->verbindungen . '/' . $this->id . '.json'), true);
         return is_array($data[$art] ?? null) ? $data[$art] : null;
+    }
+
+    /**
+     * Zugang zu T2med ohne Aufruf aus der Akte (OAuth Device Flow, vorbereitet; Basis ab 0.22.0-beta.204). Nur für Module, die in
+     * [[connections]] „t2med_geraet“ anmelden und die Praxis unter Einrichtung → T2med angemeldet hat. Liefert
+     * ['token' => Bearer-Token, 'bis' => Ablauf, 'base_url' => FHIR-Adresse, 'lanr' => LANR, 'bsnr' => BSNR] oder null (nicht angemeldet, abgelaufen).
+     * Den Kontext für einen Patienten legt KienzleFhir::kontextOhneAkte() an.
+     * Mit dem Token legt das Modul per KienzleT2med::kontextRessource() selbst einen Kontext an (POST /Encounter, ab T2med 26.10).
+     */
+    public function t2medZugang(int $puffer = 30): ?array {
+        $v = $this->verbindung('t2med_geraet');
+        $datei = is_string($v['datei'] ?? null) ? $v['datei'] : '';
+        if ($datei === '' || !str_ends_with($datei, '/' . $this->id . '.json')) return null;
+        $d = json_decode((string)@file_get_contents($datei), true);
+        if (!is_array($d) || !is_string($d['token'] ?? null) || $d['token'] === '' || (int)($d['bis'] ?? 0) <= time() + $puffer) return null;
+        $nr = static fn($x) => is_string($x) && preg_match('/^\d{9}$/D', $x) ? $x : '';
+        return ['token' => $d['token'], 'bis' => (int)$d['bis'], 'base_url' => (string)($d['base_url'] ?? ''), 'lanr' => $nr($v['lanr'] ?? ''), 'bsnr' => $nr($v['bsnr'] ?? '')];
     }
 
     /** Eigenes Geheimnis verschlüsseln (z. B. Letterxpress- oder SumUp-Schlüssel). Schlüssel nur für dieses Modul lesbar. */
@@ -169,8 +271,17 @@ final class KienzleModul {
         return ['sms' => (bool)($n['sms'] ?? false), 'mail' => (bool)($n['mail'] ?? false)];
     }
 
+    /** Handynummer in der Form +491701234567 ('' = der Form nach keine Handynummer: deutsche Nummern nur mit Mobilvorwahl 015x/016x/017x). */
+    public static function handy(string $roh): string {
+        $n = preg_replace('/[\s\/().-]/', '', trim($roh)) ?? '';
+        if (str_starts_with($n, '00')) $n = '+' . substr($n, 2);
+        elseif (str_starts_with($n, '0')) $n = '+49' . substr($n, 1);
+        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $n)) return '';
+        return str_starts_with($n, '+49') && !preg_match('/^\+491[567][0-9]{7,10}$/D', $n) ? '' : $n;
+    }
+
     public function smsSenden(string $an, string $text): string {
-        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $an)) throw new InvalidArgumentException('Handynummer bitte im Format +491701234567.');
+        if (self::handy($an) !== $an) throw new InvalidArgumentException('Handynummer bitte im Format +491701234567.');
         if (trim($text) === '' || mb_strlen($text) > 320) throw new InvalidArgumentException('SMS-Text fehlt oder ist länger als 320 Zeichen.');
         return $this->nachrichtAblegen(['art' => 'sms', 'an' => $an, 'text' => $text]);
     }
@@ -202,10 +313,33 @@ final class KienzleModul {
         $n = $this->verbindung('nachrichten');
         if (!$n || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['stand' => 'unbekannt', 'meldung' => ''];
         $dir = (string)$n['ausgang'];
-        if (is_file("$dir/$job.json")) return ['stand' => 'wartet', 'meldung' => 'Wird verschickt …'];
+        clearstatcache();
+        // Der Dienst arbeitet alle 20 Sekunden; liegt ein Auftrag länger, ist der Versand gescheitert und wird bis zu 30 Minuten wiederholt.
+        if (is_file("$dir/$job.json")) return ['stand' => 'wartet', 'meldung' => (int)@filemtime("$dir/$job.json") < time() - 120
+            ? 'Noch nicht verschickt – der Versand klappt gerade nicht und wird bis zu 30 Minuten wiederholt (Grund unter Einrichtung → Verbindungen).' : 'Wird verschickt …'];
         $e = json_decode((string)@file_get_contents("$dir/$job.ergebnis"), true);
         return is_array($e) && in_array($e['stand'] ?? '', ['gesendet', 'fehler'], true) ? ['stand' => $e['stand'], 'meldung' => (string)($e['meldung'] ?? '')]
             : ['stand' => 'unbekannt', 'meldung' => ''];
+    }
+
+    /**
+     * Letzte Benachrichtigung eines Zwecks merken (z. B. „E-Mail bei Faxeingang“), damit das Modul anzeigen kann, ob sie
+     * rausging: $datei liegt im Datenordner des Moduls; $job aus smsSenden/mailSenden oder $fehler, wenn schon das Ablegen
+     * scheiterte (z. B. E-Mail nicht eingerichtet). Keine Empfänger, keine Inhalte.
+     */
+    public function nachrichtMerken(string $datei, string $job = '', string $fehler = ''): void {
+        $d = ['job' => preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job) ? $job : '', 'fehler' => mb_substr($fehler, 0, 300), 'zeit' => time()];
+        $tmp = $datei . '.neu';
+        if (@file_put_contents($tmp, (string)json_encode($d, JSON_UNESCAPED_UNICODE)) !== false) { @chmod($tmp, 0600); @rename($tmp, $datei); }
+    }
+
+    /** Stand der gemerkten Benachrichtigung: ['stand' => gesendet|wartet|fehler|unbekannt, 'meldung', 'zeit'] oder null (noch keine). */
+    public function nachrichtGemerkt(string $datei): ?array {
+        $d = json_decode((string)@file_get_contents($datei), true);
+        if (!is_array($d)) return null;
+        $zeit = (int)($d['zeit'] ?? 0);
+        if ((string)($d['fehler'] ?? '') !== '') return ['stand' => 'fehler', 'meldung' => (string)$d['fehler'], 'zeit' => $zeit];
+        return $this->nachricht((string)($d['job'] ?? '')) + ['zeit' => $zeit];
     }
 
     /**
@@ -250,6 +384,82 @@ final class KienzleModul {
     public function lauschenEingang(): string {
         $a = $this->verbindung('ablage');
         return $a && isset($a['eingang']) ? (string)$a['eingang'] : '';
+    }
+
+    /** Kann die Basis Dateien vom Netzwerkspeicher zurückholen (Lesezugriff)? Ältere Basis oder keine Verbindung „ablage“: nein. */
+    public function holenMoeglich(): bool {
+        $a = $this->verbindung('ablage');
+        return $a && is_string($a['holen'] ?? null) && is_string($a['geholt'] ?? null) && is_dir($a['holen']) && is_dir($a['geholt']);
+    }
+
+    /**
+     * Eine Datei vom Netzwerkspeicher zurückholen lassen (Lesezugriff, die Datei bleibt dort). $ordner relativ zum Ziel, wie beim Ablegen
+     * (ohne {jahr}/{monat}). Liefert die Kennung der Anfrage; das Ergebnis liefert geholt() meist nach wenigen Sekunden.
+     */
+    public function holen(string $ziel, string $ordner, string $name): string {
+        $a = $this->verbindung('ablage');
+        if (!$this->holenMoeglich()) throw new RuntimeException('Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.');
+        if (!in_array($ziel, array_column($a['ziele'], 'id'), true)) throw new RuntimeException('Unbekanntes Ziel.');
+        if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_., -]{0,150}\.[A-Za-z0-9]{1,8}$/D', $name) || !preg_match('~^[A-Za-z0-9_./ -]{1,200}$~D', $ordner) || str_contains($ordner, '..')) throw new RuntimeException('Ordner oder Dateiname ungültig.');
+        $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
+        $dir = (string)$a['holen'];
+        $json = json_encode(['ziel' => $ziel, 'ordner' => trim($ordner, '/'), 'name' => $name], JSON_UNESCAPED_UNICODE);
+        if (file_put_contents("$dir/.$job.neu", $json) !== strlen($json)) throw new RuntimeException('Anfrage konnte nicht vorbereitet werden.');
+        chmod("$dir/.$job.neu", 0660);
+        rename("$dir/.$job.neu", "$dir/$job.json");
+        return $job;
+    }
+
+    /**
+     * Stand einer Anfrage von holen(): null = noch unterwegs; sonst ['ok' => true, 'pfad' => Datei zum Lesen] oder
+     * ['ok' => false, 'meldung' => …]. Danach geholtLoeschen() aufrufen.
+     */
+    public function geholt(string $job): ?array {
+        $a = $this->verbindung('ablage');
+        if (!$a || !is_string($a['geholt'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['ok' => false, 'meldung' => 'Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.'];
+        $d = json_decode((string)@file_get_contents($a['geholt'] . "/$job.json"), true);
+        if (!is_array($d)) return null;
+        $pfad = $a['geholt'] . "/$job.daten";
+        if (!empty($d['ok']) && is_file($pfad) && !is_link($pfad)) return ['ok' => true, 'pfad' => $pfad];
+        return ['ok' => false, 'meldung' => mb_substr((string)($d['meldung'] ?? 'Die Datei konnte nicht geholt werden.'), 0, 200)];
+    }
+
+    /**
+     * Dateinamen eines Ordners auf dem Netzwerkspeicher anfragen (nur Namen, nichts wird geholt oder gelöscht). $ordner relativ zum Ziel,
+     * ohne {jahr}/{monat}. Liefert die Kennung; das Ergebnis liefert aufgelistet(), danach geholtLoeschen(). Ältere Basis: Ergebnis ok = false.
+     */
+    public function auflisten(string $ziel, string $ordner): string {
+        $a = $this->verbindung('ablage');
+        if (!$this->holenMoeglich()) throw new RuntimeException('Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.');
+        if (!in_array($ziel, array_column($a['ziele'], 'id'), true)) throw new RuntimeException('Unbekanntes Ziel.');
+        if (!preg_match('~^[A-Za-z0-9_./ -]{1,200}$~D', $ordner) || str_contains($ordner, '..')) throw new RuntimeException('Ordner ungültig.');
+        $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
+        $dir = (string)$a['holen'];
+        $json = json_encode(['art' => 'liste', 'ziel' => $ziel, 'ordner' => trim($ordner, '/')], JSON_UNESCAPED_UNICODE);
+        if (file_put_contents("$dir/.$job.neu", $json) !== strlen($json)) throw new RuntimeException('Anfrage konnte nicht vorbereitet werden.');
+        chmod("$dir/.$job.neu", 0660);
+        rename("$dir/.$job.neu", "$dir/$job.json");
+        return $job;
+    }
+
+    /**
+     * Ergebnis von auflisten(): null = noch nicht bearbeitet; sonst ['ok' => true, 'namen' => [...], 'vollstaendig' => bool]
+     * oder ['ok' => false, 'meldung' => …] (Verbindung gescheitert, Ordner fehlt). Eine leere Liste gibt es nur bei einem wirklich leeren Ordner.
+     */
+    public function aufgelistet(string $job): ?array {
+        $a = $this->verbindung('ablage');
+        if (!$a || !is_string($a['geholt'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['ok' => false, 'meldung' => 'Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.'];
+        $d = json_decode((string)@file_get_contents($a['geholt'] . "/$job.json"), true);
+        if (!is_array($d)) return null;
+        if (empty($d['ok']) || !is_array($d['namen'] ?? null)) return ['ok' => false, 'meldung' => mb_substr((string)($d['meldung'] ?? 'Der Ordner konnte nicht gelesen werden.'), 0, 200)];
+        return ['ok' => true, 'namen' => array_values(array_filter($d['namen'], 'is_string')), 'vollstaendig' => (bool)($d['vollstaendig'] ?? true)];
+    }
+
+    /** Zurückgeholte Datei und Ergebnis entfernen (auch eine noch nicht bearbeitete Anfrage). */
+    public function geholtLoeschen(string $job): void {
+        $a = $this->verbindung('ablage');
+        if (!$a || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return;
+        foreach ([($a['geholt'] ?? '') . "/$job.daten", ($a['geholt'] ?? '') . "/$job.json", ($a['holen'] ?? '') . "/$job.json"] as $f) if (str_starts_with($f, '/')) @unlink($f);
     }
 
     private function key(string $zweck): string {
@@ -297,5 +507,493 @@ final class KienzleModul {
         $out = (string)stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]);
         fclose($pipes[1]); fclose($pipes[2]);
         return ['code' => proc_close($p), 'output' => $out, 'stderr' => $err];
+    }
+}
+
+
+/**
+ * Etiketten in ZPL (Zebra) in der eingestellten Größe: QR-Code links (sofern angegeben und Platz ist), rechts Titel fett und kleine Zeilen.
+ * Schriftgrößen richten sich nach der Etikettenhöhe; Text wird umbrochen (^FB) und abgeschnitten, nie über den Rand gedruckt.
+ */
+/**
+ * Bausteine für den Einstieg per Device Flow (Integrationsleitfaden T2med, Abschnitt 5.1a): Suchen nach Patient, Arztrolle und
+ * Behandlungsort und die Encounter-Ressource für createKontext. Nur dokumentierte Suchen (fhir.t2med.de/funktionsumfang).
+ * Pfade sind relativ zur FHIR-Adresse; das Modul schickt sie mit X-API-Key und Authorization: Bearer <token>.
+ */
+final class KienzleT2med {
+    public const KONTEXT = 'https://fhir.t2med.de/identifier/kontext';
+    public const ENCOUNTER = 'https://fhir.t2med.de/StructureDefinition/FhirApiEncounter|1.0.0';
+    public const ENCOUNTER_PROFIL = self::ENCOUNTER;
+    private const ID = '/^[A-Za-z0-9._-]{1,128}$/D';
+
+    /** Patient nach Name und Geburtsdatum (JJJJ-MM-TT), z. B. /Patient?family=Mustermann&given=Max&birthdate=1970-04-01. */
+    public static function patientSuche(string $nachname, string $vorname, string $geburtsdatum): string {
+        $nachname = trim($nachname);
+        $vorname = trim($vorname);
+        if ($nachname === '' || mb_strlen($nachname) > 100 || mb_strlen($vorname) > 100 || preg_match('/[\x00-\x1f\x7f]/', $nachname . $vorname))
+            throw new InvalidArgumentException('Name für die Suche ungültig.');
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $geburtsdatum);
+        if (!$d || $d->format('Y-m-d') !== $geburtsdatum) throw new InvalidArgumentException('Geburtsdatum für die Suche ungültig.');
+        return '/Patient?' . http_build_query(array_filter(['family' => $nachname, 'given' => $vorname, 'birthdate' => $geburtsdatum], fn($x) => $x !== ''), '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /** Arztrolle nach Name und/oder LANR. */
+    public static function arztSuche(string $name = '', string $lanr = ''): string {
+        if ($lanr !== '' && !preg_match('/^\d{9}$/D', $lanr)) throw new InvalidArgumentException('LANR: neun Ziffern.');
+        if (trim($name) === '' && $lanr === '') throw new InvalidArgumentException('Name oder LANR angeben.');
+        return '/Practitioner?' . http_build_query(array_filter(['name' => trim($name), 'identifier' => $lanr], fn($x) => $x !== ''), '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /** Behandlungsorte zu einer Arztrolle. */
+    public static function ortSuche(string $arztrolleId): string {
+        if (!preg_match(self::ID, $arztrolleId)) throw new InvalidArgumentException('Arztrolle ungültig.');
+        return '/Organization?practitioner=' . rawurlencode($arztrolleId);
+    }
+
+    /** Encounter für POST /Encounter (createKontext). Behandlungsfall freiwillig: ohne ihn wählt T2med den jüngsten passenden. */
+    public static function kontextRessource(string $patientId, string $arztrolleId, string $ortId, string $fallId = ''): array {
+        foreach ([$patientId, $arztrolleId, $ortId] as $id) if (!preg_match(self::ID, $id)) throw new InvalidArgumentException('Kennung für den Kontext ungültig.');
+        if ($fallId !== '' && !preg_match(self::ID, $fallId)) throw new InvalidArgumentException('Behandlungsfall ungültig.');
+        $r = ['resourceType' => 'Encounter', 'meta' => ['profile' => [self::ENCOUNTER]], 'subject' => ['reference' => 'Patient/' . $patientId],
+            'participant' => [['individual' => ['reference' => 'Practitioner/' . $arztrolleId]]], 'serviceProvider' => ['reference' => 'Organization/' . $ortId]];
+        if ($fallId !== '') $r['episodeOfCare'] = [['reference' => 'EpisodeOfCare/' . $fallId]];
+        return $r;
+    }
+
+    /** Kontext-ID aus dem Location-Kopf der Antwort auf POST /Encounter (…/Encounter/<ID>/_history/0), sonst null. */
+    public static function kontextAusLocation(string $location): ?string {
+        return preg_match('~(?:^|/)Encounter/([A-Za-z0-9._-]{1,128})(?:/_history/[^/]*)?/?$~', trim($location), $m) ? $m[1] : null;
+    }
+}
+
+/**
+ * Gemeinsamer FHIR-Zugriff auf T2med für Module (Basis ab 0.22.0-beta.211, core_api 4). Module erben davon (z. B.
+ * class Fhir extends \KienzleFhir) und ergänzen nur ihre eigenen Ressourcen. Verbindungsdaten liefert die Basis (Verbindung
+ * „t2med“: base_url, launch_urls, api_key, pin). Nur HTTPS, keine Weiterleitungen, Antwort höchstens static::GRENZE Bytes,
+ * Zertifikat der Basis oder Bindung an dessen Schlüssel. Fehlermeldungen enthalten keine Zugangsdaten und keine Patientendaten.
+ * Nur dokumentierte Funktionen (fhir.t2med.de/funktionsumfang): Patient über den Kontext lesen, Patient ändern (PUT mit If-Match),
+ * DocumentReference anlegen, Transaktionen mit Observation/Condition/Procedure.
+ */
+class KienzleFhir {
+    public const KONTEXT = 'https://fhir.t2med.de/identifier/kontext';
+    public const NUMMER = 'https://fhir.t2med.de/identifier/patientennummer';
+    public const PATIENT = 'https://fhir.t2med.de/StructureDefinition/FhirApiPatient|1.0.0';
+    public const ANHANG = 'https://fhir.t2med.de/StructureDefinition/FhirApiDocumentReferenceAnhang|1.0.0';
+    /** Ohne API-Schlüssel der Praxis gibt es keinen Ersatz (der Schlüssel steht nie im Quelltext). */
+    public const OHNE_SCHLUESSEL = 'Kein T2med-API-Schlüssel eingetragen. Bitte unter Einrichtung → T2med den API-Schlüssel der Praxis eintragen.';
+    public const NICHT_EINGERICHTET = 'T2med ist in der Basis nicht eingerichtet (Einrichtung → T2med).';
+
+    /** Kennung im Kopf User-Agent (je Modul überschreiben). */
+    protected const AGENT = 'praxisherz';
+    /** Höchste Antwortgröße in Bytes. */
+    protected const GRENZE = 1024 * 1024;
+    /** Wartezeit in Sekunden für Lesen bzw. Schreiben. */
+    protected const ZEIT_LESEN = 20;
+    protected const ZEIT_SCHREIBEN = 60;
+    /** „Prefer: return=OperationOutcome“ auch beim Lesen schicken (sonst nur beim Schreiben). */
+    protected const PREFER_LESEN = true;
+
+    /** @param array<string,mixed> $v Verbindung „t2med“ der Basis, $caDatei Zertifikat des T2med-Servers (aus der Verbindung) */
+    public function __construct(protected array $v, protected string $caDatei = '') {}
+
+    /** Fehlt der API-Schlüssel der Praxis in der Basis? */
+    public function ohneSchluessel(): bool { return trim((string)($this->v['api_key'] ?? '')) === ''; }
+
+    /** FHIR-Adresse der Basis ohne „/“ am Ende; wirft, wenn T2med nicht eingerichtet ist. */
+    public function basisUrl(): string {
+        $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
+        if ($basis === '') throw new RuntimeException(self::NICHT_EINGERICHTET);
+        return $basis;
+    }
+
+    /** Die von T2med beim Aufruf übergebene Adresse ist nur erlaubt, wenn sie in der Basis hinterlegt ist (kein Token an fremde Server). */
+    public function erlaubt(string $url): bool {
+        $basis = rtrim((string)($this->v['base_url'] ?? ''), '/');
+        $liste = array_map(static fn($u) => rtrim((string)$u, '/'), (array)($this->v['launch_urls'] ?? []));
+        if ($basis !== '') $liste[] = $basis;
+        return $url !== '' && preg_match('#^https://#i', $url) === 1 && in_array(rtrim($url, '/'), $liste, true);
+    }
+
+    /** Kontext-Kennung aus T2med prüfen (höchstens 128 Zeichen, keine Sonderzeichen). */
+    public static function kontextPruefen(string $kontext): void {
+        if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new InvalidArgumentException('Ungültiger T2med-Kontext.');
+    }
+
+    /**
+     * Patient zum Kontext lesen (GET /Patient?identifier=<kontext>).
+     * @return array{id:string,nummer:string,name:string,vorname:string,nachname:string,geschlecht:string,geburtsdatum:string,telefon:string,email:string,adresse:string}
+     */
+    public function patient(string $kontext, string $token): array {
+        $antwort = $this->anfrage($this->basisUrl() . '/Patient?' . http_build_query(['identifier' => self::KONTEXT . '|' . $kontext]), $token);
+        if ($antwort['status'] !== 200) throw new RuntimeException('Patient konnte nicht aus T2med geladen werden (HTTP ' . $antwort['status'] . '). ' . match (true) {
+            $antwort['status'] === 401, $antwort['status'] === 403 => 'T2med lehnt den Zugriff ab: den API-Schlüssel (Einrichtung → T2med) und den Drittanbieter-Zugriff in T2med prüfen; außerdem muss der Aufruf frisch aus der Patientenakte kommen.',
+            $antwort['status'] === 404 => 'Die Adresse oder der Kontext ist T2med unbekannt. Bitte frisch aus der Patientenakte öffnen und die FHIR-Adresse prüfen.',
+            default => 'Bitte frisch aus der Patientenakte öffnen.',
+        });
+        $body = $antwort['body']; $liste = [];
+        if (($body['resourceType'] ?? '') === 'Patient') $liste[] = $body;
+        elseif (($body['resourceType'] ?? '') === 'Bundle') foreach ($body['entry'] ?? [] as $e) if (($e['resource']['resourceType'] ?? '') === 'Patient') $liste[] = $e['resource'];
+        if (count($liste) !== 1 || empty($liste[0]['id'])) throw new RuntimeException('Der Patientenkontext ist nicht eindeutig.');
+        return self::patientLesen($liste[0]);
+    }
+
+    /** Angaben aus einer Patient-Ressource (nur die Felder, die Module brauchen; Steuerzeichen entfernt, Längen begrenzt). */
+    public static function patientLesen(array $p): array {
+        $n = $p['name'][0] ?? [];
+        $vorname = trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', implode(' ', array_filter((array)($n['given'] ?? []), 'is_string'))) ?? '');
+        $nachname = trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_string($n['family'] ?? null) ? $n['family'] : '') ?? '');
+        $name = trim(implode(' ', array_filter((array)($n['given'] ?? []), 'is_string')) . ' ' . (is_string($n['family'] ?? null) ? $n['family'] : ''));
+        $name = trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $name) ?? '');
+        $geb = is_string($p['birthDate'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $p['birthDate']) ? $p['birthDate'] : '';
+        $tel = ''; $mail = '';
+        $kontakte = array_filter(is_array($p['telecom'] ?? null) ? $p['telecom'] : [], static fn($c) => is_array($c) && ($c['use'] ?? '') !== 'old' && is_string($c['value'] ?? null));
+        usort($kontakte, static fn($a, $b) => ($a['rank'] ?? PHP_INT_MAX) <=> ($b['rank'] ?? PHP_INT_MAX));
+        foreach ($kontakte as $c) {
+            $w = trim($c['value']);
+            if ($mail === '' && ($c['system'] ?? '') === 'email' && strlen($w) <= 254 && filter_var($w, FILTER_VALIDATE_EMAIL)) $mail = $w;
+            if ($tel === '' && in_array($c['system'] ?? '', ['phone', 'sms'], true) && preg_match('/^[0-9 +()\/.-]{3,40}$/D', $w)) $tel = $w;
+        }
+        $adresse = '';
+        foreach (is_array($p['address'] ?? null) ? $p['address'] : [] as $a) {
+            if (!is_array($a) || ($a['use'] ?? '') === 'old') continue;
+            $ende = $a['period']['end'] ?? '';
+            if (is_string($ende) && $ende !== '' && substr($ende, 0, 10) < date('Y-m-d')) continue;
+            $teile = array_filter(is_array($a['line'] ?? null) ? $a['line'] : [], 'is_string');
+            $teile[] = trim((string)($a['postalCode'] ?? '') . ' ' . (string)($a['city'] ?? ''));
+            $adresse = mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', implode(', ', array_filter(array_slice($teile, 0, 5)))) ?? ''), 0, 200);
+            if ($adresse !== '') break;
+        }
+        $nummern = [];
+        foreach (is_array($p['identifier'] ?? null) ? $p['identifier'] : [] as $i) {
+            if (is_array($i) && ($i['system'] ?? '') === self::NUMMER && is_string($i['value'] ?? null) && preg_match('/^[1-9][0-9]{0,11}$/D', $i['value'])) $nummern[$i['value']] = true;
+        }
+        $geschlecht = in_array($p['gender'] ?? '', ['male', 'female', 'other', 'unknown'], true) ? $p['gender'] : 'unknown';
+        $id = (string)($p['id'] ?? '');
+        return ['id' => $id, 'nummer' => count($nummern) === 1 ? (string)array_key_first($nummern) : '', 'name' => mb_substr($name !== '' ? $name : 'Patient ' . $id, 0, 80),
+            'vorname' => mb_substr($vorname, 0, 80), 'nachname' => mb_substr($nachname, 0, 80), 'geschlecht' => $geschlecht,
+            'geburtsdatum' => $geb, 'telefon' => $tel, 'email' => $mail, 'adresse' => $adresse];
+    }
+
+    /**
+     * Telefon und/oder E-Mail eines Patienten in T2med ändern. Der Patient wird frisch gelesen, nur diese beiden Angaben werden
+     * ersetzt (leer = unverändert lassen, nie löschen), alles andere geht unverändert zurück; PUT mit If-Match auf die gelesene Version.
+     * $zusatz: Angaben ('telefon', 'email'), die zusätzlich eingetragen werden – die vorhandene bleibt stehen (nichts doppelt).
+     * @return array{telefon:bool,email:bool} was tatsächlich geändert wurde
+     */
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array {
+        if (!preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $patientId)) throw new InvalidArgumentException('Ungültige Patienten-ID.');
+        $basis = $this->basisUrl();
+        $url = $basis . '/Patient/' . rawurlencode($patientId);
+        $alt = $this->anfrage($url, $token);
+        if ($alt['status'] !== 200 || !is_array($alt['body']) || ($alt['body']['resourceType'] ?? '') !== 'Patient' || ($alt['body']['id'] ?? '') !== $patientId) {
+            throw new RuntimeException('Der Patient konnte vor dem Ändern nicht aus T2med gelesen werden (HTTP ' . $alt['status'] . '). Bitte frisch aus der Patientenakte öffnen.');
+        }
+        $p = $alt['body'];
+        $version = (string)($p['meta']['versionId'] ?? '');
+        $teil = $version !== '' ? preg_replace('~^.*/_history/~', '', $version) : '';
+        $telecom = is_array($p['telecom'] ?? null) ? array_values($p['telecom']) : [];
+        $geaendert = ['telefon' => false, 'email' => false];
+        foreach (['telefon' => ['phone', $telefon], 'email' => ['email', $email]] as $art => [$system, $wert]) {
+            if ($wert === '') continue;
+            $stelle = null;
+            foreach ($telecom as $i => $c) if (is_array($c) && ($c['system'] ?? '') === $system && ($c['use'] ?? '') !== 'old') { $stelle = $i; break; }
+            if ($stelle !== null && in_array($art, $zusatz, true)) {   // zusätzlich: anhängen, wenn es die Angabe noch nicht gibt
+                $da = false;
+                foreach ($telecom as $c) if (is_array($c) && ($c['system'] ?? '') === $system && ($c['use'] ?? '') !== 'old' && trim((string)($c['value'] ?? '')) === $wert) $da = true;
+                if (!$da) { $telecom[] = ['system' => $system, 'value' => $wert, 'use' => 'home']; $geaendert[$art] = true; }
+                continue;
+            }
+            if ($stelle === null) { $telecom[] = ['system' => $system, 'value' => $wert, 'use' => 'home']; $geaendert[$art] = true; }
+            elseif (($telecom[$stelle]['value'] ?? '') !== $wert) { $telecom[$stelle]['value'] = $wert; $geaendert[$art] = true; }
+        }
+        if (!$geaendert['telefon'] && !$geaendert['email']) return $geaendert;
+        $p['telecom'] = $telecom;
+        $p['meta']['profile'] = [self::PATIENT];
+        $kopf = ['Content-Type: application/fhir+json'];
+        if ($teil !== '' && preg_match('/^\d{1,12}$/D', $teil)) $kopf[] = 'If-Match: W/"' . $teil . '"';
+        $neu = $this->anfrage($url, $token, 'PUT', $p, $kopf);
+        if ($neu['status'] === 409) throw new RuntimeException('Der Patient wurde in T2med inzwischen geändert. Bitte frisch aus der Patientenakte öffnen und erneut übernehmen.');
+        if ($neu['status'] < 200 || $neu['status'] > 299) throw new RuntimeException('T2med hat die Änderung abgelehnt (HTTP ' . $neu['status'] . ').');
+        return $geaendert;
+    }
+
+    /** DocumentReference (Profil „Anhang“, Integrationsleitfaden 1.10) mit beliebigem Inhalt; Module setzen nur Beschreibung und Dateinamen. */
+    public static function anhangRessource(string $kontext, string $inhalt, string $beschreibung, string $dateiname, int $zeit, string $typ = 'application/pdf'): array {
+        $iso = date('c', $zeit);
+        return ['resourceType' => 'DocumentReference', 'meta' => ['profile' => [self::ANHANG]],
+            'identifier' => [['system' => self::KONTEXT, 'value' => $kontext]], 'status' => 'current', 'date' => $iso,
+            'description' => mb_substr($beschreibung, 0, 200),
+            'content' => [['attachment' => ['contentType' => $typ, 'title' => $dateiname, 'creation' => $iso, 'data' => base64_encode($inhalt)]]]];
+    }
+
+    /**
+     * Kontext ohne Aufruf aus der Akte (Device Flow, Basis ab 0.22.0-beta.213): Patient nach Name und Geburtsdatum suchen
+     * (GET /Patient?family&given&birthdate), nur bei genau einem Treffer mit derselben Patientennummer; Arztrolle über die LANR
+     * (GET /Practitioner?identifier), Betriebsstätte über GET /Organization?practitioner (bei mehreren nach der BSNR); dann
+     * POST /Encounter (createKontext, ab T2med 26.10) und zur Sicherheit GET /Patient?identifier=<kontext> (muss derselbe Patient sein).
+     * $zugang = KienzleModul::t2medZugang(), $patient mit nachname, vorname, geburtsdatum (JJJJ-MM-TT), nummer. Kennt das Modul die
+     * T2med-ID des Patienten ('pid', aus einem früheren Aufruf aus der Akte), wird er stattdessen direkt gelesen (GET /Patient/{id}) und
+     * muss im Geburtsdatum (und, falls angegeben, in der Patientennummer) übereinstimmen. Kennt das Modul weder Nummer noch ID (z. B.
+     * gedruckte Rechnung mit Name und Geburtsdatum), muss es 'pruefen' => callable(array $p): bool mitgeben (genauer Namensvergleich);
+     * dann gilt nur genau ein Treffer mit demselben Geburtsdatum, für den die Prüfung zutrifft (Basis ab 0.22.0-beta.218). Liefert die Kontext-ID
+     * und den Patienten (patientLesen); wirft mit verständlicher Meldung. Jeder Schritt einzeln, keine Massenabfrage.
+     * @return array{kontext:string,patient:array}
+     */
+    public function kontextOhneAkte(array $zugang, array $patient): array {
+        $token = (string)($zugang['token'] ?? '');
+        if ($token === '') throw new RuntimeException('Keine Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).');
+        $lanr = (string)($zugang['lanr'] ?? '');
+        if (!preg_match('/^\d{9}$/D', $lanr)) throw new RuntimeException('Für Einträge ohne Aufruf aus der Akte fehlt die LANR (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).');
+        $nummer = ltrim(trim((string)($patient['nummer'] ?? '')), '0');
+        $pid = (string)($patient['pid'] ?? '');
+        if ($pid !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $pid)) $pid = '';
+        $pruefen = $patient['pruefen'] ?? null;
+        if (!is_callable($pruefen)) $pruefen = null;
+        if ($nummer !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) $nummer = '';
+        if ($pid === '' && $nummer === '' && $pruefen === null)
+            throw new RuntimeException('Ohne Patientennummer legt Praxisherz nichts ohne Aufruf aus der Akte ab. Bitte den Patienten aus T2med öffnen.');
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($patient['geburtsdatum'] ?? ''))) throw new RuntimeException('Ohne Geburtsdatum legt Praxisherz nichts ohne Aufruf aus der Akte ab.');
+        $basis = $this->basisUrl();
+        $liste = function (array $a, string $typ): array {
+            if ($a['status'] !== 200) throw new RuntimeException('T2med hat die Suche abgelehnt (HTTP ' . $a['status'] . ').' . ($a['status'] === 401 || $a['status'] === 403 ? ' Anmeldung ohne Aufruf aus der Akte und API-Schlüssel prüfen.' : ''));
+            $b = $a['body']; $r = [];
+            if (($b['resourceType'] ?? '') === $typ) $r[] = $b;
+            elseif (($b['resourceType'] ?? '') === 'Bundle') foreach ($b['entry'] ?? [] as $e) if (($e['resource']['resourceType'] ?? '') === $typ) $r[] = $e['resource'];
+            return $r;
+        };
+        $treffer = [];
+        if ($pid !== '') {
+            $a = $this->anfrage($basis . '/Patient/' . rawurlencode($pid), $token);
+            if ($a['status'] === 404) throw new RuntimeException('Den Patienten gibt es in T2med nicht (mehr). Bitte aus T2med öffnen.');
+            foreach ($liste($a, 'Patient') as $r) {
+                $p = self::patientLesen($r);
+                if ($p['id'] === $pid && $p['geburtsdatum'] !== '' && $p['geburtsdatum'] === ($patient['geburtsdatum'] ?? '') && ($nummer === '' || $p['nummer'] === $nummer)
+                    && ($pruefen === null || $pruefen($p) === true)) $treffer[$pid] = $p;
+            }
+            if (!$treffer) throw new RuntimeException('Geburtsdatum oder Patientennummer passen nicht zum Patienten in T2med. Nichts abgelegt; bitte aus T2med öffnen.');
+        } else foreach ($liste($this->anfrage($basis . KienzleT2med::patientSuche((string)($patient['nachname'] ?? ''), (string)($patient['vorname'] ?? ''), (string)($patient['geburtsdatum'] ?? '')), $token), 'Patient') as $r) {
+            $p = self::patientLesen($r);
+            if (($nummer === '' || $p['nummer'] === $nummer) && $p['geburtsdatum'] === $patient['geburtsdatum'] && preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $p['id'])
+                && ($pruefen === null || $pruefen($p) === true)) $treffer[$p['id']] = $p;
+        }
+        if (count($treffer) !== 1) throw new RuntimeException(count($treffer) === 0
+            ? 'In T2med gibt es keinen Patienten mit diesem Namen, Geburtsdatum' . ($nummer !== '' ? ' und dieser Patientennummer' : '') . '. Bitte den Patienten aus T2med öffnen.'
+            : 'Der Patient ist in T2med nicht eindeutig. Bitte aus T2med öffnen.');
+        $p = reset($treffer);
+        $aerzte = $liste($this->anfrage($basis . KienzleT2med::arztSuche('', $lanr), $token, 'GET', null, [], ''), 'Practitioner');
+        if (count($aerzte) !== 1 || !is_string($aerzte[0]['id'] ?? null)) throw new RuntimeException('Zur LANR gibt es in T2med ' . (count($aerzte) ? 'mehrere Arztrollen' : 'keine Arztrolle') . '.');
+        $arzt = $aerzte[0]['id'];
+        $orte = $liste($this->anfrage($basis . KienzleT2med::ortSuche($arzt), $token, 'GET', null, [], ''), 'Organization');
+        $bsnr = (string)($zugang['bsnr'] ?? '');
+        if ($bsnr !== '') $orte = array_values(array_filter($orte, static function ($o) use ($bsnr) {
+            foreach ((array)($o['identifier'] ?? []) as $i) if (is_array($i) && ($i['value'] ?? '') === $bsnr) return true;
+            return false;
+        }));
+        if (count($orte) !== 1 || !is_string($orte[0]['id'] ?? null))
+            throw new RuntimeException(count($orte) ? 'Der Arzt arbeitet in mehreren Betriebsstätten: bitte die BSNR eintragen (Einrichtung → T2med).' : 'Zur LANR' . ($bsnr !== '' ? ' und BSNR' : '') . ' gibt es in T2med keine Betriebsstätte.');
+        $a = $this->anfrage($basis . '/Encounter', $token, 'POST', KienzleT2med::kontextRessource($p['id'], $arzt, $orte[0]['id']), [], KienzleT2med::ENCOUNTER_PROFIL);
+        $kontext = KienzleT2med::kontextAusLocation((string)($a['location'] ?? '')) ?? (($a['body']['resourceType'] ?? '') === 'Encounter' && is_string($a['body']['id'] ?? null) ? $a['body']['id'] : null);
+        if ($a['status'] < 200 || $a['status'] > 299 || $kontext === null) {
+            static::antwortPruefen($a['status'] >= 200 && $a['status'] < 300 ? 502 : $a['status'], $a['body']);
+            throw new RuntimeException('T2med hat keinen Kontext angelegt.');
+        }
+        self::kontextPruefen($kontext);
+        $kontrolle = $this->patient($kontext, $token);
+        if ($kontrolle['id'] !== $p['id']) throw new RuntimeException('Der neue Kontext gehört zu einem anderen Patienten. Nichts abgelegt.');
+        return ['kontext' => $kontext, 'patient' => $kontrolle];
+    }
+
+    /** Titel ohne Steuerzeichen bzw. als Dateiname (nur einfache Zeichen, höchstens 80). */
+    public static function titel(string $titel, string $ersatz): string {
+        return trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $titel) ?? '') ?: $ersatz;
+    }
+    public static function dateiname(string $titel, string $endung): string {
+        return mb_substr(trim(preg_replace('/[^A-Za-z0-9ÄÖÜäöüß _.-]+/u', '', $titel) ?? '') ?: 'dokument', 0, 80) . $endung;
+    }
+
+    /** DocumentReference für ein PDF (Module überschreiben die Beschreibung). */
+    public static function dokumentRessource(string $kontext, string $pdf, string $titel, int $zeit): array {
+        $titel = self::titel($titel, 'Dokument');
+        return self::anhangRessource($kontext, $pdf, $titel, self::dateiname($titel, '.pdf'), $zeit);
+    }
+
+    /** Legt ein PDF in der T2med-Akte des Kontexts ab (POST DocumentReference). Wirft mit verständlicher Meldung. */
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {
+        self::kontextPruefen($kontext);
+        if (!str_starts_with($pdf, '%PDF-') || strlen($pdf) > 10 * 1024 * 1024) throw new InvalidArgumentException('Das PDF ist ungültig oder zu groß.');
+        $a = $this->anfrage($this->basisUrl() . '/DocumentReference', $token, 'POST', static::dokumentRessource($kontext, $pdf, $titel, $zeit), [], '');
+        static::antwortPruefen($a['status'], $a['body']);
+    }
+
+    /** Schickt eine Transaktion (Bundle) an T2med; jeder Teil muss angenommen sein, sonst Ausnahme mit Grund. */
+    public function transaktionSenden(string $token, array $bundle): void {
+        $a = $this->anfrage($this->basisUrl(), $token, 'POST', $bundle, [], '');
+        $body = $a['body'];
+        $teile = is_array($body) && ($body['resourceType'] ?? '') === 'Bundle' && is_array($body['entry'] ?? null) && $body['entry'] ? $body['entry'] : null;
+        if ($a['status'] >= 200 && $a['status'] < 300 && $teile !== null) {
+            foreach ($teile as $teil) {
+                $antwort = is_array($teil['response'] ?? null) ? $teil['response'] : [];
+                static::antwortPruefen((int)($antwort['status'] ?? 0) ?: 500, $antwort['outcome'] ?? null);
+            }
+            return;
+        }
+        static::antwortPruefen($a['status'] >= 200 && $a['status'] < 300 ? 502 : $a['status'], $body);
+    }
+
+    /** Erste Fehlermeldung eines OperationOutcome (ohne Steuerzeichen, höchstens 160 Zeichen; '' = ohne Text) oder null = kein Fehler. */
+    public static function fehlerText(mixed $body): ?string {
+        if (!is_array($body) || ($body['resourceType'] ?? '') !== 'OperationOutcome') return null;
+        foreach ((array)($body['issue'] ?? []) as $i) {
+            if (!is_array($i) || !in_array($i['severity'] ?? '', ['fatal', 'error'], true)) continue;
+            $t = (string)($i['details']['text'] ?? $i['diagnostics'] ?? '');
+            return mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $t) ?? ''), 0, 160);
+        }
+        return null;
+    }
+
+    /** 2xx ohne Fehler im OperationOutcome = angenommen; sonst Ausnahme mit Grund (ohne Patientendaten, höchstens 160 Zeichen von T2med). */
+    public static function antwortPruefen(int $status, mixed $body): void {
+        $detail = self::fehlerText($body);
+        if ($status >= 200 && $status < 300 && $detail === null) return;
+        $grund = match (true) {
+            $status === 401, $status === 403 => 'T2med lehnt den Zugriff ab (Aufruf älter als 4 Stunden oder API-Schlüssel falsch). Bitte frisch aus der Patientenakte öffnen und erneut ablegen.',
+            $status === 413 => 'Das PDF ist für T2med zu groß.',
+            default => 'T2med hat den Eintrag nicht angenommen (HTTP ' . $status . ').',
+        };
+        throw new RuntimeException($grund . ($detail !== null && $detail !== '' ? ' Auskunft von T2med: ' . $detail : ''));
+    }
+
+    /**
+     * Eine Anfrage an T2med. Bei Körper wird er als JSON geschickt (Content-Type application/fhir+json, sofern nicht in $mehr).
+     * $profil = Kopf X-FHIR-Profile ('' = ohne). Tests überschreiben diese Methode.
+     * @return array{status:int,body:mixed,location?:string}
+     */
+    protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $body = null, array $mehr = [], string $profil = self::PATIENT): array {
+        $key = (string)($this->v['api_key'] ?? '');
+        if ($key === '') throw new RuntimeException(self::OHNE_SCHLUESSEL);
+        $senden = $body !== null && $methode !== 'GET';
+        $hatTyp = false;
+        foreach ($mehr as $z) if (stripos((string)$z, 'content-type:') === 0) $hatTyp = true;
+        $kopf = array_merge(['Accept: application/fhir+json', 'Authorization: Bearer ' . $token, 'X-API-Key: ' . $key],
+            $profil !== '' ? ['X-FHIR-Profile: ' . $profil] : [], ['X-TreatWarningAsError: true'],
+            ($senden || static::PREFER_LESEN) ? ['Prefer: return=OperationOutcome'] : [], ['User-Agent: ' . static::AGENT],
+            $senden && !$hatTyp ? ['Content-Type: application/fhir+json'] : [], $mehr);
+        $roh = ''; $zuGross = false; $grenze = static::GRENZE; $location = '';
+        $curl = curl_init($url);
+        $opt = [CURLOPT_HTTPHEADER => $kopf, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $senden ? static::ZEIT_SCHREIBEN : static::ZEIT_LESEN,
+            CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $z) use (&$location): int {
+                if (stripos($z, 'location:') === 0) $location = trim(substr($z, 9));
+                return strlen($z);
+            },
+            CURLOPT_WRITEFUNCTION => static function ($ch, string $c) use (&$roh, &$zuGross, $grenze): int {
+                if (strlen($roh) + strlen($c) > $grenze) { $zuGross = true; return 0; }
+                $roh .= $c; return strlen($c);
+            }];
+        if ($senden) $opt += [CURLOPT_CUSTOMREQUEST => $methode, CURLOPT_POSTFIELDS => (string)json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
+        if ($this->caDatei !== '') $opt[CURLOPT_CAINFO] = $this->caDatei;
+        if (!empty($this->v['pin']) && $this->caDatei !== '') {
+            $opt[CURLOPT_PINNEDPUBLICKEY] = self::pin($this->caDatei);
+            $opt[CURLOPT_SSL_VERIFYHOST] = 0;
+        }
+        curl_setopt_array($curl, $opt);
+        curl_exec($curl);
+        $fehler = curl_errno($curl); $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        $curl = null;
+        if ($fehler || $zuGross) throw new RuntimeException('T2med ist nicht erreichbar oder das Zertifikat passt nicht (cURL ' . $fehler . '). Verbindung unter Einrichtung → T2med prüfen.');
+        $json = json_decode($roh, true);
+        return ['status' => $status, 'body' => is_array($json) ? $json : null, 'location' => mb_substr($location, 0, 500)];
+    }
+
+    /** Bindung an den öffentlichen Schlüssel des Zertifikats (sha256//…). */
+    protected static function pin(string $datei): string {
+        $pem = (string)@file_get_contents($datei, false, null, 0, 65537);
+        $cert = @openssl_x509_read($pem);
+        $key = $cert === false ? false : @openssl_pkey_get_public($cert);
+        $d = $key === false ? false : openssl_pkey_get_details($key);
+        $der = is_array($d) ? base64_decode(str_replace(['-----BEGIN PUBLIC KEY-----', '-----END PUBLIC KEY-----', "\r", "\n"], '', (string)($d['key'] ?? '')), true) : false;
+        if (!$der) throw new RuntimeException('Zertifikatsbindung benötigt genau ein lesbares T2med-Serverzertifikat.');
+        return 'sha256//' . base64_encode(hash('sha256', $der, true));
+    }
+}
+
+final class KienzleEtikett {
+    /** Datenkapazität (Byte-Modus, Fehlerkorrektur M) je QR-Version 1–10. */
+    private const QR_M = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213];
+
+    public static function zpl(array $etiketten, array $groesse): string {
+        $mm = $groesse['dpi'] === 300 ? 12 : 8;      // Punkte je mm
+        $w = $groesse['breite'] * $mm; $h = $groesse['hoehe'] * $mm;
+        $rand = 2 * $mm;
+        $o = '';
+        foreach ($etiketten as $e) {
+            $titel = self::text((string)($e['titel'] ?? ''));
+            $zeilen = array_values(array_filter(array_map(static fn($z) => self::text((string)$z), (array)($e['zeilen'] ?? [])), static fn($z) => $z !== ''));
+            $qr = (string)($e['qr'] ?? '');
+            $o .= '^XA^CI28^PW' . $w . '^LL' . $h . '^LH0,0';
+            $x = $rand;
+            if ($qr !== '' && strlen($qr) <= 213) {
+                $version = 1;
+                while (self::QR_M[$version - 1] < strlen($qr)) $version++;
+                $module = 17 + 4 * $version;
+                $platz = min($h - 2 * $rand + 2 * $mm, intdiv($w * 2, 5));   // höchstens 40 % der Breite, damit der Text Platz hat       // ^BQ hat oben etwa 10 Punkte Vorlauf; Ruhezone nur innen
+                $vergr = max(1, min(10, intdiv($platz, $module)));
+                $seite = $module * $vergr;
+                $o .= '^FO' . $rand . ',' . max(0, intdiv($h - $seite, 2) - 10) . '^BQN,2,' . $vergr . '^FDMA,' . str_replace(['^', '~'], '', $qr) . '^FS';
+                $x = $rand + $seite + 2 * $mm;
+            }
+            $bw = max(10 * $mm, $w - $x - $rand);
+            $groesseTitel = max(3 * $mm, min(5 * $mm, intdiv($h, 7)));
+            $groesseZeile = max(2 * $mm + intdiv($mm, 2), intdiv($groesseTitel * 2, 3));
+            $y = $rand;
+            $titelZeilen = max(1, min(count($zeilen) >= 2 ? 2 : 3, intdiv($h - 2 * $rand - count($zeilen) * ($groesseZeile + 2), $groesseTitel)));
+            // Selbst umbrechen und kürzen: Der Zebra druckt Text, der nicht in den Block passt, über die letzte Zeile (unlesbar).
+            foreach (self::umbrechen($titel, self::zeichen($bw, $groesseTitel), $titelZeilen) as $t) {
+                $o .= '^FO' . $x . ',' . $y . '^A0N,' . $groesseTitel . ',' . $groesseTitel . '^FD' . $t . '^FS';
+                $y += $groesseTitel;
+            }
+            if ($titel !== '') $y += intdiv($mm, 2);
+            foreach ($zeilen as $z) {
+                if ($y + $groesseZeile > $h - $rand + $mm) break;
+                $o .= '^FO' . $x . ',' . $y . '^A0N,' . $groesseZeile . ',' . $groesseZeile . '^FD' . self::umbrechen($z, self::zeichen($bw, $groesseZeile), 1)[0] . '^FS';
+                $y += $groesseZeile + 2;
+            }
+            $o .= '^PQ1^XZ' . "\n";
+        }
+        return $o;
+    }
+
+    /** Zeichen je Zeile für Schrift 0 in dieser Höhe (vorsichtig geschätzt: Zeichen im Mittel etwa 0,55 × Höhe breit). */
+    private static function zeichen(int $breite, int $hoehe): int { return max(4, intdiv($breite * 20, max(1, $hoehe * 11))); }
+
+    /** Text in höchstens $max Zeilen zu je $zeichen Zeichen umbrechen; was nicht passt, endet mit „…“. @return list<string> */
+    public static function umbrechen(string $text, int $zeichen, int $max): array {
+        if ($text === '') return [];
+        $zeilen = [''];
+        foreach (preg_split('/ +/u', $text) as $wort) {
+            while (mb_strlen($wort) > $zeichen) {                 // überlange Wörter hart trennen
+                $rest = $zeichen - mb_strlen($zeilen[count($zeilen) - 1]) - ($zeilen[count($zeilen) - 1] === '' ? 0 : 1);
+                if ($rest < 3) { $zeilen[] = ''; continue; }
+                $zeilen[count($zeilen) - 1] .= ($zeilen[count($zeilen) - 1] === '' ? '' : ' ') . mb_substr($wort, 0, $rest - 1) . '-';
+                $wort = mb_substr($wort, $rest - 1);
+                $zeilen[] = '';
+            }
+            $akt = $zeilen[count($zeilen) - 1];
+            if ($akt === '') $zeilen[count($zeilen) - 1] = $wort;
+            elseif (mb_strlen($akt) + 1 + mb_strlen($wort) <= $zeichen) $zeilen[count($zeilen) - 1] .= ' ' . $wort;
+            else $zeilen[] = $wort;
+        }
+        $zeilen = array_values(array_filter($zeilen, static fn($z) => $z !== ''));
+        if (count($zeilen) > $max) {
+            $zeilen = array_slice($zeilen, 0, $max);
+            $letzte = $zeilen[$max - 1];
+            $zeilen[$max - 1] = mb_substr($letzte, 0, max(1, min(mb_strlen($letzte), $zeichen - 1))) . '…';
+        }
+        return $zeilen;
+    }
+
+    /** Steuerzeichen von ZPL (^ und ~) und Zeilenumbrüche entfernen, Länge begrenzen. */
+    private static function text(string $t): string {
+        return mb_substr(trim((string)preg_replace('/[\s\x00-\x1f\x7f^~]+/u', ' ', $t)), 0, 120);
     }
 }

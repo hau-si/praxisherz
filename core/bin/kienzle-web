@@ -24,6 +24,7 @@ E = os.environ.get
 CONFIG = E('KIENZLE_CORE_CONFIG', '/etc/kienzle/core/core.json')
 REGISTRY = E('KIENZLE_MODULES_JSON', '/var/lib/kienzle/core/modules.json')
 SITE = E('KIENZLE_NGINX_SITE', '/etc/nginx/conf.d/kienzle.conf')
+TLS_STAND = E('KIENZLE_TLS_STAND', '/var/lib/kienzle/core/tls.json')
 NGINX = E('KIENZLE_NGINX', '/usr/sbin/nginx')
 RELOAD = E('KIENZLE_NGINX_RELOAD', 'systemctl reload nginx.service')
 OWNER = E('KIENZLE_CORE_USER', 'ks-core')
@@ -43,10 +44,16 @@ def write(path: Path, text: str, mode: int, group: str | None = None) -> None:
 
 def main(argv: list[str]) -> int:
     if argv == ['neu']:
+        # Das Verzeichnis liegt im Ordner der Weboberfläche: nur übernehmen, wenn es root gehört; sonst aus den installierten Modulen neu aufbauen.
         try:
-            existing = json.loads(Path(REGISTRY).read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            existing = {'core_api': sorted(manifest.supported_api()), 'modules': []}
+            existing = manifest.registry_lesen(REGISTRY)
+            existing.setdefault('core_api', sorted(manifest.supported_api()))
+        except manifest.Unsicher as e:
+            print(f'{e} Es wird aus den installierten Modulen neu aufgebaut.', file=sys.stderr)
+            try:
+                existing = manifest.check_list(manifest.installed_folders(PROGRAMS))
+            except manifest.Invalid:
+                existing = {'core_api': sorted(manifest.supported_api()), 'modules': []}
         return write_all(existing)
     if argv == ['module']:
         try:
@@ -70,6 +77,7 @@ def write_all(registry: dict) -> int:
     try:
         config = json.loads(Path(CONFIG).read_text(encoding='utf-8'))
         site = nginx.render(config.get('hostnames') or [], registry)
+        ersatz = nginx.render(config.get('hostnames') or [], registry, pq=False)
     except (nginx.Fehler, OSError, ValueError) as e:
         print(f'Fehler: {e}', file=sys.stderr)
         return 1
@@ -77,6 +85,11 @@ def write_all(registry: dict) -> int:
     backup = site_path.read_text(encoding='utf-8') if site_path.is_file() else None
     write(site_path, site, 0o644)
     test = subprocess.run([NGINX, '-t', '-q'], capture_output=True, text=True, timeout=30)
+    pq = test.returncode == 0
+    if not pq:
+        # Älteres OpenSSL ohne X25519MLKEM768: klassischer Schlüsseltausch (sonst bliebe die alte Konfiguration stehen).
+        write(site_path, ersatz, 0o644)
+        test = subprocess.run([NGINX, '-t', '-q'], capture_output=True, text=True, timeout=30)
     if test.returncode != 0:
         if backup is None:
             site_path.unlink()
@@ -98,7 +111,11 @@ def write_all(registry: dict) -> int:
     drucker = E('KIENZLE_DRUCKER_ABGLEICH', str(Path(__file__).resolve().parent / 'kienzle-drucker'))
     if drucker:
         subprocess.run([drucker, 'abgleichen'], check=False, timeout=300)
-    print(f'Geschrieben: {len(registry["modules"])} Module, {site_path}')
+    try:
+        write(Path(TLS_STAND), json.dumps({'pq': pq}) + '\n', 0o644)
+    except OSError:
+        pass
+    print(f'Geschrieben: {len(registry["modules"])} Module, {site_path}' + ('' if pq else ' (TLS ohne ML-KEM: OpenSSL zu alt)'))
     return 0
 
 

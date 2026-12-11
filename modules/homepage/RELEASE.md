@@ -1,5 +1,135 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.32
+
+- **Mitteilungen als Google-Beiträge** (Wunsch des Nutzers, Entwurf C): Homepage → Einrichtung → Google-Beiträge schaltet ein, welche aktiven
+  Mitteilungen zusätzlich im Google-Unternehmensprofil erscheinen (Impfstoff, freie Texte, automatische aus den Öffnungszeiten). Jeder Beitrag hat den Knopf
+  „Mehr erfahren“ mit dem Link zur Homepage (nur https). Endet oder schaltet man eine Mitteilung aus, verschwindet der Beitrag. Kleines „G“ an Mitteilungen
+  bei Google (Farbe nach Zustand), Liste mit Stand, Hinweis bei Fehlern. `src/Google.php` legt die Liste über die Verbindung `google_beitraege` der Basis ab
+  (jede Minute bei Änderung, auch beim Tageswechsel); das Modul spricht nie selbst mit Google. **Braucht Basis 0.22.0-beta.241** (zuerst die Basis aktualisieren).
+  Nicht gegen das echte Google und nicht auf der VM geprüft.
+
+## 0.1.0-beta.31
+
+- Automatische Mitteilungen zu Schließungen nennen vor der Liste der Vertretung „Vertretungspraxis:“ bzw. „Vertretungspraxen:“ (Feld `liste` der
+  Darstellung, `Zeiten::listentitel`); Text steht jetzt vor der Liste. Plugin 0.9.1 (kommt über die automatische Aktualisierung). Nicht mit echtem WordPress geprüft.
+
+## 0.1.0-beta.30
+
+- Änderungen von 0.1.0-beta.29 am Fehlermanagement der ML-KEM-Prüfung zurückgenommen (Wunsch des Nutzers): Stand wie 0.1.0-beta.28. Das Hybridverfahren lief auf der
+  VM schon mit 0.1.0-beta.28; der Hinweis zeigte nur kurz noch das alte Ergebnis der Prüfung (Zwischenspeicher, nach 5 Minuten erneut geprüft).
+
+## 0.1.0-beta.29
+
+- Hybridverfahren: Scheitert die Prüfung von `lib/mlkem.py`, nennt der Hinweis jetzt die Fehlermeldung (letzte Zeile der Fehlerausgabe, maskiert;
+  `Mlkem::fehler`, Speicher `mlkem_fehler`). Nach einem Modul-Update wird sofort neu geprüft (Zwischenspeicher mit Dateistand). Die Selbstprobe
+  hängt nicht mehr an der Bibliothek des Servers; deren Abstürze (auch der Rust-Bindung) werden abgefangen. Anlass: auf der VM des Nutzers weiter
+  „Ersatzverfahren“ nach beta.28, Ursache dort noch offen. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.28
+
+- **Hybridverfahren auch auf Ubuntu 26.04** (Online-Anfrage): Ubuntu liefert `python3-cryptography` in Fassung 46, ML-KEM gibt es dort erst ab 47 – der Server
+  blieb deshalb beim bisherigen Verfahren P-256, und „Modul neu installieren“ half nicht. Neu: `lib/mlkem_rein.py` = ML-KEM-768 nach FIPS 203 in reinem
+  Python (gleiche Formate: Seed 64, Schlüssel 1184, Chiffrat 1088 Byte), benutzt von `lib/mlkem.py`, wenn die Bibliothek es nicht kann; kann sie es,
+  wird sie bevorzugt. Bitgleich gegen cryptography 50 geprüft (Schlüssel, Kapseln, Entkapseln, implizite Ablehnung; Test
+  `modules/fragebogen/tests/test_mlkem.py`). Nicht in konstanter Zeit (Entkapseln nur im Hintergrund-Abgleich). Fragebogen und Homepage liefern
+  dieselben Dateien (Test). Hinweistext korrigiert. Nicht auf der VM geprüft. Offene Einladungen mit dem alten Verfahren bleiben, bis sie neu verschickt werden.
+
+## 0.1.0-beta.27
+
+- **Online-Anfrage nachquantensicher** (Wunsch des Nutzers, Plugin 0.9.0): Der Browser verschlüsselt mit X25519 + ML-KEM-768 (Bibliothek @noble, MIT, vorn in `anfrage.js` – ältere Plugins nehmen bei der Selbstaktualisierung keine neuen Dateinamen an; Lizenztext in `readme.txt`). Der Praxisserver wechselt den Schlüssel erst, wenn WordPress Plugin 0.9.0 meldet und ML-KEM geht (`lib/mlkem.py`, neues Paket python3-cryptography); bis dahin P-256. Anfragen mit dem alten Schlüssel, die noch in WordPress liegen, bleiben lesbar. Anzeige des Verfahrens unter Einrichtung → Online-Anfrage. Nicht mit echtem WordPress, nicht auf der VM geprüft.
+
+## 0.1.0-beta.26
+
+- **Kachel „Feedback“** in der Online-Anfrage (Plugin 0.8.1, Wunsch des Nutzers 08.12.2026): führt in einer neuen Seite zur anonymen Praxis-Bewertung
+  (Modul Fragebogen). Erscheint nur, wenn „Praxis bewerten“ unter Homepage → Einrichtung eingerichtet ist.
+- **Plugin-Update wirkt sofort:** Nach einer automatischen Aktualisierung des Plugins überträgt das Modul gleich noch einmal. Vorher verwarf das alte
+  Plugin neue Einstellungen (z. B. den Link zur Terminbuchung) bis zur nächsten Übertragung.
+- Nur mit nachgebautem WordPress und Chromium geprüft.
+
+## 0.1.0-beta.25
+
+- **Online-Anfrage mit Kacheln, mehreren Anliegen und Terminbuchung** (Plugin 0.8.0, Wunsch des Nutzers 08.12.2026, Wahl: Entwurf A „Kacheln zum Ankreuzen“):
+  - Vier Kacheln mit Symbol: **Termin buchen**, Rezept, Überweisung, Sonstiges. Rezept, Überweisung und Sonstiges lassen sich **gemeinsam ankreuzen**;
+    Name, Geburtsdatum und Telefon stehen nur einmal da. Mehrere **Überweisungen** in einer Anfrage („+ weitere Überweisung“, höchstens 5).
+  - Im Modul Telefon kommt eine Anfrage als **eine** Karte an: bei einem Anliegen wie bisher, bei mehreren als „Homepage · Mehrere Anliegen“ mit Haken je Anliegen.
+  - Nach dem Absenden „**+ Weiteres Anliegen**“: Name, Geburtsdatum und Telefon bleiben stehen, solange das Fenster offen ist.
+  - **Link zur Terminbuchung** (z. B. von T2med) unter Homepage → Einrichtung → Online-Anfrage (nur https). „Termin buchen“ öffnet ihn groß in einer neuen Seite.
+    Ohne Link keine Termin-Kachel; mit Link und ohne andere Art zeigt die Homepage nur die Termin-Kachel.
+  - Für Handys angepasst: Kacheln untereinander, Fenster über den ganzen Bildschirm, Überweisungen als eigene Kästchen, Knopf am sehr schmalen Bildschirm verkürzt.
+  - Ältere Fassungen des Formulars (bis Plugin 0.7.x, eine Art je Anfrage) werden weiter angenommen. Das Plugin aktualisiert sich selbst.
+- Nur mit nachgebautem WordPress und Chromium (PC und iPhone-Größe) geprüft; nicht mit echtem WordPress, nicht mit der echten Terminbuchung von T2med.
+
+## 0.1.0-beta.24
+
+- **Online-Anfragen gehen nicht mehr verloren** (Plugin 0.7.0), wenn zwei Patienten gleichzeitig absenden oder der Praxisserver gerade abholt. Jede
+  Anfrage wird einzeln gespeichert und erst gelöscht, wenn der Praxisserver sie bestätigt hat. Lässt sich eine Anfrage nicht speichern, sieht der
+  Patient eine Fehlermeldung statt einer Bestätigung. Der Schutz gegen Massen-Einsendungen lässt sich nicht mehr durch gleichzeitiges Absenden
+  umgehen (die Grenze von fünf Anfragen gilt jetzt je Kalenderstunde). Vorhandene Anfragen werden übernommen.
+- Nur mit nachgebautem WordPress geprüft, nicht mit echtem WordPress.
+
+## 0.1.0-beta.23
+
+- **Sicherheit: Aktualisierungen des Plugins sind signiert (Plugin 0.7.0).** Bisher reichte der Übertragungsschlüssel, um neue
+  Programmdateien auf die Homepage zu spielen. Der Praxisserver erzeugt jetzt von selbst ein eigenes Schlüsselpaar und unterschreibt
+  jede Aktualisierung; das Plugin merkt sich den Schlüssel bei der ersten Übertragung und nimmt danach nur noch passend unterschriebene
+  Pakete an. **Es ist nichts einzurichten.** Der Schritt von Plugin 0.6.0 auf 0.7.0 läuft einmalig noch nach dem alten Verfahren.
+  Wird der Praxisserver neu aufgesetzt, meldet das Modul „Signaturschlüssel passt nicht“; dann in WordPress unter Einstellungen →
+  Praxisherz-Hinweise „Signaturschlüssel neu lernen“ anklicken (ein neuer Übertragungsschlüssel bewirkt dasselbe).
+- Nur mit nachgebautem WordPress geprüft; nicht mit echtem WordPress.
+
+## 0.1.0-beta.22
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht: Menüweg an die heutige Seitenleiste angepasst (Einrichtung → Module). Keine Änderung am Programm.
+
+## 0.1.0-beta.21
+
+- **Praxis bewerten** (Wunsch des Nutzers): Einrichtung → „Praxis bewerten“ setzt einen Knopf auf die Homepage (schwebend unten links und/oder per Kurzcode
+  `[praxisherz_bewertung]`, Beschriftung frei). Er öffnet die anonyme Bewertung des Moduls Fragebogen in einem neuen Tab; WordPress speichert dabei nichts.
+  Den Link holt sich das Modul selbst aus dem Modul Fragebogen (Austauschordner `fragebogen_homepage`); Fragen und Auswertung stehen dort unter „Bewertung“.
+- **Plugin „Praxisherz-Hinweise“ 0.6.0** (kommt mit der automatischen Aktualisierung): nimmt nur https-Links auf die Bewertungsseite an.
+- Geprüft mit Tests (nachgebautes WordPress, echte Übertragung an `php -S`); **nicht mit echtem WordPress, nicht auf der VM**.
+
+## 0.1.0-beta.20
+
+- Beschreibung des Moduls (`README.md`) auf den aktuellen Stand gebracht (Online-Anfragen mit Prüfhinweis, Verworfene, Hinweise); Bilder neu erzeugt. Keine Änderung am Programm.
+
+## 0.1.0-beta.19
+
+- Farben nur noch aus den festen Stufen der Basis (rund 45 statt vieler Einzelwerte); einzelne Töne sind dadurch minimal angeglichen. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.18
+
+- Grauer Text ist dunkler und damit besser lesbar (Kontrast mindestens 4,5:1), abgerundete Ecken nutzen nur noch die festen Stufen der Basis. Im Browser stichprobenartig geprüft, nicht auf der VM.
+
+## 0.1.0-beta.17
+
+- Leere Listen zeigen ihren Hinweis im einheitlichen Kasten (braucht Basis 0.22.0-beta.117 für das Aussehen; ältere Basis: wie bisher).
+
+## 0.1.0-beta.16
+
+- **Einstellungen im neuen einheitlichen Aufbau** (Wahl des Nutzers: Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts; am Handy als Leiste oben. Braucht Basis 0.22.0-beta.116. Im Browser geprüft, nicht auf der VM.
+
+## 0.1.0-beta.15
+
+- **Einheitliche Symbole** (Wunsch des Nutzers): Symbole kommen jetzt aus der gemeinsamen Tabelle der Basis (einheitliche Zeichnung und Strichstärke, keine Emoji mehr). Braucht Basis 0.22.0-beta.115 (`core_api = "3"`). Mit Tests geprüft, nicht auf der VM.
+- **Rückfragen an Ort und Stelle** statt Browser-Fenster (z. B. vor dem Löschen oder erneuten Senden): Frage mit ✓ und ✕ direkt am Knopf; Fehlermeldungen erscheinen auf der Seite.
+- Seitenkopf wie in den anderen Modulen.
+
+## 0.1.0-beta.14
+
+- **Keine Online-Anfrage geht mehr unbemerkt verloren** (Wunsch des Nutzers): Anfragen mit fehlerhaften Angaben (Name mit Ziffern, Geburtsdatum ungültig, Telefonnummer,
+  kein Medikament, Abgabe fehlt, zu lang …) werden nicht mehr verworfen, sondern kommen im Telefon an, mit dem Feld `pruefen` („Bitte prüfen: …“). Verworfen wird nur noch,
+  was sicher kein Anliegen ist (fehlende Einwilligung, unbekannte Art, unlesbar, mehr als zwei Links). Diese Fälle merkt sich das Modul ohne Inhalt (Zeit und Grund,
+  30 Tage, `Anfragen::verworfen`) und zeigt sie unter Einrichtung → Online-Anfrage.
+- Mit Tests geprüft; nicht mit echtem WordPress.
+
+## 0.1.0-beta.13
+
+- **Stundenweise Schließung** (Basis 0.22.0-beta.101): Ist die Praxis nur einige Stunden geschlossen, zeigt die Öffnungszeiten-Karte an diesen Tagen die verbleibenden
+  Sprechzeiten statt „geschlossen“. Eine ganze Schließung am selben Tag geht vor. Mit älterer Basis unverändert. Plugin unverändert (0.5.0).
+- Nur mit Tests geprüft, nicht mit echtem WordPress.
+
 ## 0.1.0-beta.12
 
 - **Automatische Aktualisierung des WordPress-Plugins** (Wunsch des Nutzers): Bei jeder Übertragung meldet das Plugin seine Version. Ist sie älter als die mitgelieferte und in WordPress die automatische Aktualisierung eingeschaltet (Vorgabe: an, unter Einstellungen → Praxisherz-Hinweise abschaltbar), schickt Praxisherz die Dateien des Plugins über die unterschriebene Verbindung (`POST /?rest_route=/praxisherz/v1/plugin`). Das Plugin nimmt nur seine eigenen Dateinamen, nur eine höhere Version mit passendem Kopf, schreibt erst alle neben die alten und benennt dann um. WordPress muss den Praxisserver dafür nicht erreichen; der Lizenzserver wird nicht gebraucht.

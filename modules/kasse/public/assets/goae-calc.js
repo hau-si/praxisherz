@@ -31,8 +31,11 @@ const GOAE_RAHMEN={standard:'ärztlich',technical:'technisch (A, E, O)',lab:'Lab
 let goaeDaten=null, goaeLaden=null;
 function goaeVerzeichnis() {
   if(!goaeLaden) goaeLaden=fetch(GOAE_URL,{credentials:'same-origin'}).then(r=>{ if(!r.ok) throw new Error('GOÄ-Verzeichnis konnte nicht geladen werden.'); return r.json(); }).then(d=>{
-    const liste=d.eintraege.map(e=>({nr:e[0],abschnitt:e[1],punkte:e[2],cent:e[3],rahmen:e[4],text:e[5],einfach:!!e[6],suche:(e[0]+' '+e[5]).toLowerCase()}));
-    goaeDaten={stand:d.stand,liste,map:new Map(liste.map(e=>[e.nr.toLowerCase(),e]))}; return goaeDaten;
+    const liste=d.eintraege.map(e=>({nr:e[0],abschnitt:e[1],punkte:e[2],cent:e[3],rahmen:e[4],text:e[5],einfach:!!e[6],hoechstwert:e[7]||'',suche:(e[0]+' '+e[5]).toLowerCase()}));
+    const map=new Map(liste.map(e=>[e.nr.toLowerCase(),e]));
+    // Laborziffern mit Höchstwert-Kennung („3562.H1“) auch unter der Nummer allein („3562“).
+    for(const e of liste) { const kurz=e.nr.toLowerCase().replace(/\.h[1-4]$/,''); if(kurz!==e.nr.toLowerCase() && !map.has(kurz)) map.set(kurz,e); }
+    goaeDaten={stand:d.stand,liste,map}; return goaeDaten;
   }).catch(e=>{ goaeLaden=null; throw e; });
   return goaeLaden;
 }
@@ -70,7 +73,7 @@ function goaeHelfer(input,onPick) {
     const e=goaeEintrag(v); box.replaceChildren();
     if(e) {
       box.append(node('p','GOÄ '+e.nr+' (Abschnitt '+e.abschnitt+'): '+e.text,'goae-hint-text'),
-        node('p',e.punkte+' Punkte · Einfachsatz '+goaeEuro(e.cent)+' · Rahmen '+GOAE_RAHMEN[e.rahmen]+(e.einfach?' · Zuschlag, nur mit dem einfachen Satz':''),'muted small'));
+        node('p',e.punkte+' Punkte · Einfachsatz '+goaeEuro(e.cent)+' · Rahmen '+GOAE_RAHMEN[e.rahmen]+(e.einfach?' · Zuschlag, nur mit dem einfachen Satz':'')+(/^H\d$/.test(e.hoechstwert)?' · fällt unter einen Höchstwert ('+e.hoechstwert+'); die Kasse kappt den Betrag selbst':''),'muted small'));
       const b=node('button','Einfachsatz und Rahmen übernehmen','secondary small-button'); b.type='button'; b.onclick=()=>pick(e); box.append(b);
     } else {
       const liste=goaeSuche(v,8);
@@ -88,4 +91,24 @@ function goaeHelfer(input,onPick) {
 function goaePruefen(code) {
   const v=String(code||'').trim();
   if(v && !/\d/.test(v) && goaeDaten && !goaeEintrag(v)) throw new Error('„'+v+'“ ist keine GOÄ-Ziffer. Bitte einen Treffer aus der Liste unter dem Feld wählen oder die Ziffer eintragen.');
+}
+
+// Höchstwerte der Laborziffern (H1–H4, GOÄ Abschnitt M): gleiche Rechnung wie src/Hoechstwert.php.
+// posten: [{id, price_cents, factor, hgruppe, vat_rate}], tabelle: {H1: [Ziffer, Punkte, Text], …}
+// → {posten: [... mit price_cents 0, einzeln_cents, hoechstwert], zusatz: [{goae_code, label, factor, price_cents, vat_rate, anzahl}], summe}
+function hoechstwerte(posten, tabelle) {
+  const gruppen=new Map();
+  posten.forEach((p,i)=>{ if(p.hgruppe && tabelle[p.hgruppe]) { const k=p.hgruppe+'|'+(p.vat_rate||0); if(!gruppen.has(k)) gruppen.set(k,[]); gruppen.get(k).push(i); } });
+  const aus=posten.map(p=>({...p})), zusatz=[];
+  for(const k of [...gruppen.keys()].sort()) {
+    const nummern=gruppen.get(k), [g,satz]=k.split('|'), [ziffer,punkte,text]=tabelle[g];
+    let summe=0, faktor=null;
+    for(const i of nummern) { summe+=posten[i].price_cents; const f=posten[i].factor?factorUnits(posten[i].factor):11500; faktor=faktor===null?f:Math.min(faktor,f); }
+    const hoechst=feeExact(punkte,faktor);
+    if(summe<=hoechst) continue;
+    for(const i of nummern) Object.assign(aus[i],{price_cents:0,einzeln_cents:posten[i].price_cents,hoechstwert:ziffer});
+    zusatz.push({goae_code:ziffer,label:text,factor:commaFactor(faktor),price_cents:hoechst,vat_rate:Number(satz),anzahl:nummern.length});
+  }
+  const summe=aus.reduce((t,p)=>t+p.price_cents,0)+zusatz.reduce((t,p)=>t+p.price_cents,0);
+  return {posten:aus,zusatz,summe};
 }

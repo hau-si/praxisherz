@@ -27,6 +27,8 @@ final class Vorgaenge {
     /** Art zur Anzeige; Anfragen von der Homepage tragen „Homepage · “ davor. */
     public static function typText(array $v): string {
         $t = self::TYPEN[$v['typ'] ?? ''] ?? (($v['typ'] ?? '') !== '' ? (string)$v['typ'] : 'Anliegen');
+        // Einfacher Telefonablauf (Taste 1): Kienzlefon kennt nur „Sonstiges“, die Kategorie steht im Paket.
+        if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung') $t = 'Rezept/Überweisung';
         return (($v['daten']['quelle'] ?? '') === 'homepage' ? 'Homepage · ' : '') . $t;
     }
 
@@ -73,12 +75,14 @@ final class Vorgaenge {
         self::schreiben(self::oeffentlich(), $pub, 0644);
     }
 
-    private static function schreiben(string $ziel, string $inhalt, int $modus): void {
-        $tmp = $ziel . '.neu.' . bin2hex(random_bytes(4));
-        if (file_put_contents($tmp, $inhalt) !== strlen($inhalt)) { @unlink($tmp); throw new \RuntimeException('Datei ließ sich nicht schreiben.'); }
-        chmod($tmp, $modus);
-        rename($tmp, $ziel);
-    }
+    private static function schreiben(string $ziel, string $inhalt, int $modus): void { Anlage::atomar($ziel, $inhalt, $modus); }
+
+    /**
+     * Stand, Kommentare, SMS-Liste und der Ort eines Anliegens werden gelesen, geändert und ganz zurückgeschrieben. Alles, was so
+     * ändert, läuft hierdurch (eine Sperre für alle Anliegen, die Schritte sind kurz): Zwei Plätze, die gleichzeitig dasselbe Anliegen
+     * kommentieren, übernehmen oder erledigen, kommen nacheinander dran, und keine Änderung geht verloren.
+     */
+    private static function gesperrt(callable $tun): mixed { return Anlage::gesperrt('vorgaenge', $tun); }
 
     public const BEREICHE = ['neu' => 'Neu', 'bearbeitung' => 'In Bearbeitung', 'ruecksprache' => 'Rücksprache', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
     /** Bereiche, die aus dem Bearbeitungsstand offener Anliegen kommen. */
@@ -114,7 +118,34 @@ final class Vorgaenge {
         if ($status === 'ruecksprache' && $rs === null) $status = 'bearbeitung';
         return ['status' => $status, 'rs' => $status === 'ruecksprache' ? $rs : null, 'antwort' => is_array($d['antwort'] ?? null) ? $d['antwort'] : null, 'bearbeiter' => (string)($d['bearbeiter'] ?? ''), 'name' => (string)($d['name'] ?? ''),
             'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1)),
-            'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null];
+            'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null, 'erledigt' => is_array($d['erledigt'] ?? null) ? $d['erledigt'] : null];
+    }
+
+    /** „Erledigt“ mit Person und Zeit vermerken (für den Akteneintrag; Klartext ohne Patientendaten). */
+    public static function erledigen(\KienzleModul $k, string $id): void {
+        self::verschieben($id, 'erledigt');
+        self::gesperrt(static function () use ($k, $id): void {
+            $ort = self::ortOderFehler($id);
+            self::standSchreiben($id, $ort, ['erledigt' => ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()]] + self::stand($id, $ort));
+        });
+    }
+
+    /**
+     * Name als eine Aufnahme (einfacher Ablauf seit Telefon beta.81: „Bitte nennen Sie Ihren Vor- und Nachnamen“, Feld nachname, Datei name.wav):
+     * alles vor dem letzten Wort wird Vorname, das letzte Wort Nachname. Ältere Anliegen mit zwei Aufnahmen bleiben unverändert.
+     */
+    public static function nameTeilen(array $p): array {
+        $audio = (array)($p['_kienzlefon']['audio'] ?? []);
+        $einzeln = false;
+        foreach ($audio as $a) if (is_array($a) && ($a['feld'] ?? '') === 'nachname' && ($a['datei'] ?? '') === 'name.wav') $einzeln = true;
+        $vor = is_scalar($p['vorname'] ?? null) ? trim((string)$p['vorname']) : '';
+        $nach = is_scalar($p['nachname'] ?? null) ? trim((string)$p['nachname']) : '';
+        if (!$einzeln || ($vor !== '' && $vor !== 'unbekannt') || $nach === '' || $nach === 'unbekannt') return $p;
+        $woerter = preg_split('/\s+/u', (string)preg_replace('/[.,;:!?]+$/u', '', $nach)) ?: [];
+        if (count($woerter) < 2) return $p;
+        $p['nachname'] = (string)array_pop($woerter);
+        $p['vorname'] = implode(' ', $woerter);
+        return $p;
     }
 
     private static function standSchreiben(string $id, string $ort, array $stand): void {
@@ -151,7 +182,7 @@ final class Vorgaenge {
                 'geaendert' => (int)filemtime($f)];
             try {
                 $r = self::entschluesseln((string)file_get_contents($f, false, null, 0, self::MAX_DATEI), $geheim);
-                $p = is_array($r['payload'] ?? null) ? $r['payload'] : [];
+                $p = self::nameTeilen(is_array($r['payload'] ?? null) ? $r['payload'] : []);
                 $out[] = ['zeit' => (string)($p['_kienzlefon']['erstellt_am'] ?? $r['received_at'] ?? ''), 'typ' => (string)($r['typ'] ?? ''), 'daten' => $p] + $eintrag;
             } catch (\Throwable) {
                 error_log('telefon: Vorgang ' . $id . ' ließ sich nicht entschlüsseln.');
@@ -190,7 +221,9 @@ final class Vorgaenge {
         foreach ($out as &$v) {
             if (!($v['geaendert_mal'] ?? false)) continue;
             unset($v['geaendert_mal']);
-            self::standSchreiben((string)$v['id'], 'offen', $v['stand']);
+            $id = (string)$v['id'];
+            $mal = (int)$v['stand']['mal'];
+            self::gesperrt(static function () use ($id, $mal): void { if (self::ort($id) === 'offen') self::standSchreiben($id, 'offen', ['mal' => $mal] + self::stand($id, 'offen')); });
         }
         return $out;
     }
@@ -239,14 +272,17 @@ final class Vorgaenge {
     public static function verschieben(string $id, string|bool $nach = 'erledigt'): void {
         if (is_bool($nach)) $nach = $nach ? 'offen' : 'erledigt';   // alte Aufrufe: verschieben($id, true) = wieder öffnen
         if (!isset(self::ORTE[$nach])) throw new \InvalidArgumentException('Unbekanntes Ziel.');
-        $von = self::ortOderFehler($id);
-        if ($von === $nach) return;
-        if (!is_dir(self::ordner() . self::ORTE[$nach])) mkdir(self::ordner() . self::ORTE[$nach], 0700, true);
-        foreach (['.json.enc', '.stand.json', '.kommentare'] as $e) {
-            if (!is_file(self::pfad($id, $von, $e))) continue;
-            rename(self::pfad($id, $von, $e), self::pfad($id, $nach, $e));
-            touch(self::pfad($id, $nach, $e));   // Löschfrist (erledigt, Papierkorb) zählt ab jetzt
-        }
+        self::gesperrt(static function () use ($id, $nach): void {
+            $von = self::ortOderFehler($id);
+            if ($von === $nach) return;
+            if (!is_dir(self::ordner() . self::ORTE[$nach])) mkdir(self::ordner() . self::ORTE[$nach], 0700, true);
+            // Stand und Kommentare zuerst, das Anliegen selbst zuletzt: Es bestimmt den Ort (ort()), Beilagen bleiben so nie zurück.
+            foreach (['.stand.json', '.kommentare', '.json.enc'] as $e) {
+                if (!is_file(self::pfad($id, $von, $e))) continue;
+                rename(self::pfad($id, $von, $e), self::pfad($id, $nach, $e));
+                touch(self::pfad($id, $nach, $e));   // Löschfrist (erledigt, Papierkorb) zählt ab jetzt
+            }
+        });
     }
 
     // ---- Tonaufnahmen (Spool von Kienzlefon, 14 Tage; lib/anlage.py pflege) --------------------------------------------
@@ -266,7 +302,7 @@ final class Vorgaenge {
             $datei = basename((string)($a['datei'] ?? ''));
             if (!preg_match('/^[A-Za-z0-9_-]{1,80}\.wav$/D', $datei) || !is_file("$d/audio/$datei") || is_link("$d/audio/$datei")) continue;
             $feld = (string)($a['feld'] ?? '');
-            $label = $feld === 'medikamente' && isset($a['index']) ? 'Medikament ' . (int)$a['index'] : (self::FELDER[$feld] ?? ucfirst($feld));
+            $label = $feld === 'medikamente' && isset($a['index']) ? 'Medikament ' . (int)$a['index'] : ($datei === 'name.wav' ? 'Name' : (self::FELDER[$feld] ?? ucfirst($feld)));
             $out[] = ['datei' => $datei, 'feld' => $feld, 'label' => $label];
         }
         return $out;
@@ -291,23 +327,29 @@ final class Vorgaenge {
 
     /** „Löschen“: erst in den Papierkorb (7 Tage, wiederherstellbar), aus dem Papierkorb endgültig (samt Tonaufnahmen). */
     public static function loeschen(string $id): bool {
-        $ort = self::ortOderFehler($id);
-        if ($ort !== 'papierkorb') { self::verschieben($id, 'papierkorb'); return false; }
-        foreach (['.json.enc', '.stand.json', '.kommentare'] as $e) if (is_file(self::pfad($id, $ort, $e))) unlink(self::pfad($id, $ort, $e));
-        self::aufnahmenLoeschen($id);
-        return true;
+        return self::gesperrt(static function () use ($id): bool {
+            $ort = self::ortOderFehler($id);
+            if ($ort !== 'papierkorb') { self::verschieben($id, 'papierkorb'); return false; }
+            foreach (['.json.enc', '.stand.json', '.kommentare'] as $e) if (is_file(self::pfad($id, $ort, $e))) unlink(self::pfad($id, $ort, $e));
+            self::aufnahmenLoeschen($id);
+            return true;
+        });
     }
 
     /** Übernehmen (auch von einem anderen Benutzer), zurück zu „Neu“, dringend an/aus, Teilanliegen abhaken. */
     public static function uebernehmen(\KienzleModul $k, string $id): void {
-        if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Vorgänge lassen sich übernehmen.');
-        $s = self::stand($id, 'offen');
-        self::standSchreiben($id, 'offen', ['status' => 'bearbeitung', 'bearbeiter' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'seit' => time(), 'rs' => null, 'antwort' => null] + $s);
+        self::gesperrt(static function () use ($k, $id): void {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Vorgänge lassen sich übernehmen.');
+            $s = self::stand($id, 'offen');
+            self::standSchreiben($id, 'offen', ['status' => 'bearbeitung', 'bearbeiter' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'seit' => time(), 'rs' => null, 'antwort' => null] + $s);
+        });
     }
 
     public static function freigeben(string $id): void {
-        if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Vorgänge.');
-        self::standSchreiben($id, 'offen', ['status' => 'neu', 'bearbeiter' => '', 'name' => '', 'seit' => 0, 'rs' => null, 'antwort' => null] + self::stand($id, 'offen'));
+        self::gesperrt(static function () use ($id): void {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Vorgänge.');
+            self::standSchreiben($id, 'offen', ['status' => 'neu', 'bearbeiter' => '', 'name' => '', 'seit' => 0, 'rs' => null, 'antwort' => null] + self::stand($id, 'offen'));
+        });
     }
 
     /**
@@ -321,32 +363,44 @@ final class Vorgaenge {
         if ($ziel === null) throw new \InvalidArgumentException('Bitte auswählen, an wen die Rücksprache gehen soll.');
         $frage = trim(str_replace("\r", '', $frage));
         if ($frage === '' || mb_strlen($frage) > 2000) throw new \InvalidArgumentException('Bitte die Frage an den Arzt eintragen (höchstens 2000 Zeichen).');
-        self::kommentieren($k, $id, $frage, 'frage');
-        $s = self::stand($id, 'offen');
-        self::standSchreiben($id, 'offen', ['status' => 'ruecksprache', 'antwort' => null, 'rs' => ['an' => $ziel['login'], 'an_name' => $ziel['name'], 'von' => $k->benutzer(),
-            'von_name' => $k->name() ?: $k->benutzer(), 'seit' => time()]] + $s);
+        self::gesperrt(static function () use ($k, $id, $frage, $ziel): void {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen lassen sich zur Rücksprache schicken.');
+            self::kommentieren($k, $id, $frage, 'frage');
+            $s = self::stand($id, 'offen');
+            self::standSchreiben($id, 'offen', ['status' => 'ruecksprache', 'antwort' => null, 'rs' => ['an' => $ziel['login'], 'an_name' => $ziel['name'], 'von' => $k->benutzer(),
+                'von_name' => $k->name() ?: $k->benutzer(), 'seit' => time()]] + $s);
+        });
         return $ziel['name'];
     }
 
     /** Vom Arzt zurück zur Bearbeitung: wieder „In Bearbeitung“ bei der Person, die gefragt hat; die Antwort (freiwillig) als Kommentar. */
     public static function zurueckschicken(\KienzleModul $k, string $id, string $antwort): string {
-        if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen.');
-        $s = self::stand($id, 'offen');
-        if ($s['status'] !== 'ruecksprache') throw new \InvalidArgumentException('Dieses Anliegen liegt nicht zur Rücksprache vor.');
-        if (trim($antwort) !== '') self::kommentieren($k, $id, $antwort, 'antwort');
-        $rs = $s['rs'];
-        self::standSchreiben($id, 'offen', ['status' => 'bearbeitung', 'bearbeiter' => (string)$rs['von'], 'name' => (string)$rs['von_name'], 'seit' => time(), 'rs' => null,
-            'antwort' => ['von_name' => $k->name() ?: $k->benutzer(), 'zeit' => time(), 'gesehen' => false]] + $s);
-        return (string)$rs['von_name'];
+        return self::gesperrt(static function () use ($k, $id, $antwort): string {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen.');
+            $s = self::stand($id, 'offen');
+            if ($s['status'] !== 'ruecksprache') throw new \InvalidArgumentException('Dieses Anliegen liegt nicht zur Rücksprache vor.');
+            if (trim($antwort) !== '') self::kommentieren($k, $id, $antwort, 'antwort');
+            $rs = $s['rs'];
+            self::standSchreiben($id, 'offen', ['status' => 'bearbeitung', 'bearbeiter' => (string)$rs['von'], 'name' => (string)$rs['von_name'], 'seit' => time(), 'rs' => null,
+                'antwort' => ['von_name' => $k->name() ?: $k->benutzer(), 'zeit' => time(), 'gesehen' => false]] + $s);
+            return (string)$rs['von_name'];
+        });
     }
 
     /** Antwort vom Arzt als gesehen merken (die eigene Person hat das Anliegen geöffnet). */
     public static function antwortGesehen(string $login, string $id): void {
-        if (self::ort($id) !== 'offen') return;
-        $s = self::stand($id, 'offen');
-        if ($s['antwort'] === null || ($s['antwort']['gesehen'] ?? false) || $s['bearbeiter'] !== $login) return;
-        $s['antwort']['gesehen'] = true;
-        self::standSchreiben($id, 'offen', $s);
+        // Läuft bei jedem Öffnen eines Anliegens: erst ohne Sperre nachsehen, ob es überhaupt etwas zu merken gibt.
+        $offen = static function () use ($login, $id): ?array {
+            if (self::ort($id) !== 'offen') return null;
+            $s = self::stand($id, 'offen');
+            return $s['antwort'] === null || ($s['antwort']['gesehen'] ?? false) || $s['bearbeiter'] !== $login ? null : $s;
+        };
+        if ($offen() === null) return;
+        self::gesperrt(static function () use ($offen, $id): void {
+            if (($s = $offen()) === null) return;
+            $s['antwort']['gesehen'] = true;
+            self::standSchreiben($id, 'offen', $s);
+        });
     }
 
     /** Wer Rücksprachen bekommen kann: Personen mit dem Recht „ruecksprache“ oder Admins, ohne den Benutzer selbst. @return list<array{login:string,name:string}> */
@@ -362,33 +416,44 @@ final class Vorgaenge {
 
     /** Akteneintrag in T2med geschrieben: im Stand (Zeit, wer) und als Kommentar festhalten. */
     public static function akteVermerken(\KienzleModul $k, string $id, int $zeit): void {
-        $ort = self::ortOderFehler($id);
-        self::standSchreiben($id, $ort, ['akte' => ['zeit' => $zeit, 'name' => $k->name() ?: $k->benutzer()]] + self::stand($id, $ort));
-        self::kommentieren($k, $id, 'Akteneintrag in T2med geschrieben.');
+        self::gesperrt(static function () use ($k, $id, $zeit): void {
+            $ort = self::ortOderFehler($id);
+            self::standSchreiben($id, $ort, ['akte' => ['zeit' => $zeit, 'name' => $k->name() ?: $k->benutzer()]] + self::stand($id, $ort));
+            self::kommentieren($k, $id, 'Akteneintrag in T2med geschrieben.');
+        });
     }
 
     public static function dringend(string $id, bool $an): void {
-        $ort = self::ortOderFehler($id);
-        self::standSchreiben($id, $ort, ['dringend' => $an] + self::stand($id, $ort));
+        self::gesperrt(static function () use ($id, $an): void {
+            $ort = self::ortOderFehler($id);
+            self::standSchreiben($id, $ort, ['dringend' => $an] + self::stand($id, $ort));
+        });
     }
 
     public static function anliegenAbhaken(\KienzleModul $k, string $id, int $nr, bool $an): void {
-        $ort = self::ortOderFehler($id);
+        self::ortOderFehler($id);
         if ($nr < 0 || $nr > 50) throw new \InvalidArgumentException('Unbekanntes Anliegen.');
-        $s = self::stand($id, $ort);
-        if ($an) $s['anliegen'][(string)$nr] = ['von' => $k->name() ?: $k->benutzer(), 'zeit' => time()];
-        else unset($s['anliegen'][(string)$nr]);
-        self::standSchreiben($id, $ort, $s);
+        self::gesperrt(static function () use ($k, $id, $nr, $an): void {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            if ($an) $s['anliegen'][(string)$nr] = ['von' => $k->name() ?: $k->benutzer(), 'zeit' => time()];
+            else unset($s['anliegen'][(string)$nr]);
+            self::standSchreiben($id, $ort, $s);
+        });
     }
 
-    public static function kommentieren(\KienzleModul $k, string $id, string $text, string $art = ''): void {
-        $ort = self::ortOderFehler($id);
+    public static function kommentieren(\KienzleModul $k, string $id, string $text, string $art = '', ?string $name = null, array $dateien = []): void {
+        self::ortOderFehler($id);
         $text = trim(str_replace("\r", '', $text));
         if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Kommentar fehlt oder ist länger als 2000 Zeichen.');
-        $liste = self::kommentare($k, $id, $ort);
-        if (count($liste) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
-        $liste[] = ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort'], true) ? ['art' => $art] : []);
-        self::schreiben(self::pfad($id, $ort, '.kommentare'), $k->verschluesseln((string)json_encode($liste, JSON_UNESCAPED_UNICODE), 'vorgaenge-kommentare'), 0600);
+        self::gesperrt(static function () use ($k, $id, $text, $art, $name, $dateien): void {
+            $ort = self::ortOderFehler($id);
+            $liste = self::kommentare($k, $id, $ort);
+            if (count($liste) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
+            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki', 'kitext'], true) ? ['art' => $art] : [])
+                + ($art === 'kitext' && $dateien ? ['dateien' => $dateien] : []);
+            self::schreiben(self::pfad($id, $ort, '.kommentare'), $k->verschluesseln((string)json_encode($liste, JSON_UNESCAPED_UNICODE), 'vorgaenge-kommentare'), 0600);
+        });
     }
 
     private static function geheimerSchluessel(\KienzleModul $k): \OpenSSLAsymmetricKey {
@@ -457,12 +522,14 @@ final class Vorgaenge {
 
     public static function smsSenden(\KienzleModul $k, string $id, string $an, string $text): void {
         self::ortOderFehler($id);
-        $an = preg_replace('/[\s\/()-]/', '', $an) ?? '';
-        if (str_starts_with($an, '0') && !str_starts_with($an, '00')) $an = '+49' . substr($an, 1);
+        $an = Sms::handy($an);
+        if ($an === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eingeben, z. B. 0170 1234567. An Festnetznummern geht keine SMS.');
         $job = $k->smsSenden($an, trim($text));
-        $liste = self::smsListe();
-        $liste[$id][] = ['job' => $job, 'zeit' => time()];
-        $liste = array_filter($liste, fn($x, $vid) => self::ort((string)$vid) !== null, ARRAY_FILTER_USE_BOTH);
-        self::schreiben(self::ordner() . '/sms.json', (string)json_encode($liste), 0600);
+        self::gesperrt(static function () use ($id, $job): void {
+            $liste = self::smsListe();
+            $liste[$id][] = ['job' => $job, 'zeit' => time()];
+            $liste = array_filter($liste, fn($x, $vid) => self::ort((string)$vid) !== null, ARRAY_FILTER_USE_BOTH);
+            self::schreiben(self::ordner() . '/sms.json', (string)json_encode($liste), 0600);
+        });
     }
 }

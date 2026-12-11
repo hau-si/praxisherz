@@ -1,0 +1,38 @@
+#!/usr/bin/php
+<?php
+declare(strict_types=1);
+// Praxisaushang automatisch drucken (Praxis → Öffnungszeiten → Aushang): jeden Morgen vom Dienst kienzle-aushang als ks-core gestartet.
+// Druckt für jeden Urlaub bzw. jede Schließung, deren Drucktag (n Praxisöffnungstage vorher) erreicht ist, einmal den Aushang mit lp.
+// Ins Protokoll nur Anzahl und Drucker, keine Inhalte.
+require dirname(__DIR__) . '/php/bootstrap.php';
+
+use Kienzle\Core\{Aushang, Config, Database, Zeiten};
+
+// Nur für Tests: heutiges Datum vorgeben.
+if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)getenv('KIENZLE_HEUTE'))) Zeiten::$heute = (string)getenv('KIENZLE_HEUTE');
+$config = Config::load(getenv('KIENZLE_CORE_CONFIG') ?: Config::FILE);
+$db = new Database($config->dataDir);
+$z = new Zeiten($db);
+$a = new Aushang($db, $z);
+$anschrift = json_decode((string)$db->setting('praxis.anschrift'), true);
+$praxis = ['name' => $config->practice];
+foreach (['street', 'city', 'contact'] as $k) $praxis[$k] = is_array($anschrift) && is_string($anschrift[$k] ?? null) ? $anschrift[$k] : '';
+$lp = getenv('KIENZLE_LP') ?: '/usr/bin/lp';
+$drucker = $a->einstellungen()['drucker'];
+$n = 0;
+foreach ($a->faellig() as $e) {
+    $p = proc_open([$lp, '-d', $drucker, '-t', 'Praxisaushang'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $rohr);
+    if (!is_resource($p)) { $a->ergebnis(false, 'lp ließ sich nicht starten.'); exit(1); }
+    fwrite($rohr[0], $a->pdf($e, $praxis));
+    fclose($rohr[0]);
+    $aus = stream_get_contents($rohr[1]) . stream_get_contents($rohr[2]);
+    if (proc_close($p) !== 0) {
+        $a->ergebnis(false, 'Drucker „' . $drucker . '“: ' . mb_substr(trim((string)$aus), 0, 200));
+        fwrite(STDERR, "Aushang: Druck auf $drucker fehlgeschlagen.\n");
+        exit(1);
+    }
+    $a->vermerken($e);
+    $a->ergebnis(true, 'Aushang „' . Zeiten::titel($e) . '“ gedruckt.');
+    $n++;
+}
+echo $n > 0 ? "Aushang: $n gedruckt auf $drucker.\n" : '';

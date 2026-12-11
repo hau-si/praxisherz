@@ -52,6 +52,36 @@ class Umgebung(unittest.TestCase):
 
 
 class Praxisdrucker(Umgebung):
+    def test_bestand_und_wiederherstellen(self):
+        """Für die Sicherung: echte Drucker merken und nach einem Totalausfall wieder anlegen; Kennwörter sind nie dabei."""
+        self.d.add('tm-m30iii', '', '192.0.2.80', [])
+        self.d.add('office', 'A4-Empfang', '192.0.2.90', ['samba', 'ipp'])
+        self.d.set_workgroup('PRAXIS')
+        (self.t / 'state' / 'dateifreigaben.json').write_text(json.dumps({'fax/ablage': True}))
+        b = self.d.bestand()
+        self.assertEqual([(r['name'], r['uri'], r['freigabe']) for r in b['drucker']],
+                         [('A4-Empfang', 'ipp://192.0.2.90/ipp/print', ['ipp', 'samba']), ('TM-m30III', 'socket://192.0.2.80:9100', [])])
+        self.assertEqual((b['arbeitsgruppe'], b['dateifreigaben']), ('PRAXIS', ['fax/ablage']))
+        self.assertNotIn('kennwort', json.dumps(b).lower())
+        # Neue VM: nichts mehr da.
+        for datei in ('cups.json', 'state/freigaben.json', 'state/netz.json', 'state/dateifreigaben.json', 'kienzle-netz.conf'):
+            (self.t / datei).unlink(missing_ok=True)
+        b['drucker'].append({'name': 'Böse Name', 'uri': 'file:///etc/shadow', 'beschreibung': 'Praxisherz Bondrucker', 'freigabe': []})
+        b['drucker'].append({'name': 'Fremd', 'uri': 'socket://192.0.2.81:9100', 'beschreibung': 'nicht von hier', 'freigabe': []})
+        done, offen = self.d.wiederherstellen(b)
+        q = self.cups()['queues']
+        self.assertEqual(sorted(q), ['A4-Empfang', 'TM-m30III'])
+        self.assertEqual(q['A4-Empfang']['uri'], 'ipp://192.0.2.90/ipp/print')
+        self.assertEqual({x['name']: x['share'] for x in self.d.queues()}, {'A4-Empfang': ['ipp', 'samba'], 'TM-m30III': []})
+        self.assertEqual(self.d.network()['arbeitsgruppe'], 'PRAXIS')
+        self.assertEqual(len(done), 3, done)
+        self.assertEqual(len(offen), 1)
+        self.assertIn('fax/ablage', offen[0])
+        self.assertIn('Kennwort vergeben', offen[0])
+        # Ein zweiter Lauf legt nichts doppelt an.
+        self.assertEqual(self.d.wiederherstellen(b)[0], [])
+        self.assertEqual(self.d.wiederherstellen('kaputt'), ([], []))
+
     def test_anlegen_und_entfernen(self):
         self.assertIn('angelegt', self.d.add('tm-m30iii', '', '192.0.2.80', []))
         self.assertIn('angelegt', self.d.add('office', 'A4-Empfang', '192.0.2.90', ['samba', 'ipp']))
@@ -92,6 +122,17 @@ class Praxisdrucker(Umgebung):
             self.d.add('bon', 'fremd', '192.0.2.80', [])
         with self.assertRaises(self.d.Fehler):
             self.d.set_share('Fremd', ['samba'])
+
+    def test_etikettendrucker(self):
+        self.assertIn('angelegt', self.d.add('zebra', '', '192.0.2.81', []))
+        q = self.cups()['queues']['Etiketten']
+        self.assertEqual(q['uri'], 'socket://192.0.2.81:9100')
+        call = next(c for c in self.cups()['calls'] if c[0] == 'lpadmin' and 'Etiketten' in c)
+        self.assertEqual(call[call.index('-m') + 1], 'raw')
+        self.assertIn('Praxisherz Etikettendrucker', call)
+        self.assertIn('Testseite', self.d.test_page('Etiketten'))
+        job = self.cups()['jobs'][-1]
+        self.assertIn('raw', job['args'])
 
     def test_suche_testseite_fehler(self):
         found = self.d.discover()
@@ -199,6 +240,26 @@ class IppEverywhere(Umgebung):
         cmd.chmod(0o755)
         m['printers'] = [{'name': 'Beispiel-PDF', 'label': 'PDF', 'command': 'printer/druck', 'formats': ['application/pdf'], 'share': ['ipp']}]
         return m
+
+    def test_gefaelschtes_modulverzeichnis(self):
+        """Werte aus dem Modulverzeichnis landen in einer Einheit, die root startet: ein Zeilenumbruch darf keine eigene Zeile ergeben."""
+        m = self.printer()
+        gut = {**m['printers'][0], 'modul': 'beispiel', 'scheme': 'kienzle-beispiel-beispiel-pdf'}
+        self.assertIn('User=ks-beispiel', self.d.unit_text(gut, 47100))
+        for feld, wert in (('name', 'x\nUser=root'), ('modul', 'beispiel\nUser=root'), ('formats', ['application/pdf\nUser=root']),
+                           ('command', 'printer/druck -x'), ('command', '../../bin/sh'), ('scheme', 'a b'), ('formats', [])):
+            with self.assertRaises(self.d.Fehler, msg=feld):
+                self.d.unit_text({**gut, feld: wert}, 47100)
+        # Ein Verzeichnis, das für andere schreibbar oder ein Verweis ist, zählt wie „keine Module“.
+        self.registry(m)
+        self.assertEqual(len(self.d._registry()), 1)
+        os.chmod(self.d.MODULES, 0o666)
+        self.assertEqual(self.d._registry(), [])
+        echt = Path(str(self.d.MODULES) + '.echt')
+        os.chmod(self.d.MODULES, 0o640)
+        os.replace(self.d.MODULES, echt)
+        os.symlink(echt, self.d.MODULES)
+        self.assertEqual(self.d._registry(), [])
 
     def test_anlegen_und_entfernen(self):
         self.registry(self.printer())

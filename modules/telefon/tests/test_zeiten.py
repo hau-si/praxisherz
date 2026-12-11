@@ -104,7 +104,17 @@ class Zeiten(unittest.TestCase):
         st = json.loads((kzf / 'zeiten-stand.json').read_text())
         st['fehler']['zeit'] -= 2 * 3600
         (kzf / 'zeiten-stand.json').write_text(json.dumps(st))
-        self.assertIn('2 Ansagen', self.lauf())
+        aus = self.lauf()
+        self.assertIn('2 Ansagen', aus)
+        # Einfacher Ablauf (lib/kzf_einfach.py): feste Ansagen und Ansagen „geschlossen“ je Zeitabschnitt
+        self.assertIn('Zeitabschnitte „geschlossen“', aus)
+        einfach = kzf / 'einfach'
+        for name in ('rezept_menue', 'termin_menue', 'praxis_menue', 'fach_menue', 'name', 'danke'):
+            self.assertTrue((einfach / f'{name}.ulaw').is_file(), name)
+        zu = json.loads((einfach / 'zu.json').read_text())
+        self.assertTrue(zu['abschnitte'])
+        self.assertTrue(all((einfach / 'zu' / f"{x['datei']}.ulaw").is_file() for x in zu['abschnitte']))
+        self.assertIn('wieder für Sie da', zu['abschnitte'][0]['text'] + zu['abschnitte'][-1]['text'] + ' '.join(x['text'] for x in zu['abschnitte']))
         toml = tomllib.loads((kzf / 'kienzlefon.toml').read_text())
         self.assertEqual(toml['oeffnungszeiten']['montag'], ['08:00-12:00', '14:00-18:00'])
         self.assertEqual(toml['telefonzeiten']['montag'], ['08:00-11:30'])
@@ -151,6 +161,28 @@ class Zeiten(unittest.TestCase):
         self.lauf()
         self.assertEqual(sorted(d.name for d in root.iterdir() if not d.name.startswith('.')), ['f' * 32])
 
+
+
+class Stundenweise(unittest.TestCase):
+    """Stundenweise Schließung: je Tag und Zeitraum eine Sonderansage nur in diesen Stunden (ohne Erzeugen der Ansagen)."""
+
+    def test_gewuenscht(self):
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        code = ('import sys, json\nfrom datetime import date\nfrom importlib.machinery import SourceFileLoader\n'
+                f'z = SourceFileLoader("zeiten_abgleich", {str(MODUL / "lib/zeiten-abgleich")!r}).load_module()\n'
+                'p = json.loads(sys.stdin.read())\n'
+                'print(json.dumps(z.gewuenscht(p, date(2027, 1, 4), {898})))\n')
+        e = {'id': 'e9', 'art': 'fortbildung', 'titel': 'Fortbildung', 'von': '2027-01-04', 'bis': '2027-01-05', 'stunden': ['12:00-18:00', 'kaputt'],
+             'telefon': True, 'ansage': 'Heute ab 12 Uhr geschlossen.'}
+        r = subprocess.run([sys.executable, '-B', '-c', code], input=json.dumps({'ereignisse': [e]}), capture_output=True, text=True,
+                           env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t), 'KIENZLE_PROGRAMM': str(MODUL), 'LANG': 'C.UTF-8', 'KIENZLE_PIPER_UMGEBUNG': '1'})
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+        soll = sorted(json.loads(r.stdout).values(), key=lambda m: m['valid_from'])
+        self.assertEqual([(m['valid_from'], m['expires_at']) for m in soll],
+                         [('2027-01-04T12:00:00', '2027-01-04T18:00:00'), ('2027-01-05T12:00:00', '2027-01-05T18:00:00')])
+        self.assertTrue(all(m['block_phone_hours'] and m['quelle'] == 'praxisherz-zeiten' for m in soll))
+        self.assertEqual(sorted(m['priority'] for m in soll), [897, 899], 'belegte Priorität ausgelassen, eindeutig je Ansage')
 
 if __name__ == '__main__':
     unittest.main()

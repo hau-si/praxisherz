@@ -123,4 +123,51 @@ function test_zeitplan_und_mail(): void {
     check(req_b($env) === ['action' => 'blatt-neu', 'praxis' => 'Praxis Beispiel'], 'Blatt-Anfrage');
 }
 
+function test_onlinespeicher(): void {
+    $geheim = 'ErfundenerGeheimerSchluessel0123456789';
+    [$env, $bk] = bk_env(['eingerichtet' => time()]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, null, $bk);
+    $p = $b->get('/verwaltung/sicherung')->body;
+    check(str_contains($p, 'id="online"') && str_contains($p, 'Onlinespeicher einrichten') && str_contains($p, 'Hetzner Object Storage – Falkenstein')
+        && str_contains($p, 'Synology C2 Object Storage – Europa 1') && str_contains($p, 'IONOS Object Storage – Berlin') && str_contains($p, 'AV-Vertrag'), 'Formular Onlinespeicher fehlt');
+    $gut = ['aktion' => 'online-einrichten', 'wahl' => 'hetzner|nbg1.your-objectstorage.com', 'bucket' => ' praxis-beispiel ', 'ordner' => '', 'kennung' => 'ERFUNDENEKENNUNG01', 'geheim' => $geheim];
+    $r = $b->post('/verwaltung/sicherung', $gut);
+    check($r->status === 303 && req_b($env) === ['action' => 'online-einrichten', 'online' => ['anbieter' => 'hetzner', 'endpunkt' => 'nbg1.your-objectstorage.com', 'region' => '',
+        'bucket' => 'praxis-beispiel', 'ordner' => 'praxisherz', 'kennung' => 'ERFUNDENEKENNUNG01', 'geheim' => $geheim], 'praxis' => 'Praxis Beispiel'], 'Anfrage Onlinespeicher');
+    check(!str_contains((string)file_get_contents($env->audit->path()), $geheim) && !str_contains((string)file_get_contents($env->audit->path()), 'ERFUNDENEKENNUNG01'), 'Zugangsdaten im Protokoll');
+    check(str_contains(implode("\n", $env->audit->recent()), 'sicherung-online-einrichten'), 'Einrichten nicht protokolliert');
+    $b->post('/verwaltung/sicherung', ['wahl' => 'andere|', 'endpunkt' => 'https://S3.example.org/', 'region' => 'de-1'] + $gut);
+    $q = req_b($env)['online'];
+    check($q['anbieter'] === 'andere' && $q['endpunkt'] === 's3.example.org' && $q['region'] === 'de-1', 'anderer Anbieter');
+    foreach ([['wahl' => ''], ['wahl' => 'unbekannt|x'], ['wahl' => 'hetzner|hel1.your-objectstorage.com'], ['wahl' => 'hetzner|'], ['wahl' => 'andere|'], ['bucket' => ''], ['kennung' => ''], ['geheim' => '']] as $falsch) {
+        check($b->post('/verwaltung/sicherung', $falsch + $gut)->status === 422, 'angenommen: ' . json_encode($falsch));
+    }
+    // Eingerichtet: Anzeige ohne Zugangsdaten, Prüfen und Entfernen.
+    file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => time(), 'online' => ['anbieter' => 'hetzner', 'endpunkt' => 'nbg1.your-objectstorage.com', 'bucket' => 'praxis-<b>',
+        'ordner' => 'praxisherz', 'seit' => time(), 'geheim' => $geheim], 'online_sicherung' => ['ok' => false, 'zeit' => time(), 'meldung' => 'nicht <i>erreichbar']]));
+    $p = $b->get('/verwaltung/sicherung')->body;
+    check(str_contains($p, 'Hetzner Object Storage (Nürnberg)') && str_contains($p, 'praxis-&lt;b&gt;/praxisherz') && str_contains($p, 'nicht &lt;i&gt;erreichbar') && !str_contains($p, 'Onlinespeicher einrichten'), 'Anzeige Onlinespeicher');
+    check(!str_contains($p, $geheim), 'geheimer Schlüssel auf der Seite');
+    check(str_contains($p, '<span class="tag err">Fehler</span>') && str_contains($p, 'data-loeschen="Onlinespeicher entfernen?"'), 'Marke oder Rückfrage fehlt');
+    $b->post('/verwaltung/sicherung', ['aktion' => 'online-pruefen']);
+    check(req_b($env) === ['action' => 'online-pruefen'], 'Prüfen');
+    $b->post('/verwaltung/sicherung', ['aktion' => 'online-entfernen']);
+    check(req_b($env) === ['action' => 'online-entfernen'], 'Entfernen');
+    // Speicher mit SFTP-Zugang (z. B. Storage Box) aus „Verbindungen“.
+    file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => time()]));
+    check(str_contains($b->get('/verwaltung/sicherung')->body, 'your-storagebox.de') && str_contains($b->get('/verwaltung/sicherung')->body, 'kein SFTP-Speicher eingetragen'), 'Anleitung Storage Box fehlt');
+    $b->post('/verwaltung/sicherung', ['aktion' => 'online-einrichten', 'wahl' => 'sftp|box', 'ordner' => 'praxisherz', 'bucket' => '', 'kennung' => '', 'geheim' => '']);
+    check(req_b($env) === ['action' => 'online-einrichten', 'online' => ['art' => 'ziel', 'id' => 'box', 'ordner' => 'praxisherz-sicherung'], 'praxis' => 'Praxis Beispiel'], 'Anfrage SFTP-Speicher');
+    check($b->post('/verwaltung/sicherung', ['aktion' => 'online-einrichten', 'wahl' => 'sftp|../x'])->status === 422, 'ungültige Kennung angenommen');
+    file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => time(), 'online' => ['anbieter' => 'sftp', 'name' => 'SFTP-Speicher „Storage <Box>“', 'endpunkt' => 'u000000.example.org:23',
+        'ordner' => 'praxisherz-sicherung', 'seit' => time()]]));
+    $p = $b->get('/verwaltung/sicherung')->body;
+    check(str_contains($p, 'Storage &lt;Box&gt;') && str_contains($p, '<code>u000000.example.org:23</code>') && str_contains($p, '<td>Ordner</td><td><code>praxisherz-sicherung</code>'), 'Anzeige SFTP-Speicher');
+    // Ohne erste Sicherung kein Onlinespeicher.
+    [$env2, $bk2] = bk_env();
+    problem(fn() => $bk2->online(['wahl' => 'hetzner|nbg1.your-objectstorage.com', 'bucket' => 'praxis-beispiel', 'kennung' => 'ERFUNDENEKENNUNG01', 'geheim' => $geheim], 'P'), 422, 'Onlinespeicher ohne Sicherung');
+    foreach (Backup::ANBIETER as [$name, $orte]) foreach (array_keys($orte) as $host) check(!preg_match('/^(hel1|us-|tw-)|eu-south/', $host), 'Standort außerhalb: ' . $host);
+}
+
 run_tests();

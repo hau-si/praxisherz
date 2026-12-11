@@ -217,6 +217,22 @@ class Updater(Umgebung):
         self.assertIn('Signatur, Manifest und alle Dateien geprüft', (self.t / 'state' / 'update.log').read_text())
         self.assertTrue((self.t / 'core' / 'releases' / '0.4.0' / 'installer' / 'install.sh').is_file())
 
+    def test_rueckschritt_folgt_keinen_verweisen(self):
+        """Ein Verweis im Datenordner der Weboberfläche bleibt ein Verweis – sein Ziel (z. B. eine root-Datei) wird nie hineinkopiert."""
+        geheim = self.t / 'geheim.txt'
+        geheim.write_text('nur für root')
+        ordner = self.t / 'fremder-ordner'
+        ordner.mkdir()
+        (ordner / 'x').write_text('fremd')
+        os.symlink(geheim, self.up.DATA / 'verweis')
+        os.symlink(ordner, self.up.DATA / 'verweis-ordner')
+        self.publish('0.4.0')
+        self.request({'action': 'installieren', 'version': '0.4.0'})
+        self.up.restore(self.up.latest_snapshot('0.3.0'))
+        self.assertTrue((self.up.DATA / 'verweis').is_symlink())
+        self.assertTrue((self.up.DATA / 'verweis-ordner').is_symlink())
+        self.assertEqual((ordner / 'x').read_text(), 'fremd')
+
     def test_rueckschritt_stellt_besitzer_wieder_her(self):
         """Der Rückschritt läuft als root; die Dateien dürfen danach nicht root gehören (sonst öffnet ks-core die Datenbank nicht mehr)."""
         from unittest import mock
@@ -368,6 +384,60 @@ class Updater(Umgebung):
         self.assertIn('0.3.0 wiederhergestellt', s['message'])
         self.assertEqual(self.current(), '0.3.0')
         self.assertEqual(self.data(), 'daten 0.3.0')              # vom kaputten Installer veränderte Daten zurück
+
+    def _start_merken(self):
+        merker = self.t / 'gestartet'
+        skript = self.t / 'start'
+        skript.write_text(f'#!/bin/sh\necho start >> "{merker}"\n')
+        skript.chmod(0o755)
+        self.up.START = str(skript)
+        return merker
+
+    def test_voller_datentraeger_beim_schnappschuss_startet_wieder(self):
+        """Bricht der Schnappschuss nach dem Anhalten ab, laufen die Dienste wieder, und der Status steht auf Fehler (nicht „running“)."""
+        import errno
+        merker = self._start_merken()
+        self.publish('0.4.0')
+        with mock.patch.object(self.up.shutil, 'copytree', side_effect=OSError(errno.ENOSPC, 'No space left on device')):
+            self.request({'action': 'installieren', 'version': '0.4.0'})
+        s = self.status()
+        self.assertEqual(s['state'], 'failed', s)
+        self.assertEqual(s['step'], '')
+        self.assertIn('Datenträger ist voll', s['message'])
+        self.assertIn('nichts verändert', s['message'])
+        self.assertTrue(merker.is_file(), 'Dienste wurden nicht wieder gestartet')
+        self.assertEqual(self.current(), '0.3.0')
+        self.assertEqual(self.data(), 'daten 0.3.0')
+        snaps = self.t / 'state' / 'schnappschuesse' / 'core'
+        self.assertEqual(list(snaps.iterdir()) if snaps.is_dir() else [], [])       # kein halber Schnappschuss
+        self.assertFalse((self.t / 'state' / 'arbeit' / 'core-0.4.0').exists())
+
+    def test_abbruch_auch_wenn_protokoll_und_status_scheitern(self):
+        """Bei vollem Datenträger scheitern auch Protokoll und Status: Die Dienste starten trotzdem."""
+        merker = self._start_merken()
+        self.up._abbruch('0.3.0', None, OSError(28, 'voll'))
+        self.assertTrue(merker.is_file())
+        merker.unlink()
+        with mock.patch.object(self.up, 'log', side_effect=OSError(28, 'voll')), mock.patch.object(self.up, 'set_status', side_effect=OSError(28, 'voll')):
+            self.up._abbruch('0.3.0', None, OSError(28, 'voll'))
+        self.assertTrue(merker.is_file())
+
+    def test_unerwarteter_fehler_nach_dem_schnappschuss_springt_zurueck(self):
+        self.publish('0.4.0')
+        with mock.patch.object(self.up, 'healthy', side_effect=[OSError('curl fehlt'), True]):
+            self.request({'action': 'installieren', 'version': '0.4.0'})
+        s = self.status()
+        self.assertEqual(s['state'], 'failed', s)
+        self.assertIn('0.3.0 wiederhergestellt', s['message'])
+        self.assertEqual(self.current(), '0.3.0')
+        self.assertEqual(self.data(), 'daten 0.3.0')
+
+    def test_schnappschuss_ohne_sonderdateien(self):
+        os.mkfifo(self.t / 'daten' / 'leitung')
+        self.publish('0.4.0')
+        self.request({'action': 'installieren', 'version': '0.4.0'})
+        self.assertEqual(self.status()['state'], 'done', self.status())
+        self.assertFalse((self.up.latest_snapshot('0.3.0') / 'daten' / 'leitung').exists())
 
     def test_pruefung_nach_start_ruecksprung(self):
         self.publish('0.4.0', extra={'KAPUTT': '1'})

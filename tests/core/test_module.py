@@ -153,6 +153,41 @@ class Modulverwaltung(unittest.TestCase):
         self.assertEqual((snaps[-1] / 'kasse.sqlite').read_text(), 'daten 1.0.0')
         self.assertFalse((snaps[-1] / 'run' / 'asterisk.ctl').exists())
 
+    def test_schnappschuesse_nach_zeit_nicht_nach_namen(self):
+        """„beta.10“ steht nach dem Namen vor „beta.9“: Der eben angelegte Schnappschuss darf nie der sein, der gelöscht wird."""
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        letzter = None
+        for n in (7, 8, 9, 10, 11):
+            (self.data() / 'kasse.sqlite').write_text(f'daten beta.{n}')
+            letzter = self.mo.snapshot('test-kasse', f'0.1.0-beta.{n}')
+            self.assertTrue(letzter.is_dir(), f'Schnappschuss beta.{n} wurde gleich wieder gelöscht')
+        namen = sorted(p.name.rsplit('-', 1)[0] for p in letzter.parent.iterdir())
+        self.assertEqual(namen, ['0.1.0-beta.10', '0.1.0-beta.11', '0.1.0-beta.9'])
+        (self.data() / 'kasse.sqlite').write_text('kaputt')
+        self.mo.restore('test-kasse', letzter)
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'daten beta.11')
+        self.assertFalse((self.data().parent / 'test-kasse.vorher').exists())
+        self.assertFalse((self.data().parent / 'test-kasse.zurueck').exists())
+
+    def test_rueckweg_ohne_schnappschuss_laesst_daten_stehen(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'kasse.sqlite').write_text('wichtig')
+        with self.assertRaises(self.mo.Fehler):
+            self.mo.restore('test-kasse', self.t / 'state' / 'schnappschuesse' / 'test-kasse' / 'gibt-es-nicht')
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'wichtig')
+
+    @unittest.skipUnless(os.geteuid() == 0, 'braucht root')
+    def test_rueckweg_behaelt_den_besitzer(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        datei = self.data() / 'kasse.sqlite'
+        datei.write_text('daten')
+        os.chown(datei, 65534, 65534)
+        os.chown(self.data(), 65534, 65534)
+        snap = self.mo.snapshot('test-kasse', '1.0.0')
+        self.assertEqual((os.stat(snap / 'kasse.sqlite').st_uid, os.stat(snap).st_uid), (65534, 65534))
+        self.mo.restore('test-kasse', snap)
+        self.assertEqual((os.stat(datei).st_uid, os.stat(datei).st_gid, os.stat(self.data()).st_uid), (65534, 65534, 65534))
+
     def test_automatisch_aktualisieren(self):
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
         self.bundle('1.1.0')
@@ -170,6 +205,76 @@ class Modulverwaltung(unittest.TestCase):
         self.assertEqual(self.mo.auto_update(), ['test-kasse'])
         self.assertEqual((self.t / 'opt' / 'test-kasse' / 'current').resolve().parent.name, '1.1.0')
         self.assertIsNone(self.mo.read_status()['installed'][0]['update'])
+
+    def test_abbruch_nach_dem_anhalten_startet_das_modul_wieder(self):
+        """Voller Datenträger beim Einspielen: Die bisherige Version läuft weiter, die Meldung ist verständlich, der Status hängt nicht."""
+        import errno
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        self.bundle('1.1.0')
+        gestartet = []
+        with mock.patch.object(self.mo, 'deploy', side_effect=OSError(errno.ENOSPC, 'No space left on device')), \
+                mock.patch.object(self.mo, 'start', side_effect=lambda names: gestartet.append(list(names))):
+            (self.t / 'anfragen' / 'module.json').write_text(json.dumps({'action': 'aktualisieren', 'id': 'test-kasse'}))
+            self.mo.handle()
+        s = self.mo.read_status()
+        self.assertIsNone(s['running'])
+        self.assertFalse(s['last']['ok'])
+        self.assertIn('Datenträger ist voll', s['last']['message'])
+        self.assertEqual(gestartet, [['kienzle-test-kasse-php.service']])
+        self.assertEqual((self.t / 'opt' / 'test-kasse' / 'current').resolve().parent.name, '1.0.0')
+        self.assertFalse((self.t / 'state' / 'arbeit' / 'test-kasse').exists())
+
+    def test_unerwarteter_fehler_nach_dem_einspielen_springt_zurueck(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'kasse.sqlite').write_text('daten 1.0.0')
+        self.bundle('1.1.0')
+        with mock.patch.object(self.mo, 'register', side_effect=[OSError('nginx fehlt'), None]):
+            with self.assertRaises(self.mo.Fehler) as e:
+                self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
+        self.assertIn('Zurück auf 1.0.0', str(e.exception))
+        self.assertEqual((self.t / 'opt' / 'test-kasse' / 'current').resolve().parent.name, '1.0.0')
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'daten 1.0.0')
+
+    def test_schnappschuss_erst_nach_paketen_und_ohne_reste(self):
+        """Scheitern die Pakete, wird nichts kopiert; ein abgebrochener Schnappschuss bleibt nicht liegen."""
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        self.bundle('1.1.0')
+        snaps = self.t / 'state' / 'schnappschuesse' / 'test-kasse'
+        with mock.patch.object(self.mo, 'packages', side_effect=self.mo.Fehler('Pakete ließen sich nicht installieren')):
+            with self.assertRaises(self.mo.Fehler):
+                self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
+        self.assertFalse(snaps.exists() and any(snaps.iterdir()))
+        with mock.patch.object(self.mo.shutil, 'copytree', side_effect=OSError(28, 'voll')):
+            with self.assertRaises(OSError):
+                self.mo.snapshot('test-kasse', '1.0.0')
+        self.assertEqual(list(snaps.iterdir()), [])
+
+    def test_naechtlicher_lauf_hat_einen_dienst_ohne_schreibschutz(self):
+        """Der stündliche Prüfdienst ist schreibgeschützt und installiert deshalb nie; das macht nachts ein eigener Dienst."""
+        vorlagen = ROOT / 'installer' / 'vorlagen'
+        pruefen = (vorlagen / 'kienzle-module-pruefen.service').read_text(encoding='utf-8')
+        auto = (vorlagen / 'kienzle-module-auto.service').read_text(encoding='utf-8')
+        timer = (vorlagen / 'kienzle-module-auto.timer').read_text(encoding='utf-8')
+        self.assertIn('ProtectSystem=full', pruefen)
+        self.assertIn('kienzle-module pruefen\n', pruefen)
+        self.assertNotIn('ProtectSystem', auto.replace('# Ohne ProtectSystem', ''))
+        self.assertIn('ExecStart=/opt/kienzle/core/current/bin/kienzle-module automatisch\n', auto)
+        self.assertIn('OnCalendar=*-*-* 02:', timer)
+        install = (ROOT / 'installer' / 'install.sh').read_text(encoding='utf-8')
+        self.assertIn('kienzle-module-auto.timer kienzle-aushang.timer', install)       # eingeschaltet
+        # Das Programm: „pruefen“ ohne --sofort aktualisiert nicht, „automatisch“ schon.
+        import importlib.machinery
+        import importlib.util
+        lader = importlib.machinery.SourceFileLoader('kienzle_module_bin', str(ROOT / 'core' / 'bin' / 'kienzle-module'))
+        prog = importlib.util.module_from_spec(importlib.util.spec_from_loader('kienzle_module_bin', lader))
+        lader.exec_module(prog)
+        with mock.patch.object(prog.mo, 'check', return_value={}), mock.patch.object(prog.mo, 'auto_update') as auto_update:
+            self.assertEqual(prog.main(['pruefen']), 0)
+            auto_update.assert_not_called()
+            self.assertEqual(prog.main(['automatisch']), 0)
+            auto_update.assert_called_once()
+            self.assertEqual(prog.main(['pruefen', '--sofort']), 0)
+            self.assertEqual(auto_update.call_count, 2)
 
     def test_nicht_waehrend_beschaeftigt(self):
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
@@ -213,6 +318,25 @@ class Modulverwaltung(unittest.TestCase):
         (d / 'systemd' / 'kienzle-test-kasse-worker.service').write_text('[Service]\nUser=ks-test-kasse\nExecStart=/bin/true\n')
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
         self.assertTrue((self.t / 'units' / 'kienzle-test-kasse-worker.service').is_file())
+
+    def test_dienste_ohne_vorrechte(self):
+        """systemd führt Befehle mit „+“ oder „!“ als root aus – auch kombiniert, ohne Pfad, nach „;“ und in Auslösern."""
+        d = self.bundle('1.0.0', services='services = ["kienzle-test-kasse-worker.service", "kienzle-test-kasse-worker.timer"]')
+        (d / 'systemd').mkdir()
+        dienst, timer = d / 'systemd' / 'kienzle-test-kasse-worker.service', d / 'systemd' / 'kienzle-test-kasse-worker.timer'
+        timer.write_text('[Timer]\nOnCalendar=daily\nUnit=kienzle-test-kasse-worker.service\n')
+        for zeile in ('ExecStart=+-/bin/sh -c true', 'ExecStart=-+/bin/sh', 'ExecStart=@+/bin/sh', 'ExecStart=+bash -c true', 'ExecStartPre=!!/bin/true',
+                      'ExecStart=/bin/true ; +/bin/sh', 'ExecStart=/bin/true \\\n ; +sh', 'ExecStart=sh -c true'):
+            dienst.write_text(f'[Service]\nUser=ks-test-kasse\n{zeile}\n')
+            with self.assertRaises(self.mo.Fehler, msg=zeile):
+                self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        dienst.write_text('[Service]\nUser=ks-test-kasse\nExecStart=-/bin/true --x ; /bin/true\n')
+        for auslöser in ('[Timer]\nOnCalendar=daily\nUnit=ssh.service\n', '[Timer]\nOnCalendar=daily\n[Service]\nExecStart=/bin/true\n'):
+            timer.write_text(auslöser)
+            with self.assertRaises(self.mo.Fehler, msg=auslöser):
+                self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        timer.write_text('[Timer]\nOnCalendar=daily\nUnit=kienzle-test-kasse-worker.service\n')
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
 
     def zweites_modul(self, mid: str, extra: str, api: str = '2') -> None:
         d = self.t / 'mitgeliefert' / mid
@@ -310,6 +434,9 @@ class Modulverwaltung(unittest.TestCase):
         self.assertFalse(su['web']['uploads'])
         self.assertIn('php_admin_flag[file_uploads] = off', self.mo.fpm_conf(su))
         self.assertIn('php_admin_value[opcache.revalidate_path] = 1', self.mo.fpm_conf(su))
+        # Device Flow: das Modul liest nur seine eigene Zugangsdatei, nie die der anderen
+        self.assertIn(':/etc/kienzle/verbindungen/zugang/kasse.json:', self.mo.fpm_conf(su))
+        self.assertNotIn('/etc/kienzle/verbindungen/zugang/:', self.mo.fpm_conf(su))
 
 
 if __name__ == '__main__':
