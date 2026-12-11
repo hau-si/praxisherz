@@ -35,7 +35,7 @@ final class FhirClient {
             'X-API-Key: ' . $schluessel,
             'X-TreatWarningAsError: true',
             'Prefer: return=OperationOutcome',
-            'User-Agent: kienzle-kasse/' . $version,
+            'User-Agent: praxisherz-kasse/' . $version,
         ];
         if ($alsPatient) $kopf[] = 'X-FHIR-Profile: ' . self::PROFIL_PATIENT;
         $basis = rtrim((string)$this->config->get('fhir', 'base_url'), '/');

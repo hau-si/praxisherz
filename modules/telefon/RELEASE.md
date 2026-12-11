@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.82
+
+- Nach außen sichtbare Namen ohne „Kienzle“: Die Telefonanlage meldet sich beim SIP-Anbieter als `Praxisherz` (vorher `KienzleSuite`, wirkt nach dem nächsten Anwenden der Anlage), die Kennung gegenüber T2med heißt `praxisherz-telefon`. Kienzlefon selbst bleibt unverändert. Wunsch des Nutzers 11.12.2026. Nicht gegen echtes T2med bzw. den echten SIP-Anbieter geprüft.
+
 ## 0.1.0-beta.81
 
 - **Neue Ansicht der Anliegen (Entwurf B, Wahl des Nutzers 10.12.2026):** links je Angabe eine Kachel mit erkanntem Text und – bei einer Aufnahme – Abspielknopf
