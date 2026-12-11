@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.0-beta.258",
+    "punkte": [
+      {"titel": "Telefon: Patient je Arbeitsplatz oder je Benutzer", "text": "Unter Telefon → Einstellungen → Antworttexte legen Sie fest, ob der aus T2med aufgerufene Patient nur an diesem PC gilt oder an allen PCs derselben Person.", "link": "/telefon/antworttexte", "modul": "telefon"}
+    ]
+  },
+  {
     "version": "0.22.0-beta.257",
     "punkte": [
       {"titel": "Telefon kennt den Patienten des Tabs", "text": "Auch das Telefon übernimmt den Patienten, der im selben Browser-Tab in Kasse, Fragebogen, Signatur oder Sono gewählt ist. Ein Patient aus T2med gilt im Telefon nur an diesem Arbeitsplatz (Browser): Kolleginnen an anderen PCs behalten ihren eigenen Patienten.", "link": "", "modul": "telefon"}
