@@ -61,6 +61,19 @@ try {
         echo json_encode(['hinweise' => $darfVorgang ? Seite::hinweise(sg_basis()) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
+    if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
+        // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (KienzleUebergabe der Basis, mit T2med-Zugang).
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$darfVorgang || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
+        try {
+            if ($rel === '/patient-uebergabe') { echo json_encode(['code' => KienzleSignatur\Start::uebergeben((string)($_POST['ziel'] ?? ''), (string)($_POST['kontext'] ?? ''))]); exit; }
+            $_POST['code'] = KienzleSignatur\Start::ausUebergabe((string)($_POST['von'] ?? ''), (string)($_POST['code'] ?? ''), sg_fhir(), (string)($_SERVER['HTTP_HOST'] ?? ''));
+            $rel = '/start-einloesen';
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            http_response_code(409); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); exit;
+        }
+    }
     if ($rel === '/start-einloesen') {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');

@@ -126,6 +126,17 @@ try {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         $json(['hinweise' => $r['lesen'] ? Einladungen::hinweise($base) : []]);
     }
+    if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
+        // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (KienzleUebergabe der Basis, mit T2med-Zugang).
+        if ($methode !== 'POST' || !($r['start'] || $r['scores']) || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        try {
+            if ($rel === '/patient-uebergabe') $json(['code' => Start::uebergeben($k, (string)($_POST['ziel'] ?? ''), (string)($_POST['kontext'] ?? ''))]);
+            $_POST['code'] = Start::ausUebergabe($k, (string)($_POST['von'] ?? ''), (string)($_POST['code'] ?? ''), fb_fhir(), (string)($_SERVER['HTTP_HOST'] ?? ''));
+            $rel = '/start-einloesen';
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $json(['error' => $e->getMessage()], 409);
+        }
+    }
     if ($rel === '/start-einloesen') {
         if ($methode !== 'POST' || !($r['start'] || $r['scores']) || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
         $p = Start::einloesen((string)($_POST['code'] ?? ''));

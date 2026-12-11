@@ -1,11 +1,15 @@
 # Release-Notizen Sono (Modul `sono`)
 
-## 0.1.0-beta.24
+## 0.1.0-beta.25
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Patientenkarte aus der Basis (core_api 5): großes rotes Herz, ein Klick auf Herz oder Name
   öffnet die Akte in T2med (mit Patientennummer). Die Karte steht jetzt oben über Befund und PDF-Vorschau (vorher nur über der mittleren Spalte);
   „Anderer Patient“ ist eine Mülltonne. Seitenkopf: „Sono“ statt „Anwendungen“, Überschrift = Name der Seite (z. B. „Untersuchungen“), erster Knopf
-  mit Haus-Symbol. Braucht Basis 0.22.0-beta.254. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+  mit Haus-Symbol. Braucht Basis 0.22.0-beta.255. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
+## 0.1.0-beta.24
+
+- **Patient gilt in allen Modulen dieses Tabs (Wunsch des Nutzers, braucht Basis 0.22.0-beta.254):** Routen `/patient-uebergabe` und `/uebergabe-einloesen` (wie Signatur); Austauschordner mit Kasse, Signatur und Fragebogen. `sono.js`: Beim Öffnen von Sono geht es einmal je Patient zu dessen offener bzw. neuer Untersuchung (wie beim Aufruf aus T2med); der Startcode liefert dafür `patient` mit. Mit älterer Basis bleibt alles wie bisher. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
 
 ## 0.1.0-beta.23
 

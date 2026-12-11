@@ -1,9 +1,15 @@
 [
   {
-    "version": "0.22.0-beta.254",
+    "version": "0.22.0-beta.255",
     "punkte": [
       {"titel": "Zahlung ohne Klick in die Akte", "text": "Auf Wunsch trägt die Kasse eine Zahlung gleich nach der Bezahlung in die T2med-Akte ein, ohne Klick auf „Dokumentation in der Akte“. Einschalten unter Kasse → Einstellungen → T2med-Anbindung.", "link": "/kasse/einstellungen#s-fhir", "modul": "kasse"},
       {"titel": "Patient aus T2med überall gleich", "text": "Ein Patient, der aus T2med kommt, steht jetzt in allen Modulen oben in derselben Karte mit großem rotem Herz. Ein Klick auf Herz oder Name öffnet die Akte in T2med (wo die Patientennummer bekannt ist)."}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.254",
+    "punkte": [
+      {"titel": "Patient gilt in allen Modulen", "text": "Öffnen Sie einen Patienten aus T2med z. B. in der Kasse und wechseln Sie im selben Browser-Tab zu Fragebogen, Signatur oder Sono, ist er dort schon gewählt – ohne erneuten Aufruf aus T2med. Ein neuer Patient aus T2med ersetzt ihn überall, „Entfernen“ nimmt ihn überall heraus.", "link": "", "modul": ""}
     ]
   },
   {

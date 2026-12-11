@@ -145,6 +145,23 @@ check($ein($c2) === 410 && !is_file($d2), 'unbekannte Fassung abgelehnt');
 file_put_contents("$aus/uebergabe-kasse/$c2.json", json_encode(['v' => 2, 'kontext' => 'kontext-v2', 'token' => 'token-v2', 'zeit' => time()]));
 check($ein($c2) === 410 && !is_file("$aus/uebergabe-kasse/$c2.json"), 'Klartext mit Fassungsangabe abgelehnt');
 
+// Patient im selben Tab zwischen allen Modulen (KienzleUebergabe der Basis): Kasse gibt weiter und übernimmt vom Fragebogen.
+if (!class_exists('KienzleUebergabe')) require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+$uw = sys_get_temp_dir() . '/ks-uebergabe-' . bin2hex(random_bytes(4));
+mkdir("$uw/kasse_sono", 0770, true); mkdir("$uw/fragebogen_kasse", 0770, true);
+\KienzleUebergabe::$basis = $uw;
+$vb = $app->db->one("SELECT * FROM visits WHERE context_id=?", ["kontext-v2"]);
+$cs = $app->uebergabeAn($vb, 'sono');
+$ds = \KienzleUebergabe::lesen('kasse', 'sono', $cs);
+check($ds['kontext'] === 'kontext-v2' && $ds['token'] === 'token-v2' && $ds['bis'] === (int)$vb['expires_at'], 'Kasse gibt den Patienten mit Zugang an Sono weiter');
+$nein = static function (array $v, string $ziel) use ($app): bool { try { $app->uebergabeAn($v, $ziel); return false; } catch (\KienzleKasse\Problem $e) { return $e->http === 409; } };
+check($nein(['id' => 'x', 'patient_id' => 'manual', 'context_id' => 'manual-1', 'oauth_cipher' => '', 'expires_at' => time() + 60], 'sono'), 'manuelle Kasse gibt keinen Patienten weiter');
+check($nein($vb, 'signatur'), 'ohne gemeinsamen Ordner klare Ablehnung');
+$cf = \KienzleUebergabe::schreiben('fragebogen', 'kasse', 'kontext-fb', 'token-fb', time() + 900, '');
+$r = $app->uebergabeEinloesen($cf, \KienzleUebergabe::ordner('kasse', 'fragebogen'));
+$vf = $app->db->one("SELECT * FROM visits WHERE context_id=?", ["kontext-fb"]);
+check(str_contains($r['url'], '#launch=') && $vf && (int)$vf['expires_at'] <= time() + 900 && $vf['oauth_cipher'] !== '', 'Kasse übernimmt den Patienten aus dem Fragebogen');
+
 // Ohne T2med (manuelle Kasse) kein Vormerken
 check($app->signaturOffen(['id' => 'x', 'patient_id' => 'manual', 'context_id' => 'manual-1', 'oauth_cipher' => '']) === ['ablage' => false], 'manuell: nichts vormerken');
 echo "Signatur-Ablage der Kasse: alles in Ordnung\n";

@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.254
+## 0.22.0-beta.255
 
 - **Patientenkarte als Bauteil für alle Module (core_api 5, Auftrag des Nutzers 11.12.2026: Patient aus T2med überall oben wie in der Kasse, mit großem
   rotem Herz):** `KienzleModul::patientKarte($p, $knoepfe)` und `patientWeg()` (`Symbole::patientKarte|patientWeg`), im Browser
@@ -9,6 +9,17 @@
   Scores, Sono, Signatur, Telefon (SMS, Akteneintrag). Dateifelder überall wie ein zweiter Knopf. Suche: „Automatisch in T2med eintragen“ (Kasse),
   Homepage „Einstellungen“. Gemeinsam mit Fragebogen 0.1.0-beta.50, Sono 0.1.0-beta.23, Signatur 0.1.0-beta.76, Telefon 0.1.0-beta.82, Fax 0.1.0-beta.41,
   QM 0.1.0-beta.20, Homepage 0.1.0-beta.33, Personal 0.1.0-beta.35 und Kasse 2.3.4-beta.112. Nur mit den Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.254
+
+- **Patient für alle Module im selben Tab (Wunsch des Nutzers):** Wer einen Patienten aus T2med öffnet (Kasse, Signatur, Sono, Fragebogen), merkt ihn im
+  Browser-Tab (`Praxisherz.patient` in `core.js`, `sessionStorage` `ph-patient`: Modul, Pfad, Verweis, CSRF-Marke des Moduls, Name – kein Token). Öffnet man
+  im selben Tab ein anderes dieser Module, holt es sich den Patienten samt T2med-Zugang über eine einmalige Übergabe des abgebenden Moduls (neue Klasse
+  `KienzleUebergabe` in der Modulhilfe: Fassung 2 wie Signatur → Kasse, gemeinsamer Austauschordner je Modulpaar, 2 Minuten, Zugang endet wie beim
+  ursprünglichen Aufruf). Ein neuer Aufruf aus T2med ersetzt den Patienten überall, „Entfernen“ in einem Modul nimmt ihn überall heraus; nach 4 Stunden
+  ist er vergessen. Telefon nimmt nicht teil. Tests `tests/php/uebergabe.php`, `tests/core/test_patient_js.py`. Nicht im Browser mit allen Modulen,
+  nicht gegen echtes T2med, nicht auf der VM geprüft.
+- „Neu in Praxisherz“: Eintrag dazu.
 
 ## 0.22.0-beta.253
 

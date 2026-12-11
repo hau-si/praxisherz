@@ -19,10 +19,33 @@
   }
 
   // ---- Start aus T2med ----------------------------------------------------------------------------------------------------
+  // Patient dieses Tabs aus einem anderen Modul (core.js), z. B. Kasse aus T2med: einmal je Patient übernehmen und zur Untersuchung.
+  var PH = window.Praxisherz && window.Praxisherz.patient, SO_PH = 'so-ph';
+  function uebernehmen() {
+    if (!PH) return;
+    var schon = ''; try { schon = sessionStorage.getItem(SO_PH) || ''; } catch (e) { /* ohne sessionStorage */ }
+    PH.holen('sono', schon).then(function (h) {
+      if (!h) return;
+      if (h.fehler) { melden(h.fehler, false, document.querySelector('.seitenkopf')); return; }
+      try { sessionStorage.setItem(SO_PH, h.id); } catch (e) { /* ohne sessionStorage */ }
+      melden('Patient ' + (h.name || '') + ' wird übernommen …', true, document.querySelector('.seitenkopf'));
+      var daten = new URLSearchParams();
+      daten.set('kienzle-csrf', csrf);
+      daten.set('code', h.code);
+      daten.set('von', h.von);
+      fetch(basis + '/uebergabe-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.ziel) { location.replace(j.ziel); return; }
+          melden(j.error || 'Der Patient ließ sich nicht übernehmen.', false, document.querySelector('.seitenkopf'));
+        })
+        .catch(function () { /* Netz */ });
+    });
+  }
   (function () {
     // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
     var m = (function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
-    if (!m) return;
+    if (!m) { uebernehmen(); return; }
     history.replaceState(null, '', location.pathname + location.search);
     // Der Server lädt den Patienten gerade noch aus T2med (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
     melden('Patient wird aus T2med geladen …', true, document.querySelector('.seitenkopf'));
@@ -32,7 +55,14 @@
     fetch(basis + '/start-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        if (j.ziel) { location.replace(j.ziel); return; }
+        if (j.ziel) {
+          // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Fragebogen übernehmen ihn beim Öffnen).
+          if (PH && j.patient && j.patient.kontext) {
+            try { sessionStorage.setItem(SO_PH, PH.merken({ modul: 'sono', pfad: basis, ref: j.patient.kontext, csrf: csrf, name: j.patient.name, geburtsdatum: j.patient.geburtsdatum, nummer: j.patient.nummer })); } catch (e) { /* ohne sessionStorage */ }
+          }
+          location.replace(j.ziel);
+          return;
+        }
         melden(j.error || 'Der Start aus T2med ist abgelaufen. Bitte erneut aus T2med öffnen.', false, document.querySelector('.seitenkopf'));
       })
       .catch(function () { melden('Der Start aus T2med hat nicht geklappt. Bitte erneut versuchen.', false, document.querySelector('.seitenkopf')); });
