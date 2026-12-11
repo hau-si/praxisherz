@@ -1,5 +1,10 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.35
+
+- **README (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** „Einstellungen“ statt „Einrichtung“ für die Seiten des Moduls.
+- Nur Dokumentation.
+
 ## 0.1.0-beta.34
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Ein/Aus der Mitteilungen mit dem Schalter der Basis (`button.schalter`); Leerzustände als `p.leerstand`; ungenutzte Konstante entfernt. Die Symbole der Mitteilungen bleiben die der Internetseite (gleich mit dem Plugin).

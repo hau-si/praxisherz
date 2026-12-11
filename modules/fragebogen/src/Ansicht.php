@@ -540,24 +540,29 @@ final class Ansicht {
     private static function sprachfassung(array $b, string $code): string {
         $sp = $b['daten']['sprachen'][$code] ?? ['titel' => '', 'einleitung' => '', 'bausteine' => []];
         $rtl = $code === 'ar' ? ' dir="rtl"' : '';
-        $feld = static fn(string $name, string $wert, bool $lang = false): string => $lang
-            ? '<textarea name="' . fb_h($name) . '" rows="3" lang="' . $code . '"' . $rtl . '>' . fb_h($wert) . '</textarea>'
-            : '<input name="' . fb_h($name) . '" value="' . fb_h($wert) . '" lang="' . $code . '"' . $rtl . '>';
+        // Jedes Feld nennt für Bildschirmleser, wozu es gehört (Übersetzung des Textes links daneben).
+        $feld = static function (string $name, string $wert, bool $lang = false, string $vorlage = '') use ($code, $rtl): string {
+            $vorlage = trim((string)preg_replace('/\s+/u', ' ', $vorlage));
+            $aria = ' aria-label="' . fb_h('Übersetzung (' . Boegen::SPRACHEN_DE[$code] . ')' . ($vorlage !== '' ? ': ' . mb_substr($vorlage, 0, 80) : '')) . '"';
+            return $lang
+                ? '<textarea name="' . fb_h($name) . '" rows="3" lang="' . $code . '"' . $rtl . $aria . '>' . fb_h($wert) . '</textarea>'
+                : '<input name="' . fb_h($name) . '" value="' . fb_h($wert) . '" lang="' . $code . '"' . $rtl . $aria . '>';
+        };
         $o = '<section class="card fb-sprachfassung"><div class="fb-detail-kopf"><div><h2>' . fb_h($b['titel']) . ' – ' . fb_h(Boegen::SPRACHEN_DE[$code]) . '</h2>'
             . '<p class="muted">Maschinell übersetzt – bitte von jemandem prüfen lassen, der die Sprache spricht.</p></div>'
             . '<a class="button secondary" href="' . fb_h(self::u('/vorlagen', ['id' => $b['id']])) . '#sprachen">Zurück zum Fragebogen</a></div>'
             . self::form('sprache-speichern', ['id' => $b['id'], 'sprache' => $code]) . '<table class="fb-sprachtabelle"><tr><th>Deutsch</th><th>' . fb_h(Boegen::SPRACHEN_DE[$code]) . '</th></tr>'
-            . '<tr><td>' . fb_h($b['titel']) . '</td><td>' . $feld('titel_sprache', (string)($sp['titel'] ?? '')) . '</td></tr>'
-            . '<tr><td>' . nl2br(fb_h((string)$b['daten']['einleitung'])) . '</td><td>' . $feld('einleitung_sprache', (string)($sp['einleitung'] ?? ''), true) . '</td></tr>';
+            . '<tr><td>' . fb_h($b['titel']) . '</td><td>' . $feld('titel_sprache', (string)($sp['titel'] ?? ''), false, (string)$b['titel']) . '</td></tr>'
+            . '<tr><td>' . nl2br(fb_h((string)$b['daten']['einleitung'])) . '</td><td>' . $feld('einleitung_sprache', (string)($sp['einleitung'] ?? ''), true, (string)$b['daten']['einleitung']) . '</td></tr>';
         foreach ($b['daten']['bausteine'] as $x) {
             if ($x['typ'] === 'ergebnis') continue;
             $t = $sp['bausteine'][$x['id']] ?? [];
             foreach (Boegen::UEBERSETZBAR as $f) {
                 if (($x[$f] ?? '') === '') continue;
-                $o .= '<tr><td>' . nl2br(fb_h((string)$x[$f])) . '</td><td>' . $feld('t[' . $x['id'] . '][' . $f . ']', (string)($t[$f] ?? ''), $f === 'text') . '</td></tr>';
+                $o .= '<tr><td>' . nl2br(fb_h((string)$x[$f])) . '</td><td>' . $feld('t[' . $x['id'] . '][' . $f . ']', (string)($t[$f] ?? ''), $f === 'text', (string)$x[$f]) . '</td></tr>';
             }
             foreach ($x['optionen'] ?? [] as $i => $opt) {
-                $o .= '<tr class="fb-opt"><td>– ' . fb_h($opt['text']) . '</td><td>' . $feld('t[' . $x['id'] . '][optionen][' . $i . ']', (string)($t['optionen'][$i] ?? '')) . '</td></tr>';
+                $o .= '<tr class="fb-opt"><td>– ' . fb_h($opt['text']) . '</td><td>' . $feld('t[' . $x['id'] . '][optionen][' . $i . ']', (string)($t['optionen'][$i] ?? ''), false, (string)$opt['text']) . '</td></tr>';
             }
         }
         return $o . '</table><div class="fb-aktionen"><button class="primary mit-icon">' . self::ico('haken') . 'Speichern</button></form>'

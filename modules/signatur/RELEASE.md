@@ -1,5 +1,11 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.83
+
+- **Sicherer und sparsamer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Schreibende Anfragen nur von Seiten dieses Servers; Live-Vorschau des Pads fragt alle 2 s (vorher 1,5 s) und nicht im Hintergrund-Tab; scheitert das Speichern eines Favoriten, erscheint eine Meldung.
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Einrichtungspunkt „Vertragstexte der Praxis anpassen“ führt in den Editor (vorher zu einer Stelle der Einstellungen, die es nicht mehr gibt).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.82
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Löschen fragt immer mit der Löschrückfrage der Basis und der genauen Frage (`data-loeschen`, auch beim Textknopf); Dokumentansicht mit „Signatur“ über dem Titel, Patient darunter.

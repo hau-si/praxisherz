@@ -1,5 +1,10 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.34
+
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** E-Mail bei Abweichung nennt „Aufgaben → Einstellungen → Benachrichtigung“ (vorher „Listen“); Meldungen nach „Haken zurücknehmen“ und nach dem Verschieben eines Ablaufschritts.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.33
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Knopfleiste mit höchstens fünf Knöpfen (`Ansicht::KNOEPFE`): Start, Team (Reiter Team | Verlauf), Abläufe, Material (Reiter Bestellung | Vorrat | Gerätebuch), Einstellungen (vorher „Listen“, zuletzt, nur mit Recht `listen`); Reiter `nav.tk-reiter`; Leerzustand als `p.leerstand`.

@@ -19,7 +19,7 @@ final class Ansicht {
         'plan' => 'Wochenplan gespeichert.', 'geraet' => 'Gerät gespeichert.', 'geraet-weg' => 'Gerät aus dem Gerätebuch genommen.', 'wartung' => 'Wartung eingetragen, die nächste Fälligkeit ist berechnet.',
         'abweichung' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung sieht das im Überblick.',
         'abweichung-mail' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung wurde per E-Mail benachrichtigt.',
-        'notiz' => 'Notiz gespeichert.', 'meldung' => 'Benachrichtigung gespeichert.',
+        'notiz' => 'Notiz gespeichert.', 'zurueckgenommen' => 'Haken zurückgenommen.', 'meldung' => 'Benachrichtigung gespeichert.',
         'pin' => 'Notiz angepinnt.', 'pin-weg' => 'Notiz abgehakt.', 'dok-weg' => 'Dokument gelöscht.', 'dok' => 'Dokument gespeichert.',
         'muster' => 'Mustervorlage übernommen. Die Aufgaben stehen unten in der Liste und lassen sich dort anpassen.',
         'muster-da' => 'Alle Aufgaben dieser Mustervorlage gibt es dort schon.',
@@ -30,7 +30,7 @@ final class Ansicht {
         'gemeldet' => 'Auf der Bestellliste.', 'weg' => 'Von der Bestellliste genommen.', 'bestellt' => 'Als bestellt abgehakt. Die Artikel stehen jetzt unter „Bestellt“.',
         'zurueck-liste' => 'Wieder auf der Bestellliste.', 'lieferant' => 'Lieferant gespeichert.', 'lieferant-weg' => 'Lieferant gelöscht.', 'artikel' => 'Artikel gespeichert.', 'artikel-weg' => 'Artikel gelöscht.',
     ];
-    /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; „Listen“ (Pflege) steht zuletzt. */
+    /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; „Einstellungen“ (Pflege der Listen) steht zuletzt. */
     public const SEITEN = ['/' => ['Start', 'Meine Aufgaben', 'haus', 'abhaken'], '/team' => ['Team', 'Team', 'team', 'abhaken'], '/ablaeufe' => ['Abläufe', 'Abläufe', 'checkliste', 'abhaken'], '/geraete' => ['Gerätebuch', 'Gerätebuch', 'geraet', 'abhaken'],
         '/bestellung' => ['Bestellung', 'Bestellung', 'wagen', 'abhaken'], '/vorrat' => ['Vorrat', 'Vorrat', 'vorrat', 'abhaken'], '/verlauf' => ['Verlauf', 'Verlauf', 'uhr', 'abhaken'], '/listen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'listen']];
     /**

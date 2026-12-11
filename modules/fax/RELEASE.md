@@ -1,5 +1,11 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.44
+
+- **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Schreibende Anfragen nur noch von Seiten dieses Servers (Kopf `Sec-Fetch-Site`, wie in den übrigen Modulen); ein Fax im Eingang gilt nur dann als gelesen, wenn die Seite des Moduls es öffnet (nicht über einen Link einer fremden Seite). Test dazu.
+- **README (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Faxdrucker „vFax“ (weitere unter Einstellungen → Faxdrucker) statt „vFax1 …“.
+- Nur Dokumentation.
+
 ## 0.1.0-beta.43
 
 - **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Startknopf mit Symbol „Start“; alter Upload-Weg per Formular (`Fax::hochladen`, `$_FILES`, `[web] uploads`) entfernt – Dateien gehen nur noch roh an `/fax/hochladen`.

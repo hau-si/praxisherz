@@ -161,9 +161,10 @@ try {
         if ($p === null) { http_response_code(404); exit; }
         sono_datei($p, $film ? 'video/mp4' : 'image/jpeg');
     }
-    if ($rel === '/holen-stand' && $methode === 'GET') {
-        // Abfrage der Seite, solange Bilder aus dem Netzwerkordner geholt werden (nur Zahlen)
+    if ($rel === '/holen-stand') {
+        // Abfrage der Seite, solange Bilder aus dem Netzwerkordner geholt werden (nur Zahlen). Sammelt das Geholte ein, schreibt also: nur POST mit Marke.
         if (!$r['start']) $k->verweigern();
+        if ($methode !== 'POST' || !$csrfKopf()) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $s = Studien::eins((int)($_GET['id'] ?? 0));
         if (!$s) $json(['error' => 'Nicht gefunden.'], 404);
         $json(Uebertragung::holenEinsammeln($k, (int)$s['id']));
@@ -287,7 +288,7 @@ try {
                 case '/ art':
                     $darf($r['befund'] || $r['auftrag']);
                     Studien::artSetzen($id, (string)($_POST['art'] ?? ''));
-                    sono_weiter($hier);
+                    sono_weiter($hier, 'Untersuchungsart geändert.');
                 case '/ abbrechen':
                     $darf($r['auftrag']);
                     Studien::abbrechen($id);
@@ -317,7 +318,7 @@ try {
                 case '/ oeffnen':
                     $darf($r['befund']);
                     Uebertragung::oeffnen($id);
-                    sono_weiter($hier);
+                    sono_weiter($hier, 'Wieder geöffnet. Der Befund lässt sich jetzt ändern.');
                 case '/bausteine bausteine':
                     Bausteine::speichern((string)($_POST['art'] ?? ''), $_POST, $wer);
                     sono_weiter(Ansicht::u('/bausteine', ['art' => (string)$_POST['art']]), 'Bausteine gespeichert.');

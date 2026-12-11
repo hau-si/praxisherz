@@ -12,8 +12,8 @@ $csrf = str_repeat('a', 32);
 // Wie auf dem Server (core/lib/kienzle/module.py fpm_conf): open_basedir ohne /dev, /proc und Co., damit Zugriffe außerhalb auffallen.
 define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/', '/usr/bin/', '/tmp/']));
 
-function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'benutzer', array $post = []): string {
-    $server = ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/fax', 'KIENZLE_BENUTZER' => 'mfa1', 'KIENZLE_ROLLE' => $rolle,
+function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'benutzer', array $post = [], array $kopf = []): string {
+    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/fax', 'KIENZLE_BENUTZER' => 'mfa1', 'KIENZLE_ROLLE' => $rolle,
         'KIENZLE_RECHTE' => $rechte, 'KIENZLE_CSRF' => str_repeat('a', 32), 'HTTP_HOST' => 'kienzle.praxis.example.org'];
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
@@ -118,4 +118,5 @@ file_put_contents("$dir/daten/fehler/$fj", json_encode(['job_id' => 'JOB-2026010
 file_put_contents("$dir/daten/fehler/original/Brief__JOB-20260101-130000-bbbbbb.pdf", "%PDF-1.4\n%%EOF\n");
 $o = aufruf($dir, '/fax/fehler', 'senden', 'benutzer', ['aktion' => 'bericht-erneut-senden', 'kienzle-csrf' => $csrf, 'art' => 'fehler', 'json' => $fj]);
 check(str_contains($o, 'der Fehlerbericht ist erledigt') && !is_file("$dir/daten/fehler/$fj") && str_contains($o, 'Keine Fehlerberichte.'), 'Erneut senden erledigt den Fehlerbericht');
+check(str_contains(aufruf($dir, '/fax/', 'senden', 'benutzer', ['aktion' => 'quelle-loeschen', 'kienzle-csrf' => $csrf], ['HTTP_SEC_FETCH_SITE' => 'cross-site']), '#CODE=403'), 'Schreibende Anfrage einer fremden Seite abgelehnt');
 echo "seiten.php (fax): alles in Ordnung\n";
