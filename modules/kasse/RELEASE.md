@@ -1,5 +1,22 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.112
+
+- **Schneller Start aus T2med (Wunsch des Nutzers: Patientenaufruf dauert teils 10 s):**
+  - Der Starter bekommt den Startlink sofort (`App::launchVorbereiten` legt einen Platzhalter-Besuch mit `laedt = 1` an); den Patienten lädt derselbe
+    PHP-Prozess erst nach der Antwort (`fastcgi_finish_request`, `App::launchAbschliessen`). So öffnet der Browser, während T2med noch antwortet.
+    Das Einlösen des Startlinks (`exchange`) wartet höchstens `LADEN_SEKUNDEN` = 25 s darauf und zeigt „Patient wird aus T2med geladen …“.
+    Fehler von T2med erscheinen jetzt im Browser statt nur im Protokoll des Starters. Ist schon ein offener Besuch desselben Patienten im selben
+    Kontext da, zeigt der Startlink auf ihn, der Platzhalter verschwindet. Übergabe aus Signatur und Testpatient bleiben einstufig (`launch`).
+  - Startlink direkt nach `/kasse/#launch=…&m=kasse` statt über die Startseite der Basis (die dafür ganz aufgebaut wurde).
+  - Kontaktdaten (Telefon, E-Mail, Namen, Anschrift) aus dem Start werden 10 Minuten verschlüsselt am Besuch gemerkt (`kontakt_cipher`, `KONTAKT_FRISCH`);
+    Versandwahl, „Zur Unterschrift“ und Beleg per E-Mail brauchen dann keinen zweiten Abruf bei T2med. Gelöscht mit dem Ablauf des Besuchs.
+  - `HttpClient` benutzt die Verbindung innerhalb eines Aufrufs weiter (kein neuer TLS-Aufbau) und nimmt gepackte Antworten an.
+  - **Messung:** Jeder Patientenabruf beim Start schreibt Dauer, Namensauflösung, Verbindung, TLS und Wartezeit auf T2med nach `aufrufzeiten.json`
+    (höchstens 30, nie Patient, Kontext oder Token; `Aufrufzeiten`). Anzeige unter Einstellungen → T2med („Dauer der letzten Patientenaufrufe“).
+  - DB 34 (`visits.laedt|ladefehler|kontakt_cipher|kontakt_at`). Test `tests/schnellstart.php`.
+  - Nicht auf der VM, nicht gegen echtes T2med und nicht mit echtem Starter am PC geprüft.
+
 ## 2.3.4-beta.111
 
 - **Neue Rechnung erscheint sofort (Wunsch des Nutzers):** Statt alle 10 s (Kassenansicht) bzw. 15 s (Liste der Startseite) erscheint eine gerade gedruckte

@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.246
+
+- **T2med-Zugriff der Module schneller (Wunsch des Nutzers: Patientenaufruf dauert teils 10 s):** `KienzleFhir::anfrage` benutzt je Objekt einen cURL-Griff
+  weiter (`curl_reset`): Folgeanfragen an T2med (Ablage mit Dokument + Eintrag + Kontaktdaten, Sono-Bundle, Signatur, Fragebogen, Telefon,
+  `kontextOhneAkte` mit bis zu fünf Anfragen) sparen den TCP- und TLS-Aufbau. Gepackte Antworten werden angenommen (`CURLOPT_ENCODING`, Grenze gilt
+  entpackt). `KienzleFhir::$zeiten` (Namensauflösung, Verbindung, TLS, Antwort, gesamt in ms) für Messungen der Module. Lokal gegen einen erfundenen
+  HTTPS-Server geprüft (drei Anfragen, ein TLS-Aufbau), nicht gegen echtes T2med.
+- **Agent 2.8.1:** Kennt ein PC den Servernamen nicht, fragte der Starter zweimal nach dem Namen (Verbindung und Browser-Adresse); eine gescheiterte
+  Namensauflösung dauert unter Windows oft Sekunden. Jetzt merkt er sich die erste (`nameFehlt`). Nicht unter Windows geprüft.
+- Gemeinsam mit Kasse 2.3.4-beta.112 (schneller Start aus T2med): „Neu in Praxisherz“. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.245
 
 - Fehlerbehebung zu beta.241: Konnte `verbindungen.py` den Ordner für Google-Beiträge (`/var/spool/kienzle/google/<id>`) nicht anlegen, brach das Verteilen der

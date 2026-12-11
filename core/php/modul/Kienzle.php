@@ -593,6 +593,11 @@ class KienzleFhir {
     /** „Prefer: return=OperationOutcome“ auch beim Lesen schicken (sonst nur beim Schreiben). */
     protected const PREFER_LESEN = true;
 
+    /** Zeiten der letzten Anfrage in Millisekunden ab Beginn (dns, verbindung, tls, antwort, gesamt) – ohne Inhalte, für Messungen. */
+    public ?array $zeiten = null;
+    /** Ein cURL-Griff je Objekt: Folgeanfragen an T2med nutzen dieselbe Verbindung (kein neuer TCP- und TLS-Aufbau). */
+    private ?\CurlHandle $griff = null;
+
     /** @param array<string,mixed> $v Verbindung „t2med“ der Basis, $caDatei Zertifikat des T2med-Servers (aus der Verbindung) */
     public function __construct(protected array $v, protected string $caDatei = '') {}
 
@@ -879,8 +884,11 @@ class KienzleFhir {
             ($senden || static::PREFER_LESEN) ? ['Prefer: return=OperationOutcome'] : [], ['User-Agent: ' . static::AGENT],
             $senden && !$hatTyp ? ['Content-Type: application/fhir+json'] : [], $mehr);
         $roh = ''; $zuGross = false; $grenze = static::GRENZE; $location = '';
-        $curl = curl_init($url);
-        $opt = [CURLOPT_HTTPHEADER => $kopf, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $senden ? static::ZEIT_SCHREIBEN : static::ZEIT_LESEN,
+        // Denselben Griff weiterverwenden: curl_reset() löscht die Einstellungen, behält aber offene Verbindungen, TLS-Sitzungen und Namensauflösung.
+        if ($this->griff === null) $this->griff = curl_init();
+        else curl_reset($this->griff);
+        $curl = $this->griff;
+        $opt = [CURLOPT_URL => $url, CURLOPT_HTTPHEADER => $kopf, CURLOPT_ENCODING => '', CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $senden ? static::ZEIT_SCHREIBEN : static::ZEIT_LESEN,
             CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_HEADERFUNCTION => static function ($ch, string $z) use (&$location): int {
                 if (stripos($z, 'location:') === 0) $location = trim(substr($z, 9));
@@ -899,10 +907,17 @@ class KienzleFhir {
         curl_setopt_array($curl, $opt);
         curl_exec($curl);
         $fehler = curl_errno($curl); $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        $curl = null;
+        $this->zeiten = self::zeitenVon($curl);
         if ($fehler || $zuGross) throw new RuntimeException('T2med ist nicht erreichbar oder das Zertifikat passt nicht (cURL ' . $fehler . '). Verbindung unter Einrichtung → T2med prüfen.');
         $json = json_decode($roh, true);
         return ['status' => $status, 'body' => is_array($json) ? $json : null, 'location' => mb_substr($location, 0, 500)];
+    }
+
+    /** Zeitpunkte einer cURL-Anfrage in Millisekunden ab Beginn (gleich in der Kasse: HttpClient::zeitenVon). */
+    public static function zeitenVon(\CurlHandle $c): array {
+        $ms = static fn(int $was): int => (int)round((int)curl_getinfo($c, $was) / 1000);
+        return ['dns' => $ms(CURLINFO_NAMELOOKUP_TIME_T), 'verbindung' => $ms(CURLINFO_CONNECT_TIME_T), 'tls' => $ms(CURLINFO_APPCONNECT_TIME_T),
+            'antwort' => $ms(CURLINFO_STARTTRANSFER_TIME_T), 'gesamt' => $ms(CURLINFO_TOTAL_TIME_T)];
     }
 
     /** Bindung an den öffentlichen Schlüssel des Zertifikats (sha256//…). */

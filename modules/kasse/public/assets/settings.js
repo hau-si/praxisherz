@@ -159,6 +159,7 @@ function render(data) {
       note.append(el('a', ok ? 'Verbindung prüfen (Einrichtung → T2med)' : 'Jetzt in Praxisherz einrichten (Einrichtung → T2med)', null, {href: '/verwaltung/t2med'}));
       form.prepend(note);
       form.append(t2medSetupHelp());
+      if (data.aufrufzeiten && data.aufrufzeiten.eintraege.length) form.append(aufrufzeitenBox(data.aufrufzeiten));
     }
     form.oninput = form.onchange = event => {
       // Anderes Druckermodell: Breite leeren, der Server setzt die passende Breite.
@@ -323,6 +324,28 @@ window.addEventListener('hashchange', () => {
 function badge(tab, count) { const b = $('badge-' + tab); if (!b) return; b.hidden = !count; b.textContent = count ? String(count) : ''; }
 
 const GUIDE_URL = BASE + 'hilfe/t2med';
+/** Dauer der letzten Patientenabrufe aus T2med, zerlegt: Verbindung zum T2med-Server und Warten auf seine Antwort (ohne Patientendaten). */
+function aufrufzeitenBox(a) {
+  const sek = ms => (ms / 1000).toLocaleString('de-DE', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' s';
+  const d = el('details', null, 'how');
+  d.append(el('summary', 'Dauer der letzten Patientenaufrufe aus T2med (Mittel ' + sek(a.median) + ')'));
+  d.append(el('p', 'Verbindung = Namensauflösung, Netzwerk und Verschlüsselung bis zum T2med-Server. Warten auf T2med = Zeit, bis der T2med-Server den Patienten liefert. '
+    + 'Ist fast nur „Warten auf T2med“ lang, liegt es am T2med-Server (z. B. ausgelastet); ist „Verbindung“ lang, am Netz oder an der Namensauflösung des Servers. '
+    + 'Seit Kasse 2.3.4-beta.112 öffnet der Browser schon, während T2med noch antwortet.', 'muted small'));
+  const tabelle = el('table', null, 'zeiten');
+  const kopf = el('tr'); ['Zeit', 'Gesamt', 'Verbindung', 'Warten auf T2med', 'Ergebnis'].forEach(t => kopf.append(el('th', t))); tabelle.append(kopf);
+  for (const e of a.eintraege.slice(0, 15)) {
+    const z = el('tr');
+    const verbindung = Math.max(e.tls || 0, e.verbindung || 0);
+    z.append(el('td', new Date(e.z * 1000).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})),
+      el('td', sek(e.gesamt)), el('td', sek(verbindung)), el('td', sek(Math.max(0, (e.antwort || 0) - verbindung))),
+      el('td', e.ok ? 'in Ordnung' : 'Fehler', e.ok ? 'tag ok' : 'tag err'));
+    tabelle.append(z);
+  }
+  d.append(tabelle);
+  return d;
+}
+
 /** Anleitung für T2med: Drittanbieter-Zugriff mit Menüleisten-Button (Aufruf-Adresse zum Kopieren). */
 function t2medSetupHelp() {
   const d = el('details', null, 'how'); d.append(el('summary', 'In T2med einrichten: Button „Kartenzahlung“ in der Funktionsleiste'));

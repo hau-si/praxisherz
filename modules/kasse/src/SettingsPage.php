@@ -111,6 +111,7 @@ final class SettingsPage {
             'mode' => $config->get('sumup', 'mode'), 'fhir_mode' => $config->get('fhir', 'mode'),
             'connections' => ['t2med' => Suite::connected('t2med'), 'mail' => Suite::connected('mail'), 'ablage' => Suite::connected('ablage')],
             'warning' => $broken ? 'Gespeicherte Einstellungen passen nicht zur aktuellen Version und werden ignoriert. Bitte die Bereiche prüfen und neu speichern.' : null,
+            'aufrufzeiten' => (new Aufrufzeiten($config->get('app', 'state_dir')))->liste(),
             'invoice_printer' => Module::invoicePrinter($config), 'letter_printer' => Module::letterPrinter($config), 'setup' => Module::overview($config)];
     }
 

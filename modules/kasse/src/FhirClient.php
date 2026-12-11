@@ -22,6 +22,9 @@ final class FhirClient {
 
     public function __construct(private Config $config, private HttpClient $http) {}
 
+    /** Zeiten der letzten Anfrage (HttpClient::zeitenVon), null ohne Anfrage oder bei nachgestellter Verbindung in Tests. */
+    public function zeiten(): ?array { return $this->http->zeiten; }
+
     // ---- Verbindung -----------------------------------------------------
 
     private function senden(string $methode, string $pfad, string $token, ?array $inhalt = null, bool $alsPatient = false): array {
