@@ -80,6 +80,9 @@ if (!is_file("$ziel/telefon/anlage.json")) {
     $cfg = Anlage::zweckeSpeichern($cfg, ['tel_leitung_ein' => $lid, 'tel_nummer_ein' => '491234560', 'tel_leitung_aus' => $lid, 'tel_kennung_aus' => '491234560', 'tel_aus_zaehlt' => '1',
         'fax_leitung' => $lid, 'fax_nummer' => '491234569', 'fax_kennung' => '491234569', 'fax_name' => 'Praxis Dr. Beispiel']);
     $cfg['kienzlefon'] = ['aktiv' => true, 'rufgruppen' => true] + $cfg['kienzlefon'];
+    // Erfundene Tastenbelegung für das Bild „Tasten und Kurzwahlen“
+    $cfg = Anlage::tastenSpeichern($cfg, ['art' => ['blf', 'blf', 'blf', 'warteschlange', 'ruhe', 'holen', 'parken', 'kurzwahl'],
+        'ziel' => ['201', '203', '204', '', '', '', '701', '0301234500'], 'name' => ['Empfang', 'Sprechzimmer 1', 'Labor', '', '', '', '', 'Labor Beispiel']]);
     try { Anlage::speichern($cfg, $tk); } catch (Throwable $e) {
         // Ohne Asterisk scheitert nur das Anwenden; die Einstellungen sind dann trotzdem gespeichert.
         fwrite(STDERR, 'Telefonanlage nicht angewendet: ' . $e->getMessage() . "\n");

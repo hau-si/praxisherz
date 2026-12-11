@@ -15,6 +15,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![tasks-vorrat](../../docs/screenshots/tasks-vorrat.png)
 
+![tasks-ablaeufe](../../docs/screenshots/tasks-ablaeufe.png)
+
 ## Was es kann
 
 - **Meine Aufgaben:** was heute an meinem Arbeitsplatz und in meinen Funktionen ansteht; abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz.

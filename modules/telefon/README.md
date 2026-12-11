@@ -19,6 +19,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![telefon-rufgruppen](../../docs/screenshots/telefon-rufgruppen.png)
 
+![telefon-tasten](../../docs/screenshots/telefon-tasten.png)
+
 ![telefon-telefonbuch](../../docs/screenshots/telefon-telefonbuch.png)
 
 ## Was es kann
