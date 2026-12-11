@@ -64,7 +64,7 @@ $ein = ['schema' => Akte::SCHEMA, 'context_id' => 'ctx-1', 'oauth_token' => 'tok
 wirft(fn() => Akte::starten(['fhir_base_url' => 'https://fremd.example.org/fhir'] + $ein, $t, $k, 'praxisherz.example.org'), 'fremde FHIR-Adresse', 'nicht freigegeben');
 wirft(fn() => Akte::starten($ein, new AkteT2med(['base_url' => $basis]), $k, 'praxisherz.example.org'), 'ohne API-Schlüssel', 'API-Schlüssel');
 $r = Akte::starten($ein, $t, $k, 'praxisherz.example.org');
-check(preg_match('#^https://praxisherz\.example\.org/\#launch=([0-9a-f]{64})&m=telefon$#', $r['url'], $m) === 1, 'Link für den Browser: ' . $r['url']);
+check(preg_match('#^https://praxisherz\.example\.org/telefon/\#launch=([0-9a-f]{64})&m=telefon$#', $r['url'], $m) === 1, 'Link für den Browser: ' . $r['url']);
 $code = $m[1];
 check(Akte::istStart($code) && !Akte::istStart(str_repeat('0', 64)), 'Code erkannt');
 check(!str_contains((string)implode('', array_map('file_get_contents', glob("$dir/daten/akte/*.json"))), 'token-1'), 'Token nur verschlüsselt');
@@ -73,6 +73,14 @@ $p = Akte::einloesen($code, $t, $k);
 check($p['nachname'] === 'Mustermann' && $p['geburt'] === '1960-02-01' && $t->aufrufe[0][0] === "$basis/Patient?identifier=" . rawurlencode(T2med::KONTEXT . '|ctx-1'), 'Patient zum Kontext: ' . json_encode($t->aufrufe[0]));
 check(!Akte::istStart($code), 'Code nur einmal');
 wirft(fn() => Akte::einloesen($code, $t, $k), 'zweites Einlösen', 'abgelaufen');
+// Schnellstart: Fehler beim Laden aus T2med (hier: Kontext ohne Patient) kommt beim Einlösen als Meldung an.
+$tLeer = new AkteT2med(['base_url' => $basis, 'launch_urls' => [], 'api_key' => 'test-schluessel']);
+$tLeer->patient = ['resourceType' => 'Bundle', 'entry' => []];
+$rf = Akte::starten($ein, $tLeer, $k, 'praxisherz.example.org');
+parse_str((string)parse_url($rf['url'], PHP_URL_FRAGMENT), $tf);
+$vorher = count($tLeer->aufrufe);
+wirft(fn() => Akte::einloesen((string)$tf['launch'], $tLeer, $k), 'Ladefehler beim Einlösen', '');
+check(count($tLeer->aufrufe) === $vorher && !Akte::istStart((string)$tf['launch']), 'Einlösen fragt T2med nicht erneut, Code verbraucht');
 $k2 = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa2'], "$dir/verbindungen", "$dir/schluessel");
 check(Akte::aktuell($k)['patient']['nachname'] === 'Mustermann' && Akte::aktuell($k2) === null, 'nur für die Person, die aufgerufen hat');
 check(Akte::passt($rezept, $p) && !Akte::passt(['daten' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '02.02.1960']], $p)

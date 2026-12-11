@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.83
+
+- **Schneller Aufruf aus T2med (Wunsch des Nutzers, wie Kasse, Signatur, Sono und Fragebogen):** „Akteneintrag aus Telefon“ und „SMS an Patienten“ antworten dem Starter sofort, der Browser öffnet direkt `/telefon/#launch=…&m=telefon` (ohne Umweg über die Startseite), der Patient wird erst danach aus T2med gelesen (`Akte::nachDerAntwort`, Patient bzw. Fehler in der verschlüsselten Startdatei). Das Einlösen wartet bis `Akte::LADEN_SEKUNDEN` = 25 s und fragt T2med nicht noch einmal; Startdateien von vor dem Update funktionieren weiter. Der Browser liest den Code auch nach der Anmeldung (`kienzle-launch` im Tab). Auch der (ausgesetzte) Aufruf des Telefonverzeichnisses geht direkt ins Modul. Nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.82
 
 - Nach außen sichtbare Namen ohne „Kienzle“: Die Telefonanlage meldet sich beim SIP-Anbieter als `Praxisherz` (vorher `KienzleSuite`, wirkt nach dem nächsten Anwenden der Anlage), die Kennung gegenüber T2med heißt `praxisherz-telefon`. Kienzlefon selbst bleibt unverändert. Wunsch des Nutzers 11.12.2026. Nicht gegen echtes T2med bzw. den echten SIP-Anbieter geprüft.
