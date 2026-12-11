@@ -429,7 +429,7 @@ try {
             $g = (int)$s['geraet'] ? Geraete::eins((int)$s['geraet']) : null;
             $zusatz = (Bausteine::ARTEN[$s['art']] ?? 'Sono') . ' · ' . ($s['status'] === 'warteliste' ? 'auf der Warteliste' . ($g ? ' von „' . $g['name'] . '“' : ' aller Geräte') : Ansicht::zeit((int)($s['bilder_zeit'] ?: $s['erstellt']))) . ($s['erstellt_von'] !== '' ? ' · Auftrag von ' . $s['erstellt_von'] : '');
             // Patientenkarte oben über Befund und Vorschau (Gestaltungsregel: der Patient steht oben über der ganzen Arbeitsfläche)
-            $oben = Ansicht::patientKarte($s, Ansicht::knoepfe($s, $geraete, $r['befund']), $zusatz);
+            $oben = Ansicht::patientKarte($s, Ansicht::knoepfe($s, $geraete, $r['befund'], $bereich), $zusatz);
             $vorher = Studien::vorher($s);
             $vgl = isset($_GET['vgl']) ? Studien::eins((int)$_GET['vgl']) : null;
             if ($vgl && (!Studien::gleicherPatient($s, $vgl) || (int)$vgl['id'] === (int)$s['id'])) $vgl = null;
@@ -450,7 +450,8 @@ try {
                 $mitte .= Ansicht::befundKarte($s, Bausteine::vorlage($s['art'], (string)$s['geschlecht']), $befund, $vorwerte, Uebertragung::hindernis($k, $s));
                 $rechts = Ansicht::vorschauKarte(Ansicht::vorschau($k, $s, $befund, $bilder)) . Ansicht::bilderKarte($s, $bilder, true);
             } else {
-                $mitte .= '<section class="card"><p class="leerstand">' . ($s['status'] === 'warteliste' ? 'Der Patient steht auf der Warteliste des Geräts.' : 'Die Bilder sind da. Den Befund schreibt die Ärztin oder der Arzt.') . '</p></section>';
+                $mitte .= '<section class="card"><p class="leerstand">' . ($s['status'] === 'warteliste' ? 'Der Patient steht auf der Warteliste des Geräts.' : 'Die Bilder sind da. Den Befund schreibt die Ärztin oder der Arzt.') . '</p>'
+                    . (($k2 = Ansicht::untersuchungKnoepfe($s)) !== '' ? '<div class="so-abschluss">' . $k2 . '</div>' : '') . '</section>';
                 $rechts = Ansicht::bilderKarte($s, $bilder, false);
             }
         } elseif ($neu && $r['auftrag']) {

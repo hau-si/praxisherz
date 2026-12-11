@@ -348,7 +348,7 @@ function aufrufzeitenBox(a) {
 
 /** Anleitung für T2med: Drittanbieter-Zugriff mit Menüleisten-Button (Aufruf-Adresse zum Kopieren). */
 function t2medSetupHelp() {
-  const d = el('details', null, 'how'); d.append(el('summary', 'In T2med einrichten: Button „Kartenzahlung“ in der Funktionsleiste'));
+  const d = el('details', null, 'how'); d.append(el('summary', 'In T2med einrichten: Knopf „Kartenzahlung“ in der Funktionsleiste'));
   const ol = el('ol');
   ol.append(el('li', 'In T2med in der Suche „Drittanbieter-Zugriffe verwalten“ öffnen (fehlt die Funktion, muss ein Admin sie für den Benutzer erst freischalten) und den Eintrag mit dem Stift bearbeiten.'));
   const li = el('li', 'Als Adresse eintragen (genau so, mit den Platzhaltern) und eine Bezeichnung vergeben, z. B. „Kartenzahlung“:'); li.append(el('br'), el('code', 'praxisherz-kasse://?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}', 'code-copy')); ol.append(li);
@@ -1044,7 +1044,7 @@ function buchDetail(m) {
     for (const st of m.stapel.slice().reverse()) {
       const li = el('li'), info = el('div');
       info.append(el('b', (st.art === 'auto' ? 'Automatisch' : 'Von Hand') + ' am ' + when(st.erstellt)), el('small', st.anzahl + ' Buchungen · ' + euroText(st.summe) + (st.ablage === 'ok' ? ' · abgelegt: ' + st.ablage_text : st.ablage === 'fehler' ? ' · Ablage fehlgeschlagen: ' + st.ablage_text : '')));
-      const a = el('a', '⬇ Herunterladen', 'button secondary', {href: BASE + 'buchhaltung-datei.php?stapel=' + st.id});
+      const a = el('a', 'Herunterladen', 'button secondary mit-icon', {href: BASE + 'buchhaltung-datei.php?stapel=' + st.id}); a.prepend(sym('export'));
       li.append(info, a); liste.append(li);
     }
     box.append(liste);

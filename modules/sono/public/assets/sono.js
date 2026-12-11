@@ -21,6 +21,13 @@
   // ---- Start aus T2med ----------------------------------------------------------------------------------------------------
   // Patient dieses Tabs aus einem anderen Modul (core.js), z. B. Kasse aus T2med: einmal je Patient übernehmen und zur Untersuchung.
   var PH = window.Praxisherz && window.Praxisherz.patient, SO_PH = 'so-ph';
+  // „Patient entfernen“ in der Karte oben: wie in den anderen Modulen verschwindet der Patient aus Ansicht und Tab; die Untersuchung bleibt.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest ? e.target.closest('a[data-so-weg]') : null;
+    if (!a) return;
+    try { sessionStorage.removeItem(SO_PH); } catch (x) { /* ohne sessionStorage */ }
+    if (PH && PH.vergessen) PH.vergessen();
+  });
   function uebernehmen() {
     if (!PH) return;
     var schon = ''; try { schon = sessionStorage.getItem(SO_PH) || ''; } catch (e) { /* ohne sessionStorage */ }

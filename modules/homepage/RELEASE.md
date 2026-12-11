@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.38
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Erklärungen zur Verbindung, zur Terminbuchung und zur Vorschau der Öffnungszeiten hinter dem „?“-Knopf statt grauer Absätze; „Verbindung trennen“ als `secondary` mit kurzer Rückfrage und Erklärung im `title` (wie im Fragebogen). Nicht mit echtem WordPress.
+
 ## 0.1.0-beta.37
 
 - **Google-Beiträge: kein endloses „wird übertragen“ (Meldung des Nutzers 11.12.2026):** Holt die Basis den Auftrag länger als fünf Minuten nicht

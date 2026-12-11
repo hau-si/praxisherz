@@ -35,6 +35,7 @@ a.qm-chip.an small { color: #d5ebe4; }
 
 /* Handbuch: links ein Baum mit Ordnern und Dokumenten, rechts die Vorschau */
 .qm-baumseite { display: grid; grid-template-columns: minmax(340px, 470px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.qm-neu { margin: 0 0 10px; }
 .qm-suchzeile { display: flex; gap: 8px; }
 .qm-suchzeile input { flex: 1; min-width: 0; }
 .qm-filter label.check { margin: 8px 0 0; font-size: 14px; }
@@ -107,9 +108,7 @@ dialog.qm-dialog ul button { width: 100%; text-align: left; justify-content: fle
 .qm-schritte li.fertig { background: #e5f3ed; border-color: #bfe0d2; color: #16503f; }
 .qm-schritte li.jetzt { background: var(--teal); border-color: var(--teal); color: #ffffff; }
 .qm-schritte li.faellig { background: #f9e4df; border-color: #f3c9c3; color: #993d2b; }
-.qm-reiter { display: flex; gap: 4px; margin-bottom: 10px; }
-.qm-reiter a { padding: 7px 13px; border-radius: 9px 9px 0 0; border: 1px solid var(--line); border-bottom: 0; background: var(--soft); color: #315f53; font-weight: 600; text-decoration: none; font-size: 14px; }
-.qm-reiter a.an { background: #ffffff; color: #203c43; }
+.qm-reiter { margin-bottom: 10px; }   /* Gültige Fassung | Entwurf: Bauteil .vg-reiter/.vg-tab der Basis */
 .qm-zwei-schmal { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
 .qm-seite .card { margin-bottom: 14px; }
 .qm-aktionen form.inline { margin: 6px 6px 0 0; }
@@ -167,7 +166,7 @@ ul.qm-quellen li { margin-bottom: 10px; }
 
 /* Patientenbefragung */
 .qm-bf-leiste { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin: 0 0 14px; }
-.qm-bf-leiste .qm-chips { margin-top: 0; }
+.qm-bf-leiste .unter-reiter { margin: 0; }
 .qm-bf-rechts { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 14px; }
 .qm-bf-summe { margin: 0 0 6px; color: #5c6e69; }
 .qm-bf-summe b { color: #203c43; }

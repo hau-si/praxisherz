@@ -1,6 +1,6 @@
 # Release-Notizen Personal (Modul `personal`)
 
-## 0.1.0-beta.40
+## 0.1.0-beta.41
 
 Fünf Punkte aus der Durchsicht des Moduls, Auftrag des Nutzers vom 11.12.2026. Keine Entwürfe gezeigt. **Nicht rechtlich geprüft, nicht auf der VM,
 nicht im Browser angesehen**; nur mit Tests.
@@ -21,6 +21,10 @@ nicht im Browser angesehen**; nur mit Tests.
 - **Genehmigen prüft die Urlaubstage noch einmal** (`Urlaub::fehlt`): Reichen sie nicht mehr, steht der Fehlbetrag rot am Antrag, „Genehmigen“ fragt nach, und der
   Verlauf vermerkt die Überziehung. Genehmigen bleibt möglich. **Überzogener Urlaub geht als Minus ins nächste Jahr** (bisher fiel er weg); der Rest aus dem Vorjahr
   lässt sich auch von Hand mit Minus eintragen.
+
+## 0.1.0-beta.40
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Unterreiter (Team, Dienstplan, Urlaub) als `nav.unter-reiter`, Reiter der Akte als `nav.vg-reiter` der Basis (eigene `pe-unter`/`pe-reiter`-Stile bis auf den Abstand entfallen); „Abbrechen“ statt „Schließen“ im Dienstformular; Suchziele der Seitenleiste für Dienstplan nach Arbeitsplätzen, Diensttausch, Urlaubsanträge und Mein Urlaubsjahr; doppelter Suchtreffer „Tarif und Gehaltstabelle“ entfernt. Nicht auf der VM.
 
 ## 0.1.0-beta.39
 
