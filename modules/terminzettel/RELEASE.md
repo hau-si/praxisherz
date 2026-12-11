@@ -1,5 +1,11 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.41
+
+- Fehlerbehebung (gemeldet vom Nutzer 11.12.2026): Zwischen Anfangs- und Enddatum der nächsten Urlaube druckte der Bondrucker „?“ statt des Strichs. Die Codepage
+  des Druckers (cp858) kennt den langen Strich „–“ nicht. Typografische Zeichen, die die Codepage nicht kennt (Striche, deutsche Anführungszeichen, „…“, schmale Leerzeichen),
+  druckt der Bon jetzt in ihrer einfachen Form (`EINFACH` in `lib/terminzettel.py`). Test `tests/test_urlaub.py`. Nicht mit dem echten Drucker geprüft.
+
 ## 1.3.0-beta.40
 
 - **Nächste Urlaube mit Vertretung** (Wunsch des Nutzers 09.12.2026): Einstellungen → „Nächste Urlaube“ (Vorgabe aus). Ganz unten auf dem Bon, nach dem Endtext, stehen die Schließungen

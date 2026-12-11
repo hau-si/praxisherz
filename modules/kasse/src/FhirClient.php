@@ -22,6 +22,9 @@ final class FhirClient {
 
     public function __construct(private Config $config, private HttpClient $http) {}
 
+    /** Zeiten der letzten Anfrage (HttpClient::zeitenVon), null ohne Anfrage oder bei nachgestellter Verbindung in Tests. */
+    public function zeiten(): ?array { return $this->http->zeiten; }
+
     // ---- Verbindung -----------------------------------------------------
 
     private function senden(string $methode, string $pfad, string $token, ?array $inhalt = null, bool $alsPatient = false): array {
@@ -35,7 +38,7 @@ final class FhirClient {
             'X-API-Key: ' . $schluessel,
             'X-TreatWarningAsError: true',
             'Prefer: return=OperationOutcome',
-            'User-Agent: kienzle-kasse/' . $version,
+            'User-Agent: praxisherz-kasse/' . $version,
         ];
         if ($alsPatient) $kopf[] = 'X-FHIR-Profile: ' . self::PROFIL_PATIENT;
         $basis = rtrim((string)$this->config->get('fhir', 'base_url'), '/');

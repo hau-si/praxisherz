@@ -297,8 +297,18 @@ $fhir = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'l
 check($fhir->erlaubt('https://192.0.2.7/aps/fhir/api/r4') && $fhir->erlaubt('https://t2med.example.org/aps/fhir/api/r4/') && !$fhir->erlaubt('https://boese.example.org/') && !$fhir->erlaubt(''), 'FHIR-Adresse nur aus der Basis');
 $eingabe = ['context_id' => 'kontext-1', 'fhir_base_url' => 'https://192.0.2.7/aps/fhir/api/r4', 'oauth_token' => 'tok'];
 $a = Start::anlegen($eingabe, $fhir, 'kienzle.example.org', 1000);
-check(preg_match('~^https://kienzle\.example\.org/#launch=([0-9a-f]{64})&m=signatur$~D', $a['url'], $mm) === 1 && $fhir->aufrufe === [['kontext-1', 'tok']], 'Startlink');
-check(Start::einloesen($mm[1], 1000 + Start::GUELTIG + 1) === null, 'abgelaufener Code');
+check(preg_match('~^https://kienzle\.example\.org/signatur/#launch=([0-9a-f]{64})&m=signatur$~D', $a['url'], $mm) === 1 && $fhir->aufrufe === [['kontext-1', 'tok']], 'Startlink');
+check(Start::einloesen($mm[1], 1000 + Start::GUELTIG + Start::LADEN_SEKUNDEN + 1) === null, 'abgelaufener Code');
+// Schnellstart: Fehler beim Laden aus T2med kommt beim Einlösen als Meldung an (ohne Patientendaten).
+$fhirFehler = new class extends Fhir {
+    public function __construct() {}
+    public function erlaubt(string $url): bool { return true; }
+    public function patient(string $kontext, string $token): array { throw new \RuntimeException('T2med antwortet nicht.'); }
+};
+$af = Start::anlegen($eingabe, $fhirFehler, 'kienzle.example.org', 2000);
+preg_match('~#launch=([0-9a-f]{64})~', $af['url'], $mf);
+$ef = Start::einloesen($mf[1], 2001);
+check(is_array($ef) && str_contains((string)($ef['fehler'] ?? ''), 'T2med antwortet nicht') && Start::einloesen($mf[1], 2001) === null, 'Ladefehler beim Einlösen, Code danach verbraucht');
 $a = Start::anlegen($eingabe, $fhir, 'kienzle.example.org', 2000); preg_match('~launch=([0-9a-f]{64})~', $a['url'], $mm);
 check(Start::einloesen($mm[1], 2100) === ['patient' => 'Max Mustermann', 'geburtsdatum' => '1980-04-12', 'kontext' => 'kontext-1', 'telefon' => '0711 1234', 'email' => 'max@example.invalid', 'adresse' => 'Hauptstr. 1, 70173 Stuttgart', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geschlecht' => 'male', 'patient_id' => 'p1'], 'Code einlösen');
 check(Speicher::tokenHolen('kontext-1', 2100) === 'tok' && Speicher::tokenHolen('kontext-1', 2000 + 4 * 3600 + 1) === null, 'Token verschlüsselt gemerkt und nach 4 Stunden weg');

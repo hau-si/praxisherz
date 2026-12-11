@@ -1,0 +1,346 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "titel": "Aufnahmebogen Vertretung",
+ "kurz": "Für Patienten, die zur Vertretung kommen: nur das Wichtigste, etwa 3 Minuten",
+ "daten": {
+  "einleitung": "Herzlich willkommen in unserer Praxis!\n\nWir vertreten heute Ihre Praxis. Damit wir Sie gut behandeln können, bitten wir Sie um einige kurze Angaben. Telefonnummer und E-Mail-Adresse brauchen wir für Rückfragen und Befunde.",
+  "bausteine": [
+   {
+    "id": "grund",
+    "typ": "textlang",
+    "frage": "Weshalb kommen Sie zu uns?",
+    "hilfe": "Beschwerden, Wunsch nach Vorsorge, Überweisung …",
+    "pflicht": true,
+    "kurz": "Grund",
+    "akte": true
+   },
+   {
+    "id": "hausarzt",
+    "typ": "text",
+    "frage": "Bei welcher Praxis sind Sie sonst in Behandlung?",
+    "hilfe": "Name der Praxis oder der Ärztin bzw. des Arztes und Ort",
+    "pflicht": true,
+    "kurz": "Eigene Praxis",
+    "akte": true
+   },
+   {
+    "id": "baszr34t",
+    "typ": "telefon",
+    "frage": "Wie lautet Ihre Telefonnummer (bevorzugt Handynummer)?",
+    "hilfe": "Bevorzugt Handynummer, z. B. 0160123456789 – für Rückfragen und Befunde.",
+    "pflicht": true,
+    "kurz": "Tel",
+    "akte": true
+   },
+   {
+    "id": "b78s7d2c",
+    "typ": "email",
+    "frage": "Wie lautet Ihre E-Mail-Adresse?",
+    "hilfe": "Für Rückfragen und Befunde.",
+    "pflicht": true,
+    "kurz": "E-Mail",
+    "akte": true
+   },
+   {
+    "id": "schw",
+    "typ": "auswahl",
+    "frage": "Sind Sie schwanger oder könnten Sie schwanger sein?",
+    "pflicht": true,
+    "kurz": "Schwanger",
+    "akte": true,
+    "nur": {
+     "geschlecht": [
+      "w"
+     ],
+     "alter_min": 14,
+     "alter_max": 49
+    },
+    "optionen": [
+     {
+      "text": "Nein",
+      "punkte": 0
+     },
+     {
+      "text": "Ja",
+      "punkte": 0
+     },
+     {
+      "text": "Unsicher",
+      "punkte": 0
+     },
+     {
+      "text": "Trifft nicht zu",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "erkr",
+    "typ": "mehrfach",
+    "frage": "Welche Erkrankungen sind bei Ihnen bekannt?",
+    "hilfe": "Mehrere Antworten möglich.",
+    "pflicht": false,
+    "kurz": "VE",
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Bluthochdruck",
+      "punkte": 0
+     },
+     {
+      "text": "Zuckerkrankheit (Diabetes)",
+      "punkte": 0
+     },
+     {
+      "text": "Herzerkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Asthma oder COPD",
+      "punkte": 0
+     },
+     {
+      "text": "Schilddrüsenerkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Krebserkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Depression oder Angsterkrankung",
+      "punkte": 0
+     },
+     {
+      "text": "Keine davon",
+      "punkte": 0
+     }
+    ]
+   },
+   {
+    "id": "erkrw",
+    "typ": "textlang",
+    "frage": "Weitere Erkrankungen",
+    "pflicht": false,
+    "kurz": "VE weitere",
+    "akte": true
+   },
+   {
+    "id": "med",
+    "typ": "janein",
+    "frage": "Nehmen Sie regelmäßig Medikamente ein?",
+    "pflicht": true,
+    "kurz": "Medis",
+    "akte": true
+   },
+   {
+    "id": "medw",
+    "typ": "textlang",
+    "frage": "Welche Medikamente nehmen Sie ein?",
+    "hilfe": "Name, Stärke und wie oft, z. B. „Ramipril 5 mg, morgens 1“",
+    "pflicht": false,
+    "kurz": "Medis",
+    "akte": true,
+    "wenn": {
+     "id": "med",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "all",
+    "typ": "janein",
+    "frage": "Haben Sie Allergien oder Unverträglichkeiten?",
+    "pflicht": true,
+    "kurz": "ALLERGIEN",
+    "akte": true
+   },
+   {
+    "id": "allw",
+    "typ": "text",
+    "frage": "Welche Allergien oder Unverträglichkeiten?",
+    "hilfe": "Auch Medikamente, Pflaster, Latex",
+    "pflicht": false,
+    "kurz": "ALLERGIEN",
+    "akte": true,
+    "wenn": {
+     "id": "all",
+     "wert": "ja"
+    }
+   },
+   {
+    "id": "sonst",
+    "typ": "textlang",
+    "frage": "Möchten Sie uns noch etwas mitteilen?",
+    "pflicht": false,
+    "kurz": "Mitteilung",
+    "akte": true
+   },
+   {
+    "id": "biw8pu04",
+    "typ": "info",
+    "frage": "Datenschutzerklärung",
+    "text": "Wir verarbeiten Ihre Daten, um Sie ärztlich zu behandeln und die Behandlung abzurechnen (Art. 9 Abs. 2 lit. h DSGVO). Ihre Daten werden vertraulich behandelt und unterliegen der ärztlichen Schweigepflicht.\n\nDaten geben wir nur weiter, wenn ein Gesetz es erlaubt oder Sie eingewilligt haben, zum Beispiel an Ihre Krankenkasse, die Kassenärztliche Vereinigung oder an mitbehandelnde Ärztinnen und Ärzte.\n\nWir bewahren Ihre Behandlungsunterlagen grundsätzlich zehn Jahre nach Abschluss der Behandlung auf.\n\nSie haben das Recht auf Auskunft, Berichtigung, Löschung im Rahmen der Aufbewahrungspflichten, Einschränkung der Verarbeitung und Datenübertragbarkeit sowie das Recht auf Beschwerde bei der Aufsichtsbehörde."
+   },
+   {
+    "id": "unterschrift",
+    "typ": "unterschrift",
+    "frage": "Bitte bestätigen Sie Ihre Angaben und Ihr Einverständnis mit der Datenschutzerklärung mit Ihrer Unterschrift",
+    "pflicht": true,
+    "akte": false
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "FBV",
+  "akte": true,
+  "sprachen": {
+   "en": {
+    "titel": "Admission form for locum patients",
+    "einleitung": "A warm welcome to our practice!\n\nToday we are standing in for your usual practice. To treat you well, we would like to ask you for a few short details. We need your telephone number and email address for queries and results.",
+    "bausteine": {
+     "grund": {
+      "frage": "Why are you coming to see us?",
+      "hilfe": "Complaints, requests for preventive care, referrals …"
+     },
+     "hausarzt": {
+      "frage": "Which practice do you usually attend?",
+      "hilfe": "Name of the practice or doctor and town"
+     },
+     "baszr34t": {
+      "frage": "What is your telephone number (preferably your mobile number)?",
+      "hilfe": "Preferably your mobile number, e.g. 0160123456789 – for queries and results."
+     },
+     "b78s7d2c": {
+      "frage": "What is your email address?",
+      "hilfe": "For queries and results."
+     },
+     "schw": {
+      "frage": "Are you pregnant, or could you be pregnant?",
+      "optionen": [
+       "No",
+       "Yes",
+       "Uncertain",
+       "Not applicable"
+      ]
+     },
+     "erkr": {
+      "frage": "What medical conditions do you have?",
+      "hilfe": "Multiple answers are possible.",
+      "optionen": [
+       "High blood pressure",
+       "Diabetes",
+       "Heart disease",
+       "Asthma or COPD",
+       "Thyroid disorder",
+       "Cancer",
+       "Depression or anxiety disorder",
+       "None of the above"
+      ]
+     },
+     "erkrw": {
+      "frage": "Other conditions"
+     },
+     "med": {
+      "frage": "Do you take any medication regularly?"
+     },
+     "medw": {
+      "frage": "What medication are you taking?",
+      "hilfe": "Name, strength and frequency, e.g. ‘Ramipril 5 mg, 1 in the morning’"
+     },
+     "all": {
+      "frage": "Do you have any allergies or intolerances?"
+     },
+     "allw": {
+      "frage": "What allergies or intolerances do you have?",
+      "hilfe": "Medicines, plasters and latex, too"
+     },
+     "sonst": {
+      "frage": "Is there anything else you’d like to tell us?"
+     },
+     "biw8pu04": {
+      "frage": "Privacy notice",
+      "text": "We process your data to provide medical treatment and to bill for it (Art. 9(2)(h) GDPR). Your data is treated confidentially and is subject to medical confidentiality.\n\nWe only pass on data where the law allows it or you have consented, for example to your health insurance, the Association of Statutory Health Insurance Physicians or doctors also treating you.\n\nWe generally keep your medical records for ten years after the end of treatment.\n\nYou have the right of access, rectification, erasure within the limits of retention obligations, restriction of processing and data portability, as well as the right to lodge a complaint with the supervisory authority."
+     },
+     "unterschrift": {
+      "frage": "Please confirm your details and your consent to the privacy notice by signing below"
+     }
+    }
+   },
+   "uk": {
+    "titel": "Анкета для пацієнтів, які звертаються на заміну",
+    "einleitung": "Щиро вітаємо вас у нашій клініці!\n\nСьогодні ми заміщаємо вашу клініку. Щоб добре вас лікувати, просимо надати кілька коротких відомостей. Номер телефону та адреса електронної пошти потрібні нам для уточнень і результатів обстежень.",
+    "bausteine": {
+     "grund": {
+      "frage": "Чому ви звертаєтеся до нас?",
+      "hilfe": "Скарги, бажання пройти профілактичне обстеження, направлення до фахівця…"
+     },
+     "hausarzt": {
+      "frage": "У якій клініці ви зазвичай лікуєтеся?",
+      "hilfe": "Назва клініки або ім’я лікаря та місто"
+     },
+     "baszr34t": {
+      "frage": "Який у вас номер телефону (бажано номер мобільного)?",
+      "hilfe": "Бажано номер мобільного, наприклад 0160123456789 — для уточнень і результатів."
+     },
+     "b78s7d2c": {
+      "frage": "Яка у вас адреса електронної пошти?",
+      "hilfe": "Для уточнень і результатів."
+     },
+     "schw": {
+      "frage": "Ви вагітні або, можливо, вагітні?",
+      "optionen": [
+       "Ні",
+       "Так",
+       "Невизначено",
+       "Не відповідає дійсності"
+      ]
+     },
+     "erkr": {
+      "frage": "Які захворювання у вас діагностовано?",
+      "hilfe": "Можна вибрати кілька варіантів відповіді.",
+      "optionen": [
+       "Гіпертонія",
+       "Цукровий діабет (діабет)",
+       "Серцева хвороба",
+       "Астма або ХОЗЛ",
+       "Захворювання щитовидної залози",
+       "Рак",
+       "Депресія чи тривожний розлад",
+       "Жодне з них"
+      ]
+     },
+     "erkrw": {
+      "frage": "Інші захворювання"
+     },
+     "med": {
+      "frage": "Ви регулярно приймаєте ліки?"
+     },
+     "medw": {
+      "frage": "Які ліки ви приймаєте?",
+      "hilfe": "Назва, дозування та частота прийому, наприклад: «Раміприл 5 мг, 1 таблетка вранці»"
+     },
+     "all": {
+      "frage": "Чи є у вас алергія або непереносимість?"
+     },
+     "allw": {
+      "frage": "Які алергії чи непереносимості?",
+      "hilfe": "А також ліки, пластирі, латекс"
+     },
+     "sonst": {
+      "frage": "Чи хочете ви ще щось нам повідомити?"
+     },
+     "biw8pu04": {
+      "frage": "Повідомлення про захист даних",
+      "text": "Ми обробляємо ваші дані для медичного лікування та розрахунків за нього (ст. 9 ч. 2 п. h GDPR). Ваші дані є конфіденційними та захищені лікарською таємницею.\n\nМи передаємо дані лише тоді, коли це дозволяє закон або ви дали згоду, наприклад вашій лікарняній касі, Асоціації лікарів обов'язкового медичного страхування або лікарям, які також вас лікують.\n\nЗазвичай ми зберігаємо медичну документацію десять років після завершення лікування.\n\nВи маєте право на доступ, виправлення, видалення в межах обов'язків зберігання, обмеження обробки та перенесення даних, а також право подати скаргу до наглядового органу."
+     },
+     "unterschrift": {
+      "frage": "Будь ласка, підтвердьте свої дані та згоду з повідомленням про захист даних своїм підписом"
+     }
+    }
+   }
+  }
+ }
+}

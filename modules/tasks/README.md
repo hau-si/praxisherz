@@ -21,12 +21,16 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Fälligkeit und Vorlauf je Aufgabe:** wöchentlich, monatlich, je Quartal, Halbjahr oder Jahr mit wählbarem Fälligkeitstag (z. B. 15. im 2. Monat des Quartals);
   „Anzeigen ab … Tagen vor der Fälligkeit“ lässt die Aufgabe erst kurz vorher erscheinen. Nicht Abgehaktes bleibt als überfällig stehen.
 - **Arbeitsplatz für heute** selbst wählen, aus dem Dienstplan des Moduls Personal oder aus dem Wochenplan übernehmen.
+- **Abläufe:** Arbeiten aus mehreren Schritten nacheinander, die sich wiederholen (z. B. jährlich), für einen Arbeitsplatz oder eine Funktion. Schritte: abhaken, Zahl, Text, Link
+  und Rechnung aus früheren Zahlen mit Vorschlägen zur Wahl (z. B. gleich viel, +5 %, +10 %, auf volle 10 aufgerundet); jeder Schritt kann ein eigenes Datum haben, ab dem er fällig ist.
+  Abarbeiten als Assistent (Schrittliste links, aktueller Schritt rechts), Editor für die Praxisleitung. Mitgeliefert: „Grippeimpfstoff bestellen“ für das Impfmanagement.
 - **Team-Tafel:** alle Arbeitsplätze auf einen Blick, Verlauf der erledigten Aufgaben.
 - **Gerätebuch:** Geräte mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern; Wartungen eintragen.
-- **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen. QR-Etiketten druckt Praxisherz direkt auf dem Etikettendrucker (Praxis → Drucker, Größe dort einstellbar, z. B. 50 × 25 mm für den Zebra ZD411) oder im Browser – als A4-Bogen zum Ausschneiden oder mit großem Artikelnamen für Etikettenbögen A4 mit 12 Etiketten zu 105 × 48 mm (z. B. Avery Zweckform 3424).
+- **Bestellung:** Alle melden per Kachel oder QR-Etikett (Handy), was leer wird – mit Standardmenge und Schutz gegen Doppelbestellung; Suche nach Namensteilen. Daraus entsteht je Lieferant eine Bestellliste zum Drucken, Kopieren oder Mailen. QR-Etiketten druckt Praxisherz direkt auf dem Etikettendrucker (Praxis → Drucker, Größe dort einstellbar, z. B. 50 × 25 mm für den Zebra ZD411) – beim Anlegen eines Artikels auf Wunsch gleich mit („Anlegen und Etikett drucken“, wahlweise 2×) – oder im Browser – als A4-Bogen zum Ausschneiden oder mit großem Artikelnamen für Etikettenbögen A4 mit 12 Etiketten zu 105 × 48 mm (z. B. Avery Zweckform 3424).
 - **Gruppen und SSB:** Bestellartikel stehen unter Gruppen (Medikamente, Medizinbedarf, Büro, eigene) und lassen sich als Sprechstundenbedarf (SSB) kennzeichnen und danach filtern.
 - **Vorrat mit Ablaufdatum:** Inhalt von Notfallkoffer, Medikamentenvorrat und eigenen Lagerorten mit Menge, Charge und Ablaufdatum. Eine einstellbare Zeit vorher (Standard 2 Monate) erscheint die Aufgabe
   „Nachbestellen“; ein Klick setzt den Artikel auf die Bestellliste (auf Wunsch von selbst). „Ersetzt“ trägt das neue Ablaufdatum ein. Prüfliste je Lagerort zum Ausdrucken.
+  Neue Einträge entstehen aus den Bestellartikeln: unter „Artikel hinzufügen“ die Kachel anklicken oder das QR-Etikett scannen, dann die Packung scannen – Ablaufdatum und Charge stehen sofort im Formular.
 - **Scannen:** Mit einem Handscanner (2D, an USB; verhält sich wie eine Tastatur; getestet und empfohlen: Inateck BCST-73) den Code der Packung einlesen: Ablaufdatum, Charge und PZN kommen von selbst, Name und Menge merkt sich Praxisherz
   nach dem ersten Mal. Bei „Leer melden“ setzt der Scan des eigenen Etiketts oder des Packungs-Strichcodes den Artikel auf die Bestellliste; mehrere Scans hintereinander landen in einer Warteliste, und bei schon gemeldeten Artikeln fragt Praxisherz je Scan, ob mehr bestellt werden soll. Scanner auf Tastatur „Deutsch“ und „Enter“ am Ende stellen.
 - Auf der Startseite von Praxisherz fasst „Mein Überblick“ zusammen, was ansteht; Erinnerungen über den Nachrichten-Ausgang der Basis.
@@ -46,7 +50,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abweichend). Admins des Moduls dürfen alles.
 
 - **Aufgaben und Team-Tafel abhaken, Gerätebuch lesen, Leeres melden** (`abhaken`)
-- **Aufgabenlisten, Arbeitsplätze, Funktionen und Wochenplan pflegen** (`listen`)
+- **Aufgabenlisten, Abläufe, Arbeitsplätze, Funktionen und Wochenplan pflegen** (`listen`); Abläufe abarbeiten dürfen die Zuständigen mit `abhaken`
 - **Gerätebuch pflegen und Wartungen eintragen** (`geraete`)
 - **Bestellungen aufgeben: Artikel und Lieferanten pflegen, Bestellliste erstellen und abhaken** (`bestellen`); melden dürfen alle mit `abhaken`
 - **Vorrat pflegen: Artikel, Ablaufdaten, Lagerorte, Einstellungen** (`vorrat`); ansehen und nachbestellen dürfen alle mit `abhaken`

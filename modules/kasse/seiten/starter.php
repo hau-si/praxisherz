@@ -2,8 +2,12 @@
 declare(strict_types=1);
 // Arbeitsplatz-Starter: POST https://<server>/starter/kasse. Den Starter-Schlüssel prüft vorher die Basis (Einrichtung →
 // Arbeitsplätze); eine Anmeldung an Praxisherz gibt es hier nicht. Erlaubt ist nur der Start aus T2med. Die Antwort ist ein
-// einmaliger Link https://<server>/#launch=<code>&m=kasse, den die Basis nach der Anmeldung an /kasse/ weiterreicht.
+// einmaliger Link https://<server>/kasse/#launch=<code>&m=kasse (direkt in die Kasse; ohne Anmeldung merkt sich die Anmeldeseite der Basis
+// den Code und die Kasse nimmt ihn danach aus dem Tab).
+// Schnell: Die Antwort geht sofort zurück, damit der Browser schon öffnet; den Patienten lädt derselbe PHP-Prozess danach aus T2med
+// (fastcgi_finish_request). Das Einlösen des Startlinks im Browser wartet darauf.
 use KienzleKasse\Problem;
+use KienzleKasse\Suite;
 
 require_once __DIR__ . '/json-rahmen.php';
 
@@ -17,9 +21,13 @@ ks_json_antworten(static function (): array {
     // Merkmal der Basis (nginx auth_request) nach geprüftem Starter-Schlüssel; ohne es geschieht nichts.
     if (($_SERVER['KIENZLE_STARTER_GEPRUEFT'] ?? '') !== '1') throw new Problem('Starter nicht autorisiert.', 401);
     // Felder des T2med-Aufrufs: action = launch, context_id, fhir_base_url, oauth_token.
-    $antwort = $app->launch($eingabe);
-    // core.js der Basis erkennt am Zusatz „&m=kasse“, an welches Modul der Code geht.
-    if (is_string($antwort['url'] ?? null)) $antwort['url'] = $antwort['url'] . '&m=kasse';
+    [$antwort, $weiter] = $app->launchVorbereiten($eingabe);
+    register_shutdown_function(static function () use ($weiter): void {
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();   // Antwort ist beim Starter, der Browser öffnet schon
+        $weiter();
+    });
+    // Direkt unter /kasse/ (spart die Startseite der Basis); „&m=kasse“ braucht die Anmeldeseite der Basis, falls erst angemeldet werden muss.
+    $antwort['url'] = str_replace('/#launch=', Suite::base() . '/#launch=', $antwort['url']) . '&m=kasse';
     return $antwort;
 }, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, 'kienzle-kasse starter',
     'Der Start konnte nicht verarbeitet werden. Bitte erneut aus T2med öffnen.');

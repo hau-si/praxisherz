@@ -202,7 +202,7 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
 
 ### Markup der Patientenkarte
 
-**Seit Basis 0.22.0-beta.246 (core_api 5) nicht mehr selbst bauen**, sondern das Bauteil der Basis nehmen:
+**Seit Basis 0.22.0-beta.254 (core_api 5) nicht mehr selbst bauen**, sondern das Bauteil der Basis nehmen:
 `KienzleModul::patientKarte(['name' => …, 'info' => 'geb. … · Nr. …', 't2med' => true, 'nummer' => …, 'modul' => '<id>', 'csrf' => $k->csrf()], $knoepfe)`
 mit `KienzleModul::patientWeg('Patient entfernen')` (Mülltonne; `$typ = 'submit'` in einem Formular), im Browser `Praxisherz.patientKarte({…, knoepfe: […]})`
 und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.js die Akte bei Klick auf Herz oder Name. Die Karte steht oben über der

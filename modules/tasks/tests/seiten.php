@@ -147,7 +147,8 @@ check(str_contains($o, '#ORT=/tasks/geraete?geraet=1&reiter=wartungen&ok=wartung
 $o = aufruf($dir, '/tasks/verlauf', 'anna', 'abhaken');
 check(str_contains($o, 'Kühlschrank-Temperatur') && str_contains($o, 'Anna Muster') && str_contains($o, 'ohne Befund') && str_contains($o, 'Sterilisator'), 'Verlauf');
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken'));
-check(count($h) === 1 && $h[0] === ['titel' => 'Meine Aufgaben', 'text' => 'Labor · 1 von 2 erledigt', 'marke' => '1 offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/'], 'Hinweise Anna: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(count($h) === 2 && $h[0] === ['titel' => 'Meine Aufgaben', 'text' => 'Labor · 1 von 2 erledigt', 'marke' => '1 offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/']
+    && $h[1] === ['titel' => 'Grippeimpfstoff bestellen', 'text' => 'Schritt 1 von 6: Impfdosen ab 60 Jahren in diesem Jahr', 'marke' => 'fällig', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/ablaeufe'], 'Hinweise Anna (mit mitgeliefertem Ablauf, Funktion Impfmanagement): ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 db($dir)->exec("UPDATE geraete SET naechste = '$alt'");
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,geraete'));
 check(count($h) === 2 && $h[1]['stufe'] === 'err' && $h[1]['zahl'] === 1 && $h[1]['link'] === '/tasks/geraete' && str_contains($h[1]['text'], '1 Gerät'), 'Hinweise Ben mit Gerät: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
@@ -324,6 +325,17 @@ check(str_contains($o, 'name="aktion" value="etiketten-drucken"') && str_contain
 $o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'etiketten-drucken', 'artikel' => '2']), $drucker);
 check(str_contains(urldecode($o), 'Drucker „Etiketten“ ist in Praxisherz nicht eingerichtet'), 'Direktdruck: klare Meldung, wenn die Warteschlange fehlt');
 check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'etiketten-drucken'), 'ohne Etikettendrucker kein Direktdruck');
+// Anlegen und Etikett drucken, „2×“ wird je Person gemerkt
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
+check(str_contains($o, 'Anlegen und Etikett drucken') && str_contains($o, '<input type="checkbox" name="doppelt" value="1"> Etikett 2× drucken'), 'Neuer Artikel: Knopf „Anlegen und Etikett drucken“ und Häkchen 2×');
+check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'Anlegen und Etikett drucken'), 'ohne Etikettendrucker nur „Artikel hinzufügen“');
+$o = aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '0', 'name' => 'Spatel Holz', 'lieferant' => '1', 'mengen' => '1', 'drucken' => '1', 'doppelt' => '1']), $drucker);
+check(str_contains(urldecode($o), 'Artikel angelegt, das Etikett wurde aber nicht gedruckt') && (int)db($dir)->query("SELECT COUNT(*) FROM artikel WHERE name = 'Spatel Holz' AND aktiv = 1")->fetchColumn() === 1, 'Anlegen und drucken: Artikel bleibt, Druckfehler wird gemeldet');
+check(str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker), 'name="doppelt" value="1" checked> Etikett 2×')
+    && !str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'carla', 'abhaken,bestellen', 'mitarbeiter', null, $drucker), 'name="doppelt" value="1" checked'), 'Wahl 2× je Person gemerkt');
+aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '0', 'name' => 'Spatel Kunststoff', 'lieferant' => '1', 'mengen' => '1']), $drucker);
+check(!str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker), 'name="doppelt" value="1" checked'), 'Haken weg wird ebenfalls gemerkt');
+db($dir)->exec("DELETE FROM artikel WHERE name LIKE 'Spatel%'");
 check(str_contains(aufruf($dir, '/tasks/bestellung/etiketten?artikel=2', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, ['HTTP_HOST' => 'böse"host']), '#CODE=400'), 'fremder Servername nicht im QR-Code');
 check(substr_count(aufruf($dir, '/tasks/bestellung/etiketten?artikel=2', 'ben', 'abhaken,bestellen'), 'class="tk-etikett"') === 1, 'ein einzelnes Etikett');
 $h = array_values(array_filter(hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,bestellen')), fn($x) => $x['titel'] === 'Bestellliste'));
@@ -353,7 +365,9 @@ check(str_contains($o, '#CODE=200') && str_contains($o, 'href="/tasks/vorrat" ar
 check(str_contains(aufruf($dir, '/tasks/vorrat', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'vorrat-speichern', 'id' => '0', 'ort' => '1', 'name' => 'X'])), 'fehler='), 'Anlegen nur mit Recht');
 check(!str_contains(aufruf($dir, '/tasks/vorrat?ansicht=einstellungen', 'anna', 'abhaken'), 'vorrat-einstellungen'), 'Einstellungen nur mit Recht');
 $o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat');
-check(str_contains($o, 'Artikel hinzufügen') && str_contains($o, 'name="ablauf"') && str_contains($o, 'Tupfer steril (Medizinbedarf &lt;Beispiel&gt;)</option>') && str_contains($o, 'Einstellungen</a>'), 'Formular für den ersten Artikel');
+check(str_contains($o, 'Aus der Bestellung übernehmen') && str_contains($o, 'Tupfer steril') && str_contains($o, 'Medizinbedarf &lt;Beispiel&gt; · noch nicht hier') && str_contains($o, 'Einstellungen</a>'), 'Wahl für den ersten Artikel');
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&ba=0', 'ben', 'vorrat');
+check(str_contains($o, 'Artikel ohne Bestellartikel') && str_contains($o, 'name="ablauf"') && str_contains($o, 'Tupfer steril (Medizinbedarf &lt;Beispiel&gt;)</option>'), 'Formular ohne Bestellartikel');
 $bald = date('Y-m-d', strtotime('+20 days'));
 $o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat', 'mitarbeiter', $post(['aktion' => 'vorrat-speichern', 'id' => '0', 'ort' => '1', 'name' => 'Tupfer <steril>', 'fach' => 'Fach Zugang', 'art' => 'medizinprodukt', 'ssb' => '1', 'menge' => '2 Packungen', 'ablauf' => $bald, 'artikel' => '2']));
 check(str_contains($o, '#ORT=/tasks/vorrat?ort=1&ok=vorrat#v1'), 'Artikel angelegt: ' . substr($o, -100));
@@ -381,8 +395,8 @@ $o = aufruf($dir, '/tasks/vorrat', 'ben', 'vorrat');
 check(str_contains($o, 'auf der Bestellliste') && str_contains($o, 'nachbestellt am ' . date('d.m.')) && !str_contains($o, 'value="vorrat-nachbestellen"') && str_contains($o, 'class="ib haupt" href="/tasks/vorrat?ort=1&amp;ersetzt=1#formular"')
     && str_contains($o, 'value="vorrat-zurueck"'), 'Stand nach dem Nachbestellen');
 // Lange Auswahlfelder: Suche nach Namensschnipseln (tasks.js); die Auswahl des Bestellartikels trägt denselben Suchtext wie die Kacheln
-$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1', 'ben', 'vorrat');
-check(str_contains($o, '<select name="artikel" data-suchwahl>') && preg_match('/<option value="2" data-suche="[^"]+"/', $o) === 1 && str_contains($o, '<select name="ort" required data-suchwahl>'), 'Vorrat: Auswahlfelder mit Suche');
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&ba=0', 'ben', 'vorrat');
+check(str_contains($o, '<select name="artikel" data-suchwahl data-artikel-wahl>') && preg_match('/<option value="2" data-suche="[^"]+" data-name="Tupfer steril" data-ssb="1"/', $o) === 1 && preg_match('/<option value="2" data-suche="[^"]+"/', $o) === 1 && str_contains($o, '<select name="ort" required data-suchwahl>'), 'Vorrat: Auswahlfelder mit Suche');
 // Scannen im Vorrat: Feld nur mit Recht; unbekannte Packung → „Artikel hinzufügen“ mit Ablauf, Charge und Kennung; unlesbar → Meldung
 $o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat');
 check(str_contains($o, 'name="scan"') && str_contains($o, 'data-scanfeld="senden"') && !str_contains(aufruf($dir, '/tasks/vorrat?ort=1', 'anna', 'abhaken'), 'name="scan"'), 'Scanfeld nur mit Recht');
@@ -404,7 +418,29 @@ check(str_contains($o, 'Ersetzt: Amiodaron 150 mg') && str_contains($o, 'value="
     && str_contains($o, 'kennt Praxisherz schon'), 'Scan: Ersetzt vorbelegt');
 $o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&scan=' . rawurlencode($neuer), 'ben', 'vorrat');
 check(str_contains($o, 'value="vorrat-speichern"') && str_contains($o, 'name="name" value="Amiodaron 150 mg"') && str_contains($o, 'name="menge" value="3 Ampullen"') && !str_contains($o, 'Diese Packung ist neu'), 'Scan: weitere Packung mit Gemerktem');
-check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode('https://praxis.example.org/tasks/bestellung?artikel=2'), 'ben', 'vorrat'), 'Etikett eines Bestellartikels'), 'Scan: eigenes Etikett im Vorrat erklärt');
+// „Artikel hinzufügen“ (Entwurf C): Bestellartikel als Kacheln, gewählt per Klick oder QR-Etikett; kurzes Formular mit „Packung scannen“
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1', 'ben', 'vorrat');
+check(str_contains($o, 'Aus der Bestellung übernehmen') && str_contains($o, 'href="/tasks/vorrat?ort=1&amp;neu=1&amp;ba=2#formular"') && str_contains($o, 'hier: 1×') && str_contains($o, 'noch nicht hier')
+    && str_contains($o, 'data-vneu-suche') && str_contains($o, 'ba=0#formular') && !str_contains($o, 'data-scan-lesen'), 'Artikel hinzufügen: Kacheln der Bestellartikel');
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&ba=2', 'ben', 'vorrat');
+check(str_contains($o, 'class="tk-kachel gew"') && str_contains($o, 'data-scan-lesen="/tasks/vorrat/lesen" data-artikel="2" autofocus') && str_contains($o, 'name="artikel" value="2"')
+    && str_contains($o, 'name="name" value="Tupfer steril"') && preg_match('/name="ssb" value="1" checked/', $o) === 1 && str_contains($o, 'In den Lagerort „Notfallkoffer“'), 'Artikel hinzufügen: Formular zum Bestellartikel');
+$o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&scan=' . rawurlencode('https://praxis.example.org/tasks/bestellung?artikel=2'), 'ben', 'vorrat');
+check(str_contains($o, 'data-artikel="2"') && !str_contains($o, 'role="alert"'), 'QR-Etikett im Vorrat wählt den Bestellartikel');
+check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode('https://praxis.example.org/tasks/bestellung?artikel=999'), 'ben', 'vorrat'), 'gibt es nicht mehr'), 'Etikett eines gelöschten Artikels');
+// Packung lesen (JSON, schreibt nichts): Ablauf und Charge; Etikett abgelehnt; nur mit Recht und Sitzungsmarke
+$lesen = static fn(array $d, string $rechte = 'vorrat', array $kopf = []) => json_decode(explode("\n#CODE", aufruf($dir, '/tasks/vorrat/lesen', 'ben', $rechte, 'mitarbeiter', null, $kopf + ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64)], json_encode($d)))[0], true);
+$j = $lesen(['code' => $neuer, 'artikel' => 2]);
+check(($j['ok'] ?? false) === true && $j['ablauf'] === '2028-06-30' && $j['charge'] === 'CD34' && $j['schluessel'] === 'pzn:01234562' && str_contains($j['text'], 'Ablauf 30.06.2028') && $j['anderer'] === '', 'Packung lesen: ' . json_encode($j));
+check(($lesen(['code' => 'https://praxis.example.org/tasks/bestellung?artikel=2'])['ok'] ?? true) === false && ($lesen(['code' => '0104150012345624'])['ok'] ?? true) === false, 'Packung lesen: Etikett und Unlesbares abgelehnt');
+check(isset($lesen(['code' => $neuer], 'abhaken')['error']) && isset($lesen(['code' => $neuer], 'vorrat', ['HTTP_X_KIENZLE_CSRF' => 'falsch'])['error']), 'Packung lesen nur mit Recht und Sitzungsmarke');
+// Speichern ohne Skript: Ablauf und Charge aus dem Code, zurück zur Wahl; der Bestellartikel bekommt den Packungscode
+$o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat', 'mitarbeiter', $post(['aktion' => 'vorrat-speichern', 'id' => '0', 'ba' => '2', 'artikel' => '2', 'ort' => '1', 'name' => 'Tupfer steril', 'code' => $neuer, 'ablauf' => '', 'menge' => '1 Packung']));
+check(str_contains($o, '#ORT=/tasks/vorrat?ort=1&neu=1&ok=vorrat'), 'aus der Kachelwahl zurück zur Wahl: ' . substr($o, -80));
+$zeile = db($dir)->query('SELECT ablauf, charge, artikel, code FROM vorrat WHERE aktiv = 1 ORDER BY id DESC LIMIT 1')->fetch();
+check($zeile === ['ablauf' => '2028-06-30', 'charge' => 'CD34', 'artikel' => 2, 'code' => 'pzn:01234562'] && db($dir)->query('SELECT code FROM artikel WHERE id = 2')->fetchColumn() === 'pzn:01234562', 'gespeichert mit Code: ' . json_encode($zeile));
+check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat', 'mitarbeiter', $post(['aktion' => 'vorrat-speichern', 'id' => '0', 'ba' => '2', 'artikel' => '2', 'ort' => '1', 'name' => '', 'code' => ''])), 'neu=1&ba=2&fehler='), 'Fehler: zurück zum Formular des Artikels');
+db($dir)->exec('UPDATE artikel SET code = \'\' WHERE id = 2');
 db($dir)->exec('UPDATE vorrat SET aktiv = 0 WHERE code = \'pzn:01234562\'');
 // Scannen bei „Leer melden“: eigenes Etikett oder Strichcode der Packung setzt die Standardmenge auf die Bestellliste
 $o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken');
@@ -453,6 +489,47 @@ aufruf($dir, '/tasks/vorrat?ansicht=einstellungen', 'ben', 'vorrat', 'mitarbeite
 check(str_contains(aufruf($dir, '/tasks/vorrat', 'anna', 'abhaken'), '>Kühlschrank</a>'), 'neuer Lagerort als Reiter');
 $o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat', 'mitarbeiter', $post(['aktion' => 'vorrat-loeschen', 'id' => '3']));
 check(str_contains($o, 'ok=vorrat-weg') && (int)db($dir)->query('SELECT aktiv FROM vorrat WHERE id = 3')->fetchColumn() === 0, 'Artikel gelöscht');
+
+// Abläufe: mitgelieferter Grippe-Ablauf (Funktion Impfmanagement = Anna), Assistent, Editor, Rechte
+$k = date('Y') . '-12-01' <= date('Y-m-d') ? date('Y') . '-12-01' : ((int)date('Y') - 1) . '-12-01';
+$o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken');
+check(str_contains($o, 'href="/tasks/ablaeufe" aria-current="page"') && str_contains($o, 'Grippeimpfstoff bestellen') && str_contains($o, 'Schritt 1 von 6') && !str_contains($o, 'Alle Abläufe') && !str_contains($o, ' style="'), 'Übersicht der Abläufe für die MFA');
+$o = aufruf($dir, '/tasks/ablaeufe?ablauf=1&lauf=' . $k, 'anna', 'abhaken');
+check(str_contains($o, 'Schritt 1 von 6 · Zahl') && str_contains($o, 'name="aktion" value="ablauf-schritt"') && str_contains($o, 'Übernehmen und weiter') && str_contains($o, 'class="aktuell gew"'), 'Assistent am ersten Schritt');
+check(!str_contains(aufruf($dir, '/tasks/ablaeufe?ablauf=1', 'ben', 'abhaken,geraete'), 'Schritt 1 von 6 ·'), 'nicht Zuständige sehen den Assistenten nicht');
+$o = aufruf($dir, '/tasks/ablaeufe', 'ben', 'abhaken,geraete', 'mitarbeiter', $post(['aktion' => 'ablauf-schritt', 'ablauf' => '1', 'lauf' => $k, 'schritt' => '1', 'wert' => '5']));
+check(str_contains($o, 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM ablauf_werte')->fetchColumn() === 0, 'nicht Zuständige können nichts erledigen');
+$o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-schritt', 'ablauf' => '1', 'lauf' => $k, 'schritt' => '1', 'wert' => 'viel']));
+check(str_contains($o, '#ORT=/tasks/ablaeufe?ablauf=1&lauf=' . $k . '&schritt=1&fehler='), 'falsche Zahl: zurück zum Schritt mit Meldung');
+foreach ([['1', '190'], ['2', '93']] as [$sid, $wert]) {
+    $o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-schritt', 'ablauf' => '1', 'lauf' => $k, 'schritt' => $sid, 'wert' => $wert]));
+    check(str_contains($o, '#ORT=/tasks/ablaeufe?ablauf=1&lauf=' . $k . '&schritt=' . ($sid + 1) . '&ok=ab-erledigt'), "Schritt $sid erledigt, weiter zum nächsten");
+}
+$o = aufruf($dir, '/tasks/ablaeufe?ablauf=1&lauf=' . $k, 'anna', 'abhaken');
+check(str_contains($o, 'Schritt 3 von 6 · Rechnung') && str_contains($o, '<span>+10 %</span>') && str_contains($o, '210 Dosen') && str_contains($o, '190 + 10 % = 209 → auf volle 10 aufgerundet: 210') && str_contains($o, 'name="eigen[1]"'), 'Rechnung mit Vorschlägen');
+$o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-schritt', 'ablauf' => '1', 'lauf' => $k, 'schritt' => '3', 'wahl' => '2']));
+check(str_contains($o, 'ok=ab-erledigt') && db($dir)->query('SELECT wert FROM ablauf_werte WHERE schritt = 3')->fetchColumn() == 320, 'Bestellmenge gespeichert (210 + 110)');
+check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken'), 'id="ablaeufe"'), 'Abläufe auf „Meine Aufgaben“');
+// Zurücknehmen: nur der letzte, eigener Schritt
+check(str_contains(aufruf($dir, '/tasks/ablaeufe?ablauf=1&lauf=' . $k . '&schritt=3', 'anna', 'abhaken'), 'Schritt zurücknehmen'), 'Zurücknehmen angeboten');
+$o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-zurueck', 'ablauf' => '1', 'lauf' => $k, 'schritt' => '3']));
+check(str_contains($o, 'ok=ab-zurueck') && (int)db($dir)->query('SELECT COUNT(*) FROM ablauf_werte WHERE schritt = 3')->fetchColumn() === 0, 'Schritt zurückgenommen');
+// Pflege nur mit Recht „listen“
+$o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-loeschen', 'id' => '1']));
+check(str_contains($o, 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM ablaeufe')->fetchColumn() === 1, 'Löschen ohne Recht abgelehnt');
+check(!str_contains(aufruf($dir, '/tasks/ablaeufe?bearbeiten=1', 'anna', 'abhaken'), 'Schritt bearbeiten'), 'Editor ohne Recht nicht');
+$o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin');
+check(str_contains($o, 'Alle Abläufe') && str_contains($o, 'Neuer Ablauf') && str_contains($o, 'role="switch" aria-checked="true"') && str_contains($o, 'data-loeschen="Ablauf mit allen Durchgängen löschen?"') && str_contains($o, 'Mitgelieferte Abläufe'), 'Übersicht für die Praxisleitung');
+$o = aufruf($dir, '/tasks/ablaeufe?bearbeiten=1&schritt=3', 'erika', '', 'admin');
+check(str_contains($o, 'Schritt bearbeiten') && str_contains($o, 'name="quellen[]" value="1" checked') && str_contains($o, 'value="0; +5 %; +10 %"') && str_contains($o, 'title="Nach oben: Bestellmenge') && !str_contains($o, ' style="'), 'Editor: Schritt mit Rechnung');
+$o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-speichern', 'id' => '0', 'titel' => 'Hygieneschulung', 'ziel' => 'alle', 'intervall' => 'jahr', 'start' => date('Y-m-d')]));
+check(str_contains($o, '#ORT=/tasks/ablaeufe?bearbeiten=2&schritt=neu&ok=ab-gespeichert'), 'neuer Ablauf, weiter zum ersten Schritt');
+$o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-schritt-speichern', 'ablauf' => '2', 'id' => '0', 'titel' => 'Termin festlegen', 'art' => 'haken', 'faellig_art' => 'sofort']));
+check(str_contains($o, 'bearbeiten=2&schritt=7&ok=ab-schritt'), 'Schritt angelegt');
+$o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-aktiv', 'id' => '2', 'an' => '0']));
+check(str_contains($o, 'ok=ab-aus') && (int)db($dir)->query('SELECT aktiv FROM ablaeufe WHERE id = 2')->fetchColumn() === 0, 'ausgeschaltet');
+$o = aufruf($dir, '/tasks/ablaeufe', 'erika', '', 'admin', $post(['aktion' => 'ablauf-loeschen', 'id' => '2']));
+check(str_contains($o, 'ok=ab-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM ablaeufe')->fetchColumn() === 1, 'gelöscht');
 
 // Haken des Moduls
 foreach (['install', 'health', 'update'] as $h) {

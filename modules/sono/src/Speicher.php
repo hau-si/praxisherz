@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 5;
+    public const VERSION = 6;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -148,6 +148,12 @@ final class Speicher {
         if ($v < 5) {
             // Kürzel des Akteneintrags: T2med führt Sonographie als Karteikartentyp „s“ (Angabe des Nutzers); die frühere Vorgabe „SONO“ kennt T2med nicht.
             $pdo->exec("UPDATE einstellungen SET wert = 's' WHERE name = 'akte_kuerzel' AND wert = 'SONO'");
+        }
+        if ($v < 6) {
+            // Schneller Start aus T2med: Patient wird nach der Antwort an den Starter geladen (laedt), Fehler für den Browser (fehler).
+            $spalten = array_column($pdo->query('PRAGMA table_info(starts)')->fetchAll(), 'name');
+            if (!in_array('laedt', $spalten, true)) $pdo->exec('ALTER TABLE starts ADD COLUMN laedt INTEGER NOT NULL DEFAULT 0');
+            if (!in_array('fehler', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN fehler TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

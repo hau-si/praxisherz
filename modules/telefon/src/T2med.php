@@ -10,7 +10,7 @@ namespace KienzleTelefon;
  */
 class T2med extends \KienzleFhir {
     public const PATIENTENNUMMER = self::NUMMER;
-    protected const AGENT = 'kienzle-telefon';
+    protected const AGENT = 'praxisherz-telefon';
     /** Seiten der Patientenliste können groß sein. */
     protected const GRENZE = 16 * 1024 * 1024;
     protected const ZEIT_LESEN = 30;
