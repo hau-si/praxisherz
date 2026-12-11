@@ -16,7 +16,12 @@ final class Zeiten {
     /** Nur für Tests: fester Augenblick. */
     public static ?int $jetzt = null;
     public const VORGABEN = ['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0', 'zeit_selbst' => '1', 'zeit_frei' => 'woche', 'zeit_modell' => '0',
-        'zeit_karte_kommt' => '0', 'zeit_karte_weiter' => '1'];
+        'zeit_karte_kommt' => '0', 'zeit_karte_weiter' => '1', 'zeit_pause_auto' => '1', 'zeit_aufbewahren' => '0'];
+    /** Aufbewahrung der Arbeitszeiten: frühestens nach so vielen Jahren löschen (§ 16 Abs. 2 ArbZG und § 17 MiLoG verlangen mindestens zwei). */
+    public const AUFBEWAHREN_MIN = 2;
+    public const AUFBEWAHREN_MAX = 30;
+    /** Mutterschutz: höchstens 8,5 Stunden am Tag, nicht zwischen 20 und 6 Uhr, nicht an Sonn- und Feiertagen (§§ 4–6 MuSchG; Ausnahmen kennt Praxisherz nicht). */
+    public const SCHUTZ_TAG = 510;
     /** Bis wann eine eigene Korrektur ohne Freigabe gilt; alles Ältere (bis zum vorigen Monat) wird ein Antrag. */
     public const FREI = ['nie' => 'nie – jede Korrektur braucht die Freigabe', 'tag' => 'am selben Tag', 'woche' => 'in der laufenden Woche (ab Montag)', 'monat' => 'im laufenden Monat', 'immer' => 'immer (laufender und voriger Monat) – ohne Freigabe'];
     public const QUELLEN = ['klick' => 'Klick', 'anmeldung' => 'Nachfrage bei der Anmeldung', 'abmeldung' => 'Nachfrage bei der Abmeldung', 'chip' => 'Chip', 'karte' => 'Mitarbeiterkarte', 'nachtrag' => 'nachgetragen'];
@@ -44,11 +49,16 @@ final class Zeiten {
     public static function an(): bool { return self::einstellung('zeit_an') === '1'; }
 
     public static function einstellungenSpeichern(array $d): void {
-        foreach (['zeit_an', 'zeit_fragen_an', 'zeit_fragen_ab', 'zeit_selbst', 'zeit_karte_kommt', 'zeit_karte_weiter'] as $k) Speicher::einstellen($k, ($d[$k] ?? '') === '1' ? '1' : '0');
+        foreach (['zeit_an', 'zeit_fragen_an', 'zeit_fragen_ab', 'zeit_selbst', 'zeit_karte_kommt', 'zeit_karte_weiter', 'zeit_pause_auto'] as $k) Speicher::einstellen($k, ($d[$k] ?? '') === '1' ? '1' : '0');
         Speicher::einstellen('zeit_frei', is_string($d['zeit_frei'] ?? null) && isset(self::FREI[$d['zeit_frei']]) ? $d['zeit_frei'] : self::VORGABEN['zeit_frei']);
         foreach (['zeit_um_kommt' => 'Umkleidezeit beim Kommen', 'zeit_um_geht' => 'Umkleidezeit beim Gehen'] as $k => $was) {
             Speicher::einstellen($k, (string)(int)Personal::zahl($d[$k] ?? '0', $was, 0, self::UMKLEIDE_MAX));
         }
+        $jahre = trim((string)(is_string($d['zeit_aufbewahren'] ?? '') ? ($d['zeit_aufbewahren'] ?? '') : ''));
+        if ($jahre !== '' && $jahre !== '0' && (!ctype_digit($jahre) || (int)$jahre < self::AUFBEWAHREN_MIN || (int)$jahre > self::AUFBEWAHREN_MAX)) {
+            throw new InvalidArgumentException('Arbeitszeiten löschen nach: bitte ' . self::AUFBEWAHREN_MIN . ' bis ' . self::AUFBEWAHREN_MAX . ' Jahre eintragen oder leer lassen (nie löschen).');
+        }
+        Speicher::einstellen('zeit_aufbewahren', $jahre === '' ? '0' : (string)(int)$jahre);
     }
 
     /** Minuten als „7:45“. */
@@ -126,6 +136,8 @@ final class Zeiten {
         $p = self::pdo();
         $p->beginTransaction();
         try {
+            // Gleich als Erstes schreiben (ändert nichts): hält die Schreibsperre, bevor gelesen wird. Ein Doppelklick oder Karte und Knopf zugleich warten dann, statt abzubrechen.
+            $p->exec('UPDATE einstellungen SET wert = wert WHERE 0');
             $s = self::stand($ma, $jetzt);
             if ($art === 'wechsel') $art = ['aus' => 'kommt', 'an' => 'geht', 'pause' => 'weiter'][$s['stand']];
             $e = $s['eintrag'];
@@ -170,6 +182,7 @@ final class Zeiten {
             $p->rollBack();
             throw $x;
         }
+        Abschluss::geaendert($ma, $e ? (string)$e['tag'] : date('Y-m-d', $jetzt));
         return self::stand($ma, $jetzt) + ['text' => $text, 'art' => $art];
     }
 
@@ -192,6 +205,22 @@ final class Zeiten {
         }
         self::pdo()->prepare('UPDATE mitarbeiter SET chip = ? WHERE id = ?')->execute([$wert, $ma]);
         Personal::merken($ma, $wer, $wert === '' ? 'Chip für die Zeiterfassung entfernt' : 'Chip für die Zeiterfassung zugeordnet');
+    }
+
+    /**
+     * Schutzzeit (Schwangerschaft, Stillzeit) einer Akte: nur der Zeitraum, nie ein Grund. In ihr meldet tage() Verstöße gegen die Grenzen des
+     * Mutterschutzgesetzes. Der Verlauf nennt nur, dass die Prüfung geändert wurde.
+     */
+    public static function schutzSetzen(int $ma, mixed $von, mixed $bis, array $wer): void {
+        $m = Personal::mitarbeiter($ma);
+        if (!$m) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        $tag = static fn(mixed $w): string => is_string($w) && preg_match('/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/D', $w) && date('Y-m-d', (int)strtotime($w . ' 12:00:00')) === $w ? $w : '';
+        [$v, $b] = [$tag($von), $tag($bis)];
+        if ($v === '' && $b !== '') throw new InvalidArgumentException('Bitte den Beginn der Schutzzeit eintragen.');
+        if ($b !== '' && $b < $v) throw new InvalidArgumentException('Das Ende der Schutzzeit liegt vor dem Beginn.');
+        if ($v === (string)($m['schutz_von'] ?? '') && $b === (string)($m['schutz_bis'] ?? '')) return;
+        self::pdo()->prepare('UPDATE mitarbeiter SET schutz_von = ?, schutz_bis = ? WHERE id = ?')->execute([$v, $b, $ma]);
+        Personal::merken($ma, $wer, 'Zeiterfassung: besondere Prüfung der Arbeitszeit geändert');
     }
 
     /** Sekunden, in denen ein erneutes Auflegen derselben Karte nicht noch einmal stempelt (Karte verrutscht, zweimal aufgelegt). */
@@ -315,12 +344,13 @@ final class Zeiten {
      * anwesend: Kommen bis Gehen; pause: gestempelte Pausen; unterbrechung: Lücken zwischen zwei Anwesenheiten (z. B. Mittag); zaehlt: Ruhepausen ab 15 Minuten aus beidem;
      * ergaenzt: fehlende Pflichtpause, die abgezogen wird (nie unter die Schwelle, ab der sie nötig ist); netto: Arbeitszeit.
      */
-    public static function rechnen(array $eintraege, bool $jugend, int $jetzt, ?array $rahmen = null, int $freigegeben = 0): array {
+    public static function rechnen(array $eintraege, bool $jugend, int $jetzt, ?array $rahmen = null, int $freigegeben = 0, int $abgelehnt = 0, bool $pauseAuto = true): array {
         $anwesend = $pause = $zaehlt = $unterbrechung = 0;
         $vorSek = $nachSek = 0;   // gearbeitete Sekunden vor Beginn bzw. nach Ende des Rahmens (ohne Pausen darin)
         $von = $bis = 0;
         $laeuft = $vergessen = $frei = $geaendert = $nachtrag = false;
         $letztes = 0;
+        $stueck = $laengstes = 0;   // Arbeit am Stück seit der letzten Ruhepause (ab 15 Minuten), in Sekunden
         foreach ($eintraege as $e) {
             if ((int)($e['geloescht'] ?? 0) === 1) continue;
             if ($e['geht'] === 0) {
@@ -331,8 +361,9 @@ final class Zeiten {
             if ($letztes > 0 && $e['kommt'] > $letztes) {
                 $luecke = intdiv($e['kommt'] - $letztes, 60);
                 // Die Lücke (z. B. Mittag zwischen zwei Anwesenheiten) ist keine Anwesenheit, zählt aber als Ruhepause.
-                if ($luecke >= self::PAUSE_MIN) { $zaehlt += $luecke; $unterbrechung += $luecke; }
+                if ($luecke >= self::PAUSE_MIN) { $zaehlt += $luecke; $unterbrechung += $luecke; $laengstes = max($laengstes, $stueck); $stueck = 0; }
             }
+            $marke = $e['kommt'];
             $anwesend += intdiv($ende - $e['kommt'], 60);
             [$rAb, $rBis] = self::grenzen($rahmen, (string)($e['tag'] ?? date('Y-m-d', $e['kommt'])));
             if ($rAb !== null) $vorSek += self::ueberlapp($e['kommt'], $ende, PHP_INT_MIN, $rAb);
@@ -345,8 +376,9 @@ final class Zeiten {
                 if ($rBis !== null) $nachSek -= self::ueberlapp($a, $b, $rBis, PHP_INT_MAX);
                 $min = intdiv($b - $a, 60);
                 $pause += $min;
-                if ($min >= self::PAUSE_MIN) $zaehlt += $min;
+                if ($min >= self::PAUSE_MIN) { $zaehlt += $min; $stueck += max(0, $a - $marke); $laengstes = max($laengstes, $stueck); $stueck = 0; $marke = $b; }
             }
+            $stueck += max(0, $ende - $marke);
             $von = $von ?: $e['kommt'];
             $bis = max($bis, $ende);
             $letztes = $ende;
@@ -354,47 +386,60 @@ final class Zeiten {
             $geaendert = $geaendert || $e['geaendert'] > 0;
             $nachtrag = $nachtrag || $e['quelle'] === 'nachtrag';
         }
+        $laengstes = intdiv(max($laengstes, $stueck), 60);
         $brutto = max(0, $anwesend - $pause);
         $netto = $brutto;
         $ergaenzt = 0;
         $pflicht = 0;
+        $fehlt = 0;
         foreach ($jugend ? self::PFLICHT_JUGEND : self::PFLICHT as [$schwelle, $min]) {
             if ($netto <= $schwelle) continue;
             $pflicht = max($pflicht, $min);
             if ($frei) continue;
-            $fehlt = max(0, $min - $zaehlt - $ergaenzt);
-            $neu = max($schwelle, $netto - $fehlt);
+            if (!$pauseAuto) { $fehlt = max($fehlt, $min - $zaehlt); continue; }   // Regel der Praxis: nichts abziehen, nur melden
+            $luecke = max(0, $min - $zaehlt - $ergaenzt);
+            $neu = max($schwelle, $netto - $luecke);
             $ergaenzt += $netto - $neu;
             $netto = $neu;
         }
+        $fehlt = max(0, $fehlt);
         // Wertungsrahmen: Arbeit außerhalb zählt nur, soweit die Leitung sie als Überstunden freigegeben hat (Pflichtpause wird vorher auf die echte Arbeit gerechnet).
         $gearbeitet = $netto;
         $vor = min(intdiv(max(0, $vorSek), 60), $gearbeitet);
         $nach = min(intdiv(max(0, $nachSek), 60), $gearbeitet - $vor);
         $draussen = $vor + $nach;
         $frei_ = min(max(0, $freigegeben), $draussen);
+        $nicht = min(max(0, $abgelehnt), $draussen - $frei_);   // ausdrücklich nicht gewertet (entschieden, mit Grund)
         $netto = $gearbeitet - $draussen + $frei_;
         $weg = [['Gestempelt ' . self::uhr($von) . ' – ' . ($laeuft || $vergessen ? ($vergessen ? 'fehlt' : 'läuft') : self::uhr($bis)), $anwesend, '']];
         if ($unterbrechung > 0) $weg[] = ['Unterbrechung (nicht anwesend, zählt als Pause)', 0, 'hin', $unterbrechung];
         if ($pause > 0) $weg[] = ['Pause gestempelt', -$pause, ''];
-        if ($ergaenzt > 0) $weg[] = ['Pflichtpause ergänzt', -$ergaenzt, ''];
+        if ($ergaenzt > 0) $weg[] = ['Pflichtpause abgezogen (nicht gestempelt)', -$ergaenzt, ''];
+        if ($fehlt > 0) $weg[] = ['Pflichtpause fehlt (nicht abgezogen)', 0, 'hin', $fehlt];
         if ($vor > 0) $weg[] = ['Vor Beginn des Rahmens (ab ' . self::minText((int)$rahmen['ab']) . ' Uhr)', -$vor, ''];
         if ($nach > 0) $weg[] = ['Nach Ende des Rahmens (bis ' . self::minText((int)$rahmen['bis']) . ' Uhr)', -$nach, ''];
         if ($frei_ > 0) $weg[] = ['Als Überstunden freigegeben', $frei_, 'frei'];
+        if ($nicht > 0) $weg[] = ['Außerhalb des Rahmens: nicht gewertet (entschieden)', 0, 'hin', $nicht];
         $weg[] = ['Gewertet', $netto, 'sum'];
         $warn = [];
         if ($vergessen) $warn[] = ['err', 'Abmeldung fehlt'];
         if ($ergaenzt > 0) $warn[] = ['warn', 'Pause ergänzt: ' . $ergaenzt . ' Min.'];
+        if ($fehlt > 0) $warn[] = ['warn', 'Pause fehlt: ' . $fehlt . ' Min.'];
+        // § 4 ArbZG: nicht länger als sechs Stunden am Stück ohne Ruhepause (unter 18: viereinhalb). Nur melden, wenn die Pause insgesamt reicht – sonst steht es schon oben.
+        $amStueck = $jugend ? 270 : 360;
+        if (!$frei && !$laeuft && $ergaenzt === 0 && $fehlt === 0 && $laengstes > $amStueck) $warn[] = ['warn', 'Pause zu spät: ' . self::hm($laengstes) . ' Std. am Stück'];
         if ($frei && $pflicht > $zaehlt) $warn[] = ['warn', 'ohne Pflichtpause'];
-        if ($netto > 600) $warn[] = ['err', 'über 10 Stunden'];
-        elseif ($jugend && $netto > 480) $warn[] = ['err', 'über 8 Stunden (unter 18)'];
-        elseif ($netto > 480) $warn[] = ['opt', 'über 8 Stunden'];
-        if ($draussen > $frei_) $warn[] = ['opt', self::hm($draussen - $frei_) . ' Std. außerhalb des Rahmens'];
+        // Höchstarbeitszeit: gemessen an der gearbeiteten Zeit, nicht an der gewerteten (Zeit außerhalb des Zeitmodells ist trotzdem Arbeit).
+        if ($gearbeitet > 600) $warn[] = ['err', 'über 10 Stunden'];
+        elseif ($jugend && $gearbeitet > 480) $warn[] = ['err', 'über 8 Stunden (unter 18)'];
+        elseif ($gearbeitet > 480) $warn[] = ['opt', 'über 8 Stunden'];
+        if ($draussen > $frei_ + $nicht) $warn[] = ['warn', self::hm($draussen - $frei_ - $nicht) . ' Std. außerhalb des Rahmens – noch nicht entschieden'];
+        elseif ($nicht > 0) $warn[] = ['opt', self::hm($nicht) . ' Std. außerhalb des Rahmens nicht gewertet'];
         elseif ($frei_ > 0) $warn[] = ['opt', 'Überstunden freigegeben'];
         if ($nachtrag) $warn[] = ['opt', 'nachgetragen'];
         elseif ($geaendert) $warn[] = ['opt', 'geändert'];
         return ['von' => $von, 'bis' => $laeuft || $vergessen ? 0 : $bis, 'ende' => $bis, 'anwesend' => $anwesend, 'pause' => $pause, 'unterbrechung' => $unterbrechung, 'zaehlt' => $zaehlt, 'pflicht' => $pflicht, 'ergaenzt' => $ergaenzt,
-            'netto' => $netto, 'gearbeitet' => $gearbeitet, 'vor' => $vor, 'nach' => $nach, 'draussen' => $draussen, 'frei' => $frei_, 'offen' => $draussen - $frei_,
+            'netto' => $netto, 'gearbeitet' => $gearbeitet, 'vor' => $vor, 'nach' => $nach, 'draussen' => $draussen, 'frei' => $frei_, 'nicht' => $nicht, 'offen' => $draussen - $frei_ - $nicht, 'fehlt' => $fehlt, 'laengstes' => $laengstes,
             'rahmen' => $rahmen, 'weg' => $weg, 'laeuft' => $laeuft, 'vergessen' => $vergessen, 'warn' => $warn];
     }
 
@@ -493,33 +538,42 @@ final class Zeiten {
         $st = self::pdo()->prepare('SELECT * FROM zeit_freigaben WHERE mitarbeiter = ? AND tag >= ? AND tag <= ?');
         $st->execute([$ma, $von, $bis]);
         $out = [];
-        foreach ($st->fetchAll() as $r) $out[(string)$r['tag']] = ['minuten' => (int)$r['minuten'], 'name' => (string)$r['name'], 'zeit' => (int)$r['zeit']];
+        foreach ($st->fetchAll() as $r) $out[(string)$r['tag']] = ['minuten' => (int)$r['minuten'], 'name' => (string)$r['name'], 'zeit' => (int)$r['zeit'], 'art' => (string)$r['art'] === 'nicht' ? 'nicht' : 'frei', 'grund' => (string)$r['grund']];
         return $out;
     }
 
-    /** Gibt die Zeit außerhalb des Rahmens an einem Tag als Überstunden frei (nur Recht „zeiten“, nie die eigene). */
-    public static function ueberstundenFreigeben(int $ma, mixed $tag, array $wer, int $eigene): int {
+    /**
+     * Entscheidet über die Zeit außerhalb des Rahmens an einem Tag (nur Recht „zeiten“, nie die eigene): $werten = als Überstunden werten,
+     * sonst ausdrücklich nicht werten – dann mit Grund, denn gearbeitete Zeit darf nicht stillschweigend entfallen.
+     */
+    public static function ausserhalbEntscheiden(int $ma, mixed $tag, array $wer, int $eigene, bool $werten, mixed $grund = ''): int {
         $m = Personal::mitarbeiter($ma);
         if (!$m) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
-        if ($ma === $eigene) throw new InvalidArgumentException('Eigene Überstunden gibt eine andere Person frei.');
+        if ($ma === $eigene) throw new InvalidArgumentException($werten ? 'Eigene Überstunden gibt eine andere Person frei.' : 'Über die eigene Zeit entscheidet eine andere Person.');
         if (!is_string($tag) || !preg_match('/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/D', $tag)) throw new InvalidArgumentException('Tag fehlt.');
+        Abschluss::gesperrt($ma, $tag);
         $t = self::tage($m, $tag, $tag)[$tag] ?? null;
         if (!$t || $t['draussen'] <= 0) throw new InvalidArgumentException('An diesem Tag liegt keine Zeit außerhalb des Rahmens.');
-        if ($t['laeuft']) throw new InvalidArgumentException('Der Tag läuft noch. Bitte nach dem Gehen freigeben.');
-        self::pdo()->prepare('INSERT INTO zeit_freigaben (mitarbeiter, tag, minuten, zeit, login, name) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (mitarbeiter, tag) DO UPDATE SET minuten = excluded.minuten, zeit = excluded.zeit, login = excluded.login, name = excluded.name')
-            ->execute([$ma, $tag, $t['draussen'], time(), (string)$wer['login'], (string)$wer['name']]);
-        Personal::merken($ma, $wer, 'Überstunden freigegeben: ' . Personal::d($tag) . ', ' . self::hm($t['draussen']) . ' Std.');
+        if ($t['laeuft']) throw new InvalidArgumentException('Der Tag läuft noch. Bitte nach dem Gehen entscheiden.');
+        $grund = $werten ? '' : self::grund($grund);
+        self::pdo()->prepare('INSERT INTO zeit_freigaben (mitarbeiter, tag, minuten, zeit, login, name, art, grund) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (mitarbeiter, tag) DO UPDATE SET minuten = excluded.minuten, zeit = excluded.zeit, login = excluded.login, name = excluded.name, art = excluded.art, grund = excluded.grund')
+            ->execute([$ma, $tag, $t['draussen'], time(), (string)$wer['login'], (string)$wer['name'], $werten ? 'frei' : 'nicht', $grund]);
+        Personal::merken($ma, $wer, ($werten ? 'Überstunden freigegeben: ' : 'Zeit außerhalb des Rahmens nicht gewertet: ') . Personal::d($tag) . ', ' . self::hm($t['draussen']) . ' Std.' . ($werten ? '' : ' (' . $grund . ')'));
+        Abschluss::geaendert($ma, $tag);
         return $t['draussen'];
     }
 
+    public static function ueberstundenFreigeben(int $ma, mixed $tag, array $wer, int $eigene): int { return self::ausserhalbEntscheiden($ma, $tag, $wer, $eigene, true); }
+
     public static function freigabeZurueck(int $ma, mixed $tag, array $wer): void {
         if (!is_string($tag)) return;
+        Abschluss::gesperrt($ma, $tag);
         $st = self::pdo()->prepare('DELETE FROM zeit_freigaben WHERE mitarbeiter = ? AND tag = ?');
         $st->execute([$ma, $tag]);
-        if ($st->rowCount() > 0) Personal::merken($ma, $wer, 'Freigabe der Überstunden zurückgenommen: ' . Personal::d($tag));
+        if ($st->rowCount() > 0) { Personal::merken($ma, $wer, 'Entscheidung über die Zeit außerhalb des Rahmens zurückgenommen: ' . Personal::d($tag)); Abschluss::geaendert($ma, $tag); }
     }
 
-    /** Tage mit Zeit außerhalb des Rahmens, die noch niemand freigegeben hat (alle aktiven Teilnehmer, ab $von). */
+    /** Tage mit Zeit außerhalb des Rahmens, über die noch niemand entschieden hat (alle aktiven Teilnehmer, ab $von). */
     public static function ausserhalbOffen(string $von, ?int $jetzt = null): array {
         $jetzt ??= self::jetzt();
         $heute = date('Y-m-d', $jetzt);
@@ -543,10 +597,30 @@ final class Zeiten {
         $st = self::pdo()->prepare('SELECT MAX(geht) FROM zeiten WHERE mitarbeiter = ? AND geloescht = 0 AND tag < ? AND geht > 0');
         $rahmen = self::rahmen($m);
         $frei = $rahmen ? self::freigegeben((int)$m['id'], $von, $bis) : [];
+        $auto = self::einstellung('zeit_pause_auto') === '1';
+        $sv = (string)($m['schutz_von'] ?? '');
+        $sb = (string)($m['schutz_bis'] ?? '');
+        $schutz = static fn(string $tag): bool => $sv !== '' && $tag >= $sv && ($sb === '' || $tag <= $sb);
         $out = [];
         foreach ($je as $tag => $liste) {
-            $t = self::rechnen($liste, self::jugend($m, $tag), $jetzt, $rahmen, $frei[$tag]['minuten'] ?? 0);
-            if (isset($frei[$tag])) $t['freigabe'] = $frei[$tag];
+            $f = $frei[$tag] ?? null;
+            $t = self::rechnen($liste, self::jugend($m, $tag), $jetzt, $rahmen, $f && $f['art'] === 'frei' ? $f['minuten'] : 0, $f && $f['art'] === 'nicht' ? $f['minuten'] : 0, $auto);
+            if ($f) $t['freigabe'] = $f;
+            // Sonn- und Feiertagsarbeit (§§ 9–11 ArbZG): nur kennzeichnen; ob ein Ersatzruhetag folgt, prüft die Liste „Auffälligkeiten“.
+            $t['sonntag'] = (int)date('N', (int)strtotime($tag . ' 12:00:00')) === 7;
+            $t['feiertag'] = Urlaub::feiertag($tag);
+            if ($t['feiertag']) $t['warn'][] = ['opt', 'Feiertagsarbeit'];
+            elseif ($t['sonntag']) $t['warn'][] = ['opt', 'Sonntagsarbeit'];
+            if ($schutz($tag)) {
+                $nachts = false;
+                foreach ($liste as $e) {
+                    $ende = $e['geht'] ?: ($e['kommt'] >= $jetzt - self::OFFEN_MAX ? max($jetzt, $e['kommt']) : $e['kommt']);
+                    if ((int)date('G', $e['kommt']) < 6 || $ende > (int)strtotime($tag . ' 20:00:00')) $nachts = true;
+                }
+                if ($t['netto'] > self::SCHUTZ_TAG) $t['warn'][] = ['err', 'über 8:30 Std. (Mutterschutz)'];
+                if ($nachts) $t['warn'][] = ['err', 'Arbeit zwischen 20 und 6 Uhr (Mutterschutz)'];
+                if ($t['sonntag'] || $t['feiertag']) $t['warn'][] = ['err', 'Sonn- oder Feiertagsarbeit (Mutterschutz)'];
+            }
             $st->execute([$m['id'], $tag]);
             $vorher = (int)$st->fetchColumn();
             if ($vorher > 0 && $t['von'] > 0 && $t['von'] - $vorher < self::RUHEZEIT * 60) {
@@ -569,7 +643,7 @@ final class Zeiten {
             $tag = self::plus($montag, $i);
             $reihe[$tag] = $tage[$tag] ?? null;
         }
-        return ['montag' => $montag, 'ist' => $ist, 'soll' => $v ? (int)round((float)$v['stunden'] * 60) : 0, 'tage' => $reihe, 'ueber48' => $ist > 48 * 60];
+        return ['montag' => $montag, 'ist' => $ist, 'soll' => $v ? (int)round((float)$v['stunden'] * 60) : 0, 'tage' => $reihe, 'ueber48' => array_sum(array_column($tage, 'gearbeitet')) > 48 * 60];
     }
 
     /** Auffälligkeiten einer Person im Zeitraum, die jemand ansehen sollte (rot oder gelb). */
@@ -663,6 +737,7 @@ final class Zeiten {
         $e = self::eintrag($id);
         if (!$e || $e['geloescht'] === 1) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
         if (!$leitung && ($e['mitarbeiter'] !== $eigene || !self::selbstErlaubt($e['tag']))) throw new InvalidArgumentException('Diesen Eintrag dürfen Sie nicht ändern. Bitte an die Praxisleitung wenden.');
+        Abschluss::gesperrt($e['mitarbeiter'], $e['tag']);
         $grund = self::grund($d['grund'] ?? '');
         $laeuft = $e['geht'] === 0 && $e['kommt'] >= self::jetzt() - self::OFFEN_MAX;
         [$kommt, $geht, $pausen] = self::pruefen($d, $e['tag'], $laeuft);
@@ -674,6 +749,7 @@ final class Zeiten {
         if ($geht > 0 || $pausen) self::pausenSchreiben($id, $pausen);
         self::protokoll($id, $e['mitarbeiter'], $e['tag'], $wer, 'aendern', $grund, self::fassung($e), self::fassung((array)self::eintrag($id)));
         $p->commit();
+        Abschluss::geaendert($e['mitarbeiter'], $e['tag']);
         return $e['mitarbeiter'];
     }
 
@@ -684,6 +760,7 @@ final class Zeiten {
         $tag = Personal::datum($d['tag'] ?? '', 'Tag', false);
         if ($tag > self::heute()) throw new InvalidArgumentException('Der Tag liegt in der Zukunft.');
         if (!$leitung && ($ma !== $eigene || !self::selbstErlaubt($tag))) throw new InvalidArgumentException('Für diesen Tag dürfen Sie nichts nachtragen. Bitte an die Praxisleitung wenden.');
+        Abschluss::gesperrt($ma, $tag);
         $grund = self::grund($d['grund'] ?? '');
         [$kommt, $geht, $pausen] = self::pruefen($d, $tag, false);
         self::frei($ma, $kommt, $geht, 0);
@@ -695,6 +772,7 @@ final class Zeiten {
         self::pausenSchreiben($id, $pausen);
         self::protokoll($id, $ma, $tag, $wer, 'nachtrag', $grund, '', self::fassung((array)self::eintrag($id)));
         $p->commit();
+        Abschluss::geaendert($ma, $tag);
         return $id;
     }
 
@@ -703,12 +781,14 @@ final class Zeiten {
         $e = self::eintrag($id);
         if (!$e || $e['geloescht'] === 1) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
         if (!$leitung && ($e['mitarbeiter'] !== $eigene || !self::selbstErlaubt($e['tag']))) throw new InvalidArgumentException('Diesen Eintrag dürfen Sie nicht löschen. Bitte an die Praxisleitung wenden.');
+        Abschluss::gesperrt($e['mitarbeiter'], $e['tag']);
         $grund = self::grund($grund);
         $p = self::pdo();
         $p->beginTransaction();
         $p->prepare('UPDATE zeiten SET geloescht = 1 WHERE id = ?')->execute([$id]);
         self::protokoll($id, $e['mitarbeiter'], $e['tag'], $wer, 'loeschen', $grund, self::fassung($e), '');
         $p->commit();
+        Abschluss::geaendert($e['mitarbeiter'], $e['tag']);
         return $e['mitarbeiter'];
     }
 
@@ -733,6 +813,7 @@ final class Zeiten {
             $tag = Personal::datum($d['tag'] ?? '', 'Tag', false);
             if ($tag > self::heute()) throw new InvalidArgumentException('Der Tag liegt in der Zukunft.');
             if (!self::selbstErlaubt($tag)) throw new InvalidArgumentException($verboten);
+            Abschluss::gesperrt($eigene, $tag);
             [$kommt, $geht, $pausen] = self::pruefen($d, $tag, false);
             self::frei($eigene, $kommt, $geht, 0);
             $id = 0;
@@ -740,6 +821,7 @@ final class Zeiten {
             $e = self::eintrag($id);
             if (!$e || $e['geloescht'] === 1) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
             if ($e['mitarbeiter'] !== $eigene || !self::selbstErlaubt($e['tag'])) throw new InvalidArgumentException($verboten);
+            Abschluss::gesperrt($eigene, $e['tag']);
             $st = self::pdo()->prepare('SELECT COUNT(*) FROM zeit_antraege WHERE eintrag = ? AND status = \'offen\'');
             $st->execute([$id]);
             if ((int)$st->fetchColumn() > 0) throw new InvalidArgumentException('Für diesen Eintrag wartet schon eine Korrektur auf die Freigabe. Sie können sie zurückziehen und neu stellen.');
@@ -840,7 +922,7 @@ final class Zeiten {
         $von = $monat . '-01';
         $bis = date('Y-m-t', (int)strtotime($von . ' 12:00:00'));
         $zelle = static function (string $t): string {
-            if ($t !== '' && str_contains('=+-@', $t[0]) && !preg_match('/^-?[0-9]+(,[0-9]+)?$/D', $t)) $t = "'" . $t;   // keine Formeln aus Namen oder Hinweisen
+            if ($t !== '' && str_contains("=+-@\t\r", $t[0]) && !preg_match('/^-?[0-9]+(,[0-9]+)?$/D', $t)) $t = "'" . $t;   // keine Formeln aus Namen oder Hinweisen
             return '"' . str_replace('"', '""', $t) . '"';
         };
         $zeilen = [['Personalnummer', 'Name', 'Datum', 'Wochentag', 'Kommen', 'Gehen', 'Pause gestempelt (Min.)', 'Pause ergänzt (Min.)', 'Außerhalb des Rahmens nicht gewertet (Min.)', 'Arbeitszeit (Std.:Min.)', 'Arbeitszeit (Stunden)', 'Hinweise']];

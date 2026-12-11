@@ -7,7 +7,7 @@ use InvalidArgumentException;
 /** Mitarbeiter (Stammdaten), Vertragsstände mit „gültig ab“ und der Verlauf der Akte. */
 final class Personal {
     public const ARTEN = ['mfa' => 'MFA', 'azubi' => 'Auszubildende/r', 'arzt' => 'Ärztin/Arzt', 'sonst' => 'Sonstige'];
-    public const MODI = ['tarif' => 'nach Tarif', 'azubi' => 'Ausbildungsvergütung nach Tarif', 'frei' => 'frei vereinbart', 'ohne' => 'ohne Gehalt (z. B. Gesellschafterin oder Gesellschafter)'];
+    public const MODI = ['tarif' => 'nach Tarif', 'azubi' => 'Ausbildungsvergütung nach Tarif', 'frei' => 'frei vereinbart', 'stunde' => 'Stundenlohn (Bezahlung nach gearbeiteten Stunden)', 'ohne' => 'ohne Gehalt (z. B. Gesellschafterin oder Gesellschafter)'];
     public const SONDER = ['tarif' => 'nach Tarif', 'keine' => 'keine', 'betrag' => 'fester Betrag im Jahr'];
 
     private static function pdo(): \PDO { return Speicher::pdo(); }
@@ -197,6 +197,7 @@ final class Personal {
         $p->prepare('DELETE FROM mitarbeiter WHERE id = ?')->execute([$id]);
         $p->prepare('DELETE FROM verlauf WHERE mitarbeiter = ?')->execute([$id]);
         $p->prepare('DELETE FROM werdegang WHERE mitarbeiter = ?')->execute([$id]);
+        $p->prepare('DELETE FROM zeit_aenderungen WHERE mitarbeiter = ?')->execute([$id]);   // Protokoll der Zeitkorrekturen hat keinen Fremdschlüssel
         $p->prepare('DELETE FROM gemeldet WHERE schluessel LIKE ?')->execute(['%:' . $id . ':%']);
     }
 
@@ -254,7 +255,7 @@ final class Personal {
             'ab' => self::datum($d['ab'] ?? '', 'Gültig ab', false), 'stunden' => self::zahl($d['stunden'] ?? '', 'Wochenstunden', 0.5, 60),
             'tage' => (int)self::zahl($d['tage'] ?? '5', 'Arbeitstage je Woche', 1, 7), 'urlaub' => (int)self::zahl($d['urlaub'] ?? '0', 'Urlaubstage', 0, 60),
             'modus' => $modus, 'gruppe' => (int)self::zahl($d['gruppe'] ?? '1', 'Gruppe', 1, $gruppenMax),
-            'gehalt_cent' => $modus === 'frei' ? self::cent($d['gehalt'] ?? '', 'Monatsgehalt') : 0, 'zulage_cent' => self::cent($d['zulage'] ?? '', 'Zulage', 1000000),
+            'gehalt_cent' => $modus === 'frei' ? self::cent($d['gehalt'] ?? '', 'Monatsgehalt') : 0, 'lohn_cent' => $modus === 'stunde' ? self::cent($d['lohn'] ?? '', 'Stundenlohn', 50000) : 0, 'zulage_cent' => self::cent($d['zulage'] ?? '', 'Zulage', 1000000),
             'sonder' => $sonder, 'sonder_cent' => $sonder === 'betrag' ? self::cent($d['sonder_betrag'] ?? '', 'Sonderzahlung') : 0,
             'minijob' => ($d['minijob'] ?? '') === '1' ? 1 : 0, 'notiz' => self::zeile($d['notiz'] ?? '', 'Notiz', 200, true),
             'urlaub_voll' => ($d['urlaub_voll'] ?? '') === '1' ? 1 : 0,
@@ -295,6 +296,7 @@ final class Personal {
         $w['tagstunden'] = implode(',', array_map(fn($n, $min) => $n . ':' . $min, array_keys($ts), $ts));
         if ($ts) { $w['wochentage'] = implode(',', array_keys($ts)); $w['tage'] = count($ts); }
         if ($modus === 'frei' && $w['gehalt_cent'] <= 0) throw new InvalidArgumentException('Bitte das vereinbarte Monatsgehalt eintragen.');
+        if ($modus === 'stunde' && $w['lohn_cent'] <= 0) throw new InvalidArgumentException('Bitte den vereinbarten Stundenlohn eintragen.');
         if ($modus === 'tarif' && $m['berufsjahre_ab'] === '') throw new InvalidArgumentException('Für das Tarifgehalt fehlt in den Stammdaten der Beginn der Berufsjahre.');
         if ($modus === 'azubi' && $m['eintritt'] === '') throw new InvalidArgumentException('Für die Ausbildungsvergütung fehlt in den Stammdaten der Eintritt (Beginn der Ausbildung).');
         $p = self::pdo();
