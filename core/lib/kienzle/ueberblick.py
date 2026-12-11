@@ -45,7 +45,8 @@ def check_output(raw: str, web_path: str | None) -> list[dict]:
             raise ValueError(f'link muss mit dem eigenen Pfad {web_path} beginnen.')
         if not title:
             raise ValueError('title leer.')
-        out.append({'title': title, 'state': item['state'], 'hint': hint, 'link': link})
+        # „optional“ muss erhalten bleiben: sonst zählen freiwillige Punkte als offen (blaue Zahl am Modul trotz fertiger Einrichtung).
+        out.append({'title': title, 'state': item['state'], 'hint': hint, 'link': link, 'optional': item.get('optional') is True})
     return out
 
 

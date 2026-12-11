@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.262
+## 0.22.0-beta.263
 
 - **Schneller:** Die Anmeldeprüfung rechnete bei jeder Anfrage einen Passwort-Prüfwert (Argon2) aus – nur als Ersatz für Anmeldungen mit unbekanntem
   Namen. Das kostete je Seite, je Datei und je Abfrage eines Moduls etwa 0,1–0,3 Sekunden Rechenzeit und 64 MB Speicher; die Kasse mit rund
@@ -12,12 +12,18 @@
 - **core_api 6:** Modulhilfe `KienzleDatei` (`antwort`, `senden`, `pruefsumme`) liefert die festen Dateien der Module aus: mit `?v=<Prüfsumme>`
   bzw. `?v=<Version>` ein Jahr gültig und unveränderlich, sonst eine Stunde, ETag mit 304, Text ab 1 KB gepackt, nur erlaubte Endungen
   (Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`, Test `tests/php/modul_datei.php`, der auch prüft, dass jedes Modul seine Dateien vor jeder
-  anderen Arbeit darüber ausliefert). Alle Module mit Webseite nutzen ihn (Kasse 2.3.4-beta.122, Terminzettel 1.3.0-beta.44, Signatur
-  0.1.0-beta.84, QM 0.1.0-beta.22, Aufgaben 0.1.0-beta.35, Personal 0.1.0-beta.38, Fragebogen 0.1.0-beta.59, Sono 0.1.0-beta.29, Telefon
+  anderen Arbeit darüber ausliefert). Alle Module mit Webseite nutzen ihn (Kasse 2.3.4-beta.124, Terminzettel 1.3.0-beta.44, Signatur
+  0.1.0-beta.84, QM 0.1.0-beta.22, Aufgaben 0.1.0-beta.35, Personal 0.1.0-beta.38, Fragebogen 0.1.0-beta.60, Sono 0.1.0-beta.29, Telefon
   0.1.0-beta.90, Fax 0.1.0-beta.45, Homepage 0.1.0-beta.36).
-- Suche: „Rechnung drucken“, „Zahlungsart“, „Karte vorgewählt“, „nächste Rechnung“ führen zu Kasse → Einstellungen → Zahlung & Druck (Kasse 2.3.4-beta.122).
+- Suche: „Rechnung drucken“, „Zahlungsart“, „Karte vorgewählt“, „nächste Rechnung“ führen zu Kasse → Einstellungen → Zahlung & Druck (Kasse 2.3.4-beta.124).
 - Eintrag unter „Neu in Praxisherz“.
 - Gemessen nur in der Testumgebung (Anmeldeprüfung vorher ~230 ms, nachher wenige Millisekunden), nicht auf der VM.
+
+## 0.22.0-beta.262
+
+- **Blaue Zahl an Modulen trotz fertiger Einrichtung** (Meldung des Nutzers 11.12.2026: Kasse zeigte eine blaue 4): Der root-Dienst, der die Einrichtungs-Überblicke der Module einsammelt (`ueberblick.check_output`), ließ das Feld `optional` weg – freiwillige Punkte (bei der Kasse: Bondrucker-Empfehlung, Letterxpress, Netzwerkspeicher, Buchhaltung) zählten deshalb als offen. Das Feld bleibt jetzt erhalten; nach dem Update sammelt `install.sh` die Überblicke neu (sonst „Module neu prüfen“ unter Startseite → Einrichtung).
+- **Einrichtungsübersicht:** Module ohne eigene Einstellungsseite in `module.toml` (Homepage, QM, Aufgaben, Beispiel) waren nicht anklickbar; ihre Karte führt jetzt zur Startseite des Moduls.
+- Nur mit Tests geprüft, nicht auf der VM.
 
 ## 0.22.0-beta.261
 

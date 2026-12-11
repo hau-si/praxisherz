@@ -1,6 +1,6 @@
 # Modul-Beschreibung `module.toml`
 
-Gilt für `core_api = "1"` (Basis ab 0.2.0) und `core_api = "2"` (Basis ab 0.22.0: zusätzlich `[system] disables`, `[[exchange]]` und `[[fileshare]]`) sowie `core_api = "3"` (Basis ab 0.22.0-beta.115: zusätzlich die gemeinsamen Symbole `KienzleModul::symbol()` und die Marke `KienzleModul::t2medMarke()`; sonst wie 2) und `core_api = "4"` (Basis ab 0.22.0-beta.211: zusätzlich der gemeinsame T2med-Zugriff `\KienzleFhir`; sonst wie 3), `core_api = "5"` (Basis ab 0.22.0-beta.255: zusätzlich die Patientenkarte als Bauteil) und `core_api = "6"` (Basis ab 0.22.0-beta.262: zusätzlich die Auslieferung fester Dateien `\KienzleDatei`; sonst wie 5). Jedes Modul liegt in `modules/<id>/` und bringt dort eine `module.toml` mit.
+Gilt für `core_api = "1"` (Basis ab 0.2.0) und `core_api = "2"` (Basis ab 0.22.0: zusätzlich `[system] disables`, `[[exchange]]` und `[[fileshare]]`) sowie `core_api = "3"` (Basis ab 0.22.0-beta.115: zusätzlich die gemeinsamen Symbole `KienzleModul::symbol()` und die Marke `KienzleModul::t2medMarke()`; sonst wie 2) und `core_api = "4"` (Basis ab 0.22.0-beta.211: zusätzlich der gemeinsame T2med-Zugriff `\KienzleFhir`; sonst wie 3), `core_api = "5"` (Basis ab 0.22.0-beta.255: zusätzlich die Patientenkarte als Bauteil) und `core_api = "6"` (Basis ab 0.22.0-beta.263: zusätzlich die Auslieferung fester Dateien `\KienzleDatei`; sonst wie 5). Jedes Modul liegt in `modules/<id>/` und bringt dort eine `module.toml` mit.
 Geprüft wird sie mit
 
 ```
