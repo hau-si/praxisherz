@@ -1,8 +1,12 @@
 [
-  {"version": "0.22.0-beta.264", "punkte": [
+  {"version": "0.22.0-beta.265", "punkte": [
       {"titel": "Telefon: neue Startseite", "text": "Links die Anliegen, in der Mitte das gewählte Anliegen, rechts sehen Sie jetzt gleich, wer wartet und wer telefoniert, und wählen von dort. Die nächsten Schritte am Anliegen (In die Akte, SMS, Rücksprache, Kommentare) sind Reiter.", "link": "/telefon/", "modul": "telefon"},
       {"titel": "Telefon: Warteschlange an- und abmelden", "text": "Eine Taste am Snom-Telefon meldet es von der Warteschlange ab und wieder an; die Lampe leuchtet, solange es abgemeldet ist. Dasselbe geht im Browser auf der Startseite des Telefons für das Telefon Ihres Arbeitsplatzes (eigenes Recht).", "link": "/telefon/", "modul": "telefon"},
       {"titel": "Telefon: Tasten, Kurzwahlen und Firmware", "text": "Unter Telefon → Einstellungen legen Sie die Tasten der Snom-Telefone fest (Lampe einer Nebenstelle, Kurzwahl), für alle oder je Telefon, und stellen eine Firmware je Modell zentral bereit.", "link": "/telefon/einstellungen?b=tasten", "modul": "telefon", "admin": true}
+    ]
+  },
+  {"version": "0.22.0-beta.264", "punkte": [
+      {"titel": "Patient ohne T2med: überall dieselbe Suche", "text": "Ist kein Patient aus T2med aufgerufen, suchen Sie ihn in Signatur, Sono, Fragebogen, Kasse und bei SMS an Patienten oben direkt im Telefonbuch (Name, Geburtsdatum oder Patientennummer) oder geben ihn von Hand ein. Der gewählte Patient gilt für alle Module im selben Tab; mit Patientennummer öffnet ein Klick auf den Namen die Akte.", "link": "", "modul": ""}
     ]
   },
   {"version": "0.22.0-beta.263", "punkte": [

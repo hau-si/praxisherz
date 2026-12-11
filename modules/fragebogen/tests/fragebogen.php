@@ -705,9 +705,12 @@ $t2 = new class([]) extends KienzleFragebogen\Fhir {
     }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { $this->aufrufe[] = ['eintrag', $kontext, $kuerzel, $text]; foreach ($weitere as $w) $this->aufrufe[] = ['eigen', $w['art'], $w['titel'], $w['text']]; }
     public array $ohneAkte = [];
+    public array $ohneAkteVoll = [];
     public function kontextOhneAkte(array $zugang, array $patient): array {
         $this->ohneAkte[] = [$zugang['token'], $patient['pid'], $patient['geburtsdatum']];
-        return ['kontext' => 'ga-' . $patient['pid'], 'patient' => ['id' => $patient['pid'], 'nummer' => '9', 'name' => 'Paula Ohneakte', 'vorname' => 'Paula', 'nachname' => 'Ohneakte',
+        $this->ohneAkteVoll[] = $patient;
+        $pid = $patient['pid'] !== '' ? $patient['pid'] : 'nr-' . ($patient['nummer'] ?? '');
+        return ['kontext' => 'ga-' . $pid, 'patient' => ['id' => $pid, 'nummer' => '9', 'name' => 'Paula Ohneakte', 'vorname' => 'Paula', 'nachname' => 'Ohneakte',
             'geschlecht' => 'female', 'geburtsdatum' => $patient['geburtsdatum'], 'telefon' => '', 'email' => '', 'adresse' => '']];
     }
     public array $zusatz = [];
@@ -769,6 +772,17 @@ $vorher = count($t2->aufrufe);
 check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 1 && Einladungen::eins($a4)['status'] === 'abgelegt' && Einladungen::eins($ohneT2)['status'] === 'ausgefuellt', 'ohne Akte abgelegt, Bogen ohne T2med-ID wartet');
 check($t2->ohneAkte === [['zugang-fb', 'p-904', '1980-02-03']] && $t2->aufrufe[$vorher] === ['pdf', 'ga-p-904', 'zugang-fb', true], 'Kontext über die T2med-ID, Token der Basis: ' . json_encode([$t2->ohneAkte, $t2->aufrufe[$vorher] ?? null]));
 check(Start::token($k, 'ga-p-904') === null && (Start::patient('ga-p-904')['ohne_akte'] ?? false) === true, 'Kontext ohne Token gemerkt');
+// Patient aus dem Telefonbuch (ohne T2med-ID, mit Patientennummer): Suche nach Nachname + Geburtsdatum, Nummer muss passen
+try { Einladungen::anlegen($k, $aufnahme['id'], ['pid' => '', 'name' => 'Tom Falsch', 'geburtsdatum' => '1980-02-03', 'nummer' => '12a'], false, 'anna'); check(false, 'Patientennummer mit Buchstaben'); }
+catch (InvalidArgumentException) {}
+$tb = Einladungen::anlegen($k, $aufnahme['id'], ['pid' => '', 'name' => 'Tina Telefonbuch', 'geburtsdatum' => '1980-02-03', 'telefon' => '', 'email' => '', 'nummer' => '00777'], false, 'anna');
+check(Einladungen::eins($tb['id'])['nummer'] === '777', 'Patientennummer ohne führende Nullen gespeichert');
+Speicher::pdo()->prepare("UPDATE einladungen SET status = 'ausgefuellt', geb_ok = 1, ausgefuellt = ?, antworten = ? WHERE id = ?")->execute([time(),
+    $k->verschluesseln(json_encode(['antworten' => ['grund' => 'Kontrolle', 'med' => 'nein', 'all' => 'nein', 'handy' => ''], 'geburtsdatum' => '1980-02-03']), 'antworten'), $tb['id']]);
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 1 && Einladungen::eins($tb['id'])['status'] === 'abgelegt', 'Telefonbuch-Patient ohne Akte abgelegt');
+$letzt = end($t2->ohneAkteVoll);
+check($letzt['pid'] === '' && $letzt['nummer'] === '777' && $letzt['nachname'] === 'Telefonbuch' && $letzt['geburtsdatum'] === '1980-02-03', 'Suche mit Nummer, Nachname und Geburtsdatum');
+check(Einladungen::eins($ohneT2)['status'] === 'ausgefuellt', 'Bogen ohne T2med-ID und ohne Nummer wartet weiter');
 Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
 unlink("$dir/zugang/fragebogen.json");
 Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$ohneT2]);

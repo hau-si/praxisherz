@@ -87,6 +87,17 @@ Verzeichnis::importAblegen($erste);
 $v = Verzeichnis::abgleich(true);
 check([$v['neu'], $v['gleich'], $v['geaendert'], $v['abweichend']] === [0, 3, 0, 0] && count(Verzeichnis::eintrag($max)['nummern']) === 3, 'gleiche Liste noch einmal: nichts zu fragen: ' . json_encode($v));
 check(Verzeichnis::eintrag($neu) !== null && Verzeichnis::eintrag($neu)['quelle'] === 'hand', 'von Hand angelegter Patient bleibt');
+// Patientenwahl der anderen Module: nur Patienten, nur Nummer/Namen/Geburtsdatum, alle Wörter müssen passen
+$w = Verzeichnis::patientWahl('mustermann');
+check(count($w) === 1 && $w[0]['nachname'] === 'Mustermann' && array_keys($w[0]) === ['nummer', 'vorname', 'nachname', 'geburt'], 'Patientenwahl nach Name ohne Telefonnummern: ' . json_encode($w));
+$w = Verzeichnis::patientWahl('Neu 02.02.2001');
+check(count($w) === 1 && $w[0]['vorname'] === 'Nora' && $w[0]['geburt'] === '2001-02-02', 'Patientenwahl nach Name und Geburtsdatum');
+check(Verzeichnis::patientWahl('Neu 03.02.2001') === [] && Verzeichnis::patientWahl('Apotheke') === [] && Verzeichnis::patientWahl('x') === [], 'Patientenwahl: falsches Datum, feste Nummern und zu kurze Wörter finden nichts');
+$nr = (string)Verzeichnis::eintrag($max)['nummer'];
+check($nr !== '' && count(Verzeichnis::patientWahl($nr)) === 1 && count(Verzeichnis::patientWahl('0' . $nr)) === 1, 'Patientenwahl nach Patientennummer, auch mit führender Null');
+$np = Verzeichnis::nachPatientennummer('00' . $nr);
+check($np !== null && $np['nachname'] === 'Mustermann' && count($np['telefone']) === 3 && Verzeichnis::nachPatientennummer('99999') === null && Verzeichnis::nachPatientennummer('1a') === null,
+    'SMS-Seite: Patient mit Telefonnummern nach Patientennummer');
 // T2med ändert denselben Patienten: abweichend
 $zweite = $csv([$zeile('4711', 'Max', 'Mustermann', '01.01.1970', '030 1234580', '0170 1234570'), $zeile('4712', 'Erika', 'Musterfrau-Beispiel', '03.09.1978', '', '2345678901'), $zeile('4714', 'Anna', 'Berg', '21.01.1990')]);
 Verzeichnis::importAblegen($zweite);

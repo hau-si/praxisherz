@@ -159,6 +159,10 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
 - Modul-eigene Zugänge speichert das Modul mit demselben Verschlüsselungsverfahren der Basis, aber mit eigenem
   Schlüssel: Die Basis und Admins anderer Module können sie nicht lesen.
 - Die Zugangstoken je Patientenaufruf liefert T2med weiter beim Start des Moduls mit.
+- Ohne Aufruf aus T2med wählt man den Patienten in jedem Modul gleich (Patientenwahl der Basis in `core.js`): Suche im Telefonbuch des
+  Moduls Telefon oder von Hand. Der Browser fragt dafür das Telefon direkt; die Basis selbst sieht nie Patientendaten. So ein Patient hat
+  keinen Zugang zu T2med; mit Patientennummer können Module die Akte öffnen (GDT) und, wenn die Praxis es einschaltet, über die
+  Anmeldung der Basis (Device Flow) ohne geöffnete Akte ablegen.
 
 ## Zugang, Zertifikat und Drucken
 

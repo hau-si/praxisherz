@@ -1,5 +1,11 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.30
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Auf der Startseite und bei „Neue Untersuchung“ ohne Patienten aus T2med dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand); die Wahl öffnet „Neue Untersuchung“ mit Name, Geburtsdatum und Patientennummer – damit klappt die Ablage „ohne Akte“.
+- Abstand unter der Patientenkarte behoben (die lange Liste links streckte die obere Zeile).
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
 ## 0.1.0-beta.29
 
 - **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).

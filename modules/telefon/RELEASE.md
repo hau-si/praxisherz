@@ -1,6 +1,6 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.91
+## 0.1.0-beta.92
 
 - **Startseite neu (Wahl des Nutzers 11.12.2026: Entwurf B mit den Reitern aus A):** drei Spalten – links die Anliegen, in der Mitte das gewählte
   Anliegen, rechts „Telefon jetzt“ (Nummer wählen, mein Telefon, wer wartet, wer telefoniert, Zahlen von heute). Die eigene Seite „Anrufe“ steht
@@ -21,6 +21,12 @@
 - Geprüft mit Tests, echtem Asterisk 20 (Module laden, Lampe der Warteschlangen-Taste wechselt) und in der Vorschau. **Nicht mit einem echten
   Snom-Telefon geprüft:** Schreibweise der Tasten und der Firmware-Angabe in der Einstellungsdatei stammt aus der Beschreibung des Herstellers,
   die Erkennung des eigenen Telefons beim Druck auf die Taste (`CHANNEL(endpoint)`) lief nicht mit echtem Telefon. Nicht auf der VM.
+
+## 0.1.0-beta.91
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Neue Abfrage `GET /telefon/patienten/wahl?q=` (Recht „im Telefonbuch suchen“) für die gemeinsame Patientenwahl der anderen Module: nur Patienten, nur Patientennummer, Namen und Geburtsdatum (nie Telefonnummern), jedes Wort muss passen (Name, TT.MM.JJJJ oder Patientennummer, auch mit führenden Nullen), höchstens 10 Treffer.
+- **SMS an Patienten ohne Aufruf aus T2med:** Patient aus dem Telefonbuch oder von Hand wählen; mit Patientennummer bietet die Seite dessen Handynummern aus dem Telefonbuch an (`Verzeichnis::nachPatientennummer`, ohne Akteneintrag).
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
 
 ## 0.1.0-beta.90
 
