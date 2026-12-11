@@ -2764,7 +2764,9 @@ final class Web {
         $body .= '<form method="post" action="/verwaltung/firewall" class="box wide">' . $csrf
             . '<h2>Freigegebene Netze</h2><p>Nur aus diesen Netzen ist Praxisherz erreichbar. Dieses Gerät: <code>' . V::h($o['client']['ip']) . '</code></p>' . $netBoxes
             . V::input('extra', 'Weitere Netze (z. B. VPN), mit Komma getrennt', 'text', (string)($input['extra'] ?? ''), 'placeholder="10.8.0.0/24"')
-            . '<h2>Dienste der Basis</h2><p>HTTPS (443) ist immer aus den freigegebenen Netzen offen, ebenso Port 80: Er leitet nur auf die sichere Adresse weiter.</p>'
+            . '<h2>Dienste der Basis</h2><p>HTTPS (443) ist immer aus den freigegebenen Netzen offen, ebenso Port 80 (leitet nur auf die sichere Adresse weiter) und Port ' . self::AGENT_PORT . ' für den Praxisherz-Agent an den Arbeitsplätzen.</p>'
+            . ($st['state'] === 'active' && !in_array(self::AGENT_PORT, array_map('intval', (array)($st['ports'] ?? [])), true)
+                ? '<p class="error">Port ' . self::AGENT_PORT . ' (Praxisherz-Agent) ist in den geladenen Regeln noch nicht offen. Bitte unten „Firewall laden“ und bestätigen.</p>' : '')
             . V::checkbox('ssh', '1', 'SSH (Fernwartung)', (bool)$c['ssh']) . V::checkbox('ipp', '1', 'Drucken über IPP (631)', (bool)$c['ipp'])
             . V::checkbox('samba', '1', 'Drucken über Windows-Freigabe (Samba, 445)', (bool)$c['samba'])
             . ($ports !== '' ? '<h2>Ports der Module</h2><p>Module melden ihre Ports an; sie sind zu, bis sie hier freigeschaltet werden.</p>' . $ports : '')
