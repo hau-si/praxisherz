@@ -1,5 +1,11 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.123
+
+- **Vorgänge: Drucken und Akte je Zeile** (Wunsch des Nutzers 11.12.2026: Druck nur 14 Tage, Sprung in die Akte): runder Knopf „Drucken“ öffnet die Rechnung als PDF (`beleg.php?r=<Zahlung>` bzw. `?e=<Eingang>`, `App::rechnungPdf`) – Rechnungen der Kasse jederzeit (aus den gespeicherten Angaben erzeugt), T2med-Rechnungen als Original, solange gespeichert; Herz-Knopf öffnet die Akte des Patienten in T2med (`/arbeitsplatz/akte`, nur mit Patientennummer aus dem Aufruf aus T2med).
+- **T2med-Rechnung bleibt die Frist des Eingangs gespeichert** (`invoice_inbox.max_age_days`, Vorgabe 14 Tage): `storeInvoice` behält das PDF jetzt immer (vorher nur mit Ablage, Praxisdrucker, Post oder E-Mail), `releaseInboxPdf` löscht es erst nach der Frist, danach räumt `purgeInbox` wie bisher auf (Buchhaltung mit PDF weiter bis zur Übertragung, höchstens 100 Tage). Die Vorgänge lesen dafür nur `pdf IS NOT NULL`, nie das PDF selbst.
+- Nur mit Tests geprüft, nicht im Browser, nicht auf der VM und nicht mit echtem T2med (Akte öffnen braucht den Praxisherz-Agent am PC).
+
 ## 2.3.4-beta.122
 
 - **Vorgänge: Akteneintrag sichtbar** (Meldung des Nutzers 11.12.2026: Strich in „In T2med“, obwohl die Zahlung in der Akte steht): Die Spalte zeigte nur den Haken „in T2med als abgerechnet markiert“ (von Hand). Jetzt zusätzlich der Stand des Akteneintrags je Zahlung (`Vorgaenge::list` → `akte` ok|hand|test|unklar|fehler|offen, `akte_date`): „✓ Akte“ mit Datum, „Akte von Hand“, „? Akte prüfen“, „! Akte fehlt“, „Akte offen“; daneben „✓ abgerechnet“ bzw. „nicht abgehakt“. Hinweistext unter der Tabelle angepasst. Excel-Liste unverändert.

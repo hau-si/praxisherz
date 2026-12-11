@@ -208,7 +208,7 @@ try {
     $mapp->mock($mv2, ['payment_id' => $mp['id'], 'status' => 'successful']);
     check($mapp->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$mid])['pdf'] === $pdf, 'PDF vor dem Abschluss gelöscht');
     check($mapp->document($mv2, $mp['id'])['invoice_print']['status'] === 'simulated', 'T2med-Rechnung beim Abschluss nicht gedruckt');
-    check($mapp->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$mid])['pdf'] === null, 'PDF nach dem Abschluss nicht gelöscht');
+    check($mapp->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$mid])['pdf'] === $pdf, 'PDF in der Frist (Nachdruck aus den Vorgängen) gelöscht');
 
     echo "OK: Druckeinstellung, Häkchen pro Zahlung, T2med-Rechnung auf A4, App-Rechnung auf Bon (TM-m10/TM-m30III) oder A4, Fehler und Testmodus.\n";
 } finally {

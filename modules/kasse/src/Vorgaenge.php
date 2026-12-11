@@ -35,7 +35,8 @@ final class Vorgaenge {
         $zone = $this->zone();
         $when = static fn(int $t): array => [(new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format('Y-m-d'), (new \DateTimeImmutable('@' . $t))->setTimezone($zone)->format('H:i')];
         $out = [];
-        $rows = $this->db->query("SELECT p.*, v.patient_name AS pname, v.patient_birthdate AS pbirth, s.number AS snumber FROM payments p JOIN visits v ON v.id=p.visit_id LEFT JOIN stornos s ON s.payment_id=p.id
+        $rows = $this->db->query("SELECT p.*, v.patient_name AS pname, v.patient_birthdate AS pbirth, v.patient_nummer AS pnr, s.number AS snumber,
+            (SELECT i.pdf IS NOT NULL FROM invoice_inbox i WHERE i.id=p.inbox_id) AS hat_pdf FROM payments p JOIN visits v ON v.id=p.visit_id LEFT JOIN stornos s ON s.payment_id=p.id
             WHERE (p.payment_status IN ('successful','transfer_open') OR p.storno_at IS NOT NULL) AND COALESCE(p.paid_at,p.created_at) >= CAST(? AS INTEGER) AND COALESCE(p.paid_at,p.created_at) < CAST(? AS INTEGER)
             ORDER BY COALESCE(p.paid_at,p.created_at) DESC, p.rowid DESC", [$p['from'], $p['to']])->fetchAll();
         foreach ($rows as $r) {
@@ -58,12 +59,14 @@ final class Vorgaenge {
             $out[] = ['id' => $r['id'], 'source' => 'payment', 'date' => $day, 'time' => $time, 'art' => $t2med ? 'T2med' : 'IGeL', 'number' => $number, 'patient' => (string)$r['pname'], 'birthdate' => (string)$r['pbirth'],
                 'method' => $method, 'status' => $status, 'invoice_cents' => $amount, 'vat_cents' => $vat, 'net_cents' => $t2med ? 0 : $amount - $vat, 'paid_cents' => $status === 'bezahlt' ? $amount : 0, 'storno' => (string)($r['snumber'] ?? ''),
                 'ohne_unterschrift' => (string)($r['ohne_unterschrift_von'] ?? '') !== '' ? ['von' => (string)$r['ohne_unterschrift_von'], 'zeit' => $when((int)$r['ohne_unterschrift_at'])[1]] : null,
+                'pdf' => $t2med ? (int)($r['hat_pdf'] ?? 0) === 1 : $r['invoice_json'] !== null, 'nummer' => preg_match('/^[1-9][0-9]{0,11}$/D', (string)($r['pnr'] ?? '')) ? (string)$r['pnr'] : '',
                 'akte' => $akte, 'akte_date' => $akte === 'ok' && $r['fhir_written_at'] !== null ? $when((int)$r['fhir_written_at'])[0] : '',
                 'done_date' => $r['t2med_done_at'] !== null ? $when((int)$r['t2med_done_at'])[0] : '', 'can_done' => $t2med && $r['payment_status'] === 'successful' && $r['storno_at'] === null, 'can_storno' => $r['storno_at'] === null && in_array($r['payment_status'], ['successful', 'transfer_open'], true), 'sort' => (int)($r['paid_at'] ?? $r['created_at'])];
         }
         // Noch nicht bezahlte T2med-Rechnungen aus dem Eingang (offen, zurückgestellt, überwiesen, abgelaufen).
         $limit = time() - $this->config->get('invoice_inbox', 'max_age_days', 14) * 86400;
-        foreach ($this->db->query("SELECT * FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER) AND i.received_at < CAST(? AS INTEGER)
+        foreach ($this->db->query("SELECT i.id, i.received_at, i.invoice_number, i.patient_name, i.patient_birthdate, i.amount_cents, i.lxp_status, i.lxp_mode, i.parked_at, i.transfer_at,
+            i.pdf IS NOT NULL AS hat_pdf FROM invoice_inbox i WHERE i.superseded_at IS NULL AND i.received_at >= CAST(? AS INTEGER) AND i.received_at < CAST(? AS INTEGER)
             AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.t2med_invoice=i.invoice_number AND p.payment_status IN ('starting','pending','unknown','cancel_requested','successful') AND p.storno_at IS NULL)
             ORDER BY i.received_at DESC", [$p['from'], $p['to']])->fetchAll() as $i) {
             [$day, $time] = $when((int)$i['received_at']);
@@ -72,7 +75,7 @@ final class Vorgaenge {
             $status = $post ? ($i['lxp_status'] === 'unknown' ? 'Postversand unklar' : 'per Letterxpress verschickt' . ($i['lxp_mode'] === 'live' ? '' : ' (Test)'))
                 : ((int)$i['received_at'] < $limit ? 'abgelaufen' : ($i['parked_at'] !== null ? 'zurückgestellt' : ($i['transfer_at'] !== null ? 'überwiesen (offen)' : 'offen')));
             $out[] = ['id' => $i['id'], 'source' => 'inbox', 'date' => $day, 'time' => $time, 'art' => 'T2med', 'number' => (string)$i['invoice_number'], 'patient' => (string)$i['patient_name'], 'birthdate' => (string)$i['patient_birthdate'],
-                'method' => $post ? 'transfer' : '', 'status' => $status, 'post' => $post, 'can_post' => $this->config->get('letterxpress', 'enabled', false) && $i['lxp_status'] === '' && is_string($i['pdf']) && str_starts_with($i['pdf'], '%PDF-'), 'invoice_cents' => (int)$i['amount_cents'], 'vat_cents' => 0, 'net_cents' => 0, 'paid_cents' => 0, 'storno' => '', 'done_date' => '', 'can_done' => false, 'sort' => (int)$i['received_at']];
+                'method' => $post ? 'transfer' : '', 'status' => $status, 'post' => $post, 'can_post' => $this->config->get('letterxpress', 'enabled', false) && $i['lxp_status'] === '' && (int)$i['hat_pdf'] === 1, 'pdf' => (int)$i['hat_pdf'] === 1, 'invoice_cents' => (int)$i['amount_cents'], 'vat_cents' => 0, 'net_cents' => 0, 'paid_cents' => 0, 'storno' => '', 'done_date' => '', 'can_done' => false, 'sort' => (int)$i['received_at']];
         }
         usort($out, static fn($a, $b) => $b['sort'] <=> $a['sort']);
         // Stand der Buchhaltung je Zahlung (nur wenn DATEV oder Lexware Office eingeschaltet ist).
