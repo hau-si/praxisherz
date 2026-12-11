@@ -4,6 +4,22 @@
 
 - Gemeinsam mit Aufgaben 0.1.0-beta.32 (Abläufe): Suche der Seitenleiste findet „Abläufe“ (auch „Workflow“, „Grippeimpfstoff“), „Neu in Praxisherz“.
 
+## 0.22.0-beta.248
+
+- **Fehlerbehebung zu beta.232 (Port 8444 für den Agent):** Die Firewall speichert bestätigte Regeln fest ab und erzeugte sie nur beim Laden über
+  Einrichtung → Sicherheit → Firewall neu. Auf Servern, deren Firewall vor beta.232 bestätigt wurde, blieb Port 8444 deshalb zu; der Agent meldete
+  „Eigenes Zertifikat noch nicht eingetragen … :8444: i/o timeout“. Neu: `kienzle-firewall nachziehen` (`firewall.nachziehen`) erzeugt die Regeln aus der
+  letzten bestätigten Wahl (`status.json`: gleiche Netze, Art, Module, eigene Ports) neu und ergänzt nur die festen Ports der Basis; läuft im Installer
+  und beim Start des Servers (`boot`). Die Firewall-Seite nennt Port 8444 und warnt, wenn er in den geladenen Regeln fehlt. Nicht auf der VM geprüft.
+- **Firewall-Tabelle heißt jetzt `inet praxisherz`** (Wunsch des Nutzers, vorher `inet kienzle`). Jede geladene Regeldatei entfernt die alte Tabelle;
+  `nachziehen` stellt gespeicherte Regeln beim Update und Start von selbst um, „nicht bestätigt“ bringt auch eine Firewall mit altem Namen zurück.
+  Zum Aufheben im Notfall jetzt `sudo nft delete table inet praxisherz`.
+- **Agent 2.8.1 – Drucker mit altem Servernamen** (gemeldet vom Nutzer 11.12.2026): Zeigte ein eigener virtueller Drucker (vKasse, vBriefversand, vTermine …) noch auf
+  einen Namen, den der PC nicht mehr kennt (z. B. `kienzle.praxis.internal`), ließ Windows ihn weder umstellen noch löschen (0x80070002, 0x80070001). Jetzt nimmt
+  `drucker-agent.ps1` (`RegistrierungEntfernen`) in diesem Fall nur den Eintrag dieses eigenen Druckers aus der Registrierung
+  (`HKLM:\SYSTEM\CurrentControlSet\Control\Print\Printers\<Name>`, Druckwarteschlange dabei angehalten) und legt ihn neu an; der Anschluss bleibt. So am PC des Nutzers
+  von Hand erfolgreich ausgeführt; der Agent selbst nicht unter Windows geprüft.
+
 ## 0.22.0-beta.247
 
 - Gemeinsam mit Aufgaben 0.1.0-beta.31 (Vorrat aus Bestellartikeln anlegen, Ablaufdatum per Scan): „Neu in Praxisherz“.
