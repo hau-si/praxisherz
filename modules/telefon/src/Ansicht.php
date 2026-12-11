@@ -853,6 +853,10 @@ final class Ansicht {
         $o .= $zeile(['id' => '', 'titel' => '', 'art' => 'alle', 'text' => ''], true);
         $o .= '<h3>Akteneintrag in T2med</h3><label>Kürzel für Akteneinträge<input name="kuerzel" maxlength="8" value="' . $h($daten['kuerzel']) . '" pattern="[A-Za-z0-9]{1,8}" required></label>'
             . '<small class="muted">Mit diesem Kürzel steht der Eintrag in der T2med-Akte (z. B. TEL).</small>'
+            . (!empty($daten['admin']) ? '<label>Patient aus T2med merken<select name="patient_merken">'
+                . implode('', array_map(fn ($w, $l) => '<option value="' . $w . '"' . (($daten['patient_merken'] ?? 'platz') === $w ? ' selected' : '') . '>' . $h($l) . '</option>', array_keys(Akte::MERKEN), Akte::MERKEN))
+                . '</select></label><small class="muted">Gilt für „Akteneintrag aus Telefon“ und „SMS an Patienten“. Je Arbeitsplatz: Öffnet dieselbe Person an einem anderen PC '
+                . 'einen anderen Patienten, bleibt hier der eigene. Je Benutzer: Der zuletzt aus T2med geöffnete Patient gilt an allen PCs dieser Person.</small>' : '')
             . (!empty($daten['admin']) ? self::haken('ohne_akte', 'Akteneintrag ohne Aufruf aus der Akte (nur nach Freigabe durch T2med)', !empty($daten['ohne_akte']))
                 . '<small class="muted">Ist der Patient im Telefonbuch eindeutig (zwei Merkmale, Name und Geburtsdatum passen zum Anliegen), schreibt „In die Akte“ direkt – '
                 . 'ohne die Akte in T2med zu öffnen. T2med prüft Name, Geburtsdatum und Patientennummer noch einmal. Braucht die Anmeldung ohne Aufruf aus der Akte '
