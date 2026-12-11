@@ -120,9 +120,14 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .pk-versand { border: 0; font: inherit; cursor: pointer; }
 .pk-versand-feld { margin: 8px 0; padding: 12px 14px; display: grid; gap: 8px; max-width: 460px; }
 .pk-versand-feld[hidden], .pk-versand-feld .kontakt[hidden] { display: none; }
-.pk-versand-feld .pk-versand-feld .passwort{display:grid;gap:4px;grid-column:1/-1}
-.kontakt { display: grid; gap: 6px; }
-.pk-versand-feld label { display: flex; gap: 8px; align-items: center; }
+.pk-versand-feld > strong { margin-bottom: 2px; }
+.pk-versand-feld label { display: flex; gap: 10px; align-items: center; justify-content: flex-start; margin: 0; padding: 8px 10px; border: 1px solid #e3ebe8; border-radius: 10px; font-weight: 400; text-align: left; cursor: pointer; }
+.pk-versand-feld label:has(input:checked) { border-color: #12695d; background: #e5f3ed; }
+.pk-versand-feld input[type=radio] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: #12695d; }
+.pk-versand-feld .kontakt { display: grid; gap: 6px; margin: 0 0 4px 28px; }
+.pk-versand-feld .passwort { display: grid; gap: 4px; }
+.pk-versand-feld .passwort > span { font-size: 13px; color: #5c6e69; margin-top: 2px; }
+.pk-versand-feld .passwort label { padding: 6px 10px; font-size: 14px; }
 .pk-versand-feld input[type=text], .pk-versand-feld input[type=email] { width: 100%; }
 .pk-versand-feld .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
 .pk-versand.offen { background: #e3ebe8; color: #5c6e69; }

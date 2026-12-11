@@ -80,12 +80,13 @@ function versandFeld(v) {
   mail.setAttribute('aria-label', 'E-Mail-Adresse'); handy.setAttribute('aria-label', 'Handynummer');
   const pwZeile = (wert, text) => { const l = document.createElement('label'), r = Object.assign(document.createElement('input'), {type: 'radio', name: 'pk-pw', value: wert, checked: wert === (v.wunsch || '')}); l.append(r, text); return l; };
   const passwort = document.createElement('div'); passwort.className = 'passwort';
-  passwort.append(pwZeile('', 'Passwort nach Einstellung der Kasse'), pwZeile('sms', 'Passwort per SMS'), pwZeile('birthdate', 'Passwort ist das Geburtsdatum (TTMMJJJJ)'));
+  const pwTitel = document.createElement('span'); pwTitel.textContent = 'Passwort für die verschlüsselte Rechnung';
+  passwort.append(pwTitel, pwZeile('', 'Passwort nach Einstellung der Kasse'), pwZeile('sms', 'Passwort per SMS'), pwZeile('birthdate', 'Passwort ist das Geburtsdatum (TTMMJJJJ)'));
   const kontakt = document.createElement('div'); kontakt.className = 'kontakt'; kontakt.append(mail, handy, passwort);
   const titel = document.createElement('strong'); titel.textContent = 'Wie soll die Rechnung dieses Patienten verschickt werden?';
   const knoepfe = document.createElement('div'); knoepfe.className = 'knoepfe';
   const ok = Object.assign(document.createElement('button'), {type: 'button', className: 'primary', textContent: 'Merken'});
-  const zu = Object.assign(document.createElement('button'), {type: 'button', textContent: 'Abbrechen'});
+  const zu = Object.assign(document.createElement('button'), {type: 'button', className: 'secondary', textContent: 'Abbrechen'});
   knoepfe.append(ok, zu);
   feld.replaceChildren(titel, zeile('post', 'Per Post'), zeile('postdup', 'Per Post mit Duplikat'), zeile('mail', 'Per E-Mail (verschlüsselt)'), kontakt, zeile('', 'Kein fester Weg (Vorgabe der Einstellungen)'), knoepfe);
   const zeigen = () => { kontakt.hidden = (feld.querySelector('input[name=pk-vw]:checked') || {}).value !== 'mail'; };

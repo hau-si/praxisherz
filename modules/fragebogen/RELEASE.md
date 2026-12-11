@@ -1,9 +1,23 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
-## 0.1.0-beta.57
+## 0.1.0-beta.58
 
 - **Barrierefreier (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Felder der Sprachfassungen nennen für Bildschirmleser Sprache und Ausgangstext.
 - Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.57
+
+- **Mehrere Fragebögen als Gruppe, Kacheln mit eigener Reihenfolge, Favoriten und Kategorien (Wunsch des Nutzers 11.12.2026; Wahl: Entwurf C mit den gespeicherten Gruppen aus Entwurf B):**
+  „Neuen Fragebogen schicken“ hat links die Kategorien (Favoriten, je Kategorie, Alle), in der Mitte die Kacheln mit Stern und Suche, rechts den Korb mit
+  Patient, den gewählten Bögen in ihrer Reihenfolge und den Knöpfen zum Schicken. Kacheln lassen sich je Benutzer per Ziehen oder Alt + Pfeil ordnen
+  (Tabelle `bogen_wahl`), auf „Favoriten“ oder in den Korb ziehen; „Zuletzt geschickt“ darunter.
+- **Gruppen:** gewählte Bögen „Als Gruppe merken“ (Tabelle `gruppen`, für alle in der Praxis, mindestens 2, höchstens 6 Bögen, `Auswahl::GRUPPEN_MAX` 30); ein Klick auf die Gruppe füllt den Korb.
+  JSON-Route `POST /fragebogen/auswahl` (favorit, ordnen, gruppe-speichern, gruppe-loeschen; Kopf `X-Kienzle-Csrf`, Recht `einladen`).
+- **Ein Link für mehrere Bögen** (`Sammelbogen`): der Praxisserver fügt die Bögen zu einem Bogen zusammen (vor jedem Teil ein Zwischentitel, doppelte Kennungen
+  umbenannt, Zuordnung in `einladungen.teile`). Nach dem Abholen teilt `Einladungen::uebernehmen` die Antworten wieder auf: jeder Bogen wird eine eigene
+  Zeile (`einladungen.gruppe` = Kennung der Einladung) mit eigenem PDF und Akteneintrag wie bisher. **Der Briefkasten bleibt unverändert** (kein Update auf dem Webspace nötig).
+- Kategorie je Bogen im Editor (Feld neben dem Titel, Vorschläge aus den Mustern; ohne Angabe nach Muster, sonst „Weitere“). DB 11.
+- Nur mit Tests (Ende-zu-Ende mit echtem Briefkasten unter `php -S`) und in der Vorschau (Chromium) geprüft; nicht auf der VM, nicht am iPad/Handy, nicht gegen echtes T2med.
 
 ## 0.1.0-beta.56
 
