@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.79
+
+- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.255 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.78
 
 - **Patient gilt in allen Modulen dieses Tabs (Wunsch des Nutzers, braucht Basis 0.22.0-beta.254):** Routen `/patient-uebergabe` (weitergeben, `Start::uebergeben`) und `/uebergabe-einloesen` (übernehmen, `Start::ausUebergabe`, Patient sofort geladen, Zugang endet wie beim ursprünglichen Aufruf); Austauschordner neu mit Sono. `app.js`: übernimmt beim Öffnen den Patienten des Tabs, „Entfernen“ vergisst ihn auch für die anderen Module. Mit älterer Basis bleibt alles wie bisher. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.

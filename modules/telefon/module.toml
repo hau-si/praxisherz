@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.83"
+version = "0.1.0-beta.84"
 core_api = "4"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
@@ -125,6 +125,22 @@ required = false
 id = "nachrichten"
 purpose = "SMS an Anrufer aus den Vorgängen und an Patienten aus T2med (z. B. „Ihr Rezept liegt bereit“)"
 required = false
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "sono"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "signatur"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "kasse"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 [[exchange]]
 module = "fax"

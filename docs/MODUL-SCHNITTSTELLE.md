@@ -464,7 +464,8 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 
 ### Patient für alle Module im selben Tab (Basis ab 0.22.0-beta.254)
 
-Kasse, Signatur, Sono und Fragebogen teilen sich den Patienten eines Browser-Tabs. Gemeinsame Teile der Basis:
+Kasse, Signatur, Sono, Fragebogen und (seit 0.22.0-beta.255) Telefon teilen sich den Patienten eines Browser-Tabs. Im Telefon gilt er zusätzlich nur
+für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen Browser. Gemeinsame Teile der Basis:
 
 - **Browser:** `Praxisherz.patient` (`core.js`), gespeichert im `sessionStorage` `ph-patient` = `{id, zeit, modul, pfad, ref, csrf, name, geburtsdatum, nummer}`
   (nie ein Token; `ref` = Besuch der Kasse bzw. T2med-Kontext, `csrf` = Marke des abgebenden Moduls). Nach 4 Stunden vergessen.
@@ -476,7 +477,7 @@ Kasse, Signatur, Sono und Fragebogen teilen sich den Patienten eines Browser-Tab
 - **Server:** `KienzleUebergabe` in der Modulhilfe: `schreiben(von, ziel, kontext, token, bis, fhirBasis)` → Code, `lesen(von, ziel, code)` →
   `{kontext, token, bis, basis, von}`. Ordner = Austauschordner des Paars (`uebergabe-<ziel>/`), Format Fassung 2 wie oben, inneres JSON zusätzlich mit
   `basis` (FHIR-Adresse; leer = die der Basis). Gültig 120 s; der übernommene Zugang endet spätestens zu `bis`.
-- **Ziel:** Kasse `uebergabe_einloesen` {code, von}; Signatur, Sono, Fragebogen `POST /<pfad>/uebergabe-einloesen` {kienzle-csrf, code, von}: wie ein Aufruf
+- **Ziel:** Kasse `uebergabe_einloesen` {code, von}; Signatur, Sono, Fragebogen, Telefon `POST /<pfad>/uebergabe-einloesen` {kienzle-csrf, code, von}: wie ein Aufruf
   aus T2med (Patient sofort per FHIR gelesen), Antwort wie `start-einloesen`.
 - Jedes Paar braucht einen Austauschordner (`[[exchange]]` in beiden `module.toml`). Ein neues Modul mit Patient: in `KienzleUebergabe::MODULE` aufnehmen
   und mit allen anderen anmelden.

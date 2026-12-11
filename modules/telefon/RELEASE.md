@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.84
+
+- **Patient gilt nur an diesem Arbeitsplatz und im Tab für alle Module (Wunsch des Nutzers):** Der Patient aus T2med („Akteneintrag aus Telefon“, „SMS an Patienten“) gilt nicht mehr je Person, sondern je Browser (Cookie `tf_platz`, `Akte::$platz`): Öffnet dieselbe Person an einem anderen Browser einen anderen Patienten, bleibt hier der eigene. Teilnahme an der Übergabe im Tab: `/patient-uebergabe` (`Akte::uebergeben`, nur der gerade gemerkte Kontext), `/uebergabe-einloesen` (`Akte::ausUebergabe`), `/patient-vergessen`; `app.js` übernimmt beim Öffnen den Patienten des Tabs (Seite lädt neu), „Patienten aus T2med vergessen“ nimmt ihn überall heraus. Austauschordner mit Kasse, Signatur, Sono, Fragebogen. Braucht Basis 0.22.0-beta.255. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.83
 
 - **Schneller Aufruf aus T2med (Wunsch des Nutzers, wie Kasse, Signatur, Sono und Fragebogen):** „Akteneintrag aus Telefon“ und „SMS an Patienten“ antworten dem Starter sofort, der Browser öffnet direkt `/telefon/#launch=…&m=telefon` (ohne Umweg über die Startseite), der Patient wird erst danach aus T2med gelesen (`Akte::nachDerAntwort`, Patient bzw. Fehler in der verschlüsselten Startdatei). Das Einlösen wartet bis `Akte::LADEN_SEKUNDEN` = 25 s und fragt T2med nicht noch einmal; Startdateien von vor dem Update funktionieren weiter. Der Browser liest den Code auch nach der Anmeldung (`kienzle-launch` im Tab). Auch der (ausgesetzte) Aufruf des Telefonverzeichnisses geht direkt ins Modul. Nicht gegen echtes T2med, nicht auf der VM geprüft.

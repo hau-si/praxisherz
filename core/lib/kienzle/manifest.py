@@ -61,7 +61,7 @@ EXCHANGE_BASE = '/var/spool/kienzle/austausch'
 API_2 = '2'
 FORMAT = re.compile(r'^[a-z]+/[a-z0-9.+-]{1,60}$')
 
-LIMITS = {'exchange': 5, 'starters': 5, 'packages': 50, 'services': 20, 'firewall': 20, 'rights': 30, 'printers': 10, 'paths': 20, 'fileshares': 3,
+LIMITS = {'exchange': 10, 'starters': 5, 'packages': 50, 'services': 20, 'firewall': 20, 'rights': 30, 'printers': 10, 'paths': 20, 'fileshares': 3,
           'connections': len(CONNECTIONS)}
 
 SCHEMA_SECTIONS = {

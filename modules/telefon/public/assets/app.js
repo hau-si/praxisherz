@@ -154,9 +154,41 @@ document.addEventListener('click', (e) => {
     });
     document.addEventListener('click', (e) => { if (!box.contains(e.target)) liste.hidden = true; });
   }
+  // Patient dieses Tabs für alle Module (core.js). Im Telefon gilt er nur an diesem Arbeitsplatz (Browser); „tf-ph“ = Kennung, die das Telefon führt.
+  const PH = window.Praxisherz && window.Praxisherz.patient, TF_PH = 'tf-ph';
+  const formPost = (pfad, daten) => fetch(basis + pfad, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams(Object.assign({'kienzle-csrf': csrf}, daten))})
+    .then(r => r.json().catch(() => ({})).then(j => ({ok: r.ok, j})));
+  const tfPh = () => { try { return sessionStorage.getItem(TF_PH) || ''; } catch (e) { return ''; } };
+  const tfPhSetzen = (id) => { try { if (id) sessionStorage.setItem(TF_PH, id); else sessionStorage.removeItem(TF_PH); } catch (e) { /* ohne sessionStorage */ } };
+  // „Patienten aus T2med vergessen“ im Telefon nimmt ihn auch in den anderen Modulen dieses Tabs heraus.
+  document.querySelectorAll('input[name="aktion"][value="akte-vergessen"], input[name="aktion"][value="sms-vergessen"]').forEach((i) => {
+    i.form.addEventListener('submit', () => { if (PH) PH.vergessen(); tfPhSetzen(''); });
+  });
+  const uebernehmen = () => {
+    if (!PH || !csrf) return;
+    let schon = tfPh();
+    const weiter = () => PH.holen('telefon', schon).then((h) => {
+      if (!h) return;
+      if (h.fehler) { hinweis(h.fehler, true); return; }
+      hinweis('Patient ' + (h.name || '') + ' wird übernommen …');
+      return formPost('/uebergabe-einloesen', {code: h.code, von: h.von}).then((a) => {
+        if (!a.ok) { hinweis(a.j.error || 'Der Patient ließ sich nicht übernehmen.', true); return; }
+        tfPhSetzen(h.id);
+        location.reload();
+      });
+    }).catch(() => {});
+    // Anderswo entfernt oder neuer Patient aus T2med: der bisherige gilt an diesem Arbeitsplatz auch nicht mehr.
+    if (schon && !PH.gilt(schon)) {
+      tfPhSetzen(''); schon = '';
+      formPost('/patient-vergessen', {}).then((a) => { if (!a.ok) return; if (PH.lesen()) weiter(); else location.reload(); }).catch(() => {});
+      return;
+    }
+    weiter();
+  };
   // Aufruf aus T2med: „Telefonverzeichnis laden“ (Schritt für Schritt) oder „Akteneintrag aus Telefon“ (Server antwortet mit akte/weiter).
   // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
   const m = (() => { let h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
+  if (!m) uebernehmen();
   if (m) {
     history.replaceState(null, '', location.pathname + location.search);
     const anzeige = document.getElementById('tf-laden');
@@ -164,7 +196,12 @@ document.addEventListener('click', (e) => {
     zeige('Aufruf aus T2med wird verarbeitet, Patient wird geladen …');
     const schritt = () => post(basis + '/verzeichnis/schritt', {code: m[1]}, {'X-Kienzle-CSRF': csrf}).then((r) => {
       if (!r.ok) { zeige(r.j.fehler || ('Laden abgebrochen (HTTP ' + r.status + ').'), true); return; }
-      if (r.j.akte) { location.href = r.j.weiter; return; }
+      if (r.j.akte) {
+        // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Sono, Fragebogen übernehmen ihn beim Öffnen).
+        if (PH && r.j.kontext) { try { sessionStorage.setItem(TF_PH, PH.merken({modul: 'telefon', pfad: basis, ref: r.j.kontext, csrf, name: r.j.name, geburtsdatum: r.j.geburtsdatum})); } catch (e) { /* ohne sessionStorage */ } }
+        location.href = r.j.weiter;
+        return;
+      }
       if (r.j.fertig) {
         zeige('Fertig: ' + r.j.anzahl.toLocaleString('de-DE') + ' Patienten im Telefonverzeichnis.');
         return;

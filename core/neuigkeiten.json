@@ -1,8 +1,8 @@
 [
   {
-    "version": "0.22.0-beta.254",
+    "version": "0.22.0-beta.255",
     "punkte": [
-      {"titel": "Patient gilt in allen Modulen", "text": "Öffnen Sie einen Patienten aus T2med z. B. in der Kasse und wechseln Sie im selben Browser-Tab zu Fragebogen, Signatur oder Sono, ist er dort schon gewählt – ohne erneuten Aufruf aus T2med. Ein neuer Patient aus T2med ersetzt ihn überall, „Entfernen“ nimmt ihn überall heraus.", "link": "", "modul": ""}
+      {"titel": "Patient gilt in allen Modulen", "text": "Öffnen Sie einen Patienten aus T2med z. B. in der Kasse und wechseln Sie im selben Browser-Tab zu Fragebogen, Signatur, Sono oder Telefon, ist er dort schon gewählt – ohne erneuten Aufruf aus T2med. Ein neuer Patient aus T2med ersetzt ihn überall, „Entfernen“ nimmt ihn überall heraus.", "link": "", "modul": ""}
     ]
   },
   {
