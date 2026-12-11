@@ -17,7 +17,7 @@ $t = static fn(string $wann): int => (int)strtotime($wann);
 check(date_default_timezone_get() === 'Europe/Berlin', 'Zeit der Praxis');
 
 // Schema 2 auch aus Fassung 1 heraus
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 14, 'Schema 14');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 15, 'Schema 15');
 $id = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01', 'personalnr' => '7'], ['anna', 'ben'], $erika);
 $jung = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'azubi', 'login' => 'ben', 'geburt' => '2010-03-01', 'eintritt' => '2026-09-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($id, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -70,7 +70,7 @@ check($r['netto'] === 120 && in_array(['opt', 'geändert'], $r['warn'], true), '
 // Wertungsrahmen (Zeitmodell): Zeit außerhalb zählt nur mit Freigabe
 $rahmen = ['id' => 1, 'name' => 'Früh', 'ab' => 420, 'bis' => 1080];
 $r = Zeiten::rechnen([$e('06:48', '15:00', [['12:00', '12:30']])], false, $jetzt, $rahmen);
-check($r['anwesend'] === 492 && $r['gearbeitet'] === 462 && $r['vor'] === 12 && $r['nach'] === 0 && $r['netto'] === 450 && $r['offen'] === 12 && in_array(['opt', '0:12 Std. außerhalb des Rahmens'], $r['warn'], true), 'vor 07:00 zählt nicht: ' . json_encode($r));
+check($r['anwesend'] === 492 && $r['gearbeitet'] === 462 && $r['vor'] === 12 && $r['nach'] === 0 && $r['netto'] === 450 && $r['offen'] === 12 && in_array(['warn', '0:12 Std. außerhalb des Rahmens – noch nicht entschieden'], $r['warn'], true), 'vor 07:00 zählt nicht: ' . json_encode($r));
 check(end($r['weg']) === ['Gewertet', 450, 'sum'] && array_sum(array_map(fn($z) => $z[2] === 'sum' || $z[2] === 'hin' ? 0 : $z[1], $r['weg'])) === 450, 'Rechenweg geht auf');
 $r = Zeiten::rechnen([$e('06:48', '15:00', [['12:00', '12:30']])], false, $jetzt, $rahmen, 12);
 check($r['netto'] === 462 && $r['frei'] === 12 && $r['offen'] === 0 && in_array(['opt', 'Überstunden freigegeben'], $r['warn'], true), 'freigegeben zählt');
@@ -101,8 +101,8 @@ $z = $tage['2026-12-01']['eintraege'][0];
 check($z['quelle'] === 'anmeldung' && $z['quelle_geht'] === 'klick' && $z['kommt_roh'] === $z['kommt'] && $z['geht_roh'] === $z['geht'], 'Quelle und Urfassung');
 
 // Umkleidezeit: Kommen zählt früher, Gehen später; der Augenblick des Stempelns bleibt
-check(fehler(fn() => Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_um_kommt' => '45']), 'Umkleidezeit'), 'Umkleidezeit höchstens 30 Minuten');
-Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_selbst' => '1', 'zeit_um_kommt' => '5', 'zeit_um_geht' => '4']);
+check(fehler(fn() => Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_um_kommt' => '45']), 'Umkleidezeit'), 'Umkleidezeit höchstens 30 Minuten');
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_selbst' => '1', 'zeit_um_kommt' => '5', 'zeit_um_geht' => '4']);
 check(Zeiten::einstellung('zeit_fragen_an') === '0' && Zeiten::einstellung('zeit_um_kommt') === '5', 'Einstellungen gespeichert');
 Zeiten::$jetzt = $t('2026-12-02 07:30');   // 15 Stunden nach dem Gehen
 Zeiten::stempeln($m, 'kommt');
@@ -120,7 +120,7 @@ $z = Zeiten::stand($id)['eintrag'];
 check($z['kommt'] === $t('2026-12-02 13:04') && $z['um_kommt'] === 2, 'Umkleidezeit überschneidet nicht');
 Zeiten::$jetzt = $t('2026-12-02 18:00');
 Zeiten::stempeln($m, 'geht');
-Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_selbst' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1']);
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_selbst' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1']);
 
 // Ruhezeit unter 11 Stunden
 Zeiten::$jetzt = $t('2026-12-03 04:30');
@@ -174,9 +174,9 @@ check(Zeiten::eintrag($n)['quelle'] === 'nachtrag' && Zeiten::eintrag($n)['kommt
 Zeiten::nachtragen($id, ['tag' => '2026-10-30', 'kommt' => '22:00', 'geht' => '02:00', 'grund' => 'Bereitschaft'], $erika, true);
 $r = Zeiten::tage($m, '2026-10-30', '2026-10-31');
 check(count($r) === 1 && $r['2026-10-30']['netto'] === 240, 'über Mitternacht zählt zum Tag des Kommens');
-Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_selbst' => '0']);
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_selbst' => '0']);
 check(fehler(fn() => Zeiten::loeschen($n, 'doch nicht', $anna, false, $id), 'nicht löschen'), 'Selbstkorrektur ausgeschaltet');
-Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_selbst' => '1']);
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_selbst' => '1']);
 check(fehler(fn() => Zeiten::loeschen($n, '', $anna, false, $id), 'Grund'), 'Streichen nur mit Grund');
 Zeiten::loeschen($n, 'falscher Tag', $anna, false, $id);
 check(Zeiten::tage($m, '2026-11-30', '2026-11-30') === [] && Zeiten::eintrag($n)['geloescht'] === 1 && fehler(fn() => Zeiten::loeschen($n, 'nochmal', $erika, true), 'nicht mehr'), 'gestrichen, bleibt in der Datenbank');
@@ -232,7 +232,7 @@ Zeiten::$jetzt = $t('2026-12-09 07:58');
 $an = static fn(string $zeit, string $login = 'anna'): array => ['login' => $login, 'seit' => (int)strtotime($zeit), 'platz' => 'platz-empfang'];
 check(Zeiten::VORGABEN['zeit_karte_kommt'] === '0' && Zeiten::VORGABEN['zeit_karte_weiter'] === '1', 'Vorgabe: nicht von selbst einstempeln, Pause endet mit der Karte');
 check(Zeiten::karteAnmeldung($an('2026-12-09 07:57'), 'anna') === null && Zeiten::stand($id)['stand'] === 'aus', 'ohne Einstellung stempelt die Anmeldung nicht');
-Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_karte_kommt' => '1', 'zeit_karte_weiter' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_karte_kommt' => '1', 'zeit_karte_weiter' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
 check(Zeiten::karteAnmeldung(null, 'anna') === null && Zeiten::karteAnmeldung($an('2026-12-09 07:58'), 'ben') === null && Zeiten::stand($id)['stand'] === 'aus', 'ohne Karte oder mit fremder Karte (Terminal) geschieht nichts');
 $s = Zeiten::karteAnmeldung($an('2026-12-09 07:56'), 'anna');
 $e = Zeiten::stand($id)['eintrag'];
@@ -260,10 +260,10 @@ $s = Zeiten::karteAnmeldung($an('2026-12-10 07:55'), 'anna');
 check($s !== null && Zeiten::uhr(Zeiten::stand($id)['eintrag']['kommt']) === '09:30', 'Auflegen lange her (erste Anfrage kommt spät): es zählt der Augenblick der Anfrage');
 // Pause läuft, Einstellung aus: Karte beendet sie nicht
 Zeiten::stempeln($m, 'pause');
-Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_karte_kommt' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_karte_kommt' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
 Zeiten::$jetzt = $t('2026-12-10 10:00');
 check(Zeiten::karteAnmeldung($an('2026-12-10 09:59'), 'anna') === null && Zeiten::stand($id)['stand'] === 'pause', 'ohne die Einstellung bleibt die Pause');
-Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_selbst' => '1', 'zeit_karte_weiter' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1', 'zeit_selbst' => '1', 'zeit_karte_weiter' => '1', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
 Speicher::pdo()->exec("DELETE FROM pausen WHERE zeit IN (SELECT id FROM zeiten WHERE tag >= '2026-12-09')");
 Speicher::pdo()->exec("DELETE FROM zeiten WHERE tag >= '2026-12-09'");   // die folgenden Prüfungen rechnen mit dem Stand vom 07.12.
 Zeiten::$jetzt = $t('2026-12-07 17:00');
@@ -273,7 +273,7 @@ Zeiten::teilnahme($jung, false, $erika);
 check(fehler(fn() => Zeiten::stempeln(Personal::mitarbeiter($jung), 'kommt'), 'keine Zeiterfassung'), 'ohne Teilnahme kein Stempeln');
 Zeiten::einstellungenSpeichern([]);
 check(!Zeiten::an() && fehler(fn() => Zeiten::stempeln($m, 'kommt'), 'ausgeschaltet'), 'Zeiterfassung ausgeschaltet');
-Zeiten::einstellungenSpeichern(['zeit_an' => '1']);
+Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1']);
 
 // ---- Auswertung als CSV ---------------------------------------------------------------------------------------------------
 $csv = Zeiten::csv('2026-12');
@@ -289,7 +289,7 @@ Speicher::einstellen('zeit_selbst', '1');
 // Regel „ohne Freigabe“: heute ist Montag, der 07.12.2026
 $regel = static function (string $r): array { Speicher::einstellen('zeit_frei', $r); return array_map(fn($tag) => Zeiten::ohneAntrag($tag), ['2026-12-07', '2026-12-04', '2026-11-30', '2026-10-30']); };
 check($regel('nie') === [false, false, false, false] && $regel('tag') === [true, false, false, false] && $regel('woche') === [true, false, false, false] && $regel('monat') === [true, true, false, false] && $regel('immer') === [true, true, true, false], 'Regel: bis wann ohne Freigabe');
-Zeiten::einstellungenSpeichern(['zeit_selbst' => '1', 'zeit_frei' => 'unsinn', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
+Zeiten::einstellungenSpeichern(['zeit_selbst' => '1', 'zeit_pause_auto' => '1', 'zeit_frei' => 'unsinn', 'zeit_um_kommt' => '0', 'zeit_um_geht' => '0']);
 check(Zeiten::einstellung('zeit_frei') === 'woche', 'unbekannte Regel = Vorgabe (laufende Woche)');
 Speicher::einstellen('zeit_an', '1');
 $vor = Zeiten::fassung(Zeiten::eintrag($vergessen));

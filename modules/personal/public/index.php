@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzlePersonal\{Ansicht, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten};
+use KienzlePersonal\{Abschluss, Ansicht, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -109,6 +109,32 @@ try {
             $json(['error' => $e->getMessage()], 422);
         }
         $json(['ok' => true, 'stand' => $s['stand'], 'text' => $s['text']]);
+    }
+    // ---- Arbeitszeitnachweis zum Drucken: der eigene oder, mit dem Recht „zeiten“, jeder ------------------------------------------
+    if ($rel === '/nachweis') {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+        $nr = isset($_GET['ma']) && is_string($_GET['ma']) && ctype_digit($_GET['ma']) ? (int)$_GET['ma'] : ($ich ? (int)$ich['id'] : 0);
+        $eigen = $ich && $nr === (int)$ich['id'];
+        if (!$r['zeiten'] && !$eigen) $k->verweigern();
+        $m = Personal::mitarbeiter($nr);
+        if (!$m) { http_response_code(404); echo 'Diese Akte gibt es nicht.'; exit; }
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo ZeitAnsicht::nachweis($m, Zeiten::monat($_GET['monat'] ?? null), $k->praxis()['name'], $eigen || $r['urlaub']);
+        exit;
+    }
+    // ---- Tabelle fürs Lohnbüro (enthält bei Stundenlohn Beträge): nur mit dem Recht für Gehälter -------------------------------
+    if ($rel === '/lohn.csv') {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        if (!$r['gehalt']) $k->verweigern();
+        $monat = Zeiten::monat($_GET['monat'] ?? null);
+        header('Cache-Control: no-store');
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="lohnbuero-' . $monat . '.csv"');
+        echo Abschluss::lohnCsv($monat);
+        exit;
     }
     // ---- Auswertung als Tabelle (CSV): eigene Zeiten oder, mit dem Recht „zeiten“, alle -------------------------------------
     if ($rel === '/zeiten.csv') {
@@ -224,6 +250,7 @@ try {
                     $darf($r['zeiten']);
                     Zeiten::teilnahme($ma, ($_POST['zeit'] ?? '') === '1', $wer);
                     if (isset($_POST['zeitmodell'])) Zeiten::zuordnen($ma, $_POST['zeitmodell'], $wer);
+                    if (isset($_POST['schutz_von']) || isset($_POST['schutz_bis'])) Zeiten::schutzSetzen($ma, $_POST['schutz_von'] ?? '', $_POST['schutz_bis'] ?? '', $wer);
                     if (($_POST['chip_weg'] ?? '') === '1') Zeiten::chipSetzen($ma, '', $wer);
                     elseif (is_string($_POST['chip'] ?? null) && trim($_POST['chip']) !== '') Zeiten::chipSetzen($ma, $_POST['chip'], $wer);
                     pe_weiter($akte($ma, 'zeiten'), 'zeit-akte');
@@ -240,12 +267,13 @@ try {
                     Zeiten::vorgabeSetzen($_POST['zeit_modell'] ?? '0');
                     pe_weiter($base . '/einstellungen#zeitmodelle', 'zeitmodell-vorgabe');
                 case 'ueberstunden':
+                case 'ueberstunden-nicht':
                 case 'ueberstunden-weg':
                     $darf($r['zeiten']);
                     try {
-                        if ($aktion === 'ueberstunden') {
+                        if ($aktion !== 'ueberstunden-weg') {
                             $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
-                            Zeiten::ueberstundenFreigeben($ma, $_POST['tag'] ?? '', $wer, $ich ? (int)$ich['id'] : 0);
+                            Zeiten::ausserhalbEntscheiden($ma, $_POST['tag'] ?? '', $wer, $ich ? (int)$ich['id'] : 0, $aktion === 'ueberstunden', $_POST['grund'] ?? '');
                         } else Zeiten::freigabeZurueck($ma, $_POST['tag'] ?? '', $wer);
                     } catch (InvalidArgumentException $e) {
                         pe_weiter($hier, '', $e->getMessage());
@@ -253,8 +281,29 @@ try {
                     pe_weiter($hier, $aktion);
                 case 'zeit-speichern':
                     $darf($r['zeiten']);
-                    Zeiten::einstellungenSpeichern($_POST);
+                    try { Zeiten::einstellungenSpeichern($_POST); } catch (InvalidArgumentException $e) { pe_weiter($base . '/einstellungen#zeit', '', $e->getMessage()); }
                     pe_weiter($base . '/einstellungen#zeit', 'zeit-einst');
+                case 'monat-bestaetigen':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    if (!$ich) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
+                    Abschluss::bestaetigen($ich, $_POST['monat'] ?? '', $wer);
+                    pe_weiter($hier, 'monat-bestaetigt');
+                case 'monat-abschliessen':
+                    $darf($r['zeiten']);
+                    Abschluss::abschliessen($ma, $_POST['monat'] ?? '', $wer);
+                    pe_weiter($hier, 'monat-zu');
+                case 'monat-alle':
+                    $darf($r['zeiten']);
+                    [$n, $rest] = Abschluss::alle($_POST['monat'] ?? '', $wer);
+                    pe_weiter($hier, '', '', $n . ($n === 1 ? ' Monat' : ' Monate') . ' abgeschlossen' . ($rest > 0 ? ', ' . $rest . ' noch offen (dort fehlt etwas).' : '.'));
+                case 'monat-oeffnen':
+                    $darf($r['zeiten']);
+                    Abschluss::oeffnen($ma, $_POST['monat'] ?? '', $wer);
+                    pe_weiter($hier, 'monat-offen');
+                case 'krank-au':
+                    $darf($r['urlaub']);
+                    Urlaub::auSetzen($id, $_POST['au'] ?? '');
+                    pe_weiter($hier, 'krank-au');
                 case 'chip':
                     $darf($r['terminal']);
                     $s = Zeiten::chip($_POST['chip'] ?? '');

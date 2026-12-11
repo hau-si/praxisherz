@@ -21,7 +21,8 @@ final class Ansicht {
         'tausch-zurueck' => 'Zurückgenommen.', 'tausch-ja' => 'Tausch bestätigt. Der Dienst ist umgetragen.', 'tausch-nein' => 'Tausch abgelehnt.',
         'zeit-akte' => 'Gespeichert.', 'zeit-einst' => 'Zeiterfassung gespeichert.',
         'zeitmodell' => 'Zeitmodell gespeichert.', 'zeitmodell-weg' => 'Zeitmodell gelöscht. Wer es hatte, bekommt jetzt die Vorgabe der Praxis.', 'zeitmodell-vorgabe' => 'Vorgabe gespeichert.',
-        'ueberstunden' => 'Als Überstunden freigegeben. Die Zeit zählt jetzt mit.', 'ueberstunden-weg' => 'Freigabe zurückgenommen.',
+        'ueberstunden' => 'Als Überstunden freigegeben. Die Zeit zählt jetzt mit.', 'ueberstunden-weg' => 'Entscheidung zurückgenommen.', 'ueberstunden-nicht' => 'Entschieden: Die Zeit wird nicht gewertet. Grund und Name stehen im Rechenweg des Tages.',
+        'monat-bestaetigt' => 'Danke – Ihre Zeiten sind bestätigt. Ändert sich danach noch etwas, bestätigen Sie erneut.', 'monat-zu' => 'Monat abgeschlossen. Die Zeiten sind jetzt gesperrt.', 'monat-offen' => 'Monat wieder geöffnet.', 'krank-au' => 'Vermerkt.',
     ];
     /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; Einstellungen zuletzt. */
     public const SEITEN = ['/' => ['Meine Zeit', 'Meine Zeit', 'uhr', 'eigenes'], '/dienstplan' => ['Dienstplan', 'Dienstplan', 'liste', 'eigenes'], '/urlaub' => ['Urlaub', 'Urlaub', 'kalender', 'eigenes'], '/team' => ['Team', 'Team', 'team', 'leitung'], '/terminal' => ['Terminal', 'Stempel-Terminal', 'bildschirm', 'terminal'],
@@ -173,9 +174,9 @@ final class Ansicht {
             // Gehalt nicht offen auf der Startseite (Wunsch des Nutzers): erst nach dem Aufklappen sichtbar, damit niemand am Bildschirm mitliest
             $n = Tarif::naechsteStufe($m, $v, self::heute());
             if ($v['modus'] !== 'ohne') $o .= '<details class="how pe-mein-gehalt" id="mein-gehalt"><summary>Mein Gehalt anzeigen</summary><div class="pe-werte">'
-                . self::wert($v['modus'] === 'tarif' ? (($g['tarif']['kurz'] ?? 'TG') === 'EG' ? 'Entgeltgruppe · Stufe' : 'Tätigkeitsgruppe · Berufsjahre') : 'Vergütung', $v['modus'] === 'tarif' ? Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . $g['stufe_text'] : ($v['modus'] === 'azubi' ? $g['stufe_text'] : 'frei vereinbart'),
-                    $v['modus'] === 'frei' ? '' : (string)$g['tarif']['name'])
-                . self::wert('Monatsgehalt brutto', Personal::euro($g['monat_cent']), '') . '</div>'
+                . self::wert($v['modus'] === 'tarif' ? (($g['tarif']['kurz'] ?? 'TG') === 'EG' ? 'Entgeltgruppe · Stufe' : 'Tätigkeitsgruppe · Berufsjahre') : 'Vergütung', $v['modus'] === 'tarif' ? Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . $g['stufe_text'] : ($v['modus'] === 'azubi' ? $g['stufe_text'] : ($v['modus'] === 'stunde' ? 'Stundenlohn ' . Personal::euro((int)$v['lohn_cent']) : 'frei vereinbart')),
+                    in_array($v['modus'], ['frei', 'stunde'], true) ? '' : (string)$g['tarif']['name'])
+                . self::wert($v['modus'] === 'stunde' ? 'Im Monat etwa (brutto)' : 'Monatsgehalt brutto', Personal::euro($g['monat_cent']), $v['modus'] === 'stunde' ? 'bei den vereinbarten Stunden; bezahlt werden die gearbeiteten' : '') . '</div>'
                 . ($v['modus'] === 'tarif' ? self::stufenLeiste($g) : '')
                 . ($n ? '<p class="pe-hin">' . pe_h($n['titel']) . ' am <strong>' . Personal::d($n['datum']) . '</strong></p>' : '') . '</details>';
             $k = Personal::vertragKuenftig($m['id'], self::heute());
@@ -430,12 +431,13 @@ final class Ansicht {
             . self::wahl('Gehalt', 'modus', Personal::MODI, $modus, ' data-pe-modus')
             . '<span data-pe-nur="tarif">' . self::wahl('Tarif und Gruppe', 'tg', $gruppen, ($v && isset($gruppen[(string)($v['tarif'] ?? 'mfa') . ':' . (int)$v['gruppe']]) ? (string)($v['tarif'] ?? 'mfa') : ($m['art'] === 'arzt' && isset($gruppen['aerzte:1']) && !$v ? 'aerzte' : 'mfa')) . ':' . $w('gruppe', '1')) . '</span>'
             . '<span data-pe-nur="frei">' . self::feld('Monatsgehalt brutto in € (bei diesen Stunden)', 'gehalt', $cent('gehalt_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span>'
-            . '<span data-pe-nur="tarif azubi frei">' . self::feld('Zulage im Monat in € ' . self::hilfe('Übertarifliche oder feste Zulage, die jeden Monat gezahlt wird. Sie zählt beim Stundenlohn und bei der Sonderzahlung mit.'), 'zulage', $cent('zulage_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span>'
-            . '<span data-pe-nur="tarif azubi frei">' . self::wahl('Sonderzahlung (Weihnachtsgeld)', 'sonder', Personal::SONDER, $w('sonder', 'tarif'), ' data-pe-sonder') . '</span>'
-            . '<span data-pe-nur="tarif azubi frei"><span data-pe-nur-sonder="betrag">' . self::feld('Sonderzahlung im Jahr in €', 'sonder_betrag', $cent('sonder_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span></span>'
+            . '<span data-pe-nur="stunde">' . self::feld('Stundenlohn brutto in € ' . self::hilfe('Bezahlt werden die tatsächlich gearbeiteten Stunden aus der Zeiterfassung; sie stehen je Monat im Export fürs Lohnbüro (Team → Zeiten). Die Wochenstunden oben bleiben die vereinbarte Arbeitszeit: Aus ihnen rechnet Praxisherz Urlaub, Soll und einen geschätzten Monatsbetrag.'), 'lohn', $cent('lohn_cent'), 'text', ' inputmode="decimal" maxlength="8"') . '</span>'
+            . '<span data-pe-nur="tarif azubi frei stunde">' . self::feld('Zulage im Monat in € ' . self::hilfe('Übertarifliche oder feste Zulage, die jeden Monat gezahlt wird. Sie zählt beim Stundenlohn und bei der Sonderzahlung mit.'), 'zulage', $cent('zulage_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span>'
+            . '<span data-pe-nur="tarif azubi frei stunde">' . self::wahl('Sonderzahlung (Weihnachtsgeld)', 'sonder', Personal::SONDER, $w('sonder', 'tarif'), ' data-pe-sonder') . '</span>'
+            . '<span data-pe-nur="tarif azubi frei stunde"><span data-pe-nur-sonder="betrag">' . self::feld('Sonderzahlung im Jahr in €', 'sonder_betrag', $cent('sonder_cent'), 'text', ' inputmode="decimal" maxlength="12"') . '</span></span>'
             . '<p class="pe-hin pe-voll" data-pe-nur="ohne">Ohne Gehalt: Praxisherz führt für diesen Stand keine Beträge, keinen Rechner und keine Tarifstufe; in „Gehalt und Kosten“ zählt die Person nicht mit. Stunden, Arbeitstage, Urlaub, Zeiterfassung und Dienstplan mit Arbeitsplätzen bleiben wie bei allen anderen.</p>'
             . self::feld('Notiz (z. B. Grund der Änderung)', 'notiz', $neu ? '' : $w('notiz'), 'text', ' maxlength="200"') . '</div>'
-            . '<label class="check" data-pe-nur="tarif azubi frei"><input type="checkbox" name="minijob" value="1"' . ($v && (int)$v['minijob'] === 1 ? ' checked' : '') . '> Minijob (andere Arbeitgeberanteile bei den Kosten)</label>'
+            . '<label class="check" data-pe-nur="tarif azubi frei stunde"><input type="checkbox" name="minijob" value="1"' . ($v && (int)$v['minijob'] === 1 ? ' checked' : '') . '> Minijob (andere Arbeitgeberanteile bei den Kosten)</label>'
             . '<p class="actions"><button class="primary">' . ($neu ? 'Stand anlegen' : 'Stand speichern') . '</button></p></form>';
     }
 
@@ -460,10 +462,12 @@ final class Ansicht {
             $r = Tarif::rechner($m, $v, $heute);
             $g = $r['gehalt'];
             $o .= '<div class="pe-werte">'
-                . self::wert($v['modus'] === 'tarif' ? (($g['tarif']['kurz'] ?? 'TG') === 'EG' ? 'Entgeltgruppe · Stufe' : 'Tätigkeitsgruppe · Berufsjahre') : 'Vergütung', $v['modus'] === 'tarif' ? Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . $g['stufe_text'] : ($v['modus'] === 'azubi' ? $g['stufe_text'] : 'frei vereinbart'),
-                    $v['modus'] === 'frei' ? '' : $g['tarif']['name'] . ' (Fassung ab ' . Personal::d($g['tarif']['ab']) . ')' . ($v['modus'] === 'tarif' ? ' · im ' . $g['berufsjahr'] . '. Berufsjahr' : ''))
+                . self::wert($v['modus'] === 'tarif' ? (($g['tarif']['kurz'] ?? 'TG') === 'EG' ? 'Entgeltgruppe · Stufe' : 'Tätigkeitsgruppe · Berufsjahre') : 'Vergütung', $v['modus'] === 'tarif' ? Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . $g['stufe_text'] : ($v['modus'] === 'azubi' ? $g['stufe_text'] : ($v['modus'] === 'stunde' ? 'Stundenlohn ' . Personal::euro((int)$v['lohn_cent']) : 'frei vereinbart')),
+                    in_array($v['modus'], ['frei', 'stunde'], true) ? '' : $g['tarif']['name'] . ' (Fassung ab ' . Personal::d($g['tarif']['ab']) . ')' . ($v['modus'] === 'tarif' ? ' · im ' . $g['berufsjahr'] . '. Berufsjahr' : ''))
                 . self::wert('Arbeitszeit', Personal::komma((float)$v['stunden']) . ' Std. / Woche', Personal::komma($g['anteil'] * 100, 1) . ' % von ' . Personal::komma((float)$t['wochenstunden']) . ' Std. · ' . (int)$v['tage'] . ' Tage · ' . Urlaub::jahrText($m, $v) . ' Urlaubstage')
-                . self::wert('Monatsgehalt brutto', Personal::euro($g['monat_cent']), ($v['modus'] === 'frei' ? 'vereinbart ' : 'Tarif ') . Personal::euro($g['tarif_cent']) . ((int)$g['zulage_cent'] > 0 ? ' · Zulage ' . Personal::euro($g['zulage_cent']) : '')) . '</div>';
+                . self::wert($v['modus'] === 'stunde' ? 'Im Monat etwa (brutto)' : 'Monatsgehalt brutto', Personal::euro($g['monat_cent']), ($v['modus'] === 'frei' ? 'vereinbart ' : ($v['modus'] === 'stunde' ? 'geschätzt aus den vereinbarten Stunden ' : 'Tarif ')) . Personal::euro($g['tarif_cent']) . ((int)$g['zulage_cent'] > 0 ? ' · Zulage ' . Personal::euro($g['zulage_cent']) : '')) . '</div>';
+            $mind = Tarif::mindestlohn($heute);
+            if ($v['modus'] !== 'azubi' && $mind > 0 && $r['stunde_cent'] < $mind) $o .= '<p class="notice warn">Je Stunde ergeben sich ' . Personal::euro($r['stunde_cent']) . '. Der gesetzliche Mindestlohn liegt bei ' . Personal::euro($mind) . ' (bitte prüfen; für Auszubildende und einige Ausnahmen gilt er nicht).</p>';
             $o .= self::urlaubZettel($m, $v, (int)substr($heute, 0, 4), true, true) . $halbtage;
             if ($v['modus'] === 'tarif') $o .= self::stufenLeiste($g);
             $n = Tarif::naechsteStufe($m, $v, $heute);
@@ -649,7 +653,7 @@ final class Ansicht {
             $g = $r['gehalt'];
             $n = Tarif::naechsteStufe($m, $v, $heute);
             $sum['stunden'] += (float)$v['stunden']; $sum['monat'] += $g['monat_cent']; $sum['sonder'] += $r['sonder']['cent']; $sum['kosten_monat'] += $r['kosten_monat_cent']; $sum['kosten_jahr'] += $r['kosten_jahr_cent']; $sum['n']++;
-            $zeilen .= '<tr><td>' . $link . '</td><td>' . ($v['modus'] === 'tarif' ? pe_h(Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . str_replace(' Berufsjahr', '', $g['stufe_text'])) : ($v['modus'] === 'azubi' ? pe_h($g['stufe_text']) : 'frei vereinbart')) . '</td>'
+            $zeilen .= '<tr><td>' . $link . '</td><td>' . ($v['modus'] === 'tarif' ? pe_h(Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . str_replace(' Berufsjahr', '', $g['stufe_text'])) : ($v['modus'] === 'azubi' ? pe_h($g['stufe_text']) : ($v['modus'] === 'stunde' ? 'Stundenlohn ' . Personal::euro((int)$v['lohn_cent']) : 'frei vereinbart'))) . '</td>'
                 . '<td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td><td class="pe-zahl">' . Personal::euro($g['monat_cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['stunde_cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['ohne_urlaub_cent']) . '</td>'
                 . '<td class="pe-zahl" title="' . pe_h(Personal::komma($r['krank_tage'], 1) . ' Krankheitstage in den letzten 12 Monaten') . '">' . Personal::euro($r['krank_cent']) . '</td>'
                 . '<td class="pe-zahl">' . Personal::euro($r['sonder']['cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['kosten_monat_cent']) . '</td><td>' . ($n ? Personal::d($n['datum']) . ($n['mehr_cent'] > 0 ? '<br><small>+' . Personal::euro($n['mehr_cent']) . '</small>' : '') : '–') . '</td></tr>';

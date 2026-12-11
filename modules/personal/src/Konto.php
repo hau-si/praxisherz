@@ -12,6 +12,8 @@ use InvalidArgumentException;
  */
 final class Konto {
     private static function pdo(): \PDO { return Speicher::pdo(); }
+    /** Art der Buchung → [Name, immer als Abzug buchen] */
+    public const ARTEN = ['korrektur' => ['Korrektur', false], 'start' => ['Startwert', false], 'auszahlung' => ['Auszahlung (Überstunden bezahlt)', true], 'verfall' => ['Verfall (Stunden gestrichen)', true]];
 
     public static function ab(): string { return Speicher::einstellung('konto_ab', ''); }
     public static function an(): bool { return Zeiten::an() && self::ab() !== ''; }
@@ -63,12 +65,14 @@ final class Konto {
 
     public static function buchen(int $ma, array $d, array $wer): void {
         if (!Personal::mitarbeiter($ma)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        $art = is_string($d['art'] ?? null) && isset(self::ARTEN[$d['art']]) ? $d['art'] : 'korrektur';
         $min = self::minuten($d['stunden'] ?? '');
+        if (self::ARTEN[$art][1]) $min = -abs($min);
         $grund = Personal::zeile($d['grund'] ?? '', 'Grund', 200);
         $datum = Personal::datum(($d['datum'] ?? '') !== '' ? $d['datum'] : Zeiten::heute(), 'Datum', false);
-        self::pdo()->prepare('INSERT INTO konto_buchungen (mitarbeiter, datum, minuten, grund, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$ma, $datum, $min, $grund, (string)$wer['login'], (string)$wer['name'], time()]);
-        Personal::merken($ma, $wer, 'Stundenkonto: Buchung ' . self::text($min) . ' Std. (' . $grund . ')');
+        self::pdo()->prepare('INSERT INTO konto_buchungen (mitarbeiter, datum, minuten, grund, login, name, zeit, art) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$ma, $datum, $min, $grund, (string)$wer['login'], (string)$wer['name'], time(), $art]);
+        Personal::merken($ma, $wer, 'Stundenkonto: ' . explode(' (', self::ARTEN[$art][0])[0] . ' ' . self::text($min) . ' Std. (' . $grund . ')');
     }
 
     public static function buchungLoeschen(int $id, array $wer): int {
@@ -110,4 +114,11 @@ final class Konto {
     }
 
     public static function stand(array $m, ?string $heute = null): int { return self::verlauf($m, $heute)['stand']; }
+
+    /** Im Monat ausgezahlte Stunden (Minuten, positiv) – für den Export fürs Lohnbüro. */
+    public static function ausgezahlt(int $ma, string $monat): int {
+        $st = self::pdo()->prepare('SELECT COALESCE(SUM(minuten), 0) FROM konto_buchungen WHERE mitarbeiter = ? AND art = \'auszahlung\' AND substr(datum, 1, 7) = ?');
+        $st->execute([$ma, $monat]);
+        return -(int)$st->fetchColumn();
+    }
 }

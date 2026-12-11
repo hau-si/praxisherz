@@ -150,6 +150,7 @@ php modules/personal/tests/personal.php
 php modules/personal/tests/zeiten.php
 php modules/personal/tests/urlaub.php
 php modules/personal/tests/dienst.php
+php modules/personal/tests/abschluss.php
 php modules/personal/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/personal/module.toml | head -1)" modules/personal/VERSION || { echo 'modules/personal/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/personal/bin/*; do sh -n "$h"; done

@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.246
+
+- Personal 0.1.0-beta.35 (Monatsabschluss, Arbeitszeitnachweis, Auffälligkeiten, Tabelle fürs Lohnbüro, Stundenlohn, Löschfrist; siehe `modules/personal/RELEASE.md`):
+  Suche der Seitenleiste kennt die neuen Ziele, „Neu in Praxisherz“ nennt sie. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.245
 
 - Fehlerbehebung zu beta.241: Konnte `verbindungen.py` den Ordner für Google-Beiträge (`/var/spool/kienzle/google/<id>`) nicht anlegen, brach das Verteilen der
