@@ -86,7 +86,7 @@ final class Homepage {
         try {
             $geheim = $k->entschluesseln(Speicher::wert('schluessel'), 'wordpress');
         } catch (\Throwable) {
-            return self::festhalten(false, 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einrichtung“ neu eintragen.', 0);
+            return self::festhalten(false, 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einstellungen“ neu eintragen.', 0);
         }
         $hinweise = array_merge(Mitteilungen::fuerHomepage(), Zeiten::fuerHomepage($k));   // eigene und automatische aus Praxis → Öffnungszeiten
         $zeit = time();
@@ -126,7 +126,7 @@ final class Homepage {
         try {
             $geheim = $k->entschluesseln(Speicher::wert('schluessel'), 'wordpress');
         } catch (\Throwable) {
-            return [false, [], 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einrichtung“ neu eintragen.'];
+            return [false, [], 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einstellungen“ neu eintragen.'];
         }
         $zeit = time();
         $koerper = (string)json_encode(['zeit' => $zeit] + $daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -141,7 +141,7 @@ final class Homepage {
     private static function fehlerText(int $code, mixed $j, string $fehler, string $weiter): string {
         return match (true) {
             $code === 0 => 'Die Homepage ist nicht erreichbar' . ($fehler !== '' ? ' (' . $fehler . ')' : '') . '.',
-            $code >= 300 && $code < 400 => 'Die Homepage leitet weiter' . ($weiter !== '' ? ' auf ' . $weiter : '') . '. Bitte unter „Einrichtung“ die genaue Adresse eintragen.',
+            $code >= 300 && $code < 400 => 'Die Homepage leitet weiter' . ($weiter !== '' ? ' auf ' . $weiter : '') . '. Bitte unter „Einstellungen“ die genaue Adresse eintragen.',
             $code === 401 || $code === 403 => 'Die Homepage hat die Mitteilungen abgelehnt: ' . (is_array($j) && is_string($j['message'] ?? null) ? mb_substr($j['message'], 0, 160) : 'Schlüssel stimmt nicht') . '.',
             $code === 404 => 'Auf der Homepage fehlt das Plugin „Praxisherz-Hinweise“ (installiert und aktiviert?).',
             default => 'Die Homepage antwortete mit Fehler ' . $code . '.',

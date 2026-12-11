@@ -40,7 +40,7 @@ $post = static fn(array $d) => $d + ['kienzle-csrf' => CSRF];
 // Zugang
 check(str_contains(aufruf($dir, '/fragebogen/', ''), '#CODE=403'), 'ohne Recht kein Zugang');
 $o = aufruf($dir, '/fragebogen/', 'einladen,lesen');
-check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Fragebogen</h1>') && str_contains($o, 'Neuen Fragebogen schicken') && str_contains($o, 'Der Briefkasten ist noch nicht verbunden'), 'Startseite');
+check(str_contains($o, '#CODE=200') && str_contains($o, '<h1>Einladungen</h1>') && str_contains($o, 'Neuen Fragebogen schicken') && str_contains($o, 'Der Briefkasten ist noch nicht verbunden'), 'Startseite');
 check(str_contains($o, 'Aufnahmebogen') && !str_contains($o, 'CAT-Test (COPD)</b>') && !str_contains($o, 'href="/fragebogen/einstellungen"') && !str_contains($o, 'href="/fragebogen/vorlagen"'), 'Muster, CAT aus, keine Einstellungen/Vorlagen für die MFA');
 check(!str_contains($o, ' style="'), 'keine Inline-Stile (CSP)');
 check(str_contains(aufruf($dir, '/fragebogen/einstellungen', 'einladen,lesen'), '#CODE=403'), 'Einstellungen nur für Admins');
@@ -98,7 +98,47 @@ db($dir)->exec("DELETE FROM boegen WHERE titel = 'Unsinn'");
 $o = aufruf($dir, '/fragebogen/vorlagen', 'vorlagen');
 check(str_contains($o, 'class="fb-sym pf-9 gross"'), 'Symbol in der Vorlagenliste');
 $o = aufruf($dir, '/fragebogen/', 'einladen');
-check(str_contains($o, 'class="fb-sym pf-9"'), 'Symbol in den Kacheln');
+check(str_contains($o, 'class="fb-sym pf-9 klein"'), 'Symbol in den Kacheln');
+// Kacheln beim Einladen (Entwurf C + Gruppen aus B): Stern und Reihenfolge je Benutzer, Gruppen, mehrere Bögen in einer Einladung
+check(str_contains($o, 'data-fb-ws') && str_contains($o, 'data-fb-korb') && str_contains($o, 'data-fb-abschnitt="fav"') && str_contains($o, 'data-fb-abschnitt="k:Aufnahme und Verwaltung"'), 'Abschnitte, Zeilen und gewählte Bögen');
+$wahlApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_KIENZLE_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/auswahl', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
+$aufn = (int)db($dir)->query("SELECT id FROM boegen WHERE muster = 'aufnahme'")->fetchColumn();
+check(str_contains($wahlApi(['aktion' => 'favorit', 'id' => $aufn, 'an' => true], 'einladen', []), '#CODE=403'), 'Auswahl ohne CSRF');
+check(str_contains($wahlApi(['aktion' => 'favorit', 'id' => $aufn, 'an' => true], 'lesen'), '#CODE=403'), 'Auswahl ohne Recht');
+check(str_contains($wahlApi(['aktion' => 'unsinn']), '#CODE=422'), 'unbekannte Aktion');
+check(str_contains($wahlApi(['aktion' => 'favorit', 'id' => $aufn, 'an' => true]), '"ok":true'), 'Stern gesetzt');
+check(str_contains(aufruf($dir, '/fragebogen/', 'einladen'), 'data-fb-bogen="' . $aufn . '" data-kat="Aufnahme und Verwaltung" data-fav="1"'), 'Stern an der Kachel');
+check((int)db($dir)->query("SELECT favorit FROM bogen_wahl WHERE benutzer = 'anna' AND bogen_id = $aufn")->fetchColumn() === 1, 'Stern je Benutzer gespeichert');
+$aktiv = array_map('intval', db($dir)->query('SELECT id FROM boegen WHERE aktiv = 1 ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+$umgekehrt = array_reverse($aktiv);
+check(str_contains($wahlApi(['aktion' => 'ordnen', 'ids' => $umgekehrt]), '"ok":true'), 'Reihenfolge gespeichert');
+$o = aufruf($dir, '/fragebogen/', 'einladen');
+// Die Liste zeigt Favoriten oben und den Rest je Kategorie; innerhalb jedes Abschnitts gilt die eigene Reihenfolge.
+preg_match_all('/data-fb-bogen="(\d+)" data-kat="([^"]*)" data-fav="(\d)"/', $o, $mm, PREG_SET_ORDER);
+$je = [];
+foreach ($mm as $m) $je[$m[3] === '1' ? 'fav' : $m[2]][] = (int)$m[1];
+$passt = count($mm) === count($umgekehrt) && isset($je['fav']);
+foreach ($je as $ids) if ($ids !== array_values(array_intersect($umgekehrt, $ids))) $passt = false;
+check($passt, 'Zeilen je Abschnitt in der eigenen Reihenfolge');
+check(strpos($o, 'data-fb-abschnitt="fav"') < strpos($o, 'data-fb-bogen="' . $aufn . '"') && strpos($o, 'data-fb-bogen="' . $aufn . '"') < strpos($o, 'data-fb-abschnitt="k:'), 'Favorit steht im Abschnitt Favoriten');
+check(strpos($o, 'name="weg" value="druck"') !== false && !str_contains($o, 'data-fb-kat='), 'Versandknöpfe rechts, keine Kategorienspalte mehr');
+check(str_contains($wahlApi(['aktion' => 'gruppe-speichern', 'name' => 'Nur einer', 'boegen' => [$aufn]]), '#CODE=422'), 'Gruppe braucht zwei Bögen');
+$g = $wahlApi(['aktion' => 'gruppe-speichern', 'name' => 'Neupatient', 'boegen' => [$aufn, $neu['id']]]);
+check(str_contains($g, '"ok":true') && str_contains($g, 'Neupatient'), 'Gruppe gespeichert');
+$gid = (int)db($dir)->query("SELECT id FROM gruppen WHERE name = 'Neupatient'")->fetchColumn();
+check(str_contains(aufruf($dir, '/fragebogen/', 'einladen'), 'Neupatient'), 'Gruppe im Formular');
+// Zwei Bögen in einer Einladung, in der gewählten Reihenfolge
+$vorher = (int)db($dir)->query('SELECT COUNT(*) FROM einladungen')->fetchColumn();
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'boegen' => [(string)$aufn, (string)$neu['id']], 'reihenfolge' => $neu['id'] . ',' . $aufn,
+    'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'weg' => 'qr']));
+$e2 = db($dir)->query('SELECT * FROM einladungen ORDER BY rowid DESC LIMIT 1')->fetch();
+$teile = json_decode((string)$e2['teile'], true);
+check(str_contains(ort($o), 'ok=eingeladen') && (int)db($dir)->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === $vorher + 1, 'eine Einladung für zwei Bögen');
+check(is_array($teile) && array_column($teile, 'bogen_id') === [(int)$neu['id'], $aufn] && $e2['titel'] === 'Raucherbogen · Aufnahmebogen', 'Reihenfolge und Titel der Teile');
+$o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'boegen' => [], 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'weg' => 'qr']));
+check(str_contains(urldecode(ort($o)), 'mindestens einen'), 'ohne Auswahl abgelehnt');
+db($dir)->exec('DELETE FROM einladungen WHERE id = ' . db($dir)->quote($e2['id']));
+check(str_contains($wahlApi(['aktion' => 'gruppe-loeschen', 'id' => $gid]), '"ok":true') && (int)db($dir)->query('SELECT COUNT(*) FROM gruppen')->fetchColumn() === 0, 'Gruppe gelöscht');
 $o = aufruf($dir, '/fragebogen/vorlagen?id=' . $neu['id'], 'vorlagen');
 check(str_contains($o, 'data-fb-symwahl') && str_contains($o, 'name="symbol" value="rauchen" checked') && str_contains($o, 'name="farbe" value="9" checked'), 'Auswahl im Editor');
 check(str_contains($o, 'id="fb-daten"') && str_contains($o, 'Rauchen Sie?') && str_contains($o, 'value="Raucherbogen"'), 'Editor');
@@ -127,7 +167,11 @@ check(count($h) === 1 && $h[0]['zahl'] === 1 && !str_contains(json_encode($h), '
 check(json_decode(explode("\n#CODE", aufruf($dir, '/fragebogen/hinweise', 'einladen'))[0], true)['hinweise'] === [], 'Hinweis nur mit „lesen“');
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ablegen', 'id' => $id, 'kontext' => 'ctx1']));
 check(str_contains(urldecode(ort($o)), 'Geburtsdatum passt nicht'), 'Ablegen gesperrt bei falschem Geburtsdatum');
-aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'freigeben', 'id' => $id]));
+$o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');
+check(str_contains($o, 'name="und" value="ablegen" hidden data-fb-frei-ablegen data-pid="p1"') && str_contains($o, 'Geprüft – freigeben und ablegen'), 'Freigeben und ablegen in einem Klick angeboten');
+// freigeben und ablegen: ohne gültigen Kontext freigegeben, aber nicht abgelegt (gleiche Prüfungen wie „In T2med ablegen“)
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'freigeben', 'id' => $id, 'und' => 'ablegen', 'kontext' => 'gibtsnicht']));
+check(str_contains(urldecode(ort($o)), 'in T2med öffnen') && (int)$pdo->query("SELECT geb_ok FROM einladungen WHERE id = " . $pdo->quote($id))->fetchColumn() === 1, 'Freigeben und ablegen: freigegeben, Ablage verlangt Kontext');
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ablegen', 'id' => $id, 'kontext' => 'gibtsnicht']));
 check(str_contains(urldecode(ort($o)), 'in T2med öffnen'), 'Ablegen nur mit T2med-Kontext');
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');
@@ -148,7 +192,7 @@ check(str_contains($o, 'value="Neden geldiniz?"') && str_contains($o, 'Weshalb k
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $aufId . '&sprache=ar', 'vorlagen'), 'dir="rtl"'), 'Arabisch von rechts');
 $vorher = (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn();
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'muster-neu']));
-check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 15 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 15, 'Muster neu hinzugefügt');
+check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 16 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 16, 'Muster neu hinzugefügt');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$aufId, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'm', 'weg' => 'qr']));
 $e2 = db($dir)->query("SELECT * FROM einladungen WHERE geschlecht = 'm'")->fetch();
 check($e2 && !in_array('schw', array_column(json_decode($e2['bogen'], true)['bausteine'], 'id'), true), 'Geschlecht beim Einladen: Frage für Frauen fehlt');

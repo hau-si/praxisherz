@@ -2,6 +2,8 @@
 """Einrichtung der Telefone (Provisionierung): liefert Snom-Telefonen ihre Einstellungsdatei.
 
 Aufruf des Telefons:  GET /<Schlüssel>/<MAC>.xml   (MAC ohne Trennzeichen, 12 Zeichen 0-9 a-f, Groß- oder Kleinschreibung)
+Firmware je Modell:   GET /<Schlüssel>/firmware/<MODELL>.bin   (Datei <Datenordner>/firmware/<MODELL>.bin, von einem Admin hochgeladen;
+                      nur mit dem gültigen Schlüssel, also nur solange die Einrichtung eingeschaltet ist)
 Die Dateien erzeugt lib/anlage.py nach <Datenordner>/prov/<Schlüssel>/<mac>.xml; hier wird nur gelesen und ausgeliefert.
 Der Platzhalter {{HOST}} in der Datei wird durch den Namen ersetzt, unter dem das Telefon diesen Dienst erreicht hat (Server der Anmeldung).
 Sicherheit: Der Port ist in der Firewall nur für die Praxisnetze freizugeben; der Schlüssel in der Adresse (32 Zeichen) ist zusätzlich nötig;
@@ -17,6 +19,7 @@ from pathlib import Path
 DATEN = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
 PORT = int(os.environ.get('KIENZLE_PROV_PORT', '8780'))
 PFAD = re.compile(r'^/([0-9a-f]{32})/([0-9a-fA-F]{12})\.xml$')
+FIRMWARE = re.compile(r'^/([0-9a-f]{32})/firmware/([A-Z][A-Z0-9]{1,9})\.bin$')
 HOST = re.compile(r'^[A-Za-z0-9.-]{1,253}$')
 FEHLER_MAX, FENSTER = 20, 60   # höchstens 20 Fehlversuche je Adresse und Minute
 fehler: dict[str, list[float]] = {}
@@ -56,11 +59,41 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != 'HEAD':
             self.wfile.write(body)
 
+    def firmware(self, ip: str, schluessel: str, modell: str) -> None:
+        """Firmware-Datei eines Modells in Stücken ausliefern (groß); nur mit dem Schlüssel der eingeschalteten Einrichtung."""
+        ordner = DATEN / 'prov' / schluessel
+        datei = DATEN / 'firmware' / f'{modell}.bin'
+        try:
+            if ordner.is_symlink() or not ordner.is_dir() or datei.is_symlink() or not datei.is_file():
+                raise OSError
+            groesse = datei.stat().st_size
+            f = datei.open('rb')
+        except OSError:
+            fehlversuch(ip)
+            log(f'{ip}: Firmware {modell} unbekannt')
+            return self.antwort(404)
+        with f:
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/octet-stream')
+            self.send_header('Content-Length', str(groesse))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            if self.command != 'HEAD':
+                while True:
+                    teil = f.read(256 * 1024)
+                    if not teil:
+                        break
+                    self.wfile.write(teil)
+        log(f'{ip}: Firmware {modell} ausgeliefert')
+
     def do_GET(self) -> None:
         ip = self.client_address[0]
         if gesperrt(ip):
             log(f'{ip}: zu viele Fehlversuche, abgewiesen')
             return self.antwort(429)
+        fw = FIRMWARE.match(self.path.split('?', 1)[0])
+        if fw:
+            return self.firmware(ip, fw.group(1), fw.group(2))
         m = PFAD.match(self.path.split('?', 1)[0])
         datei = DATEN / 'prov' / m.group(1) / f'{m.group(2).lower()}.xml' if m else None
         try:

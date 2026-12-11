@@ -12,6 +12,7 @@ namespace KienzleTelefon;
 final class Akte {
     public const SCHEMA = 'praxisherz-telefon';
     private const START_GUELTIG = 600;          // Code aus dem Aufruf: 10 Minuten
+    public const LADEN_SEKUNDEN = 25;          // so lange wartet das Einlösen auf den Patienten aus T2med
     private const SITZUNG = 3 * 3600;          // Patient aus T2med am Arbeitsplatz merken (Token gilt höchstens 4 Stunden)
 
     private static function ordner(): string {
@@ -44,9 +45,41 @@ final class Akte {
         if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
         self::aufraeumen($jetzt);
         $code = bin2hex(random_bytes(32));
-        self::dateiSchreiben(self::ordner() . '/start-' . hash('sha256', $code) . '.json', $k->verschluesseln((string)json_encode(['kontext' => $kontext, 'basis' => $url, 'token' => $token,
-            'ziel' => $ziel === 'sms' ? 'sms' : 'akte', 'bis' => $jetzt + self::START_GUELTIG]), 'akte'));
-        return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=telefon'];
+        $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
+        $start = ['kontext' => $kontext, 'basis' => $url, 'token' => $token, 'ziel' => $ziel === 'sms' ? 'sms' : 'akte', 'bis' => $jetzt + self::START_GUELTIG];
+        self::dateiSchreiben($datei, $k->verschluesseln((string)json_encode($start + ['laedt' => true]), 'akte'));
+        // Schneller Start: Antwort an den Starter sofort, den Patienten erst danach aus T2med lesen (der Browser öffnet sich parallel).
+        self::nachDerAntwort(static function () use ($t2med, $k, $datei, $start): void {
+            try {
+                $p = $t2med->patientZumKontext($start['basis'], $start['kontext'], $start['token']);
+                $neu = $start + ['patient' => $p];
+            } catch (\Throwable $e) {
+                $text = $e instanceof \RuntimeException || $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Der Patient ließ sich nicht aus T2med laden. Bitte erneut aus T2med öffnen.';
+                if (!($e instanceof \RuntimeException || $e instanceof \InvalidArgumentException)) error_log('telefon akte: ' . get_class($e));
+                $neu = $start + ['fehler' => mb_substr($text, 0, 1000)];
+            }
+            if (is_file($datei)) self::dateiSchreiben($datei, $k->verschluesseln((string)json_encode($neu), 'akte'));
+        });
+        // Direkt ins Modul (spart die Startseite der Basis); „&m=telefon“ braucht die Anmeldeseite der Basis, falls erst angemeldet werden muss.
+        return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
+    }
+
+    /** Unter PHP-FPM nach dem Senden der Antwort ausführen, sonst (Tests, Kommandozeile) sofort. */
+    private static function nachDerAntwort(\Closure $laden): void {
+        if (PHP_SAPI !== 'fpm-fcgi' || !function_exists('fastcgi_finish_request')) { $laden(); return; }
+        register_shutdown_function(static function () use ($laden): void { fastcgi_finish_request(); $laden(); });
+    }
+
+    /** Startdatei lesen; wartet (höchstens LADEN_SEKUNDEN), solange der Patient noch aus T2med geladen wird. */
+    private static function startLesen(string $datei, \KienzleModul $k): ?array {
+        $frist = microtime(true) + self::LADEN_SEKUNDEN;
+        do {
+            $roh = @file_get_contents($datei);
+            $s = is_string($roh) ? json_decode($k->entschluesseln(trim($roh), 'akte'), true) : null;
+            if (!is_array($s) || empty($s['laedt'])) return is_array($s) ? $s : null;
+            usleep(100000);
+        } while (microtime(true) < $frist);
+        return $s;
     }
 
     /** Gehört der Code zu einem Aufruf „Akteneintrag aus Telefon“ (und nicht zum Laden des Telefonverzeichnisses)? */
@@ -58,20 +91,63 @@ final class Akte {
     public static function einloesen(string $code, T2med $t2med, \KienzleModul $k, ?int $jetzt = null, ?string &$ziel = null): array {
         $jetzt ??= time();
         $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
-        $roh = preg_match('/^[0-9a-f]{64}$/D', $code) ? @file_get_contents($datei) : false;
+        $s = preg_match('/^[0-9a-f]{64}$/D', $code) ? self::startLesen($datei, $k) : null;
         @unlink($datei);
-        $s = is_string($roh) ? json_decode($k->entschluesseln(trim($roh), 'akte'), true) : null;
         if (!is_array($s) || (int)($s['bis'] ?? 0) < $jetzt) throw new \InvalidArgumentException('Der Aufruf aus T2med ist abgelaufen. Bitte in T2med erneut „Akteneintrag aus Telefon“ klicken.');
         $ziel = ($s['ziel'] ?? '') === 'sms' ? 'sms' : 'akte';
-        $p = $t2med->patientZumKontext((string)$s['basis'], (string)$s['kontext'], (string)$s['token']);
+        if (!empty($s['laedt'])) throw new \RuntimeException('T2med hat den Patienten nicht rechtzeitig geliefert (über ' . self::LADEN_SEKUNDEN . ' Sekunden). Bitte erneut aus T2med öffnen.');
+        if (is_string($s['fehler'] ?? null)) throw new \RuntimeException($s['fehler']);
+        // Ältere Startdateien (vor dem Update angelegt) haben noch keinen Patienten.
+        $p = is_array($s['patient'] ?? null) ? $s['patient'] : $t2med->patientZumKontext((string)$s['basis'], (string)$s['kontext'], (string)$s['token']);
         self::dateiSchreiben(self::benutzerDatei($k->benutzer()), $k->verschluesseln((string)json_encode(['patient' => $p, 'kontext' => $s['kontext'], 'basis' => $s['basis'],
             'token' => $s['token'], 'seit' => $jetzt, 'bis' => $jetzt + self::SITZUNG]), 'akte'));
         return $p;
     }
 
-    private static function benutzerDatei(string $login): string { return self::ordner() . '/benutzer-' . hash('sha256', 'akte:' . $login) . '.json'; }
+    /**
+     * Arbeitsplatz = dieser Browser (Cookie „tf_platz“, setzt public/index.php): Der Patient gilt nur dort, nicht an einem anderen Browser
+     * derselben Person, die dort vielleicht gerade einen anderen Patienten bearbeitet. Ohne Cookie (Kommandozeile, Tests) je Person.
+     * Einstellung (nur Admin, Wunsch des Nutzers): MERKEN = platz (Vorgabe) | benutzer (an allen Browsern derselben Person).
+     */
+    public static string $platz = '';
 
-    /** Patient aus T2med, den diese Person zuletzt aufgerufen hat (noch gültig), sonst null. */
+    public const MERKEN = ['platz' => 'je Arbeitsplatz (Browser)', 'benutzer' => 'je Benutzer (an allen Arbeitsplätzen derselben Person)'];
+
+    public static function merken(): string { return is_file(self::ordner() . '/patient-je-benutzer.an') ? 'benutzer' : 'platz'; }
+
+    public static function merkenSetzen(string $art): void {
+        if (!isset(self::MERKEN[$art])) throw new \InvalidArgumentException('Unbekannte Wahl, wo der Patient gemerkt wird.');
+        $f = self::ordner() . '/patient-je-benutzer.an';
+        if ($art === 'benutzer') { if (!is_file($f)) file_put_contents($f, '1'); } elseif (is_file($f)) unlink($f);
+    }
+
+    private static function benutzerDatei(string $login): string {
+        $schluessel = self::merken() === 'platz' && preg_match('/^[0-9a-f]{64}$/D', self::$platz) ? 'platz:' . self::$platz : 'akte:' . $login;
+        return self::ordner() . '/benutzer-' . hash('sha256', $schluessel) . '.json';
+    }
+
+    /** Patient aus einem anderen Modul dieses Tabs übernehmen (KienzleUebergabe der Basis), wie ein Aufruf „Akteneintrag aus Telefon“. */
+    public static function ausUebergabe(\KienzleModul $k, T2med $t2med, string $von, string $code, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        $d = \KienzleUebergabe::lesen($von, 'telefon', $code, $jetzt);
+        $basis = rtrim($d['basis'] !== '' && $t2med->erlaubt($d['basis']) ? $d['basis'] : $t2med->basisUrl(), '/');
+        $p = $t2med->patientZumKontext($basis, $d['kontext'], $d['token']);
+        self::dateiSchreiben(self::benutzerDatei($k->benutzer()), $k->verschluesseln((string)json_encode(['patient' => $p, 'kontext' => $d['kontext'], 'basis' => $basis,
+            'token' => $d['token'], 'seit' => $jetzt, 'bis' => min($jetzt + self::SITZUNG, $d['bis'])]), 'akte'));
+        return $p;
+    }
+
+    /** Patient dieses Arbeitsplatzes an ein anderes Modul weitergeben; nur der gerade gemerkte (gleicher Kontext). */
+    public static function uebergeben(\KienzleModul $k, string $ziel, string $kontext, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        $s = self::aktuell($k, $jetzt);
+        if ($s === null || $kontext === '' || !hash_equals((string)$s['kontext'], $kontext)) throw new \InvalidArgumentException('An diesem Arbeitsplatz ist dieser Patient aus T2med nicht mehr geöffnet.');
+        return \KienzleUebergabe::schreiben('telefon', $ziel, (string)$s['kontext'], (string)$s['token'], (int)$s['bis'], (string)($s['basis'] ?? ''), $jetzt);
+    }
+
+    /** Patient aus T2med, der an diesem Arbeitsplatz (Browser) zuletzt aufgerufen wurde (noch gültig), sonst null. */
     public static function aktuell(\KienzleModul $k, ?int $jetzt = null): ?array {
         $roh = @file_get_contents(self::benutzerDatei($k->benutzer()));
         if (!is_string($roh)) return null;
@@ -127,7 +203,7 @@ final class Akte {
      * text (Transkription: Angaben zum Anliegen, mit dem KI-Text der Aufnahmen, sonst dem Text von Whisper), erledigt (von wem, wann).
      * Leere Bausteine fehlen. Name, Geburtsdatum und Nummern stehen nie darin (die Akte gehört ja zum Patienten).
      */
-    public static function bausteine(array $v): array {
+    public static function bausteine(array $v, ?string $vorschauName = null, ?int $jetzt = null): array {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
         $zeit = '';
         try { $zeit = (new \DateTimeImmutable((string)($v['zeit'] ?? '')))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i'); } catch (\Exception) {}
@@ -154,6 +230,10 @@ final class Akte {
         if (is_array($e)) {
             $wann = (new \DateTimeImmutable('@' . (int)($e['zeit'] ?? 0)))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i');
             $out['erledigt'] = 'Erledigt von ' . (string)($e['name'] ?? '') . ', ' . $wann;
+        } elseif ($vorschauName !== null && trim($vorschauName) !== '') {
+            // noch offen: Vorschau für „In die Akte schreiben und erledigt“ (ein Klick statt erst „Erledigt“, dann schreiben)
+            $wann = (new \DateTimeImmutable('@' . ($jetzt ?? time())))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i');
+            $out['erledigt'] = 'Erledigt von ' . trim($vorschauName) . ', ' . $wann;
         }
         return array_map(fn($x) => mb_substr((string)$x, 0, 1500), $out);
     }
@@ -173,6 +253,50 @@ final class Akte {
         if ($w('fachrichtung') !== '') $teile[] = 'Überweisung zu: ' . $w('fachrichtung');
         foreach (['grund' => 'Grund', 'anliegen' => 'Anliegen', 'abgabe' => 'Abgabe'] as $f => $l) if ($w($f) !== '') $teile[] = $l . ': ' . preg_replace('/\s*\n\s*/', ' ', $w($f));
         return $teile;
+    }
+
+    /**
+     * Akteneintrag ohne Aufruf aus der Akte (Wunsch des Nutzers 11.12.2026; Einstellung, nur Admin, Vorgabe aus, nur nach Freigabe durch T2med):
+     * Marke im Datenordner. Gilt nur, wenn die Basis die Anmeldung ohne Aufruf aus der Akte eingerichtet hat (KienzleModul::t2medZugang).
+     */
+    public static function ohneAkteAn(): bool { return is_file(self::ordner() . '/ohne-akte.an'); }
+
+    public static function ohneAkteSetzen(bool $an): void {
+        $f = self::ordner() . '/ohne-akte.an';
+        if ($an) { if (!is_file($f)) file_put_contents($f, '1'); } elseif (is_file($f)) unlink($f);
+    }
+
+    /**
+     * Patient für den Eintrag ohne Aufruf aus der Akte: genau ein sicherer Treffer im Telefonbuch (zwei Merkmale), der zugleich nach
+     * Name und Geburtsdatum zum Anliegen passt (passt()) und Patientennummer und Geburtsdatum hat; sonst null. Nie aus Angaben des Browsers.
+     * @param list<array> $treffer Verzeichnis::passende(…) zu diesem Anliegen
+     */
+    public static function ohneAkteTreffer(array $v, array $treffer): ?array {
+        $sicher = array_values(array_filter($treffer, fn($p) => !empty($p['sicher'])));
+        if (count($sicher) !== 1 || ($treffer[0] ?? null) !== $sicher[0]) return null;
+        $p = $sicher[0];
+        if (!preg_match('/^0*[1-9][0-9]{0,11}$/D', trim((string)($p['nummer'] ?? ''))) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($p['geburt'] ?? ''))) return null;
+        if (Verzeichnis::datum(is_scalar($v['daten']['geburtsdatum'] ?? null) ? (string)$v['daten']['geburtsdatum'] : '') === '' && !isset($p['gruende']['nummer'])) return null;
+        return self::passt($v, $p) ? $p : null;
+    }
+
+    /**
+     * Eintrag ohne Aufruf aus der Akte: Patient aus dem Telefonbuch (ohneAkteTreffer, auf dem Server neu ermittelt), Kontext über die Anmeldung
+     * der Basis (KienzleFhir::kontextOhneAkte: Suche nach Name und Geburtsdatum, nur genau ein Treffer mit derselben Patientennummer).
+     */
+    public static function schreibenOhneAkte(\KienzleModul $k, T2med $t2med, string $id, array $v, array $treffer, string $nummer, string $text, string $kuerzel, ?int $jetzt = null): void {
+        $jetzt ??= time();
+        if (!self::ohneAkteAn()) throw new \InvalidArgumentException('Einträge ohne Aufruf aus der Akte sind ausgeschaltet (Telefon → Einstellungen → Antworttexte).');
+        $p = self::ohneAkteTreffer($v, $treffer);
+        if ($p === null || ltrim(trim((string)$p['nummer']), '0') !== ltrim(trim($nummer), '0'))
+            throw new \InvalidArgumentException('Der Patient ist im Telefonbuch nicht eindeutig. Bitte die Akte in T2med öffnen und „Akteneintrag aus Telefon“ klicken.');
+        $zugang = method_exists($k, 't2medZugang') ? $k->t2medZugang(60) : null;
+        if (!is_array($zugang)) throw new \RuntimeException('Die Anmeldung ohne Aufruf aus der Akte ist nicht eingerichtet (Einrichtung → T2med).');
+        $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
+        if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Der Akteneintrag fehlt oder ist länger als 2000 Zeichen.');
+        $r = $t2med->kontextOhneAkte($zugang, ['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt'], 'nummer' => (string)$p['nummer']]);
+        $t2med->eintragSchreiben($t2med->basisUrl(), (string)$r['kontext'], (string)$zugang['token'], $kuerzel, $text, $jetzt);
+        Vorgaenge::akteVermerken($k, $id, $jetzt);
     }
 
     /** Eintrag schreiben (nur bei passendem Patienten) und am Anliegen festhalten. */

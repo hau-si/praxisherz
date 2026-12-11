@@ -224,7 +224,8 @@ final class Web {
 
     private function route(Request $r): Response {
         if ($r->path === '/_health') return $this->health();
-        if (!$this->config->ownHost($r->header('host'))) throw new Problem('Unbekannter Servername.', 421);
+        // Am Zertifikats-Port der Agents (nginx setzt dort immer KIENZLE_AGENT_ZERT) schickt der Agent „name:8444“.
+        if (!$this->config->ownHost($r->header('host'), $r->agentZert !== null ? self::AGENT_PORT : 443)) throw new Problem('Unbekannter Servername.', 421);
         if ($r->path === '/_starter-pruefen') return $this->starterPruefen($r);
         if (str_starts_with($r->path, '/agent/')) return $this->agentApi($r);
         if (preg_match('#^/_auth/([a-z][a-z0-9-]{1,28})$#D', $r->path, $m)) return $this->forward($r, $m[1]);
@@ -2761,10 +2762,25 @@ final class Web {
         foreach ($o['catalog'] as $id => $p) {
             $ports .= V::checkbox('modules[]', $id, $p['module'] . ': ' . $p['name'] . ' (' . $p['proto'] . ' ' . $p['ports'] . ($p['scope'] === 'any' ? ', von überall' : '') . ')', in_array($id, $c['modules'], true));
         }
+        // Feste Ports der Basis einzeln zeigen, mit Zustand aus den geladenen Regeln (status.json des root-Dienstes).
+        $geladen = array_map('intval', (array)($st['ports'] ?? []));
+        $fest = '';
+        $fehlt = [];
+        foreach (self::FESTE_PORTS as $port => $text) {
+            $marke = '';
+            if ($st['state'] === 'active') {
+                $offen = in_array($port, $geladen, true);
+                if (!$offen) $fehlt[] = $port;
+                $marke = ' <span class="tag ' . ($offen ? 'ok">offen' : 'err">fehlt in den geladenen Regeln') . '</span>';
+            }
+            $fest .= '<li data-fw-port="' . $port . '"><strong>tcp ' . $port . '</strong> – ' . V::h($text) . $marke . '</li>';
+        }
+        $fest = '<ul class="fw-fest">' . $fest . '</ul>';
         $body .= '<form method="post" action="/verwaltung/firewall" class="box wide">' . $csrf
             . '<h2>Freigegebene Netze</h2><p>Nur aus diesen Netzen ist Praxisherz erreichbar. Dieses Gerät: <code>' . V::h($o['client']['ip']) . '</code></p>' . $netBoxes
             . V::input('extra', 'Weitere Netze (z. B. VPN), mit Komma getrennt', 'text', (string)($input['extra'] ?? ''), 'placeholder="10.8.0.0/24"')
-            . '<h2>Dienste der Basis</h2><p>HTTPS (443) ist immer aus den freigegebenen Netzen offen, ebenso Port 80: Er leitet nur auf die sichere Adresse weiter.</p>'
+            . '<h2>Dienste der Basis</h2><p>Diese Ports sind immer aus den freigegebenen Netzen offen:</p>' . $fest
+            . ($fehlt ? '<p class="error">Port ' . implode(', ', $fehlt) . ' ist in den geladenen Regeln noch nicht offen. Bitte unten „Firewall laden“ und bestätigen.</p>' : '')
             . V::checkbox('ssh', '1', 'SSH (Fernwartung)', (bool)$c['ssh']) . V::checkbox('ipp', '1', 'Drucken über IPP (631)', (bool)$c['ipp'])
             . V::checkbox('samba', '1', 'Drucken über Windows-Freigabe (Samba, 445)', (bool)$c['samba'])
             . ($ports !== '' ? '<h2>Ports der Module</h2><p>Module melden ihre Ports an; sie sind zu, bis sie hier freigeschaltet werden.</p>' . $ports : '')
@@ -3339,7 +3355,7 @@ final class Web {
             . ($pending ? '<p class="error">Anmeldung läuft: bitte Schritt 2 unten ausführen.</p>' : '')
             . '<p class="muted">Überträgt die Öffnungszeiten und die Schließ- und Sondertage aus <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a> in den Google-Eintrag der Praxis '
             . '(Google Suche und Maps), automatisch nach jeder Änderung. Vertretungen kennt Google nicht; sie stehen weiter auf der Homepage und in der Telefonansage. '
-            . 'Mitteilungen aus dem Modul Homepage kann es zusätzlich als Beiträge zeigen (Homepage → Einrichtung → Google-Beiträge).</p>';
+            . 'Mitteilungen aus dem Modul Homepage kann es zusätzlich als Beiträge zeigen (Homepage → Einstellungen → Google-Beiträge).</p>';
         if ($g && $ort !== '') {
             $o .= '<div class="status-ok">Verbunden mit: ' . V::h((string)$g['titel']) . '</div>'
                 . ($letzte ? '<p class="' . ($letzte['ok'] ? 'muted' : 'error') . '">Zuletzt ' . V::h(V::date((int)$letzte['zeit'])) . ': ' . V::h((string)$letzte['meldung']) . '</p>' : '<p class="muted">Noch nicht übertragen.</p>');
@@ -3721,6 +3737,9 @@ final class Web {
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */
     /** Zertifikats-Port der Agents (gleich AGENT_PORT in core/lib/kienzle/nginx.py und AgentPort im Agent). */
     public const AGENT_PORT = 8444;
+    /** Ports der Basis, die die Firewall immer für die freigegebenen Netze öffnet (gleich firewall.py: UMLEITUNG_PORT, WEB_PORT, AGENT_PORT). */
+    private const FESTE_PORTS = [443 => 'HTTPS (Praxisherz im Browser)', 80 => 'leitet nur auf die sichere Adresse weiter',
+        self::AGENT_PORT => 'Praxisherz-Agent an den Arbeitsplätzen (Anmeldung mit eigenem Zertifikat)'];
 
     private function agentApi(Request $r): Response {
         $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
@@ -3802,7 +3821,9 @@ final class Web {
             return Response::json(['ok' => true]);
         }
         if ($r->method === 'GET' && preg_match('#^/agent/programm/(praxisherz-starter-[a-z0-9-]+(?:\.exe)?)$#D', $r->path, $m) && isset($this->agentProgramme()[$m[1]])) {
-            return new Response(200, (string)file_get_contents($this->clientDist() . '/' . $m[1]), [['Content-Type', 'application/octet-stream'], ['Cache-Control', 'no-store']]);
+            // X-Praxisherz-Groesse: für die Prozentanzeige des Agents (nginx schickt gepackt, ohne Content-Length der Datei).
+            $daten = (string)file_get_contents($this->clientDist() . '/' . $m[1]);
+            return new Response(200, $daten, [['Content-Type', 'application/octet-stream'], ['Cache-Control', 'no-store'], ['X-Praxisherz-Groesse', (string)strlen($daten)]]);
         }
         return Response::json(['error' => 'Unbekannt.'], 404);
     }
@@ -4024,7 +4045,7 @@ final class Web {
                 $found .= '<tr><td>' . V::h($f['name']) . '</td><td>' . V::h($f['connection']) . '</td><td><form method="post" action="/verwaltung/drucker" class="inline">'
                     . $this->hidden('anlegen', ['adresse' => $f['uri']]) . '<select name="art">'
                     . implode('', array_map(fn($k, $l) => '<option value="' . V::h($k) . '"' . ($f['kind'] === $k ? ' selected' : '') . '>' . V::h($l) . '</option>', array_keys(Printers::KINDS), Printers::KINDS))
-                    . '</select> ' . V::input('name', 'Name', 'text', '', 'maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"') . '<button' . $dis . '>Übernehmen</button></form></td></tr>';
+                    . '</select> ' . V::input('name', 'Name', 'text', '', 'maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"') . '<button' . $dis . '>Anlegen</button></form></td></tr>';
             }
             $body .= '<details class="fold" id="suchen"' . ($found !== '' ? ' open' : '') . '><summary><h2>Drucker suchen</h2></summary>'
                 . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('suchen') . '<button' . $dis . '>Netzwerk und USB durchsuchen</button></form>'
@@ -4239,7 +4260,8 @@ final class Web {
         foreach ($modules as $m) {
             $need = array_filter($m['items'], fn($i) => Overview::needed($i));
             $err = array_filter($need, fn($i) => $i['state'] === 'error');
-            $url = $this->modules->settingsUrl($m['id']);
+            // Ohne eigene Einstellungsseite (z. B. Homepage, QM, Aufgaben) führt die Karte zur Startseite des Moduls – nie eine tote Karte.
+            $url = $this->modules->settingsUrl($m['id']) ?? (($p = $this->modules->webPath($m['id'])) !== null ? $p . '/' : null);
             $tag = $m['fehler'] !== '' ? '<span class="tag warn">nicht lesbar</span>' : ($need ? '<span class="tag warn">' . count($need) . ' offen' . ($err ? ', davon ' . count($err) . ' mit Fehler' : '') . '</span>' : '<span class="tag">fertig</span>');
             $inner = '<h2>' . V::h($m['name']) . ' ' . $tag . '</h2><p class="muted">' . ($m['fehler'] !== '' ? 'Überblick nicht lesbar: ' . V::h($m['fehler']) . '. ' : '')
                 . ($need ? 'Die Einrichtung geschieht in den Einstellungen des Moduls: ' . V::h(implode(', ', array_map(fn($i) => $i['title'], array_slice(array_values($need), 0, 3)))) . (count($need) > 3 ? ' …' : '') . '.' : 'Alle nötigen Schritte sind erledigt.')
@@ -4591,7 +4613,8 @@ final class Web {
 
     /** Nur eigene, einfache Pfade als Weiterleitungsziel (keine fremden Adressen, kein „//“). */
     private function next(string $target): string {
-        return preg_match('#^/(?!/)[A-Za-z0-9/_.-]{0,200}$#D', $target) && !str_contains($target, '..') && !str_starts_with($target, '/_') ? $target : '/';
+        // Pfad im eigenen Server, auf Wunsch mit einfacher Abfrage (?bereich=…&id=…), damit man nach der Anmeldung wieder genau dort steht.
+        return preg_match('#^/(?!/)[A-Za-z0-9/_.-]{0,200}(\?[A-Za-z0-9_.=&%+-]{0,300})?$#D', $target) && !str_contains($target, '..') && !str_starts_with($target, '/_') ? $target : '/';
     }
 
     /** Ziel nach der Code-Eingabe bzw. OTP-Einrichtung (beim Passwortschritt gemerkt). */

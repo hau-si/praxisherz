@@ -50,7 +50,7 @@ class Fehler(Exception):
 def holen(url: str, grenze: int = MAX_ARCHIV) -> bytes:
     if not url.startswith('https://') and not os.environ.get('KIENZLE_TEST_HTTP'):
         raise Fehler('Nur https-Adressen erlaubt.')
-    req = urllib.request.Request(url, headers={'User-Agent': 'kienzle-iso', 'Accept': 'application/vnd.github+json'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'praxisherz-iso', 'Accept': 'application/vnd.github+json'})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             daten = r.read(grenze + 1)

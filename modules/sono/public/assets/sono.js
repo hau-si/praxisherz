@@ -19,17 +19,50 @@
   }
 
   // ---- Start aus T2med ----------------------------------------------------------------------------------------------------
+  // Patient dieses Tabs aus einem anderen Modul (core.js), z. B. Kasse aus T2med: einmal je Patient übernehmen und zur Untersuchung.
+  var PH = window.Praxisherz && window.Praxisherz.patient, SO_PH = 'so-ph';
+  function uebernehmen() {
+    if (!PH) return;
+    var schon = ''; try { schon = sessionStorage.getItem(SO_PH) || ''; } catch (e) { /* ohne sessionStorage */ }
+    PH.holen('sono', schon).then(function (h) {
+      if (!h) return;
+      if (h.fehler) { melden(h.fehler, false, document.querySelector('.seitenkopf')); return; }
+      try { sessionStorage.setItem(SO_PH, h.id); } catch (e) { /* ohne sessionStorage */ }
+      melden('Patient ' + (h.name || '') + ' wird übernommen …', true, document.querySelector('.seitenkopf'));
+      var daten = new URLSearchParams();
+      daten.set('kienzle-csrf', csrf);
+      daten.set('code', h.code);
+      daten.set('von', h.von);
+      fetch(basis + '/uebergabe-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.ziel) { location.replace(j.ziel); return; }
+          melden(j.error || 'Der Patient ließ sich nicht übernehmen.', false, document.querySelector('.seitenkopf'));
+        })
+        .catch(function () { /* Netz */ });
+    });
+  }
   (function () {
-    var m = (location.hash || '').match(/launch=([0-9a-f]{64})/);
-    if (!m) return;
+    // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
+    var m = (function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
+    if (!m) { uebernehmen(); return; }
     history.replaceState(null, '', location.pathname + location.search);
+    // Der Server lädt den Patienten gerade noch aus T2med (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
+    melden('Patient wird aus T2med geladen …', true, document.querySelector('.seitenkopf'));
     var daten = new URLSearchParams();
     daten.set('kienzle-csrf', csrf);
     daten.set('code', m[1]);
     fetch(basis + '/start-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        if (j.ziel) { location.replace(j.ziel); return; }
+        if (j.ziel) {
+          // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Fragebogen übernehmen ihn beim Öffnen).
+          if (PH && j.patient && j.patient.kontext) {
+            try { sessionStorage.setItem(SO_PH, PH.merken({ modul: 'sono', pfad: basis, ref: j.patient.kontext, csrf: csrf, name: j.patient.name, geburtsdatum: j.patient.geburtsdatum, nummer: j.patient.nummer })); } catch (e) { /* ohne sessionStorage */ }
+          }
+          location.replace(j.ziel);
+          return;
+        }
         melden(j.error || 'Der Start aus T2med ist abgelaufen. Bitte erneut aus T2med öffnen.', false, document.querySelector('.seitenkopf'));
       })
       .catch(function () { melden('Der Start aus T2med hat nicht geklappt. Bitte erneut versuchen.', false, document.querySelector('.seitenkopf')); });
@@ -259,16 +292,16 @@
   }
 
   // ---- Warten auf Bilder: Seite neu laden, sobald welche da sind (ohne die Sitzung zu verlängern) ----------------------------------------------------------------------------------------------------
+  // Gefragt wird nur nach der Zahl der Bilder (bilder-zahl); die Seite kennt die Zahl, mit der sie gebaut wurde (data-so-zahl).
   var raster = document.getElementById('so-bilder-a');
-  if (raster && !document.getElementById('so-fertig')) {
+  if (raster && raster.getAttribute('data-so-quelle') && !document.getElementById('so-fertig')) {
     setInterval(function () {
       if (document.hidden || offen || laeuft || (dialog && dialog.open)) return;
-      fetch(location.href, {credentials: 'same-origin', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
-        var neu = (t.match(/class="so-bild/g) || []).length;
-        var alt = document.querySelectorAll('.so-bild').length;
-        var tippt = document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);
-        if (t && neu !== alt && !offen && !tippt) location.reload();
-      }).catch(function () {});
+      fetch(raster.getAttribute('data-so-quelle'), {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1', Accept: 'application/json'}})
+        .then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          var tippt = document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);
+          if (d && typeof d.zahl === 'number' && d.zahl !== Number(raster.getAttribute('data-so-zahl')) && !offen && !tippt) location.reload();
+        }).catch(function () {});
     }, 8000);
   }
 
@@ -383,16 +416,43 @@
       });
     });
   })();
+  // ---- Patientenwahl der Basis ohne Aufruf aus T2med (Telefonbuch oder von Hand, gleich in allen Modulen) -------------------------
+  // Startseite: die Wahl führt zu „Neue Untersuchung“. Dort füllt der Patient Name (Nachname, Vorname), Geburtsdatum und Patientennummer;
+  // die Felder von Hand treten dann zurück und kommen mit „Patient entfernen“ wieder.
+  (function () {
+    var ziel = document.getElementById('so-phwahl');
+    if (!ziel || !window.Praxisherz || !window.Praxisherz.patientWahl) return;
+    var formular = ziel.getAttribute('data-formular') === '1', form = document.querySelector('#so-neu form');
+    var feld = function (n) { return form ? form.querySelector('[name="' + n + '"]') : null; };
+    var zeigen = function (an) {
+      document.querySelectorAll('[data-so-handtext], [data-so-handfelder]').forEach(function (e) { e.hidden = !an; });
+      var name = feld('name'); if (name) name.required = an;
+    };
+    window.Praxisherz.patientWahl(ziel, {
+      modul: 'sono', csrf: csrf, ablage: ziel.getAttribute('data-ablage') || '',
+      waehlen: function (p, beimLaden) {
+        if (!formular) { if (!beimLaden) location.href = ziel.getAttribute('data-neu') || (basis + '/?neu=1'); return; }
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
+        if (feld('name')) feld('name').value = p.nachname + (p.vorname ? ', ' + p.vorname : '');
+        if (feld('geburtsdatum')) feld('geburtsdatum').value = m ? m[3] + '.' + m[2] + '.' + m[1] : '';
+        if (feld('nummer')) feld('nummer').value = p.nummer || '';
+        zeigen(false);
+      },
+      entfernen: function () { ['name', 'geburtsdatum', 'nummer'].forEach(function (n) { if (feld(n)) feld(n).value = ''; }); zeigen(true); }
+    });
+  })();
   // ---- Bilder aus dem Netzwerkordner: warten, bis die Basis sie geholt hat, dann neu laden -----------------------------------
   (function () {
     var zeile = document.querySelector('[data-so-holen]');
     if (!zeile) return;
     var id = zeile.getAttribute('data-so-holen'), runden = 0;
     var fragen = function () {
-      fetch(basis + '/holen-stand?id=' + encodeURIComponent(id), {credentials: 'same-origin', headers: {'X-Praxisherz-Hintergrund': '1'}})
-        .then(function (r) { return r.json(); })
+      // Im Hintergrund-Tab nicht fragen, sondern später wieder vorbeischauen.
+      if (document.hidden) { setTimeout(fragen, 3000); return; }
+      senden(basis + '/holen-stand?id=' + encodeURIComponent(id), null, {'X-Praxisherz-Hintergrund': '1'})
         .then(function (d) {
-          if (d && d.fehler) { zeile.removeAttribute('aria-busy'); zeile.textContent = 'Die Bilder konnten nicht geholt werden: ' + d.fehler; return; }
+          var fehler = d && (d.fehler || d.error);
+          if (fehler) { zeile.removeAttribute('aria-busy'); zeile.textContent = 'Die Bilder konnten nicht geholt werden: ' + fehler; return; }
           if (d && d.offen === 0) { location.reload(); return; }
           if (++runden < 240) setTimeout(fragen, 3000);
         })

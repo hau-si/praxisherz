@@ -1,6 +1,6 @@
 # Release-Notizen Personal (Modul `personal`)
 
-## 0.1.0-beta.35
+## 0.1.0-beta.39
 
 Wünsche des Nutzers vom 11.12.2026 nach der Frage, ob die Zeiterfassung den gesetzlichen Vorgaben genügt. Keine Entwürfe gezeigt. **Nicht rechtlich geprüft,
 nicht auf der VM**; nur mit Tests und in der Vorschau (Chromium, auch 390 px).
@@ -35,7 +35,27 @@ nicht auf der VM**; nur mit Tests und in der Vorschau (Chromium, auch 390 px).
   vor der Frist samt Pausen, Protokoll, Anträgen und Abschlüssen (`Abschluss::aufraeumen`).
 - Behoben: Gleichzeitiges Stempeln konnte einen Serverfehler geben (Schreibsperre zuerst); das Löschen einer Akte ließ das Änderungsprotokoll der Zeiten stehen;
   CSV-Zellen, die mit Tabulator oder Wagenrücklauf beginnen, werden wie Formeln entschärft.
-- Test `tests/abschluss.php`.
+- Test `tests/abschluss.php`. Vor dem Zusammenführen mit dem Stand von `beta` (beta.38) vollständig getestet, danach nur die Tests des Moduls und der Basis-PHP erneut.
+
+## 0.1.0-beta.38
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 0.1.0-beta.37
+
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Hinweis „Dienste zum Tausch angeboten“ mit Stufe `warn` (vorher ungültig: ohne Farbe, nicht gezählt).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.36
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** „Letzte Woche entfernen“ (Musterwochen im Dienstplan) mit Löschrückfrage. Das Stempel-Terminal fragt weiter bewusst ohne Hintergrund-Kennung (hält seine Sitzung wach).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.35
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Knopf „Meine Zeit“ mit Haus-Symbol; höchstens fünf Knöpfe: Wer das Recht „Team“ hat, findet das
+  Stempel-Terminal unter Einstellungen → Zeiterfassung (Konten nur mit Terminal-Recht sehen den Knopf weiter). Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
 
 ## 0.1.0-beta.34
 

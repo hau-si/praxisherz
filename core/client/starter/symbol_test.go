@@ -74,7 +74,11 @@ func TestAndererAgentLebt(t *testing.T) {
 		t.Fatal("altes Lebenszeichen = hängt")
 	}
 	schreib(Status{Zeit: jetzt.Unix() - 30, WirdAktualisiert: true})
+	if !AndererAgentLebt(ordner, jetzt) {
+		t.Fatal("lädt gerade (frisches Lebenszeichen während der Aktualisierung)")
+	}
+	schreib(Status{Zeit: jetzt.Unix() - 600, WirdAktualisiert: true})
 	if AndererAgentLebt(ordner, jetzt) {
-		t.Fatal("während der Aktualisierung zählt es nicht")
+		t.Fatal("hängt in der Aktualisierung")
 	}
 }

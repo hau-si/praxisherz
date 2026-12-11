@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -70,6 +71,40 @@ class Anrufername(unittest.TestCase):
         r = subprocess.run([sys.executable, '-B', str(LIB / 'anrufername.agi'), str(self.t / 'fehlt')],
                            input='agi_callerid: 01701234567\n\n', capture_output=True, text=True, timeout=10)
         self.assertEqual((r.returncode, r.stdout), (0, ''), 'ohne Verzeichnis nichts tun')
+
+
+class Warteschlange(unittest.TestCase):
+    """Abmeldung von der Warteschlange merken und nach Neustart oder Wechsel der Rufgruppe wieder setzen."""
+
+    def test_merken_und_wieder_abmelden(self):
+        ab = set()
+        def ev(art, nr, pausiert, grund=''):
+            return {'event': art, 'queue': 'praxis', 'interface': f'PJSIP/{nr}', 'stateinterface': f'PJSIP/{nr}', 'paused': pausiert, 'pausedreason': grund}
+        self.assertEqual(ereignisse.schlange(ev('QueueMemberPause', '201', '1', 'Praxisherz'), ab), (True, ''))
+        self.assertEqual(ab, {'201'})
+        self.assertEqual(ereignisse.schlange(ev('QueueMemberPause', '201', '1', 'Praxisherz'), ab), (False, ''), 'zweite Warteschlange: schon gemerkt')
+        # Wechsel der Rufgruppe (ohne Grund), neu in der Warteschlange, Stand nach einem Neustart: wieder abmelden
+        self.assertEqual(ereignisse.schlange(ev('QueueMemberPause', '201', '0'), ab), (False, '201'))
+        self.assertEqual(ereignisse.schlange(ev('QueueMemberAdded', '201', '0'), ab), (False, '201'))
+        self.assertEqual(ereignisse.schlange(ev('QueueMember', '201', '0'), ab), (False, '201'))
+        self.assertEqual(ereignisse.schlange(ev('QueueMember', '201', '1'), ab), (False, ''))
+        self.assertEqual(ereignisse.schlange(ev('QueueMember', '202', '0'), ab), (False, ''), 'andere Telefone bleiben angemeldet')
+        # fremde Pause merkt nichts; Anmelden durch die Person nimmt die Merkung zurück
+        self.assertEqual(ereignisse.schlange(ev('QueueMemberPause', '202', '1'), ab), (False, ''))
+        self.assertEqual(ereignisse.schlange(ev('QueueMemberPause', '201', '0', 'Praxisherz'), ab), (True, ''))
+        self.assertEqual(ab, set())
+        self.assertEqual(ereignisse.schlange({'event': 'QueueMemberPause', 'interface': 'Local/x@y', 'paused': '1', 'pausedreason': 'Praxisherz'}, ab), (False, ''))
+        self.assertEqual(ereignisse.WS_GRUND, 'Praxisherz')
+
+    def test_datei(self):
+        t = Path(tempfile.mkdtemp())
+        with mock.patch.object(ereignisse, 'DATA', t):
+            self.assertEqual(ereignisse.ab_lesen(), set())
+            ereignisse.ab_schreiben({'203', '201'})
+            self.assertEqual((t / 'warteschlange-ab.json').read_text(), '["201", "203"]\n')
+            self.assertEqual(ereignisse.ab_lesen(), {'201', '203'})
+            (t / 'warteschlange-ab.json').write_text('["201", "x;y", 5]')
+            self.assertEqual(ereignisse.ab_lesen(), {'201'})
 
 
 class Statistik(unittest.TestCase):

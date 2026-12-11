@@ -4,7 +4,7 @@
 - Das Webinterface legt nur eine kleine Anfragedatei ab. Dieser Dienst prüft sie streng und erzeugt die Regeln aus
   festen Vorlagen, nie aus Text der Anfrage. Ports der Module stehen nicht in der Anfrage, sondern werden aus dem
   root-eigenen Modulverzeichnis (modules.json) nachgeschlagen; die Anfrage nennt nur, welche freigeschaltet sind.
-- Eigene nftables-Tabelle „inet kienzle“; andere Regeln des Servers bleiben unberührt.
+- Eigene nftables-Tabelle „inet praxisherz“ (bis Basis 0.22.0-beta.247 „inet kienzle“, wird beim Laden entfernt); andere Regeln des Servers bleiben unberührt.
 - Schutz vor Aussperren: Ohne Bestätigung binnen WAIT Sekunden werden die vorherigen Regeln wiederhergestellt.
 - Vorgabe ist „alles zu“ (policy drop); wahlweise werden nur die verwalteten Ports gesperrt (Beta-Verhalten).
 """
@@ -28,7 +28,8 @@ STATE = E('KIENZLE_FW_STATE', '/var/lib/kienzle/firewall')
 RULES = E('KIENZLE_FW_RULES', '/etc/kienzle/firewall.nft')
 MODULES = E('KIENZLE_FW_MODULES', '/var/lib/kienzle/core/modules.json')
 WAIT = int(E('KIENZLE_FW_WAIT', '120'))
-TABLE = 'kienzle'
+TABLE = 'praxisherz'
+ALT_TABLE = 'kienzle'   # früherer Name der Tabelle; jedes Laden entfernt sie
 WEB_PORT = 443
 UMLEITUNG_PORT = 80   # nginx leitet dort nur auf https weiter (Basis 0.22.0-beta.77); offen für dieselben Netze wie 443
 AGENT_PORT = 8444     # Agents mit eigenem Zertifikat (nginx.AGENT_PORT, Basis 0.22.0-beta.232); offen für dieselben Netze wie 443
@@ -180,7 +181,7 @@ def build_rules(nets, ssh=None, ipp=False, samba=False, strict=True, modules=(),
     v6 = [n for n in nets if ':' in n]
     sets = port_sets(ssh, ipp, samba, list(modules), list(custom))
     fmt = ', '.join
-    lines = [f'table inet {TABLE}', f'delete table inet {TABLE}', f'table inet {TABLE} {{', '  chain input {',
+    lines = [f'table inet {ALT_TABLE}', f'delete table inet {ALT_TABLE}', f'table inet {TABLE}', f'delete table inet {TABLE}', f'table inet {TABLE} {{', '  chain input {',
              f'    type filter hook input priority -10; policy {"drop" if strict else "accept"};',
              '    iifname "lo" accept', '    ct state established,related accept', '    ct state invalid drop',
              '    meta l4proto { icmp, ipv6-icmp } accept']
@@ -210,8 +211,12 @@ def nft(*args, stdin=None):
 
 
 def current_table():
-    r = nft('list', 'table', 'inet', TABLE)
-    return r.stdout if r.returncode == 0 else None
+    """Geladene Tabelle (auch unter dem früheren Namen, damit „nicht bestätigt“ die alte Firewall zurückbringt)."""
+    for name in (TABLE, ALT_TABLE):
+        r = nft('list', 'table', 'inet', name)
+        if r.returncode == 0:
+            return r.stdout
+    return None
 
 
 def restore(previous):
@@ -263,6 +268,7 @@ def handle() -> None:
             raise Rejected('Anfrage ungültig.')
         if request['action'] == 'disable':
             nft('delete', 'table', 'inet', TABLE)
+            nft('delete', 'table', 'inet', ALT_TABLE)
             _unlink(RULES)
             status('off', 'Firewall ausgeschaltet.')
             return
@@ -309,8 +315,53 @@ def handle() -> None:
     status('reverted', 'Nicht bestätigt: Die vorherige Firewall-Einstellung wurde wiederhergestellt.')
 
 
+def nachziehen(laden: bool = True) -> str:
+    """Bestätigte Regeln an neue feste Ports der Basis anpassen (z. B. 8444 für den Agent seit Basis 0.22.0-beta.232).
+
+    Die gespeicherten Regeln werden sonst nur beim Laden über das Webinterface neu erzeugt; nach einem Update fehlten so neue
+    Ports der Basis. Grundlage ist allein die Zusammenfassung der letzten bestätigten Wahl (status.json, von diesem Dienst
+    geschrieben): gleiche Netze, gleiche Art, gleiche Module und eigene Ports – es kommen nur die festen Ports der Basis dazu.
+    Liefert 'gleich', 'angepasst', 'aus' (keine bestätigte Firewall) oder 'fehler'.
+    """
+    try:
+        with open(os.path.join(STATE, 'status.json'), encoding='utf-8') as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        return 'aus'
+    if not isinstance(s, dict) or s.get('state') != 'active' or not os.path.isfile(RULES) or os.path.islink(RULES):
+        return 'aus'
+    try:
+        catalog = module_ports()
+        nets = clean_networks(s.get('networks'))
+        ssh = ssh_ports() if s.get('ssh') is True else None
+        ipp, samba, strict = s.get('ipp') is True, s.get('samba') is True, s.get('strict') is not False
+        gewaehlt = s.get('modules') if isinstance(s.get('modules'), list) else []
+        chosen = clean_modules([m for m in gewaehlt if m in catalog], catalog)   # entfernte Module fallen weg
+        custom = clean_custom(s.get('custom') if isinstance(s.get('custom'), list) else [])
+        rules = build_rules(nets, ssh, ipp, samba, strict, [catalog[c] for c in chosen], custom)
+        with open(RULES, encoding='utf-8') as f:
+            if f.read() == rules:
+                return 'gleich'
+    except (Rejected, ValueError, OSError, KeyError, TypeError):
+        return 'fehler'
+    if nft('-c', '-f', '-', stdin=rules).returncode != 0:
+        return 'fehler'
+    tmp = RULES + '.neu'
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as f:
+        f.write(rules)
+    os.replace(tmp, RULES)
+    if laden and nft('-f', RULES).returncode != 0:
+        return 'fehler'
+    ports = sorted({UMLEITUNG_PORT, WEB_PORT, AGENT_PORT, *(ssh or []), *([IPP_PORT] if ipp else []), *([SAMBA_PORT] if samba else [])})
+    status('active', 'Firewall aktiv und bestätigt. Neue Ports der Basis wurden nach dem Update ergänzt.', networks=nets, ssh=ssh is not None,
+           ipp=ipp, samba=samba, strict=strict, modules=chosen, custom=custom, ports=ports)
+    return 'angepasst'
+
+
 def boot() -> int:
-    """Beim Start: bestätigte Regeln laden."""
+    """Beim Start: bestätigte Regeln (an neue Ports der Basis angepasst) laden."""
+    nachziehen(laden=False)
     if os.path.isfile(RULES) and not os.path.islink(RULES):
         r = nft('-f', RULES)
         if r.returncode != 0:

@@ -206,6 +206,8 @@ function test_befehl_ohne_shell(): void {
 function test_konfiguration(): void {
     $c = Config::fromArray(['hostnames' => ['kienzle.example.org', '192.0.2.5', '2001:db8::5']]);
     foreach (['kienzle.example.org', 'KIENZLE.example.org', 'kienzle.example.org:443', '192.0.2.5', '[2001:db8::5]', '[2001:db8::5]:443'] as $ok) check($c->ownHost($ok), "eigener Name „{$ok}“ abgelehnt");
+    check($c->ownHost('kienzle.example.org:8444', 8444) && $c->ownHost('[2001:db8::5]:8444', 8444) && $c->ownHost('kienzle.example.org', 8444), 'Agent-Port abgelehnt');
+    check(!$c->ownHost('kienzle.example.org:8444') && !$c->ownHost('kienzle.example.org:443', 8444), 'Port gilt am falschen Eingang');
     foreach (['evil.example', 'kienzle.example.org:8443', 'kienzle.example.org.evil.example', '', '192.0.2.6', 'kienzle.example.org/x'] as $bad) check(!$c->ownHost($bad), "fremder Name „{$bad}“ angenommen");
     foreach ([[], ['hostnames' => []], ['hostnames' => ['bad host']], ['hostnames' => ['-x.example']]] as $n => $bad) {
         try { Config::fromArray($bad); throw new LogicException("Konfiguration $n angenommen"); } catch (RuntimeException) {}

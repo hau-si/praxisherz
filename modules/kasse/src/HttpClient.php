@@ -12,6 +12,11 @@ namespace KienzleKasse;
 class HttpClient {
     private const GRENZE = 2097152;
 
+    /** Zeiten der letzten Anfrage in Millisekunden ab Beginn (dns, verbindung, tls, antwort, gesamt), ohne Inhalte; null ohne Anfrage. */
+    public ?array $zeiten = null;
+    /** Ein cURL-Griff für alle Anfragen dieses Aufrufs: Folgeanfragen an denselben Server sparen TCP- und TLS-Aufbau. */
+    private ?\CurlHandle $griff = null;
+
     /** cURL-Fehler, bei denen sicher nichts beim Gegenüber angekommen ist. */
     private const VOR_DEM_SENDEN = [
         CURLE_UNSUPPORTED_PROTOCOL, CURLE_URL_MALFORMAT, CURLE_COULDNT_RESOLVE_HOST, CURLE_COULDNT_CONNECT,
@@ -45,8 +50,10 @@ class HttpClient {
             return strlen($teil);
         };
         $einstellungen = [
+            CURLOPT_URL => $adresse,
             CURLOPT_CUSTOMREQUEST => $methode,
             CURLOPT_HTTPHEADER => $kopf,
+            CURLOPT_ENCODING => '',   // gepackte Antworten annehmen (gzip u. a.); die Grenze gilt für den entpackten Inhalt
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_CONNECTTIMEOUT => 5,
@@ -67,20 +74,30 @@ class HttpClient {
             $einstellungen[CURLOPT_PINNEDPUBLICKEY] = self::schluesselAbdruck($ca);
         }
 
-        $handle = curl_init($adresse);
+        // curl_reset() löscht die Einstellungen, behält aber offene Verbindungen, TLS-Sitzungen und die Namensauflösung.
+        if ($this->griff === null) $this->griff = curl_init();
+        else curl_reset($this->griff);
+        $handle = $this->griff;
         if (!curl_setopt_array($handle, $einstellungen)) {
             throw new TransportError('Die Verbindung ließ sich nicht sicher einstellen.', false);
         }
         curl_exec($handle);
         $nummer = curl_errno($handle);
         $status = (int)curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-        unset($handle); // Freigabe ohne curl_close() (in PHP 8.5 veraltet)
+        $this->zeiten = self::zeitenVon($handle);
 
         if ($nummer !== 0) {
             $unklar = !in_array($nummer, self::VOR_DEM_SENDEN, true);
             throw new TransportError(self::fehlerText($nummer) . " (cURL $nummer)", $unklar, $status);
         }
         return ['status' => $status, 'body' => $puffer];
+    }
+
+    /** Zeitpunkte einer cURL-Anfrage in Millisekunden ab Beginn (gleich in der Basis: KienzleFhir::zeitenVon). */
+    public static function zeitenVon(\CurlHandle $c): array {
+        $ms = static fn(int $was): int => (int)round((int)curl_getinfo($c, $was) / 1000);
+        return ['dns' => $ms(CURLINFO_NAMELOOKUP_TIME_T), 'verbindung' => $ms(CURLINFO_CONNECT_TIME_T), 'tls' => $ms(CURLINFO_APPCONNECT_TIME_T),
+            'antwort' => $ms(CURLINFO_STARTTRANSFER_TIME_T), 'gesamt' => $ms(CURLINFO_TOTAL_TIME_T)];
     }
 
     private static function fehlerText(int $nummer): string {

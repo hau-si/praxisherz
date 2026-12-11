@@ -132,6 +132,9 @@ def _agent_server(names: list[str], pq: bool) -> list[str]:
             '    ssl_verify_client optional_no_ca;', '    server_tokens off;', '    ignore_invalid_headers on;', '    underscores_in_headers off;',
             '    client_max_body_size 1m;', '    access_log off;', '',
             f'    location ~ {AGENT_PFADE} {{'] + _fastcgi_common() + [
+            '        # Das Programm (Selbstaktualisierung) gepackt schicken: halbe Datenmenge über langsame Leitungen (VPN); Go entpackt von selbst.',
+            '        # Nur application/octet-stream – die JSON-Antworten mit Zugangsdaten bleiben ungepackt (kein BREACH).',
+            '        gzip on;', '        gzip_types application/octet-stream;', '        gzip_min_length 1024;', '        gzip_comp_level 6;',
             '        fastcgi_param KIENZLE_AGENT_ZERT $ssl_client_escaped_cert;', f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;',
             f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '    location / { return 404; }', '}', '']
 
@@ -176,7 +179,10 @@ def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
            f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '',
            '    location = /ca.crt {', f'        alias {CA_DIR}/ca.crt;', '        default_type application/x-x509-ca-cert;',
            '        add_header Content-Disposition "attachment; filename=praxisherz-ca.crt" always;', '    }', '',
-           '    location ^~ /assets/ {', f'        alias {CORE_ROOT}/public/assets/;', '        add_header X-Content-Type-Options nosniff always;', '    }', '']
+           '    location ^~ /assets/ {', f'        alias {CORE_ROOT}/public/assets/;', '        add_header X-Content-Type-Options nosniff always;',
+           '        # Nur feste Dateien (CSS, Skripte, Symbole) gepackt; Seiten und JSON mit Sitzungsmarken bleiben ungepackt (kein BREACH).',
+           '        gzip on;', '        gzip_types text/css application/javascript text/javascript image/svg+xml;', '        gzip_min_length 1024;',
+           '        gzip_comp_level 6;', '        gzip_vary on;', '    }', '']
     for m in registry.get('modules', []):
         if m.get('web'):
             out += _module(m) + ['']

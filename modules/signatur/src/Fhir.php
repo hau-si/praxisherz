@@ -7,7 +7,7 @@ namespace KienzleSignatur;
  * (\KienzleFhir, core_api 4); hier stehen nur die eigenen Ressourcen (unterschriebenes PDF, Akteneintrag).
  */
 class Fhir extends \KienzleFhir {
-    protected const AGENT = 'kienzle-signatur';
+    protected const AGENT = 'praxisherz-signatur';
 
     /** DocumentReference (Profil „Anhang“) für das unterschriebene PDF, wie im T2med-Integrationsleitfaden (1.10). */
     public static function dokumentRessource(string $kontext, string $pdf, string $titel, int $zeit): array {

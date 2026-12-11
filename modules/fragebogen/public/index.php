@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Ansicht, Bewertung, BewertungAnsicht, Bon, Boegen, Einladungen, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung};
+use KienzleFragebogen\{Ansicht, Auswahl, Bewertung, BewertungAnsicht, Bon, Boegen, Einladungen, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -59,6 +59,9 @@ function fb_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = fb_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['einladen' => $k->recht('einladen'), 'lesen' => $k->recht('lesen'), 'loeschen' => $k->recht('loeschen'), 'vorlagen' => $k->recht('vorlagen'), 'bewertung' => $k->recht('bewertung'), 'scores' => $k->recht('scores'), 'admin' => $k->istAdmin()];
     $r['start'] = $r['einladen'] || $r['lesen'];
     if (!$r['start'] && !$r['vorlagen'] && !$r['bewertung'] && !$r['scores']) $k->verweigern();
@@ -111,25 +114,27 @@ try {
     };
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
-        exit;
-    }
     if ($rel === '/hinweise') {
         // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         $json(['hinweise' => $r['lesen'] ? Einladungen::hinweise($base) : []]);
     }
+    if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
+        // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (KienzleUebergabe der Basis, mit T2med-Zugang).
+        if ($methode !== 'POST' || !($r['start'] || $r['scores']) || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        try {
+            if ($rel === '/patient-uebergabe') $json(['code' => Start::uebergeben($k, (string)($_POST['ziel'] ?? ''), (string)($_POST['kontext'] ?? ''))]);
+            $_POST['code'] = Start::ausUebergabe($k, (string)($_POST['von'] ?? ''), (string)($_POST['code'] ?? ''), fb_fhir(), (string)($_SERVER['HTTP_HOST'] ?? ''));
+            $rel = '/start-einloesen';
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $json(['error' => $e->getMessage()], 409);
+        }
+    }
     if ($rel === '/start-einloesen') {
         if ($methode !== 'POST' || !($r['start'] || $r['scores']) || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
         $p = Start::einloesen((string)($_POST['code'] ?? ''));
         if (!$p) $json(['error' => 'Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen.'], 410);
+        if (isset($p['fehler'])) $json(['error' => $p['fehler']], 502);
         $json(['patient' => $p]);
     }
     if (preg_match('#^/(pdf|druck)/([A-Za-z0-9_-]{22})$#D', $rel, $m)) {
@@ -218,6 +223,28 @@ try {
             $json(['error' => $e->getMessage()], 422);
         }
         $json(['ok' => true, 'url' => $base . '/vorlagen?art=scores&ok=' . (count($ids) === 1 ? 'score-import' : 'scores-import')]);
+    }
+    if ($rel === '/auswahl') {
+        // Kacheln beim Einladen: Stern und Reihenfolge je Benutzer, gespeicherte Gruppen für alle. JSON, Suite-CSRF im Kopf.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$r['einladen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 20001);
+        $d = strlen($roh) <= 20000 ? json_decode($roh, true) : null;
+        if (!is_array($d)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        try {
+            $ids = static fn(mixed $l): array => is_array($l) ? array_values(array_filter($l, 'is_int')) : [];
+            match ((string)($d['aktion'] ?? '')) {
+                'favorit' => Auswahl::favorit($k->benutzer(), (int)($d['id'] ?? 0), ($d['an'] ?? false) === true),
+                'ordnen' => Auswahl::ordnen($k->benutzer(), $ids($d['ids'] ?? null)),
+                'gruppe-speichern' => Auswahl::gruppeSpeichern((string)($d['name'] ?? ''), $ids($d['boegen'] ?? null), $wer),
+                'gruppe-loeschen' => Auswahl::gruppeLoeschen((int)($d['id'] ?? 0)),
+                default => throw new InvalidArgumentException('Unbekannte Aktion.'),
+            };
+        } catch (InvalidArgumentException $x) {
+            $json(['error' => $x->getMessage()], 422);
+        }
+        $json(['ok' => true, 'gruppen' => Auswahl::gruppen()]);
     }
     if ($rel === '/scores/api') {
         // Rechnen, Merken und Ablegen der Scores: JSON hin und zurück, Suite-CSRF im Kopf. Gerechnet wird nur hier auf dem Server.
@@ -311,12 +338,16 @@ try {
                     if ($weg === 'tablet' && !Tablets::eins($tablet)) throw new InvalidArgumentException('Dieses Tablet gibt es nicht mehr.');
                     $t2 = Start::patient((string)($_POST['kontext'] ?? ''));
                     $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'geschlecht' => (string)($t2['geschlecht'] ?? '')]
-                        : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? ''), 'geschlecht' => (string)($_POST['geschlecht'] ?? '')];
+                        : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? ''), 'geschlecht' => (string)($_POST['geschlecht'] ?? ''), 'nummer' => (string)($_POST['nummer'] ?? '')];
                     $patient['telefon'] = trim((string)($_POST['telefon'] ?? '')) !== '' ? (string)$_POST['telefon'] : (string)($t2['telefon'] ?? '');
                     $patient['email'] = trim((string)($_POST['email'] ?? '')) !== '' ? (string)$_POST['email'] : (string)($t2['email'] ?? '');
                     if ($weg === 'sms' && Einladungen::handy((string)$patient['telefon']) === '') throw new InvalidArgumentException('Für den Versand per SMS fehlt eine gültige Handynummer.');
                     if ($weg === 'email' && trim((string)$patient['email']) === '') throw new InvalidArgumentException('Für den Versand per E-Mail fehlt die E-Mail-Adresse.');
-                    $neu = Einladungen::anlegen($k, (int)($_POST['bogen'] ?? 0), $patient, ($_POST['sms_code'] ?? '') === '1', $wer);
+                    // Gewählte Bögen (Kacheln mit Haken, ältere Formulare: ein „bogen“) in der Reihenfolge des Korbs (reihenfolge = Kennungen mit Komma).
+                    $wahl = is_array($_POST['boegen'] ?? null) ? array_values(array_filter($_POST['boegen'], 'is_string')) : (is_string($_POST['bogen'] ?? null) ? [$_POST['bogen']] : []);
+                    $folge = array_values(array_filter(explode(',', (string)($_POST['reihenfolge'] ?? '')), 'ctype_digit'));
+                    $wahl = array_values(array_unique(array_merge(array_values(array_intersect($folge, $wahl)), $wahl)));
+                    $neu = Einladungen::anlegen($k, $wahl, $patient, ($_POST['sms_code'] ?? '') === '1', $wer);
                     if (Postfach::eingerichtet()) Einladungen::abgleichen($k, $praxis);       // gleich in den Briefkasten, damit der Link sofort gilt
                     $e = Einladungen::eins($neu['id']);
                     $fehler = '';
@@ -403,7 +434,9 @@ try {
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);
                     if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) \KienzleFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e));
-                    fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
+                    // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
+                    if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
+                    // kein break: weiter mit „ablegen“
                 case 'ablegen':
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
@@ -466,6 +499,7 @@ try {
                             ['einleitung' => (string)($_POST['einleitung'] ?? ''), 'bausteine' => is_array($daten['bausteine'] ?? null) ? $daten['bausteine'] : [],
                                 'wertung' => ['aktiv' => ($_POST['wertung'] ?? '') === '1', 'stufen' => $stufen], 'kuerzel' => (string)($_POST['kuerzel'] ?? 'FB'),
                                 'akte' => ($_POST['akte'] ?? '') === '1',
+                                'kategorie' => (string)($_POST['kategorie'] ?? ''),
                                 'symbol' => (string)($_POST['symbol'] ?? ''), 'farbe' => (string)($_POST['farbe'] ?? '0'), 'sprachen' => $bid > 0 ? (Boegen::eins($bid)['daten']['sprachen'] ?? []) : []], $wer);
                     } catch (InvalidArgumentException $x) {
                         fb_weiter($base . '/vorlagen?' . ($bid > 0 ? 'id=' . $bid : 'neu=1'), '', $x->getMessage());

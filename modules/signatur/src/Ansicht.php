@@ -12,16 +12,15 @@ final class Ansicht {
 
     private static function datum(int $t): string { return $t > 0 ? date('d.m.Y H:i', $t) : '–'; }
 
-    /** Seitenkopf wie in der Kasse: Reiter Start, Vorgänge, Editor; rechts ein kleines Zahnrad für die Einstellungen. */
+    /** Seitenkopf wie in der Kasse: Start, Vorgänge, Editor und zuletzt Einstellungen (Zahnrad mit Text). */
     private static function kopfzeile(string $route, bool $darfVorlage, bool $admin, bool $darfVorgang = true): string {
         $link = static fn(string $ziel, string $text, string $r, string $icon = ''): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . sg_h(sg_basis()) . $ziel . '"' . ($route === $r ? ' aria-current="page"' : '') . '>' . $icon . $text . '</a>';
         $titel = ['/' => 'Unterschriften', '/vorgaenge' => 'Vorgänge', '/editor' => 'Editor', '/einstellungen' => 'Einstellungen'][$route];
-        $o = '<header class="seitenkopf"><div><p class="eyebrow">Signatur</p><h1>' . $titel . '</h1></div><span class="start-tools">';
+        $o = '<header class="seitenkopf"><div><p class="eyebrow">Signatur</p><h1>' . $titel . '</h1></div><nav class="start-tools" aria-label="Signatur">';
         if ($darfVorgang) $o .= $link('/', 'Start', '/', self::sym('start')) . $link('/vorgaenge', 'Vorgänge', '/vorgaenge', self::sym('liste'));
         if ($darfVorlage) $o .= $link('/editor', 'Editor', '/editor', self::sym('bearbeiten'));
-        if ($darfVorlage || $admin) $o .= '<a class="button ' . ($route === '/einstellungen' ? 'primary' : 'secondary') . ' us-zahnrad" href="' . sg_h(sg_basis()) . '/einstellungen" title="Einstellungen" aria-label="Einstellungen"'
-            . ($route === '/einstellungen' ? ' aria-current="page"' : '') . '>' . self::sym('einstellungen') . '</a>';
-        return $o . '</span></header>';
+        if ($darfVorlage || $admin) $o .= $link('/einstellungen', 'Einstellungen', '/einstellungen', self::sym('einstellungen'));
+        return $o . '</nav></header>';
     }
 
     /** Eine Zeile der Vorgangsliste mit Daten für die Filter (Art, Status, Suchtext). */
@@ -51,8 +50,8 @@ final class Ansicht {
         $hinweis = in_array($v['status'], ['unterschrieben', 'uebertragen'], true)
             ? 'Unterschrieben am ' . self::datum((int)$v['unterschrieben']) . '. Das PDF wird gerade erzeugt; bitte gleich erneut öffnen.'
             : 'Noch nicht unterschrieben (' . (Seite::STATI[$v['status']] ?? $v['status']) . ').';
-        return '<div class="us"><header class="seitenkopf"><div><p class="eyebrow">' . $h($v['patient']) . '</p><h1>' . $h($v['titel']) . '</h1></div></header>'
-            . '<p class="muted">' . $h($hinweis) . '</p><div class="card us-dokument">' . $h($v['text']) . '</div></div>';
+        return '<div class="us"><header class="seitenkopf"><div><p class="eyebrow">Signatur</p><h1>' . $h($v['titel']) . '</h1></div></header>'
+            . '<p class="muted"><strong>' . $h($v['patient']) . '</strong> · ' . $h($hinweis) . '</p><div class="card us-dokument">' . $h($v['text']) . '</div></div>';
     }
 
     /** Knöpfe zu einem Vorgang je nach Status. */
@@ -136,7 +135,7 @@ final class Ansicht {
                 . '<div class="vg-zeile-kopf"><span><strong>' . $h($v['patient']) . '</strong><small>' . $h($v['titel']) . ' · ' . $h(self::datum((int)$v['erstellt'])) . '</small>' . (($v['kontext'] ?? '') !== '' ? ' ' . \KienzleModul::t2medMarke() : '') . '</span>'
                 . '<span class="us-status s-' . $h($v['status']) . '">' . $h(self::STATUS_KURZ[$v['status']] ?? (Seite::STATI[$v['status']] ?? $v['status'])) . '</span></div>'
                 . ($v['meldung'] !== '' ? '<small>' . $h($v['meldung']) . '</small>' : '')
-                // Live-Vorschau des Pads (Vorschlag A): app.js lädt Bild und Stand alle 1,5 s.
+                // Live-Vorschau des Pads (Vorschlag A): app.js lädt Bild und Stand alle 2 s.
                 . ($v['status'] === 'am_pad' ? '<div class="us-padvorschau" data-vorschau="' . $h(sg_basis() . '/pad-vorschau/' . (int)$v['id']) . '"><img alt="Was der Patient gerade am Pad sieht" hidden><div class="us-pv-stand muted klein-text"><span class="us-pv-punkt"></span><span class="us-pv-text">Pad wird verbunden …</span></div></div>' : '')
                 . '<div class="vg-fuss"><span class="vg-aktionen">' . self::aktionen($v, $csrfFeld, $darfVorgang, true) . '</span></div></div>';
         }
@@ -147,10 +146,12 @@ final class Ansicht {
         // Patientenkarte (Entwurf B3, Bauteil der Basis, docs/MODUL-GESTALTUNG.md): ohne Patient mit Namensfeld, sonst Name groß,
         // Etikett „T2med“ mit Herz (bei Patienten aus T2med) und die Knöpfe „Zur Kasse“ (Übergabe aus der Kasse) und „Entfernen“.
         $kasse = function_exists('sg_modulPfad') && Uebergabe::kasseBereit() ? sg_modulPfad('kasse') : null;
-        if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke"><svg class="pk-herz" viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 5 6.4 5c2 0 3.4 1.1 4.1 2.3h3C14.2 6.1 15.6 5 17.6 5 21 5 23.1 8.4 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg><svg class="pk-person" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span id="n-gewaehlt-quelle">Patient</span></div>'
+        // Ohne Patienten aus T2med oder der Kasse: Patientenwahl der Basis (Telefonbuch oder von Hand, Entwurf A; app.js schaltet um).
+        if ($darfVorgang) $rechts .= '<div id="n-phwahl" class="us-phwahl" hidden' . (Seite::einstellung('ohne_akte') === '1' ? ' data-ablage="Ablage in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen."' : '') . '></div>';
+        if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke">' . \KienzleModul::symbol('herz-voll', 'ico pk-herz') . \KienzleModul::symbol('person', 'ico pk-person') . '<span id="n-gewaehlt-quelle">Patient</span></div>'
             . '<div class="pk-text"><div id="n-gewaehlt-anzeige" class="us-pk-anzeige" hidden><strong id="n-gewaehlt-name"></strong><span id="n-gewaehlt-info"></span></div>'
             . '<div id="n-patient-feld"><label for="n-patient" class="sr-only">Patient</label><input id="n-patient" name="patient" form="n-form" maxlength="80" required placeholder="Name des Patienten, z. B. Max Mustermann"></div></div>'
-            . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a><button type="button" class="pk-knopf pk-weg" id="n-gewaehlt-weg" hidden>' . self::sym('schliessen') . ' Entfernen</button></div></section>';
+            . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a>' . \KienzleModul::patientWeg('Patient entfernen', 'id="n-gewaehlt-weg" hidden') . '</div></section>';
 
         $aktive = array_values(array_filter($vorlagen, fn($v) => (int)$v['aktiv']));
         if ($darfVorgang) {
@@ -205,7 +206,7 @@ final class Ansicht {
                     . $padOpt
                     . '<div id="n-liste" class="us-liste" hidden><strong>Leistungen aus der Kasse</strong><ul id="n-liste-eintraege"></ul><p class="muted" id="n-liste-summe"></p></div>'
                     . '<details class="fold us-kontakt" id="n-kontakt"><summary>Weitere Patientendaten (für Platzhalter im Dokument)</summary><div class="us-body">'
-                    . '<input type="hidden" name="patient_id" id="n-patient-id" value=""><input type="hidden" name="telefon_alt" id="n-telefon-alt" value=""><input type="hidden" name="email_alt" id="n-email-alt" value="">'
+                    . '<input type="hidden" name="patient_id" id="n-patient-id" value=""><input type="hidden" name="nummer" id="n-nummer" value=""><input type="hidden" name="telefon_alt" id="n-telefon-alt" value=""><input type="hidden" name="email_alt" id="n-email-alt" value="">'
                     . '<label for="n-vorname">Vorname</label><input id="n-vorname" name="vorname" maxlength="80">'
                     . '<label for="n-nachname">Nachname</label><input id="n-nachname" name="nachname" maxlength="80">'
                     . '<label for="n-geschlecht">Anrede (aus T2med)</label><select id="n-geschlecht" name="geschlecht"><option value="">Keine Angabe (Guten Tag …)</option><option value="male">Herr</option><option value="female">Frau</option><option value="other">Divers oder unbestimmt (Guten Tag …)</option></select>'
@@ -213,7 +214,7 @@ final class Ansicht {
                     . '<label for="n-telefon">Telefon</label><input id="n-telefon" name="telefon" maxlength="40" inputmode="tel">'
                     . '<label for="n-email">E-Mail</label><input id="n-email" name="email" type="email" maxlength="254">'
                     . '<label for="n-adresse">Anschrift</label><input id="n-adresse" name="adresse" maxlength="200">'
-                    . '<label class="check" id="n-kontakt-box" hidden><input type="checkbox" name="kontakt_uebernehmen" value="1"> Geänderte Telefonnummer und E-Mail nach der Unterschrift in T2med übernehmen (Knopf in der Vorgangsliste)</label>'
+                    . '<label class="check" id="n-kontakt-box" hidden><input type="checkbox" name="kontakt_uebernehmen" value="1"> Geänderte Telefonnummer und E-Mail nach der Unterschrift in T2med übernehmen (geschieht mit der Ablage von selbst)</label>'
                     . '</div></details>'
                     // Leistung und Betrag nur noch aus der Kasse (Übergabe); eigene Texte gehören in die Vorlage (Editor).
                     . '<input type="hidden" id="n-leistung" name="leistung" value=""><input type="hidden" id="n-betrag" name="betrag" value="">'
@@ -250,11 +251,11 @@ final class Ansicht {
 
     private static function symbolKnopf(string $csrfFeld, string $aktion, int $id, string $symbol, string $titel, string $frage, bool $rot = false, bool $haupt = false): string {
         return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="ib' . ($rot ? ' rot' : '') . ($haupt ? ' haupt' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'
-            . ($frage !== '' ? ($rot ? ' data-loeschen="Wirklich löschen?"' : ' data-frage="' . sg_h($frage) . '"') : '') . '>' . $symbol . '</button></form> ';
+            . ($frage !== '' ? ($rot ? ' data-loeschen="' . sg_h($frage) . '"' : ' data-frage="' . sg_h($frage) . '"') : '') . '>' . $symbol . '</button></form> ';
     }
 
     private static function knopf(string $csrfFeld, string $aktion, int $id, string $text, string $klasse, string $frage = ''): string {
-        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="' . $klasse . '" type="submit"' . ($frage !== '' ? ' data-frage="' . sg_h($frage) . '"' : '') . '>' . $text . '</button></form> ';
+        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="' . $klasse . '" type="submit"' . ($frage !== '' ? (str_contains($klasse, 'danger') ? ' data-loeschen="' : ' data-frage="') . sg_h($frage) . '"' : '') . '>' . $text . '</button></form> ';
     }
 
     /** Gewählte Vorlage im Editor (?vorlage=<id> oder „neu“); von public/index.php gesetzt. */

@@ -106,7 +106,7 @@ $nurVorgang = Ansicht::seite('/', 'tok', [], [], true, false, null, null);
 check(str_contains($nurVorgang, 'keine aktive Vorlage'), 'ohne aktive Vorlage Hinweis');
 check(!str_contains($start, 'Leistung oder Thema') && !str_contains($start, 'Betrag in Euro') && str_contains($start, 'type="hidden" id="n-leistung"'), 'Formular ohne Leistung/Betrag (kommen aus der Kasse)');
 // Archiv: aus der linken Spalte nehmen, bleibt in der Liste (Filter „Archiv“), zurückholen; Kopf mit Reitern und Zahnrad
-check(str_contains($start, 'title="Archivieren (bleibt unter „Vorgänge“)"') && str_contains($start, 'class="ib rot"') && str_contains($start, 'data-loeschen="Wirklich löschen?"') && str_contains($start, 'aria-label="Einstellungen"') && str_contains($start, '/editor"'), 'Start: Symbole Archivieren/Löschen, Reiter Editor, Zahnrad');
+check(str_contains($start, 'title="Archivieren (bleibt unter „Vorgänge“)"') && str_contains($start, 'class="ib rot"') && str_contains($start, 'data-loeschen="Diesen Vorgang endgültig löschen?"') && str_contains($start, '/einstellungen">') && str_contains($start, '/editor"'), 'Start: Symbole Archivieren/Löschen, Reiter Editor, Zahnrad');
 Seite::archivieren((int)$xss['id']);
 $startA = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null);
 $listeA = Ansicht::seite('/vorgaenge', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null);
@@ -297,8 +297,34 @@ $fhir = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'l
 check($fhir->erlaubt('https://192.0.2.7/aps/fhir/api/r4') && $fhir->erlaubt('https://t2med.example.org/aps/fhir/api/r4/') && !$fhir->erlaubt('https://boese.example.org/') && !$fhir->erlaubt(''), 'FHIR-Adresse nur aus der Basis');
 $eingabe = ['context_id' => 'kontext-1', 'fhir_base_url' => 'https://192.0.2.7/aps/fhir/api/r4', 'oauth_token' => 'tok'];
 $a = Start::anlegen($eingabe, $fhir, 'kienzle.example.org', 1000);
-check(preg_match('~^https://kienzle\.example\.org/#launch=([0-9a-f]{64})&m=signatur$~D', $a['url'], $mm) === 1 && $fhir->aufrufe === [['kontext-1', 'tok']], 'Startlink');
-check(Start::einloesen($mm[1], 1000 + Start::GUELTIG + 1) === null, 'abgelaufener Code');
+check(preg_match('~^https://kienzle\.example\.org/signatur/#launch=([0-9a-f]{64})&m=signatur$~D', $a['url'], $mm) === 1 && $fhir->aufrufe === [['kontext-1', 'tok']], 'Startlink');
+check(Start::einloesen($mm[1], 1000 + Start::GUELTIG + Start::LADEN_SEKUNDEN + 1) === null, 'abgelaufener Code');
+// Schnellstart: Fehler beim Laden aus T2med kommt beim Einlösen als Meldung an (ohne Patientendaten).
+$fhirFehler = new class extends Fhir {
+    public function __construct() {}
+    public function erlaubt(string $url): bool { return true; }
+    public function patient(string $kontext, string $token): array { throw new \RuntimeException('T2med antwortet nicht.'); }
+};
+$af = Start::anlegen($eingabe, $fhirFehler, 'kienzle.example.org', 2000);
+preg_match('~#launch=([0-9a-f]{64})~', $af['url'], $mf);
+$ef = Start::einloesen($mf[1], 2001);
+check(is_array($ef) && str_contains((string)($ef['fehler'] ?? ''), 'T2med antwortet nicht') && Start::einloesen($mf[1], 2001) === null, 'Ladefehler beim Einlösen, Code danach verbraucht');
+// Patient im selben Tab aus einem anderen Modul übernehmen (KienzleUebergabe) und weitergeben.
+$uw = sys_get_temp_dir() . '/sg-uebergabe-' . bin2hex(random_bytes(4));
+mkdir("$uw/kasse_signatur", 0770, true); mkdir("$uw/fragebogen_signatur", 0770, true);
+\KienzleUebergabe::$basis = $uw;
+$jetztU = time();
+$cu = \KienzleUebergabe::schreiben('kasse', 'signatur', 'kontext-9', 'tok-9', $jetztU + 600, 'https://192.0.2.7/aps/fhir/api/r4', $jetztU);
+$fhir->aufrufe = [];
+$lu = Start::ausUebergabe('kasse', $cu, $fhir, 'kienzle.example.org', $jetztU);
+$zu = Start::einloesen($lu, $jetztU);
+check(is_array($zu) && $zu['patient'] === 'Max Mustermann' && $zu['kontext'] === 'kontext-9' && $fhir->aufrufe === [['kontext-9', 'tok-9']], 'Übernahme aus der Kasse wie ein Aufruf aus T2med');
+check(Speicher::tokenHolen('kontext-9', $jetztU) === 'tok-9' && Speicher::tokenBis('kontext-9') === $jetztU + 600, 'Zugang endet wie beim ursprünglichen Aufruf');
+check((function () use ($cu, $fhir, $jetztU) { try { Start::ausUebergabe('kasse', $cu, $fhir, 'kienzle.example.org', $jetztU); return false; } catch (\InvalidArgumentException) { return true; } })(), 'Übergabe nur einmal');
+$cw = Start::uebergeben('fragebogen', 'kontext-9', $jetztU);
+$dw = \KienzleUebergabe::lesen('signatur', 'fragebogen', $cw, $jetztU);
+check($dw['kontext'] === 'kontext-9' && $dw['token'] === 'tok-9' && $dw['bis'] === $jetztU + 600, 'Weitergabe an den Fragebogen mit demselben Zugang');
+check((function () use ($jetztU) { try { Start::uebergeben('fragebogen', 'unbekannt', $jetztU); return false; } catch (\InvalidArgumentException) { return true; } })(), 'ohne T2med-Zugang keine Weitergabe');
 $a = Start::anlegen($eingabe, $fhir, 'kienzle.example.org', 2000); preg_match('~launch=([0-9a-f]{64})~', $a['url'], $mm);
 check(Start::einloesen($mm[1], 2100) === ['patient' => 'Max Mustermann', 'geburtsdatum' => '1980-04-12', 'kontext' => 'kontext-1', 'telefon' => '0711 1234', 'email' => 'max@example.invalid', 'adresse' => 'Hauptstr. 1, 70173 Stuttgart', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geschlecht' => 'male', 'patient_id' => 'p1'], 'Code einlösen');
 check(Speicher::tokenHolen('kontext-1', 2100) === 'tok' && Speicher::tokenHolen('kontext-1', 2000 + 4 * 3600 + 1) === null, 'Token verschlüsselt gemerkt und nach 4 Stunden weg');
@@ -608,6 +634,15 @@ $auftrag = json_decode((string)file_get_contents("$dir/austausch/an-kasse/$ueber
 check($auftrag['vorgang'] === $ueberKasse && $auftrag['ref'] === 'visit_abc-1' && $auftrag['zeit'] === 1795000000 && (fileperms("$dir/austausch/an-kasse/$ueberKasse.json") & 0777) === 0660, 'Auftrag für die Kasse (0660)');
 check(Seite::vorgang($ohne)['ablage'] === 'manuell' && Seite::vorgang($ohne)['status'] === 'unterschrieben', 'ohne Weg: manuell');
 check(Seite::vorgang($ohnePdf)['ablage'] === '', 'ohne PDF noch warten');
+// Kontaktdaten gehen mit der Ablage von selbst nach T2med, wenn beim Anlegen angehakt (ohne Extra-Knopf)
+$fake->putStatus = 200;
+$mitKontakt = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'patient_id' => 'p1', 'telefon_alt' => '0711 1234', 'telefon' => '0711 4242', 'kontakt_uebernehmen' => '1'], 'x', $praxis, 'kontext-1');
+Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', unterschrieben=?, ablage='' WHERE id=?")->execute([1795000000, $mitKontakt]);
+file_put_contents("$dir/unterschriften/$mitKontakt.pdf", "%PDF-1.4 erfunden $mitKontakt");
+$fake->aufrufe = [];
+\KienzleSignatur\Ablage::lauf(fn() => $fake);
+$puts = array_values(array_filter($fake->aufrufe, fn($a) => $a[0] === 'PUT'));
+check(Seite::vorgang($mitKontakt)['ablage'] === 'erledigt' && Seite::vorgang($mitKontakt)['kontakt_status'] === 'geschrieben' && count($puts) === 1 && $puts[0][4]['telecom'][0]['value'] === '0711 4242', 'Kontaktdaten mit der Ablage übernommen');
 // Rechnungsversand: Einzelauswahl mit Bedeutung je Möglichkeit; die Wahl geht nach der Unterschrift an die Kasse (versand/<kennung>.json).
 $rvB = Bausteine::pruefen([['typ' => 'einzel', 'frage' => 'Wie möchten Sie Rechnungen erhalten?', 'optionen' => ['Per Brief', '', 'Brief und Kopie', 'Per E-Mail', 'Egal'], 'versand' => ['post', 'x', 'postdup', 'email', 'unsinn']],
     ['typ' => 'mehrfach', 'frage' => 'F', 'optionen' => ['a', 'b'], 'versand' => ['post', 'email']], ['typ' => 'einzel', 'frage' => 'G', 'optionen' => ['a', 'b'], 'versand' => ['', 'quatsch']]]);
@@ -699,10 +734,23 @@ check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Anmeld
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage = '' WHERE id = ?")->execute([$alt]);
 \KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
 $av = Seite::vorgang($alt);
-check($av['ablage'] === 'erledigt' && $av['kontext'] === 'k-neu' && $ga->r[0] === ['zugang-sg', ['pid' => 'p1', 'geburtsdatum' => '1970-04-01']] && $ga->r[1] === ['pdf', 'k-neu', 'zugang-sg'],
+check($av['ablage'] === 'erledigt' && $av['kontext'] === 'k-neu' && $ga->r[0][0] === 'zugang-sg' && $ga->r[0][1]['pid'] === 'p1' && $ga->r[0][1]['geburtsdatum'] === '1970-04-01' && $ga->r[1] === ['pdf', 'k-neu', 'zugang-sg'],
     'nach 4 Stunden ohne Akte abgelegt: ' . json_encode([$av['ablage'], $av['meldung'], $ga->r]));
 check(str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null, null, Pad::status()), 'value="ohne-akte"') && !str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null), 'value="ohne-akte"'), 'Einstellung nur für Admins');
+// Patient aus dem Telefonbuch (ohne Aufruf aus T2med): Patientennummer, Name und Geburtsdatum gehen an die Anmeldung der Basis
+$tb = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '12.04.1970', 'nummer' => '04711'], 'x', $praxis, '');
+check(Seite::vorgang($tb)['nummer'] === '4711', 'Patientennummer ohne führende Null gespeichert');
+wirft(fn() => Seite::vorgangAnlegen(['vorlage_id' => $at, 'patient' => 'Max Mustermann', 'nummer' => '47a'], 'x', $praxis, ''), 'Patientennummer mit Buchstaben');
+Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', unterschrieben=1795000000, ablage='' WHERE id=?")->execute([$tb]);
+file_put_contents("$dir/unterschriften/$tb.pdf", "%PDF-1.4 erfunden $tb");
+$ga->r = [];
+\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
+check(Seite::vorgang($tb)['ablage'] === 'erledigt' && ($ga->r[0][1] ?? null) === ['pid' => '', 'nummer' => '4711', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-12'],
+    'Telefonbuch-Patient ohne Aufruf abgelegt: ' . json_encode([Seite::vorgang($tb)['ablage'], Seite::vorgang($tb)['meldung'], $ga->r]));
 Seite::einstellungSetzen('ohne_akte', '');
+Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage='', status='unterschrieben', kontext='' WHERE id=?")->execute([$tb]);
+\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
+check(Seite::vorgang($tb)['ablage'] === 'manuell', 'ohne Einstellung bleibt der Telefonbuch-Patient bei „manuell“');
 // Patientenübergabe an die Kasse mit dem T2med-Zugang
 Speicher::tokenMerken('k-ueb', 'tok-ueb', time() + 3600);
 $code = \KienzleSignatur\Uebergabe::anKasse('k-ueb');

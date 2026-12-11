@@ -7,6 +7,8 @@ main.modul { max-width: 1400px; }   /* docs/MODUL-GESTALTUNG.md */
 .qm-kopf .eyebrow a:hover { color: var(--teal); text-decoration: underline; }
 .qm-werkzeuge { display: flex; flex-wrap: wrap; gap: 8px; }
 .qm-tags { margin: 0; }
+.qm-ort { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; font-size: 13px; color: #5c6e69; }
+.qm-ort svg { width: 14px; height: 14px; }
 a.tag.qm-tag, span.tag.qm-tag { text-decoration: none; font-weight: 600; letter-spacing: 0; }
 .tag.ok { background: #e5f3ed; color: #16503f; }
 .tag.err { background: #f9e4df; color: #993d2b; }

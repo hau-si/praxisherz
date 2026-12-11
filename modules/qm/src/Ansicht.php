@@ -45,7 +45,7 @@ final class Ansicht {
     private static function knopf(string $aktion, array $felder, string $text, string $klasse = '', string $frage = '', string $ziel = ''): string {
         $o = '<form method="post" class="inline"' . ($ziel !== '' ? ' action="' . qm_h($ziel) . '"' : '') . '>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="' . qm_h($aktion) . '">';
         foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . qm_h($k) . '" value="' . qm_h((string)$w) . '">';
-        return $o . '<button' . ($klasse !== '' ? ' class="' . qm_h($klasse) . '"' : '') . ($frage !== '' ? (str_ends_with($aktion, 'loeschen') ? ' title="' . qm_h($frage) . '" data-loeschen="Wirklich löschen?"' : ' data-frage="' . qm_h($frage) . '"') : '') . '>' . qm_h($text) . '</button></form>';
+        return $o . '<button' . ($klasse !== '' ? ' class="' . qm_h($klasse) . '"' : '') . ($frage !== '' ? (str_ends_with($aktion, 'loeschen') ? ' data-loeschen="' . qm_h($frage) . '"' : ' data-frage="' . qm_h($frage) . '"') : '') . '>' . qm_h($text) . '</button></form>';
     }
 
     public static function tag(string $text, string $art = ''): string { return '<span class="tag' . ($art !== '' ? ' ' . $art : '') . '">' . qm_h($text) . '</span>'; }
@@ -80,7 +80,7 @@ final class Ansicht {
         $link = static fn(string $ziel, string $text, string $r, string $sym): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . qm_h(self::u($ziel)) . '"'
             . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . '</a>';
         $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1>' . $extra . '</div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
-            . $link('/', 'Meine Lesemappe', 'start', 'eingang') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
+            . $link('/', 'Meine Lesemappe', 'start', 'start') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
         if (!empty(self::$r['befragung'])) $o .= $link('/befragung', 'Patientenbefragung', 'befragung', 'statistik');
         if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import', 'import') . $link('/neu', 'Neues Dokument', 'neu', 'plus');
         return $o . '</nav></header>';
@@ -118,24 +118,24 @@ final class Ansicht {
             $o .= '<div class="qm-eintrag"><div><a href="' . qm_h(self::u('/dokument/' . $m['id'])) . '"><strong>' . qm_h($m['titel']) . '</strong></a><br><span class="muted">Version ' . (int)$m['nummer']
                 . ' · vorgelegt von ' . qm_h($m['von']) . ' am ' . self::d((int)$m['am']) . '</span>'
                 . ($m['frist'] !== '' ? ' ' . ($spaet ? self::tag('überfällig seit ' . self::d($m['frist']), 'err') : '<span class="muted">· bis ' . self::d($m['frist']) . '</span>') : '')
-                . '</div><a class="button" href="' . qm_h(self::u('/dokument/' . $m['id'])) . '">Lesen</a></div>';
+                . '</div><a class="ib" href="' . qm_h(self::u('/dokument/' . $m['id'])) . '" title="Lesen" aria-label="Lesen">' . self::sym('ansehen') . '</a></div>';
         }
         if (self::$r['vidieren']) {
             $o .= '<h2 id="vidieren" class="qm-abstand">Zum Vidieren</h2>';
             if (!$vid) $o .= '<p class="muted leerstand">Nichts liegt zur Prüfung vor.</p>';
             foreach ($vid as $v) $o .= '<div class="qm-eintrag"><div><strong>' . qm_h($v['titel']) . '</strong><br><span class="muted">Version ' . (int)$v['nummer'] . ' von ' . qm_h($v['autor_name'])
-                . ' · eingereicht am ' . self::d((int)$v['eingereicht']) . '</span></div><a class="button secondary" href="' . qm_h(self::u('/dokument/' . $v['id'], ['ansicht' => 'entwurf'])) . '">Prüfen</a></div>';
+                . ' · eingereicht am ' . self::d((int)$v['eingereicht']) . '</span></div><a class="ib" href="' . qm_h(self::u('/dokument/' . $v['id'], ['ansicht' => 'entwurf'])) . '" title="Prüfen und vidieren" aria-label="Prüfen und vidieren">' . self::sym('ansehen') . '</a></div>';
         }
         if ($faellig) {
             $o .= '<h2 class="qm-abstand">Prüfung fällig</h2>';
             foreach ($faellig as $f) $o .= '<div class="qm-eintrag"><div><strong>' . qm_h($f['titel']) . '</strong><br><span class="muted">fällig seit ' . self::d($f['naechste_pruefung'])
-                . '</span></div><a class="button secondary" href="' . qm_h(self::u('/dokument/' . $f['id'])) . '">Öffnen</a></div>';
+                . '</span></div><a class="ib" href="' . qm_h(self::u('/dokument/' . $f['id'])) . '" title="Öffnen" aria-label="Öffnen">' . self::sym('ansehen') . '</a></div>';
         }
         if ($entw) {
             $o .= '<h2 class="qm-abstand">Entwürfe in Arbeit</h2>';
             foreach (array_slice($entw, 0, 10) as $e) $o .= '<div class="qm-eintrag"><div><strong>' . qm_h($e['titel']) . '</strong><br><span class="muted">Version ' . (int)$e['nummer'] . ' · '
                 . qm_h($e['autor_name']) . ' · ' . self::d((int)$e['geaendert']) . '</span>' . ($e['notiz'] !== '' ? '<br><span class="muted">' . qm_h($e['notiz']) . '</span>' : '')
-                . '</div><a class="button secondary" href="' . qm_h(self::u('/dokument/' . $e['id'], ['ansicht' => 'entwurf'])) . '">Öffnen</a></div>';
+                . '</div><a class="ib" href="' . qm_h(self::u('/dokument/' . $e['id'], ['ansicht' => 'entwurf'])) . '" title="Öffnen" aria-label="Öffnen">' . self::sym('ansehen') . '</a></div>';
         }
         $o .= '</section><section class="card"><h2>Zuletzt freigegeben</h2>';
         $neu = Dokumente::zuletztFreigegeben();
@@ -226,7 +226,7 @@ final class Ansicht {
         }
         $o .= '<ul class="qm-liste" id="qm-liste">' . $inhalt . '</ul>';
         if (!$liste) $o .= '<p class="muted leerstand">Keine Dokumente gefunden.' . ($filter['q'] !== '' && !$filter['text'] ? ' Tipp: „auch im Text der Dokumente suchen“ einschalten.' : '') . '</p>';
-        $o .= '<p class="muted qm-leer" hidden>Keine Treffer.</p></div>';
+        $o .= '<p class="leerstand qm-leer" hidden>Keine Treffer.</p></div>';
         if ($darf) $o .= '<p class="muted qm-ziehhilfe">Dokumente und Ordner lassen sich in einen anderen Ordner ziehen. Ohne Maus: Dokument anklicken und „Verschieben nach …“ wählen, bei Ordnern über „…“.</p>';
         $gueltige = array_values(array_filter($liste, fn($d) => $d['gueltig'] !== null && $d['zustand'] !== 'archiv'));
         if (self::$r['vorlegen'] && $gueltige && ($filter['tag'] !== '' || $filter['ordner'] !== '' || $filter['q'] !== '')) {
@@ -361,8 +361,8 @@ final class Ansicht {
         $ordner = $dok['ordner'] !== null ? Dokumente::ordner((int)$dok['ordner']) : null;
         $pfad = '';
         foreach (Dokumente::ordnerBaum() as $b) if ($ordner && $b['id'] === (int)$ordner['id']) $pfad = $b['pfad'];
-        $eyebrow = '<a href="' . qm_h(self::u('/handbuch')) . '">QM</a>' . ($ordner ? ' › <a href="' . qm_h(self::u('/handbuch', ['ordner' => $ordner['id']])) . '">' . qm_h($pfad) . '</a>' : '');
-        $o = '<div class="qm">' . self::seitenkopf('dokument', $eyebrow, $dok['titel'], '<p class="qm-tags">' . self::tagsZeigen($dok) . ((int)$dok['archiviert'] === 1 ? self::tag('Archiviert', 'err') : '') . '</p>') . $meldung;
+        $ort = $ordner ? '<a class="qm-ort" href="' . qm_h(self::u('/handbuch', ['ordner' => $ordner['id']])) . '">' . self::sym('ordner') . qm_h($pfad) . '</a> ' : '';
+        $o = '<div class="qm">' . self::seitenkopf('dokument', 'QM', $dok['titel'], '<p class="qm-tags">' . $ort . self::tagsZeigen($dok) . ((int)$dok['archiviert'] === 1 ? self::tag('Archiviert', 'err') : '') . '</p>') . $meldung;
         if (!$v) return $o . '<p class="muted">Dieses Dokument ist noch nicht freigegeben.</p></div>';
         $o .= self::schritte($dok, $gueltig, $entwurf);
 

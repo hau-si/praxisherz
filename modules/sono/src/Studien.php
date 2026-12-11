@@ -193,6 +193,13 @@ final class Studien {
         return $s->fetchAll();
     }
 
+    /** Zahl der Bilder einer Untersuchung (gleich count(bilder())) – für das Warten auf Bilder, ohne die ganze Seite zu bauen. */
+    public static function bilderZahl(int $studie): int {
+        $s = Speicher::pdo()->prepare('SELECT COUNT(*) FROM bilder WHERE studie = ?');
+        $s->execute([$studie]);
+        return (int)$s->fetchColumn();
+    }
+
     public static function bild(int $id): ?array {
         $s = Speicher::pdo()->prepare('SELECT * FROM bilder WHERE id = ?');
         $s->execute([$id]);
@@ -257,16 +264,25 @@ final class Studien {
             }
         }
         $vor = null;
+        $altLeistung = null;
         if (!is_array($b) || ($b['art'] ?? '') !== $s['art']) {
             $b = Bausteine::normalbefund($s['art'], (string)$s['geschlecht']);
             $alt = in_array($s['status'], self::OFFEN, true) ? self::vorbefund($k, $s) : null;
             if ($alt) {
                 $b = ['organe' => $alt['befund']['organe'] ?? [], 'werte' => [], 'beurteilung' => $alt['befund']['beurteilung'] ?? '', 'hand' => !empty($alt['befund']['hand']), 'schall' => 'gut'];
                 $vor = ['id' => $alt['id'], 'zeit' => $alt['zeit']];
+                $altLeistung = is_array($alt['befund']['leistung'] ?? null) ? $alt['befund']['leistung'] : null;
             }
         }
         $b = Bausteine::pruefen($s['art'], $b, (string)$s['geschlecht']);
         if ($vor) $b['vor'] = $vor;
+        // Kasse/Privat und Seite wie beim letzten Mal vorbelegen (sichtbar markiert); Ziffern aus der heutigen Vorbelegung der Untersuchungsart.
+        $la = (string)($altLeistung['art'] ?? '');
+        if ($la !== '' && isset(Bausteine::LEISTUNG_ARTEN[$la])) {
+            $seite = isset(Bausteine::SEITEN[$altLeistung['seite'] ?? '']) ? (string)$altLeistung['seite'] : 're';
+            $text = Bausteine::leistungText(Bausteine::vorlage($s['art'], (string)$s['geschlecht']), $la, $seite);
+            if ($text !== '') { $b['leistung'] = ['art' => $la, 'seite' => $seite, 'text' => $text]; $b['leistung_vor'] = true; }
+        }
         $g = (int)$s['geraet'] ? Geraete::eins((int)$s['geraet']) : null;
         if ($g && $s['status'] !== 'uebertragen') {
             foreach (Messwerte::fuerStudie((int)$s['id'], $g['profil']) as $ziel => $w) {

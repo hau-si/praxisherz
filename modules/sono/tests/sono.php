@@ -168,7 +168,7 @@ check(str_contains(Anleitungen::text('samsung'), 'HS40'), 'Anleitung nennt das H
 
 // --- Untersuchung aus T2med ---
 $start = Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'geheim-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'praxis.example.org');
-check(preg_match('~^https://praxis\.example\.org/#launch=([0-9a-f]{64})&m=sono$~', $start['url'], $m) === 1, 'Startadresse');
+check(preg_match('~^https://praxis\.example\.org/sono/#launch=([0-9a-f]{64})&m=sono$~', $start['url'], $m) === 1, 'Startadresse');
 wirft(fn() => Start::anlegen($k, ['context_id' => 'ctx-2', 'oauth_token' => 't', 'fhir_base_url' => 'https://boese.example.org'], $fhir, 'praxis.example.org'), 'fremde FHIR-Adresse muss scheitern');
 $pat = Start::einloesen($m[1]);
 check($pat !== null && $pat['nummer'] === '4711' && $pat['geschlecht'] === 'm' && $pat['ziel'] === '' && Start::einloesen($m[1]) === null, 'Startcode nur einmal');
@@ -257,11 +257,14 @@ check(count($vor) === 1 && (int)$vor[0]['id'] === $alt && Studien::vorher(Studie
 wirft(fn() => Studien::uebernehmen($k, $id, $hand, 'anna'), 'Befund eines anderen Patienten darf nicht übernommen werden');
 Studien::uebernehmen($k, $id, $alt, 'anna');
 check(Studien::befund($k, Studien::eins($id))['organe'][$leber]['c'] === ['Steatose I°'], 'Befund der Voruntersuchung übernommen');
+Studien::befundSpeichern($k, $id, ['leistung' => ['art' => 'privat', 'seite' => 'li', 'text' => 'alt']] + Studien::befund($k, Studien::eins($id)), 'anna');
 // Neue Untersuchung derselben Art: der Vorbefund ist vorbelegt (ohne Messwerte); andere Art oder anderer Patient: Normalbefund
 $neu = Studien::anlegen($pat, 'abdomen', $g1, 't2med', 'anna');
 $bn = Studien::befund($k, Studien::eins($neu));
 check(isset($bn['vor']) && $bn['organe'][$leber]['c'] === ['Steatose I°'] && $bn['werte'] === [] && str_contains($bn['beurteilung'], 'Steatose'), 'Vorbefund vorbelegt: ' . json_encode($bn, JSON_UNESCAPED_UNICODE));
 check(str_contains(Ansicht::befundKarte(Studien::eins($neu), Bausteine::vorlage('abdomen'), $bn, [], ''), 'id="so-vorbefund"'), 'Hinweis auf den Vorbefund');
+check(($bn['leistung']['art'] ?? '') === 'privat' && $bn['leistung']['seite'] === 'li' && $bn['leistung']['text'] === Bausteine::leistungText(Bausteine::vorlage('abdomen'), 'privat', 'li') && !empty($bn['leistung_vor'])
+    && str_contains(Ansicht::befundKarte(Studien::eins($neu), Bausteine::vorlage('abdomen'), $bn, [], ''), 'id="so-leistung-vor"'), 'Leistung wie zuletzt vorbelegt und markiert: ' . json_encode($bn['leistung'] ?? null));
 $sd = Studien::anlegen($pat, 'schilddruese', $g1, 't2med', 'anna');
 $bs = Studien::befund($k, Studien::eins($sd));
 check(!isset($bs['vor']) && $bs['beurteilung'] === 'Unauffälliger sonographischer Befund der Schilddrüse.' && in_array('kein Knoten', $bs['organe']['o1']['c'], true), 'Schilddrüse beginnt mit dem Normalbefund');

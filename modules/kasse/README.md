@@ -27,13 +27,14 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was es kann
 
-- **Startseite:** links die Rechnungen aus T2med (Filter offen, bezahlt, zurückgestellt, alle; Namenssuche; die neueste ist vorgewählt), rechts die Kasse.
+- **Startseite:** links die Rechnungen aus T2med (Filter offen, bezahlt, zurückgestellt, alle; Namenssuche; die neueste ist vorgewählt), rechts die Kasse. Ohne Patienten aus T2med steht oben die gemeinsame Patientenwahl (Telefonbuch des Moduls Telefon oder von Hand); sie öffnet die freie Eingabe mit Name und Geburtsdatum.
   Aus T2med öffnet sich dieselbe Seite mit dem Patienten in der Patientenkarte.
 - **Rechnungseingang:** In T2med auf den Drucker „vKasse“ drucken – die Kasse liest Nummer, Datum, Betrag und Patient (auch per Texterkennung).
   Nicht erkannte Rechnungen lassen sich anhand von Bildausschnitten nachbearbeiten.
 - **Rechnungsvorlagen:** Für weitere Rechnungsformate aus nicht erkannten Rechnungen eine Vorlage anlegen – auf der Seitenvorschau ein Rechteck um
   jeden Wert ziehen, testen, speichern. Vorlagen lassen sich ändern und löschen.
 - **Bezahlen:** Karte (SumUp), bar, Überweisung mit EPC-QR-Code, „Patient zahlt später“; Beleg per Bondrucker, E-Mail oder Post (Letterxpress, Drucker „vBriefversand“). Auf Wunsch druckt der Bondrucker die Quittung von selbst – einstellbar getrennt für Bar- und Kartenzahlung.
+- **Rechnung vorher drucken:** Das Druck-Symbol an der Rechnung druckt das Original sofort, wenn der Patient es schon vor dem Bezahlen möchte; nach der Zahlung wird es dann nicht noch einmal gedruckt. Was nach der Zahlung von selbst gedruckt wird, welche Zahlungsart vorgewählt ist und ob die Kasse danach von selbst zur nächsten offenen Rechnung geht, steht unter Einstellungen → Zahlung & Druck.
 - **IGeL und GOÄ:** Leistungskatalog mit Gruppen, Suche nach Ziffer oder Namen im amtlichen GOÄ-Verzeichnis; beim Anlegen genügt der Endpreis,
   der Faktor wird nach § 5 GOÄ errechnet. Laborziffern mit H1–H4 werden automatisch auf den Höchstwert (3541.H usw.) begrenzt.
   Leistungen mit „Unterschrift erforderlich“ führen per Knopf zur Signatur; ohne eingegangene Unterschrift kassiert die Kasse nur nach Rückfrage; wer bestätigt, wird mit Namen an der Zahlung und unter Vorgänge vermerkt.

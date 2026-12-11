@@ -103,6 +103,22 @@ try {
     check(str_contains($embed, '.embed .pay-method { margin: 6px 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }') && str_contains($embed, '.embed .pay-method span { white-space: normal;'), 'Zahlungsknöpfe der eingebetteten Ansicht zu schmal');
     [$code] = page($root, ['REQUEST_URI' => '/kasse/assets/..%2fsrc%2fSuite.php'] + $server);
     check($code === 404, 'Datei außerhalb von assets ausgeliefert');
+    // Dateien über KienzleDatei der Basis (Seiten hängen ?v=<Version> an): dann ein Jahr gültig; ppd als Anhang.
+    $ordner = dirname(__DIR__) . '/public/assets';
+    $ver = Module::version();
+    $arten = ['css', 'js', 'json', 'svg', 'png', 'ppd'];
+    [$s, $k] = KienzleDatei::antwort($ordner, 'app.js', $arten, $ver, $ver, '', 'gzip');
+    check($s === 200 && $k['Cache-Control'] === KienzleDatei::LANG && ($k['Content-Encoding'] ?? '') === 'gzip', 'app.js mit Version nicht lange gültig');
+    check(KienzleDatei::antwort($ordner, 'vBriefversand-PDF.ppd', $arten)[1]['Content-Disposition'] === 'attachment; filename="vBriefversand-PDF.ppd"', 'ppd nicht als Anhang');
+    $index = (string)file_get_contents(dirname(__DIR__) . '/public/index.php');
+    check(strpos($index, 'KienzleDatei::senden') < strpos($index, 'Suite::syncBasis();'), 'Dateien erst nach dem Abgleich mit der Basis ausgeliefert');
+    $sjs = (string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js');
+    check(str_contains($sjs, "Promise.all([api('open_inbox', {}, still), api('processed', {}, still)") && str_contains($sjs, 'listeNochmal = true')
+        && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js'), 'if (EINGEBETTET && Z.geladen) parent.postMessage'), 'Startseite lädt die Listen nicht gleichzeitig');
+    // Klingel: in der Startseite fragt nur die Startseite und gibt die Änderung an die eingebettete Kassenansicht weiter
+    $ajs = (string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js');
+    check(str_contains($sjs, "postMessage({typ: 'ks-klingel'}, location.origin)") && str_contains($ajs, "if (d.typ === 'ks-klingel')")
+        && str_contains($ajs, 'if (EINGEBETTET) setInterval(async () => { if (Z.klingelOffen') && str_contains($ajs, "else setInterval(async () => {\n    if (document.hidden || !Z.stand?.patient) return;"), 'Klingel doppelt abgefragt');
     [$code, $help] = page($root, ['REQUEST_URI' => '/kasse/hilfe/t2med'] + $server);
     check($code === 200 && str_contains($help, '/kasse/hilfe/bilder/t2med-1-suche.png') && !str_contains($help, '<script'), 'Anleitung T2med fehlt');
 
@@ -189,7 +205,7 @@ try {
     check($code === 403, 'Starter-Adresse aus dem Browser erreichbar');
     [$code, $out] = page($root, ['KIENZLE_STARTER_GEPRUEFT' => '1'] + $starter, $launch);
     $r = json_decode($out, true);
-    check($code === 200 && preg_match('~^https://kasse\.example\.org/#launch=[0-9a-f]{64}&m=kasse$~D', (string)($r['url'] ?? '')) === 1, 'Starter: Startlink mit Modulkennung: ' . $out);
+    check($code === 200 && preg_match('~^https://kasse\.example\.org/kasse/#launch=[0-9a-f]{64}&m=kasse$~D', (string)($r['url'] ?? '')) === 1, 'Starter: Startlink mit Modulkennung: ' . $out);
     [$code] = page($root, ['KIENZLE_STARTER_GEPRUEFT' => '0'] + $starter, $launch);
     check($code === 401, 'Starter ohne Prüfung durch die Basis');
     [$code] = page($root, $starter, $launch);

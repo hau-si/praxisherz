@@ -104,7 +104,7 @@ check((int)db($dir)->query("SELECT gueltig FROM dokumente WHERE id = $id")->fetc
 aufruf($dir, "/qm/dokument/$id", 'erika', 'vorlegen', 'mitarbeiter', ['aktion' => 'vorlegen', 'gruppen' => ['MFA'], 'frist' => '2099-12-31', 'kienzle-csrf' => $csrf]);
 check(array_column(db($dir)->query('SELECT login FROM lesepflicht ORDER BY login')->fetchAll(), 'login') === ['anna', 'ben'], 'an Gruppe MFA vorgelegt');
 $o = aufruf($dir, '/qm/', 'anna', 'lesen');
-check(str_contains($o, 'Notfallplan Praxis') && str_contains($o, 'bis 31.12.2099') && str_contains($o, '>Lesen</a>'), 'Lesemappe');
+check(str_contains($o, 'Notfallplan Praxis') && str_contains($o, 'bis 31.12.2099') && str_contains($o, 'title="Lesen"'), 'Lesemappe');
 $o = aufruf($dir, "/qm/dokument/$id", 'anna', 'lesen');
 check(str_contains($o, 'Ihnen vorgelegt') && str_contains($o, 'Ich habe das Dokument gelesen und verstanden') && str_contains($o, 'Notruf 112') && !str_contains($o, 'Vidieren') && !str_contains($o, 'Versionen'), 'Lesen');
 aufruf($dir, "/qm/dokument/$id", 'anna', 'lesen', 'mitarbeiter', ['aktion' => 'gelesen', 'version' => (string)$v['id'], 'kienzle-csrf' => $csrf]);

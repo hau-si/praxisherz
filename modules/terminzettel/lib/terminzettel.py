@@ -540,6 +540,20 @@ def _umbrechen(text: str, breite: int) -> list[str]:
     return textwrap.wrap(text, width=breite, break_long_words=True, break_on_hyphens=False) or [""]
 
 
+# Einfache Form typografischer Zeichen für Bondrucker, deren Codepage sie nicht kennt (sonst druckt der Drucker „?“).
+EINFACH = {"\u2013": "-", "\u2014": "-", "\u2012": "-", "\u2010": "-", "\u2011": "-", "\u2212": "-", "\u201e": '"', "\u201c": '"', "\u201d": '"',
+           "\u201a": "'", "\u2018": "'", "\u2019": "'", "\u00ab": '"', "\u00bb": '"', "\u2026": "...", "\u00a0": " ", "\u202f": " ", "\u2009": " ",
+           "\u00b7": "-", "\u2022": "*"}
+
+
+def _kodierbar(zeichen: str, kodierung: str) -> bool:
+    try:
+        zeichen.encode(kodierung)
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
 class Bon:
     """Sammelt die Druckerbefehle eines Bons.
 
@@ -618,6 +632,8 @@ class Bon:
             return text.encode(self.kodierung)
         except UnicodeEncodeError:
             pass
+        # Typografische Zeichen, die die Codepage nicht kennt, durch ihre einfache Form ersetzen (z. B. „–“ im Urlaubszeitraum → „-“).
+        text = "".join(c if _kodierbar(c, self.kodierung) else EINFACH.get(c, c) for c in text)
         ersatz = str(self.cfg.get("escpos", {}).get("unencodable", "?"))[:1] or "?"
         ohne = text.encode(self.kodierung, "replace").decode(self.kodierung, "replace")
         if ersatz != "?":

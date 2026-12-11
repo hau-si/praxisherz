@@ -1,36 +1,109 @@
 [
+  {"version": "0.22.0-beta.269", "punkte": [
+      {"titel": "Monatsabschluss der Arbeitszeiten", "text": "Nach dem Monatsende bestätigt jede Person ihre Zeiten, danach schließen Sie den Monat ab (Personal → Team → Zeiten). Abgeschlossene Zeiten lassen sich nicht mehr ändern. Dazu gibt es einen Arbeitszeitnachweis zum Drucken und eine Tabelle fürs Lohnbüro.", "link": "/personal/team?ansicht=zeiten", "modul": "personal"},
+      {"titel": "Auffälligkeiten bei den Arbeitszeiten", "text": "Unter Team → Zeiten steht jetzt, was jemand ansehen sollte: zu lange Tage, fehlende oder zu späte Pausen, zu kurze Ruhezeit, fehlende Aufzeichnung bei Minijob, Sonntagsarbeit. Zeit außerhalb des Zeitmodells entfällt nicht mehr von selbst – Sie entscheiden über jede.", "link": "/personal/team?ansicht=zeiten#auffaellig", "modul": "personal"},
+      {"titel": "Stundenlohn, Pausenregel und Löschfrist", "text": "Im Vertragsstand können Sie statt eines Monatsgehalts einen Stundenlohn eintragen. In den Einstellungen der Zeiterfassung wählen Sie, ob eine fehlende Pause abgezogen oder nur gemeldet wird, und nach wie vielen Jahren Arbeitszeiten gelöscht werden.", "link": "/personal/einstellungen#zeit", "modul": "personal"}
+    ]
+  },
+  {"version": "0.22.0-beta.268", "punkte": [
+      {"titel": "Google-Beiträge kommen schneller an", "text": "Mitteilungen der Homepage gehen jetzt innerhalb von etwa einer Minute an Ihr Google-Unternehmensprofil. Bleibt eine Übertragung hängen, sagt Praxisherz das deutlich, statt dauerhaft „wird übertragen“ zu zeigen.", "link": "/homepage/einrichtung#google", "modul": "homepage"}
+    ]
+  },
+  {"version": "0.22.0-beta.267", "punkte": [
+      {"titel": "Telefon: abgemeldet bleibt abgemeldet", "text": "Ein von der Warteschlange abgemeldetes Telefon bleibt abgemeldet, auch nach einem Neustart der Telefonanlage oder einem Wechsel der Rufgruppe. Auf Wunsch meldet Praxisherz das Telefon Ihres Arbeitsplatzes beim Abmelden am PC von selbst ab und bei der nächsten Anmeldung wieder an (Telefon → Einstellungen → Kanäle und Warteschlange).", "link": "/telefon/einstellungen?b=kanaele", "modul": "telefon"}
+    ]
+  },
+  {"version": "0.22.0-beta.266", "punkte": [
+      {"titel": "Fragebogen schicken: übersichtlicher", "text": "Links stehen die Fragebögen als einfache Liste zum Anhaken – Ihre Favoriten oben, die übrigen nach Kategorien zum Aufklappen. Rechts bleiben Patient und die Knöpfe zum Drucken und Verschicken immer sichtbar, ohne Scrollen.", "link": "/fragebogen/", "modul": "fragebogen"}
+    ]
+  },
+  {"version": "0.22.0-beta.265", "punkte": [
+      {"titel": "Telefon: neue Startseite", "text": "Links die Anliegen, in der Mitte das gewählte Anliegen, rechts sehen Sie jetzt gleich, wer wartet und wer telefoniert, und wählen von dort. Die nächsten Schritte am Anliegen (In die Akte, SMS, Rücksprache, Kommentare) sind Reiter.", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Telefon: Warteschlange an- und abmelden", "text": "Eine Taste am Snom-Telefon meldet es von der Warteschlange ab und wieder an; die Lampe leuchtet, solange es abgemeldet ist. Dasselbe geht im Browser auf der Startseite des Telefons für das Telefon Ihres Arbeitsplatzes (eigenes Recht).", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Telefon: Tasten, Kurzwahlen und Firmware", "text": "Unter Telefon → Einstellungen legen Sie die Tasten der Snom-Telefone fest (Lampe einer Nebenstelle, Kurzwahl), für alle oder je Telefon, und stellen eine Firmware je Modell zentral bereit.", "link": "/telefon/einstellungen?b=tasten", "modul": "telefon", "admin": true}
+    ]
+  },
+  {"version": "0.22.0-beta.264", "punkte": [
+      {"titel": "Patient ohne T2med: überall dieselbe Suche", "text": "Ist kein Patient aus T2med aufgerufen, suchen Sie ihn in Signatur, Sono, Fragebogen, Kasse und bei SMS an Patienten oben direkt im Telefonbuch (Name, Geburtsdatum oder Patientennummer) oder geben ihn von Hand ein. Der gewählte Patient gilt für alle Module im selben Tab; mit Patientennummer öffnet ein Klick auf den Namen die Akte.", "link": "", "modul": ""}
+    ]
+  },
+  {"version": "0.22.0-beta.263", "punkte": [
+      {"titel": "Praxisherz ist schneller", "text": "Seiten und Module laden deutlich schneller, besonders die Kasse. Praxisherz hat bei jedem Aufruf unnötig einen aufwendigen Passwort-Prüfwert berechnet; das ist behoben.", "link": "", "modul": ""},
+      {"titel": "Kasse: Rechnung vorher drucken, klare Anzeige nach der Zahlung", "text": "Das Drucker-Symbol an der Rechnung druckt sie sofort, wenn der Patient sie schon vor dem Bezahlen möchte – nach der Zahlung kommt sie dann nicht noch einmal. Danach zeigt die Kasse, was erledigt ist, und geht von selbst zur nächsten offenen Rechnung. Was gedruckt wird und welche Zahlungsart vorgewählt ist, steht unter Einstellungen → Zahlung & Druck.", "link": "/kasse/einstellungen#s-ablauf", "modul": "kasse"}
+    ]
+  },
+  {"version": "0.22.0-beta.260", "punkte": [
+      {"titel": "Fragebogen: mehrere Bögen auf einmal", "text": "Beim Schicken wählen Sie mehrere Fragebögen; der Patient bekommt einen Link und füllt sie nacheinander aus, jeder wird einzeln abgelegt. Häufige Zusammenstellungen merken Sie sich als Gruppe. Die Kacheln ordnen Sie selbst per Ziehen, mit Stern als Favorit und nach Kategorien.", "link": "/fragebogen/", "modul": "fragebogen"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.259",
+    "punkte": [
+      {"titel": "Aufgaben übersichtlicher", "text": "Oben stehen nur noch fünf Knöpfe: Start, Team (mit Verlauf), Abläufe, Material (Bestellung, Vorrat, Gerätebuch) und Einstellungen (früher „Listen“).", "link": "/tasks/", "modul": "tasks"},
+      {"titel": "Gleiche Knöpfe in allen Modulen", "text": "Löschen fragt überall gleich mit ✓ und ✕ nach, Ein/Aus-Schalter und Hinweise „keine Einträge“ sehen überall gleich aus, die Kasse zeigt Daten mit vierstelliger Jahreszahl.", "link": "", "modul": ""}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.258",
+    "punkte": [
+      {"titel": "Telefon: Patient je Arbeitsplatz oder je Benutzer", "text": "Unter Telefon → Einstellungen → Antworttexte legen Sie fest, ob der aus T2med aufgerufene Patient nur an diesem PC gilt oder an allen PCs derselben Person.", "link": "/telefon/antworttexte", "modul": "telefon"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.257",
+    "punkte": [
+      {"titel": "Telefon kennt den Patienten des Tabs", "text": "Auch das Telefon übernimmt den Patienten, der im selben Browser-Tab in Kasse, Fragebogen, Signatur oder Sono gewählt ist. Ein Patient aus T2med gilt im Telefon nur an diesem Arbeitsplatz (Browser): Kolleginnen an anderen PCs behalten ihren eigenen Patienten.", "link": "", "modul": "telefon"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.256",
+    "punkte": [
+      {"titel": "Anliegen in einem Schritt in die Akte und erledigt", "text": "Im Telefon schreibt „In die Akte schreiben und erledigt“ den Eintrag und schließt das Anliegen zugleich ab.", "link": "/telefon/", "modul": "telefon"},
+      {"titel": "Weniger Klicks in mehreren Modulen", "text": "Die Kasse zeigt nach dem Kassieren die nächste offene Rechnung, der Fragebogen gibt frei und legt in einem Schritt ab, Fax erledigt den Fehlerbericht beim erneuten Senden, Sono belegt Kasse/Privat wie beim letzten Mal vor, Signatur merkt sich Pad und Druck-Haken.", "link": "", "modul": ""},
+      {"titel": "Nach der Anmeldung zurück zur selben Seite", "text": "Lief die Sitzung ab, landen Sie nach der Anmeldung wieder genau auf der Seite, auf der Sie waren.", "link": "", "modul": ""}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.255",
+    "punkte": [
+      {"titel": "Zahlung ohne Klick in die Akte", "text": "Auf Wunsch trägt die Kasse eine Zahlung gleich nach der Bezahlung in die T2med-Akte ein, ohne Klick auf „Dokumentation in der Akte“. Einschalten unter Kasse → Einstellungen → T2med-Anbindung.", "link": "/kasse/einstellungen#s-fhir", "modul": "kasse"},
+      {"titel": "Patient aus T2med überall gleich", "text": "Ein Patient, der aus T2med kommt, steht jetzt in allen Modulen oben in derselben Karte mit großem rotem Herz. Ein Klick auf Herz oder Name öffnet die Akte in T2med (wo die Patientennummer bekannt ist)."}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.254",
+    "punkte": [
+      {"titel": "Patient gilt in allen Modulen", "text": "Öffnen Sie einen Patienten aus T2med z. B. in der Kasse und wechseln Sie im selben Browser-Tab zu Fragebogen, Signatur, Sono oder Telefon, ist er dort schon gewählt – ohne erneuten Aufruf aus T2med. Ein neuer Patient aus T2med ersetzt ihn überall, „Entfernen“ nimmt ihn überall heraus.", "link": "", "modul": ""}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.253",
+    "punkte": [
+      {"titel": "Kasse öffnet schneller aus T2med", "text": "Beim Aufruf aus der Patientenakte öffnet der Browser sofort; der Patient wird währenddessen aus T2med geladen. Wie lange T2med jeweils gebraucht hat, steht unter Kasse → Einstellungen → T2med.", "link": "/kasse/einstellungen", "modul": "kasse"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.249",
+    "punkte": [
+      {"titel": "Abläufe in Aufgaben", "text": "Unter Aufgaben → Abläufe arbeiten Sie mehrere Schritte nacheinander ab, z. B. einmal im Jahr. Mitgeliefert ist „Grippeimpfstoff bestellen“ für das Impfmanagement: Dosen eintragen, Bestellmenge mit Vorschlag (+5 %, +10 %, auf 10 aufgerundet), melden, bestellen und im nächsten Jahr das SSB-Rezept.", "link": "/tasks/ablaeufe", "modul": "tasks"}
+    ]
+  },
+  {
+    "version": "0.22.0-beta.247",
+    "punkte": [
+      {"titel": "Vorrat aus der Bestellung anlegen", "text": "Unter Aufgaben → Vorrat → „Artikel hinzufügen“ wählen Sie den Artikel aus Ihren Bestellartikeln (Kachel anklicken oder QR-Etikett scannen). Scannen Sie dann die Packung: Ablaufdatum und Charge werden sofort eingetragen.", "link": "/tasks/vorrat", "modul": "tasks"}
+    ]
+  },
   {
     "version": "0.22.0-beta.246",
     "punkte": [
-      {
-        "titel": "Monatsabschluss der Arbeitszeiten",
-        "text": "Nach dem Monatsende bestätigt jede Person ihre Zeiten, danach schließen Sie den Monat ab (Personal → Team → Zeiten). Abgeschlossene Zeiten lassen sich nicht mehr ändern. Dazu gibt es einen Arbeitszeitnachweis zum Drucken und eine Tabelle fürs Lohnbüro.",
-        "link": "/personal/team?ansicht=zeiten",
-        "modul": "personal"
-      },
-      {
-        "titel": "Auffälligkeiten bei den Arbeitszeiten",
-        "text": "Unter Team → Zeiten steht jetzt, was jemand ansehen sollte: zu lange Tage, fehlende oder zu späte Pausen, zu kurze Ruhezeit, fehlende Aufzeichnung bei Minijob, Sonntagsarbeit. Zeit außerhalb des Zeitmodells entfällt nicht mehr von selbst – Sie entscheiden über jede.",
-        "link": "/personal/team?ansicht=zeiten#auffaellig",
-        "modul": "personal"
-      },
-      {
-        "titel": "Stundenlohn, Pausenregel und Löschfrist",
-        "text": "Im Vertragsstand können Sie statt eines Monatsgehalts einen Stundenlohn eintragen. In den Einstellungen der Zeiterfassung wählen Sie, ob eine fehlende Pause abgezogen oder nur gemeldet wird, und nach wie vielen Jahren Arbeitszeiten gelöscht werden.",
-        "link": "/personal/einstellungen#zeit",
-        "modul": "personal"
-      }
+      {"titel": "Aufnahmebogen für Vertretungspatienten", "text": "Unter Vorlagen gibt es ein neues Muster „Aufnahmebogen Vertretung“: nur das Wichtigste, Telefon und E-Mail immer abgefragt. Es ist ausgeschaltet, bis Sie es einschalten.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}
     ]
   },
   {
     "version": "0.22.0-beta.244",
     "punkte": [
-      {
-        "titel": "„Sonstiges“ im Fragebogen",
-        "text": "Bei Fragen mit Auswahl oder Mehrfachauswahl können Sie im Editor „Sonstiges“ mit Textfeld einschalten. Patienten schreiben dann selbst hinein, was nicht in der Liste steht. Dafür muss der Briefkasten auf dem Webspace aktualisiert sein.",
-        "link": "/fragebogen/vorlagen",
-        "modul": "fragebogen"
-      }
+      {"titel": "„Sonstiges“ im Fragebogen", "text": "Bei Fragen mit Auswahl oder Mehrfachauswahl können Sie im Editor „Sonstiges“ mit Textfeld einschalten. Patienten schreiben dann selbst hinein, was nicht in der Liste steht. Dafür muss der Briefkasten auf dem Webspace aktualisiert sein.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}
     ]
   },
   {
@@ -220,12 +293,6 @@
         "text": "Der Server bietet Browsern jetzt einen Schlüsseltausch an, der auch gegen künftige Quantencomputer schützt (Einrichtung → Sicherheit → Zugang zeigt, ob er aktiv ist). Die Online-Anfrage der Homepage wird ebenso verschlüsselt, sobald sich das Plugin in WordPress aktualisiert hat.",
         "link": "/verwaltung/sicherheit?bereich=zugang",
         "modul": "admin"
-      },
-      {
-        "titel": "Bewertung: Aushang neu drucken",
-        "text": "Die Praxis-Bewertung wird nachquantensicher verschlüsselt, sobald der Briefkasten aktualisiert ist. Danach hat sie einen neuen Link: Bitte den Aushang mit dem QR-Code neu drucken.",
-        "link": "/fragebogen/bewertung?ansicht=aushang",
-        "modul": "fragebogen"
       }
     ]
   },
@@ -1065,7 +1132,7 @@
     "punkte": [
       {
         "titel": "Homepage: Knopf „Praxis bewerten“",
-        "text": "Unter Homepage → Einrichtung → „Praxis bewerten“ setzen Sie einen Knopf auf Ihre Internetseite, der zur anonymen Bewertung führt. Die Auswertung unter Fragebogen → Bewertung zählt Tablet, Aushang, Homepage und Link getrennt. Bitte einen schon gedruckten Aushang neu drucken.",
+        "text": "Unter Homepage → Einrichtung → „Praxis bewerten“ setzen Sie einen Knopf auf Ihre Internetseite, der zur anonymen Bewertung führt. Die Auswertung unter Fragebogen → Bewertung zählt Tablet, Aushang, Homepage und Link getrennt.",
         "link": "/homepage/einrichtung#bewertung",
         "modul": "homepage"
       }

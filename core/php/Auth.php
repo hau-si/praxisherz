@@ -32,11 +32,24 @@ final class Auth {
     public static ?int $now = null;
 
     public readonly Throttle $throttle;
-    private string $dummyHash;
+    /** Einstellung mit dem Ersatz-Prüfwert für unbekannte Anmeldenamen (Hash eines zufälligen Textes, kein Geheimnis). */
+    public const ERSATZ = 'anmeldung.ersatzpruefwert';
 
     public function __construct(private Database $db, private Users $users, private AuditLog $audit, private string $client) {
         $this->throttle = new Throttle($db, Throttle::normalize($client !== '' ? $client : 'lokal'));
-        $this->dummyHash = Passwords::hash('kein-echtes-passwort-' . bin2hex(random_bytes(4)));
+    }
+
+    /**
+     * Prüfwert, gegen den ein unbekannter Anmeldename geprüft wird: gleiche Rechenzeit wie bei bekannten Konten. Einmal berechnet und gemerkt
+     * (neu nur, wenn sich das Verfahren ändert) – früher entstand er bei jeder Anfrage neu, auch bei jeder Prüfung für Module (Argon2: viel
+     * Rechenzeit und Speicher je Anfrage, Seiten mit vielen Anfragen wurden dadurch langsam).
+     */
+    private function ersatzPruefwert(): string {
+        try { $h = (string)$this->db->setting(self::ERSATZ); } catch (\Throwable) { $h = ''; }
+        if (str_starts_with($h, '$') && password_get_info($h)['algo'] !== null && !Passwords::needsRehash($h)) return $h;
+        $h = Passwords::hash('kein-echtes-passwort-' . bin2hex(random_bytes(16)));
+        try { $this->db->store(self::ERSATZ, $h); } catch (\Throwable) { /* dann beim nächsten Mal */ }
+        return $h;
     }
 
     private static function time(): int { return self::$now ?? time(); }
@@ -47,7 +60,7 @@ final class Auth {
         $this->checkLock();
         $user = $this->users->byLogin($login);
         // Unbekannte Konten kosten dieselbe Rechenzeit wie bekannte (kein Erraten gültiger Namen über die Laufzeit).
-        $ok = $user ? $this->users->verifyPassword($user, $password) : password_verify($password, $this->dummyHash) && false;
+        $ok = $user ? $this->users->verifyPassword($user, $password) : password_verify($password, $this->ersatzPruefwert()) && false;
         if (!$ok || (int)$user['active'] !== 1) {
             $this->failed('anmelden-fehlgeschlagen', $user ? $user['login'] : '');
             usleep(self::$failDelay);
@@ -68,7 +81,7 @@ final class Auth {
     public function passwortPruefen(string $login, string $password, string $ereignis): array {
         $this->checkLock();
         $user = $this->users->byLogin($login);
-        $ok = $user ? $this->users->verifyPassword($user, $password) : password_verify($password, $this->dummyHash) && false;
+        $ok = $user ? $this->users->verifyPassword($user, $password) : password_verify($password, $this->ersatzPruefwert()) && false;
         if (!$ok || (int)$user['active'] !== 1) {
             $this->failed($ereignis . '-fehlgeschlagen', $user ? $user['login'] : '');
             usleep(self::$failDelay);

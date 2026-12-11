@@ -4,8 +4,6 @@
 .sc-links > .card, .sc-rechts > .card { margin: 0; }
 .sc-links h2, .sc-rechts h2 { font-size: 16px; margin: 0 0 8px; }
 .sc-patient label { display: block; font-weight: 600; font-size: 13px; }
-.sc-patient-kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.sc-patient-kopf strong { font-size: 16px; }
 .sc-patient p { margin: 4px 0 8px; }
 .sc-angabe { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #dce5e2; }
 .sc-angabe:first-child { border-top: 0; }
@@ -118,3 +116,4 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
 
 .vg-chip.sc-chip-sym { display: inline-flex; align-items: center; gap: 5px; }
 .vg-chip.sc-chip-sym svg { width: 14px; height: 14px; }
+.sc-patient[hidden] { display: none; }

@@ -1,5 +1,57 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.85
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Ohne Patienten aus T2med ist die leere Patientenkarte ein Suchfeld im Telefonbuch, daneben „Von Hand“; die Wahl füllt Name, Geburtsdatum und Patientennummer des neuen Vorgangs und gilt für alle Module im selben Tab.
+- **Ablage mit Patientennummer:** Vorgänge merken die Patientennummer (DB 16, Spalten `nummer`, `vorname`, `nachname`); mit der Einstellung „ohne Akte“ legt Signatur auch solche Vorgänge über die Anmeldung der Basis in T2med ab (Suche nach Nachname und Geburtsdatum, die Patientennummer muss genau passen), sonst wie bisher „manuell“.
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
+## 0.1.0-beta.84
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 0.1.0-beta.83
+
+- **Sicherer und sparsamer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Schreibende Anfragen nur von Seiten dieses Servers; Live-Vorschau des Pads fragt alle 2 s (vorher 1,5 s) und nicht im Hintergrund-Tab; scheitert das Speichern eines Favoriten, erscheint eine Meldung.
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Einrichtungspunkt „Vertragstexte der Praxis anpassen“ führt in den Editor (vorher zu einer Stelle der Einstellungen, die es nicht mehr gibt).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.82
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Löschen fragt immer mit der Löschrückfrage der Basis und der genauen Frage (`data-loeschen`, auch beim Textknopf); Dokumentansicht mit „Signatur“ über dem Titel, Patient darunter.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.81
+
+- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.257 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.80
+
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** Vorgemerkte Kontaktdaten (Telefon/E-Mail) schreibt die Ablage in T2med nach der Unterschrift von selbst
+  zurück (`Ablage` ruft `Seite::kontaktUebernehmen`, einmal, Fehler nur ins Protokoll). Das zuletzt gewählte Pad (`sg-pad`) und die Druck-Haken
+  (`sg-druck`) merkt sich der Browser.
+- Nicht am Pad, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.79
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Patientenkarte mit Herz und Personensymbol aus den Symbolen der Basis (vorher eigene
+  Zeichnung), „Entfernen“ ist eine Mülltonne (`KienzleModul::patientWeg`, core_api 5). „Einstellungen“ im Seitenkopf mit Zahnrad **und** Text; Seite
+  durchgehend 1400 px breit (alte Regeln mit 940/1180 px entfernt). Akte per Klick auf die Karte gibt es in Signatur noch nicht (der Startcode kennt die
+  Patientennummer nicht). Braucht Basis 0.22.0-beta.255. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
+## 0.1.0-beta.78
+
+- **Patient gilt in allen Modulen dieses Tabs (Wunsch des Nutzers, braucht Basis 0.22.0-beta.254):** Routen `/patient-uebergabe` (weitergeben, `Start::uebergeben`) und `/uebergabe-einloesen` (übernehmen, `Start::ausUebergabe`, Patient sofort geladen, Zugang endet wie beim ursprünglichen Aufruf); Austauschordner neu mit Sono. `app.js`: übernimmt beim Öffnen den Patienten des Tabs, „Entfernen“ vergisst ihn auch für die anderen Module. Mit älterer Basis bleibt alles wie bisher. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.77
+
+- **Schneller Aufruf aus T2med (Wunsch des Nutzers, wie Kasse 2.3.4-beta.114):** Der Starter antwortet sofort, der Browser öffnet direkt das Modul (`/#launch=…&m=signatur` unter dem Modulpfad, ohne Umweg über die Startseite), der Patient wird erst danach aus T2med geladen (`Start::nachDerAntwort` mit `fastcgi_finish_request`). Das Einlösen wartet bis `Start::LADEN_SEKUNDEN` = 25 s; ein Fehler beim Laden erscheint im Browser (Spalten `starts.laedt|fehler`, DB 15). Der Browser zeigt solange „Patient wird aus T2med geladen …“. T2med-Abrufe nutzen die wiederverwendete Verbindung der Basis (`KienzleFhir`). Nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.76
+
+- Kennung gegenüber T2med (User-Agent) heißt jetzt `praxisherz-signatur` statt `kienzle-signatur`. Wunsch des Nutzers 11.12.2026. Nicht gegen echtes T2med bzw. den echten SIP-Anbieter geprüft.
+
 ## 0.1.0-beta.75
 
 - **Ablage nach mehr als 4 Stunden** (Wunsch des Nutzers): Einstellungen → „Ablage nach mehr als 4 Stunden“ (nur Admin, Vorgabe aus, nur nach

@@ -1,5 +1,86 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.62
+
+- **„Neuen Fragebogen schicken“ übersichtlicher (Rückmeldung des Nutzers 11.12.2026: die Kacheln waren unübersichtlich, die Versandknöpfe standen ganz unten; Wahl: neuer Entwurf C):** links eine schlichte Liste mit Haken – Favoriten oben, darunter die gespeicherten Gruppen, „Zuletzt geschickt“ und die Kategorien zum Aufklappen –, rechts fest der Patient, die gewählten Bögen und die Versandknöpfe (bleiben beim Scrollen der Liste stehen). Die Kategorienspalte und die Kacheln entfallen.
+- Steht der Patient schon fest (aus T2med oder oben gewählt), zeigt die rechte Spalte nur eine Zeile mit Name und Geburtsdatum und darunter Handynummer und E-Mail (Wunsch des Nutzers: der Patient steht ja schon oben).
+- Stern, eigene Reihenfolge (Ziehen oder Alt + Pfeil, je Abschnitt), Gruppen und mehrere Bögen mit einem Link bleiben; ein Stern holt den Bogen nach oben zu den Favoriten, ohne Stern steht er wieder in seiner Kategorie. Die Suche klappt alle Abschnitte auf.
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht auf der VM.
+
+## 0.1.0-beta.61
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Beim Schicken ohne Patienten aus T2med oben dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand); sie füllt Name, Geburtsdatum und Patientennummer.
+- **Ablage mit Patientennummer:** Einladungen merken die Patientennummer (DB 12, Spalte `nummer`, auch beim Aufteilen mehrerer Bögen); mit der Einstellung „ohne Akte“ werden auch diese Bögen über die Anmeldung der Basis abgelegt (Suche nach Nachname und Geburtsdatum, die Patientennummer muss genau passen).
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
+## 0.1.0-beta.60
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 0.1.0-beta.59
+
+- „Zuletzt geschickt“ ordnet Einladungen aus derselben Sekunde richtig (die zuletzt angelegte vorn) und hält die Teile einer aufgeteilten Gruppe in ihrer Reihenfolge beisammen. Fiel nur in der Prüfung auf GitHub auf (Test lief dort langsamer). Nur mit Tests geprüft.
+
+## 0.1.0-beta.58
+
+- **Barrierefreier (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Felder der Sprachfassungen nennen für Bildschirmleser Sprache und Ausgangstext.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.57
+
+- **Mehrere Fragebögen als Gruppe, Kacheln mit eigener Reihenfolge, Favoriten und Kategorien (Wunsch des Nutzers 11.12.2026; Wahl: Entwurf C mit den gespeicherten Gruppen aus Entwurf B):**
+  „Neuen Fragebogen schicken“ hat links die Kategorien (Favoriten, je Kategorie, Alle), in der Mitte die Kacheln mit Stern und Suche, rechts den Korb mit
+  Patient, den gewählten Bögen in ihrer Reihenfolge und den Knöpfen zum Schicken. Kacheln lassen sich je Benutzer per Ziehen oder Alt + Pfeil ordnen
+  (Tabelle `bogen_wahl`), auf „Favoriten“ oder in den Korb ziehen; „Zuletzt geschickt“ darunter.
+- **Gruppen:** gewählte Bögen „Als Gruppe merken“ (Tabelle `gruppen`, für alle in der Praxis, mindestens 2, höchstens 6 Bögen, `Auswahl::GRUPPEN_MAX` 30); ein Klick auf die Gruppe füllt den Korb.
+  JSON-Route `POST /fragebogen/auswahl` (favorit, ordnen, gruppe-speichern, gruppe-loeschen; Kopf `X-Kienzle-Csrf`, Recht `einladen`).
+- **Ein Link für mehrere Bögen** (`Sammelbogen`): der Praxisserver fügt die Bögen zu einem Bogen zusammen (vor jedem Teil ein Zwischentitel, doppelte Kennungen
+  umbenannt, Zuordnung in `einladungen.teile`). Nach dem Abholen teilt `Einladungen::uebernehmen` die Antworten wieder auf: jeder Bogen wird eine eigene
+  Zeile (`einladungen.gruppe` = Kennung der Einladung) mit eigenem PDF und Akteneintrag wie bisher. **Der Briefkasten bleibt unverändert** (kein Update auf dem Webspace nötig).
+- Kategorie je Bogen im Editor (Feld neben dem Titel, Vorschläge aus den Mustern; ohne Angabe nach Muster, sonst „Weitere“). DB 11.
+- Nur mit Tests (Ende-zu-Ende mit echtem Briefkasten unter `php -S`) und in der Vorschau (Chromium) geprüft; nicht auf der VM, nicht am iPad/Handy, nicht gegen echtes T2med.
+
+## 0.1.0-beta.56
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Verweis auf „Einstellungen“ der Homepage (vorher „Einrichtung“); Leerzustand der Bewertungsfragen als `p.leerstand`.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.55
+
+- Hinweis „Die Bewertung ist seit … nachquantensicher verschlüsselt … Aushang und QR-Codes bitte neu drucken“ unter Bewertung entfernt, ebenso die Einträge dazu unter „Neu in Praxisherz“ (Wunsch des Nutzers: noch nicht im Betrieb, es gibt keine alten Aushänge). `Bewertung::umgestellt` und `bw_umgestellt` entfallen; liegende Bewertungen mit dem alten Schlüssel bleiben lesbar.
+- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.257 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.54
+
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** Passt das Geburtsdatum zum Patienten aus T2med, gibt „Geprüft – freigeben und ablegen“ den Bogen frei
+  und legt ihn in einem Schritt in die Akte (`freigeben` mit `und=ablegen`).
+- Nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.53
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Ein Patient aus T2med steht oben in der Patientenkarte der Basis – rotes Feld mit großem
+  Herz und „T2med“, Name groß, Geburtsdatum und Patientennummer, Mülltonne zum Entfernen; ein Klick auf Herz oder Name öffnet die Akte in T2med
+  (`KienzleModul::patientKarte`/`Praxisherz.patientKarte`, core_api 5). Vorher war die Karte grau mit „Patient“ und ohne Herz. Auf der Seite Scores
+  steht der Patient aus T2med jetzt ebenfalls in dieser Karte oben über der Seite (links bleibt nur die Wahl des Geschlechts, wenn es fehlt). Der Startcode
+  merkt die Patientennummer mit. Seitenkopf: „Fragebogen“ statt „Anwendungen“ über der Überschrift, Startseite heißt „Einladungen“, Knopf „Start“ mit
+  Haus-Symbol. Braucht Basis 0.22.0-beta.255. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
+## 0.1.0-beta.52
+
+- **Patient gilt in allen Modulen dieses Tabs (Wunsch des Nutzers, braucht Basis 0.22.0-beta.254):** Routen `/patient-uebergabe` und `/uebergabe-einloesen` (wie Signatur); Austauschordner neu mit Sono (damit fünf). `fragebogen.js` übernimmt beim Öffnen den Patienten des Tabs (auch auf der Score-Seite, Ereignis `ph-patient`), „Entfernen“ vergisst ihn auch für die anderen Module. Mit älterer Basis bleibt alles wie bisher. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.51
+
+- **Schneller Aufruf aus T2med (Wunsch des Nutzers, wie Kasse 2.3.4-beta.114):** Der Starter antwortet sofort, der Browser öffnet direkt das Modul (`/#launch=…&m=fragebogen` unter dem Modulpfad, ohne Umweg über die Startseite), der Patient wird erst danach aus T2med geladen (`Start::nachDerAntwort` mit `fastcgi_finish_request`). Das Einlösen wartet bis `Start::LADEN_SEKUNDEN` = 25 s; ein Fehler beim Laden erscheint im Browser (Spalten `starts.laedt|fehler`, DB 10). Der Browser zeigt solange „Patient wird aus T2med geladen …“. T2med-Abrufe nutzen die wiederverwendete Verbindung der Basis (`KienzleFhir`). Nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.50
+
+- **Neues Muster „Aufnahmebogen Vertretung“ (Wunsch des Nutzers):** `muster/vertretung.json` (Kürzel FBV, Symbol Checkliste) für Patienten, die zur
+  Vertretung kommen – nur das Wichtigste: Anlass, eigene Praxis, Telefon und E-Mail (beide Pflicht), Schwangerschaft (nur Frauen), Erkrankungen, Medikamente,
+  Allergien, Sonstiges, Datenschutzhinweis und Unterschrift; mit englischer und ukrainischer Fassung. Vorhandene Installationen bekommen es einmal
+  ausgeschaltet dazu (`Boegen::musterAnlegen`). Datenschutztext nicht rechtlich geprüft; nicht mit T2med, nicht auf der VM.
+
 ## 0.1.0-beta.49
 
 - **„Sonstiges“ mit Textfeld bei Auswahl und Mehrfachauswahl (Wunsch des Nutzers):** Haken „Zusätzlich ‚Sonstiges‘ mit Textfeld anzeigen“ im Editor

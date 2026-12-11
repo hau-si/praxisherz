@@ -15,20 +15,20 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Fenster beim Öffnen, Kurzcode). Vorschau beim Tippen.
 - **Automatisch:** Urlaub mit Vertretungspraxen, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; bei stundenweiser Schließung zeigt die Karte die verbleibenden Sprechzeiten.
 - **Google-Beiträge:** aktive Mitteilungen auf Wunsch zusätzlich als Beitrag im Google-Unternehmensprofil, mit Knopf „Mehr erfahren“ zur Homepage.
-  Einschalten unter Homepage → Einrichtung → Google-Beiträge; braucht die Google-Verbindung unter Einrichtung → Verbindungen.
+  Einschalten unter Homepage → Einstellungen → Google-Beiträge; braucht die Google-Verbindung unter Einrichtung → Verbindungen.
 - **Öffnungszeiten-Karte** (`[praxisherz_oeffnungszeiten]`): Sprechzeiten, „jetzt geöffnet / Mittagspause / geschlossen“, außerhalb der Sprechzeiten
   der ärztliche Bereitschaftsdienst.
 - **Praxis bewerten:** Knopf auf der Homepage (schwebend oder per Kurzcode `[praxisherz_bewertung]`), der zur anonymen Bewertung des Moduls Fragebogen führt. Dieselbe Bewertung steht als Kachel „Feedback“ in der Online-Anfrage.
-  Einschalten unter Homepage → Einrichtung → „Praxis bewerten“; Fragen und Auswertung stehen im Modul Fragebogen.
+  Einschalten unter Homepage → Einstellungen → „Praxis bewerten“; Fragen und Auswertung stehen im Modul Fragebogen.
 - **Online-Anfrage** (Termin buchen, Rezept, Überweisung, Sonstiges): Kacheln mit Symbol über den schwebenden Knopf auf jeder Seite oder den Kurzcode `[praxisherz_anfrage]`.
   Rezept, eine oder mehrere Überweisungen und Sonstiges lassen sich gemeinsam ankreuzen; Name, Geburtsdatum und Telefon nur einmal, „+ Weiteres Anliegen“
   nach dem Absenden behält sie. Im Telefon wird daraus eine Karte (bei mehreren Anliegen mit Haken je Anliegen). „Termin buchen“ öffnet den unter
-  Einrichtung → Online-Anfrage eingetragenen Link der Online-Terminbuchung (z. B. T2med) in einer neuen Seite.
+  Einstellungen → Online-Anfrage eingetragenen Link der Online-Terminbuchung (z. B. T2med) in einer neuen Seite.
   Der Browser verschlüsselt die Anfrage (hybrid X25519 + ML-KEM-768, mit älterem Plugin ECDH P-256; AES-256-GCM); WordPress speichert nur Geheimtext, der Praxisserver holt jede Minute ab
   (kein offener Zugang zum Server) und gibt sie verschlüsselt an das Modul **Telefon** (Anliegen „Homepage · Rezept“ usw.). Spamschutz ohne
   Fremddienst: Fangfeld, Mindestzeit mit einmal gültigem Ticket, Rechenaufgabe im Browser, Grenzen je Anschluss und Tag. Einschalten unter
-  Homepage → Einrichtung → Online-Anfrage. Anfragen mit fehlerhaften Angaben (z. B. unvollständiges Geburtsdatum) kommen trotzdem an, im Modul Telefon
-  mit dem Hinweis, sie zu prüfen; verworfen wird nur Spam, Unlesbares und was ohne Einwilligung kommt – das steht ohne Inhalt unter Einrichtung → Online-Anfrage.
+  Homepage → Einstellungen → Online-Anfrage. Anfragen mit fehlerhaften Angaben (z. B. unvollständiges Geburtsdatum) kommen trotzdem an, im Modul Telefon
+  mit dem Hinweis, sie zu prüfen; verworfen wird nur Spam, Unlesbares und was ohne Einwilligung kommt – das steht ohne Inhalt unter Einstellungen → Online-Anfrage.
 - **Automatische Aktualisierung des Plugins** (ab Plugin 0.5.0): Meldet WordPress eine ältere Fassung, schickt Praxisherz die neue mit
   (unterschrieben); das Plugin ersetzt nur seine eigenen Dateien. In WordPress unter Einstellungen → Praxisherz-Hinweise abschaltbar.
 - **Hinweise:** Schlägt die Übertragung an die Homepage fehl oder steht sie aus, meldet das Modul es in der Seitenleiste und auf der Startseite von Praxisherz.
@@ -36,12 +36,12 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was man braucht
 
-- Eine WordPress-Homepage (ab WordPress 5.3, PHP 7.4) mit https und das Plugin „Praxisherz-Hinweise“ (Download auf der Seite „Einrichtung“).
+- Eine WordPress-Homepage (ab WordPress 5.3, PHP 7.4) mit https und das Plugin „Praxisherz-Hinweise“ (Download auf der Seite „Einstellungen“).
 
 ## Einrichten
 
 1. Unter Einrichtung → Module „Homepage“ installieren.
-2. Homepage → Einrichtung: Plugin herunterladen und in WordPress installieren, Adresse und Schlüssel eintragen.
+2. Homepage → Einstellungen: Plugin herunterladen und in WordPress installieren, Adresse und Schlüssel eintragen.
    Aktualisierungen des Plugins unterschreibt der Praxisserver von selbst; das Plugin merkt sich dessen Schlüssel bei der ersten Übertragung. Nach einem neu aufgesetzten Praxisserver in WordPress einmal „Signaturschlüssel neu lernen“ anklicken.
 3. Mitteilungen anlegen; Öffnungszeiten unter Praxis → Öffnungszeiten pflegen.
 

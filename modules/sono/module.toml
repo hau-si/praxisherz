@@ -5,8 +5,8 @@
 [module]
 id = "sono"
 name = "Sono"
-version = "0.1.0-beta.22"
-core_api = "4"
+version = "0.1.0-beta.30"
+core_api = "6"
 description = "Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die T2med-Akte."
 
 [system]
@@ -22,6 +22,25 @@ protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
 hinweise = true
+
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+[[exchange]]
+module = "telefon"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "signatur"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "kasse"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 [[rights]]
 id = "auftrag"

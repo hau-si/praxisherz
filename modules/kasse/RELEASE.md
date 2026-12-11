@@ -1,5 +1,108 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.125
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Ohne Patienten und ohne Rechnung rechts steht oben die gemeinsame Patientenwahl (Telefonbuch oder von Hand); die Wahl öffnet die freie Eingabe und trägt Name und Geburtsdatum für Beleg und Rechnung ein. In die Akte schreibt die freie Eingabe weiterhin nicht.
+- Nur mit Tests geprüft; die Kasse nicht in der Vorschau im Browser, nicht auf der VM.
+
+## 2.3.4-beta.124
+
+- **Schnellerer Seitenaufbau (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis
+  (core_api 6): mit Versionsangabe (`?v=`) behält der Browser sie ein Jahr (nach einem Update ändert sich die Adresse), sonst eine Stunde und danach
+  nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert die Kasse vor jeder anderen Arbeit aus.
+- Startseite: offene und erledigte Rechnungen werden gleichzeitig geholt (vorher nacheinander), gleichzeitige Aktualisierungen zusammengefasst;
+  die eingebettete Kassenansicht meldet beim ersten Laden kein „Liste neu laden“ mehr (das waren drei überflüssige Anfragen bei jedem Öffnen).
+- Klingel des Rechnungseingangs: In der Startseite fragt nur noch die Startseite alle 2 s nach und gibt eine Änderung an die eingebettete
+  Kassenansicht weiter (`ks-klingel`); vorher fragten beide.
+- Braucht Basis 0.22.0-beta.263 oder neuer; den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+- **Kassenansicht Entwurf A (Wahl des Nutzers 11.12.2026):** Das Häkchen „Rechnung nach der Zahlung drucken“ und die „Druckeinstellungen“ sind aus der Kasse verschwunden; neu ist der Bereich
+  Einstellungen → Zahlung & Druck (`ablauf`): vorgewählte Zahlungsart (Karte, Vorgabe | Bar; ein Versandwunsch des Patienten geht vor), T2med-Rechnung drucken (nach Karte, Bar und
+  bei „Später“ = bisherige Vorgabe | nur nach Karte und Bar | nie von selbst), eigene Rechnungen (nicht | Praxisdrucker | Bondrucker), nach der Zahlung (nach 15 s | gleich (3 s) zur
+  nächsten offenen Rechnung | stehen lassen). Frühere Werte (`office_printing.invoice_auto`, Häkchen und Ziel der Kassenansicht) gelten, bis der Bereich gespeichert ist.
+- Druck-Symbol an der Rechnung (`rechnung_vorab`, `App::rechnungVorab`): druckt das Original sofort am Praxisdrucker, daneben „gedruckt HH:MM“; ein zweiter Klick druckt noch einmal.
+  Nach der Zahlung druckt die Kasse eine vorher gedruckte Rechnung nicht erneut.
+- Nach der Zahlung: grüne Karte „Bezahlt · Betrag mit Karte“ mit Liste des Erledigten (Rechnung gedruckt – auch „schon vor der Zahlung, nicht erneut“ –, Beleg von selbst gedruckt
+  (`beleg_auto`), Eintrag in der T2med-Akte), darunter „Nächste offene Rechnung“ mit Zeitanzeige und „Hier bleiben“; jeder andere Knopf hält das Weitergehen an.
+- Nur mit Tests und in der Vorschau (Chromium, nachgestellter Praxisdrucker) geprüft; nicht mit echtem Drucker, SumUp, T2med oder auf der VM.
+
+## 2.3.4-beta.123
+
+- **Vorgänge: Drucken und Akte je Zeile** (Wunsch des Nutzers 11.12.2026: Druck nur 14 Tage, Sprung in die Akte): runder Knopf „Drucken“ öffnet die Rechnung als PDF (`beleg.php?r=<Zahlung>` bzw. `?e=<Eingang>`, `App::rechnungPdf`) – Rechnungen der Kasse jederzeit (aus den gespeicherten Angaben erzeugt), T2med-Rechnungen als Original, solange gespeichert; Herz-Knopf öffnet die Akte des Patienten in T2med (`/arbeitsplatz/akte`, nur mit Patientennummer aus dem Aufruf aus T2med).
+- **T2med-Rechnung bleibt die Frist des Eingangs gespeichert** (`invoice_inbox.max_age_days`, Vorgabe 14 Tage): `storeInvoice` behält das PDF jetzt immer (vorher nur mit Ablage, Praxisdrucker, Post oder E-Mail), `releaseInboxPdf` löscht es erst nach der Frist, danach räumt `purgeInbox` wie bisher auf (Buchhaltung mit PDF weiter bis zur Übertragung, höchstens 100 Tage). Die Vorgänge lesen dafür nur `pdf IS NOT NULL`, nie das PDF selbst.
+- Nur mit Tests geprüft, nicht im Browser, nicht auf der VM und nicht mit echtem T2med (Akte öffnen braucht den Praxisherz-Agent am PC).
+
+## 2.3.4-beta.122
+
+- **Vorgänge: Akteneintrag sichtbar** (Meldung des Nutzers 11.12.2026: Strich in „In T2med“, obwohl die Zahlung in der Akte steht): Die Spalte zeigte nur den Haken „in T2med als abgerechnet markiert“ (von Hand). Jetzt zusätzlich der Stand des Akteneintrags je Zahlung (`Vorgaenge::list` → `akte` ok|hand|test|unklar|fehler|offen, `akte_date`): „✓ Akte“ mit Datum, „Akte von Hand“, „? Akte prüfen“, „! Akte fehlt“, „Akte offen“; daneben „✓ abgerechnet“ bzw. „nicht abgehakt“. Hinweistext unter der Tabelle angepasst. Excel-Liste unverändert.
+- Nur mit Tests geprüft, nicht im Browser und nicht auf der VM.
+
+## 2.3.4-beta.121
+
+- **Barrierefreier (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Felder für E-Mail-Adresse und Handynummer in der Versandwahl der Patientenkarte mit Beschriftung für Bildschirmleser.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 2.3.4-beta.120
+
+- **Auswahl des Versandwegs am Patienten aufgeräumt** (Meldung des Nutzers 11.12.2026: „schaut schrecklich aus“): Die Auswahlknöpfe wurden von der Regel der Basis für Eingabefelder auf volle Breite gezogen und schoben den Text nach rechts; dazu galt eine Regel für die Passwortwahl wegen eines doppelten Selektors nie. Jetzt je Weg eine Zeile mit Knopf links (gewählte Zeile grün hinterlegt), E-Mail, Handynummer und Passwortwahl eingerückt unter „Per E-Mail“ mit Überschrift „Passwort für die verschlüsselte Rechnung“, „Abbrechen“ als zweitrangiger Knopf.
+- Nur mit den Stilen in Chromium geprüft, nicht auf der VM.
+
+## 2.3.4-beta.119
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Kassenansicht im Rahmen mit normaler Knopfleiste (`Kopf::knoepfe`) statt „← Zur Kasse“; Patientenkarte, Logo und Reiter mit Symbolen der Basis statt eigener Zeichnungen; Leistungen und Kombinationen verwalten mit runden Knöpfen (Bearbeiten, roter Mülleimer, Rückfrage bleibt `ksRueckfrage`); Datum immer TT.MM.JJJJ; Leerzustände als `p.leerstand`; Statusabfrage der Kartenzahlung als Hintergrundabfrage; Hilfetext der Nachbearbeitung in Sie-Form.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 2.3.4-beta.118
+
+- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.257 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 2.3.4-beta.117
+
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** Nach dem Kassieren aus dem Eingang zeigt die Karte „Nächste offene Rechnung“ (öffnet sie direkt in der
+  Startseite, `ks-naechste`); ist ein Vorgang fertig, meldet der eingebettete Teil `ks-fertig`, statt das Fenster zu schließen, und die Startseite
+  wählt die neueste offene Rechnung. Barzahlung behält ihre Rückfrage (Schutz vor Storno mit neuer Nummer).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 2.3.4-beta.116
+
+- **Nach der Bezahlung automatisch in T2med eintragen (Wunsch des Nutzers 11.12.2026):** neue Einstellung unter Einstellungen → Zahlung & T2med →
+  T2med-Anbindung (`fhir.auto_document`, Vorgabe aus). Ist sie an, schreibt die Kasse die Zahlung sofort nach dem Erfolg (Karte, bar, bestätigte
+  Überweisung) in die Akte – ohne Klick auf „Dokumentation in der Akte“ (`app.js` `autoDokument`, je Zahlung ein Versuch; Zustand `auto_dokument`). Bei einem
+  Fehler bleibt der Knopf mit Hinweis stehen; ein ungeklärter Schreibversuch wird nie von selbst wiederholt (sonst stünde der Eintrag doppelt in der Akte).
+  Gilt auch für gedruckte Rechnungen mit „Zahlung ohne Aufruf aus der Akte eintragen“, nicht für freie Eingaben ohne Akte. Seitenbreite 1400 px auch im
+  Grundgerüst (vorher 1240 px, überschrieben). Nicht mit echtem T2med, SumUp oder auf der VM geprüft.
+
+## 2.3.4-beta.115
+
+- **Patient gilt in allen Modulen dieses Tabs (Wunsch des Nutzers, braucht Basis 0.22.0-beta.254):** Gibt einen Patienten aus T2med an Signatur, Sono und Fragebogen weiter (API `patient_uebergabe`, `App::uebergabeAn`) und übernimmt ihn von dort (`uebergabe_einloesen` mit `von`); Austauschordner neu mit Sono. `start.js`: Patient oben mit Kennung `ph`, gilt sie nicht mehr (anderswo entfernt oder neuer Patient aus T2med), verschwindet er; „Entfernen“ vergisst ihn auch für die anderen Module. Mit älterer Basis bleibt alles wie bisher. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 2.3.4-beta.114
+
+- **Schneller Start aus T2med (Wunsch des Nutzers: Patientenaufruf dauert teils 10 s):**
+  - Der Starter bekommt den Startlink sofort (`App::launchVorbereiten` legt einen Platzhalter-Besuch mit `laedt = 1` an); den Patienten lädt derselbe
+    PHP-Prozess erst nach der Antwort (`fastcgi_finish_request`, `App::launchAbschliessen`). So öffnet der Browser, während T2med noch antwortet.
+    Das Einlösen des Startlinks (`exchange`) wartet höchstens `LADEN_SEKUNDEN` = 25 s darauf und zeigt „Patient wird aus T2med geladen …“.
+    Fehler von T2med erscheinen jetzt im Browser statt nur im Protokoll des Starters. Ist schon ein offener Besuch desselben Patienten im selben
+    Kontext da, zeigt der Startlink auf ihn, der Platzhalter verschwindet. Übergabe aus Signatur und Testpatient bleiben einstufig (`launch`).
+  - Startlink direkt nach `/kasse/#launch=…&m=kasse` statt über die Startseite der Basis (die dafür ganz aufgebaut wurde).
+  - Kontaktdaten (Telefon, E-Mail, Namen, Anschrift) aus dem Start werden 10 Minuten verschlüsselt am Besuch gemerkt (`kontakt_cipher`, `KONTAKT_FRISCH`);
+    Versandwahl, „Zur Unterschrift“ und Beleg per E-Mail brauchen dann keinen zweiten Abruf bei T2med. Gelöscht mit dem Ablauf des Besuchs.
+  - `HttpClient` benutzt die Verbindung innerhalb eines Aufrufs weiter (kein neuer TLS-Aufbau) und nimmt gepackte Antworten an.
+  - **Messung:** Jeder Patientenabruf beim Start schreibt Dauer, Namensauflösung, Verbindung, TLS und Wartezeit auf T2med nach `aufrufzeiten.json`
+    (höchstens 30, nie Patient, Kontext oder Token; `Aufrufzeiten`). Anzeige unter Einstellungen → T2med („Dauer der letzten Patientenaufrufe“).
+  - DB 34 (`visits.laedt|ladefehler|kontakt_cipher|kontakt_at`). Test `tests/schnellstart.php`.
+  - Nicht auf der VM, nicht gegen echtes T2med und nicht mit echtem Starter am PC geprüft.
+
+## 2.3.4-beta.113
+
+- Kennung gegenüber T2med (User-Agent) heißt jetzt `praxisherz-kasse/<Version>` statt `kienzle-kasse/…`. Wunsch des Nutzers 11.12.2026. Nicht gegen echtes T2med bzw. den echten SIP-Anbieter geprüft.
+
+## 2.3.4-beta.112
+
+- Startseite, Sammelversand (Frage des Nutzers): Die Marke des vorgesehenen Versandwegs heißt jetzt „geplant: Post“ bzw. „geplant: E-Mail“, grau mit
+  gestricheltem Rand, und erklärt beim Darüberfahren, dass noch nichts verschickt ist und ob der Weg beim Patienten gespeichert ist oder aus der Einstellung
+  „Sammelversand: Patienten ohne gespeicherten Versandweg“ kommt. Vorher sah „Post“ aus wie „verschickt“. Nur die Anzeige geändert; nicht auf der VM geprüft.
+
 ## 2.3.4-beta.111
 
 - **Neue Rechnung erscheint sofort (Wunsch des Nutzers):** Statt alle 10 s (Kassenansicht) bzw. 15 s (Liste der Startseite) erscheint eine gerade gedruckte

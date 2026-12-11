@@ -15,8 +15,9 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was es kann
 
-- **Einladen:** in T2med beim Patienten „Fragebogen“ klicken (oder Patient von Hand), Fragebogen wählen und mit einem Klick ausgeben: QR-Code sofort auf dem Bondrucker drucken
+- **Einladen:** in T2med beim Patienten „Fragebogen“ klicken (oder oben den Patienten im Telefonbuch des Moduls Telefon suchen bzw. von Hand eingeben – mit Patientennummer wird auch ohne Aufruf aus der Akte abgelegt, wenn die Einstellung „ohne Akte“ an ist), Fragebogen wählen und mit einem Klick ausgeben: QR-Code sofort auf dem Bondrucker drucken
   (ohne Druckdialog), QR-Code am Unterschriftenpad zeigen (Modul Signatur; „Vom Pad nehmen“ beendet die Anzeige), per SMS oder per E-Mail. Gültigkeit einstellbar, jeder Link nur einmal.
+- **Mehrere Bögen auf einmal:** Kacheln nach Kategorien, mit Stern als Favorit und in eigener Reihenfolge (ziehen oder Alt + Pfeil). Mehrere Bögen in den Korb legen: der Patient bekommt einen Link und füllt sie nacheinander aus, jeder wird einzeln abgelegt. Häufige Zusammenstellungen „Als Gruppe merken“.
 - **Tablet im Wartezimmer:** Ein fest aufgestelltes Tablet (z. B. iPad) zeigt den Fragebogen ohne Scannen. Weg „Ans Tablet“ beim Ausgeben; am Tablet stehen nur
   die Anfangsbuchstaben, der Patient tippt sein Geburtsdatum ein. Danach kehrt das Tablet zum Ruhebild (Uhrzeit, Praxisname) zurück. Keine App nötig, läuft über das Internet.
 - **Anonyme Praxisbewertung:** vier Gesichter, eine Frage je Bildschirm, Freitext; am Tablet, per Link oder über den QR-Code eines Aushangs (A4-PDF zum Drucken).
@@ -32,7 +33,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Liste:** Reiter Ausgefüllt, Verschickt, Abgelegt, Abgelaufen und Archiv; archivieren und löschen direkt in der Liste.
 - **Ausfüllen:** eine Frage je Bildschirm mit großen Knöpfen, Folgefragen, Unterschrift mit dem Finger, Prüfseite vor dem Absenden.
 - **Ansehen und ablegen:** Antworten mit Punktzahl; ausgefüllte Bögen gehen automatisch als PDF mit Akteneintrag in T2med, sobald der Patient dort mit „Fragebogen“ geöffnet ist (abschaltbar; sonst „In T2med ablegen“). Nach Freigabe durch T2med auch ohne geöffnete Akte (Einstellung, nutzt die Anmeldung der Basis ohne Aufruf aus der Akte). Andere Telefonnummer oder E-Mail: das Praxisteam entscheidet, ob T2med sie übernimmt oder nur ein Akteneintrag entsteht.
-- **Mitgelieferte Muster** (außer Aufnahmebogen, Datenschutz und Gesundheitsuntersuchung ausgeschaltet): Aufnahmebogen ausführlich und für Privatpatienten, Rechnungsversand für bekannte Privatpatienten, reisemedizinische Beratung mit Selbstzahler-Vertrag, Kopfschmerz, Verlaufsbögen für DMP Asthma, COPD, KHK, Diabetes Typ 2 und Osteoporose, CAT und ACT als Gerüst (Wortlaut geschützt).
+- **Mitgelieferte Muster** (außer Aufnahmebogen, Datenschutz und Gesundheitsuntersuchung ausgeschaltet): Aufnahmebogen ausführlich, für Privatpatienten und für Vertretungspatienten (nur das Wichtigste), Rechnungsversand für bekannte Privatpatienten, reisemedizinische Beratung mit Selbstzahler-Vertrag, Kopfschmerz, Verlaufsbögen für DMP Asthma, COPD, KHK, Diabetes Typ 2 und Osteoporose, CAT und ACT als Gerüst (Wortlaut geschützt).
 - **Vorlagen:** eigene Fragebögen aus Bausteinen, Export und Import als Datei; Fragen nur für bestimmte Patienten (Geschlecht, Alter), Folgefragen, Rechenfelder (z. B. CAT-Wert, BMI, Packungsjahre; fertige Gruppe „Rauchen“), Art des Eintrags in T2med je Frage (Eintrag des Bogens, eigener Freitext mit Überschrift, Anamnese, Befund).
 - **Editor:** links die Gliederung aller Fragen (anklicken zum Bearbeiten, ziehen zum Verschieben), rechts der gewählte Baustein; seltene Angaben eingeklappt.
 - **Neue Kontaktdaten:** je Telefonnummer und E-Mail-Adresse einstellbar: Rückfrage, automatisch eintragen wenn leer, ersetzen, zusätzlich eintragen oder nur Akteneintrag.

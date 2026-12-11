@@ -1,9 +1,190 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.269
+
+- Personal 0.1.0-beta.39 (Monatsabschluss, Arbeitszeitnachweis, Auffälligkeiten, Tabelle fürs Lohnbüro, Stundenlohn, Löschfrist; siehe `modules/personal/RELEASE.md`):
+  Suche der Seitenleiste kennt die neuen Ziele, „Neu in Praxisherz“ nennt sie. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.268
+
+- **Google-Beiträge blieben auf „wird übertragen“ (Meldung des Nutzers 11.12.2026):** Die Pfad-Einheit `kienzle-google-beitraege.path` achtete auf
+  `/var/spool/kienzle/google/*/auftrag.json`; systemd bemerkt neue Dateien in den Unterordnern eines solchen Musters aber nicht. Der Auftrag eines
+  Moduls wurde deshalb erst beim nächsten Auffrischen (alle 30 Minuten) oder gar nicht abgeholt. Jetzt sieht `kienzle-google-beitraege.timer` jede
+  Minute nach (ohne Auftrag endet der Lauf sofort, ohne Sperre und ohne Netzverkehr); `install.sh` entfernt die Pfad-Einheit.
+- Bricht der Abgleich unerwartet ab oder wird der Auftrag nicht angenommen (keine gewöhnliche Datei des Moduls), steht das jetzt im Stand für das
+  Modul; vorher blieb der Stand leer und das Modul wartete ohne Ende. Der Zeitgeber zum Auffrischen holt einen abgebrochenen Abgleich nach.
+- Mitgeliefertes Modul Homepage 0.1.0-beta.37. Nur mit Tests geprüft, nicht mit echtem systemd, nicht gegen Google, nicht auf der VM.
+
+## 0.22.0-beta.267
+
+- **Beim Abmelden melden:** Ein Modul kann in seiner Hinweis-Antwort das Feld `abmelden` (Ziel im eigenen Pfad, Marke der Sitzung) liefern. Die
+  Basis ruft das Ziel einmal auf, bevor sie abmeldet („Abmelden“, „Benutzer wechseln“, „Gehen stempeln und abmelden“), und wartet darauf höchstens
+  zwei Sekunden (`core.js?v=38`, Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`). Das Telefon meldet damit das Telefon des Arbeitsplatzes von der
+  Warteschlange ab. Nicht im Browser geprüft.
+
+## 0.22.0-beta.266
+
+- Mitgeliefertes Modul Fragebogen 0.1.0-beta.62: „Neuen Fragebogen schicken“ als Liste mit festen Versandknöpfen rechts (siehe `modules/fragebogen/RELEASE.md`). Basis selbst unverändert.
+
+## 0.22.0-beta.265
+
+- Suche der Seitenleiste findet die neuen Einstellungen des Telefons (Tasten, Kurzwahl, Lampe/BLF, Warteschlange an/ab, Firmware); Eintrag unter
+  „Neu in Praxisherz“. Gehört zu Telefon 0.1.0-beta.92.
+
+## 0.22.0-beta.264
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Bauteil `Praxisherz.patientWahl` in `core.js`/`core.css`: ohne Patienten aus T2med ist die leere Patientenkarte ein Suchfeld im Telefonbuch des Moduls Telefon (Treffer klappen darunter auf, Pfeiltasten und Enter), daneben „Von Hand“; danach Karte mit Etikett „Telefonbuch“ bzw. „Von Hand“, mit Patientennummer öffnet ein Klick die Akte. `Praxisherz.patient.waehlen` merkt so einen Patienten für alle Module des Tabs (ohne T2med-Zugang, `holen()` übergibt ihn nie). Die Basis selbst sieht keine Patientendaten: der Browser fragt das Telefon direkt.
+- Seitenleiste: `.menu-app` trägt `data-modul` (Kennung des Moduls), damit Bauteile ein Modul finden; `core.css?v=88`, `core.js?v=37`.
+- Dokumentation: `docs/MODUL-GESTALTUNG.md` (Patientenwahl), `docs/MODUL-SCHNITTSTELLE.md` (Abfrage des Telefons, Ablage mit Patientennummer).
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
+## 0.22.0-beta.263
+
+- **Schneller:** Die Anmeldeprüfung rechnete bei jeder Anfrage einen Passwort-Prüfwert (Argon2) aus – nur als Ersatz für Anmeldungen mit unbekanntem
+  Namen. Das kostete je Seite, je Datei und je Abfrage eines Moduls etwa 0,1–0,3 Sekunden Rechenzeit und 64 MB Speicher; die Kasse mit rund
+  20 Anfragen beim Öffnen und einer Abfrage alle 2 Sekunden war dadurch spürbar langsam, alle anderen Module ebenfalls. Der Ersatz-Prüfwert
+  entsteht jetzt einmal bei Bedarf und bleibt gespeichert (Einstellung `anmeldung.ersatzpruefwert`, Hash eines zufälligen Textes; neu, wenn sich
+  das Verfahren ändert). Unbekannte Namen kosten bei der Anmeldung weiter dieselbe Zeit wie bekannte.
+- CSS, Skripte und Symbole der Basis kommen gepackt (gzip, nur diese festen Dateien; Seiten und JSON mit Sitzungsmarken bleiben ungepackt).
+  Wirkt, sobald die nginx-Einstellung neu erzeugt wird (Update der Basis).
+- **core_api 6:** Modulhilfe `KienzleDatei` (`antwort`, `senden`, `pruefsumme`) liefert die festen Dateien der Module aus: mit `?v=<Prüfsumme>`
+  bzw. `?v=<Version>` ein Jahr gültig und unveränderlich, sonst eine Stunde, ETag mit 304, Text ab 1 KB gepackt, nur erlaubte Endungen
+  (Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`, Test `tests/php/modul_datei.php`, der auch prüft, dass jedes Modul seine Dateien vor jeder
+  anderen Arbeit darüber ausliefert). Alle Module mit Webseite nutzen ihn (Kasse 2.3.4-beta.124, Terminzettel 1.3.0-beta.44, Signatur
+  0.1.0-beta.84, QM 0.1.0-beta.22, Aufgaben 0.1.0-beta.35, Personal 0.1.0-beta.38, Fragebogen 0.1.0-beta.60, Sono 0.1.0-beta.29, Telefon
+  0.1.0-beta.90, Fax 0.1.0-beta.45, Homepage 0.1.0-beta.36).
+- Suche: „Rechnung drucken“, „Zahlungsart“, „Karte vorgewählt“, „nächste Rechnung“ führen zu Kasse → Einstellungen → Zahlung & Druck (Kasse 2.3.4-beta.124).
+- Eintrag unter „Neu in Praxisherz“.
+- Gemessen nur in der Testumgebung (Anmeldeprüfung vorher ~230 ms, nachher wenige Millisekunden), nicht auf der VM.
+
+## 0.22.0-beta.262
+
+- **Blaue Zahl an Modulen trotz fertiger Einrichtung** (Meldung des Nutzers 11.12.2026: Kasse zeigte eine blaue 4): Der root-Dienst, der die Einrichtungs-Überblicke der Module einsammelt (`ueberblick.check_output`), ließ das Feld `optional` weg – freiwillige Punkte (bei der Kasse: Bondrucker-Empfehlung, Letterxpress, Netzwerkspeicher, Buchhaltung) zählten deshalb als offen. Das Feld bleibt jetzt erhalten; nach dem Update sammelt `install.sh` die Überblicke neu (sonst „Module neu prüfen“ unter Startseite → Einrichtung).
+- **Einrichtungsübersicht:** Module ohne eigene Einstellungsseite in `module.toml` (Homepage, QM, Aufgaben, Beispiel) waren nicht anklickbar; ihre Karte führt jetzt zur Startseite des Moduls.
+- Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.261
+
+- **Dokumentation (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** `docs/MODUL-SCHNITTSTELLE.md` nennt alle Module mit Hinweisen und die Antwort des Telefons beim Einlösen einer Übergabe; Beispielmodul mit Datei `VERSION` (0.2.1-beta.2). Dazu Module: Kasse beta.121, Fragebogen beta.58, Terminzettel beta.43; Fax, Signatur, Telefon und Sono in den oben genannten Versionen.
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Gefundene Drucker werden mit „Anlegen“ angelegt (wie beim Eintragen von Hand, vorher „Übernehmen“); die Suche der Seitenleiste nennt „Gerätebuch“ (Aufgaben) und „Bausteine“ (Sono) wie die Knöpfe. Dazu Module: Aufgaben beta.34, Signatur beta.83, Personal beta.37, Telefon beta.89, Sono beta.28, Homepage beta.35, Fax beta.44.
+- Nicht auf der VM geprüft.
+
+## 0.22.0-beta.260
+
+- Suche: „Gruppe“, „mehrere Fragebögen“, „Favoriten“, „Kategorie“, „sortieren“ führen zum Schicken im Fragebogen (Fragebogen 0.1.0-beta.57); Eintrag unter „Neu in Praxisherz“. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.259
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** `p.leerstand[hidden]` bleibt versteckt (`core.css?v=87`); Suche findet „Einstellungen“ der Aufgaben. Dazu Module: Kasse beta.119, Signatur beta.82, Telefon beta.88, Personal beta.36, QM beta.21, Homepage beta.34, Fragebogen beta.56, Fax beta.43, Terminzettel beta.42, Aufgaben beta.33.
+- Nicht auf der VM geprüft.
+
+## 0.22.0-beta.258
+
+- Suche: „Patient merken“, „Arbeitsplatz“, „Benutzer“ führen zu Telefon → Antworttexte (neue Einstellung Telefon 0.1.0-beta.87). Nicht auf der VM geprüft.
+
+## 0.22.0-beta.257
+
+- **Telefon nimmt am Patienten des Tabs teil (Wunsch des Nutzers):** `KienzleUebergabe::MODULE` um `telefon` ergänzt. Höchstzahl der Austauschordner je
+  Modul (`manifest.LIMITS['exchange']`) von 5 auf 10, weil Telefon und Fragebogen nun je sechs haben. **Ältere Basis lehnt die neuen Module ab
+  („höchstens 5 Einträge“): zuerst die Basis aktualisieren.** Nicht auf der VM geprüft.
+
+## 0.22.0-beta.256
+
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026):** Nach Ablauf der Sitzung führt die Anmeldung zurück auf dieselbe Seite samt Abfrage
+  (`Web::next` nimmt einen geprüften Abfrageteil an, `core.js` gibt `location.search` mit). Dazu Module: Telefon beta.85 (Akte und erledigt in einem
+  Schritt, Akteneintrag ohne Aufruf aus T2med), Signatur beta.80, Kasse beta.117, Fragebogen beta.54, Fax beta.42, Sono beta.26.
+- Nicht auf der VM geprüft.
+
+## 0.22.0-beta.255
+
+- **Patientenkarte als Bauteil für alle Module (core_api 5, Auftrag des Nutzers 11.12.2026: Patient aus T2med überall oben wie in der Kasse, mit großem
+  rotem Herz):** `KienzleModul::patientKarte($p, $knoepfe)` und `patientWeg()` (`Symbole::patientKarte|patientWeg`), im Browser
+  `Praxisherz.patientKarte({…})` und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet ein Klick auf Herz oder Name die Akte
+  (`POST /arbeitsplatz/akte`, Hinweis in der Karte). Herz 28 px, Stile für klickbare Karten und Mülltonne jetzt in `core.css`. Umgestellt: Fragebogen,
+  Scores, Sono, Signatur, Telefon (SMS, Akteneintrag). Dateifelder überall wie ein zweiter Knopf. Suche: „Automatisch in T2med eintragen“ (Kasse),
+  Homepage „Einstellungen“. Gemeinsam mit Fragebogen 0.1.0-beta.50, Sono 0.1.0-beta.23, Signatur 0.1.0-beta.76, Telefon 0.1.0-beta.82, Fax 0.1.0-beta.41,
+  QM 0.1.0-beta.20, Homepage 0.1.0-beta.33, Personal 0.1.0-beta.35 und Kasse 2.3.4-beta.112. Nur mit den Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.254
+
+- **Patient für alle Module im selben Tab (Wunsch des Nutzers):** Wer einen Patienten aus T2med öffnet (Kasse, Signatur, Sono, Fragebogen), merkt ihn im
+  Browser-Tab (`Praxisherz.patient` in `core.js`, `sessionStorage` `ph-patient`: Modul, Pfad, Verweis, CSRF-Marke des Moduls, Name – kein Token). Öffnet man
+  im selben Tab ein anderes dieser Module, holt es sich den Patienten samt T2med-Zugang über eine einmalige Übergabe des abgebenden Moduls (neue Klasse
+  `KienzleUebergabe` in der Modulhilfe: Fassung 2 wie Signatur → Kasse, gemeinsamer Austauschordner je Modulpaar, 2 Minuten, Zugang endet wie beim
+  ursprünglichen Aufruf). Ein neuer Aufruf aus T2med ersetzt den Patienten überall, „Entfernen“ in einem Modul nimmt ihn überall heraus; nach 4 Stunden
+  ist er vergessen. Telefon nimmt nicht teil. Tests `tests/php/uebergabe.php`, `tests/core/test_patient_js.py`. Nicht im Browser mit allen Modulen,
+  nicht gegen echtes T2med, nicht auf der VM geprüft.
+- „Neu in Praxisherz“: Eintrag dazu.
+
+## 0.22.0-beta.253
+
+- **T2med-Zugriff der Module schneller (Wunsch des Nutzers: Patientenaufruf dauert teils 10 s):** `KienzleFhir::anfrage` benutzt je Objekt einen cURL-Griff
+  weiter (`curl_reset`): Folgeanfragen an T2med (Ablage mit Dokument + Eintrag + Kontaktdaten, Sono-Bundle, Signatur, Fragebogen, Telefon,
+  `kontextOhneAkte` mit bis zu fünf Anfragen) sparen den TCP- und TLS-Aufbau. Gepackte Antworten werden angenommen (`CURLOPT_ENCODING`, Grenze gilt
+  entpackt). `KienzleFhir::$zeiten` (Namensauflösung, Verbindung, TLS, Antwort, gesamt in ms) für Messungen der Module. Lokal gegen einen erfundenen
+  HTTPS-Server geprüft (drei Anfragen, ein TLS-Aufbau), nicht gegen echtes T2med.
+- **Agent 2.8.3:** Kennt ein PC den Servernamen nicht, fragte der Starter zweimal nach dem Namen (Verbindung und Browser-Adresse); eine gescheiterte
+  Namensauflösung dauert unter Windows oft Sekunden. Jetzt merkt er sich die erste (`nameFehlt`). Nicht unter Windows geprüft.
+- Gemeinsam mit Kasse 2.3.4-beta.114 (schneller Start aus T2med): „Neu in Praxisherz“. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.252
+
+- **Agent 2.8.2: Aktualisierung über langsame Leitungen (VPN).** Die Selbstaktualisierung brach nach festen 3 Minuten ab („Übertragung abgebrochen:
+  context deadline exceeded … reading body“). Jetzt bricht der Agent nur ab, wenn `DownloadStille` = 60 s lang keine Daten kommen (höchstens
+  `DownloadFrist` = 30 Minuten insgesamt), und hält währenddessen das Lebenszeichen in `status.json` frisch. Dadurch meldet der Start der geplanten
+  Aufgabe alle 5 Minuten während einer Aktualisierung nicht mehr fälschlich „ein anderer Agent läuft noch und gibt nicht frei“ (`AndererAgentLebt` zählt
+  ein frisches Lebenszeichen jetzt auch während der Aktualisierung; hängt der Agent, veraltet es nach 3 Minuten wie bisher).
+- **Prozentanzeige beim Aktualisieren** (Wunsch des Nutzers): Das Symbol in der Taskleiste zeigt „wird aktualisiert … 45 %“ und „lädt die neue Fassung:
+  45 % (3,1 von 7,0 MB)“. Der Agent schreibt den Fortschritt alle 2 Sekunden (`LadenTakt`) nach `status.json` (`laden_bytes|laden_gesamt|laden_zeit`);
+  die Größe kommt aus `Content-Length` oder der neuen Kopfzeile `X-Praxisherz-Groesse` der Basis (gepackt fehlt die Länge). Solange Daten kommen,
+  zeigt das Symbol auch nach mehr als 6 Minuten nicht „Update hängt“. Den Fortschritt sieht man erst bei der nächsten Aktualisierung nach 2.8.2.
+- **nginx am Agent-Port 8444 schickt das Programm gepackt** (`gzip_types application/octet-stream`, etwa halbe Datenmenge; Go entpackt selbst). Das hilft
+  schon Agent 2.8.1 beim Laden von 2.8.2. JSON-Antworten mit Zugangsdaten bleiben ungepackt. Nicht auf der VM, nicht unter Windows und nicht über ein
+  echtes VPN geprüft.
+
+## 0.22.0-beta.251
+
+- **Agent am Port 8444: „Unbekannter Servername“ behoben.** Am Zertifikats-Port schickt der Agent die Kopfzeile `Host: <name>:8444`; die Basis nahm
+  nur den Namen ohne Port oder mit `:443` an und lehnte ab (Protokoll des Agents: „Eigenes Zertifikat noch nicht eingetragen: Server: Unbekannter
+  Servername.“). `Config::ownHost($host, $port)` nimmt jetzt den Port des Eingangs: `:8444` nur für Anfragen über den Agent-Port (nginx setzt dort
+  immer `KIENZLE_AGENT_ZERT`), `:443` nur über 443. Der Test schickt den Host jetzt wie der Agent mit Port.
+- **Firewall-Seite zeigt die festen Ports einzeln** (443, 80, 8444 mit Zweck) und bei aktiver Firewall je Port „offen“ bzw. „fehlt in den geladenen
+  Regeln“ – vorher stand Port 8444 nur in einem Satz. Nicht auf der VM und nicht unter Windows geprüft.
+
+## 0.22.0-beta.250
+
+- **Nach außen keine „Kienzle“-Namen mehr** (Wunsch des Nutzers 11.12.2026): Kennung beim Abruf der Updates von GitHub `praxisherz-update` (vorher
+  `kienzle-suite-update`), Start-ISO `praxisherz-iso`; gemeinsam mit Kasse 2.3.4-beta.113, Signatur 0.1.0-beta.76 und Telefon 0.1.0-beta.82 (Kennungen gegenüber
+  T2med, SIP-Kennung der Telefonanlage). Neuer Test `tests/core/test_aussen_namen.py` lehnt „Kienzle“ in User-Agent- und SIP-Kennungen ab. Interne Namen
+  (Dienste, Ordner, Namensräume) bleiben bewusst; Patientenseiten, Briefkasten, WordPress-Plugin und Lizenzserver enthielten schon keinen solchen Namen.
+
+## 0.22.0-beta.249
+
+- Gemeinsam mit Aufgaben 0.1.0-beta.32 (Abläufe): Suche der Seitenleiste findet „Abläufe“ (auch „Workflow“, „Grippeimpfstoff“), „Neu in Praxisherz“.
+
+## 0.22.0-beta.248
+
+- **Fehlerbehebung zu beta.232 (Port 8444 für den Agent):** Die Firewall speichert bestätigte Regeln fest ab und erzeugte sie nur beim Laden über
+  Einrichtung → Sicherheit → Firewall neu. Auf Servern, deren Firewall vor beta.232 bestätigt wurde, blieb Port 8444 deshalb zu; der Agent meldete
+  „Eigenes Zertifikat noch nicht eingetragen … :8444: i/o timeout“. Neu: `kienzle-firewall nachziehen` (`firewall.nachziehen`) erzeugt die Regeln aus der
+  letzten bestätigten Wahl (`status.json`: gleiche Netze, Art, Module, eigene Ports) neu und ergänzt nur die festen Ports der Basis; läuft im Installer
+  und beim Start des Servers (`boot`). Die Firewall-Seite nennt Port 8444 und warnt, wenn er in den geladenen Regeln fehlt. Nicht auf der VM geprüft.
+- **Firewall-Tabelle heißt jetzt `inet praxisherz`** (Wunsch des Nutzers, vorher `inet kienzle`). Jede geladene Regeldatei entfernt die alte Tabelle;
+  `nachziehen` stellt gespeicherte Regeln beim Update und Start von selbst um, „nicht bestätigt“ bringt auch eine Firewall mit altem Namen zurück.
+  Zum Aufheben im Notfall jetzt `sudo nft delete table inet praxisherz`.
+- **Agent 2.8.1 – Drucker mit altem Servernamen** (gemeldet vom Nutzer 11.12.2026): Zeigte ein eigener virtueller Drucker (vKasse, vBriefversand, vTermine …) noch auf
+  einen Namen, den der PC nicht mehr kennt (z. B. `kienzle.praxis.internal`), ließ Windows ihn weder umstellen noch löschen (0x80070002, 0x80070001). Jetzt nimmt
+  `drucker-agent.ps1` (`RegistrierungEntfernen`) in diesem Fall nur den Eintrag dieses eigenen Druckers aus der Registrierung
+  (`HKLM:\SYSTEM\CurrentControlSet\Control\Print\Printers\<Name>`, Druckwarteschlange dabei angehalten) und legt ihn neu an; der Anschluss bleibt. So am PC des Nutzers
+  von Hand erfolgreich ausgeführt; der Agent selbst nicht unter Windows geprüft.
+
+## 0.22.0-beta.247
+
+- Gemeinsam mit Aufgaben 0.1.0-beta.31 (Vorrat aus Bestellartikeln anlegen, Ablaufdatum per Scan): „Neu in Praxisherz“.
+
 ## 0.22.0-beta.246
 
-- Personal 0.1.0-beta.35 (Monatsabschluss, Arbeitszeitnachweis, Auffälligkeiten, Tabelle fürs Lohnbüro, Stundenlohn, Löschfrist; siehe `modules/personal/RELEASE.md`):
-  Suche der Seitenleiste kennt die neuen Ziele, „Neu in Praxisherz“ nennt sie. Nicht auf der VM geprüft.
+- Gemeinsam mit Fragebogen 0.1.0-beta.50 (Muster „Aufnahmebogen Vertretung“): „Neu in Praxisherz“.
 
 ## 0.22.0-beta.245
 

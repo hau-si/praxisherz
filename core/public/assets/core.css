@@ -522,7 +522,35 @@ main.modul { max-width: 1400px; }
 .pk-knopf, a.button.pk-knopf { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 8px 13px; border-radius: 10px; font-size: 14px; }
 .pk-weg { background: var(--weiss); border: 1px solid var(--rot-4); color: var(--rot-10); }
 .patient-karte [hidden] { display: none !important; }
+.patient-karte[hidden] { display: none; }
+.pk-marke svg.ico { width: 28px; height: 28px; }
+button.pk-marke { border: 0; border-radius: 0; font: inherit; font-weight: 750; font-size: 13px; min-height: 0; cursor: default; }
+button.pk-name { display: block; width: auto; align-self: flex-start; border: 0; background: none; padding: 0; min-height: 0; text-align: left; font: inherit; color: inherit; cursor: default; max-width: 100%; }
+.patient-karte.mit-akte .pk-akte { cursor: pointer; }
+.patient-karte.mit-akte button.pk-name:hover strong { text-decoration: underline; }
+.patient-karte.mit-akte button.pk-marke:hover { filter: brightness(.96); }
+.pk-symbol { padding: 8px 10px; }
+.pk-symbol svg.ico { color: var(--rot-10); }
+.pk-knoepfe form { margin: 0; display: inline-flex; }
 @media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } }
+/* Patientenwahl ohne T2med (Entwurf A, beta.261): leere Patientenkarte mit Suche im Telefonbuch und „Von Hand“ (Praxisherz.patientWahl in core.js) */
+.ph-wahl .ph-suche { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ph-wahl .ph-suche > svg.ico { width: 22px; height: 22px; color: var(--grau-9); flex: none; }
+.ph-wahl .ph-suche input { flex: 1; min-width: 200px; font-size: 18px; }
+.ph-wahl .ph-wahl-hinweis { flex-basis: 100%; font-size: 13px; }
+.ph-treffer { list-style: none; margin: -4px 0 10px; padding: 6px; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 12px; box-shadow: 0 8px 22px #24463d18; max-width: 760px; }
+.ph-treffer[hidden], .ph-hand[hidden] { display: none; }
+.ph-treffer li { display: flex; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.ph-treffer li.aktiv, .ph-treffer li[data-i]:hover { background: var(--gruen-2); }
+.ph-treffer li strong { min-width: 200px; }
+.ph-treffer li.ph-treffer-fuss { cursor: default; font-size: 13px; }
+.ph-treffer li.ph-treffer-fuss:hover { background: none; }
+.ph-hand { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px 12px; align-items: end; margin: -4px 0 10px; padding: 14px 16px; background: var(--weiss); border: 1px solid var(--grau-5); border-radius: 12px; }
+.ph-hand label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; margin: 0; }
+.ph-hand .ph-hand-fehler { grid-column: 1 / -1; margin: 0; }
+.ph-ablage { display: flex; gap: 6px; align-items: center; margin: -4px 0 10px; font-size: 13px; color: var(--gruen-10); }
+.ph-ablage svg.ico { width: 16px; height: 16px; }
+@media (max-width: 760px) { .ph-hand { grid-template-columns: 1fr 1fr; } .ph-treffer li { flex-wrap: wrap; gap: 4px 10px; } .ph-treffer li strong { min-width: 0; flex-basis: 100%; } }
 /* Praxis → Öffnungszeiten (Basis beta.55, Entwurf B mit Feiertagsteil aus A) */
 .zt-kopf { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
 .zt-kopf a.button:last-child { margin-left: auto; }
@@ -890,6 +918,7 @@ button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: "";
 }
 /* Einheitlicher Leerzustand (Paket 3): ein ruhiger Kasten mit Satz, auf Wunsch Symbol und Knopf (KienzleModul::leer). */
 p.leerstand { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 10px 0; padding: 18px 16px; border: 1px dashed var(--grau-6); border-radius: 12px; background: var(--grau-1); text-align: center; }
+p.leerstand[hidden] { display: none; }
 p.leerstand svg.ico { width: 22px; height: 22px; color: var(--grau-8); }
 
 /* Anmeldung mit Mitarbeiterkarte: Kasten auf der Anmeldeseite, Tabellen der Kartenverwaltung */
@@ -925,3 +954,7 @@ img.praxis-logo { max-width: 320px; max-height: 110px; border: 1px solid var(--g
 
 /* Öffnungszeiten: Vorschau, solange die Eingabe unvollständig ist */
 [data-zt-vorschau].zt-veraltet { opacity: .55; }
+/* Dateifelder überall wie ein zweiter Knopf (statt des ungestalteten Knopfs des Browsers) */
+input[type="file"] { font: inherit; font-size: 14px; color: var(--grau-9); }
+input[type="file"]::file-selector-button { font: inherit; font-size: 14px; font-weight: 650; border: 0; border-radius: 10px; padding: 8px 14px; margin-right: 10px; background: var(--soft); color: var(--gruen-9); cursor: pointer; }
+input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }

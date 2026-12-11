@@ -49,6 +49,12 @@ final class Anrufe {
                 $menue++;
             }
         }
+        // Warteschlange: wer ist Mitglied, wer hat sich abgemeldet (pausiert)?
+        $mitglied = [];
+        foreach ($schlange as $q) {
+            if (strtolower($q['event'] ?? '') !== 'queuemember' || ($q['queue'] ?? '') !== 'praxis') continue;
+            if (preg_match('#^PJSIP/(\d{2,8})$#D', (string)($q['stateinterface'] ?? $q['location'] ?? ''), $m)) $mitglied[$m[1]] = (string)($q['paused'] ?? '0') === '1' ? 'ab' : 'an';
+        }
         $telefone = [];
         foreach ($nebenstellen as $n) {
             $nr = (string)($n['nummer'] ?? '');
@@ -60,7 +66,7 @@ final class Anrufe {
                 $s === 'NOT_INUSE' => 'frei',
                 default => 'aus',
             };
-            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : ''];
+            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : '', 'schlange' => $mitglied[$nr] ?? ''];
         }
         $warten = [];
         foreach ($schlange as $q) {
@@ -133,6 +139,73 @@ final class Anrufe {
             if ($nr === '') unset($p[$wer]); else $p[$wer] = $nr;
             Anlage::atomar(Anlage::$data . '/plaetze.json', (string)json_encode($p), 0600);
         });
+    }
+
+    /** Grund der Abmeldung von der Warteschlange (gleich WS_GRUND in lib/anlage.py und lib/telefon-ereignisse: so wird die Abmeldung gemerkt). */
+    public const WS_GRUND = 'Praxisherz';
+
+    /** Eigenes Telefon (das des Arbeitsplatzes geht vor) an der Warteschlange an- oder abmelden – wie die Taste am Telefon. */
+    public static function warteschlange(\KienzleModul $k, array $cfg, bool $an): string {
+        $eigen = self::meinTelefon($k, $cfg);
+        if ($eigen === '') throw new \InvalidArgumentException('Bitte zuerst „Mein Telefon“ wählen.');
+        $ami = null;
+        $r = self::aktion($ami, 'QueuePause', ['Interface' => 'PJSIP/' . $eigen, 'Paused' => $an ? 'false' : 'true', 'Reason' => self::WS_GRUND]);
+        if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Telefon ' . $eigen . ' gehört nicht zur Warteschlange oder die Telefonanlage hat abgelehnt.');
+        // Von Hand geschaltet: Die nächste Anmeldung am PC meldet das Telefon dann nicht mehr von selbst an.
+        if (is_file(Anlage::$data . '/ws-von-selbst.json') && isset(self::vonSelbstAb()[$eigen])) {
+            Anlage::gesperrt('plaetze', static function () use ($eigen): void {
+                $a = self::vonSelbstAb(); unset($a[$eigen]);
+                Anlage::atomar(Anlage::$data . '/ws-von-selbst.json', (string)json_encode((object)$a), 0600);
+            });
+        }
+        return $an ? 'Telefon ' . $eigen . ' ist an der Warteschlange angemeldet.' : 'Telefon ' . $eigen . ' ist von der Warteschlange abgemeldet. Es klingelt bei Anrufen von außen nicht mehr.';
+    }
+
+    /** Einstellung: beim Abmelden am PC das Telefon des Arbeitsplatzes von der Warteschlange abmelden (Vorgabe aus). */
+    public static function abmeldenAn(): bool { return is_file(Anlage::$data . '/ws-abmelden.an'); }
+
+    public static function abmeldenSetzen(bool $an): void {
+        $f = Anlage::$data . '/ws-abmelden.an';
+        if ($an) Anlage::atomar($f, "1\n", 0600); elseif (is_file($f)) unlink($f);
+    }
+
+    /** Marke für den Aufruf beim Abmelden (gilt nur in dieser Sitzung). */
+    public static function abmeldenMarke(string $csrf): string { return hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf); }
+
+    /** Telefone, die das Abmelden am PC von der Warteschlange genommen hat (Nummer → Zeit). Die nächste Anmeldung an dem Telefon meldet es wieder an. */
+    private static function vonSelbstAb(): array {
+        $a = json_decode((string)@file_get_contents(Anlage::$data . '/ws-von-selbst.json'), true);
+        return is_array($a) ? array_filter($a, 'is_int') : [];
+    }
+
+    /** Beim Abmelden am PC: eigenes Telefon abmelden, wenn es angemeldet ist. Liefert die Nummer oder ''. */
+    public static function beimAbmelden(\KienzleModul $k, array $cfg): string {
+        $eigen = self::abmeldenAn() ? self::meinTelefon($k, $cfg) : '';
+        if ($eigen === '') return '';
+        $ami = null;
+        $r = self::aktion($ami, 'QueuePause', ['Interface' => 'PJSIP/' . $eigen, 'Paused' => 'true', 'Reason' => self::WS_GRUND]);
+        if (strtolower($r[0]['response'] ?? '') !== 'success') return '';
+        Anlage::gesperrt('plaetze', static function () use ($eigen): void {
+            $a = self::vonSelbstAb(); $a[$eigen] = time();
+            Anlage::atomar(Anlage::$data . '/ws-von-selbst.json', (string)json_encode($a), 0600);
+        });
+        return $eigen;
+    }
+
+    /** Nach der Anmeldung: hat das Abmelden am PC das eigene Telefon von der Warteschlange genommen, meldet es sich wieder an. */
+    public static function nachAnmeldung(\KienzleModul $k, array $cfg): string {
+        if (!is_file(Anlage::$data . '/ws-von-selbst.json')) return '';
+        $eigen = self::meinTelefon($k, $cfg);
+        if ($eigen === '' || !isset(self::vonSelbstAb()[$eigen])) return '';
+        try {
+            $ami = null;
+            self::aktion($ami, 'QueuePause', ['Interface' => 'PJSIP/' . $eigen, 'Paused' => 'false', 'Reason' => self::WS_GRUND]);
+        } catch (\RuntimeException) { return ''; }
+        Anlage::gesperrt('plaetze', static function () use ($eigen): void {
+            $a = self::vonSelbstAb(); unset($a[$eigen]);
+            Anlage::atomar(Anlage::$data . '/ws-von-selbst.json', (string)json_encode((object)$a), 0600);
+        });
+        return $eigen;
     }
 
     /** Wählen: erst klingelt das eigene Telefon, nach dem Abheben wählt die Anlage die Nummer. */

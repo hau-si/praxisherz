@@ -21,8 +21,17 @@ final class Uebertragung {
      */
     public static function ohneAkte(\KienzleModul $k, array $e): ?array {
         if (!Einladungen::einstellungen()['ohne_akte'] || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
-        if ($e['pid'] === '' || $e['geburtsdatum'] === '') return null;
+        if (($e['pid'] === '' && (string)($e['nummer'] ?? '') === '') || $e['geburtsdatum'] === '') return null;
         return $k->t2medZugang(60);
+    }
+
+    /**
+     * Angaben für KienzleFhir::kontextOhneAkte: T2med-ID oder Patientennummer (Telefonbuch), Geburtsdatum; Nachname = letztes Wort des Namens
+     * (gesucht wird nach Nachname und Geburtsdatum, die Patientennummer muss dann genau passen).
+     */
+    public static function patientFuerT2med(array $e): array {
+        $teile = preg_split('/\s+/u', trim((string)$e['name'])) ?: [];
+        return ['pid' => (string)$e['pid'], 'nummer' => (string)($e['nummer'] ?? ''), 'nachname' => (string)end($teile), 'vorname' => '', 'geburtsdatum' => (string)$e['geburtsdatum']];
     }
 
     /** Gültiger T2med-Kontext für diese Einladung (neuester), sonst null. */
@@ -176,7 +185,7 @@ final class Uebertragung {
                 // ohne geöffnete Akte (Device Flow der Basis): Kontext über die T2med-ID des Patienten, Geburtsdatum geprüft
                 try {
                     if ($p === null) {
-                        $r = $fhir->kontextOhneAkte($zugang, ['pid' => $e['pid'], 'geburtsdatum' => $e['geburtsdatum']]);
+                        $r = $fhir->kontextOhneAkte($zugang, self::patientFuerT2med($e));
                         $p = Start::ohneAkte($r['kontext'], $r['patient'], $jetzt);
                     }
                     $token = (string)$zugang['token'];

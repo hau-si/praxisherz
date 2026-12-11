@@ -1,5 +1,48 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.30
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Auf der Startseite und bei „Neue Untersuchung“ ohne Patienten aus T2med dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand); die Wahl öffnet „Neue Untersuchung“ mit Name, Geburtsdatum und Patientennummer – damit klappt die Ablage „ohne Akte“.
+- Abstand unter der Patientenkarte behoben (die lange Liste links streckte die obere Zeile).
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
+## 0.1.0-beta.29
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Warten auf Bilder: Die offene Untersuchung fragt alle 8 s nur noch nach der Zahl der Bilder (`GET /sono/bilder-zahl?id=`, `Studien::bilderZahl`) statt die ganze Seite mit Befund und PDF-Vorschau neu zu bauen.
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 0.1.0-beta.28
+
+- **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Stand beim Zurückholen von Bildern (`/sono/holen-stand`) nur noch per POST mit Marke (sammelt Geholtes ein, schreibt also); fragt nicht im Hintergrund-Tab und zeigt Fehler des Servers an.
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Meldungen nach „Untersuchungsart ändern“ und „Wieder öffnen“.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.27
+
+- Austauschordner mit Telefon (Patient des Tabs auch im Telefon, Basis 0.22.0-beta.257 nötig – ältere Basis lehnt mehr als fünf Austauschordner ab). Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.26
+
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** Kasse/Privat und Seite der Leistung werden wie bei der letzten Untersuchung derselben Art vorbelegt
+  (Ziffern aus der heutigen Vorbelegung), sichtbar markiert „Wie zuletzt“ (`Studien::befund`, `leistung_vor`).
+- Nicht am Gerät, nicht mit T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.25
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Patientenkarte aus der Basis (core_api 5): großes rotes Herz, ein Klick auf Herz oder Name
+  öffnet die Akte in T2med (mit Patientennummer). Die Karte steht jetzt oben über Befund und PDF-Vorschau (vorher nur über der mittleren Spalte);
+  „Anderer Patient“ ist eine Mülltonne. Seitenkopf: „Sono“ statt „Anwendungen“, Überschrift = Name der Seite (z. B. „Untersuchungen“), erster Knopf
+  mit Haus-Symbol. Braucht Basis 0.22.0-beta.255. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
+## 0.1.0-beta.24
+
+- **Patient gilt in allen Modulen dieses Tabs (Wunsch des Nutzers, braucht Basis 0.22.0-beta.254):** Routen `/patient-uebergabe` und `/uebergabe-einloesen` (wie Signatur); Austauschordner mit Kasse, Signatur und Fragebogen. `sono.js`: Beim Öffnen von Sono geht es einmal je Patient zu dessen offener bzw. neuer Untersuchung (wie beim Aufruf aus T2med); der Startcode liefert dafür `patient` mit. Mit älterer Basis bleibt alles wie bisher. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.23
+
+- **Schneller Aufruf aus T2med (Wunsch des Nutzers, wie Kasse 2.3.4-beta.114):** Der Starter antwortet sofort, der Browser öffnet direkt das Modul (`/#launch=…&m=sono` unter dem Modulpfad, ohne Umweg über die Startseite), der Patient wird erst danach aus T2med geladen (`Start::nachDerAntwort` mit `fastcgi_finish_request`). Das Einlösen wartet bis `Start::LADEN_SEKUNDEN` = 25 s; ein Fehler beim Laden erscheint im Browser (Spalten `starts.laedt|fehler`, DB 6). Der Browser zeigt solange „Patient wird aus T2med geladen …“. T2med-Abrufe nutzen die wiederverwendete Verbindung der Basis (`KienzleFhir`). Nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.22
 
 - **Vorgänge (Wunsch des Nutzers):** neuer Knopf „Vorgänge“ im Seitenkopf (`/sono/vorgaenge`): alle Untersuchungen als Tabelle (Datum, Patient, Geburtsdatum,

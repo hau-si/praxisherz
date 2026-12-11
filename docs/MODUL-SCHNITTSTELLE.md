@@ -190,7 +190,7 @@ Das Modul schreibt die **vollständige** Liste der Beiträge, die gerade im Prof
 - `text`: 1–1500 Zeichen, keine Steuerzeichen außer Zeilenumbruch; `url`: leer oder `https://…` (Knopf „Mehr erfahren“).
 - Höchstens 20 Beiträge. Eine leere Liste löscht alle Beiträge des Moduls bei Google.
 
-Der root-Dienst `kienzle-google-beitraege` (Pfad-Einheit, dazu alle 30 Minuten) liest den Auftrag (nur gewöhnliche Datei des Modul-Benutzers),
+Der root-Dienst `kienzle-google-beitraege` (Zeitgeber jede Minute, dazu alle 30 Minuten zum Auffrischen) liest den Auftrag (nur gewöhnliche Datei des Modul-Benutzers),
 entfernt ihn, gleicht mit Google ab (`mybusiness.googleapis.com/v4/…/localPosts`, Art `STANDARD`) und schreibt den Stand nach `stand`
 (root:ks-<id>, 0640): `{zeit, ok, meldung, titel, beitraege: {<schluessel>: {status: sichtbar|pruefung|abgelehnt|fehler, seit, meldung}}}` – ohne Texte.
 Zugang und Standort bleiben in der Basis (Einrichtung → Verbindungen → Google-Unternehmensprofil).
@@ -320,7 +320,21 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
 - Nur melden, was die Person selbst betrifft und sehen darf; Rechte im Modul prüfen. **Keine Patientendaten**, möglichst nur Zahlen.
 - Leere Liste = nichts steht an. Antwortet kein Modul, bleibt die Karte verborgen. Texte werden nie als HTML eingesetzt.
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
-- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in QM (`Dokumente::hinweise`), Tasks (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`) und Signatur (`Seite::hinweise`).
+- Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen elf Modulen außer Beispiel: QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
+
+### Beim Abmelden melden: Feld `abmelden` (ab Basis 0.22.0-beta.267)
+
+Ein Modul, das beim Abmelden der Person etwas zurücknehmen muss (Telefon: eigenes Telefon von der Warteschlange abmelden), darf neben `hinweise`
+das Feld `abmelden` liefern:
+
+```json
+{"hinweise": [], "abmelden": {"ziel": "/telefon/warteschlange-ab", "marke": "<64 Hex-Zeichen>"}}
+```
+
+- `ziel` muss im Pfad des meldenden Moduls liegen, `marke` ist ein nur in dieser Sitzung gültiger Wert (z. B. HMAC über die CSRF-Marke).
+- Die Basis merkt beides je Browser-Tab und ruft `ziel` einmal mit `POST` und dem Kopf `X-Praxisherz-Abmelden: <marke>` auf, bevor sie abmeldet
+  („Abmelden“, „Benutzer wechseln“, „Gehen stempeln und abmelden“). Sie wartet höchstens zwei Sekunden und meldet danach in jedem Fall ab.
+- Das Modul prüft Marke und Recht selbst und darf nichts voraussetzen: Wird der Browser einfach geschlossen, kommt kein Aufruf.
 
 ### Stand der Zeiterfassung: Feld `stempel` (ab Basis 0.22.0-beta.128)
 
@@ -462,6 +476,34 @@ weitergeben, damit dieses ebenfalls in die Akte schreiben kann (z. B. Signatur �
 
 Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Signatur `src/Uebergabe.php`, Kasse `App::uebergabeEinloesen`).
 
+### Patient für alle Module im selben Tab (Basis ab 0.22.0-beta.254)
+
+Kasse, Signatur, Sono, Fragebogen und (seit 0.22.0-beta.257) Telefon teilen sich den Patienten eines Browser-Tabs. Im Telefon gilt er zusätzlich nur
+für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen Browser. Gemeinsame Teile der Basis:
+
+- **Browser:** `Praxisherz.patient` (`core.js`), gespeichert im `sessionStorage` `ph-patient` = `{id, zeit, modul, pfad, ref, csrf, name, geburtsdatum, nummer}`
+  (nie ein Token; `ref` = Besuch der Kasse bzw. T2med-Kontext, `csrf` = Marke des abgebenden Moduls). Nach 4 Stunden vergessen.
+  - `merken({...})` nur beim **Aufruf aus T2med** (neue `id`; gleiche `modul` + `ref` behalten die `id`). Übernahmen merken nie neu.
+  - `holen(modul, schon)` fragt beim abgebenden Modul eine Übergabe an (Kasse: `api.php` Aktion `patient_uebergabe` {visit_id, ziel} mit `X-Kienzle-Csrf`;
+    sonst `POST /<pfad>/patient-uebergabe` {kienzle-csrf, kontext, ziel}) und liefert `{code, von, id}`. Fehler ⇒ `vergessen()`.
+  - Jedes Modul speichert an seinem Patienten die Kennung `ph`. Gilt sie nicht mehr (`gilt(ph)` falsch: anderswo „Entfernen“ = `vergessen()` oder neuer
+    Aufruf aus T2med), entfernt es seinen Patienten und holt ggf. den neuen.
+- **Server:** `KienzleUebergabe` in der Modulhilfe: `schreiben(von, ziel, kontext, token, bis, fhirBasis)` → Code, `lesen(von, ziel, code)` →
+  `{kontext, token, bis, basis, von}`. Ordner = Austauschordner des Paars (`uebergabe-<ziel>/`), Format Fassung 2 wie oben, inneres JSON zusätzlich mit
+  `basis` (FHIR-Adresse; leer = die der Basis). Gültig 120 s; der übernommene Zugang endet spätestens zu `bis`.
+- **Ziel:** Kasse `uebergabe_einloesen` {code, von}; Signatur, Sono, Fragebogen, Telefon `POST /<pfad>/uebergabe-einloesen` {kienzle-csrf, code, von}: wie ein Aufruf
+  aus T2med (Patient sofort per FHIR gelesen), Antwort wie `start-einloesen`. Ausnahme Telefon: Es hat kein `start-einloesen` und antwortet `{ok, name}`
+  (der Patient gilt dort für den Akteneintrag, je Browser oder je Person nach Einstellung).
+- Jedes Paar braucht einen Austauschordner (`[[exchange]]` in beiden `module.toml`). Ein neues Modul mit Patient: in `KienzleUebergabe::MODULE` aufnehmen
+  und mit allen anderen anmelden.
+- **Patient aus dem Telefonbuch oder von Hand (Basis ab 0.22.0-beta.264):** `Praxisherz.patient.waehlen({quelle: telefonbuch|hand, vorname, nachname,
+  geburtsdatum JJJJ-MM-TT, nummer})` speichert in `ph-patient` zusätzlich `quelle`, `vorname`, `nachname` (ohne `modul`, `pfad`, `ref`, `csrf`); `holen()` übergibt
+  so einen Patienten nie. Die Suche fragt das Telefon direkt aus dem Browser: `GET /telefon/patienten/wahl?q=<Text>` (Recht `patienten`, sonst 403 mit `fehler`)
+  → `{treffer: [{nummer, vorname, nachname, geburt}], verzeichnis}` (höchstens 10, nur Patienten, nie Telefonnummern; jedes Wort muss passen). Den Pfad des
+  Telefons findet core.js an `.menu-app[data-modul="telefon"]` der Seitenleiste. Mit Patientennummer legen Signatur (`vorgaenge.nummer`, DB 16) und Fragebogen
+  (`einladungen.nummer`, DB 12) bei eingeschalteter Einstellung „ohne Akte“ über `KienzleFhir::kontextOhneAkte` ab (Suche nach Nachname + Geburtsdatum, die
+  Patientennummer muss genau passen); Sono übernimmt sie in den Auftrag.
+
 ## Gemeinsame Symbole, T2med-Marke und Datumstasten (core_api 3, Basis ab 0.22.0-beta.115)
 
 - `KienzleModul::symbol(string $name, string $klasse = 'ico'): string` liefert ein Symbol aus der Tabelle der Basis (`core/php/Symbole.php`), unbekannte Namen ergeben eine leere Zeichenkette.
@@ -469,6 +511,23 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 - Im Browser (Seiten im Rahmen, `core.js`): `Praxisherz.symbol(name, klasse)` und `Praxisherz.t2medMarke(titel)` liefern fertige Elemente. Eingebettete Seiten ohne `core.js` nutzen `/assets/symbole.svg#<name>`.
 - Datumsfelder (`input type="date"`) verstehen auf allen Seiten im Rahmen die Tasten **h** (heute), **g** (gestern), **m** (morgen), **+** und **−** (ein Tag vor bzw. zurück). Module müssen dafür nichts tun; `min`/`max` werden beachtet, `input` und `change` werden ausgelöst.
 - `KienzleModul::hilfe(string $text): string` liefert den „?“-Knopf; die Erklärung erscheint beim Klick direkt darunter (core.js). `Praxisherz.meldung(text, ok, bei)` zeigt eine Meldung an Ort und Stelle; `data-frage="…?"` an Knopf oder Formular stellt eine Rückfrage ohne Browser-Fenster.
+
+## Feste Dateien der Module (core_api 6, Basis ab 0.22.0-beta.263)
+
+Jede Anfrage an ein Modul läuft durch die Anmeldeprüfung der Basis und durch PHP – auch CSS und Skripte. Der Browser soll sie deshalb möglichst
+nicht erneut holen. Die Modulhilfe enthält dafür `KienzleDatei`; im Router ganz an den Anfang, gleich nach dem Laden der Modulhilfe und vor
+Rechten, Datenbank und Seiten (wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen):
+
+```php
+$k = xx_modul();
+if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+```
+
+- Adressen in den Seiten mit `?v=<KienzleDatei::pruefsumme($datei)>` (erste 8 Zeichen MD5; die Kasse hängt ihre Version an und übergibt sie
+  als viertes Argument): dann ein Jahr gültig und unveränderlich (`private, max-age=31536000, immutable`), sonst eine Stunde.
+- ETag je Datei; gleicher ETag ⇒ 304 ohne Inhalt. CSS, Skripte, JSON und SVG ab 1 KB gepackt (gzip), wenn der Browser es kann – nur diese
+  festen Dateien, nie Seiten oder JSON mit Sitzungsmarken.
+- Nur die übergebenen Endungen (Teilmenge von `KienzleDatei::TYPEN`), nur Namen ohne Pfad; `ppd` als Anhang. Test: `tests/php/modul_datei.php`.
 
 ## Gemeinsamer T2med-Zugriff (core_api 4, Basis ab 0.22.0-beta.211)
 

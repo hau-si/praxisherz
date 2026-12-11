@@ -5,8 +5,8 @@
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.111"
-core_api = "3"
+version = "2.3.4-beta.125"
+core_api = "6"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
 [system]
@@ -84,6 +84,15 @@ command = "printer/kienzle-letterxpress"
 formats = ["application/pdf", "application/postscript"]
 paper = "A4"
 share = ["ipp"]
+
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+[[exchange]]
+module = "telefon"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "sono"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 [[exchange]]
 module = "signatur"
