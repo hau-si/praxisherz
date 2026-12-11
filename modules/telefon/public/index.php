@@ -362,7 +362,10 @@ try {
                 $meldung = 'Liste eingelesen: ' . implode(', ', $teile) . '.';
             } elseif ($aktion === 'antworttexte-speichern') {
                 Antworttexte::speichern($_POST);
-                if ($admin) Akte::ohneAkteSetzen(($_POST['ohne_akte'] ?? '') === '1');
+                if ($admin) {
+                    Akte::ohneAkteSetzen(($_POST['ohne_akte'] ?? '') === '1');
+                    if (isset($_POST['patient_merken'])) Akte::merkenSetzen((string)$_POST['patient_merken']);
+                }
                 $meldung = 'Antworttexte gespeichert.';
             } elseif ($aktion === 'anrufen') {
                 $meldung = Anrufe::waehlen($k, $cfg, (string)($_POST['nummer'] ?? ''));
@@ -526,7 +529,7 @@ try {
         $inhalt = Ansicht::sms(['patient' => $akte['patient'] ?? null, 'bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => $k->praxis(), 'texte' => Antworttexte::laden()['texte'], 'gesendet' => $gesendet,
             'text' => $fehler !== null ? (string)($_POST['text'] ?? '') : '', 'an' => $fehler !== null ? (string)($_POST['an_frei'] ?? '') : '', 'csrf' => $k->csrf()], $meldung, $fehler);
     } elseif ($rel === '/antworttexte') {
-        $inhalt = Ansicht::antworttexte(Antworttexte::laden() + ['admin' => $admin, 'ohne_akte' => Akte::ohneAkteAn(), 'ohne_zugang' => method_exists($k, 't2medZugang') && $k->t2medZugang(0) !== null], $k->csrf(), $meldung, $fehler);
+        $inhalt = Ansicht::antworttexte(Antworttexte::laden() + ['admin' => $admin, 'ohne_akte' => Akte::ohneAkteAn(), 'patient_merken' => Akte::merken(), 'ohne_zugang' => method_exists($k, 't2medZugang') && $k->t2medZugang(0) !== null], $k->csrf(), $meldung, $fehler);
     } elseif ($rel === '/statistik') {
         $zeitraum = isset(Statistik::ZEITRAUM[(string)($_GET['zeitraum'] ?? '')]) ? (string)$_GET['zeitraum'] : 'woche';
         $inhalt = Ansicht::statistik(Statistik::auswerten($zeitraum), $zeitraum);

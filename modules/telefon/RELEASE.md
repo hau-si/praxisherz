@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.87
+
+- **Einstellbar, wo der Patient aus T2med gemerkt wird (Wunsch des Nutzers):** Telefon → Einstellungen → Antworttexte, Feld „Patient aus T2med merken“ (nur Admins): „je Arbeitsplatz (Browser)“ (Vorgabe, wie bisher) oder „je Benutzer“ (gilt an allen PCs derselben Person, Marke `patient-je-benutzer.an` im Ordner `akte`, `Akte::merken|merkenSetzen`). Beim Umstellen ist ein schon gemerkter Patient nicht mehr gewählt und muss einmal neu aus T2med aufgerufen werden. Nicht im Browser, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.86
 
 - **Patient gilt nur an diesem Arbeitsplatz und im Tab für alle Module (Wunsch des Nutzers):** Der Patient aus T2med („Akteneintrag aus Telefon“, „SMS an Patienten“) gilt nicht mehr je Person, sondern je Browser (Cookie `tf_platz`, `Akte::$platz`): Öffnet dieselbe Person an einem anderen Browser einen anderen Patienten, bleibt hier der eigene. Teilnahme an der Übergabe im Tab: `/patient-uebergabe` (`Akte::uebergeben`, nur der gerade gemerkte Kontext), `/uebergabe-einloesen` (`Akte::ausUebergabe`), `/patient-vergessen`; `app.js` übernimmt beim Öffnen den Patienten des Tabs (Seite lädt neu), „Patienten aus T2med vergessen“ nimmt ihn überall heraus. Austauschordner mit Kasse, Signatur, Sono, Fragebogen. Braucht Basis 0.22.0-beta.257. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.

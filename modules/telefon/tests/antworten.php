@@ -109,6 +109,17 @@ check($dw['kontext'] === 'ctx-k' && $dw['token'] === 'token-k', 'Weitergabe an d
 wirft(fn() => Akte::uebergeben($k, 'fragebogen', 'ctx-1'), 'fremder Kontext wird nicht weitergegeben', 'nicht mehr geöffnet');
 Akte::vergessen($k);
 check(Akte::aktuell($k) === null, 'vergessen nur an diesem Arbeitsplatz');
+// Einstellung „je Benutzer“: der Patient gilt an allen Browsern derselben Person.
+Akte::merkenSetzen('benutzer');
+check(Akte::merken() === 'benutzer', 'Einstellung je Benutzer gespeichert');
+Akte::$platz = str_repeat('c', 64);
+$tb = Akte::aktuell($k);
+Akte::$platz = str_repeat('d', 64);
+$td = Akte::aktuell($k);
+check($tb !== null && $tb['kontext'] === ($td['kontext'] ?? null), 'je Benutzer: an jedem Browser derselbe Patient');
+Akte::merkenSetzen('platz');
+check(Akte::merken() === 'platz', 'zurück auf je Arbeitsplatz');
+try { Akte::merkenSetzen('quatsch'); check(false, 'unbekannte Wahl abgelehnt'); } catch (\InvalidArgumentException) { check(true, 'unbekannte Wahl abgelehnt'); }
 Akte::$platz = '';
 check(Akte::passt($rezept, $p) && !Akte::passt(['daten' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '02.02.1960']], $p)
     && !Akte::passt(['daten' => ['vorname' => 'Moritz', 'nachname' => 'Mustermann']], $p) && Akte::passt(['daten' => ['nachname' => 'MUSTERMANN', 'geburtsdatum' => '1. Februar 1960']], $p)

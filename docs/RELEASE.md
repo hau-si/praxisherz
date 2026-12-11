@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.258
+
+- Suche: „Patient merken“, „Arbeitsplatz“, „Benutzer“ führen zu Telefon → Antworttexte (neue Einstellung Telefon 0.1.0-beta.87). Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.257
 
 - **Telefon nimmt am Patienten des Tabs teil (Wunsch des Nutzers):** `KienzleUebergabe::MODULE` um `telefon` ergänzt. Höchstzahl der Austauschordner je
