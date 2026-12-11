@@ -4,7 +4,7 @@ declare(strict_types=1);
 // die KI-Schnittstelle ist nachgestellt (Ki::$http), es geht nichts ins Internet.
 require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Akte, Anlage, Ansicht, Einfach, Ki, Stimmprobe, Vorgaenge, Welle};
+use KienzleTelefon\{Akte, Anlage, Ansicht, EinstAnsicht, Einfach, Ki, Stimmprobe, Vorgaenge, Welle};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -58,7 +58,7 @@ wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt 4
 Ansicht::$cfg = Anlage::laden();
 Ansicht::$admin = true;
 Ansicht::$bereich = 'ki';
-$html = Ansicht::einstellungen(Anlage::laden(), [], 'c' . str_repeat('0', 31), true, null, null, 'telefon.example.org', null, null);
+$html = EinstAnsicht::einstellungen(Anlage::laden(), [], 'c' . str_repeat('0', 31), true, null, null, 'telefon.example.org', null, null);
 check(str_contains($html, 'Auftragsverarbeitung') && str_contains($html, '§ 203 StGB') && str_contains($html, 'bestätigt von Erika Beispiel'), 'Datenschutz-Hinweise auf der Seite');
 check(!str_contains($html, 'sk-nurtest'), 'Schlüssel nicht auf der Seite');
 

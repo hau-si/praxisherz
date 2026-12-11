@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul telefon: T2med-Telefonverzeichnis (Laden, Suche, Nummern), Statistik, Seiten. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Anlage, Ansicht, Statistik, T2med, Verzeichnis};
+use KienzleTelefon\{Anlage, Ansicht, Statistik, StatistikAnsicht, T2med, Verzeichnis};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -146,9 +146,9 @@ check($a['muster'][4][10] === 2, 'Wochenmuster (Donnerstag 10 Uhr)');
 check(Statistik::auswerten('monat', $jetzt)['routen']['Überweisung'] === 1, 'Monat');
 check(Statistik::heute($jetzt) === ['anrufe' => 3, 'routen' => ['Rezept' => 2, 'Termin' => 1], 'warten' => 60], 'Leiste heute');
 Ansicht::$statistik = true;
-$html = Ansicht::statistik($a, 'woche');
+$html = StatistikAnsicht::statistik($a, 'woche');
 check(str_contains($html, '75 %') && str_contains($html, '0:50') && str_contains($html, 'tf-muster') && str_contains($html, 'aria-current="page"') && !str_contains($html, 'style="'), 'Statistik-Seite ohne Inline-Styles');
-check(str_contains(Ansicht::statistik(['daten' => false] + Statistik::auswerten('woche', $jetzt), 'woche'), 'Noch keine Anrufe'), 'leere Statistik');
+check(str_contains(StatistikAnsicht::statistik(['daten' => false] + Statistik::auswerten('woche', $jetzt), 'woche'), 'Noch keine Anrufe'), 'leere Statistik');
 
 // Anrufe: Namen und Akte, Suchfeld
 Ansicht::$patienten = true; Ansicht::$csrf = 'x';
