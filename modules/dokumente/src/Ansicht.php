@@ -49,7 +49,7 @@ final class Ansicht {
 
     public static function meldung(?string $ok, ?string $fehler): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . dk_h($fehler) . '</p>';
-        $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? FaxAnsicht::MELDUNGEN[$ok] ?? null) : null;
+        $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? FaxAnsicht::MELDUNGEN[$ok] ?? PostAnsicht::MELDUNGEN[$ok] ?? null) : null;
         return $text !== null ? '<p class="notice" role="status">' . dk_h($text) . '</p>' : '';
     }
 
@@ -380,7 +380,9 @@ final class Ansicht {
         $o .= '<details class="fold" id="eingaenge" open><summary><h2>Eingänge</h2></summary><div class="fold-body"><h3>Scaneingang</h3><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
             . '(Benutzer und Passwort: Einrichtung → Dienste → Netzwerkordner). Jede PDF-, PNG- oder JPEG-Datei darin wird übernommen und danach aus dem Ordner entfernt.</p>'
             . '<h3>Fax</h3><p>' . (Faxen::bereit() ? 'Empfangene Faxe kommen von der Telefonanlage (Modul Telefon) direkt in den Posteingang.' : 'Für den Faxempfang fehlt das Modul Telefon (Einrichtung → Module); es kommt nichts an.') . '</p>'
-            . '<h3>KIM</h3><p class="muted">Der Empfang von KIM-Nachrichten mit PDF-Anhang folgt in einer späteren Version.</p></div></details>';
+            . '<h3>E-Mail und KIM</h3><p>Anhänge aus E-Mail-Postfächern (auch eFax) und KIM-Nachrichten: siehe <a href="#post">E-Mail und KIM</a>.</p></div></details>';
+
+        $o .= PostAnsicht::fold(is_string($_GET['post'] ?? null) && preg_match('/^(neu-email|neu-kim|[0-9a-f]{8})$/D', $_GET['post']) ? $_GET['post'] : '');
 
         $o .= FaxAnsicht::einstellungen($k);
 

@@ -274,6 +274,56 @@ final class EinstAnsicht extends Ansicht {
         return self::karte('ki', 'KI-Zusammenfassung', $marke, $o . self::formular($csrf, 'ki-speichern', $f, 'Speichern', 'tf-form tf-breit'));
     }
 
+    /** Live-Gespräch mit der KI (Wunsch des Nutzers 12.12.2026; keine Entwürfe gezeigt): Anbieter für Antworten und Verstehen, wann, Texte, Hinweise. */
+    private static function liveKarte(string $csrf): string {
+        $h = 'tf_h';
+        $e = Live::laden();
+        $k = tf_modul();
+        $liste = $k->kiAnbieter();
+        $grund = Live::grund($k, self::$cfg);
+        $externe = $e['an'] ? Live::externe($e, $k) : [];
+        $marke = !$e['an'] ? self::tag('opt', 'aus') : ($grund !== '' ? self::tag('warn', 'nicht bereit') : ($externe ? self::tag('warn', 'externer Dienst') : self::tag('ok', 'im Praxisnetz')));
+        $o = '<p class="muted">Nach der Begrüßung meldet sich die KI, nimmt das Anliegen im Gespräch auf und fragt nach, was dem Team fehlt (z. B. Stärke und Packungsgröße eines Medikaments). '
+            . 'Danach fragt die Anlage wie bisher mit festen Ansagen nach Name und Geburtsdatum – diese Aufnahmen gehen nie an die KI. Am Ende steht ein Anliegen mit Zusammenfassung, Wortlaut und Aufnahme. '
+            . 'Die KI gibt keine medizinische Auskunft und verspricht nichts; bei Anzeichen eines Notfalls verweist sie auf die 112. Mit jeder Taste kommen Anrufende ins Tastenmenü.</p>'
+            . '<p class="muted"><strong>Ist kein Platz frei oder antwortet die KI nicht, läuft der Anruf ohne Wartezeit weiter wie bisher</strong> (Tastenmenü). '
+            . 'Gleichzeitig führt die KI so viele Gespräche, wie der gewählte Anbieter gleichzeitige Anfragen bekommt – das stellen Sie unter '
+            . '<a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein'
+            . ($e['an'] && $e['anbieter'] !== '' && $e['anbieter_ton'] !== '' ? ' (zurzeit ' . Live::plaetze($e, $k) . ')' : '') . '. Das Gespräch braucht den einfachen Ablauf des Sprachmenüs.</p>'
+            . ($e['an'] && $grund !== '' ? '<p class="error">' . $h($grund) . '</p>' : '');
+        $wahl = ['' => 'Bitte wählen'];
+        $wahlTon = ['' => 'Bitte wählen'];
+        foreach ($liste as $a) {
+            $name = $a['name'] . ($a['extern'] ? ' (extern)' : ' (im Praxisnetz)') . ($a['bereit'] ? '' : ' – in der Basis noch nicht bestätigt');
+            $wahl[$a['id']] = $name . ', ' . $a['plaetze'] . ($a['plaetze'] === 1 ? ' Anfrage' : ' Anfragen') . ' gleichzeitig';
+            $wahlTon[$a['id']] = $name . ($a['modell_ton'] === '' ? ' – ohne Modell für Aufnahmen' : '');
+        }
+        $zu = $e['zugestimmt'];
+        $warnung = '<div class="notice warn tf-ki-warnung" role="alert"><strong>Datenschutz: externer Dienst im Gespräch</strong><p>' . $h(Live::WARNUNG) . '</p></div>';
+        $o .= is_array($zu) && $externe ? '<p>' . self::tag('warn', 'externer Dienst') . ' <span class="muted">Zugestimmt von ' . $h((string)($zu['name'] ?? '')) . ' am '
+            . $h(date('d.m.Y, H:i', (int)($zu['zeit'] ?? 0))) . ' Uhr für ' . $h(implode(', ', array_map('strval', (array)($zu['namen'] ?? [])))) . '.</span></p>'
+            . '<details class="how"><summary>Hinweise noch einmal lesen</summary>' . $warnung . '</details>'
+            : '<details class="how"><summary>Vor der Wahl eines externen Dienstes lesen</summary>' . $warnung . '</details>';
+        $texte = '';
+        foreach (Live::TEXTE as $n => [$titel, $vorgabe]) {
+            $texte .= '<div class="tf-ansage"><label for="lv-' . $n . '">' . $h($titel) . '</label><textarea id="lv-' . $n . '" name="text[' . $n . ']" rows="2" maxlength="' . Live::MAX_TEXT
+                . '" placeholder="' . $h($vorgabe) . '">' . $h(Live::text($e, $n)) . '</textarea></div>';
+        }
+        $f = self::haken('an', 'Die KI nimmt Anliegen im Gespräch auf', $e['an'])
+            . self::auswahl('anbieter', 'Antworten der KI von', $wahl, $e['anbieter'])
+            . self::feld('modell', 'Anderes Modell für die Antworten (freiwillig)', $e['modell'], 'Leer = das Modell für Texte, das beim Anbieter in der Basis eingetragen ist.', 'text', ' maxlength="80"')
+            . self::auswahl('anbieter_ton', 'Verstehen (Sprache in Text) mit', $wahlTon, $e['anbieter_ton'])
+            . self::feld('modell_ton', 'Anderes Modell für das Verstehen (freiwillig)', $e['modell_ton'], 'Leer = das Modell für Aufnahmen des Anbieters. Der Anbieter muss Aufnahmen in Text umwandeln können.', 'text', ' maxlength="80"')
+            . self::auswahl('wann', 'Wann die KI Gespräche führt', Live::WANN, $e['wann'])
+            . self::feld('runden', 'Höchstens so viele Wortwechsel je Gespräch', (string)$e['runden'], 'Danach schließt die KI ab und die Anlage fragt nach dem Namen.', 'number', ' min="' . Live::RUNDEN[0] . '" max="' . Live::RUNDEN[1] . '" required')
+            . '<label for="tf-live-anweisung">Hinweise der Praxis für die KI (freiwillig)<textarea id="tf-live-anweisung" name="anweisung" rows="4" maxlength="' . Live::MAX_ANWEISUNG . '" '
+            . 'placeholder="z. B. Rezepte liegen nach zwei Werktagen bereit. Für Impfungen bitte nach dem Impfstoff fragen.">' . $h($e['anweisung']) . '</textarea>'
+            . '<small class="muted">Die festen Regeln (keine medizinische Auskunft, nie nach Namen fragen, Notfall) gelten immer und stehen nicht hier.</small></label>'
+            . '<details class="how"><summary>Feste Ansagen des Gesprächs</summary>' . $texte . '</details>'
+            . self::haken('datenschutz', 'Ich habe die Hinweise gelesen und stimme für die Praxis zu (nötig, wenn ein externer Dienst neu beteiligt ist).', false);
+        return self::karte('live', 'Gespräch mit der KI am Telefon', $marke, $o . self::formular($csrf, 'live-speichern', $f, 'Speichern', 'tf-form tf-breit'));
+    }
+
     /** Kopf eines Formulars des einfachen Ablaufs. */
     private static function einfachForm(string $csrf, string $innen): string {
         return '<form method="post" class="tf-form tf-breit"><input type="hidden" name="praxisherz-csrf" value="' . tf_h($csrf) . '"><input type="hidden" name="aktion" value="einfach-speichern">'
@@ -690,7 +740,7 @@ final class EinstAnsicht extends Ansicht {
             $teile['netz'] = self::karte('netz', 'Netz', $nz['lokal'] !== '' ? self::tag('ok', $nz['lokal']) : self::tag('warn', 'offen'), self::formular($csrf, 'netz-speichern', $form, 'Netz speichern')
                 . '<p class="muted">Firewall: Unter Einrichtung → Sicherheit → Firewall die Einträge „Telefon: …“ freischalten (Telefone 5060/UDP aus dem Praxisnetz, Anbieter 5070/UDP und Sprache 12000–12999/UDP von überall).</p>');
             $teile['verzeichnis'] = self::verzeichnisFold($csrf, self::$t2med);
-            $teile['ki'] = self::kiKarte($csrf);
+            $teile['ki'] = self::kiKarte($csrf) . self::liveKarte($csrf);
         }
         $b = self::$bereich;
         if ($leitung !== null) $b = 'leitungen';

@@ -1,17 +1,17 @@
-# Dokumente: Posteingang für Faxe, gescannte Post und (später) KIM-Nachrichten, dazu der Fax-Ausgang (Faxe senden, Telefonbuch, Sendeberichte). Dokumente werden aufbereitet (leere Seiten, Drehen,
+# Dokumente: Posteingang für Faxe, gescannte Post, E-Mail-Anhänge und KIM-Nachrichten, dazu der Fax-Ausgang (Faxe senden, Telefonbuch, Sendeberichte). Dokumente werden aufbereitet (leere Seiten, Drehen,
 # Texterkennung, Verkleinern), von einer KI erfasst (Absender, Art, Patient, Zusammenfassung, dringend), dem Patienten in T2med
 # zugeordnet, bearbeitet (Aufgaben, Vorlage bei Ärztin oder Arzt) und in die Akte gelegt.
 
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.8"
+version = "0.1.0-beta.9"
 core_api = "8"
 description = "Posteingang und Fax der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen (Absender, Art, Patient, dringend), vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker mit Telefonbuch und Sendeberichten (braucht das Modul Telefon)."
 
 [system]
-packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils"]
-services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer"]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils", "python3"]
+services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer", "praxisherz-dokumente-post.service", "praxisherz-dokumente-post.timer"]
 user = "ph-dokumente"
 data = "/var/lib/praxisherz/dokumente"
 
