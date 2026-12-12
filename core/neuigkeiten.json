@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.299",
+    "punkte": [
+      {
+        "titel": "Dokumente: groß lesen mit Zusammenfassung",
+        "text": "Das Dokument ist im Posteingang deutlich größer, die Zusammenfassung steht rechts oben immer im Blick. Der neue Lesemodus (Knopf über dem Dokument oder Taste L) zeigt das Dokument über das ganze Fenster; mit den Pfeiltasten blättern Sie zum nächsten Dokument, Ärztinnen und Ärzte bestätigen mit Enter „Gesehen und weiter“.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.297",
     "punkte": [
       {

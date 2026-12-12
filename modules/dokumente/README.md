@@ -4,6 +4,9 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 
 ## Was es kann
 
+- **Groß lesen mit Zusammenfassung:** Das Dokument nutzt den ganzen Bildschirm aus, die Zusammenfassung steht rechts oben immer im Blick.
+  Der Lesemodus (Knopf über dem Dokument oder Taste L) zeigt das Dokument über das ganze Fenster, zwei Seiten nebeneinander, oben Patient,
+  „Dringend“ und Zusammenfassung; Pfeiltasten blättern zum nächsten Dokument, Enter = „Gesehen und weiter“, Esc zurück.
 - **Lernt und folgt Regeln, auch ohne KI:** Korrekturen an Art, Absender und Kurzname merkt sich das Modul je Faxnummer oder Adresse; feste
   Regeln (Einstellungen → Regeln und Gelerntes) legen Art und Absender fest, legen immer vor oder räumen Werbung nach einigen Tagen weg.
   Arztbriefe per KIM bringen Absender, Datum und Patient aus der beiliegenden Datei mit.

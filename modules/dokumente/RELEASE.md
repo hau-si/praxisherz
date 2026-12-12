@@ -1,5 +1,20 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.11
+
+Leseansicht (Wunsch des Nutzers 12.12.2026: Dokumente schnell und groß lesen, gleichzeitig die Zusammenfassung sehen; Wahl: Entwurf A
+mit dem Lesemodus aus Entwurf B).
+
+- **Das Dokument ist größer:** Die Seite des Posteingangs nutzt breite Bildschirme aus (bis 1900 px statt 1400 px), Liste und rechte
+  Spalte sind schmaler, die Seitenbilder schärfer (150 statt 110 dpi). Der Knopf links über dem Dokument blendet die Liste aus und ein
+  (gemerkt je Browser).
+- **Zusammenfassung immer im Blick:** eigene Karte ganz oben in der rechten Spalte, die beim Blättern im Dokument stehen bleibt. Die
+  erkannten Angaben stehen kurz darunter; das Formular dazu klappt mit „Angaben ändern“ auf.
+- **Lesemodus** (Knopf „Lesemodus“ oder Taste L): das Dokument über das ganze Fenster, bei mehreren Seiten zwei nebeneinander; oben eine
+  Leiste mit Patient, „Dringend“, Zusammenfassung und „Dokument n von m“. Pfeiltasten blättern zum Dokument davor und danach, Enter =
+  „Gesehen und weiter“ (nur für Ärztin oder Arzt bei vorgelegten Dokumenten), Esc zurück zur Liste. Der Lesemodus bleibt beim Blättern an.
+- Nur in der Vorschau (Chromium) mit erfundenen Dokumenten geprüft; nicht auf der VM, nicht mit echten Faxen oder Scans.
+
 ## 0.1.0-beta.10
 
 Zehn Verbesserungen (Auswahl des Nutzers 12.12.2026 aus dreizehn Vorschlägen; keine Entwürfe gezeigt). Datenbank 5.

@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.299
+
+- **Begleitänderung zu Dokumente 0.1.0-beta.11 (Leseansicht mit Lesemodus):** Eintrag unter „Neu in Praxisherz“, Gestaltungsregel
+  (Leseseiten dürfen breiter als 1400 px sein), Versionstabelle im README, Bilder. Am Code der Basis ändert sich nichts.
+
 ## 0.22.0-beta.297
 
 - **Begleitänderung zu Dokumente 0.1.0-beta.10 und Telefon 0.1.0-beta.105 (zehn Verbesserungen im Posteingang):** Suche der Seitenleiste

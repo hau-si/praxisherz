@@ -224,6 +224,7 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   - Signatur → Kasse: Nach der Unterschrift eines Vorgangs aus der Kasse springt Signatur von selbst zurück zur Kasse, damit gleich
     bezahlt werden kann. Der Patient steht dort noch oben.
 - **Seitenbreite:** Alle Seiten eines Moduls sind gleich breit, `main.modul { max-width: 1400px; }`, auch Einstellungen und Listen.
+  Einzige Ausnahme: Seiten, auf denen ein Dokument gelesen wird (Posteingang in Dokumente, `main.dk-weit`, bis 1900 px), damit die Seite groß bleibt.
 - **Symbole statt Emojis:** einfache Liniensymbole (24er-Raster, Strich 2, `stroke="currentColor"`), z. B. für Zahlungsarten Karte,
   Geldschein, Bank, Brief.
 
