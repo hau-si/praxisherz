@@ -376,7 +376,6 @@ try {
                     Speicher::setzen('akte_umfang', isset(EinstAnsicht::UMFANG[(string)($_POST['akte_umfang'] ?? '')]) ? (string)$_POST['akte_umfang'] : 'voll');
                     $bilderArt = (string)($_POST['akte_bilder'] ?? '');
                     Speicher::setzen('akte_bilder', isset(Uebertragung::BILDER[$bilderArt]) ? $bilderArt : '');
-                    Speicher::setzen('akte_tiff', '');                       // frühere Einstellung, ersetzt durch akte_bilder
                     Speicher::setzen('ohne_akte', ($_POST['ohne_akte'] ?? '') === '1' ? '1' : '');
                     foreach ([1, 2, 3] as $n) if (isset(Bausteine::ARTEN[(string)($_POST['schnell_' . $n] ?? '')])) Speicher::setzen('schnell_' . $n, (string)$_POST['schnell_' . $n]);
                     sono_weiter($einst . '#akte', 'Gespeichert.');

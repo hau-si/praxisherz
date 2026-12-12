@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.34
+
+- **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** Die frühere Einstellung `akte_tiff` wird nicht mehr bei jedem Aufruf gelesen; die Datenbank-Migration (DB 7) übernimmt sie einmal als „Bilder zusätzlich als TIFF“ und löscht sie. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.33
 
 - **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-sono` (vorher `ks-sono`), Datenordner `/var/lib/praxisherz/sono`, Dienste `praxisherz-sono-…`, Programm unter `/opt/praxisherz/sono`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
