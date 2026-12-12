@@ -17,7 +17,8 @@ Fax und Telefon beruhen auf MIT-lizenziertem Code von Dr. Thomas Kienzle (Herkun
 `modules/telefon/kienzlefon/HERKUNFT.md`). Seit dem 08.12.2026 besteht keine Anbindung mehr an seine Projekte: Die Module werden hier
 eigenständig weiterentwickelt, ohne Abgleich mit seinen Repositories. Die Lizenzhinweise der übernommenen Teile bleiben bestehen.
 
-Heute (08.12.2026) gibt es die Module Kasse, Terminzettel, Signatur, Fragebogen, Sono, Telefon, Fax, QM, Aufgaben, Personal und Homepage.
+Heute (08.12.2026) gibt es die Module Kasse, Terminzettel, Signatur, Fragebogen, Sono, Telefon, Dokumente, QM, Aufgaben, Personal und Homepage
+(Stand 12.12.2026: das frühere Modul Fax ist in Dokumente aufgegangen).
 Fax und Telefon bauen auf Kienzlefax und Kienzlefon auf (MIT). Kienzlezeit ist nicht eingebunden; Zeiterfassung, Urlaub und
 Dienstplan sind eigener Code im Modul Personal.
 
@@ -45,7 +46,7 @@ praxisherz/
     fragebogen/         Fragebögen am Handy des Patienten (über den Briefkasten), Scores, Tablet, Praxisbewertung
     sono/               Ultraschall: DICOM-Warteliste, Bilder, Befund aus Bausteinen
     telefon/            Telefonanlage (Asterisk, Sprachmenü aus Kienzlefon), Anliegen, SMS
-    fax/                Fax über die Leitung des Moduls Telefon (aus Kienzlefax)
+    dokumente/          Posteingang (Scan, Fax, Hochladen) und Fax senden über die Leitung des Moduls Telefon
     qm/                 Qualitätsmanagement
     tasks/              Aufgabenlisten je Arbeitsplatz und Funktion, Team-Tafel, Gerätebuch, Bestellung, Vorrat
     personal/           Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Fristen, Zeiterfassung, Urlaub, Stundenkonto, Dienstplan

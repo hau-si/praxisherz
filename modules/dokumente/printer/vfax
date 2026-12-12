@@ -1,0 +1,4 @@
+#!/bin/sh
+# Faxdrucker (alle Namen aus [printer_list]): Der Druckauftrag wird zum Entwurf im Fax-Ausgang des Moduls Dokumente.
+# Gestartet vom virtuellen Drucker der Basis als ks-dokumente; den Druckernamen setzt die Basis in KIENZLE_DRUCKER.
+exec /usr/bin/php "$(dirname "$0")/../lib/druckauftrag.php" "${KIENZLE_DRUCKER:-vFax}" "$@"

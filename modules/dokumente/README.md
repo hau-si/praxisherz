@@ -1,10 +1,10 @@
 # Dokumente
 
-Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien. Versionen und Änderungen: [RELEASE.md](RELEASE.md).
+Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – und der Ort, an dem die Praxis Faxe sendet. Versionen und Änderungen: [RELEASE.md](RELEASE.md).
 
 ## Was es kann
 
-- **Eingänge:** Netzwerkordner „Scaneingang“ (PDF, PNG, JPEG vom Scanner), empfangene Faxe aus dem Modul Fax (sie liegen dann nur noch hier), Hochladen im Browser
+- **Eingänge:** Netzwerkordner „Scaneingang“ (PDF, PNG, JPEG vom Scanner), empfangene Faxe (über die Leitung des Moduls Telefon), Hochladen im Browser
   (auch per Ziehen auf die Liste). KIM-Nachrichten folgen in einer späteren Version.
 - **Aufbereitung** (jeder Schritt abschaltbar): leere Seiten entfernen, Text erkennen, wenn das Dokument keinen enthält (der Text liegt danach
   unsichtbar über dem Bild), Seiten gerade drehen, große Dateien verkleinern. Seiten lassen sich auch von Hand drehen und entfernen.
@@ -17,11 +17,16 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien. Versi
   Ansicht schicken, erledigen, Papierkorb (7 Tage).
 - **Vidieren:** Vorgelegte Dokumente stehen unter „Zu vidieren“; Dringendes liegt dort von selbst zusätzlich, bis es ärztlich gesehen ist.
   Der Vermerk der Ärztin oder des Arztes geht zurück an die Anmeldung.
+- **Fax senden (Bereich „Ausgang“):** auf einen Faxdrucker (vFax1 …) drucken, eine PDF-Datei hineinziehen, in den Netzwerkordner „Fax-Ausgang“
+  legen oder ein Dokument aus dem Posteingang nehmen. Links alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts
+  Empfänger und Versuche. Telefonbuch mit Favoriten, bis zu fünf Empfänger je Fax (jeder bekommt ein eigenes), mehrere Entwürfe zu einem Fax,
+  Faxdrucker mit fester Nummer (senden sofort), Bericht je Fax mit jedem Versuch, „Erneut senden“, Abbrechen. Sonderrufnummern sind gesperrt,
+  das Ausland nur nach Freigabe durch den Admin. Auf Wunsch E-Mail bei jedem empfangenen Fax.
 - **Ablage in T2med:** das Dokument als PDF in die Akte, auf Wunsch mit einem Karteieintrag aus Titel, Zusammenfassung und Vermerk.
 
 ## Was man braucht
 
-- Einen Scanner oder ein Multifunktionsgerät, das in einen Netzwerkordner (SMB) scannt. Für Faxe das Modul Fax.
+- Einen Scanner oder ein Multifunktionsgerät, das in einen Netzwerkordner (SMB) scannt. Für Faxe das Modul Telefon mit einer Leitung, die Fax überträgt.
 - Für die KI: einen eigenen Rechner mit Grafikkarte im Praxisnetz (OpenAI-kompatible Schnittstelle) **oder** einen externen Dienst, eingerichtet unter Einrichtung → Verbindungen → KI-Anbieter. Bei einem
   externen Dienst verlässt der vollständige Text jedes Dokuments die Praxis; das geht nur nach bestätigtem Datenschutz-Hinweis durch den Admin.
 - Für Suche und Ablage in T2med: die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med) und die Freigabe dieser Funktion durch T2med.
@@ -32,15 +37,17 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien. Versi
 2. Einrichtung → Dienste → Netzwerkordner: Zugang für die Freigabe „Scaneingang“ ansehen und am Scanner als Ziel eintragen.
 3. Für die KI: Einrichtung → Verbindungen → KI-Anbieter anlegen.
 4. Dokumente → Einstellungen: Eingänge, Aufbereitung, KI (Anbieter wählen) und T2med nach Bedarf einschalten.
-5. Praxis → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
+5. Für Fax: Dokumente → Einstellungen → Fax (Faxdrucker anlegen), danach Praxis → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
+6. Praxis → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
 
 ## Rechte
 
 - **Posteingang bearbeiten** (`eingang`, für MFA vorgewählt): Dokumente sehen, Angaben ändern, Aufgaben, vorlegen, ablegen, erledigen.
+- **Faxe senden** (`fax`, für MFA vorgewählt): Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch.
 - **Dokumente vidieren** (`vidieren`): vorgelegte und dringende Dokumente ansehen und als gesehen vermerken.
 - Einstellungen nur Admins. Aufgaben abhaken dürfen alle mit Zugang zum Modul.
 
 ## Stand
 
-Nur mit Tests und in der Vorschau geprüft: nicht auf der VM, nicht mit echtem Scanner, Fax, KI-Dienst oder T2med. Der Text der
+Nur mit Tests und in der Vorschau geprüft: nicht auf der VM, nicht mit echtem Scanner, echter Faxleitung, Faxdrucker unter Windows, KI-Dienst oder T2med. Der Text der
 Datenschutz-Hinweise ist nicht rechtlich geprüft.

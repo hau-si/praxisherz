@@ -129,8 +129,7 @@ class Grundregeln(Fehler):
         ok = manifest.check_text(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = true'))
         self.assertEqual([(r['id'], r['mfa']) for r in ok['rights']], [('ansehen', True), ('bearbeiten', False)])
         self.invalid(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = "ja"'), 'rights[1].mfa', 'true oder false')
-        alltag = (('tasks', ['abhaken', 'vorrat']), ('personal', ['eigenes']), ('qm', ['lesen']), ('sono', ['auftrag']), ('dokumente', ['eingang']),
-                  ('fax', ['senden', 'eingang', 'telefonbuch']))
+        alltag = (('tasks', ['abhaken', 'vorrat']), ('personal', ['eigenes']), ('qm', ['lesen']), ('sono', ['auftrag']), ('dokumente', ['eingang', 'fax']))
         for mid, soll in alltag:
             m = manifest.check_folder(ROOT / 'modules' / mid)
             self.assertEqual([r['id'] for r in m['rights'] if r['mfa']], soll, mid)
@@ -237,7 +236,7 @@ class Austausch(Fehler):
     def test_austausch(self):
         m = manifest.check_text(self.API2 + '\n[[exchange]]\nmodule = "telefon"\npurpose = "Faxaufträge"\n')
         self.assertEqual(m['exchange'], [{'module': 'telefon', 'purpose': 'Faxaufträge', 'path': '/var/spool/kienzle/austausch/beispiel_telefon'}])
-        self.assertEqual(manifest.exchange_dir('telefon', 'fax'), '/var/spool/kienzle/austausch/fax_telefon')
+        self.assertEqual(manifest.exchange_dir('telefon', 'dokumente'), '/var/spool/kienzle/austausch/dokumente_telefon')
 
     def test_dateifreigabe(self):
         """[[fileshare]]: Ordner im Datenverzeichnis, den ein Admin als Windows-Freigabe zum Ablegen einschalten kann."""

@@ -17,7 +17,7 @@ verkauft werden, auch wenn er öffentlich auf GitHub steht.
 | Quelle | Lizenz dort | Wo in Praxisherz | Stand |
 |---|---|---|---|
 | kienzlefon 2.7 | **MIT** (`LICENSE`) | `modules/telefon/kienzlefon/` (unverändert, eigene `LICENSE`) | bleibt, unbedenklich |
-| kienzlefax-fuer-linux 3.5.0 | **MIT** (`LICENSE`) | Vorlagen in `modules/telefon/lib/anlage.py` (Leitungen, Kanalgrenze, Telefonie), `modules/fax/src/Fax.php`; der Faxversand (`modules/telefon/lib/kfx/`) ist seit Telefon beta.100 eigener Code | bleibt für den Rest; MIT-Hinweis im Anhang der `LICENSE`, seit Fax beta.37/Telefon beta.63 auch im Modularchiv |
+| kienzlefax-fuer-linux 3.5.0 | **MIT** (`LICENSE`) | Vorlagen in `modules/telefon/lib/anlage.py` (Leitungen, Kanalgrenze, Telefonie), der Faxversand (`modules/telefon/lib/kfx/`) ist seit Telefon beta.100 eigener Code; das Modul Fax (`Fax.php`) ist seit 12.12.2026 entfernt, Fax senden ist im Modul Dokumente neu geschrieben (`Faxen.php`, eigener Code) | bleibt für den Rest; MIT-Hinweis im Anhang der `LICENSE`, seit Fax beta.37/Telefon beta.63 auch im Modularchiv |
 | kienzle-suite-beta (kienzle-sumup, Branch `rechnungseingang`) | Projekt von Dr. Simon Hauck | Basis (Anmeldung, Firewall, Drucker, Updater …), Kasse | eigener Code, bleibt |
 
 Nicht von Thomas: alle übrigen Module, Briefkasten, Lizenzserver, Start-ISO, VM, Agent und der größte Teil der Basis.

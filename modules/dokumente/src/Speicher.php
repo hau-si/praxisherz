@@ -2,16 +2,16 @@
 declare(strict_types=1);
 namespace KienzleDokumente;
 
-/** SQLite-Datenbank des Moduls (Dokumente, Aufgaben, Verlauf, Einstellungen); Schema über user_version. Dateien liegen in <daten>/dateien. */
+/** SQLite-Datenbank des Moduls (Dokumente, Aufgaben, Verlauf, Einstellungen); Schema über user_version. Dateien liegen in <daten>/dateien, Faxe zum Senden in <daten>/ausgang. */
 final class Speicher {
     public static string $data = '/var/lib/kienzle/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
-    public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'fax' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
-        'dringend_arzt' => '1'];
+    public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
+        'dringend_arzt' => '1', 'fax_tage' => '90', 'fax_ausland' => '', 'fax_mail' => '', 'fax_drucker' => ''];
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/dokumente.db';
@@ -113,6 +113,38 @@ final class Speicher {
             $pdo->exec('CREATE TABLE verlauf (id INTEGER PRIMARY KEY AUTOINCREMENT, dokument INTEGER NOT NULL REFERENCES dokumente(id) ON DELETE CASCADE, zeit INTEGER NOT NULL, wer TEXT NOT NULL, text TEXT NOT NULL)');
             $pdo->exec('CREATE INDEX verlauf_dokument ON verlauf (dokument, id)');
             $pdo->exec('CREATE TABLE werte (schluessel TEXT PRIMARY KEY, wert TEXT NOT NULL)');
+        }
+        if ($v < 2) {
+            // Fax-Ausgang. status: entwurf | wartet (liegt bei der Telefonanlage) | gesendet | fehler | abgebrochen; stand: Meldung des Fax-Dienstes,
+            // solange das Fax unterwegs ist (queued, preparing, calling, sending, retry, abbruch); versuche und verlauf als JSON.
+            $pdo->exec('CREATE TABLE faxe (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                status TEXT NOT NULL DEFAULT \'entwurf\',
+                datei TEXT NOT NULL,
+                titel TEXT NOT NULL DEFAULT \'\',
+                seiten INTEGER NOT NULL DEFAULT 0,
+                groesse INTEGER NOT NULL DEFAULT 0,
+                quelle TEXT NOT NULL DEFAULT \'\',
+                herkunft TEXT NOT NULL DEFAULT \'\',
+                erstellt INTEGER NOT NULL,
+                von TEXT NOT NULL DEFAULT \'\',
+                name TEXT NOT NULL DEFAULT \'\',
+                nummer TEXT NOT NULL DEFAULT \'\',
+                sofort INTEGER NOT NULL DEFAULT 0,
+                job TEXT NOT NULL DEFAULT \'\',
+                auftrag_zeit INTEGER NOT NULL DEFAULT 0,
+                stand TEXT NOT NULL DEFAULT \'\',
+                naechster INTEGER NOT NULL DEFAULT 0,
+                versuche TEXT NOT NULL DEFAULT \'\',
+                grund TEXT NOT NULL DEFAULT \'\',
+                fehlertext TEXT NOT NULL DEFAULT \'\',
+                gesendet_seiten INTEGER NOT NULL DEFAULT 0,
+                fertig INTEGER NOT NULL DEFAULT 0,
+                verlauf TEXT NOT NULL DEFAULT \'\',
+                geaendert INTEGER NOT NULL DEFAULT 0
+            )');
+            $pdo->exec('CREATE INDEX faxe_status ON faxe (status, erstellt)');
+            $pdo->exec('CREATE TABLE fax_kontakte (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, nummer TEXT NOT NULL UNIQUE, notiz TEXT NOT NULL DEFAULT \'\', favorit INTEGER NOT NULL DEFAULT 0)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

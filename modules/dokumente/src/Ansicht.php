@@ -8,8 +8,8 @@ namespace KienzleDokumente;
  * Erfassung und die Aktionen. Keine Inline-Styles (CSP), Symbole nur aus der Basis.
  */
 final class Ansicht {
-    /** @var array{eingang:bool,vidieren:bool,admin:bool} */
-    public static array $r = ['eingang' => false, 'vidieren' => false, 'admin' => false];
+    /** @var array{eingang:bool,vidieren:bool,fax:bool,admin:bool} */
+    public static array $r = ['eingang' => false, 'vidieren' => false, 'fax' => false, 'admin' => false];
     public static string $csrf = '';
     public static string $login = '';
 
@@ -20,7 +20,7 @@ final class Ansicht {
         'gewaehlt' => 'Patient zugeordnet.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.'];
 
     /** Pfad → [Knopftext, Titel, Symbol, Recht] */
-    public const SEITEN = ['/' => ['Posteingang', 'Posteingang', 'start', 'eingang'], '/vidieren' => ['Zu vidieren', 'Zu vidieren', 'arzt', 'vidieren'],
+    public const SEITEN = ['/' => ['Posteingang', 'Posteingang', 'start', 'eingang'], '/ausgang' => ['Ausgang', 'Fax-Ausgang', 'fax', 'fax'], '/vidieren' => ['Zu vidieren', 'Zu vidieren', 'arzt', 'vidieren'],
         '/aufgaben' => ['Aufgaben', 'Aufgaben zu Dokumenten', 'checkliste', 'alle'], '/einstellungen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'admin']];
 
     public static function kopf(string $base, string $csrf): string {
@@ -30,18 +30,18 @@ final class Ansicht {
             . '<script src="' . dk_h($base) . '/assets/dokumente.js' . $v('dokumente.js') . '" defer></script>';
     }
 
-    private static function u(string $pfad, array $q = []): string {
+    public static function u(string $pfad, array $q = []): string {
         $q = array_filter($q, fn($w) => $w !== '' && $w !== null && $w !== 0 && $w !== false);
         return dk_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
 
-    private static function ico(string $name): string { dk_modul(); return \KienzleModul::symbol($name); }
-    private static function hilfe(string $text): string { dk_modul(); return \KienzleModul::hilfe($text); }
-    private static function zeit(int $t): string { dk_modul(); return $t > 0 ? \KienzleModul::wann($t) : '–'; }
-    private static function groesse(int $b): string { return $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
+    public static function ico(string $name): string { dk_modul(); return \KienzleModul::symbol($name); }
+    public static function hilfe(string $text): string { dk_modul(); return \KienzleModul::hilfe($text); }
+    public static function zeit(int $t): string { dk_modul(); return $t > 0 ? \KienzleModul::wann($t) : '–'; }
+    public static function groesse(int $b): string { return $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
 
     /** Kurze Zeitangabe für die Liste: heute nur die Uhrzeit, sonst der Tag (Format der Basis). */
-    private static function kurz(int $t): string {
+    public static function kurz(int $t): string {
         if ($t <= 0) return '';
         dk_modul();
         return date('Y-m-d', $t) === date('Y-m-d') ? date('H:i', $t) : \KienzleModul::wann($t, false);
@@ -49,16 +49,17 @@ final class Ansicht {
 
     public static function meldung(?string $ok, ?string $fehler): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . dk_h($fehler) . '</p>';
-        return $ok !== null && isset(self::MELDUNGEN[$ok]) ? '<p class="notice" role="status">' . dk_h(self::MELDUNGEN[$ok]) . '</p>' : '';
+        $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? FaxAnsicht::MELDUNGEN[$ok] ?? null) : null;
+        return $text !== null ? '<p class="notice" role="status">' . dk_h($text) . '</p>' : '';
     }
 
     private static function darf(string $recht): bool {
-        return match ($recht) { 'alle' => self::$r['eingang'] || self::$r['vidieren'], default => self::$r[$recht] };
+        return match ($recht) { 'alle' => self::$r['eingang'] || self::$r['vidieren'], default => self::$r[$recht] ?? false };
     }
 
     /** Seitenkopf: auf jeder Seite dieselbe Knopfleiste. */
     public static function kopfzeile(string $route, array $z): string {
-        $zaehler = ['/' => [$z['offen'], $z['dringend'] > 0], '/vidieren' => [$z['vidieren'], true], '/aufgaben' => [$z['aufgaben'] ?? 0, false]];
+        $zaehler = ['/' => [$z['offen'], $z['dringend'] > 0], '/ausgang' => [$z['fax_fehler'] ?? Faxen::zahlen()['fehler'], true], '/vidieren' => [$z['vidieren'], true], '/aufgaben' => [$z['aufgaben'] ?? 0, false]];
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Dokumente</p><h1>' . dk_h(self::SEITEN[$route][1]) . '</h1></div><nav class="start-tools" aria-label="Dokumente">';
         foreach (self::SEITEN as $pfad => [$text, , $symbol, $recht]) {
             if (!self::darf($recht)) continue;
@@ -69,7 +70,7 @@ final class Ansicht {
         return $o . '</nav></header>';
     }
 
-    private static function form(string $aktion, int $id, string $innen, string $klasse = '', string $attr = ''): string {
+    public static function form(string $aktion, int $id, string $innen, string $klasse = '', string $attr = ''): string {
         return '<form method="post" action="' . dk_h(self::u('/aktion')) . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ($attr !== '' ? ' ' . $attr : '') . '><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '">'
             . '<input type="hidden" name="aktion" value="' . dk_h($aktion) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="zurueck" value="' . dk_h(self::$zurueck) . '">' . $innen . '</form>';
     }
@@ -143,7 +144,7 @@ final class Ansicht {
         $o .= '<p class="leerstand" data-dk-keine hidden>' . self::ico('filter') . 'Kein Dokument passt zu dieser Auswahl.</p></div></aside>';
 
         if ($d === null) {
-            return $o . '<section class="card dk-leer dk-arbeit"><h2>Kein Dokument gewählt</h2><p class="muted">Neue Faxe und gescannte Post erscheinen von selbst in der Liste links. '
+            return $o . '<section class="card dk-leer dk-arbeit"><h2>Kein Dokument gewählt</h2><p class="muted">Empfangene Faxe und gescannte Post erscheinen von selbst in der Liste links. '
                 . 'Gescannt wird in den Netzwerkordner „Scaneingang“; einzelne Dateien laden Sie mit dem „+“ über der Liste hoch.</p></section></div></main>';
         }
         return $o . '<div class="dk-arbeit">' . self::patientKarte($d) . '<div class="dk-flaeche">' . self::dokument($d, $personen, $k, $modus) . self::seitenleiste($d, $personen, $k, $modus) . '</div></div></div></main>';
@@ -189,7 +190,7 @@ final class Ansicht {
         return $o . '</div></section>';
     }
 
-    private static function feld(string $text, string $name, string $wert, string $attr = ''): string {
+    public static function feld(string $text, string $name, string $wert, string $attr = ''): string {
         return '<label class="dk-feld"><span>' . dk_h($text) . '</span><input name="' . $name . '" value="' . dk_h($wert) . '"' . ($attr !== '' ? ' ' . $attr : '') . '></label>';
     }
 
@@ -287,6 +288,7 @@ final class Ansicht {
                 $o .= '<details class="dk-auf"><summary>' . self::ico('checkliste') . 'Aufgabe anlegen</summary>' . self::form('aufgabe', $id, '<label class="dk-feld"><span>Was ist zu tun?</span><input name="text" maxlength="' . Dokumente::AUFGABE_MAX . '" required placeholder="z. B. Patient anrufen, Termin vereinbaren"></label>'
                     . '<div class="dk-zwei"><label class="dk-feld"><span>Für</span><select name="fuer">' . $fuer . '</select></label><label class="dk-feld"><span>Fällig</span><input type="date" name="faellig"></label></div><button class="button secondary">Anlegen</button>') . '</details>';
             }
+            if (self::$r['fax'] && !in_array($status, ['neu', 'papierkorb'], true)) $o .= self::form('fax-entwurf', $id, '<button class="button secondary mit-icon" title="Legt eine Kopie als Entwurf in den Fax-Ausgang; dort wählen Sie den Empfänger.">' . self::ico('fax') . 'Als Fax senden</button>');
             $o .= '<div class="dk-reihe">';
             if ($aktiv) $o .= self::form('erledigen', $id, '<button class="button secondary mit-icon">' . self::ico('haken') . 'Erledigt' . (Akte::an() && !(int)$d['abgelegt'] ? ' ohne Akte' : '') . '</button>');
             if ($status === 'erledigt') $o .= self::form('oeffnen', $id, '<button class="button secondary mit-icon">' . self::ico('rueckgaengig') . 'Wieder öffnen</button>');
@@ -336,12 +338,12 @@ final class Ansicht {
     }
 
     // ---- Einstellungen (nur Admin) -------------------------------------------------------------------------------
-    private static function einstForm(string $aktion, string $innen): string {
+    public static function einstForm(string $aktion, string $innen): string {
         return '<form method="post" action="' . dk_h(self::u('/aktion')) . '" class="dk-einstform"><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '"><input type="hidden" name="aktion" value="' . $aktion . '">'
             . '<input type="hidden" name="zurueck" value="' . dk_h(self::u('/einstellungen')) . '">' . $innen . '</form>';
     }
 
-    private static function haken(string $name, string $text, bool $an, string $tipp = ''): string {
+    public static function haken(string $name, string $text, bool $an, string $tipp = ''): string {
         return '<label class="dk-haken"><input type="checkbox" name="' . $name . '" value="1"' . ($an ? ' checked' : '') . '> ' . dk_h($text) . ($tipp !== '' ? ' ' . self::hilfe($tipp) : '') . '</label>';
     }
 
@@ -351,12 +353,12 @@ final class Ansicht {
         $ki = Ki::laden();
         $o = '<main class="modul dk">' . self::kopfzeile('/einstellungen', $z) . $meldung . '<div data-einst>';
 
-        $faxDa = @is_dir(Verarbeitung::$fax);
         $o .= '<details class="fold" id="eingaenge" open><summary><h2>Eingänge</h2></summary><div class="fold-body"><h3>Scaneingang</h3><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
             . '(Benutzer und Passwort: Einrichtung → Dienste → Netzwerkordner). Jede PDF-, PNG- oder JPEG-Datei darin wird übernommen und danach aus dem Ordner entfernt.</p>'
-            . '<h3>Fax</h3>' . self::einstForm('eingaenge', self::haken('fax', 'Empfangene Faxe aus dem Modul Fax übernehmen (sie liegen dann nur noch hier, nicht mehr im Faxeingang)', $w('fax'))
-                . '<p class="dk-klein">' . ($faxDa ? 'Das Modul Fax ist installiert. Die Faxe bleiben zusätzlich im Fax-Eingang.' : 'Das Modul Fax ist nicht installiert oder noch zu alt; es kommt nichts an.') . '</p><button class="button secondary">Speichern</button>')
+            . '<h3>Fax</h3><p>' . (Faxen::bereit() ? 'Empfangene Faxe kommen von der Telefonanlage (Modul Telefon) direkt in den Posteingang.' : 'Für den Faxempfang fehlt das Modul Telefon (Einrichtung → Module); es kommt nichts an.') . '</p>'
             . '<h3>KIM</h3><p class="muted">Der Empfang von KIM-Nachrichten mit PDF-Anhang folgt in einer späteren Version.</p></div></details>';
+
+        $o .= FaxAnsicht::einstellungen($k);
 
         $o .= '<details class="fold" id="aufbereitung"><summary><h2>Aufbereitung</h2></summary><div class="fold-body">' . self::einstForm('aufbereitung',
             self::haken('leer', 'Leere Seiten entfernen', $w('leer'), 'Seiten fast ohne dunkle Bildpunkte (z. B. Rückseiten beim beidseitigen Scannen). Die letzte Seite bleibt immer.')

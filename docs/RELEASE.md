@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.285
+
+- **Das Modul Fax ist entfernt; Fax senden gehört jetzt zum Modul Dokumente** (Dokumente 0.1.0-beta.4, Telefon 0.1.0-beta.101). Ein noch
+  installiertes Modul Fax bitte unter Einrichtung → Module entfernen.
+- Ohne Lizenz bleiben Telefon und Dokumente erreichbar (vorher Telefon und Fax). Suche der Seitenleiste: „Fax senden“, „Fax-Telefonbuch“
+  und „Faxdrucker“ führen nach Dokumente. „Neu in Praxisherz“, README, Bilder, Vorschau und Testlauf angepasst. Nicht auf der VM.
+
 ## 0.22.0-beta.284
 
 - Nur Begleitänderung zu Telefon 0.1.0-beta.100 und Fax 0.1.0-beta.49 (Faxversand neu geschrieben, Wiederholungen mit vorsichtigeren

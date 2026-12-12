@@ -1,5 +1,23 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.4
+
+- **Fax senden ist jetzt hier (Wahl des Nutzers: Entwurf C – Bereich „Ausgang“ neben dem Posteingang, gleicher Aufbau).** Das Modul Fax
+  entfällt; bitte unter Einrichtung → Module entfernen. Braucht Telefon ab 0.1.0-beta.101 und Basis ab 0.22.0-beta.285.
+- Links alle Faxe mit den Reitern „Zu senden“ (Entwürfe, wartende, gescheiterte), „Gesendet“ und „Telefonbuch“; in der Mitte das
+  Dokument; rechts Empfänger und – nach dem Senden – jeder Versuch mit Uhrzeit, Ergebnis und Einstellung.
+- Ein Fax entsteht durch Drucken auf einen Faxdrucker (vFax1 …; Drucker mit fester Nummer senden sofort), Hineinziehen einer PDF-Datei,
+  Ablegen im Netzwerkordner „Fax-Ausgang“ oder über „Als Fax senden“ an einem Dokument des Posteingangs.
+- Telefonbuch mit Favoriten und „zuletzt benutzt“; bis zu fünf Empfänger (jeder bekommt ein eigenes Fax); mehrere Entwürfe lassen sich
+  zu einem Fax zusammenfügen; „Erneut senden“, „Als Entwurf“ und Abbrechen eines wartenden Faxes.
+- Sonderrufnummern bleiben gesperrt, das Ausland nur nach Freigabe (Einstellungen → Fax, nur Admin). Gesendete Faxe verschwinden nach
+  90 Tagen (einstellbar), Entwürfe nach 14 Tagen. E-Mail bei jedem empfangenen Fax einstellbar. Neues Recht „Faxe senden“ (für MFA vorgewählt).
+- Empfangene Faxe kommen jetzt direkt vom Telefon in den Posteingang; der Schalter „Faxe übernehmen“ entfällt.
+- **Nicht übernommen:** Telefonbuch, alte Faxe und Berichte des Moduls Fax (Telefonbuch bitte neu eintragen), die Ablage empfangener Faxe
+  im Netzwerkspeicher und der Lauschordner auf dem Netzwerkspeicher.
+- Eigener Code von Praxisherz. Nur mit Tests und in der Vorschau geprüft; nicht auf der VM, nicht mit echter Leitung oder Faxgerät, der
+  Faxdrucker nicht unter Windows.
+
 ## 0.1.0-beta.3
 
 - **Empfangene Faxe liegen nur noch hier** (mit Fax ab 0.1.0-beta.48): Solange „Empfangene Faxe übernehmen“ eingeschaltet ist, meldet das

@@ -282,7 +282,7 @@ class Ansicht {
         $o .= '</section>';
         if ($cfg['fax']['leitung'] !== '') {
             $o .= '<section class="card"><h2>Fax</h2><p>Faxnummer ' . $h($cfg['fax']['nummer']) . ' · '
-                . ($faxBereit ? self::tag('ok', 'Modul Fax verbunden') : self::tag('warn', 'Modul Fax fehlt (Einrichtung → Module)')) . '</p></section>';
+                . ($faxBereit ? self::tag('ok', 'Modul Dokumente verbunden') : self::tag('warn', 'Modul Dokumente fehlt (Einrichtung → Module): dort werden Faxe gesendet und empfangen')) . '</p></section>';
         }
         return $o . ($einst ? self::einstZu() : '') . '</div>';
     }

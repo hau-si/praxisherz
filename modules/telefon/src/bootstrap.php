@@ -39,5 +39,5 @@ function tf_modul(): KienzleModul {
     return $k;
 }
 
-/** Ist der Austauschordner mit dem Modul fax da (beide Module installiert)? */
-function tf_fax_bereit(): bool { return is_dir((string)(getenv('KIENZLE_AUSTAUSCH') ?: '/var/spool/kienzle/austausch/fax_telefon')); }
+/** Ist der Austauschordner mit dem Modul dokumente da (beide Module installiert)? */
+function tf_fax_bereit(): bool { return is_dir((string)(getenv('KIENZLE_AUSTAUSCH') ?: '/var/spool/kienzle/austausch/dokumente_telefon')); }

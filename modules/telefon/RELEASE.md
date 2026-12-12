@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.101
+
+- **Gefaxt wird jetzt im Modul Dokumente** (ab Dokumente 0.1.0-beta.4); das Modul Fax entfällt. Der Austauschordner heißt
+  `dokumente_telefon` (vorher `fax_telefon`), das Format ist gleich geblieben (`docs/AUSTAUSCH-FAX.md`). Faxe, die beim Update gerade im
+  alten Ordner warteten, werden nicht mehr gesendet. Texte der Oberfläche nennen „Dokumente“. Nur mit Tests geprüft.
+
 ## 0.1.0-beta.100
 
 - **Faxversand neu geschrieben (eigener Code von Praxisherz):** Der Dienst für ausgehende Faxe, die Auswertung des Ergebnisses und die

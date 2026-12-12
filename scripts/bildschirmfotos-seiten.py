@@ -1,7 +1,7 @@
 import asyncio, pathlib, sys
 from playwright.async_api import async_playwright
 # Bildschirmfotos aller Seiten mit erfundenen Daten (Aufruf durch scripts/bildschirmfotos.sh): python3 scripts/bildschirmfotos-seiten.py <Zielordner> <Ordner der Basis-Seiten> [Name …]
-# Benötigt Playwright für Python und Chrome/Chromium. Kasse läuft auf Port 8099, Terminzettel, Signatur, QM, Tasks, Fax, Telefon und Homepage auf 8098 (Vorschau-Server des Skripts).
+# Benötigt Playwright für Python und Chrome/Chromium. Kasse läuft auf Port 8099, Terminzettel, Signatur, QM, Tasks, Dokumente, Telefon und Homepage auf 8098 (Vorschau-Server des Skripts).
 import os
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'docs/screenshots')
 B = 'file://' + (sys.argv[2] if len(sys.argv) > 2 else '/tmp/basis').rstrip('/') + '/'
@@ -23,11 +23,10 @@ shots = [
   ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1280, 1100), ('qm-import', M+'/qm/import', 1280, 860), ('qm-befragung', M+'/qm/befragung', 1280, 1500),
   ('tasks-start', M+'/tasks/?als=carla', 1280, 900), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1280, 700), ('tasks-bestellung', M+'/tasks/bestellung?als=carla', 1280, 900), ('tasks-vorrat', M+'/tasks/vorrat?als=carla', 1280, 800), ('tasks-ablaeufe', M+'/tasks/ablaeufe?als=carla', 1280, 900),
   ('personal-team', M+'/personal/team?id=1&reiter=vertrag', 1440, 1000), ('personal-fristen', M+'/personal/team?ansicht=fristen', 1280, 900), ('personal-urlaub', M+'/personal/urlaub', 1440, 1000), ('personal-dienstplan', M+'/personal/dienstplan', 1440, 1000), ('personal-start', M+'/personal/?als=carla', 1280, 900), ('personal-zeiten', M+'/personal/team?ansicht=zeiten', 1280, 800),
-  ('fax-senden', M+'/fax/', 1280, 980), ('fax-eingang', M+'/fax/eingang', 1280, 560),
   ('telefon-vorgaenge', M+'/telefon/', 1720, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
   ('telefon-anlage', M+'/telefon/anlage', 1280, 860), ('telefon-einstellungen', M+'/telefon/einstellungen?b=rufnummern', 1280, 900),
   ('telefon-sprachablauf', M+'/telefon/sprachmenue', 1280, 1300), ('telefon-anrufe', M+'/telefon/anrufe', 1280, 800), ('telefon-rufgruppen', M+'/telefon/rufgruppen', 1280, 1000), ('telefon-telefonbuch', M+'/telefon/telefonbuch?id=4', 1280, 900), ('telefon-tasten', M+'/telefon/einstellungen?b=tasten', 1440, 1000),
-  ('dokumente-start', M+'/dokumente/?id=1', 1720, 1100), ('dokumente-einstellungen', M+'/dokumente/einstellungen', 1280, 900),
+  ('dokumente-start', M+'/dokumente/?id=1', 1720, 1100), ('dokumente-ausgang', M+'/dokumente/ausgang?id=1', 1720, 1000), ('dokumente-einstellungen', M+'/dokumente/einstellungen', 1280, 900),
   ('sono-start', M+'/sono/?id=3', 1440, 1000), ('sono-vergleich', M+'/sono/?id=3&vgl=2', 1440, 1000), ('sono-geraete', M+'/sono/einstellungen?g=1', 1280, 1250), ('sono-bausteine', M+'/sono/bausteine?art=abdomen', 1440, 1000),
   ('fragebogen-start', M+'/fragebogen/', 1440, 1000), ('fragebogen-editor', M+'/fragebogen/vorlagen?id=1', 1440, 1000),
   ('fragebogen-scores', M+'/fragebogen/scores', 1440, 1000), ('fragebogen-score-editor', M+'/fragebogen/vorlagen?art=scores&score=1', 1440, 1000),
@@ -80,7 +79,7 @@ MODULE = [('Kasse', 'Karte, bar, Überweisung, Rechnungen aus T2med, IGeL/GOÄ')
           ('Qualitätsmanagement', 'QM-Handbuch, vidieren, Lesebestätigung'),
           ('Aufgaben', 'Abhaklisten, Team-Tafel, Gerätebuch, Bestellung, Vorrat'), ('Personal', 'Akte, Gehalt, Zeiterfassung, Urlaub, Dienstplan'),
           ('Fragebogen', 'Fragebögen aufs Handy der Patienten, Antworten in die Akte'), ('Telefon', 'Telefonanlage, Sprachmenü, Anliegen als Text'),
-          ('Fax', 'Faxdrucker, Telefonbuch, Faxeingang'), ('Homepage', 'Mitteilungen und Öffnungszeiten auf die Homepage')]
+          ('Dokumente', 'Posteingang für Fax und Scans, Fax senden'), ('Homepage', 'Mitteilungen und Öffnungszeiten auf die Homepage')]
 BASIS = ['Eine Anmeldung, Passkeys, OTP für Admins', 'Benutzer, Gruppen, Rechte je Modul', 'Firewall und Netzwerk', 'Verbindungen: T2med, E-Mail, SMS, NAS',
          'Öffnungszeiten, Feiertage, Bereitschaftsdienst', 'Drucker und virtuelle Drucker', 'Verschlüsselte Sicherung auf dem NAS', 'Updates je Teil, stabil oder beta']
 def architektur_html():

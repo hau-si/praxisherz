@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleDokumente\{Akte, Ansicht, Dokumente, Ki, Speicher, Verarbeitung};
+use KienzleDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Ki, Speicher, Verarbeitung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -36,8 +36,8 @@ try {
     $k = dk_modul();
     // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
-    $r = ['eingang' => $k->recht('eingang'), 'vidieren' => $k->recht('vidieren'), 'admin' => $k->istAdmin()];
-    if (!$r['eingang'] && !$r['vidieren']) $k->verweigern();
+    $r = ['eingang' => $k->recht('eingang'), 'vidieren' => $k->recht('vidieren'), 'fax' => $k->recht('fax'), 'admin' => $k->istAdmin()];
+    if (!$r['eingang'] && !$r['vidieren'] && !$r['fax']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     if ($wer['login'] === '') $k->verweigern();
     Ansicht::$r = $r;
@@ -57,12 +57,59 @@ try {
     if ($rel === '/hinweise') {
         // Für „Mein Überblick“ und die Zähler der Seitenleiste (docs/MODUL-SCHNITTSTELLE.md): nur Zahlen, nie Namen oder Inhalte.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
-        $json(['hinweise' => Dokumente::hinweise($r, $wer['login'], $base)]);
+        $json(['hinweise' => [...Dokumente::hinweise($r, $wer['login'], $base), ...($r['fax'] ? Faxen::hinweise($base) : [])]]);
     }
     if ($rel === '/stand') {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         $json(['stand' => Dokumente::stand()]);
     }
+    // ---- Fax-Ausgang ----
+    if (str_starts_with($rel, '/ausgang') && !$r['fax']) $k->verweigern();
+    if ($rel === '/ausgang/stand') {
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        Faxen::abgleichen();   // Stand der Faxe, die unterwegs sind, von der Telefonanlage holen
+        $json(['stand' => Faxen::stand()]);
+    }
+    if (preg_match('#^/ausgang/seite/([0-9]{1,9})/([0-9]{1,3})\.png$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        try {
+            $png = Faxen::seitenbild(Faxen::eins((int)$m[1]) ?? throw new InvalidArgumentException('Fax nicht gefunden.'), (int)$m[2]);
+        } catch (InvalidArgumentException | RuntimeException) { http_response_code(404); exit; }
+        header('Content-Type: image/png');
+        header('Cache-Control: private, max-age=86400');
+        header('Content-Length: ' . strlen($png));
+        echo $png;
+        exit;
+    }
+    if (preg_match('#^/ausgang/(datei|bericht)/([0-9]{1,9})$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        $f = Faxen::eins((int)$m[2]);
+        $pfad = $f ? ($m[1] === 'bericht' ? Faxen::berichtPfad($f) : Faxen::pfad($f)) : '';
+        if ($pfad === '' || !is_file($pfad)) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
+        header('Content-Type: application/pdf');
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: attachment; filename="Fax-' . (int)$m[2] . ($m[1] === 'bericht' ? '-Bericht' : '') . '.pdf"');
+        header('Content-Length: ' . filesize($pfad));
+        readfile($pfad);
+        exit;
+    }
+    if ($rel === '/ausgang/hochladen') {
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $max = 7 * 1024 * 1024;
+        if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB). Größere Dateien bitte in den Ordner „Fax-Ausgang“ legen.'], 413);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, $max + 1);
+        if (strlen($roh) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
+        try {
+            $name = rawurldecode((string)($_SERVER['HTTP_X_DOKUMENTE_DATEI'] ?? ''));
+            $id = Faxen::entwurf(Verarbeitung::alsPdf($roh), 'upload', mb_check_encoding($name, 'UTF-8') ? basename($name) : '', $wer['name']);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $json(['ok' => true, 'id' => $id]);
+    }
+
     if (preg_match('#^/seite/([0-9]{1,9})/([0-9]{1,3})\.png$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); exit; }
         $d = Dokumente::eins((int)$m[1]);
@@ -119,7 +166,8 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
-            'eingaenge', 'aufbereitung', 'ki', 't2med', 'ablauf' => 'admin',
+            'aufbereitung', 'ki', 't2med', 'ablauf', 'fax-einst', 'fax-drucker' => 'admin',
+            'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
@@ -187,9 +235,39 @@ try {
                 case 'aufgabe-loeschen':
                     Dokumente::aufgabeLoeschen((int)($_POST['aufgabe'] ?? 0));
                     dk_weiter($zurueck, 'aufgabe-ok');
-                case 'eingaenge':
-                    Speicher::setzen('fax', empty($_POST['fax']) ? '' : '1');
-                    dk_weiter($base . '/einstellungen#eingaenge', 'gespeichert');
+                case 'fax-entwurf':
+                    $d = Dokumente::eins($id);
+                    if (!$d || !is_file(Dokumente::pfad($d)) || in_array($d['status'], ['neu', 'papierkorb'], true)) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht faxen.');
+                    $fax = Faxen::entwurf((string)file_get_contents(Dokumente::pfad($d)), 'dokument', Dokumente::titel($d), $wer['name']);
+                    Dokumente::vermerken($id, $wer['name'], 'Als Fax-Entwurf in den Ausgang gelegt');
+                    dk_weiter($base . '/ausgang?id=' . $fax, 'fax-entwurf');
+                case 'fax-senden':
+                    $n = Faxen::senden($id, is_array($_POST['empf'] ?? null) ? $_POST['empf'] : [], is_array($_POST['anhang'] ?? null) ? $_POST['anhang'] : [], $wer, !empty($_POST['merken']));
+                    dk_weiter($base . '/ausgang?id=' . $id, $n > 1 ? 'fax-mehrere' : 'fax-gesendet');
+                case 'fax-erneut':
+                    Faxen::erneut($id, $wer);
+                    dk_weiter($base . '/ausgang?id=' . $id, 'fax-erneut');
+                case 'fax-abbrechen':
+                    Faxen::abbrechen($id, $wer['name']);
+                    dk_weiter($zurueck, 'fax-abbruch');
+                case 'fax-entwurf-zurueck':
+                    Faxen::alsEntwurf($id, $wer['name']);
+                    dk_weiter($base . '/ausgang?id=' . $id, 'fax-zurueck');
+                case 'fax-loeschen':
+                    Faxen::loeschen($id);
+                    dk_weiter(preg_replace('/([?&])id=[0-9]+&?/', '$1', $zurueck) ?? $zurueck, 'fax-weg');
+                case 'kontakt':
+                    $kid = Faxen::kontaktSpeichern($id, $_POST);
+                    dk_weiter($base . '/ausgang?bereich=buch&k=' . $kid, 'kontakt');
+                case 'kontakt-loeschen':
+                    Faxen::kontaktLoeschen($id);
+                    dk_weiter($base . '/ausgang?bereich=buch', 'kontakt-weg');
+                case 'fax-einst':
+                    Faxen::einstellungenSpeichern($_POST);
+                    dk_weiter($base . '/einstellungen#fax', 'gespeichert');
+                case 'fax-drucker':
+                    Faxen::druckerSpeichern(is_array($_POST['drucker'] ?? null) ? $_POST['drucker'] : []);
+                    dk_weiter($base . '/einstellungen#fax', 'gespeichert');
                 case 'aufbereitung':
                     foreach (['leer', 'ocr', 'drehen', 'verkleinern'] as $s) Speicher::setzen($s, empty($_POST[$s]) ? '' : '1');
                     dk_weiter($base . '/einstellungen#aufbereitung', 'gespeichert');
@@ -213,16 +291,18 @@ try {
                     dk_weiter($zurueck, '', 'Unbekannte Aktion.');
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
-            dk_weiter(in_array($aktion, ['eingaenge', 'aufbereitung', 'ki', 't2med', 'ablauf'], true) ? $base . '/einstellungen' : $zurueck, '', $e->getMessage());
+            dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 't2med', 'ablauf', 'fax-einst', 'fax-drucker'], true) ? $base . '/einstellungen' : $zurueck, '', $e->getMessage());
         }
     }
 
-    if (!in_array($rel, ['/', '/vidieren', '/aufgaben', '/einstellungen'], true)) { http_response_code(404); echo 'Seite nicht gefunden.'; exit; }
+    if (!in_array($rel, ['/', '/ausgang', '/vidieren', '/aufgaben', '/einstellungen'], true)) { http_response_code(404); echo 'Seite nicht gefunden.'; exit; }
     if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
     if ($rel === '/einstellungen' && !$r['admin']) $k->verweigern();
     if ($rel === '/vidieren' && !$r['vidieren']) $k->verweigern();
     // Wer nur vidiert, landet dort.
-    if ($rel === '/' && !$r['eingang']) { header('Location: ' . $base . '/vidieren', true, 303); $GLOBALS['dk_ort'] = $base . '/vidieren'; exit; }
+    if ($rel === '/' && !$r['eingang']) { $ziel = $base . ($r['vidieren'] ? '/vidieren' : '/ausgang'); header('Location: ' . $ziel, true, 303); $GLOBALS['dk_ort'] = $ziel; exit; }
+    if ($rel === '/aufgaben' && !$r['eingang'] && !$r['vidieren']) $k->verweigern();
+    if ($rel === '/ausgang') Faxen::abgleichen();
 
     header('Cache-Control: no-store');
     header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
@@ -233,6 +313,7 @@ try {
     $inhalt = match ($rel) {
         '/' => Ansicht::eingang($meldung, $_GET, $personen, $k, 'eingang'),
         '/vidieren' => Ansicht::eingang($meldung, $_GET, $personen, $k, 'vidieren'),
+        '/ausgang' => FaxAnsicht::ausgang($meldung, $_GET, $k),
         '/aufgaben' => Ansicht::aufgaben($meldung),
         '/einstellungen' => Ansicht::einstellungen($meldung, $k),
     };

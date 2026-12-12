@@ -169,7 +169,7 @@ class Anlage(unittest.TestCase):
         self.assertIn(' same => n,Goto(dial)\n', e)
 
     def test_fax_zielsperre(self):
-        """Der Wählplan für Faxe lehnt teure Sonderrufnummern ab – gleiche Liste wie im Modul fax."""
+        """Der Wählplan für Faxe lehnt teure Sonderrufnummern ab – gleiche Liste wie im Modul dokumente."""
         e = ''.join(self.a.render_extensions(self.a.check(beispiel())))
         block = e.split('[fax-out]')[1].split('[ph-fax-senden]')[0]
         for v in self.a.FAX_GESPERRT:
@@ -177,7 +177,7 @@ class Anlage(unittest.TestCase):
             self.assertIn(f'exten => _0049{v}X.,1,Goto(ph_gesperrt,1)', block)
         self.assertIn('exten => ph_gesperrt,1,UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: gesperrt)', block)
         self.assertNotIn('@SPERREN@', e)
-        php = (HERE.parent.parent / 'fax' / 'src' / 'Fax.php').read_text()
+        php = (HERE.parent.parent / 'dokumente' / 'src' / 'Faxen.php').read_text()
         liste = re.search(r"const GESPERRT = \[([^\]]*)\]", php).group(1)
         self.assertEqual(tuple(re.findall(r"'(\d+)'", liste)), self.a.FAX_GESPERRT)
 

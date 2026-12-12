@@ -1,7 +1,7 @@
 # Lizenzprüfung und Updates über den Lizenzserver
 
 Stand: Basis 0.22.0-beta.81 (29.11.2026) – **eingeschaltet**: Schlüssel `installer/lizenz/keys/praxisherz-lizenz-2026.pub.pem`, Lizenzserver `lizenz.praxisherz.de`. Entscheidungen des Nutzers: Repository privat, eigener Lizenzserver auf Webspace,
-Demo-Schlüssel mit frei wählbarem Ablaufdatum, monatliche Prüfung, 21 Tage Frist, danach Sperre – **Telefon und Fax laufen weiter**.
+Demo-Schlüssel mit frei wählbarem Ablaufdatum, monatliche Prüfung, 21 Tage Frist, danach Sperre – **Telefon und Fax (Modul Dokumente) laufen weiter**.
 
 ## Überblick
 
@@ -24,7 +24,7 @@ Praxisserver (Basis)  ── Schlüssel + Server-Kennung ──▶  Lizenzserver
 - **Frist und Sperre:** `ablauf` in `/var/lib/kienzle/lizenz/status.json` ist der Zeitpunkt, ab dem die Lizenz nicht mehr zählt:
   Ablaufdatum der Lizenz, letzte gültige Prüfung + 31 Tage, erste negative Antwort oder – ohne Schlüssel – der Tag, an dem die
   Lizenzprüfung auf diesem Server aktiv wurde. Danach 21 Tage Frist (roter Hinweis für Admins auf jeder Seite, Punkt im Überblick).
-  Nach der Frist lehnt die Basis in `/_auth/<modul>` alle Module außer `telefon` und `fax` ab (`Lizenz::FREI`); nginx leitet auf
+  Nach der Frist lehnt die Basis in `/_auth/<modul>` alle Module außer `telefon` und `dokumente` ab (`Lizenz::FREI`); nginx leitet auf
   die Erklärseite `/gesperrt`. Verwaltung, Sicherung und Lizenzseite bleiben erreichbar, Daten und Dienste der Module bleiben unberührt.
 - **Updates:** Mit aktiver Lizenzprüfung holen `update.py` und `module.py` Liste und Archive nur noch vom Lizenzserver
   (`/v1/releases`, `/v1/datei/<tag>/<name>`). Ohne gültigen Schlüssel gibt es keine Updates. Signatur und Prüfsummen der Releases

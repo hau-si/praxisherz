@@ -118,12 +118,6 @@ else
   echo 'pytest oder cryptography fehlt – Tests von Kienzlefon übersprungen.'
 fi
 
-step 'Modul Fax (modules/fax/tests)'
-php modules/fax/tests/fax.php
-php modules/fax/tests/seiten.php
-grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fax/module.toml | head -1)" modules/fax/VERSION || { echo 'modules/fax/VERSION passt nicht zu module.toml'; exit 1; }
-for h in modules/fax/bin/* modules/fax/printer/*; do sh -n "$h"; done
-
 step 'Modul Qualitätsmanagement (modules/qm/tests)'
 php modules/qm/tests/qm.php
 php modules/qm/tests/seiten.php
@@ -180,10 +174,11 @@ step 'Modul Dokumente (modules/dokumente/tests)'
 # Aufbereitung mit echtem gs, qpdf, pdftotext und tesseract (fehlt eines, überspringt sich der Test selbst)
 php modules/dokumente/tests/dokumente.php
 php modules/dokumente/tests/seiten.php
+php modules/dokumente/tests/fax.php
 for f in modules/dokumente/src/*.php modules/dokumente/lib/*.php modules/dokumente/public/index.php; do php -l "$f" >/dev/null; done
 if command -v node >/dev/null; then node --check modules/dokumente/public/assets/dokumente.js; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/dokumente/module.toml | head -1)" modules/dokumente/VERSION || { echo 'modules/dokumente/VERSION passt nicht zu module.toml'; exit 1; }
-for h in modules/dokumente/bin/*; do sh -n "$h"; done
+for h in modules/dokumente/bin/* modules/dokumente/printer/*; do sh -n "$h"; done
 
 step 'Modul Sono (modules/sono/tests)'
 php modules/sono/tests/sono.php

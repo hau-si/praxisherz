@@ -56,7 +56,7 @@ class Vorlagen(unittest.TestCase):
     def test_lizenztext_ueberall_gleich(self):
         # Die Lizenz liegt im Repository, im Update-Archiv der Basis und in den Archiven der Module mit übernommenem Code vor und muss überall dieselbe sein.
         text = (ROOT / 'LICENSE').read_text(encoding='utf-8')
-        for p in ('core/LICENSE', 'modules/kasse/LICENSE', 'modules/fax/LICENSE', 'modules/telefon/LICENSE', 'modules/terminzettel/LICENSE'):
+        for p in ('core/LICENSE', 'modules/kasse/LICENSE', 'modules/telefon/LICENSE', 'modules/terminzettel/LICENSE'):
             self.assertEqual((ROOT / p).read_text(encoding='utf-8'), text, p)
         for teil in ('Nutzungslizenz von Praxisherz', 'Copyright (c) 2026 Dr. Simon Hauck', 'nur mit einem gültigen Lizenzschlüssel', 'kostenpflichtigen Abonnement',
                      'Ärzte in Weiterbildung zählen nicht', 'modules/telefon/kienzlefon', 'Copyright (c) 2026 Dr. Thomas Kienzle',

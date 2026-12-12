@@ -7,7 +7,7 @@ After=kienzle-telefon-asterisk.service
 Type=simple
 User=ks-telefon
 Environment=KIENZLE_DATEN=/var/lib/kienzle/telefon
-Environment=KFX_BASE=/var/spool/kienzle/austausch/fax_telefon
+Environment=KFX_BASE=/var/spool/kienzle/austausch/dokumente_telefon
 WorkingDirectory=/var/lib/kienzle/telefon
 ExecStart=/usr/bin/python3 -B /opt/kienzle/telefon/current/lib/kfx/fax-dienst
 Restart=on-failure
@@ -31,7 +31,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/kienzle/telefon -/var/spool/kienzle/austausch/fax_telefon
+ReadWritePaths=/var/lib/kienzle/telefon -/var/spool/kienzle/austausch/dokumente_telefon
 
 [Install]
 WantedBy=multi-user.target
