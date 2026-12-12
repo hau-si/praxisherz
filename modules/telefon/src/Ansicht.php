@@ -57,14 +57,14 @@ class Ansicht {
             ['/anlage', '', 'Zustand der Anlage', false]],
         'Ansage' => [['/sprachmenue', '', 'Sprachablauf', false], ['/einstellungen', 'sprachmenue', 'Sprachmenü und Stimme', true]],
         'Anliegen' => [['/einstellungen', 'aufnahme', 'Aufnahme', true], ['/antworttexte', '', 'Antworttexte', false], ['/einstellungen', 'verzeichnis', 'Patienten aus T2med', true],
-            ['/einstellungen', 'ki', 'KI-Zusammenfassung', true]],
+            ['/einstellungen', 'ki', 'KI: Zusammenfassung und Gespräch', true]],
     ];
     /** Bereich, in dem das Ergebnis einer Aktion steht (wenn die Adresse keinen nennt). */
     public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'ws-abmelden' => 'kanaele', 'netz-speichern' => 'netz',
         'sprachmenue-speichern' => 'sprachmenue', 'piper-einrichten' => 'sprachmenue', 'piper-entfernen' => 'sprachmenue', 'kokoro-einrichten' => 'sprachmenue', 'kokoro-entfernen' => 'sprachmenue',
         'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
         'nebenstelle-mac' => 'telefone', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'einrichtung', 'tasten-speichern' => 'tasten', 'nebenstelle-tasten' => 'tasten',
-        'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'verzeichnis-loeschen' => 'verzeichnis', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki',
+        'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'verzeichnis-loeschen' => 'verzeichnis', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki', 'live-speichern' => 'ki',
         'einfach-speichern' => 'e-ablauf'];
     /** Gewählter Bereich (?b=…), Einstellungen der Anlage und Zustand für die Punkte der Leiste, Admin. */
     public static string $bereich = '';

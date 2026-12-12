@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Akte, Anlage, Einfach, Ki, Stimmprobe, Ansicht, BuchAnsicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge};
+use PraxisherzTelefon\{Akte, Anlage, Einfach, Ki, Live, Stimmprobe, Ansicht, BuchAnsicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -361,12 +361,12 @@ try {
                 $aktion === 'antworttexte-speichern' => $darfVorgaenge && $rel === '/antworttexte',
                 in_array($aktion, ['buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'], true) => $darfBuch && $rel === '/telefonbuch',
                 in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
-                $aktion === 'ki-speichern', $aktion === 'ws-abmelden' => $admin && $rel === '/einstellungen',
+                $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden' => $admin && $rel === '/einstellungen',
                 default => $darfNebenstellen,
             };
             if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht.');
             $neu = match ($aktion) {
-                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'ws-abmelden', 'rufgruppe-schalten', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
+                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rufgruppe-schalten', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
@@ -485,6 +485,12 @@ try {
                 $meldung = 'Whisper wird entfernt.';
             } elseif ($aktion === 'ki-speichern') {
                 $meldung = Ki::speichern($k, $_POST);
+            } elseif ($aktion === 'live-speichern') {
+                $meldung = Live::speichern($k, $_POST);
+                if (Live::laden()['an'] && ($cfg['kienzlefon']['aktiv'] ?? false) && Anlage::ttsBereit()) {
+                    try { Anlage::auftrag('erzeugen'); $meldung .= ' Die Ansagen des Gesprächs werden jetzt erzeugt (einige Minuten); danach meldet sich die KI.'; }
+                    catch (InvalidArgumentException) { $meldung .= ' Ein Auftrag läuft noch; bitte danach unter Einstellungen → Sprachmenü und Stimme „Ansagen erzeugen“ wählen.'; }
+                }
             } elseif ($aktion === 'einfach-speichern') {
                 $r = Anlage::speichern($neu, $k);
                 $cfg = $neu;

@@ -31,7 +31,7 @@ final class KiSeite {
         $anbieter = array_values(array_filter((array)($ki['anbieter'] ?? []), 'is_array'));
         $o = '<section><h2>KI-Anbieter</h2><p class="muted">Hier tragen Sie einen oder mehrere KI-Dienste ein. In den Modulen (z. B. Telefon, Dokumente) wählen Sie dann je Aufgabe, '
             . 'welcher Anbieter sie erledigt. Adresse und Schlüssel kennt nur ein eigener Dienst der Basis; die Module geben ihm ihre Aufträge. '
-            . 'Es läuft immer nur eine Anfrage – wer zuerst bedient wird, steht unten bei „Reihenfolge“.</p>';
+            . 'Wie viele Anfragen ein Anbieter gleichzeitig bekommt, stellen Sie bei ihm ein; wer zuerst bedient wird, steht unten bei „Reihenfolge“.</p>';
         foreach ($anbieter as $a) {
             $id = (string)($a['id'] ?? '');
             $extern = (bool)($a['extern'] ?? true);
@@ -51,7 +51,7 @@ final class KiSeite {
         $o .= '<details class="fold"' . (!$anbieter ? ' open' : '') . '><summary><h3>KI-Anbieter hinzufügen</h3></summary>' . self::formular([], $hidden) . '</details>';
         if (count($module) > 1) {
             $o .= '<details class="fold"><summary><h3>Reihenfolge</h3></summary><p class="muted">Wenn mehrere Module gleichzeitig etwas von der KI wollen, kommt zuerst das Modul, das weiter oben steht '
-                . '(sinnvoll vor allem bei einem eigenen KI-Server, der nur eine Anfrage auf einmal schafft).</p><ol class="ki-folge">';
+                . '(wichtig, wenn ein Anbieter nur eine Anfrage auf einmal bekommt). Gespräche in Echtzeit, etwa am Telefon, kommen immer zuerst.</p><ol class="ki-folge">';
             foreach (self::folge((array)($ki['vorrang'] ?? []), array_keys($module)) as $i => $mid) {
                 $o .= '<li>' . V::h($module[$mid]) . ($i > 0 ? ' <form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-vorrang', ['modul' => $mid])
                     . '<button class="secondary">An die erste Stelle</button></form>' : ' <span class="tag ok">zuerst</span>') . '</li>';
@@ -80,6 +80,7 @@ final class KiSeite {
             . V::input('url', 'Adresse (nur bei eigenem oder anderem Server)', 'text', (string)($a['url'] ?? ''), 'maxlength="200" placeholder="http://192.0.2.20:11434/v1"')
             . V::input('modell', 'Modell für Texte', 'text', (string)($a['modell'] ?? ''), 'maxlength="80" required placeholder="z. B. llama3.1:8b oder gpt-4.1-mini"')
             . V::input('modell_ton', 'Modell für Aufnahmen (freiwillig; wandelt Sprache in Text um)', 'text', (string)($a['modell_ton'] ?? ''), 'maxlength="80" placeholder="z. B. whisper-1"')
+            . V::input('plaetze', 'Gleichzeitige Anfragen (1 bis 8)', 'number', (string)max(1, (int)($a['plaetze'] ?? 1)), 'min="1" max="8" required title="Ein eigener KI-Server schafft meist nur eine Anfrage auf einmal, mit genug Grafikspeicher auch zwei; externe Dienste mehrere. So viele Gespräche kann die KI am Telefon auch gleichzeitig führen."')
             . V::input('schluessel', 'API-Schlüssel', 'password', '', 'autocomplete="new-password" placeholder="' . ($gesetzt ? 'gespeichert – leer lassen für unverändert' : 'bei eigenem Server oft nicht nötig') . '"')
             . ($gesetzt ? '<label class="check"><input type="checkbox" name="schluessel_entfernen" value="1"> Gespeicherten Schlüssel entfernen</label>' : '')
             . '<details class="how"><summary>Datenschutz-Hinweise für externe Dienste</summary><p>' . V::h(self::WARNUNG) . '</p></details>'
