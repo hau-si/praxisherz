@@ -103,7 +103,7 @@ final class Uebertragung {
     public const BILDER = ['' => 'Nur im Befund-PDF', 'pdf' => 'Zusätzlich als eigenes PDF (eine Seite je Bild)', 'tiff' => 'Zusätzlich als TIFF-Datei (eine Seite je Bild)'];
 
     public static function bilderArt(): string {
-        $w = Speicher::wert('akte_bilder', Speicher::wert('akte_tiff') === '1' ? 'tiff' : '');     // frühere Einstellung „akte_tiff“ gilt weiter
+        $w = Speicher::wert('akte_bilder', '');
         return isset(self::BILDER[$w]) ? $w : '';
     }
 
