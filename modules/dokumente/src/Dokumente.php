@@ -8,12 +8,13 @@ namespace KienzleDokumente;
  */
 final class Dokumente {
     public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'kim' => 'KIM'];
-    /** Arten, die die KI unterscheidet (Wunsch des Nutzers: Facharztbrief, Krankenhausbrief, Anfrage vom Pflegeheim, Werbung); alles andere „Sonstiges“. */
-    public const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage Pflegeheim', 'werbung' => 'Werbung', 'sonstiges' => 'Sonstiges'];
+    /** Arten, die die KI unterscheidet (Wunsch des Nutzers: Facharztbrief, Krankenhausbrief, Anfrage vom Pflegeheim, Pflegedienst, Werbung); alles andere „Sonstiges“. */
+    public const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'werbung' => 'Werbung', 'sonstiges' => 'Sonstiges'];
     public const OFFEN = ['neu', 'lesen', 'offen', 'vidiert'];
     public const MAX_PDF = 30 * 1024 * 1024;
     public const PAPIERKORB_TAGE = 7;
     public const AUFGABE_MAX = 200;
+    public const BETREFF_MAX = 120;
 
     public static function eins(int $id): ?array {
         $s = Speicher::pdo()->prepare('SELECT * FROM dokumente WHERE id = ?');
@@ -126,8 +127,8 @@ final class Dokumente {
         $art = (string)($p['art'] ?? '');
         $text = trim(mb_substr((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/u', '', str_replace("\r", '', is_scalar($p['zusammenfassung'] ?? null) ? (string)$p['zusammenfassung'] : '')), 0, 1500));
         $dringend = in_array($p['dringend'] ?? false, [true, 1, '1', 'true', 'ja'], true);
-        return ['art' => isset(self::ARTEN[$art]) ? $art : 'sonstiges', 'absender' => self::zeile($p['absender'] ?? '', 120), 'datum' => self::datum(self::zeile($p['datum'] ?? '', 10)),
-            'betreff' => self::zeile($p['betreff'] ?? '', 80), 'zusammenfassung' => $text, 'dringend' => $dringend ? 1 : 0, 'dringend_grund' => $dringend ? self::zeile($p['dringend_grund'] ?? '', 160) : ''];
+        return ['art' => isset(self::ARTEN[$art]) ? $art : 'sonstiges', 'absender' => self::zeile($p['absender'] ?? '', 120), 'kurz' => self::zeile($p['kurz'] ?? '', 40), 'datum' => self::datum(self::zeile($p['datum'] ?? '', 10)),
+            'betreff' => self::zeile($p['betreff'] ?? '', self::BETREFF_MAX), 'zusammenfassung' => $text, 'dringend' => $dringend ? 1 : 0, 'dringend_grund' => $dringend ? self::zeile($p['dringend_grund'] ?? '', 160) : ''];
     }
 
     public static function angabenSpeichern(int $id, array $p, string $wer): void {
@@ -154,8 +155,13 @@ final class Dokumente {
 
     public static function patientName(array $d): string { return trim($d['p_nachname'] . ($d['p_vorname'] !== '' ? ', ' . $d['p_vorname'] : '')); }
 
-    /** Einheitlicher Titel für Liste und Akte: „Krankenhausbrief Klinikum Beispielstadt 08.12.2026“. */
+    /**
+     * Einheitlicher Titel für Liste und Akte. Mit Benennungsregeln (Einstellungen → Benennung) nach dem Muster der Praxis, z. B.
+     * „FA Neurologie: Kontrolle Epilepsie“; ohne sie „Krankenhausbrief Klinikum Beispielstadt 08.12.2026“.
+     */
     public static function titel(array $d): string {
+        $regeln = Benennung::laden();
+        if ($regeln['an'] && ($d['art'] !== '' || $d['betreff'] !== '' || $d['absender'] !== '')) return Benennung::name($d, $regeln);
         $art = self::ARTEN[$d['art']] ?? '';
         $datum = self::datumText($d['datum'] !== '' ? $d['datum'] : date('Y-m-d', (int)$d['eingang']));
         $t = trim(($art !== '' && $d['art'] !== 'sonstiges' ? $art : ($d['betreff'] !== '' ? $d['betreff'] : 'Dokument')) . ' ' . $d['absender']);

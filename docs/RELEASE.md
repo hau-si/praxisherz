@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.288
+
+- **Fehler behoben: Dokumente ließ sich nicht aktualisieren, solange das frühere Modul Fax installiert war** („Drucker „vFax“ schon
+  verwendet“, Rücksprung auf die alte Version). Beim Installieren oder Aktualisieren von Dokumente entfernt die Basis das Modul Fax jetzt
+  von selbst (`module.ERSETZT`, `vorgaenger_entfernen`); dessen Daten bleiben liegen, das Telefonbuch wird wie bisher übernommen.
+  Nur mit Tests geprüft, nicht auf der VM.
+- Begleitänderung zu Dokumente 0.1.0-beta.6 (Benennungsregeln, Anweisung an die KI einstellbar): Suche der Seitenleiste, Neuigkeiten,
+  Vorschau-Daten.
+
 ## 0.22.0-beta.287
 
 - **Das Telefonbuch des früheren Moduls Fax geht an das Modul Dokumente** (Dokumente ab 0.1.0-beta.5): Beim Aktualisieren von Dokumente und

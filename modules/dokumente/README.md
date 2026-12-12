@@ -10,7 +10,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   unsichtbar über dem Bild), Seiten gerade drehen, große Dateien verkleinern. Seiten lassen sich auch von Hand drehen und entfernen.
 - **Erfassung durch eine KI** (freiwillig; über einen KI-Anbieter der Basis: eigener Server im Praxisnetz oder externer Dienst): Art (Facharztbrief, Krankenhausbrief, Anfrage
   Pflegeheim, Werbung, Sonstiges), Absender, Datum, Betreff, Zusammenfassung, Patient und **Dringendes** (z. B. neue Krebsdiagnose, eilige Anfrage
-  aus dem Pflegeheim, geänderter Medikamentenplan). Die KI schlägt nur vor; alles lässt sich ändern. Daraus entsteht ein einheitlicher Name
+  aus dem Pflegeheim, geänderter Medikamentenplan). Die KI schlägt nur vor; alles lässt sich ändern. Daraus entsteht ein einheitlicher Name nach den Benennungsregeln der Praxis (Einstellungen → Benennung: Muster, Kürzel je Art wie FA/KH/APH/PD, Abkürzungen wie „Reichenhall = REI“; die Anweisung an die KI lässt sich unter Einstellungen → KI ändern). Ohne Regeln: ein Name
   („Krankenhausbrief Klinikum Beispielstadt 08.12.2026“).
 - **Patient in T2med:** Suche mit Nachname, Vorname und Geburtsdatum; bei mehreren Treffern wählt die Anmeldung.
 - **Arbeiten am Dokument:** Aufgaben anlegen (für eine Person oder alle, mit Fälligkeit), Akte in T2med öffnen, einer Ärztin oder einem Arzt zur

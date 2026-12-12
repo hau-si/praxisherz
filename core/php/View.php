@@ -128,6 +128,8 @@ final class View {
             ['Einstellungen: Scores', 'einstellungen#scores', 'score verlauf aufbewahrung angaben kürzel akteneintrag']]],
         'dokumente' => ['seiten' => [['Zu vidieren', 'vidieren', 'dokumente posteingang arzt ärztin ansehen vorgelegt dringend vidieren'], ['Aufgaben zu Dokumenten', 'aufgaben', 'dokumente posteingang aufgabe erledigen fällig'],
             ['Fax senden (Ausgang)', 'ausgang', 'fax faxen senden ausgang entwurf sendebericht sendeprotokoll fehlerbericht gesendet erneut'], ['Fax-Telefonbuch', 'ausgang?bereich=buch', 'fax telefonbuch kontakt faxnummer favorit empfänger'],
+            ['Benennung der Dokumente', 'einstellungen#benennung', 'dokumente benennung benennungsregeln name titel schema muster kürzel abkürzung fa kh aph pd facharzt krankenhaus pflegeheim pflegedienst'],
+            ['KI: Anbieter und Anweisung (Prompt)', 'einstellungen#ki', 'dokumente ki prompt anweisung anbieter modell zusammenfassung betreff erfassen'],
             ['Fax: Drucker, Sperren, E-Mail bei neuem Fax', 'einstellungen#fax', 'fax faxdrucker vfax drucker ausland sperren sonderrufnummer aufbewahrung e-mail benachrichtigung faxeingang netzwerkordner fax-ausgang'],
             ['Scaneingang und Fax', 'einstellungen#eingaenge', 'scanner scannen netzwerkordner freigabe fax posteingang eingang'], ['Aufbereitung (leere Seiten, Texterkennung)', 'einstellungen#aufbereitung', 'ocr texterkennung drehen leere seiten verkleinern pdf'],
             ['KI für Dokumente', 'einstellungen#ki', 'ki künstliche intelligenz zusammenfassung erfassen dringend openai ionos lokal server modell'], ['Dokumente in die T2med-Akte', 'einstellungen#t2med', 't2med akte ablegen patient suchen eintrag kürzel'],
