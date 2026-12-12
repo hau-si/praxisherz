@@ -1,4 +1,4 @@
-# Praxisherz, Modul telefon: Fax-Worker aus Kienzlefax (Aufträge des Moduls fax im Austauschordner senden).
+# Praxisherz, Modul telefon: Faxversand (Aufträge aus dem Austauschordner senden, lib/kfx/faxdienst.py).
 [Unit]
 Description=Praxisherz Modul telefon (Faxversand)
 After=kienzle-telefon-asterisk.service

@@ -1,5 +1,10 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.49
+
+- Fehlerberichte zeigen die Gründe des neuen Faxversands (Telefon ab 0.1.0-beta.100): „Übertragung abgebrochen“, „Nummer gesperrt“,
+  „durch Neustart unterbrochen“, „Dokument nicht lesbar“, „Zeit überschritten“. Der Bericht selbst listet jeden Versuch auf.
+
 ## 0.1.0-beta.48
 
 - **Neue Faxe nur noch im Modul Dokumente (erster Schritt der Zusammenlegung von Fax und Dokumente):** Ist das Modul Dokumente installiert

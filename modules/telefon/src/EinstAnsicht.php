@@ -509,7 +509,8 @@ final class EinstAnsicht extends Ansicht {
                 . '<fieldset><legend>Fax</legend>' . self::auswahl('fax_leitung', 'Leitung für Fax', $leitungen, (string)$f['leitung'])
                 . self::feld('fax_nummer', 'Faxnummer (wie der Anbieter sie schickt)', (string)$f['nummer'], 'z. B. 4930123459')
                 . self::feld('fax_kennung', 'Absendernummer für Faxe', (string)$f['kennung'], 'Leer = Faxnummer.')
-                . self::feld('fax_name', 'Faxkennung (Absenderkennung im Faxkopf, Anzeige beim Empfänger)', (string)$f['name'], 'Leer = Praxisname aus Einrichtung → Praxisdaten. Bis 60 Zeichen; als Kopfzeile jeder Seite. Im Faxprotokoll (Stationskennung) sind technisch nur 20 Zeichen möglich, dort steht die gekürzte Form.') . '</fieldset>'
+                . self::feld('fax_name', 'Faxkennung (Absenderkennung im Faxkopf, Anzeige beim Empfänger)', (string)$f['name'], 'Leer = Praxisname aus Einrichtung → Praxisdaten. Bis 60 Zeichen; als Kopfzeile jeder Seite. Im Faxprotokoll (Stationskennung) sind technisch nur 20 Zeichen möglich, dort steht die gekürzte Form.')
+                . self::haken('fax_t38', 'Faxe über T.38 übertragen, wenn der Anbieter es unterstützt (sonst als Ton über die Sprachleitung)', !empty($f['t38']), 'Scheitern Faxe oft, obwohl die Gegenstelle abnimmt, kann T.38 helfen – aber nur, wenn Ihr Telefonanbieter es anbietet (bitte dort nachfragen). Ohne Unterstützung des Anbieters ausgeschaltet lassen.') . '</fieldset>'
                 . '<fieldset><legend>Überlauf (sipgate trunking, erprobt)</legend>' . self::auswahl('ueb_leitung', 'Leitung für den Überlauf', $leitungen, (string)$u['leitung'])
                 . self::feld('ueb_nummer', 'Rufnummer des Überlaufs', (string)$u['nummer']) . '</fieldset>';
             $zweck = $t['leitung_ein'] !== '' || $f['leitung'] !== '';

@@ -197,7 +197,7 @@ final class Anlage {
 
     public static function zweckeSpeichern(array $cfg, array $p): array {
         $cfg['fax'] = ['leitung' => (string)($p['fax_leitung'] ?? ''), 'nummer' => trim((string)($p['fax_nummer'] ?? '')),
-            'kennung' => trim((string)($p['fax_kennung'] ?? '')), 'name' => trim((string)($p['fax_name'] ?? ''))];
+            'kennung' => trim((string)($p['fax_kennung'] ?? '')), 'name' => trim((string)($p['fax_name'] ?? '')), 't38' => !empty($p['fax_t38'])];
         $cfg['telefon'] = ['leitung_ein' => (string)($p['tel_leitung_ein'] ?? ''), 'nummer_ein' => trim((string)($p['tel_nummer_ein'] ?? '')),
             'leitung_aus' => (string)($p['tel_leitung_aus'] ?? ''), 'kennung_aus' => trim((string)($p['tel_kennung_aus'] ?? '')),
             'aus_zaehlt' => !empty($p['tel_aus_zaehlt']), 'ausland' => !empty($p['tel_ausland']), 'sonderrufnummern' => !empty($p['tel_sonder'])];
