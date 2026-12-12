@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.5
 
-- **Das Telefonbuch des früheren Moduls Fax wird übernommen** (braucht Basis ab 0.22.0-beta.286): Namen, Faxnummern, Notizen und
+- **Das Telefonbuch des früheren Moduls Fax wird übernommen** (braucht Basis ab 0.22.0-beta.287): Namen, Faxnummern, Notizen und
   Favoriten erscheinen nach dem Update von selbst unter Ausgang → Telefonbuch. Nummern, die dort schon stehen, bleiben unverändert.
   Alte Faxe und Berichte werden weiterhin nicht übernommen.
 - **Handy-Ansicht behoben:** Posteingang und Ausgang ließen sich am Handy seitlich verschieben (ein unsichtbares Feld zum Hochladen war zu

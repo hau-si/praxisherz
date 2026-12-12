@@ -1,11 +1,17 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.286
+## 0.22.0-beta.287
 
 - **Das Telefonbuch des früheren Moduls Fax geht an das Modul Dokumente** (Dokumente ab 0.1.0-beta.5): Beim Aktualisieren von Dokumente und
   bei der regelmäßigen Modulprüfung liest die Basis die Einträge (Name, Faxnummer, Notiz, Favorit) einmal aus dem Datenordner des früheren
   Moduls und legt sie dem Modul Dokumente hin. Das geht auch, wenn das Modul Fax schon entfernt wurde – nur nicht, wenn dabei „Daten
   löschen“ gewählt war. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.286
+
+- Nur Begleitänderung zu Personal 0.1.0-beta.47 (Fortbildungen im Team und für mehrere, Fortbildung melden, Gesprächsprotokolle, Fristen ändern,
+  Checklisten Einarbeitung/Austritt, Arbeitszeugnis mit Klickvorlagen): Einträge in „Neu in Praxisherz“, Stichwörter der Suche, README, Hinweise
+  für neue Sitzungen. Nicht auf der VM.
 
 ## 0.22.0-beta.285
 

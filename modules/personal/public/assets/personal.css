@@ -478,3 +478,24 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 @media (max-width: 760px) {
   .pe-abschluss { align-items: flex-start; flex-direction: column; }
 }
+/* Checklisten (Einarbeitung, Austritt), Fortbildungsmeldungen, Team-Matrix, Zeugnis (Personal beta.47) */
+.pe-punkte .pe-erledigt .pe-was, .pe-punkte .pe-erledigt .pe-wann { color: #8a9b96; text-decoration: line-through; }
+.pe-punkte .pe-erledigt .pe-was small { text-decoration: none; }
+.pe-checkliste > summary .tag { margin-left: 6px; }
+.pe-meldungen .pe-antwort { color: #c0392b; }
+.pe-entscheid { flex: none; }
+.pe-entscheid > summary { list-style: none; cursor: pointer; display: inline-block; }
+.pe-entscheid > summary::-webkit-details-marker { display: none; }
+.pe-entscheid[open] { flex-basis: 100%; }
+.pe-entscheid form button { margin-right: 6px; }
+.pe-matrix td, .pe-matrix th { vertical-align: top; font-size: 13px; }
+.pe-matrix th small { font-weight: 400; color: #5c6e69; }
+.pe-personenwahl { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; }
+.pe-personenwahl > p { flex-basis: 100%; margin: 0 0 4px; }
+.pe-person-haken { display: inline-flex; align-items: center; gap: 6px; }
+.pe-stufen-wahl { border: 1px solid #b9c7c3; border-radius: 10px; padding: 6px 12px 10px; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pe-stufen-wahl legend { font-weight: 600; padding: 0 4px; }
+.pe-stufe { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid #b9c7c3; border-radius: 999px; cursor: pointer; margin: 0; }
+.pe-stufe:has(input:checked) { border-color: #16503f; background: #e5f3ed; font-weight: 600; }
+.pe-stufe input { margin: 0; }
+.pe-zeugnis textarea[data-pe-zeugnis-text] { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.5; }
