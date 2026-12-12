@@ -1,5 +1,28 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.100
+
+- **Faxversand neu geschrieben (eigener Code von Praxisherz):** Der Dienst für ausgehende Faxe, die Auswertung des Ergebnisses und die
+  Kopfzeile stammen nicht mehr aus Kienzlefax. Neu: `lib/kfx/faxdienst.py`; entfernt: der übernommene Worker, das AGI-Skript und das
+  Kopfzeilen-Skript. Der Wählplan für Fax (senden und empfangen) ist neu; die Anlage meldet jeden Schritt als Ereignis an den Dienst,
+  statt Dateien zu schreiben. Die Pakete `python3-reportlab` und `python3-pypdf` braucht das Modul nicht mehr.
+- **Faxe kommen zuverlässiger an (Meldung: Senden schlug oft fehl):**
+  - Der Jitterpuffer ist bei Faxen aus; er hat die Faxtöne verfälschen können.
+  - Scheitert die Übertragung, obwohl die Gegenstelle abgenommen hat, folgt der nächste Versuch vorsichtiger: erst langsamer (7200 statt
+    9600 bit/s), dann ohne Fehlerkorrektur, zuletzt mit 4800 bit/s. Bis zu vier Übertragungsversuche.
+  - Besetzt: bis zu sechs Versuche im Abstand von drei Minuten; nimmt niemand ab: drei Versuche im Abstand von fünf Minuten. Sind alle
+    Leitungen der Praxis belegt, wartet das Fax, ohne einen Versuch zu verbrauchen.
+  - Neu einstellbar an der Faxleitung (Einstellungen → Rufnummern): „Faxe über T.38 übertragen“. Vorgabe aus; nur einschalten, wenn der
+    Telefonanbieter T.38 anbietet.
+- **Der Bericht zeigt jeden Versuch** mit Uhrzeit, Ergebnis, Einstellung und der Meldung der Gegenstelle – daran lässt sich sehen, woran
+  ein Fax scheitert.
+- Ein durch einen Neustart unterbrochenes Fax wird nie von selbst noch einmal gesendet (kein doppeltes Fax), sondern steht als
+  Fehlerbericht „durch Neustart unterbrochen“ zum erneuten Senden bereit.
+- Empfang: Was angekommen ist, wird auch dann abgelegt, wenn die Gegenstelle mittendrin auflegt.
+- Die Anzeige „Seite x von y“ während des Sendens entfällt vorerst (es steht nur die Seitenzahl da).
+- Mit echtem Asterisk in einer Schleife geprüft (Fax an sich selbst), die Wiederholungen mit nachgestellter Anlage. **Nicht mit echter
+  Leitung, echtem Faxgerät oder T.38, nicht auf der VM.** Ob die Faxe damit beim Nutzer besser durchgehen, ist offen.
+
 ## 0.1.0-beta.99
 
 - **Die KI kommt jetzt aus der Basis** (ab Basis 0.22.0-beta.281, Einrichtung → Verbindungen → KI-Anbieter) **und ist je Aufgabe wählbar:**

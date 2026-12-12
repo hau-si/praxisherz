@@ -148,8 +148,10 @@ class Anlage(unittest.TestCase):
         self.assertIn('GotoIf($[${KFX_PRIMARY_TOTAL_COUNT} >= 4]?full)', e)
         self.assertIn('GotoIf($[${KFX_PRIMARY_FAX_COUNT} >= 2]?full)', e)
         self.assertIn('GotoIf($[${KFX_QUEUE_WAITING} >= 6]?full)', e)
-        self.assertIn('Dial(PJSIP/${EXTEN}@kfx-leitung-l1,60,gU(kfx_sendfax^${KFX_JOBID}^${KFX_FILE}))', e)
-        self.assertIn('AGI(/opt/kienzle/telefon/current/lib/kfx/kfx_update_status.agi,${KFX_JOBID},dial_start)', e)
+        self.assertIn('Dial(PJSIP/${EXTEN}@kfx-leitung-l1,60,gU(ph-fax-senden^${PHFAX_JOB}^${PHFAX_DATEI}^${PHFAX_ECM}^${PHFAX_RATE}))', e)
+        self.assertIn('UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: waehlt)', e)
+        self.assertNotIn('JITTERBUFFER', e.split('[fax-out]')[1].split('[kfx-phone')[0])
+        self.assertNotIn('AGI(', e.split('[fax-out]')[1].split('[fax-in]')[0])
         self.assertIn('Set(CALLERID(name)=Praxis Beispiel)', e)
         self.assertIn('Dial(PJSIP/${EXTEN}@kfx-leitung-l2,120)', e)
         self.assertIn('exten => 112,1,Goto(kfx-phone-out,${EXTEN},1)', e)
@@ -169,15 +171,31 @@ class Anlage(unittest.TestCase):
     def test_fax_zielsperre(self):
         """Der Wählplan für Faxe lehnt teure Sonderrufnummern ab – gleiche Liste wie im Modul fax."""
         e = ''.join(self.a.render_extensions(self.a.check(beispiel())))
-        block = e.split('[fax-out]')[1].split('[kfx_sendfax]')[0]
+        block = e.split('[fax-out]')[1].split('[ph-fax-senden]')[0]
         for v in self.a.FAX_GESPERRT:
-            self.assertIn(f'exten => _0{v}X.,1,Goto(kfx_gesperrt,1)', block)
-            self.assertIn(f'exten => _0049{v}X.,1,Goto(kfx_gesperrt,1)', block)
-        self.assertIn('exten => kfx_gesperrt,1,', block)
+            self.assertIn(f'exten => _0{v}X.,1,Goto(ph_gesperrt,1)', block)
+            self.assertIn(f'exten => _0049{v}X.,1,Goto(ph_gesperrt,1)', block)
+        self.assertIn('exten => ph_gesperrt,1,UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: gesperrt)', block)
         self.assertNotIn('@SPERREN@', e)
         php = (HERE.parent.parent / 'fax' / 'src' / 'Fax.php').read_text()
         liste = re.search(r"const GESPERRT = \[([^\]]*)\]", php).group(1)
         self.assertEqual(tuple(re.findall(r"'(\d+)'", liste)), self.a.FAX_GESPERRT)
+
+    def test_fax_t38_nur_auf_wunsch(self):
+        """T.38 ist aus, bis es an der Faxleitung eingeschaltet wird; dann nur an dieser Leitung."""
+        c = self.a.check(beispiel())
+        self.assertFalse(c['fax']['t38'])
+        self.assertNotIn('t38_udptl=yes', ''.join(self.a.render_pjsip(c)))
+        self.assertIn('SendFAX(${ARG2})', ''.join(self.a.render_extensions(c)))
+        roh = beispiel()
+        roh['fax']['t38'] = True
+        c = self.a.check(roh)
+        pj = ''.join(self.a.render_pjsip(c))
+        self.assertEqual(pj.count('t38_udptl=yes'), 1)
+        e = ''.join(self.a.render_extensions(c))
+        self.assertIn('SendFAX(${ARG2},z)', e)
+        self.assertIn('.tif,z)', e)
+        self.assertIn('read=system,call,reporting,user', (HERE.parent / 'lib' / 'anlage.py').read_text())
 
     def test_nur_telefon_ohne_fax(self):
         b = beispiel()

@@ -242,6 +242,7 @@ def check(cfg: dict) -> dict:
         fax['nummer'] = did(_pattern(f.get('nummer'), NUMMER, 'Faxnummer', '4930123459', required=True))
         fax['kennung'] = _pattern(f.get('kennung'), NUMMER, 'Absendernummer für Faxe', '4930123459') or fax['nummer']
         fax['name'] = _name(f.get('name'), 'Faxkennung', 60) or kennung_aus_praxis(cfg.get('praxis'))
+        fax['t38'] = f.get('t38') is True
     out['fax'] = fax
 
     t = cfg.get('telefon') or {}
@@ -411,7 +412,10 @@ def fax_line(c: dict) -> set[str]:
     return {c['fax']['leitung']} if c['fax'].get('leitung') else set()
 
 
-def render_line(line: dict, carries_fax: bool) -> str:
+T38_AN = 't38_udptl=yes\nt38_udptl_ec=redundancy\nt38_udptl_nat=yes\nt38_udptl_maxdatagram=400'
+
+
+def render_line(line: dict, carries_fax: bool, t38: bool = False) -> str:
     v = ANBIETER[line['anbieter']]
     name = endpoint(line['id'])
     transport = 'transport-1und1-tls' if v.get('tls') else 'transport-udp'
@@ -445,7 +449,8 @@ def render_line(line: dict, carries_fax: bool) -> str:
            f'\n[{name}-aor]\ntype=aor\ncontact={aor_contact}\n' + (proxy + '\n' if proxy else '') +
            f'\n[{name}]\ntype=endpoint\ntransport={transport}\ncontext={name}-in\ndisallow=all\nallow={codecs}\n{media}'
            f'outbound_auth={name}-auth\naors={name}-aor\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\nforce_rport=yes\n'
-           f't38_udptl=no\nt38_udptl_nat=no\nfrom_user={cfg_value(line["from_user"] or line["benutzer"])}\nfrom_domain={line["domain"].split(":")[0]}\n'
+           f'{T38_AN if t38 else "t38_udptl=no\nt38_udptl_nat=no"}\n'
+           f'from_user={cfg_value(line["from_user"] or line["benutzer"])}\nfrom_domain={line["domain"].split(":")[0]}\n'
            f'send_pai=yes\nsend_rpid=yes\n{trust}' + (proxy + '\n' if proxy else ''))
     matches = [p.strip() for p in line['identify'].split(',') if p.strip()]
     if matches:
@@ -475,7 +480,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
         phone += f'\n[transport-kfx-phone]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{PHONE_PORT}\n' + ''.join(f'local_net={n}\n' for n in lokal)
     carries = fax_line(c)
     for line in c['leitungen']:
-        out += render_line(line, line['id'] in carries)
+        out += render_line(line, line['id'] in carries, line['id'] in carries and bool(c['fax'].get('t38')))
     out += '\n#tryinclude "/etc/asterisk/pjsip-kfx-telefonie.conf"\n'
     allowed = [n for n in c['netz']['erlaubt'].split(',') if n]
     for x in c['nebenstellen']:
@@ -565,99 +570,80 @@ FAX_GESPERRT = ('900', '137', '138', '118', '19')   # hinter der 0: wie Fax::GES
 
 FAX_OUT = r"""
 ; =============================================================================
-; FAX-AUSGANG (aus Kienzlefax)
-; - Der Fax-Dienst ruft per AMI Local/<nummer>@fax-out/n an und hält den Kanal mit Wait.
-; - Dial() + SendFAX() im Gosub des angerufenen Kanals; Ergebnis über kfx_update_status.agi.
+; FAX SENDEN (Praxisherz)
+; Der Fax-Dienst ruft über AMI Local/<nummer>@fax-out an und gibt Auftrag, Datei und Übertragungseinstellung als
+; Variablen mit (PHFAX_JOB, PHFAX_DATEI, PHFAX_ECM, PHFAX_RATE). Der Wählplan meldet jeden Schritt als UserEvent
+; „PraxisherzFax“ zurück (waehlt, sendet, fax, ende, belegt, gesperrt); Dateien schreibt er nicht.
 ; =============================================================================
 [fax-out]
 @NATIONAL@
-exten => kfx_missing_file,1,NoOp(FAX OUT ERROR: missing KFX_FILE | jobid=${KFX_JOBID})
- same => n,AGI(@AGI@,${KFX_JOBID},dial_end,CHANUNAVAIL,0)
- same => n,Hangup()
+exten => _49X.,1,Goto(0${EXTEN:2},1)
 
-exten => h,1,NoOp(fax-out h-extension | jobid=${KFX_JOBID} DIALSTATUS=${DIALSTATUS} HANGUPCAUSE=${HANGUPCAUSE})
- same => n,GotoIf($["${KFX_CAPACITY_DEFERRED}"="1"]?done)
- same => n,AGI(@AGI@,${KFX_JOBID},dial_end,${DIALSTATUS},${HANGUPCAUSE})
- same => n(done),Hangup()
-
-exten => _49X.,1,NoOp(FAX OUT normalize 49... -> national | jobid=${KFX_JOBID})
- same => n,Goto(0${EXTEN:2},1)
-
-; Zielsperre (Praxisherz): teure Sonderrufnummern und Auskunft werden nie angefaxt (gleiche Liste wie Fax::GESPERRT im Modul fax).
+; Teure Sonderrufnummern und Auskunft werden nie angefaxt (gleiche Liste wie Fax::GESPERRT im Modul fax).
 @SPERREN@
-; KFX_CAPACITY_DEFERRED=1 heißt hier nur: die h-Extension meldet nicht noch einmal.
-exten => kfx_gesperrt,1,NoOp(FAX OUT gesperrtes Ziel | jobid=${KFX_JOBID})
- same => n,AGI(@AGI@,${KFX_JOBID},dial_end,CHANUNAVAIL,21)
- same => n,Set(KFX_CAPACITY_DEFERRED=1)
+exten => ph_gesperrt,1,UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: gesperrt)
+ same => n,Set(PHFAX_GEMELDET=1)
  same => n,Hangup(21)
 
-exten => _0X.,1,NoOp(FAX OUT | jobid=${KFX_JOBID})
- same => n,Set(JITTERBUFFER(adaptive)=default)
- same => n,GotoIf($[ "${KFX_FILE}" = "" ]?kfx_missing_file,1)
+exten => _0X.,1,NoOp(Fax senden | Auftrag ${PHFAX_JOB})
+ same => n,GotoIf($["${PHFAX_DATEI}"=""]?ph_gesperrt,1)
  same => n,Gosub(kfx_external_capacity,primary-fax,1)
- same => n,GotoIf($["${KFX_CAPACITY_OK}"="1"]?kfx_capacity_ok)
- same => n,Set(KFX_CAPACITY_DEFERRED=1)
- same => n,NoOp(FAX OUT deferred: provider or fax capacity full)
- same => n,AGI(@AGI@,${KFX_JOBID},capacity_deferred)
+ same => n,GotoIf($["${KFX_CAPACITY_OK}"="1"]?frei)
+ same => n,UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: belegt)
+ same => n,Set(PHFAX_GEMELDET=1)
  same => n,Hangup(17)
- same => n(kfx_capacity_ok),AGI(@AGI@,${KFX_JOBID},dial_start)
- same => n,Set(CHANNEL(accountcode)=${KFX_JOBID})
- same => n,Set(FAXOPT(ecm)=yes)
- same => n,Set(FAXOPT(maxrate)=9600)
+ same => n(frei),UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: waehlt)
  same => n,Set(CALLERID(num)=@KENNUNG@)
  same => n,Set(CALLERID(name)=@NAME@)
- same => n,Set(FAXOPT(headerinfo)=@NAME@)
- same => n,Set(FAXOPT(localstationid)=@KURZ@)
- same => n,Dial(PJSIP/${EXTEN}@@ENDPOINT@,60,gU(kfx_sendfax^${KFX_JOBID}^${KFX_FILE}))
+ same => n,Dial(PJSIP/${EXTEN}@@ENDPOINT@,60,gU(ph-fax-senden^${PHFAX_JOB}^${PHFAX_DATEI}^${PHFAX_ECM}^${PHFAX_RATE}))
  same => n,Hangup()
 
-[kfx_sendfax]
-exten => s,1,NoOp(kfx_sendfax | jobid=${ARG1})
- same => n,Set(CHANNEL(accountcode)=${ARG1})
- same => n,Set(AGISIGHUP=no)
- same => n,Set(AGIEXITONHANGUP=no)
- same => n,Set(CHANNEL(hangup_handler_push)=kfx_sendfax_hangup,s,1(${ARG1}))
- same => n,AGI(@AGI@,${ARG1},send_start)
- same => n,Set(FAXOPT(ecm)=yes)
- same => n,Set(FAXOPT(maxrate)=9600)
- same => n,Set(JITTERBUFFER(adaptive)=default)
- same => n,TryExec(SendFAX(${ARG2}))
- same => n,NoOp(FAX done | FAXSTATUS=${FAXSTATUS} FAXERROR=${FAXERROR} FAXPAGES=${FAXPAGES})
- same => n,AGI(@AGI@,${ARG1},send_end,${FAXSTATUS},${FAXERROR},${FAXPAGES},${FAXBITRATE},${FAXECM},${DIALSTATUS},${HANGUPCAUSE})
+exten => h,1,GotoIf($["${PHFAX_GEMELDET}"="1"]?fertig)
+ same => n,UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: ende,Wahl: ${DIALSTATUS},Grund: ${HANGUPCAUSE})
+ same => n(fertig),NoOp(Fax-Anruf beendet)
+
+; Läuft auf dem angerufenen Kanal, sobald die Gegenstelle abgenommen hat. Kein Jitterpuffer: er verfälscht Faxtöne.
+[ph-fax-senden]
+exten => s,1,Set(CHANNEL(hangup_handler_push)=ph-fax-ergebnis,s,1(${ARG1}))
+ same => n,UserEvent(PraxisherzFax,Job: ${ARG1},Schritt: sendet)
+ same => n,Set(FAXOPT(ecm)=${IF($["${ARG3}"="no"]?no:yes)})
+ same => n,Set(FAXOPT(maxrate)=${IF($["${ARG4}"=""]?9600:${ARG4})})
+ same => n,Set(FAXOPT(minrate)=2400)
+ same => n,Set(FAXOPT(headerinfo)=@NAME@)
+ same => n,Set(FAXOPT(localstationid)=@KURZ@)
+ same => n,TryExec(SendFAX(${ARG2}@T38@))
  same => n,Return()
 
-[kfx_sendfax_hangup]
-exten => s,1,NoOp(kfx_sendfax_hangup | jobid=${ARG1} FAXSTATUS=${FAXSTATUS})
- same => n,Set(AGISIGHUP=no)
- same => n,Set(AGIEXITONHANGUP=no)
- same => n,AGI(@AGI@,${ARG1},send_end,${FAXSTATUS},${FAXERROR},${FAXPAGES},${FAXBITRATE},${FAXECM},${DIALSTATUS},${HANGUPCAUSE})
+[ph-fax-ergebnis]
+exten => s,1,Set(PHFAX_FEHLER=${FILTER(A-Za-z0-9 _.-,${FAXERROR})})
+ same => n,Set(PHFAX_SEITEN=${FILTER(0-9,${FAXPAGES})})
+ same => n,UserEvent(PraxisherzFax,Job: ${ARG1},Schritt: fax,Status: ${FILTER(A-Z,${FAXSTATUS})},Fehler: ${PHFAX_FEHLER},Seiten: ${PHFAX_SEITEN},Rate: ${FILTER(0-9,${FAXBITRATE})})
  same => n,Return()
 """
 
 FAX_IN = r"""
 ; =============================================================================
-; FAX-EINGANG (aus Kienzlefax): TIFF empfangen, als PDF in den Austauschordner (empfang/) legen.
+; FAX EMPFANGEN (Praxisherz): TIFF empfangen; lib/kfx/fax-empfangen legt es als PDF in den Austauschordner (empfang/).
 ; =============================================================================
 [fax-in]
-exten => s,1,NoOp(Inbound Fax)
+exten => s,1,NoOp(Fax kommt an)
  same => n,Gosub(kfx_external_capacity,primary-fax,1)
- same => n,GotoIf($["${KFX_CAPACITY_OK}"="1"]?kfx_capacity_ok)
- same => n,NoOp(Inbound Fax rejected: provider or fax capacity full)
+ same => n,GotoIf($["${KFX_CAPACITY_OK}"="1"]?frei)
  same => n,Hangup(17)
- same => n(kfx_capacity_ok),Answer()
+ same => n(frei),Answer()
  same => n,Set(FAXOPT(ecm)=yes)
- same => n,Set(FAXOPT(maxrate)=9600)
- same => n,Set(JITTERBUFFER(adaptive)=default)
- same => n,Set(FAXSTAMP=${STRFTIME(${EPOCH},,%Y%m%d-%H%M%S)})
- same => n,Set(FROM=${FILTER(0-9,${CALLERID(num)})})
- same => n,ExecIf($["${FROM}"=""]?Set(FROM=unbekannt))
- same => n,Set(UID=${FILTER(0-9,${UNIQUEID})})
- same => n,Set(FAXBASE=${FAXSTAMP}_${FROM}_${UID})
- same => n,Set(TIFF=@SPOOL@/${FAXBASE}.tif)
- same => n,ReceiveFAX(${TIFF})
- same => n,NoOp(FAXSTATUS=${FAXSTATUS} FAXERROR=${FAXERROR} PAGES=${FAXPAGES})
- same => n,System(@EMPFANG@ ${FAXBASE} ${FILTER(A-Z,${FAXSTATUS})} ${FILTER(0-9,${FAXPAGES})})
+ same => n,Set(FAXOPT(maxrate)=14400)
+ same => n,Set(FAXOPT(minrate)=2400)
+ same => n,Set(PHFAX_VON=${FILTER(0-9,${CALLERID(num)})})
+ same => n,Set(PHFAX_NAME=${STRFTIME(${EPOCH},,%Y%m%d-%H%M%S)}_${IF($["${PHFAX_VON}"=""]?unbekannt:${PHFAX_VON})}_${FILTER(0-9,${UNIQUEID})})
+ same => n,Set(CHANNEL(hangup_handler_push)=ph-fax-angekommen,s,1(${PHFAX_NAME}))
+ same => n,ReceiveFAX(@SPOOL@/${PHFAX_NAME}.tif@T38@)
  same => n,Hangup()
+
+; Auch wenn die Gegenstelle mittendrin auflegt, wird abgelegt, was angekommen ist.
+[ph-fax-angekommen]
+exten => s,1,System(@EMPFANG@ ${ARG1} ${FILTER(A-Z,${FAXSTATUS})} ${FILTER(0-9,${FAXPAGES})})
+ same => n,Return()
 """
 
 PHONE = r"""
@@ -699,7 +685,6 @@ exten => s,1,NoOp(KienzleFax Telefoniewarteschlange)
 
 def render_extensions(c: dict) -> tuple[str, str]:
     """Hauptdatei (Kanalgrenze, Leitungen, Fax) und Telefonie-Datei (extensions-kfx-telefonie.conf) wie Kienzlefax."""
-    agi = str(PROGRAM / 'lib' / 'kfx' / 'kfx_update_status.agi')
     out = ('; Erzeugt vom Modul telefon von Praxisherz (Vorlagen aus Kienzlefax). Änderungen gehen verloren.\n'
            '[general]\nstatic=yes\nwriteprotect=yes\nclearglobalvars=no\n')
     k = c['kanaele']
@@ -729,10 +714,11 @@ def render_extensions(c: dict) -> tuple[str, str]:
         national = ('; voip2gsm: internationale Ziele ohne + bzw. 00.\nexten => _+X.,1,Goto(00${EXTEN:1},1)\nexten => _0049X.,1,Goto(0${EXTEN:4},1)\n'
                     'exten => _[1-9]X.,1,Goto(00${EXTEN},1)\n') if ANBIETER[line['anbieter']].get('national') else (
             '; Ziele national (0…), international (00…) oder ohne 00 gespeichert (wie das Modul fax: 49…, 33…).\nexten => _[1-9]X.,1,Goto(00${EXTEN},1)\n')
-        sperren = ''.join(f'exten => _{v}{p}X.,1,Goto(kfx_gesperrt,1)\n' for p in FAX_GESPERRT for v in ('0', '0049'))
-        out += (FAX_OUT.replace('@NATIONAL@', national).replace('@SPERREN@', sperren.rstrip('\n')).replace('@AGI@', agi).replace('@ENDPOINT@', endpoint(line['id']))
+        sperren = ''.join(f'exten => _{v}{p}X.,1,Goto(ph_gesperrt,1)\n' for p in FAX_GESPERRT for v in ('0', '0049'))
+        t38 = ',z' if c['fax'].get('t38') else ''      # z: T.38 selbst anbieten, wenn die Gegenstelle es nicht tut
+        out += (FAX_OUT.replace('@NATIONAL@', national).replace('@SPERREN@', sperren.rstrip('\n')).replace('@ENDPOINT@', endpoint(line['id'])).replace('@T38@', t38)
                 .replace('@KENNUNG@', c['fax']['kennung']).replace('@NAME@', c['fax']['name']).replace('@KURZ@', kennung_kurz(c['fax']['name'])))
-        out += FAX_IN.replace('@SPOOL@', str(AST / 'spool' / 'fax-empfang')).replace('@EMPFANG@', str(PROGRAM / 'lib' / 'kfx' / 'fax-empfangen'))
+        out += FAX_IN.replace('@SPOOL@', str(AST / 'spool' / 'fax-empfang')).replace('@EMPFANG@', str(PROGRAM / 'lib' / 'kfx' / 'fax-empfangen')).replace('@T38@', t38)
     out += '\n#tryinclude "/etc/asterisk/extensions-kfx-telefonie.conf"\n'
     main, out = out, '; Erzeugt vom Modul telefon (Telefonie wie Kienzlefax telefonie-queue.sh). Änderungen gehen verloren.\n'
     # Anrufername aus dem T2med-Telefonverzeichnis (lib/anrufername.agi; ohne Verzeichnis ändert es nichts).
@@ -902,7 +888,7 @@ def base_files() -> dict[str, str]:
         'manager.conf': ('; AMI nur auf localhost, nur für den Fax-Dienst des Moduls.\n[general]\nenabled=yes\nwebenabled=no\n'
                          f'port={AMI_PORT}\nbindaddr=127.0.0.1\ndisplayconnects=no\nauthtimeout=10\nauthlimit=20\nchannelvars=KF_STATS_CALL_ID\n\n'
                          f'[{AMI_USER}]\nsecret={ami_secret()}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
-                         'read=system,call,reporting\nwrite=system,call,originate\n\n'
+                         'read=system,call,reporting,user\nwrite=system,call,originate\n\n'
                          f'; Seite „Anrufe“ der Weboberfläche: Zustand lesen und per Klick wählen (keine Systembefehle).\n'
                          f'[{AMI_WEB_USER}]\nsecret={ami_secret("ami-web.json", AMI_WEB_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
                          'read=call,reporting\nwrite=call,originate,reporting,agent\n\n'

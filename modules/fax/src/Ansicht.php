@@ -223,7 +223,8 @@ final class Ansicht {
 
     private static function grund(string $g): string {
         return match (true) {
-            $g === 'cancelled' => 'abgebrochen', str_contains($g, 'max attempts') => 'zu viele Versuche', str_starts_with($g, 'BUSY') => 'besetzt',
+            $g === 'cancelled' => 'abgebrochen', $g === 'FAX' => 'Übertragung abgebrochen', $g === 'GESPERRT' => 'Nummer gesperrt', $g === 'UNTERBROCHEN' => 'durch Neustart unterbrochen',
+            $g === 'DOKUMENT' => 'Dokument nicht lesbar', $g === 'ZEIT' => 'Zeit überschritten', str_contains($g, 'max attempts') => 'zu viele Versuche', str_starts_with($g, 'BUSY') => 'besetzt',
             str_starts_with($g, 'NOANSWER') => 'keine Antwort', str_starts_with($g, 'NOFAX') => 'kein Faxgerät', str_starts_with($g, 'CONGESTION') => 'Netz überlastet',
             str_starts_with($g, 'CHANUNAVAIL') => 'Leitung nicht verfügbar', str_starts_with($g, 'ami_originate_failed') => 'Telefonanlage nicht erreichbar',
             str_starts_with($g, 'OTHER') => 'Verbindung abgebrochen', str_starts_with($g, 'FAXFAIL') => 'Übertragung gestört',

@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.284
+
+- Nur Begleitänderung zu Telefon 0.1.0-beta.100 und Fax 0.1.0-beta.49 (Faxversand neu geschrieben, Wiederholungen mit vorsichtigeren
+  Einstellungen): Eintrag in „Neu in Praxisherz“, README, `docs/PLAN-EIGENER-CODE.md`, Testlauf ohne die entfernten Dateien.
+
 ## 0.22.0-beta.283
 
 - Nur Begleitänderung zu Personal 0.1.0-beta.46 (Fortbildungseintrag ändern, Fortbildung aus dem Urlaubsplan, Sprünge aus den Fristen,
