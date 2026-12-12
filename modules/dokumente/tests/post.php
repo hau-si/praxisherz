@@ -89,6 +89,8 @@ check(Post::lauf($k) === [0, 0], 'vor Ablauf der Wartezeit kein neuer Versuch');
 Speicher::pdo()->exec("UPDATE post_gesehen SET zeit = zeit - 3600 WHERE stand = 'warten'");
 $stellen();
 check(Post::lauf($k) === [1, 0] && count(Dokumente::liste('offen')) === 3, 'nach der Wartezeit wird die jetzt lesbare Nachricht übernommen');
+$v = json_decode((string)Speicher::pdo()->query("SELECT vorgabe FROM dokumente WHERE vorgabe != '' ORDER BY id DESC LIMIT 1")->fetchColumn(), true);
+check(is_array($v) && $v['absender'] === 'Neurologische Praxis Beispielstadt' && $v['datum'] === '2026-12-10' && $v['patient'] === ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1950-02-01'], 'eArztbrief: Angaben aus der beiliegenden Datei gemerkt: ' . json_encode($v));
 
 // ---- Löschen nur mit Haken, nur Übernommenes ----------------------------------------------------------------------
 Post::speichern(['id' => $id, 'passwort' => '', 'loeschen' => '1'] + $kim, $k);

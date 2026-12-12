@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.294
+
+- **Begleitänderung zu Dokumente 0.1.0-beta.10 und Telefon 0.1.0-beta.104 (zehn Verbesserungen im Posteingang):** Suche der Seitenleiste
+  kennt „Regeln und Gelerntes“ und „Auswertung“, Eintrag unter „Neu in Praxisherz“, Versionstabelle im README, Vorschau-Daten. Am Code
+  der Basis ändert sich sonst nichts.
+
 ## 0.22.0-beta.293
 
 - **Begleitänderung zu Dokumente 0.1.0-beta.9 (E-Mail und KIM als Eingang):** Suche der Seitenleiste kennt „E-Mail und KIM“ (Wörter

@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use PraxisherzDokumente\{Akte, Benennung, Dokumente, Fhir, Ki, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Akte, Benennung, Dokumente, Fhir, Ki, Speicher, Verarbeitung, Wissen};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -315,7 +315,9 @@ check($fhir->dokumente[0][1] === 'tok-erfunden' && $fhir->dokumente[0][3] === Do
 check($fhir->eintraege[0][1] === 'n' && str_contains($fhir->eintraege[0][2], 'KH Beispielstadt') && str_contains($fhir->eintraege[0][2], 'Kolonkarzinom'), 'Eintrag mit Titel und Zusammenfassung');
 Dokumente::patientSpeichern($idFoto, ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970'], 'Anna Muster');
 Akte::zuordnen($k, $idFoto);
-Akte::ablegen($k, $idFoto, true, 'Anna Muster');
+check(str_contains(wirft(fn() => Akte::ablegen($k, $idFoto, true, 'Anna Muster'), 'Patient passt nicht zum Text'), 'ausdrücklich bestätigen'), 'Patient steht nicht im Text: Ablage nur mit Bestätigung');
+Akte::ablegen($k, $idFoto, true, 'Anna Muster', null, true);
+check(str_contains(implode('|', array_column(Dokumente::verlauf($idFoto), 'text')), 'trotz Hinweis bestätigt'), 'Bestätigung steht im Verlauf');
 check(str_contains($fhir->eintraege[1][2], 'Vidiert: Dr. med. Erika Beispiel') && str_contains($fhir->eintraege[1][2], 'Kein Handlungsbedarf'), 'Vermerk der Ärztin steht im Eintrag');
 Akte::ablegen($k, $idScan, false, 'Anna Muster');
 check(count($fhir->eintraege) === 2 && count($fhir->dokumente) === 3, 'ohne Haken kein Eintrag');
@@ -370,4 +372,106 @@ $idNeu = Dokumente::anlegen('upload', dk_text_pdf([['Noch ein Brief mit genug Te
 Verarbeitung::aufbereiten($idNeu);
 Ki::speichern($k, ['anbieter' => '']);
 check(!Ki::an() && !is_file(Ki::marke()) && Dokumente::eins($idNeu)['status'] === 'offen', 'KI aus: nichts wartet mehr');
+
+// --- Gelernte Absender, Regeln, Doppelte, Teilen, Stapel, Auswertung (KI ist aus: alles gilt ohne KI) ---
+$lang = static function (string $kern, string $mehr = ''): array {
+    $z = ['Labor Beispielstadt, Musterweg 5, 12345 Beispielstadt', $kern];
+    foreach (['Haemoglobin Leukozyten Thrombozyten Kreatinin Harnstoff Natrium Kalium Calcium', 'Bilirubin Cholesterin Triglyzeride Glukose Ferritin Transferrin Albumin Globulin',
+        'Befundbericht Untersuchung Material Entnahme Eingang Ausgang Freigabe Kontrolle', 'Normbereich Messwert Einheit Bewertung unauffaellig Verlauf Empfehlung Rueckfrage',
+        'Telefonisch erreichbar werktags vormittags nachmittags Vertretung Bereitschaft', 'Patient Mustermann Geburtsdatum 01.02.1950 Auftragsnummer Einsender Praxis Beispiel'] as $x) $z[] = $x;
+    if ($mehr !== '') $z[] = $mehr;
+    return $z;
+};
+$f1 = Dokumente::anlegen('fax', dk_text_pdf([$lang('Laborbefund vom Montag')]), '+4930123456');
+Verarbeitung::aufbereiten($f1);
+check(Wissen::schluessel(Dokumente::eins($f1)) === 'fax:+4930123456' && Wissen::schluessel(Dokumente::eins($idNeu)) === '' && Wissen::gelerntZahl() === 0, 'Schlüssel nur für Fax, E-Mail, KIM');
+Dokumente::angabenSpeichern($f1, ['art' => 'facharzt', 'absender' => 'Labor Beispielstadt', 'kurz' => 'Beispielstadt', 'datum' => '', 'betreff' => 'Blutbild', 'zusammenfassung' => ''], 'Anna Muster');
+check(Wissen::gelerntZahl() === 1, 'Korrektur gelernt');
+$f2 = Dokumente::anlegen('fax', dk_text_pdf([$lang('Laborbefund vom Dienstag', 'Zusatz Differentialblutbild Retikulozyten Blutsenkung Gerinnung Quickwert Urinstatus Sediment Keimzahl Antibiogramm Resistenz Nachforderung Zweitprobe Versandzeit Lagerung Kuehlung Transport Zentrifuge Serumroehrchen Citratblut Kapillarblut')]), '+4930123456');
+Verarbeitung::aufbereiten($f2);
+$d = Dokumente::eins($f2);
+check($d['art'] === 'facharzt' && $d['absender'] === 'Labor Beispielstadt' && $d['kurz'] === 'Beispielstadt' && (int)$d['gleich'] === 0, 'bekannter Absender: Angaben stehen schon da, anderes Dokument ist nicht doppelt: ' . json_encode([$d['art'], $d['absender'], $d['gleich']]));
+check(str_contains(json_encode(Dokumente::verlauf($f2), JSON_UNESCAPED_UNICODE), 'bekannter Absender'), 'Verlauf nennt die Herkunft der Angaben');
+// Dasselbe noch einmal per KIM (anderer Dateiinhalt, gleicher Text) → vermutlich doppelt
+$f3 = Dokumente::anlegen('kim', dk_text_pdf([$lang('Laborbefund vom Montag', ' ')]), 'labor@example.org');
+Verarbeitung::aufbereiten($f3);
+check((int)Dokumente::eins($f3)['gleich'] === $f1, 'gleicher Text auf anderem Weg: doppelt erkannt');
+Speicher::setzen('lernen', '0');
+check(Wissen::gelernt(Dokumente::eins($f2)) === null, 'Lernen aus: nichts wird eingesetzt');
+Speicher::setzen('lernen', '1');
+// Regeln
+$personenR = [['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel', 'gruppen' => ['Ärzte'], 'admin' => false, 'rechte' => ['vidieren']]];
+wirft(fn() => Wissen::regelSpeichern(['name' => 'Leer', 'art' => 'werbung'], $personenR), 'Regel ohne Bedingung');
+wirft(fn() => Wissen::regelSpeichern(['name' => 'Nichts', 'wort' => 'newsletter'], $personenR), 'Regel ohne Folge');
+wirft(fn() => Wissen::regelSpeichern(['name' => 'Kurz', 'wort' => 'abc', 'art' => 'werbung'], $personenR), 'Wort zu kurz');
+wirft(fn() => Wissen::regelSpeichern(['name' => 'Fremd', 'wort' => 'newsletter', 'arzt' => 'anna'], $personenR), 'vorlegen nur an Personen, die vidieren');
+Wissen::regelSpeichern(['name' => 'Newsletter', 'wort' => 'Newsletter', 'art' => 'werbung', 'papierkorb' => '3'], $personenR);
+Wissen::regelSpeichern(['name' => 'Klinik vorlegen', 'quelle' => 'fax', 'herkunft' => '+4989555', 'art' => 'krankenhaus', 'kurz' => 'REI', 'arzt' => 'erika'], $personenR);
+check(count(Wissen::regeln()) === 2, 'zwei Regeln');
+$w1 = Dokumente::anlegen('upload', dk_text_pdf([['Unser Newsletter im Dezember mit vielen neuen Angeboten fuer Ihre Praxis.']]), 'werbung.pdf');
+Verarbeitung::aufbereiten($w1);
+$d = Dokumente::eins($w1);
+check($d['art'] === 'werbung' && (int)$d['weg_ab'] > time() && Wissen::ablaufen() === 0, 'Regel nach Wort: Art gesetzt, Frist läuft');
+check(Wissen::ablaufen(time() + 4 * 86400) === 1 && Dokumente::eins($w1)['status'] === 'papierkorb', 'nach der Frist im Papierkorb');
+$k1 = Dokumente::anlegen('fax', dk_text_pdf([['Entlassbrief der Klinik mit genug Text fuer die Erkennung ohne Texterkennung.']]), '+498955512');
+Verarbeitung::aufbereiten($k1);
+$d = Dokumente::eins($k1);
+check($d['art'] === 'krankenhaus' && $d['kurz'] === 'REI' && $d['regel_arzt'] !== '' && $d['status'] === 'offen', 'Regel nach Absender: Art, Kurzname, Vorlage vorgemerkt');
+check(Wissen::vorlegen() === 1 && Wissen::vorlegen() === 0, 'einmal vorgelegt');
+$d = Dokumente::eins($k1);
+check($d['status'] === 'arzt' && $d['arzt'] === 'erika' && $d['regel_arzt'] === '' && array_column(Dokumente::liste('vidieren', '', 'erika'), 'id') === [$k1], 'liegt bei der Ärztin');
+$id2 = Wissen::regeln()[1]['id'];
+Wissen::regelSpeichern(['regel' => $id2, 'name' => 'Klinik', 'quelle' => 'fax', 'herkunft' => '+4989555', 'art' => 'pflegeheim'], $personenR);
+check(Wissen::regeln()[1]['name'] === 'Klinik' && Wissen::regeln()[1]['arzt'] === '', 'Regel geändert');
+Wissen::regelLoeschen($id2);
+check(count(Wissen::regeln()) === 1, 'Regel gelöscht');
+// eArztbrief-Vorgabe geht vor Gelerntem
+$e1 = Dokumente::anlegen('kim', dk_text_pdf([['Arztbrief Neurologie fuer Max Mustermann geboren 01.02.1950 mit Verlauf und Empfehlung.']]), 'labor@example.org');
+Dokumente::setzen($e1, ['vorgabe' => json_encode(PraxisherzDokumente\Post::brief(['absender' => "Neurologie Beispielstadt\n", 'datum' => '2026-12-10', 'betreff' => 'Arztbrief', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1950-02-01']]))]);
+Dokumente::angabenSpeichern($f3, ['art' => 'facharzt', 'absender' => 'Labor per KIM', 'kurz' => '', 'datum' => '', 'betreff' => '', 'zusammenfassung' => ''], 'Anna Muster');
+Verarbeitung::aufbereiten($e1);
+$d = Dokumente::eins($e1);
+check($d['absender'] === 'Neurologie Beispielstadt' && $d['datum'] === '2026-12-10' && $d['art'] === 'facharzt' && $d['p_nachname'] === 'Mustermann' && $d['p_geb'] === '1950-02-01' && $d['p_stand'] === 'ki', 'eArztbrief: Absender, Datum, Patient aus der Datei: ' . json_encode([$d['absender'], $d['datum'], $d['art'], $d['p_nachname']]));
+// Patient passt zum Text?
+check(Wissen::patientPasst($d) === '' && str_contains(Wissen::patientPasst(['p_nachname' => 'Beispiel', 'p_geb' => '1950-02-01'] + $d), 'Nachname') && str_contains(Wissen::patientPasst(['p_geb' => '1960-03-04'] + $d), 'Geburtsdatum')
+    && str_contains(Wissen::patientPasst(['p_nachname' => 'Beispiel', 'p_geb' => '1960-03-04'] + $d), 'weder') && Wissen::patientPasst(['text' => 'kurz'] + $d) === '', 'Patientenprüfung');
+check(Wissen::patientPasst(['p_nachname' => 'Müller-Lüdenscheidt', 'p_geb' => '1950-02-01', 'text' => 'Bericht ueber Frau Mueller Luedenscheidt, geb. 1.2.1950, mit ausreichend langem Text.'] + $d) === '', 'Umlaute und Bindestrich');
+// Sammelscan teilen und wieder zusammenfügen
+$s1 = Dokumente::anlegen('scan', dk_text_pdf([['Erster Brief Seite eins mit genug Text fuer die Erkennung.'], ['Erster Brief Seite zwei mit genug Text fuer die Erkennung.'], ['Zweiter Brief ganz anderer Inhalt mit genug Text.']]), 'sammel.pdf');
+Verarbeitung::aufbereiten($s1);
+wirft(fn() => Verarbeitung::teilen($s1, 1, 'Anna Muster'), 'nicht vor Seite 1 teilen');
+wirft(fn() => Verarbeitung::teilen($s1, 4, 'Anna Muster'), 'nicht hinter dem Ende teilen');
+$s2 = Verarbeitung::teilen($s1, 3, 'Anna Muster');
+$a = Dokumente::eins($s1); $b = Dokumente::eins($s2);
+check((int)$a['seiten'] === 2 && !str_contains($a['text'], 'Zweiter Brief') && $b !== null && $b['status'] === 'neu' && $b['quelle'] === 'scan', 'geteilt: vorn zwei Seiten, hinten neues Dokument');
+Verarbeitung::aufbereiten($s2);
+check((int)Dokumente::eins($s2)['seiten'] === 1 && str_contains(Dokumente::eins($s2)['text'], 'Zweiter Brief'), 'abgetrennter Teil ist aufbereitet');
+wirft(fn() => Verarbeitung::anhaengen($s1, $s1, 'Anna Muster'), 'nicht an sich selbst hängen');
+Verarbeitung::anhaengen($s1, $s2, 'Anna Muster');
+check((int)Dokumente::eins($s1)['seiten'] === 3 && str_contains(Dokumente::eins($s1)['text'], 'Zweiter Brief') && Dokumente::eins($s2)['status'] === 'papierkorb', 'zusammengefügt, das andere liegt im Papierkorb');
+// Suche über alle Bereiche und Filter
+Dokumente::erledigen($f2, 'Anna Muster');
+check(in_array($f2, array_column(Dokumente::liste('offen', 'Dienstag'), 'id'), true) && !in_array($f2, array_column(Dokumente::liste('offen'), 'id'), true), 'Suche findet auch Erledigtes');
+check(!in_array($w1, array_column(Dokumente::liste('offen', 'Newsletter'), 'id'), true) && array_column(Dokumente::liste('papierkorb', 'Newsletter'), 'id') === [$w1], 'Papierkorb nur, wenn man dort sucht');
+$nurKim = Dokumente::liste('offen', '', '', 300, ['quelle' => 'kim']);
+check($nurKim && array_unique(array_column($nurKim, 'quelle')) === ['kim'] && array_unique(array_column(Dokumente::liste('offen', '', '', 300, ['art' => 'facharzt', 'tage' => 7]), 'art')) === ['facharzt'], 'Filter nach Eingang, Art, Zeitraum');
+// Stapel
+wirft(fn() => Dokumente::stapel([$f1], 'loeschen', 'Anna Muster'), 'Stapel: unbekannte Aktion');
+wirft(fn() => Dokumente::stapel([$k1], 'erledigen', 'Anna Muster'), 'Stapel: beim Arzt liegt nichts zum Erledigen');
+check(Dokumente::stapel([$f1, $f3, $k1, 999999], 'erledigen', 'Anna Muster') === 2 && Dokumente::eins($f1)['status'] === 'erledigt' && Dokumente::eins($k1)['status'] === 'arzt', 'Stapel erledigt, was geht');
+check(Dokumente::stapel([(string)$e1], 'papierkorb', 'Anna Muster') === 1 && Dokumente::eins($e1)['status'] === 'papierkorb', 'Stapel in den Papierkorb');
+// Liegezeit und Auswertung
+$dr = Dokumente::anlegen('fax', dk_text_pdf([['Kritischer Laborwert bitte sofort Rueckruf mit genug Text fuer die Erkennung.']]), '+4930999', time() - 5 * 3600);
+Verarbeitung::aufbereiten($dr);
+Dokumente::setzen($dr, ['dringend' => 1]);
+check(Wissen::dringendStunden() === 4 && Wissen::dringendUeberfaellig() === 1 && Wissen::dringendUeberfaellig(time() - 2 * 3600) === 0, 'dringend länger als 4 Stunden ungesehen');
+check(str_contains(json_encode(Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'fax' => false, 'admin' => false], 'anna', '/dokumente'), JSON_UNESCAPED_UNICODE), 'warte'), 'Hinweis für die Anmeldung');
+Speicher::setzen('dringend_stunden', '0');
+check(Wissen::dringendUeberfaellig() === 0, '0 Stunden = kein Hinweis');
+Speicher::setzen('dringend_stunden', '4');
+$a = Wissen::auswertung(30);
+check($a['gesamt'] >= 8 && $a['erledigt'] >= 3 && ($a['quellen']['fax'] ?? 0) >= 4 && $a['dauer'] !== null && $a['dringend'] >= 1 && !str_contains(json_encode($a), 'Mustermann'), 'Auswertung: ' . json_encode($a));
+check(Wissen::dauerText(null) === '–' && Wissen::dauerText(120) === '2 Min.' && Wissen::dauerText(7200) === '2,0 Std.' && Wissen::dauerText(3 * 86400) === '3,0 Tage', 'Dauer als Text');
+Wissen::vergessen();
+check(Wissen::gelerntZahl() === 0, 'Gelerntes vergessen');
 echo "dokumente: Fachlogik ok\n";

@@ -25,6 +25,7 @@ import secrets
 import socket
 import ssl
 import sys
+import xml.etree.ElementTree as ET
 
 ZEIT = 25                        # Sekunden je Netzschritt
 MAX_NACHRICHT = 45 * 1024 * 1024
@@ -32,6 +33,8 @@ MAX_DATEI = 30 * 1024 * 1024
 MAX_DATEIEN = 10
 BILD_MIN = 30 * 1024             # kleinere Bilder sind Logos und Signaturen
 MAX_JE_LAUF = 50
+MAX_XML = 2 * 1024 * 1024
+HL7 = '{urn:hl7-org:v3}'
 poplib._MAXLINE = 1024 * 1024    # lange Zeilen in Anhängen
 imaplib._MAXLINE = 10 * 1024 * 1024
 
@@ -144,7 +147,36 @@ def art_von(inhalt: bytes) -> str:
     return ''
 
 
-def auswerten(roh: bytes, ziel: str, ohne_dienste: list) -> dict:
+def brief_lesen(inhalt: bytes) -> dict | None:
+    """Angaben aus einem eArztbrief (CDA): Absender, Datum, Titel, Patient. Nur lesen, was eindeutig dasteht; nie externe Teile laden."""
+    if len(inhalt) > MAX_XML or b'ClinicalDocument' not in inhalt[:4000] or b'<!DOCTYPE' in inhalt or b'<!ENTITY' in inhalt:
+        return None
+    try:
+        wurzel = ET.fromstring(inhalt)
+    except ET.ParseError:
+        return None
+    if wurzel.tag != HL7 + 'ClinicalDocument':
+        return None
+
+    def wert(pfad: str, attribut: str = '') -> str:
+        e = wurzel.find(pfad.replace('/', '/' + HL7).replace('./' + HL7, './' + HL7) if pfad.startswith('./') else HL7 + pfad.replace('/', '/' + HL7))
+        if e is None:
+            return ''
+        return text(e.get(attribut, '') if attribut else ''.join(e.itertext()), 120)
+
+    def tag(roh_wert: str) -> str:
+        return f'{roh_wert[0:4]}-{roh_wert[4:6]}-{roh_wert[6:8]}' if re.match(r'^\d{8}', roh_wert) else ''
+
+    praxis = wert('author/assignedAuthor/representedOrganization/name')
+    if not praxis:
+        praxis = ' '.join(t for t in (wert('author/assignedAuthor/assignedPerson/name/prefix'), wert('author/assignedAuthor/assignedPerson/name/given'),
+                                       wert('author/assignedAuthor/assignedPerson/name/family')) if t)
+    return {'absender': text(praxis, 120), 'datum': tag(wert('effectiveTime', 'value')), 'betreff': wert('title'),
+            'patient': {'vorname': text(wert('recordTarget/patientRole/patient/name/given'), 80), 'nachname': text(wert('recordTarget/patientRole/patient/name/family'), 80),
+                        'geburtsdatum': tag(wert('recordTarget/patientRole/patient/birthTime', 'value'))}}
+
+
+def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False) -> dict:
     """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“)."""
     m = email.message_from_bytes(roh, policy=email.policy.default)
     von = text(email.utils.parseaddr(str(m.get('From', '')))[1], 120)
@@ -166,6 +198,11 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list) -> dict:
             continue
         if not isinstance(inhalt, bytes) or not inhalt or len(inhalt) > MAX_DATEI:
             continue
+        if mit_brief and 'brief' not in aus and inhalt.lstrip()[:1] == b'<':
+            brief = brief_lesen(inhalt)
+            if brief:
+                aus['brief'] = brief
+                continue
         art = art_von(inhalt)
         if not art or (art != 'pdf' and len(inhalt) < BILD_MIN):
             continue
@@ -208,7 +245,7 @@ def pop3(v, a: dict, modus: str) -> dict:
             aus['nachrichten'].append({'kennung': uid, 'stand': 'gross', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []})
             continue
         roh = b'\r\n'.join(v.retr(nr)[1])
-        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [])})
+        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')))})
     return aus
 
 
@@ -247,7 +284,7 @@ def imap(v, a: dict, modus: str) -> dict:
         roh = next((t[1] for t in daten if isinstance(t, tuple) and len(t) > 1), None) if typ == 'OK' else None
         if roh is None:
             continue
-        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [])})
+        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')))})
     return aus
 
 
