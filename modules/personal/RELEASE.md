@@ -1,5 +1,19 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.45
+
+Mindestbesetzung je Berufsgruppe, Wunsch des Nutzers vom 12.12.2026. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im Browser angesehen**; nur mit
+Tests.
+
+- **Mindestbesetzung je Berufsgruppe:** Unter Einstellungen → Urlaub und Stundenkonto gibt es neben der Zahl für alle je eine Zahl für MFA,
+  Auszubildende, Ärztinnen/Ärzte und Sonstige (Einstellungen `urlaub_mindest_<art>`, 0 = nicht prüfen). Geprüft wird jede Zahl über 0
+  (`Urlaub::mindest`, `Urlaub::knapp`).
+- **Anzeige:** Im Urlaubsplan steht die Zahl der Anwesenden rot, sobald eine der Grenzen unterschritten ist; der Hinweis am Feld nennt die Gruppe
+  („MFA 1 von 2“). Ebenso der rote Punkt im Jahresplan des Teams und in „Mein Jahr“.
+- **Beim Genehmigen:** Am Antrag steht, welche Grenze an welchen Tagen unterschritten wäre. Für die Person zählen die Zahl für alle und die ihrer
+  eigenen Berufsgruppe. Genehmigen fragt nach und bleibt möglich.
+- Die Berufsgruppe ist die „Art der Beschäftigung“ aus der Personalakte, nicht eine Gruppe der Benutzerverwaltung.
+
 ## 0.1.0-beta.44
 
 Fortbildungen schneller eintragen und Zertifikate dazulegen, Wünsche des Nutzers vom 12.12.2026. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im

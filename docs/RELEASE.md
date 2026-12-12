@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.279
+
+- Nur Begleitänderung zu Personal 0.1.0-beta.45 (Mindestbesetzung je Berufsgruppe): Eintrag in „Neu in Praxisherz“, Stichwörter der Suche, README
+  und Arbeitsregeln.
+
 ## 0.22.0-beta.278
 
 - Nur Begleitänderung zu Personal 0.1.0-beta.44 (offene Fortbildung → „Eintragen“, PDFs am Fortbildungseintrag): Eintrag in „Neu in Praxisherz“,
