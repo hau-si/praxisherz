@@ -220,6 +220,32 @@ Nachweise::eintragen($anna, ['art' => (string)$pflicht['id'], 'datum' => '2025-1
 $st = array_column(Nachweise::stand($anna), null, 'art');
 check($st[(int)$pflicht['id']]['bis'] === Nachweise::plusMonate('2025-11-20', (int)$pflicht['monate']) && !$st[(int)$pflicht['id']]['fehlt'], 'Pflichtnachweis eingetragen');
 check(fehler(fn() => Nachweise::eintragen($anna, ['art' => '9999', 'datum' => '2025-01-01'], $erika), '') && fehler(fn() => Nachweise::eintragen($anna, ['art' => (string)$naepa, 'datum' => ''], $erika), 'fehlt'), 'Nachweis geprüft');
+// Eintrag ändern: Datum, Stunden, Kosten; der Verlauf nennt die Änderung
+$nwAnna = (int)Speicher::pdo()->query("SELECT id FROM nachweise WHERE mitarbeiter = $anna AND art = $naepa")->fetchColumn();
+check(Nachweise::aendern($nwAnna, ['art' => (string)$naepa, 'datum' => '2024-03-10', 'stunden' => '20', 'anbieter' => 'Akademie Beispiel', 'kosten' => '300'], $erika) === $anna
+    && Nachweise::eintrag($nwAnna)['datum'] === '2024-03-10' && (float)Nachweise::eintrag($nwAnna)['stunden'] === 20.0 && (int)Nachweise::eintrag($nwAnna)['kosten_cent'] === 30000 && Nachweise::eintrag($nwAnna)['bis'] === '2027-03-10'
+    && str_contains(implode(' ', array_column(Personal::verlauf($anna), 'text')), 'vom 10.02.2024 geändert (jetzt'), 'Eintrag geändert, „gültig bis“ neu gerechnet');
+check(fehler(fn() => Nachweise::aendern($nwAnna, ['art' => (string)$naepa, 'datum' => ''], $erika), 'fehlt') && fehler(fn() => Nachweise::aendern(9999, ['art' => (string)$naepa, 'datum' => '2024-01-01'], $erika), 'nicht mehr'), 'Ändern geprüft');
+// Stunden und Kosten je Jahr, Soll
+Nachweise::eintragen($anna, ['art' => (string)$naepa, 'datum' => '2026-05-04', 'stunden' => '8', 'kosten' => '120,50'], $erika);
+check(Nachweise::stundenJahr($anna, 2026) === 8.0 && Nachweise::stundenJahr($anna, 2024) === 20.0 && Nachweise::kostenJahr($anna, 2026) === 12050 && Nachweise::kostenJahr($anna, 2025) === 0, 'Stunden und Kosten je Kalenderjahr');
+check(Nachweise::soll() === 0.0, 'Soll: Vorgabe aus');
+Nachweise::sollSpeichern('20,5');
+check(Nachweise::soll() === 20.5 && fehler(fn() => Nachweise::sollSpeichern('5000'), 'Fortbildungsstunden'), 'Soll gespeichert und begrenzt');
+Nachweise::sollSpeichern('');
+check(Nachweise::soll() === 0.0, 'leer = aus');
+// Fortbildung aus dem Urlaubsplan ohne Eintrag: Stunden aus dem Soll der Tage, mit Eintrag im Zeitraum verschwindet sie
+$ma = Personal::mitarbeiter($anna);
+Speicher::pdo()->exec("INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, status, notiz, login, name, zeit) VALUES ($anna, 'fortbildung', '2026-10-05', '2026-10-06', 'genehmigt', 'Notfallkurs', 'erika', 'Erika', 1)");
+Speicher::pdo()->exec("INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, status, notiz, login, name, zeit) VALUES ($anna, 'fortbildung', '2026-05-04', '2026-05-04', 'genehmigt', '', 'erika', 'Erika', 1)");
+Speicher::pdo()->exec("INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, status, notiz, login, name, zeit) VALUES ($anna, 'fortbildung', '2026-12-20', '2026-12-20', 'genehmigt', '', 'erika', 'Erika', 1)");
+Speicher::pdo()->exec("INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, status, notiz, login, name, zeit) VALUES ($anna, 'urlaub', '2026-11-02', '2026-11-03', 'genehmigt', '', 'erika', 'Erika', 1)");
+$offen = Nachweise::ohneEintrag($ma, $heute);
+check(count($offen) === 1 && $offen[0]['von'] === '2026-10-05' && $offen[0]['notiz'] === 'Notfallkurs'
+    && $offen[0]['stunden'] === round((Urlaub::soll($ma, '2026-10-05') + Urlaub::soll($ma, '2026-10-06')) / 60, 2) && $offen[0]['stunden'] > 0, 'nur die vergangene Fortbildung ohne Eintrag, Stunden aus dem Vertrag: ' . json_encode($offen));
+Speicher::pdo()->exec("DELETE FROM abwesenheiten WHERE mitarbeiter = $anna AND von >= '2026-05-01'");
+Speicher::pdo()->exec("DELETE FROM nachweise WHERE mitarbeiter = $anna AND datum = '2026-05-04'");
+Nachweise::aendern($nwAnna, ['art' => (string)$naepa, 'datum' => '2024-02-10', 'stunden' => '16', 'anbieter' => 'Akademie Beispiel', 'kosten' => '240,00'], $erika);   // Stand wie zuvor für die Fristen-Tests
 $eigen = Nachweise::artSpeichern(0, ['name' => 'Impfassistenz', 'bereich' => 'fortbildung', 'monate' => '24', 'alle' => '', 'hinweis' => '']);
 check(Nachweise::artLoeschen($eigen) === true && Nachweise::art($eigen) === null && Nachweise::artLoeschen($naepa) === false && (int)Nachweise::art($naepa)['aktiv'] === 0, 'Art ohne Einträge gelöscht, mit Einträgen nur ausgeschaltet');
 Nachweise::artSpeichern($naepa, ['aktiv' => '1'] + Nachweise::art($naepa));
@@ -244,6 +270,14 @@ check(Dokumente::aendern($did2, 'Zeugnis <MFA>', 'zertifikat', $erika) === $carl
     && Dokumente::dokument($did2)['pfad'] === $d['pfad'], 'Dokument umbenannt und Art geändert, Datei bleibt');
 check(str_contains(implode(' ', array_column(Personal::verlauf($carla), 'text')), 'umbenannt in „Zeugnis <MFA>“ und verschoben nach „Zertifikate und Fortbildungen“'), 'Änderung im Verlauf');
 check(fehler(fn() => Dokumente::aendern($did2, '', 'zeugnis', $erika), '') && fehler(fn() => Dokumente::aendern($did2, 'X', 'gibtsnicht', $erika), 'Art') && fehler(fn() => Dokumente::aendern(9999, 'X', 'zeugnis', $erika), 'nicht mehr'), 'Ändern geprüft');
+// Nachträglich einem Fortbildungseintrag zuordnen: nur Einträge derselben Person; 0 löst den Bezug
+$nwCarla = Nachweise::eintragen($carla, ['art' => (string)$naepa, 'datum' => '2025-09-01'], $erika);
+check(Dokumente::aendern($did2, 'Zeugnis <MFA>', 'zertifikat', $erika, $nwCarla) === $carla && Dokumente::dokument($did2)['nachweis'] === $nwCarla && isset(Dokumente::fuerNachweise($carla)[$nwCarla])
+    && str_contains(implode(' ', array_column(Personal::verlauf($carla), 'text')), 'zugeordnet zu NäPA'), 'Dokument nachträglich zugeordnet');
+check(Dokumente::aendern($did2, 'Zeugnis <MFA>', 'zertifikat', $erika) === $carla && Dokumente::dokument($did2)['nachweis'] === $nwCarla, 'ohne Angabe bleibt der Bezug');
+check(fehler(fn() => Dokumente::aendern($did2, 'Zeugnis <MFA>', 'zertifikat', $erika, $nwAnna), 'Fortbildungseintrag') && fehler(fn() => Dokumente::aendern($did2, 'Zeugnis <MFA>', 'zertifikat', $erika, 9999), 'Fortbildungseintrag'), 'fremder oder unbekannter Eintrag abgelehnt');
+check(Dokumente::aendern($did2, 'Zeugnis <MFA>', 'zertifikat', $erika, 0) === $carla && Dokumente::dokument($did2)['nachweis'] === 0 && str_contains(implode(' ', array_column(Personal::verlauf($carla), 'text')), 'vom Fortbildungseintrag gelöst'), 'Bezug gelöst');
+Nachweise::loeschen($nwCarla, $erika);
 Dokumente::loeschen($did2, $erika);
 check(is_file($d['pfad']), 'Datei bleibt, solange ein anderes Dokument sie nutzt');
 Dokumente::loeschen($did, $erika);

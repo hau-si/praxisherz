@@ -1,4 +1,10 @@
 [
+  {"version": "0.22.0-beta.283", "punkte": [
+      {"titel": "Fortbildungen: ändern, Soll und Kosten", "text": "Ein Fortbildungseintrag lässt sich jetzt über den Stift ändern, statt ihn zu löschen und neu einzutragen. Unter Einstellungen → Fortbildungen und Nachweise legen Sie ein Stunden-Soll je Jahr fest; Akte und „Mein Bereich“ zeigen dann „Ist von Soll“. Unter Team → Gehalt und Kosten stehen die Fortbildungskosten des Jahres je Person und als Summe.", "link": "/personal/team?ansicht=gehalt", "modul": "personal"},
+      {"titel": "Fortbildung aus dem Urlaubsplan übernehmen", "text": "War jemand laut Urlaubsplan auf Fortbildung und fehlt der Eintrag dazu, zeigt die Akte das unter „Aus dem Urlaubsplan“. Ein Klick belegt Datum und Stunden vor. Auch die Fristen „Mitarbeitergespräch“, „Nächste Stufe“, Probezeit und Befristung führen jetzt direkt zur passenden Stelle.", "link": "/personal/team?ansicht=fristen", "modul": "personal"},
+      {"titel": "Dokumente suchen und zuordnen", "text": "Im Reiter Dokumente gibt es ein Suchfeld, und über den Stift ordnen Sie ein PDF nachträglich einem Fortbildungseintrag zu (zum Beispiel ein später eingetroffenes Zertifikat).", "link": "/personal/team", "modul": "personal"}
+    ]
+  },
   {
     "version": "0.22.0-beta.282",
     "punkte": [

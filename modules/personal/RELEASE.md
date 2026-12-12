@@ -1,5 +1,29 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.46
+
+Sieben Verbesserungen rund um Fortbildungen und Dokumente, Auftrag des Nutzers vom 12.12.2026 („alle sieben bauen“). Keine Entwürfe gezeigt.
+**Nicht auf der VM, nicht im Browser angesehen**; nur mit Tests. Keine Änderung am Datenbankschema (bleibt 17).
+
+- **Fortbildungseintrag ändern:** Stift in der Zeile (`?reiter=fortbildungen&nw=<id>#nw`) öffnet das Formular mit den gespeicherten Werten;
+  `Nachweise::aendern` (gleiche Prüfung wie beim Eintragen, „gültig bis“ wird neu gerechnet), Aktion `nachweis-aendern` (Recht `fortbildungen`),
+  Verlaufseintrag „… geändert (jetzt …)“. Die PDFs bleiben am Eintrag.
+- **Fortbildung aus dem Urlaubsplan:** Genehmigte Fortbildungstage der letzten zwölf Monate, zu denen im Zeitraum kein Eintrag (Bereich Fortbildung)
+  steht, erscheinen im Reiter Fortbildungen unter „Aus dem Urlaubsplan“ (`Nachweise::ohneEintrag`); der „+“-Knopf belegt Datum, Stunden (Soll der
+  Tage laut Vertrag, halbe Tage zur Hälfte) und Notiz im Formular „Eintragen“ vor (`?datum=&stunden=&notiz=`, nur geprüfte Werte).
+- **Fristen mit direktem Sprung:** „Mitarbeitergespräch“ → neues Gespräch (Vorlagenwahl), „Nächste Stufe“ → Vertrag mit aufgeklapptem neuen Stand
+  (`?reiter=vertrag&neu=1#stand`), „Neuer Vertragsstand“ → Vertragsstände, Probezeit/Befristung → Stammdaten (`#stammdaten`); je nach Recht
+  (`Ansicht::sprung`, gleiches Bauteil wie der „+“ bei Fortbildungen).
+- **Fortbildungskosten unter Team → Gehalt und Kosten:** Spalte „Fortbildung <Jahr>“ je Person und Kachel „Fortbildungen <Jahr>“ mit der Summe
+  (`Nachweise::kostenJahr`, alle Bereiche, Kalenderjahr; auch für Personen ohne Vertragsstand oder ohne Gehalt). Nur mit Recht `gehalt`.
+- **Fortbildungsstunden mit Soll:** Einstellung „Fortbildungsstunden je Jahr“ unter Einstellungen → Fortbildungen und Nachweise
+  (`fortbildung_soll`, 0 = aus, Aktion `fortbildung-soll`); Akte und Mein Bereich zeigen „Fortbildungsstunden 2026: 12 von 20 Std.“ mit Marke
+  (`Ansicht::stundenZeile`, `Nachweise::stundenJahr` = nur Bereich Fortbildung). Ohne Soll steht die Zahl der Stunden, sobald es welche gibt.
+- **Dokumente suchen:** Suchfeld „Dokument suchen“ ab vier Dokumenten (`[data-pe-doksuche]`, Filter im Browser über `data-titel` = Titel und Bezug;
+  leere Abschnitte verschwinden mit).
+- **Dokument nachträglich zuordnen:** Im Bearbeiten-Formular (Stift) die Auswahl „Gehört zu Fortbildung“ (`Dokumente::aendern(…, ?int $nachweis)`,
+  nur Einträge derselben Person, 0 löst den Bezug; Verlauf „zugeordnet zu …“ bzw. „vom Fortbildungseintrag gelöst“).
+
 ## 0.1.0-beta.45
 
 Mindestbesetzung je Berufsgruppe, Wunsch des Nutzers vom 12.12.2026. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im Browser angesehen**; nur mit

@@ -11,7 +11,7 @@ final class Ansicht {
     public const MELDUNGEN = [
         'akte' => 'Akte gespeichert.', 'akte-neu' => 'Akte angelegt. Als Nächstes den Vertragsstand eintragen.', 'akte-weg' => 'Akte gelöscht.',
         'vertrag' => 'Vertragsstand gespeichert.', 'vertrag-weg' => 'Vertragsstand gelöscht.', 'gespraech' => 'Gespräch gespeichert.', 'gespraech-weg' => 'Gespräch gelöscht.',
-        'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet. Zertifikat oder Rechnung können Sie gleich als PDF dazulegen.', 'nachweis-weg' => 'Eintrag gelöscht.', 'dok' => 'Dokument gespeichert.', 'dok-geaendert' => 'Dokument geändert.', 'dok-weg' => 'Dokument gelöscht.',
+        'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet. Zertifikat oder Rechnung können Sie gleich als PDF dazulegen.', 'nachweis-weg' => 'Eintrag gelöscht.', 'nachweis-geaendert' => 'Eintrag geändert.', 'fortbildung-soll' => 'Soll gespeichert.', 'dok' => 'Dokument gespeichert.', 'dok-geaendert' => 'Dokument geändert.', 'dok-weg' => 'Dokument gelöscht.',
         'abschnitt' => 'Abschnitt eingetragen.', 'abschnitt-weg' => 'Abschnitt gelöscht.', 'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-import' => 'Tabelle gelesen – bitte die Vorschau prüfen.', 'tarif-import-ok' => 'Tabelle übernommen.', 'tarif-import-weg' => 'Import verworfen.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
         'art' => 'Gespeichert.', 'art-weg' => 'Gelöscht.', 'art-an' => 'Eingeschaltet.', 'art-ab' => 'Ausgeschaltet. Die Art fehlt jetzt beim Eintragen und unter Fristen; vorhandene Einträge bleiben.', 'art-aus' => 'Es gibt schon Einträge dazu; die Art ist deshalb nur ausgeschaltet.', 'erinnerung' => 'Erinnerungen gespeichert.',
         'zeit' => 'Zeit gespeichert. Die Änderung steht mit Ihrem Grund im Protokoll.', 'zeit-neu' => 'Nachgetragen.', 'zeit-weg' => 'Eintrag gestrichen.', 'zeit-antrag' => 'Korrektur beantragt. Sie gilt, sobald die Praxisleitung sie freigegeben hat.', 'zeit-antrag-zurueck' => 'Korrektur zurückgezogen.', 'zeit-antrag-ja' => 'Freigegeben und eingetragen.', 'zeit-antrag-nein' => 'Abgelehnt. Die Zeit bleibt, wie sie war.', 'urlaub-antrag' => 'Antrag gestellt. Die Praxisleitung entscheidet.', 'urlaub-ein' => 'Eingetragen.', 'urlaub-ja' => 'Genehmigt.', 'urlaub-nein' => 'Abgelehnt.', 'urlaub-zurueck' => 'Antrag zurückgezogen.',
@@ -151,13 +151,37 @@ final class Ansicht {
         } elseif (in_array($f['art'], ['fehlt', 'nachweis'], true) && self::$r['fortbildungen'] && (int)$f['id'] > 0) {
             // direkt zum Formular „Eintragen“ der Akte, Art vorgewählt
             $o .= self::eintragenLink((int)$f['mitarbeiter'], (int)$f['id'], $f['titel']);
+        } elseif ($f['art'] === 'gespraech' && self::$r['gespraeche']) {
+            $o .= self::sprung(self::u('/team', ['id' => $f['mitarbeiter'], 'reiter' => 'gespraeche', 'vorlage' => 'wahl']), 'Gespräch eintragen', 'plus');
+        } elseif ($f['art'] === 'stufe' && self::$r['gehalt']) {
+            $o .= self::sprung(self::u('/team', ['id' => $f['mitarbeiter'], 'reiter' => 'vertrag', 'neu' => 1]) . '#stand', 'Neuen Vertragsstand eintragen', 'plus');
+        } elseif ($f['art'] === 'vertrag' && self::$r['gehalt']) {
+            $o .= self::sprung(self::u('/team', ['id' => $f['mitarbeiter'], 'reiter' => 'vertrag']), 'Vertragsstände ansehen', 'ansehen');
+        } elseif (in_array($f['art'], ['probezeit', 'befristung'], true) && self::$r['akte']) {
+            $o .= self::sprung(self::u('/team', ['id' => $f['mitarbeiter'], 'reiter' => 'stamm']) . '#stammdaten', 'Stammdaten ändern', 'bearbeiten');
         }
         return $o . '</li>';
     }
 
+    /** Runder Knopf in einer Liste, der direkt zur passenden Stelle führt (Formular, Reiter). */
+    private static function sprung(string $href, string $titel, string $symbol, string $aria = ''): string {
+        return '<a class="ib" href="' . pe_h($href) . '" title="' . pe_h($titel) . '" aria-label="' . pe_h($aria !== '' ? $aria : $titel) . '">' . self::ico($symbol) . '</a>';
+    }
+
     /** Runder Knopf zum Formular „Eintragen“ im Reiter Fortbildungen, Art vorgewählt. */
     private static function eintragenLink(int $ma, int $art, string $was): string {
-        return '<a class="ib" href="' . pe_h(self::u('/team', ['id' => $ma, 'reiter' => 'fortbildungen', 'art' => $art]) . '#eintragen') . '" title="Eintragen" aria-label="' . pe_h($was) . ' eintragen">' . self::ico('plus') . '</a>';
+        return self::sprung(self::u('/team', ['id' => $ma, 'reiter' => 'fortbildungen', 'art' => $art]) . '#eintragen', 'Eintragen', 'plus', $was . ' eintragen');
+    }
+
+    /** Zeile „Fortbildungsstunden <Jahr>: Ist von Soll“ mit Marke; leer, wenn weder Stunden noch Soll. */
+    public static function stundenZeile(int $ma, string $heute): string {
+        $jahr = (int)substr($heute, 0, 4);
+        $ist = Nachweise::stundenJahr($ma, $jahr);
+        $soll = Nachweise::soll();
+        if ($ist <= 0 && $soll <= 0) return '';
+        $text = Personal::komma($ist, 1) . ($soll > 0 ? ' von ' . Personal::komma($soll, 1) : '') . ' Std.';
+        return '<p class="pe-hin pe-stunden">Fortbildungsstunden ' . $jahr . ': ' . ($soll > 0 ? self::tag($text, $ist >= $soll ? 'ok' : 'warn') : '<strong>' . pe_h($text) . '</strong>')
+            . ($soll > 0 && $ist < $soll ? ' <small class="muted">noch ' . Personal::komma($soll - $ist, 1) . ' Std. bis zum Soll</small>' : '') . '</p>';
     }
 
     // ---- Start: Mein Bereich ---------------------------------------------------------------------------------------------
@@ -200,7 +224,7 @@ final class Ansicht {
             foreach ($eigene as $f) $o .= self::fristZeile(['klein' => in_array($f['art'], ['stufe', 'befristung'], true) ? '' : $f['klein']] + $f, false);
             $o .= '</ul>';
         } else $o .= '<p class="muted leerstand">Für Sie steht nichts an.</p>';
-        $o .= '</section></div><section class="card"><h2>Meine Fortbildungen und Nachweise</h2>' . self::nachweisTabelle(Nachweise::liste($m['id']), false, $m['id'])
+        $o .= '</section></div><section class="card"><h2>Meine Fortbildungen und Nachweise</h2>' . self::stundenZeile((int)$m['id'], self::heute()) . self::nachweisTabelle(Nachweise::liste($m['id']), false, $m['id'])
             . '</section><p class="pe-hin">Urlaub beantragen Sie unter „Urlaub“, Ihre Dienste und Tauschwünsche stehen unter „Dienstplan“.</p>';
         return $o . '</div>';
     }
@@ -226,6 +250,7 @@ final class Ansicht {
                 . '<td>' . pe_h(implode(' · ', array_filter([(string)$n['anbieter'], (string)$n['notiz']], fn($t) => $t !== ''))) . '</td><td>' . self::nachweisDoks($doks[(int)$n['id']] ?? []) . '</td>';
             if ($darf) $o .= '<td>' . ((int)$n['kosten_cent'] > 0 ? Personal::euro((int)$n['kosten_cent']) : '–') . '</td><td class="pe-rechts">'
                 . '<a class="ib" href="' . pe_h($hier . '&neu=' . (int)$n['id'] . '#neu') . '" title="PDF dazulegen" aria-label="PDF zu ' . pe_h((string)$n['art_name']) . ' vom ' . Personal::d((string)$n['datum']) . ' dazulegen">' . self::ico('pdf') . '</a>'
+                . '<a class="ib" href="' . pe_h($hier . '&nw=' . (int)$n['id'] . '#nw') . '" title="Eintrag ändern" aria-label="' . pe_h((string)$n['art_name']) . ' vom ' . Personal::d((string)$n['datum']) . ' ändern">' . self::ico('bearbeiten') . '</a>'
                 . self::form('nachweis-loeschen', ['id' => (int)$n['id']], 'inline', $hier) . self::muell('Eintrag löschen', 'Eintrag löschen? Die PDFs bleiben unter „Dokumente“.') . '</form></td>';
             $o .= '</tr>';
         }
@@ -387,7 +412,7 @@ final class Ansicht {
 
     private static function reiterStamm(array $m, array $personen, array $fristen): string {
         $hier = self::u('/team', ['id' => $m['id'], 'reiter' => 'stamm']);
-        $o = self::stammFormular($m, $personen) . self::berufsjahre($m) . '<h3>Eigene Fristen ' . self::hilfe('Für alles, was Praxisherz nicht selbst ausrechnet, z. B. „Arbeitszeugnis schreiben“ oder „Schlüssel zurück“. Die Frist erscheint unter Team → Fristen.') . '</h3>';
+        $o = '<div id="stammdaten">' . self::stammFormular($m, $personen) . '</div>' . self::berufsjahre($m) . '<h3>Eigene Fristen ' . self::hilfe('Für alles, was Praxisherz nicht selbst ausrechnet, z. B. „Arbeitszeugnis schreiben“ oder „Schlüssel zurück“. Die Frist erscheint unter Team → Fristen.') . '</h3>';
         $eigene = array_values(array_filter($fristen, fn($f) => $f['art'] === 'eigene' && $f['mitarbeiter'] === $m['id']));
         if ($eigene) {
             $o .= '<ul class="pe-fristen">';
@@ -525,7 +550,7 @@ final class Ansicht {
         $aendern = null;
         foreach ($alle as $x) if ((int)$x['id'] === $stand) $aendern = $x;
         if ($aendern) $o .= '<h3 id="stand">Stand ab ' . Personal::d((string)$aendern['ab']) . ' ändern</h3>' . self::vertragFormular($m, $aendern, $t, false) . '<p><a href="' . pe_h($hier) . '">Abbrechen</a></p>';
-        else $o .= '<details class="fold"' . (!$alle ? ' open' : '') . '><summary>' . ($alle ? 'Neuer Stand (Stunden, Gruppe oder Gehalt ändern)' : 'Ersten Stand eintragen') . '</summary>' . self::vertragFormular($m, $alle[0] ?? null, $t, true) . '</details>';
+        else $o .= '<details class="fold" id="stand"' . (!$alle || (int)($get['neu'] ?? 0) === 1 ? ' open' : '') . '><summary>' . ($alle ? 'Neuer Stand (Stunden, Gruppe oder Gehalt ändern)' : 'Ersten Stand eintragen') . '</summary>' . self::vertragFormular($m, $alle[0] ?? null, $t, true) . '</details>';
         return $o;
     }
 
@@ -588,6 +613,18 @@ final class Ansicht {
             }
             $o .= '</ul>';
         }
+        $o .= self::stundenZeile((int)$m['id'], $heute);
+        // Fortbildungen aus dem Urlaubsplan, die vorbei sind, aber noch keinen Eintrag haben: mit einem Klick eintragen (Datum und Stunden vorbelegt)
+        $offen = Nachweise::ohneEintrag($m, $heute);
+        if ($offen) {
+            $o .= '<h3>Aus dem Urlaubsplan ' . self::hilfe('Genehmigte Fortbildungstage der letzten zwölf Monate, zu denen noch kein Eintrag steht. „Eintragen“ belegt Datum und Stunden (Soll der Tage laut Vertrag) vor.') . '</h3><ul class="pe-fristen pe-aus-plan">';
+            foreach ($offen as $a) {
+                $zeit = $a['von'] === $a['bis'] ? Personal::d($a['von']) : Personal::d($a['von']) . ' – ' . Personal::d($a['bis']);
+                $o .= '<li class="pe-frist"><span class="pe-wann">' . pe_h($zeit) . '</span><span class="pe-was">Fortbildung laut Urlaubsplan' . ($a['notiz'] !== '' ? '<small>' . pe_h($a['notiz']) . '</small>' : '') . '</span>' . self::tag('ohne Eintrag', 'warn')
+                    . self::sprung($hier . '&datum=' . $a['von'] . '&stunden=' . rawurlencode(Personal::komma($a['stunden'])) . '&notiz=' . rawurlencode($a['notiz'] !== '' ? $a['notiz'] : 'Fortbildung ' . $zeit) . '#eintragen', 'Fortbildung vom ' . $zeit . ' eintragen', 'plus') . '</li>';
+            }
+            $o .= '</ul>';
+        }
         // PDFs zum gerade eingetragenen (oder gewählten) Eintrag ablegen: Zertifikat, Rechnung – auch mehrere
         $neu = (int)($_GET['neu'] ?? 0);
         $eintrag = $neu > 0 ? Nachweise::eintrag($neu) : null;
@@ -602,14 +639,32 @@ final class Ansicht {
         }
         $arten = [];
         foreach (Nachweise::arten() as $a) $arten[$a['id']] = $a['name'] . ($a['monate'] > 0 ? ' (alle ' . $a['monate'] . ' Mon.)' : '');
-        $vorwahl = isset($arten[(int)($_GET['art'] ?? 0)]) ? (string)(int)$_GET['art'] : '';
-        $o .= '<h3 id="eintragen">Eintragen</h3>' . self::form('nachweis-eintragen', ['ma' => $m['id']], 'pe-form', $hier) . '<div class="pe-felder">' . self::wahl('Was', 'art', $arten, $vorwahl) . self::feld('Datum (Teilnahme, Nachweis)', 'datum', $heute, 'date', ' required')
-            . self::feld('Gültig bis ' . self::hilfe('Leer lassen: Praxisherz rechnet das Datum aus dem Intervall der Art. Für einmalige Nachweise bleibt es leer.'), 'bis', '', 'date')
-            . self::feld('Stunden', 'stunden', '', 'text', ' inputmode="decimal" maxlength="6"') . self::feld('Anbieter', 'anbieter', '', 'text', ' maxlength="100"')
-            . self::feld('Kosten in €', 'kosten', '', 'text', ' inputmode="decimal" maxlength="10"') . self::feld('Notiz', 'notiz', '', 'text', ' maxlength="300"') . '</div><p class="actions"><button class="primary">Eintragen</button></p></form>'
+        // Eintrag ändern (Stift in der Tabelle): Formular mit den gespeicherten Werten
+        $nw = (int)($_GET['nw'] ?? 0);
+        $alt = $nw > 0 ? Nachweise::eintrag($nw) : null;
+        if ($alt && (int)$alt['mitarbeiter'] === (int)$m['id']) {
+            if (!isset($arten[(int)$alt['art']])) $arten[(int)$alt['art']] = (string)$alt['art_name'];
+            $o .= '<div class="pe-nw-neu" id="nw"><h3>„' . pe_h((string)$alt['art_name']) . ' vom ' . Personal::d((string)$alt['datum']) . '“ ändern</h3>'
+                . self::nachweisFormular($hier, 'nachweis-aendern', ['id' => $nw], $arten, ['art' => (string)(int)$alt['art'], 'datum' => (string)$alt['datum'], 'bis' => (string)$alt['bis'],
+                    'stunden' => (float)$alt['stunden'] > 0 ? Personal::komma((float)$alt['stunden']) : '', 'anbieter' => (string)$alt['anbieter'], 'kosten' => (int)$alt['kosten_cent'] > 0 ? Personal::komma((int)$alt['kosten_cent'] / 100) : '', 'notiz' => (string)$alt['notiz']],
+                    '<button class="primary mit-icon">' . self::ico('haken') . 'Speichern</button> <a class="button secondary" href="' . pe_h($hier) . '">Abbrechen</a>') . '</div>';
+        }
+        // Vorbelegung aus dem Link (Art, Datum, Stunden, Notiz – etwa aus dem Urlaubsplan); nur geprüfte Werte
+        $g = $_GET;
+        $vor = ['art' => isset($arten[(int)($g['art'] ?? 0)]) ? (string)(int)$g['art'] : '', 'datum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($g['datum'] ?? '')) ? (string)$g['datum'] : $heute, 'bis' => '',
+            'stunden' => preg_match('/^\d{1,4}(?:[.,]\d{1,2})?$/D', (string)($g['stunden'] ?? '')) ? (string)$g['stunden'] : '', 'anbieter' => '', 'kosten' => '', 'notiz' => mb_substr(trim((string)($g['notiz'] ?? '')), 0, 300)];
+        $o .= '<h3 id="eintragen">Eintragen</h3>' . self::nachweisFormular($hier, 'nachweis-eintragen', ['ma' => $m['id']], $arten, $vor, '<button class="primary">Eintragen</button>')
             . '<h3>Alle Einträge</h3>' . self::nachweisTabelle(Nachweise::liste($m['id']), true, $m['id'])
-            . '<p class="pe-hin">Zertifikate und Rechnungen legen Sie als PDF direkt am Eintrag ab (nach dem Eintragen oder über das PDF-Symbol in der Zeile); sie erscheinen auch unter „Dokumente“. Neue Arten und Intervalle: Einstellungen → Fortbildungen und Nachweise.</p>';
+            . '<p class="pe-hin">Zertifikate und Rechnungen legen Sie als PDF direkt am Eintrag ab (nach dem Eintragen oder über das PDF-Symbol in der Zeile); sie erscheinen auch unter „Dokumente“. Der Stift ändert einen Eintrag. Neue Arten, Intervalle und das Stunden-Soll je Jahr: Einstellungen → Fortbildungen und Nachweise.</p>';
         return $o;
+    }
+
+    /** Felder eines Fortbildungseintrags (Eintragen und Ändern gleich), $w = Werte je Feldname. */
+    private static function nachweisFormular(string $hier, string $aktion, array $versteckt, array $arten, array $w, string $knoepfe): string {
+        return self::form($aktion, $versteckt, 'pe-form', $hier) . '<div class="pe-felder">' . self::wahl('Was', 'art', $arten, $w['art']) . self::feld('Datum (Teilnahme, Nachweis)', 'datum', $w['datum'], 'date', ' required')
+            . self::feld('Gültig bis ' . self::hilfe('Leer lassen: Praxisherz rechnet das Datum aus dem Intervall der Art. Für einmalige Nachweise bleibt es leer.'), 'bis', $w['bis'], 'date')
+            . self::feld('Stunden', 'stunden', $w['stunden'], 'text', ' inputmode="decimal" maxlength="6"') . self::feld('Anbieter', 'anbieter', $w['anbieter'], 'text', ' maxlength="100"')
+            . self::feld('Kosten in €', 'kosten', $w['kosten'], 'text', ' inputmode="decimal" maxlength="10"') . self::feld('Notiz', 'notiz', $w['notiz'], 'text', ' maxlength="300"') . '</div><p class="actions">' . $knoepfe . '</p></form>';
     }
 
     private static function groesse(int $b): string { return $b >= 1048576 ? Personal::komma($b / 1048576, 1) . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
@@ -621,19 +676,23 @@ final class Ansicht {
         if (!$dok) $o .= '<p class="muted leerstand">Noch keine Dokumente. Arbeitsvertrag, Zeugnisse oder Zertifikate als PDF ablegen.</p>';
         $kat = '';
         $bearbeiten = (int)($_GET['dok'] ?? 0);
+        if (count($dok) > 3) $o .= '<p class="pe-doksuche"><input type="search" placeholder="Dokument suchen" aria-label="Dokument suchen" data-pe-doksuche></p>';
+        $nachweise = [0 => '– kein Bezug –'];
+        foreach (Nachweise::liste($m['id']) as $n) $nachweise[(int)$n['id']] = $n['art_name'] . ' vom ' . Personal::d((string)$n['datum']);
         foreach ($dok as $d) {
-            if ($d['kategorie'] !== $kat) { $o .= ($kat !== '' ? '</ul>' : '') . '<h3>' . pe_h(Dokumente::KATEGORIEN[$d['kategorie']] ?? 'Sonstiges') . '</h3><ul class="pe-doks">'; $kat = (string)$d['kategorie']; }
+            if ($d['kategorie'] !== $kat) { $o .= ($kat !== '' ? '</ul>' : '') . '<h3 class="pe-dok-kat">' . pe_h(Dokumente::KATEGORIEN[$d['kategorie']] ?? 'Sonstiges') . '</h3><ul class="pe-doks">'; $kat = (string)$d['kategorie']; }
             if ((int)$d['id'] === $bearbeiten) {
-                // Umbenennen und Art ändern: Formular an Stelle der Zeile
+                // Umbenennen, Art ändern, einem Fortbildungseintrag zuordnen: Formular an Stelle der Zeile
                 $o .= '<li class="pe-dok-bearbeiten" id="dok' . (int)$d['id'] . '">' . self::form('dokument-aendern', ['id' => (int)$d['id'], 'ma' => $m['id']], 'pe-form', $hier)
                     . self::feld('Titel', 'titel', (string)$d['titel'], 'text', ' maxlength="100" required autofocus')
                     . self::wahl('Art des Dokuments', 'kategorie', Dokumente::KATEGORIEN, (string)$d['kategorie'])
+                    . (count($nachweise) > 1 ? self::wahl('Gehört zu Fortbildung ' . self::hilfe('Zertifikat oder Rechnung einem Eintrag unter „Fortbildungen“ zuordnen. Das PDF erscheint dann dort in der Zeile; wer das Recht „Fortbildungen“ hat oder die Person selbst, kann es öffnen.'), 'nachweis', $nachweise, (string)(int)$d['nachweis']) : '')
                     . '<p class="actions"><button class="primary mit-icon">' . self::ico('haken') . 'Speichern</button> <a class="button secondary" href="' . pe_h($hier) . '">Abbrechen</a></p></form></li>';
                 continue;
             }
             $bezug = (int)$d['nachweis'] > 0 && $d['nachweis_name'] !== null
                 ? ' · <a href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'fortbildungen', 'neu' => (int)$d['nachweis']]) . '#neu') . '">zu ' . pe_h((string)$d['nachweis_name']) . ' vom ' . Personal::d((string)$d['nachweis_datum']) . '</a>' : '';
-            $o .= '<li>' . self::ico('pdf') . '<span class="pe-was"><strong>' . pe_h((string)$d['titel']) . '</strong><small>PDF, ' . self::groesse((int)$d['groesse']) . ' · ' . date('d.m.Y', (int)$d['zeit']) . ' · ' . pe_h((string)$d['name']) . $bezug . '</small></span>'
+            $o .= '<li data-titel="' . pe_h(mb_strtolower(trim((string)$d['titel'] . ' ' . ($d['nachweis_name'] ?? '')))) . '">' . self::ico('pdf') . '<span class="pe-was"><strong>' . pe_h((string)$d['titel']) . '</strong><small>PDF, ' . self::groesse((int)$d['groesse']) . ' · ' . date('d.m.Y', (int)$d['zeit']) . ' · ' . pe_h((string)$d['name']) . $bezug . '</small></span>'
                 . '<a class="button secondary small" href="' . pe_h(pe_basis() . '/dokument/' . (int)$d['id']) . '" target="_blank" rel="noopener">Öffnen</a>'
                 . '<a class="ib" href="' . pe_h($hier . '&dok=' . (int)$d['id'] . '#dok' . (int)$d['id']) . '" title="Umbenennen oder Art ändern" aria-label="Dokument „' . pe_h((string)$d['titel']) . '“ umbenennen oder Art ändern">' . self::ico('bearbeiten') . '</a>'
                 . self::form('dokument-loeschen', ['id' => (int)$d['id']], 'inline', $hier) . self::muell('Dokument „' . $d['titel'] . '“ löschen', 'Dokument löschen?') . '</form></li>';
@@ -668,7 +727,8 @@ final class Ansicht {
         $t = Tarif::gueltig($heute);
         $zeilen = '';
         $ohne = 0;
-        $sum = ['stunden' => 0.0, 'monat' => 0, 'sonder' => 0, 'kosten_monat' => 0, 'kosten_jahr' => 0, 'n' => 0];
+        $sum = ['stunden' => 0.0, 'monat' => 0, 'sonder' => 0, 'kosten_monat' => 0, 'kosten_jahr' => 0, 'n' => 0, 'fobi' => 0];
+        $jahr = (int)substr($heute, 0, 4);
         // Filter nach Art der Akte (MFA, Ärztin/Arzt …); Summen oben gelten für die Auswahl
         $alle = Personal::liste(true, $heute);
         $arten = [];
@@ -684,9 +744,12 @@ final class Ansicht {
             if ($wahl !== '' && $m['art'] !== $wahl) continue;
             $v = Personal::vertrag($m['id'], $heute);
             $link = '<a href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'vertrag'])) . '"><strong>' . pe_h($m['name']) . '</strong></a><br><small>' . pe_h($m['beruf'] !== '' ? $m['beruf'] : Personal::ARTEN[$m['art']]) . '</small>';
-            if (!$v) { $zeilen .= '<tr><td>' . $link . '</td><td colspan="9" class="muted">kein Vertragsstand</td></tr>'; continue; }
+            $fobi = Nachweise::kostenJahr((int)$m['id'], $jahr);
+            $sum['fobi'] += $fobi;
+            $fobiZelle = '<td class="pe-zahl">' . ($fobi > 0 ? Personal::euro($fobi) : '–') . '</td>';
+            if (!$v) { $zeilen .= '<tr><td>' . $link . '</td><td colspan="8" class="muted">kein Vertragsstand</td>' . $fobiZelle . '<td></td></tr>'; continue; }
             // Ohne Gehalt (z. B. Gesellschafterin/Gesellschafter): nur die Stunden zeigen, nicht in die Summen
-            if ($v['modus'] === 'ohne') { $ohne++; $zeilen .= '<tr><td>' . $link . '</td><td>ohne Gehalt</td><td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td><td colspan="7" class="muted">zählt in den Summen nicht mit</td></tr>'; continue; }
+            if ($v['modus'] === 'ohne') { $ohne++; $zeilen .= '<tr><td>' . $link . '</td><td>ohne Gehalt</td><td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td><td colspan="6" class="muted">zählt in den Summen nicht mit</td>' . $fobiZelle . '<td></td></tr>'; continue; }
             $r = Tarif::rechner($m, $v, $heute);
             $g = $r['gehalt'];
             $n = Tarif::naechsteStufe($m, $v, $heute);
@@ -694,16 +757,17 @@ final class Ansicht {
             $zeilen .= '<tr><td>' . $link . '</td><td>' . ($v['modus'] === 'tarif' ? pe_h(Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . str_replace(' Berufsjahr', '', $g['stufe_text'])) : ($v['modus'] === 'azubi' ? pe_h($g['stufe_text']) : ($v['modus'] === 'stunde' ? 'Stundenlohn ' . Personal::euro((int)$v['lohn_cent']) : 'frei vereinbart'))) . '</td>'
                 . '<td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td><td class="pe-zahl">' . Personal::euro($g['monat_cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['stunde_cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['ohne_urlaub_cent']) . '</td>'
                 . '<td class="pe-zahl" title="' . pe_h(Personal::komma($r['krank_tage'], 1) . ' Krankheitstage in den letzten 12 Monaten') . '">' . Personal::euro($r['krank_cent']) . '</td>'
-                . '<td class="pe-zahl">' . Personal::euro($r['sonder']['cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['kosten_monat_cent']) . '</td><td>' . ($n ? Personal::d($n['datum']) . ($n['mehr_cent'] > 0 ? '<br><small>+' . Personal::euro($n['mehr_cent']) . '</small>' : '') : '–') . '</td></tr>';
+                . '<td class="pe-zahl">' . Personal::euro($r['sonder']['cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['kosten_monat_cent']) . '</td>' . $fobiZelle . '<td>' . ($n ? Personal::d($n['datum']) . ($n['mehr_cent'] > 0 ? '<br><small>+' . Personal::euro($n['mehr_cent']) . '</small>' : '') : '–') . '</td></tr>';
         }
         $o = '<div class="pe-werte">' . self::wert('Stellen', Personal::komma($sum['stunden'] / (float)$t['wochenstunden'], 2) . ' Vollzeit', $sum['n'] . ' Personen · ' . Personal::komma($sum['stunden']) . ' Std. / Woche' . ($ohne > 0 ? ' · dazu ' . $ohne . ' ohne Gehalt' : ''))
             . self::wert('Gehälter im Monat', Personal::euro($sum['monat']), 'brutto, ohne Arbeitgeberanteile')
             . self::wert('Sonderzahlung ' . substr($heute, 0, 4), Personal::euro($sum['sonder']), 'fällig am 1. Dezember')
-            . self::wert('Kosten für die Praxis', Personal::euro($sum['kosten_jahr']) . ' im Jahr', Personal::euro($sum['kosten_monat']) . ' im Monat, mit Arbeitgeberanteilen pauschal') . '</div>'
+            . self::wert('Kosten für die Praxis', Personal::euro($sum['kosten_jahr']) . ' im Jahr', Personal::euro($sum['kosten_monat']) . ' im Monat, mit Arbeitgeberanteilen pauschal')
+            . self::wert('Fortbildungen ' . $jahr, Personal::euro($sum['fobi']), 'Kosten aller Einträge unter „Fortbildungen“ in diesem Jahr') . '</div>'
             . '<section class="card"><h2>Gehalt und Kosten' . ($wahl !== '' ? ' – ' . pe_h(Personal::ARTEN[$wahl]) : '') . '</h2>' . $filter;
         if ($zeilen === '') return $o . '<p class="muted leerstand">Noch keine Akten.</p></section>';
         return $o . '<div class="pe-breit"><table><tr><th>Name</th><th>Gruppe · Stufe</th><th class="pe-zahl">Std./Wo.</th><th class="pe-zahl">Brutto</th><th class="pe-zahl">€/Std.</th><th class="pe-zahl">ohne Urlaub</th><th class="pe-zahl">mit Krankheit ' . self::hilfe('Fiktiver Stundenlohn je tatsächlich anwesender Stunde: ohne Urlaub, Feiertage und die eingetragenen Krankheitstage der letzten zwölf Monate, mit Sonderzahlung.') . '</th><th class="pe-zahl">Sonderzahlung</th>'
-            . '<th class="pe-zahl">Kosten/Monat</th><th>Nächste Stufe</th></tr>' . $zeilen . '</table></div><p class="pe-hin">Stand heute. Arbeitgeberanteile sind pauschal gerechnet (Einstellungen → Rechner).</p>' . self::OHNE_GEWAEHR . '</section>';
+            . '<th class="pe-zahl">Kosten/Monat</th><th class="pe-zahl">Fortbildung ' . $jahr . '</th><th>Nächste Stufe</th></tr>' . $zeilen . '</table></div><p class="pe-hin">Stand heute. Arbeitgeberanteile sind pauschal gerechnet (Einstellungen → Rechner).</p>' . self::OHNE_GEWAEHR . '</section>';
     }
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------
@@ -824,7 +888,10 @@ final class Ansicht {
                 . self::feld('Auffrischung alle … Monate (0 = einmalig)', 'monate', $w('monate', '0'), 'number', ' min="0" max="240" required') . self::feld('Hinweis', 'hinweis', $w('hinweis'), 'text', ' maxlength="200"') . '</div>'
                 . '<label class="check"><input type="checkbox" name="alle" value="1"' . ($w('alle') === '1' ? ' checked' : '') . '> Für alle Pflicht</label>'
                 . '<label class="check"><input type="hidden" name="aktiv" value="0"><input type="checkbox" name="aktiv" value="1"' . ($w('aktiv', '1') === '1' ? ' checked' : '') . '> Eingeschaltet</label>'
-                . '<p class="actions"><button class="primary">Speichern</button>' . ($aendern ? ' <a class="button secondary" href="' . pe_h($hier) . '#arten">Abbrechen</a>' : '') . '</p></form></details>';
+                . '<p class="actions"><button class="primary">Speichern</button>' . ($aendern ? ' <a class="button secondary" href="' . pe_h($hier) . '#arten">Abbrechen</a>' : '') . '</p></form>'
+                . '<h4 id="fortbildung-soll">Fortbildungsstunden je Jahr ' . self::hilfe('Wie viele Fortbildungsstunden jede Person im Kalenderjahr erreichen soll (nur Einträge aus dem Bereich Fortbildung zählen). Die Akte und „Mein Bereich“ zeigen dann „Ist von Soll“. 0 = kein Soll.') . '</h4>'
+                . self::form('fortbildung-soll', [], 'pe-form', $hier . '#arten') . '<div class="pe-felder">' . self::feld('Soll in Stunden (0 = aus)', 'soll', Nachweise::einstellung('fortbildung_soll'), 'text', ' inputmode="decimal" maxlength="7" required') . '</div>'
+                . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
         }
         if (self::$r['akte']) {
             $m = self::$melden;

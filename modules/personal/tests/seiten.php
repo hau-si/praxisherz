@@ -155,6 +155,55 @@ check(str_contains($o, 'NäPA') && str_contains($o, 'href="/personal/dokument/1"
 $o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-loeschen', 'id' => (string)$nwid]));
 check(str_contains(ort($o), 'ok=nachweis-weg') && str_contains(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin'), 'Zertifikat NäPA') && str_contains(aufruf($dir, '/personal/dokument/1', 'erika', '', 'admin'), '%PDF')
     && str_contains(aufruf($dir, '/personal/dokument/1', 'ben', 'eigenes,fortbildungen'), '#CODE=403'), 'Eintrag gelöscht: PDFs bleiben, aber nur noch mit Recht „akte“');
+// Dokument nachträglich einem Eintrag zuordnen (Auswahl im Bearbeiten-Formular)
+aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-eintragen', 'ma' => '1', 'art' => (string)$naepa, 'datum' => $tag('-2 months'), 'stunden' => '8', 'kosten' => '99']));
+$nwid2 = (int)db($dir)->query('SELECT MAX(id) FROM nachweise')->fetchColumn();
+$o = aufruf($dir, '/personal/team?id=1&reiter=dokumente&dok=1', 'erika', '', 'admin');
+check(str_contains($o, 'name="nachweis"') && str_contains($o, '<option value="' . $nwid2 . '">NäPA') && str_contains($o, '<option value="0" selected>'), 'Bearbeiten-Formular bietet die Einträge an');
+$o = aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-aendern', 'id' => '1', 'ma' => '1', 'titel' => 'Zertifikat NäPA', 'kategorie' => 'zertifikat', 'nachweis' => (string)$nwid2]));
+check(str_contains(ort($o), 'ok=dok-geaendert') && str_contains(aufruf($dir, '/personal/team?id=1&reiter=fortbildungen&neu=' . $nwid2, 'ben', 'eigenes,fortbildungen'), 'href="/personal/dokument/1"') && str_starts_with(aufruf($dir, '/personal/dokument/1', 'ben', 'eigenes,fortbildungen'), '%PDF'), 'zugeordnet: PDF hängt am Eintrag');
+check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-aendern', 'id' => '1', 'ma' => '1', 'titel' => 'Zertifikat NäPA', 'kategorie' => 'zertifikat', 'nachweis' => '9999']))), 'fehler='), 'unbekannter Eintrag abgelehnt');
+// Eintrag ändern über den Stift
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen');
+check(str_contains($o, 'href="/personal/team?id=1&amp;reiter=fortbildungen&amp;nw=' . $nwid2 . '#nw"') && str_contains($o, 'Fortbildungsstunden ' . date('Y') . ': <strong>'), 'Stift je Zeile; Fortbildungsstunden des Jahres ohne Soll');
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen&nw=' . $nwid2, 'ben', 'eigenes,fortbildungen');
+check(str_contains($o, 'id="nw"') && str_contains($o, 'value="nachweis-aendern"') && str_contains($o, 'value="99"') && str_contains($o, 'value="8"') && str_contains($o, '„NäPA (Nicht-ärztliche Praxisassistenz) vom ' . date('d.m.Y', strtotime('-2 months')) . '“ ändern'), 'Formular zum Ändern ist vorbelegt');
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-aendern', 'id' => (string)$nwid2, 'art' => (string)$naepa, 'datum' => $tag('-2 months'), 'stunden' => '12', 'kosten' => '150', 'anbieter' => 'Akademie Beispiel']));
+check(str_contains(ort($o), 'ok=nachweis-geaendert') && (float)db($dir)->query("SELECT stunden FROM nachweise WHERE id = $nwid2")->fetchColumn() === 12.0 && (int)db($dir)->query("SELECT kosten_cent FROM nachweise WHERE id = $nwid2")->fetchColumn() === 15000, 'Eintrag geändert');
+check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-aendern', 'id' => (string)$nwid2, 'art' => (string)$naepa, 'datum' => '']))), 'nw=' . $nwid2 . '&fehler='), 'Fehler führt zurück ins Formular');
+check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'carla', 'eigenes', 'mitarbeiter', $post(['aktion' => 'nachweis-aendern', 'id' => (string)$nwid2, 'art' => (string)$naepa, 'datum' => $tag('-1 month')]))), '#CODE=403') || (float)db($dir)->query("SELECT stunden FROM nachweise WHERE id = $nwid2")->fetchColumn() === 12.0, 'Ändern nur mit Recht');
+// Soll je Jahr: Einstellung, Anzeige Ist/Soll in Akte und Mein Bereich
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'fortbildung-soll', 'soll' => '20']));
+check(str_contains(ort($o), 'ok=fortbildung-soll') && str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'name="soll" value="20"'), 'Soll gespeichert: ' . ort($o));
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen');
+check(str_contains($o, 'Fortbildungsstunden ' . date('Y') . ': <span class="tag warn">12 von 20 Std.</span>') && str_contains($o, 'noch 8 Std. bis zum Soll'), 'Ist von Soll in der Akte');
+check(str_contains(aufruf($dir, '/personal/', 'anna', 'eigenes'), '12 von 20 Std.'), 'Ist von Soll in Mein Bereich');
+check(str_contains(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes', 'mitarbeiter', $post(['aktion' => 'fortbildung-soll', 'soll' => '5']))), '#CODE=403') || str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'name="soll" value="20"'), 'Soll nur mit Recht');
+aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'fortbildung-soll', 'soll' => '0']));
+// Fortbildung aus dem Urlaubsplan ohne Eintrag: Zeile mit Link, der Datum und Stunden vorbelegt
+$montag = $tag('last monday');   // ein Arbeitstag mit Soll laut Vertrag
+db($dir)->exec("INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, status, notiz, login, name, zeit) VALUES (1, 'fortbildung', '" . $montag . "', '" . $montag . "', 'genehmigt', 'Notfallkurs', 'erika', 'Erika', 1)");
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen');
+check(str_contains($o, 'Aus dem Urlaubsplan') && str_contains($o, 'Fortbildung laut Urlaubsplan') && str_contains($o, 'Notfallkurs') && preg_match('#href="/personal/team\?id=1&amp;reiter=fortbildungen&amp;datum=' . $montag . '&amp;stunden=([0-9]+(?:%2C[0-9]+)?)&amp;notiz=Notfallkurs\#eintragen"#', $o, $mm) === 1 && (float)str_replace('%2C', '.', $mm[1]) > 0, 'Fortbildung aus dem Urlaubsplan ohne Eintrag: ' . ($mm[1] ?? '?'));
+$mm[1] = rawurldecode($mm[1] ?? '0');
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen&datum=' . $montag . '&stunden=' . $mm[1] . '&notiz=Notfallkurs', 'ben', 'eigenes,fortbildungen');
+check(str_contains($o, 'name="datum" value="' . $montag . '"') && str_contains($o, 'name="stunden" value="' . $mm[1] . '"') && str_contains($o, 'name="notiz" value="Notfallkurs"'), 'Formular vorbelegt');
+check(str_contains(aufruf($dir, '/personal/team?id=1&reiter=fortbildungen&datum=gestern&stunden=abc', 'ben', 'eigenes,fortbildungen'), 'name="datum" value="' . date('Y-m-d') . '"'), 'ungültige Vorgaben verworfen');
+aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-eintragen', 'ma' => '1', 'art' => (string)$naepa, 'datum' => $montag, 'stunden' => $mm[1]]));
+check(!str_contains(aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen'), 'Aus dem Urlaubsplan'), 'nach dem Eintrag verschwindet die Zeile');
+db($dir)->exec("DELETE FROM abwesenheiten WHERE notiz = 'Notfallkurs'");
+db($dir)->exec("DELETE FROM sqlite_sequence WHERE name = 'abwesenheiten'");   // die Urlaubstests rechnen mit der Kennung 1
+db($dir)->exec("DELETE FROM nachweise WHERE id > $nwid2");
+// Fortbildungskosten unter Gehalt und Kosten
+$o = aufruf($dir, '/personal/team?ansicht=gehalt', 'erika', '', 'admin');
+check(str_contains($o, 'Fortbildung ' . date('Y') . '</th>') && str_contains($o, 'Fortbildungen ' . date('Y')) && str_contains($o, '150,00 €'), 'Fortbildungskosten je Person und Summe');
+// Dokumente: Suchfeld ab vier Dokumenten, Bezug im Titel
+check(!str_contains(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin'), 'data-pe-doksuche'), 'kein Suchfeld bei wenigen Dokumenten');
+foreach (['Zeugnis A', 'Zeugnis B'] as $zt) aufruf($dir, '/personal/hochladen?ma=1', 'erika', '', 'admin', null, ['HTTP_X_PERSONAL_DATEI' => rawurlencode($zt . '.pdf'), 'HTTP_X_PERSONAL_KATEGORIE' => 'zeugnis'] + $kopfNw, $pdfNw . $zt);
+$o = aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin');
+check(str_contains($o, 'data-pe-doksuche') && str_contains($o, 'placeholder="Dokument suchen"') && str_contains($o, 'data-titel="zertifikat näpa näpa (nicht-ärztliche praxisassistenz)"') && str_contains($o, 'data-titel="zeugnis a"'), 'Suchfeld und Suchtext je Dokument');
+foreach (db($dir)->query("SELECT id FROM dokumente WHERE titel LIKE 'Zeugnis %'")->fetchAll(PDO::FETCH_COLUMN) as $zid) aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-loeschen', 'id' => (string)$zid]));
+db($dir)->exec("DELETE FROM nachweise WHERE id = $nwid2");
 foreach ([1, 2] as $wegId) aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-loeschen', 'id' => (string)$wegId]));
 db($dir)->exec("DELETE FROM sqlite_sequence WHERE name = 'dokumente'");   // die späteren Dokument-Tests rechnen mit der Kennung 1
 aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-eintragen', 'ma' => '1', 'art' => (string)$naepa, 'datum' => $tag('-37 months'), 'stunden' => '16']));
@@ -186,6 +235,8 @@ aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'fr
 $o = aufruf($dir, '/personal/team?ansicht=fristen', 'erika', '', 'admin');
 check(str_contains($o, 'Berufsschulzeugnis vorlegen') && str_contains($o, 'Ende der Probezeit') && str_contains($o, 'Als erledigt abhaken') && str_contains($o, 'NäPA') && str_contains($o, 'class="zaehler"'), 'Fristenliste mit Zähler');
 check(str_contains($o, 'reiter=fortbildungen&amp;art=' . $naepa . '#eintragen" title="Eintragen"'), 'Fristenliste: offene Fortbildung verweist auf „Eintragen“');
+check(str_contains($o, 'reiter=gespraeche&amp;vorlage=wahl" title="Gespräch eintragen"') && str_contains($o, 'reiter=stamm#stammdaten" title="Stammdaten ändern"'), 'Fristenliste: Gespräch und Probezeit mit direktem Sprung');
+check(str_contains(aufruf($dir, '/personal/team?id=1&reiter=vertrag&neu=1', 'erika', '', 'admin'), '<details class="fold" id="stand" open>') && !str_contains(aufruf($dir, '/personal/team?id=1&reiter=vertrag', 'erika', '', 'admin'), 'id="stand" open'), 'Neuer Vertragsstand über ?neu=1 aufgeklappt');
 $o = aufruf($dir, '/personal/team?ansicht=fristen', 'erika', '', 'admin', $post(['aktion' => 'frist-erledigt', 'id' => '1']));
 check(str_contains(ort($o), 'ok=frist-weg') && !str_contains(aufruf($dir, '/personal/team?ansicht=fristen', 'erika', '', 'admin'), 'Berufsschulzeugnis vorlegen'), 'Frist abgehakt');
 
@@ -218,7 +269,7 @@ check(str_contains(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika',
 $o = aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-aendern', 'id' => '1', 'ma' => '1', 'titel' => 'Arbeitsvertrag mit Nachtrag', 'kategorie' => 'sonst']));
 check(str_contains($o, 'ok=dok-geaendert'), 'Umbenannt: ' . substr($o, -100));
 $o = aufruf($dir, '/personal/team?id=1&reiter=dokumente&ok=dok-geaendert', 'erika', '', 'admin');
-check(str_contains($o, 'Dokument geändert.') && str_contains($o, 'Arbeitsvertrag mit Nachtrag') && str_contains($o, '<h3>Sonstiges</h3>'), 'neuer Titel und neue Art');
+check(str_contains($o, 'Dokument geändert.') && str_contains($o, 'Arbeitsvertrag mit Nachtrag') && str_contains($o, '<h3 class="pe-dok-kat">Sonstiges</h3>'), 'neuer Titel und neue Art');
 $o = aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-aendern', 'id' => '1', 'ma' => '1', 'titel' => '', 'kategorie' => 'sonst']));
 check(str_contains($o, 'dok=1') && str_contains($o, 'fehler='), 'leerer Titel: Fehler, Formular bleibt offen');
 $o = aufruf($dir, '/personal/team?id=1&reiter=verlauf', 'erika', '', 'admin');

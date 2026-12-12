@@ -27,7 +27,20 @@ final class Nachweise {
         ['Arbeitsmedizinische Vorsorge', 'nachweis', 36, 0, 'Frist nach Vorgabe der Betriebsärztin oder des Betriebsarztes.'],
     ];
 
+    /** Einstellungen: `fortbildung_soll` = Fortbildungsstunden je Person und Kalenderjahr (0 = kein Soll). */
+    public const VORGABEN = ['fortbildung_soll' => '0'];
+
     private static function pdo(): \PDO { return Speicher::pdo(); }
+
+    public static function einstellung(string $name): string { return Speicher::einstellung($name, self::VORGABEN[$name]); }
+
+    /** Soll an Fortbildungsstunden je Jahr speichern (0 bis 1000, 0 = aus). */
+    public static function sollSpeichern(mixed $w): void {
+        $soll = trim((string)$w) === '' ? 0.0 : Personal::zahl($w, 'Fortbildungsstunden je Jahr', 0, 1000);
+        Speicher::einstellen('fortbildung_soll', Personal::komma($soll));
+    }
+
+    public static function soll(): float { return (float)str_replace(',', '.', self::einstellung('fortbildung_soll')); }
 
     /** @return list<array> Arten, nach Bereich und Name; $alle = auch ausgeschaltete */
     public static function arten(bool $alle = false): array {
@@ -92,8 +105,8 @@ final class Nachweise {
     }
 
     /** Trägt eine Teilnahme oder einen Nachweis ein. „Gültig bis“ leer = aus dem Intervall der Art berechnet. */
-    public static function eintragen(int $mitarbeiter, array $d, array $wer): int {
-        if (!Personal::mitarbeiter($mitarbeiter)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+    /** Prüft die Felder eines Eintrags und liefert die Werte in Spaltenreihenfolge (art, datum, bis, stunden, anbieter, kosten_cent, notiz). */
+    private static function werte(array $d): array {
         $art = self::art((int)($d['art'] ?? 0));
         if (!$art) throw new InvalidArgumentException('Bitte die Art wählen.');
         $datum = Personal::datum($d['datum'] ?? '', 'Datum', false);
@@ -101,12 +114,63 @@ final class Nachweise {
         if ($bis === '' && $art['monate'] > 0) $bis = self::plusMonate($datum, $art['monate']);
         if ($bis !== '' && $bis < $datum) throw new InvalidArgumentException('„Gültig bis“ liegt vor dem Datum.');
         $stunden = trim((string)($d['stunden'] ?? '')) === '' ? 0.0 : Personal::zahl($d['stunden'], 'Stunden', 0, 2000);
+        return [$art['id'], $datum, $bis, $stunden, Personal::zeile($d['anbieter'] ?? '', 'Anbieter', 100, true), Personal::cent($d['kosten'] ?? '', 'Kosten', 2000000), Personal::zeile($d['notiz'] ?? '', 'Notiz', 300, true), $art];
+    }
+
+    /** Trägt eine Teilnahme oder einen Nachweis ein. „Gültig bis“ leer = aus dem Intervall der Art berechnet. */
+    public static function eintragen(int $mitarbeiter, array $d, array $wer): int {
+        if (!Personal::mitarbeiter($mitarbeiter)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        [$artId, $datum, $bis, $stunden, $anbieter, $kosten, $notiz, $art] = self::werte($d);
         self::pdo()->prepare('INSERT INTO nachweise (mitarbeiter, art, datum, bis, stunden, anbieter, kosten_cent, notiz, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$mitarbeiter, $art['id'], $datum, $bis, $stunden, Personal::zeile($d['anbieter'] ?? '', 'Anbieter', 100, true), Personal::cent($d['kosten'] ?? '', 'Kosten', 2000000),
-                Personal::zeile($d['notiz'] ?? '', 'Notiz', 300, true), (string)$wer['login'], (string)$wer['name'], time()]);
+            ->execute([$mitarbeiter, $artId, $datum, $bis, $stunden, $anbieter, $kosten, $notiz, (string)$wer['login'], (string)$wer['name'], time()]);
         $neu = (int)self::pdo()->lastInsertId();
         Personal::merken($mitarbeiter, $wer, $art['name'] . ' vom ' . Personal::d($datum) . ' eingetragen');
         return $neu;
+    }
+
+    /** Ändert einen Eintrag (Datum, Stunden, Kosten …) an Ort und Stelle; die PDFs bleiben verbunden. @return int Mitarbeiter */
+    public static function aendern(int $id, array $d, array $wer): int {
+        $alt = self::eintrag($id);
+        if (!$alt) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+        [$artId, $datum, $bis, $stunden, $anbieter, $kosten, $notiz, $art] = self::werte($d);
+        self::pdo()->prepare('UPDATE nachweise SET art = ?, datum = ?, bis = ?, stunden = ?, anbieter = ?, kosten_cent = ?, notiz = ? WHERE id = ?')
+            ->execute([$artId, $datum, $bis, $stunden, $anbieter, $kosten, $notiz, $id]);
+        Personal::merken((int)$alt['mitarbeiter'], $wer, $alt['art_name'] . ' vom ' . Personal::d((string)$alt['datum']) . ' geändert'
+            . ($artId !== (int)$alt['art'] || $datum !== (string)$alt['datum'] ? ' (jetzt ' . $art['name'] . ' vom ' . Personal::d($datum) . ')' : ''));
+        return (int)$alt['mitarbeiter'];
+    }
+
+    /** Fortbildungsstunden einer Person im Kalenderjahr (nur Bereich Fortbildung). */
+    public static function stundenJahr(int $mitarbeiter, int $jahr): float {
+        $st = self::pdo()->prepare("SELECT COALESCE(SUM(n.stunden), 0) FROM nachweise n JOIN arten a ON a.id = n.art WHERE n.mitarbeiter = ? AND a.bereich = 'fortbildung' AND n.datum >= ? AND n.datum <= ?");
+        $st->execute([$mitarbeiter, $jahr . '-01-01', $jahr . '-12-31']);
+        return (float)$st->fetchColumn();
+    }
+
+    /** Kosten aller Einträge einer Person im Kalenderjahr in Cent (alle Bereiche). */
+    public static function kostenJahr(int $mitarbeiter, int $jahr): int {
+        $st = self::pdo()->prepare('SELECT COALESCE(SUM(kosten_cent), 0) FROM nachweise WHERE mitarbeiter = ? AND datum >= ? AND datum <= ?');
+        $st->execute([$mitarbeiter, $jahr . '-01-01', $jahr . '-12-31']);
+        return (int)$st->fetchColumn();
+    }
+
+    /**
+     * Genehmigte Fortbildungen aus dem Urlaubsplan, die vorbei sind und zu denen noch kein Eintrag (Bereich Fortbildung) im Zeitraum steht.
+     * @return list<array{id:int,von:string,bis:string,stunden:float,notiz:string}> stunden = Soll der Arbeitstage laut Vertrag
+     */
+    public static function ohneEintrag(array $m, string $heute): array {
+        $von = date('Y-m-d', strtotime($heute . ' -12 months'));
+        $eintraege = array_filter(self::liste((int)$m['id']), fn($n) => $n['bereich'] === 'fortbildung');
+        $out = [];
+        foreach (Urlaub::liste((int)$m['id'], $von, $heute, ['genehmigt']) as $a) {
+            if ($a['art'] !== 'fortbildung' || (string)$a['bis'] > $heute) continue;
+            foreach ($eintraege as $n) if ((string)$n['datum'] >= (string)$a['von'] && (string)$n['datum'] <= (string)$a['bis']) continue 2;
+            $min = 0;
+            for ($t = (string)$a['von']; $t <= (string)$a['bis']; $t = date('Y-m-d', strtotime($t . ' +1 day'))) $min += Urlaub::soll($m, $t);
+            if ((string)$a['halb'] !== '') $min = intdiv($min, 2);
+            $out[] = ['id' => (int)$a['id'], 'von' => (string)$a['von'], 'bis' => (string)$a['bis'], 'stunden' => round($min / 60, 2), 'notiz' => (string)$a['notiz']];
+        }
+        return $out;
     }
 
     public static function loeschen(int $id, array $wer): int {
