@@ -1,5 +1,29 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.104
+
+- **Gespräch mit der KI am Telefon (Auftrag des Nutzers 12.12.2026: „baue das live-gespräch am telefon mit der ki, wenn kein slot frei,
+  dann weiter im workflow wie jetzt“; keine Entwürfe gezeigt).** Einstellungen → KI → „Gespräch mit der KI am Telefon“ (nur Admin, Vorgabe
+  aus). Braucht den einfachen Telefonablauf, einen KI-Anbieter der Basis für die Antworten und einen mit Modell für Aufnahmen
+  (Sprache → Text) sowie eine eingerichtete Sprachausgabe.
+  - Ablauf: Die Begrüßung der Praxis läuft wie bisher; währenddessen prüft die Anlage, ob ein Platz frei ist und die KI antwortet.
+    Wenn ja, fragt die KI nach dem Anliegen, hört zu, fragt höchstens einige Male nach und fasst zusammen. Danach fragen feste Ansagen
+    nach Name, Geburtsdatum und Rückrufnummer (wie im einfachen Ablauf) – **diese Angaben gehen nie an die KI**.
+  - **Kein Platz frei, KI nicht bereit oder Fehler:** weiter wie bisher (Tastenmenü bzw. Aufnahme des Anliegens). Jede Taste führt
+    jederzeit ins Tastenmenü. Fällt die KI mitten im Gespräch aus, wird das Gesagte als Aufnahme zum Anliegen.
+  - Plätze = „Gleichzeitige Anfragen“ der gewählten KI-Anbieter (Basis beta.293); bei einem Platz führt die Anlage ein Gespräch zur Zeit.
+  - Wann: immer, nur wenn die Praxis geschlossen ist oder nur wenn geöffnet ist. Runden (3–12, Vorgabe 8), eigene Zusatzanweisung,
+    Texte der festen Ansagen änderbar. Erkennt die KI einen Notfall, folgt die Ansage mit der 112 und das Anliegen ist markiert.
+  - Das Anliegen erscheint wie gewohnt (Rezept/Überweisung, Termin oder „Anliegen“) mit dem Vermerk „KI-Gespräch“, der Zusammenfassung,
+    dem Wortlaut und der Aufnahme des Anrufers. Welche KI gearbeitet hat, steht nirgends.
+  - Externe Dienste (KI-Anbieter außerhalb der Praxis, Google-Stimme) nur nach Zustimmung im Modul; ein neues Ziel braucht eine neue.
+  - Technik: `lib/kzf_live.py` (Unterklasse-Haken in `kzf_einfach.py`, Kienzlefon unverändert), `src/Live.php`, `<daten>/live.json`,
+    feste Ansagen `kienzlefon/live/*.ulaw` (von `einfach-erzeugen`), eilige KI-Aufträge `eil-…`; der Asterisk-Dienst darf in den
+    KI-Auftragsordner schreiben (nach dem Update einmal `install.sh` bzw. Update über die Oberfläche).
+  - Tests `tests/test_live.py` (echter KI-Verteiler der Basis mit nachgestelltem Anbieter, nachgestellter Kanal) und `tests/live.php`.
+  - **Nicht geprüft:** echter Anruf, echter KI-Server, echte Sprachausgabe, VM. Je Antwort entstehen einige Sekunden Pause
+    (Sprache → Text, Antwort, Stimme). Anweisung an die KI und Datenschutztext nicht fachlich bzw. rechtlich geprüft.
+
 ## 0.1.0-beta.103
 
 - **Übergangsregel entfernt (Basis 0.22.0-beta.292, Auftrag des Nutzers 12.12.2026):** `anlage.ami_secret` schreibt den Benutzernamen der
