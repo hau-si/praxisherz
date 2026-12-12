@@ -12,6 +12,8 @@ final class Connections {
     public static string $unit = '/etc/systemd/system/kienzle-verbindungen.path';
     /** Stand des Nachrichten-Ausgangs der Module (core/lib/kienzle/nachrichten.py): je Art ok, Meldung, seit wann es scheitert. */
     public static string $nachrichtenStand = '/var/lib/kienzle/nachrichten/stand.json';
+    /** Stand des KI-Dienstes (core/lib/kienzle/ki.py): je Anbieter ok, Meldung, seit wann es scheitert – nie Inhalte. */
+    public static string $kiStand = '/var/lib/kienzle/ki/stand.json';
 
     public function __construct(private Database $db) {}
 
@@ -23,6 +25,7 @@ final class Connections {
             'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'zeiten_fehler' => is_array($s['zeiten_fehler'] ?? null) ? $s['zeiten_fehler'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
             'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
+            'ki' => is_array($s['ki'] ?? null) ? $s['ki'] : ['anbieter' => [], 'vorrang' => []],
             't2med_geraet' => is_array($s['t2med_geraet'] ?? null) ? $s['t2med_geraet'] : null,
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
@@ -42,6 +45,43 @@ final class Connections {
             if ($x && ($x['ok'] ?? true) === false) $out[$art] = ['meldung' => mb_substr((string)($x['meldung'] ?? ''), 0, 300), 'seit' => (int)($x['seit'] ?? 0)];
         }
         return $out;
+    }
+
+    /** Scheitern Anfragen der Module an einen KI-Anbieter gerade? [Anbieter-Kennung => ['meldung', 'seit']], nur Fehlschläge. */
+    public function kiFehler(): array {
+        $d = json_decode((string)@file_get_contents(self::$kiStand), true);
+        $out = [];
+        foreach (is_array($d) ? $d : [] as $id => $x) {
+            if (is_array($x) && ($x['ok'] ?? true) === false) $out[(string)$id] = ['meldung' => mb_substr((string)($x['meldung'] ?? ''), 0, 300), 'seit' => (int)($x['seit'] ?? 0)];
+        }
+        return $out;
+    }
+
+    /** KI-Anbieter anlegen (ohne id) oder ändern; geprüft und gespeichert wird im root-Dienst (ki.py). $wer = wer die Datenschutz-Hinweise bestätigt. */
+    public function saveKi(array $in, array $wer): void {
+        $d = ['id' => (string)($in['id'] ?? ''), 'name' => trim((string)($in['name'] ?? '')), 'art' => (string)($in['art'] ?? ''), 'url' => trim((string)($in['url'] ?? '')),
+            'modell' => trim((string)($in['modell'] ?? '')), 'modell_ton' => trim((string)($in['modell_ton'] ?? '')), 'schluessel' => trim((string)($in['schluessel'] ?? '')),
+            'schluessel_entfernen' => ($in['schluessel_entfernen'] ?? false) === true, 'datenschutz' => ($in['datenschutz'] ?? false) === true];
+        if ($d['id'] !== '' && !preg_match('/^[a-f0-9]{8}$/D', $d['id'])) throw new Problem('Unbekannter KI-Anbieter.', 422);
+        if (!isset(KiSeite::ARTEN[$d['art']])) throw new Problem('Bitte die Art des Anbieters wählen.', 422);
+        if ($d['modell'] === '') throw new Problem('Modell für Texte fehlt.', 422);
+        $this->write(['action' => 'ki', 'daten' => $d, 'wer' => ['login' => (string)($wer['login'] ?? ''), 'name' => (string)($wer['name'] ?? '')]]);
+    }
+
+    public function removeKi(string $id): void {
+        if (!preg_match('/^[a-f0-9]{8}$/D', $id)) throw new Problem('Unbekannter KI-Anbieter.', 422);
+        $this->write(['action' => 'ki-entfernen', 'id' => $id]);
+    }
+
+    /** Ein Modul an die erste Stelle der Reihenfolge setzen (wer bei der KI zuerst bedient wird). */
+    public function kiVorrang(string $modul): void {
+        if (!preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $modul)) throw new Problem('Unbekanntes Modul.', 422);
+        $st = $this->status();
+        $module = [];
+        foreach ($st['nutzung'] as $u) if (($u['verbindung'] ?? '') === 'ki') $module[] = (string)$u['modul'];
+        if (!in_array($modul, $module, true)) throw new Problem('Dieses Modul nutzt die KI-Verbindung nicht.', 422);
+        $folge = KiSeite::folge(array_values(array_filter((array)($st['ki']['vorrang'] ?? []), 'is_string')), $module);
+        $this->write(['action' => 'ki-vorrang', 'module' => [$modul, ...array_values(array_diff($folge, [$modul]))]]);
     }
 
     public function saveT2med(array $in): void {
@@ -252,7 +292,7 @@ final class Connections {
     }
 
     public function test(string $art, string $id = ''): void {
-        if (!in_array($art, ['t2med', 'mail', 'sms', 'letterxpress', 'uebersetzung', 'guthaben', 'ziel'], true)) throw new Problem('Unbekannte Prüfung.', 422);
+        if (!in_array($art, ['t2med', 'mail', 'sms', 'letterxpress', 'uebersetzung', 'guthaben', 'ziel', 'ki'], true)) throw new Problem('Unbekannte Prüfung.', 422);
         $this->write(['action' => 'pruefen', 'art' => $art, 'id' => $id]);
     }
 

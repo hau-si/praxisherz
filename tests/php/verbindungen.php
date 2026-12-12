@@ -11,7 +11,7 @@ use Kienzle\Core\Connections;
 /** Seit Basis beta.61 zeigt /verwaltung/verbindungen Kacheln; jede Verbindung steht unter ?v=… . Für die Prüfungen alles zusammen. */
 function verb_alle(Browser $b): string {
     $o = $b->get('/verwaltung/verbindungen')->body;
-    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'lokal', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
+    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'lokal', 'ki', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
     return $o;
 }
 
@@ -307,6 +307,38 @@ function test_uebersetzung(): void {
     check(req_v($env) === ['action' => 'pruefen', 'art' => 'uebersetzung', 'id' => ''], 'DeepL: Prüf-Anfrage falsch');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'entfernen', 'was' => 'uebersetzung']);
     check(req_v($env) === ['action' => 'uebersetzung', 'loeschen' => true], 'DeepL: Entfernen-Anfrage falsch');
+}
+
+function test_ki_anbieter(): void {
+    [$env, $c] = con_env(['ki' => ['anbieter' => [
+        ['id' => 'a1b2c3d4', 'name' => 'KI-Server', 'art' => 'lokal', 'url' => 'http://192.0.2.20:11434/v1', 'ziel' => 'http://192.0.2.20:11434/v1', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bestaetigt' => null, 'schluessel_gesetzt' => false],
+        ['id' => '0a0a0a0a', 'name' => 'Extern <b>', 'art' => 'openai', 'url' => '', 'ziel' => 'https://api.openai.com/v1', 'extern' => true, 'modell' => 'gpt-4.1', 'modell_ton' => '', 'bestaetigt' => ['von' => 'admin', 'name' => 'Erika Beispiel', 'zeit' => time(), 'ziel' => 'https://api.openai.com/v1'], 'schluessel_gesetzt' => true]],
+        'vorrang' => []],
+        'nutzung' => [['modul' => 'telefon', 'name' => 'Telefon', 'verbindung' => 'ki', 'zweck' => 'Anliegen zusammenfassen', 'pflicht' => false],
+            ['modul' => 'dokumente', 'name' => 'Dokumente', 'verbindung' => 'ki', 'zweck' => 'Dokumente erfassen', 'pflicht' => false]]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $seite = $b->get('/verwaltung/verbindungen?v=ki')->body;
+    check(str_contains($seite, 'KI-Anbieter') && str_contains($seite, 'KI-Server') && str_contains($seite, 'Extern &lt;b&gt;') && !str_contains($seite, 'Extern <b>'), 'KI-Anbieter fehlen oder sind nicht maskiert');
+    check(str_contains($seite, 'Erika Beispiel') && str_contains($seite, 'An die erste Stelle') && str_contains($seite, 'Dokumente'), 'Bestätigung oder Reihenfolge fehlt');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => ' Praxis-KI ', 'art' => 'lokal', 'url' => 'http://192.0.2.21:8000/v1', 'modell' => 'modell-a', 'schluessel' => ' geheim-beispiel ']);
+    $a = req_v($env);
+    check($r->status === 303 && $a['action'] === 'ki' && $a['daten']['name'] === 'Praxis-KI' && $a['daten']['schluessel'] === 'geheim-beispiel' && $a['daten']['datenschutz'] === false && $a['wer']['login'] !== '', 'KI: Speicher-Anfrage falsch: ' . json_encode($a));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'id' => '0a0a0a0a', 'name' => 'Extern', 'art' => 'openai', 'modell' => 'gpt-4.1', 'datenschutz' => '1']);
+    $a = req_v($env);
+    check($a['daten']['id'] === '0a0a0a0a' && $a['daten']['datenschutz'] === true && $a['daten']['schluessel'] === '', 'KI: Bestätigung wird nicht übergeben');
+    foreach ([['art' => 'fremd', 'modell' => 'x'], ['art' => 'lokal', 'modell' => ''], ['art' => 'lokal', 'modell' => 'x', 'id' => '../x']] as $falsch) {
+        $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'X'] + $falsch);
+        check($r->status === 422 && anfragen_v($env) === [], 'KI: falsche Angabe angenommen: ' . json_encode($falsch));
+    }
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'ki', 'id' => 'a1b2c3d4']);
+    check(req_v($env) === ['action' => 'pruefen', 'art' => 'ki', 'id' => 'a1b2c3d4'], 'KI: Prüf-Anfrage falsch');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-vorrang', 'modul' => 'dokumente']);
+    check(req_v($env) === ['action' => 'ki-vorrang', 'module' => ['dokumente', 'telefon']], 'KI: Reihenfolge-Anfrage falsch');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-vorrang', 'modul' => 'kasse']);
+    check($r->status === 422 && anfragen_v($env) === [], 'KI: fremdes Modul in der Reihenfolge');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-entfernen', 'id' => '0a0a0a0a']);
+    check(req_v($env) === ['action' => 'ki-entfernen', 'id' => '0a0a0a0a'], 'KI: Entfernen-Anfrage falsch');
 }
 
 function test_uebersetzung_lokal(): void {

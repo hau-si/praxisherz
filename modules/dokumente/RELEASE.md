@@ -1,5 +1,15 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.2
+
+- **Die KI kommt jetzt aus der Basis** (ab Basis 0.22.0-beta.281, Einrichtung → Verbindungen → KI-Anbieter): Unter Dokumente → Einstellungen →
+  KI wählen Sie nur noch einen der dort eingerichteten Anbieter; Adresse und Schlüssel liegen nicht mehr im Modul. Bei einem externen
+  Anbieter bleibt die Zustimmung zu den Datenschutz-Hinweisen im Modul nötig. **Eine frühere KI-Einstellung des Moduls gilt nicht mehr:**
+  Anbieter in der Basis anlegen und hier neu wählen.
+- Die Reihenfolge zwischen Telefon und Dokumenten regelt die Basis; die eigene Wartezeit des Moduls und der Austauschordner mit dem
+  Telefon entfallen. Ist die KI beschäftigt, versucht es der Dienst später erneut, ohne das als Fehler zu zählen.
+- Nur mit Tests und nachgestelltem Anbieter geprüft; nicht auf der VM, nicht mit echtem KI-Dienst.
+
 ## 0.1.0-beta.1
 
 - **Erste Fassung (Stufe 1, Wahl des Nutzers: Entwurf A – Liste links, Dokument in der Mitte, Erfassung und Aktionen rechts).**

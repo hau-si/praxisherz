@@ -1,0 +1,509 @@
+"""KI-Verbindungen der Basis: mehrere Anbieter, Aufträge der Module, ohne dass ein Modul Adresse oder Schlüssel kennt.
+
+Zwei Teile:
+  * Prüfen und Speichern der Anbieter (ruft verbindungen.py als root; Konfiguration config['ki'] = {anbieter: [...], vorrang: [...]}).
+  * Dienst kienzle-ki (Dienstbenutzer ks-ki, läuft dauernd): arbeitet die Ausgänge der Module ab. Die Zugänge bekommt nur er:
+    /etc/kienzle/verbindungen/ki.json (root:ks-ki, 0640) mit Anbietern, Reihenfolge und der Liste der angemeldeten Module.
+
+Ein Modul mit der Verbindung „ki“ legt in seinen Ausgang /var/spool/kienzle/ki/<modul>/ (Besitzer ks-<modul>, Gruppe ks-ki, 2770):
+  <auftrag>.json   {"art": "text", "anbieter": "<id>", "anweisung": "…", "text": "…", "modell": ""}
+                   {"art": "ton", "anbieter": "<id>", "modell": "", "sprache": "de"}   + Aufnahme <auftrag>.ton (vorher ablegen)
+Der Dienst fragt den Anbieter (OpenAI-kompatible Schnittstelle), löscht Auftrag und Aufnahme und schreibt <auftrag>.ergebnis
+({"stand": "fertig"|"fehler", "text", "meldung", "zeit", "dauer"}). Es läuft immer nur eine Anfrage; steht mehr an, kommt zuerst das
+Modul, das in der Reihenfolge weiter vorn steht (Vorgabe: Telefon zuerst), dann der ältere Auftrag.
+Ins Protokoll und in den Stand (STATE/stand.json, 0644) kommen nie Inhalte, nur Modul, Anbieter-Kennung, Art, Ergebnis und Dauer.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import secrets
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+E = os.environ.get
+CONFIG = Path(E('KIENZLE_KI_KONFIG', '/etc/kienzle/verbindungen/ki.json'))
+SPOOL = Path(E('KIENZLE_KI_SPOOL', '/var/spool/kienzle/ki'))
+STATE = Path(E('KIENZLE_KI_STATE', '/var/lib/kienzle/ki'))
+
+ARTEN = {'lokal': 'Eigener oder anderer Server (OpenAI-kompatibel)', 'ionos': 'IONOS AI Model Hub', 'openai': 'OpenAI'}
+FEST = {'openai': 'https://api.openai.com/v1', 'ionos': 'https://openai.inference.de-txl.ionos.com/v1'}
+MAX_ANBIETER = 8
+ID = re.compile(r'^[a-f0-9]{8}$')
+JOB = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
+MID = re.compile(r'^[a-z][a-z0-9-]{1,30}$')
+MODELL = re.compile(r'^[A-Za-z0-9._:/@-]{1,80}$')
+SCHLUESSEL = re.compile(r'^[A-Za-z0-9_.-]{8,300}$')
+CONTROL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
+INTERN = re.compile(r'\.(internal|lan|local|home\.arpa|intern)$', re.I)
+MAX_AUFTRAG = 600 * 1024          # Auftragsdatei (Anweisung und Text)
+MAX_TEXT = 400_000                # Zeichen des Textes
+MAX_ANWEISUNG = 8000
+MAX_TON = 25 * 1024 * 1024
+MAX_ANTWORT = 2 * 1024 * 1024
+MAX_ALTER = 15 * 60               # so lange darf ein Auftrag warten; danach Fehler
+ERGEBNIS_ALTER = 24 * 3600        # nicht abgeholte Ergebnisse (enthalten Inhalte) löscht der Dienst nach einem Tag
+GRENZE = 600                      # Aufträge je Modul und Stunde
+ZEIT = {'text': 120, 'ton': 300}
+AGENT = 'Praxisherz/1'
+
+
+class Fehler(Exception):
+    pass
+
+
+def log(text: str) -> None:
+    print(f'ki: {text}', flush=True)
+
+
+# ---- Anbieter prüfen und speichern (als root über verbindungen.py) -----------------------------------------------
+def basis(a: dict) -> str:
+    """Adresse der Schnittstelle ohne Schrägstrich am Ende."""
+    return FEST.get(a.get('art', ''), str(a.get('url', '')).rstrip('/'))
+
+
+def extern(a: dict) -> bool:
+    """Verlassen Daten die Praxis? IONOS und OpenAI immer; ein eigener Server nur, wenn seine Adresse kein privates Netz ist."""
+    if a.get('art') in FEST:
+        return True
+    host = (urllib.parse.urlsplit(str(a.get('url', ''))).hostname or '').lower()
+    if host == 'localhost':
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+        return not (ip.is_private or ip.is_loopback or ip.is_link_local)
+    except ValueError:
+        return not INTERN.search(host)
+
+
+def leer() -> dict:
+    return {'anbieter': [], 'vorrang': []}
+
+
+def normal(ki: dict | None) -> dict:
+    ki = ki if isinstance(ki, dict) else {}
+    return {'anbieter': [a for a in ki.get('anbieter', []) if isinstance(a, dict) and ID.match(str(a.get('id', '')))],
+            'vorrang': [m for m in ki.get('vorrang', []) if isinstance(m, str) and MID.match(m)]}
+
+
+def _modell(wert: object, was: str, pflicht: bool) -> str:
+    v = str(wert or '').strip()
+    if v == '' and pflicht:
+        raise Fehler(f'{was} fehlt.')
+    if v != '' and not MODELL.match(v):
+        raise Fehler(f'{was}: nur Buchstaben, Ziffern und . _ : / - @ (höchstens 80 Zeichen).')
+    return v
+
+
+def anbieter_setzen(ki: dict | None, d: dict, wer: dict | None = None, now: float | None = None) -> tuple[dict, str]:
+    """Anbieter anlegen (ohne id) oder ändern. Ein leerer Schlüssel behält den gespeicherten. Liefert (ki, Meldung)."""
+    ki = normal(ki)
+    if not isinstance(d, dict):
+        raise Fehler('Angaben fehlen.')
+    aid = str(d.get('id') or '')
+    alt = next((a for a in ki['anbieter'] if a['id'] == aid), None)
+    if aid and not alt:
+        raise Fehler('Diesen KI-Anbieter gibt es nicht mehr.')
+    if not alt and len(ki['anbieter']) >= MAX_ANBIETER:
+        raise Fehler(f'Höchstens {MAX_ANBIETER} KI-Anbieter.')
+    art = str(d.get('art') or '')
+    if art not in ARTEN:
+        raise Fehler('Bitte die Art des Anbieters wählen.')
+    name = str(d.get('name') or '').strip()
+    if not name:
+        name = {'lokal': 'Eigener KI-Server', 'ionos': 'IONOS', 'openai': 'OpenAI'}[art]
+    if len(name) > 40 or CONTROL.search(name) or '\n' in name:
+        raise Fehler('Name: höchstens 40 Zeichen.')
+    if any(a['name'].lower() == name.lower() and a['id'] != aid for a in ki['anbieter']):
+        raise Fehler('Diesen Namen trägt schon ein anderer KI-Anbieter.')
+    url = ''
+    if art == 'lokal':
+        url = str(d.get('url') or '').strip().rstrip('/')
+        u = urllib.parse.urlsplit(url)
+        try:
+            ok = u.scheme in ('http', 'https') and bool(u.hostname) and not u.username and not u.query and not u.fragment and len(url) <= 200 and not CONTROL.search(url)
+            _ = u.port      # ungültige Portangabe wirft ValueError
+        except ValueError:
+            ok = False
+        if not ok or ' ' in url:
+            raise Fehler('Adresse des KI-Servers wie http://192.0.2.20:11434/v1 eingeben.')
+    neu = {'id': aid or secrets.token_hex(4), 'name': name, 'art': art, 'url': url,
+           'modell': _modell(d.get('modell'), 'Modell für Texte', True), 'modell_ton': _modell(d.get('modell_ton'), 'Modell für Aufnahmen', False),
+           'schluessel': (alt or {}).get('schluessel', ''), 'bestaetigt': (alt or {}).get('bestaetigt')}
+    if art == 'lokal' and url.startswith('http://') and extern(neu):
+        raise Fehler('Server außerhalb des Praxisnetzes nur mit https.')
+    s = str(d.get('schluessel') or '').strip()
+    if d.get('schluessel_entfernen') is True:
+        neu['schluessel'] = ''
+    elif s:
+        if not SCHLUESSEL.match(s):
+            raise Fehler('API-Schlüssel: nur Buchstaben, Ziffern und - _ .')
+        neu['schluessel'] = s
+    if art in FEST and not neu['schluessel']:
+        raise Fehler(f'Für {ARTEN[art]} bitte den API-Schlüssel eingeben.')
+    meldung = 'KI-Anbieter gespeichert und an die Module verteilt.'
+    if extern(neu):
+        b = neu['bestaetigt'] if isinstance(neu['bestaetigt'], dict) else None
+        if not b or b.get('ziel') != basis(neu):
+            if d.get('datenschutz') is not True:
+                raise Fehler('Externer KI-Dienst: Bitte zuerst die Datenschutz-Hinweise lesen und bestätigen (Auftragsverarbeitung, Rechtsgrundlage, Schweigepflicht).')
+            wer = wer if isinstance(wer, dict) else {}
+            neu['bestaetigt'] = {'von': str(wer.get('login') or '')[:60], 'name': str(wer.get('name') or wer.get('login') or '')[:80],
+                                 'zeit': int(now or time.time()), 'ziel': basis(neu)}
+            meldung = 'KI-Anbieter gespeichert. Ihre Bestätigung der Datenschutz-Hinweise ist mit Name und Zeit vermerkt.'
+    else:
+        neu['bestaetigt'] = None
+    ki['anbieter'] = [neu if a['id'] == neu['id'] else a for a in ki['anbieter']] if alt else [*ki['anbieter'], neu]
+    return ki, meldung
+
+
+def anbieter_entfernen(ki: dict | None, aid: object) -> dict:
+    ki = normal(ki)
+    if not any(a['id'] == aid for a in ki['anbieter']):
+        raise Fehler('Diesen KI-Anbieter gibt es nicht mehr.')
+    ki['anbieter'] = [a for a in ki['anbieter'] if a['id'] != aid]
+    return ki
+
+
+def vorrang_setzen(ki: dict | None, liste: object) -> dict:
+    """Reihenfolge der Module (wer zuerst bedient wird). Unbekanntes fällt weg; Fehlendes kommt beim Abarbeiten hinten an."""
+    ki = normal(ki)
+    if not isinstance(liste, list) or len(liste) > 40:
+        raise Fehler('Reihenfolge ungültig.')
+    out = []
+    for m in liste:
+        if isinstance(m, str) and MID.match(m) and m not in out:
+            out.append(m)
+    ki['vorrang'] = out
+    return ki
+
+
+def reihenfolge(vorrang: list, module: list) -> list:
+    """Module in der Reihenfolge, in der sie bedient werden: erst die eingestellten, dann Telefon, dann nach dem Namen."""
+    rest = sorted((m for m in module if m not in vorrang), key=lambda m: (m != 'telefon', m))
+    return [m for m in vorrang if m in module] + rest
+
+
+def fuer_modul(ki: dict | None) -> list:
+    """Was ein Modul über die Anbieter erfährt: nie Adresse oder Schlüssel."""
+    return [{'id': a['id'], 'name': a['name'], 'art': a['art'], 'extern': extern(a), 'modell': a.get('modell', ''), 'modell_ton': a.get('modell_ton', ''),
+             'bereit': not extern(a) or isinstance(a.get('bestaetigt'), dict)} for a in normal(ki)['anbieter']]
+
+
+def fuer_ansicht(ki: dict | None) -> dict:
+    """Für die Seite der Basis: alles außer dem Schlüssel."""
+    ki = normal(ki)
+    return {'anbieter': [{**{k: a.get(k) for k in ('id', 'name', 'art', 'url', 'modell', 'modell_ton', 'bestaetigt')}, 'ziel': basis(a), 'extern': extern(a),
+                          'schluessel_gesetzt': bool(a.get('schluessel'))} for a in ki['anbieter']], 'vorrang': ki['vorrang']}
+
+
+def fuer_dienst(ki: dict | None, module: list) -> dict:
+    ki = normal(ki)
+    return {'anbieter': ki['anbieter'], 'vorrang': ki['vorrang'], 'module': sorted(module)}
+
+
+# ---- Anfragen an den Anbieter -----------------------------------------------------------------------------------
+class _OhneUmleitung(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):      # nie einer Umleitung folgen (Schlüssel im Kopf)
+        return None
+
+
+def _http(url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, data=koerper, method='POST', headers={**kopf, 'User-Agent': AGENT, 'Accept': 'application/json'})
+    try:
+        with urllib.request.build_opener(_OhneUmleitung).open(req, timeout=zeit) as r:
+            return r.status, r.read(MAX_ANTWORT + 1)[:MAX_ANTWORT]
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(MAX_ANTWORT)
+    except (OSError, ValueError) as e:
+        raise Fehler(f'KI-Dienst nicht erreichbar: {str(getattr(e, "reason", e))[:150]}') from None
+
+
+def _fehlertext(d: object) -> str:
+    """Fehlermeldung der Schnittstelle (Inhalte des Auftrags stehen dort nie)."""
+    m = ''
+    if isinstance(d, dict):
+        f = d.get('error')
+        m = f.get('message', '') if isinstance(f, dict) else f if isinstance(f, str) else ''
+    return ': ' + re.sub(r'\s+', ' ', m)[:200] if isinstance(m, str) and m else '.'
+
+
+def antwort_text(d: object) -> str:
+    """Text einer Antwort von /v1/responses: Teile „output_text“ der Nachrichten in „output“."""
+    if not isinstance(d, dict):
+        return ''
+    if isinstance(d.get('output_text'), str):
+        return d['output_text']
+    teile = []
+    for o in d.get('output') or []:
+        if isinstance(o, dict) and o.get('type') == 'message':
+            teile += [c['text'] for c in o.get('content') or [] if isinstance(c, dict) and c.get('type') == 'output_text' and isinstance(c.get('text'), str)]
+    return '\n'.join(teile)
+
+
+def _json(roh: bytes) -> object:
+    try:
+        return json.loads(roh.decode('utf-8', 'replace'))
+    except ValueError:
+        return None
+
+
+def _kopf(a: dict) -> dict:
+    return {'Authorization': 'Bearer ' + a['schluessel']} if a.get('schluessel') else {}
+
+
+def fragen(a: dict, job: dict, ton: bytes | None = None, http=None) -> str:
+    """Eine Anfrage an den Anbieter; liefert den Text. OpenAI über /responses (store=false), alle anderen über /chat/completions."""
+    http = http or _http
+    if job['art'] == 'ton':
+        modell = job.get('modell') or a.get('modell_ton') or ''
+        if not modell:
+            raise Fehler('Für diesen KI-Anbieter ist kein Modell für Aufnahmen eingetragen (Einrichtung → Verbindungen → KI).')
+        grenze = '----praxisherz' + secrets.token_hex(12)
+        teile = b''
+        for name, wert in (('model', modell), ('language', job.get('sprache') or 'de'), ('response_format', 'json')):
+            teile += f'--{grenze}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{wert}\r\n'.encode()
+        teile += f'--{grenze}\r\nContent-Disposition: form-data; name="file"; filename="aufnahme.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
+        teile += (ton or b'') + f'\r\n--{grenze}--\r\n'.encode()
+        code, roh = http(basis(a) + '/audio/transcriptions', {**_kopf(a), 'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile, ZEIT['ton'])
+        d = _json(roh)
+        if code != 200 or not isinstance(d, dict) or not isinstance(d.get('text'), str):
+            raise Fehler(f'Umwandeln in Text fehlgeschlagen (HTTP {code}){_fehlertext(d)}')
+        return d['text'].strip()
+    modell = job.get('modell') or a.get('modell') or ''
+    kopf = {**_kopf(a), 'Content-Type': 'application/json'}
+    if a.get('art') == 'openai':
+        body = {'model': modell, 'instructions': job['anweisung'], 'input': job['text'], 'store': False}
+        if job.get('json'):
+            body['text'] = {'format': {'type': 'json_object'}}
+        code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), ZEIT['text'])
+        d = _json(roh)
+        t = antwort_text(d)
+    else:
+        body = {'model': modell, 'messages': [{'role': 'system', 'content': job['anweisung']}, {'role': 'user', 'content': job['text']}]}
+        if job.get('json'):
+            body['response_format'] = {'type': 'json_object'}
+            body['temperature'] = 0
+        code, roh = http(basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), ZEIT['text'])
+        if code == 400 and job.get('json'):     # manche Server kennen die Vorgabe „JSON“ nicht: noch einmal ohne
+            del body['response_format']
+            code, roh = http(basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), ZEIT['text'])
+        d = _json(roh)
+        try:
+            t = d['choices'][0]['message']['content']
+        except (KeyError, IndexError, TypeError):
+            t = ''
+    if code != 200 or not isinstance(t, str) or not t.strip():
+        raise Fehler(f'Die KI hat nicht geantwortet (HTTP {code}){_fehlertext(d)}')
+    return t.strip()
+
+
+def pruefen_anbieter(a: dict | None, http=None) -> str:
+    """„Verbindung prüfen“: eine winzige Anfrage ohne Praxisdaten."""
+    if not a:
+        raise Fehler('Diesen KI-Anbieter gibt es nicht mehr.')
+    if extern(a) and not isinstance(a.get('bestaetigt'), dict):
+        raise Fehler('Die Datenschutz-Hinweise für diesen Anbieter sind noch nicht bestätigt.')
+    start = time.time()
+    fragen(a, {'art': 'text', 'anweisung': 'Antworten Sie nur mit dem Wort: bereit', 'text': 'Test der Verbindung.'}, http=http)
+    return f'{a["name"]} antwortet (Modell {a.get("modell", "")}, {time.time() - start:.1f} s).'
+
+
+# ---- Dienst: Aufträge der Module --------------------------------------------------------------------------------
+def auftrag_pruefen(job: object) -> dict:
+    if not isinstance(job, dict):
+        raise Fehler('Auftrag ungültig.')
+    art = job.get('art')
+    aid = job.get('anbieter')
+    if not isinstance(aid, str) or not ID.match(aid):
+        raise Fehler('KI-Anbieter fehlt.')
+    modell = job.get('modell') or ''
+    if not isinstance(modell, str) or (modell and not MODELL.match(modell)):
+        raise Fehler('Modell ungültig.')
+    if art == 'ton':
+        sprache = job.get('sprache') or 'de'
+        if not isinstance(sprache, str) or not re.fullmatch(r'[a-z]{2}', sprache):
+            raise Fehler('Sprache ungültig.')
+        return {'art': 'ton', 'anbieter': aid, 'modell': modell, 'sprache': sprache}
+    if art == 'text':
+        anweisung, text = job.get('anweisung'), job.get('text')
+        if not isinstance(anweisung, str) or not anweisung.strip() or len(anweisung) > MAX_ANWEISUNG or CONTROL.search(anweisung):
+            raise Fehler('Anweisung fehlt oder ist zu lang.')
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
+            raise Fehler('Text fehlt oder ist zu lang.')
+        return {'art': 'text', 'anbieter': aid, 'modell': modell, 'anweisung': anweisung, 'text': CONTROL.sub(' ', text), 'json': job.get('json') is True}
+    raise Fehler('Art muss „text“ oder „ton“ sein.')
+
+
+def _schreiben(path: Path, data: dict, mode: int) -> None:
+    tmp = path.with_name('.' + path.name + '.neu')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.write(json.dumps(data, ensure_ascii=False) + '\n')
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def _lesen(path: Path, grenze: int) -> bytes:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'rb') as f:
+        raw = f.read(grenze + 1)
+    if len(raw) > grenze:
+        raise Fehler('Auftrag zu groß.')
+    return raw
+
+
+def _ergebnis(ordner: Path, name: str, stand: str, text: str = '', meldung: str = '', dauer: float = 0.0) -> None:
+    # 0644 genügt: In den Ordner (2770) kommen nur das Modul und dieser Dienst.
+    _schreiben(ordner / f'{name}.ergebnis', {'stand': stand, 'text': text, 'meldung': meldung[:300], 'zeit': int(time.time()), 'dauer': round(dauer, 1)}, 0o644)
+
+
+def _weg(ordner: Path, name: str) -> None:
+    for endung in ('.json', '.ton'):
+        (ordner / (name + endung)).unlink(missing_ok=True)
+
+
+def _zaehler() -> dict:
+    try:
+        d = json.loads((STATE / 'zaehler.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    stunde = int(time.time() // 3600)
+    return d if isinstance(d, dict) and d.get('stunde') == stunde else {'stunde': stunde, 'anzahl': {}}
+
+
+def stand_merken(aid: str, ok: bool, meldung: str = '', now: float | None = None) -> None:
+    """Zustand je Anbieter für die Basis (ohne Inhalte): ok, Meldung, seit wann es scheitert."""
+    now = int(now or time.time())
+    try:
+        d = json.loads((STATE / 'stand.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    alt = d.get(aid) if isinstance(d.get(aid), dict) else {}
+    neu = {'ok': True, 'meldung': '', 'seit': 0, 'zeit': now} if ok else \
+        {'ok': False, 'meldung': meldung[:300], 'seit': int(alt.get('seit') or now) if alt.get('ok') is False else now, 'zeit': now}
+    if {k: v for k, v in alt.items() if k != 'zeit'} == {k: v for k, v in neu.items() if k != 'zeit'} and now - int(alt.get('zeit') or 0) < 3600:
+        return
+    d[aid] = neu
+    _schreiben(STATE / 'stand.json', d, 0o644)
+
+
+def wartend(cfg: dict) -> list:
+    """Alle Aufträge in der Reihenfolge, in der sie bedient werden: [(modul, ordner, name, alter)]."""
+    module = [m for m in cfg.get('module', []) if isinstance(m, str) and MID.match(m)]
+    out = []
+    now = time.time()
+    for rang, mid in enumerate(reihenfolge(cfg.get('vorrang', []), module)):
+        ordner = SPOOL / mid
+        if not ordner.is_dir() or ordner.is_symlink():
+            continue
+        for p in ordner.glob('*.json'):
+            name = p.name[:-5]
+            if not JOB.match(name) or p.is_symlink():
+                continue
+            try:
+                out.append((rang, p.stat().st_mtime, mid, ordner, name))
+            except OSError:
+                pass
+    return [(mid, ordner, name, now - zeit) for _, zeit, mid, ordner, name in sorted(out, key=lambda x: (x[0], x[1], x[4]))]
+
+
+def aufraeumen(cfg: dict, now: float | None = None) -> None:
+    now = now or time.time()
+    for mid in cfg.get('module', []):
+        ordner = SPOOL / str(mid)
+        if not MID.match(str(mid)) or not ordner.is_dir() or ordner.is_symlink():
+            continue
+        for p in list(ordner.glob('*.ergebnis')) + list(ordner.glob('*.ton')):
+            try:
+                if p.is_symlink() or p.stat().st_mtime >= now - ERGEBNIS_ALTER:
+                    continue
+                if p.suffix == '.ton' and (ordner / (p.stem + '.json')).exists():
+                    continue
+                p.unlink()
+            except OSError:
+                pass
+
+
+def abarbeiten(hoechstens: int = 1, http=None) -> int:
+    """Die nächsten Aufträge bearbeiten (nach Reihenfolge der Module, dann nach Alter). Liefert, wie viele bearbeitet wurden."""
+    try:
+        cfg = json.loads(CONFIG.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return 0
+    STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+    anbieter = {a['id']: a for a in cfg.get('anbieter', []) if isinstance(a, dict) and 'id' in a}
+    zaehler = _zaehler()
+    n = 0
+    for mid, ordner, name, alter in wartend(cfg):
+        if n >= hoechstens:
+            break
+        n += 1
+        try:
+            job = auftrag_pruefen(json.loads(_lesen(ordner / f'{name}.json', MAX_AUFTRAG).decode('utf-8')))
+            ton = _lesen(ordner / f'{name}.ton', MAX_TON) if job['art'] == 'ton' else None
+            if job['art'] == 'ton' and not ton:
+                raise Fehler('Aufnahme fehlt.')
+        except (Fehler, OSError, ValueError) as e:
+            _ergebnis(ordner, name, 'fehler', meldung=str(e) if isinstance(e, Fehler) else 'Auftrag unlesbar.')
+            _weg(ordner, name)
+            log(f'{mid}: Auftrag abgelehnt.')
+            continue
+        a = anbieter.get(job['anbieter'])
+        if not a:
+            grund = 'Den gewählten KI-Anbieter gibt es nicht mehr (Einrichtung → Verbindungen → KI).'
+        elif extern(a) and not isinstance(a.get('bestaetigt'), dict):
+            grund = 'Die Datenschutz-Hinweise für diesen KI-Anbieter sind noch nicht bestätigt (Einrichtung → Verbindungen → KI).'
+        elif alter > MAX_ALTER:
+            grund = 'Der KI-Dienst war zu lange beschäftigt; bitte später erneut versuchen.'
+        elif zaehler['anzahl'].get(mid, 0) >= GRENZE:
+            grund = 'Zu viele KI-Anfragen in kurzer Zeit; bitte später erneut versuchen.'
+        else:
+            grund = ''
+        if grund:
+            _ergebnis(ordner, name, 'fehler', meldung=grund)
+            _weg(ordner, name)
+            log(f'{mid}: {job["art"]} nicht bearbeitet.')
+            continue
+        zaehler['anzahl'][mid] = zaehler['anzahl'].get(mid, 0) + 1
+        _schreiben(STATE / 'zaehler.json', zaehler, 0o600)
+        start = time.time()
+        try:
+            text = fragen(a, job, ton, http=http)
+        except Fehler as e:
+            dauer = time.time() - start
+            stand_merken(a['id'], False, str(e))
+            _ergebnis(ordner, name, 'fehler', meldung=str(e), dauer=dauer)
+            _weg(ordner, name)
+            log(f'{mid}: {job["art"]} über {a["id"]} fehlgeschlagen ({dauer:.1f} s).')
+            continue
+        dauer = time.time() - start
+        stand_merken(a['id'], True)
+        _ergebnis(ordner, name, 'fertig', text=text, dauer=dauer)
+        _weg(ordner, name)
+        log(f'{mid}: {job["art"]} über {a["id"]} fertig ({dauer:.1f} s).')
+    return n
+
+
+def dienst() -> None:
+    """Dauerlauf: jede Sekunde nachsehen; immer nur ein Auftrag, damit die Reihenfolge der Module gilt."""
+    zuletzt = 0.0
+    while True:
+        try:
+            if abarbeiten(1) == 0:
+                time.sleep(1)
+            if time.time() - zuletzt > 600:
+                zuletzt = time.time()
+                try:
+                    aufraeumen(json.loads(CONFIG.read_text(encoding='utf-8')))
+                except (OSError, ValueError):
+                    pass
+        except OSError as e:       # z. B. Ordner eines gerade entfernten Moduls
+            log(f'Fehler im Lauf: {e.strerror or e}')
+            time.sleep(5)

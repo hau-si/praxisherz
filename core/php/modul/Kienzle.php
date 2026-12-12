@@ -368,6 +368,123 @@ final class KienzleModul {
         return $this->nachricht((string)($d['job'] ?? '')) + ['zeit' => $zeit];
     }
 
+    /** Nur Tests: fn(array $auftrag, ?string $tonDatei): string – antwortet sofort anstelle des KI-Dienstes der Basis (wirft bei Fehlern). */
+    public static $kiNachbau = null;
+    private static array $kiNachbauErgebnisse = [];
+
+    /**
+     * KI-Anbieter der Basis (Verbindung „ki“, core_api 7; Einrichtung → Verbindungen → KI). Das Modul erfährt nie Adresse oder Schlüssel:
+     * Es legt Aufträge in seinen Ausgang, der Dienst ks-ki fragt den Anbieter und legt das Ergebnis daneben. Es läuft immer nur eine
+     * Anfrage; welches Modul zuerst bedient wird, stellt die Basis ein. Welche Inhalte hinausgehen, verantwortet das Modul – bei
+     * Anbietern mit extern = true nur nach eigener Zustimmung in den Einstellungen des Moduls.
+     * @return list<array{id: string, name: string, art: string, extern: bool, modell: string, modell_ton: string, bereit: bool}>
+     */
+    public function kiAnbieter(): array {
+        $n = $this->verbindung('ki');
+        $out = [];
+        foreach ((array)($n['anbieter'] ?? []) as $a) {
+            if (!is_array($a) || !preg_match('/^[a-f0-9]{8}$/D', (string)($a['id'] ?? ''))) continue;
+            $out[] = ['id' => (string)$a['id'], 'name' => (string)($a['name'] ?? ''), 'art' => (string)($a['art'] ?? ''), 'extern' => (bool)($a['extern'] ?? true),
+                'modell' => (string)($a['modell'] ?? ''), 'modell_ton' => (string)($a['modell_ton'] ?? ''), 'bereit' => (bool)($a['bereit'] ?? false)];
+        }
+        return $out;
+    }
+
+    /** Ein Anbieter aus kiAnbieter() oder null (z. B. in der Basis entfernt). */
+    public function kiAnbieterMit(string $id): ?array {
+        foreach ($this->kiAnbieter() as $a) if ($a['id'] === $id) return $a;
+        return null;
+    }
+
+    /** Text an die KI: $anweisung = Auftrag an das Modell, $text = Inhalt. Optionen: modell (sonst das des Anbieters), json (Antwort als JSON erbitten). Liefert die Auftragskennung. */
+    public function kiText(string $anbieter, string $anweisung, string $text, array $opt = []): string {
+        if (trim($anweisung) === '' || mb_strlen($anweisung) > 8000) throw new InvalidArgumentException('Anweisung an die KI fehlt oder ist zu lang.');
+        if (trim($text) === '' || mb_strlen($text) > 400000) throw new InvalidArgumentException('Text für die KI fehlt oder ist zu lang.');
+        return $this->kiAblegen(['art' => 'text', 'anbieter' => $anbieter, 'anweisung' => $anweisung, 'text' => $text, 'modell' => (string)($opt['modell'] ?? ''), 'json' => !empty($opt['json'])], null);
+    }
+
+    /** Aufnahme (WAV, höchstens 25 MB) in Text umwandeln lassen. Optionen: modell (sonst das des Anbieters), sprache (Vorgabe de). */
+    public function kiTon(string $anbieter, string $datei, array $opt = []): string {
+        if (!is_file($datei) || filesize($datei) < 1 || filesize($datei) > 25 * 1024 * 1024) throw new InvalidArgumentException('Aufnahme fehlt oder ist zu groß.');
+        return $this->kiAblegen(['art' => 'ton', 'anbieter' => $anbieter, 'modell' => (string)($opt['modell'] ?? ''), 'sprache' => (string)($opt['sprache'] ?? 'de')], $datei);
+    }
+
+    private function kiAblegen(array $auftrag, ?string $ton): string {
+        $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
+        if (self::$kiNachbau !== null) {
+            try { self::$kiNachbauErgebnisse[$job] = ['stand' => 'fertig', 'text' => (string)(self::$kiNachbau)($auftrag, $ton), 'meldung' => '']; }
+            catch (Throwable $e) { self::$kiNachbauErgebnisse[$job] = ['stand' => 'fehler', 'text' => '', 'meldung' => $e->getMessage()]; }
+            return $job;
+        }
+        $n = $this->verbindung('ki');
+        $dir = (string)($n['ausgang'] ?? '');
+        if (!$n || $dir === '' || !is_dir($dir)) throw new RuntimeException('Die KI-Verbindung der Basis ist für dieses Modul nicht eingerichtet.');
+        $a = $this->kiAnbieterMit((string)$auftrag['anbieter']);
+        if (!$a) throw new RuntimeException('Der gewählte KI-Anbieter ist in der Basis nicht mehr eingerichtet (Einrichtung → Verbindungen → KI).');
+        if (!$a['bereit']) throw new RuntimeException('Für diesen KI-Anbieter sind die Datenschutz-Hinweise in der Basis noch nicht bestätigt (Einrichtung → Verbindungen → KI).');
+        if ($ton !== null) {
+            if (!@copy($ton, "$dir/.$job.ton.neu")) throw new RuntimeException('Aufnahme konnte nicht abgelegt werden.');
+            chmod("$dir/.$job.ton.neu", 0640);
+            rename("$dir/.$job.ton.neu", "$dir/$job.ton");
+        }
+        $json = (string)json_encode($auftrag, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        if (file_put_contents("$dir/.$job.neu", $json) !== strlen($json)) { @unlink("$dir/$job.ton"); throw new RuntimeException('KI-Auftrag konnte nicht abgelegt werden.'); }
+        chmod("$dir/.$job.neu", 0640);
+        rename("$dir/.$job.neu", "$dir/$job.json");   // erst vollständig sichtbar machen
+        return $job;
+    }
+
+    /**
+     * Stand eines KI-Auftrags: ['stand' => 'wartet'|'fertig'|'fehler'|'unbekannt', 'text', 'meldung']. Ein fertiges oder gescheitertes
+     * Ergebnis wird beim Lesen gelöscht (es enthält Inhalte) – also nur einmal abholen und selbst aufbewahren.
+     */
+    public function kiErgebnis(string $job): array {
+        $leer = ['stand' => 'unbekannt', 'text' => '', 'meldung' => ''];
+        if (!preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return $leer;
+        if (isset(self::$kiNachbauErgebnisse[$job])) { $e = self::$kiNachbauErgebnisse[$job]; unset(self::$kiNachbauErgebnisse[$job]); return $e; }
+        $n = $this->verbindung('ki');
+        $dir = (string)($n['ausgang'] ?? '');
+        if ($dir === '') return $leer;
+        clearstatcache();
+        $roh = @file_get_contents("$dir/$job.ergebnis");
+        if ($roh === false) return is_file("$dir/$job.json") ? ['stand' => 'wartet', 'text' => '', 'meldung' => ''] : $leer;
+        @unlink("$dir/$job.ergebnis");
+        $e = json_decode($roh, true);
+        if (!is_array($e) || !in_array($e['stand'] ?? '', ['fertig', 'fehler'], true)) return $leer;
+        return ['stand' => (string)$e['stand'], 'text' => (string)($e['text'] ?? ''), 'meldung' => (string)($e['meldung'] ?? '')];
+    }
+
+    /** Auftrag zurückziehen, solange er wartet (z. B. wenn die Seite nicht länger warten will). */
+    public function kiAbbrechen(string $job): void {
+        $n = $this->verbindung('ki');
+        $dir = (string)($n['ausgang'] ?? '');
+        if ($dir === '' || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return;
+        foreach (['json', 'ton', 'ergebnis'] as $e) @unlink("$dir/$job.$e");
+    }
+
+    /**
+     * Auf das Ergebnis warten (höchstens $sekunden) und den Text liefern. Wirft RuntimeException mit einer Meldung für die Anwender,
+     * wenn die KI nicht antwortet oder ablehnt; nach Ablauf der Zeit wird der Auftrag zurückgezogen.
+     */
+    public function kiWarten(string $job, int $sekunden = 90): string {
+        $ende = microtime(true) + max(1, $sekunden);
+        do {
+            $e = $this->kiErgebnis($job);
+            if ($e['stand'] === 'fertig') return $e['text'];
+            if ($e['stand'] === 'fehler') throw new RuntimeException($e['meldung'] !== '' ? $e['meldung'] : 'Die KI hat nicht geantwortet.');
+            if ($e['stand'] === 'unbekannt') {   // zwischen Löschen des Auftrags und Schreiben des Ergebnisses liegt ein Augenblick
+                usleep(300000);
+                $e = $this->kiErgebnis($job);
+                if ($e['stand'] === 'fertig') return $e['text'];
+                if ($e['stand'] === 'fehler') throw new RuntimeException($e['meldung'] !== '' ? $e['meldung'] : 'Die KI hat nicht geantwortet.');
+                if ($e['stand'] === 'unbekannt') throw new RuntimeException('Der KI-Auftrag ist verloren gegangen; bitte erneut versuchen.');
+            }
+            usleep(250000);
+        } while (microtime(true) < $ende);
+        $this->kiAbbrechen($job);
+        throw new RuntimeException('Die KI ist gerade beschäftigt oder antwortet nicht; bitte später erneut versuchen.');
+    }
+
     /**
      * Datei auf dem Netzwerkspeicher ablegen lassen (Verbindung „ablage“). Die Basis überträgt sie, ohne dass das Modul
      * die Zugangsdaten kennt. $unterordner z. B. „Rechnungen/{jahr}/{monat}“. Liefert die Auftragskennung.

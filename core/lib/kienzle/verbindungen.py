@@ -37,6 +37,7 @@ from . import manifest
 from . import ablage
 from . import t2med_geraet
 from . import uebersetzung_lokal
+from . import ki as ki_dienst
 
 E = os.environ.get
 ETC = Path(E('KIENZLE_VERB_ETC', '/etc/kienzle/verbindungen'))
@@ -46,6 +47,7 @@ REQUEST = Path(E('KIENZLE_VERB_REQUEST', '/var/lib/kienzle/core/anfragen/verbind
 MODULES = Path(E('KIENZLE_VERB_MODULES', '/var/lib/kienzle/core/modules.json'))
 SPOOL = Path(E('KIENZLE_ABLAGE_SPOOL', '/var/spool/kienzle/ablage'))
 NACHRICHTEN_SPOOL = Path(E('KIENZLE_NACHRICHTEN_SPOOL', '/var/spool/kienzle/nachrichten'))
+KI_SPOOL = Path(E('KIENZLE_KI_SPOOL', '/var/spool/kienzle/ki'))
 ZUGANG = ETC / 'zugang'                              # Zugangstoken des Device Flow je Modul (t2med_geraet)
 GOOGLE_SPOOL = Path(E('KIENZLE_GOOGLE_SPOOL', '/var/spool/kienzle/google'))   # Beiträge für das Google-Profil je Modul (google_beitraege)
 GOOGLE_STAND = ETC / 'google'                        # Stand der Beiträge je Modul (root:ks-<id>, 0640; ohne Inhalte)
@@ -88,7 +90,7 @@ def load() -> dict:
         data = {}
     return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
             'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'),
-            't2med_geraet': data.get('t2med_geraet')}
+            't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki'))}
 
 
 def save(config: dict) -> None:
@@ -488,6 +490,7 @@ def distribute(config: dict) -> list[str]:
     _write(ETC / 'ablage.json', {'ziele': config['ablage']}, 0o640, 'ks-ablage' if _group_exists('ks-ablage') else None)
     wanted = set()
     senden = []                                         # Module mit Nachrichten-Ausgang (Verbindung „nachrichten“)
+    fragen = []                                         # Module mit KI-Ausgang (Verbindung „ki“)
     for m in registry():
         mid = m['module']['id']
         group = f'ks-{mid}'
@@ -545,6 +548,16 @@ def distribute(config: dict) -> list[str]:
                 shutil.chown(ausgang, group, 'ks-nachrichten')
             out['nachrichten'] = {'ausgang': str(ausgang), 'sms': bool(config.get('sms')), 'mail': bool(config.get('mail'))}
             senden.append(mid)
+        if 'ki' in ids:
+            # Ausgang für KI-Aufträge: das Modul legt Anweisung und Text ab, ks-ki fragt den Anbieter mit den Zugängen der Basis.
+            # Das Modul erfährt nur Kennung, Name und Modelle der Anbieter, nie Adresse oder Schlüssel.
+            try:
+                KI_SPOOL.mkdir(mode=0o755, parents=True, exist_ok=True)
+                _eigener_ordner(KI_SPOOL / mid, group, 'ks-ki' if CHOWN and _group_exists('ks-ki') else None)
+                out['ki'] = {'ausgang': str(KI_SPOOL / mid), 'anbieter': ki_dienst.fuer_modul(config.get('ki'))}
+                fragen.append(mid)
+            except (Fehler, OSError) as e:
+                notes.append(f'{mid}: Ordner für KI-Aufträge nicht anlegbar ({getattr(e, "strerror", None) or e})')
         if 'google_beitraege' in ids:
             # Beiträge im Google-Unternehmensprofil: das Modul legt die gewünschten Beiträge in seinem Ordner ab (auftrag.json),
             # kienzle-google-beitraege überträgt sie mit dem Zugang der Basis und schreibt den Stand nach /etc/kienzle/verbindungen/google/<id>.json.
@@ -570,6 +583,8 @@ def distribute(config: dict) -> list[str]:
     # Zugänge für den Nachrichten-Dienst (nur ks-nachrichten liest sie) und die Liste der Module, deren Ausgang er abarbeitet.
     _write(ETC / 'nachrichten.json', {'sms': config.get('sms') or None, 'mail': config.get('mail') or None, 'module': sorted(senden)}, 0o640,
            'ks-nachrichten' if _group_exists('ks-nachrichten') else None)
+    # Zugänge für den KI-Dienst (nur ks-ki liest sie), Reihenfolge und die Liste der Module, deren Ausgang er abarbeitet.
+    _write(ETC / 'ki.json', ki_dienst.fuer_dienst(config.get('ki'), fragen), 0o640, 'ks-ki' if _group_exists('ks-ki') else None)
     geraet_verteilen(config)
     return notes
 
@@ -1032,6 +1047,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'zeiten': {'stand': config['zeiten'].get('stand', '')} if config.get('zeiten') else None,
            'briefkopf': {k: config['briefkopf'].get(k) for k in ('typ', 'stand', 'groesse')} if config.get('briefkopf') else None,
            'uebersetzung_lokal': uebersetzung_lokal.fuer_ansicht(),
+           'ki': ki_dienst.fuer_ansicht(config.get('ki')),
            'google': _google_status(config.get('google')),
            't2med_geraet': t2med_geraet.ansicht(config.get('t2med_geraet')),
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else '',
@@ -1249,6 +1265,19 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Übersetzung (DeepL) gespeichert und an die Module verteilt.' if config.get('uebersetzung') else 'Übersetzung entfernt.'
+    if action in ('ki', 'ki-entfernen', 'ki-vorrang'):
+        try:
+            if action == 'ki':
+                config['ki'], meldung = ki_dienst.anbieter_setzen(config.get('ki'), d, req.get('wer'))
+            elif action == 'ki-entfernen':
+                config['ki'], meldung = ki_dienst.anbieter_entfernen(config.get('ki'), req.get('id')), 'KI-Anbieter entfernt.'
+            else:
+                config['ki'], meldung = ki_dienst.vorrang_setzen(config.get('ki'), req.get('module')), 'Reihenfolge gespeichert.'
+        except ki_dienst.Fehler as e:
+            raise Fehler(str(e)) from None
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return meldung
     if action == 'uebersetzung_lokal':
         try:
             return uebersetzung_lokal.auftrag(d)
@@ -1339,6 +1368,12 @@ def dispatch(config: dict, req: dict) -> str:
                 msg = test_letterxpress(config.get('letterxpress'))
             elif art == 'uebersetzung':
                 msg = test_uebersetzung(config.get('uebersetzung'))
+            elif art == 'ki':
+                key = 'ki:' + str(tid)
+                try:
+                    msg = ki_dienst.pruefen_anbieter(next((a for a in config['ki']['anbieter'] if a['id'] == tid), None))
+                except ki_dienst.Fehler as e:
+                    raise Fehler(str(e)) from None
             elif art == 'guthaben' and tid == 'sms':
                 key = 'guthaben'
                 msg = balance_sms(config.get('sms'))

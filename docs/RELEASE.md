@@ -1,5 +1,19 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.281
+
+- **KI-Anbieter als Verbindung der Basis** (Einrichtung → Verbindungen → KI-Anbieter): mehrere Anbieter nebeneinander (eigener Server im
+  Praxisnetz, IONOS AI Model Hub, OpenAI; höchstens 8), je mit Name, Modell für Texte und – freiwillig – Modell für Aufnahmen. Die Module
+  wählen je Aufgabe einen Anbieter; Adresse und Schlüssel kennt nur die Basis. Externe Anbieter gelten erst nach Bestätigung der
+  Datenschutz-Hinweise (mit Name und Zeit; neue Adresse = neue Bestätigung).
+- Neuer Dienst `kienzle-ki` (eigener Benutzer `ks-ki`): Module legen Aufträge in ihren Ordner unter `/var/spool/kienzle/ki/<modul>`, der Dienst
+  schickt sie nacheinander ab und legt das Ergebnis dazu. Reihenfolge der Module einstellbar (Vorgabe: Telefon zuerst), je Modul höchstens
+  600 Aufträge je Stunde, Aufträge älter als 15 Minuten verfallen. Der Stand (`/var/lib/kienzle/ki/stand.json`) enthält keine Inhalte.
+- Modulschnittstelle `core_api = "7"`: Verbindung `ki`, `KienzleModul::kiAnbieter|kiText|kiTon|kiErgebnis|kiWarten` (Beschreibung in
+  `docs/MODUL-SCHNITTSTELLE.md`). Telefon 0.1.0-beta.99 und Dokumente 0.1.0-beta.2 nutzen sie; der Austauschordner „Telefon → Dokumente“ entfällt.
+- **Nach dem Update einmal `sudo bash installer/install.sh` ausführen** (neuer Benutzer und Dienst). Nur mit Tests und nachgestellten
+  Anbietern geprüft; nicht auf der VM, nicht mit echtem KI-Dienst.
+
 ## 0.22.0-beta.280
 
 - **Neues Modul „Dokumente“** (0.1.0-beta.1) liegt bei: Posteingang für Faxe, gescannte Post und hochgeladene Dateien mit Aufbereitung, Erfassung durch

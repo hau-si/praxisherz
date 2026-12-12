@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.281",
+    "punkte": [
+      {
+        "titel": "KI-Anbieter an einer Stelle",
+        "text": "Die Zugänge zu KI-Diensten richten Sie jetzt einmal unter Einrichtung → Verbindungen → KI-Anbieter ein, auch mehrere nebeneinander. Telefon und Dokumente wählen dort je Aufgabe einen Anbieter. Wichtig: Die bisherige KI-Einstellung im Telefon gilt nicht mehr; bitte den Anbieter in der Basis anlegen und im Telefon neu wählen.",
+        "link": "/verwaltung/verbindungen?v=ki",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.280",
     "punkte": [
       {

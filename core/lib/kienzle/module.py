@@ -414,7 +414,7 @@ def fpm_conf(m: dict) -> str:
                 f'/opt/kienzle/{mid}/', f'/var/lib/kienzle/{mid}/', '/opt/kienzle/core/', f'/etc/kienzle/verbindungen/module/{mid}.json',
                 f'/etc/kienzle/verbindungen/zugang/{mid}.json',
                 f'/etc/kienzle/schluessel/{mid}.key', '/var/lib/kienzle/drucker/status.json', f'/var/spool/kienzle/ablage/{mid}/',
-                f'/var/spool/kienzle/nachrichten/{mid}/', f'/var/spool/kienzle/google/{mid}/', f'/etc/kienzle/verbindungen/google/{mid}.json',
+                f'/var/spool/kienzle/nachrichten/{mid}/', f'/var/spool/kienzle/ki/{mid}/', f'/var/spool/kienzle/google/{mid}/', f'/etc/kienzle/verbindungen/google/{mid}.json',
                 '/etc/kienzle/ca/ca.crt', '/etc/kienzle/ca/server.crt', '/tmp/', '/usr/bin/', '/usr/share/fonts/', '/usr/share/fonts-dejavu-core/']
     return '\n'.join([
         f'; Praxisherz, Modul {mid}: eigene php-fpm-Instanz als ks-{mid}. Von der Modulverwaltung geschrieben; Änderungen gehen verloren.',
@@ -446,7 +446,8 @@ def fpm_unit(m: dict, binary: str) -> str:
         'ProtectKernelModules=yes', 'ProtectKernelLogs=yes', 'ProtectControlGroups=yes', 'ProtectClock=yes', 'ProtectHostname=yes',
         'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6', 'RestrictNamespaces=yes', 'RestrictRealtime=yes', 'RestrictSUIDSGID=yes',
         'LockPersonality=yes', 'SystemCallArchitectures=native', 'CapabilityBoundingSet=',
-        f'ReadWritePaths=/var/lib/kienzle/{mid} /run/kienzle/{mid} -/var/spool/kienzle/ablage/{mid} -/var/spool/kienzle/nachrichten/{mid} -/var/spool/kienzle/google/{mid}'
+        f'ReadWritePaths=/var/lib/kienzle/{mid} /run/kienzle/{mid} -/var/spool/kienzle/ablage/{mid} -/var/spool/kienzle/nachrichten/{mid} -/var/spool/kienzle/ki/{mid}'
+        f' -/var/spool/kienzle/google/{mid}'
         + ''.join(f' -{x["path"]}' for x in m.get('exchange', [])),
         '', '[Install]', 'WantedBy=multi-user.target', ''])
 

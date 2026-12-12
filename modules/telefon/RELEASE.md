@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.99
+
+- **Die KI kommt jetzt aus der Basis** (ab Basis 0.22.0-beta.281, Einrichtung → Verbindungen → KI-Anbieter) **und ist je Aufgabe wählbar:**
+  unter Einstellungen → KI-Zusammenfassung getrennt für „Anliegen zusammenfassen“ und „Aufnahmen in Text umwandeln“, zum Beispiel
+  Zusammenfassen auf dem eigenen Server und Umwandeln bei einem externen Anbieter. Adresse und Schlüssel liegen nicht mehr im Modul.
+- **Nach dem Update neu einstellen:** Die frühere KI-Einstellung (Anbieter und Schlüssel im Modul) gilt nicht mehr; die KI bleibt aus, bis
+  in der Basis ein Anbieter angelegt und hier gewählt ist. Der Schlüssel muss in der Basis neu eingetragen werden.
+- Externe Anbieter weiter nur mit Zustimmung zu den Datenschutz-Hinweisen (je Anbieter; ein weiterer externer Anbieter = neue Zustimmung).
+  Hinaus geht wie bisher nur das Anliegen, nie Name, Geburtsdatum oder Nummern.
+- Die Meldung an das Modul Dokumente (Vorrang beim KI-Server) entfällt; die Reihenfolge regelt die Basis. Knöpfe „Mit KI …“ warten auf den
+  Dienst der Basis und können ein bis zwei Sekunden länger brauchen.
+- Nur mit Tests und nachgestelltem Anbieter geprüft; nicht auf der VM, nicht mit echtem KI-Dienst.
+
 ## 0.1.0-beta.98
 
 - **Vorrang vor dem neuen Modul „Dokumente“ beim KI-Server im Praxisnetz:** Arbeitet das Telefon mit einem eigenen KI-Server und ist das Modul

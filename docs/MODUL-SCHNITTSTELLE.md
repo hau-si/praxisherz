@@ -442,12 +442,23 @@ Austauschordner `dokumente_fax` (entsteht, wenn beide Module installiert sind). 
 Erst mit der JSON-Datei gilt das Paar als vollständig; das Modul Dokumente übernimmt es (Einstellung „Faxe übernehmen“) und löscht beide Dateien.
 Namen nur aus `[A-Za-z0-9_.-]`, Dateien 0660. Das Fax bleibt im Faxeingang; eine Rückmeldung gibt es nicht.
 
-## Vorrang des Telefons bei der KI (Telefon → Dokumente)
+## KI-Anbieter der Basis (Verbindung `ki`, ab `core_api = "7"`)
 
-Austauschordner `dokumente_telefon`. Arbeitet das Telefon mit einem KI-Server im Praxisnetz, schreibt sein Dienst für die automatische KI
-vor und nach jedem Lauf `ki-telefon.json` mit `{"offen": <wartende Anfragen>, "zeit": <Unix-Zeit>}` – nur Zahlen. Das Modul Dokumente wartet
-mit dem Lesen, solange `offen` > 0 und die Meldung jünger als 3 Minuten ist (nur eigener KI-Server, Einstellung „Telefon hat Vorrang“), ein
-Dokument aber nie länger als 30 Minuten.
+Die Zugänge zu KI-Diensten liegen nur in der Basis (Einrichtung → Verbindungen → KI-Anbieter). Ein Modul mit der Verbindung `ki` bekommt in
+seiner Verbindungsdatei `ki` = `{"ausgang": "<Ordner>", "anbieter": [{"id", "name", "art": lokal|ionos|openai, "extern", "modell", "modell_ton", "bereit"}]}`
+– nie Adresse oder Schlüssel. `extern` = der Anbieter steht außerhalb des Praxisnetzes; `bereit` = eingerichtet und (bei externen) in der
+Basis bestätigt. Ob Inhalte an einen externen Anbieter gehen dürfen, entscheidet zusätzlich das Modul (eigene Zustimmung je Aufgabe).
+
+Aufträge legt das Modul in seinen Ordner `/var/spool/kienzle/ki/<modul>`: `<job>.json` (erst unter `.neu` schreiben, dann umbenennen) mit
+`{"art": "text", "anbieter": "<id>", "anweisung": "…", "text": "…", "modell": "<leer = Vorgabe des Anbieters>", "json": true|false}` oder
+`{"art": "ton", "anbieter": "<id>", "modell": "", "sprache": "de"}` mit der Aufnahme daneben als `<job>.ton`. Der Dienst `kienzle-ki` der Basis
+arbeitet einen Auftrag nach dem anderen ab (Reihenfolge der Module einstellbar, Vorgabe Telefon zuerst; je Modul höchstens 600 je Stunde;
+älter als 15 Minuten = verworfen) und schreibt `<job>.ergebnis` mit `{"stand": "fertig"|"fehler", "text", "meldung", "zeit", "dauer"}`.
+
+In PHP: `$k->kiAnbieter()`, `$job = $k->kiText($anbieter, $anweisung, $text, ['modell' => '', 'json' => false])`,
+`$k->kiTon($anbieter, $datei, ['sprache' => 'de'])`, `$k->kiWarten($job, $sekunden)` (liefert den Text, wirft bei Fehler; bei Zeitablauf
+enthält die Meldung „beschäftigt“ – dann später erneut versuchen und nicht als Fehlversuch zählen), `$k->kiErgebnis($job)`, `$k->kiAbbrechen($job)`.
+Tests stellen den Dienst mit `KienzleModul::$kiNachbau = fn(array $auftrag, ?string $ton): string` nach. Personenfelder gehören nie in einen Auftrag.
 
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 

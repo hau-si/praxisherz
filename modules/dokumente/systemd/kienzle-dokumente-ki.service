@@ -10,7 +10,7 @@ User=ks-dokumente
 Environment=KIENZLE_DATEN=/var/lib/kienzle/dokumente
 ExecStart=/usr/bin/php /opt/kienzle/dokumente/current/lib/haken.php ki
 UMask=0077
-TimeoutStartSec=10min
+TimeoutStartSec=15min
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -29,4 +29,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/kienzle/dokumente
+ReadWritePaths=/var/lib/kienzle/dokumente -/var/spool/kienzle/ki/dokumente

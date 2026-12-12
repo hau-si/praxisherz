@@ -5,8 +5,8 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.1"
-core_api = "6"
+version = "0.1.0-beta.2"
+core_api = "7"
 description = "Posteingang der Praxis: Faxe und gescannte Post werden aufbereitet, von einer KI gelesen (Absender, Art, Patient, Zusammenfassung, dringend), ärztlich vidiert, mit Aufgaben versehen und in die T2med-Akte gelegt."
 
 [system]
@@ -48,6 +48,11 @@ purpose = "Adresse und Zertifikat von T2med (FHIR) für Patientensuche und Ablag
 required = false
 
 [[connections]]
+id = "ki"
+purpose = "Dokumente von einem KI-Anbieter der Basis erfassen lassen (Art, Absender, Zusammenfassung, Patient, Dringendes)"
+required = false
+
+[[connections]]
 id = "t2med_geraet"
 purpose = "Patient zum Dokument in T2med suchen und Dokument samt Eintrag in die Akte legen (Anmeldung ohne Aufruf aus der Akte)"
 required = false
@@ -56,11 +61,6 @@ required = false
 [[exchange]]
 module = "fax"
 purpose = "Empfangene Faxe in den Posteingang übernehmen"
-
-# Vorrang am gemeinsamen KI-Server im Praxisnetz: Das Telefon meldet, ob dort Anliegen auf die KI warten (ki-telefon.json, nur Zahlen).
-[[exchange]]
-module = "telefon"
-purpose = "Vorrang des Telefons am KI-Server der Praxis (Dokumente warten, solange Anliegen offen sind)"
 
 [backup]
 paths = ["/var/lib/kienzle/dokumente"]

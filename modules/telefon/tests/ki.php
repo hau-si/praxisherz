@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // Modul telefon: KI-Zusammenfassung (src/Ki.php) und Einstellungen des einfachen Ablaufs (src/Einfach.php). Nur erfundene Daten;
-// die KI-Schnittstelle ist nachgestellt (Ki::$http), es geht nichts ins Internet.
+// der KI-Dienst der Basis ist nachgestellt (KienzleModul::$kiNachbau), es geht nichts ins Internet.
 require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 use KienzleTelefon\{Akte, Anlage, Ansicht, EinstAnsicht, Einfach, Ki, Stimmprobe, Vorgaenge, Welle};
@@ -16,51 +16,55 @@ function wirft(callable $f, string $msg, string $text = ''): void {
 $dir = sys_get_temp_dir() . '/tf-ki-' . bin2hex(random_bytes(4));
 mkdir("$dir/daten", 0700, true);
 mkdir("$dir/schluessel", 0700);
+mkdir("$dir/verbindungen", 0700);
+// KI-Anbieter, wie die Basis sie an das Modul verteilt: nie Adresse oder Schlüssel
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['ki' => ['ausgang' => "$dir/ki", 'anbieter' => [
+    ['id' => 'a1b2c3d4', 'name' => 'KI-Server', 'art' => 'lokal', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bereit' => true],
+    ['id' => '0a0a0a0a', 'name' => 'OpenAI', 'art' => 'openai', 'extern' => true, 'modell' => 'gpt-4.1', 'modell_ton' => 'gpt-4o-mini-transcribe', 'bereit' => true],
+    ['id' => '0b0b0b0b', 'name' => 'IONOS', 'art' => 'ionos', 'extern' => true, 'modell' => 'meta-llama/Llama-3.3-70B-Instruct', 'modell_ton' => '', 'bereit' => false]]]]));
 file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 Anlage::$data = "$dir/daten";
 $server = ['KIENZLE_BENUTZER' => 'admin', 'KIENZLE_NAME' => 'Erika%20Beispiel', 'KIENZLE_ROLLE' => 'admin', 'KIENZLE_CSRF' => 'c' . str_repeat('0', 31), 'REQUEST_URI' => '/telefon/einstellungen'];
 $k = new KienzleModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+$GLOBALS['tf_test_modul'] = $k;
 
-// ---- Einstellungen: aus, lokal, extern nur mit Bestätigung ----
-check(!Ki::an() && Ki::laden()['anbieter'] === 'aus', 'Vorgabe aus');
-check(!Ki::extern(['anbieter' => 'lokal', 'url' => 'http://10.1.2.3:11434/v1']) && !Ki::extern(['anbieter' => 'lokal', 'url' => 'http://ki.praxis.internal:8080/v1'])
-    && !Ki::extern(['anbieter' => 'lokal', 'url' => 'http://localhost:11434/v1']), 'Praxisnetz erkannt');
-check(Ki::extern(['anbieter' => 'lokal', 'url' => 'https://ki.example.org/v1']) && Ki::extern(['anbieter' => 'openai', 'url' => '']), 'Extern erkannt');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'ftp://10.1.2.3/', 'modell_text' => 'llama3.1:8b']), 'nur http(s)', 'Adresse');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'http://ki.example.org/v1', 'modell_text' => 'm', 'datenschutz' => '1']), 'extern nur https', 'https');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1-mini']), 'OpenAI braucht Schlüssel', 'API-Schlüssel');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1-mini', 'schluessel' => 'sk-nurtest-12345678']), 'Warnung muss bestätigt sein', 'Datenschutz');
-check(!is_file("$dir/daten/ki.json"), 'Ohne Bestätigung nichts gespeichert');
-// Lokal: ohne Bestätigung
-$m = Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'http://10.1.2.3:11434/v1', 'modell_text' => 'llama3.1:8b', 'ton' => 'lokal']);
-check($m === 'Gespeichert.' && Ki::an() && Ki::laden()['bestaetigt'] === null, 'Eigener Server ohne Bestätigung');
-// OpenAI mit Bestätigung: Name und Zeit vermerkt, Schlüssel verschlüsselt
-$m = Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1-mini', 'schluessel' => 'sk-nurtest-12345678', 'datenschutz' => '1', 'ton' => 'anbieter', 'modell_ton' => 'gpt-4o-mini-transcribe']);
+// ---- Einstellungen: je Aufgabe ein Anbieter der Basis; extern nur mit Zustimmung im Modul ----
+check(!Ki::an() && Ki::laden()['zusammen'] === '' && Ki::laden()['umwandeln'] === '', 'Vorgabe aus');
+file_put_contents("$dir/daten/ki.json", json_encode(['anbieter' => 'openai', 'url' => '', 'schluessel' => 'x', 'modell_text' => 'gpt-4.1-mini', 'automatisch' => 'beides', 'auto_seit' => 5]));
+check(!Ki::an(), 'Einstellungen der früheren Fassung (eigener Schlüssel im Modul): KI bleibt aus, bis ein Anbieter der Basis gewählt ist');
+unlink("$dir/daten/ki.json");
+wirft(fn() => Ki::speichern($k, ['zusammen' => 'ffffffff']), 'unbekannter Anbieter', 'eingerichteten');
+wirft(fn() => Ki::speichern($k, ['zusammen' => '0a0a0a0a']), 'extern nur mit Zustimmung', 'zustimmen');
+check(!Ki::an(), 'Ohne Zustimmung bleibt die KI aus');
+$m = Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'ton' => 'lokal']);
+check($m === 'Gespeichert.' && Ki::zusammenAn() && !Ki::umwandelnAn() && Ki::laden()['zugestimmt'] === null, 'Eigener Server ohne Zustimmung');
+wirft(fn() => Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => 'a1b2c3d4']), 'Umwandeln braucht ein Modell für Aufnahmen', 'Modell für die Umwandlung');
+wirft(fn() => Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'ton' => 'anbieter']), 'Aufnahme schicken braucht einen Anbieter zum Umwandeln', 'Aufnahmen in Text umwandeln');
+// Zwei Aufgaben, zwei Anbieter: Zusammenfassen im Praxisnetz, Umwandeln extern
+$m = Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a', 'datenschutz' => '1', 'ton' => 'lokal']);
 $e = Ki::laden();
-check(str_contains($m, 'Bestätigung') && ($e['bestaetigt']['von'] ?? '') === 'admin' && ($e['bestaetigt']['name'] ?? '') === 'Erika Beispiel' && ($e['bestaetigt']['ziel'] ?? '') === Ki::OPENAI, 'Bestätigung vermerkt');
-check(!str_contains((string)file_get_contents("$dir/daten/ki.json"), 'sk-nurtest') && (fileperms("$dir/daten/ki.json") & 0777) === 0600, 'Schlüssel verschlüsselt, Datei 0600');
-// IONOS: extern, Schlüssel Pflicht, feste Adresse, eigene Bestätigung (anderes Ziel als OpenAI)
-check(Ki::extern(['anbieter' => 'ionos', 'url' => '']) && Ki::basis(['anbieter' => 'ionos', 'url' => 'http://10.1.2.3/v1']) === Ki::IONOS, 'IONOS extern mit fester Adresse');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'ionos', 'modell_text' => 'meta-llama/Llama-3.3-70B-Instruct', 'schluessel_entfernen' => '1']), 'IONOS braucht Schlüssel', 'IONOS');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'ionos', 'modell_text' => 'meta-llama/Llama-3.3-70B-Instruct']), 'IONOS: neue Bestätigung', 'Datenschutz');
-Ki::speichern($k, ['anbieter' => 'ionos', 'modell_text' => 'meta-llama/Llama-3.3-70B-Instruct', 'datenschutz' => '1']);
-check((Ki::laden()['bestaetigt']['ziel'] ?? '') === Ki::IONOS && Ki::laden()['modell_text'] === 'meta-llama/Llama-3.3-70B-Instruct', 'IONOS gespeichert');
-Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1-mini', 'datenschutz' => '1', 'ton' => 'anbieter', 'modell_ton' => 'gpt-4o-mini-transcribe']);
-// Erneut speichern ohne Haken: bleibt bestätigt (gleiches Ziel); Wechsel auf fremden Server verlangt neue Bestätigung
-Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'ton' => 'lokal']);
-check(Ki::laden()['modell_text'] === 'gpt-4.1' && Ki::laden()['schluessel'] !== '' && is_array(Ki::laden()['bestaetigt']), 'Schlüssel und Bestätigung bleiben');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'https://ki.example.org/v1', 'modell_text' => 'm']), 'Neues externes Ziel = neue Bestätigung', 'Datenschutz');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'prompt' => str_repeat('x', Ki::MAX_PROMPT + 1)]), 'Prompt-Länge', 'höchstens');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt 4; rm']), 'Modellname geprüft', 'Modell');
+check(str_contains($m, 'Zustimmung') && ($e['zugestimmt']['von'] ?? '') === 'admin' && ($e['zugestimmt']['name'] ?? '') === 'Erika Beispiel' && $e['zugestimmt']['anbieter'] === ['0a0a0a0a'] && $e['zugestimmt']['namen'] === ['OpenAI'], 'Zustimmung mit Name, Zeit und Anbieter');
+check(Ki::zusammenAn() && Ki::umwandelnAn(), 'beide Aufgaben bereit');
+check(!str_contains((string)file_get_contents("$dir/daten/ki.json"), 'http') && !str_contains((string)file_get_contents("$dir/daten/ki.json"), 'schluessel'), 'Das Modul speichert weder Adresse noch Schlüssel');
+Ki::speichern($k, ['zusammen' => '0a0a0a0a', 'umwandeln' => '0a0a0a0a', 'modell_text' => 'gpt-4.1-mini']);
+check(Ki::laden()['modell_text'] === 'gpt-4.1-mini' && is_array(Ki::laden()['zugestimmt']), 'gleicher externer Anbieter: Zustimmung bleibt');
+wirft(fn() => Ki::speichern($k, ['zusammen' => '0b0b0b0b', 'umwandeln' => '0a0a0a0a']), 'weiterer externer Anbieter = neue Zustimmung', 'zustimmen');
+Ki::speichern($k, ['zusammen' => '0b0b0b0b', 'umwandeln' => '0a0a0a0a', 'datenschutz' => '1']);
+$z = Ki::zustand();
+check(!$z['zusammen'] && $z['umwandeln'] && str_contains($z['grund'], 'in der Basis noch nicht bestätigt'), 'in der Basis nicht bestätigter Anbieter: nur diese Aufgabe ruht');
+wirft(fn() => Ki::zusammenfassen($k, 'x'), 'nicht bereite Aufgabe sendet nichts', 'noch nicht bestätigt');
+wirft(fn() => Ki::speichern($k, ['zusammen' => '0a0a0a0a', 'prompt' => str_repeat('x', Ki::MAX_PROMPT + 1)]), 'Prompt-Länge', 'höchstens');
+wirft(fn() => Ki::speichern($k, ['zusammen' => '0a0a0a0a', 'modell_text' => 'gpt 4; rm']), 'Modellname geprüft', 'Modell');
+Ki::speichern($k, ['zusammen' => '0a0a0a0a', 'umwandeln' => '0a0a0a0a', 'modell_text' => 'gpt-4.1', 'ton' => 'lokal']);
 
-// ---- Seite: Warnung sichtbar, Haken Pflicht im Formular ----
+// ---- Seite: Anbieter der Basis zur Wahl, Warnung sichtbar, keine Zugangsdaten ----
 Ansicht::$cfg = Anlage::laden();
 Ansicht::$admin = true;
 Ansicht::$bereich = 'ki';
 $html = EinstAnsicht::einstellungen(Anlage::laden(), [], 'c' . str_repeat('0', 31), true, null, null, 'telefon.example.org', null, null);
-check(str_contains($html, 'Auftragsverarbeitung') && str_contains($html, '§ 203 StGB') && str_contains($html, 'bestätigt von Erika Beispiel'), 'Datenschutz-Hinweise auf der Seite');
-check(!str_contains($html, 'sk-nurtest'), 'Schlüssel nicht auf der Seite');
+check(str_contains($html, 'Auftragsverarbeitung') && str_contains($html, 'Zugestimmt von Erika Beispiel') && str_contains($html, 'KI-Server (im Praxisnetz)') && str_contains($html, 'OpenAI (extern)'), 'Anbieter und Hinweise auf der Seite');
+check(str_contains($html, 'name="zusammen"') && str_contains($html, 'name="umwandeln"') && str_contains($html, '/verwaltung/verbindungen?v=ki') && !str_contains($html, 'name="schluessel"') && !str_contains($html, 'name="url"'), 'je Aufgabe eine Auswahl, keine Zugangsdaten im Modul');
 
 // ---- Zusammenfassen: nur das Anliegen geht hinaus ----
 Vorgaenge::schluesselSicherstellen($k);
@@ -76,39 +80,24 @@ check($rc === 0, 'Kienzlefon verschlüsselt: ' . implode("\n", $aus));
 $v = Vorgaenge::liste($k)[0];
 check(Vorgaenge::typText($v) === 'Rezept/Überweisung', 'Art des einfachen Ablaufs: ' . Vorgaenge::typText($v));
 $gesendet = [];
-Ki::$http = function (string $url, array $kopf, string|array $koerper) use (&$gesendet): array {
-    $gesendet[] = [$url, $kopf, $koerper];
-    // Antwort wie /v1/responses (ohne output_text, das setzen nur die Bibliotheken von OpenAI)
-    return [200, json_encode(['output' => [['type' => 'reasoning', 'summary' => []], ['type' => 'message', 'role' => 'assistant',
-        'content' => [['type' => 'output_text', 'text' => 'Rezept: Ramipril 5 mg, N3. Nicht dringend.', 'annotations' => []]]]]])];
+KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$gesendet): string {
+    $gesendet[] = [$auftrag, $ton];
+    return $auftrag['art'] === 'ton' ? 'Ich brauche eine Überweisung zur Kardiologie.' : 'Rezept für Ramipril 5 mg, 100 Stück. Nicht dringend.';
 };
 $text = Ki::zusammenfassen($k, '20261210_091400_000001');
-check($text === 'Rezept: Ramipril 5 mg, N3. Nicht dringend.' && count($gesendet) === 1, 'Zusammenfassung (ohne Aufnahme: Text von Whisper)');
-[$url, $kopf, $koerper] = $gesendet[0];
-check($url === 'https://api.openai.com/v1/responses' && in_array('Authorization: Bearer sk-nurtest-12345678', $kopf, true), 'OpenAI über Responses: ' . $url);
-$d = json_decode((string)$koerper, true);
-$alles = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-check(str_contains($alles, 'Ramipril') && str_contains($alles, 'Rezept/Überweisung') && $d['model'] === 'gpt-4.1' && $d['instructions'] === Ki::PROMPT && $d['store'] === false, 'Anliegen und Prompt gesendet: ' . $alles);
-check(Ki::antwortText(['output_text' => 'kurz']) === 'kurz' && Ki::antwortText(null) === '' && Ki::antwortText(['output' => 'x']) === '', 'Antworttext lesen');
+check($text === 'Rezept für Ramipril 5 mg, 100 Stück. Nicht dringend.' && count($gesendet) === 1, 'Zusammenfassung');
+$a = $gesendet[0][0];
+$alles = json_encode($a, JSON_UNESCAPED_UNICODE);
+check($a['art'] === 'text' && $a['anbieter'] === '0a0a0a0a' && $a['modell'] === 'gpt-4.1' && $a['anweisung'] === Ki::PROMPT && str_contains($a['text'], 'Ramipril') && str_contains($a['text'], 'Rezept/Überweisung'), 'Anliegen und Anweisung an den gewählten Anbieter');
 foreach (['Max', 'Mustermann', '1970', '123456'] as $geheim) check(!str_contains($alles, $geheim), "Keine Patientendaten hinaus ($geheim)");
 $v = Vorgaenge::liste($k)[0];
 $kom = end($v['kommentare']);
 check(($kom['art'] ?? '') === 'ki' && $kom['text'] === $text && $kom['name'] === 'KI', 'Ergebnis als Kommentar');
 check(!str_contains((string)@file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/*.kommentare")[0] ?? ''), 'Ramipril'), 'Kommentar verschlüsselt');
-// Fehler der Schnittstelle: Meldung ohne Inhalte
-Ki::$http = fn() => [401, json_encode(['error' => ['message' => 'Incorrect API key provided']])];
+// Fehler des Anbieters: Meldung ohne Inhalte
+KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Incorrect API key provided');
 try { Ki::zusammenfassen($k, '20261210_091400_000001'); check(false, 'Fehler erwartet'); }
 catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'HTTP 401') && str_contains($e->getMessage(), 'Incorrect API key'), 'Fehlermeldung: ' . $e->getMessage()); }
-// IONOS und eigener Server: weiter Chat completions
-$e = Ki::laden();
-$gesendet = [];
-Ki::$http = function (string $url, array $kopf, string|array $koerper) use (&$gesendet): array {
-    $gesendet[] = $url;
-    return [200, json_encode(['choices' => [['message' => ['content' => 'Rezept.']]]])];
-};
-file_put_contents("$dir/daten/ki.json", json_encode(['anbieter' => 'lokal', 'url' => 'http://10.1.2.3:11434/v1', 'bestaetigt' => null] + $e));
-check(Ki::zusammenfassen($k, '20261210_091400_000001') === 'Rezept.' && $gesendet === ['http://10.1.2.3:11434/v1/chat/completions'], 'Eigener Server: Chat completions');
-file_put_contents("$dir/daten/ki.json", json_encode($e));
 // ---- Mit KI in Text umwandeln: nur die Aufnahme des Anliegens, nie die des Namens ----
 $py2 = str_replace(['"audio": []', '20261210_091400_000001'], ['"audio": [{"feld": "nachname", "datei": "name.wav"}, {"feld": "anliegen", "datei": "anliegen.wav"}]', '20261210_091500_000002'], $py);
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py2, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
@@ -116,77 +105,74 @@ check($rc === 0, 'Zweites Anliegen: ' . implode("\n", $aus));
 mkdir("$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio", 0700, true);
 file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio/name.wav", 'RIFF-name');
 file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio/anliegen.wav", 'RIFF-anliegen');
-Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'ton' => 'lokal', 'modell_ton' => 'gpt-4o-mini-transcribe']);
 $gesendet = [];
-Ki::$http = function (string $url, array $kopf, string|array $koerper) use (&$gesendet): array {
-    $gesendet[] = [$url, $kopf, $koerper];
-    return [200, json_encode(['text' => 'Ich brauche eine Überweisung zur Kardiologie.'])];
+KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$gesendet): string {
+    $gesendet[] = [$auftrag, $ton];
+    return $auftrag['art'] === 'ton' ? 'Ich brauche eine Überweisung zur Kardiologie.' : 'Auto-Zusammenfassung.';
 };
 $t = Ki::inText($k, '20261210_091500_000002');
-check($t === 'Ich brauche eine Überweisung zur Kardiologie.' && count($gesendet) === 1 && $gesendet[0][0] === 'https://api.openai.com/v1/audio/transcriptions', 'Nur eine Aufnahme umgewandelt');
-check(is_array($gesendet[0][2]) && $gesendet[0][2]['file']->getFilename() === "$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio/anliegen.wav"
-    && $gesendet[0][2]['model'] === 'gpt-4o-mini-transcribe', 'Aufnahme des Anliegens, nicht des Namens');
+check($t === 'Ich brauche eine Überweisung zur Kardiologie.' && count($gesendet) === 1 && $gesendet[0][0]['art'] === 'ton' && $gesendet[0][0]['anbieter'] === '0a0a0a0a', 'Nur eine Aufnahme umgewandelt');
+check($gesendet[0][1] === "$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio/anliegen.wav", 'Aufnahme des Anliegens, nicht des Namens');
 $v2 = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20261210_091500_000002'))[0];
 $kom = end($v2['kommentare']);
 check(($kom['art'] ?? '') === 'kitext' && $kom['text'] === $t, 'KI-Text als Kommentar');
 $html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v2, 'offen', ['csrf' => 'c' . str_repeat('0', 31), 'ich' => 'admin']);
-check(!str_contains($html, 'value="vorgang-ki-text"') && str_contains($html, 'Ich brauche eine Überweisung zur Kardiologie.') && !str_contains($html, 'KI-Text: ') && !str_contains($html, 'gpt-') && !str_contains($html, 'OpenAI'), 'KI-Text bei der Aufnahme, kein zweiter Knopf, ohne Namen der KI: ' . $html);
+check(!str_contains($html, 'value="vorgang-ki-text"') && str_contains($html, 'value="vorgang-ki"') && str_contains($html, 'Ich brauche eine Überweisung zur Kardiologie.') && !str_contains($html, 'KI-Text: ') && !str_contains($html, 'gpt-') && !str_contains($html, 'OpenAI'), 'KI-Text bei der Aufnahme, kein zweiter Knopf, ohne Namen der KI');
 check(($kom['dateien']['anliegen.wav'] ?? '') === $t, 'Text je Aufnahme gemerkt');
 wirft(fn() => Ki::inText($k, '20261210_091400_000001'), 'Ohne Aufnahme', 'keine Aufnahme');
-// ---- Automatisch: nur neue Anliegen, je Art einmal, Fehler mit Pause und Höchstzahl ----
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'modell_ton' => '', 'automatisch' => 'text']), 'Text ohne Modell', 'Modell für die Umwandlung');
-Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'modell_ton' => 'gpt-4o-mini-transcribe', 'automatisch' => 'beides']);
+// Die Zusammenfassung lässt die Aufnahme vorher umwandeln, wenn so eingestellt
+Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a', 'ton' => 'anbieter']);
+$py5 = str_replace('20261210_091500_000002', '20261210_091550_000005', $py2);
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py5, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
+mkdir("$dir/daten/kienzlefon/spool/ready/20261210_091550_000005/audio", 0700, true);
+file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091550_000005/audio/anliegen.wav", 'RIFF-anliegen');
+$gesendet = [];
+Ki::zusammenfassen($k, '20261210_091550_000005');
+check(array_map(fn($g) => [$g[0]['art'], $g[0]['anbieter']], $gesendet) === [['ton', '0a0a0a0a'], ['text', 'a1b2c3d4']] && str_contains($gesendet[1][0]['text'], 'Überweisung zur Kardiologie'), 'erst umwandeln (extern), dann zusammenfassen (Praxisnetz)');
+// ---- Automatisch ----
+wirft(fn() => Ki::speichern($k, ['zusammen' => '0a0a0a0a', 'automatisch' => 'text']), 'Text ohne Anbieter', 'Aufnahmen in Text umwandeln');
+wirft(fn() => Ki::speichern($k, ['umwandeln' => '0a0a0a0a', 'automatisch' => 'beides']), 'Zusammenfassen ohne Anbieter', 'Anliegen zusammenfassen');
+Ki::speichern($k, ['zusammen' => '0a0a0a0a', 'umwandeln' => '0a0a0a0a', 'automatisch' => 'beides']);
 $seit = Ki::laden()['auto_seit'];
 check($seit > 0 && is_file(Ki::autoMarke()), 'Automatisch an: Zeitpunkt und Marke');
-Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'modell_ton' => 'gpt-4o-mini-transcribe', 'automatisch' => 'beides']);
+Ki::speichern($k, ['zusammen' => '0a0a0a0a', 'umwandeln' => '0a0a0a0a', 'automatisch' => 'beides']);
 check(Ki::laden()['auto_seit'] === $seit, 'Zeitpunkt bleibt beim erneuten Speichern');
 $gesendet = [];
-Ki::$http = function (string $url, array $kopf, string|array $koerper) use (&$gesendet): array {
-    $gesendet[] = $url;
-    return [200, json_encode(str_ends_with($url, '/responses') ? ['output_text' => 'Auto-Zusammenfassung.'] : ['text' => 'Auto-Text.'])];
-};
+$arten = function () use (&$gesendet) { return array_map(fn($g) => $g[0]['art'], $gesendet); };
 check(Ki::automatisch($k) === [0, 0] && $gesendet === [], 'Bestand (vor dem Einschalten) geht nicht automatisch hinaus');
 // Einschalten liegt vor den Anliegen (Dezember 2026, 09:00)
 $roh = json_decode((string)file_get_contents("$dir/daten/ki.json"), true);
 $roh['auto_seit'] = strtotime('2026-12-10T09:00:00+01:00');
 file_put_contents("$dir/daten/ki.json", json_encode($roh));
-// Anliegen 1 hat schon Zusammenfassung (keine Aufnahme), Anliegen 2 schon den KI-Text: nur dessen Zusammenfassung fehlt
-check(Ki::automatisch($k) === [1, 0] && $gesendet === ['https://api.openai.com/v1/responses'], 'Nur Fehlendes: ' . json_encode($gesendet));
+// Anliegen 1 und 5 haben schon eine Zusammenfassung, Anliegen 2 den KI-Text: es fehlen die Zusammenfassung von 2 und der KI-Text von 5
+$r = Ki::automatisch($k);
+check($r === [2, 0] && in_array($arten(), [['text', 'ton'], ['ton', 'text']], true), 'Nur Fehlendes: ' . json_encode($arten()));
 // Neues Anliegen mit Aufnahme: Text und Zusammenfassung
 $py4 = str_replace('20261210_091500_000002', '20261210_091700_000004', $py2);
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py4, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
 mkdir("$dir/daten/kienzlefon/spool/ready/20261210_091700_000004/audio", 0700, true);
 file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091700_000004/audio/anliegen.wav", 'RIFF-anliegen');
 $gesendet = [];
-check(Ki::automatisch($k) === [2, 0] && $gesendet === ['https://api.openai.com/v1/audio/transcriptions', 'https://api.openai.com/v1/responses'], 'Text und Zusammenfassung: ' . json_encode($gesendet));
+check(Ki::automatisch($k) === [2, 0] && $arten() === ['ton', 'text'], 'Text und Zusammenfassung: ' . json_encode($arten()));
 $gesendet = [];
 check(Ki::automatisch($k) === [0, 0] && $gesendet === [], 'Erledigtes nicht noch einmal');
-// Fehler: neues Anliegen, Versuche mit Pause
+// Neues Anliegen: erst ist die KI der Basis beschäftigt (kein Fehlversuch), dann Fehler mit Pause
 $py3 = str_replace('20261210_091400_000001', '20261210_091600_000003', $py);
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py3, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
-Ki::$http = fn() => [401, json_encode(['error' => ['message' => 'Missing scopes']])];
 $t0 = time();
-// Vorrang vor dem Modul Dokumente: nur bei einem KI-Server im Praxisnetz und nur, wenn es den Austauschordner gibt; nur Zahlen.
-$dkDir = sys_get_temp_dir() . '/tf-dk-' . bin2hex(random_bytes(4));
-Ki::$dokumente = $dkDir;
-Ki::vorrangMelden(['anbieter' => 'lokal'], 3, 1796000000);
-check(!is_dir($dkDir), 'ohne das Modul Dokumente wird nichts geschrieben');
-mkdir($dkDir, 0700);
-Ki::vorrangMelden(['anbieter' => 'openai'], 3, 1796000000);
-check(!is_file("$dkDir/ki-telefon.json"), 'externer Dienst: kein Vorrang nötig');
-Ki::vorrangMelden(['anbieter' => 'lokal'], 3, 1796000000);
-check(json_decode((string)file_get_contents("$dkDir/ki-telefon.json"), true) === ['offen' => 3, 'zeit' => 1796000000], 'Meldung an das Modul Dokumente');
-unlink("$dkDir/ki-telefon.json"); rmdir($dkDir);
+KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI ist gerade beschäftigt oder antwortet nicht; bitte später erneut versuchen.');
+check(Ki::automatisch($k, $t0) === [0, 0] && Ki::automatisch($k, $t0 + 1) === [0, 0] && !str_contains((string)file_get_contents("$dir/daten/ki-auto.json"), '000003'), 'KI beschäftigt: später weiter, kein Fehlversuch');
+KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Missing scopes');
 check(Ki::automatisch($k, $t0) === [0, 1] && Ki::automatisch($k, $t0 + 10) === [0, 0], 'Fehler, dann Pause');
 check(Ki::automatisch($k, $t0 + Ki::AUTO_PAUSE) === [0, 1] && Ki::automatisch($k, $t0 + 2 * Ki::AUTO_PAUSE) === [0, 1]
     && Ki::automatisch($k, $t0 + 3 * Ki::AUTO_PAUSE) === [0, 0], 'Höchstens drei Versuche');
 check(!str_contains((string)file_get_contents("$dir/daten/ki-auto.json"), 'Missing'), 'Stand ohne Meldungstexte');
-Ki::speichern($k, ['anbieter' => 'openai', 'modell_text' => 'gpt-4.1', 'modell_ton' => 'gpt-4o-mini-transcribe', 'automatisch' => '']);
+Ki::speichern($k, ['zusammen' => '0a0a0a0a', 'umwandeln' => '0a0a0a0a', 'automatisch' => '']);
 check(!is_file(Ki::autoMarke()) && Ki::laden()['auto_seit'] === 0, 'Automatisch aus: Marke weg');
 // Aus: kein Versand
-file_put_contents("$dir/daten/ki.json", json_encode(['anbieter' => 'aus'] + Ki::leer()));
-wirft(fn() => Ki::zusammenfassen($k, '20261210_091400_000001'), 'Aus = nichts senden', 'nicht eingeschaltet');
-wirft(fn() => Ki::inText($k, '20261210_091500_000002'), 'Aus = nichts umwandeln', 'nicht eingeschaltet');
+Ki::speichern($k, []);
+wirft(fn() => Ki::zusammenfassen($k, '20261210_091400_000001'), 'Aus = nichts senden', 'keine KI gewählt');
+wirft(fn() => Ki::inText($k, '20261210_091500_000002'), 'Aus = nichts umwandeln', 'keine KI gewählt');
 
 // ---- Teile: Aufnahmen nur der Anliegenfelder ----
 $teile = Ki::teile(['id' => 'x', 'daten' => ['vorname' => 'Max', 'grund' => 'Kontrolle', 'anliegen_liste' => [['typ' => 'termin', 'grund' => 'Impfung', 'nachname' => 'Mustermann']]]], 'lokal');
@@ -251,7 +237,7 @@ check($p['vorname'] === 'Max Peter' && $p['nachname'] === 'Mustermann', 'Name ge
 check(Vorgaenge::nameTeilen(['nachname' => 'Muster Mann', 'vorname' => 'Max', '_kienzlefon' => ['audio' => [['feld' => 'nachname', 'datei' => 'nachname.wav']]]])['nachname'] === 'Muster Mann', 'Alte Aufnahmen bleiben');
 $v4 = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20261210_091700_000004'))[0];
 $bs = Akte::bausteine($v4);
-check(str_starts_with($bs['kopf'], 'Telefon 10.12.2026 09:14 – ') && str_contains($bs['ki'] ?? '', 'Auto-Zusammenfassung.') && str_contains($bs['text'] ?? '', 'Auto-Text.') && !isset($bs['erledigt']), 'Bausteine: ' . json_encode($bs));
+check(str_starts_with($bs['kopf'], 'Telefon 10.12.2026 09:14 – ') && str_contains($bs['ki'] ?? '', 'Auto-Zusammenfassung.') && str_contains($bs['text'] ?? '', 'Überweisung zur Kardiologie.') && !isset($bs['erledigt']), 'Bausteine: ' . json_encode($bs));
 foreach (['Max', 'Mustermann', '1970', '123456'] as $geheim) check(!str_contains(json_encode($bs, JSON_UNESCAPED_UNICODE), $geheim), "Keine Personendaten im Akteneintrag ($geheim)");
 check(Akte::zusammensetzen($bs) === $bs['kopf'] . "\n" . $bs['ki'] && Akte::zusammensetzen($bs, ['text']) === $bs['kopf'] . "\n" . $bs['text'], 'Zusammensetzen');
 Vorgaenge::erledigen($k, '20261210_091700_000004');

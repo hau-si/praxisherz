@@ -11,13 +11,16 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
 foreach (['/usr/bin/gs', '/usr/bin/qpdf', '/usr/bin/pdftotext', '/usr/bin/tesseract'] as $p) if (!is_executable($p)) { echo "dokumente: übersprungen ($p fehlt)\n"; exit(0); }
 $dir = sys_get_temp_dir() . '/dokumente-test-' . bin2hex(random_bytes(4));
-foreach (['daten', 'schluessel', 'verbindungen', 'fax/eingang', 'telefon', 'arbeit', 'zugang'] as $d) mkdir("$dir/$d", 0700, true);
+foreach (['daten', 'schluessel', 'verbindungen', 'fax/eingang', 'ki', 'arbeit', 'zugang'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
-file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => []], 't2med_geraet' => ['datei' => "$dir/zugang/dokumente.json"]]));
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => []], 't2med_geraet' => ['datei' => "$dir/zugang/dokumente.json"],
+    'ki' => ['ausgang' => "$dir/ki", 'anbieter' => [
+        ['id' => 'a1b2c3d4', 'name' => 'KI-Server', 'art' => 'lokal', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bereit' => true],
+        ['id' => '0a0a0a0a', 'name' => 'OpenAI', 'art' => 'openai', 'extern' => true, 'modell' => 'gpt-4.1-mini', 'modell_ton' => '', 'bereit' => true],
+        ['id' => '0b0b0b0b', 'name' => 'IONOS', 'art' => 'ionos', 'extern' => true, 'modell' => 'meta-llama/Llama-3.3-70B-Instruct', 'modell_ton' => '', 'bereit' => false]]]]));
 Speicher::$data = "$dir/daten";
 Verarbeitung::$fax = "$dir/fax";
-Ki::$telefon = "$dir/telefon";
 $k = new KienzleModul('dokumente', ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['dk_test_modul'] = $k;
 $personen = [['login' => 'anna', 'name' => 'Anna Muster', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => ['eingang'], 'farbe' => 1],
@@ -140,33 +143,33 @@ check($d['p_stand'] === 'hand' && $d['p_geb'] === '1955-08-12' && $d['p_nummer']
 check(str_contains(wirft(fn() => Dokumente::patientSpeichern($idFoto, ['nachname' => 'X', 'geburtsdatum' => '31.02.2020'], 'a'), 'Datum'), 'TT.MM.JJJJ'), 'falsches Geburtsdatum');
 check(Dokumente::angaben(['art' => 'gibtesnicht', 'dringend' => 'ja', 'dringend_grund' => str_repeat('x', 400)])['art'] === 'sonstiges', 'unbekannte Art wird Sonstiges');
 
-// --- KI: Einstellungen, externer Dienst nur mit Bestätigung ---
+// --- KI: Anbieter kommen aus der Basis; externer Dienst nur mit Zustimmung im Modul ---
 check(!Ki::an() && !is_file(Ki::marke()), 'KI ist anfangs aus');
-check(str_contains(wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell' => 'gpt-4.1-mini']), 'Schlüssel'), 'API-Schlüssel'), 'OpenAI braucht den Schlüssel');
-check(str_contains(wirft(fn() => Ki::speichern($k, ['anbieter' => 'openai', 'modell' => 'gpt-4.1-mini', 'schluessel' => 'sk-erfunden-0000']), 'Datenschutz'), 'Datenschutz'), 'externer Dienst nur mit Bestätigung');
-check(!Ki::an(), 'ohne Bestätigung bleibt die KI aus');
-Ki::speichern($k, ['anbieter' => 'openai', 'modell' => 'gpt-4.1-mini', 'schluessel' => 'sk-erfunden-0000', 'datenschutz' => '1']);
+check(count($k->kiAnbieter()) === 3 && $k->kiAnbieterMit('a1b2c3d4')['name'] === 'KI-Server' && $k->kiAnbieterMit('ffffffff') === null, 'Anbieter der Basis');
+check(str_contains(wirft(fn() => Ki::speichern($k, ['anbieter' => 'ffffffff']), 'unbekannt'), 'eingerichteten'), 'unbekannter Anbieter');
+check(str_contains(wirft(fn() => Ki::speichern($k, ['anbieter' => '0a0a0a0a']), 'ohne Zustimmung'), 'zustimmen'), 'externer Dienst nur mit Zustimmung');
+check(!Ki::an(), 'ohne Zustimmung bleibt die KI aus');
+Ki::speichern($k, ['anbieter' => '0a0a0a0a', 'datenschutz' => '1']);
 $e = Ki::laden();
-check(Ki::an() && is_file(Ki::marke()) && $e['bestaetigt']['von'] === 'anna' && $e['bestaetigt']['ziel'] === Ki::OPENAI, 'Bestätigung mit Name und Ziel vermerkt');
-check(!str_contains(Speicher::wert('ki'), 'sk-erfunden') && $k->entschluesseln($e['schluessel'], 'ki') === 'sk-erfunden-0000', 'Schlüssel liegt verschlüsselt');
-check(str_contains(wirft(fn() => Ki::speichern($k, ['anbieter' => 'ionos', 'modell' => 'meta-llama/Llama-3.3-70B-Instruct']), 'neues Ziel'), 'Datenschutz'), 'neues Ziel = neue Bestätigung');
-check(str_contains(wirft(fn() => Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'http://ki.example.org/v1', 'modell' => 'x']), 'http außen'), 'https'), 'Server außerhalb nur mit https');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'ftp://192.0.2.20/v1', 'modell' => 'x']), 'ftp');
-wirft(fn() => Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'http://192.168.1.20:11434/v1', 'modell' => 'böse modell']), 'Modellname');
-check(Ki::extern(['anbieter' => 'lokal', 'url' => 'https://ki.example.org/v1']) && !Ki::extern(['anbieter' => 'lokal', 'url' => 'http://192.168.1.20:11434/v1']) && !Ki::extern(['anbieter' => 'lokal', 'url' => 'http://ki.praxis.internal/v1']), 'extern oder Praxisnetz');
+check(Ki::an() && is_file(Ki::marke()) && $e['zugestimmt']['von'] === 'anna' && $e['zugestimmt']['anbieter'] === '0a0a0a0a' && $e['zugestimmt']['anbieter_name'] === 'OpenAI', 'Zustimmung mit Name und Anbieter vermerkt');
+check(str_contains(wirft(fn() => Ki::speichern($k, ['anbieter' => '0b0b0b0b']), 'anderer Anbieter'), 'zustimmen'), 'anderer externer Anbieter = neue Zustimmung');
+Ki::speichern($k, ['anbieter' => '0b0b0b0b', 'datenschutz' => '1']);
+check(!Ki::an() && str_contains(Ki::zustand()['grund'], 'in der Basis noch nicht bestätigt') && !is_file(Ki::marke()), 'in der Basis nicht bestätigter Anbieter bleibt aus');
+wirft(fn() => Ki::speichern($k, ['anbieter' => 'a1b2c3d4', 'modell' => 'böses modell']), 'Modellname');
+Ki::speichern($k, ['anbieter' => '0a0a0a0a', 'datenschutz' => '1']);
 
-// OpenAI: Responses, nur der Text geht hinaus; Antwort wird geprüft
+// Auftrag an die Basis: Anweisung, Text und Wunsch „JSON“; die Antwort wird geprüft
 $anfragen = [];
 $antwort = ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'datum' => '2026-12-08', 'betreff' => 'Entlassbrief', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.04.1970'],
     'zusammenfassung' => "Stationär 01.–08.12.2026.\nNeu: Kolonkarzinom, OP geplant.\nBitte Blutbildkontrolle.", 'dringend' => true, 'dringend_grund' => 'Neue Krebsdiagnose'];
-Ki::$http = function (string $url, array $kopf, string $koerper) use (&$anfragen, &$antwort): array {
-    $anfragen[] = [$url, $kopf, json_decode($koerper, true)];
-    return [200, json_encode(['output' => [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => "```json\n" . json_encode($antwort) . "\n```"]]]]])];
+KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string {
+    $anfragen[] = $auftrag;
+    return "```json\n" . json_encode($antwort) . "\n```";
 };
 Dokumente::setzen($idKlinik, ['status' => 'lesen']);
 check(Ki::lauf($k) === [1, 0, false], 'ein Dokument erfasst');
-check($anfragen[0][0] === 'https://api.openai.com/v1/responses' && in_array('Authorization: Bearer sk-erfunden-0000', $anfragen[0][1], true) && $anfragen[0][2]['store'] === false, 'Anfrage an Responses');
-check(str_contains($anfragen[0][2]['input'], 'Kolonkarzinom') && str_contains($anfragen[0][2]['instructions'], 'dringend'), 'Text und Anweisung');
+check($anfragen[0]['anbieter'] === '0a0a0a0a' && $anfragen[0]['art'] === 'text' && $anfragen[0]['json'] === true && $anfragen[0]['modell'] === '', 'Auftrag an den gewählten Anbieter');
+check(str_contains($anfragen[0]['text'], 'Kolonkarzinom') && str_contains($anfragen[0]['anweisung'], 'dringend'), 'Text und Anweisung');
 $d = Dokumente::eins($idKlinik);
 check($d['status'] === 'offen' && $d['art'] === 'krankenhaus' && $d['datum'] === '2026-12-08' && (int)$d['dringend'] === 1 && $d['dringend_grund'] === 'Neue Krebsdiagnose' && $d['ki_stand'] === 'ok', 'Angaben der KI übernommen');
 check($d['p_nachname'] === 'Mustermann' && $d['p_geb'] === '1970-04-01' && $d['p_stand'] === 'ki', 'Patient von der KI (T2med ist aus: keine Suche)');
@@ -179,41 +182,31 @@ $d = Dokumente::eins($idFoto);
 check($d['p_nachname'] === 'Musterfrau' && $d['p_stand'] === 'hand' && $d['art'] === 'krankenhaus', 'Patient von Hand bleibt');
 Dokumente::angabenSpeichern($idFoto, ['art' => 'facharzt', 'absender' => 'Kardiologische Praxis Dr. Muster', 'datum' => '05.12.2026', 'zusammenfassung' => 'Echo normal.'], 'Anna Muster');
 // Unlesbare Antwort: drei Versuche mit Pause, dann ohne Erfassung in den Posteingang
-Ki::$http = fn() => [200, json_encode(['output_text' => 'Das kann ich nicht.'])];
+KienzleModul::$kiNachbau = fn() => 'Das kann ich nicht.';
 Dokumente::setzen($idFax, ['status' => 'lesen']);
 check(Ki::lauf($k) === [0, 1, false] && Dokumente::eins($idFax)['status'] === 'lesen', 'Fehlversuch: bleibt in der Warteschlange');
 check(Ki::lauf($k) === [0, 0, false], 'Pause zwischen den Versuchen');
 check(Ki::lauf($k, time() + 400) === [0, 1, false] && Ki::lauf($k, time() + 800) === [0, 1, false], 'zweiter und dritter Versuch');
 $d = Dokumente::eins($idFax);
 check($d['status'] === 'offen' && $d['ki_stand'] === 'fehler' && (int)$d['ki_versuche'] === 3 && str_contains($d['ki_fehler'], 'nicht lesbar'), 'nach drei Versuchen ohne Erfassung im Posteingang');
-Ki::$http = fn() => [401, json_encode(['error' => ['message' => 'Incorrect API key']])];
-check(str_contains(wirft(fn() => Ki::erfassen($k, $idFax), 'HTTP 401'), 'HTTP 401') && str_contains(Ki::antwortText(['output_text' => 'x']), 'x'), 'Fehler des Dienstes wird gemeldet');
+KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Incorrect API key');
+check(str_contains(wirft(fn() => Ki::erfassen($k, $idFax), 'HTTP 401'), 'HTTP 401'), 'Fehler des Dienstes wird gemeldet');
+// Die Basis ist beschäftigt (ein anderes Modul hat Vorrang): der Lauf endet, das zählt nicht als Versuch
+Dokumente::setzen($idFax, ['status' => 'lesen', 'ki_versuche' => 0]);
+KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI ist gerade beschäftigt oder antwortet nicht; bitte später erneut versuchen.');
+check(Ki::lauf($k) === [0, 0, true] && (int)Dokumente::eins($idFax)['ki_versuche'] === 0 && Dokumente::eins($idFax)['status'] === 'lesen', 'KI beschäftigt: Dokument wartet weiter');
 
-// Eigener Server im Praxisnetz: Chat completions, ohne Bestätigung, Telefon hat Vorrang
-Ki::speichern($k, ['anbieter' => 'lokal', 'url' => 'http://192.168.1.20:11434/v1/', 'modell' => 'llama3.1:8b', 'vorrang' => '1', 'schluessel_entfernen' => '1', 'zusatz' => 'Befunde des Labors Beispielstadt sind nie dringend.']);
+// Eigener Server im Praxisnetz: ohne Zustimmung, eigenes Modell und Zusatz der Praxis
+Ki::speichern($k, ['anbieter' => 'a1b2c3d4', 'modell' => 'qwen2.5:14b', 'zusatz' => 'Befunde des Labors Beispielstadt sind nie dringend.']);
 $e = Ki::laden();
-check(Ki::an() && $e['bestaetigt'] === null && $e['schluessel'] === '' && Ki::basis($e) === 'http://192.168.1.20:11434/v1', 'eigener Server ohne Bestätigung');
+check(Ki::an() && $e['zugestimmt'] === null && !str_contains(Speicher::wert('ki'), 'http'), 'eigener Server ohne Zustimmung; das Modul kennt keine Adresse');
 $anfragen = [];
 $antwort = ['art' => 'pflegeheim', 'absender' => 'Seniorenheim Am Beispielpark', 'datum' => '10.12.2026', 'betreff' => 'Bitte um Rückruf', 'patient' => ['vorname' => 'Berta', 'nachname' => 'Beispiel', 'geburtsdatum' => '1938-03-03'],
     'zusammenfassung' => 'Bewohnerin verwirrt, trinkt kaum. Bitte um Hausbesuch heute.', 'dringend' => true, 'dringend_grund' => 'Eilige Anfrage aus dem Pflegeheim'];
-$mit400 = true;
-Ki::$http = function (string $url, array $kopf, string $koerper) use (&$anfragen, &$antwort, &$mit400): array {
-    $j = json_decode($koerper, true);
-    $anfragen[] = [$url, $kopf, $j];
-    if ($mit400 && isset($j['response_format'])) return [400, '{"error":"response_format wird nicht unterstützt"}'];
-    return [200, json_encode(['choices' => [['message' => ['content' => json_encode($antwort)]]]])];
-};
-Dokumente::setzen($idFax, ['status' => 'lesen', 'ki_versuche' => 0]);
-file_put_contents("$dir/telefon/ki-telefon.json", json_encode(['offen' => 2, 'zeit' => time()]));
-check(Ki::lauf($k) === [0, 0, true] && $anfragen === [], 'Telefon wartet: Dokumente warten');
-file_put_contents("$dir/telefon/ki-telefon.json", json_encode(['offen' => 2, 'zeit' => time() - 600]));
-check(!Ki::telefonZuerst($e), 'alte Meldung des Telefons gilt nicht mehr');
-file_put_contents("$dir/telefon/ki-telefon.json", json_encode(['offen' => 2, 'zeit' => time()]));
-Dokumente::setzen($idFax, ['eingang' => time() - 3600]);
-check(Ki::lauf($k) === [1, 0, false], 'nach einer halben Stunde wartet ein Dokument nicht länger');
-check(count($anfragen) === 2 && $anfragen[0][0] === 'http://192.168.1.20:11434/v1/chat/completions' && !isset($anfragen[1][2]['response_format']) && $anfragen[0][1] === ['Content-Type: application/json'], 'Chat completions, bei HTTP 400 ohne JSON-Vorgabe');
-check(str_contains($anfragen[1][2]['messages'][0]['content'], 'Labors Beispielstadt') && str_contains($anfragen[1][2]['messages'][1]['content'], 'Eingegangen als: Fax'), 'Zusatz der Praxis und Quelle');
-file_put_contents("$dir/telefon/ki-telefon.json", json_encode(['offen' => 0, 'zeit' => time()]));
+KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string { $anfragen[] = $auftrag; return (string)json_encode($antwort); };
+check(Ki::lauf($k) === [1, 0, false], 'Fax erfasst');
+check(count($anfragen) === 1 && $anfragen[0]['anbieter'] === 'a1b2c3d4' && $anfragen[0]['modell'] === 'qwen2.5:14b', 'eigenes Modell für diese Aufgabe');
+check(str_contains($anfragen[0]['anweisung'], 'Labors Beispielstadt') && str_contains($anfragen[0]['text'], 'Eingegangen als: Fax'), 'Zusatz der Praxis und Quelle');
 $d = Dokumente::eins($idFax);
 check($d['art'] === 'pflegeheim' && (int)$d['dringend'] === 1 && $d['p_nachname'] === 'Beispiel', 'Fax vom Pflegeheim erfasst');
 // Anweisungen im Dokument ändern nichts an der Prüfung der Antwort
@@ -224,7 +217,6 @@ $idWerbung = Dokumente::anlegen('upload', dk_text_pdf([DK_BRIEF_WERBUNG]), 'werb
 Verarbeitung::aufbereiten($idWerbung);
 check(Dokumente::eins($idWerbung)['status'] === 'lesen', 'mit KI wartet das Dokument auf das Lesen');
 $antwort = ['art' => 'werbung', 'absender' => 'Musterversand Praxisbedarf', 'datum' => '', 'betreff' => 'Angebot', 'patient' => ['vorname' => '', 'nachname' => '', 'geburtsdatum' => ''], 'zusammenfassung' => 'Werbung für Untersuchungsliegen.', 'dringend' => false, 'dringend_grund' => 'egal'];
-$mit400 = false;
 Ki::lauf($k);
 $d = Dokumente::eins($idWerbung);
 check($d['status'] === 'offen' && $d['art'] === 'werbung' && $d['p_stand'] === '' && $d['dringend_grund'] === '', 'Werbung ohne Patient, nicht dringend');
@@ -347,6 +339,6 @@ foreach (Dokumente::ueberblick() as $p) check(isset($p['title'], $p['state']) &&
 // KI aus: Wartendes geht an die Anmeldung, Marke verschwindet
 $idNeu = Dokumente::anlegen('upload', dk_text_pdf([['Noch ein Brief mit genug Text, damit keine Texterkennung noetig ist.']]), 'neu.pdf');
 Verarbeitung::aufbereiten($idNeu);
-Ki::speichern($k, ['anbieter' => 'aus']);
+Ki::speichern($k, ['anbieter' => '']);
 check(!Ki::an() && !is_file(Ki::marke()) && Dokumente::eins($idNeu)['status'] === 'offen', 'KI aus: nichts wartet mehr');
 echo "dokumente: Fachlogik ok\n";

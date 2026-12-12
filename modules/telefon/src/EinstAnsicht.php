@@ -228,42 +228,49 @@ final class EinstAnsicht extends Ansicht {
     }
 
     /**
-     * Einstellungen → KI-Zusammenfassung (Wunsch des Nutzers 10.12.2026; keine Entwürfe gezeigt). Bei einem externen Dienst steht die
-     * Datenschutz-Warnung über dem Formular; ohne Haken „gelesen und erfüllt“ lehnt Ki::speichern ab.
+     * Einstellungen → KI-Zusammenfassung (Wunsch des Nutzers 10.12.2026; keine Entwürfe gezeigt). Die Anbieter stehen in der Basis
+     * (Einrichtung → Verbindungen → KI-Anbieter); hier wählt man je Aufgabe einen davon. Bei einem externen Dienst steht die Warnung
+     * über dem Formular; ohne Haken lehnt Ki::speichern ab.
      */
     private static function kiKarte(string $csrf): string {
         $h = 'tf_h';
         $e = Ki::laden();
-        $an = Ki::an();
-        $bestaetigt = is_array($e['bestaetigt']);
-        $marke = !$an ? self::tag('opt', 'aus') : (Ki::extern($e) ? self::tag('warn', 'extern: ' . (Ki::ANBIETER[$e['anbieter']] ?? '')) : self::tag('ok', 'im Praxisnetz'));
-        $vorschlaege = static fn(string $id, array $l) => '<datalist id="' . $id . '">' . implode('', array_map(fn($m) => '<option value="' . $h($m) . '">', $l)) . '</datalist>';
-        $o = '<p class="muted">Am Anliegen erscheint der Knopf „Mit KI zusammenfassen“. Dorthin geht nur das Anliegen selbst (Aufnahme bzw. Text von Medikamenten, Fachrichtung, Grund, Anliegen) – '
-            . 'nie Name, Geburtsdatum, Rückruf- oder Anrufernummer. Das Ergebnis steht verschlüsselt als Kommentar am Anliegen.</p>';
-        $warnung = '<div class="notice warn tf-ki-warnung" role="alert"><strong>Datenschutz: externer KI-Dienst</strong><p>' . $h(Ki::WARNUNG) . '</p></div>';
-        if ($bestaetigt) {
-            $o .= '<p>' . self::tag('warn', 'externer Dienst') . ' <span class="muted">Datenschutz-Hinweise bestätigt von ' . $h((string)($e['bestaetigt']['name'] ?? '')) . ' am '
-                . $h(date('d.m.Y, H:i', (int)($e['bestaetigt']['zeit'] ?? 0))) . ' Uhr für ' . $h((string)($e['bestaetigt']['ziel'] ?? '')) . '.</span></p>'
-                . '<details class="how"><summary>Datenschutz-Hinweise noch einmal lesen</summary>' . $warnung . '</details>';
-        } else {
-            $o .= '<details class="how" data-ki-warnung' . ($e['anbieter'] !== 'aus' ? ' open' : '') . '><summary>Vor dem Einschalten eines externen Dienstes lesen</summary>' . $warnung . '</details>';
+        $k = tf_modul();
+        $z = Ki::zustand($k);
+        $liste = $k->kiAnbieter();
+        $an = $z['zusammen'] || $z['umwandeln'];
+        $externGewaehlt = (bool)array_filter($z['anbieter'], fn($a) => is_array($a) && $a['extern']);
+        $marke = $z['grund'] !== '' ? self::tag('warn', 'nicht bereit') : (!$an ? self::tag('opt', 'aus') : ($externGewaehlt ? self::tag('warn', 'externer Dienst') : self::tag('ok', 'im Praxisnetz')));
+        $o = '<p class="muted">Am Anliegen erscheinen die Knöpfe „Mit KI zusammenfassen“ und „Mit KI in Text umwandeln“. Dorthin geht nur das Anliegen selbst (Aufnahme bzw. Text von Medikamenten, Fachrichtung, Grund, Anliegen) – '
+            . 'nie Name, Geburtsdatum, Rückruf- oder Anrufernummer. Das Ergebnis steht verschlüsselt als Kommentar am Anliegen.</p>'
+            . ($z['grund'] !== '' ? '<p class="error">' . $h($z['grund']) . '</p>' : '')
+            . '<p class="muted">' . (!$liste ? 'Noch ist kein KI-Anbieter eingerichtet. Tragen Sie ihn unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein (eigener Server im Praxisnetz, IONOS oder OpenAI); danach lässt er sich hier wählen.'
+                : 'Anbieter, Adresse und Schlüssel stehen unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a>. Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.') . '</p>';
+        $wahl = ['' => 'Aus'];
+        $extern = false;
+        foreach ($liste as $a) {
+            $extern = $extern || $a['extern'];
+            $wahl[$a['id']] = $a['name'] . ($a['extern'] ? ' (extern)' : ' (im Praxisnetz)') . ($a['bereit'] ? '' : ' – in der Basis noch nicht bestätigt');
         }
-        $f = self::auswahl('anbieter', 'Anbieter', Ki::ANBIETER, $e['anbieter'])
-            . self::feld('url', 'Adresse des eigenen KI-Servers (nur „Eigener KI-Server“)', $e['url'], 'OpenAI-kompatible Schnittstelle, z. B. http://192.0.2.20:11434/v1 (Ollama) oder http://192.0.2.20:1234/v1 (LM Studio).', 'url', ' maxlength="200"')
-            . self::feld('schluessel', 'API-Schlüssel', '', $e['schluessel'] !== '' ? 'Gespeichert. Leer lassen, um ihn zu behalten.' : 'Für IONOS (Token aus dem IONOS-Konto) und OpenAI nötig, beim eigenen Server meist leer.', 'password', ' autocomplete="new-password"')
-            . ($e['schluessel'] !== '' ? self::haken('schluessel_entfernen', 'Gespeicherten Schlüssel löschen', false) : '')
-            . self::feld('modell_text', 'Modell für die Zusammenfassung', $e['modell_text'], 'Vorschläge: ' . implode(', ', Ki::MODELLE_LOKAL) . ' (eigener Server), ' . implode(', ', Ki::MODELLE_IONOS) . ' (IONOS, genauer Name in der Modellliste des IONOS-Kontos), '
-                . implode(', ', Ki::MODELLE_TEXT) . ' (OpenAI).', 'text', ' list="tf-ki-modelle" maxlength="80"')
-            . $vorschlaege('tf-ki-modelle', [...Ki::MODELLE_LOKAL, ...Ki::MODELLE_IONOS, ...Ki::MODELLE_TEXT])
-            . self::auswahl('ton', 'Aufnahme in Text umwandeln', Ki::TON, $e['ton'])
-            . self::feld('modell_ton', 'Modell für die Umwandlung in Text', $e['modell_ton'], 'Nur wenn die Aufnahme an den KI-Dienst geht. Vorschläge: ' . implode(', ', Ki::MODELLE_TON) . '.', 'text', ' list="tf-ki-ton" maxlength="80"')
-            . $vorschlaege('tf-ki-ton', Ki::MODELLE_TON)
+        $zu = $e['zugestimmt'];
+        if ($extern) {
+            $warnung = '<div class="notice warn tf-ki-warnung" role="alert"><strong>Datenschutz: externer KI-Dienst</strong><p>' . $h(Ki::WARNUNG) . '</p></div>';
+            $o .= is_array($zu) ? '<p>' . self::tag('warn', 'externer Dienst') . ' <span class="muted">Zugestimmt von ' . $h((string)($zu['name'] ?? '')) . ' am '
+                . $h(date('d.m.Y, H:i', (int)($zu['zeit'] ?? 0))) . ' Uhr für ' . $h(implode(', ', array_map('strval', (array)($zu['namen'] ?? [])))) . '.</span></p>'
+                . '<details class="how"><summary>Hinweise noch einmal lesen</summary>' . $warnung . '</details>'
+                : '<details class="how" data-ki-warnung' . ($externGewaehlt ? ' open' : '') . '><summary>Vor der Wahl eines externen Dienstes lesen</summary>' . $warnung . '</details>';
+        }
+        $f = self::auswahl('zusammen', 'Anliegen zusammenfassen mit', $wahl, $e['zusammen'])
+            . self::feld('modell_text', 'Anderes Modell für die Zusammenfassung (freiwillig)', $e['modell_text'], 'Leer = das Modell, das beim Anbieter in der Basis eingetragen ist.', 'text', ' maxlength="80"')
+            . self::auswahl('umwandeln', 'Aufnahmen in Text umwandeln mit', $wahl, $e['umwandeln'])
+            . self::feld('modell_ton', 'Anderes Modell für die Umwandlung (freiwillig)', $e['modell_ton'], 'Leer = das Modell für Aufnahmen, das beim Anbieter in der Basis eingetragen ist.', 'text', ' maxlength="80"')
+            . self::auswahl('ton', 'Was die Zusammenfassung bekommt', Ki::TON, $e['ton'])
             . self::auswahl('automatisch', 'Automatisch an die KI senden', Ki::AUTOMATISCH, $e['automatisch'])
             . '<p class="muted">Automatisch: Neue Anliegen ab dem Einschalten gehen innerhalb etwa einer Minute an die KI, ohne Knopfdruck; das Ergebnis steht wie sonst als Kommentar am Anliegen. '
             . 'Klappt es nicht, wird es bis zu ' . Ki::AUTO_VERSUCHE . '-mal versucht; danach bleibt der Knopf am Anliegen.</p>'
             . '<label for="tf-ki-prompt">Anweisung an die KI (Prompt)<textarea id="tf-ki-prompt" name="prompt" rows="6" maxlength="' . Ki::MAX_PROMPT . '">' . $h(Ki::prompt($e)) . '</textarea>'
             . '<small class="muted">Leer = Vorgabe. Die KI bekommt danach die Art aus dem Telefonmenü und die Angaben zum Anliegen.</small></label>'
-            . (!$bestaetigt ? self::haken('datenschutz', 'Ich habe die Datenschutz-Hinweise gelesen. Vertrag zur Auftragsverarbeitung, Rechtsgrundlage und Information der Patientinnen und Patienten liegen vor.', false) : '');
+            . ($extern ? self::haken('datenschutz', 'Ich habe die Hinweise gelesen und stimme für die Praxis zu (nötig, wenn ein externer Anbieter neu gewählt ist).', false) : '');
         return self::karte('ki', 'KI-Zusammenfassung', $marke, $o . self::formular($csrf, 'ki-speichern', $f, 'Speichern', 'tf-form tf-breit'));
     }
 
