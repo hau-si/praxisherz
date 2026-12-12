@@ -1,5 +1,22 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.291
+
+- **Umzug der Namen: installierte Module werden jetzt wirklich erneuert (Meldung des Nutzers von der VM, 12.12.2026).** Beim ersten Lauf
+  nach beta.289 blieb es bei „Erneuert: keine Module“, die virtuellen Drucker vKasse, vBriefversand und vTermine fanden ihre Programme nicht,
+  und die Weboberfläche meldete „Installierte Module ungültig“. Ursache: Der Umzug schrieb die neuen Namen auch in die `module.toml` der
+  installierten (alten) Modulfassungen, deren Dateien (`bin/`, `printer/`, `systemd/`) aber noch die alten Namen tragen. Diese Fassungen
+  galten deshalb als ungültig – die Modulverwaltung sah keine installierten Module mehr und erneuerte nichts; außerdem scheiterte jedes
+  Erneuern am Modulverzeichnis, das alle Module zugleich prüft.
+  Neu: `praxisherz-module nachziehen` geht über die Ordner unter `/opt/praxisherz` (`module.installed_ids`), liest die alte Version ohne
+  Prüfung (`module.alte_fassung`) und ersetzt die Fassung wie bei einer Aktualisierung (Schnappschuss, Daten bleiben, `update`-Haken;
+  `install(…, erneuern=True)` nimmt dafür auch eine gleich alte mitgelieferte Fassung); das Modulverzeichnis (nginx, AppArmor, Drucker)
+  entsteht einmal am Ende. Module, die in einem anderen aufgegangen sind (Fax in Dokumente), werden nur entfernt, ihre Daten bleiben.
+  Der Umzug lässt die installierten `module.toml` jetzt unverändert. Der Installer ruft nach dem Umzug `nachziehen --alle`, sonst bei
+  jedem Lauf `nachziehen` – das erneuert nur Module, deren installierte Fassung ungültig geworden ist, und gleicht danach die Drucker an.
+  **Für die VM des Nutzers heißt das: `git pull` und `sudo bash installer/install.sh` noch einmal ausführen; der zweite Lauf erneuert die
+  elf Module und legt die Drucker neu an.** Nicht auf der VM geprüft; Tests `tests/core/test_module.py` (`test_nachziehen_*`), `test_umzug.py`.
+
 ## 0.22.0-beta.290
 
 - Ende-zu-Ende-Prüfung (`tests/integration/nginx.sh`): Die Kopfzeile der Export-Datei ist seit dem Umzug der Namen länger; die Prüfung las zu wenige Bytes und scheiterte auf GitHub. Keine Änderung am Programm.

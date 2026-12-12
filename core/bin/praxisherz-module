@@ -4,7 +4,7 @@
   praxisherz-module anwenden                       Anfrage des Webinterfaces verarbeiten (praxisherz-module.path)
   praxisherz-module pruefen [--sofort]             Angebot (mitgeliefert, GitHub) und Bestand neu ermitteln; --sofort aktualisiert auch
   praxisherz-module automatisch                    Module mit neuerer Version aktualisieren (nachts, praxisherz-module-auto.timer)
-  praxisherz-module nachziehen                     alle installierten Module auf die mitgelieferte Fassung bringen (Installer nach dem Umzug der Namen)
+  praxisherz-module nachziehen [--alle]            installierte Module mit ungültig gewordener Fassung erneuern (Installer); --alle: alle (nach dem Umzug der Namen)
   praxisherz-module liste                          installierte und verfügbare Module anzeigen
   praxisherz-module installieren ID [VERSION]      an der Konsole installieren bzw. aktualisieren
   praxisherz-module entfernen ID [--daten-loeschen]
@@ -27,10 +27,15 @@ def main(argv: list[str]) -> int:
         if argv == ['pruefen', '--sofort']:
             mo.auto_update()
         return 1 if s.get('error') else 0
-    if argv == ['nachziehen']:
-        done = mo.nachziehen()
-        print('Erneuert: ' + (', '.join(done) if done else 'keine Module.'))
-        return 0
+    if argv in (['nachziehen'], ['nachziehen', '--alle']):
+        r = mo.nachziehen(alle=len(argv) == 2)
+        if r['erneuert'] or r['entfernt'] or r['fehler'] or len(argv) == 2:
+            print('Erneuert: ' + (', '.join(r['erneuert']) if r['erneuert'] else 'keine Module.'))
+        if r['entfernt']:
+            print('Entfernt (in einem anderen Modul aufgegangen, Daten bleiben): ' + ', '.join(r['entfernt']))
+        for mid, msg in r['fehler'].items():
+            print(f'FEHLER {mid}: {msg}', file=sys.stderr)
+        return 1 if r['fehler'] else 0
     if argv == ['automatisch']:
         # Nächtlicher Lauf (praxisherz-module-auto.timer): eigener Dienst ohne Schreibschutz, weil Module Pakete, Einheiten und nginx brauchen.
         mo.check()
