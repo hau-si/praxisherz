@@ -107,3 +107,18 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-prompt { width: 100%; }
 .dk-prompt summary { cursor: pointer; font-size: 14px; }
 .dk-prompt textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+
+/* Einstellungen: E-Mail und KIM */
+.dk-drei { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; width: 100%; }
+.dk-post-liste { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+.dk-post-zeile { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #dce5e2; border-radius: 10px; }
+.dk-post-zeile > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.dk-post-knoepfe { display: flex; gap: 6px; flex: none; }
+.dk-post-fehler { color: #993d2b; }
+.dk-post-form { max-width: 700px; margin: 0 0 12px; }
+.dk-post-zert { width: 100%; padding: 10px 12px; border: 1px solid #dce5e2; border-radius: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.dk-post-zert p { margin: 0; }
+.dk-post-zert code { font-size: 12px; overflow-wrap: anywhere; }
+.dk-post-hilfe { max-width: 760px; font-size: 14px; }
+.dk-post-hilfe h4 { margin: 10px 0 4px; font-size: 14px; }
+@media (max-width: 760px) { .dk-drei { grid-template-columns: 1fr; } .dk-post-zeile { flex-direction: column; align-items: flex-start; } }

@@ -1,0 +1,295 @@
+#!/usr/bin/python3
+"""Praxisherz, Modul dokumente: ein Postfach abrufen (E-Mail per IMAP oder POP3, KIM über das KIM-Clientmodul per POP3).
+
+Der Auftrag kommt als JSON über die Standardeingabe (mit Passwort – nie als Argument, nie ins Protokoll), das Ergebnis geht als JSON
+auf die Standardausgabe. Anhänge (PDF, JPEG, PNG) legt das Programm in den Ordner „ziel“; alles Weitere (Posteingang, Merkliste)
+macht das Modul. Auf dem Server gelöscht wird nur, was der Auftrag in „weg“ nennt.
+
+Auftrag: {modus: test|liste|abruf, protokoll: imap|pop3, host, port, sicher: tls|starttls|ohne, abdruck, nutzer, passwort,
+          ordner, kennt: [kennung …], weg: [kennung …], ziel, max, ohne_dienste: [Anfang der KIM-Dienstkennung …]}
+Ergebnis: {ok, fehler, zertifikat, alle: [kennung …], nachrichten: [{kennung, stand, von, betreff, zeit, dienst, dateien: [{datei, name}]}],
+           geloescht: [kennung …]}
+"""
+import email
+import email.policy
+import email.utils
+import hashlib
+import hmac
+import imaplib
+import ipaddress
+import json
+import os
+import poplib
+import re
+import secrets
+import socket
+import ssl
+import sys
+
+ZEIT = 25                        # Sekunden je Netzschritt
+MAX_NACHRICHT = 45 * 1024 * 1024
+MAX_DATEI = 30 * 1024 * 1024
+MAX_DATEIEN = 10
+BILD_MIN = 30 * 1024             # kleinere Bilder sind Logos und Signaturen
+MAX_JE_LAUF = 50
+poplib._MAXLINE = 1024 * 1024    # lange Zeilen in Anhängen
+imaplib._MAXLINE = 10 * 1024 * 1024
+
+
+class Fehler(Exception):
+    pass
+
+
+class Zertifikat(Exception):
+    """Das Zertifikat des Servers ist nicht öffentlich beglaubigt; args[0] = Abdruck (SHA-256, hex)."""
+
+
+def text(wert, laenge: int) -> str:
+    return re.sub(r'[\x00-\x1f\x7f]', ' ', str(wert or '')).strip()[:laenge]
+
+
+def nur_praxisnetz(host: str, port: int) -> None:
+    """Ohne Verschlüsselung nur zu Adressen im eigenen Netz (KIM-Clientmodul)."""
+    try:
+        adressen = {a[4][0] for a in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
+    except OSError as e:
+        raise Fehler('Der Servername lässt sich nicht auflösen.') from e
+    for a in adressen:
+        ip = ipaddress.ip_address(a.split('%')[0])
+        if not (ip.is_private or ip.is_loopback or ip.is_link_local):
+            raise Fehler('Ohne Verschlüsselung geht es nur zu einer Adresse im Praxisnetz.')
+
+
+def kontext(abdruck: str) -> ssl.SSLContext:
+    ctx = ssl.create_default_context()
+    if abdruck:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+def abdruck_von(host: str, port: int, starttls: str = '') -> str:
+    """Abdruck des Zertifikats, das der Server zeigt (ohne Prüfung; nur zum Anzeigen und Vergleichen)."""
+    ctx = kontext('x')
+    if not starttls:
+        with socket.create_connection((host, port), timeout=ZEIT) as s, ctx.wrap_socket(s, server_hostname=host) as t:
+            return hashlib.sha256(t.getpeercert(True)).hexdigest()
+    if starttls == 'pop3':
+        p = poplib.POP3(host, port, timeout=ZEIT)
+        p.stls(ctx)
+        roh = p.sock.getpeercert(True)
+        p.close()
+    else:
+        m = imaplib.IMAP4(host, port, timeout=ZEIT)
+        m.starttls(ctx)
+        roh = m.sock.getpeercert(True)
+        m.shutdown()
+    return hashlib.sha256(roh).hexdigest()
+
+
+def abdruck_pruefen(sock, abdruck: str) -> None:
+    if not abdruck:
+        return
+    gesehen = hashlib.sha256(sock.getpeercert(True)).hexdigest()
+    if not hmac.compare_digest(gesehen, abdruck.lower()):
+        raise Zertifikat(gesehen)
+
+
+def verbinden(a: dict):
+    """Angemeldete Verbindung (poplib.POP3 oder imaplib.IMAP4)."""
+    host, port, sicher, abdruck = a['host'], int(a['port']), a['sicher'], str(a.get('abdruck') or '')
+    pop = a['protokoll'] == 'pop3'
+    if sicher == 'ohne':
+        nur_praxisnetz(host, port)
+    try:
+        ctx = kontext(abdruck)
+        if pop:
+            v = poplib.POP3_SSL(host, port, timeout=ZEIT, context=ctx) if sicher == 'tls' else poplib.POP3(host, port, timeout=ZEIT)
+            if sicher == 'starttls':
+                v.stls(ctx)
+        else:
+            v = imaplib.IMAP4_SSL(host, port, ssl_context=ctx, timeout=ZEIT) if sicher == 'tls' else imaplib.IMAP4(host, port, timeout=ZEIT)
+            if sicher == 'starttls':
+                v.starttls(ctx)
+    except ssl.SSLCertVerificationError as e:
+        try:
+            raise Zertifikat(abdruck_von(host, port, '' if sicher == 'tls' else a['protokoll'])) from e
+        except (OSError, poplib.error_proto, imaplib.IMAP4.error) as f:
+            raise Fehler('Das Zertifikat des Servers ließ sich nicht prüfen.') from f
+    except (OSError, poplib.error_proto, imaplib.IMAP4.error) as e:
+        raise Fehler('Der Server ist nicht erreichbar (Adresse, Port und Verschlüsselung prüfen).') from e
+    if sicher != 'ohne':
+        abdruck_pruefen(v.sock, abdruck)
+    try:
+        if pop:
+            v.user(a['nutzer'])
+            v.pass_(a['passwort'])
+        else:
+            v.login(a['nutzer'], a['passwort'])
+    except (poplib.error_proto, imaplib.IMAP4.error) as e:
+        raise Fehler('Die Anmeldung wurde abgelehnt (Benutzername, Passwort' + (', Mandant, Client und Arbeitsplatz' if a.get('kim') else '') + ' prüfen).') from e
+    except OSError as e:
+        raise Fehler('Die Verbindung brach bei der Anmeldung ab.') from e
+    return v
+
+
+# ---- Nachricht auswerten ------------------------------------------------------------------------------------------
+def art_von(inhalt: bytes) -> str:
+    if inhalt.startswith(b'%PDF-'):
+        return 'pdf'
+    if inhalt.startswith(b'\xff\xd8\xff'):
+        return 'jpg'
+    if inhalt.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'png'
+    return ''
+
+
+def auswerten(roh: bytes, ziel: str, ohne_dienste: list) -> dict:
+    """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“)."""
+    m = email.message_from_bytes(roh, policy=email.policy.default)
+    von = text(email.utils.parseaddr(str(m.get('From', '')))[1], 120)
+    try:
+        zeit = int(email.utils.parsedate_to_datetime(str(m.get('Date', ''))).timestamp())
+    except (TypeError, ValueError, OverflowError):
+        zeit = 0
+    dienst = text(m.get('X-KIM-Dienstkennung', ''), 80)
+    aus = {'von': von, 'betreff': text(m.get('Subject', ''), 150), 'zeit': zeit, 'dienst': dienst, 'dateien': [], 'stand': 'leer'}
+    if dienst and any(dienst.lower().startswith(str(d).lower()) for d in ohne_dienste if d):
+        aus['stand'] = 'dienst'
+        return aus
+    for teil in m.walk():
+        if teil.is_multipart() or len(aus['dateien']) >= MAX_DATEIEN:
+            continue
+        try:
+            inhalt = teil.get_payload(decode=True)
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(inhalt, bytes) or not inhalt or len(inhalt) > MAX_DATEI:
+            continue
+        art = art_von(inhalt)
+        if not art or (art != 'pdf' and len(inhalt) < BILD_MIN):
+            continue
+        datei = secrets.token_hex(8) + '.' + art
+        with open(os.open(os.path.join(ziel, datei), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
+            f.write(inhalt)
+        aus['dateien'].append({'datei': datei, 'name': text(teil.get_filename() or '', 120)})
+    if aus['dateien']:
+        aus['stand'] = 'ok'
+    else:
+        # KIM: Konnte das Clientmodul nicht entschlüsseln (Karte nicht gesteckt, Konnektor nicht erreichbar), später noch einmal versuchen.
+        ergebnis = text(m.get('X-KIM-DecryptionResult', ''), 20)
+        if ergebnis and not ergebnis.startswith('00'):
+            aus['stand'] = 'warten'
+    return aus
+
+
+# ---- Abruf --------------------------------------------------------------------------------------------------------
+def pop3(v, a: dict, modus: str) -> dict:
+    kennung = {}
+    for zeile in v.uidl()[1]:
+        nr, _, uid = zeile.decode('latin-1').partition(' ')
+        if uid:
+            kennung[int(nr)] = uid.strip()[:200]
+    aus = {'alle': list(kennung.values()), 'nachrichten': [], 'geloescht': []}
+    if modus != 'abruf':
+        return aus
+    groesse = {int(z.split()[0]): int(z.split()[1]) for z in v.list()[1]}
+    kennt, weg = set(a.get('kennt') or []), set(a.get('weg') or [])
+    for nr, uid in kennung.items():
+        if uid in weg:
+            v.dele(nr)
+            aus['geloescht'].append(uid)
+    n = 0
+    for nr, uid in sorted(kennung.items()):
+        if uid in kennt or uid in weg or n >= int(a.get('max') or MAX_JE_LAUF):
+            continue
+        n += 1
+        if groesse.get(nr, 0) > MAX_NACHRICHT:
+            aus['nachrichten'].append({'kennung': uid, 'stand': 'gross', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []})
+            continue
+        roh = b'\r\n'.join(v.retr(nr)[1])
+        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [])})
+    return aus
+
+
+def imap(v, a: dict, modus: str) -> dict:
+    ordner = str(a.get('ordner') or 'INBOX')
+    weg = set(a.get('weg') or [])
+    typ, _ = v.select('"' + ordner.replace('\\', '\\\\').replace('"', '\\"') + '"', readonly=not weg)
+    if typ != 'OK':
+        raise Fehler('Der Ordner des Postfachs wurde nicht gefunden.')
+    gueltig = (v.response('UIDVALIDITY')[1] or [b''])[0]
+    vor = (gueltig.decode('ascii', 'replace') if isinstance(gueltig, bytes) else '0') + '.'
+    typ, daten = v.uid('SEARCH', None, 'ALL')
+    uids = [int(u) for u in (daten[0] or b'').split()] if typ == 'OK' else []
+    aus = {'alle': [vor + str(u) for u in uids], 'nachrichten': [], 'geloescht': []}
+    if modus != 'abruf':
+        return aus
+    kennt = set(a.get('kennt') or [])
+    for u in uids:
+        if vor + str(u) in weg:
+            v.uid('STORE', str(u), '+FLAGS.SILENT', '(\\Deleted)')
+            aus['geloescht'].append(vor + str(u))
+    if aus['geloescht']:
+        v.expunge()
+    n = 0
+    for u in uids:
+        k = vor + str(u)
+        if k in kennt or k in weg or n >= int(a.get('max') or MAX_JE_LAUF):
+            continue
+        n += 1
+        typ, daten = v.uid('FETCH', str(u), '(RFC822.SIZE)')
+        gross = re.search(rb'RFC822\.SIZE (\d+)', daten[0] if typ == 'OK' and daten and isinstance(daten[0], bytes) else b'')
+        if gross and int(gross.group(1)) > MAX_NACHRICHT:
+            aus['nachrichten'].append({'kennung': k, 'stand': 'gross', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []})
+            continue
+        typ, daten = v.uid('FETCH', str(u), '(BODY.PEEK[])')
+        roh = next((t[1] for t in daten if isinstance(t, tuple) and len(t) > 1), None) if typ == 'OK' else None
+        if roh is None:
+            continue
+        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [])})
+    return aus
+
+
+def lauf(a: dict) -> dict:
+    modus = a.get('modus')
+    if modus not in ('test', 'liste', 'abruf') or a.get('protokoll') not in ('imap', 'pop3') or a.get('sicher') not in ('tls', 'starttls', 'ohne'):
+        raise Fehler('Auftrag unvollständig.')
+    if modus == 'abruf' and not os.path.isdir(str(a.get('ziel') or '')):
+        raise Fehler('Zielordner fehlt.')
+    v = verbinden(a)
+    try:
+        aus = pop3(v, a, modus) if a['protokoll'] == 'pop3' else imap(v, a, modus)
+    except (poplib.error_proto, imaplib.IMAP4.error) as e:
+        raise Fehler('Der Server hat den Abruf abgelehnt.') from e
+    except OSError as e:
+        raise Fehler('Die Verbindung brach beim Abruf ab.') from e
+    finally:
+        try:
+            v.quit() if a['protokoll'] == 'pop3' else v.logout()
+        except (OSError, poplib.error_proto, imaplib.IMAP4.error):
+            pass
+    return {'ok': True, **aus}
+
+
+def main() -> int:
+    try:
+        auftrag = json.loads(sys.stdin.read(4 * 1024 * 1024))
+        if not isinstance(auftrag, dict):
+            raise ValueError
+    except ValueError:
+        print(json.dumps({'ok': False, 'fehler': 'Auftrag nicht lesbar.'}))
+        return 2
+    socket.setdefaulttimeout(ZEIT)
+    try:
+        print(json.dumps(lauf(auftrag)))
+        return 0
+    except Zertifikat as e:
+        print(json.dumps({'ok': False, 'zertifikat': str(e.args[0]), 'fehler': 'Das Zertifikat des Servers ist nicht öffentlich beglaubigt oder hat sich geändert.'}))
+    except Fehler as e:
+        print(json.dumps({'ok': False, 'fehler': str(e)}))
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

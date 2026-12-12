@@ -57,3 +57,14 @@ $fx('Einweisung', ['Einweisung', 'Patientin: Berta Beispiel, geb. 03.03.1938', '
 $jd = Faxen::$austausch . '/queue/JOB-20261212-101500-abc001';
 if (!is_dir($jd)) mkdir($jd, 0770, true);
 file_put_contents("$jd/job.json", json_encode(['job_id' => basename($jd), 'status' => 'retry', 'retry' => ['next_try_at' => date('c', $t + 120)], 'versuche' => [$versuch(1, 380, 'BUSY')]]));
+// Postfächer für die Einstellungsseite (erfunden; Passwort verschlüsselt, Abruf ausgeschaltet – die Vorschau ruft nichts ab)
+if (PraxisherzDokumente\Post::alle() === []) {
+    $pw = 'v1:' . base64_encode(random_bytes(48));   // wird in der Vorschau nie entschlüsselt
+    PraxisherzDokumente\Speicher::setzen('post', json_encode([
+        ['id' => '0a1b2c3d', 'art' => 'kim', 'name' => 'KIM', 'an' => false, 'protokoll' => 'pop3', 'host' => '192.0.2.10', 'port' => 995, 'sicher' => 'tls', 'abdruck' => str_repeat('3f', 32), 'gesehen' => '',
+            'nutzer' => 'praxis.beispiel@kv.dox.kim.telematik', 'passwort' => $pw, 'ordner' => 'INBOX', 'loeschen' => false, 'erst' => false, 'adresse' => 'praxis.beispiel@kv.dox.kim.telematik',
+            'fachdienst' => 'mail.kv.dox.kim.telematik:995', 'mandant' => 'Mandant1', 'client' => 'Praxisherz', 'platz' => 'Anmeldung1', 'stand' => ['zeit' => $t - 40, 'ok' => true, 'meldung' => '', 'gut' => $t - 40, 'seit' => 0, 'zuletzt' => $t - 5400, 'zahl' => 3]],
+        ['id' => '4e5f6a7b', 'art' => 'email', 'name' => 'eFax', 'an' => false, 'protokoll' => 'imap', 'host' => 'imap.example.org', 'port' => 993, 'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '',
+            'nutzer' => 'eingang@example.org', 'passwort' => $pw, 'ordner' => 'INBOX', 'loeschen' => true, 'erst' => false, 'stand' => []],
+    ]));
+}

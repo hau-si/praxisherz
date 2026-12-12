@@ -176,6 +176,8 @@ step 'Modul Dokumente (modules/dokumente/tests)'
 php modules/dokumente/tests/dokumente.php
 php modules/dokumente/tests/seiten.php
 php modules/dokumente/tests/fax.php
+php modules/dokumente/tests/post.php
+python3 -B -W ignore::ResourceWarning modules/dokumente/tests/test_postabruf.py
 for f in modules/dokumente/src/*.php modules/dokumente/lib/*.php modules/dokumente/public/index.php; do php -l "$f" >/dev/null; done
 if command -v node >/dev/null; then node --check modules/dokumente/public/assets/dokumente.js; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/dokumente/module.toml | head -1)" modules/dokumente/VERSION || { echo 'modules/dokumente/VERSION passt nicht zu module.toml'; exit 1; }
