@@ -895,6 +895,15 @@ class Ki(Verbindungen):
         self.assertEqual(url, 'https://api.openai.com/v1/responses')
         self.assertEqual(kopf['Authorization'], 'Bearer sk-erfundener-Schluessel-1')
         self.assertIs(json.loads(koerper)['store'], False)
+        # Mit JSON-Vorgabe steht das Wort „JSON“ im Text der Anfrage (OpenAI lehnt sie sonst mit HTTP 400 ab)
+        self.anfragen.clear()
+        self.auftrag('20261212-1000-openaj', {'art': 'text', 'anbieter': oid, 'anweisung': 'Antworten Sie mit einem JSON-Objekt.', 'text': 'Brief', 'json': True})
+        self.ki.abarbeiten(1, http=self.http('{"art": "sonstiges"}'))
+        self.assertEqual(self.ergebnis('20261212-1000-openaj')['text'], '{"art": "sonstiges"}')
+        k = json.loads(self.anfragen[0][2])
+        self.assertEqual(k['text'], {'format': {'type': 'json_object'}})
+        self.assertIn('json', k['input'].lower())
+        self.assertTrue(k['input'].endswith('Brief'))
         # Ohne Bestätigung (z. B. von Hand geänderte Datei) fragt der Dienst einen externen Anbieter nicht
         cfg = json.loads((self.t / 'etc/ki.json').read_text())
         for a in cfg['anbieter']:

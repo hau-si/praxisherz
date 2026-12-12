@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.294
+
+- **KI liest Dokumente bei OpenAI wieder (Meldung des Nutzers 12.12.2026: „HTTP 400: Response input messages must contain the word 'json' …“).**
+  OpenAI nimmt die Vorgabe „Antwort als JSON-Objekt“ nur an, wenn das Wort „JSON“ im Text der Anfrage steht; die Anweisung allein zählt
+  dafür nicht. `ki.py` stellt dem Text bei solchen Aufträgen deshalb einen Satz voran (`JSON_HINWEIS`) und fragt nach einer Ablehnung mit
+  HTTP 400 einmal ohne die Vorgabe (wie schon bei anderen Anbietern). Test in `tests/core/test_ablage.py`. Nicht gegen echtes OpenAI geprüft
+  (aus der Sitzung gesperrt).
+
 ## 0.22.0-beta.293
 
 - **Begleitänderung zu Dokumente 0.1.0-beta.9 (E-Mail und KIM als Eingang):** Suche der Seitenleiste kennt „E-Mail und KIM“ (Wörter

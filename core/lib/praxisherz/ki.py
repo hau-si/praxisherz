@@ -50,6 +50,7 @@ MAX_ALTER = 15 * 60               # so lange darf ein Auftrag warten; danach Feh
 ERGEBNIS_ALTER = 24 * 3600        # nicht abgeholte Ergebnisse (enthalten Inhalte) löscht der Dienst nach einem Tag
 GRENZE = 600                      # Aufträge je Modul und Stunde
 ZEIT = {'text': 120, 'ton': 300}
+JSON_HINWEIS = 'Antworten Sie mit einem JSON-Objekt.'
 AGENT = 'Praxisherz/1'
 
 
@@ -280,8 +281,13 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None) -> str:
     if a.get('art') == 'openai':
         body = {'model': modell, 'instructions': job['anweisung'], 'input': job['text'], 'store': False}
         if job.get('json'):
+            # OpenAI nimmt die Vorgabe nur an, wenn das Wort „JSON“ im Text der Anfrage steht – die Anweisung allein zählt dafür nicht.
+            body['input'] = JSON_HINWEIS + '\n\n' + job['text']
             body['text'] = {'format': {'type': 'json_object'}}
         code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), ZEIT['text'])
+        if code == 400 and job.get('json'):     # Vorgabe abgelehnt: noch einmal ohne, die Anweisung verlangt das JSON-Objekt ohnehin
+            del body['text']
+            code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), ZEIT['text'])
         d = _json(roh)
         t = antwort_text(d)
     else:
