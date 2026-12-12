@@ -11,7 +11,7 @@
     nach Name, Geburtsdatum und Rückrufnummer (wie im einfachen Ablauf) – **diese Angaben gehen nie an die KI**.
   - **Kein Platz frei, KI nicht bereit oder Fehler:** weiter wie bisher (Tastenmenü bzw. Aufnahme des Anliegens). Jede Taste führt
     jederzeit ins Tastenmenü. Fällt die KI mitten im Gespräch aus, wird das Gesagte als Aufnahme zum Anliegen.
-  - Plätze = „Gleichzeitige Anfragen“ der gewählten KI-Anbieter (Basis beta.294); bei einem Platz führt die Anlage ein Gespräch zur Zeit.
+  - Plätze = „Gleichzeitige Anfragen“ der gewählten KI-Anbieter (Basis beta.295); bei einem Platz führt die Anlage ein Gespräch zur Zeit.
   - Wann: immer, nur wenn die Praxis geschlossen ist oder nur wenn geöffnet ist. Runden (3–12, Vorgabe 8), eigene Zusatzanweisung,
     Texte der festen Ansagen änderbar. Erkennt die KI einen Notfall, folgt die Ansage mit der 112 und das Anliegen ist markiert.
   - Das Anliegen erscheint wie gewohnt (Rezept/Überweisung, Termin oder „Anliegen“) mit dem Vermerk „KI-Gespräch“, der Zusammenfassung,

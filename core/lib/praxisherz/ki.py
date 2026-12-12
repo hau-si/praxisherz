@@ -62,6 +62,7 @@ EIL_GRENZE = 3000                 # eilige Aufträge je Modul und Stunde (ein Ge
 EIL_RESERVE = 20                  # Sekunden nach dem letzten eiligen Auftrag, in denen ein Platz des Anbieters frei bleibt
 TAKT = 0.2                        # so oft sieht der Dienst nach
 _SPERRE = threading.Lock()        # Zähler und Stand (mehrere Anfragen laufen gleichzeitig)
+JSON_HINWEIS = 'Antworten Sie mit einem JSON-Objekt.'
 AGENT = 'Praxisherz/1'
 
 
@@ -309,8 +310,13 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
     if a.get('art') == 'openai':
         body = {'model': modell, 'instructions': job['anweisung'], 'input': job['text'], 'store': False}
         if job.get('json'):
+            # OpenAI nimmt die Vorgabe nur an, wenn das Wort „JSON“ im Text der Anfrage steht – die Anweisung allein zählt dafür nicht.
+            body['input'] = JSON_HINWEIS + '\n\n' + job['text']
             body['text'] = {'format': {'type': 'json_object'}}
         code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+        if code == 400 and job.get('json'):     # Vorgabe abgelehnt: noch einmal ohne, die Anweisung verlangt das JSON-Objekt ohnehin
+            del body['text']
+            code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         d = _json(roh)
         t = antwort_text(d)
     else:

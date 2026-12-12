@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.294
+## 0.22.0-beta.295
 
 - **Gleichzeitige Anfragen je KI-Anbieter (Auftrag des Nutzers 12.12.2026: „lasse die zahl der ki slots für die einzelnen ki anbindungen
   festlegen, wenn extern dann können ja mehrere anfragen parallel erfolgen“; keine Entwürfe gezeigt).** Einrichtung → Verbindungen →
@@ -11,6 +11,14 @@
   Fristen (Text 25 s, Ton 20 s; älter als 20 s = verworfen), werden getrennt gezählt (3000 je Stunde) und halten danach 20 s einen
   Platz des Anbieters frei – bei nur einem Platz warten andere Aufträge so lange. Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.
 - Tests `tests/core/test_ablage.py` (Klasse `Ki`). Nicht mit echtem KI-Dienst, nicht auf der VM geprüft.
+
+## 0.22.0-beta.294
+
+- **KI liest Dokumente bei OpenAI wieder (Meldung des Nutzers 12.12.2026: „HTTP 400: Response input messages must contain the word 'json' …“).**
+  OpenAI nimmt die Vorgabe „Antwort als JSON-Objekt“ nur an, wenn das Wort „JSON“ im Text der Anfrage steht; die Anweisung allein zählt
+  dafür nicht. `ki.py` stellt dem Text bei solchen Aufträgen deshalb einen Satz voran (`JSON_HINWEIS`) und fragt nach einer Ablehnung mit
+  HTTP 400 einmal ohne die Vorgabe (wie schon bei anderen Anbietern). Test in `tests/core/test_ablage.py`. Nicht gegen echtes OpenAI geprüft
+  (aus der Sitzung gesperrt).
 
 ## 0.22.0-beta.293
 
