@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.297
+
+- **Verständliche Fehler der Sicherung (Meldung des Nutzers 12.12.2026: nach einem Klick unter Sicherung stand nur „restic forget: sftp:…“).**
+  Bisher zeigte die Oberfläche die letzte Zeile der Ausgabe von restic; bei „kein Sicherungsarchiv am Ziel“ steht dort nur die Adresse.
+  Jetzt nennt `sicherung._restic_grund` bekannte Fälle in Worten (keine Sicherung am Ziel, gesperrt, Passwort passt nicht, keine
+  Berechtigung, Ziel nicht erreichbar) und sonst die Zeile mit „Fatal:“. Test in `tests/core/test_sicherung.py`. Die Ursache beim Nutzer ist
+  damit noch nicht geklärt; nicht auf der VM geprüft.
+
 ## 0.22.0-beta.296
 
 - **Schnittstellenbeschreibung nachgezogen (Auftrag des Nutzers 12.12.2026, weitere Übergänge entfernt):** `docs/MODUL-SCHNITTSTELLE.md` nennt keine

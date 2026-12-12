@@ -338,8 +338,34 @@ class Repo:
     def ok(self, *args: str, timeout: int = 6 * 3600) -> str:
         r = self.run(*args, timeout=timeout)
         if r.returncode != 0:
-            raise Fehler('restic ' + args[0] + ': ' + _clean((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else f'Fehler {r.returncode}'))
+            raise Fehler('restic ' + args[0] + ': ' + _restic_grund(r.stderr or r.stdout, r.returncode))
         return r.stdout
+
+
+# Häufige Fehler von restic in Worten, die man in der Praxis versteht (Rest der Meldung bleibt dahinter stehen).
+RESTIC_GRUENDE = (
+    (('repository does not exist', 'Is there a repository at the following location', 'unable to open config file'),
+     'Am Ziel liegt keine Sicherung (Ordner leer, umbenannt, verschoben oder anderer Basisordner). Ordner unter Einrichtung → Verbindungen prüfen.'),
+    (('already locked',), 'Die Sicherung ist gesperrt: Ein anderer Vorgang läuft noch oder eine alte Sperre liegt dort. Später erneut versuchen.'),
+    (('wrong password', 'no key found'), 'Das Passwort passt nicht zu dieser Sicherung.'),
+    (('permission denied',), 'Keine Berechtigung am Ziel (Rechte des Benutzers auf dem Speicher prüfen).'),
+    (('connection refused', 'no route to host', 'i/o timeout', 'connection timed out', 'Connection closed', 'unable to start the sftp session'),
+     'Das Ziel ist nicht erreichbar (Gerät aus, Netz oder Dienst am Speicher).'),
+)
+
+
+def _restic_grund(text: str, code: int) -> str:
+    """Verständlicher Grund aus der Ausgabe von restic: bekannte Fälle in Worten, sonst die Zeile mit „Fatal:“ statt der letzten Zeile
+    (bei „Is there a repository …“ steht in der letzten Zeile nur die Adresse)."""
+    zeilen = [z.strip() for z in (text or '').strip().splitlines() if z.strip()]
+    if not zeilen:
+        return f'Fehler {code}'
+    roh = ' '.join(zeilen)
+    for muster, worte in RESTIC_GRUENDE:
+        if any(m.lower() in roh.lower() for m in muster):
+            return worte
+    fatal = next((z for z in zeilen if z.startswith('Fatal:')), zeilen[-1])
+    return _clean(fatal)
 
 
 def _clean(text: str) -> str:
