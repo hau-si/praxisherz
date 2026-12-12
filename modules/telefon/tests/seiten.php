@@ -353,6 +353,9 @@ check(str_contains($o, '{"ok":true,"telefon":"","rufgruppen":""}'), 'Abmelden-Au
 aufruf($dir, '/telefon/', 'vorgaenge,warteschlange', 'benutzer', ['aktion' => 'mein-telefon', 'praxisherz-csrf' => $csrf, 'nummer' => '']);
 aufruf($dir, '/telefon/einstellungen?b=kanaele', '', 'admin', ['aktion' => 'ws-abmelden', 'praxisherz-csrf' => $csrf]);
 // Anrufe: Live-Übersicht und Wählen (ohne laufende Anlage).
+// Vorbelegung des Wählfelds aus einem anderen Modul: nur eine Nummer, nie anderer Text.
+$o = aufruf($dir, '/telefon/?waehlen=%2B4930123456', 'vorgaenge,anrufe,waehlen');
+check(str_contains($o, 'aria-label="Nummer" value="+4930123456"') && str_contains(aufruf($dir, '/telefon/?waehlen=%22%3E%3Cb%3E', 'vorgaenge,anrufe,waehlen'), 'aria-label="Nummer" value=""'), 'Wählfeld vorbelegt');
 check(str_contains(aufruf($dir, '/telefon/anrufe', 'vorgaenge'), '#CODE=403'), 'Anrufe ohne Recht');
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,waehlen');
 check(str_contains($o, 'Mein Telefon') && str_contains($o, 'keine Verbindung') && str_contains($o, 'data-quelle="/telefon/anrufe/stand"') && str_contains($o, 'Nummer wählen'), 'Anrufe-Seite');

@@ -206,6 +206,8 @@ final class Verarbeitung {
         Dokumente::setzen($id, ['status' => Ki::an() ? 'lesen' : 'offen', 'seiten' => is_file($pdf) ? self::seitenZahl($pdf) : 0, 'groesse' => (int)@filesize($pdf),
             'text' => mb_substr($text, 0, self::TEXT_MAX), 'schritte' => implode(', ', $schritte)]);
         if ($schritte) Dokumente::vermerken($id, '', ucfirst(implode(', ', $schritte)));
+        // Was die Praxis ohne KI weiß (eArztbrief, Regeln, bekannte Absender), und der Vergleich mit schon vorhandenen Dokumenten.
+        try { Wissen::anwenden($id); Wissen::doppeltSuchen($id); } catch (\Throwable $e) { error_log('dokumente: Vorgaben für Dokument ' . $id . ' nicht angewendet: ' . get_class($e)); }
     }
 
     /** Anteil dunkler Bildpunkte eines Graustufenbilds (Rand von 4 % bleibt außen vor: Lochung, Scanschatten, Faxkopfzeile nicht). */
@@ -373,6 +375,47 @@ final class Verarbeitung {
             if (!self::qpdf([$pdf, '--pages', '.', $bleiben, '--', $neu], $neu) || !self::ersetzen($pdf, $neu)) throw new \RuntimeException('Die Seite ließ sich nicht entfernen.');
         } finally { self::tmpWeg($tmp); }
         self::nachAenderung($d, $wer, 'Seite ' . $seite . ' entfernt');
+    }
+
+    /**
+     * Sammelscan trennen: Die Seiten ab $ab werden ein eigenes Dokument (gleicher Eingang, wird neu aufbereitet und gelesen), dieses
+     * behält die Seiten davor. Liefert die Nummer des neuen Dokuments.
+     */
+    public static function teilen(int $id, int $ab, string $wer): int {
+        $d = self::bearbeitbar($id);
+        $n = (int)$d['seiten'];
+        if ($ab < 2 || $ab > $n) throw new \InvalidArgumentException('Hier lässt sich das Dokument nicht teilen.');
+        $pdf = Dokumente::pfad($d);
+        $tmp = self::tmp();
+        try {
+            $vorn = $tmp . '/vorn.pdf';
+            $hinten = $tmp . '/hinten.pdf';
+            if (!self::qpdf([$pdf, '--pages', '.', '1-' . ($ab - 1), '--', $vorn], $vorn) || !self::qpdf([$pdf, '--pages', '.', $ab . '-' . $n, '--', $hinten], $hinten)) throw new \RuntimeException('Das Dokument ließ sich nicht teilen.');
+            $neu = Dokumente::anlegen((string)$d['quelle'], (string)file_get_contents($hinten), (string)$d['herkunft'], (int)$d['eingang']);
+            if ($neu === 0) throw new \InvalidArgumentException('Die abgetrennten Seiten gibt es schon als eigenes Dokument.');
+            if (!self::ersetzen($pdf, $vorn)) throw new \RuntimeException('Das Dokument ließ sich nicht teilen.');
+        } finally { self::tmpWeg($tmp); }
+        Dokumente::vermerken($neu, $wer, 'Abgetrennt von einem Dokument mit ' . $n . ' Seiten (ab Seite ' . $ab . ')');
+        self::nachAenderung($d, $wer, 'Geteilt: Seiten ab ' . $ab . ' sind ein eigenes Dokument');
+        return $neu;
+    }
+
+    /** Zwei Dokumente zusammenfügen: $anderes wird hinten angehängt und wandert in den Papierkorb (dort noch 7 Tage). */
+    public static function anhaengen(int $id, int $anderes, string $wer): void {
+        $d = self::bearbeitbar($id);
+        $x = $anderes !== $id ? Dokumente::eins($anderes) : null;
+        if (!$x || !in_array($x['status'], ['lesen', 'offen', 'vidiert'], true) || (int)$x['dok_ok']) throw new \InvalidArgumentException('Das zweite Dokument lässt sich gerade nicht anhängen.');
+        if ((int)$d['seiten'] + (int)$x['seiten'] > 300) throw new \InvalidArgumentException('Zusammen wären es zu viele Seiten.');
+        $pdf = Dokumente::pfad($d);
+        $tmp = self::tmp();
+        try {
+            $neu = $tmp . '/neu.pdf';
+            if (!self::qpdf(['--empty', '--pages', $pdf, Dokumente::pfad($x), '--', $neu], $neu) || filesize($neu) > Dokumente::MAX_PDF || !self::ersetzen($pdf, $neu)) throw new \RuntimeException('Die Dokumente ließen sich nicht zusammenfügen.');
+        } finally { self::tmpWeg($tmp); }
+        Dokumente::setzen($anderes, ['status' => 'papierkorb', 'vor_papierkorb' => $x['status']]);
+        Dokumente::vermerken($anderes, $wer, 'An ein anderes Dokument angehängt');
+        Dokumente::setzen($id, ['pruef' => hash_file('sha256', $pdf), 'gleich' => 0]);
+        self::nachAenderung($d, $wer, 'Dokument mit ' . (int)$x['seiten'] . ((int)$x['seiten'] === 1 ? ' Seite' : ' Seiten') . ' angehängt');
     }
 
     private static function nachAenderung(array $d, string $wer, string $was): void {
