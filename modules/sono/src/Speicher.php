@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 6;
+    public const VERSION = 7;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -154,6 +154,11 @@ final class Speicher {
             $spalten = array_column($pdo->query('PRAGMA table_info(starts)')->fetchAll(), 'name');
             if (!in_array('laedt', $spalten, true)) $pdo->exec('ALTER TABLE starts ADD COLUMN laedt INTEGER NOT NULL DEFAULT 0');
             if (!in_array('fehler', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN fehler TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 7) {
+            // Frühere Einstellung „akte_tiff“ (an = Bilder zusätzlich als TIFF) einmal in „akte_bilder“ übernehmen und entfernen.
+            $pdo->exec("INSERT OR IGNORE INTO einstellungen (name, wert) SELECT 'akte_bilder', 'tiff' FROM einstellungen WHERE name = 'akte_tiff' AND wert = '1'");
+            $pdo->exec("DELETE FROM einstellungen WHERE name = 'akte_tiff'");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

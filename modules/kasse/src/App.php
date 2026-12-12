@@ -376,7 +376,6 @@ final class App {
      * uebergabe-kasse/<name>.json mit T2med-Kontext und Zugriffstoken. Einmalig einlösen (Datei wird sofort gelöscht) und damit einen
      * Besuch anlegen wie beim Aufruf aus T2med; der Zugang endet spätestens mit dem ursprünglichen Aufruf (4 Stunden).
      * Fassung 2: Dateiname = Prüfwert des Codes, Inhalt mit einem Schlüssel aus dem Code verschlüsselt (secretbox), höchstens 2 Minuten alt.
-     * Die frühere Fassung (<code>.json im Klartext, höchstens 5 Minuten) einer älteren Signatur wird noch angenommen.
      * Abgelaufene Dateien im Ordner werden bei jedem Einlösen entfernt.
      */
     public function uebergabeEinloesen(string $code, string $ordner, ?int $jetzt = null): array {
@@ -391,28 +390,22 @@ final class App {
         };
         $bin = (string)hex2bin($code);
         $roh = $lesen($basisOrdner . '/' . bin2hex(sodium_crypto_generichash('praxisherz-uebergabe-v2|datei', $bin, 16)) . '.json');
-        $alt = $lesen($basisOrdner . '/' . $code . '.json');
         // Liegengebliebenes (Tab geschlossen, nie eingelöst) entfernen: nichts mit einem Zugang darf länger als die Frist liegen.
         foreach (array_merge(glob($basisOrdner . '/*.json') ?: [], glob($basisOrdner . '/.*.tmp') ?: []) as $rest) {
             if (is_link($rest) || !is_file($rest)) continue;
             $zeit = @filemtime($rest);
             if ($zeit === false || $zeit < $jetzt - 300 || $zeit > $jetzt + 300) @unlink($rest);
         }
-        $frist = 300;
-        if ($roh !== '') {
-            $huelle = json_decode($roh, true);
-            $kiste = is_array($huelle) && ($huelle['v'] ?? null) === 2 && is_string($huelle['daten'] ?? null) ? base64_decode($huelle['daten'], true) : false;
-            $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
-            $klar = is_string($kiste) && strlen($kiste) > $n + SODIUM_CRYPTO_SECRETBOX_MACBYTES
-                ? sodium_crypto_secretbox_open(substr($kiste, $n), substr($kiste, 0, $n), sodium_crypto_generichash('praxisherz-uebergabe-v2|schluessel', $bin, SODIUM_CRYPTO_SECRETBOX_KEYBYTES))
-                : false;
-            if ($klar === false) throw $abgelaufen();   // unbekannte (neuere) Fassung oder veränderte Datei: nie raten
-            $d = json_decode($klar, true);
-            $frist = 120;
-        } else {
-            $d = json_decode($alt, true);
-            if (is_array($d) && array_key_exists('v', $d)) $d = null;   // Klartext gibt es nur in der früheren Fassung ohne „v“
-        }
+        if ($roh === '') throw $abgelaufen();
+        $huelle = json_decode($roh, true);
+        $kiste = is_array($huelle) && ($huelle['v'] ?? null) === 2 && is_string($huelle['daten'] ?? null) ? base64_decode($huelle['daten'], true) : false;
+        $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+        $klar = is_string($kiste) && strlen($kiste) > $n + SODIUM_CRYPTO_SECRETBOX_MACBYTES
+            ? sodium_crypto_secretbox_open(substr($kiste, $n), substr($kiste, 0, $n), sodium_crypto_generichash('praxisherz-uebergabe-v2|schluessel', $bin, SODIUM_CRYPTO_SECRETBOX_KEYBYTES))
+            : false;
+        if ($klar === false) throw $abgelaufen();   // unbekannte (neuere) Fassung oder veränderte Datei: nie raten
+        $d = json_decode($klar, true);
+        $frist = 120;
         if (!is_array($d) || !is_string($d['kontext'] ?? null) || !is_string($d['token'] ?? null) || (int)($d['zeit'] ?? 0) < $jetzt - $frist || (int)($d['zeit'] ?? 0) > $jetzt + 60) {
             throw $abgelaufen();
         }

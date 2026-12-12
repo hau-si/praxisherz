@@ -389,7 +389,7 @@ final class DienstAnsicht {
         $uhr = static fn(?int $m): string => $m === null ? '' : Dienst::uhrText($m);
         $pw = ['' => 'ohne Arbeitsplatz'] + $plaetze;
         if ($d && (int)($d['platz'] ?? 0) > 0 && !isset($plaetze[(int)$d['platz']])) $pw[''] = 'ohne Arbeitsplatz (bisheriger entfernt)';
-        // Wechsel des Arbeitsplatzes zu einer Uhrzeit (unabhängig von den Pausen); die frühere Form „nach der Pause“ erscheint als Wechsel am Ende der Pause
+        // Wechsel des Arbeitsplatzes zu einer Uhrzeit (unabhängig von den Pausen); früher „nach der Pause“, jetzt als Wechsel am Ende der Pause
         $we = $d ? Dienst::wechselListe($d) : [];
         $wechsel = '';
         for ($i = 1; $plaetze && $i <= Dienst::MAX_WECHSEL; $i++) {

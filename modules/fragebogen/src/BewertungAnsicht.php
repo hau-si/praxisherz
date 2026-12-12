@@ -18,7 +18,6 @@ final class BewertungAnsicht {
         $o .= '</nav>';
         $e = Bewertung::einstellungen();
         if (!Postfach::eingerichtet()) $o .= '<p class="fb-warnung">Der Briefkasten ist noch nicht verbunden' . (Ansicht::$r['admin'] ? ' (<a href="' . fb_h(Ansicht::u('/einstellungen')) . '">Einstellungen</a>)' : '') . '. Erst danach können Patienten bewerten.</p>';
-        elseif (Speicher::wert('bk_tablets') === '0') $o .= '<p class="fb-warnung">Der Briefkasten auf dem Webspace ist älter und kennt die Bewertung noch nicht. Bitte dort den Ordner <code>briefkasten</code> aktualisieren.</p>';
         elseif (!$e['an']) $o .= '<p class="fb-warnung">Die Bewertung ist ausgeschaltet (Reiter „Fragen“). Patienten können zurzeit nicht bewerten.</p>';
         return $o . match ($ansicht) {
             'fragen' => self::fragen($e),

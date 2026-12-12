@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki, post.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Dokumente, Faxen, Ki, Post, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Dokumente, Faxen, Ki, Post, Speicher, Verarbeitung, Wissen};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -22,12 +22,14 @@ try {
         // Dienst praxisherz-dokumente-verarbeiten (jede Minute, ohne Netz). Nur Zahlen ins Protokoll, nie Namen oder Inhalte.
         $neu = Verarbeitung::holen();
         $fertig = Verarbeitung::lauf();
+        $regel = Wissen::vorlegen() + Wissen::ablaufen();
         $weg = Dokumente::aufraeumen() + Faxen::aufraeumen();
         // Fax-Ausgang: Ordner „Fax-Ausgang“ übernehmen, Faxdrucker mit „sofort“ senden, Berichte der Telefonanlage abholen.
         $faxNeu = Faxen::ordnerHolen();
         $faxLos = Faxen::sofortSenden();
         $faxFertig = Faxen::abgleichen();
         if (Verarbeitung::$neueFaxe > 0 && Faxen::mailAdressen()) Faxen::eingangMelden(dk_modul(), Verarbeitung::$neueFaxe);
+        if ($regel) echo "Regeln: $regel Dokumente vorgelegt oder abgelaufen.\n";
         if ($neu || $fertig || $weg) echo "Dokumente: $neu neu, $fertig aufbereitet, $weg aufgeräumt.\n";
         if ($faxNeu || $faxLos || $faxFertig) echo "Fax: $faxNeu aus dem Ordner, $faxLos vom Drucker gesendet, $faxFertig fertig.\n";
         exit(0);

@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.129
+
+- **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** Die Patientenübergabe aus der Signatur nimmt nur noch Fassung 2 an (verschlüsselt, höchstens 2 Minuten); die frühere Klartext-Datei `<code>.json` älterer Signatur-Fassungen wird abgelehnt. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 2.3.4-beta.128
 
 - **Übergangsregeln entfernt (Basis 0.22.0-beta.292, Auftrag des Nutzers 12.12.2026):** keine Vorgabe `de.kienzle.sumup` mehr für einen

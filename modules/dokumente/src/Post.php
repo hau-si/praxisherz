@@ -254,6 +254,8 @@ final class Post {
                             $dok = Dokumente::anlegen($p['art'], Verarbeitung::alsPdf((string)file_get_contents($datei, false, null, 0, Dokumente::MAX_PDF + 1)), $von !== '' ? $von : 'unbekanntem Absender', $zeit);
                             if ($dok > 0) {
                                 $neu++;
+                                // KIM-Arztbrief: Absender, Datum, Titel und Patient stehen in der beiliegenden Datei und gelten vor der KI.
+                                if ($p['art'] === 'kim' && is_array($n['brief'] ?? null)) Dokumente::setzen($dok, ['vorgabe' => (string)json_encode(self::brief($n['brief']), JSON_UNESCAPED_UNICODE)]);
                                 $anhang = self::zeile($d['name'] ?? '', 120);
                                 Dokumente::vermerken($dok, '', ($betreff !== '' ? 'Betreff der Nachricht: „' . $betreff . '“' : 'Nachricht ohne Betreff') . ($anhang !== '' ? ', Anhang „' . $anhang . '“' : ''));
                             }
@@ -285,6 +287,13 @@ final class Post {
             foreach (glob($ziel . '/*') ?: [] as $f) @unlink($f);
             @rmdir($ziel);
         }
+    }
+
+    /** Angaben aus einem eArztbrief prüfen (kommen aus einer fremden Datei). */
+    public static function brief(array $b): array {
+        $p = is_array($b['patient'] ?? null) ? $b['patient'] : [];
+        return ['absender' => self::zeile($b['absender'] ?? '', 120), 'datum' => Dokumente::datum(self::zeile($b['datum'] ?? '', 10)), 'betreff' => self::zeile($b['betreff'] ?? '', Dokumente::BETREFF_MAX),
+            'patient' => ['vorname' => self::zeile($p['vorname'] ?? '', 80), 'nachname' => self::zeile($p['nachname'] ?? '', 80), 'geburtsdatum' => Dokumente::datum(self::zeile($p['geburtsdatum'] ?? '', 10))]];
     }
 
     /** Alle eingeschalteten Postfächer abrufen, die an der Reihe sind. Liefert [neue Dokumente, Postfächer mit Fehler]. */
