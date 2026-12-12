@@ -784,9 +784,10 @@ class Ansicht {
         if ($felder !== '') $links .= '<dl class="tf-dl">' . $felder . '</dl>';
         if ($links === '') $links = '<p class="muted leerstand">Nichts verstanden. Bitte zurückrufen.</p>';
         // KI: Knöpfe nur, solange es kein Ergebnis gibt bzw. zum erneuten Umwandeln
-        $kiAn = !$nur && $v['typ'] !== 'kienzlefon_error' && Ki::an();
+        $kiZustand = Ki::zustand();
+        $kiAn = !$nur && $v['typ'] !== 'kienzlefon_error' && $kiZustand['zusammen'];
         $ki = Akte::kiKommentar($v, 'ki');
-        if ($kiAn && Ki::aufnahmen($v) && trim((string)Ki::laden()['modell_ton']) !== '' && Akte::kiKommentar($v, 'kitext') === null) {
+        if (!$nur && $v['typ'] !== 'kienzlefon_error' && $kiZustand['umwandeln'] && Ki::aufnahmen($v) && Akte::kiKommentar($v, 'kitext') === null) {
             $links .= $formular('vorgang-ki-text', '<button class="small secondary" type="submit" data-wartet="KI wandelt um …">' . self::sym('dokument') . ' Mit KI in Text umwandeln</button>', 'tf-form tf-ki');
         }
         $rechts = '';

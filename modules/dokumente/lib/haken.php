@@ -25,7 +25,7 @@ try {
     if ($haken === 'ki') {
         // Dienst kienzle-dokumente-ki (jede Minute, nur mit Marke ki.an).
         [$ok, $fehler, $wartet] = Ki::lauf(dk_modul());
-        if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen" . ($wartet ? ', wartet (Telefon zuerst)' : '') . ".\n";
+        if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen" . ($wartet ? ', KI beschäftigt' : '') . ".\n";
         exit(0);
     }
     if ($haken === 'remove') exit(0);   // Daten bleiben erhalten

@@ -9,7 +9,9 @@ $dir = sys_get_temp_dir() . '/dokumente-seiten-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
-file_put_contents("$dir/verbindungen/dokumente.json", '{}');
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['ki' => ['ausgang' => "$dir/ki", 'anbieter' => [
+    ['id' => 'a1b2c3d4', 'name' => 'KI-Server im Keller', 'art' => 'lokal', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bereit' => true],
+    ['id' => '0b0b0b0b', 'name' => 'IONOS', 'art' => 'ionos', 'extern' => true, 'modell' => 'meta-llama/Llama-3.3-70B-Instruct', 'modell_ton' => '', 'bereit' => true]]]]));
 const CSRF = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/', '/usr/bin/', '/tmp/']));
 const PERSONEN = [['l' => 'anna', 'n' => 'Anna Muster', 'g' => ['MFA'], 'a' => false, 'r' => ['eingang']], ['l' => 'erika', 'n' => 'Dr. med. Erika Beispiel', 'g' => ['Ärzte'], 'a' => false, 'r' => ['vidieren']],
@@ -88,7 +90,7 @@ check(code($s) === 200 && str_starts_with($s, '%PDF-'), 'Herunterladen');
 check(str_contains(ort(aufruf($dir, '/dokumente/aktion', 'anna', ['aktion' => 'erledigen', 'id' => '1', 'csrf' => 'falsch'])), 'fehler='), 'Aktion ohne gültige Marke');
 check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'erledigen', 'id' => '1'])), 'fehler='), 'Ärztin ohne Recht „eingang“ erledigt nicht');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'vidieren', 'id' => '1'])), 'fehler='), 'Anmeldung vidiert nicht');
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'ki', 'anbieter' => 'lokal'])), 'fehler='), 'Einstellungen nur Admin');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'ki', 'anbieter' => 'a1b2c3d4'])), 'fehler='), 'Einstellungen nur Admin');
 check(ort(aufruf($dir, '/dokumente/aktion', 'anna', ['aktion' => 'erledigen', 'id' => '99', 'csrf' => CSRF, 'zurueck' => 'https://example.org/'])) !== '' && !str_contains(ort(aufruf($dir, '/dokumente/aktion', 'anna', ['aktion' => 'x', 'csrf' => CSRF, 'zurueck' => 'https://example.org/'])), 'example.org'), 'Rücksprung nur ins Modul');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'angaben', 'id' => '1', 'art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt', 'datum' => '08.12.2026', 'zusammenfassung' => 'Neu: Kolonkarzinom.', 'dringend' => '1', 'dringend_grund' => 'Neue Krebsdiagnose'])), 'ok=gespeichert'), 'Angaben speichern');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711'])), 'ok=gespeichert'), 'Patient speichern');
@@ -143,11 +145,12 @@ check(str_contains(aufruf($dir, '/dokumente/?bereich=erledigt&q=kolonkarzinom', 
 // --- Einstellungen (Admin): Bereiche, KI nur mit Bestätigung, T2med ---
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(code($s) === 200 && str_contains($s, 'data-einst') && str_contains($s, 'id="ki"') && str_contains($s, 'id="t2med"') && str_contains($s, 'Scaneingang') && str_contains($s, 'Schweigepflicht'), 'Einstellungen');
-$o = ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => 'ionos', 'modell' => 'meta-llama/Llama-3.3-70B-Instruct', 'schluessel' => 'erfundener-schluessel-0000']));
-check(str_contains($o, 'fehler=') && str_contains(aufruf($dir, $o, 'admin'), 'Datenschutz-Hinweise'), 'externer Dienst nur mit Bestätigung');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => 'lokal', 'url' => 'http://192.168.1.20:11434/v1', 'modell' => 'llama3.1:8b', 'vorrang' => '1'])), 'einstellungen?ok=gespeichert#ki'), 'eigener KI-Server');
+check(str_contains($s, 'KI-Server im Keller') && str_contains($s, '/verwaltung/verbindungen?v=ki') && !str_contains($s, 'name="schluessel"') && !str_contains($s, 'name="url"'), 'Anbieter der Basis zur Wahl, keine Zugangsdaten im Modul');
+$o = ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => '0b0b0b0b']));
+check(str_contains($o, 'fehler=') && str_contains(aufruf($dir, $o, 'admin'), 'zustimmen'), 'externer Dienst nur mit Zustimmung');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => 'a1b2c3d4', 'modell' => 'qwen2.5:14b'])), 'einstellungen?ok=gespeichert#ki'), 'eigener KI-Server gewählt');
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
-check(is_file("$dir/daten/ki.an") && str_contains($s, 'value="http://192.168.1.20:11434/v1"') && !str_contains($s, 'erfundener-schluessel'), 'KI an, Marke gesetzt');
+check(is_file("$dir/daten/ki.an") && str_contains($s, 'value="a1b2c3d4" checked') && str_contains($s, 'value="qwen2.5:14b"'), 'KI an, Marke gesetzt');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 't2med', 't2med' => '1', 'eintrag' => '1', 'kuerzel' => 'n'])), 'ok=gespeichert') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 't2med', 'kuerzel' => 'zu lang!!'])), 'fehler='), 'T2med-Einstellungen');
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'nicht angemeldet') && str_contains($s, 'Anmeldung ohne Aufruf aus der Akte'), 'T2med an, aber nicht angemeldet: Hinweis');

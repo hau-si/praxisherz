@@ -365,24 +365,30 @@ final class Ansicht {
             . self::haken('verkleinern', 'Große Dateien verkleinern', $w('verkleinern'), 'Nur bei mehr als 400 KB je Seite und nur, wenn die Datei dadurch mindestens ein Fünftel kleiner wird. Verkleinert wird nach der Texterkennung, damit der Text gut erkannt wird.')
             . '<button class="button secondary">Speichern</button>') . '</div></details>';
 
-        // KI
-        $anbieter = '';
-        foreach (Ki::ANBIETER as $a => $text) $anbieter .= '<label class="dk-haken"><input type="radio" name="anbieter" value="' . $a . '"' . ($ki['anbieter'] === $a ? ' checked' : '') . '> ' . dk_h($text) . '</label>';
-        $vorschlaege = '';
-        foreach (Ki::MODELLE as $liste) foreach ($liste as $m) $vorschlaege .= '<option value="' . dk_h($m) . '">';
-        $telefonDa = @is_dir(Ki::$telefon);
-        $o .= '<details class="fold" id="ki"><summary><h2>KI</h2>' . (Ki::an() ? '<span class="tag ok">an</span>' : '<span class="tag">aus</span>') . '</summary><div class="fold-body">'
+        // KI: Anbieter kommen aus der Basis (Einrichtung → Verbindungen → KI-Anbieter); hier nur die Wahl für diese Aufgabe.
+        $zustand = Ki::zustand($k);
+        $liste = $k->kiAnbieter();
+        $anbieter = '<label class="dk-haken"><input type="radio" name="anbieter" value=""' . ($ki['anbieter'] === '' ? ' checked' : '') . '> Aus (Angaben von Hand eintragen)</label>';
+        $extern = false;
+        foreach ($liste as $a) {
+            $extern = $extern || $a['extern'];
+            $anbieter .= '<label class="dk-haken"><input type="radio" name="anbieter" value="' . dk_h($a['id']) . '"' . ($ki['anbieter'] === $a['id'] ? ' checked' : '') . '> ' . dk_h($a['name'])
+                . ' <span class="tag' . ($a['extern'] ? ' warn">extern' : ' ok">im Praxisnetz') . '</span>' . ($a['bereit'] ? '' : ' <span class="tag warn">in der Basis noch nicht bestätigt</span>')
+                . ' <small class="dk-klein">Modell ' . dk_h($a['modell']) . '</small></label>';
+        }
+        $zu = $ki['zugestimmt'];
+        $o .= '<details class="fold" id="ki"><summary><h2>KI</h2>' . ($zustand['an'] ? '<span class="tag ok">an</span>' : ($zustand['grund'] !== '' ? '<span class="tag warn">nicht bereit</span>' : '<span class="tag">aus</span>')) . '</summary><div class="fold-body">'
             . '<p>Die KI liest den Text jedes Dokuments und schlägt Art, Absender, Zusammenfassung, Patient und Dringlichkeit vor. Sie entscheidet nichts: Alles lässt sich ändern, und abgelegt wird nur auf Knopfdruck.</p>'
-            . self::einstForm('ki', $anbieter
-                . self::feld('Adresse des eigenen KI-Servers (nur bei „Eigener KI-Server“)', 'url', (string)$ki['url'], 'placeholder="http://192.0.2.20:11434/v1" maxlength="200"')
-                . self::feld('Modell', 'modell', (string)$ki['modell'], 'maxlength="80" list="dk-modelle"') . '<datalist id="dk-modelle">' . $vorschlaege . '</datalist>'
-                . '<label class="dk-feld"><span>API-Schlüssel' . ($ki['schluessel'] !== '' ? ' (gespeichert; leer lassen = behalten)' : '') . '</span><input type="password" name="schluessel" autocomplete="off" maxlength="300"></label>'
-                . ($ki['schluessel'] !== '' ? self::haken('schluessel_entfernen', 'Gespeicherten Schlüssel entfernen', false) : '')
+            . ($zustand['grund'] !== '' ? '<p class="error">' . dk_h($zustand['grund']) . '</p>' : '')
+            . (!$liste ? '<p class="dk-klein">Noch ist kein KI-Anbieter eingerichtet. Ein Admin trägt ihn unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein '
+                . '(eigener Server im Praxisnetz, IONOS oder OpenAI); danach lässt er sich hier wählen.</p>'
+                : '<p class="dk-klein">Anbieter, Adresse und Schlüssel stehen unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a>. '
+                . 'Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.</p>')
+            . self::einstForm('ki', '<h3>Dokumente erfassen mit</h3>' . $anbieter
+                . self::feld('Anderes Modell für diese Aufgabe (freiwillig; leer = das Modell des Anbieters)', 'modell', (string)$ki['modell'], 'maxlength="80"')
                 . '<label class="dk-feld"><span>Zusätzliche Anweisung für diese Praxis (freiwillig)</span><textarea name="zusatz" rows="3" maxlength="' . Ki::ZUSATZ_MAX . '" placeholder="z. B. Befunde des Labors Beispielstadt sind nie dringend.">' . dk_h((string)$ki['zusatz']) . '</textarea></label>'
-                . self::haken('vorrang', 'Telefon hat Vorrang (nur eigener KI-Server)', (bool)$ki['vorrang'], 'Solange das Modul Telefon Anliegen mit demselben KI-Server bearbeitet, warten die Dokumente – höchstens 30 Minuten.')
-                . '<p class="dk-klein">' . ($telefonDa ? 'Das Modul Telefon ist installiert.' : 'Das Modul Telefon ist nicht installiert oder noch zu alt; der Vorrang hat dann keine Wirkung.') . '</p>'
-                . '<div class="dk-warnung"><strong>Externer Dienst</strong><p>' . dk_h(Ki::WARNUNG) . '</p>' . self::haken('datenschutz', 'Ich habe die Hinweise gelesen und bin für die Praxis berechtigt, das zu entscheiden.', false)
-                . (is_array($ki['bestaetigt']) ? '<p class="dk-klein">Bestätigt von ' . dk_h((string)($ki['bestaetigt']['name'] ?? '')) . ' am ' . dk_h(self::zeit((int)($ki['bestaetigt']['zeit'] ?? 0))) . ' für ' . dk_h((string)($ki['bestaetigt']['ziel'] ?? '')) . '.</p>' : '') . '</div>'
+                . ($extern ? '<div class="dk-warnung"><strong>Externer Dienst</strong><p>' . dk_h(Ki::WARNUNG) . '</p>' . self::haken('datenschutz', 'Ich habe die Hinweise gelesen und bin für die Praxis berechtigt, das zu entscheiden (nötig, wenn ein externer Anbieter gewählt ist).', false)
+                    . (is_array($zu) ? '<p class="dk-klein">Zugestimmt von ' . dk_h((string)($zu['name'] ?? '')) . ' am ' . dk_h(self::zeit((int)($zu['zeit'] ?? 0))) . ' für „' . dk_h((string)($zu['anbieter_name'] ?? '')) . '“.</p>' : '') . '</div>' : '')
                 . '<button class="button secondary">Speichern</button>') . '</div></details>';
 
         // T2med

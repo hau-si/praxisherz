@@ -53,6 +53,7 @@ final class View {
         ['SMS (seven.io)', '/verwaltung/verbindungen?v=sms', 'Verbindungen', 'sms guthaben'],
         ['Letterxpress (Briefversand)', '/verwaltung/verbindungen?v=letterxpress', 'Verbindungen', 'post brief'],
         ['Übersetzung (DeepL)', '/verwaltung/verbindungen?v=uebersetzung', 'Verbindungen', 'deepl sprache'],
+        ['KI-Anbieter', '/verwaltung/verbindungen?v=ki', 'Verbindungen', 'ki künstliche intelligenz openai ionos chatgpt llm ollama sprachmodell zusammenfassung'],
         ['Netzwerkspeicher (NAS)', '/verwaltung/verbindungen?v=ablage', 'Verbindungen', 'nas sftp smb ablage'],
         ['Google-Unternehmensprofil', '/verwaltung/verbindungen?v=google', 'Verbindungen', 'google maps öffnungszeiten'],
         ['Dienst hinzufügen (Anmeldung über Praxisherz)', '/verwaltung/sso?neu=1', 'Dienste', 'oidc sso openid'],

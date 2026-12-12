@@ -12,9 +12,8 @@ spl_autoload_register(static function (string $class): void {
 
 $pfad = static fn(string $name): string => preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', (string)getenv($name)) && !str_contains((string)getenv($name), '..') ? (string)getenv($name) : '';
 if ($pfad('KIENZLE_DATEN') !== '') KienzleDokumente\Speicher::$data = $pfad('KIENZLE_DATEN');
-// Nur für Tests und die Vorschau: Austauschordner mit Fax und Telefon an anderer Stelle.
+// Nur für Tests und die Vorschau: Austauschordner mit dem Fax an anderer Stelle.
 if (PHP_SAPI !== 'fpm-fcgi' && $pfad('KIENZLE_DOKUMENTE_FAX') !== '') KienzleDokumente\Verarbeitung::$fax = $pfad('KIENZLE_DOKUMENTE_FAX');
-if (PHP_SAPI !== 'fpm-fcgi' && $pfad('KIENZLE_DOKUMENTE_TELEFON') !== '') KienzleDokumente\Ki::$telefon = $pfad('KIENZLE_DOKUMENTE_TELEFON');
 
 /** Webpfad des Moduls (von der Basis in KIENZLE_PFAD übergeben). */
 function dk_basis(): string {

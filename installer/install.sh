@@ -149,6 +149,7 @@ schritt='Benutzer und Ordner'; echo '== Benutzer und Ordner'
 id ks-core >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/core --no-create-home --shell /usr/sbin/nologin ks-core
 id ks-ablage >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/ablage --no-create-home --shell /usr/sbin/nologin ks-ablage
 id ks-nachrichten >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/nachrichten --no-create-home --shell /usr/sbin/nologin ks-nachrichten
+id ks-ki >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/ki --no-create-home --shell /usr/sbin/nologin ks-ki
 install -d -m 0755 -o root -g root /etc/kienzle /var/lib/kienzle /opt/kienzle /opt/kienzle/core /opt/kienzle/core/releases
 install -d -m 0750 -o root -g ks-core /etc/kienzle/core
 install -d -m 0700 -o ks-core -g ks-core /var/lib/kienzle/core /var/lib/kienzle/core/anfragen
@@ -157,6 +158,8 @@ install -d -m 0755 -o root -g root /etc/kienzle/verbindungen /etc/kienzle/verbin
 install -d -m 0755 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage
 install -d -m 0755 -o root -g root /var/spool/kienzle/nachrichten /var/spool/kienzle/google
 install -d -m 0755 -o ks-nachrichten -g ks-nachrichten /var/lib/kienzle/nachrichten
+install -d -m 0755 -o root -g root /var/spool/kienzle/ki
+install -d -m 0755 -o ks-ki -g ks-ki /var/lib/kienzle/ki
 install -d -m 0700 -o root -g root /etc/kienzle/sicherung /var/cache/kienzle-sicherung
 install -d -m 0755 -o root -g root /var/lib/kienzle/sicherung /var/lib/kienzle/ueberblick /var/lib/kienzle/servername /var/lib/kienzle/module /etc/kienzle/module
 install -d -m 0700 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage/.ssh
@@ -325,7 +328,7 @@ install -m 0644 "$vorlagen/kienzle-zertifikat.service" "$vorlagen/kienzle-zertif
   "$vorlagen/kienzle-update-pruefen.timer" "$vorlagen/kienzle-update-start.service" \
   "$vorlagen/kienzle-lizenz.path" "$vorlagen/kienzle-lizenz-anwenden.service" "$vorlagen/kienzle-lizenz.service" "$vorlagen/kienzle-lizenz.timer" \
   "$vorlagen/kienzle-verbindungen.path" "$vorlagen/kienzle-verbindungen-anwenden.service" "$vorlagen/kienzle-ablage.service" "$vorlagen/kienzle-ablage.timer" "$vorlagen/kienzle-ablage-lauschen.service" "$vorlagen/kienzle-ablage-lauschen.timer" \
-  "$vorlagen/kienzle-nachrichten.service" "$vorlagen/kienzle-nachrichten.timer" \
+  "$vorlagen/kienzle-nachrichten.service" "$vorlagen/kienzle-nachrichten.timer" "$vorlagen/kienzle-ki.service" \
   "$vorlagen/kienzle-t2med-geraet.service" "$vorlagen/kienzle-t2med-geraet.timer" \
   "$vorlagen/kienzle-google-beitraege.timer" "$vorlagen/kienzle-google-beitraege.service" "$vorlagen/kienzle-google-beitraege-auffrischen.service" "$vorlagen/kienzle-google-beitraege-auffrischen.timer" \
   "$vorlagen/kienzle-sicherung.path" "$vorlagen/kienzle-sicherung-anwenden.service" "$vorlagen/kienzle-sicherung.service" "$vorlagen/kienzle-sicherung.timer" \
@@ -357,12 +360,13 @@ if [ -z "$nosystemd" ]; then
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now kienzle-core-php.service kienzle-zertifikat.timer kienzle-firewall.path
   systemctl enable kienzle-firewall.service kienzle-update-start.service
-  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer kienzle-t2med-geraet.timer kienzle-module-auto.timer kienzle-aushang.timer kienzle-google-beitraege.timer kienzle-google-beitraege-auffrischen.timer
+  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-ki.service kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer kienzle-t2med-geraet.timer kienzle-module-auto.timer kienzle-aushang.timer kienzle-google-beitraege.timer kienzle-google-beitraege-auffrischen.timer
   # Die frühere Pfad-Einheit der Google-Beiträge bemerkte Aufträge in den Unterordnern der Module nicht; jetzt sieht ein Zeitgeber jede Minute nach.
   systemctl disable --now kienzle-google-beitraege.path >/dev/null 2>&1 || true
   rm -f /etc/systemd/system/kienzle-google-beitraege.path
   # Die Pfad-Einheit der Verbindungen achtet seit Basis 0.22 auf ein Muster (je Auftrag eine Datei): eine laufende Einheit übernimmt das erst nach einem Neustart.
   systemctl try-restart kienzle-verbindungen.path || true
+  systemctl try-restart kienzle-ki.service || true   # läuft dauernd: nach einem Update mit dem neuen Programm
   # Druckserver: CUPS und smbd; nmbd (NetBIOS) und der AD-Dienst werden nicht gebraucht.
   systemctl disable --now nmbd.service samba-ad-dc.service >/dev/null 2>&1 || true
   systemctl enable avahi-daemon.service cups.service smbd.service >/dev/null 2>&1 || true

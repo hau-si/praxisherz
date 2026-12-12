@@ -47,7 +47,7 @@ foreach (glob("$wurzel/modules/*/public/index.php") as $router) {
     $senden = strpos($text, 'KienzleDatei::senden(');
     pruefe($senden !== false, "$id: Dateien nicht über KienzleDatei");
     pruefe(!str_contains($text, "header('Cache-Control: private, max-age=3600');\n        readfile(\$file);"), "$id: alte Dateiauslieferung");
-    pruefe(preg_match('/^core_api = "6"$/m', (string)file_get_contents(dirname($router, 2) . '/module.toml')) === 1, "$id: core_api 6 fehlt");
+    pruefe(preg_match('/^core_api = "[67]"$/m', (string)file_get_contents(dirname($router, 2) . '/module.toml')) === 1, "$id: core_api 6 oder 7 fehlt");
     // Vor dem Datei-Zweig nur das Laden der Modulhilfe, keine Rechte- oder Datenprüfung
     $davor = substr($text, 0, (int)$senden);
     $nachTry = substr($davor, (int)strrpos($davor, "\ntry {\n"));
