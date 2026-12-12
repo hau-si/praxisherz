@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -149,6 +149,16 @@ final class Speicher {
         if ($v < 3) $pdo->exec("ALTER TABLE dokumente ADD COLUMN kurz TEXT NOT NULL DEFAULT ''");   // Kurzname des Absenders für die Benennung (Fachrichtung, Ort, Name)
         // Merkliste der Postfächer (E-Mail, KIM): je Nachricht die Kennung des Servers und was daraus wurde (alt, ok, leer, gross, warten, dienst) – nie Inhalte.
         if ($v < 4) $pdo->exec('CREATE TABLE post_gesehen (postfach TEXT NOT NULL, kennung TEXT NOT NULL, stand TEXT NOT NULL, versuche INTEGER NOT NULL DEFAULT 1, zeit INTEGER NOT NULL, PRIMARY KEY (postfach, kennung))');
+        if ($v < 5) {
+            // vorgabe: Angaben, die das Dokument mitbringt (eArztbrief; JSON); gleich: Nummer eines vermutlich gleichen Dokuments;
+            // weg_ab: Zeitpunkt, ab dem eine Regel es in den Papierkorb legt; regel_arzt: Regel, die es noch vorlegen soll.
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN vorgabe TEXT NOT NULL DEFAULT ''");
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN gleich INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN weg_ab INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN regel_arzt TEXT NOT NULL DEFAULT ''");
+            // Gelernte Absender: Faxnummer bzw. Adresse → Art, Kurzname, Absender (keine Patientendaten).
+            $pdo->exec('CREATE TABLE absender_wissen (schluessel TEXT PRIMARY KEY, art TEXT NOT NULL, kurz TEXT NOT NULL, absender TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

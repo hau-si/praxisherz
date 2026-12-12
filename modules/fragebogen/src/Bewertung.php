@@ -79,24 +79,20 @@ final class Bewertung {
 
     /**
      * Öffentlicher Schlüssel der Bewertung (Base64): hybrid (X25519 + ML-KEM-768) wie die Einladungen, sonst P-256; beim ersten Aufruf erzeugt.
-     * Ein P-256-Schlüssel wird ersetzt, sobald das Hybridverfahren geht (Wunsch des Nutzers: alte Aushänge brauchen nicht weiter zu gehen);
-     * der alte geheime Teil bleibt als bw_geheim_alt für Bewertungen, die schon im Briefkasten liegen.
+     * Ein P-256-Schlüssel wird ersetzt, sobald das Hybridverfahren geht (Wunsch des Nutzers: alte Aushänge brauchen nicht weiter zu gehen).
      */
     public static function schluessel(\PraxisherzModul $k): string {
         $s = Speicher::wert('bw_schluessel');
-        $hybrid = Einladungen::verfahren(self::BK_HYBRID)['hybrid'];
+        $hybrid = Einladungen::verfahren()['hybrid'];
         if ($s !== '' && Speicher::wert('bw_geheim') !== '' && (strlen((string)base64_decode($s, true)) === 1220 || !$hybrid)) return $s;
-        [$oeffentlich, $geheim] = Einladungen::schluesselPaar(self::BK_HYBRID);
+        [$oeffentlich, $geheim] = Einladungen::schluesselPaar();
         if ($s !== '' && strlen((string)base64_decode($oeffentlich, true)) !== 1220) return $s;      // ML-KEM ging gerade doch nicht: alter bleibt
-        if ($s !== '') Speicher::setzen('bw_geheim_alt', Speicher::wert('bw_geheim'));     // liegende Bewertungen bleiben lesbar
         Speicher::setzen('bw_geheim', $k->verschluesseln($geheim, 'bewertung'));
         Speicher::setzen('bw_schluessel', $oeffentlich);
         Speicher::setzen('bw_seit', (string)time());
         return $oeffentlich;
     }
 
-    /** Ab dieser Version nimmt der Briefkasten hybrid verschlüsselte Bewertungen an (Einladungen schon ab Einladungen::BK_HYBRID). */
-    public const BK_HYBRID = '0.1.0-beta.12';
 
     /** Link für QR-Code und Aushang; '' ohne Briefkasten. */
     /** Woher eine Bewertung kam (steht verschlüsselt im Paket). Kürzel = Anhang am Link hinter dem Abdruck. */
@@ -196,7 +192,6 @@ final class Bewertung {
         if (!is_array($liste) || !$liste) return $o;
         try {
             $geheim = $k->entschluesseln(Speicher::wert('bw_geheim'), 'bewertung');
-            $alt = Speicher::wert('bw_geheim_alt') !== '' ? $k->entschluesseln(Speicher::wert('bw_geheim_alt'), 'bewertung') : '';
         } catch (\Throwable) {
             return $o;                    // Schlüssel gerade nicht lesbar: liegen lassen
         }
@@ -209,8 +204,7 @@ final class Bewertung {
             if (isset($schon[$b['id']])) continue;
             $p = is_array($b['paket'] ?? null) ? $b['paket'] : [];
             try {
-                // Fassung 1 nach der Umstellung: noch mit dem alten P-256-Schlüssel verschlüsselt.
-                $d = Einladungen::entschluesseln($p, ($p['v'] ?? null) === 1 && $alt !== '' && str_starts_with($geheim, '{') ? $alt : $geheim, self::KENNUNG);
+                $d = Einladungen::entschluesseln($p, $geheim, self::KENNUNG);
             } catch (\InvalidArgumentException) {
                 continue;                 // unlesbar oder verändert: quittieren (verwerfen)
             } catch (\Throwable) {

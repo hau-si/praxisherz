@@ -84,7 +84,7 @@ final class Anfragen {
     /**
      * Schlüsselpaar der Online-Anfrage: öffentlicher Teil (Base64) für den Browser, geheimer Teil nur verschlüsselt mit dem Modulschlüssel
      * der Basis. Hybrid „PHQ1“ + X25519 + ML-KEM-768 (geheim = JSON {x, m}), sonst P-256 (geheim = PEM). Ein P-256-Schlüssel wird ersetzt,
-     * sobald das Hybridverfahren geht; der alte geheime Teil bleibt als anfrage_geheim_alt für Anfragen, die schon in WordPress liegen.
+     * sobald das Hybridverfahren geht.
      * @return array{oeffentlich:string, geheim:string}
      */
     public static function schluessel(\PraxisherzModul $k): array {
@@ -105,7 +105,6 @@ final class Anfragen {
             if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
             $paar = [base64_encode($der), $pem];
         }
-        if ($geheim !== '') Speicher::setzen('anfrage_geheim_alt', $geheim);
         $geheim = $k->verschluesseln($paar[1], 'anfrage');
         Speicher::setzen('anfrage_geheim', $geheim);
         Speicher::setzen('anfrage_oeffentlich', $paar[0]);
@@ -170,13 +169,12 @@ final class Anfragen {
      * Inhalt prüfen und ins Format der Anliegen bringen. Verworfen (Ausnahme) wird nur, was sicher kein echtes Anliegen ist: unbekannte Art,
      * fehlende Einwilligung, kaputte Zeichen oder mehr als zwei Links (Spam). Fehlerhafte Angaben (Name, Geburtsdatum, Telefon, Medikamente …)
      * kommen trotzdem im Telefon an, mit dem Feld „pruefen“ (was nicht stimmt); die Eingabe bleibt so, wie sie geschickt wurde (gekürzt).
-     * Ab Plugin 0.8.0 kann eine Anfrage mehrere Anliegen tragen ({anliegen: [{art, …}, …]}, dazu mehrere Überweisungen). Die Anfrage bleibt
+     * Eine Anfrage trägt ein oder mehrere Anliegen ({anliegen: [{art, …}, …]}, dazu mehrere Überweisungen). Die Anfrage bleibt
      * im Telefon eine Karte: bei einem Anliegen wie bisher, bei mehreren als „Mehrere Anliegen“ mit einer Liste zum Abhaken (anliegen_liste).
      */
     public static function pruefen(array $d, int $zeit): array {
         if (($d['einwilligung'] ?? false) !== true) throw new \InvalidArgumentException('Einwilligung');
-        // Frühere Form (bis Plugin 0.7.x): genau eine Art oben im Paket.
-        $roh = is_array($d['anliegen'] ?? null) ? array_values($d['anliegen']) : (isset($d['art']) ? [$d] : []);
+        $roh = is_array($d['anliegen'] ?? null) ? array_values($d['anliegen']) : [];
         $roh = array_values(array_filter($roh, static fn($a) => is_array($a) && isset(self::ARTEN[(string)($a['art'] ?? '')])));
         if (!$roh) throw new \InvalidArgumentException('Art');
         $maengel = [];
@@ -312,8 +310,6 @@ final class Anfragen {
         if ($telefon === null) return self::festhalten(false, 'Das Modul Telefon fehlt oder ist noch nicht verbunden; die Anfragen bleiben verschlüsselt auf der Homepage.');
         try {
             $geheim = $k->entschluesseln(Speicher::wert('anfrage_geheim'), 'anfrage');
-            // Nach dem Wechsel auf das Hybridverfahren: Anfragen, die noch mit dem alten Schlüssel (P-256) verschlüsselt wurden.
-            $alt = Speicher::wert('anfrage_geheim_alt') !== '' ? $k->entschluesseln(Speicher::wert('anfrage_geheim_alt'), 'anfrage') : '';
         } catch (\Throwable) {
             return self::festhalten(false, 'Der Schlüssel der Online-Anfrage ist nicht lesbar.');
         }
@@ -332,7 +328,7 @@ final class Anfragen {
                 if ($wpId === null) continue;
                 $zeit = max(0, min(time(), (int)($a['zeit'] ?? time())));
                 try {
-                    $vorgang = self::pruefen(self::entschluesseln($p = is_array($a['paket'] ?? null) ? $a['paket'] : [], ($p['v'] ?? null) === 1 && $alt !== '' && str_starts_with($geheim, '{') ? $alt : $geheim), $zeit);
+                    $vorgang = self::pruefen(self::entschluesseln(is_array($a['paket'] ?? null) ? $a['paket'] : [], $geheim), $zeit);
                     self::anTelefon($vorgang, self::kennung($wpId, $zeit), $telefon);
                     $neu++;
                 } catch (\InvalidArgumentException $x) {

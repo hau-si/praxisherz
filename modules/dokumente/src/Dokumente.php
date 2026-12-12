@@ -70,7 +70,9 @@ final class Dokumente {
      * vidieren = was $login vidieren soll (vorgelegt an diese Person oder an alle, dazu Dringendes, das noch niemand ärztlich gesehen hat).
      * Dringendes steht oben, sonst das Neueste zuerst. $suche: jedes Wort muss in Name, Absender, Betreff, Zusammenfassung oder Text vorkommen.
      */
-    public static function liste(string $bereich, string $suche = '', string $login = '', int $max = 300): array {
+    public static function liste(string $bereich, string $suche = '', string $login = '', int $max = 300, array $filter = []): array {
+        // Eine Suche oder ein Filter gilt für alle Bereiche außer dem Papierkorb (dort nur, wenn man im Papierkorb sucht).
+        if (($suche !== '' || $filter) && in_array($bereich, ['offen', 'arzt', 'erledigt'], true)) $bereich = 'alle';
         [$wo, $werte] = match ($bereich) {
             'offen' => ["status IN ('neu','lesen','offen','vidiert')", []],
             'arzt' => ["status = 'arzt'", []],
@@ -83,6 +85,9 @@ final class Dokumente {
             $wo .= " AND (p_nachname || ' ' || p_vorname || ' ' || absender || ' ' || betreff || ' ' || zusammenfassung || ' ' || p_nummer || ' ' || text) LIKE ? ESCAPE '\\'";
             $werte[] = '%' . addcslashes(mb_substr($wort, 0, 60), '%_\\') . '%';
         }
+        if (isset(self::ARTEN[$filter['art'] ?? ''])) { $wo .= ' AND art = ?'; $werte[] = $filter['art']; }
+        if (isset(self::QUELLEN[$filter['quelle'] ?? ''])) { $wo .= ' AND quelle = ?'; $werte[] = $filter['quelle']; }
+        if ((int)($filter['tage'] ?? 0) > 0) { $wo .= ' AND eingang > ?'; $werte[] = time() - (int)$filter['tage'] * 86400; }
         $ordnung = in_array($bereich, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : "CASE WHEN dringend = 1 AND status != 'erledigt' THEN 0 ELSE 1 END, eingang DESC";
         $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE $wo ORDER BY $ordnung, id DESC LIMIT " . max(1, min(1000, $max)));
         $s->execute($werte);
@@ -135,6 +140,7 @@ final class Dokumente {
         $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $a = self::angaben($p);
         self::setzen($id, $a);
+        Wissen::lernen($d, $a);
         if ((int)$d['dringend'] !== $a['dringend']) self::vermerken($id, $wer, $a['dringend'] ? 'Als dringend markiert' : 'Nicht mehr dringend');
         else self::vermerken($id, $wer, 'Angaben geändert');
     }
@@ -278,6 +284,17 @@ final class Dokumente {
         return $n;
     }
 
+    /** Mehrere Dokumente auf einmal erledigen oder in den Papierkorb legen (höchstens 100). Was gerade nicht geht, bleibt. Liefert die Anzahl. */
+    public static function stapel(array $ids, string $was, string $wer): int {
+        if (!in_array($was, ['erledigen', 'papierkorb'], true)) throw new \InvalidArgumentException('Unbekannte Aktion.');
+        $n = 0;
+        foreach (array_slice(array_unique(array_map('intval', $ids)), 0, 100) as $id) {
+            try { $was === 'erledigen' ? self::erledigen($id, $wer) : self::inPapierkorb($id, $wer); $n++; } catch (\InvalidArgumentException) { /* liegt z. B. beim Arzt */ }
+        }
+        if ($n === 0) throw new \InvalidArgumentException('Keines der gewählten Dokumente ließ sich ' . ($was === 'erledigen' ? 'erledigen' : 'in den Papierkorb legen') . '.');
+        return $n;
+    }
+
     // ---- Aufgaben zum Dokument -----------------------------------------------------------------------------------
     public static function aufgaben(int $id): array {
         $s = Speicher::pdo()->prepare('SELECT * FROM aufgaben WHERE dokument = ? ORDER BY erledigt > 0, id');
@@ -340,6 +357,11 @@ final class Dokumente {
             $ueber = count(array_filter($a, fn($x) => $x['faellig'] !== '' && $x['faellig'] < date('Y-m-d')));
             if ($a) $h[] = ['titel' => count($a) === 1 ? '1 Aufgabe zu einem Dokument' : count($a) . ' Aufgaben zu Dokumenten', 'text' => 'Im Posteingang angelegt', 'marke' => $ueber ? $ueber . ' überfällig' : '',
                 'stufe' => $ueber ? 'err' : 'warn', 'zahl' => count($a), 'link' => $base . '/aufgaben'];
+        }
+        if ($r['eingang'] || $r['vidieren']) {
+            $spaet = Wissen::dringendUeberfaellig();
+            if ($spaet > 0) $h[] = ['titel' => $spaet === 1 ? '1 dringendes Dokument wartet zu lange' : $spaet . ' dringende Dokumente warten zu lange', 'text' => 'Seit mehr als ' . Wissen::dringendStunden() . ' Stunden von keiner Ärztin und keinem Arzt gesehen',
+                'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . ($r['vidieren'] ? '/vidieren' : '/')];
         }
         if ($r['admin'] ?? false) {
             $gestoert = Post::gestoert();

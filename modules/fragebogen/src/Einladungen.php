@@ -334,26 +334,20 @@ final class Einladungen {
 
     // ---- Abgleich mit dem Briefkasten -------------------------------------------------------------------------------------
 
-    /** Ab dieser Version nimmt der Briefkasten Hybridschlüssel (Fassung 2) an. */
-    public const BK_HYBRID = '0.1.0-beta.11';
-
     /**
-     * Welches Verfahren neue Einladungen bekommen: hybrid nur, wenn dieser Server ML-KEM kann und der Briefkasten es kennt (Version aus dem
-     * letzten Abgleich). @return array{hybrid:bool, grund:string} grund = ''|mlkem|briefkasten
+     * Welches Verfahren neue Einladungen bekommen: hybrid, wenn dieser Server ML-KEM kann (lib/mlkem.py), sonst P-256.
+     * @return array{hybrid:bool, grund:string} grund = ''|mlkem
      */
-    public static function verfahren(string $mindestens = self::BK_HYBRID): array {
-        if (!Mlkem::verfuegbar()) return ['hybrid' => false, 'grund' => 'mlkem'];
-        $v = Speicher::wert('bk_version');
-        if ($v === '' || !version_compare($v, $mindestens, '>=')) return ['hybrid' => false, 'grund' => 'briefkasten'];
-        return ['hybrid' => true, 'grund' => ''];
+    public static function verfahren(): array {
+        return Mlkem::verfuegbar() ? ['hybrid' => true, 'grund' => ''] : ['hybrid' => false, 'grund' => 'mlkem'];
     }
 
     /**
      * Schlüsselpaar für eine Einladung. Mit ML-KEM (lib/mlkem.py) hybrid: „PHQ1“ + X25519 (32) + ML-KEM-768 (1184 Byte), geheim = JSON {x, m};
      * sonst das bisherige P-256-Paar (geheim = PEM). @return array{0:string, 1:string} öffentlich (Base64), geheim
      */
-    public static function schluesselPaar(string $mindestens = self::BK_HYBRID): array {
-        if (self::verfahren($mindestens)['hybrid'] && ($m = Mlkem::erzeugen()) !== null) {
+    public static function schluesselPaar(): array {
+        if (self::verfahren()['hybrid'] && ($m = Mlkem::erzeugen()) !== null) {
             $x = random_bytes(32);
             return [base64_encode('PHQ1' . sodium_crypto_scalarmult_base($x) . $m['ek']),
                 (string)json_encode(['x' => base64_encode($x), 'm' => base64_encode($m['seed'])])];
@@ -503,11 +497,6 @@ final class Einladungen {
             $quittung = [];
             Speicher::setzen('quittung', '[]');
             Tablets::erledigt($post['bis']);
-            // Ein älterer Briefkasten kennt Tablets und Bewertung noch nicht (meldet „tablets“ nicht): in den Einstellungen anzeigen.
-            Speicher::setzen('bk_tablets', array_key_exists('tablets', $antwort) ? '1' : '0');
-            // Version des Briefkastens: erst ab BK_HYBRID nimmt er Hybridschlüssel an (ein älterer lehnte sonst den ganzen Abgleich ab).
-            $bkv = is_string($antwort['version'] ?? null) && preg_match('/^[0-9A-Za-z.+-]{1,40}$/D', $antwort['version']) ? $antwort['version'] : '';
-            if ($bkv !== Speicher::wert('bk_version')) Speicher::setzen('bk_version', $bkv);
             Tablets::standMerken($antwort['tablets'] ?? null);
             Bewertung::melden($k);
             $bw = Bewertung::uebernehmen($k, $antwort['bewertungen'] ?? null, $bwQuittung);

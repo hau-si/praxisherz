@@ -36,6 +36,80 @@
     filtern();
   }
 
+  // Filter unter dem Suchfeld: Die Auswahl gilt sofort.
+  document.addEventListener('change', function (e) {
+    if (e.target.matches && e.target.matches('[data-dk-filter]') && e.target.form) e.target.form.submit();
+  });
+
+  // Mehrere wählen: Im Wahlmodus markiert ein Klick die Zeile, statt sie zu öffnen; die Leiste erledigt alle auf einmal.
+  var mehrere = document.querySelector('[data-dk-mehrere]'), stapel = document.querySelector('[data-dk-stapel]');
+  if (mehrere && stapel) {
+    var modus = false;
+    var gewaehlt = function () { return Array.prototype.slice.call(document.querySelectorAll('.dk-zeile.gewaehlt')); };
+    var zeigen = function () {
+      var n = gewaehlt().length;
+      stapel.hidden = !modus;
+      stapel.querySelector('[data-dk-stapelzahl]').textContent = n + ' gewählt';
+      Array.prototype.forEach.call(stapel.querySelectorAll('button'), function (b) { b.disabled = n === 0; });
+      mehrere.classList.toggle('haupt', modus);
+      mehrere.setAttribute('aria-pressed', modus ? 'true' : 'false');
+      document.body.classList.toggle('dk-wahlmodus', modus);
+    };
+    mehrere.addEventListener('click', function () {
+      modus = !modus;
+      if (!modus) gewaehlt().forEach(function (z) { z.classList.remove('gewaehlt'); z.removeAttribute('aria-selected'); });
+      zeigen();
+    });
+    document.addEventListener('click', function (e) {
+      var z = modus && e.target.closest('.dk-zeile');
+      if (!z) return;
+      e.preventDefault();
+      z.classList.toggle('gewaehlt');
+      z.setAttribute('aria-selected', z.classList.contains('gewaehlt') ? 'true' : 'false');
+      zeigen();
+    });
+    // Welche Aktion gemeint ist, steht am Knopf; gemerkt wird sie vor der Rückfrage der Basis.
+    stapel.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-dk-was]');
+      if (b) stapel.querySelector('input[name="was"]').value = b.dataset.dkWas;
+    }, true);
+    stapel.addEventListener('submit', function () {
+      Array.prototype.forEach.call(stapel.querySelectorAll('input[name="ids[]"]'), function (i) { i.remove(); });
+      gewaehlt().forEach(function (z) {
+        if (z.hidden) return;
+        var i = document.createElement('input');
+        i.type = 'hidden'; i.name = 'ids[]'; i.value = z.dataset.id;
+        stapel.appendChild(i);
+      });
+    });
+    zeigen();
+  }
+
+  // Tastatur: J/K = nächstes/voriges Dokument, E = erledigt, / = Suche. Nie während einer Eingabe oder mit Strg/Alt.
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !document.querySelector('.dk-raster')) return;
+    var t = e.target, tag = t && t.tagName ? t.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (t && t.isContentEditable)) return;
+    var taste = String(e.key || '').toLowerCase();
+    if (taste === '/') {
+      var s = document.querySelector('.dk .vg-spalte input[type="search"]');
+      if (s) { e.preventDefault(); s.focus(); s.select(); }
+      return;
+    }
+    if (taste === 'j' || taste === 'k') {
+      var zeilen = Array.prototype.filter.call(document.querySelectorAll('.dk-zeile'), function (z) { return !z.hidden; });
+      if (!zeilen.length) return;
+      var i = zeilen.indexOf(document.querySelector('.dk-zeile.aktiv'));
+      var ziel = zeilen[i < 0 ? 0 : Math.max(0, Math.min(zeilen.length - 1, i + (taste === 'j' ? 1 : -1)))];
+      if (ziel && !ziel.classList.contains('aktiv')) { e.preventDefault(); location.assign(ziel.href); }
+      return;
+    }
+    if (taste === 'e') {
+      var f = document.querySelector('.dk-rechts form input[name="aktion"][value="erledigen"]');
+      if (f && !document.querySelector('.loeschen-frage')) { e.preventDefault(); if (f.form.requestSubmit) f.form.requestSubmit(); else f.form.submit(); }
+    }
+  });
+
   // Gewählte Zeile in den sichtbaren Bereich der Liste holen.
   var aktiv = document.querySelector('.dk-zeile.aktiv');
   if (aktiv && aktiv.scrollIntoView) aktiv.scrollIntoView({block: 'nearest'});
