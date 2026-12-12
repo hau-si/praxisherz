@@ -19,7 +19,6 @@ import stat
 import subprocess
 import time
 
-from . import umzug
 
 E = os.environ.get
 NFT = E('PRAXISHERZ_FW_NFT', '/usr/sbin/nft')
@@ -31,7 +30,6 @@ RULES = E('PRAXISHERZ_FW_RULES', '/etc/praxisherz/firewall.nft')
 MODULES = E('PRAXISHERZ_FW_MODULES', '/var/lib/praxisherz/core/modules.json')
 WAIT = int(E('PRAXISHERZ_FW_WAIT', '120'))
 TABLE = 'praxisherz'
-ALT_TABLE = umzug.ALT_FIREWALL_TABLE   # früherer Name der Tabelle; jedes Laden entfernt sie
 WEB_PORT = 443
 UMLEITUNG_PORT = 80   # nginx leitet dort nur auf https weiter (Basis 0.22.0-beta.77); offen für dieselben Netze wie 443
 AGENT_PORT = 8444     # Agents mit eigenem Zertifikat (nginx.AGENT_PORT, Basis 0.22.0-beta.232); offen für dieselben Netze wie 443
@@ -183,7 +181,7 @@ def build_rules(nets, ssh=None, ipp=False, samba=False, strict=True, modules=(),
     v6 = [n for n in nets if ':' in n]
     sets = port_sets(ssh, ipp, samba, list(modules), list(custom))
     fmt = ', '.join
-    lines = [f'table inet {ALT_TABLE}', f'delete table inet {ALT_TABLE}', f'table inet {TABLE}', f'delete table inet {TABLE}', f'table inet {TABLE} {{', '  chain input {',
+    lines = [f'table inet {TABLE}', f'delete table inet {TABLE}', f'table inet {TABLE} {{', '  chain input {',
              f'    type filter hook input priority -10; policy {"drop" if strict else "accept"};',
              '    iifname "lo" accept', '    ct state established,related accept', '    ct state invalid drop',
              '    meta l4proto { icmp, ipv6-icmp } accept']
@@ -213,12 +211,9 @@ def nft(*args, stdin=None):
 
 
 def current_table():
-    """Geladene Tabelle (auch unter dem früheren Namen, damit „nicht bestätigt“ die alte Firewall zurückbringt)."""
-    for name in (TABLE, ALT_TABLE):
-        r = nft('list', 'table', 'inet', name)
-        if r.returncode == 0:
-            return r.stdout
-    return None
+    """Geladene Tabelle oder None."""
+    r = nft('list', 'table', 'inet', TABLE)
+    return r.stdout if r.returncode == 0 else None
 
 
 def restore(previous):
@@ -270,7 +265,6 @@ def handle() -> None:
             raise Rejected('Anfrage ungültig.')
         if request['action'] == 'disable':
             nft('delete', 'table', 'inet', TABLE)
-            nft('delete', 'table', 'inet', ALT_TABLE)
             _unlink(RULES)
             status('off', 'Firewall ausgeschaltet.')
             return

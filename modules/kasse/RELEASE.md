@@ -1,5 +1,13 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.128
+
+- **Übergangsregeln entfernt (Basis 0.22.0-beta.292, Auftrag des Nutzers 12.12.2026):** keine Vorgabe `de.kienzle.sumup` mehr für einen
+  Affiliate-Key ohne gespeicherte App-ID – **bitte unter Einstellungen → SumUp prüfen, dass die App-ID zum Affiliate-Key passt**;
+  `Versand` liest den Prüfwert der ersten Fassung (Kasse beta.92) nicht mehr; `App::ablauf` nimmt ohne gespeicherte Werte feste Vorgaben
+  (Rechnung immer, eigene Rechnungen nie, Karte, 15 s) statt der früheren Einstellungen `office_printing.invoice_auto` und
+  `auto_print|app_print_target` (`App::eigeneAlt` entfällt). Nicht auf der VM, nicht mit echtem SumUp geprüft.
+
 ## 2.3.4-beta.127
 
 - **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-kasse` (vorher `ks-kasse`), Datenordner `/var/lib/praxisherz/kasse`, Dienste `praxisherz-kasse-…`, Programm unter `/opt/praxisherz/kasse`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM. Vorgabe der SumUp-App-ID jetzt `de.praxisherz.sumup`; wer schon einen Affiliate-Key ohne eigene App-ID gespeichert hat, behält die bisherige Vorgabe (sie muss zum Key passen). Konfigurationsvorlage `config/praxisherz-kasse.example.toml`, Programm `bin/praxisherz-kasse`.

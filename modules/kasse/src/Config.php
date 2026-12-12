@@ -221,9 +221,8 @@ final class Config {
     }
 
     private function pruefeBuerodrucker(): void {
-        $ok = is_bool($this->get('office_printing', 'enabled', false)) && is_bool($this->get('office_printing', 'duplex', false))
-            && is_bool($this->get('office_printing', 'invoice_auto', true));
-        if (!$ok) self::fehler('office_printing.enabled, .duplex und .invoice_auto müssen true oder false sein.');
+        $ok = is_bool($this->get('office_printing', 'enabled', false)) && is_bool($this->get('office_printing', 'duplex', false));
+        if (!$ok) self::fehler('office_printing.enabled und .duplex müssen true oder false sein.');
         if (!$this->get('office_printing', 'enabled', false)) return;
         $this->cupsTarget('office_printing');
         if (!in_array($this->get('office_printing', 'media', 'A4'), ['A4', 'Letter'], true)) self::fehler('office_printing.media: erlaubt sind A4 und Letter.');

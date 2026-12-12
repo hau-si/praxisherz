@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.8
+
+- **Übernahme des Fax-Telefonbuchs entfernt (Basis 0.22.0-beta.292, Auftrag des Nutzers 12.12.2026):** `Faxen::buchUebernehmen` und der
+  Hinweis „… Einträge aus dem früheren Modul Fax übernommen“ entfallen; das Telefonbuch ist übernommen, das Modul Fax gibt es nicht mehr.
+
 ## 0.1.0-beta.7
 
 - **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-dokumente` (vorher `ks-dokumente`), Datenordner `/var/lib/praxisherz/dokumente`, Dienste `praxisherz-dokumente-…`, Programm unter `/opt/praxisherz/dokumente`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.

@@ -66,7 +66,7 @@ final class Users {
         $user = $this->require($id);
         if ((int)$user['admin'] === 1 && (int)$user['active'] === 1 && $this->activeAdmins() <= 1) throw new Problem('Der letzte Basis-Admin kann nicht gelöscht werden.', 409);
         $this->db->query('DELETE FROM users WHERE id=?', [$id]);
-        $this->db->query('DELETE FROM settings WHERE key IN (?,?,?,?,?)', ['mail.adresse.' . $id, 'mail.offen.' . $id, 'handy.' . $id, 'telefon.' . $id, 'farbe.' . $id]);
+        $this->db->query('DELETE FROM settings WHERE key IN (?,?,?,?)', ['mail.adresse.' . $id, 'mail.offen.' . $id, 'handy.' . $id, 'farbe.' . $id]);
     }
 
     // ---- E-Mail-Adresse (für den Link „Passwort vergessen“) -------------------------------------------------------
@@ -119,9 +119,7 @@ final class Users {
 
     /** Handynummer des Kontos oder '' (pflegt die Person selbst unter „Mein Konto“; Module mit `personen = "kontakt"` lesen sie). */
     public function handy(int $id): string {
-        $nr = (string)$this->db->setting('handy.' . $id);
-        // Bis Basis beta.159 gab es für Admins daneben eine eigene „Handynummer für SMS-Code“; sie gilt weiter, bis hier eine Nummer gespeichert wird.
-        return $nr !== '' ? $nr : (string)$this->db->setting('telefon.' . $id);
+        return (string)$this->db->setting('handy.' . $id);
     }
 
     /** Farben für Avatar und Kopf der Seitenleiste (Nummer => Name); die Farbwerte stehen in core.css (--person-1 … --person-10). */
@@ -145,12 +143,11 @@ final class Users {
         $this->require($id);
         $nummer = trim((string)preg_replace('/\s+/', ' ', $nummer));
         if ($nummer === '') {
-            $this->db->query('DELETE FROM settings WHERE key IN (?,?)', ['handy.' . $id, 'telefon.' . $id]);
+            $this->db->query('DELETE FROM settings WHERE key=?', ['handy.' . $id]);
             return '';
         }
         if (!preg_match('/^\+?[0-9][0-9 \/()-]{4,28}$/D', $nummer) || strlen((string)preg_replace('/\D/', '', $nummer)) < 6) throw new Problem('Handynummer: bitte nur Ziffern, Leerzeichen und + / ( ) - eingeben, zum Beispiel 0151 23456789.', 422);
         $this->db->store('handy.' . $id, $nummer);
-        $this->db->query('DELETE FROM settings WHERE key=?', ['telefon.' . $id]);
         return $nummer;
     }
 
