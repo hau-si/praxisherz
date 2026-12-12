@@ -132,6 +132,69 @@ class Modulverwaltung(unittest.TestCase):
         self.assertIn('remove 1.0.0', self.log())
         self.assertEqual(json.loads((self.t / 'modules.json').read_text())['modules'], [])
 
+    def alte_fassung_kaputt(self):
+        """Installierte Fassung wie nach dem Umzug der Namen: module.toml nennt den alten Benutzer, die Prüfung lehnt sie ab."""
+        toml = self.t / 'opt' / 'test-kasse' / 'current' / 'module.toml'
+        toml.write_text(toml.read_text().replace('user = "ph-test-kasse"', 'user = "ks-test-kasse"'))
+        self.assertNotIn('test-kasse', self.mo.installed())
+        self.assertEqual(self.mo.installed_ids(), ['test-kasse'])
+        self.assertEqual(self.mo.alte_fassung('test-kasse'), '1.0.0')
+
+    def test_nachziehen_erneuert_ungueltige_fassung(self):
+        # Nach dem Umzug der Namen besteht die alte Fassung die Prüfung nicht mehr; sie wird trotzdem wie eine Aktualisierung ersetzt
+        # (Daten und update-Haken), das Modulverzeichnis entsteht am Ende neu. Gültige Module bleiben ohne --alle unberührt.
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'kasse.sqlite').write_text('daten 1.0.0')
+        self.alte_fassung_kaputt()
+        r = self.mo.nachziehen()                                   # dieselbe mitgelieferte Fassung genügt: die alte ist unbrauchbar
+        self.assertEqual(r, {'erneuert': ['test-kasse'], 'entfernt': [], 'fehler': {}})
+        self.assertEqual(self.log(), 'install 1.0.0\nhealth 1.0.0\nupdate 1.0.0\nhealth 1.0.0\n')
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'daten 1.0.0')
+        self.assertEqual(self.mo.installed()['test-kasse']['module']['version'], '1.0.0')
+        self.assertEqual(json.loads((self.t / 'modules.json').read_text())['modules'][0]['system']['user'], 'ph-test-kasse')
+        self.assertTrue((self.t / 'state' / 'schnappschuesse' / 'test-kasse').is_dir())
+        # Jetzt gültig: ohne --alle nichts, mit --alle kommt die neuere mitgelieferte Fassung wie bei einer Aktualisierung.
+        self.bundle('1.1.0')
+        self.assertEqual(self.mo.nachziehen(), {'erneuert': [], 'entfernt': [], 'fehler': {}})
+        self.assertEqual(self.mo.nachziehen(alle=True)['erneuert'], ['test-kasse'])
+        self.assertIn('update 1.1.0', self.log())
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'daten 1.0.0')
+        self.assertEqual(json.loads((self.t / 'modules.json').read_text())['modules'][0]['module']['version'], '1.1.0')
+
+    def test_nachziehen_fehler_je_modul(self):
+        # Ein Modul ohne Fassung (weder mitgeliefert noch als Release) bleibt als Fehler stehen, die anderen werden erneuert;
+        # das Modulverzeichnis meldet den ungültigen Rest, ohne das Erneuern zu verhindern.
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        self.alte_fassung_kaputt()
+        kaputt = self.t / 'opt' / 'fremd' / 'releases' / '0.1.0' / 'fremd'
+        kaputt.mkdir(parents=True)
+        (kaputt / 'module.toml').write_text('[module]\nid = "fremd"\nversion = "0.1.0"\n')
+        os.symlink(kaputt, self.t / 'opt' / 'fremd' / 'current')
+        self.bundle('1.1.0')
+        r = self.mo.nachziehen()
+        self.assertEqual(r['erneuert'], ['test-kasse'])
+        self.assertIn('fremd', r['fehler'])
+        self.assertIn('modulverzeichnis', r['fehler'])
+        self.assertIn('update 1.1.0', self.log())
+        # In einem anderen Modul aufgegangen: nur entfernen, Daten bleiben.
+        (self.t / 'daten' / 'fremd').mkdir()
+        (self.t / 'daten' / 'fremd' / 'alt.sqlite').write_text('x')
+        with mock.patch.object(self.mo, 'ERSETZT', {'neu': ('fremd',)}):
+            r = self.mo.nachziehen()
+        self.assertEqual(r, {'erneuert': [], 'entfernt': ['fremd'], 'fehler': {}})
+        self.assertFalse((self.t / 'opt' / 'fremd').exists())
+        self.assertTrue((self.t / 'daten' / 'fremd' / 'alt.sqlite').is_file())
+
+    def test_vorgaenger_mit_ungueltiger_fassung_wird_entfernt(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'telefonbuch.sqlite').write_text('x')
+        self.alte_fassung_kaputt()
+        with mock.patch.object(self.mo, 'ERSETZT', {'neu': ('test-kasse',)}):
+            self.assertEqual(self.mo.vorgaenger_entfernen('neu'), ['test-kasse'])
+        self.assertFalse((self.t / 'opt' / 'test-kasse').exists())
+        self.assertTrue((self.data() / 'telefonbuch.sqlite').is_file())
+        self.assertNotIn('remove 1.0.0', self.log())       # ohne gültiges Manifest kein Haken
+
     def test_installieren(self):
         msg = self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
         self.assertIn('Testkasse 1.0.0 installiert', msg)

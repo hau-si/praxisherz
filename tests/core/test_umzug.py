@@ -79,12 +79,11 @@ class UmzugTest(unittest.TestCase):
         # Verweise innerhalb umgeschrieben (absolute), relative bleiben.
         self.assertEqual(os.readlink(t / 'opt/praxisherz/kasse/current'), '/opt/praxisherz/kasse/releases/2.3.4-beta.126/kasse')
         self.assertEqual(os.readlink(t / 'opt/praxisherz/core/current'), 'releases/0.22.0-beta.288')
-        # Texte nachgezogen: Pfade, Dienste, Benutzer in .toml/.conf; „kienzlefon“ bleibt, ks- in .json bleibt.
+        # Texte nachgezogen: Pfade, Dienste, Benutzer in .conf; „kienzlefon“ bleibt, ks- in .json bleibt. Die installierte Modulfassung
+        # bleibt unverändert (ihre Dateien tragen die alten Namen; der Installer ersetzt sie am Ende durch die mitgelieferte).
         toml = (t / 'opt/praxisherz/kasse/releases/2.3.4-beta.126/kasse/module.toml').read_text(encoding='utf-8')
-        self.assertIn('user = "ph-kasse"', toml)
-        self.assertIn('data = "/var/lib/praxisherz/kasse"', toml)
-        self.assertIn('services = ["praxisherz-kasse-signatur.path"]', toml)
-        self.assertIn('core_api = "6"', toml)
+        self.assertIn('user = "ks-kasse"', toml)
+        self.assertIn('services = ["kienzle-kasse-signatur.path"]', toml)
         conf = (t / 'etc/praxisherz/module/kasse/php-fpm.conf').read_text(encoding='utf-8')
         self.assertIn('user = ph-kasse', conf)
         self.assertIn('/run/praxisherz/kasse/web.sock', conf)

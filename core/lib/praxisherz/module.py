@@ -32,6 +32,7 @@ import shutil
 import stat
 import subprocess
 import time
+import tomllib
 from pathlib import Path
 
 from . import manifest, release, update
@@ -124,28 +125,53 @@ def auto_update() -> list[str]:
     return done
 
 
-def nachziehen() -> list[str]:
-    """Alle installierten Module auf die mitgelieferte (neuere) Fassung bringen – nach dem Umzug der internen Namen, damit Dienste,
-    php-fpm-Pools und AppArmor-Abschnitte mit den heutigen Namen neu entstehen. Fehler je Modul werden protokolliert, der Rest läuft weiter."""
+def nachziehen(alle: bool = False) -> dict:
+    """Installierte Module auf die mitgelieferte Fassung bringen – nach dem Umzug der internen Namen (alle=True, Installer) oder,
+    wenn eine installierte Fassung ungültig geworden ist (jeder Lauf des Installers; z. B. Reste eines abgebrochenen Umzugs).
+
+    Die alten Fassungen sind nach dem Umzug für die Prüfung ungültig (alte Benutzer-, Dienst- und Dateinamen), deshalb geht
+    es hier über die Ordner unter /opt/praxisherz, nicht über installed(). Das Modulverzeichnis (nginx, AppArmor, Drucker) wird
+    erst am Ende einmal geschrieben, weil es alle Module zugleich prüft und während der Erneuerung noch ungültige enthalten kann.
+    Module, die in einem anderen aufgegangen sind (ERSETZT), werden nur entfernt (Daten bleiben).
+    Liefert {'erneuert': [ids], 'entfernt': [ids], 'fehler': {id: Meldung}}."""
     done: list[str] = []
+    weg: list[str] = []
+    fehler: dict[str, str] = {}
+    ersetzt = {alt for alte in ERSETZT.values() for alt in alte}
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     with open(STATE / '.sperre', 'w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        for mid in sorted(installed()):
+        gueltig = installed()
+        for mid in installed_ids():
+            if mid in ersetzt:
+                if mid not in gueltig:
+                    _remove(mid, None, delete_data=False, run_hook=False, registrieren=False)
+                    log(f'{mid}: entfernt (in einem anderen Modul aufgegangen, alte Fassung ungültig); Daten bleiben unter {DATA / mid}.')
+                    weg.append(mid)
+                continue
+            if not alle and mid in gueltig:
+                continue
             try:
-                msg = install(mid)
-                log(f'{mid}: nach dem Umzug erneuert.')
-                set_status(running=None, last={'ok': True, 'message': 'Umzug: ' + msg[:380], 'time': int(time.time())})
+                msg = install(mid, erneuern=True)
+                log(f'{mid}: erneuert.')
+                set_status(running=None, last={'ok': True, 'message': 'Erneuert: ' + msg[:380], 'time': int(time.time())})
                 done.append(mid)
             except (Fehler, update.Fehler, release.Fehler, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
                 msg = str(e) if isinstance(e, (Fehler, update.Fehler, release.Fehler)) else f'Vorgang fehlgeschlagen ({type(e).__name__}).'
-                log(f'{mid}: Erneuern nach dem Umzug abgebrochen: {msg}')
-                set_status(running=None, last={'ok': False, 'message': f'Umzug, {mid}: {msg}'[:400], 'time': int(time.time())})
-        try:
-            check()
-        except (Fehler, update.Fehler, release.Fehler, OSError, ValueError, KeyError, TypeError):
-            pass
-    return done
+                log(f'{mid}: Erneuern abgebrochen: {msg}')
+                set_status(running=None, last={'ok': False, 'message': f'Erneuern, {mid}: {msg}'[:400], 'time': int(time.time())})
+                fehler[mid] = msg
+        if done or weg or alle:
+            try:
+                register()
+            except Fehler as e:
+                log(f'Modulverzeichnis nach dem Erneuern: {e}')
+                fehler.setdefault('modulverzeichnis', str(e))
+            try:
+                check()
+            except (Fehler, update.Fehler, release.Fehler, OSError, ValueError, KeyError, TypeError):
+                pass
+    return {'erneuert': done, 'entfernt': weg, 'fehler': fehler}
 
 
 def log(line: str) -> None:
@@ -183,6 +209,27 @@ def installed() -> dict[str, dict]:
             continue
         out[m['module']['id']] = m
     return out
+
+
+def installed_ids() -> list[str]:
+    """IDs aller Modulordner unter /opt/praxisherz mit einer Fassung in „current“ – auch solche, deren module.toml die Prüfung
+    nicht mehr besteht (nach dem Umzug der Namen oder nach einem Abbruch)."""
+    return [p.parent.name for p in manifest.installed_folders(PROGRAMS)]
+
+
+def alte_fassung(mid: str) -> str | None:
+    """Version der installierten Fassung ohne Prüfung des Manifests (nur [module].version lesen); None, wenn nichts installiert ist.
+    „unbekannt“, wenn module.toml nicht lesbar ist – der Ordner wird dann trotzdem als installiert behandelt."""
+    path = PROGRAMS / mid / 'current' / 'module.toml'
+    if not path.is_file():
+        return None
+    try:
+        with open(path, 'rb') as f:
+            data = tomllib.load(f)
+        version = data['module']['version']
+        return version if isinstance(version, str) and release.VERSION.match(version) else 'unbekannt'
+    except (OSError, ValueError, KeyError, TypeError, tomllib.TOMLDecodeError):
+        return 'unbekannt'
 
 
 def bundled() -> dict[str, dict]:
@@ -832,34 +879,39 @@ def restore(mid: str, snap: Path) -> None:
 
 
 # ---- Abläufe -----------------------------------------------------------------------------------------------------
-def install(mid: str, version: str | None = None) -> str:
-    """Installieren oder aktualisieren. Liefert die Meldung für das Webinterface."""
+def install(mid: str, version: str | None = None, erneuern: bool = False) -> str:
+    """Installieren oder aktualisieren. Liefert die Meldung für das Webinterface.
+
+    erneuern (nur nachziehen): Eine installierte Fassung wird auch ersetzt, wenn ihr Manifest ungültig ist (alte Namen nach dem
+    Umzug) oder die neue nicht neuer ist; Daten und Schnappschuss wie bei einer Aktualisierung. Das Modulverzeichnis schreibt dann
+    der Aufrufer, weil es alle Module zugleich prüft."""
     if not ID.match(mid) or mid == 'core':
         raise Fehler('Modul-ID ungültig.')
     have = installed().get(mid)
-    current = have['module']['version'] if have else None
+    current = have['module']['version'] if have else (alte_fassung(mid) if erneuern else None)
+    vorhanden = have is not None or current is not None
     work = STATE / 'arbeit' / mid
-    set_status(running={'action': 'aktualisieren' if have else 'installieren', 'id': mid, 'step': 'laden', 'since': int(time.time())})
-    folder, origin = fetch(mid, version, current, work)
+    set_status(running={'action': 'aktualisieren' if vorhanden else 'installieren', 'id': mid, 'step': 'laden', 'since': int(time.time())})
+    folder, origin = fetch(mid, version, current if have else None, work)
     m = validate(folder, mid)
-    missing = [r for r in m['module'].get('requires', []) if r not in installed()]
+    missing = [r for r in m['module'].get('requires', []) if r not in installed() and r not in installed_ids()]
     if missing:
         raise Fehler(f'{m["module"]["name"]} braucht zuerst das Modul „{", ".join(missing)}“. Bitte dieses vorher installieren.')
     new = m['module']['version']
-    if current is not None and not release.newer(new, current):
+    if current is not None and not erneuern and not release.newer(new, current):
         raise Fehler(f'{mid} {new} ist nicht neuer als die installierte Version {current}.')
     if have and busy(have):
         raise Fehler(f'{have["module"]["name"]} ist gerade beschäftigt (z. B. laufende Zahlung). Bitte später erneut versuchen.')
-    log(f'{mid}: {"Aktualisierung " + current + " → " if current else "Installation "}{new} ({origin}) gestartet.')
-    set_status(running={'action': 'aktualisieren' if have else 'installieren', 'id': mid, 'step': 'installieren', 'since': int(time.time())})
+    log(f'{mid}: {"Aktualisierung " + current + " → " if current else "Installation "}{new} ({origin}' + (', erneuert' if erneuern else '') + ') gestartet.')
+    set_status(running={'action': 'aktualisieren' if vorhanden else 'installieren', 'id': mid, 'step': 'installieren', 'since': int(time.time())})
     # Erst Pakete und Benutzer (scheitert das, ist noch nichts kopiert und nichts angehalten), dann der Schnappschuss.
     packages(m)
     disable_package_services(m)
     account(mid)
     angehalten = False
     try:
-        snap = snapshot(mid, current) if have else None
-        if have:
+        snap = snapshot(mid, current) if vorhanden else None
+        if vorhanden:
             angehalten = True
             stop(mid)
         previous = deploy(folder, m)
@@ -873,13 +925,15 @@ def install(mid: str, version: str | None = None) -> str:
         raise
     try:
         names = units(PROGRAMS / mid / 'current', m)
-        vorgaenger_entfernen(mid)
-        register()
+        vorgaenger_entfernen(mid, registrieren=not erneuern)
+        if not erneuern:
+            register()
         partners = exchanges() - {mid}
         fax_telefonbuch_uebergeben(mid)
-        r = hook(m, 'update' if have else 'install', {'PRAXISHERZ_VORHER': current or ''})
+        haken = 'update' if vorhanden else 'install'
+        r = hook(m, haken, {'PRAXISHERZ_VORHER': current if current and current != 'unbekannt' else ''})
         if r is not None and r.returncode != 0:
-            raise Fehler(f'Haken {"update" if have else "install"} fehlgeschlagen: ' + (r.stderr or r.stdout).strip()[-300:])
+            raise Fehler(f'Haken {haken} fehlgeschlagen: ' + (r.stderr or r.stdout).strip()[-300:])
         start(names)
         for other in sorted(partners):
             start(unit_names(other))
@@ -890,7 +944,7 @@ def install(mid: str, version: str | None = None) -> str:
         voll = isinstance(e0, OSError) and e0.errno == errno.ENOSPC
         e = e0 if isinstance(e0, Fehler) else Fehler('Der Datenträger ist voll.' if voll else f'Vorgang fehlgeschlagen ({type(e0).__name__}).')
         log(f'{mid}: Fehler: {e}' + ('' if isinstance(e0, Fehler) else f' [{type(e0).__name__}: {str(e0)[:300]}]'))
-        if have and previous is not None:
+        if vorhanden and previous is not None and previous != (PROGRAMS / mid / 'current').resolve():
             stop(mid)
             _switch(mid, previous)
             if snap is not None:
@@ -898,32 +952,35 @@ def install(mid: str, version: str | None = None) -> str:
                     restore(mid, snap)
                 except (Fehler, OSError) as e3:
                     log(f'{mid}: Daten nicht zurückgeholt: {e3 if isinstance(e3, Fehler) else type(e3).__name__}')
-            try:
-                old = validate(PROGRAMS / mid / 'current', mid)
-                start(units(PROGRAMS / mid / 'current', old))
-                register()
-            except Fehler as e2:
-                log(f'{mid}: Rücksprung unvollständig: {e2}')
+            if have:
+                try:
+                    old = validate(PROGRAMS / mid / 'current', mid)
+                    start(units(PROGRAMS / mid / 'current', old))
+                    register()
+                except Fehler as e2:
+                    log(f'{mid}: Rücksprung unvollständig: {e2}')
             log(f'{mid}: auf {current} zurückgesprungen.')
             raise Fehler(f'{e} Zurück auf {current}.') from None
-        _remove(mid, m, delete_data=False, run_hook=False)
+        _remove(mid, m, delete_data=False, run_hook=False, registrieren=not erneuern)
         raise e from None
     finally:
         shutil.rmtree(work, ignore_errors=True)
     cleanup(mid)
-    log(f'{mid}: {new} {"aktualisiert" if have else "installiert"}.')
-    return f'{m["module"]["name"]} {new} ' + ('aktualisiert, Dienste neu gestartet.' if have else 'installiert. Rechte vergeben unter Praxis → Benutzer und Gruppen.')
+    log(f'{mid}: {new} {"aktualisiert" if vorhanden else "installiert"}.')
+    return f'{m["module"]["name"]} {new} ' + ('aktualisiert, Dienste neu gestartet.' if vorhanden else 'installiert. Rechte vergeben unter Praxis → Benutzer und Gruppen.')
 
 
-def vorgaenger_entfernen(mid: str) -> list[str]:
-    """Entfernt Module, die im Modul „mid“ aufgegangen sind. Die Daten bleiben erhalten."""
+def vorgaenger_entfernen(mid: str, registrieren: bool = True) -> list[str]:
+    """Entfernt Module, die im Modul „mid“ aufgegangen sind – auch eine Fassung, deren Manifest ungültig geworden ist (nach dem
+    Umzug der Namen; dann ohne remove-Haken). Die Daten bleiben erhalten."""
     weg = []
+    vorhanden = set(installed_ids())
     for alt in ERSETZT.get(mid, ()):
         m = installed().get(alt)
-        if not m:
+        if not m and alt not in vorhanden:
             continue
-        _remove(alt, m, delete_data=False)
-        log(f'{alt}: entfernt, weil es in {mid} aufgegangen ist; Daten bleiben unter /var/lib/praxisherz/{alt}.')
+        _remove(alt, m, delete_data=False, run_hook=m is not None, registrieren=registrieren)
+        log(f'{alt}: entfernt, weil es in {mid} aufgegangen ist; Daten bleiben unter {DATA / alt}.')
         weg.append(alt)
     return weg
 
@@ -941,7 +998,7 @@ def _wieder_starten(mid: str) -> None:
             pass
 
 
-def _remove(mid: str, m: dict | None, delete_data: bool, run_hook: bool = True) -> None:
+def _remove(mid: str, m: dict | None, delete_data: bool, run_hook: bool = True, registrieren: bool = True) -> None:
     release_package_services(mid, m)
     if m and run_hook:
         r = hook(m, 'remove')
@@ -955,10 +1012,11 @@ def _remove(mid: str, m: dict | None, delete_data: bool, run_hook: bool = True) 
     shutil.rmtree(PROGRAMS / mid, ignore_errors=True)
     (TMPFILES / f'praxisherz-{mid}.conf').unlink(missing_ok=True)
     shutil.rmtree(RUN / mid, ignore_errors=True)
-    try:
-        register()
-    except Fehler as e:
-        log(f'{mid}: {e}')
+    if registrieren:
+        try:
+            register()
+        except Fehler as e:
+            log(f'{mid}: {e}')
     if delete_data:
         shutil.rmtree(DATA / mid, ignore_errors=True)
         shutil.rmtree(STATE / 'schnappschuesse' / mid, ignore_errors=True)

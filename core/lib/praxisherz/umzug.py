@@ -8,8 +8,9 @@ praxisherz-… bzw. ph-<modul>. Hier – und nur hier – stehen die alten Namen
 Ablauf, vom Installer gesteuert (installer/install.sh):
   umzug.py noetig        Ende 0, wenn /opt/<alt> ein echter Ordner ist (noch nicht umgezogen).
   umzug.py vorbereiten   vor allem anderen: alte Einheiten anhalten und entfernen, Benutzer und Gruppen umbenennen (gleiche Nummern,
-                         Rechte und ACLs bleiben), Ordner verschieben, Pfade in Konfigurationsdateien und installierten module.toml
-                         nachziehen, alte Dateien der Basis entfernen (nginx, tmpfiles, Samba, apt), Verweise mit altem Namen anlegen.
+                         Rechte und ACLs bleiben), Ordner verschieben, Pfade in Konfigurationsdateien nachziehen (nicht in den
+                         installierten Modulfassungen: die ersetzt am Ende `praxisherz-module nachziehen --alle`), alte Dateien der
+                         Basis entfernen (nginx, tmpfiles, Samba, apt), Verweise mit altem Namen anlegen.
   umzug.py abschluss     am Ende (Module neu eingerichtet, Drucker angewendet): alte CUPS-Backends entfernen.
   umzug.py aufraeumen    beim nächsten Lauf des Installers: die Verweise mit altem Namen entfernen.
 
@@ -169,15 +170,17 @@ class Umzug:
                     p.symlink_to(PFAD_MUSTER.sub(f'/{NEU}', ziel))
 
     def texte_nachziehen(self) -> None:
-        """Pfade, Dienst- und Benutzernamen in Konfigurationsdateien der Basis und der Module. Datenbanken bleiben unberührt."""
+        """Pfade, Dienst- und Benutzernamen in Konfigurationsdateien der Basis und der Module. Datenbanken bleiben unberührt.
+
+        Die installierten Modulfassungen unter /opt bleiben, wie sie sind: Ihre Dateien tragen noch die alten Namen (bin/, printer/,
+        systemd/), ein umgeschriebenes module.toml würde auf fehlende Dateien zeigen. Der Installer ersetzt sie am Ende durch die
+        mitgelieferten Fassungen (praxisherz-module nachziehen --alle), die alten Fassungen gelten bis dahin als ungültig."""
         for wurzel in (f'/etc/{NEU}', f'/var/lib/{NEU}'):
             w = self.pfad(wurzel)
             if w.is_dir():
                 for p in w.rglob('*'):
                     if p.is_file() and not p.is_symlink() and p.suffix in TEXT_ENDUNGEN and p.stat().st_size <= TEXT_MAX:
                         self.text_nachziehen(p)
-        for toml in self.pfad(f'/opt/{NEU}').glob('*/releases/*/*/module.toml') if self.pfad(f'/opt/{NEU}').is_dir() else []:
-            self.text_nachziehen(toml)
 
     def text_nachziehen(self, p: Path) -> bool:
         try:
