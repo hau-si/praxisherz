@@ -309,8 +309,8 @@ check($tr['content'][0]['attachment']['contentType'] === 'image/tiff' && str_end
 $bp = Pdf::bilderSeiten([['pfad' => "$dir/t1.jpg", 'titel' => 'Bild 1'], ['pfad' => "$dir/gibtesnicht.jpg", 'titel' => 'Bild 2'], ['pfad' => "$dir/t2.jpg", 'titel' => 'Bild 3']], 'Abdomen Bilder', 'Max Mustermann');
 check(is_string($bp) && str_starts_with($bp, '%PDF-') && substr_count($bp, '/Type /Page ') === 2 && str_contains($bp, '/Count 2') && Pdf::bilderSeiten([], 'x', 'y') === null, 'Bilder-PDF mit zwei Seiten');
 check(Uebertragung::bilderArt() === '', 'Vorgabe: Bilder nur im Befund-PDF');
-Speicher::setzen('akte_tiff', '1');                                  // frühere Einstellung gilt weiter als TIFF
-check(Uebertragung::bilderArt() === 'tiff', 'frühere TIFF-Einstellung übernommen');
+Speicher::setzen('akte_bilder', 'tiff');
+check(Uebertragung::bilderArt() === 'tiff', 'Bilder zusätzlich als TIFF');
 $fhir->fehlerEintrag = 'T2med nicht erreichbar';
 check(str_contains(wirft(fn() => Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true), 'Fehler beim Eintrag'), 'nicht erreichbar'), 'Fehlermeldung');
 $s = Studien::eins($id);
@@ -320,7 +320,7 @@ Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true);
 $s = Studien::eins($id);
 check($s['status'] === 'uebertragen' && count($fhir->dokumente) === 1 && count($fhir->eintraege) === 1, 'Dokument nie doppelt');
 check(count($fhir->bilder) === 1 && (int)$s['tiff_ok'] === 1 && str_starts_with($fhir->bilder[0][1], "II*\0") && str_contains($fhir->bilder[0][2], 'Bilder'), 'Bilder-TIFF einmal übertragen');
-Speicher::setzen('akte_tiff', '');
+Speicher::setzen('akte_bilder', '');
 check($fhir->dokumente[0][1] === 'geheim-token' && str_starts_with($fhir->dokumente[0][2], '%PDF') && $fhir->eintraege[0][1] === 's' && str_contains($fhir->eintraege[0][2], 'Steatose I°'), 'Inhalt der Übertragung');
 check(Uebertragung::pdfDatei($id) !== null, 'PDF gemerkt');
 wirft(fn() => Studien::befundSpeichern($k, $id, $b, 'anna'), 'übertragener Befund ist nicht änderbar');
@@ -422,6 +422,13 @@ Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true);
 $letztes = end($fhir->dokumente);
 check(count($fhir->dokumente) === $vorDok + 2 && count($fhir->bilder) === $vorTiff && str_starts_with($letztes[2], '%PDF-') && str_contains($letztes[3], 'Bilder')
     && (int)Studien::eins($id)['tiff_ok'] === 1, 'Bilder als eigenes PDF übertragen');
+Speicher::setzen('akte_bilder', '');
+// DB 7: frühere Einstellung „akte_tiff“ wird einmal zu „akte_bilder“ = tiff und verschwindet
+Speicher::pdo()->exec("DELETE FROM einstellungen WHERE name = 'akte_bilder'");
+Speicher::pdo()->exec("INSERT INTO einstellungen (name, wert) VALUES ('akte_tiff', '1')");
+Speicher::pdo()->exec('PRAGMA user_version = 6');
+Speicher::zuruecksetzen();
+check(Uebertragung::bilderArt() === 'tiff' && Speicher::wert('akte_tiff', 'weg') === 'weg', 'DB 7 übernimmt die frühere TIFF-Einstellung');
 Speicher::setzen('akte_bilder', '');
 Uebertragung::ablage($k);                                           // neues Befund-PDF in den Netzwerkordner, damit spätere Zählungen stimmen
 

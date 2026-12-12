@@ -380,8 +380,9 @@ Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlic
   (python3-cryptography); ohne das legt das Modul Fassung 1 an.
 - Abdruck im Link = SHA-256 über die rohen Schlüsselbytes (beide Fassungen), Base64url, 22 Zeichen.
 - **Bewertung** (Kennung `Bewertung::KENNUNG`) nutzt dieselben Fassungen (Fassung 2 ab Briefkasten beta.12). **Online-Anfrage der Homepage** ebenso, aber mit
-  Info `praxisherz-anfrage-v1|v2` und Zusatzdaten = Info ohne Kennung; Fassung 2 ab Plugin 0.9.0. Beide behalten nach der Umstellung den alten geheimen
-  Teil für Pakete der Fassung 1, die noch beim Briefkasten bzw. in WordPress liegen.
+  Info `praxisherz-anfrage-v1|v2` und Zusatzdaten = Info ohne Kennung; Fassung 2 ab Plugin 0.9.0. Nach einem Schlüsselwechsel werden noch liegende Pakete mit dem
+  alten Schlüssel verworfen (kein alter geheimer Teil mehr, seit Fragebogen beta.65/Homepage beta.40). Die Online-Anfrage nimmt nur das Paket
+  mit der Liste `anliegen` an (Plugin ab 0.8.0).
 
 ## Anzeige am Unterschriftenpad (Fragebogen → Signatur)
 
@@ -492,10 +493,7 @@ weitergeben, damit dieses ebenfalls in die Akte schreiben kann (z. B. Signatur �
 - **Aufräumen von beiden Seiten:** Nicht eingelöste Dateien (Tab geschlossen) verfallen nach 2 Minuten. Das abgebende Modul löscht sie bei
   jeder neuen Übergabe, bei seinen Seitenaufrufen und in seinem Dauerdienst (Signatur: `Uebergabe::aufraeumen`, `paddienst.py`); das
   Zielmodul löscht bei jedem Einlösen alles im Ordner, was älter als 5 Minuten ist.
-- **Frühere Fassung (ältere Stände von Signatur und Kasse):** `uebergabe-<ziel>/<code>.json` mit dem Inhalt
-  `{"kontext", "token", "bis", "zeit", "von"}` im Klartext, 5 Minuten gültig. Verhalten bei gemischten Ständen: Eine neue Kasse nimmt die
-  frühere Fassung einer älteren Signatur noch an (Datei ohne `v`, wird ebenfalls sofort gelöscht). Eine ältere Kasse findet die Datei der
-  Fassung 2 nicht und meldet „Die Übergabe ist abgelaufen oder schon verwendet“ – dann die Kasse aktualisieren; die Datei verfällt von selbst.
+- Die frühere Fassung im Klartext (`<code>.json` ohne `v`) wird seit Kasse 2.3.4-beta.129 nicht mehr angenommen.
 - Ohne T2med-Zugang (Patient von Hand) gibt es keine Übergabe mit Token; dann reicht die Übergabe der Angaben (z. B. Kasse → Signatur mit
   `#uebergabe=<base64url-JSON>`).
 
