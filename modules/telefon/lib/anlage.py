@@ -822,11 +822,8 @@ def render_queues(c: dict) -> tuple[str, str]:
 def ami_secret(datei: str = 'ami.json', user: str = AMI_USER) -> str:
     path = DATA / datei
     try:
-        alt = json.loads(path.read_text(encoding='utf-8'))
-        value = alt['secret']
+        value = json.loads(path.read_text(encoding='utf-8'))['secret']
         if re.fullmatch(r'[A-Za-z0-9]{32,64}', value):
-            if alt.get('user') != user or alt.get('port') != AMI_PORT:   # z. B. nach dem Umzug der Namen: Geheimnis bleibt, Name wird nachgezogen
-                write(path, json.dumps({'user': user, 'secret': value, 'port': AMI_PORT}) + '\n', 0o600)
             return value
     except (OSError, ValueError, KeyError, TypeError):
         pass

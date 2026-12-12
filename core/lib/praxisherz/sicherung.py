@@ -32,7 +32,6 @@ from pathlib import Path
 
 from . import manifest
 from . import ablage
-from . import umzug
 
 # runuser liegt in /usr/sbin; der Dienst hat nicht immer sbin im PATH: absoluten Pfad bestimmen.
 RUNUSER_BIN = next((c for c in ('/usr/sbin/runuser', '/usr/bin/runuser', '/sbin/runuser') if os.path.exists(c)), 'runuser')
@@ -87,18 +86,11 @@ class Fehler(Exception):
 
 
 TAG = 'praxisherz'
-# Beim Suchen, Aufräumen und Zurückholen zählen auch Schnappschüsse von vor dem Umzug der Namen (andere Marke, alte Ordnernamen).
-FILTER = ('--host', HOST, '--host', umzug.ALT_RESTIC_HOST, '--tag', TAG, '--tag', umzug.ALT_RESTIC_TAG)
+FILTER = ('--host', HOST, '--tag', TAG)
 
 
 def _includes(pfade: list[str]) -> list[str]:
-    """--include-Argumente in heutiger und alter Schreibweise (ein Schnappschuss von vor dem Umzug kennt nur die alte)."""
-    out = []
-    for p in pfade:
-        for q in (p, umzug.alte_pfade(p)):
-            if q not in out:
-                out.append(q)
-    return [a for q in out for a in ('--include', q)]
+    return [a for q in pfade for a in ('--include', q)]
 
 
 def app_uid() -> int:
@@ -767,7 +759,6 @@ def probe() -> str:
     try:
         with Repo(s['ziel']) as repo:
             repo.ok('restore', 'latest', *FILTER, '--target', str(tmp), *_includes([str(STATE / 'stand')]))
-            umzug.wiederhergestellt_nachziehen(tmp)
         dbs = list((tmp / str(STATE / 'stand').lstrip('/')).rglob('*.sqlite'))
         if not dbs:
             raise Fehler('In der letzten Sicherung fehlt der Stand der Datenbanken.')
@@ -862,7 +853,6 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
     try:
         with Repo(s['ziel']) as repo:
             repo.ok('restore', snapshot, *FILTER, '--target', str(tmp), *_includes(includes))
-            umzug.wiederhergestellt_nachziehen(tmp)
         for cmd in stop:
             _quiet(cmd)
         for inc in includes:
@@ -972,7 +962,6 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
         with Repo(z) as repo:
             repo.ok('snapshots', '--json', timeout=600)
             repo.ok('restore', 'latest', *FILTER, '--target', str(tmp))
-            umzug.wiederhergestellt_nachziehen(tmp)
         stand = tmp / str(STATE / 'stand').lstrip('/')
         if not (stand / 'core' / 'core.sqlite').is_file():
             raise Fehler('In der Sicherung fehlt der Stand der Datenbank der Basis.')

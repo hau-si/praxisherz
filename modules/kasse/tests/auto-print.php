@@ -92,10 +92,10 @@ try {
     check($s['auto_print'] === false && $s['app_target'] === 'receipt' && $s['office'] && $s['receipt'], 'Falsche Standard-Druckeinstellung');
     check($s['receipt_label'] === 'Epson TM-m30III (80 mm)', 'Bondrucker-Modell nicht angezeigt');
     check($app->ablauf() === ['rechnung' => 'immer', 'eigene' => 'nie', 'zahlart' => 'card', 'weiter' => '15'], 'Falsche Vorgaben für den Ablauf');
-    // Frühere Wahl der Kassenansicht (Häkchen „Rechnung nach der Zahlung drucken“) gilt weiter, bis „Zahlung & Druck“ gespeichert ist.
+    // Frühere Werte der Kassenansicht in der Tabelle settings (auto_print, app_print_target) zählen nicht mehr; es gilt nur „Zahlung & Druck“.
     foreach (['auto_print' => '1', 'app_print_target' => 'receipt'] as $key => $value) $app->db->query('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?)', [$key, $value, time()]);
     $s = $app->state($v1, $b1)['print'];
-    check($s['auto_print'] === true && $app->ablauf()['eigene'] === 'receipt', 'Frühere Einstellung nicht übernommen');
+    check($s['auto_print'] === false && $app->ablauf()['eigene'] === 'nie', 'Frühere Einstellung der Kassenansicht wirkt noch');
 
     // 3. T2med-Rechnung: immer Praxisdrucker, Original-PDF unverändert.
     $pdf = "%PDF-1.6\nOriginal T2med\n";
@@ -143,7 +143,7 @@ try {
     $app->invoicePrint($v4, ['payment_id' => $lp['id']]);
     check(count($office->jobs) === 5 && str_contains((string)($app->db->one('SELECT print_info FROM payments WHERE id=?', [$lp['id']])['print_info']), 'Schon vor der Zahlung'), 'Nach Später-Druck erneut gedruckt');
     // Einstellung aus: weder automatisch noch bei „Später“.
-    $off = values(); $off['office_printing']['invoice_auto'] = false; $offCfg = new Config($off); $dirs[] = $offCfg->get('app', 'state_dir');
+    $off = values(); $off['ablauf'] = ['rechnung' => 'nie']; $offCfg = new Config($off); $dirs[] = $offCfg->get('app', 'state_dir');
     $offOffice = new FakeOffice($offCfg); $offApp = new App($offCfg, new PrintHttp(), null, new FakeReceipt($offCfg), null, $offOffice); $offApp->db->migrate();
     [$ov, $ob] = visit($offApp, 'print-off');
     $offApp->storeInvoice(['number' => 'RE2026-0045'] + $parsed, $pdf);
@@ -178,7 +178,9 @@ try {
     $bzApp->invoicePrint($bv, ['payment_id' => $bp['id']]);
     check(count($bzOffice->jobs) === 1, 'Nach Kartenzahlung nicht gedruckt');
 
-    // 5. App-Rechnung auf dem Bondrucker (TM-m30III per CUPS-RAW).
+    // 5. App-Rechnung auf dem Bondrucker (TM-m30III per CUPS-RAW): Einstellung „Auf dem Bondrucker“, gleicher Datenordner.
+    $vr = $v; $vr['ablauf'] = ['eigene' => 'receipt'];
+    $app = new App(new Config($vr), $http, null, $receipt, null, $office);
     [$v3] = visit($app, 'print-3');
     $p = localPayment($app, $v3);
     check($p['invoice_print']['target'] === 'receipt', 'App-Rechnung nicht für den Bondrucker vorgemerkt');
@@ -241,7 +243,7 @@ try {
     check($mapp->document($mv2, $mp['id'])['invoice_print']['status'] === 'simulated', 'T2med-Rechnung beim Abschluss nicht gedruckt');
     check($mapp->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$mid])['pdf'] === $pdf, 'PDF in der Frist (Nachdruck aus den Vorgängen) gelöscht');
 
-    echo "OK: Ablauf-Einstellung (auch frühere Wahl), Druck-Symbol vor der Zahlung, T2med-Rechnung auf A4, App-Rechnung auf Bon (TM-m10/TM-m30III) oder A4, Fehler und Testmodus.\n";
+    echo "OK: Ablauf-Einstellung, Druck-Symbol vor der Zahlung, T2med-Rechnung auf A4, App-Rechnung auf Bon (TM-m10/TM-m30III) oder A4, Fehler und Testmodus.\n";
 } finally {
     foreach ($dirs as $dir) if (is_dir($dir)) { array_map('unlink', glob($dir . '/*') ?: []); @rmdir($dir); }
 }
