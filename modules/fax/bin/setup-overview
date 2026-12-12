@@ -1,3 +1,0 @@
-#!/bin/sh
-# Einrichtungs-Überblick des Moduls fax als JSON.
-exec /usr/bin/php "$(dirname "$0")/../lib/ueberblick.php"

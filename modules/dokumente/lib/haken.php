@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Haken des Moduls dokumente (laufen als ks-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleDokumente\{Dokumente, Ki, Speicher, Verarbeitung};
+use KienzleDokumente\{Dokumente, Faxen, Ki, Speicher, Verarbeitung};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -10,6 +10,9 @@ try {
         Speicher::pdo();
         Speicher::ordner('dateien');
         Speicher::ordner('scan');
+        Speicher::ordner('faxablage');
+        Speicher::ordner('ausgang');
+        Faxen::druckerDatei();
         Ki::markeSetzen();
         echo "Dokumente bereit.\n";
         exit(0);
@@ -18,8 +21,14 @@ try {
         // Dienst kienzle-dokumente-verarbeiten (jede Minute, ohne Netz). Nur Zahlen ins Protokoll, nie Namen oder Inhalte.
         $neu = Verarbeitung::holen();
         $fertig = Verarbeitung::lauf();
-        $weg = Dokumente::aufraeumen();
+        $weg = Dokumente::aufraeumen() + Faxen::aufraeumen();
+        // Fax-Ausgang: Ordner „Fax-Ausgang“ übernehmen, Faxdrucker mit „sofort“ senden, Berichte der Telefonanlage abholen.
+        $faxNeu = Faxen::ordnerHolen();
+        $faxLos = Faxen::sofortSenden();
+        $faxFertig = Faxen::abgleichen();
+        if (Verarbeitung::$neueFaxe > 0 && Faxen::mailAdressen()) Faxen::eingangMelden(dk_modul(), Verarbeitung::$neueFaxe);
         if ($neu || $fertig || $weg) echo "Dokumente: $neu neu, $fertig aufbereitet, $weg aufgeräumt.\n";
+        if ($faxNeu || $faxLos || $faxFertig) echo "Fax: $faxNeu aus dem Ordner, $faxLos vom Drucker gesendet, $faxFertig fertig.\n";
         exit(0);
     }
     if ($haken === 'ki') {

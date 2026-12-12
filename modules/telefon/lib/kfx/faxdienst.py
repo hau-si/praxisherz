@@ -22,7 +22,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-BASE = Path(os.environ.get('KFX_BASE', '/var/spool/kienzle/austausch/fax_telefon'))
+BASE = Path(os.environ.get('KFX_BASE', '/var/spool/kienzle/austausch/dokumente_telefon'))
 DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
 GS = os.environ.get('KFX_GS_BIN', '/usr/bin/gs')
 QPDF = os.environ.get('KFX_QPDF_BIN', '/usr/bin/qpdf')

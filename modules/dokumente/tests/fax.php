@@ -1,0 +1,193 @@
+<?php
+declare(strict_types=1);
+// Modul Dokumente, Fax-Ausgang: Entwürfe, Empfänger und Sperren, Senden über den Austauschordner (Telefonanlage nachgestellt), Stand,
+// Berichte, erneut senden, abbrechen, Telefonbuch, Faxdrucker, Ordner „Fax-Ausgang“, Aufräumen, E-Mail bei neuem Fax. Nur erfundene Daten.
+require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once __DIR__ . '/hilfe.php';
+use KienzleDokumente\{Faxen, Speicher, Verarbeitung};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
+foreach (['/usr/bin/gs', '/usr/bin/qpdf'] as $p) if (!is_executable($p)) { echo "dokumente: Fax übersprungen ($p fehlt)\n"; exit(0); }
+$dir = sys_get_temp_dir() . '/dokumente-fax-' . bin2hex(random_bytes(4));
+foreach (['daten', 'schluessel', 'verbindungen', 'nachrichten'] as $d) mkdir("$dir/$d", 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
+Speicher::$data = "$dir/daten";
+Faxen::$austausch = "$dir/austausch";
+$anna = ['login' => 'anna', 'name' => 'Anna Muster'];
+$brief = dk_text_pdf([['Befundanforderung', 'Patient: Mustermann, Max, geb. 01.04.1970'], ['Seite 2']]);
+
+/** Nachgestellter Fax-Dienst der Telefonanlage: schließt einen Auftrag mit Bericht ab (wie lib/kfx/faxdienst.py). */
+function dienst_fertig(string $ax, string $job, bool $ok, string $grund, array $versuche = []): void {
+    $quelle = is_dir("$ax/processing/$job") ? "$ax/processing/$job" : "$ax/queue/$job";
+    $j = json_decode((string)file_get_contents("$quelle/job.json"), true);
+    $j['status'] = $ok ? 'OK' : 'FAILED';
+    $j['versuche'] = $versuche;
+    $j['result'] = ['reason' => $grund, 'pages' => 2, 'faxpages_sent' => $ok ? 2 : 0, 'faxerror' => $ok ? 'No error' : 'T30_ERR_PHASEB'];
+    $ziel = $ax . ($ok ? '/sendeberichte' : '/sendefehler/berichte');
+    foreach ([$ziel, $ax . ($ok ? '/sendeberichte' : '/sendefehler') . '/eingang'] as $d) if (!is_dir($d)) mkdir($d, 0770, true);
+    $stamm = preg_replace('/\.pdf$/', '', $j['source']['filename_original']) . '__' . $job;
+    copy("$quelle/doc.pdf", ($ok ? "$ax/sendeberichte/eingang" : "$ax/sendefehler/eingang") . "/$stamm.pdf");
+    copy("$quelle/doc.pdf", "$ziel/{$stamm}__" . ($ok ? 'OK' : 'FAILED') . '.pdf');
+    file_put_contents("$ziel/$stamm.json", json_encode($j));
+    foreach (glob("$quelle/{,.}*", GLOB_BRACE) as $f) if (is_file($f)) unlink($f);
+    rmdir($quelle);
+}
+
+// --- Nummern, Sperren, Empfänger ---
+check(Faxen::nummer('030 / 987-6543') === '49309876543' && Faxen::nummer('+49 30 9876543') === '49309876543' && Faxen::nummer('0033 1 23456789') === '33123456789' && Faxen::nummer('12') === '', 'Nummern in der Form der Telefonanlage');
+check(Faxen::anzeige('49309876543') === '0309876543' && Faxen::anzeige('33123456789') === '+33123456789', 'Anzeige');
+check(Faxen::gesperrt('49900123456') !== '' && Faxen::gesperrt('4919012345') !== '' && Faxen::gesperrt('49309876543') === '' && Faxen::gesperrt('33123456789') !== '', 'Sonderrufnummern und Ausland gesperrt');
+Speicher::setzen('fax_ausland', '1');
+check(Faxen::gesperrt('33123456789') === '' && Faxen::gesperrt('49137123456') !== '', 'Ausland erlaubt, Sonderrufnummern bleiben gesperrt');
+Speicher::setzen('fax_ausland', '');
+$e = Faxen::empfaenger([['name' => 'Labor Beispiel', 'nummer' => '030 9876543'], ['name' => '', 'nummer' => ''], ['name' => '040 1234567', 'nummer' => ''], ['name' => 'Doppelt', 'nummer' => '+49 30 9876543']]);
+check($e === [['name' => 'Labor Beispiel', 'nummer' => '49309876543'], ['name' => '0401234567', 'nummer' => '49401234567']], 'Empfänger geprüft, Nummer im Namensfeld, nichts doppelt');
+wirft(fn() => Faxen::empfaenger([]), 'ohne Empfänger');
+check(str_contains(wirft(fn() => Faxen::empfaenger([['name' => 'Teuer', 'nummer' => '0900 123456']]), 'gesperrt'), 'gesperrt'), 'gesperrte Nummer wird abgelehnt');
+
+// --- Telefonbuch ---
+$labor = Faxen::kontaktSpeichern(0, ['name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'notiz' => 'Befunde', 'favorit' => '1']);
+$heim = Faxen::kontaktSpeichern(0, ['name' => 'Seniorenheim Am Beispielpark', 'nummer' => '030 5550100']);
+check(str_contains(wirft(fn() => Faxen::kontaktSpeichern(0, ['name' => 'Noch ein Labor', 'nummer' => '+49309876543']), 'doppelt'), 'schon im Telefonbuch'), 'Nummer nur einmal');
+wirft(fn() => Faxen::kontaktSpeichern(0, ['name' => '', 'nummer' => '030 1']), 'Name und Nummer nötig');
+check(array_column(Faxen::kontakte(), 'name') === ['Labor Beispiel', 'Seniorenheim Am Beispielpark'] && count(Faxen::kontakte('beispielpark')) === 1 && count(Faxen::kontakte('0305550')) === 1 && count(Faxen::kontakte('xyz')) === 0, 'Telefonbuch: Favoriten zuerst, Suche nach Name und Nummer');
+check(Faxen::empfaenger([['name' => 'labor beispiel', 'nummer' => '']])[0]['nummer'] === '49309876543', 'nur der Name: Nummer aus dem Telefonbuch');
+Faxen::kontaktSpeichern($heim, ['name' => 'Seniorenheim Beispielpark', 'nummer' => '030 5550100', 'favorit' => '']);
+check(Faxen::kontakt($heim)['name'] === 'Seniorenheim Beispielpark', 'Eintrag geändert');
+
+// --- Entwurf, Senden ohne Telefonanlage ---
+$id = Faxen::entwurf($brief, 'upload', 'Befundanforderung.pdf', 'Anna Muster');
+$f = Faxen::eins($id);
+check($f['status'] === 'entwurf' && (int)$f['seiten'] === 2 && $f['titel'] === 'Befundanforderung' && is_file(Faxen::pfad($f)), 'Entwurf angelegt');
+wirft(fn() => Faxen::entwurf('kein PDF', 'upload', 'x'), 'nur PDF');
+check(str_starts_with(Faxen::seitenbild($f, 2), "\x89PNG"), 'Seitenbild');
+wirft(fn() => Faxen::seitenbild($f, 3), 'Seite 3 gibt es nicht');
+check(!Faxen::bereit() && str_contains(wirft(fn() => Faxen::senden($id, [['name' => 'Labor Beispiel', 'nummer' => '']], [], $anna), 'ohne Anlage'), 'Telefon'), 'ohne Modul Telefon wird nicht gesendet');
+check(Faxen::eins($id)['status'] === 'entwurf', 'Entwurf bleibt');
+
+// --- Senden: Auftrag im Format der Telefonanlage ---
+mkdir("$dir/austausch", 0770);
+$n = Faxen::senden($id, [['name' => 'Labor Beispiel', 'nummer' => ''], ['name' => 'Praxis Dr. Muster', 'nummer' => '040 1234567']], [], $anna, true);
+$offen = Faxen::liste('offen');
+check($n === 2 && count($offen) === 2 && array_unique(array_column($offen, 'status')) === ['wartet'], 'zwei Empfänger: zwei Faxe unterwegs');
+$f = Faxen::eins($id);
+$job = $f['job'];
+$j = json_decode((string)file_get_contents("$dir/austausch/queue/$job/job.json"), true);
+check(preg_match('/^JOB-\d{8}-\d{6}-[a-z0-9]{6}$/', $job) === 1 && $j['job_id'] === $job && $j['status'] === 'queued' && $j['recipient'] === ['name' => 'Labor Beispiel', 'number' => '49309876543']
+    && $j['kienzle']['benutzer'] === 'anna' && $j['source']['filename_original'] === "fax-$id.pdf", 'Auftrag: ' . json_encode($j));
+check(file_get_contents("$dir/austausch/queue/$job/doc.pdf") === $brief && !glob("$dir/austausch/staging/*"), 'Dokument übergeben, nichts bleibt im Aufbau');
+check((fileperms("$dir/austausch/queue/$job") & 0777) === 0770 && (fileperms("$dir/austausch/queue/$job/job.json") & 0777) === 0660, 'Rechte für die Telefonanlage');
+check(!str_contains((string)file_get_contents("$dir/austausch/queue/$job/job.json"), 'Mustermann'), 'kein Inhalt des Dokuments im Auftrag');
+check(count(Faxen::kontakte()) === 3 && Faxen::kontakte('Dr. Muster')[0]['nummer'] === '49401234567', 'neuer Empfänger steht im Telefonbuch, bekannter nicht doppelt');
+check(Faxen::zuletzt()[0]['nummer'] !== '' && count(Faxen::zuletzt()) === 2, 'zuletzt gewählt');
+wirft(fn() => Faxen::senden($id, [['name' => 'x', 'nummer' => '030 111111']], [], $anna), 'unterwegs: nicht noch einmal');
+wirft(fn() => Faxen::loeschen($id), 'unterwegs: nicht löschen');
+
+// --- Stand vom Dienst: Versuch gescheitert, wartet auf den nächsten ---
+$j['status'] = 'retry';
+$j['retry'] = ['next_try_at' => date('c', time() + 180)];
+$j['versuche'] = [['nr' => 1, 'zeit' => date('c'), 'grund' => 'BUSY', 'ecm' => 'yes', 'rate' => 9600, 'faxerror' => '', 'dialstatus' => 'BUSY', 'seiten' => 0]];
+file_put_contents("$dir/austausch/queue/$job/job.json", json_encode($j));
+check(Faxen::abgleichen() === 0, 'noch nichts fertig');
+$f = Faxen::eins($id);
+check($f['stand'] === 'retry' && abs((int)$f['naechster'] - time() - 180) < 5 && Faxen::versuche($f)[0]['grund'] === 'BUSY', 'Stand und Versuche übernommen');
+
+// --- Abbrechen: Bitte steht im Auftrag ---
+$zwei = (int)array_values(array_filter($offen, fn($x) => (int)$x['id'] !== $id))[0]['id'];
+Faxen::abbrechen($zwei, 'Anna Muster');
+$job2 = Faxen::eins($zwei)['job'];
+check(json_decode((string)file_get_contents("$dir/austausch/queue/$job2/job.json"), true)['cancel']['requested'] === true && Faxen::eins($zwei)['stand'] === 'abbruch', 'Abbruch verlangt');
+dienst_fertig("$dir/austausch", $job2, false, 'cancelled');
+// --- Fehlerbericht und Sendebericht ---
+dienst_fertig("$dir/austausch", $job, false, 'FAX', [['nr' => 1, 'zeit' => date('c'), 'grund' => 'BUSY', 'ecm' => 'yes', 'rate' => 9600], ['nr' => 2, 'zeit' => date('c'), 'grund' => 'FAX', 'ecm' => 'yes', 'rate' => 9600, 'faxerror' => 'T30_ERR_PHASEB']]);
+check(Faxen::abgleichen() === 2, 'zwei Berichte abgeholt');
+$f = Faxen::eins($id);
+check($f['status'] === 'fehler' && $f['grund'] === 'FAX' && $f['fehlertext'] === 'T30_ERR_PHASEB' && count(Faxen::versuche($f)) === 2 && is_file(Faxen::berichtPfad($f)), 'Fehlerbericht übernommen');
+check(Faxen::eins($zwei)['status'] === 'abgebrochen', 'abgebrochenes Fax');
+$rest = array_merge(glob("$dir/austausch/sendefehler/berichte/*") ?: [], glob("$dir/austausch/sendefehler/eingang/*") ?: [], glob("$dir/austausch/queue/*") ?: []);
+check($rest === [], 'im Austauschordner bleibt nichts liegen: ' . implode(', ', $rest));
+check(Faxen::hinweise('/dokumente')[0]['zahl'] === 1 && Faxen::zahlen()['fehler'] === 1 && Faxen::zahlen()['fertig'] === 1, 'Hinweis und Zahlen');
+
+Faxen::erneut($id, $anna);
+$f = Faxen::eins($id);
+check($f['status'] === 'wartet' && $f['job'] !== $job && !is_file(Faxen::berichtPfad($f)) && $f['versuche'] === '', 'erneut gesendet: neuer Auftrag, alter Bericht weg');
+dienst_fertig("$dir/austausch", $f['job'], true, 'OK', [['nr' => 1, 'zeit' => date('c'), 'grund' => 'OK', 'ecm' => 'yes', 'rate' => 14400, 'seiten' => 2]]);
+check(Faxen::abgleichen() === 1, 'Sendebericht abgeholt');
+$f = Faxen::eins($id);
+check($f['status'] === 'gesendet' && (int)$f['gesendet_seiten'] === 2 && is_file(Faxen::berichtPfad($f)) && !glob("$dir/austausch/sendeberichte/*.{json,pdf}", GLOB_BRACE) && !glob("$dir/austausch/sendeberichte/eingang/*"), 'gesendet');
+check(count(Faxen::verlauf($f)) === 2 && array_column(Faxen::liste('gesendet'), 'status') === ['gesendet', 'abgebrochen'] || count(Faxen::liste('gesendet')) === 2, 'Verlauf und Liste „Gesendet“');
+
+// --- Empfänger ändern, Auftrag verloren ---
+Faxen::alsEntwurf($zwei, 'Anna Muster');
+check(Faxen::eins($zwei)['status'] === 'entwurf', 'abgebrochenes Fax wieder Entwurf');
+Faxen::senden($zwei, [['name' => 'Praxis Dr. Muster', 'nummer' => '040 1234567']], [], $anna);
+$job3 = Faxen::eins($zwei)['job'];
+foreach (glob("$dir/austausch/queue/$job3/*") as $x) unlink($x);
+rmdir("$dir/austausch/queue/$job3");
+check(Faxen::abgleichen() === 0 && Faxen::eins($zwei)['status'] === 'wartet', 'kurz nicht auffindbar: abwarten');
+check(Faxen::abgleichen(time() + Faxen::VERLOREN_NACH + 5) === 1 && Faxen::eins($zwei)['grund'] === 'VERLOREN', 'Auftrag verschwunden: Fehler statt ewig „unterwegs“');
+
+// --- Anhängen: zwei Entwürfe als ein Fax ---
+$a = Faxen::entwurf($brief, 'upload', 'Anschreiben', 'Anna Muster');
+$b = Faxen::entwurf(dk_text_pdf([['Anlage']]), 'upload', 'Anlage', 'Anna Muster');
+Faxen::senden($a, [['name' => 'Labor Beispiel', 'nummer' => '']], [$b, $a, 99999], $anna);
+check((int)Faxen::eins($a)['seiten'] === 3 && Faxen::eins($b) === null, 'Anhang hinten angefügt, eigener Entwurf weg');
+check(Verarbeitung::seitenZahl("$dir/austausch/queue/" . Faxen::eins($a)['job'] . '/doc.pdf') === 3, 'drei Seiten an die Telefonanlage');
+
+// --- Faxdrucker ---
+check(array_column(Faxen::drucker(), 'name') === ['vFax'], 'Vorgabe: ein Drucker');
+Faxen::druckerSpeichern([['name' => 'vFax'], ['name' => 'vFaxLabor', 'bezeichnung' => 'Labor Beispiel', 'nummer' => '030 9876543', 'sofort' => '1'], ['name' => '']]);
+check(json_decode((string)file_get_contents("$dir/daten/drucker.json"), true) === ['drucker' => [['name' => 'vFax'], ['name' => 'vFaxLabor']]] && (fileperms("$dir/daten/drucker.json") & 0777) === 0644, 'drucker.json für die Basis');
+wirft(fn() => Faxen::druckerSpeichern([['name' => 'Kasse']]), 'Name muss mit vFax beginnen');
+wirft(fn() => Faxen::druckerSpeichern([['name' => 'vFax'], ['name' => 'vfax']]), 'doppelt');
+wirft(fn() => Faxen::druckerSpeichern([]), 'mindestens einer');
+$d1 = Faxen::druckAblegen('vFax', $brief, 'Arztbrief.pdf');
+$d2 = Faxen::druckAblegen('vFaxLabor', $brief, 'Laborauftrag');
+wirft(fn() => Faxen::druckAblegen('vFaxFremd', $brief, 'x'), 'unbekannter Drucker');
+check(Faxen::eins($d1)['nummer'] === '' && Faxen::eins($d2)['nummer'] === '49309876543' && Faxen::eins($d2)['name'] === 'Labor Beispiel' && (int)Faxen::eins($d2)['sofort'] === 1, 'Drucker mit fester Nummer belegt vor');
+check(Faxen::sofortSenden() === 1 && Faxen::eins($d2)['status'] === 'wartet' && Faxen::eins($d1)['status'] === 'entwurf', '„sofort“ sendet ohne Klick');
+// Der Druckauftrag als eigener Prozess (wie vom virtuellen Drucker der Basis gestartet)
+file_put_contents("$dir/auftrag.pdf", $brief);
+$p = proc_open([PHP_BINARY, dirname(__DIR__) . '/lib/druckauftrag.php', 'vFax', "$dir/auftrag.pdf"], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
+    ['KIENZLE_DATEN' => "$dir/daten", 'KIENZLE_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', 'IPP_JOB_NAME' => 'Rezeptanforderung', 'PATH' => '/usr/bin:/bin']);
+fclose($pipes[0]); stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]);
+check(proc_close($p) === 0 && str_contains($err, 'INFO:'), 'Druckauftrag: ' . $err);
+Speicher::zuruecksetzen();
+$neu = Faxen::liste('offen', 'Rezeptanforderung')[0] ?? ['titel' => '', 'quelle' => '', 'herkunft' => ''];
+check($neu['titel'] === 'Rezeptanforderung' && $neu['quelle'] === 'drucker' && $neu['herkunft'] === 'vFax', 'Druckauftrag liegt als Entwurf im Ausgang');
+
+// --- Ordner „Fax-Ausgang“ ---
+mkdir("$dir/daten/faxablage", 0700, true);
+file_put_contents("$dir/daten/faxablage/Überweisung.pdf", $brief);
+file_put_contents("$dir/daten/faxablage/kaputt.pdf", 'nichts');
+file_put_contents("$dir/daten/faxablage/frisch.pdf", $brief);
+foreach (['Überweisung.pdf', 'kaputt.pdf'] as $x) touch("$dir/daten/faxablage/$x", time() - 60);
+check(Faxen::ordnerHolen() === 1 && glob("$dir/daten/faxablage/*") === ["$dir/daten/faxablage/frisch.pdf"], 'Ordner übernommen, Frisches bleibt, Unlesbares weg');
+check(Faxen::liste('offen', 'Überweisung')[0]['quelle'] === 'ordner', 'Entwurf aus dem Ordner');
+
+// --- Aufräumen ---
+$vorher = count(Faxen::liste('offen')) + count(Faxen::liste('gesendet'));
+check(Faxen::aufraeumen(time() + 5 * 86400) === 0, 'nichts zu alt');
+$entwuerfe = count(array_filter(Faxen::liste('offen'), fn($x) => $x['status'] === 'entwurf'));
+check(Faxen::aufraeumen(time() + (Faxen::ENTWURF_TAGE + 1) * 86400) === $entwuerfe && $entwuerfe >= 2, 'alte Entwürfe weg');
+check(Faxen::aufraeumen(time() + 91 * 86400) === 2 && Faxen::eins($id) === null, 'fertige Faxe nach 90 Tagen weg');
+Speicher::setzen('fax_tage', '0');
+check(count(glob("$dir/daten/ausgang/*.pdf")) === count(Faxen::liste('offen')), 'keine verwaisten Dateien');
+
+// --- Einstellungen, E-Mail bei neuem Fax ---
+wirft(fn() => Faxen::einstellungenSpeichern(['fax_tage' => 'x']), 'Tage als Zahl');
+wirft(fn() => Faxen::einstellungenSpeichern(['fax_tage' => '30', 'fax_mail' => 'keine adresse']), 'Adresse ungültig');
+Faxen::einstellungenSpeichern(['fax_tage' => '30', 'fax_ausland' => '1', 'fax_mail' => 'anmeldung@example.org; praxis@example.org']);
+check(Faxen::mailAdressen() === ['anmeldung@example.org', 'praxis@example.org'] && Speicher::wert('fax_ausland') === '1' && Speicher::wert('fax_tage') === '30', 'Einstellungen gespeichert');
+$k = new KienzleModul('dokumente', ['KIENZLE_BENUTZER' => '', 'KIENZLE_PRAXIS' => rawurlencode((string)json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
+check(Faxen::eingangMelden($k, 2) === false && Faxen::mailStand($k)['stand'] === 'fehler', 'E-Mail nicht eingerichtet: Fehler wird gemerkt');
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => false, 'mail' => true]]));
+$k = new KienzleModul('dokumente', ['KIENZLE_BENUTZER' => '', 'KIENZLE_PRAXIS' => rawurlencode((string)json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
+check(Faxen::eingangMelden($k, 2) === true, 'E-Mail abgelegt');
+$auftrag = glob("$dir/nachrichten/*.json");
+$mail = json_decode((string)file_get_contents($auftrag[0] ?? ''), true);
+check(is_array($mail) && str_contains(json_encode($mail, JSON_UNESCAPED_UNICODE), '2 neue Faxe') && !str_contains(json_encode($mail), '0309876543'), 'E-Mail nennt nur die Anzahl');
+echo "dokumente: Fax-Ausgang ok\n";

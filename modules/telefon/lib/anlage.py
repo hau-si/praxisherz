@@ -36,7 +36,7 @@ E = os.environ.get
 DATA = Path(E('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
 AST = DATA / 'asterisk'
 ETC = AST / 'etc'
-EXCHANGE = Path(E('KIENZLE_AUSTAUSCH', '/var/spool/kienzle/austausch/fax_telefon'))
+EXCHANGE = Path(E('KIENZLE_AUSTAUSCH', '/var/spool/kienzle/austausch/dokumente_telefon'))
 PROGRAM = Path(E('KIENZLE_PROGRAMM', '/opt/kienzle/telefon/current'))
 ASTERISK = E('KIENZLE_ASTERISK', '/usr/sbin/asterisk')
 LOG_KEEP_DAYS = 7
@@ -566,7 +566,7 @@ exten => sipgate-phone,1,NoOp(KFX CAPACITY request=sipgate-phone)
  same => n,Return()
 """
 
-FAX_GESPERRT = ('900', '137', '138', '118', '19')   # hinter der 0: wie Fax::GESPERRT im Modul fax (Test vergleicht)
+FAX_GESPERRT = ('900', '137', '138', '118', '19')   # hinter der 0: wie Faxen::GESPERRT im Modul dokumente (Test vergleicht)
 
 FAX_OUT = r"""
 ; =============================================================================
@@ -579,7 +579,7 @@ FAX_OUT = r"""
 @NATIONAL@
 exten => _49X.,1,Goto(0${EXTEN:2},1)
 
-; Teure Sonderrufnummern und Auskunft werden nie angefaxt (gleiche Liste wie Fax::GESPERRT im Modul fax).
+; Teure Sonderrufnummern und Auskunft werden nie angefaxt (gleiche Liste wie Faxen::GESPERRT im Modul dokumente).
 @SPERREN@
 exten => ph_gesperrt,1,UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: gesperrt)
  same => n,Set(PHFAX_GEMELDET=1)
@@ -713,7 +713,7 @@ def render_extensions(c: dict) -> tuple[str, str]:
         line = by_id[c['fax']['leitung']]
         national = ('; voip2gsm: internationale Ziele ohne + bzw. 00.\nexten => _+X.,1,Goto(00${EXTEN:1},1)\nexten => _0049X.,1,Goto(0${EXTEN:4},1)\n'
                     'exten => _[1-9]X.,1,Goto(00${EXTEN},1)\n') if ANBIETER[line['anbieter']].get('national') else (
-            '; Ziele national (0…), international (00…) oder ohne 00 gespeichert (wie das Modul fax: 49…, 33…).\nexten => _[1-9]X.,1,Goto(00${EXTEN},1)\n')
+            '; Ziele national (0…), international (00…) oder ohne 00 gespeichert (wie das Modul dokumente: 49…, 33…).\nexten => _[1-9]X.,1,Goto(00${EXTEN},1)\n')
         sperren = ''.join(f'exten => _{v}{p}X.,1,Goto(ph_gesperrt,1)\n' for p in FAX_GESPERRT for v in ('0', '0049'))
         t38 = ',z' if c['fax'].get('t38') else ''      # z: T.38 selbst anbieten, wenn die Gegenstelle es nicht tut
         out += (FAX_OUT.replace('@NATIONAL@', national).replace('@SPERREN@', sperren.rstrip('\n')).replace('@ENDPOINT@', endpoint(line['id'])).replace('@T38@', t38)

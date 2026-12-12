@@ -1,4 +1,4 @@
-# Praxisherz, Modul dokumente: neue Dokumente holen (Scaneingang, Fax) und aufbereiten (leere Seiten, Drehen, Texterkennung,
+# Praxisherz, Modul dokumente: neue Dokumente holen (Scaneingang, empfangene Faxe), Fax-Ausgang abgleichen und aufbereiten (leere Seiten, Drehen, Texterkennung,
 # Verkleinern), Aufräumen. Ohne Netz, niedrige Priorität (siehe .timer).
 [Unit]
 Description=Praxisherz Modul dokumente (Dokumente aufbereiten)
@@ -31,4 +31,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/kienzle/dokumente -/var/spool/kienzle/austausch/dokumente_fax
+ReadWritePaths=/var/lib/kienzle/dokumente -/var/spool/kienzle/austausch/dokumente_telefon -/var/spool/kienzle/nachrichten/dokumente

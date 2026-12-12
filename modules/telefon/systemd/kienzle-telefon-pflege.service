@@ -26,4 +26,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/kienzle/telefon -/var/spool/kienzle/austausch/fax_telefon
+ReadWritePaths=/var/lib/kienzle/telefon -/var/spool/kienzle/austausch/dokumente_telefon

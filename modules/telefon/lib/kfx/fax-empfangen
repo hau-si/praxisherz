@@ -1,8 +1,8 @@
 #!/usr/bin/python3 -B
 """Faxempfang (aus dem Dialplan fax-in, läuft als ks-telefon): TIFF in PDF wandeln und in den Austauschordner legen.
 
-Kienzlefax legte das PDF nach /srv/scan/fax-eingang (tiff2pdf im Dialplan). Hier landet es in
-<Austauschordner>/empfang/<name>.pdf mit <name>.json (Zeit, Absendernummer, Seiten, Status); das Modul fax holt es ab.
+Das PDF landet in <Austauschordner>/empfang/<name>.pdf mit <name>.json (Zeit, Absendernummer, Seiten, Status); das Modul dokumente
+holt es in seinen Posteingang.
 Aufruf: fax-empfangen <name> <FAXSTATUS> <FAXPAGES>   (name = JJJJMMTT-hhmmss_<absender>_<id>, nur Ziffern/Buchstaben)
 """
 import json
@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
-EXCHANGE = Path(os.environ.get('KFX_BASE', '/var/spool/kienzle/austausch/fax_telefon'))
+EXCHANGE = Path(os.environ.get('KFX_BASE', '/var/spool/kienzle/austausch/dokumente_telefon'))
 TIFF2PDF = os.environ.get('KFX_TIFF2PDF', '/usr/bin/tiff2pdf')
 NAME = re.compile(r'^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$')
 
@@ -35,7 +35,7 @@ def main(argv: list[str]) -> int:
     try:
         inbox.mkdir(mode=0o770, exist_ok=True)
     except OSError:
-        print('fax-empfangen: Austauschordner fehlt (Modul Fax installiert?); TIFF bleibt zwei Tage liegen.', file=sys.stderr)
+        print('fax-empfangen: Austauschordner fehlt (Modul Dokumente installiert?); TIFF bleibt zwei Tage liegen.', file=sys.stderr)
         return 1
     part = inbox / f'.{name}.pdf.part'
     r = subprocess.run([TIFF2PDF, '-o', str(part), str(tiff)], capture_output=True, text=True, timeout=300)

@@ -3,11 +3,13 @@ declare(strict_types=1);
 // Vorschau des Moduls Dokumente: erfundene Briefe in mehreren Zuständen (braucht gs und qpdf; sonst bleibt der Posteingang leer).
 require_once dirname(__DIR__, 2) . '/modules/dokumente/src/bootstrap.php';
 require_once dirname(__DIR__, 2) . '/modules/dokumente/tests/hilfe.php';
-use KienzleDokumente\{Dokumente, Speicher, Verarbeitung};
+use KienzleDokumente\{Dokumente, Faxen, Speicher, Verarbeitung};
 if (!is_dir("$ziel/dokumente")) mkdir("$ziel/dokumente", 0755, true);
 if (!is_file("$ziel/schluessel/dokumente.key")) file_put_contents("$ziel/schluessel/dokumente.key", bin2hex(random_bytes(32)));
 if (!is_file("$ziel/verbindungen/dokumente.json")) file_put_contents("$ziel/verbindungen/dokumente.json", '{}');
 Speicher::$data = "$ziel/dokumente";
+Faxen::$austausch = "$ziel/austausch/dokumente_telefon";
+if (!is_dir(Faxen::$austausch)) mkdir(Faxen::$austausch, 0770, true);
 if (is_file("$ziel/dokumente/dokumente.db") || !is_executable('/usr/bin/gs') || !is_executable('/usr/bin/qpdf')) return;
 $anna = ['login' => 'anna', 'name' => 'Anna Beispiel'];
 $personen = [['login' => 'anna', 'name' => 'Dr. med. Erika Beispiel', 'gruppen' => [], 'admin' => true, 'rechte' => [], 'farbe' => 3], ['login' => 'ben', 'name' => 'Ben Beispiel', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 2]];
@@ -18,13 +20,40 @@ $neu = static function (string $quelle, array $seiten, string $herkunft, int $vo
     if ($patient) Dokumente::setzen($id, ['p_nachname' => $patient[0], 'p_vorname' => $patient[1], 'p_geb' => $patient[2], 'p_nummer' => $patient[3] ?? '', 'p_stand' => ($patient[3] ?? '') !== '' ? 'gefunden' : 'ki', 'p_pid' => ($patient[3] ?? '') !== '' ? 'p-' . $patient[3] : '']);
     return $id;
 };
-$a = $neu('fax', [DK_BRIEF_KLINIK, ['Laborwerte bei Entlassung', '', 'Hb 10,8 g/dl, Leukozyten 7,2 /nl, CRP 12 mg/l']], '+49 30 5550100', 1500,
+$a = $neu('fax', [DK_BRIEF_KLINIK, ['Laborwerte bei Entlassung', '', 'Hb 10,8 g/dl, Leukozyten 7,2 /nl, CRP 12 mg/l']], '0305550100', 1500,
     ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'datum' => '2026-12-08', 'betreff' => 'Entlassbrief', 'dringend' => true, 'dringend_grund' => 'Neue Krebsdiagnose (Kolonkarzinom)',
         'zusammenfassung' => "Stationär 01.–08.12.2026.\nNeu diagnostiziertes Kolonkarzinom, Operation geplant.\nMedikation: Pantoprazol 40 mg, Metamizol bei Bedarf.\nBitte um zeitnahe Wiedervorstellung und Kontrolle des Blutbildes."], ['Mustermann', 'Max', '1970-04-01', '4711']);
 Dokumente::aufgabeNeu($a, 'Patient anrufen, Termin diese Woche', 'ben', date('Y-m-d', time() + 86400), $anna, $personen);
-$b = $neu('fax', [DK_BRIEF_HEIM], '+49 30 5550177', 4000, ['art' => 'pflegeheim', 'absender' => 'Seniorenheim Am Beispielpark', 'datum' => '2026-12-10', 'betreff' => 'Bitte um Rückruf', 'dringend' => true, 'dringend_grund' => 'Eilige Anfrage aus dem Pflegeheim',
+$b = $neu('fax', [DK_BRIEF_HEIM], '0305550177', 4000, ['art' => 'pflegeheim', 'absender' => 'Seniorenheim Am Beispielpark', 'datum' => '2026-12-10', 'betreff' => 'Bitte um Rückruf', 'dringend' => true, 'dringend_grund' => 'Eilige Anfrage aus dem Pflegeheim',
     'zusammenfassung' => 'Bewohnerin seit heute Morgen verwirrt, trinkt kaum. Bitte um Hausbesuch oder Rückruf noch heute.'], ['Beispiel', 'Berta', '1938-03-03']);
 $c = $neu('scan', [DK_BRIEF_FACHARZT], 'scan-0012.pdf', 9000, ['art' => 'facharzt', 'absender' => 'Kardiologische Praxis Dr. Muster', 'datum' => '2026-12-05', 'betreff' => 'Echokardiographie',
     'zusammenfassung' => "Echokardiographie ohne relevanten Befund.\nEmpfehlung: Kontrolle in einem Jahr."], ['Musterfrau', 'Erika', '1955-08-12', '815']);
 Dokumente::anArzt($c, 'anna', 'Kontrolle schon einplanen?', $anna, $personen);
 $neu('scan', [DK_BRIEF_WERBUNG], 'scan-0013.pdf', 20000, ['art' => 'werbung', 'absender' => 'Musterversand Praxisbedarf', 'betreff' => 'Angebot', 'zusammenfassung' => 'Werbung für Untersuchungsliegen.']);
+
+// ---- Fax-Ausgang: Telefonbuch, Entwürfe, ein Fax unterwegs, ein Fehler, ein gesendetes (Nummern aus dem Bereich 030 123…) ----
+Faxen::kontaktSpeichern(0, ['name' => 'Labor Beispiel', 'nummer' => '030 1234570', 'notiz' => 'Probenversand', 'favorit' => '1']);
+Faxen::kontaktSpeichern(0, ['name' => 'Klinik Musterstadt, Aufnahme', 'nummer' => '030 1234571', 'favorit' => '1']);
+Faxen::kontaktSpeichern(0, ['name' => 'Apotheke am Markt', 'nummer' => '030 1234572']);
+Faxen::kontaktSpeichern(0, ['name' => 'Dr. med. Max Beispiel (Kardiologie)', 'nummer' => '030 1234573', 'notiz' => 'Befunde']);
+Faxen::kontaktSpeichern(0, ['name' => 'Pflegedienst Muster', 'nummer' => '030 1234574']);
+Faxen::druckerSpeichern([['name' => 'vFax'], ['name' => 'vFaxLabor', 'bezeichnung' => 'Labor Beispiel', 'nummer' => '030 1234570']]);
+$fx = static function (string $titel, array $zeilen, string $quelle, array $felder) : int {
+    $id = Faxen::entwurf(dk_text_pdf([$zeilen]), $quelle, $titel, 'Anna Beispiel', [], false, $quelle === 'drucker' ? 'vFax' : '');
+    if ($felder) Speicher::pdo()->prepare('UPDATE faxe SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE id = ?')->execute([...array_values($felder), $id]);
+    return $id;
+};
+$t = time();
+$versuch = fn(int $nr, int $vor, string $grund, int $rate = 9600, string $ecm = 'yes', string $fehler = '') => ['nr' => $nr, 'zeit' => date('c', $t - $vor), 'grund' => $grund, 'ecm' => $ecm, 'rate' => $rate, 'faxerror' => $fehler, 'dialstatus' => '', 'seiten' => 0];
+$fx('Überweisung Kardiologie', ['Ueberweisung', 'Patient: Max Mustermann, geb. 01.04.1970', 'An: Kardiologie', 'Fragestellung: Belastungs-EKG', '', 'Dr. med. Erika Beispiel'], 'drucker', ['erstellt' => $t - 300]);
+$fx('Medikationsplan', ['Medikationsplan', 'Patientin: Erika Musterfrau', 'Ibuprofen 400 mg  1-0-1', 'Pantoprazol 20 mg  1-0-0'], 'upload', ['erstellt' => $t - 1800]);
+$fx('Laborauftrag', ['Laborauftrag', 'Patient: Max Mustermann', 'Kleines Blutbild, CRP', 'Abholung bis 16 Uhr'], 'drucker', ['status' => 'wartet', 'name' => 'Labor Beispiel', 'nummer' => '49301234570', 'job' => 'JOB-20261212-101500-abc001',
+    'auftrag_zeit' => $t - 400, 'stand' => 'retry', 'naechster' => $t + 120, 'versuche' => json_encode([$versuch(1, 380, 'BUSY')])]);
+$fx('Rückfrage zur Verordnung', ['Rueckfrage zur Verordnung', 'Bitte Dosierung bestaetigen', 'Praxis Dr. med. Erika Beispiel'], 'dokument', ['status' => 'fehler', 'name' => 'Apotheke am Markt', 'nummer' => '49301234572', 'auftrag_zeit' => $t - 5400,
+    'fertig' => $t - 4200, 'grund' => 'FAX', 'fehlertext' => 'T30_ERR_PHASEB', 'versuche' => json_encode([$versuch(1, 5300, 'FAX', 9600, 'yes', 'T30_ERR_PHASEB'), $versuch(2, 5000, 'FAX', 7200, 'yes', 'T30_ERR_PHASEB'), $versuch(3, 4700, 'FAX', 7200, 'no', 'T30_ERR_PHASEB'), $versuch(4, 4300, 'FAX', 4800, 'no', 'T30_ERR_PHASEB')])]);
+$fx('Einweisung', ['Einweisung', 'Patientin: Berta Beispiel, geb. 03.03.1938', 'Klinik Musterstadt, Aufnahme'], 'drucker', ['status' => 'gesendet', 'name' => 'Klinik Musterstadt, Aufnahme', 'nummer' => '49301234571', 'auftrag_zeit' => $t - 9000,
+    'fertig' => $t - 8800, 'grund' => 'OK', 'gesendet_seiten' => 1, 'versuche' => json_encode([$versuch(1, 8900, 'OK', 14400)])]);
+// Auftrag des Faxes, das unterwegs ist (damit der Abgleich es nicht als verloren meldet)
+$jd = Faxen::$austausch . '/queue/JOB-20261212-101500-abc001';
+if (!is_dir($jd)) mkdir($jd, 0770, true);
+file_put_contents("$jd/job.json", json_encode(['job_id' => basename($jd), 'status' => 'retry', 'retry' => ['next_try_at' => date('c', $t + 120)], 'versuche' => [$versuch(1, 380, 'BUSY')]]));

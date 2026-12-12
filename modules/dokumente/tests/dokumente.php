@@ -11,7 +11,7 @@ function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
 foreach (['/usr/bin/gs', '/usr/bin/qpdf', '/usr/bin/pdftotext', '/usr/bin/tesseract'] as $p) if (!is_executable($p)) { echo "dokumente: übersprungen ($p fehlt)\n"; exit(0); }
 $dir = sys_get_temp_dir() . '/dokumente-test-' . bin2hex(random_bytes(4));
-foreach (['daten', 'schluessel', 'verbindungen', 'fax/eingang', 'ki', 'arbeit', 'zugang'] as $d) mkdir("$dir/$d", 0700, true);
+foreach (['daten', 'schluessel', 'verbindungen', 'fax/empfang', 'ki', 'arbeit', 'zugang'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
 file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => []], 't2med_geraet' => ['datei' => "$dir/zugang/dokumente.json"],
@@ -20,7 +20,7 @@ file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['t2med' => ['
         ['id' => '0a0a0a0a', 'name' => 'OpenAI', 'art' => 'openai', 'extern' => true, 'modell' => 'gpt-4.1-mini', 'modell_ton' => '', 'bereit' => true],
         ['id' => '0b0b0b0b', 'name' => 'IONOS', 'art' => 'ionos', 'extern' => true, 'modell' => 'meta-llama/Llama-3.3-70B-Instruct', 'modell_ton' => '', 'bereit' => false]]]]));
 Speicher::$data = "$dir/daten";
-Verarbeitung::$fax = "$dir/fax";
+KienzleDokumente\Faxen::$austausch = "$dir/fax";
 $k = new KienzleModul('dokumente', ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['dk_test_modul'] = $k;
 $personen = [['login' => 'anna', 'name' => 'Anna Muster', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => ['eingang'], 'farbe' => 1],
@@ -66,34 +66,26 @@ file_put_contents("$dir/daten/scan/.verborgen", 'x');
 foreach (glob("$dir/daten/scan/*") as $f) touch($f, time() - 60);
 touch("$dir/daten/scan/.verborgen", time() - 60);
 file_put_contents("$dir/daten/scan/frisch.pdf", dk_text_pdf([['wird gerade geschrieben']]));   // zu frisch: bleibt liegen
-file_put_contents("$dir/fax/eingang/fax1.pdf", dk_text_pdf([DK_BRIEF_HEIM]));
-file_put_contents("$dir/fax/eingang/fax1.json", json_encode(['absender' => '+49 30 5550100', 'zeit' => time() - 120]));
-file_put_contents("$dir/fax/eingang/allein.pdf", $klinik);   // ohne JSON: noch nicht fertig, bleibt liegen
+file_put_contents("$dir/fax/empfang/fax1.pdf", dk_text_pdf([DK_BRIEF_HEIM]));
+file_put_contents("$dir/fax/empfang/fax1.json", json_encode(['name' => 'fax1', 'empfangen' => gmdate('c', time() - 120), 'absender' => '49305550100', 'seiten' => 1, 'status' => 'SUCCESS']));
+file_put_contents("$dir/fax/empfang/allein.pdf", $klinik);   // ohne JSON: noch nicht fertig, bleibt liegen
 check(Verarbeitung::holen() === 3, 'drei Dokumente übernommen');
 check(!is_file("$dir/daten/scan/brief.pdf") && !is_file("$dir/daten/scan/foto.png") && is_file("$dir/daten/scan/.verborgen") && is_file("$dir/daten/scan/frisch.pdf"), 'Scanordner geleert, Frisches und Verborgenes bleibt');
 check(count(glob("$dir/daten/scan-fehler/*kaputt.pdf")) === 1, 'Unlesbares liegt im Fehlerordner');
-check(!is_file("$dir/fax/eingang/fax1.pdf") && !is_file("$dir/fax/eingang/fax1.json") && is_file("$dir/fax/eingang/allein.pdf"), 'Fax übernommen, unvollständiges bleibt');
-unlink("$dir/fax/eingang/allein.pdf"); unlink("$dir/daten/scan/frisch.pdf");
+check(!is_file("$dir/fax/empfang/fax1.pdf") && !is_file("$dir/fax/empfang/fax1.json") && is_file("$dir/fax/empfang/allein.pdf"), 'Fax übernommen, unvollständiges bleibt');
+unlink("$dir/fax/empfang/allein.pdf"); unlink("$dir/daten/scan/frisch.pdf");
 $alle = Dokumente::liste('offen');
 check(count($alle) === 3 && $alle[0]['status'] === 'neu', 'drei neue Dokumente');
 $nach = [];
 foreach ($alle as $d) $nach[$d['quelle'] . ':' . $d['herkunft']] = (int)$d['id'];
-check(isset($nach['scan:brief.pdf'], $nach['scan:foto.png'], $nach['fax:Fax von +49 30 5550100']), 'Quelle und Herkunft: ' . implode(' | ', array_keys($nach)));
-[$idKlinik, $idFoto, $idFax] = [$nach['scan:brief.pdf'], $nach['scan:foto.png'], $nach['fax:Fax von +49 30 5550100']];
+check(isset($nach['scan:brief.pdf'], $nach['scan:foto.png'], $nach['fax:49305550100']), 'Quelle und Herkunft: ' . implode(' | ', array_keys($nach)));
+[$idKlinik, $idFoto, $idFax] = [$nach['scan:brief.pdf'], $nach['scan:foto.png'], $nach['fax:49305550100']];
 check(Dokumente::anlegen('upload', $klinik) === 0, 'dieselbe Datei kommt nicht doppelt');
 wirft(fn() => Dokumente::anlegen('upload', 'GIF89a'), 'nur PDF');
-Speicher::setzen('fax', '');
-file_put_contents("$dir/fax/eingang/fax2.pdf", dk_text_pdf([['Fax zwei']]));
-file_put_contents("$dir/fax/eingang/fax2.json", '{}');
-check(Verarbeitung::holen() === 0 && is_file("$dir/fax/eingang/fax2.pdf"), 'Fax abgeschaltet: nichts wird geholt');
-check(!is_file("$dir/fax/uebernimmt.json"), 'Fax abgeschaltet: keine Meldung an das Modul Fax');
-Speicher::setzen('fax', '1');
-Verarbeitung::faxMelden();
-$um = json_decode((string)file_get_contents("$dir/fax/uebernimmt.json"), true);
-check(is_array($um) && abs(time() - $um['zeit']) < 5 && array_keys($um) === ['zeit'], 'Meldung „Dokumente übernimmt die Faxe“ nur mit Zeit');
-Speicher::setzen('fax', '');
-unlink("$dir/fax/eingang/fax2.pdf"); unlink("$dir/fax/eingang/fax2.json");
-Speicher::setzen('fax', '1');
+check(Verarbeitung::$neueFaxe === 1 && abs((int)Dokumente::eins($idFax)['eingang'] - (time() - 120)) < 5, 'ein neues Fax gezählt, Empfangszeit aus der Meldung der Telefonanlage');
+file_put_contents("$dir/fax/empfang/kaputt.pdf", 'kein PDF');
+file_put_contents("$dir/fax/empfang/kaputt.json", '{}');
+check(Verarbeitung::holen() === 0 && !is_file("$dir/fax/empfang/kaputt.pdf") && Verarbeitung::$neueFaxe === 0, 'unlesbares Fax wird verworfen und nicht jede Minute neu versucht');
 
 // --- Aufbereitung: Text bleibt, Bild bekommt Text (OCR), ohne KI danach „offen“ ---
 check(Verarbeitung::lauf() === 3, 'drei aufbereitet');

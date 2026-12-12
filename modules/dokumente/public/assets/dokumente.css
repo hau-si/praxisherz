@@ -82,3 +82,18 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
   .dk .vg-spalte { position: static; max-height: 320px; }
   .dk-zwei { grid-template-columns: 1fr; }
 }
+/* Fax-Ausgang */
+.dk-fxchips { margin: 0 0 4px; }
+.dk-empf { align-items: end; }
+.dk-auf .dk-empf { margin-bottom: 8px; }
+.dk-versuche { width: 100%; border-collapse: collapse; font-size: 13px; margin: 0 0 10px; }
+.dk-versuche th { text-align: left; color: #5c6e69; font-weight: 600; padding: 4px 6px 4px 0; border-bottom: 1px solid #dce5e2; }
+.dk-versuche td { padding: 4px 6px 4px 0; border-bottom: 1px solid #eef4f1; vertical-align: top; }
+.dk-versuche small { display: block; color: #5c6e69; font-size: 12px; overflow-wrap: anywhere; }
+.dk-buch { margin: 0; padding: 16px; }
+.dk-buch h2 { margin: 0 0 12px; font-size: 18px; }
+.dk-tabelle { overflow-x: auto; position: relative; width: 100%; }
+.dk-drucker { border-collapse: collapse; font-size: 14px; }
+.dk-drucker th { text-align: left; font-size: 13px; color: #5c6e69; font-weight: 600; padding: 0 8px 4px 0; }
+.dk-drucker td { padding: 0 8px 6px 0; }
+.dk-drucker input:not([type=checkbox]) { margin: 0; width: 100%; min-width: 130px; box-sizing: border-box; }
