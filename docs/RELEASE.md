@@ -1,11 +1,37 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.293
+## 0.22.0-beta.296
 
 - **Schnittstellenbeschreibung nachgezogen (Auftrag des Nutzers 12.12.2026, weitere Übergänge entfernt):** `docs/MODUL-SCHNITTSTELLE.md` nennt keine
   Annahme alter Pakete mehr (Fragebogen/Bewertung/Online-Anfrage ohne alten geheimen Teil, Online-Anfrage nur mit `anliegen`) und keine
   Klartext-Übergabe Signatur → Kasse mehr. Am Code der Basis ändert sich nichts. Zugehörig: Homepage 0.1.0-beta.40, Fragebogen 0.1.0-beta.65,
   Personal 0.1.0-beta.49, Sono 0.1.0-beta.34, Kasse 2.3.4-beta.129.
+
+## 0.22.0-beta.295
+
+- **Gleichzeitige Anfragen je KI-Anbieter (Auftrag des Nutzers 12.12.2026: „lasse die zahl der ki slots für die einzelnen ki anbindungen
+  festlegen, wenn extern dann können ja mehrere anfragen parallel erfolgen“; keine Entwürfe gezeigt).** Einrichtung → Verbindungen →
+  KI-Anbieter: Feld „Gleichzeitige Anfragen (1 bis 8)“ je Anbieter, Vorgabe 1. Der Dienst `praxisherz-ki` arbeitet je Anbieter so viele
+  Aufträge gleichzeitig ab (`ki.Verteiler`, `ki.plaetze`); verschiedene Anbieter laufen unabhängig voneinander. Module sehen die Zahl
+  als `plaetze` in der Anbieterliste (`PraxisherzModul::kiAnbieter()`); `core_api` bleibt 8 (nur ein zusätzliches Feld).
+- **Eilige Aufträge:** Aufträge, deren Name mit `eil-` beginnt (Telefon: Gespräch mit der KI), kommen vor allen anderen, haben kurze
+  Fristen (Text 25 s, Ton 20 s; älter als 20 s = verworfen), werden getrennt gezählt (3000 je Stunde) und halten danach 20 s einen
+  Platz des Anbieters frei – bei nur einem Platz warten andere Aufträge so lange. Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.
+- Tests `tests/core/test_ablage.py` (Klasse `Ki`). Nicht mit echtem KI-Dienst, nicht auf der VM geprüft.
+
+## 0.22.0-beta.294
+
+- **KI liest Dokumente bei OpenAI wieder (Meldung des Nutzers 12.12.2026: „HTTP 400: Response input messages must contain the word 'json' …“).**
+  OpenAI nimmt die Vorgabe „Antwort als JSON-Objekt“ nur an, wenn das Wort „JSON“ im Text der Anfrage steht; die Anweisung allein zählt
+  dafür nicht. `ki.py` stellt dem Text bei solchen Aufträgen deshalb einen Satz voran (`JSON_HINWEIS`) und fragt nach einer Ablehnung mit
+  HTTP 400 einmal ohne die Vorgabe (wie schon bei anderen Anbietern). Test in `tests/core/test_ablage.py`. Nicht gegen echtes OpenAI geprüft
+  (aus der Sitzung gesperrt).
+
+## 0.22.0-beta.293
+
+- **Begleitänderung zu Dokumente 0.1.0-beta.9 (E-Mail und KIM als Eingang):** Suche der Seitenleiste kennt „E-Mail und KIM“ (Wörter
+  Postfach, IMAP, POP3, eFax, KIM, Clientmodul, kv.dox), Eintrag unter „Neu in Praxisherz“, Versionstabelle im README, Testlauf
+  (`tests/run-all.sh`) um die beiden neuen Tests des Moduls ergänzt. Am Code der Basis ändert sich sonst nichts.
 
 ## 0.22.0-beta.292
 
