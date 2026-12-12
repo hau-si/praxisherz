@@ -1,4 +1,5 @@
 [
+  {"version": "0.22.0-beta.288", "punkte": [{"titel": "Dokumente nach Ihren Regeln benennen", "text": "Unter Dokumente → Einstellungen → Benennung legen Sie fest, wie Dokumente heißen, zum Beispiel „FA Neurologie: Kontrolle Epilepsie“ oder „KH REI: Pneumonie“. Die Anweisung an die KI lässt sich dort unter KI ebenfalls ändern.", "link": "/dokumente/einstellungen#benennung", "modul": "dokumente"}]},
   {"version": "0.22.0-beta.287", "punkte": [{"titel": "Fax-Telefonbuch übernommen", "text": "Die Einträge aus dem Telefonbuch des früheren Moduls Fax stehen nach dem Update von Dokumente von selbst unter Dokumente → Ausgang → Telefonbuch.", "link": "/dokumente/ausgang?bereich=buch", "modul": "dokumente"}]},
   {
     "version": "0.22.0-beta.286",

@@ -166,7 +166,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
-            'aufbereitung', 'ki', 't2med', 'ablauf', 'fax-einst', 'fax-drucker' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker' => 'admin',
             'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen' => 'fax',
             default => 'eingang',
         };
@@ -274,6 +274,9 @@ try {
                 case 'ki':
                     Ki::speichern($k, $_POST);
                     dk_weiter($base . '/einstellungen#ki', 'gespeichert');
+                case 'benennung':
+                    KienzleDokumente\Benennung::speichern($_POST);
+                    dk_weiter($base . '/einstellungen#benennung', 'gespeichert');
                 case 't2med':
                     $kuerzel = trim($text('kuerzel'));
                     if (!preg_match('/^[A-Za-z0-9äöüÄÖÜ]{1,12}$/Du', $kuerzel)) throw new InvalidArgumentException('Kürzel: 1 bis 12 Buchstaben oder Ziffern.');
@@ -291,7 +294,7 @@ try {
                     dk_weiter($zurueck, '', 'Unbekannte Aktion.');
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
-            dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 't2med', 'ablauf', 'fax-einst', 'fax-drucker'], true) ? $base . '/einstellungen' : $zurueck, '', $e->getMessage());
+            dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker'], true) ? $base . '/einstellungen' : $zurueck, '', $e->getMessage());
         }
     }
 

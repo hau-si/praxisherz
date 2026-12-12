@@ -116,6 +116,21 @@ class Modulverwaltung(unittest.TestCase):
         (alt / 'telefonbuch.sqlite').symlink_to('/etc/passwd')
         self.assertEqual(self.mo.fax_telefonbuch_uebergeben('dokumente'), 0)
 
+    def test_vorgaenger_wird_entfernt_daten_bleiben(self):
+        # Fax ist in Dokumente aufgegangen: beim Installieren des Nachfolgers verschwindet der Vorgänger, seine Daten bleiben.
+        self.assertEqual(self.mo.ERSETZT.get('dokumente'), ('fax',))
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'telefonbuch.sqlite').write_text('x')
+        self.assertEqual(self.mo.vorgaenger_entfernen('dokumente'), [])        # nicht installiert: nichts zu tun
+        with mock.patch.object(self.mo, 'ERSETZT', {'neu': ('test-kasse',)}):
+            self.assertEqual(self.mo.vorgaenger_entfernen('neu'), ['test-kasse'])
+            self.assertEqual(self.mo.vorgaenger_entfernen('neu'), [])
+        self.assertFalse((self.t / 'opt' / 'test-kasse').exists())
+        self.assertFalse((self.t / 'units' / 'kienzle-test-kasse-php.service').exists())
+        self.assertTrue((self.data() / 'telefonbuch.sqlite').is_file())
+        self.assertIn('remove 1.0.0', self.log())
+        self.assertEqual(json.loads((self.t / 'modules.json').read_text())['modules'], [])
+
     def test_installieren(self):
         msg = self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
         self.assertIn('Testkasse 1.0.0 installiert', msg)

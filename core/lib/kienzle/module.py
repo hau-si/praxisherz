@@ -554,6 +554,9 @@ def hook(m: dict, name: str, env_extra: dict | None = None, timeout: int = 600) 
 
 
 FAX_BUCH_MAX = 5000
+# Module, die in einem anderen aufgegangen sind: Wird der Nachfolger installiert oder aktualisiert, entfernt die Basis
+# den Vorgänger von selbst (Daten bleiben liegen). Sonst melden beide denselben Drucker und nichts ließe sich ändern.
+ERSETZT = {'dokumente': ('fax',)}
 
 
 def fax_telefonbuch_uebergeben(mid: str) -> int:
@@ -844,6 +847,7 @@ def install(mid: str, version: str | None = None) -> str:
         raise
     try:
         names = units(PROGRAMS / mid / 'current', m)
+        vorgaenger_entfernen(mid)
         register()
         partners = exchanges() - {mid}
         fax_telefonbuch_uebergeben(mid)
@@ -883,6 +887,19 @@ def install(mid: str, version: str | None = None) -> str:
     cleanup(mid)
     log(f'{mid}: {new} {"aktualisiert" if have else "installiert"}.')
     return f'{m["module"]["name"]} {new} ' + ('aktualisiert, Dienste neu gestartet.' if have else 'installiert. Rechte vergeben unter Praxis → Benutzer und Gruppen.')
+
+
+def vorgaenger_entfernen(mid: str) -> list[str]:
+    """Entfernt Module, die im Modul „mid“ aufgegangen sind. Die Daten bleiben erhalten."""
+    weg = []
+    for alt in ERSETZT.get(mid, ()):
+        m = installed().get(alt)
+        if not m:
+            continue
+        _remove(alt, m, delete_data=False)
+        log(f'{alt}: entfernt, weil es in {mid} aufgegangen ist; Daten bleiben unter /var/lib/kienzle/{alt}.')
+        weg.append(alt)
+    return weg
 
 
 def _wieder_starten(mid: str) -> None:

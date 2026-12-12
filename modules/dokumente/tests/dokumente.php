@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use KienzleDokumente\{Akte, Dokumente, Fhir, Ki, Speicher, Verarbeitung};
+use KienzleDokumente\{Akte, Benennung, Dokumente, Fhir, Ki, Speicher, Verarbeitung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -135,7 +135,27 @@ check(Verarbeitung::dunkelAnteil("$dir/arbeit/nichtda.png") >= 0, 'fehlendes Bil
 Dokumente::angabenSpeichern($idFoto, ['art' => 'facharzt', 'absender' => "Kardiologische Praxis\nDr. Muster", 'datum' => '05.12.2026', 'betreff' => 'Echo', 'zusammenfassung' => "Echo normal.\nKontrolle in einem Jahr.", 'dringend' => ''], 'Anna Muster');
 Dokumente::patientSpeichern($idFoto, ['nachname' => 'Musterfrau', 'vorname' => 'Erika', 'geburtsdatum' => '12.08.1955', 'nummer' => '0815'], 'Anna Muster');
 $d = Dokumente::eins($idFoto);
-check(Dokumente::titel($d) === 'Facharztbrief Kardiologische Praxis Dr. Muster 05.12.2026', 'Titel: ' . Dokumente::titel($d));
+check(Dokumente::titel($d) === 'FA Kardiologische Praxis Dr. Muster: Echo', 'Titel: ' . Dokumente::titel($d));
+// --- Benennungsregeln der Praxis ---
+check(Benennung::name(['art' => 'facharzt', 'kurz' => 'Neurologie', 'absender' => 'Neurologische Praxis Dr. Beispiel', 'betreff' => 'Kontrolle Epilepsie - Levetiracetam erhöht auf 1000mg 1-0-1', 'datum' => ''])
+    === 'FA Neurologie: Kontrolle Epilepsie - Levetiracetam erhöht auf 1000mg 1-0-1', 'Schema Facharzt');
+check(Benennung::name(['art' => 'pflegedienst', 'kurz' => 'Musterpflege', 'absender' => '', 'betreff' => '', 'datum' => '']) === 'PD Musterpflege', 'ohne Betreff kein Doppelpunkt');
+check(Benennung::name(['art' => 'sonstiges', 'kurz' => '', 'absender' => '', 'betreff' => 'Rechnung', 'datum' => '']) === 'Rechnung' && Benennung::name(['art' => '', 'kurz' => '', 'absender' => '', 'betreff' => '', 'datum' => '']) === 'Dokument', 'leere Teile fallen weg');
+Benennung::speichern(['an' => '1', 'muster' => '{kuerzel} {kurz}: {betreff}', 'kz' => Benennung::KUERZEL, 'abk' => "Reichenhall = REI\nBeispielstadt=BSP\n"]);
+check(Benennung::name(['art' => 'krankenhaus', 'kurz' => 'Bad Reichenhall', 'absender' => 'Kreisklinik Bad Reichenhall', 'betreff' => 'Pneumonie', 'datum' => '']) === 'KH REI: Pneumonie', 'Abkürzung im Kurznamen');
+check(Benennung::name(['art' => 'krankenhaus', 'kurz' => '', 'absender' => 'Klinikum Beispielstadt, Innere', 'betreff' => 'Pneumonie', 'datum' => '']) === 'KH BSP: Pneumonie', 'Abkürzung im Absender');
+check(str_contains(Ki::prompt(Ki::laden()), 'Reichenhall = REI') && str_contains(Ki::prompt(['zusatz' => '', 'prompt' => '']), Ki::FEST), 'KI bekommt die Abkürzungen, fester Schluss');
+Benennung::speichern(['an' => '1', 'muster' => '{datum} {art} – {absender}', 'kz' => ['facharzt' => 'Facharzt'] + Benennung::KUERZEL, 'abk' => '']);
+check(Dokumente::titel($d) === '05.12.2026 Facharztbrief – Kardiologische Praxis Dr. Muster' && Benennung::laden()['kuerzel']['facharzt'] === 'Facharzt', 'eigenes Muster: ' . Dokumente::titel($d));
+foreach ([['muster' => '{gibtsnicht} x'], ['muster' => 'ohne Platzhalter'], ['muster' => '{betreff} }'], ['muster' => '{betreff}', 'kz' => ['facharzt' => 'zu langes Kürzel hier']], ['muster' => '{betreff}', 'abk' => 'ohne Gleichheitszeichen']] as $falsch) {
+    $fehler = '';
+    try { Benennung::speichern($falsch + ['an' => '1', 'kz' => Benennung::KUERZEL, 'abk' => '']); } catch (InvalidArgumentException $e) { $fehler = $e->getMessage(); }
+    check($fehler !== '', 'abgelehnt: ' . json_encode($falsch, JSON_UNESCAPED_UNICODE));
+}
+Benennung::speichern(['kz' => Benennung::KUERZEL, 'muster' => '{betreff}', 'abk' => '']);
+check(Dokumente::titel($d) === 'Facharztbrief Kardiologische Praxis Dr. Muster 05.12.2026', 'ausgeschaltet: ' . Dokumente::titel($d));
+Benennung::speichern(['an' => '1', 'vorgabe' => '1', 'abk' => '']);
+check(Benennung::laden()['muster'] === Benennung::MUSTER && Benennung::laden()['kuerzel'] === Benennung::KUERZEL, 'Vorgabe wiederhergestellt');
 check(Dokumente::dateiname($d) === '2026-12-05_Facharztbrief_Kardiologische-Praxis-Dr-Muster_Musterfrau.pdf', 'Dateiname: ' . Dokumente::dateiname($d));
 check($d['p_stand'] === 'hand' && $d['p_geb'] === '1955-08-12' && $d['p_nummer'] === '815', 'Patient von Hand');
 check(str_contains(wirft(fn() => Dokumente::patientSpeichern($idFoto, ['nachname' => 'X', 'geburtsdatum' => '31.02.2020'], 'a'), 'Datum'), 'TT.MM.JJJJ'), 'falsches Geburtsdatum');
@@ -158,7 +178,7 @@ Ki::speichern($k, ['anbieter' => '0a0a0a0a', 'datenschutz' => '1']);
 
 // Auftrag an die Basis: Anweisung, Text und Wunsch „JSON“; die Antwort wird geprüft
 $anfragen = [];
-$antwort = ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'datum' => '2026-12-08', 'betreff' => 'Entlassbrief', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.04.1970'],
+$antwort = ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'kurz' => 'Beispielstadt', 'datum' => '2026-12-08', 'betreff' => 'Entlassbrief', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.04.1970'],
     'zusammenfassung' => "Stationär 01.–08.12.2026.\nNeu: Kolonkarzinom, OP geplant.\nBitte Blutbildkontrolle.", 'dringend' => true, 'dringend_grund' => 'Neue Krebsdiagnose'];
 KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string {
     $anfragen[] = $auftrag;
@@ -172,7 +192,18 @@ $d = Dokumente::eins($idKlinik);
 check($d['status'] === 'offen' && $d['art'] === 'krankenhaus' && $d['datum'] === '2026-12-08' && (int)$d['dringend'] === 1 && $d['dringend_grund'] === 'Neue Krebsdiagnose' && $d['ki_stand'] === 'ok', 'Angaben der KI übernommen');
 check($d['p_nachname'] === 'Mustermann' && $d['p_geb'] === '1970-04-01' && $d['p_stand'] === 'ki', 'Patient von der KI (T2med ist aus: keine Suche)');
 check($fhir->suchen === [], 'ohne eingeschaltetes T2med keine Suche');
-check(Dokumente::titel($d) === 'Krankenhausbrief Klinikum Beispielstadt, Innere Medizin 08.12.2026', 'Titel: ' . Dokumente::titel($d));
+check($d['kurz'] === 'Beispielstadt' && Dokumente::titel($d) === 'KH Beispielstadt: Entlassbrief', 'Titel: ' . Dokumente::titel($d));
+// Eigene Anweisung an die KI: gespeichert, benutzt, Vorgabe wiederherstellbar; ohne Feldnamen abgelehnt
+$eigen = str_replace('höchstens 12 Wörter', 'höchstens 6 Wörter', Ki::PROMPT);
+Ki::speichern($k, ['anbieter' => Ki::laden()['anbieter'], 'prompt' => $eigen]);
+check(Ki::laden()['prompt'] === trim($eigen) && str_contains(Ki::prompt(Ki::laden()), 'höchstens 6 Wörter') && str_contains(Ki::prompt(Ki::laden()), Ki::FEST), 'eigene Anweisung gilt');
+$fehler = '';
+try { Ki::speichern($k, ['anbieter' => Ki::laden()['anbieter'], 'prompt' => 'Fasse zusammen.']); } catch (InvalidArgumentException $e) { $fehler = $e->getMessage(); }
+check(str_contains($fehler, 'Feldnamen') && Ki::laden()['prompt'] === trim($eigen), 'Anweisung ohne Feldnamen abgelehnt');
+Ki::speichern($k, ['anbieter' => Ki::laden()['anbieter'], 'prompt' => $eigen, 'prompt_vorgabe' => '1']);
+check(Ki::laden()['prompt'] === '' && str_starts_with(Ki::prompt(Ki::laden()), Ki::PROMPT), 'Vorgabe wiederhergestellt');
+Ki::speichern($k, ['anbieter' => Ki::laden()['anbieter'], 'prompt' => Ki::PROMPT]);
+check(Ki::laden()['prompt'] === '', 'unveränderte Vorgabe wird nicht als eigene gespeichert');
 // Der von Hand eingetragene Patient bleibt beim erneuten Lesen
 Dokumente::setzen($idFoto, ['status' => 'lesen']);
 Ki::lauf($k);
@@ -281,7 +312,7 @@ Akte::ablegen($k, $idKlinik, true, 'Anna Muster');
 $d = Dokumente::eins($idKlinik);
 check(count($fhir->dokumente) === 1 && count($fhir->eintraege) === 1 && $d['status'] === 'erledigt' && (int)$d['abgelegt'] > 0 && $d['fehler'] === '', 'zweiter Versuch schickt nur noch den Eintrag');
 check($fhir->dokumente[0][1] === 'tok-erfunden' && $fhir->dokumente[0][3] === Dokumente::titel($d) && $fhir->kontexte[0]['pid'] === 'p-4711' && $fhir->kontexte[0]['nummer'] === '4711', 'Kontext für den gefundenen Patienten');
-check($fhir->eintraege[0][1] === 'n' && str_contains($fhir->eintraege[0][2], 'Krankenhausbrief') && str_contains($fhir->eintraege[0][2], 'Kolonkarzinom'), 'Eintrag mit Titel und Zusammenfassung');
+check($fhir->eintraege[0][1] === 'n' && str_contains($fhir->eintraege[0][2], 'KH Beispielstadt') && str_contains($fhir->eintraege[0][2], 'Kolonkarzinom'), 'Eintrag mit Titel und Zusammenfassung');
 Dokumente::patientSpeichern($idFoto, ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970'], 'Anna Muster');
 Akte::zuordnen($k, $idFoto);
 Akte::ablegen($k, $idFoto, true, 'Anna Muster');

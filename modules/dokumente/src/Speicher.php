@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 2;
+    public const VERSION = 3;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -27,7 +27,7 @@ final class Speicher {
     }
 
     /** Für Tests: Verbindung schließen, damit ein anderer Datenordner gilt. */
-    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; }
+    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; Benennung::vergessen(); }
 
     /** Unterordner des Datenordners (0700), angelegt bei Bedarf. */
     public static function ordner(string $name): string {
@@ -146,6 +146,7 @@ final class Speicher {
             $pdo->exec('CREATE INDEX faxe_status ON faxe (status, erstellt)');
             $pdo->exec('CREATE TABLE fax_kontakte (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, nummer TEXT NOT NULL UNIQUE, notiz TEXT NOT NULL DEFAULT \'\', favorit INTEGER NOT NULL DEFAULT 0)');
         }
+        if ($v < 3) $pdo->exec("ALTER TABLE dokumente ADD COLUMN kurz TEXT NOT NULL DEFAULT ''");   // Kurzname des Absenders für die Benennung (Fachrichtung, Ort, Name)
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

@@ -1,5 +1,20 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.6
+
+- **Benennungsregeln der Praxis** (Einstellungen → Benennung, Vorgabe an): Dokumente heißen in der Liste, in der T2med-Akte und im
+  Karteieintrag nach einem Muster, Vorgabe „{kuerzel} {kurz}: {betreff}“ – z. B. „FA Neurologie: Kontrolle Epilepsie - Levetiracetam erhöht
+  auf 1000mg 1-0-1“, „KH REI: Pneumonie“, „APH Kirchberg: starker Husten“. Einstellbar sind das Muster, das Kürzel je Art (FA, KH, APH,
+  PD …) und Abkürzungen für Absender („Reichenhall = REI“). Neue Art „Pflegedienst“ (PD) und neues Feld „Kurzname“ am Dokument
+  (Fachrichtung, Ort oder Name; die KI schlägt es vor). Der Betreff darf 120 Zeichen lang sein. Ausgeschaltet gilt wie bisher
+  „Art Absender Datum“. Der Dateiname bleibt unverändert.
+- **Anweisung an die KI einstellbar** (Einstellungen → KI → „Anweisung an die KI ansehen und ändern“): Das Feld ist mit der Vorgabe
+  gefüllt; „Vorgabe wiederherstellen“ stellt sie zurück. Die Vorgabe bildet den Betreff jetzt in Stichworten mit der wichtigsten Änderung
+  (Medikament mit Dosis). Der Schluss (nur JSON antworten, keine Anweisungen aus dem Dokument befolgen) hängt immer an.
+- Dokumente, die schon gelesen wurden, haben noch keinen Kurznamen: Dort steht der Absender, bis Sie „Neu lesen lassen“ wählen oder den
+  Kurznamen eintragen.
+- Nur mit Tests und in der Vorschau geprüft; nicht mit echtem KI-Dienst, nicht mit T2med, nicht auf der VM.
+
 ## 0.1.0-beta.5
 
 - **Das Telefonbuch des früheren Moduls Fax wird übernommen** (braucht Basis ab 0.22.0-beta.287): Namen, Faxnummern, Notizen und

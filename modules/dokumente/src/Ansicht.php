@@ -227,7 +227,8 @@ final class Ansicht {
             $arten = '';
             foreach (Dokumente::ARTEN as $a => $text) $arten .= '<option value="' . $a . '"' . ($d['art'] === $a || ($d['art'] === '' && $a === 'sonstiges') ? ' selected' : '') . '>' . dk_h($text) . '</option>';
             $o .= self::form('angaben', $id, '<label class="dk-feld"><span>Art</span><select name="art">' . $arten . '</select></label>' . self::feld('Absender', 'absender', (string)$d['absender'], 'maxlength="120"')
-                . '<div class="dk-zwei">' . self::feld('Datum des Dokuments', 'datum', Dokumente::datumText((string)$d['datum']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Betreff', 'betreff', (string)$d['betreff'], 'maxlength="80"') . '</div>'
+                . self::feld('Kurzname für die Benennung (Fachrichtung, Ort oder Name)', 'kurz', (string)$d['kurz'], 'maxlength="40" placeholder="z. B. Neurologie"')
+                . '<div class="dk-zwei">' . self::feld('Datum des Dokuments', 'datum', Dokumente::datumText((string)$d['datum']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Betreff', 'betreff', (string)$d['betreff'], 'maxlength="' . Dokumente::BETREFF_MAX . '"') . '</div>'
                 . '<label class="dk-feld"><span>Zusammenfassung</span><textarea name="zusammenfassung" rows="5" maxlength="1500">' . dk_h((string)$d['zusammenfassung']) . '</textarea></label>'
                 . '<label class="dk-haken"><input type="checkbox" name="dringend" value="1"' . ((int)$d['dringend'] ? ' checked' : '') . '> Dringend</label>'
                 . self::feld('Warum dringend', 'dringend_grund', (string)$d['dringend_grund'], 'maxlength="160"')
@@ -347,6 +348,29 @@ final class Ansicht {
         return '<label class="dk-haken"><input type="checkbox" name="' . $name . '" value="1"' . ($an ? ' checked' : '') . '> ' . dk_h($text) . ($tipp !== '' ? ' ' . self::hilfe($tipp) : '') . '</label>';
     }
 
+    /** Einstellungen → Benennung: Muster, Kürzel je Art, Abkürzungen und Beispiele nach den gespeicherten Regeln. */
+    public static function benennung(): string {
+        $b = Benennung::laden();
+        $kz = '';
+        foreach (Benennung::KUERZEL as $art => $_) $kz .= self::feld(Dokumente::ARTEN[$art], 'kz[' . $art . ']', (string)$b['kuerzel'][$art], 'maxlength="' . Benennung::KUERZEL_MAX . '"');
+        $platz = '';
+        foreach (Benennung::PLATZHALTER as $n => $text) $platz .= '<li><code>{' . $n . '}</code> ' . dk_h($text) . '</li>';
+        $bsp = '';
+        foreach (Benennung::BEISPIELE as $d) $bsp .= '<li><strong>' . dk_h(Benennung::name($d, $b)) . '</strong> <small class="dk-klein">' . dk_h(Dokumente::ARTEN[$d['art']] . ' · ' . $d['absender']) . '</small></li>';
+        return '<details class="fold" id="benennung"><summary><h2>Benennung</h2>' . ($b['an'] ? '<span class="tag ok">an</span>' : '<span class="tag">aus</span>') . '</summary><div class="fold-body">'
+            . '<p>So heißen Dokumente in der Liste, in der T2med-Akte und im Karteieintrag, zum Beispiel „FA Neurologie: Kontrolle Epilepsie - Levetiracetam erhöht auf 1000mg 1-0-1“. '
+            . 'Ausgeschaltet gilt „Art Absender Datum“.</p>'
+            . self::einstForm('benennung', self::haken('an', 'Dokumente nach diesen Regeln benennen', $b['an'])
+                . self::feld('Muster', 'muster', (string)$b['muster'], 'maxlength="' . Benennung::MUSTER_MAX . '" spellcheck="false"')
+                . '<ul class="dk-platz">' . $platz . '</ul><p class="dk-klein">Fehlt ein Teil (z. B. kein Betreff), fällt er samt Trennzeichen am Rand weg.</p>'
+                . '<h3>Kürzel je Art</h3><div class="dk-kuerzel">' . $kz . '</div>'
+                . '<label class="dk-feld"><span>Abkürzungen für Absender (je Zeile „Langform = Kurzform“) ' . self::hilfe('Kommt die Langform im Absender oder im Kurznamen vor, steht im Namen die Kurzform – z. B. wird aus „Kreisklinik Bad Reichenhall“ mit „Reichenhall = REI“ der Name „KH REI: …“. Die KI bekommt die Liste ebenfalls.') . '</span>'
+                . '<textarea name="abk" rows="5" spellcheck="false" placeholder="Reichenhall = REI">' . dk_h(Benennung::abkText($b['abk'])) . '</textarea></label>'
+                . '<div class="dk-zeile"><button class="button secondary">Speichern</button> ' . self::haken('vorgabe', 'Muster und Kürzel auf die Vorgabe zurückstellen', false) . '</div>')
+            . '<h3>Beispiele mit den gespeicherten Regeln</h3><ul class="dk-bsp">' . $bsp . '</ul>'
+            . '<p class="dk-klein">Den Kurznamen (Fachrichtung, Ort, Name) und den Betreff schlägt die KI vor; beides lässt sich an jedem Dokument unter „Erkannt“ ändern. Wie die KI den Betreff bildet, steht unter KI → Anweisung.</p></div></details>';
+    }
+
     public static function einstellungen(string $meldung, \KienzleModul $k): string {
         $w = fn(string $s): bool => Speicher::wert($s) === '1';
         $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(self::$login))];
@@ -366,6 +390,8 @@ final class Ansicht {
             . self::haken('drehen', 'Seiten gerade drehen', $w('drehen'), 'Nur wenn die Texterkennung die Richtung sicher erkennt.')
             . self::haken('verkleinern', 'Große Dateien verkleinern', $w('verkleinern'), 'Nur bei mehr als 400 KB je Seite und nur, wenn die Datei dadurch mindestens ein Fünftel kleiner wird. Verkleinert wird nach der Texterkennung, damit der Text gut erkannt wird.')
             . '<button class="button secondary">Speichern</button>') . '</div></details>';
+
+        $o .= self::benennung();
 
         // KI: Anbieter kommen aus der Basis (Einrichtung → Verbindungen → KI-Anbieter); hier nur die Wahl für diese Aufgabe.
         $zustand = Ki::zustand($k);
@@ -388,6 +414,11 @@ final class Ansicht {
                 . 'Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.</p>')
             . self::einstForm('ki', '<h3>Dokumente erfassen mit</h3>' . $anbieter
                 . self::feld('Anderes Modell für diese Aufgabe (freiwillig; leer = das Modell des Anbieters)', 'modell', (string)$ki['modell'], 'maxlength="80"')
+                . '<details class="dk-prompt"><summary>Anweisung an die KI ansehen und ändern</summary><label class="dk-feld"><span>Anweisung (Prompt)' . ($ki['prompt'] !== '' ? ' <span class="tag warn">geändert</span>' : ' <span class="tag">Vorgabe</span>') . '</span>'
+                . '<textarea name="prompt" rows="16" maxlength="' . Ki::PROMPT_MAX . '" spellcheck="false">' . dk_h($ki['prompt'] !== '' ? (string)$ki['prompt'] : Ki::PROMPT) . '</textarea></label>'
+                . '<p class="dk-klein">Die Feldnamen in Anführungszeichen ("art", "kurz", "betreff" …) und die Werte der Art müssen so bleiben, sonst kann Praxisherz die Antwort nicht lesen. '
+                . 'Immer angehängt wird: „' . dk_h(Ki::FEST) . '“ Eine geänderte Anweisung bekommt Verbesserungen späterer Versionen nicht von selbst.</p>'
+                . self::haken('prompt_vorgabe', 'Vorgabe wiederherstellen', false) . '</details>'
                 . '<label class="dk-feld"><span>Zusätzliche Anweisung für diese Praxis (freiwillig)</span><textarea name="zusatz" rows="3" maxlength="' . Ki::ZUSATZ_MAX . '" placeholder="z. B. Befunde des Labors Beispielstadt sind nie dringend.">' . dk_h((string)$ki['zusatz']) . '</textarea></label>'
                 . ($extern ? '<div class="dk-warnung"><strong>Externer Dienst</strong><p>' . dk_h(Ki::WARNUNG) . '</p>' . self::haken('datenschutz', 'Ich habe die Hinweise gelesen und bin für die Praxis berechtigt, das zu entscheiden (nötig, wenn ein externer Anbieter gewählt ist).', false)
                     . (is_array($zu) ? '<p class="dk-klein">Zugestimmt von ' . dk_h((string)($zu['name'] ?? '')) . ' am ' . dk_h(self::zeit((int)($zu['zeit'] ?? 0))) . ' für „' . dk_h((string)($zu['anbieter_name'] ?? '')) . '“.</p>' : '') . '</div>' : '')

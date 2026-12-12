@@ -99,7 +99,7 @@ $s = aufruf($dir, $fehler, 'anna');
 check(str_contains($s, 'role="alert"') && str_contains($s, 'TT.MM.JJJJ'), 'Fehlermeldung wird angezeigt');
 check(!str_contains(aufruf($dir, '/dokumente/?fehler=Boese&s=' . str_repeat('a', 32), 'anna'), 'Boese'), 'fremde Meldung wird nicht angezeigt');
 $s = aufruf($dir, '/dokumente/?id=1&ok=gespeichert', 'anna');
-check(str_contains($s, 'Krankenhausbrief Klinikum Beispielstadt 08.12.2026') && str_contains($s, "Mustermann, Max") && str_contains($s, "class=\"dk-dringend\"") && str_contains($s, 'Neue Krebsdiagnose') && str_contains($s, 'data-dk-akte="4711"')
+check(str_contains($s, 'KH Klinikum Beispielstadt') && str_contains($s, 'name="kurz"') && str_contains($s, "Mustermann, Max") && str_contains($s, "class=\"dk-dringend\"") && str_contains($s, 'Neue Krebsdiagnose') && str_contains($s, 'data-dk-akte="4711"')
     && str_contains($s, "Gespeichert.") && str_contains($s, "patient-karte") && str_contains($s, "data-dringend=\"1\""), 'Angaben, Patient und Dringend in der Ansicht');
 $s = aufruf($dir, '/dokumente/hinweise', 'anna');
 $h = json_decode(strstr($s, "\n#CODE", true), true)['hinweise'];
@@ -144,6 +144,11 @@ check(str_contains(aufruf($dir, '/dokumente/?bereich=erledigt&q=kolonkarzinom', 
 
 // --- Einstellungen (Admin): Bereiche, KI nur mit Bestätigung, T2med ---
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
+check(str_contains($s, 'id="benennung"') && str_contains($s, 'FA Neurologie: Kontrolle Epilepsie - Levetiracetam erhöht auf 1000mg 1-0-1') && str_contains($s, 'name="kz[pflegedienst]"') && str_contains($s, 'name="prompt"') && str_contains($s, 'pflegedienst'), 'Benennung und Anweisung in den Einstellungen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'benennung', 'an' => '1', 'muster' => '{betreff}'])), 'fehler='), 'Benennung nur Admin');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'benennung', 'an' => '1', 'muster' => '{kuerzel} {kurz}: {betreff}', 'kz' => ['facharzt' => 'FA', 'krankenhaus' => 'KH', 'pflegeheim' => 'APH', 'pflegedienst' => 'PD', 'werbung' => '', 'sonstiges' => ''], 'abk' => 'Beispielstadt = BSP'])), 'einstellungen?ok=gespeichert#benennung'), 'Benennung speichern');
+check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'KH BSP: Pneumonie'), 'Beispiel mit Abkürzung');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'benennung', 'an' => '1', 'muster' => '{unsinn}'])), 'fehler='), 'falsches Muster abgelehnt');
 check(code($s) === 200 && str_contains($s, 'data-einst') && str_contains($s, 'id="ki"') && str_contains($s, 'id="t2med"') && str_contains($s, 'Scaneingang') && str_contains($s, 'Schweigepflicht'), 'Einstellungen');
 check(str_contains($s, 'KI-Server im Keller') && str_contains($s, '/verwaltung/verbindungen?v=ki') && !str_contains($s, 'name="schluessel"') && !str_contains($s, 'name="url"'), 'Anbieter der Basis zur Wahl, keine Zugangsdaten im Modul');
 $o = ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => '0b0b0b0b']));
