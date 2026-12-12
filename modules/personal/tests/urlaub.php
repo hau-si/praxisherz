@@ -16,7 +16,7 @@ $annaWer = ['login' => 'anna', 'name' => 'Anna Muster'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 15, 'Schema 15');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 16, 'Schema 16');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2027-04-15', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($a, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'wt' => ['1', '2', '4', '5'], 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -527,6 +527,28 @@ Urlaub::beantragen($max, ['art' => 'krank', 'von' => '2028-06-12'], $erika, true
 check(Urlaub::tageVon($max, Urlaub::eintrag($halb)) === 0.0 && Urlaub::konto($max, 2028)['geplant'] === 3.0, 'krank am halben Urlaubstag: kein halber Tag verbraucht');
 Urlaub::loeschen($kr2, $erika);
 check(Urlaub::konto($max, 2028)['geplant'] === 5.0, 'Krankheit gestrichen: der Urlaub zählt wieder ganz');
+// Urlaubssperre: kein Antrag in dieser Zeit, die Praxisleitung trägt weiter ein; „nur für eine Art“ gilt nur für diese
+check(fehler(fn() => Urlaub::sperreSpeichern(['von' => '2028-10-09', 'bis' => '2028-10-02'], $erika), 'vor dem ersten') && fehler(fn() => Urlaub::sperreSpeichern(['von' => '2020-01-01', 'bis' => '2020-01-05'], $erika), 'Vergangenheit'), 'Urlaubssperre geprüft');
+$s1 = Urlaub::sperreSpeichern(['von' => '2028-10-02', 'bis' => '2028-10-06', 'grund' => 'Quartalsbeginn', 'fuer' => ''], $erika);
+$ich = ['login' => 'max', 'name' => 'Max Mustermann'];
+check(fehler(fn() => Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-09-29', 'bis' => '2028-10-02'], $ich, false), 'Urlaubssperre (Quartalsbeginn)') && fehler(fn() => Urlaub::beantragen($max, ['art' => 'ausgleich', 'von' => '2028-10-04'], $ich, false), 'Urlaubssperre'), 'in der Urlaubssperre kein Antrag');
+check(Urlaub::sperreFuer($max, '2028-10-07', '2028-10-08') === null && isset(Urlaub::sperrtage($max, '2028-10-01', '2028-10-31')['2028-10-06']) && count(Urlaub::sperrtage($max, '2028-10-01', '2028-10-31')) === 5, 'Sperrtage');
+$s2 = Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-10-02', 'bis' => '2028-10-03'], $erika, true);
+check(Urlaub::eintrag($s2)['status'] === 'genehmigt', 'die Praxisleitung trägt in der Urlaubssperre ein');
+Urlaub::loeschen($s2, $erika);
+Urlaub::sperreLoeschen($s1);
+$s1 = Urlaub::sperreSpeichern(['von' => '2028-10-02', 'bis' => '2028-10-06', 'fuer' => $max['art'] === 'azubi' ? 'mfa' : 'azubi'], $erika);
+$s2 = Urlaub::beantragen($max, ['art' => 'urlaub', 'von' => '2028-10-02', 'bis' => '2028-10-03'], $ich, false);
+check(Urlaub::eintrag($s2)['status'] === 'beantragt', 'Urlaubssperre nur für eine andere Art gilt hier nicht');
+// Mindestbesetzung: Tage, an denen ohne die Person zu wenige da wären
+Speicher::einstellen('urlaub_mindest', '0');
+check(Urlaub::unterbesetzt($max, '2028-10-02', '2028-10-03') === [], 'ohne Mindestbesetzung keine Prüfung');
+Speicher::einstellen('urlaub_mindest', '50');
+$ub = Urlaub::unterbesetzt($max, '2028-10-02', '2028-10-03');
+check(count($ub) === 2 && $ub[0]['tag'] === '2028-10-02' && Urlaub::tageKurz(array_column($ub, 'tag')) === '02.10., 03.10.' && Urlaub::tageKurz(['2028-10-02', '2028-10-04', '2028-10-05'], 2) === '02.10., 04.10. und 1 weitere', 'Mindestbesetzung unterschritten: ' . json_encode($ub));
+Speicher::einstellen('urlaub_mindest', '0');
+Urlaub::loeschen($s2, $erika);
+Urlaub::sperreLoeschen($s1);
 Personal::loeschen($mx);
 
 // Akte löschen nimmt alles mit

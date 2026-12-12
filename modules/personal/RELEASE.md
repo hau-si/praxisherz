@@ -1,5 +1,19 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.43
+
+Urlaubssperren und Warnung zur Mindestbesetzung, Wunsch des Nutzers vom 12.12.2026. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im Browser
+angesehen**; nur mit Tests.
+
+- **Urlaubssperren** (Einstellungen → Urlaub und Stundenkonto → Urlaubssperren, Recht `urlaub`; Tabelle `urlaubssperren`, DB 16): Zeitraum, freiwilliger
+  Grund (sehen alle) und „gilt für“ alle oder eine Art der Akte (MFA, Auszubildende …). In der Sperre lässt sich kein Urlaub und kein Freizeitausgleich
+  beantragen (`Urlaub::sperreFuer` in `beantragen`); die Praxisleitung trägt weiter ein. Schon genehmigter Urlaub bleibt, ein vorher gestellter offener
+  Antrag ist in der Liste der Anträge markiert. Das Antragsformular nennt die kommenden Sperren, der Kalender im Antrag und „Mein Jahr“ zeigen die Tage
+  mit rotem Strich (`sp`). Aktionen `sperre-neu|sperre-loeschen`.
+- **Mindestbesetzung beim Genehmigen:** Am Antrag stehen die Tage, an denen ohne die Person weniger Leute anwesend wären als unter „Mindestbesetzung“
+  verlangt (`Urlaub::unterbesetzt`; offene Anträge anderer zählen schon als abwesend, Feiertage und Schließtage nicht). „Genehmigen“ fragt dann nach;
+  es bleibt möglich. Vorher war der Antrag nur farbig markiert. Die Mindestbesetzung ist eine Zahl für die ganze Praxis, nicht je Berufsgruppe.
+
 ## 0.1.0-beta.42
 
 Drei kleinere Punkte aus der Durchsicht, Auftrag des Nutzers vom 12.12.2026. **Nicht auf der VM, nicht mit echter Karte**; nur mit Tests.

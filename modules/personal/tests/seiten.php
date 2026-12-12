@@ -618,6 +618,19 @@ check(str_contains(ort($o), 'ok=konto') && (int)db($dir)->query('SELECT minuten 
 $o = aufruf($dir, '/personal/urlaub?ansicht=konto&ma=1', 'erika', '', 'admin');
 check(str_contains($o, 'Stundenkonto Anna Muster') && str_contains($o, 'Startwert') && str_contains($o, '+12:30') && str_contains($o, 'value="konto-buchung-loeschen"'), 'Konto einer Person für die Praxisleitung');
 check(str_contains(aufruf($dir, '/personal/urlaub?ansicht=team', 'erika', '', 'admin'), 'Stundenkonto') && !str_contains(aufruf($dir, '/personal/urlaub?ansicht=konto&ma=1', 'ben', 'eigenes'), '+12:30'), 'Übersicht mit Stundenkonto; fremdes Konto nicht ohne Recht');
+// Urlaubssperre: anlegen nur mit Recht, sperrt den Antrag, die Praxisleitung trägt weiter ein
+check(str_contains(ort(aufruf($dir, '/personal/urlaub', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'sperre-neu', 'von' => '2027-07-05', 'bis' => '2027-07-09']))), 'fehler='), 'Urlaubssperre nicht ohne Recht');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'sperre-neu', 'von' => '2027-07-05', 'bis' => '2027-07-09', 'grund' => 'Quartalsbeginn', 'fuer' => '']));
+check(ort($o) === '/personal/einstellungen?ok=sperre-neu#urlaubssperren', 'Urlaubssperre eingetragen: ' . ort($o));
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
+check(str_contains($o, 'id="urlaubssperren"') && str_contains($o, 'Quartalsbeginn') && str_contains($o, 'value="sperre-loeschen"') && str_contains($o, 'data-loeschen'), 'Urlaubssperren in den Einstellungen');
+$o = ort(aufruf($dir, '/personal/urlaub', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'urlaub-antrag', 'art' => 'urlaub', 'von' => '2027-07-08', 'bis' => '2027-07-13'])));
+check(str_contains($o, 'fehler=') && str_contains(urldecode($o), 'Urlaubssperre'), 'Antrag in der Urlaubssperre abgelehnt: ' . $o);
+$o = aufruf($dir, '/personal/urlaub?neu=1', 'anna', 'eigenes');
+check(str_contains($o, 'id="pe-sperren"') && str_contains($o, 'Quartalsbeginn') && str_contains($o, '"sperre":["2027-07-05"'), 'Antragsformular nennt die Urlaubssperre');
+check(str_contains(aufruf($dir, '/personal/urlaub?ansicht=jahr&jahr=2027', 'anna', 'eigenes'), 'Urlaubssperre: Quartalsbeginn'), 'Urlaubssperre in „Mein Jahr“');
+$sid = (int)db($dir)->query('SELECT MAX(id) FROM urlaubssperren')->fetchColumn();
+check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'sperre-loeschen', 'id' => (string)$sid]))) === '/personal/einstellungen?ok=sperre-weg#urlaubssperren' && (int)db($dir)->query('SELECT COUNT(*) FROM urlaubssperren')->fetchColumn() === 0, 'Urlaubssperre gelöscht');
 // Vertragsstand: Arbeitstage als Haken
 $o = aufruf($dir, '/personal/team?id=1&reiter=vertrag&v=neu', 'erika', '', 'admin');
 check(str_contains($o, 'name="wt[]" value="1" checked') && str_contains($o, 'name="wt[]" value="5">') && str_contains($o, '(Mo Di Mi Do)'), 'Arbeitstage im Vertragsstand');

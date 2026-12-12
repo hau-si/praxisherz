@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.277
+
+- Gehört zu Personal 0.1.0-beta.43 (Urlaubssperren, Warnung zur Mindestbesetzung beim Genehmigen): Eintrag unter „Neu in Praxisherz“ und Suchwörter
+  „Urlaubssperre“ und „Mindestbesetzung“ in der Suche der Seitenleiste. Nicht auf der VM.
+
 ## 0.22.0-beta.276
 
 - Gehört zu Personal 0.1.0-beta.42 (Nachtschicht bei der Zeitumstellung, Umkleidezeit bei schneller Rückkehr, Stempeln mit Karte unter Sperre). Die Basis
