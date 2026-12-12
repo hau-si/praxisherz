@@ -2,9 +2,9 @@
 declare(strict_types=1);
 // Modul Sono: Fachlogik ohne Webserver (Bausteine, Untersuchungen, Messwerte und Geräteprofil, PDF, Übertragung an T2med mit nachgestellter
 // Schnittstelle, Netzwerkablage, Übernahme alter Bilderordner). Nur erfundene Daten.
-require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSono\{Anleitungen, Ansicht, Bausteine, EinstAnsicht, Fhir, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Tiff, Uebertragung};
+use PraxisherzSono\{Anleitungen, Ansicht, Bausteine, EinstAnsicht, Fhir, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Tiff, Uebertragung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -15,7 +15,7 @@ file_put_contents("$dir/schluessel/sono.key", bin2hex(random_bytes(32)));
 file_put_contents("$dir/verbindungen/sono.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => []],
     'ablage' => ['ausgang' => "$dir/ablage", 'ziele' => [['id' => 'nas', 'name' => 'Praxis-NAS']]]]));
 Speicher::$data = "$dir/daten";
-$k = new KienzleModul('sono', ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
 
 /** Nachgestelltes T2med: merkt sich, was geschrieben würde. */
 final class TestFhir extends Fhir {
@@ -428,7 +428,7 @@ Uebertragung::ablage($k);                                           // neues Bef
 // --- Symbole je Untersuchungsart, Diagnosen an allen mitgelieferten Vorlagen, Beispiel-Befund ---
 require_once dirname(__DIR__, 3) . '/core/php/Symbole.php';
 foreach (Bausteine::ARTEN as $art => $name) {
-    check(isset(Bausteine::SYMBOLE[$art]) && isset(\Kienzle\Core\Symbole::ALLE[Bausteine::SYMBOLE[$art]]), "Symbol für $name");
+    check(isset(Bausteine::SYMBOLE[$art]) && isset(\Praxisherz\Core\Symbole::ALLE[Bausteine::SYMBOLE[$art]]), "Symbol für $name");
     if ($art === 'frei') continue;
     $zahl = ['akut' => 0, 'dauerhaft' => 0];
     foreach (Bausteine::vorlage($art)['organe'] as $o) foreach ($o['bausteine'] as $b) {

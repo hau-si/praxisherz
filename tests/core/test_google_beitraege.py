@@ -1,4 +1,4 @@
-"""Beiträge im Google-Unternehmensprofil (core/lib/kienzle/google_beitraege.py) mit nachgestellter Google-Schnittstelle (keine echten Anfragen):
+"""Beiträge im Google-Unternehmensprofil (core/lib/praxisherz/google_beitraege.py) mit nachgestellter Google-Schnittstelle (keine echten Anfragen):
 Auftrag prüfen, anlegen/ändern/löschen, Zustand bei Google, Standortwechsel, Stand ohne Texte, Verteilung an anmeldende Module."""
 import json
 import os
@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'core' / 'lib'))
-from kienzle import google_beitraege as gb, manifest, verbindungen as v  # noqa: E402
+from praxisherz import google_beitraege as gb, manifest, verbindungen as v  # noqa: E402
 
 BASIS = 'accounts/111/locations/222'
 URL = 'https://www.praxis-beispiel.example.org'
@@ -64,7 +64,7 @@ class Beitraege(unittest.TestCase):
         self.google = Google()
         for p in (mock.patch('urllib.request.urlopen', self.google), mock.patch.object(v, 'STATE', t / 'state'), mock.patch.object(v, 'GOOGLE_STAND', t / 'stand'),
                   mock.patch.object(v, 'GOOGLE_SPOOL', t / 'spool'), mock.patch.object(v, 'ETC', t / 'etc'), mock.patch.object(v, '_group_exists', return_value=False),
-                  mock.patch.object(gb, 'module', return_value=['homepage']), mock.patch.dict(os.environ, {'KIENZLE_GOOGLE_UID': '-1'})):
+                  mock.patch.object(gb, 'module', return_value=['homepage']), mock.patch.dict(os.environ, {'PRAXISHERZ_GOOGLE_UID': '-1'})):
             p.start()
             self.addCleanup(p.stop)
         self.config = {'t2med': None, 'mail': None, 'ablage': [],
@@ -179,7 +179,7 @@ class Beitraege(unittest.TestCase):
     def test_fremder_auftrag_gemeldet(self):
         f = Path(self.tmp.name) / 'spool' / 'homepage' / 'auftrag.json'
         f.write_text('{"format": 1, "beitraege": []}')
-        with mock.patch.dict(os.environ, {'KIENZLE_GOOGLE_UID': str(os.getuid() + 1)}):
+        with mock.patch.dict(os.environ, {'PRAXISHERZ_GOOGLE_UID': str(os.getuid() + 1)}):
             gb.lauf()
         self.assertFalse(f.exists())
         self.assertIn('nicht angenommen', self.stand()['meldung'])
@@ -187,11 +187,11 @@ class Beitraege(unittest.TestCase):
     def test_zeitgeber_statt_pfad(self):
         """systemd bemerkt Dateien in Unterordnern eines Musters nicht: jede Minute per Zeitgeber, keine Pfad-Einheit."""
         vorlagen = Path(__file__).resolve().parents[2] / 'installer' / 'vorlagen'
-        self.assertFalse((vorlagen / 'kienzle-google-beitraege.path').exists())
-        self.assertIn('OnUnitInactiveSec=1min', (vorlagen / 'kienzle-google-beitraege.timer').read_text())
+        self.assertFalse((vorlagen / 'praxisherz-google-beitraege.path').exists())
+        self.assertIn('OnUnitInactiveSec=1min', (vorlagen / 'praxisherz-google-beitraege.timer').read_text())
         install = (vorlagen.parent / 'install.sh').read_text()
-        self.assertIn('kienzle-google-beitraege.timer kienzle-google-beitraege-auffrischen.timer', install)
-        self.assertIn('rm -f /etc/systemd/system/kienzle-google-beitraege.path', install)
+        self.assertIn('praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer', install)
+        self.assertIn('rm -f /etc/systemd/system/praxisherz-google-beitraege.path', install)
 
     def test_ungueltiger_auftrag(self):
         (Path(self.tmp.name) / 'spool' / 'homepage' / 'auftrag.json').write_text('{"format": 1, "beitraege": [{"schluessel": "m1"}]}')

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Anrufstatistik (Seite „Statistik“): liest <daten>/statistik/statistik.sqlite, die lib/telefon-ereignisse schreibt. Darin stehen

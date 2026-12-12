@@ -1,7 +1,7 @@
 // Modul Dokumente: Filter der Liste, Akte öffnen, Hochladen (roh, nie als Formular), stille Abfrage auf Neues.
 (function () {
   'use strict';
-  var csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+  var csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
   var melde = function (text, ok, bei) {
     if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(text, !!ok, bei || null);
   };
@@ -66,11 +66,11 @@
         var d = liste.shift();
         if (!d) {
           if (fehler.length) { zeige(''); melde(fehler.join(' '), false, stand); if (fertig) setTimeout(function () { location.reload(); }, 4000); }
-          else location.assign(location.pathname + '?ok=hochgeladen');
+          else location.assign(location.pathname + '?ok=' + (feld.dataset.dkDanach || 'hochgeladen'));
           return;
         }
         zeige('Lade hoch: ' + d.name + ' …');
-        fetch(feld.dataset.dkHochladen, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Dokumente-Datei': encodeURIComponent(d.name)}, body: d})
+        fetch(feld.dataset.dkHochladen, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf, 'X-Dokumente-Datei': encodeURIComponent(d.name)}, body: d})
           .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t) || {}; } catch (e2) { j = {}; } return {ok: r.ok, status: r.status, j: j}; }); })
           .then(function (r) { if (r.ok) fertig++; else fehler.push(d.name + ': ' + (r.j.error || 'Hochladen nicht möglich (HTTP ' + r.status + ').')); })
           .catch(function () { fehler.push(d.name + ': Keine Verbindung zum Server.'); })
@@ -85,6 +85,28 @@
       spalte.addEventListener('dragleave', function () { spalte.classList.remove('dk-zieh'); });
       spalte.addEventListener('drop', function (e) { e.preventDefault(); spalte.classList.remove('dk-zieh'); if (e.dataTransfer) laden(e.dataTransfer.files); });
     }
+  }
+
+  // Fax-Ausgang: Knopf eines Favoriten füllt die erste freie Empfängerzeile; ein Name aus dem Telefonbuch bringt seine Nummer mit.
+  var faxform = document.querySelector('.dk-faxform');
+  if (faxform) {
+    var zeilen = function () { return Array.prototype.slice.call(faxform.querySelectorAll('[data-fx-empf]')); };
+    var felder = function (z) { var i = z.querySelectorAll('input'); return {name: i[0], nummer: i[1]}; };
+    faxform.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-fx-wahl]');
+      if (!c) return;
+      var frei = zeilen().filter(function (z) { var f = felder(z); return f.name.value === '' && f.nummer.value === ''; })[0] || zeilen()[0];
+      var f = felder(frei), auf = frei.closest('details');
+      if (auf) auf.open = true;
+      f.name.value = c.dataset.name || '';
+      f.nummer.value = c.dataset.nummer || '';
+    });
+    faxform.addEventListener('change', function (e) {
+      var z = e.target.closest('[data-fx-empf]');
+      if (!z || e.target !== felder(z).name) return;
+      var o = Array.prototype.filter.call(document.querySelectorAll('#fx-buch option'), function (x) { return x.value === e.target.value; })[0];
+      if (o && felder(z).nummer.value === '') felder(z).nummer.value = o.dataset.nummer || '';
+    });
   }
 
   // Neues im Hintergrund: nur der kurze Stand; neu geladen wird nur, wenn gerade niemand etwas eingibt.

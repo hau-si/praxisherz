@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.46
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-terminzettel` (vorher `ks-terminzettel`), Datenordner `/var/lib/praxisherz/terminzettel`, Dienste `praxisherz-terminzettel-…`, Programm unter `/opt/praxisherz/terminzettel`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 1.3.0-beta.45
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Meldungen `p.notice`/`p.error` wie die Basis; alle Bereiche der Einstellungen mit Kennung (`#termine`, `#endtext`, `#qr`, `#absage`, `#urlaub`, `#protokoll`), die Suche der Seitenleiste findet sie einzeln. Der gemeinsame Rahmen `[data-einst]` bleibt bewusst aus (ein Formular mit Vorschau). Nicht mit echtem Drucker.

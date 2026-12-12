@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Ablauf der Kasse: Aufruf aus T2med, Besuche und Zugriff je Browser, Zahlungen
@@ -187,7 +187,7 @@ final class App {
             $this->db->query('UPDATE visits SET laedt=0, ladefehler=? WHERE id=?', [mb_substr($p->getMessage(), 0, 1000), $besuch]);
             return;
         } catch (\Throwable $t) {
-            error_log('kienzle-kasse launch: ' . get_class($t));
+            error_log('praxisherz-kasse launch: ' . get_class($t));
             $this->db->query('UPDATE visits SET laedt=0, ladefehler=? WHERE id=?', ['Der Patient ließ sich nicht aus T2med laden. Bitte erneut aus T2med öffnen.', $besuch]);
             return;
         }
@@ -423,15 +423,15 @@ final class App {
         if ($bis > $jetzt) $this->db->query('UPDATE visits SET expires_at=? WHERE context_id=? AND expires_at>?', [$bis, $d['kontext'], $bis]);
         return $result;
     }
-    /** Übergabe des Patienten eines Besuchs an ein anderes Modul (KienzleUebergabe der Basis); liefert den Code für #uebergabe=. */
+    /** Übergabe des Patienten eines Besuchs an ein anderes Modul (PraxisherzUebergabe der Basis); liefert den Code für #uebergabe=. */
     public function uebergabeAn(array $visit, string $ziel, ?int $jetzt = null): string {
         $jetzt ??= time();
-        if (!class_exists('KienzleUebergabe')) throw new Problem('Dafür muss Praxisherz (Basis) aktualisiert werden.', 409);
+        if (!class_exists('PraxisherzUebergabe')) throw new Problem('Dafür muss Praxisherz (Basis) aktualisiert werden.', 409);
         if (self::isManual($visit) || in_array($visit['patient_id'], ['', 'inbox'], true) || $visit['oauth_cipher'] === '' || (int)($visit['laedt'] ?? 0) === 1) {
             throw new Problem('Dieser Patient kam nicht aus T2med; er lässt sich nicht weitergeben.', 409);
         }
         try {
-            return \KienzleUebergabe::schreiben('kasse', $ziel, (string)$visit['context_id'], $this->decrypt((string)$visit['oauth_cipher']), (int)$visit['expires_at'],
+            return \PraxisherzUebergabe::schreiben('kasse', $ziel, (string)$visit['context_id'], $this->decrypt((string)$visit['oauth_cipher']), (int)$visit['expires_at'],
                 (string)($this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '')), $jetzt);
         } catch (\InvalidArgumentException | \RuntimeException $e) {
             throw new Problem($e->getMessage(), 409);
@@ -679,7 +679,7 @@ final class App {
             }
             return $p['invoice_json'] ? $this->processedPdf($m[2]) : null;
         } catch (\Throwable $e) {
-            error_log('kienzle-kasse: Beleg für die Buchhaltung: ' . get_class($e) . ': ' . $e->getMessage());
+            error_log('praxisherz-kasse: Beleg für die Buchhaltung: ' . get_class($e) . ': ' . $e->getMessage());
             return null;
         }
     }
@@ -1231,7 +1231,7 @@ final class App {
                 $this->releaseInboxPdf($inboxId);
                 return ['status' => 'done', 'error' => '', 'path' => $path];
             } catch (Problem $e) {
-                error_log('kienzle-kasse: Rechnungsablage: ' . $e->getMessage());
+                error_log('praxisherz-kasse: Rechnungsablage: ' . $e->getMessage());
                 $this->db->query("UPDATE invoice_inbox SET export_status='failed',export_error=? WHERE id=?", [$e->getMessage(), $inboxId]);
                 return ['status' => 'failed', 'error' => $e->getMessage(), 'path' => ''];
             }
@@ -1273,7 +1273,7 @@ final class App {
                 $ziel = $this->export->export($kopf, $dokument, $zusatz);
                 $this->db->query("UPDATE payments SET export_status = 'done', export_error = '', export_path = ? WHERE id = ?", [$ziel, $paymentId]);
             } catch (Problem $fehler) {
-                error_log('kienzle-kasse: Rechnungsablage: ' . $fehler->getMessage());
+                error_log('praxisherz-kasse: Rechnungsablage: ' . $fehler->getMessage());
                 $this->db->query("UPDATE payments SET export_status = 'failed', export_error = ? WHERE id = ?", [$fehler->getMessage(), $paymentId]);
             }
         });
@@ -1864,7 +1864,7 @@ final class App {
                 ohne_umsatz_seit = ?, geklaert = CASE WHEN ? <> '' THEN ? ELSE geklaert END WHERE id = ?",
             [$neu, $hinweis, $bezahltAm, $antwort['transaction_id'] ?? null, $ohneSeit, $geklaert, $geklaert, $kennung]
         );
-        if ($geklaert !== '') error_log('kienzle-kasse: Kartenzahlung ' . $kennung . ' ohne Umsatz bei SumUp, gilt als nicht erfolgt.');
+        if ($geklaert !== '') error_log('praxisherz-kasse: Kartenzahlung ' . $kennung . ' ohne Umsatz bei SumUp, gilt als nicht erfolgt.');
         if ($neu === 'successful') { $this->numberIssued($kennung); if ($quittung) $this->kartenQuittung($kennung); }
         return $this->db->one('SELECT * FROM payments WHERE id=?', [$kennung]);
     }
@@ -1902,7 +1902,7 @@ final class App {
         return $this->db->locked('reader', fn() => $this->db->locked('payment-' . $id, $ablauf));
     }
     /**
-     * Zeitdienst (kienzle-kasse-zahlungen, jede Minute): gleicht Kartenzahlungen ohne Ergebnis mit SumUp ab, auch wenn das Fenster
+     * Zeitdienst (praxisherz-kasse-zahlungen, jede Minute): gleicht Kartenzahlungen ohne Ergebnis mit SumUp ab, auch wenn das Fenster
      * geschlossen wurde oder der Besuch abgelaufen ist. Für „nicht erfolgt“ erklärte Zahlungen (nach Zeit oder von Hand) fragt er
      * einen Tag lang nach, ob SumUp sie doch als bezahlt meldet. Liefert Zeilen fürs Protokoll (nur Referenz und Stand).
      */
@@ -1962,7 +1962,7 @@ final class App {
             return true;
         });
         if ($bezahlt) $this->numberIssued($id);
-        error_log('kienzle-kasse: Kartenzahlung ' . $id . ' nachträglich von SumUp als bezahlt gemeldet.');
+        error_log('praxisherz-kasse: Kartenzahlung ' . $id . ' nachträglich von SumUp als bezahlt gemeldet.');
         return 'Zahlung ' . $zeile['reference'] . ': nachträglich bezahlt' . ($bezahlt ? '' : ' (im Vorgang gibt es schon eine andere Zahlung)');
     }
     /**
@@ -1976,7 +1976,7 @@ final class App {
             if ($zeile === null || ($zeile['payment_method'] ?? 'card') !== 'card' || $zeile['payment_status'] !== 'successful') return;
             $this->receiptPrint(['id' => $zeile['visit_id']], ['payment_id' => $kennung, 'request_id' => 'quittung-' . $kennung]);
         } catch (\Throwable $fehler) {
-            error_log('kienzle-kasse: Quittung nach Kartenzahlung: ' . ($fehler instanceof Problem ? $fehler->getMessage() : get_class($fehler)));
+            error_log('praxisherz-kasse: Quittung nach Kartenzahlung: ' . ($fehler instanceof Problem ? $fehler->getMessage() : get_class($fehler)));
         }
     }
     /** Bricht eine laufende Kartenzahlung ab bzw. beendet eine offene Überweisung; Verbindungsfehler landen in error_message. */
@@ -2142,7 +2142,7 @@ final class App {
         if ($this->zugangOhneAkte !== null) return ($this->zugangOhneAkte)();
         try {
             $modul = Suite::modul();
-            if (!method_exists(\KienzleFhir::class, 'kontextOhneAkte')) return null;   // Basis zu alt
+            if (!method_exists(\PraxisherzFhir::class, 'kontextOhneAkte')) return null;   // Basis zu alt
             return $modul->t2medZugang(60);
         } catch (\Throwable) {
             return null;
@@ -2178,7 +2178,7 @@ final class App {
         if ($this->kontextOhneAkte !== null) return ($this->kontextOhneAkte)($zugang, $patient);
         $v = ['base_url' => (string)$this->config->get('fhir', 'base_url'), 'api_key' => (string)$this->config->get('fhir', 'api_key', ''),
             'launch_urls' => (array)$this->config->get('fhir', 'launch_urls', []), 'pin' => (bool)$this->config->get('fhir', 'pin_certificate', false)];
-        return (new \KienzleFhir($v, (string)$this->config->get('fhir', 'ca_file', '')))->kontextOhneAkte($zugang, $patient)['kontext'];
+        return (new \PraxisherzFhir($v, (string)$this->config->get('fhir', 'ca_file', '')))->kontextOhneAkte($zugang, $patient)['kontext'];
     }
 
     /** T2med-ID aus früheren Aufrufen aus T2med mit demselben Namen und Geburtsdatum, nur wenn es genau eine gibt; sonst ''. */
@@ -2244,20 +2244,12 @@ final class App {
     // --- Rechnung automatisch drucken ----------------------------------------------------
     /**
      * Ablauf an der Kasse (Einstellungen → Zahlung & Druck): T2med-Rechnung drucken (immer|bezahlt|nie), eigene Rechnungen
-     * (nie|office|receipt), vorgewählte Zahlungsart (card|cash), nach der Zahlung (stehen|15|sofort). Ohne gespeicherten Wert
-     * gelten die früheren Einstellungen (office_printing.invoice_auto, Häkchen „Rechnung nach der Zahlung drucken“).
+     * (nie|office|receipt), vorgewählte Zahlungsart (card|cash), nach der Zahlung (stehen|15|sofort).
      */
     public function ablauf(): array {
         $c = $this->config;
-        $rechnung = $c->get('ablauf', 'rechnung', null) ?? ($c->get('office_printing', 'invoice_auto', true) ? 'immer' : 'nie');
-        return ['rechnung' => (string)$rechnung, 'eigene' => (string)($c->get('ablauf', 'eigene', null) ?? self::eigeneAlt($this->db)),
+        return ['rechnung' => (string)$c->get('ablauf', 'rechnung', 'immer'), 'eigene' => (string)$c->get('ablauf', 'eigene', 'nie'),
             'zahlart' => (string)$c->get('ablauf', 'zahlart', 'card'), 'weiter' => (string)$c->get('ablauf', 'weiter', '15')];
-    }
-    /** Frühere Einstellung der Kassenansicht (Häkchen und Ziel) für eigene Rechnungen. */
-    public static function eigeneAlt(Database $db): string {
-        $rows = array_column($db->query("SELECT key,value FROM settings WHERE key IN ('auto_print','app_print_target')")->fetchAll(), 'value', 'key');
-        if (($rows['auto_print'] ?? '0') !== '1') return 'nie';
-        return ($rows['app_print_target'] ?? '') === 'office' ? 'office' : 'receipt';
     }
     /** Verfügbare Drucker und was davon nach der Zahlung gedruckt wird. */
     public function printSettings(): array {
@@ -2329,7 +2321,7 @@ final class App {
                     $this->druckStand($paymentId, 'simulated', 'Test: ' . $name);
                 }
             } catch (Problem $fehler) {
-                error_log('kienzle-kasse: Rechnungsdruck: ' . $fehler->getMessage());
+                error_log('praxisherz-kasse: Rechnungsdruck: ' . $fehler->getMessage());
                 $this->db->query("UPDATE payments SET print_status = 'failed', print_error = ? WHERE id = ?", [$fehler->getMessage(), $paymentId]);
             }
             if ($eingang !== null) $this->releaseInboxPdf($eingang);

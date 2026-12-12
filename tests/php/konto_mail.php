@@ -5,7 +5,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-function mail_browser(Env $env, Kienzle\Core\Connections $c): Browser {
+function mail_browser(Env $env, Praxisherz\Core\Connections $c): Browser {
     $b = new Browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     return $b;
@@ -42,15 +42,10 @@ function test_konto_profilkopf_und_email_bestaetigen(): void {
     check($env->users->handy($id) === '+49 151 2345678', 'Handynummer mit Ländervorwahl');
     $b->post('/konto/handy', ['handy' => '']);
     check($env->users->handy($id) === '', 'Handynummer nicht entfernt');
-    // Eine Nummer für alles: die frühere „Handynummer für SMS-Code“ gilt weiter, bis hier eine gespeichert wird; ein eigenes Feld gibt es nicht mehr
-    $env->db->store('telefon.' . $id, '+4915112345678');
+    // Eine Nummer für alles: kein eigenes Feld „Handynummer für SMS-Code“ mehr
     $seite = $b->get('/konto')->body;
-    check($env->users->handy($id) === '+4915112345678' && str_contains($seite, 'value="+4915112345678"') && !str_contains($seite, 'Handynummer für SMS-Code') && !str_contains($seite, '/konto/telefon') && substr_count($seite, 'autocomplete="tel"') === 1, 'frühere SMS-Nummer nicht übernommen oder Feld doppelt');
+    check(!str_contains($seite, 'Handynummer für SMS-Code') && !str_contains($seite, '/konto/telefon') && substr_count($seite, 'autocomplete="tel"') === 1, 'Feld für die Handynummer doppelt');
     check($b->post('/konto/telefon', ['telefon' => '0170 1234567'])->status === 404, 'alter Weg /konto/telefon noch offen');
-    $b->post('/konto/handy', ['handy' => '0170 1234567']);
-    check($env->users->handy($id) === '0170 1234567' && $env->db->setting('telefon.' . $id) === null, 'neue Nummer ersetzt die frühere SMS-Nummer');
-    $b->post('/konto/handy', ['handy' => '']);
-    check($env->users->handy($id) === '', 'Handynummer ganz entfernt');
     // Meine Farbe: Avatar und Kopf der Seitenleiste
     $f = $env->users->farbe($id);
     $seite = $b->get('/konto')->body;
@@ -69,7 +64,7 @@ function test_konto_profilkopf_und_email_bestaetigen(): void {
     check($env->users->email($id) === 'anna@example.org', 'Code nach fünf Fehlversuchen noch gültig');
     // gleiche Adresse bei zweitem Konto abgelehnt
     $env->user('bert');
-    check(str_contains((string)(function () use ($env) { try { $env->users->emailStart((int)$env->users->byLogin('bert')['id'], 'ANNA@example.org'); return ''; } catch (Kienzle\Core\Problem $e) { return $e->getMessage(); } })(), 'schon von einem anderen'), 'doppelte Adresse angenommen');
+    check(str_contains((string)(function () use ($env) { try { $env->users->emailStart((int)$env->users->byLogin('bert')['id'], 'ANNA@example.org'); return ''; } catch (Praxisherz\Core\Problem $e) { return $e->getMessage(); } })(), 'schon von einem anderen'), 'doppelte Adresse angenommen');
     $b->post('/konto/email', ['email' => '']);
     check($env->users->email($id) === '', 'Adresse nicht entfernt');
     check($b->post('/konto/email', ['email' => 'kein-mail'])->status === 422, 'ungültige Adresse angenommen');

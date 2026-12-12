@@ -1,3 +1,3 @@
 #!/bin/sh
-# Haken „remove“ des Moduls sono (läuft als ks-sono).
+# Haken „remove“ des Moduls sono (läuft als ph-sono).
 exec /usr/bin/php "$(dirname "$0")/../lib/haken.php" remove

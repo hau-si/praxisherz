@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Einladungen: je Einladung eine Zufallskennung und ein eigenes Schlüsselpaar (P-256). Der geheime Teil bleibt verschlüsselt hier;
@@ -78,7 +78,7 @@ final class Einladungen {
      * Einladung anlegen. $patient: pid (T2med, optional), name, geburtsdatum (JJJJ-MM-TT), telefon, email.
      * @return array{id:string, code:string} code = SMS-Code (nur zum Verschicken, wird nicht gespeichert) oder ''
      */
-    public static function anlegen(\KienzleModul $k, int|array $boegen, array $patient, bool $sms, string $wer, ?int $jetzt = null): array {
+    public static function anlegen(\PraxisherzModul $k, int|array $boegen, array $patient, bool $sms, string $wer, ?int $jetzt = null): array {
         $jetzt ??= time();
         if (self::einstellungen()['pruefung_sperre'] && Pruefung::veraendert()) throw new \InvalidArgumentException('Neue Einladungen sind gesperrt: Der Briefkasten auf dem Webspace wurde verändert (Einstellungen → Briefkasten).');
         // Mehrere Bögen (Gruppe): ein Sammelbogen mit einem Link; nach dem Eingang wird er wieder je Bogen aufgeteilt (Sammelbogen).
@@ -141,7 +141,7 @@ final class Einladungen {
      * Link per SMS und/oder E-Mail verschicken (über den Nachrichten-Ausgang der Basis); den SMS-Code immer in einer eigenen SMS.
      * Texte ohne Gesundheitsangaben. @return list<string> was verschickt wurde (für die Meldung)
      */
-    public static function verschicken(\KienzleModul $k, array $e, array $wege, string $code, string $praxis): array {
+    public static function verschicken(\PraxisherzModul $k, array $e, array $wege, string $code, string $praxis): array {
         $praxis = $praxis !== '' ? $praxis : 'Ihre Praxis';
         $bis = date('d.m.Y', (int)$e['ablauf']);
         $link = self::link($e);
@@ -209,7 +209,7 @@ final class Einladungen {
     }
 
     /** Antworten einer ausgefüllten Einladung (entschlüsselt). */
-    public static function antworten(\KienzleModul $k, array $e): array {
+    public static function antworten(\PraxisherzModul $k, array $e): array {
         if ($e['antworten'] === '') return [];
         $d = json_decode($k->entschluesseln($e['antworten'], 'antworten'), true);
         return is_array($d) ? $d : [];
@@ -269,7 +269,7 @@ final class Einladungen {
     }
 
     /** Antworten (mit Übersetzungen) wieder verschlüsselt speichern. */
-    public static function inhaltSpeichern(\KienzleModul $k, string $id, array $inhalt): void {
+    public static function inhaltSpeichern(\PraxisherzModul $k, string $id, array $inhalt): void {
         Speicher::pdo()->prepare('UPDATE einladungen SET antworten = ?, geaendert = ? WHERE id = ?')
             ->execute([$k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), time(), $id]);
     }
@@ -286,7 +286,7 @@ final class Einladungen {
     }
 
     /** Stand der verschickten Nachrichten: [art, zeit, stand (wartet|gesendet|fehler|unbekannt), meldung]. */
-    public static function nachrichtenStand(\KienzleModul $k, array $e): array {
+    public static function nachrichtenStand(\PraxisherzModul $k, array $e): array {
         $o = [];
         foreach ((array)json_decode((string)($e['nachrichten'] ?? '[]'), true) as $n) {
             if (!is_array($n) || !is_string($n['job'] ?? null)) continue;
@@ -310,7 +310,7 @@ final class Einladungen {
      * Freitexte mit der lokalen Übersetzung (LibreTranslate auf dem Praxisserver) ins Deutsche übersetzen und speichern.
      * Ausgangssprache: die Sprache, in der der Patient den Bogen ausgefüllt hat, sonst automatisch erkannt. @return int Anzahl
      */
-    public static function uebersetzen(\KienzleModul $k, array $e, Lokal $lokal): int {
+    public static function uebersetzen(\PraxisherzModul $k, array $e, Lokal $lokal): int {
         $inhalt = self::antworten($k, $e);
         $texte = self::freitexte($e, $inhalt);
         if (!$texte) return 0;
@@ -410,7 +410,7 @@ final class Einladungen {
     }
 
     /** Antwort prüfen und speichern (verschlüsselt). Wirft bei Unsinn. */
-    private static function uebernehmen(\KienzleModul $k, array $e, array $d, int $zeit): void {
+    private static function uebernehmen(\PraxisherzModul $k, array $e, array $d, int $zeit): void {
         if (($d['id'] ?? '') !== $e['id']) throw new \InvalidArgumentException('Kennung passt nicht.');
         $unklar = [];
         $antworten = Boegen::antwortenPruefen($e['bogen'], $d['antworten'] ?? null, $unklar);
@@ -434,7 +434,7 @@ final class Einladungen {
      * Ausgefüllter Sammelbogen: je Teil eine eigene ausgefüllte Einladung. Der erste Teil bleibt unter der Kennung der Einladung, die
      * weiteren bekommen neue; alle tragen in „gruppe“ die ursprüngliche Kennung. Danach geht alles wie bei einem einzelnen Bogen.
      */
-    private static function aufteilen(\KienzleModul $k, array $e, array $teile, array $inhalt, int $gebOk, int $zeit): void {
+    private static function aufteilen(\PraxisherzModul $k, array $e, array $teile, array $inhalt, int $gebOk, int $zeit): void {
         $pdo = Speicher::pdo();
         $pdo->beginTransaction();
         try {
@@ -476,7 +476,7 @@ final class Einladungen {
      * abholen, entschlüsseln, prüfen und quittieren; danach aufräumen. Ins Protokoll nur Zahlen.
      * @return array{ok:bool, meldung:string, neu:int, verworfen:int}
      */
-    public static function abgleichen(\KienzleModul $k, string $praxis): array {
+    public static function abgleichen(\PraxisherzModul $k, string $praxis): array {
         self::aufraeumen();
         if (!Postfach::eingerichtet()) return ['ok' => true, 'meldung' => 'aus', 'neu' => 0, 'verworfen' => 0];
         $pdo = Speicher::pdo();

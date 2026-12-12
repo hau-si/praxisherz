@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Überweisung und Zahlartwechsel: Kontodaten, EPC-QR-Code, offener Vorgang, Bestätigung, Wechsel nach fehlgeschlagener Zahlung.
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Bank, Config, HttpClient, InvoiceReceipt, Problem, Qr};
+use PraxisherzKasse\{App, Bank, Config, HttpClient, InvoiceReceipt, Problem, Qr};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function problem(callable $fn, string $message, int $http): void {
@@ -13,7 +13,7 @@ final class NoNetwork extends HttpClient {
     public function request(string $method, string $url, array $headers, ?array $body = null, string $caFile = '', bool $pinCertificate = false): array { throw new RuntimeException('Kein Netzzugriff erwartet: ' . $url); }
 }
 function config(string $state, bool $bank = true): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state; $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'mock']; $v['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG'];
     $v['practice'] = ['name' => 'Praxis Beispiel', 'street' => 'Musterstraße 1', 'city' => '12345 Musterstadt'];

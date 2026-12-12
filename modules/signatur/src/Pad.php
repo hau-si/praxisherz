@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /**
  * Pad-Software von signotec (signoPAD-API Linux): Die Bibliotheken liegen nicht im Repository, sondern werden vom Admin

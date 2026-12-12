@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\{Backup, Overview, Server};
+use Praxisherz\Core\{Backup, Overview, Server};
 
 function test_ueberblick(): void {
     $env = new Env();
@@ -43,7 +43,7 @@ function test_ueberblick(): void {
 function test_namensaenderung_setzt_punkte_rot(): void {
     $env = new Env();
     Server::$state = $env->dir . '/servername'; mkdir(Server::$state);
-    Server::$unit = $env->dir . '/kienzle-servername.path'; touch(Server::$unit);
+    Server::$unit = $env->dir . '/praxisherz-servername.path'; touch(Server::$unit);
     Backup::$state = $env->dir . '/sicherung'; mkdir(Backup::$state);
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, null, new Backup($env->db, $env->modules));

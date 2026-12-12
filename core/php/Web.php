@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
-use Kienzle\Core\View as V;
+use Praxisherz\Core\View as V;
 
 /**
  * Webinterface der Basis: Anmeldung, Konto, Benutzerverwaltung und die Prüfung für nginx (/_auth/<modul>).
@@ -224,7 +224,7 @@ final class Web {
 
     private function route(Request $r): Response {
         if ($r->path === '/_health') return $this->health();
-        // Am Zertifikats-Port der Agents (nginx setzt dort immer KIENZLE_AGENT_ZERT) schickt der Agent „name:8444“.
+        // Am Zertifikats-Port der Agents (nginx setzt dort immer PRAXISHERZ_AGENT_ZERT) schickt der Agent „name:8444“.
         if (!$this->config->ownHost($r->header('host'), $r->agentZert !== null ? self::AGENT_PORT : 443)) throw new Problem('Unbekannter Servername.', 421);
         if ($r->path === '/_starter-pruefen') return $this->starterPruefen($r);
         if (str_starts_with($r->path, '/agent/')) return $this->agentApi($r);
@@ -472,7 +472,7 @@ final class Web {
     // ---- Servername ---------------------------------------------------------------------------------------------
     private function srv(): Server { return $this->server ?? new Server($this->db, $this->config); }
 
-    public static string $caFile = '/etc/kienzle/ca/ca.crt';
+    public static string $caFile = '/etc/praxisherz/ca/ca.crt';
 
     /** Anleitung für die Arbeitsplätze: Zertifizierungsstelle und Servername. Ohne Anmeldung erreichbar (vorher vertraut der Browser von Praxisherz noch nicht). */
     private function workstationHelp(?string $error = null, ?string $notice = null): Response {
@@ -939,23 +939,23 @@ final class Web {
         $this->claimFirstAdmin((int)$session['user_id']);
         $access = $this->users->access((int)$session['user_id'])[$module] ?? null;
         if (!$access) return new Response(403);
-        // Lizenz abgelaufen und Frist vorbei: Module außer Telefon und Fax sind gesperrt; nginx leitet dann auf /gesperrt (Kopfzeile X-Kienzle-Gesperrt).
-        if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Kienzle-Gesperrt', 'lizenz');
+        // Lizenz abgelaufen und Frist vorbei: Module außer Telefon und Fax sind gesperrt; nginx leitet dann auf /gesperrt (Kopfzeile X-Praxisherz-Gesperrt).
+        if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Praxisherz-Gesperrt', 'lizenz');
         (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $res = new Response(204);
-        if ($this->modules->wantsPersons($module)) $res = $res->with('X-Kienzle-Personen', $this->modulePersons($module));
+        if ($this->modules->wantsPersons($module)) $res = $res->with('X-Praxisherz-Personen', $this->modulePersons($module));
         return $res
-            ->with('X-Kienzle-Benutzer', $session['login'])
-            ->with('X-Kienzle-Name', rawurlencode($session['display'] !== '' ? $session['display'] : $session['login']))
-            ->with('X-Kienzle-Rolle', $access['admin'] ? 'admin' : 'mitarbeiter')
-            ->with('X-Kienzle-Rechte', implode(',', $access['rights']))
-            ->with('X-Kienzle-Csrf', self::moduleCsrf($session['csrf'], $module))
-            ->with('X-Kienzle-Bestaetigt', (string)(int)$session['confirmed_at'])
-            ->with('X-Kienzle-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
-            ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte'])))
-            ->with('X-Kienzle-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
-            ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r))
-            ->with('X-Kienzle-Karte', $this->karteKopf($r, $module));
+            ->with('X-Praxisherz-Benutzer', $session['login'])
+            ->with('X-Praxisherz-Name', rawurlencode($session['display'] !== '' ? $session['display'] : $session['login']))
+            ->with('X-Praxisherz-Rolle', $access['admin'] ? 'admin' : 'mitarbeiter')
+            ->with('X-Praxisherz-Rechte', implode(',', $access['rights']))
+            ->with('X-Praxisherz-Csrf', self::moduleCsrf($session['csrf'], $module))
+            ->with('X-Praxisherz-Bestaetigt', (string)(int)$session['confirmed_at'])
+            ->with('X-Praxisherz-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
+            ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte'])))
+            ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
+            ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r))
+            ->with('X-Praxisherz-Karte', $this->karteKopf($r, $module));
     }
 
     /**
@@ -1009,7 +1009,7 @@ final class Web {
 
     /** Arbeitsplatz des Browsers für Modulseiten (Name und ob der Agent verbunden ist; leer, wenn unbekannt). */
     private function arbeitsplatzKopf(Request $r): string {
-        $p = $this->ap()->fuerBrowser($r->remote, (string)$r->cookie(Arbeitsplaetze::COOKIE));
+        $p = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
         return $p ? rawurlencode(json_encode(['id' => $p['id'], 'name' => $p['name'], 'online' => time() - (int)$p['zuletzt'] <= Arbeitsplaetze::ONLINE], JSON_UNESCAPED_UNICODE)) : '';
     }
 
@@ -1068,7 +1068,7 @@ final class Web {
         return $c;
     }
 
-    /** CSRF-Marke, die ein Modul in seine Formulare schreibt und mit X-Kienzle-Csrf vergleicht. */
+    /** CSRF-Marke, die ein Modul in seine Formulare schreibt und mit X-Praxisherz-Csrf vergleicht. */
     public static function moduleCsrf(string $sessionCsrf, string $module): string { return hash_hmac('sha256', 'modul:' . $module, $sessionCsrf); }
 
     private function health(): Response {
@@ -1401,7 +1401,7 @@ final class Web {
     private function setupPage(string $token, ?string $error = null): Response {
         $info = $this->users->setupInfo($token);
         if (!$info) return Response::html(V::page('Einrichtungslink ungültig', '<p>Der Link ist abgelaufen oder wurde schon verwendet. '
-            . 'Einen neuen Link erzeugt ein Admin (für Mitarbeiter) oder an der Server-Konsole: <code>sudo kienzle-admin zuruecksetzen &lt;anmeldename&gt;</code></p>', null, $this->config->practice), 404);
+            . 'Einen neuen Link erzeugt ein Admin (für Mitarbeiter) oder an der Server-Konsole: <code>sudo praxisherz-admin zuruecksetzen &lt;anmeldename&gt;</code></p>', null, $this->config->practice), 404);
         $user = $info['user_id'] ? $this->users->find($info['user_id']) : null;
         $body = V::error($error) . '<form method="post" action="/einrichten" class="box"><input type="hidden" name="t" value="' . V::h($token) . '">'
             . ($user ? '<p>Konto: <strong>' . V::h($user['login']) . '</strong></p>'
@@ -1563,7 +1563,7 @@ final class Web {
             ['titel' => 'E-Mail-Adresse hinterlegen', 'text' => 'Damit können Sie ein vergessenes Passwort selbst neu setzen.', 'link' => '/konto', 'fertig' => $this->users->email($uid) !== '']];
         try {
             if ($this->ap()->liste()) $p[] = ['titel' => 'Diesen PC als Arbeitsplatz erkennen lassen', 'text' => 'Dann öffnet „Akte“ die Patientenakte am richtigen Bildschirm.', 'link' => '/konto#arbeitsplatz',
-                'fertig' => (bool)$this->ap()->fuerBrowser($this->req?->remote ?? '', (string)($this->req?->cookie(Arbeitsplaetze::COOKIE) ?? ''))];
+                'fertig' => (bool)$this->ap()->fuerBrowser($this->req?->remote ?? '', Arbeitsplaetze::cookieWert($this->req))];
         } catch (\Throwable) { /* ohne Arbeitsplätze kein Punkt */ }
         return $p;
     }
@@ -2202,7 +2202,7 @@ final class Web {
             . '<button>Speichern</button></form>'
             . (!$self && !$this->users->needsOtp($user) ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/link" class="box">' . V::csrf($this->session['csrf'])
                 . '<p>Passwort vergessen? Ein neuer Einrichtungslink löscht das bisherige Passwort und meldet alle Geräte ab.</p><button>Neuen Einrichtungslink erzeugen</button></form>'
-                : (!$self ? '<p>Admin-Konten (Passwort oder Authenticator-App verloren) setzt man nur an der Server-Konsole zurück: <code>sudo kienzle-admin zuruecksetzen ' . V::h($user['login']) . '</code></p>' : ''))
+                : (!$self ? '<p>Admin-Konten (Passwort oder Authenticator-App verloren) setzt man nur an der Server-Konsole zurück: <code>sudo praxisherz-admin zuruecksetzen ' . V::h($user['login']) . '</code></p>' : ''))
             . (!$self ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/loeschen" class="box">' . V::csrf($this->session['csrf']) . '<button class="danger">Benutzer löschen</button></form>' : '');
         return Response::html(V::page('Benutzer ' . $user['login'], $body, $this->nav(), $this->config->practice), $error ? 422 : 200);
     }
@@ -2346,7 +2346,7 @@ final class Web {
         return Response::html(V::page('Zugang', $this->accessBody($error, $notice), $this->nav(), $this->config->practice), $error ? 422 : 200);
     }
 
-    /** Schlüsseltausch der Verbindung (von kienzle-web nach `nginx -t` gemerkt): true = X25519MLKEM768, false = klassisch, null = unbekannt. */
+    /** Schlüsseltausch der Verbindung (von praxisherz-web nach `nginx -t` gemerkt): true = X25519MLKEM768, false = klassisch, null = unbekannt. */
     private function tlsPq(): ?bool {
         $d = json_decode((string)@file_get_contents($this->config->dataDir . '/tls.json'), true);
         return is_array($d) && is_bool($d['pq'] ?? null) ? $d['pq'] : null;
@@ -2784,7 +2784,7 @@ final class Web {
             $more = '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($m['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">'
                 . ($m['update'] ? '<small class="muted">Neue Version <strong>' . V::h($m['update']['version']) . '</strong>' . ($m['update']['source'] === 'github' ? ' (GitHub' . ($m['update']['signed'] === false ? ', nicht signiert' : '') . ')' : ' (mit der Basis geliefert)')
                     . '. Vorher wird ein Schnappschuss der Moduldaten angelegt; schlägt etwas fehl, springt das Modul zurück.</small>' : '')
-                . ($m['dienste'] ? '<small class="muted">Dienste: ' . V::h(implode(', ', array_map(fn($d) => preg_replace('/^kienzle-|\.service$/', '', $d['name']) . ($d['aktiv'] === true ? ' ✓' : ($d['aktiv'] === false ? ' ✗' : ' ?')), $m['dienste']))) . '</small>' : '')
+                . ($m['dienste'] ? '<small class="muted">Dienste: ' . V::h(implode(', ', array_map(fn($d) => preg_replace('/^praxisherz-|\.service$/', '', $d['name']) . ($d['aktiv'] === true ? ' ✓' : ($d['aktiv'] === false ? ' ✗' : ' ?')), $m['dienste']))) . '</small>' : '')
                 . ($stopped ? $menuItem('dienst-start', 'Starten', 'st:start') : '')
                 . ($m['dienste'] ? $menuItem('dienst-neustart', 'Neu starten', 'st:neustart') : '')
                 . '<details class="mod-del"><summary class="mod-item danger-text">' . V::icon('st:papierkorb') . ' Entfernen …</summary>'
@@ -3453,7 +3453,7 @@ final class Web {
     }
 
     // ---- Neustart -----------------------------------------------------------------------------------------------
-    public static string $restartUnit = '/etc/systemd/system/kienzle-neustart.path';
+    public static string $restartUnit = '/etc/systemd/system/praxisherz-neustart.path';
 
     private function restartPage(?string $error = null, ?string $notice = null): Response {
         $art = $this->req->get('art', 10) === 'server' ? 'server' : 'dienste';
@@ -3650,7 +3650,7 @@ final class Web {
     }
 
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */
-    /** Zertifikats-Port der Agents (gleich AGENT_PORT in core/lib/kienzle/nginx.py und AgentPort im Agent). */
+    /** Zertifikats-Port der Agents (gleich AGENT_PORT in core/lib/praxisherz/nginx.py und AgentPort im Agent). */
     public const AGENT_PORT = 8444;
     /** Ports der Basis, die die Firewall immer für die freigegebenen Netze öffnet (gleich firewall.py: UMLEITUNG_PORT, WEB_PORT, AGENT_PORT). */
     private const FESTE_PORTS = [443 => 'HTTPS (Praxisherz im Browser)', 80 => 'leitet nur auf die sichere Adresse weiter',
@@ -3752,7 +3752,7 @@ final class Web {
         if (!$access || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), (string)($json['csrf'] ?? ''))) {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
-        $platz = $this->ap()->fuerBrowser($r->remote, (string)$r->cookie(Arbeitsplaetze::COOKIE));
+        $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
         if (!$platz) return Response::json(['error' => 'Dieser PC ist nicht erkannt. Bitte einmal unter „Mein Konto“ → „Mein Arbeitsplatz“ den PC wählen (oder den Agent auf diesem PC einrichten).', 'waehlen' => '/konto#arbeitsplatz'], 409);
         if (time() - (int)$platz['zuletzt'] > Arbeitsplaetze::ONLINE) return Response::json(['error' => 'Der Agent auf „' . $platz['name'] . '“ ist gerade nicht verbunden (PC aus oder Dienst gestoppt).'], 409);
         $gdt = Arbeitsplaetze::gdt((string)($json['patientennummer'] ?? ''));
@@ -3762,7 +3762,7 @@ final class Web {
     }
 
     private function akteStand(Request $r): Response {
-        $platz = $this->ap()->fuerBrowser($r->remote, (string)$r->cookie(Arbeitsplaetze::COOKIE));
+        $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
         return Response::json(['stand' => $platz ? $this->ap()->stand($r->get('id', 20), $platz['id']) : 'unbekannt']);
     }
 
@@ -3778,7 +3778,7 @@ final class Web {
     private function arbeitsplatzFold(callable $fold, string $csrf): string {
         $liste = $this->ap()->liste();
         if (!$liste) return '';
-        $gewaehlt = (string)($this->req?->cookie(Arbeitsplaetze::COOKIE) ?? '');
+        $gewaehlt = Arbeitsplaetze::cookieWert($this->req);
         $jetzt = $this->ap()->fuerBrowser($this->req?->remote ?? '', $gewaehlt);
         $opt = '<option value="">Automatisch (über die Adresse dieses PCs)</option>';
         foreach ($liste as $p) $opt .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $gewaehlt ? ' selected' : '') . '>' . V::h($p['name'] . ($p['online'] ? '' : ' (nicht verbunden)')) . '</option>';
@@ -3977,7 +3977,7 @@ final class Web {
                     . 'erfolgt mit dem angezeigten Benutzer und einem Kennwort, das Sie hier vergeben (8 bis 64 Zeichen). Erreichbar nur, wenn die Firewall '
                     . '„Drucken über Windows-Freigabe (445)“ für das Praxisnetz freigegeben ist.</p>';
                 foreach ($st['fileshares'] as $f) {
-                    $user = 'ks-' . $f['modul'];
+                    $user = 'ph-' . $f['modul'];
                     $fs .= '<form method="post" action="/verwaltung/drucker" class="box">' . $this->hidden('dateifreigabe', ['key' => $f['key']])
                         . '<p><strong>' . V::h($f['name']) . '</strong> – ' . V::h($f['label']) . ' <small>(Modul ' . V::h($f['modul']) . ')</small><br>'
                         . ($f['on'] ? 'Eingeschaltet: <code>\\\\' . V::h($this->printerHost()) . '\\' . V::h($f['name']) . '</code>, Benutzer <code>' . V::h($user) . '</code>'
@@ -4384,7 +4384,7 @@ final class Web {
         $out = '<p>Alle Einstellungen der Basis und der Module (Zertifizierungsstelle, Schlüssel, Verbindungen, '
             . 'Firewall, Einstellungen der Module, auf Wunsch die Benutzerkonten) in einer Datei, verschlüsselt mit einem Passwort Ihrer Wahl (Argon2id, XChaCha20-Poly1305). '
             . 'Ohne das Passwort ist die Datei wertlos – es wird nirgends gespeichert. Einspielen an der Konsole: '
-            . '<code>sudo kienzle-sicherung einstellungen-einspielen DATEI</code>.</p>';
+            . '<code>sudo praxisherz-sicherung einstellungen-einspielen DATEI</code>.</p>';
         if ($e) {
             $out .= '<div class="box wide notice"><p>Bereit: <strong>' . V::h($e['datei']) . '</strong> (' . V::date($e['zeit']) . ', ' . $e['dateien'] . ' Dateien, '
                 . max(1, (int)($e['groesse'] / 1024)) . ' KB' . ($e['mit_sicherungspasswort'] ? ', mit Sicherungspasswort' : '') . '). Wird nach 24 Stunden gelöscht.</p>'
@@ -4554,7 +4554,7 @@ final class Web {
 
     private function checkCsrf(Request $r): void {
         $sent = $r->field('csrf', 100);
-        if ($sent === '') $sent = $r->header('x-kienzle-csrf');
+        if ($sent === '') $sent = $r->header('x-praxisherz-csrf');
         if (!$this->session || !hash_equals((string)$this->session['csrf'], $sent)) throw new Problem('Die Seite ist veraltet. Bitte neu laden und noch einmal versuchen.', 403);
     }
 

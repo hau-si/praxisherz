@@ -1,18 +1,18 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Firewall im Webinterface. Das Webinterface wählt nur Netze und Optionen; die Regeln erzeugt und lädt der root-Dienst
- * kienzle-firewall (core/lib/kienzle/firewall.py) aus festen Vorlagen. Ports der Module kommen aus deren module.toml
+ * praxisherz-firewall (core/lib/praxisherz/firewall.py) aus festen Vorlagen. Ports der Module kommen aus deren module.toml
  * (Modulverzeichnis); freigeschaltet werden sie einzeln mit ihrer Kennung „<modul>/<n>“.
  *
  * Schutz vor Aussperren: Das anfragende Gerät muss in einem freigegebenen Netz liegen, und ohne Bestätigung binnen
  * zwei Minuten stellt der Dienst die vorherigen Regeln wieder her. Grundlage: kienzle-suite-beta (src/Firewall.php).
  */
 final class Firewall {
-    public static string $state = '/var/lib/kienzle/firewall';
-    public static string $unit = '/etc/systemd/system/kienzle-firewall.path';
+    public static string $state = '/var/lib/praxisherz/firewall';
+    public static string $unit = '/etc/systemd/system/praxisherz-firewall.path';
     private const KEY = 'firewall_config';
 
     public function __construct(private Database $db, private Network $network, private Modules $modules) {}

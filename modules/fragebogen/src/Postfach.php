@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Verbindung zum Briefkasten auf der Subdomain der Praxis (Ordner briefkasten/ im Repository). Der Praxisserver ruft nur hinaus
@@ -26,7 +26,7 @@ final class Postfach {
         return $schema . '://' . $host . (isset($t['port']) ? ':' . (int)$t['port'] : '') . $pfad;
     }
 
-    public static function einrichten(\KienzleModul $k, string $url, string $schluessel): void {
+    public static function einrichten(\PraxisherzModul $k, string $url, string $schluessel): void {
         $url = self::adressePruefen($url);
         $schluessel = strtolower(trim($schluessel));
         if ($schluessel !== '' && !preg_match('/^[0-9a-f]{64}$/D', $schluessel)) throw new \InvalidArgumentException('Der Verbindungsschlüssel hat nicht das richtige Format (64 Zeichen 0–9 und a–f).');
@@ -43,7 +43,7 @@ final class Postfach {
     /**
      * Ein Abgleich. @return array{0:bool,1:array,2:string} Erfolg, Antwort, Meldung (ohne Inhalte)
      */
-    public static function abgleich(\KienzleModul $k, array $daten): array {
+    public static function abgleich(\PraxisherzModul $k, array $daten): array {
         if (!self::eingerichtet()) return [false, [], 'Der Briefkasten ist noch nicht eingerichtet (Fragebogen → Einstellungen).'];
         try {
             $geheim = $k->entschluesseln(Speicher::wert('bk_schluessel'), 'briefkasten');

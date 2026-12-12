@@ -18,10 +18,10 @@ Restic auf SMB: die robusteste und sicherste Lösung wählen; Ergebnis siehe M6.
 | Nr. | Entscheidung | Vorschlag | Begründung |
 |---|---|---|---|
 | E1 | Sprachen | Webteil der Basis in **PHP** (Paketversion von Ubuntu 26.04), root-Dienste und Prüfprogramm in **Python 3** nur mit Standardbibliothek, Shell nur für dünne Starter | Admin, Firewall-Oberfläche und Updater liegen in PHP vor; die root-Seite der Firewall ist schon Python. Python bringt `tomllib` mit, also kein eigener TOML-Leser. Keine Paketverwaltung (Composer, pip) für die Basis. |
-| E2 | Zugang über Port 443 | **nginx** als Reverse-Proxy mit `auth_request`: jede Anfrage an `/<modulpfad>` wird erst von der Basis geprüft. Die Basis setzt dann Benutzer und Rechte als Kopfzeilen, das Modul läuft über einen Unix-Socket. | Apache (wie in der Beta) hat kein vergleichbares `auth_request`. Von außen kommende Kopfzeilen `X-Kienzle-*` werden immer verworfen. |
-| E3 | Ablage auf dem Server | Programme: `/opt/kienzle/<teil>/releases/<version>/`, aktiv über den Verweis `/opt/kienzle/<teil>/current`. Konfiguration: `/etc/kienzle/`. Daten: `/var/lib/kienzle/<teil>/` (0700). Sockets: `/run/kienzle/`. | Aufbau für Versionsordner und Rücksprung (M4) gleich von Anfang an. `<teil>` ist `core` oder die Modul-ID. |
-| E4 | Datenbank | SQLite je Teil (`/var/lib/kienzle/core/core.sqlite`), Migrationen mit Versionsnummer wie in der Beta (`src/Database.php`) | bewährt, sicherbar per `VACUUM INTO` |
-| E5 | Ein Leser für `module.toml` | Nur das Python-Prüfprogramm liest `module.toml`. Es schreibt ein geprüftes Verzeichnis `/var/lib/kienzle/core/modules.json`, und der PHP-Teil liest nur diese Datei. | keine zwei TOML-Leser, die sich auseinanderentwickeln |
+| E2 | Zugang über Port 443 | **nginx** als Reverse-Proxy mit `auth_request`: jede Anfrage an `/<modulpfad>` wird erst von der Basis geprüft. Die Basis setzt dann Benutzer und Rechte als Kopfzeilen, das Modul läuft über einen Unix-Socket. | Apache (wie in der Beta) hat kein vergleichbares `auth_request`. Von außen kommende Kopfzeilen `X-Praxisherz-*` werden immer verworfen. |
+| E3 | Ablage auf dem Server | Programme: `/opt/praxisherz/<teil>/releases/<version>/`, aktiv über den Verweis `/opt/praxisherz/<teil>/current`. Konfiguration: `/etc/praxisherz/`. Daten: `/var/lib/praxisherz/<teil>/` (0700). Sockets: `/run/praxisherz/`. | Aufbau für Versionsordner und Rücksprung (M4) gleich von Anfang an. `<teil>` ist `core` oder die Modul-ID. |
+| E4 | Datenbank | SQLite je Teil (`/var/lib/praxisherz/core/core.sqlite`), Migrationen mit Versionsnummer wie in der Beta (`src/Database.php`) | bewährt, sicherbar per `VACUUM INTO` |
+| E5 | Ein Leser für `module.toml` | Nur das Python-Prüfprogramm liest `module.toml`. Es schreibt ein geprüftes Verzeichnis `/var/lib/praxisherz/core/modules.json`, und der PHP-Teil liest nur diese Datei. | keine zwei TOML-Leser, die sich auseinanderentwickeln |
 | E6 | Tests | PHP-Testskripte im Stil der Beta (`php tests/…php`, ohne PHPUnit), Python mit `unittest`, ein gemeinsamer Aufruf `tests/run-all.sh`. Dazu GitHub Actions mit einem Job im Container `ubuntu:26.04`. | gleiche Arbeitsweise wie bisher; der Container prüft Paketnamen und Programmversionen von 26.04 |
 | E7 | root-Aktionen | Wie in der Beta: Das Webinterface legt eine kleine Anfragedatei ab, eine systemd-`.path`-Einheit startet den root-Dienst, und der prüft Eigentümer, Größe und Inhalt streng. **Kein sudo.** | bewährt; umgeht die sudoers-Eigenheiten von sudo-rs ganz |
 | E8 | Versionen | `core/VERSION` beginnt bei `0.1.0`, `core_api = "1"`. Jeder Meilenstein erhöht die Basis-Version (0.1 → 0.8). `1.0.0` erst, wenn Basis und SumUp-Modul auf der Test-VM laufen. | `AGENTS.md`: jede Änderung erhöht die Version |
@@ -52,19 +52,19 @@ Der Installer (M7) wächst ab M2 mit, damit jeder Stand auf der VM installierbar
 
 - Ordner nach `ARCHITEKTUR.md`: `core/`, `modules/`, `installer/`, `tests/`, dazu `core/VERSION` (0.1.0) und `core/API` (1).
 - `docs/MODULE-TOML.md`: Referenz aller Felder mit Pflicht/optional, erlaubten Werten und Beispiel.
-- `core/lib/kienzle/manifest.py` und Befehl `core/bin/kienzle-modul-pruefen <ordner>`. Ausgabe auf Deutsch,
+- `core/lib/praxisherz/manifest.py` und Befehl `core/bin/praxisherz-modul-pruefen <ordner>`. Ausgabe auf Deutsch,
   Rückgabewert 0 oder 1, auf Wunsch `--json` mit der geprüften, vereinheitlichten Beschreibung.
 - Prüfregeln (Auszug):
   - Unbekannte Schlüssel sind ein Fehler (Tippfehler fallen auf).
   - `id` nur `[a-z][a-z0-9-]{1,30}`, `version` nach SemVer, `core_api` von dieser Basis unterstützt.
-  - `user` muss `ks-<id>` sein, `data` genau `/var/lib/kienzle/<id>`, `upstream` nur `unix:/run/kienzle/<id>.sock`.
+  - `user` muss `ph-<id>` sein, `data` genau `/var/lib/praxisherz/<id>`, `upstream` nur `unix:/run/praxisherz/<id>.sock`.
   - `web.path` nach dem Muster `/[a-z0-9-]+`, nicht reserviert (`/anmelden`, `/verwaltung`, `/_auth`, `/_health`, `/api` …).
   - Firewall-Ports 1–65535, `tcp`/`udp`, Bereiche erlaubt; 443 und SSH bleiben der Basis vorbehalten.
   - `rights`: IDs eindeutig, Bezeichnung vorhanden.
   - `backup.paths` nur innerhalb des Datenordners.
   - Haken (`hooks.*`, `backup.snapshot`): relative Pfade im Modulordner, ohne `..` und Verweise, ausführbar.
   - `hooks.apparmor` nur aus einer Freigabeliste (vorerst `gs`, `qpdf`).
-  - Paket- und Dienstnamen per Muster geprüft, Dienste nur `kienzle-<id>-*.service`.
+  - Paket- und Dienstnamen per Muster geprüft, Dienste nur `praxisherz-<id>-*.service`.
 - Zusätzliche Felder gegenüber dem Beispiel in `ARCHITEKTUR.md` (Ergebnis der Abstimmung):
   - `hooks.busy`: meldet „gerade beschäftigt“, zum Beispiel bei einer laufenden Kartenzahlung; sperrt Updates (M4).
   - `hooks.health`: Gesundheitsprüfung nach dem Start (M4).
@@ -100,10 +100,10 @@ Die Musterprüfungen (Portbereiche, Namen) folgen `scripts/firewall-apply.py` (`
   - *Mitarbeiter* mit den angekreuzten Rechten aus `[[rights]]` der Module.
 - **OTP für alle Admin-Rollen:**
   - TOTP nach RFC 6238 (SHA-1, 6 Stellen, 30 s, ±1 Zeitfenster), ein Code wird nur einmal angenommen.
-  - Das Geheimnis wird mit libsodium verschlüsselt gespeichert, der Schlüssel liegt nur für root und `ks-core` lesbar unter `/etc/kienzle/`.
+  - Das Geheimnis wird mit libsodium verschlüsselt gespeichert, der Schlüssel liegt nur für root und `ph-core` lesbar unter `/etc/praxisherz/`.
   - Einrichtung per QR-Code (Paket `qrencode`, SVG) oder Code zum Abtippen.
 - **Wiederherstellungscodes:** 10 Codes, nur als Prüfsumme gespeichert, je einmal gültig. Sie werden einmal angezeigt, mit Druckseite.
-- **Zurücksetzen nur an der Konsole:** `sudo kienzle-admin zuruecksetzen <benutzer>` setzt OTP und Passwort zurück und gibt einen einmaligen Einrichtungslink aus.
+- **Zurücksetzen nur an der Konsole:** `sudo praxisherz-admin zuruecksetzen <benutzer>` setzt OTP und Passwort zurück und gibt einen einmaligen Einrichtungslink aus.
 - **Ersteinrichtung:** Der Installer gibt einen einmaligen Link aus; über ihn wird der erste Admin angelegt, mit Pflicht-OTP.
 - **Sitzungen:**
   - Leerlauf- und Höchstdauer einstellbar.
@@ -112,12 +112,12 @@ Die Musterprüfungen (Portbereiche, Namen) folgen `scripts/firewall-apply.py` (`
 - **Schutz:** Sperre je Absender mit wachsender Dauer plus eine Gesamtbremse, CSRF-Token, Origin-Prüfung,
   Cookies mit `Secure; HttpOnly; SameSite=Strict`, Kopfzeilen für CSP und `frame-ancestors`.
 - **Weitergabe an Module:** `docs/MODUL-SCHNITTSTELLE.md` beschreibt `/_auth` und die Kopfzeilen
-  `X-Kienzle-Benutzer`, `X-Kienzle-Rollen`, `X-Kienzle-Rechte`. nginx entfernt diese Kopfzeilen aus jeder Anfrage von außen.
+  `X-Praxisherz-Benutzer`, `X-Praxisherz-Rollen`, `X-Praxisherz-Rechte`. nginx entfernt diese Kopfzeilen aus jeder Anfrage von außen.
   Module prüfen die Rechte noch einmal; dafür gibt es eine kleine PHP-Hilfsdatei.
-- nginx-Vorlage und php-fpm-Pool `ks-core`, systemd-Einheiten gehärtet (`NoNewPrivileges`, `ProtectSystem=strict`, …).
+- nginx-Vorlage und php-fpm-Pool `ph-core`, systemd-Einheiten gehärtet (`NoNewPrivileges`, `ProtectSystem=strict`, …).
 - **Lokale Zertifizierungsstelle (E9).** Sie gehört schon in M2, damit HTTPS von Anfang an mit dem endgültigen Zertifikat läuft.
   - Der Installer erzeugt auf dem Server eine Stamm-CA „Praxisherz <Praxisname>“ (ECDSA P-256, 30 Jahre).
-    Ihr privater Schlüssel liegt nur für root lesbar unter `/etc/kienzle/ca/` und wird nur zum Ausstellen benutzt.
+    Ihr privater Schlüssel liegt nur für root lesbar unter `/etc/praxisherz/ca/` und wird nur zum Ausstellen benutzt.
   - Die CA trägt eine **Namensbeschränkung** (`nameConstraints`) auf die Namen und Adressen der Praxis
     (Servername, `*.praxis.internal` o. Ä., die privaten Netze aus der Firewall). Selbst mit gestohlenem CA-Schlüssel
     lassen sich damit keine gültigen Zertifikate für fremde Seiten wie Banken ausstellen.
@@ -128,7 +128,7 @@ Die Musterprüfungen (Portbereiche, Namen) folgen `scripts/firewall-apply.py` (`
   - Die Beta pinnt heute den Fingerabdruck des Server-Zertifikats (`client/main.go`, `tests/tls-pin.py`).
     Mit der CA pinnt der Starter stattdessen die CA, sodass ein erneuertes Server-Zertifikat den Starter nicht bricht.
   - Die CA ist Teil der Sicherung (M6), damit nach einem Totalausfall die Arbeitsplätze nicht neu eingerichtet werden müssen.
-  - Werkzeug: `openssl` aus Ubuntu, Aufruf nur über den root-Dienst `kienzle-zertifikat`.
+  - Werkzeug: `openssl` aus Ubuntu, Aufruf nur über den root-Dienst `praxisherz-zertifikat`.
 
 **Übernahme aus der Beta:**
 
@@ -147,7 +147,7 @@ Die Musterprüfungen (Portbereiche, Namen) folgen `scripts/firewall-apply.py` (`
 - Wiederherstellungscodes: einmal gültig, danach ungültig.
 - Sperren nach Fehlversuchen, Ablauf und Netzbindung der Sitzungen, CSRF und Origin.
 - Rechte-Trennung: Ein Kassen-Admin bekommt bei `/_auth` keine Kienzlezeit-Rechte; Mitarbeiter erreichen keine Verwaltung.
-- Gefälschte `X-Kienzle-*`-Kopfzeilen werden verworfen: Test mit echtem nginx im CI-Container.
+- Gefälschte `X-Praxisherz-*`-Kopfzeilen werden verworfen: Test mit echtem nginx im CI-Container.
 - Geheimnisse erscheinen nie in Antworten oder Protokollen.
 
 Zusätzliche Tests für die CA:
@@ -160,7 +160,7 @@ Zusätzliche Tests für die CA:
 OTP bei Anmeldung und Bestätigung; Admins behalten OTP als Rückfall; nur über den Servernamen.
 
 **Stand:** umgesetzt mit Basis 0.2.0 (22.11.2026). Abweichungen vom Plan: eigene php-fpm-Instanz je Teil statt des
-php-fpm-Dienstes der Distribution (Härtung je Dienst); Socket-Ordner je Teil; Konsole `kienzle-admin`.
+php-fpm-Dienstes der Distribution (Härtung je Dienst); Socket-Ordner je Teil; Konsole `praxisherz-admin`.
 
 **VM:** Installation, CA auf einem Windows- und einem macOS-Arbeitsplatz einspielen (Browser ohne Warnung, auch
 Prüfung der Namensbeschränkung), Ersteinrichtung mit OTP-App, Anmeldung, Mitarbeiterkonto, Zurücksetzen an der Konsole.
@@ -173,13 +173,13 @@ Prüfung der Namensbeschränkung), Ersteinrichtung mit OTP-App, Anmeldung, Mitar
 
 **Ergebnis (prüfbar):**
 
-- Eigene nftables-Tabelle `inet praxisherz` (bis Basis 0.22.0-beta.247 `inet kienzle`), andere Regeln des Servers bleiben unberührt.
+- Eigene nftables-Tabelle `inet praxisherz` (bis Basis 0.22.0-beta.247 `inet praxisherz`), andere Regeln des Servers bleiben unberührt.
 - Immer freigegeben aus den Praxisnetzen: 443 (Basis). SSH ist wählbar. Modul-Ports aus `modules.json` schaltet der Admin einzeln frei.
 - **Neu gegenüber der Beta:** Richtlinie `drop` als Vorgabe (Beta: `accept`, nur verwaltete Ports gesperrt). Der bisherige Modus bleibt als Wahl „nur verwaltete Ports sperren“.
 - Schutz vor Aussperren bleibt:
   - Das anfragende Gerät muss in einem freigegebenen Netz liegen.
   - Ohne Bestätigung binnen 120 s werden die alten Regeln wiederhergestellt.
-  - Beim Start lädt `kienzle-firewall.service` die bestätigten Regeln.
+  - Beim Start lädt `praxisherz-firewall.service` die bestätigten Regeln.
 - Kienzlefon-Einträge aus der festen Liste der Beta entfallen. Sie kommen später über die `module.toml` der Module Fax und Telefon.
 - Die ausgehende Freigabeliste (`ARCHITEKTUR.md`: optional) ist **nicht** Teil von M3. Vorschlag: nach Schritt 2.
 
@@ -215,9 +215,9 @@ landen, nach dem Start geprüft werden und bei Fehlern automatisch auf den vorhe
    `manifest.json.sig`. Veröffentlicht als GitHub-Release in `hau-si/praxisherz`; Tags `core-v0.4.0`,
    `sumup-v2.0.0`; Beta = Vorabversion.
 2. **Signatur ohne externe Zertifizierungsstelle:** ein eigenes Ed25519-Schlüsselpaar, erzeugt mit `ssh-keygen -t ed25519`.
-   Signiert und geprüft wird mit `ssh-keygen -Y sign/verify` (Namensraum `kienzle-release`); openssh ist auf jedem Ubuntu Server vorhanden.
+   Signiert und geprüft wird mit `ssh-keygen -Y sign/verify` (Namensraum `praxisherz-release`); openssh ist auf jedem Ubuntu Server vorhanden.
    - Das Vertrauen entsteht **durch den Installer**: Er bringt den öffentlichen Schlüssel mit nach
-     `/etc/kienzle/release-keys/allowed_signers`. Danach nimmt der Server nur Releases an, die mit dem
+     `/etc/praxisherz/release-keys/allowed_signers`. Danach nimmt der Server nur Releases an, die mit dem
      zugehörigen privaten Schlüssel signiert sind. Eine CA oder ein Dienst von außen ist nicht nötig.
    - Den Installer selbst prüft man einmal von Hand: Der Fingerabdruck des Schlüssels steht in `README.md` und
      `docs/INSTALLATION.md`. Der Installer gibt ihn aus, damit man beide vergleichen kann.
@@ -229,7 +229,7 @@ landen, nach dem Start geprüft werden und bei Fehlern automatisch auf den vorhe
    - Ein Schlüsselwechsel geht nur über ein Release, das mit einem bereits vertrauten Schlüssel signiert ist.
 3. **Prüfen vor dem Auspacken:** Signatur, Teil und Kanal, Version neuer als die installierte (kein Zurückstufen
    von außen), Prüfsummen, `module.toml` mit dem Prüfprogramm aus M1, API-Verträglichkeit.
-4. **Versionsordner:** Auspacken nach `/opt/kienzle/<teil>/releases/<version>/` (root, nur lesbar für den Dienst).
+4. **Versionsordner:** Auspacken nach `/opt/praxisherz/<teil>/releases/<version>/` (root, nur lesbar für den Dienst).
    Die laufende Version wird dabei nicht angefasst.
 5. **Sicherung:** Ist eine Sicherung eingerichtet (M6), läuft vorher eine restic-Sicherung. Immer gibt es zusätzlich
    einen lokalen Schnappschuss der Daten des Teils über seinen `backup.snapshot`-Haken.
@@ -283,10 +283,10 @@ Module legen Dateien ab, ohne die NAS-Zugangsdaten zu kennen; T2med- und E-Mail-
   - Ziele mit Name, Art (SMB oder SFTP), Server, Freigabe bzw. Pfad, Benutzer, Passwort bzw. SSH-Schlüssel.
   - Knopf „Verbindung prüfen“: schreibt, liest und löscht eine Testdatei.
   - Passwörter verschlüsselt, nach dem Speichern nie wieder angezeigt.
-- **Kein Mount:** Übertragung per `smbclient` bzw. `sftp` durch den Dienstbenutzer `ks-ablage`, ohne root.
+- **Kein Mount:** Übertragung per `smbclient` bzw. `sftp` durch den Dienstbenutzer `ph-ablage`, ohne root.
 - **Schnittstelle für Module:**
   - Ein Modul legt eine Datei und eine kleine Auftragsdatei (Ziel-Name, Unterordner, Dateiname) in seinen Ordner `ablage-ausgang/`.
-  - `ks-ablage` liest über eine Gruppe, überträgt, bestätigt und löscht.
+  - `ph-ablage` liest über eine Gruppe, überträgt, bestätigt und löscht.
   - Wiederholung bei Fehlern, Platzhalter `{jahr}`/`{monat}`.
   - Dateinamen werden geprüft (keine Pfadteile, kein `..`).
 - Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.
@@ -295,10 +295,10 @@ Module legen Dateien ab, ohne die NAS-Zugangsdaten zu kennen; T2med- und E-Mail-
   - E-Mail (SMTP): Server, Port, `starttls`/`smtps`, Benutzer, Passwort, Absender.
   - Je Verbindung „Verbindung prüfen“ (T2med: `/metadata`; E-Mail: Anmeldung am Server ohne Versand oder Testmail an eine einzugebende Adresse).
   - Liste, welches Modul welche Verbindung wofür nutzt (`purpose` aus `[[connections]]`).
-- **Weitergabe:** Der root-Dienst schreibt je Modul nur die angemeldeten Verbindungen nach `/etc/kienzle/verbindungen/<id>.json`
-  (0640, root:ks-<id>). Ändert der Admin eine Verbindung, werden die Dateien neu geschrieben und die Module benachrichtigt.
+- **Weitergabe:** Der root-Dienst schreibt je Modul nur die angemeldeten Verbindungen nach `/etc/praxisherz/verbindungen/<id>.json`
+  (0640, root:ph-<id>). Ändert der Admin eine Verbindung, werden die Dateien neu geschrieben und die Module benachrichtigt.
 - **Modul-eigene Geheimnisse:** kleine Hilfsdatei, mit der Module ihre eigenen Zugänge mit libsodium verschlüsseln;
-  Schlüssel je Modul unter `/etc/kienzle/schluessel/<id>.key` (0640, root:ks-<id>), für die Basis nicht lesbar.
+  Schlüssel je Modul unter `/etc/praxisherz/schluessel/<id>.key` (0640, root:ph-<id>), für die Basis nicht lesbar.
 
 **Übernahme:**
 
@@ -323,24 +323,24 @@ Unterordner (`{jahr}`/`{monat}`); SFTP nur mit Schlüssel; Prüfungen laufen im 
 
 ## M6 – Backup mit restic 🖥 ✅
 
-**Stand:** umgesetzt in Basis 0.6.0 (`docs/RELEASE.md`). Abweichungen: ein Schnappschuss mit Tag `kienzle` statt Tags je Teil;
+**Stand:** umgesetzt in Basis 0.6.0 (`docs/RELEASE.md`). Abweichungen: ein Schnappschuss mit Tag `praxisherz` statt Tags je Teil;
 SFTP- und REST-Server im CI-Container stehen noch aus. `--wiederherstellen` ist schon in M6 dabei.
 
 **Ziel:** Verschlüsselte, geprüfte Sicherung aller Teile nach `ARCHITEKTUR.md`, Abschnitt Backup.
 
 **Ergebnis (prüfbar):**
 
-- Root-Dienst `kienzle-sicherung` (Python) mit systemd-Timern: täglich Sicherung, wöchentlich `forget --prune` und
+- Root-Dienst `praxisherz-sicherung` (Python) mit systemd-Timern: täglich Sicherung, wöchentlich `forget --prune` und
   `restic check`, monatlich `check --read-data-subset` und Probe-Wiederherstellung.
   Aufbewahrung einstellbar, Vorgabe 7/4/12/3.
 - **Einrichtung:**
   - Ziel aus M5 wählen.
-  - Repository-Passwort zufällig erzeugen (40 Zeichen), Ablage `/etc/kienzle/sicherung/passwort` (root, 0600).
+  - Repository-Passwort zufällig erzeugen (40 Zeichen), Ablage `/etc/praxisherz/sicherung/passwort` (root, 0600).
   - Einmal das **Wiederherstellungsblatt** zum Drucken: Passwort, Ziel, Repository-ID, Schritte für die Wiederherstellung von Hand mit restic.
   - Danach zeigt das Webinterface das Passwort nie wieder.
 - **Ablauf:**
   - Schnappschuss-Haken je Teil als dessen Benutzer; die Basis sichert ihre Datenbank per `VACUUM INTO`.
-  - Gesichert werden `/etc/kienzle` und die Datenordner, keine Programme. Das Repository-Passwort selbst wird nicht gesichert.
+  - Gesichert werden `/etc/praxisherz` und die Datenordner, keine Programme. Das Repository-Passwort selbst wird nicht gesichert.
   - restic-Tags je Teil.
 - **Probe-Wiederherstellung:** Datenbanken in einen Testordner, `PRAGMA integrity_check`, Ergebnis in der Glocke.
   Die Glocke meldet auch eine zu alte letzte Sicherung; E-Mail optional, folgt später.
@@ -357,7 +357,7 @@ SFTP- und REST-Server im CI-Container stehen noch aus. `--wiederherstellen` ist 
    Er ist der stärkste Schutz vor Erpressungstrojanern, weil der Praxisserver selbst keine Sicherungen löschen kann.
 3. **Nur wenn das NAS kein SFTP kann: SMB über ein Kernel-Mount nur während der Sicherung.**
    - Der root-Dienst hängt die Freigabe mit `mount.cifs` ein (`vers=3.1.1`, `seal` für Verschlüsselung, `sec=ntlmssp`,
-     Zugangsdatei 0600, Einhängepunkt 0700 unter `/run/kienzle/sicherung/`).
+     Zugangsdatei 0600, Einhängepunkt 0700 unter `/run/praxisherz/sicherung/`).
    - restic arbeitet dann auf das lokale Verzeichnis; danach wird die Freigabe sofort wieder ausgehängt.
    - Außerhalb der Sicherungszeit ist die Freigabe also nicht erreichbar, auch nicht für einen Angreifer auf dem Server.
    - Verworfen: der SMB-Treiber von rclone. Er ist deutlich jünger als der CIFS-Treiber des Kernels und in Verbindung mit restic wenig erprobt.
@@ -395,7 +395,7 @@ SMB per `mount.cifs` braucht Kernel-Rechte; das prüft nur die Test-VM.
 ## M7 – Installer für Ubuntu 26.04 🖥 ✅
 
 **Stand:** umgesetzt in Basis 0.7.0 (`docs/RELEASE.md`). `--wiederherstellen` kam schon mit M6. Überblicke der Module sammelt
-ein eigener root-Dienst (`kienzle-ueberblick`), weil das Webinterface keine Haken als Modul-Benutzer starten darf.
+ein eigener root-Dienst (`praxisherz-ueberblick`), weil das Webinterface keine Haken als Modul-Benutzer starten darf.
 
 **Ziel:** Eine Standard-Installation von Ubuntu Server 26.04.1 wird mit einem Befehl zu Praxisherz (nur Basis). Erneutes Ausführen ändert nichts Unerwünschtes.
 
@@ -403,7 +403,7 @@ ein eigener root-Dienst (`kienzle-ueberblick`), weil das Webinterface keine Hake
 
 - `installer/install.sh` prüft vorab: Ubuntu 26.04, root, systemd, mindestens 2 Kerne, 4 GB RAM, 100 GB Speicher (nur Warnung), Internet.
 - Wartet bis zu 10 Minuten auf die Paketsperre, installiert Pakete und richtet ein:
-  - Benutzer `ks-core`, `ks-ablage`,
+  - Benutzer `ph-core`, `ph-ablage`,
   - Ordner mit Rechten nach E3,
   - nginx, php-fpm-Pool, lokale CA und Zertifikat (M2),
   - **CUPS und Samba (E10):** CUPS lauscht auf dem Server und ist aus den Praxisnetzen nur über die Firewall-Freigabe
@@ -415,7 +415,7 @@ ein eigener root-Dienst (`kienzle-ueberblick`), weil das Webinterface keine Hake
 - Am Ende: einmaliger Einrichtungslink.
 - AppArmor: lokale Regeln unter `/etc/apparmor.d/local/` je Datenordner aus `hooks.apparmor` der Module.
 - Optionen:
-  - `--admin-reset` (ruft `kienzle-admin` auf),
+  - `--admin-reset` (ruft `praxisherz-admin` auf),
   - `--wiederherstellen` (Totalausfall aus restic mit den Angaben vom Wiederherstellungsblatt),
   - `--kanal beta`.
 - `installer/autoinstall.yaml`: Vorlage für die Standard-ISO, startet am Ende den Installer. Keine eigene ISO.
@@ -455,7 +455,7 @@ in Schritt 2 in dieses Format.
 ## M8 – Druckerverwaltung in der Basis 🖥 ✅
 
 **Stand:** umgesetzt in Basis 0.8.0 (`docs/RELEASE.md`). Samba gibt nur ausdrücklich markierte Warteschlangen frei
-(`/etc/samba/kienzle-drucker.conf`); das ersetzt `load printers = yes` aus M7.
+(`/etc/samba/praxisherz-drucker.conf`); das ersetzt `load printers = yes` aus M7.
 
 **Ziel:** Drucker werden einmal in der Basis eingerichtet, und alle Module nutzen sie (E10).
 Danach ist die Basis bereit für das SumUp- und das Terminzettel-Modul (Schritt 2).
@@ -464,7 +464,7 @@ Danach ist die Basis bereit für das SumUp- und das Terminzettel-Modul (Schritt 
 
 - Verwaltung „Drucker“: Drucker im Netz und an USB suchen, Warteschlange anlegen und entfernen.
   Bondrucker als RAW, A4-Drucker über IPP Everywhere, Testseite.
-- Root-Dienst `kienzle-drucker` über eine Anfragedatei (E7). Nur er ruft `lpadmin` auf;
+- Root-Dienst `praxisherz-drucker` über eine Anfragedatei (E7). Nur er ruft `lpadmin` auf;
   kein Modul und auch nicht der PHP-Dienst der Basis ist Mitglied der Gruppe `lpadmin`.
 - **Virtuelle Drucker der Module** aus `[[printers]]`:
   - Bei Installation und Update des Moduls legt der Dienst Backend und PPD aus dem Modulordner an (root, 0755 bzw. 0644).
@@ -501,7 +501,7 @@ wie die Module (entschieden am 22.11.2026). **Stand:** umgesetzt in Basis 0.11.0
 
 - Endpunkte: `/.well-known/openid-configuration`, `/oidc/authorize`, `/oidc/token`, `/oidc/userinfo`, `/oidc/jwks`, `/oidc/abmelden`.
 - Authorization Code mit PKCE S256 (Pflicht für öffentliche Dienste), ID-Token ES256 (Schlüssel verschlüsselt in der Datenbank),
-  Code 60 s und einmal, Zugangsmarke 1 h, Claims `sub`, `preferred_username`, `name`, `groups` (`kienzle-admin`, `modul:<id>`, `modul:<id>:admin`).
+  Code 60 s und einmal, Zugangsmarke 1 h, Claims `sub`, `preferred_username`, `name`, `groups` (`praxisherz-admin`, `modul:<id>`, `modul:<id>:admin`).
 - Verwaltung → Dienste: Dienst anlegen (Weiterleitungen genau, https), Geheimnis nur einmal sichtbar, neues Geheimnis, entfernen;
   Zugang „alle“, „nur Admins“ oder „mit Zugang zu Modul X“.
 - Nicht enthalten: Refresh-Token, Einwilligungsseite (nur vom Admin eingetragene Dienste), dynamische Registrierung, CORS für Browser-Apps.

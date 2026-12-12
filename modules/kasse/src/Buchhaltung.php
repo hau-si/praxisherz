@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Buchhaltung: bezahlte Rechnungen als Buchungen für DATEV (Buchungsstapel im DATEV-Format, je Monat) und für Lexware Office.
@@ -282,7 +282,7 @@ final class Buchhaltung {
             $this->db->query("UPDATE buch_stapel SET ablage='ok', ablage_text=? WHERE id=?", [($ordner !== '' ? $ordner . '/' : '') . $zip['name'], $id]);
             return true;
         } catch (\RuntimeException $e) {
-            error_log('kienzle-kasse: DATEV-Ablage: ' . $e->getMessage());
+            error_log('praxisherz-kasse: DATEV-Ablage: ' . $e->getMessage());
             $this->db->query("UPDATE buch_stapel SET ablage='fehler', ablage_text=? WHERE id=?", [mb_substr($e->getMessage(), 0, 200), $id]);
             return false;
         }
@@ -369,7 +369,7 @@ final class Buchhaltung {
         return false;
     }
 
-    // ---- Automatik (Dienst kienzle-kasse-buchhaltung, jede Minute) -------------------------------------------------
+    // ---- Automatik (Dienst praxisherz-kasse-buchhaltung, jede Minute) -------------------------------------------------
 
     /** DATEV: am Monatsanfang den Vormonat (ab dem Monat des Einschaltens) und Nachträge; Lexware Office: neue Posten senden. */
     public function lauf(int $jetzt, ?Lexware $api = null, int $max = 30): array {

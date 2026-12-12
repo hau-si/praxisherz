@@ -1,0 +1,10 @@
+# Praxisherz, Modul telefon: Aufträge für Piper und die Ansagen (Auftragsdatei aus der Weboberfläche).
+[Unit]
+Description=Praxisherz Modul telefon (Ansagen, Aufträge)
+
+[Path]
+PathExists=/var/lib/praxisherz/telefon/kienzlefon/auftrag.json
+Unit=praxisherz-telefon-ansagen.service
+
+[Install]
+WantedBy=multi-user.target

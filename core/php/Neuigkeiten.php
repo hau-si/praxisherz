@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * „Was ist neu“ auf der Startseite: kurze, von Hand geschriebene Hinweise in Alltagssprache (core/neuigkeiten.json, neueste zuerst),

@@ -4,14 +4,14 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\Lizenz;
+use Praxisherz\Core\Lizenz;
 
 const TEST_KEY = 'PH-ABCDE-FGHJK-LMNPQ-RSTUV-WXYZ2';
 
 function liz_env(?array $status): Env {
     $env = new Env();
     Lizenz::$state = $env->dir . '/lizenz'; mkdir(Lizenz::$state);
-    Lizenz::$unit = $env->dir . '/kienzle-lizenz.path'; touch(Lizenz::$unit);
+    Lizenz::$unit = $env->dir . '/praxisherz-lizenz.path'; touch(Lizenz::$unit);
     if ($status !== null) file_put_contents(Lizenz::$state . '/status.json', json_encode($status));
     return $env;
 }
@@ -43,9 +43,9 @@ function test_zustaende_und_frist(): void {
     $l = new Lizenz(liz_env(gueltig(['status' => 'abgelaufen', 'gueltig_bis' => time() - 3 * 86400, 'ablauf' => time() - 3 * 86400]))->db);
     $s = $l->stand();
     check($s['zustand'] === 'frist' && $s['rest_tage'] === 18 && !$l->gesperrt('kasse') && str_contains($l->hinweis(), 'In 18 Tagen') && str_contains($s['grund'], 'abgelaufen'), 'Frist falsch: ' . json_encode($s));
-    // Frist vorbei: alles außer Telefon und Fax gesperrt.
+    // Frist vorbei: alles außer Telefon und Dokumente gesperrt.
     $l = new Lizenz(liz_env(gueltig(['status' => 'gesperrt', 'ablauf' => time() - 22 * 86400]))->db);
-    check($l->stand()['zustand'] === 'gesperrt' && $l->gesperrt('kasse') && $l->gesperrt('signatur') && !$l->gesperrt('telefon') && !$l->gesperrt('fax'), 'Sperre nach der Frist falsch');
+    check($l->stand()['zustand'] === 'gesperrt' && $l->gesperrt('kasse') && $l->gesperrt('signatur') && !$l->gesperrt('telefon') && !$l->gesperrt('dokumente'), 'Sperre nach der Frist falsch');
     // Monatliche Prüfung gelingt nicht mehr (Server nicht erreichbar): Status bleibt „gueltig“, ablauf = letzte Prüfung + 31 Tage.
     $l = new Lizenz(liz_env(gueltig(['geprueft' => time() - 40 * 86400, 'ablauf' => time() - 9 * 86400, 'fehler' => 'Lizenzserver nicht erreichbar']))->db);
     check($l->stand()['zustand'] === 'frist' && str_contains($l->stand()['grund'], 'monatliche Lizenzprüfung'), 'ausgefallene Prüfung nicht erkannt');
@@ -60,7 +60,7 @@ function test_sperre_der_module_und_hinweise(): void {
     $env = liz_env(gueltig(['status' => 'abgelaufen', 'typ' => 'demo', 'gueltig_bis' => time() - 30 * 86400, 'ablauf' => time() - 30 * 86400]));
     [$b] = admin_browser($env);
     $r = $b->get('/_auth/kasse');
-    check($r->status === 403 && $r->header('X-Kienzle-Gesperrt') === 'lizenz' && $r->header('X-Kienzle-Benutzer') === null, 'Modul trotz abgelaufener Lizenz erreichbar');
+    check($r->status === 403 && $r->header('X-Praxisherz-Gesperrt') === 'lizenz' && $r->header('X-Praxisherz-Benutzer') === null, 'Modul trotz abgelaufener Lizenz erreichbar');
     $seite = $b->get('/gesperrt');
     check($seite->status === 200 && str_contains($seite->body, 'Diese Anwendung ist gesperrt') && str_contains($seite->body, 'Telefon und Fax laufen weiter') && str_contains($seite->body, 'href="/verwaltung/lizenz"'), 'Erklärseite fehlt');
     $start = $b->get('/')->body;
@@ -71,7 +71,7 @@ function test_sperre_der_module_und_hinweise(): void {
     $env->users->setAccess($id, 'kasse', false, ['paid']);
     $m = new Browser($env);
     $m->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
-    check($m->get('/_auth/kasse')->status === 403 && $m->get('/_auth/beispiel')->header('X-Kienzle-Gesperrt') === null, 'Sperre für Mitarbeiter bzw. Kopfzeile ohne Zugang');
+    check($m->get('/_auth/kasse')->status === 403 && $m->get('/_auth/beispiel')->header('X-Praxisherz-Gesperrt') === null, 'Sperre für Mitarbeiter bzw. Kopfzeile ohne Zugang');
     $g = $m->get('/gesperrt')->body;
     check(str_contains($g, 'Praxisleitung') && !str_contains($g, 'href="/verwaltung/lizenz"') && !str_contains($m->get('/')->body, 'lizenz-hinweis'), 'Mitarbeiter sieht Verwaltungslink oder Hinweis');
     check($m->get('/verwaltung/lizenz')->status === 403, 'Mitarbeiter auf der Lizenzseite');
@@ -84,8 +84,8 @@ function test_sperre_der_module_und_hinweise(): void {
 function test_seite_und_anfragen(): void {
     $env = liz_env(gueltig());
     [$b] = admin_browser($env);
-    $up = new Kienzle\Core\Updates($env->db, $env->config);
-    Kienzle\Core\Updates::$state = $env->dir . '/update'; mkdir(Kienzle\Core\Updates::$state);
+    $up = new Praxisherz\Core\Updates($env->db, $env->config);
+    Praxisherz\Core\Updates::$state = $env->dir . '/update'; mkdir(Praxisherz\Core\Updates::$state);
     $b->web = fn() => $b->defaultWeb(null, $up);
     $seite = $b->get('/verwaltung/lizenz');
     check($seite->status === 200 && str_contains($seite->body, 'Lizenz gültig') && str_contains($seite->body, 'Praxis Dr. med. Erika Beispiel') && str_contains($seite->body, 'PH-…-WXYZ2')
@@ -167,7 +167,7 @@ function test_abo_seite_und_auftraege(): void {
     $r = $b->post('/verwaltung/lizenz', $felder + ['bestaetigt' => '1']);
     $req = json_decode((string)file_get_contents($env->dir . '/anfragen/lizenz.json'), true);
     check($r->status === 303 && $req === ['action' => 'abo', 'art' => 'start', 'daten' => ['stellen' => ['voll' => 2, 'dreiviertel' => 1, 'halb' => 1, 'weiterbildung' => 1], 'zahlweise' => 'jahr',
-        'code' => 'ABCD2345', 'zurueck' => 'https://kienzle.example.org/verwaltung/lizenz']], 'Auftrag „start“ falsch: ' . json_encode($req));
+        'code' => 'ABCD2345', 'zurueck' => 'https://praxisherz.example.org/verwaltung/lizenz']], 'Auftrag „start“ falsch: ' . json_encode($req));
     check(str_contains(implode("\n", $env->audit->recent()), 'lizenz-abo-start'), 'nicht protokolliert');
     unlink($env->dir . '/anfragen/lizenz.json');
     // Ergebnis des Dienstes: Knopf zur Bezahlseite (nur https), Fehlermeldung
@@ -199,7 +199,7 @@ function test_abo_seite_und_auftraege(): void {
     check(json_decode((string)file_get_contents($env->dir . '/anfragen/lizenz.json'), true) === ['action' => 'abo', 'art' => 'pause', 'daten' => ['pause' => true]], 'Auftrag „Pause“');
     unlink($env->dir . '/anfragen/lizenz.json');
     $b->post('/verwaltung/lizenz', ['aktion' => 'abo-portal']);
-    check(json_decode((string)file_get_contents($env->dir . '/anfragen/lizenz.json'), true)['daten'] === ['zurueck' => 'https://kienzle.example.org/verwaltung/lizenz'], 'Auftrag „Portal“');
+    check(json_decode((string)file_get_contents($env->dir . '/anfragen/lizenz.json'), true)['daten'] === ['zurueck' => 'https://praxisherz.example.org/verwaltung/lizenz'], 'Auftrag „Portal“');
     unlink($env->dir . '/anfragen/lizenz.json');
 }
 
@@ -207,7 +207,7 @@ function test_pausiertes_abo_sperrt_sofort(): void {
     // Lizenz dem Datum nach gültig, Abo pausiert: sofort gesperrt (ohne 21 Tage Frist), Telefon und Fax frei, Fortsetzen angeboten.
     $env = liz_env(abo_stand('pausiert', ['status' => 'pausiert']));
     $l = new Lizenz($env->db);
-    check($l->stand()['zustand'] === 'gesperrt' && $l->gesperrt('kasse') && !$l->gesperrt('telefon') && !$l->gesperrt('fax') && str_contains($l->hinweis(), 'bis das Abo fortgesetzt wird'), 'Pause sperrt nicht sofort');
+    check($l->stand()['zustand'] === 'gesperrt' && $l->gesperrt('kasse') && !$l->gesperrt('telefon') && !$l->gesperrt('dokumente') && str_contains($l->hinweis(), 'bis das Abo fortgesetzt wird'), 'Pause sperrt nicht sofort');
     [$b] = admin_browser($env);
     check($b->get('/_auth/kasse')->status === 403, 'Modul trotz Pause erreichbar');
     $seite = $b->get('/verwaltung/lizenz')->body;

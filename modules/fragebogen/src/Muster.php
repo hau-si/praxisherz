@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Mitgelieferte Fragebögen (eigene Texte, in Vorlagen frei änderbar). Der CAT-Test ist nur als Gerüst dabei: Sein Wortlaut ist

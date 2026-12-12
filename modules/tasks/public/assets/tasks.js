@@ -6,14 +6,14 @@
   document.querySelectorAll('[data-hochladen]').forEach((feld) => {
     const wahl = feld.querySelector('input[type="file"]');
     const stand = feld.querySelector('.tk-ablage-stand');
-    const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+    const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
     const sagen = (text, fehler) => { stand.hidden = false; stand.textContent = text; stand.classList.toggle('fehler', !!fehler); };
     const senden = (datei) => {
       if (!datei) return;
       if (datei.size > 7 * 1024 * 1024) { sagen('Die Datei ist zu groß (höchstens 7 MB).', true); return; }
       sagen('„' + datei.name + '“ wird hochgeladen …');
       fetch(feld.dataset.hochladen, { method: 'POST', credentials: 'same-origin', body: datei,
-        headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Tasks-Datei': encodeURIComponent(datei.name) } })
+        headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf, 'X-Tasks-Datei': encodeURIComponent(datei.name) } })
         .then((r) => r.json().catch(() => ({ error: 'Hochladen nicht möglich.' })).then((d) => ({ ok: r.ok, d })))
         .then(({ ok, d }) => {
           if (!ok || d.error) { sagen(d.error || 'Hochladen nicht möglich.', true); return; }
@@ -242,7 +242,7 @@
   'use strict';
   const box = document.querySelector('[data-scan-warte]');
   if (!box) return;
-  const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+  const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
   const liste = box.querySelector('[data-scan-liste]');
   const SPEICHER = 'tk-scanwarte';
   let eintraege = [];
@@ -291,7 +291,7 @@
     });
   };
   const senden = (daten) => fetch(box.dataset.scanWarte, { method: 'POST', credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf }, body: JSON.stringify(daten) })
+    headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf }, body: JSON.stringify(daten) })
     .then((r) => r.json().catch(() => ({})).then((j) => (r.ok ? j : { stand: 'fehler', text: j.error || 'Fehler (HTTP ' + r.status + ').' })))
     .catch(() => ({ stand: 'fehler', text: 'Server nicht erreichbar. Bitte noch einmal scannen.' }));
   const uebernehmen = (x, j) => {
@@ -363,7 +363,7 @@
 // „Packung scannen“ liest Ablaufdatum und Charge über /tasks/vorrat/lesen und trägt sie ein (ohne Skript erledigt das der Server beim Speichern).
 (() => {
   'use strict';
-  const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+  const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
   const codeartig = (text) => /artikel=\d+/.test(text) || /^(\]|\[\)>|-?\d{7,}$|01\d{14})/.test(text) || /[␝␞\u001d]/.test(text);
   const suche = document.querySelector('input[data-vneu-suche]');
   if (suche) {
@@ -422,7 +422,7 @@
       const code = feld.value.trim();
       if (code === '') return;
       zeigen('Wird gelesen …', '');
-      fetch(feld.dataset.scanLesen, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf },
+      fetch(feld.dataset.scanLesen, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf },
         body: JSON.stringify({ code, artikel: Number(feld.dataset.artikel || 0) }) })
         .then((r) => r.json())
         .then((d) => {

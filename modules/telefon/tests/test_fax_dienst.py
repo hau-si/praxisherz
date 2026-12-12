@@ -63,7 +63,7 @@ class FaxDienst(unittest.TestCase):
         (self.t / 'daten').mkdir()
         (self.t / 'daten' / 'praxis.txt').write_text('Praxis Dr. med. Erika Beispiel\n')
         sys.path.insert(0, str(LIB))
-        with mock.patch.dict(os.environ, {'KFX_BASE': str(self.t / 'aus'), 'KIENZLE_DATEN': str(self.t / 'daten'), 'KFX_POST_CALL_COOLDOWN_SEC': '0'}):
+        with mock.patch.dict(os.environ, {'KFX_BASE': str(self.t / 'aus'), 'PRAXISHERZ_DATEN': str(self.t / 'daten'), 'KFX_POST_CALL_COOLDOWN_SEC': '0'}):
             import faxdienst
             self.f = importlib.reload(faxdienst)
         self.aus = self.t / 'aus'

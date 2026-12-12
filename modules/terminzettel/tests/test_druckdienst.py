@@ -33,7 +33,7 @@ class Programm(unittest.TestCase):
     def starten(self, *argumente, lp_ergebnis=0):
         """main() mit Argumenten; gibt (Rückgabewert, stdout+stderr, Aufrufe von lp) zurück."""
         ausgabe = io.StringIO()
-        with patch.object(sys, "argv", ["kienzle-terminzettel", "--config", str(self.grund), *argumente]), \
+        with patch.object(sys, "argv", ["praxisherz-terminzettel", "--config", str(self.grund), *argumente]), \
                 patch.object(tz.subprocess, "run", return_value=subprocess.CompletedProcess([], lp_ergebnis, b"")) as lp, \
                 contextlib.redirect_stdout(ausgabe), contextlib.redirect_stderr(ausgabe):
             ergebnis = tz.main()

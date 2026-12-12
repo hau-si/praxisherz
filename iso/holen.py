@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Praxisherz: holt die Basis und startet den Installer (läuft beim ersten Start des neuen Systems).
 
-  holen.py --kanal stabil|beta [--unsigniert-erlauben] [--zweig main|beta] [--ziel /opt/kienzle-installer] [--name SERVER] [--praxis NAME]
+  holen.py --kanal stabil|beta [--unsigniert-erlauben] [--zweig main|beta] [--ziel /opt/praxisherz-installer] [--name SERVER] [--praxis NAME]
            [--lizenz PH-…] [--lizenz-server ADRESSE] [--ohne-lizenz] [--vorabversion-erlauben]
 
-Mit Lizenzserver (Datei /usr/share/kienzle-iso/lizenz/server.json von der Start-ISO oder --lizenz-server): Das Repository ist privat,
+Mit Lizenzserver (Datei /usr/share/praxisherz-iso/lizenz/server.json von der Start-ISO oder --lizenz-server): Das Repository ist privat,
 die Programmdateien gibt es nur mit gültigem Lizenzschlüssel über den Lizenzserver. Der Schlüssel wird am Bildschirm abgefragt
-(oder mit --lizenz übergeben) und zusammen mit einer zufälligen Server-Kennung nach /etc/kienzle/lizenz gelegt; die Basis übernimmt
+(oder mit --lizenz übergeben) und zusammen mit einer zufälligen Server-Kennung nach /etc/praxisherz/lizenz gelegt; die Basis übernimmt
 beides, damit der Schlüssel an genau diesen Server gebunden bleibt. Ohne Lizenzserver (--ohne-lizenz oder keine Adresse) wie bisher von GitHub.
 
 Reihenfolge: Neuestes Release des Kanals (Archiv, Manifest, Signatur). Die Signatur wird mit den Schlüsseln aus
-/usr/share/kienzle-iso/release-keys (oder --schluessel) geprüft. Ein Release ohne Signatur (Beta-Vorabversionen) wird nur mit
+/usr/share/praxisherz-iso/release-keys (oder --schluessel) geprüft. Ein Release ohne Signatur (Beta-Vorabversionen) wird nur mit
 --unsigniert-erlauben genommen und gilt dann nur nach Prüfsumme aus dem Manifest; am Bildschirm erscheint eine Warnung mit Rückfrage.
 Mit --vorabversion-erlauben nimmt der Kanal stabil, solange es keine Endversion gibt, die neueste Vorabversion (ebenfalls mit Warnung). Gibt es gar kein passendes Release, holt
 --unsigniert-erlauben zuletzt den Stand des Zweigs. Alles andere bricht ab, ohne etwas zu installieren.
@@ -32,12 +32,12 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-REPO = os.environ.get('KIENZLE_REPO', 'hau-si/praxisherz')
-API = os.environ.get('KIENZLE_API', 'https://api.github.com')
-OPENSSL = os.environ.get('KIENZLE_OPENSSL', '/usr/bin/openssl')
-SCHLUESSEL = Path('/usr/share/kienzle-iso/release-keys')
-LIZENZ_SERVER = Path(os.environ.get('KIENZLE_ISO_LIZENZ', '/usr/share/kienzle-iso/lizenz/server.json'))
-LIZENZ_ETC = Path(os.environ.get('KIENZLE_LIZENZ_ETC', '/etc/kienzle/lizenz'))
+REPO = os.environ.get('PRAXISHERZ_REPO', 'hau-si/praxisherz')
+API = os.environ.get('PRAXISHERZ_API', 'https://api.github.com')
+OPENSSL = os.environ.get('PRAXISHERZ_OPENSSL', '/usr/bin/openssl')
+SCHLUESSEL = Path('/usr/share/praxisherz-iso/release-keys')
+LIZENZ_SERVER = Path(os.environ.get('PRAXISHERZ_ISO_LIZENZ', '/usr/share/praxisherz-iso/lizenz/server.json'))
+LIZENZ_ETC = Path(os.environ.get('PRAXISHERZ_LIZENZ_ETC', '/etc/praxisherz/lizenz'))
 LIZENZ_MUSTER = re.compile(r'PH(-[A-HJ-NP-Z2-9]{5}){5}')
 MAX_ARCHIV = 100 * 1024 * 1024
 TAG = re.compile(r'^core-v(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-([0-9A-Za-z.]+))?$')
@@ -48,7 +48,7 @@ class Fehler(Exception):
 
 
 def holen(url: str, grenze: int = MAX_ARCHIV) -> bytes:
-    if not url.startswith('https://') and not os.environ.get('KIENZLE_TEST_HTTP'):
+    if not url.startswith('https://') and not os.environ.get('PRAXISHERZ_TEST_HTTP'):
         raise Fehler('Nur https-Adressen erlaubt.')
     req = urllib.request.Request(url, headers={'User-Agent': 'praxisherz-iso', 'Accept': 'application/vnd.github+json'})
     try:
@@ -150,11 +150,11 @@ def lizenz_adressen(datei: Path = LIZENZ_SERVER) -> list[str]:
 def adresse_gueltig(a: str) -> bool:
     if re.fullmatch(r'https://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._/-]*)?', a):
         return True
-    return bool(os.environ.get('KIENZLE_TEST_HTTP')) and a.startswith('http://127.0.0.1:')
+    return bool(os.environ.get('PRAXISHERZ_TEST_HTTP')) and a.startswith('http://127.0.0.1:')
 
 
 def server_kennung(ordner: Path = LIZENZ_ETC) -> str:
-    """Zufällige Kennung dieses Servers; dieselbe Datei liest später die Basis (core/lib/kienzle/lizenz.py)."""
+    """Zufällige Kennung dieses Servers; dieselbe Datei liest später die Basis (core/lib/praxisherz/lizenz.py)."""
     p = ordner / 'server-id'
     try:
         s = p.read_text(encoding='ascii').strip()
@@ -345,7 +345,7 @@ def main(argv: list[str]) -> int:
     p.add_argument('--unsigniert-erlauben', action='store_true', help='Release ohne Signatur nach einer Warnung zulassen (am Bildschirm mit Rückfrage)')
     p.add_argument('--vorabversion-erlauben', action='store_true', help='Kanal stabil ohne Endversion: neueste Vorabversion nehmen (nur mit --unsigniert-erlauben)')
     p.add_argument('--zweig', choices=('main', 'beta'), default='')
-    p.add_argument('--ziel', default='/opt/kienzle-installer')
+    p.add_argument('--ziel', default='/opt/praxisherz-installer')
     p.add_argument('--schluessel', default=str(SCHLUESSEL))
     p.add_argument('--name', default='praxisherz')
     p.add_argument('--praxis', default='')

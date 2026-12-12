@@ -6,14 +6,14 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\{Firewall, Network};
+use Praxisherz\Core\{Firewall, Network};
 
 Network::$private[] = '192.0.2.0/24';
 
 function fw_env(): array {
     $env = new Env();
     Firewall::$state = $env->dir . '/fw-state'; mkdir(Firewall::$state);
-    Firewall::$unit = $env->dir . '/kienzle-firewall.path';
+    Firewall::$unit = $env->dir . '/praxisherz-firewall.path';
     $answers = [
         'addr' => json_encode([['ifname' => 'lo', 'operstate' => 'UNKNOWN', 'addr_info' => [['family' => 'inet', 'local' => '127.0.0.1', 'prefixlen' => 8, 'scope' => 'host']]],
             ['ifname' => 'ens18', 'operstate' => 'UP', 'addr_info' => [['family' => 'inet', 'local' => '192.0.2.5', 'prefixlen' => 24, 'scope' => 'global'], ['family' => 'inet6', 'local' => 'fe80::1', 'prefixlen' => 64, 'scope' => 'link']]],

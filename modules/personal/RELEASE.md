@@ -1,5 +1,46 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.48
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-personal` (vorher `ks-personal`), Datenordner `/var/lib/praxisherz/personal`, Dienste `praxisherz-personal-…`, Programm unter `/opt/praxisherz/personal`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.47
+
+Sieben weitere Verbesserungen, dazu Arbeitszeugnis mit Klickvorlagen und Einarbeitungsplan (Onboarding); Auftrag des Nutzers vom 12.12.2026
+(„alle sieben bauen, auch ein Führungszeugnis-Vorlage mit Klickvorlagen für mittel – gut – sehr gut, auch ein Onboarding planen“). Das
+„Führungszeugnis“ ist als **Arbeitszeugnis** umgesetzt (ein behördliches Führungszeugnis stellt nur das Bundesamt für Justiz aus); „mittel“ heißt im
+Zeugnis „befriedigend“. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im Browser angesehen**; nur mit Tests. Datenbankschema 18 (läuft beim
+ersten Aufruf von selbst). Zeugnistexte und Checklisten sind Vorschläge, **nicht rechtlich geprüft**.
+
+- **Team → Fortbildungen** (neue Ansicht, Recht `fortbildungen`): Tabelle Person × Art mit Stand (fehlt, fällig, in Ordnung), Knopf „Übersicht
+  drucken“ (`GET /personal/fortbildungen-druck`, eigene Druckseite), offene Meldungen zum Entscheiden und **„Für mehrere eintragen“**
+  (`Nachweise::fuerAlle`, Aktion `nachweis-alle`): eine Unterweisung einmal mit Art, Datum, Stunden und Häkchen je Person; vorgewählt sind alle,
+  denen die Art fehlt oder bei denen sie fällig ist (`Nachweise::faelligFuer`, Knöpfe Alle/Keine/Fehlt oder fällig).
+- **Fortbildungsnachweis je Person drucken** (`GET /personal/fortbildungen-nachweis?ma=&jahr=`): Einträge des Jahres mit Stundensumme und Soll,
+  Unterschriftszeilen; die Person für sich selbst, mit dem Recht `fortbildungen` für jede. Knopf in „Mein Bereich“ und im Reiter Fortbildungen.
+- **Fortbildung selbst melden** („Mein Bereich“ → Fortbildung melden, `Nachweise::melden`, Tabelle `nachweis_meldungen`): Art, Datum, Stunden,
+  Anbieter, dazu PDFs (`/hochladen?ma=&meldung=`, nur die Person selbst, nur zu eigenen offenen Meldungen). Die Leitung bestätigt (→ normaler
+  Eintrag, Kosten ergänzbar, PDFs hängen dann am Eintrag) oder lehnt mit Antwort ab (PDFs weg, Antwort bleibt der Person sichtbar, sie kann die
+  Zeile entfernen). Hinweis „n gemeldete Fortbildungen warten auf Bestätigung“, Zähler am Reiter. Aktionen `nachweis-melden`, `meldung-zurueck`,
+  `meldung-entscheiden`.
+- **Gesprächsprotokoll als PDF am Gespräch** (Reiter Gespräche, `?pdf=<id>`, `/hochladen?ma=&gespraech=`, Kategorie `gespraech`): nur mit dem
+  Recht `gespraeche` ablegen und öffnen; erscheint nicht in der Dokumentenliste der Akte (dort sehen Personen mit `akte` nichts davon), nicht
+  umbenennbar; Löschen des Gesprächs löst die PDFs (bleiben als Gesprächsprotokolle). `Dokumente::liste(…, $gespraeche)`, `fuerGespraeche`.
+- **Eigene Fristen ändern:** Stift an der Frist (Fristenliste und Stammdaten, `?reiter=stamm&frist=<id>#frist`), `Fristen::aendern`, Aktion
+  `frist-aendern` (Recht `akte`); nicht für erledigte.
+- **Checklisten Einarbeitung (Onboarding) und Austritt** (`src/Checklisten.php`, Tabelle `checkpunkte`, Stammdaten → Checklisten): „Einarbeitungsplan
+  anlegen“ bzw. „Austritts-Checkliste anlegen“ legt je Punkt eine Frist an (Datum = Eintritt bzw. Austritt plus Abstand in Tagen; `fristen.gruppe`,
+  `fristen.selbst`), „Fehlende Punkte nachtragen“ ergänzt nur neue Punkte. Punkte mit „darf die Person selbst abhaken“ erscheinen in „Mein Bereich“
+  unter „Meine Einarbeitung“ mit Knopf; alle anderen hakt die Leitung ab (`Fristen::erledigen(…, $eigene)`). Mitgelieferte Punkte (12 + 8) in
+  Einstellungen → Checklisten änderbar, löschbar, ergänzbar (Aktionen `checkpunkt-speichern|-loeschen`, `checkliste-anlegen`, Recht `akte`).
+- **Arbeitszeugnis** (Reiter „Zeugnis“ in der Akte, Recht `akte`, `src/Zeugnis.php`, Tabelle `zeugnisse`, Entwurf verschlüsselt): Art Arbeits-,
+  Zwischen- oder Ausbildungszeugnis (Vorgabe nach Akte), Anrede, Tätigkeit, Aufgaben (Vorschlag je Berufsgruppe), Zeitraum, Grund des Ausscheidens,
+  **Klickvorlagen je Abschnitt** (Fachwissen, Arbeitsweise, Arbeitserfolg, Verhalten, Gesamt) in den Stufen **sehr gut / gut / befriedigend** in der
+  üblichen Zeugnissprache, Stärken als Freitext, Haken „Fortbildungen des Zeitraums nennen“, „Text aus den Vorlagen erzeugen“ (`POST /zeugnis/vorschau`,
+  JSON) füllt das Textfeld; steht dort Text, wird genau dieser gedruckt. „Speichern und drucken“ → Druckseite `GET /personal/zeugnis?ma=`.
+  Aktionen `zeugnis-speichern|-loeschen`. **Nur Hilfe beim Formulieren**: Wortlaut vor der Übergabe prüfen.
+- Suche der Basis kennt „Fortbildungen im Team“, „Checklisten“, „Arbeitszeugnis“.
+
 ## 0.1.0-beta.46
 
 Sieben Verbesserungen rund um Fortbildungen und Dokumente, Auftrag des Nutzers vom 12.12.2026 („alle sieben bauen“). Keine Entwürfe gezeigt.

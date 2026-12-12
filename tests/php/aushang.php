@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 // Praxis → Öffnungszeiten: stundenweise Schließung (Texte, Paket für die Module) und Praxisaushang (Vorlage mit Platzhaltern, PDF,
-// automatischer Druck n Praxisöffnungstage vorher, Dienst kienzle-aushang). Nur erfundene Daten.
+// automatischer Druck n Praxisöffnungstage vorher, Dienst praxisherz-aushang). Nur erfundene Daten.
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\{Aushang, Pdf, Zeiten};
+use Praxisherz\Core\{Aushang, Pdf, Zeiten};
 
 /** Text eines PDFs (pdftotext), Leerraum vereinfacht. */
 function pdf_text(string $pdf): string {
@@ -117,13 +117,13 @@ function test_seite_und_dienst(): void {
     check($e['stunden'] === '10:00-12:00' && $e['aushang'] === "# Betriebsausflug\n{{zeitraum}}", 'Felder gespeichert');
     $seite = $b->get('/verwaltung/zeiten?e=' . $e['id'])->body;
     check(str_contains($seite, 'aushang.pdf?e=' . $e['id']) && str_contains($seite, 'name="stunden"') && str_contains($seite, 'Betriebsausflug'), 'Eintrag mit Aushang und Stunden');
-    // Dienst kienzle-aushang: druckt fällige Aushänge mit lp (hier ein Ersatz, der die Daten ablegt)
+    // Dienst praxisherz-aushang: druckt fällige Aushänge mit lp (hier ein Ersatz, der die Daten ablegt)
     (new Aushang($env->db, $z))->speichern(['vorlage' => Aushang::VORGABE, 'tage' => '1', 'drucker' => 'Empfang'], ['Empfang']);
     $lp = $env->dir . '/lp';
     file_put_contents($lp, "#!/bin/sh\necho \"\$@\" > " . escapeshellarg($env->dir . '/lp-args') . "\ncat > " . escapeshellarg($env->dir . '/gedruckt.pdf') . "\n");
     chmod($lp, 0755);
-    file_put_contents($env->dir . '/core.json', json_encode(['hostnames' => ['kienzle.example.org'], 'data_dir' => $env->dir, 'secret_key' => $env->dir . '/secret.key', 'modules' => $env->dir . '/modules.json', 'practice' => 'Praxis Beispiel']));
-    $aufruf = 'KIENZLE_CORE_CONFIG=' . escapeshellarg($env->dir . '/core.json') . ' KIENZLE_LP=' . escapeshellarg($lp) . ' KIENZLE_HEUTE=2026-12-03 php ' . escapeshellarg(dirname(__DIR__, 2) . '/core/bin/kienzle-aushang') . ' 2>&1';
+    file_put_contents($env->dir . '/core.json', json_encode(['hostnames' => ['praxisherz.example.org'], 'data_dir' => $env->dir, 'secret_key' => $env->dir . '/secret.key', 'modules' => $env->dir . '/modules.json', 'practice' => 'Praxis Beispiel']));
+    $aufruf = 'PRAXISHERZ_CORE_CONFIG=' . escapeshellarg($env->dir . '/core.json') . ' PRAXISHERZ_LP=' . escapeshellarg($lp) . ' PRAXISHERZ_HEUTE=2026-12-03 php ' . escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-aushang') . ' 2>&1';
     $aus = (string)shell_exec($aufruf);
     check(str_contains($aus, 'Aushang: 1 gedruckt auf Empfang.') && trim((string)file_get_contents($env->dir . '/lp-args')) === '-d Empfang -t Praxisaushang'
         && str_contains(pdf_text((string)file_get_contents($env->dir . '/gedruckt.pdf')), 'Betriebsausflug'), 'Dienst druckt: ' . $aus);

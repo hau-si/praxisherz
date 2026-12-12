@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Release-Schlüssel erzeugen (einmalig, beim Herausgeber, möglichst auf einem Rechner ohne Netz).
 #
-#   scripts/schluessel-erzeugen NAME          z. B. kienzle-release-2026 bzw. kienzle-reserve-2026
+#   scripts/schluessel-erzeugen NAME          z. B. praxisherz-release-2026 bzw. praxisherz-reserve-2026
 #
 # Ergebnis: NAME.pem (privat, mit Passwort, AES-256) und NAME.pub.pem (öffentlich). Den öffentlichen Teil nach
 # installer/release-keys/ legen und committen; den privaten offline aufbewahren (USB-Stick im Tresor, zweite Kopie).

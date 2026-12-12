@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
-use Kienzle\Core\View as V;
+use Praxisherz\Core\View as V;
 
 /**
  * Einrichtung → Verbindungen → KI-Anbieter: mehrere Anbieter (eigener Server im Praxisnetz, IONOS, OpenAI), je mit Modell, Schlüssel,
  * Prüfung und Datenschutz-Bestätigung. Module mit der Verbindung „ki“ wählen je Aufgabe einen davon; gefragt wird nur vom Dienst
- * kienzle-ki der Basis (core/lib/kienzle/ki.py), Adresse und Schlüssel verlassen die Basis nie.
+ * praxisherz-ki der Basis (core/lib/praxisherz/ki.py), Adresse und Schlüssel verlassen die Basis nie.
  */
 final class KiSeite {
     public const ARTEN = ['lokal' => 'Eigener oder anderer Server (OpenAI-kompatibel)', 'ionos' => 'IONOS AI Model Hub (extern, Rechenzentrum in Deutschland)', 'openai' => 'OpenAI (extern, USA)'];

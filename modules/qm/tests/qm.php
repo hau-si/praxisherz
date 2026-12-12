@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 // Modul qm: HTML-Reinigung, Word-Import, Ordner, Ablauf Entwurf → Prüfung → Vidieren → Vorlegen → Gelesen, Suche, Wiedervorlage. Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleQm\{Docx, Dokumente, Gerueste, Html, Import, Speicher};
+use PraxisherzQm\{Docx, Dokumente, Gerueste, Html, Import, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): void { try { $f(); } catch (InvalidArgumentException) { return; } fwrite(STDERR, "FEHLER: $msg\n"); exit(1); }
@@ -12,7 +12,7 @@ $dir = sys_get_temp_dir() . '/qm-test-' . bin2hex(random_bytes(4));
 mkdir($dir, 0700);
 Speicher::$data = $dir;
 register_shutdown_function(static function () use ($dir) { Speicher::zuruecksetzen(); exec('rm -r ' . escapeshellarg($dir)); });
-$_SERVER['KIENZLE_PFAD'] = '/qm';
+$_SERVER['PRAXISHERZ_PFAD'] = '/qm';
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 $anna = ['login' => 'anna', 'name' => 'Anna Muster'];
 $arzt = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
@@ -314,7 +314,7 @@ check($sd['gueltig'] !== null && str_contains(Dokumente::version((int)$sd['guelt
 $offen = Dokumente::stand($sd);
 $feld = static fn(string $titel, string $inhalt): array => ['titel' => $titel, 'ordner' => 0, 'tags' => '', 'pruef_monate' => 12, 'inhalt' => $inhalt, 'notiz' => ''];
 $ev = Dokumente::speichern($sid, $feld('Umgang mit Beschwerden', '<p>Annas Fassung.</p>'), $offen, $anna);
-try { Dokumente::speichern($sid, $feld('Beschwerden (Ben)', '<p>Bens Fassung.</p>'), $offen, $ben); $k = null; } catch (KienzleQm\Konflikt $e) { $k = $e->getMessage(); }
+try { Dokumente::speichern($sid, $feld('Beschwerden (Ben)', '<p>Bens Fassung.</p>'), $offen, $ben); $k = null; } catch (PraxisherzQm\Konflikt $e) { $k = $e->getMessage(); }
 check($k !== null && str_contains($k, 'Anna Muster') && str_contains($k, 'nichts verloren'), 'gleichzeitiges Bearbeiten: verständliche Meldung mit Namen');
 $sd = Dokumente::dokument($sid);
 check($sd['titel'] === 'Umgang mit Beschwerden' && str_contains(Dokumente::version($ev)['inhalt'], 'Annas Fassung') && (int)$sd['entwurf'] === $ev, 'gleichzeitiges Bearbeiten: nichts überschrieben, auch der Titel nicht');

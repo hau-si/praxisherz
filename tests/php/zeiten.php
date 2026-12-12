@@ -5,7 +5,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-use Kienzle\Core\{Connections, Feiertage, Groups, Problem, Zeiten};
+use Praxisherz\Core\{Connections, Feiertage, Groups, Problem, Zeiten};
 
 function test_feiertage(): void {
     check(Feiertage::ostern(2026) === '2026-04-05' && Feiertage::ostern(2027) === '2027-03-28' && Feiertage::ostern(2030) === '2030-04-21', 'Ostern falsch');
@@ -92,8 +92,8 @@ function test_seite_und_recht(): void {
     Zeiten::$heute = '2026-11-28';
     $mods = [];
     foreach ($env->modules->all() as $id => $m) { if ($id === 'kasse') $m['connections'][] = ['id' => 'zeiten', 'purpose' => 'Test', 'required' => false]; $mods[] = $m; }
-    $env->modules = Kienzle\Core\Modules::fromArray($mods);
-    $env->users = new Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    $env->modules = Praxisherz\Core\Modules::fromArray($mods);
+    $env->users = new Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
     check(in_array('core:zeiten', (new Groups($env->db, $env->modules))->get('MFA')['rechte'], true), 'MFA ohne Recht Öffnungszeiten');
     // MFA (ohne Basis-Admin): sieht nur Öffnungszeiten unter Praxis
     [$cid] = $env->user('carla');

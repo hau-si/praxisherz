@@ -8,7 +8,7 @@
     const body = new FormData();
     if (data !== undefined) body.append('json', JSON.stringify(data));
     const headers = { Accept: 'application/json' };
-    if (csrf) headers['X-Kienzle-Csrf'] = csrf;
+    if (csrf) headers['X-Praxisherz-Csrf'] = csrf;
     const res = await fetch(url, { method: 'POST', body, headers, credentials: 'same-origin' });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.error || 'Fehler ' + res.status);
@@ -82,7 +82,7 @@
   // Rückmeldung bleibt bei der Aktion: Nach dem Absenden eines Formulars zeigt der Server die Meldung oben auf der Seite.
   // Hier wird sie direkt hinter den Block mit dem angeklickten Knopf gesetzt (und ins Bild gerollt), statt ganz oben zu stehen.
   (function meldungNahe() {
-    const KEY = 'kienzle.meldung';
+    const KEY = 'praxisherz.meldung';
     document.addEventListener('submit', (e) => {
       const form = e.target;
       if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post') return;
@@ -124,9 +124,9 @@
     if (hash) history.replaceState(null, '', location.pathname + location.search);
     const login = location.pathname === '/anmelden' || location.pathname.startsWith('/anmelden/') || location.pathname === '/konto/otp';
     try {
-      if (login) { if (hash) sessionStorage.setItem('kienzle-launch', hash); return; }
-      hash = hash || sessionStorage.getItem('kienzle-launch') || '';
-      sessionStorage.removeItem('kienzle-launch');
+      if (login) { if (hash) sessionStorage.setItem('praxisherz-launch', hash); return; }
+      hash = hash || sessionStorage.getItem('praxisherz-launch') || '';
+      sessionStorage.removeItem('praxisherz-launch');
     } catch (e) { /* ohne sessionStorage: nur direkte Weitergabe */ }
     if (!gueltig(hash)) return;
     const teile = hash.split('&m=');
@@ -208,7 +208,7 @@ document.addEventListener('change', function (e) {
 // Beides wird im Browser gemerkt (localStorage, je Browser); die Gruppe mit der aktuellen Seite bleibt offen.
 (function () {
   'use strict';
-  var ZU = 'kienzle.menu.zu';
+  var ZU = 'praxisherz.menu.zu';
   function lies(k) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
   function merke(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* Speicher gesperrt: Einstellung gilt nur für diese Seite */ } }
   var gruppen = [].slice.call(document.querySelectorAll('nav.menu details[data-menu]'));
@@ -218,7 +218,7 @@ document.addEventListener('change', function (e) {
   // Jede Gruppe (Anwendungen, Praxis, Betrieb) ist für sich sortierbar; die Reihenfolge wird je Gruppe gemerkt.
   function sortierbar(gruppe) {
     var name = gruppe.getAttribute('data-menu') || ('teil.' + gruppe.getAttribute('data-menu-teil'));
-    var REIHE = name === 'anwendungen' ? 'kienzle.menu.apps' : 'kienzle.menu.reihe.' + name;
+    var REIHE = name === 'anwendungen' ? 'praxisherz.menu.apps' : 'praxisherz.menu.reihe.' + name;
     function zeilen() { return [].slice.call(gruppe.querySelectorAll(':scope > .menu-app')); }
     if (!zeilen().length) return;
     function speichereReihe() { merke(REIHE, zeilen().map(function (e) { return e.getAttribute('data-app'); })); }
@@ -1088,7 +1088,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var NS = 'http://www.w3.org/2000/svg';
   window.Praxisherz = window.Praxisherz || {};
   /** <svg class="ico"> mit dem Symbol; name nur Kleinbuchstaben, Ziffern und Bindestrich. */
-  // Handynummer der Form nach gültig? Gleich wie auf dem Server (Connections::mobil, KienzleModul::handy): +49 15x/16x/17x, Ausland nur der Form nach.
+  // Handynummer der Form nach gültig? Gleich wie auf dem Server (Connections::mobil, PraxisherzModul::handy): +49 15x/16x/17x, Ausland nur der Form nach.
   window.Praxisherz.handy = function (roh) {
     var n = String(roh || '').trim().replace(/[\s\/().-]/g, '');
     if (n.indexOf('00') === 0) n = '+' + n.slice(2); else if (n.charAt(0) === '0') n = '+49' + n.slice(1);
@@ -1135,7 +1135,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     return svg;
   };
   /**
-   * Patientenkarte der Basis (wie KienzleModul::patientKarte): o = {name, info, t2med, akte, etikett, nummer, modul, csrf, id, klasse, knoepfe: [Elemente]}.
+   * Patientenkarte der Basis (wie PraxisherzModul::patientKarte): o = {name, info, t2med, akte, etikett, nummer, modul, csrf, id, klasse, knoepfe: [Elemente]}.
    * Bei Patienten aus T2med rot mit großem Herz; mit Patientennummer, modul und csrf öffnet ein Klick auf Herz oder Name die Akte
    * (auch ohne T2med mit akte: true, z. B. Patient aus dem Telefonbuch).
    */
@@ -1243,9 +1243,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var p = lesen();
       if (!p || p.quelle || p.modul === modul || p.id === schon || !/^\/[a-z0-9-]{1,31}$/.test(p.pfad)) return Promise.resolve(null);
       var anfrage = p.modul === 'kasse'
-        ? fetch(p.pfad + '/api.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-Csrf': p.csrf },
+        ? fetch(p.pfad + '/api.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': p.csrf },
             body: JSON.stringify({ action: 'patient_uebergabe', visit_id: p.ref, ziel: modul }) })
-        : fetch(p.pfad + '/patient-uebergabe', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ 'kienzle-csrf': p.csrf, kontext: p.ref, ziel: modul }) });
+        : fetch(p.pfad + '/patient-uebergabe', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ 'praxisherz-csrf': p.csrf, kontext: p.ref, ziel: modul }) });
       return anfrage.then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (a) {
           if (a.ok && /^[0-9a-f]{32}$/.test(a.j.code || '')) return { code: a.j.code, von: p.modul, id: p.id, name: p.name };

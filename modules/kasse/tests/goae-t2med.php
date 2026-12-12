@@ -3,7 +3,7 @@ declare(strict_types=1);
 // GOÄ-Rechner (Einfachsatz + Endbetrag → Faktor) und Liste bezahlter T2med-Rechnungen zum Abhaken.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/lib.php';
-use KienzleKasse\{App, Config, Problem, ServiceCatalog, SettingsPage, TaxExport};
+use PraxisherzKasse\{App, Config, Problem, ServiceCatalog, SettingsPage, TaxExport};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function problem(callable $fn, string $message, int $http): Problem {
@@ -52,7 +52,7 @@ try {
         check($out === 'ok', 'Browser-Rechner weicht ab: ' . $out);
     }
 
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state = sys_get_temp_dir() . '/ks-goae-' . bin2hex(random_bytes(6)); $dirs[] = $state; mkdir($state, 0700);
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'mock']; $v['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG'];
@@ -104,9 +104,9 @@ try {
     check($export->markT2medDone([$b], false) === 1 && count($export->t2medPaid()) === 2, 'Zurücknehmen wirkt nicht');
     // Bezahlte Rechnungen lassen sich nicht aus dem Eingang löschen; abgebrochene schon.
     $paidInbox = $app->db->one("SELECT inbox_id FROM payments WHERE id=?", [$a])['inbox_id'];
-    problem(fn() => KienzleKasse\InboxOverview::delete($app->db, $paidInbox), 'Bezahlte Rechnung gelöscht', 409);
+    problem(fn() => PraxisherzKasse\InboxOverview::delete($app->db, $paidInbox), 'Bezahlte Rechnung gelöscht', 409);
     $failedInbox = $app->db->one("SELECT id FROM invoice_inbox WHERE invoice_number='RE2026-0004'")['id'];
-    KienzleKasse\InboxOverview::delete($app->db, $failedInbox);
+    PraxisherzKasse\InboxOverview::delete($app->db, $failedInbox);
     check($app->db->one('SELECT id FROM invoice_inbox WHERE id=?', [$failedInbox]) === false || $app->db->one('SELECT id FROM invoice_inbox WHERE id=?', [$failedInbox]) === null, 'Abgebrochene Rechnung nicht gelöscht');
     // Nachträgliche Korrektur: Betrag ändern, stornieren, zurücksetzen.
     $before = $export->t2medPaid('all');

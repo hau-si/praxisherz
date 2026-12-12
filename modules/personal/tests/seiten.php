@@ -14,19 +14,19 @@ const ALLE = 'eigenes,akte,gehalt,gespraeche,fortbildungen,zeiten,terminal,urlau
 
 /** Ruft eine Seite auf; liefert Ausgabe mit „#CODE=…“ und „#ORT=…“ (Weiterleitung) am Ende. */
 function aufruf(string $dir, string $uri, string $wer, string $rechte, string $rolle = 'mitarbeiter', ?array $post = null, array $kopf = [], ?string $roh = null): string {
-    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/personal', 'KIENZLE_BENUTZER' => $wer,
-        'KIENZLE_NAME' => rawurlencode(['anna' => 'Anna Muster', 'ben' => 'Ben Beispiel', 'erika' => 'Dr. med. Erika Beispiel'][$wer] ?? $wer), 'KIENZLE_ROLLE' => $rolle,
-        'KIENZLE_RECHTE' => $rechte, 'KIENZLE_CSRF' => str_repeat('b', 64), 'HTTP_HOST' => 'kienzle.example.org', 'KIENZLE_PERSONEN' => rawurlencode(json_encode(PERSONEN)),
-        'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
+    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'PRAXISHERZ_PFAD' => '/personal', 'PRAXISHERZ_BENUTZER' => $wer,
+        'PRAXISHERZ_NAME' => rawurlencode(['anna' => 'Anna Muster', 'ben' => 'Ben Beispiel', 'erika' => 'Dr. med. Erika Beispiel'][$wer] ?? $wer), 'PRAXISHERZ_ROLLE' => $rolle,
+        'PRAXISHERZ_RECHTE' => $rechte, 'PRAXISHERZ_CSRF' => str_repeat('b', 64), 'HTTP_HOST' => 'praxisherz.example.org', 'PRAXISHERZ_PERSONEN' => rawurlencode(json_encode(PERSONEN)),
+        'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
     if ($roh !== null) $server['CONTENT_LENGTH'] = (string)strlen($roh);
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
-        . ' require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . ';'
-        . ' $GLOBALS["pe_test_modul"] = new KienzleModul("personal", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
+        . ' require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . ';'
+        . ' $GLOBALS["pe_test_modul"] = new PraxisherzModul("personal", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["pe_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['KIENZLE_DATEN' => "$dir/daten", 'KIENZLE_PERSONAL_AUSTAUSCH' => "$dir/austausch", 'PATH' => '/usr/bin:/bin'] + (isset($GLOBALS['jetzt']) ? ['KIENZLE_PERSONAL_JETZT' => (string)$GLOBALS['jetzt']] : []);
+    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_PERSONAL_AUSTAUSCH' => "$dir/austausch", 'PATH' => '/usr/bin:/bin'] + (isset($GLOBALS['jetzt']) ? ['PRAXISHERZ_PERSONAL_JETZT' => (string)$GLOBALS['jetzt']] : []);
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -39,7 +39,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
 function db(string $dir): PDO { return new PDO('sqlite:' . $dir . '/daten/personal.db', null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]); }
 function hinweise(string $o): array { return json_decode(trim(explode("\n#CODE", $o)[0]), true)['hinweise'] ?? []; }
 function ort(string $o): string { return preg_match('/#ORT=(\S*)/', $o, $m) ? $m[1] : ''; }
-$post = static fn(array $d) => $d + ['kienzle-csrf' => str_repeat('b', 64)];
+$post = static fn(array $d) => $d + ['praxisherz-csrf' => str_repeat('b', 64)];
 $tag = static fn(string $wann) => date('Y-m-d', strtotime($wann));
 
 // Zugang und Knopfleiste
@@ -136,7 +136,7 @@ $o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen&art=' . $naepa, 'ben
 check(str_contains($o, '<option value="' . $naepa . '" selected>'), 'Art aus dem Link vorgewählt');
 // PDF zum Eintrag: Recht „fortbildungen“ genügt, mehrere Dateien, erscheinen in der Zeile und unter Dokumente
 $pdfNw = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
-$kopfNw = ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64), 'HTTP_X_PERSONAL_DATEI' => rawurlencode('Zertifikat NäPA.pdf'), 'HTTP_X_PERSONAL_KATEGORIE' => 'zertifikat'];
+$kopfNw = ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64), 'HTTP_X_PERSONAL_DATEI' => rawurlencode('Zertifikat NäPA.pdf'), 'HTTP_X_PERSONAL_KATEGORIE' => 'zertifikat'];
 $o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen&neu=' . $nwid, 'ben', 'eigenes,fortbildungen');
 check(str_contains($o, 'id="neu"') && str_contains($o, 'data-hochladen="/personal/hochladen?ma=1&amp;nachweis=' . $nwid . '"') && str_contains($o, 'data-kategorie="pe-kat-nw"') && str_contains($o, 'multiple'), 'Ablagefeld zum neuen Eintrag');
 check(str_contains(aufruf($dir, '/personal/hochladen?ma=1&nachweis=' . $nwid, 'ben', 'eigenes,fortbildungen', 'mitarbeiter', null, $kopfNw, $pdfNw), '{"ok":true}'), 'PDF zum Eintrag mit dem Recht „fortbildungen“');
@@ -250,8 +250,8 @@ check(str_contains(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes', 'mitarb
 
 // Dokumente: roh hochladen, öffnen, löschen
 $pdf = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
-$kopf = ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64), 'HTTP_X_PERSONAL_DATEI' => rawurlencode('Arbeitsvertrag Müller.pdf'), 'HTTP_X_PERSONAL_KATEGORIE' => 'vertrag'];
-check(str_contains(aufruf($dir, '/personal/hochladen?ma=1', 'erika', '', 'admin', null, ['HTTP_X_KIENZLE_CSRF' => 'falsch'] + $kopf, $pdf), '#CODE=403'), 'Hochladen ohne CSRF');
+$kopf = ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64), 'HTTP_X_PERSONAL_DATEI' => rawurlencode('Arbeitsvertrag Müller.pdf'), 'HTTP_X_PERSONAL_KATEGORIE' => 'vertrag'];
+check(str_contains(aufruf($dir, '/personal/hochladen?ma=1', 'erika', '', 'admin', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'] + $kopf, $pdf), '#CODE=403'), 'Hochladen ohne CSRF');
 check(str_contains(aufruf($dir, '/personal/hochladen?ma=1', 'ben', 'eigenes,gehalt,fortbildungen', 'mitarbeiter', null, $kopf, $pdf), '#CODE=403'), 'Hochladen nur mit dem Recht „akte“');
 check(str_contains(aufruf($dir, '/personal/hochladen?ma=1', 'erika', '', 'admin', null, $kopf, '<html>kein PDF</html>'), '#CODE=422'), 'nur PDF');
 $o = aufruf($dir, '/personal/hochladen?ma=1', 'erika', '', 'admin', null, $kopf, $pdf);
@@ -339,9 +339,9 @@ check(str_contains(ort($o), 'ok=art-aus'), 'Art mit Einträgen wird nur ausgesch
 mkdir("$dir/ausgang", 0700);
 file_put_contents("$dir/verbindungen/personal.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => true, 'praxis' => 'Praxis Dr. med. Erika Beispiel']]));
 $haken = static function () use ($dir): array {
-    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . '; $GLOBALS["pe_test_modul"] = new KienzleModul("personal", [], ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
+    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; $GLOBALS["pe_test_modul"] = new PraxisherzModul("personal", [], ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' $argv = ["haken.php", "erinnern"]; require ' . var_export(dirname(__DIR__) . '/lib/haken.php', true) . ';';
-    exec('KIENZLE_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(PHP_BINARY) . ' -d open_basedir=' . escapeshellarg(BASEDIR) . ' -r ' . escapeshellarg($code) . ' 2>&1', $aus, $rc);
+    exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(PHP_BINARY) . ' -d open_basedir=' . escapeshellarg(BASEDIR) . ' -r ' . escapeshellarg($code) . ' 2>&1', $aus, $rc);
     return [$rc, implode("\n", $aus)];
 };
 [$rc, $aus] = $haken();
@@ -521,12 +521,12 @@ check(str_contains(aufruf($dir, '/personal/terminal', 'anna', 'eigenes'), '#CODE
 $o = aufruf($dir, '/personal/terminal', 'ben', 'terminal');
 check(str_contains($o, '#CODE=200') && str_contains($o, 'data-pe-chip') && str_contains($o, 'Stempel-Terminal') && !str_contains($o, 'href="/personal/team"'), 'Terminalseite');
 // Mitarbeiterkarte am Terminal: Die Basis meldet die geprüfte Karte im Kopf; jedes Auflegen stempelt einmal
-$kk = static fn(string $login, int $seit): array => ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64), 'KIENZLE_KARTE' => rawurlencode((string)json_encode(['login' => $login, 'seit' => $seit, 'platz' => 'platz-empfang']))];
+$kk = static fn(string $login, int $seit): array => ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64), 'PRAXISHERZ_KARTE' => rawurlencode((string)json_encode(['login' => $login, 'seit' => $seit, 'platz' => 'platz-empfang']))];
 $jk = static fn(string $o): array => (array)json_decode(substr($o, 0, (int)strpos($o, "\n#CODE=")), true);
 check(str_contains(aufruf($dir, '/personal/terminal', 'ben', 'terminal'), 'data-pe-karte="/personal/terminal/karte"'), 'Terminal zeigt den Kartenweg');
 check(str_contains(aufruf($dir, '/personal/terminal/karte', 'anna', 'eigenes', 'mitarbeiter', [], $kk('anna', 100)), '#CODE=403'), 'Karte stempeln nur mit Recht „terminal“');
-check(str_contains(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], ['KIENZLE_KARTE' => $kk('anna', 100)['KIENZLE_KARTE']]), '#CODE=403'), 'Karte stempeln nur mit Sitzungsmarke');
-check($jk(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64)])) === ['ok' => true, 'karte' => false], 'ohne Karte geschieht nichts');
+check(str_contains(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], ['PRAXISHERZ_KARTE' => $kk('anna', 100)['PRAXISHERZ_KARTE']]), '#CODE=403'), 'Karte stempeln nur mit Sitzungsmarke');
+check($jk(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64)])) === ['ok' => true, 'karte' => false], 'ohne Karte geschieht nichts');
 $zk = static fn(): int => (int)db($dir)->query("SELECT COUNT(*) FROM zeiten WHERE quelle = 'karte' OR quelle_geht = 'karte'")->fetchColumn();
 $vorher = $zk();
 $d = $jk(aufruf($dir, '/personal/terminal/karte', 'ben', 'terminal', 'mitarbeiter', [], $kk('niemand', 100)));
@@ -923,7 +923,7 @@ check(ort($o) === '/personal/team?ok=akte-weg' && (int)db($dir)->query('SELECT C
 $GLOBALS['jetzt'] = $zeit('2027-03-10 08:00:00');
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
 check(str_contains($o, 'name="zeit_karte_kommt" value="1">') && str_contains($o, 'name="zeit_karte_weiter" value="1"'), 'Einstellungen: einstempeln mit der Karte ist wählbar und in der Vorgabe aus');
-$eigene = static fn(string $wann, array $wuensche = [], string $login = 'anna'): array => ['KIENZLE_KARTE' => rawurlencode((string)json_encode(array_filter(
+$eigene = static fn(string $wann, array $wuensche = [], string $login = 'anna'): array => ['PRAXISHERZ_KARTE' => rawurlencode((string)json_encode(array_filter(
     ['login' => $login, 'seit' => (int)strtotime($wann), 'platz' => 'platz-empfang', 'wuensche' => $wuensche])))];
 $h = $json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes', 'mitarbeiter', null, $eigene('2027-03-10 07:59:00')));
 check(($h['stempel']['stand'] ?? '') === 'aus' && !isset($h['stempel']['meldung']), 'Vorgabe: Anmeldung mit Karte stempelt nicht');
@@ -935,14 +935,14 @@ check(($h['stempel']['stand'] ?? '') === 'an' && !isset($h['stempel']['meldung']
 // Pause am Sichtschutz vorgemerkt; die Liste kommt mit jeder Anfrage (auch einer anderen Person) und zählt nur einmal
 $GLOBALS['jetzt'] = $zeit('2027-03-10 12:31:00');
 $w = [['id' => str_repeat('1', 16), 'login' => 'anna', 'art' => 'pause', 'zeit' => (int)strtotime('2027-03-10 12:02:00')]];
-aufruf($dir, '/personal/hinweise', 'erika', '', 'admin', null, ['KIENZLE_KARTE' => rawurlencode((string)json_encode(['wuensche' => $w]))]);
+aufruf($dir, '/personal/hinweise', 'erika', '', 'admin', null, ['PRAXISHERZ_KARTE' => rawurlencode((string)json_encode(['wuensche' => $w]))]);
 $h = $json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes', 'mitarbeiter', null, $eigene('2027-03-10 07:58:00', $w)));
 check(($h['stempel']['stand'] ?? '') === 'pause' && ($h['stempel']['seit'] ?? '') === '12:02', 'Pause vom Sichtschutz: ' . json_encode($h['stempel'] ?? null));
 $h = $json(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes', 'mitarbeiter', null, $eigene('2027-03-10 12:30:00', $w)));
 check(($h['stempel']['stand'] ?? '') === 'an' && ($h['stempel']['meldung'] ?? '') === 'Pause beendet um 12:30 Uhr. (Mitarbeiterkarte)', 'Karte wieder aufgelegt: Pause beendet');
 $GLOBALS['jetzt'] = $zeit('2027-03-11 07:40:00');
 $w[] = ['id' => str_repeat('2', 16), 'login' => 'anna', 'art' => 'geht', 'zeit' => (int)strtotime('2027-03-10 17:05:00')];
-$o = aufruf($dir, '/personal/?monat=2027-03', 'anna', 'eigenes', 'mitarbeiter', null, ['KIENZLE_KARTE' => rawurlencode((string)json_encode(['wuensche' => $w]))]);
+$o = aufruf($dir, '/personal/?monat=2027-03', 'anna', 'eigenes', 'mitarbeiter', null, ['PRAXISHERZ_KARTE' => rawurlencode((string)json_encode(['wuensche' => $w]))]);
 $z = db($dir)->query("SELECT kommt, geht, quelle, quelle_geht FROM zeiten WHERE tag = '2027-03-10'")->fetchAll();
 check(count($z) === 1 && date('H:i', (int)$z[0]['kommt']) === '07:58' && date('H:i', (int)$z[0]['geht']) === '17:05' && $z[0]['quelle'] === 'karte' && $z[0]['quelle_geht'] === 'karte'
     && (int)db($dir)->query('SELECT COUNT(*) FROM pausen p JOIN zeiten z ON z.id = p.zeit WHERE z.tag = \'2027-03-10\'')->fetchColumn() === 1, 'Ausstempeln vom Sichtschutz am nächsten Morgen mit der Uhrzeit des Klicks: ' . json_encode($z));
@@ -950,8 +950,144 @@ aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post($einst));
 db($dir)->exec("DELETE FROM pausen WHERE zeit IN (SELECT id FROM zeiten WHERE tag >= '2027-03-10')");
 db($dir)->exec("DELETE FROM zeiten WHERE tag >= '2027-03-10'");
 
+// ---- Personal beta.47: Team → Fortbildungen (Übersicht, für mehrere eintragen), Melden mit Bestätigung, Protokolle, Fristen ändern, Checklisten, Zeugnis
+unset($GLOBALS['jetzt']);
+$tag = static fn(string $wann) => date('Y-m-d', strtotime($wann));
+aufruf($dir, '/personal/team', 'erika', '', 'admin', $post(['aktion' => 'ma-speichern', 'id' => '0', 'vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'azubi', 'login' => 'ben', 'eintritt' => $tag('-4 months')]));
+$bid = (int)db($dir)->query("SELECT id FROM mitarbeiter WHERE login = 'ben'")->fetchColumn();
+check($bid > 0, 'Akte für Ben neu angelegt');
+db($dir)->exec("DELETE FROM fristen WHERE gruppe <> ''");
+$hyg = (int)db($dir)->query("SELECT id FROM arten WHERE name = 'Hygiene'")->fetchColumn();
+$fbArt = (int)db($dir)->query("SELECT id FROM arten WHERE bereich = 'fortbildung' AND aktiv = 1 ORDER BY id LIMIT 1")->fetchColumn();
+$fbName = (string)db($dir)->query("SELECT name FROM arten WHERE id = $fbArt")->fetchColumn();
+check($hyg > 0 && $fbArt > 0, 'Arten für die Tests vorhanden');
+check(!str_contains(aufruf($dir, '/personal/team?ansicht=fortbildungen', 'ben', 'eigenes,akte'), 'class="pe-matrix"'), 'Team → Fortbildungen nur mit dem Recht');
+$o = aufruf($dir, '/personal/team?ansicht=fortbildungen', 'ben', 'eigenes,fortbildungen');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'class="pe-matrix"') && str_contains($o, 'Anna Muster') && str_contains($o, 'Hygiene') && str_contains($o, 'href="/personal/fortbildungen-druck"')
+    && str_contains($o, 'id="alle"') && str_contains($o, 'name="ma[]"') && str_contains($o, 'data-pe-alle-wahl="faellig"') && str_contains($o, 'data-faellig="'), 'Übersicht mit Matrix, Druck und „Für mehrere eintragen“');
+check(str_contains(ort(aufruf($dir, '/personal/team?ansicht=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-alle', 'art' => (string)$hyg, 'datum' => $tag('-3 days'), 'stunden' => '1']))), 'art=' . $hyg . '&fehler='), 'ohne Häkchen zurück zum Formular');
+$o = aufruf($dir, '/personal/team?ansicht=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-alle', 'art' => (string)$hyg, 'datum' => $tag('-3 days'), 'stunden' => '1', 'ma' => ['1', (string)$bid, (string)$bid]]));
+check(str_contains(ort($o), '/personal/team?ansicht=fortbildungen') && (int)db($dir)->query("SELECT COUNT(*) FROM nachweise WHERE art = $hyg AND datum = '" . $tag('-3 days') . "'")->fetchColumn() === 2, 'Unterweisung für zwei Personen eingetragen: ' . ort($o));
+check(str_contains(aufruf($dir, '/personal/team?ansicht=fortbildungen', 'ben', 'eigenes,fortbildungen'), 'tag ok'), 'Matrix zeigt den neuen Stand');
+check(str_contains(ort(aufruf($dir, '/personal/team?ansicht=fortbildungen', 'ben', 'eigenes,akte', 'mitarbeiter', $post(['aktion' => 'nachweis-alle', 'art' => (string)$hyg, 'datum' => $tag('-3 days'), 'ma' => ['1']]))), 'fehler='), 'Sammeleintrag nur mit dem Recht');
+// Druckansichten
+$o = aufruf($dir, '/personal/fortbildungen-druck', 'ben', 'eigenes,fortbildungen');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'nachweis.css') && str_contains($o, 'Anna Muster') && str_contains($o, 'Hygiene') && !str_contains($o, '<aside class="side">'), 'Übersicht zum Drucken ohne Rahmen');
+check(str_contains(aufruf($dir, '/personal/fortbildungen-druck', 'ben', 'eigenes,akte'), '#CODE=403'), 'Druckübersicht nur mit dem Recht');
+$o = aufruf($dir, '/personal/fortbildungen-nachweis?jahr=' . date('Y'), 'anna', 'eigenes');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'Anna Muster') && str_contains($o, 'Hygiene') && str_contains($o, 'Unterschrift'), 'eigener Fortbildungsnachweis');
+check(str_contains(aufruf($dir, '/personal/fortbildungen-nachweis?ma=1', 'ben', 'eigenes'), '#CODE=403') && str_contains(aufruf($dir, '/personal/fortbildungen-nachweis?ma=1', 'ben', 'eigenes,fortbildungen'), 'Anna Muster'), 'fremder Nachweis nur mit dem Recht');
+check(str_contains(aufruf($dir, '/personal/', 'anna', 'eigenes'), 'href="/personal/fortbildungen-nachweis?ma=1&amp;jahr=' . date('Y') . '"'), 'Mein Bereich: Knopf „Nachweis drucken“');
+// Fortbildung selbst melden, PDF dazu, Leitung bestätigt bzw. lehnt ab
+$o = aufruf($dir, '/personal/', 'anna', 'eigenes');
+check(str_contains($o, 'id="melden"') && str_contains($o, 'name="aktion" value="nachweis-melden"'), 'Mein Bereich: Formular „Fortbildung melden“');
+check(str_contains(aufruf($dir, '/personal/', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'nachweis-melden', 'art' => (string)$fbArt, 'datum' => $tag('+9 days'), 'stunden' => '8'])), 'fehler='), 'Meldung in der Zukunft abgelehnt');
+$o = aufruf($dir, '/personal/', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'nachweis-melden', 'art' => (string)$fbArt, 'datum' => $tag('-5 days'), 'stunden' => '8', 'anbieter' => 'Akademie Beispielstadt']));
+check(preg_match('#^/personal/\?meldung=([0-9]+)&ok=meldung\#melden$#', ort($o), $mm) === 1, 'Fortbildung gemeldet: ' . ort($o));
+$mid = (int)$mm[1];
+$o = aufruf($dir, '/personal/?meldung=' . $mid, 'anna', 'eigenes');
+check(str_contains($o, 'id="meldung-pdf"') && str_contains($o, 'data-hochladen="/personal/hochladen?ma=1&amp;meldung=' . $mid . '"') && str_contains($o, 'wartet auf Bestätigung') && str_contains($o, 'Meldung zurückziehen'), 'Ablagefeld zur Meldung');
+$kopfM = ['HTTP_X_PERSONAL_DATEI' => rawurlencode('Zertifikat Akademie.pdf')] + $kopfNw;
+check(str_contains(aufruf($dir, '/personal/hochladen?ma=1&meldung=' . $mid, 'anna', 'eigenes', 'mitarbeiter', null, $kopfM, $pdfNw . 'M'), '{"ok":true}'), 'PDF zur eigenen Meldung');
+check(str_contains(aufruf($dir, '/personal/hochladen?ma=1&meldung=' . $mid, 'ben', 'eigenes', 'mitarbeiter', null, $kopfM, $pdfNw . 'M'), '#CODE=403'), 'fremde Meldung: kein PDF');
+$mdok = (int)db($dir)->query("SELECT id FROM dokumente WHERE meldung = $mid")->fetchColumn();
+check($mdok > 0 && str_contains(aufruf($dir, '/personal/dokument/' . $mdok, 'anna', 'eigenes'), '%PDF') && str_contains(aufruf($dir, '/personal/dokument/' . $mdok, 'ben', 'eigenes'), '#CODE=403'), 'PDF der Meldung sieht nur die Person selbst (und das Recht)');
+check(!str_contains(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin'), 'Zertifikat Akademie'), 'PDF einer offenen Meldung noch nicht unter Dokumente');
+$h = hinweise(aufruf($dir, '/personal/hinweise', 'erika', '', 'admin'));
+check(count(array_filter($h, fn($x) => str_contains($x['titel'], 'gemeldete Fortbildung') && $x['link'] === '/personal/team?ansicht=fortbildungen')) === 1, 'Hinweis der Leitung: Meldung wartet');
+$o = aufruf($dir, '/personal/team?ansicht=fortbildungen', 'erika', '', 'admin');
+check(str_contains($o, 'id="meldung-' . $mid . '"') && str_contains($o, 'Anna Muster') && str_contains($o, 'Akademie Beispielstadt') && str_contains($o, 'name="ja" value="1"') && str_contains($o, 'href="/personal/dokument/' . $mdok . '"'), 'Meldung mit PDF in der Teamansicht');
+check(str_contains(ort(aufruf($dir, '/personal/team?ansicht=fortbildungen', 'ben', 'eigenes,akte', 'mitarbeiter', $post(['aktion' => 'meldung-entscheiden', 'id' => (string)$mid, 'ja' => '1']))), 'fehler='), 'Entscheiden nur mit dem Recht');
+check(str_contains(aufruf($dir, '/personal/team?ansicht=fortbildungen', 'erika', '', 'admin', $post(['aktion' => 'meldung-entscheiden', 'id' => (string)$mid, 'ja' => '0', 'antwort' => ''])), 'fehler='), 'Ablehnen braucht eine Antwort');
+$o = aufruf($dir, '/personal/team?ansicht=fortbildungen', 'erika', '', 'admin', $post(['aktion' => 'meldung-entscheiden', 'id' => (string)$mid, 'ja' => '1', 'kosten' => '250']));
+check(str_contains(ort($o), 'ok=meldung-ja') && (int)db($dir)->query("SELECT COUNT(*) FROM nachweis_meldungen WHERE id = $mid")->fetchColumn() === 0
+    && (int)db($dir)->query("SELECT COUNT(*) FROM nachweise WHERE mitarbeiter = 1 AND art = $fbArt AND datum = '" . $tag('-5 days') . "' AND kosten_cent = 25000")->fetchColumn() === 1
+    && (int)db($dir)->query("SELECT nachweis FROM dokumente WHERE id = $mdok")->fetchColumn() > 0 && (int)db($dir)->query("SELECT meldung FROM dokumente WHERE id = $mdok")->fetchColumn() === 0, 'Bestätigt: Eintrag mit Kosten, PDF hängt am Eintrag');
+check(str_contains(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin'), 'Zertifikat Akademie'), 'PDF jetzt unter Dokumente');
+$o = aufruf($dir, '/personal/', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'nachweis-melden', 'art' => (string)$fbArt, 'datum' => $tag('-2 days'), 'stunden' => '2']));
+$mid2 = (int)preg_replace('/\D/', '', explode('&', ort($o))[0]);
+$o = aufruf($dir, '/personal/team?ansicht=fortbildungen', 'erika', '', 'admin', $post(['aktion' => 'meldung-entscheiden', 'id' => (string)$mid2, 'ja' => '0', 'antwort' => 'Bitte das Zertifikat nachreichen.']));
+check(str_contains(ort($o), 'ok=meldung-nein') && db($dir)->query("SELECT status FROM nachweis_meldungen WHERE id = $mid2")->fetchColumn() === 'abgelehnt', 'abgelehnt');
+$o = aufruf($dir, '/personal/', 'anna', 'eigenes');
+check(str_contains($o, 'nicht bestätigt') && str_contains($o, 'Bitte das Zertifikat nachreichen.'), 'Person sieht die Antwort');
+check(str_contains(aufruf($dir, '/personal/', 'ben', 'eigenes', 'mitarbeiter', $post(['aktion' => 'meldung-zurueck', 'id' => (string)$mid2])), 'fehler=') || db($dir)->query("SELECT COUNT(*) FROM nachweis_meldungen WHERE id = $mid2")->fetchColumn() === '1', 'fremde Meldung nicht zurückziehbar');
+check(str_contains(ort(aufruf($dir, '/personal/', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'meldung-zurueck', 'id' => (string)$mid2]))), 'ok=meldung-zurueck') && (int)db($dir)->query("SELECT COUNT(*) FROM nachweis_meldungen WHERE id = $mid2")->fetchColumn() === 0, 'eigene Meldung zurückgezogen');
+// Gesprächsprotokoll als PDF am Gespräch (nur Recht gespraeche)
+aufruf($dir, '/personal/team?id=1&reiter=gespraeche', 'erika', '', 'admin', $post(['aktion' => 'gespraech-speichern', 'ma' => '1', 'id' => '0', 'datum' => $tag('-1 day'), 'art' => 'jahr', 'mit' => 'Dr. med. Erika Beispiel', 'inhalt' => 'Ziele vereinbart.']));
+$gid = (int)db($dir)->query('SELECT MAX(id) FROM gespraeche')->fetchColumn();
+$o = aufruf($dir, '/personal/team?id=1&reiter=gespraeche&pdf=' . $gid, 'erika', '', 'admin');
+check(str_contains($o, 'id="pdf"') && str_contains($o, 'data-hochladen="/personal/hochladen?ma=1&amp;gespraech=' . $gid . '"') && str_contains($o, 'data-kategorie="pe-kat-gespraech"'), 'Ablagefeld zum Gespräch');
+$kopfG = ['HTTP_X_PERSONAL_DATEI' => rawurlencode('Protokoll Jahresgespräch.pdf'), 'HTTP_X_PERSONAL_KATEGORIE' => 'gespraech'] + $kopfNw;
+check(str_contains(aufruf($dir, '/personal/hochladen?ma=1&gespraech=' . $gid, 'ben', 'eigenes,akte,fortbildungen', 'mitarbeiter', null, $kopfG, $pdfNw . 'G'), '#CODE=403'), 'Protokoll nur mit dem Recht „gespraeche“');
+check(str_contains(aufruf($dir, '/personal/hochladen?ma=1', 'erika', '', 'admin', null, $kopfG, $pdfNw . 'G'), '#CODE=422'), 'Kategorie „Gesprächsprotokolle“ nur zu einem Gespräch');
+check(str_contains(aufruf($dir, '/personal/hochladen?ma=1&gespraech=' . $gid, 'erika', '', 'admin', null, $kopfG, $pdfNw . 'G'), '{"ok":true}'), 'Protokoll abgelegt');
+$gdok = (int)db($dir)->query("SELECT id FROM dokumente WHERE gespraech = $gid")->fetchColumn();
+check($gdok > 0 && str_contains(aufruf($dir, '/personal/dokument/' . $gdok, 'ben', 'eigenes,akte,fortbildungen'), '#CODE=403') && str_contains(aufruf($dir, '/personal/dokument/' . $gdok, 'erika', '', 'admin'), '%PDF'), 'Protokoll öffnen nur mit dem Recht „gespraeche“');
+$o = aufruf($dir, '/personal/team?id=1&reiter=gespraeche', 'erika', '', 'admin');
+check(str_contains($o, 'Protokoll Jahresgespräch') && str_contains($o, 'href="/personal/dokument/' . $gdok . '"'), 'Protokoll am Gespräch sichtbar');
+check(!str_contains(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'ben', 'eigenes,akte'), 'Protokoll Jahresgespräch'), 'Protokolle nicht in der Dokumentenliste der Akte');
+check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-aendern', 'id' => (string)$gdok, 'titel' => 'Anders', 'kategorie' => 'sonst']))), 'fehler='), 'Protokoll nicht umbenennbar');
+// Eigene Frist ändern
+aufruf($dir, '/personal/team?id=1', 'erika', '', 'admin', $post(['aktion' => 'frist-neu', 'ma' => '1', 'titel' => 'Impfpass vorlegen', 'datum' => $tag('+20 days')]));
+$fid = (int)db($dir)->query("SELECT id FROM fristen WHERE titel = 'Impfpass vorlegen'")->fetchColumn();
+$o = aufruf($dir, '/personal/team?id=1&reiter=stamm&frist=' . $fid, 'erika', '', 'admin');
+check(str_contains(aufruf($dir, '/personal/team?ansicht=fristen', 'erika', '', 'admin'), 'reiter=stamm&amp;frist=' . $fid . '#frist"') && str_contains($o, 'id="frist"') && str_contains($o, 'name="aktion" value="frist-aendern"') && str_contains($o, 'value="Impfpass vorlegen"'), 'Stift an der Frist, Formular zum Ändern');
+$o = aufruf($dir, '/personal/team?id=1&reiter=stamm', 'erika', '', 'admin', $post(['aktion' => 'frist-aendern', 'id' => (string)$fid, 'ma' => '1', 'titel' => 'Impfpass und Masernschutz vorlegen', 'datum' => $tag('+40 days')]));
+check(str_contains(ort($o), 'ok=frist-geaendert#fristen') && db($dir)->query("SELECT datum FROM fristen WHERE id = $fid")->fetchColumn() === $tag('+40 days'), 'Frist geändert');
+check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=stamm', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'frist-aendern', 'id' => (string)$fid, 'ma' => '1', 'titel' => 'x', 'datum' => $tag('+1 day')]))), 'fehler='), 'Frist ändern nur mit „akte“');
+// Checklisten: Einarbeitung anlegen, eigene Punkte abhaken, Einstellungen
+$o = aufruf($dir, '/personal/team?id=' . $bid . '&reiter=stamm', 'erika', '', 'admin');
+check(str_contains($o, 'id="checklisten"') && str_contains($o, 'Einarbeitungsplan anlegen') && str_contains($o, 'name="liste" value="einarbeitung"') && !str_contains($o, 'Austritts-Checkliste anlegen'), 'Karte Checklisten ohne Austritt');
+$o = aufruf($dir, '/personal/team?id=' . $bid . '&reiter=stamm', 'erika', '', 'admin', $post(['aktion' => 'checkliste-anlegen', 'ma' => (string)$bid, 'liste' => 'einarbeitung']));
+check(str_contains(ort($o), '#checklisten') && (int)db($dir)->query("SELECT COUNT(*) FROM fristen WHERE mitarbeiter = $bid AND gruppe = 'einarbeitung'")->fetchColumn() === 12, 'Einarbeitungsplan angelegt: ' . ort($o));
+$o = aufruf($dir, '/personal/team?id=' . $bid . '&reiter=stamm', 'erika', '', 'admin');
+check(str_contains($o, 'id="checkliste-einarbeitung"') && str_contains($o, '0 von 12 erledigt') && str_contains($o, 'Fehlende Punkte nachtragen') && str_contains($o, 'Rundgang durch die Praxis'), 'Liste mit Stand in der Akte');
+check(str_contains(aufruf($dir, '/personal/team?id=' . $bid . '&reiter=stamm', 'erika', '', 'admin', $post(['aktion' => 'checkliste-anlegen', 'ma' => (string)$bid, 'liste' => 'austritt'])), 'fehler='), 'Austrittsliste ohne Austrittsdatum abgelehnt');
+$selbst = (int)db($dir)->query("SELECT id FROM fristen WHERE mitarbeiter = $bid AND gruppe = 'einarbeitung' AND selbst = 1 ORDER BY datum LIMIT 1")->fetchColumn();
+$leitung = (int)db($dir)->query("SELECT id FROM fristen WHERE mitarbeiter = $bid AND gruppe = 'einarbeitung' AND selbst = 0 ORDER BY datum LIMIT 1")->fetchColumn();
+$o = aufruf($dir, '/personal/', 'ben', 'eigenes');
+check(str_contains($o, 'id="einarbeitung"') && str_contains($o, '0 von 12 erledigt') && str_contains($o, 'name="id" value="' . $selbst . '"') && !str_contains($o, 'name="id" value="' . $leitung . '"'), 'Mein Bereich: Einarbeitung, nur eigene Punkte mit Knopf');
+check(str_contains(ort(aufruf($dir, '/personal/', 'ben', 'eigenes', 'mitarbeiter', $post(['aktion' => 'frist-erledigt', 'id' => (string)$leitung]))), 'fehler=') && (int)db($dir)->query("SELECT erledigt FROM fristen WHERE id = $leitung")->fetchColumn() === 0, 'Punkt der Leitung kann die Person nicht abhaken');
+check(str_contains(ort(aufruf($dir, '/personal/', 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'frist-erledigt', 'id' => (string)$selbst]))), 'fehler=') && (int)db($dir)->query("SELECT erledigt FROM fristen WHERE id = $selbst")->fetchColumn() === 0, 'fremden Punkt kann niemand ohne Recht abhaken');
+check(str_contains(ort(aufruf($dir, '/personal/', 'ben', 'eigenes', 'mitarbeiter', $post(['aktion' => 'frist-erledigt', 'id' => (string)$selbst]))), 'ok=frist-weg') && (int)db($dir)->query("SELECT erledigt FROM fristen WHERE id = $selbst")->fetchColumn() > 0, 'eigenen Punkt abgehakt');
+check(str_contains(aufruf($dir, '/personal/team?id=' . $bid . '&reiter=stamm', 'erika', '', 'admin'), '1 von 12 erledigt'), 'Stand in der Akte');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
+check(str_contains($o, 'id="checklisten"') && str_contains($o, '12 + 8 Punkte') && str_contains($o, 'name="aktion" value="checkpunkt-speichern"'), 'Einstellungen: Checklisten');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'checkpunkt-speichern', 'id' => '0', 'liste' => 'einarbeitung', 'titel' => 'Spind zugeteilt', 'tage' => '1', 'selbst' => '0']));
+$pid = (int)db($dir)->query("SELECT id FROM checkpunkte WHERE titel = 'Spind zugeteilt'")->fetchColumn();
+check(str_contains(ort($o), 'ok=checkpunkt#checklisten') && $pid > 0 && str_contains(aufruf($dir, '/personal/einstellungen?punkt=' . $pid, 'erika', '', 'admin'), 'value="Spind zugeteilt"'), 'Punkt angelegt und änderbar');
+check(str_contains(ort(aufruf($dir, '/personal/team?id=' . $bid . '&reiter=stamm', 'erika', '', 'admin', $post(['aktion' => 'checkliste-anlegen', 'ma' => (string)$bid, 'liste' => 'einarbeitung']))), 'info=') && (int)db($dir)->query("SELECT COUNT(*) FROM fristen WHERE mitarbeiter = $bid AND gruppe = 'einarbeitung'")->fetchColumn() === 13, 'Nachtragen ergänzt nur den neuen Punkt');
+check(str_contains(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'checkpunkt-loeschen', 'id' => (string)$pid]))), 'ok=checkpunkt-weg') && (int)db($dir)->query("SELECT COUNT(*) FROM checkpunkte WHERE id = $pid")->fetchColumn() === 0, 'Punkt gelöscht');
+check(str_contains(ort(aufruf($dir, '/personal/einstellungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'checkpunkt-speichern', 'id' => '0', 'liste' => 'austritt', 'titel' => 'x', 'tage' => '0']))), 'fehler='), 'Punkte nur mit „akte“');
+// Zeugnis: Reiter, Vorschau, speichern, drucken, löschen
+check(str_contains(aufruf($dir, '/personal/zeugnis?ma=1', 'erika', '', 'admin'), '#CODE=404') && str_contains(aufruf($dir, '/personal/zeugnis?ma=1', 'ben', 'eigenes,fortbildungen'), '#CODE=403'), 'Zeugnis: ohne Entwurf 404, ohne Recht 403');
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeugnis', 'erika', '', 'admin');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'name="aktion" value="zeugnis-speichern"') && str_contains($o, 'class="pe-stufen-wahl"') && str_contains($o, 'name="stufe_fachwissen" value="3"') && str_contains($o, 'data-pe-zeugnis-neu') && str_contains($o, 'data-pe-zeugnis-text')
+    && str_contains($o, 'value="zwischen" selected') && !str_contains($o, 'Druckansicht'), 'Reiter Zeugnis mit Klickvorlagen, Vorgabe Zwischenzeugnis');
+check(!str_contains(aufruf($dir, '/personal/team?id=1&reiter=zeugnis', 'ben', 'eigenes,fortbildungen'), 'zeugnis-speichern'), 'Reiter Zeugnis nur mit „akte“');
+$zv = ['ma' => 1, 'art' => 'zwischen', 'anrede' => 'w', 'taetigkeit' => 'Medizinische Fachangestellte', 'von' => '2020-03-01', 'bis' => '', 'grund' => 'ohne', 'stufe_fachwissen' => '3', 'stufe_arbeitsweise' => '2', 'stufe_erfolg' => '3', 'stufe_verhalten' => '3', 'stufe_gesamt' => '2', 'fortbildungen' => '1', 'ort' => 'Beispielstadt', 'datum' => $tag('today'), 'unterschrift' => 'Dr. med. Erika Beispiel'];
+$o = aufruf($dir, '/personal/zeugnis/vorschau', 'erika', '', 'admin', null, ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64)], json_encode($zv));
+$j = json_decode(trim(explode("\n#CODE", $o)[0]), true);
+check(($j['ok'] ?? false) === true && str_contains($j['text'], 'Dieses Zwischenzeugnis') && str_contains($j['text'], 'Frau Anna Muster') && str_contains($j['text'], 'stets zu unserer vollen Zufriedenheit') && str_contains($j['text'], 'hervorragendes und umfassendes Fachwissen') && str_contains($j['text'], $fbName), 'Vorschau aus den Vorlagen mit Fortbildungen: ' . substr($o, 0, 300));
+check(str_contains(aufruf($dir, '/personal/zeugnis/vorschau', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64)], json_encode($zv)), '#CODE=403')
+    && str_contains(aufruf($dir, '/personal/zeugnis/vorschau', 'erika', '', 'admin', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'], json_encode($zv)), '#CODE=403'), 'Vorschau nur mit Recht und CSRF');
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeugnis', 'erika', '', 'admin', $post(['aktion' => 'zeugnis-speichern'] + array_map('strval', $zv)));
+check(str_contains(ort($o), 'reiter=zeugnis&ok=zeugnis') && (int)db($dir)->query('SELECT COUNT(*) FROM zeugnisse WHERE mitarbeiter = 1')->fetchColumn() === 1, 'Entwurf gespeichert: ' . ort($o));
+check(str_contains(db($dir)->query('SELECT daten FROM zeugnisse WHERE mitarbeiter = 1')->fetchColumn(), 'Beispielstadt') === false, 'Entwurf liegt verschlüsselt');
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeugnis', 'erika', '', 'admin');
+check(str_contains($o, 'href="/personal/zeugnis?ma=1"') && str_contains($o, 'name="stufe_arbeitsweise" value="2" checked') && str_contains($o, 'name="aktion" value="zeugnis-loeschen"'), 'Reiter zeigt den Entwurf mit Druckansicht und Löschen');
+$o = aufruf($dir, '/personal/zeugnis?ma=1', 'erika', '', 'admin');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'class="zg"') && str_contains($o, 'Zwischenzeugnis') && str_contains($o, 'Anna Muster') && str_contains($o, 'Praxis Dr. med. Erika Beispiel') && str_contains($o, 'Beispielstadt') && !str_contains($o, ' style="'), 'Druckseite des Zeugnisses');
+$o = aufruf($dir, '/personal/team?id=1&reiter=zeugnis', 'erika', '', 'admin', $post(['aktion' => 'zeugnis-speichern', 'drucken' => '1'] + array_map('strval', ['text' => "Eigener Text.\n\n- Punkt eins\n- Punkt zwei"] + $zv)));
+check(ort($o) === '/personal/zeugnis?ma=1', 'Speichern und drucken leitet zur Druckseite: ' . ort($o));
+$o = aufruf($dir, '/personal/zeugnis?ma=1', 'erika', '', 'admin');
+check(str_contains($o, 'Eigener Text.') && str_contains($o, '<li>Punkt eins</li>') && !str_contains($o, 'vollsten Zufriedenheit'), 'eigener Text geht vor den Vorlagen');
+check(str_contains(aufruf($dir, '/personal/team?id=1&reiter=zeugnis', 'erika', '', 'admin', $post(['aktion' => 'zeugnis-speichern', 'art' => 'unsinn'] + array_map('strval', $zv))), 'fehler='), 'ungültige Art abgelehnt');
+check(str_contains(ort(aufruf($dir, '/personal/team?id=1&reiter=zeugnis', 'erika', '', 'admin', $post(['aktion' => 'zeugnis-loeschen', 'ma' => '1']))), 'ok=zeugnis-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM zeugnisse')->fetchColumn() === 0, 'Entwurf gelöscht');
+db($dir)->exec("DELETE FROM fristen WHERE gruppe <> ''");
+
 // Haken und Überblick
-$env = 'KIENZLE_DATEN=' . escapeshellarg("$dir/daten") . ' KIENZLE_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php');
+$env = 'PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
 exec("$env " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/haken.php') . ' health 2>&1', $aus, $rc);
 check($rc === 0, 'Haken health: ' . implode(' ', $aus));
 $ueber = json_decode((string)shell_exec("$env " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true)['items'] ?? [];

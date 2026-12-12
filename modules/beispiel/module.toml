@@ -4,19 +4,19 @@
 [module]
 id = "beispiel"
 name = "Beispielmodul"
-version = "0.2.1-beta.2"
+version = "0.2.1-beta.3"
 core_api = "1"
 description = "Zeigt alle Felder der Modul-Beschreibung; nur für Tests."
 
 [system]
 packages = ["sqlite3"]
-services = ["kienzle-beispiel-worker.service"]
-user = "ks-beispiel"
-data = "/var/lib/kienzle/beispiel"
+services = ["praxisherz-beispiel-worker.service"]
+user = "ph-beispiel"
+data = "/var/lib/praxisherz/beispiel"
 
 [web]
 path = "/beispiel"
-upstream = "unix:/run/kienzle/beispiel/web.sock"
+upstream = "unix:/run/praxisherz/beispiel/web.sock"
 
 [[firewall]]
 name = "Beispiel-Schnittstelle für Geräte im Praxisnetz"
@@ -37,21 +37,21 @@ id = "bearbeiten"
 label = "Beispiel-Einträge bearbeiten"
 
 [backup]
-paths = ["/var/lib/kienzle/beispiel"]
+paths = ["/var/lib/praxisherz/beispiel"]
 snapshot = "bin/backup-snapshot"
-settings = ["/var/lib/kienzle/beispiel/einstellungen.json"]
+settings = ["/var/lib/praxisherz/beispiel/einstellungen.json"]
 
 [[printers]]
 name = "Beispiel-Drucker"
 label = "Beispiel: Nimmt Druckaufträge für das Beispielmodul an."
 ppd = "printer/beispiel.ppd"
-backend = "printer/kienzle-beispiel-backend"
+backend = "printer/praxisherz-beispiel-backend"
 share = ["samba", "ipp"]
 
 [[printers]]
 name = "Beispiel-PDF"
 label = "Beispiel: Nimmt PDF-Aufträge für das Beispielmodul an."
-command = "printer/kienzle-beispiel-druck"
+command = "printer/praxisherz-beispiel-druck"
 formats = ["application/pdf"]
 share = ["ipp"]
 

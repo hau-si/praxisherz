@@ -1,5 +1,5 @@
 """Live-Gespräch mit der KI am Telefon (lib/kzf_live.py): Einstellungen, Platz, Probefrage, Wortwechsel, Ausfall, Notfall, Auflegen.
-Der KI-Dienst der Basis läuft echt (core/lib/kienzle/ki.py, Verteiler) mit nachgestelltem Anbieter; Kanal und Sprachausgabe sind
+Der KI-Dienst der Basis läuft echt (core/lib/praxisherz/ki.py, Verteiler) mit nachgestelltem Anbieter; Kanal und Sprachausgabe sind
 nachgestellt. Nur erfundene Daten."""
 import fcntl
 import json
@@ -67,8 +67,8 @@ class Einstellungen(unittest.TestCase):
         """TEXTE, WANN und Grenzen in src/Live.php müssen gleich bleiben."""
         if not shutil.which('php'):
             self.skipTest('php fehlt')
-        code = ("require 'src/Anlage.php'; require 'src/Live.php'; echo json_encode(['t' => KienzleTelefon\\Live::TEXTE, 'w' => KienzleTelefon\\Live::WANN, "
-                "'r' => KienzleTelefon\\Live::RUNDEN, 'm' => [KienzleTelefon\\Live::MAX_TEXT, KienzleTelefon\\Live::MAX_ANWEISUNG]]);")
+        code = ("require 'src/Anlage.php'; require 'src/Live.php'; echo json_encode(['t' => PraxisherzTelefon\\Live::TEXTE, 'w' => PraxisherzTelefon\\Live::WANN, "
+                "'r' => PraxisherzTelefon\\Live::RUNDEN, 'm' => [PraxisherzTelefon\\Live::MAX_TEXT, PraxisherzTelefon\\Live::MAX_ANWEISUNG]]);")
         r = subprocess.run(['php', '-r', code], cwd=MODUL, capture_output=True, text=True, check=True)
         d = json.loads(r.stdout)
         self.assertEqual({k: list(v) for k, v in kl.TEXTE.items()}, d['t'])
@@ -141,7 +141,7 @@ class Gespraech(unittest.TestCase):
         (t / 'verb.json').write_text(json.dumps({'ki': {'ausgang': str(self.ausgang), 'anbieter': [
             {'id': AID, 'name': 'KI-Server', 'art': 'lokal', 'extern': False, 'bereit': True, 'modell': 'modell-text', 'modell_ton': 'modell-ton', 'plaetze': 1}]}}))
         # KI-Dienst der Basis mit nachgestelltem Anbieter
-        from kienzle import ki
+        from praxisherz import ki
         self.ki = ki
         (t / 'etc').mkdir()
         (t / 'etc' / 'ki.json').write_text(json.dumps({'anbieter': [{'id': AID, 'name': 'KI-Server', 'art': 'lokal', 'url': 'http://192.0.2.20:11434/v1', 'modell': 'modell-text',
@@ -190,7 +190,7 @@ class Gespraech(unittest.TestCase):
         return 200, json.dumps({'choices': [{'message': {'content': a if isinstance(a, str) else json.dumps(a, ensure_ascii=False)}}]}).encode()
 
     def dienst(self):
-        """Der KI-Dienst der Basis im Hintergrund (wie kienzle-ki.service, nur schneller)."""
+        """Der KI-Dienst der Basis im Hintergrund (wie praxisherz-ki.service, nur schneller)."""
         v = self.ki.Verteiler(http=self.http)
 
         def lauf():

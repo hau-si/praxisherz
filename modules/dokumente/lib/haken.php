@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls dokumente (laufen als ks-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki.
+// Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleDokumente\{Dokumente, Ki, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Dokumente, Faxen, Ki, Speicher, Verarbeitung};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -10,20 +10,29 @@ try {
         Speicher::pdo();
         Speicher::ordner('dateien');
         Speicher::ordner('scan');
+        Speicher::ordner('faxablage');
+        Speicher::ordner('ausgang');
+        Faxen::druckerDatei();
         Ki::markeSetzen();
         echo "Dokumente bereit.\n";
         exit(0);
     }
     if ($haken === 'verarbeiten') {
-        // Dienst kienzle-dokumente-verarbeiten (jede Minute, ohne Netz). Nur Zahlen ins Protokoll, nie Namen oder Inhalte.
+        // Dienst praxisherz-dokumente-verarbeiten (jede Minute, ohne Netz). Nur Zahlen ins Protokoll, nie Namen oder Inhalte.
         $neu = Verarbeitung::holen();
         $fertig = Verarbeitung::lauf();
-        $weg = Dokumente::aufraeumen();
+        $weg = Dokumente::aufraeumen() + Faxen::aufraeumen();
+        // Fax-Ausgang: Ordner „Fax-Ausgang“ übernehmen, Faxdrucker mit „sofort“ senden, Berichte der Telefonanlage abholen.
+        $faxNeu = Faxen::ordnerHolen();
+        $faxLos = Faxen::sofortSenden();
+        $faxFertig = Faxen::abgleichen();
+        if (Verarbeitung::$neueFaxe > 0 && Faxen::mailAdressen()) Faxen::eingangMelden(dk_modul(), Verarbeitung::$neueFaxe);
         if ($neu || $fertig || $weg) echo "Dokumente: $neu neu, $fertig aufbereitet, $weg aufgeräumt.\n";
+        if ($faxNeu || $faxLos || $faxFertig) echo "Fax: $faxNeu aus dem Ordner, $faxLos vom Drucker gesendet, $faxFertig fertig.\n";
         exit(0);
     }
     if ($haken === 'ki') {
-        // Dienst kienzle-dokumente-ki (jede Minute, nur mit Marke ki.an).
+        // Dienst praxisherz-dokumente-ki (jede Minute, nur mit Marke ki.an).
         [$ok, $fehler, $wartet] = Ki::lauf(dk_modul());
         if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen" . ($wartet ? ', KI beschäftigt' : '') . ".\n";
         exit(0);

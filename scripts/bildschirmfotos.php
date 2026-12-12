@@ -6,7 +6,7 @@ require dirname(__DIR__) . '/tests/php/lib.php';
 require dirname(__DIR__) . '/tests/php/browser.php';
 require dirname(__DIR__) . '/tests/php/verbindungen_hilfe.php';
 
-use Kienzle\Core\{Connections, Modules, Starter, Updates, Web};
+use Praxisherz\Core\{Connections, Modules, Starter, Updates, Web};
 
 $out = $argv[1] ?? sys_get_temp_dir() . '/bilder';
 if (!is_dir($out)) mkdir($out, 0755, true);
@@ -14,29 +14,29 @@ $css = (string)file_get_contents(dirname(__DIR__) . '/core/public/assets/core.cs
 
 $env = new Env();
 // Alle echten Module aus modules/ (ohne Beispielmodul), damit Menü, Rechte und Einrichtung wie auf einem Server mit allen Modulen aussehen.
-$alle = json_decode((string)shell_exec(escapeshellarg(dirname(__DIR__) . '/core/bin/kienzle-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__) . '/modules')), true);
-$reihe = ['kasse', 'terminzettel', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'fax', 'homepage'];
+$alle = json_decode((string)shell_exec(escapeshellarg(dirname(__DIR__) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__) . '/modules')), true);
+$reihe = ['kasse', 'terminzettel', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'dokumente', 'homepage'];
 $echte = array_values(array_filter($alle['modules'] ?? [], fn($m) => in_array($m['module']['id'], $reihe, true)));
 usort($echte, fn($a, $b) => array_search($a['module']['id'], $reihe, true) <=> array_search($b['module']['id'], $reihe, true));
 if (count($echte) === count($reihe)) {
     $env->modules = Modules::fromArray($echte);
-    $env->users = new Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
-    $env->auth = new Kienzle\Core\Auth($env->db, $env->users, $env->audit, '192.0.2.10');
+    $env->users = new Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
+    $env->auth = new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, '192.0.2.10');
 }
 [$admin, $annaId] = admin_browser($env, 'anna');
 foreach (array_keys($env->modules->all()) as $id) $env->users->setAccess($annaId, $id, true, []);   // Admin sieht alle Module im Menü
 [$bert] = $env->user('bert'); $env->users->setRoles($bert, ['Arzt']);
 [$clara] = $env->user('clara'); $env->users->setRoles($clara, ['MFA']);
 // Erfundene Zugänge: Arzt alle Module, MFA die Module am Empfang
-foreach (['kasse', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'fax', 'terminzettel', 'homepage'] as $id) if ($env->modules->has($id)) $env->users->setAccess($bert, $id, false, $env->modules->rightIds($id));
-foreach (['kasse', 'signatur', 'tasks', 'fragebogen', 'telefon', 'fax'] as $id) if ($env->modules->has($id)) $env->users->setAccess($clara, $id, false, $env->modules->rightIds($id));
+foreach (['kasse', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'dokumente', 'terminzettel', 'homepage'] as $id) if ($env->modules->has($id)) $env->users->setAccess($bert, $id, false, $env->modules->rightIds($id));
+foreach (['kasse', 'signatur', 'tasks', 'fragebogen', 'telefon', 'dokumente'] as $id) if ($env->modules->has($id)) $env->users->setAccess($clara, $id, false, $env->modules->rightIds($id));
 $env->user('dora');
 
 function seite(string $name, string $html, string $out, string $css): void {
     $html = preg_replace('#<link rel="stylesheet" href="/assets/core.css[^"]*">#', '<style>' . $css . '</style>', $html);
     $html = preg_replace('#<script[^>]*></script>#', '', (string)$html);
-    // Die Testumgebung heißt intern kienzle.example.org; auf den Bildern steht der Servername von Praxisherz.
-    $html = str_replace('kienzle.example.org', 'praxisherz.example.org', (string)$html);
+    // Die Testumgebung heißt intern praxisherz.example.org; auf den Bildern steht der Servername von Praxisherz.
+    $html = str_replace('praxisherz.example.org', 'praxisherz.example.org', (string)$html);
     file_put_contents($out . '/' . $name . '.html', $html);
 }
 $cases = ['start' => '/', 'benutzer' => '/verwaltung/benutzer', 'gruppen' => '/verwaltung/gruppen', 'konto' => '/konto', 'einrichtung' => '/verwaltung/einrichtung',
@@ -48,10 +48,10 @@ foreach ($cases as $name => $url) {
 }
 // Verbindungen und Updates brauchen eigene Dienste (hier mit erfundenem Status statt der root-Dienste).
 [$cenv, $con] = con_env(['mail' => ['art' => 'smtp', 'absender' => 'suite@example.org', 'host' => 'smtp.example.org', 'port' => 587, 'benutzer' => 'suite@example.org', 'passwort_gesetzt' => true],
-    'ablage' => [['id' => 'steuerbuero', 'name' => 'Steuerbüro', 'art' => 'sftp', 'host' => 'nas.example.org', 'freigabe' => '', 'ordner' => 'kienzle', 'passwort_gesetzt' => false]], 'letzte' => null]);
+    'ablage' => [['id' => 'steuerbuero', 'name' => 'Steuerbüro', 'art' => 'sftp', 'host' => 'nas.example.org', 'freigabe' => '', 'ordner' => 'praxisherz', 'passwort_gesetzt' => false]], 'letzte' => null]);
 [$cb] = admin_browser($cenv, 'anna'); $cb->web = fn() => $cb->defaultWeb(null, null, $con);
 $r = $cb->get('/verwaltung/verbindungen'); echo str_pad('verbindungen', 14) . $r->status . "\n"; if ($r->status === 200) seite('verbindungen', $r->body, $out, $css);
-Updates::$state = $env->dir . '/update'; mkdir(Updates::$state); Updates::$unit = $env->dir . '/kienzle-update.path'; touch(Updates::$unit);
+Updates::$state = $env->dir . '/update'; mkdir(Updates::$state); Updates::$unit = $env->dir . '/praxisherz-update.path'; touch(Updates::$unit);
 file_put_contents(Updates::$state . '/status.json', json_encode(['state' => 'done', 'channel' => 'beta', 'checked_at' => time(), 'local' => ['0.21.4-beta.1', $env->config->version()],
     'available' => ['core' => [['version' => '99.0.0-beta.1', 'prerelease' => true, 'notes' => "Beispiel für eine Versionsmitteilung (erfundene Daten).", 'published' => '2026-11-24', 'signed' => true]]]]));
 $up = new Updates($env->db, $env->config); $admin->web = fn() => $admin->defaultWeb(null, $up);
@@ -60,12 +60,12 @@ $r = $admin->get('/verwaltung/updates'); echo str_pad('updates', 14) . $r->statu
 $crt = $env->dir . '/server.crt';
 exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=praxisherz.example.org -days 2 2>/dev/null');
 $st = new Starter($env->db, $env->secrets, $env->config, dirname(__DIR__) . '/core', $crt);
-$admin->web = fn() => new Web($env->config, $env->db, $env->users, new Kienzle\Core\Auth($env->db, $env->users, $env->audit, $admin->ip), $env->passkeys, $env->modules, $env->audit,
+$admin->web = fn() => new Web($env->config, $env->db, $env->users, new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, $admin->ip), $env->passkeys, $env->modules, $env->audit,
     static fn(string $uri) => '<svg/>', null, null, null, null, null, null, null, null, null, $st);
 $r = $admin->get('/hilfe/arbeitsplatz'); echo str_pad('starter', 14) . $r->status . "\n"; if ($r->status === 200) seite('starter', $r->body, $out, $css);
 // Öffnungszeiten: erfundene Vertretungspraxen, Weihnachtsurlaub mit zwei Vertretungen, Feiertage Baden-Württemberg
-Kienzle\Core\Zeiten::$heute = '2026-12-01';
-$zt = new Kienzle\Core\Zeiten($env->db);
+Praxisherz\Core\Zeiten::$heute = '2026-12-01';
+$zt = new Praxisherz\Core\Zeiten($env->db);
 $zt->wocheSpeichern(['mo' => '08:00-12:00, 14:00-18:00', 'di' => '08:00-12:00, 14:00-18:00', 'mi' => '08:00-12:00', 'do' => '08:00-12:00, 14:00-19:00', 'fr' => '08:00-13:00'],
     ['mo' => '08:00-11:30, 14:00-17:00', 'di' => '08:00-11:30, 14:00-17:00', 'mi' => '08:00-11:30', 'do' => '08:00-11:30, 14:00-18:00', 'fr' => '08:00-12:00']);
 $pa = $zt->praxisSpeichern(['name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789']);

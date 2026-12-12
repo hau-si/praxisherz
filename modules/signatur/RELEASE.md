@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.87
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-signatur` (vorher `ks-signatur`), Datenordner `/var/lib/praxisherz/signatur`, Dienste `praxisherz-signatur-…`, Programm unter `/opt/praxisherz/signatur`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.86
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Meldungen `p.notice`/`p.error` wie die Basis (auch im Editor, Fehler mit `role="alert"`); Pad aus der Suche „Anlegen“ statt „Hinzufügen“; Leerzustand der Vorlagenliste als `leerstand`; Suchfelder „Patient, Vorgang oder Dokument suchen“, „Vorlage suchen“. Nicht am Pad, nicht auf der VM.

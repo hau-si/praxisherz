@@ -31,8 +31,8 @@ python3 -B vm/tests/test_vm.py
 bash -n vm/bauen.sh
 
 step 'Python: Syntax und Stil'
-python_bins=(core/bin/kienzle-module core/bin/kienzle-modul-pruefen core/bin/kienzle-zertifikat core/bin/kienzle-web core/bin/kienzle-firewall core/bin/kienzle-update core/bin/kienzle-lizenz core/bin/kienzle-verbindungen core/bin/kienzle-ablage core/bin/kienzle-sicherung core/bin/kienzle-ueberblick core/bin/kienzle-drucker core/bin/kienzle-servername core/bin/kienzle-neustart core/bin/kienzle-nachrichten scripts/release-bauen scripts/release-signieren)
-python3 -B -m py_compile core/lib/kienzle/*.py "${python_bins[@]}" tests/core/*.py tests/integration/*.py
+python_bins=(core/bin/praxisherz-module core/bin/praxisherz-modul-pruefen core/bin/praxisherz-zertifikat core/bin/praxisherz-web core/bin/praxisherz-firewall core/bin/praxisherz-update core/bin/praxisherz-lizenz core/bin/praxisherz-verbindungen core/bin/praxisherz-ablage core/bin/praxisherz-sicherung core/bin/praxisherz-ueberblick core/bin/praxisherz-drucker core/bin/praxisherz-servername core/bin/praxisherz-neustart core/bin/praxisherz-nachrichten scripts/release-bauen scripts/release-signieren)
+python3 -B -m py_compile core/lib/praxisherz/*.py "${python_bins[@]}" tests/core/*.py tests/integration/*.py
 if command -v ruff >/dev/null; then
   ruff check --no-cache --select E,F,W,B --line-length 180 core tests "${python_bins[@]}"
 else
@@ -40,7 +40,7 @@ else
 fi
 
 step 'PHP: Syntax'
-for f in core/php/*.php core/php/modul/*.php core/public/*.php lizenzserver/*.php lizenzserver/src/*.php lizenzserver/public/*.php lizenzserver/download/*.php lizenzserver/tests/*.php briefkasten/src/*.php briefkasten/public/*.php briefkasten/tests/*.php core/bin/kienzle-admin core/bin/kienzle-tresor core/bin/kienzle-aushang tests/php/*.php \
+for f in core/php/*.php core/php/modul/*.php core/public/*.php lizenzserver/*.php lizenzserver/src/*.php lizenzserver/public/*.php lizenzserver/download/*.php lizenzserver/tests/*.php briefkasten/src/*.php briefkasten/public/*.php briefkasten/tests/*.php core/bin/praxisherz-admin core/bin/praxisherz-tresor core/bin/praxisherz-aushang tests/php/*.php \
          modules/*/src/*.php modules/*/seiten/*.php modules/*/public/*.php modules/*/tests/*.php modules/*/lib/*.php; do
   [ -f "$f" ] || continue
   php -l "$f" >/dev/null || { php -l "$f"; exit 1; }
@@ -87,7 +87,7 @@ step 'Modul Terminzettel (modules/terminzettel/tests)'
 php modules/terminzettel/tests/seite.php
 (cd modules/terminzettel/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/terminzettel/module.toml | head -1)" modules/terminzettel/VERSION || { echo 'modules/terminzettel/VERSION passt nicht zu module.toml'; exit 1; }
-sh -n modules/terminzettel/printer/kienzle-terminzettel && for h in modules/terminzettel/bin/*; do sh -n "$h"; done
+sh -n modules/terminzettel/printer/praxisherz-terminzettel && for h in modules/terminzettel/bin/*; do sh -n "$h"; done
 
 step 'Modul Signatur (modules/signatur/tests)'
 php modules/signatur/tests/signatur.php
@@ -117,12 +117,6 @@ if python3 -c 'import pytest, cryptography' 2>/dev/null; then
 else
   echo 'pytest oder cryptography fehlt – Tests von Kienzlefon übersprungen.'
 fi
-
-step 'Modul Fax (modules/fax/tests)'
-php modules/fax/tests/fax.php
-php modules/fax/tests/seiten.php
-grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fax/module.toml | head -1)" modules/fax/VERSION || { echo 'modules/fax/VERSION passt nicht zu module.toml'; exit 1; }
-for h in modules/fax/bin/* modules/fax/printer/*; do sh -n "$h"; done
 
 step 'Modul Qualitätsmanagement (modules/qm/tests)'
 php modules/qm/tests/qm.php
@@ -180,10 +174,11 @@ step 'Modul Dokumente (modules/dokumente/tests)'
 # Aufbereitung mit echtem gs, qpdf, pdftotext und tesseract (fehlt eines, überspringt sich der Test selbst)
 php modules/dokumente/tests/dokumente.php
 php modules/dokumente/tests/seiten.php
+php modules/dokumente/tests/fax.php
 for f in modules/dokumente/src/*.php modules/dokumente/lib/*.php modules/dokumente/public/index.php; do php -l "$f" >/dev/null; done
 if command -v node >/dev/null; then node --check modules/dokumente/public/assets/dokumente.js; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/dokumente/module.toml | head -1)" modules/dokumente/VERSION || { echo 'modules/dokumente/VERSION passt nicht zu module.toml'; exit 1; }
-for h in modules/dokumente/bin/*; do sh -n "$h"; done
+for h in modules/dokumente/bin/* modules/dokumente/printer/*; do sh -n "$h"; done
 
 step 'Modul Sono (modules/sono/tests)'
 php modules/sono/tests/sono.php
@@ -204,6 +199,6 @@ step 'Browser: Kassieren, Anliegen erledigen, Fragebogen schicken'
 if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
 
 step 'module.toml: alle Module im Repository'
-core/bin/kienzle-modul-pruefen --alle modules
+core/bin/praxisherz-modul-pruefen --alle modules
 
 printf '\nAlle Tests grün.\n'

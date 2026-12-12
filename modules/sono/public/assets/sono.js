@@ -4,13 +4,13 @@
  */
 (function () {
   'use strict';
-  var meta = document.querySelector('meta[name="kienzle-csrf"]');
+  var meta = document.querySelector('meta[name="praxisherz-csrf"]');
   var csrf = meta ? meta.content : '';
   var basis = '/sono';
   var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text != null) e.textContent = text; return e; };
   var melden = function (text, ok, bei) { if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(text, !!ok, bei); };
   function senden(pfad, koerper, kopf) {
-    var h = {'X-Kienzle-Csrf': csrf};
+    var h = {'X-Praxisherz-Csrf': csrf};
     Object.keys(kopf || {}).forEach(function (k) { h[k] = kopf[k]; });
     if (typeof koerper === 'string') h['Content-Type'] = 'application/json';
     else if (koerper) h['Content-Type'] = 'application/octet-stream';
@@ -37,7 +37,7 @@
       try { sessionStorage.setItem(SO_PH, h.id); } catch (e) { /* ohne sessionStorage */ }
       melden('Patient ' + (h.name || '') + ' wird übernommen …', true, document.querySelector('.seitenkopf'));
       var daten = new URLSearchParams();
-      daten.set('kienzle-csrf', csrf);
+      daten.set('praxisherz-csrf', csrf);
       daten.set('code', h.code);
       daten.set('von', h.von);
       fetch(basis + '/uebergabe-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
@@ -51,13 +51,13 @@
   }
   (function () {
     // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
-    var m = (function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
+    var m = (function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('praxisherz-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('praxisherz-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
     if (!m) { uebernehmen(); return; }
     history.replaceState(null, '', location.pathname + location.search);
     // Der Server lädt den Patienten gerade noch aus T2med (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
     melden('Patient wird aus T2med geladen …', true, document.querySelector('.seitenkopf'));
     var daten = new URLSearchParams();
-    daten.set('kienzle-csrf', csrf);
+    daten.set('praxisherz-csrf', csrf);
     daten.set('code', m[1]);
     fetch(basis + '/start-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
       .then(function (r) { return r.json(); })

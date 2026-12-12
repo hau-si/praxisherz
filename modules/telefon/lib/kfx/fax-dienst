@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -B
-"""Start des Faxversands von Praxisherz (Dienst kienzle-telefon-fax, als ks-telefon): siehe faxdienst.py daneben."""
+"""Start des Faxversands von Praxisherz (Dienst praxisherz-telefon-fax, als ph-telefon): siehe faxdienst.py daneben."""
 import sys
 from pathlib import Path
 

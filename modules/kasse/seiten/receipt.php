@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Zahlungsbeleg eines Besuchs als PDF (GET ?v=<Besuch>&p=<Zahlung>, mit &download=1 als Datei). Gelingt das nicht, erscheint
 // eine kleine Fehlerseite mit „Erneut versuchen“ (receipt.js).
-use KienzleKasse\{App, Problem, Suite};
+use PraxisherzKasse\{App, Problem, Suite};
 
 $sperren = ["default-src 'none'", "script-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'"];
 foreach (['Cache-Control' => 'no-store', 'X-Content-Type-Options' => 'nosniff', 'Referrer-Policy' => 'no-referrer',
@@ -31,7 +31,7 @@ try {
     $status = $p->http;
     $meldung = $p->getMessage();
 } catch (\Throwable $t) {
-    error_log('kienzle-kasse receipt: ' . get_class($t));
+    error_log('praxisherz-kasse receipt: ' . get_class($t));
     $status = 500;
     $meldung = 'Der Beleg konnte nicht geladen werden. Bitte erneut versuchen.';
 }

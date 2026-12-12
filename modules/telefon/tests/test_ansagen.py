@@ -38,7 +38,7 @@ class Ansagen(unittest.TestCase):
         (venv / 'python').write_text(f'#!/bin/sh\nexec {sys.executable} "$@"\n')
         (venv / 'python').chmod(0o755)
         (t / 'daten' / 'piper' / 'bereit.json').write_text('{}')
-        env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t / 'daten'), 'KIENZLE_PROGRAMM': str(MODUL), 'KIENZLE_ASTERISK': '/bin/false',
+        env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t / 'daten'), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'PRAXISHERZ_ASTERISK': '/bin/false',
                'PYTHONPATH': str(fake), 'LANG': 'C.UTF-8'}
         cfg = {'leitungen': [{'id': 'l1', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
                'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456'}, 'netz': {'lokal': '192.0.2.0/24'}, 'kienzlefon': {'aktiv': True, 'tts': 'piper'},
@@ -61,7 +61,7 @@ class Ansagen(unittest.TestCase):
         (kzf / 'piper-voices').mkdir(parents=True)
         (kzf / 'piper-voices' / 'de_DE-thorsten-high.onnx').write_text('x')
         (t / 'piper' / 'venv').mkdir(parents=True)
-        env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}
+        env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t)}
         (kzf / 'auftrag.json').write_text('{"aktion": "rm -rf"}')
         subprocess.run([sys.executable, '-B', str(MODUL / 'lib/ansagen-auftrag')], env=env)
         self.assertEqual(json.loads((kzf / 'auftrag-status.json').read_text())['stand'], 'fehler')
@@ -85,7 +85,7 @@ class Kokoro(unittest.TestCase):
                         '    pakete = (SOURCE / "requirements-cpu.lock.txt").read_text()\n'
                         '    Path(os.environ["ERGEBNIS"]).write_text(json.dumps([str(INSTALL_ROOT), str(config), "transformers==5.27.0" in pakete,'
                         ' (SOURCE / "model_manifest.json").read_text()]))\n')
-        env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t / 'daten'), 'KIENZLE_KOKORO_INSTALLER': str(fake), 'ERGEBNIS': str(t / 'ergebnis.json')}
+        env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t / 'daten'), 'PRAXISHERZ_KOKORO_INSTALLER': str(fake), 'ERGEBNIS': str(t / 'ergebnis.json')}
         r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/kokoro-einrichten')], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads((t / 'ergebnis.json').read_text()), [str(t / 'daten' / 'kokoro'), str(t / 'daten' / 'kienzlefon' / 'kienzlefon.toml'),
@@ -109,7 +109,7 @@ class Kokoro(unittest.TestCase):
         for d in ('kokoro/venv', 'kienzlefon/kokoro', 'kienzlefon/kokoro-thorsten'):
             (t / d).mkdir(parents=True)
         (t / 'kienzlefon' / 'auftrag.json').write_text('{"aktion": "kokoro-entfernen"}')
-        subprocess.run([sys.executable, '-B', str(MODUL / 'lib/ansagen-auftrag')], env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)})
+        subprocess.run([sys.executable, '-B', str(MODUL / 'lib/ansagen-auftrag')], env={'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t)})
         self.assertEqual(json.loads((t / 'kienzlefon' / 'auftrag-status.json').read_text())['stand'], 'fertig')
         self.assertFalse((t / 'kokoro').exists() or (t / 'kienzlefon' / 'kokoro').exists() or (t / 'kienzlefon' / 'kokoro-thorsten').exists())
 
@@ -131,7 +131,7 @@ class Whisper(unittest.TestCase):
             (t / d).mkdir(parents=True)
         (t / 'whisper' / 'bereit.json').write_text('{}')
         (t / 'kienzlefon' / 'auftrag.json').write_text('{"aktion": "whisper-entfernen"}')
-        subprocess.run([sys.executable, '-B', str(MODUL / 'lib/ansagen-auftrag')], env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)})
+        subprocess.run([sys.executable, '-B', str(MODUL / 'lib/ansagen-auftrag')], env={'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t)})
         st = json.loads((t / 'kienzlefon' / 'auftrag-status.json').read_text())
         self.assertEqual(st['stand'], 'fertig', st)
         self.assertFalse((t / 'whisper').exists() or (t / 'kienzlefon' / 'modelle').exists())
@@ -142,10 +142,10 @@ class Whisper(unittest.TestCase):
         self.addCleanup(shutil.rmtree, t, True)
         py = t / 'whisper' / 'venv' / 'bin' / 'python'
         py.parent.mkdir(parents=True)
-        py.write_text('#!/bin/sh\necho "ersatz $KIENZLE_WHISPER_UMGEBUNG $*"\n')
+        py.write_text('#!/bin/sh\necho "ersatz $PRAXISHERZ_WHISPER_UMGEBUNG $*"\n')
         py.chmod(0o755)
         r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/kzf-bin/kienzlefon-worker'), '--config', 'x.toml'],
-                           env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}, capture_output=True, text=True)
+                           env={'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t)}, capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), f'ersatz 1 -B {MODUL}/lib/kzf-bin/kienzlefon-worker --config x.toml')
 
     def test_ansagen_ohne_sprachausgabe_legen_keinen_fehlervorgang_an(self):
@@ -158,7 +158,7 @@ class Whisper(unittest.TestCase):
         toml = kzf / 'kienzlefon.toml'
         toml.write_text(f'[tts]\nengine = "piper"\ngoogle_konfig = "{kzf}/google-tts.conf"\n')
         (t / 'anlage.json').write_text('{"kienzlefon": {"tts": "piper"}}')
-        env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}
+        env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t)}
         r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/kzf-bin/kienzlefon-ansagen'), '--config', str(toml)], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn('Piper ist nicht eingerichtet', r.stderr)
@@ -210,7 +210,7 @@ class Whisper(unittest.TestCase):
         )
 
         def lauf(*meldungen):
-            r = subprocess.run([sys.executable, '-B', '-c', code, *meldungen], env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t)}, capture_output=True, text=True)
+            r = subprocess.run([sys.executable, '-B', '-c', code, *meldungen], env={'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t)}, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             return r.stdout.strip()
 

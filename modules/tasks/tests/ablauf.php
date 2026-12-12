@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Modul tasks: Abläufe (Schritte nacheinander, Durchgänge, Rechnung mit Vorschlägen, Fälligkeit je Schritt, mitgelieferter Ablauf). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{Ablaeufe, Aufgaben, Speicher};
+use PraxisherzTasks\{Ablaeufe, Aufgaben, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }

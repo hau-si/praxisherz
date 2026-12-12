@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Buchhaltung: Buchungen aus Zahlungen und Stornos, DATEV-Buchungsstapel (CSV und ZIP), Monatskacheln, Nachträge,
 // Automatik am Monatsanfang, Lexware Office (nachgestellte Schnittstelle), Einstellungen und Datenschutz. Nur erfundene Daten.
 require __DIR__ . '/lib.php';
-use KienzleKasse\{App, Buchhaltung, Config, Lexware, LexwareFehler, Problem, Settings, SettingsPage, Zip};
+use PraxisherzKasse\{App, Buchhaltung, Config, Lexware, LexwareFehler, Problem, Settings, SettingsPage, Zip};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function problem(callable $fn, string $message, int $http = 422): Problem {
@@ -11,7 +11,7 @@ function problem(callable $fn, string $message, int $http = 422): Problem {
     throw new RuntimeException($message);
 }
 function config(string $state, array $buch = []): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state;
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'mock']; $v['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG'];
@@ -147,7 +147,7 @@ try {
     check($bf->stapel($sf['id'])['ablage'] === 'fehler' && count($bf->hinweise('/kasse')) === 1, 'Fehlgeschlagene Ablage nicht gemeldet');
 
     // Vorgänge: Spalte Buchhaltung.
-    $vg = (new KienzleKasse\Vorgaenge($app->db, config($state)))->list('monat', '2026-10-15');
+    $vg = (new PraxisherzKasse\Vorgaenge($app->db, config($state)))->list('monat', '2026-10-15');
     $r = array_column($vg['items'], null, 'number');
     check($vg['buchhaltung'] === ['datev' => true, 'lexware' => false] && $r['RE2026-0101']['buchung']['datev'] === true, 'Stand in den Vorgängen fehlt');
 

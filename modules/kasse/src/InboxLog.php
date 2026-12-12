@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Abgelehnte Rechnungsdrucke: Zeit, Grund und eine maskierte Zeilenübersicht (nur Beschriftungen und

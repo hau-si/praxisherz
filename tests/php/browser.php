@@ -2,11 +2,11 @@
 declare(strict_types=1);
 // Browser-Nachbildung und Hilfen für die Tests des Webinterfaces (gemeinsam für web.php, firewall.php).
 
-use Kienzle\Core\{Auth, Backup, Connections, Oidc, Printers, Firewall, Request, Response, Totp, Updates, Web};
+use Praxisherz\Core\{Auth, Backup, Connections, Oidc, Printers, Firewall, Request, Response, Totp, Updates, Web};
 
 /** Browser-Nachbildung: hält das Cookie, sendet Host und Origin, liest CSRF-Marken aus Seiten. */
 final class Browser {
-    public ?string $cookie = null; public string $csrf = ''; public ?Response $last = null; public string $host = 'kienzle.example.org';
+    public ?string $cookie = null; public string $csrf = ''; public ?Response $last = null; public string $host = 'praxisherz.example.org';
     /** @var array<string,string> weitere Cookies dieses Browsers (z. B. die Personen dieses PCs für die Anmeldeseite) */
     public array $weitere = [];
     /** @var ?Closure(): Web eigene Zusammenstellung (z. B. mit Firewall) */

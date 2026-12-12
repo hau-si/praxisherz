@@ -2,11 +2,11 @@
 declare(strict_types=1);
 // Modul homepage: Öffnungszeiten-Karte (Sprechzeiten aus der Basis, Bereitschaftsdienst, Feiertage, Urlaub mit Vertretung) und Plugin-Seite dazu.
 // Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/wp-nachbau.php';
 require dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php';
-use KienzleHomepage\{Ansicht, Mitteilungen, Oeffnung, Praxen, Speicher, Zeiten};
+use PraxisherzHomepage\{Ansicht, Mitteilungen, Oeffnung, Praxen, Speicher, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $text = ''): void {
@@ -18,7 +18,7 @@ $dir = sys_get_temp_dir() . '/hp-oe-' . bin2hex(random_bytes(4));
 mkdir($dir, 0700, true);
 Speicher::$data = $dir;
 register_shutdown_function(static function () use ($dir) { Speicher::zuruecksetzen(); exec('rm -r ' . escapeshellarg($dir)); });
-$_SERVER['KIENZLE_PFAD'] = '/homepage';
+$_SERVER['PRAXISHERZ_PFAD'] = '/homepage';
 Mitteilungen::$heute = '2026-12-20';
 
 // Ohne Basis-Paket und ohne Dienste: keine Karte

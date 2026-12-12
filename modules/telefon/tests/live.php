@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 // Modul telefon: Einstellungen des Gesprächs mit der KI (src/Live.php) und ihre Karte. Nur erfundene Daten; es geht nichts ins Internet.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Anlage, Ansicht, EinstAnsicht, Live, Vorgaenge};
+use PraxisherzTelefon\{Anlage, Ansicht, EinstAnsicht, Live, Vorgaenge};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -25,8 +25,8 @@ file_put_contents("$dir/verbindungen/telefon.json", json_encode(['ki' => ['ausga
 file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 Anlage::$data = "$dir/daten";
-$server = ['KIENZLE_BENUTZER' => 'admin', 'KIENZLE_NAME' => 'Erika%20Beispiel', 'KIENZLE_ROLLE' => 'admin', 'KIENZLE_CSRF' => 'c' . str_repeat('0', 31), 'REQUEST_URI' => '/telefon/einstellungen'];
-$k = new KienzleModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+$server = ['PRAXISHERZ_BENUTZER' => 'admin', 'PRAXISHERZ_NAME' => 'Erika%20Beispiel', 'PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_CSRF' => 'c' . str_repeat('0', 31), 'REQUEST_URI' => '/telefon/einstellungen'];
+$k = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['tf_test_modul'] = $k;
 $cfg = ['kienzlefon' => ['aktiv' => true, 'tts' => 'piper', 'einfach' => ['an' => true]]];
 

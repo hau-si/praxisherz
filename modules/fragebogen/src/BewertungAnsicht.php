@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Seite „Bewertung“: Auswertung mit Verlauf, Fragen ändern, QR-Code und Aushang. Schaubilder sind SVG ohne Skript und ohne
@@ -9,7 +9,7 @@ namespace KienzleFragebogen;
 final class BewertungAnsicht {
     public const ANSICHTEN = ['auswertung' => 'Auswertung', 'fragen' => 'Fragen', 'aushang' => 'QR-Code und Aushang'];
 
-    public static function seite(\KienzleModul $k, string $meldung, array $q): string {
+    public static function seite(\PraxisherzModul $k, string $meldung, array $q): string {
         $ansicht = isset(self::ANSICHTEN[$q['ansicht'] ?? '']) ? (string)$q['ansicht'] : 'auswertung';
         $o = Ansicht::kopfzeile('/bewertung', 0, 'Bewertung') . $meldung . '<nav class="fb-bw-reiter" aria-label="Bewertung">';
         foreach (self::ANSICHTEN as $a => $text) {
@@ -29,7 +29,7 @@ final class BewertungAnsicht {
 
     // ---- Auswertung ---------------------------------------------------------------------------------------------------------
 
-    private static function auswertung(\KienzleModul $k, array $q): string {
+    private static function auswertung(\PraxisherzModul $k, array $q): string {
         $zeit = isset(Bewertung::ZEITEN[(string)($q['zeit'] ?? '')]) ? (string)$q['zeit'] : '90';
         [$von, $bis, $vorVon, $vorBis] = Bewertung::zeitraum($zeit);
         $a = Bewertung::auswertung($von, $bis);
@@ -39,7 +39,7 @@ final class BewertungAnsicht {
         $o .= '</div>';
         if (Bewertung::anzahl() === 0) {
             fb_modul();
-            return $o . '<section class="card">' . \KienzleModul::leer('stern', 'Noch keine Bewertung eingegangen. Hängen Sie den QR-Code im Wartezimmer aus oder richten Sie ein Tablet ein.',
+            return $o . '<section class="card">' . \PraxisherzModul::leer('stern', 'Noch keine Bewertung eingegangen. Hängen Sie den QR-Code im Wartezimmer aus oder richten Sie ein Tablet ein.',
                 '<a class="button secondary" href="' . fb_h(Ansicht::u('/bewertung', ['ansicht' => 'aushang'])) . '">QR-Code und Aushang</a>') . '</section>';
         }
         // Kacheln: Zufriedenheit mit Vergleich zum Zeitraum davor, Anzahl, Herkunft
@@ -168,7 +168,7 @@ final class BewertungAnsicht {
 
     // ---- QR-Code und Aushang ----------------------------------------------------------------------------------------------
 
-    private static function aushang(\KienzleModul $k): string {
+    private static function aushang(\PraxisherzModul $k): string {
         $link = Bewertung::link($k);
         $aushang = Bewertung::link($k, 'aushang');
         if ($link === '') return '<section class="card"><p class="muted">Der QR-Code steht hier, sobald der Briefkasten verbunden ist.</p></section>';

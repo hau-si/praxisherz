@@ -30,21 +30,21 @@ class Seed(unittest.TestCase):
     def test_lizenzabfrage_am_bildschirm(self):
         """Die Erstinstallation fragt auf der ersten Konsole nach dem Lizenzschlüssel; die Adressen des Lizenzservers kommen mit auf das System."""
         text = (ISO / 'seed' / 'autoinstall.yaml').read_text()
-        for teil in ('Before=getty@tty1.service', 'StandardInput=tty', 'TTYPath=/dev/tty1', 'TimeoutStartSec=infinity', '/target/usr/share/kienzle-iso/lizenz/server.json'):
+        for teil in ('Before=getty@tty1.service', 'StandardInput=tty', 'TTYPath=/dev/tty1', 'TimeoutStartSec=infinity', '/target/usr/share/praxisherz-iso/lizenz/server.json'):
             self.assertIn(teil, text)
         with tempfile.TemporaryDirectory() as t:
             erzeugen_seed.erzeugen(Path(t))
             daten = (Path(t) / 'user-data').read_text()
-        zeile = next(z for z in daten.splitlines() if 'kienzle-iso/lizenz/server.json' in z and 'base64 -d' in z)
+        zeile = next(z for z in daten.splitlines() if 'praxisherz-iso/lizenz/server.json' in z and 'base64 -d' in z)
         self.assertIn('lizenz.praxisherz.de', base64.b64decode(zeile.split("'")[1]).decode())
 
     def test_startzeile_wird_in_optionen_uebersetzt(self):
         a = yaml.safe_load((ISO / 'seed' / 'autoinstall.yaml').read_text())['autoinstall']
         skript = next(c for c in a['late-commands'] if isinstance(c, str) and c.startswith('set -e'))
-        for zeile, erwartet in [('quiet autoinstall kienzle.kanal=stabil ---', '--kanal stabil'),
-                                ('x kienzle.kanal=beta kienzle.unsigniert=1 kienzle.zweig=beta', '--kanal beta --unsigniert-erlauben --zweig beta'),
-                                ('x kienzle.kanal=stabil kienzle.unsigniert=1 kienzle.vorab=1 ---', '--kanal stabil --unsigniert-erlauben --vorabversion-erlauben')]:
-            probe = skript.replace('$(cat /proc/cmdline)', repr(zeile)).replace('/target/etc/kienzle-erstinstallation.env', '/dev/stdout')
+        for zeile, erwartet in [('quiet autoinstall praxisherz.kanal=stabil ---', '--kanal stabil'),
+                                ('x praxisherz.kanal=beta praxisherz.unsigniert=1 praxisherz.zweig=beta', '--kanal beta --unsigniert-erlauben --zweig beta'),
+                                ('x praxisherz.kanal=stabil praxisherz.unsigniert=1 praxisherz.vorab=1 ---', '--kanal stabil --unsigniert-erlauben --vorabversion-erlauben')]:
+            probe = skript.replace('$(cat /proc/cmdline)', repr(zeile)).replace('/target/etc/praxisherz-erstinstallation.env', '/dev/stdout')
             out = subprocess.run(['bash', '-c', probe], capture_output=True, text=True).stdout
             self.assertIn(erwartet, ' '.join(out.split()))
 
@@ -55,7 +55,7 @@ class Seed(unittest.TestCase):
             self.assertTrue(text.startswith('#cloud-config'))
             self.assertNotIn('@@', text)
             a = yaml.safe_load(text)['autoinstall']
-            holen = next(c for c in a['late-commands'] if isinstance(c, str) and 'kienzle-holen' in c and 'base64' in c)
+            holen = next(c for c in a['late-commands'] if isinstance(c, str) and 'praxisherz-holen' in c and 'base64' in c)
             b64 = holen.split("'")[1]
             self.assertEqual(base64.b64decode(b64), (ISO / 'holen.py').read_bytes())
             keys = next(c for c in a['late-commands'] if isinstance(c, str) and 'tar -xz' in c).split("'")[1]
@@ -66,7 +66,7 @@ class Seed(unittest.TestCase):
     def test_menue_hat_alle_eintraege(self):
         t = (ISO / 'seed' / 'grub.cfg').read_text()
         self.assertEqual(t.count('menuentry'), 3)
-        self.assertIn('kienzle.kanal=beta', t)
+        self.assertIn('praxisherz.kanal=beta', t)
         self.assertEqual(t.count('ip=dhcp iso-url=@@ISO_URL@@'), 3)
         # Nie „url=“: cloud-init liest diesen Startparameter ebenfalls und lädt die ganze Ubuntu-ISO (3 GB) in den Speicher,
         # wird dann vom Speicherwächter beendet, und die Installation bleibt stehen (beobachtet mit Ubuntu 26.04.1, 30.11.2026).
@@ -74,8 +74,8 @@ class Seed(unittest.TestCase):
         # Vorgabe (erster Eintrag, default=0): Endversion aus main, nicht signiert bzw. Vorabversion nur nach Warnung am Bildschirm.
         self.assertIn('set default=0', t)
         erster = t[t.index('menuentry'):t.index('menuentry', t.index('menuentry') + 1)]
-        self.assertIn('kienzle.kanal=stabil kienzle.unsigniert=1 kienzle.vorab=1 ---', erster)
-        self.assertNotIn('kienzle.zweig', erster)
+        self.assertIn('praxisherz.kanal=stabil praxisherz.unsigniert=1 praxisherz.vorab=1 ---', erster)
+        self.assertNotIn('praxisherz.zweig', erster)
 
     def test_adresse_auf_dem_anmeldebildschirm(self):
         a = yaml.safe_load((ISO / 'seed' / 'autoinstall.yaml').read_text())['autoinstall']

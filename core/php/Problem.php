@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /** Fehler mit Meldung für die Oberfläche und HTTP-Status. Übernommen aus kienzle-suite-beta (src/Problem.php). */
 class Problem extends \RuntimeException {

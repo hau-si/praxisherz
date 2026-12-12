@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /** Passwortregeln und Hashing. Regeln übernommen aus kienzle-suite-beta (src/Admin.php: checkPassword, weak). */
 final class Passwords {
@@ -58,7 +58,7 @@ final class Passwords {
         if (count(array_unique(mb_str_split($plain))) < 5) return true;            // z. B. „aaaaaaaaaaaa“
         $squeezed = (string)preg_replace('/[^a-z0-9]/', '', strtr($plain, ['ä' => 'a', 'ö' => 'o', 'ü' => 'u', 'ß' => 's']));
         $rest = $squeezed;
-        foreach (['passwort', 'password', 'admin', 'kienzle', 'sumup', 'qwertz', 'qwert', 'asdf', 'letmein', 'welcome', 'willkommen',
+        foreach (['passwort', 'password', 'admin', 'praxisherz', 'sumup', 'qwertz', 'qwert', 'asdf', 'letmein', 'welcome', 'willkommen',
                   'praxis', 't2med', '1234567', '0123456', 'abcdefg', '1111111', '0000000'] as $bad) $rest = str_replace($bad, '', $rest);
         return $rest !== $squeezed && strlen($rest) < 6;   // fast nur aus solchen Mustern (plus ein paar Ziffern)
     }

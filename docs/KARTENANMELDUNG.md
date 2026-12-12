@@ -81,7 +81,7 @@ Statt Windows zu sperren, kann der PC beim Abnehmen der Karte eine ruhige Seite 
     Das Fenster schickt Marke und Wunsch an `POST /agent/stempel`; er gilt für die Person der zuletzt anerkannten Karte dieses PCs (der
     Anmeldename liegt dafür im Stand der Marke), je Marke einmal Pause und einmal Ausstempeln, nicht nach dem Aufheben mit Passwort. Die
     Basis legt den Wunsch in `settings` `karte.stempelwuensche` (7 Tage, höchstens 40) und gibt die Liste dem Modul Personal im Kopf
-    `X-Kienzle-Karte` mit (`wuensche`); das Modul stempelt mit der Uhrzeit des Klicks und merkt sich die Kennungen.
+    `X-Praxisherz-Karte` mit (`wuensche`); das Modul stempelt mit der Uhrzeit des Klicks und merkt sich die Kennungen.
   - Wer vor dem Sichtschutz steht, kann diese Schaltflächen bedienen – auch für die Person, die gerade gegangen ist. Einstempeln geht dort nicht.
 
 ## Stempeln mit der Karte (seit Basis 0.22.0-beta.197, Personal 0.1.0-beta.28)

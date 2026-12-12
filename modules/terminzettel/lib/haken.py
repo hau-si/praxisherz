@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Haken des Moduls für die Basis (laufen als ks-terminzettel, nie als root): install, update, remove, busy, health."""
+"""Haken des Moduls für die Basis (laufen als ph-terminzettel, nie als root): install, update, remove, busy, health."""
 from __future__ import annotations
 
 import json

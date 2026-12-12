@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /** Oberfläche der Einstellungen (Geräte, Messwerte, Bilder und Ablage, Akteneintrag, Bilder übernehmen, Zustand) und der Bausteine. */
 final class EinstAnsicht {
@@ -13,7 +13,7 @@ final class EinstAnsicht {
     }
 
     // ---- Geräte -------------------------------------------------------------------------------------------------------
-    private static function geraete(\KienzleModul $k, array $q, string $server): string {
+    private static function geraete(\PraxisherzModul $k, array $q, string $server): string {
         $liste = Geraete::liste();
         $dienst = Geraete::dienst();
         $platz = $k->arbeitsplatz();
@@ -107,7 +107,7 @@ final class EinstAnsicht {
     }
 
     // ---- Bilder, Ablage, Akte, Warteliste -------------------------------------------------------------------------------------------------------
-    private static function bilder(\KienzleModul $k): string {
+    private static function bilder(\PraxisherzModul $k): string {
         $a = $k->verbindung('ablage');
         $ziel = Speicher::wert('ablage_ziel');
         $o = '<section class="card" id="bilder"><h2>Bilder und Netzwerkordner</h2>' . self::form('bilder', 'bilder') . '<fieldset class="so-wahl"><legend>Clips vom Gerät speichern</legend>';
@@ -128,7 +128,7 @@ final class EinstAnsicht {
         return $o;
     }
 
-    private static function pdf(\KienzleModul $k): string {
+    private static function pdf(\PraxisherzModul $k): string {
         $text = ['a' => 'Logo links, Anschrift rechts, Bilder am Ende zu zweit', 'b' => 'Farbiger Kopf, Befund links, Bilder in einer Spalte rechts', 'c' => 'Logo mittig, Beurteilung, Diagnose und Procedere oben im Kasten, Bilder zu dritt'];
         $o = '<section class="card" id="pdf"><h2>Befund-PDF ' . Ansicht::hilfe('Das Aussehen gilt für alle Untersuchungsarten und für neu erzeugte Befunde. Schon übertragene Befunde bleiben, wie sie sind.') . '</h2>' . self::form('pdf', 'pdf') . '<fieldset class="so-wahl"><legend>Aussehen</legend>';
         foreach (Pdf::LAYOUTS as $id => $name) $o .= '<label class="check"><input type="radio" name="pdf_layout" value="' . $id . '"' . (Uebertragung::layout() === $id ? ' checked' : '') . '> <b>' . self::h($name) . '</b> – ' . self::h($text[$id]) . '</label>';
@@ -203,7 +203,7 @@ final class EinstAnsicht {
             . '<p class="hinweis">Die Verbindung der Geräte ist nicht verschlüsselt und kennt keine Anmeldung (so arbeitet DICOM in der Praxis üblicherweise). Geschützt wird über die Firewall (nur das Netz der Geräte freigeben) und die Liste der eingetragenen Geräte.</p></section>';
     }
 
-    public static function einstellungen(\KienzleModul $k, array $q, string $server): string {
+    public static function einstellungen(\PraxisherzModul $k, array $q, string $server): string {
         return '<div data-einst>' . self::geraete($k, $q, $server) . self::messwerte($q) . self::bilder($k) . self::pdf($k) . self::akte() . self::import() . self::zustand() . '</div>';
     }
 

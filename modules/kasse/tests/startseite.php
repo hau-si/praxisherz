@@ -4,14 +4,14 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');
 // Startseite der Kasse: freie Eingabe ohne Patientenakte, Vorgang für eine Rechnung aus dem Eingang, Tageswerte, offene Rechnungen.
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, DocNumbers, Problem, Vorgaenge};
+use PraxisherzKasse\{App, Config, DocNumbers, Problem, Vorgaenge};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn, string $message): void {
     try { $fn(); } catch (Problem) { return; }
     throw new RuntimeException($message);
 }
-$v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+$v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
 $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-start-' . bin2hex(random_bytes(6));
 $v['app']['encryption_key'] = str_repeat('b', 64);
 $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14];

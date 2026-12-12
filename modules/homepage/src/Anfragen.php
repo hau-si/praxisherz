@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /**
  * Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges): Der Browser des Patienten verschlüsselt das Formular mit dem
@@ -25,7 +25,7 @@ final class Anfragen {
     public const TERMIN_MAX = 500;
 
     /** Austauschordner mit dem Modul Telefon. */
-    public static string $austausch = '/var/spool/kienzle/austausch/homepage_telefon';
+    public static string $austausch = '/var/spool/praxisherz/austausch/homepage_telefon';
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------
 
@@ -42,7 +42,7 @@ final class Anfragen {
         return strlen($url) <= self::TERMIN_MAX && preg_match('~^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?#][^\s"\'<>\\\\]*)?$~D', $url) === 1;
     }
 
-    public static function speichern(\KienzleModul $k, bool $aktiv, bool $knopf, array $arten, string $termin = ''): void {
+    public static function speichern(\PraxisherzModul $k, bool $aktiv, bool $knopf, array $arten, string $termin = ''): void {
         $arten = array_values(array_intersect(array_keys(self::ARTEN), array_map('strval', $arten)));
         $termin = trim($termin);
         if ($termin !== '' && !self::terminGueltig($termin)) throw new \InvalidArgumentException('Der Link zur Terminbuchung muss mit https:// beginnen (ohne Leerzeichen).');
@@ -52,7 +52,7 @@ final class Anfragen {
     }
 
     /** Für die Übertragung an WordPress: öffentlicher Schlüssel und Einstellungen, oder null (Formular aus). */
-    public static function fuerHomepage(\KienzleModul $k): ?array {
+    public static function fuerHomepage(\PraxisherzModul $k): ?array {
         $e = self::einstellungen();
         if (!$e['aktiv']) return null;
         return ['schluessel' => self::schluessel($k)['oeffentlich'], 'arten' => $e['arten'], 'knopf' => $e['knopf'], 'termin' => $e['termin']];
@@ -87,7 +87,7 @@ final class Anfragen {
      * sobald das Hybridverfahren geht; der alte geheime Teil bleibt als anfrage_geheim_alt für Anfragen, die schon in WordPress liegen.
      * @return array{oeffentlich:string, geheim:string}
      */
-    public static function schluessel(\KienzleModul $k): array {
+    public static function schluessel(\PraxisherzModul $k): array {
         $pub = Speicher::wert('anfrage_oeffentlich');
         $geheim = Speicher::wert('anfrage_geheim');
         $hybrid = self::verfahren()['hybrid'];
@@ -302,11 +302,11 @@ final class Anfragen {
     }
 
     /**
-     * Anfragen bei WordPress abholen (Dienst kienzle-homepage-anfragen, jede Minute): bis zu fünf Runden mit je höchstens 50 Anfragen;
+     * Anfragen bei WordPress abholen (Dienst praxisherz-homepage-anfragen, jede Minute): bis zu fünf Runden mit je höchstens 50 Anfragen;
      * jede Runde quittiert die zuvor übernommenen (WordPress löscht sie dann). Unlesbare oder unsinnige Anfragen werden verworfen und
      * ebenfalls quittiert. Ohne Telefon-Modul bleiben sie verschlüsselt in WordPress liegen.
      */
-    public static function abholen(\KienzleModul $k): array {
+    public static function abholen(\PraxisherzModul $k): array {
         if (!Homepage::eingerichtet() || Speicher::wert('anfrage_geheim') === '') return ['zeit' => time(), 'ok' => true, 'meldung' => 'aus', 'neu' => 0, 'verworfen' => 0];
         $telefon = self::telefonSchluessel();
         if ($telefon === null) return self::festhalten(false, 'Das Modul Telefon fehlt oder ist noch nicht verbunden; die Anfragen bleiben verschlüsselt auf der Homepage.');

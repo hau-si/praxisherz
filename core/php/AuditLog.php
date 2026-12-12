@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Änderungsprotokoll: wer wann von wo welchen sicherheitsrelevanten Vorgang ausgelöst hat (Anmeldung, Benutzer,

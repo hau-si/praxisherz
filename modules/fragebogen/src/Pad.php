@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * QR-Code auf dem Unterschriftenpad des Moduls Signatur zeigen (Austauschordner fragebogen_signatur, docs/MODUL-SCHNITTSTELLE.md).
@@ -9,7 +9,7 @@ namespace KienzleFragebogen;
  * Pad und löscht sie. Keine Patientendaten im Austauschordner – der Link selbst enthält keine.
  */
 final class Pad {
-    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_signatur';
+    public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_signatur';
     /** So lange darf ein Auftrag auf ein freies Pad warten (Sekunden). */
     public const FRIST = 300;
 

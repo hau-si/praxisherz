@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Schmaler HTTPS-Zugang für SumUp, T2med (FHIR) und Letterxpress.
@@ -93,7 +93,7 @@ class HttpClient {
         return ['status' => $status, 'body' => $puffer];
     }
 
-    /** Zeitpunkte einer cURL-Anfrage in Millisekunden ab Beginn (gleich in der Basis: KienzleFhir::zeitenVon). */
+    /** Zeitpunkte einer cURL-Anfrage in Millisekunden ab Beginn (gleich in der Basis: PraxisherzFhir::zeitenVon). */
     public static function zeitenVon(\CurlHandle $c): array {
         $ms = static fn(int $was): int => (int)round((int)curl_getinfo($c, $was) / 1000);
         return ['dns' => $ms(CURLINFO_NAMELOOKUP_TIME_T), 'verbindung' => $ms(CURLINFO_CONNECT_TIME_T), 'tls' => $ms(CURLINFO_APPCONNECT_TIME_T),

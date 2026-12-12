@@ -10,6 +10,6 @@ $_SERVER = $job['server'] + ['REQUEST_METHOD' => 'GET', 'REMOTE_ADDR' => '192.0.
 $_COOKIE = $job['cookies'] ?? [];
 $_GET = $job['get'] ?? [];
 $GLOBALS['KS_TEST_BODY'] = $job['body'] ?? '';
-KienzleKasse\Suite::use(new KienzleModul('kasse', $_SERVER, "$root/verb", "$root/keys", "$root/drucker.json"), "$root/daten");
+PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', $_SERVER, "$root/verb", "$root/keys", "$root/drucker.json"), "$root/daten");
 register_shutdown_function(static function (): void { echo "\nHTTP ", http_response_code() ?: 200, "\n"; });
 require dirname(__DIR__) . '/public/index.php';

@@ -4,9 +4,9 @@ declare(strict_types=1);
 // (eigene Rechnung nach dem Ablauf der DESFire-Karte); keine echte Karte, kein echter Leser. Nur erfundene Daten.
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
-require_once dirname(__DIR__, 2) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 
-use Kienzle\Core\{Auth, Desfire, Karten, Request, Response, Starter, Web};
+use Praxisherz\Core\{Auth, Desfire, Karten, Request, Response, Starter, Web};
 
 /** Nachgebaute DESFire-Karte samt Leser: beantwortet die Befehle, die der Agent durchreicht. */
 final class Testkarte {
@@ -88,7 +88,7 @@ function k_web(Env $env, Starter $st, Browser $b): void {
 }
 
 function k_agent(Browser $b, string $path, array $json, string $token): array {
-    $h = ['host' => 'kienzle.example.org', 'accept' => 'application/json', 'authorization' => 'Bearer ' . $token];
+    $h = ['host' => 'praxisherz.example.org', 'accept' => 'application/json', 'authorization' => 'Bearer ' . $token];
     $r = ($b->web)()->handle(new Request('POST', $path, [], [], [], $h, '192.0.2.50', (string)json_encode($json)));
     check($r->status === 200, 'Agent ' . $path . ': ' . $r->status . ' ' . $r->body);
     return json_decode($r->body, true);
@@ -107,7 +107,7 @@ function k_auflegen(Browser $b, string $token, Testkarte $karte): array {
 }
 
 function k_platz(Browser $b, Starter $st, string $rechner = 'EMPFANG-1'): array {
-    $r = ($b->web)()->handle(new Request('POST', '/agent/anmelden', [], [], [], ['host' => 'kienzle.example.org', 'authorization' => 'Bearer ' . $st->key()], '192.0.2.50', (string)json_encode(['rechner' => $rechner, 'system' => 'windows'])));
+    $r = ($b->web)()->handle(new Request('POST', '/agent/anmelden', [], [], [], ['host' => 'praxisherz.example.org', 'authorization' => 'Bearer ' . $st->key()], '192.0.2.50', (string)json_encode(['rechner' => $rechner, 'system' => 'windows'])));
     check($r->status === 200, 'Agent anmelden');
     $a = json_decode($r->body, true);
     k_agent($b, '/agent/abholen', ['version' => '2.5.0', 'stand' => ''], $a['token']);
@@ -237,7 +237,7 @@ function test_falsche_karten(): void {
     $r = k_agent($admin, '/agent/karte', ['ereignis' => 'antwort', 'vorgang' => $r['vorgang'], 'antworten' => ['zz']], $platz['token']);
     check($r['ok'] === false, 'Unlesbare Antwort');
     // Ohne Zugang des Agents geht nichts
-    $ohne = ($admin->web)()->handle(new Request('POST', '/agent/karte', [], [], [], ['host' => 'kienzle.example.org', 'authorization' => 'Bearer ' . str_repeat('0', 64)], '192.0.2.50', '{"ereignis":"entfernt"}'));
+    $ohne = ($admin->web)()->handle(new Request('POST', '/agent/karte', [], [], [], ['host' => 'praxisherz.example.org', 'authorization' => 'Bearer ' . str_repeat('0', 64)], '192.0.2.50', '{"ereignis":"entfernt"}'));
     check($ohne->status === 401, 'Kartenmeldung ohne Zugang abgelehnt');
 
     // Anlernen: schon vergebene Karte, Karte eines anderen Servers, gesperrte Karte, unterbrochenes Anlernen
@@ -411,7 +411,7 @@ function test_sperren_je_pc(): void {
 
 /** Fenster des Sichtschutzes am PC: Anfrage ohne Zugang des Agents. @return array{0:int,1:array} */
 function k_schutz(Browser $b, array $json, string $pfad = '/agent/sichtschutz'): array {
-    $h = ['host' => 'kienzle.example.org', 'accept' => 'application/json'];
+    $h = ['host' => 'praxisherz.example.org', 'accept' => 'application/json'];
     $r = ($b->web)()->handle(new Request('POST', $pfad, [], [], [], $h, '192.0.2.50', (string)json_encode($json)));
     return [$r->status, (array)json_decode($r->body, true)];
 }
@@ -481,13 +481,13 @@ function test_sichtschutz(): void {
     check($admin->last->status === 422, 'Unbekanntes Aussehen');
 }
 
-/** Module erfahren, wessen geprüfte Karte auf dem Leser am PC des Browsers liegt (Kopf X-Kienzle-Karte, z. B. zum Stempeln). */
+/** Module erfahren, wessen geprüfte Karte auf dem Leser am PC des Browsers liegt (Kopf X-Praxisherz-Karte, z. B. zum Stempeln). */
 function test_karte_fuer_module(): void {
     [$env, $st, $admin, $platz, $karte, $pc] = k_fertig('nie');
     $kopf = static function (Browser $b): ?array {
         $r = $b->get('/_auth/kasse');
         check($r->status === 204, 'Modulprüfung: ' . $r->status);
-        $h = (string)$r->header('X-Kienzle-Karte');
+        $h = (string)$r->header('X-Praxisherz-Karte');
         return $h === '' ? null : json_decode(rawurldecode($h), true);
     };
     check($kopf($admin) === null, 'Browser ohne Verbindung zum Leser: keine Karte');
@@ -511,7 +511,7 @@ function test_stempeln_am_sichtschutz(): void {
     [$env, $st, $admin, $platz, $karte] = k_fertig('nie');
     Karten::$stempelModul = 'kasse';   // die Testumgebung kennt nur „kasse“ und „beispiel“
     $kopf = static function (Browser $b, string $modul = 'kasse'): ?array {
-        $h = (string)$b->get('/_auth/' . $modul)->header('X-Kienzle-Karte');
+        $h = (string)$b->get('/_auth/' . $modul)->header('X-Praxisherz-Karte');
         return $h === '' ? null : json_decode(rawurldecode($h), true);
     };
     $stempel = static fn(string $marke, string $art) => k_schutz($admin, ['marke' => $marke, 'art' => $art], '/agent/stempel');
@@ -538,7 +538,7 @@ function test_stempeln_am_sichtschutz(): void {
     check(is_array($k) && !isset($k['login']) && count($k['wuensche'] ?? []) === 2 && $k['wuensche'][0]['login'] === 'carla' && $k['wuensche'][0]['art'] === 'pause' && $k['wuensche'][1]['art'] === 'geht'
         && is_int($k['wuensche'][0]['zeit']) && preg_match('/^[0-9a-f]{16}$/', $k['wuensche'][0]['id']) === 1, 'Modul Personal bekommt die Wünsche: ' . json_encode($k));
     check($kopf($admin, 'beispiel') === null, 'Andere Module erfahren nichts');
-    $m = new KienzleModul('kasse', ['KIENZLE_KARTE' => (string)$admin->get('/_auth/kasse')->header('X-Kienzle-Karte')]);
+    $m = new PraxisherzModul('kasse', ['PRAXISHERZ_KARTE' => (string)$admin->get('/_auth/kasse')->header('X-Praxisherz-Karte')]);
     check(count($m->kartenStempel()) === 2 && $m->karte() === null, 'Helfer für Module liest die Wünsche, ohne Karte keine Karte');
     check(str_contains((string)file_get_contents($env->dir . '/audit.log'), 'karte-stempel'), 'Steht im Protokoll');
     // Nächste Karte: neue Marke, neue Wünsche möglich; mit Passwort aufgehoben: keine Wünsche mehr

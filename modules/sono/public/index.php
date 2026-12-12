@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Sono“ (nginx → php-fpm als ks-sono). Die Basis hat die Anmeldung vorher geprüft (auth_request) und Benutzer,
- * Rolle und Rechte als KIENZLE_* übergeben. Ausnahme: POST /starter/sono (Arbeitsplatz-Starter, von der Basis geprüft).
+ * Einstieg des Moduls „Sono“ (nginx → php-fpm als ph-sono). Die Basis hat die Anmeldung vorher geprüft (auth_request) und Benutzer,
+ * Rolle und Rechte als PRAXISHERZ_* übergeben. Ausnahme: POST /starter/sono (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Uebertragung};
+use PraxisherzSono\{Ansicht, Bausteine, EinstAnsicht, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Uebertragung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -27,11 +27,11 @@ $json = static function (array $d, int $code = 200): never {
 /** Roher Körper (in Tests auf der Kommandozeile über $GLOBALS['sono_eingabe']). */
 $roh = static fn(int $max): string => isset($GLOBALS['sono_eingabe']) ? substr((string)$GLOBALS['sono_eingabe'], 0, $max + 1) : (string)file_get_contents('php://input', false, null, 0, $max + 1);
 
-if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
+if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
     // POST /starter/sono: nur mit der Prüfung der Basis (auth_request), nie direkt aus dem Browser.
     header('Referrer-Policy: no-referrer');
     try {
-        if (($_SERVER['KIENZLE_STARTER_GEPRUEFT'] ?? '') !== '1') $json(['error' => 'Starter nicht autorisiert.'], 401);
+        if (($_SERVER['PRAXISHERZ_STARTER_GEPRUEFT'] ?? '') !== '1') $json(['error' => 'Starter nicht autorisiert.'], 401);
         if ($methode !== 'POST') $json(['error' => 'POST erforderlich.'], 405);
         if (($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') !== '' || ($_SERVER['HTTP_ORIGIN'] ?? '') !== '') $json(['error' => 'Nur für den Arbeitsplatz-Starter.'], 403);
         if (!str_starts_with(strtolower((string)($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json')) $json(['error' => 'JSON erforderlich.'], 415);
@@ -86,9 +86,9 @@ function sono_datei(string $pfad, string $typ): never {
 
 try {
     $k = sono_modul();
-    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['auftrag' => $k->recht('auftrag'), 'befund' => $k->recht('befund'), 'bausteine' => $k->recht('bausteine'), 'admin' => $k->istAdmin()];
     $r['start'] = $r['auftrag'] || $r['befund'];
     if (!$r['start'] && !$r['bausteine']) $k->verweigern();
@@ -96,7 +96,7 @@ try {
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
-    $csrfKopf = static fn(): bool => !$fremd && $k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null);
+    $csrfKopf = static fn(): bool => !$fremd && $k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null);
 
     if ($rel === '/hinweise') {
         // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
@@ -104,8 +104,8 @@ try {
         $json(['hinweise' => Studien::hinweise($k)]);
     }
     if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
-        // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (KienzleUebergabe der Basis, mit T2med-Zugang).
-        if ($methode !== 'POST' || !$r['start'] || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (PraxisherzUebergabe der Basis, mit T2med-Zugang).
+        if ($methode !== 'POST' || !$r['start'] || $fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
         try {
             if ($rel === '/patient-uebergabe') $json(['code' => Start::uebergeben($k, (string)($_POST['ziel'] ?? ''), (string)($_POST['kontext'] ?? ''))]);
             $_POST['code'] = Start::ausUebergabe($k, (string)($_POST['von'] ?? ''), (string)($_POST['code'] ?? ''), sono_fhir(), (string)($_SERVER['HTTP_HOST'] ?? ''));
@@ -115,7 +115,7 @@ try {
         }
     }
     if ($rel === '/start-einloesen') {
-        if ($methode !== 'POST' || !$r['start'] || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== 'POST' || !$r['start'] || $fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
         $p = Start::einloesen((string)($_POST['code'] ?? ''));
         if (!$p) $json(['error' => 'Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen.'], 410);
         if (isset($p['fehler'])) $json(['error' => $p['fehler']], 502);
@@ -260,7 +260,7 @@ try {
     if (!$r[Ansicht::SEITEN[$rel][2]]) $k->verweigern();
 
     if ($methode === 'POST') {
-        if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         $aktion = (string)($_POST['aktion'] ?? '');
         $id = (int)($_POST['id'] ?? 0);
         $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
@@ -460,7 +460,7 @@ try {
             if (!$patient) $oben = Ansicht::patientWahl(true);
         } else {
             if ($r['auftrag']) $oben = Ansicht::patientWahl(false);
-            $mitte = '<section class="card">' . KienzleModul::leer('bild', isset($_GET['leer']) ? 'Zu diesem Patienten gibt es in Sono noch keine Untersuchung.' : 'Links eine Untersuchung wählen – oder den Patienten in T2med öffnen und dort „Sono“ anklicken.') . '</section>';
+            $mitte = '<section class="card">' . PraxisherzModul::leer('bild', isset($_GET['leer']) ? 'Zu diesem Patienten gibt es in Sono noch keine Untersuchung.' : 'Links eine Untersuchung wählen – oder den Patienten in T2med öffnen und dort „Sono“ anklicken.') . '</section>';
         }
         $zurueck = $s || $neu ? '<p class="so-zurueck"><a class="button secondary mit-icon" href="' . sono_h(Ansicht::u('/', ['bereich' => $bereich, 'liste' => 1])) . '">' . Ansicht::ico('zurueck') . 'Zur Liste</a></p>' : '';
         $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div class="so-gitter' . ($rechts === '' ? ' ohne-rechts' : '') . ($s || $neu ? ' so-auf' : '') . ($oben !== '' ? ' mit-oben' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)

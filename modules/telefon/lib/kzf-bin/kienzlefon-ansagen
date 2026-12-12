@@ -6,9 +6,9 @@ from pathlib import Path
 
 # Piper liegt (optional nachgeladen) in einer eigenen Umgebung im Datenordner; Kienzlefon ruft es als „python -m piper“ mit dem
 # laufenden Interpreter auf. Ist die Umgebung da, deshalb mit deren Python neu starten.
-_venv = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon')) / 'piper' / 'venv' / 'bin' / 'python'
-if _venv.is_file() and not os.environ.get('KIENZLE_PIPER_UMGEBUNG'):
-    os.environ['KIENZLE_PIPER_UMGEBUNG'] = '1'
+_venv = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon')) / 'piper' / 'venv' / 'bin' / 'python'
+if _venv.is_file() and not os.environ.get('PRAXISHERZ_PIPER_UMGEBUNG'):
+    os.environ['PRAXISHERZ_PIPER_UMGEBUNG'] = '1'
     os.execv(str(_venv), [str(_venv), '-B', *sys.argv])
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'kienzlefon'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

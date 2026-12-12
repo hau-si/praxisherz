@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Gedruckte T2med-Rechnung bar kassiert: Zahlung über die Anmeldung ohne Aufruf aus der Akte in T2med (nur erfundene Daten).
 date_default_timezone_set('Europe/Berlin');
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, HttpClient};
+use PraxisherzKasse\{App, Config, HttpClient};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 /** Nimmt nur den Akteneintrag (Transaktion) an und merkt sich Token und Kontext. */
@@ -22,7 +22,7 @@ final class AkteHttp extends HttpClient {
     }
 }
 function konfig(string $state, bool $ohneAkte): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state; $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
     $v['fhir'] = ['mode' => 'live', 'base_url' => 'https://t2med.test/aps/fhir/api/r4', 'launch_urls' => ['https://t2med.test/aps/fhir/api/r4'], 'api_key' => 'f', 'entry_code' => 'ZAHLUNG', 'ca_file' => ''];

@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /** SQLite-Datenbank des Moduls (Vorlagen und Vorgänge); Schema über user_version. */
 final class Speicher {
-    public static string $data = '/var/lib/kienzle/signatur';
+    public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     public const VERSION = 16;

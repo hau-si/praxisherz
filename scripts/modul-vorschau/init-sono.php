@@ -1,8 +1,8 @@
 <?php
 // Sono: erfundene Untersuchungen in allen Zuständen, gezeichnete Beispielbilder (keine echten Aufnahmen). Eingebunden von init.php ($ziel).
-require_once dirname(__DIR__, 2) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__, 2) . '/modules/sono/src/bootstrap.php';
-use KienzleSono\{Geraete, Messwerte, Speicher as SonoSpeicher, Studien};
+use PraxisherzSono\{Geraete, Messwerte, Speicher as SonoSpeicher, Studien};
 if (!is_dir("$ziel/sono")) mkdir("$ziel/sono", 0755, true);
 if (!is_file("$ziel/schluessel/sono.key")) file_put_contents("$ziel/schluessel/sono.key", bin2hex(random_bytes(32)));
 if (!is_file("$ziel/verbindungen/sono.json")) file_put_contents("$ziel/verbindungen/sono.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org:16567', 'launch_urls' => ['https://t2med.example.org:16567']]]));
@@ -11,7 +11,7 @@ SonoSpeicher::zuruecksetzen();
 // Der Empfang läuft in der Vorschau nicht; der Stand wird als „läuft“ nachgestellt
 file_put_contents("$ziel/sono/dienst.json", json_encode(['zeit' => time() + 86400, 'warteliste' => true, 'bilder' => true]));
 if (is_file("$ziel/sono/sono.db")) return;
-$sk = new KienzleModul('sono', ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => 'Dr.%20med.%20Erika%20Beispiel'], "$ziel/verbindungen", "$ziel/schluessel");
+$sk = new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Dr.%20med.%20Erika%20Beispiel'], "$ziel/verbindungen", "$ziel/schluessel");
 $pdo = SonoSpeicher::pdo();
 $g1 = Geraete::speichern(0, ['name' => 'Sono Zimmer 2', 'ae' => 'HS40', 'server_ae' => '']);
 $g2 = Geraete::speichern(0, ['name' => 'Echo Zimmer 4', 'ae' => 'ECHO4', 'server_ae' => '']);
@@ -53,7 +53,7 @@ $erika = ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1
 // Voruntersuchungen von Max Mustermann (übertragen), dann die heutige mit Bildern und Messwerten
 foreach ([[400, ['leber_mcl' => '138', 'milz_l' => '104', 'aorta_d' => '19'], 'Steatose I°'], [170, ['leber_mcl' => '146', 'milz_l' => '106', 'aorta_d' => '20'], 'Steatose II°']] as [$tage, $werte, $leber]) {
     $id = $studie($max, 'abdomen', $g1, 't2med', $tage * 86400, 4, 'bilder', 'Abdomen');
-    $b = \KienzleSono\Bausteine::normalbefund('abdomen');
+    $b = \PraxisherzSono\Bausteine::normalbefund('abdomen');
     $erste = array_key_first($b['organe']);
     $b['organe'][$erste]['c'] = ['vergrößert', $leber];
     foreach ($werte as $wk => $w) $b['werte'][$wk] = ['w' => $w, 'g' => true];

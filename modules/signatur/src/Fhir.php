@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /**
  * T2med-Zugriff der Signatur. Lesen des Patienten, Kontaktdaten ändern, Anfragen und Antwortprüfung kommen aus der Basis
- * (\KienzleFhir, core_api 4); hier stehen nur die eigenen Ressourcen (unterschriebenes PDF, Akteneintrag).
+ * (\PraxisherzFhir, core_api 4); hier stehen nur die eigenen Ressourcen (unterschriebenes PDF, Akteneintrag).
  */
-class Fhir extends \KienzleFhir {
+class Fhir extends \PraxisherzFhir {
     protected const AGENT = 'praxisherz-signatur';
 
     /** DocumentReference (Profil „Anhang“) für das unterschriebene PDF, wie im T2med-Integrationsleitfaden (1.10). */

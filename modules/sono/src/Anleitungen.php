@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Einrichtung am Sonogerät je Hersteller. Die Menüwege stammen aus den Bedienungsanleitungen der Hersteller und sind hier NICHT am Gerät

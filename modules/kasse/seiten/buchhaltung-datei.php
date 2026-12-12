@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // DATEV-Datei (ZIP mit Buchungsstapel und Belegen) eines Stapels herunterladen. Admins und Recht „Excel-Export der Vorgänge“ (export).
-use KienzleKasse\{Problem, Suite};
+use PraxisherzKasse\{Problem, Suite};
 
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -21,6 +21,6 @@ try {
 } catch (Problem $e) {
     http_response_code($e->http); header('Content-Type: text/plain; charset=utf-8'); echo $e->getMessage(), "\n";
 } catch (\Throwable $e) {
-    error_log('kienzle-kasse buchhaltung-datei: ' . get_class($e) . ': ' . $e->getMessage());
+    error_log('praxisherz-kasse buchhaltung-datei: ' . get_class($e) . ': ' . $e->getMessage());
     http_response_code(500); header('Content-Type: text/plain; charset=utf-8'); echo "Interner Fehler.\n";
 }

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /** Seite „Telefonbuch“ des Moduls Telefon mit Eintrag und Einlesen der Liste (aus Ansicht.php herausgelöst). */
 final class BuchAnsicht extends Ansicht {
@@ -62,10 +62,10 @@ final class BuchAnsicht extends Ansicht {
         $marke = '';
         if ($e && $art === 'patient') {
             tf_modul();
-            $marke = $e['quelle'] === 't2med' ? ' ' . \KienzleModul::t2medMarke('Aus der Liste von T2med') . ((int)$e['hand'] === 1 ? ' ' . self::tag('warn', 'hier von Hand geändert') : '') : ' ' . self::tag('opt', 'von Hand angelegt');
+            $marke = $e['quelle'] === 't2med' ? ' ' . \PraxisherzModul::t2medMarke('Aus der Liste von T2med') . ((int)$e['hand'] === 1 ? ' ' . self::tag('warn', 'hier von Hand geändert') : '') : ' ' . self::tag('opt', 'von Hand angelegt');
         } elseif ($e && $e['gruppe'] !== '') $marke = ' ' . self::tag('', $e['gruppe']);
         $o = '<section class="card tf-buch"><h2>' . $h($titel) . $marke . '</h2>';
-        $o .= '<form method="post" class="tf-form tf-buch-form"><input type="hidden" name="kienzle-csrf" value="' . $h($d['csrf']) . '"><input type="hidden" name="aktion" value="buch-speichern">'
+        $o .= '<form method="post" class="tf-form tf-buch-form"><input type="hidden" name="praxisherz-csrf" value="' . $h($d['csrf']) . '"><input type="hidden" name="aktion" value="buch-speichern">'
             . '<input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="rid" value="' . (int)($e['rid'] ?? 0) . '">';
         if ($art === 'fest') {
             $o .= '<div class="tf-buch-zwei">' . self::feld('name', 'Name', (string)($e['nachname'] ?? ''), '', 'text', ' maxlength="80" required' . $aus)
@@ -96,7 +96,7 @@ final class BuchAnsicht extends Ansicht {
             . 'Ändert er sich dort ebenfalls, fragt das Einlesen: übernehmen, verwerfen oder zusammenführen. In T2med selbst ändert Praxisherz nichts.</p>';
         $o .= '<div class="tf-knoepfe">';
         if ($e && $art === 'patient' && $e['nummer'] !== '' && self::$patienten) $o .= '<button type="button" class="button secondary tf-akte" data-akte="' . $h((string)$e['nummer']) . '">Akte in T2med öffnen</button>';
-        if ($e && $darf) $o .= '<form method="post" class="tf-inline"><input type="hidden" name="kienzle-csrf" value="' . $h($d['csrf']) . '"><input type="hidden" name="aktion" value="buch-loeschen"><input type="hidden" name="art" value="' . $art . '">'
+        if ($e && $darf) $o .= '<form method="post" class="tf-inline"><input type="hidden" name="praxisherz-csrf" value="' . $h($d['csrf']) . '"><input type="hidden" name="aktion" value="buch-loeschen"><input type="hidden" name="art" value="' . $art . '">'
             . '<input type="hidden" name="rid" value="' . (int)$e['rid'] . '">' . self::loeschKnopf('Eintrag löschen', 'Eintrag löschen?') . '</form>';
         return $o . '</div></section>';
     }
@@ -123,7 +123,7 @@ final class BuchAnsicht extends Ansicht {
         $h = 'tf_h';
         $zahl = static fn(int $n): string => number_format($n, 0, ',', '.');
         $o = '<section class="card tf-buch"><h2>Liste aus T2med einlesen ' . self::tag('warn', 'Prüfen') . '</h2><p class="muted">' . $zahl($v['zeilen']) . ' Patienten in der Datei. Noch ist nichts geändert.</p>'
-            . '<form method="post" class="tf-form tf-buch-import"><input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '"><input type="hidden" name="art" value="patient"><table class="tf-buch-tab"><tbody>';
+            . '<form method="post" class="tf-form tf-buch-import"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="art" value="patient"><table class="tf-buch-tab"><tbody>';
         $zeile = static fn(string $marke, int $n, string $text, string $rechts = '') => '<tr><td><span class="tag ' . $marke . '">' . $zahl($n) . '</span></td><td>' . $text . '</td><td>' . $rechts . '</td></tr>';
         $o .= $zeile('ok', $v['neu'], 'neue Patienten', 'werden ergänzt') . $zeile('', $v['gleich'], 'unverändert') . $zeile('opt', $v['geaendert'], 'in T2med geändert', 'werden übernommen');
         if ($v['abweichend'] > 0) {

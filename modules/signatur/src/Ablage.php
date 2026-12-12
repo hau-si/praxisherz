@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /**
- * Unterschriebenes PDF in die T2med-Akte (läuft im Hintergrund, angestoßen vom Pad-Dienst, als ks-signatur):
+ * Unterschriebenes PDF in die T2med-Akte (läuft im Hintergrund, angestoßen vom Pad-Dienst, als ph-signatur):
  *  - Vorgang aus der Kasse (quelle „kasse“): PDF über den gemeinsamen Austauschordner an die Kasse; die Kasse hält den T2med-Zugang
  *    dieses Patienten und schreibt es in die Akte (Entscheidung des Nutzers). Ihre Antwort steht in von-kasse/<vorgang>.json.
  *  - Vorgang mit Start aus T2med (Kontext und Zugriffstoken, höchstens 4 Stunden): Signatur schreibt selbst.
@@ -11,8 +11,8 @@ namespace KienzleSignatur;
  * Spalte vorgaenge.ablage: '' = offen, an_kasse, erledigt, fehler, manuell.
  */
 class Ablage {
-    /** Austauschordner mit der Kasse (Basis: /var/spool/kienzle/austausch/<a>_<b>, IDs sortiert). */
-    public static string $austausch = '/var/spool/kienzle/austausch/kasse_signatur';
+    /** Austauschordner mit der Kasse (Basis: /var/spool/praxisherz/austausch/<a>_<b>, IDs sortiert). */
+    public static string $austausch = '/var/spool/praxisherz/austausch/kasse_signatur';
 
     public const STATI = ['an_kasse' => 'An die Kasse übergeben – wird in T2med abgelegt …', 'erledigt' => 'In T2med abgelegt',
         'fehler' => 'Ablage in T2med fehlgeschlagen', 'manuell' => 'Nicht automatisch in T2med abgelegt (kein T2med-Aufruf)'];
@@ -20,7 +20,7 @@ class Ablage {
     /**
      * Ein Durchlauf: Antworten der Kasse übernehmen, dann offene unterschriebene Vorgänge ablegen.
      * @param callable():Fhir $fhir liefert den T2med-Zugang (erst bei Bedarf)
-     * @param (callable():?array)|null $zugang Anmeldung ohne Aufruf aus der Akte (KienzleModul::t2medZugang); nur mit Einstellung „ohne_akte“
+     * @param (callable():?array)|null $zugang Anmeldung ohne Aufruf aus der Akte (PraxisherzModul::t2medZugang); nur mit Einstellung „ohne_akte“
      * @return list<string> Protokollzeilen (ohne Patientendaten)
      */
     public static function lauf(callable $fhir, ?int $jetzt = null, ?callable $zugang = null): array {
@@ -97,7 +97,7 @@ class Ablage {
         return is_array($z) ? $z : null;
     }
 
-    /** Angaben für KienzleFhir::kontextOhneAkte: T2med-ID (falls bekannt), Patientennummer, Namensteile, Geburtsdatum als JJJJ-MM-TT. */
+    /** Angaben für PraxisherzFhir::kontextOhneAkte: T2med-ID (falls bekannt), Patientennummer, Namensteile, Geburtsdatum als JJJJ-MM-TT. */
     public static function patientFuerT2med(array $v): array {
         $geb = (string)($v['geburtsdatum'] ?? '');
         if (preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/D', $geb, $m)) $geb = $m[3] . '-' . $m[2] . '-' . $m[1];

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // IGeL- und Leistungsliste der Kasse (eigener Reiter neben den Einstellungen): GOÄ-Positionen, Preise, „Unterschrift erforderlich“.
-use KienzleKasse\Suite;
+use PraxisherzKasse\Suite;
 if (!in_array('catalog', Suite::settingsRights(), true)) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=utf-8');
@@ -15,13 +15,13 @@ $version = ks_h(trim((string)file_get_contents(dirname(__DIR__) . '/VERSION')));
 $base = ks_h(Suite::base() . '/');
 ob_start();
 ?>
-<header class="seitenkopf"><div><p class="eyebrow">Kasse</p><h1>IGeL und Leistungen</h1></div><?= \KienzleKasse\Kopf::knoepfe('igel', $base, true, Suite::settingsRights() !== []) ?></header>
+<header class="seitenkopf"><div><p class="eyebrow">Kasse</p><h1>IGeL und Leistungen</h1></div><?= \PraxisherzKasse\Kopf::knoepfe('igel', $base, true, Suite::settingsRights() !== []) ?></header>
 <p id="message" class="notice" role="status" hidden></p>
 <p id="lade" class="muted" role="status">Wird geladen …</p>
 <div id="settings" hidden>
 <p id="warning" class="inline-error" hidden></p>
 <div id="tab-panels"></div>
-<section class="card settings-card" id="s-catalog"><h2>Leistungen und GOÄ-Positionen <?= \KienzleKasse\Kopf::hilfe('Die an der Kasse auswählbaren Leistungen. Mit GOÄ-Ziffer, Faktor und Gebührenrahmen für den Beleg; der GOÄ-Rechner stellt den Faktor so ein, dass der gewünschte Endbetrag genau erreicht wird. Gelöschte Leistungen verschwinden aus der Auswahl, frühere Zahlungen behalten ihre Angaben.') ?></h2>
+<section class="card settings-card" id="s-catalog"><h2>Leistungen und GOÄ-Positionen <?= \PraxisherzKasse\Kopf::hilfe('Die an der Kasse auswählbaren Leistungen. Mit GOÄ-Ziffer, Faktor und Gebührenrahmen für den Beleg; der GOÄ-Rechner stellt den Faktor so ein, dass der gewünschte Endbetrag genau erreicht wird. Gelöschte Leistungen verschwinden aus der Auswahl, frühere Zahlungen behalten ihre Angaben.') ?></h2>
 <div id="catalog-box"><p class="muted">Wird geladen …</p></div></section>
 </div>
 <?php

@@ -1,4 +1,4 @@
-"""Verbindung „zeiten“ (Praxis → Öffnungszeiten) in core/lib/kienzle/verbindungen.py: Aufbau prüfen, nur an anmeldende Module verteilen;
+"""Verbindung „zeiten“ (Praxis → Öffnungszeiten) in core/lib/praxisherz/verbindungen.py: Aufbau prüfen, nur an anmeldende Module verteilen;
 Google-Unternehmensprofil mit nachgestellter Google-Schnittstelle (keine echten Anfragen)."""
 import json
 import sys
@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'core' / 'lib'))
-from kienzle import manifest, verbindungen as v  # noqa: E402
+from praxisherz import manifest, verbindungen as v  # noqa: E402
 
 PAKET = {'format': 1, 'stand': 'ab' * 16, 'praxis': 'Praxis Beispiel', 'woche': {'sprech': {'mo': ['08:00-12:00']}, 'telefon': {'mo': []}},
          'ereignisse': [{'id': 'f-neujahr-2027', 'art': 'feiertag', 'titel': 'Neujahr', 'von': '2027-01-01', 'bis': '2027-01-01'}]}

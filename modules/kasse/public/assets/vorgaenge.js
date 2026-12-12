@@ -1,7 +1,7 @@
 'use strict';
 // Vorgänge: Liste je Tag/Woche/Monat/Jahr, Filter, Abhaken der T2med-Rechnungen, Excel-Export.
 const BASE = document.body.dataset.base || '/';
-const SUITE_CSRF = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+const SUITE_CSRF = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined && text !== '') e.textContent = text; if (cls) e.className = cls; return e; };
 const euro = c => new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'}).format(c / 100);
@@ -49,7 +49,7 @@ function meldung(text, ok = false) {
 }
 
 async function api(action, body = {}) {
-  const r = await fetch(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': SUITE_CSRF}, body: JSON.stringify({action, ...body})});
+  const r = await fetch(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': SUITE_CSRF}, body: JSON.stringify({action, ...body})});
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new Error(j.error || 'Anfrage fehlgeschlagen.');
   return j;

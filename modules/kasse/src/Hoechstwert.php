@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Höchstwerte im Abschnitt M der GOÄ (Allgemeine Bestimmung 6): Laborziffern mit H1 bis H4 (z. B. „3562.H1“) dürfen zusammen

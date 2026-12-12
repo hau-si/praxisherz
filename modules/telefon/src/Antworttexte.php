@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Antworttexte für SMS an Patienten (Telefon → Einstellungen → Antworttexte): je Text eine Art (Rezept, Überweisung, … oder alle),

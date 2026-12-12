@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls (laufen als ks-homepage, nie als root): install, update, remove, busy, health; dazu „zeiten“ (Dienst kienzle-homepage-zeiten)
-// und „anfragen“ (Dienst kienzle-homepage-anfragen, jede Minute; legt dabei auch die Google-Beiträge ab).
+// Haken des Moduls (laufen als ph-homepage, nie als root): install, update, remove, busy, health; dazu „zeiten“ (Dienst praxisherz-homepage-zeiten)
+// und „anfragen“ (Dienst praxisherz-homepage-anfragen, jede Minute; legt dabei auch die Google-Beiträge ab).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleHomepage\{Anfragen, Google, Speicher, Zeiten};
+use PraxisherzHomepage\{Anfragen, Google, Speicher, Zeiten};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -13,14 +13,14 @@ try {
         exit(0);
     }
     if ($haken === 'zeiten') {
-        // Dienst kienzle-homepage-zeiten: Öffnungszeiten der Basis haben sich geändert → bei neuem Stand übertragen.
+        // Dienst praxisherz-homepage-zeiten: Öffnungszeiten der Basis haben sich geändert → bei neuem Stand übertragen.
         Speicher::pdo();
         echo Zeiten::abgleich(hp_modul()) . "\n";
         Google::abgleich(hp_modul());
         exit(0);
     }
     if ($haken === 'anfragen') {
-        // Dienst kienzle-homepage-anfragen (jede Minute): Online-Anfragen bei WordPress abholen und an das Telefon geben. Nur Zahlen ins Protokoll.
+        // Dienst praxisherz-homepage-anfragen (jede Minute): Online-Anfragen bei WordPress abholen und an das Telefon geben. Nur Zahlen ins Protokoll.
         Speicher::pdo();
         // Beiträge im Google-Profil: neue Liste ablegen, wenn sich etwas geändert hat (auch durch den Tageswechsel).
         $g = Google::abgleich(hp_modul());

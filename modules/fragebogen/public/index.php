@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Fragebogen“ (nginx → php-fpm als ks-fragebogen). Die Basis hat die Anmeldung vorher geprüft (auth_request)
- * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
+ * Einstieg des Moduls „Fragebogen“ (nginx → php-fpm als ph-fragebogen). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben. Ausnahme: POST /starter/fragebogen (Arbeitsplatz-Starter, von der Basis geprüft).
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Ansicht, Auswahl, Bewertung, BewertungAnsicht, Bon, Boegen, Einladungen, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung};
+use PraxisherzFragebogen\{Ansicht, Auswahl, Bewertung, BewertungAnsicht, Bon, Boegen, Einladungen, Mappe, Pad, Pdf, Postfach, Pruefung, ScoreAnsicht, Scores, Speicher, Start, Tablets, Uebertragung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -25,11 +25,11 @@ $json = static function (array $d, int $code = 200): never {
     exit;
 };
 
-if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
+if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
     // POST /starter/fragebogen: nur mit der Prüfung der Basis (auth_request), nie direkt aus dem Browser.
     header('Referrer-Policy: no-referrer');
     try {
-        if (($_SERVER['KIENZLE_STARTER_GEPRUEFT'] ?? '') !== '1') $json(['error' => 'Starter nicht autorisiert.'], 401);
+        if (($_SERVER['PRAXISHERZ_STARTER_GEPRUEFT'] ?? '') !== '1') $json(['error' => 'Starter nicht autorisiert.'], 401);
         if ($methode !== 'POST') $json(['error' => 'POST erforderlich.'], 405);
         if (($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') !== '' || ($_SERVER['HTTP_ORIGIN'] ?? '') !== '') $json(['error' => 'Nur für den Arbeitsplatz-Starter.'], 403);
         if (!str_starts_with(strtolower((string)($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json')) $json(['error' => 'JSON erforderlich.'], 415);
@@ -59,9 +59,9 @@ function fb_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = fb_modul();
-    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['einladen' => $k->recht('einladen'), 'lesen' => $k->recht('lesen'), 'loeschen' => $k->recht('loeschen'), 'vorlagen' => $k->recht('vorlagen'), 'bewertung' => $k->recht('bewertung'), 'scores' => $k->recht('scores'), 'admin' => $k->istAdmin()];
     $r['start'] = $r['einladen'] || $r['lesen'];
     if (!$r['start'] && !$r['vorlagen'] && !$r['bewertung'] && !$r['scores']) $k->verweigern();
@@ -120,8 +120,8 @@ try {
         $json(['hinweise' => $r['lesen'] ? Einladungen::hinweise($base) : []]);
     }
     if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
-        // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (KienzleUebergabe der Basis, mit T2med-Zugang).
-        if ($methode !== 'POST' || !($r['start'] || $r['scores']) || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (PraxisherzUebergabe der Basis, mit T2med-Zugang).
+        if ($methode !== 'POST' || !($r['start'] || $r['scores']) || $fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
         try {
             if ($rel === '/patient-uebergabe') $json(['code' => Start::uebergeben($k, (string)($_POST['ziel'] ?? ''), (string)($_POST['kontext'] ?? ''))]);
             $_POST['code'] = Start::ausUebergabe($k, (string)($_POST['von'] ?? ''), (string)($_POST['code'] ?? ''), fb_fhir(), (string)($_SERVER['HTTP_HOST'] ?? ''));
@@ -131,7 +131,7 @@ try {
         }
     }
     if ($rel === '/start-einloesen') {
-        if ($methode !== 'POST' || !($r['start'] || $r['scores']) || $fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        if ($methode !== 'POST' || !($r['start'] || $r['scores']) || $fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
         $p = Start::einloesen((string)($_POST['code'] ?? ''));
         if (!$p) $json(['error' => 'Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen.'], 410);
         if (isset($p['fehler'])) $json(['error' => $p['fehler']], 502);
@@ -184,7 +184,7 @@ try {
         // Datei roh per fetch (Modul-PHP nimmt keine Formular-Uploads an), Suite-CSRF im Kopf.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['vorlagen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 300001);
         $d = strlen($roh) <= 300000 ? json_decode($roh, true) : null;
         try {
@@ -214,7 +214,7 @@ try {
         // Datei roh per fetch (Modul-PHP nimmt keine Formular-Uploads an), Suite-CSRF im Kopf. Übernommene Scores bleiben ausgeschaltet.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['vorlagen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 2000001);
         if (strlen($roh) > 2000000) $json(['error' => 'Die Datei ist zu groß (höchstens 2 MB).'], 413);
         try {
@@ -227,7 +227,7 @@ try {
     if ($rel === '/auswahl') {
         // Kacheln beim Einladen: Stern und Reihenfolge je Benutzer, gespeicherte Gruppen für alle. JSON, Suite-CSRF im Kopf.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if (!$r['einladen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 20001);
         $d = strlen($roh) <= 20000 ? json_decode($roh, true) : null;
@@ -249,7 +249,7 @@ try {
     if ($rel === '/scores/api') {
         // Rechnen, Merken und Ablegen der Scores: JSON hin und zurück, Suite-CSRF im Kopf. Gerechnet wird nur hier auf dem Server.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 300001);
         $d = strlen($roh) <= 300000 ? json_decode($roh, true) : null;
         if (!is_array($d)) $json(['error' => 'Ungültige Anfrage.'], 400);
@@ -295,7 +295,7 @@ try {
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
                     if (!$e || (int)$e['geb_ok'] !== 1) throw new InvalidArgumentException('Erst das Geburtsdatum prüfen und freigeben.');
-                    if (!\KienzleFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e))) throw new InvalidArgumentException('Nicht an die Kasse gegeben: keine Wahl im Bogen, kein Geburtsdatum oder die Kasse ist nicht erreichbar.');
+                    if (!\PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e))) throw new InvalidArgumentException('Nicht an die Kasse gegeben: keine Wahl im Bogen, kein Geburtsdatum oder die Kasse ist nicht erreichbar.');
                     fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'versand-gemeldet');
                 case 'ablegen':
                     $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : []);
@@ -325,7 +325,7 @@ try {
     if (!$r[Ansicht::SEITEN[$rel][2]]) $k->verweigern();
 
     if ($methode === 'POST') {
-        if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         $aktion = (string)($_POST['aktion'] ?? '');
         $id = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
         $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
@@ -433,7 +433,7 @@ try {
                 case 'freigeben':
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);
-                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) \KienzleFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e));
+                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e));
                     // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
                     if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
                     // kein break: weiter mit „ablegen“

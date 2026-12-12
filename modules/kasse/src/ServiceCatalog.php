@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /** GOÄ-Rechenregeln der Kasse: Faktoren, Gebührenrahmen und Auswahllisten von Leistungen. */
 final class ServiceCatalog {

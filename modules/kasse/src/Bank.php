@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /** Fest hinterlegte Kontodaten der Praxis für Überweisungen, samt EPC-QR-Code („GiroCode“) mit Betrag und Verwendungszweck. */
 final class Bank {

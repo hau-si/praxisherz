@@ -106,7 +106,7 @@ class Grund(unittest.TestCase):
     def setUp(self) -> None:
         self.dir = tempfile.mkdtemp(prefix='sono-dienst-')
         self.addCleanup(shutil.rmtree, self.dir, True)
-        code = 'require $argv[1]; KienzleSono\\Speicher::$data = $argv[2]; KienzleSono\\Speicher::pdo();'
+        code = 'require $argv[1]; PraxisherzSono\\Speicher::$data = $argv[2]; PraxisherzSono\\Speicher::pdo();'
         subprocess.run(['php', '-r', code, os.path.join(HIER, '..', 'src', 'Speicher.php'), self.dir], check=True)
         self.c = sonodienst.db(self.dir)
         self.c.execute("INSERT INTO geraete (name, ae, server_ae, zeichensatz) VALUES ('Sono 1', 'SONO1', 'PHSONO1', 'latin1'), ('Sono 2', 'SONO2', 'PHSONO2', 'utf8')")

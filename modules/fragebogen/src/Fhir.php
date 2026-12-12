@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * T2med-Zugriff des Fragebogens. Lesen des Patienten, Kontaktdaten ändern (auch zusätzlich), Anfragen und Antwortprüfung kommen
- * aus der Basis (\KienzleFhir, core_api 4); hier stehen nur die eigenen Ressourcen (PDF des Bogens, Akteneinträge).
+ * aus der Basis (\PraxisherzFhir, core_api 4); hier stehen nur die eigenen Ressourcen (PDF des Bogens, Akteneinträge).
  */
-class Fhir extends \KienzleFhir {
+class Fhir extends \PraxisherzFhir {
     protected const AGENT = 'praxisherz-fragebogen';
 
     /** DocumentReference (Profil „Anhang“) für das PDF des ausgefüllten Bogens, wie im T2med-Integrationsleitfaden (1.10). */

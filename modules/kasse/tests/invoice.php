@@ -5,7 +5,7 @@ declare(strict_types=1);
 // PDF und Bon (mit und ohne SumUp-Originalbeleg). Alle Namen, Anschriften und Beträge sind erfunden.
 // Mit KS_BELEG_BEISPIELE=<Ordner> legt der Test zusätzlich Beispiel-PDFs der Belege ab.
 require __DIR__ . '/kassen-hilfe.php';
-use KienzleKasse\{App, Config, Database, FhirClient, InvoiceReceipt, ReceiptPdf, ReceiptPrinter};
+use PraxisherzKasse\{App, Config, Database, FhirClient, InvoiceReceipt, ReceiptPdf, ReceiptPrinter};
 
 $ordner = testordner('rechnung');
 

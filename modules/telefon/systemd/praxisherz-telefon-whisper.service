@@ -1,0 +1,43 @@
+# Praxisherz, Modul telefon: Whisper-Worker aus Kienzlefon (aufgesprochene Anliegen in Text umwandeln, Vorgänge verschlüsselt ablegen).
+# Läuft nur, wenn Whisper eingerichtet oder „Ohne Whisper“ gewählt ist (dann ohne Sprachmodell, nur Aufnahmen) (Knopf „Whisper einrichten“); gestartet wird er dann von praxisherz-telefon-whisper.path.
+[Unit]
+Description=Praxisherz Modul telefon (Anliegen in Text umwandeln, Whisper)
+After=praxisherz-telefon-asterisk.service
+ConditionPathExists=|/var/lib/praxisherz/telefon/whisper/bereit.json
+ConditionPathExists=|/var/lib/praxisherz/telefon/whisper/ohne.json
+ConditionPathExists=/var/lib/praxisherz/telefon/kienzlefon/kienzlefon.toml
+
+[Service]
+Type=simple
+User=ph-telefon
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/telefon
+Environment=HF_HUB_OFFLINE=1
+Environment=HF_HUB_DISABLE_TELEMETRY=1
+WorkingDirectory=/var/lib/praxisherz/telefon
+ExecStart=/opt/praxisherz/telefon/current/lib/kzf-bin/kienzlefon-worker --config /var/lib/praxisherz/telefon/kienzlefon/kienzlefon.toml
+Restart=on-failure
+RestartSec=30
+Nice=10
+UMask=0007
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/telefon
+
+[Install]
+WantedBy=multi-user.target

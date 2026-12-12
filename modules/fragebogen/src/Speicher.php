@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * SQLite-Datenbank des Moduls (Fragebögen, Einladungen, Einstellungen); Schema über user_version. Antworten und geheime Schlüssel
- * liegen nur verschlüsselt (Modulschlüssel der Basis) darin. Der Datenordner gehört allein ks-fragebogen (0700).
+ * liegen nur verschlüsselt (Modulschlüssel der Basis) darin. Der Datenordner gehört allein ph-fragebogen (0700).
  */
 final class Speicher {
-    public static string $data = '/var/lib/kienzle/fragebogen';
+    public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     public const VERSION = 12;

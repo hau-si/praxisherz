@@ -1,5 +1,9 @@
 # Beispielmodul – Release-Notizen
 
+## 0.2.1-beta.3
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-beispiel` (vorher `ks-beispiel`), Datenordner `/var/lib/praxisherz/beispiel`, Dienste `praxisherz-beispiel-…`, Programm unter `/opt/praxisherz/beispiel`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.2.1-beta.2
 
 - Datei `VERSION` ergänzt (wie in allen anderen Modulen; gleich mit `module.toml`). Mit Tests geprüft.

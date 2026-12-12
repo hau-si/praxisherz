@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Praxisaushang für Urlaub und Schließungen (Praxis → Öffnungszeiten → Aushang, Entwurf B): eine Vorlage mit Platzhaltern, die
  * sich je Eintrag füllt ({{zeitraum}}, {{vertretung}} …), als PDF (A4) mit Kopf der Praxis und Notfallkasten. Je Eintrag kann der Text
- * vor dem Druck angepasst werden. Wahlweise druckt der Dienst kienzle-aushang den Aushang automatisch 1 bis 14 Praxisöffnungstage
+ * vor dem Druck angepasst werden. Wahlweise druckt der Dienst praxisherz-aushang den Aushang automatisch 1 bis 14 Praxisöffnungstage
  * (Tage mit Sprechzeiten) vor Beginn auf einem gewählten Drucker. Einstellungen in settings „zeiten.aushang“.
  */
 final class Aushang {

@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /** SQLite-Datenbank des Moduls (Mitteilungen, Einstellungen); Schema über user_version. Keine Patientendaten. */
 final class Speicher {
-    public static string $data = '/var/lib/kienzle/homepage';
+    public static string $data = '/var/lib/praxisherz/homepage';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     public const VERSION = 5;

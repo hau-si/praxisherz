@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls (laufen als ks-tasks, nie als root): install, update, remove, busy, health.
+// Haken des Moduls (laufen als ph-tasks, nie als root): install, update, remove, busy, health.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\Speicher;
+use PraxisherzTasks\Speicher;
 
 $haken = (string)($argv[1] ?? '');
 try {

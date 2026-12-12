@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * T2med über FHIR R4: Patient zum Aufrufkontext lesen, Zahlungen und Signatur-Einträge

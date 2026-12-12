@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /** Kleines ZIP ohne Kompression (Methode „stored“) für die DATEV-Datei; braucht keine PHP-Erweiterung. Dateinamen in UTF-8. */
 final class Zip {

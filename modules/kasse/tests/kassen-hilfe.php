@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Prüfen, erwartete Ablehnung, Testeinstellungen in einem eigenen Temp-Ordner, Besuch über Startcode öffnen, Aufräumen.
 // Nur erfundene Daten; es gibt keine Netzwerkaufrufe (die Tests ersetzen HttpClient, Mailer und Drucker).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, HttpClient, Problem, ReceiptPrinter, TransportError};
+use PraxisherzKasse\{App, Config, HttpClient, Problem, ReceiptPrinter, TransportError};
 
 /** Bricht den Test mit $fehler ab, wenn $ok nicht gilt. */
 function pruefe(bool $ok, string $fehler): void {
@@ -30,7 +30,7 @@ function testordner(string $name): string {
 
 /** Einstellungen aus der Beispieldatei, Datenordner und Schlüssel für den Test; $mehr ersetzt ganze Abschnitte. */
 function testwerte(string $ordner, array $mehr = []): array {
-    $werte = Config::parse((string)file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $werte = Config::parse((string)file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $werte['app']['state_dir'] = $ordner;
     $werte['app']['encryption_key'] = str_repeat('e', 64);
     foreach ($mehr as $abschnitt => $inhalt) $werte[$abschnitt] = $inhalt;

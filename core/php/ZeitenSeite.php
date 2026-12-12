@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
-use Kienzle\Core\View as V;
+use Praxisherz\Core\View as V;
 
 /**
  * Oberfläche „Praxis → Öffnungszeiten“ (Entwurf B mit dem Feiertagsteil aus A, Wahl des Nutzers am 28.11.2026):
