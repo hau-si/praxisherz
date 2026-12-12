@@ -440,7 +440,11 @@ Die Kasse liest beide Ordner gleich und vermerkt als Quelle „signatur“.
 Austauschordner `dokumente_fax` (entsteht, wenn beide Module installiert sind). Das Modul Fax legt beim Abholen jedes empfangenen Faxes nach
 `eingang/` zuerst `<name>.pdf`, zuletzt `<name>.json` (über Umbenennen) mit `{"absender": "<Ziffern, + erlaubt>", "zeit": <Unix-Zeit des Empfangs>}`.
 Erst mit der JSON-Datei gilt das Paar als vollständig; das Modul Dokumente übernimmt es (Einstellung „Faxe übernehmen“) und löscht beide Dateien.
-Namen nur aus `[A-Za-z0-9_.-]`, Dateien 0660. Das Fax bleibt im Faxeingang; eine Rückmeldung gibt es nicht.
+Namen nur aus `[A-Za-z0-9_.-]`, Dateien 0660.
+
+In die Gegenrichtung schreibt Dokumente, solange die Übernahme eingeschaltet ist, jede Minute `uebernimmt.json` mit `{"zeit": <Unix-Zeit>}` in
+den Austauschordner (ausgeschaltet: Datei entfernt). Ist die Meldung höchstens 10 Minuten alt und die Übergabe gelungen, behält das Modul Fax
+das Fax nicht mehr selbst (ab Fax 0.1.0-beta.48); sonst bleibt es zusätzlich im Faxeingang.
 
 ## KI-Anbieter der Basis (Verbindung `ki`, ab `core_api = "7"`)
 

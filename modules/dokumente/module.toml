@@ -5,7 +5,7 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 core_api = "7"
 description = "Posteingang der Praxis: Faxe und gescannte Post werden aufbereitet, von einer KI gelesen (Absender, Art, Patient, Zusammenfassung, dringend), ärztlich vidiert, mit Aufgaben versehen und in die T2med-Akte gelegt."
 

@@ -122,6 +122,7 @@ final class Verarbeitung {
                 @rename($f, Speicher::ordner('scan-fehler') . '/' . date('Ymd-His') . '-' . preg_replace('/[^A-Za-z0-9._-]/', '_', $name));
             }
         }
+        self::faxMelden();
         if (Speicher::wert('fax') === '1' && @is_dir(self::$fax . '/eingang')) foreach (glob(self::$fax . '/eingang/*.json') ?: [] as $j) {
             $pdf = substr($j, 0, -5) . '.pdf';
             if (is_link($j) || is_link($pdf) || !is_file($pdf) || !preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,150}\.json$/D', basename($j))) continue;
@@ -136,6 +137,19 @@ final class Verarbeitung {
             @unlink($pdf); @unlink($j);
         }
         return $n;
+    }
+
+    /**
+     * Dem Modul Fax melden, dass empfangene Faxe hier übernommen werden (`uebernimmt.json` {zeit}, jede Minute neu): Solange die Meldung
+     * frisch ist, behält das Modul Fax neue Faxe nicht mehr selbst. Ausgeschaltet = Meldung entfernen.
+     */
+    public static function faxMelden(): void {
+        if (!@is_dir(self::$fax)) return;
+        $f = self::$fax . '/uebernimmt.json';
+        if (Speicher::wert('fax') !== '1') { @unlink($f); return; }
+        if (@file_put_contents("$f.neu", (string)json_encode(['zeit' => time()])) === false) return;
+        @chmod("$f.neu", 0660);
+        @rename("$f.neu", $f);
     }
 
     // ---- Aufbereiten ---------------------------------------------------------------------------------------------
