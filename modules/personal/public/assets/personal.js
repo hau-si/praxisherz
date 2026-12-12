@@ -88,6 +88,38 @@
     feld.addEventListener('drop', (e) => senden(e.dataTransfer.files));
   });
 
+  // Team → Fortbildungen, „Für mehrere eintragen“: Alle/Keine/Fehlt-oder-fällig; beim Wechsel der Art die Vorwahl neu setzen (data-faellig = Arten je Person).
+  const alleWahl = document.querySelector('[data-pe-alle]');
+  const alleArt = document.querySelector('select[data-pe-alle-art]');
+  if (alleWahl) {
+    const haken = Array.from(alleWahl.querySelectorAll('input[type="checkbox"]'));
+    const faellig = () => { const art = alleArt ? alleArt.value : ''; haken.forEach((h) => { h.checked = (h.dataset.faellig || '').split(',').includes(art); }); };
+    alleWahl.querySelectorAll('[data-pe-alle-wahl]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.peAlleWahl === 'faellig') faellig(); else haken.forEach((h) => { h.checked = b.dataset.peAlleWahl === 'alle'; });
+    }));
+    if (alleArt) alleArt.addEventListener('change', faellig);
+  }
+
+  // Reiter Zeugnis: „Text aus den Vorlagen erzeugen“ holt den Text vom Server (gleiche Vorlagen wie beim Drucken) und füllt das Textfeld.
+  const zgKnopf = document.querySelector('[data-pe-zeugnis-neu]');
+  const zgText = document.querySelector('textarea[data-pe-zeugnis-text]');
+  if (zgKnopf && zgText) {
+    zgKnopf.addEventListener('click', () => {
+      const form = zgKnopf.closest('form');
+      const daten = {};
+      new FormData(form).forEach((w, n) => { if (n !== 'text' && n !== 'kienzle-csrf' && n !== 'aktion') daten[n] = w; });
+      const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+      zgKnopf.disabled = true;
+      fetch(form.action.replace(/\/team.*$/, '') + '/zeugnis/vorschau', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf }, body: JSON.stringify(daten) })
+        .then((r) => r.json().catch(() => ({ error: 'Vorschau nicht möglich.' })))
+        .then((d) => { if (d.error) throw new Error(d.error); zgText.value = d.text; zgText.focus(); })
+        .catch((e) => { if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(e.message, false); else zgText.value = e.message; })
+        .finally(() => { zgKnopf.disabled = false; });
+    });
+    // Klickvorlagen als Chips: die gewählte Stufe hervorheben
+    document.querySelectorAll('.pe-stufen-wahl').forEach((f) => f.addEventListener('change', () => f.querySelectorAll('.pe-stufe').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked))));
+  }
+
   // Urlaubsantrag: Der letzte Tag folgt dem ersten; im Kalender darunter setzt der erste Klick den ersten, der zweite den letzten Tag.
   const zr = document.querySelector('[data-pe-zeitraum]');
   const von = document.querySelector('input[data-pe-von]');

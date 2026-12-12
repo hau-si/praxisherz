@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzlePersonal\{Abschluss, Ansicht, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten};
+use KienzlePersonal\{Abschluss, Ansicht, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -52,6 +52,9 @@ try {
     // Gesprächsnotizen liegen verschlüsselt in der Datenbank (Schlüssel des Moduls, nur für ks-personal lesbar).
     Gespraeche::$zu = static fn(string $t): string => $k->verschluesseln($t, 'gespraech');
     Gespraeche::$auf = static fn(string $t): string => $k->entschluesseln($t, 'gespraech');
+    // Entwürfe der Arbeitszeugnisse ebenso (eigener Zweck).
+    Zeugnis::$zu = static fn(string $t): string => $k->verschluesseln($t, 'zeugnis');
+    Zeugnis::$auf = static fn(string $t): string => $k->entschluesseln($t, 'zeugnis');
     $personen = $k->personen();
     // E-Mail-Adresse und Handynummer kommen aus dem Benutzerkonto (Mein Konto); verknüpfte Akten ziehen nach.
     Personal::kontakte($personen);
@@ -143,6 +146,58 @@ try {
         exit;
     }
 
+    // ---- Fortbildungsnachweis je Person zum Drucken: der eigene oder, mit dem Recht „fortbildungen“, jeder ----------------------
+    if ($rel === '/fortbildungen-nachweis') {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+        $nr = isset($_GET['ma']) && is_string($_GET['ma']) && ctype_digit($_GET['ma']) ? (int)$_GET['ma'] : ($ich ? (int)$ich['id'] : 0);
+        if (!$r['fortbildungen'] && !($ich && $nr === (int)$ich['id'])) $k->verweigern();
+        $m = Personal::mitarbeiter($nr);
+        if (!$m) { http_response_code(404); echo 'Diese Akte gibt es nicht.'; exit; }
+        $jahr = isset($_GET['jahr']) && is_string($_GET['jahr']) && preg_match('/^(19|20|21)\d\d$/D', $_GET['jahr']) ? (int)$_GET['jahr'] : (int)substr(Zeiten::heute(), 0, 4);
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo Ansicht::fortbildungsnachweis($m, $jahr, $k->praxis()['name']);
+        exit;
+    }
+    // ---- Fortbildungsübersicht des Teams zum Drucken (Berufsgenossenschaft, KV): nur mit dem Recht „fortbildungen“ ---------------
+    if ($rel === '/fortbildungen-druck') {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        if (!$r['fortbildungen']) $k->verweigern();
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo Ansicht::fortbildungenDruck($k->praxis()['name']);
+        exit;
+    }
+    // ---- Arbeitszeugnis: Druckseite des gespeicherten Entwurfs und Textvorschau aus den Klickvorlagen (nur Recht „akte“) ------------
+    if ($rel === '/zeugnis') {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        if (!$r['akte']) $k->verweigern();
+        $m = isset($_GET['ma']) && is_string($_GET['ma']) && ctype_digit($_GET['ma']) ? Personal::mitarbeiter((int)$_GET['ma']) : null;
+        $d = $m ? Zeugnis::laden((int)$m['id']) : null;
+        if (!$m || !$d) { http_response_code(404); echo 'Kein gespeicherter Zeugnisentwurf. Bitte in der Akte unter „Zeugnis“ zuerst speichern.'; exit; }
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+        header('Content-Type: text/html; charset=utf-8');
+        echo Zeugnis::seite($m, $d, $k->praxis()['name']);
+        exit;
+    }
+    if ($rel === '/zeugnis/vorschau') {
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $d = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 20000), true);
+        $m = is_array($d) && isset($d['ma']) && (is_int($d['ma']) || (is_string($d['ma']) && ctype_digit($d['ma']))) ? Personal::mitarbeiter((int)$d['ma']) : null;
+        if (!$m) $json(['error' => 'Diese Akte gibt es nicht mehr.'], 422);
+        try {
+            $z = Zeugnis::pruefen(array_map(fn($w) => is_string($w) ? $w : '', array_filter($d, 'is_scalar')) + ['text' => ''], $m);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $json(['ok' => true, 'text' => Zeugnis::text($m, $z, $z['fortbildungen'] ? Zeugnis::fortbildungen($m, $z) : [])]);
+    }
     // ---- Dokumente der Akte: PDF roh hochladen (per fetch, nie als Formular) und öffnen; nur mit dem Recht „akte“ ------------
     // ---- Stempel-Terminal: Mitarbeiterkarte auf dem Kartenleser dieses PCs (die Basis hat sie geprüft und meldet sie im Kopf) ----
     if ($rel === '/terminal/karte') {
@@ -162,15 +217,21 @@ try {
     }
     if ($rel === '/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        // Zu einem Fortbildungseintrag (?nachweis=) genügt das Recht „fortbildungen“; freie Dokumente der Akte brauchen „akte“.
+        // Zu einem Fortbildungseintrag (?nachweis=) genügt das Recht „fortbildungen“, zu einem Gespräch (?gespraech=) das Recht „gespraeche“,
+        // zu einer eigenen offenen Fortbildungsmeldung (?meldung=) die Person selbst; freie Dokumente der Akte brauchen „akte“.
         $nachweis = (int)($_GET['nachweis'] ?? 0);
-        if (!$r['akte'] && !($nachweis > 0 && $r['fortbildungen'])) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        $gespraech = (int)($_GET['gespraech'] ?? 0);
+        $meldung = (int)($_GET['meldung'] ?? 0);
+        $ma = (int)($_GET['ma'] ?? 0);
+        $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+        $eigeneMeldung = $meldung > 0 && $ich && (int)$ich['id'] === $ma && ($g = Nachweise::meldung($meldung)) && $g['mitarbeiter'] === $ma && $g['status'] === 'offen';
+        if ($gespraech > 0 ? !$r['gespraeche'] : (!$r['akte'] && !($nachweis > 0 && $r['fortbildungen']) && !$eigeneMeldung)) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
         try {
             $name = rawurldecode((string)($_SERVER['HTTP_X_PERSONAL_DATEI'] ?? ''));
-            Dokumente::speichern((int)($_GET['ma'] ?? 0), (string)($_SERVER['HTTP_X_PERSONAL_KATEGORIE'] ?? ''), mb_check_encoding($name, 'UTF-8') ? $name : '', $roh, $wer, $nachweis);
+            Dokumente::speichern($ma, (string)($_SERVER['HTTP_X_PERSONAL_KATEGORIE'] ?? ''), mb_check_encoding($name, 'UTF-8') ? $name : '', $roh, $wer, $nachweis, $gespraech, $eigeneMeldung ? $meldung : 0);
         } catch (InvalidArgumentException $e) {
             $json(['error' => $e->getMessage()], 422);
         }
@@ -181,9 +242,11 @@ try {
         header('Cache-Control: no-store');
         $d = Dokumente::dokument((int)$m[1]);
         if (!$d) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
-        // Dokumente zu einem Fortbildungseintrag sehen auch das Recht „fortbildungen“ und die Person selbst; alle anderen nur „akte“.
-        $eigen = $d['nachweis'] > 0 && ($ich = Personal::zumLogin($wer['login'], Zeiten::heute())) && (int)$ich['id'] === $d['mitarbeiter'];
-        if (!$r['akte'] && !($d['nachweis'] > 0 && $r['fortbildungen']) && !$eigen) $k->verweigern();
+        // Dokumente zu einem Fortbildungseintrag oder einer Meldung sehen auch das Recht „fortbildungen“ und die Person selbst; Gesprächsprotokolle
+        // nur das Recht „gespraeche“ (auch nicht „akte“); alle anderen nur „akte“.
+        $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+        $eigen = ($d['nachweis'] > 0 || $d['meldung'] > 0) && $ich && (int)$ich['id'] === $d['mitarbeiter'];
+        if ($d['kategorie'] === Dokumente::GESPRAECH ? !$r['gespraeche'] : (!$r['akte'] && !(($d['nachweis'] > 0 || $d['meldung'] > 0) && $r['fortbildungen']) && !$eigen)) $k->verweigern();
         Personal::merken($d['mitarbeiter'], $wer, 'Dokument „' . $d['titel'] . '“ geöffnet');
         header('Content-Type: application/pdf');
         header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
@@ -358,6 +421,39 @@ try {
                 case 'nachweis-loeschen':
                     $darf($r['fortbildungen']);
                     pe_weiter($akte(Nachweise::loeschen($id, $wer), 'fortbildungen'), 'nachweis-weg');
+                case 'nachweis-alle':
+                    // Dieselbe Teilnahme für mehrere Personen (Unterweisung am Teamtag); Team → Fortbildungen
+                    $darf($r['fortbildungen']);
+                    $ziel = $base . '/team?ansicht=fortbildungen';
+                    try {
+                        $n = Nachweise::fuerAlle(is_array($_POST['ma'] ?? null) ? $_POST['ma'] : [], $_POST, $wer);
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($ziel . '&art=' . (int)($_POST['art'] ?? 0) . '#alle', '', $e->getMessage());
+                    }
+                    pe_weiter($ziel, '', '', $n === 1 ? 'Für eine Person eingetragen.' : 'Für ' . $n . ' Personen eingetragen.');
+                case 'nachweis-melden':
+                    // Die Person meldet eine besuchte Fortbildung selbst; gilt erst nach Bestätigung (Recht fortbildungen)
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    if (!$ich || !$ich['aktiv']) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
+                    try {
+                        $neu = Nachweise::melden($ich, $_POST);
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($base . '/#melden', '', $e->getMessage());
+                    }
+                    pe_weiter($base . '/?meldung=' . $neu . '#melden', 'meldung');
+                case 'meldung-zurueck':
+                    $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    Nachweise::meldungZurueck($id, $ich ? (int)$ich['id'] : 0);
+                    pe_weiter($base . '/#melden', 'meldung-zurueck');
+                case 'meldung-entscheiden':
+                    $darf($r['fortbildungen']);
+                    $ja = ($_POST['ja'] ?? '') === '1';
+                    try {
+                        Nachweise::meldungEntscheiden($id, $ja, $_POST['antwort'] ?? '', $wer, $_POST['kosten'] ?? '');
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($hier, '', $e->getMessage());
+                    }
+                    pe_weiter($hier, $ja ? 'meldung-ja' : 'meldung-nein');
                 case 'dokument-aendern':
                     $darf($r['akte']);
                     try {
@@ -515,9 +611,54 @@ try {
                     $beginn = $aktion === 'bj-stufe' ? Werdegang::ausStufe($ma, $_POST, $wer) : Werdegang::uebernehmen($ma, $wer);
                     pe_weiter($akte($ma, 'stamm') . '&bj=1#berufsjahre', '', '', 'Beginn der Berufsjahre: ' . Personal::d($beginn) . ' – in die Stammdaten übernommen.');
                 case 'frist-erledigt':
-                    $darf($r['akte']);
-                    Fristen::erledigen($id, $wer);
+                    // Mit dem Recht „akte“ jede Frist; ohne nur eigene Punkte einer Checkliste, die zum Selbst-Abhaken freigegeben sind
+                    if ($r['akte']) Fristen::erledigen($id, $wer);
+                    else {
+                        $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                        Fristen::erledigen($id, $wer, $ich ? (int)$ich['id'] : 0);
+                    }
                     pe_weiter($hier, 'frist-weg');
+                case 'frist-aendern':
+                    $darf($r['akte']);
+                    try {
+                        $mid = Fristen::aendern($id, $_POST, $wer);
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($akte($ma, 'stamm') . '&frist=' . $id . '#frist', '', $e->getMessage());
+                    }
+                    pe_weiter($akte($mid, 'stamm') . '#fristen', 'frist-geaendert');
+                case 'checkliste-anlegen':
+                    $darf($r['akte']);
+                    $fuer = Personal::mitarbeiter($ma, Zeiten::heute());
+                    if (!$fuer) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+                    $liste = is_string($_POST['liste'] ?? null) ? $_POST['liste'] : '';
+                    try {
+                        $n = Checklisten::anlegen($fuer, $liste, $wer);
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($akte($ma, 'stamm') . '#checklisten', '', $e->getMessage());
+                    }
+                    pe_weiter($akte($ma, 'stamm') . '#checklisten', '', '', $n === 0 ? 'Alle Punkte der Liste stehen schon in der Akte.' : ($n === 1 ? 'Ein Punkt als Frist angelegt.' : $n . ' Punkte als Fristen angelegt.'));
+                case 'checkpunkt-speichern':
+                    $darf($r['akte']);
+                    try { Checklisten::punktSpeichern($id, $_POST); } catch (InvalidArgumentException $e) { pe_weiter($base . '/einstellungen#checklisten', '', $e->getMessage()); }
+                    pe_weiter($base . '/einstellungen#checklisten', 'checkpunkt');
+                case 'checkpunkt-loeschen':
+                    $darf($r['akte']);
+                    Checklisten::punktLoeschen($id);
+                    pe_weiter($base . '/einstellungen#checklisten', 'checkpunkt-weg');
+                case 'zeugnis-speichern':
+                    $darf($r['akte']);
+                    $fuer = Personal::mitarbeiter($ma, Zeiten::heute());
+                    if (!$fuer) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+                    try {
+                        Zeugnis::speichern($fuer, Zeugnis::pruefen($_POST, $fuer), $wer);
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($akte($ma, 'zeugnis'), '', $e->getMessage());
+                    }
+                    pe_weiter(($_POST['drucken'] ?? '') === '1' ? $base . '/zeugnis?ma=' . $ma : $akte($ma, 'zeugnis'), ($_POST['drucken'] ?? '') === '1' ? '' : 'zeugnis');
+                case 'zeugnis-loeschen':
+                    $darf($r['akte']);
+                    Zeugnis::loeschen($ma, $wer);
+                    pe_weiter($akte($ma, 'zeugnis'), 'zeugnis-weg');
                 case 'tarif-speichern':
                     $darf($r['gehalt']);
                     Tarif::speichern($_POST['ab'] ?? '', $_POST, is_string($_POST['bereich'] ?? null) ? $_POST['bereich'] : 'mfa', $_POST['bis'] ?? '');

@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul personal: Fachlogik (Akten, Vertragsstände, Tarif, Sonderzahlung, Rechner, Nachweise, Gespräche, Dokumente, Fristen, E-Mail). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzlePersonal\{Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif, Urlaub, Werdegang};
+use KienzlePersonal\{Checklisten, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif, Urlaub, Werdegang, Zeugnis};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -15,6 +15,8 @@ file_put_contents("$dir/schluessel/personal.key", bin2hex(random_bytes(32)));
 $k = new KienzleModul('personal', ['KIENZLE_BENUTZER' => 'erika'], "$dir/verbindungen", "$dir/schluessel");
 Gespraeche::$zu = static fn(string $t): string => $k->verschluesseln($t, 'gespraech');
 Gespraeche::$auf = static fn(string $t): string => $k->entschluesseln($t, 'gespraech');
+Zeugnis::$zu = static fn(string $t): string => $k->verschluesseln($t, 'zeugnis');
+Zeugnis::$auf = static fn(string $t): string => $k->entschluesseln($t, 'zeugnis');
 $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 $alle = ['akte' => true, 'gehalt' => true, 'fortbildungen' => true, 'gespraeche' => true];
 $heute = '2026-12-02';
@@ -377,4 +379,139 @@ check($akte['email'] === 'anna@example.org' && $akte['telefon'] === '0151 234567
 Personal::speichern($ben, ['email' => 'ben@example.org', 'telefon' => '01234 999'] + Personal::mitarbeiter($ben), $logins, $erika);
 check(Personal::mitarbeiter($ben)['email'] === 'ben@example.org' && Personal::mitarbeiter($ben)['telefon'] === '01234 999', 'Akte ohne Konto: Kontaktdaten weiter von Hand');
 Personal::$konten = [];
+
+// ---- Auftrag 12.12.2026: Unterweisung für alle, Team-Übersicht, Meldungen, Protokolle, Fristen ändern, Checklisten, Zeugnis --------------
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 18, 'Schema 18');
+$hyg = null;
+foreach (Nachweise::arten() as $a) if ($a['name'] === 'Hygiene') $hyg = $a;
+check($hyg !== null && $hyg['alle'] === 1, 'Art Hygiene ist Pflicht für alle');
+$vorher = count(Nachweise::liste($anna)) + count(Nachweise::liste($ben));
+$n = Nachweise::fuerAlle([$anna, $ben, $ben, '0'], ['art' => $hyg['id'], 'datum' => '2026-11-20', 'stunden' => '1,5', 'anbieter' => 'Teamtag', 'kosten' => ''], $erika);
+check($n === 2 && count(Nachweise::liste($anna)) + count(Nachweise::liste($ben)) === $vorher + 2, 'Unterweisung für zwei Personen auf einmal (doppelte und 0 fallen weg)');
+$h = array_values(array_filter(Nachweise::liste($ben), fn($x) => (int)$x['art'] === $hyg['id']))[0];
+check($h['datum'] === '2026-11-20' && $h['bis'] === '2027-11-20' && (float)$h['stunden'] === 1.5 && $h['anbieter'] === 'Teamtag', 'Eintrag je Person wie einzeln, gültig bis aus dem Intervall');
+check(fehler(fn() => Nachweise::fuerAlle([], ['art' => $hyg['id'], 'datum' => '2026-11-20'], $erika), 'mindestens eine') && fehler(fn() => Nachweise::fuerAlle([$anna, 9999], ['art' => $hyg['id'], 'datum' => '2026-11-20'], $erika), 'Akten'), 'ohne Person oder mit fremder Akte nichts eingetragen');
+check(count(array_filter(Nachweise::liste($anna), fn($x) => (int)$x['art'] === $hyg['id'] && $x['datum'] === '2026-11-20')) === 1, 'abgebrochener Lauf: nichts doppelt');
+$imVerlauf = static fn(int $ma, string $t): bool => (bool)array_filter(Personal::verlauf($ma), fn($z) => str_contains($z['text'], $t));
+check($imVerlauf($ben, 'für mehrere'), 'Verlauf nennt den Sammeleintrag');
+$mx = Nachweise::matrix($heute);
+check(count($mx['personen']) === count(Personal::liste(true, $heute)) && in_array($hyg['id'], array_column($mx['arten'], 'id'), true), 'Matrix: alle aktiven Personen, Pflichtart dabei');
+$zb = null;
+foreach ($mx['personen'] as $p) if ($p['m']['id'] === $ben) $zb = $p['stand'][$hyg['id']];
+check($zb['stufe'] === 'ok' && $zb['text'] === 'bis 20.11.2027' && $zb['datum'] === '2026-11-20', 'Matrix: Stand je Zelle: ' . json_encode($zb));
+$ohneHyg = array_values(array_filter($mx['personen'], fn($p) => $p['stand'][$hyg['id']]['text'] === 'fehlt'));
+check(count($ohneHyg) >= 1 && $ohneHyg[0]['stand'][$hyg['id']]['stufe'] === 'err', 'Matrix: fehlende Pflichtart rot');
+$f = Nachweise::faelligFuer($hyg['id'], $heute);
+check(in_array($ohneHyg[0]['m']['id'], $f, true) && !in_array($ben, $f, true), 'Vorwahl „fehlt oder fällig“: ohne Eintrag ja, frisch eingetragen nein');
+$ij = Nachweise::imJahr($ben, 2026);
+check(count($ij) >= 1 && $ij[0]['datum'] <= end($ij)['datum'] && !array_filter($ij, fn($x) => substr($x['datum'], 0, 4) !== '2026'), 'Einträge im Jahr, älteste zuerst');
+
+// Fortbildung selbst melden → bestätigen oder ablehnen
+Nachweise::$heute = $heute;
+$annaM = Personal::mitarbeiter($anna);
+$fobi = array_values(array_filter(Nachweise::arten(), fn($a) => $a['bereich'] === 'fortbildung'))[0];
+check(fehler(fn() => Nachweise::melden($annaM, ['art' => $fobi['id'], 'datum' => '2027-06-01'], ), 'Zukunft') && fehler(fn() => Nachweise::melden($annaM, ['art' => 0, 'datum' => $heute]), 'Art'), 'Meldung geprüft');
+$mid = Nachweise::melden($annaM, ['art' => $fobi['id'], 'datum' => '2026-11-28', 'stunden' => '8', 'anbieter' => 'Fortbildungsakademie', 'notiz' => 'Hygienebeauftragte Tag 1']);
+$g = Nachweise::meldung($mid);
+check($g && $g['status'] === 'offen' && $g['mitarbeiter'] === $anna && (float)$g['stunden'] === 8.0 && $g['art_name'] === $fobi['name'] && $g['name'] === 'Anna Muster', 'Meldung angelegt');
+check(count(Nachweise::meldungen()) === 1 && count(Nachweise::meldungen($anna)) === 1 && Nachweise::meldungen($ben) === [], 'offene Meldungen je Person und gesamt');
+$zert = Dokumente::speichern($anna, 'zertifikat', 'Teilnahme.pdf', $pdf . '  ', $erika, 0, 0, $mid);
+check(isset(Dokumente::fuerMeldungen($anna)[$mid]) && !array_filter(Dokumente::liste($anna), fn($d) => (int)$d['id'] === $zert), 'PDF an der Meldung, noch nicht unter den Dokumenten der Akte');
+check(fehler(fn() => Dokumente::speichern($ben, 'zertifikat', 'x.pdf', $pdf, $erika, 0, 0, $mid), 'Meldung'), 'PDF nur an die eigene Meldung');
+$nVor = count(Nachweise::liste($anna));
+check(fehler(fn() => Nachweise::meldungEntscheiden($mid, false, '', $erika), 'begründen'), 'Ablehnen braucht eine Antwort');
+check(Nachweise::meldungEntscheiden($mid, true, '', $erika, '120') === $anna && count(Nachweise::liste($anna)) === $nVor + 1 && Nachweise::meldung($mid) === null, 'bestätigt = Eintrag, Meldung weg');
+$neuN = Nachweise::liste($anna)[0];
+check($neuN['datum'] === '2026-11-28' && (float)$neuN['stunden'] === 8.0 && (int)$neuN['kosten_cent'] === 12000 && $neuN['anbieter'] === 'Fortbildungsakademie', 'Eintrag mit den gemeldeten Werten und ergänzten Kosten: ' . json_encode($neuN));
+$dz = Dokumente::dokument($zert);
+check($dz && $dz['nachweis'] === (int)$neuN['id'] && $dz['meldung'] === 0 && array_filter(Dokumente::liste($anna), fn($d) => (int)$d['id'] === $zert), 'PDF hängt jetzt am Eintrag und steht unter Dokumente');
+check(fehler(fn() => Nachweise::meldungEntscheiden($mid, true, '', $erika), 'entschieden'), 'zweimal entscheiden geht nicht');
+$mid2 = Nachweise::melden($annaM, ['art' => $fobi['id'], 'datum' => '2026-11-29', 'stunden' => '4']);
+$z2 = Dokumente::speichern($anna, 'zertifikat', 'Zweifel.pdf', $pdf . '   ', $erika, 0, 0, $mid2);
+check(Nachweise::meldungEntscheiden($mid2, false, 'Bitte das Zertifikat nachreichen.', $erika) === $anna && Dokumente::dokument($z2) === null, 'abgelehnt: PDF gelöscht');
+$g2 = Nachweise::meldung($mid2);
+check($g2['status'] === 'abgelehnt' && $g2['antwort'] === 'Bitte das Zertifikat nachreichen.' && $g2['entschieden_name'] === $erika['name'] && Nachweise::meldungen() === [] && count(Nachweise::meldungen($anna, null)) === 1, 'abgelehnte Meldung mit Antwort sichtbar, nicht mehr offen');
+$mid3 = Nachweise::melden($annaM, ['art' => $fobi['id'], 'datum' => '2026-11-30']);
+check(fehler(fn() => Nachweise::meldungZurueck($mid3, $ben), 'gibt es nicht') && Nachweise::meldung($mid3) !== null, 'zurückziehen nur selbst');
+Nachweise::meldungZurueck($mid3, $anna);
+check(Nachweise::meldung($mid3) === null, 'zurückgezogen');
+
+// Gesprächsprotokoll als PDF: nur mit dem Recht Gespräche, nicht in der Dokumentliste der Akte
+$gid2 = Gespraeche::speichern($anna, 0, ['datum' => '2026-11-15', 'art' => 'feedback', 'inhalt' => 'kurz', 'ziele' => ''], $erika);
+$prot = Dokumente::speichern($anna, 'vertrag', 'Protokoll Feedback.pdf', $pdf . '    ', $erika, 0, $gid2);
+$dp = Dokumente::dokument($prot);
+check($dp['kategorie'] === Dokumente::GESPRAECH && $dp['gespraech'] === $gid2 && isset(Dokumente::fuerGespraeche($anna)[$gid2]), 'Protokoll mit Art „Gesprächsprotokolle“ am Gespräch');
+check(!array_filter(Dokumente::liste($anna), fn($d) => (int)$d['id'] === $prot) && array_filter(Dokumente::liste($anna, true), fn($d) => (int)$d['id'] === $prot), 'Protokoll nur in der Liste mit dem Recht Gespräche');
+check(fehler(fn() => Dokumente::aendern($prot, 'Neu', 'vertrag', $erika), 'Gesprächsprotokolle') && fehler(fn() => Dokumente::speichern($anna, Dokumente::GESPRAECH, 'x.pdf', $pdf, $erika), 'Art') && fehler(fn() => Dokumente::speichern($ben, 'vertrag', 'x.pdf', $pdf, $erika, 0, $gid2), 'Gespräch'), 'Protokoll nicht umbenennbar, Art nicht frei wählbar, fremdes Gespräch abgelehnt');
+Gespraeche::loeschen($gid2, $erika);
+check(Dokumente::dokument($prot)['gespraech'] === 0 && Dokumente::dokument($prot)['kategorie'] === Dokumente::GESPRAECH, 'Gespräch gelöscht: Protokoll bleibt ohne Bezug');
+
+// Eigene Fristen ändern
+$fid2 = Fristen::anlegen($anna, ['titel' => 'Zeugnis schreiben', 'datum' => '2027-01-10'], $erika);
+check(Fristen::aendern($fid2, ['titel' => 'Zwischenzeugnis schreiben', 'datum' => '2027-01-20'], $erika) === $anna && Fristen::frist($fid2)['titel'] === 'Zwischenzeugnis schreiben' && Fristen::frist($fid2)['datum'] === '2027-01-20', 'Frist geändert');
+check(fehler(fn() => Fristen::aendern($fid2, ['titel' => '', 'datum' => '2027-01-20'], $erika), 'fehlt') && fehler(fn() => Fristen::aendern(9999, ['titel' => 'x', 'datum' => '2027-01-20'], $erika), 'nicht mehr'), 'Frist: Prüfung');
+check($imVerlauf($anna, 'Zwischenzeugnis schreiben'), 'Änderung im Verlauf');
+check(Fristen::erledigen($fid2, $erika) === $anna && Fristen::frist($fid2)['erledigt'] > 0 && fehler(fn() => Fristen::aendern($fid2, ['titel' => 'x', 'datum' => '2027-01-20'], $erika), 'erledigt'), 'erledigte Frist nicht mehr änderbar');
+
+// Checklisten: Einarbeitung und Austritt
+check(count(Checklisten::punkte('einarbeitung')) === count(Checklisten::GRUND['einarbeitung']) && count(Checklisten::punkte('austritt')) === count(Checklisten::GRUND['austritt']), 'Punkte der Grundausstattung');
+$pid = Checklisten::punktSpeichern(0, ['liste' => 'einarbeitung', 'titel' => 'Spind zugeteilt', 'tage' => '0', 'selbst' => '1']);
+$pe = Checklisten::punkte('einarbeitung');
+check(end($pe)['titel'] === 'Spind zugeteilt' && fehler(fn() => Checklisten::punktSpeichern(0, ['liste' => 'x', 'titel' => 'a', 'tage' => '0']), 'Liste') && fehler(fn() => Checklisten::punktSpeichern(0, ['liste' => 'austritt', 'titel' => 'a', 'tage' => '400']), 'Tage'), 'Punkt angelegt, Prüfung');
+Checklisten::punktSpeichern($pid, ['liste' => 'einarbeitung', 'titel' => 'Spind und Schlüssel zugeteilt', 'tage' => '-1', 'selbst' => '']);
+$pe = Checklisten::punkte('einarbeitung');
+$pp = end($pe);
+check($pp['titel'] === 'Spind und Schlüssel zugeteilt' && $pp['tage'] === -1 && $pp['selbst'] === 0, 'Punkt geändert');
+check(Checklisten::stand($ben, 'einarbeitung')['gesamt'] === 0, 'noch nicht angelegt');
+$benM = Personal::mitarbeiter($ben);
+check(fehler(fn() => Checklisten::anlegen(Personal::mitarbeiter($anna), 'austritt', $erika), 'Austritt') , 'Austrittsliste braucht ein Austrittsdatum');
+$n = Checklisten::anlegen($benM, 'einarbeitung', $erika);
+$st = Checklisten::stand($ben, 'einarbeitung');
+check($n === count(Checklisten::punkte('einarbeitung')) && $st['gesamt'] === $n && $st['offen'] === $n, 'Einarbeitungsplan angelegt: ' . $n . ' Fristen');
+$ersteFrist = $st['punkte'][0];
+check($ersteFrist['datum'] === date('Y-m-d', strtotime($benM['eintritt'] . ' -7 days')) && $ersteFrist['gruppe'] === 'einarbeitung', 'Datum = Eintritt + Tage: ' . $ersteFrist['datum']);
+$selbst = array_values(array_filter($st['punkte'], fn($x) => $x['selbst'] === 1));
+$leitung = array_values(array_filter($st['punkte'], fn($x) => $x['selbst'] === 0));
+check($selbst && $leitung, 'Punkte für die Person und für die Leitung');
+check(Checklisten::anlegen($benM, 'einarbeitung', $erika) === 0, 'zweites Anlegen: nichts doppelt');
+Checklisten::punktSpeichern(0, ['liste' => 'einarbeitung', 'titel' => 'Nachgetragener Punkt', 'tage' => '3']);
+check(Checklisten::anlegen($benM, 'einarbeitung', $erika) === 1 && Checklisten::stand($ben, 'einarbeitung')['gesamt'] === $n + 1, 'neuer Punkt wird nachgetragen');
+check(fehler(fn() => Fristen::erledigen($leitung[0]['id'], ['login' => 'ben', 'name' => 'Ben Beispiel'], $ben), 'Praxisleitung') && fehler(fn() => Fristen::erledigen($selbst[0]['id'], ['login' => 'anna', 'name' => 'Anna Muster'], $anna), 'Praxisleitung'), 'selbst abhaken nur eigene, freigegebene Punkte');
+check(Fristen::erledigen($selbst[0]['id'], ['login' => 'ben', 'name' => 'Ben Beispiel'], $ben) === $ben && Checklisten::stand($ben, 'einarbeitung')['erledigt'] === 1, 'eigener Punkt abgehakt');
+$fe = array_values(array_filter(Fristen::alle($alle, $heute, 400, $ben), fn($x) => $x['art'] === 'eigene' && $x['gruppe'] === 'einarbeitung'));
+check(count($fe) === $n && $fe[0]['klein'] === 'Checkliste Einarbeitung' && isset($fe[0]['selbst']), 'offene Punkte unter den Fristen mit Gruppe');
+Checklisten::punktLoeschen($pid);
+check(!array_filter(Checklisten::punkte('einarbeitung'), fn($x) => $x['id'] === $pid), 'Punkt gelöscht');
+
+// Arbeitszeugnis aus Klickvorlagen
+$am = Personal::mitarbeiter($anna);
+$v = Zeugnis::vorgabe($am, $heute);
+check($v['art'] === 'zwischen' && $v['von'] === '2020-03-01' && $v['stufen']['gesamt'] === 2 && str_contains($v['aufgaben'], 'Blutentnahmen'), 'Vorgabe: Zwischenzeugnis für Aktive, Aufgaben der MFA');
+$d = Zeugnis::pruefen(['art' => 'zeugnis', 'anrede' => 'w', 'taetigkeit' => 'Medizinische Fachangestellte', 'von' => '2020-03-01', 'bis' => '2026-12-31', 'grund' => 'eigen', 'aufgaben' => "Zu den Aufgaben gehörten:\n- Empfang\n- Labor", 'staerken' => '',
+    'stufe_fachwissen' => '3', 'stufe_arbeitsweise' => '3', 'stufe_erfolg' => '2', 'stufe_verhalten' => '3', 'stufe_gesamt' => '3', 'fortbildungen' => '1', 'ort' => 'Musterstadt', 'datum' => '2026-12-31', 'unterschrift' => 'Dr. med. Erika Beispiel'], $am);
+$t = Zeugnis::text($am, $d, Zeugnis::fortbildungen($am, $d));
+check(str_starts_with($t, 'Frau Anna Muster, geboren am 17.05.1990, war vom 01.03.2020 bis zum 31.12.2026 in unserer Praxis als Medizinische Fachangestellte beschäftigt.'), 'Einleitung: ' . substr($t, 0, 160));
+check(str_contains($t, 'stets zu unserer vollsten Zufriedenheit') && str_contains($t, 'Sie arbeitet stets äußerst sorgfältig') && str_contains($t, 'Frau Muster verfügt über ein hervorragendes') && str_contains($t, 'von guter Qualität. Auch anspruchsvolle'), 'Stufen in Zeugnissprache');
+check(str_contains($t, 'verlässt unsere Praxis auf eigenen Wunsch') && str_contains($t, 'bedauern das Ausscheiden von Frau Muster sehr') && str_contains($t, 'wünschen ihr'), 'Grund und Schluss mit Pronomen');
+check(str_contains($t, 'folgende Fortbildungen besucht: ') && str_contains($t, $fobi['name'] . ' (2026)'), 'Fortbildungen aus der Akte im Zeitraum');
+check(!str_contains($t, '{'), 'keine offenen Platzhalter');
+$d2 = ['anrede' => 'm', 'art' => 'zwischen', 'grund' => 'ohne', 'stufen' => ['fachwissen' => 1, 'arbeitsweise' => 1, 'erfolg' => 1, 'verhalten' => 1, 'gesamt' => 1], 'fortbildungen' => false, 'aufgaben' => '', 'staerken' => 'Besonders hervorzuheben ist die Ruhe.', 'taetigkeit' => '', 'von' => '2020-03-01', 'bis' => '', 'text' => ''];
+$t2 = Zeugnis::text($am, $d2);
+check(str_contains($t2, 'Herr Anna Muster, geboren am 17.05.1990, ist seit dem 01.03.2020 in unserer Praxis beschäftigt.') && str_contains($t2, 'zu unserer vollen Zufriedenheit') && !str_contains($t2, 'stets zu unserer') && str_contains($t2, 'Dieses Zwischenzeugnis wird auf Wunsch von Herr Muster ausgestellt.') && str_contains($t2, 'Besonders hervorzuheben'), 'befriedigend, Zwischenzeugnis, Stärken: ' . $t2);
+$d3 = $d2 + [];
+$d3['anrede'] = 'x';
+$t3 = Zeugnis::text($am, $d3);
+check(str_contains($t3, 'Anna Muster arbeitet sorgfältig') && str_contains($t3, 'das Anna Muster in der täglichen Arbeit'), 'ohne Anrede: Name statt Pronomen');
+check(fehler(fn() => Zeugnis::pruefen(['art' => 'x'], $am), 'Art') && fehler(fn() => Zeugnis::pruefen(['art' => 'zeugnis', 'anrede' => 'w', 'stufe_fachwissen' => '7'], $am), 'Stufe') && fehler(fn() => Zeugnis::pruefen(['art' => 'zeugnis', 'anrede' => 'w', 'grund' => 'x'], $am), 'Grund'), 'Zeugnis: Prüfung');
+check(Zeugnis::laden($anna) === null, 'noch kein Entwurf');
+Zeugnis::speichern($am, $d, $erika);
+$l = Zeugnis::laden($anna);
+check($l && $l['stufen']['gesamt'] === 3 && $l['ort'] === 'Musterstadt' && $l['name'] === $erika['name'] && $l['zeit'] > 0, 'Entwurf gespeichert und gelesen');
+check(!str_contains((string)Speicher::pdo()->query('SELECT daten FROM zeugnisse')->fetchColumn(), 'Musterstadt'), 'Entwurf liegt verschlüsselt');
+check(str_contains(Zeugnis::endtext($am, $l), 'vollsten Zufriedenheit') && Zeugnis::endtext($am, ['text' => 'Eigener Text.'] + $l) === 'Eigener Text.', 'Endtext: frei geänderter geht vor');
+$seite = Zeugnis::seite($am, $l, 'Praxis Dr. med. Erika Beispiel');
+check(str_contains($seite, '<h1>Arbeitszeugnis</h1>') && str_contains($seite, '<ul><li>Empfang</li><li>Labor</li></ul>') && str_contains($seite, 'Musterstadt, den 31.12.2026') && str_contains($seite, 'Dr. med. Erika Beispiel</p>') && !str_contains($seite, ' style='), 'Druckseite mit Aufzählung, Ort und Unterschrift');
+Zeugnis::loeschen($anna, $erika);
+check(Zeugnis::laden($anna) === null && $imVerlauf($anna, 'Zeugnisentwurf gelöscht'), 'Entwurf gelöscht');
+Nachweise::$heute = '';
 echo "personal: Fachlogik in Ordnung\n";

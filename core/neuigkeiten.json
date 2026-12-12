@@ -1,6 +1,57 @@
 [
-  {"version": "0.22.0-beta.286", "punkte": [{"titel": "Fax-Telefonbuch übernommen", "text": "Die Einträge aus dem Telefonbuch des früheren Moduls Fax stehen nach dem Update von Dokumente von selbst unter Dokumente → Ausgang → Telefonbuch.", "link": "/dokumente/ausgang?bereich=buch", "modul": "dokumente"}]},
-  {"version": "0.22.0-beta.285", "punkte": [{"titel": "Fax senden ist jetzt bei den Dokumenten", "text": "Unter Dokumente gibt es den neuen Bereich „Ausgang“: links alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts Empfänger und jeder Sendeversuch. Auch ein Dokument aus dem Posteingang lässt sich mit einem Klick faxen. Das Telefonbuch für Faxe bitte dort neu eintragen.", "link": "/dokumente/ausgang", "modul": "dokumente"}, {"titel": "Modul Fax entfernen", "text": "Das Modul Fax wird nicht mehr gebraucht. Bitte unter Einrichtung → Module entfernen und die Faxdrucker unter Dokumente → Einstellungen → Fax neu anlegen.", "link": "/verwaltung/module", "modul": "admin"}]},
+  {"version": "0.22.0-beta.287", "punkte": [{"titel": "Fax-Telefonbuch übernommen", "text": "Die Einträge aus dem Telefonbuch des früheren Moduls Fax stehen nach dem Update von Dokumente von selbst unter Dokumente → Ausgang → Telefonbuch.", "link": "/dokumente/ausgang?bereich=buch", "modul": "dokumente"}]},
+  {
+    "version": "0.22.0-beta.286",
+    "punkte": [
+      {
+        "titel": "Fortbildungen im Team auf einen Blick",
+        "text": "Unter Personal → Team → Fortbildungen sehen Sie je Person und Art, ob eine Unterweisung fehlt oder fällig ist, drucken die Übersicht und tragen eine Unterweisung für mehrere Personen auf einmal ein. Jede Person kann ihren Fortbildungsnachweis fürs Jahr selbst drucken.",
+        "link": "/personal/team?ansicht=fortbildungen",
+        "modul": "personal"
+      },
+      {
+        "titel": "Fortbildung selbst melden",
+        "text": "Wer auf einer Fortbildung war, meldet sie unter „Mein Bereich“ mit Datum, Stunden und Zertifikat als PDF. Die Praxisleitung bestätigt die Meldung; erst dann zählt sie.",
+        "link": "/personal/#melden",
+        "modul": "personal"
+      },
+      {
+        "titel": "Einarbeitung und Austritt als Checkliste",
+        "text": "In den Stammdaten legen Sie mit einem Klick den Einarbeitungsplan oder die Austritts-Checkliste an. Jeder Punkt wird eine Frist mit Datum; einzelne Punkte darf die Person selbst abhaken. Die Punkte passen Sie unter Einstellungen → Checklisten an.",
+        "link": "/personal/einstellungen#checklisten",
+        "modul": "personal"
+      },
+      {
+        "titel": "Arbeitszeugnis mit Klickvorlagen",
+        "text": "Im Reiter „Zeugnis“ der Akte wählen Sie je Abschnitt die Stufe sehr gut, gut oder befriedigend; Praxisherz formuliert daraus den Zeugnistext, den Sie vor dem Drucken ändern können. Auch Zwischen- und Ausbildungszeugnis. Bitte den Wortlaut vor der Übergabe prüfen.",
+        "link": "/personal/team",
+        "modul": "personal"
+      },
+      {
+        "titel": "Gesprächsprotokolle und Fristen",
+        "text": "Zu jedem Mitarbeitergespräch lässt sich das unterschriebene Protokoll als PDF ablegen – sichtbar nur mit dem Recht für Gespräche. Eigene Fristen lassen sich jetzt über den Stift ändern.",
+        "link": "/personal/team?ansicht=fristen",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.285",
+    "punkte": [
+      {
+        "titel": "Fax senden ist jetzt bei den Dokumenten",
+        "text": "Unter Dokumente gibt es den neuen Bereich „Ausgang“: links alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts Empfänger und jeder Sendeversuch. Auch ein Dokument aus dem Posteingang lässt sich mit einem Klick faxen. Das Telefonbuch für Faxe bitte dort neu eintragen.",
+        "link": "/dokumente/ausgang",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Modul Fax entfernen",
+        "text": "Das Modul Fax wird nicht mehr gebraucht. Bitte unter Einrichtung → Module entfernen und die Faxdrucker unter Dokumente → Einstellungen → Fax neu anlegen.",
+        "link": "/verwaltung/module",
+        "modul": "admin"
+      }
+    ]
+  },
   {
     "version": "0.22.0-beta.284",
     "punkte": [
@@ -12,10 +63,27 @@
       }
     ]
   },
-  {"version": "0.22.0-beta.283", "punkte": [
-      {"titel": "Fortbildungen: ändern, Soll und Kosten", "text": "Ein Fortbildungseintrag lässt sich jetzt über den Stift ändern, statt ihn zu löschen und neu einzutragen. Unter Einstellungen → Fortbildungen und Nachweise legen Sie ein Stunden-Soll je Jahr fest; Akte und „Mein Bereich“ zeigen dann „Ist von Soll“. Unter Team → Gehalt und Kosten stehen die Fortbildungskosten des Jahres je Person und als Summe.", "link": "/personal/team?ansicht=gehalt", "modul": "personal"},
-      {"titel": "Fortbildung aus dem Urlaubsplan übernehmen", "text": "War jemand laut Urlaubsplan auf Fortbildung und fehlt der Eintrag dazu, zeigt die Akte das unter „Aus dem Urlaubsplan“. Ein Klick belegt Datum und Stunden vor. Auch die Fristen „Mitarbeitergespräch“, „Nächste Stufe“, Probezeit und Befristung führen jetzt direkt zur passenden Stelle.", "link": "/personal/team?ansicht=fristen", "modul": "personal"},
-      {"titel": "Dokumente suchen und zuordnen", "text": "Im Reiter Dokumente gibt es ein Suchfeld, und über den Stift ordnen Sie ein PDF nachträglich einem Fortbildungseintrag zu (zum Beispiel ein später eingetroffenes Zertifikat).", "link": "/personal/team", "modul": "personal"}
+  {
+    "version": "0.22.0-beta.283",
+    "punkte": [
+      {
+        "titel": "Fortbildungen: ändern, Soll und Kosten",
+        "text": "Ein Fortbildungseintrag lässt sich jetzt über den Stift ändern, statt ihn zu löschen und neu einzutragen. Unter Einstellungen → Fortbildungen und Nachweise legen Sie ein Stunden-Soll je Jahr fest; Akte und „Mein Bereich“ zeigen dann „Ist von Soll“. Unter Team → Gehalt und Kosten stehen die Fortbildungskosten des Jahres je Person und als Summe.",
+        "link": "/personal/team?ansicht=gehalt",
+        "modul": "personal"
+      },
+      {
+        "titel": "Fortbildung aus dem Urlaubsplan übernehmen",
+        "text": "War jemand laut Urlaubsplan auf Fortbildung und fehlt der Eintrag dazu, zeigt die Akte das unter „Aus dem Urlaubsplan“. Ein Klick belegt Datum und Stunden vor. Auch die Fristen „Mitarbeitergespräch“, „Nächste Stufe“, Probezeit und Befristung führen jetzt direkt zur passenden Stelle.",
+        "link": "/personal/team?ansicht=fristen",
+        "modul": "personal"
+      },
+      {
+        "titel": "Dokumente suchen und zuordnen",
+        "text": "Im Reiter Dokumente gibt es ein Suchfeld, und über den Stift ordnen Sie ein PDF nachträglich einem Fortbildungseintrag zu (zum Beispiel ein später eingetroffenes Zertifikat).",
+        "link": "/personal/team",
+        "modul": "personal"
+      }
     ]
   },
   {
@@ -51,132 +119,363 @@
       }
     ]
   },
-  {"version": "0.22.0-beta.279", "punkte": [
-      {"titel": "Mindestbesetzung je Berufsgruppe", "text": "Unter Personal → Einstellungen → Urlaub und Stundenkonto können Sie jetzt zusätzlich je Berufsgruppe eine Mindestbesetzung verlangen, zum Beispiel mindestens 2 MFA. Im Urlaubsplan und am Urlaubsantrag sehen Sie, in welcher Gruppe es eng wird.", "link": "/personal/einstellungen#urlaub", "modul": "personal"}]},
-  {"version": "0.22.0-beta.278", "punkte": [
-      {"titel": "Fortbildung: vom Hinweis direkt zum Eintragen", "text": "Fehlt eine Fortbildung oder wird sie fällig, bringt Sie der „+“-Knopf in der Fristenliste, in „Meine Zeit“ und in der Akte direkt ins Formular „Eintragen“ – die Art ist schon gewählt.", "link": "/personal/team?ansicht=fristen", "modul": "personal"},
-      {"titel": "Zertifikat und Rechnung am Fortbildungseintrag", "text": "Nach dem Eintragen legen Sie Zertifikat, Teilnahmebescheinigung oder Rechnung als PDF direkt dazu – auch mehrere auf einmal. Die Dateien liegen unter „Dokumente“ (neue Art „Rechnungen und Belege“) und stehen zugleich in der Zeile des Eintrags zum Öffnen.", "link": "/personal/team", "modul": "personal"}]},
-  {"version": "0.22.0-beta.277", "punkte": [
-      {"titel": "Urlaubssperren", "text": "Unter Personal → Einstellungen → Urlaub und Stundenkonto tragen Sie Zeiträume ein, in denen niemand Urlaub beantragen kann, zum Beispiel zum Quartalsbeginn. Beim Genehmigen eines Antrags sehen Sie jetzt außerdem die Tage, an denen die Mindestbesetzung unterschritten wäre.", "link": "/personal/einstellungen#urlaubssperren", "modul": "personal"}]},
-  {"version": "0.22.0-beta.272", "punkte": [
-      {"titel": "Resturlaub verfällt nur nach Hinweis", "text": "Resturlaub aus dem Vorjahr verfällt nur noch, wenn die Person vorher auf den Verfall hingewiesen wurde und das festgehalten ist. Sonst bleibt er stehen. Wer mehr Urlaub nimmt, als zusteht, hat im nächsten Jahr entsprechend weniger; beim Genehmigen sehen Sie, wenn die Tage nicht reichen.", "link": "/personal/urlaub?ansicht=team", "modul": "personal"},
-      {"titel": "Eigene Arbeitszeit ändert niemand allein", "text": "Auch wer die Zeiten aller korrigieren darf, braucht für die eigene Zeit die Freigabe einer zweiten Person. Gibt es in Ihrer Praxis keine zweite Person mit diesem Recht, schalten Sie das unter Personal → Einstellungen → Zeiterfassung aus.", "link": "/personal/einstellungen#zeit", "modul": "personal"},
-      {"titel": "Krank im Stundenkonto", "text": "Wer an einem Krankheitstag noch teilweise gearbeitet hat, bekommt dafür keine Plusstunden mehr. „Krank“ lässt sich jetzt auch über Freizeitausgleich, Fortbildung, Berufsschule und Sonderurlaub eintragen.", "link": "/personal/urlaub", "modul": "personal"}]},
-  {"version": "0.22.0-beta.271", "punkte": [
-      {"titel": "Telefon: Rufgruppen folgen Ihnen", "text": "Unter Telefon → Rufgruppen wählen Sie, in welchen Gruppen Ihr Telefon klingeln soll. Wo immer Sie sich anmelden, klingelt das Telefon dieses Arbeitsplatzes; das vorige wird abgemeldet.", "link": "/telefon/rufgruppen#folgen", "modul": "telefon"},
-      {"titel": "Telefon: mehr Tasten", "text": "Snom-Telefone bekommen auf Wunsch Tasten für „Bitte nicht stören“, Rufumleitung, „Anruf heranholen“ und Parkplätze (Telefon → Einstellungen → Tasten und Kurzwahlen).", "link": "/telefon/einstellungen?b=tasten", "modul": "telefon", "admin": true}
+  {
+    "version": "0.22.0-beta.279",
+    "punkte": [
+      {
+        "titel": "Mindestbesetzung je Berufsgruppe",
+        "text": "Unter Personal → Einstellungen → Urlaub und Stundenkonto können Sie jetzt zusätzlich je Berufsgruppe eine Mindestbesetzung verlangen, zum Beispiel mindestens 2 MFA. Im Urlaubsplan und am Urlaubsantrag sehen Sie, in welcher Gruppe es eng wird.",
+        "link": "/personal/einstellungen#urlaub",
+        "modul": "personal"
+      }
     ]
   },
-  {"version": "0.22.0-beta.270", "punkte": [
-      {"titel": "Einheitlicher bedienen", "text": "Reiter, Suchfelder, Meldungen und Rückfragen sehen in allen Modulen gleich aus: Unterseiten als Reiterzeile unter der Überschrift, Suchfelder mit „… suchen“, Fehlermeldungen rot und bleibend, Rückfragen nennen, was gelöscht wird. Zeiten in Listen heißen überall „heute 14:30“ oder „gestern 14:30“. Im QM steht „Neues Dokument“ jetzt oben im Handbuch; lange Erklärungen stecken hinter dem „?“-Knopf. Die Suche in der Seitenleiste findet auch Bestellliste, Urlaubsanträge, Dienstplan nach Arbeitsplätzen und die Bereiche des Terminzettels.", "link": "", "modul": ""},
-      {"titel": "Sono: Löschen nur noch beim Befund", "text": "Die Untersuchung löschen Sie unten in der Befundkarte neben „PDF ansehen“ (roter Knopf mit Rückfrage). Oben in der Patientenkarte entfernen Sie wie in den anderen Modulen nur den Patienten aus der Ansicht; die Untersuchung bleibt.", "link": "/sono/", "modul": "sono"}
+  {
+    "version": "0.22.0-beta.278",
+    "punkte": [
+      {
+        "titel": "Fortbildung: vom Hinweis direkt zum Eintragen",
+        "text": "Fehlt eine Fortbildung oder wird sie fällig, bringt Sie der „+“-Knopf in der Fristenliste, in „Meine Zeit“ und in der Akte direkt ins Formular „Eintragen“ – die Art ist schon gewählt.",
+        "link": "/personal/team?ansicht=fristen",
+        "modul": "personal"
+      },
+      {
+        "titel": "Zertifikat und Rechnung am Fortbildungseintrag",
+        "text": "Nach dem Eintragen legen Sie Zertifikat, Teilnahmebescheinigung oder Rechnung als PDF direkt dazu – auch mehrere auf einmal. Die Dateien liegen unter „Dokumente“ (neue Art „Rechnungen und Belege“) und stehen zugleich in der Zeile des Eintrags zum Öffnen.",
+        "link": "/personal/team",
+        "modul": "personal"
+      }
     ]
   },
-  {"version": "0.22.0-beta.269", "punkte": [
-      {"titel": "Monatsabschluss der Arbeitszeiten", "text": "Nach dem Monatsende bestätigt jede Person ihre Zeiten, danach schließen Sie den Monat ab (Personal → Team → Zeiten). Abgeschlossene Zeiten lassen sich nicht mehr ändern. Dazu gibt es einen Arbeitszeitnachweis zum Drucken und eine Tabelle fürs Lohnbüro.", "link": "/personal/team?ansicht=zeiten", "modul": "personal"},
-      {"titel": "Auffälligkeiten bei den Arbeitszeiten", "text": "Unter Team → Zeiten steht jetzt, was jemand ansehen sollte: zu lange Tage, fehlende oder zu späte Pausen, zu kurze Ruhezeit, fehlende Aufzeichnung bei Minijob, Sonntagsarbeit. Zeit außerhalb des Zeitmodells entfällt nicht mehr von selbst – Sie entscheiden über jede.", "link": "/personal/team?ansicht=zeiten#auffaellig", "modul": "personal"},
-      {"titel": "Stundenlohn, Pausenregel und Löschfrist", "text": "Im Vertragsstand können Sie statt eines Monatsgehalts einen Stundenlohn eintragen. In den Einstellungen der Zeiterfassung wählen Sie, ob eine fehlende Pause abgezogen oder nur gemeldet wird, und nach wie vielen Jahren Arbeitszeiten gelöscht werden.", "link": "/personal/einstellungen#zeit", "modul": "personal"}
+  {
+    "version": "0.22.0-beta.277",
+    "punkte": [
+      {
+        "titel": "Urlaubssperren",
+        "text": "Unter Personal → Einstellungen → Urlaub und Stundenkonto tragen Sie Zeiträume ein, in denen niemand Urlaub beantragen kann, zum Beispiel zum Quartalsbeginn. Beim Genehmigen eines Antrags sehen Sie jetzt außerdem die Tage, an denen die Mindestbesetzung unterschritten wäre.",
+        "link": "/personal/einstellungen#urlaubssperren",
+        "modul": "personal"
+      }
     ]
   },
-  {"version": "0.22.0-beta.268", "punkte": [
-      {"titel": "Google-Beiträge kommen schneller an", "text": "Mitteilungen der Homepage gehen jetzt innerhalb von etwa einer Minute an Ihr Google-Unternehmensprofil. Bleibt eine Übertragung hängen, sagt Praxisherz das deutlich, statt dauerhaft „wird übertragen“ zu zeigen.", "link": "/homepage/einrichtung#google", "modul": "homepage"}
+  {
+    "version": "0.22.0-beta.272",
+    "punkte": [
+      {
+        "titel": "Resturlaub verfällt nur nach Hinweis",
+        "text": "Resturlaub aus dem Vorjahr verfällt nur noch, wenn die Person vorher auf den Verfall hingewiesen wurde und das festgehalten ist. Sonst bleibt er stehen. Wer mehr Urlaub nimmt, als zusteht, hat im nächsten Jahr entsprechend weniger; beim Genehmigen sehen Sie, wenn die Tage nicht reichen.",
+        "link": "/personal/urlaub?ansicht=team",
+        "modul": "personal"
+      },
+      {
+        "titel": "Eigene Arbeitszeit ändert niemand allein",
+        "text": "Auch wer die Zeiten aller korrigieren darf, braucht für die eigene Zeit die Freigabe einer zweiten Person. Gibt es in Ihrer Praxis keine zweite Person mit diesem Recht, schalten Sie das unter Personal → Einstellungen → Zeiterfassung aus.",
+        "link": "/personal/einstellungen#zeit",
+        "modul": "personal"
+      },
+      {
+        "titel": "Krank im Stundenkonto",
+        "text": "Wer an einem Krankheitstag noch teilweise gearbeitet hat, bekommt dafür keine Plusstunden mehr. „Krank“ lässt sich jetzt auch über Freizeitausgleich, Fortbildung, Berufsschule und Sonderurlaub eintragen.",
+        "link": "/personal/urlaub",
+        "modul": "personal"
+      }
     ]
   },
-  {"version": "0.22.0-beta.267", "punkte": [
-      {"titel": "Telefon: abgemeldet bleibt abgemeldet", "text": "Ein von der Warteschlange abgemeldetes Telefon bleibt abgemeldet, auch nach einem Neustart der Telefonanlage oder einem Wechsel der Rufgruppe. Auf Wunsch meldet Praxisherz das Telefon Ihres Arbeitsplatzes beim Abmelden am PC von selbst ab und bei der nächsten Anmeldung wieder an (Telefon → Einstellungen → Kanäle und Warteschlange).", "link": "/telefon/einstellungen?b=kanaele", "modul": "telefon"}
+  {
+    "version": "0.22.0-beta.271",
+    "punkte": [
+      {
+        "titel": "Telefon: Rufgruppen folgen Ihnen",
+        "text": "Unter Telefon → Rufgruppen wählen Sie, in welchen Gruppen Ihr Telefon klingeln soll. Wo immer Sie sich anmelden, klingelt das Telefon dieses Arbeitsplatzes; das vorige wird abgemeldet.",
+        "link": "/telefon/rufgruppen#folgen",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Telefon: mehr Tasten",
+        "text": "Snom-Telefone bekommen auf Wunsch Tasten für „Bitte nicht stören“, Rufumleitung, „Anruf heranholen“ und Parkplätze (Telefon → Einstellungen → Tasten und Kurzwahlen).",
+        "link": "/telefon/einstellungen?b=tasten",
+        "modul": "telefon",
+        "admin": true
+      }
     ]
   },
-  {"version": "0.22.0-beta.266", "punkte": [
-      {"titel": "Fragebogen schicken: übersichtlicher", "text": "Links stehen die Fragebögen als einfache Liste zum Anhaken – Ihre Favoriten oben, die übrigen nach Kategorien zum Aufklappen. Rechts bleiben Patient und die Knöpfe zum Drucken und Verschicken immer sichtbar, ohne Scrollen.", "link": "/fragebogen/", "modul": "fragebogen"}
+  {
+    "version": "0.22.0-beta.270",
+    "punkte": [
+      {
+        "titel": "Einheitlicher bedienen",
+        "text": "Reiter, Suchfelder, Meldungen und Rückfragen sehen in allen Modulen gleich aus: Unterseiten als Reiterzeile unter der Überschrift, Suchfelder mit „… suchen“, Fehlermeldungen rot und bleibend, Rückfragen nennen, was gelöscht wird. Zeiten in Listen heißen überall „heute 14:30“ oder „gestern 14:30“. Im QM steht „Neues Dokument“ jetzt oben im Handbuch; lange Erklärungen stecken hinter dem „?“-Knopf. Die Suche in der Seitenleiste findet auch Bestellliste, Urlaubsanträge, Dienstplan nach Arbeitsplätzen und die Bereiche des Terminzettels.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Sono: Löschen nur noch beim Befund",
+        "text": "Die Untersuchung löschen Sie unten in der Befundkarte neben „PDF ansehen“ (roter Knopf mit Rückfrage). Oben in der Patientenkarte entfernen Sie wie in den anderen Modulen nur den Patienten aus der Ansicht; die Untersuchung bleibt.",
+        "link": "/sono/",
+        "modul": "sono"
+      }
     ]
   },
-  {"version": "0.22.0-beta.265", "punkte": [
-      {"titel": "Telefon: neue Startseite", "text": "Links die Anliegen, in der Mitte das gewählte Anliegen, rechts sehen Sie jetzt gleich, wer wartet und wer telefoniert, und wählen von dort. Die nächsten Schritte am Anliegen (In die Akte, SMS, Rücksprache, Kommentare) sind Reiter.", "link": "/telefon/", "modul": "telefon"},
-      {"titel": "Telefon: Warteschlange an- und abmelden", "text": "Eine Taste am Snom-Telefon meldet es von der Warteschlange ab und wieder an; die Lampe leuchtet, solange es abgemeldet ist. Dasselbe geht im Browser auf der Startseite des Telefons für das Telefon Ihres Arbeitsplatzes (eigenes Recht).", "link": "/telefon/", "modul": "telefon"},
-      {"titel": "Telefon: Tasten, Kurzwahlen und Firmware", "text": "Unter Telefon → Einstellungen legen Sie die Tasten der Snom-Telefone fest (Lampe einer Nebenstelle, Kurzwahl), für alle oder je Telefon, und stellen eine Firmware je Modell zentral bereit.", "link": "/telefon/einstellungen?b=tasten", "modul": "telefon", "admin": true}
+  {
+    "version": "0.22.0-beta.269",
+    "punkte": [
+      {
+        "titel": "Monatsabschluss der Arbeitszeiten",
+        "text": "Nach dem Monatsende bestätigt jede Person ihre Zeiten, danach schließen Sie den Monat ab (Personal → Team → Zeiten). Abgeschlossene Zeiten lassen sich nicht mehr ändern. Dazu gibt es einen Arbeitszeitnachweis zum Drucken und eine Tabelle fürs Lohnbüro.",
+        "link": "/personal/team?ansicht=zeiten",
+        "modul": "personal"
+      },
+      {
+        "titel": "Auffälligkeiten bei den Arbeitszeiten",
+        "text": "Unter Team → Zeiten steht jetzt, was jemand ansehen sollte: zu lange Tage, fehlende oder zu späte Pausen, zu kurze Ruhezeit, fehlende Aufzeichnung bei Minijob, Sonntagsarbeit. Zeit außerhalb des Zeitmodells entfällt nicht mehr von selbst – Sie entscheiden über jede.",
+        "link": "/personal/team?ansicht=zeiten#auffaellig",
+        "modul": "personal"
+      },
+      {
+        "titel": "Stundenlohn, Pausenregel und Löschfrist",
+        "text": "Im Vertragsstand können Sie statt eines Monatsgehalts einen Stundenlohn eintragen. In den Einstellungen der Zeiterfassung wählen Sie, ob eine fehlende Pause abgezogen oder nur gemeldet wird, und nach wie vielen Jahren Arbeitszeiten gelöscht werden.",
+        "link": "/personal/einstellungen#zeit",
+        "modul": "personal"
+      }
     ]
   },
-  {"version": "0.22.0-beta.264", "punkte": [
-      {"titel": "Patient ohne T2med: überall dieselbe Suche", "text": "Ist kein Patient aus T2med aufgerufen, suchen Sie ihn in Signatur, Sono, Fragebogen, Kasse und bei SMS an Patienten oben direkt im Telefonbuch (Name, Geburtsdatum oder Patientennummer) oder geben ihn von Hand ein. Der gewählte Patient gilt für alle Module im selben Tab; mit Patientennummer öffnet ein Klick auf den Namen die Akte.", "link": "", "modul": ""}
+  {
+    "version": "0.22.0-beta.268",
+    "punkte": [
+      {
+        "titel": "Google-Beiträge kommen schneller an",
+        "text": "Mitteilungen der Homepage gehen jetzt innerhalb von etwa einer Minute an Ihr Google-Unternehmensprofil. Bleibt eine Übertragung hängen, sagt Praxisherz das deutlich, statt dauerhaft „wird übertragen“ zu zeigen.",
+        "link": "/homepage/einrichtung#google",
+        "modul": "homepage"
+      }
     ]
   },
-  {"version": "0.22.0-beta.263", "punkte": [
-      {"titel": "Praxisherz ist schneller", "text": "Seiten und Module laden deutlich schneller, besonders die Kasse. Praxisherz hat bei jedem Aufruf unnötig einen aufwendigen Passwort-Prüfwert berechnet; das ist behoben.", "link": "", "modul": ""},
-      {"titel": "Kasse: Rechnung vorher drucken, klare Anzeige nach der Zahlung", "text": "Das Drucker-Symbol an der Rechnung druckt sie sofort, wenn der Patient sie schon vor dem Bezahlen möchte – nach der Zahlung kommt sie dann nicht noch einmal. Danach zeigt die Kasse, was erledigt ist, und geht von selbst zur nächsten offenen Rechnung. Was gedruckt wird und welche Zahlungsart vorgewählt ist, steht unter Einstellungen → Zahlung & Druck.", "link": "/kasse/einstellungen#s-ablauf", "modul": "kasse"}
+  {
+    "version": "0.22.0-beta.267",
+    "punkte": [
+      {
+        "titel": "Telefon: abgemeldet bleibt abgemeldet",
+        "text": "Ein von der Warteschlange abgemeldetes Telefon bleibt abgemeldet, auch nach einem Neustart der Telefonanlage oder einem Wechsel der Rufgruppe. Auf Wunsch meldet Praxisherz das Telefon Ihres Arbeitsplatzes beim Abmelden am PC von selbst ab und bei der nächsten Anmeldung wieder an (Telefon → Einstellungen → Kanäle und Warteschlange).",
+        "link": "/telefon/einstellungen?b=kanaele",
+        "modul": "telefon"
+      }
     ]
   },
-  {"version": "0.22.0-beta.260", "punkte": [
-      {"titel": "Fragebogen: mehrere Bögen auf einmal", "text": "Beim Schicken wählen Sie mehrere Fragebögen; der Patient bekommt einen Link und füllt sie nacheinander aus, jeder wird einzeln abgelegt. Häufige Zusammenstellungen merken Sie sich als Gruppe. Die Kacheln ordnen Sie selbst per Ziehen, mit Stern als Favorit und nach Kategorien.", "link": "/fragebogen/", "modul": "fragebogen"}
+  {
+    "version": "0.22.0-beta.266",
+    "punkte": [
+      {
+        "titel": "Fragebogen schicken: übersichtlicher",
+        "text": "Links stehen die Fragebögen als einfache Liste zum Anhaken – Ihre Favoriten oben, die übrigen nach Kategorien zum Aufklappen. Rechts bleiben Patient und die Knöpfe zum Drucken und Verschicken immer sichtbar, ohne Scrollen.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.265",
+    "punkte": [
+      {
+        "titel": "Telefon: neue Startseite",
+        "text": "Links die Anliegen, in der Mitte das gewählte Anliegen, rechts sehen Sie jetzt gleich, wer wartet und wer telefoniert, und wählen von dort. Die nächsten Schritte am Anliegen (In die Akte, SMS, Rücksprache, Kommentare) sind Reiter.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Telefon: Warteschlange an- und abmelden",
+        "text": "Eine Taste am Snom-Telefon meldet es von der Warteschlange ab und wieder an; die Lampe leuchtet, solange es abgemeldet ist. Dasselbe geht im Browser auf der Startseite des Telefons für das Telefon Ihres Arbeitsplatzes (eigenes Recht).",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Telefon: Tasten, Kurzwahlen und Firmware",
+        "text": "Unter Telefon → Einstellungen legen Sie die Tasten der Snom-Telefone fest (Lampe einer Nebenstelle, Kurzwahl), für alle oder je Telefon, und stellen eine Firmware je Modell zentral bereit.",
+        "link": "/telefon/einstellungen?b=tasten",
+        "modul": "telefon",
+        "admin": true
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.264",
+    "punkte": [
+      {
+        "titel": "Patient ohne T2med: überall dieselbe Suche",
+        "text": "Ist kein Patient aus T2med aufgerufen, suchen Sie ihn in Signatur, Sono, Fragebogen, Kasse und bei SMS an Patienten oben direkt im Telefonbuch (Name, Geburtsdatum oder Patientennummer) oder geben ihn von Hand ein. Der gewählte Patient gilt für alle Module im selben Tab; mit Patientennummer öffnet ein Klick auf den Namen die Akte.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.263",
+    "punkte": [
+      {
+        "titel": "Praxisherz ist schneller",
+        "text": "Seiten und Module laden deutlich schneller, besonders die Kasse. Praxisherz hat bei jedem Aufruf unnötig einen aufwendigen Passwort-Prüfwert berechnet; das ist behoben.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Kasse: Rechnung vorher drucken, klare Anzeige nach der Zahlung",
+        "text": "Das Drucker-Symbol an der Rechnung druckt sie sofort, wenn der Patient sie schon vor dem Bezahlen möchte – nach der Zahlung kommt sie dann nicht noch einmal. Danach zeigt die Kasse, was erledigt ist, und geht von selbst zur nächsten offenen Rechnung. Was gedruckt wird und welche Zahlungsart vorgewählt ist, steht unter Einstellungen → Zahlung & Druck.",
+        "link": "/kasse/einstellungen#s-ablauf",
+        "modul": "kasse"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.260",
+    "punkte": [
+      {
+        "titel": "Fragebogen: mehrere Bögen auf einmal",
+        "text": "Beim Schicken wählen Sie mehrere Fragebögen; der Patient bekommt einen Link und füllt sie nacheinander aus, jeder wird einzeln abgelegt. Häufige Zusammenstellungen merken Sie sich als Gruppe. Die Kacheln ordnen Sie selbst per Ziehen, mit Stern als Favorit und nach Kategorien.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.259",
     "punkte": [
-      {"titel": "Aufgaben übersichtlicher", "text": "Oben stehen nur noch fünf Knöpfe: Start, Team (mit Verlauf), Abläufe, Material (Bestellung, Vorrat, Gerätebuch) und Einstellungen (früher „Listen“).", "link": "/tasks/", "modul": "tasks"},
-      {"titel": "Gleiche Knöpfe in allen Modulen", "text": "Löschen fragt überall gleich mit ✓ und ✕ nach, Ein/Aus-Schalter und Hinweise „keine Einträge“ sehen überall gleich aus, die Kasse zeigt Daten mit vierstelliger Jahreszahl.", "link": "", "modul": ""}
+      {
+        "titel": "Aufgaben übersichtlicher",
+        "text": "Oben stehen nur noch fünf Knöpfe: Start, Team (mit Verlauf), Abläufe, Material (Bestellung, Vorrat, Gerätebuch) und Einstellungen (früher „Listen“).",
+        "link": "/tasks/",
+        "modul": "tasks"
+      },
+      {
+        "titel": "Gleiche Knöpfe in allen Modulen",
+        "text": "Löschen fragt überall gleich mit ✓ und ✕ nach, Ein/Aus-Schalter und Hinweise „keine Einträge“ sehen überall gleich aus, die Kasse zeigt Daten mit vierstelliger Jahreszahl.",
+        "link": "",
+        "modul": ""
+      }
     ]
   },
   {
     "version": "0.22.0-beta.258",
     "punkte": [
-      {"titel": "Telefon: Patient je Arbeitsplatz oder je Benutzer", "text": "Unter Telefon → Einstellungen → Antworttexte legen Sie fest, ob der aus T2med aufgerufene Patient nur an diesem PC gilt oder an allen PCs derselben Person.", "link": "/telefon/antworttexte", "modul": "telefon"}
+      {
+        "titel": "Telefon: Patient je Arbeitsplatz oder je Benutzer",
+        "text": "Unter Telefon → Einstellungen → Antworttexte legen Sie fest, ob der aus T2med aufgerufene Patient nur an diesem PC gilt oder an allen PCs derselben Person.",
+        "link": "/telefon/antworttexte",
+        "modul": "telefon"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.257",
     "punkte": [
-      {"titel": "Telefon kennt den Patienten des Tabs", "text": "Auch das Telefon übernimmt den Patienten, der im selben Browser-Tab in Kasse, Fragebogen, Signatur oder Sono gewählt ist. Ein Patient aus T2med gilt im Telefon nur an diesem Arbeitsplatz (Browser): Kolleginnen an anderen PCs behalten ihren eigenen Patienten.", "link": "", "modul": "telefon"}
+      {
+        "titel": "Telefon kennt den Patienten des Tabs",
+        "text": "Auch das Telefon übernimmt den Patienten, der im selben Browser-Tab in Kasse, Fragebogen, Signatur oder Sono gewählt ist. Ein Patient aus T2med gilt im Telefon nur an diesem Arbeitsplatz (Browser): Kolleginnen an anderen PCs behalten ihren eigenen Patienten.",
+        "link": "",
+        "modul": "telefon"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.256",
     "punkte": [
-      {"titel": "Anliegen in einem Schritt in die Akte und erledigt", "text": "Im Telefon schreibt „In die Akte schreiben und erledigt“ den Eintrag und schließt das Anliegen zugleich ab.", "link": "/telefon/", "modul": "telefon"},
-      {"titel": "Weniger Klicks in mehreren Modulen", "text": "Die Kasse zeigt nach dem Kassieren die nächste offene Rechnung, der Fragebogen gibt frei und legt in einem Schritt ab, Fax erledigt den Fehlerbericht beim erneuten Senden, Sono belegt Kasse/Privat wie beim letzten Mal vor, Signatur merkt sich Pad und Druck-Haken.", "link": "", "modul": ""},
-      {"titel": "Nach der Anmeldung zurück zur selben Seite", "text": "Lief die Sitzung ab, landen Sie nach der Anmeldung wieder genau auf der Seite, auf der Sie waren.", "link": "", "modul": ""}
+      {
+        "titel": "Anliegen in einem Schritt in die Akte und erledigt",
+        "text": "Im Telefon schreibt „In die Akte schreiben und erledigt“ den Eintrag und schließt das Anliegen zugleich ab.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Weniger Klicks in mehreren Modulen",
+        "text": "Die Kasse zeigt nach dem Kassieren die nächste offene Rechnung, der Fragebogen gibt frei und legt in einem Schritt ab, Fax erledigt den Fehlerbericht beim erneuten Senden, Sono belegt Kasse/Privat wie beim letzten Mal vor, Signatur merkt sich Pad und Druck-Haken.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Nach der Anmeldung zurück zur selben Seite",
+        "text": "Lief die Sitzung ab, landen Sie nach der Anmeldung wieder genau auf der Seite, auf der Sie waren.",
+        "link": "",
+        "modul": ""
+      }
     ]
   },
   {
     "version": "0.22.0-beta.255",
     "punkte": [
-      {"titel": "Zahlung ohne Klick in die Akte", "text": "Auf Wunsch trägt die Kasse eine Zahlung gleich nach der Bezahlung in die T2med-Akte ein, ohne Klick auf „Dokumentation in der Akte“. Einschalten unter Kasse → Einstellungen → T2med-Anbindung.", "link": "/kasse/einstellungen#s-fhir", "modul": "kasse"},
-      {"titel": "Patient aus T2med überall gleich", "text": "Ein Patient, der aus T2med kommt, steht jetzt in allen Modulen oben in derselben Karte mit großem rotem Herz. Ein Klick auf Herz oder Name öffnet die Akte in T2med (wo die Patientennummer bekannt ist)."}
+      {
+        "titel": "Zahlung ohne Klick in die Akte",
+        "text": "Auf Wunsch trägt die Kasse eine Zahlung gleich nach der Bezahlung in die T2med-Akte ein, ohne Klick auf „Dokumentation in der Akte“. Einschalten unter Kasse → Einstellungen → T2med-Anbindung.",
+        "link": "/kasse/einstellungen#s-fhir",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Patient aus T2med überall gleich",
+        "text": "Ein Patient, der aus T2med kommt, steht jetzt in allen Modulen oben in derselben Karte mit großem rotem Herz. Ein Klick auf Herz oder Name öffnet die Akte in T2med (wo die Patientennummer bekannt ist)."
+      }
     ]
   },
   {
     "version": "0.22.0-beta.254",
     "punkte": [
-      {"titel": "Patient gilt in allen Modulen", "text": "Öffnen Sie einen Patienten aus T2med z. B. in der Kasse und wechseln Sie im selben Browser-Tab zu Fragebogen, Signatur, Sono oder Telefon, ist er dort schon gewählt – ohne erneuten Aufruf aus T2med. Ein neuer Patient aus T2med ersetzt ihn überall, „Entfernen“ nimmt ihn überall heraus.", "link": "", "modul": ""}
+      {
+        "titel": "Patient gilt in allen Modulen",
+        "text": "Öffnen Sie einen Patienten aus T2med z. B. in der Kasse und wechseln Sie im selben Browser-Tab zu Fragebogen, Signatur, Sono oder Telefon, ist er dort schon gewählt – ohne erneuten Aufruf aus T2med. Ein neuer Patient aus T2med ersetzt ihn überall, „Entfernen“ nimmt ihn überall heraus.",
+        "link": "",
+        "modul": ""
+      }
     ]
   },
   {
     "version": "0.22.0-beta.253",
     "punkte": [
-      {"titel": "Kasse öffnet schneller aus T2med", "text": "Beim Aufruf aus der Patientenakte öffnet der Browser sofort; der Patient wird währenddessen aus T2med geladen. Wie lange T2med jeweils gebraucht hat, steht unter Kasse → Einstellungen → T2med.", "link": "/kasse/einstellungen", "modul": "kasse"}
+      {
+        "titel": "Kasse öffnet schneller aus T2med",
+        "text": "Beim Aufruf aus der Patientenakte öffnet der Browser sofort; der Patient wird währenddessen aus T2med geladen. Wie lange T2med jeweils gebraucht hat, steht unter Kasse → Einstellungen → T2med.",
+        "link": "/kasse/einstellungen",
+        "modul": "kasse"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.249",
     "punkte": [
-      {"titel": "Abläufe in Aufgaben", "text": "Unter Aufgaben → Abläufe arbeiten Sie mehrere Schritte nacheinander ab, z. B. einmal im Jahr. Mitgeliefert ist „Grippeimpfstoff bestellen“ für das Impfmanagement: Dosen eintragen, Bestellmenge mit Vorschlag (+5 %, +10 %, auf 10 aufgerundet), melden, bestellen und im nächsten Jahr das SSB-Rezept.", "link": "/tasks/ablaeufe", "modul": "tasks"}
+      {
+        "titel": "Abläufe in Aufgaben",
+        "text": "Unter Aufgaben → Abläufe arbeiten Sie mehrere Schritte nacheinander ab, z. B. einmal im Jahr. Mitgeliefert ist „Grippeimpfstoff bestellen“ für das Impfmanagement: Dosen eintragen, Bestellmenge mit Vorschlag (+5 %, +10 %, auf 10 aufgerundet), melden, bestellen und im nächsten Jahr das SSB-Rezept.",
+        "link": "/tasks/ablaeufe",
+        "modul": "tasks"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.247",
     "punkte": [
-      {"titel": "Vorrat aus der Bestellung anlegen", "text": "Unter Aufgaben → Vorrat → „Artikel hinzufügen“ wählen Sie den Artikel aus Ihren Bestellartikeln (Kachel anklicken oder QR-Etikett scannen). Scannen Sie dann die Packung: Ablaufdatum und Charge werden sofort eingetragen.", "link": "/tasks/vorrat", "modul": "tasks"}
+      {
+        "titel": "Vorrat aus der Bestellung anlegen",
+        "text": "Unter Aufgaben → Vorrat → „Artikel hinzufügen“ wählen Sie den Artikel aus Ihren Bestellartikeln (Kachel anklicken oder QR-Etikett scannen). Scannen Sie dann die Packung: Ablaufdatum und Charge werden sofort eingetragen.",
+        "link": "/tasks/vorrat",
+        "modul": "tasks"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.246",
     "punkte": [
-      {"titel": "Aufnahmebogen für Vertretungspatienten", "text": "Unter Vorlagen gibt es ein neues Muster „Aufnahmebogen Vertretung“: nur das Wichtigste, Telefon und E-Mail immer abgefragt. Es ist ausgeschaltet, bis Sie es einschalten.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}
+      {
+        "titel": "Aufnahmebogen für Vertretungspatienten",
+        "text": "Unter Vorlagen gibt es ein neues Muster „Aufnahmebogen Vertretung“: nur das Wichtigste, Telefon und E-Mail immer abgefragt. Es ist ausgeschaltet, bis Sie es einschalten.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
     ]
   },
   {
     "version": "0.22.0-beta.244",
     "punkte": [
-      {"titel": "„Sonstiges“ im Fragebogen", "text": "Bei Fragen mit Auswahl oder Mehrfachauswahl können Sie im Editor „Sonstiges“ mit Textfeld einschalten. Patienten schreiben dann selbst hinein, was nicht in der Liste steht. Dafür muss der Briefkasten auf dem Webspace aktualisiert sein.", "link": "/fragebogen/vorlagen", "modul": "fragebogen"}
+      {
+        "titel": "„Sonstiges“ im Fragebogen",
+        "text": "Bei Fragen mit Auswahl oder Mehrfachauswahl können Sie im Editor „Sonstiges“ mit Textfeld einschalten. Patienten schreiben dann selbst hinein, was nicht in der Liste steht. Dafür muss der Briefkasten auf dem Webspace aktualisiert sein.",
+        "link": "/fragebogen/vorlagen",
+        "modul": "fragebogen"
+      }
     ]
   },
   {
