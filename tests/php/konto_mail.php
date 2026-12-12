@@ -5,7 +5,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-function mail_browser(Env $env, Kienzle\Core\Connections $c): Browser {
+function mail_browser(Env $env, Praxisherz\Core\Connections $c): Browser {
     $b = new Browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     return $b;
@@ -69,7 +69,7 @@ function test_konto_profilkopf_und_email_bestaetigen(): void {
     check($env->users->email($id) === 'anna@example.org', 'Code nach fünf Fehlversuchen noch gültig');
     // gleiche Adresse bei zweitem Konto abgelehnt
     $env->user('bert');
-    check(str_contains((string)(function () use ($env) { try { $env->users->emailStart((int)$env->users->byLogin('bert')['id'], 'ANNA@example.org'); return ''; } catch (Kienzle\Core\Problem $e) { return $e->getMessage(); } })(), 'schon von einem anderen'), 'doppelte Adresse angenommen');
+    check(str_contains((string)(function () use ($env) { try { $env->users->emailStart((int)$env->users->byLogin('bert')['id'], 'ANNA@example.org'); return ''; } catch (Praxisherz\Core\Problem $e) { return $e->getMessage(); } })(), 'schon von einem anderen'), 'doppelte Adresse angenommen');
     $b->post('/konto/email', ['email' => '']);
     check($env->users->email($id) === '', 'Adresse nicht entfernt');
     check($b->post('/konto/email', ['email' => 'kein-mail'])->status === 422, 'ungültige Adresse angenommen');

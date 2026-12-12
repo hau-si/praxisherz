@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTasks;
+namespace PraxisherzTasks;
 
 /**
  * HTML des Moduls im Rahmen von Praxisherz (Karten, Knöpfe, Tags aus core.css; docs/MODUL-GESTALTUNG.md).
@@ -40,7 +40,7 @@ final class Ansicht {
     public const KNOEPFE = ['/' => ['/'], '/team' => ['/team', '/verlauf'], '/ablaeufe' => ['/ablaeufe'], '/bestellung' => ['/bestellung', '/vorrat', '/geraete'], '/listen' => ['/listen']];
     /** Text eines Knopfs mit mehreren Seiten (sonst der Knopftext der Seite). */
     private const KNOPF_TEXT = ['/bestellung' => 'Material'];
-    /** Eigene Namen → gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
+    /** Eigene Namen → gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private const SYMBOLE = ['haus' => 'start', 'team' => 'team', 'geraet' => 'geraet', 'uhr' => 'uhr', 'liste' => 'liste', 'muell' => 'loeschen', 'pdf' => 'pdf', 'qr' => 'qr', 'notiz' => 'notiz', 'haken' => 'haken', 'wagen' => 'warenkorb', 'plus' => 'plus', 'minus' => 'minus', 'drucker' => 'drucken', 'kopie' => 'kopieren', 'mail' => 'mail', 'zurueck' => 'rueckgaengig', 'stift' => 'bearbeiten', 'vorrat' => 'vorrat'];
 
     /** @var array{abhaken:bool,listen:bool,geraete:bool} */
@@ -53,12 +53,12 @@ final class Ansicht {
     public static string $wertVor = '';
     /** Kann die Basis E-Mails für dieses Modul verschicken (Verbindung „nachrichten“)? */
     public static bool $mailBereit = false;
-    /** Stand der letzten E-Mail bei Abweichung (KienzleModul::nachrichtGemerkt) oder null. */
+    /** Stand der letzten E-Mail bei Abweichung (PraxisherzModul::nachrichtGemerkt) oder null. */
     public static ?array $melden = null;
 
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
-        return '<meta name="kienzle-csrf" content="' . tk_h($csrf) . '"><link rel="stylesheet" href="' . tk_h($base) . '/assets/tasks.css' . $v('tasks.css') . '">'
+        return '<meta name="praxisherz-csrf" content="' . tk_h($csrf) . '"><link rel="stylesheet" href="' . tk_h($base) . '/assets/tasks.css' . $v('tasks.css') . '">'
             . '<script src="' . tk_h($base) . '/assets/tasks.js' . $v('tasks.js') . '" defer></script>';
     }
 
@@ -67,17 +67,17 @@ final class Ansicht {
         return tk_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
 
-    /** Hilfe-Knopf „?“ der Basis (KienzleModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
-    private static function hilfe(string $text): string { tk_modul(); return \KienzleModul::hilfe($text); }
+    /** Hilfe-Knopf „?“ der Basis (PraxisherzModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
+    private static function hilfe(string $text): string { tk_modul(); return \PraxisherzModul::hilfe($text); }
 
     private static function ico(string $name): string {
         tk_modul();
-        $svg = \KienzleModul::symbol(self::SYMBOLE[$name] ?? $name);
+        $svg = \PraxisherzModul::symbol(self::SYMBOLE[$name] ?? $name);
         // „vorrat“ kennt die Basis erst ab 0.22.0-beta.121; davor das Kasten-Symbol.
-        return $name === 'vorrat' && !str_contains($svg, '<path') ? \KienzleModul::symbol('archiv') : $svg;
+        return $name === 'vorrat' && !str_contains($svg, '<path') ? \PraxisherzModul::symbol('archiv') : $svg;
     }
 
-    private static function csrfFeld(): string { return '<input type="hidden" name="kienzle-csrf" value="' . tk_h(self::$csrf) . '">'; }
+    private static function csrfFeld(): string { return '<input type="hidden" name="praxisherz-csrf" value="' . tk_h(self::$csrf) . '">'; }
 
     /** Formularbeginn mit CSRF-Marke und Aktion; weitere versteckte Felder in $felder. */
     private static function form(string $aktion, array $felder = [], string $klasse = '', string $ziel = ''): string {
@@ -593,7 +593,7 @@ final class Ansicht {
 
     /** Bestellliste je Lieferant als Blatt (Entwurf C): Drucken/PDF, Text kopieren, E-Mail, als bestellt abhaken. @param array<int,list<array>> $offen */
     private static function bestellListe(array $offen, string $praxis): string {
-        if (!$offen) return '<section class="card">' . \KienzleModul::leer('vorrat', 'Die Bestellliste ist leer. Unter „Leer melden“ tragen alle ein, was nachbestellt werden muss.') . '</section>';
+        if (!$offen) return '<section class="card">' . \PraxisherzModul::leer('vorrat', 'Die Bestellliste ist leer. Unter „Leer melden“ tragen alle ein, was nachbestellt werden muss.') . '</section>';
         $darf = self::$r['bestellen'];
         $hier = self::u('/bestellung', ['ansicht' => 'liste']);
         $o = $darf ? '' : '<p class="muted">Bestellen und abhaken darf, wer in der Praxis bestellt (Recht „Aufgaben: Bestellungen aufgeben, Artikel und Lieferanten pflegen“).</p>';

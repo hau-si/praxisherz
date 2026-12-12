@@ -1,14 +1,14 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
- * Drucker im Webinterface. Eingerichtet wird nur vom root-Dienst kienzle-drucker (core/lib/kienzle/drucker.py);
+ * Drucker im Webinterface. Eingerichtet wird nur vom root-Dienst praxisherz-drucker (core/lib/praxisherz/drucker.py);
  * hier werden Status gelesen und Anfragen abgelegt. Die Prüfungen hier sind ein Vorfilter, maßgeblich ist der Dienst.
  */
 final class Printers {
-    public static string $state = '/var/lib/kienzle/drucker';
-    public static string $unit = '/etc/systemd/system/kienzle-drucker.path';
+    public static string $state = '/var/lib/praxisherz/drucker';
+    public static string $unit = '/etc/systemd/system/praxisherz-drucker.path';
     public const KINDS = ['tm-m10' => 'Bondrucker Epson TM-m10 (58 mm)', 'tm-m30iii' => 'Bondrucker Epson TM-m30III (80 mm)',
         'bon' => 'Bondrucker (ESC/POS, RAW über Port 9100)', 'office' => 'A4-Drucker im Netzwerk (IPP / AirPrint)',
         'zebra' => 'Etikettendrucker Zebra (ZPL über Port 9100, z. B. ZD411)'];

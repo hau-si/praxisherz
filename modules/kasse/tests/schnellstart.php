@@ -4,7 +4,7 @@ declare(strict_types=1);
 // für Kontaktdaten; Zeitmessung ohne Patientendaten (nur erfundene Daten).
 date_default_timezone_set('Europe/Berlin');
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Aufrufzeiten, Config, HttpClient, Problem};
+use PraxisherzKasse\{App, Aufrufzeiten, Config, HttpClient, Problem};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 /** Antwortet auf GET /Patient?identifier=… mit einem erfundenen Patienten (oder einem Fehlerstatus) und zählt die Abrufe. */
@@ -25,7 +25,7 @@ final class PatientHttp extends HttpClient {
     }
 }
 function konfig(string $state): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state; $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
     $v['fhir'] = ['mode' => 'live', 'base_url' => 'https://t2med.test/aps/fhir/api/r4', 'launch_urls' => ['https://t2med.test/aps/fhir/api/r4'], 'api_key' => 'f', 'entry_code' => 'ZAHLUNG', 'ca_file' => ''];

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // PDF einer verarbeiteten Rechnung (?p=<Zahlung>) oder eines Stornobelegs (?s=<Storno>) für die Startseite der Kasse;
 // für die Vorgänge die Rechnung selbst (?r=<Zahlung>, T2med-Original solange gespeichert) bzw. eine offene T2med-Rechnung (?e=<Eingang>).
-use KienzleKasse\{App, Problem, Suite};
+use PraxisherzKasse\{App, Problem, Suite};
 
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
@@ -22,6 +22,6 @@ try {
 } catch (Problem $e) {
     http_response_code($e->http); header('Content-Type: text/plain; charset=utf-8'); echo $e->getMessage();
 } catch (Throwable $e) {
-    error_log('kienzle-kasse beleg: ' . get_class($e));
+    error_log('praxisherz-kasse beleg: ' . get_class($e));
     http_response_code(500); header('Content-Type: text/plain; charset=utf-8'); echo 'Der Beleg konnte nicht erzeugt werden.';
 }

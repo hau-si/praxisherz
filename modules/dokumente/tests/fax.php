@@ -2,10 +2,10 @@
 declare(strict_types=1);
 // Modul Dokumente, Fax-Ausgang: Entwürfe, Empfänger und Sperren, Senden über den Austauschordner (Telefonanlage nachgestellt), Stand,
 // Berichte, erneut senden, abbrechen, Telefonbuch, Faxdrucker, Ordner „Fax-Ausgang“, Aufräumen, E-Mail bei neuem Fax. Nur erfundene Daten.
-require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use KienzleDokumente\{Faxen, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Faxen, Speicher, Verarbeitung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -77,7 +77,7 @@ $f = Faxen::eins($id);
 $job = $f['job'];
 $j = json_decode((string)file_get_contents("$dir/austausch/queue/$job/job.json"), true);
 check(preg_match('/^JOB-\d{8}-\d{6}-[a-z0-9]{6}$/', $job) === 1 && $j['job_id'] === $job && $j['status'] === 'queued' && $j['recipient'] === ['name' => 'Labor Beispiel', 'number' => '49309876543']
-    && $j['kienzle']['benutzer'] === 'anna' && $j['source']['filename_original'] === "fax-$id.pdf", 'Auftrag: ' . json_encode($j));
+    && $j['praxisherz']['benutzer'] === 'anna' && $j['source']['filename_original'] === "fax-$id.pdf", 'Auftrag: ' . json_encode($j));
 check(file_get_contents("$dir/austausch/queue/$job/doc.pdf") === $brief && !glob("$dir/austausch/staging/*"), 'Dokument übergeben, nichts bleibt im Aufbau');
 check((fileperms("$dir/austausch/queue/$job") & 0777) === 0770 && (fileperms("$dir/austausch/queue/$job/job.json") & 0777) === 0660, 'Rechte für die Telefonanlage');
 check(!str_contains((string)file_get_contents("$dir/austausch/queue/$job/job.json"), 'Mustermann'), 'kein Inhalt des Dokuments im Auftrag');
@@ -152,7 +152,7 @@ check(Faxen::sofortSenden() === 1 && Faxen::eins($d2)['status'] === 'wartet' && 
 // Der Druckauftrag als eigener Prozess (wie vom virtuellen Drucker der Basis gestartet)
 file_put_contents("$dir/auftrag.pdf", $brief);
 $p = proc_open([PHP_BINARY, dirname(__DIR__) . '/lib/druckauftrag.php', 'vFax', "$dir/auftrag.pdf"], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
-    ['KIENZLE_DATEN' => "$dir/daten", 'KIENZLE_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', 'IPP_JOB_NAME' => 'Rezeptanforderung', 'PATH' => '/usr/bin:/bin']);
+    ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'IPP_JOB_NAME' => 'Rezeptanforderung', 'PATH' => '/usr/bin:/bin']);
 fclose($pipes[0]); stream_get_contents($pipes[1]); $err = (string)stream_get_contents($pipes[2]);
 check(proc_close($p) === 0 && str_contains($err, 'INFO:'), 'Druckauftrag: ' . $err);
 Speicher::zuruecksetzen();
@@ -182,10 +182,10 @@ wirft(fn() => Faxen::einstellungenSpeichern(['fax_tage' => 'x']), 'Tage als Zahl
 wirft(fn() => Faxen::einstellungenSpeichern(['fax_tage' => '30', 'fax_mail' => 'keine adresse']), 'Adresse ungültig');
 Faxen::einstellungenSpeichern(['fax_tage' => '30', 'fax_ausland' => '1', 'fax_mail' => 'anmeldung@example.org; praxis@example.org']);
 check(Faxen::mailAdressen() === ['anmeldung@example.org', 'praxis@example.org'] && Speicher::wert('fax_ausland') === '1' && Speicher::wert('fax_tage') === '30', 'Einstellungen gespeichert');
-$k = new KienzleModul('dokumente', ['KIENZLE_BENUTZER' => '', 'KIENZLE_PRAXIS' => rawurlencode((string)json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => '', 'PRAXISHERZ_PRAXIS' => rawurlencode((string)json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
 check(Faxen::eingangMelden($k, 2) === false && Faxen::mailStand($k)['stand'] === 'fehler', 'E-Mail nicht eingerichtet: Fehler wird gemerkt');
 file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => false, 'mail' => true]]));
-$k = new KienzleModul('dokumente', ['KIENZLE_BENUTZER' => '', 'KIENZLE_PRAXIS' => rawurlencode((string)json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => '', 'PRAXISHERZ_PRAXIS' => rawurlencode((string)json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
 check(Faxen::eingangMelden($k, 2) === true, 'E-Mail abgelegt');
 $auftrag = glob("$dir/nachrichten/*.json");
 $mail = json_decode((string)file_get_contents($auftrag[0] ?? ''), true);

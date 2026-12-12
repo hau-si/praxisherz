@@ -137,7 +137,7 @@ func TestPinnedClientMitRichtigemFingerabdruck(t *testing.T) {
 	}
 }
 
-// Nur Adressen praxisherz-…; frühere (kienzle-…) und fremde Präfixe werden abgelehnt.
+// Nur Adressen praxisherz-…; frühere (praxisherz-…) und fremde Präfixe werden abgelehnt.
 func TestNurPraxisherzAdressen(t *testing.T) {
 	var pfade []string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

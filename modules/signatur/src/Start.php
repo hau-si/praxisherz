@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /**
  * Start aus T2med (Schema praxisherz-signatur://, zentraler Starter der Basis → POST /starter/signatur):
@@ -95,21 +95,21 @@ final class Start {
     }
 
     /**
-     * Patient dieses Tabs an ein anderes Modul weitergeben (KienzleUebergabe der Basis), mit dem T2med-Zugang dieses Kontexts.
+     * Patient dieses Tabs an ein anderes Modul weitergeben (PraxisherzUebergabe der Basis), mit dem T2med-Zugang dieses Kontexts.
      * Liefert den Code für /<ziel>/#uebergabe=<code>.
      */
     public static function uebergeben(string $ziel, string $kontext, ?int $jetzt = null): string {
         $jetzt ??= time();
-        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
-        \KienzleFhir::kontextPruefen($kontext);
-        return \KienzleUebergabe::schreiben('signatur', $ziel, $kontext, Speicher::tokenHolen($kontext, $jetzt) ?? '', Speicher::tokenBis($kontext), '', $jetzt);
+        if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        \PraxisherzFhir::kontextPruefen($kontext);
+        return \PraxisherzUebergabe::schreiben('signatur', $ziel, $kontext, Speicher::tokenHolen($kontext, $jetzt) ?? '', Speicher::tokenBis($kontext), '', $jetzt);
     }
 
     /** Übergabe aus einem anderen Modul einlösen: wie ein Aufruf aus T2med (Patient sofort laden); liefert den Startcode für einloesen(). */
     public static function ausUebergabe(string $von, string $code, Fhir $fhir, string $host, ?int $jetzt = null): string {
         $jetzt ??= time();
-        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
-        $d = \KienzleUebergabe::lesen($von, 'signatur', $code, $jetzt);
+        if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        $d = \PraxisherzUebergabe::lesen($von, 'signatur', $code, $jetzt);
         $basis = $d['basis'] !== '' && $fhir->erlaubt($d['basis']) ? $d['basis'] : $fhir->basisUrl();
         self::$sofort = true;
         try {

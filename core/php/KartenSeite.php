@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
-use Kienzle\Core\View as V;
+use Praxisherz\Core\View as V;
 
 /**
  * Oberfläche „Einrichtung → Sicherheit → Karten“ (aus Web.php herausgelöst): Einstellungen, angelernte Karten, Anlernen,
@@ -21,7 +21,7 @@ final class KartenSeite {
         $csrf = V::csrf($this->csrf);
         $plaetze = $this->ap->liste();
         $hier = $this->req ? $this->k->browserPlatz((string)$this->req->cookie(Karten::COOKIE)) : null;
-        $vorwahl = $hier ?? ($this->req ? ($this->ap->fuerBrowser($this->req->remote, (string)$this->req->cookie(Arbeitsplaetze::COOKIE))['id'] ?? '') : '');
+        $vorwahl = $hier ?? ($this->req ? ($this->ap->fuerBrowser($this->req->remote, Arbeitsplaetze::cookieWert($this->req))['id'] ?? '') : '');
         $platzWahl = '';
         foreach ($plaetze as $p) $platzWahl .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $vorwahl ? ' selected' : '') . '>' . V::h($p['name'] . ($p['online'] ? '' : ' (nicht verbunden)')) . '</option>';
         $aussehenWahl = '';

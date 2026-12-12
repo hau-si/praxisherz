@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-// AgentPort: Port des Servers für Agents mit eigenem Zertifikat (gleich AGENT_PORT in core/lib/kienzle/nginx.py).
+// AgentPort: Port des Servers für Agents mit eigenem Zertifikat (gleich AGENT_PORT in core/lib/praxisherz/nginx.py).
 var AgentPort = "8444"
 
 // BindenPause: so oft versucht der Agent höchstens, sein Zertifikat einzutragen (z. B. solange der Server den Port noch nicht kennt).

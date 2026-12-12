@@ -1,15 +1,15 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
- * Datensicherung im Webinterface. Gesichert, geprüft und wiederhergestellt wird vom root-Dienst kienzle-sicherung
- * (core/lib/kienzle/sicherung.py). Das Webinterface liest den Status und – nur bis zur Bestätigung „gedruckt“ – das
+ * Datensicherung im Webinterface. Gesichert, geprüft und wiederhergestellt wird vom root-Dienst praxisherz-sicherung
+ * (core/lib/praxisherz/sicherung.py). Das Webinterface liest den Status und – nur bis zur Bestätigung „gedruckt“ – das
  * Schlüsselblatt; das Sicherungspasswort selbst kann es nicht lesen.
  */
 final class Backup {
-    public static string $state = '/var/lib/kienzle/sicherung';
-    public static string $unit = '/etc/systemd/system/kienzle-sicherung.path';
+    public static string $state = '/var/lib/praxisherz/sicherung';
+    public static string $unit = '/etc/systemd/system/praxisherz-sicherung.path';
 
     /** Onlinespeicher (S3) mit Rechenzentrum in Deutschland: Kennung → [Name, Endpunkt → Ort]. Gleiche Liste in sicherung.py (Test). */
     public const ANBIETER = [
@@ -95,7 +95,7 @@ final class Backup {
     }
 
     private function exportInfo(mixed $e): ?array {
-        if (!is_array($e) || !preg_match('/^(?:praxisherz|kienzle)-einstellungen-\d{8}-\d{6}\.kse$/D', (string)($e['datei'] ?? '')) || !is_file(self::$state . '/export/' . $e['datei'])) return null;
+        if (!is_array($e) || !preg_match('/^(?:praxisherz|praxisherz)-einstellungen-\d{8}-\d{6}\.kse$/D', (string)($e['datei'] ?? '')) || !is_file(self::$state . '/export/' . $e['datei'])) return null;
         return ['datei' => (string)$e['datei'], 'zeit' => (int)($e['zeit'] ?? 0), 'groesse' => (int)($e['groesse'] ?? 0), 'dateien' => (int)($e['dateien'] ?? 0),
             'mit_sicherungspasswort' => ($e['mit_sicherungspasswort'] ?? false) === true];
     }

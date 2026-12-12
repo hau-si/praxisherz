@@ -1,19 +1,19 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Zentrale Verbindungen im Webinterface (T2med, E-Mail, Netzwerkspeicher). Gespeichert, geprüft und an die Module
- * verteilt wird vom root-Dienst kienzle-verbindungen (core/lib/kienzle/verbindungen.py); das Webinterface hat kein Netz
+ * verteilt wird vom root-Dienst praxisherz-verbindungen (core/lib/praxisherz/verbindungen.py); das Webinterface hat kein Netz
  * und sieht nur eine Fassung ohne Geheimnisse. Ein leeres Passwortfeld heißt „unverändert“.
  */
 final class Connections {
-    public static string $state = '/var/lib/kienzle/verbindungen';
-    public static string $unit = '/etc/systemd/system/kienzle-verbindungen.path';
-    /** Stand des Nachrichten-Ausgangs der Module (core/lib/kienzle/nachrichten.py): je Art ok, Meldung, seit wann es scheitert. */
-    public static string $nachrichtenStand = '/var/lib/kienzle/nachrichten/stand.json';
-    /** Stand des KI-Dienstes (core/lib/kienzle/ki.py): je Anbieter ok, Meldung, seit wann es scheitert – nie Inhalte. */
-    public static string $kiStand = '/var/lib/kienzle/ki/stand.json';
+    public static string $state = '/var/lib/praxisherz/verbindungen';
+    public static string $unit = '/etc/systemd/system/praxisherz-verbindungen.path';
+    /** Stand des Nachrichten-Ausgangs der Module (core/lib/praxisherz/nachrichten.py): je Art ok, Meldung, seit wann es scheitert. */
+    public static string $nachrichtenStand = '/var/lib/praxisherz/nachrichten/stand.json';
+    /** Stand des KI-Dienstes (core/lib/praxisherz/ki.py): je Anbieter ok, Meldung, seit wann es scheitert – nie Inhalte. */
+    public static string $kiStand = '/var/lib/praxisherz/ki/stand.json';
 
     public function __construct(private Database $db) {}
 
@@ -247,7 +247,7 @@ final class Connections {
 
     public function testSms(string $to): void { $this->write(['action' => 'pruefen', 'art' => 'testsms', 'an' => self::phone($to)]); }
 
-    /** Eine SMS über die zentrale Verbindung verschicken (der root-Dienst sendet; der Text darf einen Code enthalten, die Anfrage ist nur für ks-core und root lesbar). */
+    /** Eine SMS über die zentrale Verbindung verschicken (der root-Dienst sendet; der Text darf einen Code enthalten, die Anfrage ist nur für ph-core und root lesbar). */
     public function sendSms(string $to, string $text): void { $this->write(['action' => 'sms-senden', 'an' => self::phone($to), 'text' => $text]); }
 
     /** Eine E-Mail über die zentrale Verbindung verschicken (Bestätigungs- und Zurücksetzen-Links; der root-Dienst sendet). */
@@ -337,7 +337,7 @@ final class Connections {
         $tmp = $dir . '/.verbindungen.' . bin2hex(random_bytes(8));
         $fh = fopen($tmp, 'x');
         if (!$fh) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
-        chmod($tmp, 0600);   // enthält ggf. Passwörter: nur ks-core und root
+        chmod($tmp, 0600);   // enthält ggf. Passwörter: nur ph-core und root
         $ok = fwrite($fh, json_encode($request, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) !== false;
         $ok = fclose($fh) && $ok;
         // Eindeutiger Name (Zeit in Mikrosekunden für die Reihenfolge, dazu Zufall): rename ersetzt nie einen fremden Auftrag.

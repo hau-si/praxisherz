@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Telefonbuch: Patienten (aus einer Liste von T2med eingelesen oder von Hand) und feste Nummern (Apotheken, Labor …) mit Name,
@@ -89,7 +89,7 @@ final class Verzeichnis {
     private static function auftragDatei(): string { return self::ordner() . '/laden.json'; }
 
     /** Aufruf aus T2med über den Starter: Ladeauftrag anlegen; liefert den Link (#launch=…) für den Browser. */
-    public static function starten(array $eingabe, T2med $t2med, \KienzleModul $k, string $host, ?int $jetzt = null): array {
+    public static function starten(array $eingabe, T2med $t2med, \PraxisherzModul $k, string $host, ?int $jetzt = null): array {
         if (self::$ausgesetzt) throw new \RuntimeException('Das Laden des Telefonverzeichnisses ist vorübergehend ausgesetzt: Bei T2med muss erst geklärt werden, '
             . 'ob ein Komplettabgleich aller Patienten erlaubt ist. Bereits geladene Namen und die Suche funktionieren weiter.');
         $jetzt ??= time();
@@ -165,7 +165,7 @@ final class Verzeichnis {
      * Ein Schritt des Ladens (aufgerufen von der Seite, bis „fertig“): höchstens $maxSeiten Seiten oder $sekunden Sekunden.
      * Der Code aus dem Aufruf muss passen (nur der Browser, der aus T2med kam, lädt weiter).
      */
-    public static function schritt(string $code, T2med $t2med, \KienzleModul $k, int $maxSeiten = 20, int $sekunden = 12): array {
+    public static function schritt(string $code, T2med $t2med, \PraxisherzModul $k, int $maxSeiten = 20, int $sekunden = 12): array {
         $a = self::auftrag();
         if (!$a || !preg_match('/^[0-9a-f]{64}$/D', $code) || !hash_equals((string)$a['code'], hash('sha256', $code))) {
             throw new \InvalidArgumentException('Kein Laden des Telefonverzeichnisses offen. Bitte frisch aus T2med starten.');

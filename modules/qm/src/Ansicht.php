@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleQm;
+namespace PraxisherzQm;
 
 /**
  * HTML des QM-Moduls im Rahmen von Praxisherz (Karten, Knöpfe, Tags aus core.css). Startseite = „Meine Lesemappe“, Handbuch = ein Baum mit Ordnern und Dokumenten, Vorschau,
@@ -31,7 +31,7 @@ final class Ansicht {
 
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
-        return '<meta name="kienzle-csrf" content="' . qm_h($csrf) . '"><meta name="qm-basis" content="' . qm_h($base) . '">'
+        return '<meta name="praxisherz-csrf" content="' . qm_h($csrf) . '"><meta name="qm-basis" content="' . qm_h($base) . '">'
             . '<link rel="stylesheet" href="' . qm_h($base) . '/assets/qm.css' . $v('qm.css') . '"><script src="' . qm_h($base) . '/assets/qm.js' . $v('qm.js') . '" defer></script>';
     }
 
@@ -40,7 +40,7 @@ final class Ansicht {
         return qm_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
 
-    public static function csrfFeld(): string { return '<input type="hidden" name="kienzle-csrf" value="' . qm_h(self::$csrf) . '">'; }
+    public static function csrfFeld(): string { return '<input type="hidden" name="praxisherz-csrf" value="' . qm_h(self::$csrf) . '">'; }
 
     private static function knopf(string $aktion, array $felder, string $text, string $klasse = '', string $frage = '', string $ziel = ''): string {
         $o = '<form method="post" class="inline"' . ($ziel !== '' ? ' action="' . qm_h($ziel) . '"' : '') . '>' . self::csrfFeld() . '<input type="hidden" name="aktion" value="' . qm_h($aktion) . '">';
@@ -72,8 +72,8 @@ final class Ansicht {
     }
 
     /** Seitenkopf mit Unterseiten. */
-    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3). */
-    public static function sym(string $name): string { qm_modul(); return \KienzleModul::symbol($name); }
+    /** Gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3). */
+    public static function sym(string $name): string { qm_modul(); return \PraxisherzModul::symbol($name); }
 
     public static function seitenkopf(string $route, string $eyebrow, string $titel, string $extra = ''): string {
         // Gemeinsamer Seitenkopf (docs/MODUL-GESTALTUNG.md): auf jeder Seite dieselben Knöpfe mit Symbol, die aktuelle Seite ist „primary“.

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Basis als OpenID-Connect-Anbieter (M9): Dienste mit eigener Anmeldung (z. B. Oberfläche der Telefonanlage, NAS) melden
@@ -113,7 +113,7 @@ final class Oidc {
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 60 || preg_match('/[\x00-\x1f]/', $name)) throw new Problem('Bitte einen Namen angeben (höchstens 60 Zeichen).', 422);
         if ($module !== '' && !preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $module)) throw new Problem('Modul ungültig.', 422);
-        $id = 'ks-' . bin2hex(random_bytes(8));
+        $id = 'ph-' . bin2hex(random_bytes(8));
         $secret = $public ? '' : self::b64(random_bytes(32));
         $this->db->query('INSERT INTO oidc_clients(id,name,secret_hash,redirect_uris,logout_uris,admin_only,module,created_at) VALUES(?,?,?,?,?,?,?,?)',
             [$id, $name, $public ? '' : hash('sha256', $secret), json_encode(self::uris($redirects, true)), json_encode(self::uris($logouts, false)), $adminOnly ? 1 : 0, $module, time()]);
@@ -237,7 +237,7 @@ final class Oidc {
         $out = [];
         if (in_array('profile', $scopes, true)) $out += ['preferred_username' => $user['login'], 'name' => $user['display'] !== '' ? $user['display'] : $user['login']];
         if (in_array('groups', $scopes, true)) {
-            $groups = (int)$user['admin'] === 1 ? ['kienzle-admin'] : [];
+            $groups = (int)$user['admin'] === 1 ? ['praxisherz-admin'] : [];
             foreach ($this->users->access((int)$user['id']) as $m => $a) { $groups[] = 'modul:' . $m; if ($a['admin']) $groups[] = 'modul:' . $m . ':admin'; }
             $out['groups'] = $groups;
         }

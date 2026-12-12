@@ -5,19 +5,19 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.6"
-core_api = "7"
+version = "0.1.0-beta.7"
+core_api = "8"
 description = "Posteingang und Fax der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen (Absender, Art, Patient, dringend), vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker mit Telefonbuch und Sendeberichten (braucht das Modul Telefon)."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils"]
-services = ["kienzle-dokumente-verarbeiten.service", "kienzle-dokumente-verarbeiten.timer", "kienzle-dokumente-ki.service", "kienzle-dokumente-ki.timer"]
-user = "ks-dokumente"
-data = "/var/lib/kienzle/dokumente"
+services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer"]
+user = "ph-dokumente"
+data = "/var/lib/praxisherz/dokumente"
 
 [web]
 path = "/dokumente"
-upstream = "unix:/run/kienzle/dokumente/web.sock"
+upstream = "unix:/run/praxisherz/dokumente/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
@@ -93,7 +93,7 @@ module = "telefon"
 purpose = "Faxe über die Telefonanlage senden und empfangene Faxe in den Posteingang übernehmen"
 
 [backup]
-paths = ["/var/lib/kienzle/dokumente"]
+paths = ["/var/lib/praxisherz/dokumente"]
 
 [setup]
 overview = "bin/setup-overview"

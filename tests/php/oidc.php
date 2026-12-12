@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\Oidc;
+use Praxisherz\Core\Oidc;
 
 const CB = 'https://dienst.example.org/cb';
 
@@ -51,7 +51,7 @@ function test_ablauf(): void {
     $b = new Browser($env); web_for($b, $o);
     check($b->get('/.well-known/openid-configuration')->status === 200, 'Discovery');
     $disc = json_decode($b->last->body, true);
-    check($disc['issuer'] === 'https://kienzle.example.org' && $disc['token_endpoint'] === 'https://kienzle.example.org/oidc/token', 'Discovery-Inhalt');
+    check($disc['issuer'] === 'https://praxisherz.example.org' && $disc['token_endpoint'] === 'https://praxisherz.example.org/oidc/token', 'Discovery-Inhalt');
     $back = login_via($b, '/oidc/authorize?' . http_build_query(['response_type' => 'code', 'client_id' => $id, 'redirect_uri' => CB, 'scope' => 'openid profile groups',
         'state' => 'zustand-1', 'nonce' => 'n-0815']), 'anna', $otp);
     check(str_starts_with($back, CB . '?code='), 'Code fehlt: ' . $back);
@@ -64,8 +64,8 @@ function test_ablauf(): void {
     check($t->status === 200 && $t->header('Cache-Control') === 'no-store', 'Token-Abfrage: ' . $t->status . ' ' . $t->body);
     $tok = json_decode($t->body, true);
     $claims = verify_jwt($o, $tok['id_token']);
-    check($claims['iss'] === 'https://kienzle.example.org' && $claims['aud'] === $id && $claims['nonce'] === 'n-0815' && $claims['preferred_username'] === 'anna', 'Inhalt des ID-Tokens');
-    check(in_array('kienzle-admin', $claims['groups'], true) && $claims['exp'] - $claims['iat'] === Oidc::ID_TOKEN_SECONDS, 'Gruppen oder Laufzeit');
+    check($claims['iss'] === 'https://praxisherz.example.org' && $claims['aud'] === $id && $claims['nonce'] === 'n-0815' && $claims['preferred_username'] === 'anna', 'Inhalt des ID-Tokens');
+    check(in_array('praxisherz-admin', $claims['groups'], true) && $claims['exp'] - $claims['iat'] === Oidc::ID_TOKEN_SECONDS, 'Gruppen oder Laufzeit');
     $again = $s->req('POST', '/oidc/token', ['grant_type' => 'authorization_code', 'code' => $q['code'], 'redirect_uri' => CB], ['origin' => null, 'authorization' => 'Basic ' . base64_encode("$id:$secret")]);
     check($again->status === 400 && json_decode($again->body, true)['error'] === 'invalid_grant', 'Code zweimal einlösbar');
     $u = $s->req('GET', '/oidc/userinfo', [], ['authorization' => 'Bearer ' . $tok['access_token']]);

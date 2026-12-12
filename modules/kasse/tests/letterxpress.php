@@ -4,7 +4,7 @@ declare(strict_types=1);
 date_default_timezone_set('Europe/Berlin');
 // Letterxpress: Einstellungen, Versand der T2med-Rechnung per Post (API-Nachbildung, keine echte Verbindung).
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, HttpClient, Letterxpress, Problem, TransportError};
+use PraxisherzKasse\{App, Config, HttpClient, Letterxpress, Problem, TransportError};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn, string $message, int $http = 0): Problem {
@@ -27,7 +27,7 @@ final class LxpFakeHttp extends HttpClient {
     }
 }
 function values(array $lxp = []): array {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-lxp-' . bin2hex(random_bytes(6));
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14];
@@ -78,7 +78,7 @@ try {
     check($state['status'] === 'sent' && $state['mode'] === 'test' && $state['job_id'] === '4711' && $state['sent_at'] > 0, 'Versandstatus nicht gespeichert');
 
     // 2b. Vorgänge-Liste: Knopf nur bei noch nicht versandten Rechnungen, Versand nur einmal.
-    $vg = new KienzleKasse\Vorgaenge($app->db, $app->config);
+    $vg = new PraxisherzKasse\Vorgaenge($app->db, $app->config);
     $rows = array_column($vg->list('tag', date('Y-m-d'))['items'], null, 'id');
     check(isset($rows[$id]) && $rows[$id]['can_post'] === false && $rows[$id]['post'] === true, 'Versandte Rechnung bietet „Per Post“ an');
     $app->storeInvoice(['number' => 'RE2026-0043'] + $parsed, $pdf);
@@ -144,12 +144,12 @@ try {
 if (is_executable('/usr/bin/qpdf')) {
     $plain = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R/Size 4>>\n%%EOF\n";
     // Endung .pdf: Unter Ubuntu 26.04 darf qpdf (AppArmor) nur solche Dateien lesen und schreiben.
-    $in = \KienzleKasse\Command::pdfDatei('lx'); $out = substr($in, 0, -4) . '-enc.pdf'; file_put_contents($in, $plain);
+    $in = \PraxisherzKasse\Command::pdfDatei('lx'); $out = substr($in, 0, -4) . '-enc.pdf'; file_put_contents($in, $plain);
     // Neuere qpdf-Versionen kennen nur die benannte Form; ältere nur die kurze. Ohne verschlüsselte Datei: Test überspringen.
     exec('qpdf --encrypt --user-password= --owner-password=owner --bits=256 --print=none -- ' . escapeshellarg($in) . ' ' . escapeshellarg($out) . ' 2>/dev/null');
     if (!str_contains((string)@file_get_contents($out), '/Encrypt')) exec('qpdf --encrypt "" owner 256 --print=none -- ' . escapeshellarg($in) . ' ' . escapeshellarg($out) . ' 2>/dev/null');
     if (!str_contains((string)@file_get_contents($out), '/Encrypt')) { echo "Verschlüsselungstest übersprungen (qpdf verschlüsselt nicht).\n"; @unlink($in); @unlink($out); return; }
-    $method = new ReflectionMethod(KienzleKasse\Letterxpress::class, 'unprotected');
+    $method = new ReflectionMethod(PraxisherzKasse\Letterxpress::class, 'unprotected');
     $result = $method->invoke(null, (string)file_get_contents($out));
     check(str_starts_with($result, '%PDF-') && !str_contains($result, '/Encrypt'), 'Verschlüsselung des PDFs nicht entfernt');
     @unlink($in); @unlink($out);

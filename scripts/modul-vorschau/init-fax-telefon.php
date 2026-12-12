@@ -4,13 +4,13 @@
 
 // ---- Telefon ----------------------------------------------------------------------------------------------------
 if (!is_file("$ziel/schluessel/telefon.key")) file_put_contents("$ziel/schluessel/telefon.key", bin2hex(random_bytes(32)));
-putenv("KIENZLE_DATEN=$ziel/telefon");
-putenv('KIENZLE_ASTERISK=/bin/false');
-putenv('KIENZLE_PROGRAMM=' . $root . '/modules/telefon');
+putenv("PRAXISHERZ_DATEN=$ziel/telefon");
+putenv('PRAXISHERZ_ASTERISK=/bin/false');
+putenv('PRAXISHERZ_PROGRAMM=' . $root . '/modules/telefon');
 require $root . '/modules/telefon/src/bootstrap.php';
-use KienzleTelefon\{Anlage, Vorgaenge};
+use PraxisherzTelefon\{Anlage, Vorgaenge};
 Anlage::$data = "$ziel/telefon";
-$tk = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'anna'], "$ziel/verbindungen", "$ziel/schluessel");
+$tk = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'anna'], "$ziel/verbindungen", "$ziel/schluessel");
 if (!is_file("$ziel/telefon/anlage.json")) {
     $cfg = Anlage::laden();
     $cfg = Anlage::leitungSpeichern($cfg, ['anbieter' => '1und1', 'name' => 'Hauptnummer', 'benutzer' => '491234560', 'passwort' => 'Platzhalter-Passwort'], $tk);
@@ -90,7 +90,7 @@ if (!is_file("$ziel/telefon/anlage.json")) {
     $vz = new PDO('sqlite:' . "$ziel/telefon/t2med/patienten.sqlite");
     $vz->exec('CREATE TABLE IF NOT EXISTS patienten (rid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, nummer TEXT NOT NULL, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, suchname TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS telefone (rid INTEGER NOT NULL, original TEXT NOT NULL, schluessel TEXT NOT NULL); CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);');
-    \KienzleTelefon\Verzeichnis::einfuegen($vz, [
+    \PraxisherzTelefon\Verzeichnis::einfuegen($vz, [
         ['id' => 'v1', 'nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1970-04-01', 'telefone' => ['030 1234580']],
         ['id' => 'v2', 'nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1985-05-12', 'telefone' => ['0170 1234567', '030 1234590']],
         ['id' => 'v3', 'nummer' => '4713', 'vorname' => 'Erik', 'nachname' => 'Musterfrau', 'geburt' => '1983-09-30', 'telefone' => ['030 1234590']]], '030');
@@ -100,9 +100,9 @@ if (!is_file("$ziel/telefon/anlage.json")) {
     foreach ([['Apotheke am Markt', 'Apotheke', 'Botendienst bis 17 Uhr', ['030 1234591', '030 1234592'], ['', 'Fax']], ['Adler-Apotheke', 'Apotheke', '', ['030 1234593'], ['']],
         ['Labor Beispiel', 'Labor', 'Befundauskunft', ['030 1234594'], ['']], ['Pflegedienst Sonnenschein', 'Pflege', '', ['030 1234595'], ['']],
         ['Dr. med. Erika Beispiel', 'Kollegen', 'Kardiologie', ['030 1234596'], ['']]] as [$name, $gruppe, $notiz, $tel, $arten]) {
-        \KienzleTelefon\Verzeichnis::speichern(0, ['name' => $name, 'gruppe' => $gruppe, 'notiz' => $notiz, 'tel' => $tel, 'tel_art' => $arten], 'fest');
+        \PraxisherzTelefon\Verzeichnis::speichern(0, ['name' => $name, 'gruppe' => $gruppe, 'notiz' => $notiz, 'tel' => $tel, 'tel_art' => $arten], 'fest');
     }
-    \KienzleTelefon\Verzeichnis::zuruecksetzen();
+    \PraxisherzTelefon\Verzeichnis::zuruecksetzen();
     // Anrufstatistik (gleiches Schema wie lib/telefon-ereignisse): zufällige, aber feste Anrufe der letzten 30 Tage
     if (!is_dir("$ziel/telefon/statistik")) mkdir("$ziel/telefon/statistik", 0700, true);
     $db = new PDO('sqlite:' . "$ziel/telefon/statistik/statistik.sqlite");

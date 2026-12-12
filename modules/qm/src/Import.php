@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleQm;
+namespace PraxisherzQm;
 
 /**
  * Übernahme von Word-Dateien, z. B. der QEP-Musterdokumente der KBV: eine .docx-Datei oder ein ZIP mit Ordnern, außerdem der HTML-Export eines

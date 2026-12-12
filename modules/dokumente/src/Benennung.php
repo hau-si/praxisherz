@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
  * Benennungsregeln der Praxis: Wie ein Dokument in Liste, T2med-Akte und Karteieintrag heißt.

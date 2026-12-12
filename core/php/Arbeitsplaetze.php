@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Arbeitsplätze mit Praxisherz-Agent (ein Programm am PC: Starter für T2med und Dienst mit Systemrechten).
@@ -13,7 +13,8 @@ namespace Kienzle\Core;
  * Zuordnung Browser → PC: gewählter Arbeitsplatz (Cookie) oder sonst der einzige Agent, der gerade von derselben Adresse fragt.
  */
 final class Arbeitsplaetze {
-    public const COOKIE = 'ks_platz';
+    public const COOKIE = 'ph_platz';
+    private const COOKIE_ALT = 'ks_platz';    // Browser von vor dem Umzug der Namen (Basis 0.22.0-beta.289)
     public const ONLINE = 120;          // Sekunden: so lange gilt ein Agent nach der letzten Abfrage als verbunden
     public const GDT_FRIST = 60;        // ein Aufruf „Akte öffnen“ verfällt, wenn der Agent ihn nicht in dieser Zeit abholt
     private const NAME = '/^[\p{L}\p{N} ._()-]{1,40}$/u';
@@ -21,6 +22,9 @@ final class Arbeitsplaetze {
     public function __construct(private Database $db) {}
 
     private static function hash(string $token): string { return hash('sha256', $token); }
+
+    /** Gewählter Arbeitsplatz aus dem Cookie des Browsers (auch unter dem früheren Namen). */
+    public static function cookieWert(?Request $r): string { return (string)($r?->cookie(self::COOKIE) ?? $r?->cookie(self::COOKIE_ALT) ?? ''); }
 
     /** Neuer Agent (Starter-Schlüssel schon geprüft). Gleicher Rechnername von derselben Adresse ersetzt den alten Eintrag (Neuinstallation). */
     public function anmelden(string $rechner, string $system, string $ip): array {

@@ -2,9 +2,9 @@
 declare(strict_types=1);
 // Modul telefon: Antworttexte (SMS mit Platzhaltern je Art) und Akteneintrag in T2med (Aufruf aus der Akte, Patient prüfen, Eintrag schreiben).
 // T2med ist nachgestellt. Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Akte, Anlage, Ansicht, Antworttexte, Sms, T2med, Vorgaenge};
+use PraxisherzTelefon\{Akte, Anlage, Ansicht, Antworttexte, Sms, T2med, Vorgaenge};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -19,7 +19,7 @@ mkdir("$dir/schluessel", 0700);
 file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 Anlage::$data = "$dir/daten";
-$k = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa1', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'benutzer', 'KIENZLE_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa1', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'benutzer', 'PRAXISHERZ_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
 $praxis = ['name' => 'Praxis Dr. med. Erika Beispiel', 'contact' => 'Tel. 01234 56789 · praxis@example.org'];
 
 // ---- Antworttexte ----
@@ -81,7 +81,7 @@ parse_str((string)parse_url($rf['url'], PHP_URL_FRAGMENT), $tf);
 $vorher = count($tLeer->aufrufe);
 wirft(fn() => Akte::einloesen((string)$tf['launch'], $tLeer, $k), 'Ladefehler beim Einlösen', '');
 check(count($tLeer->aufrufe) === $vorher && !Akte::istStart((string)$tf['launch']), 'Einlösen fragt T2med nicht erneut, Code verbraucht');
-$k2 = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa2'], "$dir/verbindungen", "$dir/schluessel");
+$k2 = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa2'], "$dir/verbindungen", "$dir/schluessel");
 check(Akte::aktuell($k)['patient']['nachname'] === 'Mustermann' && Akte::aktuell($k2) === null, 'nur für die Person, die aufgerufen hat');
 // Arbeitsplatz = Browser (Cookie tf_platz): an einem anderen Browser derselben Person gilt der Patient nicht.
 Akte::$platz = str_repeat('a', 64);
@@ -91,11 +91,11 @@ Akte::einloesen((string)$tp['launch'], $t, $k);
 check(Akte::aktuell($k)['kontext'] === 'ctx-1' && Akte::aktuell($k2)['kontext'] === 'ctx-1', 'am selben Arbeitsplatz gilt der Patient (auch nach Benutzerwechsel)');
 Akte::$platz = str_repeat('b', 64);
 check(Akte::aktuell($k) === null, 'an einem anderen Browser derselben Person kein Patient');
-// Patient im selben Tab aus einem anderen Modul übernehmen und weitergeben (KienzleUebergabe der Basis)
+// Patient im selben Tab aus einem anderen Modul übernehmen und weitergeben (PraxisherzUebergabe der Basis)
 $uw = "$dir/austausch";
 mkdir("$uw/kasse_telefon", 0770, true); mkdir("$uw/fragebogen_telefon", 0770, true);
-\KienzleUebergabe::$basis = $uw;
-$cu = \KienzleUebergabe::schreiben('kasse', 'telefon', 'ctx-k', 'token-k', time() + 600, $basis);
+\PraxisherzUebergabe::$basis = $uw;
+$cu = \PraxisherzUebergabe::schreiben('kasse', 'telefon', 'ctx-k', 'token-k', time() + 600, $basis);
 $vorher = count($t->aufrufe);
 $pu = Akte::ausUebergabe($k, $t, 'kasse', $cu);
 $au = Akte::aktuell($k);
@@ -104,7 +104,7 @@ Akte::$platz = str_repeat('a', 64);
 check(Akte::aktuell($k)['kontext'] === 'ctx-1', 'der andere Arbeitsplatz behält seinen Patienten');
 Akte::$platz = str_repeat('b', 64);
 $cw = Akte::uebergeben($k, 'fragebogen', 'ctx-k');
-$dw = \KienzleUebergabe::lesen('telefon', 'fragebogen', $cw);
+$dw = \PraxisherzUebergabe::lesen('telefon', 'fragebogen', $cw);
 check($dw['kontext'] === 'ctx-k' && $dw['token'] === 'token-k', 'Weitergabe an den Fragebogen mit demselben Zugang');
 wirft(fn() => Akte::uebergeben($k, 'fragebogen', 'ctx-1'), 'fremder Kontext wird nicht weitergegeben', 'nicht mehr geöffnet');
 Akte::vergessen($k);
@@ -195,7 +195,7 @@ check(str_contains($html, 'Max Mustermann') && str_contains($html, 'noch nicht e
 wirft(fn() => Sms::senden($k, $t, '0170 1234567', 'Ihr Rezept ist fertig.', false, 'TEL'), 'ohne Nachrichten-Ausgang', 'nicht eingerichtet');
 @mkdir("$dir/verbindungen", 0700);
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => false]]));
-$k = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa1', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'benutzer', 'KIENZLE_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa1', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'benutzer', 'PRAXISHERZ_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
 $html = Ansicht::sms(['bereit' => true] + $kontext, null, null);
 check(str_contains($html, 'name="an" value="+491701234567" checked') && str_contains($html, 'disabled> ') && str_contains($html, 'keine Handynummer') && str_contains($html, 'data-handy="an_frei,an"') && str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, Ihr Rezept ist heute per Post an Sie abgeschickt worden. Ihre Praxis Dr. med. Erika Beispiel"')
     && str_contains($html, 'name="akte" value="1" checked') && str_contains($html, 'Heute noch keine SMS'), 'Seite mit Patient: ' . substr($html, (int)strpos($html, 'tf-sms-neu'), 900));
@@ -243,7 +243,7 @@ wirft(fn() => Akte::schreibenOhneAkte($k, $to, $id, $v, [$tb], '4711', 'Eintrag'
 @mkdir("$dir/zugang", 0700);
 file_put_contents("$dir/zugang/telefon.json", json_encode(['token' => 'geraet-token', 'bis' => time() + 3600]));
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => false], 't2med_geraet' => ['datei' => "$dir/zugang/telefon.json", 'lanr' => '123456789']]));
-$k = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa1', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'benutzer', 'KIENZLE_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa1', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'benutzer', 'PRAXISHERZ_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
 wirft(fn() => Akte::schreibenOhneAkte($k, $to, $id, $v, [$tb], '4712', 'Eintrag', 'TEL'), 'andere Nummer aus dem Browser', 'nicht eindeutig');
 wirft(fn() => Akte::schreibenOhneAkte($k, $to, $id, $v, [$tb, ['vorname' => 'Moritz'] + $tb], '4711', 'Eintrag', 'TEL'), 'nicht eindeutig', 'nicht eindeutig');
 check($to->aufrufe === [] && $to->gesucht === [], 'bis hier nichts an T2med');

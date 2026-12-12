@@ -1,4 +1,4 @@
-"""Tests für die Druckerverwaltung (core/lib/kienzle/drucker.py) mit nachgebautem CUPS. Nur erfundene Adressen."""
+"""Tests für die Druckerverwaltung (core/lib/praxisherz/drucker.py) mit nachgebautem CUPS. Nur erfundene Adressen."""
 import importlib
 import json
 import os
@@ -22,18 +22,19 @@ class Umgebung(unittest.TestCase):
         (self.t / 'bin').mkdir()
         for p in ('lpadmin', 'lpstat', 'lpinfo', 'lp', 'cancel', 'testparm', 'systemctl', 'smbpasswd'):
             (self.t / 'bin' / p).symlink_to(FAKE)
-        env = {'FAKE_CUPS': self.t / 'cups.json', 'KIENZLE_DRUCKER_STATE': self.t / 'state', 'KIENZLE_DRUCKER_REQUEST': self.t / 'anfrage.json',
-               'KIENZLE_DRUCKER_MODULES': self.t / 'modules.json', 'KIENZLE_DRUCKER_PROGRAMME': self.t / 'opt', 'KIENZLE_DRUCKER_BACKENDS': self.t / 'backend',
-               'KIENZLE_DRUCKER_PPDS': self.t / 'ppd', 'KIENZLE_DRUCKER_SAMBA': self.t / 'kienzle-drucker.conf', 'KIENZLE_DRUCKER_UID': os.getuid(),
-               'KIENZLE_DRUCKER_CHOWN': '0', 'KIENZLE_DRUCKER_PROBE': 'ja', 'KIENZLE_SMBCONTROL': self.t / 'fehlt',
-               'KIENZLE_DRUCKER_SAMBA_NETZ': self.t / 'kienzle-netz.conf', 'KIENZLE_DRUCKER_UNITS': self.t / 'units', 'KIENZLE_DRUCKER_SYSTEMCTL': self.t / 'bin/systemctl',
-               'KIENZLE_DRUCKER_DATA': self.t / 'data', 'KIENZLE_DRUCKER_WARTEN': '1', 'KIENZLE_SYSTEMD_RUN': self.t}
-        env.update({f'KIENZLE_{p.upper()}': self.t / 'bin' / p for p in ('lpadmin', 'lpstat', 'lpinfo', 'lp', 'cancel', 'testparm', 'smbpasswd')})
+        env = {'FAKE_CUPS': self.t / 'cups.json', 'PRAXISHERZ_DRUCKER_STATE': self.t / 'state', 'PRAXISHERZ_DRUCKER_REQUEST': self.t / 'anfrage.json',
+               'PRAXISHERZ_DRUCKER_MODULES': self.t / 'modules.json', 'PRAXISHERZ_DRUCKER_PROGRAMME': self.t / 'opt', 'PRAXISHERZ_DRUCKER_BACKENDS': self.t / 'backend',
+               'PRAXISHERZ_DRUCKER_PPDS': self.t / 'ppd', 'PRAXISHERZ_DRUCKER_SAMBA': self.t / 'praxisherz-drucker.conf', 'PRAXISHERZ_DRUCKER_UID': os.getuid(),
+               'PRAXISHERZ_DRUCKER_CHOWN': '0', 'PRAXISHERZ_DRUCKER_PROBE': 'ja', 'PRAXISHERZ_SMBCONTROL': self.t / 'fehlt',
+               'PRAXISHERZ_DRUCKER_SAMBA_NETZ': self.t / 'praxisherz-netz.conf', 'PRAXISHERZ_DRUCKER_UNITS': self.t / 'units',
+               'PRAXISHERZ_DRUCKER_SYSTEMCTL': self.t / 'bin/systemctl',
+               'PRAXISHERZ_DRUCKER_DATA': self.t / 'data', 'PRAXISHERZ_DRUCKER_WARTEN': '1', 'PRAXISHERZ_SYSTEMD_RUN': self.t}
+        env.update({f'PRAXISHERZ_{p.upper()}': self.t / 'bin' / p for p in ('lpadmin', 'lpstat', 'lpinfo', 'lp', 'cancel', 'testparm', 'smbpasswd')})
         p = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         p.start()
         self.addCleanup(p.stop)
-        import kienzle.drucker
-        self.d = importlib.reload(kienzle.drucker)
+        import praxisherz.drucker
+        self.d = importlib.reload(praxisherz.drucker)
 
     def cups(self):
         return json.loads((self.t / 'cups.json').read_text())
@@ -42,7 +43,7 @@ class Umgebung(unittest.TestCase):
         src = self.t / 'opt' / mid / 'current' / 'printer'
         src.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / 'modules/beispiel/printer/beispiel.ppd', src / 'beispiel.ppd')
-        shutil.copy(ROOT / 'modules/beispiel/printer/kienzle-beispiel-backend', src / 'backend')
+        shutil.copy(ROOT / 'modules/beispiel/printer/praxisherz-beispiel-backend', src / 'backend')
         printers = printers if printers is not None else [{'name': 'Beispiel-Drucker', 'label': 'Virtueller Drucker', 'ppd': 'printer/beispiel.ppd',
                                                            'backend': 'printer/backend', 'share': ['samba', 'ipp']}]
         return {'module': {'id': mid}, 'printers': printers}
@@ -64,7 +65,7 @@ class Praxisdrucker(Umgebung):
         self.assertEqual((b['arbeitsgruppe'], b['dateifreigaben']), ('PRAXIS', ['fax/ablage']))
         self.assertNotIn('kennwort', json.dumps(b).lower())
         # Neue VM: nichts mehr da.
-        for datei in ('cups.json', 'state/freigaben.json', 'state/netz.json', 'state/dateifreigaben.json', 'kienzle-netz.conf'):
+        for datei in ('cups.json', 'state/freigaben.json', 'state/netz.json', 'state/dateifreigaben.json', 'praxisherz-netz.conf'):
             (self.t / datei).unlink(missing_ok=True)
         b['drucker'].append({'name': 'Böse Name', 'uri': 'file:///etc/shadow', 'beschreibung': 'Praxisherz Bondrucker', 'freigabe': []})
         b['drucker'].append({'name': 'Fremd', 'uri': 'socket://192.0.2.81:9100', 'beschreibung': 'nicht von hier', 'freigabe': []})
@@ -95,12 +96,12 @@ class Praxisdrucker(Umgebung):
         names = {x['name']: x for x in self.d.queues()}
         self.assertTrue(names['TM-m30III']['managed'] and names['A4-Empfang']['share'] == ['ipp', 'samba'])
         self.d.samba()
-        conf = (self.t / 'kienzle-drucker.conf').read_text()
+        conf = (self.t / 'praxisherz-drucker.conf').read_text()
         self.assertIn('[A4-Empfang]', conf)
         self.assertNotIn('[TM-m30III]', conf)
         self.assertIn('entfernt', self.d.remove('A4-Empfang'))
         self.d.samba()
-        self.assertNotIn('A4-Empfang', (self.t / 'kienzle-drucker.conf').read_text())
+        self.assertNotIn('A4-Empfang', (self.t / 'praxisherz-drucker.conf').read_text())
 
     def test_eingaben(self):
         for kind, name, addr in (('egal', '', '192.0.2.80'), ('bon', 'mit Leerzeichen', '192.0.2.80'), ('bon', 'x' * 41, '192.0.2.80'),
@@ -110,7 +111,7 @@ class Praxisdrucker(Umgebung):
                 self.d.add(kind, name, addr, [])
         with self.assertRaises(self.d.Fehler):
             self.d.add('bon', '', '192.0.2.80', ['nfs'])
-        os.environ['KIENZLE_DRUCKER_PROBE'] = 'nein'
+        os.environ['PRAXISHERZ_DRUCKER_PROBE'] = 'nein'
         with self.assertRaisesRegex(self.d.Fehler, 'antwortet kein Bondrucker'):
             self.d.add('bon', '', '192.0.2.1', [])
 
@@ -172,14 +173,14 @@ class Virtuell(Umgebung):
         self.registry(self.module())
         notes = self.d.sync()
         self.assertIn('Beispiel-Drucker: angelegt bzw. aktualisiert.', notes)
-        backend = self.t / 'backend' / 'kienzle-beispiel-beispiel-drucker'
+        backend = self.t / 'backend' / 'praxisherz-beispiel-beispiel-drucker'
         self.assertEqual(stat.S_IMODE(backend.stat().st_mode), 0o755)
-        self.assertEqual(stat.S_IMODE((self.t / 'ppd' / 'kienzle-beispiel-beispiel-drucker.ppd').stat().st_mode), 0o644)
+        self.assertEqual(stat.S_IMODE((self.t / 'ppd' / 'praxisherz-beispiel-beispiel-drucker.ppd').stat().st_mode), 0o644)
         q = self.cups()['queues']['Beispiel-Drucker']
-        self.assertEqual(q['uri'], 'kienzle-beispiel-beispiel-drucker:/Beispiel-Drucker')
+        self.assertEqual(q['uri'], 'praxisherz-beispiel-beispiel-drucker:/Beispiel-Drucker')
         self.assertTrue(q['desc'].startswith('Praxisherz Modul beispiel:'))
         self.assertIn('printer-is-shared=true', q['options'])
-        self.assertIn('[Beispiel-Drucker]', (self.t / 'kienzle-drucker.conf').read_text())
+        self.assertIn('[Beispiel-Drucker]', (self.t / 'praxisherz-drucker.conf').read_text())
         calls = len(self.cups()['calls'])
         self.assertEqual(self.d.sync(), [], 'zweiter Abgleich ändert etwas')
         self.assertFalse([c for c in self.cups()['calls'][calls:] if c[0] == 'lpadmin'])
@@ -190,7 +191,7 @@ class Virtuell(Umgebung):
         self.assertIn('Beispiel-Drucker: entfernt (Modul beispiel nicht mehr installiert).', self.d.sync())
         self.assertNotIn('Beispiel-Drucker', self.cups()['queues'])
         self.assertFalse(backend.exists())
-        self.assertNotIn('Beispiel', (self.t / 'kienzle-drucker.conf').read_text())
+        self.assertNotIn('Beispiel', (self.t / 'praxisherz-drucker.conf').read_text())
 
     def test_fremder_name_und_symlink(self):
         (self.t / 'cups.json').write_text(json.dumps({'queues': {'Beispiel-Drucker': {'uri': 'ipp://192.0.2.7/x', 'desc': 'Von Hand', 'options': []}}, 'jobs': [], 'calls': []}))
@@ -226,7 +227,7 @@ class WindowsNetz(Umgebung):
     def test_arbeitsgruppe(self):
         self.assertEqual(self.d.network()['arbeitsgruppe'], 'WORKGROUP')
         self.assertIn('PRAXIS', self.d.set_workgroup('praxis'))
-        self.assertIn('workgroup = PRAXIS\n   server role = standalone server', (self.t / 'kienzle-netz.conf').read_text())
+        self.assertIn('workgroup = PRAXIS\n   server role = standalone server', (self.t / 'praxisherz-netz.conf').read_text())
         for bad in ('', 'mit leer', 'x' * 16, 'A\nsecurity = user'):
             with self.subTest(bad), self.assertRaises(self.d.Fehler):
                 self.d.set_workgroup(bad)
@@ -244,8 +245,8 @@ class IppEverywhere(Umgebung):
     def test_gefaelschtes_modulverzeichnis(self):
         """Werte aus dem Modulverzeichnis landen in einer Einheit, die root startet: ein Zeilenumbruch darf keine eigene Zeile ergeben."""
         m = self.printer()
-        gut = {**m['printers'][0], 'modul': 'beispiel', 'scheme': 'kienzle-beispiel-beispiel-pdf'}
-        self.assertIn('User=ks-beispiel', self.d.unit_text(gut, 47100))
+        gut = {**m['printers'][0], 'modul': 'beispiel', 'scheme': 'praxisherz-beispiel-beispiel-pdf'}
+        self.assertIn('User=ph-beispiel', self.d.unit_text(gut, 47100))
         for feld, wert in (('name', 'x\nUser=root'), ('modul', 'beispiel\nUser=root'), ('formats', ['application/pdf\nUser=root']),
                            ('command', 'printer/druck -x'), ('command', '../../bin/sh'), ('scheme', 'a b'), ('formats', [])):
             with self.assertRaises(self.d.Fehler, msg=feld):
@@ -266,8 +267,8 @@ class IppEverywhere(Umgebung):
         with mock.patch.object(self.d, '_port_open', side_effect=lambda port: port == 47100 and (self.t / 'units').exists()):
             notes = self.d.sync()
         self.assertIn('Beispiel-PDF: angelegt bzw. aktualisiert.', notes)
-        unit = (self.t / 'units' / 'kienzle-drucker-beispiel-beispiel-pdf.service').read_text()
-        for part in ('User=ks-beispiel', '-p 47100 -n localhost -r off', f'-c {self.t}/opt/beispiel/current/printer/druck', '-f application/pdf',
+        unit = (self.t / 'units' / 'praxisherz-drucker-beispiel-beispiel-pdf.service').read_text()
+        for part in ('User=ph-beispiel', '-p 47100 -n localhost -r off', f'-c {self.t}/opt/beispiel/current/printer/druck', '-f application/pdf',
                      'NoNewPrivileges=yes', f'ReadWritePaths={self.t}/data/beispiel -{self.d.ABLAGE_SPOOL}/beispiel'):
             self.assertIn(part, unit)
         q = self.cups()['queues']['Beispiel-PDF']
@@ -282,14 +283,14 @@ class IppEverywhere(Umgebung):
         self.assertNotIn('vnd.cups-pdf', text)      # sonst bietet CUPS zusätzlich JPEG/PNG/TIFF/Raster an
         self.assertEqual(text.count('*cupsFilter2:'), 3)
         self.assertEqual(stat.S_IMODE(ppd.stat().st_mode), 0o644)
-        self.assertIn(['restart', 'kienzle-drucker-beispiel-beispiel-pdf.service'], self.cups()['systemctl'])
+        self.assertIn(['restart', 'praxisherz-drucker-beispiel-beispiel-pdf.service'], self.cups()['systemctl'])
         with mock.patch.object(self.d, '_port_open', return_value=True):
             self.assertEqual(self.d.sync(), [], 'zweiter Abgleich ändert etwas')
         self.registry()
         self.d.sync()
         self.assertNotIn('Beispiel-PDF', self.cups()['queues'])
-        self.assertFalse((self.t / 'units' / 'kienzle-drucker-beispiel-beispiel-pdf.service').exists())
-        self.assertIn(['disable', '--now', 'kienzle-drucker-beispiel-beispiel-pdf.service'], self.cups()['systemctl'])
+        self.assertFalse((self.t / 'units' / 'praxisherz-drucker-beispiel-beispiel-pdf.service').exists())
+        self.assertIn(['disable', '--now', 'praxisherz-drucker-beispiel-beispiel-pdf.service'], self.cups()['systemctl'])
 
     def freigaben(self):
         return json.loads((self.d.STATE / 'freigaben.json').read_text())
@@ -327,8 +328,8 @@ class IppEverywhere(Umgebung):
                 return self.d.sync()
         sync()
         self.assertEqual(sorted(self.cups()['queues']), ['vFax'], 'ohne Datei: Vorgabe')
-        unit = (self.t / 'units' / 'kienzle-drucker-beispiel-vfax.service').read_text()
-        self.assertIn('Environment=KIENZLE_DRUCKER=vFax', unit)
+        unit = (self.t / 'units' / 'praxisherz-drucker-beispiel-vfax.service').read_text()
+        self.assertIn('Environment=PRAXISHERZ_DRUCKER=vFax', unit)
         datei = self.t / 'data' / 'beispiel' / 'drucker.json'
         datei.parent.mkdir(parents=True)
         # fremde Namen, doppelte und zu viele werden ignoriert
@@ -339,7 +340,7 @@ class IppEverywhere(Umgebung):
         datei.write_text(json.dumps({'drucker': [{'name': 'vFax2'}]}))
         sync()
         self.assertEqual(sorted(self.cups()['queues']), ['vFax2'])
-        self.assertFalse((self.t / 'units' / 'kienzle-drucker-beispiel-vfax.service').exists())
+        self.assertFalse((self.t / 'units' / 'praxisherz-drucker-beispiel-vfax.service').exists())
         datei.write_text('kaputt')
         sync()
         self.assertEqual(sorted(self.cups()['queues']), ['vFax'], 'kaputte Datei: Vorgabe')
@@ -355,8 +356,8 @@ class IppEverywhere(Umgebung):
         m['printers'][0].pop('backend')
         self.registry(m)
         self.d.sync()
-        self.assertEqual(self.cups()['queues']['Beispiel-Drucker']['uri'], 'kienzle-leer:/Beispiel-Drucker')
-        self.assertFalse((self.t / 'backend' / 'kienzle-beispiel-beispiel-drucker').exists())
+        self.assertEqual(self.cups()['queues']['Beispiel-Drucker']['uri'], 'praxisherz-leer:/Beispiel-Drucker')
+        self.assertFalse((self.t / 'backend' / 'praxisherz-beispiel-beispiel-drucker').exists())
 
 
 class Anfragen(Umgebung):
@@ -371,12 +372,12 @@ class Anfragen(Umgebung):
         self.assertEqual([q['name'] for q in s['warteschlangen']], ['Bon'])
         self.assertEqual(len(self.request({'action': 'suchen'})['gefunden']), 3)
         self.assertTrue(self.request({'action': 'freigabe', 'name': 'Bon', 'freigabe': []})['letzte']['ok'])
-        self.assertNotIn('[Bon]', (self.t / 'kienzle-drucker.conf').read_text())
+        self.assertNotIn('[Bon]', (self.t / 'praxisherz-drucker.conf').read_text())
         self.assertTrue(self.request({'action': 'testseite', 'name': 'Bon'})['letzte']['ok'])
         for bad in ({'action': 'entfernen', 'name': '../x'}, {'action': 'loeschen'}, 'kein json', {'action': 'freigabe', 'name': 'Bon', 'freigabe': 'samba'}):
             with self.subTest(bad):
                 self.assertFalse(self.request(bad)['letzte']['ok'])
-        os.environ['KIENZLE_DRUCKER_UID'] = str(os.getuid() + 1)
+        os.environ['PRAXISHERZ_DRUCKER_UID'] = str(os.getuid() + 1)
         self.assertFalse(self.request({'action': 'entfernen', 'name': 'Bon'})['letzte']['ok'])
         self.assertIn('Bon', self.cups()['queues'])
 
@@ -387,15 +388,15 @@ class Dateifreigaben(Umgebung):
     def modul(self, **ueberschreiben):
         f = {'id': 'ablage', 'name': 'Fax-Ausgang', 'label': 'Faxe zum Senden ablegen', 'path': str(self.t / 'data/fax/ablage')}
         f.update(ueberschreiben)
-        return {'module': {'id': 'fax'}, 'system': {'user': 'ks-fax', 'data': str(self.t / 'data/fax')}, 'fileshares': [f]}
+        return {'module': {'id': 'fax'}, 'system': {'user': 'ph-fax', 'data': str(self.t / 'data/fax')}, 'fileshares': [f]}
 
     def setUp(self):
         super().setUp()
-        p = mock.patch.dict(os.environ, {'KIENZLE_DRUCKER_DATEN': str(self.t / 'data')})
+        p = mock.patch.dict(os.environ, {'PRAXISHERZ_DRUCKER_DATEN': str(self.t / 'data')})
         p.start()
         self.addCleanup(p.stop)
-        import kienzle.drucker
-        self.d = importlib.reload(kienzle.drucker)
+        import praxisherz.drucker
+        self.d = importlib.reload(praxisherz.drucker)
 
     def test_standardmaessig_aus_und_ein_aus(self):
         self.registry(self.modul())
@@ -406,10 +407,10 @@ class Dateifreigaben(Umgebung):
             self.d.dispatch({'action': 'dateifreigabe', 'key': 'fax/ablage', 'an': True})
         with self.assertRaises(self.d.Fehler):
             self.d.dispatch({'action': 'dateifreigabe', 'key': 'fax/ablage', 'an': True, 'kennwort': 'kurz'})
-        self.assertIn('Benutzer ks-fax', self.d.dispatch({'action': 'dateifreigabe', 'key': 'fax/ablage', 'an': True, 'kennwort': 'geheim-1234'}))
-        self.assertEqual(self.cups()['smbpasswd'], [[['-a', '-s', 'ks-fax'], 'geheim-1234\ngeheim-1234\n']])
+        self.assertIn('Benutzer ph-fax', self.d.dispatch({'action': 'dateifreigabe', 'key': 'fax/ablage', 'an': True, 'kennwort': 'geheim-1234'}))
+        self.assertEqual(self.cups()['smbpasswd'], [[['-a', '-s', 'ph-fax'], 'geheim-1234\ngeheim-1234\n']])
         conf = self.d.SAMBA.read_text()
-        for zeile in ('[Fax-Ausgang]', f'path = {self.t}/data/fax/ablage', 'guest ok = no', 'valid users = ks-fax', 'read only = no', 'force user = ks-fax', 'create mask = 0600',
+        for zeile in ('[Fax-Ausgang]', f'path = {self.t}/data/fax/ablage', 'guest ok = no', 'valid users = ph-fax', 'read only = no', 'force user = ph-fax', 'create mask = 0600',
                       'veto files = /.*/', 'follow symlinks = no'):
             self.assertIn(zeile, conf)
         ordner = self.t / 'data/fax/ablage'
@@ -419,7 +420,7 @@ class Dateifreigaben(Umgebung):
         self.d.dispatch({'action': 'dateifreigabe', 'key': 'fax/ablage', 'an': True})
         self.assertEqual(len(self.cups()['smbpasswd']), 1)
         self.assertIn('ausgeschaltet', self.d.dispatch({'action': 'dateifreigabe', 'key': 'fax/ablage', 'an': False}))
-        self.assertEqual(self.cups()['smbpasswd'][-1][0], ['-x', 'ks-fax'])
+        self.assertEqual(self.cups()['smbpasswd'][-1][0], ['-x', 'ph-fax'])
         self.assertNotIn('Fax-Ausgang', self.d.SAMBA.read_text())
 
     def test_ungueltiges_wird_abgelehnt(self):
@@ -443,7 +444,7 @@ class Dateifreigaben(Umgebung):
         self.d.set_fileshare('fax/ablage', True, 'geheim-1234')
         self.d.samba()
         self.assertIn('[Fax-Ausgang]', self.d.SAMBA.read_text())
-        self.registry({'module': {'id': 'fax'}, 'system': {'user': 'ks-fax'}})
+        self.registry({'module': {'id': 'fax'}, 'system': {'user': 'ph-fax'}})
         self.d.samba()
         self.assertNotIn('Fax-Ausgang', self.d.SAMBA.read_text())
 

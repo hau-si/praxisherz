@@ -1,4 +1,4 @@
-"""Tests für die Gmail-Verbindung (OAuth, core/lib/kienzle/verbindungen.py) mit nachgebautem Google-Aufruf; nur erfundene Adressen und Schlüssel."""
+"""Tests für die Gmail-Verbindung (OAuth, core/lib/praxisherz/verbindungen.py) mit nachgebautem Google-Aufruf; nur erfundene Adressen und Schlüssel."""
 import base64
 import json
 import sys
@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'core' / 'lib'))
-from kienzle import verbindungen as v  # noqa: E402
+from praxisherz import verbindungen as v  # noqa: E402
 
 CID = '1234567890-abc.apps.googleusercontent.com'
 G = {'art': 'gmail', 'client_id': CID, 'client_secret': 'GOCSPX-x', 'refresh_token': 'r-token', 'absender': 'praxis@gmail.example'}

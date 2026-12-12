@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Startet ein Hilfsprogramm direkt (Argumentliste, keine Shell) mit Zeitgrenze.

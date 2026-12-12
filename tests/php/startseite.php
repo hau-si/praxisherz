@@ -4,9 +4,9 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
-require_once dirname(__DIR__, 2) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 
-use Kienzle\Core\{Backup, Connections, SystemStatus};
+use Praxisherz\Core\{Backup, Connections, SystemStatus};
 
 /** Nachgebildetes /proc und /sys in einem Verzeichnis. */
 function sys_fixture(string $dir, array $o = []): SystemStatus {
@@ -63,8 +63,8 @@ function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
     $env = new Env();
     $mods = $env->modules->all();
     $mods['kasse']['web']['hinweise'] = true;
-    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
-    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    $env->modules = \Praxisherz\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
     check($env->modules->wantsHints('kasse') && !$env->modules->wantsHints('beispiel'), 'Schalter aus dem Manifest');
     [$bert] = $env->user('bert');
     $env->users->setAccess($bert, 'kasse', false, ['paid']);
@@ -80,11 +80,11 @@ function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
     // Die Quelle steht in der Seitenleiste: dort setzt core.js den Zähler, die Karte nutzt dieselbe Abfrage.
     check(str_contains($html, '<div class="menu-app" draggable="true" data-app="' . $pfad . '/" data-modul="kasse" data-hinweise="' . $pfad . '" data-name="' . $env->modules->name('kasse') . '">') && substr_count($html, ' data-hinweise="') === 1,
         'Seitenleiste markiert nur das meldende Modul');
-    $menue = (new KienzleModul('kasse', ['KIENZLE_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue'), 'REQUEST_URI' => $pfad . '/']));
+    $menue = (new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Menue'), 'REQUEST_URI' => $pfad . '/']));
     check($menue->menue()['hinweise'] === [$pfad . '/'], 'Menü für Modulseiten nennt die meldenden Module: ' . json_encode($menue->menue()['hinweise']));
     $rahmen = $menue->rahmen('Kasse', '<p>x</p>');
     check(str_contains($rahmen, 'data-hinweise="' . $pfad . '"') && substr_count($rahmen, ' data-hinweise="') === 1, 'auch Modulseiten tragen die Marke in der Seitenleiste');
-    check((new KienzleModul('kasse', ['KIENZLE_MENUE' => rawurlencode('{"apps":{"/kasse/":"Kasse"},"hinweise":["/fremd/","/kasse/",7]}')]))->menue()['hinweise'] === ['/kasse/'], 'nur eigene Anwendungen als Quelle');
+    check((new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => rawurlencode('{"apps":{"/kasse/":"Kasse"},"hinweise":["/fremd/","/kasse/",7]}')]))->menue()['hinweise'] === ['/kasse/'], 'nur eigene Anwendungen als Quelle');
     check(strpos($html, 'id="ueberblick"') < strpos($html, 'Ihre Module'), 'Überblick steht über der Modulliste');
     $c = new Browser($env);
     $c->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
@@ -104,14 +104,14 @@ function test_was_ist_neu(): void {
         ['version' => '0.22.0-beta.12', 'punkte' => [['titel' => 'Für alle', 'text' => 'Text <b>', 'link' => '/konto#x', 'modul' => ''], ['titel' => 'Nur Kasse', 'text' => '', 'link' => 'https://example.org/', 'modul' => 'kasse'],
             ['titel' => 'Nur Verwaltung', 'text' => '', 'link' => '//example.org', 'modul' => 'admin'], ['titel' => '', 'text' => 'ohne Titel']]],
         ['version' => 'kaputt', 'punkte' => [['titel' => 'Nie']]], 'Unsinn']));
-    $n = new \Kienzle\Core\Neuigkeiten($datei);
+    $n = new \Praxisherz\Core\Neuigkeiten($datei);
     check($n->stand() === '0.22.0-beta.12', 'neueste Version (beta.12 nach beta.5): ' . $n->stand());
     check(array_column($n->seit(null, [], false), 'titel') === ['Für alle'] && array_column($n->seit(null, ['kasse'], true), 'titel') === ['Für alle', 'Nur Kasse', 'Nur Verwaltung'], 'ohne Merker nur die neueste Version, nach Zugriff gefiltert');
     check($n->seit(null, ['kasse'], true)[1]['link'] === '' && $n->seit(null, ['kasse'], true)[2]['link'] === '' && $n->seit(null, [], false)[0]['link'] === '/konto#x', 'nur Adressen dieses Servers als Link');
     check($n->seit('0.22.0-beta.12', ['kasse'], true) === [] && array_column($n->seit('0.22.0-beta.4', [], false), 'titel') === ['Für alle', 'Alt'] && count($n->seit('0.22.0-beta.4', [], false, 1)) === 1, 'nur Neueres als das Gelesene, begrenzt');
-    check((new \Kienzle\Core\Neuigkeiten($datei . '.fehlt'))->stand() === '', 'fehlende Datei ist kein Fehler');
+    check((new \Praxisherz\Core\Neuigkeiten($datei . '.fehlt'))->stand() === '', 'fehlende Datei ist kein Fehler');
     // Die mitgelieferte Datei ist gültig und gehört zur aktuellen Version der Basis.
-    $echt = new \Kienzle\Core\Neuigkeiten(dirname(__DIR__, 2) . '/core/neuigkeiten.json');
+    $echt = new \Praxisherz\Core\Neuigkeiten(dirname(__DIR__, 2) . '/core/neuigkeiten.json');
     check($echt->stand() !== '' && version_compare($echt->stand(), trim((string)file_get_contents(dirname(__DIR__, 2) . '/core/VERSION')), '<=') && count($echt->seit(null, ['tasks', 'kasse', 'fax'], true)) >= 1, 'core/neuigkeiten.json lesbar, nicht neuer als core/VERSION');
 
     $env = new Env();
@@ -139,7 +139,7 @@ function test_ton_bei_neuem(): void {
     check(str_contains($b->get('/')->body, ' data-ton="1"'), 'Vorgabe: Ton an');
     $k = $b->get('/konto')->body;
     check(str_contains($k, '<div id="hinweise"><details class="fold"><summary><h2>Hinweise</h2><span class="tag fold-status ok">Ton an</span>') && str_contains($k, 'action="/konto/hinweise"') && str_contains($k, 'data-ton-probe'), 'Mein Konto: Schalter und Probe');
-    $menue = fn() => (new KienzleModul('kasse', ['KIENZLE_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue'), 'REQUEST_URI' => '/kasse/']));
+    $menue = fn() => (new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Menue'), 'REQUEST_URI' => '/kasse/']));
     check($menue()->menue()['ton'] === true && str_contains($menue()->rahmen('Kasse', '<p>x</p>'), ' data-ton="1"'), 'Modulseiten tragen data-ton');
     $r = $b->post('/konto/hinweise', []);
     check((string)$r->header('Location') === '/konto#hinweise' && $env->db->setting('ton.' . $bert) === '0', 'abgeschaltet gespeichert');
@@ -174,8 +174,8 @@ function test_mobile_leiste_unten(): void {
     $env = new Env();
     $mods = $env->modules->all();
     foreach (['fax', 'qm', 'tasks'] as $id) { $m = $mods['beispiel']; $m['module']['id'] = $id; $m['module']['name'] = ucfirst($id); $m['web']['path'] = '/' . $id; $mods[$id] = $m; }
-    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
-    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    $env->modules = \Praxisherz\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
     [$bert] = $env->user('bert');
     foreach (array_keys($env->modules->all()) as $id) $env->users->setAccess($bert, $id, false, [$id === 'kasse' ? 'paid' : 'ansehen']);
     $b = new Browser($env);
@@ -185,10 +185,10 @@ function test_mobile_leiste_unten(): void {
         'Leiste unten: Start, drei Anwendungen, Mehr');
     check(str_contains($html, '<button type="button" class="link ansicht-wahl" data-ansicht hidden></button>') && substr_count($html, 'data-mnav-app=') === 3, 'Seitenleiste als Ziel von „Mehr“, Umschalter zunächst verborgen');
     // Modulseite der letzten Anwendung (nicht unter den ersten drei): sie nimmt den dritten Platz ein und ist markiert.
-    $apps = array_keys(json_decode(rawurldecode((string)$b->get('/_auth/tasks')->header('X-Kienzle-Menue')), true)['apps']);
+    $apps = array_keys(json_decode(rawurldecode((string)$b->get('/_auth/tasks')->header('X-Praxisherz-Menue')), true)['apps']);
     $letzte = end($apps);
     $id = trim($letzte, '/');
-    $rahmen = (new KienzleModul($id, ['KIENZLE_MENUE' => (string)$b->get('/_auth/' . $id)->header('X-Kienzle-Menue'), 'REQUEST_URI' => $letzte]))->rahmen('Modul', '<p>x</p>');
+    $rahmen = (new PraxisherzModul($id, ['PRAXISHERZ_MENUE' => (string)$b->get('/_auth/' . $id)->header('X-Praxisherz-Menue'), 'REQUEST_URI' => $letzte]))->rahmen('Modul', '<p>x</p>');
     check(str_contains($rahmen, '<a href="' . $letzte . '" class="an" aria-current="page" data-mnav-app="' . $letzte . '">') && substr_count($rahmen, 'data-mnav-app=') === 3 && !str_contains($rahmen, 'data-mnav-mehr aria-expanded="false" class="an"'),
         'geöffnete Anwendung steht in der Leiste, auch wenn sie nicht zu den ersten drei gehört');
     check(str_contains($b->get('/konto')->body, 'data-mnav-mehr aria-expanded="false" class="an">'), 'auf Seiten außerhalb der Leiste ist „Mehr“ markiert');

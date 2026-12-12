@@ -37,22 +37,22 @@ autoinstall:
   late-commands:
     # Praxisherz aus dem Repository holen und beim ersten Start installieren (Netz ist dann sicher verfügbar).
     # Früherer Repo-Name: GitHub leitet nach der Umbenennung in hau-si/praxisherz weiter; gilt vorher und nachher.
-    - curtin in-target -- git clone --depth 1 https://github.com/hau-si/praxisherz.git /opt/kienzle-installer
+    - curtin in-target -- git clone --depth 1 https://github.com/hau-si/praxisherz.git /opt/praxisherz-installer
     - |
-      cat > /target/etc/systemd/system/kienzle-erstinstallation.service <<'UNIT'
+      cat > /target/etc/systemd/system/praxisherz-erstinstallation.service <<'UNIT'
       [Unit]
       Description=Praxisherz: Erstinstallation
       After=network-online.target
       Wants=network-online.target
-      ConditionPathExists=!/var/lib/kienzle/core/core.sqlite
+      ConditionPathExists=!/var/lib/praxisherz/core/core.sqlite
 
       [Service]
       Type=oneshot
-      ExecStart=/usr/bin/bash /opt/kienzle-installer/installer/install.sh --name <SERVERNAME> --praxis "<PRAXISNAME>"
+      ExecStart=/usr/bin/bash /opt/praxisherz-installer/installer/install.sh --name <SERVERNAME> --praxis "<PRAXISNAME>"
       StandardOutput=journal+console
       TimeoutStartSec=3600
 
       [Install]
       WantedBy=multi-user.target
       UNIT
-    - curtin in-target -- systemctl enable kienzle-erstinstallation.service
+    - curtin in-target -- systemctl enable praxisherz-erstinstallation.service

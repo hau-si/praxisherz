@@ -22,7 +22,7 @@ class Vorlagen(unittest.TestCase):
         text = (VORLAGEN / 'smb.conf').read_text()
         self.assertEqual(re.findall(r'^\[(\w+)\]', text, re.M), ['global'])
         self.assertIn('load printers = no', text)
-        self.assertTrue(text.rstrip().endswith('include = /etc/samba/kienzle-drucker.conf'))
+        self.assertTrue(text.rstrip().endswith('include = /etc/samba/praxisherz-drucker.conf'))
         self.assertIn('server min protocol = SMB3', text)
         self.assertIn('disable netbios = yes', text)
 
@@ -51,7 +51,7 @@ class Vorlagen(unittest.TestCase):
             self.assertEqual(subprocess.run(['openssl', 'pkey', '-pubin', '-in', str(k), '-noout'], capture_output=True).returncode, 0, k.name)
         self.assertIn('lizenz.praxisherz.de', (ROOT / 'installer' / 'lizenz' / 'server.json').read_text())
         text = (VORLAGEN / 'php-fpm-core.conf').read_text()
-        self.assertIn('/var/lib/kienzle/lizenz/', text)
+        self.assertIn('/var/lib/praxisherz/lizenz/', text)
 
     def test_lizenztext_ueberall_gleich(self):
         # Die Lizenz liegt im Repository, im Update-Archiv der Basis und in den Archiven der Module mit übernommenem Code vor und muss überall dieselbe sein.
@@ -71,11 +71,11 @@ class Vorlagen(unittest.TestCase):
     def test_php_darf_status_lesen(self):
         text = (VORLAGEN / 'php-fpm-core.conf').read_text()
         basedir = re.search(r'^php_admin_value\[open_basedir\] = (.*)$', text, re.M).group(1).split(':')
-        for d in ('/var/lib/kienzle/firewall/', '/var/lib/kienzle/update/', '/var/lib/kienzle/verbindungen/', '/var/lib/kienzle/sicherung/',
-                  '/var/lib/kienzle/ueberblick/', '/usr/bin/qrencode', '/etc/kienzle/ca/ca.crt', '/etc/kienzle/ca/server.crt'):
+        for d in ('/var/lib/praxisherz/firewall/', '/var/lib/praxisherz/update/', '/var/lib/praxisherz/verbindungen/', '/var/lib/praxisherz/sicherung/',
+                  '/var/lib/praxisherz/ueberblick/', '/usr/bin/qrencode', '/etc/praxisherz/ca/ca.crt', '/etc/praxisherz/ca/server.crt'):
             self.assertIn(d, basedir)
         for unit in ('firewall', 'update', 'verbindungen', 'sicherung'):
-            self.assertIn(f'/etc/systemd/system/kienzle-{unit}.path', basedir)
+            self.assertIn(f'/etc/systemd/system/praxisherz-{unit}.path', basedir)
         self.assertFalse([e for e in basedir if not e.endswith('/') and not Path(e).name], 'Vorsilben gelten in PHP nicht')
 
     def test_php_darf_serverwerte_lesen(self):
@@ -106,7 +106,7 @@ class Vorlagen(unittest.TestCase):
         import subprocess
         readme = (ROOT / 'README.md').read_text()
         keys = sorted((ROOT / 'installer' / 'release-keys').glob('*.pem'))
-        self.assertEqual([k.name for k in keys], ['kienzle-release-2026.pub.pem', 'kienzle-reserve-2026.pub.pem'])
+        self.assertEqual([k.name for k in keys], ['praxisherz-release-2026.pub.pem', 'praxisherz-reserve-2026.pub.pem'])
         for k in keys:
             text = k.read_text()
             self.assertNotIn('PRIVATE', text, f'{k.name}: privater Schlüssel im Repository')
@@ -118,7 +118,7 @@ class Vorlagen(unittest.TestCase):
         """Ein Git-Klon hat core/client-dist nicht: install.sh baut die Agent-Programme oder übernimmt die bisherigen (sonst Setup nur Skripte)."""
         t = (ROOT / 'installer' / 'install.sh').read_text()
         self.assertIn('STARTER_ZIEL="$tmp/client-dist"', t)
-        self.assertIn('/opt/kienzle/core/releases/*/client-dist', t)
+        self.assertIn('/opt/praxisherz/core/releases/*/client-dist', t)
         self.assertIn('${STARTER_ZIEL:-', (ROOT / 'scripts' / 'starter-bauen').read_text())
 
     def test_keine_echten_adressen(self):

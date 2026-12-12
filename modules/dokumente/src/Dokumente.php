@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
  * Dokumente des Posteingangs: anlegen, Listen, Angaben (Art, Absender, Patient), Vorlage bei Ärztin oder Arzt (Vidieren), Aufgaben,

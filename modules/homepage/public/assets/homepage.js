@@ -3,7 +3,7 @@
   'use strict';
   document.documentElement.classList.add('js');
   const basis = document.querySelector('meta[name="hp-basis"]')?.content || '/homepage';
-  const csrf = document.querySelector('meta[name="kienzle-csrf"]')?.content || '';
+  const csrf = document.querySelector('meta[name="praxisherz-csrf"]')?.content || '';
   const vorschau = document.getElementById('hp-vorschau');
   const datum = document.getElementById('hp-datum');
   let aktiv = null, zeit = null, folge = 0;
@@ -21,11 +21,11 @@
   async function vorschauLaden() {
     if (!vorschau) return;
     const daten = aktiv ? new URLSearchParams(new FormData(aktiv)) : new URLSearchParams();
-    daten.delete('kienzle-csrf');
+    daten.delete('praxisherz-csrf');
     daten.set('datum', datum?.value || '');
     const nr = ++folge;
     try {
-      const antwort = await fetch(basis + '/vorschau', {method: 'POST', headers: {'X-Kienzle-Csrf': csrf, 'Content-Type': 'application/x-www-form-urlencoded'}, body: daten, credentials: 'same-origin'});
+      const antwort = await fetch(basis + '/vorschau', {method: 'POST', headers: {'X-Praxisherz-Csrf': csrf, 'Content-Type': 'application/x-www-form-urlencoded'}, body: daten, credentials: 'same-origin'});
       if (!antwort.ok || nr !== folge) return;
       vorschau.innerHTML = await antwort.text();
     } catch (e) { /* Vorschau ist nur eine Hilfe */ }

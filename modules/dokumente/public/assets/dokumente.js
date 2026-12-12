@@ -1,7 +1,7 @@
 // Modul Dokumente: Filter der Liste, Akte öffnen, Hochladen (roh, nie als Formular), stille Abfrage auf Neues.
 (function () {
   'use strict';
-  var csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+  var csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
   var melde = function (text, ok, bei) {
     if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(text, !!ok, bei || null);
   };
@@ -70,7 +70,7 @@
           return;
         }
         zeige('Lade hoch: ' + d.name + ' …');
-        fetch(feld.dataset.dkHochladen, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Dokumente-Datei': encodeURIComponent(d.name)}, body: d})
+        fetch(feld.dataset.dkHochladen, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf, 'X-Dokumente-Datei': encodeURIComponent(d.name)}, body: d})
           .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t) || {}; } catch (e2) { j = {}; } return {ok: r.ok, status: r.status, j: j}; }); })
           .then(function (r) { if (r.ok) fertig++; else fehler.push(d.name + ': ' + (r.j.error || 'Hochladen nicht möglich (HTTP ' + r.status + ').')); })
           .catch(function () { fehler.push(d.name + ': Keine Verbindung zum Server.'); })

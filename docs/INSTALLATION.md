@@ -53,7 +53,7 @@ Prüfliste für die Test-VM: `docs/VM-TEST.md`.
    `CIDATA` legen (z. B. `cloud-localds seed.iso user-data meta-data`) und beides an die VM hängen.
 3. Von der Standard-ISO starten. **Achtung:** das größte Laufwerk der VM wird ohne Rückfrage gelöscht.
 4. Beim ersten Start läuft der Installer von Praxisherz von selbst. Den Einrichtungslink zeigt danach
-   `sudo journalctl -u kienzle-erstinstallation` bzw. `sudo kienzle-admin einrichtungslink`.
+   `sudo journalctl -u praxisherz-erstinstallation` bzw. `sudo praxisherz-admin einrichtungslink`.
 
 ## Fertige VM (vm/): einfachster Weg
 
@@ -86,9 +86,9 @@ davon starten.
   und **Servername/Benutzer/Passwort** (Vorschlag: Servername `praxisherz`, Benutzer `praxisadmin`). Sprache, Tastatur (de), Zeitzone, SSH-Server und Sicherheitsupdates laufen ohne Rückfrage.
 - **Startmenü:** Vorgabe ist *Endversion*: die neueste Endversion aus `main`; ist sie nicht signiert oder gibt es noch keine (dann die neueste Vorabversion), erscheint am
   Bildschirm eine Warnung mit Rückfrage (j/n). Dazu *nur signierte Endversion* und *Beta-Vorabversionen*. Die Einträge für die Zweige entfallen (Repository privat).
-- **Danach** holt `kienzle-holen` beim ersten Start das neueste Release des Kanals, prüft die Ed25519-Signatur mit den Schlüsseln aus
-  `installer/release-keys` (in der ISO eingebettet), packt es nach `/opt/kienzle-installer` und startet `install.sh`. Schlägt etwas fehl, bleibt das
-  System bestehen und der Dienst versucht es nach 2 Minuten erneut (`sudo journalctl -u kienzle-erstinstallation`).
+- **Danach** holt `praxisherz-holen` beim ersten Start das neueste Release des Kanals, prüft die Ed25519-Signatur mit den Schlüsseln aus
+  `installer/release-keys` (in der ISO eingebettet), packt es nach `/opt/praxisherz-installer` und startet `install.sh`. Schlägt etwas fehl, bleibt das
+  System bestehen und der Dienst versucht es nach 2 Minuten erneut (`sudo journalctl -u praxisherz-erstinstallation`).
 - **Adresse des Servers:** Der Anmeldebildschirm am Server zeigt von Anfang an `https://<Adresse>` für die Einrichtung im Browser (Datei `/etc/issue.d/praxisherz.issue`).
 - **Bauen:** `bash iso/bauen.sh` (Linux, braucht `xorriso`, `gpgv`): lädt die Ubuntu-ISO, prüft sie gegen `SHA256SUMS` mit GPG-Signatur (fester
   Fingerabdruck der Ubuntu-CD-Schlüssel), entfernt das große Dateisystem und ergänzt Menü und Autoinstall (Bezeichnung `CIDATA`).
@@ -100,7 +100,7 @@ davon starten.
 - nginx und php-fpm (nur Praxisherz; die Beispielseite der Distribution wird abgeschaltet), eigene Zertifizierungsstelle.
 - Dienste der Basis: Firewall, Updates, Verbindungen, Netzwerkspeicher, Sicherung, Einrichtungs-Überblick.
 - **CUPS und Samba als Druckserver** aus festen Vorlagen. Vorher werden die Vorlagen geprüft (`cupsd -t`, `testparm`),
-  die ursprünglichen Dateien liegen unter `/etc/kienzle/original/`. Samba hat keine Dateifreigaben, nur SMB 3, kein NetBIOS.
+  die ursprünglichen Dateien liegen unter `/etc/praxisherz/original/`. Samba hat keine Dateifreigaben, nur SMB 3, kein NetBIOS.
   Aus dem Praxisnetz erreichbar erst nach Freigabe in **Einrichtung → Sicherheit → Firewall** (IPP 631, Windows-Freigabe 445).
   Arbeitsgruppe: **Praxis → Drucker → Windows-Netz**. Windows 11 Pro (ab 24H2) lässt Gastzugriff auf
   Windows-Freigaben nicht mehr zu: dort über IPP drucken.
@@ -116,9 +116,9 @@ Mehrfaches Ausführen ist erlaubt; Schlüssel, Zertifizierungsstelle, Daten und 
 | `sudo bash installer/install.sh --admin-reset NAME` | Admin-Zugang an der Konsole zurücksetzen (neuer Einrichtungslink) |
 | `sudo bash installer/install.sh --kanal beta` | Update-Kanal festlegen (`stabil` oder `beta`) |
 | `sudo bash installer/install.sh --wiederherstellen` | Neue VM nach Totalausfall: Angaben vom Schlüsselblatt eingeben, alles kommt zurück |
-| `sudo kienzle-sicherung einstellungen-einspielen DATEI` | Export der Einstellungen zurücklegen, danach Installer erneut ausführen |
-| `sudo kienzle-module liste` | Installierte und verfügbare Module (sonst Einrichtung → Module im Webinterface) |
-| `sudo kienzle-module installieren kasse` / `entfernen kasse [--daten-loeschen]` | Modul an der Konsole installieren bzw. entfernen |
+| `sudo praxisherz-sicherung einstellungen-einspielen DATEI` | Export der Einstellungen zurücklegen, danach Installer erneut ausführen |
+| `sudo praxisherz-module liste` | Installierte und verfügbare Module (sonst Einrichtung → Module im Webinterface) |
+| `sudo praxisherz-module installieren kasse` / `entfernen kasse [--daten-loeschen]` | Modul an der Konsole installieren bzw. entfernen |
 
 ## Nach einem Totalausfall
 

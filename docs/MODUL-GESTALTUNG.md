@@ -68,17 +68,17 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 ### Symbole
 
 - **Eine Tabelle für alle** (seit Basis 0.22.0-beta.115): `core/php/Symbole.php` (`Symbole::ALLE`, geordnet in `Symbole::GRUPPEN`). Module zeichnen nichts selbst.
-  - PHP im Modul: `KienzleModul::symbol('loeschen')` (braucht `core_api = "3"`), Basis: `V::icon(…)` bzw. `Symbole::svg(…)`.
+  - PHP im Modul: `PraxisherzModul::symbol('loeschen')` (braucht `core_api = "3"`), Basis: `V::icon(…)` bzw. `Symbole::svg(…)`.
   - JavaScript: `Praxisherz.symbol('loeschen')` (liefert ein `<svg>`-Element; `core.js`), in Seiten ohne `core.js` `<svg class="ico"><use href="/assets/symbole.svg#loeschen"></use></svg>`.
   - Fehlt ein Symbol, in `Symbole::ALLE` **und** in einer Gruppe ergänzen und die Sammlung neu erzeugen:
-    `php -r 'require "core/php/bootstrap.php"; file_put_contents("core/public/assets/symbole.svg", Kienzle\Core\Symbole::sammlung());'`
+    `php -r 'require "core/php/bootstrap.php"; file_put_contents("core/public/assets/symbole.svg", Praxisherz\Core\Symbole::sammlung());'`
 - Liniensymbole im 24er-Raster, 18 × 18 px, Strichstärke immer 2, `aria-hidden="true"`. Keine Emojis und keine Zeichen wie Stern oder Zahnrad als Symbol, keine Bilddateien.
 - Gleiche Bedeutung, gleiches Symbol in allen Modulen (Auswahl; alle Namen stehen in `Symbole::GRUPPEN`): `start`, `liste` (Vorgänge, Listen, Protokolle), `einstellungen` (immer zuletzt),
   `statistik`, `bearbeiten`, `loeschen`, `ansehen`, `aktualisieren`, `archiv`, `senden`, `drucken`, `telefon`, `fax`, `mail`, `sms`, `karte`, `bar`, `ueberweisung`, `stern`/`stern-voll` (Favorit).
   Untersuchungsarten der Sonographie: `sono-abdomen`, `sono-urogenital`, `sono-carotis`, `sono-echo`, `sono-venen`, `sono-schilddruese`, `sono-thorax`, `sono-aorta`.
 - Medizinische Symbole (Gruppe „Medizin“, seit Basis 0.22.0-beta.243, u. a. für die Fragebögen): `herz`, `puls`, `lunge`, `magen`, `niere`, `gehirn`, `knochen`, `tropfen`,
   `spritze`, `tablette`, `virus`, `thermometer`, `schmerz`, `waage`, `ernaehrung`, `bewegung`, `schlaf`, `rauchen`, `glas`, `stimmung`, `kind`, `reise`, `schutz`.
-- **Patient aus T2med:** überall dieselbe Marke mit rotem Herz und „T2med“: `KienzleModul::t2medMarke()` bzw. `Praxisherz.t2medMarke()` (`.tag.t2med`). Nur zeigen, wenn der Patient wirklich per FHIR aus T2med kam.
+- **Patient aus T2med:** überall dieselbe Marke mit rotem Herz und „T2med“: `PraxisherzModul::t2medMarke()` bzw. `Praxisherz.t2medMarke()` (`.tag.t2med`). Nur zeigen, wenn der Patient wirklich per FHIR aus T2med kam.
 - Reine Symbolknöpfe (ohne Text, z. B. Löschen in Tabellenzeilen) brauchen `title` und `aria-label`.
 - `tests/core/test_symbole.py` lehnt eigene Zeichnungen, Emoji und andere Strichstärken in Modulen ab (Ausnahmen mit Grund dort in `AUSNAHMEN`).
 
@@ -113,7 +113,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 
 ### Hilfe, Einstellungen, Zähler, Meldungen (seit Basis 0.22.0-beta.115)
 
-- **Hilfe an Ort und Stelle:** `KienzleModul::hilfe('Text')` (Basis `V::hilfe`) neben Überschrift oder Beschriftung; kein langer grauer Erklärtext über Formularen.
+- **Hilfe an Ort und Stelle:** `PraxisherzModul::hilfe('Text')` (Basis `V::hilfe`) neben Überschrift oder Beschriftung; kein langer grauer Erklärtext über Formularen.
 - **Einstellungsseiten:** Bereiche als `details.fold` (mit `id`, Überschrift im `summary`, Zustand als `tag ok|warn|err`) in einem Behälter `<div data-einst>`. `core.js` zeigt sie als Liste links (Punkt grün/gelb/rot, Rot zuerst) und Inhalt rechts.
   Liegen die Bereiche auf mehreren Seiten (Telefon), baut das Modul dieselbe Leiste selbst: `<div class="einst-an"><nav class="einst-nav">` mit Zwischenüberschriften `<small class="einst-gruppe">` und Links `<a class="an"><i class="einst-pkt rot|gelb|grau"></i>Titel</a>`, daneben `<div class="einst-inhalt">` mit genau einem Bereich (`?b=<id>`).
 - **Zähler:** `.zaehler` bzw. `.badge` (rot = jetzt handeln), `.zaehler.leise` (grau = zur Kenntnis). Keine eigenen Zähler-Stile im Modul.
@@ -123,8 +123,8 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - **Suchfelder:** `<input type="search">` mit Platzhalter nach dem Muster „Name oder Nummer suchen“ (was gesucht wird + „suchen“), ohne
   Doppelpunkt-Form („Suchen: …“); bei Sofortsuche im Browser kein Knopf „Suchen“ daneben. Parameter neuer Suchfelder: `suche`
   (Kasse, Signatur, Fax, Telefon-Anliegen, Aufgaben; Sono, QM und Telefonbuch haben historisch `q`).
-- **Leerzustände:** `<p class="muted leerstand">` bzw. `KienzleModul::leer(symbol, text, knopf)` für leere Listen, nie ein nackter grauer Satz.
-- **Zeitangaben in Listen:** „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem anderen Jahr „03.12.2025 14:30“ – `KienzleModul::wann($zeit)`
+- **Leerzustände:** `<p class="muted leerstand">` bzw. `PraxisherzModul::leer(symbol, text, knopf)` für leere Listen, nie ein nackter grauer Satz.
+- **Zeitangaben in Listen:** „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem anderen Jahr „03.12.2025 14:30“ – `PraxisherzModul::wann($zeit)`
   (Basis ab 0.22.0-beta.270; Module mit eigener Hilfsfunktion halten dasselbe Format).
 - **Ladezustand:** POST-Formulare bekommen ihn von selbst; eigene Abfragen setzen `aria-busy="true"` am Knopf.
 - **Geld-Rückfragen (Kasse):** Aufklappfeld unter der Zeile mit Patient, Betrag, Folge (`window.ksRueckfrage`).
@@ -230,8 +230,8 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
 ### Markup der Patientenkarte
 
 **Seit Basis 0.22.0-beta.255 (core_api 5) nicht mehr selbst bauen**, sondern das Bauteil der Basis nehmen:
-`KienzleModul::patientKarte(['name' => …, 'info' => 'geb. … · Nr. …', 't2med' => true, 'nummer' => …, 'modul' => '<id>', 'csrf' => $k->csrf()], $knoepfe)`
-mit `KienzleModul::patientWeg('Patient entfernen')` (Mülltonne; `$typ = 'submit'` in einem Formular), im Browser `Praxisherz.patientKarte({…, knoepfe: […]})`
+`PraxisherzModul::patientKarte(['name' => …, 'info' => 'geb. … · Nr. …', 't2med' => true, 'nummer' => …, 'modul' => '<id>', 'csrf' => $k->csrf()], $knoepfe)`
+mit `PraxisherzModul::patientWeg('Patient entfernen')` (Mülltonne; `$typ = 'submit'` in einem Formular), im Browser `Praxisherz.patientKarte({…, knoepfe: […]})`
 und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.js die Akte bei Klick auf Herz oder Name. Die Karte steht oben über der
 ganzen Arbeitsfläche (bei drei Spalten über Mitte und rechter Spalte), nie klein in einer Seitenkarte. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
 und Signatur (Namensfeld in der Karte) bauen sie noch selbst, mit denselben Klassen.

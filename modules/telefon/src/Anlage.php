@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Einstellungen der Telefonanlage (anlage.json im Datenordner). Passwörter der Leitungen und Telefone liegen dort nur
@@ -8,7 +8,7 @@ namespace KienzleTelefon;
  * PHP reicht die Einstellungen samt entschlüsselten Passwörtern nur über stdin weiter.
  */
 final class Anlage {
-    public static string $data = '/var/lib/kienzle/telefon';
+    public static string $data = '/var/lib/praxisherz/telefon';
     /** @var callable|null Nur Tests: statt python3 lib/anlage.py */
     public static $runner = null;
 
@@ -41,7 +41,7 @@ final class Anlage {
     public static function eingerichtet(): bool { return is_file(self::$data . '/anlage.json'); }
 
     /** Prüfen (lib/anlage.py), speichern, anwenden. Liefert das Ergebnis von „anwenden“. */
-    public static function speichern(array $cfg, \KienzleModul $k): array {
+    public static function speichern(array $cfg, \PraxisherzModul $k): array {
         $klar = self::klartext($cfg, $k);
         $r = self::python('pruefen', $klar);
         if (($r['ok'] ?? false) !== true) throw new \InvalidArgumentException((string)($r['fehler'] ?? 'Einstellungen ungültig.'));
@@ -54,7 +54,7 @@ final class Anlage {
     }
 
     /** Gespeicherte Einstellungen an Asterisk geben (nach dem Speichern und nach einem Update). */
-    public static function anwenden(\KienzleModul $k, ?array $cfg = null): array {
+    public static function anwenden(\PraxisherzModul $k, ?array $cfg = null): array {
         $cfg ??= self::laden();
         // Schlüsselpaar für die Vorgänge vor dem ersten Start des Whisper-Workers (der braucht den öffentlichen Teil).
         if ($cfg['kienzlefon']['aktiv'] ?? false) Vorgaenge::schluesselSicherstellen($k);
@@ -152,7 +152,7 @@ final class Anlage {
     }
 
     /** Passwörter für den Generator entschlüsseln und den Praxisnamen der Basis mitgeben. */
-    public static function klartext(array $cfg, \KienzleModul $k): array {
+    public static function klartext(array $cfg, \PraxisherzModul $k): array {
         foreach ($cfg['leitungen'] ?? [] as $i => $l) $cfg['leitungen'][$i]['passwort'] = self::offen((string)($l['passwort'] ?? ''), $k, 'leitung');
         foreach ($cfg['nebenstellen'] ?? [] as $i => $n) $cfg['nebenstellen'][$i]['passwort'] = self::offen((string)($n['passwort'] ?? ''), $k, 'nebenstelle');
         if (isset($cfg['kienzlefon']['google']['schluessel'])) $cfg['kienzlefon']['google']['schluessel'] = self::offen((string)$cfg['kienzlefon']['google']['schluessel'], $k, 'google');
@@ -161,13 +161,13 @@ final class Anlage {
         return $cfg;
     }
 
-    private static function offen(string $wert, \KienzleModul $k, string $zweck): string {
+    private static function offen(string $wert, \PraxisherzModul $k, string $zweck): string {
         if ($wert === '') return '';
         return str_starts_with($wert, 'v1:') ? $k->entschluesseln($wert, $zweck) : $wert;
     }
 
     // ---- Änderungen aus den Formularen ------------------------------------------------------------------------
-    public static function leitungSpeichern(array $cfg, array $p, \KienzleModul $k): array {
+    public static function leitungSpeichern(array $cfg, array $p, \PraxisherzModul $k): array {
         $id = (string)($p['id'] ?? '');
         $alt = null;
         foreach ($cfg['leitungen'] as $i => $l) if ($l['id'] === $id) $alt = $i;
@@ -214,7 +214,7 @@ final class Anlage {
     public const SPRACHAUSGABE = ['piper' => 'Piper (lokal, Standard)', 'google' => 'Google (nur feste Praxistexte, Schlüssel nötig)', 'kokoro' => 'Kokoro-Thorsten (lokal, großer Download)'];
 
     /** Sprachmenü (Kienzlefon) ein/aus und Sprachausgabe der Ansagen. */
-    public static function sprachmenueSpeichern(array $cfg, array $p, \KienzleModul $k): array {
+    public static function sprachmenueSpeichern(array $cfg, array $p, \PraxisherzModul $k): array {
         $tts = (string)($p['tts'] ?? 'piper');
         if (!isset(self::SPRACHAUSGABE[$tts])) throw new \InvalidArgumentException('Bitte eine Sprachausgabe wählen.');
         $alt = (array)($cfg['kienzlefon']['google'] ?? []);
@@ -281,7 +281,7 @@ final class Anlage {
     }
 
     /** Speichern; danach Anlage neu anwenden (Tasten stehen auch im Wählplan) und Ansagen erzeugen, wenn eine Sprachausgabe bereitsteht. */
-    public static function sprachmenueSchreiben(array $p, \KienzleModul $k): string {
+    public static function sprachmenueSchreiben(array $p, \PraxisherzModul $k): string {
         $job = self::sprachmenueAuftrag($p);
         // Öffnungs- und Telefonzeiten kommen aus Praxis → Öffnungszeiten der Basis (lib/zeiten-abgleich); hier nicht überschreiben.
         if ($k->verbindung('zeiten') !== null) unset($job['zeiten']['oeffnungszeiten'], $job['zeiten']['telefonzeiten']);
@@ -324,7 +324,7 @@ final class Anlage {
     }
 
     /** Wahl auf der Seite: klingelzeichen, plachetka, eigene (bereits hochgeladen) oder entfernen. Liefert die Meldung. */
-    public static function wartemusikWaehlen(array $cfg, string $wahl, \KienzleModul $k): string {
+    public static function wartemusikWaehlen(array $cfg, string $wahl, \PraxisherzModul $k): string {
         $stand = self::wartemusik();
         if ($wahl === 'plachetka' && ($stand['quelle'] !== 'plachetka')) {
             $r = self::python('wartemusik', ['quelle' => 'plachetka']);
@@ -343,7 +343,7 @@ final class Anlage {
     }
 
     /** Eigene Musikdatei (roh aus dem Anfragekörper): grob am Dateikopf prüfen, umwandeln lassen und einschalten. */
-    public static function wartemusikHochladen(array $cfg, string $bytes, \KienzleModul $k): string {
+    public static function wartemusikHochladen(array $cfg, string $bytes, \PraxisherzModul $k): string {
         if ($bytes === '') throw new \InvalidArgumentException('Bitte zuerst eine Musikdatei auswählen.');
         if (strlen($bytes) > self::WARTEMUSIK_MAX) throw new \InvalidArgumentException('Die Datei darf höchstens 7 MB groß sein (als MP3 etwa 3 bis 6 Minuten).');
         $kopf = substr($bytes, 0, 12);
@@ -370,7 +370,7 @@ final class Anlage {
         return $cfg;
     }
 
-    // ---- Ansagen und Piper (optional nachgeladen, lib/ansagen-auftrag über kienzle-telefon-ansagen.path) ------------
+    // ---- Ansagen und Piper (optional nachgeladen, lib/ansagen-auftrag über praxisherz-telefon-ansagen.path) ------------
     public const AUFTRAEGE = ['piper-einrichten', 'piper-entfernen', 'kokoro-einrichten', 'kokoro-entfernen', 'erzeugen', 'whisper-einrichten', 'whisper-entfernen'];
 
     /** Auftrag für den Ansagen-Dienst ablegen (einer zur Zeit). */
@@ -448,7 +448,7 @@ final class Anlage {
     }
 
     /** Neue Nebenstellen anlegen: die nächsten freien Nummern ab 201 (wie Kienzlefax). */
-    public static function nebenstellenAnlegen(array $cfg, int $anzahl, \KienzleModul $k): array {
+    public static function nebenstellenAnlegen(array $cfg, int $anzahl, \PraxisherzModul $k): array {
         if ($anzahl < 1 || $anzahl > 20) throw new \InvalidArgumentException('Bitte 1 bis 20 Telefone auf einmal anlegen.');
         if (count($cfg['nebenstellen']) + $anzahl > 100) throw new \InvalidArgumentException('Höchstens 100 Nebenstellen.');
         $belegt = array_column($cfg['nebenstellen'], 'nummer');
@@ -561,7 +561,7 @@ final class Anlage {
      * Ein Teil einer Firmware-Datei (roh, der Reihe nach ab Stelle $von). Nach dem letzten Teil liegt sie als <MODELL>.bin bereit und die
      * Einstellungsdateien der Telefone dieses Modells nennen ihre Adresse. Rückgabe: fertig, stand (Bytes), bei fertig sha256.
      */
-    public static function firmwareTeil(string $modell, string $bytes, int $von, int $gesamt, string $name, \KienzleModul $k): array {
+    public static function firmwareTeil(string $modell, string $bytes, int $von, int $gesamt, string $name, \PraxisherzModul $k): array {
         $m = self::modell($modell);
         if ($gesamt < 1024 || $gesamt > self::FIRMWARE_MAX) throw new \InvalidArgumentException('Die Datei ist leer oder zu groß (höchstens ' . intdiv(self::FIRMWARE_MAX, 1024 * 1024) . ' MB).');
         if ($bytes === '' || strlen($bytes) > self::FIRMWARE_TEIL) throw new \InvalidArgumentException('Teil der Datei ungültig.');
@@ -583,7 +583,7 @@ final class Anlage {
         return ['fertig' => true, 'stand' => $stand, 'sha256' => $sha];
     }
 
-    public static function firmwareLoeschen(string $modell, \KienzleModul $k): void {
+    public static function firmwareLoeschen(string $modell, \PraxisherzModul $k): void {
         $m = self::modell($modell);
         foreach (['.bin', '.json'] as $e) @unlink(self::firmwareOrdner() . '/' . $m . $e);
         @unlink(self::firmwareOrdner() . '/.' . $m . '.teil');
@@ -601,14 +601,14 @@ final class Anlage {
         return $cfg;
     }
 
-    public static function nebenstellePasswortNeu(array $cfg, string $nr, \KienzleModul $k): array {
+    public static function nebenstellePasswortNeu(array $cfg, string $nr, \PraxisherzModul $k): array {
         foreach ($cfg['nebenstellen'] as $i => $n) {
             if ($n['nummer'] === $nr) { $cfg['nebenstellen'][$i]['passwort'] = $k->verschluesseln(self::neuesPasswort(), 'nebenstelle'); return $cfg; }
         }
         throw new \InvalidArgumentException('Nebenstelle unbekannt.');
     }
 
-    public static function nebenstellePasswort(array $cfg, string $nr, \KienzleModul $k): string {
+    public static function nebenstellePasswort(array $cfg, string $nr, \PraxisherzModul $k): string {
         foreach ($cfg['nebenstellen'] as $n) if ($n['nummer'] === $nr) return self::offen((string)$n['passwort'], $k, 'nebenstelle');
         throw new \InvalidArgumentException('Nebenstelle unbekannt.');
     }
@@ -646,8 +646,8 @@ final class Anlage {
     private static function pythonAufruf(string $aktion, ?array $eingabe): array {
         if (self::$runner) return (self::$runner)($aktion, $eingabe);
         $script = dirname(__DIR__) . '/lib/anlage.py';
-        $env = ['KIENZLE_DATEN' => self::$data, 'PATH' => '/usr/bin:/bin', 'LANG' => 'C.UTF-8'];
-        foreach (['KIENZLE_ASTERISK', 'KIENZLE_PROGRAMM', 'KIENZLE_AUSTAUSCH'] as $v) if (getenv($v) !== false) $env[$v] = (string)getenv($v);   // nur Tests und Haken
+        $env = ['PRAXISHERZ_DATEN' => self::$data, 'PATH' => '/usr/bin:/bin', 'LANG' => 'C.UTF-8'];
+        foreach (['PRAXISHERZ_ASTERISK', 'PRAXISHERZ_PROGRAMM', 'PRAXISHERZ_AUSTAUSCH'] as $v) if (getenv($v) !== false) $env[$v] = (string)getenv($v);   // nur Tests und Haken
         $p = proc_open(['/usr/bin/python3', '-B', $script, $aktion], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, self::$data, $env);
         if (!is_resource($p)) throw new \RuntimeException('Die Telefonanlage ist nicht erreichbar.');
         fwrite($pipes[0], $eingabe === null ? '' : (string)json_encode($eingabe, JSON_UNESCAPED_UNICODE));

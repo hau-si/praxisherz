@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
- * Kleiner AMI-Client für die Weboberfläche (Seite „Anrufe“). Zugang `kienzle-web` aus <daten>/ami-web.json (von lib/anlage.py
+ * Kleiner AMI-Client für die Weboberfläche (Seite „Anrufe“). Zugang `praxisherz-web` aus <daten>/ami-web.json (von lib/anlage.py
  * erzeugt; nur lesen, wählen, keine Systembefehle), nur 127.0.0.1. Ereignisse sind abgeschaltet; es kommen nur Antworten auf
  * die eigenen Aktionen. Kurze Verbindung je Seitenabruf.
  */

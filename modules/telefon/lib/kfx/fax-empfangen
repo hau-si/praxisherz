@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -B
-"""Faxempfang (aus dem Dialplan fax-in, läuft als ks-telefon): TIFF in PDF wandeln und in den Austauschordner legen.
+"""Faxempfang (aus dem Dialplan fax-in, läuft als ph-telefon): TIFF in PDF wandeln und in den Austauschordner legen.
 
 Das PDF landet in <Austauschordner>/empfang/<name>.pdf mit <name>.json (Zeit, Absendernummer, Seiten, Status); das Modul dokumente
 holt es in seinen Posteingang.
@@ -13,8 +13,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
-EXCHANGE = Path(os.environ.get('KFX_BASE', '/var/spool/kienzle/austausch/dokumente_telefon'))
+DATA = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
+EXCHANGE = Path(os.environ.get('KFX_BASE', '/var/spool/praxisherz/austausch/dokumente_telefon'))
 TIFF2PDF = os.environ.get('KFX_TIFF2PDF', '/usr/bin/tiff2pdf')
 NAME = re.compile(r'^[0-9]{8}-[0-9]{6}_[0-9a-z]{1,32}_[0-9]{1,40}$')
 

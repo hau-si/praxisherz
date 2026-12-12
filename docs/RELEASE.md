@@ -1,5 +1,30 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.289
+
+- **Alle internen Namen umgezogen – „Kienzle“ kommt nicht mehr vor (Wunsch des Nutzers 12.12.2026).** Dienste heißen `praxisherz-…`
+  (vorher `kienzle-…`), Systembenutzer `ph-core`, `ph-ablage`, `ph-nachrichten`, `ph-ki`, `ph-libretranslate` und `ph-<modul>` (vorher `ks-…`),
+  Ordner `/opt/praxisherz`, `/var/lib/praxisherz`, `/etc/praxisherz`, `/var/spool/praxisherz`, `/run/praxisherz`, Programme `/usr/local/sbin/praxisherz-…`
+  (`praxisherz-admin`, `praxisherz-module` …), Python-Paket `core/lib/praxisherz`, PHP-Namensraum `Praxisherz\Core`, Modulhilfe
+  `core/php/modul/Praxisherz.php` mit `PraxisherzModul`, `PraxisherzFhir`, `PraxisherzDatei`, `PraxisherzUebergabe`, `PraxisherzT2med`,
+  `PraxisherzEtikett` (**core_api 8**; alle Module umgestellt), Kopfzeilen `X-Praxisherz-…`, FastCGI-Werte `PRAXISHERZ_…`, Formularfeld
+  `praxisherz-csrf`, Sitzungs-Cookie `praxisherz_sitzung` (einmal neu anmelden), Arbeitsplatz-Cookie `ph_platz` (der alte wird noch gelesen),
+  nginx `/etc/nginx/conf.d/praxisherz.conf`, AppArmor-Marke „Praxisherz“, tmpfiles `praxisherz.conf`, Samba `praxisherz-drucker.conf`,
+  CUPS-Backend `praxisherz-leer`, Release-Format `praxisherz-release-1` (alte Signaturen gelten weiter), Export-Kopfzeile
+  `PRAXISHERZ-EINSTELLUNGEN` (alte Exporte lassen sich weiter einlesen), Start-ISO `praxisherz.vorab=1`, `/usr/share/praxisherz-iso`,
+  Windows-Mutex `PraxisherzAgentDienst`, Browser-Speicher `praxisherz.menu.…` (Reihenfolge der Seitenleiste wird einmal zurückgesetzt).
+- **Umzug bestehender Installationen** durch `core/lib/praxisherz/umzug.py`, vom Installer einmalig aufgerufen (`sudo bash installer/install.sh`
+  oder Einrichtung → Updates): alte Einheiten anhalten und entfernen, Benutzer und Gruppen umbenennen (Nummern bleiben, damit Rechte und ACLs
+  gelten), Ordner verschieben, Pfade in Konfigurationsdateien nachziehen (Datenbanken unberührt), alte AppArmor-Abschnitte entfernen, danach
+  alle installierten Module mit den heutigen Namen neu einrichten (`praxisherz-module nachziehen`) und die Drucker angleichen. Verweise
+  `/opt/kienzle` → `/opt/praxisherz` usw. bleiben einen Lauf lang stehen (für den noch laufenden alten Updater) und verschwinden beim nächsten
+  Installer-Lauf. Sicherungen von vor dem Umzug werden weiter gefunden und zurückgespielt (alte Marke, alter Rechnername, alte Pfade), die
+  Firewall entfernt die alte Tabelle. Ein Rücksprung auf eine Basis vor 0.22.0-beta.289 ist nicht mehr möglich. Während der Aktualisierung
+  stehen Weboberfläche, Module und Telefonanlage einige Minuten. **Nicht auf der VM geprüft**, nur mit Wegwerfordnern (`tests/core/test_umzug.py`).
+- Weiter mit altem Namen: die mitgenutzte Bibliothek Kienzlefon (`modules/telefon/kienzlefon`, MIT) samt Wählplan-Kontexten `kfx-…`,
+  die Lizenzhinweise, die Release-Notizen und das Aufräumen alter Agents unter Windows (`Kienzle-Agent`). Ein Test (`tests/core/test_aussen_namen.py`)
+  lehnt jedes neue Vorkommen ab.
+
 ## 0.22.0-beta.288
 
 - **Fehler behoben: Dokumente ließ sich nicht aktualisieren, solange das frühere Modul Fax installiert war** („Drucker „vFax“ schon

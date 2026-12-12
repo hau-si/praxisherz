@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.127
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-kasse` (vorher `ks-kasse`), Datenordner `/var/lib/praxisherz/kasse`, Dienste `praxisherz-kasse-…`, Programm unter `/opt/praxisherz/kasse`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM. Vorgabe der SumUp-App-ID jetzt `de.praxisherz.sumup`; wer schon einen Affiliate-Key ohne eigene App-ID gespeichert hat, behält die bisherige Vorgabe (sie muss zum Key passen). Konfigurationsvorlage `config/praxisherz-kasse.example.toml`, Programm `bin/praxisherz-kasse`.
+
 ## 2.3.4-beta.126
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Vorgänge: Zeitraum als Reiterzeile der Basis (`nav.unter-reiter`), Blättern mit den Symbolknöpfen der Basis, Excel-Knopf mit Symbol, eigene Klassen `ks-vg-*` (vorher kollidierten `vg-*` mit dem Bauteil der Vorgangsspalte); Knopfleiste als `<nav>`; „Vorgänge“ als Überschrift der Liste; Meldungskasten `#ks-meldung` in den Farben `notice`/`error` der Basis; Erklärtexte hinter dem „?“-Knopf (`Kopf::hilfe`) statt grauer Absätze (Vorgänge, Rechnungseingang, Sicherheitsprotokoll, Leistungen); Suchfeld „Ziffer oder Name suchen“; „Knopf“ statt „Button“. Nicht auf der VM.

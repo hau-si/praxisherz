@@ -4,12 +4,12 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\{Server, Totp};
+use Praxisherz\Core\{Server, Totp};
 
 function test_einrichtung_mit_falscher_uhr(): void {
     $env = new Env();
     Server::$state = $env->dir . '/servername'; mkdir(Server::$state);
-    Server::$unit = $env->dir . '/kienzle-servername.path'; touch(Server::$unit);
+    Server::$unit = $env->dir . '/praxisherz-servername.path'; touch(Server::$unit);
     $env->user('anna', true);
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
@@ -39,7 +39,7 @@ function test_einrichtung_mit_falscher_uhr(): void {
 function test_anmeldung_mit_falscher_uhr(): void {
     $env = new Env();
     Server::$state = $env->dir . '/servername'; mkdir(Server::$state);
-    Server::$unit = $env->dir . '/kienzle-servername.path'; touch(Server::$unit);
+    Server::$unit = $env->dir . '/praxisherz-servername.path'; touch(Server::$unit);
     [, $secret] = $env->user('anna', true, otp: true);
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
@@ -54,7 +54,7 @@ function test_anmeldung_mit_falscher_uhr(): void {
 function test_uhr_stellt_nur_ein_admin(): void {
     $env = new Env();
     Server::$state = $env->dir . '/servername'; mkdir(Server::$state);
-    Server::$unit = $env->dir . '/kienzle-servername.path'; touch(Server::$unit);
+    Server::$unit = $env->dir . '/praxisherz-servername.path'; touch(Server::$unit);
     $env->user('carla');
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
@@ -82,12 +82,12 @@ function test_zweiter_faktor_laesst_sich_nicht_durchprobieren(): void {
     }
     check($gesperrt > 0 && $gesperrt <= 6, 'falsche Codes mit zwischendurch richtigem Passwort werden nicht gebremst (gesperrt nach ' . $gesperrt . ')');
     // Auch von einer anderen Adresse aus bleibt das Konto für Codes gesperrt, sobald die Grenze je Konto erreicht ist.
-    $zaehler = new Kienzle\Core\Throttle($env->db, 'otp-konto:' . $env->users->byLogin('anna')['id']);
-    for ($i = 0; $i < Kienzle\Core\Auth::OTP_KONTO_VERSUCHE; $i++) $zaehler->fail('otp', Kienzle\Core\Auth::OTP_KONTO_VERSUCHE, 900);
+    $zaehler = new Praxisherz\Core\Throttle($env->db, 'otp-konto:' . $env->users->byLogin('anna')['id']);
+    for ($i = 0; $i < Praxisherz\Core\Auth::OTP_KONTO_VERSUCHE; $i++) $zaehler->fail('otp', Praxisherz\Core\Auth::OTP_KONTO_VERSUCHE, 900);
     $env2 = clone $env;
-    $env2->auth = new Kienzle\Core\Auth($env->db, $env->users, $env->audit, '192.0.2.77');
+    $env2->auth = new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, '192.0.2.77');
     try { $t = $env2->auth->login('anna', 'Wiesen-Blume-Fahrrad-7', false, 'test'); $env2->auth->otp($env2->auth->session($t['token'], 'otp'), '000000'); check(false, 'Code trotz Sperre des Kontos geprüft'); }
-    catch (Kienzle\Core\Problem $e) { check($e->http === 429, 'Sperre je Konto: ' . $e->getMessage()); }
+    catch (Praxisherz\Core\Problem $e) { check($e->http === 429, 'Sperre je Konto: ' . $e->getMessage()); }
 }
 
 /** „Passwort ändern“ ist gebremst wie die Anmeldung. */

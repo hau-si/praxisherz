@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTasks;
+namespace PraxisherzTasks;
 
 /**
  * Seite „Abläufe“ (/tasks/ablaeufe): Übersicht, Abarbeiten als Assistent (Entwurf B: Schrittliste links, aktueller Schritt rechts)
@@ -17,12 +17,12 @@ final class AblaufAnsicht {
         $q = array_filter($q, fn($w) => $w !== '' && $w !== null && $w !== 0);
         return tk_basis() . '/ablaeufe' . ($q ? '?' . http_build_query($q) : '');
     }
-    private static function ico(string $name): string { tk_modul(); return \KienzleModul::symbol($name); }
+    private static function ico(string $name): string { tk_modul(); return \PraxisherzModul::symbol($name); }
     private static function tag(string $text, string $art = ''): string { return '<span class="tag' . ($art !== '' ? ' ' . $art : '') . '">' . tk_h($text) . '</span>'; }
     private static function d(string $t): string { return $t === '' ? '' : date('d.m.Y', (int)strtotime($t)); }
 
     private static function form(string $aktion, array $felder = [], string $klasse = ''): string {
-        $o = '<form method="post" action="' . tk_h(tk_basis() . '/ablaeufe') . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . '><input type="hidden" name="kienzle-csrf" value="' . tk_h(Ansicht::$csrf)
+        $o = '<form method="post" action="' . tk_h(tk_basis() . '/ablaeufe') . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . '><input type="hidden" name="praxisherz-csrf" value="' . tk_h(Ansicht::$csrf)
             . '"><input type="hidden" name="aktion" value="' . tk_h($aktion) . '">';
         foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . tk_h((string)$k) . '" value="' . tk_h((string)$w) . '">';
         return $o;

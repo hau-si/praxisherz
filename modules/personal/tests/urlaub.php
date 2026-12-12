@@ -2,8 +2,8 @@
 declare(strict_types=1);
 // Modul personal: Urlaub (Antrag, Genehmigung, Urlaubskonto mit Übertrag und Verfall, Feiertage aus der Basis), Abwesenheiten und Stundenkonto. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzlePersonal\{Ansicht, Konto, Personal, Speicher, Urlaub, UrlaubAnsicht, Zeiten};
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+use PraxisherzPersonal\{Ansicht, Konto, Personal, Speicher, Urlaub, UrlaubAnsicht, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -352,7 +352,7 @@ check(!Urlaub::feiertag('2027-03-26') && !Urlaub::feiertag('2027-05-01'), 'die L
 check(Urlaub::feiertageImJahr(2027) === ['2027-01-28' => 'Erfundener Feiertag im Januar', '2027-12-27' => 'Erfundener Feiertag'] && Urlaub::feiertageWerktags(2027) === 2
     && Urlaub::feiertageImJahr(2028) === [] && Urlaub::feiertageImJahr(2030) === null && Urlaub::feiertageWerktags(2025) === null, 'Feiertage je Jahr für Rechner und Anzeige');
 $rv = Urlaub::stand((int)$anna['id'], '2027-02-01');
-check($rv !== null && \KienzlePersonal\Tarif::rechner($anna, $rv, '2027-02-01')['feiertage'] === 2 && \KienzlePersonal\Tarif::rechner($anna, $rv, '2030-02-01')['feiertage'] === (int)\KienzlePersonal\Tarif::einstellung("feiertage"),
+check($rv !== null && \PraxisherzPersonal\Tarif::rechner($anna, $rv, '2027-02-01')['feiertage'] === 2 && \PraxisherzPersonal\Tarif::rechner($anna, $rv, '2030-02-01')['feiertage'] === (int)\PraxisherzPersonal\Tarif::einstellung("feiertage"),
     'Gehaltsrechner nimmt die Feiertage aus den Öffnungszeiten, sonst die eingestellte Zahl');
 Urlaub::abgleich(['format' => 1, 'ereignisse' => [['id' => 'f9', 'art' => 'feiertag', 'titel' => 'nur als Eintrag', 'von' => '2027-06-10', 'bis' => '2027-06-10']], 'feiertage' => $liste]);
 check(!Urlaub::feiertag('2027-06-10') && Urlaub::feiertag('2027-12-27') && Urlaub::praxistage()['zu'] === [], 'mit Liste zählen Feiertage nur aus der Liste; Schließung entfällt, Feiertage bleiben');

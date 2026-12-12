@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.102
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-telefon` (vorher `ks-telefon`), Datenordner `/var/lib/praxisherz/telefon`, Dienste `praxisherz-telefon-…`, Programm unter `/opt/praxisherz/telefon`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM. AMI-Zugänge heißen `praxisherz-web|-fax|-ereignisse` (die Zugangsdateien `ami*.json` bekommen beim Anwenden den neuen Namen, das Geheimnis bleibt); Wählplan-Kontexte `kfx-…`, die Hilfen `kzf_…` und die mitgenutzte Bibliothek Kienzlefon (MIT, eigener Ordner) behalten ihre Namen. Beispiel-Hostnamen in Tests heißen `praxisherz.example.org`.
+
 ## 0.1.0-beta.101
 
 - **Gefaxt wird jetzt im Modul Dokumente** (ab Dokumente 0.1.0-beta.4); das Modul Fax entfällt. Der Austauschordner heißt

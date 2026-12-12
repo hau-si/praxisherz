@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /**
  * Automatische Mitteilungen aus Praxis → Öffnungszeiten der Basis (Verbindung „zeiten“): Schließungen, Sonderöffnungen und
@@ -15,7 +15,7 @@ final class Zeiten {
     /** Paket der Basis lesen (null = Basis zu alt, Modul ohne Verbindung oder noch nichts gespeichert). Tests setzen $paket. */
     public static ?array $paket = null;
 
-    public static function paket(?\KienzleModul $k): ?array {
+    public static function paket(?\PraxisherzModul $k): ?array {
         if (self::$paket !== null) return self::$paket;
         $p = $k?->verbindung('zeiten');
         return is_array($p) && ($p['format'] ?? 0) === 1 && is_array($p['ereignisse'] ?? null) ? $p : null;
@@ -70,7 +70,7 @@ final class Zeiten {
      * Darstellungen wie Mitteilungen::darstellung (für Vorschau und Übertragung): nur Einträge mit Haken „Homepage“,
      * sichtbar ab „vorlauf“ (Feiertage: „feiertage“) Tage vor Beginn bis zum letzten Tag.
      */
-    public static function hinweise(?\KienzleModul $k): array {
+    public static function hinweise(?\PraxisherzModul $k): array {
         $p = self::paket($k);
         $s = self::einstellung();
         if (!$p || !$s['aktiv']) return [];
@@ -95,15 +95,15 @@ final class Zeiten {
     }
 
     /** Für die Übertragung ohne interne Felder. */
-    public static function fuerHomepage(?\KienzleModul $k): array {
+    public static function fuerHomepage(?\PraxisherzModul $k): array {
         return array_map(fn($d) => array_diff_key($d, ['automatisch' => 1, 'beginn' => 1]), self::hinweise($k));
     }
 
     /**
-     * Haken „zeiten“ (Dienst kienzle-homepage-zeiten, angestoßen über die Verbindungsdatei der Basis): übertragen, wenn sich der Stand
+     * Haken „zeiten“ (Dienst praxisherz-homepage-zeiten, angestoßen über die Verbindungsdatei der Basis): übertragen, wenn sich der Stand
      * geändert hat und die Homepage eingerichtet ist. Liefert eine kurze Meldung (ohne Inhalte).
      */
-    public static function abgleich(\KienzleModul $k): string {
+    public static function abgleich(\PraxisherzModul $k): string {
         $p = self::paket($k);
         $stand = $p ? (string)($p['stand'] ?? '') : '';
         if ($stand === Speicher::wert('zeiten.stand')) return 'unverändert';

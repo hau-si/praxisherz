@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Rechnungsversand: Eine Auswahlfrage mit der Bedeutung „Rechnungsversand“ (Baustein-Feld versand: je Antwort post | postdup | emailsms | emailgeb | email)
@@ -9,7 +9,7 @@ namespace KienzleFragebogen;
  * oder die Praxis den Bogen freigegeben hat. Format: docs/MODUL-SCHNITTSTELLE.md.
  */
 final class Rechnungsversand {
-    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_kasse';
+    public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_kasse';
 
     /** Deutsche Handynummer (für das Passwort per SMS)? */
     public static function mobil(string $nr): bool {

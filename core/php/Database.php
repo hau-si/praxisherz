@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /** SQLite-Datenbank der Basis (Datei core.sqlite im Datenordner, Schema in schema.sql, Stand in PRAGMA user_version). */
 final class Database {
@@ -24,7 +24,7 @@ final class Database {
         foreach (['', '-wal', '-shm'] as $endung) {
             $datei = $pfad . $endung;
             if (!file_exists($datei) || is_writable($datei)) continue;
-            throw new \RuntimeException('Die Datenbankdatei ' . basename($datei) . ' ist für den Dienst nicht beschreibbar (Besitzer oder Rechte falsch). Reparatur: sudo chown -R ks-core:ks-core ' . $directory . ' && sudo chmod 700 ' . $directory);
+            throw new \RuntimeException('Die Datenbankdatei ' . basename($datei) . ' ist für den Dienst nicht beschreibbar (Besitzer oder Rechte falsch). Reparatur: sudo chown -R ph-core:ph-core ' . $directory . ' && sudo chmod 700 ' . $directory);
         }
         $this->pdo = new \PDO('sqlite:' . $pfad, null, null, [
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,

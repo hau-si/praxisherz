@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /** Code passt zu einer anderen Uhrzeit: Die Uhr des Servers geht falsch (Abweichung in Sekunden, Telefon minus Server). */
 final class ClockProblem extends Problem {

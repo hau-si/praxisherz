@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * SMS an einen Patienten (Seite /telefon/sms). Hauptweg: in T2med in der geöffneten Akte „SMS an Patienten“ klicken
@@ -47,14 +47,14 @@ final class Sms {
         return ['typ' => '', 'daten' => ['vorname' => (string)($patient['vorname'] ?? ''), 'nachname' => (string)($patient['nachname'] ?? '')]];
     }
 
-    private static function datei(\KienzleModul $k): string {
+    private static function datei(\PraxisherzModul $k): string {
         $o = Anlage::$data . '/akte';
         if (!is_dir($o)) mkdir($o, 0700, true);
         return $o . '/sms-' . hash('sha256', 'sms:' . $k->benutzer()) . '.json';
     }
 
     /** Zuletzt von dieser Person gesendete SMS (höchstens ein Tag): Zeit, Empfängername, Auftrag. @return list<array{job:string,zeit:int,name:string}> */
-    public static function liste(\KienzleModul $k, ?int $jetzt = null): array {
+    public static function liste(\PraxisherzModul $k, ?int $jetzt = null): array {
         $roh = @file_get_contents(self::datei($k));
         if (!is_string($roh)) return [];
         try { $d = json_decode($k->entschluesseln(trim($roh), 'akte'), true); } catch (\Throwable) { return []; }
@@ -66,7 +66,7 @@ final class Sms {
      * SMS verschicken. Mit $akte kommt ein Eintrag in die T2med-Akte des aufgerufenen Patienten (nur wenn die Nummer zu ihm gehört
      * oder ausdrücklich $fremd gesetzt ist). Liefert die Meldung für die Oberfläche.
      */
-    public static function senden(\KienzleModul $k, T2med $t2med, string $an, string $text, bool $akte, string $kuerzel, ?int $jetzt = null): string {
+    public static function senden(\PraxisherzModul $k, T2med $t2med, string $an, string $text, bool $akte, string $kuerzel, ?int $jetzt = null): string {
         $jetzt ??= time();
         $nummer = self::handy($an);
         if ($nummer === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eingeben, z. B. 0170 1234567. An Festnetznummern geht keine SMS.');

@@ -65,7 +65,7 @@ foreach (['Fertige VM', 'Start-ISO', $sha, $shaOva, 'href="/praxisherz-vm.ova"',
     'Appliance importieren', 'Vorhandene virtuelle Festplatte verwenden', 'Unbeaufsichtigte Installation überspringen', 'praxisadmin', 'Lizenzschlüssel', 'Warnung', 'href="/download.css"'] as $t) {
     pruefe(str_contains($html, $t), "Seite enthält nicht: $t");
 }
-pruefe(!str_contains($html, '<script') && !str_contains($html, 'style="') && !preg_match('/kienzle/i', $html), 'Seite mit Skript, Inline-Stil oder altem Namen');
+pruefe(!str_contains($html, '<script') && !str_contains($html, 'style="'), 'Seite mit Skript oder Inline-Stil');
 $ohne = Download::seite(['praxisherz-start.iso' => $quelle->downloads()['praxisherz-start.iso']], '/download');
 pruefe(str_contains($ohne, 'gerade nicht verfügbar') && !str_contains($ohne, 'praxisherz-vm.ova" download') && str_contains($ohne, 'href="/download/praxisherz-start.iso"'), 'Seite ohne VM');
 

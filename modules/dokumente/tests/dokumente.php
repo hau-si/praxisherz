@@ -2,10 +2,10 @@
 declare(strict_types=1);
 // Modul Dokumente: Fachlogik ohne Webserver (Eingänge, Aufbereitung mit echtem gs/qpdf/tesseract, KI mit nachgestellter Schnittstelle,
 // T2med mit nachgestellter Schnittstelle, Vidieren, Aufgaben, Aufräumen). Nur erfundene Daten.
-require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use KienzleDokumente\{Akte, Benennung, Dokumente, Fhir, Ki, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Akte, Benennung, Dokumente, Fhir, Ki, Speicher, Verarbeitung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -20,8 +20,8 @@ file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['t2med' => ['
         ['id' => '0a0a0a0a', 'name' => 'OpenAI', 'art' => 'openai', 'extern' => true, 'modell' => 'gpt-4.1-mini', 'modell_ton' => '', 'bereit' => true],
         ['id' => '0b0b0b0b', 'name' => 'IONOS', 'art' => 'ionos', 'extern' => true, 'modell' => 'meta-llama/Llama-3.3-70B-Instruct', 'modell_ton' => '', 'bereit' => false]]]]));
 Speicher::$data = "$dir/daten";
-KienzleDokumente\Faxen::$austausch = "$dir/fax";
-$k = new KienzleModul('dokumente', ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
+PraxisherzDokumente\Faxen::$austausch = "$dir/fax";
+$k = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['dk_test_modul'] = $k;
 $personen = [['login' => 'anna', 'name' => 'Anna Muster', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => ['eingang'], 'farbe' => 1],
     ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel', 'gruppen' => ['Ärzte'], 'admin' => false, 'rechte' => ['vidieren'], 'farbe' => 2],
@@ -180,7 +180,7 @@ Ki::speichern($k, ['anbieter' => '0a0a0a0a', 'datenschutz' => '1']);
 $anfragen = [];
 $antwort = ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'kurz' => 'Beispielstadt', 'datum' => '2026-12-08', 'betreff' => 'Entlassbrief', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.04.1970'],
     'zusammenfassung' => "Stationär 01.–08.12.2026.\nNeu: Kolonkarzinom, OP geplant.\nBitte Blutbildkontrolle.", 'dringend' => true, 'dringend_grund' => 'Neue Krebsdiagnose'];
-KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string {
+PraxisherzModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string {
     $anfragen[] = $auftrag;
     return "```json\n" . json_encode($antwort) . "\n```";
 };
@@ -211,18 +211,18 @@ $d = Dokumente::eins($idFoto);
 check($d['p_nachname'] === 'Musterfrau' && $d['p_stand'] === 'hand' && $d['art'] === 'krankenhaus', 'Patient von Hand bleibt');
 Dokumente::angabenSpeichern($idFoto, ['art' => 'facharzt', 'absender' => 'Kardiologische Praxis Dr. Muster', 'datum' => '05.12.2026', 'zusammenfassung' => 'Echo normal.'], 'Anna Muster');
 // Unlesbare Antwort: drei Versuche mit Pause, dann ohne Erfassung in den Posteingang
-KienzleModul::$kiNachbau = fn() => 'Das kann ich nicht.';
+PraxisherzModul::$kiNachbau = fn() => 'Das kann ich nicht.';
 Dokumente::setzen($idFax, ['status' => 'lesen']);
 check(Ki::lauf($k) === [0, 1, false] && Dokumente::eins($idFax)['status'] === 'lesen', 'Fehlversuch: bleibt in der Warteschlange');
 check(Ki::lauf($k) === [0, 0, false], 'Pause zwischen den Versuchen');
 check(Ki::lauf($k, time() + 400) === [0, 1, false] && Ki::lauf($k, time() + 800) === [0, 1, false], 'zweiter und dritter Versuch');
 $d = Dokumente::eins($idFax);
 check($d['status'] === 'offen' && $d['ki_stand'] === 'fehler' && (int)$d['ki_versuche'] === 3 && str_contains($d['ki_fehler'], 'nicht lesbar'), 'nach drei Versuchen ohne Erfassung im Posteingang');
-KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Incorrect API key');
+PraxisherzModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Incorrect API key');
 check(str_contains(wirft(fn() => Ki::erfassen($k, $idFax), 'HTTP 401'), 'HTTP 401'), 'Fehler des Dienstes wird gemeldet');
 // Die Basis ist beschäftigt (ein anderes Modul hat Vorrang): der Lauf endet, das zählt nicht als Versuch
 Dokumente::setzen($idFax, ['status' => 'lesen', 'ki_versuche' => 0]);
-KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI ist gerade beschäftigt oder antwortet nicht; bitte später erneut versuchen.');
+PraxisherzModul::$kiNachbau = fn() => throw new RuntimeException('Die KI ist gerade beschäftigt oder antwortet nicht; bitte später erneut versuchen.');
 check(Ki::lauf($k) === [0, 0, true] && (int)Dokumente::eins($idFax)['ki_versuche'] === 0 && Dokumente::eins($idFax)['status'] === 'lesen', 'KI beschäftigt: Dokument wartet weiter');
 
 // Eigener Server im Praxisnetz: ohne Zustimmung, eigenes Modell und Zusatz der Praxis
@@ -232,7 +232,7 @@ check(Ki::an() && $e['zugestimmt'] === null && !str_contains(Speicher::wert('ki'
 $anfragen = [];
 $antwort = ['art' => 'pflegeheim', 'absender' => 'Seniorenheim Am Beispielpark', 'datum' => '10.12.2026', 'betreff' => 'Bitte um Rückruf', 'patient' => ['vorname' => 'Berta', 'nachname' => 'Beispiel', 'geburtsdatum' => '1938-03-03'],
     'zusammenfassung' => 'Bewohnerin verwirrt, trinkt kaum. Bitte um Hausbesuch heute.', 'dringend' => true, 'dringend_grund' => 'Eilige Anfrage aus dem Pflegeheim'];
-KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string { $anfragen[] = $auftrag; return (string)json_encode($antwort); };
+PraxisherzModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string { $anfragen[] = $auftrag; return (string)json_encode($antwort); };
 check(Ki::lauf($k) === [1, 0, false], 'Fax erfasst');
 check(count($anfragen) === 1 && $anfragen[0]['anbieter'] === 'a1b2c3d4' && $anfragen[0]['modell'] === 'qwen2.5:14b', 'eigenes Modell für diese Aufgabe');
 check(str_contains($anfragen[0]['anweisung'], 'Labors Beispielstadt') && str_contains($anfragen[0]['text'], 'Eingegangen als: Fax'), 'Zusatz der Praxis und Quelle');

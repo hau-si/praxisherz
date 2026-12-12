@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Legt die Original-PDF einer Rechnung im Netzwerkspeicher von Praxisherz ab (z. B. für die Steuerberatung).
- * Das Modul kennt die Zugangsdaten nicht: Es übergibt einen Auftrag an die Basis (KienzleModul::ablegen); der Dienst
- * ks-ablage überträgt ihn, prüft die Datei und versucht es bei Fehlern erneut (docs/MODUL-SCHNITTSTELLE.md).
+ * Das Modul kennt die Zugangsdaten nicht: Es übergibt einen Auftrag an die Basis (PraxisherzModul::ablegen); der Dienst
+ * ph-ablage überträgt ihn, prüft die Datei und versucht es bei Fehlern erneut (docs/MODUL-SCHNITTSTELLE.md).
  * Dateiname ohne Patientendaten. Übernommen aus kienzle-suite-beta (vorher direkt per smbclient).
  */
 class InvoiceExport {

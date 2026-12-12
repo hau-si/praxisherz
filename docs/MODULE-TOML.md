@@ -1,26 +1,26 @@
 # Modul-Beschreibung `module.toml`
 
-Gilt für `core_api = "1"` (Basis ab 0.2.0) und `core_api = "2"` (Basis ab 0.22.0: zusätzlich `[system] disables`, `[[exchange]]` und `[[fileshare]]`) sowie `core_api = "3"` (Basis ab 0.22.0-beta.115: zusätzlich die gemeinsamen Symbole `KienzleModul::symbol()` und die Marke `KienzleModul::t2medMarke()`; sonst wie 2) und `core_api = "4"` (Basis ab 0.22.0-beta.211: zusätzlich der gemeinsame T2med-Zugriff `\KienzleFhir`; sonst wie 3), `core_api = "5"` (Basis ab 0.22.0-beta.255: zusätzlich die Patientenkarte als Bauteil) und `core_api = "6"` (Basis ab 0.22.0-beta.263: zusätzlich die Auslieferung fester Dateien `\KienzleDatei`; sonst wie 5) und `core_api = "7"` (Basis ab 0.22.0-beta.281: zusätzlich die Verbindung `ki` mit `KienzleModul::kiText|kiTon`; sonst wie 6). Jedes Modul liegt in `modules/<id>/` und bringt dort eine `module.toml` mit.
+Gilt für `core_api = "1"` (Basis ab 0.2.0) und `core_api = "2"` (Basis ab 0.22.0: zusätzlich `[system] disables`, `[[exchange]]` und `[[fileshare]]`) sowie `core_api = "3"` (Basis ab 0.22.0-beta.115: zusätzlich die gemeinsamen Symbole `PraxisherzModul::symbol()` und die Marke `PraxisherzModul::t2medMarke()`; sonst wie 2) und `core_api = "4"` (Basis ab 0.22.0-beta.211: zusätzlich der gemeinsame T2med-Zugriff `\PraxisherzFhir`; sonst wie 3), `core_api = "5"` (Basis ab 0.22.0-beta.255: zusätzlich die Patientenkarte als Bauteil) und `core_api = "6"` (Basis ab 0.22.0-beta.263: zusätzlich die Auslieferung fester Dateien `\PraxisherzDatei`; sonst wie 5) und `core_api = "7"` (Basis ab 0.22.0-beta.281: zusätzlich die Verbindung `ki` mit `PraxisherzModul::kiText|kiTon`; sonst wie 6) und `core_api = "8"` (Basis ab 0.22.0-beta.289: die internen Namen heißen `praxisherz-…`/`ph-<id>`/`PRAXISHERZ_…`/`PraxisherzModul`; ältere Module laufen mit dieser Basis nicht mehr, alle mitgelieferten sind umgestellt). Jedes Modul liegt in `modules/<id>/` und bringt dort eine `module.toml` mit.
 Geprüft wird sie mit
 
 ```
-core/bin/kienzle-modul-pruefen modules/<id>          # ein Modul
-core/bin/kienzle-modul-pruefen --alle modules        # alle Module und Konflikte zwischen ihnen
-core/bin/kienzle-modul-pruefen --json modules/<id>   # geprüfte Fassung als JSON
+core/bin/praxisherz-modul-pruefen modules/<id>          # ein Modul
+core/bin/praxisherz-modul-pruefen --alle modules        # alle Module und Konflikte zwischen ihnen
+core/bin/praxisherz-modul-pruefen --json modules/<id>   # geprüfte Fassung als JSON
 ```
 
 Rückgabe 0 = gültig, 1 = ungültig (alle Fehler werden aufgelistet), 2 = falscher Aufruf.
 
 Nur dieses Prüfprogramm liest `module.toml`. Installer, Updater, Firewall, Druckerverwaltung und Webinterface lesen
-seine Ausgabe (`--alle --json`), die die Basis als `/var/lib/kienzle/core/modules.json` ablegt.
+seine Ausgabe (`--alle --json`), die die Basis als `/var/lib/praxisherz/core/modules.json` ablegt.
 
 ## Installation
 
-Module installiert, aktualisiert und entfernt die Basis (Einrichtung → Module bzw. `sudo kienzle-module …`). Quellen: die mit
+Module installiert, aktualisiert und entfernt die Basis (Einrichtung → Module bzw. `sudo praxisherz-module …`). Quellen: die mit
 der Basis gelieferten Module (`modules/<id>/` im Release der Basis, ohne `beispiel`) und GitHub-Releases `<id>-v<version>`
-mit dem Archiv `modules/<id>/…` (`scripts/release-bauen <id>`). Das Programm landet in `/opt/kienzle/<id>/releases/<version>/<id>/`
-(nur root beschreibbar), aktiv über `/opt/kienzle/<id>/current`. FastCGI-Module bekommen eine eigene php-fpm-Instanz
-(`kienzle-<id>-php.service`, Konfiguration `/etc/kienzle/module/<id>/php-fpm.conf`, `open_basedir` auf die eigenen Ordner).
+mit dem Archiv `modules/<id>/…` (`scripts/release-bauen <id>`). Das Programm landet in `/opt/praxisherz/<id>/releases/<version>/<id>/`
+(nur root beschreibbar), aktiv über `/opt/praxisherz/<id>/current`. FastCGI-Module bekommen eine eigene php-fpm-Instanz
+(`praxisherz-<id>-php.service`, Konfiguration `/etc/praxisherz/module/<id>/php-fpm.conf`, `open_basedir` auf die eigenen Ordner).
 
 ## Grundregeln
 
@@ -38,7 +38,7 @@ mit dem Archiv `modules/<id>/…` (`scripts/release-bauen <id>`). Das Programm l
 
 | Schlüssel | Pflicht | Regel |
 |---|---|---|
-| `id` | ja | Kleinbuchstaben, Ziffern, einzelne Bindestriche, beginnt mit Buchstaben, 2 bis 29 Zeichen. Reserviert: `core`, `kienzle`, `admin`, `ablage`, `sicherung`, `drucker`, `zertifikat`, `firewall`, `update`, `updates`, `beta`, `stabil`, `requests`, `run` |
+| `id` | ja | Kleinbuchstaben, Ziffern, einzelne Bindestriche, beginnt mit Buchstaben, 2 bis 29 Zeichen. Reserviert: `core`, `praxisherz`, `admin`, `ablage`, `sicherung`, `drucker`, `zertifikat`, `firewall`, `update`, `updates`, `beta`, `stabil`, `requests`, `run` |
 | `name` | ja | Anzeigename im Menü |
 | `version` | ja | `X.Y.Z`, optional mit Vorabkennung: `2.1.0-beta.3` |
 | `core_api` | ja | Text, z. B. `"1"`; muss in `core/API` stehen |
@@ -49,11 +49,11 @@ mit dem Archiv `modules/<id>/…` (`scripts/release-bauen <id>`). Das Programm l
 
 | Schlüssel | Pflicht | Regel |
 |---|---|---|
-| `user` | ja | genau `ks-<id>`; der Systembenutzer, unter dem alle Dienste und Haken des Moduls laufen |
-| `data` | ja | genau `/var/lib/kienzle/<id>`; eigener Datenordner (0700) |
+| `user` | ja | genau `ph-<id>`; der Systembenutzer, unter dem alle Dienste und Haken des Moduls laufen |
+| `data` | ja | genau `/var/lib/praxisherz/<id>`; eigener Datenordner (0700) |
 | `packages` | nein | Ubuntu-Pakete, höchstens 50, Muster `[a-z0-9][a-z0-9+.-]+`. Die Basis installiert sie. |
 | `disables` | nein | nur `core_api = "2"`: Dienste aus Ubuntu-Paketen, die das Modul selbst betreibt; die Basis stoppt und maskiert sie bei der Installation und hebt die Maskierung beim Entfernen auf. Erlaubt: `asterisk.service` (Modul Telefon betreibt eine eigene Asterisk-Instanz) |
-| `services` | nein | systemd-Einheiten des Moduls, höchstens 20, nur `kienzle-<id>[-…].service/.timer/.path/.socket`. Die Dateien liegen im Modul unter `systemd/<name>`; jeder Dienst muss genau `User=ks-<id>` enthalten (keine Gruppen, keine Befehle mit Vorrechten) |
+| `services` | nein | systemd-Einheiten des Moduls, höchstens 20, nur `praxisherz-<id>[-…].service/.timer/.path/.socket`. Die Dateien liegen im Modul unter `systemd/<name>`; jeder Dienst muss genau `User=ph-<id>` enthalten (keine Gruppen, keine Befehle mit Vorrechten) |
 
 ### `[web]` – optional
 
@@ -63,12 +63,12 @@ Ohne `[web]` erscheint das Modul nicht im Menü (z. B. ein reines Druckmodul).
 
 | Schlüssel | Pflicht | Regel |
 |---|---|---|
-| `path` | ja | `/` und 1–31 Zeichen aus `a–z 0–9 -`. Reserviert: `/anmelden`, `/abmelden`, `/verwaltung`, `/einrichtung`, `/konto`, `/hilfe`, `/assets`, `/api`, `/_auth`, `/_health`, `/core`, `/kienzle` |
-| `upstream` | ja | genau `unix:/run/kienzle/<id>/web.sock`. Der Ordner gehört `ks-<id>`, Gruppe `www-data`, Rechte 0750: nur das Modul und nginx kommen hinein, andere Module nicht |
+| `path` | ja | `/` und 1–31 Zeichen aus `a–z 0–9 -`. Reserviert: `/anmelden`, `/abmelden`, `/verwaltung`, `/einrichtung`, `/konto`, `/hilfe`, `/assets`, `/api`, `/_auth`, `/_health`, `/core`, `/praxisherz` |
+| `upstream` | ja | genau `unix:/run/praxisherz/<id>/web.sock`. Der Ordner gehört `ph-<id>`, Gruppe `www-data`, Rechte 0750: nur das Modul und nginx kommen hinein, andere Module nicht |
 | `protocol` | nein | `"http"` (Vorgabe: das Modul spricht HTTP über den Socket) oder `"fastcgi"` (PHP über php-fpm) |
 | `entry` | bei `fastcgi` | Einstiegsdatei im Modulordner, z. B. `public/index.php`; alle Anfragen unter `path` gehen an sie |
 | `uploads` | nein | `true`: Formular-Uploads (`multipart/form-data`, `$_FILES`) sind erlaubt, bis 3 MB je Datei. Sonst ist `file_uploads` im Modul-Dienst aus. Nur mit `fastcgi`. Vorgabe `false` |
-| `personen` | nein | `true`: Das Modul bekommt mit jeder Anfrage die Personen mit Zugang zu diesem Modul (Anmeldename, Name, Gruppen, Rechte im Modul; `X-Kienzle-Personen`, PHP `$k->personen()`), z. B. um an eine Gruppe vorzulegen. `"alle"` (Basis ab 0.22.0-beta.123): zusätzlich die aktiven Konten ohne Zugang zum Modul, ohne Rechte in der Liste (z. B. Personal: eine Akte mit einem Konto verknüpfen). `"kontakt"` (Basis ab 0.22.0-beta.158): wie `"alle"`, dazu je Konto die bestätigte E-Mail-Adresse und die Handynummer (`email`, `handy`; leer = nicht hinterlegt) – nur für Module, die Kontaktdaten wirklich brauchen (Personal: die Akte übernimmt sie aus dem Konto). Erst mit `core_api = "2"` (Basis ab 0.22.0-beta.46). Vorgabe `false` |
+| `personen` | nein | `true`: Das Modul bekommt mit jeder Anfrage die Personen mit Zugang zu diesem Modul (Anmeldename, Name, Gruppen, Rechte im Modul; `X-Praxisherz-Personen`, PHP `$k->personen()`), z. B. um an eine Gruppe vorzulegen. `"alle"` (Basis ab 0.22.0-beta.123): zusätzlich die aktiven Konten ohne Zugang zum Modul, ohne Rechte in der Liste (z. B. Personal: eine Akte mit einem Konto verknüpfen). `"kontakt"` (Basis ab 0.22.0-beta.158): wie `"alle"`, dazu je Konto die bestätigte E-Mail-Adresse und die Handynummer (`email`, `handy`; leer = nicht hinterlegt) – nur für Module, die Kontaktdaten wirklich brauchen (Personal: die Akte übernimmt sie aus dem Konto). Erst mit `core_api = "2"` (Basis ab 0.22.0-beta.46). Vorgabe `false` |
 | `hinweise` | nein | `true`: Das Modul meldet der Startseite, was für die angemeldete Person ansteht. Die Seiten rufen dazu `GET <path>/hinweise` auf (Karte „Mein Überblick“, Zähler in der Seitenleiste, Zahl im Tab-Titel; Format in `docs/MODUL-SCHNITTSTELLE.md`). Erst mit `core_api = "2"` (Basis ab 0.22.0-beta.70). Vorgabe `false` |
 
 ### `[[firewall]]` – optional, höchstens 20
@@ -100,9 +100,9 @@ Rechte, die der Admin Mitarbeitern als Kästchen zuweist. Admin-Rechte je Modul 
 
 | Schlüssel | Pflicht | Regel |
 |---|---|---|
-| `paths` | ja | 1–20 absolute Pfade innerhalb von `/var/lib/kienzle/<id>` |
+| `paths` | ja | 1–20 absolute Pfade innerhalb von `/var/lib/praxisherz/<id>` |
 | `snapshot` | nein | Haken, der vor der Sicherung eine stimmige Kopie erzeugt (z. B. SQLite per `VACUUM INTO`) |
-| `settings` | nein | 0–20 Dateien oder Ordner mit den Einstellungen des Moduls (innerhalb von `/var/lib/kienzle/<id>`); kommen in den verschlüsselten Export der Einstellungen (Einrichtung → Sicherung) |
+| `settings` | nein | 0–20 Dateien oder Ordner mit den Einstellungen des Moduls (innerhalb von `/var/lib/praxisherz/<id>`); kommen in den verschlüsselten Export der Einstellungen (Einrichtung → Sicherung) |
 
 ### `[[printers]]` – optional, höchstens 10
 
@@ -112,20 +112,20 @@ Virtuelle Drucker des Moduls. Die Druckerverwaltung der Basis legt sie an und en
 |---|---|---|
 | `name` | ja | Warteschlangenname, 1–40 Zeichen aus `A–Z a–z 0–9 _ -`, über alle Module eindeutig (ohne Groß-/Kleinschreibung) |
 | `label` | ja | Beschreibung |
-| `command` | eins von beiden | **Empfohlen.** Programm im Modulordner; die Basis startet dafür einen IPP-Everywhere-Drucker (`ippeveprinter`) als `ks-<id>`, nur auf localhost. Das Programm bekommt jeden Auftrag als Datei (Pfad als Argument) und läuft als Modul-Benutzer |
+| `command` | eins von beiden | **Empfohlen.** Programm im Modulordner; die Basis startet dafür einen IPP-Everywhere-Drucker (`ippeveprinter`) als `ph-<id>`, nur auf localhost. Das Programm bekommt jeden Auftrag als Datei (Pfad als Argument) und läuft als Modul-Benutzer |
 | `paper` | nein | nur mit `command`: Papierformat der Warteschlange für Windows/Mac: `A4` (Vorgabe), `A5` oder `A6` |
 | `formats` | nein | nur mit `command`: angenommene Dateitypen, Vorgabe `["application/pdf"]`, höchstens 5 |
 | `ppd` | eins von beiden | Ältere Art: CUPS-Warteschlange mit PPD-Datei aus dem Modulordner (CUPS behandelt PPDs als veraltet) |
-| `backend` | nein | nur mit `ppd`: CUPS-Backend im Modulordner (ausführbar, läuft als Benutzer `lp`). Ohne Backend verwirft die Warteschlange die Ausgabe der Filter (Backend `kienzle-leer` der Basis) |
+| `backend` | nein | nur mit `ppd`: CUPS-Backend im Modulordner (ausführbar, läuft als Benutzer `lp`). Ohne Backend verwirft die Warteschlange die Ausgabe der Filter (Backend `praxisherz-leer` der Basis) |
 | `share` | nein | Liste aus `"samba"` und `"ipp"`: wie die Arbeitsplätze den Drucker erreichen. IPP ist bei virtuellen Druckern immer an (Standardweg für alle Betriebssysteme), auch wenn es hier fehlt; Samba (alte Windows-Freigabe) ist nur eine Vorgabe für neue Drucker, der Admin schaltet es unter Praxis → Drucker ein oder aus |
 
 ### `[printer_list]` – optional
 
 Veränderbare Druckerliste (z. B. Faxdrucker, die der Admin in den Einstellungen des Moduls erweitert). Das Modul schreibt die Namen
-nach `/var/lib/kienzle/<id>/<file>` (`{"drucker": [{"name": "vFax"}, …]}`); die Basis legt beim Abgleichen (Praxis → Drucker →
+nach `/var/lib/praxisherz/<id>/<file>` (`{"drucker": [{"name": "vFax"}, …]}`); die Basis legt beim Abgleichen (Praxis → Drucker →
 „Virtuelle Drucker der Module abgleichen“, auch bei Installieren und Aktualisieren des Moduls) für jeden Namen einen virtuellen Drucker an.
 Alle Drucker der Liste teilen sich Programm, Beschreibung und Papier. Das Programm bekommt den Druckernamen in der Umgebungsvariablen
-`KIENZLE_DRUCKER`. Zusammen mit `[[printers]]` höchstens 10 Drucker.
+`PRAXISHERZ_DRUCKER`. Zusammen mit `[[printers]]` höchstens 10 Drucker.
 
 | Schlüssel | Pflicht | Regel |
 |---|---|---|
@@ -147,14 +147,14 @@ Startkontexte für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung →
 | `label` | ja | Name des Kontexts für die Anzeige der T2med-Einträge (Einrichtung → T2med) |
 
 Das Starterprogramm sendet `POST https://<server>/starter/<modul-id>` (JSON mit `context_id`, `fhir_base_url`, `oauth_token`, `action = "launch"`).
-Die Basis prüft vorher den Starter-Schlüssel; das Modul sieht `KIENZLE_OEFFENTLICH=starter` und `KIENZLE_STARTER_GEPRUEFT=1` und antwortet mit
+Die Basis prüft vorher den Starter-Schlüssel; das Modul sieht `PRAXISHERZ_OEFFENTLICH=starter` und `PRAXISHERZ_STARTER_GEPRUEFT=1` und antwortet mit
 `{"url": "https://<server>/#launch=<64 Hex-Zeichen>&m=<modul-id>"}`. Die Basis leitet nach der Anmeldung an `<web.path>/#launch=…` weiter; das Modul
 löst den Code ein.
 
 ### `[[connections]]` – optional
 
 Zentrale Verbindungen, die die Basis verwaltet (Seite „Verbindungen“). Nur Module, die eine Verbindung hier anmelden,
-bekommen deren Zugangsdaten; sie sind dann nur für `ks-<id>` lesbar. Zugänge, die nur ein Modul braucht
+bekommen deren Zugangsdaten; sie sind dann nur für `ph-<id>` lesbar. Zugänge, die nur ein Modul braucht
 (z. B. SumUp-API, Google), verwaltet das Modul selbst.
 
 | Schlüssel | Pflicht | Regel |
@@ -166,8 +166,8 @@ bekommen deren Zugangsdaten; sie sind dann nur für `ks-<id>` lesbar. Zugänge, 
 ### `[[exchange]]` – optional, höchstens 5, nur `core_api = "2"`
 
 Gemeinsamer Austauschordner mit einem anderen Modul (z. B. Fax ↔ Telefon). Die Basis legt ihn erst an, wenn **beide** Module
-installiert sind und einander anmelden: `/var/spool/kienzle/austausch/<a>_<b>` (IDs alphabetisch), root, 0770, ACL nur für
-`ks-<a>` und `ks-<b>` (auch als Vorgabe für neue Dateien). Danach starten die Dienste beider Module neu.
+installiert sind und einander anmelden: `/var/spool/praxisherz/austausch/<a>_<b>` (IDs alphabetisch), root, 0770, ACL nur für
+`ph-<a>` und `ph-<b>` (auch als Vorgabe für neue Dateien). Danach starten die Dienste beider Module neu.
 
 | Schlüssel | Pflicht | Regel |
 |---|---|---|
@@ -175,14 +175,14 @@ installiert sind und einander anmelden: `/var/spool/kienzle/austausch/<a>_<b>` (
 | `purpose` | ja | wofür der Ordner dient, höchstens 120 Zeichen |
 
 - Die Weboberfläche (php-fpm) des Moduls darf den Ordner lesen und schreiben (`open_basedir`, `ReadWritePaths`).
-- Eigene Dienste des Moduls tragen ihn selbst ein: `ReadWritePaths=… -/var/spool/kienzle/austausch/<a>_<b>` (mit `-`, falls er noch fehlt).
+- Eigene Dienste des Moduls tragen ihn selbst ein: `ReadWritePaths=… -/var/spool/praxisherz/austausch/<a>_<b>` (mit `-`, falls er noch fehlt).
 - Neue Dateien bekommen die Rechte über die Vorgabe-ACL nur, wenn sie mit Gruppenrechten angelegt werden (Modus 0660 bzw. 0770,
   z. B. `chmod` nach `tempnam`). Inhalt und Format des Ordners legen die beiden Module fest.
 
 ### `[[fileshare]]` – optional, höchstens 3, nur `core_api = "2"`
 
 Ordner im Datenverzeichnis des Moduls, den ein Admin unter Praxis → Drucker als **Windows-Freigabe zum Ablegen** einschalten kann
-(Vorgabe: aus). Beim Einschalten vergibt der Admin ein Kennwort (8 bis 64 Zeichen); angemeldet wird mit dem Samba-Benutzer `ks-<id>`, Gastzugriff gibt es nicht (Windows 11 24H2 verlangt eine Anmeldung). Dateien gehören `ks-<id>` (Modus 0600, Ordner 0700); beim Ausschalten wird der Samba-Zugang gelöscht. Erreichbar
+(Vorgabe: aus). Beim Einschalten vergibt der Admin ein Kennwort (8 bis 64 Zeichen); angemeldet wird mit dem Samba-Benutzer `ph-<id>`, Gastzugriff gibt es nicht (Windows 11 24H2 verlangt eine Anmeldung). Dateien gehören `ph-<id>` (Modus 0600, Ordner 0700); beim Ausschalten wird der Samba-Zugang gelöscht. Erreichbar
 nur, wenn die Firewall „Drucken über Windows-Freigabe (445)“ für das Netz freigegeben ist. Das Modul überwacht den Ordner selbst
 (z. B. mit einer `.path`-Einheit) und muss unvollständig kopierte Dateien abwarten.
 
@@ -208,7 +208,7 @@ nur, wenn die Firewall „Drucken über Windows-Freigabe (445)“ für das Netz 
 | `health` | Prüfung nach dem Start; Rückgabe 0 = gesund. Der Updater springt sonst zurück |
 | `apparmor` | Programme, die Zugriff auf den Datenordner brauchen; erlaubt: `gs`, `qpdf` |
 
-Alle Haken laufen als Modul-Benutzer `ks-<id>`, nie als root. Was root braucht (Pakete, Drucker, Firewall, AppArmor),
+Alle Haken laufen als Modul-Benutzer `ph-<id>`, nie als root. Was root braucht (Pakete, Drucker, Firewall, AppArmor),
 erledigt die Basis anhand der Angaben in dieser Datei.
 
 ## Einrichtungs-Überblick (`setup.overview`)
@@ -233,19 +233,19 @@ Entspricht `modules/beispiel/module.toml`; die Tests prüfen, dass dieses Beispi
 [module]
 id = "beispiel"
 name = "Beispielmodul"
-version = "0.2.1-beta.2"
+version = "0.2.1-beta.3"
 core_api = "1"
 description = "Zeigt alle Felder der Modul-Beschreibung; nur für Tests."
 
 [system]
 packages = ["sqlite3"]
-services = ["kienzle-beispiel-worker.service"]
-user = "ks-beispiel"
-data = "/var/lib/kienzle/beispiel"
+services = ["praxisherz-beispiel-worker.service"]
+user = "ph-beispiel"
+data = "/var/lib/praxisherz/beispiel"
 
 [web]
 path = "/beispiel"
-upstream = "unix:/run/kienzle/beispiel/web.sock"
+upstream = "unix:/run/praxisherz/beispiel/web.sock"
 
 [[firewall]]
 name = "Beispiel-Schnittstelle für Geräte im Praxisnetz"
@@ -266,21 +266,21 @@ id = "bearbeiten"
 label = "Beispiel-Einträge bearbeiten"
 
 [backup]
-paths = ["/var/lib/kienzle/beispiel"]
+paths = ["/var/lib/praxisherz/beispiel"]
 snapshot = "bin/backup-snapshot"
-settings = ["/var/lib/kienzle/beispiel/einstellungen.json"]
+settings = ["/var/lib/praxisherz/beispiel/einstellungen.json"]
 
 [[printers]]
 name = "Beispiel-Drucker"
 label = "Beispiel: Nimmt Druckaufträge für das Beispielmodul an."
 ppd = "printer/beispiel.ppd"
-backend = "printer/kienzle-beispiel-backend"
+backend = "printer/praxisherz-beispiel-backend"
 share = ["samba", "ipp"]
 
 [[printers]]
 name = "Beispiel-PDF"
 label = "Beispiel: Nimmt PDF-Aufträge für das Beispielmodul an."
-command = "printer/kienzle-beispiel-druck"
+command = "printer/praxisherz-beispiel-druck"
 formats = ["application/pdf"]
 share = ["ipp"]
 

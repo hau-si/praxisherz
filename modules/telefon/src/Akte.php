@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Akteneintrag in T2med zu einem Anliegen. T2med erlaubt das Schreiben nur mit einem Aufruf aus der geöffneten Akte (Zugriffstoken,
@@ -33,7 +33,7 @@ final class Akte {
     }
 
     /** Aufruf aus T2med über den Starter (Schema praxisherz-telefon): Code anlegen; liefert den Link (#launch=…) für den Browser. */
-    public static function starten(array $eingabe, T2med $t2med, \KienzleModul $k, string $host, ?int $jetzt = null, string $ziel = 'akte'): array {
+    public static function starten(array $eingabe, T2med $t2med, \PraxisherzModul $k, string $host, ?int $jetzt = null, string $ziel = 'akte'): array {
         $jetzt ??= time();
         $kontext = (string)($eingabe['context_id'] ?? '');
         $token = (string)($eingabe['oauth_token'] ?? '');
@@ -71,7 +71,7 @@ final class Akte {
     }
 
     /** Startdatei lesen; wartet (höchstens LADEN_SEKUNDEN), solange der Patient noch aus T2med geladen wird. */
-    private static function startLesen(string $datei, \KienzleModul $k): ?array {
+    private static function startLesen(string $datei, \PraxisherzModul $k): ?array {
         $frist = microtime(true) + self::LADEN_SEKUNDEN;
         do {
             $roh = @file_get_contents($datei);
@@ -88,7 +88,7 @@ final class Akte {
     }
 
     /** Code einlösen (einmal): Patient zum Kontext aus T2med lesen und für diese Person merken. Liefert den Patienten; $ziel = akte oder sms (wohin der Browser danach geht). */
-    public static function einloesen(string $code, T2med $t2med, \KienzleModul $k, ?int $jetzt = null, ?string &$ziel = null): array {
+    public static function einloesen(string $code, T2med $t2med, \PraxisherzModul $k, ?int $jetzt = null, ?string &$ziel = null): array {
         $jetzt ??= time();
         $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
         $s = preg_match('/^[0-9a-f]{64}$/D', $code) ? self::startLesen($datei, $k) : null;
@@ -126,11 +126,11 @@ final class Akte {
         return self::ordner() . '/benutzer-' . hash('sha256', $schluessel) . '.json';
     }
 
-    /** Patient aus einem anderen Modul dieses Tabs übernehmen (KienzleUebergabe der Basis), wie ein Aufruf „Akteneintrag aus Telefon“. */
-    public static function ausUebergabe(\KienzleModul $k, T2med $t2med, string $von, string $code, ?int $jetzt = null): array {
+    /** Patient aus einem anderen Modul dieses Tabs übernehmen (PraxisherzUebergabe der Basis), wie ein Aufruf „Akteneintrag aus Telefon“. */
+    public static function ausUebergabe(\PraxisherzModul $k, T2med $t2med, string $von, string $code, ?int $jetzt = null): array {
         $jetzt ??= time();
-        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
-        $d = \KienzleUebergabe::lesen($von, 'telefon', $code, $jetzt);
+        if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        $d = \PraxisherzUebergabe::lesen($von, 'telefon', $code, $jetzt);
         $basis = rtrim($d['basis'] !== '' && $t2med->erlaubt($d['basis']) ? $d['basis'] : $t2med->basisUrl(), '/');
         $p = $t2med->patientZumKontext($basis, $d['kontext'], $d['token']);
         self::dateiSchreiben(self::benutzerDatei($k->benutzer()), $k->verschluesseln((string)json_encode(['patient' => $p, 'kontext' => $d['kontext'], 'basis' => $basis,
@@ -139,16 +139,16 @@ final class Akte {
     }
 
     /** Patient dieses Arbeitsplatzes an ein anderes Modul weitergeben; nur der gerade gemerkte (gleicher Kontext). */
-    public static function uebergeben(\KienzleModul $k, string $ziel, string $kontext, ?int $jetzt = null): string {
+    public static function uebergeben(\PraxisherzModul $k, string $ziel, string $kontext, ?int $jetzt = null): string {
         $jetzt ??= time();
-        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
         $s = self::aktuell($k, $jetzt);
         if ($s === null || $kontext === '' || !hash_equals((string)$s['kontext'], $kontext)) throw new \InvalidArgumentException('An diesem Arbeitsplatz ist dieser Patient aus T2med nicht mehr geöffnet.');
-        return \KienzleUebergabe::schreiben('telefon', $ziel, (string)$s['kontext'], (string)$s['token'], (int)$s['bis'], (string)($s['basis'] ?? ''), $jetzt);
+        return \PraxisherzUebergabe::schreiben('telefon', $ziel, (string)$s['kontext'], (string)$s['token'], (int)$s['bis'], (string)($s['basis'] ?? ''), $jetzt);
     }
 
     /** Patient aus T2med, der an diesem Arbeitsplatz (Browser) zuletzt aufgerufen wurde (noch gültig), sonst null. */
-    public static function aktuell(\KienzleModul $k, ?int $jetzt = null): ?array {
+    public static function aktuell(\PraxisherzModul $k, ?int $jetzt = null): ?array {
         $roh = @file_get_contents(self::benutzerDatei($k->benutzer()));
         if (!is_string($roh)) return null;
         try {
@@ -160,7 +160,7 @@ final class Akte {
         return $s;
     }
 
-    public static function vergessen(\KienzleModul $k): void { @unlink(self::benutzerDatei($k->benutzer())); }
+    public static function vergessen(\PraxisherzModul $k): void { @unlink(self::benutzerDatei($k->benutzer())); }
 
     /** Passt der Patient aus T2med zum Anliegen? Name gleich (ohne Groß-/Kleinschreibung, Umlaute vereinheitlicht); ist ein Geburtsdatum bekannt, muss es passen. */
     public static function passt(array $v, array $patient): bool {
@@ -257,7 +257,7 @@ final class Akte {
 
     /**
      * Akteneintrag ohne Aufruf aus der Akte (Wunsch des Nutzers 11.12.2026; Einstellung, nur Admin, Vorgabe aus, nur nach Freigabe durch T2med):
-     * Marke im Datenordner. Gilt nur, wenn die Basis die Anmeldung ohne Aufruf aus der Akte eingerichtet hat (KienzleModul::t2medZugang).
+     * Marke im Datenordner. Gilt nur, wenn die Basis die Anmeldung ohne Aufruf aus der Akte eingerichtet hat (PraxisherzModul::t2medZugang).
      */
     public static function ohneAkteAn(): bool { return is_file(self::ordner() . '/ohne-akte.an'); }
 
@@ -282,9 +282,9 @@ final class Akte {
 
     /**
      * Eintrag ohne Aufruf aus der Akte: Patient aus dem Telefonbuch (ohneAkteTreffer, auf dem Server neu ermittelt), Kontext über die Anmeldung
-     * der Basis (KienzleFhir::kontextOhneAkte: Suche nach Name und Geburtsdatum, nur genau ein Treffer mit derselben Patientennummer).
+     * der Basis (PraxisherzFhir::kontextOhneAkte: Suche nach Name und Geburtsdatum, nur genau ein Treffer mit derselben Patientennummer).
      */
-    public static function schreibenOhneAkte(\KienzleModul $k, T2med $t2med, string $id, array $v, array $treffer, string $nummer, string $text, string $kuerzel, ?int $jetzt = null): void {
+    public static function schreibenOhneAkte(\PraxisherzModul $k, T2med $t2med, string $id, array $v, array $treffer, string $nummer, string $text, string $kuerzel, ?int $jetzt = null): void {
         $jetzt ??= time();
         if (!self::ohneAkteAn()) throw new \InvalidArgumentException('Einträge ohne Aufruf aus der Akte sind ausgeschaltet (Telefon → Einstellungen → Antworttexte).');
         $p = self::ohneAkteTreffer($v, $treffer);
@@ -300,7 +300,7 @@ final class Akte {
     }
 
     /** Eintrag schreiben (nur bei passendem Patienten) und am Anliegen festhalten. */
-    public static function schreiben(\KienzleModul $k, T2med $t2med, string $id, array $v, string $text, string $kuerzel, ?int $jetzt = null): void {
+    public static function schreiben(\PraxisherzModul $k, T2med $t2med, string $id, array $v, string $text, string $kuerzel, ?int $jetzt = null): void {
         $jetzt ??= time();
         $s = self::aktuell($k, $jetzt);
         if ($s === null) throw new \InvalidArgumentException('Kein Patient aus T2med aufgerufen. Bitte die Akte öffnen und in T2med „Akteneintrag aus Telefon“ klicken.');

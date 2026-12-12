@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Kleiner QR-Code-Encoder (Byte-Modus, Fehlerkorrektur M, Version 1–13, bis 331 Bytes) ohne externe Bibliothek.

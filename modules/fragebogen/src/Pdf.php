@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Kleiner PDF-Schreiber für den ausgefüllten Fragebogen (A4, Helvetica mit WinAnsi, Unterschriften als JPEG über GD).

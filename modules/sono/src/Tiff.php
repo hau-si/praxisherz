@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Mehrseitige TIFF-Datei aus JPEG-Bildern (eine Seite je Bild, JPEG in TIFF: Kompression 7, je Seite ein Streifen mit dem ganzen JPEG).

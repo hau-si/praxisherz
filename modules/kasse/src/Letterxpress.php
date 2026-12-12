@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Rechnung (Original-PDF aus T2med) per Post über Letterxpress versenden (REST-API v3).

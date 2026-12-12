@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Ein Kartenterminal, mehrere Arbeitsplätze: Belegung, Abbruch eines fremden Vorgangs über die Terminalanzeige, Statusabgleich
 // vor jedem Abbruch, verlorene Antworten, veraltete Klicks, Erfolg kurz vor dem Abbruch und Trennung der Patienten.
 require __DIR__ . '/kassen-hilfe.php';
-use KienzleKasse\{App, Config};
+use PraxisherzKasse\{App, Config};
 
 /** Freie Zahlung (ohne Leistungen) über 23,40 € starten. */
 function kassieren(App $app, array $besuch): array {

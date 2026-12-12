@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * JSON-Aktionen der Einstellungsseite. Angemeldet wird über Praxisherz: Admins des Moduls dürfen alles,
@@ -30,7 +30,7 @@ final class SettingsPage {
 
     private function who(): string { return (string)preg_replace('/[^A-Za-z0-9_.-]/', '', Suite::modul()->benutzer()); }
 
-    /** $csrf: Kopfzeile X-Kienzle-Csrf bzw. X-CSRF-Token des Browsers (Marke von Praxisherz für dieses Modul). */
+    /** $csrf: Kopfzeile X-Praxisherz-Csrf bzw. X-CSRF-Token des Browsers (Marke von Praxisherz für dieses Modul). */
     public function handle(string $action, array $input, ?string $csrf): array {
         $k = Suite::modul();
         if ($k->benutzer() === '') throw new Problem('Bitte über Praxisherz anmelden.', 401);

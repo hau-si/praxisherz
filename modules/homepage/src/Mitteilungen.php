@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /**
  * Mitteilungen für die Homepage. Jede hat eine Art, einen Schalter (an/aus), einen Zeitraum (leer = sofort bzw. ohne Ende) und

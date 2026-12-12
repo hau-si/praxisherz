@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Zentraler Starter-Schlüssel der Arbeitsplätze (T2med → Starterprogramm → /starter/<modul>) und das Einrichtungspaket.
@@ -9,7 +9,7 @@ namespace Kienzle\Core;
  */
 final class Starter {
     private const KEY = 'starter:schluessel';
-    public const CERTIFICATE = '/etc/kienzle/ca/server.crt';
+    public const CERTIFICATE = '/etc/praxisherz/ca/server.crt';
 
     public const SYSTEMS = [
         'windows' => ['label' => 'Windows', 'scripts' => ['install-windows.cmd', 'install-windows.ps1', 'install-drucker.ps1', 'deinstallieren.ps1'], 'assets' => ['praxisherz-starter-windows-amd64.exe', 'praxisherz-starter-windows-arm64.exe']],

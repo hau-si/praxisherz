@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Praxisherz, Modul Sono: Hintergrunddienst (läuft als ks-sono).
+"""Praxisherz, Modul Sono: Hintergrunddienst (läuft als ph-sono).
 
 - startet die DICOM-Warteliste (wlmscpfs, Port 11112) und den Bildempfang (storescp, Port 11113) aus dem Ubuntu-Paket dcmtk,
 - schreibt je Sonogerät die Warteliste aus den offenen Aufträgen der Datenbank,
@@ -25,7 +25,7 @@ from pydicom.dataset import Dataset, FileMetaDataset  # noqa: E402
 import sonobild  # noqa: E402
 import sonosr  # noqa: E402
 
-DATEN = os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/sono')
+DATEN = os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/sono')
 PORT_WL = int(os.environ.get('SONO_PORT_WARTELISTE', '11112'))
 PORT_BILD = int(os.environ.get('SONO_PORT_BILDER', '11113'))
 WURZEL = '1.2.826.0.1.3680043.8.498.'          # UID-Wurzel von pydicom (frei verwendbar)

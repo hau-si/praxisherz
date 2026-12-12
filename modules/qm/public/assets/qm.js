@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const meta = (n) => (document.querySelector('meta[name="' + n + '"]') || {}).content || '';
-  const csrf = meta('kienzle-csrf');
+  const csrf = meta('praxisherz-csrf');
   const basis = meta('qm-basis') || '/qm';
 
   // Rückfragen vor heiklen Knöpfen stellt core.js (data-frage, data-loeschen).
@@ -85,7 +85,7 @@
   };
   async function bewegen(posten, zurueckholen) {
     try {
-      const r = await fetch(basis + '/verschieben', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf }, body: JSON.stringify({ posten }) });
+      const r = await fetch(basis + '/verschieben', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf }, body: JSON.stringify({ posten }) });
       const d = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
       if (!r.ok || !d.ok) throw new Error(d.error || 'Verschieben nicht möglich.');
       posten.forEach((p) => { if (p.ziel > 0) klappMerken(p.ziel, true); });
@@ -216,7 +216,7 @@
   });
 
   async function hochladen(datei) {
-    const r = await fetch(basis + '/bild', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf }, body: datei });
+    const r = await fetch(basis + '/bild', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf }, body: datei });
     const d = await r.json().catch(() => ({ error: 'Antwort nicht lesbar (' + r.status + ').' }));
     if (!r.ok || !d.url) throw new Error(d.error || 'Hochladen nicht möglich.');
     return d.url;
@@ -362,7 +362,7 @@
         const d = dateien[i];
         const pfad = d.webkitRelativePath || d.name;
         stand.textContent = (i + 1) + ' von ' + dateien.length + ': ' + d.name;
-        const kopf = (mehr) => Object.assign({ 'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Qm-Pfad': encodeURIComponent(pfad),
+        const kopf = (mehr) => Object.assign({ 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf, 'X-Qm-Pfad': encodeURIComponent(pfad),
           'X-Qm-Ordner': imp.ordner.value, 'X-Qm-Tags': encodeURIComponent(imp.tags.value), 'X-Qm-Struktur': imp.struktur.checked ? '1' : '0' }, mehr);
         const senden = async (pfadTeil, body, mehr) => {
           const r = await fetch(basis + pfadTeil, { method: 'POST', credentials: 'same-origin', body, headers: kopf(mehr) });

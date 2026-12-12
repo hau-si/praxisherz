@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 /**
  * Seiten der Zeiterfassung: Stempeluhr und eigene Woche auf „Meine Zeit“ (Entwurf A, Wahl des Nutzers 02.12.2026), Monatsliste mit

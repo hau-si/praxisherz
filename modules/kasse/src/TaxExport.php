@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Excel-Liste für die Steuerberatung: alle im Rechnungstool erstellten und per Karte

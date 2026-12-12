@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleQm;
+namespace PraxisherzQm;
 
 /**
  * Mitgelieferte Gerüste für neue Dokumente: eigene, frei verwendbare Gliederungen mit Lücken in eckigen Klammern. Sie ersetzen keine

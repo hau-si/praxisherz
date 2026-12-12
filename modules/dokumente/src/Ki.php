@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
  * Erfassung der Dokumente durch eine KI: Absender, Art, Datum, Betreff, Patient (Name, Geburtsdatum), Zusammenfassung und ob etwas
@@ -64,7 +64,7 @@ final class Ki {
      * Zustand für Anzeige und Lauf: ['an' => bool, 'anbieter' => Eintrag der Basis|null, 'grund' => warum nicht].
      * An ist die KI, wenn ein Anbieter gewählt ist, die Basis ihn (noch) anbietet und bei einem externen Dienst hier zugestimmt wurde.
      */
-    public static function zustand(?\KienzleModul $k = null): array {
+    public static function zustand(?\PraxisherzModul $k = null): array {
         $e = self::laden();
         if ($e['anbieter'] === '') return ['an' => false, 'anbieter' => null, 'grund' => ''];
         $a = ($k ?? dk_modul())->kiAnbieterMit($e['anbieter']);
@@ -75,10 +75,10 @@ final class Ki {
         return ['an' => true, 'anbieter' => $a, 'grund' => ''];
     }
 
-    public static function an(?\KienzleModul $k = null): bool { return self::zustand($k)['an']; }
+    public static function an(?\PraxisherzModul $k = null): bool { return self::zustand($k)['an']; }
 
     /** Formular speichern: Anbieter aus der Basis wählen ('' = aus). Externe nur mit Zustimmung hier (bei anderem Anbieter erneut). Liefert die Meldung. */
-    public static function speichern(\KienzleModul $k, array $p): string {
+    public static function speichern(\PraxisherzModul $k, array $p): string {
         $alt = self::laden();
         $e = $alt;
         $id = (string)($p['anbieter'] ?? '');
@@ -114,18 +114,18 @@ final class Ki {
     }
 
     /** Marke für den Dienst anlegen bzw. entfernen (nach dem Speichern, beim Installieren und bei jedem Lauf). */
-    public static function markeSetzen(?\KienzleModul $k = null): void {
+    public static function markeSetzen(?\PraxisherzModul $k = null): void {
         $soll = self::an($k);
         if ($soll && !is_file(self::marke())) { file_put_contents(self::marke(), "an\n"); @chmod(self::marke(), 0600); }
         if (!$soll && is_file(self::marke())) @unlink(self::marke());
     }
 
     /**
-     * Dienst kienzle-dokumente-ki (jede Minute): aufbereitete Dokumente erfassen, älteste zuerst. Nach VERSUCHE Fehlschlägen kommt das
+     * Dienst praxisherz-dokumente-ki (jede Minute): aufbereitete Dokumente erfassen, älteste zuerst. Nach VERSUCHE Fehlschlägen kommt das
      * Dokument ohne Erfassung in den Posteingang. Ist die KI der Basis beschäftigt (z. B. mit dem Telefon), endet der Lauf nach dem
      * ersten vergeblichen Warten; das zählt nicht als Versuch. Liefert [erfasst, fehlgeschlagen, wartet].
      */
-    public static function lauf(\KienzleModul $k, ?int $jetzt = null): array {
+    public static function lauf(\PraxisherzModul $k, ?int $jetzt = null): array {
         $jetzt ??= time();
         if (!self::an($k)) {
             // In der Basis entfernt oder nicht mehr bestätigt: nichts bleibt in „wird gelesen“ hängen.
@@ -153,7 +153,7 @@ final class Ki {
     }
 
     /** Ein Dokument von der KI erfassen lassen (Dienst oder Knopf „Neu lesen lassen“). Danach sucht das Modul den Patienten in T2med. */
-    public static function erfassen(\KienzleModul $k, int $id): void {
+    public static function erfassen(\PraxisherzModul $k, int $id): void {
         $z = self::zustand($k);
         if (!$z['an']) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Die KI ist nicht eingeschaltet (Einstellungen → KI).');
         $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');

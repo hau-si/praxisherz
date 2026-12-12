@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /** Angaben des Moduls für Einstellungsseite, Einrichtungs-Überblick von Praxisherz und Haken. */
 final class Module {

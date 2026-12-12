@@ -87,7 +87,7 @@
   var BASIS = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
   function merken(quelle, d, ph) {
     if (!ph && PH) {
-      var csrfMeta = document.querySelector('meta[name="kienzle-csrf"]');
+      var csrfMeta = document.querySelector('meta[name="praxisherz-csrf"]');
       ph = quelle === 't2med' && d.kontext ? PH.merken({ modul: 'signatur', pfad: BASIS, ref: d.kontext, csrf: csrfMeta ? csrfMeta.content : '', name: d.patient, geburtsdatum: d.geburtsdatum })
         : (PH.lesen() || {}).id || '';
     }
@@ -118,10 +118,10 @@
     var zk = e.target && e.target.closest ? e.target.closest('#n-zur-kasse[data-kontext]') : null;
     if (!zk) return;
     e.preventDefault();
-    var csrf = document.querySelector('meta[name="kienzle-csrf"]');
+    var csrf = document.querySelector('meta[name="praxisherz-csrf"]');
     var basis = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
     zk.setAttribute('aria-busy', 'true');
-    fetch(basis + '/zur-kasse', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ 'kienzle-csrf': csrf ? csrf.content : '', kontext: zk.getAttribute('data-kontext') }) })
+    fetch(basis + '/zur-kasse', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ 'praxisherz-csrf': csrf ? csrf.content : '', kontext: zk.getAttribute('data-kontext') }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {
         zk.removeAttribute('aria-busy');
@@ -152,7 +152,7 @@
   // Start aus T2med: #launch=<Code> einlösen (einmalig) und den Patienten in „Neuer Vorgang“ eintragen.
   (function () {
     // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt („&m=signatur“ hängt an).
-    var m = /^#launch=([0-9a-f]{64})(&m=[a-z0-9-]+)?$/.exec((function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })());
+    var m = /^#launch=([0-9a-f]{64})(&m=[a-z0-9-]+)?$/.exec((function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('praxisherz-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('praxisherz-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })());
     var feld = document.getElementById('n-patient');
     if (!m || !feld) return;
     history.replaceState(null, '', location.pathname + location.search);
@@ -161,8 +161,8 @@
     laden.className = 'notice';
     laden.textContent = 'Patient wird aus T2med geladen …';
     feld.form.insertBefore(laden, feld.form.firstChild);
-    var csrf = document.querySelector('meta[name="kienzle-csrf"]');
-    var daten = new URLSearchParams({ 'kienzle-csrf': csrf ? csrf.content : '', code: m[1] });
+    var csrf = document.querySelector('meta[name="praxisherz-csrf"]');
+    var daten = new URLSearchParams({ 'praxisherz-csrf': csrf ? csrf.content : '', code: m[1] });
     fetch(location.pathname.replace(/\/$/, '') + '/start-einloesen', { method: 'POST', body: daten, credentials: 'same-origin' })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {
@@ -309,8 +309,8 @@
       hinweis.textContent = h.fehler || ('Patient ' + (h.name || '') + ' wird übernommen …');
       feld.form.insertBefore(hinweis, feld.form.firstChild);
       if (h.fehler) return;
-      var csrfMeta = document.querySelector('meta[name="kienzle-csrf"]');
-      fetch(BASIS + '/uebergabe-einloesen', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ 'kienzle-csrf': csrfMeta ? csrfMeta.content : '', code: h.code, von: h.von }) })
+      var csrfMeta = document.querySelector('meta[name="praxisherz-csrf"]');
+      fetch(BASIS + '/uebergabe-einloesen', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ 'praxisherz-csrf': csrfMeta ? csrfMeta.content : '', code: h.code, von: h.von }) })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (a) {
           if (a.ok) {
@@ -331,7 +331,7 @@
     var ziel = document.getElementById('n-phwahl'), karte = document.getElementById('n-gewaehlt'), anzeige = document.getElementById('n-gewaehlt-anzeige');
     var name = document.getElementById('n-patient'), form = document.getElementById('n-form');
     if (!ziel || !karte || !anzeige || !name || !form || !window.Praxisherz || !window.Praxisherz.patientWahl) return;
-    var csrfMeta = document.querySelector('meta[name="kienzle-csrf"]'), wahl = null;
+    var csrfMeta = document.querySelector('meta[name="praxisherz-csrf"]'), wahl = null;
     var setzen = function (id, w) { var f = document.getElementById(id); if (f) f.value = w; };
     var fuellen = function (p) {
       var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
@@ -422,14 +422,14 @@
   if (los) los.addEventListener('click', function () {
     var datei = document.getElementById('pad-datei').files[0];
     var status = document.getElementById('pad-status');
-    var meta = document.querySelector('meta[name="kienzle-csrf"]');
+    var meta = document.querySelector('meta[name="praxisherz-csrf"]');
     if (!datei) { status.textContent = 'Bitte zuerst die ZIP-Datei auswählen.'; return; }
     if (!document.getElementById('pad-lizenz').checked) { status.textContent = 'Bitte den Lizenzvertrag bestätigen.'; return; }
     if (datei.size > 8000000) { status.textContent = 'Die Datei ist zu groß (höchstens 8 MB).'; return; }
     los.disabled = true;
     status.textContent = 'Wird hochgeladen und geprüft …';
     fetch(los.getAttribute('data-ziel'), { method: 'POST', credentials: 'same-origin', body: datei,
-      headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': meta ? meta.content : '', 'X-Lizenz': '1' } })
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-CSRF': meta ? meta.content : '', 'X-Lizenz': '1' } })
       .then(function (r) {
         // Antwort als Text lesen: Kommt keine JSON-Antwort (z. B. Fehlerseite des Servers), steht der Status in der Meldung.
         return r.text().then(function (t) {
@@ -487,8 +487,8 @@
   });
   document.querySelectorAll('.us-stern[data-favorit]').forEach(function (s) {
     s.addEventListener('click', function () {
-      var an = !s.classList.contains('an'), meta = document.querySelector('meta[name="kienzle-csrf"]');
-      fetch(dokBasis + '/favorit', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-CSRF': meta ? meta.content : '' },
+      var an = !s.classList.contains('an'), meta = document.querySelector('meta[name="praxisherz-csrf"]');
+      fetch(dokBasis + '/favorit', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-CSRF': meta ? meta.content : '' },
         body: JSON.stringify({ id: parseInt(s.getAttribute('data-favorit'), 10), an: an }) })
         .then(function (r) { if (!r.ok) throw new Error(); s.classList.toggle('an', an); s.setAttribute('aria-pressed', an ? 'true' : 'false');
           s.title = an ? 'Favorit entfernen' : 'Als Favorit oben anzeigen';

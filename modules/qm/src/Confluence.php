@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleQm;
+namespace PraxisherzQm;
 
 /**
  * Seiten aus dem HTML-Export eines Confluence-Bereichs (Atlassian; „Bereich exportieren → HTML“). Jede Seite liegt dort als eigene

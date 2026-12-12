@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /** Geldbeträge: Eingaben wie „12“, „12,5“ oder „12.50“ in Cent umrechnen und Cent als Euro-Text ausgeben. */
 final class Money {

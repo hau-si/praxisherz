@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Befundbausteine je Untersuchungsart und der daraus zusammengeklickte Befund.

@@ -1,0 +1,37 @@
+# Praxisherz, Modul telefon: Faxversand (Aufträge aus dem Austauschordner senden, lib/kfx/faxdienst.py).
+[Unit]
+Description=Praxisherz Modul telefon (Faxversand)
+After=praxisherz-telefon-asterisk.service
+
+[Service]
+Type=simple
+User=ph-telefon
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/telefon
+Environment=KFX_BASE=/var/spool/praxisherz/austausch/dokumente_telefon
+WorkingDirectory=/var/lib/praxisherz/telefon
+ExecStart=/usr/bin/python3 -B /opt/praxisherz/telefon/current/lib/kfx/fax-dienst
+Restart=on-failure
+RestartSec=10
+UMask=0007
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/telefon -/var/spool/praxisherz/austausch/dokumente_telefon
+
+[Install]
+WantedBy=multi-user.target

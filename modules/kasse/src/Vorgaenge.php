@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Übersicht aller Vorgänge (T2med-Rechnungen und IGeL) für einen Tag, eine Woche, einen Monat oder ein Jahr:

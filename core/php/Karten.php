@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Anmeldung mit Mitarbeiterkarte (MIFARE DESFire) am Kartenleser eines Arbeitsplatzes.
@@ -95,7 +95,7 @@ final class Karten {
     // ---- Stempeln am Sichtschutz ----------------------------------------------------------------------------------------
     // Das Fenster am PC hat keinen Browser und keine Sitzung. Es schickt die Marke des PCs und den Wunsch (POST /agent/stempel);
     // er gilt für die Person, deren Karte zuletzt an diesem PC anerkannt wurde. Die Basis merkt ihn nur vor: Das Modul Personal
-    // bekommt die Liste mit seiner nächsten Anfrage (Kopf X-Kienzle-Karte) und stempelt mit der gemerkten Uhrzeit.
+    // bekommt die Liste mit seiner nächsten Anfrage (Kopf X-Praxisherz-Karte) und stempelt mit der gemerkten Uhrzeit.
     public const STEMPEL = ['geht' => 'Ausstempeln', 'pause' => 'Pause'];
     /** Modul, das die vorgemerkten Stempel bekommt (Tests setzen ein anderes). */
     public static string $stempelModul = 'personal';

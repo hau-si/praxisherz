@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Anbindung an Praxisherz 2.0 (docs/MODUL-SCHNITTSTELLE.md der Basis):
- * - Anmeldung, Rolle und Rechte kommen von der Basis (nginx → KIENZLE_* in $_SERVER), keine eigene Anmeldung.
+ * - Anmeldung, Rolle und Rechte kommen von der Basis (nginx → PRAXISHERZ_* in $_SERVER), keine eigene Anmeldung.
  * - T2med (FHIR), E-Mail und Netzwerkspeicher sind zentrale Verbindungen der Basis; das Modul liest nur seine eigene Datei.
  * - Grundwerte (Schlüssel der Einstellungen und des Rechnungseingangs) liegen im eigenen Datenordner (grundwerte.json, 0600),
  *   angelegt vom Haken bin/install.
@@ -14,34 +14,34 @@ namespace KienzleKasse;
 final class Suite {
     public const ID = 'kasse';
     public const PATH = '/kasse';
-    public static string $helper = '/opt/kienzle/core/current/php/modul/Kienzle.php';
-    public static string $data = '/var/lib/kienzle/kasse';
+    public static string $helper = '/opt/praxisherz/core/current/php/modul/Praxisherz.php';
+    public static string $data = '/var/lib/praxisherz/kasse';
     /** Rechte aus module.toml ([[rights]]); Admins des Moduls haben alle. */
     public const RIGHTS = ['kassieren', 'paid', 'inbox', 'letter', 'catalog', 'export', 'periods', 'storno'];
     /** Rechte, die einen Zugang zur Einstellungsseite geben (die übrigen betreffen nur Kasse und Vorgänge). */
     public const SETTINGS_RIGHTS = ['inbox', 'letter', 'catalog'];
-    private static ?\KienzleModul $modul = null;
+    private static ?\PraxisherzModul $modul = null;
 
-    public static function modul(): \KienzleModul {
+    public static function modul(): \PraxisherzModul {
         if (self::$modul === null) {
-            if (!class_exists('KienzleModul', false)) {
+            if (!class_exists('PraxisherzModul', false)) {
                 if (!is_file(self::$helper)) throw new \RuntimeException('Praxisherz nicht gefunden (' . self::$helper . ').');
                 require_once self::$helper;
             }
-            self::$modul = new \KienzleModul(self::ID);
+            self::$modul = new \PraxisherzModul(self::ID);
         }
         return self::$modul;
     }
 
     /** Nur für Tests. */
-    public static function use(?\KienzleModul $modul, ?string $data = null): void {
+    public static function use(?\PraxisherzModul $modul, ?string $data = null): void {
         self::$modul = $modul;
         if ($data !== null) self::$data = $data;
     }
 
     /** Webpfad des Moduls ohne abschließenden Schrägstrich, z. B. „/kasse“. */
     public static function base(): string {
-        $p = (string)($_SERVER['KIENZLE_PFAD'] ?? self::PATH);
+        $p = (string)($_SERVER['PRAXISHERZ_PFAD'] ?? self::PATH);
         return preg_match('#^/[a-z0-9-]{1,31}$#D', $p) ? $p : self::PATH;
     }
 
@@ -132,7 +132,7 @@ final class Suite {
 
     /** Konfiguration wie früher aus der TOML-Datei, jetzt aus Vorgaben, Grundwerten und den Verbindungen der Basis. */
     public static function baseConfig(): Config {
-        $v = Config::parse((string)file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+        $v = Config::parse((string)file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
         $g = self::grundwerte();
         $v['app']['base_url'] = 'https://' . self::host();
         $v['app']['port'] = 443;

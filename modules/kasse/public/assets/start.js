@@ -1,7 +1,7 @@
 'use strict';
 // Startseite der Kasse: links die Rechnungen aus dem Eingang (Filter, Namenssuche, Marken), rechts die Kassenansicht als eingebettete Seite.
 const BASE = document.body.dataset.base || '/';
-const SUITE_CSRF = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+const SUITE_CSRF = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
 const $ = id => document.getElementById(id);
 const euro = cents => new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'}).format(cents / 100);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -24,9 +24,9 @@ const markiert = new Set();   // für den Sammelversand markierte Rechnungen (nu
 let startHash = '';
 (() => {
   let hash = location.hash;
-  try { if (!hash.startsWith('#launch=')) hash = sessionStorage.getItem('kienzle-launch') || ''; } catch { hash = ''; }
+  try { if (!hash.startsWith('#launch=')) hash = sessionStorage.getItem('praxisherz-launch') || ''; } catch { hash = ''; }
   if (hash.startsWith('#launch=')) {
-    try { sessionStorage.removeItem('kienzle-launch'); } catch { /* ohne sessionStorage */ }
+    try { sessionStorage.removeItem('praxisherz-launch'); } catch { /* ohne sessionStorage */ }
     startHash = hash; history.replaceState(null, '', location.pathname + location.search);
   }
 })();
@@ -215,7 +215,7 @@ function meldung(text, ok = false) {
 
 async function api(action, data = {}, leise = false) {
   const response = await fetch(BASE + 'api.php', {method: 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': SUITE_CSRF, ...(leise ? {'X-Praxisherz-Hintergrund': '1'} : {})}, body: JSON.stringify({action, ...data})});
+    headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': SUITE_CSRF, ...(leise ? {'X-Praxisherz-Hintergrund': '1'} : {})}, body: JSON.stringify({action, ...data})});
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.error) throw new Error(result.error || 'Anfrage fehlgeschlagen.');
   return result;

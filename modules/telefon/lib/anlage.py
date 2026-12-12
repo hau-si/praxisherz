@@ -7,10 +7,10 @@ telefonie-queue.sh): Leitungsvorlagen der Anbieter, gemeinsame Kanalgrenze (kfx_
 interne Nebenstellen und Sipgate-Überlauf. Die Namen der Kontexte bleiben gleich, damit die Teile aus Kienzlefon
 (Sprachmenü, Vermittlung) später darauf aufsetzen können.
 
-Anders als dort: kein root, keine Dateien unter /etc/asterisk. Asterisk läuft als ks-telefon mit eigener
+Anders als dort: kein root, keine Dateien unter /etc/asterisk. Asterisk läuft als ph-telefon mit eigener
 Konfiguration unter <Datenordner>/asterisk; die Einstellungen kommen als JSON von der Weboberfläche (stdin).
 
-Aufrufe (als ks-telefon):
+Aufrufe (als ph-telefon):
   anlage.py grundgeruest       Ordner und Grunddateien anlegen (vor dem Start von Asterisk, ohne Zugangsdaten)
   anlage.py pruefen   < json   Einstellungen prüfen, nichts schreiben
   anlage.py anwenden  < json   prüfen, Dateien schreiben, Asterisk neu laden
@@ -33,12 +33,12 @@ import time
 from pathlib import Path
 
 E = os.environ.get
-DATA = Path(E('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
+DATA = Path(E('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
 AST = DATA / 'asterisk'
 ETC = AST / 'etc'
-EXCHANGE = Path(E('KIENZLE_AUSTAUSCH', '/var/spool/kienzle/austausch/dokumente_telefon'))
-PROGRAM = Path(E('KIENZLE_PROGRAMM', '/opt/kienzle/telefon/current'))
-ASTERISK = E('KIENZLE_ASTERISK', '/usr/sbin/asterisk')
+EXCHANGE = Path(E('PRAXISHERZ_AUSTAUSCH', '/var/spool/praxisherz/austausch/dokumente_telefon'))
+PROGRAM = Path(E('PRAXISHERZ_PROGRAMM', '/opt/praxisherz/telefon/current'))
+ASTERISK = E('PRAXISHERZ_ASTERISK', '/usr/sbin/asterisk')
 LOG_KEEP_DAYS = 7
 
 PROVIDER_PORT = 5070
@@ -46,9 +46,9 @@ PHONE_PORT = 5060
 TLS_PORT = 5061
 RTP_START, RTP_END = 12000, 12999
 AMI_PORT = 5038
-AMI_USER = 'kienzle-fax'
-AMI_WEB_USER = 'kienzle-web'
-AMI_EREIGNISSE_USER = 'kienzle-ereignisse'   # Anrufstatistik (lib/telefon-ereignisse): lesen, dazu Warteschlange (agent)
+AMI_USER = 'praxisherz-fax'
+AMI_WEB_USER = 'praxisherz-web'
+AMI_EREIGNISSE_USER = 'praxisherz-ereignisse'   # Anrufstatistik (lib/telefon-ereignisse): lesen, dazu Warteschlange (agent)
 CA_LIST = '/etc/ssl/certs/ca-certificates.crt'
 
 # Anbietervorlagen (pjsip-provider.sh und telefonie-queue.sh von Kienzlefax).
@@ -774,6 +774,7 @@ def render_extensions(c: dict) -> tuple[str, str]:
         line = by_id[tel['leitung_aus']]
         if ANBIETER[line['anbieter']].get('national'):
             out += '; BEGIN voip2gsm\nexten => _+X.,1,Goto(00${EXTEN:1},1)\nexten => _0049X.,1,Goto(0${EXTEN:4},1)\nexten => _49X.,1,Goto(0${EXTEN:2},1)\n; END voip2gsm\n\n'
+        # Die beiden NoOp-Zeilen „KienzleFax …“ sind Ankerzeilen, nach denen Kienzlefon (asterisk.py) sucht – nicht umbenennen.
         out += ('exten => _X.,1,NoOp(KienzleFax Telefonie ausgehend)\n'
                 f' same => n,GotoIf($["{"y" if tel["aus_zaehlt"] else "n"}"!="y"]?dial)\n'
                 ' same => n,Gosub(kfx_external_capacity,primary-phone,1)\n same => n,GotoIf($["${KFX_CAPACITY_OK}"="1"]?dial)\n'
@@ -821,8 +822,11 @@ def render_queues(c: dict) -> tuple[str, str]:
 def ami_secret(datei: str = 'ami.json', user: str = AMI_USER) -> str:
     path = DATA / datei
     try:
-        value = json.loads(path.read_text(encoding='utf-8'))['secret']
+        alt = json.loads(path.read_text(encoding='utf-8'))
+        value = alt['secret']
         if re.fullmatch(r'[A-Za-z0-9]{32,64}', value):
+            if alt.get('user') != user or alt.get('port') != AMI_PORT:   # z. B. nach dem Umzug der Namen: Geheimnis bleibt, Name wird nachgezogen
+                write(path, json.dumps({'user': user, 'secret': value, 'port': AMI_PORT}) + '\n', 0o600)
             return value
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -872,7 +876,7 @@ def base_files() -> dict[str, str]:
     """Grunddateien ohne Zugangsdaten der Leitungen (asterisk.conf, Module, Protokoll, AMI, RTP)."""
     run = AST / 'run'
     files = {
-        'asterisk.conf': ('; Erzeugt vom Modul telefon von Praxisherz: eigene Asterisk-Instanz als ks-telefon.\n[directories]\n'
+        'asterisk.conf': ('; Erzeugt vom Modul telefon von Praxisherz: eigene Asterisk-Instanz als ph-telefon.\n[directories]\n'
                           f'astetcdir => {ETC}\nastmoddir => {module_dir()}\nastvarlibdir => {AST / "lib"}\nastdbdir => {AST / "lib"}\n'
                           f'astkeydir => {AST / "lib"}\nastdatadir => /usr/share/asterisk\nastagidir => {PROGRAM / "lib" / "kfx"}\n'
                           f'astspooldir => {AST / "spool"}\nastrundir => {run}\nastlogdir => {AST / "log"}\nastcachedir => {AST / "cache"}\nastsbindir => /usr/sbin\n\n'
@@ -945,7 +949,7 @@ CONTROL_CONF = 'manager_kienzlefon_control.conf'
 CONTROL_USER = 'kienzlefon-control'
 CONTROL_DIR = DATA / 'kienzlefon' / 'control'
 CONTROL_AMI = DATA / 'kienzlefon' / 'control-ami.json'
-PBX_ID = 'kienzle-praxis'
+PBX_ID = 'praxisherz-praxis'
 
 
 def toml_entfernen(text: str, section: str, key: str) -> str:

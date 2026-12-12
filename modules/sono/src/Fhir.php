@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * T2med-Zugriff der Sonographie, nur nach dem Start aus T2med (praxisherz-sono://…). Lesen des Patienten (mit Patientennummer),
- * Anfragen und Antwortprüfung kommen aus der Basis (\KienzleFhir, core_api 4); hier stehen nur die eigenen Ressourcen
+ * Anfragen und Antwortprüfung kommen aus der Basis (\PraxisherzFhir, core_api 4); hier stehen nur die eigenen Ressourcen
  * (Befund-PDF, Bilder als TIFF, Akteneintrag mit Diagnosen und Procedere). Nur dokumentierte Funktionen.
  */
-class Fhir extends \KienzleFhir {
+class Fhir extends \PraxisherzFhir {
     protected const AGENT = 'praxisherz-sono';
 
     /** DocumentReference (Profil „Anhang“) für das Befund-PDF oder die Bilder (TIFF), wie im T2med-Integrationsleitfaden (1.10). */

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Fehler bei Lexware Office; $wiederholen = später erneut versuchen (Netz, Last, Anmeldung), sonst endgültig (Inhalt abgelehnt).

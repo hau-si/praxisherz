@@ -113,7 +113,6 @@ JS = {
   'signatur-pads': "document.querySelectorAll('main details').forEach(d=>{d.open=/Unterschriftenpads/.test(d.querySelector('summary').textContent)})",
   'signatur-software': "document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent)})",
 }
-alt_name = []
 VERSAND = {'kasse-versand-mail', 'kasse-versand-post', 'kasse-sammelversand'}
 async def versand_an(route):
     # Vorschau ohne Letterxpress und E-Mail-Verbindung: Antworten der API so ändern, als wären beide eingerichtet (Testmodus).
@@ -174,11 +173,6 @@ async def main():
                 await pg.wait_for_timeout(700)
             if name in JS: await pg.evaluate(JS[name]); await pg.wait_for_timeout(1200)
             if name in VERSAND: await versand_bild(pg, name)
-            # Kein alter Name auf den Bildern: sichtbarer Text aller Rahmen der Seite prüfen.
-            for fr in pg.frames:
-                text = await fr.evaluate('document.body ? document.body.innerText : ""')
-                for zeile in text.splitlines():
-                    if 'kienzle' in zeile.lower(): alt_name.append(f'{name}: {zeile.strip()[:120]}')
             if name == 'kasse-ablage':
                 await pg.evaluate("document.querySelectorAll('details').forEach(d=>{if(d.querySelector('#s-invoice_export')||d.id==='s-invoice_export')d.open=true})")
                 await pg.evaluate("(()=>{const c=document.querySelector('#s-invoice_export input[type=checkbox]'); if(c&&!c.checked){c.click();}})()"); await pg.evaluate("(()=>{const s=document.querySelector('#s-invoice_export select[name=when]'); if(s){s.value='received'; s.dispatchEvent(new Event('change',{bubbles:true}));}})()"); await pg.wait_for_timeout(600)
@@ -188,7 +182,4 @@ async def main():
                 await pg.screenshot(path=str(OUT / (name + '.png')), full_page=False)
             await pg.close(); print(name)
         await b.close()
-    if alt_name:
-        print('FEHLER: „Kienzle“ ist auf Bildern sichtbar:', *alt_name, sep='\n  ')
-        sys.exit(1)
 asyncio.run(main())

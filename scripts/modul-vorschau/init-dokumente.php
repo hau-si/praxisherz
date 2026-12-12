@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Vorschau des Moduls Dokumente: erfundene Briefe in mehreren Zuständen (braucht gs und qpdf; sonst bleibt der Posteingang leer).
 require_once dirname(__DIR__, 2) . '/modules/dokumente/src/bootstrap.php';
 require_once dirname(__DIR__, 2) . '/modules/dokumente/tests/hilfe.php';
-use KienzleDokumente\{Dokumente, Faxen, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Dokumente, Faxen, Speicher, Verarbeitung};
 if (!is_dir("$ziel/dokumente")) mkdir("$ziel/dokumente", 0755, true);
 if (!is_file("$ziel/schluessel/dokumente.key")) file_put_contents("$ziel/schluessel/dokumente.key", bin2hex(random_bytes(32)));
 if (!is_file("$ziel/verbindungen/dokumente.json")) file_put_contents("$ziel/verbindungen/dokumente.json", '{}');

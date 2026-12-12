@@ -1,0 +1,40 @@
+# Praxisherz, Modul telefon: Anrufstatistik (lib/telefon-ereignisse). Hört auf Ereignisse der eigenen Anlage (AMI, nur 127.0.0.1)
+# und speichert nur Zeiten, Anliegen und Wartezeiten (keine Nummern). Verbindet nach einem Neustart der Anlage von selbst neu.
+[Unit]
+Description=Praxisherz Modul telefon (Anrufstatistik)
+After=praxisherz-telefon-asterisk.service
+ConditionPathExists=/var/lib/praxisherz/telefon/ami-ereignisse.json
+
+[Service]
+Type=simple
+User=ph-telefon
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/telefon
+WorkingDirectory=/var/lib/praxisherz/telefon
+ExecStart=/usr/bin/python3 -B /opt/praxisherz/telefon/current/lib/telefon-ereignisse
+Restart=always
+RestartSec=30
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/telefon
+
+[Install]
+WantedBy=multi-user.target

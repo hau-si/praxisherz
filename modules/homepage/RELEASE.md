@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.39
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-homepage` (vorher `ks-homepage`), Datenordner `/var/lib/praxisherz/homepage`, Dienste `praxisherz-homepage-…`, Programm unter `/opt/praxisherz/homepage`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.38
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Erklärungen zur Verbindung, zur Terminbuchung und zur Vorschau der Öffnungszeiten hinter dem „?“-Knopf statt grauer Absätze; „Verbindung trennen“ als `secondary` mit kurzer Rückfrage und Erklärung im `title` (wie im Fragebogen). Nicht mit echtem WordPress.

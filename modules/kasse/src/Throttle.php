@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Bremst Rate-Angriffe (Passwort raten, Schlüssel raten) pro Absender. Der Zähler liegt in der Datenbank,

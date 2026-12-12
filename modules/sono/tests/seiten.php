@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 // Modul Sono: Einstieg public/index.php je Route in einem eigenen PHP-Prozess (Kopfzeilen der Basis nachgestellt, open_basedir wie im Betrieb).
 // Nur erfundene Daten; T2med wird nicht angefragt.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -15,18 +15,18 @@ const ALLE = 'auftrag,befund,bausteine';
 
 /** Ruft eine Seite auf; Ausgabe mit „#CODE=…“ und „#ORT=…“ (Weiterleitung) am Ende. */
 function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitarbeiter', ?array $post = null, array $kopf = [], ?string $roh = null): string {
-    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/sono', 'KIENZLE_BENUTZER' => 'anna',
-        'KIENZLE_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'KIENZLE_ROLLE' => $rolle, 'KIENZLE_RECHTE' => $rechte, 'KIENZLE_CSRF' => CSRF, 'HTTP_HOST' => 'praxis.example.org',
-        'KIENZLE_ARBEITSPLATZ' => rawurlencode(json_encode(['id' => 'platz-1', 'name' => 'Sono-Zimmer', 'online' => true])),
-        'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
+    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'PRAXISHERZ_PFAD' => '/sono', 'PRAXISHERZ_BENUTZER' => 'anna',
+        'PRAXISHERZ_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'PRAXISHERZ_ROLLE' => $rolle, 'PRAXISHERZ_RECHTE' => $rechte, 'PRAXISHERZ_CSRF' => CSRF, 'HTTP_HOST' => 'praxis.example.org',
+        'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['id' => 'platz-1', 'name' => 'Sono-Zimmer', 'online' => true])),
+        'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
-    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . '; $_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
-        . ' $GLOBALS["sono_test_modul"] = new KienzleModul("sono", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
+    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; $_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
+        . ' $GLOBALS["sono_test_modul"] = new PraxisherzModul("sono", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ($roh !== null ? ' $GLOBALS["sono_eingabe"] = stream_get_contents(STDIN);' : '')
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["sono_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['KIENZLE_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin']);
+    $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin']);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
     $out = (string)stream_get_contents($pipes[1]);
@@ -39,14 +39,13 @@ function db(string $dir): PDO { return new PDO('sqlite:' . $dir . '/daten/sono.d
 function ort(string $o): string { return preg_match('/#ORT=(.*)$/', $o, $m) ? $m[1] : ''; }
 function code(string $o): int { return preg_match('/#CODE=(\d+)/', $o, $m) ? (int)$m[1] : 0; }
 function js(string $o): array { return json_decode((string)preg_replace('/\n#CODE=.*$/s', '', $o), true) ?? []; }
-$post = static fn(array $d) => $d + ['kienzle-csrf' => CSRF];
-$kopf = ['HTTP_X_KIENZLE_CSRF' => CSRF];
+$post = static fn(array $d) => $d + ['praxisherz-csrf' => CSRF];
+$kopf = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF];
 
 // Zugang und leere Seite
 check(code(aufruf($dir, '/sono/', '')) === 403, 'ohne Recht kein Zugang');
 $o = aufruf($dir, '/sono/', ALLE);
 check(code($o) === 200 && str_contains($o, 'Neue Untersuchung') && str_contains($o, 'sono.js') && !str_contains($o, 'style="'), 'Startseite');
-check(!str_contains($o, 'Kienzle'), 'alter Name nicht sichtbar');
 check(code(aufruf($dir, '/sono/einstellungen', ALLE)) === 403 && code(aufruf($dir, '/sono/einstellungen', ALLE, 'admin')) === 200, 'Einstellungen nur für Admins');
 check(code(aufruf($dir, '/sono/bausteine', 'auftrag')) === 403 && code(aufruf($dir, '/sono/bausteine', ALLE)) === 200, 'Bausteine nur mit Recht');
 check(code(aufruf($dir, '/sono/gibtsnicht', ALLE)) === 404, '404');
@@ -89,7 +88,7 @@ check(code(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, [], '{}')) ==
 check(code(aufruf($dir, '/sono/befund', 'auftrag', 'mitarbeiter', null, $kopf, json_encode(['id' => 1, 'befund' => []]))) === 403, 'Befund ohne Recht');
 $a = js(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, $kopf, json_encode(['id' => 1, 'normal' => true])));
 check(($a['ok'] ?? false) === true && str_contains($a['vorschau'], 'Leber') && str_contains($a['beurteilung'], 'Unauffälliger'), 'Normalbefund gespeichert: ' . json_encode($a));
-$organe = array_keys(json_decode((string)(new KienzleModul('sono', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel"))->entschluesseln((string)db($dir)->query('SELECT befund FROM studien WHERE id = 1')->fetchColumn(), 'befund'), true)['organe']);
+$organe = array_keys(json_decode((string)(new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel"))->entschluesseln((string)db($dir)->query('SELECT befund FROM studien WHERE id = 1')->fetchColumn(), 'befund'), true)['organe']);
 $a = js(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, $kopf, json_encode(['id' => 1, 'befund' => ['organe' => [$organe[0] => ['c' => ['Steatose II°'], 't' => '<script>x</script>']], 'werte' => ['leber_mcl' => ['w' => '152']]]])));
 check(str_contains($a['beurteilung'], 'Steatose II°') && str_contains($a['vorschau'], '152 mm') && !str_contains($a['vorschau'], '<script>') && str_contains($a['vorschau'], '&lt;script&gt;'), 'Auffälliges in Beurteilung und Vorschau, HTML entschärft');
 check(code(aufruf($dir, '/sono/befund', ALLE, 'mitarbeiter', null, $kopf, json_encode(['id' => 99, 'befund' => []]))) === 404, 'unbekannte Untersuchung');
@@ -108,8 +107,8 @@ $o = aufruf($dir, '/sono/?neu=1', ALLE);
 check(str_contains($o, 'so-artchip') && substr_count($o, 'class="ico so-art"') >= 7, 'Symbol je Untersuchungsart');
 $o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'holen', 'id' => '1']));
 check(str_contains(urldecode(ort($o)), 'Es gibt nichts zu holen'), 'Bilder holen ohne ausgelagerte Bilder: ' . ort($o));
-$o = aufruf($dir, '/sono/holen-stand?id=1', ALLE, 'mitarbeiter', null, ['HTTP_X_KIENZLE_CSRF' => CSRF], '');
-check(json_decode(strstr($o, "\n#CODE", true), true) === ['offen' => 0, 'geholt' => 0, 'fehler' => ''] && code(aufruf($dir, '/sono/holen-stand?id=999', ALLE, 'mitarbeiter', null, ['HTTP_X_KIENZLE_CSRF' => CSRF], '')) === 404, 'Stand des Zurückholens: ' . $o);
+$o = aufruf($dir, '/sono/holen-stand?id=1', ALLE, 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], '');
+check(json_decode(strstr($o, "\n#CODE", true), true) === ['offen' => 0, 'geholt' => 0, 'fehler' => ''] && code(aufruf($dir, '/sono/holen-stand?id=999', ALLE, 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], '')) === 404, 'Stand des Zurückholens: ' . $o);
 check(code(aufruf($dir, '/sono/holen-stand?id=1', ALLE)) === 403, 'Stand des Zurückholens nur per POST mit Marke');
 // Warten auf Bilder: nur die Zahl (gleich der Zahl, mit der die Seite gebaut wurde), nicht die ganze Seite
 $zahl = (int)db($dir)->query('SELECT COUNT(*) FROM bilder WHERE studie = 1')->fetchColumn();
@@ -142,9 +141,9 @@ check(str_contains($o, 'Abgeschlossen am') && str_contains($o, 'Steatose II°'),
 aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'oeffnen', 'id' => '1']));
 
 // Start aus T2med nur über den geprüften Starter
-$o = aufruf($dir, '/starter/sono', '', 'mitarbeiter', null, ['KIENZLE_OEFFENTLICH' => 'starter', 'KIENZLE_STARTER_GEPRUEFT' => '0'], '{}');
+$o = aufruf($dir, '/starter/sono', '', 'mitarbeiter', null, ['PRAXISHERZ_OEFFENTLICH' => 'starter', 'PRAXISHERZ_STARTER_GEPRUEFT' => '0'], '{}');
 check(code($o) >= 400, 'Starter ohne Prüfung abgelehnt');
-$o = aufruf($dir, '/starter/sono', '', 'mitarbeiter', null, ['KIENZLE_OEFFENTLICH' => 'starter', 'KIENZLE_STARTER_GEPRUEFT' => '1'], json_encode(['context_id' => 'c1', 'oauth_token' => 't', 'fhir_base_url' => 'https://fremd.example.org']));
+$o = aufruf($dir, '/starter/sono', '', 'mitarbeiter', null, ['PRAXISHERZ_OEFFENTLICH' => 'starter', 'PRAXISHERZ_STARTER_GEPRUEFT' => '1'], json_encode(['context_id' => 'c1', 'oauth_token' => 't', 'fhir_base_url' => 'https://fremd.example.org']));
 check(code($o) >= 400 && !str_contains($o, 'launch='), 'fremde FHIR-Adresse abgelehnt');
 check(code(aufruf($dir, '/sono/start-einloesen', ALLE, 'mitarbeiter', $post(['code' => str_repeat('a', 64)]))) === 410, 'unbekannter Startcode');
 

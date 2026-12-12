@@ -17,9 +17,9 @@ WURZEL = HIER.parent
 
 # Quelle (relativ zum Repository) -> Ziel im System
 DATEIEN = {
-    'iso/holen.py': 'usr/local/sbin/kienzle-holen',
+    'iso/holen.py': 'usr/local/sbin/praxisherz-holen',
     'vm/erststart/konto.py': 'usr/local/sbin/praxisherz-konto',
-    'installer/lizenz/server.json': 'usr/share/kienzle-iso/lizenz/server.json',
+    'installer/lizenz/server.json': 'usr/share/praxisherz-iso/lizenz/server.json',
     'vm/erststart/praxisherz-erststart.service': 'etc/systemd/system/praxisherz-erststart.service',
     'vm/erststart/99-praxisherz.cfg': 'etc/cloud/cloud.cfg.d/99-praxisherz.cfg',
     'vm/erststart/01-praxisherz.yaml': 'etc/netplan/01-praxisherz.yaml',
@@ -53,7 +53,7 @@ def erzeugen(ziel: Path, kanal: str = 'stabil') -> list[str]:
     if not keys:
         raise SystemExit('Keine Release-Schlüssel in installer/release-keys.')
     for k in keys:
-        z = ziel / 'usr/share/kienzle-iso/release-keys' / k.name
+        z = ziel / 'usr/share/praxisherz-iso/release-keys' / k.name
         z.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(k, z)
         z.chmod(0o644)

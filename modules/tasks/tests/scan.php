@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul tasks: Scannen von Packungen (PZN, Ablaufdatum, Charge aus dem Code), Merken je Code, „Ersetzt“ per Scan und Bestellartikel
 // über das eigene Etikett oder den Strichcode der Packung. Nur erfundene Nummern (Prüfziffern berechnet).
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{Bestellung, Scan, Speicher, Vorrat};
+use PraxisherzTasks\{Bestellung, Scan, Speicher, Vorrat};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }

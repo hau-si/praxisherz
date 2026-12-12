@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -B
-"""Kokoro-Thorsten optional nachladen (Auftrag „kokoro-einrichten“, als ks-telefon).
+"""Kokoro-Thorsten optional nachladen (Auftrag „kokoro-einrichten“, als ph-telefon).
 
 Ruft scripts/kokoro/install.py aus Kienzlefon 2.7 unverändert auf (feste Modell-Prüfsummen, eigene Python-Laufzeit 3.12,
 Paketliste: lib/kokoro/requirements-cpu.lock.txt des Moduls, die Liste von Kienzlefon mit Sicherheitsupdates). Abweichend vom Original-Installer liegt alles im Datenordner des Moduls statt unter
@@ -12,8 +12,8 @@ import shutil
 import sys
 from pathlib import Path
 
-DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
-INSTALLER = Path(os.environ.get('KIENZLE_KOKORO_INSTALLER', Path(__file__).resolve().parents[1] / 'kienzlefon' / 'scripts' / 'kokoro' / 'install.py'))
+DATA = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
+INSTALLER = Path(os.environ.get('PRAXISHERZ_KOKORO_INSTALLER', Path(__file__).resolve().parents[1] / 'kienzlefon' / 'scripts' / 'kokoro' / 'install.py'))
 PAKETE = Path(__file__).resolve().parent / 'kokoro' / 'requirements-cpu.lock.txt'
 
 

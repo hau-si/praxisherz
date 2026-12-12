@@ -1,4 +1,4 @@
-"""Anmeldung bei T2med ohne Aufruf aus der Akte (OAuth Device Flow, core/lib/kienzle/t2med_geraet.py und verbindungen.py).
+"""Anmeldung bei T2med ohne Aufruf aus der Akte (OAuth Device Flow, core/lib/praxisherz/t2med_geraet.py und verbindungen.py).
 
 Nachgebauter Anmeldeserver von T2med (HTTPS auf localhost, eigenes Testzertifikat, fest hinterlegt) nach dem Integrationsleitfaden,
 Abschnitt 1a: Client-Authentifizierung nur im Kopf (Basic), nie im Körper. Nur erfundene Zugangsdaten.

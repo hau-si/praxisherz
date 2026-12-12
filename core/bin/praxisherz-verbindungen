@@ -1,0 +1,38 @@
+#!/usr/bin/python3 -IB
+"""Zentrale Verbindungen Praxisherz (nur root, gestartet von systemd).
+
+  praxisherz-verbindungen anwenden    Anfrage des Webinterfaces verarbeiten (praxisherz-verbindungen.path)
+  praxisherz-verbindungen verteilen   Zugangsdaten neu an die Module verteilen (nach Installation oder Entfernen eines Moduls)
+  praxisherz-verbindungen t2med-geraet  Anmeldung ohne Aufruf aus der Akte: abfragen und Token erneuern (praxisherz-t2med-geraet.timer)
+  praxisherz-verbindungen google-beitraege [auffrischen]   Beiträge der Module im Google-Profil abgleichen (praxisherz-google-beitraege.timer)
+  praxisherz-verbindungen uebersetzung-lokal   lokale Übersetzung (LibreTranslate) einrichten oder entfernen (praxisherz-uebersetzung-lokal.service)
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from praxisherz import verbindungen as v  # noqa: E402
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['anwenden']:
+        v.handle()
+        sys.exit(0)
+    if sys.argv[1:] == ['t2med-geraet']:
+        v.geraet_lauf()
+        sys.exit(0)
+    if sys.argv[1:2] == ['google-beitraege'] and sys.argv[2:] in ([], ['auffrischen']):
+        from praxisherz import google_beitraege
+        google_beitraege.lauf(auffrischen=sys.argv[2:] == ['auffrischen'])
+        sys.exit(0)
+    if sys.argv[1:] == ['uebersetzung-lokal']:
+        from praxisherz import uebersetzung_lokal
+        sys.exit(uebersetzung_lokal.ausfuehren())
+    if sys.argv[1:] == ['verteilen']:
+        config = v.load()
+        notes = v.distribute(config)
+        v.view(config, {'hinweise': notes})
+        for n in notes:
+            print(n)
+        sys.exit(0)
+    print(__doc__.strip(), file=sys.stderr)
+    sys.exit(2)

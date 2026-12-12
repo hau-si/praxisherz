@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /** HTML der Seiten (Entwurf B2: Mitteilungen links als Ausklappzeilen, Vorschau rechts). Vertretungspraxen pflegt nur die Basis (Praxis → Öffnungszeiten). */
 final class Ansicht {
@@ -30,20 +30,20 @@ final class Ansicht {
         return hp_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
 
-    private static function csrfFeld(): string { return '<input type="hidden" name="kienzle-csrf" value="' . self::h(self::$csrf) . '">'; }
+    private static function csrfFeld(): string { return '<input type="hidden" name="praxisherz-csrf" value="' . self::h(self::$csrf) . '">'; }
 
     /** $plugin: Stil und Skript des WordPress-Plugins mitladen (Vorschau der Öffnungszeiten-Karte, gleiche Rechnung wie auf der Homepage). */
     public static function kopf(string $base, string $csrf, bool $plugin = false): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
         $pv = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/wordpress/praxisherz-hinweise/' . $f), 0, 8);
-        return '<meta name="kienzle-csrf" content="' . self::h($csrf) . '"><meta name="hp-basis" content="' . self::h($base) . '">'
+        return '<meta name="praxisherz-csrf" content="' . self::h($csrf) . '"><meta name="hp-basis" content="' . self::h($base) . '">'
             . '<link rel="stylesheet" href="' . self::h($base) . '/assets/homepage.css' . $v('homepage.css') . '"><script src="' . self::h($base) . '/assets/homepage.js' . $v('homepage.js') . '" defer></script>'
             . ($plugin ? '<link rel="stylesheet" href="' . self::h($base) . '/plugin-dateien/hinweise.css' . $pv('hinweise.css') . '"><script src="' . self::h($base) . '/plugin-dateien/oeffnung.js' . $pv('oeffnung.js') . '" defer></script>' : '');
     }
 
-    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3). */
+    /** Gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3). */
     private static function symbol(string $name): string {
-        return \KienzleModul::symbol(['liste' => 'liste', 'uhr' => 'uhr', 'einrichtung' => 'einstellungen'][$name] ?? $name);
+        return \PraxisherzModul::symbol(['liste' => 'liste', 'uhr' => 'uhr', 'einrichtung' => 'einstellungen'][$name] ?? $name);
     }
 
     private static function seitenkopf(string $route, string $titel, string $extra = ''): string {
@@ -317,7 +317,7 @@ final class Ansicht {
         $url = Homepage::adresse();
         $hatSchluessel = Speicher::wert('schluessel') !== '';
         $o = '<div class="hp">' . self::seitenkopf('einrichtung', 'Einstellungen') . $meldung . self::status(false);
-        $o .= '<div data-einst><section class="card"><h2>Verbindung zur Homepage ' . \KienzleModul::hilfe('Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.') . '</h2>'
+        $o .= '<div data-einst><section class="card"><h2>Verbindung zur Homepage ' . \PraxisherzModul::hilfe('Der Praxisserver schickt die Mitteilungen an die Homepage (unterschrieben mit dem Schlüssel). Die Homepage muss den Praxisserver nicht erreichen. Der Schlüssel wird verschlüsselt gespeichert und nicht wieder angezeigt.') . '</h2>'
             . '<form method="post" action="' . self::h(self::u('/einrichtung')) . '" autocomplete="off">' . self::csrfFeld()
             . '<label for="e-url">Adresse der Homepage</label><input id="e-url" name="url" inputmode="url" maxlength="200" value="' . self::h($url) . '" placeholder="https://www.praxis-beispiel.example.org" required>'
             . '<label for="e-schluessel">Schlüssel aus WordPress <span class="muted">(Einstellungen → Praxisherz-Hinweise)</span></label>'
@@ -402,7 +402,7 @@ final class Ansicht {
             . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf „Termin · Rezept · Überweisung · Anfrage“ unten rechts auf jeder Seite</label>'
             . '<fieldset class="hp-arten"><legend>Angebotene Arten</legend>';
         foreach (Anfragen::ARTEN as $k => $t) $o .= '<label class="check"><input type="checkbox" name="arten[]" value="' . $k . '"' . (in_array($k, $e['arten'], true) ? ' checked' : '') . '> ' . self::h($t) . '</label>';
-        $o .= '</fieldset><label for="hp-termin">Link zur Terminbuchung (T2med) ' . \KienzleModul::hilfe('Die Adresse Ihrer Online-Terminbuchung, z. B. aus T2med. Dann erscheint auf der Homepage die Kachel „Termin buchen“; sie öffnet die Buchung groß in einer neuen Seite.') . '</label>'
+        $o .= '</fieldset><label for="hp-termin">Link zur Terminbuchung (T2med) ' . \PraxisherzModul::hilfe('Die Adresse Ihrer Online-Terminbuchung, z. B. aus T2med. Dann erscheint auf der Homepage die Kachel „Termin buchen“; sie öffnet die Buchung groß in einer neuen Seite.') . '</label>'
             . '<input id="hp-termin" name="termin" type="url" maxlength="' . Anfragen::TERMIN_MAX . '" placeholder="https://…" value="' . self::h($e['termin']) . '">'
             . '<p class="muted hp-klein">Leer = keine Terminbuchung. Nur https-Adressen.</p>'
             . '<div class="row-buttons"><button>Speichern und übertragen</button></div></form>'
@@ -475,7 +475,7 @@ final class Ansicht {
             . '<div class="hp-code"><code>[praxisherz_oeffnungszeiten]</code><button type="button" class="secondary" data-kopieren="[praxisherz_oeffnungszeiten]">Kopieren</button></div>'
             . '<p class="muted hp-klein">Andere Überschrift: <code>[praxisherz_oeffnungszeiten titel="Sprechzeiten"]</code>, ohne Überschrift: <code>titel=""</code>.</p></section>';
 
-        $o .= '</div><aside class="card hp-vorschau-karte" aria-label="Vorschau"><h2>So sieht es auf der Homepage aus ' . \KienzleModul::hilfe('Zustand jetzt. Auf der Homepage rechnet der Browser jede Minute neu: „Jetzt geöffnet“, „Mittagspause“ oder „Gerade geschlossen – öffnet in …“; außerhalb der Sprechzeiten erscheint der zuständige Bereitschaftsdienst, bei Urlaub die Vertretung.') . '</h2>'
+        $o .= '</div><aside class="card hp-vorschau-karte" aria-label="Vorschau"><h2>So sieht es auf der Homepage aus ' . \PraxisherzModul::hilfe('Zustand jetzt. Auf der Homepage rechnet der Browser jede Minute neu: „Jetzt geöffnet“, „Mittagspause“ oder „Gerade geschlossen – öffnet in …“; außerhalb der Sprechzeiten erscheint der zuständige Bereitschaftsdienst, bei Urlaub die Vertretung.') . '</h2>'
             . ($daten ? self::karte($daten) : '<p class="muted leerstand">Noch nichts zu zeigen: Sprechzeiten unter Praxis → Öffnungszeiten eintragen.</p>')
             . '</aside></div></div>';
         return $o;

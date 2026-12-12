@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Untersuchungen: Auftrag (steht auf der Warteliste des Geräts), empfangene Bilder, Befund, Übertragung.
@@ -236,7 +236,7 @@ final class Studien {
      * Letzter gespeicherter Befund desselben Patienten mit derselben Untersuchungsart (neueste Voruntersuchung zuerst).
      * @return array{id:int,zeit:int,befund:array}|null
      */
-    public static function vorbefund(\KienzleModul $k, array $s): ?array {
+    public static function vorbefund(\PraxisherzModul $k, array $s): ?array {
         if ($s['art'] === 'frei') return null;
         foreach (self::vorher($s, 30) as $v) {
             if ($v['art'] !== $s['art'] || $v['befund'] === '') continue;
@@ -254,7 +254,7 @@ final class Studien {
      * Befund einer Untersuchung: gespeicherter Stand; sonst bei offenen Untersuchungen der Vorbefund des Patienten zur selben Untersuchungsart
      * (Schlüssel `vor` = ['id', 'zeit'], ohne dessen Messwerte), sonst der Normalbefund. Messwerte vom Gerät werden ergänzt, solange dort nichts von Hand steht.
      */
-    public static function befund(\KienzleModul $k, array $s): array {
+    public static function befund(\PraxisherzModul $k, array $s): array {
         $b = null;
         if ($s['befund'] !== '') {
             try {
@@ -292,7 +292,7 @@ final class Studien {
         return $b;
     }
 
-    public static function befundSpeichern(\KienzleModul $k, int $id, array $eingabe, string $wer, ?int $jetzt = null): array {
+    public static function befundSpeichern(\PraxisherzModul $k, int $id, array $eingabe, string $wer, ?int $jetzt = null): array {
         $s = self::eins($id);
         if (!$s) throw new \InvalidArgumentException('Untersuchung nicht gefunden.');
         if ($s['status'] === 'uebertragen') throw new \InvalidArgumentException('Die Untersuchung ist schon übertragen und lässt sich nicht mehr ändern.');
@@ -380,7 +380,7 @@ final class Studien {
     }
 
     /** Befund der Voruntersuchung als Ausgangspunkt übernehmen (gleiche Art, gleicher Patient); Messwerte bleiben die heutigen. */
-    public static function uebernehmen(\KienzleModul $k, int $id, int $von, string $wer): array {
+    public static function uebernehmen(\PraxisherzModul $k, int $id, int $von, string $wer): array {
         $s = self::eins($id);
         $v = self::eins($von);
         if (!$s || !$v || !self::gleicherPatient($s, $v)) throw new \InvalidArgumentException('Voruntersuchung nicht gefunden.');
@@ -440,7 +440,7 @@ final class Studien {
     }
 
     /** Hinweise für „Mein Überblick“. */
-    public static function hinweise(\KienzleModul $k): array {
+    public static function hinweise(\PraxisherzModul $k): array {
         $aus = [];
         if ($k->recht('befund')) {
             $n = self::zaehler()['befunden'];

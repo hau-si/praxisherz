@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /**
  * Sprachfassungen von Vorlagen mit DeepL (Verbindung „uebersetzung“ der Basis; Gratis- oder Pro-Schlüssel).

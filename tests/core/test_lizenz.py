@@ -1,5 +1,5 @@
 """Lizenzprüfung von Ende zu Ende: echter Lizenzserver (lizenzserver/, über den eingebauten PHP-Server) und der Prüfdienst der Basis
-(core/lib/kienzle/lizenz.py) samt Updates über den Lizenzserver. Ohne Netz, ohne GitHub (Quelle „ordner:“), nur erfundene Daten.
+(core/lib/praxisherz/lizenz.py) samt Updates über den Lizenzserver. Ohne Netz, ohne GitHub (Quelle „ordner:“), nur erfundene Daten.
 """
 import http.cookiejar
 import importlib
@@ -22,7 +22,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'core' / 'lib'))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kienzle import release  # noqa: E402
+from praxisherz import release  # noqa: E402
 import test_update  # noqa: E402
 
 PHP = shutil.which('php')
@@ -73,16 +73,16 @@ class Lizenz(test_update.Umgebung):
                 time.sleep(0.05)
         (self.t / 'etc' / 'server.json').write_text(json.dumps({'adresse': self.url}))
         (self.t / 'core' / 'current' / 'VERSION').write_text('0.3.0\n')
-        env = {'KIENZLE_LIZENZ_ETC': self.t / 'etc', 'KIENZLE_LIZENZ_STATE': self.t / 'lstate', 'KIENZLE_LIZENZ_REQUEST': self.t / 'daten/anfragen/lizenz.json',
-               'KIENZLE_LIZENZ_VERSION': self.t / 'core/current/VERSION', 'KIENZLE_LIZENZ_TEST_HTTP': '1', 'KIENZLE_LIZENZ_UID': os.getuid(),
-               'KIENZLE_UPDATE_QUELLE': 'github:hau-si/praxisherz'}
+        env = {'PRAXISHERZ_LIZENZ_ETC': self.t / 'etc', 'PRAXISHERZ_LIZENZ_STATE': self.t / 'lstate', 'PRAXISHERZ_LIZENZ_REQUEST': self.t / 'daten/anfragen/lizenz.json',
+               'PRAXISHERZ_LIZENZ_VERSION': self.t / 'core/current/VERSION', 'PRAXISHERZ_LIZENZ_TEST_HTTP': '1', 'PRAXISHERZ_LIZENZ_UID': os.getuid(),
+               'PRAXISHERZ_UPDATE_QUELLE': 'github:hau-si/praxisherz'}
         patcher = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         patcher.start()
         self.addCleanup(patcher.stop)
-        import kienzle.lizenz
-        self.liz = importlib.reload(kienzle.lizenz)
-        import kienzle.update
-        self.up = importlib.reload(kienzle.update)
+        import praxisherz.lizenz
+        self.liz = importlib.reload(praxisherz.lizenz)
+        import praxisherz.update
+        self.up = importlib.reload(praxisherz.update)
 
     def server_tun(self, *args):
         cmd = [PHP, str(self.t / 'ausstellen.php'), str(ROOT / 'lizenzserver'), str(self.t / 'ls-daten'), *map(str, args)]
@@ -267,7 +267,7 @@ class Lizenz(test_update.Umgebung):
         self.assertEqual(self.lstatus()['abo']['tarif'], {'grund_cent': 3900, 'viertel_cent': 475, 'nachlass': 15}, 'Preisangaben des Standardtarifs fehlen')
         stellen = {'voll': 2, 'dreiviertel': 1, 'halb': 1, 'weiterbildung': 1}
         req = self.t / 'daten' / 'anfragen' / 'lizenz.json'
-        req.write_text(json.dumps({'action': 'abo', 'art': 'start', 'daten': {'stellen': stellen, 'zahlweise': 'monat', 'code': '', 'zurueck': 'https://kienzle.example.org/verwaltung/lizenz'}}))
+        req.write_text(json.dumps({'action': 'abo', 'art': 'start', 'daten': {'stellen': stellen, 'zahlweise': 'monat', 'code': '', 'zurueck': 'https://praxisherz.example.org/verwaltung/lizenz'}}))
         self.liz.handle()
         ergebnis = json.loads((self.t / 'lstate' / 'abo.json').read_text())
         self.assertTrue(ergebnis['ok'], ergebnis)
@@ -298,7 +298,7 @@ class Lizenz(test_update.Umgebung):
         self.assertTrue(self.liz.abo('pause', {'pause': False})['ok'])
         self.assertEqual(self.lstatus()['status'], 'gueltig')
         # Kundenportal und Fehler des Lizenzservers kommen als Ergebnis an (nicht als Absturz).
-        self.assertIn('art=portal', self.liz.abo('portal', {'zurueck': 'https://kienzle.example.org/verwaltung/lizenz'})['url'])
+        self.assertIn('art=portal', self.liz.abo('portal', {'zurueck': 'https://praxisherz.example.org/verwaltung/lizenz'})['url'])
         fehler = self.liz.abo('start', {'stellen': stellen, 'zahlweise': 'monat'})
         self.assertFalse(fehler['ok'])
         self.assertIn('läuft schon ein Abo', fehler['fehler'])

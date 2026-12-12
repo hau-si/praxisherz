@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  var meta = document.querySelector('meta[name="kienzle-csrf"]');
+  var meta = document.querySelector('meta[name="praxisherz-csrf"]');
   var csrf = meta ? meta.getAttribute('content') : '';
   var basis = (location.pathname.match(/^\/[a-z0-9-]+/) || ['/fragebogen'])[0];
 
@@ -38,7 +38,7 @@
 
   function api(aktion, daten) {
     var k = Object.assign({aktion: aktion}, daten || {});
-    return fetch(basis + '/scores/api', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf}, body: JSON.stringify(k)})
+    return fetch(basis + '/scores/api', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify(k)})
       .then(function (r) { return r.json().catch(function () { return {error: 'Der Server hat nicht geantwortet (HTTP ' + r.status + ').'}; }).then(function (j) { if (!r.ok || j.error) throw new Error(j.error || 'Fehler ' + r.status); return j; }); });
   }
   function meldung(text, ok, bei) {
@@ -911,7 +911,7 @@
       var datei = feld.files && feld.files[0];
       if (!datei) return;
       datei.text().then(function (text) {
-        return fetch(basis + '/scores/import', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf}, body: text});
+        return fetch(basis + '/scores/import', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf}, body: text});
       }).then(function (r) { return r.json(); }).then(function (j) {
         if (j.ok && j.url) { location.href = j.url; return; }
         throw new Error(j.error || 'Import fehlgeschlagen.');

@@ -5,7 +5,7 @@ declare(strict_types=1);
 //
 // Aufbau: Aktionen ohne Besuch (Startseite, Vorgänge, Eingang, Einlösen eines Startcodes) stehen in $ohneBesuch.
 // Alle übrigen gehören zu einem geöffneten Besuch und verlangen zusätzlich die Marke des Browser-Cookies „ks_browser“.
-use KienzleKasse\{App, AuditLog, InboxOverview, Module, Problem, Suite, Vorgaenge};
+use PraxisherzKasse\{App, AuditLog, InboxOverview, Module, Problem, Suite, Vorgaenge};
 
 require_once __DIR__ . '/json-rahmen.php';
 
@@ -24,8 +24,8 @@ ks_json_antworten(static function (): array {
         || (in_array($aktion, ['vorgaenge', 'vorgaenge_done', 'vorgaenge_post'], true) && $einesVon(['export', 'paid', 'periods', 'storno']))
         || ($aktion === 'storno' && Suite::can('storno'));
     if (!$erlaubt) throw new Problem('Für die Kasse fehlt das Recht „Kartenzahlung und Barzahlung aus T2med“. Bitte den Admin fragen (Praxis → Benutzer und Gruppen).', 403);
-    // Bis auf das reine Abfragen des Zustands braucht jede Aktion die Marke von Praxisherz (meta kienzle-csrf der Seite).
-    if ($aktion !== 'state' && !Suite::modul()->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) throw new Problem('Sitzung abgelaufen. Bitte Seite neu laden.', 403);
+    // Bis auf das reine Abfragen des Zustands braucht jede Aktion die Marke von Praxisherz (meta praxisherz-csrf der Seite).
+    if ($aktion !== 'state' && !Suite::modul()->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) throw new Problem('Sitzung abgelaufen. Bitte Seite neu laden.', 403);
 
     $text = static fn(string $feld, int $laenge = 32): string => App::string($eingabe, $feld, $laenge);
     // Die Startlinks des Servers zeigen auf „/#launch=…“; im Modul gehören sie unter /kasse/ (bzw. /kasse/kassieren).
@@ -48,8 +48,8 @@ ks_json_antworten(static function (): array {
         // „von“ = abgebendes Modul (Vorgabe Signatur, frühere Stände schicken es nicht mit); Ordner = gemeinsamer Austauschordner.
         'uebergabe_einloesen' => static function () use ($app, $link, $text): array {
             $von = $text('von', 32);
-            if ($von === '' || $von === 'signatur') $ordner = (string)($GLOBALS['KS_TEST_AUSTAUSCH'] ?? '/var/spool/kienzle/austausch/kasse_signatur');
-            elseif (class_exists('KienzleUebergabe') && in_array($von, \KienzleUebergabe::MODULE, true) && $von !== 'kasse') $ordner = \KienzleUebergabe::ordner('kasse', $von);
+            if ($von === '' || $von === 'signatur') $ordner = (string)($GLOBALS['KS_TEST_AUSTAUSCH'] ?? '/var/spool/praxisherz/austausch/kasse_signatur');
+            elseif (class_exists('PraxisherzUebergabe') && in_array($von, \PraxisherzUebergabe::MODULE, true) && $von !== 'kasse') $ordner = \PraxisherzUebergabe::ordner('kasse', $von);
             else throw new Problem('Unbekannte Übergabe.', 422);
             return $link($app->uebergabeEinloesen($text('code'), $ordner));
         },
@@ -161,5 +161,5 @@ ks_json_antworten(static function (): array {
         'document' => $app->document($besuch, $text('payment_id'), ($eingabe['bestaetigt'] ?? false) === true),
         default => throw new Problem('Unbekannte Aktion.', 404),   // auch Tippfehler im Skript
     };
-}, JSON_UNESCAPED_UNICODE, 'kienzle-kasse',
+}, JSON_UNESCAPED_UNICODE, 'praxisherz-kasse',
     'Der Vorgang konnte nicht verarbeitet werden. Bitte erneut laden; ein angelegter Zahlungsversuch bleibt erhalten.');

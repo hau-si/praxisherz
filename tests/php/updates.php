@@ -4,12 +4,12 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\Updates;
+use Praxisherz\Core\Updates;
 
 function up_env(array $status = []): array {
     $env = new Env();
     Updates::$state = $env->dir . '/update'; mkdir(Updates::$state);
-    Updates::$unit = $env->dir . '/kienzle-update.path'; touch(Updates::$unit);
+    Updates::$unit = $env->dir . '/praxisherz-update.path'; touch(Updates::$unit);
     $status += ['state' => 'done', 'channel' => 'stabil', 'checked_at' => time(), 'local' => ['0.2.0', $env->config->version()],
         'available' => ['core' => [['version' => '9.0.0', 'prerelease' => false, 'notes' => "Neu: <script>x</script>\nZweite Zeile", 'published' => '2026-11-22', 'signed' => true]]]];
     file_put_contents(Updates::$state . '/status.json', json_encode($status));

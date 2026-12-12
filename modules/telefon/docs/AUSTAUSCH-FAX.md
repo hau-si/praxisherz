@@ -1,7 +1,7 @@
 # Austauschordner Dokumente ↔ Telefon (Fax)
 
-Pfad: `/var/spool/kienzle/austausch/dokumente_telefon` (von der Basis angelegt, sobald beide Module installiert sind; root, 0770,
-ACL nur für `ks-dokumente` und `ks-telefon`). Bis Telefon 0.1.0-beta.100 hieß der Ordner `fax_telefon` (Modul Fax, das im Modul
+Pfad: `/var/spool/praxisherz/austausch/dokumente_telefon` (von der Basis angelegt, sobald beide Module installiert sind; root, 0770,
+ACL nur für `ph-dokumente` und `ph-telefon`). Bis Telefon 0.1.0-beta.100 hieß der Ordner `fax_telefon` (Modul Fax, das im Modul
 Dokumente aufgegangen ist); Ordner und Feldnamen sind gleich geblieben. Der Dienst dahinter (`lib/kfx/faxdienst.py`) und die Seite
 im Modul Dokumente (`src/Faxen.php`) sind eigener Code von Praxisherz.
 
@@ -22,7 +22,7 @@ im Modul Dokumente (`src/Faxen.php`) sind eigener Code von Praxisherz.
 {"job_id": "JOB-20260101-120000-abc123", "created_at": "2026-01-01T12:00:00+01:00", "status": "queued",
  "source": {"src": "dokumente", "filename_original": "fax-17.pdf"},
  "recipient": {"name": "Labor Beispiel", "number": "49309876543"},
- "options": {"ecm": true, "resolution": "fine"}, "kienzle": {"benutzer": "mfa1"}}
+ "options": {"ecm": true, "resolution": "fine"}, "praxisherz": {"benutzer": "mfa1"}}
 ```
 
 Nummern ohne `+`/`00`, national mit `49` (`030 9876543` → `49309876543`); der Dialplan `fax-out` wählt `0…` bzw. `00…`.
@@ -32,7 +32,7 @@ Regeln:
 - Dateien und Ordner mit Gruppenrechten anlegen (0660/0770), sonst greift die Vorgabe-ACL nicht.
 - Fertige Berichte und empfangene Faxe holt das Modul dokumente sofort in seinen Datenordner; im Austauschordner bleiben nur
   laufende Aufträge (Datensparsamkeit, Löschfristen im Modul dokumente).
-- Der Fax-Dienst läuft im Modul telefon (`kienzle-telefon-fax`), weil er die Telefonanlage (AMI) braucht.
+- Der Fax-Dienst läuft im Modul telefon (`praxisherz-telefon-fax`), weil er die Telefonanlage (AMI) braucht.
 
 ## Felder, die der Fax-Dienst schreibt
 

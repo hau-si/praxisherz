@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTasks;
+namespace PraxisherzTasks;
 
 /**
  * Liest, was ein Handscanner (verhält sich wie eine Tastatur) von einer Packung oder einem eigenen Etikett liefert:

@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 // Modul signatur: Datenbank, Vorlagen, Platzhalter, Vorgänge, Aufbewahrung, Ansicht. Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSignatur\{Ansicht, Bausteine, Fhir, Pad, Seite, Speicher, Start};
+use PraxisherzSignatur\{Ansicht, Bausteine, Fhir, Pad, Seite, Speicher, Start};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): void { try { $f(); } catch (InvalidArgumentException) { return; } fwrite(STDERR, "FEHLER: $msg\n"); exit(1); }
@@ -56,10 +56,10 @@ check($v['status'] === 'wartet' && $v['text'] === 'Hallo Max Mustermann' && (int
 // Hinweise für Seitenleiste und Startseite der Basis: nur Zahlen, kein Patientenname
 $hin = Seite::hinweise('/signatur');
 check($hin === [['titel' => '1 Unterschrift offen', 'text' => 'Warten auf das Pad', 'marke' => 'wartet', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/signatur/']] && !str_contains(json_encode($hin), 'Mustermann'), 'Hinweis „Unterschrift offen“: ' . json_encode($hin));
-\KienzleSignatur\Speicher::pdo()->exec("UPDATE vorgaenge SET status='fehler' WHERE id=" . (int)$vid);
+\PraxisherzSignatur\Speicher::pdo()->exec("UPDATE vorgaenge SET status='fehler' WHERE id=" . (int)$vid);
 $hin = Seite::hinweise('/signatur');
 check(count($hin) === 1 && $hin[0]['stufe'] === 'err' && $hin[0]['zahl'] === 1 && $hin[0]['link'] === '/signatur/vorgaenge', 'Hinweis „Vorgang mit Fehler“: ' . json_encode($hin));
-\KienzleSignatur\Speicher::pdo()->exec("UPDATE vorgaenge SET status='wartet' WHERE id=" . (int)$vid);
+\PraxisherzSignatur\Speicher::pdo()->exec("UPDATE vorgaenge SET status='wartet' WHERE id=" . (int)$vid);
 check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), "\$darfVorgang ? Seite::hinweise(sg_basis()) : []"), 'Adresse /signatur/hinweise nur mit dem Recht „vorgaenge“');
 check((int)$v['kontext_bis'] === $t0 + 4 * 3600 && Seite::kontextGueltig($v, $t0 + 3600) && !Seite::kontextGueltig($v, $t0 + 5 * 3600), 'Kontext gilt 4 Stunden');
 Seite::vorlageSpeichern(['id' => $id, 'art' => 'sonstige', 'titel' => 'Test', 'text' => 'Geändert', 'aktiv' => '1']);
@@ -87,7 +87,7 @@ check(Seite::vorgang((int)$igel['id']) !== null, 'wartende Vorgänge werden nie 
 // Vorlage löschen löst den Verweis, der Vorgang bleibt
 $vorl = (int)Seite::vorgang((int)$igel['id'])['vorlage_id'];
 wirft(fn() => Seite::vorlageLoeschen($vorl), 'fester IGeL-Vertrag nicht löschbar');
-\KienzleSignatur\Speicher::pdo()->exec("UPDATE vorlagen SET art='sonstige' WHERE id=" . $vorl);
+\PraxisherzSignatur\Speicher::pdo()->exec("UPDATE vorlagen SET art='sonstige' WHERE id=" . $vorl);
 Seite::vorlageLoeschen($vorl);
 check(Seite::vorlage($vorl) === null && Seite::vorgang((int)$igel['id'])['vorlage_id'] === null, 'Vorlage gelöscht, Vorgang bleibt');
 
@@ -99,7 +99,7 @@ $liste = Ansicht::seite('/vorgaenge', 'tok', Seite::vorgaenge(), Seite::vorlagen
 $einst = Ansicht::seite('/editor', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null);
 $start = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null, null, null, [], Seite::aktuellerVorgang());
 check(!str_contains($liste, '<script>x') && str_contains($liste, '&lt;script&gt;x') && !str_contains($einst, '<b>Titel</b>') && str_contains($einst, '&lt;b&gt;Titel'), 'Ausgabe maskiert');
-check(str_contains($start, 'name="kienzle-csrf" value="tok"') && str_contains($start, 'Dokument wählen') && str_contains($start, 'us-links') && str_contains($start, 'name="vorlage_id"') && str_contains($start, 'class="patient-karte us-gewaehlt"') && str_contains($start, 'id="n-zur-kasse"') && str_contains($einst, 'id="ed-daten"'), 'Start und Einstellungen');
+check(str_contains($start, 'name="praxisherz-csrf" value="tok"') && str_contains($start, 'Dokument wählen') && str_contains($start, 'us-links') && str_contains($start, 'name="vorlage_id"') && str_contains($start, 'class="patient-karte us-gewaehlt"') && str_contains($start, 'id="n-zur-kasse"') && str_contains($einst, 'id="ed-daten"'), 'Start und Einstellungen');
 check(str_contains($liste, 'id="vg-suche"') && str_contains($liste, 'data-suche="') && str_contains($liste, 'id="vg-art"'), 'Liste mit Suche und Filtern');
 check(!str_contains($start, 'id="vorlagen"') && !str_contains($liste, 'id="vorlagen"'), 'Vorlagen nur unter Einstellungen');
 $nurVorgang = Ansicht::seite('/', 'tok', [], [], true, false, null, null);
@@ -223,7 +223,7 @@ check(Seite::vorgang($vp)['status'] === 'wartet' && Seite::vorgang($vp)['meldung
 check(in_array((int)$vp, array_map(fn($v) => (int)$v['id'], Seite::vorgaenge(true)), true), 'wieder in offenen');
 wirft(fn() => Seite::wiederaufnehmen($vp), 'nur abgebrochene wieder aufnehmbar');
 wirft(fn() => Seite::wiederaufnehmen(9999), 'unbekannter Vorgang nicht aufnehmbar');
-\KienzleSignatur\Speicher::pdo()->prepare('UPDATE vorgaenge SET unterschrieben=? WHERE id=?')->execute([time(), $vp]);
+\PraxisherzSignatur\Speicher::pdo()->prepare('UPDATE vorgaenge SET unterschrieben=? WHERE id=?')->execute([time(), $vp]);
 Seite::abbrechen($vp);
 Seite::wiederaufnehmen($vp);
 check(Seite::vorgang($vp)['status'] === 'unterschrieben', 'schon unterschrieben: zurück auf unterschrieben');
@@ -253,7 +253,7 @@ check(Seite::pdfPfad($pv) === null, 'ohne PDF kein Pfad');
 $dok = Ansicht::dokument(['patient' => '<Max>', 'titel' => 'T', 'text' => "Zeile <b>1</b>", 'status' => 'wartet', 'unterschrieben' => 0]);
 check(str_contains($dok, '&lt;b&gt;1') && str_contains($dok, 'Noch nicht unterschrieben') && !str_contains($dok, '<b>1'), 'Dokumentansicht maskiert den Text');
 check(str_contains(Ansicht::seite('/vorgaenge', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null), '/signatur/ansehen/' . $pv . '"'), 'Ansehen in der Liste');
-\KienzleSignatur\Speicher::pdo()->prepare('UPDATE vorgaenge SET status=\'unterschrieben\', unterschrieben=? WHERE id=?')->execute([time(), $pv]);
+\PraxisherzSignatur\Speicher::pdo()->prepare('UPDATE vorgaenge SET status=\'unterschrieben\', unterschrieben=? WHERE id=?')->execute([time(), $pv]);
 @mkdir($dir . '/unterschriften', 0700);
 foreach (['png', 'sdb', 'pdf'] as $e) file_put_contents("$dir/unterschriften/$pv.$e", 'x');
 check(Seite::pdfPfad($pv) === "$dir/unterschriften/$pv.pdf", 'PDF gefunden');
@@ -296,8 +296,8 @@ $fhir = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'l
 };
 check($fhir->erlaubt('https://192.0.2.7/aps/fhir/api/r4') && $fhir->erlaubt('https://t2med.example.org/aps/fhir/api/r4/') && !$fhir->erlaubt('https://boese.example.org/') && !$fhir->erlaubt(''), 'FHIR-Adresse nur aus der Basis');
 $eingabe = ['context_id' => 'kontext-1', 'fhir_base_url' => 'https://192.0.2.7/aps/fhir/api/r4', 'oauth_token' => 'tok'];
-$a = Start::anlegen($eingabe, $fhir, 'kienzle.example.org', 1000);
-check(preg_match('~^https://kienzle\.example\.org/signatur/#launch=([0-9a-f]{64})&m=signatur$~D', $a['url'], $mm) === 1 && $fhir->aufrufe === [['kontext-1', 'tok']], 'Startlink');
+$a = Start::anlegen($eingabe, $fhir, 'praxisherz.example.org', 1000);
+check(preg_match('~^https://praxisherz\.example\.org/signatur/#launch=([0-9a-f]{64})&m=signatur$~D', $a['url'], $mm) === 1 && $fhir->aufrufe === [['kontext-1', 'tok']], 'Startlink');
 check(Start::einloesen($mm[1], 1000 + Start::GUELTIG + Start::LADEN_SEKUNDEN + 1) === null, 'abgelaufener Code');
 // Schnellstart: Fehler beim Laden aus T2med kommt beim Einlösen als Meldung an (ohne Patientendaten).
 $fhirFehler = new class extends Fhir {
@@ -305,35 +305,35 @@ $fhirFehler = new class extends Fhir {
     public function erlaubt(string $url): bool { return true; }
     public function patient(string $kontext, string $token): array { throw new \RuntimeException('T2med antwortet nicht.'); }
 };
-$af = Start::anlegen($eingabe, $fhirFehler, 'kienzle.example.org', 2000);
+$af = Start::anlegen($eingabe, $fhirFehler, 'praxisherz.example.org', 2000);
 preg_match('~#launch=([0-9a-f]{64})~', $af['url'], $mf);
 $ef = Start::einloesen($mf[1], 2001);
 check(is_array($ef) && str_contains((string)($ef['fehler'] ?? ''), 'T2med antwortet nicht') && Start::einloesen($mf[1], 2001) === null, 'Ladefehler beim Einlösen, Code danach verbraucht');
-// Patient im selben Tab aus einem anderen Modul übernehmen (KienzleUebergabe) und weitergeben.
+// Patient im selben Tab aus einem anderen Modul übernehmen (PraxisherzUebergabe) und weitergeben.
 $uw = sys_get_temp_dir() . '/sg-uebergabe-' . bin2hex(random_bytes(4));
 mkdir("$uw/kasse_signatur", 0770, true); mkdir("$uw/fragebogen_signatur", 0770, true);
-\KienzleUebergabe::$basis = $uw;
+\PraxisherzUebergabe::$basis = $uw;
 $jetztU = time();
-$cu = \KienzleUebergabe::schreiben('kasse', 'signatur', 'kontext-9', 'tok-9', $jetztU + 600, 'https://192.0.2.7/aps/fhir/api/r4', $jetztU);
+$cu = \PraxisherzUebergabe::schreiben('kasse', 'signatur', 'kontext-9', 'tok-9', $jetztU + 600, 'https://192.0.2.7/aps/fhir/api/r4', $jetztU);
 $fhir->aufrufe = [];
-$lu = Start::ausUebergabe('kasse', $cu, $fhir, 'kienzle.example.org', $jetztU);
+$lu = Start::ausUebergabe('kasse', $cu, $fhir, 'praxisherz.example.org', $jetztU);
 $zu = Start::einloesen($lu, $jetztU);
 check(is_array($zu) && $zu['patient'] === 'Max Mustermann' && $zu['kontext'] === 'kontext-9' && $fhir->aufrufe === [['kontext-9', 'tok-9']], 'Übernahme aus der Kasse wie ein Aufruf aus T2med');
 check(Speicher::tokenHolen('kontext-9', $jetztU) === 'tok-9' && Speicher::tokenBis('kontext-9') === $jetztU + 600, 'Zugang endet wie beim ursprünglichen Aufruf');
-check((function () use ($cu, $fhir, $jetztU) { try { Start::ausUebergabe('kasse', $cu, $fhir, 'kienzle.example.org', $jetztU); return false; } catch (\InvalidArgumentException) { return true; } })(), 'Übergabe nur einmal');
+check((function () use ($cu, $fhir, $jetztU) { try { Start::ausUebergabe('kasse', $cu, $fhir, 'praxisherz.example.org', $jetztU); return false; } catch (\InvalidArgumentException) { return true; } })(), 'Übergabe nur einmal');
 $cw = Start::uebergeben('fragebogen', 'kontext-9', $jetztU);
-$dw = \KienzleUebergabe::lesen('signatur', 'fragebogen', $cw, $jetztU);
+$dw = \PraxisherzUebergabe::lesen('signatur', 'fragebogen', $cw, $jetztU);
 check($dw['kontext'] === 'kontext-9' && $dw['token'] === 'tok-9' && $dw['bis'] === $jetztU + 600, 'Weitergabe an den Fragebogen mit demselben Zugang');
 check((function () use ($jetztU) { try { Start::uebergeben('fragebogen', 'unbekannt', $jetztU); return false; } catch (\InvalidArgumentException) { return true; } })(), 'ohne T2med-Zugang keine Weitergabe');
-$a = Start::anlegen($eingabe, $fhir, 'kienzle.example.org', 2000); preg_match('~launch=([0-9a-f]{64})~', $a['url'], $mm);
+$a = Start::anlegen($eingabe, $fhir, 'praxisherz.example.org', 2000); preg_match('~launch=([0-9a-f]{64})~', $a['url'], $mm);
 check(Start::einloesen($mm[1], 2100) === ['patient' => 'Max Mustermann', 'geburtsdatum' => '1980-04-12', 'kontext' => 'kontext-1', 'telefon' => '0711 1234', 'email' => 'max@example.invalid', 'adresse' => 'Hauptstr. 1, 70173 Stuttgart', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geschlecht' => 'male', 'patient_id' => 'p1'], 'Code einlösen');
 check(Speicher::tokenHolen('kontext-1', 2100) === 'tok' && Speicher::tokenHolen('kontext-1', 2000 + 4 * 3600 + 1) === null, 'Token verschlüsselt gemerkt und nach 4 Stunden weg');
 check(Start::einloesen($mm[1], 2100) === null && Start::einloesen('abc') === null, 'Code nur einmal');
-wirft(fn() => Start::anlegen(['fhir_base_url' => 'https://boese.example.org'] + $eingabe, $fhir, 'kienzle.example.org'), 'fremde FHIR-Adresse');
-wirft(fn() => Start::anlegen(['context_id' => '../x'] + $eingabe, $fhir, 'kienzle.example.org'), 'ungültiger Kontext');
-wirft(fn() => Start::anlegen(['oauth_token' => ''] + $eingabe, $fhir, 'kienzle.example.org'), 'ohne Token');
+wirft(fn() => Start::anlegen(['fhir_base_url' => 'https://boese.example.org'] + $eingabe, $fhir, 'praxisherz.example.org'), 'fremde FHIR-Adresse');
+wirft(fn() => Start::anlegen(['context_id' => '../x'] + $eingabe, $fhir, 'praxisherz.example.org'), 'ungültiger Kontext');
+wirft(fn() => Start::anlegen(['oauth_token' => ''] + $eingabe, $fhir, 'praxisherz.example.org'), 'ohne Token');
 wirft(fn() => Start::anlegen($eingabe, $fhir, 'evil.example.org/x'), 'ungültiger Servername');
-Start::anlegen($eingabe, $fhir, 'kienzle.example.org', time());
+Start::anlegen($eingabe, $fhir, 'praxisherz.example.org', time());
 $vid = Seite::vorgangAnlegen(['vorlage_id' => Seite::vorlagen()[0]['id'], 'patient' => 'Max Mustermann', 'pad_id' => Seite::pads(true)[0]['id'] ?? 0], 'admin', [], 'kontext-1');
 // Der Patient gehört zum Kontext: fremder Name, fremdes Geburtsdatum oder unbekannter Kontext werden abgelehnt, die Kennung kommt nie aus dem Formular
 $kv = ['vorlage_id' => Seite::vorlagen()[0]['id'], 'pad_id' => Seite::pads(true)[0]['id'] ?? 0];
@@ -519,9 +519,9 @@ check(Seite::vorgang(Seite::vorgangAnlegen(['vorlage_id' => $auf, 'patient' => '
 $ex4 = json_decode(Seite::vorlagenExport([$reise]), true)['vorlagen'][0];
 check($ex4['leistungen'] === '5855, Reiseberatung' && $ex4['sprache'] === 'de', 'Export mit Leistungen und Sprache');
 // Übersetzung (DeepL, nachgebaut): Platzhalter und Auszeichnung geschützt, Zeilenanfänge bleiben, Ergebnis inaktiv zum Prüfen
-check(\KienzleSignatur\Uebersetzung::schuetzen('Hallo {{patient}}, **bitte** *lesen* & __jetzt__ <x>') === 'Hallo <ph>{{patient}}</ph>, <b>bitte</b> <i>lesen</i> &amp; <u>jetzt</u> &lt;x&gt;', 'Text geschützt');
-check(\KienzleSignatur\Uebersetzung::zurueck('Hello <ph>{{patient}}</ph>, <b>please</b> <i>read</i> &amp; <u>now</u> &lt;x&gt;') === 'Hello {{patient}}, **please** *read* & __now__ <x>', 'zurück in Klartext');
-$deepl = new class(['api_key' => '0000-beispiel:fx', 'url' => 'https://api-free.deepl.example.org/v2']) extends \KienzleSignatur\Uebersetzung {
+check(\PraxisherzSignatur\Uebersetzung::schuetzen('Hallo {{patient}}, **bitte** *lesen* & __jetzt__ <x>') === 'Hallo <ph>{{patient}}</ph>, <b>bitte</b> <i>lesen</i> &amp; <u>jetzt</u> &lt;x&gt;', 'Text geschützt');
+check(\PraxisherzSignatur\Uebersetzung::zurueck('Hello <ph>{{patient}}</ph>, <b>please</b> <i>read</i> &amp; <u>now</u> &lt;x&gt;') === 'Hello {{patient}}, **please** *read* & __now__ <x>', 'zurück in Klartext');
+$deepl = new class(['api_key' => '0000-beispiel:fx', 'url' => 'https://api-free.deepl.example.org/v2']) extends \PraxisherzSignatur\Uebersetzung {
     public array $koerper = []; public int $status = 200;
     protected function anfrage(string $koerper): array {
         $this->koerper[] = $koerper;
@@ -543,7 +543,7 @@ wirft(fn() => $deepl->vorlage($quelle, 'xx'), 'unbekannte Sprache');
 $deepl->status = 456;
 $lauf = function (callable $f): string { try { $f(); } catch (RuntimeException $e) { return $e->getMessage(); } return ''; };
 check(str_contains($lauf(fn() => $deepl->vorlage($quelle, 'tr')), 'Zeichenkontingent'), 'Kontingent aufgebraucht');
-check(str_contains($lauf(fn() => (new \KienzleSignatur\Uebersetzung([]))->texte(['a'], 'en')), 'nicht eingerichtet'), 'ohne Verbindung');
+check(str_contains($lauf(fn() => (new \PraxisherzSignatur\Uebersetzung([]))->texte(['a'], 'en')), 'nicht eingerichtet'), 'ohne Verbindung');
 Seite::vorlageSpeichern(['id' => $enId, 'art' => 'aufklaerung', 'titel' => $en['titel'], 'aktiv' => 1, 'bloecke' => json_encode($eb)]);
 $stSp = Ansicht::seite('/', 'tok', [], Seite::vorlagen(), true, true, null, null);
 check(str_contains($stSp, 'class="us-sprache" data-fuer="' . $quelle . '"') && str_contains($stSp, '<option value="' . $enId . '">Englisch</option>') && !str_contains($stSp, 'name="vorlage_id" value="' . $enId . '"'), 'Startseite: Sprachfassung als Auswahl an der deutschen Vorlage');
@@ -575,7 +575,7 @@ $fake = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']) e
         return ['status' => $this->putStatus, 'body' => null];
     }
 };
-Start::anlegen($eingabe, $fhir, 'kienzle.example.org', time());
+Start::anlegen($eingabe, $fhir, 'praxisherz.example.org', time());
 $kid2 = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'patient_id' => 'p1', 'telefon_alt' => '0711 1234', 'email_alt' => 'max@example.invalid',
     'telefon' => '0711 9999', 'email' => 'max@example.invalid', 'kontakt_uebernehmen' => '1'], 'x', $praxis, 'kontext-1');
 $k2 = Seite::vorgang($kid2);
@@ -605,7 +605,7 @@ $fv = Seite::vorlage($fest);
 check($fv['art'] === 'igel' && (int)$fv['aktiv'] === 1 && $fv['text'] === 'Neuer Text {{patient}}', 'fester IGeL-Vertrag: Text änderbar, Art und Aktiv bleiben');
 
 // Ablage in T2med: direkt (Start aus T2med) oder über die Kasse (Austauschordner); ohne Weg „manuell“.
-\KienzleSignatur\Ablage::$austausch = $dir . '/austausch';
+\PraxisherzSignatur\Ablage::$austausch = $dir . '/austausch';
 mkdir($dir . '/austausch', 0770);
 @mkdir($dir . '/unterschriften', 0700);
 $neuerSignierter = function (string $kontext, string $quelle = '', string $ref = '') use ($at, $padT, $praxis, $dir): int {
@@ -619,9 +619,9 @@ $ueberKasse = $neuerSignierter('', 'kasse', 'visit_abc-1');
 $ohne = $neuerSignierter('');
 $ohnePdf = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann'], 'x', $praxis, 'kontext-1');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', ablage='' WHERE id=?")->execute([$ohnePdf]);
-check(\KienzleSignatur\Ablage::offen(), 'Ablage offen');
+check(\PraxisherzSignatur\Ablage::offen(), 'Ablage offen');
 $fake->aufrufe = [];
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 $post = array_values(array_filter($fake->aufrufe, fn($a) => $a[0] === 'POST'));
 check(count($post) === 1 && str_ends_with($post[0][1], '/DocumentReference') && $post[0][5] === '' && $post[0][2] === 'tok', 'Direkt: ein POST DocumentReference mit dem Token');
 $res = $post[0][4];
@@ -640,7 +640,7 @@ $mitKontakt = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'pa
 Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', unterschrieben=?, ablage='' WHERE id=?")->execute([1795000000, $mitKontakt]);
 file_put_contents("$dir/unterschriften/$mitKontakt.pdf", "%PDF-1.4 erfunden $mitKontakt");
 $fake->aufrufe = [];
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 $puts = array_values(array_filter($fake->aufrufe, fn($a) => $a[0] === 'PUT'));
 check(Seite::vorgang($mitKontakt)['ablage'] === 'erledigt' && Seite::vorgang($mitKontakt)['kontakt_status'] === 'geschrieben' && count($puts) === 1 && $puts[0][4]['telecom'][0]['value'] === '0711 4242', 'Kontaktdaten mit der Ablage übernommen');
 // Rechnungsversand: Einzelauswahl mit Bedeutung je Möglichkeit; die Wahl geht nach der Unterschrift an die Kasse (versand/<kennung>.json).
@@ -648,7 +648,7 @@ $rvB = Bausteine::pruefen([['typ' => 'einzel', 'frage' => 'Wie möchten Sie Rech
     ['typ' => 'mehrfach', 'frage' => 'F', 'optionen' => ['a', 'b'], 'versand' => ['post', 'email']], ['typ' => 'einzel', 'frage' => 'G', 'optionen' => ['a', 'b'], 'versand' => ['', 'quatsch']]]);
 check($rvB[0]['versand'] === ['post', 'postdup', 'email', ''] && !isset($rvB[1]['versand']) && !isset($rvB[2]['versand']), 'Rechnungsversand: Bedeutung je Möglichkeit, nur Einzelauswahl: ' . json_encode($rvB));
 $rvV = ['id' => 4711, 'patient' => 'Max Mustermann', 'geburtsdatum' => '01.01.1975', 'email' => 'max@example.org', 'telefon' => '0171 5550100', 'bloecke' => json_encode($rvB), 'antworten' => json_encode([$rvB[0]['id'] => 2])];
-$RV = \KienzleSignatur\Rechnungsversand::class;
+$RV = \PraxisherzSignatur\Rechnungsversand::class;
 check($RV::wahl($rvV) === ['weg' => 'mail', 'duplikat' => false, 'email' => 'max@example.org', 'handy' => '0171 5550100'], 'Rechnungsversand: Wahl E-Mail: ' . json_encode($RV::wahl($rvV)));
 check($RV::wahl(['antworten' => json_encode([$rvB[0]['id'] => 1])] + $rvV)['duplikat'] === true && $RV::wahl(['antworten' => json_encode([$rvB[0]['id'] => 3])] + $rvV) === null && $RV::wahl(['antworten' => '{}'] + $rvV) === null, 'Rechnungsversand: Duplikat, ohne Bedeutung, ohne Antwort');
 check($RV::text($rvV) === 'per E-Mail an max@example.org' && $RV::melden($rvV), 'Rechnungsversand melden');
@@ -671,14 +671,14 @@ unlink($rvD[0]);
 // im Ablauf: die Ablage meldet nach der Unterschrift, auch ohne Weg nach T2med
 $rvId = $neuerSignierter('');
 Speicher::pdo()->prepare('UPDATE vorgaenge SET bloecke=?, antworten=?, geburtsdatum=? WHERE id=?')->execute([json_encode($rvB), json_encode([$rvB[0]['id'] => 0]), '01.01.1975', $rvId]);
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 $rvD = glob("$dir/austausch/versand/*.json") ?: [];
 check(count($rvD) === 1 && json_decode((string)file_get_contents($rvD[0]), true)['weg'] === 'post', 'Rechnungsversand: Ablage meldet an die Kasse');
 // Akteneintrag: direkt nach dem PDF als Freitext mit Kürzel; über die Kasse im Auftrag
 $mitAkte = $neuerSignierter('kontext-1');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET akte='Einwilligung: ja', kuerzel='EINW' WHERE id=?")->execute([$mitAkte]);
 $fake->aufrufe = [];
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 $posts = array_values(array_filter($fake->aufrufe, fn($a) => $a[0] === 'POST'));
 $obs = $posts[1][4]['entry'][0]['resource'] ?? [];
 check(count($posts) === 2 && str_ends_with($posts[0][1], '/DocumentReference') && str_ends_with($posts[1][1], '/r4') && $posts[1][4]['type'] === 'transaction'
@@ -686,36 +686,36 @@ check(count($posts) === 2 && str_ends_with($posts[0][1], '/DocumentReference') &
 check(Seite::vorgang($mitAkte)['ablage'] === 'erledigt' && str_contains(Seite::vorgang($mitAkte)['meldung'], 'Akteneintrag nicht'), 'Eintrag ohne Bestätigung: PDF bleibt abgelegt, Hinweis');
 $kasseAkte = $neuerSignierter('', 'kasse', 'visit_abc-2');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET akte='Befund per Post' WHERE id=?")->execute([$kasseAkte]);
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 $ka = json_decode((string)file_get_contents("$dir/austausch/an-kasse/$kasseAkte.json"), true);
 check($ka['kuerzel'] === 'SIGN' && $ka['akte'] === "Anrede-Test:\nBefund per Post", 'Auftrag an die Kasse mit Akteneintrag (Kürzel SIGN ohne Angabe)');
 @unlink("$dir/austausch/an-kasse/$kasseAkte.json"); @unlink("$dir/austausch/an-kasse/$kasseAkte.pdf");
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage='erledigt' WHERE id=?")->execute([$kasseAkte]);
 mkdir("$dir/austausch/von-kasse", 0770);
 file_put_contents("$dir/austausch/von-kasse/$ueberKasse.json", json_encode(['vorgang' => $ueberKasse, 'ok' => true, 'meldung' => '']));
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 check(Seite::vorgang($ueberKasse)['status'] === 'uebertragen' && Seite::vorgang($ueberKasse)['ablage'] === 'erledigt' && !is_file("$dir/austausch/von-kasse/$ueberKasse.json"), 'Antwort der Kasse übernommen');
 // Fehler von T2med: Meldung mit Auskunft, Knopf „Erneut“ setzt zurück
 $fehlerhaft = $neuerSignierter('kontext-1');
 $fake->postStatus = 422; $fake->postAntwort = ['resourceType' => 'OperationOutcome', 'issue' => [['severity' => 'error', 'diagnostics' => 'description fehlt']]];
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 $fv = Seite::vorgang($fehlerhaft);
 check($fv['ablage'] === 'fehler' && str_contains($fv['meldung'], 'HTTP 422') && str_contains($fv['meldung'], 'description fehlt'), 'Fehler mit Auskunft von T2med');
 check(str_contains(Ansicht::seite('/vorgaenge', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null), 'value="ablage-erneut"'), 'Knopf Erneut ablegen');
-\KienzleSignatur\Ablage::erneut($fehlerhaft);
+\PraxisherzSignatur\Ablage::erneut($fehlerhaft);
 $fake->postStatus = 201; $fake->postAntwort = ['resourceType' => 'OperationOutcome', 'issue' => [['severity' => 'information']]];
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 check(Seite::vorgang($fehlerhaft)['status'] === 'uebertragen', 'erneut abgelegt');
-wirft(fn() => \KienzleSignatur\Ablage::erneut($fehlerhaft), 'abgelegte Vorgänge nicht erneut');
+wirft(fn() => \PraxisherzSignatur\Ablage::erneut($fehlerhaft), 'abgelegte Vorgänge nicht erneut');
 // Fehlermeldung der Kasse; abgelaufener Token
 $k2v = $neuerSignierter('', 'kasse', 'visit_x');
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 file_put_contents("$dir/austausch/von-kasse/$k2v.json", json_encode(['vorgang' => $k2v, 'ok' => false, 'meldung' => 'Zugang abgelaufen']));
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 check(Seite::vorgang($k2v)['ablage'] === 'fehler' && Seite::vorgang($k2v)['meldung'] === 'Kasse: Zugang abgelaufen', 'Fehler der Kasse übernommen');
 $alt = $neuerSignierter('kontext-1');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET kontext='kontext-unbekannt' WHERE id=?")->execute([$alt]);
-\KienzleSignatur\Ablage::lauf(fn() => $fake);
+\PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 check(Seite::vorgang($alt)['ablage'] === 'fehler' && str_contains(Seite::vorgang($alt)['meldung'], 'abgelaufen'), 'ohne gültigen Token: Fehler mit Hinweis');
 // nach mehr als 4 Stunden: mit Einstellung und Anmeldung der Basis neuer Kontext über die T2med-ID (Geburtsdatum geprüft)
 $ga = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api_key' => 'beispiel']) extends Fhir {
@@ -725,14 +725,14 @@ $ga = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->r[] = ['eintrag', $kontext, $token]; }
 };
 Speicher::pdo()->prepare("UPDATE vorgaenge SET patient_id = 'p1', geburtsdatum = '1970-04-01', ablage = '', status = 'unterschrieben' WHERE id = ?")->execute([$alt]);
-\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
+\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
 check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Einstellung bleibt es beim Hinweis');
 Seite::einstellungSetzen('ohne_akte', '1');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage = '' WHERE id = ?")->execute([$alt]);
-\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => null);
+\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => null);
 check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Anmeldung der Basis ebenso');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage = '' WHERE id = ?")->execute([$alt]);
-\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
+\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
 $av = Seite::vorgang($alt);
 check($av['ablage'] === 'erledigt' && $av['kontext'] === 'k-neu' && $ga->r[0][0] === 'zugang-sg' && $ga->r[0][1]['pid'] === 'p1' && $ga->r[0][1]['geburtsdatum'] === '1970-04-01' && $ga->r[1] === ['pdf', 'k-neu', 'zugang-sg'],
     'nach 4 Stunden ohne Akte abgelegt: ' . json_encode([$av['ablage'], $av['meldung'], $ga->r]));
@@ -744,17 +744,17 @@ wirft(fn() => Seite::vorgangAnlegen(['vorlage_id' => $at, 'patient' => 'Max Must
 Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', unterschrieben=1795000000, ablage='' WHERE id=?")->execute([$tb]);
 file_put_contents("$dir/unterschriften/$tb.pdf", "%PDF-1.4 erfunden $tb");
 $ga->r = [];
-\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
+\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
 check(Seite::vorgang($tb)['ablage'] === 'erledigt' && ($ga->r[0][1] ?? null) === ['pid' => '', 'nummer' => '4711', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-12'],
     'Telefonbuch-Patient ohne Aufruf abgelegt: ' . json_encode([Seite::vorgang($tb)['ablage'], Seite::vorgang($tb)['meldung'], $ga->r]));
 Seite::einstellungSetzen('ohne_akte', '');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage='', status='unterschrieben', kontext='' WHERE id=?")->execute([$tb]);
-\KienzleSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
+\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
 check(Seite::vorgang($tb)['ablage'] === 'manuell', 'ohne Einstellung bleibt der Telefonbuch-Patient bei „manuell“');
 // Patientenübergabe an die Kasse mit dem T2med-Zugang
 Speicher::tokenMerken('k-ueb', 'tok-ueb', time() + 3600);
-$code = \KienzleSignatur\Uebergabe::anKasse('k-ueb');
-$ue = "$dir/austausch/uebergabe-kasse/" . \KienzleSignatur\Uebergabe::dateiname($code) . '.json';
+$code = \PraxisherzSignatur\Uebergabe::anKasse('k-ueb');
+$ue = "$dir/austausch/uebergabe-kasse/" . \PraxisherzSignatur\Uebergabe::dateiname($code) . '.json';
 $roh = (string)file_get_contents($ue);
 $ud = json_decode($roh, true);
 check(preg_match('/^[0-9a-f]{32}$/D', $code) === 1 && !is_file("$dir/austausch/uebergabe-kasse/$code.json") && !str_contains($ue, $code) && (fileperms($ue) & 0777) === 0660, 'Übergabe für die Kasse (0660), Dateiname ohne den Code');
@@ -765,26 +765,26 @@ $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
 $auf = fn(string $c) => sodium_crypto_secretbox_open(substr($kiste, $n), substr($kiste, 0, $n), sodium_crypto_generichash('praxisherz-uebergabe-v2|schluessel', hex2bin($c), SODIUM_CRYPTO_SECRETBOX_KEYBYTES));
 $innen = json_decode((string)$auf($code), true);
 check($innen['kontext'] === 'k-ueb' && $innen['token'] === 'tok-ueb' && $innen['bis'] > time() && abs($innen['zeit'] - time()) < 5 && $innen['von'] === 'signatur', 'mit dem Code lesbar: Kontext, Token, Ablauf');
-check($auf(str_repeat('0', 32)) === false && $auf(\KienzleSignatur\Uebergabe::dateiname($code)) === false, 'ohne den Code (auch mit dem Dateinamen) nicht lesbar');
-check(\KienzleSignatur\Uebergabe::dateiname($code) === bin2hex(sodium_crypto_generichash('praxisherz-uebergabe-v2|datei', hex2bin($code), 16)), 'Dateiname wie in der Kasse berechnet');
+check($auf(str_repeat('0', 32)) === false && $auf(\PraxisherzSignatur\Uebergabe::dateiname($code)) === false, 'ohne den Code (auch mit dem Dateinamen) nicht lesbar');
+check(\PraxisherzSignatur\Uebergabe::dateiname($code) === bin2hex(sodium_crypto_generichash('praxisherz-uebergabe-v2|datei', hex2bin($code), 16)), 'Dateiname wie in der Kasse berechnet');
 $kasseApp = (string)file_get_contents(dirname(__DIR__, 2) . '/kasse/src/App.php');
 check(str_contains($kasseApp, "'praxisherz-uebergabe-v2|datei'") && str_contains($kasseApp, "'praxisherz-uebergabe-v2|schluessel'"), 'Kasse rechnet mit denselben Marken');
-wirft(fn() => \KienzleSignatur\Uebergabe::anKasse('k-unbekannt'), 'ohne gültigen Token keine Übergabe');
-wirft(fn() => \KienzleSignatur\Uebergabe::anKasse('../x'), 'ungültiger Kontext');
-check(\KienzleSignatur\Uebergabe::GUELTIG <= 180 && \KienzleSignatur\Uebergabe::aufraeumen() === 0 && is_file($ue), 'frische Übergabe bleibt beim Aufräumen');
-touch($ue, time() - \KienzleSignatur\Uebergabe::GUELTIG - 5);
+wirft(fn() => \PraxisherzSignatur\Uebergabe::anKasse('k-unbekannt'), 'ohne gültigen Token keine Übergabe');
+wirft(fn() => \PraxisherzSignatur\Uebergabe::anKasse('../x'), 'ungültiger Kontext');
+check(\PraxisherzSignatur\Uebergabe::GUELTIG <= 180 && \PraxisherzSignatur\Uebergabe::aufraeumen() === 0 && is_file($ue), 'frische Übergabe bleibt beim Aufräumen');
+touch($ue, time() - \PraxisherzSignatur\Uebergabe::GUELTIG - 5);
 $altKlar = "$dir/austausch/uebergabe-kasse/" . str_repeat('a', 32) . '.json';   // frühere Fassung im Klartext, liegengeblieben
 file_put_contents($altKlar, '{"kontext":"k-alt","token":"erfunden"}'); touch($altKlar, time() - 600);
 $tmpRest = "$dir/austausch/uebergabe-kasse/." . str_repeat('b', 32) . '.tmp';
 file_put_contents($tmpRest, 'x'); touch($tmpRest, time() - 600);
-check(\KienzleSignatur\Uebergabe::aufraeumen() === 3 && !is_file($ue) && !is_file($altKlar) && !is_file($tmpRest), 'abgelaufene Übergaben, frühere Fassung und Zwischendateien werden weggeräumt');
-$code2 = \KienzleSignatur\Uebergabe::anKasse('k-ueb');
-$ue2 = "$dir/austausch/uebergabe-kasse/" . \KienzleSignatur\Uebergabe::dateiname($code2) . '.json';
+check(\PraxisherzSignatur\Uebergabe::aufraeumen() === 3 && !is_file($ue) && !is_file($altKlar) && !is_file($tmpRest), 'abgelaufene Übergaben, frühere Fassung und Zwischendateien werden weggeräumt');
+$code2 = \PraxisherzSignatur\Uebergabe::anKasse('k-ueb');
+$ue2 = "$dir/austausch/uebergabe-kasse/" . \PraxisherzSignatur\Uebergabe::dateiname($code2) . '.json';
 touch($ue2, time() - 600);
-$code3 = \KienzleSignatur\Uebergabe::anKasse('k-ueb');
+$code3 = \PraxisherzSignatur\Uebergabe::anKasse('k-ueb');
 check(!is_file($ue2) && $code3 !== $code2, 'die nächste Übergabe räumt alte weg');
 check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), 'Uebergabe::aufraeumen()')
-    && preg_match('/UEBERGABE_GUELTIG = (\d+)/', (string)file_get_contents(dirname(__DIR__) . '/lib/paddienst.py'), $m) === 1 && (int)$m[1] === \KienzleSignatur\Uebergabe::GUELTIG, 'Seitenaufruf und Pad-Dienst räumen mit derselben Frist auf');
+    && preg_match('/UEBERGABE_GUELTIG = (\d+)/', (string)file_get_contents(dirname(__DIR__) . '/lib/paddienst.py'), $m) === 1 && (int)$m[1] === \PraxisherzSignatur\Uebergabe::GUELTIG, 'Seitenaufruf und Pad-Dienst räumen mit derselben Frist auf');
 foreach (array_merge(glob("$dir/austausch/*/*") ?: [], glob("$dir/austausch/*/.*") ?: []) as $f) if (is_file($f)) unlink($f);
 foreach (glob("$dir/austausch/*") ?: [] as $d) rmdir($d);
 rmdir("$dir/austausch");

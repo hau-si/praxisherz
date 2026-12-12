@@ -4,18 +4,18 @@
 [module]
 id = "qm"
 name = "QM"
-version = "0.1.0-beta.23"
-core_api = "6"
+version = "0.1.0-beta.24"
+core_api = "8"
 description = "QM-Handbuch: Dokumente schreiben, vidieren, den Mitarbeitenden zur Kenntnis vorlegen und das Lesen bestätigen lassen. Ordner, Tags, Suche, Wiedervorlage, Import von Word-Dateien (QEP)."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-zip", "php-xml"]
-user = "ks-qm"
-data = "/var/lib/kienzle/qm"
+user = "ph-qm"
+data = "/var/lib/praxisherz/qm"
 
 [web]
 path = "/qm"
-upstream = "unix:/run/kienzle/qm/web.sock"
+upstream = "unix:/run/praxisherz/qm/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 # Personen mit Zugang samt Gruppen (zum Vorlegen an „MFA“ usw.); gibt es ab Basis 0.22.0-beta.46.
@@ -50,7 +50,7 @@ module = "fragebogen"
 purpose = "Zahlen der anonymen Praxisbewertung für die Patientenbefragung im QM lesen"
 
 [backup]
-paths = ["/var/lib/kienzle/qm"]
+paths = ["/var/lib/praxisherz/qm"]
 
 [setup]
 overview = "bin/setup-overview"

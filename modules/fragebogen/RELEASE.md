@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.64
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-fragebogen` (vorher `ks-fragebogen`), Datenordner `/var/lib/praxisherz/fragebogen`, Dienste `praxisherz-fragebogen-…`, Programm unter `/opt/praxisherz/fragebogen`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.63
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeiten in Listen auch mit Jahr, wenn es nicht das laufende ist; Rückfragen: „Einladung zurückziehen“ und „Neu übersetzen“ als `data-frage` (kein Löschen), „Verbindung zum Briefkasten trennen?“ kurz mit Erklärung im `title`, Score löschen ebenso; Leerzustand der Tablet-Liste; Suchfeld „Fragebogen suchen“. Nicht auf der VM.

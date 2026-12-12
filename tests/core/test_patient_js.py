@@ -24,7 +24,7 @@ var P = window.Praxisherz.patient, out = {};
   out.selbst = await P.holen('kasse', '');
   out.schon = await P.holen('fragebogen', id);
   out.kasse = await P.holen('fragebogen', '');
-  out.kasseAnfrage = { url: anfragen[0].url, kopf: anfragen[0].o.headers['X-Kienzle-Csrf'], body: JSON.parse(anfragen[0].o.body) };
+  out.kasseAnfrage = { url: anfragen[0].url, kopf: anfragen[0].o.headers['X-Praxisherz-Csrf'], body: JSON.parse(anfragen[0].o.body) };
   var id2 = P.merken({ modul: 'signatur', pfad: '/signatur', ref: 'ctx-1', csrf: 's1', name: 'Erika Musterfrau' });
   out.neu = id2 !== id && !P.gilt(id) && P.gilt(id2);
   out.signatur = await P.holen('sono', id);

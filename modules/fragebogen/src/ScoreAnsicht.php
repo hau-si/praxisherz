@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Seiten der Scores (Entwurf C vom 03.12.2026 mit dem Verlauf aus B): „Scores“ = Mappe des Patienten (links Patient, gemeinsame Angaben
@@ -35,12 +35,12 @@ final class ScoreAnsicht {
     }
 
     /** Seite „Scores“: Mappe des Patienten. */
-    public static function seite(\KienzleModul $k, string $meldung, array $q): string {
+    public static function seite(\PraxisherzModul $k, string $meldung, array $q): string {
         $scores = Scores::alle(true);
         $o = Ansicht::kopfzeile('/scores', 0, 'Scores') . $meldung;
         if (!$scores) {
             $knopf = Ansicht::$r['vorlagen'] ? '<a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores'])) . '">' . Ansicht::ico('plus') . 'Score anlegen oder importieren</a>' : '';
-            return $o . \KienzleModul::leer('statistik', 'Noch kein Score eingeschaltet. Die mitgelieferten Scores sind zunächst alle ausgeschaltet: Bitte prüfen und unter Vorlagen → Scores einschalten. Eigene legen Sie dort an oder übernehmen sie als Datei von Kolleginnen und Kollegen'
+            return $o . \PraxisherzModul::leer('statistik', 'Noch kein Score eingeschaltet. Die mitgelieferten Scores sind zunächst alle ausgeschaltet: Bitte prüfen und unter Vorlagen → Scores einschalten. Eigene legen Sie dort an oder übernehmen sie als Datei von Kolleginnen und Kollegen'
                 . (Ansicht::$r['vorlagen'] ? '.' : ' (Recht „Fragebögen und Scores anlegen“).'), $knopf);
         }
         $liste = [];
@@ -90,7 +90,7 @@ final class ScoreAnsicht {
             . '<label class="button secondary mit-icon fb-import">' . Ansicht::ico('import') . 'Importieren<input type="file" accept=".json,application/json" data-sc-import hidden></label>'
             . ($alle ? '<a class="button secondary mit-icon" href="' . fb_h(Ansicht::u('/scores/export')) . '">' . Ansicht::ico('export') . 'Alle exportieren</a>' : '') . '</div>';
         if (!$alle) {
-            return $o . \KienzleModul::leer('statistik', 'Noch kein Score angelegt. Legen Sie einen eigenen an oder übernehmen Sie eine Datei, '
+            return $o . \PraxisherzModul::leer('statistik', 'Noch kein Score angelegt. Legen Sie einen eigenen an oder übernehmen Sie eine Datei, '
                 . 'die Kolleginnen und Kollegen z. B. im Forum teilen („Importieren“).') . '<p class="muted klein">' . fb_h(Scores::HINWEIS) . '</p>';
         }
         $o .= '<section class="card"><ul class="fb-vorlagen">';

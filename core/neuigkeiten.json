@@ -1,6 +1,43 @@
 [
-  {"version": "0.22.0-beta.288", "punkte": [{"titel": "Dokumente nach Ihren Regeln benennen", "text": "Unter Dokumente → Einstellungen → Benennung legen Sie fest, wie Dokumente heißen, zum Beispiel „FA Neurologie: Kontrolle Epilepsie“ oder „KH REI: Pneumonie“. Die Anweisung an die KI lässt sich dort unter KI ebenfalls ändern.", "link": "/dokumente/einstellungen#benennung", "modul": "dokumente"}]},
-  {"version": "0.22.0-beta.287", "punkte": [{"titel": "Fax-Telefonbuch übernommen", "text": "Die Einträge aus dem Telefonbuch des früheren Moduls Fax stehen nach dem Update von Dokumente von selbst unter Dokumente → Ausgang → Telefonbuch.", "link": "/dokumente/ausgang?bereich=buch", "modul": "dokumente"}]},
+  {
+    "version": "0.22.0-beta.289",
+    "punkte": [
+      {
+        "titel": "Interne Namen heißen jetzt Praxisherz",
+        "text": "Dienste, Systembenutzer und Ordner auf dem Server tragen nun den Namen Praxisherz (Benutzer ph-…, Ordner /var/lib/praxisherz). Der Installer zieht eine bestehende Installation einmalig um; Daten und Einstellungen bleiben. Bitte einmal neu anmelden und den Arbeitsplatz prüfen, falls er nicht mehr vorgewählt ist.",
+        "link": "/verwaltung/updates",
+        "admin": true
+      },
+      {
+        "titel": "Nach dem Update: Module und Drucker prüfen",
+        "text": "Nach dem Umzug richtet der Installer alle Module neu ein und gleicht die virtuellen Drucker an. Unter Einrichtung → Module und Praxis → Drucker sollte alles auf Grün stehen; sonst dort nachsehen.",
+        "link": "/verwaltung/module",
+        "admin": true
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.288",
+    "punkte": [
+      {
+        "titel": "Dokumente nach Ihren Regeln benennen",
+        "text": "Unter Dokumente → Einstellungen → Benennung legen Sie fest, wie Dokumente heißen, zum Beispiel „FA Neurologie: Kontrolle Epilepsie“ oder „KH REI: Pneumonie“. Die Anweisung an die KI lässt sich dort unter KI ebenfalls ändern.",
+        "link": "/dokumente/einstellungen#benennung",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.287",
+    "punkte": [
+      {
+        "titel": "Fax-Telefonbuch übernommen",
+        "text": "Die Einträge aus dem Telefonbuch des früheren Moduls Fax stehen nach dem Update von Dokumente von selbst unter Dokumente → Ausgang → Telefonbuch.",
+        "link": "/dokumente/ausgang?bereich=buch",
+        "modul": "dokumente"
+      }
+    ]
+  },
   {
     "version": "0.22.0-beta.286",
     "punkte": [

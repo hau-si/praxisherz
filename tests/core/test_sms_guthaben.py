@@ -1,11 +1,11 @@
-"""seven.io-Guthaben (core/lib/kienzle/verbindungen.py): abfragen, merken, Fehlerfälle; es wird nichts verschickt."""
+"""seven.io-Guthaben (core/lib/praxisherz/verbindungen.py): abfragen, merken, Fehlerfälle; es wird nichts verschickt."""
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'core' / 'lib'))
-from kienzle import verbindungen as v  # noqa: E402
+from praxisherz import verbindungen as v  # noqa: E402
 
 C = {'anbieter': 'seven', 'api_key': 'geheim'}
 

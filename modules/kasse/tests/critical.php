@@ -4,7 +4,7 @@ declare(strict_types=1);
 // verlorene Antworten von SumUp, Mailserver, Drucker und T2med (nie blind wiederholen), Diagnosen ohne Geheimnisse,
 // Belege und Beleglinks ohne Schreibvorgänge, Übernahme älterer Datenbanken. Alle Daten erfunden, kein echtes Netz.
 require __DIR__ . '/kassen-hilfe.php';
-use KienzleKasse\{App, Command, Config, HttpClient, Money, Problem, ReceiptMailer, ReceiptPrinter, TransportError};
+use PraxisherzKasse\{App, Command, Config, HttpClient, Money, Problem, ReceiptMailer, ReceiptPrinter, TransportError};
 
 /** Zwei Katalogleistungen (12,50 € und 3,75 €) und 1,25 € freier Betrag = 17,50 €. */
 function warenkorb(App $app, array $besuch): array {

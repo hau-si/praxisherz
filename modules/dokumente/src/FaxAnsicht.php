@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
  * Seite „Ausgang“ (Faxe senden): gleicher Aufbau wie der Posteingang – links die Liste (Entwürfe, unterwegs, Fehler | Gesendet | Telefonbuch),
@@ -35,7 +35,7 @@ final class FaxAnsicht {
             . '<span class="vg-fuss"><span class="vg-marken">' . $marke . '</span></span></a>';
     }
 
-    public static function ausgang(string $meldung, array $q, \KienzleModul $k): string {
+    public static function ausgang(string $meldung, array $q, \PraxisherzModul $k): string {
         $bereich = isset(self::BEREICHE[(string)($q['bereich'] ?? '')]) ? (string)$q['bereich'] : 'offen';
         $suche = is_string($q['q'] ?? null) ? mb_substr(trim($q['q']), 0, 80) : '';
         $z = Faxen::zahlen();
@@ -192,7 +192,7 @@ final class FaxAnsicht {
     }
 
     /** Bereich „Fax“ der Einstellungen (nur Admin). */
-    public static function einstellungen(\KienzleModul $k): string {
+    public static function einstellungen(\PraxisherzModul $k): string {
         $mail = Faxen::mailStand($k);
         $o = '<details class="fold" id="fax"><summary><h2>Fax</h2>' . (Faxen::bereit() ? '<span class="tag ok">Telefonanlage verbunden</span>' : '<span class="tag warn">Modul Telefon fehlt</span>') . '</summary><div class="fold-body">'
             . '<p>Gefaxt wird über die Telefonanlage des Moduls Telefon (Faxleitung: Telefon → Einstellungen → Rufnummern). Empfangene Faxe erscheinen im Posteingang, gesendet wird unter „Ausgang“.</p>'
