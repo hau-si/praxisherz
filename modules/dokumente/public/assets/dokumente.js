@@ -40,6 +40,46 @@
   var aktiv = document.querySelector('.dk-zeile.aktiv');
   if (aktiv && aktiv.scrollIntoView) aktiv.scrollIntoView({block: 'nearest'});
 
+  // Liste aus- und einblenden (gemerkt je Browser): mehr Breite für das Dokument.
+  var rasterL = document.querySelector('.dk-raster');
+  var listeZu = function (zu) {
+    if (rasterL) rasterL.classList.toggle('dk-ohne-liste', zu);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-dk-listeknopf]'), function (b) { b.setAttribute('aria-pressed', zu ? 'true' : 'false'); });
+  };
+  var merk = function (ort, name, wert) { try { if (wert === null) ort.removeItem(name); else ort.setItem(name, wert); } catch (e) { /* gilt dann nur bis zum Neuladen */ } };
+  var lies = function (ort, name) { try { return ort.getItem(name); } catch (e) { return null; } };
+  if (rasterL && document.querySelector('[data-dk-listeknopf]')) listeZu(lies(localStorage, 'dk-liste') === 'zu');
+
+  // Lesemodus: Dokument über das ganze Fenster, Zusammenfassung oben. Bleibt beim Blättern zum nächsten Dokument an (je Tab gemerkt).
+  var lesekopf = document.querySelector('[data-dk-lesekopf]');
+  var lesenAn = function () { return document.documentElement.classList.contains('dk-lesen'); };
+  var lesen = function (an) {
+    document.documentElement.classList.toggle('dk-lesen', an);
+    merk(sessionStorage, 'dk-lesen', an ? '1' : null);
+    var a = document.querySelector('.dk-arbeit');
+    if (a) a.scrollTop = 0;
+  };
+  if (lesekopf && lies(sessionStorage, 'dk-lesen') === '1') lesen(true);
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-dk-listeknopf]') && rasterL) {
+      var zu = !rasterL.classList.contains('dk-ohne-liste');
+      listeZu(zu);
+      merk(localStorage, 'dk-liste', zu ? 'zu' : null);
+    } else if (e.target.closest('[data-dk-lesen]') && lesekopf) lesen(!lesenAn());
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!lesekopf || e.ctrlKey || e.metaKey || e.altKey) return;
+    var z = e.target, tippt = z && (/^(INPUT|TEXTAREA|SELECT)$/.test(z.tagName) || z.isContentEditable);
+    if (tippt || document.querySelector('.loeschen-frage')) return;
+    if (!lesenAn()) { if (e.key === 'l' || e.key === 'L') { e.preventDefault(); lesen(true); } return; }
+    var ziel = null;
+    if (e.key === 'Escape' || e.key === 'l' || e.key === 'L') { e.preventDefault(); lesen(false); return; }
+    if (e.key === 'ArrowLeft') ziel = lesekopf.querySelector('[data-dk-davor]');
+    else if (e.key === 'ArrowRight') ziel = lesekopf.querySelector('[data-dk-danach]');
+    else if (e.key === 'Enter' && !(z && /^(BUTTON|A|SUMMARY)$/.test(z.tagName))) ziel = lesekopf.querySelector('[data-dk-gesehen]');
+    if (ziel) { e.preventDefault(); ziel.click(); }
+  });
+
   // Akte in T2med öffnen: über die Basis an den Praxisherz-Agent des eigenen PCs.
   document.addEventListener('click', function (e) {
     var a = e.target.closest('[data-dk-akte]');

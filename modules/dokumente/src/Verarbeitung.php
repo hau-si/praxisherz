@@ -320,7 +320,7 @@ final class Verarbeitung {
     }
 
     // ---- Ansicht und Seiten von Hand -----------------------------------------------------------------------------
-    /** Seite als PNG (110 dpi) für die Ansicht; zwischengespeichert in <daten>/vorschau, je Fassung der Datei. */
+    /** Seite als PNG (150 dpi, groß lesbar) für die Ansicht; zwischengespeichert in <daten>/vorschau, je Fassung der Datei. */
     public static function seitenbild(array $d, int $seite): string {
         if ($seite < 1 || $seite > max(1, (int)$d['seiten'])) throw new \InvalidArgumentException('Seite nicht gefunden.');
         return self::bild(Dokumente::pfad($d), $seite, (string)(int)$d['id']);
@@ -329,12 +329,12 @@ final class Verarbeitung {
     /** Eine Seite einer PDF als PNG, zwischengespeichert unter <daten>/vorschau/<kennung>-<seite>-<fassung>.png. */
     public static function bild(string $pdf, int $seite, string $kennung): string {
         if ($seite < 1 || !is_file($pdf) || !preg_match('/^f?[0-9]{1,9}$/D', $kennung)) throw new \InvalidArgumentException('Seite nicht gefunden.');
-        $cache = Speicher::ordner('vorschau') . '/' . $kennung . '-' . $seite . '-' . substr(sha1(filemtime($pdf) . '|' . filesize($pdf)), 0, 12) . '.png';
+        $cache = Speicher::ordner('vorschau') . '/' . $kennung . '-' . $seite . '-' . substr(sha1(filemtime($pdf) . '|' . filesize($pdf) . '|150'), 0, 12) . '.png';
         if (is_file($cache)) return (string)file_get_contents($cache);
         $tmp = self::tmp();
         try {
             $ziel = $tmp . '/seite.png';
-            $code = self::gs(['-sDEVICE=png16m', '-r110', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-dFirstPage=' . $seite, '-dLastPage=' . $seite, '-o', $ziel, $pdf]);
+            $code = self::gs(['-sDEVICE=png16m', '-r150', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-dFirstPage=' . $seite, '-dLastPage=' . $seite, '-o', $ziel, $pdf]);
             $png = $code === 0 && is_file($ziel) ? (string)file_get_contents($ziel) : '';
         } finally { self::tmpWeg($tmp); }
         if (!str_starts_with($png, "\x89PNG")) throw new \RuntimeException('Keine Ansicht möglich.');
