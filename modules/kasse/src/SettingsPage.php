@@ -107,15 +107,6 @@ final class SettingsPage {
         foreach (['pdftotext' => '/usr/bin/pdftotext', 'lp' => '/usr/bin/lp', 'rsvg-convert' => '/usr/bin/rsvg-convert', 'qpdf' => '/usr/bin/qpdf'] as $name => $path) $tools[$name] = is_executable($path);
         $broken = Settings::read($this->base) && $config === $this->base;
         $abschnitte = Settings::view($config);
-        // Noch nie gespeichert: die frühere Wahl der Kassenansicht („Rechnung nach der Zahlung drucken“) anzeigen.
-        if ($config->get('ablauf', 'eigene', null) === null) {
-            foreach ($abschnitte as &$abschnitt) {
-                if ($abschnitt['id'] !== 'ablauf') continue;
-                foreach ($abschnitt['fields'] as &$f) if ($f['key'] === 'eigene') $f['value'] = App::eigeneAlt($this->db);
-                unset($f);
-            }
-            unset($abschnitt);
-        }
         return ['sections' => $abschnitte, 'tools' => $tools + ['gd' => extension_loaded('gd')],
             'base_url' => $config->get('app', 'base_url'), 'base' => Suite::base(), 'version' => Module::version(),
             'mode' => $config->get('sumup', 'mode'), 'fhir_mode' => $config->get('fhir', 'mode'),

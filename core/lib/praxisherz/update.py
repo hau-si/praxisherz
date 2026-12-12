@@ -30,7 +30,6 @@ from pathlib import Path
 
 from . import manifest
 from . import release
-from . import umzug
 
 # runuser liegt in /usr/sbin; der Dienst hat nicht immer sbin im PATH: absoluten Pfad bestimmen.
 RUNUSER_BIN = next((c for c in ('/usr/sbin/runuser', '/usr/bin/runuser', '/sbin/runuser') if os.path.exists(c)), 'runuser')
@@ -493,8 +492,6 @@ def install(version: str, rollback_to_local: bool = False) -> None:
         if rollback_to_local:
             if version not in local_releases() or not release.newer(current, version):
                 raise Fehler('Diese Version ist hier nicht aufbewahrt oder nicht älter als die installierte.')
-            if release.newer(umzug.AB_VERSION, version) and not release.newer(umzug.AB_VERSION, current):
-                raise Fehler(f'Versionen vor {umzug.AB_VERSION} lassen sich nach dem Umzug der internen Namen nicht mehr einsetzen.')
             src = CORE / 'releases' / version
             if not (src / 'installer' / 'install.sh').is_file():
                 raise Fehler('Diese Version lässt sich nicht von Hand einsetzen (zu alt).')

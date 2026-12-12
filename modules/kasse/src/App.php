@@ -2244,20 +2244,12 @@ final class App {
     // --- Rechnung automatisch drucken ----------------------------------------------------
     /**
      * Ablauf an der Kasse (Einstellungen → Zahlung & Druck): T2med-Rechnung drucken (immer|bezahlt|nie), eigene Rechnungen
-     * (nie|office|receipt), vorgewählte Zahlungsart (card|cash), nach der Zahlung (stehen|15|sofort). Ohne gespeicherten Wert
-     * gelten die früheren Einstellungen (office_printing.invoice_auto, Häkchen „Rechnung nach der Zahlung drucken“).
+     * (nie|office|receipt), vorgewählte Zahlungsart (card|cash), nach der Zahlung (stehen|15|sofort).
      */
     public function ablauf(): array {
         $c = $this->config;
-        $rechnung = $c->get('ablauf', 'rechnung', null) ?? ($c->get('office_printing', 'invoice_auto', true) ? 'immer' : 'nie');
-        return ['rechnung' => (string)$rechnung, 'eigene' => (string)($c->get('ablauf', 'eigene', null) ?? self::eigeneAlt($this->db)),
+        return ['rechnung' => (string)$c->get('ablauf', 'rechnung', 'immer'), 'eigene' => (string)$c->get('ablauf', 'eigene', 'nie'),
             'zahlart' => (string)$c->get('ablauf', 'zahlart', 'card'), 'weiter' => (string)$c->get('ablauf', 'weiter', '15')];
-    }
-    /** Frühere Einstellung der Kassenansicht (Häkchen und Ziel) für eigene Rechnungen. */
-    public static function eigeneAlt(Database $db): string {
-        $rows = array_column($db->query("SELECT key,value FROM settings WHERE key IN ('auto_print','app_print_target')")->fetchAll(), 'value', 'key');
-        if (($rows['auto_print'] ?? '0') !== '1') return 'nie';
-        return ($rows['app_print_target'] ?? '') === 'office' ? 'office' : 'receipt';
     }
     /** Verfügbare Drucker und was davon nach der Zahlung gedruckt wird. */
     public function printSettings(): array {

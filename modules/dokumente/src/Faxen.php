@@ -117,29 +117,6 @@ final class Faxen {
     public static function kontaktFavorit(int $id, bool $an): void { Speicher::pdo()->prepare('UPDATE fax_kontakte SET favorit = ? WHERE id = ?')->execute([$an ? 1 : 0, $id]); }
     public static function kontaktLoeschen(int $id): void { Speicher::pdo()->prepare('DELETE FROM fax_kontakte WHERE id = ?')->execute([$id]); }
 
-    /**
-     * Telefonbuch des früheren Moduls Fax übernehmen: Die Basis legt es beim Aktualisieren einmal als fax-telefonbuch.json in den
-     * Datenordner. Nummern, die schon im Telefonbuch stehen, und ungültige Zeilen bleiben weg. Liefert die Zahl der neuen Einträge.
-     */
-    public static function buchUebernehmen(): int {
-        $datei = Speicher::$data . '/fax-telefonbuch.json';
-        if (!is_file($datei) || is_link($datei)) return 0;
-        $d = json_decode((string)@file_get_contents($datei), true);
-        $neu = 0;
-        foreach (array_slice(is_array($d['kontakte'] ?? null) ? $d['kontakte'] : [], 0, 5000) as $k) {
-            if (!is_array($k)) continue;
-            try {
-                self::kontaktSpeichern(0, ['name' => (string)($k['name'] ?? ''), 'nummer' => (string)($k['nummer'] ?? ''), 'notiz' => (string)($k['notiz'] ?? ''), 'favorit' => !empty($k['favorit']) ? '1' : '']);
-                $neu++;
-            } catch (\InvalidArgumentException) {
-                continue;
-            }
-        }
-        @unlink($datei);
-        if ($neu > 0) Speicher::setzen('fax_buch_uebernommen', $neu . '|' . time());
-        return $neu;
-    }
-
     /** Die zuletzt angefaxten Empfänger (jede Nummer einmal). */
     public static function zuletzt(int $max = 6): array {
         return Speicher::pdo()->query("SELECT name, nummer, MAX(auftrag_zeit) z FROM faxe WHERE nummer != '' AND auftrag_zeit > 0 GROUP BY nummer ORDER BY z DESC LIMIT " . max(1, min(20, $max)))->fetchAll();

@@ -22,7 +22,6 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from . import umzug
 
 OPENSSL = os.environ.get('PRAXISHERZ_OPENSSL', '/usr/bin/openssl')
 FORMAT = 'praxisherz-release-1'
@@ -134,7 +133,7 @@ def parse_manifest(raw: bytes, part: str) -> dict:
         m = json.loads(raw.decode('utf-8'))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise Fehler('Manifest ist kein gültiges JSON.') from None
-    if not isinstance(m, dict) or m.get('format') not in (FORMAT, umzug.ALT_RELEASE_FORMAT):
+    if not isinstance(m, dict) or m.get('format') != FORMAT:
         raise Fehler('Unbekanntes Release-Format.')
     if m.get('part') != part:
         raise Fehler(f'Release gehört zu „{str(m.get("part"))[:30]}“, nicht zu „{part}“.')

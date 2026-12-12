@@ -160,14 +160,6 @@ final class Settings {
     }
 
     public static function merge(array $values, array $overrides): array {
-        // Frühere Einstellung „T2med-Rechnungen immer automatisch drucken“ gilt, bis „Zahlung & Druck“ gespeichert ist.
-        if (is_bool($overrides['office_printing']['invoice_auto'] ?? null) && !isset($overrides['ablauf']['rechnung'])) {
-            $overrides['ablauf']['rechnung'] = $overrides['office_printing']['invoice_auto'] ? 'immer' : 'nie';
-        }
-        // Vor dem Umzug der Namen (Basis 0.22.0-beta.289) lautete die Vorgabe der App-ID anders; ein dazu angelegter Affiliate-Key passt nur zu ihr.
-        if (is_string($overrides['sumup']['affiliate_key'] ?? null) && $overrides['sumup']['affiliate_key'] !== '' && !isset($overrides['sumup']['app_id'])) {
-            $overrides['sumup']['app_id'] = 'de.kienzle.sumup';
-        }
         foreach ($overrides as $section => $keys) {
             if (!is_array($keys) || !isset(self::SCHEMA[$section]) && $section !== 'internal') continue;
             // Nur Felder der Oberfläche: Verbindungen und Grundwerte von Praxisherz lassen sich nicht überschreiben.

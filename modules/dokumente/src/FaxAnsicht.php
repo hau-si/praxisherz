@@ -176,8 +176,6 @@ final class FaxAnsicht {
         $o = '';
         foreach ($liste as $x) $o .= '<a class="vg-zeile dk-zeile ' . ((int)$x['favorit'] ? 'gelb' : 'grau') . ($c && (int)$c['id'] === (int)$x['id'] ? ' aktiv' : '') . '" href="' . dk_h(self::u($param(['k' => (int)$x['id']]))) . '"><span class="vg-zeile-kopf"><span><strong>' . dk_h($x['name'])
             . '</strong><small>' . dk_h(Faxen::anzeige($x['nummer'])) . ($x['notiz'] !== '' ? ' · ' . dk_h($x['notiz']) : '') . '</small></span>' . ((int)$x['favorit'] ? '<small title="Favorit">' . Ansicht::ico('stern-voll') . '</small>' : '') . '</span></a>';
-        [$uebernommen, $wann] = array_pad(explode('|', Speicher::wert('fax_buch_uebernommen', '')), 2, '0');
-        if ((int)$uebernommen > 0 && (int)$wann > time() - 14 * 86400 && $suche === '') $o .= '<p class="small muted">' . (int)$uebernommen . ' Einträge aus dem früheren Modul Fax übernommen.</p>';
         if (!$liste) $o .= '<p class="leerstand">' . Ansicht::ico($suche !== '' ? 'suche' : 'adressbuch') . ($suche !== '' ? 'Nichts gefunden.' : 'Das Telefonbuch ist leer.') . '</p>';
         $o .= '</div></aside>';
         $id = $c ? (int)$c['id'] : 0;

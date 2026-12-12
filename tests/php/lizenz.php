@@ -43,9 +43,9 @@ function test_zustaende_und_frist(): void {
     $l = new Lizenz(liz_env(gueltig(['status' => 'abgelaufen', 'gueltig_bis' => time() - 3 * 86400, 'ablauf' => time() - 3 * 86400]))->db);
     $s = $l->stand();
     check($s['zustand'] === 'frist' && $s['rest_tage'] === 18 && !$l->gesperrt('kasse') && str_contains($l->hinweis(), 'In 18 Tagen') && str_contains($s['grund'], 'abgelaufen'), 'Frist falsch: ' . json_encode($s));
-    // Frist vorbei: alles außer Telefon und Fax gesperrt.
+    // Frist vorbei: alles außer Telefon und Dokumente gesperrt.
     $l = new Lizenz(liz_env(gueltig(['status' => 'gesperrt', 'ablauf' => time() - 22 * 86400]))->db);
-    check($l->stand()['zustand'] === 'gesperrt' && $l->gesperrt('kasse') && $l->gesperrt('signatur') && !$l->gesperrt('telefon') && !$l->gesperrt('fax'), 'Sperre nach der Frist falsch');
+    check($l->stand()['zustand'] === 'gesperrt' && $l->gesperrt('kasse') && $l->gesperrt('signatur') && !$l->gesperrt('telefon') && !$l->gesperrt('dokumente'), 'Sperre nach der Frist falsch');
     // Monatliche Prüfung gelingt nicht mehr (Server nicht erreichbar): Status bleibt „gueltig“, ablauf = letzte Prüfung + 31 Tage.
     $l = new Lizenz(liz_env(gueltig(['geprueft' => time() - 40 * 86400, 'ablauf' => time() - 9 * 86400, 'fehler' => 'Lizenzserver nicht erreichbar']))->db);
     check($l->stand()['zustand'] === 'frist' && str_contains($l->stand()['grund'], 'monatliche Lizenzprüfung'), 'ausgefallene Prüfung nicht erkannt');
@@ -207,7 +207,7 @@ function test_pausiertes_abo_sperrt_sofort(): void {
     // Lizenz dem Datum nach gültig, Abo pausiert: sofort gesperrt (ohne 21 Tage Frist), Telefon und Fax frei, Fortsetzen angeboten.
     $env = liz_env(abo_stand('pausiert', ['status' => 'pausiert']));
     $l = new Lizenz($env->db);
-    check($l->stand()['zustand'] === 'gesperrt' && $l->gesperrt('kasse') && !$l->gesperrt('telefon') && !$l->gesperrt('fax') && str_contains($l->hinweis(), 'bis das Abo fortgesetzt wird'), 'Pause sperrt nicht sofort');
+    check($l->stand()['zustand'] === 'gesperrt' && $l->gesperrt('kasse') && !$l->gesperrt('telefon') && !$l->gesperrt('dokumente') && str_contains($l->hinweis(), 'bis das Abo fortgesetzt wird'), 'Pause sperrt nicht sofort');
     [$b] = admin_browser($env);
     check($b->get('/_auth/kasse')->status === 403, 'Modul trotz Pause erreichbar');
     $seite = $b->get('/verwaltung/lizenz')->body;

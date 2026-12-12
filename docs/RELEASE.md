@@ -1,10 +1,30 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.292
+## 0.22.0-beta.293
 
-- **Begleitänderung zu Dokumente 0.1.0-beta.8 (E-Mail und KIM als Eingang):** Suche der Seitenleiste kennt „E-Mail und KIM“ (Wörter
+- **Begleitänderung zu Dokumente 0.1.0-beta.9 (E-Mail und KIM als Eingang):** Suche der Seitenleiste kennt „E-Mail und KIM“ (Wörter
   Postfach, IMAP, POP3, eFax, KIM, Clientmodul, kv.dox), Eintrag unter „Neu in Praxisherz“, Versionstabelle im README, Testlauf
   (`tests/run-all.sh`) um die beiden neuen Tests des Moduls ergänzt. Am Code der Basis ändert sich sonst nichts.
+
+## 0.22.0-beta.292
+
+- **Umzugscode entfernt (Auftrag des Nutzers 12.12.2026: „den Umzugcode löschen, verschlanke auch vorherige passagere Umzugsfunktionen,
+  es gibt nur meine aktuelle Installation“).** Die Installation des Nutzers steht seit beta.291 mit allen Modulen auf den neuen Namen; der
+  einmalige Umzug und alle Übergangsregeln für frühere Stände sind damit erledigt und weg:
+  - `core/lib/praxisherz/umzug.py` samt Test und die Schritte `noetig|vorbereiten|abschluss|aufraeumen` in `installer/install.sh`;
+  - `praxisherz-module nachziehen`, `module.install(…, erneuern=True)`, `installed_ids`, `alte_fassung`; `install()` ist wieder der einfache
+    Weg „installieren oder aktualisieren“;
+  - `module.ERSETZT`/`vorgaenger_entfernen` (Fax ist entfernt, Dokumente installiert) und `fax_telefonbuch_uebergeben` (das Telefonbuch
+    ist übernommen); `Lizenz::FREI` nennt nur noch telefon und dokumente; `fax` steht in `module.EXCLUDED`, damit die alten
+    GitHub-Releases `fax-v…` nicht mehr unter Einrichtung → Module angeboten werden;
+  - Firewall: kein Entfernen der früheren nftables-Tabelle mehr; Release-Prüfung nimmt nur noch das Format `praxisherz-release-1`;
+  - Sicherung: restic-Filter nur noch mit heutiger Marke und heutigem Rechnernamen, Zurückholen ohne alte Pfadnamen – **Schnappschüsse von
+    vor dem 12.12.2026 (vor dem Umzug der Namen) werden nicht mehr gefunden und lassen sich über die Oberfläche nicht mehr zurückholen**;
+  - Updater: die Sperre „Versionen vor beta.289 nicht einsetzen“ entfällt (ältere Basis-Fassungen sind ohnehin nicht mehr aufbewahrt);
+  - Arbeitsplatz-Cookie nur noch `ph_platz`, Export-Dateien der Einstellungen nur noch mit dem Kopf `PRAXISHERZ-EINSTELLUNGEN`;
+  - `Users::handy` liest nicht mehr die frühere „Handynummer für SMS-Code“ (`telefon.<uid>`).
+  Dazu Kasse 2.3.4-beta.128, Dokumente 0.1.0-beta.8, Telefon 0.1.0-beta.103 (siehe dort). Unverändert bleibt das Aufräumen alter Agents in
+  `core/client/install-windows.ps1|deinstallieren.ps1`: die Arbeitsplatz-PCs sind eigene Installationen. Nicht auf der VM geprüft.
 
 ## 0.22.0-beta.291
 

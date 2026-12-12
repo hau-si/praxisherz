@@ -63,19 +63,6 @@ fi
 [ -z "$kanal" ] || [ "$kanal" = stabil ] || [ "$kanal" = beta ] || { echo 'Kanal: stabil oder beta.'; exit 2; }
 [ -z "$admin_reset" ] || [[ $admin_reset =~ ^[a-z0-9._-]{1,64}$ ]] || { echo "Ungültiger Benutzername: $admin_reset"; exit 2; }
 
-# Umzug der internen Namen aus den Fassungen bis 0.22.0-beta.288 (alte Dienst-, Benutzer- und Ordnernamen, siehe core/lib/praxisherz/umzug.py): einmalig, vor allem anderen.
-# Danach (am Ende) werden die installierten Module mit den heutigen Namen neu eingerichtet. Beschreibung: core/lib/praxisherz/umzug.py.
-umzug=''
-if [ -z "$nosystemd" ]; then
-  if python3 "$src/lib/praxisherz/umzug.py" noetig; then
-    schritt='Umzug der internen Namen'; echo '== Umzug der internen Namen (Benutzer ph-…, Ordner /…/praxisherz)'
-    python3 "$src/lib/praxisherz/umzug.py" vorbereiten
-    umzug=1
-  else
-    python3 "$src/lib/praxisherz/umzug.py" aufraeumen
-  fi
-fi
-
 # Vorabprüfungen (nur Hinweise; die Installation läuft trotzdem weiter).
 if [ -z "$update" ]; then
   cores=$(nproc 2>/dev/null || echo 1)
@@ -421,21 +408,6 @@ if [ -n "$auto_names" ]; then
 fi
 /opt/praxisherz/core/current/bin/praxisherz-ueberblick sammeln >/dev/null || echo 'Hinweis: Einrichtungs-Überblicke der Module nicht lesbar.'
 /opt/praxisherz/core/current/bin/praxisherz-module pruefen --sofort >/dev/null 2>&1 || true   # Angebot für Einrichtung → Module (GitHub darf fehlen)
-# Installierte Module erneuern: nach dem Umzug alle, sonst nur solche, deren Fassung ungültig geworden ist (z. B. Reste eines
-# abgebrochenen Umzugs). Danach die Drucker angleichen (die alten Fassungen kannten andere Dateinamen).
-schritt='Module erneuern'
-if [ -n "$umzug" ]; then
-  echo '== Umzug: installierte Module mit den heutigen Namen neu einrichten'
-  /opt/praxisherz/core/current/bin/praxisherz-module nachziehen --alle || echo 'Hinweis: Nicht alle Module ließen sich erneuern – bitte unter Einrichtung → Module nachsehen.'
-  /opt/praxisherz/core/current/bin/praxisherz-drucker abgleichen >/dev/null 2>&1 || echo 'Hinweis: Drucker bitte unter Praxis → Drucker prüfen.'
-  python3 "$src/lib/praxisherz/umzug.py" abschluss
-elif [ -z "$restore" ]; then
-  erneuert=$(/opt/praxisherz/core/current/bin/praxisherz-module nachziehen 2>&1) || echo 'Hinweis: Nicht alle Module ließen sich erneuern – bitte unter Einrichtung → Module nachsehen.'
-  if [ -n "$erneuert" ]; then
-    echo '== Module mit ungültig gewordener Fassung erneuert'; echo "$erneuert"
-    /opt/praxisherz/core/current/bin/praxisherz-drucker abgleichen >/dev/null 2>&1 || echo 'Hinweis: Drucker bitte unter Praxis → Drucker prüfen.'
-  fi
-fi
 if [ -n "$restore" ]; then
   # Nach der Komplett-Wiederherstellung: gesicherte Module wieder installieren, Drucker anlegen, den Rest auflisten.
   schritt='Module und Drucker nach der Wiederherstellung'; echo '== Module und Drucker nach der Wiederherstellung'

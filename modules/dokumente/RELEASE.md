@@ -1,6 +1,6 @@
 # Release-Notizen Dokumente
 
-## 0.1.0-beta.8
+## 0.1.0-beta.9
 
 - **E-Mail und KIM als Eingang** (Einstellungen → E-Mail und KIM, nur Admin; Auftrag des Nutzers 12.12.2026, Anbieter des Nutzers: kv.dox):
   bis zu fünf Postfächer, die das Modul jede Minute abruft. PDF- und Bildanhänge (JPEG, PNG; kleine Bilder wie Logos nicht) kommen als
@@ -24,6 +24,11 @@
   - **Nicht geprüft:** echtes KIM-Clientmodul (kv.dox), Konnektor, echter Mailanbieter, T2med daneben, VM. Die Schreibweise des
     KIM-Benutzernamens und die Kopfzeilen `X-KIM-Dienstkennung`/`X-KIM-DecryptionResult` stammen aus der Spezifikation, nicht aus einem
     Versuch. Getestet mit nachgebauten POP3-/IMAP-Servern. eArztbrief-XML wird nicht ausgewertet (nur das PDF). Keine Entwürfe gezeigt.
+
+## 0.1.0-beta.8
+
+- **Übernahme des Fax-Telefonbuchs entfernt (Basis 0.22.0-beta.292, Auftrag des Nutzers 12.12.2026):** `Faxen::buchUebernehmen` und der
+  Hinweis „… Einträge aus dem früheren Modul Fax übernommen“ entfallen; das Telefonbuch ist übernommen, das Modul Fax gibt es nicht mehr.
 
 ## 0.1.0-beta.7
 
