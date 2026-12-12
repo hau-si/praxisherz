@@ -1,0 +1,31 @@
+# Praxisherz: SMS und E-Mails der Module verschicken (als ph-nachrichten; nur dieser Dienst kennt die Zugänge).
+[Unit]
+Description=Praxisherz Nachrichten-Ausgang
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ph-nachrichten
+Group=ph-nachrichten
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-nachrichten abarbeiten
+TimeoutStartSec=600
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/spool/praxisherz/nachrichten /var/lib/praxisherz/nachrichten

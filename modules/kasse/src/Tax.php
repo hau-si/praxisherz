@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Umsatzsteuer für Rechnungen aus dem Rechnungstool. Preise im Leistungskatalog sind

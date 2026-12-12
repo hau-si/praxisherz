@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Passkeys (WebAuthn): Registrieren, Anmelden, Bestätigen und die Fälle, die abgewiesen werden müssen.
 require __DIR__ . '/lib.php';
 
-use Kienzle\Core\{Cbor, CborBytes, Passkeys};
+use Praxisherz\Core\{Cbor, CborBytes, Passkeys};
 
 function setup_key(string $alg = 'es256'): array {
     $env = new Env();
@@ -31,10 +31,10 @@ function test_optionen(): void {
     $user = $env->users->find($id);
     $o = $env->passkeys->registrationOptions($user, $env->passkeys->handle($user));
     check($o['authenticatorSelection']['userVerification'] === 'required' && $o['authenticatorSelection']['residentKey'] === 'required', 'Nutzerprüfung nicht verlangt');
-    check($o['rp']['id'] === 'kienzle.example.org' && $o['attestation'] === 'none', 'RP falsch');
+    check($o['rp']['id'] === 'praxisherz.example.org' && $o['attestation'] === 'none', 'RP falsch');
     check($o['user']['id'] === $env->passkeys->handle($env->users->find($id)) && strlen($o['user']['id']) === 22, 'Benutzer-Schlüssel nicht fest');
-    check(Passkeys::rpIdFrom($env->config) === 'kienzle.example.org', 'RP-ID nicht aus der Konfiguration');
-    check(Passkeys::rpIdFrom(Kienzle\Core\Config::fromArray(['hostnames' => ['192.0.2.5']])) === null, 'IP-Adresse als RP-ID');
+    check(Passkeys::rpIdFrom($env->config) === 'praxisherz.example.org', 'RP-ID nicht aus der Konfiguration');
+    check(Passkeys::rpIdFrom(Praxisherz\Core\Config::fromArray(['hostnames' => ['192.0.2.5']])) === null, 'IP-Adresse als RP-ID');
 }
 
 function test_abfrage_nur_einmal_und_zweckgebunden(): void {
@@ -60,8 +60,8 @@ function test_abgelaufene_abfrage(): void {
 
 function test_fremde_herkunft_und_rp(): void {
     [$env, , $device] = setup_key();
-    problem(fn() => $env->passkeys->finishAssertion($device->get($env->passkeys->assertionOptions(null), 'https://kienzle.example.org.evil.example'), null), 401, 'fremde Herkunft');
-    problem(fn() => $env->passkeys->finishAssertion($device->get($env->passkeys->assertionOptions(null), 'http://kienzle.example.org'), null), 401, 'http statt https');
+    problem(fn() => $env->passkeys->finishAssertion($device->get($env->passkeys->assertionOptions(null), 'https://praxisherz.example.org.evil.example'), null), 401, 'fremde Herkunft');
+    problem(fn() => $env->passkeys->finishAssertion($device->get($env->passkeys->assertionOptions(null), 'http://praxisherz.example.org'), null), 401, 'http statt https');
     $other = new SoftAuthenticator('es256', 'evil.example');
     $other->credentialId = $device->credentialId;
     problem(fn() => $env->passkeys->finishAssertion($other->get($env->passkeys->assertionOptions(null)), null), 401, 'andere RP-ID');
@@ -158,9 +158,9 @@ function test_kaputte_eingaben(): void {
     foreach ([[], ['response' => 'x'], ['response' => ['clientDataJSON' => '!!!']], ['response' => ['clientDataJSON' => SoftAuthenticator::b64('{"type":1}')]],
               ['response' => ['clientDataJSON' => SoftAuthenticator::b64(str_repeat('a', 5000))]]] as $n => $bad) {
         try { $env->passkeys->finishAssertion($bad, null); throw new RuntimeException("kaputte Eingabe $n angenommen"); }
-        catch (Kienzle\Core\Problem) {}
+        catch (Praxisherz\Core\Problem) {}
         try { $env->passkeys->finishRegistration($user, $bad, 'x'); throw new RuntimeException("kaputte Registrierung $n angenommen"); }
-        catch (Kienzle\Core\Problem) {}
+        catch (Praxisherz\Core\Problem) {}
     }
 }
 

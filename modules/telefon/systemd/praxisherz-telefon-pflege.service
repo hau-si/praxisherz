@@ -1,0 +1,29 @@
+# Praxisherz, Modul telefon: Protokolle (7 Tage) und liegengebliebene Empfangsdateien aufräumen.
+[Unit]
+Description=Praxisherz Modul telefon (Aufräumen)
+
+[Service]
+Type=oneshot
+User=ph-telefon
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/telefon
+ExecStart=/usr/bin/python3 -B /opt/praxisherz/telefon/current/lib/anlage.py pflege
+UMask=0077
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/telefon -/var/spool/praxisherz/austausch/dokumente_telefon

@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Homepage“ (nginx → php-fpm als ks-homepage). Die Basis hat die Anmeldung vorher geprüft (auth_request)
- * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
+ * Einstieg des Moduls „Homepage“ (nginx → php-fpm als ph-homepage). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleHomepage\{Anfragen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
+use PraxisherzHomepage\{Anfragen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -32,9 +32,9 @@ function hp_weiter(string $ziel, string $ok = '', string $fehler = '', string $a
 
 try {
     $k = hp_modul();
-    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['mitteilungen' => $k->recht('mitteilungen'), 'admin' => $k->istAdmin()];
     if (!$r['mitteilungen'] && !$r['admin']) $k->verweigern();
     $wer = $k->benutzer();
@@ -79,7 +79,7 @@ try {
     if ($rel === '/vorschau') {
         // Vorschau beim Tippen: Formular (noch nicht gespeichert) an Stelle der gespeicherten Mitteilung zeigen.
         if ($methode !== 'POST') { http_response_code(405); exit; }
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen.'; exit; }
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen.'; exit; }
         $datum = is_string($_POST['datum'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $_POST['datum']) ? $_POST['datum'] : Mitteilungen::heute();
         $alle = Mitteilungen::alle();
         $bearbeitet = null;
@@ -102,7 +102,7 @@ try {
     if ($rel === '/einrichtung' && !$r['admin']) $k->verweigern();
 
     if ($methode === 'POST') {
-        if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         $aktion = (string)($_POST['aktion'] ?? '');
         $hier = $base . ($rel === '/' ? '/' : $rel);
         $id = (int)($_POST['id'] ?? 0);

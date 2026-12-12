@@ -1,0 +1,19 @@
+#!/usr/bin/python3 -IB
+"""Updater Praxisherz (nur root, gestartet von systemd).
+
+  praxisherz-update anwenden    Anfrage des Webinterfaces verarbeiten (praxisherz-update.path)
+  praxisherz-update pruefen     nach neuen Versionen sehen (praxisherz-update-pruefen.timer, täglich)
+  praxisherz-update start       beim Start: unterbrochene Aktualisierung zurücknehmen
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from praxisherz import update  # noqa: E402
+
+if __name__ == '__main__':
+    actions = {'anwenden': update.handle, 'pruefen': update.check, 'start': update.recover}
+    if len(sys.argv) != 2 or sys.argv[1] not in actions:
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(2)
+    actions[sys.argv[1]]()

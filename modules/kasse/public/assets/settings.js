@@ -62,7 +62,7 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape') docu
 async function api(action, data = {}) { return rawApi(action, data); }
 async function rawApi(action, data = {}) {
   const response = await fetch(BASE + 'settings-api.php', {method: 'POST', credentials: 'same-origin',
-    headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf}, body: JSON.stringify({action, ...data})});
+    headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({action, ...data})});
   const result = await response.json().catch(() => ({}));
   // Heikle Änderung: erst mit Passwort und Code bei Praxisherz bestätigen, danach kommt der Browser hierher zurück.
   if (response.status === 403 && result.bestaetigen) { location.href = result.bestaetigen; throw new Error(result.error); }

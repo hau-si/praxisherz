@@ -42,8 +42,8 @@ class Zeiten(unittest.TestCase):
         (t / 'daten' / 'piper' / 'bereit.json').write_text('{}')
         self.t = t
         self.verb = t / 'telefon.json'
-        self.env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t / 'daten'), 'KIENZLE_PROGRAMM': str(MODUL), 'KIENZLE_ASTERISK': '/bin/false',
-                    'PYTHONPATH': str(fake), 'LANG': 'C.UTF-8', 'KIENZLE_VERBINDUNG': str(self.verb)}
+        self.env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t / 'daten'), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'PRAXISHERZ_ASTERISK': '/bin/false',
+                    'PYTHONPATH': str(fake), 'LANG': 'C.UTF-8', 'PRAXISHERZ_VERBINDUNG': str(self.verb)}
 
     def lauf(self) -> str:
         r = subprocess.run([sys.executable, '-B', str(MODUL / 'lib/zeiten-abgleich')], capture_output=True, text=True, env=self.env, timeout=900)
@@ -81,7 +81,7 @@ class Zeiten(unittest.TestCase):
                 'print(z.sprachausgabe_abgleichen(lade(z.anlage.KZF_CONFIG), lade).tts.engine)\n')
 
         def wirksam() -> str:
-            r = subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, env={**self.env, 'KIENZLE_PIPER_UMGEBUNG': '1'})
+            r = subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, env={**self.env, 'PRAXISHERZ_PIPER_UMGEBUNG': '1'})
             self.assertEqual(r.returncode, 0, r.stderr[-800:])
             return r.stdout.strip()
 
@@ -176,7 +176,7 @@ class Stundenweise(unittest.TestCase):
         e = {'id': 'e9', 'art': 'fortbildung', 'titel': 'Fortbildung', 'von': '2027-01-04', 'bis': '2027-01-05', 'stunden': ['12:00-18:00', 'kaputt'],
              'telefon': True, 'ansage': 'Heute ab 12 Uhr geschlossen.'}
         r = subprocess.run([sys.executable, '-B', '-c', code], input=json.dumps({'ereignisse': [e]}), capture_output=True, text=True,
-                           env={'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t), 'KIENZLE_PROGRAMM': str(MODUL), 'LANG': 'C.UTF-8', 'KIENZLE_PIPER_UMGEBUNG': '1'})
+                           env={'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'LANG': 'C.UTF-8', 'PRAXISHERZ_PIPER_UMGEBUNG': '1'})
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         soll = sorted(json.loads(r.stdout).values(), key=lambda m: m['valid_from'])
         self.assertEqual([(m['valid_from'], m['expires_at']) for m in soll],

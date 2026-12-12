@@ -2,8 +2,8 @@
 """Ablauftest für das signotec Delta: spielt den Ablauf des Pad-Dienstes (Textseiten, Weiter, Unterschrift, OK) mit einem
 Testvorgang in einer Wegwerf-Datenbank nach. Es wird nichts in der echten Datenbank verändert.
 
-Aufruf (Pad-Dienst vorher anhalten):  sudo -u ks-signatur python3 padablauf.py <IP> [Port]
-Danach:  sudo systemctl start kienzle-signatur-pad
+Aufruf (Pad-Dienst vorher anhalten):  sudo -u ph-signatur python3 padablauf.py <IP> [Port]
+Danach:  sudo systemctl start praxisherz-signatur-pad
 
 Fehlersuche (Umgebungsvariable PADABLAUF): direkt = ohne Textseiten, gleich die Unterschriftsseite (ohne vorherigen Tastendruck am Pad)."""
 from __future__ import annotations

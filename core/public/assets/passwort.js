@@ -1,7 +1,7 @@
 /* Passwortstärke: Balken und Hinweise unter Feldern mit data-staerke. Die Rechnung entspricht Passwords::score in core/php/Passwords.php. */
 (function () {
   var NAMEN = ['sehr schwach', 'schwach', 'mittel', 'gut', 'sehr gut'];
-  var SCHLECHT = ['passwort', 'password', 'admin', 'kienzle', 'sumup', 'qwertz', 'qwert', 'asdf', 'letmein', 'welcome', 'willkommen',
+  var SCHLECHT = ['passwort', 'password', 'admin', 'praxisherz', 'sumup', 'qwertz', 'qwert', 'asdf', 'letmein', 'welcome', 'willkommen',
     'praxis', 't2med', '1234567', '0123456', 'abcdefg', '1111111', '0000000'];
   function zeichen(s) { return Array.from(s); }
   function weak(p) {

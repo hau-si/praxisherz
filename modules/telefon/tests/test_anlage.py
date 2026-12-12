@@ -17,9 +17,9 @@ LIB = HERE.parent / 'lib' / 'anlage.py'
 
 
 def load(data: Path):
-    os.environ['KIENZLE_DATEN'] = str(data)
-    os.environ['KIENZLE_ASTERISK'] = '/bin/false'
-    os.environ['KIENZLE_PROGRAMM'] = '/opt/kienzle/telefon/current'
+    os.environ['PRAXISHERZ_DATEN'] = str(data)
+    os.environ['PRAXISHERZ_ASTERISK'] = '/bin/false'
+    os.environ['PRAXISHERZ_PROGRAMM'] = '/opt/praxisherz/telefon/current'
     spec = importlib.util.spec_from_file_location('anlage', LIB)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -249,7 +249,7 @@ class Anlage(unittest.TestCase):
         self.assertIn('astdatadir => /usr/share/asterisk\n', conf)
         manager = (etc / 'manager.conf').read_text()
         self.assertIn('bindaddr=127.0.0.1\n', manager)
-        self.assertIn('[kienzle-fax]\n', manager)
+        self.assertIn('[praxisherz-fax]\n', manager)
         secret = json.loads((self.tmp / 'ami.json').read_text())['secret']
         self.assertIn(f'secret={secret}\n', manager)
         self.a.grundgeruest()
@@ -362,7 +362,7 @@ class Anlage(unittest.TestCase):
             self.a.rx = echt
 
     def test_aufruf_ueber_stdin(self):
-        env = {**os.environ, 'KIENZLE_DATEN': str(self.tmp), 'KIENZLE_ASTERISK': '/bin/false'}
+        env = {**os.environ, 'PRAXISHERZ_DATEN': str(self.tmp), 'PRAXISHERZ_ASTERISK': '/bin/false'}
         r = subprocess.run([sys.executable, '-B', str(LIB), 'pruefen'], input=json.dumps(beispiel()), capture_output=True, text=True, env=env)
         self.assertEqual((r.returncode, json.loads(r.stdout)), (0, {'ok': True}))
         b = beispiel()
@@ -380,7 +380,7 @@ class KienzlefonBruecke(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.a = load(self.tmp)
-        os.environ['KIENZLE_PROGRAMM'] = str(HERE.parent)
+        os.environ['PRAXISHERZ_PROGRAMM'] = str(HERE.parent)
         self.a.PROGRAM = HERE.parent
         self.a.KZF_SOURCE = HERE.parent / 'kienzlefon'
         self.a.KZF_BIN = HERE.parent / 'lib' / 'kzf-bin'
@@ -682,7 +682,7 @@ class FaxEmpfang(unittest.TestCase):
         fake.chmod(0o755)
         name = '20260101-120000_4930999999_1767268800123'
         (spool / f'{name}.tif').write_bytes(b'II*\x00seiten')
-        env = {**os.environ, 'KIENZLE_DATEN': str(tmp / 'daten'), 'KFX_BASE': str(tmp / 'austausch'), 'KFX_TIFF2PDF': str(fake)}
+        env = {**os.environ, 'PRAXISHERZ_DATEN': str(tmp / 'daten'), 'KFX_BASE': str(tmp / 'austausch'), 'KFX_TIFF2PDF': str(fake)}
         script = HERE.parent / 'lib' / 'kfx' / 'fax-empfangen'
         r = subprocess.run([sys.executable, '-B', str(script), name, 'SUCCESS', '2'], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -858,7 +858,7 @@ class ProvDienst(unittest.TestCase):
         from http.server import ThreadingHTTPServer
         from importlib.machinery import SourceFileLoader
         with tempfile.TemporaryDirectory() as d:
-            os.environ['KIENZLE_DATEN'] = d
+            os.environ['PRAXISHERZ_DATEN'] = d
             dienst = SourceFileLoader('prov_dienst', str(HERE.parent / 'lib' / 'prov-dienst')).load_module()
             schluessel = 'ef' * 16
             (Path(d) / 'prov' / schluessel).mkdir(parents=True)

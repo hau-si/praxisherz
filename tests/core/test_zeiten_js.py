@@ -10,7 +10,8 @@ WURZEL = Path(__file__).resolve().parents[2]
 FAELLE = ['8-12, 13-16 uhr', '8 bis 12 Uhr und 14.30–18 h', '08:00-12:00, 14:00-18:00', '8-12/14-18', '', '  ', 'morgens', '14-12', '8-12, 11-13',
           '25-26', '8:60-9', '7-8, 9-10, 11-12, 13-14, 15-16', '0-24']
 PHP = r'''require "core/php/Problem.php"; require "core/php/Database.php"; require "core/php/Feiertage.php"; require "core/php/Zeiten.php";
-$out = []; foreach (json_decode($argv[1], true) as $t) { try { $out[] = implode(", ", Kienzle\Core\Zeiten::fenster($t, "x")); } catch (Kienzle\Core\Problem $e) { $out[] = null; } }
+$out = [];
+foreach (json_decode($argv[1], true) as $t) { try { $out[] = implode(", ", Praxisherz\Core\Zeiten::fenster($t, "x")); } catch (Praxisherz\Core\Problem $e) { $out[] = null; } }
 echo json_encode($out);'''
 
 

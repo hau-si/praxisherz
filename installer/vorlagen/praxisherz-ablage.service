@@ -1,0 +1,24 @@
+# Praxisherz: Dateien der Module auf den Netzwerkspeicher übertragen (als ph-ablage, ohne Mount).
+[Unit]
+Description=Praxisherz Netzwerkspeicher
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ph-ablage
+Group=ph-ablage
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-ablage abarbeiten
+TimeoutStartSec=1800
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/spool/praxisherz/ablage /var/lib/praxisherz/ablage

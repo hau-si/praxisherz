@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Faxdrucker des Moduls dokumente: php druckauftrag.php <Drucker> <Datei>. Die Datei (PDF, sonst PostScript → PDF mit Ghostscript) wird
 // zum Entwurf im Fax-Ausgang. Meldungen sind feste Texte, nie Inhalte des Dokuments.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleDokumente\{Dokumente, Faxen, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Dokumente, Faxen, Speicher, Verarbeitung};
 
 $drucker = (string)($argv[1] ?? '');
 $datei = (string)($argv[2] ?? '');

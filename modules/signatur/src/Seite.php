@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /**
  * Fachlogik des Moduls signatur: Vorlagen mit Platzhaltern, Vorgänge mit Status. Die Seite selbst (Ansicht, index.php)

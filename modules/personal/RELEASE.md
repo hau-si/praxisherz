@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.48
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-personal` (vorher `ks-personal`), Datenordner `/var/lib/praxisherz/personal`, Dienste `praxisherz-personal-…`, Programm unter `/opt/praxisherz/personal`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.47
 
 Sieben weitere Verbesserungen, dazu Arbeitszeugnis mit Klickvorlagen und Einarbeitungsplan (Onboarding); Auftrag des Nutzers vom 12.12.2026

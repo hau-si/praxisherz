@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 // Modul telefon: Telefonbuch – feste Nummern, Bearbeiten, Liste aus T2med (CSV) einlesen. Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Anlage, Verzeichnis};
+use PraxisherzTelefon\{Anlage, Verzeichnis};
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $teil): void {
     try { $f(); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), $teil), "$msg: " . $e->getMessage()); return; }

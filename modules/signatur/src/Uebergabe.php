@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /**
  * Patientenübergabe an ein anderes Modul (zuerst: Kasse), samt T2med-Zugang, damit dort z. B. eine Zahlung in die Akte geschrieben wird.
- * Weg: gemeinsamer Austauschordner (nur ks-signatur und ks-kasse) → uebergabe-kasse/<name>.json (0660, höchstens GUELTIG Sekunden gültig);
+ * Weg: gemeinsamer Austauschordner (nur ph-signatur und ph-kasse) → uebergabe-kasse/<name>.json (0660, höchstens GUELTIG Sekunden gültig);
  * der Browser geht im selben Tab zu /kasse/#uebergabe=<code>, die Kasse löst einmalig ein und löscht die Datei.
  * Die Datei allein genügt nicht (Fassung 2): Kontext und Token sind mit einem Schlüssel aus dem einmaligen Code verschlüsselt (secretbox),
  * der Dateiname ist nur ein Prüfwert des Codes. Der Code steht nur im Fragment der Adresse, nie auf der Platte.

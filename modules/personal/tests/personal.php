@@ -2,8 +2,8 @@
 declare(strict_types=1);
 // Modul personal: Fachlogik (Akten, Vertragsstände, Tarif, Sonderzahlung, Rechner, Nachweise, Gespräche, Dokumente, Fristen, E-Mail). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzlePersonal\{Checklisten, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif, Urlaub, Werdegang, Zeugnis};
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+use PraxisherzPersonal\{Checklisten, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Speicher, Tarif, Urlaub, Werdegang, Zeugnis};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -12,7 +12,7 @@ mkdir("$dir/schluessel", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 Speicher::$data = "$dir/daten";
 file_put_contents("$dir/schluessel/personal.key", bin2hex(random_bytes(32)));
-$k = new KienzleModul('personal', ['KIENZLE_BENUTZER' => 'erika'], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('personal', ['PRAXISHERZ_BENUTZER' => 'erika'], "$dir/verbindungen", "$dir/schluessel");
 Gespraeche::$zu = static fn(string $t): string => $k->verschluesseln($t, 'gespraech');
 Gespraeche::$auf = static fn(string $t): string => $k->entschluesseln($t, 'gespraech');
 Zeugnis::$zu = static fn(string $t): string => $k->verschluesseln($t, 'zeugnis');

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Einfacher Telefonablauf (Wunsch des Nutzers 10.12.2026): 1 = Rezept oder Überweisung, 2 = Terminwunsch (beide auch bei geschlossener Praxis;

@@ -1,14 +1,14 @@
 <?php
 // Fragebogen: erfundene Einladungen in allen Zuständen (ohne laufenden Briefkasten). Eingebunden von init.php ($ziel).
-require_once dirname(__DIR__, 2) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__, 2) . '/modules/fragebogen/src/bootstrap.php';
-use KienzleFragebogen\{Boegen, Einladungen, Speicher};
+use PraxisherzFragebogen\{Boegen, Einladungen, Speicher};
 if (!is_dir("$ziel/fragebogen")) mkdir("$ziel/fragebogen", 0755, true);
 if (!is_file("$ziel/schluessel/fragebogen.key")) file_put_contents("$ziel/schluessel/fragebogen.key", bin2hex(random_bytes(32)));
 if (!is_file("$ziel/verbindungen/fragebogen.json")) file_put_contents("$ziel/verbindungen/fragebogen.json", json_encode(['nachrichten' => ['ausgang' => "$ziel/fragebogen", 'sms' => true, 'mail' => true]]));
 Speicher::$data = "$ziel/fragebogen";
 Speicher::zuruecksetzen();
-$fk = new KienzleModul('fragebogen', ['KIENZLE_BENUTZER' => 'anna'], "$ziel/verbindungen", "$ziel/schluessel");
+$fk = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$ziel/verbindungen", "$ziel/schluessel");
 Boegen::musterAnlegen();
 Speicher::setzen('bk_url', 'https://fragebogen.example.org');
 Speicher::setzen('bk_schluessel', $fk->verschluesseln(str_repeat('0', 64), 'briefkasten'));
@@ -35,7 +35,7 @@ $neu('datenschutz', 'Hans Beispiel', '1949-11-22', 'offen', 86400, [], 1, 'qr');
 $neu('aufnahme', 'Erika Musterfrau', '1958-08-12', 'ausgefuellt', 6000, ['grund' => 'Rückenschmerzen seit drei Wochen', 'med' => 'ja', 'medw' => 'Ibuprofen 400 mg bei Bedarf', 'all' => 'nein', 'rauch' => 1], 0);
 $neu('cat', 'Max Mustermann', '1970-04-01', 'ausgefuellt', 3600, ['c1' => 3, 'c2' => 2, 'c3' => 2, 'c4' => 4, 'c5' => 2, 'c6' => 1, 'c7' => 2, 'c8' => 2]);
 // Scores: das Modul liefert keine mit. Für die Vorschau drei erfundene Beispiele (keine echten klinischen Scores) und ein Verlauf.
-use KienzleFragebogen\{Mappe, Scores};
+use PraxisherzFragebogen\{Mappe, Scores};
 $sc = [];
 $sc[] = Scores::speichern(0, 'Beispiel-Score Sturzgefahr', 'erfundenes Beispiel mit Punkten', true, Scores::pruefen(['hinweis' => 'Nur ein Beispiel für die Vorschau, kein echter Score.', 'quelle' => 'erfunden',
     'verfasser' => 'Dr. med. Erika Beispiel', 'kategorien' => ['Geriatrie', 'Beispiel'],

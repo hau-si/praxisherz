@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Tablets der Praxis (z. B. im Wartezimmer): Die Praxis schickt einen Fragebogen direkt aufs Tablet, ohne QR-Code. Das Tablet zeigt
@@ -37,7 +37,7 @@ final class Tablets {
         return $name;
     }
 
-    public static function anlegen(\KienzleModul $k, string $name): string {
+    public static function anlegen(\PraxisherzModul $k, string $name): string {
         $name = self::name($name);
         if (count(self::liste()) >= self::MAX) throw new \InvalidArgumentException('Mehr als ' . self::MAX . ' Tablets sind nicht vorgesehen.');
         $id = self::b64url(random_bytes(16));
@@ -50,7 +50,7 @@ final class Tablets {
     }
 
     /** Neues Geheimnis: Das bisher gekoppelte Gerät kommt nicht mehr hinein, der QR-Code muss neu gescannt werden. */
-    public static function neuKoppeln(\KienzleModul $k, string $id): void {
+    public static function neuKoppeln(\PraxisherzModul $k, string $id): void {
         if (!self::eins($id)) throw new \InvalidArgumentException('Dieses Tablet gibt es nicht mehr.');
         Speicher::pdo()->prepare('UPDATE tablets SET geheim = ?, gesehen = 0, auftrag = \'\' WHERE id = ?')->execute([$k->verschluesseln(random_bytes(32), 'tablet'), $id]);
         Speicher::pdo()->prepare('UPDATE einladungen SET tablet = \'\' WHERE tablet = ?')->execute([$id]);
@@ -61,7 +61,7 @@ final class Tablets {
         Speicher::pdo()->prepare('UPDATE einladungen SET tablet = \'\' WHERE tablet = ?')->execute([$id]);
     }
 
-    private static function geheim(\KienzleModul $k, array $t): string {
+    private static function geheim(\PraxisherzModul $k, array $t): string {
         $g = $k->entschluesseln((string)$t['geheim'], 'tablet');
         if (strlen($g) !== 32) throw new \RuntimeException('Das Geheimnis des Tablets ist nicht lesbar. Bitte neu koppeln.');
         return $g;
@@ -71,12 +71,12 @@ final class Tablets {
     public static function zugang(string $geheim): string { return self::b64url(hash_hkdf('sha256', $geheim, 32, 'praxisherz-tablet-zugang')); }
 
     /** Adresse für den Koppel-QR-Code. Geheim: wer sie hat, kann sich als dieses Tablet ausgeben. */
-    public static function koppelLink(\KienzleModul $k, array $t): string {
+    public static function koppelLink(\PraxisherzModul $k, array $t): string {
         return Postfach::adresse() . '/t/' . $t['id'] . '#' . self::b64url(self::geheim($k, $t)) . '.' . Einladungen::abdruck(Bewertung::schluessel($k));
     }
 
     /** Liste für den Abgleich (ohne Geheimnisse). */
-    public static function fuerBriefkasten(\KienzleModul $k, string $praxis): array {
+    public static function fuerBriefkasten(\PraxisherzModul $k, string $praxis): array {
         $o = [];
         try { $bw = Einladungen::abdruck(Bewertung::schluessel($k)); } catch (\Throwable) { $bw = ''; }
         foreach (self::liste() as $t) {
@@ -127,7 +127,7 @@ final class Tablets {
     }
 
     /** Fragebogen ans Tablet schicken: Der Auftrag geht mit dem nächsten Abgleich (gleich danach) in den Briefkasten. */
-    public static function schicken(\KienzleModul $k, string $tabletId, array $e, ?int $jetzt = null): array {
+    public static function schicken(\PraxisherzModul $k, string $tabletId, array $e, ?int $jetzt = null): array {
         $jetzt ??= time();
         $t = self::eins($tabletId);
         if (!$t) throw new \InvalidArgumentException('Dieses Tablet gibt es nicht mehr.');

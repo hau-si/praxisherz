@@ -1,15 +1,15 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Module installieren, aktualisieren, entfernen (Einrichtung → Module). Ausgeführt wird nur vom root-Dienst
- * kienzle-module (core/lib/kienzle/module.py); hier werden Status gelesen und Anfragen abgelegt. Die Prüfungen
+ * praxisherz-module (core/lib/praxisherz/module.py); hier werden Status gelesen und Anfragen abgelegt. Die Prüfungen
  * hier sind ein Vorfilter, maßgeblich ist der Dienst.
  */
 final class ModuleAdmin {
-    public static string $state = '/var/lib/kienzle/module';
-    public static string $unit = '/etc/systemd/system/kienzle-module.path';
+    public static string $state = '/var/lib/praxisherz/module';
+    public static string $unit = '/etc/systemd/system/praxisherz-module.path';
     private const ID = '/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/D';
     private const VERSION = '/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$/D';
 

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // Excel-Liste der Vorgänge (Tag, Woche, Monat, Jahr). Recht „Excel-Export der Vorgänge“ (export).
-use KienzleKasse\{App, Problem, Suite, Vorgaenge};
+use PraxisherzKasse\{App, Problem, Suite, Vorgaenge};
 
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -24,6 +24,6 @@ try {
 } catch (Problem $e) {
     http_response_code($e->http); header('Content-Type: text/plain; charset=utf-8'); echo $e->getMessage(), "\n";
 } catch (\Throwable $e) {
-    error_log('kienzle-kasse vorgaenge-export: ' . get_class($e) . ': ' . $e->getMessage());
+    error_log('praxisherz-kasse vorgaenge-export: ' . get_class($e) . ': ' . $e->getMessage());
     http_response_code(500); header('Content-Type: text/plain; charset=utf-8'); echo "Interner Fehler.\n";
 }

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Lautstärkekurve einer Tonaufnahme (Entwurf B der Anliegen, Wahl des Nutzers 10.12.2026): der Server liest die WAV-Datei

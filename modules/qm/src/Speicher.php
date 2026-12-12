@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
-namespace KienzleQm;
+namespace PraxisherzQm;
 
 /** SQLite-Datenbank des Moduls (Ordner, Dokumente, Versionen, Lesebestätigungen, Verlauf); Schema über user_version. */
 final class Speicher {
-    public static string $data = '/var/lib/kienzle/qm';
+    public static string $data = '/var/lib/praxisherz/qm';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     public const VERSION = 2;

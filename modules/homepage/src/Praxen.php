@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /**
  * Vertretungspraxen gibt es nur in der Basis (Praxis → Öffnungszeiten → Vertretungspraxen). Das Modul liest die Liste aus der
@@ -10,7 +10,7 @@ final class Praxen {
     public const LINK = '/verwaltung/zeiten?ansicht=praxen';
 
     /** Modul für die Verbindung (Seiten und Haken über hp_modul; Tests setzen Zeiten::$paket). */
-    private static function modul(): ?\KienzleModul {
+    private static function modul(): ?\PraxisherzModul {
         if (Zeiten::$paket !== null || !function_exists('hp_modul')) return null;
         try {
             return hp_modul();

@@ -7,8 +7,8 @@ Gilt ab Basis 0.4.0. Konzept: `docs/ARCHITEKTUR.md`, Abschnitt „Updates“.
 Am besten auf einem Rechner ohne Netz, mit Ubuntu, macOS oder Windows (WSL) und OpenSSL 3:
 
 ```
-scripts/schluessel-erzeugen kienzle-release-2026     # Hauptschlüssel
-scripts/schluessel-erzeugen kienzle-reserve-2026     # Reserveschlüssel
+scripts/schluessel-erzeugen praxisherz-release-2026     # Hauptschlüssel
+scripts/schluessel-erzeugen praxisherz-reserve-2026     # Reserveschlüssel
 ```
 
 OpenSSL fragt jeweils nach einem Passwort (lang, nur im Kopf bzw. im Passwortmanager). Ergebnis je Schlüssel:
@@ -18,7 +18,7 @@ OpenSSL fragt jeweils nach einem Passwort (lang, nur im Kopf bzw. im Passwortman
 - `NAME.pub.pem` – öffentlich. Nach `installer/release-keys/` legen und committen.
 
 Den ausgegebenen Fingerabdruck in `README.md` eintragen. Wer installiert, vergleicht ihn mit der Ausgabe von
-`openssl pkey -pubin -in /etc/kienzle/release-keys/NAME.pub.pem -outform DER | sha256sum`.
+`openssl pkey -pubin -in /etc/praxisherz/release-keys/NAME.pub.pem -outform DER | sha256sum`.
 
 Solange in `installer/release-keys/` kein Schlüssel liegt, nimmt der Updater keine Releases an. Ausnahme:
 Beta-Versionen ohne Signatur, wenn ein Admin das im Beta-Kanal ausdrücklich zugelassen hat (siehe unten).
@@ -41,7 +41,7 @@ Beta-Versionen ohne Signatur, wenn ein Admin das im Beta-Kanal ausdrücklich zug
 3. Signieren auf dem Rechner mit dem privaten Schlüssel:
    ```
    gh release download core-v<version> -p '*.manifest.json' -D dist
-   scripts/release-signieren dist/core-<version>.manifest.json --schluessel /media/tresor/kienzle-release-2026.pem
+   scripts/release-signieren dist/core-<version>.manifest.json --schluessel /media/tresor/praxisherz-release-2026.pem
    gh release upload core-v<version> dist/core-<version>.manifest.json.sig
    ```
    Ab dann installieren alle Server das Release mit eingeschalteter Signaturprüfung.
@@ -57,7 +57,7 @@ Beta-Versionen ohne Signatur, wenn ein Admin das im Beta-Kanal ausdrücklich zug
    Ergebnis: `dist/core-<version>.tar.gz` und `dist/core-<version>.manifest.json`.
 3. Signieren mit dem privaten Schlüssel (fragt nach dem Passwort, prüft gegen `installer/release-keys/`):
    ```
-   scripts/release-signieren dist/core-<version>.manifest.json --schluessel /media/tresor/kienzle-release-2026.pem
+   scripts/release-signieren dist/core-<version>.manifest.json --schluessel /media/tresor/praxisherz-release-2026.pem
    ```
 4. Veröffentlichen als GitHub-Release mit dem Tag `core-v<version>`; bei Beta als Vorabversion:
    ```
@@ -67,7 +67,7 @@ Beta-Versionen ohne Signatur, wenn ein Admin das im Beta-Kanal ausdrücklich zug
 
 ## Was der Server prüft
 
-- Signatur über das Manifest mit einem Schlüssel aus `/etc/kienzle/release-keys/`. Eine vorhandene, aber falsche
+- Signatur über das Manifest mit einem Schlüssel aus `/etc/praxisherz/release-keys/`. Eine vorhandene, aber falsche
   Signatur wird **immer** abgelehnt.
 - Manifest: Format, Teil, Version neuer als die installierte, Kanal.
 - Archiv: Größe und SHA-256 laut Manifest; beim Auspacken nur normale Dateien, genau die Dateien des Manifests, jede

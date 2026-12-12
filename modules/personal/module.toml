@@ -5,19 +5,19 @@
 [module]
 id = "personal"
 name = "Personal"
-version = "0.1.0-beta.47"
-core_api = "6"
+version = "0.1.0-beta.48"
+core_api = "8"
 description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn, Kosten, Fortbildungen und Nachweise mit Auffrischung, Gespräche, Dokumente, Fristen. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung. Urlaub, Stundenkonto und Dienstplan."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
-user = "ks-personal"
-data = "/var/lib/kienzle/personal"
-services = ["kienzle-personal-erinnern.service", "kienzle-personal-erinnern.timer"]
+user = "ph-personal"
+data = "/var/lib/praxisherz/personal"
+services = ["praxisherz-personal-erinnern.service", "praxisherz-personal-erinnern.timer"]
 
 [web]
 path = "/personal"
-upstream = "unix:/run/kienzle/personal/web.sock"
+upstream = "unix:/run/praxisherz/personal/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
@@ -78,7 +78,7 @@ purpose = "E-Mail an die Praxisleitung, wenn eine Frist näher rückt (ohne Geha
 required = false
 
 [backup]
-paths = ["/var/lib/kienzle/personal"]
+paths = ["/var/lib/praxisherz/personal"]
 
 [setup]
 overview = "bin/setup-overview"

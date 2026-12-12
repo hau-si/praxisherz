@@ -3,8 +3,8 @@ declare(strict_types=1);
 // Modul personal: Pausenregel, Entscheidung über Zeit außerhalb des Zeitmodells, Monatsabschluss mit Sperre, Auffälligkeiten (Minijob, Sonntag,
 // Schutzzeit), Tabelle fürs Lohnbüro, Löschfrist, Stundenlohn, Vermerk zur Krankheit, Arten im Stundenkonto. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzlePersonal\{Abschluss, Konto, Personal, Speicher, Tarif, Urlaub, Zeiten};
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+use PraxisherzPersonal\{Abschluss, Konto, Personal, Speicher, Tarif, Urlaub, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }

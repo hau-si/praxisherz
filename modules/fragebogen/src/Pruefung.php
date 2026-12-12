@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Echtheitsprüfung des Briefkastens: Der Praxisserver ruft die öffentlichen Seiten und Skripte des Briefkastens wie ein Patient ab

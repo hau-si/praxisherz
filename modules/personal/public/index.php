@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Personal“ (nginx → php-fpm als ks-personal). Die Basis hat die Anmeldung vorher geprüft (auth_request)
- * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
+ * Einstieg des Moduls „Personal“ (nginx → php-fpm als ph-personal). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzlePersonal\{Abschluss, Ansicht, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
+use PraxisherzPersonal\{Abschluss, Ansicht, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -35,9 +35,9 @@ function pe_weiter(string $ziel, string $ok = '', string $fehler = '', string $i
 
 try {
     $k = pe_modul();
-    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['akte' => $k->recht('akte'), 'gehalt' => $k->recht('gehalt'), 'gespraeche' => $k->recht('gespraeche'), 'fortbildungen' => $k->recht('fortbildungen'), 'zeiten' => $k->recht('zeiten'),
         'terminal' => $k->recht('terminal'), 'urlaub' => $k->recht('urlaub'), 'dienstplan' => $k->recht('dienstplan')];
     $r['leitung'] = $r['akte'] || $r['gehalt'] || $r['gespraeche'] || $r['fortbildungen'] || $r['zeiten'];
@@ -49,7 +49,7 @@ try {
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
     Ansicht::$login = $wer['login'];
-    // Gesprächsnotizen liegen verschlüsselt in der Datenbank (Schlüssel des Moduls, nur für ks-personal lesbar).
+    // Gesprächsnotizen liegen verschlüsselt in der Datenbank (Schlüssel des Moduls, nur für ph-personal lesbar).
     Gespraeche::$zu = static fn(string $t): string => $k->verschluesseln($t, 'gespraech');
     Gespraeche::$auf = static fn(string $t): string => $k->entschluesseln($t, 'gespraech');
     // Entwürfe der Arbeitszeugnisse ebenso (eigener Zweck).
@@ -187,7 +187,7 @@ try {
     if ($rel === '/zeugnis/vorschau') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $d = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 20000), true);
         $m = is_array($d) && isset($d['ma']) && (is_int($d['ma']) || (is_string($d['ma']) && ctype_digit($d['ma']))) ? Personal::mitarbeiter((int)$d['ma']) : null;
         if (!$m) $json(['error' => 'Diese Akte gibt es nicht mehr.'], 422);
@@ -203,7 +203,7 @@ try {
     if ($rel === '/terminal/karte') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['terminal']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $karte = $k->karte();
         if (!$karte) $json(['ok' => true, 'karte' => false]);
         try {
@@ -226,7 +226,7 @@ try {
         $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
         $eigeneMeldung = $meldung > 0 && $ich && (int)$ich['id'] === $ma && ($g = Nachweise::meldung($meldung)) && $g['mitarbeiter'] === $ma && $g['status'] === 'offen';
         if ($gespraech > 0 ? !$r['gespraeche'] : (!$r['akte'] && !($nachweis > 0 && $r['fortbildungen']) && !$eigeneMeldung)) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
         try {
@@ -261,7 +261,7 @@ try {
     if (!$r[Ansicht::SEITEN[$rel][3]]) $k->verweigern();
 
     if ($methode === 'POST') {
-        if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         $aktion = (string)($_POST['aktion'] ?? '');
         $hier = (string)($_SERVER['REQUEST_URI'] ?? $base . '/');
         $hier = str_starts_with($hier, $base . '/') ? $hier : $base . '/';

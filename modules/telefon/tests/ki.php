@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 // Modul telefon: KI-Zusammenfassung (src/Ki.php) und Einstellungen des einfachen Ablaufs (src/Einfach.php). Nur erfundene Daten;
-// der KI-Dienst der Basis ist nachgestellt (KienzleModul::$kiNachbau), es geht nichts ins Internet.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+// der KI-Dienst der Basis ist nachgestellt (PraxisherzModul::$kiNachbau), es geht nichts ins Internet.
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Akte, Anlage, Ansicht, EinstAnsicht, Einfach, Ki, Stimmprobe, Vorgaenge, Welle};
+use PraxisherzTelefon\{Akte, Anlage, Ansicht, EinstAnsicht, Einfach, Ki, Stimmprobe, Vorgaenge, Welle};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -25,8 +25,8 @@ file_put_contents("$dir/verbindungen/telefon.json", json_encode(['ki' => ['ausga
 file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 Anlage::$data = "$dir/daten";
-$server = ['KIENZLE_BENUTZER' => 'admin', 'KIENZLE_NAME' => 'Erika%20Beispiel', 'KIENZLE_ROLLE' => 'admin', 'KIENZLE_CSRF' => 'c' . str_repeat('0', 31), 'REQUEST_URI' => '/telefon/einstellungen'];
-$k = new KienzleModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+$server = ['PRAXISHERZ_BENUTZER' => 'admin', 'PRAXISHERZ_NAME' => 'Erika%20Beispiel', 'PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_CSRF' => 'c' . str_repeat('0', 31), 'REQUEST_URI' => '/telefon/einstellungen'];
+$k = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['tf_test_modul'] = $k;
 
 // ---- Einstellungen: je Aufgabe ein Anbieter der Basis; extern nur mit Zustimmung im Modul ----
@@ -80,7 +80,7 @@ check($rc === 0, 'Kienzlefon verschlüsselt: ' . implode("\n", $aus));
 $v = Vorgaenge::liste($k)[0];
 check(Vorgaenge::typText($v) === 'Rezept/Überweisung', 'Art des einfachen Ablaufs: ' . Vorgaenge::typText($v));
 $gesendet = [];
-KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$gesendet): string {
+PraxisherzModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$gesendet): string {
     $gesendet[] = [$auftrag, $ton];
     return $auftrag['art'] === 'ton' ? 'Ich brauche eine Überweisung zur Kardiologie.' : 'Rezept für Ramipril 5 mg, 100 Stück. Nicht dringend.';
 };
@@ -95,7 +95,7 @@ $kom = end($v['kommentare']);
 check(($kom['art'] ?? '') === 'ki' && $kom['text'] === $text && $kom['name'] === 'KI', 'Ergebnis als Kommentar');
 check(!str_contains((string)@file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/*.kommentare")[0] ?? ''), 'Ramipril'), 'Kommentar verschlüsselt');
 // Fehler des Anbieters: Meldung ohne Inhalte
-KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Incorrect API key provided');
+PraxisherzModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Incorrect API key provided');
 try { Ki::zusammenfassen($k, '20261210_091400_000001'); check(false, 'Fehler erwartet'); }
 catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'HTTP 401') && str_contains($e->getMessage(), 'Incorrect API key'), 'Fehlermeldung: ' . $e->getMessage()); }
 // ---- Mit KI in Text umwandeln: nur die Aufnahme des Anliegens, nie die des Namens ----
@@ -106,7 +106,7 @@ mkdir("$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio", 0700, tr
 file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio/name.wav", 'RIFF-name');
 file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091500_000002/audio/anliegen.wav", 'RIFF-anliegen');
 $gesendet = [];
-KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$gesendet): string {
+PraxisherzModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$gesendet): string {
     $gesendet[] = [$auftrag, $ton];
     return $auftrag['art'] === 'ton' ? 'Ich brauche eine Überweisung zur Kardiologie.' : 'Auto-Zusammenfassung.';
 };
@@ -160,9 +160,9 @@ check(Ki::automatisch($k) === [0, 0] && $gesendet === [], 'Erledigtes nicht noch
 $py3 = str_replace('20261210_091400_000001', '20261210_091600_000003', $py);
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py3, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
 $t0 = time();
-KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI ist gerade beschäftigt oder antwortet nicht; bitte später erneut versuchen.');
+PraxisherzModul::$kiNachbau = fn() => throw new RuntimeException('Die KI ist gerade beschäftigt oder antwortet nicht; bitte später erneut versuchen.');
 check(Ki::automatisch($k, $t0) === [0, 0] && Ki::automatisch($k, $t0 + 1) === [0, 0] && !str_contains((string)file_get_contents("$dir/daten/ki-auto.json"), '000003'), 'KI beschäftigt: später weiter, kein Fehlversuch');
-KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Missing scopes');
+PraxisherzModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Missing scopes');
 check(Ki::automatisch($k, $t0) === [0, 1] && Ki::automatisch($k, $t0 + 10) === [0, 0], 'Fehler, dann Pause');
 check(Ki::automatisch($k, $t0 + Ki::AUTO_PAUSE) === [0, 1] && Ki::automatisch($k, $t0 + 2 * Ki::AUTO_PAUSE) === [0, 1]
     && Ki::automatisch($k, $t0 + 3 * Ki::AUTO_PAUSE) === [0, 0], 'Höchstens drei Versuche');

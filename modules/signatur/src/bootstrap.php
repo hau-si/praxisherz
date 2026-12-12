@@ -2,56 +2,56 @@
 declare(strict_types=1);
 
 spl_autoload_register(static function (string $class): void {
-    // Gemeinsamer T2med-Zugriff der Basis (\KienzleFhir, core_api 4) steht in der Modulhilfe; laden, falls noch nicht geschehen.
-    if ($class === 'KienzleFhir') {
-        foreach ([(string)getenv('KIENZLE_SUITE_HILFE'), '/opt/kienzle/core/current/php/modul/Kienzle.php', dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php'] as $helfer) {
+    // Gemeinsamer T2med-Zugriff der Basis (\PraxisherzFhir, core_api 4) steht in der Modulhilfe; laden, falls noch nicht geschehen.
+    if ($class === 'PraxisherzFhir') {
+        foreach ([(string)getenv('PRAXISHERZ_SUITE_HILFE'), '/opt/praxisherz/core/current/php/modul/Praxisherz.php', dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php'] as $helfer) {
             if ($helfer !== '' && @is_file($helfer)) { require_once $helfer; return; }
         }
         return;
     }
-    if (str_starts_with($class, 'KienzleSignatur\\')) {
-        $file = __DIR__ . '/' . substr($class, strlen('KienzleSignatur\\')) . '.php';
+    if (str_starts_with($class, 'PraxisherzSignatur\\')) {
+        $file = __DIR__ . '/' . substr($class, strlen('PraxisherzSignatur\\')) . '.php';
         if (is_file($file)) require $file;
     }
 });
 
-$daten = (string)getenv('KIENZLE_DATEN');
-if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) KienzleSignatur\Speicher::$data = $daten;
+$daten = (string)getenv('PRAXISHERZ_DATEN');
+if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) PraxisherzSignatur\Speicher::$data = $daten;
 
-/** Webpfad des Moduls (von der Basis in KIENZLE_PFAD übergeben), für Links zwischen den Unterseiten. */
+/** Webpfad des Moduls (von der Basis in PRAXISHERZ_PFAD übergeben), für Links zwischen den Unterseiten. */
 function sg_basis(): string {
-    $p = (string)($_SERVER['KIENZLE_PFAD'] ?? '');
+    $p = (string)($_SERVER['PRAXISHERZ_PFAD'] ?? '');
     return preg_match('#^/[a-z0-9-]{1,31}$#D', $p) ? $p : '/signatur';
 }
 function sg_h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
-function sg_modul(): KienzleModul {
+function sg_modul(): PraxisherzModul {
     static $k;
     if (!$k) {
-        if (!class_exists('KienzleModul', false)) {
-            $helfer = (string)(getenv('KIENZLE_SUITE_HILFE') ?: '/opt/kienzle/core/current/php/modul/Kienzle.php');
+        if (!class_exists('PraxisherzModul', false)) {
+            $helfer = (string)(getenv('PRAXISHERZ_SUITE_HILFE') ?: '/opt/praxisherz/core/current/php/modul/Praxisherz.php');
             if (!is_file($helfer)) throw new RuntimeException('Praxisherz nicht gefunden.');
             require_once $helfer;
         }
-        $k = new KienzleModul('signatur');
+        $k = new PraxisherzModul('signatur');
     }
     return $k;
 }
 
 /** T2med-Zugang aus der Verbindung „t2med“ der Basis (Web und Hintergrundlauf). */
-function sg_fhir(): KienzleSignatur\Fhir {
+function sg_fhir(): PraxisherzSignatur\Fhir {
     $verbindung = sg_modul()->verbindung('t2med') ?? [];
     $ca = '';
     if (trim((string)($verbindung['ca_pem'] ?? '')) !== '') {
-        $ca = KienzleSignatur\Speicher::$data . '/t2med-ca.pem';
+        $ca = PraxisherzSignatur\Speicher::$data . '/t2med-ca.pem';
         if (!is_file($ca) || file_get_contents($ca) !== trim((string)$verbindung['ca_pem']) . "\n") { file_put_contents($ca, trim((string)$verbindung['ca_pem']) . "\n"); chmod($ca, 0600); }
     }
-    return new KienzleSignatur\Fhir($verbindung, $ca);
+    return new PraxisherzSignatur\Fhir($verbindung, $ca);
 }
 
 /** Übersetzung (DeepL) aus der Verbindung „uebersetzung“ der Basis. */
-function sg_uebersetzung(): KienzleSignatur\Uebersetzung {
-    return new KienzleSignatur\Uebersetzung(sg_modul()->verbindung('uebersetzung') ?? []);
+function sg_uebersetzung(): PraxisherzSignatur\Uebersetzung {
+    return new PraxisherzSignatur\Uebersetzung(sg_modul()->verbindung('uebersetzung') ?? []);
 }
 
 /** Pfad eines anderen Moduls aus dem Menü der Basis (z. B. „/kasse/“), null, wenn es fehlt oder der Benutzer es nicht sehen darf. */

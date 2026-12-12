@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleQm;
+namespace PraxisherzQm;
 
 /**
  * Patientenbefragung im QM: liest die Zahlen der anonymen Praxisbewertung aus dem Modul Fragebogen (Austauschordner, nur Summen,
@@ -8,7 +8,7 @@ namespace KienzleQm;
  * Aushang bleiben im Fragebogen; hier wird nichts an den Bewertungen geändert.
  */
 final class Befragung {
-    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_qm';
+    public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_qm';
     public const ZEITEN = ['30' => '30 Tage', '90' => '90 Tage', '365' => '12 Monate', 'alle' => 'Alles'];
     /** Unter so vielen Antworten wird keine Ampel gezeigt und kein Hinweis gemeldet (einzelne Stimmen sollen nichts auslösen). */
     public const MINDEST = 5;

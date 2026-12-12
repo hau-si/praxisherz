@@ -8,7 +8,7 @@ Quellen:
   QueueCallerJoin, AgentConnect, QueueCallerAbandon (Warteschlange; KF_STATS_CALL_ID über channelvars verknüpft)
 Dazu merkt der Dienst, welche Telefone sich von der Warteschlange abgemeldet haben (<daten>/warteschlange-ab.json, nur Nebenstellen),
 und meldet sie wieder ab, wenn die Anlage neu startet oder ein Wechsel der Rufgruppe sie angemeldet hat.
-Zugang: <daten>/ami-ereignisse.json (lesen: user, agent; schreiben nur agent = Warteschlange). Läuft als Dienst kienzle-telefon-ereignisse, verbindet neu bei Abbruch.
+Zugang: <daten>/ami-ereignisse.json (lesen: user, agent; schreiben nur agent = Warteschlange). Läuft als Dienst praxisherz-telefon-ereignisse, verbindet neu bei Abbruch.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
+DATA = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
 TZ = ZoneInfo('Europe/Berlin')
 CALL_ID = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', re.I)
 ROUTE = re.compile(r'[a-z_]{1,30}')

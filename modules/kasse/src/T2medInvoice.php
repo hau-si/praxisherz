@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Liest Rechnungsnummer, Datum, Gesamtbetrag und Patient aus einer T2med-Liquidation.

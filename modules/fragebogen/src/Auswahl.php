@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Auswahl der Fragebögen beim Einladen (Entwurf C mit den Gruppen aus B, Wahl des Nutzers 11.12.2026): Kategorien je Bogen,

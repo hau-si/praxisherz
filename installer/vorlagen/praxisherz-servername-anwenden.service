@@ -1,0 +1,11 @@
+# Praxisherz: Servernamen übernehmen – core.json, Server-Zertifikat, nginx (root).
+[Unit]
+Description=Praxisherz Servername anwenden
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-servername anwenden
+TimeoutStartSec=300
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

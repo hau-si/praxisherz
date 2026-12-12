@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Gemeinsame Symbole für die Basis und alle Module (Wunsch des Nutzers, 02.12.2026: gleiche Bedeutung = gleiches Symbol).
  * Alle Symbole sind Linienzeichnungen im Raster 24 × 24 mit Strichstärke 2 und runden Enden; sie übernehmen die Textfarbe.
- * Module holen sie über KienzleModul::symbol('<name>') (core/php/modul/Kienzle.php) und führen keine eigenen Tabellen.
+ * Module holen sie über PraxisherzModul::symbol('<name>') (core/php/modul/Praxisherz.php) und führen keine eigenen Tabellen.
  * Neue Symbole hier ergänzen, mit einem deutschen Namen nach der Bedeutung (nicht nach dem Aussehen) – Übersicht: docs/MODUL-GESTALTUNG.md.
  */
 final class Symbole {

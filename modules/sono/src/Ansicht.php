@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Oberfläche der Arbeitsseite: links die Untersuchungen, in der Mitte der Befund zum Zusammenklicken, rechts PDF-Vorschau und Bilder.
@@ -17,19 +17,19 @@ final class Ansicht {
     public static string $suche = '';
 
     public static function u(string $pfad, array $q = []): string { return sono_basis() . $pfad . ($q ? '?' . http_build_query($q) : ''); }
-    public static function ico(string $name, string $klasse = 'ico'): string { return \KienzleModul::symbol($name, $klasse); }
+    public static function ico(string $name, string $klasse = 'ico'): string { return \PraxisherzModul::symbol($name, $klasse); }
     /** Symbol der Untersuchungsart (leer, wenn die Basis es noch nicht kennt). */
     public static function artIco(string $art, string $klasse = 'ico so-art'): string {
         $n = Bausteine::SYMBOLE[$art] ?? '';
         $svg = $n !== '' ? self::ico($n, $klasse) : '';
         return str_contains($svg, '<path') ? $svg : '';
     }
-    public static function csrfFeld(): string { return '<input type="hidden" name="kienzle-csrf" value="' . sono_h(self::$csrf) . '">'; }
-    public static function hilfe(string $text): string { return \KienzleModul::hilfe($text); }
+    public static function csrfFeld(): string { return '<input type="hidden" name="praxisherz-csrf" value="' . sono_h(self::$csrf) . '">'; }
+    public static function hilfe(string $text): string { return \PraxisherzModul::hilfe($text); }
 
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
-        return '<meta name="kienzle-csrf" content="' . sono_h($csrf) . '"><link rel="stylesheet" href="' . sono_h($base) . '/assets/sono.css' . $v('sono.css') . '">'
+        return '<meta name="praxisherz-csrf" content="' . sono_h($csrf) . '"><link rel="stylesheet" href="' . sono_h($base) . '/assets/sono.css' . $v('sono.css') . '">'
             . '<script src="' . sono_h($base) . '/assets/sono.js' . $v('sono.js') . '" defer></script>';
     }
 
@@ -67,7 +67,7 @@ final class Ansicht {
         $o .= '</select><input type="search" name="q" value="' . sono_h($f['q']) . '" placeholder="Name, Nummer oder Geburtsdatum suchen" aria-label="Suchen" maxlength="60"><button class="secondary mit-icon" type="submit">' . self::ico('suche') . 'Suchen</button></form>';
         $n = (int)$erg['gesamt'];
         $o .= '<p class="muted">' . ($n === 1 ? '1 Untersuchung' : $n . ' Untersuchungen') . ($f['q'] !== '' ? ' zu „' . sono_h($f['q']) . '“' : '') . '</p>';
-        if (!$erg['zeilen']) return $o . \KienzleModul::leer('bild', 'Keine Untersuchung für diese Auswahl.') . '</section>';
+        if (!$erg['zeilen']) return $o . \PraxisherzModul::leer('bild', 'Keine Untersuchung für diese Auswahl.') . '</section>';
         $o .= '<div class="so-vg-scroll"><table class="so-vg-tabelle"><thead><tr><th>Datum</th><th>Patient</th><th>Geburtsdatum</th><th>Nr.</th><th>Untersuchung</th><th>Bilder</th><th>Stand</th></tr></thead><tbody>';
         foreach ($erg['zeilen'] as $s) {
             [$marke, $klasse] = self::MARKE[$s['status']] ?? ['', ''];
@@ -92,7 +92,7 @@ final class Ansicht {
         return ($ok !== '' ? ($oben ? '<div class="notice" role="status">' . sono_h($ok) . '</div>' : '<p class="notice" role="status">' . sono_h($ok) . '</p>') : '') . ($fehler !== '' ? '<p class="notice warn" role="alert">' . sono_h($fehler) . '</p>' : '');
     }
 
-    /** Zeitangabe wie in allen Modulen (KienzleModul::wann): „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, anderes Jahr „03.12.2025 14:30“. */
+    /** Zeitangabe wie in allen Modulen (PraxisherzModul::wann): „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, anderes Jahr „03.12.2025 14:30“. */
     public static function zeit(int $t, ?int $jetzt = null): string {
         $jetzt ??= time();
         $tag = date('Y-m-d', $t);
@@ -134,7 +134,7 @@ final class Ansicht {
         $t2 = ($s['quelle'] ?? '') === 't2med' || ($s['kontext'] ?? '') !== '';
         $teile = array_filter([$s['geburtsdatum'] !== '' ? 'geb. ' . Studien::datumText($s['geburtsdatum']) : '', $s['nummer'] !== '' ? 'Nr. ' . $s['nummer'] : 'ohne Patientennummer', $zusatz]);
         // Bauteil der Basis (core_api 5): rot mit großem Herz bei Patienten aus T2med, Klick auf Herz oder Name öffnet die Akte
-        return \KienzleModul::patientKarte(['id' => 'patient-karte', 'name' => $s['name'], 'info' => implode(' · ', $teile), 't2med' => $t2,
+        return \PraxisherzModul::patientKarte(['id' => 'patient-karte', 'name' => $s['name'], 'info' => implode(' · ', $teile), 't2med' => $t2,
             'nummer' => (string)$s['nummer'], 'modul' => 'sono', 'csrf' => self::$csrf], $knoepfe);
     }
 
@@ -270,7 +270,7 @@ final class Ansicht {
     }
 
     /** Vorschau des PDF (Blatt) mit den gewählten Bildern. */
-    public static function vorschau(\KienzleModul $k, array $s, array $befund, array $bilder): string {
+    public static function vorschau(\PraxisherzModul $k, array $s, array $befund, array $bilder): string {
         $p = $k->praxis();
         $o = '<div class="so-blatt"><b>' . sono_h($p['name'] !== '' ? $p['name'] : 'Praxis') . '</b>' . ($p['street'] . $p['city'] !== '' ? '<br><small>' . sono_h(trim($p['street'] . ' · ' . $p['city'], ' ·')) . '</small>' : '') . '<hr>';
         $o .= self::befundText(Bausteine::text($s['art'], $befund));

@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
  * Patientenbezug und Ablage in T2med. Beides läuft über die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med; Verbindung
  * „t2med_geraet“) und nur, wenn es unter Einstellungen → T2med eingeschaltet ist (Vorgabe aus, erst nach Freigabe durch T2med).
  *
  * Zuordnen: eine Suche mit Nachname, Vorname und Geburtsdatum aus dem Dokument. Genau ein Treffer = zugeordnet; mehrere = die
- * Anmeldung wählt; keiner = unbekannt. Ablegen: Kontext über KienzleFhir::kontextOhneAkte (prüft Geburtsdatum und Patientennummer
+ * Anmeldung wählt; keiner = unbekannt. Ablegen: Kontext über PraxisherzFhir::kontextOhneAkte (prüft Geburtsdatum und Patientennummer
  * noch einmal), dann das Dokument (nie doppelt: dok_ok) und auf Wunsch ein Eintrag mit der Zusammenfassung.
  */
 final class Akte {
@@ -16,17 +16,17 @@ final class Akte {
     public static function an(): bool { return Speicher::wert('t2med') === '1'; }
 
     /** Zugang der Basis oder null (nicht eingeschaltet, nicht angemeldet, abgelaufen). */
-    public static function zugang(\KienzleModul $k): ?array { return self::an() ? $k->t2medZugang(60) : null; }
+    public static function zugang(\PraxisherzModul $k): ?array { return self::an() ? $k->t2medZugang(60) : null; }
 
     /** Warum geht T2med gerade nicht? '' = es geht. */
-    public static function hindernis(\KienzleModul $k): string {
+    public static function hindernis(\PraxisherzModul $k): string {
         if (!self::an()) return 'Die Verbindung zu T2med ist für dieses Modul nicht eingeschaltet (Einstellungen → T2med).';
         if ($k->t2medZugang(60) === null) return 'Praxisherz ist nicht bei T2med angemeldet (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).';
         return '';
     }
 
     /** Patienten des Dokuments in T2med suchen und den Stand merken. Liefert den neuen Stand (gefunden | mehrdeutig | unbekannt). */
-    public static function zuordnen(\KienzleModul $k, int $id, string $wer = ''): string {
+    public static function zuordnen(\PraxisherzModul $k, int $id, string $wer = ''): string {
         $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $grund = self::hindernis($k);
         if ($grund !== '') throw new \RuntimeException($grund);
@@ -79,7 +79,7 @@ final class Akte {
      * Dokument in die Akte legen, auf Wunsch mit Eintrag, und erledigen. Das Dokument geht nie doppelt (dok_ok); scheitert nur der Eintrag,
      * bleibt das Dokument offen und der Knopf schickt beim nächsten Mal nur noch ihn.
      */
-    public static function ablegen(\KienzleModul $k, int $id, bool $mitEintrag, string $wer, ?int $jetzt = null): void {
+    public static function ablegen(\PraxisherzModul $k, int $id, bool $mitEintrag, string $wer, ?int $jetzt = null): void {
         $jetzt ??= time();
         $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         if (!in_array($d['status'], ['offen', 'vidiert'], true)) throw new \InvalidArgumentException($d['status'] === 'arzt' ? 'Das Dokument liegt noch bei Ärztin oder Arzt.' : 'Dieses Dokument lässt sich gerade nicht ablegen.');

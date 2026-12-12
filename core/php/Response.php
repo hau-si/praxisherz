@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /** Antwort mit Status, Kopfzeilen und Inhalt. */
 final class Response {

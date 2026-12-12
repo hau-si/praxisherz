@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Kassenansicht (/kasse/kassieren). Aufgerufen aus T2med über den Starter (#launch=…), aus der Startseite eingebettet
 // (?neu=1 freie Eingabe, ?rechnung=<id> Rechnung aus dem Eingang, ?eingebettet=1) oder im Testmodus mit dem Testpatienten.
 // Die Seite liefert nur das Gerüst; Inhalte füllt assets/app.js über api.php.
-use KienzleKasse\{Kopf, Suite};
+use PraxisherzKasse\{Kopf, Suite};
 
 $sym = static fn(string $name, string $klasse = 'ico'): string => Kopf::symbol($name, $klasse);
 
@@ -78,7 +78,7 @@ if ($rahmen) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="kienzle-csrf" content="<?= $marke ?>">
+<meta name="praxisherz-csrf" content="<?= $marke ?>">
 <title>Kasse · Praxisherz</title>
 <link rel="stylesheet" href="<?= $assets ?>style.css?v=<?= $stand ?>">
 <link rel="stylesheet" href="<?= $assets ?>embed.css?v=<?= $stand ?>">
@@ -88,7 +88,7 @@ if ($rahmen) {
 <?php }
 
 if ($rahmen) { ?>
-<header class="seitenkopf"><div><p class="eyebrow">Kasse</p><h1>Kassieren</h1></div><?= \KienzleKasse\Kopf::knoepfe('start', $base, in_array('catalog', Suite::settingsRights(), true), Suite::settingsRights() !== [], '<span id="mode" class="badge" hidden>TESTMODUS</span>') ?></header>
+<header class="seitenkopf"><div><p class="eyebrow">Kasse</p><h1>Kassieren</h1></div><?= \PraxisherzKasse\Kopf::knoepfe('start', $base, in_array('catalog', Suite::settingsRights(), true), Suite::settingsRights() !== [], '<span id="mode" class="badge" hidden>TESTMODUS</span>') ?></header>
 <?php } else { ?>
 <header class="top">
   <a class="brand" href="/">
@@ -335,7 +335,7 @@ echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
 <footer><a href="<?= $base ?>settings.php">Einstellungen</a> · <a href="/">Praxisherz</a></footer>
 <?php
 if ($rahmen) {
-    $kopf = '<meta name="kienzle-csrf" content="' . $marke . '">'
+    $kopf = '<meta name="praxisherz-csrf" content="' . $marke . '">'
         . '<link rel="stylesheet" href="' . $assets . 'style.css?v=' . $stand . '">'
         . '<link rel="stylesheet" href="' . $assets . 'rahmen.css?v=' . $stand . '">' . $skripte;
     echo $k->rahmen('Kasse', (string)ob_get_clean(), ['roh' => true, 'kopf' => $kopf, 'body' => $bodyDaten]);

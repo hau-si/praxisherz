@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Rechnung (Original-PDF aus T2med) als verschlüsseltes PDF per E-Mail (Einstellungen → Rechnungsversand).

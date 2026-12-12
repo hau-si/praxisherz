@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // E-Mail mit Zahlungsbeleg nur als MIME-Text aufbauen (preSend), ohne Verbindung zu einem Mailserver.
 require __DIR__ . '/kassen-hilfe.php';
-use KienzleKasse\{Config, ReceiptMailer, ReceiptPdf};
+use PraxisherzKasse\{Config, ReceiptMailer, ReceiptPdf};
 
 $beleg = ReceiptPdf::convert('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="90"><text x="10" y="50">BELEG 23,40 EUR</text></svg>');
 pruefe(str_starts_with($beleg, '%PDF-'), 'Testbeleg ist kein PDF');

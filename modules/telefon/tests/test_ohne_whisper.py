@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
 class OhneWhisper(unittest.TestCase):
     def setUp(self):
         self.t = Path(tempfile.mkdtemp())
-        with mock.patch.dict('os.environ', {'KIENZLE_DATEN': str(self.t / 'daten')}):
+        with mock.patch.dict('os.environ', {'PRAXISHERZ_DATEN': str(self.t / 'daten')}):
             import kzf_anpassung
             self.ka = importlib.reload(kzf_anpassung)
         import kienzlefon.worker as worker

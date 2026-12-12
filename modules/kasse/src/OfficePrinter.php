@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Normaler Praxisdrucker (A4) über CUPS. CUPS wandelt die PDF selbst in die Druckersprache um;
- * der Drucker kann lokal oder auf einem anderen CUPS-Server (z. B. kienzlebox) eingerichtet sein.
+ * der Drucker kann lokal oder auf einem anderen CUPS-Server (z. B. praxisbox) eingerichtet sein.
  */
 class OfficePrinter {
     public function __construct(private Config $config) {}

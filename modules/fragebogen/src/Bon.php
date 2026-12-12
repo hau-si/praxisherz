@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * QR-Bon für den Bondrucker der Praxis (Praxis → Drucker → Bondrucker), direkt als ESC/POS ohne Druckdialog.

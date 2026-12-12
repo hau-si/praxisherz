@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 use InvalidArgumentException;
 
@@ -263,7 +263,7 @@ final class Zeiten {
     public const KARTE_SPERRE = 120;
 
     /**
-     * Am Terminal: Die Basis meldet eine geprüfte Mitarbeiterkarte auf dem Leser dieses PCs ($karte = KienzleModul::karte()).
+     * Am Terminal: Die Basis meldet eine geprüfte Mitarbeiterkarte auf dem Leser dieses PCs ($karte = PraxisherzModul::karte()).
      * Jedes Auflegen stempelt genau einmal (Kommen, Gehen oder Pause beenden); die liegende Karte stempelt nicht erneut.
      * @return array{neu:bool,art?:string,text?:string,name?:string} neu = false: dieses Auflegen ist schon verarbeitet
      */
@@ -287,7 +287,7 @@ final class Zeiten {
     public const KARTE_NACHLAUF = 600;
 
     /**
-     * Anmeldung mit der Mitarbeiterkarte am eigenen PC ($karte = KienzleModul::karte(), $login = angemeldete Person): Je Auflegen
+     * Anmeldung mit der Mitarbeiterkarte am eigenen PC ($karte = PraxisherzModul::karte(), $login = angemeldete Person): Je Auflegen
      * höchstens einmal – eine laufende Pause endet (Einstellung zeit_karte_weiter), und die erste Anmeldung des Tages stempelt den
      * Arbeitsbeginn (Einstellung zeit_karte_kommt; nur wenn es an dem Tag noch keinen Eintrag gibt). Liegt die Karte einer anderen
      * Person auf dem Leser (Terminal), geschieht hier nichts. @return ?array Stand mit „text“, wenn gestempelt wurde
@@ -317,7 +317,7 @@ final class Zeiten {
     }
 
     /**
-     * Am Sichtschutz eines PCs vorgemerkte Stempel ($wuensche = KienzleModul::kartenStempel(): „Ausstempeln“ und „Pause beginnen“
+     * Am Sichtschutz eines PCs vorgemerkte Stempel ($wuensche = PraxisherzModul::kartenStempel(): „Ausstempeln“ und „Pause beginnen“
      * für die Person, deren Karte dort zuletzt lag). Gestempelt wird mit der Uhrzeit des Klicks; jede Kennung nur einmal. Was nicht
      * zum Stand passt (nicht eingestempelt, Pause läuft schon), verfällt. @return int Zahl der gestempelten Wünsche
      */

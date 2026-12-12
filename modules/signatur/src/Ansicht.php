@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /** HTML der Seite „Signatur“ (Basis-Rahmen, Karten und Knöpfe kommen von core.css). */
 final class Ansicht {
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
-        return '<meta name="kienzle-csrf" content="' . sg_h($csrf) . '"><link rel="stylesheet" href="' . sg_h($base) . '/assets/style.css' . $v('style.css') . '">'
+        return '<meta name="praxisherz-csrf" content="' . sg_h($csrf) . '"><link rel="stylesheet" href="' . sg_h($base) . '/assets/style.css' . $v('style.css') . '">'
             . '<script src="' . sg_h($base) . '/assets/app.js' . $v('app.js') . '" defer></script><script src="' . sg_h($base) . '/assets/editor.js' . $v('editor.js') . '" defer></script>';
     }
 
@@ -87,7 +87,7 @@ final class Ansicht {
 
     public static function seite(string $route, string $csrf, array $vorgaenge, array $vorlagen, bool $darfVorgang, bool $darfVorlage, ?string $meldung, ?string $fehler, ?array $bearbeite = null, ?array $pad = null, array $pads = [], ?array $aktuell = null, string $platz = ''): string {
         $h = 'sg_h';
-        $csrfFeld = '<input type="hidden" name="kienzle-csrf" value="' . $h($csrf) . '">';
+        $csrfFeld = '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">';
         $admin = $pad !== null;
         $o = '<div class="us">' . self::kopfzeile($route, $darfVorlage, $admin, $darfVorgang);
         if ($meldung) $o .= '<p class="notice" role="status">' . $h($meldung) . '</p>';
@@ -132,7 +132,7 @@ final class Ansicht {
         foreach ($offene as $v) {
             $links .= '<div class="vg-zeile us-vz ' . ($farbe[$v['status']] ?? 'grau') . ($v['status'] === 'am_pad' ? ' am-pad aktiv' : '') . '" data-status="' . $h($v['status']) . '" data-gruppe="' . $gruppe($v) . '" data-art="' . $h($v['art']) . '"'
                 . ' data-suche="' . $h(mb_strtolower($v['patient'] . ' ' . $v['titel'])) . '"' . ($gruppe($v) === 'offen' ? '' : ' hidden') . ($v['quelle'] === 'kasse' ? ' data-ref="' . $h((string)$v['quelle_ref']) . '"' : '') . '>'
-                . '<div class="vg-zeile-kopf"><span><strong>' . $h($v['patient']) . '</strong><small>' . $h($v['titel']) . ' · ' . $h(self::datum((int)$v['erstellt'])) . '</small>' . (($v['kontext'] ?? '') !== '' ? ' ' . \KienzleModul::t2medMarke() : '') . '</span>'
+                . '<div class="vg-zeile-kopf"><span><strong>' . $h($v['patient']) . '</strong><small>' . $h($v['titel']) . ' · ' . $h(self::datum((int)$v['erstellt'])) . '</small>' . (($v['kontext'] ?? '') !== '' ? ' ' . \PraxisherzModul::t2medMarke() : '') . '</span>'
                 . '<span class="us-status s-' . $h($v['status']) . '">' . $h(self::STATUS_KURZ[$v['status']] ?? (Seite::STATI[$v['status']] ?? $v['status'])) . '</span></div>'
                 . ($v['meldung'] !== '' ? '<small>' . $h($v['meldung']) . '</small>' : '')
                 // Live-Vorschau des Pads (Vorschlag A): app.js lädt Bild und Stand alle 2 s.
@@ -148,10 +148,10 @@ final class Ansicht {
         $kasse = function_exists('sg_modulPfad') && Uebergabe::kasseBereit() ? sg_modulPfad('kasse') : null;
         // Ohne Patienten aus T2med oder der Kasse: Patientenwahl der Basis (Telefonbuch oder von Hand, Entwurf A; app.js schaltet um).
         if ($darfVorgang) $rechts .= '<div id="n-phwahl" class="us-phwahl" hidden' . (Seite::einstellung('ohne_akte') === '1' ? ' data-ablage="Ablage in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen."' : '') . '></div>';
-        if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke">' . \KienzleModul::symbol('herz-voll', 'ico pk-herz') . \KienzleModul::symbol('person', 'ico pk-person') . '<span id="n-gewaehlt-quelle">Patient</span></div>'
+        if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke">' . \PraxisherzModul::symbol('herz-voll', 'ico pk-herz') . \PraxisherzModul::symbol('person', 'ico pk-person') . '<span id="n-gewaehlt-quelle">Patient</span></div>'
             . '<div class="pk-text"><div id="n-gewaehlt-anzeige" class="us-pk-anzeige" hidden><strong id="n-gewaehlt-name"></strong><span id="n-gewaehlt-info"></span></div>'
             . '<div id="n-patient-feld"><label for="n-patient" class="sr-only">Patient</label><input id="n-patient" name="patient" form="n-form" maxlength="80" required placeholder="Name des Patienten, z. B. Max Mustermann"></div></div>'
-            . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a>' . \KienzleModul::patientWeg('Patient entfernen', 'id="n-gewaehlt-weg" hidden') . '</div></section>';
+            . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a>' . \PraxisherzModul::patientWeg('Patient entfernen', 'id="n-gewaehlt-weg" hidden') . '</div></section>';
 
         $aktive = array_values(array_filter($vorlagen, fn($v) => (int)$v['aktiv']));
         if ($darfVorgang) {
@@ -243,11 +243,11 @@ final class Ansicht {
         return $o . '</tbody></table><p class="muted" id="vg-leer" hidden>Kein Vorgang passt zu Suche und Filtern.</p></section>';
     }
 
-    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3): gleiche Bedeutung = gleiches Symbol in allen Modulen. */
-    private static function sym(string $name): string { sg_modul(); return \KienzleModul::symbol($name); }
+    /** Gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3): gleiche Bedeutung = gleiches Symbol in allen Modulen. */
+    private static function sym(string $name): string { sg_modul(); return \PraxisherzModul::symbol($name); }
 
-    /** Hilfe-Knopf „?“ der Basis (KienzleModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
-    private static function hilfe(string $text): string { sg_modul(); return \KienzleModul::hilfe($text); }
+    /** Hilfe-Knopf „?“ der Basis (PraxisherzModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
+    private static function hilfe(string $text): string { sg_modul(); return \PraxisherzModul::hilfe($text); }
 
     private static function symbolKnopf(string $csrfFeld, string $aktion, int $id, string $symbol, string $titel, string $frage, bool $rot = false, bool $haupt = false): string {
         return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="ib' . ($rot ? ' rot' : '') . ($haupt ? ' haupt' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'

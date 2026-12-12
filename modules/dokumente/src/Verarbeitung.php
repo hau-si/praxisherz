@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
- * Aufbereitung neuer Dokumente (Dienst kienzle-dokumente-verarbeiten, ohne Netz): Eingänge holen (Scaneingang, Fax), leere Seiten
+ * Aufbereitung neuer Dokumente (Dienst praxisherz-dokumente-verarbeiten, ohne Netz): Eingänge holen (Scaneingang, Fax), leere Seiten
  * entfernen, Seiten richtig herum drehen, Text erkennen (nur wenn die PDF noch keinen hat), verkleinern. Dazu die Seitenbilder für
  * die Ansicht und das Drehen und Löschen einzelner Seiten von Hand.
  *

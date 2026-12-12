@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Einmalcodes nach RFC 6238 (TOTP) mit HMAC-SHA1, 6 Stellen, 30 Sekunden – so, wie gängige Authenticator-Apps sie

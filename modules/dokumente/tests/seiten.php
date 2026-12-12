@@ -21,18 +21,18 @@ const NAMEN = ['anna' => 'Anna Muster', 'erika' => 'Dr. med. Erika Beispiel', 'a
 /** Ruft eine Seite auf; liefert Ausgabe mit „#CODE=…“ und „#ORT=…“ (Weiterleitung) am Ende. */
 function aufruf(string $dir, string $uri, string $wer, ?array $post = null, array $kopf = [], ?string $roh = null): string {
     $rechte = ['anna' => 'eingang,fax', 'erika' => 'vidieren', 'admin' => '', 'gast' => ''][$wer];
-    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/dokumente', 'KIENZLE_BENUTZER' => $wer,
-        'KIENZLE_NAME' => rawurlencode(NAMEN[$wer]), 'KIENZLE_ROLLE' => $wer === 'admin' ? 'admin' : 'mitarbeiter', 'KIENZLE_RECHTE' => $rechte, 'KIENZLE_CSRF' => CSRF, 'HTTP_HOST' => 'praxisherz.example.org',
-        'KIENZLE_PERSONEN' => rawurlencode(json_encode(PERSONEN)), 'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
+    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'PRAXISHERZ_PFAD' => '/dokumente', 'PRAXISHERZ_BENUTZER' => $wer,
+        'PRAXISHERZ_NAME' => rawurlencode(NAMEN[$wer]), 'PRAXISHERZ_ROLLE' => $wer === 'admin' ? 'admin' : 'mitarbeiter', 'PRAXISHERZ_RECHTE' => $rechte, 'PRAXISHERZ_CSRF' => CSRF, 'HTTP_HOST' => 'praxisherz.example.org',
+        'PRAXISHERZ_PERSONEN' => rawurlencode(json_encode(PERSONEN)), 'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
     if ($roh !== null) $server['CONTENT_LENGTH'] = (string)strlen($roh);
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["dk_ort"] ?? ""); });'
-        . ' require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . ';'
-        . ' $GLOBALS["dk_test_modul"] = new KienzleModul("dokumente", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
+        . ' require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . ';'
+        . ' $GLOBALS["dk_test_modul"] = new PraxisherzModul("dokumente", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['KIENZLE_DATEN' => "$dir/daten", 'KIENZLE_DOKUMENTE_TELEFON' => "$dir/austausch", 'KIENZLE_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', 'PATH' => '/usr/bin:/bin'];
+    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -48,7 +48,7 @@ function aktion(string $dir, string $wer, array $felder): string { return aufruf
 /** Aufbereitung wie der Dienst (eigener Prozess, ohne Webserver). */
 function dienst(string $dir, string $haken): void {
     $p = proc_open([PHP_BINARY, dirname(__DIR__) . '/lib/haken.php', $haken], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null,
-        ['KIENZLE_DATEN' => "$dir/daten", 'KIENZLE_DOKUMENTE_TELEFON' => "$dir/austausch", 'KIENZLE_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', 'PATH' => '/usr/bin:/bin']);
+        ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin']);
     fclose($pipes[0]); stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]);
     check(proc_close($p) === 0, "Haken $haken: $err");
 }
@@ -56,7 +56,7 @@ function dienst(string $dir, string $haken): void {
 // --- Leerer Posteingang, Rechte ---
 $s = aufruf($dir, '/dokumente/', 'anna');
 check(code($s) === 200 && str_contains($s, 'Der Posteingang ist leer.') && str_contains($s, 'data-dk-hochladen') && !str_contains($s, 'Einstellungen</a>') && !str_contains($s, 'Zu vidieren'), 'leerer Posteingang der Anmeldung');
-check(!preg_match('/style="|onclick=|<style/i', $s) && !str_contains($s, 'Kienzle'), 'keine Inline-Stile, kein alter Name');
+check(!preg_match('/style="|onclick=|<style/i', $s), 'keine Inline-Stile');
 check(code(aufruf($dir, '/dokumente/', 'gast')) === 403, 'ohne Recht kein Zugang');
 check(code(aufruf($dir, '/dokumente/einstellungen', 'anna')) === 403 && code(aufruf($dir, '/dokumente/vidieren', 'anna')) === 403, 'Einstellungen nur Admin, Vidieren nur mit Recht');
 check(ort(aufruf($dir, '/dokumente/', 'erika')) === '/dokumente/vidieren', 'wer nur vidiert, landet dort');
@@ -66,8 +66,8 @@ check(json_decode(strstr($s, "\n#CODE", true), true) === ['hinweise' => []], 'ke
 
 // --- Hochladen (roh), Aufbereitung durch den Dienst ---
 $klinik = dk_text_pdf([DK_BRIEF_KLINIK, ['Seite 2 des Entlassbriefs mit Laborwerten und weiterem Text.']]);
-$kopf = ['HTTP_X_KIENZLE_CSRF' => CSRF, 'HTTP_X_DOKUMENTE_DATEI' => rawurlencode('Entlassbrief Klinik.pdf')];
-check(code(aufruf($dir, '/dokumente/hochladen', 'anna', null, ['HTTP_X_KIENZLE_CSRF' => 'falsch'], $klinik)) === 403, 'Hochladen ohne gültige Marke');
+$kopf = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF, 'HTTP_X_DOKUMENTE_DATEI' => rawurlencode('Entlassbrief Klinik.pdf')];
+check(code(aufruf($dir, '/dokumente/hochladen', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'], $klinik)) === 403, 'Hochladen ohne gültige Marke');
 check(code(aufruf($dir, '/dokumente/hochladen', 'erika', null, $kopf, $klinik)) === 403, 'Hochladen nur für die Anmeldung');
 check(code(aufruf($dir, '/dokumente/hochladen', 'anna', null, $kopf + ['HTTP_SEC_FETCH_SITE' => 'cross-site'], $klinik)) === 403, 'Hochladen von fremder Seite');
 check(code(aufruf($dir, '/dokumente/hochladen', 'anna', null, $kopf, 'kein PDF')) === 422, 'Hochladen: kein PDF');
@@ -173,10 +173,10 @@ check(preg_match('/^\{"stand":"1-\d+"\}/', $s) === 1, 'Stand: ' . $s);
 check(code(aufruf($dir, '/dokumente/ausgang', 'erika')) === 403 && code(aufruf($dir, '/dokumente/ausgang/stand', 'erika')) === 403, 'Ausgang nur mit dem Recht „fax“');
 $s = aufruf($dir, '/dokumente/ausgang', 'anna');
 check(code($s) === 200 && str_contains($s, 'Nichts zu senden.') && str_contains($s, 'data-dk-hochladen="/dokumente/ausgang/hochladen"') && str_contains($s, 'Telefonbuch') && str_contains($s, 'vFax'), 'leerer Ausgang');
-check(str_contains($s, 'aria-current="page">') && preg_match('/style="|onclick=|<style/i', $s) === 0 && !str_contains($s, 'Kienzle'), 'Ausgang: Knopfleiste, keine Inline-Stile, kein alter Name');
+check(str_contains($s, 'aria-current="page">') && preg_match('/style="|onclick=|<style/i', $s) === 0, 'Ausgang: Knopfleiste, keine Inline-Stile');
 check(str_contains(aufruf($dir, '/dokumente/', 'anna'), 'href="/dokumente/ausgang"'), 'Knopf „Ausgang“ im Posteingang');
-$kopfFax = ['HTTP_X_KIENZLE_CSRF' => CSRF, 'HTTP_X_DOKUMENTE_DATEI' => rawurlencode('Befundanforderung.pdf')];
-check(code(aufruf($dir, '/dokumente/ausgang/hochladen', 'erika', null, $kopfFax, $klinik)) === 403 && code(aufruf($dir, '/dokumente/ausgang/hochladen', 'anna', null, ['HTTP_X_KIENZLE_CSRF' => 'falsch'], $klinik)) === 403, 'Fax hochladen: Recht und Marke');
+$kopfFax = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF, 'HTTP_X_DOKUMENTE_DATEI' => rawurlencode('Befundanforderung.pdf')];
+check(code(aufruf($dir, '/dokumente/ausgang/hochladen', 'erika', null, $kopfFax, $klinik)) === 403 && code(aufruf($dir, '/dokumente/ausgang/hochladen', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'], $klinik)) === 403, 'Fax hochladen: Recht und Marke');
 check(code(aufruf($dir, '/dokumente/ausgang/hochladen', 'anna', null, $kopfFax, 'nichts')) === 422, 'Fax hochladen: kein PDF');
 $s = aufruf($dir, '/dokumente/ausgang/hochladen', 'anna', null, $kopfFax, $klinik);
 check(code($s) === 200 && str_contains($s, '"id":1'), 'Fax hochgeladen: ' . $s);
@@ -231,6 +231,6 @@ check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'fax-drucker', 'drucke
 // Haken des Moduls
 foreach (['verarbeiten'] as $h) dienst($dir, $h);
 foreach (['health', 'busy', 'update'] as $h) dienst($dir, $h);
-$u = json_decode((string)shell_exec('KIENZLE_DATEN=' . escapeshellarg("$dir/daten") . ' KIENZLE_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php') . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true);
+$u = json_decode((string)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php') . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true);
 check(is_array($u['items'] ?? null) && count($u['items']) >= 3, 'Einrichtungs-Überblick');
 echo "dokumente: Seiten ok\n";

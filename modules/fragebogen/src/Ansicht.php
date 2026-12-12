@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /** Seiten des Moduls (Entwurf A vom 01.12.2026: Liste links, Antworten und „Neuen Fragebogen schicken“ rechts). Alle Texte maskiert. */
 final class Ansicht {
@@ -29,7 +29,7 @@ final class Ansicht {
     ];
     /** Pfad → [Knopftext, Symbol, Recht]; Einstellungen zuletzt. */
     public const SEITEN = ['/' => ['Start', 'start', 'start'], '/scores' => ['Scores', 'statistik', 'scores'], '/vorlagen' => ['Vorlagen', 'dok', 'vorlagen'], '/bewertung' => ['Bewertung', 'stern', 'bewertung'], '/einstellungen' => ['Einstellungen', 'zahn', 'admin']];
-    /** Eigene Namen → gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
+    /** Eigene Namen → gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private const SYMBOLE = ['liste' => 'liste', 'dok' => 'pdf', 'zahn' => 'einstellungen', 'dreh' => 'aktualisieren', 'druck' => 'drucken', 'sms' => 'sms', 'mail' => 'mail', 'auge' => 'ansehen', 'hoch' => 'hoch', 'muell' => 'loeschen', 'plus' => 'plus', 'stift' => 'bearbeiten', 'haken' => 'haken', 'zurueck' => 'rueckgaengig', 'export' => 'herunter', 'sprache' => 'sprache', 'import' => 'export', 'archiv' => 'archiv', 'pad' => 'pad', 'bild' => 'qr', 'stern' => 'stern', 'tablet' => 'bildschirm', 'statistik' => 'statistik'];
 
     public static string $csrf = '';
@@ -48,18 +48,18 @@ final class Ansicht {
 
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
-        return '<meta name="kienzle-csrf" content="' . fb_h($csrf) . '"><link rel="stylesheet" href="' . fb_h($base) . '/assets/fragebogen.css' . $v('fragebogen.css') . '">'
+        return '<meta name="praxisherz-csrf" content="' . fb_h($csrf) . '"><link rel="stylesheet" href="' . fb_h($base) . '/assets/fragebogen.css' . $v('fragebogen.css') . '">'
             . '<link rel="stylesheet" href="' . fb_h($base) . '/assets/scores.css' . $v('scores.css') . '">'
             . '<script src="' . fb_h($base) . '/assets/fragebogen.js' . $v('fragebogen.js') . '" defer></script>'
             . '<script src="' . fb_h($base) . '/assets/scores.js' . $v('scores.js') . '" defer></script>';
     }
 
-    /** Hilfe-Knopf „?“ der Basis (KienzleModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
-    public static function hilfe(string $text): string { fb_modul(); return \KienzleModul::hilfe($text); }
+    /** Hilfe-Knopf „?“ der Basis (PraxisherzModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
+    public static function hilfe(string $text): string { fb_modul(); return \PraxisherzModul::hilfe($text); }
 
     public static function ico(string $name): string {
         fb_modul();
-        return \KienzleModul::symbol(self::SYMBOLE[$name] ?? $name);
+        return \PraxisherzModul::symbol(self::SYMBOLE[$name] ?? $name);
     }
     /** Symbol eines Fragebogens in seiner Farbe (Entwurf C): in Kacheln, Liste der Einladungen und Vorlagen. */
     public static function bogenSymbol(array $aussehen, string $klasse = ''): string {
@@ -94,7 +94,7 @@ final class Ansicht {
     }
 
     public static function form(string $aktion, array $felder = [], string $klasse = '', string $ziel = ''): string {
-        $o = '<form method="post"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ($ziel !== '' ? ' action="' . fb_h($ziel) . '"' : '') . '><input type="hidden" name="kienzle-csrf" value="' . fb_h(self::$csrf)
+        $o = '<form method="post"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ($ziel !== '' ? ' action="' . fb_h($ziel) . '"' : '') . '><input type="hidden" name="praxisherz-csrf" value="' . fb_h(self::$csrf)
             . '"><input type="hidden" name="aktion" value="' . fb_h($aktion) . '">';
         foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . fb_h((string)$k) . '" value="' . fb_h((string)$w) . '">';
         return $o;
@@ -145,7 +145,7 @@ final class Ansicht {
         };
         $wert = $e['punkte'] !== null ? (int)$e['punkte'] . ' Pkt.' : '';
         return '<div class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" data-suche="' . fb_h(mb_strtolower($e['name'] . ' ' . $e['titel'])) . '" data-bogen="' . fb_h($e['titel']) . '">'
-            . '<a class="vg-zeile-kopf" href="' . fb_h(self::u('/', ['reiter' => $reiter, 'id' => $e['id']])) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><span><strong>' . fb_h($e['name']) . '</strong><small>' . self::bogenSymbol(self::aussehenVon((int)$e['bogen_id']), 'klein') . fb_h($e['titel']) . '</small>' . (($e['pid'] ?? '') !== '' ? ' ' . \KienzleModul::t2medMarke() : '') . '</span>'
+            . '<a class="vg-zeile-kopf" href="' . fb_h(self::u('/', ['reiter' => $reiter, 'id' => $e['id']])) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><span><strong>' . fb_h($e['name']) . '</strong><small>' . self::bogenSymbol(self::aussehenVon((int)$e['bogen_id']), 'klein') . fb_h($e['titel']) . '</small>' . (($e['pid'] ?? '') !== '' ? ' ' . \PraxisherzModul::t2medMarke() : '') . '</span>'
             . ($wert !== '' ? '<span class="vg-wert">' . fb_h($wert) . '</span>' : '') . '</a><div class="vg-fuss"><small>' . fb_h($zeit) . '</small><div class="vg-marken">' . $marken . '</div></div>'
             . self::zeilenKnoepfe($e, $reiter) . '</div>';
     }
@@ -217,7 +217,7 @@ final class Ansicht {
         return $o . '</table>';
     }
 
-    private static function detail(\KienzleModul $k, array $e, string $reiter): string {
+    private static function detail(\PraxisherzModul $k, array $e, string $reiter): string {
         $hier = ['reiter' => $reiter, 'id' => $e['id']];
         $o = '<section class="card fb-detail">';
         if ((int)($e['archiviert'] ?? 0) === 1) $o .= '<p class="fb-hinweis">Im Archiv. ' . (self::$r['lesen'] ? self::form('zurueckholen', $hier, 'inline') . '<button class="secondary mit-icon">' . self::ico('zurueck') . 'Zurückholen</button></form>' : '') . '</p>';
@@ -339,7 +339,7 @@ final class Ansicht {
     }
 
     /** Andere Telefonnummer/E-Mail als in T2med: Entscheidung des Praxisteams (Wunsch des Nutzers). */
-    private static function kontaktFrage(\KienzleModul $k, array $e): string {
+    private static function kontaktFrage(\PraxisherzModul $k, array $e): string {
         $d = Uebertragung::kontaktOffen($k, $e);
         if (!$d) return '';
         $zeilen = '';
@@ -372,7 +372,7 @@ final class Ansicht {
         return $o;
     }
 
-    private static function einladen(\KienzleModul $k): string {
+    private static function einladen(\PraxisherzModul $k): string {
         $boegen = Boegen::alle(true);
         $o = '<section class="card fb-einladen" id="einladen"><h2>Neuen Fragebogen schicken</h2>';
         if (!Postfach::eingerichtet()) $o .= '<p class="fb-warnung">Der Briefkasten ist noch nicht verbunden' . (self::$r['admin'] ? ' (<a href="' . fb_h(self::u('/einstellungen')) . '">Einstellungen</a>)' : ' – bitte den Admin fragen') . '. Einladungen werden erst danach erreichbar.</p>';
@@ -443,7 +443,7 @@ final class Ansicht {
         return $o . '</section>';
     }
 
-    public static function start(\KienzleModul $k, string $meldung, array $q): string {
+    public static function start(\PraxisherzModul $k, string $meldung, array $q): string {
         $zaehler = Einladungen::zaehler();
         $reiter = isset(Einladungen::REITER[$q['reiter'] ?? '']) ? (string)$q['reiter'] : (self::$r['lesen'] ? 'ausgefuellt' : 'verschickt');
         if (!self::$r['lesen'] && in_array($reiter, ['ausgefuellt', 'abgelegt', 'archiv'], true)) $reiter = 'verschickt';
@@ -618,7 +618,7 @@ final class Ansicht {
     // ---- Einstellungen ------------------------------------------------------------------------------------------------------
 
     /** Einstellungen → Tablets: anlegen, koppeln (QR-Code), umbenennen, entfernen. */
-    private static function tabletsKarte(\KienzleModul $k, array $q): string {
+    private static function tabletsKarte(\PraxisherzModul $k, array $q): string {
         $o = '<section class="card" id="tablets"><h2>Tablets ' . self::hilfe('Ein Tablet (z. B. ein iPad im Wartezimmer) zeigt eine Seite des Briefkastens. Sie schicken einen Fragebogen mit einem Klick dorthin; '
             . 'am Tablet stehen dann nur die Initialen, und der Patient tippt sein Geburtsdatum ein. Danach kehrt das Tablet von selbst zum Ruhebild zurück. '
             . 'Das Tablet braucht nur Internet, keinen Zugang zum Praxisnetz.') . '</h2>';
@@ -667,7 +667,7 @@ final class Ansicht {
                 . 'Das ist ein Frühwarnsystem: Wer den Webspace übernimmt, könnte der Prüfung die echten und Patienten andere Dateien zeigen. Es werden keine Patientendaten übertragen.') . '</p>';
     }
 
-    public static function einstellungen(\KienzleModul $k, string $meldung, array $q = []): string {
+    public static function einstellungen(\PraxisherzModul $k, string $meldung, array $q = []): string {
         $e = Einladungen::einstellungen();
         $s = Postfach::stand();
         $o = self::kopfzeile('/einstellungen', 0, 'Einstellungen') . $meldung . '<div data-einst><section class="card" id="briefkasten"><h2>Briefkasten</h2>';

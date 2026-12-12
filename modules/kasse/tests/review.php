@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, InboxLog, InvoiceReview, Problem, T2medInvoice};
+use PraxisherzKasse\{App, Config, InboxLog, InvoiceReview, Problem, T2medInvoice};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn, string $message): void {
@@ -84,7 +84,7 @@ if ((is_executable('/usr/bin/tesseract') || is_executable('/usr/local/bin/tesser
 }
 
 // --- Ganzer Weg: abgelehnt → gemerkt → von Hand übernommen -----------------------------------------------------------------
-$values = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+$values = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
 $values['app']['state_dir'] = $dir . '/state'; mkdir($values['app']['state_dir'], 0700);
 $values['app']['encryption_key'] = str_repeat('b', 64);
 $values['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14];

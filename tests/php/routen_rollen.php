@@ -15,7 +15,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\{Auth, Modules, Oidc, Response, Starter, Web};
+use Praxisherz\Core\{Auth, Modules, Oidc, Response, Starter, Web};
 
 // ---- Schutzklassen ---------------------------------------------------------------------------------------------------
 const K_OFFEN = 'offen';            // bewusst ohne Anmeldung erreichbar (Anmeldeseite, Passwort vergessen, Hilfe zum Zertifikat …)
@@ -207,7 +207,7 @@ function rr_umgebung(): array {
 function rr_umgebung_bauen(): array {
     $env = new Env();
     $crt = $env->dir . '/server.crt';
-    exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=kienzle.example.org -days 2 2>/dev/null', $o, $code);
+    exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=praxisherz.example.org -days 2 2>/dev/null', $o, $code);
     check($code === 0 && is_file($crt), 'Testzertifikat nicht erzeugt');
     copy($crt, $env->dir . '/ca.crt');
     $starter = new Starter($env->db, $env->secrets, $env->config, dirname(__DIR__, 2) . '/core', $crt);
@@ -369,12 +369,12 @@ function test_schluessel_schnittstellen_kennen_keine_sitzung(): void {
     // Prüfung für nginx (/_auth/<modul>): nur vollständig Angemeldete mit Zugang zum Modul.
     foreach (['niemand' => 401, 'admin-vor-code' => 401, 'mitarbeiterin' => 403] as $rolle => $status) {
         $r = $rollen[$rolle]->get('/_auth/kasse');
-        $bef->pruefe($r->status === $status && $r->header('X-Kienzle-Benutzer') === null, $rolle, 'GET', '/_auth/kasse', "erwartet $status, bekommen " . rr_kurz($r));
+        $bef->pruefe($r->status === $status && $r->header('X-Praxisherz-Benutzer') === null, $rolle, 'GET', '/_auth/kasse', "erwartet $status, bekommen " . rr_kurz($r));
     }
     $bef->pruefe($rollen['mitarbeiterin']->get('/_auth/gibtesnicht')->status === 404, 'mitarbeiterin', 'GET', '/_auth/gibtesnicht', 'unbekanntes Modul nicht 404');
     $env->users->setAccess($uid, 'kasse', false, ['paid']);
     $r = $rollen['mitarbeiterin']->get('/_auth/kasse');
-    $bef->pruefe($r->status === 204 && $r->header('X-Kienzle-Rolle') === 'mitarbeiter' && $r->header('X-Kienzle-Rechte') === 'paid', 'mitarbeiterin', 'GET', '/_auth/kasse', 'mit Zugang: ' . rr_kurz($r));
+    $bef->pruefe($r->status === 204 && $r->header('X-Praxisherz-Rolle') === 'mitarbeiter' && $r->header('X-Praxisherz-Rechte') === 'paid', 'mitarbeiterin', 'GET', '/_auth/kasse', 'mit Zugang: ' . rr_kurz($r));
     $bef->abschluss('Schnittstellen mit Schlüssel');
 }
 
@@ -414,7 +414,7 @@ function test_mitarbeiterin_und_zeiten_recht(): void {
     // Die abgelehnten Aufrufe haben wirklich nichts bewirkt.
     check($env->users->byLogin('eindringling') === null, 'Konto „eindringling“ wurde angelegt');
     check((int)$env->users->find($uid)['admin'] === 0 && $env->users->find($uid)['password_hash'] !== '', 'Konto der Mitarbeiterin verändert');
-    check(!isset((new Kienzle\Core\Groups($env->db, $env->modules))->all()['Eindringlinge']), 'Gruppe „Eindringlinge“ wurde angelegt');
+    check(!isset((new Praxisherz\Core\Groups($env->db, $env->modules))->all()['Eindringlinge']), 'Gruppe „Eindringlinge“ wurde angelegt');
     check($env->config->practice === 'Praxis Beispiel', 'Praxisname geändert');
     $bef->abschluss('Mitarbeiterin und core:zeiten');
 }

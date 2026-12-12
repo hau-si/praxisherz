@@ -1,0 +1,14 @@
+# Praxisherz: Angebot an Modulen (mitgeliefert und GitHub) stündlich neu ermitteln. Installiert wird hier nie
+# (das System ist schreibgeschützt); das macht nachts praxisherz-module-auto.service.
+[Unit]
+Description=Praxisherz Module prüfen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-module pruefen
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes

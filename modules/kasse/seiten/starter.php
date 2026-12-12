@@ -6,8 +6,8 @@ declare(strict_types=1);
 // den Code und die Kasse nimmt ihn danach aus dem Tab).
 // Schnell: Die Antwort geht sofort zurück, damit der Browser schon öffnet; den Patienten lädt derselbe PHP-Prozess danach aus T2med
 // (fastcgi_finish_request). Das Einlösen des Startlinks im Browser wartet darauf.
-use KienzleKasse\Problem;
-use KienzleKasse\Suite;
+use PraxisherzKasse\Problem;
+use PraxisherzKasse\Suite;
 
 require_once __DIR__ . '/json-rahmen.php';
 
@@ -19,7 +19,7 @@ ks_json_antworten(static function (): array {
     $eingabe = ks_json_koerper(32768);
     $app = ks_app();
     // Merkmal der Basis (nginx auth_request) nach geprüftem Starter-Schlüssel; ohne es geschieht nichts.
-    if (($_SERVER['KIENZLE_STARTER_GEPRUEFT'] ?? '') !== '1') throw new Problem('Starter nicht autorisiert.', 401);
+    if (($_SERVER['PRAXISHERZ_STARTER_GEPRUEFT'] ?? '') !== '1') throw new Problem('Starter nicht autorisiert.', 401);
     // Felder des T2med-Aufrufs: action = launch, context_id, fhir_base_url, oauth_token.
     [$antwort, $weiter] = $app->launchVorbereiten($eingabe);
     register_shutdown_function(static function () use ($weiter): void {
@@ -29,5 +29,5 @@ ks_json_antworten(static function (): array {
     // Direkt unter /kasse/ (spart die Startseite der Basis); „&m=kasse“ braucht die Anmeldeseite der Basis, falls erst angemeldet werden muss.
     $antwort['url'] = str_replace('/#launch=', Suite::base() . '/#launch=', $antwort['url']) . '&m=kasse';
     return $antwort;
-}, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, 'kienzle-kasse starter',
+}, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, 'praxisherz-kasse starter',
     'Der Start konnte nicht verarbeitet werden. Bitte erneut aus T2med öffnen.');

@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 // Modul telefon: Einstellungen, Verschlüsselung der Passwörter, Generator-Aufruf, Seiten. Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Anlage, Ansicht, EinstAnsicht, Anrufe, Vorgaenge};
+use PraxisherzTelefon\{Anlage, Ansicht, EinstAnsicht, Anrufe, Vorgaenge};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -18,11 +18,11 @@ mkdir("$dir/schluessel", 0700);
 file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 Anlage::$data = "$dir/daten";
-putenv('KIENZLE_ASTERISK=/bin/false');
-putenv('KIENZLE_PROGRAMM=/opt/kienzle/telefon/current');
-$server = ['KIENZLE_BENUTZER' => 'admin', 'KIENZLE_ROLLE' => 'admin', 'KIENZLE_CSRF' => 'c' . str_repeat('0', 31),
-    'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel'])), 'REQUEST_URI' => '/telefon/einstellungen'];
-$k = new KienzleModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+putenv('PRAXISHERZ_ASTERISK=/bin/false');
+putenv('PRAXISHERZ_PROGRAMM=/opt/praxisherz/telefon/current');
+$server = ['PRAXISHERZ_BENUTZER' => 'admin', 'PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_CSRF' => 'c' . str_repeat('0', 31),
+    'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel'])), 'REQUEST_URI' => '/telefon/einstellungen'];
+$k = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
 
 // Leer: Vorgaben
 $cfg = Anlage::laden();
@@ -83,19 +83,19 @@ $status = ['laeuft' => true, 'leitungen' => [$l['id'] => 'Registered'], 'telefon
 $cfg = Anlage::laden();
 $html = Ansicht::uebersicht($cfg, $status, true, false, 'Gespeichert.', null);
 check(str_contains($html, 'angemeldet') && str_contains($html, '1&amp;1 Hauptnummer') && str_contains($html, 'Gespräche gerade: 1'), 'Übersicht');
-$html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], ['nummer' => '202', 'passwort' => 'Testpasswort123456789012'], 'kienzle.praxis.example.org', null, 'Fehler <b>');
+$html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], ['nummer' => '202', 'passwort' => 'Testpasswort123456789012'], 'praxisherz.praxis.example.org', null, 'Fehler <b>');
 // Seit dem Umbau auf Bereiche (links die Leiste, rechts ein Bereich) zeigt die Seite genau einen Bereich: mit Zugang die Telefone, mit Leitung die Leitungen.
 check(str_contains($html, 'Testpasswort123456789012') && str_contains($html, 'Fehler &lt;b&gt;') && !str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'id="telefone"'), 'Einstellungen mit Zugang');
 Ansicht::$admin = true;
 Ansicht::$einstellungen = true;
-$html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], null, 'kienzle.praxis.example.org', null, null);
+$html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], null, 'praxisherz.praxis.example.org', null, null);
 check(str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'class="einst-nav"') && str_contains($html, '<small class="einst-gruppe">Anschluss</small>')
     && str_contains($html, 'href="/telefon/einstellungen?b=leitungen" data-b="leitungen" class="an" aria-current="page"') && !str_contains($html, 'id="telefone"'), 'Einstellungen: Bereich Leitungen, Leiste links');
 Ansicht::$bereich = 'netz';
-$html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, null, null, 'kienzle.praxis.example.org', null, null);
+$html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, null, null, 'praxisherz.praxis.example.org', null, null);
 check(str_contains($html, 'id="netz"') && str_contains($html, 'name="lokal"') && !str_contains($html, 'id="leitungen"'), 'Einstellungen: gewählter Bereich');
 Ansicht::$bereich = 'gibt-es-nicht';
-check(str_contains(EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), false, null, null, 'kienzle.praxis.example.org', null, null), 'id="telefone"'), 'Ohne Admin nur die Telefone');
+check(str_contains(EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), false, null, null, 'praxisherz.praxis.example.org', null, null), 'id="telefone"'), 'Ohne Admin nur die Telefone');
 Ansicht::$bereich = '';
 check(!str_contains($html, 'SIP;geheim') && !str_contains($html, $cfg['leitungen'][0]['passwort']), 'Leitungspasswort nie in der Seite');
 $html = EinstAnsicht::einstellungen($cfg, ['laeuft' => false], $k->csrf(), false, null, null, 'x', null, null);
@@ -209,7 +209,7 @@ check(Vorgaenge::smsVorlage('rezeptbestellung', 'Praxis Dr. med. Erika Beispiel'
 mkdir("$dir/verbindungen", 0700);
 mkdir("$dir/nachrichten", 0770);
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => false]]));
-$ks = new KienzleModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+$ks = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
 Vorgaenge::smsSenden($ks, '20261126_091400_000001', '0170 1234567', 'Ihr Rezept liegt zur Abholung bereit.');
 $smsJobs = glob("$dir/nachrichten/*.json");
 check(count($smsJobs) === 1 && json_decode((string)file_get_contents($smsJobs[0]), true)['an'] === '+491701234567', 'SMS-Auftrag abgelegt');
@@ -272,7 +272,7 @@ Anrufe::meinTelefonSetzen($k, $cfgA, '203');
 check(Anrufe::meinTelefon($k, $cfgA) === '203', 'Mein Telefon gespeichert');
 // Hot Desking: Das Telefon gehört zum Arbeitsplatz und gilt dort für jede Person; ohne Zuordnung bleibt das eigene Telefon.
 wirft(fn() => Anrufe::meinTelefonSetzen($k, $cfgA, '203', true), 'Platz-Telefon ohne Arbeitsplatz', 'Arbeitsplatz');
-$amPlatz = fn(string $wer, string $platz) => new KienzleModul('telefon', ['KIENZLE_BENUTZER' => $wer, 'KIENZLE_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => $platz, 'name' => 'Empfang 1', 'online' => true]))] + $server, "$dir/verbindungen", "$dir/schluessel");
+$amPlatz = fn(string $wer, string $platz) => new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => $wer, 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => $platz, 'name' => 'Empfang 1', 'online' => true]))] + $server, "$dir/verbindungen", "$dir/schluessel");
 $andere = array_values(array_filter(array_column($neb, 'nummer'), fn($n) => (string)$n !== '203'))[0];
 Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, (string)$andere, true);
 check(Anrufe::meinTelefon($amPlatz('admin', 'p1'), $cfgA) === (string)$andere && Anrufe::platzTelefon($amPlatz('admin', 'p1'), $cfgA) === (string)$andere, 'Hot Desking: Telefon des Arbeitsplatzes geht vor');
@@ -394,9 +394,9 @@ file_put_contents("$dir/daten/kienzlefon/vorgaenge/$vid.json.enc", '{}');
 $los = microtime(true) + 1.0;
 $arbeiter = [];
 for ($n = 0; $n < 8; $n++) {
-    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
-        . ' use KienzleTelefon\{Anlage, Anrufe, Vorgaenge}; Anlage::$data = ' . var_export("$dir/daten", true) . ';'
-        . ' $k = new KienzleModul("telefon", ' . var_export(['KIENZLE_BENUTZER' => "person$n"] + $server, true) . ', ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
+    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
+        . ' use PraxisherzTelefon\{Anlage, Anrufe, Vorgaenge}; Anlage::$data = ' . var_export("$dir/daten", true) . ';'
+        . ' $k = new PraxisherzModul("telefon", ' . var_export(['PRAXISHERZ_BENUTZER' => "person$n"] + $server, true) . ', ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' while (microtime(true) < ' . var_export($los, true) . ') usleep(500);'
         . ' for ($i = 0; $i < 5; $i++) { Vorgaenge::kommentieren($k, ' . var_export($vid, true) . ', "Notiz ' . $n . '-$i"); Vorgaenge::anliegenAbhaken($k, ' . var_export($vid, true) . ', ' . $n . ' * 5 + $i, true);'
         . ' Vorgaenge::dringend(' . var_export($vid, true) . ', true); Anrufe::meinTelefonSetzen($k, ' . var_export($cfgA, true) . ', "20" . ($i % 4 + 1)); }';

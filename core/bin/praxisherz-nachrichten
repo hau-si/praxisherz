@@ -1,0 +1,17 @@
+#!/usr/bin/python3 -IB
+"""Nachrichten-Ausgang Praxisherz (als ph-nachrichten, gestartet von systemd).
+
+  praxisherz-nachrichten abarbeiten    SMS und E-Mails der Module verschicken (praxisherz-nachrichten.timer, alle 20 Sekunden)
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from praxisherz import nachrichten  # noqa: E402
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['abarbeiten']:
+        nachrichten.abarbeiten()
+        sys.exit(0)
+    print(__doc__.strip(), file=sys.stderr)
+    sys.exit(2)

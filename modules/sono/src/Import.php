@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Übernahme alter Bilderordner (z. B. aus einem früheren Programm, das Sonobilder je Patient in Ordnern abgelegt hat).

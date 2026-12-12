@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Start aus T2med (Schema praxisherz-fragebogen://, zentraler Starter der Basis → POST /starter/fragebogen): Patient aus T2med lesen,
@@ -48,7 +48,7 @@ final class Start {
     /** Zweiter Knopf in T2med: öffnet mit dem Patienten gleich die Score-Seite. */
     public const SCHEMA_SCORES = 'praxisherz-scores';
 
-    public static function anlegen(\KienzleModul $k, array $eingabe, Fhir $fhir, string $host, ?int $jetzt = null): array {
+    public static function anlegen(\PraxisherzModul $k, array $eingabe, Fhir $fhir, string $host, ?int $jetzt = null): array {
         $jetzt ??= time();
         $kontext = (string)($eingabe['context_id'] ?? '');
         $token = (string)($eingabe['oauth_token'] ?? '');
@@ -85,7 +85,7 @@ final class Start {
      * frisch gelesen), höchstens 4 Stunden wie ein Aufruf aus T2med. Liefert den Patienten mit „kontext“ wie patient().
      */
     public static function ohneAkte(string $kontext, array $p, ?int $jetzt = null): array {
-        \KienzleFhir::kontextPruefen($kontext);
+        \PraxisherzFhir::kontextPruefen($kontext);
         $jetzt ??= time();
         $patient = ['pid' => $p['id'], 'nummer' => (string)($p['nummer'] ?? ''), 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
             'geschlecht' => Boegen::geschlecht((string)($p['geschlecht'] ?? '')), 'ohne_akte' => true];
@@ -121,7 +121,7 @@ final class Start {
         return is_array($p) ? $p + ['kontext' => $kontext, 'bis' => (int)$z['bis']] : null;
     }
 
-    public static function token(\KienzleModul $k, string $kontext, ?int $jetzt = null): ?string {
+    public static function token(\PraxisherzModul $k, string $kontext, ?int $jetzt = null): ?string {
         if (self::patient($kontext, $jetzt) === null) return null;
         $s = Speicher::pdo()->prepare('SELECT token FROM kontexte WHERE kontext = ?');
         $s->execute([$kontext]);
@@ -142,21 +142,21 @@ final class Start {
     }
 
     /**
-     * Patient dieses Tabs an ein anderes Modul weitergeben (KienzleUebergabe der Basis), mit dem T2med-Zugang dieses Kontexts.
+     * Patient dieses Tabs an ein anderes Modul weitergeben (PraxisherzUebergabe der Basis), mit dem T2med-Zugang dieses Kontexts.
      * Liefert den Code für /<ziel>/#uebergabe=<code>.
      */
-    public static function uebergeben(\KienzleModul $k, string $ziel, string $kontext, ?int $jetzt = null): string {
+    public static function uebergeben(\PraxisherzModul $k, string $ziel, string $kontext, ?int $jetzt = null): string {
         $jetzt ??= time();
-        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
-        \KienzleFhir::kontextPruefen($kontext);
-        return \KienzleUebergabe::schreiben('fragebogen', $ziel, $kontext, self::token($k, $kontext, $jetzt) ?? '', (int)(self::patient($kontext, $jetzt)['bis'] ?? 0), '', $jetzt);
+        if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        \PraxisherzFhir::kontextPruefen($kontext);
+        return \PraxisherzUebergabe::schreiben('fragebogen', $ziel, $kontext, self::token($k, $kontext, $jetzt) ?? '', (int)(self::patient($kontext, $jetzt)['bis'] ?? 0), '', $jetzt);
     }
 
     /** Übergabe aus einem anderen Modul einlösen: wie ein Aufruf aus T2med (Patient sofort laden); liefert den Startcode für einloesen(). */
-    public static function ausUebergabe(\KienzleModul $k, string $von, string $code, Fhir $fhir, string $host, ?int $jetzt = null): string {
+    public static function ausUebergabe(\PraxisherzModul $k, string $von, string $code, Fhir $fhir, string $host, ?int $jetzt = null): string {
         $jetzt ??= time();
-        if (!class_exists('KienzleUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
-        $d = \KienzleUebergabe::lesen($von, 'fragebogen', $code, $jetzt);
+        if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
+        $d = \PraxisherzUebergabe::lesen($von, 'fragebogen', $code, $jetzt);
         $basis = $d['basis'] !== '' && $fhir->erlaubt($d['basis']) ? $d['basis'] : $fhir->basisUrl();
         self::$sofort = true;
         try {

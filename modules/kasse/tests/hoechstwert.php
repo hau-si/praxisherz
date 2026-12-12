@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Höchstwerte der Laborziffern (H1–H4) und Rückfrage bei fehlender Unterschrift.
 date_default_timezone_set('Europe/Berlin');
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, FhirClient, GoaeVerzeichnis, Hoechstwert, HttpClient, InvoiceReceipt, Money, Problem, Suite, Vorgaenge};
+use PraxisherzKasse\{App, Config, FhirClient, GoaeVerzeichnis, Hoechstwert, HttpClient, InvoiceReceipt, Money, Problem, Suite, Vorgaenge};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function problem(callable $fn, string $message, int $http): Problem {
@@ -14,7 +14,7 @@ final class NoNetwork extends HttpClient {
     public function request(string $method, string $url, array $headers, ?array $body = null, string $caFile = '', bool $pinCertificate = false): array { throw new RuntimeException('Kein Netz im Test: ' . $url); }
 }
 function config(string $state): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state; $v['app']['encryption_key'] = str_repeat('c', 64);
     $v['sumup'] = ['mode' => 'mock']; $v['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG'];
     $v['practice'] = ['name' => 'Praxis Beispiel', 'street' => 'Musterstraße 1', 'city' => '12345 Musterstadt'];
@@ -36,7 +36,7 @@ try {
 
     // Rechnung: unter dem Höchstwert bleibt alles, darüber Einzelleistungen 0 € und die Höchstwert-Ziffer.
     $lab = static fn(string $code, int $punkte, string $faktor = '1.15', int $satz = 0) => ['id' => bin2hex(random_bytes(16)), 'label' => 'Labor ' . $code, 'goae_code' => $code, 'factor' => $faktor,
-        'fee_type' => 'lab', 'on_request' => 0, 'vat_rate' => $satz, 'reason' => '', 'price_cents' => GoaeVerzeichnis::gebuehr($punkte, KienzleKasse\ServiceCatalog::units($faktor))];
+        'fee_type' => 'lab', 'on_request' => 0, 'vat_rate' => $satz, 'reason' => '', 'price_cents' => GoaeVerzeichnis::gebuehr($punkte, PraxisherzKasse\ServiceCatalog::units($faktor))];
     $wenig = [$lab('3562.H1', 40), $lab('3565.H1', 40)];
     check(Hoechstwert::anwenden($wenig) === $wenig, 'Unter dem Höchstwert verändert');
     $viele = [];
@@ -98,7 +98,7 @@ try {
     $e = problem(fn() => $app->start($v2, ['services' => [$sig], 'request_id' => App::id(), 'method' => 'cash']), 'Zahlung ohne Unterschrift ohne Rückfrage angenommen', 409);
     check(str_contains($e->getMessage(), 'Ultraschall auf Wunsch') && str_contains($e->getMessage(), 'Unterschrift'), 'Meldung ohne Leistung: ' . $e->getMessage());
     check($app->db->one('SELECT COUNT(*) n FROM payments WHERE visit_id=?', [$v2['id']])['n'] === 0, 'Abgelehnte Zahlung gespeichert');
-    $_SERVER['KIENZLE_BENUTZER'] = 'anna'; $_SERVER['KIENZLE_NAME'] = 'Anna%20Beispiel'; Suite::$helper = dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+    $_SERVER['PRAXISHERZ_BENUTZER'] = 'anna'; $_SERVER['PRAXISHERZ_NAME'] = 'Anna%20Beispiel'; Suite::$helper = dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
     $ok = $app->start($v2, ['services' => [$sig], 'request_id' => App::id(), 'method' => 'cash', 'ohne_unterschrift' => true]);
     check($ok['payment_status'] === 'successful', 'Bestätigte Zahlung ohne Unterschrift abgelehnt');
     // Bestätigung mit Namen vermerkt: an der Zahlung, in den Vorgängen und im Protokoll (ohne Patientendaten).

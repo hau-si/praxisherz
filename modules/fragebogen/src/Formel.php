@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /** Eine Angabe, die die Formel braucht, fehlt noch (kein Fehler der Formel). */
 final class FormelFehlt extends \RuntimeException {

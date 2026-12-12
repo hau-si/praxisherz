@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Google-Stimmen (Chirp3-HD, Deutsch) zur Auswahl und eine kurze Hörprobe (Wunsch des Nutzers 10.12.2026). An Google geht nur der feste
@@ -30,7 +30,7 @@ final class Stimmprobe {
     public static function gueltig(string $stimme): bool { return (bool)preg_match('/^[a-z]{2}-[A-Z]{2}-[A-Za-z0-9-]{1,50}$/D', $stimme); }
 
     /** Hörprobe als MP3 (zwischengespeichert). Schlüssel: der gespeicherte der Anlage. */
-    public static function mp3(\KienzleModul $k, string $stimme, string $tempo): string {
+    public static function mp3(\PraxisherzModul $k, string $stimme, string $tempo): string {
         if (!self::gueltig($stimme)) throw new \InvalidArgumentException('Unbekannte Stimme.');
         $t = round((float)str_replace(',', '.', $tempo !== '' ? $tempo : '0.93'), 2);
         if ($t < 0.25 || $t > 2.0) throw new \InvalidArgumentException('Sprechtempo von 0,25 bis 2.');

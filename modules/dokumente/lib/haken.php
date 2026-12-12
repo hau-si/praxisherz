@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls dokumente (laufen als ks-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki.
+// Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleDokumente\{Dokumente, Faxen, Ki, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Dokumente, Faxen, Ki, Speicher, Verarbeitung};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -20,7 +20,7 @@ try {
         exit(0);
     }
     if ($haken === 'verarbeiten') {
-        // Dienst kienzle-dokumente-verarbeiten (jede Minute, ohne Netz). Nur Zahlen ins Protokoll, nie Namen oder Inhalte.
+        // Dienst praxisherz-dokumente-verarbeiten (jede Minute, ohne Netz). Nur Zahlen ins Protokoll, nie Namen oder Inhalte.
         $neu = Verarbeitung::holen();
         $fertig = Verarbeitung::lauf();
         $weg = Dokumente::aufraeumen() + Faxen::aufraeumen();
@@ -35,7 +35,7 @@ try {
         exit(0);
     }
     if ($haken === 'ki') {
-        // Dienst kienzle-dokumente-ki (jede Minute, nur mit Marke ki.an).
+        // Dienst praxisherz-dokumente-ki (jede Minute, nur mit Marke ki.an).
         [$ok, $fehler, $wartet] = Ki::lauf(dk_modul());
         if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen" . ($wartet ? ', KI beschäftigt' : '') . ".\n";
         exit(0);

@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /** SQLite-Datenbank des Moduls (Dokumente, Aufgaben, Verlauf, Einstellungen); Schema über user_version. Dateien liegen in <daten>/dateien, Faxe zum Senden in <daten>/ausgang. */
 final class Speicher {
-    public static string $data = '/var/lib/kienzle/dokumente';
+    public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
     public const VERSION = 3;

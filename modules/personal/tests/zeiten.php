@@ -2,8 +2,8 @@
 declare(strict_types=1);
 // Modul personal: Zeiterfassung (Stempeln, Umkleidezeit, Pflichtpause ergänzen, Warnungen, Korrektur mit Grund, Chip, Auswertung). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzlePersonal\{Personal, Speicher, Zeiten};
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+use PraxisherzPersonal\{Personal, Speicher, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -136,7 +136,7 @@ Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zei
 $nacht = Zeiten::nachtragen($id, ['tag' => '2026-10-24', 'kommt' => '22:00', 'geht' => '06:00', 'pausen' => '01:00-01:30', 'grund' => 'Nachtdienst nachgetragen'], $erika, true);
 $z = Zeiten::eintrag($nacht);
 check(date('Y-m-d H:i', $z['geht']) === '2026-10-25 06:00' && $z['geht'] - $z['kommt'] === 9 * 3600 && date('Y-m-d H:i', $z['pausen'][0]['von']) === '2026-10-25 01:00' && $z['pausen'][0]['bis'] - $z['pausen'][0]['von'] === 1800, 'Zeitumstellung: Gehen nach der Uhr, neun Stunden');
-$zu = \KienzlePersonal\Abschluss::zuschlag(Zeiten::tage($m, '2026-10-24', '2026-10-24'));
+$zu = \PraxisherzPersonal\Abschluss::zuschlag(Zeiten::tage($m, '2026-10-24', '2026-10-24'));
 check($zu['nacht'] === 510 && $zu['sonntag'] === 390, 'Zeitumstellung: Nacht- und Sonntagsminuten nach der Uhr');
 Speicher::pdo()->prepare('DELETE FROM zeiten WHERE id = ?')->execute([$nacht]);
 Speicher::pdo()->prepare('DELETE FROM pausen WHERE zeit = ?')->execute([$nacht]);

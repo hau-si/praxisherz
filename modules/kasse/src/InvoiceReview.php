@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Nachbearbeitung einer nicht erkannten T2med-Rechnung: Sucht die Beschriftungen (Nummer, Datum, Betrag, Patient) mit ihren Positionen

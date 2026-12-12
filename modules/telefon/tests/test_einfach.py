@@ -59,8 +59,8 @@ class Einstellungen(unittest.TestCase):
         """TEXTE/TASTEN/FUNKTIONEN in src/Einfach.php müssen gleich bleiben."""
         if not shutil.which('php'):
             self.skipTest('php fehlt')
-        code = ("require 'src/Anlage.php'; require 'src/Einfach.php'; echo json_encode(['t' => KienzleTelefon\\Einfach::TEXTE, "
-                "'k' => KienzleTelefon\\Einfach::TASTEN, 'f' => KienzleTelefon\\Einfach::FUNKTIONEN]);")
+        code = ("require 'src/Anlage.php'; require 'src/Einfach.php'; echo json_encode(['t' => PraxisherzTelefon\\Einfach::TEXTE, "
+                "'k' => PraxisherzTelefon\\Einfach::TASTEN, 'f' => PraxisherzTelefon\\Einfach::FUNKTIONEN]);")
         r = subprocess.run(['php', '-r', code], cwd=MODUL, capture_output=True, text=True, check=True)
         d = json.loads(r.stdout)
         self.assertEqual({k: list(v) for k, v in ke.TEXTE.items()}, d['t'])

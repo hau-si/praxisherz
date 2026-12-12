@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Modul tasks: Fachlogik (Zeiträume, Abhaken, Arbeitsplatz heute, Funktionen, Gerätebuch). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{Aufgaben, Geraete, Speicher};
+use PraxisherzTasks\{Aufgaben, Geraete, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -59,17 +59,17 @@ Aufgaben::platzWaehlen('anna', 0);
 check(Aufgaben::platzVon('anna')['quelle'] === 'plan', 'Wahl zurückgenommen');
 check(fehler(fn() => Aufgaben::platzWaehlen('anna', 999), 'gibt es nicht'), 'unbekannter Arbeitsplatz bei der Wahl');
 // Dienstplan des Moduls Personal: geht vor dem Wochenplan, die eigene Wahl vor beidem
-\KienzleTasks\Dienstplan::melden();
-check(!is_file(\KienzleTasks\Dienstplan::$austausch . '/plaetze.json'), 'ohne Austauschordner wird nichts gemeldet');
+\PraxisherzTasks\Dienstplan::melden();
+check(!is_file(\PraxisherzTasks\Dienstplan::$austausch . '/plaetze.json'), 'ohne Austauschordner wird nichts gemeldet');
 $aus = sys_get_temp_dir() . '/tasks-austausch-' . bin2hex(random_bytes(4));
 mkdir($aus, 0700);
 register_shutdown_function(static function () use ($aus) { exec('rm -r ' . escapeshellarg($aus)); });
-\KienzleTasks\Dienstplan::$austausch = $aus;
-\KienzleTasks\Dienstplan::melden();
+\PraxisherzTasks\Dienstplan::$austausch = $aus;
+\PraxisherzTasks\Dienstplan::melden();
 $gemeldet = json_decode((string)file_get_contents("$aus/plaetze.json"), true);
 check($gemeldet['format'] === 1 && in_array(['id' => $labor, 'name' => 'Labor'], $gemeldet['plaetze'], true) && count($gemeldet['plaetze']) === count(Aufgaben::plaetze()), 'Arbeitsplätze für den Dienstplan gemeldet');
 Aufgaben::platzSpeichern($labor, 'Labor', 12);
-\KienzleTasks\Dienstplan::melden();
+\PraxisherzTasks\Dienstplan::melden();
 check(in_array(['id' => $labor, 'name' => 'Labor', 'farbe' => 12], json_decode((string)file_get_contents("$aus/plaetze.json"), true)['plaetze'], true), 'Farbe des Arbeitsplatzes gemeldet');
 try { Aufgaben::platzSpeichern($labor, 'Labor', 21); check(false, 'unbekannte Farbe angenommen'); } catch (InvalidArgumentException $e) { check(true, ''); }
 Aufgaben::platzSpeichern($labor, 'Labor');
@@ -77,20 +77,20 @@ check((int)array_column(Aufgaben::plaetze(), 'farbe', 'id')[$labor] === 12, 'Umb
 Aufgaben::platzSpeichern($labor, 'Labor', 0);
 $morgen = date('Y-m-d', strtotime('+1 day'));
 file_put_contents("$aus/dienstplan.json", json_encode(['format' => 1, 'tage' => [$heute => ['anna' => [[450, 780, $empfang], [900, 1080, $labor], 'unsinn', [1, 2, 0]], 'ben' => [[450, 780, 999]]], $morgen => ['anna' => [[900, 1080, $labor], [450, 780, $empfang]]]]]));
-\KienzleTasks\Dienstplan::vergessen();
-\KienzleTasks\Dienstplan::$minute = 600;
+\PraxisherzTasks\Dienstplan::vergessen();
+\PraxisherzTasks\Dienstplan::$minute = 600;
 check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'dienst'], 'Dienstplan vor dem Wochenplan: laufender Dienst');
-\KienzleTasks\Dienstplan::$minute = 800;
+\PraxisherzTasks\Dienstplan::$minute = 800;
 check(Aufgaben::platzVon('anna')['platz'] === $labor, 'zwischen zwei Diensten gilt der nächste');
-\KienzleTasks\Dienstplan::$minute = 1200;
+\PraxisherzTasks\Dienstplan::$minute = 1200;
 check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'dienst'] && Aufgaben::platzVon('anna', $morgen)['platz'] === $labor, 'nach dem letzten Dienst der letzte; an anderen Tagen der erste gemeldete');
 check(Aufgaben::platzVon('ben')['quelle'] !== 'dienst' && Aufgaben::platzVon('carla')['quelle'] !== 'dienst', 'unbekannter Arbeitsplatz oder niemand gemeldet: Dienstplan zählt nicht');
 Aufgaben::platzWaehlen('anna', $empfang);
 check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'wahl'], 'eigene Wahl geht auch vor dem Dienstplan');
 Aufgaben::platzWaehlen('anna', 0);
-\KienzleTasks\Dienstplan::$austausch = '/var/spool/kienzle/austausch/personal_tasks';
-\KienzleTasks\Dienstplan::vergessen();
-\KienzleTasks\Dienstplan::$minute = null;
+\PraxisherzTasks\Dienstplan::$austausch = '/var/spool/praxisherz/austausch/personal_tasks';
+\PraxisherzTasks\Dienstplan::vergessen();
+\PraxisherzTasks\Dienstplan::$minute = null;
 check(Aufgaben::besetzung([$anna, $ben]) === [$labor => ['Anna Muster']], 'Besetzung heute');
 
 // Funktionen: einzelne Personen und Gruppe der Basis
@@ -198,23 +198,23 @@ check(Aufgaben::aufgabe($ein) === null && count(array_filter(Aufgaben::verlauf(3
 
 // Mustervorlagen: übernehmen, nichts doppelt, Messwert-Aufgaben mit Sollbereich
 $vor = count(Aufgaben::liste());
-check(fehler(fn() => KienzleTasks\Muster::uebernehmen('gibtsnicht', 'alle'), 'gibt es nicht') && fehler(fn() => KienzleTasks\Muster::uebernehmen('labor', 'platz:999'), 'Gilt für') && count(Aufgaben::liste()) === $vor, 'Muster: falsche Angaben legen nichts an');
-$erg = KienzleTasks\Muster::uebernehmen('impfstoffe', "funktion:$impf");
+check(fehler(fn() => PraxisherzTasks\Muster::uebernehmen('gibtsnicht', 'alle'), 'gibt es nicht') && fehler(fn() => PraxisherzTasks\Muster::uebernehmen('labor', 'platz:999'), 'Gilt für') && count(Aufgaben::liste()) === $vor, 'Muster: falsche Angaben legen nichts an');
+$erg = PraxisherzTasks\Muster::uebernehmen('impfstoffe', "funktion:$impf");
 $mt = array_values(array_filter(Aufgaben::liste(), fn($x) => $x['titel'] === 'Kühlschrank Impfstoffe: Temperatur ablesen'))[0] ?? null;
 check($erg['neu'] + $erg['vorhanden'] === 3 && $erg['neu'] >= 2 && $mt && (int)$mt['mess'] === 1 && $mt['einheit'] === '°C' && (float)$mt['soll_min'] === 2.0 && (float)$mt['soll_max'] === 8.0 && $mt['art'] === 'funktion', 'Muster übernommen, Messwert mit Sollbereich');
-check(KienzleTasks\Muster::uebernehmen('impfstoffe', "funktion:$impf") === ['neu' => 0, 'vorhanden' => 3] && KienzleTasks\Muster::uebernehmen('impfstoffe', 'alle')['neu'] === 3, 'Muster: am selben Ort nicht doppelt, an anderem Ort neu');
-foreach (KienzleTasks\Muster::VORLAGEN as $mk => $mv) foreach ($mv['aufgaben'] as $m) check(isset(Aufgaben::INTERVALLE[$m[1]]) && mb_strlen($m[0]) <= 120 && $m[1] !== 'tage' && $m[1] !== 'einmal', "Muster $mk: gültige Aufgabe " . $m[0]);
+check(PraxisherzTasks\Muster::uebernehmen('impfstoffe', "funktion:$impf") === ['neu' => 0, 'vorhanden' => 3] && PraxisherzTasks\Muster::uebernehmen('impfstoffe', 'alle')['neu'] === 3, 'Muster: am selben Ort nicht doppelt, an anderem Ort neu');
+foreach (PraxisherzTasks\Muster::VORLAGEN as $mk => $mv) foreach ($mv['aufgaben'] as $m) check(isset(Aufgaben::INTERVALLE[$m[1]]) && mb_strlen($m[0]) <= 120 && $m[1] !== 'tage' && $m[1] !== 'einmal', "Muster $mk: gültige Aufgabe " . $m[0]);
 
 // Pinnwand: Notizen je Arbeitsplatz, bleiben bis zum Abhaken
-check(fehler(fn() => KienzleTasks\Notizen::anlegen(999, 'x', $anna), 'Arbeitsplatz') && fehler(fn() => KienzleTasks\Notizen::anlegen($empfang, '  ', $anna), 'fehlt'), 'Notiz: Arbeitsplatz und Text nötig');
-$n1 = KienzleTasks\Notizen::anlegen($empfang, 'Toner fast leer, Ersatz bestellt.', $anna, time() - 3600);
-$n2 = KienzleTasks\Notizen::anlegen($empfang, 'Schlüssel liegt im Fach.', $anna);
-$of = KienzleTasks\Notizen::offen();
-check(array_column($of[$empfang], 'id') == [$n1, $n2] && !isset($of[$labor]) && KienzleTasks\Notizen::anzahl() === 2, 'offene Notizen je Arbeitsplatz, älteste zuerst');
-KienzleTasks\Notizen::erledigen($n1, ['login' => 'ben', 'name' => 'Ben Beispiel']);
-check(fehler(fn() => KienzleTasks\Notizen::erledigen($n1, $anna), 'schon abgehakt') && KienzleTasks\Notizen::anzahl() === 1 && KienzleTasks\Notizen::erledigt()[0]['erledigt_name'] === 'Ben Beispiel', 'abgehakt: verschwindet, bleibt im Verlauf');
+check(fehler(fn() => PraxisherzTasks\Notizen::anlegen(999, 'x', $anna), 'Arbeitsplatz') && fehler(fn() => PraxisherzTasks\Notizen::anlegen($empfang, '  ', $anna), 'fehlt'), 'Notiz: Arbeitsplatz und Text nötig');
+$n1 = PraxisherzTasks\Notizen::anlegen($empfang, 'Toner fast leer, Ersatz bestellt.', $anna, time() - 3600);
+$n2 = PraxisherzTasks\Notizen::anlegen($empfang, 'Schlüssel liegt im Fach.', $anna);
+$of = PraxisherzTasks\Notizen::offen();
+check(array_column($of[$empfang], 'id') == [$n1, $n2] && !isset($of[$labor]) && PraxisherzTasks\Notizen::anzahl() === 2, 'offene Notizen je Arbeitsplatz, älteste zuerst');
+PraxisherzTasks\Notizen::erledigen($n1, ['login' => 'ben', 'name' => 'Ben Beispiel']);
+check(fehler(fn() => PraxisherzTasks\Notizen::erledigen($n1, $anna), 'schon abgehakt') && PraxisherzTasks\Notizen::anzahl() === 1 && PraxisherzTasks\Notizen::erledigt()[0]['erledigt_name'] === 'Ben Beispiel', 'abgehakt: verschwindet, bleibt im Verlauf');
 Speicher::pdo()->exec('UPDATE notizen SET erledigt = ' . (time() - 40 * 86400) . " WHERE id = $n1");
-KienzleTasks\Notizen::anlegen($labor, 'Techniker kommt Donnerstag.', $anna);
+PraxisherzTasks\Notizen::anlegen($labor, 'Techniker kommt Donnerstag.', $anna);
 check((int)Speicher::pdo()->query("SELECT COUNT(*) FROM notizen WHERE id = $n1")->fetchColumn() === 0, 'alte abgehakte Notizen werden gelöscht');
 
 // Geräteakte: PDF-Dokumente
@@ -230,8 +230,8 @@ $d2 = Geraete::dokumentSpeichern($steri, 'Kopie.pdf', $pdf, $anna);
 check(Geraete::dokumentLoeschen($d1) === $steri && is_file($dd['pfad']) && Geraete::dokument($d1) === null, 'gleiche Datei zweimal: beim ersten Löschen bleibt sie');
 Geraete::dokumentLoeschen($d2);
 check(!is_file($dd['pfad']) && Geraete::dokumente($steri) === [] && fehler(fn() => Geraete::dokumentLoeschen($d2), 'gibt es nicht'), 'letzter Verweis gelöscht: Datei weg');
-$q = KienzleTasks\Qr::matrix('https://praxis.example.org/tasks/geraete?geraet=1');
-check(count($q) >= 21 && count($q) === count($q[0]) && $q[0][0] === true && str_starts_with(KienzleTasks\Qr::svg('x'), '<svg'), 'QR-Code für das Etikett');
+$q = PraxisherzTasks\Qr::matrix('https://praxis.example.org/tasks/geraete?geraet=1');
+check(count($q) >= 21 && count($q) === count($q[0]) && $q[0][0] === true && str_starts_with(PraxisherzTasks\Qr::svg('x'), '<svg'), 'QR-Code für das Etikett');
 
 // Fälligkeit im Zeitraum und Vorlauf (Wunsch des Nutzers 01.12.2026)
 $basis = ['n' => 0, 'start' => '', 'wochentage' => '12345', 'erstellt' => 0];

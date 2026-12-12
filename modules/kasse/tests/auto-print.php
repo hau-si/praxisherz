@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Rechnung automatisch drucken: T2med-Rechnung auf dem Praxisdrucker, App-Rechnung wahlweise
 // auf Praxis- oder Bondrucker (TM-m10 per Samba, TM-m30III per CUPS-RAW).
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, HttpClient, OfficePrinter, Problem, ReceiptPrinter, T2medInvoice};
+use PraxisherzKasse\{App, Config, HttpClient, OfficePrinter, Problem, ReceiptPrinter, T2medInvoice};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn, string $message, int $http = 0): Problem {
@@ -42,15 +42,15 @@ final class PrintHttp extends HttpClient {
     }
 }
 function values(string $model = 'tm-m10', string $transport = 'samba'): array {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-print-' . bin2hex(random_bytes(6));
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
     $v['fhir'] = ['mode' => 'live', 'base_url' => 'https://t2med.test/aps/fhir/api/r4', 'launch_urls' => ['https://t2med.test/aps/fhir/api/r4'], 'api_key' => 'f', 'entry_code' => 'ZAHLUNG', 'ca_file' => ''];
     $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14];
     $v['practice'] = ['name' => 'Testpraxis', 'street' => 'Praxisstraße 1', 'city' => '12345 Musterstadt'];
-    $v['office_printing'] = ['enabled' => true, 'cups_server' => 'kienzlebox:631', 'queue' => 'Praxisdrucker', 'media' => 'A4', 'duplex' => false];
-    $v['printing'] = ['enabled' => true, 'model' => $model, 'transport' => $transport, 'share' => '//kienzlebox/TMm10', 'cups_server' => '', 'queue' => 'TMm10', 'cut' => true];
+    $v['office_printing'] = ['enabled' => true, 'cups_server' => 'praxisbox:631', 'queue' => 'Praxisdrucker', 'media' => 'A4', 'duplex' => false];
+    $v['printing'] = ['enabled' => true, 'model' => $model, 'transport' => $transport, 'share' => '//praxisbox/TMm10', 'cups_server' => '', 'queue' => 'TMm10', 'cut' => true];
     return $v;
 }
 function visit(App $app, string $context = 'print'): array {
@@ -110,7 +110,7 @@ try {
     check($printed["invoice_print"]["status"] === "done" && str_contains($printed['invoice_print']['info'], 'Praxisdrucker-7'), 'T2med-Rechnung nicht gedruckt');
     $job = $office->jobs[0];
     check($job['data'] === $pdf, 'Original-PDF nicht unverändert gedruckt');
-    check(array_slice($job['args'], 0, 7) === ['/usr/bin/lp', '-h', 'kienzlebox:631', '-d', 'Praxisdrucker', '-t', 'Rechnung RE2026-0042'], 'Falscher lp-Aufruf: ' . implode(' ', $job['args']));
+    check(array_slice($job['args'], 0, 7) === ['/usr/bin/lp', '-h', 'praxisbox:631', '-d', 'Praxisdrucker', '-t', 'Rechnung RE2026-0042'], 'Falscher lp-Aufruf: ' . implode(' ', $job['args']));
     check(in_array('media=A4', $job['args'], true) && !str_contains(implode(' ', $job['args']), 'Musterfrau'), 'Druckoptionen/Titel falsch');
     check($receipt->cupsJobs === [] && $receipt->sambaJobs === [], 'T2med-Rechnung auf dem Bondrucker gedruckt');
     $app->invoicePrint($v1, ['payment_id' => $payment['id']]);
@@ -207,7 +207,7 @@ try {
     $a4 = end($office->jobs)['data'];
     check(str_starts_with($a4, '%PDF-'), 'App-Rechnung nicht als PDF');
     if (is_executable('/usr/bin/pdfinfo')) {   // Seitengröße prüfen (poppler-utils)
-        $info = KienzleKasse\Command::run(['/usr/bin/pdfinfo', '-'], $a4);
+        $info = PraxisherzKasse\Command::run(['/usr/bin/pdfinfo', '-'], $a4);
         check(str_contains($info['output'], '(A4)'), 'App-Rechnung nicht auf A4: ' . $info['output']);
     }
 

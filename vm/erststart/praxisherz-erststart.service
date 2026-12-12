@@ -5,14 +5,14 @@ Description=Praxisherz: Erststart (Wartungszugang, Lizenzschlüssel, Installatio
 After=network-online.target cloud-init.service
 Wants=network-online.target
 Before=getty@tty1.service
-ConditionPathExists=!/var/lib/kienzle/core/core.sqlite
+ConditionPathExists=!/var/lib/praxisherz/core/core.sqlite
 
 [Service]
 Type=oneshot
 ExecStartPre=/usr/bin/python3 /usr/local/sbin/praxisherz-konto
 # Kanal je nach Bauzweig (vm/dateien.py schreibt die Datei): aus main „stabil“; nicht signierte Versionen nur nach Warnung und Rückfrage am Bildschirm.
 EnvironmentFile=/etc/praxisherz-erststart.env
-ExecStart=/usr/bin/python3 /usr/local/sbin/kienzle-holen $PRAXISHERZ_OPTIONEN --name praxisherz
+ExecStart=/usr/bin/python3 /usr/local/sbin/praxisherz-holen $PRAXISHERZ_OPTIONEN --name praxisherz
 Restart=on-failure
 RestartSec=120
 StandardInput=tty

@@ -44,7 +44,7 @@ class Symbole(unittest.TestCase):
         return subprocess.run(['php', '-r', f'require "{ROOT}/core/php/bootstrap.php"; {code}'], capture_output=True, text=True, check=True).stdout
 
     def test_sammlung_fuer_skripte_ist_aktuell(self):
-        self.assertEqual((ROOT / 'core/public/assets/symbole.svg').read_text(), self.php('echo Kienzle\\Core\\Symbole::sammlung();'),
+        self.assertEqual((ROOT / 'core/public/assets/symbole.svg').read_text(), self.php('echo Praxisherz\\Core\\Symbole::sammlung();'),
                          'core/public/assets/symbole.svg neu erzeugen (Befehl in docs/MODUL-GESTALTUNG.md, Abschnitt Symbole)')
 
     def test_tabelle_ist_vollstaendig_und_sauber(self):
@@ -52,10 +52,10 @@ class Symbole(unittest.TestCase):
         namen = re.findall(r"^        '([a-z0-9-]+)' => '<", text, re.M)
         self.assertGreater(len(namen), 60)
         self.assertEqual(len(namen), len(set(namen)), 'Symbolnamen doppelt')
-        gruppen = self.php('echo implode(",", array_merge(...array_values(Kienzle\\Core\\Symbole::GRUPPEN)));').split(',')
+        gruppen = self.php('echo implode(",", array_merge(...array_values(Praxisherz\\Core\\Symbole::GRUPPEN)));').split(',')
         self.assertEqual(sorted(gruppen), sorted(namen), 'jedes Symbol steht in genau einer Gruppe')
         self.assertNotIn('stroke-width', text.split('public static function svg')[0], 'Strichstärke kommt nur vom umgebenden <svg> (2)')
-        self.assertIn('class="tag t2med"', self.php('echo Kienzle\\Core\\Symbole::t2medMarke();'))
+        self.assertIn('class="tag t2med"', self.php('echo Praxisherz\\Core\\Symbole::t2medMarke();'))
 
     def test_module_zeichnen_nichts_selbst(self):
         for modul in MODULE:
@@ -65,7 +65,7 @@ class Symbole(unittest.TestCase):
                     continue
                 text = f.read_text(errors='replace')
                 with self.subTest(datei=rel):
-                    self.assertIsNone(ZEICHNUNG.search(text), 'eigene Zeichnung – bitte KienzleModul::symbol(…) bzw. Praxisherz.symbol(…) nutzen (core/php/Symbole.php)')
+                    self.assertIsNone(ZEICHNUNG.search(text), 'eigene Zeichnung – bitte PraxisherzModul::symbol(…) bzw. Praxisherz.symbol(…) nutzen (core/php/Symbole.php)')
                     self.assertEqual([s for s in STRICH.findall(text) if s != '2'], [], 'Strichstärke einheitlich 2')
 
     def test_keine_emoji_als_symbol(self):
@@ -90,11 +90,11 @@ class Symbole(unittest.TestCase):
 
     def test_module_melden_schnittstelle_3_wenn_sie_symbole_nutzen(self):
         for modul in MODULE:
-            nutzt = any('KienzleModul::symbol' in f.read_text(errors='replace') or 'KienzleModul::t2medMarke' in f.read_text(errors='replace') for f in quelltexte(modul))
+            nutzt = any('PraxisherzModul::symbol' in f.read_text(errors='replace') or 'PraxisherzModul::t2medMarke' in f.read_text(errors='replace') for f in quelltexte(modul))
             api = re.search(r'^core_api = "(\d+)"', (ROOT / 'modules' / modul / 'module.toml').read_text(), re.M).group(1)
             with self.subTest(modul=modul):
                 if nutzt:
-                    self.assertGreaterEqual(int(api), 3, 'KienzleModul::symbol gibt es erst mit core_api = "3"')
+                    self.assertGreaterEqual(int(api), 3, 'PraxisherzModul::symbol gibt es erst mit core_api = "3"')
 
 
 if __name__ == '__main__':

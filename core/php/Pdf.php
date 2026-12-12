@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Kleiner PDF-Schreiber für einfache Blätter (Praxisaushang): A4, Standardschriften Helvetica und Helvetica-Bold (WinAnsi, deckt

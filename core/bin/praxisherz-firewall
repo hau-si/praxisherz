@@ -1,0 +1,26 @@
+#!/usr/bin/python3 -IB
+"""Firewall Praxisherz (nur root, gestartet von systemd).
+
+  praxisherz-firewall anwenden    Anfrage des Webinterfaces verarbeiten (praxisherz-firewall.path)
+  praxisherz-firewall laden       bestätigte Regeln beim Start laden (praxisherz-firewall.service)
+  praxisherz-firewall nachziehen  bestätigte Regeln um neue Ports der Basis ergänzen und laden (Installer)
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+from praxisherz import firewall  # noqa: E402
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['anwenden']:
+        firewall.handle()
+        sys.exit(0)
+    if sys.argv[1:] == ['laden']:
+        sys.exit(firewall.boot())
+    if sys.argv[1:] == ['nachziehen']:
+        ergebnis = firewall.nachziehen()
+        if ergebnis == 'angepasst':
+            print('Firewall: neue Ports der Basis ergänzt.')
+        sys.exit(1 if ergebnis == 'fehler' else 0)
+    print(__doc__.strip(), file=sys.stderr)
+    sys.exit(2)

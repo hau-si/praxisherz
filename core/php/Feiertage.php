@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Feiertage je Bundesland, ohne Internet berechnet (Ostern nach der Gauß'schen Osterformel, gregorianisch).

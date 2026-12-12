@@ -1,4 +1,4 @@
-"""Tests für den root-Dienst der Firewall (core/lib/kienzle/firewall.py) mit nachgebautem nft und ss.
+"""Tests für den root-Dienst der Firewall (core/lib/praxisherz/firewall.py) mit nachgebautem nft und ss.
 
 Übernommen aus kienzle-suite-beta (tests/firewall-apply.sh). Nur Platzhalter-Adressen: 192.0.2.0/24 gilt in den
 Tests als Praxisnetz, 203.0.113.0/24 und 198.51.100.0/24 als fremde Netze.
@@ -50,15 +50,15 @@ class Dienst(unittest.TestCase):
             {'name': 'Schnittstelle', 'proto': 'tcp', 'from': 8766, 'to': 8766, 'scope': 'nets'},
             {'name': 'Sprachdaten', 'proto': 'udp', 'from': 10000, 'to': 10010, 'scope': 'nets'},
             {'name': 'VPN', 'proto': 'udp', 'from': 51820, 'to': 51820, 'scope': 'any'}]}]})
-        env = {'KIENZLE_FW_NFT': self.t / 'nft', 'KIENZLE_FW_SS': self.t / 'ss', 'KIENZLE_FW_REQUEST': self.t / 'anfragen/firewall.json',
-               'KIENZLE_FW_CONFIRM': self.t / 'anfragen/firewall-bestaetigt', 'KIENZLE_FW_STATE': self.t / 'state',
-               'KIENZLE_FW_RULES': self.t / 'etc/firewall.nft', 'KIENZLE_FW_MODULES': self.t / 'modules.json', 'KIENZLE_FW_UID': os.getuid(),
-               'KIENZLE_FW_MODULES_OWNER': os.getuid(), 'KIENZLE_FW_WAIT': 3, 'FAKE_TABLE': self.t / 'table', 'FAKE_LOG': self.t / 'log'}
+        env = {'PRAXISHERZ_FW_NFT': self.t / 'nft', 'PRAXISHERZ_FW_SS': self.t / 'ss', 'PRAXISHERZ_FW_REQUEST': self.t / 'anfragen/firewall.json',
+               'PRAXISHERZ_FW_CONFIRM': self.t / 'anfragen/firewall-bestaetigt', 'PRAXISHERZ_FW_STATE': self.t / 'state',
+               'PRAXISHERZ_FW_RULES': self.t / 'etc/firewall.nft', 'PRAXISHERZ_FW_MODULES': self.t / 'modules.json', 'PRAXISHERZ_FW_UID': os.getuid(),
+               'PRAXISHERZ_FW_MODULES_OWNER': os.getuid(), 'PRAXISHERZ_FW_WAIT': 3, 'FAKE_TABLE': self.t / 'table', 'FAKE_LOG': self.t / 'log'}
         patcher = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         patcher.start()
         self.addCleanup(patcher.stop)
-        import kienzle.firewall
-        self.fw = importlib.reload(kienzle.firewall)
+        import praxisherz.firewall
+        self.fw = importlib.reload(praxisherz.firewall)
         self.fw.ALLOWED_RANGES = [ipaddress.ip_network(n) for n in TEST_NETS]
 
     def registry(self, data):
@@ -88,8 +88,8 @@ class Dienst(unittest.TestCase):
         r = self.rules()
         self.assertIn('policy drop;', r)                     # Vorgabe: alles zu
         self.assertIn('table inet praxisherz {', r)
-        self.assertIn('delete table inet kienzle', r)       # früherer Name wird entfernt
-        self.assertNotIn('table inet kienzle {', r)
+        self.assertIn('delete table inet praxisherz', r)       # früherer Name wird entfernt
+        self.assertNotIn(f'table inet {self.fw.umzug.ALT_FIREWALL_TABLE} {{', r)
         self.assertIn('ip saddr { 192.0.2.0/24 } tcp dport { 80, 443, 445, 631, 2222, 8444 } accept', r)
         self.assertIn('ip6 saddr { fd12::/16 } tcp dport { 80, 443, 445, 631, 2222, 8444 } accept', r)
         self.assertEqual(oct((self.t / 'etc/firewall.nft').stat().st_mode & 0o777), '0o600')
@@ -149,7 +149,7 @@ class Dienst(unittest.TestCase):
         self.fw.handle()
         self.assertFalse((self.t / 'anfragen/firewall.json').exists())
         self.assertFalse((self.t / 'state/status.json').exists())          # ohne Wirkung
-        os.environ['KIENZLE_FW_UID'] = str(os.getuid() + 1)
+        os.environ['PRAXISHERZ_FW_UID'] = str(os.getuid() + 1)
         self.request({'action': 'disable'})
         self.assertEqual(self.state()['state'], 'failed')
 
@@ -188,9 +188,9 @@ class Dienst(unittest.TestCase):
         self.assertEqual(oct((self.t / 'etc/firewall.nft').stat().st_mode & 0o777), '0o600')
         self.assertEqual(self.fw.nachziehen(), 'gleich')
 
-    def test_nachziehen_benennt_tabelle_um(self):   # bis beta.247 hieß die Tabelle „kienzle“
+    def test_nachziehen_benennt_tabelle_um(self):   # bis beta.247 hieß die Tabelle anders (umzug.ALT_FIREWALL_TABLE)
         self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)
-        (self.t / 'etc/firewall.nft').write_text(self.rules().replace('praxisherz', 'kienzle'))
+        (self.t / 'etc/firewall.nft').write_text(self.rules().replace('praxisherz', self.fw.umzug.ALT_FIREWALL_TABLE))
         self.assertEqual(self.fw.nachziehen(), 'angepasst')
         self.assertIn('table inet praxisherz {', self.rules())
 
@@ -208,7 +208,7 @@ class Dienst(unittest.TestCase):
         self.assertFalse((self.t / 'etc/firewall.nft').exists())
 
     def test_befehl(self):
-        cli = [sys.executable, '-IB', str(ROOT / 'core' / 'bin' / 'kienzle-firewall')]
+        cli = [sys.executable, '-IB', str(ROOT / 'core' / 'bin' / 'praxisherz-firewall')]
         self.assertEqual(subprocess.run(cli, capture_output=True).returncode, 2)
         self.assertEqual(subprocess.run([*cli, 'laden'], capture_output=True, env=dict(os.environ)).returncode, 0)
         self.assertEqual(subprocess.run([*cli, 'nachziehen'], capture_output=True, env=dict(os.environ)).returncode, 0)
@@ -220,7 +220,7 @@ class EchtesNft(unittest.TestCase):
     def test_syntax(self):
         if not shutil.which('nft') or os.geteuid() != 0:
             self.skipTest('nft oder root-Rechte fehlen')
-        from kienzle import firewall as fw
+        from praxisherz import firewall as fw
         mods = [{'proto': 'udp', 'from': 10000, 'to': 10010, 'scope': 'nets'}, {'proto': 'udp', 'from': 51820, 'to': 51820, 'scope': 'any'}]
         for strict in (True, False):
             rules = fw.build_rules(['192.0.2.0/24', 'fd12::/16'], [22], True, True, strict, mods, ['tcp 8080'])

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Fragebögen (Vorlagen) aus Bausteinen und die Prüfung der Antworten. Derselbe Aufbau geht an den Briefkasten (formular.js zeigt ihn an).

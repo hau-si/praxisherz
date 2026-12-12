@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Standardwerte des Befunds und ihre Zuordnung zu den Messwerten der Geräte.

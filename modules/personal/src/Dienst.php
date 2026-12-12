@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 use InvalidArgumentException;
 
@@ -19,7 +19,7 @@ final class Dienst {
     public const MAX_JE_TAG = 3;
     public const MAX_VORLAGEN = 12;
     /** Austauschordner mit dem Modul Aufgaben (docs/MODUL-SCHNITTSTELLE.md): plaetze.json kommt von dort, dienstplan.json von hier. */
-    public static string $austausch = '/var/spool/kienzle/austausch/personal_tasks';
+    public static string $austausch = '/var/spool/praxisherz/austausch/personal_tasks';
     /** So viele Tage im Voraus bekommt Aufgaben den Plan. */
     public const VORAUS_TAGE = 21;
     private static ?array $plaetze = null;

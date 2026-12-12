@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Einstellungen der Kasse als geprüfte, unveränderliche Werte je Abschnitt.

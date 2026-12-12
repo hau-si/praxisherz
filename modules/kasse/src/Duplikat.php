@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Hängt an eine Rechnung ein zweites Exemplar an (für den Postversand), jede Seite der Kopie oben rechts mit „Duplikat“ beschriftet.

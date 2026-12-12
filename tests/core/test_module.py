@@ -1,4 +1,4 @@
-"""Tests für die Modulverwaltung (core/lib/kienzle/module.py): Angebot, Installieren, Aktualisieren mit Rücksprung,
+"""Tests für die Modulverwaltung (core/lib/praxisherz/module.py): Angebot, Installieren, Aktualisieren mit Rücksprung,
 Entfernen, Haken, Anfragedatei. Alles in einem Testordner, ohne root, ohne systemd und ohne apt.
 Releases von GitHub werden über die Ordner-Quelle des Updaters nachgestellt.
 """
@@ -15,17 +15,17 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'core' / 'lib'))
-from kienzle import manifest, release  # noqa: E402
+from praxisherz import manifest, release  # noqa: E402
 
-HOOK = '#!/bin/sh\n# Testhaken: Name und Version in den Datenordner schreiben.\necho "$1 $KIENZLE_MODUL_VERSION" >> "$KIENZLE_DATEN/haken.log"\n' \
-       '[ -f "$KIENZLE_DATEN/FEHLER-$1" ] && exit 1\n[ "$1" = busy ] && [ -f "$KIENZLE_DATEN/BESCHAEFTIGT" ] && exit 75\nexit 0\n'
+HOOK = '#!/bin/sh\n# Testhaken: Name und Version in den Datenordner schreiben.\necho "$1 $PRAXISHERZ_MODUL_VERSION" >> "$PRAXISHERZ_DATEN/haken.log"\n' \
+       '[ -f "$PRAXISHERZ_DATEN/FEHLER-$1" ] && exit 1\n[ "$1" = busy ] && [ -f "$PRAXISHERZ_DATEN/BESCHAEFTIGT" ] && exit 75\nexit 0\n'
 
 
 def module_toml(version: str, web: bool = True, services: str = '') -> str:
     text = (f'[module]\nid = "test-kasse"\nname = "Testkasse"\nversion = "{version}"\ncore_api = "1"\ndescription = "Nur für Tests."\n\n'
-            f'[system]\nuser = "ks-test-kasse"\ndata = "/var/lib/kienzle/test-kasse"\n{services}\n')
+            f'[system]\nuser = "ph-test-kasse"\ndata = "/var/lib/praxisherz/test-kasse"\n{services}\n')
     if web:
-        text += '[web]\npath = "/testkasse"\nupstream = "unix:/run/kienzle/test-kasse/web.sock"\nprotocol = "fastcgi"\nentry = "public/index.php"\n\n'
+        text += '[web]\npath = "/testkasse"\nupstream = "unix:/run/praxisherz/test-kasse/web.sock"\nprotocol = "fastcgi"\nentry = "public/index.php"\n\n'
     text += '[hooks]\n' + ''.join(f'{h} = "bin/{h}"\n' for h in ('install', 'update', 'remove', 'busy', 'health'))
     return text
 
@@ -37,26 +37,27 @@ class Modulverwaltung(unittest.TestCase):
         for d in ('opt', 'mitgeliefert', 'daten', 'etc', 'units', 'tmpfiles', 'run', 'state', 'anfragen', 'quelle', 'spool'):
             (self.t / d).mkdir()
         (self.t / 'quelle' / 'releases.json').write_text('[]')
-        # Statt kienzle-web: Modulverzeichnis mit dem echten Prüfprogramm schreiben (wie „kienzle-web module“).
-        web = self.t / 'kienzle-web'
-        web.write_text('#!/usr/bin/python3 -IB\nimport json, sys\nsys.path.insert(0, %r)\nfrom kienzle import manifest\n'
+        # Statt praxisherz-web: Modulverzeichnis mit dem echten Prüfprogramm schreiben (wie „praxisherz-web module“).
+        web = self.t / 'praxisherz-web'
+        web.write_text('#!/usr/bin/python3 -IB\nimport json, sys\nsys.path.insert(0, %r)\nfrom praxisherz import manifest\n'
                        'r = manifest.check_list(manifest.installed_folders(%r))\nopen(%r, "w").write(json.dumps(r))\n'
                        % (str(ROOT / 'core' / 'lib'), str(self.t / 'opt'), str(self.t / 'modules.json')))
         web.chmod(0o755)
-        env = {'KIENZLE_MODULE_STATE': self.t / 'state', 'KIENZLE_MODULE_REQUEST': self.t / 'anfragen' / 'module.json',
-               'KIENZLE_MODULE_PROGRAMME': self.t / 'opt', 'KIENZLE_MODULE_MITGELIEFERT': self.t / 'mitgeliefert', 'KIENZLE_MODULE_DATEN': self.t / 'daten',
-               'KIENZLE_MODULE_ETC': self.t / 'etc', 'KIENZLE_MODULE_UNITS': self.t / 'units', 'KIENZLE_MODULE_TMPFILES': self.t / 'tmpfiles',
-               'KIENZLE_MODULE_RUN': self.t / 'run', 'KIENZLE_MODULE_SPOOL': self.t / 'spool', 'KIENZLE_MODULE_AUSTAUSCH': self.t / 'austausch', 'KIENZLE_MODULE_WEB': web,
-               'KIENZLE_MODULE_APT': '', 'KIENZLE_MODULE_OWNER': os.environ.get('USER') or 'root', 'KIENZLE_MODULE_HEALTH_SECONDS': '0',
-               'KIENZLE_MODULE_UID': os.getuid(), 'KIENZLE_OHNE_SYSTEMD': '1', 'KIENZLE_MODULE_PHPFPM': '/usr/sbin/php-fpm8.5',
-               'KIENZLE_UPDATE_QUELLE': f'ordner:{self.t / "quelle"}', 'KIENZLE_UPDATE_STATE': self.t / 'update', 'KIENZLE_UPDATE_KEYS': self.t / 'keys'}
+        env = {'PRAXISHERZ_MODULE_STATE': self.t / 'state', 'PRAXISHERZ_MODULE_REQUEST': self.t / 'anfragen' / 'module.json',
+               'PRAXISHERZ_MODULE_PROGRAMME': self.t / 'opt', 'PRAXISHERZ_MODULE_MITGELIEFERT': self.t / 'mitgeliefert', 'PRAXISHERZ_MODULE_DATEN': self.t / 'daten',
+               'PRAXISHERZ_MODULE_ETC': self.t / 'etc', 'PRAXISHERZ_MODULE_UNITS': self.t / 'units', 'PRAXISHERZ_MODULE_TMPFILES': self.t / 'tmpfiles',
+               'PRAXISHERZ_MODULE_RUN': self.t / 'run', 'PRAXISHERZ_MODULE_SPOOL': self.t / 'spool',
+               'PRAXISHERZ_MODULE_AUSTAUSCH': self.t / 'austausch', 'PRAXISHERZ_MODULE_WEB': web,
+               'PRAXISHERZ_MODULE_APT': '', 'PRAXISHERZ_MODULE_OWNER': os.environ.get('USER') or 'root', 'PRAXISHERZ_MODULE_HEALTH_SECONDS': '0',
+               'PRAXISHERZ_MODULE_UID': os.getuid(), 'PRAXISHERZ_OHNE_SYSTEMD': '1', 'PRAXISHERZ_MODULE_PHPFPM': '/usr/sbin/php-fpm8.5',
+               'PRAXISHERZ_UPDATE_QUELLE': f'ordner:{self.t / "quelle"}', 'PRAXISHERZ_UPDATE_STATE': self.t / 'update', 'PRAXISHERZ_UPDATE_KEYS': self.t / 'keys'}
         patcher = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         patcher.start()
         self.addCleanup(patcher.stop)
-        import kienzle.update
-        import kienzle.module
-        importlib.reload(kienzle.update)
-        self.mo = importlib.reload(kienzle.module)
+        import praxisherz.update
+        import praxisherz.module
+        importlib.reload(praxisherz.update)
+        self.mo = importlib.reload(praxisherz.module)
         self.bundle('1.0.0')
 
     def bundle(self, version, web=True, services=''):
@@ -126,7 +127,7 @@ class Modulverwaltung(unittest.TestCase):
             self.assertEqual(self.mo.vorgaenger_entfernen('neu'), ['test-kasse'])
             self.assertEqual(self.mo.vorgaenger_entfernen('neu'), [])
         self.assertFalse((self.t / 'opt' / 'test-kasse').exists())
-        self.assertFalse((self.t / 'units' / 'kienzle-test-kasse-php.service').exists())
+        self.assertFalse((self.t / 'units' / 'praxisherz-test-kasse-php.service').exists())
         self.assertTrue((self.data() / 'telefonbuch.sqlite').is_file())
         self.assertIn('remove 1.0.0', self.log())
         self.assertEqual(json.loads((self.t / 'modules.json').read_text())['modules'], [])
@@ -140,15 +141,15 @@ class Modulverwaltung(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(self.data()).st_mode), 0o700)
         self.assertEqual(self.log(), 'install 1.0.0\nhealth 1.0.0\n')
         conf = (self.t / 'etc' / 'test-kasse' / 'php-fpm.conf').read_text()
-        self.assertIn('listen = /run/kienzle/test-kasse/web.sock', conf)
-        self.assertIn('/var/lib/kienzle/test-kasse/', conf)
-        self.assertNotIn('/var/lib/kienzle/core/', conf)        # keine Daten der Basis
+        self.assertIn('listen = /run/praxisherz/test-kasse/web.sock', conf)
+        self.assertIn('/var/lib/praxisherz/test-kasse/', conf)
+        self.assertNotIn('/var/lib/praxisherz/core/', conf)        # keine Daten der Basis
         self.assertIn('disable_functions] = exec,passthru,shell_exec,system,popen', conf)
-        unit = (self.t / 'units' / 'kienzle-test-kasse-php.service').read_text()
-        self.assertIn('User=ks-test-kasse', unit)
-        self.assertIn('ReadWritePaths=/var/lib/kienzle/test-kasse /run/kienzle/test-kasse', unit)
+        unit = (self.t / 'units' / 'praxisherz-test-kasse-php.service').read_text()
+        self.assertIn('User=ph-test-kasse', unit)
+        self.assertIn('ReadWritePaths=/var/lib/praxisherz/test-kasse /run/praxisherz/test-kasse', unit)
         self.assertIn('ProtectSystem=strict', unit)
-        self.assertIn('d ', (self.t / 'tmpfiles' / 'kienzle-test-kasse.conf').read_text())
+        self.assertIn('d ', (self.t / 'tmpfiles' / 'praxisherz-test-kasse.conf').read_text())
         reg = json.loads((self.t / 'modules.json').read_text())
         self.assertEqual([m['module']['id'] for m in reg['modules']], ['test-kasse'])
         s = self.mo.check()
@@ -262,7 +263,7 @@ class Modulverwaltung(unittest.TestCase):
         self.assertIsNone(s['running'])
         self.assertFalse(s['last']['ok'])
         self.assertIn('Datenträger ist voll', s['last']['message'])
-        self.assertEqual(gestartet, [['kienzle-test-kasse-php.service']])
+        self.assertEqual(gestartet, [['praxisherz-test-kasse-php.service']])
         self.assertEqual((self.t / 'opt' / 'test-kasse' / 'current').resolve().parent.name, '1.0.0')
         self.assertFalse((self.t / 'state' / 'arbeit' / 'test-kasse').exists())
 
@@ -294,21 +295,21 @@ class Modulverwaltung(unittest.TestCase):
     def test_naechtlicher_lauf_hat_einen_dienst_ohne_schreibschutz(self):
         """Der stündliche Prüfdienst ist schreibgeschützt und installiert deshalb nie; das macht nachts ein eigener Dienst."""
         vorlagen = ROOT / 'installer' / 'vorlagen'
-        pruefen = (vorlagen / 'kienzle-module-pruefen.service').read_text(encoding='utf-8')
-        auto = (vorlagen / 'kienzle-module-auto.service').read_text(encoding='utf-8')
-        timer = (vorlagen / 'kienzle-module-auto.timer').read_text(encoding='utf-8')
+        pruefen = (vorlagen / 'praxisherz-module-pruefen.service').read_text(encoding='utf-8')
+        auto = (vorlagen / 'praxisherz-module-auto.service').read_text(encoding='utf-8')
+        timer = (vorlagen / 'praxisherz-module-auto.timer').read_text(encoding='utf-8')
         self.assertIn('ProtectSystem=full', pruefen)
-        self.assertIn('kienzle-module pruefen\n', pruefen)
+        self.assertIn('praxisherz-module pruefen\n', pruefen)
         self.assertNotIn('ProtectSystem', auto.replace('# Ohne ProtectSystem', ''))
-        self.assertIn('ExecStart=/opt/kienzle/core/current/bin/kienzle-module automatisch\n', auto)
+        self.assertIn('ExecStart=/opt/praxisherz/core/current/bin/praxisherz-module automatisch\n', auto)
         self.assertIn('OnCalendar=*-*-* 02:', timer)
         install = (ROOT / 'installer' / 'install.sh').read_text(encoding='utf-8')
-        self.assertIn('kienzle-module-auto.timer kienzle-aushang.timer', install)       # eingeschaltet
+        self.assertIn('praxisherz-module-auto.timer praxisherz-aushang.timer', install)       # eingeschaltet
         # Das Programm: „pruefen“ ohne --sofort aktualisiert nicht, „automatisch“ schon.
         import importlib.machinery
         import importlib.util
-        lader = importlib.machinery.SourceFileLoader('kienzle_module_bin', str(ROOT / 'core' / 'bin' / 'kienzle-module'))
-        prog = importlib.util.module_from_spec(importlib.util.spec_from_loader('kienzle_module_bin', lader))
+        lader = importlib.machinery.SourceFileLoader('praxisherz_module_bin', str(ROOT / 'core' / 'bin' / 'praxisherz-module'))
+        prog = importlib.util.module_from_spec(importlib.util.spec_from_loader('praxisherz_module_bin', lader))
         lader.exec_module(prog)
         with mock.patch.object(prog.mo, 'check', return_value={}), mock.patch.object(prog.mo, 'auto_update') as auto_update:
             self.assertEqual(prog.main(['pruefen']), 0)
@@ -335,7 +336,7 @@ class Modulverwaltung(unittest.TestCase):
         with self.assertRaises(self.mo.Fehler):
             self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
         self.assertFalse((self.t / 'opt' / 'test-kasse').exists())
-        self.assertFalse((self.t / 'units' / 'kienzle-test-kasse-php.service').exists())
+        self.assertFalse((self.t / 'units' / 'praxisherz-test-kasse-php.service').exists())
         self.assertTrue(self.data().is_dir())                       # Daten bleiben
         self.assertEqual(json.loads((self.t / 'modules.json').read_text())['modules'], [])
 
@@ -343,7 +344,7 @@ class Modulverwaltung(unittest.TestCase):
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
         self.mo.dispatch({'action': 'entfernen', 'id': 'test-kasse'})
         self.assertFalse((self.t / 'opt' / 'test-kasse').exists())
-        self.assertFalse((self.t / 'units' / 'kienzle-test-kasse-php.service').exists())
+        self.assertFalse((self.t / 'units' / 'praxisherz-test-kasse-php.service').exists())
         self.assertTrue((self.data() / 'haken.log').is_file())
         self.assertIn('remove 1.0.0', self.log())
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
@@ -351,33 +352,33 @@ class Modulverwaltung(unittest.TestCase):
         self.assertFalse(self.data().exists())
 
     def test_dienste_nur_als_modulbenutzer(self):
-        d = self.bundle('1.0.0', services='services = ["kienzle-test-kasse-worker.service"]')
+        d = self.bundle('1.0.0', services='services = ["praxisherz-test-kasse-worker.service"]')
         (d / 'systemd').mkdir()
-        (d / 'systemd' / 'kienzle-test-kasse-worker.service').write_text('[Service]\nUser=root\nExecStart=/bin/true\n')
+        (d / 'systemd' / 'praxisherz-test-kasse-worker.service').write_text('[Service]\nUser=root\nExecStart=/bin/true\n')
         with self.assertRaises(self.mo.Fehler) as e:
             self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
-        self.assertIn('User=ks-test-kasse', str(e.exception))
-        (d / 'systemd' / 'kienzle-test-kasse-worker.service').write_text('[Service]\nUser=ks-test-kasse\nExecStart=/bin/true\n')
+        self.assertIn('User=ph-test-kasse', str(e.exception))
+        (d / 'systemd' / 'praxisherz-test-kasse-worker.service').write_text('[Service]\nUser=ph-test-kasse\nExecStart=/bin/true\n')
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
-        self.assertTrue((self.t / 'units' / 'kienzle-test-kasse-worker.service').is_file())
+        self.assertTrue((self.t / 'units' / 'praxisherz-test-kasse-worker.service').is_file())
 
     def test_dienste_ohne_vorrechte(self):
         """systemd führt Befehle mit „+“ oder „!“ als root aus – auch kombiniert, ohne Pfad, nach „;“ und in Auslösern."""
-        d = self.bundle('1.0.0', services='services = ["kienzle-test-kasse-worker.service", "kienzle-test-kasse-worker.timer"]')
+        d = self.bundle('1.0.0', services='services = ["praxisherz-test-kasse-worker.service", "praxisherz-test-kasse-worker.timer"]')
         (d / 'systemd').mkdir()
-        dienst, timer = d / 'systemd' / 'kienzle-test-kasse-worker.service', d / 'systemd' / 'kienzle-test-kasse-worker.timer'
-        timer.write_text('[Timer]\nOnCalendar=daily\nUnit=kienzle-test-kasse-worker.service\n')
+        dienst, timer = d / 'systemd' / 'praxisherz-test-kasse-worker.service', d / 'systemd' / 'praxisherz-test-kasse-worker.timer'
+        timer.write_text('[Timer]\nOnCalendar=daily\nUnit=praxisherz-test-kasse-worker.service\n')
         for zeile in ('ExecStart=+-/bin/sh -c true', 'ExecStart=-+/bin/sh', 'ExecStart=@+/bin/sh', 'ExecStart=+bash -c true', 'ExecStartPre=!!/bin/true',
                       'ExecStart=/bin/true ; +/bin/sh', 'ExecStart=/bin/true \\\n ; +sh', 'ExecStart=sh -c true'):
-            dienst.write_text(f'[Service]\nUser=ks-test-kasse\n{zeile}\n')
+            dienst.write_text(f'[Service]\nUser=ph-test-kasse\n{zeile}\n')
             with self.assertRaises(self.mo.Fehler, msg=zeile):
                 self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
-        dienst.write_text('[Service]\nUser=ks-test-kasse\nExecStart=-/bin/true --x ; /bin/true\n')
+        dienst.write_text('[Service]\nUser=ph-test-kasse\nExecStart=-/bin/true --x ; /bin/true\n')
         for auslöser in ('[Timer]\nOnCalendar=daily\nUnit=ssh.service\n', '[Timer]\nOnCalendar=daily\n[Service]\nExecStart=/bin/true\n'):
             timer.write_text(auslöser)
             with self.assertRaises(self.mo.Fehler, msg=auslöser):
                 self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
-        timer.write_text('[Timer]\nOnCalendar=daily\nUnit=kienzle-test-kasse-worker.service\n')
+        timer.write_text('[Timer]\nOnCalendar=daily\nUnit=praxisherz-test-kasse-worker.service\n')
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
 
     def zweites_modul(self, mid: str, extra: str, api: str = '2') -> None:
@@ -386,8 +387,8 @@ class Modulverwaltung(unittest.TestCase):
         (d / 'public').mkdir()
         (d / 'public' / 'index.php').write_text('<?php echo 1;\n')
         (d / 'module.toml').write_text(f'[module]\nid = "{mid}"\nname = "{mid}"\nversion = "1.0.0"\ncore_api = "{api}"\n\n'
-                                       f'[system]\nuser = "ks-{mid}"\ndata = "/var/lib/kienzle/{mid}"\n{extra}\n'
-                                       f'[web]\npath = "/{mid}"\nupstream = "unix:/run/kienzle/{mid}/web.sock"\nprotocol = "fastcgi"\nentry = "public/index.php"\n')
+                                       f'[system]\nuser = "ph-{mid}"\ndata = "/var/lib/praxisherz/{mid}"\n{extra}\n'
+                                       f'[web]\npath = "/{mid}"\nupstream = "unix:/run/praxisherz/{mid}/web.sock"\nprotocol = "fastcgi"\nentry = "public/index.php"\n')
 
     def test_austauschordner_erst_wenn_beide_einander_anmelden(self):
         self.zweites_modul('test-fax', '\n[[exchange]]\nmodule = "test-tel"\npurpose = "Faxaufträge"\n')
@@ -397,15 +398,15 @@ class Modulverwaltung(unittest.TestCase):
             self.mo.dispatch({'action': 'installieren', 'id': 'test-fax'})
             ordner = self.t / 'austausch' / 'test-fax_test-tel'
             self.assertFalse(ordner.exists())
-            unit = (self.t / 'units' / 'kienzle-test-fax-php.service').read_text()
-            self.assertIn(' -/var/spool/kienzle/austausch/test-fax_test-tel', unit)
-            self.assertIn('/var/spool/kienzle/austausch/test-fax_test-tel/:', (self.t / 'etc' / 'test-fax' / 'php-fpm.conf').read_text())
+            unit = (self.t / 'units' / 'praxisherz-test-fax-php.service').read_text()
+            self.assertIn(' -/var/spool/praxisherz/austausch/test-fax_test-tel', unit)
+            self.assertIn('/var/spool/praxisherz/austausch/test-fax_test-tel/:', (self.t / 'etc' / 'test-fax' / 'php-fpm.conf').read_text())
             self.mo.dispatch({'action': 'installieren', 'id': 'test-tel'})
             self.assertTrue(ordner.is_dir())
             self.assertEqual(stat.S_IMODE(ordner.stat().st_mode), 0o770)
             self.assertIn(('mask', 'asterisk.service'), calls)
             # Der Partner startet neu, damit der neue Ordner in seinem Dienst beschreibbar ist.
-            self.assertIn(('restart', 'kienzle-test-fax-php.service'), calls)
+            self.assertIn(('restart', 'praxisherz-test-fax-php.service'), calls)
             calls.clear()
             self.mo.dispatch({'action': 'entfernen', 'id': 'test-tel'})
             self.assertIn(('unmask', 'asterisk.service'), calls)
@@ -477,8 +478,8 @@ class Modulverwaltung(unittest.TestCase):
         self.assertIn('php_admin_flag[file_uploads] = off', self.mo.fpm_conf(su))
         self.assertIn('php_admin_value[opcache.revalidate_path] = 1', self.mo.fpm_conf(su))
         # Device Flow: das Modul liest nur seine eigene Zugangsdatei, nie die der anderen
-        self.assertIn(':/etc/kienzle/verbindungen/zugang/kasse.json:', self.mo.fpm_conf(su))
-        self.assertNotIn('/etc/kienzle/verbindungen/zugang/:', self.mo.fpm_conf(su))
+        self.assertIn(':/etc/praxisherz/verbindungen/zugang/kasse.json:', self.mo.fpm_conf(su))
+        self.assertNotIn('/etc/praxisherz/verbindungen/zugang/:', self.mo.fpm_conf(su))
 
 
 if __name__ == '__main__':

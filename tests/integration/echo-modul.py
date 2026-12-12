@@ -1,4 +1,4 @@
-"""Test-Modul für tests/integration/nginx.sh: antwortet auf jede Anfrage mit den empfangenen X-Kienzle-Kopfzeilen."""
+"""Test-Modul für tests/integration/nginx.sh: antwortet auf jede Anfrage mit den empfangenen X-Praxisherz-Kopfzeilen."""
 import json
 import os
 import socketserver
@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        names = sorted({k.lower() for k in self.headers.keys() if k.lower().startswith('x-kienzle-')})
+        names = sorted({k.lower() for k in self.headers.keys() if k.lower().startswith('x-praxisherz-')})
         data = {'pfad': self.path, 'kopfzeilen': {n: self.headers.get_all(n) for n in names}}
         body = json.dumps(data).encode()
         self.send_response(200)

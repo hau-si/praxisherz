@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dauerdienst der Signatur: startet für jeden Vorgang „am Pad“ einen Arbeitsprozess (padauftrag.py), je Pad höchstens einen.
 
-Die Pad-Bibliothek kann je Prozess nur ein Pad öffnen, deshalb ein Prozess je Pad. Läuft als ks-signatur (systemd)."""
+Die Pad-Bibliothek kann je Prozess nur ein Pad öffnen, deshalb ein Prozess je Pad. Läuft als ph-signatur (systemd)."""
 from __future__ import annotations
 
 import json
@@ -20,10 +20,10 @@ STOP = False
 PDF_FEHLER: set[int] = set()
 ABLAGE = {'proc': None, 'zuletzt': 0.0}
 # Austauschordner mit dem Modul Fragebogen: pads.json (Namen der Pads) und Aufträge pad-qr/<kennung>.json (QR-Code am Pad zeigen).
-FRAGEBOGEN = os.environ.get('KIENZLE_AUSTAUSCH_FRAGEBOGEN', '/var/spool/kienzle/austausch/fragebogen_signatur')
+FRAGEBOGEN = os.environ.get('PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN', '/var/spool/praxisherz/austausch/fragebogen_signatur')
 PADS_GEMELDET = {'inhalt': None, 'zeit': 0.0}
 # Übergaben an die Kasse (Datei mit verschlüsseltem T2med-Zugang, src/Uebergabe.php): nicht eingelöste nach kurzer Frist entfernen.
-KASSE = os.environ.get('KIENZLE_AUSTAUSCH', '/var/spool/kienzle/austausch/kasse_signatur')
+KASSE = os.environ.get('PRAXISHERZ_AUSTAUSCH', '/var/spool/praxisherz/austausch/kasse_signatur')
 UEBERGABE_GUELTIG = 120  # Sekunden, gleich Uebergabe::GUELTIG
 UEBERGABE = {'zuletzt': 0.0}
 ABLAGE_TAKT = 10.0  # Sekunden zwischen zwei Ablage-Läufen (PHP: lib/haken.php ablage)  # Vorgänge, deren PDF sich nicht erzeugen ließ (nicht bei jedem Durchlauf erneut versuchen)

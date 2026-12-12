@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Aufgaben“ (ID tasks) (nginx → php-fpm als ks-tasks). Die Basis hat die Anmeldung vorher geprüft (auth_request)
- * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
+ * Einstieg des Moduls „Aufgaben“ (ID tasks) (nginx → php-fpm als ph-tasks). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{AblaufAnsicht, Ablaeufe, Ansicht, Aufgaben, Bestellung, Dienstplan, Geraete, Muster, Notizen, Speicher, Vorrat};
+use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, Ansicht, Aufgaben, Bestellung, Dienstplan, Geraete, Muster, Notizen, Speicher, Vorrat};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -34,9 +34,9 @@ function tk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = tk_modul();
-    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['listen' => $k->recht('listen'), 'geraete' => $k->recht('geraete'), 'bestellen' => $k->recht('bestellen'), 'vorrat' => $k->recht('vorrat')];
     $r['abhaken'] = $k->recht('abhaken') || $r['listen'] || $r['geraete'] || $r['bestellen'] || $r['vorrat'];
     if (!$r['abhaken']) $k->verweigern();
@@ -87,7 +87,7 @@ try {
     if ($rel === '/geraete/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['geraete']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Geraete::DOK_MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Geraete::DOK_MAX + 1);
         try {
@@ -126,7 +126,7 @@ try {
         // Warteliste der Scans bei „Leer melden“ (tasks.js): je Scan eine Anfrage, der Browser nimmt währenddessen weitere Scans an.
         // Körper JSON: {code} = Scan melden (nie doppelt, sondern mit Frage) oder {artikel, ja: true} = Antwort „mehr bestellen“.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
         if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
         try {
@@ -142,7 +142,7 @@ try {
         // Körper JSON {code, artikel}; schreibt nichts.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['vorrat']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
         if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
         $json(Vorrat::packungLesen($in['code'] ?? '', (int)($in['artikel'] ?? 0)));
@@ -198,7 +198,7 @@ try {
     if (!$r[Ansicht::SEITEN[$rel][3]]) $k->verweigern();
 
     if ($methode === 'POST') {
-        if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         $aktion = (string)($_POST['aktion'] ?? '');
         $hier = (string)($_SERVER['REQUEST_URI'] ?? $base . '/');
         $hier = str_starts_with($hier, $base . '/') ? $hier : $base . '/';

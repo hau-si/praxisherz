@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Rechnungsversand: Versandweg je Patient (Post oder verschlüsselte E-Mail, bei Post mit oder ohne Duplikat) und Sammelversand
@@ -17,9 +17,9 @@ final class Versand {
     private function geheim(): string { return hex2bin((string)$this->config->get('app', 'encryption_key')); }
 
     /** Austauschordner mit dem Modul Fragebogen: dort legt der Fragebogen die Versandwahl des Patienten ab (versand/<kennung>.json). */
-    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_kasse';
+    public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_kasse';
     /** Austauschordner mit dem Modul Signatur: dieselbe Frage am Unterschriftenpad (ebenfalls versand/<kennung>.json). */
-    public static string $austauschSignatur = '/var/spool/kienzle/austausch/kasse_signatur';
+    public static string $austauschSignatur = '/var/spool/praxisherz/austausch/kasse_signatur';
     private const TITEL = ['dr', 'dr.', 'med', 'med.', 'prof', 'prof.', 'dent', 'dent.', 'herr', 'frau'];
 
     /**

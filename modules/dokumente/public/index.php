@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Dokumente“ (nginx → php-fpm als ks-dokumente). Die Basis hat die Anmeldung vorher geprüft (auth_request)
- * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
+ * Einstieg des Moduls „Dokumente“ (nginx → php-fpm als ph-dokumente). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Ki, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Ki, Speicher, Verarbeitung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -34,8 +34,8 @@ function dk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = dk_modul();
-    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['eingang' => $k->recht('eingang'), 'vidieren' => $k->recht('vidieren'), 'fax' => $k->recht('fax'), 'admin' => $k->istAdmin()];
     if (!$r['eingang'] && !$r['vidieren'] && !$r['fax']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
@@ -96,7 +96,7 @@ try {
     }
     if ($rel === '/ausgang/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $max = 7 * 1024 * 1024;
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB). Größere Dateien bitte in den Ordner „Fax-Ausgang“ legen.'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, $max + 1);
@@ -139,7 +139,7 @@ try {
         // Roh per fetch (nie als Formular): eine PDF- oder Bilddatei je Anfrage.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['eingang']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $max = 7 * 1024 * 1024;   // Grenze der Modul-Anfragen (8 MB); Größeres kommt über den Scaneingang
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB). Größere Dateien bitte in den Scaneingang legen.'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, $max + 1);
@@ -275,7 +275,7 @@ try {
                     Ki::speichern($k, $_POST);
                     dk_weiter($base . '/einstellungen#ki', 'gespeichert');
                 case 'benennung':
-                    KienzleDokumente\Benennung::speichern($_POST);
+                    PraxisherzDokumente\Benennung::speichern($_POST);
                     dk_weiter($base . '/einstellungen#benennung', 'gespeichert');
                 case 't2med':
                     $kuerzel = trim($text('kuerzel'));

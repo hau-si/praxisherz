@@ -7,4 +7,4 @@
 
 Die Lizenzprüfung ist nur aktiv, wenn eine Adresse **und** mindestens ein Schlüssel hier liegen. Solange `keys/` leer ist,
 bleibt alles wie bisher: keine Prüfung, Updates direkt von GitHub. Der Installer kopiert beides
-nach `/etc/kienzle/lizenz/`. Beschreibung: `docs/LIZENZ.md`.
+nach `/etc/praxisherz/lizenz/`. Beschreibung: `docs/LIZENZ.md`.

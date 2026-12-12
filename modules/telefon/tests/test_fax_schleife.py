@@ -34,8 +34,8 @@ class FaxSchleife(unittest.TestCase):
         self.aus = self.t / 'austausch'
         self.daten.mkdir()
         self.aus.mkdir()
-        self.env = {**os.environ, 'KIENZLE_DATEN': str(self.daten), 'KIENZLE_PROGRAMM': str(MODUL), 'KFX_BASE': str(self.aus),
-                    'KIENZLE_AUSTAUSCH': str(self.aus), 'KFX_POST_CALL_COOLDOWN_SEC': '1'}
+        self.env = {**os.environ, 'PRAXISHERZ_DATEN': str(self.daten), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'KFX_BASE': str(self.aus),
+                    'PRAXISHERZ_AUSTAUSCH': str(self.aus), 'KFX_POST_CALL_COOLDOWN_SEC': '1'}
         self.procs = []
 
     def tearDown(self):
@@ -69,7 +69,7 @@ class FaxSchleife(unittest.TestCase):
                 break
         self.assertIn('Running', self.rx('module show like res_fax_spandsp'))
         self.assertIn('Running', self.rx('module show like res_agi'))
-        self.assertIn('kienzle-fax', self.rx('manager show users'))
+        self.assertIn('praxisherz-fax', self.rx('manager show users'))
         job = self.aus / 'queue' / '20260101-120000-test01'
         job.mkdir(parents=True)
         (self.t / 'doc.ps').write_text('%!\n/Helvetica findfont 14 scalefont setfont 72 700 moveto (Befundanforderung - erfundenes Beispiel) show showpage\n')

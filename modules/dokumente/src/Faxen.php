@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
  * Fax-Ausgang: Entwürfe (gedruckt auf einen Faxdrucker, hochgeladen, aus dem Ordner „Fax-Ausgang“ oder aus dem Posteingang), Senden über
@@ -11,7 +11,7 @@ namespace KienzleDokumente;
  * sofort abholt. Im Austauschordner bleiben nur laufende Aufträge.
  */
 final class Faxen {
-    public static string $austausch = '/var/spool/kienzle/austausch/dokumente_telefon';
+    public static string $austausch = '/var/spool/praxisherz/austausch/dokumente_telefon';
     public const VORSATZ = 'vFax';                 // Faxdrucker heißen vFax, vFax2, vFaxLabor … (module.toml [printer_list])
     public const MAX_DRUCKER = 10;
     public const MAX_EMPFAENGER = 5;
@@ -244,7 +244,7 @@ final class Faxen {
             chmod($bau . '/doc.pdf', 0660);
             self::jsonSchreiben($bau . '/job.json', ['job_id' => $job, 'created_at' => date('c'), 'status' => 'queued',
                 'source' => ['src' => 'dokumente', 'filename_original' => 'fax-' . (int)$f['id'] . '.pdf'],
-                'recipient' => ['name' => (string)$f['name'], 'number' => (string)$f['nummer']], 'options' => ['ecm' => true, 'resolution' => 'fine'], 'kienzle' => ['benutzer' => $login]]);
+                'recipient' => ['name' => (string)$f['name'], 'number' => (string)$f['nummer']], 'options' => ['ecm' => true, 'resolution' => 'fine'], 'praxisherz' => ['benutzer' => $login]]);
             if (!rename($bau, self::$austausch . '/queue/' . $job)) throw new \RuntimeException('Auftrag ließ sich nicht in die Warteschlange legen.');
         } catch (\Throwable $e) {
             foreach (glob($bau . '/{,.}*', GLOB_BRACE) ?: [] as $x) if (is_file($x)) @unlink($x);
@@ -553,7 +553,7 @@ final class Faxen {
      * E-Mail „Neues Fax“ über den Nachrichten-Ausgang der Basis. Bewusst ohne Absender, Inhalt und Anhang (Faxe enthalten Gesundheitsdaten):
      * nur die Anzahl und der Hinweis, wo das Fax liegt.
      */
-    public static function eingangMelden(\KienzleModul $k, int $anzahl): bool {
+    public static function eingangMelden(\PraxisherzModul $k, int $anzahl): bool {
         $an = self::mailAdressen();
         if ($anzahl < 1 || !$an) return false;
         $datei = Speicher::$data . '/fax-mail.json';
@@ -571,7 +571,7 @@ final class Faxen {
         }
     }
 
-    public static function mailStand(\KienzleModul $k): ?array { return self::mailAdressen() ? $k->nachrichtGemerkt(Speicher::$data . '/fax-mail.json') : null; }
+    public static function mailStand(\PraxisherzModul $k): ?array { return self::mailAdressen() ? $k->nachrichtGemerkt(Speicher::$data . '/fax-mail.json') : null; }
 
     /** Hinweis für Startseite und Seitenleiste: nur fehlgeschlagene Faxe. */
     public static function hinweise(string $base): array {

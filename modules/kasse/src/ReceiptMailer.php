@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 use PHPMailer\PHPMailer\Exception as MailFehler;
 use PHPMailer\PHPMailer\PHPMailer;

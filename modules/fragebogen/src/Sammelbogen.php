@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Mehrere Fragebögen in einer Einladung (ein Link, ein QR-Code): Der Praxisserver setzt die Bögen zu einem Sammelbogen zusammen, den der

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 /**
  * HTML des Moduls im Rahmen von Praxisherz (Karten, Knöpfe, Tags aus core.css; docs/MODUL-GESTALTUNG.md).
@@ -40,13 +40,13 @@ final class Ansicht {
     public static string $csrf = '';
     public static string $login = '';
     public static string $heute = '';
-    /** Kann die Basis E-Mails für dieses Modul verschicken, und der Stand der letzten Erinnerung (KienzleModul::nachrichtGemerkt). */
+    /** Kann die Basis E-Mails für dieses Modul verschicken, und der Stand der letzten Erinnerung (PraxisherzModul::nachrichtGemerkt). */
     public static bool $mailBereit = false;
     public static ?array $melden = null;
 
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
-        return '<meta name="kienzle-csrf" content="' . pe_h($csrf) . '"><link rel="stylesheet" href="' . pe_h($base) . '/assets/personal.css' . $v('personal.css') . '">'
+        return '<meta name="praxisherz-csrf" content="' . pe_h($csrf) . '"><link rel="stylesheet" href="' . pe_h($base) . '/assets/personal.css' . $v('personal.css') . '">'
             . '<script src="' . pe_h($base) . '/assets/personal.js' . $v('personal.js') . '" defer></script>';
     }
 
@@ -59,12 +59,12 @@ final class Ansicht {
 
     public static function ico(string $name): string {
         pe_modul();
-        return \KienzleModul::symbol($name);
+        return \PraxisherzModul::symbol($name);
     }
 
     public static function hilfe(string $text): string {
         pe_modul();
-        return \KienzleModul::hilfe($text);
+        return \PraxisherzModul::hilfe($text);
     }
 
     /** Schiebeschalter „an/aus“ für eine Listenzeile; schaltet sofort um (wie im Fragebogen, Klasse `schalter` der Basis). */
@@ -75,7 +75,7 @@ final class Ansicht {
     }
 
     public static function form(string $aktion, array $felder = [], string $klasse = '', string $ziel = ''): string {
-        $o = '<form method="post"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ($ziel !== '' ? ' action="' . pe_h($ziel) . '"' : '') . '><input type="hidden" name="kienzle-csrf" value="' . pe_h(self::$csrf) . '">'
+        $o = '<form method="post"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ($ziel !== '' ? ' action="' . pe_h($ziel) . '"' : '') . '><input type="hidden" name="praxisherz-csrf" value="' . pe_h(self::$csrf) . '">'
             . '<input type="hidden" name="aktion" value="' . pe_h($aktion) . '">';
         foreach ($felder as $k => $w) $o .= '<input type="hidden" name="' . pe_h((string)$k) . '" value="' . pe_h((string)$w) . '">';
         return $o;
@@ -194,7 +194,7 @@ final class Ansicht {
         $m = Personal::zumLogin(self::$login, self::heute());
         if (!$m) {
             pe_modul();
-            return $o . '<section class="card">' . \KienzleModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.',
+            return $o . '<section class="card">' . \PraxisherzModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.',
                 self::$r['akte'] ? '<a class="button primary" href="' . pe_h(self::u('/team')) . '">Zum Team</a>' : '') . '</section></div>';
         }
         $o .= UrlaubAnsicht::restKarte($m, self::u('/'));
@@ -367,7 +367,7 @@ final class Ansicht {
         elseif ($m) $o .= self::akte($m, (string)($get['reiter'] ?? ''), $get, $personen, $fristen);
         else {
             pe_modul();
-            $o .= '<section class="card">' . \KienzleModul::leer('team', $id > 0 ? 'Diese Akte gibt es nicht mehr.' : 'Noch keine Personalakten angelegt.',
+            $o .= '<section class="card">' . \PraxisherzModul::leer('team', $id > 0 ? 'Diese Akte gibt es nicht mehr.' : 'Noch keine Personalakten angelegt.',
                 self::$r['akte'] ? '<a class="button primary mit-icon" href="' . pe_h(self::u('/team', ['neu' => 1])) . '">' . self::ico('plus') . 'Erste Akte anlegen</a>' : '') . '</section>';
         }
         return $o . '</div></div></div>';

@@ -31,7 +31,7 @@ class Sprachmenue(unittest.TestCase):
     def test_anruf_erreicht_das_sprachmenue(self):
         t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, t, True)
-        env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t), 'KIENZLE_PROGRAMM': str(MODUL), 'KIENZLE_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
+        env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'PRAXISHERZ_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
         cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
                'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456'}, 'netz': {'lokal': '192.0.2.0/24'},
                'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24}], 'kienzlefon': {'aktiv': True, 'tts': 'piper'}}
@@ -66,7 +66,7 @@ class Rufgruppen(unittest.TestCase):
     def test_steuerung(self):
         t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, t, True)
-        env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t), 'KIENZLE_PROGRAMM': str(MODUL), 'KIENZLE_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
+        env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'PRAXISHERZ_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
         cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
                'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456'}, 'netz': {'lokal': '192.0.2.0/24'},
                'nebenstellen': [{'nummer': n, 'name': f'Telefon {n}', 'passwort': 'A' * 24, 'warteschlange': True} for n in ('201', '202', '203')],
@@ -144,12 +144,12 @@ class Rufgruppen(unittest.TestCase):
 
 @unittest.skipUnless(ok(), 'Asterisk oder python3-cryptography fehlt (oder Port 5038 belegt)')
 class Anrufe(unittest.TestCase):
-    """Seite „Anrufe“: Der Zugang kienzle-web liest den Live-Stand (ein Anrufer in der Warteschlange) und darf wählen."""
+    """Seite „Anrufe“: Der Zugang praxisherz-web liest den Live-Stand (ein Anrufer in der Warteschlange) und darf wählen."""
 
     def test_live_und_waehlen(self):
         t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, t, True)
-        env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t), 'KIENZLE_PROGRAMM': str(MODUL), 'KIENZLE_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
+        env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'PRAXISHERZ_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
         cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
                'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456', 'leitung_aus': 'l1'}, 'netz': {'lokal': '192.0.2.0/24'},
                'nebenstellen': [{'nummer': n, 'name': f'Telefon {n}', 'passwort': 'A' * 24, 'warteschlange': True} for n in ('201', '202')]}
@@ -166,7 +166,7 @@ class Anrufe(unittest.TestCase):
             if 'Asterisk' in rx('core show version'):
                 break
         rx('channel originate Local/s@kfx-phone-in application Wait 30')
-        php = ('require $argv[1] . "/src/bootstrap.php"; use KienzleTelefon\\{Anlage, Anrufe, Ami};'
+        php = ('require $argv[1] . "/src/bootstrap.php"; use PraxisherzTelefon\\{Anlage, Anrufe, Ami};'
                ' $cfg = ["nebenstellen" => [["nummer" => "201", "name" => "Empfang"], ["nummer" => "202", "name" => "Labor"]]];'
                ' for ($i = 0; $i < 20; $i++) { $s = Anrufe::stand($cfg); if ($s["warteschlange"]) break; usleep(500000); }'
                ' $o = Ami::verbinden()->aktion("Originate", ["Channel" => "PJSIP/201", "Context" => "kfx-phone-local", "Exten" => "202", "Priority" => 1, "Async" => "true"]);'
@@ -178,7 +178,7 @@ class Anrufe(unittest.TestCase):
         self.assertEqual(len(d['stand']['warteschlange']), 1, d)
         self.assertEqual([x['art'] for x in d['stand']['telefone']], ['aus', 'aus'])      # Telefone nicht angemeldet
         self.assertEqual(d['originate'], 'Success')
-        self.assertIn('kienzle-web', rx('manager show user kienzle-web'))
+        self.assertIn('praxisherz-web', rx('manager show user praxisherz-web'))
         rx('core stop now')
 
 
@@ -190,13 +190,13 @@ class T2med(unittest.TestCase):
     def test_anrufername_und_statistik(self):
         t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, t, True)
-        env = {'PATH': '/usr/bin:/bin', 'KIENZLE_DATEN': str(t), 'KIENZLE_PROGRAMM': str(MODUL), 'KIENZLE_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
+        env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'PRAXISHERZ_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
         cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
                'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456'}, 'netz': {'lokal': '192.0.2.0/24'},
                'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24, 'warteschlange': True}], 'kienzlefon': {'aktiv': True, 'tts': 'piper'}}
         r = subprocess.run(['/usr/bin/python3', '-B', str(MODUL / 'lib/anlage.py'), 'anwenden'], input=json.dumps(cfg), capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        php = ('require $argv[1] . "/src/bootstrap.php"; use KienzleTelefon\\{Anlage, Verzeichnis};'
+        php = ('require $argv[1] . "/src/bootstrap.php"; use PraxisherzTelefon\\{Anlage, Verzeichnis};'
                ' $f = Verzeichnis::datei(); $pdo = new PDO("sqlite:" . $f); $r = new ReflectionMethod(Verzeichnis::class, "neueDb"); $pdo = $r->invoke(null, $f);'
                ' Verzeichnis::einfuegen($pdo, [["id" => "p1", "nummer" => "4711", "vorname" => "Max", "nachname" => "Mustermann", '
                '"geburt" => "1970-01-01", "telefone" => ["030 1234567"]]]);'
@@ -217,7 +217,7 @@ class T2med(unittest.TestCase):
         self.addCleanup(lambda: (ev.poll() is None and ev.terminate(), ev.wait(10)))
         time.sleep(1.5)
         # Anruf von 030 1234567 in den Praxiseingang (AMI Originate mit Absendernummer)
-        php = ('require $argv[1] . "/src/bootstrap.php"; use KienzleTelefon\\Ami;'
+        php = ('require $argv[1] . "/src/bootstrap.php"; use PraxisherzTelefon\\Ami;'
                ' $o = Ami::verbinden()->aktion("Originate", ["Channel" => "Local/s@kfx-phone-in", "Application" => "Wait", "Data" => "20", '
                '"CallerID" => "<0301234567>", "Async" => "true"]);'
                ' echo $o[0]["response"] ?? "";')

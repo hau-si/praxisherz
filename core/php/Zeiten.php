@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Öffnungszeiten der Praxis (Praxis → Öffnungszeiten): regelmäßige Sprech- und Telefonzeiten, Schließungen (Urlaub, Fortbildung,
  * geschlossen) und Sonderöffnungen mit Vertretung je Zeitraum, Feiertage je Bundesland mit eigener Auswahl und die Liste der
  * Vertretungspraxen. Gespeichert in settings (JSON); an die Module geht eine ausgerechnete Fassung (paket()) über die zentrale
- * Verbindung „zeiten“ (root-Dienst kienzle-verbindungen). Keine Patientendaten.
+ * Verbindung „zeiten“ (root-Dienst praxisherz-verbindungen). Keine Patientendaten.
  */
 final class Zeiten {
     public const TAGE = ['mo' => 'Montag', 'di' => 'Dienstag', 'mi' => 'Mittwoch', 'do' => 'Donnerstag', 'fr' => 'Freitag', 'sa' => 'Samstag', 'so' => 'Sonntag'];

@@ -60,12 +60,12 @@
   document.querySelectorAll('[data-hochladen]').forEach((feld) => {
     const wahl = feld.querySelector('input[type="file"]');
     const stand = feld.querySelector('.pe-ablage-stand');
-    const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+    const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
     const sagen = (text, fehler) => { stand.hidden = false; stand.textContent = text; stand.classList.toggle('fehler', !!fehler); };
     // Auswahl der Art: data-kategorie nennt das Auswahlfeld (Vorgabe #pe-kategorie). Mehrere Dateien gehen nacheinander, danach lädt die Seite neu.
     const kategorie = () => (document.getElementById(feld.dataset.kategorie || 'pe-kategorie') || {}).value || '';
     const eine = (datei) => fetch(feld.dataset.hochladen, { method: 'POST', credentials: 'same-origin', body: datei,
-      headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Personal-Datei': encodeURIComponent(datei.name), 'X-Personal-Kategorie': kategorie() } })
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf, 'X-Personal-Datei': encodeURIComponent(datei.name), 'X-Personal-Kategorie': kategorie() } })
       .then((r) => r.json().catch(() => ({ error: 'Hochladen nicht möglich.' })).then((d) => ({ ok: r.ok, d })))
       .then(({ ok, d }) => { if (!ok || d.error) throw new Error(d.error || 'Hochladen nicht möglich.'); });
     const senden = (dateien) => {
@@ -107,10 +107,10 @@
     zgKnopf.addEventListener('click', () => {
       const form = zgKnopf.closest('form');
       const daten = {};
-      new FormData(form).forEach((w, n) => { if (n !== 'text' && n !== 'kienzle-csrf' && n !== 'aktion') daten[n] = w; });
-      const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+      new FormData(form).forEach((w, n) => { if (n !== 'text' && n !== 'praxisherz-csrf' && n !== 'aktion') daten[n] = w; });
+      const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
       zgKnopf.disabled = true;
-      fetch(form.action.replace(/\/team.*$/, '') + '/zeugnis/vorschau', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf }, body: JSON.stringify(daten) })
+      fetch(form.action.replace(/\/team.*$/, '') + '/zeugnis/vorschau', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf }, body: JSON.stringify(daten) })
         .then((r) => r.json().catch(() => ({ error: 'Vorschau nicht möglich.' })))
         .then((d) => { if (d.error) throw new Error(d.error); zgText.value = d.text; zgText.focus(); })
         .catch((e) => { if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(e.message, false); else zgText.value = e.message; })
@@ -274,7 +274,7 @@
   const karte = document.querySelector('[data-pe-karte]');
   const bild = document.querySelector('[data-pe-karte-bild]');
   if (karte && bild) {
-    const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+    const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
     let audio = null, aus = null;
     const audioAn = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) { audio = null; } };
     document.addEventListener('pointerdown', audioAn);
@@ -301,7 +301,7 @@
     };
     const fragen = () => {
       if (document.hidden) return;
-      fetch(karte.getAttribute('data-pe-karte'), { method: 'POST', credentials: 'same-origin', headers: { 'X-Kienzle-Csrf': csrf, Accept: 'application/json' } })
+      fetch(karte.getAttribute('data-pe-karte'), { method: 'POST', credentials: 'same-origin', headers: { 'X-Praxisherz-Csrf': csrf, Accept: 'application/json' } })
         .then((r) => r.json())
         .then((d) => { if (d && d.error) { zeigen({ art: 'fehler', text: d.error }); clearInterval(takt); } else if (d && d.neu) zeigen(d); })
         .catch(() => { /* Server kurz nicht erreichbar: beim nächsten Mal wieder */ });

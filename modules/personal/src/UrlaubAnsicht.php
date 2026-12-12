@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 /** Seite „Urlaub“: Urlaubsplan des Teams (Woche, Monat, Jahr), Mein Jahr, Stundenkonto, Anträge und Übersicht für die Praxisleitung. */
 final class UrlaubAnsicht {
@@ -43,7 +43,7 @@ final class UrlaubAnsicht {
         $o = '<div class="pe">' . Ansicht::kopfzeile('/urlaub') . $meldung;
         if (!$ich && !$leitung) {
             pe_modul();
-            return $o . '<section class="card">' . \KienzleModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.') . '</section></div>';
+            return $o . '<section class="card">' . \PraxisherzModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.') . '</section></div>';
         }
         // Wessen Jahr oder Konto? Mit dem Recht „urlaub“ auch das einer anderen Person (?ma=).
         $wen = $ich;

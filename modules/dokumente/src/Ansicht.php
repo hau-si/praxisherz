@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
  * Oberfläche des Moduls: links die Liste (Bauteil vg-* der Basis), in der Mitte das Dokument als Seitenbilder, rechts das Ergebnis der
@@ -25,8 +25,8 @@ final class Ansicht {
 
     public static function kopf(string $base, string $csrf): string {
         dk_modul();
-        $v = static fn(string $f): string => '?v=' . \KienzleDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f);
-        return '<meta name="kienzle-csrf" content="' . dk_h($csrf) . '"><link rel="stylesheet" href="' . dk_h($base) . '/assets/dokumente.css' . $v('dokumente.css') . '">'
+        $v = static fn(string $f): string => '?v=' . \PraxisherzDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f);
+        return '<meta name="praxisherz-csrf" content="' . dk_h($csrf) . '"><link rel="stylesheet" href="' . dk_h($base) . '/assets/dokumente.css' . $v('dokumente.css') . '">'
             . '<script src="' . dk_h($base) . '/assets/dokumente.js' . $v('dokumente.js') . '" defer></script>';
     }
 
@@ -35,16 +35,16 @@ final class Ansicht {
         return dk_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
 
-    public static function ico(string $name): string { dk_modul(); return \KienzleModul::symbol($name); }
-    public static function hilfe(string $text): string { dk_modul(); return \KienzleModul::hilfe($text); }
-    public static function zeit(int $t): string { dk_modul(); return $t > 0 ? \KienzleModul::wann($t) : '–'; }
+    public static function ico(string $name): string { dk_modul(); return \PraxisherzModul::symbol($name); }
+    public static function hilfe(string $text): string { dk_modul(); return \PraxisherzModul::hilfe($text); }
+    public static function zeit(int $t): string { dk_modul(); return $t > 0 ? \PraxisherzModul::wann($t) : '–'; }
     public static function groesse(int $b): string { return $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
 
     /** Kurze Zeitangabe für die Liste: heute nur die Uhrzeit, sonst der Tag (Format der Basis). */
     public static function kurz(int $t): string {
         if ($t <= 0) return '';
         dk_modul();
-        return date('Y-m-d', $t) === date('Y-m-d') ? date('H:i', $t) : \KienzleModul::wann($t, false);
+        return date('Y-m-d', $t) === date('Y-m-d') ? date('H:i', $t) : \PraxisherzModul::wann($t, false);
     }
 
     public static function meldung(?string $ok, ?string $fehler): string {
@@ -105,7 +105,7 @@ final class Ansicht {
      * $modus: eingang (Reiter der Anmeldung) oder vidieren (nur was die angemeldete Person ärztlich ansehen soll).
      * @param array<int,array<string,mixed>> $personen
      */
-    public static function eingang(string $meldung, array $q, array $personen, \KienzleModul $k, string $modus): string {
+    public static function eingang(string $meldung, array $q, array $personen, \PraxisherzModul $k, string $modus): string {
         $route = $modus === 'vidieren' ? '/vidieren' : '/';
         $bereich = $modus === 'vidieren' ? 'vidieren' : (isset(self::BEREICHE[(string)($q['bereich'] ?? '')]) ? (string)$q['bereich'] : 'offen');
         $suche = is_string($q['q'] ?? null) ? mb_substr(trim($q['q']), 0, 80) : '';
@@ -161,12 +161,12 @@ final class Ansicht {
         $info = implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']));
         $knopf = $d['p_nummer'] !== '' && $d['p_stand'] !== 'gefunden' && $d['status'] !== 'papierkorb'
             ? '<button type="button" class="button secondary mit-icon" data-dk-akte="' . dk_h((string)$d['p_nummer']) . '">' . self::ico('oeffnen') . 'Akte öffnen</button>' : '';
-        return \KienzleModul::patientKarte(['name' => $name !== '' ? $name : 'Name unbekannt', 'info' => $info, 't2med' => $d['p_stand'] === 'gefunden', 'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf,
+        return \PraxisherzModul::patientKarte(['name' => $name !== '' ? $name : 'Name unbekannt', 'info' => $info, 't2med' => $d['p_stand'] === 'gefunden', 'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf,
             'etikett' => match ($d['p_stand']) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', default => 'Patient' }], $knopf);
     }
 
     /** Mitte: das Dokument als Seitenbilder mit Werkzeugen je Seite. */
-    private static function dokument(array $d, array $personen, \KienzleModul $k, string $modus): string {
+    private static function dokument(array $d, array $personen, \PraxisherzModul $k, string $modus): string {
         $id = (int)$d['id'];
         $bearbeiten = self::$r['eingang'] && in_array($d['status'], ['lesen', 'offen', 'vidiert', 'arzt'], true) && !(int)$d['dok_ok'];
         $pdf = Dokumente::pfad($d);
@@ -195,7 +195,7 @@ final class Ansicht {
     }
 
     /** Rechts: Dringend, Erkanntes, Patient, Aktionen, Aufgaben, Verlauf. */
-    private static function seitenleiste(array $d, array $personen, \KienzleModul $k, string $modus): string {
+    private static function seitenleiste(array $d, array $personen, \PraxisherzModul $k, string $modus): string {
         $id = (int)$d['id'];
         $mfa = self::$r['eingang'];
         $status = (string)$d['status'];
@@ -371,7 +371,7 @@ final class Ansicht {
             . '<p class="dk-klein">Den Kurznamen (Fachrichtung, Ort, Name) und den Betreff schlägt die KI vor; beides lässt sich an jedem Dokument unter „Erkannt“ ändern. Wie die KI den Betreff bildet, steht unter KI → Anweisung.</p></div></details>';
     }
 
-    public static function einstellungen(string $meldung, \KienzleModul $k): string {
+    public static function einstellungen(string $meldung, \PraxisherzModul $k): string {
         $w = fn(string $s): bool => Speicher::wert($s) === '1';
         $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(self::$login))];
         $ki = Ki::laden();

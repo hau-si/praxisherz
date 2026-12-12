@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /** Seite „Statistik“ des Moduls Telefon (aus Ansicht.php herausgelöst; Bausteine des Seitenrahmens erbt sie von dort). */
 final class StatistikAnsicht extends Ansicht {

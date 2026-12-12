@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /** Netzwerkstruktur dieses Servers abfragen (Schnittstellen, Netze, Gateway, bekannte Geräte, lauschende Ports) und Netzadressen prüfen.
  *  Übernommen aus kienzle-suite-beta (src/Network.php). */
 final class Network {
     /** Private Bereiche, aus denen Freigaben stammen dürfen (wie im root-Dienst). */
-    /** Private Bereiche, aus denen Freigaben stammen dürfen (wie im root-Dienst core/lib/kienzle/firewall.py). Nur Tests ändern sie. */
+    /** Private Bereiche, aus denen Freigaben stammen dürfen (wie im root-Dienst core/lib/praxisherz/firewall.py). Nur Tests ändern sie. */
     public static array $private = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10', '169.254.0.0/16', 'fc00::/7', 'fe80::/10'];
 
     private bool $injected;
