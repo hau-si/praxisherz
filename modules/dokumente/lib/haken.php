@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki.
+// Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki, post.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Dokumente, Faxen, Ki, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Dokumente, Faxen, Ki, Post, Speicher, Verarbeitung};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -16,6 +16,7 @@ try {
         $buch = Faxen::buchUebernehmen();
         if ($buch > 0) echo "Telefonbuch: $buch Einträge aus dem früheren Modul Fax übernommen.\n";
         Ki::markeSetzen();
+        Post::markeSetzen();
         echo "Dokumente bereit.\n";
         exit(0);
     }
@@ -38,6 +39,12 @@ try {
         // Dienst praxisherz-dokumente-ki (jede Minute, nur mit Marke ki.an).
         [$ok, $fehler, $wartet] = Ki::lauf(dk_modul());
         if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen" . ($wartet ? ', KI beschäftigt' : '') . ".\n";
+        exit(0);
+    }
+    if ($haken === 'post') {
+        // Dienst praxisherz-dokumente-post (jede Minute, nur mit Marke post.an): E-Mail- und KIM-Postfächer abrufen. Nur Zahlen ins Protokoll.
+        [$neu, $fehler] = Post::lauf(dk_modul());
+        if ($neu || $fehler) echo "Postfächer: $neu neue Dokumente" . ($fehler ? ", $fehler mit Fehler" : '') . ".\n";
         exit(0);
     }
     if ($haken === 'remove') exit(0);   // Daten bleiben erhalten

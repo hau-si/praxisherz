@@ -5,7 +5,8 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 ## Was es kann
 
 - **Eingänge:** Netzwerkordner „Scaneingang“ (PDF, PNG, JPEG vom Scanner), empfangene Faxe (über die Leitung des Moduls Telefon), Hochladen im Browser
-  (auch per Ziehen auf die Liste). KIM-Nachrichten folgen in einer späteren Version.
+  (auch per Ziehen auf die Liste), **E-Mail-Postfächer** (IMAP/POP3, auch eFax) und **KIM** über das KIM-Clientmodul der Praxis: PDF- und
+  Bildanhänge werden jede Minute abgeholt. Nur Empfang; gelöscht wird auf dem Server nur, wenn es am Postfach eingeschaltet ist.
 - **Aufbereitung** (jeder Schritt abschaltbar): leere Seiten entfernen, Text erkennen, wenn das Dokument keinen enthält (der Text liegt danach
   unsichtbar über dem Bild), Seiten gerade drehen, große Dateien verkleinern. Seiten lassen sich auch von Hand drehen und entfernen.
 - **Erfassung durch eine KI** (freiwillig; über einen KI-Anbieter der Basis: eigener Server im Praxisnetz oder externer Dienst): Art (Facharztbrief, Krankenhausbrief, Anfrage
@@ -37,6 +38,10 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 2. Einrichtung → Dienste → Netzwerkordner: Zugang für die Freigabe „Scaneingang“ ansehen und am Scanner als Ziel eintragen.
 3. Für die KI: Einrichtung → Verbindungen → KI-Anbieter anlegen.
 4. Dokumente → Einstellungen: Eingänge, Aufbereitung, KI (Anbieter wählen) und T2med nach Bedarf einschalten.
+5. Für E-Mail, eFax oder KIM: Dokumente → Einstellungen → E-Mail und KIM → Postfach hinzufügen, „Speichern und prüfen“. Für KIM brauchen Sie
+   KIM-Adresse und Passwort, den Mailserver des Anbieters mit Port, Adresse und POP3-Port des KIM-Clientmoduls im Praxisnetz und den
+   Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „löschen“ aus lassen und in
+   T2med das Abrufintervall für KIM auf einige Minuten stellen.
 5. Für Fax: Dokumente → Einstellungen → Fax (Faxdrucker anlegen), danach Praxis → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
 6. Praxis → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
 

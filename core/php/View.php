@@ -128,6 +128,7 @@ final class View {
             ['Einstellungen: Scores', 'einstellungen#scores', 'score verlauf aufbewahrung angaben kürzel akteneintrag']]],
         'dokumente' => ['seiten' => [['Zu vidieren', 'vidieren', 'dokumente posteingang arzt ärztin ansehen vorgelegt dringend vidieren'], ['Aufgaben zu Dokumenten', 'aufgaben', 'dokumente posteingang aufgabe erledigen fällig'],
             ['Fax senden (Ausgang)', 'ausgang', 'fax faxen senden ausgang entwurf sendebericht sendeprotokoll fehlerbericht gesendet erneut'], ['Fax-Telefonbuch', 'ausgang?bereich=buch', 'fax telefonbuch kontakt faxnummer favorit empfänger'],
+            ['E-Mail und KIM als Eingang', 'einstellungen#post', 'dokumente email e-mail mail postfach imap pop3 efax fax kim clientmodul kv.dox konnektor arztbrief earztbrief eingang abrufen anhang'],
             ['Benennung der Dokumente', 'einstellungen#benennung', 'dokumente benennung benennungsregeln name titel schema muster kürzel abkürzung fa kh aph pd facharzt krankenhaus pflegeheim pflegedienst'],
             ['KI: Anbieter und Anweisung (Prompt)', 'einstellungen#ki', 'dokumente ki prompt anweisung anbieter modell zusammenfassung betreff erfassen'],
             ['Fax: Drucker, Sperren, E-Mail bei neuem Fax', 'einstellungen#fax', 'fax faxdrucker vfax drucker ausland sperren sonderrufnummer aufbewahrung e-mail benachrichtigung faxeingang netzwerkordner fax-ausgang'],
