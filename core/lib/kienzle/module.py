@@ -217,6 +217,8 @@ def check() -> dict:
     available = [o for mid, o in sorted(offer.items()) if mid not in have]
     try:
         ensure_running()
+        if 'dokumente' in have:
+            fax_telefonbuch_uebergeben('dokumente')
         states = service_states()
         for r in rows:
             r['dienste'] = states.get(r['id'], [])
@@ -551,6 +553,51 @@ def hook(m: dict, name: str, env_extra: dict | None = None, timeout: int = 600) 
     return _run(cmd, timeout=timeout, env=env, cwd=str(DATA / mid))
 
 
+FAX_BUCH_MAX = 5000
+
+
+def fax_telefonbuch_uebergeben(mid: str) -> int:
+    """Das Telefonbuch des früheren Moduls Fax einmal an das Modul Dokumente geben (Fax ist dort aufgegangen).
+
+    Die Module dürfen einander nicht in die Datenordner sehen; deshalb liest dieser root-Dienst die Einträge (nur Name, Nummer,
+    Notiz, Favorit) und legt sie als `fax-telefonbuch.json` in den Datenordner von Dokumente. Dort übernimmt sie das Modul und
+    löscht die Datei. Geschieht nur einmal (Marke im Datenordner des früheren Moduls), wirft nie.
+    """
+    if mid != 'dokumente':
+        return 0
+    try:
+        alt = DATA / 'fax'
+        quelle = alt / 'telefonbuch.sqlite'
+        marke = alt / 'telefonbuch.uebergeben'
+        if alt.is_symlink() or quelle.is_symlink() or not quelle.is_file() or marke.exists() or quelle.stat().st_size > 50 * 1024 * 1024:
+            return 0
+        import sqlite3
+        db = sqlite3.connect(f'file:{quelle}?mode=ro', uri=True, timeout=5)
+        try:
+            spalten = {z[1] for z in db.execute('PRAGMA table_info(kontakte)')}
+            if not {'name', 'nummer'} <= spalten:
+                return 0
+            notiz = 'notiz' if 'notiz' in spalten else "''"
+            favorit = 'favorit' if 'favorit' in spalten else '0'
+            zeilen = db.execute(f'SELECT name, nummer, {notiz}, {favorit} FROM kontakte ORDER BY id LIMIT {FAX_BUCH_MAX}').fetchall()
+        finally:
+            db.close()
+        liste = [{'name': str(n or '')[:200], 'nummer': str(nr or '')[:60], 'notiz': str(no or '')[:400], 'favorit': bool(f)} for n, nr, no, f in zeilen]
+        if liste:
+            ziel = DATA / mid / 'fax-telefonbuch.json'
+            if ziel.is_symlink():
+                return 0
+            _write(ziel, json.dumps({'format': 1, 'kontakte': liste}, ensure_ascii=False), 0o600)
+            if os.geteuid() == 0:
+                shutil.chown(ziel, owner(mid), owner(mid))
+        _write(marke, 'Das Telefonbuch wurde an das Modul Dokumente gegeben.\n', 0o600)
+        log(f'dokumente: Telefonbuch des früheren Moduls Fax übergeben ({len(liste)} Einträge)')
+        return len(liste)
+    except Exception as e:   # noqa: BLE001 - die Übernahme darf die Installation nie verhindern
+        log(f'dokumente: Telefonbuch des früheren Moduls Fax nicht übergeben: {type(e).__name__}')
+        return 0
+
+
 def busy(m: dict) -> bool:
     r = hook(m, 'busy', timeout=30)
     return r is not None and r.returncode == 75
@@ -799,6 +846,7 @@ def install(mid: str, version: str | None = None) -> str:
         names = units(PROGRAMS / mid / 'current', m)
         register()
         partners = exchanges() - {mid}
+        fax_telefonbuch_uebergeben(mid)
         r = hook(m, 'update' if have else 'install', {'KIENZLE_VORHER': current or ''})
         if r is not None and r.returncode != 0:
             raise Fehler(f'Haken {"update" if have else "install"} fehlgeschlagen: ' + (r.stderr or r.stdout).strip()[-300:])

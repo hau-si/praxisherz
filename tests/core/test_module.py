@@ -89,6 +89,33 @@ class Modulverwaltung(unittest.TestCase):
         self.assertIn('unterschrift', self.mo.EXCLUDED)
         self.assertIn('beispiel', self.mo.EXCLUDED)
 
+    def test_fax_telefonbuch_wird_einmal_uebergeben(self):
+        import sqlite3
+        alt = self.t / 'daten' / 'fax'
+        alt.mkdir()
+        (self.t / 'daten' / 'dokumente').mkdir()
+        db = sqlite3.connect(alt / 'telefonbuch.sqlite')
+        db.execute("CREATE TABLE kontakte (id INTEGER PRIMARY KEY, name TEXT, nummer TEXT, notiz TEXT DEFAULT '', favorit INTEGER DEFAULT 0)")
+        db.execute("INSERT INTO kontakte (name, nummer, notiz, favorit) VALUES ('Labor Beispiel', '49305550170', 'Proben', 1), ('Apotheke am Markt', '49305550172', '', 0)")
+        db.commit()
+        db.close()
+        self.assertEqual(self.mo.fax_telefonbuch_uebergeben('telefon'), 0)
+        self.assertEqual(self.mo.fax_telefonbuch_uebergeben('dokumente'), 2)
+        ziel = self.t / 'daten' / 'dokumente' / 'fax-telefonbuch.json'
+        d = json.loads(ziel.read_text())
+        self.assertEqual(d['kontakte'][0], {'name': 'Labor Beispiel', 'nummer': '49305550170', 'notiz': 'Proben', 'favorit': True})
+        self.assertEqual(ziel.stat().st_mode & 0o777, 0o600)
+        ziel.unlink()
+        self.assertEqual(self.mo.fax_telefonbuch_uebergeben('dokumente'), 0)   # nur einmal
+        self.assertFalse(ziel.exists())
+        # Kaputte Datei oder Verweis: nichts geschieht, kein Fehler.
+        (alt / 'telefonbuch.uebergeben').unlink()
+        (alt / 'telefonbuch.sqlite').write_text('kein sqlite')
+        self.assertEqual(self.mo.fax_telefonbuch_uebergeben('dokumente'), 0)
+        (alt / 'telefonbuch.sqlite').unlink()
+        (alt / 'telefonbuch.sqlite').symlink_to('/etc/passwd')
+        self.assertEqual(self.mo.fax_telefonbuch_uebergeben('dokumente'), 0)
+
     def test_installieren(self):
         msg = self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
         self.assertIn('Testkasse 1.0.0 installiert', msg)

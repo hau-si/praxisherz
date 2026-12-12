@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.286
+
+- **Das Telefonbuch des früheren Moduls Fax geht an das Modul Dokumente** (Dokumente ab 0.1.0-beta.5): Beim Aktualisieren von Dokumente und
+  bei der regelmäßigen Modulprüfung liest die Basis die Einträge (Name, Faxnummer, Notiz, Favorit) einmal aus dem Datenordner des früheren
+  Moduls und legt sie dem Modul Dokumente hin. Das geht auch, wenn das Modul Fax schon entfernt wurde – nur nicht, wenn dabei „Daten
+  löschen“ gewählt war. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.22.0-beta.285
 
 - **Das Modul Fax ist entfernt; Fax senden gehört jetzt zum Modul Dokumente** (Dokumente 0.1.0-beta.4, Telefon 0.1.0-beta.101). Ein noch

@@ -1,4 +1,5 @@
 [
+  {"version": "0.22.0-beta.286", "punkte": [{"titel": "Fax-Telefonbuch übernommen", "text": "Die Einträge aus dem Telefonbuch des früheren Moduls Fax stehen nach dem Update von Dokumente von selbst unter Dokumente → Ausgang → Telefonbuch.", "link": "/dokumente/ausgang?bereich=buch", "modul": "dokumente"}]},
   {"version": "0.22.0-beta.285", "punkte": [{"titel": "Fax senden ist jetzt bei den Dokumenten", "text": "Unter Dokumente gibt es den neuen Bereich „Ausgang“: links alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts Empfänger und jeder Sendeversuch. Auch ein Dokument aus dem Posteingang lässt sich mit einem Klick faxen. Das Telefonbuch für Faxe bitte dort neu eintragen.", "link": "/dokumente/ausgang", "modul": "dokumente"}, {"titel": "Modul Fax entfernen", "text": "Das Modul Fax wird nicht mehr gebraucht. Bitte unter Einrichtung → Module entfernen und die Faxdrucker unter Dokumente → Einstellungen → Fax neu anlegen.", "link": "/verwaltung/module", "modul": "admin"}]},
   {
     "version": "0.22.0-beta.284",
