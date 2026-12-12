@@ -825,7 +825,7 @@ check((int)db($dir)->query("SELECT COUNT(*) FROM dienste WHERE datum = '2026-12-
 check(str_contains(aufruf($dir, $dp, 'ben', 'eigenes'), 'Dienstplan geändert') === false && count(array_filter(hinweise(aufruf($dir, '/personal/hinweise', 'ben', 'eigenes')), fn($x) => in_array($x['titel'], ['Neuer Dienstplan', 'Dienstplan geändert'], true))) === 0, 'Plan angesehen');
 // Balken, Pause mit Uhrzeit, Arbeitsplatz je Block und Tagesansicht (05.12.2026)
 $db = '/personal/dienstplan?woche=2027-10-11';
-check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'schicht-speichern', 'id' => '0', 'name' => 'Ganztags', 'von' => '7:30', 'bis' => '16:30', 'p1von' => '12:00', 'p1bis' => '13:00', 'platz' => '3', 'platz2' => '5']))) === '/personal/einstellungen?ok=schicht#dienstplan', 'Schicht mit Pause und Platzwechsel');
+check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'schicht-speichern', 'id' => '0', 'name' => 'Ganztags', 'von' => '7:30', 'bis' => '16:30', 'p1von' => '12:00', 'p1bis' => '13:00', 'platz' => '3', 'w1um' => '13:00', 'w1platz' => '5']))) === '/personal/einstellungen?ok=schicht#dienstplan', 'Schicht mit Pause und Platzwechsel');
 $o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
 check(str_contains($o, 'value="Ganztags"') && str_contains($o, 'name="p1von" value="12:00"') && str_contains($o, '<option value="5" selected>Labor &lt;b&gt;</option>'), 'Schicht zeigt Pause und zweiten Arbeitsplatz');
 $ganz = (string)db($dir)->query("SELECT id FROM schichten WHERE name = 'Ganztags'")->fetchColumn();

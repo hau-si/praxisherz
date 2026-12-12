@@ -91,7 +91,6 @@ try {
             }
             $s = Einladungen::abgleichen($k, $praxis);          // Auftrag gleich in den Briefkasten
             if (!$s['ok']) throw new InvalidArgumentException('Der Briefkasten ist gerade nicht erreichbar; der Fragebogen erscheint am Tablet, sobald die Verbindung wieder steht. ' . $s['meldung']);
-            if (Speicher::wert('bk_tablets') === '0') throw new InvalidArgumentException('Der Briefkasten auf dem Webspace ist älter und kennt noch keine Tablets. Bitte dort den Ordner „briefkasten“ aktualisieren.');
             return Tablets::verbunden(Tablets::eins($tablet) ?? $t) ? 'tablet' : 'tablet-fern';
         }
         if ($weg === 'druck') {

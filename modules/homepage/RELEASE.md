@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.40
+
+- **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** Die Online-Anfrage nimmt nur noch das Paket mit der Liste `anliegen` an (WordPress-Plugin ab 0.8.0); die frühere flache Form mit `art` oben wird verworfen. Der alte P-256-Schlüssel für liegengebliebene Anfragen (`anfrage_geheim_alt`) wird weder gemerkt noch gelesen. Das Verfahren selbst bleibt (hybrid ab Plugin 0.9.0, sonst P-256). Nur mit Tests geprüft, nicht mit echtem WordPress, nicht auf der VM.
+
 ## 0.1.0-beta.39
 
 - **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-homepage` (vorher `ks-homepage`), Datenordner `/var/lib/praxisherz/homepage`, Dienste `praxisherz-homepage-…`, Programm unter `/opt/praxisherz/homepage`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.

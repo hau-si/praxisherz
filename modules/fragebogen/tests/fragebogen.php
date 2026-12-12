@@ -261,11 +261,8 @@ check(in_array('Pruefung', array_map(fn($f) => basename($f, '.php'), glob($repo 
 $patient = ['pid' => 'p-4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'telefon' => '0170 1234567', 'email' => 'max@example.org'];
 try { Einladungen::anlegen($k, $cat['id'], $patient, false, 'anna'); check(false, 'ausgeschalteter Bogen verschickt'); } catch (InvalidArgumentException) {}
 try { Einladungen::anlegen($k, $aufnahme['id'], ['geburtsdatum' => ''] + $patient, false, 'anna'); check(false, 'ohne Geburtsdatum'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'Geburtsdatum'), 'Meldung Geburtsdatum'); }
-Speicher::setzen('bk_version', '');
-check(!Einladungen::verfahren()['hybrid'], 'Briefkasten-Version noch unbekannt: Ersatzverfahren');
-Speicher::setzen('bk_version', '0.1.0-beta.10');
-check(Einladungen::verfahren()['grund'] === (Mlkem::verfuegbar() ? 'briefkasten' : 'mlkem'), 'älterer Briefkasten: Ersatzverfahren');
-check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'] && Speicher::wert('bk_version') === trim((string)file_get_contents($repo . '/briefkasten/VERSION')), 'Abgleich merkt die Version des Briefkastens');
+check(Einladungen::verfahren() === (Mlkem::verfuegbar() ? ['hybrid' => true, 'grund' => ''] : ['hybrid' => false, 'grund' => 'mlkem']), 'Verfahren hängt nur an ML-KEM');
+check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'erster Abgleich');
 $neu = Einladungen::anlegen($k, $aufnahme['id'], $patient, true, 'anna');
 check($neu['code'] === '' && preg_match('/^[A-Za-z0-9_-]{22}$/D', $neu['id']) === 1, 'Einladung ohne SMS-Code (Einstellung „nur Geburtsdatum“)');
 $e = Einladungen::eins($neu['id']);
@@ -890,7 +887,6 @@ try { Tablets::anlegen($k, ''); check(false, 'Tablet ohne Namen'); } catch (Inva
 $tid = Tablets::anlegen($k, 'Wartezimmer');
 $praxisName = 'Praxis Dr. med. Erika Beispiel';
 Einladungen::abgleichen($k, $praxisName);
-check(Speicher::wert('bk_tablets') === '1', 'Briefkasten kennt Tablets');
 $koppel = Tablets::koppelLink($k, Tablets::eins($tid));
 check(preg_match('#^' . preg_quote($url, '#') . '/t/' . $tid . '\#([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})$#', $koppel, $km) === 1, 'Koppel-Link mit Geheimnis und Abdruck der Bewertung hinter #');
 check($km[2] === Einladungen::abdruck(Bewertung::schluessel($k)), 'Abdruck der Bewertung im Koppel-Link');
@@ -1007,7 +1003,7 @@ Einladungen::abgleichen($k, $praxisName);
 Einladungen::abgleichen($k, $praxisName);
 check(Bewertung::anzahl() === 2 && Speicher::wert('bw_quittung') === '[]', 'kein zweites Mal gezählt, im Briefkasten gelöscht');
 
-// Umstellung der Bewertung auf das Hybridverfahren: neuer Schlüssel; schon gesendete Bewertungen (P-256) bleiben lesbar.
+// Umstellung der Bewertung auf das Hybridverfahren: neuer Schlüssel; mit dem alten Schlüssel gesendete Bewertungen werden verworfen.
 check(strlen((string)base64_decode(Bewertung::schluessel($k), true)) === (Mlkem::verfuegbar() ? 1220 : 91), 'frische Einrichtung: Bewertung hybrid');
 if (Mlkem::verfuegbar()) {
     $bwMax = (int)Speicher::pdo()->query('SELECT MAX(id) FROM bewertungen')->fetchColumn();
@@ -1021,16 +1017,15 @@ if (Mlkem::verfuegbar()) {
     [, $bAlt, [$code]] = $bewerten(['gesamt' => 4], $jetzt);
     check($code === 200 && $bAlt['paket']['v'] === 1, 'Bewertung mit dem alten Schlüssel abgegeben');
     $neu = Bewertung::schluessel($k);
-    check(strlen((string)base64_decode($neu, true)) === 1220 && Speicher::wert('bw_geheim_alt') !== '', 'umgestellt: Hybridschlüssel, alter geheimer Teil gemerkt');
+    check(strlen((string)base64_decode($neu, true)) === 1220, 'umgestellt: Hybridschlüssel');
     check(!str_contains(BewertungAnsicht::seite($k, '', []), 'nachquantensicher'), 'kein Hinweis zum Neudrucken (noch nicht im Betrieb)');
     Einladungen::abgleichen($k, $praxisName);
-    check(Bewertung::anzahl() === 3, 'Bewertung von vor der Umstellung übernommen');
+    check(Bewertung::anzahl() === 2 && Speicher::wert('bw_quittung') === '[]', 'Bewertung mit dem alten Schlüssel verworfen und quittiert');
     [, $bNeu, [$code]] = $bewerten(['gesamt' => 3], $jetzt);
     check($code === 200 && $bNeu['paket']['v'] === 2, 'neue Bewertung hybrid verschlüsselt');
     Einladungen::abgleichen($k, $praxisName);
-    check(Bewertung::anzahl() === 4, 'hybride Bewertung übernommen');
+    check(Bewertung::anzahl() === 3, 'hybride Bewertung übernommen');
     Speicher::pdo()->prepare('DELETE FROM bewertungen WHERE id > ?')->execute([$bwMax]);    // spätere Zählungen bleiben gleich
-    Speicher::setzen('bw_geheim_alt', '');
 }
 $heute = date('Y-m-d', $jetzt);
 $aw = Bewertung::auswertung($heute, $heute);

@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.293
+
+- **Schnittstellenbeschreibung nachgezogen (Auftrag des Nutzers 12.12.2026, weitere Übergänge entfernt):** `docs/MODUL-SCHNITTSTELLE.md` nennt keine
+  Annahme alter Pakete mehr (Fragebogen/Bewertung/Online-Anfrage ohne alten geheimen Teil, Online-Anfrage nur mit `anliegen`) und keine
+  Klartext-Übergabe Signatur → Kasse mehr. Am Code der Basis ändert sich nichts. Zugehörig: Homepage 0.1.0-beta.40, Fragebogen 0.1.0-beta.65,
+  Personal 0.1.0-beta.49, Sono 0.1.0-beta.34, Kasse 2.3.4-beta.129.
+
 ## 0.22.0-beta.292
 
 - **Umzugscode entfernt (Auftrag des Nutzers 12.12.2026: „den Umzugcode löschen, verschlanke auch vorherige passagere Umzugsfunktionen,

@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 18;
+    public const VERSION = 19;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -342,7 +342,42 @@ final class Speicher {
             // Entwurf des Arbeitszeugnisses je Person (Angaben als verschlüsseltes JSON, Zweck „zeugnis“).
             $pdo->exec('CREATE TABLE zeugnisse (mitarbeiter INTEGER PRIMARY KEY REFERENCES mitarbeiter(id) ON DELETE CASCADE, daten TEXT NOT NULL, zeit INTEGER NOT NULL, name TEXT NOT NULL DEFAULT \'\')');
         }
+        if ($v < 19) {
+            // Arbeitsplatz je Block in der früheren Form „1,2“ (ein Platz je Block zwischen den Pausen) auf Wechsel zu einer Uhrzeit umstellen
+            // (Personal beta.49, Auftrag des Nutzers 12.12.2026): ab dem Ende jeder Pause, nach der der Platz anders ist.
+            foreach (['dienste', 'schichten', 'dienst_vorlage'] as $t) {
+                $st = $pdo->prepare('UPDATE ' . $t . ' SET platz = ?, plaetze = ? WHERE rowid = ?');
+                foreach ($pdo->query('SELECT rowid AS r, von, bis, platz, pausen, plaetze FROM ' . $t . " WHERE plaetze <> '' AND plaetze NOT LIKE '%:%'")->fetchAll() as $z) {
+                    $st->execute([...self::plaetzeAusBloecken($z), (int)$z['r']]);
+                }
+            }
+        }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
+    }
+
+    /**
+     * Frühere Form „1,2“ (Arbeitsplatz je Block zwischen den Pausen) als [platz, plaetze] in der heutigen Form „Minute:Platz,…“.
+     * Nur für die Umstellung der Datenbank (Fassung 19). @return array{0:int, 1:string}
+     */
+    public static function plaetzeAusBloecken(array $z): array {
+        $l = array_map('intval', explode(',', (string)$z['plaetze']));
+        $pausen = [];
+        foreach (explode(',', (string)$z['pausen']) as $p) if (preg_match('/^(\d{1,4})-(\d{1,4})$/D', $p, $m) && (int)$m[1] < (int)$m[2]) $pausen[] = [(int)$m[1], (int)$m[2]];
+        sort($pausen);
+        $ab = [];                                       // Beginn jedes Blocks nach einer Pause
+        $start = (int)$z['von'];
+        foreach ($pausen as [$von, $bis]) {
+            if ($von > $start && $bis < (int)$z['bis']) $ab[] = $bis;
+            $start = max($start, $bis);
+        }
+        $teile = [];
+        $vor = $l[0];
+        foreach ($ab as $i => $um) {
+            $platz = $l[$i + 1] ?? $vor;
+            if ($platz !== $vor) $teile[] = $um . ':' . $platz;
+            $vor = $platz;
+        }
+        return [$l[0], implode(',', $teile)];
     }
 }

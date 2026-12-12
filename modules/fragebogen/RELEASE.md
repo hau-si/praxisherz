@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.65
+
+- **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** keine Versionsprüfung des Briefkastens mehr (`BK_HYBRID`, Hinweise „Briefkasten zu alt“ für Tablets) – der Briefkasten auf dem Webspace muss mindestens 0.1.0-beta.12 sein (aktuell beta.14). Einladungen und Bewertung nutzen das hybride Verfahren, sobald ML-KEM verfügbar ist; der alte Bewertungsschlüssel (`bw_geheim_alt`) wird nicht mehr gelesen – noch liegende Bewertungen mit dem alten Schlüssel werden verworfen. Nur mit Tests geprüft, nicht auf dem Webspace, nicht auf der VM.
+
 ## 0.1.0-beta.64
 
 - **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-fragebogen` (vorher `ks-fragebogen`), Datenordner `/var/lib/praxisherz/fragebogen`, Dienste `praxisherz-fragebogen-…`, Programm unter `/opt/praxisherz/fragebogen`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.

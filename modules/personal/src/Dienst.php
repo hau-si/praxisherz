@@ -67,9 +67,7 @@ final class Dienst {
      * @return list<array{von:int, bis:int, platz:int}>
      */
     public static function bloecke(array $d): array {
-        $roh = (string)($d['plaetze'] ?? '');
         $we = self::wechsel($d);
-        $pl = $roh !== '' && !$we ? array_map('intval', explode(',', $roh)) : [];
         $out = [];
         $ab = (int)$d['von'];
         foreach (self::pausen($d) as $p) {
@@ -78,7 +76,7 @@ final class Dienst {
         }
         if ((int)$d['bis'] > $ab) $out[] = ['von' => $ab, 'bis' => (int)$d['bis']];
         if (!$we) {
-            foreach ($out as $i => $b) $out[$i]['platz'] = $pl[$i] ?? (int)($d['platz'] ?? 0);
+            foreach ($out as $i => $b) $out[$i]['platz'] = (int)($d['platz'] ?? 0);
             return $out;
         }
         // Wechsel zu einer Uhrzeit: die Arbeitszeit zusätzlich dort teilen; je Stück gilt der letzte Wechsel davor, sonst der erste Arbeitsplatz.
@@ -102,12 +100,11 @@ final class Dienst {
 
     /**
      * Wechsel des Arbeitsplatzes zu einer Uhrzeit, unabhängig von den Pausen: Spalte „plaetze“ in der Form „600:2,840:0“
-     * (Minuten seit Mitternacht : Arbeitsplatz, 0 = ohne). Die frühere Form „1,2“ (ein Platz je Block zwischen den Pausen) bleibt gültig.
-     * @return list<array{0:int,1:int}> nach Uhrzeit geordnet; leer bei der früheren Form
+     * (Minuten seit Mitternacht : Arbeitsplatz, 0 = ohne).
+     * @return list<array{0:int,1:int}> nach Uhrzeit geordnet
      */
     public static function wechsel(array $d): array {
         $roh = (string)($d['plaetze'] ?? '');
-        if (!str_contains($roh, ':')) return [];
         $out = [];
         foreach (explode(',', $roh) as $t) if (preg_match('/^(\d{1,4}):(\d{1,9})$/D', $t, $m)) $out[] = [(int)$m[1], (int)$m[2]];
         usort($out, fn($a, $b) => $a[0] <=> $b[0]);
@@ -115,7 +112,7 @@ final class Dienst {
     }
 
     /**
-     * Wechsel für das Formular – auch aus der früheren Form: jede Stelle, an der ein Block einen anderen Platz hat als der davor.
+     * Wechsel für das Formular: jede Stelle, an der ein Block einen anderen Platz hat als der davor.
      * @return list<array{0:int,1:int}>
      */
     public static function wechselListe(array $d): array {
@@ -163,9 +160,8 @@ final class Dienst {
     }
 
     /**
-     * Arbeitsplätze je Block aus dem Formular: „platz“ für den ersten Block, „platz2“/„platz3“ nach der ersten/zweiten Pause
-     * (leer = wie davor, 0 = ohne Arbeitsplatz).
-     * @return array{platz:int, plaetze:string} plaetze nur, wenn sich die Blöcke unterscheiden
+     * Arbeitsplätze aus dem Formular: „platz“ ab Beginn, dazu bis zu MAX_WECHSEL Wechsel zu einer Uhrzeit (w1um/w1platz …; leer = ohne Arbeitsplatz).
+     * @return array{platz:int, plaetze:string} plaetze nur, wenn der Platz wirklich wechselt
      */
     private static function platzWahl(array $d, array $z): array {
         $erster = self::platz($d['platz'] ?? '');
@@ -178,32 +174,18 @@ final class Dienst {
             if (isset($we[$um])) throw new InvalidArgumentException('Zwei Wechsel des Arbeitsplatzes haben dieselbe Uhrzeit.');
             $we[$um] = self::platz($d['w' . $i . 'platz'] ?? '');
         }
-        if ($we) {
-            ksort($we);
-            $teile = [];
-            $vor = $erster;
-            foreach ($we as $um => $platz) { if ($platz !== $vor) $teile[] = $um . ':' . $platz; $vor = $platz; }
-            return ['platz' => $erster, 'plaetze' => implode(',', $teile)];
-        }
-        $n = count(self::bloecke(['von' => $z['von'], 'bis' => $z['bis'], 'pausen' => $z['pausen']]));
-        $l = [$erster];
-        for ($i = 2; $i <= $n; $i++) {
-            $w = is_string($d['platz' . $i] ?? null) ? trim($d['platz' . $i]) : '';
-            $l[] = $w === '' ? end($l) : self::platz($w);
-        }
-        return ['platz' => $erster, 'plaetze' => count(array_unique($l)) > 1 ? implode(',', $l) : ''];
+        ksort($we);
+        $teile = [];
+        $vor = $erster;
+        foreach ($we as $um => $platz) { if ($platz !== $vor) $teile[] = $um . ':' . $platz; $vor = $platz; }
+        return ['platz' => $erster, 'plaetze' => implode(',', $teile)];
     }
 
     /** Gespeicherte Arbeitsplätze (Schicht, Vorwoche, Musterwoche) übernehmen; entfernte Plätze werden leer. */
     private static function platzUebernahme(array $q): array {
         $da = self::plaetze();
         $ok = static fn(int $id): int => isset($da[$id]) ? $id : 0;
-        if ($we = self::wechsel($q)) {
-            $erster = $ok((int)($q['platz'] ?? 0));
-            return ['platz' => $erster, 'plaetze' => implode(',', array_map(fn($w) => $w[0] . ':' . $ok($w[1]), $we))];
-        }
-        $l = (string)($q['plaetze'] ?? '') !== '' ? array_map(fn($x) => $ok((int)$x), explode(',', (string)$q['plaetze'])) : [];
-        return ['platz' => $l ? $l[0] : $ok((int)($q['platz'] ?? 0)), 'plaetze' => count(array_unique($l)) > 1 ? implode(',', $l) : ''];
+        return ['platz' => $ok((int)($q['platz'] ?? 0)), 'plaetze' => implode(',', array_map(fn($w) => $w[0] . ':' . $ok($w[1]), self::wechsel($q)))];
     }
 
     // ---- Arbeitsplätze aus dem Modul Aufgaben -------------------------------------------------------------------------------
@@ -423,7 +405,7 @@ final class Dienst {
         if ($schicht && (int)$schicht['mitarbeiter'] > 0 && (int)$schicht['mitarbeiter'] !== (int)$m['id']) throw new InvalidArgumentException('Diese Schicht ist für eine andere Person angelegt.');
         $z = self::zeiten($d, $schicht);
         // Schicht ohne eigene Angaben: Pausen und Arbeitsplätze der Schicht gelten; sonst das Formular.
-        $ohnePlatz = !array_filter(['platz', 'platz2', 'platz3', 'w1um', 'w2um', 'w3um', 'w4um'], fn($f) => is_string($d[$f] ?? null) && trim($d[$f]) !== '');
+        $ohnePlatz = !array_filter(['platz', 'w1um', 'w2um', 'w3um', 'w4um'], fn($f) => is_string($d[$f] ?? null) && trim($d[$f]) !== '');
         $pw = $schicht && !$z['eigen'] && $ohnePlatz ? self::platzUebernahme($schicht) : self::platzWahl($d, $z);
         $platz = $pw['platz'];
         $notiz = Personal::zeile($d['notiz'] ?? '', 'Notiz', 80, true);

@@ -464,9 +464,7 @@ final class Ansicht {
         $alt = (int)Speicher::pdo()->query("SELECT COUNT(*) FROM einladungen WHERE status IN ('neu', 'offen') AND LENGTH(schluessel) < 200")->fetchColumn();
         $o = '<p class="muted klein fb-verschl" data-fb-verschluesselung="' . ($v['hybrid'] ? 'hybrid' : 'ersatz') . '">Verschlüsselung neuer Einladungen: '
             . ($v['hybrid'] ? self::tag('Hybridverfahren aktiv', 'ok') . ' X25519 + ML-KEM-768, auch gegen künftige Quantencomputer geschützt.'
-                : self::tag('Ersatzverfahren', 'warn') . ' P-256 (bisheriges Verfahren). ' . ($v['grund'] === 'mlkem'
-                    ? 'Das Hilfsprogramm für das Hybridverfahren (lib/mlkem.py) lässt sich auf diesem Server nicht starten: Python 3 fehlt oder ist beschädigt (Modul neu installieren).'
-                    : 'Der Briefkasten auf dem Webspace ist älter als ' . Einladungen::BK_HYBRID . ' oder wurde noch nicht abgeglichen: dort den Ordner briefkasten aktualisieren.'));
+                : self::tag('Ersatzverfahren', 'warn') . ' P-256 (bisheriges Verfahren). Das Hilfsprogramm für das Hybridverfahren (lib/mlkem.py) lässt sich auf diesem Server nicht starten: Python 3 fehlt oder ist beschädigt (Modul neu installieren).');
         if ($alt > 0) $o .= ' ' . $alt . ' offene ' . ($alt === 1 ? 'Einladung nutzt' : 'Einladungen nutzen') . ' noch das bisherige Verfahren (neu verschicken, um umzustellen).';
         return $o . '</p>';
     }
@@ -623,7 +621,6 @@ final class Ansicht {
             . 'am Tablet stehen dann nur die Initialen, und der Patient tippt sein Geburtsdatum ein. Danach kehrt das Tablet von selbst zum Ruhebild zurück. '
             . 'Das Tablet braucht nur Internet, keinen Zugang zum Praxisnetz.') . '</h2>';
         if (!Postfach::eingerichtet()) return $o . '<p class="muted">Bitte zuerst oben den Briefkasten verbinden.</p></section>';
-        if (Speicher::wert('bk_tablets') === '0') $o .= '<p class="fb-warnung">Der Briefkasten auf dem Webspace ist älter und kennt Tablets und Bewertung noch nicht. Bitte dort den Ordner <code>briefkasten</code> aktualisieren (Git oder FTP).</p>';
         $offen = is_string($q['tablet'] ?? null) ? $q['tablet'] : '';
         $liste = Tablets::liste();
         if (!$liste) $o .= '<p class="muted leerstand">Noch kein Tablet angelegt.</p>';
