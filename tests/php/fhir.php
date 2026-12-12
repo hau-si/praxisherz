@@ -85,7 +85,7 @@ catch (RuntimeException $e) { pruefe(str_contains($e->getMessage(), 'nicht errei
 
 // Die Module nutzen den gemeinsamen Zugriff (kein eigenes cURL mehr; die Kasse hat einen eigenen Aufbau und bleibt)
 $repo = dirname(__DIR__, 2);
-foreach (['signatur/src/Fhir.php' => 'Fhir', 'fragebogen/src/Fhir.php' => 'Fhir', 'sono/src/Fhir.php' => 'Fhir', 'telefon/src/T2med.php' => 'T2med'] as $datei => $klasse) {
+foreach (['signatur/src/Fhir.php' => 'Fhir', 'fragebogen/src/Fhir.php' => 'Fhir', 'sono/src/Fhir.php' => 'Fhir', 'dokumente/src/Fhir.php' => 'Fhir', 'telefon/src/T2med.php' => 'T2med'] as $datei => $klasse) {
     $q = (string)file_get_contents("$repo/modules/$datei");
     pruefe(str_contains($q, "class $klasse extends \\KienzleFhir") && !str_contains($q, 'curl_'), "$datei erbt von KienzleFhir");
     $toml = (string)file_get_contents("$repo/modules/" . strtok($datei, '/') . '/module.toml');

@@ -1,4 +1,15 @@
 [
+  {
+    "version": "0.22.0-beta.280",
+    "punkte": [
+      {
+        "titel": "Neues Modul „Dokumente“",
+        "text": "Posteingang für Faxe und gescannte Post: Praxisherz entfernt leere Seiten, dreht, erkennt den Text und lässt auf Wunsch eine KI Absender, Art, Patient und Dringendes vorschlagen. Die Anmeldung legt Aufgaben an, schickt Dokumente zur Ansicht an Ärztin oder Arzt und legt sie in die Akte. Das Modul installieren Sie unter Einrichtung → Module.",
+        "link": "/verwaltung/module",
+        "modul": "admin"
+      }
+    ]
+  },
   {"version": "0.22.0-beta.279", "punkte": [
       {"titel": "Mindestbesetzung je Berufsgruppe", "text": "Unter Personal → Einstellungen → Urlaub und Stundenkonto können Sie jetzt zusätzlich je Berufsgruppe eine Mindestbesetzung verlangen, zum Beispiel mindestens 2 MFA. Im Urlaubsplan und am Urlaubsantrag sehen Sie, in welcher Gruppe es eng wird.", "link": "/personal/einstellungen#urlaub", "modul": "personal"}]},
   {"version": "0.22.0-beta.278", "punkte": [

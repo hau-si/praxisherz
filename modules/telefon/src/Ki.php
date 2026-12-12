@@ -281,34 +281,53 @@ final class Ki {
         $arten = match ($e['automatisch']) { 'text' => ['kitext'], 'zusammenfassen' => ['ki'], default => ['kitext', 'ki'] };
         $stand = json_decode((string)@file_get_contents(self::autoStand()), true);
         $stand = is_array($stand) ? array_filter($stand, fn($x) => is_array($x) && (int)($x['t'] ?? 0) > $jetzt - 14 * 86400) : [];
-        $ok = $fehler = $anfragen = 0;
+        $ok = $fehler = 0;
+        // Erst sammeln, was ansteht, dann höchstens AUTO_JE_LAUF davon bearbeiten: so weiß das Modul Dokumente, ob hier noch etwas wartet.
+        $todo = [];
         foreach (Vorgaenge::liste($k, 'offen') as $v) {
-            if ($anfragen >= self::AUTO_JE_LAUF) break;
             if (isset($v['fehler']) || ($v['typ'] ?? '') === 'kienzlefon_error') continue;
             $zeit = strtotime((string)$v['zeit']) ?: (int)$v['geaendert'];
             if ($zeit < (int)$e['auto_seit']) continue;
             $vorhanden = array_column(array_filter($v['kommentare'], 'is_array'), 'art');
             foreach ($arten as $art) {
-                if ($anfragen >= self::AUTO_JE_LAUF) break;
                 $schl = $art . ':' . $v['id'];
                 if (in_array($art, $vorhanden, true)) continue;
                 $s = $stand[$schl] ?? ['n' => 0, 't' => 0];
                 if ($s['n'] >= self::AUTO_VERSUCHE || ($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE)) continue;
                 if ($art === 'kitext' && (!self::aufnahmen($v) || trim((string)$e['modell_ton']) === '')) continue;   // ohne Aufnahme nichts umzuwandeln
                 if ($art === 'ki' && !self::teile($v, $e['ton'])) continue;   // Whisper arbeitet noch
-                $anfragen++;
-                try {
-                    $art === 'kitext' ? self::inText($k, $v['id']) : self::zusammenfassen($k, $v['id']);
-                    unset($stand[$schl]);
-                    $ok++;
-                } catch (\Throwable) {
-                    $stand[$schl] = ['n' => (int)$s['n'] + 1, 't' => $jetzt];
-                    $fehler++;
-                }
+                $todo[] = [$art, $v['id'], $schl, $s];
             }
         }
+        self::vorrangMelden($e, count($todo), $jetzt);
+        foreach (array_slice($todo, 0, self::AUTO_JE_LAUF) as $i => [$art, $id, $schl, $s]) {
+            try {
+                $art === 'kitext' ? self::inText($k, $id) : self::zusammenfassen($k, $id);
+                unset($stand[$schl]);
+                $ok++;
+            } catch (\Throwable) {
+                $stand[$schl] = ['n' => (int)$s['n'] + 1, 't' => $jetzt];
+                $fehler++;
+            }
+        }
+        self::vorrangMelden($e, max(0, count($todo) - self::AUTO_JE_LAUF), $jetzt);
         Anlage::atomar(self::autoStand(), json_encode($stand) . "\n", 0600);
         return [$ok, $fehler];
+    }
+
+    /** Austauschordner mit dem Modul Dokumente; gibt es nur, wenn beide Module installiert sind. */
+    public static string $dokumente = '/var/spool/kienzle/austausch/dokumente_telefon';
+
+    /**
+     * Dem Modul Dokumente sagen, wie viele Anliegen hier noch auf die KI warten ({"offen": n, "zeit": t}, nur Zahlen): Bei einem KI-Server
+     * im Praxisnetz lässt es dem Telefon dann den Vortritt (docs/MODUL-SCHNITTSTELLE.md). Ohne das Modul oder mit externem Dienst geschieht nichts.
+     */
+    public static function vorrangMelden(array $e, int $offen, int $jetzt): void {
+        if (($e['anbieter'] ?? '') !== 'lokal' || !@is_dir(self::$dokumente)) return;
+        $f = self::$dokumente . '/ki-telefon.json';
+        if (@file_put_contents($f . '.neu', json_encode(['offen' => $offen, 'zeit' => $jetzt]) . "\n") === false) return;
+        @chmod($f . '.neu', 0660);
+        @rename($f . '.neu', $f);
     }
 
     /** Fehlermeldung der Schnittstelle (ohne Inhalte des Anliegens; die stehen dort nie). */

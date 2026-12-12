@@ -1,0 +1,244 @@
+<?php
+declare(strict_types=1);
+/**
+ * Einstieg des Moduls „Dokumente“ (nginx → php-fpm als ks-dokumente). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
+ */
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleDokumente\{Akte, Ansicht, Dokumente, Ki, Speicher, Verarbeitung};
+
+header('X-Frame-Options: DENY');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header_remove('X-Powered-By');
+$root = dirname(__DIR__);
+$base = dk_basis();
+$path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+$rel = str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : '/';
+$methode = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
+
+function dk_zeichen(string $text): string { return substr(hash_hmac('sha256', 'meldung:' . $text, dk_modul()->csrf()), 0, 32); }
+
+/** Weiterleitung nach einer Aktion (POST → GET) mit Meldung. */
+function dk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
+    $fehler = mb_substr($fehler, 0, 300);
+    [$ziel, $anker] = array_pad(explode('#', $ziel, 2), 2, '');
+    // Fehlertext nur mit Unterschrift der Sitzung anzeigen, damit fremde Links keine Meldungen in die Seite schreiben.
+    $q = array_filter(['ok' => $ok, 'fehler' => $fehler, 's' => $fehler !== '' ? dk_zeichen($fehler) : '']);
+    $ziel = rtrim(preg_replace('/([?&])(ok|fehler|s)=[^&]*&?/', '$1', $ziel) ?? $ziel, '?&');
+    $ort = $ziel . ($q ? (str_contains($ziel, '?') ? '&' : '?') . http_build_query($q) : '') . ($anker !== '' ? '#' . $anker : '');
+    $GLOBALS['dk_ort'] = $ort;   // für die Seitentests: PHP auf der Kommandozeile merkt sich keine Kopfzeilen
+    header('Location: ' . $ort, true, 303);
+    exit;
+}
+
+try {
+    $k = dk_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (KienzleDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) KienzleDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    $r = ['eingang' => $k->recht('eingang'), 'vidieren' => $k->recht('vidieren'), 'admin' => $k->istAdmin()];
+    if (!$r['eingang'] && !$r['vidieren']) $k->verweigern();
+    $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
+    if ($wer['login'] === '') $k->verweigern();
+    Ansicht::$r = $r;
+    Ansicht::$csrf = $k->csrf();
+    Ansicht::$login = $wer['login'];
+    $personen = $k->personen();
+    // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
+    $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
+    $json = static function (array $d, int $code = 200): never {
+        http_response_code($code);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    };
+
+    if ($rel === '/hinweise') {
+        // Für „Mein Überblick“ und die Zähler der Seitenleiste (docs/MODUL-SCHNITTSTELLE.md): nur Zahlen, nie Namen oder Inhalte.
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        $json(['hinweise' => Dokumente::hinweise($r, $wer['login'], $base)]);
+    }
+    if ($rel === '/stand') {
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        $json(['stand' => Dokumente::stand()]);
+    }
+    if (preg_match('#^/seite/([0-9]{1,9})/([0-9]{1,3})\.png$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        $d = Dokumente::eins((int)$m[1]);
+        try {
+            if (!$d) throw new InvalidArgumentException('Dokument nicht gefunden.');
+            $png = Verarbeitung::seitenbild($d, (int)$m[2]);
+        } catch (InvalidArgumentException) { http_response_code(404); exit; }
+        header('Content-Type: image/png');
+        header('Cache-Control: private, max-age=86400');   // die Adresse trägt die Fassung der Datei
+        header('Content-Length: ' . strlen($png));
+        echo $png;
+        exit;
+    }
+    if (preg_match('#^/datei/([0-9]{1,9})$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        $d = Dokumente::eins((int)$m[1]);
+        if (!$d || !is_file(Dokumente::pfad($d))) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
+        header('Content-Type: application/pdf');
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: attachment; filename="' . Dokumente::dateiname($d) . '"');
+        header('Content-Length: ' . filesize(Dokumente::pfad($d)));
+        readfile(Dokumente::pfad($d));
+        exit;
+    }
+    if ($rel === '/hochladen') {
+        // Roh per fetch (nie als Formular): eine PDF- oder Bilddatei je Anfrage.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['eingang']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $max = 7 * 1024 * 1024;   // Grenze der Modul-Anfragen (8 MB); Größeres kommt über den Scaneingang
+        if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB). Größere Dateien bitte in den Scaneingang legen.'], 413);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, $max + 1);
+        if (strlen($roh) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
+        try {
+            $name = rawurldecode((string)($_SERVER['HTTP_X_DOKUMENTE_DATEI'] ?? ''));
+            $id = Dokumente::anlegen('upload', Verarbeitung::alsPdf($roh), mb_check_encoding($name, 'UTF-8') ? basename($name) : '');
+            if ($id === 0) $json(['error' => 'Dieses Dokument liegt schon im Eingang.'], 409);
+            Dokumente::vermerken($id, $wer['name'], 'Hochgeladen');
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $json(['ok' => true, 'id' => $id]);
+    }
+
+    if ($rel === '/aktion') {
+        if ($methode !== 'POST') { http_response_code(405); echo 'Nur POST.'; exit; }
+        $zurueck = is_string($_POST['zurueck'] ?? null) && preg_match('#^' . preg_quote($base, '#') . '(/[a-z]*)?(\?[A-Za-z0-9=&%_.+-]*)?$#D', $_POST['zurueck']) ? $_POST['zurueck'] : $base . '/';
+        if ($fremd || !$k->csrfGueltig($_POST['csrf'] ?? null)) dk_weiter($zurueck, '', 'Sitzung abgelaufen. Bitte noch einmal versuchen.');
+        $aktion = (string)($_POST['aktion'] ?? '');
+        $id = (int)($_POST['id'] ?? 0);
+        $text = static fn(string $n): string => is_string($_POST[$n] ?? null) ? $_POST[$n] : '';
+        // Wer darf was: Vidieren nur mit dem Recht „vidieren“, Einstellungen nur Admins, Aufgaben abhaken alle, alles andere die Anmeldung.
+        $recht = match ($aktion) {
+            'vidieren' => 'vidieren',
+            'aufgabe-erledigt' => '',
+            'eingaenge', 'aufbereitung', 'ki', 't2med', 'ablauf' => 'admin',
+            default => 'eingang',
+        };
+        if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
+        try {
+            switch ($aktion) {
+                case 'angaben':
+                    Dokumente::angabenSpeichern($id, $_POST, $wer['name']);
+                    dk_weiter($zurueck, 'gespeichert');
+                case 'patient':
+                    Dokumente::patientSpeichern($id, $_POST, $wer['name']);
+                    $d = Dokumente::eins($id);
+                    if ($d && $d['p_nachname'] !== '' && $d['p_geb'] !== '' && Akte::an() && Akte::hindernis($k) === '') dk_weiter($zurueck, Akte::zuordnen($k, $id, $wer['name']));
+                    dk_weiter($zurueck, 'gespeichert');
+                case 'patient-suchen':
+                    dk_weiter($zurueck, Akte::zuordnen($k, $id, $wer['name']));
+                case 'patient-waehlen':
+                    Akte::waehlen($id, $text('pid'), $wer['name']);
+                    dk_weiter($zurueck, 'gewaehlt');
+                case 'ablegen':
+                    Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name']);
+                    dk_weiter($base . '/', 'abgelegt');
+                case 'an-arzt':
+                    Dokumente::anArzt($id, $text('arzt'), $text('frage'), $wer, $personen);
+                    dk_weiter($base . '/', 'vorgelegt');
+                case 'zurueckholen':
+                    Dokumente::zurueckholen($id, $wer['name']);
+                    dk_weiter($base . '/?id=' . $id, 'zurueck');
+                case 'vidieren':
+                    Dokumente::vidieren($id, $text('notiz'), $wer);
+                    dk_weiter($base . '/vidieren', 'vidiert');
+                case 'erledigen':
+                    Dokumente::erledigen($id, $wer['name']);
+                    dk_weiter($base . '/', 'erledigt');
+                case 'oeffnen':
+                    Dokumente::oeffnen($id, $wer['name']);
+                    dk_weiter($base . '/?id=' . $id, 'geoeffnet');
+                case 'papierkorb':
+                    Dokumente::inPapierkorb($id, $wer['name']);
+                    dk_weiter($base . '/', 'papierkorb');
+                case 'wiederherstellen':
+                    Dokumente::wiederherstellen($id, $wer['name']);
+                    dk_weiter($base . '/?bereich=papierkorb', 'wieder');
+                case 'loeschen':
+                    Dokumente::loeschen($id);
+                    dk_weiter($base . '/?bereich=papierkorb', 'geloescht');
+                case 'drehen':
+                    Verarbeitung::drehen($id, (int)($_POST['seite'] ?? 0), (int)($_POST['grad'] ?? 0), $wer['name']);
+                    dk_weiter($zurueck, 'gedreht');
+                case 'seite-loeschen':
+                    Verarbeitung::seiteLoeschen($id, (int)($_POST['seite'] ?? 0), $wer['name']);
+                    dk_weiter($zurueck, 'seite-weg');
+                case 'neu-lesen':
+                    // Der Dienst liest es beim nächsten Lauf (höchstens eine Minute); die Seite wartet nicht auf die KI.
+                    $d = Dokumente::eins($id);
+                    if (!$d || !in_array($d['status'], ['offen', 'vidiert'], true) || !Ki::an()) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht neu lesen.');
+                    Dokumente::setzen($id, ['status' => 'lesen', 'ki_versuche' => 0, 'ki_zeit' => 0, 'ki_stand' => '', 'ki_fehler' => '']);
+                    Dokumente::vermerken($id, $wer['name'], 'Neu lesen lassen');
+                    dk_weiter($zurueck, 'neu-lesen');
+                case 'aufgabe':
+                    Dokumente::aufgabeNeu($id, $text('text'), $text('fuer'), $text('faellig'), $wer, $personen);
+                    dk_weiter($zurueck, 'aufgabe');
+                case 'aufgabe-erledigt':
+                    Dokumente::aufgabeErledigt((int)($_POST['aufgabe'] ?? 0), !empty($_POST['erledigt']), $wer['name']);
+                    dk_weiter($zurueck, 'aufgabe-ok');
+                case 'aufgabe-loeschen':
+                    Dokumente::aufgabeLoeschen((int)($_POST['aufgabe'] ?? 0));
+                    dk_weiter($zurueck, 'aufgabe-ok');
+                case 'eingaenge':
+                    Speicher::setzen('fax', empty($_POST['fax']) ? '' : '1');
+                    dk_weiter($base . '/einstellungen#eingaenge', 'gespeichert');
+                case 'aufbereitung':
+                    foreach (['leer', 'ocr', 'drehen', 'verkleinern'] as $s) Speicher::setzen($s, empty($_POST[$s]) ? '' : '1');
+                    dk_weiter($base . '/einstellungen#aufbereitung', 'gespeichert');
+                case 'ki':
+                    Ki::speichern($k, $_POST);
+                    dk_weiter($base . '/einstellungen#ki', 'gespeichert');
+                case 't2med':
+                    $kuerzel = trim($text('kuerzel'));
+                    if (!preg_match('/^[A-Za-z0-9äöüÄÖÜ]{1,12}$/Du', $kuerzel)) throw new InvalidArgumentException('Kürzel: 1 bis 12 Buchstaben oder Ziffern.');
+                    Speicher::setzen('t2med', empty($_POST['t2med']) ? '' : '1');
+                    Speicher::setzen('eintrag', empty($_POST['eintrag']) ? '' : '1');
+                    Speicher::setzen('kuerzel', $kuerzel);
+                    dk_weiter($base . '/einstellungen#t2med', 'gespeichert');
+                case 'ablauf':
+                    $tage = trim($text('aufbewahren'));
+                    if (!preg_match('/^[0-9]{1,4}$/D', $tage)) throw new InvalidArgumentException('Tage bitte als Zahl von 0 bis 9999.');
+                    Speicher::setzen('aufbewahren', (string)(int)$tage);
+                    Speicher::setzen('dringend_arzt', empty($_POST['dringend_arzt']) ? '' : '1');
+                    dk_weiter($base . '/einstellungen#ablauf', 'gespeichert');
+                default:
+                    dk_weiter($zurueck, '', 'Unbekannte Aktion.');
+            }
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            dk_weiter(in_array($aktion, ['eingaenge', 'aufbereitung', 'ki', 't2med', 'ablauf'], true) ? $base . '/einstellungen' : $zurueck, '', $e->getMessage());
+        }
+    }
+
+    if (!in_array($rel, ['/', '/vidieren', '/aufgaben', '/einstellungen'], true)) { http_response_code(404); echo 'Seite nicht gefunden.'; exit; }
+    if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+    if ($rel === '/einstellungen' && !$r['admin']) $k->verweigern();
+    if ($rel === '/vidieren' && !$r['vidieren']) $k->verweigern();
+    // Wer nur vidiert, landet dort.
+    if ($rel === '/' && !$r['eingang']) { header('Location: ' . $base . '/vidieren', true, 303); $GLOBALS['dk_ort'] = $base . '/vidieren'; exit; }
+
+    header('Cache-Control: no-store');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    header('Content-Type: text/html; charset=utf-8');
+    $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
+    $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(dk_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
+    $meldung = Ansicht::meldung($ok, $fehler);
+    $inhalt = match ($rel) {
+        '/' => Ansicht::eingang($meldung, $_GET, $personen, $k, 'eingang'),
+        '/vidieren' => Ansicht::eingang($meldung, $_GET, $personen, $k, 'vidieren'),
+        '/aufgaben' => Ansicht::aufgaben($meldung),
+        '/einstellungen' => Ansicht::einstellungen($meldung, $k),
+    };
+    echo $k->rahmen('Dokumente', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
+} catch (Throwable $e) {
+    error_log('dokumente: ' . get_class($e) . ': ' . $e->getMessage());
+    http_response_code(500);
+    echo 'Die Dokumente sind gerade nicht erreichbar.';
+}

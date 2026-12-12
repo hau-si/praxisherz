@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.97"
+version = "0.1.0-beta.98"
 core_api = "6"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
 
@@ -155,6 +155,10 @@ purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang
 [[exchange]]
 module = "fax"
 purpose = "Faxaufträge senden und empfangene Faxe übergeben (Format aus Kienzlefax)"
+
+[[exchange]]
+module = "dokumente"
+purpose = "Dem Posteingang melden, ob Anliegen auf den KI-Server im Praxisnetz warten (Vorrang des Telefons; nur eine Zahl)"
 
 [[exchange]]
 module = "homepage"

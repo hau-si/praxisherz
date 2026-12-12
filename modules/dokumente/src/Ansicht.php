@@ -1,0 +1,405 @@
+<?php
+declare(strict_types=1);
+
+namespace KienzleDokumente;
+
+/**
+ * Oberfläche des Moduls: links die Liste (Bauteil vg-* der Basis), in der Mitte das Dokument als Seitenbilder, rechts das Ergebnis der
+ * Erfassung und die Aktionen. Keine Inline-Styles (CSP), Symbole nur aus der Basis.
+ */
+final class Ansicht {
+    /** @var array{eingang:bool,vidieren:bool,admin:bool} */
+    public static array $r = ['eingang' => false, 'vidieren' => false, 'admin' => false];
+    public static string $csrf = '';
+    public static string $login = '';
+
+    public const MELDUNGEN = ['gespeichert' => 'Gespeichert.', 'vorgelegt' => 'Vorgelegt.', 'vidiert' => 'Vidiert.', 'zurueck' => 'Die Vorlage ist zurückgeholt.', 'erledigt' => 'Erledigt.',
+        'geoeffnet' => 'Das Dokument ist wieder offen.', 'papierkorb' => 'In den Papierkorb gelegt. Dort bleibt es 7 Tage.', 'wieder' => 'Wiederhergestellt.', 'geloescht' => 'Endgültig gelöscht.',
+        'aufgabe' => 'Aufgabe angelegt.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.',
+        'gefunden' => 'Patient in T2med gefunden.', 'mehrdeutig' => 'Mehrere Patienten passen. Bitte wählen Sie.', 'unbekannt' => 'Kein passender Patient in T2med gefunden.',
+        'gewaehlt' => 'Patient zugeordnet.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.'];
+
+    /** Pfad → [Knopftext, Titel, Symbol, Recht] */
+    public const SEITEN = ['/' => ['Posteingang', 'Posteingang', 'start', 'eingang'], '/vidieren' => ['Zu vidieren', 'Zu vidieren', 'arzt', 'vidieren'],
+        '/aufgaben' => ['Aufgaben', 'Aufgaben zu Dokumenten', 'checkliste', 'alle'], '/einstellungen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'admin']];
+
+    public static function kopf(string $base, string $csrf): string {
+        dk_modul();
+        $v = static fn(string $f): string => '?v=' . \KienzleDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f);
+        return '<meta name="kienzle-csrf" content="' . dk_h($csrf) . '"><link rel="stylesheet" href="' . dk_h($base) . '/assets/dokumente.css' . $v('dokumente.css') . '">'
+            . '<script src="' . dk_h($base) . '/assets/dokumente.js' . $v('dokumente.js') . '" defer></script>';
+    }
+
+    private static function u(string $pfad, array $q = []): string {
+        $q = array_filter($q, fn($w) => $w !== '' && $w !== null && $w !== 0 && $w !== false);
+        return dk_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
+    }
+
+    private static function ico(string $name): string { dk_modul(); return \KienzleModul::symbol($name); }
+    private static function hilfe(string $text): string { dk_modul(); return \KienzleModul::hilfe($text); }
+    private static function zeit(int $t): string { dk_modul(); return $t > 0 ? \KienzleModul::wann($t) : '–'; }
+    private static function groesse(int $b): string { return $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
+
+    /** Kurze Zeitangabe für die Liste: heute nur die Uhrzeit, sonst der Tag (Format der Basis). */
+    private static function kurz(int $t): string {
+        if ($t <= 0) return '';
+        dk_modul();
+        return date('Y-m-d', $t) === date('Y-m-d') ? date('H:i', $t) : \KienzleModul::wann($t, false);
+    }
+
+    public static function meldung(?string $ok, ?string $fehler): string {
+        if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . dk_h($fehler) . '</p>';
+        return $ok !== null && isset(self::MELDUNGEN[$ok]) ? '<p class="notice" role="status">' . dk_h(self::MELDUNGEN[$ok]) . '</p>' : '';
+    }
+
+    private static function darf(string $recht): bool {
+        return match ($recht) { 'alle' => self::$r['eingang'] || self::$r['vidieren'], default => self::$r[$recht] };
+    }
+
+    /** Seitenkopf: auf jeder Seite dieselbe Knopfleiste. */
+    public static function kopfzeile(string $route, array $z): string {
+        $zaehler = ['/' => [$z['offen'], $z['dringend'] > 0], '/vidieren' => [$z['vidieren'], true], '/aufgaben' => [$z['aufgaben'] ?? 0, false]];
+        $o = '<header class="seitenkopf"><div><p class="eyebrow">Dokumente</p><h1>' . dk_h(self::SEITEN[$route][1]) . '</h1></div><nav class="start-tools" aria-label="Dokumente">';
+        foreach (self::SEITEN as $pfad => [$text, , $symbol, $recht]) {
+            if (!self::darf($recht)) continue;
+            [$n, $rot] = $zaehler[$pfad] ?? [0, false];
+            $o .= '<a class="button ' . ($pfad === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . dk_h(self::u($pfad)) . '"' . ($pfad === $route ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . dk_h($text)
+                . ($n > 0 ? '<span class="zaehler' . ($rot ? '' : ' leise') . '">' . (int)$n . '</span>' : '') . '</a>';
+        }
+        return $o . '</nav></header>';
+    }
+
+    private static function form(string $aktion, int $id, string $innen, string $klasse = '', string $attr = ''): string {
+        return '<form method="post" action="' . dk_h(self::u('/aktion')) . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ($attr !== '' ? ' ' . $attr : '') . '><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '">'
+            . '<input type="hidden" name="aktion" value="' . dk_h($aktion) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="zurueck" value="' . dk_h(self::$zurueck) . '">' . $innen . '</form>';
+    }
+
+    /** Adresse der aktuellen Ansicht (ohne Meldung), dorthin geht es nach einer Aktion zurück. */
+    public static string $zurueck = '';
+
+    // ---- Posteingang und „Zu vidieren“ ---------------------------------------------------------------------------
+    public const BEREICHE = ['offen' => 'Offen', 'arzt' => 'Beim Arzt', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
+
+    /** Farbe des Seitenstreifens und Marken einer Zeile. */
+    private static function zeile(array $d, bool $aktiv, string $ziel): string {
+        $dringend = (int)$d['dringend'] === 1 && $d['status'] !== 'erledigt' && $d['status'] !== 'papierkorb';
+        $farbe = $dringend ? 'rot' : match ($d['status']) { 'neu', 'lesen' => 'grau', 'arzt' => 'blau', 'vidiert' => 'gruen', 'erledigt', 'papierkorb' => 'grau', default => 'gelb' };
+        $patient = Dokumente::patientName($d);
+        $wird = in_array($d['status'], ['neu', 'lesen'], true);
+        $titel = $wird && $d['absender'] === '' && $d['art'] === '' ? ($d['status'] === 'neu' ? 'Wird aufbereitet …' : 'Wird gelesen …') : Dokumente::titel($d);
+        $marken = '';
+        if ($dringend) $marken .= '<span class="tag err">Dringend</span>';
+        $marken .= '<span class="tag">' . dk_h(Dokumente::QUELLEN[$d['quelle']] ?? 'Dokument') . '</span>';
+        if ($d['status'] === 'arzt') $marken .= '<span class="tag opt">' . dk_h($d['arzt_name'] !== '' ? 'Bei ' . $d['arzt_name'] : 'Bei den Ärzten') . '</span>';
+        if ($d['status'] === 'vidiert' || ($d['vidiert_zeit'] && $d['status'] === 'offen')) $marken .= '<span class="tag ok">Vidiert</span>';
+        if ($d['p_stand'] === 'gefunden') $marken .= '<span class="tag ok">T2med</span>';
+        elseif (!$wird && $d['art'] !== 'werbung' && $d['status'] !== 'erledigt') $marken .= '<span class="tag warn">' . ($patient === '' ? 'Ohne Patient' : 'Patient prüfen') . '</span>';
+        if ((int)($d['aufgaben_offen'] ?? 0) > 0) $marken .= '<span class="tag warn">' . (int)$d['aufgaben_offen'] . ' Aufg.</span>';
+        return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '" data-dringend="' . ($dringend ? 1 : 0) . '" data-quelle="' . dk_h($d['quelle']) . '" data-ohne="' . ($d['p_stand'] === 'gefunden' ? 0 : 1) . '"'
+            . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf"><span><strong>' . dk_h($patient !== '' ? $patient : ($wird ? 'Neu eingegangen' : 'Ohne Patient')) . '</strong><small>' . dk_h($titel) . '</small></span>'
+            . '<small>' . dk_h(self::kurz((int)$d['eingang'])) . '</small></span><span class="vg-fuss"><span class="vg-marken">' . $marken . '</span></span></a>';
+    }
+
+    /**
+     * $modus: eingang (Reiter der Anmeldung) oder vidieren (nur was die angemeldete Person ärztlich ansehen soll).
+     * @param array<int,array<string,mixed>> $personen
+     */
+    public static function eingang(string $meldung, array $q, array $personen, \KienzleModul $k, string $modus): string {
+        $route = $modus === 'vidieren' ? '/vidieren' : '/';
+        $bereich = $modus === 'vidieren' ? 'vidieren' : (isset(self::BEREICHE[(string)($q['bereich'] ?? '')]) ? (string)$q['bereich'] : 'offen');
+        $suche = is_string($q['q'] ?? null) ? mb_substr(trim($q['q']), 0, 80) : '';
+        $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(self::$login))];
+        $liste = Dokumente::liste($bereich, $suche, self::$login);
+        $offeneAufgaben = [];
+        foreach (Speicher::pdo()->query('SELECT dokument, COUNT(*) n FROM aufgaben WHERE erledigt = 0 GROUP BY dokument') as $a) $offeneAufgaben[(int)$a['dokument']] = (int)$a['n'];
+        $id = (int)($q['id'] ?? 0);
+        $d = $id > 0 ? Dokumente::eins($id) : null;
+        if ($d === null && $liste) $d = $liste[0];
+        $param = fn(array $mehr) => array_filter(['bereich' => $bereich !== 'offen' && $modus !== 'vidieren' ? $bereich : '', 'q' => $suche] + $mehr, fn($x) => $x !== '' && $x !== 0);
+        self::$zurueck = self::u($route, $param(['id' => $d ? (int)$d['id'] : 0]));
+
+        // Linke Spalte
+        $o = '<main class="modul dk">' . self::kopfzeile($route, $z) . $meldung . '<div class="dk-raster" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
+        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>' . ($modus === 'vidieren' ? 'Zur Ansicht' : 'Dokumente') . '</strong>';
+        if ($modus === 'eingang' && self::$r['eingang']) $o .= '<label class="ib" title="Dokument hochladen (PDF oder Bild)" aria-label="Dokument hochladen">' . self::ico('plus')
+            . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(self::u('/hochladen')) . '"></label>';
+        $o .= '</div>';
+        if ($modus === 'eingang') {
+            $o .= '<nav class="vg-reiter" aria-label="Bereich">';
+            foreach (self::BEREICHE as $b => $text) $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . dk_h(self::u('/', ['bereich' => $b === 'offen' ? '' : $b])) . '">' . $text . '<span class="n">' . (int)$z[$b] . '</span></a>';
+            $o .= '</nav>';
+        }
+        $o .= '<form method="get" action="' . dk_h(self::u($route)) . '" role="search">' . ($bereich !== 'offen' && $modus === 'eingang' ? '<input type="hidden" name="bereich" value="' . dk_h($bereich) . '">' : '')
+            . '<input type="search" name="q" value="' . dk_h($suche) . '" placeholder="Dokumente suchen" title="Name, Absender oder ein Wort aus dem Dokument" aria-label="Dokumente durchsuchen"></form>';
+        $o .= '<div class="vg-chips" data-dk-chips><button type="button" class="vg-chip" data-dk-chip="dringend">Dringend</button><button type="button" class="vg-chip" data-dk-chip="fax">Fax</button>'
+            . '<button type="button" class="vg-chip" data-dk-chip="scan">Scan</button><button type="button" class="vg-chip" data-dk-chip="ohne">Ohne Patient</button></div>';
+        $o .= '<p class="dk-hochstand" data-dk-hochstand hidden></p><div class="vg-liste">';
+        foreach ($liste as $zeile) {
+            $zeile['aufgaben_offen'] = $offeneAufgaben[(int)$zeile['id']] ?? 0;
+            $o .= self::zeile($zeile, $d !== null && (int)$zeile['id'] === (int)$d['id'], self::u($route, $param(['id' => (int)$zeile['id']])));
+        }
+        if (!$liste) $o .= '<p class="leerstand">' . self::ico($suche !== '' ? 'suche' : 'haken') . dk_h($suche !== '' ? 'Nichts gefunden.' : match ($bereich) {
+            'vidieren' => 'Nichts zu vidieren.', 'arzt' => 'Nichts liegt bei Ärztin oder Arzt.', 'erledigt' => 'Noch nichts erledigt.', 'papierkorb' => 'Der Papierkorb ist leer.', default => 'Der Posteingang ist leer.' }) . '</p>';
+        $o .= '<p class="leerstand" data-dk-keine hidden>' . self::ico('filter') . 'Kein Dokument passt zu dieser Auswahl.</p></div></aside>';
+
+        if ($d === null) {
+            return $o . '<section class="card dk-leer dk-arbeit"><h2>Kein Dokument gewählt</h2><p class="muted">Neue Faxe und gescannte Post erscheinen von selbst in der Liste links. '
+                . 'Gescannt wird in den Netzwerkordner „Scaneingang“; einzelne Dateien laden Sie mit dem „+“ über der Liste hoch.</p></section></div></main>';
+        }
+        return $o . '<div class="dk-arbeit">' . self::patientKarte($d) . '<div class="dk-flaeche">' . self::dokument($d, $personen, $k, $modus) . self::seitenleiste($d, $personen, $k, $modus) . '</div></div></div></main>';
+    }
+
+    /**
+     * Patientenkarte der Basis über Dokument und rechter Spalte. Rot mit Herz nur, wenn der Patient in T2med gefunden ist (Klick öffnet die Akte);
+     * sonst neutral mit dem Stand als Etikett. Ohne erkannten Patienten gibt es keine Karte.
+     */
+    private static function patientKarte(array $d): string {
+        $name = Dokumente::patientName($d);
+        if ($name === '' && $d['p_geb'] === '') return '';
+        dk_modul();
+        $info = implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']));
+        $knopf = $d['p_nummer'] !== '' && $d['p_stand'] !== 'gefunden' && $d['status'] !== 'papierkorb'
+            ? '<button type="button" class="button secondary mit-icon" data-dk-akte="' . dk_h((string)$d['p_nummer']) . '">' . self::ico('oeffnen') . 'Akte öffnen</button>' : '';
+        return \KienzleModul::patientKarte(['name' => $name !== '' ? $name : 'Name unbekannt', 'info' => $info, 't2med' => $d['p_stand'] === 'gefunden', 'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf,
+            'etikett' => match ($d['p_stand']) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', default => 'Patient' }], $knopf);
+    }
+
+    /** Mitte: das Dokument als Seitenbilder mit Werkzeugen je Seite. */
+    private static function dokument(array $d, array $personen, \KienzleModul $k, string $modus): string {
+        $id = (int)$d['id'];
+        $bearbeiten = self::$r['eingang'] && in_array($d['status'], ['lesen', 'offen', 'vidiert', 'arzt'], true) && !(int)$d['dok_ok'];
+        $pdf = Dokumente::pfad($d);
+        $v = is_file($pdf) ? substr(sha1(filemtime($pdf) . '|' . filesize($pdf)), 0, 8) : '0';
+        $o = '<section class="card dk-dok"><header class="dk-dokkopf"><div><h2>' . dk_h(Dokumente::titel($d)) . '</h2><p class="muted">' . dk_h(Dokumente::QUELLEN[$d['quelle']] ?? '') . ($d['herkunft'] !== '' ? ' von ' . dk_h($d['herkunft']) : '')
+            . ' · eingegangen ' . dk_h(self::zeit((int)$d['eingang'])) . ' · ' . (int)$d['seiten'] . ((int)$d['seiten'] === 1 ? ' Seite' : ' Seiten') . ' · ' . dk_h(self::groesse((int)$d['groesse'])) . '</p></div>'
+            . '<a class="ib" href="' . dk_h(self::u('/datei/' . $id)) . '" title="Als PDF herunterladen (' . dk_h(Dokumente::dateiname($d)) . ')" aria-label="Als PDF herunterladen">' . self::ico('herunter') . '</a></header>';
+        if ($d['status'] === 'neu') return $o . '<p class="leerstand">' . self::ico('wartet') . 'Das Dokument wird gerade aufbereitet (leere Seiten, Drehen, Texterkennung). Die Seite lädt von selbst neu.</p></section>';
+        $o .= '<div class="dk-seiten">';
+        for ($s = 1; $s <= max(1, (int)$d['seiten']); $s++) {
+            $o .= '<figure class="dk-seite"><img src="' . dk_h(self::u('/seite/' . $id . '/' . $s . '.png', ['v' => $v])) . '" alt="Seite ' . $s . '" loading="lazy"><figcaption><span>Seite ' . $s . '</span>';
+            if ($bearbeiten) {
+                $o .= '<span class="dk-seitenknoepfe">'
+                    . self::form('drehen', $id, '<input type="hidden" name="seite" value="' . $s . '"><input type="hidden" name="grad" value="270"><button class="ib klein" title="Nach links drehen" aria-label="Seite ' . $s . ' nach links drehen">' . self::ico('rueckgaengig') . '</button>', 'inline')
+                    . self::form('drehen', $id, '<input type="hidden" name="seite" value="' . $s . '"><input type="hidden" name="grad" value="90"><button class="ib klein dk-spiegel" title="Nach rechts drehen" aria-label="Seite ' . $s . ' nach rechts drehen">' . self::ico('rueckgaengig') . '</button>', 'inline')
+                    . ((int)$d['seiten'] > 1 ? self::form('seite-loeschen', $id, '<input type="hidden" name="seite" value="' . $s . '"><button class="ib klein rot" data-loeschen="Seite ' . $s . ' entfernen?" title="Seite entfernen" aria-label="Seite ' . $s . ' entfernen">' . self::ico('loeschen') . '</button>', 'inline') : '')
+                    . '</span>';
+            }
+            $o .= '</figcaption></figure>';
+        }
+        return $o . '</div></section>';
+    }
+
+    private static function feld(string $text, string $name, string $wert, string $attr = ''): string {
+        return '<label class="dk-feld"><span>' . dk_h($text) . '</span><input name="' . $name . '" value="' . dk_h($wert) . '"' . ($attr !== '' ? ' ' . $attr : '') . '></label>';
+    }
+
+    /** Rechts: Dringend, Erkanntes, Patient, Aktionen, Aufgaben, Verlauf. */
+    private static function seitenleiste(array $d, array $personen, \KienzleModul $k, string $modus): string {
+        $id = (int)$d['id'];
+        $mfa = self::$r['eingang'];
+        $status = (string)$d['status'];
+        $aktiv = in_array($status, ['offen', 'vidiert'], true);
+        $o = '<aside class="dk-rechts">';
+
+        // Stand
+        if ($status === 'lesen') $o .= '<p class="notice dk-kasten">' . ((int)$d['ki_versuche'] > 0 && $d['ki_fehler'] !== '' ? 'Die KI hat das Dokument noch nicht gelesen (' . dk_h($d['ki_fehler']) . '). Nächster Versuch in Kürze.' : 'Die KI liest das Dokument gerade. Sie können schon damit arbeiten.') . '</p>';
+        if ((int)$d['dringend'] === 1 && !in_array($status, ['erledigt', 'papierkorb'], true)) {
+            $o .= '<div class="dk-dringend" role="alert"><strong>' . self::ico('warnung') . 'Dringend</strong><p>' . dk_h($d['dringend_grund'] !== '' ? $d['dringend_grund'] : 'Als dringend markiert.') . '</p>'
+                . ($d['vidiert_zeit'] ? '<p class="dk-klein">Gesehen von ' . dk_h($d['vidiert_name']) . ', ' . dk_h(self::zeit((int)$d['vidiert_zeit'])) . '</p>' : (Speicher::wert('dringend_arzt') === '1' ? '<p class="dk-klein">Liegt zusätzlich bei den Ärztinnen und Ärzten unter „Zu vidieren“.</p>' : '')) . '</div>';
+        }
+        if ($status === 'arzt') $o .= '<div class="dk-vorlage"><strong>' . dk_h($d['arzt_name'] !== '' ? 'Liegt bei ' . $d['arzt_name'] : 'Liegt bei den Ärztinnen und Ärzten') . '</strong><p class="dk-klein">Vorgelegt von ' . dk_h($d['arzt_von']) . ', ' . dk_h(self::zeit((int)$d['arzt_zeit'])) . '</p>'
+            . ($d['arzt_frage'] !== '' ? '<p>„' . dk_h($d['arzt_frage']) . '“</p>' : '') . '</div>';
+        if ($d['vidiert_zeit'] && (int)$d['dringend'] !== 1 || ($d['vidiert_zeit'] && $d['vidiert_notiz'] !== '')) $o .= '<div class="dk-vidiert"><strong>' . self::ico('haken') . 'Vidiert von ' . dk_h($d['vidiert_name']) . '</strong><p class="dk-klein">' . dk_h(self::zeit((int)$d['vidiert_zeit'])) . '</p>'
+            . ($d['vidiert_notiz'] !== '' ? '<p>„' . dk_h($d['vidiert_notiz']) . '“</p>' : '') . '</div>';
+        if ($d['fehler'] !== '') $o .= '<p class="error dk-kasten">Ablage in T2med: ' . dk_h($d['fehler']) . '</p>';
+
+        // Vidieren (Ärztin, Arzt)
+        $vidierbar = self::$r['vidieren'] && (($status === 'arzt' && ($d['arzt'] === '' || $d['arzt'] === self::$login)) || ($status === 'offen' && (int)$d['dringend'] === 1 && !$d['vidiert_zeit']));
+        if ($vidierbar) {
+            $o .= '<section class="card dk-karte dk-vidieren"><h3>Vidieren</h3>' . self::form('vidieren', $id, '<label class="dk-feld"><span>Vermerk für die Anmeldung (freiwillig)</span><textarea name="notiz" rows="2" maxlength="400" placeholder="z. B. Termin diese Woche, Medikamentenplan anpassen"></textarea></label>'
+                . '<button class="button primary mit-icon">' . self::ico('haken') . 'Gesehen</button>') . '</section>';
+        }
+
+        // Erkannt
+        $o .= '<section class="card dk-karte"><h3>Erkannt' . ($d['ki_stand'] === 'ok' ? ' <span class="tag opt">KI</span>' : '') . '</h3>';
+        if ($mfa && $status !== 'papierkorb') {
+            $arten = '';
+            foreach (Dokumente::ARTEN as $a => $text) $arten .= '<option value="' . $a . '"' . ($d['art'] === $a || ($d['art'] === '' && $a === 'sonstiges') ? ' selected' : '') . '>' . dk_h($text) . '</option>';
+            $o .= self::form('angaben', $id, '<label class="dk-feld"><span>Art</span><select name="art">' . $arten . '</select></label>' . self::feld('Absender', 'absender', (string)$d['absender'], 'maxlength="120"')
+                . '<div class="dk-zwei">' . self::feld('Datum des Dokuments', 'datum', Dokumente::datumText((string)$d['datum']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Betreff', 'betreff', (string)$d['betreff'], 'maxlength="80"') . '</div>'
+                . '<label class="dk-feld"><span>Zusammenfassung</span><textarea name="zusammenfassung" rows="5" maxlength="1500">' . dk_h((string)$d['zusammenfassung']) . '</textarea></label>'
+                . '<label class="dk-haken"><input type="checkbox" name="dringend" value="1"' . ((int)$d['dringend'] ? ' checked' : '') . '> Dringend</label>'
+                . self::feld('Warum dringend', 'dringend_grund', (string)$d['dringend_grund'], 'maxlength="160"')
+                . '<button class="button secondary">Speichern</button>');
+        } else {
+            $o .= '<dl class="dk-dl"><dt>Art</dt><dd>' . dk_h(Dokumente::ARTEN[$d['art']] ?? '–') . '</dd><dt>Absender</dt><dd>' . dk_h($d['absender'] !== '' ? $d['absender'] : '–') . '</dd><dt>Datum</dt><dd>' . dk_h(Dokumente::datumText((string)$d['datum']) ?: '–') . '</dd></dl>'
+                . ($d['zusammenfassung'] !== '' ? '<p class="dk-zus">' . nl2br(dk_h($d['zusammenfassung'])) . '</p>' : '<p class="muted">Keine Zusammenfassung.</p>');
+        }
+        if ($mfa && Ki::an() && in_array($status, ['offen', 'vidiert'], true)) $o .= self::form('neu-lesen', $id, '<button class="dk-link" data-frage="Neu lesen lassen?" title="Die KI liest das Dokument neu und überschreibt Art, Absender und Zusammenfassung.">Von der KI neu lesen lassen</button>');
+        $o .= '</section>';
+
+        // Patient
+        $name = Dokumente::patientName($d);
+        $hindernis = Akte::an() ? Akte::hindernis($k) : '';
+        $o .= '<section class="card dk-karte"><h3>Patient ' . match ($d['p_stand']) { 'gefunden' => '<span class="tag ok">in T2med gefunden</span>', 'mehrdeutig' => '<span class="tag warn">mehrere Treffer</span>', 'unbekannt' => '<span class="tag warn">nicht gefunden</span>',
+            'ki' => '<span class="tag opt">von der KI gelesen</span>', 'hand' => '<span class="tag">von Hand</span>', default => '' } . '</h3>';
+        if ($name === '' && $d['p_geb'] === '') $o .= '<p class="muted">Kein Patient erkannt.</p>';
+        if ($mfa && $status !== 'papierkorb' && !(int)$d['dok_ok']) {
+            if ($d['p_stand'] === 'mehrdeutig') {
+                $wahl = '';
+                foreach ((array)json_decode((string)$d['p_treffer'], true) as $p) {
+                    if (!is_array($p)) continue;
+                    $wahl .= '<label class="dk-treffer"><input type="radio" name="pid" value="' . dk_h((string)($p['id'] ?? '')) . '" required><span><strong>' . dk_h(trim(($p['nachname'] ?? '') . ', ' . ($p['vorname'] ?? ''), ', ')) . '</strong> · geb. ' . dk_h(Dokumente::datumText((string)($p['geburtsdatum'] ?? '')))
+                        . ' · Nr. ' . dk_h((string)($p['nummer'] ?? '')) . ($p['adresse'] ?? '' ? '<br><small>' . dk_h((string)$p['adresse']) . '</small>' : '') . '</span></label>';
+                }
+                $o .= self::form('patient-waehlen', $id, $wahl . '<button class="button primary">Diesen Patienten nehmen</button>');
+            }
+            if (Akte::an() && $d['p_nachname'] !== '' && $d['p_geb'] !== '' && $d['p_stand'] !== 'gefunden') $o .= $hindernis === ''
+                ? self::form('patient-suchen', $id, '<button class="button ' . ($d['p_stand'] === 'mehrdeutig' ? 'secondary' : 'primary') . ' mit-icon">' . self::ico('suche') . 'In T2med suchen</button>')
+                : '<p class="dk-klein">' . dk_h($hindernis) . '</p>';
+            $o .= '<details class="dk-auf"' . ($name === '' && $d['art'] !== 'werbung' && $aktiv ? ' open' : '') . '><summary>' . ($name === '' ? 'Patient eintragen' : 'Patient ändern') . '</summary>'
+                . self::form('patient', $id, '<div class="dk-zwei">' . self::feld('Nachname', 'nachname', (string)$d['p_nachname'], 'maxlength="80"') . self::feld('Vorname', 'vorname', (string)$d['p_vorname'], 'maxlength="80"') . '</div><div class="dk-zwei">'
+                    . self::feld('Geburtsdatum', 'geburtsdatum', Dokumente::datumText((string)$d['p_geb']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Patientennummer', 'nummer', (string)$d['p_nummer'], 'maxlength="12" inputmode="numeric"') . '</div>'
+                    . '<button class="button secondary">Speichern' . (Akte::an() && $hindernis === '' ? ' und suchen' : '') . '</button>') . '</details>';
+        }
+        $o .= '</section>';
+
+        // Aktionen der Anmeldung
+        if ($mfa) {
+            $o .= '<section class="card dk-karte"><h3>Weiter</h3>';
+            if ($aktiv) {
+                if ((int)$d['abgelegt']) $o .= '<p class="dk-klein">In der Akte seit ' . dk_h(self::zeit((int)$d['abgelegt'])) . '.</p>';
+                elseif (Akte::an()) {
+                    $geht = $hindernis === '' && $d['p_stand'] === 'gefunden';
+                    $o .= self::form('ablegen', $id, '<label class="dk-haken"><input type="checkbox" name="eintrag" value="1"' . (Speicher::wert('eintrag') === '1' ? ' checked' : '') . '> mit Eintrag der Zusammenfassung ' . self::hilfe('Zusätzlich zum Dokument schreibt Praxisherz einen Karteieintrag mit Titel, Zusammenfassung und dem Vermerk der Ärztin oder des Arztes.') . '</label>'
+                        . '<button class="button primary mit-icon"' . ($geht ? '' : ' disabled') . '>' . self::ico('senden') . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die T2med-Akte legen') . '</button>'
+                        . ($geht ? '' : '<p class="dk-klein">' . dk_h($hindernis !== '' ? $hindernis : 'Erst den Patienten in T2med zuordnen.') . '</p>'), 'dk-ablegen');
+                }
+                $aerzte = '<option value="">Alle Ärztinnen und Ärzte</option>';
+                foreach (Dokumente::aerzte($personen) as $p) $aerzte .= '<option value="' . dk_h($p['login']) . '">' . dk_h($p['name']) . '</option>';
+                $o .= '<details class="dk-auf"><summary>' . self::ico('arzt') . 'Ärztin oder Arzt zur Ansicht schicken</summary>' . self::form('an-arzt', $id, '<label class="dk-feld"><span>An</span><select name="arzt">' . $aerzte . '</select></label>'
+                    . '<label class="dk-feld"><span>Frage oder Hinweis (freiwillig)</span><input name="frage" maxlength="300" placeholder="z. B. Termin vorziehen?"></label><button class="button secondary">Vorlegen</button>') . '</details>';
+            }
+            if ($status === 'arzt') $o .= self::form('zurueckholen', $id, '<button class="button secondary mit-icon">' . self::ico('zurueck') . 'Vorlage zurückholen</button>');
+            if ($status !== 'papierkorb') {
+                $fuer = '<option value="">Alle</option>';
+                foreach ($personen as $p) $fuer .= '<option value="' . dk_h($p['login']) . '">' . dk_h($p['name']) . '</option>';
+                $o .= '<details class="dk-auf"><summary>' . self::ico('checkliste') . 'Aufgabe anlegen</summary>' . self::form('aufgabe', $id, '<label class="dk-feld"><span>Was ist zu tun?</span><input name="text" maxlength="' . Dokumente::AUFGABE_MAX . '" required placeholder="z. B. Patient anrufen, Termin vereinbaren"></label>'
+                    . '<div class="dk-zwei"><label class="dk-feld"><span>Für</span><select name="fuer">' . $fuer . '</select></label><label class="dk-feld"><span>Fällig</span><input type="date" name="faellig"></label></div><button class="button secondary">Anlegen</button>') . '</details>';
+            }
+            $o .= '<div class="dk-reihe">';
+            if ($aktiv) $o .= self::form('erledigen', $id, '<button class="button secondary mit-icon">' . self::ico('haken') . 'Erledigt' . (Akte::an() && !(int)$d['abgelegt'] ? ' ohne Akte' : '') . '</button>');
+            if ($status === 'erledigt') $o .= self::form('oeffnen', $id, '<button class="button secondary mit-icon">' . self::ico('rueckgaengig') . 'Wieder öffnen</button>');
+            if ($status === 'papierkorb') $o .= self::form('wiederherstellen', $id, '<button class="button secondary mit-icon">' . self::ico('rueckgaengig') . 'Wiederherstellen</button>')
+                . self::form('loeschen', $id, '<button class="button secondary" data-loeschen="Endgültig löschen?">Endgültig löschen</button>');
+            elseif ($status !== 'neu') $o .= self::form('papierkorb', $id, '<button class="ib rot" title="In den Papierkorb" aria-label="In den Papierkorb" data-loeschen="In den Papierkorb legen?">' . self::ico('loeschen') . '</button>');
+            $o .= '</div></section>';
+        }
+
+        // Aufgaben
+        $aufgaben = Dokumente::aufgaben($id);
+        if ($aufgaben) {
+            $o .= '<section class="card dk-karte"><h3>Aufgaben</h3><ul class="dk-aufgaben">';
+            foreach ($aufgaben as $a) $o .= self::aufgabe($a, $id);
+            $o .= '</ul></section>';
+        }
+
+        // Verlauf
+        $o .= '<details class="card dk-karte dk-verlauf"><summary><h3>Verlauf</h3></summary><ul>';
+        foreach (Dokumente::verlauf($id) as $v) $o .= '<li><span>' . dk_h(self::zeit((int)$v['zeit'])) . '</span> ' . dk_h($v['text']) . ($v['wer'] !== '' ? ' <small>(' . dk_h($v['wer']) . ')</small>' : '') . '</li>';
+        $schritte = array_filter(explode("\n", (string)$d['schritte']));
+        if ($schritte) $o .= '<li><span>Aufbereitung</span> ' . dk_h(implode(', ', $schritte)) . '</li>';
+        return $o . '</ul></details></aside>';
+    }
+
+    private static function aufgabe(array $a, int $dok, bool $mitLink = false): string {
+        $fertig = (int)$a['erledigt'] > 0;
+        $ueber = !$fertig && $a['faellig'] !== '' && $a['faellig'] < date('Y-m-d');
+        return '<li class="dk-aufgabe' . ($fertig ? ' fertig' : '') . '">' . self::form('aufgabe-erledigt', $dok, '<input type="hidden" name="aufgabe" value="' . (int)$a['id'] . '"><input type="hidden" name="erledigt" value="' . ($fertig ? 0 : 1) . '">'
+            . '<button class="ib klein' . ($fertig ? ' haupt' : '') . '" title="' . ($fertig ? 'Wieder offen' : 'Erledigt') . '" aria-label="' . ($fertig ? 'Aufgabe wieder öffnen' : 'Aufgabe erledigen') . '">' . self::ico('haken') . '</button>', 'inline')
+            . '<span class="dk-aufgabentext">' . ($mitLink ? '<a href="' . dk_h(self::u('/', ['id' => $dok, 'bereich' => $a['d_status'] === 'erledigt' ? 'erledigt' : ($a['d_status'] === 'arzt' ? 'arzt' : '')])) . '">' . dk_h($a['text']) . '</a>' : dk_h($a['text']))
+            . '<small>' . dk_h($a['fuer_name'] !== '' ? $a['fuer_name'] : 'Alle') . ($a['faellig'] !== '' ? ' · fällig ' . dk_h(Dokumente::datumText($a['faellig'])) : '') . ' · von ' . dk_h($a['von']) . ($fertig ? ' · erledigt von ' . dk_h($a['erledigt_von']) : '') . '</small></span>'
+            . ($ueber ? '<span class="tag err">überfällig</span>' : '')
+            . (self::$r['eingang'] ? self::form('aufgabe-loeschen', $dok, '<input type="hidden" name="aufgabe" value="' . (int)$a['id'] . '"><button class="ib klein rot" title="Aufgabe löschen" aria-label="Aufgabe löschen" data-loeschen="Aufgabe löschen?">' . self::ico('loeschen') . '</button>', 'inline') : '') . '</li>';
+    }
+
+    // ---- Aufgaben ------------------------------------------------------------------------------------------------
+    public static function aufgaben(string $meldung): string {
+        $liste = Dokumente::aufgabenOffen(self::$login);
+        $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count($liste)];
+        self::$zurueck = self::u('/aufgaben');
+        $o = '<main class="modul dk">' . self::kopfzeile('/aufgaben', $z) . $meldung . '<section class="card"><h2>Offen für mich und für alle</h2>';
+        if (!$liste) return $o . '<p class="leerstand">' . self::ico('haken') . 'Keine offenen Aufgaben. Aufgaben legen Sie im Posteingang am Dokument an.</p></section></main>';
+        $o .= '<ul class="dk-aufgaben">';
+        foreach ($liste as $a) $o .= self::aufgabe($a, (int)$a['dokument'], true);
+        return $o . '</ul></section></main>';
+    }
+
+    // ---- Einstellungen (nur Admin) -------------------------------------------------------------------------------
+    private static function einstForm(string $aktion, string $innen): string {
+        return '<form method="post" action="' . dk_h(self::u('/aktion')) . '" class="dk-einstform"><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '"><input type="hidden" name="aktion" value="' . $aktion . '">'
+            . '<input type="hidden" name="zurueck" value="' . dk_h(self::u('/einstellungen')) . '">' . $innen . '</form>';
+    }
+
+    private static function haken(string $name, string $text, bool $an, string $tipp = ''): string {
+        return '<label class="dk-haken"><input type="checkbox" name="' . $name . '" value="1"' . ($an ? ' checked' : '') . '> ' . dk_h($text) . ($tipp !== '' ? ' ' . self::hilfe($tipp) : '') . '</label>';
+    }
+
+    public static function einstellungen(string $meldung, \KienzleModul $k): string {
+        $w = fn(string $s): bool => Speicher::wert($s) === '1';
+        $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(self::$login))];
+        $ki = Ki::laden();
+        $o = '<main class="modul dk">' . self::kopfzeile('/einstellungen', $z) . $meldung . '<div data-einst>';
+
+        $faxDa = @is_dir(Verarbeitung::$fax);
+        $o .= '<details class="fold" id="eingaenge" open><summary><h2>Eingänge</h2></summary><div class="fold-body"><h3>Scaneingang</h3><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
+            . '(Benutzer und Passwort: Einrichtung → Dienste → Netzwerkordner). Jede PDF-, PNG- oder JPEG-Datei darin wird übernommen und danach aus dem Ordner entfernt.</p>'
+            . '<h3>Fax</h3>' . self::einstForm('eingaenge', self::haken('fax', 'Empfangene Faxe aus dem Modul Fax übernehmen', $w('fax'))
+                . '<p class="dk-klein">' . ($faxDa ? 'Das Modul Fax ist installiert. Die Faxe bleiben zusätzlich im Fax-Eingang.' : 'Das Modul Fax ist nicht installiert oder noch zu alt; es kommt nichts an.') . '</p><button class="button secondary">Speichern</button>')
+            . '<h3>KIM</h3><p class="muted">Der Empfang von KIM-Nachrichten mit PDF-Anhang folgt in einer späteren Version.</p></div></details>';
+
+        $o .= '<details class="fold" id="aufbereitung"><summary><h2>Aufbereitung</h2></summary><div class="fold-body">' . self::einstForm('aufbereitung',
+            self::haken('leer', 'Leere Seiten entfernen', $w('leer'), 'Seiten fast ohne dunkle Bildpunkte (z. B. Rückseiten beim beidseitigen Scannen). Die letzte Seite bleibt immer.')
+            . self::haken('ocr', 'Text erkennen, wenn das Dokument keinen Text enthält', $w('ocr'), 'Der erkannte Text liegt danach unsichtbar über dem Bild: Das PDF lässt sich durchsuchen und markieren.')
+            . self::haken('drehen', 'Seiten gerade drehen', $w('drehen'), 'Nur wenn die Texterkennung die Richtung sicher erkennt.')
+            . self::haken('verkleinern', 'Große Dateien verkleinern', $w('verkleinern'), 'Nur bei mehr als 400 KB je Seite und nur, wenn die Datei dadurch mindestens ein Fünftel kleiner wird. Verkleinert wird nach der Texterkennung, damit der Text gut erkannt wird.')
+            . '<button class="button secondary">Speichern</button>') . '</div></details>';
+
+        // KI
+        $anbieter = '';
+        foreach (Ki::ANBIETER as $a => $text) $anbieter .= '<label class="dk-haken"><input type="radio" name="anbieter" value="' . $a . '"' . ($ki['anbieter'] === $a ? ' checked' : '') . '> ' . dk_h($text) . '</label>';
+        $vorschlaege = '';
+        foreach (Ki::MODELLE as $liste) foreach ($liste as $m) $vorschlaege .= '<option value="' . dk_h($m) . '">';
+        $telefonDa = @is_dir(Ki::$telefon);
+        $o .= '<details class="fold" id="ki"><summary><h2>KI</h2>' . (Ki::an() ? '<span class="tag ok">an</span>' : '<span class="tag">aus</span>') . '</summary><div class="fold-body">'
+            . '<p>Die KI liest den Text jedes Dokuments und schlägt Art, Absender, Zusammenfassung, Patient und Dringlichkeit vor. Sie entscheidet nichts: Alles lässt sich ändern, und abgelegt wird nur auf Knopfdruck.</p>'
+            . self::einstForm('ki', $anbieter
+                . self::feld('Adresse des eigenen KI-Servers (nur bei „Eigener KI-Server“)', 'url', (string)$ki['url'], 'placeholder="http://192.0.2.20:11434/v1" maxlength="200"')
+                . self::feld('Modell', 'modell', (string)$ki['modell'], 'maxlength="80" list="dk-modelle"') . '<datalist id="dk-modelle">' . $vorschlaege . '</datalist>'
+                . '<label class="dk-feld"><span>API-Schlüssel' . ($ki['schluessel'] !== '' ? ' (gespeichert; leer lassen = behalten)' : '') . '</span><input type="password" name="schluessel" autocomplete="off" maxlength="300"></label>'
+                . ($ki['schluessel'] !== '' ? self::haken('schluessel_entfernen', 'Gespeicherten Schlüssel entfernen', false) : '')
+                . '<label class="dk-feld"><span>Zusätzliche Anweisung für diese Praxis (freiwillig)</span><textarea name="zusatz" rows="3" maxlength="' . Ki::ZUSATZ_MAX . '" placeholder="z. B. Befunde des Labors Beispielstadt sind nie dringend.">' . dk_h((string)$ki['zusatz']) . '</textarea></label>'
+                . self::haken('vorrang', 'Telefon hat Vorrang (nur eigener KI-Server)', (bool)$ki['vorrang'], 'Solange das Modul Telefon Anliegen mit demselben KI-Server bearbeitet, warten die Dokumente – höchstens 30 Minuten.')
+                . '<p class="dk-klein">' . ($telefonDa ? 'Das Modul Telefon ist installiert.' : 'Das Modul Telefon ist nicht installiert oder noch zu alt; der Vorrang hat dann keine Wirkung.') . '</p>'
+                . '<div class="dk-warnung"><strong>Externer Dienst</strong><p>' . dk_h(Ki::WARNUNG) . '</p>' . self::haken('datenschutz', 'Ich habe die Hinweise gelesen und bin für die Praxis berechtigt, das zu entscheiden.', false)
+                . (is_array($ki['bestaetigt']) ? '<p class="dk-klein">Bestätigt von ' . dk_h((string)($ki['bestaetigt']['name'] ?? '')) . ' am ' . dk_h(self::zeit((int)($ki['bestaetigt']['zeit'] ?? 0))) . ' für ' . dk_h((string)($ki['bestaetigt']['ziel'] ?? '')) . '.</p>' : '') . '</div>'
+                . '<button class="button secondary">Speichern</button>') . '</div></details>';
+
+        // T2med
+        $hindernis = Akte::an() ? Akte::hindernis($k) : '';
+        $o .= '<details class="fold" id="t2med"><summary><h2>T2med</h2>' . (Akte::an() ? ($hindernis === '' ? '<span class="tag ok">an</span>' : '<span class="tag warn">nicht angemeldet</span>') : '<span class="tag">aus</span>') . '</summary><div class="fold-body">'
+            . '<p>Eingeschaltet sucht Praxisherz den Patienten eines Dokuments in T2med (einzeln, mit Nachname, Vorname und Geburtsdatum) und legt das Dokument auf Knopfdruck in dessen Akte. '
+            . 'Das braucht die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med) und die Freigabe dieser Funktion durch T2med.</p>'
+            . ($hindernis !== '' ? '<p class="error">' . dk_h($hindernis) . '</p>' : '')
+            . self::einstForm('t2med', self::haken('t2med', 'Patienten in T2med suchen und Dokumente in die Akte legen', Akte::an())
+                . self::haken('eintrag', 'Haken „mit Eintrag der Zusammenfassung“ vorwählen', $w('eintrag'))
+                . self::feld('Kürzel des Karteieintrags', 'kuerzel', Speicher::wert('kuerzel'), 'maxlength="12"') . '<p class="dk-klein">Das Kürzel muss ein Karteikartentyp von T2med sein (z. B. „n“ für Notiz), sonst steht der Eintrag unter „Sonstige“.</p>'
+                . '<button class="button secondary">Speichern</button>') . '</div></details>';
+
+        $o .= '<details class="fold" id="ablauf"><summary><h2>Vidieren und Aufbewahrung</h2></summary><div class="fold-body">' . self::einstForm('ablauf',
+            self::haken('dringend_arzt', 'Dringende Dokumente von selbst zusätzlich den Ärztinnen und Ärzten zeigen', $w('dringend_arzt'), 'Sie erscheinen unter „Zu vidieren“, bis eine Ärztin oder ein Arzt sie gesehen hat. Die Anmeldung kann schon damit arbeiten.')
+            . self::feld('Erledigte Dokumente löschen nach Tagen (0 = nie)', 'aufbewahren', Speicher::wert('aufbewahren'), 'inputmode="numeric" maxlength="4"')
+            . '<p class="dk-klein">Der Papierkorb leert sich nach ' . Dokumente::PAPIERKORB_TAGE . ' Tagen. Dokumente mit offener Aufgabe bleiben.</p><button class="button secondary">Speichern</button>') . '</div></details>';
+        return $o . '</div></main>';
+    }
+}

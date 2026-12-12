@@ -1,0 +1,19 @@
+# Release-Notizen Dokumente
+
+## 0.1.0-beta.1
+
+- **Erste Fassung (Stufe 1, Wahl des Nutzers: Entwurf A – Liste links, Dokument in der Mitte, Erfassung und Aktionen rechts).**
+- Eingänge: Netzwerkordner „Scaneingang“, empfangene Faxe (Modul Fax ab 0.1.0-beta.47), Hochladen im Browser bis 7 MB. Dieselbe Datei kommt
+  nicht doppelt in den Eingang; Unlesbares aus dem Scaneingang wandert in den Ordner `scan-fehler`.
+- Aufbereitung im Hintergrund: leere Seiten entfernen, Text erkennen (Tesseract, deutsch) mit Textebene im PDF, Seiten gerade drehen, große
+  Dateien verkleinern (nach der Texterkennung, damit der Text gut erkannt wird). Scheitert ein Schritt, kommt das Dokument unverändert an.
+- KI: Art, Absender, Datum, Betreff, Zusammenfassung, Patient, Dringlichkeit. Eigener Server im Praxisnetz oder externer Dienst (dieser nur nach
+  bestätigtem Datenschutz-Hinweis, mit Name und Zeit vermerkt; neues Ziel = neue Bestätigung). Drei Versuche, danach kommt das Dokument ohne
+  Erfassung in den Posteingang. Beim eigenen KI-Server hat das Telefon auf Wunsch Vorrang (Telefon ab 0.1.0-beta.98), höchstens 30 Minuten.
+- T2med (Vorgabe aus, braucht die Anmeldung ohne Aufruf aus der Akte und die Freigabe durch T2med): Patient einzeln suchen, Dokument als PDF
+  in die Akte, auf Wunsch mit Karteieintrag (Kürzel einstellbar, Vorgabe „n“). Das Dokument geht nie doppelt.
+- Vidieren, Aufgaben am Dokument, Papierkorb, Aufbewahrung erledigter Dokumente (Vorgabe 30 Tage), Hinweise für „Mein Überblick“ (nur Zahlen).
+- **Annahmen, weil dazu keine Antwort vorlag:** Die Anmeldung entscheidet, was vorgelegt wird; Dringendes liegt zusätzlich von selbst bei den
+  Ärztinnen und Ärzten. KIM folgt später. Die Arten sind die vier genannten und „Sonstiges“.
+- **Nicht geprüft:** VM, echter Scanner, echtes Fax, echter KI-Dienst (auch nicht die Modellnamen der Vorschläge), T2med. Datenschutz-Text nicht
+  rechtlich geprüft. Aufgaben liegen im Modul selbst, nicht im Modul Aufgaben.

@@ -1,0 +1,34 @@
+# Praxisherz, Modul dokumente: neue Dokumente holen (Scaneingang, Fax) und aufbereiten (leere Seiten, Drehen, Texterkennung,
+# Verkleinern), Aufräumen. Ohne Netz, niedrige Priorität (siehe .timer).
+[Unit]
+Description=Praxisherz Modul dokumente (Dokumente aufbereiten)
+
+[Service]
+Type=oneshot
+User=ks-dokumente
+Environment=KIENZLE_DATEN=/var/lib/kienzle/dokumente
+ExecStart=/usr/bin/php /opt/kienzle/dokumente/current/lib/haken.php verarbeiten
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=15min
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/kienzle/dokumente -/var/spool/kienzle/austausch/dokumente_fax

@@ -1,0 +1,372 @@
+<?php
+declare(strict_types=1);
+namespace KienzleDokumente;
+
+/**
+ * Aufbereitung neuer Dokumente (Dienst kienzle-dokumente-verarbeiten, ohne Netz): Eingänge holen (Scaneingang, Fax), leere Seiten
+ * entfernen, Seiten richtig herum drehen, Text erkennen (nur wenn die PDF noch keinen hat), verkleinern. Dazu die Seitenbilder für
+ * die Ansicht und das Drehen und Löschen einzelner Seiten von Hand.
+ *
+ * Programme laufen ohne Shell und nur mit Pipes (open_basedir). Zwischendateien liegen im Datenordner und enden auf .pdf bzw. .png:
+ * Unter Ubuntu 26.04 dürfen qpdf und Ghostscript (AppArmor) sonst nichts lesen oder schreiben.
+ */
+final class Verarbeitung {
+    /** Austauschordner mit dem Modul Fax (gibt es nur, wenn beide installiert sind). */
+    public static string $fax = '/var/spool/kienzle/austausch/dokumente_fax';
+    public const MAX_SEITEN = 60;            // mehr Seiten liest die Texterkennung nicht (Rest bleibt ohne Text)
+    public const LEER_ANTEIL = 0.0015;       // weniger dunkle Bildpunkte = leere Seite
+    public const DREHEN_SICHERHEIT = 2.0;    // Tesseract „Orientation confidence“; darunter bleibt die Seite, wie sie ist
+    public const KLEINER_AB = 400 * 1024;    // Verkleinern lohnt erst ab dieser Größe je Seite
+    public const TEXT_MAX = 200_000;
+    public const JE_LAUF = 6;
+
+    // ---- Programme -----------------------------------------------------------------------------------------------
+    /** Programm ohne Shell starten; liefert [Rückgabewert, Ausgabe, Fehlerausgabe]. */
+    public static function programm(array $befehl): array {
+        if (!is_executable($befehl[0])) return [127, '', 'fehlt'];
+        $p = @proc_open($befehl, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($p)) return [127, '', ''];
+        fclose($pipes[0]);
+        $out = (string)stream_get_contents($pipes[1]);
+        $err = (string)stream_get_contents($pipes[2]);
+        fclose($pipes[1]); fclose($pipes[2]);
+        return [proc_close($p), $out, $err];
+    }
+
+    private static function gs(array $args): int { return self::programm(['/usr/bin/gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', ...$args])[0]; }
+
+    /** qpdf: 0 = gut, 3 = gut mit Warnungen (leicht beschädigte Datei). */
+    private static function qpdf(array $args, string $ziel): bool {
+        [$c] = self::programm(['/usr/bin/qpdf', ...$args]);
+        return ($c === 0 || $c === 3) && is_file($ziel) && str_starts_with((string)file_get_contents($ziel, false, null, 0, 5), '%PDF-');
+    }
+
+    private static function tmp(): string {
+        $d = Speicher::ordner('arbeit') . '/' . bin2hex(random_bytes(6));
+        mkdir($d, 0700);
+        return $d;
+    }
+
+    private static function tmpWeg(string $d): void {
+        foreach (glob($d . '/*') ?: [] as $f) @unlink($f);
+        @rmdir($d);
+    }
+
+    public static function seitenZahl(string $pdf): int {
+        [$c, $out] = self::programm(['/usr/bin/qpdf', '--show-npages', $pdf]);
+        if (($c === 0 || $c === 3) && preg_match('/^\s*(\d{1,5})\s*$/', $out, $m)) return (int)$m[1];
+        return (int)preg_match_all('#/Type\s*/Page(?![a-zA-Z])#', (string)@file_get_contents($pdf, false, null, 0, Dokumente::MAX_PDF));
+    }
+
+    /** Text der PDF (Textebene), '' wenn sie keinen hat. */
+    public static function text(string $pdf): string {
+        [$c, $out] = self::programm(['/usr/bin/pdftotext', '-layout', '-l', (string)self::MAX_SEITEN, $pdf, '-']);
+        return $c === 0 ? trim((string)preg_replace('/[ \t]+\n/', "\n", (string)preg_replace('/[^\P{C}\n\t\f]/u', '', mb_scrub($out, 'UTF-8')))) : '';
+    }
+
+    // ---- Eingänge holen ------------------------------------------------------------------------------------------
+    /** Eine Datei gilt als fertig kopiert, wenn sie seit zwei Sekunden weder größer noch neuer geworden ist (Scanner schreiben langsam). */
+    private static function fertigKopiert(string $f): bool {
+        clearstatcache(true, $f);
+        return time() - (int)@filemtime($f) >= 3;
+    }
+
+    /** Inhalt als PDF: PDF bleibt; JPEG und PNG (und was GD sonst liest) werden zu einer A4-Seite. */
+    public static function alsPdf(string $inhalt): string {
+        if ($inhalt === '' || strlen($inhalt) > Dokumente::MAX_PDF) throw new \InvalidArgumentException('Datei leer oder zu groß (höchstens 30 MB).');
+        if (str_starts_with($inhalt, '%PDF-')) return $inhalt;
+        $info = @getimagesizefromstring($inhalt);
+        if ($info === false || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_GIF, IMAGETYPE_BMP, IMAGETYPE_WEBP], true)) throw new \InvalidArgumentException('Nur PDF oder Bilder (JPEG, PNG).');
+        if ($info[0] * $info[1] > 60_000_000) throw new \InvalidArgumentException('Das Bild ist zu groß.');
+        $bild = @imagecreatefromstring($inhalt);
+        if (!$bild) throw new \InvalidArgumentException('Bild nicht lesbar.');
+        $w = imagesx($bild); $h = imagesy($bild);
+        $weiss = imagecreatetruecolor($w, $h);
+        imagefill($weiss, 0, 0, (int)imagecolorallocate($weiss, 255, 255, 255));
+        imagecopy($weiss, $bild, 0, 0, 0, 0, $w, $h);      // Transparenz wird weiß
+        ob_start();
+        imagejpeg($weiss, null, 88);
+        $jpeg = (string)ob_get_clean();
+        [$sw, $sh] = $w > $h ? [842, 595] : [595, 842];
+        $f = min($sw / $w, $sh / $h);
+        $strom = sprintf('q %.2F 0 0 %.2F %.2F %.2F cm /Im0 Do Q', $w * $f, $h * $f, ($sw - $w * $f) / 2, ($sh - $h * $f) / 2);
+        $obj = [1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            3 => "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $sw $sh] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
+            4 => '<< /Length ' . strlen($strom) . " >>\nstream\n$strom\nendstream",
+            5 => "<< /Type /XObject /Subtype /Image /Width $w /Height $h /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " . strlen($jpeg) . " >>\nstream\n$jpeg\nendstream"];
+        $pdf = "%PDF-1.4\n";
+        $pos = [];
+        foreach ($obj as $nr => $inh) { $pos[$nr] = strlen($pdf); $pdf .= "$nr 0 obj\n$inh\nendobj\n"; }
+        $xref = strlen($pdf);
+        $pdf .= "xref\n0 6\n0000000000 65535 f \n";
+        foreach ($pos as $p) $pdf .= sprintf("%010d 00000 n \n", $p);
+        return $pdf . "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n";
+    }
+
+    /**
+     * Neue Dateien übernehmen: aus dem Scaneingang (Freigabe „Scaneingang“, Ordner <daten>/scan) und vom Modul Fax (Austauschordner,
+     * Paar <name>.pdf + <name>.json). Übernommene Dateien werden dort gelöscht; Unlesbares wandert nach <daten>/scan-fehler. Liefert die Anzahl.
+     */
+    public static function holen(): int {
+        $n = 0;
+        foreach (glob(Speicher::ordner('scan') . '/*') ?: [] as $f) {
+            $name = basename($f);
+            if (!is_file($f) || is_link($f) || str_starts_with($name, '.') || !self::fertigKopiert($f)) continue;
+            try {
+                $roh = @file_get_contents($f, false, null, 0, Dokumente::MAX_PDF + 1);
+                if ($roh === false) continue;   // noch gesperrt (Scanner schreibt)
+                if (Dokumente::anlegen('scan', self::alsPdf($roh), $name, (int)filemtime($f))) $n++;
+                @unlink($f);
+            } catch (\Throwable $e) {
+                error_log('dokumente: Scaneingang: eine Datei ließ sich nicht übernehmen: ' . $e->getMessage());
+                @rename($f, Speicher::ordner('scan-fehler') . '/' . date('Ymd-His') . '-' . preg_replace('/[^A-Za-z0-9._-]/', '_', $name));
+            }
+        }
+        if (Speicher::wert('fax') === '1' && @is_dir(self::$fax . '/eingang')) foreach (glob(self::$fax . '/eingang/*.json') ?: [] as $j) {
+            $pdf = substr($j, 0, -5) . '.pdf';
+            if (is_link($j) || is_link($pdf) || !is_file($pdf) || !preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,150}\.json$/D', basename($j))) continue;
+            try {
+                $meta = json_decode((string)file_get_contents($j, false, null, 0, 20000), true);
+                $von = is_array($meta) && is_scalar($meta['absender'] ?? null) ? 'Fax von ' . preg_replace('/[^0-9+ ]/', '', (string)$meta['absender']) : 'Fax';
+                $zeit = is_array($meta) && is_int($meta['zeit'] ?? null) && $meta['zeit'] > 0 && $meta['zeit'] <= time() + 300 ? $meta['zeit'] : (int)filemtime($pdf);
+                if (Dokumente::anlegen('fax', (string)file_get_contents($pdf, false, null, 0, Dokumente::MAX_PDF + 1), $von, $zeit)) $n++;
+            } catch (\Throwable $e) {
+                error_log('dokumente: ein Fax ließ sich nicht übernehmen: ' . $e->getMessage());
+            }
+            @unlink($pdf); @unlink($j);
+        }
+        return $n;
+    }
+
+    // ---- Aufbereiten ---------------------------------------------------------------------------------------------
+    /** Läuft gerade keine Aufbereitung? (für den Haken „busy“) */
+    public static function frei(): bool {
+        $l = @fopen(Speicher::$data . '/.verarbeiten.lock', 'c');
+        if (!$l) return true;
+        $frei = flock($l, LOCK_EX | LOCK_NB);
+        if ($frei) flock($l, LOCK_UN);
+        fclose($l);
+        return $frei;
+    }
+
+    /** Neue Dokumente aufbereiten (älteste zuerst), höchstens $max je Lauf oder bis $sekunden vorbei sind. Liefert die Anzahl. */
+    public static function lauf(int $max = self::JE_LAUF, int $sekunden = 600): int {
+        $lock = fopen(Speicher::$data . '/.verarbeiten.lock', 'c');
+        if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return 0;
+        $start = time();
+        $n = 0;
+        try {
+            foreach (Speicher::pdo()->query("SELECT id FROM dokumente WHERE status = 'neu' ORDER BY eingang, id LIMIT " . $max)->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+                if (time() - $start > $sekunden) break;
+                self::aufbereiten((int)$id);
+                $n++;
+            }
+        } finally { flock($lock, LOCK_UN); fclose($lock); }
+        return $n;
+    }
+
+    /**
+     * Ein Dokument aufbereiten. Jeder Schritt ist einzeln abschaltbar und darf scheitern, ohne dass das Dokument verloren geht: es kommt
+     * dann so in den Posteingang, wie es ist. Danach wartet es auf die KI (Status „lesen“) oder geht gleich an die Anmeldung („offen“).
+     */
+    public static function aufbereiten(int $id): void {
+        $d = Dokumente::eins($id);
+        if (!$d || $d['status'] !== 'neu') return;
+        $pdf = Dokumente::pfad($d);
+        $schritte = [];
+        $text = '';
+        try {
+            if (!is_file($pdf)) throw new \RuntimeException('Datei fehlt.');
+            $seiten = self::seitenZahl($pdf);
+            if ($seiten < 1) throw new \RuntimeException('PDF nicht lesbar.');
+            if (Speicher::wert('leer') === '1' && $seiten > 1 && ($weg = self::leereEntfernen($pdf, $seiten))) {
+                $schritte[] = $weg === 1 ? '1 leere Seite entfernt' : $weg . ' leere Seiten entfernt';
+                $seiten -= $weg;
+            }
+            $text = self::text($pdf);
+            if (mb_strlen(preg_replace('/\s+/u', '', $text) ?? '') < 20 * min($seiten, 3) && Speicher::wert('ocr') === '1' && is_executable('/usr/bin/tesseract')) {
+                [$text, $gedreht] = self::erkennen($pdf, Speicher::wert('drehen') === '1');
+                if ($gedreht) $schritte[] = $gedreht === 1 ? '1 Seite gedreht' : $gedreht . ' Seiten gedreht';
+                $schritte[] = 'Text erkannt';
+            }
+            if (Speicher::wert('verkleinern') === '1' && ($gespart = self::verkleinern($pdf, $seiten))) $schritte[] = 'verkleinert (' . $gespart . ' % kleiner)';
+        } catch (\Throwable $e) {
+            error_log('dokumente: Aufbereitung von Dokument ' . $id . ' unvollständig: ' . $e->getMessage());
+            $schritte[] = 'Aufbereitung unvollständig';
+        }
+        clearstatcache(true, $pdf);
+        Dokumente::setzen($id, ['status' => Ki::an() ? 'lesen' : 'offen', 'seiten' => is_file($pdf) ? self::seitenZahl($pdf) : 0, 'groesse' => (int)@filesize($pdf),
+            'text' => mb_substr($text, 0, self::TEXT_MAX), 'schritte' => implode(', ', $schritte)]);
+        if ($schritte) Dokumente::vermerken($id, '', ucfirst(implode(', ', $schritte)));
+    }
+
+    /** Anteil dunkler Bildpunkte eines Graustufenbilds (Rand von 4 % bleibt außen vor: Lochung, Scanschatten, Faxkopfzeile nicht). */
+    public static function dunkelAnteil(string $png): float {
+        $b = @imagecreatefrompng($png);
+        if (!$b) return 1.0;
+        $w = imagesx($b); $h = imagesy($b);
+        $rx = (int)($w * 0.04); $ry = (int)($h * 0.04);
+        $dunkel = $alle = 0;
+        for ($y = $ry; $y < $h - $ry; $y += 2) for ($x = $rx; $x < $w - $rx; $x += 2) {
+            $alle++;
+            $c = imagecolorat($b, $x, $y);
+            $grau = imageistruecolor($b) ? (($c >> 16 & 255) + ($c >> 8 & 255) + ($c & 255)) / 3 : (imagecolorsforindex($b, $c)['red'] ?? 255);
+            if ($grau < 150) $dunkel++;
+        }
+        return $alle ? $dunkel / $alle : 1.0;
+    }
+
+    /** Leere Seiten entfernen (nie alle). Liefert, wie viele entfernt wurden. */
+    public static function leereEntfernen(string $pdf, int $seiten): int {
+        $tmp = self::tmp();
+        try {
+            if (self::gs(['-sDEVICE=pnggray', '-r40', '-dLastPage=' . self::MAX_SEITEN, '-o', $tmp . '/l%03d.png', $pdf]) !== 0) return 0;
+            $bleiben = $leer = [];
+            foreach (glob($tmp . '/l*.png') ?: [] as $i => $bild) (self::dunkelAnteil($bild) < self::LEER_ANTEIL ? $leer[] = $i + 1 : $bleiben[] = $i + 1);
+            if (!$leer || !$bleiben) return 0;
+            for ($s = self::MAX_SEITEN + 1; $s <= $seiten; $s++) $bleiben[] = $s;   // nicht geprüfte Seiten bleiben
+            $neu = $tmp . '/neu.pdf';
+            if (!self::qpdf([$pdf, '--pages', '.', implode(',', $bleiben), '--', $neu], $neu)) return 0;
+            return self::ersetzen($pdf, $neu) ? count($leer) : 0;
+        } finally { self::tmpWeg($tmp); }
+    }
+
+    private static function ersetzen(string $pdf, string $neu): bool {
+        chmod($neu, 0600);
+        return rename($neu, $pdf);
+    }
+
+    /** Richtung einer Seite (Bild): Grad im Uhrzeigersinn, um die sie gedreht werden muss (0, 90, 180, 270); 0 bei unsicherer Erkennung. */
+    public static function richtung(string $bild): int {
+        [$c, $out] = self::programm(['/usr/bin/tesseract', $bild, 'stdout', '--psm', '0']);
+        if ($c !== 0 || !preg_match('/^Rotate:\s*(\d+)/m', $out, $r) || !preg_match('/^Orientation confidence:\s*([0-9.]+)/m', $out, $s)) return 0;
+        return in_array((int)$r[1], [90, 180, 270], true) && (float)$s[1] >= self::DREHEN_SICHERHEIT ? (int)$r[1] : 0;
+    }
+
+    /** Seiten drehen ([Seite => Grad im Uhrzeigersinn]). */
+    public static function seitenDrehen(string $pdf, array $drehen): bool {
+        if (!$drehen) return true;
+        $tmp = self::tmp();
+        try {
+            $neu = $tmp . '/neu.pdf';
+            $args = [$pdf];
+            foreach ($drehen as $seite => $grad) $args[] = '--rotate=+' . (int)$grad . ':' . (int)$seite;
+            $args[] = $neu;
+            return self::qpdf($args, $neu) && self::ersetzen($pdf, $neu);
+        } finally { self::tmpWeg($tmp); }
+    }
+
+    /**
+     * Text erkennen: Seiten als Bild (300 dpi, Graustufen), auf Wunsch falsch herum liegende Seiten in der PDF drehen, dann Tesseract (Deutsch).
+     * Die erkannte Schrift liegt danach unsichtbar in der PDF (durchsuchbar, markierbar). Liefert [Text, Zahl gedrehter Seiten].
+     */
+    public static function erkennen(string $pdf, bool $drehen): array {
+        $tmp = self::tmp();
+        $bilder = fn(int $von, int $bis, string $muster) => self::gs(['-sDEVICE=pnggray', '-r300', '-dFirstPage=' . $von, '-dLastPage=' . $bis, '-o', $tmp . '/' . $muster, $pdf]);
+        try {
+            $code = $bilder(1, self::MAX_SEITEN, 's%03d.png');
+            $seiten = glob($tmp . '/s*.png') ?: [];
+            if ($code !== 0 || !$seiten) throw new \RuntimeException('Seiten ließen sich nicht in Bilder umwandeln.');
+            sort($seiten);
+            $falsch = [];
+            if ($drehen) foreach ($seiten as $i => $bild) if ($grad = self::richtung($bild)) $falsch[$i + 1] = $grad;
+            if ($falsch && self::seitenDrehen($pdf, $falsch)) {
+                foreach (array_keys($falsch) as $nr) {          // gedrehte Seiten neu als Bild für die Texterkennung
+                    if ($bilder($nr, $nr, 'd.png') === 0 && is_file($tmp . '/d.png')) rename($tmp . '/d.png', sprintf('%s/s%03d.png', $tmp, $nr));
+                }
+            } else $falsch = [];
+            $text = $ebenen = [];
+            foreach ($seiten as $i => $bild) {
+                $basis = sprintf('%s/t%03d', $tmp, $i + 1);
+                [$c] = self::programm(['/usr/bin/tesseract', $bild, $basis, '-l', 'deu', '--psm', '3', '-c', 'textonly_pdf=1', 'txt', 'pdf']);
+                if ($c !== 0 || !is_file("$basis.txt")) throw new \RuntimeException('Tesseract meldet Fehler ' . $c . '.');
+                $text[] = trim(str_replace("\f", '', (string)file_get_contents("$basis.txt")));
+                if (is_file("$basis.pdf")) $ebenen[] = "$basis.pdf";
+            }
+            if (count($ebenen) === count($seiten)) {
+                $ganz = $tmp . '/ebene.pdf';
+                $neu = $tmp . '/neu.pdf';
+                if (self::qpdf(['--empty', '--pages', ...$ebenen, '--', $ganz], $ganz) && self::qpdf([$pdf, '--overlay', $ganz, '--', $neu], $neu)) self::ersetzen($pdf, $neu);
+            }
+            return [mb_scrub(implode("\n\f\n", $text), 'UTF-8'), count($falsch)];
+        } finally { self::tmpWeg($tmp); }
+    }
+
+    /**
+     * Große Scans verkleinern (Bilder auf 150 dpi, Text und Textebene bleiben). Nur wenn die Datei je Seite groß ist und das Ergebnis
+     * mindestens ein Fünftel kleiner wird. Liefert die Ersparnis in Prozent (0 = nichts geändert).
+     */
+    public static function verkleinern(string $pdf, int $seiten): int {
+        clearstatcache(true, $pdf);
+        $vorher = (int)filesize($pdf);
+        if ($seiten < 1 || $vorher / $seiten < self::KLEINER_AB) return 0;
+        $tmp = self::tmp();
+        try {
+            $neu = $tmp . '/neu.pdf';
+            $code = self::gs(['-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.6', '-dPDFSETTINGS=/ebook', '-dAutoRotatePages=/None', '-dDetectDuplicateImages=true', '-o', $neu, $pdf]);
+            if ($code !== 0 || !is_file($neu) || self::seitenZahl($neu) !== $seiten) return 0;
+            $nachher = (int)filesize($neu);
+            if ($nachher < 1000 || $nachher > $vorher * 0.8) return 0;
+            return self::ersetzen($pdf, $neu) ? (int)round(100 - $nachher * 100 / $vorher) : 0;
+        } finally { self::tmpWeg($tmp); }
+    }
+
+    // ---- Ansicht und Seiten von Hand -----------------------------------------------------------------------------
+    /** Seite als PNG (110 dpi) für die Ansicht; zwischengespeichert in <daten>/vorschau, je Fassung der Datei. */
+    public static function seitenbild(array $d, int $seite): string {
+        $pdf = Dokumente::pfad($d);
+        if ($seite < 1 || $seite > max(1, (int)$d['seiten']) || !is_file($pdf)) throw new \InvalidArgumentException('Seite nicht gefunden.');
+        $cache = Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-' . $seite . '-' . substr(sha1(filemtime($pdf) . '|' . filesize($pdf)), 0, 12) . '.png';
+        if (is_file($cache)) return (string)file_get_contents($cache);
+        $tmp = self::tmp();
+        try {
+            $ziel = $tmp . '/seite.png';
+            $code = self::gs(['-sDEVICE=png16m', '-r110', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-dFirstPage=' . $seite, '-dLastPage=' . $seite, '-o', $ziel, $pdf]);
+            $png = $code === 0 && is_file($ziel) ? (string)file_get_contents($ziel) : '';
+        } finally { self::tmpWeg($tmp); }
+        if (!str_starts_with($png, "\x89PNG")) throw new \RuntimeException('Keine Ansicht möglich.');
+        foreach (glob(Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-' . $seite . '-*.png') ?: [] as $alt) @unlink($alt);
+        file_put_contents($cache, $png);
+        @chmod($cache, 0600);
+        return $png;
+    }
+
+    private static function bearbeitbar(int $id): array {
+        $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        if (!in_array($d['status'], ['lesen', 'offen', 'vidiert', 'arzt'], true)) throw new \InvalidArgumentException('Die Seiten dieses Dokuments lassen sich gerade nicht ändern.');
+        if ((int)$d['dok_ok']) throw new \InvalidArgumentException('Das Dokument liegt schon in der Akte; die Seiten bleiben, wie sie sind.');
+        return $d;
+    }
+
+    /** Eine Seite von Hand drehen (90 nach rechts, 270 = nach links, 180). */
+    public static function drehen(int $id, int $seite, int $grad, string $wer): void {
+        $d = self::bearbeitbar($id);
+        if (!in_array($grad, [90, 180, 270], true) || $seite < 1 || $seite > (int)$d['seiten']) throw new \InvalidArgumentException('Seite oder Drehung ungültig.');
+        if (!self::seitenDrehen(Dokumente::pfad($d), [$seite => $grad])) throw new \RuntimeException('Die Seite ließ sich nicht drehen.');
+        self::nachAenderung($d, $wer, 'Seite ' . $seite . ' gedreht');
+    }
+
+    /** Eine Seite von Hand entfernen (die letzte bleibt). */
+    public static function seiteLoeschen(int $id, int $seite, string $wer): void {
+        $d = self::bearbeitbar($id);
+        $n = (int)$d['seiten'];
+        if ($n < 2) throw new \InvalidArgumentException('Die letzte Seite bleibt. Legen Sie das Dokument stattdessen in den Papierkorb.');
+        if ($seite < 1 || $seite > $n) throw new \InvalidArgumentException('Seite nicht gefunden.');
+        $pdf = Dokumente::pfad($d);
+        $tmp = self::tmp();
+        try {
+            $neu = $tmp . '/neu.pdf';
+            $bleiben = implode(',', array_values(array_diff(range(1, $n), [$seite])));
+            if (!self::qpdf([$pdf, '--pages', '.', $bleiben, '--', $neu], $neu) || !self::ersetzen($pdf, $neu)) throw new \RuntimeException('Die Seite ließ sich nicht entfernen.');
+        } finally { self::tmpWeg($tmp); }
+        self::nachAenderung($d, $wer, 'Seite ' . $seite . ' entfernt');
+    }
+
+    private static function nachAenderung(array $d, string $wer, string $was): void {
+        $pdf = Dokumente::pfad($d);
+        clearstatcache(true, $pdf);
+        foreach (glob(Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-*.png') ?: [] as $f) @unlink($f);
+        Dokumente::setzen((int)$d['id'], ['seiten' => self::seitenZahl($pdf), 'groesse' => (int)filesize($pdf), 'text' => mb_substr(self::text($pdf), 0, self::TEXT_MAX)]);
+        Dokumente::vermerken((int)$d['id'], $wer, $was);
+    }
+}

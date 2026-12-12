@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.98
+
+- **Vorrang vor dem neuen Modul „Dokumente“ beim KI-Server im Praxisnetz:** Arbeitet das Telefon mit einem eigenen KI-Server und ist das Modul
+  Dokumente installiert, meldet der Dienst für die automatische KI dorthin, wie viele Anliegen noch auf die KI warten (nur diese Zahl und
+  die Uhrzeit). Der Posteingang lässt dem Telefon dann den Vortritt. Bei einem externen Dienst oder ohne das Modul geschieht nichts.
+- Die automatische KI sammelt erst, was ansteht, und bearbeitet dann wie bisher höchstens vier Anfragen je Lauf.
+- Nur mit Tests geprüft, nicht mit echtem KI-Server und nicht auf der VM.
+
 ## 0.1.0-beta.97
 
 - Aufgeräumt, ohne Änderung für Anwender: `src/Ansicht.php` (über 2000 Zeilen) aufgeteilt – Einstellungen und Sprachablauf stehen in

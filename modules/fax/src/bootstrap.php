@@ -8,7 +8,8 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
-foreach (['KIENZLE_DATEN' => 'data', 'KIENZLE_AUSTAUSCH' => 'austausch'] as $var => $feld) {
+foreach (['KIENZLE_DATEN' => 'data', 'KIENZLE_AUSTAUSCH' => 'austausch', 'KIENZLE_AUSTAUSCH_DOKUMENTE' => 'dokumente'] as $var => $feld) {
+    if ($var === 'KIENZLE_AUSTAUSCH_DOKUMENTE' && PHP_SAPI === 'fpm-fcgi') continue;   // nur für Tests und die Vorschau
     $wert = (string)getenv($var);
     if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $wert) && !str_contains($wert, '..')) KienzleFax\Fax::$$feld = $wert;
 }

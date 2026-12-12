@@ -124,7 +124,7 @@ function test_abhaengigkeit_fax_braucht_telefon(): void {
 
 function test_modulsymbole_vorhanden(): void {
     $fallback = Kienzle\Core\View::icon('modul:gibt-es-nicht', 'app');
-    foreach (['kasse', 'terminzettel', 'signatur', 'fax', 'telefon', 'sono'] as $id) check(Kienzle\Core\View::icon('modul:' . $id, 'app') !== $fallback, 'Symbol für Modul fehlt: ' . $id);
+    foreach (['kasse', 'terminzettel', 'signatur', 'fax', 'telefon', 'sono', 'dokumente'] as $id) check(Kienzle\Core\View::icon('modul:' . $id, 'app') !== $fallback, 'Symbol für Modul fehlt: ' . $id);
 }
 
 function test_starter_weiterleitung_im_seitenkopf(): void {

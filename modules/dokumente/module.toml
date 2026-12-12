@@ -1,0 +1,77 @@
+# Dokumente: Posteingang für Faxe, gescannte Post und (später) KIM-Nachrichten. Dokumente werden aufbereitet (leere Seiten, Drehen,
+# Texterkennung, Verkleinern), von einer KI erfasst (Absender, Art, Patient, Zusammenfassung, dringend), dem Patienten in T2med
+# zugeordnet, bearbeitet (Aufgaben, Vorlage bei Ärztin oder Arzt) und in die Akte gelegt.
+
+[module]
+id = "dokumente"
+name = "Dokumente"
+version = "0.1.0-beta.1"
+core_api = "6"
+description = "Posteingang der Praxis: Faxe und gescannte Post werden aufbereitet, von einer KI gelesen (Absender, Art, Patient, Zusammenfassung, dringend), ärztlich vidiert, mit Aufgaben versehen und in die T2med-Akte gelegt."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils"]
+services = ["kienzle-dokumente-verarbeiten.service", "kienzle-dokumente-verarbeiten.timer", "kienzle-dokumente-ki.service", "kienzle-dokumente-ki.timer"]
+user = "ks-dokumente"
+data = "/var/lib/kienzle/dokumente"
+
+[web]
+path = "/dokumente"
+upstream = "unix:/run/kienzle/dokumente/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+# Personen mit Zugang (für „An Ärztin/Arzt“ und Aufgaben).
+personen = true
+hinweise = true
+
+# Ordner „scan“ als Windows-Freigabe „Scaneingang“ (aus, bis ein Admin sie unter Praxis → Drucker einschaltet): Der Scanner legt dort
+# PDF oder Bilder ab, das Modul übernimmt sie in den Posteingang.
+[[fileshare]]
+id = "scan"
+name = "Scaneingang"
+label = "Gescannte Post (PDF, Bilder) – erscheint im Modul Dokumente"
+path = "scan"
+
+[[rights]]
+id = "eingang"
+label = "Dokumente: Posteingang bearbeiten, Aufgaben, vorlegen, in die Akte legen"
+mfa = true
+
+[[rights]]
+id = "vidieren"
+label = "Dokumente: vorgelegte und dringende Dokumente ärztlich vidieren"
+
+[[connections]]
+id = "t2med"
+purpose = "Adresse und Zertifikat von T2med (FHIR) für Patientensuche und Ablage"
+required = false
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Patient zum Dokument in T2med suchen und Dokument samt Eintrag in die Akte legen (Anmeldung ohne Aufruf aus der Akte)"
+required = false
+
+# Empfangene Faxe: Das Modul Fax legt eine Kopie jedes Faxes hier ab (eingang/<name>.pdf und .json), Dokumente holt und löscht sie.
+[[exchange]]
+module = "fax"
+purpose = "Empfangene Faxe in den Posteingang übernehmen"
+
+# Vorrang am gemeinsamen KI-Server im Praxisnetz: Das Telefon meldet, ob dort Anliegen auf die KI warten (ki-telefon.json, nur Zahlen).
+[[exchange]]
+module = "telefon"
+purpose = "Vorrang des Telefons am KI-Server der Praxis (Dokumente warten, solange Anliegen offen sind)"
+
+[backup]
+paths = ["/var/lib/kienzle/dokumente"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"
+apparmor = ["gs", "qpdf"]

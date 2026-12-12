@@ -1,0 +1,84 @@
+/* Modul Dokumente: Liste links, Dokument in der Mitte, Erfassung und Aktionen rechts. Nur die Farbstufen und Größen der Basis. */
+.dk-raster { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
+.dk-arbeit { min-width: 0; }
+.dk-flaeche { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.dk .vg-spalte { position: sticky; top: 12px; max-height: calc(100vh - 24px); }
+.dk a.vg-zeile { display: block; color: inherit; text-decoration: none; background: #fbfcfb; }
+.dk a.vg-zeile:hover { background: #eef4f1; }
+.dk a.vg-zeile.aktiv { background: #e5f3ed; }
+.dk a.vg-zeile[hidden], .dk [hidden] { display: none; }
+.dk .vg-zeile-kopf { display: flex; }
+.dk .vg-reiter a.vg-tab { text-decoration: none; }
+.dk .vg-spalte form { margin: 0; }
+.dk label.ib { cursor: pointer; }
+.dk-datei { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.dk-hochstand { margin: 0; font-size: 13px; color: #5c6e69; }
+.dk-dok { margin: 0; padding: 16px; min-width: 0; }
+.dk-leer { margin: 0; }
+.dk-dokkopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.dk-dokkopf h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.dk-dokkopf p { margin: 2px 0 0; font-size: 13px; }
+.dk-seiten { display: flex; flex-direction: column; gap: 14px; background: #e3ebe8; border-radius: 12px; padding: 14px; }
+.dk-seite { margin: 0; }
+.dk-seite img { display: block; width: 100%; height: auto; min-height: 120px; background: #ffffff; border: 1px solid #cad8d2; border-radius: 4px; }
+.dk-seite figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: #5c6e69; }
+.dk-seitenknoepfe { display: flex; gap: 6px; align-items: center; }
+.dk-seitenknoepfe form { margin: 0; display: inline-flex; }
+.dk-spiegel svg { transform: scaleX(-1); }
+.dk-rechts { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dk-karte { margin: 0; padding: 14px; }
+.dk-karte h3 { margin: 0 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dk-karte form { margin: 0 0 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.dk-karte form.inline { display: inline-flex; margin: 0; }
+.dk-feld { display: flex; flex-direction: column; gap: 3px; width: 100%; font-size: 13px; color: #5c6e69; }
+.dk-feld input, .dk-feld select, .dk-feld textarea { width: 100%; margin: 0; box-sizing: border-box; font-size: 14px; }
+.dk-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.dk-haken { display: flex; align-items: center; gap: 8px; font-size: 14px; flex-wrap: wrap; }
+.dk-haken input { width: auto; margin: 0; }
+.dk-klein { margin: 0; font-size: 13px; color: #5c6e69; }
+.dk-kasten { margin: 0; }
+.dk-dringend { border: 1px solid #f3c9c3; background: #fbeeea; color: #7f1d1d; border-radius: 12px; padding: 12px 14px; }
+.dk-dringend strong { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.dk-dringend p { margin: 4px 0 0; }
+.dk-dringend .dk-klein { color: #993d2b; }
+.dk-vorlage { border: 1px solid #b7d3ef; background: #e6eefb; color: #1f4f82; border-radius: 12px; padding: 12px 14px; }
+.dk-vidiert { border: 1px solid #bfe0d2; background: #e5f3ed; color: #16503f; border-radius: 12px; padding: 12px 14px; }
+.dk-vidiert strong { display: flex; align-items: center; gap: 6px; }
+.dk-vorlage p, .dk-vidiert p { margin: 4px 0 0; }
+.dk-vidieren { border-color: #2d6aa8; }
+.dk-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0 0 8px; font-size: 14px; }
+.dk-dl dt { color: #5c6e69; } .dk-dl dd { margin: 0; }
+.dk-zus { margin: 0; font-size: 14px; }
+.dk-treffer { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid #dce5e2; border-radius: 10px; width: 100%; font-size: 14px; }
+.dk-treffer input { width: auto; margin: 3px 0 0; }
+.dk-auf { border-top: 1px solid #dce5e2; padding: 8px 0 0; margin: 8px 0 0; }
+.dk-auf > summary { cursor: pointer; font-weight: 600; font-size: 14px; color: #12695d; display: flex; align-items: center; gap: 6px; list-style: none; }
+.dk-auf > summary::-webkit-details-marker { display: none; }
+.dk-auf[open] > summary { margin-bottom: 8px; }
+.dk-reihe { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid #dce5e2; }
+.dk-reihe form { margin: 0; display: inline-flex; flex-direction: row; }
+button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: #12695d; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.dk-ablegen { padding-bottom: 4px; }
+.dk-aufgaben { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dk-aufgabe { display: flex; align-items: flex-start; gap: 8px; }
+.dk-aufgabe.fertig .dk-aufgabentext { color: #5c6e69; text-decoration: line-through; }
+.dk-aufgabentext { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; overflow-wrap: anywhere; }
+.dk-aufgabentext small { font-size: 12px; color: #5c6e69; text-decoration: none; }
+.dk-verlauf > summary { cursor: pointer; list-style: none; }
+.dk-verlauf > summary::-webkit-details-marker { display: none; }
+.dk-verlauf > summary h3 { margin: 0; }
+.dk-verlauf ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.dk-verlauf li span { color: #5c6e69; }
+.dk-einstform { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; max-width: 640px; margin: 0 0 12px; }
+.dk-warnung { border: 1px solid #ecd28a; background: #fff8e6; color: #6b4d00; border-radius: 12px; padding: 12px 14px; width: 100%; }
+.dk-warnung p { margin: 4px 0 8px; font-size: 14px; }
+.dk-zieh { outline: 2px dashed #12695d; outline-offset: -4px; }
+@media (max-width: 1250px) {
+  .dk-raster { grid-template-columns: 320px minmax(0, 1fr); }
+  .dk-flaeche { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .dk-raster { grid-template-columns: minmax(0, 1fr); }
+  .dk .vg-spalte { position: static; max-height: 320px; }
+  .dk-zwei { grid-template-columns: 1fr; }
+}

@@ -435,6 +435,20 @@ Das Modul Signatur schreibt dieselben Dateien nach `versand/` im Austauschordner
 Bedeutung „Rechnungsversand“ hat (Baustein-Feld `versand`) – nach der Unterschrift am Pad und nur, wenn der Vorgang Name und Geburtsdatum kennt.
 Die Kasse liest beide Ordner gleich und vermerkt als Quelle „signatur“.
 
+## Empfangene Faxe für den Posteingang (Fax → Dokumente)
+
+Austauschordner `dokumente_fax` (entsteht, wenn beide Module installiert sind). Das Modul Fax legt beim Abholen jedes empfangenen Faxes nach
+`eingang/` zuerst `<name>.pdf`, zuletzt `<name>.json` (über Umbenennen) mit `{"absender": "<Ziffern, + erlaubt>", "zeit": <Unix-Zeit des Empfangs>}`.
+Erst mit der JSON-Datei gilt das Paar als vollständig; das Modul Dokumente übernimmt es (Einstellung „Faxe übernehmen“) und löscht beide Dateien.
+Namen nur aus `[A-Za-z0-9_.-]`, Dateien 0660. Das Fax bleibt im Faxeingang; eine Rückmeldung gibt es nicht.
+
+## Vorrang des Telefons bei der KI (Telefon → Dokumente)
+
+Austauschordner `dokumente_telefon`. Arbeitet das Telefon mit einem KI-Server im Praxisnetz, schreibt sein Dienst für die automatische KI
+vor und nach jedem Lauf `ki-telefon.json` mit `{"offen": <wartende Anfragen>, "zeit": <Unix-Zeit>}` – nur Zahlen. Das Modul Dokumente wartet
+mit dem Lesen, solange `offen` > 0 und die Meldung jünger als 3 Minuten ist (nur eigener KI-Server, Einstellung „Telefon hat Vorrang“), ein
+Dokument aber nie länger als 30 Minuten.
+
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 
 Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.

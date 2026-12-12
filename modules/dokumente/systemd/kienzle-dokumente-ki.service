@@ -1,0 +1,32 @@
+# Praxisherz, Modul dokumente: aufbereitete Dokumente von der KI erfassen lassen und den Patienten in T2med suchen (nur wenn unter
+# Einstellungen eingeschaltet; Marke ki.an).
+[Unit]
+Description=Praxisherz Modul dokumente (Dokumente von der KI erfassen)
+ConditionPathExists=/var/lib/kienzle/dokumente/ki.an
+
+[Service]
+Type=oneshot
+User=ks-dokumente
+Environment=KIENZLE_DATEN=/var/lib/kienzle/dokumente
+ExecStart=/usr/bin/php /opt/kienzle/dokumente/current/lib/haken.php ki
+UMask=0077
+TimeoutStartSec=10min
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/kienzle/dokumente

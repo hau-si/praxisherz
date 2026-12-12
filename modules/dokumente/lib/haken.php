@@ -1,0 +1,48 @@
+<?php
+declare(strict_types=1);
+// Haken des Moduls dokumente (laufen als ks-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki.
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use KienzleDokumente\{Dokumente, Ki, Speicher, Verarbeitung};
+
+$haken = (string)($argv[1] ?? '');
+try {
+    if ($haken === 'install' || $haken === 'update') {
+        Speicher::pdo();
+        Speicher::ordner('dateien');
+        Speicher::ordner('scan');
+        Ki::markeSetzen();
+        echo "Dokumente bereit.\n";
+        exit(0);
+    }
+    if ($haken === 'verarbeiten') {
+        // Dienst kienzle-dokumente-verarbeiten (jede Minute, ohne Netz). Nur Zahlen ins Protokoll, nie Namen oder Inhalte.
+        $neu = Verarbeitung::holen();
+        $fertig = Verarbeitung::lauf();
+        $weg = Dokumente::aufraeumen();
+        if ($neu || $fertig || $weg) echo "Dokumente: $neu neu, $fertig aufbereitet, $weg aufgeräumt.\n";
+        exit(0);
+    }
+    if ($haken === 'ki') {
+        // Dienst kienzle-dokumente-ki (jede Minute, nur mit Marke ki.an).
+        [$ok, $fehler, $wartet] = Ki::lauf(dk_modul());
+        if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen" . ($wartet ? ', wartet (Telefon zuerst)' : '') . ".\n";
+        exit(0);
+    }
+    if ($haken === 'remove') exit(0);   // Daten bleiben erhalten
+    if ($haken === 'busy') exit(is_file(Speicher::$data . '/.verarbeiten.lock') && !Verarbeitung::frei() ? 75 : 0);   // kein Update mitten in der Aufbereitung
+    if ($haken === 'health') {
+        foreach (['pdo_sqlite', 'mbstring', 'gd', 'curl', 'sodium'] as $ext) {
+            if (!extension_loaded($ext)) { echo "PHP-Erweiterung fehlt: $ext\n"; exit(1); }
+        }
+        foreach (['/usr/bin/gs', '/usr/bin/qpdf', '/usr/bin/pdftotext', '/usr/bin/tesseract'] as $prog) {
+            if (!is_executable($prog)) { echo "Programm fehlt: $prog\n"; exit(1); }
+        }
+        Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fetchColumn();
+        exit(0);
+    }
+    echo "Unbekannter Haken.\n";
+    exit(2);
+} catch (Throwable $e) {
+    echo 'Fehler: ' . $e->getMessage() . "\n";
+    exit(1);
+}
