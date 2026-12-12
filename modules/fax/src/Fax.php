@@ -14,6 +14,8 @@ namespace KienzleFax;
 final class Fax {
     public static string $data = '/var/lib/kienzle/fax';
     public static string $austausch = '/var/spool/kienzle/austausch/fax_telefon';
+    /** Austauschordner mit dem Modul Dokumente (Posteingang); gibt es nur, wenn beide Module installiert sind. */
+    public static string $dokumente = '/var/spool/kienzle/austausch/dokumente_fax';
     public const VORSATZ = 'vFax';            // Faxdrucker heißen vFax, vFax2, vFaxLabor … (Vorsatz in module.toml [printer_list])
     public const MAX_DRUCKER = 10;
     public const UPLOAD = 'Upload';            // Quelle für hochgezogene Dateien (Drag and Drop)
@@ -450,12 +452,37 @@ final class Fax {
                 $ziel = self::ordner($nach) . '/' . $b;
                 if (@copy($f, $ziel)) {
                     @chmod($ziel, 0600); @unlink($f); $n++;
-                    if ($von === 'empfang' && str_ends_with($b, '.json')) $neu[] = substr($b, 0, -5);
+                    if ($von === 'empfang' && str_ends_with($b, '.json')) { $neu[] = substr($b, 0, -5); self::anDokumente(substr($b, 0, -5)); }
                 }
             }
         }
         if ($neu) self::meldenVormerken($neu);
         return $n;
+    }
+
+    /**
+     * Kopie eines empfangenen Faxes für den Posteingang des Moduls Dokumente (Format in docs/MODUL-SCHNITTSTELLE.md): erst die PDF,
+     * zuletzt <name>.json mit {absender, zeit} – erst damit gilt das Paar dort als vollständig. Ohne das Modul Dokumente geschieht nichts;
+     * ein Fehler hier hält den Faxeingang nie auf.
+     */
+    private static function anDokumente(string $name): void {
+        if (!@is_dir(self::$dokumente)) return;
+        try {
+            $pdf = self::ordner('eingang') . '/' . $name . '.pdf';
+            $m = json_decode((string)@file_get_contents(self::ordner('eingang') . '/' . $name . '.json'), true);
+            if (!is_file($pdf) || !is_array($m) || (string)($m['status'] ?? 'ok') === 'fehler') return;
+            $dir = self::$dokumente . '/eingang';
+            if (!is_dir($dir) && !@mkdir($dir, 0770)) return;
+            @chmod($dir, 0770);
+            if (!@copy($pdf, "$dir/$name.pdf")) return;
+            @chmod("$dir/$name.pdf", 0660);
+            $zeit = strtotime((string)($m['empfangen'] ?? '')) ?: time();
+            file_put_contents("$dir/$name.json.neu", (string)json_encode(['absender' => preg_replace('/[^0-9+]/', '', (string)($m['absender'] ?? '')), 'zeit' => $zeit]));
+            @chmod("$dir/$name.json.neu", 0660);
+            rename("$dir/$name.json.neu", "$dir/$name.json");
+        } catch (\Throwable $e) {
+            error_log('fax: Kopie für das Modul Dokumente nicht möglich: ' . $e->getMessage());
+        }
     }
 
     // ---- Benachrichtigung bei Faxeingang (Nachrichten-Ausgang der Basis) ----------------------------------------

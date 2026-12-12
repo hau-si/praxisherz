@@ -5,7 +5,7 @@
 [module]
 id = "fax"
 name = "Fax"
-version = "0.1.0-beta.46"
+version = "0.1.0-beta.47"
 core_api = "6"
 description = "Papierloses Fax: am PC auf einen Faxdrucker drucken, Empfänger wählen, senden; Sendeprotokoll, Fehlerberichte, Faxeingang. Braucht das Modul Telefon (Telefonanlage); eine Praxis nur mit Fax richtet dort nur die Faxleitung ein."
 requires = ["telefon"]
@@ -74,6 +74,10 @@ required = false
 [[exchange]]
 module = "telefon"
 purpose = "Faxaufträge an die Telefonanlage geben und empfangene Faxe abholen (Format aus Kienzlefax)"
+
+[[exchange]]
+module = "dokumente"
+purpose = "Empfangene Faxe zusätzlich an den Posteingang des Moduls Dokumente geben"
 
 [backup]
 paths = ["/var/lib/kienzle/fax"]

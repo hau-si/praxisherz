@@ -166,6 +166,17 @@ $py3 = str_replace('20261210_091400_000001', '20261210_091600_000003', $py);
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py3, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
 Ki::$http = fn() => [401, json_encode(['error' => ['message' => 'Missing scopes']])];
 $t0 = time();
+// Vorrang vor dem Modul Dokumente: nur bei einem KI-Server im Praxisnetz und nur, wenn es den Austauschordner gibt; nur Zahlen.
+$dkDir = sys_get_temp_dir() . '/tf-dk-' . bin2hex(random_bytes(4));
+Ki::$dokumente = $dkDir;
+Ki::vorrangMelden(['anbieter' => 'lokal'], 3, 1796000000);
+check(!is_dir($dkDir), 'ohne das Modul Dokumente wird nichts geschrieben');
+mkdir($dkDir, 0700);
+Ki::vorrangMelden(['anbieter' => 'openai'], 3, 1796000000);
+check(!is_file("$dkDir/ki-telefon.json"), 'externer Dienst: kein Vorrang nötig');
+Ki::vorrangMelden(['anbieter' => 'lokal'], 3, 1796000000);
+check(json_decode((string)file_get_contents("$dkDir/ki-telefon.json"), true) === ['offen' => 3, 'zeit' => 1796000000], 'Meldung an das Modul Dokumente');
+unlink("$dkDir/ki-telefon.json"); rmdir($dkDir);
 check(Ki::automatisch($k, $t0) === [0, 1] && Ki::automatisch($k, $t0 + 10) === [0, 0], 'Fehler, dann Pause');
 check(Ki::automatisch($k, $t0 + Ki::AUTO_PAUSE) === [0, 1] && Ki::automatisch($k, $t0 + 2 * Ki::AUTO_PAUSE) === [0, 1]
     && Ki::automatisch($k, $t0 + 3 * Ki::AUTO_PAUSE) === [0, 0], 'Höchstens drei Versuche');

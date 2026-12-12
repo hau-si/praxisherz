@@ -1,0 +1,11 @@
+# Praxisherz, Modul dokumente: jede Minute (läuft nur, wenn etwas zu tun ist).
+[Unit]
+Description=Praxisherz Modul dokumente (ki, jede Minute)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

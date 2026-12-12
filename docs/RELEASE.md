@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.280
+
+- **Neues Modul „Dokumente“** (0.1.0-beta.1) liegt bei: Posteingang für Faxe, gescannte Post und hochgeladene Dateien mit Aufbereitung, Erfassung durch
+  eine KI, Vidieren und Ablage in T2med (Beschreibung `modules/dokumente/README.md`). In der Basis: Symbol des Moduls, Ziele in der Suche der Seitenleiste,
+  Austauschformate „Fax → Dokumente“ und „Telefon → Dokumente“ in `docs/MODUL-SCHNITTSTELLE.md`, Vorschau und Tests. Fax 0.1.0-beta.47 und Telefon
+  0.1.0-beta.98 liefern dem Modul zu. Nur mit Tests und in der Vorschau geprüft; nicht auf der VM, nicht mit echtem Scanner, KI-Dienst oder T2med.
+
 ## 0.22.0-beta.279
 
 - Nur Begleitänderung zu Personal 0.1.0-beta.45 (Mindestbesetzung je Berufsgruppe): Eintrag in „Neu in Praxisherz“, Stichwörter der Suche, README

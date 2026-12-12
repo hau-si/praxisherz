@@ -27,6 +27,7 @@ shots = [
   ('telefon-vorgaenge', M+'/telefon/', 1720, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
   ('telefon-anlage', M+'/telefon/anlage', 1280, 860), ('telefon-einstellungen', M+'/telefon/einstellungen?b=rufnummern', 1280, 900),
   ('telefon-sprachablauf', M+'/telefon/sprachmenue', 1280, 1300), ('telefon-anrufe', M+'/telefon/anrufe', 1280, 800), ('telefon-rufgruppen', M+'/telefon/rufgruppen', 1280, 1000), ('telefon-telefonbuch', M+'/telefon/telefonbuch?id=4', 1280, 900), ('telefon-tasten', M+'/telefon/einstellungen?b=tasten', 1440, 1000),
+  ('dokumente-start', M+'/dokumente/?id=1', 1720, 1100), ('dokumente-einstellungen', M+'/dokumente/einstellungen', 1280, 900),
   ('sono-start', M+'/sono/?id=3', 1440, 1000), ('sono-vergleich', M+'/sono/?id=3&vgl=2', 1440, 1000), ('sono-geraete', M+'/sono/einstellungen?g=1', 1280, 1250), ('sono-bausteine', M+'/sono/bausteine?art=abdomen', 1440, 1000),
   ('fragebogen-start', M+'/fragebogen/', 1440, 1000), ('fragebogen-editor', M+'/fragebogen/vorlagen?id=1', 1440, 1000),
   ('fragebogen-scores', M+'/fragebogen/scores', 1440, 1000), ('fragebogen-score-editor', M+'/fragebogen/vorlagen?art=scores&score=1', 1440, 1000),

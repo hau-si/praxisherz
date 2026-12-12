@@ -1,0 +1,112 @@
+<?php
+declare(strict_types=1);
+namespace KienzleDokumente;
+
+/**
+ * Patientenbezug und Ablage in T2med. Beides läuft über die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med; Verbindung
+ * „t2med_geraet“) und nur, wenn es unter Einstellungen → T2med eingeschaltet ist (Vorgabe aus, erst nach Freigabe durch T2med).
+ *
+ * Zuordnen: eine Suche mit Nachname, Vorname und Geburtsdatum aus dem Dokument. Genau ein Treffer = zugeordnet; mehrere = die
+ * Anmeldung wählt; keiner = unbekannt. Ablegen: Kontext über KienzleFhir::kontextOhneAkte (prüft Geburtsdatum und Patientennummer
+ * noch einmal), dann das Dokument (nie doppelt: dok_ok) und auf Wunsch ein Eintrag mit der Zusammenfassung.
+ */
+final class Akte {
+    public const MAX_AKTE = 10 * 1024 * 1024;   // größere Dateien nimmt Praxisherz nicht in die Akte (Grenze von T2med nicht dokumentiert)
+
+    public static function an(): bool { return Speicher::wert('t2med') === '1'; }
+
+    /** Zugang der Basis oder null (nicht eingeschaltet, nicht angemeldet, abgelaufen). */
+    public static function zugang(\KienzleModul $k): ?array { return self::an() ? $k->t2medZugang(60) : null; }
+
+    /** Warum geht T2med gerade nicht? '' = es geht. */
+    public static function hindernis(\KienzleModul $k): string {
+        if (!self::an()) return 'Die Verbindung zu T2med ist für dieses Modul nicht eingeschaltet (Einstellungen → T2med).';
+        if ($k->t2medZugang(60) === null) return 'Praxisherz ist nicht bei T2med angemeldet (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).';
+        return '';
+    }
+
+    /** Patienten des Dokuments in T2med suchen und den Stand merken. Liefert den neuen Stand (gefunden | mehrdeutig | unbekannt). */
+    public static function zuordnen(\KienzleModul $k, int $id, string $wer = ''): string {
+        $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $grund = self::hindernis($k);
+        if ($grund !== '') throw new \RuntimeException($grund);
+        if ($d['p_nachname'] === '' || $d['p_geb'] === '') throw new \InvalidArgumentException('Für die Suche in T2med braucht es Nachname und Geburtsdatum.');
+        $treffer = dk_fhir()->patientSuchen((array)$k->t2medZugang(60), $d['p_nachname'], $d['p_vorname'], $d['p_geb']);
+        // Ist eine Patientennummer eingetragen, zählt nur der Treffer mit dieser Nummer.
+        if ($d['p_nummer'] !== '') $treffer = array_values(array_filter($treffer, fn($p) => ltrim((string)$p['nummer'], '0') === $d['p_nummer']));
+        if (count($treffer) === 1) {
+            self::uebernehmen($id, $treffer[0]);
+            $stand = 'gefunden';
+        } elseif ($treffer) {
+            $liste = array_map(fn($p) => ['id' => $p['id'], 'nummer' => ltrim((string)$p['nummer'], '0'), 'vorname' => $p['vorname'], 'nachname' => $p['nachname'], 'geburtsdatum' => $p['geburtsdatum'], 'adresse' => mb_substr((string)$p['adresse'], 0, 120)], array_slice($treffer, 0, 8));
+            Dokumente::setzen($id, ['p_stand' => 'mehrdeutig', 'p_pid' => '', 'p_treffer' => (string)json_encode($liste, JSON_UNESCAPED_UNICODE)]);
+            $stand = 'mehrdeutig';
+        } else {
+            Dokumente::setzen($id, ['p_stand' => 'unbekannt', 'p_pid' => '', 'p_treffer' => '']);
+            $stand = 'unbekannt';
+        }
+        Dokumente::vermerken($id, $wer, 'Patient in T2med gesucht: ' . ['gefunden' => 'gefunden', 'mehrdeutig' => 'mehrere Treffer', 'unbekannt' => 'kein Treffer'][$stand]);
+        return $stand;
+    }
+
+    private static function uebernehmen(int $id, array $p): void {
+        Dokumente::setzen($id, ['p_stand' => 'gefunden', 'p_pid' => (string)$p['id'], 'p_nummer' => ltrim((string)$p['nummer'], '0'), 'p_vorname' => mb_substr((string)$p['vorname'], 0, 80),
+            'p_nachname' => mb_substr((string)$p['nachname'], 0, 80), 'p_geb' => (string)$p['geburtsdatum'], 'p_treffer' => '']);
+    }
+
+    /** Bei mehreren Treffern: die Anmeldung wählt einen aus der gemerkten Liste. */
+    public static function waehlen(int $id, string $pid, string $wer): void {
+        $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        foreach ((array)json_decode($d['p_treffer'], true) as $p) {
+            if (is_array($p) && ($p['id'] ?? '') === $pid) {
+                self::uebernehmen($id, $p);
+                Dokumente::vermerken($id, $wer, 'Patient aus den Treffern gewählt');
+                return;
+            }
+        }
+        throw new \InvalidArgumentException('Dieser Treffer steht nicht (mehr) zur Wahl. Bitte neu suchen.');
+    }
+
+    /** Text des Akteneintrags: Titel, Zusammenfassung, Vermerk der Ärztin bzw. des Arztes. */
+    public static function eintragText(array $d): string {
+        $z = [Dokumente::titel($d)];
+        if ($d['zusammenfassung'] !== '') $z[] = $d['zusammenfassung'];
+        if ($d['vidiert_zeit']) $z[] = 'Vidiert: ' . $d['vidiert_name'] . ' am ' . date('d.m.Y', (int)$d['vidiert_zeit']) . ($d['vidiert_notiz'] !== '' ? ' – ' . $d['vidiert_notiz'] : '');
+        return implode("\n", $z);
+    }
+
+    /**
+     * Dokument in die Akte legen, auf Wunsch mit Eintrag, und erledigen. Das Dokument geht nie doppelt (dok_ok); scheitert nur der Eintrag,
+     * bleibt das Dokument offen und der Knopf schickt beim nächsten Mal nur noch ihn.
+     */
+    public static function ablegen(\KienzleModul $k, int $id, bool $mitEintrag, string $wer, ?int $jetzt = null): void {
+        $jetzt ??= time();
+        $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        if (!in_array($d['status'], ['offen', 'vidiert'], true)) throw new \InvalidArgumentException($d['status'] === 'arzt' ? 'Das Dokument liegt noch bei Ärztin oder Arzt.' : 'Dieses Dokument lässt sich gerade nicht ablegen.');
+        $grund = self::hindernis($k);
+        if ($grund !== '') throw new \RuntimeException($grund);
+        if ($d['p_stand'] !== 'gefunden' || $d['p_pid'] === '') throw new \InvalidArgumentException('Das Dokument ist noch keinem Patienten in T2med zugeordnet.');
+        $datei = Dokumente::pfad($d);
+        if (!(int)$d['dok_ok'] && (!is_file($datei) || filesize($datei) > self::MAX_AKTE)) throw new \InvalidArgumentException('Die Datei fehlt oder ist für die Akte zu groß (höchstens 10 MB).');
+        $zugang = (array)$k->t2medZugang(60);
+        $fhir = dk_fhir();
+        try {
+            $r = $fhir->kontextOhneAkte($zugang, ['pid' => $d['p_pid'], 'nummer' => $d['p_nummer'], 'nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => $d['p_geb']]);
+            $kontext = $r['kontext'];
+            $token = (string)$zugang['token'];
+            if (!(int)$d['dok_ok']) {
+                $fhir->dokumentAblegen($kontext, $token, (string)file_get_contents($datei), Dokumente::titel($d), $jetzt);
+                Dokumente::setzen($id, ['dok_ok' => 1]);
+            }
+            if ($mitEintrag && !(int)$d['eintrag_ok']) {
+                $fhir->eintragAblegen($kontext, $token, Speicher::wert('kuerzel'), self::eintragText($d), $jetzt);
+                Dokumente::setzen($id, ['eintrag_ok' => 1]);
+            }
+        } catch (\Throwable $e) {
+            Dokumente::setzen($id, ['fehler' => mb_substr($e->getMessage(), 0, 300)]);
+            throw new \RuntimeException($e->getMessage());
+        }
+        Dokumente::setzen($id, ['status' => 'erledigt', 'abgelegt' => $jetzt, 'abgelegt_von' => mb_substr($wer, 0, 80), 'erledigt' => $jetzt, 'erledigt_von' => mb_substr($wer, 0, 80), 'fehler' => '']);
+        Dokumente::vermerken($id, $wer, 'In die T2med-Akte gelegt' . ($mitEintrag ? ' (mit Eintrag)' : ''));
+    }
+}

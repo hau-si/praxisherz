@@ -1,0 +1,351 @@
+<?php
+declare(strict_types=1);
+namespace KienzleDokumente;
+
+/**
+ * Dokumente des Posteingangs: anlegen, Listen, Angaben (Art, Absender, Patient), Vorlage bei Ärztin oder Arzt (Vidieren), Aufgaben,
+ * Erledigen, Papierkorb, Aufräumen. Die Aufbereitung steht in Verarbeitung, die Erfassung durch die KI in Ki, T2med in Akte.
+ */
+final class Dokumente {
+    public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'kim' => 'KIM'];
+    /** Arten, die die KI unterscheidet (Wunsch des Nutzers: Facharztbrief, Krankenhausbrief, Anfrage vom Pflegeheim, Werbung); alles andere „Sonstiges“. */
+    public const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage Pflegeheim', 'werbung' => 'Werbung', 'sonstiges' => 'Sonstiges'];
+    public const OFFEN = ['neu', 'lesen', 'offen', 'vidiert'];
+    public const MAX_PDF = 30 * 1024 * 1024;
+    public const PAPIERKORB_TAGE = 7;
+    public const AUFGABE_MAX = 200;
+
+    public static function eins(int $id): ?array {
+        $s = Speicher::pdo()->prepare('SELECT * FROM dokumente WHERE id = ?');
+        $s->execute([$id]);
+        return $s->fetch() ?: null;
+    }
+
+    public static function pfad(array $d): string { return Speicher::ordner('dateien') . '/' . $d['datei']; }
+
+    /** Neues Dokument aus einer PDF. Dieselbe Datei (gleiche Prüfsumme) kommt nicht doppelt in den Eingang. Liefert die Nummer oder 0 (schon da). */
+    public static function anlegen(string $quelle, string $pdf, string $herkunft = '', ?int $zeit = null): int {
+        if (!isset(self::QUELLEN[$quelle])) throw new \InvalidArgumentException('Unbekannte Quelle.');
+        if (!str_starts_with($pdf, '%PDF-') || strlen($pdf) > self::MAX_PDF) throw new \InvalidArgumentException('Keine PDF-Datei oder zu groß (höchstens 30 MB).');
+        $pruef = hash('sha256', $pdf);
+        $pdo = Speicher::pdo();
+        $s = $pdo->prepare('SELECT id FROM dokumente WHERE pruef = ?');
+        $s->execute([$pruef]);
+        if ($s->fetchColumn() !== false) return 0;
+        $name = date('Ymd-His', $zeit ?? time()) . '-' . bin2hex(random_bytes(6)) . '.pdf';
+        $ziel = Speicher::ordner('dateien') . '/' . $name;
+        if (file_put_contents($ziel . '.neu', $pdf) !== strlen($pdf)) { @unlink($ziel . '.neu'); throw new \RuntimeException('Dokument ließ sich nicht speichern (Speicherplatz?).'); }
+        chmod($ziel . '.neu', 0600);
+        rename($ziel . '.neu', $ziel);
+        $herkunft = mb_substr((string)preg_replace('/[\x00-\x1f\x7f]/u', '', $herkunft), 0, 120);
+        $pdo->prepare('INSERT INTO dokumente (quelle, herkunft, eingang, datei, pruef, groesse, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$quelle, $herkunft, $zeit ?? time(), $name, $pruef, strlen($pdf), time()]);
+        $id = (int)$pdo->lastInsertId();
+        self::vermerken($id, '', self::QUELLEN[$quelle] . ' eingegangen');
+        return $id;
+    }
+
+    public static function vermerken(int $id, string $wer, string $text): void {
+        Speicher::pdo()->prepare('INSERT INTO verlauf (dokument, zeit, wer, text) VALUES (?, ?, ?, ?)')->execute([$id, time(), mb_substr($wer, 0, 80), mb_substr($text, 0, 300)]);
+    }
+
+    public static function verlauf(int $id): array {
+        $s = Speicher::pdo()->prepare('SELECT * FROM verlauf WHERE dokument = ? ORDER BY id');
+        $s->execute([$id]);
+        return $s->fetchAll();
+    }
+
+    /** Einzelne Spalten setzen (nur bekannte Namen). */
+    public static function setzen(int $id, array $felder): void {
+        if (!$felder) return;
+        foreach (array_keys($felder) as $f) if (!preg_match('/^[a-z_]{1,20}$/D', (string)$f)) throw new \LogicException('Spalte.');
+        $felder['geaendert'] = time();
+        Speicher::pdo()->prepare('UPDATE dokumente SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE id = ?')->execute([...array_values($felder), $id]);
+    }
+
+    // ---- Listen --------------------------------------------------------------------------------------------------
+    /**
+     * Bereich: offen (alles, was die Anmeldung noch bearbeitet, auch was gerade gelesen wird), arzt (liegt bei Ärztin/Arzt), erledigt, papierkorb, alle;
+     * vidieren = was $login vidieren soll (vorgelegt an diese Person oder an alle, dazu Dringendes, das noch niemand ärztlich gesehen hat).
+     * Dringendes steht oben, sonst das Neueste zuerst. $suche: jedes Wort muss in Name, Absender, Betreff, Zusammenfassung oder Text vorkommen.
+     */
+    public static function liste(string $bereich, string $suche = '', string $login = '', int $max = 300): array {
+        [$wo, $werte] = match ($bereich) {
+            'offen' => ["status IN ('neu','lesen','offen','vidiert')", []],
+            'arzt' => ["status = 'arzt'", []],
+            'erledigt' => ["status = 'erledigt'", []],
+            'papierkorb' => ["status = 'papierkorb'", []],
+            'vidieren' => ["((status = 'arzt' AND (arzt = ? OR arzt = '')) OR (dringend = 1 AND vidiert_zeit = 0 AND status IN ('offen','arzt') AND ? = '1'))", [$login, Speicher::wert('dringend_arzt')]],
+            default => ["status != 'papierkorb'", []],
+        };
+        foreach (array_slice(preg_split('/\s+/u', trim($suche), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 6) as $wort) {
+            $wo .= " AND (p_nachname || ' ' || p_vorname || ' ' || absender || ' ' || betreff || ' ' || zusammenfassung || ' ' || p_nummer || ' ' || text) LIKE ? ESCAPE '\\'";
+            $werte[] = '%' . addcslashes(mb_substr($wort, 0, 60), '%_\\') . '%';
+        }
+        $ordnung = in_array($bereich, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : "CASE WHEN dringend = 1 AND status != 'erledigt' THEN 0 ELSE 1 END, eingang DESC";
+        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE $wo ORDER BY $ordnung, id DESC LIMIT " . max(1, min(1000, $max)));
+        $s->execute($werte);
+        return $s->fetchAll();
+    }
+
+    /** Anzahl je Bereich (für Reiter und Knöpfe). */
+    public static function zahlen(string $login): array {
+        $pdo = Speicher::pdo();
+        $z = ['offen' => 0, 'arzt' => 0, 'erledigt' => 0, 'papierkorb' => 0, 'dringend' => 0];
+        foreach ($pdo->query('SELECT status, COUNT(*) n, SUM(dringend) d FROM dokumente GROUP BY status') as $r) {
+            $b = in_array($r['status'], self::OFFEN, true) ? 'offen' : $r['status'];
+            if (isset($z[$b])) $z[$b] += (int)$r['n'];
+            if ($b === 'offen') $z['dringend'] += (int)$r['d'];
+        }
+        $z['vidieren'] = count(self::liste('vidieren', '', $login));
+        return $z;
+    }
+
+    /** Kurzer Stand für die Abfrage im Hintergrund: ändert sich, sobald etwas ankommt oder sich ändert. */
+    public static function stand(): string {
+        $r = Speicher::pdo()->query('SELECT COUNT(*) n, COALESCE(MAX(geaendert), 0) g FROM dokumente')->fetch();
+        return $r['n'] . '-' . $r['g'];
+    }
+
+    // ---- Angaben -------------------------------------------------------------------------------------------------
+    public static function datum(string $roh): string {
+        $roh = trim($roh);
+        if (preg_match('/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/D', $roh, $m)) $roh = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $roh, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1]) || (int)$m[1] < 1900 || $roh > date('Y-m-d', time() + 86400)) return '';
+        return $roh;
+    }
+
+    public static function datumText(string $iso): string { return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $iso, $m) ? "$m[3].$m[2].$m[1]" : ''; }
+
+    private static function zeile(mixed $v, int $max): string {
+        return mb_substr(trim((string)preg_replace('/\s+/u', ' ', (string)preg_replace('/[\x00-\x1f\x7f]/u', ' ', is_scalar($v) ? (string)$v : ''))), 0, $max);
+    }
+
+    /** Art, Absender, Datum, Betreff, Zusammenfassung, dringend prüfen (Formular der Anmeldung und Antwort der KI). */
+    public static function angaben(array $p): array {
+        $art = (string)($p['art'] ?? '');
+        $text = trim(mb_substr((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/u', '', str_replace("\r", '', is_scalar($p['zusammenfassung'] ?? null) ? (string)$p['zusammenfassung'] : '')), 0, 1500));
+        $dringend = in_array($p['dringend'] ?? false, [true, 1, '1', 'true', 'ja'], true);
+        return ['art' => isset(self::ARTEN[$art]) ? $art : 'sonstiges', 'absender' => self::zeile($p['absender'] ?? '', 120), 'datum' => self::datum(self::zeile($p['datum'] ?? '', 10)),
+            'betreff' => self::zeile($p['betreff'] ?? '', 80), 'zusammenfassung' => $text, 'dringend' => $dringend ? 1 : 0, 'dringend_grund' => $dringend ? self::zeile($p['dringend_grund'] ?? '', 160) : ''];
+    }
+
+    public static function angabenSpeichern(int $id, array $p, string $wer): void {
+        $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $a = self::angaben($p);
+        self::setzen($id, $a);
+        if ((int)$d['dringend'] !== $a['dringend']) self::vermerken($id, $wer, $a['dringend'] ? 'Als dringend markiert' : 'Nicht mehr dringend');
+        else self::vermerken($id, $wer, 'Angaben geändert');
+    }
+
+    /** Patient von Hand eintragen oder ändern (danach neu in T2med suchen). */
+    public static function patientSpeichern(int $id, array $p, string $wer): void {
+        if (!self::eins($id)) throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $nach = self::zeile($p['nachname'] ?? '', 80);
+        $vor = self::zeile($p['vorname'] ?? '', 80);
+        $geb = trim((string)($p['geburtsdatum'] ?? ''));
+        $nummer = ltrim(trim((string)($p['nummer'] ?? '')), '0');
+        if ($geb !== '' && self::datum($geb) === '') throw new \InvalidArgumentException('Geburtsdatum bitte als TT.MM.JJJJ eingeben.');
+        if ($nummer !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) throw new \InvalidArgumentException('Die Patientennummer besteht nur aus Ziffern.');
+        $leer = $nach === '' && $vor === '' && $geb === '' && $nummer === '';
+        self::setzen($id, ['p_nachname' => $nach, 'p_vorname' => $vor, 'p_geb' => self::datum($geb), 'p_nummer' => $nummer, 'p_pid' => '', 'p_stand' => $leer ? '' : 'hand', 'p_treffer' => '']);
+        self::vermerken($id, $wer, $leer ? 'Patient entfernt' : 'Patient von Hand eingetragen');
+    }
+
+    public static function patientName(array $d): string { return trim($d['p_nachname'] . ($d['p_vorname'] !== '' ? ', ' . $d['p_vorname'] : '')); }
+
+    /** Einheitlicher Titel für Liste und Akte: „Krankenhausbrief Klinikum Beispielstadt 08.12.2026“. */
+    public static function titel(array $d): string {
+        $art = self::ARTEN[$d['art']] ?? '';
+        $datum = self::datumText($d['datum'] !== '' ? $d['datum'] : date('Y-m-d', (int)$d['eingang']));
+        $t = trim(($art !== '' && $d['art'] !== 'sonstiges' ? $art : ($d['betreff'] !== '' ? $d['betreff'] : 'Dokument')) . ' ' . $d['absender']);
+        return mb_substr($t, 0, 100) . ' ' . $datum;
+    }
+
+    /** Einheitlicher Dateiname: Datum_Art_Absender_Nachname.pdf (nur einfache Zeichen). */
+    public static function dateiname(array $d): string {
+        $teil = static function (string $s, int $max): string {
+            $s = strtr($s, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss']);
+            return mb_substr(trim((string)preg_replace('/[^A-Za-z0-9]+/', '-', $s), '-'), 0, $max);
+        };
+        $teile = array_filter([$d['datum'] !== '' ? $d['datum'] : date('Y-m-d', (int)$d['eingang']), $teil(self::ARTEN[$d['art']] ?? 'Dokument', 30), $teil($d['absender'], 40), $teil($d['p_nachname'], 30)], fn($x) => $x !== '');
+        return implode('_', $teile) . '.pdf';
+    }
+
+    // ---- Vorlage bei Ärztin oder Arzt, Vidieren ------------------------------------------------------------------
+    /** Personen, die vidieren dürfen (Recht „vidieren“ oder Admin), aus der Personenliste der Basis. */
+    public static function aerzte(array $personen): array {
+        return array_values(array_filter($personen, fn($p) => $p['admin'] || in_array('vidieren', $p['rechte'], true)));
+    }
+
+    /** An eine Ärztin, einen Arzt (oder mit '' an alle mit dem Recht) zur Ansicht schicken. */
+    public static function anArzt(int $id, string $arzt, string $frage, array $wer, array $personen): void {
+        $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        if (!in_array($d['status'], ['offen', 'vidiert', 'arzt'], true)) throw new \InvalidArgumentException('Dieses Dokument lässt sich gerade nicht vorlegen.');
+        $name = '';
+        if ($arzt !== '') {
+            foreach (self::aerzte($personen) as $p) if ($p['login'] === $arzt) $name = $p['name'];
+            if ($name === '') throw new \InvalidArgumentException('Diese Person darf nicht vidieren.');
+        }
+        self::setzen($id, ['status' => 'arzt', 'arzt' => $arzt, 'arzt_name' => $name, 'arzt_von' => mb_substr($wer['name'], 0, 80), 'arzt_frage' => self::zeile($frage, 300), 'arzt_zeit' => time(),
+            'vidiert_von' => '', 'vidiert_name' => '', 'vidiert_zeit' => 0, 'vidiert_notiz' => '']);
+        self::vermerken($id, $wer['name'], 'Vorgelegt: ' . ($name !== '' ? $name : 'alle Ärztinnen und Ärzte'));
+    }
+
+    /** Ärztlich gesehen. Ein vorgelegtes Dokument geht damit zurück an die Anmeldung; ein dringendes, das noch dort liegt, bleibt dort. */
+    public static function vidieren(int $id, string $notiz, array $wer): void {
+        $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        if (!in_array($d['status'], ['arzt', 'offen'], true)) throw new \InvalidArgumentException('Dieses Dokument ist nicht (mehr) zu vidieren.');
+        if ($d['status'] === 'arzt' && $d['arzt'] !== '' && $d['arzt'] !== $wer['login']) throw new \InvalidArgumentException('Dieses Dokument wurde einer anderen Person vorgelegt.');
+        self::setzen($id, ['status' => $d['status'] === 'arzt' ? 'vidiert' : $d['status'], 'vidiert_von' => $wer['login'], 'vidiert_name' => mb_substr($wer['name'], 0, 80), 'vidiert_zeit' => time(),
+            'vidiert_notiz' => self::zeile($notiz, 400)]);
+        self::vermerken($id, $wer['name'], 'Vidiert');
+    }
+
+    /** Vorlage zurückholen (Anmeldung). */
+    public static function zurueckholen(int $id, string $wer): void {
+        $d = self::eins($id);
+        if (!$d || $d['status'] !== 'arzt') throw new \InvalidArgumentException('Dieses Dokument liegt nicht bei Ärztin oder Arzt.');
+        self::setzen($id, ['status' => 'offen', 'arzt' => '', 'arzt_name' => '']);
+        self::vermerken($id, $wer, 'Vorlage zurückgeholt');
+    }
+
+    // ---- Erledigen, Papierkorb -----------------------------------------------------------------------------------
+    public static function erledigen(int $id, string $wer): void {
+        $d = self::eins($id);
+        if (!$d || !in_array($d['status'], ['offen', 'vidiert'], true)) throw new \InvalidArgumentException('Dieses Dokument lässt sich gerade nicht erledigen.');
+        self::setzen($id, ['status' => 'erledigt', 'erledigt' => time(), 'erledigt_von' => mb_substr($wer, 0, 80)]);
+        self::vermerken($id, $wer, 'Erledigt');
+    }
+
+    public static function oeffnen(int $id, string $wer): void {
+        $d = self::eins($id);
+        if (!$d || $d['status'] !== 'erledigt') throw new \InvalidArgumentException('Dieses Dokument ist nicht erledigt.');
+        self::setzen($id, ['status' => $d['vidiert_zeit'] ? 'vidiert' : 'offen', 'erledigt' => 0, 'erledigt_von' => '']);
+        self::vermerken($id, $wer, 'Wieder geöffnet');
+    }
+
+    public static function inPapierkorb(int $id, string $wer): void {
+        $d = self::eins($id);
+        if (!$d || $d['status'] === 'papierkorb') throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        if ($d['status'] === 'neu') throw new \InvalidArgumentException('Das Dokument wird gerade aufbereitet. Bitte einen Moment warten.');
+        self::setzen($id, ['status' => 'papierkorb', 'vor_papierkorb' => $d['status']]);
+        self::vermerken($id, $wer, 'In den Papierkorb');
+    }
+
+    public static function wiederherstellen(int $id, string $wer): void {
+        $d = self::eins($id);
+        if (!$d || $d['status'] !== 'papierkorb') throw new \InvalidArgumentException('Das Dokument liegt nicht im Papierkorb.');
+        self::setzen($id, ['status' => in_array($d['vor_papierkorb'], ['lesen', 'offen', 'arzt', 'vidiert', 'erledigt'], true) ? $d['vor_papierkorb'] : 'offen']);
+        self::vermerken($id, $wer, 'Wiederhergestellt');
+    }
+
+    /** Endgültig löschen (nur aus dem Papierkorb): Zeile, Datei, Vorschaubilder. */
+    public static function loeschen(int $id): void {
+        $d = self::eins($id);
+        if (!$d || $d['status'] !== 'papierkorb') throw new \InvalidArgumentException('Endgültig löschen geht nur aus dem Papierkorb.');
+        self::entfernen($d);
+    }
+
+    private static function entfernen(array $d): void {
+        @unlink(self::pfad($d));
+        foreach (glob(Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-*.png') ?: [] as $f) @unlink($f);
+        Speicher::pdo()->prepare('DELETE FROM dokumente WHERE id = ?')->execute([$d['id']]);
+    }
+
+    /**
+     * Aufräumen (Dienst): Papierkorb nach 7 Tagen, Erledigtes nach der eingestellten Zahl von Tagen (0 = nie) – das Original liegt dann in der
+     * Akte bzw. beim Absender. Liefert die Anzahl.
+     */
+    public static function aufraeumen(?int $jetzt = null): int {
+        $jetzt ??= time();
+        $n = 0;
+        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE status = 'papierkorb' AND geaendert < ?");
+        $s->execute([$jetzt - self::PAPIERKORB_TAGE * 86400]);
+        foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
+        $tage = (int)Speicher::wert('aufbewahren');
+        if ($tage > 0) {
+            $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE status = 'erledigt' AND erledigt > 0 AND erledigt < ? AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
+            $s->execute([$jetzt - $tage * 86400]);
+            foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
+        }
+        return $n;
+    }
+
+    // ---- Aufgaben zum Dokument -----------------------------------------------------------------------------------
+    public static function aufgaben(int $id): array {
+        $s = Speicher::pdo()->prepare('SELECT * FROM aufgaben WHERE dokument = ? ORDER BY erledigt > 0, id');
+        $s->execute([$id]);
+        return $s->fetchAll();
+    }
+
+    /** Offene Aufgaben für $login (eigene und die für alle), mit dem Dokument; für die Übersicht und die Hinweise. */
+    public static function aufgabenOffen(string $login): array {
+        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ?) ORDER BY a.faellig = '', a.faellig, a.id");
+        $s->execute([$login]);
+        return $s->fetchAll();
+    }
+
+    public static function aufgabeNeu(int $id, string $text, string $fuer, string $faellig, array $wer, array $personen): void {
+        if (!self::eins($id)) throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $text = self::zeile($text, self::AUFGABE_MAX);
+        if ($text === '') throw new \InvalidArgumentException('Bitte schreiben Sie, was zu tun ist.');
+        $name = '';
+        if ($fuer !== '') {
+            foreach ($personen as $p) if ($p['login'] === $fuer) $name = $p['name'];
+            if ($name === '') throw new \InvalidArgumentException('Diese Person gibt es nicht (mehr).');
+        }
+        if ($faellig !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $faellig)) throw new \InvalidArgumentException('Fälligkeit bitte als Datum wählen.');
+        Speicher::pdo()->prepare('INSERT INTO aufgaben (dokument, text, fuer, fuer_name, faellig, erstellt, von) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $text, $fuer, $name, $faellig, time(), mb_substr($wer['name'], 0, 80)]);
+        self::vermerken($id, $wer['name'], 'Aufgabe angelegt');
+        Speicher::pdo()->prepare('UPDATE dokumente SET geaendert = ? WHERE id = ?')->execute([time(), $id]);
+    }
+
+    public static function aufgabeErledigt(int $aufgabe, bool $erledigt, string $wer): int {
+        $s = Speicher::pdo()->prepare('SELECT * FROM aufgaben WHERE id = ?');
+        $s->execute([$aufgabe]);
+        $a = $s->fetch() ?: throw new \InvalidArgumentException('Aufgabe nicht gefunden.');
+        Speicher::pdo()->prepare('UPDATE aufgaben SET erledigt = ?, erledigt_von = ? WHERE id = ?')->execute([$erledigt ? time() : 0, $erledigt ? mb_substr($wer, 0, 80) : '', $aufgabe]);
+        self::vermerken((int)$a['dokument'], $wer, $erledigt ? 'Aufgabe erledigt' : 'Aufgabe wieder offen');
+        return (int)$a['dokument'];
+    }
+
+    public static function aufgabeLoeschen(int $aufgabe): int {
+        $s = Speicher::pdo()->prepare('SELECT dokument FROM aufgaben WHERE id = ?');
+        $s->execute([$aufgabe]);
+        $dok = $s->fetchColumn();
+        if ($dok === false) throw new \InvalidArgumentException('Aufgabe nicht gefunden.');
+        Speicher::pdo()->prepare('DELETE FROM aufgaben WHERE id = ?')->execute([$aufgabe]);
+        return (int)$dok;
+    }
+
+    // ---- Hinweise für die Basis, Einrichtungs-Überblick ----------------------------------------------------------
+    /** Nur Zahlen, nie Namen oder Inhalte. */
+    public static function hinweise(array $r, string $login, string $base): array {
+        $h = [];
+        $z = self::zahlen($login);
+        if ($r['eingang'] && $z['offen'] > 0) $h[] = ['titel' => $z['offen'] === 1 ? '1 Dokument im Posteingang' : $z['offen'] . ' Dokumente im Posteingang', 'text' => 'Faxe und gescannte Post zum Bearbeiten',
+            'marke' => $z['dringend'] > 0 ? $z['dringend'] . ' dringend' : '', 'stufe' => $z['dringend'] > 0 ? 'err' : 'warn', 'zahl' => $z['offen'], 'link' => $base . '/', 'ton' => true];
+        if ($r['vidieren'] && $z['vidieren'] > 0) $h[] = ['titel' => $z['vidieren'] === 1 ? '1 Dokument zu vidieren' : $z['vidieren'] . ' Dokumente zu vidieren', 'text' => 'Vorgelegt oder von der KI als dringend erkannt',
+            'marke' => '', 'stufe' => 'err', 'zahl' => $z['vidieren'], 'link' => $base . '/vidieren', 'ton' => true];
+        if ($r['eingang'] || $r['vidieren']) {
+            $a = self::aufgabenOffen($login);
+            $ueber = count(array_filter($a, fn($x) => $x['faellig'] !== '' && $x['faellig'] < date('Y-m-d')));
+            if ($a) $h[] = ['titel' => count($a) === 1 ? '1 Aufgabe zu einem Dokument' : count($a) . ' Aufgaben zu Dokumenten', 'text' => 'Im Posteingang angelegt', 'marke' => $ueber ? $ueber . ' überfällig' : '',
+                'stufe' => $ueber ? 'err' : 'warn', 'zahl' => count($a), 'link' => $base . '/aufgaben'];
+        }
+        return $h;
+    }
+
+    public static function ueberblick(): array {
+        $ki = Ki::laden();
+        return [
+            ['title' => 'Benötigte Hardware', 'state' => 'done', 'optional' => true, 'hint' => 'Ein Scanner oder Multifunktionsgerät, das in einen Netzwerkordner scannt (Freigabe „Scaneingang“). Für Faxe das Modul Fax. Für eine KI im Praxisnetz ein eigener Rechner mit Grafikkarte.'],
+            ['title' => 'KI zum Erfassen der Dokumente gewählt', 'state' => Ki::an() ? 'done' : 'open', 'optional' => true, 'link' => '/dokumente/einstellungen#ki',
+                'hint' => $ki['anbieter'] === 'aus' ? 'Ohne KI kommen die Dokumente aufbereitet in den Posteingang; Absender, Art und Patient tragen Sie dann von Hand ein.' : 'Eingestellt.'],
+            ['title' => 'Patientensuche und Ablage in T2med eingeschaltet', 'state' => Speicher::wert('t2med') === '1' ? 'done' : 'open', 'optional' => true, 'link' => '/dokumente/einstellungen#t2med',
+                'hint' => 'Braucht die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med) und die Freigabe durch T2med.'],
+        ];
+    }
+}

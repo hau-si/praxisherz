@@ -1,5 +1,12 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.47
+
+- **Empfangene Faxe gehen zusätzlich an das neue Modul „Dokumente“** (Posteingang mit Aufbereitung, KI-Erfassung und Vidieren), wenn es
+  installiert ist: eine Kopie der PDF mit Absendernummer und Empfangszeit im Austauschordner beider Module. Der Faxeingang selbst bleibt
+  unverändert; ohne das Modul Dokumente geschieht nichts.
+- Nur mit Tests geprüft, nicht auf der VM (Austauschordner mit echten Rechten).
+
 ## 0.1.0-beta.46
 
 - **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Reiter Eingang | Sendeprotokoll als `nav.unter-reiter` der Basis (eigene `fx-reiter`-Stile entfallen); Zeiten in allen Listen (auch Sendeprotokoll und Telefonbuch) als „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“, mit Jahr, wenn es nicht das laufende ist; Meldungen `p.notice`/`p.error` wie die Basis; Suchfeld „Absender oder Faxtext suchen“. Nicht auf der VM.

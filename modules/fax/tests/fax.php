@@ -107,7 +107,13 @@ file_put_contents("$dir/austausch/sendefehler/eingang/Brief__JOB-20260101-130000
 file_put_contents("$dir/austausch/empfang/20260101-140000_49301234500_1767276000123.pdf", $pdf);
 file_put_contents("$dir/austausch/empfang/20260101-150000_unbekannt_1767279600123.pdf", $pdf);   // noch ohne JSON: unvollständig
 file_put_contents("$dir/austausch/empfang/20260101-140000_49301234500_1767276000123.json", json_encode(['empfangen' => '2026-01-01T14:00:00+00:00', 'absender' => '49301234500', 'seiten' => 3, 'status' => 'SUCCESS']));
+mkdir("$dir/dokumente", 0700);
+Fax::$dokumente = "$dir/dokumente";
 $ab = Fax::abholen();
+$dk = json_decode((string)@file_get_contents("$dir/dokumente/eingang/20260101-140000_49301234500_1767276000123.json"), true);
+check(is_file("$dir/dokumente/eingang/20260101-140000_49301234500_1767276000123.pdf") && $dk === ['absender' => '49301234500', 'zeit' => 1767276000], 'Kopie für das Modul Dokumente: ' . json_encode($dk));
+check(count(glob("$dir/dokumente/eingang/*")) === 2, 'nur vollständige Faxe gehen an Dokumente');
+Fax::$dokumente = "$dir/gibtesnicht";   // ohne das Modul Dokumente geschieht nichts
 check($ab === 8, "acht Dateien abgeholt ($ab)");
 check(is_file("$dir/austausch/empfang/20260101-150000_unbekannt_1767279600123.pdf"), 'unvollständiger Eingang bleibt');
 check(!glob("$dir/austausch/sendeberichte/*.{pdf,json}", GLOB_BRACE) && !glob("$dir/austausch/sendeberichte/eingang/*"), 'Berichte und Originale aus dem Austauschordner geholt');
