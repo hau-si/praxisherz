@@ -11,7 +11,7 @@ final class Ansicht {
     public const MELDUNGEN = [
         'akte' => 'Akte gespeichert.', 'akte-neu' => 'Akte angelegt. Als Nächstes den Vertragsstand eintragen.', 'akte-weg' => 'Akte gelöscht.',
         'vertrag' => 'Vertragsstand gespeichert.', 'vertrag-weg' => 'Vertragsstand gelöscht.', 'gespraech' => 'Gespräch gespeichert.', 'gespraech-weg' => 'Gespräch gelöscht.',
-        'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet.', 'nachweis-weg' => 'Eintrag gelöscht.', 'dok' => 'Dokument gespeichert.', 'dok-geaendert' => 'Dokument geändert.', 'dok-weg' => 'Dokument gelöscht.',
+        'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet. Zertifikat oder Rechnung können Sie gleich als PDF dazulegen.', 'nachweis-weg' => 'Eintrag gelöscht.', 'dok' => 'Dokument gespeichert.', 'dok-geaendert' => 'Dokument geändert.', 'dok-weg' => 'Dokument gelöscht.',
         'abschnitt' => 'Abschnitt eingetragen.', 'abschnitt-weg' => 'Abschnitt gelöscht.', 'frist' => 'Frist eingetragen.', 'frist-weg' => 'Frist erledigt.', 'tarif' => 'Tarif gespeichert.', 'tarif-import' => 'Tabelle gelesen – bitte die Vorschau prüfen.', 'tarif-import-ok' => 'Tabelle übernommen.', 'tarif-import-weg' => 'Import verworfen.', 'tarif-weg' => 'Fassung gelöscht.', 'rechner' => 'Rechner gespeichert.',
         'art' => 'Gespeichert.', 'art-weg' => 'Gelöscht.', 'art-an' => 'Eingeschaltet.', 'art-ab' => 'Ausgeschaltet. Die Art fehlt jetzt beim Eintragen und unter Fristen; vorhandene Einträge bleiben.', 'art-aus' => 'Es gibt schon Einträge dazu; die Art ist deshalb nur ausgeschaltet.', 'erinnerung' => 'Erinnerungen gespeichert.',
         'zeit' => 'Zeit gespeichert. Die Änderung steht mit Ihrem Grund im Protokoll.', 'zeit-neu' => 'Nachgetragen.', 'zeit-weg' => 'Eintrag gestrichen.', 'zeit-antrag' => 'Korrektur beantragt. Sie gilt, sobald die Praxisleitung sie freigegeben hat.', 'zeit-antrag-zurueck' => 'Korrektur zurückgezogen.', 'zeit-antrag-ja' => 'Freigegeben und eingetragen.', 'zeit-antrag-nein' => 'Abgelehnt. Die Zeit bleibt, wie sie war.', 'urlaub-antrag' => 'Antrag gestellt. Die Praxisleitung entscheidet.', 'urlaub-ein' => 'Eingetragen.', 'urlaub-ja' => 'Genehmigt.', 'urlaub-nein' => 'Abgelehnt.', 'urlaub-zurueck' => 'Antrag zurückgezogen.',
@@ -148,8 +148,16 @@ final class Ansicht {
             . self::tag($f['art'] === 'fehlt' ? 'fehlt' : Fristen::wann($f['tage']), $f['stufe']);
         if ($f['art'] === 'eigene' && self::$r['akte'] && $zurueck !== '') {
             $o .= self::form('frist-erledigt', ['id' => $f['id']], 'inline', $zurueck) . '<button class="ib" type="submit" title="Als erledigt abhaken" aria-label="Als erledigt abhaken">' . self::ico('haken') . '</button></form>';
+        } elseif (in_array($f['art'], ['fehlt', 'nachweis'], true) && self::$r['fortbildungen'] && (int)$f['id'] > 0) {
+            // direkt zum Formular „Eintragen“ der Akte, Art vorgewählt
+            $o .= self::eintragenLink((int)$f['mitarbeiter'], (int)$f['id'], $f['titel']);
         }
         return $o . '</li>';
+    }
+
+    /** Runder Knopf zum Formular „Eintragen“ im Reiter Fortbildungen, Art vorgewählt. */
+    private static function eintragenLink(int $ma, int $art, string $was): string {
+        return '<a class="ib" href="' . pe_h(self::u('/team', ['id' => $ma, 'reiter' => 'fortbildungen', 'art' => $art]) . '#eintragen') . '" title="Eintragen" aria-label="' . pe_h($was) . ' eintragen">' . self::ico('plus') . '</a>';
     }
 
     // ---- Start: Mein Bereich ---------------------------------------------------------------------------------------------
@@ -192,7 +200,7 @@ final class Ansicht {
             foreach ($eigene as $f) $o .= self::fristZeile(['klein' => in_array($f['art'], ['stufe', 'befristung'], true) ? '' : $f['klein']] + $f, false);
             $o .= '</ul>';
         } else $o .= '<p class="muted leerstand">Für Sie steht nichts an.</p>';
-        $o .= '</section></div><section class="card"><h2>Meine Fortbildungen und Nachweise</h2>' . self::nachweisTabelle(Nachweise::liste($m['id']), false, 0)
+        $o .= '</section></div><section class="card"><h2>Meine Fortbildungen und Nachweise</h2>' . self::nachweisTabelle(Nachweise::liste($m['id']), false, $m['id'])
             . '</section><p class="pe-hin">Urlaub beantragen Sie unter „Urlaub“, Ihre Dienste und Tauschwünsche stehen unter „Dienstplan“.</p>';
         return $o . '</div>';
     }
@@ -206,19 +214,31 @@ final class Ansicht {
         return $o . '</div>';
     }
 
+    /** Alle Einträge einer Person mit ihren PDFs (Zertifikat, Rechnung). $darf = Kosten, Löschen und „PDF dazulegen“ (Recht fortbildungen). */
     public static function nachweisTabelle(array $liste, bool $darf, int $ma): string {
         if (!$liste) return '<p class="muted leerstand">Noch keine Einträge.</p>';
         $hier = self::u('/team', ['id' => $ma, 'reiter' => 'fortbildungen']);
-        $o = '<div class="pe-breit"><table><tr><th>Datum</th><th>Was</th><th>Gültig bis</th><th>Stunden</th><th>Anbieter, Notiz</th>' . ($darf ? '<th>Kosten</th><th><span class="pe-unsichtbar">Aktionen</span></th>' : '') . '</tr>';
+        $doks = Dokumente::fuerNachweise($ma);
+        $o = '<div class="pe-breit"><table><tr><th>Datum</th><th>Was</th><th>Gültig bis</th><th>Stunden</th><th>Anbieter, Notiz</th><th>PDF</th>' . ($darf ? '<th>Kosten</th><th><span class="pe-unsichtbar">Aktionen</span></th>' : '') . '</tr>';
         foreach ($liste as $n) {
             $o .= '<tr><td>' . Personal::d((string)$n['datum']) . '</td><td><strong>' . pe_h((string)$n['art_name']) . '</strong><br><small>' . Nachweise::BEREICHE[$n['bereich']] . '</small></td>'
                 . '<td>' . ($n['bis'] !== '' ? Personal::d((string)$n['bis']) : '–') . '</td><td>' . ((float)$n['stunden'] > 0 ? Personal::komma((float)$n['stunden']) : '–') . '</td>'
-                . '<td>' . pe_h(implode(' · ', array_filter([(string)$n['anbieter'], (string)$n['notiz']], fn($t) => $t !== ''))) . '</td>';
-            if ($darf) $o .= '<td>' . ((int)$n['kosten_cent'] > 0 ? Personal::euro((int)$n['kosten_cent']) : '–') . '</td><td class="pe-rechts">' . self::form('nachweis-loeschen', ['id' => (int)$n['id']], 'inline', $hier)
-                . self::muell('Eintrag löschen', 'Eintrag löschen?') . '</form></td>';
+                . '<td>' . pe_h(implode(' · ', array_filter([(string)$n['anbieter'], (string)$n['notiz']], fn($t) => $t !== ''))) . '</td><td>' . self::nachweisDoks($doks[(int)$n['id']] ?? []) . '</td>';
+            if ($darf) $o .= '<td>' . ((int)$n['kosten_cent'] > 0 ? Personal::euro((int)$n['kosten_cent']) : '–') . '</td><td class="pe-rechts">'
+                . '<a class="ib" href="' . pe_h($hier . '&neu=' . (int)$n['id'] . '#neu') . '" title="PDF dazulegen" aria-label="PDF zu ' . pe_h((string)$n['art_name']) . ' vom ' . Personal::d((string)$n['datum']) . ' dazulegen">' . self::ico('pdf') . '</a>'
+                . self::form('nachweis-loeschen', ['id' => (int)$n['id']], 'inline', $hier) . self::muell('Eintrag löschen', 'Eintrag löschen? Die PDFs bleiben unter „Dokumente“.') . '</form></td>';
             $o .= '</tr>';
         }
         return $o . '</table></div>';
+    }
+
+    /** Verweise auf die PDFs eines Eintrags (öffnen im neuen Tab), sonst „–“. */
+    private static function nachweisDoks(array $doks): string {
+        if (!$doks) return '<span class="muted">–</span>';
+        $o = [];
+        foreach ($doks as $d) $o[] = '<a class="pe-dok" href="' . pe_h(pe_basis() . '/dokument/' . (int)$d['id']) . '" target="_blank" rel="noopener" title="' . pe_h((Dokumente::KATEGORIEN[$d['kategorie']] ?? 'Dokument') . ', ' . self::groesse((int)$d['groesse'])) . '">'
+            . self::ico('pdf') . ' ' . pe_h((string)$d['titel']) . '</a>';
+        return implode('<br>', $o);
     }
 
     // ---- Team ------------------------------------------------------------------------------------------------------------
@@ -563,18 +583,32 @@ final class Ansicht {
                 $tage = $s['bis'] !== '' ? (int)round((strtotime($s['bis'] . ' 12:00:00 UTC') - strtotime($heute . ' 12:00:00 UTC')) / 86400) : null;
                 $marke = $s['fehlt'] ? self::tag('fehlt', 'warn') : ($tage === null ? self::tag('vorhanden', 'ok') : self::tag($tage < 0 ? 'überfällig' : 'bis ' . Personal::d($s['bis']), $tage < 0 ? 'err' : ($tage <= 90 ? 'warn' : 'ok')));
                 $o .= '<li class="pe-frist"><span class="pe-was">' . pe_h($s['name']) . '<small>' . Nachweise::BEREICHE[$s['bereich']] . ($s['datum'] !== '' ? ' · zuletzt ' . Personal::d($s['datum']) : '')
-                    . ($s['monate'] > 0 ? ' · alle ' . ($s['monate'] % 12 === 0 ? ($s['monate'] === 12 ? '12 Monate' : intdiv($s['monate'], 12) . ' Jahre') : $s['monate'] . ' Monate') : '') . '</small></span>' . $marke . '</li>';
+                    . ($s['monate'] > 0 ? ' · alle ' . ($s['monate'] % 12 === 0 ? ($s['monate'] === 12 ? '12 Monate' : intdiv($s['monate'], 12) . ' Jahre') : $s['monate'] . ' Monate') : '') . '</small></span>' . $marke
+                    . self::eintragenLink((int)$m['id'], (int)$s['art'], $s['name']) . '</li>';
             }
             $o .= '</ul>';
         }
+        // PDFs zum gerade eingetragenen (oder gewählten) Eintrag ablegen: Zertifikat, Rechnung – auch mehrere
+        $neu = (int)($_GET['neu'] ?? 0);
+        $eintrag = $neu > 0 ? Nachweise::eintrag($neu) : null;
+        if ($eintrag && (int)$eintrag['mitarbeiter'] === (int)$m['id']) {
+            $doks = Dokumente::fuerNachweise($m['id'])[$neu] ?? [];
+            $o .= '<div class="pe-nw-neu" id="neu"><h3>PDF zu „' . pe_h((string)$eintrag['art_name']) . ' vom ' . Personal::d((string)$eintrag['datum']) . '“ ' . self::hilfe('Zertifikat, Teilnahmebescheinigung oder Rechnung als PDF. Die Dateien liegen danach unter „Dokumente“ und bleiben mit diesem Eintrag verbunden. Mehrere Dateien auf einmal sind möglich.') . '</h3>'
+                . ($doks ? '<p>' . self::nachweisDoks($doks) . '</p>' : '')
+                . '<div class="pe-form">' . self::wahl('Art des Dokuments', 'kategorie', ['zertifikat' => Dokumente::KATEGORIEN['zertifikat'], 'rechnung' => Dokumente::KATEGORIEN['rechnung'], 'nachweis' => Dokumente::KATEGORIEN['nachweis'], 'sonst' => Dokumente::KATEGORIEN['sonst']], 'zertifikat', ' id="pe-kat-nw"') . '</div>'
+                . '<div class="pe-ablage" data-hochladen="' . pe_h(pe_basis() . '/hochladen?ma=' . $m['id'] . '&nachweis=' . $neu) . '" data-weiter="' . pe_h($hier . '&neu=' . $neu) . '#neu" data-kategorie="pe-kat-nw" tabindex="0" role="button">' . self::ico('pdf')
+                . ' PDF hierher ziehen oder <u>auswählen</u> <small class="muted">(höchstens 7 MB je Datei)</small><input type="file" accept="application/pdf,.pdf" multiple hidden><p class="pe-ablage-stand" role="status" hidden></p></div>'
+                . '<p class="actions"><a class="button secondary" href="' . pe_h($hier) . '">Fertig</a></p></div>';
+        }
         $arten = [];
         foreach (Nachweise::arten() as $a) $arten[$a['id']] = $a['name'] . ($a['monate'] > 0 ? ' (alle ' . $a['monate'] . ' Mon.)' : '');
-        $o .= '<h3>Eintragen</h3>' . self::form('nachweis-eintragen', ['ma' => $m['id']], 'pe-form', $hier) . '<div class="pe-felder">' . self::wahl('Was', 'art', $arten, '') . self::feld('Datum (Teilnahme, Nachweis)', 'datum', $heute, 'date', ' required')
+        $vorwahl = isset($arten[(int)($_GET['art'] ?? 0)]) ? (string)(int)$_GET['art'] : '';
+        $o .= '<h3 id="eintragen">Eintragen</h3>' . self::form('nachweis-eintragen', ['ma' => $m['id']], 'pe-form', $hier) . '<div class="pe-felder">' . self::wahl('Was', 'art', $arten, $vorwahl) . self::feld('Datum (Teilnahme, Nachweis)', 'datum', $heute, 'date', ' required')
             . self::feld('Gültig bis ' . self::hilfe('Leer lassen: Praxisherz rechnet das Datum aus dem Intervall der Art. Für einmalige Nachweise bleibt es leer.'), 'bis', '', 'date')
             . self::feld('Stunden', 'stunden', '', 'text', ' inputmode="decimal" maxlength="6"') . self::feld('Anbieter', 'anbieter', '', 'text', ' maxlength="100"')
             . self::feld('Kosten in €', 'kosten', '', 'text', ' inputmode="decimal" maxlength="10"') . self::feld('Notiz', 'notiz', '', 'text', ' maxlength="300"') . '</div><p class="actions"><button class="primary">Eintragen</button></p></form>'
             . '<h3>Alle Einträge</h3>' . self::nachweisTabelle(Nachweise::liste($m['id']), true, $m['id'])
-            . '<p class="pe-hin">Zertifikate als PDF gehören in den Reiter „Dokumente“. Neue Arten und Intervalle: Einstellungen → Fortbildungen und Nachweise.</p>';
+            . '<p class="pe-hin">Zertifikate und Rechnungen legen Sie als PDF direkt am Eintrag ab (nach dem Eintragen oder über das PDF-Symbol in der Zeile); sie erscheinen auch unter „Dokumente“. Neue Arten und Intervalle: Einstellungen → Fortbildungen und Nachweise.</p>';
         return $o;
     }
 
@@ -597,7 +631,9 @@ final class Ansicht {
                     . '<p class="actions"><button class="primary mit-icon">' . self::ico('haken') . 'Speichern</button> <a class="button secondary" href="' . pe_h($hier) . '">Abbrechen</a></p></form></li>';
                 continue;
             }
-            $o .= '<li>' . self::ico('pdf') . '<span class="pe-was"><strong>' . pe_h((string)$d['titel']) . '</strong><small>PDF, ' . self::groesse((int)$d['groesse']) . ' · ' . date('d.m.Y', (int)$d['zeit']) . ' · ' . pe_h((string)$d['name']) . '</small></span>'
+            $bezug = (int)$d['nachweis'] > 0 && $d['nachweis_name'] !== null
+                ? ' · <a href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'fortbildungen', 'neu' => (int)$d['nachweis']]) . '#neu') . '">zu ' . pe_h((string)$d['nachweis_name']) . ' vom ' . Personal::d((string)$d['nachweis_datum']) . '</a>' : '';
+            $o .= '<li>' . self::ico('pdf') . '<span class="pe-was"><strong>' . pe_h((string)$d['titel']) . '</strong><small>PDF, ' . self::groesse((int)$d['groesse']) . ' · ' . date('d.m.Y', (int)$d['zeit']) . ' · ' . pe_h((string)$d['name']) . $bezug . '</small></span>'
                 . '<a class="button secondary small" href="' . pe_h(pe_basis() . '/dokument/' . (int)$d['id']) . '" target="_blank" rel="noopener">Öffnen</a>'
                 . '<a class="ib" href="' . pe_h($hier . '&dok=' . (int)$d['id'] . '#dok' . (int)$d['id']) . '" title="Umbenennen oder Art ändern" aria-label="Dokument „' . pe_h((string)$d['titel']) . '“ umbenennen oder Art ändern">' . self::ico('bearbeiten') . '</a>'
                 . self::form('dokument-loeschen', ['id' => (int)$d['id']], 'inline', $hier) . self::muell('Dokument „' . $d['titel'] . '“ löschen', 'Dokument löschen?') . '</form></li>';

@@ -162,13 +162,15 @@ try {
     }
     if ($rel === '/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        // Zu einem Fortbildungseintrag (?nachweis=) genügt das Recht „fortbildungen“; freie Dokumente der Akte brauchen „akte“.
+        $nachweis = (int)($_GET['nachweis'] ?? 0);
+        if (!$r['akte'] && !($nachweis > 0 && $r['fortbildungen'])) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
         try {
             $name = rawurldecode((string)($_SERVER['HTTP_X_PERSONAL_DATEI'] ?? ''));
-            Dokumente::speichern((int)($_GET['ma'] ?? 0), (string)($_SERVER['HTTP_X_PERSONAL_KATEGORIE'] ?? ''), mb_check_encoding($name, 'UTF-8') ? $name : '', $roh, $wer);
+            Dokumente::speichern((int)($_GET['ma'] ?? 0), (string)($_SERVER['HTTP_X_PERSONAL_KATEGORIE'] ?? ''), mb_check_encoding($name, 'UTF-8') ? $name : '', $roh, $wer, $nachweis);
         } catch (InvalidArgumentException $e) {
             $json(['error' => $e->getMessage()], 422);
         }
@@ -176,10 +178,12 @@ try {
     }
     if (preg_match('#^/dokument/([0-9]{1,9})$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
-        if (!$r['akte']) $k->verweigern();
         header('Cache-Control: no-store');
         $d = Dokumente::dokument((int)$m[1]);
         if (!$d) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
+        // Dokumente zu einem Fortbildungseintrag sehen auch das Recht „fortbildungen“ und die Person selbst; alle anderen nur „akte“.
+        $eigen = $d['nachweis'] > 0 && ($ich = Personal::zumLogin($wer['login'], Zeiten::heute())) && (int)$ich['id'] === $d['mitarbeiter'];
+        if (!$r['akte'] && !($d['nachweis'] > 0 && $r['fortbildungen']) && !$eigen) $k->verweigern();
         Personal::merken($d['mitarbeiter'], $wer, 'Dokument „' . $d['titel'] . '“ geöffnet');
         header('Content-Type: application/pdf');
         header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
@@ -337,8 +341,8 @@ try {
                     pe_weiter($akte(Gespraeche::loeschen($id, $wer), 'gespraeche'), 'gespraech-weg');
                 case 'nachweis-eintragen':
                     $darf($r['fortbildungen']);
-                    Nachweise::eintragen($ma, $_POST, $wer);
-                    pe_weiter($akte($ma, 'fortbildungen'), 'nachweis');
+                    $neu = Nachweise::eintragen($ma, $_POST, $wer);
+                    pe_weiter($akte($ma, 'fortbildungen') . '&neu=' . $neu . '#neu', 'nachweis');
                 case 'nachweis-loeschen':
                     $darf($r['fortbildungen']);
                     pe_weiter($akte(Nachweise::loeschen($id, $wer), 'fortbildungen'), 'nachweis-weg');

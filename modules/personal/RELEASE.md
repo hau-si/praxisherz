@@ -1,5 +1,23 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.43
+
+Fortbildungen schneller eintragen und Zertifikate dazulegen, Wünsche des Nutzers vom 12.12.2026. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im
+Browser angesehen**; nur mit Tests.
+
+- **Von der offenen Fortbildung direkt zum Eintragen:** In der Fristenliste (Team → Fristen), in „Mein Bereich“ und in der Stand-Liste des Reiters
+  Fortbildungen hat jede fehlende oder fällige Fortbildung einen „+“-Knopf, der das Formular „Eintragen“ der Akte öffnet und die Art vorwählt
+  (`?art=<id>#eintragen`, `Ansicht::eintragenLink`; nur mit dem Recht `fortbildungen`).
+- **PDFs am Fortbildungseintrag:** Nach dem Eintragen führt die Seite zu einem Ablagefeld für diesen Eintrag (`?neu=<id>#neu`); dort lassen sich ein oder
+  mehrere PDFs auf einmal ablegen (Zertifikat, Rechnung, Nachweis, Sonstiges). Die Dateien liegen wie bisher unter „Dokumente“ (neue Art „Rechnungen und
+  Belege“), tragen aber den Bezug zum Eintrag (`dokumente.nachweis`, DB 16; `Dokumente::speichern(…, $nachweis)`, `fuerNachweise`, `loesen`;
+  `Nachweise::eintrag`). Die Tabelle „Alle Einträge“ zeigt je Zeile die PDFs zum Öffnen und ein PDF-Symbol zum Dazulegen; unter „Dokumente“ steht
+  „zu NäPA vom …“ mit Link. Hochladen zu einem Eintrag (`/hochladen?ma=&nachweis=`) und Öffnen solcher PDFs geht mit dem Recht `fortbildungen`, die
+  Person selbst sieht ihre eigenen unter „Meine Zeit“; freie Dokumente der Akte brauchen weiter `akte`. Wird ein Eintrag gelöscht, bleiben die PDFs unter
+  „Dokumente“, nur ohne Bezug (die Rückfrage sagt das).
+- `personal.js`: Ablagefelder nehmen mehrere Dateien nacheinander an (`multiple`) und lesen die Art aus dem Feld in `data-kategorie` (Vorgabe
+  `#pe-kategorie`).
+
 ## 0.1.0-beta.42
 
 Drei kleinere Punkte aus der Durchsicht, Auftrag des Nutzers vom 12.12.2026. **Nicht auf der VM, nicht mit echter Karte**; nur mit Tests.

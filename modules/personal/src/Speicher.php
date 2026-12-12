@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 15;
+    public const VERSION = 16;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -315,6 +315,10 @@ final class Speicher {
             // Schutzzeit (Schwangerschaft, Stillzeit): In diesem Zeitraum prüft die Zeiterfassung die Grenzen des Mutterschutzgesetzes. Kein Grund, nur der Zeitraum.
             $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN schutz_von TEXT NOT NULL DEFAULT \'\'');
             $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN schutz_bis TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 16) {
+            // Dokument gehört zu einem Fortbildungseintrag (Zertifikat, Rechnung): nachweise.id, 0 = ohne Bezug (Wunsch des Nutzers 12.12.2026).
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN nachweis INTEGER NOT NULL DEFAULT 0');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

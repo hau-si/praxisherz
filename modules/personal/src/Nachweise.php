@@ -84,6 +84,13 @@ final class Nachweise {
         return $st->fetchAll();
     }
 
+    /** Ein Eintrag mit Name der Art (`art_name`), oder null. */
+    public static function eintrag(int $id): ?array {
+        $st = self::pdo()->prepare('SELECT n.*, a.name AS art_name, a.bereich FROM nachweise n JOIN arten a ON a.id = n.art WHERE n.id = ?');
+        $st->execute([$id]);
+        return $st->fetch() ?: null;
+    }
+
     /** Trägt eine Teilnahme oder einen Nachweis ein. „Gültig bis“ leer = aus dem Intervall der Art berechnet. */
     public static function eintragen(int $mitarbeiter, array $d, array $wer): int {
         if (!Personal::mitarbeiter($mitarbeiter)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
@@ -108,6 +115,7 @@ final class Nachweise {
         $n = $st->fetch();
         if (!$n) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
         self::pdo()->prepare('DELETE FROM nachweise WHERE id = ?')->execute([$id]);
+        Dokumente::loesen($id);   // Zertifikate und Rechnungen bleiben unter „Dokumente“, nur ohne Bezug
         Personal::merken((int)$n['mitarbeiter'], $wer, $n['name'] . ' vom ' . Personal::d((string)$n['datum']) . ' gelöscht');
         return (int)$n['mitarbeiter'];
     }
