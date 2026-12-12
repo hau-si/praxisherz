@@ -29,7 +29,9 @@ final class Vorgaenge {
         $t = self::TYPEN[$v['typ'] ?? ''] ?? (($v['typ'] ?? '') !== '' ? (string)$v['typ'] : 'Anliegen');
         // Einfacher Telefonablauf (Taste 1): Kienzlefon kennt nur „Sonstiges“, die Kategorie steht im Paket.
         if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung') $t = 'Rezept/Überweisung';
-        return (($v['daten']['quelle'] ?? '') === 'homepage' ? 'Homepage · ' : '') . $t;
+        if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'ki_gespraech') $t = 'Anliegen';
+        // Im Gespräch mit der KI aufgenommen (lib/kzf_live.py): Marke dahinter, ohne Anbieter oder Modell
+        return (($v['daten']['quelle'] ?? '') === 'homepage' ? 'Homepage · ' : '') . $t . (($v['daten']['_kienzlefon']['ki_gespraech'] ?? false) === true ? ' · KI-Gespräch' : '');
     }
 
     /**

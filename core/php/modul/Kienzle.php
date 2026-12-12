@@ -374,10 +374,10 @@ final class KienzleModul {
 
     /**
      * KI-Anbieter der Basis (Verbindung „ki“, core_api 7; Einrichtung → Verbindungen → KI). Das Modul erfährt nie Adresse oder Schlüssel:
-     * Es legt Aufträge in seinen Ausgang, der Dienst ks-ki fragt den Anbieter und legt das Ergebnis daneben. Es läuft immer nur eine
-     * Anfrage; welches Modul zuerst bedient wird, stellt die Basis ein. Welche Inhalte hinausgehen, verantwortet das Modul – bei
+     * Es legt Aufträge in seinen Ausgang, der Dienst ks-ki fragt den Anbieter und legt das Ergebnis daneben. Je Anbieter laufen höchstens so viele
+     * Anfragen gleichzeitig, wie in der Basis eingestellt (plaetze); welches Modul zuerst bedient wird, stellt die Basis ein. Welche Inhalte hinausgehen, verantwortet das Modul – bei
      * Anbietern mit extern = true nur nach eigener Zustimmung in den Einstellungen des Moduls.
-     * @return list<array{id: string, name: string, art: string, extern: bool, modell: string, modell_ton: string, bereit: bool}>
+     * @return list<array{id: string, name: string, art: string, extern: bool, modell: string, modell_ton: string, bereit: bool, plaetze: int}>
      */
     public function kiAnbieter(): array {
         $n = $this->verbindung('ki');
@@ -385,7 +385,7 @@ final class KienzleModul {
         foreach ((array)($n['anbieter'] ?? []) as $a) {
             if (!is_array($a) || !preg_match('/^[a-f0-9]{8}$/D', (string)($a['id'] ?? ''))) continue;
             $out[] = ['id' => (string)$a['id'], 'name' => (string)($a['name'] ?? ''), 'art' => (string)($a['art'] ?? ''), 'extern' => (bool)($a['extern'] ?? true),
-                'modell' => (string)($a['modell'] ?? ''), 'modell_ton' => (string)($a['modell_ton'] ?? ''), 'bereit' => (bool)($a['bereit'] ?? false)];
+                'modell' => (string)($a['modell'] ?? ''), 'modell_ton' => (string)($a['modell_ton'] ?? ''), 'bereit' => (bool)($a['bereit'] ?? false), 'plaetze' => max(1, min(8, (int)($a['plaetze'] ?? 1)))];
         }
         return $out;
     }

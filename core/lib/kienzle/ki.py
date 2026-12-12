@@ -9,8 +9,11 @@ Ein Modul mit der Verbindung „ki“ legt in seinen Ausgang /var/spool/kienzle/
   <auftrag>.json   {"art": "text", "anbieter": "<id>", "anweisung": "…", "text": "…", "modell": ""}
                    {"art": "ton", "anbieter": "<id>", "modell": "", "sprache": "de"}   + Aufnahme <auftrag>.ton (vorher ablegen)
 Der Dienst fragt den Anbieter (OpenAI-kompatible Schnittstelle), löscht Auftrag und Aufnahme und schreibt <auftrag>.ergebnis
-({"stand": "fertig"|"fehler", "text", "meldung", "zeit", "dauer"}). Es läuft immer nur eine Anfrage; steht mehr an, kommt zuerst das
-Modul, das in der Reihenfolge weiter vorn steht (Vorgabe: Telefon zuerst), dann der ältere Auftrag.
+({"stand": "fertig"|"fehler", "text", "meldung", "zeit", "dauer"}). Je Anbieter laufen höchstens so viele Anfragen gleichzeitig, wie bei
+ihm eingestellt ist („plaetze“, Vorgabe 1 – ein eigener Server schafft oft nur eine, externe Dienste mehrere); steht mehr an, kommt
+zuerst das Modul, das in der Reihenfolge weiter vorn steht (Vorgabe: Telefon zuerst), dann der ältere Auftrag.
+Eilige Aufträge (Name beginnt mit „eil-“; für Gespräche in Echtzeit, z. B. am Telefon) kommen vor allen anderen, warten höchstens
+EIL_ALTER Sekunden und haben eine kurze Frist; solange ein Gespräch läuft, bleibt bei dem Anbieter ein Platz dafür frei.
 Ins Protokoll und in den Stand (STATE/stand.json, 0644) kommen nie Inhalte, nur Modul, Anbieter-Kennung, Art, Ergebnis und Dauer.
 """
 from __future__ import annotations
@@ -20,6 +23,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -50,6 +54,14 @@ MAX_ALTER = 15 * 60               # so lange darf ein Auftrag warten; danach Feh
 ERGEBNIS_ALTER = 24 * 3600        # nicht abgeholte Ergebnisse (enthalten Inhalte) löscht der Dienst nach einem Tag
 GRENZE = 600                      # Aufträge je Modul und Stunde
 ZEIT = {'text': 120, 'ton': 300}
+MAX_PLAETZE = 8                   # gleichzeitige Anfragen je Anbieter
+EIL = 'eil-'                      # so beginnt der Name eines eiligen Auftrags
+EIL_ALTER = 20                    # so lange darf ein eiliger Auftrag warten
+EIL_ZEIT = {'text': 25, 'ton': 20}
+EIL_GRENZE = 3000                 # eilige Aufträge je Modul und Stunde (ein Gespräch braucht je Wortwechsel zwei)
+EIL_RESERVE = 20                  # Sekunden nach dem letzten eiligen Auftrag, in denen ein Platz des Anbieters frei bleibt
+TAKT = 0.2                        # so oft sieht der Dienst nach
+_SPERRE = threading.Lock()        # Zähler und Stand (mehrere Anfragen laufen gleichzeitig)
 AGENT = 'Praxisherz/1'
 
 
@@ -79,6 +91,14 @@ def extern(a: dict) -> bool:
         return not (ip.is_private or ip.is_loopback or ip.is_link_local)
     except ValueError:
         return not INTERN.search(host)
+
+
+def plaetze(a: dict | None) -> int:
+    """Gleichzeitige Anfragen an diesen Anbieter (1 bis MAX_PLAETZE; ältere Einträge ohne Angabe: 1)."""
+    try:
+        return min(MAX_PLAETZE, max(1, int((a or {}).get('plaetze') or 1)))
+    except (TypeError, ValueError):
+        return 1
 
 
 def leer() -> dict:
@@ -134,7 +154,15 @@ def anbieter_setzen(ki: dict | None, d: dict, wer: dict | None = None, now: floa
             raise Fehler('Adresse des KI-Servers wie http://192.0.2.20:11434/v1 eingeben.')
     neu = {'id': aid or secrets.token_hex(4), 'name': name, 'art': art, 'url': url,
            'modell': _modell(d.get('modell'), 'Modell für Texte', True), 'modell_ton': _modell(d.get('modell_ton'), 'Modell für Aufnahmen', False),
-           'schluessel': (alt or {}).get('schluessel', ''), 'bestaetigt': (alt or {}).get('bestaetigt')}
+           'schluessel': (alt or {}).get('schluessel', ''), 'bestaetigt': (alt or {}).get('bestaetigt'), 'plaetze': plaetze(alt)}
+    if d.get('plaetze') not in (None, ''):
+        try:
+            n = int(d['plaetze'])
+        except (TypeError, ValueError):
+            n = 0
+        if not 1 <= n <= MAX_PLAETZE:
+            raise Fehler(f'Gleichzeitige Anfragen: eine Zahl von 1 bis {MAX_PLAETZE}.')
+        neu['plaetze'] = n
     if art == 'lokal' and url.startswith('http://') and extern(neu):
         raise Fehler('Server außerhalb des Praxisnetzes nur mit https.')
     s = str(d.get('schluessel') or '').strip()
@@ -192,14 +220,14 @@ def reihenfolge(vorrang: list, module: list) -> list:
 def fuer_modul(ki: dict | None) -> list:
     """Was ein Modul über die Anbieter erfährt: nie Adresse oder Schlüssel."""
     return [{'id': a['id'], 'name': a['name'], 'art': a['art'], 'extern': extern(a), 'modell': a.get('modell', ''), 'modell_ton': a.get('modell_ton', ''),
-             'bereit': not extern(a) or isinstance(a.get('bestaetigt'), dict)} for a in normal(ki)['anbieter']]
+             'bereit': not extern(a) or isinstance(a.get('bestaetigt'), dict), 'plaetze': plaetze(a)} for a in normal(ki)['anbieter']]
 
 
 def fuer_ansicht(ki: dict | None) -> dict:
     """Für die Seite der Basis: alles außer dem Schlüssel."""
     ki = normal(ki)
     return {'anbieter': [{**{k: a.get(k) for k in ('id', 'name', 'art', 'url', 'modell', 'modell_ton', 'bestaetigt')}, 'ziel': basis(a), 'extern': extern(a),
-                          'schluessel_gesetzt': bool(a.get('schluessel'))} for a in ki['anbieter']], 'vorrang': ki['vorrang']}
+                          'schluessel_gesetzt': bool(a.get('schluessel')), 'plaetze': plaetze(a)} for a in ki['anbieter']], 'vorrang': ki['vorrang']}
 
 
 def fuer_dienst(ki: dict | None, module: list) -> dict:
@@ -257,9 +285,10 @@ def _kopf(a: dict) -> dict:
     return {'Authorization': 'Bearer ' + a['schluessel']} if a.get('schluessel') else {}
 
 
-def fragen(a: dict, job: dict, ton: bytes | None = None, http=None) -> str:
+def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict | None = None) -> str:
     """Eine Anfrage an den Anbieter; liefert den Text. OpenAI über /responses (store=false), alle anderen über /chat/completions."""
     http = http or _http
+    frist = zeit or ZEIT        # eilige Aufträge haben eine kürzere Frist
     if job['art'] == 'ton':
         modell = job.get('modell') or a.get('modell_ton') or ''
         if not modell:
@@ -270,7 +299,7 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None) -> str:
             teile += f'--{grenze}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{wert}\r\n'.encode()
         teile += f'--{grenze}\r\nContent-Disposition: form-data; name="file"; filename="aufnahme.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
         teile += (ton or b'') + f'\r\n--{grenze}--\r\n'.encode()
-        code, roh = http(basis(a) + '/audio/transcriptions', {**_kopf(a), 'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile, ZEIT['ton'])
+        code, roh = http(basis(a) + '/audio/transcriptions', {**_kopf(a), 'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile, frist['ton'])
         d = _json(roh)
         if code != 200 or not isinstance(d, dict) or not isinstance(d.get('text'), str):
             raise Fehler(f'Umwandeln in Text fehlgeschlagen (HTTP {code}){_fehlertext(d)}')
@@ -281,7 +310,7 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None) -> str:
         body = {'model': modell, 'instructions': job['anweisung'], 'input': job['text'], 'store': False}
         if job.get('json'):
             body['text'] = {'format': {'type': 'json_object'}}
-        code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), ZEIT['text'])
+        code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         d = _json(roh)
         t = antwort_text(d)
     else:
@@ -289,10 +318,10 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None) -> str:
         if job.get('json'):
             body['response_format'] = {'type': 'json_object'}
             body['temperature'] = 0
-        code, roh = http(basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), ZEIT['text'])
+        code, roh = http(basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         if code == 400 and job.get('json'):     # manche Server kennen die Vorgabe „JSON“ nicht: noch einmal ohne
             del body['response_format']
-            code, roh = http(basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), ZEIT['text'])
+            code, roh = http(basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         d = _json(roh)
         try:
             t = d['choices'][0]['message']['content']
@@ -395,7 +424,7 @@ def stand_merken(aid: str, ok: bool, meldung: str = '', now: float | None = None
 
 
 def wartend(cfg: dict) -> list:
-    """Alle Aufträge in der Reihenfolge, in der sie bedient werden: [(modul, ordner, name, alter)]."""
+    """Alle Aufträge in der Reihenfolge, in der sie bedient werden: [(modul, ordner, name, alter)]. Eilige (Name „eil-…“) zuerst."""
     module = [m for m in cfg.get('module', []) if isinstance(m, str) and MID.match(m)]
     out = []
     now = time.time()
@@ -408,10 +437,10 @@ def wartend(cfg: dict) -> list:
             if not JOB.match(name) or p.is_symlink():
                 continue
             try:
-                out.append((rang, p.stat().st_mtime, mid, ordner, name))
+                out.append((not name.startswith(EIL), rang, p.stat().st_mtime, mid, ordner, name))
             except OSError:
                 pass
-    return [(mid, ordner, name, now - zeit) for _, zeit, mid, ordner, name in sorted(out, key=lambda x: (x[0], x[1], x[4]))]
+    return [(mid, ordner, name, now - zeit) for _, _, zeit, mid, ordner, name in sorted(out, key=lambda x: (x[0], x[1], x[2], x[5]))]
 
 
 def aufraeumen(cfg: dict, now: float | None = None) -> None:
@@ -431,79 +460,181 @@ def aufraeumen(cfg: dict, now: float | None = None) -> None:
                 pass
 
 
-def abarbeiten(hoechstens: int = 1, http=None) -> int:
-    """Die nächsten Aufträge bearbeiten (nach Reihenfolge der Module, dann nach Alter). Liefert, wie viele bearbeitet wurden."""
+def _konfig() -> dict | None:
     try:
         cfg = json.loads(CONFIG.read_text(encoding='utf-8'))
     except (OSError, ValueError):
+        return None
+    return cfg if isinstance(cfg, dict) else None
+
+
+def _anbieter(cfg: dict) -> dict:
+    return {a['id']: a for a in cfg.get('anbieter', []) if isinstance(a, dict) and 'id' in a}
+
+
+def _zaehlen(mid: str, eilig: bool) -> bool:
+    """Auftrag zählen; False, wenn das Modul in dieser Stunde schon zu viele gestellt hat. Eilige zählen für sich."""
+    kennung, grenze = (mid + '!', EIL_GRENZE) if eilig else (mid, GRENZE)
+    with _SPERRE:
+        z = _zaehler()
+        if z['anzahl'].get(kennung, 0) >= grenze:
+            return False
+        z['anzahl'][kennung] = z['anzahl'].get(kennung, 0) + 1
+        _schreiben(STATE / 'zaehler.json', z, 0o600)
+    return True
+
+
+def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None) -> None:
+    """Einen Auftrag bearbeiten: prüfen, den Anbieter fragen, Ergebnis schreiben, Auftrag löschen."""
+    eilig = name.startswith(EIL)
+    try:
+        job = auftrag_pruefen(json.loads(_lesen(ordner / f'{name}.json', MAX_AUFTRAG).decode('utf-8')))
+        ton = _lesen(ordner / f'{name}.ton', MAX_TON) if job['art'] == 'ton' else None
+        if job['art'] == 'ton' and not ton:
+            raise Fehler('Aufnahme fehlt.')
+    except FileNotFoundError:
+        if not (ordner / f'{name}.json').exists():      # das Modul hat den Auftrag zurückgezogen
+            (ordner / f'{name}.ton').unlink(missing_ok=True)
+            return
+        _ergebnis(ordner, name, 'fehler', meldung='Aufnahme fehlt.')
+        _weg(ordner, name)
+        return
+    except (Fehler, OSError, ValueError) as e:
+        _ergebnis(ordner, name, 'fehler', meldung=str(e) if isinstance(e, Fehler) else 'Auftrag unlesbar.')
+        _weg(ordner, name)
+        log(f'{mid}: Auftrag abgelehnt.')
+        return
+    a = anbieter.get(job['anbieter'])
+    if not a:
+        grund = 'Den gewählten KI-Anbieter gibt es nicht mehr (Einrichtung → Verbindungen → KI).'
+    elif extern(a) and not isinstance(a.get('bestaetigt'), dict):
+        grund = 'Die Datenschutz-Hinweise für diesen KI-Anbieter sind noch nicht bestätigt (Einrichtung → Verbindungen → KI).'
+    elif alter > (EIL_ALTER if eilig else MAX_ALTER):
+        grund = 'Der KI-Dienst war zu lange beschäftigt; bitte später erneut versuchen.'
+    elif not _zaehlen(mid, eilig):
+        grund = 'Zu viele KI-Anfragen in kurzer Zeit; bitte später erneut versuchen.'
+    else:
+        grund = ''
+    if grund:
+        _ergebnis(ordner, name, 'fehler', meldung=grund)
+        _weg(ordner, name)
+        log(f'{mid}: {job["art"]} nicht bearbeitet.')
+        return
+    start = time.time()
+    try:
+        text = fragen(a, job, ton, http=http, zeit=EIL_ZEIT if eilig else None)
+    except Fehler as e:
+        dauer = time.time() - start
+        with _SPERRE:
+            stand_merken(a['id'], False, str(e))
+        _ergebnis(ordner, name, 'fehler', meldung=str(e), dauer=dauer)
+        _weg(ordner, name)
+        log(f'{mid}: {job["art"]} über {a["id"]} fehlgeschlagen ({dauer:.1f} s).')
+        return
+    dauer = time.time() - start
+    with _SPERRE:
+        stand_merken(a['id'], True)
+    _ergebnis(ordner, name, 'fertig', text=text, dauer=dauer)
+    _weg(ordner, name)
+    log(f'{mid}: {job["art"]} über {a["id"]} fertig ({dauer:.1f} s).')
+
+
+def abarbeiten(hoechstens: int = 1, http=None) -> int:
+    """Die nächsten Aufträge nacheinander bearbeiten (Eilige, dann Reihenfolge der Module, dann Alter). Liefert, wie viele bearbeitet wurden.
+    Der Dienst selbst nutzt den Verteiler (mehrere Anfragen gleichzeitig, je Anbieter begrenzt)."""
+    cfg = _konfig()
+    if cfg is None:
         return 0
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
-    anbieter = {a['id']: a for a in cfg.get('anbieter', []) if isinstance(a, dict) and 'id' in a}
-    zaehler = _zaehler()
+    anbieter = _anbieter(cfg)
     n = 0
     for mid, ordner, name, alter in wartend(cfg):
         if n >= hoechstens:
             break
         n += 1
-        try:
-            job = auftrag_pruefen(json.loads(_lesen(ordner / f'{name}.json', MAX_AUFTRAG).decode('utf-8')))
-            ton = _lesen(ordner / f'{name}.ton', MAX_TON) if job['art'] == 'ton' else None
-            if job['art'] == 'ton' and not ton:
-                raise Fehler('Aufnahme fehlt.')
-        except (Fehler, OSError, ValueError) as e:
-            _ergebnis(ordner, name, 'fehler', meldung=str(e) if isinstance(e, Fehler) else 'Auftrag unlesbar.')
-            _weg(ordner, name)
-            log(f'{mid}: Auftrag abgelehnt.')
-            continue
-        a = anbieter.get(job['anbieter'])
-        if not a:
-            grund = 'Den gewählten KI-Anbieter gibt es nicht mehr (Einrichtung → Verbindungen → KI).'
-        elif extern(a) and not isinstance(a.get('bestaetigt'), dict):
-            grund = 'Die Datenschutz-Hinweise für diesen KI-Anbieter sind noch nicht bestätigt (Einrichtung → Verbindungen → KI).'
-        elif alter > MAX_ALTER:
-            grund = 'Der KI-Dienst war zu lange beschäftigt; bitte später erneut versuchen.'
-        elif zaehler['anzahl'].get(mid, 0) >= GRENZE:
-            grund = 'Zu viele KI-Anfragen in kurzer Zeit; bitte später erneut versuchen.'
-        else:
-            grund = ''
-        if grund:
-            _ergebnis(ordner, name, 'fehler', meldung=grund)
-            _weg(ordner, name)
-            log(f'{mid}: {job["art"]} nicht bearbeitet.')
-            continue
-        zaehler['anzahl'][mid] = zaehler['anzahl'].get(mid, 0) + 1
-        _schreiben(STATE / 'zaehler.json', zaehler, 0o600)
-        start = time.time()
-        try:
-            text = fragen(a, job, ton, http=http)
-        except Fehler as e:
-            dauer = time.time() - start
-            stand_merken(a['id'], False, str(e))
-            _ergebnis(ordner, name, 'fehler', meldung=str(e), dauer=dauer)
-            _weg(ordner, name)
-            log(f'{mid}: {job["art"]} über {a["id"]} fehlgeschlagen ({dauer:.1f} s).')
-            continue
-        dauer = time.time() - start
-        stand_merken(a['id'], True)
-        _ergebnis(ordner, name, 'fertig', text=text, dauer=dauer)
-        _weg(ordner, name)
-        log(f'{mid}: {job["art"]} über {a["id"]} fertig ({dauer:.1f} s).')
+        _einer(anbieter, mid, ordner, name, alter, http)
     return n
 
 
+class Verteiler:
+    """Startet wartende Aufträge, je Anbieter höchstens so viele gleichzeitig wie eingestellt („plaetze“). Die Reihenfolge bleibt:
+    Eilige zuerst, dann nach Modul und Alter. Kurz nach einem eiligen Auftrag (ein Gespräch läuft) bleibt bei dem Anbieter ein Platz
+    für den nächsten eiligen frei – bei nur einem Platz warten die übrigen Aufträge so lange."""
+
+    def __init__(self, http=None):
+        self.http = http
+        self.laufend: dict = {}       # (modul, name) → (Kennung des Anbieters, Thread)
+        self.kennung: dict = {}       # (modul, name) → Kennung des Anbieters (aus dem Auftrag gelesen)
+        self.eil_zuletzt: dict = {}   # Kennung → Zeit des letzten eiligen Auftrags
+
+    def _wer(self, ordner: Path, mid: str, name: str) -> str:
+        k = (mid, name)
+        if k not in self.kennung:
+            try:
+                d = json.loads(_lesen(ordner / f'{name}.json', MAX_AUFTRAG).decode('utf-8'))
+                self.kennung[k] = d['anbieter'] if isinstance(d, dict) and isinstance(d.get('anbieter'), str) else ''
+            except (Fehler, OSError, ValueError):
+                self.kennung[k] = ''
+        return self.kennung[k]
+
+    def belegt(self, aid: str) -> int:
+        return sum(1 for a, _ in self.laufend.values() if a == aid)
+
+    def schritt(self, now: float | None = None) -> int:
+        """Einmal nachsehen und starten, was Platz hat. Liefert, wie viele Aufträge gestartet wurden."""
+        now = now or time.time()
+        self.laufend = {k: v for k, v in self.laufend.items() if v[1].is_alive()}
+        cfg = _konfig()
+        if cfg is None:
+            return 0
+        STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+        anbieter = _anbieter(cfg)
+        liste = wartend(cfg)
+        da = {(mid, name) for mid, _, name, _ in liste}
+        self.kennung = {k: v for k, v in self.kennung.items() if k in da}
+        n = 0
+        for mid, ordner, name, alter in liste:
+            k = (mid, name)
+            if k in self.laufend:
+                continue
+            aid = self._wer(ordner, mid, name)
+            eilig = name.startswith(EIL)
+            a = anbieter.get(aid)
+            if a is not None and not (eilig and alter > EIL_ALTER):      # Unbekanntes und Überfälliges gleich ablehnen lassen
+                frei = plaetze(a) - self.belegt(aid)
+                if not eilig and now - self.eil_zuletzt.get(aid, 0) < EIL_RESERVE:
+                    frei -= 1
+                if frei < 1:
+                    continue
+            if eilig and a is not None:
+                self.eil_zuletzt[aid] = now
+            t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http), daemon=True)
+            self.laufend[k] = (aid, t)
+            t.start()
+            n += 1
+        return n
+
+    def warten(self, sekunden: float = 30) -> None:
+        """Auf alle laufenden Anfragen warten (Tests, Beenden)."""
+        ende = time.time() + sekunden
+        for _, t in list(self.laufend.values()):
+            t.join(max(0.0, ende - time.time()))
+        self.laufend = {k: v for k, v in self.laufend.items() if v[1].is_alive()}
+
+
 def dienst() -> None:
-    """Dauerlauf: jede Sekunde nachsehen; immer nur ein Auftrag, damit die Reihenfolge der Module gilt."""
+    """Dauerlauf: mehrmals in der Sekunde nachsehen (eilige Aufträge aus Gesprächen sollen nicht warten)."""
     zuletzt = 0.0
+    v = Verteiler()
     while True:
         try:
-            if abarbeiten(1) == 0:
-                time.sleep(1)
+            v.schritt()
+            time.sleep(TAKT)
             if time.time() - zuletzt > 600:
                 zuletzt = time.time()
-                try:
-                    aufraeumen(json.loads(CONFIG.read_text(encoding='utf-8')))
-                except (OSError, ValueError):
-                    pass
+                cfg = _konfig()
+                if cfg is not None:
+                    aufraeumen(cfg)
         except OSError as e:       # z. B. Ordner eines gerade entfernten Moduls
             log(f'Fehler im Lauf: {e.strerror or e}')
             time.sleep(5)
