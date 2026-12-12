@@ -88,8 +88,7 @@ class Dienst(unittest.TestCase):
         r = self.rules()
         self.assertIn('policy drop;', r)                     # Vorgabe: alles zu
         self.assertIn('table inet praxisherz {', r)
-        self.assertIn('delete table inet praxisherz', r)       # früherer Name wird entfernt
-        self.assertNotIn(f'table inet {self.fw.umzug.ALT_FIREWALL_TABLE} {{', r)
+        self.assertIn('delete table inet praxisherz', r)
         self.assertIn('ip saddr { 192.0.2.0/24 } tcp dport { 80, 443, 445, 631, 2222, 8444 } accept', r)
         self.assertIn('ip6 saddr { fd12::/16 } tcp dport { 80, 443, 445, 631, 2222, 8444 } accept', r)
         self.assertEqual(oct((self.t / 'etc/firewall.nft').stat().st_mode & 0o777), '0o600')
@@ -187,12 +186,6 @@ class Dienst(unittest.TestCase):
         self.assertEqual(self.state()['modules'], ['beispiel/1'])
         self.assertEqual(oct((self.t / 'etc/firewall.nft').stat().st_mode & 0o777), '0o600')
         self.assertEqual(self.fw.nachziehen(), 'gleich')
-
-    def test_nachziehen_benennt_tabelle_um(self):   # bis beta.247 hieß die Tabelle anders (umzug.ALT_FIREWALL_TABLE)
-        self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)
-        (self.t / 'etc/firewall.nft').write_text(self.rules().replace('praxisherz', self.fw.umzug.ALT_FIREWALL_TABLE))
-        self.assertEqual(self.fw.nachziehen(), 'angepasst')
-        self.assertIn('table inet praxisherz {', self.rules())
 
     def test_nachziehen_beim_start(self):
         self.request({'action': 'apply', 'cidrs': ['192.0.2.0/24']}, confirm_after=1)

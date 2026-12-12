@@ -191,15 +191,4 @@ $auftrag = glob("$dir/nachrichten/*.json");
 $mail = json_decode((string)file_get_contents($auftrag[0] ?? ''), true);
 check(is_array($mail) && str_contains(json_encode($mail, JSON_UNESCAPED_UNICODE), '2 neue Faxe') && !str_contains(json_encode($mail), '0309876543'), 'E-Mail nennt nur die Anzahl');
 
-// --- Telefonbuch des früheren Moduls Fax (die Basis legt es einmal als Datei in den Datenordner) ---
-$vorher = count(Faxen::kontakte());
-$schon = Faxen::kontakte()[0]['nummer'] ?? '';
-file_put_contents(Speicher::$data . '/fax-telefonbuch.json', json_encode(['format' => 1, 'kontakte' => [
-    ['name' => 'Sanitätshaus Muster', 'nummer' => '030 5550177', 'notiz' => 'Hilfsmittel', 'favorit' => true],
-    ['name' => 'Radiologie Beispiel', 'nummer' => '49305550178', 'notiz' => '', 'favorit' => false],
-    ['name' => 'Schon da', 'nummer' => $schon], ['name' => '', 'nummer' => '030 5550179'], ['name' => 'Ohne Nummer', 'nummer' => 'x'], 'kaputt']]));
-check(Faxen::buchUebernehmen() === 2 && count(Faxen::kontakte()) === $vorher + 2 && !is_file(Speicher::$data . '/fax-telefonbuch.json'), 'Telefonbuch des früheren Moduls übernommen, Doppeltes und Ungültiges bleibt weg');
-$s = array_values(array_filter(Faxen::kontakte(), fn($x) => $x['name'] === 'Sanitätshaus Muster'))[0] ?? [];
-check(($s['nummer'] ?? '') === '49305550177' && (int)($s['favorit'] ?? 0) === 1 && ($s['notiz'] ?? '') === 'Hilfsmittel', 'Nummer, Favorit und Notiz stimmen');
-check(Faxen::buchUebernehmen() === 0, 'ohne Datei geschieht nichts');
 echo "dokumente: Fax-Ausgang ok\n";

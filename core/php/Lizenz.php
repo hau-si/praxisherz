@@ -15,7 +15,7 @@ final class Lizenz {
     public static string $unit = '/etc/systemd/system/praxisherz-lizenz.path';
     public const FRIST = 21 * 86400;
     /** Module, die auch ohne gültige Lizenz erreichbar bleiben (Entscheidung des Nutzers: die Praxis muss telefonieren und faxen können). */
-    public const FREI = ['telefon', 'dokumente', 'fax'];
+    public const FREI = ['telefon', 'dokumente'];
     public const MUSTER = '/^PH(-[A-HJ-NP-Z2-9]{5}){5}$/D';
     // Preis des Abonnements – dieselben Werte wie lizenzserver/src/Preis.php (ein Test hält beide gleich). Verbindlich rechnet der Lizenzserver.
     public const GRUND_CENT = 3900;
