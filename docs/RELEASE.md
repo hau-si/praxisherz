@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.290
+
+- Ende-zu-Ende-Prüfung (`tests/integration/nginx.sh`): Die Kopfzeile der Export-Datei ist seit dem Umzug der Namen länger; die Prüfung las zu wenige Bytes und scheiterte auf GitHub. Keine Änderung am Programm.
+
 ## 0.22.0-beta.289
 
 - **Alle internen Namen umgezogen – „Kienzle“ kommt nicht mehr vor (Wunsch des Nutzers 12.12.2026).** Dienste heißen `praxisherz-…`

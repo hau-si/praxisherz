@@ -165,7 +165,7 @@ sicher "{\"action\":\"wiederherstellen\",\"teil\":\"core\",\"snapshot\":\"$snap\
 c -b "$T/dora" "https://$host/verwaltung/sicherung" | grep -- 'Letzte Sicherung' >/dev/null || fail 'Sicherungsseite'
 sicher '{"action":"export","passwort":"Ein-langes-Export-Passwort"}'
 c -b "$T/dora" -o "$T/export.kse" "https://$host/verwaltung/sicherung/export" || fail 'Export herunterladen'
-head -c 24 "$T/export.kse" | grep -- '^PRAXISHERZ-EINSTELLUNGEN 1 ' >/dev/null || fail 'Export-Datei falsch'
+head -c 32 "$T/export.kse" | grep -- '^PRAXISHERZ-EINSTELLUNGEN 1 ' >/dev/null || fail 'Export-Datei falsch'
 if grep -qa 'BEGIN' "$T/export.kse"; then fail 'Export enthält Klartext'; fi
 python3 -I -c 'import sys; sys.path.insert(0, "/opt/praxisherz/core/current/lib"); from pathlib import Path; from praxisherz import sicherung as s
 f = s.import_settings(Path(sys.argv[1]), "Ein-langes-Export-Passwort", False, Path(sys.argv[2])); sys.exit(0 if f else 1)' "$T/export.kse" "$T/ansicht" || fail 'Export entschlüsseln'
