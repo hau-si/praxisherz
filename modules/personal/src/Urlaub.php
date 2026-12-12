@@ -468,6 +468,9 @@ final class Urlaub {
         $au = $art === 'krank' && is_string($d['au'] ?? null) && isset(self::AU[$d['au']]) ? $d['au'] : '';
         $tage = self::tage($m, $von, $bis, $halb);
         if (in_array($art, ['urlaub', 'ausgleich'], true) && $tage <= 0) throw new InvalidArgumentException('In diesem Zeitraum liegt kein Arbeitstag. Bitte den Vertragsstand (Arbeitstage) und die Daten prüfen.');
+        if (!$leitung && in_array($art, ['urlaub', 'ausgleich'], true) && ($s = self::sperreFuer($m, $von, $bis))) {
+            throw new InvalidArgumentException('Vom ' . self::spanne((string)$s['von'], (string)$s['bis']) . ' gilt eine Urlaubssperre' . ($s['grund'] !== '' ? ' (' . $s['grund'] . ')' : '') . '. Bitte wenden Sie sich an die Praxisleitung.');
+        }
         // Prüfungen und Eintragen zusammen (siehe gesperrt): zwei gleichzeitige Anfragen ergeben nie zwei Einträge für dieselben Tage.
         $id = self::gesperrt(function () use ($m, $art, $von, $bis, $halb, $notiz, $wer, $leitung, $au): int {
             foreach (self::liste((int)$m['id'], $von, $bis) as $a) {
@@ -501,6 +504,83 @@ final class Urlaub {
         });
         if (!in_array($art, ['krank', 'mutterschutz'], true)) Personal::merken((int)$m['id'], $wer, self::ARTEN[$art] . ' ' . self::spanne($von, $bis) . ($leitung ? ' eingetragen' : ' beantragt'));
         return $id;
+    }
+
+    // ---- Urlaubssperren ------------------------------------------------------------------------------------------------------------
+
+    public const SPERREN_MAX = 60;
+
+    /** Urlaubssperren, die heute oder später enden (mit $alle auch vergangene), nach Beginn sortiert. @return list<array{id:int,von:string,bis:string,grund:string,fuer:string,name:string}> */
+    public static function sperren(bool $alle = false): array {
+        $st = self::pdo()->prepare('SELECT id, von, bis, grund, fuer, name FROM urlaubssperren WHERE bis >= ? ORDER BY von, id');
+        $st->execute([$alle ? '' : self::heute()]);
+        return array_map(static fn(array $x): array => ['id' => (int)$x['id']] + array_map('strval', $x), $st->fetchAll(\PDO::FETCH_ASSOC));
+    }
+
+    /** Urlaubssperre anlegen. In ihr beantragt niemand Urlaub oder Freizeitausgleich; die Praxisleitung trägt weiter ein. Genehmigtes bleibt. */
+    public static function sperreSpeichern(array $d, array $wer): int {
+        $von = Personal::datum($d['von'] ?? '', 'Erster Tag', false);
+        $bis = Personal::datum(($d['bis'] ?? '') !== '' ? $d['bis'] : $von, 'Letzter Tag', false);
+        if ($bis < $von) throw new InvalidArgumentException('Der letzte Tag liegt vor dem ersten.');
+        if ($bis < self::heute()) throw new InvalidArgumentException('Die Urlaubssperre liegt in der Vergangenheit.');
+        if ((strtotime($bis . ' 12:00:00') - strtotime($von . ' 12:00:00')) / 86400 > 365) throw new InvalidArgumentException('Höchstens ein Jahr am Stück.');
+        $grund = Personal::zeile($d['grund'] ?? '', 'Grund', 80, true);
+        $fuer = is_string($d['fuer'] ?? null) && isset(Personal::ARTEN[$d['fuer']]) ? $d['fuer'] : '';
+        if (count(self::sperren()) >= self::SPERREN_MAX) throw new InvalidArgumentException('Höchstens ' . self::SPERREN_MAX . ' Urlaubssperren. Bitte alte löschen.');
+        self::pdo()->prepare('INSERT INTO urlaubssperren (von, bis, grund, fuer, zeit, name) VALUES (?, ?, ?, ?, ?, ?)')->execute([$von, $bis, $grund, $fuer, time(), (string)$wer['name']]);
+        return (int)self::pdo()->lastInsertId();
+    }
+
+    public static function sperreLoeschen(int $id): void {
+        self::pdo()->prepare('DELETE FROM urlaubssperren WHERE id = ?')->execute([$id]);
+    }
+
+    /** Gilt die Sperre für diese Person (alle oder ihre Art)? */
+    private static function sperreGilt(array $s, array $m): bool { return $s['fuer'] === '' || $s['fuer'] === (string)($m['art'] ?? ''); }
+
+    /** Die erste Urlaubssperre, in die ein Arbeitstag der Person im Zeitraum fällt; sonst null. */
+    public static function sperreFuer(array $m, string $von, string $bis): ?array {
+        foreach (self::sperren(true) as $s) {
+            if ($s['bis'] < $von || $s['von'] > $bis || !self::sperreGilt($s, $m)) continue;
+            for ($d = max($s['von'], $von), $i = 0; $d <= min($s['bis'], $bis) && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) if (self::arbeitstag($m, $d)) return $s;
+        }
+        return null;
+    }
+
+    /** Gesperrte Kalendertage der Person im Zeitraum: Tag => Grund (für die Kalender). @return array<string,string> */
+    public static function sperrtage(array $m, string $von, string $bis): array {
+        $out = [];
+        foreach (self::sperren(true) as $s) {
+            if ($s['bis'] < $von || $s['von'] > $bis || !self::sperreGilt($s, $m)) continue;
+            for ($d = max($s['von'], $von), $i = 0; $d <= min($s['bis'], $bis) && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) $out[$d] ??= $s['grund'];
+        }
+        return $out;
+    }
+
+    /**
+     * Mindestbesetzung (Einstellung urlaub_mindest): Arbeitstage der Person im Zeitraum, an denen ohne sie weniger Personen anwesend wären als verlangt.
+     * Offene Anträge anderer zählen schon als abwesend. Ohne Einstellung leer. @return list<array{tag:string,da:int}>
+     */
+    public static function unterbesetzt(array $m, string $von, string $bis, ?array $team = null): array {
+        $mind = (int)self::einstellung('urlaub_mindest');
+        if ($mind <= 0) return [];
+        $team ??= Personal::liste(true, self::heute());
+        $bel = self::belegung($von, $bis);
+        $pt = self::praxistage();
+        $out = [];
+        for ($d = $von, $i = 0; $d <= $bis && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) {
+            if (!self::arbeitstag($m, $d) || isset($pt['feiertag'][$d]) || isset($pt['zu'][$d])) continue;
+            $b = self::besetzung($team, $d, $bel);
+            $da = $b['da'] - (in_array((int)$m['id'], $b['weg'], true) ? 0 : 1);
+            if ($da < $mind) $out[] = ['tag' => $d, 'da' => $da];
+        }
+        return $out;
+    }
+
+    /** „03.08., 04.08. und 3 weitere“ */
+    public static function tageKurz(array $tage, int $max = 4): string {
+        $t = array_map(static fn(string $d): string => substr($d, 8, 2) . '.' . substr($d, 5, 2) . '.', array_slice($tage, 0, $max));
+        return implode(', ', $t) . (count($tage) > $max ? ' und ' . (count($tage) - $max) . ' weitere' : '');
     }
 
     /** Vermerk zur Bescheinigung an einem Krankheitseintrag setzen (nur Praxisleitung). */

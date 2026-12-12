@@ -1,6 +1,6 @@
 # Release-Notizen Personal (Modul `personal`)
 
-## 0.1.0-beta.43
+## 0.1.0-beta.44
 
 Fortbildungen schneller eintragen und Zertifikate dazulegen, Wünsche des Nutzers vom 12.12.2026. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im
 Browser angesehen**; nur mit Tests.
@@ -10,13 +10,27 @@ Browser angesehen**; nur mit Tests.
   (`?art=<id>#eintragen`, `Ansicht::eintragenLink`; nur mit dem Recht `fortbildungen`).
 - **PDFs am Fortbildungseintrag:** Nach dem Eintragen führt die Seite zu einem Ablagefeld für diesen Eintrag (`?neu=<id>#neu`); dort lassen sich ein oder
   mehrere PDFs auf einmal ablegen (Zertifikat, Rechnung, Nachweis, Sonstiges). Die Dateien liegen wie bisher unter „Dokumente“ (neue Art „Rechnungen und
-  Belege“), tragen aber den Bezug zum Eintrag (`dokumente.nachweis`, DB 16; `Dokumente::speichern(…, $nachweis)`, `fuerNachweise`, `loesen`;
+  Belege“), tragen aber den Bezug zum Eintrag (`dokumente.nachweis`, DB 17; `Dokumente::speichern(…, $nachweis)`, `fuerNachweise`, `loesen`;
   `Nachweise::eintrag`). Die Tabelle „Alle Einträge“ zeigt je Zeile die PDFs zum Öffnen und ein PDF-Symbol zum Dazulegen; unter „Dokumente“ steht
   „zu NäPA vom …“ mit Link. Hochladen zu einem Eintrag (`/hochladen?ma=&nachweis=`) und Öffnen solcher PDFs geht mit dem Recht `fortbildungen`, die
   Person selbst sieht ihre eigenen unter „Meine Zeit“; freie Dokumente der Akte brauchen weiter `akte`. Wird ein Eintrag gelöscht, bleiben die PDFs unter
   „Dokumente“, nur ohne Bezug (die Rückfrage sagt das).
 - `personal.js`: Ablagefelder nehmen mehrere Dateien nacheinander an (`multiple`) und lesen die Art aus dem Feld in `data-kategorie` (Vorgabe
   `#pe-kategorie`).
+
+## 0.1.0-beta.43
+
+Urlaubssperren und Warnung zur Mindestbesetzung, Wunsch des Nutzers vom 12.12.2026. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im Browser
+angesehen**; nur mit Tests.
+
+- **Urlaubssperren** (Einstellungen → Urlaub und Stundenkonto → Urlaubssperren, Recht `urlaub`; Tabelle `urlaubssperren`, DB 16): Zeitraum, freiwilliger
+  Grund (sehen alle) und „gilt für“ alle oder eine Art der Akte (MFA, Auszubildende …). In der Sperre lässt sich kein Urlaub und kein Freizeitausgleich
+  beantragen (`Urlaub::sperreFuer` in `beantragen`); die Praxisleitung trägt weiter ein. Schon genehmigter Urlaub bleibt, ein vorher gestellter offener
+  Antrag ist in der Liste der Anträge markiert. Das Antragsformular nennt die kommenden Sperren, der Kalender im Antrag und „Mein Jahr“ zeigen die Tage
+  mit rotem Strich (`sp`). Aktionen `sperre-neu|sperre-loeschen`.
+- **Mindestbesetzung beim Genehmigen:** Am Antrag stehen die Tage, an denen ohne die Person weniger Leute anwesend wären als unter „Mindestbesetzung“
+  verlangt (`Urlaub::unterbesetzt`; offene Anträge anderer zählen schon als abwesend, Feiertage und Schließtage nicht). „Genehmigen“ fragt dann nach;
+  es bleibt möglich. Vorher war der Antrag nur farbig markiert. Die Mindestbesetzung ist eine Zahl für die ganze Praxis, nicht je Berufsgruppe.
 
 ## 0.1.0-beta.42
 

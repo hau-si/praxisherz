@@ -477,6 +477,14 @@ try {
                     $darf($r['urlaub']);
                     Urlaub::einstellungenSpeichern($_POST);
                     pe_weiter($base . '/einstellungen#urlaub', 'urlaub-einst');
+                case 'sperre-neu':
+                    $darf($r['urlaub']);
+                    Urlaub::sperreSpeichern($_POST, $wer);
+                    pe_weiter($base . '/einstellungen#urlaubssperren', 'sperre-neu');
+                case 'sperre-loeschen':
+                    $darf($r['urlaub']);
+                    Urlaub::sperreLoeschen($id);
+                    pe_weiter($base . '/einstellungen#urlaubssperren', 'sperre-weg');
                 case 'frist-neu':
                     $darf($r['akte']);
                     Fristen::anlegen($ma, $_POST, $wer);

@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/kienzle/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 16;
+    public const VERSION = 17;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -317,6 +317,10 @@ final class Speicher {
             $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN schutz_bis TEXT NOT NULL DEFAULT \'\'');
         }
         if ($v < 16) {
+            // Urlaubssperren (Wunsch des Nutzers 12.12.2026): In diesem Zeitraum lässt sich kein Urlaub und kein Freizeitausgleich beantragen. fuer: '' = alle, sonst eine Art der Akte (mfa, azubi …).
+            $pdo->exec('CREATE TABLE urlaubssperren (id INTEGER PRIMARY KEY AUTOINCREMENT, von TEXT NOT NULL, bis TEXT NOT NULL, grund TEXT NOT NULL DEFAULT \'\', fuer TEXT NOT NULL DEFAULT \'\', zeit INTEGER NOT NULL, name TEXT NOT NULL DEFAULT \'\')');
+        }
+        if ($v < 17) {
             // Dokument gehört zu einem Fortbildungseintrag (Zertifikat, Rechnung): nachweise.id, 0 = ohne Bezug (Wunsch des Nutzers 12.12.2026).
             $pdo->exec('ALTER TABLE dokumente ADD COLUMN nachweis INTEGER NOT NULL DEFAULT 0');
         }
