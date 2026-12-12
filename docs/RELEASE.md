@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.286
+
+- Nur Begleitänderung zu Personal 0.1.0-beta.47 (Fortbildungen im Team und für mehrere, Fortbildung melden, Gesprächsprotokolle, Fristen ändern,
+  Checklisten Einarbeitung/Austritt, Arbeitszeugnis mit Klickvorlagen): Einträge in „Neu in Praxisherz“, Stichwörter der Suche, README, Hinweise
+  für neue Sitzungen. Nicht auf der VM.
+
 ## 0.22.0-beta.285
 
 - **Das Modul Fax ist entfernt; Fax senden gehört jetzt zum Modul Dokumente** (Dokumente 0.1.0-beta.4, Telefon 0.1.0-beta.101). Ein noch
