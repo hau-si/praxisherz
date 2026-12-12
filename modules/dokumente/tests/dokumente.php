@@ -86,6 +86,12 @@ Speicher::setzen('fax', '');
 file_put_contents("$dir/fax/eingang/fax2.pdf", dk_text_pdf([['Fax zwei']]));
 file_put_contents("$dir/fax/eingang/fax2.json", '{}');
 check(Verarbeitung::holen() === 0 && is_file("$dir/fax/eingang/fax2.pdf"), 'Fax abgeschaltet: nichts wird geholt');
+check(!is_file("$dir/fax/uebernimmt.json"), 'Fax abgeschaltet: keine Meldung an das Modul Fax');
+Speicher::setzen('fax', '1');
+Verarbeitung::faxMelden();
+$um = json_decode((string)file_get_contents("$dir/fax/uebernimmt.json"), true);
+check(is_array($um) && abs(time() - $um['zeit']) < 5 && array_keys($um) === ['zeit'], 'Meldung „Dokumente übernimmt die Faxe“ nur mit Zeit');
+Speicher::setzen('fax', '');
 unlink("$dir/fax/eingang/fax2.pdf"); unlink("$dir/fax/eingang/fax2.json");
 Speicher::setzen('fax', '1');
 

@@ -354,7 +354,7 @@ final class Ansicht {
         $faxDa = @is_dir(Verarbeitung::$fax);
         $o .= '<details class="fold" id="eingaenge" open><summary><h2>Eingänge</h2></summary><div class="fold-body"><h3>Scaneingang</h3><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
             . '(Benutzer und Passwort: Einrichtung → Dienste → Netzwerkordner). Jede PDF-, PNG- oder JPEG-Datei darin wird übernommen und danach aus dem Ordner entfernt.</p>'
-            . '<h3>Fax</h3>' . self::einstForm('eingaenge', self::haken('fax', 'Empfangene Faxe aus dem Modul Fax übernehmen', $w('fax'))
+            . '<h3>Fax</h3>' . self::einstForm('eingaenge', self::haken('fax', 'Empfangene Faxe aus dem Modul Fax übernehmen (sie liegen dann nur noch hier, nicht mehr im Faxeingang)', $w('fax'))
                 . '<p class="dk-klein">' . ($faxDa ? 'Das Modul Fax ist installiert. Die Faxe bleiben zusätzlich im Fax-Eingang.' : 'Das Modul Fax ist nicht installiert oder noch zu alt; es kommt nichts an.') . '</p><button class="button secondary">Speichern</button>')
             . '<h3>KIM</h3><p class="muted">Der Empfang von KIM-Nachrichten mit PDF-Anhang folgt in einer späteren Version.</p></div></details>';
 

@@ -250,6 +250,7 @@ final class Ansicht {
             return $o . '</table></section>';
         }
         $archiv = !empty($d['archiv']);
+        $dok = Fax::dokumenteUebernimmt() ? '<p class="notice">Neue Faxe erscheinen im Modul <a href="/dokumente/">Dokumente</a> (Posteingang). Hier stehen nur noch die früher empfangenen Faxe und Faxe, deren Empfang gescheitert ist.</p>' : '';
         $hier = $b . '/eingang' . ($archiv ? '?archiv=1' : '');
         $zahl = (int)($d['archivAnzahl'] ?? 0);
         $korbLink = ($archiv ? '<a class="button secondary" href="' . $b . '/eingang">Zum Eingang</a>'
@@ -262,8 +263,8 @@ final class Ansicht {
             . '<form method="get" class="fx-suchzeile" role="search">' . ($archiv ? '<input type="hidden" name="archiv" value="1">' : '') . '<input type="search" name="suche" value="' . fx_h($suche) . '" maxlength="100" placeholder="'
             . ($ocr ? 'Absender oder Faxtext suchen' : 'Absender suchen') . '" aria-label="Faxe durchsuchen"><button class="secondary" type="submit">Suchen</button>'
             . ($suche !== '' ? '<a class="button secondary" href="' . $hier . '">Alle zeigen</a>' : '') . $korbLink . '</form>';
-        if (!$d['eingang']) return '<section class="card">' . $kopf . '<p class="muted">' . ($suche !== '' ? 'Kein Fax gefunden.' : ($archiv ? 'Das Archiv ist leer.' : ($zahl > 0 ? 'Keine Faxe im Eingang. Erledigte Faxe stehen im Archiv.' : 'Noch keine Faxe empfangen.'))) . '</p></section>';
-        $o = '<section class="card">' . $kopf . ($suche !== '' ? '<p class="muted klein">' . count($d['eingang']) . ' Treffer</p>' : '')
+        if (!$d['eingang']) return $dok . '<section class="card">' . $kopf . '<p class="muted">' . ($suche !== '' ? 'Kein Fax gefunden.' : ($archiv ? 'Das Archiv ist leer.' : ($zahl > 0 ? 'Keine Faxe im Eingang. Erledigte Faxe stehen im Archiv.' : 'Noch keine Faxe empfangen.'))) . '</p></section>';
+        $o = $dok . '<section class="card">' . $kopf . ($suche !== '' ? '<p class="muted klein">' . count($d['eingang']) . ' Treffer</p>' : '')
             . '<table class="fx-tabelle"><tr><th>Empfangen</th><th>Absender</th><th>Seiten</th><th></th></tr>';
         foreach ($d['eingang'] as $e) {
             $abs = $e['kontakt'] !== '' ? fx_h($e['kontakt']) . '<div class="muted klein">' . fx_h(Fax::anzeige(Fax::nummer($e['absender']))) . '</div>'

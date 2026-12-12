@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.282",
+    "punkte": [
+      {
+        "titel": "Neue Faxe nur noch unter „Dokumente“",
+        "text": "Ist das Modul Dokumente installiert, erscheinen empfangene Faxe nur noch dort im Posteingang und nicht mehr doppelt im Faxeingang. Früher empfangene Faxe finden Sie weiter unter Fax → Eingang. Gesendet wird wie bisher im Modul Fax.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.281",
     "punkte": [
       {

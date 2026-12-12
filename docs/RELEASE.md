@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.282
+
+- Nur Begleitänderung zu Fax 0.1.0-beta.48 und Dokumente 0.1.0-beta.3 (neue Faxe liegen nur noch im Posteingang des Moduls Dokumente):
+  Austauschformat `uebernimmt.json` in `docs/MODUL-SCHNITTSTELLE.md`, Eintrag in „Neu in Praxisherz“, README.
+
 ## 0.22.0-beta.281
 
 - **KI-Anbieter als Verbindung der Basis** (Einrichtung → Verbindungen → KI-Anbieter): mehrere Anbieter nebeneinander (eigener Server im

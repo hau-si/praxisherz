@@ -452,7 +452,12 @@ final class Fax {
                 $ziel = self::ordner($nach) . '/' . $b;
                 if (@copy($f, $ziel)) {
                     @chmod($ziel, 0600); @unlink($f); $n++;
-                    if ($von === 'empfang' && str_ends_with($b, '.json')) { $neu[] = substr($b, 0, -5); self::anDokumente(substr($b, 0, -5)); }
+                    if ($von === 'empfang' && str_ends_with($b, '.json')) {
+                        $name = substr($b, 0, -5);
+                        $neu[] = $name;
+                        // Übernimmt das Modul Dokumente die Faxe, liegt das Fax nur noch dort (nicht doppelt im Faxeingang).
+                        if (self::anDokumente($name) && self::dokumenteUebernimmt()) { @unlink(self::ordner('eingang') . "/$name.pdf"); @unlink($ziel); }
+                    }
                 }
             }
         }
@@ -465,24 +470,34 @@ final class Fax {
      * zuletzt <name>.json mit {absender, zeit} – erst damit gilt das Paar dort als vollständig. Ohne das Modul Dokumente geschieht nichts;
      * ein Fehler hier hält den Faxeingang nie auf.
      */
-    private static function anDokumente(string $name): void {
-        if (!@is_dir(self::$dokumente)) return;
+    private static function anDokumente(string $name): bool {
+        if (!@is_dir(self::$dokumente)) return false;
         try {
             $pdf = self::ordner('eingang') . '/' . $name . '.pdf';
             $m = json_decode((string)@file_get_contents(self::ordner('eingang') . '/' . $name . '.json'), true);
-            if (!is_file($pdf) || !is_array($m) || (string)($m['status'] ?? 'ok') === 'fehler') return;
+            if (!is_file($pdf) || !is_array($m) || (string)($m['status'] ?? 'ok') === 'fehler') return false;
             $dir = self::$dokumente . '/eingang';
-            if (!is_dir($dir) && !@mkdir($dir, 0770)) return;
+            if (!is_dir($dir) && !@mkdir($dir, 0770)) return false;
             @chmod($dir, 0770);
-            if (!@copy($pdf, "$dir/$name.pdf")) return;
+            if (!@copy($pdf, "$dir/$name.pdf")) return false;
             @chmod("$dir/$name.pdf", 0660);
             $zeit = strtotime((string)($m['empfangen'] ?? '')) ?: time();
             file_put_contents("$dir/$name.json.neu", (string)json_encode(['absender' => preg_replace('/[^0-9+]/', '', (string)($m['absender'] ?? '')), 'zeit' => $zeit]));
             @chmod("$dir/$name.json.neu", 0660);
-            rename("$dir/$name.json.neu", "$dir/$name.json");
+            return rename("$dir/$name.json.neu", "$dir/$name.json");
         } catch (\Throwable $e) {
             error_log('fax: Kopie für das Modul Dokumente nicht möglich: ' . $e->getMessage());
+            return false;
         }
+    }
+
+    /**
+     * Übernimmt das Modul Dokumente gerade die empfangenen Faxe? Es meldet das jede Minute mit `uebernimmt.json` {zeit} im Austauschordner.
+     * Ist die Meldung älter als UEBERNAHME_FRIST (Modul entfernt, Übernahme ausgeschaltet, Dienst steht), bleiben neue Faxe wieder hier.
+     */
+    public static function dokumenteUebernimmt(): bool {
+        $m = json_decode((string)@file_get_contents(self::$dokumente . '/uebernimmt.json', false, null, 0, 500), true);
+        return is_array($m) && is_int($m['zeit'] ?? null) && abs(time() - $m['zeit']) <= self::UEBERNAHME_FRIST;
     }
 
     // ---- Benachrichtigung bei Faxeingang (Nachrichten-Ausgang der Basis) ----------------------------------------
@@ -519,7 +534,7 @@ final class Fax {
         $anzahl = count($namen);
         $praxis = trim((string)($k->praxis()['name'] ?? ''));
         $text = ($anzahl === 1 ? 'Ein neues Fax ist eingegangen' : "$anzahl neue Faxe sind eingegangen") . ($seiten > 0 ? " ($seiten " . ($seiten === 1 ? 'Seite' : 'Seiten') . ')' : '') . ".\n\n"
-            . "Öffnen: Praxisherz → Fax → Eingang.\n\nDiese Nachricht enthält aus Datenschutzgründen weder Absender noch Inhalt.\n"
+            . "Öffnen: Praxisherz → " . (self::dokumenteUebernimmt() ? "Dokumente" : "Fax → Eingang") . ".\n\nDiese Nachricht enthält aus Datenschutzgründen weder Absender noch Inhalt.\n"
             . ($praxis !== '' ? "\n$praxis\n" : '');
         try {
             self::meldenMerken($k, $k->mailSenden($an, $anzahl === 1 ? 'Neues Fax eingegangen' : "$anzahl neue Faxe eingegangen", $text));
@@ -709,6 +724,8 @@ final class Fax {
 
     public static function archivAnzahl(): int { return count(self::eingang('archiv')); }
 
+    /** So alt darf die Meldung des Moduls Dokumente höchstens sein, damit neue Faxe nur noch dort liegen (Sekunden). */
+    public const UEBERNAHME_FRIST = 600;
     public const PAPIERKORB_TAGE = 7;
 
     private static function eingangVerschieben(string $name, string $von, string $nach): void {

@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.3
+
+- **Empfangene Faxe liegen nur noch hier** (mit Fax ab 0.1.0-beta.48): Solange „Empfangene Faxe übernehmen“ eingeschaltet ist, meldet das
+  Modul das jede Minute an das Modul Fax; neue Faxe erscheinen dann nicht mehr zusätzlich im Faxeingang. Ausschalten stellt den früheren
+  Zustand wieder her. Nur mit Tests geprüft.
+
 ## 0.1.0-beta.2
 
 - **Die KI kommt jetzt aus der Basis** (ab Basis 0.22.0-beta.281, Einrichtung → Verbindungen → KI-Anbieter): Unter Dokumente → Einstellungen →

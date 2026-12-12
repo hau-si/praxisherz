@@ -113,6 +113,22 @@ $ab = Fax::abholen();
 $dk = json_decode((string)@file_get_contents("$dir/dokumente/eingang/20260101-140000_49301234500_1767276000123.json"), true);
 check(is_file("$dir/dokumente/eingang/20260101-140000_49301234500_1767276000123.pdf") && $dk === ['absender' => '49301234500', 'zeit' => 1767276000], 'Kopie für das Modul Dokumente: ' . json_encode($dk));
 check(count(glob("$dir/dokumente/eingang/*")) === 2, 'nur vollständige Faxe gehen an Dokumente');
+// Meldet das Modul Dokumente, dass es die Faxe übernimmt, liegt ein neues Fax nur noch dort; eine alte Meldung zählt nicht
+check(!Fax::dokumenteUebernimmt() && is_file("$dir/daten/eingang/20260101-140000_49301234500_1767276000123.pdf"), 'ohne Meldung bleibt das Fax auch im Faxeingang');
+$paar = fn(string $n) => [file_put_contents("$dir/austausch/empfang/$n.pdf", $pdf), file_put_contents("$dir/austausch/empfang/$n.json", json_encode(['empfangen' => '2026-01-02T09:00:00+00:00', 'absender' => '49301234500', 'seiten' => 1, 'status' => 'SUCCESS']))];
+file_put_contents("$dir/dokumente/uebernimmt.json", json_encode(['zeit' => time() - Fax::UEBERNAHME_FRIST - 60]));
+$paar('20260102-090000_49301234500_1767344400111');
+Fax::abholen();
+check(!Fax::dokumenteUebernimmt() && is_file("$dir/daten/eingang/20260102-090000_49301234500_1767344400111.pdf"), 'alte Meldung: Fax bleibt im Faxeingang');
+file_put_contents("$dir/dokumente/uebernimmt.json", json_encode(['zeit' => time()]));
+$paar('20260102-100000_49301234500_1767348000222');
+Fax::abholen();
+check(Fax::dokumenteUebernimmt() && !glob("$dir/daten/eingang/20260102-100000_*") && is_file("$dir/dokumente/eingang/20260102-100000_49301234500_1767348000222.json"), 'frische Meldung: Fax nur noch bei Dokumente');
+// Kann Dokumente das Fax nicht annehmen (Ordner nicht beschreibbar), bleibt es hier
+foreach (glob("$dir/dokumente/eingang/20260102-*") as $f) unlink($f);
+foreach (glob("$dir/daten/eingang/20260102-*") as $f) unlink($f);
+@unlink("$dir/daten/eingang-melden.json");
+unlink("$dir/dokumente/uebernimmt.json");
 Fax::$dokumente = "$dir/gibtesnicht";   // ohne das Modul Dokumente geschieht nichts
 check($ab === 8, "acht Dateien abgeholt ($ab)");
 check(is_file("$dir/austausch/empfang/20260101-150000_unbekannt_1767279600123.pdf"), 'unvollständiger Eingang bleibt');
@@ -498,6 +514,12 @@ check(preg_match('#<svg class="ico"[^>]*>.*?</svg> Labor Beispiel#', $html) === 
 check(substr_count($html, 'class="fx-empfaenger">') === 1 && substr_count($html, 'class="fx-empfaenger" hidden data-weitere') === 4, 'ein Empfänger, weitere über +');
 $html = Ansicht::seite('/eingang', $basis + ['eingang' => Fax::eingang()]);
 check(!Fax::eingang() || str_contains($html, 'data-vorschau="/fax/vorschau?art=eingang&amp;datei='), 'Eingang mit Vorschau beim Überfahren');
+check(!str_contains($html, 'Neue Faxe erscheinen im Modul'), 'ohne Meldung von Dokumente kein Hinweis');
+mkdir("$dir/dok2", 0700);
+file_put_contents("$dir/dok2/uebernimmt.json", json_encode(['zeit' => time()]));
+Fax::$dokumente = "$dir/dok2";
+check(str_contains(Ansicht::seite('/eingang', $basis + ['eingang' => Fax::eingang()]), 'Neue Faxe erscheinen im Modul <a href="/dokumente/">Dokumente</a>'), 'Hinweis im Faxeingang');
+Fax::$dokumente = "$dir/gibtesnicht";
 $html = Ansicht::seite('/protokoll', $basis + ['berichte' => Fax::berichte('protokoll')]);
 check(str_contains($html, 'Labor Beispiel') && str_contains($html, '030 9876543') === false && str_contains($html, '0309876543'), 'Protokoll-Seite');
 $grund = (new ReflectionMethod(Ansicht::class, 'grund'))->getClosure(null);

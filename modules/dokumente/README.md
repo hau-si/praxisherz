@@ -4,7 +4,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien. Versi
 
 ## Was es kann
 
-- **Eingänge:** Netzwerkordner „Scaneingang“ (PDF, PNG, JPEG vom Scanner), empfangene Faxe aus dem Modul Fax, Hochladen im Browser
+- **Eingänge:** Netzwerkordner „Scaneingang“ (PDF, PNG, JPEG vom Scanner), empfangene Faxe aus dem Modul Fax (sie liegen dann nur noch hier), Hochladen im Browser
   (auch per Ziehen auf die Liste). KIM-Nachrichten folgen in einer späteren Version.
 - **Aufbereitung** (jeder Schritt abschaltbar): leere Seiten entfernen, Text erkennen, wenn das Dokument keinen enthält (der Text liegt danach
   unsichtbar über dem Bild), Seiten gerade drehen, große Dateien verkleinern. Seiten lassen sich auch von Hand drehen und entfernen.

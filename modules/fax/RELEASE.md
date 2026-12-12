@@ -1,5 +1,16 @@
 # Release-Notizen Fax
 
+## 0.1.0-beta.48
+
+- **Neue Faxe nur noch im Modul Dokumente (erster Schritt der Zusammenlegung von Fax und Dokumente):** Ist das Modul Dokumente installiert
+  und übernimmt es die Faxe (dort Einstellungen → Eingänge, Vorgabe an), liegt ein empfangenes Fax nur noch im Posteingang von Dokumente und
+  nicht mehr zusätzlich im Faxeingang. Der Faxeingang zeigt dann einen Hinweis; früher empfangene Faxe und gescheiterte Empfänge bleiben dort.
+- Für solche Faxe entfallen im Modul Fax Texterkennung, Archiv und die Ablage im Netzwerkordner (die Aufbereitung macht Dokumente). Die
+  E-Mail „Neues Fax“ kommt weiter und nennt dann „Dokumente“ als Ort.
+- Sicherheit gegen Verlust: Meldet sich das Modul Dokumente länger als 10 Minuten nicht (entfernt, Übernahme ausgeschaltet, Dienst steht)
+  oder lässt sich das Fax nicht übergeben, bleibt es wie bisher im Faxeingang.
+- „Fax senden“, Telefonbuch und Sendeberichte bleiben vorerst im Modul Fax. Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem Fax.
+
 ## 0.1.0-beta.47
 
 - **Empfangene Faxe gehen zusätzlich an das neue Modul „Dokumente“** (Posteingang mit Aufbereitung, KI-Erfassung und Vidieren), wenn es
