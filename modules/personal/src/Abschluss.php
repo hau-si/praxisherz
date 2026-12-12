@@ -166,15 +166,14 @@ final class Abschluss {
             foreach ($t['eintraege'] as $e) {
                 if ($e['geht'] === 0) continue;
                 $tag0 = date('Y-m-d', $e['kommt']);
-                $null = (int)strtotime($tag0 . ' 00:00:00');
+                $mitternacht = (int)strtotime(Zeiten::plus($tag0, 1) . ' 00:00:00');   // nach der Uhr, nicht nach Minuten seit Mitternacht: stimmt auch in der Nacht der Zeitumstellung
                 $art = [];
                 foreach ([$tag0, Zeiten::plus($tag0, 1)] as $i => $d) $art[$i] = Urlaub::feiertag($d) ? 'feiertag' : ((int)date('N', (int)strtotime($d . ' 12:00:00')) === 7 ? 'sonntag' : '');
                 for ($x = $e['kommt']; $x < $e['geht']; $x += 60) {
                     foreach ($e['pausen'] as $p) if ($p['bis'] > 0 && $x >= $p['von'] && $x < $p['bis']) continue 2;
-                    $min = intdiv($x - $null, 60);
-                    $std = intdiv($min, 60) % 24;
+                    $std = (int)date('G', $x);
                     if ($std >= 20 || $std < 6) $out['nacht']++;
-                    $k = $art[min(1, intdiv($min, 1440))];
+                    $k = $art[$x < $mitternacht ? 0 : 1];
                     if ($k !== '') $out[$k]++;
                 }
             }

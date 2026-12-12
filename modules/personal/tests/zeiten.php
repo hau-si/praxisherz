@@ -119,8 +119,27 @@ Zeiten::stempeln($m, 'kommt');
 $z = Zeiten::stand($id)['eintrag'];
 check($z['kommt'] === $t('2026-12-02 13:04') && $z['um_kommt'] === 2, 'Umkleidezeit überschneidet nicht');
 Zeiten::$jetzt = $t('2026-12-02 18:00');
+Zeiten::stempeln($m, 'geht');   // zählt bis 18:04
+// Schon zurück, bevor die Umkleidezeit des Gehens um ist: Sie endet mit dem neuen Kommen, nichts zählt doppelt
+Zeiten::$jetzt = $t('2026-12-02 18:02');
+Zeiten::stempeln($m, 'kommt');
+$z = Zeiten::stand($id)['eintrag'];
+$alle = Zeiten::tage($m, '2026-12-02', '2026-12-02')['2026-12-02']['eintraege'];
+$davor = $alle[count($alle) - 2];
+check($z['kommt'] === $t('2026-12-02 18:02') && $z['um_kommt'] === 0 && $davor['geht'] === $t('2026-12-02 18:02') && $davor['um_geht'] === 2 && $davor['geht_roh'] === $t('2026-12-02 18:00'), 'schnelle Rückkehr: Umkleidezeit des Gehens gekürzt');
+Zeiten::$jetzt = $t('2026-12-02 18:30');
 Zeiten::stempeln($m, 'geht');
+Speicher::pdo()->prepare('DELETE FROM zeiten WHERE id = ?')->execute([$z['id']]);
+Speicher::pdo()->prepare('UPDATE zeiten SET geht = ?, um_geht = 4 WHERE id = ?')->execute([$t('2026-12-02 18:04'), $davor['id']]);
 Zeiten::einstellungenSpeichern(['zeit_an' => '1', 'zeit_pause_auto' => '1', 'zeit_selbst' => '1', 'zeit_fragen_an' => '1', 'zeit_fragen_ab' => '1']);
+// Nachtschicht in der Nacht der Zeitumstellung (25.10.2026: die Stunde von 2 bis 3 Uhr gibt es zweimal): „Gehen“ ist die Uhrzeit am nächsten Tag
+$nacht = Zeiten::nachtragen($id, ['tag' => '2026-10-24', 'kommt' => '22:00', 'geht' => '06:00', 'pausen' => '01:00-01:30', 'grund' => 'Nachtdienst nachgetragen'], $erika, true);
+$z = Zeiten::eintrag($nacht);
+check(date('Y-m-d H:i', $z['geht']) === '2026-10-25 06:00' && $z['geht'] - $z['kommt'] === 9 * 3600 && date('Y-m-d H:i', $z['pausen'][0]['von']) === '2026-10-25 01:00' && $z['pausen'][0]['bis'] - $z['pausen'][0]['von'] === 1800, 'Zeitumstellung: Gehen nach der Uhr, neun Stunden');
+$zu = \KienzlePersonal\Abschluss::zuschlag(Zeiten::tage($m, '2026-10-24', '2026-10-24'));
+check($zu['nacht'] === 510 && $zu['sonntag'] === 390, 'Zeitumstellung: Nacht- und Sonntagsminuten nach der Uhr');
+Speicher::pdo()->prepare('DELETE FROM zeiten WHERE id = ?')->execute([$nacht]);
+Speicher::pdo()->prepare('DELETE FROM pausen WHERE zeit = ?')->execute([$nacht]);
 
 // Ruhezeit unter 11 Stunden
 Zeiten::$jetzt = $t('2026-12-03 04:30');

@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.276
+
+- Gehört zu Personal 0.1.0-beta.42 (Nachtschicht bei der Zeitumstellung, Umkleidezeit bei schneller Rückkehr, Stempeln mit Karte unter Sperre). Die Basis
+  selbst ist unverändert. Nicht auf der VM.
+
 ## 0.22.0-beta.275
 
 - Aufgeräumt, ohne Änderung für Anwender: Die Seite „Einrichtung → Sicherheit → Karten“ steht in der eigenen Klasse `KartenSeite`
