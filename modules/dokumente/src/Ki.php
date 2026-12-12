@@ -179,7 +179,9 @@ final class Ki {
         if ($d['status'] === 'lesen') $felder['status'] = 'offen';
         Dokumente::setzen($id, $felder);
         Dokumente::vermerken($id, '', 'Von der KI gelesen' . ($a['angaben']['dringend'] ? ' (dringend)' : ''));
-        if (($felder['p_stand'] ?? '') === 'ki') {
+        // Was die Praxis schon besser weiß (eArztbrief, Regel, bekannter Absender), geht vor.
+        Wissen::anwenden($id, true);
+        if ((Dokumente::eins($id)['p_stand'] ?? '') === 'ki') {
             try { Akte::zuordnen($k, $id); } catch (\Throwable) { /* Suche steht dann als Knopf am Dokument */ }
         }
     }

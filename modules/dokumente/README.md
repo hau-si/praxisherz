@@ -4,6 +4,13 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 
 ## Was es kann
 
+- **Lernt und folgt Regeln, auch ohne KI:** Korrekturen an Art, Absender und Kurzname merkt sich das Modul je Faxnummer oder Adresse; feste
+  Regeln (Einstellungen → Regeln und Gelerntes) legen Art und Absender fest, legen immer vor oder räumen Werbung nach einigen Tagen weg.
+  Arztbriefe per KIM bringen Absender, Datum und Patient aus der beiliegenden Datei mit.
+- **Hilft beim Abarbeiten:** Sammelscans trennen und Teile zusammenfügen, Doppelte erkennen, Warnung vor der Ablage, wenn der Patient nicht
+  zum Text passt, Suche über alle Bereiche mit Filtern, mehrere Dokumente auf einmal erledigen, Tasten J/K/E, Hinweis auf zu lange liegendes
+  Dringendes und eine kleine Auswertung der letzten 30 Tage.
+
 - **Eingänge:** Netzwerkordner „Scaneingang“ (PDF, PNG, JPEG vom Scanner), empfangene Faxe (über die Leitung des Moduls Telefon), Hochladen im Browser
   (auch per Ziehen auf die Liste), **E-Mail-Postfächer** (IMAP/POP3, auch eFax) und **KIM** über das KIM-Clientmodul der Praxis: PDF- und
   Bildanhänge werden jede Minute abgeholt. Nur Empfang; gelöscht wird auf dem Server nur, wenn es am Postfach eingeschaltet ist.

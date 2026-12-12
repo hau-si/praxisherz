@@ -8,6 +8,9 @@ import test_postabruf as t  # noqa: E402
 
 pdf = Path(sys.argv[1]).read_bytes()
 bild = Path(sys.argv[3]).read_bytes()
+CDA = ('<?xml version="1.0" encoding="UTF-8"?><ClinicalDocument xmlns="urn:hl7-org:v3"><title>Arztbrief</title><effectiveTime value="20261210"/>'
+       '<recordTarget><patientRole><patient><name><given>Max</given><family>Mustermann</family></name><birthTime value="19500201"/></patient></patientRole></recordTarget>'
+       '<author><assignedAuthor><representedOrganization><name>Neurologische Praxis Beispielstadt</name></representedOrganization></assignedAuthor></author></ClinicalDocument>').encode()
 box = t.Postfach({
     'alt1': t.nachricht('Alter Brief', [('alt.pdf', pdf + b'%alt', 'application/pdf')]),
 })
@@ -24,5 +27,5 @@ for zeile in sys.stdin:   # Befehle des Tests: „neu“ legt neue Nachrichten i
         box.nachrichten['n3'] = t.nachricht('AU', [('au.pdf', pdf + b'%au', 'application/pdf')], {'X-KIM-Dienstkennung': 'eAU;Rueckmeldung;V1.0'})
         box.nachrichten['n4'] = t.nachricht('Gesperrt', [], {'X-KIM-DecryptionResult': '04'})
     elif befehl == 'entschluesselt':
-        box.nachrichten['n4'] = t.nachricht('Jetzt lesbar', [('kim.pdf', pdf + b'%kim', 'application/pdf')], {'X-KIM-DecryptionResult': '00'})
+        box.nachrichten['n4'] = t.nachricht('Jetzt lesbar', [('kim.pdf', pdf + b'%kim', 'application/pdf'), ('kim.xml', CDA, 'application/xml')], {'X-KIM-DecryptionResult': '00'})
     print(' '.join(sorted(box.nachrichten)), flush=True)

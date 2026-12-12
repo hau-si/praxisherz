@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.105
+
+- **Wählfeld lässt sich vorbelegen (für „Absender anrufen“ im Modul Dokumente, Auftrag des Nutzers 12.12.2026):** Die Startseite nimmt
+  `/telefon/?waehlen=<Nummer>` an und trägt die Nummer ins Wählfeld ein (nur Ziffern mit freiwilligem „+“, 3 bis 20 Stellen; alles andere
+  wird übergangen). Gewählt wird weiter erst mit dem Knopf. Test in `tests/seiten.php`. Nicht mit echter Anlage, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.104
 
 - **Gespräch mit der KI am Telefon (Auftrag des Nutzers 12.12.2026: „baue das live-gespräch am telefon mit der ki, wenn kein slot frei,
