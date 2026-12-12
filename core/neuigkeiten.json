@@ -1,4 +1,6 @@
 [
+  {"version": "0.22.0-beta.279", "punkte": [
+      {"titel": "Mindestbesetzung je Berufsgruppe", "text": "Unter Personal → Einstellungen → Urlaub und Stundenkonto können Sie jetzt zusätzlich je Berufsgruppe eine Mindestbesetzung verlangen, zum Beispiel mindestens 2 MFA. Im Urlaubsplan und am Urlaubsantrag sehen Sie, in welcher Gruppe es eng wird.", "link": "/personal/einstellungen#urlaub", "modul": "personal"}]},
   {"version": "0.22.0-beta.278", "punkte": [
       {"titel": "Fortbildung: vom Hinweis direkt zum Eintragen", "text": "Fehlt eine Fortbildung oder wird sie fällig, bringt Sie der „+“-Knopf in der Fristenliste, in „Meine Zeit“ und in der Akte direkt ins Formular „Eintragen“ – die Art ist schon gewählt.", "link": "/personal/team?ansicht=fristen", "modul": "personal"},
       {"titel": "Zertifikat und Rechnung am Fortbildungseintrag", "text": "Nach dem Eintragen legen Sie Zertifikat, Teilnahmebescheinigung oder Rechnung als PDF direkt dazu – auch mehrere auf einmal. Die Dateien liegen unter „Dokumente“ (neue Art „Rechnungen und Belege“) und stehen zugleich in der Zeile des Eintrags zum Öffnen.", "link": "/personal/team", "modul": "personal"}]},

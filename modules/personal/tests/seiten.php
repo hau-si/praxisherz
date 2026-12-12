@@ -639,6 +639,12 @@ check(ort($o) === '/personal/einstellungen?ok=urlaub-einst#urlaub', 'Einstellung
 check(str_contains(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin'), 'name="urlaub_verfall_hinweis"'), 'Einstellung „verfällt nur mit Hinweis“');
 $o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'erika', '', 'admin');
 check(str_contains($o, 'class="knapp"') && str_contains($o, 'Mindestbesetzung'), 'Mindestbesetzung im Plan');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin');
+check(str_contains($o, 'name="urlaub_mindest_mfa"') && str_contains($o, 'name="urlaub_mindest_arzt"') && str_contains($o, 'Mindestbesetzung insgesamt'), 'Einstellungen: Mindestbesetzung je Berufsgruppe');
+$o = aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-einst', 'urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'urlaub_mindest_mfa' => '40', 'urlaub_mindest_azubi' => '0', 'urlaub_mindest_arzt' => '0', 'urlaub_mindest_sonst' => '0', 'urlaub_mail' => '1', 'konto_ab' => '2026-12-01']));
+$o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'erika', '', 'admin');
+check(ort(aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin')) === '' && str_contains($o, 'class="knapp" title="Mindestbesetzung: MFA ') && str_contains($o, 'verlangt: MFA 40'), 'Plan: Mindestbesetzung der MFA unterschritten');
+aufruf($dir, '/personal/einstellungen', 'erika', '', 'admin', $post(['aktion' => 'urlaub-einst', 'urlaub_verfall' => '31.03.', 'urlaub_mindest' => '2', 'urlaub_mindest_mfa' => '0', 'urlaub_mindest_azubi' => '0', 'urlaub_mindest_arzt' => '0', 'urlaub_mindest_sonst' => '0', 'urlaub_mail' => '1', 'konto_ab' => '2026-12-01']));
 $o = aufruf($dir, '/personal/urlaub?ansicht=konto', 'anna', 'eigenes');
 check(str_contains($o, 'Mein Stundenkonto') && str_contains($o, 'Dezember 2026') && str_contains($o, 'geführt seit 01.12.2026') && !str_contains($o, 'konto-buchen'), 'Stundenkonto der MFA: ' . substr(strip_tags($o), 0, 0));
 $o = aufruf($dir, '/personal/urlaub?ansicht=konto&ma=1', 'erika', '', 'admin', $post(['aktion' => 'konto-buchen', 'ma' => '1', 'datum' => '2026-12-01', 'stunden' => '12:30', 'grund' => 'Startwert']));

@@ -25,7 +25,7 @@ final class Urlaub {
     /** Arten, die Urlaubstage kosten bzw. nur an Arbeitstagen zählen. */
     public const STATUS = ['beantragt' => 'beantragt', 'genehmigt' => 'genehmigt', 'abgelehnt' => 'abgelehnt', 'zurueck' => 'zurückgezogen'];
     public const HALB = ['' => 'ganzer Tag', 'vm' => 'nur vormittags frei', 'nm' => 'nur nachmittags frei'];
-    public const VORGABEN = ['urlaub_verfall' => '03-31', 'urlaub_verfall_hinweis' => '1', 'urlaub_mindest' => '0', 'urlaub_mail' => '1', 'urlaub_start' => '', 'urlaub_rundung' => 'auf', 'urlaub_alter' => '55', 'urlaub_alter_tage' => '2', 'urlaub_2412' => 'halb', 'urlaub_3112' => 'halb'];
+    public const VORGABEN = ['urlaub_verfall' => '03-31', 'urlaub_verfall_hinweis' => '1', 'urlaub_mindest' => '0', 'urlaub_mindest_mfa' => '0', 'urlaub_mindest_azubi' => '0', 'urlaub_mindest_arzt' => '0', 'urlaub_mindest_sonst' => '0', 'urlaub_mail' => '1', 'urlaub_start' => '', 'urlaub_rundung' => 'auf', 'urlaub_alter' => '55', 'urlaub_alter_tage' => '2', 'urlaub_2412' => 'halb', 'urlaub_3112' => 'halb'];
     /** Heiligabend und Silvester: so viel Urlaub kostet der Tag (und so viel Soll hat er). Vorgabe „halb“: nach dem Manteltarifvertrag MFA sind beide Tage ab 12 Uhr frei. */
     public const HALBTAGE = ['ganz' => 'ganzer Urlaubstag (normaler Arbeitstag)', 'halb' => 'halber Urlaubstag (ab Mittag frei)', 'frei' => 'kein Urlaubstag (ganzer Tag frei)'];
     /** Auf so viele Arbeitstage je Woche beziehen sich die Urlaubstage eines Vertragsstands mit „umrechnen“. */
@@ -77,7 +77,12 @@ final class Urlaub {
         $ab = Personal::datum($d['konto_ab'] ?? '', 'Stundenkonto führen ab');
         if (($d['urlaub_start'] ?? '') !== '') Speicher::einstellen('urlaub_start', (string)(int)Personal::zahl($d['urlaub_start'], 'Erstes vollständiges Jahr', 2000, 2100));
         Speicher::einstellen('urlaub_verfall', $v);
+        $je = [];
+        foreach (Personal::ARTEN as $art => $name) {
+            if (isset($d['urlaub_mindest_' . $art])) $je[$art] = (int)Personal::zahl($d['urlaub_mindest_' . $art], 'Mindestbesetzung ' . $name, 0, 200);
+        }
         Speicher::einstellen('urlaub_mindest', (string)$mind);
+        foreach ($je as $art => $n) Speicher::einstellen('urlaub_mindest_' . $art, (string)$n);
         Speicher::einstellen('urlaub_mail', ($d['urlaub_mail'] ?? '') === '1' ? '1' : '0');
         Speicher::einstellen('urlaub_verfall_hinweis', ($d['urlaub_verfall_hinweis'] ?? '') === '1' ? '1' : '0');
         if (isset($d['urlaub_rundung'])) {
@@ -559,11 +564,11 @@ final class Urlaub {
 
     /**
      * Mindestbesetzung (Einstellung urlaub_mindest): Arbeitstage der Person im Zeitraum, an denen ohne sie weniger Personen anwesend wären als verlangt.
-     * Offene Anträge anderer zählen schon als abwesend. Ohne Einstellung leer. @return list<array{tag:string,da:int}>
+     * Offene Anträge anderer zählen schon als abwesend. Geprüft werden die Zahl für alle und die der eigenen Berufsgruppe. Ohne Einstellung leer. @return list<array{tag:string,da:int,knapp:list<array{art:string,da:int,mind:int}>}>
      */
     public static function unterbesetzt(array $m, string $von, string $bis, ?array $team = null): array {
-        $mind = (int)self::einstellung('urlaub_mindest');
-        if ($mind <= 0) return [];
+        $mind = self::mindest();
+        if (!$mind) return [];
         $team ??= Personal::liste(true, self::heute());
         $bel = self::belegung($von, $bis);
         $pt = self::praxistage();
@@ -571,8 +576,8 @@ final class Urlaub {
         for ($d = $von, $i = 0; $d <= $bis && $i < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $i++) {
             if (!self::arbeitstag($m, $d) || isset($pt['feiertag'][$d]) || isset($pt['zu'][$d])) continue;
             $b = self::besetzung($team, $d, $bel);
-            $da = $b['da'] - (in_array((int)$m['id'], $b['weg'], true) ? 0 : 1);
-            if ($da < $mind) $out[] = ['tag' => $d, 'da' => $da];
+            $k = self::knapp($b, $mind, $m);
+            if ($k) $out[] = ['tag' => $d, 'da' => $k[0]['da'], 'knapp' => $k];
         }
         return $out;
     }
@@ -950,17 +955,56 @@ final class Urlaub {
      * Wer ist an einem Tag da? Zählt aktive Personen, für die der Tag ein Arbeitstag ist und die nicht ganztägig abwesend sind
      * (Beantragtes zählt als abwesend, damit die Vorschau beim Genehmigen stimmt).
      * @param list<array> $team
-     * @return array{da:int, soll:int, weg:list<int>}
+     * „je“ = Anwesende je Art der Beschäftigung.
+     * @return array{da:int, soll:int, weg:list<int>, je:array<string,int>}
      */
     public static function besetzung(array $team, string $tag, array $belegung): array {
         $da = $soll = 0;
-        $weg = [];
+        $weg = $je = [];
         foreach ($team as $m) {
             if (!self::arbeitstag($m, $tag)) continue;
             $soll++;
             $a = $belegung[(int)$m['id']][$tag] ?? null;
-            if ($a && $a['halb'] === '') $weg[] = (int)$m['id']; else $da++;
+            if ($a && $a['halb'] === '') $weg[] = (int)$m['id'];
+            else { $da++; $je[(string)$m['art']] = ($je[(string)$m['art']] ?? 0) + 1; }
         }
-        return ['da' => $da, 'soll' => $soll, 'weg' => $weg];
+        return ['da' => $da, 'soll' => $soll, 'weg' => $weg, 'je' => $je];
+    }
+
+    /** Eingestellte Mindestbesetzung, nur Werte über 0: '' = alle zusammen, sonst je Art der Beschäftigung. @return array<string,int> */
+    public static function mindest(): array {
+        $out = [];
+        foreach (['' => 'urlaub_mindest'] + array_combine(array_keys(Personal::ARTEN), array_map(static fn(string $a): string => 'urlaub_mindest_' . $a, array_keys(Personal::ARTEN))) as $art => $name) {
+            $n = (int)self::einstellung($name);
+            if ($n > 0) $out[(string)$art] = $n;
+        }
+        return $out;
+    }
+
+    /**
+     * Unterschrittene Grenzen eines Tages aus besetzung(). Mit $ohne: so, als fehlte diese Person zusätzlich –
+     * dann nur die Zahl für alle und die ihrer eigenen Berufsgruppe (an den anderen ändert sie nichts).
+     * @param array<string,int> $mind @return list<array{art:string,da:int,mind:int}>
+     */
+    public static function knapp(array $b, array $mind, ?array $ohne = null): array {
+        $ab = $ohne && !in_array((int)$ohne['id'], $b['weg'], true) ? 1 : 0;
+        $out = [];
+        foreach ($mind as $art => $n) {
+            $art = (string)$art;
+            if ($ohne && $art !== '' && $art !== (string)$ohne['art']) continue;
+            $da = ($art === '' ? $b['da'] : ($b['je'][$art] ?? 0)) - $ab;
+            if ($da < $n) $out[] = ['art' => $art, 'da' => max(0, $da), 'mind' => $n];
+        }
+        return $out;
+    }
+
+    /** „MFA 1 von 2, insgesamt 3 von 4“ @param list<array{art:string,da:int,mind:int}> $knapp */
+    public static function knappText(array $knapp): string {
+        return implode(', ', array_map(static fn(array $k): string => ($k['art'] === '' ? 'insgesamt' : Personal::ARTEN[$k['art']]) . ' ' . $k['da'] . ' von ' . $k['mind'], $knapp));
+    }
+
+    /** „insgesamt 4, MFA 2“ – die eingestellten Zahlen für Hinweistexte */
+    public static function mindestText(): string {
+        return implode(', ', array_map(static fn($art, int $n): string => ((string)$art === '' ? 'insgesamt' : Personal::ARTEN[$art]) . ' ' . $n, array_keys(self::mindest()), self::mindest()));
     }
 }

@@ -96,7 +96,7 @@ check(str_contains(json_encode(Personal::verlauf($a), JSON_UNESCAPED_UNICODE), '
 $bel = Urlaub::belegung('2027-02-01', '2027-02-28');
 check(array_keys($bel[$a]) === ['2027-02-08', '2027-02-09', '2027-02-10', '2027-02-11', '2027-02-12'], 'Belegung je Tag');
 $team = [$anna, $ben];
-check(Urlaub::besetzung($team, '2027-02-08', $bel) === ['da' => 0, 'soll' => 1, 'weg' => [$a]] && Urlaub::besetzung($team, '2027-02-15', $bel)['da'] === 1, 'Besetzung zählt nur, wer an dem Tag arbeitet');
+check(Urlaub::besetzung($team, '2027-02-08', $bel) === ['da' => 0, 'soll' => 1, 'weg' => [$a], 'je' => []] && Urlaub::besetzung($team, '2027-02-15', $bel)['da'] === 1, 'Besetzung zählt nur, wer an dem Tag arbeitet');
 
 // Heute nach dem Urlaub: genommen statt geplant
 $jetzt('2027-02-10 09:00');
@@ -547,6 +547,30 @@ Speicher::einstellen('urlaub_mindest', '50');
 $ub = Urlaub::unterbesetzt($max, '2028-10-02', '2028-10-03');
 check(count($ub) === 2 && $ub[0]['tag'] === '2028-10-02' && Urlaub::tageKurz(array_column($ub, 'tag')) === '02.10., 03.10.' && Urlaub::tageKurz(['2028-10-02', '2028-10-04', '2028-10-05'], 2) === '02.10., 04.10. und 1 weitere', 'Mindestbesetzung unterschritten: ' . json_encode($ub));
 Speicher::einstellen('urlaub_mindest', '0');
+// Mindestbesetzung je Berufsgruppe
+check(Urlaub::mindest() === [], 'keine Mindestbesetzung eingestellt');
+$andere = $max['art'] === 'azubi' ? 'mfa' : 'azubi';
+Speicher::einstellen('urlaub_mindest_' . $andere, '50');
+check(Urlaub::unterbesetzt($max, '2028-10-02', '2028-10-03') === [], 'Mindestbesetzung einer anderen Berufsgruppe betrifft die Person nicht');
+Speicher::einstellen('urlaub_mindest_' . $andere, '0');
+Speicher::einstellen('urlaub_mindest_' . $max['art'], '50');
+$ub = Urlaub::unterbesetzt($max, '2028-10-02', '2028-10-03');
+check(count($ub) === 2 && count($ub[0]['knapp']) === 1 && $ub[0]['knapp'][0]['art'] === $max['art'] && $ub[0]['knapp'][0]['mind'] === 50, 'Mindestbesetzung der eigenen Berufsgruppe unterschritten: ' . json_encode($ub));
+check(Urlaub::mindest() === [$max['art'] => 50] && Urlaub::mindestText() === Personal::ARTEN[$max['art']] . ' 50', 'eingestellte Zahlen: ' . Urlaub::mindestText());
+Speicher::einstellen('urlaub_mindest_' . $max['art'], '0');
+$bs = ['da' => 4, 'soll' => 5, 'weg' => [9], 'je' => ['mfa' => 2, 'arzt' => 2]];
+check(Urlaub::knapp($bs, ['' => 4, 'mfa' => 2, 'arzt' => 1]) === [], 'Besetzung reicht genau');
+$kn = Urlaub::knapp($bs, ['' => 4, 'mfa' => 2, 'arzt' => 1, 'azubi' => 1]);
+check($kn === [['art' => 'azubi', 'da' => 0, 'mind' => 1]] && Urlaub::knappText($kn) === 'Auszubildende/r 0 von 1', 'Gruppe ohne Anwesende ist unterschritten');
+$kn = Urlaub::knapp($bs, ['' => 4, 'mfa' => 2, 'arzt' => 3], ['id' => 3, 'art' => 'mfa']);
+check(Urlaub::knappText($kn) === 'insgesamt 3 von 4, MFA 1 von 2', 'ohne die Person: insgesamt und eigene Gruppe, nicht die Ärzte: ' . Urlaub::knappText($kn));
+check(Urlaub::knapp($bs, ['' => 4, 'mfa' => 2], ['id' => 9, 'art' => 'mfa']) === [], 'wer schon abwesend zählt, wird nicht doppelt abgezogen');
+Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'urlaub_mindest_mfa' => '2', 'konto_ab' => Konto::ab()]);
+check(Urlaub::mindest() === ['mfa' => 2], 'Mindestbesetzung je Gruppe gespeichert');
+Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'konto_ab' => Konto::ab()]);
+check(Urlaub::mindest() === ['mfa' => 2], 'fehlt das Feld, bleibt die Zahl der Gruppe');
+try { Urlaub::einstellungenSpeichern(['urlaub_verfall' => '31.03.', 'urlaub_mindest' => '0', 'urlaub_mindest_mfa' => '-1', 'konto_ab' => Konto::ab()]); check(false, 'negative Mindestbesetzung abgelehnt'); } catch (InvalidArgumentException) { check(true, 'negative Mindestbesetzung abgelehnt'); }
+Speicher::einstellen('urlaub_mindest_mfa', '0');
 Urlaub::loeschen($s2, $erika);
 Urlaub::sperreLoeschen($s1);
 Personal::loeschen($mx);
