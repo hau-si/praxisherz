@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import anlage  # noqa: E402
 import kzf_einfach  # noqa: E402
+import kzf_live  # noqa: E402
 
 VERBINDUNG = Path(os.environ.get('PRAXISHERZ_VERBINDUNG', '/etc/praxisherz/verbindungen/module/telefon.json'))
 QUELLE = 'praxisherz-zeiten'
@@ -48,6 +49,7 @@ def main() -> int:
             except (OSError, ValueError, AttributeError):
                 continue
     print(kzf_einfach.erzeugen(config, anlage.KZF_DATA, paket(), eigene=eigene))
+    print(kzf_live.erzeugen(config, anlage.KZF_DATA, DATA))      # feste Ansagen des Gesprächs mit der KI (lib/kzf_live.py)
     return 0
 
 

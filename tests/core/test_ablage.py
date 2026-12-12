@@ -895,6 +895,15 @@ class Ki(Verbindungen):
         self.assertEqual(url, 'https://api.openai.com/v1/responses')
         self.assertEqual(kopf['Authorization'], 'Bearer sk-erfundener-Schluessel-1')
         self.assertIs(json.loads(koerper)['store'], False)
+        # Mit JSON-Vorgabe steht das Wort „JSON“ im Text der Anfrage (OpenAI lehnt sie sonst mit HTTP 400 ab)
+        self.anfragen.clear()
+        self.auftrag('20261212-1000-openaj', {'art': 'text', 'anbieter': oid, 'anweisung': 'Antworten Sie mit einem JSON-Objekt.', 'text': 'Brief', 'json': True})
+        self.ki.abarbeiten(1, http=self.http('{"art": "sonstiges"}'))
+        self.assertEqual(self.ergebnis('20261212-1000-openaj')['text'], '{"art": "sonstiges"}')
+        k = json.loads(self.anfragen[0][2])
+        self.assertEqual(k['text'], {'format': {'type': 'json_object'}})
+        self.assertIn('json', k['input'].lower())
+        self.assertTrue(k['input'].endswith('Brief'))
         # Ohne Bestätigung (z. B. von Hand geänderte Datei) fragt der Dienst einen externen Anbieter nicht
         cfg = json.loads((self.t / 'etc/ki.json').read_text())
         for a in cfg['anbieter']:
@@ -925,6 +934,84 @@ class Ki(Verbindungen):
         os.utime(self.aus / '20261212-0900-alt.json', (time.time() - 3600, time.time() - 3600))
         self.ki.abarbeiten(1, http=self.http())
         self.assertIn('beschäftigt', self.ergebnis('20261212-0900-alt')['meldung'])
+
+    def test_plaetze_je_anbieter(self):
+        """Gleichzeitige Anfragen je Anbieter (Wunsch des Nutzers 12.12.2026): einstellbar 1 bis 8, Module erfahren die Zahl, der Verteiler hält sie ein."""
+        st = self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'plaetze': 3}})
+        self.assertEqual(st['ki']['anbieter'][0]['plaetze'], 3)
+        self.assertEqual(json.loads((self.t / 'etc/module/zeit.json').read_text())['ki']['anbieter'][0]['plaetze'], 3)
+        st = self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal}})            # ohne Angabe bleibt die gespeicherte Zahl
+        self.assertEqual(st['ki']['anbieter'][0]['plaetze'], 3)
+        for falsch in (0, 9, 'viele'):
+            self.assertFalse(self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'plaetze': falsch}})['letzte']['ok'])
+        self.assertEqual(self.ki.plaetze({}), 1)                                # ältere Einträge ohne Angabe
+        self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'plaetze': 2}})
+        tor = threading.Event()
+        gleichzeitig, hoechstens = [0], [0]
+        sperre = threading.Lock()
+        innen = self.http()
+
+        def langsam(url, kopf, koerper, zeit):
+            with sperre:
+                gleichzeitig[0] += 1
+                hoechstens[0] = max(hoechstens[0], gleichzeitig[0])
+            tor.wait(10)
+            with sperre:
+                gleichzeitig[0] -= 1
+            return innen(url, kopf, koerper, zeit)
+        for i in range(4):
+            self.auftrag(f'20261212-110{i}-text', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': f'Auftrag {i}'})
+            os.utime(self.aus / f'20261212-110{i}-text.json', (time.time() - 40 + i, time.time() - 40 + i))
+        v = self.ki.Verteiler(http=langsam)
+        self.assertEqual(v.schritt(), 2)                                        # zwei Plätze: zwei laufen, zwei warten
+        self.assertEqual(v.schritt(), 0)
+        self.assertEqual(v.belegt(self.lokal), 2)
+        ende = time.time() + 5
+        while gleichzeitig[0] < 2 and time.time() < ende:      # beide Anfragen sind unterwegs
+            time.sleep(0.01)
+        tor.set()
+        v.warten(10)
+        self.assertEqual(v.schritt(), 2)
+        v.warten(10)
+        self.assertEqual(hoechstens[0], 2)
+        self.assertEqual(sorted(p.name for p in self.aus.iterdir()), [f'20261212-110{i}-text.ergebnis' for i in range(4)])
+        self.assertEqual(json.loads((self.t / 'state-ki' / 'zaehler.json').read_text())['anzahl']['zeit'], 4)
+
+    def test_eilige_auftraege(self):
+        """Gespräche in Echtzeit: Aufträge „eil-…“ kommen zuerst, haben kurze Fristen, und solange ein Gespräch läuft, bleibt ein Platz dafür frei."""
+        self.auftrag('20261212-1200-dokument', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'Dokument'})
+        os.utime(self.aus / '20261212-1200-dokument.json', (time.time() - 60, time.time() - 60))
+        self.auftrag('eil-20261212-1201-anruf', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'Anruf'})
+        self.assertEqual([n for _, _, n, _ in self.ki.wartend(json.loads((self.t / 'etc/ki.json').read_text()))], ['eil-20261212-1201-anruf', '20261212-1200-dokument'])
+        fristen = []
+
+        def http(url, kopf, koerper, zeit):
+            fristen.append(zeit)
+            return self.http()(url, kopf, koerper, zeit)
+        v = self.ki.Verteiler(http=http)
+        self.assertEqual(v.schritt(), 1)                                        # ein Platz: nur der eilige
+        v.warten(10)
+        self.assertTrue((self.aus / 'eil-20261212-1201-anruf.ergebnis').exists())
+        self.assertEqual(fristen, [self.ki.EIL_ZEIT['text']])
+        self.assertEqual(v.schritt(), 0)                                        # kurz nach einem eiligen Auftrag bleibt der Platz für das Gespräch frei
+        self.assertTrue((self.aus / '20261212-1200-dokument.json').exists())
+        self.assertEqual(v.schritt(now=time.time() + self.ki.EIL_RESERVE + 1), 1)
+        v.warten(10)
+        self.assertEqual(self.ergebnis('20261212-1200-dokument')['stand'], 'fertig')
+        self.assertEqual(fristen[-1], self.ki.ZEIT['text'])
+        # Ein eiliger Auftrag, der zu lange liegt, wird abgelehnt statt spät beantwortet
+        self.auftrag('eil-20261212-1202-alt', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x'})
+        os.utime(self.aus / 'eil-20261212-1202-alt.json', (time.time() - 60, time.time() - 60))
+        v.schritt()
+        v.warten(10)
+        self.assertIn('beschäftigt', self.ergebnis('eil-20261212-1202-alt')['meldung'])
+        self.assertEqual(len(fristen), 2)
+        # Eilige zählen für sich (ein Gespräch braucht viele kleine Anfragen)
+        self.assertEqual(json.loads((self.t / 'state-ki' / 'zaehler.json').read_text())['anzahl'], {'zeit!': 1, 'zeit': 1})
+        # Vom Modul zurückgezogen, während er wartete: kein Ergebnis, kein Fehler
+        self.auftrag('eil-20261212-1203-weg', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x'})
+        self.ki._einer({}, 'zeit', self.aus, 'eil-20261212-1203-fehlt', 0)
+        self.assertFalse((self.aus / 'eil-20261212-1203-fehlt.ergebnis').exists())
 
     def test_pruefen(self):
         with mock.patch.object(self.ki, '_http', self.http('bereit')):

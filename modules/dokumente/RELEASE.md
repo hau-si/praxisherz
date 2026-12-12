@@ -26,7 +26,7 @@ Zehn Verbesserungen (Auswahl des Nutzers 12.12.2026 aus dreizehn Vorschlägen; k
 - **Liegezeiten:** Hinweis für Anmeldung und Ärzte, wenn Dringendes länger als eingestellt (Vorgabe 4 Stunden, Einstellungen → Vidieren
   und Aufbewahrung) niemand ärztlich gesehen hat. Einstellungen → Auswertung zeigt die letzten 30 Tage: Eingänge je Weg, Erledigtes,
   übliche Zeit bis erledigt und bis Dringendes gesehen ist – nie Namen oder Inhalte.
-- **Absender anrufen:** Bei Faxen mit Absendernummer öffnet ein Knopf das Modul Telefon mit vorbelegtem Wählfeld (ab Telefon beta.104).
+- **Absender anrufen:** Bei Faxen mit Absendernummer öffnet ein Knopf das Modul Telefon mit vorbelegtem Wählfeld (ab Telefon beta.105).
 - Nicht gebaut (Wunsch des Nutzers): Senden per KIM, Fax-Deckblatt, Aufgaben im Modul Aufgaben.
 - Nicht geprüft: echte eArztbriefe/KIM, T2med, VM; Schwelle der Doppelt-Erkennung (85 % gemeinsame Wörter) nur an erfundenen Texten.
 
