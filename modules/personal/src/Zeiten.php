@@ -146,9 +146,16 @@ final class Zeiten {
                     if ($s['stand'] !== 'aus') throw new InvalidArgumentException('Sie sind schon eingestempelt.');
                     $um = (int)self::einstellung('zeit_um_kommt');
                     // Nicht vor das Ende der letzten Anwesenheit zurückrechnen.
-                    $st = $p->prepare('SELECT MAX(geht) FROM zeiten WHERE mitarbeiter = ? AND geloescht = 0 AND geht > 0');
+                    $st = $p->prepare('SELECT id, kommt, geht, geht_roh FROM zeiten WHERE mitarbeiter = ? AND geloescht = 0 AND geht > 0 ORDER BY geht DESC LIMIT 1');
                     $st->execute([$ma]);
-                    $kommt = max($jetzt - $um * 60, (int)$st->fetchColumn());
+                    $vor = $st->fetch(\PDO::FETCH_ASSOC) ?: null;
+                    $letztes = $vor ? (int)$vor['geht'] : 0;
+                    // Schon zurück, bevor die Umkleidezeit des letzten Gehens um ist: Sie endet jetzt, sonst zählten die Minuten doppelt.
+                    if ($vor && $letztes > $jetzt && (int)$vor['geht_roh'] > 0 && (int)$vor['geht_roh'] <= $jetzt) {
+                        $letztes = max($jetzt, (int)$vor['kommt'] + 60);
+                        $p->prepare('UPDATE zeiten SET geht = ?, um_geht = ? WHERE id = ?')->execute([$letztes, max(0, intdiv($letztes - (int)$vor['geht_roh'], 60)), (int)$vor['id']]);
+                    }
+                    $kommt = max($jetzt - $um * 60, $letztes);
                     if ($kommt > $jetzt) $kommt = $jetzt;
                     $p->prepare('INSERT INTO zeiten (mitarbeiter, tag, kommt, kommt_roh, um_kommt, quelle, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?)')
                         ->execute([$ma, date('Y-m-d', $kommt), $kommt, $jetzt, intdiv($jetzt - $kommt, 60), $quelle, self::jetzt()]);
@@ -223,6 +230,35 @@ final class Zeiten {
         Personal::merken($ma, $wer, 'Zeiterfassung: besondere Prüfung der Arbeitszeit geändert');
     }
 
+    /** Führt $f unter der Schreibsperre der Datenbank aus (eigene Transaktion, wenn noch keine läuft): Lesen und Schreiben gehören dann zusammen. */
+    private static function gesperrt(callable $f): mixed {
+        $p = self::pdo();
+        if ($p->inTransaction()) return $f();
+        $p->beginTransaction();
+        try {
+            $p->exec('UPDATE einstellungen SET wert = wert WHERE 0');
+            $r = $f();
+            $p->commit();
+            return $r;
+        } catch (\Throwable $x) {
+            $p->rollBack();
+            throw $x;
+        }
+    }
+
+    /** Merkt die Marke unter dem Schlüssel in der Einstellung $name (höchstens $max Schlüssel). false = genau diese Marke war schon gemerkt. Von zwei Anfragen zugleich bekommt nur eine „true“. */
+    private static function einmal(string $name, string $schluessel, string $marke, int $max): bool {
+        return self::gesperrt(static function () use ($name, $schluessel, $marke, $max): bool {
+            $alle = json_decode(Speicher::einstellung($name, '{}'), true);
+            $alle = is_array($alle) ? $alle : [];
+            if (($alle[$schluessel] ?? '') === $marke) return false;
+            unset($alle[$schluessel]);
+            $alle[$schluessel] = $marke;
+            Speicher::einstellen($name, (string)json_encode(array_slice($alle, -$max, null, true)));
+            return true;
+        });
+    }
+
     /** Sekunden, in denen ein erneutes Auflegen derselben Karte nicht noch einmal stempelt (Karte verrutscht, zweimal aufgelegt). */
     public const KARTE_SPERRE = 120;
 
@@ -234,13 +270,8 @@ final class Zeiten {
     public static function karte(array $karte, ?int $jetzt = null): array {
         $jetzt ??= self::jetzt();
         $marke = hash('sha256', $karte['platz'] . '|' . $karte['login'] . '|' . $karte['seit']);
-        $name = 'karte_auflage';
-        $alle = json_decode(Speicher::einstellung($name, '{}'), true);
-        $alle = is_array($alle) ? $alle : [];
-        $schluessel = substr(hash('sha256', (string)$karte['platz']), 0, 16);
-        if (($alle[$schluessel] ?? '') === $marke) return ['neu' => false];
-        $alle[$schluessel] = $marke;
-        Speicher::einstellen($name, (string)json_encode(array_slice($alle, -50, null, true)));   // gemerkt, auch wenn das Stempeln scheitert: sonst käme die Meldung alle zwei Sekunden
+        // Gemerkt, auch wenn das Stempeln scheitert: sonst käme die Meldung alle zwei Sekunden.
+        if (!self::einmal('karte_auflage', substr(hash('sha256', (string)$karte['platz']), 0, 16), $marke, 50)) return ['neu' => false];
         $m = Personal::zumLogin((string)$karte['login'], date('Y-m-d', $jetzt));
         if (!$m || !$m['aktiv']) throw new InvalidArgumentException('Zu dieser Karte gibt es keine Personalakte mit diesem Benutzerkonto.');
         $st = self::pdo()->prepare('SELECT MAX(MAX(kommt_roh), MAX(geht_roh)) FROM zeiten WHERE mitarbeiter = ? AND geloescht = 0');
@@ -268,13 +299,7 @@ final class Zeiten {
         if (!$weiter && !$kommt) return null;
         $jetzt ??= self::jetzt();
         $marke = hash('sha256', $karte['platz'] . '|' . $login . '|' . $karte['seit']);
-        $alle = json_decode(Speicher::einstellung('karte_anmeldung', '{}'), true);
-        $alle = is_array($alle) ? $alle : [];
-        $schluessel = substr(hash('sha256', $login), 0, 16);
-        if (($alle[$schluessel] ?? '') === $marke) return null;
-        unset($alle[$schluessel]);
-        $alle[$schluessel] = $marke;
-        Speicher::einstellen('karte_anmeldung', (string)json_encode(array_slice($alle, -300, null, true)));
+        if (!self::einmal('karte_anmeldung', substr(hash('sha256', $login), 0, 16), $marke, 300)) return null;
         $m = Personal::zumLogin($login, date('Y-m-d', $jetzt));
         if (!$m || !$m['aktiv'] || (int)$m['zeit'] !== 1) return null;
         $seit = (int)$karte['seit'];
@@ -299,14 +324,21 @@ final class Zeiten {
     public static function kartenStempel(array $wuensche, ?int $jetzt = null): int {
         if (!$wuensche) return 0;
         $jetzt ??= self::jetzt();
-        $fertig = json_decode(Speicher::einstellung('karte_wuensche', '[]'), true);
-        $fertig = is_array($fertig) ? array_values(array_filter($fertig, 'is_string')) : [];
+        // Erst alle neuen Kennungen in einem Zug als verarbeitet merken (zwei Anfragen zugleich stempeln sonst beide), dann stempeln.
+        $neue = self::gesperrt(static function () use ($wuensche): array {
+            $fertig = json_decode(Speicher::einstellung('karte_wuensche', '[]'), true);
+            $fertig = is_array($fertig) ? array_values(array_filter($fertig, 'is_string')) : [];
+            $neue = [];
+            foreach ($wuensche as $w) {
+                if (!is_array($w) || !is_string($w['id'] ?? null) || in_array($w['id'], $fertig, true)) continue;
+                $fertig[] = $w['id'];
+                $neue[] = $w;
+            }
+            if ($neue) Speicher::einstellen('karte_wuensche', (string)json_encode(array_slice($fertig, -300)));
+            return $neue;
+        });
         $n = 0;
-        $neu = false;
-        foreach ($wuensche as $w) {
-            if (!is_array($w) || !is_string($w['id'] ?? null) || in_array($w['id'], $fertig, true)) continue;
-            $fertig[] = $w['id'];
-            $neu = true;
+        foreach ($neue as $w) {
             $zeit = (int)($w['zeit'] ?? 0);
             if (!self::an() || !in_array($w['art'] ?? '', ['geht', 'pause'], true) || $zeit <= 0 || $zeit > $jetzt + 120) continue;
             $m = Personal::zumLogin((string)($w['login'] ?? ''), date('Y-m-d', $zeit));
@@ -318,7 +350,6 @@ final class Zeiten {
                 // passt nicht zum Stand: verfällt
             }
         }
-        if ($neu) Speicher::einstellen('karte_wuensche', (string)json_encode(array_slice($fertig, -300)));
         return $n;
     }
 
@@ -693,7 +724,9 @@ final class Zeiten {
     private static function pruefen(array $d, string $tag, bool $offenErlaubt): array {
         $kommt = self::uhrzeit($d['kommt'] ?? '', $tag, 'Kommen');
         $geht = self::uhrzeit($d['geht'] ?? '', $tag, 'Gehen', $offenErlaubt);
-        if ($geht > 0 && $geht <= $kommt) $geht += 86400;   // über Mitternacht
+        // Über Mitternacht: dieselbe Uhrzeit am nächsten Kalendertag (nicht „plus 24 Stunden“ – in der Nacht der Zeitumstellung wäre das eine Stunde daneben).
+        $morgen = self::plus($tag, 1);
+        if ($geht > 0 && $geht <= $kommt) $geht = self::uhrzeit($d['geht'] ?? '', $morgen, 'Gehen');
         if ($geht > 0 && $geht - $kommt > self::LAENGE_MAX) throw new InvalidArgumentException('Zwischen Kommen und Gehen liegen mehr als 16 Stunden. Bitte die Uhrzeiten prüfen.');
         if ($kommt > self::jetzt() + 60 || $geht > self::jetzt() + self::UMKLEIDE_MAX * 60 + 60) throw new InvalidArgumentException('Die Zeit liegt in der Zukunft.');
         $pausen = [];
@@ -703,8 +736,8 @@ final class Zeiten {
             if (!preg_match('/^(\d{1,2}[:.]\d{2})\s*(?:-|–|bis)\s*(\d{1,2}[:.]\d{2})$/uD', $teil, $x)) throw new InvalidArgumentException('Pausen: bitte so eintragen: 12:00-12:30 (mehrere mit Komma).');
             $a = self::uhrzeit($x[1], $tag, 'Pause');
             $b = self::uhrzeit($x[2], $tag, 'Pause');
-            if ($a < $kommt) { $a += 86400; $b += 86400; }
-            if ($b <= $a) $b += 86400;
+            if ($a < $kommt) { $a = self::uhrzeit($x[1], $morgen, 'Pause'); $b = self::uhrzeit($x[2], $morgen, 'Pause'); }
+            if ($b <= $a) $b = self::uhrzeit($x[2], self::plus(date('Y-m-d', $a), 1), 'Pause');
             if ($geht === 0) throw new InvalidArgumentException('Pausen lassen sich erst eintragen, wenn „Gehen“ feststeht.');
             if ($a < $kommt || $b > $geht) throw new InvalidArgumentException('Die Pause ' . $x[1] . '–' . $x[2] . ' liegt nicht zwischen Kommen und Gehen.');
             $pausen[] = [$a, $b];

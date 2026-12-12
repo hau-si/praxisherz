@@ -1,5 +1,19 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.42
+
+Drei kleinere Punkte aus der Durchsicht, Auftrag des Nutzers vom 12.12.2026. **Nicht auf der VM, nicht mit echter Karte**; nur mit Tests.
+
+- **Nachtschicht in der Nacht der Zeitumstellung:** Beim Nachtragen und Korrigieren über Mitternacht ist „Gehen“ (und eine Pause nach Mitternacht) jetzt
+  die Uhrzeit am nächsten Kalendertag statt „plus 24 Stunden“ (`Zeiten::pruefen`); vorher stand das Gehen in dieser Nacht eine Stunde daneben. Die
+  Nacht-, Sonntags- und Feiertagsminuten fürs Lohnbüro rechnen nach der Uhr (`Abschluss::zuschlag`). Gestempelte Zeiten waren schon richtig. Die doppelte
+  Stunde im Herbst (2 bis 3 Uhr) lässt sich beim Eintragen von Hand weiterhin nicht unterscheiden.
+- **Umkleidezeit bei schneller Rückkehr:** Wer wieder kommt, bevor die Umkleidezeit des letzten Gehens abgelaufen ist, bekam diese Minuten doppelt. Jetzt
+  endet die Umkleidezeit des Gehens mit dem neuen Kommen (`um_geht` wird gekürzt, `geht_roh` bleibt).
+- **Stempeln mit Karte:** Das Merken „dieses Auflegen ist schon verarbeitet“ geschieht unter der Schreibsperre der Datenbank (`Zeiten::gesperrt|einmal`;
+  Terminal, Anmeldung mit der eigenen Karte, Stempel vom Sichtschutz). Zwei Anfragen im selben Augenblick konnten sonst beide stempeln (Kommen und sofort
+  Gehen).
+
 ## 0.1.0-beta.41
 
 Fünf Punkte aus der Durchsicht des Moduls, Auftrag des Nutzers vom 11.12.2026. Keine Entwürfe gezeigt. **Nicht rechtlich geprüft, nicht auf der VM,
