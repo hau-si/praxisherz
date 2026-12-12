@@ -6,7 +6,7 @@ use InvalidArgumentException;
 
 /** PDF-Dokumente der Personalakte; Dateien unter <daten>/dokumente/<sha256>.pdf (nur für das Modul lesbar). */
 final class Dokumente {
-    public const KATEGORIEN = ['vertrag' => 'Arbeitsvertrag und Nachträge', 'zeugnis' => 'Zeugnisse und Abschlüsse', 'zertifikat' => 'Zertifikate und Fortbildungen', 'nachweis' => 'Pflichtnachweise',
+    public const KATEGORIEN = ['vertrag' => 'Arbeitsvertrag und Nachträge', 'zeugnis' => 'Zeugnisse und Abschlüsse', 'zertifikat' => 'Zertifikate und Fortbildungen', 'rechnung' => 'Rechnungen und Belege', 'nachweis' => 'Pflichtnachweise',
         'erklaerung' => 'Erklärungen (Schweigepflicht, Datenschutz)', 'abmahnung' => 'Abmahnung und Schriftverkehr', 'sonst' => 'Sonstiges'];
     public const MAX = 7 * 1024 * 1024;
     public const JE_PERSON = 100;
@@ -14,15 +14,34 @@ final class Dokumente {
     private static function pdo(): \PDO { return Speicher::pdo(); }
     public static function ordner(): string { return Speicher::$data . '/dokumente'; }
 
+    /** Dokumente einer Person; bei Bezug zu einem Fortbildungseintrag mit `nachweis_name` und `nachweis_datum`. */
     public static function liste(int $mitarbeiter): array {
-        $st = self::pdo()->prepare('SELECT id, kategorie, titel, groesse, name, zeit FROM dokumente WHERE mitarbeiter = ? ORDER BY kategorie, zeit DESC, id DESC');
+        $st = self::pdo()->prepare('SELECT d.id, d.kategorie, d.titel, d.groesse, d.name, d.zeit, d.nachweis, a.name AS nachweis_name, n.datum AS nachweis_datum FROM dokumente d '
+            . 'LEFT JOIN nachweise n ON n.id = d.nachweis LEFT JOIN arten a ON a.id = n.art WHERE d.mitarbeiter = ? ORDER BY d.kategorie, d.zeit DESC, d.id DESC');
         $st->execute([$mitarbeiter]);
         return $st->fetchAll();
     }
 
-    public static function speichern(int $mitarbeiter, string $kategorie, mixed $titel, string $inhalt, array $wer): int {
+    /** Dokumente je Fortbildungseintrag einer Person: nachweise.id → Liste. */
+    public static function fuerNachweise(int $mitarbeiter): array {
+        $st = self::pdo()->prepare('SELECT id, kategorie, titel, groesse, nachweis FROM dokumente WHERE mitarbeiter = ? AND nachweis > 0 ORDER BY zeit, id');
+        $st->execute([$mitarbeiter]);
+        $out = [];
+        foreach ($st->fetchAll() as $d) $out[(int)$d['nachweis']][] = $d;
+        return $out;
+    }
+
+    /** Ein Fortbildungseintrag wurde gelöscht: seine Dokumente bleiben, nur ohne Bezug. */
+    public static function loesen(int $nachweis): void {
+        self::pdo()->prepare('UPDATE dokumente SET nachweis = 0 WHERE nachweis = ?')->execute([$nachweis]);
+    }
+
+    /** $nachweis > 0: das PDF gehört zu diesem Fortbildungseintrag derselben Person (Zertifikat, Rechnung). */
+    public static function speichern(int $mitarbeiter, string $kategorie, mixed $titel, string $inhalt, array $wer, int $nachweis = 0): int {
         if (!Personal::mitarbeiter($mitarbeiter)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
         if (!isset(self::KATEGORIEN[$kategorie])) throw new InvalidArgumentException('Bitte die Art des Dokuments wählen.');
+        $n = $nachweis > 0 ? Nachweise::eintrag($nachweis) : null;
+        if ($nachweis > 0 && (!$n || (int)$n['mitarbeiter'] !== $mitarbeiter)) throw new InvalidArgumentException('Diesen Fortbildungseintrag gibt es nicht mehr.');
         $titel = Personal::zeile(preg_replace('/\.pdf$/i', '', is_string($titel) ? basename(str_replace('\\', '/', $titel)) : ''), 'Titel des Dokuments', 100);
         if ($inhalt === '') throw new InvalidArgumentException('Die Datei ist leer.');
         if (strlen($inhalt) > self::MAX) throw new InvalidArgumentException('Die Datei ist zu groß (höchstens 7 MB).');
@@ -33,10 +52,10 @@ final class Dokumente {
         $datei = hash('sha256', $inhalt) . '.pdf';
         if (file_put_contents($dir . '/' . $datei, $inhalt, LOCK_EX) !== strlen($inhalt)) throw new \RuntimeException('Datei nicht speicherbar.');
         @chmod($dir . '/' . $datei, 0600);
-        self::pdo()->prepare('INSERT INTO dokumente (mitarbeiter, kategorie, titel, datei, groesse, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$mitarbeiter, $kategorie, $titel, $datei, strlen($inhalt), (string)$wer['login'], (string)$wer['name'], time()]);
+        self::pdo()->prepare('INSERT INTO dokumente (mitarbeiter, kategorie, titel, datei, groesse, login, name, zeit, nachweis) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$mitarbeiter, $kategorie, $titel, $datei, strlen($inhalt), (string)$wer['login'], (string)$wer['name'], time(), $n ? (int)$n['id'] : 0]);
         $id = (int)self::pdo()->lastInsertId();
-        Personal::merken($mitarbeiter, $wer, 'Dokument „' . $titel . '“ abgelegt');
+        Personal::merken($mitarbeiter, $wer, 'Dokument „' . $titel . '“ abgelegt' . ($n ? ' (zu ' . $n['art_name'] . ' vom ' . Personal::d((string)$n['datum']) . ')' : ''));
         return $id;
     }
 
@@ -59,11 +78,11 @@ final class Dokumente {
 
     /** @return array{titel:string,pfad:string,mitarbeiter:int}|null */
     public static function dokument(int $id): ?array {
-        $st = self::pdo()->prepare('SELECT titel, datei, mitarbeiter FROM dokumente WHERE id = ?');
+        $st = self::pdo()->prepare('SELECT titel, datei, mitarbeiter, nachweis FROM dokumente WHERE id = ?');
         $st->execute([$id]);
         $d = $st->fetch();
         if (!$d || !preg_match('/^[0-9a-f]{64}\.pdf$/D', (string)$d['datei']) || !is_file(self::ordner() . '/' . $d['datei'])) return null;
-        return ['titel' => (string)$d['titel'], 'pfad' => self::ordner() . '/' . $d['datei'], 'mitarbeiter' => (int)$d['mitarbeiter']];
+        return ['titel' => (string)$d['titel'], 'pfad' => self::ordner() . '/' . $d['datei'], 'mitarbeiter' => (int)$d['mitarbeiter'], 'nachweis' => (int)$d['nachweis']];
     }
 
     /** Löscht den Eintrag; die Datei nur, wenn kein anderer Eintrag sie nutzt (gleicher Inhalt = gleiche Datei). */

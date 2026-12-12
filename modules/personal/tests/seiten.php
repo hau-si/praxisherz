@@ -126,11 +126,38 @@ check(str_contains(aufruf($dir, '/personal/team?id=1', 'anna', 'eigenes'), '#COD
 $arten = db($dir)->query('SELECT id, name, monate FROM arten')->fetchAll();
 $naepa = (int)array_values(array_filter($arten, fn($a) => str_contains($a['name'], 'NäPA')))[0]['id'];
 $o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-eintragen', 'ma' => '1', 'art' => (string)$naepa, 'datum' => $tag('-37 months'), 'stunden' => '16']));
-check(ort($o) === '/personal/team?id=1&reiter=fortbildungen&ok=nachweis', 'Fortbildung eingetragen (Recht „fortbildungen“ genügt): ' . ort($o));
+check(preg_match('#^/personal/team\?id=1&reiter=fortbildungen&neu=([0-9]+)&ok=nachweis\#neu$#', ort($o), $mm) === 1, 'Fortbildung eingetragen (Recht „fortbildungen“ genügt), danach PDF dazulegen: ' . ort($o));
+$nwid = (int)$mm[1];
 $o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen');
 check(str_contains($o, 'NäPA') && str_contains($o, 'tag err') && !str_contains($o, 'name="vorname"'), 'Auffrischung überfällig; ohne „akte“ keine Stammdaten');
+check(str_contains($o, 'href="/personal/team?id=1&amp;reiter=fortbildungen&amp;art=' . $naepa . '#eintragen"') && str_contains($o, 'href="/personal/team?id=1&amp;reiter=fortbildungen&amp;neu=' . $nwid . '#neu"')
+    && str_contains($o, 'id="eintragen"') && !str_contains($o, 'id="neu"'), 'Stand-Liste verweist auf „Eintragen“, Zeile auf „PDF dazulegen“');
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen&art=' . $naepa, 'ben', 'eigenes,fortbildungen');
+check(str_contains($o, '<option value="' . $naepa . '" selected>'), 'Art aus dem Link vorgewählt');
+// PDF zum Eintrag: Recht „fortbildungen“ genügt, mehrere Dateien, erscheinen in der Zeile und unter Dokumente
+$pdfNw = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n";
+$kopfNw = ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64), 'HTTP_X_PERSONAL_DATEI' => rawurlencode('Zertifikat NäPA.pdf'), 'HTTP_X_PERSONAL_KATEGORIE' => 'zertifikat'];
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen&neu=' . $nwid, 'ben', 'eigenes,fortbildungen');
+check(str_contains($o, 'id="neu"') && str_contains($o, 'data-hochladen="/personal/hochladen?ma=1&amp;nachweis=' . $nwid . '"') && str_contains($o, 'data-kategorie="pe-kat-nw"') && str_contains($o, 'multiple'), 'Ablagefeld zum neuen Eintrag');
+check(str_contains(aufruf($dir, '/personal/hochladen?ma=1&nachweis=' . $nwid, 'ben', 'eigenes,fortbildungen', 'mitarbeiter', null, $kopfNw, $pdfNw), '{"ok":true}'), 'PDF zum Eintrag mit dem Recht „fortbildungen“');
+check(str_contains(aufruf($dir, '/personal/hochladen?ma=1&nachweis=' . $nwid, 'ben', 'eigenes,fortbildungen', 'mitarbeiter', null, ['HTTP_X_PERSONAL_DATEI' => rawurlencode('Rechnung Akademie.pdf'), 'HTTP_X_PERSONAL_KATEGORIE' => 'rechnung'] + $kopfNw, $pdfNw . ' '), '{"ok":true}'), 'zweites PDF (Rechnung)');
+check(str_contains(aufruf($dir, '/personal/hochladen?ma=2&nachweis=' . $nwid, 'ben', 'eigenes,fortbildungen', 'mitarbeiter', null, $kopfNw, $pdfNw), '#CODE=422'), 'Eintrag muss zur Akte gehören');
+check(str_contains(aufruf($dir, '/personal/hochladen?ma=1&nachweis=9999', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', null, $kopfNw, $pdfNw), '#CODE=422'), 'unbekannter Eintrag');
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen&neu=' . $nwid, 'ben', 'eigenes,fortbildungen');
+check(str_contains($o, 'Zertifikat NäPA') && str_contains($o, 'Rechnung Akademie') && str_contains($o, 'href="/personal/dokument/1"') && str_contains($o, 'href="/personal/dokument/2"'), 'beide PDFs am Eintrag');
+check(str_starts_with(aufruf($dir, '/personal/dokument/1', 'ben', 'eigenes,fortbildungen'), '%PDF-1.4') && str_starts_with(aufruf($dir, '/personal/dokument/2', 'anna', 'eigenes'), '%PDF-1.4'), 'PDF am Eintrag öffnen: Recht „fortbildungen“ oder die Person selbst');
+check(str_contains(aufruf($dir, '/personal/dokument/1', 'carla', 'eigenes'), '#CODE=403'), 'eine andere Person nicht');
+$o = aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin');
+check(str_contains($o, 'Rechnungen und Belege') && str_contains($o, '>zu NäPA') && str_contains($o, 'reiter=fortbildungen&amp;neu=' . $nwid . '#neu'), 'Dokumente zeigen den Bezug zur Fortbildung');
 $o = aufruf($dir, '/personal/', 'anna', 'eigenes');
-check(str_contains($o, 'NäPA'), 'Mein Bereich zeigt die eigene Fortbildung');
+check(str_contains($o, 'NäPA') && str_contains($o, 'href="/personal/dokument/1"') && !str_contains($o, 'PDF dazulegen'), 'Mein Bereich zeigt die eigene Fortbildung mit PDF, ohne Aktionen');
+// Eintrag löschen: PDFs bleiben unter Dokumente, ohne Bezug
+$o = aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-loeschen', 'id' => (string)$nwid]));
+check(str_contains(ort($o), 'ok=nachweis-weg') && str_contains(aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin'), 'Zertifikat NäPA') && str_contains(aufruf($dir, '/personal/dokument/1', 'erika', '', 'admin'), '%PDF')
+    && str_contains(aufruf($dir, '/personal/dokument/1', 'ben', 'eigenes,fortbildungen'), '#CODE=403'), 'Eintrag gelöscht: PDFs bleiben, aber nur noch mit Recht „akte“');
+foreach ([1, 2] as $wegId) aufruf($dir, '/personal/team?id=1&reiter=dokumente', 'erika', '', 'admin', $post(['aktion' => 'dokument-loeschen', 'id' => (string)$wegId]));
+db($dir)->exec("DELETE FROM sqlite_sequence WHERE name = 'dokumente'");   // die späteren Dokument-Tests rechnen mit der Kennung 1
+aufruf($dir, '/personal/team?id=1&reiter=fortbildungen', 'ben', 'eigenes,fortbildungen', 'mitarbeiter', $post(['aktion' => 'nachweis-eintragen', 'ma' => '1', 'art' => (string)$naepa, 'datum' => $tag('-37 months'), 'stunden' => '16']));
 
 // Fristen
 // Beginn der Berufsjahre: Rechner aus der Stufe und Tabelle der Abschnitte im Reiter Stammdaten
@@ -158,6 +185,7 @@ db($dir)->exec('DELETE FROM werdegang');
 aufruf($dir, '/personal/team?id=2', 'erika', '', 'admin', $post(['aktion' => 'frist-neu', 'ma' => '2', 'titel' => 'Berufsschulzeugnis vorlegen', 'datum' => $tag('+5 days')]));
 $o = aufruf($dir, '/personal/team?ansicht=fristen', 'erika', '', 'admin');
 check(str_contains($o, 'Berufsschulzeugnis vorlegen') && str_contains($o, 'Ende der Probezeit') && str_contains($o, 'Als erledigt abhaken') && str_contains($o, 'NäPA') && str_contains($o, 'class="zaehler"'), 'Fristenliste mit Zähler');
+check(str_contains($o, 'reiter=fortbildungen&amp;art=' . $naepa . '#eintragen" title="Eintragen"'), 'Fristenliste: offene Fortbildung verweist auf „Eintragen“');
 $o = aufruf($dir, '/personal/team?ansicht=fristen', 'erika', '', 'admin', $post(['aktion' => 'frist-erledigt', 'id' => '1']));
 check(str_contains(ort($o), 'ok=frist-weg') && !str_contains(aufruf($dir, '/personal/team?ansicht=fristen', 'erika', '', 'admin'), 'Berufsschulzeugnis vorlegen'), 'Frist abgehakt');
 

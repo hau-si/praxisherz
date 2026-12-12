@@ -248,6 +248,16 @@ Dokumente::loeschen($did2, $erika);
 check(is_file($d['pfad']), 'Datei bleibt, solange ein anderes Dokument sie nutzt');
 Dokumente::loeschen($did, $erika);
 check(!is_file($d['pfad']) && Dokumente::liste($anna) === [], 'Datei mit dem letzten Dokument gelöscht');
+// PDFs zu einem Fortbildungseintrag
+$nw = Nachweise::liste($anna)[0];
+$z1 = Dokumente::speichern($anna, 'zertifikat', 'Zertifikat.pdf', $pdf, $erika, (int)$nw['id']);
+$z2 = Dokumente::speichern($anna, 'rechnung', 'Rechnung.pdf', $pdf . ' ', $erika, (int)$nw['id']);
+check(array_column(Dokumente::fuerNachweise($anna)[(int)$nw['id']], 'titel') === ['Zertifikat', 'Rechnung'] && Dokumente::dokument($z1)['nachweis'] === (int)$nw['id']
+    && Dokumente::liste($anna)[0]['nachweis_name'] === $nw['art_name'] && str_contains(implode(' ', array_column(Personal::verlauf($anna), 'text')), '(zu ' . $nw['art_name'] . ' vom'), 'zwei PDFs am Eintrag, Bezug in Liste und Verlauf');
+check(fehler(fn() => Dokumente::speichern($carla, 'zertifikat', 'x.pdf', $pdf, $erika, (int)$nw['id']), 'Fortbildungseintrag') && fehler(fn() => Dokumente::speichern($anna, 'zertifikat', 'x.pdf', $pdf, $erika, 9999), 'Fortbildungseintrag'), 'fremder oder unbekannter Eintrag abgelehnt');
+Nachweise::loeschen((int)$nw['id'], $erika);
+check(Dokumente::fuerNachweise($anna) === [] && count(Dokumente::liste($anna)) === 2 && Dokumente::dokument($z2)['nachweis'] === 0, 'Eintrag gelöscht: PDFs bleiben ohne Bezug');
+foreach ([$z1, $z2] as $z) Dokumente::loeschen($z, $erika);
 
 // Fristen
 $fid = Fristen::anlegen($anna, ['titel' => 'Schlüssel zurückgeben', 'datum' => '2026-12-10'], $erika);

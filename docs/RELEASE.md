@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.277
+
+- Nur Begleitänderung zu Personal 0.1.0-beta.43 (offene Fortbildung → „Eintragen“, PDFs am Fortbildungseintrag): Eintrag in „Neu in Praxisherz“,
+  README und Arbeitsregeln. Kein Code der Basis geändert.
+
 ## 0.22.0-beta.276
 
 - Gehört zu Personal 0.1.0-beta.42 (Nachtschicht bei der Zeitumstellung, Umkleidezeit bei schneller Rückkehr, Stempeln mit Karte unter Sperre). Die Basis

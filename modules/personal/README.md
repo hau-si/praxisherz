@@ -30,7 +30,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Ohne Gehalt:** Für Ärztinnen und Ärzte, die Gesellschafter sind, gibt es den Vertragsstand „ohne Gehalt“ – Stunden, Arbeitstage, Urlaub, Zeiterfassung und Dienstplan mit Arbeitsplätzen bleiben, Beträge führt Praxisherz nicht.
 - **Heiligabend und Silvester:** ganzer, halber oder kein Urlaubstag – für die Praxis einstellbar und je Vertragsstand; Vorgabe nach Tarif (TV-Ärzte/VKA: ganzer Tag frei).
 - **Gehalt und Kosten:** Übersicht über alle Beschäftigten.
-- **Fortbildungen und Nachweise** mit Auffrischung (z. B. NäPA, Strahlenschutz, jährliche Unterweisungen); die Arten sind änderbar.
+- **Fortbildungen und Nachweise** mit Auffrischung (z. B. NäPA, Strahlenschutz, jährliche Unterweisungen); die Arten sind änderbar. Offene Fortbildungen führen aus den Fristen direkt ins Formular „Eintragen“; Zertifikat und Rechnung legen Sie als PDF am Eintrag ab (sie erscheinen auch unter „Dokumente“).
 - **Mitarbeitergespräche** mit Vorlagen je Art (Leitfragen für Jahres-, Probezeit-, Feedback-, Gehalts-, Rückkehr-, Kritik- und Ausbildungsgespräch; Inhalt verschlüsselt gespeichert) und **Dokumente** als PDF, nach Art geordnet, umbenennbar.
 - **Fristen** nach Datum, auf Wunsch einmal am Tag per E-Mail an die Praxisleitung; Hinweise auf der Startseite von Praxisherz.
 - **Meine Zeit:** Stempeluhr (Kommen, Pause, Gehen), eigene Woche mit Ist und Soll, eigene Zeiten des Monats; dazu der eigene Vertrag, die eigenen Fortbildungen und was ansteht.

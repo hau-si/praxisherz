@@ -47,26 +47,30 @@
     const stand = feld.querySelector('.pe-ablage-stand');
     const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
     const sagen = (text, fehler) => { stand.hidden = false; stand.textContent = text; stand.classList.toggle('fehler', !!fehler); };
-    const senden = (datei) => {
-      if (!datei) return;
-      if (datei.size > 7 * 1024 * 1024) { sagen('Die Datei ist zu groß (höchstens 7 MB).', true); return; }
-      sagen('„' + datei.name + '“ wird hochgeladen …');
-      fetch(feld.dataset.hochladen, { method: 'POST', credentials: 'same-origin', body: datei,
-        headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Personal-Datei': encodeURIComponent(datei.name),
-          'X-Personal-Kategorie': (document.getElementById('pe-kategorie') || {}).value || '' } })
-        .then((r) => r.json().catch(() => ({ error: 'Hochladen nicht möglich.' })).then((d) => ({ ok: r.ok, d })))
-        .then(({ ok, d }) => {
-          if (!ok || d.error) { sagen(d.error || 'Hochladen nicht möglich.', true); return; }
-          window.location.href = feld.dataset.weiter + (feld.dataset.weiter.includes('?') ? '&' : '?') + 'ok=dok';
+    // Auswahl der Art: data-kategorie nennt das Auswahlfeld (Vorgabe #pe-kategorie). Mehrere Dateien gehen nacheinander, danach lädt die Seite neu.
+    const kategorie = () => (document.getElementById(feld.dataset.kategorie || 'pe-kategorie') || {}).value || '';
+    const eine = (datei) => fetch(feld.dataset.hochladen, { method: 'POST', credentials: 'same-origin', body: datei,
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Personal-Datei': encodeURIComponent(datei.name), 'X-Personal-Kategorie': kategorie() } })
+      .then((r) => r.json().catch(() => ({ error: 'Hochladen nicht möglich.' })).then((d) => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => { if (!ok || d.error) throw new Error(d.error || 'Hochladen nicht möglich.'); });
+    const senden = (dateien) => {
+      const liste = Array.from(dateien || []).filter(Boolean);
+      if (!liste.length) return;
+      const gross = liste.find((d) => d.size > 7 * 1024 * 1024);
+      if (gross) { sagen('„' + gross.name + '“ ist zu groß (höchstens 7 MB).', true); return; }
+      liste.reduce((p, datei, i) => p.then(() => { sagen('„' + datei.name + '“ wird hochgeladen' + (liste.length > 1 ? ' (' + (i + 1) + ' von ' + liste.length + ')' : '') + ' …'); return eine(datei); }), Promise.resolve())
+        .then(() => {
+          const [weg, anker] = feld.dataset.weiter.split('#');
+          window.location.href = weg + (weg.includes('?') ? '&' : '?') + 'ok=dok' + (anker ? '#' + anker : '');
         })
-        .catch(() => sagen('Hochladen nicht möglich. Bitte die Verbindung prüfen.', true));
+        .catch((e) => sagen(e instanceof TypeError ? 'Hochladen nicht möglich. Bitte die Verbindung prüfen.' : e.message, true));
     };
     feld.addEventListener('click', (e) => { if (e.target !== wahl) wahl.click(); });
     feld.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wahl.click(); } });
-    wahl.addEventListener('change', () => senden(wahl.files[0]));
+    wahl.addEventListener('change', () => senden(wahl.files));
     ['dragenter', 'dragover'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.add('ziel'); }));
     ['dragleave', 'drop'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.remove('ziel'); }));
-    feld.addEventListener('drop', (e) => senden(e.dataTransfer.files[0]));
+    feld.addEventListener('drop', (e) => senden(e.dataTransfer.files));
   });
 
   // Urlaubsantrag: Der letzte Tag folgt dem ersten; im Kalender darunter setzt der erste Klick den ersten, der zweite den letzten Tag.
