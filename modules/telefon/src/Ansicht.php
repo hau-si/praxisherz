@@ -592,7 +592,7 @@ class Ansicht {
         $mein = (string)($c['mein'] ?? '');
         if ($c['waehlen'] ?? false) {
             $o .= '<form method="post" action="' . $b . '/" class="tf-waehlfeld"><input type="hidden" name="praxisherz-csrf" value="' . $h((string)$c['csrf']) . '"><input type="hidden" name="aktion" value="anrufen">'
-                . '<input name="nummer" inputmode="tel" maxlength="30" required placeholder="Nummer wählen …" aria-label="Nummer"' . ($mein === '' ? ' disabled' : '') . '>'
+                . '<input name="nummer" inputmode="tel" maxlength="30" required placeholder="Nummer wählen …" aria-label="Nummer" value="' . $h((string)($c['nummer_vor'] ?? '')) . '"' . ($mein === '' ? ' disabled' : '') . '>'
                 . '<button class="primary" type="submit" title="Wählen" aria-label="Wählen"' . ($mein === '' ? ' disabled' : '') . '>' . self::symbol('/anrufe') . '</button></form>';
         }
         if (($c['waehlen'] ?? false) || ($c['anrufe'] ?? false) || ($c['darf_schlange'] ?? false)) {

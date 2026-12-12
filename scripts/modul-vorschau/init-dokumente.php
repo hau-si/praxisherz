@@ -68,3 +68,12 @@ if (PraxisherzDokumente\Post::alle() === []) {
             'nutzer' => 'eingang@example.org', 'passwort' => $pw, 'ordner' => 'INBOX', 'loeschen' => true, 'erst' => false, 'stand' => []],
     ]));
 }
+// Regeln ohne KI und ein vermutlich doppeltes Dokument (erfunden).
+if (PraxisherzDokumente\Wissen::regeln() === []) {
+    Speicher::setzen('regeln', (string)json_encode([
+        ['id' => '1a2b3c4d', 'name' => 'Klinik Beispielstadt', 'quelle' => 'fax', 'herkunft' => '+4930123456', 'wort' => '', 'art' => 'krankenhaus', 'kurz' => 'Beispielstadt', 'absender' => 'Klinik Beispielstadt', 'arzt' => '*', 'arzt_name' => '', 'papierkorb' => 0],
+        ['id' => '5e6f7a8b', 'name' => 'Newsletter', 'quelle' => '', 'herkunft' => '', 'wort' => 'newsletter', 'art' => 'werbung', 'kurz' => '', 'absender' => '', 'arzt' => '', 'arzt_name' => '', 'papierkorb' => 3],
+    ], JSON_UNESCAPED_UNICODE));
+    $offen = Dokumente::liste('offen');
+    if (count($offen) >= 2) Dokumente::setzen((int)$offen[0]['id'], ['gleich' => (int)$offen[1]['id']]);
+}

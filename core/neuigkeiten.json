@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.294",
+    "punkte": [
+      {
+        "titel": "Dokumente: Regeln, gelernte Absender und mehr",
+        "text": "Der Posteingang merkt sich Ihre Korrekturen je Faxnummer oder Adresse, kennt feste Regeln ohne KI (Dokumente → Einstellungen → Regeln und Gelerntes), erkennt Doppelte, trennt Sammelscans („Ab hier neues Dokument“) und warnt vor der Ablage, wenn der Patient nicht zum Text passt.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Dokumente: schneller abarbeiten",
+        "text": "Die Suche findet jetzt auch Erledigtes, darunter gibt es Filter nach Art, Eingang und Zeitraum. Mit „Mehrere wählen“ erledigen Sie viele Dokumente auf einmal; die Tasten J und K blättern, E erledigt.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.293",
     "punkte": [
       {

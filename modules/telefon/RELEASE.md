@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.104
+
+- **Wählfeld lässt sich vorbelegen (für „Absender anrufen“ im Modul Dokumente, Auftrag des Nutzers 12.12.2026):** Die Startseite nimmt
+  `/telefon/?waehlen=<Nummer>` an und trägt die Nummer ins Wählfeld ein (nur Ziffern mit freiwilligem „+“, 3 bis 20 Stellen; alles andere
+  wird übergangen). Gewählt wird weiter erst mit dem Knopf. Test in `tests/seiten.php`. Nicht mit echter Anlage, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.103
 
 - **Übergangsregel entfernt (Basis 0.22.0-beta.292, Auftrag des Nutzers 12.12.2026):** `anlage.ami_secret` schreibt den Benutzernamen der

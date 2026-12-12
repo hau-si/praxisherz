@@ -644,6 +644,8 @@ try {
         $ohneAkte = $akte === null && $darfVorgaenge && $patienten && $auswahl !== null && Akte::ohneAkteAn() && method_exists($k, 't2medZugang') && $k->t2medZugang(60) !== null
             ? Akte::ohneAkteTreffer($auswahl, $patienten) : null;
         $inhalt = Ansicht::start($liste, $bereich, Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
+            // Vorbelegung des Wählfelds aus einem anderen Modul (z. B. „Absender anrufen“ in Dokumente): nur eine Nummer, gewählt wird erst auf Knopfdruck.
+            'nummer_vor' => is_string($_GET['waehlen'] ?? null) && preg_match('/^\+?[0-9]{3,20}$/D', $_GET['waehlen']) ? $_GET['waehlen'] : '',
             'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $meinName, 'status' => $status,
             'anrufe' => $darfAnrufe, 'stand' => $darfAnrufe ? $standLive : [], 'schlange' => $schlangeVon($standLive, $mein), 'darf_schlange' => $darfSchlange, 'cfg' => $cfg, 'platz' => $k->arbeitsplatz(), 'platz_telefon' => Anrufe::platzTelefon($k, $cfg), 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
             'aerzte' => $darfVorgaenge ? Vorgaenge::aerzte($k->personen(), $k->benutzer()) : [], 'verzeichnis' => $darfPatienten && Verzeichnis::stand()['anzahl'] > 0,

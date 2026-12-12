@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Ki, Post, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Ki, Post, Speicher, Verarbeitung, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -166,7 +166,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'regel-speichern', 'regel-loeschen', 'lernen' => 'admin',
             'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen' => 'fax',
             default => 'eingang',
         };
@@ -187,7 +187,7 @@ try {
                     Akte::waehlen($id, $text('pid'), $wer['name']);
                     dk_weiter($zurueck, 'gewaehlt');
                 case 'ablegen':
-                    Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name']);
+                    Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name'], null, !empty($_POST['trotzdem']));
                     dk_weiter($base . '/', 'abgelegt');
                 case 'an-arzt':
                     Dokumente::anArzt($id, $text('arzt'), $text('frage'), $wer, $personen);
@@ -219,6 +219,26 @@ try {
                 case 'seite-loeschen':
                     Verarbeitung::seiteLoeschen($id, (int)($_POST['seite'] ?? 0), $wer['name']);
                     dk_weiter($zurueck, 'seite-weg');
+                case 'teilen':
+                    Verarbeitung::teilen($id, (int)($_POST['seite'] ?? 0), $wer['name']);
+                    dk_weiter($zurueck, 'geteilt');
+                case 'anhaengen':
+                    Verarbeitung::anhaengen($id, (int)($_POST['anderes'] ?? 0), $wer['name']);
+                    dk_weiter($zurueck, 'angehaengt');
+                case 'stapel':
+                    Dokumente::stapel(is_array($_POST['ids'] ?? null) ? $_POST['ids'] : [], $text('was'), $wer['name']);
+                    dk_weiter($base . '/', 'stapel');
+                case 'regel-speichern':
+                    Wissen::regelSpeichern($_POST, $personen);
+                    dk_weiter($base . '/einstellungen#regeln', 'gespeichert');
+                case 'regel-loeschen':
+                    Wissen::regelLoeschen($text('regel'));
+                    dk_weiter($base . '/einstellungen#regeln', 'regel-weg');
+                    dk_weiter($base . '/einstellungen#regeln', 'gespeichert');
+                case 'lernen':
+                    Speicher::setzen('lernen', empty($_POST['lernen']) ? '0' : '1');
+                    if (!empty($_POST['vergessen'])) Wissen::vergessen();
+                    dk_weiter($base . '/einstellungen#regeln', 'gespeichert');
                 case 'neu-lesen':
                     // Der Dienst liest es beim nächsten Lauf (höchstens eine Minute); die Seite wartet nicht auf die KI.
                     $d = Dokumente::eins($id);
@@ -301,11 +321,15 @@ try {
                     if (!preg_match('/^[0-9]{1,4}$/D', $tage)) throw new InvalidArgumentException('Tage bitte als Zahl von 0 bis 9999.');
                     Speicher::setzen('aufbewahren', (string)(int)$tage);
                     Speicher::setzen('dringend_arzt', empty($_POST['dringend_arzt']) ? '' : '1');
+                    $stunden = trim($text('dringend_stunden'));
+                    if (!preg_match('/^[0-9]{1,2}$/D', $stunden) || (int)$stunden > 72) throw new InvalidArgumentException('Stunden bitte als Zahl von 0 bis 72 (0 = kein Hinweis).');
+                    Speicher::setzen('dringend_stunden', (string)(int)$stunden);
                     dk_weiter($base . '/einstellungen#ablauf', 'gespeichert');
                 default:
                     dk_weiter($zurueck, '', 'Unbekannte Aktion.');
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
+            if (in_array($aktion, ['regel-speichern', 'regel-loeschen', 'lernen'], true)) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu|[0-9a-f]{8})$/D', $text('wahl')) ? '?regel=' . $text('wahl') : '') . '#regeln', '', $e->getMessage());
             if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu-email|neu-kim|[0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
             dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker'], true) ? $base . '/einstellungen' : $zurueck, '', $e->getMessage());
         }

@@ -192,6 +192,26 @@ class Abruf(unittest.TestCase):
         return {'modus': 'abruf', 'protokoll': 'pop3', 'host': '127.0.0.1', 'port': port, 'sicher': 'ohne', 'abdruck': '', 'nutzer': 'eingang@example.org',
                 'passwort': 'geheim-nur-im-test', 'ordner': 'INBOX', 'kennt': [], 'weg': [], 'ziel': self.ordner, 'max': 20, 'ohne_dienste': ['eAU'], **mehr}
 
+    def test_earztbrief(self) -> None:
+        cda = ('<?xml version="1.0" encoding="UTF-8"?><ClinicalDocument xmlns="urn:hl7-org:v3"><title>Arztbrief</title><effectiveTime value="20261210"/>'
+               '<recordTarget><patientRole><patient><name><given>Max</given><family>Mustermann</family></name><birthTime value="19500201"/></patient></patientRole></recordTarget>'
+               '<author><assignedAuthor><representedOrganization><name>Neurologische Praxis Beispielstadt</name></representedOrganization></assignedAuthor></author></ClinicalDocument>').encode()
+        boese = cda.replace(b'<ClinicalDocument', b'<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/hostname">]><ClinicalDocument')
+        box = Postfach({'b1': nachricht('Arztbrief', [('arztbrief.pdf', PDF, 'application/pdf'), ('arztbrief.xml', cda, 'application/xml')], {'X-KIM-Dienstkennung': 'Arztbrief;VHitG-Versand;V1.2'}),
+                        'b2': nachricht('Arztbrief', [('brief.pdf', PDF + b'%b2', 'application/pdf'), ('brief.xml', boese, 'application/xml')]),
+                        'b3': nachricht('Anderes', [('x.pdf', PDF + b'%b3', 'application/pdf'), ('x.xml', b'<liste><eintrag/></liste>', 'application/xml')])})
+        port = self.starten(Pop3, box)
+        a = self.rufen(self.auftrag(port, kim=True))
+        n = {x['kennung']: x for x in a['nachrichten']}
+        self.assertEqual(n['b1']['brief'], {'absender': 'Neurologische Praxis Beispielstadt', 'datum': '2026-12-10', 'betreff': 'Arztbrief',
+                                            'patient': {'vorname': 'Max', 'nachname': 'Mustermann', 'geburtsdatum': '1950-02-01'}})
+        self.assertEqual([d['name'] for d in n['b1']['dateien']], ['arztbrief.pdf'])
+        self.assertNotIn('brief', n['b2'])   # Dateien mit DOCTYPE oder ENTITY werden nie gelesen
+        self.assertNotIn('brief', n['b3'])
+        # Ohne KIM (gewöhnliche E-Mail) wird die Datei nicht ausgewertet.
+        b = self.rufen(self.auftrag(port))
+        self.assertNotIn('brief', b['nachrichten'][0])
+
     def test_pop3(self) -> None:
         box = Postfach({
             'a1': nachricht('Entlassbrief', [('brief.pdf', PDF, 'application/pdf'), ('logo.png', b'\x89PNG\r\n\x1a\n' + b'k' * 500, 'image/png'), ('foto.jpg', JPEG, 'image/jpeg')]),

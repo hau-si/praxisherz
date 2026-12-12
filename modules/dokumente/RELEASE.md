@@ -1,5 +1,35 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.10
+
+Zehn Verbesserungen (Auswahl des Nutzers 12.12.2026 aus dreizehn Vorschlägen; keine Entwürfe gezeigt). Datenbank 5.
+
+- **Absender lernen:** Wird bei einem Fax, einer E-Mail oder einer KIM-Nachricht Art, Absender oder Kurzname korrigiert, merkt sich das
+  Modul die Zuordnung zur Faxnummer bzw. Adresse und setzt sie beim nächsten Dokument von dort gleich ein – auch ohne KI und vor deren
+  Vorschlag. Gemerkt wird nie etwas über Patienten. Aus- und zurücksetzbar unter Einstellungen → Regeln und Gelerntes.
+- **Regeln ohne KI** (Einstellungen → Regeln und Gelerntes, nur Admin, höchstens 30): Wenn Eingang, Absender (Nummer/Adresse enthält …)
+  und/oder ein Wort im Text zutreffen, dann Art, Absender, Kurzname festlegen, immer einer Ärztin, einem Arzt oder allen vorlegen und/oder
+  nach n Tagen in den Papierkorb legen. Dringendes, Vidiertes und Dokumente mit offener Aufgabe wandern nie von selbst in den Papierkorb.
+  Rang: eArztbrief vor Regel vor Gelerntem vor KI.
+- **eArztbrief:** Liegt einer KIM-Nachricht die Datei des Arztbriefs (CDA-XML) bei, stehen Absender, Datum, Titel und Patient daraus sofort
+  am Dokument. Dateien mit DOCTYPE oder ENTITY und Dateien über 2 MB werden nie gelesen. Nur aus der Spezifikation gebaut.
+- **Sammelscans:** Knopf „Ab hier neues Dokument“ an jeder Seite ab der zweiten; unter „Weiter“ lässt sich ein anderes offenes Dokument
+  anhängen (es wandert danach in den Papierkorb).
+- **Doppelte:** Kommt fast derselbe Text innerhalb von 30 Tagen noch einmal (z. B. per Fax und per KIM), zeigt das Dokument „Vermutlich
+  doppelt“ mit Verweis auf das andere; in der Liste steht „Doppelt?“. Gelöscht wird nichts von selbst.
+- **Patient prüfen vor der Ablage:** Stehen Nachname oder Geburtsdatum des zugeordneten Patienten nicht im Text, warnt die Patientenkarte,
+  und die Ablage in T2med verlangt den Haken „Der Patient stimmt“ (steht dann im Verlauf).
+- **Suche über alle Bereiche und Filter:** Die Suche findet jetzt auch Erledigtes und was beim Arzt liegt (Papierkorb nur, wenn man dort
+  sucht); darunter Filter nach Art, Eingang und Zeitraum.
+- **Stapel und Tastatur:** „Mehrere wählen“ über der Liste, dann „Erledigt“ oder „Papierkorb“ für alle gewählten (höchstens 100).
+  Tasten J/K = nächstes/voriges Dokument, E = erledigt, / = Suche.
+- **Liegezeiten:** Hinweis für Anmeldung und Ärzte, wenn Dringendes länger als eingestellt (Vorgabe 4 Stunden, Einstellungen → Vidieren
+  und Aufbewahrung) niemand ärztlich gesehen hat. Einstellungen → Auswertung zeigt die letzten 30 Tage: Eingänge je Weg, Erledigtes,
+  übliche Zeit bis erledigt und bis Dringendes gesehen ist – nie Namen oder Inhalte.
+- **Absender anrufen:** Bei Faxen mit Absendernummer öffnet ein Knopf das Modul Telefon mit vorbelegtem Wählfeld (ab Telefon beta.104).
+- Nicht gebaut (Wunsch des Nutzers): Senden per KIM, Fax-Deckblatt, Aufgaben im Modul Aufgaben.
+- Nicht geprüft: echte eArztbriefe/KIM, T2med, VM; Schwelle der Doppelt-Erkennung (85 % gemeinsame Wörter) nur an erfundenen Texten.
+
 ## 0.1.0-beta.9
 
 - **E-Mail und KIM als Eingang** (Einstellungen → E-Mail und KIM, nur Admin; Auftrag des Nutzers 12.12.2026, Anbieter des Nutzers: kv.dox):

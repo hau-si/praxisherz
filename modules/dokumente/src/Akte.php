@@ -79,13 +79,16 @@ final class Akte {
      * Dokument in die Akte legen, auf Wunsch mit Eintrag, und erledigen. Das Dokument geht nie doppelt (dok_ok); scheitert nur der Eintrag,
      * bleibt das Dokument offen und der Knopf schickt beim nächsten Mal nur noch ihn.
      */
-    public static function ablegen(\PraxisherzModul $k, int $id, bool $mitEintrag, string $wer, ?int $jetzt = null): void {
+    public static function ablegen(\PraxisherzModul $k, int $id, bool $mitEintrag, string $wer, ?int $jetzt = null, bool $trotzdem = false): void {
         $jetzt ??= time();
         $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         if (!in_array($d['status'], ['offen', 'vidiert'], true)) throw new \InvalidArgumentException($d['status'] === 'arzt' ? 'Das Dokument liegt noch bei Ärztin oder Arzt.' : 'Dieses Dokument lässt sich gerade nicht ablegen.');
         $grund = self::hindernis($k);
         if ($grund !== '') throw new \RuntimeException($grund);
         if ($d['p_stand'] !== 'gefunden' || $d['p_pid'] === '') throw new \InvalidArgumentException('Das Dokument ist noch keinem Patienten in T2med zugeordnet.');
+        // Passt der Patient zum Text? Sonst nur mit ausdrücklicher Bestätigung (falsche Akte ist der teuerste Fehler).
+        $zweifel = (int)$d['dok_ok'] ? '' : Wissen::patientPasst($d);
+        if ($zweifel !== '' && !$trotzdem) throw new \InvalidArgumentException($zweifel . ' Bitte den Patienten prüfen und die Ablage ausdrücklich bestätigen.');
         $datei = Dokumente::pfad($d);
         if (!(int)$d['dok_ok'] && (!is_file($datei) || filesize($datei) > self::MAX_AKTE)) throw new \InvalidArgumentException('Die Datei fehlt oder ist für die Akte zu groß (höchstens 10 MB).');
         $zugang = (array)$k->t2medZugang(60);
@@ -107,6 +110,6 @@ final class Akte {
             throw new \RuntimeException($e->getMessage());
         }
         Dokumente::setzen($id, ['status' => 'erledigt', 'abgelegt' => $jetzt, 'abgelegt_von' => mb_substr($wer, 0, 80), 'erledigt' => $jetzt, 'erledigt_von' => mb_substr($wer, 0, 80), 'fehler' => '']);
-        Dokumente::vermerken($id, $wer, 'In die T2med-Akte gelegt' . ($mitEintrag ? ' (mit Eintrag)' : ''));
+        Dokumente::vermerken($id, $wer, 'In die T2med-Akte gelegt' . ($mitEintrag ? ' (mit Eintrag)' : '') . ($zweifel !== '' ? ' – Patient trotz Hinweis bestätigt' : ''));
     }
 }
