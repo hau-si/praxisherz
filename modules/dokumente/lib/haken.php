@@ -13,6 +13,8 @@ try {
         Speicher::ordner('faxablage');
         Speicher::ordner('ausgang');
         Faxen::druckerDatei();
+        $buch = Faxen::buchUebernehmen();
+        if ($buch > 0) echo "Telefonbuch: $buch Einträge aus dem früheren Modul Fax übernommen.\n";
         Ki::markeSetzen();
         echo "Dokumente bereit.\n";
         exit(0);
@@ -23,6 +25,7 @@ try {
         $fertig = Verarbeitung::lauf();
         $weg = Dokumente::aufraeumen() + Faxen::aufraeumen();
         // Fax-Ausgang: Ordner „Fax-Ausgang“ übernehmen, Faxdrucker mit „sofort“ senden, Berichte der Telefonanlage abholen.
+        Faxen::buchUebernehmen();
         $faxNeu = Faxen::ordnerHolen();
         $faxLos = Faxen::sofortSenden();
         $faxFertig = Faxen::abgleichen();

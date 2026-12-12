@@ -11,7 +11,7 @@
 .dk .vg-reiter a.vg-tab { text-decoration: none; }
 .dk .vg-spalte form { margin: 0; }
 .dk label.ib { cursor: pointer; }
-.dk-datei { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.dk-datei { position: absolute; left: 0; width: 1px !important; min-width: 0 !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
 .dk-hochstand { margin: 0; font-size: 13px; color: #5c6e69; }
 .dk-dok { margin: 0; padding: 16px; min-width: 0; }
 .dk-leer { margin: 0; }
