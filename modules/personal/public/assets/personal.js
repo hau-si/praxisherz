@@ -103,6 +103,7 @@
       try { daten = JSON.parse(zr.querySelector('script').textContent) || daten; } catch (e) { /* ohne Feiertage */ }
       const feiertag = daten.feiertag && !Array.isArray(daten.feiertag) ? daten.feiertag : {};
       const zu = new Set(daten.zu || []);
+      const sperre = new Set(daten.sperre || []);
       const min = zr.dataset.min || '';
       const el = (name, klasse, text) => { const e = document.createElement(name); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; };
       const kopf = el('div', 'pe-zr-kopf');
@@ -152,7 +153,8 @@
             const b = el('button', '', String(+d.slice(8, 10)));
             b.type = 'button';
             b.dataset.d = d;
-            const name = feiertag[d] !== undefined ? (feiertag[d] || 'Feiertag') : (zu.has(d) ? 'Praxis geschlossen' : '');
+            const name = feiertag[d] !== undefined ? (feiertag[d] || 'Feiertag') : (zu.has(d) ? 'Praxis geschlossen' : (sperre.has(d) ? 'Urlaubssperre' : ''));
+            if (sperre.has(d)) b.classList.add('sp');
             if (feiertag[d] !== undefined) b.classList.add('ft'); else if (wtag(d) > 4) b.classList.add('we'); else if (zu.has(d)) b.classList.add('zu');
             if (d === zr.dataset.heute) b.classList.add('heute');
             b.title = deutsch(d) + (name ? ' · ' + name : '');

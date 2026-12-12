@@ -1,4 +1,6 @@
 [
+  {"version": "0.22.0-beta.277", "punkte": [
+      {"titel": "Urlaubssperren", "text": "Unter Personal → Einstellungen → Urlaub und Stundenkonto tragen Sie Zeiträume ein, in denen niemand Urlaub beantragen kann, zum Beispiel zum Quartalsbeginn. Beim Genehmigen eines Antrags sehen Sie jetzt außerdem die Tage, an denen die Mindestbesetzung unterschritten wäre.", "link": "/personal/einstellungen#urlaubssperren", "modul": "personal"}]},
   {"version": "0.22.0-beta.272", "punkte": [
       {"titel": "Resturlaub verfällt nur nach Hinweis", "text": "Resturlaub aus dem Vorjahr verfällt nur noch, wenn die Person vorher auf den Verfall hingewiesen wurde und das festgehalten ist. Sonst bleibt er stehen. Wer mehr Urlaub nimmt, als zusteht, hat im nächsten Jahr entsprechend weniger; beim Genehmigen sehen Sie, wenn die Tage nicht reichen.", "link": "/personal/urlaub?ansicht=team", "modul": "personal"},
       {"titel": "Eigene Arbeitszeit ändert niemand allein", "text": "Auch wer die Zeiten aller korrigieren darf, braucht für die eigene Zeit die Freigabe einer zweiten Person. Gibt es in Ihrer Praxis keine zweite Person mit diesem Recht, schalten Sie das unter Personal → Einstellungen → Zeiterfassung aus.", "link": "/personal/einstellungen#zeit", "modul": "personal"},
