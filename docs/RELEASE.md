@@ -5,6 +5,14 @@
 - **Begleitänderung zu Dokumente 0.1.0-beta.11 (Leseansicht mit Lesemodus):** Eintrag unter „Neu in Praxisherz“, Gestaltungsregel
   (Leseseiten dürfen breiter als 1400 px sein), Versionstabelle im README, Bilder. Am Code der Basis ändert sich nichts.
 
+## 0.22.0-beta.298
+
+- **Verständliche Fehler der Sicherung (Meldung des Nutzers 12.12.2026: nach einem Klick unter Sicherung stand nur „restic forget: sftp:…“).**
+  Bisher zeigte die Oberfläche die letzte Zeile der Ausgabe von restic; bei „kein Sicherungsarchiv am Ziel“ steht dort nur die Adresse.
+  Jetzt nennt `sicherung._restic_grund` bekannte Fälle in Worten (keine Sicherung am Ziel, gesperrt, Passwort passt nicht, keine
+  Berechtigung, Ziel nicht erreichbar) und sonst die Zeile mit „Fatal:“. Test in `tests/core/test_sicherung.py`. Die Ursache beim Nutzer ist
+  damit noch nicht geklärt; nicht auf der VM geprüft.
+
 ## 0.22.0-beta.297
 
 - **Begleitänderung zu Dokumente 0.1.0-beta.10 und Telefon 0.1.0-beta.105 (zehn Verbesserungen im Posteingang):** Suche der Seitenleiste

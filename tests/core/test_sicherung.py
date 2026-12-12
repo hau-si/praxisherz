@@ -187,6 +187,19 @@ class Sichern(Umgebung):
             self.s.probe()
         self.assertFalse(self.status()['letzte_probe']['ok'])
 
+    def test_restic_grund_verstaendlich(self):
+        g = self.s._restic_grund
+        fehlt = ('Fatal: repository does not exist: unable to open config file: stat /praxis/x/config: no such file or directory\n'
+                 'Is there a repository at the following location?\nsftp:praxis@192.0.2.10:praxis/praxisherz-sicherung\n')
+        self.assertIn('keine Sicherung', g(fehlt, 1))
+        self.assertNotIn('192.0.2.10', g(fehlt, 1))
+        self.assertIn('gesperrt', g('Fatal: unable to create lock in backend: repository is already locked exclusively by PID 1\nstorage ID 1\n'
+                                    'the `unlock` command can be used to remove stale locks\n', 1))
+        self.assertIn('Passwort', g('Fatal: wrong password or no key found\n', 1))
+        self.assertIn('nicht erreichbar', g('Fatal: unable to open repository at sftp:a@b:c: unable to start the sftp session, error: EOF\n', 1))
+        self.assertEqual(g('Fatal: etwas Unbekanntes\nzweite Zeile\n', 1), 'Fatal: etwas Unbekanntes')
+        self.assertEqual(g('', 3), 'Fehler 3')
+
     def test_ablauf_nach_alter(self):
         self.ready()
         now = time.time()
