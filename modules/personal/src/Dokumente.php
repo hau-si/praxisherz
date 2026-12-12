@@ -60,18 +60,29 @@ final class Dokumente {
     }
 
     /** Titel und Art eines Dokuments ändern (die Datei bleibt). Liefert die Akte (Mitarbeiter-ID). */
-    public static function aendern(int $id, mixed $titel, mixed $kategorie, array $wer): int {
-        $st = self::pdo()->prepare('SELECT titel, kategorie, mitarbeiter FROM dokumente WHERE id = ?');
+    /**
+     * Titel, Art und Bezug zu einem Fortbildungseintrag ändern. $nachweis null = Bezug lassen, 0 = Bezug entfernen, sonst Eintrag derselben Person.
+     * @return int Mitarbeiter
+     */
+    public static function aendern(int $id, mixed $titel, mixed $kategorie, array $wer, ?int $nachweis = null): int {
+        $st = self::pdo()->prepare('SELECT titel, kategorie, mitarbeiter, nachweis FROM dokumente WHERE id = ?');
         $st->execute([$id]);
         $d = $st->fetch();
         if (!$d) throw new InvalidArgumentException('Dieses Dokument gibt es nicht mehr.');
         if (!is_string($kategorie) || !isset(self::KATEGORIEN[$kategorie])) throw new InvalidArgumentException('Bitte die Art des Dokuments wählen.');
         $titel = Personal::zeile($titel, 'Titel des Dokuments', 100);
-        if ($titel === $d['titel'] && $kategorie === $d['kategorie']) return (int)$d['mitarbeiter'];
-        self::pdo()->prepare('UPDATE dokumente SET titel = ?, kategorie = ? WHERE id = ?')->execute([$titel, $kategorie, $id]);
+        $nachweis ??= (int)$d['nachweis'];
+        $eintrag = null;
+        if ($nachweis > 0) {
+            $eintrag = Nachweise::eintrag($nachweis);
+            if (!$eintrag || (int)$eintrag['mitarbeiter'] !== (int)$d['mitarbeiter']) throw new InvalidArgumentException('Diesen Fortbildungseintrag gibt es nicht mehr.');
+        }
+        if ($titel === $d['titel'] && $kategorie === $d['kategorie'] && $nachweis === (int)$d['nachweis']) return (int)$d['mitarbeiter'];
+        self::pdo()->prepare('UPDATE dokumente SET titel = ?, kategorie = ?, nachweis = ? WHERE id = ?')->execute([$titel, $kategorie, $nachweis, $id]);
         $was = [];
         if ($titel !== $d['titel']) $was[] = 'umbenannt in „' . $titel . '“';
         if ($kategorie !== $d['kategorie']) $was[] = 'verschoben nach „' . self::KATEGORIEN[$kategorie] . '“';
+        if ($nachweis !== (int)$d['nachweis']) $was[] = $eintrag ? 'zugeordnet zu ' . $eintrag['art_name'] . ' vom ' . Personal::d((string)$eintrag['datum']) : 'vom Fortbildungseintrag gelöst';
         Personal::merken((int)$d['mitarbeiter'], $wer, 'Dokument „' . $d['titel'] . '“ ' . implode(' und ', $was));
         return (int)$d['mitarbeiter'];
     }

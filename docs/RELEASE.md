@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.283
+
+- Nur Begleitänderung zu Personal 0.1.0-beta.46 (Fortbildungseintrag ändern, Fortbildung aus dem Urlaubsplan, Sprünge aus den Fristen,
+  Fortbildungskosten und Stunden-Soll, Dokumente suchen und zuordnen): Einträge in „Neu in Praxisherz“, Stichwörter der Suche, README, Hinweise für
+  neue Sitzungen. Nicht auf der VM.
+
 ## 0.22.0-beta.282
 
 - Nur Begleitänderung zu Fax 0.1.0-beta.48 und Dokumente 0.1.0-beta.3 (neue Faxe liegen nur noch im Posteingang des Moduls Dokumente):

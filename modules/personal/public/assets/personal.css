@@ -87,6 +87,9 @@ details.pe-gespraech { margin: 8px 0; }
 .pe-ablage-stand.fehler { color: #993d2b; }
 .pe-nw-neu { border: 1px solid #b9c7c3; border-radius: 12px; padding: 4px 16px 12px; margin: 14px 0; background: #f1f5f4; }
 .pe-nw-neu h3 { margin-top: 10px; }
+.pe-stunden .tag { margin-left: 4px; }
+.pe-doksuche input[type="search"] { max-width: 320px; }
+ul.pe-doks[hidden], .pe-dok-kat[hidden] { display: none; }
 a.pe-dok { white-space: nowrap; }
 a.pe-dok svg { vertical-align: -3px; }
 

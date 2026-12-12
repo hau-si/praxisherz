@@ -11,6 +11,21 @@
     });
   }
 
+  // Dokumente: Liste nach Titel (und Bezug zur Fortbildung) filtern; leere Überschriften verschwinden mit
+  const dokSuche = document.querySelector('[data-pe-doksuche]');
+  if (dokSuche) {
+    dokSuche.addEventListener('input', () => {
+      const q = dokSuche.value.trim().toLowerCase();
+      document.querySelectorAll('ul.pe-doks li[data-titel]').forEach((z) => { z.hidden = q !== '' && !z.dataset.titel.includes(q); });
+      document.querySelectorAll('ul.pe-doks').forEach((ul) => {
+        const leer = !Array.from(ul.children).some((li) => !li.hidden);
+        ul.hidden = leer;
+        const h = ul.previousElementSibling;
+        if (h && h.classList.contains('pe-dok-kat')) h.hidden = leer;
+      });
+    });
+  }
+
   // Vertrag: nur die Felder zeigen, die zur Wahl passen (Gehalt nach Tarif | eigenes Gehalt; Sonderzahlung als Betrag)
   const koppeln = (wahl, merkmal) => {
     document.querySelectorAll('select[' + wahl + ']').forEach((sel) => {

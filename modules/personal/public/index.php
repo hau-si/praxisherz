@@ -343,13 +343,25 @@ try {
                     $darf($r['fortbildungen']);
                     $neu = Nachweise::eintragen($ma, $_POST, $wer);
                     pe_weiter($akte($ma, 'fortbildungen') . '&neu=' . $neu . '#neu', 'nachweis');
+                case 'nachweis-aendern':
+                    $darf($r['fortbildungen']);
+                    try {
+                        $mid = Nachweise::aendern($id, $_POST, $wer);
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($akte($ma, 'fortbildungen') . '&nw=' . $id . '#nw', '', $e->getMessage());
+                    }
+                    pe_weiter($akte($mid, 'fortbildungen'), 'nachweis-geaendert');
+                case 'fortbildung-soll':
+                    $darf($r['fortbildungen']);
+                    Nachweise::sollSpeichern($_POST['soll'] ?? '');
+                    pe_weiter($base . '/einstellungen#arten', 'fortbildung-soll');
                 case 'nachweis-loeschen':
                     $darf($r['fortbildungen']);
                     pe_weiter($akte(Nachweise::loeschen($id, $wer), 'fortbildungen'), 'nachweis-weg');
                 case 'dokument-aendern':
                     $darf($r['akte']);
                     try {
-                        $mid = Dokumente::aendern($id, $_POST['titel'] ?? '', $_POST['kategorie'] ?? '', $wer);
+                        $mid = Dokumente::aendern($id, $_POST['titel'] ?? '', $_POST['kategorie'] ?? '', $wer, isset($_POST['nachweis']) ? (int)$_POST['nachweis'] : null);
                     } catch (InvalidArgumentException $e) {
                         pe_weiter($akte($ma, 'dokumente') . '&dok=' . $id, '', $e->getMessage());
                     }
