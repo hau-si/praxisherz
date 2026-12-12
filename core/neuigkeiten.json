@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.22.0-beta.293",
+    "version": "0.22.0-beta.294",
     "punkte": [
       {
         "titel": "Telefon: Gespräch mit der KI",
@@ -14,6 +14,17 @@
         "text": "Je KI-Anbieter können Sie festlegen, wie viele Anfragen gleichzeitig laufen dürfen (1 bis 8). Bei Anbietern außerhalb der Praxis sind meist mehrere möglich, beim eigenen KI-Server hängt es von der Grafikkarte ab.",
         "link": "/verwaltung/verbindungen?v=ki",
         "admin": true
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.293",
+    "punkte": [
+      {
+        "titel": "Dokumente: E-Mail und KIM als Eingang",
+        "text": "Der Posteingang kann jetzt E-Mail-Postfächer (auch eFax) und KIM abrufen: PDF- und Bildanhänge erscheinen wie Faxe und gescannte Post. Einrichten unter Dokumente → Einstellungen → E-Mail und KIM. Auf dem Server wird nichts gelöscht, solange Sie es nicht einschalten.",
+        "link": "/dokumente/einstellungen#post",
+        "modul": "dokumente"
       }
     ]
   },

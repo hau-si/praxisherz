@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -147,6 +147,8 @@ final class Speicher {
             $pdo->exec('CREATE TABLE fax_kontakte (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, nummer TEXT NOT NULL UNIQUE, notiz TEXT NOT NULL DEFAULT \'\', favorit INTEGER NOT NULL DEFAULT 0)');
         }
         if ($v < 3) $pdo->exec("ALTER TABLE dokumente ADD COLUMN kurz TEXT NOT NULL DEFAULT ''");   // Kurzname des Absenders für die Benennung (Fachrichtung, Ort, Name)
+        // Merkliste der Postfächer (E-Mail, KIM): je Nachricht die Kennung des Servers und was daraus wurde (alt, ok, leer, gross, warten, dienst) – nie Inhalte.
+        if ($v < 4) $pdo->exec('CREATE TABLE post_gesehen (postfach TEXT NOT NULL, kennung TEXT NOT NULL, stand TEXT NOT NULL, versuche INTEGER NOT NULL DEFAULT 1, zeit INTEGER NOT NULL, PRIMARY KEY (postfach, kennung))');
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

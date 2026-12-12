@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.293
+## 0.22.0-beta.294
 
 - **Gleichzeitige Anfragen je KI-Anbieter (Auftrag des Nutzers 12.12.2026: „lasse die zahl der ki slots für die einzelnen ki anbindungen
   festlegen, wenn extern dann können ja mehrere anfragen parallel erfolgen“; keine Entwürfe gezeigt).** Einrichtung → Verbindungen →
@@ -11,6 +11,12 @@
   Fristen (Text 25 s, Ton 20 s; älter als 20 s = verworfen), werden getrennt gezählt (3000 je Stunde) und halten danach 20 s einen
   Platz des Anbieters frei – bei nur einem Platz warten andere Aufträge so lange. Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.
 - Tests `tests/core/test_ablage.py` (Klasse `Ki`). Nicht mit echtem KI-Dienst, nicht auf der VM geprüft.
+
+## 0.22.0-beta.293
+
+- **Begleitänderung zu Dokumente 0.1.0-beta.9 (E-Mail und KIM als Eingang):** Suche der Seitenleiste kennt „E-Mail und KIM“ (Wörter
+  Postfach, IMAP, POP3, eFax, KIM, Clientmodul, kv.dox), Eintrag unter „Neu in Praxisherz“, Versionstabelle im README, Testlauf
+  (`tests/run-all.sh`) um die beiden neuen Tests des Moduls ergänzt. Am Code der Basis ändert sich sonst nichts.
 
 ## 0.22.0-beta.292
 
