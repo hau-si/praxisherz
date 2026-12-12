@@ -1,5 +1,30 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.8
+
+- **E-Mail und KIM als Eingang** (Einstellungen → E-Mail und KIM, nur Admin; Auftrag des Nutzers 12.12.2026, Anbieter des Nutzers: kv.dox):
+  bis zu fünf Postfächer, die das Modul jede Minute abruft. PDF- und Bildanhänge (JPEG, PNG; kleine Bilder wie Logos nicht) kommen als
+  Dokumente in den Posteingang und laufen wie Scan und Fax weiter (Aufbereitung, KI, Benennung, Ablage). Absender steht am Dokument,
+  Betreff und Name des Anhangs im Verlauf. Nachrichten ohne solchen Anhang bleiben unberührt. Nur Empfang.
+  - **E-Mail (auch eFax):** IMAP oder POP3 mit Benutzername und Passwort (bei manchen Anbietern App-Passwort). Microsoft 365 geht so nicht.
+  - **KIM:** POP3 beim KIM-Clientmodul im Praxisnetz; angemeldet wird mit KIM-Adresse, Mailserver des Anbieters und dem Aufrufkontext des
+    Konnektors (Mandant, Client-System, Arbeitsplatz). Rückmeldungen zur eAU, Abrechnung und ähnliche Dienste (`Post::OHNE_DIENSTE`)
+    werden übersprungen. Konnte das Clientmodul eine Nachricht nicht entschlüsseln, versucht das Modul es alle zehn Minuten erneut.
+  - **Gelöscht wird nichts,** außer der Haken „nach der Übernahme löschen“ ist gesetzt (für ein Postfach bzw. eine KIM-Adresse nur für
+    Praxisherz) – und dann nur Nachrichten, aus denen ein Dokument wurde. Ohne Haken liest Praxisherz nur mit; ruft auch T2med das
+    KIM-Postfach ab, muss Praxisherz vorher abrufen (in T2med das Abrufintervall für KIM länger stellen).
+  - **Beim Anlegen** wird nur gemerkt, was schon im Postfach liegt (sonst käme alte Post in den Eingang); auf Wunsch auch das übernehmen.
+  - **Zertifikat:** Zeigt der Server ein nicht öffentlich beglaubigtes Zertifikat (beim Clientmodul üblich), nennt „Speichern und prüfen“
+    den Abdruck; nach der Bestätigung verbindet sich das Modul nur noch mit genau diesem Zertifikat. Unverschlüsselt geht es nur zu
+    Adressen im Praxisnetz.
+  - Scheitert der Abruf länger als 30 Minuten, sehen Admins einen Hinweis. Passwörter liegen verschlüsselt im Modul und werden nie
+    angezeigt oder protokolliert.
+  - Technik: `src/Post.php`, `src/PostAnsicht.php`, `lib/postabruf.py` (nur Python-Bordmittel, neues Paket `python3`), Dienst
+    `praxisherz-dokumente-post.service|timer` (läuft nur mit Marke `post.an`), Tabelle `post_gesehen` (DB 4), neue Quelle „E-Mail“.
+  - **Nicht geprüft:** echtes KIM-Clientmodul (kv.dox), Konnektor, echter Mailanbieter, T2med daneben, VM. Die Schreibweise des
+    KIM-Benutzernamens und die Kopfzeilen `X-KIM-Dienstkennung`/`X-KIM-DecryptionResult` stammen aus der Spezifikation, nicht aus einem
+    Versuch. Getestet mit nachgebauten POP3-/IMAP-Servern. eArztbrief-XML wird nicht ausgewertet (nur das PDF). Keine Entwürfe gezeigt.
+
 ## 0.1.0-beta.7
 
 - **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-dokumente` (vorher `ks-dokumente`), Datenordner `/var/lib/praxisherz/dokumente`, Dienste `praxisherz-dokumente-…`, Programm unter `/opt/praxisherz/dokumente`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.

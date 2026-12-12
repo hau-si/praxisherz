@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.292",
+    "punkte": [
+      {
+        "titel": "Dokumente: E-Mail und KIM als Eingang",
+        "text": "Der Posteingang kann jetzt E-Mail-Postfächer (auch eFax) und KIM abrufen: PDF- und Bildanhänge erscheinen wie Faxe und gescannte Post. Einrichten unter Dokumente → Einstellungen → E-Mail und KIM. Auf dem Server wird nichts gelöscht, solange Sie es nicht einschalten.",
+        "link": "/dokumente/einstellungen#post",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.289",
     "punkte": [
       {

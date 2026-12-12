@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.292
+
+- **Begleitänderung zu Dokumente 0.1.0-beta.8 (E-Mail und KIM als Eingang):** Suche der Seitenleiste kennt „E-Mail und KIM“ (Wörter
+  Postfach, IMAP, POP3, eFax, KIM, Clientmodul, kv.dox), Eintrag unter „Neu in Praxisherz“, Versionstabelle im README, Testlauf
+  (`tests/run-all.sh`) um die beiden neuen Tests des Moduls ergänzt. Am Code der Basis ändert sich sonst nichts.
+
 ## 0.22.0-beta.291
 
 - **Umzug der Namen: installierte Module werden jetzt wirklich erneuert (Meldung des Nutzers von der VM, 12.12.2026).** Beim ersten Lauf

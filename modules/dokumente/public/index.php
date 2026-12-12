@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Ki, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Ki, Post, Speicher, Verarbeitung};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -166,7 +166,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen' => 'admin',
             'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen' => 'fax',
             default => 'eingang',
         };
@@ -274,6 +274,18 @@ try {
                 case 'ki':
                     Ki::speichern($k, $_POST);
                     dk_weiter($base . '/einstellungen#ki', 'gespeichert');
+                case 'post-speichern':
+                    // Erst speichern, dann prüfen: Ein Fehler der Verbindung lässt die Angaben stehen (Formular bleibt offen).
+                    $post = Post::speichern(['id' => $text('post')] + $_POST, $k);
+                    if (!(Post::eins($post)['an'] ?? false)) dk_weiter($base . '/einstellungen#post', 'post-aus');
+                    try { Post::pruefen($post, $k); } catch (RuntimeException $e) { dk_weiter($base . '/einstellungen?post=' . $post . '#post', '', 'Gespeichert, aber: ' . $e->getMessage()); }
+                    dk_weiter($base . '/einstellungen#post', 'post-ok');
+                case 'post-pruefen':
+                    try { Post::pruefen($text('post'), $k); } catch (RuntimeException $e) { dk_weiter($base . '/einstellungen?post=' . (preg_match('/^[0-9a-f]{8}$/D', $text('post')) ? $text('post') : '') . '#post', '', $e->getMessage()); }
+                    dk_weiter($base . '/einstellungen#post', 'post-geprueft');
+                case 'post-entfernen':
+                    Post::entfernen($text('post'));
+                    dk_weiter($base . '/einstellungen#post', 'post-weg');
                 case 'benennung':
                     PraxisherzDokumente\Benennung::speichern($_POST);
                     dk_weiter($base . '/einstellungen#benennung', 'gespeichert');
@@ -294,6 +306,7 @@ try {
                     dk_weiter($zurueck, '', 'Unbekannte Aktion.');
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
+            if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu-email|neu-kim|[0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
             dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker'], true) ? $base . '/einstellungen' : $zurueck, '', $e->getMessage());
         }
     }

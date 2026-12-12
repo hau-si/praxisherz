@@ -7,7 +7,7 @@ namespace PraxisherzDokumente;
  * Erledigen, Papierkorb, Aufräumen. Die Aufbereitung steht in Verarbeitung, die Erfassung durch die KI in Ki, T2med in Akte.
  */
 final class Dokumente {
-    public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'kim' => 'KIM'];
+    public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'email' => 'E-Mail', 'kim' => 'KIM'];
     /** Arten, die die KI unterscheidet (Wunsch des Nutzers: Facharztbrief, Krankenhausbrief, Anfrage vom Pflegeheim, Pflegedienst, Werbung); alles andere „Sonstiges“. */
     public const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'werbung' => 'Werbung', 'sonstiges' => 'Sonstiges'];
     public const OFFEN = ['neu', 'lesen', 'offen', 'vidiert'];
@@ -340,6 +340,11 @@ final class Dokumente {
             $ueber = count(array_filter($a, fn($x) => $x['faellig'] !== '' && $x['faellig'] < date('Y-m-d')));
             if ($a) $h[] = ['titel' => count($a) === 1 ? '1 Aufgabe zu einem Dokument' : count($a) . ' Aufgaben zu Dokumenten', 'text' => 'Im Posteingang angelegt', 'marke' => $ueber ? $ueber . ' überfällig' : '',
                 'stufe' => $ueber ? 'err' : 'warn', 'zahl' => count($a), 'link' => $base . '/aufgaben'];
+        }
+        if ($r['admin'] ?? false) {
+            $gestoert = Post::gestoert();
+            if ($gestoert > 0) $h[] = ['titel' => $gestoert === 1 ? 'Ein Postfach wird nicht abgerufen' : $gestoert . ' Postfächer werden nicht abgerufen', 'text' => 'E-Mail oder KIM: Der Abruf scheitert seit mehr als 30 Minuten',
+                'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/einstellungen#post'];
         }
         return $h;
     }
