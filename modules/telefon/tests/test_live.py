@@ -35,7 +35,8 @@ class Einstellungen(unittest.TestCase):
         self.assertFalse(e['an'])
         self.assertEqual((e['wann'], e['runden']), ('immer', 8))
         e = kl.pruefen({'an': True, 'anbieter': AID, 'anbieter_ton': AID, 'runden': 99, 'wann': 'zu', 'texte': {'nochmal': ' Bitte\nnoch einmal. ', 'fremd': 'x'},
-                        'anweisung': 'Rezepte dauern zwei Werktage.', 'zugestimmt': {'ziele': ['t:google', 'a:' + AID], 'von': 'anna', 'name': 'Dr. med. Erika Beispiel', 'zeit': 5}})
+                        'anweisung': 'Rezepte dauern zwei Werktage.',
+                        'zugestimmt': {'ziele': ['t:google', 'a:' + AID], 'von': 'anna', 'name': 'Dr. med. Erika Beispiel', 'zeit': 5}})
         self.assertEqual(e['runden'], 12)
         self.assertEqual(e['texte'], {'nochmal': 'Bitte noch einmal.'})
         self.assertEqual(e['zugestimmt']['ziele'], ['a:' + AID, 't:google'])
@@ -347,7 +348,8 @@ class Gespraech(unittest.TestCase):
         self.assertEqual(self.vorgaenge(), [])
         # außerhalb der Telefonzeit erfährt die KI, dass das nicht geht, und nimmt das Anliegen auf
         self.gehoert = ['Ich möchte bitte mit jemandem sprechen.']
-        self.antworten = [{'antwort': 'Wir sind gerade nicht erreichbar, ich gebe Ihre Bitte um Rückruf weiter.', 'fertig': True, 'art': 'rueckruf', 'zusammenfassung': 'Bittet um Rückruf.', 'weiter': 'praxis'}]
+        self.antworten = [{'antwort': 'Wir sind gerade nicht erreichbar, ich gebe Ihre Bitte um Rückruf weiter.', 'fertig': True,
+                           'art': 'rueckruf', 'zusammenfassung': 'Bittet um Rückruf.', 'weiter': 'praxis'}]
         k = self.anruf(Kanal('0309999999'), telefon=False)
         self.assertIsNone(k.ziel)
         self.assertIn('nicht erreichbar', json.loads(self.anfragen[-1][1])['messages'][0]['content'])

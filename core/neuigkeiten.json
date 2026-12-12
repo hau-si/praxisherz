@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.22.0-beta.293",
+    "punkte": [
+      {
+        "titel": "Telefon: Gespräch mit der KI",
+        "text": "Auf Wunsch fragt eine KI die Anrufer nach ihrem Anliegen und fasst es zusammen. Name, Geburtsdatum und Rückrufnummer fragen weiter feste Ansagen ab; sie gehen nie an die KI. Ist kein Platz frei oder antwortet die KI nicht, läuft alles wie bisher. Einschalten unter Telefon → Einstellungen → KI.",
+        "link": "/telefon/einstellungen?b=ki",
+        "modul": "telefon",
+        "admin": true
+      },
+      {
+        "titel": "KI-Anbieter: mehrere Anfragen gleichzeitig",
+        "text": "Je KI-Anbieter können Sie festlegen, wie viele Anfragen gleichzeitig laufen dürfen (1 bis 8). Bei Anbietern außerhalb der Praxis sind meist mehrere möglich, beim eigenen KI-Server hängt es von der Grafikkarte ab.",
+        "link": "/verwaltung/verbindungen?v=ki",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.289",
     "punkte": [
       {
