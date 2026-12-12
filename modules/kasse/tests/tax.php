@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Mehrwertsteuer je Leistung, Kleinunternehmerregelung, Rechnungsausweis und Excel-Export.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/lib.php';
-use KienzleKasse\{App, Config, InvoiceReceipt, Problem, Settings, SettingsPage, Tax, TaxExport};
+use PraxisherzKasse\{App, Config, InvoiceReceipt, Problem, Settings, SettingsPage, Tax, TaxExport};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function problem(callable $fn, string $message, int $http): Problem {
@@ -11,7 +11,7 @@ function problem(callable $fn, string $message, int $http): Problem {
     throw new RuntimeException($message);
 }
 function config(string $state, array $tax = []): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state;
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'mock']; $v['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG'];

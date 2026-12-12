@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Zahlungsversuch verwerfen: nur bei nicht erfolgter/abgebrochener Zahlung ohne Rechnungsnummer (IGeL).
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, FhirClient, HttpClient, InvoiceReceipt, Problem, TaxExport};
+use PraxisherzKasse\{App, Config, FhirClient, HttpClient, InvoiceReceipt, Problem, TaxExport};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function problem(callable $fn, string $message, int $http): Problem {
@@ -13,7 +13,7 @@ final class NoNetwork extends HttpClient {
     public function request(string $method, string $url, array $headers, ?array $body = null, string $caFile = '', bool $pinCertificate = false): array { throw new RuntimeException('Barzahlung darf nichts an SumUp senden: ' . $url); }
 }
 function config(string $state, bool $practice = true): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state; $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'mock']; $v['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG'];
     if ($practice) $v['practice'] = ['name' => 'Praxis Beispiel', 'street' => 'Musterstraße 1', 'city' => '12345 Musterstadt'];

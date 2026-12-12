@@ -28,7 +28,7 @@ Praxisserver (Seite Lizenz)        Lizenzserver                       Zahlungsdi
   Browser öffnet die Bezahlseite  ◀── Adresse der Bezahlseite ◀──────────────────
                                        /zahlung (Meldung) ◀── „bezahlt“ ─────────
                                        verlängert gueltig_bis um 1 Monat + Puffer
-  kienzle-lizenz prüft sofort neu ──▶ /v1/pruefen ── signierte Antwort mit Abo-Stand
+  praxisherz-lizenz prüft sofort neu ──▶ /v1/pruefen ── signierte Antwort mit Abo-Stand
 ```
 
 - Zahlungsdaten berühren weder den Praxisserver noch den Lizenzserver; übertragen werden nur die Stückzahlen je Stellenanteil und ein Empfehlungscode.
@@ -46,7 +46,7 @@ Praxisserver (Seite Lizenz)        Lizenzserver                       Zahlungsdi
 2. **Erledigt bis auf den echten Zahlungsdienst** (`Abos.php`, `Zahlung.php` mit `ZahlungTest`). Lizenzserver: Abo-Daten je Lizenz (Stellen, Zahlweise, Status, Empfehlungscode, Kundennummer beim Zahlungsdienst), Anbindung des Zahlungsdienstes
    (Bezahlvorgang anlegen, Meldungen mit geprüfter Signatur annehmen, Kundenportal, Pause, Stückzahl ändern, Gutschrift), Abo-Stand in der signierten Antwort.
    Zugangsdaten des Zahlungsdienstes über `/einrichten`. Tests mit nachgestelltem Zahlungsdienst.
-3. **Erledigt.** Basis: Seite nach Entwurf C, Rechner (dieselbe Formel wie `Preis.php`; ein Test hält beide gleich), Aufträge über den Dienst `kienzle-lizenz`
+3. **Erledigt.** Basis: Seite nach Entwurf C, Rechner (dieselbe Formel wie `Preis.php`; ein Test hält beide gleich), Aufträge über den Dienst `praxisherz-lizenz`
    (die Weboberfläche selbst hat kein Netz), Status `pausiert`.
 4. Internetseite für Bestellung und Testschlüssel, Neuinstallation mit Schlüsseleingabe am Bildschirm.
 

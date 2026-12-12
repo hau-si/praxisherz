@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTasks;
+namespace PraxisherzTasks;
 
 /**
  * Austausch mit dem Modul Personal (Ordner personal_tasks, docs/MODUL-SCHNITTSTELLE.md): Aufgaben meldet seine Arbeitsplätze (plaetze.json),
@@ -8,7 +8,7 @@ namespace KienzleTasks;
  * Ohne das Modul Personal gibt es den Ordner nicht; dann geschieht hier nichts.
  */
 final class Dienstplan {
-    public static string $austausch = '/var/spool/kienzle/austausch/personal_tasks';
+    public static string $austausch = '/var/spool/praxisherz/austausch/personal_tasks';
     /** Minute des Tages für Tests; sonst die Uhrzeit. */
     public static ?int $minute = null;
     private static ?array $plan = null;

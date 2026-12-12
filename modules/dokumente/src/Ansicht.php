@@ -1,15 +1,15 @@
 <?php
 declare(strict_types=1);
 
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
  * Oberfläche des Moduls: links die Liste (Bauteil vg-* der Basis), in der Mitte das Dokument als Seitenbilder, rechts das Ergebnis der
  * Erfassung und die Aktionen. Keine Inline-Styles (CSP), Symbole nur aus der Basis.
  */
 final class Ansicht {
-    /** @var array{eingang:bool,vidieren:bool,admin:bool} */
-    public static array $r = ['eingang' => false, 'vidieren' => false, 'admin' => false];
+    /** @var array{eingang:bool,vidieren:bool,fax:bool,admin:bool} */
+    public static array $r = ['eingang' => false, 'vidieren' => false, 'fax' => false, 'admin' => false];
     public static string $csrf = '';
     public static string $login = '';
 
@@ -20,45 +20,46 @@ final class Ansicht {
         'gewaehlt' => 'Patient zugeordnet.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.'];
 
     /** Pfad → [Knopftext, Titel, Symbol, Recht] */
-    public const SEITEN = ['/' => ['Posteingang', 'Posteingang', 'start', 'eingang'], '/vidieren' => ['Zu vidieren', 'Zu vidieren', 'arzt', 'vidieren'],
+    public const SEITEN = ['/' => ['Posteingang', 'Posteingang', 'start', 'eingang'], '/ausgang' => ['Ausgang', 'Fax-Ausgang', 'fax', 'fax'], '/vidieren' => ['Zu vidieren', 'Zu vidieren', 'arzt', 'vidieren'],
         '/aufgaben' => ['Aufgaben', 'Aufgaben zu Dokumenten', 'checkliste', 'alle'], '/einstellungen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'admin']];
 
     public static function kopf(string $base, string $csrf): string {
         dk_modul();
-        $v = static fn(string $f): string => '?v=' . \KienzleDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f);
-        return '<meta name="kienzle-csrf" content="' . dk_h($csrf) . '"><link rel="stylesheet" href="' . dk_h($base) . '/assets/dokumente.css' . $v('dokumente.css') . '">'
+        $v = static fn(string $f): string => '?v=' . \PraxisherzDatei::pruefsumme(dirname(__DIR__) . '/public/assets/' . $f);
+        return '<meta name="praxisherz-csrf" content="' . dk_h($csrf) . '"><link rel="stylesheet" href="' . dk_h($base) . '/assets/dokumente.css' . $v('dokumente.css') . '">'
             . '<script src="' . dk_h($base) . '/assets/dokumente.js' . $v('dokumente.js') . '" defer></script>';
     }
 
-    private static function u(string $pfad, array $q = []): string {
+    public static function u(string $pfad, array $q = []): string {
         $q = array_filter($q, fn($w) => $w !== '' && $w !== null && $w !== 0 && $w !== false);
         return dk_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
 
-    private static function ico(string $name): string { dk_modul(); return \KienzleModul::symbol($name); }
-    private static function hilfe(string $text): string { dk_modul(); return \KienzleModul::hilfe($text); }
-    private static function zeit(int $t): string { dk_modul(); return $t > 0 ? \KienzleModul::wann($t) : '–'; }
-    private static function groesse(int $b): string { return $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
+    public static function ico(string $name): string { dk_modul(); return \PraxisherzModul::symbol($name); }
+    public static function hilfe(string $text): string { dk_modul(); return \PraxisherzModul::hilfe($text); }
+    public static function zeit(int $t): string { dk_modul(); return $t > 0 ? \PraxisherzModul::wann($t) : '–'; }
+    public static function groesse(int $b): string { return $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
 
     /** Kurze Zeitangabe für die Liste: heute nur die Uhrzeit, sonst der Tag (Format der Basis). */
-    private static function kurz(int $t): string {
+    public static function kurz(int $t): string {
         if ($t <= 0) return '';
         dk_modul();
-        return date('Y-m-d', $t) === date('Y-m-d') ? date('H:i', $t) : \KienzleModul::wann($t, false);
+        return date('Y-m-d', $t) === date('Y-m-d') ? date('H:i', $t) : \PraxisherzModul::wann($t, false);
     }
 
     public static function meldung(?string $ok, ?string $fehler): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . dk_h($fehler) . '</p>';
-        return $ok !== null && isset(self::MELDUNGEN[$ok]) ? '<p class="notice" role="status">' . dk_h(self::MELDUNGEN[$ok]) . '</p>' : '';
+        $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? FaxAnsicht::MELDUNGEN[$ok] ?? null) : null;
+        return $text !== null ? '<p class="notice" role="status">' . dk_h($text) . '</p>' : '';
     }
 
     private static function darf(string $recht): bool {
-        return match ($recht) { 'alle' => self::$r['eingang'] || self::$r['vidieren'], default => self::$r[$recht] };
+        return match ($recht) { 'alle' => self::$r['eingang'] || self::$r['vidieren'], default => self::$r[$recht] ?? false };
     }
 
     /** Seitenkopf: auf jeder Seite dieselbe Knopfleiste. */
     public static function kopfzeile(string $route, array $z): string {
-        $zaehler = ['/' => [$z['offen'], $z['dringend'] > 0], '/vidieren' => [$z['vidieren'], true], '/aufgaben' => [$z['aufgaben'] ?? 0, false]];
+        $zaehler = ['/' => [$z['offen'], $z['dringend'] > 0], '/ausgang' => [$z['fax_fehler'] ?? Faxen::zahlen()['fehler'], true], '/vidieren' => [$z['vidieren'], true], '/aufgaben' => [$z['aufgaben'] ?? 0, false]];
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Dokumente</p><h1>' . dk_h(self::SEITEN[$route][1]) . '</h1></div><nav class="start-tools" aria-label="Dokumente">';
         foreach (self::SEITEN as $pfad => [$text, , $symbol, $recht]) {
             if (!self::darf($recht)) continue;
@@ -69,7 +70,7 @@ final class Ansicht {
         return $o . '</nav></header>';
     }
 
-    private static function form(string $aktion, int $id, string $innen, string $klasse = '', string $attr = ''): string {
+    public static function form(string $aktion, int $id, string $innen, string $klasse = '', string $attr = ''): string {
         return '<form method="post" action="' . dk_h(self::u('/aktion')) . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . ($attr !== '' ? ' ' . $attr : '') . '><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '">'
             . '<input type="hidden" name="aktion" value="' . dk_h($aktion) . '"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="zurueck" value="' . dk_h(self::$zurueck) . '">' . $innen . '</form>';
     }
@@ -104,7 +105,7 @@ final class Ansicht {
      * $modus: eingang (Reiter der Anmeldung) oder vidieren (nur was die angemeldete Person ärztlich ansehen soll).
      * @param array<int,array<string,mixed>> $personen
      */
-    public static function eingang(string $meldung, array $q, array $personen, \KienzleModul $k, string $modus): string {
+    public static function eingang(string $meldung, array $q, array $personen, \PraxisherzModul $k, string $modus): string {
         $route = $modus === 'vidieren' ? '/vidieren' : '/';
         $bereich = $modus === 'vidieren' ? 'vidieren' : (isset(self::BEREICHE[(string)($q['bereich'] ?? '')]) ? (string)$q['bereich'] : 'offen');
         $suche = is_string($q['q'] ?? null) ? mb_substr(trim($q['q']), 0, 80) : '';
@@ -143,7 +144,7 @@ final class Ansicht {
         $o .= '<p class="leerstand" data-dk-keine hidden>' . self::ico('filter') . 'Kein Dokument passt zu dieser Auswahl.</p></div></aside>';
 
         if ($d === null) {
-            return $o . '<section class="card dk-leer dk-arbeit"><h2>Kein Dokument gewählt</h2><p class="muted">Neue Faxe und gescannte Post erscheinen von selbst in der Liste links. '
+            return $o . '<section class="card dk-leer dk-arbeit"><h2>Kein Dokument gewählt</h2><p class="muted">Empfangene Faxe und gescannte Post erscheinen von selbst in der Liste links. '
                 . 'Gescannt wird in den Netzwerkordner „Scaneingang“; einzelne Dateien laden Sie mit dem „+“ über der Liste hoch.</p></section></div></main>';
         }
         return $o . '<div class="dk-arbeit">' . self::patientKarte($d) . '<div class="dk-flaeche">' . self::dokument($d, $personen, $k, $modus) . self::seitenleiste($d, $personen, $k, $modus) . '</div></div></div></main>';
@@ -160,12 +161,12 @@ final class Ansicht {
         $info = implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']));
         $knopf = $d['p_nummer'] !== '' && $d['p_stand'] !== 'gefunden' && $d['status'] !== 'papierkorb'
             ? '<button type="button" class="button secondary mit-icon" data-dk-akte="' . dk_h((string)$d['p_nummer']) . '">' . self::ico('oeffnen') . 'Akte öffnen</button>' : '';
-        return \KienzleModul::patientKarte(['name' => $name !== '' ? $name : 'Name unbekannt', 'info' => $info, 't2med' => $d['p_stand'] === 'gefunden', 'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf,
+        return \PraxisherzModul::patientKarte(['name' => $name !== '' ? $name : 'Name unbekannt', 'info' => $info, 't2med' => $d['p_stand'] === 'gefunden', 'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf,
             'etikett' => match ($d['p_stand']) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', default => 'Patient' }], $knopf);
     }
 
     /** Mitte: das Dokument als Seitenbilder mit Werkzeugen je Seite. */
-    private static function dokument(array $d, array $personen, \KienzleModul $k, string $modus): string {
+    private static function dokument(array $d, array $personen, \PraxisherzModul $k, string $modus): string {
         $id = (int)$d['id'];
         $bearbeiten = self::$r['eingang'] && in_array($d['status'], ['lesen', 'offen', 'vidiert', 'arzt'], true) && !(int)$d['dok_ok'];
         $pdf = Dokumente::pfad($d);
@@ -189,12 +190,12 @@ final class Ansicht {
         return $o . '</div></section>';
     }
 
-    private static function feld(string $text, string $name, string $wert, string $attr = ''): string {
+    public static function feld(string $text, string $name, string $wert, string $attr = ''): string {
         return '<label class="dk-feld"><span>' . dk_h($text) . '</span><input name="' . $name . '" value="' . dk_h($wert) . '"' . ($attr !== '' ? ' ' . $attr : '') . '></label>';
     }
 
     /** Rechts: Dringend, Erkanntes, Patient, Aktionen, Aufgaben, Verlauf. */
-    private static function seitenleiste(array $d, array $personen, \KienzleModul $k, string $modus): string {
+    private static function seitenleiste(array $d, array $personen, \PraxisherzModul $k, string $modus): string {
         $id = (int)$d['id'];
         $mfa = self::$r['eingang'];
         $status = (string)$d['status'];
@@ -226,7 +227,8 @@ final class Ansicht {
             $arten = '';
             foreach (Dokumente::ARTEN as $a => $text) $arten .= '<option value="' . $a . '"' . ($d['art'] === $a || ($d['art'] === '' && $a === 'sonstiges') ? ' selected' : '') . '>' . dk_h($text) . '</option>';
             $o .= self::form('angaben', $id, '<label class="dk-feld"><span>Art</span><select name="art">' . $arten . '</select></label>' . self::feld('Absender', 'absender', (string)$d['absender'], 'maxlength="120"')
-                . '<div class="dk-zwei">' . self::feld('Datum des Dokuments', 'datum', Dokumente::datumText((string)$d['datum']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Betreff', 'betreff', (string)$d['betreff'], 'maxlength="80"') . '</div>'
+                . self::feld('Kurzname für die Benennung (Fachrichtung, Ort oder Name)', 'kurz', (string)$d['kurz'], 'maxlength="40" placeholder="z. B. Neurologie"')
+                . '<div class="dk-zwei">' . self::feld('Datum des Dokuments', 'datum', Dokumente::datumText((string)$d['datum']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Betreff', 'betreff', (string)$d['betreff'], 'maxlength="' . Dokumente::BETREFF_MAX . '"') . '</div>'
                 . '<label class="dk-feld"><span>Zusammenfassung</span><textarea name="zusammenfassung" rows="5" maxlength="1500">' . dk_h((string)$d['zusammenfassung']) . '</textarea></label>'
                 . '<label class="dk-haken"><input type="checkbox" name="dringend" value="1"' . ((int)$d['dringend'] ? ' checked' : '') . '> Dringend</label>'
                 . self::feld('Warum dringend', 'dringend_grund', (string)$d['dringend_grund'], 'maxlength="160"')
@@ -287,6 +289,7 @@ final class Ansicht {
                 $o .= '<details class="dk-auf"><summary>' . self::ico('checkliste') . 'Aufgabe anlegen</summary>' . self::form('aufgabe', $id, '<label class="dk-feld"><span>Was ist zu tun?</span><input name="text" maxlength="' . Dokumente::AUFGABE_MAX . '" required placeholder="z. B. Patient anrufen, Termin vereinbaren"></label>'
                     . '<div class="dk-zwei"><label class="dk-feld"><span>Für</span><select name="fuer">' . $fuer . '</select></label><label class="dk-feld"><span>Fällig</span><input type="date" name="faellig"></label></div><button class="button secondary">Anlegen</button>') . '</details>';
             }
+            if (self::$r['fax'] && !in_array($status, ['neu', 'papierkorb'], true)) $o .= self::form('fax-entwurf', $id, '<button class="button secondary mit-icon" title="Legt eine Kopie als Entwurf in den Fax-Ausgang; dort wählen Sie den Empfänger.">' . self::ico('fax') . 'Als Fax senden</button>');
             $o .= '<div class="dk-reihe">';
             if ($aktiv) $o .= self::form('erledigen', $id, '<button class="button secondary mit-icon">' . self::ico('haken') . 'Erledigt' . (Akte::an() && !(int)$d['abgelegt'] ? ' ohne Akte' : '') . '</button>');
             if ($status === 'erledigt') $o .= self::form('oeffnen', $id, '<button class="button secondary mit-icon">' . self::ico('rueckgaengig') . 'Wieder öffnen</button>');
@@ -336,27 +339,50 @@ final class Ansicht {
     }
 
     // ---- Einstellungen (nur Admin) -------------------------------------------------------------------------------
-    private static function einstForm(string $aktion, string $innen): string {
+    public static function einstForm(string $aktion, string $innen): string {
         return '<form method="post" action="' . dk_h(self::u('/aktion')) . '" class="dk-einstform"><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '"><input type="hidden" name="aktion" value="' . $aktion . '">'
             . '<input type="hidden" name="zurueck" value="' . dk_h(self::u('/einstellungen')) . '">' . $innen . '</form>';
     }
 
-    private static function haken(string $name, string $text, bool $an, string $tipp = ''): string {
+    public static function haken(string $name, string $text, bool $an, string $tipp = ''): string {
         return '<label class="dk-haken"><input type="checkbox" name="' . $name . '" value="1"' . ($an ? ' checked' : '') . '> ' . dk_h($text) . ($tipp !== '' ? ' ' . self::hilfe($tipp) : '') . '</label>';
     }
 
-    public static function einstellungen(string $meldung, \KienzleModul $k): string {
+    /** Einstellungen → Benennung: Muster, Kürzel je Art, Abkürzungen und Beispiele nach den gespeicherten Regeln. */
+    public static function benennung(): string {
+        $b = Benennung::laden();
+        $kz = '';
+        foreach (Benennung::KUERZEL as $art => $_) $kz .= self::feld(Dokumente::ARTEN[$art], 'kz[' . $art . ']', (string)$b['kuerzel'][$art], 'maxlength="' . Benennung::KUERZEL_MAX . '"');
+        $platz = '';
+        foreach (Benennung::PLATZHALTER as $n => $text) $platz .= '<li><code>{' . $n . '}</code> ' . dk_h($text) . '</li>';
+        $bsp = '';
+        foreach (Benennung::BEISPIELE as $d) $bsp .= '<li><strong>' . dk_h(Benennung::name($d, $b)) . '</strong> <small class="dk-klein">' . dk_h(Dokumente::ARTEN[$d['art']] . ' · ' . $d['absender']) . '</small></li>';
+        return '<details class="fold" id="benennung"><summary><h2>Benennung</h2>' . ($b['an'] ? '<span class="tag ok">an</span>' : '<span class="tag">aus</span>') . '</summary><div class="fold-body">'
+            . '<p>So heißen Dokumente in der Liste, in der T2med-Akte und im Karteieintrag, zum Beispiel „FA Neurologie: Kontrolle Epilepsie - Levetiracetam erhöht auf 1000mg 1-0-1“. '
+            . 'Ausgeschaltet gilt „Art Absender Datum“.</p>'
+            . self::einstForm('benennung', self::haken('an', 'Dokumente nach diesen Regeln benennen', $b['an'])
+                . self::feld('Muster', 'muster', (string)$b['muster'], 'maxlength="' . Benennung::MUSTER_MAX . '" spellcheck="false"')
+                . '<ul class="dk-platz">' . $platz . '</ul><p class="dk-klein">Fehlt ein Teil (z. B. kein Betreff), fällt er samt Trennzeichen am Rand weg.</p>'
+                . '<h3>Kürzel je Art</h3><div class="dk-kuerzel">' . $kz . '</div>'
+                . '<label class="dk-feld"><span>Abkürzungen für Absender (je Zeile „Langform = Kurzform“) ' . self::hilfe('Kommt die Langform im Absender oder im Kurznamen vor, steht im Namen die Kurzform – z. B. wird aus „Kreisklinik Bad Reichenhall“ mit „Reichenhall = REI“ der Name „KH REI: …“. Die KI bekommt die Liste ebenfalls.') . '</span>'
+                . '<textarea name="abk" rows="5" spellcheck="false" placeholder="Reichenhall = REI">' . dk_h(Benennung::abkText($b['abk'])) . '</textarea></label>'
+                . '<div class="dk-zeile"><button class="button secondary">Speichern</button> ' . self::haken('vorgabe', 'Muster und Kürzel auf die Vorgabe zurückstellen', false) . '</div>')
+            . '<h3>Beispiele mit den gespeicherten Regeln</h3><ul class="dk-bsp">' . $bsp . '</ul>'
+            . '<p class="dk-klein">Den Kurznamen (Fachrichtung, Ort, Name) und den Betreff schlägt die KI vor; beides lässt sich an jedem Dokument unter „Erkannt“ ändern. Wie die KI den Betreff bildet, steht unter KI → Anweisung.</p></div></details>';
+    }
+
+    public static function einstellungen(string $meldung, \PraxisherzModul $k): string {
         $w = fn(string $s): bool => Speicher::wert($s) === '1';
         $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(self::$login))];
         $ki = Ki::laden();
         $o = '<main class="modul dk">' . self::kopfzeile('/einstellungen', $z) . $meldung . '<div data-einst>';
 
-        $faxDa = @is_dir(Verarbeitung::$fax);
         $o .= '<details class="fold" id="eingaenge" open><summary><h2>Eingänge</h2></summary><div class="fold-body"><h3>Scaneingang</h3><p>Stellen Sie am Scanner oder Multifunktionsgerät als Ziel den Netzwerkordner <strong>„Scaneingang“</strong> dieses Servers ein '
             . '(Benutzer und Passwort: Einrichtung → Dienste → Netzwerkordner). Jede PDF-, PNG- oder JPEG-Datei darin wird übernommen und danach aus dem Ordner entfernt.</p>'
-            . '<h3>Fax</h3>' . self::einstForm('eingaenge', self::haken('fax', 'Empfangene Faxe aus dem Modul Fax übernehmen (sie liegen dann nur noch hier, nicht mehr im Faxeingang)', $w('fax'))
-                . '<p class="dk-klein">' . ($faxDa ? 'Das Modul Fax ist installiert. Die Faxe bleiben zusätzlich im Fax-Eingang.' : 'Das Modul Fax ist nicht installiert oder noch zu alt; es kommt nichts an.') . '</p><button class="button secondary">Speichern</button>')
+            . '<h3>Fax</h3><p>' . (Faxen::bereit() ? 'Empfangene Faxe kommen von der Telefonanlage (Modul Telefon) direkt in den Posteingang.' : 'Für den Faxempfang fehlt das Modul Telefon (Einrichtung → Module); es kommt nichts an.') . '</p>'
             . '<h3>KIM</h3><p class="muted">Der Empfang von KIM-Nachrichten mit PDF-Anhang folgt in einer späteren Version.</p></div></details>';
+
+        $o .= FaxAnsicht::einstellungen($k);
 
         $o .= '<details class="fold" id="aufbereitung"><summary><h2>Aufbereitung</h2></summary><div class="fold-body">' . self::einstForm('aufbereitung',
             self::haken('leer', 'Leere Seiten entfernen', $w('leer'), 'Seiten fast ohne dunkle Bildpunkte (z. B. Rückseiten beim beidseitigen Scannen). Die letzte Seite bleibt immer.')
@@ -364,6 +390,8 @@ final class Ansicht {
             . self::haken('drehen', 'Seiten gerade drehen', $w('drehen'), 'Nur wenn die Texterkennung die Richtung sicher erkennt.')
             . self::haken('verkleinern', 'Große Dateien verkleinern', $w('verkleinern'), 'Nur bei mehr als 400 KB je Seite und nur, wenn die Datei dadurch mindestens ein Fünftel kleiner wird. Verkleinert wird nach der Texterkennung, damit der Text gut erkannt wird.')
             . '<button class="button secondary">Speichern</button>') . '</div></details>';
+
+        $o .= self::benennung();
 
         // KI: Anbieter kommen aus der Basis (Einrichtung → Verbindungen → KI-Anbieter); hier nur die Wahl für diese Aufgabe.
         $zustand = Ki::zustand($k);
@@ -386,6 +414,11 @@ final class Ansicht {
                 . 'Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.</p>')
             . self::einstForm('ki', '<h3>Dokumente erfassen mit</h3>' . $anbieter
                 . self::feld('Anderes Modell für diese Aufgabe (freiwillig; leer = das Modell des Anbieters)', 'modell', (string)$ki['modell'], 'maxlength="80"')
+                . '<details class="dk-prompt"><summary>Anweisung an die KI ansehen und ändern</summary><label class="dk-feld"><span>Anweisung (Prompt)' . ($ki['prompt'] !== '' ? ' <span class="tag warn">geändert</span>' : ' <span class="tag">Vorgabe</span>') . '</span>'
+                . '<textarea name="prompt" rows="16" maxlength="' . Ki::PROMPT_MAX . '" spellcheck="false">' . dk_h($ki['prompt'] !== '' ? (string)$ki['prompt'] : Ki::PROMPT) . '</textarea></label>'
+                . '<p class="dk-klein">Die Feldnamen in Anführungszeichen ("art", "kurz", "betreff" …) und die Werte der Art müssen so bleiben, sonst kann Praxisherz die Antwort nicht lesen. '
+                . 'Immer angehängt wird: „' . dk_h(Ki::FEST) . '“ Eine geänderte Anweisung bekommt Verbesserungen späterer Versionen nicht von selbst.</p>'
+                . self::haken('prompt_vorgabe', 'Vorgabe wiederherstellen', false) . '</details>'
                 . '<label class="dk-feld"><span>Zusätzliche Anweisung für diese Praxis (freiwillig)</span><textarea name="zusatz" rows="3" maxlength="' . Ki::ZUSATZ_MAX . '" placeholder="z. B. Befunde des Labors Beispielstadt sind nie dringend.">' . dk_h((string)$ki['zusatz']) . '</textarea></label>'
                 . ($extern ? '<div class="dk-warnung"><strong>Externer Dienst</strong><p>' . dk_h(Ki::WARNUNG) . '</p>' . self::haken('datenschutz', 'Ich habe die Hinweise gelesen und bin für die Praxis berechtigt, das zu entscheiden (nötig, wenn ein externer Anbieter gewählt ist).', false)
                     . (is_array($zu) ? '<p class="dk-klein">Zugestimmt von ' . dk_h((string)($zu['name'] ?? '')) . ' am ' . dk_h(self::zeit((int)($zu['zeit'] ?? 0))) . ' für „' . dk_h((string)($zu['anbieter_name'] ?? '')) . '“.</p>' : '') . '</div>' : '')

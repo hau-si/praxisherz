@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Lesbarer Text im PDF: Letterxpress liest die Anschrift aus dem Adressfenster und nimmt Rechnungen nur mit Textebene an.

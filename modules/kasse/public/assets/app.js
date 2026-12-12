@@ -8,7 +8,7 @@
 (() => {
   const feld = id => document.getElementById(id);
   const BASIS = document.body.dataset.base || '/';                       // Webpfad des Moduls, z. B. /kasse/
-  const SUITE_MARKE = document.querySelector('meta[name="kienzle-csrf"]')?.content || '';
+  const SUITE_MARKE = document.querySelector('meta[name="praxisherz-csrf"]')?.content || '';
   const SIGNATUR = document.body.dataset.signatur || '';                 // Pfad des Moduls Signatur, leer ohne Signatur
   const ADRESSE = new URL(location.href);
   const EINGEBETTET = window.parent !== window;                          // in der Startseite (iframe)
@@ -60,7 +60,7 @@
   async function api(aktion, daten = {}, leise = false) {
     const abbruch = new AbortController();
     const frist = setTimeout(() => abbruch.abort(), 75000);
-    const kopf = {'Content-Type': 'application/json', 'X-CSRF-Token': Z.marke, 'X-Kienzle-Csrf': SUITE_MARKE};
+    const kopf = {'Content-Type': 'application/json', 'X-CSRF-Token': Z.marke, 'X-Praxisherz-Csrf': SUITE_MARKE};
     if (leise) kopf['X-Praxisherz-Hintergrund'] = '1';
     let antwort, inhalt;
     try {
@@ -1596,8 +1596,8 @@
     // Start aus T2med: #launch=<code>. Musste sich die Person erst anmelden, hat die Basis den Code im Tab gemerkt.
     let fragment = location.hash.slice(1);
     try {
-      if (!fragment.startsWith('launch=')) fragment = (sessionStorage.getItem('kienzle-launch') || '').slice(1);
-      sessionStorage.removeItem('kienzle-launch');
+      if (!fragment.startsWith('launch=')) fragment = (sessionStorage.getItem('praxisherz-launch') || '').slice(1);
+      sessionStorage.removeItem('praxisherz-launch');
     } catch { /* ohne sessionStorage */ }
     const code = new URLSearchParams(fragment).get('launch');
     if (code) {

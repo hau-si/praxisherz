@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls (laufen als ks-fragebogen, nie als root): install, update, remove, busy, health; dazu „abgleich“ (Dienst kienzle-fragebogen-abgleich, jede Minute).
+// Haken des Moduls (laufen als ph-fragebogen, nie als root): install, update, remove, busy, health; dazu „abgleich“ (Dienst praxisherz-fragebogen-abgleich, jede Minute).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Boegen, Einladungen, Speicher};
+use PraxisherzFragebogen\{Boegen, Einladungen, Speicher};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -26,9 +26,9 @@ try {
             echo 'Abgleich: Fehler ' . get_class($x) . "\n";
         }
         // Echtheitsprüfung des Briefkastens (zufällig alle 20–90 Minuten); Fehler dürfen den Abgleich nie stören.
-        try { KienzleFragebogen\Pruefung::lauf(); } catch (Throwable) { echo "Briefkastenprüfung: Fehler\n"; }
+        try { PraxisherzFragebogen\Pruefung::lauf(); } catch (Throwable) { echo "Briefkastenprüfung: Fehler\n"; }
         // Automatisch nach T2med (nur mit gültigem Zugang aus einem Start in T2med); nur Zahlen ins Protokoll.
-        $u = KienzleFragebogen\Uebertragung::automatisch(fb_modul(), fb_fhir(), Speicher::wert('praxis'));
+        $u = PraxisherzFragebogen\Uebertragung::automatisch(fb_modul(), fb_fhir(), Speicher::wert('praxis'));
         if ($u['abgelegt'] + $u['kontakt'] + $u['fehler'] > 0) echo 'T2med: ' . $u['abgelegt'] . ' abgelegt, ' . $u['kontakt'] . ' Kontaktdaten, ' . $u['fehler'] . ' Fehler' . "\n";
         exit($abgleichFehler === null ? 0 : 1);
     }

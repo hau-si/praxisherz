@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 /**
  * Seite „Dienstplan“ (Wahl des Nutzers 02.12.2026: Wochenplan nach Personen, dazu die Ansicht nach Arbeitsplätzen):
@@ -164,7 +164,7 @@ final class DienstAnsicht {
         $o = '<div class="pe">' . Ansicht::kopfzeile('/dienstplan') . $meldung;
         if (!$ich && !$leitung) {
             pe_modul();
-            return $o . '<section class="card">' . \KienzleModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.') . '</section></div>';
+            return $o . '<section class="card">' . \PraxisherzModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.') . '</section></div>';
         }
         $montag = Dienst::woche($get['woche'] ?? null);
         $ansicht = isset(self::ANSICHTEN[$get['ansicht'] ?? '']) ? (string)$get['ansicht'] : 'plan';

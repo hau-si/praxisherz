@@ -20,22 +20,22 @@ Transkription, Ansagen, KI). Beide MIT-Lizenz, von Dr. Thomas Kienzle.
 ## Aufbau
 
 ```
-Modul telefon (ks-telefon)                         Modul fax (ks-fax)
+Modul telefon (ph-telefon)                         Modul fax (ph-fax)
   Asterisk 22 aus Ubuntu 26.04 (eigene Instanz,      Weboberfläche: Senden, Telefonbuch, Aufträge,
   Konfiguration im Datenordner, kein root)           Sendeprotokoll, Fehlerberichte, Faxeingang
   Leitungen, Nebenstellen, Warteschlange,            virtuelle Drucker vFax1 … vFax5
   Kanalgrenzen (aus Kienzlefax)                      Eingangsdienst (empfangene Faxe übernehmen)
   Faxkanal: Worker, AGI-Status, SendFAX/ReceiveFAX
             \                                        /
-             `--- /var/spool/kienzle/austausch/fax_telefon ---'
+             `--- /var/spool/praxisherz/austausch/fax_telefon ---'
                   (Austauschordner der Basis, nur diese beiden Module)
 ```
 
 - **Asterisk** kommt als Paket (`asterisk`, `asterisk-modules` mit `res_fax_spandsp`, `asterisk-prompt-de`). Der Bau aus
   dem Quellcode wie bei Kienzlefax entfällt. Der Paketdienst `asterisk.service` wird von der Basis abgeschaltet
-  (`[system] disables`), das Modul startet eine eigene Instanz als `ks-telefon` (`kienzle-telefon-asterisk.service`).
+  (`[system] disables`), das Modul startet eine eigene Instanz als `ph-telefon` (`praxisherz-telefon-asterisk.service`).
 - **Austauschordner** (`[[exchange]]`, Basis 0.22.0): Melden zwei Module einander an, legt die Basis
-  `/var/spool/kienzle/austausch/<a>_<b>` an (root, 0770, ACL nur für `ks-<a>` und `ks-<b>`). Kein anderes Modul kommt hinein.
+  `/var/spool/praxisherz/austausch/<a>_<b>` an (root, 0770, ACL nur für `ph-<a>` und `ph-<b>`). Kein anderes Modul kommt hinein.
 - **Vertrag Fax ↔ Telefon** im Austauschordner: das Auftragsformat von Kienzlefax (`queue/<job>/job.json` + `doc.pdf`,
   `processing/`, `sendeberichte/`, `sendefehler/eingang|berichte/`) und `empfang/` für eingegangene Faxe (PDF + JSON).
   Einzelheiten: `modules/telefon/docs/AUSTAUSCH-FAX.md`.

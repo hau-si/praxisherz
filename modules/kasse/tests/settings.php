@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Einstellungen im Browser: verschlüsselte Überlagerung der Grundwerte, Anmeldung und Rechte über Praxisherz.
 require __DIR__ . '/lib.php';
-use KienzleKasse\{Config, Database, Problem, Settings, SettingsPage};
+use PraxisherzKasse\{Config, Database, Problem, Settings, SettingsPage};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function problem(callable $fn, string $message, int $http): Problem {
@@ -10,7 +10,7 @@ function problem(callable $fn, string $message, int $http): Problem {
     throw new RuntimeException($message);
 }
 function base(): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-settings-' . bin2hex(random_bytes(6));
     mkdir($v['app']['state_dir'], 0700);
     $v['app']['encryption_key'] = str_repeat('b', 64);
@@ -61,12 +61,12 @@ try {
     check(Settings::merge(['fhir' => ['api_key' => 'aus-der-suite']], ['fhir' => ['api_key' => 'fremd'], 'app' => ['launcher_key' => 'x']]) === ['fhir' => ['api_key' => 'aus-der-suite']], 'Überlagerung ersetzt Grundwerte');
 
     // Anmeldung über Praxisherz: ohne Benutzer nichts, Admin des Moduls alles, Mitarbeiter nur ihre Bereiche.
-    $root = suite(['KIENZLE_PFAD' => '/kasse'], [], []); $dirs[] = $root;
-    $page = new SettingsPage(KienzleKasse\Suite::baseConfig());
+    $root = suite(['PRAXISHERZ_PFAD' => '/kasse'], [], []); $dirs[] = $root;
+    $page = new SettingsPage(PraxisherzKasse\Suite::baseConfig());
     problem(fn() => $page->handle('get', [], TEST_CSRF), 'Einstellungen ohne Anmeldung lesbar', 401);
     $root = suite(admin_server(), ['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => [], 'api_key' => 'k-geheim', 'ca_pem' => '', 'pin' => '']],
         [['name' => 'Praxisdrucker', 'description' => 'Empfang', 'state' => 'bereit'], ['name' => 'TM-m30III', 'description' => '', 'state' => 'bereit']]); $dirs[] = $root;
-    $page = new SettingsPage(KienzleKasse\Suite::baseConfig());
+    $page = new SettingsPage(PraxisherzKasse\Suite::baseConfig());
     $st = $page->handle('status', [], null);
     check($st['logged_in'] === true && $st['role'] === 'admin' && $st['csrf'] === TEST_CSRF, 'Status von Praxisherz-Anmeldung falsch');
     $view = $page->handle('get', [], null);
@@ -75,27 +75,27 @@ try {
     check(!array_filter($printing, fn($f) => $f['key'] === 'queue'), 'Druckerwahl gehört in die Basis, nicht in die Kasse');
     problem(fn() => $page->handle('save', ['section' => 'practice', 'values' => ['name' => 'X']], 'falsch'), 'Speichern ohne CSRF-Marke von Praxisherz', 403);
     $page->handle('save', ['section' => 'office_printing', 'values' => ['enabled' => true, 'media' => 'A4', 'duplex' => false]], TEST_CSRF);
-    check(Settings::effective(KienzleKasse\Suite::baseConfig())->get('office_printing', 'enabled') === true, 'Praxisdrucker nicht gespeichert');
+    check(Settings::effective(PraxisherzKasse\Suite::baseConfig())->get('office_printing', 'enabled') === true, 'Praxisdrucker nicht gespeichert');
     // T2med live: Adresse und Schlüssel kommen aus der Verbindung von Praxisherz.
     $page->handle('save', ['section' => 'sumup', 'values' => ['mode' => 'live'] + $sumup], TEST_CSRF);
     $page->handle('save', ['section' => 'fhir', 'values' => ['mode' => 'live', 'entry_code' => 'ZAHLUNG']], TEST_CSRF);
-    $eff = Settings::effective(KienzleKasse\Suite::baseConfig());
+    $eff = Settings::effective(PraxisherzKasse\Suite::baseConfig());
     check($eff->get('fhir', 'api_key') === 'k-geheim' && $eff->get('fhir', 'launch_urls') === ['https://t2med.example.org/aps/fhir/api/r4'], 'T2med-Verbindung von Praxisherz nicht übernommen');
     problem(fn() => $page->handle('save', ['section' => 'mail', 'values' => ['enabled' => true]], TEST_CSRF), 'E-Mail ohne Verbindung eingeschaltet', 422);
     // Heikle Änderung ohne frische Bestätigung: Hinweis auf /bestaetigen.
-    $root = suite(admin_server(['KIENZLE_BESTAETIGT' => (string)(time() - 90000)]), [], []); $dirs[] = $root;
-    $e = problem(fn() => (new SettingsPage(KienzleKasse\Suite::baseConfig()))->handle('save', ['section' => 'practice', 'values' => ['name' => 'X']], TEST_CSRF), 'Speichern ohne Bestätigung', 403);
+    $root = suite(admin_server(['PRAXISHERZ_BESTAETIGT' => (string)(time() - 90000)]), [], []); $dirs[] = $root;
+    $e = problem(fn() => (new SettingsPage(PraxisherzKasse\Suite::baseConfig()))->handle('save', ['section' => 'practice', 'values' => ['name' => 'X']], TEST_CSRF), 'Speichern ohne Bestätigung', 403);
     check($e->getMessage() === SettingsPage::CONFIRM_ERROR, 'Falsche Meldung ohne Bestätigung');
     // Leistungen und GOÄ-Positionen.
     $root = suite(admin_server(), [], []); $dirs[] = $root;
-    $page = new SettingsPage(KienzleKasse\Suite::baseConfig());
+    $page = new SettingsPage(PraxisherzKasse\Suite::baseConfig());
     $c = $page->handle('catalog', [], null);
     problem(fn() => $page->handle('catalog_service_save', ['label' => 'X', 'price' => '10,00'], 'falsch'), 'Leistung ohne CSRF-Marke gespeichert', 403);
     $c = $page->handle('catalog_service_save', ['id' => '', 'label' => 'Ausführliche Beratung', 'price' => '25,00', 'goae_code' => '3', 'fee_type' => 'standard', 'factor' => '2,3'], TEST_CSRF);
     check(count($c['services']) === 1, 'Leistung nicht gespeichert');
     // Rechnungseingang und Bezahlt-Liste.
     $page->handle('save', ['section' => 'invoice_inbox', 'values' => ['enabled' => true, 'max_age_days' => 14, 'label_number' => "Beleg-Nr.\nBeleg Nummer"]], TEST_CSRF);
-    check(Settings::effective(KienzleKasse\Suite::baseConfig())->get('invoice_inbox', 'label_number') === ['Beleg-Nr.', 'Beleg Nummer'], 'Textschnipsel nicht gespeichert');
+    check(Settings::effective(PraxisherzKasse\Suite::baseConfig())->get('invoice_inbox', 'label_number') === ['Beleg-Nr.', 'Beleg Nummer'], 'Textschnipsel nicht gespeichert');
     problem(fn() => $page->handle('inbox_delete', ['id' => str_repeat('a', 32)], 'falsch'), 'Löschen ohne CSRF-Marke', 403);
     problem(fn() => $page->handle('inbox_delete', ['id' => str_repeat('a', 32)], TEST_CSRF), 'Unbekannte Rechnung gelöscht', 404);
     problem(fn() => $page->handle('inbox_letter_many', ['ids' => array_map(fn($i) => sprintf('%032d', $i), range(1, 51))], TEST_CSRF), 'Mehr als 50 Rechnungen', 422);
@@ -103,7 +103,7 @@ try {
     check(str_contains(implode("\n", $page->handle('audit', [], null)['lines']), ' anna'), 'Benutzer fehlt im Protokoll');
     // Mitarbeiter: nur die Bereiche ihrer Rechte, keine Einstellungen oder Schlüssel.
     $root = suite(staff_server(['paid', 'inbox']), [], []); $dirs[] = $root;
-    $staff = new SettingsPage(KienzleKasse\Suite::baseConfig());
+    $staff = new SettingsPage(PraxisherzKasse\Suite::baseConfig());
     $sv = $staff->handle('get', [], null);
     check($sv['role'] === 'staff' && $sv['rights'] === ['paid', 'inbox'] && !isset($sv['sections']) && !str_contains(json_encode($sv), 'api_key'), 'Mitarbeiter-Ansicht enthält Einstellungen');
     $staff->handle('inbox_overview', [], null);
@@ -113,11 +113,9 @@ try {
     // Kaputte Überlagerung (z. B. andere Version): Datei gilt weiter.
     $db->query("UPDATE settings SET value='kaputt' WHERE key='config_overrides'");
     check(Settings::effective($base) === $base, 'Unlesbare Einstellungen nicht ignoriert');
-    // Zahlung & Druck: frühere Einstellung „T2med-Rechnungen immer automatisch drucken“ wird übernommen, bis der Bereich gespeichert ist.
-    $alt = Settings::merge([], ['office_printing' => ['invoice_auto' => false]]);
-    check(($alt['ablauf']['rechnung'] ?? '') === 'nie' && !isset($alt['office_printing']['invoice_auto']), 'Frühere Druckeinstellung nicht übernommen');
+    // Zahlung & Druck: eigener Bereich; die frühere Einstellung office_printing.invoice_auto gibt es nicht mehr.
     $neu = Settings::merge([], ['office_printing' => ['invoice_auto' => false], 'ablauf' => ['rechnung' => 'bezahlt']]);
-    check($neu['ablauf']['rechnung'] === 'bezahlt', 'Gespeicherter Ablauf von der früheren Einstellung überschrieben');
+    check($neu['ablauf']['rechnung'] === 'bezahlt' && !isset($neu['office_printing']['invoice_auto']), 'Unbekannte frühere Einstellung übernommen');
     check(array_keys(Settings::SCHEMA['ablauf']['fields']) === ['zahlart', 'rechnung', 'eigene', 'weiter'] && !isset(Settings::SCHEMA['office_printing']['fields']['invoice_auto']), 'Bereich „Zahlung & Druck“ fehlt');
     echo "Einstellungen, Anmeldung und Rechte über Praxisherz ok\n";
 } finally {

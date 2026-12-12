@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleQm;
+namespace PraxisherzQm;
 
 /**
  * Inhalt der Dokumente: HTML aus dem Editor oder aus dem Word-Import wird auf eine feste Liste von Elementen und Attributen

@@ -4,7 +4,7 @@
  */
 (function () {
   'use strict';
-  var meta = document.querySelector('meta[name="kienzle-csrf"]');
+  var meta = document.querySelector('meta[name="praxisherz-csrf"]');
   var csrf = meta ? meta.getAttribute('content') : '';
   var basis = (location.pathname.match(/^\/[a-z0-9-]+/) || ['/fragebogen'])[0];
   var SCHLUESSEL = 'fb-patient';
@@ -121,7 +121,7 @@
       var laden = el('p', 'notice', 'Patient ' + (h.name || '') + ' wird übernommen …');
       if (kopf) kopf.after(laden);
       var daten = new URLSearchParams();
-      daten.set('kienzle-csrf', csrf);
+      daten.set('praxisherz-csrf', csrf);
       daten.set('code', h.code);
       daten.set('von', h.von);
       return fetch(basis + '/uebergabe-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
@@ -144,7 +144,7 @@
 
   function startcode() {
     // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
-    var m = (function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
+    var m = (function () { var h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('praxisherz-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('praxisherz-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
     if (!m) return uebernehmen();
     history.replaceState(null, '', location.pathname + location.search);
     // Der Server lädt den Patienten gerade noch aus T2med (parallel zum Öffnen des Browsers); bis dahin wartet das Einlösen.
@@ -152,7 +152,7 @@
     var kopfLaden = document.querySelector('.seitenkopf');
     if (kopfLaden) kopfLaden.after(laden);
     var daten = new URLSearchParams();
-    daten.set('kienzle-csrf', csrf);
+    daten.set('praxisherz-csrf', csrf);
     daten.set('code', m[1]);
     return fetch(basis + '/start-einloesen', {method: 'POST', credentials: 'same-origin', body: daten})
       .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
@@ -205,7 +205,7 @@
       var alt = document.querySelector('.fb-import-fehler');
       if (alt) alt.remove();
       datei.text().then(function (text) {
-        return fetch(basis + '/vorlagen/import', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf}, body: text});
+        return fetch(basis + '/vorlagen/import', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf}, body: text});
       }).then(function (r) { return r.json(); }).then(function (j) {
         if (j.ok && j.url) { location.href = j.url; return; }
         throw new Error(j.error || 'Import fehlgeschlagen.');
@@ -715,7 +715,7 @@
     var form = ws && ws.closest('form');
     var datenEl = document.getElementById('fb-auswahl');
     if (!ws || !form || !datenEl) return;
-    var meta = document.querySelector('meta[name="kienzle-csrf"]');
+    var meta = document.querySelector('meta[name="praxisherz-csrf"]');
     var csrf = meta ? meta.getAttribute('content') : '';
     var basis = (location.pathname.match(/^\/[a-z0-9-]+/) || ['/fragebogen'])[0];
     var daten = {};
@@ -746,7 +746,7 @@
     function haken(id) { var k = kachel(id); return k ? k.querySelector('[data-fb-wahl]') : null; }
     function fehler(x, bei) { if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(x && x.message ? x.message : String(x), false, bei || ws); }
     function api(d) {
-      return fetch(basis + '/auswahl', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf}, body: JSON.stringify(d)})
+      return fetch(basis + '/auswahl', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify(d)})
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Fehler ' + r.status); return j; }); });
     }
 

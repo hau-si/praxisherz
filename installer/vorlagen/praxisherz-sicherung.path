@@ -1,0 +1,10 @@
+# Praxisherz: Aufträge der Seite „Sicherung“ übernehmen (Anfragedatei von ph-core).
+[Unit]
+Description=Praxisherz Sicherung (Anfragen)
+
+[Path]
+PathExists=/var/lib/praxisherz/core/anfragen/sicherung.json
+Unit=praxisherz-sicherung-anwenden.service
+
+[Install]
+WantedBy=multi-user.target

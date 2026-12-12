@@ -1,4 +1,4 @@
-"""Tests für das Einsammeln der Einrichtungs-Überblicke (core/lib/kienzle/ueberblick.py)."""
+"""Tests für das Einsammeln der Einrichtungs-Überblicke (core/lib/praxisherz/ueberblick.py)."""
 import importlib
 import json
 import os
@@ -17,13 +17,13 @@ class Ueberblick(unittest.TestCase):
     def setUp(self):
         self.t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.t)
-        env = {'KIENZLE_UEBERBLICK_STATE': self.t / 'state', 'KIENZLE_UEBERBLICK_MODULES': self.t / 'modules.json', 'KIENZLE_UEBERBLICK_PROGRAMME': self.t / 'opt',
-               'KIENZLE_UEBERBLICK_REQUEST': self.t / 'anfrage.json', 'KIENZLE_UEBERBLICK_RUNAS': '0'}
+        env = {'PRAXISHERZ_UEBERBLICK_STATE': self.t / 'state', 'PRAXISHERZ_UEBERBLICK_MODULES': self.t / 'modules.json', 'PRAXISHERZ_UEBERBLICK_PROGRAMME': self.t / 'opt',
+               'PRAXISHERZ_UEBERBLICK_REQUEST': self.t / 'anfrage.json', 'PRAXISHERZ_UEBERBLICK_RUNAS': '0'}
         p = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         p.start()
         self.addCleanup(p.stop)
-        import kienzle.ueberblick
-        self.u = importlib.reload(kienzle.ueberblick)
+        import praxisherz.ueberblick
+        self.u = importlib.reload(praxisherz.ueberblick)
 
     def module(self, mid, script):
         d = self.t / 'opt' / mid / 'current' / 'bin'

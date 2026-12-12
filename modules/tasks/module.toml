@@ -4,18 +4,18 @@
 [module]
 id = "tasks"
 name = "Aufgaben"
-version = "0.1.0-beta.37"
-core_api = "6"
+version = "0.1.0-beta.38"
+core_api = "8"
 description = "Aufgabenlisten für Arbeitsplätze (Labor, Empfang …) und Funktionen (Impfmanagerin …) zum Abhaken, Team-Tafel, Wochenplan, Gerätebuch mit Wartungsintervallen und Ansprechpartnern Bestellliste je Lieferant mit QR-Etiketten sowie Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente)."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring"]
-user = "ks-tasks"
-data = "/var/lib/kienzle/tasks"
+user = "ph-tasks"
+data = "/var/lib/praxisherz/tasks"
 
 [web]
 path = "/tasks"
-upstream = "unix:/run/kienzle/tasks/web.sock"
+upstream = "unix:/run/praxisherz/tasks/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 # Personen mit Zugang samt Gruppen (für Funktionen und den Wochenplan).
@@ -55,7 +55,7 @@ purpose = "E-Mail an die Praxisleitung, wenn ein Messwert außerhalb des Sollber
 required = false
 
 [backup]
-paths = ["/var/lib/kienzle/tasks"]
+paths = ["/var/lib/praxisherz/tasks"]
 
 [setup]
 overview = "bin/setup-overview"

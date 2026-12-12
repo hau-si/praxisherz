@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Verzeichnis der installierten Module. Quelle ist modules.json, die geprüfte Ausgabe von
- * `kienzle-modul-pruefen --alle --json` (docs/MODULE-TOML.md); module.toml liest PHP nie selbst.
+ * `praxisherz-modul-pruefen --alle --json` (docs/MODULE-TOML.md); module.toml liest PHP nie selbst.
  */
 final class Modules {
     /** @var array<string, array> id → geprüfte Beschreibung */

@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Rechnungsvorlagen (Kasse beta.79): weitere Rechnungsformate über Merkmal und Beschriftungen; Anlegen aus einer nicht erkannten Rechnung
 // mit Rechteck auf der Seitenvorschau, Probe, Speichern übernimmt passende Rechnungen, Löschen. Nur erfundene Daten.
 require __DIR__ . '/lib.php';
-use KienzleKasse\{App, InboxLog, Problem, Rechnungsvorlagen, Settings, SettingsPage, Suite, T2medInvoice};
+use PraxisherzKasse\{App, InboxLog, Problem, Rechnungsvorlagen, Settings, SettingsPage, Suite, T2medInvoice};
 
 function check(bool $ok, string $msg): void { if (!$ok) throw new RuntimeException($msg); }
 function problem(callable $fn, string $msg): Problem { try { $fn(); } catch (Problem $e) { return $e; } throw new RuntimeException($msg); }
@@ -87,7 +87,7 @@ check(str_contains($gespeichert['message'], '2 nicht erkannte Rechnungen damit �
 $v = $gespeichert['vorlagen'][0];
 check($v['treffer'] === 2 && $v['zuletzt'] !== null && $v['labels']['birth'] === ['Geburtstag:'], 'Treffer gezählt');
 check(glob("$ordner/cache-*") === [], 'Zwischenspeicher nach der Übernahme gelöscht');
-$db = new KienzleKasse\Database(Settings::effective(Suite::baseConfig())->get('app', 'state_dir'));
+$db = new PraxisherzKasse\Database(Settings::effective(Suite::baseConfig())->get('app', 'state_dir'));
 check(!str_contains((string)json_encode($db->query('SELECT * FROM invoice_templates')->fetchAll()), 'Mustermann'), 'Keine Patientendaten in der Vorlage');
 // Neue Rechnung derselben Art wird jetzt direkt erkannt.
 $neu = $app->inboxReceive((string)shell_exec('python3 ' . escapeshellarg(__DIR__ . '/make-vorlage-invoice.py') . ' PR-2026-0817 2>/dev/null'));

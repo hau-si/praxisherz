@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Geheimnisse verschlüsselt speichern (libsodium secretbox, XSalsa20-Poly1305). Der Schlüssel liegt in einer eigenen
- * Datei (root:ks-core, 0640), nie in der Datenbank: Eine kopierte Datenbank allein verrät keine OTP-Geheimnisse.
+ * Datei (root:ph-core, 0640), nie in der Datenbank: Eine kopierte Datenbank allein verrät keine OTP-Geheimnisse.
  * Der Zusatz $context bindet den Wert an seinen Zweck (z. B. „totp:<benutzer-id>“), damit verschlüsselte Werte
  * nicht zwischen Datensätzen vertauscht werden können.
  */

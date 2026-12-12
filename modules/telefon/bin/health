@@ -1,3 +1,3 @@
 #!/bin/sh
-# Haken „health“ des Moduls telefon (läuft als ks-telefon).
+# Haken „health“ des Moduls telefon (läuft als ph-telefon).
 exec /usr/bin/php "$(dirname "$0")/../lib/haken.php" health

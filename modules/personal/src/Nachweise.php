@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 use InvalidArgumentException;
 
@@ -171,6 +171,147 @@ final class Nachweise {
             $out[] = ['id' => (int)$a['id'], 'von' => (string)$a['von'], 'bis' => (string)$a['bis'], 'stunden' => round($min / 60, 2), 'notiz' => (string)$a['notiz']];
         }
         return $out;
+    }
+
+    /**
+     * Dieselbe Teilnahme für mehrere Personen auf einmal (Unterweisung am Teamtag): je Person ein normaler Eintrag.
+     * @param list<int> $ids Akten @return int Zahl der Einträge
+     */
+    public static function fuerAlle(array $ids, array $d, array $wer): int {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($i) => $i > 0)));
+        if (!$ids) throw new InvalidArgumentException('Bitte mindestens eine Person anhaken.');
+        if (count($ids) > 200) throw new InvalidArgumentException('Zu viele Personen.');
+        [$artId, $datum, $bis, $stunden, $anbieter, $kosten, $notiz, $art] = self::werte($d);
+        $p = self::pdo();
+        $p->beginTransaction();
+        try {
+            $st = $p->prepare('INSERT INTO nachweise (mitarbeiter, art, datum, bis, stunden, anbieter, kosten_cent, notiz, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            foreach ($ids as $ma) {
+                if (!Personal::mitarbeiter($ma)) throw new InvalidArgumentException('Eine der Akten gibt es nicht mehr.');
+                $st->execute([$ma, $artId, $datum, $bis, $stunden, $anbieter, $kosten, $notiz, (string)$wer['login'], (string)$wer['name'], time()]);
+                Personal::merken($ma, $wer, $art['name'] . ' vom ' . Personal::d($datum) . ' eingetragen (für mehrere)');
+            }
+            $p->commit();
+        } catch (\Throwable $e) {
+            $p->rollBack();
+            throw $e;
+        }
+        return count($ids);
+    }
+
+    /**
+     * Übersicht fürs Team: je aktiver Person der Stand aller Arten, die für alle Pflicht sind oder bei irgendjemandem einen Eintrag haben.
+     * @return array{arten: list<array>, personen: list<array{m: array, stand: array<int, array{datum:string,bis:string,stufe:string,text:string}>}>}
+     */
+    public static function matrix(string $heute): array {
+        $personen = Personal::liste(true, $heute);
+        $benutzt = [];
+        $st = self::pdo()->query('SELECT DISTINCT art FROM nachweise');
+        foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $a) $benutzt[(int)$a] = true;
+        $arten = array_values(array_filter(self::arten(), fn($a) => $a['alle'] || isset($benutzt[$a['id']])));
+        $out = [];
+        foreach ($personen as $m) {
+            $stand = [];
+            foreach (self::stand((int)$m['id']) as $s) $stand[$s['art']] = $s;
+            $zeile = [];
+            foreach ($arten as $a) {
+                $s = $stand[$a['id']] ?? null;
+                if (!$s || $s['fehlt']) { $zeile[$a['id']] = ['datum' => '', 'bis' => '', 'stufe' => $a['alle'] ? 'err' : '', 'text' => $a['alle'] ? 'fehlt' : '–']; continue; }
+                $tage = $s['bis'] !== '' ? (int)round((strtotime($s['bis'] . ' 12:00:00 UTC') - strtotime($heute . ' 12:00:00 UTC')) / 86400) : null;
+                $zeile[$a['id']] = ['datum' => $s['datum'], 'bis' => $s['bis'], 'stufe' => $tage === null ? 'ok' : ($tage < 0 ? 'err' : ($tage <= 90 ? 'warn' : 'ok')),
+                    'text' => $tage === null ? Personal::d($s['datum']) : ($tage < 0 ? 'überfällig seit ' . Personal::d($s['bis']) : 'bis ' . Personal::d($s['bis']))];
+            }
+            $out[] = ['m' => $m, 'stand' => $zeile];
+        }
+        return ['arten' => $arten, 'personen' => $out];
+    }
+
+    /** Akten, denen eine Art fehlt oder bei denen sie fällig ist (überfällig oder in 90 Tagen): Vorwahl beim Eintragen für mehrere. @return list<int> */
+    public static function faelligFuer(int $art, string $heute): array {
+        $out = [];
+        foreach (self::matrix($heute)['personen'] as $p) {
+            $s = $p['stand'][$art] ?? null;
+            if ($s && in_array($s['stufe'], ['err', 'warn'], true)) $out[] = (int)$p['m']['id'];
+        }
+        return $out;
+    }
+
+    /** Einträge einer Person im Kalenderjahr, älteste zuerst (Nachweis zum Drucken). */
+    public static function imJahr(int $mitarbeiter, int $jahr): array {
+        return array_values(array_reverse(array_filter(self::liste($mitarbeiter), fn($n) => substr((string)$n['datum'], 0, 4) === (string)$jahr)));
+    }
+
+    // ---- Selbst gemeldete Fortbildungen (gelten erst nach Bestätigung) ------------------------------------------------------------
+
+    /** Die Person meldet eine besuchte Fortbildung; der Eintrag entsteht erst mit der Bestätigung. @return int Kennung der Meldung */
+    public static function melden(array $m, array $d): int {
+        $art = self::art((int)($d['art'] ?? 0));
+        if (!$art || !$art['aktiv']) throw new InvalidArgumentException('Bitte die Art wählen.');
+        $datum = Personal::datum($d['datum'] ?? '', 'Datum', false);
+        if ($datum > date('Y-m-d', strtotime(self::heuteMeldung() . ' +1 day'))) throw new InvalidArgumentException('Das Datum liegt in der Zukunft.');
+        $stunden = trim((string)($d['stunden'] ?? '')) === '' ? 0.0 : Personal::zahl($d['stunden'], 'Stunden', 0, 2000);
+        $st = self::pdo()->prepare("SELECT COUNT(*) FROM nachweis_meldungen WHERE mitarbeiter = ? AND status = 'offen'");
+        $st->execute([(int)$m['id']]);
+        if ((int)$st->fetchColumn() >= 20) throw new InvalidArgumentException('Es warten schon 20 Meldungen auf Bestätigung.');
+        self::pdo()->prepare('INSERT INTO nachweis_meldungen (mitarbeiter, art, datum, stunden, anbieter, notiz, zeit) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([(int)$m['id'], $art['id'], $datum, $stunden, Personal::zeile($d['anbieter'] ?? '', 'Anbieter', 100, true), Personal::zeile($d['notiz'] ?? '', 'Notiz', 300, true), time()]);
+        return (int)self::pdo()->lastInsertId();
+    }
+
+    /** Für Tests übersteuerbar. */
+    public static string $heute = '';
+    private static function heuteMeldung(): string { return self::$heute !== '' ? self::$heute : date('Y-m-d'); }
+
+    /** @return list<array> Meldungen mit Name der Art und der Person; $ma = nur diese Person; $status offen|abgelehnt|null = beide (abgelehnte höchstens 60 Tage) */
+    public static function meldungen(?int $ma = null, ?string $status = 'offen'): array {
+        $sql = 'SELECT g.*, a.name AS art_name, a.bereich, m.vorname, m.nachname FROM nachweis_meldungen g JOIN arten a ON a.id = g.art JOIN mitarbeiter m ON m.id = g.mitarbeiter WHERE 1 = 1';
+        $w = [];
+        if ($ma !== null) { $sql .= ' AND g.mitarbeiter = ?'; $w[] = $ma; }
+        if ($status !== null) { $sql .= ' AND g.status = ?'; $w[] = $status; }
+        $st = self::pdo()->prepare($sql . ' ORDER BY g.zeit DESC, g.id DESC');
+        $st->execute($w);
+        $out = [];
+        foreach ($st->fetchAll() as $g) {
+            if ($g['status'] === 'abgelehnt' && (int)$g['entschieden'] < time() - 60 * 86400) continue;
+            $g['id'] = (int)$g['id']; $g['mitarbeiter'] = (int)$g['mitarbeiter']; $g['name'] = trim($g['vorname'] . ' ' . $g['nachname']);
+            $out[] = $g;
+        }
+        return $out;
+    }
+
+    public static function meldung(int $id): ?array {
+        foreach (self::meldungen(null, null) as $g) if ($g['id'] === $id) return $g;
+        return null;
+    }
+
+    /** Die Person zieht ihre offene Meldung zurück (samt PDFs). */
+    public static function meldungZurueck(int $id, int $eigene): void {
+        $g = self::meldung($id);
+        // offen = zurückziehen; abgelehnt = Antwort gelesen, Zeile entfernen (sonst bleibt sie 60 Tage stehen)
+        if (!$g || $g['mitarbeiter'] !== $eigene || !in_array($g['status'], ['offen', 'abgelehnt'], true)) throw new InvalidArgumentException('Diese Meldung gibt es nicht mehr.');
+        Dokumente::meldungLoeschen($id);
+        self::pdo()->prepare('DELETE FROM nachweis_meldungen WHERE id = ?')->execute([$id]);
+    }
+
+    /**
+     * Bestätigen = normaler Eintrag (Kosten lassen sich dabei ergänzen), die PDFs der Meldung hängen dann am Eintrag; ablehnen = Meldung bleibt mit Antwort
+     * sichtbar, ihre PDFs werden gelöscht. @return int Mitarbeiter
+     */
+    public static function meldungEntscheiden(int $id, bool $ja, mixed $antwort, array $wer, mixed $kosten = ''): int {
+        $g = self::meldung($id);
+        if (!$g || $g['status'] !== 'offen') throw new InvalidArgumentException('Diese Meldung ist schon entschieden.');
+        $antwort = Personal::zeile($antwort, 'Antwort', 300, true);
+        if ($ja) {
+            $neu = self::eintragen($g['mitarbeiter'], ['art' => $g['art'], 'datum' => $g['datum'], 'stunden' => Personal::komma((float)$g['stunden']), 'anbieter' => $g['anbieter'], 'kosten' => $kosten, 'notiz' => $g['notiz']], $wer);
+            Dokumente::meldungUebernehmen($id, $neu);
+            self::pdo()->prepare('DELETE FROM nachweis_meldungen WHERE id = ?')->execute([$id]);
+            return $g['mitarbeiter'];
+        }
+        if ($antwort === '') throw new InvalidArgumentException('Bitte kurz begründen, damit die Person weiß, was fehlt.');
+        Dokumente::meldungLoeschen($id);
+        self::pdo()->prepare("UPDATE nachweis_meldungen SET status = 'abgelehnt', antwort = ?, entschieden = ?, entschieden_name = ? WHERE id = ?")->execute([$antwort, time(), (string)$wer['name'], $id]);
+        Personal::merken($g['mitarbeiter'], $wer, 'Gemeldete Fortbildung „' . $g['art_name'] . ' vom ' . Personal::d((string)$g['datum']) . '“ nicht bestätigt');
+        return $g['mitarbeiter'];
     }
 
     public static function loeschen(int $id, array $wer): int {

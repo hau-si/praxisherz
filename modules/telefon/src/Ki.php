@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * KI am Anliegen (Wunsch des Nutzers 10.12.2026): zusammenfassen und Aufnahmen in Text umwandeln. Hinaus geht nur das eigentliche
@@ -26,7 +26,7 @@ final class Ki {
         . '(z. B. Medikamente, Beschwerden), und Stimme oder Angaben können eine Person erkennbar machen. Die allgemeinen Voraussetzungen (Vertrag zur Auftragsverarbeitung, Rechtsgrundlage, '
         . 'Schweigepflicht) haben Sie beim Einrichten des Anbieters in der Basis bestätigt. Für Anrufe brauchen Sie zusätzlich einen Hinweis in den Datenschutzinformationen der Praxis '
         . '(am besten auch in der Ansage) und eine Prüfung, ob eine Datenschutz-Folgenabschätzung nötig ist. Ein KI-Server im eigenen Praxisnetz vermeidet die Übermittlung.';
-    /** Automatisch an die KI (Wunsch des Nutzers 10.12.2026): neue Anliegen ohne Knopfdruck, Dienst kienzle-telefon-ki (jede Minute). */
+    /** Automatisch an die KI (Wunsch des Nutzers 10.12.2026): neue Anliegen ohne Knopfdruck, Dienst praxisherz-telefon-ki (jede Minute). */
     public const AUTOMATISCH = ['' => 'Nein, nur auf Knopfdruck am Anliegen', 'zusammenfassen' => 'Neue Anliegen automatisch zusammenfassen',
         'text' => 'Aufnahmen neuer Anliegen automatisch in Text umwandeln', 'beides' => 'Beides: in Text umwandeln und zusammenfassen'];
     public const AUTO_VERSUCHE = 3;      // je Anliegen und Art; danach nur noch per Knopf
@@ -37,7 +37,7 @@ final class Ki {
     private const MAX_TON = 24 * 1024 * 1024;
 
     private static function datei(): string { return Anlage::$data . '/ki.json'; }
-    /** Marke für den Dienst kienzle-telefon-ki (ConditionPathExists): nur da, wenn die KI an ist und automatisch gesendet wird. */
+    /** Marke für den Dienst praxisherz-telefon-ki (ConditionPathExists): nur da, wenn die KI an ist und automatisch gesendet wird. */
     public static function autoMarke(): string { return Anlage::$data . '/ki-auto.an'; }
     private static function autoStand(): string { return Anlage::$data . '/ki-auto.json'; }
 
@@ -57,7 +57,7 @@ final class Ki {
      * Zustand je Aufgabe: ['zusammen' => bool, 'umwandeln' => bool, 'grund' => warum eine gewählte Aufgabe nicht bereit ist, 'anbieter' => [Aufgabe => Eintrag der Basis|null]].
      * Bereit ist eine Aufgabe, wenn ihr Anbieter gewählt ist, die Basis ihn (noch) anbietet und bei einem externen Dienst hier zugestimmt wurde.
      */
-    public static function zustand(?\KienzleModul $k = null): array {
+    public static function zustand(?\PraxisherzModul $k = null): array {
         $e = self::laden();
         $k ??= tf_modul();
         $out = ['zusammen' => false, 'umwandeln' => false, 'grund' => '', 'anbieter' => ['zusammen' => null, 'umwandeln' => null]];
@@ -77,14 +77,14 @@ final class Ki {
     }
 
     /** Ist irgendeine KI-Aufgabe bereit? */
-    public static function an(?\KienzleModul $k = null): bool { $z = self::zustand($k); return $z['zusammen'] || $z['umwandeln']; }
-    public static function zusammenAn(?\KienzleModul $k = null): bool { return self::zustand($k)['zusammen']; }
-    public static function umwandelnAn(?\KienzleModul $k = null): bool { return self::zustand($k)['umwandeln']; }
+    public static function an(?\PraxisherzModul $k = null): bool { $z = self::zustand($k); return $z['zusammen'] || $z['umwandeln']; }
+    public static function zusammenAn(?\PraxisherzModul $k = null): bool { return self::zustand($k)['zusammen']; }
+    public static function umwandelnAn(?\PraxisherzModul $k = null): bool { return self::zustand($k)['umwandeln']; }
 
     public static function prompt(array $e): string { return trim((string)$e['prompt']) !== '' ? (string)$e['prompt'] : self::PROMPT; }
 
     /** Formular speichern: je Aufgabe ein Anbieter der Basis ('' = aus). Externe nur mit Zustimmung hier (bei neuem externen Anbieter erneut). Liefert die Meldung. */
-    public static function speichern(\KienzleModul $k, array $p): string {
+    public static function speichern(\PraxisherzModul $k, array $p): string {
         $alt = self::laden();
         $e = $alt;
         $externe = [];
@@ -150,14 +150,14 @@ final class Ki {
         return $out;
     }
 
-    private static function vorgang(\KienzleModul $k, string $id): array {
+    private static function vorgang(\PraxisherzModul $k, string $id): array {
         foreach (['offen', 'erledigt', 'papierkorb'] as $b) {
             foreach (Vorgaenge::liste($k, $b) as $x) if ($x['id'] === $id && !isset($x['fehler'])) return $x;
         }
         throw new \InvalidArgumentException('Anliegen nicht gefunden.');
     }
 
-    private static function bereit(\KienzleModul $k, string $aufgabe): void {
+    private static function bereit(\PraxisherzModul $k, string $aufgabe): void {
         $z = self::zustand($k);
         if (!$z[$aufgabe]) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Dafür ist keine KI gewählt (Einstellungen → KI-Zusammenfassung).');
     }
@@ -174,7 +174,7 @@ final class Ki {
     }
 
     /** Knopf „Mit KI in Text umwandeln“ (Wunsch des Nutzers 10.12.2026): Aufnahmen des Anliegens umwandeln lassen, Ergebnis als Kommentar „KI-Text“. */
-    public static function inText(\KienzleModul $k, string $id): string {
+    public static function inText(\PraxisherzModul $k, string $id): string {
         self::bereit($k, 'umwandeln');
         $e = self::laden();
         $v = self::vorgang($k, $id);
@@ -193,7 +193,7 @@ final class Ki {
     }
 
     /** Anliegen zusammenfassen und als Kommentar ablegen. Liefert die Zusammenfassung. */
-    public static function zusammenfassen(\KienzleModul $k, string $id): string {
+    public static function zusammenfassen(\PraxisherzModul $k, string $id): string {
         self::bereit($k, 'zusammen');
         $e = self::laden();
         $v = self::vorgang($k, $id);
@@ -208,12 +208,12 @@ final class Ki {
         return $antwort;
     }
 
-    private static function umwandeln(\KienzleModul $k, array $e, string $datei): string {
+    private static function umwandeln(\PraxisherzModul $k, array $e, string $datei): string {
         return trim($k->kiWarten($k->kiTon($e['umwandeln'], $datei, ['modell' => $e['modell_ton'], 'sprache' => 'de']), self::ZEIT));
     }
 
     /** Marke für den Dienst anlegen bzw. entfernen (nach dem Speichern und bei jedem Lauf). */
-    public static function markeSetzen(?\KienzleModul $k = null): void {
+    public static function markeSetzen(?\PraxisherzModul $k = null): void {
         $e = self::laden();
         $soll = $e['automatisch'] !== '' && self::an($k);
         if ($soll && !is_file(self::autoMarke())) Anlage::atomar(self::autoMarke(), "an\n", 0600);
@@ -221,11 +221,11 @@ final class Ki {
     }
 
     /**
-     * Dienst kienzle-telefon-ki (jede Minute): neue Anliegen seit dem Einschalten automatisch umwandeln bzw. zusammenfassen.
+     * Dienst praxisherz-telefon-ki (jede Minute): neue Anliegen seit dem Einschalten automatisch umwandeln bzw. zusammenfassen.
      * Je Anliegen und Art höchstens AUTO_VERSUCHE Versuche im Abstand von AUTO_PAUSE; Fehler nur als Zahl ins Protokoll, nie Inhalte.
      * Ist die KI der Basis beschäftigt, endet der Lauf; das zählt nicht als Versuch. Liefert [erledigt, fehlgeschlagen].
      */
-    public static function automatisch(\KienzleModul $k, ?int $jetzt = null): array {
+    public static function automatisch(\PraxisherzModul $k, ?int $jetzt = null): array {
         $jetzt ??= time();
         self::markeSetzen($k);
         $e = self::laden();

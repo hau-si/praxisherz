@@ -2,7 +2,7 @@
 
 - Auftragsjournal der Rufgruppen im Datenordner (<daten>/kienzlefon/control) statt /var/lib/kienzlefon/control.
 - Prozesskennung von Asterisk: Kienzlefon fragt systemd nach asterisk.service; das Modul betreibt eine eigene Instanz
-  (kienzle-telefon-asterisk) mit -C <daten>/asterisk/etc/asterisk.conf. Gesucht wird deshalb der Asterisk-Prozess mit genau
+  (praxisherz-telefon-asterisk) mit -C <daten>/asterisk/etc/asterisk.conf. Gesucht wird deshalb der Asterisk-Prozess mit genau
   dieser Konfiguration (ohne Konsolenaufrufe mit -r/-rx). Das Format bleibt „<boot-id>:<pid>:<startzeit>“ wie bei Kienzlefon.
 - Ohne Whisper (Wunsch des Nutzers 10.12.2026, Marke <daten>/whisper/ohne.json): Der Worker läuft ohne Sprachmodell, legt jedes
   Anliegen mit seinen Aufnahmen ab und schreibt statt Text OHNE_TEXT; umgewandelt wird bei Bedarf über die KI-Anbindung (Knopf am Anliegen).
@@ -19,7 +19,7 @@ import re
 import time
 from pathlib import Path
 
-DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
+DATA = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
 KONSOLE = {'-r', '-R', '-rx', '-x'}
 BREMSE_SEKUNDEN = 6 * 3600
 OHNE = DATA / 'whisper' / 'ohne.json'

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /** Byte-Folge aus CBOR (zur Unterscheidung von Text). */
 final class CborBytes {

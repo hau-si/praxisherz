@@ -1,15 +1,15 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTerminzettel;
+namespace PraxisherzTerminzettel;
 
 /**
  * Einstellungsseite des Moduls terminzettel: Layout des Bons mit Vorschau. Anmeldung, Rolle und Rechte kommen von der
- * Basis (KienzleModul). Gespeichert werden die Formularwerte (werte.json) und das daraus gebildete Layout für den
+ * Basis (PraxisherzModul). Gespeichert werden die Formularwerte (werte.json) und das daraus gebildete Layout für den
  * Druckdienst (layout.json); der Bondrucker kommt aus Praxis → Drucker und wird als basis.json abgelegt.
  */
 final class Seite {
-    public static string $data = '/var/lib/kienzle/terminzettel';
-    public static string $helper = '/opt/kienzle/core/current/php/modul/Kienzle.php';
+    public static string $data = '/var/lib/praxisherz/terminzettel';
+    public static string $helper = '/opt/praxisherz/core/current/php/modul/Praxisherz.php';
     public const URLAUB_TAGE = ['30' => '1 Monat', '60' => '2 Monate', '90' => '3 Monate', '180' => '6 Monate', '365' => '1 Jahr'];
     public const QR_SIZES = ['small' => 224, 'medium' => 292, 'large' => 384];
     /** Logobreite in Druckpunkten (Papier 58 mm: 420 Punkte, 80 mm: 576). */
@@ -283,7 +283,7 @@ final class Seite {
     }
 
     /** Bondrucker und Praxisdaten der Basis als basis.json übernehmen, damit der Druckdienst (ohne Web-Anfrage) sie kennt. */
-    public static function syncBasis(\KienzleModul $k): void {
+    public static function syncBasis(\PraxisherzModul $k): void {
         $neu = ['drucker' => $k->druckerRollen(), 'praxis' => $k->praxis(), 'bonbreite' => $k->bonBreite()];
         $alt = json_decode((string)@file_get_contents(self::$data . '/basis.json'), true);
         if ($alt !== $neu) {
@@ -334,7 +334,7 @@ final class Seite {
     }
 
     /** Testdruck mit Beispieldaten auf den zugeordneten Bondrucker. */
-    public static function testdruck(\KienzleModul $k, array $values): string {
+    public static function testdruck(\PraxisherzModul $k, array $values): string {
         $queue = $k->druckerRollen()['bon'];
         if ($queue === '') throw new \InvalidArgumentException('Kein Bondrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
         $bytes = self::beispiel(self::overlay($values), 'escpos')['data'];

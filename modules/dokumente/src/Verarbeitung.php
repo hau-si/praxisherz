@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
- * Aufbereitung neuer Dokumente (Dienst kienzle-dokumente-verarbeiten, ohne Netz): Eingänge holen (Scaneingang, Fax), leere Seiten
+ * Aufbereitung neuer Dokumente (Dienst praxisherz-dokumente-verarbeiten, ohne Netz): Eingänge holen (Scaneingang, Fax), leere Seiten
  * entfernen, Seiten richtig herum drehen, Text erkennen (nur wenn die PDF noch keinen hat), verkleinern. Dazu die Seitenbilder für
  * die Ansicht und das Drehen und Löschen einzelner Seiten von Hand.
  *
@@ -11,8 +11,6 @@ namespace KienzleDokumente;
  * Unter Ubuntu 26.04 dürfen qpdf und Ghostscript (AppArmor) sonst nichts lesen oder schreiben.
  */
 final class Verarbeitung {
-    /** Austauschordner mit dem Modul Fax (gibt es nur, wenn beide installiert sind). */
-    public static string $fax = '/var/spool/kienzle/austausch/dokumente_fax';
     public const MAX_SEITEN = 60;            // mehr Seiten liest die Texterkennung nicht (Rest bleibt ohne Text)
     public const LEER_ANTEIL = 0.0015;       // weniger dunkle Bildpunkte = leere Seite
     public const DREHEN_SICHERHEIT = 2.0;    // Tesseract „Orientation confidence“; darunter bleibt die Seite, wie sie ist
@@ -104,7 +102,7 @@ final class Verarbeitung {
     }
 
     /**
-     * Neue Dateien übernehmen: aus dem Scaneingang (Freigabe „Scaneingang“, Ordner <daten>/scan) und vom Modul Fax (Austauschordner,
+     * Neue Dateien übernehmen: aus dem Scaneingang (Freigabe „Scaneingang“, Ordner <daten>/scan) und empfangene Faxe von der Telefonanlage (Austauschordner mit dem Modul Telefon,
      * Paar <name>.pdf + <name>.json). Übernommene Dateien werden dort gelöscht; Unlesbares wandert nach <daten>/scan-fehler. Liefert die Anzahl.
      */
     public static function holen(): int {
@@ -122,35 +120,31 @@ final class Verarbeitung {
                 @rename($f, Speicher::ordner('scan-fehler') . '/' . date('Ymd-His') . '-' . preg_replace('/[^A-Za-z0-9._-]/', '_', $name));
             }
         }
-        self::faxMelden();
-        if (Speicher::wert('fax') === '1' && @is_dir(self::$fax . '/eingang')) foreach (glob(self::$fax . '/eingang/*.json') ?: [] as $j) {
+        // Empfangene Faxe legt die Telefonanlage als Paar <name>.pdf + <name>.json in den Austauschordner (die JSON-Datei zuletzt).
+        $faxe = 0;
+        if (@is_dir(Faxen::$austausch . '/empfang')) foreach (glob(Faxen::$austausch . '/empfang/*.json') ?: [] as $j) {
             $pdf = substr($j, 0, -5) . '.pdf';
             if (is_link($j) || is_link($pdf) || !is_file($pdf) || !preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,150}\.json$/D', basename($j))) continue;
             try {
                 $meta = json_decode((string)file_get_contents($j, false, null, 0, 20000), true);
-                $von = is_array($meta) && is_scalar($meta['absender'] ?? null) ? 'Fax von ' . preg_replace('/[^0-9+ ]/', '', (string)$meta['absender']) : 'Fax';
-                $zeit = is_array($meta) && is_int($meta['zeit'] ?? null) && $meta['zeit'] > 0 && $meta['zeit'] <= time() + 300 ? $meta['zeit'] : (int)filemtime($pdf);
-                if (Dokumente::anlegen('fax', (string)file_get_contents($pdf, false, null, 0, Dokumente::MAX_PDF + 1), $von, $zeit)) $n++;
+                $nr = is_array($meta) && is_scalar($meta['absender'] ?? null) ? (string)preg_replace('/[^0-9+]/', '', (string)$meta['absender']) : '';
+                $zeit = is_array($meta) ? (int)strtotime((string)($meta['empfangen'] ?? '')) : 0;
+                if ($zeit <= 0 || $zeit > time() + 300) $zeit = (int)filemtime($pdf);
+                if (Dokumente::anlegen('fax', (string)file_get_contents($pdf, false, null, 0, Dokumente::MAX_PDF + 1), $nr !== '' ? $nr : 'unbekannter Nummer', $zeit)) { $n++; $faxe++; }
+            } catch (\InvalidArgumentException $e) {
+                error_log('dokumente: ein empfangenes Fax ist nicht lesbar und wird verworfen: ' . $e->getMessage());
             } catch (\Throwable $e) {
                 error_log('dokumente: ein Fax ließ sich nicht übernehmen: ' . $e->getMessage());
+                continue;   // bleibt liegen (z. B. Speicherplatz), nächster Versuch in einer Minute
             }
             @unlink($pdf); @unlink($j);
         }
+        self::$neueFaxe = $faxe;
         return $n;
     }
 
-    /**
-     * Dem Modul Fax melden, dass empfangene Faxe hier übernommen werden (`uebernimmt.json` {zeit}, jede Minute neu): Solange die Meldung
-     * frisch ist, behält das Modul Fax neue Faxe nicht mehr selbst. Ausgeschaltet = Meldung entfernen.
-     */
-    public static function faxMelden(): void {
-        if (!@is_dir(self::$fax)) return;
-        $f = self::$fax . '/uebernimmt.json';
-        if (Speicher::wert('fax') !== '1') { @unlink($f); return; }
-        if (@file_put_contents("$f.neu", (string)json_encode(['zeit' => time()])) === false) return;
-        @chmod("$f.neu", 0660);
-        @rename("$f.neu", $f);
-    }
+    /** Anzahl der beim letzten holen() übernommenen Faxe (für die E-Mail „Neues Fax“). */
+    public static int $neueFaxe = 0;
 
     // ---- Aufbereiten ---------------------------------------------------------------------------------------------
     /** Läuft gerade keine Aufbereitung? (für den Haken „busy“) */
@@ -328,9 +322,14 @@ final class Verarbeitung {
     // ---- Ansicht und Seiten von Hand -----------------------------------------------------------------------------
     /** Seite als PNG (110 dpi) für die Ansicht; zwischengespeichert in <daten>/vorschau, je Fassung der Datei. */
     public static function seitenbild(array $d, int $seite): string {
-        $pdf = Dokumente::pfad($d);
-        if ($seite < 1 || $seite > max(1, (int)$d['seiten']) || !is_file($pdf)) throw new \InvalidArgumentException('Seite nicht gefunden.');
-        $cache = Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-' . $seite . '-' . substr(sha1(filemtime($pdf) . '|' . filesize($pdf)), 0, 12) . '.png';
+        if ($seite < 1 || $seite > max(1, (int)$d['seiten'])) throw new \InvalidArgumentException('Seite nicht gefunden.');
+        return self::bild(Dokumente::pfad($d), $seite, (string)(int)$d['id']);
+    }
+
+    /** Eine Seite einer PDF als PNG, zwischengespeichert unter <daten>/vorschau/<kennung>-<seite>-<fassung>.png. */
+    public static function bild(string $pdf, int $seite, string $kennung): string {
+        if ($seite < 1 || !is_file($pdf) || !preg_match('/^f?[0-9]{1,9}$/D', $kennung)) throw new \InvalidArgumentException('Seite nicht gefunden.');
+        $cache = Speicher::ordner('vorschau') . '/' . $kennung . '-' . $seite . '-' . substr(sha1(filemtime($pdf) . '|' . filesize($pdf)), 0, 12) . '.png';
         if (is_file($cache)) return (string)file_get_contents($cache);
         $tmp = self::tmp();
         try {
@@ -339,7 +338,7 @@ final class Verarbeitung {
             $png = $code === 0 && is_file($ziel) ? (string)file_get_contents($ziel) : '';
         } finally { self::tmpWeg($tmp); }
         if (!str_starts_with($png, "\x89PNG")) throw new \RuntimeException('Keine Ansicht möglich.');
-        foreach (glob(Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-' . $seite . '-*.png') ?: [] as $alt) @unlink($alt);
+        foreach (glob(Speicher::ordner('vorschau') . '/' . $kennung . '-' . $seite . '-*.png') ?: [] as $alt) @unlink($alt);
         file_put_contents($cache, $png);
         @chmod($cache, 0600);
         return $png;

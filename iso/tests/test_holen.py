@@ -13,7 +13,7 @@ import threading
 import unittest
 from pathlib import Path
 
-os.environ['KIENZLE_TEST_HTTP'] = '1'
+os.environ['PRAXISHERZ_TEST_HTTP'] = '1'
 spec = importlib.util.spec_from_file_location('holen', Path(__file__).resolve().parents[1] / 'holen.py')
 holen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(holen)
@@ -186,7 +186,7 @@ class Holen(unittest.TestCase):
         self.assertTrue((ziel / 'installer' / 'install.sh').is_file())
 
     def test_lizenzserver_mit_schluessel_am_bildschirm(self):
-        """Privates Repository: Abfrage am Bildschirm, bis der Schlüssel passt; Schlüssel und Server-Kennung landen in /etc/kienzle/lizenz."""
+        """Privates Repository: Abfrage am Bildschirm, bis der Schlüssel passt; Schlüssel und Server-Kennung landen in /etc/praxisherz/lizenz."""
         gut, falsch = 'PH-ABCDE-FGHJK-LMNPQ-RSTUV-WXYZ2', 'PH-AAAAA-AAAAA-AAAAA-AAAAA-AAAAA'
         Schein.lizenz = {gut: ''}
         rel = self.release('1.5.0', signiert=True)
@@ -254,12 +254,12 @@ class Holen(unittest.TestCase):
         self.assertIn('https://lizenz.praxisherz.de', echte)
 
     def test_nur_https(self):
-        os.environ.pop('KIENZLE_TEST_HTTP')
+        os.environ.pop('PRAXISHERZ_TEST_HTTP')
         try:
             with self.assertRaises(holen.Fehler):
                 holen.holen('http://example.org/x')
         finally:
-            os.environ['KIENZLE_TEST_HTTP'] = '1'
+            os.environ['PRAXISHERZ_TEST_HTTP'] = '1'
 
 
 if __name__ == '__main__':

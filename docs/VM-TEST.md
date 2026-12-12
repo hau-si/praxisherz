@@ -14,11 +14,11 @@ Ergebnis je Punkt hier abhaken und in `docs/RELEASE.md` bei der Version vermerke
 1. [ ] `git clone https://github.com/hau-si/praxisherz && cd praxisherz`
        `sudo bash installer/install.sh --name praxisherz-test.praxis.internal --name <IP der VM> --praxis "Testpraxis"` läuft ohne Fehler;
        am Ende stehen Adresse, Fingerabdruck der CA und ein Einrichtungslink.
-2. [ ] `systemctl status kienzle-core-php nginx` aktiv; `systemctl status php*-fpm` (Distribution) aus.
+2. [ ] `systemctl status praxisherz-core-php nginx` aktiv; `systemctl status php*-fpm` (Distribution) aus.
 3. [ ] `https://<server>/ca.crt` auf Windows herunterladen, unter „Vertrauenswürdige Stammzertifizierungsstellen“ (Computer) einspielen;
        Fingerabdruck (SHA-256) mit der Ausgabe des Installers vergleichen. Danach keine Zertifikatswarnung, weder über den Namen noch über die IP.
 4. [ ] Dasselbe auf macOS (Schlüsselbundverwaltung → System → „Immer vertrauen“).
-5. [ ] **Namensbeschränkung:** Auf der VM `sudo openssl x509 -in /etc/kienzle/ca/ca.crt -noout -ext nameConstraints` zeigt nur den
+5. [ ] **Namensbeschränkung:** Auf der VM `sudo openssl x509 -in /etc/praxisherz/ca/ca.crt -noout -ext nameConstraints` zeigt nur den
        eigenen Namen und private Netze.
 6. [ ] Einrichtungslink öffnen, ersten Admin anlegen, OTP-App per QR-Code einrichten, Wiederherstellungscodes drucken.
 7. [ ] Abmelden, neu anmelden mit Passwort + Code; dann einmal mit einem Wiederherstellungscode (Zähler sinkt auf 9).
@@ -27,11 +27,11 @@ Ergebnis je Punkt hier abhaken und in `docs/RELEASE.md` bei der Version vermerke
 9. [ ] Benutzer „test-mitarbeiter“ anlegen, Einrichtungslink im anderen Browser öffnen, Passwort setzen; Anmeldung ohne OTP.
        Unter „Benutzer“ ist die Verwaltung für ihn nicht erreichbar (403).
 10. [ ] 5 falsche Passwörter von einem Arbeitsplatz: Sperre; vom anderen Arbeitsplatz klappt die Anmeldung weiter.
-        `sudo kienzle-admin entsperren` hebt die Sperre auf.
+        `sudo praxisherz-admin entsperren` hebt die Sperre auf.
 11. [ ] „Dieses Gerät merken“ an einem Arbeitsplatz; Browser schließen und öffnen: noch angemeldet. Unter „Mein Konto“ abmelden.
-12. [ ] Admin-Zugang verloren: `sudo kienzle-admin zuruecksetzen <name>` gibt einen Link aus; damit Passwort und OTP neu einrichten.
+12. [ ] Admin-Zugang verloren: `sudo praxisherz-admin zuruecksetzen <name>` gibt einen Link aus; damit Passwort und OTP neu einrichten.
 13. [ ] `sudo bash installer/install.sh` ein zweites Mal: Fingerabdruck der CA unverändert, Anmeldung und Konten bleiben.
-14. [ ] `sudo systemctl start kienzle-zertifikat.service` läuft ohne Fehler (nichts zu erneuern).
+14. [ ] `sudo systemctl start praxisherz-zertifikat.service` läuft ohne Fehler (nichts zu erneuern).
 15. [ ] Neustart der VM: alles kommt von selbst wieder hoch.
 
 ## Meilenstein 3 – Firewall (Basis 0.3.0)
@@ -44,21 +44,21 @@ Zweites Gerät bereithalten, das **nicht** im freigegebenen Netz liegt (z. B. Te
 3. [ ] Laden, **nicht** bestätigen: Nach 2 Minuten ist der vorherige Zustand zurück (`sudo nft list ruleset`).
 4. [ ] Laden und bestätigen: Zustand „aktiv“. Vom Gerät außerhalb ist weder 443 noch SSH erreichbar, vom Arbeitsplatz beides.
 5. [ ] `sudo nft list table inet praxisherz` zeigt nur 443 (+ 22) für das Praxisnetz; `ping` geht weiter.
-6. [ ] Neustart der VM: Firewall ist sofort wieder aktiv (`systemctl status kienzle-firewall`).
+6. [ ] Neustart der VM: Firewall ist sofort wieder aktiv (`systemctl status praxisherz-firewall`).
 7. [ ] Firewall ausschalten: Tabelle verschwindet, alles wieder erreichbar.
 
 ## Meilenstein 4 – Updater (Basis 0.4.0)
 
-Vorbereitung: Test-Schlüssel erzeugen (`scripts/schluessel-erzeugen kienzle-test`), öffentlichen Teil auf der VM nach
-`/etc/kienzle/release-keys/` legen, eine Basis 0.4.1 bauen, signieren und als Release in einem **Test-Fork** veröffentlichen;
-auf der VM `KIENZLE_UPDATE_QUELLE=github:<fork>` in `kienzle-update-anwenden.service` und `kienzle-update-pruefen.service` setzen
+Vorbereitung: Test-Schlüssel erzeugen (`scripts/schluessel-erzeugen praxisherz-test`), öffentlichen Teil auf der VM nach
+`/etc/praxisherz/release-keys/` legen, eine Basis 0.4.1 bauen, signieren und als Release in einem **Test-Fork** veröffentlichen;
+auf der VM `PRAXISHERZ_UPDATE_QUELLE=github:<fork>` in `praxisherz-update-anwenden.service` und `praxisherz-update-pruefen.service` setzen
 (`systemctl edit`).
 
 1. [ ] Einrichtung → Updates → „Jetzt nach Updates sehen“: 0.4.1 erscheint mit Notizen, im Menü steht eine 1.
-2. [ ] Installieren: Seite ist kurz weg, danach „Aktualisiert auf 0.4.1“; `readlink /opt/kienzle/core/current` zeigt 0.4.1.
+2. [ ] Installieren: Seite ist kurz weg, danach „Aktualisiert auf 0.4.1“; `readlink /opt/praxisherz/core/current` zeigt 0.4.1.
 3. [ ] Eine 0.4.2 veröffentlichen, deren Signatur von einem fremden Schlüssel stammt: „Signatur ungültig“, nichts geändert.
 4. [ ] Eine 0.4.3 mit absichtlich kaputtem Webinterface (z. B. Syntaxfehler in `index.php`): Rücksprung auf 0.4.1, Daten unverändert.
-5. [ ] Während einer Installation die VM hart ausschalten; nach dem Start ist der vorherige Stand aktiv (`journalctl -u kienzle-update-start`).
+5. [ ] Während einer Installation die VM hart ausschalten; nach dem Start ist der vorherige Stand aktiv (`journalctl -u praxisherz-update-start`).
 6. [ ] „Zurück auf eine frühere Version“ 0.4.0: läuft, Hinweis auf Datenstand.
 7. [ ] Beta-Kanal ohne Freigabe: unsignierte Vorabversion wird nicht angeboten; mit Freigabe angeboten und mit „nicht signiert“ markiert.
 
@@ -70,11 +70,11 @@ Test-NAS oder zweite VM mit Samba-Freigabe und SFTP; ein Test-SMTP-Konto; wenn m
 2. [ ] Falsches Passwort: verständliche Meldung (z. B. `NT_STATUS_LOGON_FAILURE`).
 3. [ ] Ziel (SFTP): öffentlichen Schlüssel von der Seite beim NAS-Benutzer eintragen, „Schlüssel des Servers abrufen“,
        Fingerabdruck mit dem NAS vergleichen, übernehmen, prüfen.
-4. [ ] Testauftrag als Modul: `sudo -u ks-beispiel` eine Datei nach `/var/spool/kienzle/ablage/beispiel/` legen (siehe
+4. [ ] Testauftrag als Modul: `sudo -u ph-beispiel` eine Datei nach `/var/spool/praxisherz/ablage/beispiel/` legen (siehe
        `docs/MODUL-SCHNITTSTELLE.md`), nach höchstens 5 Minuten liegt sie auf dem NAS.
 5. [ ] E-Mail eintragen, „Anmeldung prüfen“: erfolgreich, es wird keine Nachricht verschickt.
 6. [ ] T2med eintragen (mit Zertifikat), „Verbindung prüfen“: „erreichbar, Zertifikat stimmt“ (kein FHIR-Aufruf).
-7. [ ] `sudo -u ks-core cat /etc/kienzle/verbindungen/ablage.json` wird verweigert.
+7. [ ] `sudo -u ph-core cat /etc/praxisherz/verbindungen/ablage.json` wird verweigert.
 
 ## Meilenstein 6 – Sicherung (Basis 0.6.0)
 
@@ -86,7 +86,7 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
 3. [ ] „Prüfen und 5 % lesen“, „Probe-Wiederherstellung“: beides in Ordnung.
 4. [ ] Ziel SMB (zweite Test-VM): Sicherung läuft, `mount | grep cifs` zeigt danach nichts mehr.
 5. [ ] Einen Benutzer anlegen, dann Basis auf die Sicherung davor wiederherstellen: Benutzer ist weg, Anmeldung geht.
-6. [ ] `systemctl list-timers kienzle-sicherung.timer` zeigt den nächsten Lauf; am nächsten Morgen steht die Sicherung in der Liste.
+6. [ ] `systemctl list-timers praxisherz-sicherung.timer` zeigt den nächsten Lauf; am nächsten Morgen steht die Sicherung in der Liste.
 7. [ ] Totalausfall: neue VM, `sudo bash installer/install.sh --wiederherstellen`, Angaben vom Blatt: Anmeldung mit den alten
        Zugangsdaten, Arbeitsplätze vertrauen dem Zertifikat weiter (gleiche CA).
 8. [ ] Am NAS schreibgeschützte Schnappschüsse einrichten und in Praxisherz bestätigen: keine Warnung mehr.
@@ -99,10 +99,10 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
        Arbeitsplatz aus nicht erreichbar, mit Freigabe erreichbar.
 4. [ ] Von Windows `\\praxisherz\` öffnen: nur Drucker, keine Ordner; Gastzugriff auf Drucker geht.
 5. [ ] `http://localhost:631/admin` vom Arbeitsplatz aus verweigert.
-6. [ ] `/etc/apt/apt.conf.d/52kienzle-unattended` vorhanden; `unattended-upgrade --dry-run` läuft.
+6. [ ] `/etc/apt/apt.conf.d/52praxisherz-unattended` vorhanden; `unattended-upgrade --dry-run` läuft.
 7. [ ] Startseite → Einrichtung: Punkte stimmen mit dem Zustand überein; „Erledigt“ für die Zertifizierungsstelle.
 8. [ ] autoinstall: zweite VM mit `installer/autoinstall.yaml` (angepasst) und Standard-ISO, nach dem ersten Start
-       ist Praxisherz erreichbar, Link über `journalctl -u kienzle-erstinstallation`.
+       ist Praxisherz erreichbar, Link über `journalctl -u praxisherz-erstinstallation`.
 9. [ ] `--admin-reset NAME` und `--kanal beta` ausprobieren.
 
 ## Meilenstein 8 – Drucker (Basis 0.8.0)
@@ -114,7 +114,7 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
        und druckt von Windows. Ohne Freigabe nicht sichtbar.
 5. [ ] Freigabe „IPP“: Drucker auf einem Mac über `ipp://praxisherz/printers/<Name>` hinzufügen und drucken.
 6. [ ] Beispielmodul installieren: „Beispiel-Drucker“ erscheint (Modul), lässt sich nicht entfernen; Modul entfernen: Drucker weg.
-7. [ ] `id ks-core` zeigt keine Gruppe `lpadmin`; ein von Hand angelegter Drucker lässt sich in Praxisherz nicht entfernen.
+7. [ ] `id ph-core` zeigt keine Gruppe `lpadmin`; ein von Hand angelegter Drucker lässt sich in Praxisherz nicht entfernen.
 
 ## Meilenstein 9 – Anmeldung für Dienste (Basis 0.11.0)
 
@@ -149,8 +149,8 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
 1. [ ] Basis auf 0.16.0 bringen (dieses Mal noch an der Konsole: `git pull && sudo bash installer/install.sh`).
 2. [ ] Einrichtung → Module: „Kasse 2.0.x – Mit der Basis geliefert“ steht unter „Verfügbar“. „Installieren“ (Bestätigung
        mit Passwort und Code). Die Seite aktualisiert sich; nach einigen Minuten (Pakete) steht die Kasse unter „Installiert“.
-       Bei Fehlern: Protokoll auf der Seite, `journalctl -u kienzle-module-anwenden`.
-3. [ ] `systemctl status kienzle-kasse-php` läuft als `ks-kasse`; `ls -ld /var/lib/kienzle/kasse` zeigt `drwx------ ks-kasse`.
+       Bei Fehlern: Protokoll auf der Seite, `journalctl -u praxisherz-module-anwenden`.
+3. [ ] `systemctl status praxisherz-kasse-php` läuft als `ph-kasse`; `ls -ld /var/lib/praxisherz/kasse` zeigt `drwx------ ph-kasse`.
 4. [ ] Praxis → Benutzer und Gruppen: einem Mitarbeiter das Recht „Kasse: Kartenzahlung …“ geben; sich als dieser anmelden:
        Start zeigt „Kasse“, `/kasse/` öffnet die Kasse, „Testpatient öffnen (Testmodus)“ funktioniert, Mock-Zahlung gelingt.
 5. [ ] Als Admin des Moduls: `/kasse/settings.php` (Einstellungen). Praxisdaten speichern verlangt einmal die Bestätigung
@@ -162,7 +162,7 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
        Notweg ohne Agent: als IPP-Drucker `http://<server>:631/printers/vKasse` (Papier A4) von Hand hinzufügen.
 8. [ ] In T2med den Eintrag „Kartenzahlung“ anlegen (Adresse unter Einrichtung → T2med). Klick beim Patienten:
        Browser öffnet Praxisherz, nach der Anmeldung (falls nötig) die Kasse-Startseite mit dem Patienten.
-9. [ ] Einrichtung → Module → Kasse → Entfernen ohne Häkchen: Kasse weg, `/var/lib/kienzle/kasse` bleibt; erneut installieren:
+9. [ ] Einrichtung → Module → Kasse → Entfernen ohne Häkchen: Kasse weg, `/var/lib/praxisherz/kasse` bleibt; erneut installieren:
        Einstellungen und Leistungen sind wieder da.
 
 ## Modul Terminzettel 1.0.0 (Basis ab 0.19.0)

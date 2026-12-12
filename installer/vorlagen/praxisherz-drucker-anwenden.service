@@ -1,0 +1,13 @@
+# Praxisherz: Drucker suchen, anlegen, entfernen, freigeben (root; einziger Aufrufer von lpadmin).
+# Ohne ProtectSystem: Der Dienst schreibt Einheiten der virtuellen Drucker und die Samba-Einstellungen.
+[Unit]
+Description=Praxisherz Drucker anwenden
+After=cups.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-drucker anwenden
+TimeoutStartSec=300
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

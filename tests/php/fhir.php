@@ -1,14 +1,14 @@
 <?php
 declare(strict_types=1);
-// Gemeinsamer T2med-Zugriff der Basis für Module (\KienzleFhir, core_api 4): Prüfungen ohne echten T2med-Server.
-require dirname(__DIR__, 2) . '/core/php/modul/Kienzle.php';
+// Gemeinsamer T2med-Zugriff der Basis für Module (\PraxisherzFhir, core_api 4): Prüfungen ohne echten T2med-Server.
+require dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 
 $fehler = 0;
 function pruefe(bool $ok, string $text): void { global $fehler; if (!$ok) { $fehler++; fwrite(STDERR, "FEHLER: $text\n"); } }
 function wirft(callable $f, string $teil): bool { try { $f(); } catch (Throwable $e) { return str_contains($e->getMessage(), $teil); } return false; }
 
 /** T2med nachgestellt: merkt sich die Anfragen, Antworten der Reihe nach. */
-final class NachFhir extends KienzleFhir {
+final class NachFhir extends PraxisherzFhir {
     public array $anfragen = [];
     public array $antworten = [];
     protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $body = null, array $mehr = [], string $profil = self::PATIENT): array {
@@ -23,20 +23,20 @@ $f = new NachFhir(['base_url' => $basis . '/', 'launch_urls' => ['https://192.0.
 pruefe($f->erlaubt($basis) && $f->erlaubt('https://192.0.2.7/aps/fhir/api/r4'), 'hinterlegte Adressen erlaubt');
 pruefe(!$f->erlaubt('https://fremd.example.org/fhir') && !$f->erlaubt('') && !$f->erlaubt('http://192.0.2.7/aps/fhir/api/r4'), 'fremde Adresse und http abgelehnt');
 pruefe($f->basisUrl() === $basis && !$f->ohneSchluessel(), 'Basisadresse ohne Schrägstrich');
-pruefe(wirft(fn() => (new KienzleFhir([]))->basisUrl(), 'nicht eingerichtet') && (new KienzleFhir([]))->ohneSchluessel(), 'ohne Einrichtung klare Meldung');
-pruefe(wirft(fn() => KienzleFhir::kontextPruefen('a/b'), 'Ungültiger T2med-Kontext'), 'Kontext geprüft');
+pruefe(wirft(fn() => (new PraxisherzFhir([]))->basisUrl(), 'nicht eingerichtet') && (new PraxisherzFhir([]))->ohneSchluessel(), 'ohne Einrichtung klare Meldung');
+pruefe(wirft(fn() => PraxisherzFhir::kontextPruefen('a/b'), 'Ungültiger T2med-Kontext'), 'Kontext geprüft');
 
 // Patient zum Kontext
 $patient = ['resourceType' => 'Patient', 'id' => 'p1', 'gender' => 'male', 'birthDate' => '1970-04-01',
     'name' => [['given' => ['Max'], 'family' => "Muster\x01mann"]],
-    'identifier' => [['system' => KienzleFhir::NUMMER, 'value' => '4711'], ['system' => KienzleFhir::KONTEXT, 'value' => 'k1']],
+    'identifier' => [['system' => PraxisherzFhir::NUMMER, 'value' => '4711'], ['system' => PraxisherzFhir::KONTEXT, 'value' => 'k1']],
     'telecom' => [['system' => 'phone', 'value' => '0711 1234', 'rank' => 2], ['system' => 'email', 'value' => 'max@example.org', 'rank' => 1], ['system' => 'phone', 'value' => '0000', 'use' => 'old']],
     'address' => [['line' => ['Hauptstr. 1'], 'postalCode' => '70173', 'city' => 'Stuttgart']]];
 $f->antworten[] = ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'entry' => [['resource' => $patient]]]];
 $p = $f->patient('k1', 'token');
 pruefe($p['id'] === 'p1' && $p['nummer'] === '4711' && $p['nachname'] === 'Muster mann' && $p['name'] === 'Max Muster mann', 'Patient gelesen, Steuerzeichen entfernt');
 pruefe($p['telefon'] === '0711 1234' && $p['email'] === 'max@example.org' && $p['adresse'] === 'Hauptstr. 1, 70173 Stuttgart' && $p['geschlecht'] === 'male', 'Kontakt und Anschrift');
-pruefe($f->anfragen[0]['url'] === $basis . '/Patient?identifier=' . rawurlencode(KienzleFhir::KONTEXT . '|k1') && $f->anfragen[0]['methode'] === 'GET', 'Suche über den Kontext');
+pruefe($f->anfragen[0]['url'] === $basis . '/Patient?identifier=' . rawurlencode(PraxisherzFhir::KONTEXT . '|k1') && $f->anfragen[0]['methode'] === 'GET', 'Suche über den Kontext');
 $f->antworten[] = ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'entry' => [['resource' => $patient], ['resource' => $patient]]]];
 pruefe(wirft(fn() => $f->patient('k1', 't'), 'nicht eindeutig'), 'zwei Patienten = nicht eindeutig');
 $f->antworten[] = ['status' => 403, 'body' => null];
@@ -60,7 +60,7 @@ $f->anfragen = [];
 $f->antworten[] = ['status' => 201, 'body' => null];
 $f->dokumentAblegen('k1', 't', '%PDF-1.4 beispiel', "Befund\x07 Herz/Lunge", 1700000000);
 $d = $f->anfragen[0];
-pruefe($d['url'] === $basis . '/DocumentReference' && $d['profil'] === '' && $d['body']['meta']['profile'] === [KienzleFhir::ANHANG], 'DocumentReference angelegt');
+pruefe($d['url'] === $basis . '/DocumentReference' && $d['profil'] === '' && $d['body']['meta']['profile'] === [PraxisherzFhir::ANHANG], 'DocumentReference angelegt');
 pruefe($d['body']['content'][0]['attachment']['title'] === 'Befund  HerzLunge.pdf' && $d['body']['description'] === 'Befund  Herz/Lunge', 'Titel und Dateiname bereinigt');
 pruefe(wirft(fn() => $f->dokumentAblegen('k1', 't', 'kein pdf', 'x', 0), 'ungültig'), 'kein PDF abgelehnt');
 $f->antworten[] = ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'entry' => [['response' => ['status' => '201 Created']], ['response' => ['status' => '400', 'outcome' => ['resourceType' => 'OperationOutcome', 'issue' => [['severity' => 'error', 'diagnostics' => "Kürzel\nunbekannt"]]]]]]]];
@@ -70,16 +70,16 @@ $f->transaktionSenden('t', ['resourceType' => 'Bundle']);
 pruefe(end($f->anfragen)['url'] === $basis, 'Transaktion an die Basisadresse');
 
 // Antwortprüfung
-pruefe(!wirft(fn() => KienzleFhir::antwortPruefen(201, null), ''), '2xx ohne Fehler angenommen');
-pruefe(wirft(fn() => KienzleFhir::antwortPruefen(200, ['resourceType' => 'OperationOutcome', 'issue' => [['severity' => 'error']]]), 'HTTP 200'), 'Fehler im OperationOutcome trotz 200');
-pruefe(KienzleFhir::fehlerText(['resourceType' => 'OperationOutcome', 'issue' => [['severity' => 'warning', 'diagnostics' => 'x']]]) === null, 'Warnung ist kein Fehler');
-pruefe(wirft(fn() => KienzleFhir::antwortPruefen(413, null), 'zu groß'), '413 verständlich');
+pruefe(!wirft(fn() => PraxisherzFhir::antwortPruefen(201, null), ''), '2xx ohne Fehler angenommen');
+pruefe(wirft(fn() => PraxisherzFhir::antwortPruefen(200, ['resourceType' => 'OperationOutcome', 'issue' => [['severity' => 'error']]]), 'HTTP 200'), 'Fehler im OperationOutcome trotz 200');
+pruefe(PraxisherzFhir::fehlerText(['resourceType' => 'OperationOutcome', 'issue' => [['severity' => 'warning', 'diagnostics' => 'x']]]) === null, 'Warnung ist kein Fehler');
+pruefe(wirft(fn() => PraxisherzFhir::antwortPruefen(413, null), 'zu groß'), '413 verständlich');
 
 // Echte Anfrage: ohne Schlüssel keine Verbindung, unerreichbarer Server mit Meldung ohne Zugangsdaten
-$echt = new class(['base_url' => 'https://127.0.0.1:1/fhir', 'api_key' => 'geheim-beispiel']) extends KienzleFhir {
+$echt = new class(['base_url' => 'https://127.0.0.1:1/fhir', 'api_key' => 'geheim-beispiel']) extends PraxisherzFhir {
     public function lesen(string $url): array { return $this->anfrage($url, 'token-beispiel'); }
 };
-pruefe(wirft(fn() => (new class([]) extends KienzleFhir { public function lesen(): array { return $this->anfrage('https://127.0.0.1:1/', 't'); } })->lesen(), 'API-Schlüssel'), 'ohne Schlüssel keine Anfrage');
+pruefe(wirft(fn() => (new class([]) extends PraxisherzFhir { public function lesen(): array { return $this->anfrage('https://127.0.0.1:1/', 't'); } })->lesen(), 'API-Schlüssel'), 'ohne Schlüssel keine Anfrage');
 try { $echt->lesen('https://127.0.0.1:1/fhir/Patient'); pruefe(false, 'unerreichbar müsste werfen'); }
 catch (RuntimeException $e) { pruefe(str_contains($e->getMessage(), 'nicht erreichbar') && !str_contains($e->getMessage(), 'geheim') && !str_contains($e->getMessage(), 'token'), 'Meldung ohne Zugangsdaten'); }
 
@@ -87,7 +87,7 @@ catch (RuntimeException $e) { pruefe(str_contains($e->getMessage(), 'nicht errei
 $repo = dirname(__DIR__, 2);
 foreach (['signatur/src/Fhir.php' => 'Fhir', 'fragebogen/src/Fhir.php' => 'Fhir', 'sono/src/Fhir.php' => 'Fhir', 'dokumente/src/Fhir.php' => 'Fhir', 'telefon/src/T2med.php' => 'T2med'] as $datei => $klasse) {
     $q = (string)file_get_contents("$repo/modules/$datei");
-    pruefe(str_contains($q, "class $klasse extends \\KienzleFhir") && !str_contains($q, 'curl_'), "$datei erbt von KienzleFhir");
+    pruefe(str_contains($q, "class $klasse extends \\PraxisherzFhir") && !str_contains($q, 'curl_'), "$datei erbt von PraxisherzFhir");
     $toml = (string)file_get_contents("$repo/modules/" . strtok($datei, '/') . '/module.toml');
     pruefe(preg_match('/^core_api = "(\d+)"$/m', $toml, $m) === 1 && (int)$m[1] >= 4, "$datei verlangt core_api 4");
 }
@@ -95,7 +95,7 @@ foreach (['signatur/src/Fhir.php' => 'Fhir', 'fragebogen/src/Fhir.php' => 'Fhir'
 // Kontext ohne Aufruf aus der Akte (Device Flow): Suche, Prüfung der Patientennummer, Arzt, Ort, Encounter, Kontrolle
 $zugang = ['token' => 'zugang', 'lanr' => '123456789', 'bsnr' => ''];
 $pat = fn(string $id, string $nr) => ['resourceType' => 'Patient', 'id' => $id, 'birthDate' => '1970-04-01', 'name' => [['given' => ['Max'], 'family' => 'Mustermann']],
-    'identifier' => [['system' => KienzleFhir::NUMMER, 'value' => $nr]]];
+    'identifier' => [['system' => PraxisherzFhir::NUMMER, 'value' => $nr]]];
 $bundle = fn(array ...$r) => ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'entry' => array_map(fn($x) => ['resource' => $x], $r)]];
 $suche = ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-01', 'nummer' => '0035'];
 $g = new NachFhir(['base_url' => $basis, 'api_key' => 'beispiel']);
@@ -107,8 +107,8 @@ pruefe($r['kontext'] === 'K-9' && $r['patient']['id'] === 'p-35', 'Kontext ohne 
 pruefe($g->anfragen[0]['url'] === $basis . '/Patient?family=Mustermann&given=Max&birthdate=1970-04-01' && $g->anfragen[0]['token'] === 'zugang', 'Suche nach Name und Geburtsdatum');
 pruefe($g->anfragen[1]['url'] === $basis . '/Practitioner?identifier=123456789' && $g->anfragen[2]['url'] === $basis . '/Organization?practitioner=arzt-1', 'Arzt und Ort');
 pruefe($g->anfragen[3]['methode'] === 'POST' && $g->anfragen[3]['url'] === $basis . '/Encounter' && $g->anfragen[3]['body']['subject']['reference'] === 'Patient/p-35'
-    && $g->anfragen[3]['profil'] === KienzleT2med::ENCOUNTER, 'Encounter für den richtigen Patienten');
-pruefe(str_contains($g->anfragen[4]['url'], rawurlencode(KienzleFhir::KONTEXT . '|K-9')) && count($g->anfragen) === 5, 'Kontrolle über den neuen Kontext');
+    && $g->anfragen[3]['profil'] === PraxisherzT2med::ENCOUNTER, 'Encounter für den richtigen Patienten');
+pruefe(str_contains($g->anfragen[4]['url'], rawurlencode(PraxisherzFhir::KONTEXT . '|K-9')) && count($g->anfragen) === 5, 'Kontrolle über den neuen Kontext');
 // andere Patientennummer, nicht eindeutig, ohne Nummer, ohne LANR, mehrere Orte ohne BSNR, Kontrolle mit fremdem Patienten
 $g = new NachFhir(['base_url' => $basis, 'api_key' => 'beispiel']);
 $g->antworten = [$bundle($pat('p-36', '36'))];

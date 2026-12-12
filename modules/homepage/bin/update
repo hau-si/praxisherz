@@ -1,3 +1,3 @@
 #!/bin/sh
-# Haken „update“ des Moduls homepage (läuft als ks-homepage).
+# Haken „update“ des Moduls homepage (läuft als ph-homepage).
 exec /usr/bin/php "$(dirname "$0")/../lib/haken.php" update

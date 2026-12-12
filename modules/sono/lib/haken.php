@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls (laufen als ks-sono, nie als root): install, update, remove, busy, health; dazu „ablage“ (vom Dienst kienzle-sono-dicom angestoßen).
+// Haken des Moduls (laufen als ph-sono, nie als root): install, update, remove, busy, health; dazu „ablage“ (vom Dienst praxisherz-sono-dicom angestoßen).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSono\{Speicher, Studien, Uebertragung};
+use PraxisherzSono\{Speicher, Studien, Uebertragung};
 
 $haken = (string)($argv[1] ?? '');
 try {

@@ -46,7 +46,7 @@ import kalender_qr  # noqa: E402
 
 # --- Pfade und feste Werte ---------------------------------------------------------------------------------------
 
-DATA = Path(os.environ.get("KIENZLE_DATEN") or "/var/lib/kienzle/terminzettel")
+DATA = Path(os.environ.get("PRAXISHERZ_DATEN") or "/var/lib/praxisherz/terminzettel")
 DEFAULT_CONFIG = str(HIER / "config.toml")
 WEB_OVERLAY = str(DATA / "layout.json")   # Layout von der Einstellungsseite
 BASIS = str(DATA / "basis.json")          # Bondrucker und Papierbreite aus Praxis → Drucker
@@ -915,7 +915,7 @@ def _absage_qr(bon: Bon, cfg: dict[str, Any], ticket: ParsedTicket | None = None
 
 # --- Nächste Urlaube mit Vertretung (aus Praxis → Öffnungszeiten, Verbindung „zeiten“) --------------------------------
 
-VERBINDUNG = Path(os.environ.get("KIENZLE_VERBINDUNG", "/etc/kienzle/verbindungen/module/terminzettel.json"))
+VERBINDUNG = Path(os.environ.get("PRAXISHERZ_VERBINDUNG", "/etc/praxisherz/verbindungen/module/terminzettel.json"))
 URLAUB_ARTEN = ("urlaub", "fortbildung", "geschlossen")   # Schließungen; Feiertage und Sonderöffnungen gehören nicht dazu
 URLAUB_MAX = 6                                            # so viele Einträge passen sinnvoll auf einen Bon
 

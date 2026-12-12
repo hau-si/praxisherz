@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 use InvalidArgumentException;
 
@@ -48,12 +48,12 @@ final class Fristen {
         $ende = date('Y-m-d', strtotime($heute . ' 12:00:00 UTC') + $vorschau * 86400);
         $jahr = (int)substr($heute, 0, 4);
         $out = [];
-        $neu = static function (string $art, array $m, string $datum, string $titel, string $klein, string $recht, string $reiter, int $id = 0) use (&$out, $heute, $ende, $r): void {
+        $neu = static function (string $art, array $m, string $datum, string $titel, string $klein, string $recht, string $reiter, int $id = 0, string $gruppe = '', int $selbst = 0) use (&$out, $heute, $ende, $r): void {
             if (!($r[$recht] ?? false) || $datum === '' || $datum > $ende) return;
             $tage = self::tage($heute, $datum);
             // „fehlt“ hat kein eigenes Datum: der Schlüssel bleibt gleich, damit die E-Mail es nur einmal meldet.
             $out[] = ['schluessel' => $art . ':' . $m['id'] . ':' . ($art === 'fehlt' ? '' : $datum) . ($id > 0 ? ':' . $id : ''), 'datum' => $datum, 'titel' => $titel, 'klein' => $klein, 'mitarbeiter' => $m['id'], 'name' => $m['name'],
-                'art' => $art, 'recht' => $recht, 'reiter' => $reiter, 'stufe' => $tage < 0 ? 'err' : ($tage <= 30 ? 'warn' : 'opt'), 'tage' => $tage, 'id' => $id];
+                'art' => $art, 'recht' => $recht, 'reiter' => $reiter, 'stufe' => $tage < 0 ? 'err' : ($tage <= 30 ? 'warn' : 'opt'), 'tage' => $tage, 'id' => $id, 'gruppe' => $gruppe, 'selbst' => $selbst];
         };
         $gMonate = (int)self::einstellung('gespraech_monate');
         $geburtstage = self::einstellung('geburtstage') === '1';
@@ -106,7 +106,7 @@ final class Fristen {
             foreach ($st->fetchAll() as $f) {
                 if ($nur !== null && (int)$f['mitarbeiter'] !== $nur) continue;
                 $m = Personal::mitarbeiter((int)$f['mitarbeiter'], $heute);
-                if ($m) $neu('eigene', $m, (string)$f['datum'], (string)$f['titel'], 'eingetragen von ' . $f['name'], 'akte', 'stamm', (int)$f['id']);
+                if ($m) $neu('eigene', $m, (string)$f['datum'], (string)$f['titel'], (string)$f['gruppe'] !== '' ? 'Checkliste ' . (Checklisten::LISTEN[$f['gruppe']] ?? $f['gruppe']) : 'eingetragen von ' . $f['name'], 'akte', 'stamm', (int)$f['id'], (string)$f['gruppe'], (int)$f['selbst']);
             }
         }
         usort($out, fn($a, $b) => [$a['datum'], $a['name'], $a['titel']] <=> [$b['datum'], $b['name'], $b['titel']]);
@@ -130,8 +130,38 @@ final class Fristen {
         return (int)self::pdo()->lastInsertId();
     }
 
-    public static function erledigen(int $id, array $wer): void {
+    /** Eine eigene Frist (auch erledigte), oder null. */
+    public static function frist(int $id): ?array {
+        $st = self::pdo()->prepare('SELECT * FROM fristen WHERE id = ?');
+        $st->execute([$id]);
+        $f = $st->fetch();
+        if (!$f) return null;
+        $f['id'] = (int)$f['id']; $f['mitarbeiter'] = (int)$f['mitarbeiter']; $f['erledigt'] = (int)$f['erledigt']; $f['selbst'] = (int)$f['selbst'];
+        return $f;
+    }
+
+    /** Text oder Datum einer offenen eigenen Frist ändern (auch Punkte einer Checkliste). @return int Mitarbeiter */
+    public static function aendern(int $id, array $d, array $wer): int {
+        $f = self::frist($id);
+        if (!$f || $f['erledigt'] > 0) throw new InvalidArgumentException('Diese Frist gibt es nicht mehr oder sie ist schon erledigt.');
+        $titel = Personal::zeile($d['titel'] ?? '', 'Was steht an', 160);
+        $datum = Personal::datum($d['datum'] ?? '', 'Datum', false);
+        self::pdo()->prepare('UPDATE fristen SET titel = ?, datum = ? WHERE id = ?')->execute([$titel, $datum, $id]);
+        if ($titel !== (string)$f['titel'] || $datum !== (string)$f['datum']) Personal::merken($f['mitarbeiter'], $wer, 'Frist „' . mb_substr((string)$f['titel'], 0, 60) . '“ geändert (jetzt „' . mb_substr($titel, 0, 60) . '“ bis ' . Personal::d($datum) . ')');
+        return $f['mitarbeiter'];
+    }
+
+    /**
+     * Frist abhaken. $eigene = Akte der handelnden Person ohne das Recht „akte“: dann nur eigene Punkte einer Checkliste, die zum Selbst-Abhaken
+     * freigegeben sind. @return int Mitarbeiter (0 = nichts geändert)
+     */
+    public static function erledigen(int $id, array $wer, ?int $eigene = null): int {
+        $f = self::frist($id);
+        if (!$f || $f['erledigt'] > 0) return 0;
+        if ($eigene !== null && ($f['mitarbeiter'] !== $eigene || $f['selbst'] !== 1)) throw new InvalidArgumentException('Diesen Punkt hakt die Praxisleitung ab.');
         self::pdo()->prepare('UPDATE fristen SET erledigt = ?, erledigt_name = ? WHERE id = ? AND erledigt = 0')->execute([time(), (string)$wer['name'], $id]);
+        if ((string)$f['gruppe'] !== '') Personal::merken($f['mitarbeiter'], $wer, 'Checkliste: „' . mb_substr((string)$f['titel'], 0, 60) . '“ erledigt');
+        return $f['mitarbeiter'];
     }
 
     // ---- E-Mail an die Praxisleitung -------------------------------------------------------------------------------------

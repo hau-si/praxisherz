@@ -2,16 +2,16 @@
 declare(strict_types=1);
 // Modul Dokumente: Fachlogik ohne Webserver (Eingänge, Aufbereitung mit echtem gs/qpdf/tesseract, KI mit nachgestellter Schnittstelle,
 // T2med mit nachgestellter Schnittstelle, Vidieren, Aufgaben, Aufräumen). Nur erfundene Daten.
-require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use KienzleDokumente\{Akte, Dokumente, Fhir, Ki, Speicher, Verarbeitung};
+use PraxisherzDokumente\{Akte, Benennung, Dokumente, Fhir, Ki, Speicher, Verarbeitung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
 foreach (['/usr/bin/gs', '/usr/bin/qpdf', '/usr/bin/pdftotext', '/usr/bin/tesseract'] as $p) if (!is_executable($p)) { echo "dokumente: übersprungen ($p fehlt)\n"; exit(0); }
 $dir = sys_get_temp_dir() . '/dokumente-test-' . bin2hex(random_bytes(4));
-foreach (['daten', 'schluessel', 'verbindungen', 'fax/eingang', 'ki', 'arbeit', 'zugang'] as $d) mkdir("$dir/$d", 0700, true);
+foreach (['daten', 'schluessel', 'verbindungen', 'fax/empfang', 'ki', 'arbeit', 'zugang'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
 file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => []], 't2med_geraet' => ['datei' => "$dir/zugang/dokumente.json"],
@@ -20,8 +20,8 @@ file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['t2med' => ['
         ['id' => '0a0a0a0a', 'name' => 'OpenAI', 'art' => 'openai', 'extern' => true, 'modell' => 'gpt-4.1-mini', 'modell_ton' => '', 'bereit' => true],
         ['id' => '0b0b0b0b', 'name' => 'IONOS', 'art' => 'ionos', 'extern' => true, 'modell' => 'meta-llama/Llama-3.3-70B-Instruct', 'modell_ton' => '', 'bereit' => false]]]]));
 Speicher::$data = "$dir/daten";
-Verarbeitung::$fax = "$dir/fax";
-$k = new KienzleModul('dokumente', ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
+PraxisherzDokumente\Faxen::$austausch = "$dir/fax";
+$k = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['dk_test_modul'] = $k;
 $personen = [['login' => 'anna', 'name' => 'Anna Muster', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => ['eingang'], 'farbe' => 1],
     ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel', 'gruppen' => ['Ärzte'], 'admin' => false, 'rechte' => ['vidieren'], 'farbe' => 2],
@@ -66,34 +66,26 @@ file_put_contents("$dir/daten/scan/.verborgen", 'x');
 foreach (glob("$dir/daten/scan/*") as $f) touch($f, time() - 60);
 touch("$dir/daten/scan/.verborgen", time() - 60);
 file_put_contents("$dir/daten/scan/frisch.pdf", dk_text_pdf([['wird gerade geschrieben']]));   // zu frisch: bleibt liegen
-file_put_contents("$dir/fax/eingang/fax1.pdf", dk_text_pdf([DK_BRIEF_HEIM]));
-file_put_contents("$dir/fax/eingang/fax1.json", json_encode(['absender' => '+49 30 5550100', 'zeit' => time() - 120]));
-file_put_contents("$dir/fax/eingang/allein.pdf", $klinik);   // ohne JSON: noch nicht fertig, bleibt liegen
+file_put_contents("$dir/fax/empfang/fax1.pdf", dk_text_pdf([DK_BRIEF_HEIM]));
+file_put_contents("$dir/fax/empfang/fax1.json", json_encode(['name' => 'fax1', 'empfangen' => gmdate('c', time() - 120), 'absender' => '49305550100', 'seiten' => 1, 'status' => 'SUCCESS']));
+file_put_contents("$dir/fax/empfang/allein.pdf", $klinik);   // ohne JSON: noch nicht fertig, bleibt liegen
 check(Verarbeitung::holen() === 3, 'drei Dokumente übernommen');
 check(!is_file("$dir/daten/scan/brief.pdf") && !is_file("$dir/daten/scan/foto.png") && is_file("$dir/daten/scan/.verborgen") && is_file("$dir/daten/scan/frisch.pdf"), 'Scanordner geleert, Frisches und Verborgenes bleibt');
 check(count(glob("$dir/daten/scan-fehler/*kaputt.pdf")) === 1, 'Unlesbares liegt im Fehlerordner');
-check(!is_file("$dir/fax/eingang/fax1.pdf") && !is_file("$dir/fax/eingang/fax1.json") && is_file("$dir/fax/eingang/allein.pdf"), 'Fax übernommen, unvollständiges bleibt');
-unlink("$dir/fax/eingang/allein.pdf"); unlink("$dir/daten/scan/frisch.pdf");
+check(!is_file("$dir/fax/empfang/fax1.pdf") && !is_file("$dir/fax/empfang/fax1.json") && is_file("$dir/fax/empfang/allein.pdf"), 'Fax übernommen, unvollständiges bleibt');
+unlink("$dir/fax/empfang/allein.pdf"); unlink("$dir/daten/scan/frisch.pdf");
 $alle = Dokumente::liste('offen');
 check(count($alle) === 3 && $alle[0]['status'] === 'neu', 'drei neue Dokumente');
 $nach = [];
 foreach ($alle as $d) $nach[$d['quelle'] . ':' . $d['herkunft']] = (int)$d['id'];
-check(isset($nach['scan:brief.pdf'], $nach['scan:foto.png'], $nach['fax:Fax von +49 30 5550100']), 'Quelle und Herkunft: ' . implode(' | ', array_keys($nach)));
-[$idKlinik, $idFoto, $idFax] = [$nach['scan:brief.pdf'], $nach['scan:foto.png'], $nach['fax:Fax von +49 30 5550100']];
+check(isset($nach['scan:brief.pdf'], $nach['scan:foto.png'], $nach['fax:49305550100']), 'Quelle und Herkunft: ' . implode(' | ', array_keys($nach)));
+[$idKlinik, $idFoto, $idFax] = [$nach['scan:brief.pdf'], $nach['scan:foto.png'], $nach['fax:49305550100']];
 check(Dokumente::anlegen('upload', $klinik) === 0, 'dieselbe Datei kommt nicht doppelt');
 wirft(fn() => Dokumente::anlegen('upload', 'GIF89a'), 'nur PDF');
-Speicher::setzen('fax', '');
-file_put_contents("$dir/fax/eingang/fax2.pdf", dk_text_pdf([['Fax zwei']]));
-file_put_contents("$dir/fax/eingang/fax2.json", '{}');
-check(Verarbeitung::holen() === 0 && is_file("$dir/fax/eingang/fax2.pdf"), 'Fax abgeschaltet: nichts wird geholt');
-check(!is_file("$dir/fax/uebernimmt.json"), 'Fax abgeschaltet: keine Meldung an das Modul Fax');
-Speicher::setzen('fax', '1');
-Verarbeitung::faxMelden();
-$um = json_decode((string)file_get_contents("$dir/fax/uebernimmt.json"), true);
-check(is_array($um) && abs(time() - $um['zeit']) < 5 && array_keys($um) === ['zeit'], 'Meldung „Dokumente übernimmt die Faxe“ nur mit Zeit');
-Speicher::setzen('fax', '');
-unlink("$dir/fax/eingang/fax2.pdf"); unlink("$dir/fax/eingang/fax2.json");
-Speicher::setzen('fax', '1');
+check(Verarbeitung::$neueFaxe === 1 && abs((int)Dokumente::eins($idFax)['eingang'] - (time() - 120)) < 5, 'ein neues Fax gezählt, Empfangszeit aus der Meldung der Telefonanlage');
+file_put_contents("$dir/fax/empfang/kaputt.pdf", 'kein PDF');
+file_put_contents("$dir/fax/empfang/kaputt.json", '{}');
+check(Verarbeitung::holen() === 0 && !is_file("$dir/fax/empfang/kaputt.pdf") && Verarbeitung::$neueFaxe === 0, 'unlesbares Fax wird verworfen und nicht jede Minute neu versucht');
 
 // --- Aufbereitung: Text bleibt, Bild bekommt Text (OCR), ohne KI danach „offen“ ---
 check(Verarbeitung::lauf() === 3, 'drei aufbereitet');
@@ -143,7 +135,27 @@ check(Verarbeitung::dunkelAnteil("$dir/arbeit/nichtda.png") >= 0, 'fehlendes Bil
 Dokumente::angabenSpeichern($idFoto, ['art' => 'facharzt', 'absender' => "Kardiologische Praxis\nDr. Muster", 'datum' => '05.12.2026', 'betreff' => 'Echo', 'zusammenfassung' => "Echo normal.\nKontrolle in einem Jahr.", 'dringend' => ''], 'Anna Muster');
 Dokumente::patientSpeichern($idFoto, ['nachname' => 'Musterfrau', 'vorname' => 'Erika', 'geburtsdatum' => '12.08.1955', 'nummer' => '0815'], 'Anna Muster');
 $d = Dokumente::eins($idFoto);
-check(Dokumente::titel($d) === 'Facharztbrief Kardiologische Praxis Dr. Muster 05.12.2026', 'Titel: ' . Dokumente::titel($d));
+check(Dokumente::titel($d) === 'FA Kardiologische Praxis Dr. Muster: Echo', 'Titel: ' . Dokumente::titel($d));
+// --- Benennungsregeln der Praxis ---
+check(Benennung::name(['art' => 'facharzt', 'kurz' => 'Neurologie', 'absender' => 'Neurologische Praxis Dr. Beispiel', 'betreff' => 'Kontrolle Epilepsie - Levetiracetam erhöht auf 1000mg 1-0-1', 'datum' => ''])
+    === 'FA Neurologie: Kontrolle Epilepsie - Levetiracetam erhöht auf 1000mg 1-0-1', 'Schema Facharzt');
+check(Benennung::name(['art' => 'pflegedienst', 'kurz' => 'Musterpflege', 'absender' => '', 'betreff' => '', 'datum' => '']) === 'PD Musterpflege', 'ohne Betreff kein Doppelpunkt');
+check(Benennung::name(['art' => 'sonstiges', 'kurz' => '', 'absender' => '', 'betreff' => 'Rechnung', 'datum' => '']) === 'Rechnung' && Benennung::name(['art' => '', 'kurz' => '', 'absender' => '', 'betreff' => '', 'datum' => '']) === 'Dokument', 'leere Teile fallen weg');
+Benennung::speichern(['an' => '1', 'muster' => '{kuerzel} {kurz}: {betreff}', 'kz' => Benennung::KUERZEL, 'abk' => "Reichenhall = REI\nBeispielstadt=BSP\n"]);
+check(Benennung::name(['art' => 'krankenhaus', 'kurz' => 'Bad Reichenhall', 'absender' => 'Kreisklinik Bad Reichenhall', 'betreff' => 'Pneumonie', 'datum' => '']) === 'KH REI: Pneumonie', 'Abkürzung im Kurznamen');
+check(Benennung::name(['art' => 'krankenhaus', 'kurz' => '', 'absender' => 'Klinikum Beispielstadt, Innere', 'betreff' => 'Pneumonie', 'datum' => '']) === 'KH BSP: Pneumonie', 'Abkürzung im Absender');
+check(str_contains(Ki::prompt(Ki::laden()), 'Reichenhall = REI') && str_contains(Ki::prompt(['zusatz' => '', 'prompt' => '']), Ki::FEST), 'KI bekommt die Abkürzungen, fester Schluss');
+Benennung::speichern(['an' => '1', 'muster' => '{datum} {art} – {absender}', 'kz' => ['facharzt' => 'Facharzt'] + Benennung::KUERZEL, 'abk' => '']);
+check(Dokumente::titel($d) === '05.12.2026 Facharztbrief – Kardiologische Praxis Dr. Muster' && Benennung::laden()['kuerzel']['facharzt'] === 'Facharzt', 'eigenes Muster: ' . Dokumente::titel($d));
+foreach ([['muster' => '{gibtsnicht} x'], ['muster' => 'ohne Platzhalter'], ['muster' => '{betreff} }'], ['muster' => '{betreff}', 'kz' => ['facharzt' => 'zu langes Kürzel hier']], ['muster' => '{betreff}', 'abk' => 'ohne Gleichheitszeichen']] as $falsch) {
+    $fehler = '';
+    try { Benennung::speichern($falsch + ['an' => '1', 'kz' => Benennung::KUERZEL, 'abk' => '']); } catch (InvalidArgumentException $e) { $fehler = $e->getMessage(); }
+    check($fehler !== '', 'abgelehnt: ' . json_encode($falsch, JSON_UNESCAPED_UNICODE));
+}
+Benennung::speichern(['kz' => Benennung::KUERZEL, 'muster' => '{betreff}', 'abk' => '']);
+check(Dokumente::titel($d) === 'Facharztbrief Kardiologische Praxis Dr. Muster 05.12.2026', 'ausgeschaltet: ' . Dokumente::titel($d));
+Benennung::speichern(['an' => '1', 'vorgabe' => '1', 'abk' => '']);
+check(Benennung::laden()['muster'] === Benennung::MUSTER && Benennung::laden()['kuerzel'] === Benennung::KUERZEL, 'Vorgabe wiederhergestellt');
 check(Dokumente::dateiname($d) === '2026-12-05_Facharztbrief_Kardiologische-Praxis-Dr-Muster_Musterfrau.pdf', 'Dateiname: ' . Dokumente::dateiname($d));
 check($d['p_stand'] === 'hand' && $d['p_geb'] === '1955-08-12' && $d['p_nummer'] === '815', 'Patient von Hand');
 check(str_contains(wirft(fn() => Dokumente::patientSpeichern($idFoto, ['nachname' => 'X', 'geburtsdatum' => '31.02.2020'], 'a'), 'Datum'), 'TT.MM.JJJJ'), 'falsches Geburtsdatum');
@@ -166,9 +178,9 @@ Ki::speichern($k, ['anbieter' => '0a0a0a0a', 'datenschutz' => '1']);
 
 // Auftrag an die Basis: Anweisung, Text und Wunsch „JSON“; die Antwort wird geprüft
 $anfragen = [];
-$antwort = ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'datum' => '2026-12-08', 'betreff' => 'Entlassbrief', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.04.1970'],
+$antwort = ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'kurz' => 'Beispielstadt', 'datum' => '2026-12-08', 'betreff' => 'Entlassbrief', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.04.1970'],
     'zusammenfassung' => "Stationär 01.–08.12.2026.\nNeu: Kolonkarzinom, OP geplant.\nBitte Blutbildkontrolle.", 'dringend' => true, 'dringend_grund' => 'Neue Krebsdiagnose'];
-KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string {
+PraxisherzModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string {
     $anfragen[] = $auftrag;
     return "```json\n" . json_encode($antwort) . "\n```";
 };
@@ -180,7 +192,18 @@ $d = Dokumente::eins($idKlinik);
 check($d['status'] === 'offen' && $d['art'] === 'krankenhaus' && $d['datum'] === '2026-12-08' && (int)$d['dringend'] === 1 && $d['dringend_grund'] === 'Neue Krebsdiagnose' && $d['ki_stand'] === 'ok', 'Angaben der KI übernommen');
 check($d['p_nachname'] === 'Mustermann' && $d['p_geb'] === '1970-04-01' && $d['p_stand'] === 'ki', 'Patient von der KI (T2med ist aus: keine Suche)');
 check($fhir->suchen === [], 'ohne eingeschaltetes T2med keine Suche');
-check(Dokumente::titel($d) === 'Krankenhausbrief Klinikum Beispielstadt, Innere Medizin 08.12.2026', 'Titel: ' . Dokumente::titel($d));
+check($d['kurz'] === 'Beispielstadt' && Dokumente::titel($d) === 'KH Beispielstadt: Entlassbrief', 'Titel: ' . Dokumente::titel($d));
+// Eigene Anweisung an die KI: gespeichert, benutzt, Vorgabe wiederherstellbar; ohne Feldnamen abgelehnt
+$eigen = str_replace('höchstens 12 Wörter', 'höchstens 6 Wörter', Ki::PROMPT);
+Ki::speichern($k, ['anbieter' => Ki::laden()['anbieter'], 'prompt' => $eigen]);
+check(Ki::laden()['prompt'] === trim($eigen) && str_contains(Ki::prompt(Ki::laden()), 'höchstens 6 Wörter') && str_contains(Ki::prompt(Ki::laden()), Ki::FEST), 'eigene Anweisung gilt');
+$fehler = '';
+try { Ki::speichern($k, ['anbieter' => Ki::laden()['anbieter'], 'prompt' => 'Fasse zusammen.']); } catch (InvalidArgumentException $e) { $fehler = $e->getMessage(); }
+check(str_contains($fehler, 'Feldnamen') && Ki::laden()['prompt'] === trim($eigen), 'Anweisung ohne Feldnamen abgelehnt');
+Ki::speichern($k, ['anbieter' => Ki::laden()['anbieter'], 'prompt' => $eigen, 'prompt_vorgabe' => '1']);
+check(Ki::laden()['prompt'] === '' && str_starts_with(Ki::prompt(Ki::laden()), Ki::PROMPT), 'Vorgabe wiederhergestellt');
+Ki::speichern($k, ['anbieter' => Ki::laden()['anbieter'], 'prompt' => Ki::PROMPT]);
+check(Ki::laden()['prompt'] === '', 'unveränderte Vorgabe wird nicht als eigene gespeichert');
 // Der von Hand eingetragene Patient bleibt beim erneuten Lesen
 Dokumente::setzen($idFoto, ['status' => 'lesen']);
 Ki::lauf($k);
@@ -188,18 +211,18 @@ $d = Dokumente::eins($idFoto);
 check($d['p_nachname'] === 'Musterfrau' && $d['p_stand'] === 'hand' && $d['art'] === 'krankenhaus', 'Patient von Hand bleibt');
 Dokumente::angabenSpeichern($idFoto, ['art' => 'facharzt', 'absender' => 'Kardiologische Praxis Dr. Muster', 'datum' => '05.12.2026', 'zusammenfassung' => 'Echo normal.'], 'Anna Muster');
 // Unlesbare Antwort: drei Versuche mit Pause, dann ohne Erfassung in den Posteingang
-KienzleModul::$kiNachbau = fn() => 'Das kann ich nicht.';
+PraxisherzModul::$kiNachbau = fn() => 'Das kann ich nicht.';
 Dokumente::setzen($idFax, ['status' => 'lesen']);
 check(Ki::lauf($k) === [0, 1, false] && Dokumente::eins($idFax)['status'] === 'lesen', 'Fehlversuch: bleibt in der Warteschlange');
 check(Ki::lauf($k) === [0, 0, false], 'Pause zwischen den Versuchen');
 check(Ki::lauf($k, time() + 400) === [0, 1, false] && Ki::lauf($k, time() + 800) === [0, 1, false], 'zweiter und dritter Versuch');
 $d = Dokumente::eins($idFax);
 check($d['status'] === 'offen' && $d['ki_stand'] === 'fehler' && (int)$d['ki_versuche'] === 3 && str_contains($d['ki_fehler'], 'nicht lesbar'), 'nach drei Versuchen ohne Erfassung im Posteingang');
-KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Incorrect API key');
+PraxisherzModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Incorrect API key');
 check(str_contains(wirft(fn() => Ki::erfassen($k, $idFax), 'HTTP 401'), 'HTTP 401'), 'Fehler des Dienstes wird gemeldet');
 // Die Basis ist beschäftigt (ein anderes Modul hat Vorrang): der Lauf endet, das zählt nicht als Versuch
 Dokumente::setzen($idFax, ['status' => 'lesen', 'ki_versuche' => 0]);
-KienzleModul::$kiNachbau = fn() => throw new RuntimeException('Die KI ist gerade beschäftigt oder antwortet nicht; bitte später erneut versuchen.');
+PraxisherzModul::$kiNachbau = fn() => throw new RuntimeException('Die KI ist gerade beschäftigt oder antwortet nicht; bitte später erneut versuchen.');
 check(Ki::lauf($k) === [0, 0, true] && (int)Dokumente::eins($idFax)['ki_versuche'] === 0 && Dokumente::eins($idFax)['status'] === 'lesen', 'KI beschäftigt: Dokument wartet weiter');
 
 // Eigener Server im Praxisnetz: ohne Zustimmung, eigenes Modell und Zusatz der Praxis
@@ -209,7 +232,7 @@ check(Ki::an() && $e['zugestimmt'] === null && !str_contains(Speicher::wert('ki'
 $anfragen = [];
 $antwort = ['art' => 'pflegeheim', 'absender' => 'Seniorenheim Am Beispielpark', 'datum' => '10.12.2026', 'betreff' => 'Bitte um Rückruf', 'patient' => ['vorname' => 'Berta', 'nachname' => 'Beispiel', 'geburtsdatum' => '1938-03-03'],
     'zusammenfassung' => 'Bewohnerin verwirrt, trinkt kaum. Bitte um Hausbesuch heute.', 'dringend' => true, 'dringend_grund' => 'Eilige Anfrage aus dem Pflegeheim'];
-KienzleModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string { $anfragen[] = $auftrag; return (string)json_encode($antwort); };
+PraxisherzModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string { $anfragen[] = $auftrag; return (string)json_encode($antwort); };
 check(Ki::lauf($k) === [1, 0, false], 'Fax erfasst');
 check(count($anfragen) === 1 && $anfragen[0]['anbieter'] === 'a1b2c3d4' && $anfragen[0]['modell'] === 'qwen2.5:14b', 'eigenes Modell für diese Aufgabe');
 check(str_contains($anfragen[0]['anweisung'], 'Labors Beispielstadt') && str_contains($anfragen[0]['text'], 'Eingegangen als: Fax'), 'Zusatz der Praxis und Quelle');
@@ -289,7 +312,7 @@ Akte::ablegen($k, $idKlinik, true, 'Anna Muster');
 $d = Dokumente::eins($idKlinik);
 check(count($fhir->dokumente) === 1 && count($fhir->eintraege) === 1 && $d['status'] === 'erledigt' && (int)$d['abgelegt'] > 0 && $d['fehler'] === '', 'zweiter Versuch schickt nur noch den Eintrag');
 check($fhir->dokumente[0][1] === 'tok-erfunden' && $fhir->dokumente[0][3] === Dokumente::titel($d) && $fhir->kontexte[0]['pid'] === 'p-4711' && $fhir->kontexte[0]['nummer'] === '4711', 'Kontext für den gefundenen Patienten');
-check($fhir->eintraege[0][1] === 'n' && str_contains($fhir->eintraege[0][2], 'Krankenhausbrief') && str_contains($fhir->eintraege[0][2], 'Kolonkarzinom'), 'Eintrag mit Titel und Zusammenfassung');
+check($fhir->eintraege[0][1] === 'n' && str_contains($fhir->eintraege[0][2], 'KH Beispielstadt') && str_contains($fhir->eintraege[0][2], 'Kolonkarzinom'), 'Eintrag mit Titel und Zusammenfassung');
 Dokumente::patientSpeichern($idFoto, ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970'], 'Anna Muster');
 Akte::zuordnen($k, $idFoto);
 Akte::ablegen($k, $idFoto, true, 'Anna Muster');

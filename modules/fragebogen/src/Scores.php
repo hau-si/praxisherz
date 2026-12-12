@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Scores zum Ausfüllen durch Arzt oder Praxisteam: Felder, Rechenformeln (Formel), Stufen und ein frei gestaltbarer Ausgabetext.
@@ -378,7 +378,7 @@ final class Scores {
 
     /** @return array<string, string> Name => Datei */
     public static function musterDateien(): array {
-        $umgebung = getenv('KIENZLE_FRAGEBOGEN_SCORES');   // nur für Tests und Vorschau
+        $umgebung = getenv('PRAXISHERZ_FRAGEBOGEN_SCORES');   // nur für Tests und Vorschau
         $ordner = self::$musterOrdner ?? (is_string($umgebung) ? $umgebung : dirname(__DIR__) . '/scores');
         $aus = [];
         if ($ordner === '' || !is_dir($ordner)) return $aus;

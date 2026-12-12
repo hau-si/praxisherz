@@ -1,4 +1,4 @@
-"""Faxversand von Praxisherz (Modul telefon, Dienst kienzle-telefon-fax, läuft als ks-telefon).
+"""Faxversand von Praxisherz (Modul telefon, Dienst praxisherz-telefon-fax, läuft als ph-telefon).
 
 Eigener Dienst, für Praxisherz geschrieben. Er nimmt Aufträge aus dem Austauschordner (queue/<auftrag>/job.json + doc.pdf), setzt eine Kopfzeile
 auf jede Seite, wandelt in ein Fax-TIFF, lässt die Telefonanlage wählen (AMI Originate auf Local/<nummer>@fax-out) und hört auf die Meldungen
@@ -22,8 +22,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-BASE = Path(os.environ.get('KFX_BASE', '/var/spool/kienzle/austausch/fax_telefon'))
-DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
+BASE = Path(os.environ.get('KFX_BASE', '/var/spool/praxisherz/austausch/dokumente_telefon'))
+DATA = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
 GS = os.environ.get('KFX_GS_BIN', '/usr/bin/gs')
 QPDF = os.environ.get('KFX_QPDF_BIN', '/usr/bin/qpdf')
 KONTEXT = 'fax-out'
@@ -190,7 +190,7 @@ class Ami:
         self.wartend: list[dict] = []
         self.s.settimeout(1.0)
         self._zeile_warten()
-        antwort = self.aktion({'Action': 'Login', 'Username': str(zugang.get('user', 'kienzle-fax')), 'Secret': str(zugang['secret'])})
+        antwort = self.aktion({'Action': 'Login', 'Username': str(zugang.get('user', 'praxisherz-fax')), 'Secret': str(zugang['secret'])})
         if antwort.get('Response') != 'Success':
             raise RuntimeError('Anmeldung an der Telefonanlage abgelehnt.')
 

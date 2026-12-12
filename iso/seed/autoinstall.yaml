@@ -29,35 +29,35 @@ autoinstall:
   updates: security
   late-commands:
     # Programm und Schlüssel von der ISO ins neue System; Kanal und Zulassung unsignierter Stände aus der Startzeile.
-    - mkdir -p /target/usr/share/kienzle-iso/release-keys /target/usr/local/sbin
-    - echo '@@SCHLUESSEL_B64@@' | base64 -d | tar -xz -C /target/usr/share/kienzle-iso/release-keys
-    - echo '@@HOLEN_B64@@' | base64 -d > /target/usr/local/sbin/kienzle-holen
-    - mkdir -p /target/usr/share/kienzle-iso/lizenz
-    - echo '@@LIZENZ_B64@@' | base64 -d > /target/usr/share/kienzle-iso/lizenz/server.json
-    - chmod 0755 /target/usr/local/sbin/kienzle-holen
+    - mkdir -p /target/usr/share/praxisherz-iso/release-keys /target/usr/local/sbin
+    - echo '@@SCHLUESSEL_B64@@' | base64 -d | tar -xz -C /target/usr/share/praxisherz-iso/release-keys
+    - echo '@@HOLEN_B64@@' | base64 -d > /target/usr/local/sbin/praxisherz-holen
+    - mkdir -p /target/usr/share/praxisherz-iso/lizenz
+    - echo '@@LIZENZ_B64@@' | base64 -d > /target/usr/share/praxisherz-iso/lizenz/server.json
+    - chmod 0755 /target/usr/local/sbin/praxisherz-holen
     - |
       set -e
       cmd=$(cat /proc/cmdline)
       kanal=stabil; zweig=''; unsig=''
-      case "$cmd" in *kienzle.kanal=beta*) kanal=beta ;; esac
-      case "$cmd" in *kienzle.zweig=main*) zweig='--zweig main' ;; *kienzle.zweig=beta*) zweig='--zweig beta' ;; esac
-      case "$cmd" in *kienzle.unsigniert=1*) unsig='--unsigniert-erlauben' ;; esac
-      vorab=''; case "$cmd" in *kienzle.vorab=1*) vorab='--vorabversion-erlauben' ;; esac
-      printf 'KIENZLE_OPTIONEN="--kanal %s %s %s %s"\n' "$kanal" "$unsig" "$vorab" "$zweig" > /target/etc/kienzle-erstinstallation.env
+      case "$cmd" in *praxisherz.kanal=beta*) kanal=beta ;; esac
+      case "$cmd" in *praxisherz.zweig=main*) zweig='--zweig main' ;; *praxisherz.zweig=beta*) zweig='--zweig beta' ;; esac
+      case "$cmd" in *praxisherz.unsigniert=1*) unsig='--unsigniert-erlauben' ;; esac
+      vorab=''; case "$cmd" in *praxisherz.vorab=1*) vorab='--vorabversion-erlauben' ;; esac
+      printf 'PRAXISHERZ_OPTIONEN="--kanal %s %s %s %s"\n' "$kanal" "$unsig" "$vorab" "$zweig" > /target/etc/praxisherz-erstinstallation.env
     - |
-      cat > /target/etc/systemd/system/kienzle-erstinstallation.service <<'UNIT'
+      cat > /target/etc/systemd/system/praxisherz-erstinstallation.service <<'UNIT'
       [Unit]
       Description=Praxisherz: Erstinstallation (Download und Installer der Basis)
       After=network-online.target
       Wants=network-online.target
       # Fragt am Bildschirm (erste Konsole) nach dem Lizenzschlüssel; die Anmeldung dort erscheint erst danach.
       Before=getty@tty1.service
-      ConditionPathExists=!/var/lib/kienzle/core/core.sqlite
+      ConditionPathExists=!/var/lib/praxisherz/core/core.sqlite
 
       [Service]
       Type=oneshot
-      EnvironmentFile=/etc/kienzle-erstinstallation.env
-      ExecStart=/bin/sh -c 'exec /usr/bin/python3 /usr/local/sbin/kienzle-holen $KIENZLE_OPTIONEN --name "$(hostname)"'
+      EnvironmentFile=/etc/praxisherz-erstinstallation.env
+      ExecStart=/bin/sh -c 'exec /usr/bin/python3 /usr/local/sbin/praxisherz-holen $PRAXISHERZ_OPTIONEN --name "$(hostname)"'
       Restart=on-failure
       RestartSec=120
       StandardInput=tty
@@ -78,7 +78,7 @@ autoinstall:
 
       Praxisherz – Einrichtung im Browser eines Praxis-PCs:   https://\4
       (Name des Servers: \n. Direkt nach der Installation dauert es einige Minuten, bis die Seite antwortet.
-       Fortschritt hier ansehen:  journalctl -fu kienzle-erstinstallation)
+       Fortschritt hier ansehen:  journalctl -fu praxisherz-erstinstallation)
 
       ISSUE
-    - curtin in-target -- systemctl enable kienzle-erstinstallation.service
+    - curtin in-target -- systemctl enable praxisherz-erstinstallation.service

@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Kasse in Praxisherz: Adressen unter /kasse/, Rechte und CSRF-Marke von Praxisherz, Starter ohne Anmeldung (/api.php),
 // Ablage über den Netzwerkspeicher der Basis, Einrichtungs-Überblick, Haken und virtueller Drucker. Nur Beispieldaten.
 require __DIR__ . '/lib.php';
-use KienzleKasse\{App, Config, Database, InvoiceExport, Module, Problem, Settings, Suite};
+use PraxisherzKasse\{App, Config, Database, InvoiceExport, Module, Problem, Settings, Suite};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 /** Seite aufrufen; liefert [Code, Inhalt]. */
@@ -63,7 +63,7 @@ try {
 
     // Seiten: Kasse nur mit Recht „kassieren“, Einstellungen nur mit Rechten, unbekannte Adressen 404, Dateien aus assets.
     [$code, $html] = page($root, admin_server(['REQUEST_URI' => '/kasse/']));
-    check($code === 200 && str_contains($html, '/kasse/assets/start.js') && str_contains($html, 'id="inv-search"') && str_contains($html, 'id="work"') && str_contains($html, 'name="kienzle-csrf" content="' . TEST_CSRF . '"'), 'Startseite der Kasse fehlt');
+    check($code === 200 && str_contains($html, '/kasse/assets/start.js') && str_contains($html, 'id="inv-search"') && str_contains($html, 'id="work"') && str_contains($html, 'name="praxisherz-csrf" content="' . TEST_CSRF . '"'), 'Startseite der Kasse fehlt');
     // Klingel des Rechnungseingangs: nur ein Wert, nur mit Recht „kassieren“, nur GET
     [$code, $klingel] = page($root, admin_server(['REQUEST_URI' => '/kasse/eingang-stand']));
     check($code === 200 && preg_match('/^\{"stand":"[^"]*"\}$/', trim($klingel)) === 1, 'Klingel des Eingangs: ' . $klingel);
@@ -71,7 +71,7 @@ try {
     check($code === 403, 'Klingel ohne Recht kassieren');
     $server = admin_server(['REQUEST_URI' => '/kasse/kassieren']);
     [$code, $html] = page($root, $server);
-    check($code === 200 && str_contains($html, 'data-base="/kasse/"') && str_contains($html, 'name="kienzle-csrf" content="' . TEST_CSRF . '"') && str_contains($html, '/kasse/assets/app.js'), 'Kasse nicht unter /kasse/');
+    check($code === 200 && str_contains($html, 'data-base="/kasse/"') && str_contains($html, 'name="praxisherz-csrf" content="' . TEST_CSRF . '"') && str_contains($html, '/kasse/assets/app.js'), 'Kasse nicht unter /kasse/');
     check(str_contains($html, 'Testpatient öffnen') && !preg_match('/id="demo"[^>]*hidden/', $html), 'Testpatient im Testmodus nicht angeboten');
     check(str_contains($html, 'class="seitenkopf"') && str_contains($html, 'data-signatur=') && !str_contains($html, 'class="top"'), 'Kassenansicht (Aufruf aus T2med) nicht im Rahmen von Praxisherz');
     [$code, $emb] = page($root, admin_server(['REQUEST_URI' => '/kasse/kassieren?neu=1']), '', [], ['neu' => '1']);
@@ -103,15 +103,15 @@ try {
     check(str_contains($embed, '.embed .pay-method { margin: 6px 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }') && str_contains($embed, '.embed .pay-method span { white-space: normal;'), 'Zahlungsknöpfe der eingebetteten Ansicht zu schmal');
     [$code] = page($root, ['REQUEST_URI' => '/kasse/assets/..%2fsrc%2fSuite.php'] + $server);
     check($code === 404, 'Datei außerhalb von assets ausgeliefert');
-    // Dateien über KienzleDatei der Basis (Seiten hängen ?v=<Version> an): dann ein Jahr gültig; ppd als Anhang.
+    // Dateien über PraxisherzDatei der Basis (Seiten hängen ?v=<Version> an): dann ein Jahr gültig; ppd als Anhang.
     $ordner = dirname(__DIR__) . '/public/assets';
     $ver = Module::version();
     $arten = ['css', 'js', 'json', 'svg', 'png', 'ppd'];
-    [$s, $k] = KienzleDatei::antwort($ordner, 'app.js', $arten, $ver, $ver, '', 'gzip');
-    check($s === 200 && $k['Cache-Control'] === KienzleDatei::LANG && ($k['Content-Encoding'] ?? '') === 'gzip', 'app.js mit Version nicht lange gültig');
-    check(KienzleDatei::antwort($ordner, 'vBriefversand-PDF.ppd', $arten)[1]['Content-Disposition'] === 'attachment; filename="vBriefversand-PDF.ppd"', 'ppd nicht als Anhang');
+    [$s, $k] = PraxisherzDatei::antwort($ordner, 'app.js', $arten, $ver, $ver, '', 'gzip');
+    check($s === 200 && $k['Cache-Control'] === PraxisherzDatei::LANG && ($k['Content-Encoding'] ?? '') === 'gzip', 'app.js mit Version nicht lange gültig');
+    check(PraxisherzDatei::antwort($ordner, 'vBriefversand-PDF.ppd', $arten)[1]['Content-Disposition'] === 'attachment; filename="vBriefversand-PDF.ppd"', 'ppd nicht als Anhang');
     $index = (string)file_get_contents(dirname(__DIR__) . '/public/index.php');
-    check(strpos($index, 'KienzleDatei::senden') < strpos($index, 'Suite::syncBasis();'), 'Dateien erst nach dem Abgleich mit der Basis ausgeliefert');
+    check(strpos($index, 'PraxisherzDatei::senden') < strpos($index, 'Suite::syncBasis();'), 'Dateien erst nach dem Abgleich mit der Basis ausgeliefert');
     $sjs = (string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js');
     check(str_contains($sjs, "Promise.all([api('open_inbox', {}, still), api('processed', {}, still)") && str_contains($sjs, 'listeNochmal = true')
         && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js'), 'if (EINGEBETTET && Z.geladen) parent.postMessage'), 'Startseite lädt die Listen nicht gleichzeitig');
@@ -126,22 +126,22 @@ try {
     $post = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/kasse/api.php', 'CONTENT_TYPE' => 'application/json', 'HTTP_ORIGIN' => 'https://kasse.example.org', 'HTTP_SEC_FETCH_SITE' => 'same-origin'];
     [$code, $out] = page($root, $post + $server, json_encode(['action' => 'demo']));
     check($code === 403, 'Testpatient ohne CSRF-Marke von Praxisherz: ' . $out);
-    [$code, $out] = page($root, $post + ['HTTP_X_KIENZLE_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'demo']));
+    [$code, $out] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'demo']));
     $demo = json_decode($out, true);
     check($code === 200 && preg_match('~^https://kasse\.example\.org/kasse/#launch=[0-9a-f]{64}$~D', (string)($demo['url'] ?? '')) === 1, 'Testpatient: falscher Startlink ' . $out);
-    [$code, $out] = page($root, $post + ['HTTP_X_KIENZLE_CSRF' => TEST_CSRF] + staff_server(['paid']), json_encode(['action' => 'demo']));
+    [$code, $out] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + staff_server(['paid']), json_encode(['action' => 'demo']));
     check($code === 403, 'Kasse-API ohne Recht');
-    [$code, $out] = page($root, ['HTTP_ORIGIN' => 'https://fremd.example.org', 'HTTP_X_KIENZLE_CSRF' => TEST_CSRF] + $post + $server, json_encode(['action' => 'demo']));
+    [$code, $out] = page($root, ['HTTP_ORIGIN' => 'https://fremd.example.org', 'HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + $post + $server, json_encode(['action' => 'demo']));
     check($code === 403, 'Fremder Ursprung akzeptiert');
 
     // Startseite: Zähler für offene Einrichtung nur mit Einstellungsrechten; freie Eingabe und Tageswerte.
-    [$code, $out] = page($root, $post + ['HTTP_X_KIENZLE_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'setup_count']));
+    [$code, $out] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'setup_count']));
     $count = json_decode($out, true);
     check($code === 200 && isset($count['count'], $count['red']) && $count['count'] >= $count['red'], 'Einrichtungszähler fehlt: ' . $out);
-    [$code, $out] = page($root, $post + ['HTTP_X_KIENZLE_CSRF' => TEST_CSRF] + staff_server(['kassieren']), json_encode(['action' => 'setup_count']));
+    [$code, $out] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + staff_server(['kassieren']), json_encode(['action' => 'setup_count']));
     check($code === 200 && (json_decode($out, true)['count'] ?? -1) === 0, 'Zähler ohne Einstellungsrecht nicht 0: ' . $out);
     // Vorgänge: Tag und Woche für jeden mit Kassenrecht, Monat und Jahr nur mit dem Recht „periods“, Excel nur mit „export“, Abhaken nur mit „paid“.
-    $vg = fn(array $rights, array $in) => page($root, $post + ['HTTP_X_KIENZLE_CSRF' => TEST_CSRF] + staff_server($rights), json_encode($in));
+    $vg = fn(array $rights, array $in) => page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + staff_server($rights), json_encode($in));
     [$code, $out] = $vg(['kassieren'], ['action' => 'vorgaenge', 'art' => 'tag', 'date' => date('Y-m-d')]);
     check($code === 200 && (json_decode($out, true)['rights']['periods'] ?? null) === false, 'Tagesansicht ohne Zusatzrecht: ' . $out);
     check((json_decode($out, true)['rights']['storno'] ?? null) === false, 'Storno-Recht ohne Recht angezeigt: ' . $out);
@@ -165,8 +165,8 @@ try {
     check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), "'/igel' => 'igel.php'") && str_contains((string)file_get_contents($seiten . 'igel.php'), 'id="s-catalog"') && !str_contains((string)file_get_contents($seiten . 'settings.php'), 'id="s-catalog"'), 'IGeL-Liste liegt nicht auf eigener Seite');
     foreach (['start', 'vorgaenge', 'settings', 'igel'] as $seite) check(str_contains((string)file_get_contents($seiten . $seite . '.php'), 'Kopf::knoepfe('), 'Seitenkopf mit Symbolen fehlt: ' . $seite);
     check(str_contains((string)file_get_contents($seiten . 'start.php'), 'id="inv-refresh"') && str_contains((string)file_get_contents($seiten . 'settings.php'), 'id="checklist-fold"'), 'Aktualisieren-Knopf oder zuklappbare Einrichtungsliste fehlt');
-    $kopf = \KienzleKasse\Kopf::knoepfe('igel', '/kasse/', true, true);
-    check(substr_count($kopf, '<svg') === 4 && str_contains($kopf, 'aria-current="page"') && !str_contains(\KienzleKasse\Kopf::knoepfe('start', '/kasse/', false, false), 'IGeL'), 'Kopfknöpfe falsch');
+    $kopf = \PraxisherzKasse\Kopf::knoepfe('igel', '/kasse/', true, true);
+    check(substr_count($kopf, '<svg') === 4 && str_contains($kopf, 'aria-current="page"') && !str_contains(\PraxisherzKasse\Kopf::knoepfe('start', '/kasse/', false, false), 'IGeL'), 'Kopfknöpfe falsch');
     $js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/vorgaenge.js');
     check(str_contains($js, 'sortieren(') && str_contains($js, "api('storno'") && str_contains((string)file_get_contents(dirname(__DIR__) . '/seiten/vorgaenge.php'), 'data-key="number"'), 'Sortierung und Storno in der Vorgänge-Liste');
     [$code] = $vg(['kassieren'], ['action' => 'vorgaenge', 'art' => 'woche', 'date' => date('Y-m-d')]);
@@ -194,19 +194,19 @@ try {
     check($code === 200 && str_starts_with($out, 'PK'), 'Monats-Excel mit Rechten: ' . $code);
     [$code] = page($root, ['REQUEST_URI' => '/kasse/vorgaenge'] + staff_server(['letter']), '', [], []);
     check($code === 403, 'Vorgänge-Seite ohne Kassenrecht erreichbar');
-    [$code, $out] = page($root, $post + ['HTTP_X_KIENZLE_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'day_stats']));
+    [$code, $out] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'day_stats']));
     check($code === 200 && ($out !== '') && isset(json_decode($out, true)['total_cents']), 'Tageswerte fehlen: ' . $out);
 
     // Starter (POST /starter/kasse ohne Anmeldung von Praxisherz): nur mit Prüfung durch die Basis, nur „launch“, Startlink auf „/“ mit Modulkennung.
-    $starter = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/starter/kasse', 'CONTENT_TYPE' => 'application/json', 'KIENZLE_OEFFENTLICH' => 'starter',
-        'KIENZLE_PFAD' => '/kasse', 'HTTP_HOST' => 'kasse.example.org'];
+    $starter = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/starter/kasse', 'CONTENT_TYPE' => 'application/json', 'PRAXISHERZ_OEFFENTLICH' => 'starter',
+        'PRAXISHERZ_PFAD' => '/kasse', 'HTTP_HOST' => 'kasse.example.org'];
     $launch = json_encode(['action' => 'launch', 'context_id' => 'kontext-1', 'fhir_base_url' => '', 'oauth_token' => '']);
-    [$code] = page($root, ['KIENZLE_STARTER_GEPRUEFT' => '1', 'HTTP_SEC_FETCH_SITE' => 'cross-site'] + $starter, $launch);
+    [$code] = page($root, ['PRAXISHERZ_STARTER_GEPRUEFT' => '1', 'HTTP_SEC_FETCH_SITE' => 'cross-site'] + $starter, $launch);
     check($code === 403, 'Starter-Adresse aus dem Browser erreichbar');
-    [$code, $out] = page($root, ['KIENZLE_STARTER_GEPRUEFT' => '1'] + $starter, $launch);
+    [$code, $out] = page($root, ['PRAXISHERZ_STARTER_GEPRUEFT' => '1'] + $starter, $launch);
     $r = json_decode($out, true);
     check($code === 200 && preg_match('~^https://kasse\.example\.org/kasse/#launch=[0-9a-f]{64}&m=kasse$~D', (string)($r['url'] ?? '')) === 1, 'Starter: Startlink mit Modulkennung: ' . $out);
-    [$code] = page($root, ['KIENZLE_STARTER_GEPRUEFT' => '0'] + $starter, $launch);
+    [$code] = page($root, ['PRAXISHERZ_STARTER_GEPRUEFT' => '0'] + $starter, $launch);
     check($code === 401, 'Starter ohne Prüfung durch die Basis');
     [$code] = page($root, $starter, $launch);
     check($code === 401, 'Starter ohne Merkmal der Basis');
@@ -215,30 +215,30 @@ try {
     $db = new Database(Suite::$data);
     $left = (int)$db->one('SELECT expires_at FROM launch_tickets WHERE hash=?', [hash('sha256', $ticket)])['expires_at'] - time();
     check($left > 240 && $left <= 300, 'Startcode-Laufzeit falsch: ' . $left);
-    [$code, $out] = page($root, $post + ['HTTP_X_KIENZLE_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'exchange', 'ticket' => $ticket]));
+    [$code, $out] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'exchange', 'ticket' => $ticket]));
     $ex = json_decode($out, true);
     check($code === 200 && preg_match('/^[0-9a-f]{32}$/', (string)($ex['visit_id'] ?? '')) === 1, 'Startcode nicht eingelöst: ' . $out);
-    [$code] = page($root, $post + ['HTTP_X_KIENZLE_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'exchange', 'ticket' => $ticket]));
+    [$code] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'exchange', 'ticket' => $ticket]));
     check($code === 401, 'Startcode zweimal eingelöst');
 
     // Virtueller Drucker „vKasse“: nur PDF/PostScript, Auftrag wird danach gelöscht, ausgeschaltet abgelehnt.
-    $env = 'KIENZLE_DATEN=' . escapeshellarg(Suite::$data) . ' KIENZLE_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php');
+    $env = 'PRAXISHERZ_DATEN=' . escapeshellarg(Suite::$data) . ' PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
     $job = Suite::$data . '/auftrag.bin'; file_put_contents($job, "kein PDF");
-    exec($env . ' php ' . escapeshellarg(dirname(__DIR__) . '/printer/kienzle-kasse-rechnung') . ' ' . escapeshellarg($job) . ' 2>&1', $o, $rc);
+    exec($env . ' php ' . escapeshellarg(dirname(__DIR__) . '/printer/praxisherz-kasse-rechnung') . ' ' . escapeshellarg($job) . ' 2>&1', $o, $rc);
     check($rc === 1 && str_contains(implode("\n", $o), 'Unbekanntes Druckformat') && !is_file($job), 'Drucker nimmt Unbekanntes an oder lässt den Auftrag liegen');
 
     // Virtueller Drucker „vBriefversand“: gleiche Formatprüfung, Auftrag wird gelöscht; ohne eingeschaltetes Letterxpress kein Versand.
     $job = Suite::$data . '/auftrag2.bin'; file_put_contents($job, "kein PDF");
     $o = [];
-    exec($env . ' php ' . escapeshellarg(dirname(__DIR__) . '/printer/kienzle-letterxpress') . ' ' . escapeshellarg($job) . ' 2>&1', $o, $rc);
+    exec($env . ' php ' . escapeshellarg(dirname(__DIR__) . '/printer/praxisherz-letterxpress') . ' ' . escapeshellarg($job) . ' 2>&1', $o, $rc);
     check($rc === 1 && str_contains(implode("\n", $o), 'Unbekanntes Druckformat') && !is_file($job), 'Drucker vBriefversand nimmt Unbekanntes an oder lässt den Auftrag liegen');
     $toml = (string)file_get_contents(dirname(__DIR__) . '/module.toml');
-    check(substr_count($toml, '[[printers]]') === 2 && str_contains($toml, 'command = "printer/kienzle-letterxpress"') && is_executable(dirname(__DIR__) . '/printer/kienzle-letterxpress')
+    check(substr_count($toml, '[[printers]]') === 2 && str_contains($toml, 'command = "printer/praxisherz-letterxpress"') && is_executable(dirname(__DIR__) . '/printer/praxisherz-letterxpress')
         && is_file(dirname(__DIR__) . '/public/assets/vBriefversand-PDF.ppd'), 'Drucker vBriefversand nicht vollständig angelegt');
 
     // Haken: install legt Grundwerte und Datenbank an; busy meldet laufende Zahlungen (75); Überblick als JSON.
     $fresh = sys_get_temp_dir() . '/ks-haken-' . bin2hex(random_bytes(5)); mkdir($fresh, 0700); $dirs[] = $fresh;
-    $env = 'KIENZLE_DATEN=' . escapeshellarg($fresh) . ' KIENZLE_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php');
+    $env = 'PRAXISHERZ_DATEN=' . escapeshellarg($fresh) . ' PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php');
     $hook = fn(string $h) => [exec($env . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/' . $h) . ' 2>&1', $out2, $code2), $code2, implode("\n", $out2)];
     [, $rc, $out] = $hook('install');
     check($rc === 0 && is_file("$fresh/grundwerte.json") && is_file("$fresh/payments.sqlite"), 'Haken install: ' . $out);

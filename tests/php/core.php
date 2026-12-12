@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Bausteine der Basis: TOTP (RFC 6238), Verschlüsselung, Passwörter, Konten, Einrichtungslinks, Konfiguration, Modulverzeichnis.
 require __DIR__ . '/lib.php';
 
-use Kienzle\Core\{Config, Modules, PasswordPolicy, Passwords, Secrets, Totp, Users};
+use Praxisherz\Core\{Config, Modules, PasswordPolicy, Passwords, Secrets, Totp, Users};
 
 function test_totp_rfc6238_testwerte(): void {
     // RFC 6238, Anhang B (8 Stellen; Praxisherz nutzt 6 Stellen mit demselben Verfahren).
@@ -57,7 +57,7 @@ function test_verschluesselung_an_zweck_gebunden(): void {
 }
 
 function test_passwortregeln(): void {
-    foreach (['kurz', 'aaaaaaaaaaaaa', 'Passwort123!', 'admin2024admin', '1234567890ab', 'Praxis-Kienzle'] as $bad) {
+    foreach (['kurz', 'aaaaaaaaaaaaa', 'Passwort123!', 'admin2024admin', '1234567890ab', 'Praxis-Praxisherz'] as $bad) {
         problem(fn() => Passwords::check($bad), 422, "schwaches Passwort „{$bad}“ angenommen");
     }
     problem(fn() => Passwords::check('anna-Garten-Haus', 'anna'), 422, 'Passwort mit Anmeldenamen angenommen');
@@ -143,7 +143,7 @@ function test_rechte_nur_installierter_module(): void {
 function test_rollen_folgen_der_gruppe_einzelrechte_bleiben(): void {
     $env = new Env();
     [$id] = $env->user('rita');
-    $g = new Kienzle\Core\Groups($env->db, $env->modules);
+    $g = new Praxisherz\Core\Groups($env->db, $env->modules);
     $env->users->setRoles($id, ['MFA']);
     $mfa = $env->users->access($id);
     check(isset($mfa['kasse']) && in_array('paid', $mfa['kasse']['rights'], true) && !$mfa['kasse']['admin'], 'Rolle MFA gibt kein Kasse-Recht');
@@ -161,7 +161,7 @@ function test_rollen_folgen_der_gruppe_einzelrechte_bleiben(): void {
     check(in_array('paid', $env->users->access($id)['kasse']['rights'], true), 'Zurück auf Rolle ohne Wirkung');
     $env->users->setRoles($id, []);
     check($env->users->access($id) === [], 'ohne Rolle noch Rechte');
-    try { $env->users->setRoles($id, ['Erfunden']); throw new LogicException('unbekannte Rolle angenommen'); } catch (Kienzle\Core\Problem) {}
+    try { $env->users->setRoles($id, ['Erfunden']); throw new LogicException('unbekannte Rolle angenommen'); } catch (Praxisherz\Core\Problem) {}
 }
 
 function test_migration_alte_rechte_werden_einzelrechte(): void {
@@ -188,27 +188,27 @@ function test_datenbank_verschachtelte_transaktionen(): void {
     check($db->setting('test.aussen') === null && $db->setting('test.innen') === null, 'Fehler innen hat außen nicht zurückgerollt');
     $db->transaction(fn() => $db->store('test.danach', 'd'));
     check($db->setting('test.danach') === 'd' && $db->one('SELECT 1 AS x WHERE 0') === null, 'nach dem Zurückrollen nicht wieder nutzbar');
-    $db->query('PRAGMA user_version=' . (Kienzle\Core\Database::VERSION + 1));
+    $db->query('PRAGMA user_version=' . (Praxisherz\Core\Database::VERSION + 1));
     try { $db->migrate(); throw new LogicException('neuere Datenbank angenommen'); } catch (RuntimeException) {}
 }
 
 function test_befehl_ohne_shell(): void {
-    $r = Kienzle\Core\Command::run(['/bin/sh', '-c', 'cat; echo fehler >&2; exit 3'], "eingabe\n");
+    $r = Praxisherz\Core\Command::run(['/bin/sh', '-c', 'cat; echo fehler >&2; exit 3'], "eingabe\n");
     check($r['code'] === 3 && $r['output'] === "eingabe\n" && $r['stderr'] === "fehler\n", 'Ein-/Ausgabe oder Rückgabewert falsch: ' . json_encode($r));
     foreach ([[['/bin/sleep', '5'], 1, 1024], [['/bin/sh', '-c', 'head -c 5000 /dev/zero'], 5, 100]] as [$args, $sek, $max]) {
         $start = microtime(true);
-        try { Kienzle\Core\Command::run($args, '', $sek, $max); throw new LogicException('Grenze nicht durchgesetzt: ' . $args[0]); }
-        catch (Kienzle\Core\Problem) {}
+        try { Praxisherz\Core\Command::run($args, '', $sek, $max); throw new LogicException('Grenze nicht durchgesetzt: ' . $args[0]); }
+        catch (Praxisherz\Core\Problem) {}
         check(microtime(true) - $start < 4, 'Abbruch zu spät');
     }
 }
 
 function test_konfiguration(): void {
-    $c = Config::fromArray(['hostnames' => ['kienzle.example.org', '192.0.2.5', '2001:db8::5']]);
-    foreach (['kienzle.example.org', 'KIENZLE.example.org', 'kienzle.example.org:443', '192.0.2.5', '[2001:db8::5]', '[2001:db8::5]:443'] as $ok) check($c->ownHost($ok), "eigener Name „{$ok}“ abgelehnt");
-    check($c->ownHost('kienzle.example.org:8444', 8444) && $c->ownHost('[2001:db8::5]:8444', 8444) && $c->ownHost('kienzle.example.org', 8444), 'Agent-Port abgelehnt');
-    check(!$c->ownHost('kienzle.example.org:8444') && !$c->ownHost('kienzle.example.org:443', 8444), 'Port gilt am falschen Eingang');
-    foreach (['evil.example', 'kienzle.example.org:8443', 'kienzle.example.org.evil.example', '', '192.0.2.6', 'kienzle.example.org/x'] as $bad) check(!$c->ownHost($bad), "fremder Name „{$bad}“ angenommen");
+    $c = Config::fromArray(['hostnames' => ['praxisherz.example.org', '192.0.2.5', '2001:db8::5']]);
+    foreach (['praxisherz.example.org', 'PRAXISHERZ.example.org', 'praxisherz.example.org:443', '192.0.2.5', '[2001:db8::5]', '[2001:db8::5]:443'] as $ok) check($c->ownHost($ok), "eigener Name „{$ok}“ abgelehnt");
+    check($c->ownHost('praxisherz.example.org:8444', 8444) && $c->ownHost('[2001:db8::5]:8444', 8444) && $c->ownHost('praxisherz.example.org', 8444), 'Agent-Port abgelehnt');
+    check(!$c->ownHost('praxisherz.example.org:8444') && !$c->ownHost('praxisherz.example.org:443', 8444), 'Port gilt am falschen Eingang');
+    foreach (['evil.example', 'praxisherz.example.org:8443', 'praxisherz.example.org.evil.example', '', '192.0.2.6', 'praxisherz.example.org/x'] as $bad) check(!$c->ownHost($bad), "fremder Name „{$bad}“ angenommen");
     foreach ([[], ['hostnames' => []], ['hostnames' => ['bad host']], ['hostnames' => ['-x.example']]] as $n => $bad) {
         try { Config::fromArray($bad); throw new LogicException("Konfiguration $n angenommen"); } catch (RuntimeException) {}
     }

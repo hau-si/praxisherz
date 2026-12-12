@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 /** SQLite-Datenbank des Moduls (Mitarbeiter, Verträge, Tarife, Nachweise, Gespräche, Dokumente, Fristen, Verlauf, Arbeitszeiten, Urlaub und Stundenkonto); Schema über user_version. */
 final class Speicher {
-    public static string $data = '/var/lib/kienzle/personal';
+    public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 17;
+    public const VERSION = 18;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -323,6 +323,24 @@ final class Speicher {
         if ($v < 17) {
             // Dokument gehört zu einem Fortbildungseintrag (Zertifikat, Rechnung): nachweise.id, 0 = ohne Bezug (Wunsch des Nutzers 12.12.2026).
             $pdo->exec('ALTER TABLE dokumente ADD COLUMN nachweis INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 18) {
+            // Auftrag des Nutzers 12.12.2026 (Fortbildung melden, Gesprächsprotokolle, Checklisten für Einarbeitung und Austritt, Arbeitszeugnis):
+            // Eigene Fristen aus einer Checkliste: gruppe = einarbeitung | austritt ('' = von Hand); selbst = die Person darf den Punkt selbst abhaken.
+            $pdo->exec('ALTER TABLE fristen ADD COLUMN gruppe TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE fristen ADD COLUMN selbst INTEGER NOT NULL DEFAULT 0');
+            // Dokument gehört zu einem Gespräch (Protokoll; nur mit dem Recht „gespraeche“ sichtbar) oder zu einer noch nicht bestätigten Fortbildungsmeldung.
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN gespraech INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN meldung INTEGER NOT NULL DEFAULT 0');
+            // Punkte der Checklisten (Einstellungen): tage = Abstand zum Eintritt bzw. Austritt in Tagen (negativ = davor).
+            $pdo->exec('CREATE TABLE checkpunkte (id INTEGER PRIMARY KEY AUTOINCREMENT, liste TEXT NOT NULL, titel TEXT NOT NULL, tage INTEGER NOT NULL DEFAULT 0, selbst INTEGER NOT NULL DEFAULT 0, reihenfolge INTEGER NOT NULL DEFAULT 0)');
+            $st = $pdo->prepare('INSERT INTO checkpunkte (liste, titel, tage, selbst, reihenfolge) VALUES (?, ?, ?, ?, ?)');
+            foreach (Checklisten::GRUND as $liste => $punkte) foreach ($punkte as $i => [$titel, $tage, $selbst]) $st->execute([$liste, $titel, $tage, $selbst, $i + 1]);
+            // Von der Person selbst gemeldete Fortbildung; gilt erst nach Bestätigung durch das Recht „fortbildungen“. status: offen | abgelehnt (bestätigte werden zum Eintrag und gelöscht).
+            $pdo->exec('CREATE TABLE nachweis_meldungen (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, art INTEGER NOT NULL, datum TEXT NOT NULL, stunden REAL NOT NULL DEFAULT 0, '
+                . 'anbieter TEXT NOT NULL DEFAULT \'\', notiz TEXT NOT NULL DEFAULT \'\', zeit INTEGER NOT NULL, status TEXT NOT NULL DEFAULT \'offen\', antwort TEXT NOT NULL DEFAULT \'\', entschieden INTEGER NOT NULL DEFAULT 0, entschieden_name TEXT NOT NULL DEFAULT \'\')');
+            // Entwurf des Arbeitszeugnisses je Person (Angaben als verschlüsseltes JSON, Zweck „zeugnis“).
+            $pdo->exec('CREATE TABLE zeugnisse (mitarbeiter INTEGER PRIMARY KEY REFERENCES mitarbeiter(id) ON DELETE CASCADE, daten TEXT NOT NULL, zeit INTEGER NOT NULL, name TEXT NOT NULL DEFAULT \'\')');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

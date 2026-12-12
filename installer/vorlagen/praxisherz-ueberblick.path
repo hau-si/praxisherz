@@ -1,0 +1,10 @@
+# Praxisherz: „Neu prüfen“ auf der Seite Einrichtung.
+[Unit]
+Description=Praxisherz Einrichtungs-Überblick (Anfragen)
+
+[Path]
+PathExists=/var/lib/praxisherz/core/anfragen/ueberblick.json
+Unit=praxisherz-ueberblick.service
+
+[Install]
+WantedBy=multi-user.target

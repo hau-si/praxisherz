@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls (laufen als ks-qm, nie als root): install, update, remove, busy, health.
+// Haken des Moduls (laufen als ph-qm, nie als root): install, update, remove, busy, health.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleQm\Speicher;
+use PraxisherzQm\Speicher;
 
 $haken = (string)($argv[1] ?? '');
 try {

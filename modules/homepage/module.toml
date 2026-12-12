@@ -4,19 +4,19 @@
 [module]
 id = "homepage"
 name = "Homepage"
-version = "0.1.0-beta.38"
-core_api = "6"
+version = "0.1.0-beta.39"
+core_api = "8"
 description = "WordPress-Homepage der Praxis: eigene Mitteilungen (Impfstoff, freier Text) und automatisch Urlaub, Vertretung, Feiertage und Sonderöffnungen aus Praxis → Öffnungszeiten; Öffnungszeiten-Karte; Online-Anfrage (Rezept, Überweisung, Sonstiges) verschlüsselt an das Telefon."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-zip", "php-mbstring", "python3", "python3-cryptography"]
-user = "ks-homepage"
-data = "/var/lib/kienzle/homepage"
-services = ["kienzle-homepage-zeiten.service", "kienzle-homepage-zeiten.path", "kienzle-homepage-anfragen.service", "kienzle-homepage-anfragen.timer"]
+user = "ph-homepage"
+data = "/var/lib/praxisherz/homepage"
+services = ["praxisherz-homepage-zeiten.service", "praxisherz-homepage-zeiten.path", "praxisherz-homepage-anfragen.service", "praxisherz-homepage-anfragen.timer"]
 
 [web]
 path = "/homepage"
-upstream = "unix:/run/kienzle/homepage/web.sock"
+upstream = "unix:/run/praxisherz/homepage/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 # Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
@@ -48,7 +48,7 @@ label = "Homepage: Mitteilungen anlegen, ändern, ein- und ausschalten"
 mfa = true
 
 [backup]
-paths = ["/var/lib/kienzle/homepage"]
+paths = ["/var/lib/praxisherz/homepage"]
 
 [setup]
 overview = "bin/setup-overview"

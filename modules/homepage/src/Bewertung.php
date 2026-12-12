@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /**
  * Knopf „Praxis bewerten“ auf der Internetseite. Die anonyme Bewertung gehört dem Modul Fragebogen (Fragen, Schlüssel, Auswertung);
@@ -10,7 +10,7 @@ namespace KienzleHomepage;
  */
 final class Bewertung {
     /** Austauschordner mit dem Modul Fragebogen. */
-    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_homepage';
+    public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_homepage';
     public const TEXT = 'Praxis bewerten';
     public const TEXT_MAX = 40;
 

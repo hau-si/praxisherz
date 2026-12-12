@@ -1,0 +1,38 @@
+# Praxisherz, Modul sono: Warteliste für die Sonogeräte (DICOM Worklist) und Empfang der Bilder und Messberichte (DICOM Storage).
+[Unit]
+Description=Praxisherz Modul sono (Warteliste und Bildempfang für Sonogeräte)
+After=network.target
+
+[Service]
+Type=simple
+User=ph-sono
+ExecStart=/usr/bin/python3 -B /opt/praxisherz/sono/current/lib/sonodienst.py
+WorkingDirectory=/var/lib/praxisherz/sono
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/sono
+Environment=SONO_PORT_WARTELISTE=11112
+Environment=SONO_PORT_BILDER=11113
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/sono -/var/spool/praxisherz/ablage/sono
+
+[Install]
+WantedBy=multi-user.target

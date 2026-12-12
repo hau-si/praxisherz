@@ -6,13 +6,13 @@
   const status = document.getElementById('logo-status');
   los.addEventListener('click', () => {
     const datei = document.getElementById('logo-datei').files[0];
-    const meta = document.querySelector('meta[name="kienzle-csrf"]');
+    const meta = document.querySelector('meta[name="praxisherz-csrf"]');
     if (!datei) { status.textContent = 'Bitte zuerst ein Bild auswählen.'; return; }
     if (datei.size > 2097152) { status.textContent = 'Das Logo darf höchstens 2 MB groß sein.'; return; }
     los.disabled = true;
     status.textContent = 'Wird hochgeladen …';
     fetch(los.getAttribute('data-ziel'), {method: 'POST', credentials: 'same-origin', body: datei,
-      headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': meta ? meta.content : ''}})
+      headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-CSRF': meta ? meta.content : ''}})
       .then(r => r.text().then(t => { let j = null; try { j = JSON.parse(t); } catch (e) { j = null; } return {ok: r.ok, status: r.status, j}; }))
       .then(r => {
         if (r.ok && r.j && r.j.ok) { status.textContent = 'Logo gespeichert. Seite wird neu geladen …'; location.reload(); return; }
@@ -26,14 +26,14 @@
 (() => {
   const form = document.getElementById('layout');
   if (!form) return;
-  const csrf = document.querySelector('meta[name="kienzle-csrf"]').content;
+  const csrf = document.querySelector('meta[name="praxisherz-csrf"]').content;
   const img = document.getElementById('bild'), hint = document.getElementById('hinweis');
   const dirty = document.getElementById('ungespeichert');
   let timer = null, seq = 0;
   const values = () => {
     const out = {};
     for (const el of form.elements) {
-      if (!el.name || el.name === 'kienzle-csrf' || el.name === 'aktion') continue;
+      if (!el.name || el.name === 'praxisherz-csrf' || el.name === 'aktion') continue;
       if (el.type === 'radio') { if (el.checked) out[el.name] = el.value; continue; }
       out[el.name] = el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value;
     }
@@ -48,7 +48,7 @@
       try {
         const r = await fetch(location.pathname.replace(/\/?$/, '/') + 'vorschau', {
           method: 'POST', credentials: 'same-origin',
-          headers: {'Content-Type': 'application/json', 'X-Kienzle-Csrf': csrf},
+          headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf},
           body: JSON.stringify({values: values()}),
         });
         const data = await r.json();

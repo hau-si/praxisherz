@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Diagnose-Paket: eine Textdatei mit dem technischen Zustand des Servers, die der Admin bei einer Störung weitergeben kann.

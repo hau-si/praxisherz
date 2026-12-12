@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Kleine XLSX-Ausgabe (Office Open XML) ohne Zusatzpakete: mehrere Tabellenblätter,

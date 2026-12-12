@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Modul tasks: Bestellliste (Lieferanten, Artikel, Melden mit Schutz gegen Doppelbestellung, Bestellen, Zurücknehmen). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{Ansicht, Bestellung, Speicher};
+use PraxisherzTasks\{Ansicht, Bestellung, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }

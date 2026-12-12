@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Fehlermeldung beim Patientenabruf aus t2med: HTTP-Status, Ursache und Auskunft von t2med (nur erfundene Daten).
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{Config, FhirClient, HttpClient, Problem};
+use PraxisherzKasse\{Config, FhirClient, HttpClient, Problem};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 
@@ -11,7 +11,7 @@ final class FakeHttp extends HttpClient {
     public function request(string $method, string $url, array $headers, ?array $body = null, string $caFile = '', bool $pinCertificate = false): array { return ['status' => $this->status, 'body' => $this->body]; }
 }
 function client(int $status, mixed $body): FhirClient {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-fhir-' . bin2hex(random_bytes(6));
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
@@ -29,4 +29,4 @@ check(str_contains(message(404, null), 'HTTP 404') && str_contains(message(500, 
 check(!str_contains($m, 'token'), 'Token in der Meldung');
 echo "OK: Fehlermeldung beim Patientenabruf.\n";
 // Eigene Kennung der Zahlung im Akteneintrag: Namensraum von Praxisherz, nicht der eines anderen Produkts (Wunsch von T2med)
-check(str_starts_with(FhirClient::PAYMENT, 'https://praxisherz.de/') && !str_contains(strtolower(FhirClient::PAYMENT), 'kienzle'), 'Kennung der Zahlung');
+check(str_starts_with(FhirClient::PAYMENT, 'https://praxisherz.de/'), 'Kennung der Zahlung');

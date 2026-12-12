@@ -1,0 +1,194 @@
+"""nginx-Konfiguration von Praxisherz aus festen Vorlagen erzeugen.
+
+Eingaben sind nur geprüfte Werte: Servernamen (wie im Zertifikat) und das Modulverzeichnis aus manifest.check_all.
+Grundsätze:
+- Ein Zugang über Port 443. Port 80 leitet nur weiter (wer die Adresse ohne „https://“ eintippt, landet sonst im Leeren):
+  keine Inhalte, keine Module, unbekannte Namen werden ohne Antwort getrennt.
+- Jede Anfrage an ein Modul wird vorher per auth_request von der Basis geprüft (/_auth/<id>).
+- Benutzer und Rechte gehen nur aus der Antwort der Basis an das Modul. Kopfzeilen gleichen Namens vom Browser werden
+  bei HTTP durch proxy_set_header ersetzt; bei FastCGI heißen die Werte PRAXISHERZ_* (ohne HTTP_-Vorsilbe), die ein
+  Browser nicht erzeugen kann.
+- /_auth/ ist nur intern, /_health nur von localhost erreichbar.
+"""
+from __future__ import annotations
+
+import ipaddress
+import re
+
+CORE_ROOT = '/opt/praxisherz/core/current'
+MODULE_ROOT = '/opt/praxisherz/{id}/current'
+CORE_SOCKET = '/run/praxisherz/core/web.sock'
+CA_DIR = '/etc/praxisherz/ca'
+HOST = re.compile(r'^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$')
+FORWARD = (('benutzer', 'Benutzer'), ('name', 'Name'), ('rolle', 'Rolle'), ('rechte', 'Rechte'), ('csrf', 'Csrf'), ('bestaetigt', 'Bestaetigt'),
+           ('praxis', 'Praxis'), ('drucker', 'Drucker'), ('menue', 'Menue'), ('arbeitsplatz', 'Arbeitsplatz'), ('karte', 'Karte'),
+           ('personen', 'Personen'))
+SAFE = re.compile(r'^[A-Za-z0-9_./:-]+$')
+
+
+class Fehler(Exception):
+    pass
+
+
+def _safe(value: str) -> str:
+    """Zusätzliche Absicherung: nur einfache Zeichen in die Konfiguration (die Werte sind ohnehin geprüft)."""
+    if not isinstance(value, str) or not SAFE.match(value) or '..' in value:
+        raise Fehler(f'Unzulässiger Wert für nginx: {str(value)[:60]}')
+    return value
+
+
+def server_names(hostnames: list[str]) -> list[str]:
+    out = []
+    for h in hostnames:
+        try:
+            out.append(str(ipaddress.ip_address(h)))
+        except ValueError:
+            if not HOST.match(h):
+                raise Fehler(f'Ungültiger Servername: {h[:60]}') from None
+            out.append(h)
+    if not out:
+        raise Fehler('Mindestens ein Servername nötig.')
+    return out
+
+
+def _fastcgi_common() -> list[str]:
+    return ['        include fastcgi_params;', '        fastcgi_param HTTPS on;', '        fastcgi_param HTTP_PROXY "";',
+            '        fastcgi_read_timeout 120s;']
+
+
+WARTUNG = ("'<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"3\">"
+           "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Einen Moment bitte</title></head>"
+           "<body style=\"font-family:sans-serif;max-width:32em;margin:4em auto;padding:0 1em\"><h1>Einen Moment bitte</h1>"
+           "<p>Praxisherz wird gerade aktualisiert oder neu gestartet. Diese Seite lädt sich automatisch neu.</p></body></html>'")
+
+
+def _module(m: dict) -> list[str]:
+    mid = _safe(m['module']['id'])
+    web = m['web']
+    path = _safe(web['path'])
+    socket = _safe(web['upstream'].removeprefix('unix:'))
+    if socket != f'/run/praxisherz/{mid}/web.sock':
+        raise Fehler(f'{mid}: Socket {socket} unzulässig.')
+    lines = [f'    # Modul {mid}', f'    location = {path} {{ return 301 {path}/; }}', f'    location ^~ {path}/ {{',
+             f'        auth_request /_auth/{mid};']
+    for var, _ in FORWARD:
+        lines.append(f'        auth_request_set $praxisherz_{var} $upstream_http_x_praxisherz_{var};')
+    lines.append('        auth_request_set $praxisherz_gesperrt $upstream_http_x_praxisherz_gesperrt;')
+    lines += ['        error_page 401 = @anmelden;', '        error_page 403 = @verboten;', '        error_page 500 502 503 504 @wartung;', '        client_max_body_size 25m;']
+    if web['protocol'] == 'fastcgi':
+        entry = _safe(web['entry'])
+        lines += _fastcgi_common()
+        lines.append(f'        fastcgi_param SCRIPT_FILENAME {MODULE_ROOT.format(id=mid)}/{entry};')
+        lines.append(f'        fastcgi_param SCRIPT_NAME {path};')
+        for var, _ in FORWARD:
+            lines.append(f'        fastcgi_param PRAXISHERZ_{var.upper()} $praxisherz_{var};')
+        lines.append(f'        fastcgi_param PRAXISHERZ_PFAD {path};')
+        lines.append(f'        fastcgi_pass unix:{socket};')
+    else:
+        lines += ['        proxy_http_version 1.1;', '        proxy_set_header Host $host;', '        proxy_set_header Connection "";',
+                  '        proxy_set_header X-Forwarded-Proto https;', '        proxy_set_header X-Forwarded-For $remote_addr;',
+                  '        proxy_set_header X-Real-IP $remote_addr;', f'        proxy_set_header X-Praxisherz-Pfad {path};',
+                  '        proxy_read_timeout 120s;', '        proxy_redirect off;']
+        for var, header in FORWARD:
+            lines.append(f'        proxy_set_header X-Praxisherz-{header} $praxisherz_{var};')
+        lines.append(f'        proxy_pass http://unix:{socket}:;')
+    lines.append('    }')
+    return lines
+
+
+def _starter_kontext(m: dict) -> list[str]:
+    """Startkontexte des Moduls (module.toml [[starters]]): POST https://<server>/starter/<modul-id>. Die Basis prüft hier
+    den Starter-Schlüssel (auth_request), das Modul bekommt nur geprüfte Aufrufe (PRAXISHERZ_STARTER_GEPRUEFT) und weiß nicht, wer es war."""
+    mid = _safe(m['module']['id'])
+    web = m['web']
+    if web['protocol'] != 'fastcgi':
+        raise Fehler(f'{mid}: Startkontexte nur für FastCGI-Module.')
+    socket = _safe(web['upstream'].removeprefix('unix:'))
+    return [f'    # Startkontexte des Moduls {mid} (Starter-Schlüssel prüft die Basis)', f'    location = /starter/{mid} {{',
+            '        limit_except POST { deny all; }', '        client_max_body_size 64k;', '        auth_request /_starter-pruefen;'] + _fastcgi_common() + [
+            f'        fastcgi_param SCRIPT_FILENAME {MODULE_ROOT.format(id=mid)}/{_safe(web["entry"])};',
+            f'        fastcgi_param SCRIPT_NAME {_safe(web["path"])};', '        fastcgi_param PRAXISHERZ_OEFFENTLICH starter;',
+            '        fastcgi_param PRAXISHERZ_STARTER_GEPRUEFT 1;', f'        fastcgi_param PRAXISHERZ_PFAD {_safe(web["path"])};', f'        fastcgi_pass unix:{socket};', '    }']
+
+
+# Schlüsseltausch: zuerst hybrid und nachquantensicher (X25519 + ML-KEM-768, OpenSSL ab 3.5), dann klassisch. Kennt das OpenSSL des
+# Servers die Gruppe nicht, lehnt `nginx -t` ab; praxisherz-web schreibt dann ERSATZ_GRUPPEN (render mit pq=False).
+PQ_GRUPPEN = 'X25519MLKEM768:X25519:prime256v1:secp384r1'
+ERSATZ_GRUPPEN = 'X25519:prime256v1:secp384r1'
+
+# Zertifikats-Port der Agents (gleich Web::AGENT_PORT und AgentPort im Agent). Eigener Port, weil nginx hier ein Zertifikat vom
+# Gegenüber anfordert: Auf Port 443 würden Browser an Praxis-PCs mit eingesteckten Karten (eHBA, SMC-B) sonst nach einem Zertifikat fragen.
+AGENT_PORT = 8444
+AGENT_PFADE = r'^/agent/(abholen|ergebnis|karte|zertifikat|programm/praxisherz-starter-[a-z0-9-]+(\.exe)?)$'
+
+
+def _agent_server(names: list[str], pq: bool) -> list[str]:
+    """Port für Agents mit eigenem Zertifikat: nur die Pfade des Agents; das vorgelegte Zertifikat geht als PRAXISHERZ_AGENT_ZERT an die
+    Basis, die es mit dem eingetragenen Fingerabdruck vergleicht (selbst unterschrieben, deshalb optional_no_ca). Keine
+    Sitzungswiederaufnahme: Jede Verbindung beweist den Schlüssel neu."""
+    return ['# Agents mit eigenem Zertifikat (Basis prüft den Fingerabdruck)', 'server {', f'    listen {AGENT_PORT} ssl;', f'    listen [::]:{AGENT_PORT} ssl;',
+            '    server_name ' + ' '.join(names) + ';', f'    ssl_certificate {CA_DIR}/server.crt;', f'    ssl_certificate_key {CA_DIR}/server.key;',
+            '    ssl_protocols TLSv1.3;', f'    ssl_ecdh_curve {PQ_GRUPPEN if pq else ERSATZ_GRUPPEN};', '    ssl_session_cache off;', '    ssl_session_tickets off;',
+            '    ssl_verify_client optional_no_ca;', '    server_tokens off;', '    ignore_invalid_headers on;', '    underscores_in_headers off;',
+            '    client_max_body_size 1m;', '    access_log off;', '',
+            f'    location ~ {AGENT_PFADE} {{'] + _fastcgi_common() + [
+            '        # Das Programm (Selbstaktualisierung) gepackt schicken: halbe Datenmenge über langsame Leitungen (VPN); Go entpackt von selbst.',
+            '        # Nur application/octet-stream – die JSON-Antworten mit Zugangsdaten bleiben ungepackt (kein BREACH).',
+            '        gzip on;', '        gzip_types application/octet-stream;', '        gzip_min_length 1024;', '        gzip_comp_level 6;',
+            '        fastcgi_param PRAXISHERZ_AGENT_ZERT $ssl_client_escaped_cert;', f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;',
+            f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '    location / { return 404; }', '}', '']
+
+
+def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
+    names = server_names(hostnames)
+    out = ['# Praxisherz – erzeugt von praxisherz-web. Nicht von Hand ändern: Änderungen gehen beim nächsten Erzeugen verloren.',
+           '', '# Port 80: nur Weiterleitung auf https (keine Inhalte). Unbekannte Namen: Verbindung ohne Antwort schließen.',
+           'server {', '    listen 80 default_server;', '    listen [::]:80 default_server;', '    server_tokens off;', '    access_log off;', '    return 444;', '}', '',
+           'server {', '    listen 80;', '    listen [::]:80;', '    server_name ' + ' '.join(names) + ';', '    server_tokens off;', '    access_log off;',
+           '    return 301 https://$host$request_uri;', '}',
+           '', 'server {', '    listen 443 ssl default_server;', '    listen [::]:443 ssl default_server;', '    server_tokens off;',
+           f'    ssl_certificate {CA_DIR}/server.crt;', f'    ssl_certificate_key {CA_DIR}/server.key;',
+           '    # Unbekannte Namen: keine Seite. Den Handshake nicht abweisen – ohne SNI (Aufruf über die IP) bräche sonst jede',
+           '    # Verbindung ab; nginx wählt den Server danach über die Kopfzeile Host.', '    return 421;', '}', '',
+           'server {', '    listen 443 ssl;', '    listen [::]:443 ssl;', '    http2 on;', '    server_name ' + ' '.join(names) + ';',
+           f'    ssl_certificate {CA_DIR}/server.crt;', f'    ssl_certificate_key {CA_DIR}/server.key;',
+           '    ssl_protocols TLSv1.2 TLSv1.3;', '    ssl_prefer_server_ciphers off;', '    ssl_session_tickets off;',
+           f'    ssl_ecdh_curve {PQ_GRUPPEN if pq else ERSATZ_GRUPPEN};',
+           '    ssl_session_cache shared:praxisherz:10m;', '    server_tokens off;', '    ignore_invalid_headers on;', '    underscores_in_headers off;',
+           '    client_max_body_size 1m;', '    access_log off;  # keine Adressen mit Vorgangs- oder Patientenbezug protokollieren',
+           '    add_header Strict-Transport-Security "max-age=31536000" always;', '',
+           '    location @anmelden { return 303 /anmelden?weiter=$uri; }', '',
+           '    # Modul wegen abgelaufener Lizenz gesperrt (Kopfzeile X-Praxisherz-Gesperrt der Prüfung): Erklärseite der Basis; sonst bleibt es bei 403.',
+           '    set $praxisherz_gesperrt "";', '    location @verboten {', '        if ($praxisherz_gesperrt) { return 303 /gesperrt; }', '        return 403;', '    }', '',
+           '    # Kurze Pause beim Update oder Neustart: statt „502 Bad Gateway“ eine Seite, die sich selbst neu lädt', '    error_page 502 503 504 @wartung;',
+           '    location @wartung {', '        default_type text/html;', f'        return 503 {WARTUNG};', '    }', '',
+           '    # Prüfung für Module (nur intern über auth_request)', '    location ^~ /_auth/ {', '        internal;',
+           '        # Der Körper der Anfrage geht nicht an die Prüfung, nginx prüft aber auch hier die Größe: ohne diese Zeile gälte das Limit',
+           '        # des Servers (1m) und Uploads in Modulen (bis 25m) scheiterten schon an der Anmeldeprüfung mit 413.',
+           '        client_max_body_size 25m;', '        fastcgi_pass_request_body off;', '        fastcgi_param CONTENT_LENGTH "";',
+           '        # Platz für die Kopfzeilen der Prüfung (Menü, Personenliste für Module mit [web] personen); fastcgi_buffers muss',
+           '        # mitwachsen, sonst lehnt nginx die Konfiguration ab (fastcgi_busy_buffers_size > Summe der Puffer).',
+           '        fastcgi_buffer_size 32k;', '        fastcgi_buffers 8 32k;'] + _fastcgi_common() + [
+           '        fastcgi_param REQUEST_URI $uri;  # sonst stünde hier die ursprüngliche Adresse',
+           f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '',
+           '    # Prüfung des Starter-Schlüssels für /starter/<modul> (nur intern über auth_request; der Schlüssel steht im Kopf Authorization)',
+           '    location = /_starter-pruefen {', '        internal;', '        fastcgi_pass_request_body off;', '        fastcgi_param CONTENT_LENGTH "";'] + _fastcgi_common() + [
+           '        fastcgi_param REQUEST_URI /_starter-pruefen;', f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;',
+           f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '',
+           '    location = /_health {', '        allow 127.0.0.1;', '        allow ::1;', '        deny all;'] + _fastcgi_common() + [
+           f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '',
+           '    location = /ca.crt {', f'        alias {CA_DIR}/ca.crt;', '        default_type application/x-x509-ca-cert;',
+           '        add_header Content-Disposition "attachment; filename=praxisherz-ca.crt" always;', '    }', '',
+           '    location ^~ /assets/ {', f'        alias {CORE_ROOT}/public/assets/;', '        add_header X-Content-Type-Options nosniff always;',
+           '        # Nur feste Dateien (CSS, Skripte, Symbole) gepackt; Seiten und JSON mit Sitzungsmarken bleiben ungepackt (kein BREACH).',
+           '        gzip on;', '        gzip_types text/css application/javascript text/javascript image/svg+xml;', '        gzip_min_length 1024;',
+           '        gzip_comp_level 6;', '        gzip_vary on;', '    }', '']
+    for m in registry.get('modules', []):
+        if m.get('web'):
+            out += _module(m) + ['']
+            if m.get('starters'):
+                out += _starter_kontext(m) + ['']
+    out += ['    # Basis: alle übrigen Pfade', '    location / {'] + _fastcgi_common() + [
+            f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '}', '']
+    out += _agent_server(names, pq)
+    return '\n'.join(out)

@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Druckformat des Bondruckers ohne Drucker: ReceiptPrinter::escpos wird zurückgelesen und Punkt für Punkt mit dem Bild
 // verglichen; ReceiptPdf::raster muss proportional auf die Druckbreite bringen. Es wird nichts gesendet.
 require __DIR__ . '/kassen-hilfe.php';
-use KienzleKasse\{ReceiptPdf, ReceiptPrinter};
+use PraxisherzKasse\{ReceiptPdf, ReceiptPrinter};
 
 /** PNG-Bytes eines GD-Bildes. */
 function alsPng(\GdImage $bild): string {

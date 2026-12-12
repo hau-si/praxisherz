@@ -3,7 +3,7 @@ declare(strict_types=1);
 // GOÄ-Gebührenverzeichnis: Daten aus der amtlichen Anlage, genaue Gebühr nach § 5 GOÄ, Prüfung beim Speichern einer Leistung.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/lib.php';
-use KienzleKasse\{App, Config, GoaeVerzeichnis, Problem, ServiceCatalog};
+use PraxisherzKasse\{App, Config, GoaeVerzeichnis, Problem, ServiceCatalog};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 
@@ -36,7 +36,7 @@ try {
     check(GoaeVerzeichnis::punkte('3', 874) === 150 && GoaeVerzeichnis::punkte('3', 1072) === 0 && GoaeVerzeichnis::punkte('', 874) === 0, 'Punktzahl-Zuordnung falsch');
 
     // Speichern: Mit passendem Einfachsatz gilt die genaue Gebühr; Abweichungen über 1 Cent werden abgelehnt.
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state = sys_get_temp_dir() . '/ks-goaev-' . bin2hex(random_bytes(6)); $dirs[] = $state; mkdir($state, 0700);
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'mock']; $v['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG'];
@@ -64,10 +64,10 @@ try {
     } catch (Problem $p) { check(str_contains($p->getMessage(), '20,11'), 'Meldung nennt nicht die genaue Gebühr: ' . $p->getMessage()); }
     check((int)$app->db->one("SELECT price_cents FROM services WHERE label='Eingehende Beratung'")['price_cents'] === 2011, 'Leistung nicht gespeichert');
 
-    // Ausgelieferte Datei über den Router: JSON mit eigenem Inhaltstyp (gemeinsame Auslieferung der Basis, KienzleDatei).
-    check(str_contains(file_get_contents(dirname(__DIR__) . '/public/index.php'), "\\KienzleDatei::senden(\$root . '/public/assets', \$m[1], ['css', 'js', 'json',"), 'Router liefert JSON nicht aus');
-    if (!class_exists('KienzleDatei')) require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-    [$status, $kopf] = KienzleDatei::antwort(dirname(GoaeVerzeichnis::datei()), basename(GoaeVerzeichnis::datei()), ['css', 'js', 'json', 'svg', 'png', 'ppd']);
+    // Ausgelieferte Datei über den Router: JSON mit eigenem Inhaltstyp (gemeinsame Auslieferung der Basis, PraxisherzDatei).
+    check(str_contains(file_get_contents(dirname(__DIR__) . '/public/index.php'), "\\PraxisherzDatei::senden(\$root . '/public/assets', \$m[1], ['css', 'js', 'json',"), 'Router liefert JSON nicht aus');
+    if (!class_exists('PraxisherzDatei')) require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+    [$status, $kopf] = PraxisherzDatei::antwort(dirname(GoaeVerzeichnis::datei()), basename(GoaeVerzeichnis::datei()), ['css', 'js', 'json', 'svg', 'png', 'ppd']);
     check($status === 200 && $kopf['Content-Type'] === 'application/json; charset=utf-8', 'GOÄ-Verzeichnis nicht als JSON ausgeliefert');
     echo "GOÄ-Verzeichnis ok\n";
 } finally {

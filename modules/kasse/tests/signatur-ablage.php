@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Unterschriebene PDFs aus Signatur über den Austauschordner in T2med ablegen (DocumentReference). Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, HttpClient, TransportError};
+use PraxisherzKasse\{App, Config, HttpClient, TransportError};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 
@@ -18,7 +18,7 @@ final class AblageHttp extends HttpClient {
     }
 }
 
-$v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+$v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
 $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-sig-' . bin2hex(random_bytes(5));
 $v['app']['encryption_key'] = str_repeat('b', 64);
 $v['sumup'] = ['mode' => 'live', 'api_key' => 'sumup-test', 'affiliate_key' => 'affiliate-test', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
@@ -105,12 +105,12 @@ $r = $app->uebergabeEinloesen($code, $aus);
 check(str_contains($r['url'], '#launch=') && !is_file("$aus/uebergabe-kasse/$code.json"), 'Übergabe eingelöst, Datei gelöscht');
 $v = $app->db->one("SELECT * FROM visits WHERE context_id=?", ["kontext-ueb"]);
 check($v && (int)$v['expires_at'] <= $bis && (int)$v['expires_at'] > time() && $v['oauth_cipher'] !== '', 'Besuch mit Zugang höchstens bis zum ursprünglichen Ablauf');
-$zweimal = false; try { $app->uebergabeEinloesen($code, $aus); } catch (\KienzleKasse\Problem $e) { $zweimal = $e->http === 410; }
+$zweimal = false; try { $app->uebergabeEinloesen($code, $aus); } catch (\PraxisherzKasse\Problem $e) { $zweimal = $e->http === 410; }
 check($zweimal, 'Übergabe nur einmal');
 file_put_contents("$aus/uebergabe-kasse/$code.json", json_encode(['kontext' => 'kontext-ueb', 'token' => 'token-ueb', 'zeit' => time() - 900]));
-$alt = false; try { $app->uebergabeEinloesen($code, $aus); } catch (\KienzleKasse\Problem $e) { $alt = $e->http === 410; }
+$alt = false; try { $app->uebergabeEinloesen($code, $aus); } catch (\PraxisherzKasse\Problem $e) { $alt = $e->http === 410; }
 check($alt && !is_file("$aus/uebergabe-kasse/$code.json"), 'alte Übergabe abgelehnt und gelöscht');
-$falsch = false; try { $app->uebergabeEinloesen('../x', $aus); } catch (\KienzleKasse\Problem) { $falsch = true; }
+$falsch = false; try { $app->uebergabeEinloesen('../x', $aus); } catch (\PraxisherzKasse\Problem) { $falsch = true; }
 check($falsch, 'ungültiger Code');
 // Fassung 2: Dateiname = Prüfwert des Codes, Inhalt mit einem Schlüssel aus dem Code verschlüsselt; die Datei allein verrät nichts.
 $v2 = static function (string $code, array $innen, array $aussen = []) use ($aus): string {
@@ -121,7 +121,7 @@ $v2 = static function (string $code, array $innen, array $aussen = []) use ($aus
     file_put_contents($datei, json_encode($aussen + ['v' => 2, 'von' => 'signatur', 'zeit' => time(), 'daten' => base64_encode($nonce . $kiste)]));
     return $datei;
 };
-$ein = static function (string $code) use ($app, $aus): int { try { $app->uebergabeEinloesen($code, $aus); return 200; } catch (\KienzleKasse\Problem $e) { return $e->http; } };
+$ein = static function (string $code) use ($app, $aus): int { try { $app->uebergabeEinloesen($code, $aus); return 200; } catch (\PraxisherzKasse\Problem $e) { return $e->http; } };
 $c2 = str_repeat('c1', 16);
 $d2 = $v2($c2, ['kontext' => 'kontext-v2', 'token' => 'token-v2', 'bis' => $bis, 'zeit' => time(), 'von' => 'signatur']);
 check(!str_contains((string)file_get_contents($d2), 'token-v2') && !str_contains((string)file_get_contents($d2), 'kontext-v2') && !str_contains($d2, $c2), 'Fassung 2: Datei ohne Klartext, Name ohne Code');
@@ -145,20 +145,20 @@ check($ein($c2) === 410 && !is_file($d2), 'unbekannte Fassung abgelehnt');
 file_put_contents("$aus/uebergabe-kasse/$c2.json", json_encode(['v' => 2, 'kontext' => 'kontext-v2', 'token' => 'token-v2', 'zeit' => time()]));
 check($ein($c2) === 410 && !is_file("$aus/uebergabe-kasse/$c2.json"), 'Klartext mit Fassungsangabe abgelehnt');
 
-// Patient im selben Tab zwischen allen Modulen (KienzleUebergabe der Basis): Kasse gibt weiter und übernimmt vom Fragebogen.
-if (!class_exists('KienzleUebergabe')) require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+// Patient im selben Tab zwischen allen Modulen (PraxisherzUebergabe der Basis): Kasse gibt weiter und übernimmt vom Fragebogen.
+if (!class_exists('PraxisherzUebergabe')) require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 $uw = sys_get_temp_dir() . '/ks-uebergabe-' . bin2hex(random_bytes(4));
 mkdir("$uw/kasse_sono", 0770, true); mkdir("$uw/fragebogen_kasse", 0770, true);
-\KienzleUebergabe::$basis = $uw;
+\PraxisherzUebergabe::$basis = $uw;
 $vb = $app->db->one("SELECT * FROM visits WHERE context_id=?", ["kontext-v2"]);
 $cs = $app->uebergabeAn($vb, 'sono');
-$ds = \KienzleUebergabe::lesen('kasse', 'sono', $cs);
+$ds = \PraxisherzUebergabe::lesen('kasse', 'sono', $cs);
 check($ds['kontext'] === 'kontext-v2' && $ds['token'] === 'token-v2' && $ds['bis'] === (int)$vb['expires_at'], 'Kasse gibt den Patienten mit Zugang an Sono weiter');
-$nein = static function (array $v, string $ziel) use ($app): bool { try { $app->uebergabeAn($v, $ziel); return false; } catch (\KienzleKasse\Problem $e) { return $e->http === 409; } };
+$nein = static function (array $v, string $ziel) use ($app): bool { try { $app->uebergabeAn($v, $ziel); return false; } catch (\PraxisherzKasse\Problem $e) { return $e->http === 409; } };
 check($nein(['id' => 'x', 'patient_id' => 'manual', 'context_id' => 'manual-1', 'oauth_cipher' => '', 'expires_at' => time() + 60], 'sono'), 'manuelle Kasse gibt keinen Patienten weiter');
 check($nein($vb, 'signatur'), 'ohne gemeinsamen Ordner klare Ablehnung');
-$cf = \KienzleUebergabe::schreiben('fragebogen', 'kasse', 'kontext-fb', 'token-fb', time() + 900, '');
-$r = $app->uebergabeEinloesen($cf, \KienzleUebergabe::ordner('kasse', 'fragebogen'));
+$cf = \PraxisherzUebergabe::schreiben('fragebogen', 'kasse', 'kontext-fb', 'token-fb', time() + 900, '');
+$r = $app->uebergabeEinloesen($cf, \PraxisherzUebergabe::ordner('kasse', 'fragebogen'));
 $vf = $app->db->one("SELECT * FROM visits WHERE context_id=?", ["kontext-fb"]);
 check(str_contains($r['url'], '#launch=') && $vf && (int)$vf['expires_at'] <= time() + 900 && $vf['oauth_cipher'] !== '', 'Kasse übernimmt den Patienten aus dem Fragebogen');
 

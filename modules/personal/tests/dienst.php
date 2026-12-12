@@ -2,8 +2,8 @@
 declare(strict_types=1);
 // Modul personal: Dienstplan (Schichten, Dienste, Musterwoche, Veröffentlichen, Tausch, Austausch mit dem Modul Aufgaben) und feste Stunden je Wochentag. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzlePersonal\{Dienst, Konto, Personal, Speicher, Urlaub, Zeiten};
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+use PraxisherzPersonal\{Dienst, Konto, Personal, Speicher, Urlaub, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -16,7 +16,7 @@ $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 17, 'Schema 17');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 18, 'Schema 18');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2021-01-01', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 
@@ -132,7 +132,7 @@ $vorher = [Dienst::stunden($anna, $w, Dienst::wochenDienste($w)[$a] ?? [], [])['
 Dienst::tauschEntscheiden($t, true, $erika);
 $nach = Dienst::wochenDienste($w);
 check((int)Dienst::dienst($d1)['mitarbeiter'] === $b && Dienst::tausch($t)['status'] === 'bestaetigt' && count($nach[$a]['2027-02-08']) === 1, 'bestätigt: der Dienst gehört jetzt Ben');
-check(fehler(fn() => Dienst::tauschEntscheiden($t, false, $erika), 'wartet nicht') && Dienst::tausch($t)['status'] === 'bestaetigt' && (int)Dienst::dienst($d1)['mitarbeiter'] === $b && !KienzlePersonal\Speicher::pdo()->inTransaction(), 'zweite Entscheidung ändert nichts mehr');
+check(fehler(fn() => Dienst::tauschEntscheiden($t, false, $erika), 'wartet nicht') && Dienst::tausch($t)['status'] === 'bestaetigt' && (int)Dienst::dienst($d1)['mitarbeiter'] === $b && !PraxisherzPersonal\Speicher::pdo()->inTransaction(), 'zweite Entscheidung ändert nichts mehr');
 check([Dienst::stunden($anna, $w, $nach[$a], [])['soll'], Dienst::stunden($ben, $w, $nach[$b], [])['soll']] === $vorher && Urlaub::soll($anna, '2027-02-08') === 480 && Urlaub::soll($ben, '2027-02-08') === 480, 'Wochensoll und Tagessoll bleiben nach dem Tausch gleich');
 check(json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true)['tage']['2027-02-08'] === ['ben' => [[450, 810, 3]], 'anna' => [[900, 1020, 5]]], 'Aufgaben kennt den neuen Stand');
 check(count(Dienst::tauschUngesehen($a, true)) === 1 && Dienst::tauschUngesehen($a) === [] && count(Dienst::tauschUngesehen($b, true)) === 1 && Dienst::tauschUngesehen($b) === [], 'beide sehen die Entscheidung je einmal');

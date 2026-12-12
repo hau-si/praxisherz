@@ -1,5 +1,100 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.292
+
+- **Umzugscode entfernt (Auftrag des Nutzers 12.12.2026: „den Umzugcode löschen, verschlanke auch vorherige passagere Umzugsfunktionen,
+  es gibt nur meine aktuelle Installation“).** Die Installation des Nutzers steht seit beta.291 mit allen Modulen auf den neuen Namen; der
+  einmalige Umzug und alle Übergangsregeln für frühere Stände sind damit erledigt und weg:
+  - `core/lib/praxisherz/umzug.py` samt Test und die Schritte `noetig|vorbereiten|abschluss|aufraeumen` in `installer/install.sh`;
+  - `praxisherz-module nachziehen`, `module.install(…, erneuern=True)`, `installed_ids`, `alte_fassung`; `install()` ist wieder der einfache
+    Weg „installieren oder aktualisieren“;
+  - `module.ERSETZT`/`vorgaenger_entfernen` (Fax ist entfernt, Dokumente installiert) und `fax_telefonbuch_uebergeben` (das Telefonbuch
+    ist übernommen); `Lizenz::FREI` nennt nur noch telefon und dokumente; `fax` steht in `module.EXCLUDED`, damit die alten
+    GitHub-Releases `fax-v…` nicht mehr unter Einrichtung → Module angeboten werden;
+  - Firewall: kein Entfernen der früheren nftables-Tabelle mehr; Release-Prüfung nimmt nur noch das Format `praxisherz-release-1`;
+  - Sicherung: restic-Filter nur noch mit heutiger Marke und heutigem Rechnernamen, Zurückholen ohne alte Pfadnamen – **Schnappschüsse von
+    vor dem 12.12.2026 (vor dem Umzug der Namen) werden nicht mehr gefunden und lassen sich über die Oberfläche nicht mehr zurückholen**;
+  - Updater: die Sperre „Versionen vor beta.289 nicht einsetzen“ entfällt (ältere Basis-Fassungen sind ohnehin nicht mehr aufbewahrt);
+  - Arbeitsplatz-Cookie nur noch `ph_platz`, Export-Dateien der Einstellungen nur noch mit dem Kopf `PRAXISHERZ-EINSTELLUNGEN`;
+  - `Users::handy` liest nicht mehr die frühere „Handynummer für SMS-Code“ (`telefon.<uid>`).
+  Dazu Kasse 2.3.4-beta.128, Dokumente 0.1.0-beta.8, Telefon 0.1.0-beta.103 (siehe dort). Unverändert bleibt das Aufräumen alter Agents in
+  `core/client/install-windows.ps1|deinstallieren.ps1`: die Arbeitsplatz-PCs sind eigene Installationen. Nicht auf der VM geprüft.
+
+## 0.22.0-beta.291
+
+- **Umzug der Namen: installierte Module werden jetzt wirklich erneuert (Meldung des Nutzers von der VM, 12.12.2026).** Beim ersten Lauf
+  nach beta.289 blieb es bei „Erneuert: keine Module“, die virtuellen Drucker vKasse, vBriefversand und vTermine fanden ihre Programme nicht,
+  und die Weboberfläche meldete „Installierte Module ungültig“. Ursache: Der Umzug schrieb die neuen Namen auch in die `module.toml` der
+  installierten (alten) Modulfassungen, deren Dateien (`bin/`, `printer/`, `systemd/`) aber noch die alten Namen tragen. Diese Fassungen
+  galten deshalb als ungültig – die Modulverwaltung sah keine installierten Module mehr und erneuerte nichts; außerdem scheiterte jedes
+  Erneuern am Modulverzeichnis, das alle Module zugleich prüft.
+  Neu: `praxisherz-module nachziehen` geht über die Ordner unter `/opt/praxisherz` (`module.installed_ids`), liest die alte Version ohne
+  Prüfung (`module.alte_fassung`) und ersetzt die Fassung wie bei einer Aktualisierung (Schnappschuss, Daten bleiben, `update`-Haken;
+  `install(…, erneuern=True)` nimmt dafür auch eine gleich alte mitgelieferte Fassung); das Modulverzeichnis (nginx, AppArmor, Drucker)
+  entsteht einmal am Ende. Module, die in einem anderen aufgegangen sind (Fax in Dokumente), werden nur entfernt, ihre Daten bleiben.
+  Der Umzug lässt die installierten `module.toml` jetzt unverändert. Der Installer ruft nach dem Umzug `nachziehen --alle`, sonst bei
+  jedem Lauf `nachziehen` – das erneuert nur Module, deren installierte Fassung ungültig geworden ist, und gleicht danach die Drucker an.
+  **Für die VM des Nutzers heißt das: `git pull` und `sudo bash installer/install.sh` noch einmal ausführen; der zweite Lauf erneuert die
+  elf Module und legt die Drucker neu an.** Nicht auf der VM geprüft; Tests `tests/core/test_module.py` (`test_nachziehen_*`), `test_umzug.py`.
+
+## 0.22.0-beta.290
+
+- Ende-zu-Ende-Prüfung (`tests/integration/nginx.sh`): Die Kopfzeile der Export-Datei ist seit dem Umzug der Namen länger; die Prüfung las zu wenige Bytes und scheiterte auf GitHub. Keine Änderung am Programm.
+
+## 0.22.0-beta.289
+
+- **Alle internen Namen umgezogen – „Kienzle“ kommt nicht mehr vor (Wunsch des Nutzers 12.12.2026).** Dienste heißen `praxisherz-…`
+  (vorher `kienzle-…`), Systembenutzer `ph-core`, `ph-ablage`, `ph-nachrichten`, `ph-ki`, `ph-libretranslate` und `ph-<modul>` (vorher `ks-…`),
+  Ordner `/opt/praxisherz`, `/var/lib/praxisherz`, `/etc/praxisherz`, `/var/spool/praxisherz`, `/run/praxisherz`, Programme `/usr/local/sbin/praxisherz-…`
+  (`praxisherz-admin`, `praxisherz-module` …), Python-Paket `core/lib/praxisherz`, PHP-Namensraum `Praxisherz\Core`, Modulhilfe
+  `core/php/modul/Praxisherz.php` mit `PraxisherzModul`, `PraxisherzFhir`, `PraxisherzDatei`, `PraxisherzUebergabe`, `PraxisherzT2med`,
+  `PraxisherzEtikett` (**core_api 8**; alle Module umgestellt), Kopfzeilen `X-Praxisherz-…`, FastCGI-Werte `PRAXISHERZ_…`, Formularfeld
+  `praxisherz-csrf`, Sitzungs-Cookie `praxisherz_sitzung` (einmal neu anmelden), Arbeitsplatz-Cookie `ph_platz` (der alte wird noch gelesen),
+  nginx `/etc/nginx/conf.d/praxisherz.conf`, AppArmor-Marke „Praxisherz“, tmpfiles `praxisherz.conf`, Samba `praxisherz-drucker.conf`,
+  CUPS-Backend `praxisherz-leer`, Release-Format `praxisherz-release-1` (alte Signaturen gelten weiter), Export-Kopfzeile
+  `PRAXISHERZ-EINSTELLUNGEN` (alte Exporte lassen sich weiter einlesen), Start-ISO `praxisherz.vorab=1`, `/usr/share/praxisherz-iso`,
+  Windows-Mutex `PraxisherzAgentDienst`, Browser-Speicher `praxisherz.menu.…` (Reihenfolge der Seitenleiste wird einmal zurückgesetzt).
+- **Umzug bestehender Installationen** durch `core/lib/praxisherz/umzug.py`, vom Installer einmalig aufgerufen (`sudo bash installer/install.sh`
+  oder Einrichtung → Updates): alte Einheiten anhalten und entfernen, Benutzer und Gruppen umbenennen (Nummern bleiben, damit Rechte und ACLs
+  gelten), Ordner verschieben, Pfade in Konfigurationsdateien nachziehen (Datenbanken unberührt), alte AppArmor-Abschnitte entfernen, danach
+  alle installierten Module mit den heutigen Namen neu einrichten (`praxisherz-module nachziehen`) und die Drucker angleichen. Verweise
+  `/opt/kienzle` → `/opt/praxisherz` usw. bleiben einen Lauf lang stehen (für den noch laufenden alten Updater) und verschwinden beim nächsten
+  Installer-Lauf. Sicherungen von vor dem Umzug werden weiter gefunden und zurückgespielt (alte Marke, alter Rechnername, alte Pfade), die
+  Firewall entfernt die alte Tabelle. Ein Rücksprung auf eine Basis vor 0.22.0-beta.289 ist nicht mehr möglich. Während der Aktualisierung
+  stehen Weboberfläche, Module und Telefonanlage einige Minuten. **Nicht auf der VM geprüft**, nur mit Wegwerfordnern (`tests/core/test_umzug.py`).
+- Weiter mit altem Namen: die mitgenutzte Bibliothek Kienzlefon (`modules/telefon/kienzlefon`, MIT) samt Wählplan-Kontexten `kfx-…`,
+  die Lizenzhinweise, die Release-Notizen und das Aufräumen alter Agents unter Windows (`Kienzle-Agent`). Ein Test (`tests/core/test_aussen_namen.py`)
+  lehnt jedes neue Vorkommen ab.
+
+## 0.22.0-beta.288
+
+- **Fehler behoben: Dokumente ließ sich nicht aktualisieren, solange das frühere Modul Fax installiert war** („Drucker „vFax“ schon
+  verwendet“, Rücksprung auf die alte Version). Beim Installieren oder Aktualisieren von Dokumente entfernt die Basis das Modul Fax jetzt
+  von selbst (`module.ERSETZT`, `vorgaenger_entfernen`); dessen Daten bleiben liegen, das Telefonbuch wird wie bisher übernommen.
+  Nur mit Tests geprüft, nicht auf der VM.
+- Begleitänderung zu Dokumente 0.1.0-beta.6 (Benennungsregeln, Anweisung an die KI einstellbar): Suche der Seitenleiste, Neuigkeiten,
+  Vorschau-Daten.
+
+## 0.22.0-beta.287
+
+- **Das Telefonbuch des früheren Moduls Fax geht an das Modul Dokumente** (Dokumente ab 0.1.0-beta.5): Beim Aktualisieren von Dokumente und
+  bei der regelmäßigen Modulprüfung liest die Basis die Einträge (Name, Faxnummer, Notiz, Favorit) einmal aus dem Datenordner des früheren
+  Moduls und legt sie dem Modul Dokumente hin. Das geht auch, wenn das Modul Fax schon entfernt wurde – nur nicht, wenn dabei „Daten
+  löschen“ gewählt war. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.22.0-beta.286
+
+- Nur Begleitänderung zu Personal 0.1.0-beta.47 (Fortbildungen im Team und für mehrere, Fortbildung melden, Gesprächsprotokolle, Fristen ändern,
+  Checklisten Einarbeitung/Austritt, Arbeitszeugnis mit Klickvorlagen): Einträge in „Neu in Praxisherz“, Stichwörter der Suche, README, Hinweise
+  für neue Sitzungen. Nicht auf der VM.
+
+## 0.22.0-beta.285
+
+- **Das Modul Fax ist entfernt; Fax senden gehört jetzt zum Modul Dokumente** (Dokumente 0.1.0-beta.4, Telefon 0.1.0-beta.101). Ein noch
+  installiertes Modul Fax bitte unter Einrichtung → Module entfernen.
+- Ohne Lizenz bleiben Telefon und Dokumente erreichbar (vorher Telefon und Fax). Suche der Seitenleiste: „Fax senden“, „Fax-Telefonbuch“
+  und „Faxdrucker“ führen nach Dokumente. „Neu in Praxisherz“, README, Bilder, Vorschau und Testlauf angepasst. Nicht auf der VM.
+
 ## 0.22.0-beta.284
 
 - Nur Begleitänderung zu Telefon 0.1.0-beta.100 und Fax 0.1.0-beta.49 (Faxversand neu geschrieben, Wiederholungen mit vorsichtigeren

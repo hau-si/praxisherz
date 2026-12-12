@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.38
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-tasks` (vorher `ks-tasks`), Datenordner `/var/lib/praxisherz/tasks`, Dienste `praxisherz-tasks-…`, Programm unter `/opt/praxisherz/tasks`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.37
 
 - README mit Bild der Abläufe; keine Änderung am Programm.

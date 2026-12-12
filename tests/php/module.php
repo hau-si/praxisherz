@@ -4,12 +4,12 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\{Auth, ModuleAdmin, Web};
+use Praxisherz\Core\{Auth, ModuleAdmin, Web};
 
 function mod_env(array $status = []): array {
     $env = new Env();
     ModuleAdmin::$state = $env->dir . '/module'; mkdir(ModuleAdmin::$state);
-    ModuleAdmin::$unit = $env->dir . '/kienzle-module.path'; touch(ModuleAdmin::$unit);
+    ModuleAdmin::$unit = $env->dir . '/praxisherz-module.path'; touch(ModuleAdmin::$unit);
     $status += ['checked_at' => time(), 'running' => null,
         'installed' => [['id' => 'kasse', 'name' => 'Kasse', 'version' => '2.0.0', 'description' => '', 'path' => '/kasse', 'update' => ['version' => '2.1.0', 'source' => 'github', 'signed' => false]]],
         'available' => [['id' => 'telefon', 'name' => 'Telefon <b>', 'version' => '1.0.0', 'description' => 'Ansagen', 'path' => '/telefon', 'source' => 'mitgeliefert', 'signed' => null]]];
@@ -57,9 +57,9 @@ function test_anfragen(): void {
 
 function test_dienststatus_und_start(): void {
     [$env, $m] = mod_env(['installed' => [['id' => 'kasse', 'name' => 'Kasse', 'version' => '2.0.0', 'description' => '', 'path' => '/kasse', 'update' => null,
-        'dienste' => [['name' => 'kienzle-kasse-php.service', 'aktiv' => false], ['name' => '../boese', 'aktiv' => true]]]]]);
+        'dienste' => [['name' => 'praxisherz-kasse-php.service', 'aktiv' => false], ['name' => '../boese', 'aktiv' => true]]]]]);
     $s = $m->status();
-    check($s['installed'][0]['dienste'] === [['name' => 'kienzle-kasse-php.service', 'aktiv' => false]], 'Dienste nicht bereinigt: ' . json_encode($s['installed'][0]['dienste']));
+    check($s['installed'][0]['dienste'] === [['name' => 'praxisherz-kasse-php.service', 'aktiv' => false]], 'Dienste nicht bereinigt: ' . json_encode($s['installed'][0]['dienste']));
     $b = module_browser($env, $m);
     $page = $b->get('/verwaltung/module')->body;
     check(str_contains($page, 'gestoppt') && str_contains($page, 'value="dienst-start"') && str_contains($page, 'value="dienst-neustart"'), 'Dienststatus oder Knöpfe fehlen');
@@ -123,8 +123,8 @@ function test_abhaengigkeit_fax_braucht_telefon(): void {
 }
 
 function test_modulsymbole_vorhanden(): void {
-    $fallback = Kienzle\Core\View::icon('modul:gibt-es-nicht', 'app');
-    foreach (['kasse', 'terminzettel', 'signatur', 'fax', 'telefon', 'sono', 'dokumente'] as $id) check(Kienzle\Core\View::icon('modul:' . $id, 'app') !== $fallback, 'Symbol für Modul fehlt: ' . $id);
+    $fallback = Praxisherz\Core\View::icon('modul:gibt-es-nicht', 'app');
+    foreach (['kasse', 'terminzettel', 'signatur', 'fax', 'telefon', 'sono', 'dokumente'] as $id) check(Praxisherz\Core\View::icon('modul:' . $id, 'app') !== $fallback, 'Symbol für Modul fehlt: ' . $id);
 }
 
 function test_starter_weiterleitung_im_seitenkopf(): void {
@@ -133,7 +133,7 @@ function test_starter_weiterleitung_im_seitenkopf(): void {
     check(!str_contains($b->get('/')->body, 'data-starter-map='), 'Starter ohne Modul angekündigt');
     $mods = $env->modules->all();
     $mods['kasse']['starters'] = [['schema' => 'praxisherz-kasse', 'label' => 'Kasse']];
-    $env->modules = Kienzle\Core\Modules::fromArray(array_values($mods));
+    $env->modules = Praxisherz\Core\Modules::fromArray(array_values($mods));
     $seite = $b->get('/')->body;
     check(str_contains($seite, 'data-starter-map=') && str_contains($seite, '/kasse'), 'Starter-Ziel fehlt im Seitenkopf');
     check(!str_contains($seite, 'data-starter="'), 'alte Weiterleitung ohne Modulangabe noch da');

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Gruppen für Benutzer (Vorlagen für Modulrechte): „Admin“, „Arzt“ und „MFA“ sind voreingestellt und änderbar.

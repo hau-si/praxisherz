@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Anmeldung und Sitzungen.
@@ -13,7 +13,7 @@ namespace Kienzle\Core;
  * dem Netz der Anmeldung, erneute Bestätigung heikler Aktionen, Sperre je Absender plus Gesamtbremse.
  */
 final class Auth {
-    public const COOKIE = 'kienzle_sitzung';
+    public const COOKIE = 'praxisherz_sitzung';
     public const IDLE_DEFAULT = 30;              // Minuten ohne Aktion
     public const MAX_DEFAULT = 12;               // Stunden Höchstdauer
     public const MAX_IDLE_MINUTES = 525600;      // 1 Jahr

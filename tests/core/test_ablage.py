@@ -1,4 +1,4 @@
-"""Tests für Netzwerkspeicher (core/lib/kienzle/ablage.py) und zentrale Verbindungen (core/lib/kienzle/verbindungen.py).
+"""Tests für Netzwerkspeicher (core/lib/praxisherz/ablage.py) und zentrale Verbindungen (core/lib/praxisherz/verbindungen.py).
 
 Nachgebautes NAS: ein Ordner und nachgebaute Programme smbclient, sftp und ssh-keyscan. Für T2med ein echter kleiner
 HTTPS-Server auf localhost mit eigenem Testzertifikat. Nur erfundene Zugangsdaten und Namen (example.org).
@@ -97,29 +97,29 @@ class Umgebung(unittest.TestCase):
         (self.t / 'bin' / 'ssh-keyscan').chmod(0o755)
         (self.t / 'nas').mkdir()
         (self.t / 'ssh').mkdir()
-        (self.t / 'ssh' / 'id_ed25519.pub').write_text('ssh-ed25519 AAAATESTSCHLUESSEL ks-ablage@kienzle\n')
-        env = {'KIENZLE_ABLAGE_ZIELE': self.t / 'etc/ablage.json', 'KIENZLE_ABLAGE_SPOOL': self.t / 'spool', 'KIENZLE_ABLAGE_STATE': self.t / 'state-ablage',
-               'KIENZLE_SMBCLIENT': self.t / 'bin/smbclient', 'KIENZLE_SFTP': self.t / 'bin/sftp', 'KIENZLE_SSH_KEYSCAN': self.t / 'bin/ssh-keyscan',
-               'KIENZLE_ABLAGE_SCHLUESSEL': self.t / 'ssh/id_ed25519', 'FAKE_NAS': self.t / 'nas', 'FAKE_PW': 'Nas-Passwort-1', 'FAKE_HOSTKEY': HOSTKEY.split(' ', 1)[1],
-               'KIENZLE_VERB_ETC': self.t / 'etc', 'KIENZLE_VERB_SCHLUESSEL': self.t / 'schluessel', 'KIENZLE_VERB_STATE': self.t / 'state-verb',
-               'KIENZLE_VERB_REQUEST': self.t / 'anfragen/verbindungen.json', 'KIENZLE_VERB_MODULES': self.t / 'modules.json', 'KIENZLE_VERB_CHOWN': '0',
-               'KIENZLE_VERB_UID': os.getuid(), 'KIENZLE_NACHRICHTEN_SPOOL': self.t / 'nachrichten', 'KIENZLE_NACHRICHTEN_KONFIG': self.t / 'etc/nachrichten.json',
-               'KIENZLE_NACHRICHTEN_STATE': self.t / 'state-nachrichten', 'KIENZLE_GOOGLE_SPOOL': self.t / 'google',
-               'KIENZLE_KI_SPOOL': self.t / 'ki', 'KIENZLE_KI_KONFIG': self.t / 'etc/ki.json', 'KIENZLE_KI_STATE': self.t / 'state-ki'}
+        (self.t / 'ssh' / 'id_ed25519.pub').write_text('ssh-ed25519 AAAATESTSCHLUESSEL ph-ablage@praxisherz\n')
+        env = {'PRAXISHERZ_ABLAGE_ZIELE': self.t / 'etc/ablage.json', 'PRAXISHERZ_ABLAGE_SPOOL': self.t / 'spool', 'PRAXISHERZ_ABLAGE_STATE': self.t / 'state-ablage',
+               'PRAXISHERZ_SMBCLIENT': self.t / 'bin/smbclient', 'PRAXISHERZ_SFTP': self.t / 'bin/sftp', 'PRAXISHERZ_SSH_KEYSCAN': self.t / 'bin/ssh-keyscan',
+               'PRAXISHERZ_ABLAGE_SCHLUESSEL': self.t / 'ssh/id_ed25519', 'FAKE_NAS': self.t / 'nas', 'FAKE_PW': 'Nas-Passwort-1', 'FAKE_HOSTKEY': HOSTKEY.split(' ', 1)[1],
+               'PRAXISHERZ_VERB_ETC': self.t / 'etc', 'PRAXISHERZ_VERB_SCHLUESSEL': self.t / 'schluessel', 'PRAXISHERZ_VERB_STATE': self.t / 'state-verb',
+               'PRAXISHERZ_VERB_REQUEST': self.t / 'anfragen/verbindungen.json', 'PRAXISHERZ_VERB_MODULES': self.t / 'modules.json', 'PRAXISHERZ_VERB_CHOWN': '0',
+               'PRAXISHERZ_VERB_UID': os.getuid(), 'PRAXISHERZ_NACHRICHTEN_SPOOL': self.t / 'nachrichten', 'PRAXISHERZ_NACHRICHTEN_KONFIG': self.t / 'etc/nachrichten.json',
+               'PRAXISHERZ_NACHRICHTEN_STATE': self.t / 'state-nachrichten', 'PRAXISHERZ_GOOGLE_SPOOL': self.t / 'google',
+               'PRAXISHERZ_KI_SPOOL': self.t / 'ki', 'PRAXISHERZ_KI_KONFIG': self.t / 'etc/ki.json', 'PRAXISHERZ_KI_STATE': self.t / 'state-ki'}
         patcher = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         patcher.start()
         self.addCleanup(patcher.stop)
-        import kienzle.ablage
-        import kienzle.ki
-        import kienzle.verbindungen
-        self.ki = importlib.reload(kienzle.ki)
-        self.ab = importlib.reload(kienzle.ablage)
-        self.vb = importlib.reload(kienzle.verbindungen)
+        import praxisherz.ablage
+        import praxisherz.ki
+        import praxisherz.verbindungen
+        self.ki = importlib.reload(praxisherz.ki)
+        self.ab = importlib.reload(praxisherz.ablage)
+        self.vb = importlib.reload(praxisherz.verbindungen)
         (self.t / 'anfragen').mkdir()
 
-    SMB = {'id': 'steuerbuero', 'name': 'Steuerbüro', 'art': 'smb', 'host': 'nas.example.org', 'freigabe': 'praxis', 'ordner': 'Kienzle/Ablage',
-           'benutzer': 'kienzle', 'passwort': 'Nas-Passwort-1'}
-    SFTP = {'id': 'sicherung', 'name': 'NAS (SFTP)', 'art': 'sftp', 'host': 'nas.example.org', 'port': 22, 'ordner': 'kienzle', 'benutzer': 'kienzle',
+    SMB = {'id': 'steuerbuero', 'name': 'Steuerbüro', 'art': 'smb', 'host': 'nas.example.org', 'freigabe': 'praxis', 'ordner': 'Praxisherz/Ablage',
+           'benutzer': 'praxisherz', 'passwort': 'Nas-Passwort-1'}
+    SFTP = {'id': 'sicherung', 'name': 'NAS (SFTP)', 'art': 'sftp', 'host': 'nas.example.org', 'port': 22, 'ordner': 'praxisherz', 'benutzer': 'praxisherz',
             'hostkey': HOSTKEY}
 
     def targets(self, *targets):
@@ -137,7 +137,7 @@ class Umgebung(unittest.TestCase):
 class Ziele(Umgebung):
     def test_gueltig(self):
         t = self.ab.check_target(self.SMB)
-        self.assertEqual((t['art'], t['ordner'], t['gast']), ('smb', 'Kienzle/Ablage', False))
+        self.assertEqual((t['art'], t['ordner'], t['gast']), ('smb', 'Praxisherz/Ablage', False))
         self.assertEqual(self.ab.check_target(self.SFTP)['port'], 22)
         self.assertTrue(self.ab.check_target({**self.SMB, 'gast': True, 'benutzer': '', 'passwort': ''})['gast'])
 
@@ -165,8 +165,8 @@ class Ablage(Umgebung):
         d = self.job()
         jobs = self.ab.process()
         self.assertEqual(jobs['kasse/auftrag-0001']['zustand'], 'abgelegt', jobs)
-        self.assertEqual((self.t / 'nas/praxis/Kienzle/Ablage/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf').read_bytes(), b'%PDF-1.4 erfunden')
-        self.assertEqual(jobs['kasse/auftrag-0001']['pfad'], 'Kienzle/Ablage/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf')
+        self.assertEqual((self.t / 'nas/praxis/Praxisherz/Ablage/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf').read_bytes(), b'%PDF-1.4 erfunden')
+        self.assertEqual(jobs['kasse/auftrag-0001']['pfad'], 'Praxisherz/Ablage/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf')
         self.assertEqual(list(d.iterdir()), [])
         self.assertFalse(list((self.t / 'nas').rglob('*.part')))
         self.job(job='auftrag-0002', name='zweite.pdf')
@@ -180,7 +180,7 @@ class Ablage(Umgebung):
 
     def test_lauschordner_smb(self):
         self.targets(self.SMB)
-        nas = self.t / 'nas/praxis/Kienzle/Ablage/Fax-Ausgang'
+        nas = self.t / 'nas/praxis/Praxisherz/Ablage/Fax-Ausgang'
         nas.mkdir(parents=True)
         (nas / 'brief.pdf').write_bytes(b'%PDF-1.4 brief')
         (nas / 'notiz.txt').write_bytes(b'nicht gewollt')
@@ -215,7 +215,7 @@ class Ablage(Umgebung):
         """Der schnelle Durchlauf (alle 15 Sekunden) holt nur Lauschordner-Dateien, ohne Aufträge anzufassen, und lässt sich nicht überlappen."""
         self.targets(self.SMB)
         self.assertEqual(self.ab.lauschen_nur(), {}, 'ohne Anfrage: nichts zu tun')
-        nas = self.t / 'nas/praxis/Kienzle/Ablage/Fax-Ausgang'
+        nas = self.t / 'nas/praxis/Praxisherz/Ablage/Fax-Ausgang'
         nas.mkdir(parents=True)
         (nas / 'schnell.pdf').write_bytes(b'%PDF-1.4 schnell')
         d = self.lauschen()
@@ -233,7 +233,7 @@ class Ablage(Umgebung):
 
     def test_lauschordner_sftp_endungen_und_fehler(self):
         self.targets(self.SFTP)
-        nas = self.t / 'nas/sftp/kienzle/Fax-Ausgang'
+        nas = self.t / 'nas/sftp/praxisherz/Fax-Ausgang'
         nas.mkdir(parents=True)
         (nas / 'a.pdf').write_bytes(b'%PDF-1.4 a')
         (nas / 'b.png').write_bytes(b'png')
@@ -256,7 +256,7 @@ class Ablage(Umgebung):
 
     def test_lesezugriff_holen(self):
         """Module holen einzelne Dateien vom NAS zurück; dort bleibt die Datei liegen. Jede Anfrage wird genau einmal versucht."""
-        for target, wurzel in ((self.SMB, 'nas/praxis/Kienzle/Ablage'), (self.SFTP, 'nas/sftp/kienzle')):
+        for target, wurzel in ((self.SMB, 'nas/praxis/Praxisherz/Ablage'), (self.SFTP, 'nas/sftp/praxisherz')):
             self.targets(target)
             nas = self.t / wurzel / 'Sono/4711/2026-01-02_Abdomen_S1'
             nas.mkdir(parents=True)
@@ -301,7 +301,7 @@ class Ablage(Umgebung):
 
     def test_lesezugriff_ordnerliste(self):
         """Module fragen nur die Dateinamen eines Ordners ab (Fax: aus dem Exportordner entfernte Faxe archivieren). Fehler nie als leere Liste."""
-        for target, wurzel in ((self.SMB, 'nas/praxis/Kienzle/Ablage'), (self.SFTP, 'nas/sftp/kienzle')):
+        for target, wurzel in ((self.SMB, 'nas/praxis/Praxisherz/Ablage'), (self.SFTP, 'nas/sftp/praxisherz')):
             self.targets(target)
             nas = self.t / wurzel / 'Fax-Eingang/2026/03'
             nas.mkdir(parents=True)
@@ -329,7 +329,7 @@ class Ablage(Umgebung):
         self.targets(self.SFTP)
         self.job(ziel='sicherung')
         self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'abgelegt')
-        self.assertTrue((self.t / 'nas/sftp/kienzle/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf').is_file())
+        self.assertTrue((self.t / 'nas/sftp/praxisherz/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf').is_file())
         self.targets({**self.SFTP, 'hostkey': OTHER_KEY})
         self.job(ziel='sicherung', job='auftrag-0002')
         self.assertEqual(self.ab.process()['kasse/auftrag-0002']['zustand'], 'fehler')     # anderer Serverschlüssel
@@ -411,7 +411,7 @@ class Verbindungen(Umgebung):
     MAIL = {'host': 'smtp.example.org', 'port': 587, 'sicherheit': 'starttls', 'benutzer': 'praxis@example.org', 'passwort': 'Mail-Passwort-1', 'absender': 'praxis@example.org'}
 
     def registry(self, extra_connections=()):
-        reg = json.loads(subprocess.run([sys.executable, '-IB', str(ROOT / 'core/bin/kienzle-modul-pruefen'), '--alle', '--json', str(ROOT / 'modules')],
+        reg = json.loads(subprocess.run([sys.executable, '-IB', str(ROOT / 'core/bin/praxisherz-modul-pruefen'), '--alle', '--json', str(ROOT / 'modules')],
                                         capture_output=True, text=True, check=True).stdout)
         other = json.loads(json.dumps(reg['modules'][0]))
         other['module']['id'], other['module']['name'] = 'zeit', 'Zeiterfassung'
@@ -475,7 +475,7 @@ class Verbindungen(Umgebung):
         s = json.loads(status)
         self.assertTrue(s['t2med']['api_key_gesetzt'] and s['mail']['passwort_gesetzt'] and s['ablage'][0]['passwort_gesetzt'])
         self.assertIn({'modul': 'beispiel', 'name': 'Beispielmodul', 'verbindung': 't2med', 'zweck': 'Beispiel: Patient zum Vorgang lesen', 'pflicht': True}, s['nutzung'])
-        self.assertEqual(s['sftp_schluessel'], 'ssh-ed25519 AAAATESTSCHLUESSEL ks-ablage@kienzle')
+        self.assertEqual(s['sftp_schluessel'], 'ssh-ed25519 AAAATESTSCHLUESSEL ph-ablage@praxisherz')
         key = (self.t / 'schluessel/beispiel.key').read_text()
         self.request({'action': 'verteilen'})
         self.assertEqual((self.t / 'schluessel/beispiel.key').read_text(), key, 'Modulschlüssel neu erzeugt')
@@ -648,16 +648,16 @@ class Verbindungen(Umgebung):
         self.registry()
         ordner = self.t / 'anfragen'
         (ordner / 'verbindungen-0000000000000001-00000000000000aa.json').write_text(json.dumps({'action': 't2med', 'daten': self.T2MED}))
-        with mock.patch.dict(os.environ, {'KIENZLE_VERB_UID': str(os.getuid() + 1)}):
+        with mock.patch.dict(os.environ, {'PRAXISHERZ_VERB_UID': str(os.getuid() + 1)}):
             self.vb.handle()
         self.assertIsNone(self.vb.load()['t2med'])
         self.assertEqual(list(ordner.iterdir()), [])
 
     def test_pfad_einheit_sieht_alle_auftraege(self):
-        einheit = (ROOT / 'installer' / 'vorlagen' / 'kienzle-verbindungen.path').read_text(encoding='utf-8')
-        self.assertIn('PathExistsGlob=/var/lib/kienzle/core/anfragen/verbindungen*.json\n', einheit)
+        einheit = (ROOT / 'installer' / 'vorlagen' / 'praxisherz-verbindungen.path').read_text(encoding='utf-8')
+        self.assertIn('PathExistsGlob=/var/lib/praxisherz/core/anfragen/verbindungen*.json\n', einheit)
         self.assertNotIn('PathExists=', einheit)
-        self.assertIn('systemctl try-restart kienzle-verbindungen.path', (ROOT / 'installer' / 'install.sh').read_text(encoding='utf-8'))
+        self.assertIn('systemctl try-restart praxisherz-verbindungen.path', (ROOT / 'installer' / 'install.sh').read_text(encoding='utf-8'))
 
     def test_anfragen_absichern(self):
         self.registry()
@@ -665,24 +665,24 @@ class Verbindungen(Umgebung):
         self.assertFalse(s['letzte']['ok'])
         (self.t / 'anfragen' / 'verbindungen.json').write_text('kein json')
         self.vb.handle()
-        os.environ['KIENZLE_VERB_UID'] = str(os.getuid() + 1)
+        os.environ['PRAXISHERZ_VERB_UID'] = str(os.getuid() + 1)
         s = self.request({'action': 't2med', 'daten': self.T2MED})
         self.assertFalse(s['letzte']['ok'])
         self.assertIsNone(self.vb.load()['t2med'])
         (self.t / 'modules.json').chmod(0o666)
-        os.environ['KIENZLE_VERB_UID'] = str(os.getuid())
+        os.environ['PRAXISHERZ_VERB_UID'] = str(os.getuid())
         s = self.request({'action': 'verteilen'})
         self.assertIn('nicht vertrauenswürdig', s['letzte']['meldung'])
 
 
 class Nachrichten(Verbindungen):
-    """Nachrichten-Ausgang: nur angemeldete Module bekommen einen Ausgang, die Zugänge nur ks-nachrichten; der Dienst verschickt
+    """Nachrichten-Ausgang: nur angemeldete Module bekommen einen Ausgang, die Zugänge nur ph-nachrichten; der Dienst verschickt
     (hier mit Ersatz-Versand), schreibt Ergebnisse, wiederholt Fehlschläge 30 Minuten und begrenzt je Stunde."""
 
     def setUp(self):
         super().setUp()
-        import kienzle.nachrichten
-        self.na = importlib.reload(kienzle.nachrichten)
+        import praxisherz.nachrichten
+        self.na = importlib.reload(praxisherz.nachrichten)
         self.registry(extra_connections=[{'id': 'nachrichten', 'purpose': 'SMS an Anrufer', 'required': False}])
         self.request({'action': 'sms', 'daten': {'api_key': 'SMS-Schluessel-1', 'absender': 'Praxis'}})
         self.request({'action': 'mail', 'daten': self.MAIL})
@@ -957,6 +957,9 @@ class Ki(Verbindungen):
         self.assertEqual(v.schritt(), 2)                                        # zwei Plätze: zwei laufen, zwei warten
         self.assertEqual(v.schritt(), 0)
         self.assertEqual(v.belegt(self.lokal), 2)
+        ende = time.time() + 5
+        while gleichzeitig[0] < 2 and time.time() < ende:      # beide Anfragen sind unterwegs
+            time.sleep(0.01)
         tor.set()
         v.warten(10)
         self.assertEqual(v.schritt(), 2)

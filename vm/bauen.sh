@@ -50,7 +50,7 @@ virt-customize -a vm.qcow2 \
   --timezone Europe/Berlin \
   --upload praxisherz.tar:/tmp/praxisherz.tar \
   --run-command 'tar -xf /tmp/praxisherz.tar -C / --no-same-owner --no-overwrite-dir && rm /tmp/praxisherz.tar' \
-  --run-command 'chmod 0600 /etc/netplan/01-praxisherz.yaml && chmod 0755 /usr/local/sbin/kienzle-holen /usr/local/sbin/praxisherz-konto' \
+  --run-command 'chmod 0600 /etc/netplan/01-praxisherz.yaml && chmod 0755 /usr/local/sbin/praxisherz-holen /usr/local/sbin/praxisherz-konto' \
   --run-command 'rm -f /etc/ssh/sshd_config.d/60-cloudimg-settings.conf /etc/netplan/50-cloud-init.yaml' \
   --run-command 'useradd -m -s /bin/bash -G sudo,adm praxisadmin && passwd -l praxisadmin' \
   --run-command 'sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"de\"/" /etc/default/keyboard' \

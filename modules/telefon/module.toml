@@ -1,24 +1,24 @@
-# Telefon: Telefonanlage (Asterisk) mit Leitungen, Nebenstellen, Warteschlange und Faxkanal für das Modul fax.
+# Telefon: Telefonanlage (Asterisk) mit Leitungen, Nebenstellen, Warteschlange und Faxkanal für das Modul dokumente.
 # Auf Grundlage von Kienzlefax 3.5.0 und Kienzlefon 2.7 von Dr. Thomas Kienzle, für Praxisherz als Modul umgebaut.
 # Stufe 1: Anlage aus Kienzlefax. Sprachmenü, Transkription, Ansagen und KI aus Kienzlefon folgen (docs/PLAN-FAX-TELEFON.md).
 
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.100"
-core_api = "7"
-description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit; Fax lässt sich erst danach installieren."
+version = "0.1.0-beta.103"
+core_api = "8"
+description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung bereit: Gefaxt wird im Modul Dokumente (Posteingang und Ausgang)."
 
 [system]
 packages = ["asterisk", "asterisk-modules", "asterisk-prompt-de", "php-fpm", "php-cli", "php-mbstring", "php-curl", "php-sqlite3", "python3", "python3-cryptography", "ghostscript", "qpdf", "libtiff-tools", "acl", "ffmpeg", "python3-venv", "espeak-ng", "libsndfile1", "libgomp1", "git"]
-services = ["kienzle-telefon-asterisk.service", "kienzle-telefon-fax.service", "kienzle-telefon-pflege.service", "kienzle-telefon-pflege.timer", "kienzle-telefon-ansagen.service", "kienzle-telefon-ansagen.path", "kienzle-telefon-whisper.service", "kienzle-telefon-whisper.path", "kienzle-telefon-steuerung.service", "kienzle-telefon-steuerung.path", "kienzle-telefon-prov.service", "kienzle-telefon-ereignisse.service", "kienzle-telefon-zeiten.service", "kienzle-telefon-zeiten.path", "kienzle-telefon-zeiten.timer", "kienzle-telefon-ki.service", "kienzle-telefon-ki.timer"]
+services = ["praxisherz-telefon-asterisk.service", "praxisherz-telefon-fax.service", "praxisherz-telefon-pflege.service", "praxisherz-telefon-pflege.timer", "praxisherz-telefon-ansagen.service", "praxisherz-telefon-ansagen.path", "praxisherz-telefon-whisper.service", "praxisherz-telefon-whisper.path", "praxisherz-telefon-steuerung.service", "praxisherz-telefon-steuerung.path", "praxisherz-telefon-prov.service", "praxisherz-telefon-ereignisse.service", "praxisherz-telefon-zeiten.service", "praxisherz-telefon-zeiten.path", "praxisherz-telefon-zeiten.timer", "praxisherz-telefon-ki.service", "praxisherz-telefon-ki.timer"]
 disables = ["asterisk.service"]
-user = "ks-telefon"
-data = "/var/lib/kienzle/telefon"
+user = "ph-telefon"
+data = "/var/lib/praxisherz/telefon"
 
 [web]
 path = "/telefon"
-upstream = "unix:/run/kienzle/telefon/web.sock"
+upstream = "unix:/run/praxisherz/telefon/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
@@ -158,16 +158,16 @@ module = "kasse"
 purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 [[exchange]]
-module = "fax"
-purpose = "Faxaufträge senden und empfangene Faxe übergeben"
+module = "dokumente"
+purpose = "Faxaufträge des Moduls Dokumente senden und empfangene Faxe an dessen Posteingang übergeben"
 
 [[exchange]]
 module = "homepage"
 purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) verschlüsselt als Anliegen übernehmen"
 
 [backup]
-paths = ["/var/lib/kienzle/telefon/anlage.json", "/var/lib/kienzle/telefon/ami.json"]
-settings = ["/var/lib/kienzle/telefon/anlage.json"]
+paths = ["/var/lib/praxisherz/telefon/anlage.json", "/var/lib/praxisherz/telefon/ami.json"]
+settings = ["/var/lib/praxisherz/telefon/anlage.json"]
 
 [setup]
 overview = "bin/setup-overview"

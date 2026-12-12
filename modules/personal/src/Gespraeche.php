@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 use InvalidArgumentException;
 
@@ -105,6 +105,7 @@ final class Gespraeche {
         $g = $st->fetch();
         if (!$g) throw new InvalidArgumentException('Dieses Gespräch gibt es nicht mehr.');
         self::pdo()->prepare('DELETE FROM gespraeche WHERE id = ?')->execute([$id]);
+        Dokumente::loesenGespraech($id);   // Protokolle bleiben unter den Gesprächsprotokollen, nur ohne Bezug
         Personal::merken((int)$g['mitarbeiter'], $wer, (self::ARTEN[$g['art']] ?? 'Gespräch') . ' vom ' . Personal::d((string)$g['datum']) . ' gelöscht');
         return (int)$g['mitarbeiter'];
     }

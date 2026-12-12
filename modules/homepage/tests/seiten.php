@@ -12,16 +12,16 @@ define('BASEDIR', implode(':', [realpath($dir) . '/', dirname(__DIR__, 3) . '/',
 
 /** Ruft eine Seite auf; liefert Ausgabe mit „#CODE=…“ und „#ORT=…“ am Ende. */
 function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'mitarbeiter', ?array $post = null, array $kopf = []): string {
-    $server = ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/homepage', 'KIENZLE_BENUTZER' => 'anna',
-        'KIENZLE_NAME' => 'Anna%20Muster', 'KIENZLE_ROLLE' => $rolle, 'KIENZLE_RECHTE' => $rechte, 'KIENZLE_CSRF' => str_repeat('b', 64), 'HTTP_HOST' => 'praxisherz.example.org',
-        'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))] + $kopf;
+    $server = ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null ? 'POST' : 'GET', 'PRAXISHERZ_PFAD' => '/homepage', 'PRAXISHERZ_BENUTZER' => 'anna',
+        'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => $rolle, 'PRAXISHERZ_RECHTE' => $rechte, 'PRAXISHERZ_CSRF' => str_repeat('b', 64), 'HTTP_HOST' => 'praxisherz.example.org',
+        'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))] + $kopf;
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
-        . ' require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . ';'
-        . ' $GLOBALS["hp_test_modul"] = new KienzleModul("homepage", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
+        . ' require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . ';'
+        . ' $GLOBALS["hp_test_modul"] = new PraxisherzModul("homepage", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["hp_weiter"] ?? ""); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['KIENZLE_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin'];
+    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PATH' => '/usr/bin:/bin'];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'error_log=' . $dir . '/fehler.log', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     fclose($pipes[0]);
     $out = (string)stream_get_contents($pipes[1]);
@@ -51,9 +51,9 @@ $PRAXEN = [['id' => $ids[0], 'name' => 'Praxis Dr. med. Erika Beispiel', 'strass
     ['id' => $ids[1], 'name' => 'Hausarztpraxis Max Mustermann', 'strasse' => '', 'ort' => '', 'telefon' => '01234 98765', 'zusatz' => '']];
 
 // Mitteilung „Freier Text“ (Vertretung gibt es hier nicht mehr)
-check(str_contains(ort(aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'anlegen', 'id' => '0', 'art' => 'vertretung', 'titel' => 'X', 'orte' => ['leiste'], 'kienzle-csrf' => $csrf])), 'fehler='), 'Vertretung abgelehnt');
+check(str_contains(ort(aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'anlegen', 'id' => '0', 'art' => 'vertretung', 'titel' => 'X', 'orte' => ['leiste'], 'praxisherz-csrf' => $csrf])), 'fehler='), 'Vertretung abgelehnt');
 $neu = ['aktion' => 'anlegen', 'id' => '0', 'art' => 'frei', 'titel' => 'Urlaubsvertretung', 'von' => date('Y-m-d'),
-    'bis' => date('Y-m-d', strtotime('+10 days')), 'orte' => ['leiste', 'kasten'], 'sofort' => '1', 'text' => '', 'kienzle-csrf' => $csrf];
+    'bis' => date('Y-m-d', strtotime('+10 days')), 'orte' => ['leiste', 'kasten'], 'sofort' => '1', 'text' => '', 'praxisherz-csrf' => $csrf];
 check(str_contains(aufruf($dir, '/homepage/', '', 'mitarbeiter', $neu), '#CODE=403'), 'Mitteilung nur mit Recht');
 $o = aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', $neu);
 $m = db($dir)->query('SELECT * FROM mitteilungen')->fetch();
@@ -63,18 +63,18 @@ check(str_contains($o, 'Mitteilung angelegt.') && str_contains($o, 'Jetzt auf de
 check(str_contains($o, 'class="hp-v-leiste hp-f-grau"') && str_contains($o, 'Willkommen in der Praxis Dr. med. Erika Beispiel'), 'Vorschau mit Leiste');
 check(str_contains($o, 'Noch nicht übertragen') === false && str_contains($o, 'Homepage noch nicht verbunden'), 'ohne Verbindung nur vorgemerkt');
 // Fehler beim Speichern bleibt an der Zeile
-$o = aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'speichern', 'id' => $m['id'], 'art' => 'vertretung', 'praxen' => [], 'orte' => ['leiste'], 'kienzle-csrf' => $csrf]);
+$o = aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'speichern', 'id' => $m['id'], 'art' => 'vertretung', 'praxen' => [], 'orte' => ['leiste'], 'praxisherz-csrf' => $csrf]);
 check(str_contains(ort($o), '?id=' . $m['id']) && str_contains(ort($o), 'fehler=') && str_ends_with(ort($o), '#m' . $m['id']), 'Fehler zurück zur Zeile: ' . ort($o));
 check(str_contains(aufruf($dir, '/homepage/?id=' . $m['id'], 'mitteilungen'), 'id="m' . $m['id'] . '" data-id="' . $m['id'] . '" open'), 'Zeile offen');
 // Ausschalten und wieder einschalten
-aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'schalten', 'id' => $m['id'], 'an' => '0', 'kienzle-csrf' => $csrf]);
+aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'schalten', 'id' => $m['id'], 'an' => '0', 'praxisherz-csrf' => $csrf]);
 $o = aufruf($dir, '/homepage/', 'mitteilungen');
 check((int)db($dir)->query('SELECT aktiv FROM mitteilungen')->fetchColumn() === 0 && str_contains($o, 'Gerade erscheint keine Mitteilung') && str_contains($o, '<span class="tag">aus</span>'), 'ausgeschaltet');
-aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'schalten', 'id' => $m['id'], 'an' => '1', 'kienzle-csrf' => $csrf]);
+aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'schalten', 'id' => $m['id'], 'an' => '1', 'praxisherz-csrf' => $csrf]);
 check((int)db($dir)->query('SELECT aktiv FROM mitteilungen')->fetchColumn() === 1, 'eingeschaltet');
 
 // Vorschau beim Tippen (noch nicht gespeichert)
-$vor = static fn(array $post, array $kopf = ['HTTP_X_KIENZLE_CSRF' => 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']) => aufruf($dir, '/homepage/vorschau', 'mitteilungen', 'mitarbeiter', $post, $kopf);
+$vor = static fn(array $post, array $kopf = ['HTTP_X_PRAXISHERZ_CSRF' => 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']) => aufruf($dir, '/homepage/vorschau', 'mitteilungen', 'mitarbeiter', $post, $kopf);
 $o = $vor(['art' => 'impfstoff', 'titel' => 'Grippeimpfstoff <b>da</b>', 'orte' => ['fenster'], 'farbe' => 'rot', 'symbol' => 'spritze', 'id' => '0', 'datum' => date('Y-m-d')]);
 check(str_contains($o, 'hp-v-fenster hp-f-rot hp-v-bearbeitet') && str_contains($o, 'Grippeimpfstoff &lt;b&gt;da&lt;/b&gt;') && str_contains($o, 'Urlaubsvertretung'), 'Vorschau mit ungespeicherter Mitteilung, maskiert');
 check(db($dir)->query('SELECT COUNT(*) FROM mitteilungen')->fetchColumn() === 1, 'Vorschau speichert nichts');
@@ -84,23 +84,23 @@ check(str_contains($vor(['datum' => '2026-01-01'], []), '#CODE=403'), 'Vorschau 
 check(str_contains(aufruf($dir, '/homepage/vorschau', 'mitteilungen'), '#CODE=405'), 'Vorschau nur POST');
 
 // Löschen
-aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'loeschen', 'id' => $m['id'], 'kienzle-csrf' => $csrf]);
+aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'loeschen', 'id' => $m['id'], 'praxisherz-csrf' => $csrf]);
 check((int)db($dir)->query('SELECT COUNT(*) FROM mitteilungen')->fetchColumn() === 0, 'gelöscht');
 
 // Einrichtung (Admin)
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
 check(str_contains($o, 'Plugin herunterladen') && str_contains($o, 'Version 0.') && str_contains($o, 'Einstellungen</a>') && str_contains($o, 'type="password"'), 'Einrichtungsseite');
-$o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'einrichten', 'url' => 'http://example.org', 'schluessel' => str_repeat('a', 64), 'kienzle-csrf' => $csrf]);
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'einrichten', 'url' => 'http://example.org', 'schluessel' => str_repeat('a', 64), 'praxisherz-csrf' => $csrf]);
 check(str_contains(ort($o), 'fehler=') && db($dir)->query("SELECT COUNT(*) FROM einstellungen WHERE name = 'url'")->fetchColumn() == 0, 'nur https');
 // 127.0.0.1:9 (Discard) ist nicht erreichbar: gespeichert, Übertragung schlägt fehl und wird gemeldet.
-$o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'einrichten', 'url' => 'http://127.0.0.1:9', 'schluessel' => str_repeat('a', 64), 'kienzle-csrf' => $csrf]);
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'einrichten', 'url' => 'http://127.0.0.1:9', 'schluessel' => str_repeat('a', 64), 'praxisherz-csrf' => $csrf]);
 check(str_contains(ort($o), 'fehler=') && str_contains(urldecode(ort($o)), 'nicht erreichbar'), 'Übertragung gemeldet: ' . urldecode(ort($o)));
 $s = db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'schluessel'")->fetchColumn();
 check(str_starts_with($s, 'v1:') && !str_contains($s, str_repeat('a', 64)), 'Schlüssel verschlüsselt');
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
 check(str_contains($o, 'Übertragung fehlgeschlagen') && str_contains($o, 'gespeichert – leer lassen') && !str_contains($o, str_repeat('a', 64)) && str_contains($o, 'Verbindung trennen'), 'Schlüssel nicht wieder angezeigt');
 check(str_contains(aufruf($dir, '/homepage/', 'mitteilungen'), 'Erneut übertragen'), 'Knopf zum erneuten Übertragen');
-aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'trennen', 'kienzle-csrf' => $csrf]);
+aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'trennen', 'praxisherz-csrf' => $csrf]);
 check(db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'schluessel'")->fetchColumn() === '', 'getrennt');
 $o = aufruf($dir, '/homepage/plugin.zip', '', 'admin');
 check(str_starts_with($o, "PK\x03\x04"), 'Plugin als ZIP');
@@ -112,9 +112,9 @@ file_put_contents("$dir/verbindungen/homepage.json", json_encode(['zeiten' => ['
     ['id' => 'e1', 'art' => 'urlaub', 'titel' => 'Urlaub <b>', 'von' => '2099-12-23', 'bis' => '2099-12-30', 'homepage' => true, 'satz' => 'Die Praxis ist vom 23.12. bis 30.12. geschlossen.', 'vertretung' => []]]]]));
 $o = aufruf($dir, '/homepage/', 'mitteilungen');
 check(str_contains($o, 'Urlaub &lt;b&gt;') && str_contains($o, 'ab 09.12.') && str_contains($o, 'name="aktion" value="zeiten"'), 'automatische Mitteilung in der Liste');
-$o = aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'zeiten', 'aktiv' => '1', 'orte' => ['kasten'], 'farbe' => 'gruen', 'symbol' => 'standard', 'vorlauf' => '3', 'feiertage' => '1', 'kienzle-csrf' => $csrf]);
+$o = aufruf($dir, '/homepage/', 'mitteilungen', 'mitarbeiter', ['aktion' => 'zeiten', 'aktiv' => '1', 'orte' => ['kasten'], 'farbe' => 'gruen', 'symbol' => 'standard', 'vorlauf' => '3', 'feiertage' => '1', 'praxisherz-csrf' => $csrf]);
 check(str_contains(ort($o), 'ok=zeiten') && str_contains(aufruf($dir, '/homepage/', 'mitteilungen'), 'ab 20.12.'), 'Einstellungen gespeichert: ' . ort($o));
-check(str_contains(aufruf($dir, '/homepage/', '', 'mitarbeiter', ['aktion' => 'zeiten', 'orte' => ['kasten'], 'vorlauf' => '3', 'feiertage' => '1', 'kienzle-csrf' => $csrf]), '#CODE=403'), 'Einstellungen nur mit Recht');
+check(str_contains(aufruf($dir, '/homepage/', '', 'mitarbeiter', ['aktion' => 'zeiten', 'orte' => ['kasten'], 'vorlauf' => '3', 'feiertage' => '1', 'praxisherz-csrf' => $csrf]), '#CODE=403'), 'Einstellungen nur mit Recht');
 
 // Öffnungszeiten-Karte und Bereitschaftsdienst (beides aus der Basis, hier nur zu sehen)
 check(str_contains(aufruf($dir, '/homepage/oeffnungszeiten', 'mitteilungen'), '#CODE=200'), 'Seite mit Zugang zum Modul');
@@ -128,7 +128,7 @@ check(str_contains($o, 'Reguläre Sprechzeiten') && str_contains($o, '08:00–12
 check(str_contains($o, 'jeden Mittwoch') && str_contains($o, '13:00–19:00') && str_contains($o, 'Praxis Dr. med. Erika Beispiel') && str_contains($o, 'Praxis fehlt') && str_contains($o, '(bis Folgetag)')
     && str_contains($o, 'Notruf 112, Bereitschaftsdienst 116 117') && !str_contains($o, 'dienst-speichern') && !str_contains($o, '+ Eintrag'), 'Dienste nur zur Übersicht');
 check(str_contains(aufruf($dir, '/homepage/plugin-dateien/oeffnung.js', 'mitteilungen'), 'function status') && str_contains(aufruf($dir, '/homepage/plugin-dateien/praxisherz-hinweise.php', 'mitteilungen'), '#CODE=404'), 'Plugin-Dateien (feste Liste)');
-check(str_contains(ort(aufruf($dir, '/homepage/oeffnungszeiten', 'mitteilungen', 'mitarbeiter', ['aktion' => 'dienst-speichern', 'wann' => 'mi', 'kienzle-csrf' => $csrf])), 'fehler='), 'Dienst hier nicht mehr speicherbar');
+check(str_contains(ort(aufruf($dir, '/homepage/oeffnungszeiten', 'mitteilungen', 'mitarbeiter', ['aktion' => 'dienst-speichern', 'wann' => 'mi', 'praxisherz-csrf' => $csrf])), 'fehler='), 'Dienst hier nicht mehr speicherbar');
 
 check(str_starts_with(aufruf($dir, '/homepage/hinweise', 'mitteilungen'), '{"hinweise":[') && str_contains(aufruf($dir, '/homepage/hinweise', ''), '403'), 'Hinweise für die Basis nur mit Zugang');
 
@@ -146,15 +146,15 @@ db($dir)->exec("INSERT INTO mitteilungen (art, titel, text, praxen, tage, von, b
 $gid = (int)db($dir)->query("SELECT id FROM mitteilungen WHERE titel = 'Grippeimpfstoff ist lieferbar'")->fetchColumn();
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
 check(str_contains($o, 'id="google"') && str_contains($o, 'Praxis Dr. med. Erika Beispiel') && str_contains($o, 'Mehr erfahren') && !is_file("$dir/google/auftrag.json"), 'Karte, ausgeschaltet kein Auftrag');
-check(str_contains(aufruf($dir, '/homepage/einrichtung', 'mitteilungen', 'mitarbeiter', ['aktion' => 'google', 'aktiv' => '1', 'arten' => ['frei'], 'kienzle-csrf' => $csrf]), '#CODE=403'), 'nur Admin');
-check(str_contains(urldecode(ort(aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'aktiv' => '1', 'kienzle-csrf' => $csrf]))), 'mindestens eine Art'), 'ohne Art abgelehnt');
-$o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'aktiv' => '1', 'arten' => ['impfstoff', 'frei', 'zeiten'], 'kienzle-csrf' => $csrf]);
+check(str_contains(aufruf($dir, '/homepage/einrichtung', 'mitteilungen', 'mitarbeiter', ['aktion' => 'google', 'aktiv' => '1', 'arten' => ['frei'], 'praxisherz-csrf' => $csrf]), '#CODE=403'), 'nur Admin');
+check(str_contains(urldecode(ort(aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'aktiv' => '1', 'praxisherz-csrf' => $csrf]))), 'mindestens eine Art'), 'ohne Art abgelehnt');
+$o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'aktiv' => '1', 'arten' => ['impfstoff', 'frei', 'zeiten'], 'praxisherz-csrf' => $csrf]);
 check(str_contains(ort($o), 'ok=google') && str_ends_with(ort($o), '#google'), 'gespeichert: ' . ort($o));
 $a = json_decode((string)file_get_contents("$dir/google/auftrag.json"), true);
 check($a['format'] === 1 && count($a['beitraege']) === 1 && $a['beitraege'][0] === ['schluessel' => 'm' . $gid,
     'text' => "Grippeimpfstoff ist lieferbar\n\nBitte vereinbaren Sie einen Termin.", 'url' => 'https://www.praxis-beispiel.example.org'], 'Auftrag: ' . json_encode($a));
 unlink("$dir/google/auftrag.json");
-aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'aktiv' => '1', 'arten' => ['impfstoff', 'frei', 'zeiten'], 'kienzle-csrf' => $csrf]);
+aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'aktiv' => '1', 'arten' => ['impfstoff', 'frei', 'zeiten'], 'praxisherz-csrf' => $csrf]);
 check(!is_file("$dir/google/auftrag.json"), 'unverändert: kein neuer Auftrag');
 file_put_contents("$dir/google-stand.json", json_encode(['zeit' => time(), 'ok' => true, 'meldung' => '', 'beitraege' => ['m' . $gid => ['status' => 'sichtbar', 'seit' => time()]]]));
 check(str_contains(aufruf($dir, '/homepage/', 'mitteilungen'), 'class="tag hp-g ok" title="Google-Beitrag: sichtbar"'), '„G“ an der Mitteilung');
@@ -172,7 +172,7 @@ $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
 check(str_contains($o, 'wartet seit 15 Minuten') && str_contains($o, '<span class="tag err">nicht übertragen</span>') && !str_contains($o, 'Wird gerade an Google'), 'hängender Auftrag gemeldet');
 check(str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'nicht übertragen'), 'hängender Auftrag als Hinweis');
 unlink("$dir/google/auftrag.json");
-aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'arten' => ['impfstoff'], 'kienzle-csrf' => $csrf]);
+aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'google', 'arten' => ['impfstoff'], 'praxisherz-csrf' => $csrf]);
 check(json_decode((string)file_get_contents("$dir/google/auftrag.json"), true)['beitraege'] === [], 'ausgeschaltet: leere Liste löscht bei Google');
 check(!str_contains(aufruf($dir, '/homepage/hinweise', '', 'admin'), 'Google-Beitr'), 'ausgeschaltet: kein Hinweis');
 

@@ -1,14 +1,14 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
- * Servernamen und Praxisname (Einrichtung → Server). Übernommen werden sie vom root-Dienst kienzle-servername
- * (core/lib/kienzle/servername.py): core.json, Server-Zertifikat, nginx. Hier nur Vorprüfung und Anfrage.
+ * Servernamen und Praxisname (Einrichtung → Server). Übernommen werden sie vom root-Dienst praxisherz-servername
+ * (core/lib/praxisherz/servername.py): core.json, Server-Zertifikat, nginx. Hier nur Vorprüfung und Anfrage.
  */
 final class Server {
-    public static string $state = '/var/lib/kienzle/servername';
-    public static string $unit = '/etc/systemd/system/kienzle-servername.path';
+    public static string $state = '/var/lib/praxisherz/servername';
+    public static string $unit = '/etc/systemd/system/praxisherz-servername.path';
 
     public function __construct(private Database $db, private Config $config) {}
 

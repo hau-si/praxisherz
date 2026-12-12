@@ -1,0 +1,41 @@
+# Praxisherz, Modul telefon: eigene Asterisk-Instanz (Ubuntu-Paket) als ph-telefon, Konfiguration im Datenordner.
+# Der Paketdienst asterisk.service ist abgeschaltet ([system] disables).
+[Unit]
+Description=Praxisherz Modul telefon (Telefonanlage)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ph-telefon
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/telefon
+Environment=KFX_BASE=/var/spool/praxisherz/austausch/dokumente_telefon
+WorkingDirectory=/var/lib/praxisherz/telefon
+ExecStartPre=/usr/bin/python3 -B /opt/praxisherz/telefon/current/lib/anlage.py grundgeruest
+ExecStart=/usr/sbin/asterisk -f -n -C /var/lib/praxisherz/telefon/asterisk/etc/asterisk.conf
+Restart=on-failure
+RestartSec=5
+UMask=0077
+LimitNOFILE=8192
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/telefon -/var/spool/praxisherz/austausch/dokumente_telefon -/var/spool/praxisherz/ki/telefon
+
+[Install]
+WantedBy=multi-user.target

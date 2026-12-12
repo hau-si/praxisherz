@@ -1,18 +1,18 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /** Gemeinsamer Seitenkopf aller Kasse-Seiten: Knöpfe mit denselben Symbolen wie im Modul Signatur. */
 final class Kopf {
-    /** Gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3): eigener Name → Name in der gemeinsamen Tabelle. */
+    /** Gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3): eigener Name → Name in der gemeinsamen Tabelle. */
     public static function symbol(string $name, string $klasse = 'ico'): string {
-        if (!class_exists('KienzleModul', false)) Suite::modul();
-        return \KienzleModul::symbol(['vorgaenge' => 'liste', 'igel' => 'etikett'][$name] ?? $name, $klasse);
+        if (!class_exists('PraxisherzModul', false)) Suite::modul();
+        return \PraxisherzModul::symbol(['vorgaenge' => 'liste', 'igel' => 'etikett'][$name] ?? $name, $klasse);
     }
-    /** „?“-Knopf mit Erklärung zum Aufklappen (KienzleModul::hilfe): lange graue Erklärtexte gehören dahinter. */
+    /** „?“-Knopf mit Erklärung zum Aufklappen (PraxisherzModul::hilfe): lange graue Erklärtexte gehören dahinter. */
     public static function hilfe(string $text): string {
-        if (!class_exists('KienzleModul', false)) Suite::modul();
-        return \KienzleModul::hilfe($text);
+        if (!class_exists('PraxisherzModul', false)) Suite::modul();
+        return \PraxisherzModul::hilfe($text);
     }
     /** @param string $aktiv start|vorgaenge|igel|einstellungen; $extra: Zeug vor den Knöpfen (z. B. Tageswerte) */
     public static function knoepfe(string $aktiv, string $base, bool $igel, bool $einstellungen, string $extra = ''): string {

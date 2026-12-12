@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-namespace KienzleDokumente;
+namespace PraxisherzDokumente;
 
 /**
- * T2med-Zugriff des Posteingangs. Anfragen und Antwortprüfung kommen aus der Basis (\KienzleFhir, core_api 4); hier stehen nur die
+ * T2med-Zugriff des Posteingangs. Anfragen und Antwortprüfung kommen aus der Basis (\PraxisherzFhir, core_api 4); hier stehen nur die
  * Suche nach dem Patienten eines Dokuments (einzeln, mit Name und Geburtsdatum – dokumentierte Suchparameter) und der Akteneintrag
  * mit der Zusammenfassung. Nur dokumentierte Funktionen, keine Massenabfragen.
  */
-class Fhir extends \KienzleFhir {
+class Fhir extends \PraxisherzFhir {
     protected const AGENT = 'praxisherz-dokumente';
 
     /**
@@ -18,7 +18,7 @@ class Fhir extends \KienzleFhir {
         $token = (string)($zugang['token'] ?? '');
         if ($token === '') throw new \RuntimeException('Keine Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med).');
         if (trim($nachname) === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geburtsdatum)) throw new \InvalidArgumentException('Für die Suche braucht es Nachname und Geburtsdatum.');
-        $a = $this->anfrage($this->basisUrl() . \KienzleT2med::patientSuche($nachname, $vorname, $geburtsdatum), $token);
+        $a = $this->anfrage($this->basisUrl() . \PraxisherzT2med::patientSuche($nachname, $vorname, $geburtsdatum), $token);
         if ($a['status'] !== 200) throw new \RuntimeException('T2med hat die Suche abgelehnt (HTTP ' . $a['status'] . ').' . (in_array($a['status'], [401, 403], true) ? ' Anmeldung ohne Aufruf aus der Akte und API-Schlüssel prüfen.' : ''));
         $b = $a['body'];
         $roh = [];

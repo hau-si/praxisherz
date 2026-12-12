@@ -3,9 +3,9 @@ declare(strict_types=1);
 // Webinterface der Basis über simulierte Anfragen: Einrichtung, Anmeldung mit OTP und Passkey, Rechte, /_auth, Schutz.
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
-require_once dirname(__DIR__, 2) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 
-use Kienzle\Core\{Auth, Connections, PasswordPolicy, Totp};
+use Praxisherz\Core\{Auth, Connections, PasswordPolicy, Totp};
 
 function test_ersteinrichtung_mit_link_und_otp(): void {
     $env = new Env();
@@ -117,20 +117,20 @@ function test_mitarbeiter_ohne_otp_und_rechte_je_modul(): void {
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     check($b->last->header('Location') === '/', 'Mitarbeiter braucht kein OTP');
     $auth = $b->get('/_auth/kasse');
-    check($auth->status === 204 && $auth->header('X-Kienzle-Benutzer') === 'bert' && $auth->header('X-Kienzle-Rolle') === 'mitarbeiter'
-        && $auth->header('X-Kienzle-Rechte') === 'paid', 'Weitergabe an Modul falsch');
-    check(strlen((string)$auth->header('X-Kienzle-Csrf')) === 64, 'Modul-CSRF fehlt');
-    check(is_array(json_decode(rawurldecode((string)$auth->header('X-Kienzle-Praxis')), true)), 'Praxisdaten fehlen in der Weitergabe');
+    check($auth->status === 204 && $auth->header('X-Praxisherz-Benutzer') === 'bert' && $auth->header('X-Praxisherz-Rolle') === 'mitarbeiter'
+        && $auth->header('X-Praxisherz-Rechte') === 'paid', 'Weitergabe an Modul falsch');
+    check(strlen((string)$auth->header('X-Praxisherz-Csrf')) === 64, 'Modul-CSRF fehlt');
+    check(is_array(json_decode(rawurldecode((string)$auth->header('X-Praxisherz-Praxis')), true)), 'Praxisdaten fehlen in der Weitergabe');
     // Menü für die Seitenleiste in Modulseiten: schlank, ohne Sitzungs-CSRF, nur Module mit Zugang
-    $menu = json_decode(rawurldecode((string)$auth->header('X-Kienzle-Menue')), true);
+    $menu = json_decode(rawurldecode((string)$auth->header('X-Praxisherz-Menue')), true);
     check(is_array($menu) && array_keys($menu['apps']) === ['/kasse/'] && $menu['login'] === 'bert' && $menu['admin'] === false, 'Menü für Modulseiten falsch');
-    $k = new KienzleModul('kasse', ['KIENZLE_MENUE' => $auth->header('X-Kienzle-Menue'), 'KIENZLE_PRAXIS' => $auth->header('X-Kienzle-Praxis'), 'KIENZLE_BENUTZER' => 'bert', 'REQUEST_URI' => '/kasse/settings.php']);
+    $k = new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => $auth->header('X-Praxisherz-Menue'), 'PRAXISHERZ_PRAXIS' => $auth->header('X-Praxisherz-Praxis'), 'PRAXISHERZ_BENUTZER' => 'bert', 'REQUEST_URI' => '/kasse/settings.php']);
     $seite = $k->rahmen('Kasse', '<p id="inhalt">Hallo</p>', ['roh' => true, 'kopf' => '<link rel="stylesheet" href="/kasse/assets/x.css">']);
     check(str_contains($seite, '<aside class="side">') && str_contains($seite, 'href="/kasse/" class="current"') && str_contains($seite, '<p id="inhalt">Hallo</p>') && str_contains($seite, '/kasse/assets/x.css')
         && !str_contains($seite, '/verwaltung/server') && !str_contains($seite, 'action="/abmelden"') && str_contains($seite, 'class="modul"'), 'Rahmen für Modulseiten falsch');
     check(str_contains($seite, 'href="/verwaltung/zeiten?ansicht=urlaube"') && !str_contains($seite, 'href="/verwaltung/zeiten"'), 'Modulseite ohne Recht: Menüpunkt „Urlaube“');
     $env->users->setBasisRechte($id, ['zeiten']);
-    $mz = new KienzleModul('kasse', ['KIENZLE_MENUE' => $b->get('/_auth/kasse')->header('X-Kienzle-Menue'), 'KIENZLE_BENUTZER' => 'bert', 'REQUEST_URI' => '/kasse/']);
+    $mz = new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => $b->get('/_auth/kasse')->header('X-Praxisherz-Menue'), 'PRAXISHERZ_BENUTZER' => 'bert', 'REQUEST_URI' => '/kasse/']);
     check(str_contains($mz->rahmen('Kasse', '<p>x</p>', ['roh' => true]), 'href="/verwaltung/zeiten">'), 'Modulseite mit Recht: Öffnungszeiten in der Seitenleiste');
     $env->users->setBasisRechte($id, []);
     $start = $b->get('/')->body;
@@ -139,7 +139,7 @@ function test_mitarbeiter_ohne_otp_und_rechte_je_modul(): void {
     $env->users->setAccess($id, 'kasse', false, []);
     $env->db->store('erstadmin:kasse', (string)$id);
     $ra = $b->get('/_auth/kasse');
-    check($ra->header('X-Kienzle-Rolle') === 'admin' && $env->db->setting('erstadmin:kasse') === null, 'Installierender wird nicht Modul-Admin: ' . $ra->status . ' ' . $ra->header('X-Kienzle-Rolle') . ' ' . var_export($env->db->setting('erstadmin:kasse'), true));
+    check($ra->header('X-Praxisherz-Rolle') === 'admin' && $env->db->setting('erstadmin:kasse') === null, 'Installierender wird nicht Modul-Admin: ' . $ra->status . ' ' . $ra->header('X-Praxisherz-Rolle') . ' ' . var_export($env->db->setting('erstadmin:kasse'), true));
     check($b->get('/_auth/unbekannt')->status === 404, 'unbekanntes Modul nicht abgewiesen');
     check($b->get('/verwaltung/benutzer')->status === 403, 'Mitarbeiter in der Verwaltung');
     check(str_contains($b->get('/')->body, 'href="/kasse/"') && !str_contains($b->last->body, 'href="/beispiel/"'), 'Menü zeigt falsche Module');
@@ -149,17 +149,17 @@ function test_basis_admin_darf_in_modulen_alles(): void {
     $env = new Env();
     [$b, $id] = admin_browser($env);
     $r = $b->get('/_auth/kasse');
-    check($r->status === 204 && $r->header('X-Kienzle-Rolle') === 'admin', 'Basis-Admin ist nicht automatisch Modul-Admin');
-    check($r->header('X-Kienzle-Rechte') !== '' && count(explode(',', $r->header('X-Kienzle-Rechte'))) === count($env->modules->rightIds('kasse')), 'Basis-Admin hat nicht alle Rechte');
+    check($r->status === 204 && $r->header('X-Praxisherz-Rolle') === 'admin', 'Basis-Admin ist nicht automatisch Modul-Admin');
+    check($r->header('X-Praxisherz-Rechte') !== '' && count(explode(',', $r->header('X-Praxisherz-Rechte'))) === count($env->modules->rightIds('kasse')), 'Basis-Admin hat nicht alle Rechte');
     [$uid] = $env->user('bert');
     check($b->get('/_auth/kasse')->status === 204 && $env->users->access($uid) === [], 'Mitarbeiter ohne Zugang bekommt Zugang');
     // Seitenleiste in Modulen wie in der Basis: Admins bekommen Zähler und offene Punkte, zwischengespeichert; Mitarbeiter nichts davon
-    $menu = json_decode(rawurldecode((string)$r->header('X-Kienzle-Menue')), true);
+    $menu = json_decode(rawurldecode((string)$r->header('X-Praxisherz-Menue')), true);
     check(is_array($menu) && $menu['admin'] === true && isset($menu['zaehler']['updates'], $menu['zaehler']['einrichtung']) && is_array($menu['offen']) && is_array($menu['todo']), 'Menü der Module ohne Zähler für Admins');
     $env->db->store('menue.hinweise', json_encode(['t' => time(), 'zaehler' => ['updates' => 2, 'module' => 1, 'sicherung' => 0, 'einrichtung' => 3], 'offen' => ['/kasse/']]));
-    $menu = json_decode(rawurldecode((string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue')), true);
+    $menu = json_decode(rawurldecode((string)$b->get('/_auth/kasse')->header('X-Praxisherz-Menue')), true);
     check($menu['zaehler'] === ['updates' => 2, 'module' => 1, 'sicherung' => 0, 'einrichtung' => 3], 'Zähler nicht aus dem Zwischenspeicher');
-    $k = new KienzleModul('kasse', ['KIENZLE_MENUE' => $b->last->header('X-Kienzle-Menue'), 'KIENZLE_BENUTZER' => 'admin', 'REQUEST_URI' => '/kasse/']);
+    $k = new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => $b->last->header('X-Praxisherz-Menue'), 'PRAXISHERZ_BENUTZER' => 'admin', 'REQUEST_URI' => '/kasse/']);
     $seite = $k->rahmen('Kasse', '<p>x</p>', ['roh' => true]);
     check(str_contains($seite, 'class="badge" title="Neue Version verfügbar">2<') && str_contains($seite, 'class="logo-dot"'), 'Zähler fehlen in der Seitenleiste des Moduls');
 }
@@ -210,17 +210,17 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check($b->post('/verwaltung/praxis', ['aktion' => 'konto', 'holder' => 'Praxis Beispiel', 'iban' => 'DE02 1203 0000 0000 2020 51'])->status === 200 && str_contains($b->get('/verwaltung/praxis?bereich=konto')->body, 'DE02 1203 0000 0000 2020 51'), 'Kontodaten nicht gespeichert');
     check($b->post('/verwaltung/praxis', ['aktion' => 'steuer', 'tax_id' => '12/345/67890', 'small_business' => '1'])->status === 200 && str_contains($b->get('/verwaltung/praxis?bereich=steuer')->body, '12/345/67890'), 'Steuerangaben nicht gespeichert');
     check(Connections::phone('0151 123 456 78') === '+4915112345678' && Connections::phone('0049 151 12345678') === '+4915112345678' && Connections::phone('+43 660 1234567') === '+436601234567', 'Handynummer nicht normalisiert');
-    foreach (['030 1234567', '08651 12345', '+49 30 1234567'] as $fest) { try { Connections::phone($fest); check(false, 'Festnetznummer als Handynummer angenommen'); } catch (\Kienzle\Core\Problem $e) { } }
+    foreach (['030 1234567', '08651 12345', '+49 30 1234567'] as $fest) { try { Connections::phone($fest); check(false, 'Festnetznummer als Handynummer angenommen'); } catch (\Praxisherz\Core\Problem $e) { } }
     check(Connections::mobil('+4915112345678') && Connections::mobil('+436601234567') && !Connections::mobil('+49301234567') && !Connections::mobil('015112345678'), 'Prüfung der Handynummer falsch');
-    try { Connections::phone('12345'); check(false, 'zu kurze Nummer angenommen'); } catch (\Kienzle\Core\Problem $e) { }
+    try { Connections::phone('12345'); check(false, 'zu kurze Nummer angenommen'); } catch (\Praxisherz\Core\Problem $e) { }
     $fake = ['token_hash' => 'sms-test'];
     $code = $env->auth->smsCodeIssue($fake);
     check(preg_match('/^\d{6}$/D', $code) === 1, 'SMS-Code ohne 6 Ziffern');
-    try { $env->auth->smsCodeIssue($fake); check(false, 'zweiter Code binnen einer Minute'); } catch (\Kienzle\Core\Problem $e) { }
+    try { $env->auth->smsCodeIssue($fake); check(false, 'zweiter Code binnen einer Minute'); } catch (\Praxisherz\Core\Problem $e) { }
     check(str_contains($b->get('/verwaltung/benutzer')->body, 'Server neu starten'), 'Neustart nicht im Menü');
     check(str_contains($b->get('/verwaltung/neustart?art=server')->body, 'Server jetzt neu starten'), 'Neustart-Seite fehlt');
     check(str_contains($b->post('/verwaltung/neustart', ['art' => 'dienste'])->body, 'nicht eingerichtet'), 'Neustart ohne Dienst nicht abgelehnt');
-    \Kienzle\Core\Web::$restartUnit = __FILE__;
+    \Praxisherz\Core\Web::$restartUnit = __FILE__;
     check($b->post('/verwaltung/neustart', ['art' => 'wasanderes'])->status === 422, 'unbekannte Art angenommen');
     check($b->post('/verwaltung/neustart', ['art' => 'dienste'])->status === 200 && is_file($env->dir . '/anfragen/neustart.json'), 'Neustart-Anfrage nicht geschrieben');
     check(str_contains(implode("\n", $env->audit->recent()), 'neustart dienste'), 'Neustart nicht protokolliert');
@@ -464,7 +464,7 @@ function test_passkey_anmelden_ersetzt_passwort_und_code(): void {
     $env = new Env();
     [$b, $id] = admin_browser($env);
     $b->get('/konto');
-    $opt = $b->post('/konto/passkey/optionen', [], ['x-kienzle-csrf' => $b->csrf]);
+    $opt = $b->post('/konto/passkey/optionen', [], ['x-praxisherz-csrf' => $b->csrf]);
     check($opt->status === 200, 'Passkey-Optionen: ' . $opt->body);
     $device = new SoftAuthenticator();
     $reg = $b->post('/konto/passkey', ['json' => json_encode($device->create(json_decode($opt->body, true)) + ['label' => 'Laptop Empfang'])]);
@@ -483,7 +483,7 @@ function test_passkey_nur_unter_dem_servernamen(): void {
     $env->user('bert');
     $b = new Browser($env); $b->host = '192.0.2.5';
     $r = $b->post('/anmelden/passkey/optionen');
-    check($r->status === 409 && str_contains($r->body, 'https://kienzle.example.org'), 'Passkey über IP-Adresse angeboten');
+    check($r->status === 409 && str_contains($r->body, 'https://praxisherz.example.org'), 'Passkey über IP-Adresse angeboten');
 }
 
 function test_passkey_hinzufuegen_braucht_bestaetigung(): void {
@@ -491,8 +491,8 @@ function test_passkey_hinzufuegen_braucht_bestaetigung(): void {
     [$b] = admin_browser($env);
     $b->get('/konto');
     $env->db->query('UPDATE sessions SET confirmed_at=0');
-    check($b->post('/konto/passkey/optionen', [], ['x-kienzle-csrf' => $b->csrf])->status === 403, 'Passkey ohne frische Bestätigung hinzufügbar');
-    check($b->req('POST', '/konto/passkey/optionen', [], ['x-kienzle-csrf' => 'falsch'])->status === 403, 'Passkey-Optionen ohne CSRF');
+    check($b->post('/konto/passkey/optionen', [], ['x-praxisherz-csrf' => $b->csrf])->status === 403, 'Passkey ohne frische Bestätigung hinzufügbar');
+    check($b->req('POST', '/konto/passkey/optionen', [], ['x-praxisherz-csrf' => 'falsch'])->status === 403, 'Passkey-Optionen ohne CSRF');
 }
 
 function test_passkey_bestaetigt_heikle_aktion(): void {
@@ -500,13 +500,13 @@ function test_passkey_bestaetigt_heikle_aktion(): void {
     [$b, $id] = admin_browser($env);
     $b->get('/konto');
     $device = new SoftAuthenticator();
-    $opt = json_decode($b->post('/konto/passkey/optionen', [], ['x-kienzle-csrf' => $b->csrf])->body, true);
+    $opt = json_decode($b->post('/konto/passkey/optionen', [], ['x-praxisherz-csrf' => $b->csrf])->body, true);
     $b->post('/konto/passkey', ['json' => json_encode($device->create($opt))]);
     $env->db->query('UPDATE sessions SET confirmed_at=0');
     $b->get('/bestaetigen?weiter=/verwaltung/benutzer');
     check(str_contains($b->last->body, 'data-passkey-confirm'), 'Passkey-Bestätigung nicht angeboten');
-    $o = json_decode($b->post('/bestaetigen/passkey/optionen', [], ['x-kienzle-csrf' => $b->csrf])->body, true);
-    $r = $b->post('/bestaetigen/passkey', ['json' => json_encode($device->get($o) + ['weiter' => '/verwaltung/benutzer'])], ['x-kienzle-csrf' => $b->csrf]);
+    $o = json_decode($b->post('/bestaetigen/passkey/optionen', [], ['x-praxisherz-csrf' => $b->csrf])->body, true);
+    $r = $b->post('/bestaetigen/passkey', ['json' => json_encode($device->get($o) + ['weiter' => '/verwaltung/benutzer'])], ['x-praxisherz-csrf' => $b->csrf]);
     check($r->status === 200 && $b->get('/verwaltung/benutzer')->status === 200, 'Passkey-Bestätigung wirkt nicht: ' . $r->body);
 }
 
@@ -547,8 +547,8 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
     $env = new Env();
     $mods = $env->modules->all();
     $mods['kasse']['web']['personen'] = true;
-    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
-    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    $env->modules = \Praxisherz\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
     [$bert] = $env->user('bert');
     $env->users->setAccess($bert, 'kasse', false, ['paid']);
     [$carla] = $env->user('carla');
@@ -558,42 +558,42 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $auth = $b->get('/_auth/kasse');
-    $k = new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$auth->header('X-Kienzle-Personen')]);
+    $k = new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => (string)$auth->header('X-Praxisherz-Personen')]);
     $p = $k->personen();
     check(array_column($p, 'login') === ['bert', 'carla'] && $p[0]['rechte'] === ['paid'] && $p[1]['admin'] === true && $p[0]['name'] === 'Bert', 'Personenliste für das Modul falsch');
-    check($b->get('/_auth/beispiel')->status === 403 && (string)$auth->header('X-Kienzle-Personen') !== '', 'Personenliste fehlt');
+    check($b->get('/_auth/beispiel')->status === 403 && (string)$auth->header('X-Praxisherz-Personen') !== '', 'Personenliste fehlt');
     $env->users->setAccess($dora, 'beispiel', false, []);
     $env->users->setAccess($dora, 'kasse', false, ['paid']);
-    check(count((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen()) === 2, 'Liste wird kurz zwischengespeichert');
+    check(count((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Personen')]))->personen()) === 2, 'Liste wird kurz zwischengespeichert');
     $env->users->setAccess($bert, 'beispiel', true, []);
-    check((string)$b->get('/_auth/beispiel')->header('X-Kienzle-Personen') === '', 'Personenliste an ein Modul ohne [web] personen');
+    check((string)$b->get('/_auth/beispiel')->header('X-Praxisherz-Personen') === '', 'Personenliste an ein Modul ohne [web] personen');
     // personen = "alle": auch Konten ohne Zugang zum Modul, dann ohne Rechte (z. B. Personal: Akte mit einem Konto verknüpfen)
     $mods['kasse']['web']['personen'] = 'alle';
-    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
-    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    $env->modules = \Praxisherz\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
     [$emil] = $env->user('emil');
     $env->db->store('personen.kasse', '');
-    $p = (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen();
+    $p = (new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Personen')]))->personen();
     $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
     check(count($e) === 1 && $e[0]['rechte'] === [] && $e[0]['admin'] === false && in_array('bert', array_column($p, 'login'), true), 'personen = "alle" liefert auch Konten ohne Zugang: ' . json_encode(array_column($p, 'login')));
-    check(!array_key_exists('email', $e[0]) && !str_contains(rawurldecode((string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')), '"e":'), 'ohne personen = "kontakt" keine Kontaktdaten');
+    check(!array_key_exists('email', $e[0]) && !str_contains(rawurldecode((string)$b->get('/_auth/kasse')->header('X-Praxisherz-Personen')), '"e":'), 'ohne personen = "kontakt" keine Kontaktdaten');
     // personen = "kontakt": dazu bestätigte E-Mail-Adresse und Handynummer (Personal: Kontaktdaten der Akte kommen aus dem Konto)
     $mods['kasse']['web']['personen'] = 'kontakt';
-    $env->modules = \Kienzle\Core\Modules::fromArray(array_values($mods));
-    $env->users = new \Kienzle\Core\Users($env->db, $env->secrets, $env->modules);
+    $env->modules = \Praxisherz\Core\Modules::fromArray(array_values($mods));
+    $env->users = new \Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
     $env->db->store('mail.adresse.' . $emil, 'emil@example.org');
     $env->users->handySetzen($emil, '0151 23456789');
     $env->db->store('personen.kasse', '');
-    $p = (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Personen')]))->personen();
+    $p = (new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Personen')]))->personen();
     $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
     $bp = array_values(array_filter($p, fn($x) => $x['login'] === 'bert'));
     check(count($e) === 1 && $e[0]['email'] === 'emil@example.org' && $e[0]['handy'] === '0151 23456789' && $bp[0]['email'] === '' && $bp[0]['handy'] === '', 'personen = "kontakt" liefert E-Mail und Handynummer: ' . json_encode($e));
-    check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","e":"keine adresse","m":"<b>"}]')]))->personen()[0] + [] === ['login' => 'eva', 'name' => 'Eva', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 0, 'email' => '', 'handy' => ''], 'Kontaktdaten werden geprüft');
-    check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","f":3},{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 3
-        && (new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 0 && $e[0]['farbe'] === $env->users->farbe($emil), 'Farbe der Person in der Personenliste, Unsinn verworfen');
-    $menue = (new KienzleModul('kasse', ['KIENZLE_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue')]))->menue();
+    check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","e":"keine adresse","m":"<b>"}]')]))->personen()[0] + [] === ['login' => 'eva', 'name' => 'Eva', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 0, 'email' => '', 'handy' => ''], 'Kontaktdaten werden geprüft');
+    check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","f":3},{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 3
+        && (new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 0 && $e[0]['farbe'] === $env->users->farbe($emil), 'Farbe der Person in der Personenliste, Unsinn verworfen');
+    $menue = (new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Menue')]))->menue();
     check($menue['farbe'] >= 1 && $menue['farbe'] <= 10 && $menue['login'] !== '', 'Menü der Module nennt die Farbe der Person');
-    check((new KienzleModul('kasse', ['KIENZLE_PERSONEN' => rawurlencode('[{"l":"../x","n":"X"},{"l":"eva","n":"","g":[1,"MFA"]}]')]))->personen()
+    check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"../x","n":"X"},{"l":"eva","n":"","g":[1,"MFA"]}]')]))->personen()
         === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => [], 'farbe' => 0]], 'Personenliste wird nicht geprüft');
 }
 
@@ -666,7 +666,7 @@ function test_restzeit_der_sitzung_und_hintergrundabfragen(): void {
     $vorher = $ablauf();
     $j = json_decode($b->get('/sitzung/stand?bleiben=1')->body, true);
     check($j['rest'] >= 1795 && $ablauf() > $vorher, '„Angemeldet bleiben“ verlängert: ' . $b->last->body);
-    check(str_contains((string)$b->get('/_auth/kasse')->header('X-Kienzle-Menue'), rawurlencode('"sitzung":1800')), 'Modulseiten erfahren die Zeit bis zur Abmeldung');
+    check(str_contains((string)$b->get('/_auth/kasse')->header('X-Praxisherz-Menue'), rawurlencode('"sitzung":1800')), 'Modulseiten erfahren die Zeit bis zur Abmeldung');
     Auth::$now = time() + 1200 + 1801;
     check($b->get('/sitzung/stand')->status === 401, 'nach Ablauf: abgemeldet');
     Auth::$now = null;
@@ -676,9 +676,9 @@ function test_restzeit_der_sitzung_und_hintergrundabfragen(): void {
 
 function test_diagnose_paket(): void {
     // Diagnose-Paket: nur Technik; Adressen, E-Mail-Adressen und Rechnernamen aus freiem Text werden unkenntlich.
-    check(\Kienzle\Core\Diagnose::sauber("Fehler bei 192.0.2.17:443 und 2001:db8:0:1::5, max@example.org, kienzle.praxis.internal, core-0.22.0.tar.gz\x07") === 'Fehler bei [Adresse]:443 und [Adresse], [E-Mail], [Name], core-0.22.0.tar.gz' && \Kienzle\Core\Diagnose::sauber('um 12:30:45 Uhr') === 'um 12:30:45 Uhr',
-        'Unkenntlich: ' . \Kienzle\Core\Diagnose::sauber('Fehler bei 192.0.2.17:443 und 2001:db8:0:1::5, max@example.org, kienzle.praxis.internal, core-0.22.0.tar.gz'));
-    $t = \Kienzle\Core\Diagnose::text('0.22.0-beta.78', ['kasse' => ['module' => ['version' => '2.3.4-beta.75', 'core_api' => '2']]], ['ram' => ['frei' => 6.0 * 1073741824, 'gesamt' => 8.0 * 1073741824], 'cpu' => ['prozent' => 12, 'kerne' => 4, 'last' => 0.5], 'laufzeit' => 7300],
+    check(\Praxisherz\Core\Diagnose::sauber("Fehler bei 192.0.2.17:443 und 2001:db8:0:1::5, max@example.org, praxisherz.praxis.internal, core-0.22.0.tar.gz\x07") === 'Fehler bei [Adresse]:443 und [Adresse], [E-Mail], [Name], core-0.22.0.tar.gz' && \Praxisherz\Core\Diagnose::sauber('um 12:30:45 Uhr') === 'um 12:30:45 Uhr',
+        'Unkenntlich: ' . \Praxisherz\Core\Diagnose::sauber('Fehler bei 192.0.2.17:443 und 2001:db8:0:1::5, max@example.org, praxisherz.praxis.internal, core-0.22.0.tar.gz'));
+    $t = \Praxisherz\Core\Diagnose::text('0.22.0-beta.78', ['kasse' => ['module' => ['version' => '2.3.4-beta.75', 'core_api' => '2']]], ['ram' => ['frei' => 6.0 * 1073741824, 'gesamt' => 8.0 * 1073741824], 'cpu' => ['prozent' => 12, 'kerne' => 4, 'last' => 0.5], 'laufzeit' => 7300],
         [['title' => 'Sicherung eingerichtet', 'state' => 'done'], ['title' => 'Mail an chef@example.org', 'state' => 'error'], ['title' => 'Logo', 'state' => 'open', 'optional' => true]],
         ['channel' => 'beta', 'state' => 'idle', 'step' => '', 'message' => '', 'available' => [['version' => '0.22.0-beta.79']], 'log' => ['Lade von 192.0.2.9']], ['eingerichtet' => true, 'letzte_sicherung' => ['zeit' => 1795000000, 'ok' => false], 'warnungen' => ['Ziel nas.praxis.internal nicht erreichbar']], 'active', 1795000000);
     foreach (['Basis: 0.22.0-beta.78', 'Modul kasse: 2.3.4-beta.75 (core_api 2)', 'Arbeitsspeicher: 6,0 GB frei von 8,0 GB', 'Prozessor: 12 % Last, 4 Kerne', 'Temperatur: kein Sensor', '1 von 3 Punkten erledigt.', '- FEHLER: Mail an [E-Mail]', '- offen (freiwillig): Logo',
@@ -703,7 +703,7 @@ function test_rechte_vorlagen_fuer_neue_module(): void {
     // Module schlagen mit „mfa = true“ vor, was die MFA braucht. Unveränderte Gruppen enthalten es von selbst; für angepasste Gruppen
     // fragt die Basis nach dem Installieren nach (übernehmen oder ablehnen).
     $env = new Env();
-    $g = new Kienzle\Core\Groups($env->db, $env->modules);
+    $g = new Praxisherz\Core\Groups($env->db, $env->modules);
     check($g->vorschlaege() === [], 'ohne angepasste Gruppen kein Vorschlag');
     $g->set('MFA', [], $g->get('MFA')['rechte']);       // Admin hat die Gruppe einmal gespeichert
     $mods = $env->modules->all();
@@ -711,14 +711,14 @@ function test_rechte_vorlagen_fuer_neue_module(): void {
     $neu['module']['id'] = 'aufgaben'; $neu['module']['name'] = 'Aufgaben'; $neu['web']['path'] = '/aufgaben';
     $neu['rights'] = [['id' => 'abhaken', 'label' => 'Aufgaben: abhaken', 'mfa' => true], ['id' => 'listen', 'label' => 'Aufgaben: Listen pflegen', 'mfa' => false]];
     $mods['aufgaben'] = $neu;
-    $env->modules = Kienzle\Core\Modules::fromArray(array_values($mods));
-    $g = new Kienzle\Core\Groups($env->db, $env->modules);
+    $env->modules = Praxisherz\Core\Modules::fromArray(array_values($mods));
+    $g = new Praxisherz\Core\Groups($env->db, $env->modules);
     check(in_array('aufgaben:abhaken', $g->defaults()['MFA']['rechte'], true) && !in_array('aufgaben:listen', $g->defaults()['MFA']['rechte'], true) && in_array('aufgaben:listen', $g->defaults()['Arzt']['rechte'], true), 'Vorgabe: MFA bekommt das vorgeschlagene Recht, Arzt alle');
     check(!array_filter($g->get('MFA')['rechte'], fn($r) => str_starts_with($r, 'aufgaben:')), 'angepasste Gruppe bekommt neue Module nicht von selbst');
     $v = $g->vorschlaege();
     check(count($v) === 1 && $v[0]['gruppe'] === 'MFA' && $v[0]['modul'] === 'aufgaben' && $v[0]['rechte'] === ['aufgaben:abhaken'] && $v[0]['texte'] === ['Aufgaben: abhaken'] && !$v[0]['admin'], 'Vorschlag: ' . json_encode($v));
     $threw = false;
-    try { $g->vorschlagErledigen('MFA', 'kasse', true); } catch (Kienzle\Core\Problem) { $threw = true; }
+    try { $g->vorschlagErledigen('MFA', 'kasse', true); } catch (Praxisherz\Core\Problem) { $threw = true; }
     check($threw, 'unbekannter Vorschlag abgelehnt');
     $g->vorschlagErledigen('MFA', 'aufgaben', true);
     check(in_array('aufgaben:abhaken', $g->get('MFA')['rechte'], true) && in_array('kasse:paid', $g->get('MFA')['rechte'], true) && $g->vorschlaege() === [], 'angenommen: Recht ergänzt, Vorhandenes bleibt');
@@ -736,7 +736,7 @@ function test_rechte_vorlagen_fuer_neue_module(): void {
     $seite = $b->get('/verwaltung/benutzer')->body;
     check(str_contains($seite, '<section class="card" id="rechte-vorschlag">') && str_contains($seite, 'Aufgaben → Gruppe Admin') && str_contains($seite, 'value="vorschlag-ja"') && str_contains($seite, 'value="vorschlag-nein"'), 'Kasten auf der Benutzerseite');
     $b->post('/verwaltung/gruppen', ['aktion' => 'vorschlag-ja', 'name' => 'Admin', 'modul' => 'aufgaben']);
-    check((string)$b->last->header('Location') === '/verwaltung/benutzer' && in_array('aufgaben', (new Kienzle\Core\Groups($env->db, $env->modules))->get('Admin')['admin'], true), 'Annahme über die Seite: Admin des Moduls');
+    check((string)$b->last->header('Location') === '/verwaltung/benutzer' && in_array('aufgaben', (new Praxisherz\Core\Groups($env->db, $env->modules))->get('Admin')['admin'], true), 'Annahme über die Seite: Admin des Moduls');
     $b->post('/verwaltung/gruppen', ['aktion' => 'vorschlag-nein', 'name' => 'Admin', 'modul' => 'beispiel']);
     check(!str_contains($b->get('/verwaltung/benutzer')->body, 'id="rechte-vorschlag"'), 'nach Annahme und Ablehnung kein Kasten mehr');
 }

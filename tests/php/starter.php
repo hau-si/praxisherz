@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\{Modules, Starter, Web};
+use Praxisherz\Core\{Modules, Starter, Web};
 
 function st_env(): array {
     $env = new Env();
@@ -15,7 +15,7 @@ function st_env(): array {
     }
     $env->modules = Modules::fromArray($mods);
     $crt = $env->dir . '/server.crt';
-    exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=kienzle.example.org -days 2 2>/dev/null', $o, $code);
+    exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=praxisherz.example.org -days 2 2>/dev/null', $o, $code);
     check($code === 0 && is_file($crt), 'Testzertifikat nicht erzeugt');
     copy($crt, $env->dir . '/ca.crt');   // Zertifizierungsstelle neben server.crt (im Test dasselbe selbstsignierte Zertifikat)
     $st = new Starter($env->db, $env->secrets, $env->config, dirname(__DIR__, 2) . '/core', $crt);
@@ -23,7 +23,7 @@ function st_env(): array {
 }
 
 function st_web(Env $env, Starter $st, $b): void {
-    $b->web = fn() => new Web($env->config, $env->db, $env->users, new Kienzle\Core\Auth($env->db, $env->users, $env->audit, $b->ip), $env->passkeys, $env->modules, $env->audit,
+    $b->web = fn() => new Web($env->config, $env->db, $env->users, new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, $b->ip), $env->passkeys, $env->modules, $env->audit,
         static fn(string $uri) => '<svg/>', null, null, null, null, null, null, null, null, null, $st);
 }
 
@@ -59,15 +59,15 @@ function test_seite_und_paket(): void {
     $zip = $b->get('/verwaltung/arbeitsplaetze/linux.zip');
     check($zip->status === 200 && $zip->header('Content-Type') === 'application/zip' && str_starts_with($zip->body, "PK\x03\x04"), 'ZIP');
     check(str_contains($zip->body, 'install-linux.sh') && str_contains($zip->body, 'schemas.txt') && str_contains($zip->body, 'praxisherz-igel') && str_contains($zip->body, '"/starter/kasse"'), 'Paketinhalt');
-    check(str_contains($zip->body, '"praxisherz-kasse": "/starter/kasse"') && !str_contains($zip->body, '"kienzle-kasse"'), 'Paket richtet nur die Adresse praxisherz-… ein');
-    check(str_contains($zip->body, $st->key()) && str_contains($zip->body, '"server_url": "https://kienzle.example.org"'), 'client.json');
+    check(str_contains($zip->body, '"praxisherz-kasse": "/starter/kasse"'), 'Paket richtet die Adresse praxisherz-… ein');
+    check(str_contains($zip->body, $st->key()) && str_contains($zip->body, '"server_url": "https://praxisherz.example.org"'), 'client.json');
     check(str_contains($zip->body, 'ca.crt'), 'Paket enthält die Zertifizierungsstelle');
     check(preg_match('/"server_ips": \[\s*"192\.0\.2\.5"\s*\]/', $zip->body) === 1, 'Paket nennt die IP-Adresse des Servers (falls der PC den Namen nicht kennt)');
-    check(!str_contains(json_encode($st->files('linux', ['praxisherz-kasse' => '/starter/kasse'], 'https://kienzle.example.org', [], ['x', '::1'])['client.json']), 'server_ips'), 'nur gültige IPv4-Adressen');
+    check(!str_contains(json_encode($st->files('linux', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org', [], ['x', '::1'])['client.json']), 'server_ips'), 'nur gültige IPv4-Adressen');
     check($b->get('/verwaltung/arbeitsplaetze/amiga.zip')->status === 404, 'unbekanntes System');
-    $mitDrucker = $st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://kienzle.example.org', [['name' => 'vKasse', 'url' => 'http://kienzle.example.org:631/printers/vKasse', 'papier' => 'A4']]);
-    check(($mitDrucker['drucker.txt']['data'] ?? '') === "vKasse|http://kienzle.example.org:631/printers/vKasse|A4\n" && isset($mitDrucker['install-drucker.ps1']), 'Paket ohne Druckerliste');
-    check(!isset($st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://kienzle.example.org')['drucker.txt']), 'drucker.txt ohne Drucker');
+    $mitDrucker = $st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org', [['name' => 'vKasse', 'url' => 'http://praxisherz.example.org:631/printers/vKasse', 'papier' => 'A4']]);
+    check(($mitDrucker['drucker.txt']['data'] ?? '') === "vKasse|http://praxisherz.example.org:631/printers/vKasse|A4\n" && isset($mitDrucker['install-drucker.ps1']), 'Paket ohne Druckerliste');
+    check(!isset($st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org')['drucker.txt']), 'drucker.txt ohne Drucker');
     $alt = $st->key();
     $vorher = $st->key();
     check($b->post('/verwaltung/arbeitsplaetze', ['aktion' => 'erneuern'])->status >= 400 && $st->key() === $vorher, 'Erneuern ohne Bestätigung darf nichts ändern');
@@ -83,7 +83,7 @@ function test_ohne_startkontexte(): void {
     [$b] = admin_browser($env); st_web($env, $st, $b);
     $page = $b->get('/hilfe/arbeitsplatz');
     check($page->status === 200 && !str_contains($page->body, 'id="paket"'), 'Paketabschnitt ohne Startkontexte');
-    problem(fn() => $st->files('linux', [], 'https://kienzle.example.org'), 404, 'Paket ohne Kontexte');
+    problem(fn() => $st->files('linux', [], 'https://praxisherz.example.org'), 404, 'Paket ohne Kontexte');
 }
 
 run_tests();

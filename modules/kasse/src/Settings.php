@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Einstellungen aus der Weboberfläche. Sie liegen verschlüsselt in der Datenbank und
@@ -17,7 +17,7 @@ final class Settings {
             'mode' => ['type' => 'choice', 'label' => 'Betrieb', 'choices' => ['mock' => 'Testmodus (keine echten Zahlungen)', 'live' => 'Live (echte Kartenzahlungen)']],
             'api_key' => ['type' => 'secret', 'label' => 'SumUp API-Key', 'help' => 'SumUp → Einstellungen → Für Entwickler → API Keys (geheimer Schlüssel)'],
             'affiliate_key' => ['type' => 'secret', 'label' => 'SumUp Affiliate-Key'],
-            'app_id' => ['type' => 'string', 'label' => 'SumUp App-ID', 'default' => 'de.kienzle.sumup'],
+            'app_id' => ['type' => 'string', 'label' => 'SumUp App-ID', 'default' => 'de.praxisherz.sumup'],
             'merchant_code' => ['type' => 'string', 'label' => 'SumUp Händlercode', 'help' => 'z. B. MK01A8C2'],
             'reader_id' => ['type' => 'string', 'label' => 'SumUp Reader-ID', 'help' => 'Beginnt mit rdr_; Herkunft siehe Hinweis (?)'],
         ]],
@@ -154,16 +154,12 @@ final class Settings {
         try {
             return new Config(self::merge($base->values, $overrides));
         } catch (\RuntimeException $e) {
-            error_log('kienzle-kasse: gespeicherte Einstellungen ungültig, verwende Konfigurationsdatei: ' . $e->getMessage());
+            error_log('praxisherz-kasse: gespeicherte Einstellungen ungültig, verwende Konfigurationsdatei: ' . $e->getMessage());
             return $base;
         }
     }
 
     public static function merge(array $values, array $overrides): array {
-        // Frühere Einstellung „T2med-Rechnungen immer automatisch drucken“ gilt, bis „Zahlung & Druck“ gespeichert ist.
-        if (is_bool($overrides['office_printing']['invoice_auto'] ?? null) && !isset($overrides['ablauf']['rechnung'])) {
-            $overrides['ablauf']['rechnung'] = $overrides['office_printing']['invoice_auto'] ? 'immer' : 'nie';
-        }
         foreach ($overrides as $section => $keys) {
             if (!is_array($keys) || !isset(self::SCHEMA[$section]) && $section !== 'internal') continue;
             // Nur Felder der Oberfläche: Verbindungen und Grundwerte von Praxisherz lassen sich nicht überschreiben.
@@ -284,7 +280,7 @@ final class Settings {
         $raw = base64_decode($cipher, true);
         if ($raw === false || strlen($raw) < 40) return [];
         $json = sodium_crypto_secretbox_open(substr($raw, 24), substr($raw, 0, 24), hex2bin($base->get('app', 'encryption_key')));
-        if ($json === false) { error_log('kienzle-kasse: gespeicherte Einstellungen nicht lesbar (Schlüssel geändert?)'); return []; }
+        if ($json === false) { error_log('praxisherz-kasse: gespeicherte Einstellungen nicht lesbar (Schlüssel geändert?)'); return []; }
         $data = json_decode($json, true);
         return is_array($data) ? $data : [];
     }

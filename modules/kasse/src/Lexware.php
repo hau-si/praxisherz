@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Lexware Office (früher lexoffice), öffentliche Schnittstelle: jede Zahlung als Beleg („salesinvoice“), ein Storno als

@@ -11,7 +11,7 @@
     los.disabled = true;
     status.textContent = 'Wird hochgeladen und umgewandelt … (bei langen Stücken bis zu einer Minute)';
     fetch(los.dataset.ziel, {method: 'POST', credentials: 'same-origin', body: datei,
-      headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': los.dataset.csrf}})
+      headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-CSRF': los.dataset.csrf}})
       .then(r => r.text().then(t => { let j = null; try { j = JSON.parse(t); } catch (e) { j = null; } return {ok: r.ok, status: r.status, j}; }))
       .then(r => {
         if (r.ok && r.j && r.j.ok) { location.href = location.pathname + '?hochgeladen=1#wartemusik'; return; }
@@ -75,7 +75,7 @@ document.addEventListener('click', (e) => {
 // ---- Telefonverzeichnis aus T2med: Suchfeld oben, „Akte“, Wählen aus der Suche, Laden nach dem Aufruf aus T2med ----------
 (() => {
   const box = document.querySelector('.tf-suche');
-  const csrf = box ? box.dataset.csrf : (document.querySelector('input[name="kienzle-csrf"]') || {}).value || '';
+  const csrf = box ? box.dataset.csrf : (document.querySelector('input[name="praxisherz-csrf"]') || {}).value || '';
   const basis = location.pathname.replace(/^(\/[a-z0-9-]+).*$/, '$1');
   const hinweis = (text, fehler, link) => {
     let h = document.getElementById('tf-hinweis');
@@ -93,7 +93,7 @@ document.addEventListener('click', (e) => {
   const akte = (nr) => post('/arbeitsplatz/akte', {modul: 'telefon', csrf: csrf, patientennummer: String(nr)})
     .then(r => r.ok ? hinweis('Akte wird in T2med geöffnet (' + (r.j.platz || 'dieser PC') + ').') : hinweis(r.j.error || ('Akte öffnen nicht möglich (HTTP ' + r.status + ').'), true, r.j.waehlen))
     .catch(() => hinweis('Keine Verbindung zum Server.', true));
-  const waehlen = (nr) => post(box.dataset.waehlen, {nummer: nr}, {'X-Kienzle-CSRF': csrf})
+  const waehlen = (nr) => post(box.dataset.waehlen, {nummer: nr}, {'X-Praxisherz-CSRF': csrf})
     .then(r => hinweis(r.ok ? r.j.meldung : (r.j.fehler || 'Wählen nicht möglich.'), !r.ok)).catch(() => hinweis('Keine Verbindung zum Server.', true));
   document.addEventListener('click', (e) => {
     const a = e.target.closest('.tf-akte');
@@ -163,7 +163,7 @@ document.addEventListener('click', (e) => {
   }
   // Patient dieses Tabs für alle Module (core.js). Im Telefon gilt er nur an diesem Arbeitsplatz (Browser); „tf-ph“ = Kennung, die das Telefon führt.
   const PH = window.Praxisherz && window.Praxisherz.patient, TF_PH = 'tf-ph';
-  const formPost = (pfad, daten) => fetch(basis + pfad, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams(Object.assign({'kienzle-csrf': csrf}, daten))})
+  const formPost = (pfad, daten) => fetch(basis + pfad, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams(Object.assign({'praxisherz-csrf': csrf}, daten))})
     .then(r => r.json().catch(() => ({})).then(j => ({ok: r.ok, j})));
   const tfPh = () => { try { return sessionStorage.getItem(TF_PH) || ''; } catch (e) { return ''; } };
   const tfPhSetzen = (id) => { try { if (id) sessionStorage.setItem(TF_PH, id); else sessionStorage.removeItem(TF_PH); } catch (e) { /* ohne sessionStorage */ } };
@@ -194,14 +194,14 @@ document.addEventListener('click', (e) => {
   };
   // Aufruf aus T2med: „Telefonverzeichnis laden“ (Schritt für Schritt) oder „Akteneintrag aus Telefon“ (Server antwortet mit akte/weiter).
   // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
-  const m = (() => { let h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('kienzle-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('kienzle-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
+  const m = (() => { let h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('praxisherz-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('praxisherz-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
   if (!m) uebernehmen();
   if (m) {
     history.replaceState(null, '', location.pathname + location.search);
     const anzeige = document.getElementById('tf-laden');
     const zeige = (t, fehler) => { if (anzeige) { anzeige.hidden = false; anzeige.className = 'tf-laden' + (fehler ? ' fehler' : ''); anzeige.textContent = t; } };
     zeige('Aufruf aus T2med wird verarbeitet, Patient wird geladen …');
-    const schritt = () => post(basis + '/verzeichnis/schritt', {code: m[1]}, {'X-Kienzle-CSRF': csrf}).then((r) => {
+    const schritt = () => post(basis + '/verzeichnis/schritt', {code: m[1]}, {'X-Praxisherz-CSRF': csrf}).then((r) => {
       if (!r.ok) { zeige(r.j.fehler || ('Laden abgebrochen (HTTP ' + r.status + ').'), true); return; }
       if (r.j.akte) {
         // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Sono, Fragebogen übernehmen ihn beim Öffnen).
@@ -332,7 +332,7 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   let aktiv = false;
   const zeigen = (anteil, text) => { balken.value = Math.round(anteil * 100); status.textContent = text; };
   const senden = (url, koerper) => fetch(url, {method: 'POST', credentials: 'same-origin', body: koerper,
-    headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': ablage.dataset.csrf, 'X-Praxisherz-Hintergrund': '1'}})
+    headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-CSRF': ablage.dataset.csrf, 'X-Praxisherz-Hintergrund': '1'}})
     .then(r => r.text().then(t => {
       let j = null;
       try { j = JSON.parse(t); } catch (e) { j = null; }
@@ -513,7 +513,7 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     try {
       for (let von = 0; von < d.size; von += teil) {
         const r = await fetch(box.dataset.tfFirmware + '?modell=' + encodeURIComponent(m) + '&von=' + von + '&gesamt=' + d.size, {method: 'POST', credentials: 'same-origin',
-          headers: {'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': box.dataset.csrf, 'X-Telefon-Datei': encodeURIComponent(d.name)}, body: d.slice(von, von + teil)});
+          headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-CSRF': box.dataset.csrf, 'X-Telefon-Datei': encodeURIComponent(d.name)}, body: d.slice(von, von + teil)});
         const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.ok) throw new Error(j.fehler || 'Hochladen nicht möglich (HTTP ' + r.status + ').');
         balken.value = Math.round(100 * j.stand / d.size);
@@ -534,7 +534,7 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   const box = document.getElementById('tf-sms-wahl');
   if (!box || !window.Praxisherz || !window.Praxisherz.patientWahl) return;
   const basis = location.pathname.replace(/^(\/[a-z0-9-]+).*$/, '$1');
-  const csrf = (document.querySelector('input[name="kienzle-csrf"]') || {}).value || '';
+  const csrf = (document.querySelector('input[name="praxisherz-csrf"]') || {}).value || '';
   const jetzt = box.dataset.nr || '';
   const gehe = (nr) => { if (nr !== jetzt) location.href = basis + '/sms' + (nr ? '?nr=' + encodeURIComponent(nr) : ''); };
   window.Praxisherz.patientWahl(box, {modul: 'telefon', csrf,

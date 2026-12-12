@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.33
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-sono` (vorher `ks-sono`), Datenordner `/var/lib/praxisherz/sono`, Dienste `praxisherz-sono-…`, Programm unter `/opt/praxisherz/sono`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.32
 
 - **Löschen nur noch in der Befundkarte (Wunsch des Nutzers 11.12.2026):** Der rote Löschknopf mit Rückfrage steht unten in der Befundkarte neben „PDF ansehen“ (offene wie fertige Befunde; „Von der Warteliste nehmen“ ebenso dort). In der Patientenkarte oben gibt es wie in den anderen Modulen nur noch „Patient entfernen“: Der Patient verschwindet aus der Ansicht und aus dem Tab, die Untersuchung bleibt.

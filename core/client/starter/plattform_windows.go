@@ -203,7 +203,7 @@ func (w *windowsPlattform) Symbol(programm string) error {
 // ein zweiter Start der Aufgabe), höchstens eine Minute warten; der Mutex wird frei, wenn der andere endet.
 func einzigerDienst() bool {
 	runtime.LockOSThread() // der Mutex gehört dem Thread, der ihn hält; der Hauptthread bleibt bis zum Ende bestehen
-	h, _, _ := pCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(w16(`Global\KienzleAgentDienst`))))
+	h, _, _ := pCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(w16(`Global\PraxisherzAgentDienst`))))
 	if h == 0 {
 		return true
 	}

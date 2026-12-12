@@ -2,8 +2,8 @@
 declare(strict_types=1);
 // Modul personal: Urlaub (Antrag, Genehmigung, Urlaubskonto mit Übertrag und Verfall, Feiertage aus der Basis), Abwesenheiten und Stundenkonto. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzlePersonal\{Ansicht, Konto, Personal, Speicher, Urlaub, UrlaubAnsicht, Zeiten};
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+use PraxisherzPersonal\{Ansicht, Konto, Personal, Speicher, Urlaub, UrlaubAnsicht, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -16,7 +16,7 @@ $annaWer = ['login' => 'anna', 'name' => 'Anna Muster'];
 $jetzt = static function (string $wann): void { Zeiten::$jetzt = (int)strtotime($wann); };
 $jetzt('2027-02-01 09:00');   // Montag
 
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 17, 'Schema 17');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 18, 'Schema 18');
 $a = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01'], ['anna', 'ben'], $erika);
 $b = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa', 'login' => 'ben', 'geburt' => '1995-01-01', 'eintritt' => '2027-04-15', 'berufsjahre_ab' => '2018-01-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($a, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '5', 'wt' => ['1', '2', '4', '5'], 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -352,7 +352,7 @@ check(!Urlaub::feiertag('2027-03-26') && !Urlaub::feiertag('2027-05-01'), 'die L
 check(Urlaub::feiertageImJahr(2027) === ['2027-01-28' => 'Erfundener Feiertag im Januar', '2027-12-27' => 'Erfundener Feiertag'] && Urlaub::feiertageWerktags(2027) === 2
     && Urlaub::feiertageImJahr(2028) === [] && Urlaub::feiertageImJahr(2030) === null && Urlaub::feiertageWerktags(2025) === null, 'Feiertage je Jahr für Rechner und Anzeige');
 $rv = Urlaub::stand((int)$anna['id'], '2027-02-01');
-check($rv !== null && \KienzlePersonal\Tarif::rechner($anna, $rv, '2027-02-01')['feiertage'] === 2 && \KienzlePersonal\Tarif::rechner($anna, $rv, '2030-02-01')['feiertage'] === (int)\KienzlePersonal\Tarif::einstellung("feiertage"),
+check($rv !== null && \PraxisherzPersonal\Tarif::rechner($anna, $rv, '2027-02-01')['feiertage'] === 2 && \PraxisherzPersonal\Tarif::rechner($anna, $rv, '2030-02-01')['feiertage'] === (int)\PraxisherzPersonal\Tarif::einstellung("feiertage"),
     'Gehaltsrechner nimmt die Feiertage aus den Öffnungszeiten, sonst die eingestellte Zahl');
 Urlaub::abgleich(['format' => 1, 'ereignisse' => [['id' => 'f9', 'art' => 'feiertag', 'titel' => 'nur als Eintrag', 'von' => '2027-06-10', 'bis' => '2027-06-10']], 'feiertage' => $liste]);
 check(!Urlaub::feiertag('2027-06-10') && Urlaub::feiertag('2027-12-27') && Urlaub::praxistage()['zu'] === [], 'mit Liste zählen Feiertage nur aus der Liste; Schließung entfällt, Feiertage bleiben');

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleQm;
+namespace PraxisherzQm;
 
 /**
  * Word-Dateien (.docx, Office Open XML) in den Inhalt eines QM-Dokuments übersetzen: Überschriften, Absätze, fett/kursiv/unterstrichen,

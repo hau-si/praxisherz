@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Live-Gespräch mit der KI am Telefon (Wunsch des Nutzers 12.12.2026; keine Entwürfe gezeigt): Nach der Begrüßung des einfachen Ablaufs
@@ -62,7 +62,7 @@ final class Live {
     }
 
     /** Was die Praxis verlässt: ['a:<id>' => Name des externen Anbieters, 't:google' => 'Sprachausgabe von Google']. */
-    public static function externe(array $e, \KienzleModul $k): array {
+    public static function externe(array $e, \PraxisherzModul $k): array {
         $out = [];
         foreach ([$e['anbieter'], $e['anbieter_ton']] as $id) {
             if ($id === '') continue;
@@ -75,14 +75,14 @@ final class Live {
     }
 
     /** So viele Gespräche gleichzeitig: die kleinere Zahl gleichzeitiger Anfragen der beiden Anbieter (in der Basis eingestellt). */
-    public static function plaetze(array $e, \KienzleModul $k): int {
+    public static function plaetze(array $e, \PraxisherzModul $k): int {
         $n = [];
         foreach ([$e['anbieter'], $e['anbieter_ton']] as $id) $n[] = (int)(($k->kiAnbieterMit($id) ?? [])['plaetze'] ?? 1);
         return max(1, min($n));
     }
 
     /** Warum das Gespräch gerade nicht geführt wird ('' = bereit, 'aus' = ausgeschaltet). Gleiche Regeln wie kzf_live.grund. */
-    public static function grund(?\KienzleModul $k = null, ?array $cfg = null): string {
+    public static function grund(?\PraxisherzModul $k = null, ?array $cfg = null): string {
         $e = self::laden();
         if (!$e['an']) return 'aus';
         $k ??= tf_modul();
@@ -101,7 +101,7 @@ final class Live {
     }
 
     /** Formular speichern. Liefert die Meldung. */
-    public static function speichern(\KienzleModul $k, array $p): string {
+    public static function speichern(\PraxisherzModul $k, array $p): string {
         $alt = self::laden();
         $e = $alt;
         $e['an'] = !empty($p['an']);

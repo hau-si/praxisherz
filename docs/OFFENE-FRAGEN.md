@@ -40,7 +40,7 @@ Wo eine Entscheidung nötig war, steht dabei, was umgesetzt wurde; das lässt si
 
 ## Nachträge vom 22.11.2026 (Export, Signatur)
 
-12. **Export und Datenbank:** Der Export enthält die Einstellungen als Dateien (`/etc/kienzle`, `[backup] settings` der Module),
+12. **Export und Datenbank:** Der Export enthält die Einstellungen als Dateien (`/etc/praxisherz`, `[backup] settings` der Module),
     nicht die Benutzerkonten (die stehen in der Datenbank und kommen über die Datensicherung zurück). Sollen Benutzer mit?
 13. **Signaturprüfung „aus“:** gilt für alle Versionen und auch, wenn kein Release-Schlüssel hinterlegt ist. Eine vorhandene,
     aber falsche Signatur lehne ich trotzdem ab (Hinweis auf Manipulation). Soll „aus“ auch das übergehen?

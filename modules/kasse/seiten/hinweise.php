@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Was ansteht, für Seitenleiste und „Mein Überblick“ der Basis (docs/MODUL-SCHNITTSTELLE.md): offene Rechnungen im Eingang.
 // Nur lesend und nur Zahlen, keine Patientennamen. Ohne das Recht „kassieren“ eine leere Liste.
-use KienzleKasse\Suite;
+use PraxisherzKasse\Suite;
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');

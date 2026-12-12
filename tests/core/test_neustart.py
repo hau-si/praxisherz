@@ -1,4 +1,4 @@
-"""Test des Neustart-Dienstes (core/bin/kienzle-neustart) im Probelauf: es wird nichts wirklich neu gestartet."""
+"""Test des Neustart-Dienstes (core/bin/praxisherz-neustart) im Probelauf: es wird nichts wirklich neu gestartet."""
 import json
 import os
 import subprocess
@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-BIN = Path(__file__).resolve().parents[2] / 'core' / 'bin' / 'kienzle-neustart'
+BIN = Path(__file__).resolve().parents[2] / 'core' / 'bin' / 'praxisherz-neustart'
 
 
 class Neustart(unittest.TestCase):
@@ -14,13 +14,13 @@ class Neustart(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / 'neustart.json'
             f.write_text(json.dumps({'art': art}))
-            r = subprocess.run([str(BIN), 'anwenden'], capture_output=True, text=True, env={**os.environ, 'KIENZLE_NEUSTART_ANFRAGE': str(f), 'KIENZLE_NEUSTART_PROBE': '1'})
+            r = subprocess.run([str(BIN), 'anwenden'], capture_output=True, text=True, env={**os.environ, 'PRAXISHERZ_NEUSTART_ANFRAGE': str(f), 'PRAXISHERZ_NEUSTART_PROBE': '1'})
             return r, f.exists()
 
     def test_dienste(self):
         r, bleibt = self.lauf('dienste')
         self.assertEqual(r.returncode, 0)
-        self.assertIn('systemctl restart kienzle-core-php.service', r.stdout)
+        self.assertIn('systemctl restart praxisherz-core-php.service', r.stdout)
         self.assertNotIn('reboot', r.stdout)
         self.assertFalse(bleibt)
 

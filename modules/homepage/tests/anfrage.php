@@ -3,11 +3,11 @@ declare(strict_types=1);
 // Modul homepage: Online-Anfrage (Rezept, Überweisung, Sonstiges). Verschlüsselung im Browser (anfrage.js unter Node), Spamschutz und
 // Speicher im Plugin (nachgebautes WordPress), Abholen durch den Praxisserver (echte Übertragung an php -S) und Übergabe an das Telefon.
 // Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/wp-nachbau.php';
 require dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php';
-use KienzleHomepage\{Anfragen, Bewertung, Homepage, Mlkem, Speicher};
+use PraxisherzHomepage\{Anfragen, Bewertung, Homepage, Mlkem, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $text = ''): void {
@@ -42,7 +42,7 @@ register_shutdown_function(static function () use ($dir, &$server) {
     Speicher::zuruecksetzen();
     exec('rm -r ' . escapeshellarg($dir));
 });
-$k = new KienzleModul('homepage', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('homepage', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
 
 // ---- Einstellungen und Schlüssel ----
 check(Anfragen::einstellungen() === ['aktiv' => false, 'knopf' => true, 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'termin' => ''] && Anfragen::fuerHomepage($k) === null, 'aus: nichts an die Homepage');
@@ -384,7 +384,7 @@ file_put_contents($optionen, json_encode($opt));
 $s = Anfragen::abholen($k);
 check($s['ok'] && $s['neu'] === 0 && $s['verworfen'] === 1 && $zeilen() === [] && !array_key_exists('praxisherz_anfragen', json_decode((string)file_get_contents($optionen), true)), 'unlesbare Anfrage aus der früheren Ablage übernommen, verworfen, gelöscht: ' . json_encode($s));
 check(count(Anfragen::verworfen()) === 1 && Anfragen::verworfen()[0]['grund'] === 'nicht lesbar oder beschädigt', 'Grund des Verwerfens gemerkt (ohne Inhalt)');
-$karte = (new ReflectionMethod(KienzleHomepage\Ansicht::class, 'anfrageKarte'))->invoke(null);
+$karte = (new ReflectionMethod(PraxisherzHomepage\Ansicht::class, 'anfrageKarte'))->invoke(null);
 check(str_contains($karte, 'Verworfen in den letzten 30 Tagen: <b>1</b> (1× nicht lesbar oder beschädigt') && str_contains($karte, 'Bitte prüfen'), 'Einrichtung zeigt Verworfene');
 // ---- Gleichzeitig: mehrere Arbeitsprozesse des Servers (PHP_CLI_SERVER_WORKERS), Anfragen wirklich parallel ----
 $parallel = function (array $koerper) use ($port): array {
@@ -445,6 +445,6 @@ check($s['ok'] && $s2['ok'] && $best === 4 && $s['neu'] + $s2['neu'] === 9 && $z
 // Abholen ohne gültige Unterschrift lehnt WordPress ab
 [$code] = $http('POST', '/anfragen', ['zeit' => time(), 'quittung' => []]);
 check($code === 403, 'Abholen nur mit Unterschrift');
-$html = \KienzleHomepage\Ansicht::einrichtung('');
+$html = \PraxisherzHomepage\Ansicht::einrichtung('');
 check(str_contains($html, 'id="anfrage"') && str_contains($html, 'name="arten[]" value="ueberweisung" checked') && str_contains($html, 'Zuletzt abgeholt'), 'Einrichtungsseite');
 echo "Online-Anfrage: alle Tests bestanden.\n";

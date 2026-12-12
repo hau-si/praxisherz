@@ -28,7 +28,7 @@ import wave
 from pathlib import Path
 
 ORDNER = 'live'
-VERBINDUNG = Path(os.environ.get('KIENZLE_VERBINDUNG', '/etc/kienzle/verbindungen/module/telefon.json'))
+VERBINDUNG = Path(os.environ.get('PRAXISHERZ_VERBINDUNG', '/etc/praxisherz/verbindungen/module/telefon.json'))
 ID = re.compile(r'^[a-f0-9]{8}$')
 MODELL = re.compile(r'^[A-Za-z0-9._:/@-]{1,80}$')
 WANN = {'immer': 'Immer', 'zu': 'Nur außerhalb der Telefonzeit', 'offen': 'Nur während der Telefonzeit'}

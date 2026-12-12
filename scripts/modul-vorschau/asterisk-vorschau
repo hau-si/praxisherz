@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Ersatz für asterisk -rx in der Vorschau (nur Bildschirmfotos): meldet eine laufende Anlage mit erfundenen Zuständen.
-Liest Leitungen und Telefone aus <KIENZLE_DATEN>/anlage.json; Adressen nur aus 192.0.2.0/24."""
+Liest Leitungen und Telefone aus <PRAXISHERZ_DATEN>/anlage.json; Adressen nur aus 192.0.2.0/24."""
 import json
 import os
 import sys
 
 befehl = sys.argv[sys.argv.index('-rx') + 1] if '-rx' in sys.argv else ''
 try:
-    with open(os.path.join(os.environ.get('KIENZLE_DATEN', ''), 'anlage.json'), encoding='utf-8') as f:
+    with open(os.path.join(os.environ.get('PRAXISHERZ_DATEN', ''), 'anlage.json'), encoding='utf-8') as f:
         cfg = json.load(f)
 except (OSError, ValueError):
     cfg = {}

@@ -2,11 +2,11 @@
 declare(strict_types=1);
 // Modul homepage: automatische Aktualisierung des WordPress-Plugins (Praxisserver schickt eine neuere Fassung, das Plugin ersetzt nur
 // seine eigenen Dateien). Mit einer Kopie des Plugins in einem Testordner und nachgebautem WordPress (php -S). Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/wp-nachbau.php';
 require dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php';
-use KienzleHomepage\{Ansicht, Homepage, Speicher};
+use PraxisherzHomepage\{Ansicht, Homepage, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 
@@ -22,7 +22,7 @@ register_shutdown_function(static function () use ($dir, &$server) {
     Speicher::zuruecksetzen();
     exec('rm -r ' . escapeshellarg($dir));
 });
-$k = new KienzleModul('homepage', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('homepage', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
 $quelle = dirname(__DIR__) . '/wordpress/praxisherz-hinweise';
 $neu = Homepage::pluginVersion();
 check(Homepage::PLUGIN_DATEIEN === PRAXISHERZ_HINWEISE_DATEIEN && $neu === PRAXISHERZ_HINWEISE_VERSION, 'Dateiliste und Version gleich in Modul und Plugin');

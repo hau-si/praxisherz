@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /** Gemeinsamer Aufruf von lp für Praxis- und Bondrucker. */
 final class Cups {
@@ -16,7 +16,7 @@ final class Cups {
         // Ausgabe von lp: "request id is Praxisdrucker-42 (0 file(s))"
         if ($result['code'] !== 0 || !preg_match('/request id is (\S+)/', $result['output'], $m)) {
             $reason = trim(preg_replace('/\s+/', ' ', substr($result['stderr'] ?: $result['output'], 0, 200)));
-            error_log('kienzle-kasse: CUPS: ' . $reason);
+            error_log('praxisherz-kasse: CUPS: ' . $reason);
             throw new Problem('Drucker „' . $queue . '“: ' . ($reason !== '' ? $reason : 'Exit-Code ' . (int)$result['code']) . '.', 502);
         }
         return $m[1];

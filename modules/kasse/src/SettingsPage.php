@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * JSON-Aktionen der Einstellungsseite. Angemeldet wird über Praxisherz: Admins des Moduls dürfen alles,
@@ -30,7 +30,7 @@ final class SettingsPage {
 
     private function who(): string { return (string)preg_replace('/[^A-Za-z0-9_.-]/', '', Suite::modul()->benutzer()); }
 
-    /** $csrf: Kopfzeile X-Kienzle-Csrf bzw. X-CSRF-Token des Browsers (Marke von Praxisherz für dieses Modul). */
+    /** $csrf: Kopfzeile X-Praxisherz-Csrf bzw. X-CSRF-Token des Browsers (Marke von Praxisherz für dieses Modul). */
     public function handle(string $action, array $input, ?string $csrf): array {
         $k = Suite::modul();
         if ($k->benutzer() === '') throw new Problem('Bitte über Praxisherz anmelden.', 401);
@@ -107,15 +107,6 @@ final class SettingsPage {
         foreach (['pdftotext' => '/usr/bin/pdftotext', 'lp' => '/usr/bin/lp', 'rsvg-convert' => '/usr/bin/rsvg-convert', 'qpdf' => '/usr/bin/qpdf'] as $name => $path) $tools[$name] = is_executable($path);
         $broken = Settings::read($this->base) && $config === $this->base;
         $abschnitte = Settings::view($config);
-        // Noch nie gespeichert: die frühere Wahl der Kassenansicht („Rechnung nach der Zahlung drucken“) anzeigen.
-        if ($config->get('ablauf', 'eigene', null) === null) {
-            foreach ($abschnitte as &$abschnitt) {
-                if ($abschnitt['id'] !== 'ablauf') continue;
-                foreach ($abschnitt['fields'] as &$f) if ($f['key'] === 'eigene') $f['value'] = App::eigeneAlt($this->db);
-                unset($f);
-            }
-            unset($abschnitt);
-        }
         return ['sections' => $abschnitte, 'tools' => $tools + ['gd' => extension_loaded('gd')],
             'base_url' => $config->get('app', 'base_url'), 'base' => Suite::base(), 'version' => Module::version(),
             'mode' => $config->get('sumup', 'mode'), 'fhir_mode' => $config->get('fhir', 'mode'),

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Dauer der letzten Patientenabrufe aus T2med (Start aus der Akte), damit sich langsame Aufrufe zuordnen lassen:

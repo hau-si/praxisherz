@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Kleiner PDF-Schreiber für den Sonographiebefund (A4, Helvetica mit WinAnsi, Bilder als JPEG).

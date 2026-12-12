@@ -1,23 +1,23 @@
 # Kasse: Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang, GOÄ-Leistungen, Barzahlung, Belege,
-# Rechnung per Post (Letterxpress), Ablage für die Steuerberatung. Hervorgegangen aus kienzle-sumup
+# Rechnung per Post (Letterxpress), Ablage für die Steuerberatung. Hervorgegangen aus praxisherz-sumup
 # (Branch rechnungseingang).
 
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.126"
-core_api = "6"
+version = "2.3.4-beta.128"
+core_api = "8"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-curl", "php-sqlite3", "php-mbstring", "php-gd", "php-zip", "librsvg2-bin", "qpdf", "fonts-dejavu-core", "poppler-utils", "tesseract-ocr", "tesseract-ocr-deu", "ghostscript", "cups-client"]
-user = "ks-kasse"
-data = "/var/lib/kienzle/kasse"
-services = ["kienzle-kasse-signatur.service", "kienzle-kasse-signatur.path", "kienzle-kasse-buchhaltung.service", "kienzle-kasse-buchhaltung.timer", "kienzle-kasse-zahlungen.service", "kienzle-kasse-zahlungen.timer"]
+user = "ph-kasse"
+data = "/var/lib/praxisherz/kasse"
+services = ["praxisherz-kasse-signatur.service", "praxisherz-kasse-signatur.path", "praxisherz-kasse-buchhaltung.service", "praxisherz-kasse-buchhaltung.timer", "praxisherz-kasse-zahlungen.service", "praxisherz-kasse-zahlungen.timer"]
 
 [web]
 path = "/kasse"
-upstream = "unix:/run/kienzle/kasse/web.sock"
+upstream = "unix:/run/praxisherz/kasse/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/settings.php"
@@ -65,14 +65,14 @@ id = "periods"
 label = "Kasse: Monats- und Jahresansicht der Vorgänge"
 
 [backup]
-paths = ["/var/lib/kienzle/kasse"]
+paths = ["/var/lib/praxisherz/kasse"]
 snapshot = "bin/backup-snapshot"
-settings = ["/var/lib/kienzle/kasse/grundwerte.json", "/var/lib/kienzle/kasse/sicherung"]
+settings = ["/var/lib/praxisherz/kasse/grundwerte.json", "/var/lib/praxisherz/kasse/sicherung"]
 
 [[printers]]
 name = "vKasse"
 label = "Nimmt Rechnungen aus T2med an und legt sie in der Kasse ab."
-command = "printer/kienzle-kasse-rechnung"
+command = "printer/praxisherz-kasse-rechnung"
 formats = ["application/pdf", "application/postscript"]
 paper = "A4"
 share = ["ipp"]
@@ -80,7 +80,7 @@ share = ["ipp"]
 [[printers]]
 name = "vBriefversand"
 label = "Schickt Rechnungen aus T2med sofort per Post an Letterxpress."
-command = "printer/kienzle-letterxpress"
+command = "printer/praxisherz-letterxpress"
 formats = ["application/pdf", "application/postscript"]
 paper = "A4"
 share = ["ipp"]

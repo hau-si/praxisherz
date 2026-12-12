@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Bondrucker (Epson TM-m10/TM-m30III): Beleg als Rasterbild in ESC/POS umsetzen
@@ -96,7 +96,7 @@ class ReceiptPrinter {
                 $this->ueberSamba($data);
             }
         } catch (Problem $p) {
-            error_log('kienzle-kasse: Druckübergabe: ' . $p->getMessage());
+            error_log('praxisherz-kasse: Druckübergabe: ' . $p->getMessage());
             throw new Problem('Druckübergabe nicht bestätigt. ' . $p->getMessage() . ' Bitte Drucker und Warteschlange prüfen, bevor erneut gedruckt wird.', $p->http);
         }
     }

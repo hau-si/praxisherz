@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Hilfetexte für die Einstellungsseite: Erklärung (tip), Beispielwert (example) und
@@ -13,7 +13,7 @@ final class SettingsHelp {
                 'live' => 'Echter Betrieb: Der Betrag geht an das SumUp Solo und wird von der Karte abgebucht. Alle SumUp-Felder müssen ausgefüllt sein.']],
         'sumup.api_key' => ['tip' => 'Geheimer Schlüssel für die SumUp-Cloud-API (Solo). Im SumUp-Händlerkonto unter „Für Entwickler → API Keys“ einen Schlüssel anlegen und sofort hierher kopieren; SumUp zeigt ihn meist nur einmal. Hier wird er nach dem Speichern nie wieder angezeigt.', 'example' => 'sup_sk_…'],
         'sumup.affiliate_key' => ['tip' => 'Kennzeichnet diese Anbindung bei SumUp. Im Händlerkonto unter „Für Entwickler → Affiliate Keys“ zur App-ID anlegen.', 'example' => 'sup_afk_…'],
-        'sumup.app_id' => ['tip' => 'Die App-ID, die beim Anlegen des Affiliate-Keys eingetragen wurde. Beide müssen zusammenpassen.', 'example' => 'de.kienzle.sumup'],
+        'sumup.app_id' => ['tip' => 'Die App-ID, die beim Anlegen des Affiliate-Keys eingetragen wurde. Beide müssen zusammenpassen.', 'example' => 'de.praxisherz.sumup'],
         'sumup.merchant_code' => ['tip' => 'Händlercode der Praxis bei SumUp (beginnt mit M, z. B. MK01A8C2). Steht im Händlerkonto unter „Profil“ bzw. in den Kontodaten; derselbe Code gehört zu dem API-Key oben.', 'example' => 'MK01A8C2'],
         'sumup.reader_id' => ['tip' => 'Kennung des gekoppelten SumUp Solo, beginnt mit „rdr_“. So kommen Sie daran: (1) Am Solo den Kopplungscode (Pairing-Code) anzeigen lassen, der Weg dorthin steht in der SumUp-Anleitung „Solo mit der Cloud-API verbinden“. (2) Mit dem Code das Gerät bei SumUp anlegen: POST /v0.1/merchants/<Händlercode>/readers mit {"pairing_code": "…", "name": "Kasse"}; die Antwort enthält die ID im Feld „id“. (3) Schon gekoppelt? GET /v0.1/merchants/<Händlercode>/readers listet alle Geräte mit ihrer ID. Beide Aufrufe mit dem API-Key oben als „Authorization: Bearer …“. Danach hier eintragen und „Verbindung zu SumUp prüfen“ drücken.', 'example' => 'rdr_1JHCGHNM3095NBKJP2CMDWJTDC'],
         'app.max_amount_cents' => ['tip' => 'Schutz vor Tippfehlern: höhere Beträge werden nicht an das Terminal geschickt. Ganze Euro.', 'example' => '1000'],

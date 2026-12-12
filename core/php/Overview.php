@@ -1,14 +1,14 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Einrichtungs-Überblick (Startseite → Einrichtung): zuerst die Punkte der Basis, darunter die der Module.
- * Die Überblicke der Module sammelt der root-Dienst kienzle-ueberblick (Haken laufen als Modul-Benutzer);
+ * Die Überblicke der Module sammelt der root-Dienst praxisherz-ueberblick (Haken laufen als Modul-Benutzer);
  * hier werden nur deren geprüfte Ergebnisse gelesen. Punkte, die sich nicht prüfen lassen, bestätigt ein Admin von Hand.
  */
 final class Overview {
-    public static string $state = '/var/lib/kienzle/ueberblick';
+    public static string $state = '/var/lib/praxisherz/ueberblick';
     public const MANUAL = ['ca' => 'Zertifizierungsstelle auf allen Arbeitsplätzen eingerichtet', 'codes' => 'Wiederherstellungscodes der Admins ausgedruckt und verwahrt',
         'name' => 'Servername auf den Arbeitsplätzen bekannt (Router/DNS oder hosts-Datei)',
         'anmeldung' => 'Praxisherz unter dem neuen Namen geöffnet und neu angemeldet', 'passkeys' => 'Passkeys unter dem neuen Namen neu angelegt (oder keine vorhanden)',

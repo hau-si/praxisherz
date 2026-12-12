@@ -1,4 +1,4 @@
-"""Tests für signierte Releases (core/lib/kienzle/release.py) und den Updater (core/lib/kienzle/update.py).
+"""Tests für signierte Releases (core/lib/praxisherz/release.py) und den Updater (core/lib/praxisherz/update.py).
 
 Echte Ed25519-Schlüssel nur für die Tests (im Testordner erzeugt), Releases mit nachgebautem Installer,
 Quelle „ordner:“ statt GitHub. Nichts davon berührt das System.
@@ -19,7 +19,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'core' / 'lib'))
-from kienzle import release  # noqa: E402
+from praxisherz import release  # noqa: E402
 
 FAKE_INSTALLER = r'''#!/usr/bin/env bash
 # Nachgebauter Installer: kopiert das Programm in den Versionsordner und setzt „current“ (wie installer/install.sh).
@@ -27,15 +27,15 @@ set -eu
 here=$(cd -- "$(dirname -- "$0")/.." && pwd)
 if [ -f "$here/core/VERSION" ]; then src=$here/core; else src=$here; fi
 v=$(cat "$src/VERSION")
-if [ -f "$src/INSTALLER_FEHLER" ]; then echo kaputt > "$KIENZLE_UPDATE_DATA/core.sqlite"; echo 'Installer kaputt' >&2; exit 3; fi
-dest="$KIENZLE_UPDATE_CORE/releases/$v"
+if [ -f "$src/INSTALLER_FEHLER" ]; then echo kaputt > "$PRAXISHERZ_UPDATE_DATA/core.sqlite"; echo 'Installer kaputt' >&2; exit 3; fi
+dest="$PRAXISHERZ_UPDATE_CORE/releases/$v"
 if [ "$src" != "$dest" ]; then
   rm -rf "$dest"; mkdir -p "$dest"; cp -r "$src/." "$dest/"; mkdir -p "$dest/installer"; cp -r "$here/installer/." "$dest/installer/"
 fi
-ln -sfn "releases/$v" "$KIENZLE_UPDATE_CORE/.c" && mv -Tf "$KIENZLE_UPDATE_CORE/.c" "$KIENZLE_UPDATE_CORE/current"
-echo "installiert $v" >> "$KIENZLE_UPDATE_DATA/installer.log"
+ln -sfn "releases/$v" "$PRAXISHERZ_UPDATE_CORE/.c" && mv -Tf "$PRAXISHERZ_UPDATE_CORE/.c" "$PRAXISHERZ_UPDATE_CORE/current"
+echo "installiert $v" >> "$PRAXISHERZ_UPDATE_DATA/installer.log"
 '''
-FAKE_HEALTH = '#!/bin/sh\n[ -f "$KIENZLE_UPDATE_CORE/current/KAPUTT" ] && exit 1\nprintf \'{"status":"ok","version":"%s"}\' "$(cat "$KIENZLE_UPDATE_CORE/current/VERSION")"\n'
+FAKE_HEALTH = '#!/bin/sh\n[ -f "$PRAXISHERZ_UPDATE_CORE/current/KAPUTT" ] && exit 1\nprintf \'{"status":"ok","version":"%s"}\' "$(cat "$PRAXISHERZ_UPDATE_CORE/current/VERSION")"\n'
 
 
 def openssl(*args):
@@ -55,18 +55,18 @@ class Umgebung(unittest.TestCase):
         (self.t / 'health').chmod(0o755)
         self.install_local('0.3.0')
         (self.t / 'daten' / 'core.sqlite').write_text('daten 0.3.0')
-        (self.t / 'einstellungen' / 'core.json').write_text('{"hostnames":["kienzle.example.org"]}')
+        (self.t / 'einstellungen' / 'core.json').write_text('{"hostnames":["praxisherz.example.org"]}')
         (self.t / 'quelle' / 'releases.json').write_text('[]')
-        env = {'KIENZLE_UPDATE_STATE': self.t / 'state', 'KIENZLE_UPDATE_REQUEST': self.t / 'daten/anfragen/update.json', 'KIENZLE_UPDATE_KEYS': self.t / 'keys',
-               'KIENZLE_UPDATE_CORE': self.t / 'core', 'KIENZLE_UPDATE_DATA': self.t / 'daten', 'KIENZLE_UPDATE_SETTINGS': self.t / 'einstellungen',
-               'KIENZLE_UPDATE_MODULES': self.t / 'modules.json', 'KIENZLE_UPDATE_QUELLE': f'ordner:{self.t / "quelle"}', 'KIENZLE_UPDATE_STOP': 'true',
-               'KIENZLE_UPDATE_START': 'true', 'KIENZLE_UPDATE_HEALTH': str(self.t / 'health'), 'KIENZLE_UPDATE_HEALTH_SECONDS': '1', 'KIENZLE_UPDATE_UID': os.getuid(),
-               'KIENZLE_UPDATE_SICHERUNG': '', 'KIENZLE_SICHERUNG_ETC': self.t / 'sicherung'}
+        env = {'PRAXISHERZ_UPDATE_STATE': self.t / 'state', 'PRAXISHERZ_UPDATE_REQUEST': self.t / 'daten/anfragen/update.json', 'PRAXISHERZ_UPDATE_KEYS': self.t / 'keys',
+               'PRAXISHERZ_UPDATE_CORE': self.t / 'core', 'PRAXISHERZ_UPDATE_DATA': self.t / 'daten', 'PRAXISHERZ_UPDATE_SETTINGS': self.t / 'einstellungen',
+               'PRAXISHERZ_UPDATE_MODULES': self.t / 'modules.json', 'PRAXISHERZ_UPDATE_QUELLE': f'ordner:{self.t / "quelle"}', 'PRAXISHERZ_UPDATE_STOP': 'true',
+               'PRAXISHERZ_UPDATE_START': 'true', 'PRAXISHERZ_UPDATE_HEALTH': str(self.t / 'health'), 'PRAXISHERZ_UPDATE_HEALTH_SECONDS': '1', 'PRAXISHERZ_UPDATE_UID': os.getuid(),
+               'PRAXISHERZ_UPDATE_SICHERUNG': '', 'PRAXISHERZ_SICHERUNG_ETC': self.t / 'sicherung'}
         patcher = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         patcher.start()
         self.addCleanup(patcher.stop)
-        import kienzle.update
-        self.up = importlib.reload(kienzle.update)
+        import praxisherz.update
+        self.up = importlib.reload(praxisherz.update)
 
     def install_local(self, version):
         d = self.t / 'core' / 'releases' / version
@@ -202,7 +202,7 @@ class Updater(Umgebung):
         self.assertEqual(s['installed'], {'core': '0.3.0'})
         self.request({'action': 'kanal', 'kanal': 'beta'})
         self.assertEqual([a['version'] for a in self.status()['available']['core']], ['0.5.0-beta.1', '0.4.0'])
-        os.environ['KIENZLE_UPDATE_QUELLE'] = f'ordner:{self.t / "fehlt"}'
+        os.environ['PRAXISHERZ_UPDATE_QUELLE'] = f'ordner:{self.t / "fehlt"}'
         self.assertIsNotNone(self.up.check()['error'])
 
     def test_erfolg(self):
@@ -234,7 +234,7 @@ class Updater(Umgebung):
         self.assertEqual((ordner / 'x').read_text(), 'fremd')
 
     def test_rueckschritt_stellt_besitzer_wieder_her(self):
-        """Der Rückschritt läuft als root; die Dateien dürfen danach nicht root gehören (sonst öffnet ks-core die Datenbank nicht mehr)."""
+        """Der Rückschritt läuft als root; die Dateien dürfen danach nicht root gehören (sonst öffnet ph-core die Datenbank nicht mehr)."""
         from unittest import mock
         self.publish('0.4.0')
         self.request({'action': 'installieren', 'version': '0.4.0'})
@@ -254,10 +254,10 @@ class Updater(Umgebung):
     def test_sicherung_vor_dem_update(self):
         (self.t / 'sicherung').mkdir()
         (self.t / 'sicherung' / 'einstellungen.json').write_text('{"ziel": {"art": "lokal", "pfad": "/media/x"}}')
-        fake = self.t / 'kienzle-sicherung'
+        fake = self.t / 'praxisherz-sicherung'
         fake.write_text(f'#!/bin/sh\necho "$@" > {self.t / "sicherung-aufgerufen"}\nexit 1\n')
         fake.chmod(0o755)
-        os.environ['KIENZLE_UPDATE_SICHERUNG'] = str(fake)
+        os.environ['PRAXISHERZ_UPDATE_SICHERUNG'] = str(fake)
         self.publish('0.4.0')
         self.request({'action': 'installieren', 'version': '0.4.0'})
         self.assertEqual((self.t / 'sicherung-aufgerufen').read_text().strip(), 'jetzt')
@@ -489,7 +489,7 @@ class Updater(Umgebung):
             (self.t / 'daten/anfragen/update.json').write_text(bad)
             self.up.handle()
             self.assertEqual(self.status()['message'], 'Anfrage ungültig.')
-        os.environ['KIENZLE_UPDATE_UID'] = str(os.getuid() + 1)
+        os.environ['PRAXISHERZ_UPDATE_UID'] = str(os.getuid() + 1)
         self.request({'action': 'pruefen'})
         self.assertEqual(self.status()['message'], 'Anfrage ungültig.')
         self.assertFalse((self.t / 'daten/anfragen/update.json').exists())
@@ -505,11 +505,10 @@ class Updater(Umgebung):
         gh._get = get
         self.assertEqual([r['version'] for r in gh.releases()], ['1.2.3'])
         self.assertEqual(gefragt, ['https://api.github.com/repos/hau-si/praxisherz/releases?per_page=100'])
-        self.assertNotIn('kienzlesuite', (ROOT / 'core' / 'lib' / 'kienzle' / 'update.py').read_text())
-        self.assertIn("'KIENZLE_UPDATE_QUELLE', 'github:hau-si/praxisherz'", (ROOT / 'core' / 'lib' / 'kienzle' / 'update.py').read_text())
+        self.assertIn("'PRAXISHERZ_UPDATE_QUELLE', 'github:hau-si/praxisherz'", (ROOT / 'core' / 'lib' / 'praxisherz' / 'update.py').read_text())
 
     def test_befehl(self):
-        cli = [sys.executable, '-IB', str(ROOT / 'core' / 'bin' / 'kienzle-update')]
+        cli = [sys.executable, '-IB', str(ROOT / 'core' / 'bin' / 'praxisherz-update')]
         self.assertEqual(subprocess.run(cli, capture_output=True).returncode, 2)
         self.assertEqual(subprocess.run([*cli, 'start'], capture_output=True, env=dict(os.environ)).returncode, 0)
 
