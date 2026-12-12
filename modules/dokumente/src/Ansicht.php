@@ -77,6 +77,8 @@ final class Ansicht {
 
     /** Adresse der aktuellen Ansicht (ohne Meldung), dorthin geht es nach einer Aktion zurück. */
     public static string $zurueck = '';
+    /** Adressen des Dokuments davor und danach in der Liste ('' = keins), Stelle und Zahl; gesetzt von eingang(). @var array<string,mixed> */
+    private static array $nachbarn = ['davor' => '', 'danach' => '', 'stelle' => 0, 'zahl' => 0, 'ohne' => ''];
 
     // ---- Posteingang und „Zu vidieren“ ---------------------------------------------------------------------------
     public const BEREICHE = ['offen' => 'Offen', 'arzt' => 'Beim Arzt', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
@@ -118,9 +120,14 @@ final class Ansicht {
         if ($d === null && $liste) $d = $liste[0];
         $param = fn(array $mehr) => array_filter(['bereich' => $bereich !== 'offen' && $modus !== 'vidieren' ? $bereich : '', 'q' => $suche] + $mehr, fn($x) => $x !== '' && $x !== 0);
         self::$zurueck = self::u($route, $param(['id' => $d ? (int)$d['id'] : 0]));
+        // Nachbarn in der Liste: für „‹ ›“ und „Gesehen und weiter“ im Lesemodus
+        $stelle = -1;
+        foreach ($liste as $i => $zeile) if ($d !== null && (int)$zeile['id'] === (int)$d['id']) $stelle = $i;
+        $nach = fn(int $i) => isset($liste[$i]) && $stelle >= 0 ? self::u($route, $param(['id' => (int)$liste[$i]['id']])) : '';
+        self::$nachbarn = ['davor' => $nach($stelle - 1), 'danach' => $nach($stelle + 1), 'stelle' => $stelle + 1, 'zahl' => count($liste), 'ohne' => self::u($route, $param([]))];
 
         // Linke Spalte
-        $o = '<main class="modul dk">' . self::kopfzeile($route, $z) . $meldung . '<div class="dk-raster" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
+        $o = '<main class="modul dk dk-weit">' . self::kopfzeile($route, $z) . $meldung . '<div class="dk-raster" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
         $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>' . ($modus === 'vidieren' ? 'Zur Ansicht' : 'Dokumente') . '</strong>';
         if ($modus === 'eingang' && self::$r['eingang']) $o .= '<label class="ib" title="Dokument hochladen (PDF oder Bild)" aria-label="Dokument hochladen">' . self::ico('plus')
             . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(self::u('/hochladen')) . '"></label>';
@@ -147,7 +154,7 @@ final class Ansicht {
             return $o . '<section class="card dk-leer dk-arbeit"><h2>Kein Dokument gewählt</h2><p class="muted">Empfangene Faxe und gescannte Post erscheinen von selbst in der Liste links. '
                 . 'Gescannt wird in den Netzwerkordner „Scaneingang“; einzelne Dateien laden Sie mit dem „+“ über der Liste hoch.</p></section></div></main>';
         }
-        return $o . '<div class="dk-arbeit">' . self::patientKarte($d) . '<div class="dk-flaeche">' . self::dokument($d, $personen, $k, $modus) . self::seitenleiste($d, $personen, $k, $modus) . '</div></div></div></main>';
+        return $o . '<div class="dk-arbeit">' . self::lesekopf($d) . '<div class="dk-pk">' . self::patientKarte($d) . '</div><div class="dk-flaeche">' . self::dokument($d, $personen, $k, $modus) . self::seitenleiste($d, $personen, $k, $modus) . '</div></div></div></main>';
     }
 
     /**
@@ -165,17 +172,50 @@ final class Ansicht {
             'etikett' => match ($d['p_stand']) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', default => 'Patient' }], $knopf);
     }
 
+    /** Darf die angemeldete Person dieses Dokument jetzt vidieren? */
+    private static function vidierbar(array $d): bool {
+        return self::$r['vidieren'] && (($d['status'] === 'arzt' && ($d['arzt'] === '' || $d['arzt'] === self::$login)) || ($d['status'] === 'offen' && (int)$d['dringend'] === 1 && !$d['vidiert_zeit']));
+    }
+
+    /**
+     * Leiste des Lesemodus (nur dort sichtbar, dokumente.css): Patient, Dringend, Zusammenfassung, Blättern zum Dokument davor und danach,
+     * „Gesehen und weiter“ für Ärztin oder Arzt. Der Lesemodus selbst ist nur eine Klasse am Dokument der Seite (dokumente.js).
+     */
+    private static function lesekopf(array $d): string {
+        $n = self::$nachbarn;
+        $name = Dokumente::patientName($d);
+        $dringend = (int)$d['dringend'] === 1 && !in_array($d['status'], ['erledigt', 'papierkorb'], true);
+        $pfeil = fn(string $ziel, string $symbol, string $text, string $marke) => $ziel !== ''
+            ? '<a class="ib" href="' . dk_h($ziel) . '" ' . $marke . ' title="' . $text . '" aria-label="' . $text . '">' . self::ico($symbol) . '</a>'
+            : '<span class="ib dk-aus" aria-hidden="true">' . self::ico($symbol) . '</span>';
+        $gesehen = '';
+        if (self::vidierbar($d)) {
+            $ziel = $n['danach'] !== '' ? $n['danach'] : ($n['davor'] !== '' ? $n['davor'] : $n['ohne']);
+            $gesehen = '<form method="post" action="' . dk_h(self::u('/aktion')) . '"><input type="hidden" name="csrf" value="' . dk_h(self::$csrf) . '"><input type="hidden" name="aktion" value="vidieren">'
+                . '<input type="hidden" name="id" value="' . (int)$d['id'] . '"><input type="hidden" name="zurueck" value="' . dk_h($ziel) . '"><button class="button primary mit-icon" data-dk-gesehen>' . self::ico('haken') . 'Gesehen und weiter</button></form>';
+        }
+        return '<div class="dk-lesekopf" data-dk-lesekopf><div class="dk-lk-wer"><strong>' . dk_h($name !== '' ? $name : 'Ohne Patient') . '</strong>'
+            . '<small>' . dk_h(implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']))) . '</small>'
+            . '<small>' . dk_h(Dokumente::titel($d)) . '</small>' . ($dringend ? '<span class="tag err">' . dk_h('Dringend' . ($d['dringend_grund'] !== '' ? ': ' . $d['dringend_grund'] : '')) . '</span>' : '') . '</div>'
+            . '<div class="dk-lk-zus">' . ($d['zusammenfassung'] !== '' ? nl2br(dk_h((string)$d['zusammenfassung'])) : '<span class="muted">Keine Zusammenfassung.</span>') . '</div>'
+            . '<div class="dk-lk-nav">' . ($n['stelle'] > 0 ? '<small>Dokument ' . (int)$n['stelle'] . ' von ' . (int)$n['zahl'] . '</small>' : '')
+            . '<div class="dk-lk-knoepfe">' . $pfeil((string)$n['davor'], 'zurueck', 'Dokument davor', 'data-dk-davor') . $gesehen . $pfeil((string)$n['danach'], 'weiter', 'Nächstes Dokument', 'data-dk-danach')
+            . '<button type="button" class="ib" data-dk-lesen title="Lesemodus beenden (Esc)" aria-label="Lesemodus beenden">' . self::ico('schliessen') . '</button></div>'
+            . '<small class="dk-lk-tasten"><kbd>←</kbd> <kbd>→</kbd> blättern' . ($gesehen !== '' ? ' · <kbd>Enter</kbd> gesehen' : '') . ' · <kbd>Esc</kbd> zur Liste</small></div></div>';
+    }
+
     /** Mitte: das Dokument als Seitenbilder mit Werkzeugen je Seite. */
     private static function dokument(array $d, array $personen, \PraxisherzModul $k, string $modus): string {
         $id = (int)$d['id'];
         $bearbeiten = self::$r['eingang'] && in_array($d['status'], ['lesen', 'offen', 'vidiert', 'arzt'], true) && !(int)$d['dok_ok'];
         $pdf = Dokumente::pfad($d);
-        $v = is_file($pdf) ? substr(sha1(filemtime($pdf) . '|' . filesize($pdf)), 0, 8) : '0';
-        $o = '<section class="card dk-dok"><header class="dk-dokkopf"><div><h2>' . dk_h(Dokumente::titel($d)) . '</h2><p class="muted">' . dk_h(Dokumente::QUELLEN[$d['quelle']] ?? '') . ($d['herkunft'] !== '' ? ' von ' . dk_h($d['herkunft']) : '')
+        $v = is_file($pdf) ? substr(sha1(filemtime($pdf) . '|' . filesize($pdf) . '|150'), 0, 8) : '0';
+        $o = '<section class="card dk-dok"><header class="dk-dokkopf"><button type="button" class="ib" data-dk-listeknopf title="Liste aus- oder einblenden" aria-label="Liste aus- oder einblenden">' . self::ico('liste') . '</button><div class="dk-dokname"><h2>' . dk_h(Dokumente::titel($d)) . '</h2><p class="muted">' . dk_h(Dokumente::QUELLEN[$d['quelle']] ?? '') . ($d['herkunft'] !== '' ? ' von ' . dk_h($d['herkunft']) : '')
             . ' · eingegangen ' . dk_h(self::zeit((int)$d['eingang'])) . ' · ' . (int)$d['seiten'] . ((int)$d['seiten'] === 1 ? ' Seite' : ' Seiten') . ' · ' . dk_h(self::groesse((int)$d['groesse'])) . '</p></div>'
+            . ($d['status'] !== 'neu' ? '<button type="button" class="button secondary mit-icon" data-dk-lesen title="Dokument über die ganze Breite, Zusammenfassung oben (Taste L)">' . self::ico('bildschirm') . 'Lesemodus</button>' : '')
             . '<a class="ib" href="' . dk_h(self::u('/datei/' . $id)) . '" title="Als PDF herunterladen (' . dk_h(Dokumente::dateiname($d)) . ')" aria-label="Als PDF herunterladen">' . self::ico('herunter') . '</a></header>';
         if ($d['status'] === 'neu') return $o . '<p class="leerstand">' . self::ico('wartet') . 'Das Dokument wird gerade aufbereitet (leere Seiten, Drehen, Texterkennung). Die Seite lädt von selbst neu.</p></section>';
-        $o .= '<div class="dk-seiten">';
+        $o .= '<div class="dk-seiten' . ((int)$d['seiten'] <= 1 ? ' eine' : '') . '">';
         for ($s = 1; $s <= max(1, (int)$d['seiten']); $s++) {
             $o .= '<figure class="dk-seite"><img src="' . dk_h(self::u('/seite/' . $id . '/' . $s . '.png', ['v' => $v])) . '" alt="Seite ' . $s . '" loading="lazy"><figcaption><span>Seite ' . $s . '</span>';
             if ($bearbeiten) {
@@ -215,15 +255,20 @@ final class Ansicht {
         if ($d['fehler'] !== '') $o .= '<p class="error dk-kasten">Ablage in T2med: ' . dk_h($d['fehler']) . '</p>';
 
         // Vidieren (Ärztin, Arzt)
-        $vidierbar = self::$r['vidieren'] && (($status === 'arzt' && ($d['arzt'] === '' || $d['arzt'] === self::$login)) || ($status === 'offen' && (int)$d['dringend'] === 1 && !$d['vidiert_zeit']));
-        if ($vidierbar) {
+        // Zusammenfassung: zum Lesen, immer oben neben dem Dokument (ändern unter „Angaben ändern“)
+        if ($d['zusammenfassung'] !== '') $o .= '<section class="card dk-karte dk-zusk"><h3>Zusammenfassung' . ($d['ki_stand'] === 'ok' ? ' <span class="tag opt">KI</span>' : '') . '</h3><p class="dk-zus">' . nl2br(dk_h((string)$d['zusammenfassung'])) . '</p></section>';
+
+        if (self::vidierbar($d)) {
             $o .= '<section class="card dk-karte dk-vidieren"><h3>Vidieren</h3>' . self::form('vidieren', $id, '<label class="dk-feld"><span>Vermerk für die Anmeldung (freiwillig)</span><textarea name="notiz" rows="2" maxlength="400" placeholder="z. B. Termin diese Woche, Medikamentenplan anpassen"></textarea></label>'
                 . '<button class="button primary mit-icon">' . self::ico('haken') . 'Gesehen</button>') . '</section>';
         }
 
-        // Erkannt
-        $o .= '<section class="card dk-karte"><h3>Erkannt' . ($d['ki_stand'] === 'ok' ? ' <span class="tag opt">KI</span>' : '') . '</h3>';
+        // Angaben: Kurzfassung sichtbar, das Formular eingeklappt (offen, solange noch nichts erfasst ist)
+        $o .= '<section class="card dk-karte"><h3>Angaben' . ($d['ki_stand'] === 'ok' ? ' <span class="tag opt">KI</span>' : '') . '</h3>';
+        $kurzfassung = '<dl class="dk-dl"><dt>Art</dt><dd>' . dk_h(Dokumente::ARTEN[$d['art']] ?? '–') . '</dd><dt>Absender</dt><dd>' . dk_h($d['absender'] !== '' ? $d['absender'] : '–') . '</dd><dt>Datum</dt><dd>' . dk_h(Dokumente::datumText((string)$d['datum']) ?: '–') . '</dd></dl>';
         if ($mfa && $status !== 'papierkorb') {
+            $leer = $d['art'] === '' && $d['absender'] === '' && $d['zusammenfassung'] === '' && $status !== 'lesen';
+            $o .= $kurzfassung . '<details class="dk-auf" data-dk-angaben' . ($leer ? ' open' : '') . '><summary>' . self::ico('bearbeiten') . 'Angaben ändern</summary>';
             $arten = '';
             foreach (Dokumente::ARTEN as $a => $text) $arten .= '<option value="' . $a . '"' . ($d['art'] === $a || ($d['art'] === '' && $a === 'sonstiges') ? ' selected' : '') . '>' . dk_h($text) . '</option>';
             $o .= self::form('angaben', $id, '<label class="dk-feld"><span>Art</span><select name="art">' . $arten . '</select></label>' . self::feld('Absender', 'absender', (string)$d['absender'], 'maxlength="120"')
@@ -232,10 +277,9 @@ final class Ansicht {
                 . '<label class="dk-feld"><span>Zusammenfassung</span><textarea name="zusammenfassung" rows="5" maxlength="1500">' . dk_h((string)$d['zusammenfassung']) . '</textarea></label>'
                 . '<label class="dk-haken"><input type="checkbox" name="dringend" value="1"' . ((int)$d['dringend'] ? ' checked' : '') . '> Dringend</label>'
                 . self::feld('Warum dringend', 'dringend_grund', (string)$d['dringend_grund'], 'maxlength="160"')
-                . '<button class="button secondary">Speichern</button>');
+                . '<button class="button secondary">Speichern</button>') . '</details>';
         } else {
-            $o .= '<dl class="dk-dl"><dt>Art</dt><dd>' . dk_h(Dokumente::ARTEN[$d['art']] ?? '–') . '</dd><dt>Absender</dt><dd>' . dk_h($d['absender'] !== '' ? $d['absender'] : '–') . '</dd><dt>Datum</dt><dd>' . dk_h(Dokumente::datumText((string)$d['datum']) ?: '–') . '</dd></dl>'
-                . ($d['zusammenfassung'] !== '' ? '<p class="dk-zus">' . nl2br(dk_h($d['zusammenfassung'])) . '</p>' : '<p class="muted">Keine Zusammenfassung.</p>');
+            $o .= $kurzfassung;
         }
         if ($mfa && Ki::an() && in_array($status, ['offen', 'vidiert'], true)) $o .= self::form('neu-lesen', $id, '<button class="dk-link" data-frage="Neu lesen lassen?" title="Die KI liest das Dokument neu und überschreibt Art, Absender und Zusammenfassung.">Von der KI neu lesen lassen</button>');
         $o .= '</section>';

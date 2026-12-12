@@ -113,6 +113,11 @@ check(str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), '1 Seite ·'), 'ein
 // --- Vidieren: Dringendes steht von selbst bei der Ärztin; Vorlage, Vermerk, zurück an die Anmeldung ---
 $s = aufruf($dir, '/dokumente/vidieren', 'erika');
 check(code($s) === 200 && str_contains($s, 'Mustermann, Max') && str_contains($s, 'name="aktion" value="vidieren"') && !str_contains($s, 'value="erledigen"') && !str_contains($s, 'data-dk-hochladen'), 'Ärztin sieht das dringende Dokument, ohne Knöpfe der Anmeldung');
+// Lesen: Zusammenfassung als eigene Karte oben, Leiste des Lesemodus mit „Gesehen und weiter“ nur für die Ärztin; Angaben der Anmeldung eingeklappt
+check(str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'data-dk-gesehen') && str_contains($s, 'class="card dk-karte dk-zusk"') && str_contains($s, 'data-dk-lesen') && str_contains($s, 'Dokument 1 von 1')
+    && str_contains($s, 'name="zurueck" value="/dokumente/vidieren"') && !str_contains($s, 'data-dk-angaben'), 'Lesemodus der Ärztin');
+$a = aufruf($dir, '/dokumente/?id=1', 'anna');
+check(str_contains($a, 'data-dk-lesekopf') && !str_contains($a, 'data-dk-gesehen') && str_contains($a, '<details class="dk-auf" data-dk-angaben>') && str_contains($a, 'data-dk-listeknopf') && str_contains($a, 'dk-weit'), 'Lesemodus der Anmeldung ohne „Gesehen“');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => '1', 'arzt' => 'erika', 'frage' => 'Termin vorziehen?'])), 'ok=vorgelegt'), 'vorlegen');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => '1', 'arzt' => 'anna'])), 'fehler='), 'vorlegen nur an Ärzte');
 $s = aufruf($dir, '/dokumente/?bereich=arzt', 'anna');

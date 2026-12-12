@@ -1,7 +1,7 @@
 /* Modul Dokumente: Liste links, Dokument in der Mitte, Erfassung und Aktionen rechts. Nur die Farbstufen und Größen der Basis. */
-.dk-raster { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
+.dk-raster { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; align-items: start; }
 .dk-arbeit { min-width: 0; }
-.dk-flaeche { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.dk-flaeche { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .dk .vg-spalte { position: sticky; top: 12px; max-height: calc(100vh - 24px); }
 .dk a.vg-zeile { display: block; color: inherit; text-decoration: none; background: #fbfcfb; }
 .dk a.vg-zeile:hover { background: #eef4f1; }
@@ -13,12 +13,14 @@
 .dk label.ib { cursor: pointer; }
 .dk-datei { position: absolute; left: 0; width: 1px !important; min-width: 0 !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
 .dk-hochstand { margin: 0; font-size: 13px; color: #5c6e69; }
-.dk-dok { margin: 0; padding: 16px; min-width: 0; }
+.dk-dok { margin: 0; padding: 12px; min-width: 0; }
 .dk-leer { margin: 0; }
-.dk-dokkopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.dk-dokkopf { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.dk-dokname { flex: 1; min-width: 0; }
+.dk-dokkopf .button { flex: none; }
 .dk-dokkopf h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
 .dk-dokkopf p { margin: 2px 0 0; font-size: 13px; }
-.dk-seiten { display: flex; flex-direction: column; gap: 14px; background: #e3ebe8; border-radius: 12px; padding: 14px; }
+.dk-seiten { display: flex; flex-direction: column; gap: 14px; background: #e3ebe8; border-radius: 12px; padding: 10px; }
 .dk-seite { margin: 0; }
 .dk-seite img { display: block; width: 100%; height: auto; min-height: 120px; background: #ffffff; border: 1px solid #cad8d2; border-radius: 4px; }
 .dk-seite figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: #5c6e69; }
@@ -26,6 +28,9 @@
 .dk-seitenknoepfe form { margin: 0; display: inline-flex; }
 .dk-spiegel svg { transform: scaleX(-1); }
 .dk-rechts { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dk-rechts > * { flex: none; }
+/* Posteingang und „Zu vidieren“ nutzen große Bildschirme ganz: das Dokument soll groß lesbar sein */
+main.modul.dk-weit, main.modul:has(> main.dk-weit) { max-width: 1900px; }
 .dk-karte { margin: 0; padding: 14px; }
 .dk-karte h3 { margin: 0 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dk-karte form { margin: 0 0 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
@@ -48,7 +53,42 @@
 .dk-vidieren { border-color: #2d6aa8; }
 .dk-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0 0 8px; font-size: 14px; }
 .dk-dl dt { color: #5c6e69; } .dk-dl dd { margin: 0; }
-.dk-zus { margin: 0; font-size: 14px; }
+.dk-zus { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.dk-zusk { border-color: #bfe0d2; }
+/* Liste ausgeblendet (Knopf am Dokument, gemerkt im Browser): das Dokument bekommt die Breite */
+.dk-raster.dk-ohne-liste { grid-template-columns: minmax(0, 1fr); }
+.dk-raster.dk-ohne-liste > .vg-spalte { display: none; }
+/* Lesemodus: Dokument über das ganze Fenster, zwei Seiten nebeneinander, Zusammenfassung als Leiste oben */
+.dk-lesekopf { display: none; }
+.dk-aus { opacity: .35; pointer-events: none; }
+html.dk-lesen { overflow: hidden; }
+html.dk-lesen .dk-arbeit { position: fixed; inset: 0; z-index: 900; background: #eef4f1; overflow-y: auto; padding: 0 16px 16px; }
+html.dk-lesen .dk-pk, html.dk-lesen .dk-rechts, html.dk-lesen .dk-dokkopf { display: none; }
+html.dk-lesen .dk-flaeche { grid-template-columns: minmax(0, 1fr); }
+html.dk-lesen .dk-dok { padding: 0; border: 0; background: none; box-shadow: none; }
+html.dk-lesen .dk-seiten { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+html.dk-lesen .dk-seiten.eine { grid-template-columns: minmax(0, 1100px); justify-content: center; }
+html.dk-lesen .dk-lesekopf { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr) auto; gap: 20px; align-items: center; position: sticky; top: 0; z-index: 2;
+  background: #ffffff; border: 1px solid #dce5e2; border-top: 0; border-radius: 0 0 12px 12px; padding: 12px 16px; margin: 0 0 12px; }
+.dk-lk-wer { display: flex; flex-direction: column; gap: 2px; min-width: 0; align-items: flex-start; }
+.dk-lk-wer strong { font-size: 18px; overflow-wrap: anywhere; }
+.dk-lk-wer small, .dk-lk-nav small { font-size: 13px; color: #5c6e69; }
+.dk-lk-wer .tag { margin-top: 4px; white-space: normal; }
+.dk-lk-zus { font-size: 15px; line-height: 1.5; max-height: 132px; overflow-y: auto; overflow-wrap: anywhere; }
+.dk-lk-nav { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.dk-lk-knoepfe { display: flex; gap: 8px; align-items: center; }
+.dk-lk-knoepfe form { margin: 0; }
+.dk-lk-tasten kbd { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; border: 1px solid #cad8d2; border-radius: 4px; padding: 0 4px; background: #fbfcfb; }
+@media (min-width: 1251px) {
+  /* Zusammenfassung und Knöpfe bleiben beim Rollen durch die Seiten stehen */
+  .dk-rechts { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+}
+@media (max-width: 1100px) {
+  html.dk-lesen .dk-seiten { grid-template-columns: minmax(0, 1fr); }
+  html.dk-lesen .dk-lesekopf { grid-template-columns: minmax(0, 1fr); gap: 8px; position: static; }
+  .dk-lk-nav { align-items: flex-start; }
+  .dk-lk-tasten { display: none; }
+}
 .dk-treffer { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid #dce5e2; border-radius: 10px; width: 100%; font-size: 14px; }
 .dk-treffer input { width: auto; margin: 3px 0 0; }
 .dk-auf { border-top: 1px solid #dce5e2; padding: 8px 0 0; margin: 8px 0 0; }
@@ -74,7 +114,7 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-warnung p { margin: 4px 0 8px; font-size: 14px; }
 .dk-zieh { outline: 2px dashed #12695d; outline-offset: -4px; }
 @media (max-width: 1250px) {
-  .dk-raster { grid-template-columns: 320px minmax(0, 1fr); }
+  .dk-raster { grid-template-columns: 280px minmax(0, 1fr); }
   .dk-flaeche { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
