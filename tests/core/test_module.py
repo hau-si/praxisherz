@@ -85,10 +85,9 @@ class Modulverwaltung(unittest.TestCase):
         self.assertEqual(s['available'][0]['source'], 'mitgeliefert')
         self.assertEqual(s['installed'], [])
 
-    def test_umbenanntes_modul_wird_nicht_angeboten(self):
-        # „unterschrift“ heißt jetzt „signatur“; ein altes GitHub-Release darf nicht mehr als verfügbar erscheinen.
-        self.assertIn('unterschrift', self.mo.EXCLUDED)
-        self.assertIn('beispiel', self.mo.EXCLUDED)
+    def test_beispielmodul_wird_nicht_angeboten(self):
+        # Das Beispielmodul ist nur Testvorlage; frühere Module (unterschrift, sumup, fax) haben keine Releases mehr.
+        self.assertEqual(self.mo.EXCLUDED, frozenset({'beispiel'}))
 
     def test_installieren(self):
         msg = self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
