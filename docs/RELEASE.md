@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.304
+
+- **Bilder der Online-Anfrage (Wunsch des Nutzers 13.12.2026):** neue Bilder `homepage-anfrage` (Fenster der Online-Anfrage auf einer erfundenen
+  Praxis-Homepage, gerendert mit dem Plugin und dem nachgebauten WordPress der Tests, deutsches Datumsformat) und `telefon-anfrage` (wie sie im Modul Telefon
+  ankommt). Die Vorschau-Daten des Telefons enthalten dafür eine Online-Anfrage mit zwei Anliegen (ohne „Anruf von“). README „So sieht es aus“ ergänzt;
+  der Browser-Test zählt die zusätzliche Anfrage mit. Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.303
 
 - **Begleitend zu Dokumente 0.1.0-beta.14:** Eintrag unter „Neu in Praxisherz“. Keine Änderung am Verhalten der Basis.
