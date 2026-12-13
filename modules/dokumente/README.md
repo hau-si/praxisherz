@@ -7,6 +7,13 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Groß lesen mit Zusammenfassung:** Das Dokument nutzt den ganzen Bildschirm aus, die Zusammenfassung steht rechts oben immer im Blick.
   Der Lesemodus (Knopf über dem Dokument oder Taste L) zeigt das Dokument über das ganze Fenster, zwei Seiten nebeneinander, oben Patient,
   „Dringend“ und Zusammenfassung; Pfeiltasten blättern zum nächsten Dokument, Enter = „Gesehen und weiter“, Esc zurück.
+- **Kernaussagen und Markierungen:** Die KI nennt Diagnosen, geänderte Medikamente und „Zu tun“ als Listen; im Seitenbild sind Patient,
+  Datum und die Textstellen zu Diagnose und Medikation farbig markiert, unsichere Angaben tragen „bitte prüfen“. Die Karte „Frühere
+  Dokumente“ zeigt, was zu demselben Patienten schon da ist.
+- **Wiedervorlage, Tagesübersicht, Vertretung:** Dokumente lassen sich mit Datum zurücklegen (Reiter „Später“). Ärztinnen und Ärzte sehen
+  unter „Zu vidieren“ auf Wunsch alle Zusammenfassungen auf einer Seite („Neu für Sie“). Ist jemand laut Urlaubsplan (Modul Personal)
+  abwesend, sieht die Vertretung die vorgelegten Dokumente. Auf Wunsch legt Praxisherz eindeutig zugeordnete Dokumente nach dem Vidieren
+  von selbst in die Akte, und die KI lässt sich auf das Praxisnetz beschränken.
 - **Lernt und folgt Regeln, auch ohne KI:** Korrekturen an Art, Absender und Kurzname merkt sich das Modul je Faxnummer oder Adresse; feste
   Regeln (Einstellungen → Regeln und Gelerntes) legen Art und Absender fest, legen immer vor oder räumen Werbung nach einigen Tagen weg.
   Arztbriefe per KIM bringen Absender, Datum und Patient aus der beiliegenden Datei mit.

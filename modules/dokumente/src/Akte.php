@@ -67,10 +67,31 @@ final class Akte {
         throw new \InvalidArgumentException('Dieser Treffer steht nicht (mehr) zur Wahl. Bitte neu suchen.');
     }
 
+    public static function autoAn(): bool { return self::an() && Speicher::wert('auto_ablage') === '1'; }
+
+    /**
+     * Nach dem Vidieren von selbst ablegen (Einstellung, Vorgabe aus): nur ein vorgelegtes Dokument, dessen Patient in T2med gefunden ist und
+     * zum Text passt, ohne Vermerk der Ärztin oder des Arztes und ohne offene Aufgabe – sonst soll die Anmeldung es erst sehen.
+     * Liefert, ob abgelegt wurde; ein Fehler steht danach am Dokument, es bleibt bei der Anmeldung.
+     */
+    public static function nachVidieren(\PraxisherzModul $k, int $id): bool {
+        $d = Dokumente::eins($id);
+        if (!$d || !self::autoAn() || $d['status'] !== 'vidiert' || $d['p_stand'] !== 'gefunden' || $d['p_pid'] === '' || $d['vidiert_notiz'] !== '' || $d['wieder'] !== ''
+            || self::hindernis($k) !== '' || Wissen::patientPasst($d) !== '' || Dokumente::unsicher($d)) return false;
+        foreach (Dokumente::aufgaben($id) as $a) if (!(int)$a['erledigt']) return false;
+        try {
+            self::ablegen($k, $id, Speicher::wert('eintrag') === '1', 'Von selbst nach dem Vidieren');
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     /** Text des Akteneintrags: Titel, Zusammenfassung, Vermerk der Ärztin bzw. des Arztes. */
     public static function eintragText(array $d): string {
         $z = [Dokumente::titel($d)];
         if ($d['zusammenfassung'] !== '') $z[] = $d['zusammenfassung'];
+        foreach (Dokumente::KERN_LISTEN as $f => $titel) if (Dokumente::kern($d)[$f]) $z[] = $titel . ': ' . implode('; ', Dokumente::kern($d)[$f]);
         if ($d['vidiert_zeit']) $z[] = 'Vidiert: ' . $d['vidiert_name'] . ' am ' . date('d.m.Y', (int)$d['vidiert_zeit']) . ($d['vidiert_notiz'] !== '' ? ' – ' . $d['vidiert_notiz'] : '');
         return implode("\n", $z);
     }

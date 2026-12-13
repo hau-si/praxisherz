@@ -77,3 +77,17 @@ if (PraxisherzDokumente\Wissen::regeln() === []) {
     $offen = Dokumente::liste('offen');
     if (count($offen) >= 2) Dokumente::setzen((int)$offen[0]['id'], ['gleich' => (int)$offen[1]['id']]);
 }
+// Kernaussagen, eine Wiedervorlage und ein früheres Dokument desselben Patienten (erfunden).
+if (!Dokumente::kern(Dokumente::eins(1) ?? [])['diagnosen']) {
+    $kern = static fn(array $k): string => (string)json_encode(Dokumente::kernPruefen($k), JSON_UNESCAPED_UNICODE);
+    Dokumente::setzen(1, ['kern' => $kern(['diagnosen' => ['Kolonkarzinom, Erstdiagnose 12/2026'], 'medikation' => ['Pantoprazol 40 mg 1-0-0 neu', 'Metamizol 500 mg bei Bedarf neu'], 'zu_tun' => ['Zeitnahe Wiedervorstellung', 'Blutbild kontrollieren'],
+        'sicher' => ['patient' => 'hoch', 'datum' => 'hoch', 'absender' => 'hoch'], 'stellen' => ['diagnose' => 'Neu diagnostiziertes Kolonkarzinom', 'medikation' => 'Pantoprazol 40 mg 1-0-0']])]);
+    Dokumente::setzen(2, ['kern' => $kern(['diagnosen' => ['Akute Verwirrtheit, trinkt kaum'], 'zu_tun' => ['Hausbesuch oder Rückruf noch heute'], 'sicher' => ['patient' => 'mittel', 'datum' => 'hoch', 'absender' => 'niedrig'], 'stellen' => ['diagnose' => 'verwirrt und trinkt kaum']])]);
+    Dokumente::setzen(3, ['kern' => $kern(['diagnosen' => ['Normale systolische Funktion'], 'zu_tun' => ['Kontrolle in einem Jahr'], 'stellen' => ['diagnose' => 'normale systolische Funktion']])]);
+    $alt = $neu('kim', [['Klinikum Beispielstadt - Notaufnahme', 'Beispielstadt, 20.11.2026', 'Kurzbrief', 'Patient: Mustermann, Max, geb. 01.04.1970', 'Vorstellung wegen Bauchschmerzen, Koloskopie empfohlen.']], 'notaufnahme@example.org', 20 * 86400,
+        ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'kurz' => 'Beispielstadt', 'datum' => '2026-11-20', 'betreff' => 'Bauchschmerzen - Koloskopie empfohlen', 'zusammenfassung' => 'Vorstellung wegen Bauchschmerzen. Koloskopie empfohlen.'], ['Mustermann', 'Max', '1970-04-01', '4711']);
+    Dokumente::erledigen($alt, 'Anna Beispiel');
+    $spaeter = $neu('scan', [['Labor Beispielstadt', 'Beispielstadt, 09.12.2026', 'Laborbericht', 'Patientin: Musterfrau, Erika, geb. 12.08.1955', 'TSH 5,8 mU/l (erhoeht), Kontrolle in vier Wochen empfohlen.']], 'scan-0014.pdf', 30000,
+        ['art' => 'labor', 'absender' => 'Labor Beispielstadt', 'kurz' => 'Beispielstadt', 'datum' => '2026-12-09', 'betreff' => 'TSH erhöht - Kontrolle in 4 Wochen', 'zusammenfassung' => 'TSH leicht erhöht. Kontrolle in vier Wochen.'], ['Musterfrau', 'Erika', '1955-08-12', '815']);
+    Dokumente::wiedervorlage($spaeter, date('Y-m-d', time() + 28 * 86400), 'TSH-Kontrolle da?', 'Anna Beispiel');
+}

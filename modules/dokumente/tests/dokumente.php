@@ -472,6 +472,120 @@ Speicher::setzen('dringend_stunden', '4');
 $a = Wissen::auswertung(30);
 check($a['gesamt'] >= 8 && $a['erledigt'] >= 3 && ($a['quellen']['fax'] ?? 0) >= 4 && $a['dauer'] !== null && $a['dringend'] >= 1 && !str_contains(json_encode($a), 'Mustermann'), 'Auswertung: ' . json_encode($a));
 check(Wissen::dauerText(null) === '–' && Wissen::dauerText(120) === '2 Min.' && Wissen::dauerText(7200) === '2,0 Std.' && Wissen::dauerText(3 * 86400) === '3,0 Tage', 'Dauer als Text');
+// --- Laborbericht, Kernaussagen, Sicherheit je Angabe, Fundstellen ---
+check(isset(Dokumente::ARTEN['labor']) && array_keys(Dokumente::ARTEN) === array_keys(PraxisherzDokumente\Benennung::KUERZEL) && str_contains(Ki::PROMPT, '"labor"'), 'Laborbericht ist Art, hat ein Kürzel und steht in der Anweisung');
+Speicher::setzen('t2med', '');
+$kb = Dokumente::anlegen('fax', dk_text_pdf([DK_BRIEF_KLINIK]), '+4930555001');
+Verarbeitung::aufbereiten($kb);
+$anfragen = [];
+$antwort = ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt', 'kurz' => 'Beispielstadt', 'datum' => '2026-12-08', 'betreff' => 'Kolonkarzinom', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01'],
+    'zusammenfassung' => 'Neu: Kolonkarzinom.', 'dringend' => false, 'diagnosen' => ['Kolonkarzinom, Erstdiagnose 12/2026', '', ['x']], 'medikation' => ['Pantoprazol 40 mg 1-0-0 neu', 'Metamizol 500 mg bei Bedarf'],
+    'zu_tun' => array_fill(0, 9, 'Blutbild kontrollieren'), 'sicher' => ['patient' => 'hoch', 'datum' => 'niedrig', 'absender' => 'vielleicht'], 'stellen' => ['diagnose' => 'Neu diagnostiziertes Kolonkarzinom', 'medikation' => 'Pantoprazol 40 mg 1-0-0']];
+Dokumente::setzen($kb, ['status' => 'lesen']);
+Ki::speichern($k, ['anbieter' => 'a1b2c3d4']);
+PraxisherzModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$anfragen, &$antwort): string { $anfragen[] = $auftrag; return (string)json_encode($antwort); };
+$lf = Ki::lauf($k);
+check($lf[0] === 1 && str_contains($anfragen[0]['anweisung'], '"diagnosen"') && str_contains($anfragen[0]['anweisung'], '"stellen"'), 'Kernaussagen stehen immer in der Anweisung');
+$d = Dokumente::eins($kb);
+$kern = Dokumente::kern($d);
+check($kern['diagnosen'] === ['Kolonkarzinom, Erstdiagnose 12/2026'] && count($kern['medikation']) === 2 && count($kern['zu_tun']) === 6 && $kern['sicher'] === ['patient' => 'hoch', 'datum' => 'niedrig', 'absender' => ''], 'Kernaussagen geprüft und gespeichert: ' . json_encode($kern));
+check(Dokumente::unsicher($d) === ['datum'], 'unsicher ist nur das Datum');
+check(str_contains(Akte::eintragText($d), 'Diagnosen: Kolonkarzinom') && str_contains(Akte::eintragText($d), 'Medikation: Pantoprazol') && str_contains(Akte::eintragText($d), 'Zu tun: Blutbild'), 'Kernaussagen im Akteneintrag');
+$st = PraxisherzDokumente\Stellen::finden($d);
+$klassen = array_count_values(array_column($st[1] ?? [], 0));
+check(($klassen['p'] ?? 0) >= 3 && ($klassen['d'] ?? 0) >= 1 && ($klassen['k'] ?? 0) >= 6, 'Fundstellen: Patient, Datum, Diagnose und Medikation: ' . json_encode($klassen));
+foreach ($st[1] as [$kl, $x, $y, $b, $h]) check($x >= 0 && $x <= 1000 && $y >= 0 && $y <= 1000 && $b > 0 && $h > 0, 'Rechteck in der Seite');
+$svg = PraxisherzDokumente\Stellen::svg($st[1]);
+check(str_starts_with($svg, '<svg class="dk-stellen"') && substr_count($svg, '<rect ') === count($st[1]) && !str_contains($svg, 'style=') && PraxisherzDokumente\Stellen::svg([]) === '', 'Markierung als Zeichnung ohne Inline-Style');
+check(PraxisherzDokumente\Stellen::finden($d) === $st && count(glob("$dir/daten/vorschau/$kb-stellen-*.json")) === 1, 'Fundstellen zwischengespeichert');
+Dokumente::angabenSpeichern($kb, ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt', 'datum' => '08.12.2026'], 'Anna Muster');
+check(Dokumente::unsicher(Dokumente::eins($kb)) === [] && Dokumente::kern(Dokumente::eins($kb))['diagnosen'] !== [], 'von Hand bestätigt: nicht mehr unsicher, Kernaussagen bleiben');
+check(Dokumente::kernPruefen('Unsinn')['diagnosen'] === [] && Dokumente::kernPruefen(['diagnosen' => 'x', 'sicher' => 'hoch'])['sicher']['patient'] === '', 'Kernaussagen: Unsinn wird leer');
+
+// --- Nur KI im Praxisnetz ---
+check(str_contains(wirft(fn() => Ki::speichern($k, ['anbieter' => '0a0a0a0a', 'nur_lokal' => '1', 'datenschutz' => '1']), 'nur lokal'), 'externer Dienst'), 'nur lokal: externer Anbieter abgelehnt');
+Ki::speichern($k, ['anbieter' => 'a1b2c3d4', 'nur_lokal' => '1']);
+check(Ki::an($k) && Ki::laden()['nur_lokal'] === true, 'nur lokal mit eigenem Server');
+$roh = json_decode(Speicher::wert('ki'), true);
+Speicher::setzen('ki', json_encode(['anbieter' => '0a0a0a0a', 'zugestimmt' => ['anbieter' => '0a0a0a0a']] + $roh));
+check(!Ki::an($k) && str_contains(Ki::zustand($k)['grund'], 'Praxisnetz'), 'ein schon gewählter externer Anbieter wird nicht mehr benutzt');
+Ki::speichern($k, ['anbieter' => 'a1b2c3d4']);
+check(Ki::an($k) && Ki::laden()['nur_lokal'] === false, 'Schalter wieder aus');
+
+// --- Wiedervorlage ---
+$heute = date('Y-m-d');
+$in3 = date('Y-m-d', time() + 3 * 86400);
+wirft(fn() => Dokumente::wiedervorlage($kb, $heute, '', 'Anna Muster'), 'Wiedervorlage heute');
+wirft(fn() => Dokumente::wiedervorlage($kb, '31.02.2031', '', 'Anna Muster'), 'Wiedervorlage: kein Datum');
+wirft(fn() => Dokumente::wiedervorlage($kb, date('Y-m-d', time() + 800 * 86400), '', 'Anna Muster'), 'Wiedervorlage zu weit');
+Dokumente::wiedervorlage($kb, date('d.m.Y', time() + 3 * 86400), 'Befund nachfragen', 'Anna Muster');
+$vor = Dokumente::zahlen('anna');
+check(Dokumente::eins($kb)['wieder'] === $in3 && !in_array($kb, array_column(Dokumente::liste('offen'), 'id'), true) && array_column(Dokumente::liste('spaeter'), 'id') === [$kb] && $vor['spaeter'] === 1, 'liegt unter „Später“, nicht mehr im Posteingang');
+check(in_array($kb, array_column(Dokumente::liste('offen', 'Kolonkarzinom'), 'id'), true), 'die Suche findet es trotzdem');
+check(!Dokumente::wiederFaellig(Dokumente::eins($kb)) && Dokumente::wiederFaellig(Dokumente::eins($kb), $in3), 'fällig am Tag selbst');
+Dokumente::setzen($kb, ['wieder' => $heute]);
+check(Dokumente::liste('offen')[0]['id'] === $kb && Dokumente::liste('spaeter') === [] && Dokumente::zahlen('anna')['offen'] === $vor['offen'] + 1, 'am Tag wieder oben im Posteingang');
+Dokumente::wiedervorlageWeg($kb, 'Anna Muster');
+wirft(fn() => Dokumente::wiedervorlageWeg($kb, 'Anna Muster'), 'keine Wiedervorlage mehr');
+Dokumente::wiedervorlage($kb, $in3, '', 'Anna Muster');
+Dokumente::erledigen($kb, 'Anna Muster');
+check(Dokumente::eins($kb)['wieder'] === '', 'Erledigen hebt die Wiedervorlage auf');
+wirft(fn() => Dokumente::wiedervorlage($kb, $in3, '', 'Anna Muster'), 'Erledigtes nicht auf Wiedervorlage');
+Dokumente::oeffnen($kb, 'Anna Muster');
+
+// --- Frühere Dokumente desselben Patienten ---
+$kb2 = Dokumente::anlegen('scan', dk_text_pdf([['Kontrolle nach Operation, Patient Mustermann, Max, geb. 01.04.1970, Verlauf unauffaellig.']]), '', time() - 86400);
+Verarbeitung::aufbereiten($kb2);
+Dokumente::setzen($kb2, ['p_nachname' => 'mustermann', 'p_vorname' => 'Max', 'p_geb' => '1970-04-01', 'absender' => 'Klinikum Beispielstadt', 'status' => 'offen']);
+Dokumente::setzen($kb, ['p_pid' => '', 'p_nummer' => '']);
+$fr = array_column(Dokumente::fruehere(Dokumente::eins($kb)), 'id');
+check($fr[0] === $kb2 && !in_array($kb, $fr, true), 'früheres Dokument (gleicher Absender zuerst), nie das Dokument selbst: ' . json_encode($fr));
+check(Dokumente::fruehere(['p_pid' => '', 'p_nummer' => '', 'p_nachname' => '', 'p_geb' => '', 'id' => 1, 'absender' => '']) === [], 'ohne Patient keine früheren');
+
+// --- Vertretung beim Vidieren ---
+mkdir("$dir/personal");
+PraxisherzDokumente\Vertretung::$austausch = "$dir/personal";
+PraxisherzDokumente\Vertretung::$heute = '2027-03-01';
+$melden = function (array $tage, string $bis = '2027-03-21') use ($dir): void { file_put_contents("$dir/personal/abwesend.json", json_encode(['format' => 1, 'von' => '2027-03-01', 'bis' => $bis, 'tage' => $tage])); PraxisherzDokumente\Vertretung::vergessen(); };
+check(!PraxisherzDokumente\Vertretung::bereit() && PraxisherzDokumente\Vertretung::abwesend() === [], 'ohne Meldung des Moduls Personal niemand abwesend');
+$drei = [['login' => 'ida', 'name' => 'Dr. med. Ida Beispiel', 'gruppen' => ['Ärzte'], 'admin' => false, 'rechte' => ['vidieren'], 'farbe' => 4], ...$personen];
+Dokumente::anArzt($kb, 'erika', '', $anna, $drei);
+check(!in_array($kb, array_column(Dokumente::liste('vidieren', '', 'hans'), 'id'), true), 'Erika ist da: Hans sieht es nicht');
+$melden(['2027-03-01' => ['erika', 'böse\' OR 1=1'], '2027-03-02' => ['erika'], '2027-03-03' => ['erika'], '2027-03-05' => ['erika']]);
+check(PraxisherzDokumente\Vertretung::bereit() && PraxisherzDokumente\Vertretung::abwesend() === ['erika' => '2027-03-03'], 'abwesend bis zum letzten Tag am Stück; ungültige Namen bleiben weg');
+check(in_array($kb, array_column(Dokumente::liste('vidieren', '', 'hans'), 'id'), true) && in_array($kb, array_column(Dokumente::liste('vidieren', '', 'ida'), 'id'), true), 'ohne Eintrag sehen es alle Ärztinnen und Ärzte');
+wirft(fn() => PraxisherzDokumente\Vertretung::speichern(['v' => ['erika' => 'anna']], $drei), 'Vertretung ohne Recht');
+wirft(fn() => PraxisherzDokumente\Vertretung::speichern(['v' => ['erika' => 'erika']], $drei), 'sich selbst vertreten');
+PraxisherzDokumente\Vertretung::speichern(['v' => ['erika' => 'ida', 'hans' => '']], $drei);
+check(PraxisherzDokumente\Vertretung::plan() === ['erika' => 'ida'], 'Vertretung gespeichert');
+check(!in_array($kb, array_column(Dokumente::liste('vidieren', '', 'hans'), 'id'), true) && in_array($kb, array_column(Dokumente::liste('vidieren', '', 'ida'), 'id'), true), 'nur die eingetragene Vertretung sieht es');
+wirft(fn() => Dokumente::vidieren($kb, '', ['login' => 'hans', 'name' => 'Dr. med. Hans Muster']), 'Hans vertritt nicht');
+$melden(['2027-03-01' => ['erika', 'ida']]);
+check(in_array($kb, array_column(Dokumente::liste('vidieren', '', 'hans'), 'id'), true), 'ist auch die Vertretung abwesend, sehen es alle');
+$melden(['2027-03-01' => ['erika']], '2027-02-20');
+check(PraxisherzDokumente\Vertretung::abwesend() === [], 'veraltete Meldung gilt nicht');
+$melden(['2027-03-01' => ['erika']]);
+Dokumente::vidieren($kb, '', ['login' => 'ida', 'name' => 'Dr. med. Ida Beispiel']);
+check(Dokumente::eins($kb)['status'] === 'vidiert' && str_contains(json_encode(Dokumente::verlauf($kb), JSON_UNESCAPED_UNICODE), 'in Vertretung für Dr. med. Erika Beispiel'), 'in Vertretung vidiert, steht im Verlauf');
+PraxisherzDokumente\Vertretung::$heute = null;
+$melden([]);
+
+// --- Von selbst ablegen nach dem Vidieren ---
+Speicher::setzen('t2med', '1');
+check(!Akte::autoAn() && Akte::nachVidieren($k, $kb) === false && Dokumente::eins($kb)['status'] === 'vidiert', 'Vorgabe aus: nichts geschieht');
+Speicher::setzen('auto_ablage', '1');
+check(Akte::nachVidieren($k, $kb) === false, 'ohne gefundenen Patienten bleibt es bei der Anmeldung');
+Dokumente::setzen($kb, ['p_stand' => 'gefunden', 'p_pid' => 'p-4711', 'p_nummer' => '4711', 'p_nachname' => 'Mustermann', 'vidiert_notiz' => 'Bitte Termin']);
+check(Akte::nachVidieren($k, $kb) === false, 'mit Vermerk der Ärztin bleibt es bei der Anmeldung');
+Dokumente::setzen($kb, ['vidiert_notiz' => '', 'p_geb' => '1999-09-09']);
+check(Akte::nachVidieren($k, $kb) === false, 'passt der Patient nicht zum Text, bleibt es bei der Anmeldung');
+Dokumente::setzen($kb, ['p_geb' => '1970-04-01']);
+Dokumente::aufgabeNeu($kb, 'Rückruf', '', '', $anna, $personen);
+check(Akte::nachVidieren($k, $kb) === false, 'mit offener Aufgabe bleibt es bei der Anmeldung');
+Speicher::pdo()->prepare('DELETE FROM aufgaben WHERE dokument = ?')->execute([$kb]);
+file_put_contents("$dir/zugang/dokumente.json", json_encode(['token' => 'tok-erfunden', 'bis' => time() + 3600, 'lanr' => '123456789', 'bsnr' => '987654321']));
+check(Akte::nachVidieren($k, $kb) === true && Dokumente::eins($kb)['status'] === 'erledigt' && (int)Dokumente::eins($kb)['abgelegt'] > 0 && Dokumente::eins($kb)['abgelegt_von'] === 'Von selbst nach dem Vidieren', 'eindeutig: von selbst in der Akte');
+Speicher::setzen('auto_ablage', '');
 Wissen::vergessen();
 check(Wissen::gelerntZahl() === 0, 'Gelerntes vergessen');
 echo "dokumente: Fachlogik ok\n";

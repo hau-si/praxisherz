@@ -16,6 +16,8 @@ if (PHP_SAPI === 'cli' && preg_match('/^[0-9]{9,11}$/D', (string)getenv('PRAXISH
 // Nur für Tests und die Vorschau: Austauschordner mit dem Modul Aufgaben an anderer Stelle.
 $austausch = (string)getenv('PRAXISHERZ_PERSONAL_AUSTAUSCH');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzPersonal\Dienst::$austausch = $austausch;
+$austausch = (string)getenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_DOKUMENTE');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzPersonal\Urlaub::$austauschDokumente = $austausch;
 
 $daten = (string)getenv('PRAXISHERZ_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) PraxisherzPersonal\Speicher::$data = $daten;

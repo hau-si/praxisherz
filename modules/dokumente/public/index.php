@@ -166,7 +166,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'regel-speichern', 'regel-loeschen', 'lernen' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung' => 'admin',
             'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen' => 'fax',
             default => 'eingang',
         };
@@ -197,7 +197,19 @@ try {
                     dk_weiter($base . '/?id=' . $id, 'zurueck');
                 case 'vidieren':
                     Dokumente::vidieren($id, $text('notiz'), $wer);
-                    dk_weiter($base . '/vidieren', 'vidiert');
+                    // Auf Wunsch der Praxis legt Praxisherz ein vidiertes Dokument gleich in die Akte (nur wenn alles eindeutig ist).
+                    $abgelegt = Akte::nachVidieren($k, $id);
+                    // „Gesehen und weiter“ und die Tagesübersicht führen zum nächsten Dokument bzw. zurück in die Übersicht.
+                    dk_weiter(!empty($_POST['weiter']) && str_starts_with($zurueck, $base . '/vidieren') ? $zurueck : $base . '/vidieren', $abgelegt ? 'vidiert-abgelegt' : 'vidiert');
+                case 'wiedervorlage':
+                    Dokumente::wiedervorlage($id, $text('wieder'), $text('wieder_notiz'), $wer['name']);
+                    dk_weiter($base . '/', 'wiedervorlage');
+                case 'wiedervorlage-weg':
+                    Dokumente::wiedervorlageWeg($id, $wer['name']);
+                    dk_weiter($base . '/?id=' . $id, 'wiedervorlage-weg');
+                case 'vertretung':
+                    PraxisherzDokumente\Vertretung::speichern($_POST, $personen);
+                    dk_weiter($base . '/einstellungen#ablauf', 'gespeichert');
                 case 'erledigen':
                     Dokumente::erledigen($id, $wer['name']);
                     dk_weiter($base . '/', 'erledigt');
@@ -234,7 +246,6 @@ try {
                 case 'regel-loeschen':
                     Wissen::regelLoeschen($text('regel'));
                     dk_weiter($base . '/einstellungen#regeln', 'regel-weg');
-                    dk_weiter($base . '/einstellungen#regeln', 'gespeichert');
                 case 'lernen':
                     Speicher::setzen('lernen', empty($_POST['lernen']) ? '0' : '1');
                     if (!empty($_POST['vergessen'])) Wissen::vergessen();
@@ -314,6 +325,7 @@ try {
                     if (!preg_match('/^[A-Za-z0-9äöüÄÖÜ]{1,12}$/Du', $kuerzel)) throw new InvalidArgumentException('Kürzel: 1 bis 12 Buchstaben oder Ziffern.');
                     Speicher::setzen('t2med', empty($_POST['t2med']) ? '' : '1');
                     Speicher::setzen('eintrag', empty($_POST['eintrag']) ? '' : '1');
+                    Speicher::setzen('auto_ablage', empty($_POST['auto_ablage']) ? '' : '1');
                     Speicher::setzen('kuerzel', $kuerzel);
                     dk_weiter($base . '/einstellungen#t2med', 'gespeichert');
                 case 'ablauf':
@@ -331,7 +343,7 @@ try {
         } catch (InvalidArgumentException | RuntimeException $e) {
             if (in_array($aktion, ['regel-speichern', 'regel-loeschen', 'lernen'], true)) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu|[0-9a-f]{8})$/D', $text('wahl')) ? '?regel=' . $text('wahl') : '') . '#regeln', '', $e->getMessage());
             if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu-email|neu-kim|[0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
-            dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker'], true) ? $base . '/einstellungen' : $zurueck, '', $e->getMessage());
+            dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vertretung', 'fax-einst', 'fax-drucker'], true) ? $base . '/einstellungen' : $zurueck, '', $e->getMessage());
         }
     }
 
@@ -352,7 +364,7 @@ try {
     $meldung = Ansicht::meldung($ok, $fehler);
     $inhalt = match ($rel) {
         '/' => Ansicht::eingang($meldung, $_GET, $personen, $k, 'eingang'),
-        '/vidieren' => Ansicht::eingang($meldung, $_GET, $personen, $k, 'vidieren'),
+        '/vidieren' => ($_GET['ansicht'] ?? '') === 'uebersicht' ? Ansicht::uebersicht($meldung, $personen) : Ansicht::eingang($meldung, $_GET, $personen, $k, 'vidieren'),
         '/ausgang' => FaxAnsicht::ausgang($meldung, $_GET, $k),
         '/aufgaben' => Ansicht::aufgaben($meldung),
         '/einstellungen' => Ansicht::einstellungen($meldung, $k),

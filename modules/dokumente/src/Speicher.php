@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 5;
+    public const VERSION = 6;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -27,7 +27,7 @@ final class Speicher {
     }
 
     /** Für Tests: Verbindung schließen, damit ein anderer Datenordner gilt. */
-    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; Benennung::vergessen(); }
+    public static function zuruecksetzen(): void { self::$pdo = null; self::$pfad = ''; Benennung::vergessen(); Vertretung::vergessen(); }
 
     /** Unterordner des Datenordners (0700), angelegt bei Bedarf. */
     public static function ordner(string $name): string {
@@ -158,6 +158,13 @@ final class Speicher {
             $pdo->exec("ALTER TABLE dokumente ADD COLUMN regel_arzt TEXT NOT NULL DEFAULT ''");
             // Gelernte Absender: Faxnummer bzw. Adresse → Art, Kurzname, Absender (keine Patientendaten).
             $pdo->exec('CREATE TABLE absender_wissen (schluessel TEXT PRIMARY KEY, art TEXT NOT NULL, kurz TEXT NOT NULL, absender TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        }
+        if ($v < 6) {
+            // kern: Kernaussagen der KI (JSON: diagnosen, medikation, zu_tun, sicher, stellen); wieder: Tag der Wiedervorlage (JJJJ-MM-TT), bis dahin
+            // steht das Dokument unter „Später“.
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN kern TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN wieder TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN wieder_notiz TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

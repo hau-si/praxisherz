@@ -285,6 +285,50 @@ check(str_contains($s, 'Anderes Dokument anhängen') && preg_match('/name="ander
 check(str_contains(aufruf($dir, '/dokumente/?quelle=upload&tage=7', 'anna'), '<option value="upload" selected>'), 'Filter bleibt gewählt');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'weg', 'ids' => [$sid]])), 'fehler=') && str_contains(ort(aktion($dir, 'erika', ['aktion' => 'stapel', 'was' => 'erledigen', 'ids' => [$sid]])), 'fehler='), 'Stapel: Aktion und Recht geprüft');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'papierkorb', 'ids' => [$sid, 'x']])), 'ok=stapel') && str_contains(aufruf($dir, '/dokumente/?bereich=papierkorb&id=' . $sid, 'anna'), 'Wiederherstellen'), 'Stapel in den Papierkorb');
+// Wiedervorlage, Tagesübersicht, Vertretung, Fundstellen, frühere Dokumente
+$brief = dk_text_pdf([['Kardiologische Praxis Dr. Muster', 'Beispielstadt, 05.12.2026', 'Befundbericht zur Wiedervorlage', 'Patientin: Musterfrau, Erika, geb. 12.08.1955', 'Echokardiographie mit normaler Funktion, Kontrolle in einem Jahr empfohlen.']]);
+$w = json_decode(strstr(aufruf($dir, '/dokumente/hochladen', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF, 'HTTP_X_DOKUMENTE_DATEI' => 'wieder.pdf'], $brief), "\n#CODE", true), true);
+$wid = (int)($w['id'] ?? 0);
+check($wid > 0, 'Dokument für die Wiedervorlage hochgeladen');
+dienst($dir, 'verarbeiten');
+$morgen = date('Y-m-d', time() + 86400);
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => $wid, 'nachname' => 'Musterfrau', 'vorname' => 'Erika', 'geburtsdatum' => '12.08.1955'])), 'ok='), 'Patient eingetragen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'angaben', 'id' => $wid, 'art' => 'labor', 'absender' => 'Kardiologische Praxis Dr. Muster', 'datum' => '05.12.2026'])), 'ok=gespeichert'), 'Art Laborbericht wählbar');
+$s = aufruf($dir, '/dokumente/?id=' . $wid, 'anna');
+check(str_contains($s, 'class="dk-stellen"') && str_contains($s, '<rect class="p"') && str_contains($s, '<rect class="d"') && str_contains($s, 'data-dk-stellen') && str_contains($s, 'name="wieder"') && str_contains($s, 'Laborbericht'), 'Fundstellen im Seitenbild, Formular Wiedervorlage');
+check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'wiedervorlage', 'id' => $wid, 'wieder' => $morgen])), 'fehler=') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'wiedervorlage', 'id' => $wid, 'wieder' => date('Y-m-d')])), 'fehler='), 'Wiedervorlage: Recht und Datum geprüft');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'wiedervorlage', 'id' => $wid, 'wieder' => $morgen, 'wieder_notiz' => 'Befund nachfragen'])), 'ok=wiedervorlage'), 'auf Wiedervorlage gelegt');
+$s = aufruf($dir, '/dokumente/?bereich=spaeter', 'anna');
+check(str_contains($s, 'Später<span class="n">1</span>') && str_contains($s, 'Befund nachfragen') && str_contains($s, 'Wiedervorlage am ' . date('d.m.Y', time() + 86400)) && str_contains($s, 'Aufheben'), 'Reiter „Später“');
+check(!str_contains(aufruf($dir, '/dokumente/', 'anna'), 'data-id="' . $wid . '"'), 'nicht mehr im Posteingang');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'wiedervorlage-weg', 'id' => $wid])), 'ok=wiedervorlage-weg') && str_contains(aufruf($dir, '/dokumente/', 'anna'), 'data-id="' . $wid . '"'), 'Wiedervorlage aufgehoben');
+// zweites Dokument derselben Patientin: „Frühere Dokumente“
+$brief2 = dk_text_pdf([['Kardiologische Praxis Dr. Muster', 'Beispielstadt, 11.12.2026', 'Zweiter Bericht', 'Patientin: Musterfrau, Erika, geb. 12.08.1955', 'Langzeit-EKG ohne Auffaelligkeiten, keine Aenderung der Medikation.']]);
+$w2 = (int)(json_decode(strstr(aufruf($dir, '/dokumente/hochladen', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF, 'HTTP_X_DOKUMENTE_DATEI' => 'zwei.pdf'], $brief2), "\n#CODE", true), true)['id'] ?? 0);
+dienst($dir, 'verarbeiten');
+aktion($dir, 'anna', ['aktion' => 'patient', 'id' => $w2, 'nachname' => 'Musterfrau', 'vorname' => 'Erika', 'geburtsdatum' => '12.08.1955']);
+$s = aufruf($dir, '/dokumente/?id=' . $w2, 'anna');
+check(str_contains($s, 'Frühere Dokumente') && str_contains($s, 'id=' . $wid), 'frühere Dokumente der Patientin');
+// Tagesübersicht für die Ärztin
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => $wid, 'arzt' => 'erika', 'frage' => 'Kontrolle vorziehen?'])), 'ok=vorgelegt') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => $w2, 'arzt' => ''])), 'ok=vorgelegt'), 'zwei Dokumente vorgelegt');
+$s = aufruf($dir, '/dokumente/vidieren', 'erika');
+check(str_contains($s, 'ansicht=uebersicht'), 'Knopf zur Übersicht');
+$s = aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika');
+check(code($s) === 200 && str_contains($s, 'Neu für Sie') && substr_count($s, 'class="dk-uezeile') === 2 && str_contains($s, 'Kontrolle vorziehen?') && str_contains($s, 'Musterfrau, Erika') && substr_count($s, 'name="weiter" value="1"') === 2, 'Tagesübersicht „Neu für Sie“');
+check(code(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'anna')) !== 200, 'Übersicht nur mit dem Recht „vidieren“');
+$o = ort(aufruf($dir, '/dokumente/aktion', 'erika', ['aktion' => 'vidieren', 'id' => $wid, 'notiz' => '', 'weiter' => '1', 'csrf' => CSRF, 'zurueck' => '/dokumente/vidieren?ansicht=uebersicht']));
+check(str_contains($o, '/dokumente/vidieren?ansicht=uebersicht') && str_contains($o, 'ok=vidiert'), 'Gesehen führt zurück in die Übersicht: ' . $o);
+check(substr_count(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika'), 'class="dk-uezeile') === 1, 'danach noch ein Dokument');
+aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => $w2]);
+check(str_contains(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika'), 'Nichts zu vidieren.'), 'Übersicht leer');
+// Einstellungen: Vertretung, von selbst ablegen, nur KI im Praxisnetz
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'vertretung', 'v' => ['erika' => 'admin']])), 'fehler='), 'Vertretung nur Admin');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'vertretung', 'v' => ['erika' => 'anna']])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'vertretung', 'v' => ['erika' => 'admin', 'admin' => '']])), 'ok=gespeichert#ablauf'), 'Vertretung gespeichert');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 't2med', 't2med' => '1', 'eintrag' => '1', 'auto_ablage' => '1', 'kuerzel' => 'n'])), 'ok=gespeichert'), 'von selbst ablegen eingeschaltet');
+check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => '0b0b0b0b', 'nur_lokal' => '1', 'datenschutz' => '1'])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => 'a1b2c3d4', 'nur_lokal' => '1'])), 'ok=gespeichert'), 'nur KI im Praxisnetz');
+$s = aufruf($dir, '/dokumente/einstellungen', 'admin');
+check(str_contains($s, 'name="auto_ablage" value="1" checked') && str_contains($s, 'name="nur_lokal" value="1" checked') && str_contains($s, '<option value="admin" selected>') && str_contains($s, 'id="vertretung"') && str_contains($s, 'meldet noch keine Abwesenheiten'), 'Einstellungen zeigen die neuen Schalter');
+aktion($dir, 'admin', ['aktion' => 't2med', 't2med' => '1', 'eintrag' => '1', 'kuerzel' => 'n']);
 // Haken des Moduls
 foreach (['verarbeiten'] as $h) dienst($dir, $h);
 foreach (['health', 'busy', 'update'] as $h) dienst($dir, $h);

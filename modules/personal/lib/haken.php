@@ -24,6 +24,7 @@ try {
         // alles ungemeldet liegen und geht raus, sobald beides eingerichtet ist.
         // Zuerst die Löschfrist der Arbeitszeiten (Einstellungen → Zeiterfassung); ohne eingetragene Frist geschieht nichts.
         try { \PraxisherzPersonal\Abschluss::aufraeumen(); } catch (\Throwable $e) { error_log('personal: Aufbewahrung: ' . get_class($e)); }
+        \PraxisherzPersonal\Urlaub::abwesendMelden();   // Vertretung beim Vidieren im Modul Dokumente: Zeitraum rückt jeden Tag weiter
         $an = Fristen::mailAdressen();
         if (!$an) exit(0);
         $k = pe_modul();
