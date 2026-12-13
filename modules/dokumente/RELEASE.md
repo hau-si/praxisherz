@@ -1,5 +1,24 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.14
+
+Dokumentansicht aufgeräumt (Meldung des Nutzers 13.12.2026: rechte Leiste zu lang, Patient wieder nach oben, Abstand links anders als
+in den anderen Modulen; Wahl aus drei Entwürfen: B).
+
+- **Patient oben:** Die Patientenkarte steht bei jedem Dokument über Seitenbild und rechter Spalte, auch wenn noch kein Patient erkannt
+  ist. „In T2med suchen“ und „Patient ändern“ sind Knöpfe in der Karte; das Formular und die Auswahl bei mehreren Treffern klappen
+  darunter auf. Die Karte „Patient“ in der rechten Spalte entfällt.
+- **Aktionen über dem Seitenbild:** In die Akte, An Arzt, Erledigt, Später, Aufgabe, Als Fax, Anhängen, Absender anrufen und Papierkorb
+  stehen als Leiste im Kopf des Dokuments. Was Angaben braucht, öffnet ein Feld unter dem Knopf (immer nur eines; Esc oder ein Klick
+  daneben schließt). Die Karte „Weiter“ entfällt.
+- **Rechte Spalte kurz:** Offen bleiben nur Hinweise (Dringend, Vorlage, Wiedervorlage), Zusammenfassung, Kernaussagen und „Vidieren“.
+  Angaben, Aufgaben, frühere Dokumente und Verlauf sind zugeklappte Zeilen mit Kurzinfo („Krankenhausbrief · 08.12.“, „1 offen“,
+  „4 Einträge“).
+- **Abstand links:** Der Inhalt hatte einen zweiten Seitenrand und stand deshalb 40 px weiter rechts als in Telefon und Signatur;
+  jetzt gleich. Am Handy steht der Titel des Dokuments über den Knöpfen.
+
+Nur in der Vorschau (Chromium, 1720/1500/390 px) geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.13
 
 Drei weitere Verbesserungen (Auswahl des Nutzers 13.12.2026 aus zehn Vorschlägen; keine Entwürfe gezeigt).

@@ -105,7 +105,7 @@
       return;
     }
     if (taste === 'e') {
-      var f = document.querySelector('.dk-rechts form input[name="aktion"][value="erledigen"]');
+      var f = document.querySelector('.dk-aktionen form input[name="aktion"][value="erledigen"]');
       if (f && !document.querySelector('.loeschen-frage')) { e.preventDefault(); if (f.form.requestSubmit) f.form.requestSubmit(); else f.form.submit(); }
     }
   });
@@ -243,6 +243,17 @@
     });
   }
 
+  // Aktionen über dem Seitenbild: immer nur ein Feld offen; Klick daneben oder Esc schließt. Patient ändern klappt unter der Karte auf.
+  var akte = Array.prototype.slice.call(document.querySelectorAll('details.dk-akt'));
+  akte.forEach(function (a) { a.addEventListener('toggle', function () { if (a.open) { akte.forEach(function (x) { if (x !== a) x.open = false; }); var f = a.querySelector('input:not([type=hidden]):not([type=checkbox]), select'); if (f) f.focus(); } }); });
+  document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('details.dk-akt, .loeschen-frage')) akte.forEach(function (x) { x.open = false; }); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') akte.forEach(function (x) { if (x.open) { x.open = false; e.stopPropagation(); } }); }, true);
+  var pkKnopf = document.querySelector('[data-dk-pkauf]'), pkForm = document.querySelector('[data-dk-pkform]');
+  if (pkKnopf && pkForm) pkKnopf.addEventListener('click', function () {
+    pkForm.hidden = !pkForm.hidden; pkKnopf.setAttribute('aria-expanded', pkForm.hidden ? 'false' : 'true');
+    if (!pkForm.hidden) { var f = pkForm.querySelector('input:not([type=hidden])'); if (f) f.focus(); }
+  });
+
   // Hochladen: jede Datei einzeln und roh; auch per Ziehen auf die Liste.
   var feld = document.querySelector('[data-dk-hochladen]');
   if (feld) {
@@ -309,7 +320,7 @@
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (j) {
           if (!j || j.stand === raster.dataset.dkStand) return;
-          var offen = document.querySelector('.dk-rechts details.dk-auf[open] input:focus, .dk-rechts textarea:focus, .dk-rechts input:focus, .loeschen-frage');
+          var offen = document.querySelector('details.dk-akt[open], .dk-arbeit textarea:focus, .dk-arbeit input:focus, .dk-arbeit select:focus, .loeschen-frage');
           if (unruhig || offen) return;
           location.replace(location.pathname + location.search.replace(/([?&])(ok|fehler|s)=[^&]*&?/g, '$1').replace(/[?&]$/, ''));
         }).catch(function () { /* nächster Versuch */ });

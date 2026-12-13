@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.303",
+    "punkte": [
+      {
+        "titel": "Dokumente: aufgeräumte Ansicht",
+        "text": "Der Patient steht wieder oben über dem Dokument. Die Knöpfe (In die Akte, An Arzt, Erledigt, Später, Aufgabe) stehen als Leiste über dem Seitenbild; rechts bleiben Zusammenfassung und Kernaussagen, alles Weitere klappt auf.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.302",
     "punkte": [
       {
