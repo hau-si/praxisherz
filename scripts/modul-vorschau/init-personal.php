@@ -168,3 +168,21 @@ if ($fern) { $dn::vorlageSpeichern($mo(8), 0, 'Unterbesetzt'); foreach ($fern as
 $letzter = (int)PraxisherzPersonal\Speicher::pdo()->query('SELECT id FROM dienste WHERE mitarbeiter = ' . (int)$ben . " AND datum = '" . $mo(0, 4) . "'")->fetchColumn();
 if ($letzter > 0 && $mo(0, 4) > date('Y-m-d')) $dn::anbieten($letzter, $mm($ben), 'Handwerker kommt');
 PraxisherzPersonal\Zeiten::$jetzt = null;
+
+// Lehrpraxis: erfundene Praktikantinnen und Praktikanten (Blockpraktikum 2 × 1 Woche, Famulatur, PJ, eine Anfrage, eine Sperre, Archiv)
+$lp = 'PraxisherzPersonal\Lehrpraxis';
+$tagIn = static fn(int $wochen, int $tag = 0): string => date('Y-m-d', strtotime('monday this week 12:00 +' . $wochen . ' weeks +' . $tag . ' days'));
+$lehr = static function (array $p, array $zeiten, string $status = 'geplant') use ($lp, $wer, $tagIn): int {
+    $id = $lp::personSpeichern(0, $p, $wer);
+    foreach ($zeiten as [$von, $bis]) { try { $lp::zeitraumSpeichern(0, $id, $tagIn($von), $tagIn($bis, 4), $status); } catch (InvalidArgumentException) { /* Praxisurlaub oder belegt */ } }
+    return $id;
+};
+$lehrMia = $lehr(['vorname' => 'Mia', 'nachname' => 'Beispiel', 'art' => 'block', 'uni' => 'Universität Beispielstadt', 'telefon' => '0151 00000000', 'email' => 'mia@example.org'], [[2, 2], [9, 9]]);
+$lehr(['vorname' => 'Jonas', 'nachname' => 'Muster', 'art' => 'famulatur', 'uni' => 'Universität Musterhausen', 'email' => 'jonas@example.org'], [[4, 7]]);
+$lehr(['vorname' => 'Emil', 'nachname' => 'Vorlage', 'art' => 'pj', 'uni' => 'Universität Beispielstadt'], [[20, 32]]);
+$lehr(['vorname' => 'Nora', 'nachname' => 'Test', 'art' => 'block', 'uni' => 'Universität Beispielstadt', 'email' => 'nora@example.org'], [[12, 12]], 'anfrage');
+try { $lp::sperreSpeichern($tagIn(14), $tagIn(15, 4), 'Umbau'); } catch (InvalidArgumentException) { /* schon da */ }
+$lp::dokumentSpeichern($lehrMia, 'datenschutz', 'Erklärung Datenschutz und Schweigepflicht.pdf', "%PDF-1.4\n% erfundenes Beispiel\n%%EOF", $wer);
+$alt = $lp::personSpeichern(0, ['vorname' => 'Ida', 'nachname' => 'Fertig', 'art' => 'block', 'uni' => 'Universität Beispielstadt', 'telefon' => '0151 00000001', 'email' => 'ida@example.org'], $wer);
+PraxisherzPersonal\Speicher::pdo()->prepare("INSERT INTO lehr_zeiten (person, von, bis, status) VALUES (?, ?, ?, 'geleistet')")->execute([$alt, $tagIn(-10), $tagIn(-10, 4)]);
+$lp::archivieren($alt, true);

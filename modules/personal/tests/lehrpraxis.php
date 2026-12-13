@@ -1,0 +1,118 @@
+<?php
+declare(strict_types=1);
+// Modul personal: Lehrpraxis (Blockpraktikum, Famulatur, PJ) – Zeiträume, Höchstzahl, Sperren, Praxisurlaub, freie Wochen, Archiv, Dokumente. Nur erfundene Daten.
+require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+use PraxisherzPersonal\{Lehrpraxis, Personal, Speicher, Urlaub};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
+$dir = sys_get_temp_dir() . '/personal-lehr-' . bin2hex(random_bytes(4));
+mkdir($dir, 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Speicher::$data = "$dir/daten";
+$erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
+Lehrpraxis::$heute = '2027-02-10';   // Mittwoch
+$pdo = Speicher::pdo();
+check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 21, 'Schema 21');
+// Praxisurlaub KW 14 (29.03.–02.04.2027) und ein einzelner Schließtag
+foreach (['2027-03-29', '2027-03-30', '2027-03-31', '2027-04-01', '2027-04-02', '2027-05-14'] as $t) $pdo->prepare("INSERT INTO praxistage (datum, art, name) VALUES (?, 'zu', 'Praxisurlaub')")->execute([$t]);
+Urlaub::vergessen();
+
+// ---- Personen ----
+check(fehler(fn() => Lehrpraxis::personSpeichern(0, ['vorname' => 'Mia', 'nachname' => 'Beispiel', 'art' => 'x'], $erika), 'Art')
+    && fehler(fn() => Lehrpraxis::personSpeichern(0, ['vorname' => 'Mia', 'nachname' => 'Beispiel', 'art' => 'block', 'email' => 'kaputt'], $erika), 'E-Mail')
+    && fehler(fn() => Lehrpraxis::personSpeichern(0, ['vorname' => 'Mia', 'nachname' => 'Beispiel', 'art' => 'block', 'telefon' => 'abc'], $erika), 'Telefon'), 'Eingaben geprüft');
+$mia = Lehrpraxis::personSpeichern(0, ['vorname' => 'Mia', 'nachname' => 'Beispiel', 'art' => 'block', 'uni' => 'Uni Beispielstadt', 'telefon' => '0151 00000000', 'email' => 'mia@example.org'], $erika);
+$jonas = Lehrpraxis::personSpeichern(0, ['vorname' => 'Jonas', 'nachname' => 'Muster', 'art' => 'famulatur', 'uni' => 'Uni Musterhausen'], $erika);
+check(Lehrpraxis::person($mia)['uni'] === 'Uni Beispielstadt' && Lehrpraxis::person($mia)['zeiten'] === [] && Lehrpraxis::person(999) === null, 'Person angelegt');
+check((int)$pdo->query('SELECT COUNT(*) FROM mitarbeiter')->fetchColumn() === 0 && Personal::liste() === [], 'keine Personalakte, nicht im Team');
+
+// ---- Zeiträume: 2 × 1 Woche, Höchstzahl 1 ----
+check(Lehrpraxis::max() === 1 && Lehrpraxis::voraus() === 12, 'Vorgaben: 1 gleichzeitig, 12 Monate');
+$z1 = Lehrpraxis::zeitraumSpeichern(0, $mia, '01.03.2027', '2027-03-05');
+$z2 = Lehrpraxis::zeitraumSpeichern(0, $mia, '2027-05-17', '2027-05-21');
+check(count(Lehrpraxis::person($mia)['zeiten']) === 2 && Lehrpraxis::zeitraumText(Lehrpraxis::zeiten($mia)) === '01.–05.03.2027 und 17.–21.05.2027', 'zwei getrennte Wochen: ' . Lehrpraxis::zeitraumText(Lehrpraxis::zeiten($mia)));
+check(fehler(fn() => Lehrpraxis::zeitraumSpeichern(0, $jonas, '2027-03-04', '2027-03-26'), 'Schon belegt ab 04.03.2027'), 'höchstens einer gleichzeitig');
+check(fehler(fn() => Lehrpraxis::zeitraumSpeichern(0, $mia, '2027-03-05', '2027-03-08'), 'schon eingetragen'), 'eigene Überschneidung');
+check(fehler(fn() => Lehrpraxis::zeitraumSpeichern(0, $jonas, '2027-03-10', '2027-03-08'), 'vor dem Beginn') && fehler(fn() => Lehrpraxis::zeitraumSpeichern(0, $jonas, '2027-03-06', '2027-03-07'), 'kein Werktag')
+    && fehler(fn() => Lehrpraxis::zeitraumSpeichern(0, $jonas, '2027-03-29', '2027-04-02'), 'geschlossen') && fehler(fn() => Lehrpraxis::zeitraumSpeichern(0, $jonas, '2027-01-01', '2027-12-31'), 'höchstens'), 'unsinnige Zeiträume abgelehnt');
+// Famulatur über den Praxisurlaub hinweg: erlaubt, mit Hinweis
+$p = Lehrpraxis::pruefen('2027-03-08', '2027-04-09');
+check($p['sperrt'] === [] && count($p['hinweise']) === 1 && str_contains($p['hinweise'][0], '5 Tage davon ist die Praxis geschlossen'), 'Hinweis auf Praxisurlaub: ' . json_encode($p, JSON_UNESCAPED_UNICODE));
+$z3 = Lehrpraxis::zeitraumSpeichern(0, $jonas, '2027-03-08', '2027-04-09');
+// Ändern prüft ohne sich selbst
+check(Lehrpraxis::zeitraumSpeichern($z3, $jonas, '2027-03-08', '2027-04-16') === $z3 && Lehrpraxis::zeiten($jonas)[0]['bis'] === '2027-04-16', 'Zeitraum verlängert');
+// Mit Höchstzahl 2 ginge es
+Lehrpraxis::einstellungenSpeichern(['lehr_max' => '2', 'lehr_voraus' => '12']);
+check(Lehrpraxis::pruefen('2027-03-04', '2027-03-26')['sperrt'] === [], 'bei 2 gleichzeitig frei');
+Lehrpraxis::einstellungenSpeichern(['lehr_max' => '1', 'lehr_voraus' => '12']);
+check(fehler(fn() => Lehrpraxis::einstellungenSpeichern(['lehr_max' => '0', 'lehr_voraus' => '12']), '1 bis 5') && fehler(fn() => Lehrpraxis::einstellungenSpeichern(['lehr_max' => '1', 'lehr_voraus' => '99']), 'Monate'), 'Einstellungen geprüft');
+
+// ---- Sperre ----
+$s = Lehrpraxis::sperreSpeichern('2027-06-07', '2027-06-18', 'Umbau');
+check(fehler(fn() => Lehrpraxis::zeitraumSpeichern(0, $mia, '2027-06-14', '2027-06-18'), 'Gesperrter Zeitraum ab 14.06.2027 (Umbau)') && count(Lehrpraxis::sperren()) === 1, 'gesperrter Zeitraum');
+$b = Lehrpraxis::belegung('2027-03-01', '2027-03-08');
+check(count($b) === 6 && $b['2027-03-01']['fest'] === [$mia] && $b['2027-03-08']['fest'] === [$jonas] && !isset($b['2027-03-06']) && Lehrpraxis::belegung('2027-03-29', '2027-03-29')['2027-03-29']['zu'] === 'Praxisurlaub'
+    && Lehrpraxis::belegung('2027-06-07', '2027-06-07')['2027-06-07']['sperre'] === 'Umbau', 'Belegung je Werktag');
+
+// ---- Anfrage und freie Wochen ----
+$nora = Lehrpraxis::personSpeichern(0, ['vorname' => 'Nora', 'nachname' => 'Test', 'art' => 'block'], $erika);
+$za = Lehrpraxis::zeitraumSpeichern(0, $nora, '2027-07-19', '2027-07-23', 'anfrage');
+$frei = Lehrpraxis::freieWochen();
+check($frei[0] === '2027-02-15' && !in_array('2027-03-01', $frei, true) && !in_array('2027-03-29', $frei, true) && !in_array('2027-04-12', $frei, true) && !in_array('2027-05-10', $frei, true)
+    && !in_array('2027-06-07', $frei, true) && !in_array('2027-07-19', $frei, true) && in_array('2027-04-19', $frei, true) && $frei[count($frei) - 1] <= '2028-02-07', 'freie Wochen ohne Belegtes, Urlaub, Sperre, Anfrage: ' . count($frei));
+Lehrpraxis::einstellungenSpeichern(['lehr_max' => '1', 'lehr_voraus' => '3']);
+$frei = Lehrpraxis::freieWochen();
+check($frei[count($frei) - 1] <= '2027-05-03' && count($frei) < 12, 'buchbar nur drei Monate voraus');
+Lehrpraxis::einstellungenSpeichern(['lehr_max' => '1', 'lehr_voraus' => '12']);
+// Eine Anfrage sperrt das Eintragen nicht, es gibt nur einen Hinweis; bestätigen = Status geplant
+check(Lehrpraxis::pruefen('2027-07-19', '2027-07-23')['sperrt'] === [] && str_contains(Lehrpraxis::pruefen('2027-07-19', '2027-07-23')['hinweise'][0], 'Anfrage'), 'Anfrage nur als Hinweis');
+Lehrpraxis::zeitraumSpeichern($za, $nora, '2027-07-19', '2027-07-23', 'geplant');
+check(Lehrpraxis::zeiten($nora)[0]['status'] === 'geplant' && fehler(fn() => Lehrpraxis::zeitraumSpeichern(0, $jonas, '2027-07-22', '2027-07-30'), 'Schon belegt'), 'Anfrage bestätigt');
+Lehrpraxis::zeitraumSpeichern($za, $nora, '2027-07-19', '2027-07-23', 'abgesagt');
+check(Lehrpraxis::pruefen('2027-07-19', '2027-07-23') === ['sperrt' => [], 'hinweise' => []], 'abgesagt gibt die Woche frei');
+
+// ---- Liste, geleistet, Archiv ----
+$l = Lehrpraxis::liste();
+check(array_column($l, 'id') === [$mia, $jonas, $nora] && $l[0]['naechster'] === '2027-03-01', 'aktuelle Liste nach nächstem Zeitraum');
+Lehrpraxis::$heute = '2027-03-10';
+$l = Lehrpraxis::liste();
+check(Lehrpraxis::zeiten($mia)[0]['status'] === 'geleistet' && Lehrpraxis::zeiten($mia)[1]['status'] === 'geplant' && Lehrpraxis::person($mia)['archiv'] === 0 && $l[0]['id'] === $jonas, 'erste Woche geleistet, noch nicht im Archiv');
+Lehrpraxis::$heute = '2027-06-01';
+check(array_column(Lehrpraxis::liste(), 'id') === [$nora] && array_column(Lehrpraxis::liste(true), 'id') === [$mia, $jonas], 'nach dem letzten Zeitraum im Archiv, neueste zuerst');
+$a = Lehrpraxis::liste(true, 'beispielstadt');
+check(count($a) === 1 && $a[0]['uni'] === 'Uni Beispielstadt' && $a[0]['telefon'] === '0151 00000000' && $a[0]['email'] === 'mia@example.org' && Lehrpraxis::zeitraumText($a[0]['zeiten']) === '01.–05.03.2027 und 17.–21.05.2027', 'Archiv mit Name, Telefon, E-Mail, Zeitraum, Uni; Suche');
+// neuer Zeitraum holt aus dem Archiv zurück
+Lehrpraxis::zeitraumSpeichern(0, $mia, '2027-09-06', '2027-09-10');
+check(Lehrpraxis::person($mia)['archiv'] === 0, 'neuer Zeitraum: wieder aktuell');
+Lehrpraxis::archivieren($nora, true);
+check(Lehrpraxis::person($nora)['archiv'] === 1, 'von Hand ins Archiv');
+
+// ---- Dokumente ----
+$pdf = "%PDF-1.4\nerfundener Bewertungsbogen\n%%EOF";
+check(fehler(fn() => Lehrpraxis::dokumentSpeichern($mia, 'bewertung', 'Bogen.pdf', 'kein PDF', $erika), 'Nur PDF') && fehler(fn() => Lehrpraxis::dokumentSpeichern($mia, 'x', 'Bogen.pdf', $pdf, $erika), 'Art des Dokuments'), 'Dokument geprüft');
+$d1 = Lehrpraxis::dokumentSpeichern($mia, 'bewertung', 'C:\\Scans\\Bewertungsbogen.pdf', $pdf, $erika);
+$d2 = Lehrpraxis::dokumentSpeichern($mia, 'rechnung', 'Rechnung Blockpraktikum.pdf', "%PDF-1.4\nerfundene Rechnung\n%%EOF", $erika);
+$d3 = Lehrpraxis::dokumentSpeichern($jonas, 'bewertung', 'Bogen.pdf', $pdf, $erika);
+$dl = Lehrpraxis::dokumente($mia);
+check(count($dl) === 2 && in_array('Bewertungsbogen', array_column($dl, 'titel'), true) && Lehrpraxis::dokument($d1)['person'] === $mia && is_file(Lehrpraxis::dokument($d1)['pfad'])
+    && (fileperms(Lehrpraxis::dokument($d1)['pfad']) & 0777) === 0600 && str_starts_with(Lehrpraxis::dokument($d1)['pfad'], Speicher::$data . '/lehrpraxis/'), 'Dokumente abgelegt');
+$pfad = Lehrpraxis::dokument($d1)['pfad'];
+Lehrpraxis::dokumentLoeschen($d1);
+check(is_file($pfad) && Lehrpraxis::dokument($d1) === null, 'gleiche Datei bei anderer Person bleibt');
+Lehrpraxis::personLoeschen($jonas);
+check(!is_file($pfad) && Lehrpraxis::person($jonas) === null && (int)$pdo->query('SELECT COUNT(*) FROM lehr_zeiten WHERE person = ' . $jonas)->fetchColumn() === 0 && count(Lehrpraxis::dokumente($mia)) === 1, 'Person gelöscht mit Zeiträumen und Dokumenten');
+Lehrpraxis::sperreLoeschen($s);
+check(Lehrpraxis::sperren() === [], 'Sperre entfernt');
+
+// ---- Antwortschreiben bei Zusage ----
+Lehrpraxis::$heute = '2027-08-01';
+$z = Lehrpraxis::zusage(Lehrpraxis::person($mia), 'Praxis Dr. Beispiel');
+check($z['betreff'] === 'Zusage: Blockpraktikum in der Praxis Dr. Beispiel' && str_contains($z['text'], 'Guten Tag Mia Beispiel,') && str_contains($z['text'], "\n06.–10.09.2027\n") && !str_contains($z['text'], '01.–05.03.2027') && !str_contains($z['text'], '{'), 'Zusage ausgefüllt, nur kommende Zeiträume');
+Lehrpraxis::zusageVorlageSpeichern('Ihr {art}', "Hallo {vorname},\nbis bald: {zeitraum}");
+check(Lehrpraxis::zusage(Lehrpraxis::person($mia), '')['text'] === "Hallo Mia,\nbis bald: 06.–10.09.2027" && fehler(fn() => Lehrpraxis::zusageVorlageSpeichern('', 'x'), 'Betreff') && fehler(fn() => Lehrpraxis::zusageVorlageSpeichern('x', str_repeat('a', 6001)), 'Text'), 'eigene Vorlage');
+Lehrpraxis::zusageGemerkt($mia, $erika);
+check((int)Lehrpraxis::person($mia)['zusage'] > 0 && Lehrpraxis::person($mia)['zusage_name'] === 'Dr. med. Erika Beispiel', 'Zusage vermerkt');
+
+echo "personal: Lehrpraxis in Ordnung\n";

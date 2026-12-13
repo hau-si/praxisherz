@@ -501,3 +501,36 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 .pe-zeugnis textarea[data-pe-zeugnis-text] { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.5; }
 
 .pe-kette { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+
+/* Lehrpraxis (Team → Lehrpraxis): Jahreskalender links, Anfragen und Personen rechts */
+.pe-lehrkopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+.pe-lehrkopf .actions { margin: 0; }
+.pe-lehr { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; margin-bottom: 20px; }
+.pe-lehr > .card { margin: 0; }
+.pe-lehrjahr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pe-tage .lb, .pe-legende i.lb { background: var(--teal); color: #ffffff; }
+.pe-tage .lf, .pe-legende i.lf { background: #2d6aa8; color: #ffffff; }
+.pe-tage .lp, .pe-legende i.lp { background: #1d2b27; color: #ffffff; }
+.pe-tage .la, .pe-legende i.la { background: repeating-linear-gradient(45deg, #ecd28a, #ecd28a 3px, #fff0ca 3px, #fff0ca 6px); }
+.pe-tage .ls, .pe-legende i.ls { background: #cad8d2; }
+.pe-lehrpersonen, .pe-lehrzeiten { list-style: none; margin: 0 0 12px; padding: 0; }
+.pe-lehrpersonen li { border-left: 4px solid var(--teal); border-bottom: 1px solid #e3ebe8; }
+.pe-lehrpersonen li.lf { border-left-color: #2d6aa8; } .pe-lehrpersonen li.lp { border-left-color: #1d2b27; } .pe-lehrpersonen li.la { border-left-color: #ecd28a; }
+.pe-lehrpersonen li.aktiv { background: #f1f5f4; }
+.pe-lehrpersonen a { display: block; padding: 8px 10px; color: inherit; text-decoration: none; }
+.pe-lehrpersonen small { display: block; color: var(--muted); font-size: 12px; }
+.pe-lehrtitel { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pe-lehrtitel h2 { margin: 0; }
+.pe-lehrknoepfe { display: inline-flex; gap: 6px; align-items: center; flex: none; }
+.pe-lehrknoepfe form { margin: 0; }
+.pe-lehrzeiten li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid #e3ebe8; }
+.pe-lehrneu, .pe-lehrsuche { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0 0 8px; }
+.pe-lehrneu label { margin: 0; }
+.pe-lehrsuche input[type="search"] { max-width: 320px; }
+.pe-lehrzusage label { display: block; margin: 0 0 10px; }
+.pe-lehr .pe-monatkopf strong { min-width: 0; }
+.pe-lehrperson .pe-zwei-gleich { margin: 12px 0 0; }
+.pe-lehrperson .pe-zwei-gleich > .card { margin: 0; }
+@media (max-width: 1250px) { .pe-lehr { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) { .pe-lehrjahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .pe-lehrjahr { grid-template-columns: minmax(0, 1fr); } }

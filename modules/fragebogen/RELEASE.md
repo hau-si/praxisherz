@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.66
+
+- **Nur Test:** Die Prüfung „Auftrag fürs Pad ohne Patientendaten“ suchte das Geburtsjahr im ganzen Auftrag und scheiterte, wenn das Ablaufdatum (eine Zahl) zufällig dieselben Ziffern enthielt. Sie lässt dieses Feld jetzt aus. Keine Änderung am Verhalten.
+
 ## 0.1.0-beta.65
 
 - **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** keine Versionsprüfung des Briefkastens mehr (`BK_HYBRID`, Hinweise „Briefkasten zu alt“ für Tablets) – der Briefkasten auf dem Webspace muss mindestens 0.1.0-beta.12 sein (aktuell beta.14). Einladungen und Bewertung nutzen das hybride Verfahren, sobald ML-KEM verfügbar ist; der alte Bewertungsschlüssel (`bw_geheim_alt`) wird nicht mehr gelesen – noch liegende Bewertungen mit dem alten Schlüssel werden verworfen. Nur mit Tests geprüft, nicht auf dem Webspace, nicht auf der VM.

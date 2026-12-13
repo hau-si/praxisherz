@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.307",
+    "punkte": [
+      {
+        "titel": "Personal: Lehrpraxis",
+        "text": "Blockpraktikum, Famulatur und PJ planen: Kalender mit Praxisurlaub und belegten Zeiten, höchstens eine Person gleichzeitig (einstellbar), Zusage mit Praxisinfos per E-Mail, Bewertungsbogen und Rechnung als PDF, Archiv. Praktikanten stehen nicht im Team und stempeln nicht.",
+        "link": "/personal/team?ansicht=lehrpraxis",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.306",
     "punkte": [
       {

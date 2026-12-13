@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzPersonal\{Abschluss, Ansicht, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
+use PraxisherzPersonal\{Abschluss, Ansicht, LehrAnsicht, Lehrpraxis, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -237,6 +237,20 @@ try {
         $gespraech = (int)($_GET['gespraech'] ?? 0);
         $meldung = (int)($_GET['meldung'] ?? 0);
         $ma = (int)($_GET['ma'] ?? 0);
+        if (($lehr = (int)($_GET['lehr'] ?? 0)) > 0) {
+            // Dokument zu einer Person der Lehrpraxis (Bewertungsbogen, Rechnung, unterschriebene Erklärung)
+            if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+            if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+            if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
+            $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
+            try {
+                $name = rawurldecode((string)($_SERVER['HTTP_X_PERSONAL_DATEI'] ?? ''));
+                Lehrpraxis::dokumentSpeichern($lehr, (string)($_SERVER['HTTP_X_PERSONAL_KATEGORIE'] ?? ''), mb_check_encoding($name, 'UTF-8') ? $name : '', $roh, $wer);
+            } catch (InvalidArgumentException $e) {
+                $json(['error' => $e->getMessage()], 422);
+            }
+            $json(['ok' => true]);
+        }
         $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
         $eigeneMeldung = $meldung > 0 && $ich && (int)$ich['id'] === $ma && ($g = Nachweise::meldung($meldung)) && $g['mitarbeiter'] === $ma && $g['status'] === 'offen';
         if ($gespraech > 0 ? !$r['gespraeche'] : (!$r['akte'] && !($nachweis > 0 && $r['fortbildungen']) && !$eigeneMeldung)) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
@@ -262,6 +276,20 @@ try {
         $eigen = ($d['nachweis'] > 0 || $d['meldung'] > 0) && $ich && (int)$ich['id'] === $d['mitarbeiter'];
         if ($d['kategorie'] === Dokumente::GESPRAECH ? !$r['gespraeche'] : (!$r['akte'] && !(($d['nachweis'] > 0 || $d['meldung'] > 0) && $r['fortbildungen']) && !$eigen)) $k->verweigern();
         Personal::merken($d['mitarbeiter'], $wer, 'Dokument „' . $d['titel'] . '“ geöffnet');
+        header('Content-Type: application/pdf');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9 ._-]/', '_', $d['titel']) . '.pdf"');
+        header('Content-Length: ' . filesize($d['pfad']));
+        readfile($d['pfad']);
+        exit;
+    }
+
+    if (preg_match('#^/lehr-dokument/([0-9]{1,9})$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        header('Cache-Control: no-store');
+        if (!$r['akte']) $k->verweigern();
+        $d = Lehrpraxis::dokument((int)$m[1]);
+        if (!$d) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
         header('Content-Type: application/pdf');
         header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
         header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9 ._-]/', '_', $d['titel']) . '.pdf"');
@@ -708,6 +736,79 @@ try {
                 case 'art-loeschen':
                     $darf($r['fortbildungen']);
                     pe_weiter($base . '/einstellungen#arten', Nachweise::artLoeschen($id) ? 'art-weg' : 'art-aus');
+                case 'lehr-person':
+                case 'lehr-person-loeschen':
+                case 'lehr-archiv':
+                case 'lehr-zeit':
+                case 'lehr-zeit-status':
+                case 'lehr-zeit-loeschen':
+                case 'lehr-dok-loeschen':
+                case 'lehr-sperre':
+                case 'lehr-sperre-loeschen':
+                case 'lehr-einst':
+                case 'lehr-zusage':
+                    $darf($r['akte']);
+                    $pid = (int)($_POST['p'] ?? 0);
+                    $jahr = is_string($_POST['ab'] ?? null) && preg_match('/^20[0-9]{2}-(0[1-9]|1[0-2])$/D', $_POST['ab']) ? '&ab=' . $_POST['ab'] : '';
+                    $lehr = $base . '/team?ansicht=lehrpraxis' . $jahr . (($_POST['archiv'] ?? '') === '1' ? '&archiv=1' : '');
+                    $zur = static fn(int $wen, string $anker = 'lp-person'): string => $lehr . ($wen > 0 ? '&p=' . $wen : '') . '#' . $anker;
+                    try {
+                        switch ($aktion) {
+                            case 'lehr-person':
+                                $neuP = Lehrpraxis::personSpeichern($id, $_POST, $wer);
+                                $info = '';
+                                if ($id === 0 && is_string($_POST['von'] ?? null) && $_POST['von'] !== '') {
+                                    try { Lehrpraxis::zeitraumSpeichern(0, $neuP, $_POST['von'], ($_POST['bis'] ?? '') !== '' ? $_POST['bis'] : $_POST['von']); }
+                                    catch (InvalidArgumentException $e) { $info = 'Eingetragen, aber ohne Zeitraum: ' . $e->getMessage(); }
+                                }
+                                pe_weiter($zur($neuP), $info === '' ? ($id > 0 ? 'lehr' : 'lehr-neu') : '', '', $info);
+                            case 'lehr-person-loeschen':
+                                Lehrpraxis::personLoeschen($id);
+                                pe_weiter($lehr, 'lehr-weg');
+                            case 'lehr-archiv':
+                                Lehrpraxis::archivieren($id, ($_POST['an'] ?? '') === '1');
+                                pe_weiter($lehr, ($_POST['an'] ?? '') === '1' ? 'lehr-archiv' : 'lehr-aktuell');
+                            case 'lehr-zeit':
+                                Lehrpraxis::zeitraumSpeichern(0, $pid, $_POST['von'] ?? '', $_POST['bis'] ?? '');
+                                $hin = Lehrpraxis::pruefen(is_string($_POST['von'] ?? null) ? date('Y-m-d', (int)strtotime($_POST['von'])) : '', is_string($_POST['bis'] ?? null) ? date('Y-m-d', (int)strtotime($_POST['bis'])) : '')['hinweise'];
+                                $hin = array_values(array_filter($hin, static fn($t) => str_contains($t, 'geschlossen')));
+                                pe_weiter($zur($pid), $hin ? '' : 'lehr-zeit', '', $hin ? 'Zeitraum eingetragen. ' . $hin[0] : '');
+                            case 'lehr-zeit-status':
+                                $st = ($_POST['status'] ?? '') === 'geplant' ? 'geplant' : 'abgesagt';
+                                $alt = array_values(array_filter(Lehrpraxis::zeiten($pid), static fn($z) => $z['id'] === $id))[0] ?? throw new InvalidArgumentException('Diesen Zeitraum gibt es nicht mehr.');
+                                Lehrpraxis::zeitraumSpeichern($id, $pid, $alt['von'], $alt['bis'], $st);
+                                pe_weiter($zur($pid), $st === 'geplant' ? 'lehr-bestaetigt' : 'lehr-abgesagt');
+                            case 'lehr-zeit-loeschen':
+                                Lehrpraxis::zeitraumLoeschen($id);
+                                pe_weiter($zur($pid), 'lehr-weg');
+                            case 'lehr-dok-loeschen':
+                                $dok = Lehrpraxis::dokument($id);
+                                Lehrpraxis::dokumentLoeschen($id);
+                                pe_weiter($zur($dok ? $dok['person'] : $pid), 'lehr-weg');
+                            case 'lehr-sperre':
+                                Lehrpraxis::sperreSpeichern($_POST['von'] ?? '', $_POST['bis'] ?? '', $_POST['grund'] ?? '');
+                                pe_weiter($lehr . '&sperre=1#lp-sperren', 'lehr-sperre');
+                            case 'lehr-sperre-loeschen':
+                                Lehrpraxis::sperreLoeschen($id);
+                                pe_weiter($lehr . '&sperre=1#lp-sperren', 'lehr-sperre-weg');
+                            case 'lehr-einst':
+                                Lehrpraxis::einstellungenSpeichern($_POST);
+                                pe_weiter($lehr, 'lehr');
+                            case 'lehr-zusage':
+                                $pn = Lehrpraxis::person($id) ?? throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+                                if (($_POST['vorlage'] ?? '') === '1') {
+                                    Lehrpraxis::zusageVorlageSpeichern($_POST['betreff'] ?? '', $_POST['text'] ?? '');
+                                    pe_weiter($lehr . '&zusage=' . $id . '#lp-zusage', 'lehr-vorlage');
+                                }
+                                if ($pn['email'] === '') throw new InvalidArgumentException('Für diese Person ist keine E-Mail-Adresse eingetragen.');
+                                if (!$k->nachrichtenBereit()['mail']) throw new InvalidArgumentException('Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen).');
+                                $k->mailSenden((string)$pn['email'], is_string($_POST['betreff'] ?? null) ? trim($_POST['betreff']) : '', is_string($_POST['text'] ?? null) ? trim(str_replace("\r", '', $_POST['text'])) : '');
+                                Lehrpraxis::zusageGemerkt($id, $wer);
+                                pe_weiter($zur($id), 'lehr-zusage');
+                        }
+                    } catch (InvalidArgumentException $e) {
+                        pe_weiter($zur($pid > 0 ? $pid : $id), '', $e->getMessage());
+                    }
                 case 'erinnerung-speichern':
                     $darf($r['akte']);
                     Fristen::einstellungenSpeichern($_POST);
@@ -727,6 +828,10 @@ try {
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(pe_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
     $info = is_string($_GET['info'] ?? null) && is_string($_GET['si'] ?? null) && hash_equals(pe_zeichen('info:' . $_GET['info']), $_GET['si']) ? $_GET['info'] : null;
     $meldung = Ansicht::meldung($ok, $fehler, $info);
+    if ($rel === '/team') {
+        LehrAnsicht::$mailBereit = $k->nachrichtenBereit()['mail'];
+        LehrAnsicht::$praxis = $k->praxis()['name'];
+    }
     if ($rel === '/einstellungen') {
         Ansicht::$mailBereit = $k->nachrichtenBereit()['mail'];
         Ansicht::$melden = $gemerkt();

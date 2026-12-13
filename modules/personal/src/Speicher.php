@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 20;
+    public const VERSION = 21;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -374,6 +374,16 @@ final class Speicher {
             usort($alt, static fn($a, $b) => $a[0] <=> $b[0]);
             $st = $pdo->prepare("INSERT INTO zeit_roh (zeit, mitarbeiter, eintrag, art, quelle, herkunft, wann) VALUES (?, ?, ?, ?, ?, 'uebernahme', ?)");
             if ($neu) foreach ($alt as $a) $st->execute([...$a, $a[0]]);
+        }
+        if ($v < 21) {
+            // Lehrpraxis (Blockpraktikum, Famulatur, PJ): eigene Tabellen, getrennt von den Personalakten (Personal beta.52, Auftrag des Nutzers 13.12.2026).
+            $pdo->exec("CREATE TABLE IF NOT EXISTS lehr_personen (id INTEGER PRIMARY KEY AUTOINCREMENT, vorname TEXT NOT NULL, nachname TEXT NOT NULL, art TEXT NOT NULL, uni TEXT NOT NULL DEFAULT '',
+                telefon TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', notiz TEXT NOT NULL DEFAULT '', archiv INTEGER NOT NULL DEFAULT 0, zusage INTEGER NOT NULL DEFAULT 0, zusage_name TEXT NOT NULL DEFAULT '', login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)");
+            $pdo->exec("CREATE TABLE IF NOT EXISTS lehr_zeiten (id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER NOT NULL, von TEXT NOT NULL, bis TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'geplant')");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS lehr_zeiten_von ON lehr_zeiten (von, bis)');
+            $pdo->exec("CREATE TABLE IF NOT EXISTS lehr_sperren (id INTEGER PRIMARY KEY AUTOINCREMENT, von TEXT NOT NULL, bis TEXT NOT NULL, grund TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE TABLE IF NOT EXISTS lehr_dokumente (id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER NOT NULL, kategorie TEXT NOT NULL, titel TEXT NOT NULL, datei TEXT NOT NULL,
+                groesse INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

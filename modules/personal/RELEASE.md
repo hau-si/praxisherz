@@ -1,5 +1,25 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.52
+
+- **Lehrpraxis: Blockpraktikum, Famulatur und PJ (Aufträge des Nutzers 13.12.2026, Wahl: Entwurf B):** Neuer Reiter Team → Lehrpraxis (Recht „Akten pflegen“).
+  - **Getrennt vom Alltag:** Praktikantinnen und Praktikanten haben keine Personalakte. Sie stehen nicht in Team, Dienstplan, Urlaubsplan oder
+    Zeiterfassung und stempeln nicht.
+  - **Kalender:** zwölf Monate ab heute (blättern in Jahresschritten) mit Praxisurlaub aus Praxis → Öffnungszeiten, Feiertagen, belegten
+    Zeiträumen je Art, Anfragen und gesperrten Zeiten; rechts Anfragen und Personen.
+  - **Zeiträume:** mehrere je Person (z. B. 2 × 1 Woche, auch getrennt), Stand Anfrage, geplant, geleistet, abgesagt. Höchstzahl gleichzeitig
+    einstellbar (Vorgabe 1); belegte und gesperrte Zeiten und Zeiträume ganz im Praxisurlaub werden abgelehnt, einzelne Schließtage nur gemeldet.
+  - **Sperren:** eigene gesperrte Zeiträume mit Grund.
+  - **Zusage mit Praxisinfos:** Antwortschreiben aus einer Vorlage der Praxis (Platzhalter für Name, Art, Zeitraum, Praxis), vor dem Senden
+    änderbar, Versand über die E-Mail-Verbindung der Basis; verschickt wird vermerkt.
+  - **Dokumente:** PDF je Person ablegen (eingescannter Bewertungsbogen, Rechnung, unterschriebene Erklärung zu Datenschutz und Schweigepflicht,
+    Bescheinigung).
+  - **Archiv:** wer seine Zeit geleistet hat, steht von selbst im Archiv mit Name, Telefon, E-Mail, geleistetem Zeitraum und Universität; mit Suche.
+  - **Noch nicht gebaut:** Fragebogen an Bewerber mit Wahl eines freien Zeitraums (die Liste der freien Wochen gibt es schon:
+    `Lehrpraxis::freieWochen`, „buchbar im Voraus“ einstellbar, Vorgabe 12 Monate), Unterschrift der Datenschutzerklärung am Pad über das Modul
+    Signatur, Extraspalte im Urlaubsplan. Der mitgelieferte Text der Zusage ist ein Beispiel und muss an die Praxis angepasst werden.
+  Datenbank 21. Mit Tests und in der Vorschau (Chromium) geprüft; nicht auf der VM, nicht mit echtem E-Mail-Versand.
+
 ## 0.1.0-beta.51
 
 - **Zeiterfassung: Rohbuchungen und Protokoll vollständig (Auftrag des Nutzers 13.12.2026):**

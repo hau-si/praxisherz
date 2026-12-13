@@ -241,7 +241,7 @@ $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 
 $auftraege = glob("$dir/austausch/pad-qr/*.json");
 check(str_contains(ort($o), 'ok=pad') && count($auftraege) === 1 && preg_match('#/[0-9a-f]{16}\.json$#', $auftraege[0]) === 1, 'Auftrag für das Pad abgelegt');
 $a = json_decode(file_get_contents($auftraege[0]), true);
-check($a['format'] === 'praxisherz-pad-qr' && $a['titel'] !== '' && count($a['qr']) >= 21 && strlen($a['qr'][0]) === count($a['qr']) && !str_contains(json_encode($a), 'Moritz') && !str_contains(json_encode($a), '1980'), 'Auftrag ohne Patientendaten');
+check($a['format'] === 'praxisherz-pad-qr' && $a['titel'] !== '' && count($a['qr']) >= 21 && strlen($a['qr'][0]) === count($a['qr']) && !str_contains(json_encode($a), 'Moritz') && !str_contains(json_encode(array_diff_key($a, ['bis' => 1])), '1980') && is_int($a['bis']), 'Auftrag ohne Patientendaten');
 check(str_contains((string)db($dir)->query("SELECT wege FROM einladungen WHERE id = '" . $e3['id'] . "'")->fetchColumn(), 'pad'), 'Weg „Pad“ gemerkt');
 // Vom Pad nehmen: wartender Auftrag wird gelöscht, ein angezeigter bekommt die Marke .weg
 $o = aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'einladen');

@@ -9,6 +9,8 @@ namespace PraxisherzPersonal;
  */
 final class Ansicht {
     public const MELDUNGEN = [
+        'lehr' => 'Gespeichert.', 'lehr-neu' => 'Eingetragen.', 'lehr-weg' => 'Gelöscht.', 'lehr-zeit' => 'Zeitraum eingetragen.', 'lehr-bestaetigt' => 'Zeitraum bestätigt.', 'lehr-abgesagt' => 'Zeitraum abgesagt.',
+        'lehr-sperre' => 'Zeitraum gesperrt.', 'lehr-sperre-weg' => 'Sperre aufgehoben.', 'lehr-zusage' => 'Die Zusage wird verschickt.', 'lehr-vorlage' => 'Als Vorlage gespeichert.', 'lehr-archiv' => 'Ins Archiv verschoben.', 'lehr-aktuell' => 'Aus dem Archiv geholt.',
         'akte' => 'Akte gespeichert.', 'akte-neu' => 'Akte angelegt. Als Nächstes den Vertragsstand eintragen.', 'akte-weg' => 'Akte gelöscht.',
         'vertrag' => 'Vertragsstand gespeichert.', 'vertrag-weg' => 'Vertragsstand gelöscht.', 'gespraech' => 'Gespräch gespeichert.', 'gespraech-weg' => 'Gespräch gelöscht.',
         'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet. Zertifikat oder Rechnung können Sie gleich als PDF dazulegen.', 'nachweis-weg' => 'Eintrag gelöscht.', 'nachweis-geaendert' => 'Eintrag geändert.', 'fortbildung-soll' => 'Soll gespeichert.', 'dok' => 'Dokument gespeichert.', 'dok-geaendert' => 'Dokument geändert.', 'dok-weg' => 'Dokument gelöscht.',
@@ -315,7 +317,7 @@ final class Ansicht {
     /** Unterzeile der Seite Team: Akten | Fristen | Gehalt und Kosten. */
     private static function teamReiter(string $ansicht, int $dringend): string {
         $o = '<nav class="unter-reiter" aria-label="Ansichten">';
-        foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'zeiten' => ['Zeiten', self::$r['zeiten']], 'fortbildungen' => ['Fortbildungen', self::$r['fortbildungen']], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']]] as $k => [$text, $darf]) {
+        foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'zeiten' => ['Zeiten', self::$r['zeiten']], 'fortbildungen' => ['Fortbildungen', self::$r['fortbildungen']], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']], 'lehrpraxis' => ['Lehrpraxis', self::$r['akte']]] as $k => [$text, $darf]) {
             if (!$darf) continue;
             $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
@@ -325,14 +327,15 @@ final class Ansicht {
 
     /** @param list<array{login:string,name:string}> $personen Konten der Basis */
     public static function team(string $meldung, array $get, array $personen): string {
-        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten', 'fortbildungen'], true) ? (string)$get['ansicht'] : '';
-        if ($ansicht !== '' && $ansicht !== 'fristen' && !self::$r[$ansicht]) $ansicht = '';
+        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten', 'fortbildungen', 'lehrpraxis'], true) ? (string)$get['ansicht'] : '';
+        if ($ansicht !== '' && $ansicht !== 'fristen' && !self::$r[$ansicht === 'lehrpraxis' ? 'akte' : $ansicht]) $ansicht = '';
         $fristen = Fristen::alle(self::fristRechte(), self::heute());
         $o = '<div class="pe">' . self::kopfzeile('/team') . self::teamReiter($ansicht, self::dringend($fristen)) . $meldung;
         if ($ansicht === 'fristen') return $o . self::fristenSeite($fristen) . '</div>';
         if ($ansicht === 'fortbildungen') return $o . self::fortbildungenSeite($get) . '</div>';
         if ($ansicht === 'gehalt') return $o . self::gehaltSeite($get) . '</div>';
         if ($ansicht === 'zeiten') return $o . ZeitAnsicht::teamSeite($get) . '</div>';
+        if ($ansicht === 'lehrpraxis') return $o . LehrAnsicht::seite($get) . '</div>';
 
         $zeige = in_array($get['zeige'] ?? '', ['weg', 'alle'], true) ? (string)$get['zeige'] : '';
         $alle = Personal::liste(null, self::heute());

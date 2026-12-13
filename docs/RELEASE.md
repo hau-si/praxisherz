@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.307
+
+- **Begleitend zu Personal 0.1.0-beta.52:** Eintrag unter „Neu in Praxisherz“ und in der Suche der Seitenleiste (Lehrpraxis), Beispieldaten der
+  Vorschau. Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.306
 
 - **Begleitend zu Personal 0.1.0-beta.51 und Homepage 0.1.0-beta.43:** Einträge unter „Neu in Praxisherz“ und in der Suche der Seitenleiste
