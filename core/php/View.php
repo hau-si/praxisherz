@@ -129,6 +129,7 @@ final class View {
         'dokumente' => ['seiten' => [['Zu vidieren', 'vidieren', 'dokumente posteingang arzt ärztin ansehen vorgelegt dringend vidieren'], ['Aufgaben zu Dokumenten', 'aufgaben', 'dokumente posteingang aufgabe erledigen fällig'],
             ['Fax senden (Ausgang)', 'ausgang', 'fax faxen senden ausgang entwurf sendebericht sendeprotokoll fehlerbericht gesendet erneut'], ['Fax-Telefonbuch', 'ausgang?bereich=buch', 'fax telefonbuch kontakt faxnummer favorit empfänger'],
             ['Vertretung beim Vidieren', 'einstellungen#ablauf', 'dokumente vertretung vertreten abwesend urlaub krank arzt ärztin vidieren vorgelegt'], ['Wiedervorlage (Später)', '?bereich=spaeter', 'dokumente wiedervorlage später zurücklegen erinnern nachfragen termin'],
+            ['Dokument fotografieren', 'foto', 'dokumente foto fotografieren handy kamera bild aufnehmen papier scannen abfotografieren'],
             ['Übersicht „Neu für Sie“', 'vidieren?ansicht=uebersicht', 'dokumente übersicht tagesübersicht neu zusammenfassung vidieren morgens alle'],
             ['Regeln und gelernte Absender', 'einstellungen#regeln', 'dokumente regel regeln lernen gelernt absender zuordnung automatisch werbung newsletter papierkorb vorlegen ohne ki'],
             ['Auswertung der Dokumente', 'einstellungen#auswertung', 'dokumente auswertung statistik liegezeit dauer zahlen eingang erledigt dringend'],

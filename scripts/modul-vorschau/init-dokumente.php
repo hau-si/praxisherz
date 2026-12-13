@@ -80,7 +80,7 @@ if (PraxisherzDokumente\Wissen::regeln() === []) {
 // Kernaussagen, eine Wiedervorlage und ein früheres Dokument desselben Patienten (erfunden).
 if (!Dokumente::kern(Dokumente::eins(1) ?? [])['diagnosen']) {
     $kern = static fn(array $k): string => (string)json_encode(Dokumente::kernPruefen($k), JSON_UNESCAPED_UNICODE);
-    Dokumente::setzen(1, ['kern' => $kern(['diagnosen' => ['Kolonkarzinom, Erstdiagnose 12/2026'], 'medikation' => ['Pantoprazol 40 mg 1-0-0 neu', 'Metamizol 500 mg bei Bedarf neu'], 'zu_tun' => ['Zeitnahe Wiedervorstellung', 'Blutbild kontrollieren'],
+    Dokumente::setzen(1, ['kern' => $kern(['diagnosen' => ['Kolonkarzinom, Erstdiagnose 12/2026'], 'medikation' => [['art' => 'neu', 'text' => 'Pantoprazol 40 mg 1-0-0'], ['art' => 'geaendert', 'text' => 'Ramipril 2,5 mg → 5 mg 1-0-0'], ['art' => 'abgesetzt', 'text' => 'Ibuprofen 600 mg']], 'zu_tun' => ['Zeitnahe Wiedervorstellung', 'Blutbild kontrollieren'],
         'sicher' => ['patient' => 'hoch', 'datum' => 'hoch', 'absender' => 'hoch'], 'stellen' => ['diagnose' => 'Neu diagnostiziertes Kolonkarzinom', 'medikation' => 'Pantoprazol 40 mg 1-0-0']])]);
     Dokumente::setzen(2, ['kern' => $kern(['diagnosen' => ['Akute Verwirrtheit, trinkt kaum'], 'zu_tun' => ['Hausbesuch oder Rückruf noch heute'], 'sicher' => ['patient' => 'mittel', 'datum' => 'hoch', 'absender' => 'niedrig'], 'stellen' => ['diagnose' => 'verwirrt und trinkt kaum']])]);
     Dokumente::setzen(3, ['kern' => $kern(['diagnosen' => ['Normale systolische Funktion'], 'zu_tun' => ['Kontrolle in einem Jahr'], 'stellen' => ['diagnose' => 'normale systolische Funktion']])]);

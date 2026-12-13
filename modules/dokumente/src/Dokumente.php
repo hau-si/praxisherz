@@ -7,7 +7,7 @@ namespace PraxisherzDokumente;
  * Erledigen, Papierkorb, Aufräumen. Die Aufbereitung steht in Verarbeitung, die Erfassung durch die KI in Ki, T2med in Akte.
  */
 final class Dokumente {
-    public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'email' => 'E-Mail', 'kim' => 'KIM'];
+    public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'foto' => 'Foto', 'email' => 'E-Mail', 'kim' => 'KIM'];
     /** Arten, die die KI unterscheidet (Wunsch des Nutzers: Facharztbrief, Krankenhausbrief, Anfrage vom Pflegeheim, Pflegedienst, Laborbericht, Werbung); alles andere „Sonstiges“. */
     public const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'labor' => 'Laborbericht', 'werbung' => 'Werbung', 'sonstiges' => 'Sonstiges'];
     public const OFFEN = ['neu', 'lesen', 'offen', 'vidiert'];
@@ -241,19 +241,26 @@ final class Dokumente {
     // ---- Kernaussagen, Wiedervorlage, frühere Dokumente ----------------------------------------------------------
     public const KERN_LISTEN = ['diagnosen' => 'Diagnosen', 'medikation' => 'Medikation', 'zu_tun' => 'Zu tun'];
     public const SICHER = ['hoch', 'mittel', 'niedrig'];
+    /** Art einer Zeile der Medikation ('' = ohne Angabe, z. B. aus älteren Erfassungen). */
+    public const MED_ARTEN = ['neu' => 'Neu', 'abgesetzt' => 'Abgesetzt', 'geaendert' => 'Dosis geändert'];
 
     /**
      * Kernaussagen prüfen (Antwort der KI oder gespeicherte Spalte): je Liste höchstens sechs kurze Zeilen, „sicher“ je Angabe hoch|mittel|niedrig
      * oder '', „stellen“ = wörtliche Zitate für die Markierung im Seitenbild.
-     * @return array{diagnosen:list<string>,medikation:list<string>,zu_tun:list<string>,sicher:array<string,string>,stellen:array<string,string>}
+     * Zeilen der Medikation dürfen Text oder {art, text} sein; „med_art“ nennt je Zeile neu|abgesetzt|geaendert oder ''.
+     * @return array{diagnosen:list<string>,medikation:list<string>,med_art:list<string>,zu_tun:list<string>,sicher:array<string,string>,stellen:array<string,string>}
      */
     public static function kernPruefen(mixed $j): array {
         $j = is_array($j) ? $j : [];
-        $o = ['diagnosen' => [], 'medikation' => [], 'zu_tun' => [], 'sicher' => ['patient' => '', 'datum' => '', 'absender' => ''], 'stellen' => ['diagnose' => '', 'medikation' => '']];
+        $o = ['diagnosen' => [], 'medikation' => [], 'med_art' => [], 'zu_tun' => [], 'sicher' => ['patient' => '', 'datum' => '', 'absender' => ''], 'stellen' => ['diagnose' => '', 'medikation' => '']];
         foreach (self::KERN_LISTEN as $f => $_) {
-            foreach (array_slice(is_array($j[$f] ?? null) ? array_values($j[$f]) : [], 0, 6) as $z) {
-                $z = self::zeile($z, 140);
-                if ($z !== '') $o[$f][] = $z;
+            $arten = is_array($j['med_art'] ?? null) ? array_values($j['med_art']) : [];
+            foreach (array_slice(is_array($j[$f] ?? null) ? array_values($j[$f]) : [], 0, 6) as $i => $z) {
+                $art = $f === 'medikation' ? (is_array($z) ? ($z['art'] ?? '') : ($arten[$i] ?? '')) : '';
+                $z = self::zeile(is_array($z) ? ($z['text'] ?? '') : $z, 140);
+                if ($z === '') continue;
+                $o[$f][] = $z;
+                if ($f === 'medikation') $o['med_art'][] = is_string($art) && isset(self::MED_ARTEN[$art]) ? $art : '';
             }
         }
         foreach ($o['sicher'] as $f => $_) if (is_array($j['sicher'] ?? null) && in_array($j['sicher'][$f] ?? '', self::SICHER, true)) $o['sicher'][$f] = $j['sicher'][$f];
@@ -262,6 +269,20 @@ final class Dokumente {
     }
 
     public static function kern(array $d): array { return self::kernPruefen(json_decode((string)($d['kern'] ?? ''), true)); }
+
+    /** Medikation nach Art geordnet (neu, abgesetzt, Dosis geändert, dann ohne Angabe). @return array<string,list<string>> */
+    public static function medikation(array $kern): array {
+        $o = [];
+        foreach ([...array_keys(self::MED_ARTEN), ''] as $art) foreach ($kern['medikation'] as $i => $z) if (($kern['med_art'][$i] ?? '') === $art) $o[$art][] = $z;
+        return $o;
+    }
+
+    /** Gibt es zu dem Dokument schon eine Aufgabe mit diesem Text (aus „Zu tun“)? */
+    public static function aufgabeGibtEs(int $id, string $text): bool {
+        $s = Speicher::pdo()->prepare('SELECT 1 FROM aufgaben WHERE dokument = ? AND text = ?');
+        $s->execute([$id, self::zeile($text, self::AUFGABE_MAX)]);
+        return (bool)$s->fetchColumn();
+    }
 
     /** Angaben, bei denen die KI nicht sicher war (patient nur, solange niemand den Patienten bestätigt hat). @return list<string> */
     public static function unsicher(array $d): array {

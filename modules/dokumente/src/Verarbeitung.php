@@ -400,6 +400,17 @@ final class Verarbeitung {
         return $neu;
     }
 
+    /** Mehrere PDF-Dateien hintereinander zu einer; liefert den Inhalt. @param list<string> $pfade */
+    public static function zusammen(array $pfade): string {
+        if (count($pfade) === 1) return (string)file_get_contents($pfade[0]);
+        $tmp = self::tmp();
+        try {
+            $neu = $tmp . '/neu.pdf';
+            if (!self::qpdf(['--empty', '--pages', ...$pfade, '--', $neu], $neu)) throw new \RuntimeException('Die Seiten ließen sich nicht zusammenfügen.');
+            return (string)file_get_contents($neu);
+        } finally { self::tmpWeg($tmp); }
+    }
+
     /** Zwei Dokumente zusammenfügen: $anderes wird hinten angehängt und wandert in den Papierkorb (dort noch 7 Tage). */
     public static function anhaengen(int $id, int $anderes, string $wer): void {
         $d = self::bearbeitbar($id);

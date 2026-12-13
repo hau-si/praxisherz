@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.302
+
+- **Begleitend zu Dokumente 0.1.0-beta.13 und Homepage 0.1.0-beta.41:** Eintrag unter „Neu in Praxisherz“, Suchziel „Dokument
+  fotografieren“, Vorschau-Daten. Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.301
 
 - **Begleitend zu Dokumente 0.1.0-beta.12 und Personal 0.1.0-beta.50:** Eintrag unter „Neu in Praxisherz“, Suchziele „Vertretung beim

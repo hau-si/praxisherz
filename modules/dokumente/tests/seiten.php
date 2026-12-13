@@ -329,6 +329,33 @@ check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => '0
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'name="auto_ablage" value="1" checked') && str_contains($s, 'name="nur_lokal" value="1" checked') && str_contains($s, '<option value="admin" selected>') && str_contains($s, 'id="vertretung"') && str_contains($s, 'meldet noch keine Abwesenheiten'), 'Einstellungen zeigen die neuen Schalter');
 aktion($dir, 'admin', ['aktion' => 't2med', 't2med' => '1', 'eintrag' => '1', 'kuerzel' => 'n']);
+// Medikation nach Art und Aufgabe aus „Zu tun“
+(new PDO('sqlite:' . "$dir/daten/dokumente.db"))->prepare("UPDATE dokumente SET status = 'offen', kern = ? WHERE id = ?")->execute([json_encode(['medikation' => [['art' => 'neu', 'text' => 'Pantoprazol 40 mg 1-0-0'], ['art' => 'abgesetzt', 'text' => 'Metamizol 500 mg']], 'zu_tun' => ['Blutbild in 4 Wochen kontrollieren']]), $w2]);
+$s = aufruf($dir, '/dokumente/?id=' . $w2, 'anna');
+check(str_contains($s, '<li class="neu"><span class="dk-medart">Neu</span>') && str_contains($s, '<li class="abgesetzt"><span class="dk-medart">Abgesetzt</span>') && str_contains($s, 'name="text" value="Blutbild in 4 Wochen kontrollieren"') && str_contains($s, 'Als Aufgabe anlegen'), 'Medikation nach Art, Knopf an „Zu tun“');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'aufgabe', 'id' => $w2, 'text' => 'Blutbild in 4 Wochen kontrollieren', 'fuer' => '', 'faellig' => ''])), 'ok=aufgabe'), 'Aufgabe aus „Zu tun“ angelegt');
+$s = aufruf($dir, '/dokumente/?id=' . $w2, 'anna');
+check(!str_contains($s, 'Als Aufgabe anlegen') && str_contains($s, 'Dazu gibt es schon eine Aufgabe.'), 'danach Marke statt Knopf');
+// Dokument fotografieren
+$bild = imagecreatetruecolor(600, 800);
+imagefill($bild, 0, 0, 0xF4F4F4);
+for ($y = 60; $y < 740; $y += 40) imagefilledrectangle($bild, 50, $y, 540, $y + 10, 0x202020);
+ob_start(); imagepng($bild); $png = (string)ob_get_clean();
+$fk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF];
+$s = aufruf($dir, '/dokumente/foto', 'anna');
+check(code($s) === 200 && str_contains($s, 'data-dk-foto') && str_contains($s, 'capture="environment"') && str_contains($s, 'Noch keine Seite aufgenommen.') && str_contains(aufruf($dir, '/dokumente/', 'anna'), 'href="/dokumente/foto"'), 'Seite „Dokument fotografieren“');
+check(code(aufruf($dir, '/dokumente/foto', 'erika')) !== 200 && code(aufruf($dir, '/dokumente/foto/seite', 'erika', null, $fk, $png)) === 403 && code(aufruf($dir, '/dokumente/foto/seite', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'], $png)) === 403, 'Fotografieren nur für die Anmeldung und mit Marke');
+check(code(aufruf($dir, '/dokumente/foto/seite', 'anna', null, $fk, 'kein Bild')) === 422 && code(aufruf($dir, '/dokumente/foto/fertig', 'anna', null, $fk, '')) === 422, 'kein Foto bzw. noch keine Seite');
+check(str_contains(aufruf($dir, '/dokumente/foto/seite', 'anna', null, $fk, $png), '"seiten":1') && str_contains(aufruf($dir, '/dokumente/foto/seite', 'anna', null, $fk, $png), '"seiten":2'), 'zwei Seiten aufgenommen');
+check(str_contains(aufruf($dir, '/dokumente/foto', 'anna'), '2 Seiten liegen noch von vorhin bereit.'), 'Seiten bleiben beim Neuladen');
+$s = aufruf($dir, '/dokumente/foto/fertig', 'anna', null, $fk, '');
+$fid = (int)(json_decode(strstr($s, "\n#CODE", true), true)['id'] ?? 0);
+check(code($s) === 200 && $fid > 0, 'Foto als Dokument angelegt: ' . $s);
+dienst($dir, 'verarbeiten');
+$s = aufruf($dir, '/dokumente/?id=' . $fid, 'anna');
+check(str_contains($s, 'Foto') && str_contains($s, 'Fotografiert (2 Seiten)'), 'fotografiertes Dokument im Posteingang');
+aufruf($dir, '/dokumente/foto/seite', 'anna', null, $fk, $png);
+check(str_contains(aufruf($dir, '/dokumente/foto/weg', 'anna', null, $fk, ''), '"seiten":0') && str_contains(aufruf($dir, '/dokumente/foto', 'anna'), 'Noch keine Seite aufgenommen.'), 'Seiten verworfen');
 // Haken des Moduls
 foreach (['verarbeiten'] as $h) dienst($dir, $h);
 foreach (['health', 'busy', 'update'] as $h) dienst($dir, $h);

@@ -91,7 +91,16 @@ final class Akte {
     public static function eintragText(array $d): string {
         $z = [Dokumente::titel($d)];
         if ($d['zusammenfassung'] !== '') $z[] = $d['zusammenfassung'];
-        foreach (Dokumente::KERN_LISTEN as $f => $titel) if (Dokumente::kern($d)[$f]) $z[] = $titel . ': ' . implode('; ', Dokumente::kern($d)[$f]);
+        $kern = Dokumente::kern($d);
+        foreach (Dokumente::KERN_LISTEN as $f => $titel) {
+            if (!$kern[$f]) continue;
+            $teile = $kern[$f];
+            if ($f === 'medikation') {
+                $teile = [];
+                foreach (Dokumente::medikation($kern) as $art => $zeilen) foreach ($zeilen as $m) $teile[] = ($art !== '' ? mb_strtolower(Dokumente::MED_ARTEN[$art]) . ': ' : '') . $m;
+            }
+            $z[] = $titel . ': ' . implode('; ', $teile);
+        }
         if ($d['vidiert_zeit']) $z[] = 'Vidiert: ' . $d['vidiert_name'] . ' am ' . date('d.m.Y', (int)$d['vidiert_zeit']) . ($d['vidiert_notiz'] !== '' ? ' – ' . $d['vidiert_notiz'] : '');
         return implode("\n", $z);
     }

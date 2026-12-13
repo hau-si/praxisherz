@@ -228,3 +228,21 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-ueknoepfe { display: flex; flex-direction: column; gap: 8px; }
 .dk-ueknoepfe form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
 @media (max-width: 900px) { .dk-uezeile { grid-template-columns: minmax(0, 1fr); } }
+
+/* Medikation nach Art, Aufgabe aus „Zu tun“ */
+.dk-kern.medikation { list-style: none; padding-left: 0; }
+.dk-kern.medikation li { display: flex; gap: 8px; align-items: baseline; margin: 0 0 4px; }
+.dk-medart { flex: none; font-size: 12px; font-weight: 600; padding: 0 6px; border-radius: 4px; background: #dce5e2; color: #5c6e69; }
+.dk-kern .neu .dk-medart { background: #2e9a6b; color: #ffffff; }
+.dk-kern .abgesetzt .dk-medart { background: #993d2b; color: #ffffff; }
+.dk-kern .abgesetzt span + span { text-decoration: line-through; }
+.dk-kern .geaendert .dk-medart { background: #fff8e6; color: #6b4d00; }
+.dk-kern.zu_tun li > span { margin-right: 6px; }
+.dk-kern.zu_tun form { display: inline-block; vertical-align: middle; }
+.dk-kern.zu_tun .tag { font-weight: 400; }
+/* Dokument fotografieren */
+.dk-foto { max-width: 640px; }
+.dk-fotoseiten { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.dk-fotoseiten canvas { width: 84px; height: auto; border: 1px solid #dce5e2; border-radius: 4px; }
+.dk-fotostand { font-weight: 600; }
+.dk-fotoknoepfe { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; position: relative; }

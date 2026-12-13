@@ -120,7 +120,7 @@ check($v['typ'] === 'rezeptbestellung' && $v['payload']['quelle'] === 'homepage'
     && $v['payload']['medikamente'] === "Ramipril – 5 mg N3\nMetformin – 1000 mg" && $v['payload']['abgabe'] === 'E-Rezept auf die Versichertenkarte', 'Rezept: ' . json_encode($v, JSON_UNESCAPED_UNICODE));
 $ue = Anfragen::pruefen(['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1971-03-04', 'telefon' => '+49 1512 3456789', 'einwilligung' => true,
     'anliegen' => [['art' => 'ueberweisung', 'fachrichtung' => 'Kardiologie', 'grund' => "Kontrolle\nnach Katheter", 'abgabe' => 'post']]], $t);
-check($ue['typ'] === 'ueb_req' && $ue['payload']['grund'] === "Kontrolle\nnach Katheter" && $ue['payload']['abgabe'] === 'Per Post', 'Überweisung');
+check($ue['typ'] === 'ueb_req' && $ue['payload']['grund'] === "Kontrolle\nnach Katheter" && $ue['payload']['abgabe'] === 'In der Praxis abholen', 'Überweisung: nur zum Abholen, auch wenn ein älteres Formular „per Post“ schickt');
 check(Anfragen::pruefen(['vorname' => 'Jürgen', 'nachname' => "O'Neill-Groß", 'geburtsdatum' => '1950-12-31', 'telefon' => '0123/45678', 'einwilligung' => true,
     'anliegen' => [['art' => 'sonstiges', 'nachricht' => 'Bitte AU in Kopie.']]], $t)['payload']['anliegen'] === 'Bitte AU in Kopie.', 'Sonstiges, Namen mit Umlaut und Apostroph');
 // Verworfen wird nur, was sicher kein Anliegen ist (Einwilligung fehlt, unbekannte Art, Spam-Links) ...
@@ -153,7 +153,7 @@ $v = Anfragen::pruefen($mehr, $t);
 $l = $v['payload']['anliegen_liste'] ?? [];
 check($v['typ'] === 'mehrere_anliegen' && $v['payload']['nachname'] === 'Mustermann' && count($l) === 4 && !isset($v['payload']['pruefen'])
     && $l[0] === ['typ' => 'rezeptbestellung', 'medikamente' => 'Ramipril – 5 mg N3', 'abgabe' => 'In der Praxis abholen']
-    && $l[1] === ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Kontrolle', 'abgabe' => 'Per Post'] && $l[2]['fachrichtung'] === 'Orthopädie'
+    && $l[1] === ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Kontrolle', 'abgabe' => 'In der Praxis abholen'] && $l[2]['fachrichtung'] === 'Orthopädie'
     && $l[3] === ['typ' => 'sonstiges', 'anliegen' => 'Bitte AU in Kopie.'], 'mehrere Anliegen gebündelt: ' . json_encode($v, JSON_UNESCAPED_UNICODE));
 $eins = Anfragen::pruefen($stamm + ['anliegen' => [['art' => 'ueberweisung', 'fachrichtung' => 'Kardiologie', 'grund' => '', 'abgabe' => 'abholen']]], $t);
 check($eins['typ'] === 'ueb_req' && $eins['payload']['fachrichtung'] === 'Kardiologie' && !isset($eins['payload']['anliegen_liste']), 'ein Anliegen in neuer Form wie bisher');

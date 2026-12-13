@@ -1,5 +1,12 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.41
+
+- **Online-Anfrage: Überweisungen nur noch zum Abholen (Wunsch des Nutzers 13.12.2026):** Die Wahl „Per Post“ bei Überweisungen ist
+  gestrichen; im Formular steht stattdessen der Hinweis, dass die Überweisung zur Abholung in der Praxis bereitliegt. Der Praxisserver
+  trägt bei jeder Überweisung „In der Praxis abholen“ ein, auch wenn eine noch geöffnete ältere Seite „per Post“ schickt.
+  WordPress-Plugin 0.9.2 (aktualisiert sich bei eingeschalteter Selbstaktualisierung von selbst). Nicht mit echtem WordPress geprüft.
+
 ## 0.1.0-beta.40
 
 - **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** Die Online-Anfrage nimmt nur noch das Paket mit der Liste `anliegen` an (WordPress-Plugin ab 0.8.0); die frühere flache Form mit `art` oben wird verworfen. Der alte P-256-Schlüssel für liegengebliebene Anfragen (`anfrage_geheim_alt`) wird weder gemerkt noch gelesen. Das Verfahren selbst bleibt (hybrid ab Plugin 0.9.0, sonst P-256). Nur mit Tests geprüft, nicht mit echtem WordPress, nicht auf der VM.

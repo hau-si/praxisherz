@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.302",
+    "punkte": [
+      {
+        "titel": "Dokumente: mit dem Handy fotografieren",
+        "text": "Ein Papierdokument lässt sich am Handy Seite für Seite fotografieren und landet als ein Dokument im Posteingang. Der Rand wird abgeschnitten, die Seite gerade gedreht und aufgehellt.",
+        "link": "/dokumente/foto",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Dokumente: Medikation vorher und nachher, Aufgaben aus „Zu tun“",
+        "text": "Die Kernaussagen zeigen getrennt, welche Medikamente neu sind, abgesetzt wurden oder eine andere Dosis haben. Aus jedem Punkt unter „Zu tun“ wird mit einem Klick eine Aufgabe.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.301",
     "punkte": [
       {

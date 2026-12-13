@@ -15,7 +15,7 @@ final class Ansicht {
 
     public const MELDUNGEN = ['gespeichert' => 'Gespeichert.', 'vorgelegt' => 'Vorgelegt.', 'vidiert' => 'Vidiert.', 'zurueck' => 'Die Vorlage ist zurückgeholt.', 'erledigt' => 'Erledigt.',
         'geoeffnet' => 'Das Dokument ist wieder offen.', 'papierkorb' => 'In den Papierkorb gelegt. Dort bleibt es 7 Tage.', 'wieder' => 'Wiederhergestellt.', 'geloescht' => 'Endgültig gelöscht.',
-        'aufgabe' => 'Aufgabe angelegt.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.',
+        'aufgabe' => 'Aufgabe angelegt.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.',
         'gefunden' => 'Patient in T2med gefunden.', 'mehrdeutig' => 'Mehrere Patienten passen. Bitte wählen Sie.', 'unbekannt' => 'Kein passender Patient in T2med gefunden.',
         'gewaehlt' => 'Patient zugeordnet.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.',
         'geteilt' => 'Geteilt. Die abgetrennten Seiten stehen als eigenes Dokument in der Liste und werden neu gelesen.', 'angehaengt' => 'Zusammengefügt. Das angehängte Dokument liegt noch 7 Tage im Papierkorb.',
@@ -145,7 +145,8 @@ final class Ansicht {
         $o = '<main class="modul dk dk-weit">' . self::kopfzeile($route, $z) . $meldung . '<div class="dk-raster" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
         $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>' . ($modus === 'vidieren' ? 'Zur Ansicht' : 'Dokumente') . '</strong>';
         if ($modus === 'eingang' && self::$r['eingang']) $o .= '<label class="ib" title="Dokument hochladen (PDF oder Bild)" aria-label="Dokument hochladen">' . self::ico('plus')
-            . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(self::u('/hochladen')) . '"></label>';
+            . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(self::u('/hochladen')) . '"></label>'
+            . '<a class="ib" href="' . dk_h(self::u('/foto')) . '" title="Dokument fotografieren (am Handy)" aria-label="Dokument fotografieren">' . self::ico('bild') . '</a>';
         if ($modus === 'eingang' && self::$r['eingang'] && $bereich !== 'papierkorb') $o .= '<button type="button" class="ib" data-dk-mehrere title="Mehrere Dokumente wählen (erledigen oder in den Papierkorb)" aria-label="Mehrere Dokumente wählen" aria-pressed="false">' . self::ico('checkliste') . '</button>';
         if ($modus === 'vidieren' && $liste) $o .= '<a class="ib" href="' . dk_h(self::u('/vidieren', ['ansicht' => 'uebersicht'])) . '" title="Übersicht: alle Zusammenfassungen auf einer Seite" aria-label="Übersicht aller Dokumente zum Vidieren">' . self::ico('liste') . '</a>';
         $o .= '</div>';
@@ -430,7 +431,19 @@ final class Ansicht {
         foreach (Dokumente::KERN_LISTEN as $f => $titel) {
             if (!$kern[$f]) continue;
             $o .= '<h4>' . $titel . '</h4><ul class="dk-kern ' . $f . '">';
-            foreach ($kern[$f] as $z) $o .= '<li>' . dk_h($z) . '</li>';
+            if ($f === 'medikation') {
+                foreach (Dokumente::medikation($kern) as $art => $zeilen) foreach ($zeilen as $z) $o .= '<li' . ($art !== '' ? ' class="' . $art . '"><span class="dk-medart">' . Dokumente::MED_ARTEN[$art] . '</span>' : '>') . '<span>' . dk_h($z) . '</span></li>';
+            } else {
+                // „Zu tun“: jeder Punkt wird mit einem Klick zur Aufgabe am Dokument (nur in der Karte, nie innerhalb eines anderen Formulars).
+                $knopf = $karte && $f === 'zu_tun' && self::$r['eingang'] && !in_array($d['status'], ['papierkorb', 'neu'], true);
+                foreach ($kern[$f] as $z) {
+                    $o .= '<li><span>' . dk_h($z) . '</span>';
+                    if ($knopf) $o .= Dokumente::aufgabeGibtEs((int)$d['id'], $z) ? '<span class="tag ok" title="Dazu gibt es schon eine Aufgabe.">Aufgabe</span>'
+                        : self::form('aufgabe', (int)$d['id'], '<input type="hidden" name="text" value="' . dk_h($z) . '"><input type="hidden" name="fuer" value=""><input type="hidden" name="faellig" value="">'
+                            . '<button class="ib klein" title="Als Aufgabe anlegen (für alle)" aria-label="Als Aufgabe anlegen">' . self::ico('checkliste') . '</button>', 'inline');
+                    $o .= '</li>';
+                }
+            }
             $o .= '</ul>';
         }
         if ($o === '') return '';
@@ -503,6 +516,22 @@ final class Ansicht {
     }
 
     // ---- Aufgaben ------------------------------------------------------------------------------------------------
+    /** Dokument mit dem Handy fotografieren: Seite für Seite aufnehmen, dann als ein Dokument in den Posteingang. */
+    public static function foto(string $meldung, string $login): string {
+        $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(self::$login))];
+        $n = count(Foto::seiten($login));
+        return '<main class="modul dk">' . self::kopfzeile('/', $z) . $meldung . '<section class="card dk-foto" data-dk-foto data-seite="' . dk_h(self::u('/foto/seite')) . '" data-fertig="' . dk_h(self::u('/foto/fertig'))
+            . '" data-weg="' . dk_h(self::u('/foto/weg')) . '" data-danach="' . dk_h(self::u('/', ['ok' => 'foto'])) . '" data-zahl="' . $n . '" data-max="' . Foto::MAX_SEITEN . '">'
+            . '<h2>Dokument fotografieren</h2><p class="muted">Legen Sie das Blatt auf einen dunklen Untergrund und nehmen Sie es gerade von oben auf. Praxisherz schneidet den Rand ab, dreht die Seite gerade und hellt sie auf. '
+            . 'Mehrere Seiten nacheinander aufnehmen, dann „Fertig“.</p>'
+            . '<div class="dk-fotoseiten" data-dk-fotoseiten></div><p class="dk-fotostand" data-dk-fotostand>' . ($n > 0 ? $n . ($n === 1 ? ' Seite liegt' : ' Seiten liegen') . ' noch von vorhin bereit.' : 'Noch keine Seite aufgenommen.') . '</p>'
+            . '<div class="dk-fotoknoepfe"><button type="button" class="button primary mit-icon" data-dk-fotoknopf>' . self::ico('bild') . 'Seite fotografieren</button><input type="file" class="dk-datei" accept="image/*" capture="environment" data-dk-fotofeld>'
+            . '<button type="button" class="button secondary" data-dk-fotoknopf>Aus den Bildern wählen</button><input type="file" class="dk-datei" accept="image/jpeg,image/png" multiple data-dk-fotofeld></div>'
+            . '<div class="dk-fotoknoepfe"><button type="button" class="button primary" data-dk-fotofertig' . ($n > 0 ? '' : ' disabled') . '>Fertig – in den Posteingang</button>'
+            . '<button type="button" class="button secondary" data-dk-fotoweg' . ($n > 0 ? '' : ' disabled') . '>Verwerfen</button>'
+            . '<a class="button secondary" href="' . dk_h(self::u('/')) . '">Zurück</a></div></section></main>';
+    }
+
     public static function aufgaben(string $meldung): string {
         $liste = Dokumente::aufgabenOffen(self::$login);
         $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count($liste)];
