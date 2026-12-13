@@ -9,6 +9,12 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![homepage-oeffnungszeiten](../../docs/screenshots/homepage-oeffnungszeiten.png)
 
+![homepage-anfrage](../../docs/screenshots/homepage-anfrage.png)
+
+So kommt die Online-Anfrage oben im Modul Telefon an (eine Karte, die Anliegen einzeln zum Abhaken):
+
+![telefon-anfrage](../../docs/screenshots/telefon-anfrage.png)
+
 ## Was es kann
 
 - **Mitteilungen:** Impfstoff lieferbar oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste oben, Kasten auf der Startseite,

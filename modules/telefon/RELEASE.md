@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.106
+
+- **README:** Bild einer Online-Anfrage von der Homepage (Basis 0.22.0-beta.304). Keine Änderung am Verhalten.
+
 ## 0.1.0-beta.105
 
 - **Wählfeld lässt sich vorbelegen (für „Absender anrufen“ im Modul Dokumente, Auftrag des Nutzers 12.12.2026):** Die Startseite nimmt

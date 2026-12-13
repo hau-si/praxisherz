@@ -55,7 +55,11 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         '_audio' => [['feld' => 'nachname', 'datei' => 'name.wav'], ['feld' => 'geburtsdatum', 'datei' => 'geburtsdatum.wav'], ['feld' => 'anliegen', 'datei' => 'anliegen.wav']]], '081200'],
         ['termin', '01701234567', ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '12. Mai 1985', 'grund' => 'Kontrolle Blutdruck, gern vormittags'], '084500'],
         ['ueb_req', '0301234581', ['vorname' => 'Tom', 'nachname' => 'Beispiel', 'geburtsdatum' => '3. März 1962', 'fachrichtung' => 'Orthopädie', 'grund' => 'Knieschmerzen rechts'], '091400'],
-        ['rueckruf_details', '01511234567', ['vorname' => 'Anja', 'nachname' => 'Muster', 'grund' => 'Frage zum Laborbefund'], '093000']];
+        ['rueckruf_details', '01511234567', ['vorname' => 'Anja', 'nachname' => 'Muster', 'grund' => 'Frage zum Laborbefund'], '093000'],
+        // Online-Anfrage über die Homepage mit zwei Anliegen (Aufbau wie Anfragen::pruefen im Modul Homepage; gleiche Angaben wie im Bild homepage-anfrage)
+        ['mehrere_anliegen', '0170 7654321', ['quelle' => 'homepage', 'vorname' => 'Jonas', 'nachname' => 'Beispiel', 'geburtsdatum' => '14.02.1968', 'anliegen_liste' => [
+            ['typ' => 'rezeptbestellung', 'medikamente' => "Ramipril – 5 mg N3\nAtorvastatin – 20 mg N3", 'abgabe' => 'E-Rezept auf die Versichertenkarte'],
+            ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Belastungs-EKG', 'abgabe' => 'In der Praxis abholen']]], '101500']];
     $py = 'import sys, json; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]);'
         . ' from kienzlefon.crypto import TelepraxisEncryptor;'
         . ' e = TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin"));'
@@ -65,7 +69,7 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         $id = $heute . '_' . $uhr . '_00000' . ($i + 1);
         $audio = $daten['_audio'] ?? [];
         unset($daten['_audio']);
-        $nutz[] = ['typ' => $typ, 'id' => $tel, 'telefon' => $tel] + $daten + ['_kienzlefon' => ['vorgang_id' => $id, 'erstellt_am' => date('Y-m-d\T', time()) . substr($uhr, 0, 2) . ':' . substr($uhr, 2, 2) . ':00+01:00']
+        $nutz[] = ['typ' => $typ, 'telefon' => $tel] + (($daten['quelle'] ?? '') === 'homepage' ? [] : ['id' => $tel]) + $daten + ['_kienzlefon' => ['vorgang_id' => $id, 'erstellt_am' => date('Y-m-d\T', time()) . substr($uhr, 0, 2) . ':' . substr($uhr, 2, 2) . ':00+01:00']
             + ($audio ? ['audio' => $audio, 'ivr_kategorie' => 'rezept_ueberweisung'] : [])];
         foreach ($audio as $j => $a) {
             // Erfundener Ton mit wechselnder Lautstärke (Sinus), damit die Kurve etwas zeigt

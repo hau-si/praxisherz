@@ -1,9 +1,23 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.306
+
+- **Begleitend zu Personal 0.1.0-beta.51 und Homepage 0.1.0-beta.43:** Einträge unter „Neu in Praxisherz“ und in der Suche der Seitenleiste
+  (Protokoll und Rohbuchungen der Zeiterfassung, Liste der Praxisurlaube). Keine Änderung am Verhalten der Basis.
+
+## 0.22.0-beta.305
+
+- **Seitenleiste überall gleich breit (Meldung des Nutzers 13.12.2026: in Dokumente schmäler):** Die Leiste wuchs bisher nur, wenn der
+  Inhalt seine Höchstbreite erreicht hatte; neben dem breiteren Posteingang der Dokumente (bis 1900 px) blieb sie deshalb bei Fenstern von
+  etwa 1650 bis 2150 px bei 241 statt 260 px. Jetzt hat `aside.side` in `core.css` eine feste Breite von 260 px, der Inhalt nimmt den Rest
+  (`core.css?v=90`). Mit Chromium in der Vorschau bei 390–2400 px gemessen; nicht auf der VM geprüft.
+
 ## 0.22.0-beta.304
 
-- **Begleitend zu Personal 0.1.0-beta.51 und Homepage 0.1.0-beta.42:** Einträge unter „Neu in Praxisherz“ und in der Suche der Seitenleiste
-  (Protokoll und Rohbuchungen der Zeiterfassung, Liste der Praxisurlaube). Keine Änderung am Verhalten der Basis.
+- **Bilder der Online-Anfrage (Wunsch des Nutzers 13.12.2026):** neue Bilder `homepage-anfrage` (Fenster der Online-Anfrage auf einer erfundenen
+  Praxis-Homepage, gerendert mit dem Plugin und dem nachgebauten WordPress der Tests, deutsches Datumsformat) und `telefon-anfrage` (wie sie im Modul Telefon
+  ankommt). Die Vorschau-Daten des Telefons enthalten dafür eine Online-Anfrage mit zwei Anliegen (ohne „Anruf von“). README „So sieht es aus“ ergänzt;
+  der Browser-Test zählt die zusätzliche Anfrage mit. Keine Änderung am Verhalten der Basis.
 
 ## 0.22.0-beta.303
 
