@@ -1,0 +1,403 @@
+<?php
+declare(strict_types=1);
+/**
+ * Einstieg des Moduls „Dokumente“ (nginx → php-fpm als ph-dokumente). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
+ */
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Post, Speicher, Verarbeitung, Wissen};
+
+header('X-Frame-Options: DENY');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header_remove('X-Powered-By');
+$root = dirname(__DIR__);
+$base = dk_basis();
+$path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+$rel = str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : '/';
+$methode = (string)($_SERVER['REQUEST_METHOD'] ?? 'GET');
+
+function dk_zeichen(string $text): string { return substr(hash_hmac('sha256', 'meldung:' . $text, dk_modul()->csrf()), 0, 32); }
+
+/** Weiterleitung nach einer Aktion (POST → GET) mit Meldung. */
+function dk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
+    $fehler = mb_substr($fehler, 0, 300);
+    [$ziel, $anker] = array_pad(explode('#', $ziel, 2), 2, '');
+    // Fehlertext nur mit Unterschrift der Sitzung anzeigen, damit fremde Links keine Meldungen in die Seite schreiben.
+    $q = array_filter(['ok' => $ok, 'fehler' => $fehler, 's' => $fehler !== '' ? dk_zeichen($fehler) : '']);
+    $ziel = rtrim(preg_replace('/([?&])(ok|fehler|s)=[^&]*&?/', '$1', $ziel) ?? $ziel, '?&');
+    $ort = $ziel . ($q ? (str_contains($ziel, '?') ? '&' : '?') . http_build_query($q) : '') . ($anker !== '' ? '#' . $anker : '');
+    $GLOBALS['dk_ort'] = $ort;   // für die Seitentests: PHP auf der Kommandozeile merkt sich keine Kopfzeilen
+    header('Location: ' . $ort, true, 303);
+    exit;
+}
+
+try {
+    $k = dk_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    $r = ['eingang' => $k->recht('eingang'), 'vidieren' => $k->recht('vidieren'), 'fax' => $k->recht('fax'), 'admin' => $k->istAdmin()];
+    if (!$r['eingang'] && !$r['vidieren'] && !$r['fax']) $k->verweigern();
+    $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
+    if ($wer['login'] === '') $k->verweigern();
+    Ansicht::$r = $r;
+    Ansicht::$csrf = $k->csrf();
+    Ansicht::$login = $wer['login'];
+    $personen = $k->personen();
+    // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
+    $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
+    $json = static function (array $d, int $code = 200): never {
+        http_response_code($code);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    };
+
+    if ($rel === '/hinweise') {
+        // Für „Mein Überblick“ und die Zähler der Seitenleiste (docs/MODUL-SCHNITTSTELLE.md): nur Zahlen, nie Namen oder Inhalte.
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        $json(['hinweise' => [...Dokumente::hinweise($r, $wer['login'], $base), ...($r['fax'] ? Faxen::hinweise($base) : [])]]);
+    }
+    if ($rel === '/stand') {
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        $json(['stand' => Dokumente::stand()]);
+    }
+    // ---- Fax-Ausgang ----
+    if (str_starts_with($rel, '/ausgang') && !$r['fax']) $k->verweigern();
+    if ($rel === '/ausgang/stand') {
+        if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
+        Faxen::abgleichen();   // Stand der Faxe, die unterwegs sind, von der Telefonanlage holen
+        $json(['stand' => Faxen::stand()]);
+    }
+    if (preg_match('#^/ausgang/seite/([0-9]{1,9})/([0-9]{1,3})\.png$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        try {
+            $png = Faxen::seitenbild(Faxen::eins((int)$m[1]) ?? throw new InvalidArgumentException('Fax nicht gefunden.'), (int)$m[2]);
+        } catch (InvalidArgumentException | RuntimeException) { http_response_code(404); exit; }
+        header('Content-Type: image/png');
+        header('Cache-Control: private, max-age=86400');
+        header('Content-Length: ' . strlen($png));
+        echo $png;
+        exit;
+    }
+    if (preg_match('#^/ausgang/(datei|bericht)/([0-9]{1,9})$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        $f = Faxen::eins((int)$m[2]);
+        $pfad = $f ? ($m[1] === 'bericht' ? Faxen::berichtPfad($f) : Faxen::pfad($f)) : '';
+        if ($pfad === '' || !is_file($pfad)) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
+        header('Content-Type: application/pdf');
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: attachment; filename="Fax-' . (int)$m[2] . ($m[1] === 'bericht' ? '-Bericht' : '') . '.pdf"');
+        header('Content-Length: ' . filesize($pfad));
+        readfile($pfad);
+        exit;
+    }
+    if ($rel === '/ausgang/hochladen') {
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $max = 7 * 1024 * 1024;
+        if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB). Größere Dateien bitte in den Ordner „Fax-Ausgang“ legen.'], 413);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, $max + 1);
+        if (strlen($roh) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
+        try {
+            $name = rawurldecode((string)($_SERVER['HTTP_X_DOKUMENTE_DATEI'] ?? ''));
+            $id = Faxen::entwurf(Verarbeitung::alsPdf($roh), 'upload', mb_check_encoding($name, 'UTF-8') ? basename($name) : '', $wer['name']);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $json(['ok' => true, 'id' => $id]);
+    }
+
+    if (preg_match('#^/seite/([0-9]{1,9})/([0-9]{1,3})\.png$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        $d = Dokumente::eins((int)$m[1]);
+        try {
+            if (!$d) throw new InvalidArgumentException('Dokument nicht gefunden.');
+            $png = Verarbeitung::seitenbild($d, (int)$m[2]);
+        } catch (InvalidArgumentException) { http_response_code(404); exit; }
+        header('Content-Type: image/png');
+        header('Cache-Control: private, max-age=86400');   // die Adresse trägt die Fassung der Datei
+        header('Content-Length: ' . strlen($png));
+        echo $png;
+        exit;
+    }
+    if (preg_match('#^/datei/([0-9]{1,9})$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        $d = Dokumente::eins((int)$m[1]);
+        if (!$d || !is_file(Dokumente::pfad($d))) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
+        header('Content-Type: application/pdf');
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: attachment; filename="' . Dokumente::dateiname($d) . '"');
+        header('Content-Length: ' . filesize(Dokumente::pfad($d)));
+        readfile(Dokumente::pfad($d));
+        exit;
+    }
+    if ($rel === '/hochladen') {
+        // Roh per fetch (nie als Formular): eine PDF- oder Bilddatei je Anfrage.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['eingang']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $max = 7 * 1024 * 1024;   // Grenze der Modul-Anfragen (8 MB); Größeres kommt über den Scaneingang
+        if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB). Größere Dateien bitte in den Scaneingang legen.'], 413);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, $max + 1);
+        if (strlen($roh) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
+        try {
+            $name = rawurldecode((string)($_SERVER['HTTP_X_DOKUMENTE_DATEI'] ?? ''));
+            $id = Dokumente::anlegen('upload', Verarbeitung::alsPdf($roh), mb_check_encoding($name, 'UTF-8') ? basename($name) : '');
+            if ($id === 0) $json(['error' => 'Dieses Dokument liegt schon im Eingang.'], 409);
+            Dokumente::vermerken($id, $wer['name'], 'Hochgeladen');
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $json(['ok' => true, 'id' => $id]);
+    }
+
+    if (in_array($rel, ['/foto/seite', '/foto/fertig', '/foto/weg'], true)) {
+        // Dokument fotografieren: jede Seite roh per fetch, „Fertig“ macht daraus ein Dokument im Posteingang.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['eingang']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            if ($rel === '/foto/weg') { Foto::verwerfen($wer['login']); $json(['ok' => true, 'seiten' => 0]); }
+            if ($rel === '/foto/fertig') {
+                $id = Foto::fertig($wer['login'], $wer['name']);
+                if ($id === 0) $json(['error' => 'Dieses Dokument liegt schon im Eingang.'], 409);
+                $json(['ok' => true, 'id' => $id]);
+            }
+            $max = 7 * 1024 * 1024;
+            if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $max) $json(['error' => 'Das Foto ist zu groß (höchstens 7 MB).'], 413);
+            $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, $max + 1);
+            if (strlen($roh) > $max) $json(['error' => 'Das Foto ist zu groß (höchstens 7 MB).'], 413);
+            $json(['ok' => true, 'seiten' => Foto::seite($wer['login'], $roh)]);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        } catch (RuntimeException $e) {
+            $json(['error' => $e->getMessage()], 500);
+        }
+    }
+
+    if ($rel === '/aktion') {
+        if ($methode !== 'POST') { http_response_code(405); echo 'Nur POST.'; exit; }
+        $zurueck = is_string($_POST['zurueck'] ?? null) && preg_match('#^' . preg_quote($base, '#') . '(/[a-z]*)?(\?[A-Za-z0-9=&%_.+-]*)?$#D', $_POST['zurueck']) ? $_POST['zurueck'] : $base . '/';
+        if ($fremd || !$k->csrfGueltig($_POST['csrf'] ?? null)) dk_weiter($zurueck, '', 'Sitzung abgelaufen. Bitte noch einmal versuchen.');
+        $aktion = (string)($_POST['aktion'] ?? '');
+        $id = (int)($_POST['id'] ?? 0);
+        $text = static fn(string $n): string => is_string($_POST[$n] ?? null) ? $_POST[$n] : '';
+        // Wer darf was: Vidieren nur mit dem Recht „vidieren“, Einstellungen nur Admins, Aufgaben abhaken alle, alles andere die Anmeldung.
+        $recht = match ($aktion) {
+            'vidieren' => 'vidieren',
+            'aufgabe-erledigt' => '',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung' => 'admin',
+            'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen' => 'fax',
+            default => 'eingang',
+        };
+        if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
+        try {
+            switch ($aktion) {
+                case 'angaben':
+                    Dokumente::angabenSpeichern($id, $_POST, $wer['name']);
+                    dk_weiter($zurueck, 'gespeichert');
+                case 'patient':
+                    Dokumente::patientSpeichern($id, $_POST, $wer['name']);
+                    $d = Dokumente::eins($id);
+                    if ($d && $d['p_nachname'] !== '' && $d['p_geb'] !== '' && Akte::an() && Akte::hindernis($k) === '') dk_weiter($zurueck, Akte::zuordnen($k, $id, $wer['name']));
+                    dk_weiter($zurueck, 'gespeichert');
+                case 'patient-suchen':
+                    dk_weiter($zurueck, Akte::zuordnen($k, $id, $wer['name']));
+                case 'patient-waehlen':
+                    Akte::waehlen($id, $text('pid'), $wer['name']);
+                    dk_weiter($zurueck, 'gewaehlt');
+                case 'ablegen':
+                    Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name'], null, !empty($_POST['trotzdem']));
+                    dk_weiter($base . '/', 'abgelegt');
+                case 'an-arzt':
+                    Dokumente::anArzt($id, $text('arzt'), $text('frage'), $wer, $personen);
+                    dk_weiter($base . '/', 'vorgelegt');
+                case 'zurueckholen':
+                    Dokumente::zurueckholen($id, $wer['name']);
+                    dk_weiter($base . '/?id=' . $id, 'zurueck');
+                case 'vidieren':
+                    Dokumente::vidieren($id, $text('notiz'), $wer);
+                    // Auf Wunsch der Praxis legt Praxisherz ein vidiertes Dokument gleich in die Akte (nur wenn alles eindeutig ist).
+                    $abgelegt = Akte::nachVidieren($k, $id);
+                    // „Gesehen und weiter“ und die Tagesübersicht führen zum nächsten Dokument bzw. zurück in die Übersicht.
+                    dk_weiter(!empty($_POST['weiter']) && str_starts_with($zurueck, $base . '/vidieren') ? $zurueck : $base . '/vidieren', $abgelegt ? 'vidiert-abgelegt' : 'vidiert');
+                case 'wiedervorlage':
+                    Dokumente::wiedervorlage($id, $text('wieder'), $text('wieder_notiz'), $wer['name']);
+                    dk_weiter($base . '/', 'wiedervorlage');
+                case 'wiedervorlage-weg':
+                    Dokumente::wiedervorlageWeg($id, $wer['name']);
+                    dk_weiter($base . '/?id=' . $id, 'wiedervorlage-weg');
+                case 'vertretung':
+                    PraxisherzDokumente\Vertretung::speichern($_POST, $personen);
+                    dk_weiter($base . '/einstellungen#ablauf', 'gespeichert');
+                case 'erledigen':
+                    Dokumente::erledigen($id, $wer['name']);
+                    dk_weiter($base . '/', 'erledigt');
+                case 'oeffnen':
+                    Dokumente::oeffnen($id, $wer['name']);
+                    dk_weiter($base . '/?id=' . $id, 'geoeffnet');
+                case 'papierkorb':
+                    Dokumente::inPapierkorb($id, $wer['name']);
+                    dk_weiter($base . '/', 'papierkorb');
+                case 'wiederherstellen':
+                    Dokumente::wiederherstellen($id, $wer['name']);
+                    dk_weiter($base . '/?bereich=papierkorb', 'wieder');
+                case 'loeschen':
+                    Dokumente::loeschen($id);
+                    dk_weiter($base . '/?bereich=papierkorb', 'geloescht');
+                case 'drehen':
+                    Verarbeitung::drehen($id, (int)($_POST['seite'] ?? 0), (int)($_POST['grad'] ?? 0), $wer['name']);
+                    dk_weiter($zurueck, 'gedreht');
+                case 'seite-loeschen':
+                    Verarbeitung::seiteLoeschen($id, (int)($_POST['seite'] ?? 0), $wer['name']);
+                    dk_weiter($zurueck, 'seite-weg');
+                case 'teilen':
+                    Verarbeitung::teilen($id, (int)($_POST['seite'] ?? 0), $wer['name']);
+                    dk_weiter($zurueck, 'geteilt');
+                case 'anhaengen':
+                    Verarbeitung::anhaengen($id, (int)($_POST['anderes'] ?? 0), $wer['name']);
+                    dk_weiter($zurueck, 'angehaengt');
+                case 'stapel':
+                    Dokumente::stapel(is_array($_POST['ids'] ?? null) ? $_POST['ids'] : [], $text('was'), $wer['name']);
+                    dk_weiter($base . '/', 'stapel');
+                case 'regel-speichern':
+                    Wissen::regelSpeichern($_POST, $personen);
+                    dk_weiter($base . '/einstellungen#regeln', 'gespeichert');
+                case 'regel-loeschen':
+                    Wissen::regelLoeschen($text('regel'));
+                    dk_weiter($base . '/einstellungen#regeln', 'regel-weg');
+                case 'lernen':
+                    Speicher::setzen('lernen', empty($_POST['lernen']) ? '0' : '1');
+                    if (!empty($_POST['vergessen'])) Wissen::vergessen();
+                    dk_weiter($base . '/einstellungen#regeln', 'gespeichert');
+                case 'neu-lesen':
+                    // Der Dienst liest es beim nächsten Lauf (höchstens eine Minute); die Seite wartet nicht auf die KI.
+                    $d = Dokumente::eins($id);
+                    if (!$d || !in_array($d['status'], ['offen', 'vidiert'], true) || !Ki::an()) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht neu lesen.');
+                    Dokumente::setzen($id, ['status' => 'lesen', 'ki_versuche' => 0, 'ki_zeit' => 0, 'ki_stand' => '', 'ki_fehler' => '']);
+                    Dokumente::vermerken($id, $wer['name'], 'Neu lesen lassen');
+                    dk_weiter($zurueck, 'neu-lesen');
+                case 'aufgabe':
+                    Dokumente::aufgabeNeu($id, $text('text'), $text('fuer'), $text('faellig'), $wer, $personen);
+                    dk_weiter($zurueck, 'aufgabe');
+                case 'aufgabe-erledigt':
+                    Dokumente::aufgabeErledigt((int)($_POST['aufgabe'] ?? 0), !empty($_POST['erledigt']), $wer['name']);
+                    dk_weiter($zurueck, 'aufgabe-ok');
+                case 'aufgabe-loeschen':
+                    Dokumente::aufgabeLoeschen((int)($_POST['aufgabe'] ?? 0));
+                    dk_weiter($zurueck, 'aufgabe-ok');
+                case 'fax-entwurf':
+                    $d = Dokumente::eins($id);
+                    if (!$d || !is_file(Dokumente::pfad($d)) || in_array($d['status'], ['neu', 'papierkorb'], true)) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht faxen.');
+                    $fax = Faxen::entwurf((string)file_get_contents(Dokumente::pfad($d)), 'dokument', Dokumente::titel($d), $wer['name']);
+                    Dokumente::vermerken($id, $wer['name'], 'Als Fax-Entwurf in den Ausgang gelegt');
+                    dk_weiter($base . '/ausgang?id=' . $fax, 'fax-entwurf');
+                case 'fax-senden':
+                    $n = Faxen::senden($id, is_array($_POST['empf'] ?? null) ? $_POST['empf'] : [], is_array($_POST['anhang'] ?? null) ? $_POST['anhang'] : [], $wer, !empty($_POST['merken']));
+                    dk_weiter($base . '/ausgang?id=' . $id, $n > 1 ? 'fax-mehrere' : 'fax-gesendet');
+                case 'fax-erneut':
+                    Faxen::erneut($id, $wer);
+                    dk_weiter($base . '/ausgang?id=' . $id, 'fax-erneut');
+                case 'fax-abbrechen':
+                    Faxen::abbrechen($id, $wer['name']);
+                    dk_weiter($zurueck, 'fax-abbruch');
+                case 'fax-entwurf-zurueck':
+                    Faxen::alsEntwurf($id, $wer['name']);
+                    dk_weiter($base . '/ausgang?id=' . $id, 'fax-zurueck');
+                case 'fax-loeschen':
+                    Faxen::loeschen($id);
+                    dk_weiter(preg_replace('/([?&])id=[0-9]+&?/', '$1', $zurueck) ?? $zurueck, 'fax-weg');
+                case 'kontakt':
+                    $kid = Faxen::kontaktSpeichern($id, $_POST);
+                    dk_weiter($base . '/ausgang?bereich=buch&k=' . $kid, 'kontakt');
+                case 'kontakt-loeschen':
+                    Faxen::kontaktLoeschen($id);
+                    dk_weiter($base . '/ausgang?bereich=buch', 'kontakt-weg');
+                case 'fax-einst':
+                    Faxen::einstellungenSpeichern($_POST);
+                    dk_weiter($base . '/einstellungen#fax', 'gespeichert');
+                case 'fax-drucker':
+                    Faxen::druckerSpeichern(is_array($_POST['drucker'] ?? null) ? $_POST['drucker'] : []);
+                    dk_weiter($base . '/einstellungen#fax', 'gespeichert');
+                case 'aufbereitung':
+                    foreach (['leer', 'ocr', 'drehen', 'verkleinern'] as $s) Speicher::setzen($s, empty($_POST[$s]) ? '' : '1');
+                    dk_weiter($base . '/einstellungen#aufbereitung', 'gespeichert');
+                case 'ki':
+                    Ki::speichern($k, $_POST);
+                    dk_weiter($base . '/einstellungen#ki', 'gespeichert');
+                case 'post-speichern':
+                    // Erst speichern, dann prüfen: Ein Fehler der Verbindung lässt die Angaben stehen (Formular bleibt offen).
+                    $post = Post::speichern(['id' => $text('post')] + $_POST, $k);
+                    if (!(Post::eins($post)['an'] ?? false)) dk_weiter($base . '/einstellungen#post', 'post-aus');
+                    try { Post::pruefen($post, $k); } catch (RuntimeException $e) { dk_weiter($base . '/einstellungen?post=' . $post . '#post', '', 'Gespeichert, aber: ' . $e->getMessage()); }
+                    dk_weiter($base . '/einstellungen#post', 'post-ok');
+                case 'post-pruefen':
+                    try { Post::pruefen($text('post'), $k); } catch (RuntimeException $e) { dk_weiter($base . '/einstellungen?post=' . (preg_match('/^[0-9a-f]{8}$/D', $text('post')) ? $text('post') : '') . '#post', '', $e->getMessage()); }
+                    dk_weiter($base . '/einstellungen#post', 'post-geprueft');
+                case 'post-entfernen':
+                    Post::entfernen($text('post'));
+                    dk_weiter($base . '/einstellungen#post', 'post-weg');
+                case 'benennung':
+                    PraxisherzDokumente\Benennung::speichern($_POST);
+                    dk_weiter($base . '/einstellungen#benennung', 'gespeichert');
+                case 't2med':
+                    $kuerzel = trim($text('kuerzel'));
+                    if (!preg_match('/^[A-Za-z0-9äöüÄÖÜ]{1,12}$/Du', $kuerzel)) throw new InvalidArgumentException('Kürzel: 1 bis 12 Buchstaben oder Ziffern.');
+                    Speicher::setzen('t2med', empty($_POST['t2med']) ? '' : '1');
+                    Speicher::setzen('eintrag', empty($_POST['eintrag']) ? '' : '1');
+                    Speicher::setzen('auto_ablage', empty($_POST['auto_ablage']) ? '' : '1');
+                    Speicher::setzen('kuerzel', $kuerzel);
+                    dk_weiter($base . '/einstellungen#t2med', 'gespeichert');
+                case 'ablauf':
+                    $tage = trim($text('aufbewahren'));
+                    if (!preg_match('/^[0-9]{1,4}$/D', $tage)) throw new InvalidArgumentException('Tage bitte als Zahl von 0 bis 9999.');
+                    Speicher::setzen('aufbewahren', (string)(int)$tage);
+                    Speicher::setzen('dringend_arzt', empty($_POST['dringend_arzt']) ? '' : '1');
+                    $stunden = trim($text('dringend_stunden'));
+                    if (!preg_match('/^[0-9]{1,2}$/D', $stunden) || (int)$stunden > 72) throw new InvalidArgumentException('Stunden bitte als Zahl von 0 bis 72 (0 = kein Hinweis).');
+                    Speicher::setzen('dringend_stunden', (string)(int)$stunden);
+                    dk_weiter($base . '/einstellungen#ablauf', 'gespeichert');
+                default:
+                    dk_weiter($zurueck, '', 'Unbekannte Aktion.');
+            }
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            if (in_array($aktion, ['regel-speichern', 'regel-loeschen', 'lernen'], true)) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu|[0-9a-f]{8})$/D', $text('wahl')) ? '?regel=' . $text('wahl') : '') . '#regeln', '', $e->getMessage());
+            if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu-email|neu-kim|[0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
+            dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vertretung', 'fax-einst', 'fax-drucker'], true) ? $base . '/einstellungen' : $zurueck, '', $e->getMessage());
+        }
+    }
+
+    if (!in_array($rel, ['/', '/ausgang', '/vidieren', '/aufgaben', '/einstellungen', '/foto'], true)) { http_response_code(404); echo 'Seite nicht gefunden.'; exit; }
+    if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+    if ($rel === '/einstellungen' && !$r['admin']) $k->verweigern();
+    if ($rel === '/vidieren' && !$r['vidieren']) $k->verweigern();
+    // Wer nur vidiert, landet dort.
+    if ($rel === '/' && !$r['eingang']) { $ziel = $base . ($r['vidieren'] ? '/vidieren' : '/ausgang'); header('Location: ' . $ziel, true, 303); $GLOBALS['dk_ort'] = $ziel; exit; }
+    if ($rel === '/aufgaben' && !$r['eingang'] && !$r['vidieren']) $k->verweigern();
+    if ($rel === '/foto' && !$r['eingang']) $k->verweigern();
+    if ($rel === '/ausgang') Faxen::abgleichen();
+
+    header('Cache-Control: no-store');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    header('Content-Type: text/html; charset=utf-8');
+    $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
+    $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(dk_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
+    $meldung = Ansicht::meldung($ok, $fehler);
+    $inhalt = match ($rel) {
+        '/' => Ansicht::eingang($meldung, $_GET, $personen, $k, 'eingang'),
+        '/vidieren' => ($_GET['ansicht'] ?? '') === 'uebersicht' ? Ansicht::uebersicht($meldung, $personen) : Ansicht::eingang($meldung, $_GET, $personen, $k, 'vidieren'),
+        '/ausgang' => FaxAnsicht::ausgang($meldung, $_GET, $k),
+        '/aufgaben' => Ansicht::aufgaben($meldung),
+        '/foto' => Ansicht::foto($meldung, $wer['login']),
+        '/einstellungen' => Ansicht::einstellungen($meldung, $k),
+    };
+    echo $k->rahmen('Dokumente', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
+} catch (Throwable $e) {
+    error_log('dokumente: ' . get_class($e) . ': ' . $e->getMessage());
+    http_response_code(500);
+    echo 'Die Dokumente sind gerade nicht erreichbar.';
+}

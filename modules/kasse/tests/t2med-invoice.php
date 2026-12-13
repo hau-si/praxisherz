@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, HttpClient, InvoiceExport, Problem, T2medInvoice};
+use PraxisherzKasse\{App, Config, HttpClient, InvoiceExport, Problem, T2medInvoice};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn, string $message, int $http = 0): Problem {
@@ -19,7 +19,7 @@ function invoiceText(string $number = 'RE2026-0042', string $total = '42,50', st
         "Bitte überweisen Sie den Betrag von $transfer € ohne Abzug bis zum 14.04.2026.\n";
 }
 function configuration(bool $live = false): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-t2med-invoice-' . bin2hex(random_bytes(6));
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14];
@@ -90,12 +90,12 @@ try {
     check($sample === ['number' => 'IG2026-0001', 'invoice_date' => '2026-05-28', 'amount_cents' => 7588, 'patient_name' => 'Max Mustermann', 'patient_birthdate' => '1990-01-01'], 'Beispielrechnung falsch gelesen');
 
     // Parallele Hilfsprogramme (Texterkennung je Seite): Reihenfolge der Ergebnisse, Umgebung, Zeitgrenze.
-    $par = \KienzleKasse\Command::runParallel([['/bin/sh', '-c', 'sleep 0.3; echo eins'], ['/bin/sh', '-c', 'echo "$OMP_THREAD_LIMIT"'], ['/bin/sh', '-c', 'exit 3']], 5, 1000, ['OMP_THREAD_LIMIT' => '1']);
+    $par = \PraxisherzKasse\Command::runParallel([['/bin/sh', '-c', 'sleep 0.3; echo eins'], ['/bin/sh', '-c', 'echo "$OMP_THREAD_LIMIT"'], ['/bin/sh', '-c', 'exit 3']], 5, 1000, ['OMP_THREAD_LIMIT' => '1']);
     check(trim($par[0]['output']) === 'eins' && trim($par[1]['output']) === '1' && $par[2]['code'] === 3, 'Parallele Aufrufe: Ergebnisse falsch');
     $t0 = microtime(true);
-    \KienzleKasse\Command::runParallel([['/bin/sh', '-c', 'sleep 0.6'], ['/bin/sh', '-c', 'sleep 0.6'], ['/bin/sh', '-c', 'sleep 0.6']], 5);
+    \PraxisherzKasse\Command::runParallel([['/bin/sh', '-c', 'sleep 0.6'], ['/bin/sh', '-c', 'sleep 0.6'], ['/bin/sh', '-c', 'sleep 0.6']], 5);
     check(microtime(true) - $t0 < 1.5, 'Parallele Aufrufe laufen nacheinander');
-    rejects(fn() => \KienzleKasse\Command::runParallel([['/bin/sh', '-c', 'sleep 5']], 1), 'Zeitgrenze paralleler Aufrufe greift nicht', 502);
+    rejects(fn() => \PraxisherzKasse\Command::runParallel([['/bin/sh', '-c', 'sleep 5']], 1), 'Zeitgrenze paralleler Aufrufe greift nicht', 502);
     // Bild-PDF ohne Textebene: Texterkennung (nur, wenn pdftoppm und tesseract mit „deu“ vorhanden sind).
     $ocrReady = is_executable('/usr/bin/pdftoppm') || is_executable('/usr/local/bin/pdftoppm');
     $ocrReady = $ocrReady && (is_executable('/usr/bin/tesseract') || is_executable('/usr/local/bin/tesseract'));
@@ -135,15 +135,15 @@ try {
     $vorher = App::eingangStand($k2->get('app', 'state_dir'));
     $a2->storeInvoice(T2medInvoice::parse(invoiceText(number: 'RE2026-0043'), 100000));
     check($klingel !== '' && $vorher !== '' && App::eingangStand($k2->get('app', 'state_dir')) !== $vorher, 'Klingel ändert sich nicht bei neuer Rechnung');
-    $view = KienzleKasse\InboxOverview::build($app->db, $cfg);
+    $view = PraxisherzKasse\InboxOverview::build($app->db, $cfg);
     check(count($view['items']) === 1 && $view['items'][0]['status'] === 'offen' && $view['items'][0]['patient'] === 'Erika Musterfrau' && $view['items'][0]['birthdate'] === '1980-04-12' && $view['items'][0]['deletable'], 'Eingangsübersicht falsch');
     check(count($view['rejected']) === 1 && $view['rejected'][0]['reason'] !== '', 'Abgelehnter Druck nicht protokolliert');
     // Löschen: offene Rechnung ja, bezahlte nein.
     $openId = $view['items'][0]['id'];
-    rejects(fn() => KienzleKasse\InboxOverview::delete($app->db, 'x'), 'Ungültige ID beim Löschen akzeptiert', 422);
-    rejects(fn() => KienzleKasse\InboxOverview::delete($app->db, str_repeat('b', 32)), 'Unbekannte Rechnung gelöscht', 404);
-    KienzleKasse\InboxOverview::delete($app->db, $openId);
-    check(KienzleKasse\InboxOverview::build($app->db, $cfg)['items'] === [], 'Rechnung nach dem Löschen noch vorhanden');
+    rejects(fn() => PraxisherzKasse\InboxOverview::delete($app->db, 'x'), 'Ungültige ID beim Löschen akzeptiert', 422);
+    rejects(fn() => PraxisherzKasse\InboxOverview::delete($app->db, str_repeat('b', 32)), 'Unbekannte Rechnung gelöscht', 404);
+    PraxisherzKasse\InboxOverview::delete($app->db, $openId);
+    check(PraxisherzKasse\InboxOverview::build($app->db, $cfg)['items'] === [], 'Rechnung nach dem Löschen noch vorhanden');
 
     // 2. Patientenabgleich.
     check(T2medInvoice::matches($parsed, 'Erika Musterfrau', '1980-04-12'), 'Passender Patient abgelehnt');
@@ -208,10 +208,10 @@ try {
     check($app->document($v3, $cash['id'])['doc_status'] === 'written', 'Barzahlung nicht dokumentiert');
     $cashRecord = json_decode($app->db->one('SELECT resource_json FROM mock_records WHERE payment_id=?', [$cash['id']])['resource_json'], true);
     check(str_starts_with($cashRecord['valueString'], 'Barzahlung – 20,00 €') && str_contains($cashRecord['valueString'], 'RE2026-0050'), 'Akteneintrag der Barzahlung falsch');
-    $paidList = array_values(array_filter((new KienzleKasse\TaxExport($app->db, $cfg))->t2medPaid('all', 0, 0, true), fn($r) => $r['number'] === 'RE2026-0050'));
+    $paidList = array_values(array_filter((new PraxisherzKasse\TaxExport($app->db, $cfg))->t2medPaid('all', 0, 0, true), fn($r) => $r['number'] === 'RE2026-0050'));
     check(count($paidList) === 1 && $paidList[0]['method'] === 'cash' && $paidList[0]['amount_cents'] === 2000, 'Barzahlung fehlt in der Liste der bezahlten Rechnungen');
     // Quittung automatisch auf dem Bondrucker (Einstellung im Adminpanel), Testmodus: nur simuliert.
-    $autoValues = $cfg->values; $autoValues['printing'] = ['enabled' => true, 'model' => 'tm-m10', 'transport' => 'samba', 'share' => '//kienzlebox/TMm10', 'cups_server' => '', 'queue' => 'TMm10', 'cut' => true, 'cash_receipt_auto' => true];
+    $autoValues = $cfg->values; $autoValues['printing'] = ['enabled' => true, 'model' => 'tm-m10', 'transport' => 'samba', 'share' => '//praxisbox/TMm10', 'cups_server' => '', 'queue' => 'TMm10', 'cut' => true, 'cash_receipt_auto' => true];
     $autoValues['app']['state_dir'] = sys_get_temp_dir() . '/ks-t2med-quittung-' . bin2hex(random_bytes(6)); $dirs[] = $autoValues['app']['state_dir'];
     $autoApp = new App(new Config($autoValues)); $autoApp->db->migrate();
     [$v4, $b4] = visit($autoApp);
@@ -236,6 +236,7 @@ try {
     $kartenApp->mock($v5, ['payment_id' => $karte['id'], 'status' => 'successful']);
     $drucke = $kartenApp->db->query('SELECT request_id, status FROM receipt_prints WHERE payment_id=?', [$karte['id']])->fetchAll();
     check(count($drucke) === 1 && $drucke[0]['status'] === 'simulated' && $drucke[0]['request_id'] === 'quittung-' . $karte['id'], 'Quittung nach Kartenzahlung nicht automatisch gedruckt: ' . json_encode($drucke));
+    check(($kartenApp->poll($v5, $karte['id'])['beleg_auto'] ?? '') === 'simulated', 'Von selbst gedruckter Beleg fehlt in der Anzeige nach der Zahlung');
     $badValues = $autoValues; $badValues['printing']['cash_receipt_auto'] = 'ja';
     try { new Config($badValues); throw new RuntimeException('Ungültiger Wert akzeptiert'); } catch (\RuntimeException $e) { check(str_contains($e->getMessage(), 'cash_receipt_auto'), 'Falsche Ablehnung: ' . $e->getMessage()); }
     // Abgelaufene, nie kassierte Rechnungen werden nicht angeboten und später entfernt.
@@ -244,7 +245,7 @@ try {
     check(!$app->db->one("SELECT id FROM invoice_inbox WHERE invoice_number='RE2026-0998'"), 'Abgelaufene Rechnung nicht entfernt');
     check($app->db->one('SELECT id FROM invoice_inbox WHERE id=?', [$open[0]['id']]) !== null, 'Kassierte Rechnung entfernt');
     // Deaktivierter Eingang.
-    $off = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $off = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $off['app']['state_dir'] = sys_get_temp_dir() . '/ks-t2med-invoice-off-' . bin2hex(random_bytes(6)); $dirs[] = $off['app']['state_dir'];
     $off['app']['encryption_key'] = str_repeat('b', 64);
     $offApp = new App(new Config($off)); $offApp->db->migrate();
@@ -288,7 +289,7 @@ try {
     check($done['invoice_export']['path'] === 'Rechnungen/2026/03/TEST_2026-03-15_RE2026-0042_42,50EUR_Karte.pdf', 'Falscher Ablagepfad');
     check(($export->files['TEST_2026-03-15_RE2026-0042_42,50EUR_Karte.pdf'] ?? null) === $pdf, 'PDF-Inhalt nicht unverändert abgelegt');
     check($export->folders['TEST_2026-03-15_RE2026-0042_42,50EUR_Karte.pdf'] === 'Rechnungen/2026/03', 'Unterordner nicht übergeben');
-    check($app->db->one('SELECT pdf FROM invoice_inbox')['pdf'] === null, 'PDF nach Ablage weiter gespeichert');
+    check($app->db->one('SELECT pdf FROM invoice_inbox')['pdf'] === $pdf, 'PDF in der Frist (Nachdruck aus den Vorgängen) gelöscht');
     $puts = count(array_filter($export->commands, fn($c) => str_contains($c, 'put ')));
     $app->invoiceExport($v, $payment['id']);
     check(count(array_filter($export->commands, fn($c) => str_contains($c, 'put '))) === $puts, 'Rechnung doppelt abgelegt');
@@ -320,10 +321,10 @@ try {
     $puts = count($export->commands);
     $app->invoiceExport($vr, $pr['id']);
     check(count($export->commands) === $puts, 'Rechnung im Modus „jede gedruckte“ doppelt abgelegt');
-    // c) Ablage aus: keine PDF aufbewahren.
+    // c) Ablage aus: PDF bleibt trotzdem für die Frist des Eingangs (Nachdruck aus den Vorgängen, Wunsch des Nutzers 11.12.2026).
     $cfg = configuration(); $dirs[] = $cfg->get('app', 'state_dir'); $app = new App($cfg); $app->db->migrate();
     $app->storeInvoice($parsed, $pdf);
-    check($app->db->one('SELECT pdf FROM invoice_inbox')['pdf'] === null, 'PDF ohne aktivierte Ablage gespeichert');
+    check($app->db->one('SELECT pdf FROM invoice_inbox')['pdf'] === $pdf, 'PDF ohne Ablage nicht für den Nachdruck gespeichert');
 
     // 6. In der App erzeugte Rechnungen (GOÄ/Leistungsbeleg) ablegen, auch ohne Rechnungseingang.
     $appValues = function (bool $appInvoices, bool $practice = true, bool $inbox = false): Config {

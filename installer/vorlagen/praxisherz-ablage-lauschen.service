@@ -1,0 +1,24 @@
+# Praxisherz: Lauschordner auf dem Netzwerkspeicher prüfen (als ph-ablage, ohne Mount), gestartet vom Timer alle 15 Sekunden.
+[Unit]
+Description=Praxisherz Netzwerkspeicher (Lauschordner)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ph-ablage
+Group=ph-ablage
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-ablage lauschen
+TimeoutStartSec=120
+UMask=0027
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/spool/praxisherz/ablage /var/lib/praxisherz/ablage

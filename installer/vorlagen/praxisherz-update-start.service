@@ -1,0 +1,13 @@
+# Praxisherz: Wurde eine Aktualisierung unterbrochen (Absturz, Stromausfall), beim Start auf den vorherigen Stand zurück.
+[Unit]
+Description=Praxisherz unterbrochene Aktualisierung zurücknehmen
+After=network-online.target praxisherz-core-php.service nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-update start
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

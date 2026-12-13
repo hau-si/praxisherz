@@ -1,0 +1,30 @@
+# Praxisherz, Modul telefon: Piper optional nachladen (Paketliste mit Prüfsummen) und die Ansagen von Kienzlefon erzeugen.
+[Unit]
+Description=Praxisherz Modul telefon (Ansagen erzeugen, Piper nachladen)
+
+[Service]
+Type=oneshot
+TimeoutStartSec=3600
+User=ph-telefon
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/telefon
+ExecStart=/opt/praxisherz/telefon/current/lib/ansagen-auftrag
+UMask=0077
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/telefon -/var/spool/praxisherz/austausch/dokumente_telefon

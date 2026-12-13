@@ -4,12 +4,12 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\Backup;
+use Praxisherz\Core\Backup;
 
 function bk_env(array $status = [], bool $sheet = false): array {
     $env = new Env();
     Backup::$state = $env->dir . '/sicherung'; mkdir(Backup::$state);
-    Backup::$unit = $env->dir . '/kienzle-sicherung.path'; touch(Backup::$unit);
+    Backup::$unit = $env->dir . '/praxisherz-sicherung.path'; touch(Backup::$unit);
     file_put_contents(Backup::$state . '/status.json', json_encode($status));
     if ($sheet) file_put_contents(Backup::$state . '/blatt.html', '<!doctype html><html><body><code>abcde-fghij</code></body></html>');
     return [$env, new Backup($env->db, $env->modules)];
@@ -94,11 +94,11 @@ function test_export(): void {
     check(!str_contains((string)file_get_contents($env->audit->path()), 'Ein-langes-Passwort'), 'Passwort im Protokoll');
     check($b->get('/verwaltung/sicherung/export')->status === 404, 'Download ohne Export');
     mkdir(Backup::$state . '/export');
-    file_put_contents(Backup::$state . '/export/kienzle-einstellungen-20261122-170000.kse', 'KIENZLE-EINSTELLUNGEN 1 {}');
-    file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => time(), 'export' => ['datei' => 'kienzle-einstellungen-20261122-170000.kse', 'zeit' => time(), 'groesse' => 30, 'dateien' => 7]]));
+    file_put_contents(Backup::$state . '/export/praxisherz-einstellungen-20261122-170000.kse', 'PRAXISHERZ-EINSTELLUNGEN 1 {}');
+    file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => time(), 'export' => ['datei' => 'praxisherz-einstellungen-20261122-170000.kse', 'zeit' => time(), 'groesse' => 30, 'dateien' => 7]]));
     check(str_contains($b->get('/verwaltung/sicherung')->body, 'Herunterladen'), 'Download-Knopf fehlt');
     $d = $b->get('/verwaltung/sicherung/export');
-    check($d->status === 200 && $d->body === 'KIENZLE-EINSTELLUNGEN 1 {}' && str_contains((string)$d->header('Content-Disposition'), 'kienzle-einstellungen-20261122-170000.kse'), 'Download');
+    check($d->status === 200 && $d->body === 'PRAXISHERZ-EINSTELLUNGEN 1 {}' && str_contains((string)$d->header('Content-Disposition'), 'praxisherz-einstellungen-20261122-170000.kse'), 'Download');
     check(str_contains(implode("\n", $env->audit->recent()), 'einstellungen-export-heruntergeladen'), 'Download nicht protokolliert');
     file_put_contents(Backup::$state . '/status.json', json_encode(['export' => ['datei' => '../../etc/passwd']]));
     check($b->get('/verwaltung/sicherung/export')->status === 404, 'Pfad aus dem Status nicht geprüft');

@@ -1,5 +1,57 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.42
+
+- **README:** Bilder der Online-Anfrage und wie sie im Modul Telefon ankommt (Basis 0.22.0-beta.304). Keine Änderung am Verhalten.
+
+## 0.1.0-beta.41
+
+- **Online-Anfrage: Überweisungen nur noch zum Abholen (Wunsch des Nutzers 13.12.2026):** Die Wahl „Per Post“ bei Überweisungen ist
+  gestrichen; im Formular steht stattdessen der Hinweis, dass die Überweisung zur Abholung in der Praxis bereitliegt. Der Praxisserver
+  trägt bei jeder Überweisung „In der Praxis abholen“ ein, auch wenn eine noch geöffnete ältere Seite „per Post“ schickt.
+  WordPress-Plugin 0.9.2 (aktualisiert sich bei eingeschalteter Selbstaktualisierung von selbst). Nicht mit echtem WordPress geprüft.
+
+## 0.1.0-beta.40
+
+- **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** Die Online-Anfrage nimmt nur noch das Paket mit der Liste `anliegen` an (WordPress-Plugin ab 0.8.0); die frühere flache Form mit `art` oben wird verworfen. Der alte P-256-Schlüssel für liegengebliebene Anfragen (`anfrage_geheim_alt`) wird weder gemerkt noch gelesen. Das Verfahren selbst bleibt (hybrid ab Plugin 0.9.0, sonst P-256). Nur mit Tests geprüft, nicht mit echtem WordPress, nicht auf der VM.
+
+## 0.1.0-beta.39
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-homepage` (vorher `ks-homepage`), Datenordner `/var/lib/praxisherz/homepage`, Dienste `praxisherz-homepage-…`, Programm unter `/opt/praxisherz/homepage`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.38
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Erklärungen zur Verbindung, zur Terminbuchung und zur Vorschau der Öffnungszeiten hinter dem „?“-Knopf statt grauer Absätze; „Verbindung trennen“ als `secondary` mit kurzer Rückfrage und Erklärung im `title` (wie im Fragebogen). Nicht mit echtem WordPress.
+
+## 0.1.0-beta.37
+
+- **Google-Beiträge: kein endloses „wird übertragen“ (Meldung des Nutzers 11.12.2026):** Holt die Basis den Auftrag länger als fünf Minuten nicht
+  ab, steht unter Einstellungen → Google-Beiträge eine rote Meldung mit dem nächsten Schritt (Basis aktualisieren), der Beitrag trägt die Marke
+  „nicht übertragen“, und Praxisherz meldet es als Hinweis in der Seitenleiste. Scheitert die Übertragung insgesamt, steht am Beitrag ebenfalls
+  „nicht übertragen“ statt „wird übertragen“.
+- Die Ursache lag in der Basis (behoben in 0.22.0-beta.268: sie sieht jetzt jede Minute nach). Nicht gegen Google, nicht auf der VM geprüft.
+
+## 0.1.0-beta.36
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 0.1.0-beta.35
+
+- **README (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** „Einstellungen“ statt „Einrichtung“ für die Seiten des Moduls.
+- Nur Dokumentation.
+
+## 0.1.0-beta.34
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** Ein/Aus der Mitteilungen mit dem Schalter der Basis (`button.schalter`); Leerzustände als `p.leerstand`; ungenutzte Konstante entfernt. Die Symbole der Mitteilungen bleiben die der Internetseite (gleich mit dem Plugin).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.33
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Im Seitenkopf nur noch ein Hauptknopf (der doppelte „+ Neue Mitteilung“ steht nur noch in der
+  Seite), „Einrichtung“ heißt wie in allen Modulen „Einstellungen“ (Adresse `/homepage/einrichtung` bleibt), „Mitteilungen“ mit Haus-Symbol. Das
+  WordPress-Plugin ist unverändert (nennt in WordPress noch „Homepage → Einrichtung“). Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.32
 
 - **Mitteilungen als Google-Beiträge** (Wunsch des Nutzers, Entwurf C): Homepage → Einrichtung → Google-Beiträge schaltet ein, welche aktiven

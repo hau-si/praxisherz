@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Kassenansicht (/kasse/kassieren). Aufgerufen aus T2med über den Starter (#launch=…), aus der Startseite eingebettet
 // (?neu=1 freie Eingabe, ?rechnung=<id> Rechnung aus dem Eingang, ?eingebettet=1) oder im Testmodus mit dem Testpatienten.
 // Die Seite liefert nur das Gerüst; Inhalte füllt assets/app.js über api.php.
-use KienzleKasse\{Kopf, Suite};
+use PraxisherzKasse\{Kopf, Suite};
 
 $sym = static fn(string $name, string $klasse = 'ico'): string => Kopf::symbol($name, $klasse);
 
@@ -78,7 +78,7 @@ if ($rahmen) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="kienzle-csrf" content="<?= $marke ?>">
+<meta name="praxisherz-csrf" content="<?= $marke ?>">
 <title>Kasse · Praxisherz</title>
 <link rel="stylesheet" href="<?= $assets ?>style.css?v=<?= $stand ?>">
 <link rel="stylesheet" href="<?= $assets ?>embed.css?v=<?= $stand ?>">
@@ -88,14 +88,11 @@ if ($rahmen) {
 <?php }
 
 if ($rahmen) { ?>
-<header class="seitenkopf">
-  <div><p class="eyebrow">Kasse</p></div>
-  <span class="start-tools"><span id="mode" class="badge" hidden>TESTMODUS</span><a class="button secondary" href="<?= $base ?>">← Zur Kasse</a></span>
-</header>
+<header class="seitenkopf"><div><p class="eyebrow">Kasse</p><h1>Kassieren</h1></div><?= \PraxisherzKasse\Kopf::knoepfe('start', $base, in_array('catalog', Suite::settingsRights(), true), Suite::settingsRights() !== [], '<span id="mode" class="badge" hidden>TESTMODUS</span>') ?></header>
 <?php } else { ?>
 <header class="top">
   <a class="brand" href="/">
-    <span class="mark" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <span class="mark" aria-hidden="true"><?= $sym('herz') ?></span>
     <div><strong>Kasse</strong><span>Praxisherz · T2med</span></div>
   </a>
   <span id="mode" class="badge" hidden>TESTMODUS</span>
@@ -127,8 +124,8 @@ if ($rahmen) { ?>
   </div>
   <p id="patient-birth"></p>
   <div class="work-tabs" role="group" aria-label="Ansicht">
-    <button type="button" class="work-tab" data-tab="rechnung" aria-pressed="true"><svg class="tab-ico heart" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572"/></svg><span>T2med-Rechnung</span></button>
-    <button type="button" class="work-tab" data-tab="igel" aria-pressed="false"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16l1-4l2 1l1-4l2.5 1.5L12 7l2 3l2.5-1.5L17 12l2.5 .5L19 16"/><path d="M4 16c0 1.5 1 2 2 2h12c1.5 0 2.500-.8 3-2l2 1l-2 1"/><path d="M8 18v2M15 18v2"/><path d="M18.500 14.500h.01"/></svg><span>IGeL-Leistungen</span></button>
+    <button type="button" class="work-tab" data-tab="rechnung" aria-pressed="true"><?= $sym('herz', 'ico tab-ico heart') ?><span>T2med-Rechnung</span></button>
+    <button type="button" class="work-tab" data-tab="igel" aria-pressed="false"><?= $sym('etikett', 'ico tab-ico') ?><span>IGeL-Leistungen</span></button>
   </div>
   <div id="free-patient" class="free-patient" hidden>
     <label for="free-name">Name für Beleg / Rechnung <span class="muted">optional</span></label>
@@ -139,24 +136,6 @@ if ($rahmen) { ?>
 </section>
 
 <section id="selection" class="card">
-  <div id="print-box" class="print-box" hidden>
-    <div class="print-row">
-      <label class="check"><input id="auto-print" type="checkbox"> Rechnung nach der Zahlung drucken</label>
-      <button id="print-settings-toggle" type="button" class="text-button" aria-expanded="false">Druckeinstellungen</button>
-    </div>
-    <p id="print-targets" class="muted small"></p>
-    <div id="print-settings" class="print-settings" hidden>
-      <label class="check"><input id="print-default" type="checkbox"> Häkchen standardmäßig setzen (gilt für alle Arbeitsplätze)</label>
-      <fieldset id="print-target-set">
-        <legend>In der App erzeugte Rechnungen drucken auf</legend>
-<?php foreach (['office', 'receipt'] as $ziel) { ?>
-        <label class="check"><input id="target-<?= $ziel ?>" type="radio" name="print-target" value="<?= $ziel ?>"> <span id="target-<?= $ziel ?>-label"></span></label>
-<?php } ?>
-      </fieldset>
-      <p class="muted small">T2med-Rechnungen werden immer auf dem Praxisdrucker gedruckt.</p>
-      <button id="print-settings-save" type="button" class="secondary">Speichern</button>
-    </div>
-  </div>
   <div id="invoices-section" class="invoices" hidden>
     <h2>Offene T2med-Rechnung</h2>
     <div id="invoices"></div>
@@ -168,7 +147,7 @@ if ($rahmen) { ?>
       <a id="catalog-gear" class="gear" href="<?= $base ?>igel" target="_top" title="Leistungsliste bearbeiten" aria-label="Leistungsliste bearbeiten"><?= $sym('einstellungen') ?></a>
       <button id="manage-toggle" type="button" class="text-button" aria-expanded="false">Leistungen verwalten</button>
     </div>
-    <input id="service-search" class="service-search" type="search" autocomplete="off" placeholder="Suchen: Ziffer oder Name" aria-label="Leistungen suchen">
+    <input id="service-search" class="service-search" type="search" autocomplete="off" placeholder="Ziffer oder Name suchen" aria-label="Leistungen suchen">
     <p id="practice-hint" class="muted" hidden>Für eigene Leistungsbelege und GOÄ-Rechnungen bitte Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.</p>
     <div id="groups-section" hidden>
       <h3>Kombinationen</h3>
@@ -177,7 +156,7 @@ if ($rahmen) { ?>
       <h3>Einzelleistungen</h3>
     </div>
     <div id="services"></div>
-    <p id="empty" class="muted" hidden>Noch keine Leistungen angelegt. Über „Leistungen verwalten“ können Sie beginnen.</p>
+    <p id="empty" class="leerstand" hidden>Noch keine Leistungen angelegt. Über „Leistungen verwalten“ können Sie beginnen.</p>
   </div>
   <div class="col-right">
     <div id="basket" class="basket" hidden>
@@ -289,6 +268,7 @@ if ($rahmen) { ?>
   <p id="payment-description"></p>
   <strong id="payment-amount" class="payment-amount"></strong>
   <p id="payment-reference" class="muted reference"></p>
+  <ul id="fertig-liste" class="fertig-liste" hidden></ul>
   <p id="payment-error" class="inline-error" hidden></p>
   <div id="transfer-box" class="transfer-box" hidden>
     <div id="transfer-qr"></div>
@@ -310,6 +290,7 @@ if ($rahmen) { ?>
 // Aktionen der Zahlungskarte ohne Zwischenraum hintereinander (sichtbar ist je Zustand nur ein Teil davon).
 echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
     ['document', 'primary wide', 'Dokumentation in der Akte'],
+    ['naechste', 'primary wide', 'Nächste offene Rechnung →'],
     ['confirm-transfer', 'primary wide', 'Zahlungseingang bestätigt'],
     ['retry', 'primary wide', 'Erneut versuchen'],
     ['switch-cash', 'secondary wide', 'Stattdessen bar bezahlt'],
@@ -321,6 +302,7 @@ echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
     ['receipt-share', 'text-button', 'Beleglink / E-Mail-Adresse ändern'],
 ])), "\n";
 ?>
+  <p id="weiter-hinweis" class="muted small weiter-hinweis" role="status" hidden><span id="weiter-text"></span> · <button id="weiter-stopp" type="button" class="text-button">Hier bleiben</button></p>
   <div class="receipt-share" id="receipt-share-panel" hidden>
     <p class="muted" id="receipt-share-message" role="status"></p>
     <div id="receipt-share-details" hidden>
@@ -353,7 +335,7 @@ echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
 <footer><a href="<?= $base ?>settings.php">Einstellungen</a> · <a href="/">Praxisherz</a></footer>
 <?php
 if ($rahmen) {
-    $kopf = '<meta name="kienzle-csrf" content="' . $marke . '">'
+    $kopf = '<meta name="praxisherz-csrf" content="' . $marke . '">'
         . '<link rel="stylesheet" href="' . $assets . 'style.css?v=' . $stand . '">'
         . '<link rel="stylesheet" href="' . $assets . 'rahmen.css?v=' . $stand . '">' . $skripte;
     echo $k->rahmen('Kasse', (string)ob_get_clean(), ['roh' => true, 'kopf' => $kopf, 'body' => $bodyDaten]);

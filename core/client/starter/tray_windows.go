@@ -196,7 +196,7 @@ func tray(ordner string) error {
 	// des Fensters mehr, und Windows meldet „Keine Rückmeldung“ (Nutzer-Meldung: Symbol hängt komplett).
 	runtime.LockOSThread()
 	pSetProcessDPIAware.Call()
-	m, _, err := pCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(w16(`Local\KienzleAgentSymbol`))))
+	m, _, err := pCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(w16(`Local\PraxisherzAgentSymbol`))))
 	if m != 0 && err == syscall.Errno(183) { // ERROR_ALREADY_EXISTS
 		return nil
 	}
@@ -209,7 +209,7 @@ func tray(ordner string) error {
 	}
 	inst, _, _ := pGetModuleHandleW.Call(0)
 	cursor, _, _ := pLoadCursorW.Call(0, 32512)
-	wc := wndClassEx{WndProc: syscall.NewCallback(trayProc), Instance: inst, Cursor: cursor, ClassName: w16("KienzleAgentSymbol")}
+	wc := wndClassEx{WndProc: syscall.NewCallback(trayProc), Instance: inst, Cursor: cursor, ClassName: w16("PraxisherzAgentSymbol")}
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 	tz.hwnd, _, _ = pCreateWindowExW.Call(wsExToolwin|wsExTopmost, uintptr(unsafe.Pointer(wc.ClassName)), uintptr(unsafe.Pointer(w16("Praxisherz"))),

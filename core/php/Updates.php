@@ -1,15 +1,15 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Updates im Webinterface. Das Webinterface hat kein Netz; nach Updates sieht und installiert der root-Dienst
- * kienzle-update (core/lib/kienzle/update.py). Hier wird nur dessen Status gelesen und eine Anfragedatei abgelegt.
+ * praxisherz-update (core/lib/praxisherz/update.py). Hier wird nur dessen Status gelesen und eine Anfragedatei abgelegt.
  * Grundlage: kienzle-suite-beta (src/Updater.php: Kanal, Statusanzeige mit bereinigtem Protokoll, Anfrage).
  */
 final class Updates {
-    public static string $state = '/var/lib/kienzle/update';
-    public static string $unit = '/etc/systemd/system/kienzle-update.path';
+    public static string $state = '/var/lib/praxisherz/update';
+    public static string $unit = '/etc/systemd/system/praxisherz-update.path';
     private const VERSION = '/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$/D';
 
     public function __construct(private Database $db, private Config $config) {}

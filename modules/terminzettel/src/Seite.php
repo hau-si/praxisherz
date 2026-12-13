@@ -1,15 +1,15 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTerminzettel;
+namespace PraxisherzTerminzettel;
 
 /**
  * Einstellungsseite des Moduls terminzettel: Layout des Bons mit Vorschau. Anmeldung, Rolle und Rechte kommen von der
- * Basis (KienzleModul). Gespeichert werden die Formularwerte (werte.json) und das daraus gebildete Layout für den
+ * Basis (PraxisherzModul). Gespeichert werden die Formularwerte (werte.json) und das daraus gebildete Layout für den
  * Druckdienst (layout.json); der Bondrucker kommt aus Praxis → Drucker und wird als basis.json abgelegt.
  */
 final class Seite {
-    public static string $data = '/var/lib/kienzle/terminzettel';
-    public static string $helper = '/opt/kienzle/core/current/php/modul/Kienzle.php';
+    public static string $data = '/var/lib/praxisherz/terminzettel';
+    public static string $helper = '/opt/praxisherz/core/current/php/modul/Praxisherz.php';
     public const URLAUB_TAGE = ['30' => '1 Monat', '60' => '2 Monate', '90' => '3 Monate', '180' => '6 Monate', '365' => '1 Jahr'];
     public const QR_SIZES = ['small' => 224, 'medium' => 292, 'large' => 384];
     /** Logobreite in Druckpunkten (Papier 58 mm: 420 Punkte, 80 mm: 576). */
@@ -248,17 +248,6 @@ final class Seite {
         return is_string($b) && $b !== '' ? 'data:image/png;base64,' . base64_encode($b) : '';
     }
 
-    /** Hochgeladene Datei ($_FILES-Eintrag) lesen und grob prüfen. @throws \InvalidArgumentException */
-    public static function uploadBytes(mixed $f, bool $echterUpload = true): string {
-        if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) throw new \InvalidArgumentException('Bitte zuerst ein Bild auswählen.');
-        if (in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) throw new \InvalidArgumentException('Das Logo darf höchstens 2 MB groß sein.');
-        $tmp = (string)($f['tmp_name'] ?? '');
-        if ($f['error'] !== UPLOAD_ERR_OK || $tmp === '' || ($echterUpload && !is_uploaded_file($tmp))) throw new \InvalidArgumentException('Das Hochladen hat nicht geklappt. Bitte noch einmal versuchen.');
-        $bytes = (string)@file_get_contents($tmp, false, null, 0, self::LOGO_MAX_BYTES + 1);
-        if ($bytes === '' || strlen($bytes) > self::LOGO_MAX_BYTES) throw new \InvalidArgumentException('Das Logo darf höchstens 2 MB groß sein.');
-        return $bytes;
-    }
-
     /** Logo als rohe Anfrage (fetch, kein Formular-Upload: Modul-Dienste nehmen keine Multipart-Uploads an): Größe prüfen. */
     public static function rohBytes(string $bytes): string {
         if ($bytes === '') throw new \InvalidArgumentException('Bitte zuerst ein Bild auswählen.');
@@ -294,7 +283,7 @@ final class Seite {
     }
 
     /** Bondrucker und Praxisdaten der Basis als basis.json übernehmen, damit der Druckdienst (ohne Web-Anfrage) sie kennt. */
-    public static function syncBasis(\KienzleModul $k): void {
+    public static function syncBasis(\PraxisherzModul $k): void {
         $neu = ['drucker' => $k->druckerRollen(), 'praxis' => $k->praxis(), 'bonbreite' => $k->bonBreite()];
         $alt = json_decode((string)@file_get_contents(self::$data . '/basis.json'), true);
         if ($alt !== $neu) {
@@ -345,7 +334,7 @@ final class Seite {
     }
 
     /** Testdruck mit Beispieldaten auf den zugeordneten Bondrucker. */
-    public static function testdruck(\KienzleModul $k, array $values): string {
+    public static function testdruck(\PraxisherzModul $k, array $values): string {
         $queue = $k->druckerRollen()['bon'];
         if ($queue === '') throw new \InvalidArgumentException('Kein Bondrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
         $bytes = self::beispiel(self::overlay($values), 'escpos')['data'];

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /** Passwortregeln, die ein Admin unter Einrichtung → Sicherheit einstellt (in `settings` gespeichert), samt Warnungen bei zu lockeren Werten. */
 final class PasswordPolicy {

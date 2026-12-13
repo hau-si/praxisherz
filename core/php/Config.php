@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
- * Grundeinstellungen der Basis aus /etc/kienzle/core/core.json (schreibt der Installer, root-eigen, für ks-core lesbar).
+ * Grundeinstellungen der Basis aus /etc/praxisherz/core/core.json (schreibt der Installer, root-eigen, für ph-core lesbar).
  * Alles, was im Webinterface einstellbar ist, liegt dagegen in der Datenbank (Tabelle settings).
  */
 final class Config {
-    public const FILE = '/etc/kienzle/core/core.json';
+    public const FILE = '/etc/praxisherz/core/core.json';
     private const HOST = '/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/D';
 
     /** @param list<string> $hostnames Namen und Adressen, unter denen Praxisherz erreichbar ist (wie im Zertifikat). */
@@ -36,19 +36,21 @@ final class Config {
                 throw new \RuntimeException('Konfiguration: ungültiger Servername.');
             }
         }
-        $dataDir = (string)($data['data_dir'] ?? '/var/lib/kienzle/core');
+        $dataDir = (string)($data['data_dir'] ?? '/var/lib/praxisherz/core');
         return new self(array_values(array_unique($hosts)), rtrim($dataDir, '/'),
-            (string)($data['secret_key'] ?? '/etc/kienzle/core/secret.key'),
+            (string)($data['secret_key'] ?? '/etc/praxisherz/core/secret.key'),
             (string)($data['modules'] ?? $dataDir . '/modules.json'),
             mb_substr(trim((string)($data['practice'] ?? '')), 0, 80),
             dirname(__DIR__));
     }
 
     /** Ist $host (aus Host-Kopfzeile oder Origin) einer der eigenen Namen? IPv6 ohne Klammern vergleichen. */
-    public function ownHost(string $host): bool {
+    /** Eigener Servername in der Kopfzeile Host; $port = Port, an dem die Anfrage ankam (443, am Zertifikats-Port der Agents 8444). */
+    public function ownHost(string $host, int $port = 443): bool {
         $host = strtolower(trim($host));
-        if (preg_match('/^\[([0-9a-f:.]+)\](?::443)?$/D', $host, $m)) $host = $m[1];
-        elseif (preg_match('/^([^:\[\]]+)(?::443)?$/D', $host, $m)) $host = $m[1];
+        $p = '(?::' . $port . ')?';
+        if (preg_match('/^\[([0-9a-f:.]+)\]' . $p . '$/D', $host, $m)) $host = $m[1];
+        elseif (preg_match('/^([^:\[\]]+)' . $p . '$/D', $host, $m)) $host = $m[1];
         else return false;
         return in_array($host, $this->hostnames, true);
     }

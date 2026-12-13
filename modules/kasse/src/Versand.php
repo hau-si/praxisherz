@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Rechnungsversand: Versandweg je Patient (Post oder verschlüsselte E-Mail, bei Post mit oder ohne Duplikat) und Sammelversand
@@ -17,9 +17,9 @@ final class Versand {
     private function geheim(): string { return hex2bin((string)$this->config->get('app', 'encryption_key')); }
 
     /** Austauschordner mit dem Modul Fragebogen: dort legt der Fragebogen die Versandwahl des Patienten ab (versand/<kennung>.json). */
-    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_kasse';
+    public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_kasse';
     /** Austauschordner mit dem Modul Signatur: dieselbe Frage am Unterschriftenpad (ebenfalls versand/<kennung>.json). */
-    public static string $austauschSignatur = '/var/spool/kienzle/austausch/kasse_signatur';
+    public static string $austauschSignatur = '/var/spool/praxisherz/austausch/kasse_signatur';
     private const TITEL = ['dr', 'dr.', 'med', 'med.', 'prof', 'prof.', 'dent', 'dent.', 'herr', 'frau'];
 
     /**
@@ -44,15 +44,9 @@ final class Versand {
         return hash_hmac('sha256', 'versand2|' . implode(' ', $kurz) . '|' . $geburt, $this->geheim());
     }
 
-    /** Prüfwert der ersten Fassung (Name in der Schreibweise der Rechnung); wird noch gelesen und beim Speichern ersetzt. */
-    private function schluesselAlt(string $name, string $geburt): string {
-        return hash_hmac('sha256', 'versand|' . T2medInvoice::name($name) . '|' . $geburt, $this->geheim());
-    }
-
     private function zeile(string $name, string $geburt): ?array {
         return $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluessel($name, $geburt)])
-            ?? $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluesselKurz($name, $geburt)])
-            ?? $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluesselAlt($name, $geburt)]);
+            ?? $this->db->one('SELECT * FROM patient_versand WHERE schluessel=?', [$this->schluesselKurz($name, $geburt)]);
     }
 
     /** $passwort: Wunsch des Patienten für das Passwort der E-Mail (sms | birthdate), '' = Einstellung der Kasse; liegt verschlüsselt beim Kontakt. */
@@ -60,7 +54,6 @@ final class Versand {
         $passwort = $weg === 'mail' && isset(RechnungMail::WEGE[$passwort]) ? $passwort : '';
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
         $kontakt = $email === '' && $handy === '' ? '' : base64_encode($nonce . sodium_crypto_secretbox((string)json_encode(['email' => $email, 'handy' => $handy] + ($passwort !== '' ? ['passwort' => $passwort] : [])), $nonce, $this->geheim()));
-        $this->db->query('DELETE FROM patient_versand WHERE schluessel=?', [$this->schluesselAlt($name, $geburt)]);
         foreach (array_unique([$this->schluessel($name, $geburt), $this->schluesselKurz($name, $geburt)]) as $s) {
             $this->db->query('INSERT INTO patient_versand(schluessel,weg,duplikat,kontakt,quelle,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(schluessel) DO UPDATE SET weg=excluded.weg,duplikat=excluded.duplikat,kontakt=excluded.kontakt,quelle=excluded.quelle,updated_at=excluded.updated_at',
                 [$s, $weg, $duplikat ? 1 : 0, $kontakt, $quelle, time()]);
@@ -160,7 +153,7 @@ final class Versand {
     /** Gespeicherten Versandweg des Patienten dieser Rechnung löschen (es gilt wieder die Vorgabe). */
     public function vergessen(string $id): array {
         $row = $this->rechnung($id);
-        foreach ([$this->schluessel((string)$row['patient_name'], (string)$row['patient_birthdate']), $this->schluesselKurz((string)$row['patient_name'], (string)$row['patient_birthdate']), $this->schluesselAlt((string)$row['patient_name'], (string)$row['patient_birthdate'])] as $s) $this->db->query('DELETE FROM patient_versand WHERE schluessel=?', [$s]);
+        foreach ([$this->schluessel((string)$row['patient_name'], (string)$row['patient_birthdate']), $this->schluesselKurz((string)$row['patient_name'], (string)$row['patient_birthdate'])] as $s) $this->db->query('DELETE FROM patient_versand WHERE schluessel=?', [$s]);
         return $this->wahl($row);
     }
 

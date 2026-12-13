@@ -1,17 +1,17 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * SQLite-Datenbank des Moduls (Geräte, Untersuchungen, Bilder, Messwerte, Befundbausteine, Einstellungen); Schema über user_version.
- * Befunde und T2med-Zugänge liegen nur verschlüsselt (Modulschlüssel der Basis) darin. Der Datenordner gehört allein ks-sono (0700).
+ * Befunde und T2med-Zugänge liegen nur verschlüsselt (Modulschlüssel der Basis) darin. Der Datenordner gehört allein ph-sono (0700).
  * Der Hintergrunddienst (lib/sonodienst.py) liest und schreibt dieselbe Datei; das Schema legt nur diese Klasse an.
  */
 final class Speicher {
-    public static string $data = '/var/lib/kienzle/sono';
+    public static string $data = '/var/lib/praxisherz/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 5;
+    public const VERSION = 7;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -148,6 +148,17 @@ final class Speicher {
         if ($v < 5) {
             // Kürzel des Akteneintrags: T2med führt Sonographie als Karteikartentyp „s“ (Angabe des Nutzers); die frühere Vorgabe „SONO“ kennt T2med nicht.
             $pdo->exec("UPDATE einstellungen SET wert = 's' WHERE name = 'akte_kuerzel' AND wert = 'SONO'");
+        }
+        if ($v < 6) {
+            // Schneller Start aus T2med: Patient wird nach der Antwort an den Starter geladen (laedt), Fehler für den Browser (fehler).
+            $spalten = array_column($pdo->query('PRAGMA table_info(starts)')->fetchAll(), 'name');
+            if (!in_array('laedt', $spalten, true)) $pdo->exec('ALTER TABLE starts ADD COLUMN laedt INTEGER NOT NULL DEFAULT 0');
+            if (!in_array('fehler', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN fehler TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 7) {
+            // Frühere Einstellung „akte_tiff“ (an = Bilder zusätzlich als TIFF) einmal in „akte_bilder“ übernehmen und entfernen.
+            $pdo->exec("INSERT OR IGNORE INTO einstellungen (name, wert) SELECT 'akte_bilder', 'tiff' FROM einstellungen WHERE name = 'akte_tiff' AND wert = '1'");
+            $pdo->exec("DELETE FROM einstellungen WHERE name = 'akte_tiff'");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

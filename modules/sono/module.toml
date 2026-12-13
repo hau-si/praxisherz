@@ -5,23 +5,42 @@
 [module]
 id = "sono"
 name = "Sono"
-version = "0.1.0-beta.22"
-core_api = "4"
+version = "0.1.0-beta.34"
+core_api = "8"
 description = "Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die T2med-Akte."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-curl", "php-mbstring", "php-gd", "dcmtk", "python3-pydicom", "python3-numpy", "python3-pil", "ffmpeg"]
-user = "ks-sono"
-data = "/var/lib/kienzle/sono"
-services = ["kienzle-sono-dicom.service"]
+user = "ph-sono"
+data = "/var/lib/praxisherz/sono"
+services = ["praxisherz-sono-dicom.service"]
 
 [web]
 path = "/sono"
-upstream = "unix:/run/kienzle/sono/web.sock"
+upstream = "unix:/run/praxisherz/sono/web.sock"
 protocol = "fastcgi"
 entry = "public/index.php"
 einstellungen = "/einstellungen"
 hinweise = true
+
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+# Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).
+[[exchange]]
+module = "telefon"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "fragebogen"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "signatur"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
+
+[[exchange]]
+module = "kasse"
+purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang, verschlüsselt)"
 
 [[rights]]
 id = "auftrag"
@@ -90,7 +109,7 @@ purpose = "Praxislogo aus Einrichtung → Praxisdaten im Kopf des Befund-PDF"
 required = false
 
 [backup]
-paths = ["/var/lib/kienzle/sono"]
+paths = ["/var/lib/praxisherz/sono"]
 
 [setup]
 overview = "bin/setup-overview"

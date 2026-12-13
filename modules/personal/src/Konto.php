@@ -1,17 +1,20 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 use InvalidArgumentException;
 
 /**
  * Stundenkonto: gestempelte Zeit gegen das Soll aus dem Vertragsstand, ab einem Stichtag (Einstellung „konto_ab“).
  * Soll je Arbeitstag = Wochenstunden geteilt durch die Arbeitstage. Feiertage, Urlaub, Krankheit, Fortbildung und Berufsschule
- * senken das Soll des Tages (halber Urlaubstag: um die Hälfte); ein Freizeitausgleich (FZA) lässt es stehen. Der laufende Tag zählt noch nicht.
+ * senken das Soll des Tages (halber Urlaubstag: um die Hälfte); ein Freizeitausgleich (FZA) lässt es stehen – auch wenn die Person an dem Tag krank wird.
+ * Wer an einem Krankheitstag teilweise gearbeitet hat, bekommt dafür keine Plusstunden: die gearbeitete Zeit zählt bis zum Soll des Tages. Der laufende Tag zählt noch nicht.
  * Startwerte, Auszahlungen und Korrekturen sind Buchungen mit Grund.
  */
 final class Konto {
     private static function pdo(): \PDO { return Speicher::pdo(); }
+    /** Art der Buchung → [Name, immer als Abzug buchen] */
+    public const ARTEN = ['korrektur' => ['Korrektur', false], 'start' => ['Startwert', false], 'auszahlung' => ['Auszahlung (Überstunden bezahlt)', true], 'verfall' => ['Verfall (Stunden gestrichen)', true]];
 
     public static function ab(): string { return Speicher::einstellung('konto_ab', ''); }
     public static function an(): bool { return Zeiten::an() && self::ab() !== ''; }
@@ -40,17 +43,43 @@ final class Konto {
         $bis = min(date('Y-m-t', strtotime($monat . '-01 12:00:00')), Zeiten::plus($heute, -1), $m['austritt'] !== '' ? (string)$m['austritt'] : '9999-12-31');
         $out = ['monat' => $monat, 'soll' => 0, 'ist' => 0, 'saldo' => 0, 'tage' => 0];
         if (self::ab() === '' || $von > $bis) return $out;
-        $frei = [];
+        $tage = Zeiten::tage($m, $von, $bis);
+        $x = self::sollTage($m, $von, $bis, $tage);
+        $out['soll'] = $x['soll'];
+        $out['tage'] = $x['tage'];
+        foreach ($tage as $t) $out['ist'] += (int)$t['netto'];
+        $out['saldo'] = $out['ist'] - $out['soll'];
+        return $out;
+    }
+
+    /**
+     * Soll im Zeitraum (höchstens ein Monat): Urlaub, Krankheit, Fortbildung, Berufsschule und Sonderurlaub senken das Soll des Tages, ein Freizeitausgleich nicht.
+     * $tage = Zeiten::tage für denselben Zeitraum.
+     * @return array{soll:int, tage:int}
+     */
+    public static function sollTage(array $m, string $von, string $bis, array $tage): array {
+        $frei = $fza = $krank = [];
         foreach (Urlaub::liste((int)$m['id'], $von, $bis, ['genehmigt']) as $a) {
-            if ($a['art'] === 'ausgleich') continue;
-            for ($d = max((string)$a['von'], $von), $i = 0; $d <= min((string)$a['bis'], $bis) && $i < 400; $d = Zeiten::plus($d, 1), $i++) $frei[$d] = max($frei[$d] ?? 0.0, $a['halb'] !== '' ? 0.5 : 1.0);   // krank über einem halben Urlaubstag: der ganze Tag
+            for ($d = max((string)$a['von'], $von), $i = 0; $d <= min((string)$a['bis'], $bis) && $i < 400; $d = Zeiten::plus($d, 1), $i++) {
+                $teil = $a['halb'] !== '' ? 0.5 : 1.0;
+                if ($a['art'] === 'ausgleich') { $fza[$d] = $teil; continue; }
+                if ($a['art'] === 'krank') $krank[$d] = true;
+                $frei[$d] = max($frei[$d] ?? 0.0, $teil);   // krank über einem halben Urlaubstag: der ganze Tag
+            }
         }
+        // Krank während eines Freizeitausgleichs: Der Ausgleich bleibt verbraucht, das Soll dieses (halben) Tages bleibt stehen.
+        foreach ($fza as $d => $teil) if (isset($krank[$d])) $frei[$d] = 1.0 - $teil;
+        $out = ['soll' => 0, 'tage' => 0];
         for ($d = $von, $i = 0; $d <= $bis && $i < 40; $d = Zeiten::plus($d, 1), $i++) {
             $soll = Urlaub::soll($m, $d);
-            if ($soll > 0) { $out['soll'] += (int)round($soll * (1 - ($frei[$d] ?? 0.0))); $out['tage']++; }
+            if ($soll <= 0) continue;
+            $rest = (int)round($soll * (1 - ($frei[$d] ?? 0.0)));
+            // Krank an einem Tag, an dem auch gearbeitet wurde: Die gearbeitete Zeit füllt das Soll des Tages auf, sie ergibt keine Plusstunden.
+            // Plus entsteht erst, wenn mehr als das volle Soll gearbeitet wurde.
+            if (isset($krank[$d])) $rest = max($rest, min($soll, (int)($tage[$d]['netto'] ?? 0)));
+            $out['soll'] += $rest;
+            $out['tage']++;
         }
-        foreach (Zeiten::tage($m, $von, $bis) as $t) $out['ist'] += (int)$t['netto'];
-        $out['saldo'] = $out['ist'] - $out['soll'];
         return $out;
     }
 
@@ -63,12 +92,14 @@ final class Konto {
 
     public static function buchen(int $ma, array $d, array $wer): void {
         if (!Personal::mitarbeiter($ma)) throw new InvalidArgumentException('Diese Akte gibt es nicht mehr.');
+        $art = is_string($d['art'] ?? null) && isset(self::ARTEN[$d['art']]) ? $d['art'] : 'korrektur';
         $min = self::minuten($d['stunden'] ?? '');
+        if (self::ARTEN[$art][1]) $min = -abs($min);
         $grund = Personal::zeile($d['grund'] ?? '', 'Grund', 200);
         $datum = Personal::datum(($d['datum'] ?? '') !== '' ? $d['datum'] : Zeiten::heute(), 'Datum', false);
-        self::pdo()->prepare('INSERT INTO konto_buchungen (mitarbeiter, datum, minuten, grund, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$ma, $datum, $min, $grund, (string)$wer['login'], (string)$wer['name'], time()]);
-        Personal::merken($ma, $wer, 'Stundenkonto: Buchung ' . self::text($min) . ' Std. (' . $grund . ')');
+        self::pdo()->prepare('INSERT INTO konto_buchungen (mitarbeiter, datum, minuten, grund, login, name, zeit, art) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$ma, $datum, $min, $grund, (string)$wer['login'], (string)$wer['name'], time(), $art]);
+        Personal::merken($ma, $wer, 'Stundenkonto: ' . explode(' (', self::ARTEN[$art][0])[0] . ' ' . self::text($min) . ' Std. (' . $grund . ')');
     }
 
     public static function buchungLoeschen(int $id, array $wer): int {
@@ -110,4 +141,11 @@ final class Konto {
     }
 
     public static function stand(array $m, ?string $heute = null): int { return self::verlauf($m, $heute)['stand']; }
+
+    /** Im Monat ausgezahlte Stunden (Minuten, positiv) – für den Export fürs Lohnbüro. */
+    public static function ausgezahlt(int $ma, string $monat): int {
+        $st = self::pdo()->prepare('SELECT COALESCE(SUM(minuten), 0) FROM konto_buchungen WHERE mitarbeiter = ? AND art = \'auszahlung\' AND substr(datum, 1, 7) = ?');
+        $st->execute([$ma, $monat]);
+        return -(int)$st->fetchColumn();
+    }
 }

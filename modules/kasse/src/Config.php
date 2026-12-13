@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Einstellungen der Kasse als geprüfte, unveränderliche Werte je Abschnitt.
@@ -28,6 +28,7 @@ final class Config {
         $this->pruefeLetterxpress();
         $this->pruefeBondrucker();
         $this->pruefeBuerodrucker();
+        $this->pruefeAblauf();
         DocNumbers::validate((string)$this->get('numbers', 'igel_format', DocNumbers::DEFAULT_IGEL), 'numbers.igel_format');
         DocNumbers::validate((string)$this->get('numbers', 'storno_format', DocNumbers::DEFAULT_STORNO), 'numbers.storno_format');
         $this->pruefeRechnungseingang();
@@ -149,6 +150,7 @@ final class Config {
                 self::fehler('Für die Zertifikatsbindung muss ca_file ein absoluter Pfad zum T2med-Serverzertifikat sein.');
             }
         }
+        $this->schalter('fhir', 'auto_document', false);
         $kuerzel = $this->get('fhir', 'entry_code', 'ZAHLUNG');
         if (!is_string($kuerzel) || $kuerzel === '' || mb_strlen($kuerzel) > 20) self::fehler('Das Aktenkürzel braucht 1 bis 20 Zeichen.');
     }
@@ -209,10 +211,18 @@ final class Config {
         }
     }
 
+    /** Ablauf an der Kasse (Einstellungen → Zahlung & Druck); fehlende Werte = Vorgabe bzw. frühere Einstellung (App::ablauf). */
+    private function pruefeAblauf(): void {
+        $erlaubt = ['zahlart' => ['card', 'cash'], 'rechnung' => ['immer', 'bezahlt', 'nie'], 'eigene' => ['nie', 'office', 'receipt'], 'weiter' => ['15', 'sofort', 'stehen']];
+        foreach ($erlaubt as $feld => $werte) {
+            $wert = $this->get('ablauf', $feld, null);
+            if ($wert !== null && !in_array($wert, $werte, true)) self::fehler("ablauf.$feld: Dieser Wert ist nicht erlaubt.");
+        }
+    }
+
     private function pruefeBuerodrucker(): void {
-        $ok = is_bool($this->get('office_printing', 'enabled', false)) && is_bool($this->get('office_printing', 'duplex', false))
-            && is_bool($this->get('office_printing', 'invoice_auto', true));
-        if (!$ok) self::fehler('office_printing.enabled, .duplex und .invoice_auto müssen true oder false sein.');
+        $ok = is_bool($this->get('office_printing', 'enabled', false)) && is_bool($this->get('office_printing', 'duplex', false));
+        if (!$ok) self::fehler('office_printing.enabled und .duplex müssen true oder false sein.');
         if (!$this->get('office_printing', 'enabled', false)) return;
         $this->cupsTarget('office_printing');
         if (!in_array($this->get('office_printing', 'media', 'A4'), ['A4', 'Letter'], true)) self::fehler('office_printing.media: erlaubt sind A4 und Letter.');

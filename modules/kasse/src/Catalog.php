@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /** Leistungskatalog: einzelne (GOÄ-)Leistungen und Kombinationen anlegen, ändern und löschen. Gemeinsam für Kassenseite und Adminpanel. */
 final class Catalog {

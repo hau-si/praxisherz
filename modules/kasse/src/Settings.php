@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Einstellungen aus der Weboberfläche. Sie liegen verschlüsselt in der Datenbank und
@@ -17,17 +17,28 @@ final class Settings {
             'mode' => ['type' => 'choice', 'label' => 'Betrieb', 'choices' => ['mock' => 'Testmodus (keine echten Zahlungen)', 'live' => 'Live (echte Kartenzahlungen)']],
             'api_key' => ['type' => 'secret', 'label' => 'SumUp API-Key', 'help' => 'SumUp → Einstellungen → Für Entwickler → API Keys (geheimer Schlüssel)'],
             'affiliate_key' => ['type' => 'secret', 'label' => 'SumUp Affiliate-Key'],
-            'app_id' => ['type' => 'string', 'label' => 'SumUp App-ID', 'default' => 'de.kienzle.sumup'],
+            'app_id' => ['type' => 'string', 'label' => 'SumUp App-ID', 'default' => 'de.praxisherz.sumup'],
             'merchant_code' => ['type' => 'string', 'label' => 'SumUp Händlercode', 'help' => 'z. B. MK01A8C2'],
             'reader_id' => ['type' => 'string', 'label' => 'SumUp Reader-ID', 'help' => 'Beginnt mit rdr_; Herkunft siehe Hinweis (?)'],
         ]],
         'app' => ['label' => 'Zahlungen', 'fields' => [
             'max_amount_cents' => ['type' => 'money', 'label' => 'Höchstbetrag pro Zahlung (Euro)'],
         ]],
+        // Ablauf an der Kasse (Entwurf A, Wahl des Nutzers 11.12.2026): früher Häkchen „Rechnung nach der Zahlung drucken“ in der Kasse.
+        'ablauf' => ['label' => 'Zahlung & Druck (Ablauf an der Kasse)', 'fields' => [
+            'zahlart' => ['type' => 'choice', 'label' => 'Vorgewählte Zahlungsart', 'default' => 'card', 'choices' => ['card' => 'Karte', 'cash' => 'Bar']],
+            'rechnung' => ['type' => 'choice', 'label' => 'T2med-Rechnung auf dem Praxisdrucker drucken', 'default' => 'immer', 'choices' => [
+                'immer' => 'Nach Karte und Bar und bei „Später (Überweisung)“', 'bezahlt' => 'Nur nach Karte und Bar', 'nie' => 'Nie von selbst (nur über das Druck-Symbol)']],
+            'eigene' => ['type' => 'choice', 'label' => 'Eigene Rechnung (IGeL, freie Eingabe) nach der Zahlung drucken', 'default' => 'nie', 'choices' => [
+                'nie' => 'Nicht drucken', 'office' => 'Auf dem Praxisdrucker', 'receipt' => 'Auf dem Bondrucker']],
+            'weiter' => ['type' => 'choice', 'label' => 'Nach der Zahlung', 'default' => '15', 'choices' => [
+                '15' => 'Nach 15 Sekunden zur nächsten offenen Rechnung', 'sofort' => 'Gleich zur nächsten offenen Rechnung', 'stehen' => 'Fertig-Anzeige stehen lassen']],
+        ]],
         'fhir' => ['label' => 'T2med-Anbindung', 'fields' => [
             'mode' => ['type' => 'choice', 'label' => 'Anbindung', 'choices' => ['mock' => 'Testmodus (Testpatient, keine Akteneinträge)', 'live' => 'Live (echte Patientenakte)'],
                 'help' => 'Adresse, Schlüssel und Zertifikat von T2med stehen zentral unter Einrichtung → T2med von Praxisherz.'],
             'entry_code' => ['type' => 'string', 'label' => 'Aktenkürzel', 'default' => 'ZAHLUNG'],
+            'auto_document' => ['type' => 'bool', 'label' => 'Nach der Bezahlung automatisch in T2med eintragen', 'default' => false],
         ]],
         'practice' => ['label' => 'Belege (Praxisname und Anschrift: Einrichtung → Praxisdaten von Praxisherz)', 'fields' => [
             'append_sumup_receipt' => ['type' => 'bool', 'label' => 'Originalen SumUp-Beleg statt lokaler Zahlungsbestätigung anhängen'],
@@ -59,7 +70,6 @@ final class Settings {
             'enabled' => ['type' => 'bool', 'label' => 'Praxisdrucker für Rechnungen verwenden'],
             'media' => ['type' => 'choice', 'label' => 'Papier', 'choices' => ['A4' => 'A4', 'Letter' => 'Letter']],
             'duplex' => ['type' => 'bool', 'label' => 'Beidseitig drucken'],
-            'invoice_auto' => ['type' => 'bool', 'label' => 'T2med-Rechnungen immer automatisch drucken (Karte, Bar und „Später“)', 'default' => true],
         ]],
         'invoice_inbox' => ['label' => 'T2med-Rechnungen übernehmen', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Rechnungen über den Drucker „vKasse“ übernehmen'],
@@ -144,7 +154,7 @@ final class Settings {
         try {
             return new Config(self::merge($base->values, $overrides));
         } catch (\RuntimeException $e) {
-            error_log('kienzle-kasse: gespeicherte Einstellungen ungültig, verwende Konfigurationsdatei: ' . $e->getMessage());
+            error_log('praxisherz-kasse: gespeicherte Einstellungen ungültig, verwende Konfigurationsdatei: ' . $e->getMessage());
             return $base;
         }
     }
@@ -270,7 +280,7 @@ final class Settings {
         $raw = base64_decode($cipher, true);
         if ($raw === false || strlen($raw) < 40) return [];
         $json = sodium_crypto_secretbox_open(substr($raw, 24), substr($raw, 0, 24), hex2bin($base->get('app', 'encryption_key')));
-        if ($json === false) { error_log('kienzle-kasse: gespeicherte Einstellungen nicht lesbar (Schlüssel geändert?)'); return []; }
+        if ($json === false) { error_log('praxisherz-kasse: gespeicherte Einstellungen nicht lesbar (Schlüssel geändert?)'); return []; }
         $data = json_decode($json, true);
         return is_array($data) ? $data : [];
     }

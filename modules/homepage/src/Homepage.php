@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /**
  * Verbindung zur WordPress-Homepage: Adresse und Schlüssel (vom Plugin „Praxisherz-Hinweise“ erzeugt, hier verschlüsselt gespeichert),
@@ -34,7 +34,7 @@ final class Homepage {
     }
 
     /** Adresse und (wenn eingetragen) neuen Schlüssel speichern; ein leeres Schlüsselfeld behält den bisherigen. */
-    public static function einrichten(\KienzleModul $k, string $url, string $schluessel): void {
+    public static function einrichten(\PraxisherzModul $k, string $url, string $schluessel): void {
         $url = self::adressePruefen($url);
         $schluessel = strtolower(trim($schluessel));
         if ($schluessel !== '' && !preg_match('/^[0-9a-f]{64}$/D', $schluessel)) {
@@ -74,19 +74,19 @@ final class Homepage {
     public static function ausstehend(): bool { return Speicher::wert('ausstehend') === '1'; }
 
     /** Nach jeder Änderung: übertragen, wenn eingerichtet; sonst nur vormerken. Liefert den neuen Stand oder null. */
-    public static function nachAenderung(\KienzleModul $k): ?array {
+    public static function nachAenderung(\PraxisherzModul $k): ?array {
         Speicher::setzen('ausstehend', '1');
         Google::abgleich($k);                 // Beiträge im Google-Profil (nur mit Einstellung unter Einrichtung → Google-Beiträge)
         return self::eingerichtet() ? self::uebertragen($k) : null;
     }
 
     /** Alle Mitteilungen an die Homepage schicken; hält das Ergebnis fest (ohne Schlüssel oder Inhalte). */
-    public static function uebertragen(\KienzleModul $k, bool $nachUpdate = true): array {
+    public static function uebertragen(\PraxisherzModul $k, bool $nachUpdate = true): array {
         if (!self::eingerichtet()) throw new \InvalidArgumentException('Die Homepage ist noch nicht eingerichtet.');
         try {
             $geheim = $k->entschluesseln(Speicher::wert('schluessel'), 'wordpress');
         } catch (\Throwable) {
-            return self::festhalten(false, 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einrichtung“ neu eintragen.', 0);
+            return self::festhalten(false, 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einstellungen“ neu eintragen.', 0);
         }
         $hinweise = array_merge(Mitteilungen::fuerHomepage(), Zeiten::fuerHomepage($k));   // eigene und automatische aus Praxis → Öffnungszeiten
         $zeit = time();
@@ -121,12 +121,12 @@ final class Homepage {
      * Unterschriebene Anfrage an eine weitere Route des Plugins (z. B. Online-Anfragen abholen); gleiche Unterschrift wie die Mitteilungen.
      * @return array{0:bool,1:array,2:string} Erfolg, Antwort, Meldung bei Fehler
      */
-    public static function rest(\KienzleModul $k, string $route, array $daten): array {
+    public static function rest(\PraxisherzModul $k, string $route, array $daten): array {
         if (!self::eingerichtet()) return [false, [], 'Die Homepage ist noch nicht eingerichtet.'];
         try {
             $geheim = $k->entschluesseln(Speicher::wert('schluessel'), 'wordpress');
         } catch (\Throwable) {
-            return [false, [], 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einrichtung“ neu eintragen.'];
+            return [false, [], 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einstellungen“ neu eintragen.'];
         }
         $zeit = time();
         $koerper = (string)json_encode(['zeit' => $zeit] + $daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -141,7 +141,7 @@ final class Homepage {
     private static function fehlerText(int $code, mixed $j, string $fehler, string $weiter): string {
         return match (true) {
             $code === 0 => 'Die Homepage ist nicht erreichbar' . ($fehler !== '' ? ' (' . $fehler . ')' : '') . '.',
-            $code >= 300 && $code < 400 => 'Die Homepage leitet weiter' . ($weiter !== '' ? ' auf ' . $weiter : '') . '. Bitte unter „Einrichtung“ die genaue Adresse eintragen.',
+            $code >= 300 && $code < 400 => 'Die Homepage leitet weiter' . ($weiter !== '' ? ' auf ' . $weiter : '') . '. Bitte unter „Einstellungen“ die genaue Adresse eintragen.',
             $code === 401 || $code === 403 => 'Die Homepage hat die Mitteilungen abgelehnt: ' . (is_array($j) && is_string($j['message'] ?? null) ? mb_substr($j['message'], 0, 160) : 'Schlüssel stimmt nicht') . '.',
             $code === 404 => 'Auf der Homepage fehlt das Plugin „Praxisherz-Hinweise“ (installiert und aktiviert?).',
             default => 'Die Homepage antwortete mit Fehler ' . $code . '.',
@@ -213,7 +213,7 @@ final class Homepage {
      * eingeschaltet, die eigenen Dateien des Plugins schicken (unterschrieben). Ältere Plugins melden keine Version (einmal von Hand ersetzen).
      */
     /** @return bool true = Plugin wurde eben erneuert */
-    public static function pluginPruefen(\KienzleModul $k, array $antwort): bool {
+    public static function pluginPruefen(\PraxisherzModul $k, array $antwort): bool {
         $wp = is_string($antwort['plugin'] ?? null) && preg_match('/^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/D', $antwort['plugin']) ? $antwort['plugin'] : '';
         $auto = ($antwort['auto'] ?? false) === true;
         $neu = self::pluginVersion();
@@ -242,7 +242,7 @@ final class Homepage {
      * Der geheime Teil liegt verschlüsselt (Zweck „plugin-signatur“) im Modul und verlässt den Server nie.
      * @return array{0:string,1:string} geheimer Schlüssel (roh), öffentlicher Schlüssel (64 Hex-Zeichen)
      */
-    public static function signaturPaar(\KienzleModul $k): array {
+    public static function signaturPaar(\PraxisherzModul $k): array {
         $pub = Speicher::wert('signatur_oeffentlich');
         if (preg_match('/^[0-9a-f]{64}$/D', $pub)) {
             try {

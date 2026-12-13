@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Aufgesprochene Anliegen (Rezept, Überweisung, Termin, Rückruf, Sonstiges) aus dem Whisper-Worker von Kienzlefon.
@@ -22,14 +22,16 @@ final class Vorgaenge {
     private static function ordner(): string { return Anlage::$data . '/kienzlefon/vorgaenge'; }
 
     /** Austauschordner mit dem Modul Homepage (Online-Anfragen von der WordPress-Homepage). */
-    public static string $austauschHomepage = '/var/spool/kienzle/austausch/homepage_telefon';
+    public static string $austauschHomepage = '/var/spool/praxisherz/austausch/homepage_telefon';
 
     /** Art zur Anzeige; Anfragen von der Homepage tragen „Homepage · “ davor. */
     public static function typText(array $v): string {
         $t = self::TYPEN[$v['typ'] ?? ''] ?? (($v['typ'] ?? '') !== '' ? (string)$v['typ'] : 'Anliegen');
         // Einfacher Telefonablauf (Taste 1): Kienzlefon kennt nur „Sonstiges“, die Kategorie steht im Paket.
         if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung') $t = 'Rezept/Überweisung';
-        return (($v['daten']['quelle'] ?? '') === 'homepage' ? 'Homepage · ' : '') . $t;
+        if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'ki_gespraech') $t = 'Anliegen';
+        // Im Gespräch mit der KI aufgenommen (lib/kzf_live.py): Marke dahinter, ohne Anbieter oder Modell
+        return (($v['daten']['quelle'] ?? '') === 'homepage' ? 'Homepage · ' : '') . $t . (($v['daten']['_kienzlefon']['ki_gespraech'] ?? false) === true ? ' · KI-Gespräch' : '');
     }
 
     /**
@@ -63,7 +65,7 @@ final class Vorgaenge {
     private static function geheim(): string { return Anlage::$data . '/vorgaenge-schluessel'; }
 
     /** Schlüsselpaar anlegen, falls es fehlt (vor dem Start des Workers, aus Anlage::anwenden). */
-    public static function schluesselSicherstellen(\KienzleModul $k): void {
+    public static function schluesselSicherstellen(\PraxisherzModul $k): void {
         if (is_file(self::oeffentlich()) && is_file(self::geheim())) return;
         $key = openssl_pkey_new(['private_key_bits' => 3072, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         if ($key === false || !openssl_pkey_export($key, $pem)) throw new \RuntimeException('Schlüssel für die Vorgänge ließ sich nicht erzeugen.');
@@ -122,7 +124,7 @@ final class Vorgaenge {
     }
 
     /** „Erledigt“ mit Person und Zeit vermerken (für den Akteneintrag; Klartext ohne Patientendaten). */
-    public static function erledigen(\KienzleModul $k, string $id): void {
+    public static function erledigen(\PraxisherzModul $k, string $id): void {
         self::verschieben($id, 'erledigt');
         self::gesperrt(static function () use ($k, $id): void {
             $ort = self::ortOderFehler($id);
@@ -153,7 +155,7 @@ final class Vorgaenge {
     }
 
     /** Kommentare (können Patientendaten enthalten): verschlüsselt mit dem Modulschlüssel. */
-    public static function kommentare(\KienzleModul $k, string $id, ?string $ort = null): array {
+    public static function kommentare(\PraxisherzModul $k, string $id, ?string $ort = null): array {
         $ort ??= self::ort($id) ?? 'offen';
         $wert = @file_get_contents(self::pfad($id, $ort, '.kommentare'));
         if ($wert === false || trim($wert) === '') return [];
@@ -166,7 +168,7 @@ final class Vorgaenge {
     }
 
     /** Vorgänge eines Bereichs (neu, bearbeitung, erledigt, papierkorb; „offen“ = neu und bearbeitung), dringende zuerst, sonst neueste zuerst. */
-    public static function liste(\KienzleModul $k, string $bereich = 'neu'): array {
+    public static function liste(\PraxisherzModul $k, string $bereich = 'neu'): array {
         self::einsammeln();
         $ort = in_array($bereich, ['erledigt', 'papierkorb'], true) ? $bereich : 'offen';
         $dateien = glob(self::ordner() . self::ORTE[$ort] . '/*.json.enc') ?: [];
@@ -337,7 +339,7 @@ final class Vorgaenge {
     }
 
     /** Übernehmen (auch von einem anderen Benutzer), zurück zu „Neu“, dringend an/aus, Teilanliegen abhaken. */
-    public static function uebernehmen(\KienzleModul $k, string $id): void {
+    public static function uebernehmen(\PraxisherzModul $k, string $id): void {
         self::gesperrt(static function () use ($k, $id): void {
             if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Vorgänge lassen sich übernehmen.');
             $s = self::stand($id, 'offen');
@@ -356,7 +358,7 @@ final class Vorgaenge {
      * Zur Rücksprache an einen Arzt schicken: Status „ruecksprache“, die Frage geht verschlüsselt in die Kommentare.
      * $an ist ein Anmeldename aus der Personenliste der Basis (nur Personen mit dem Recht „ruecksprache“ oder Admins).
      */
-    public static function ruecksprache(\KienzleModul $k, string $id, string $an, array $personen, string $frage): string {
+    public static function ruecksprache(\PraxisherzModul $k, string $id, string $an, array $personen, string $frage): string {
         if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen lassen sich zur Rücksprache schicken.');
         $ziel = null;
         foreach (self::aerzte($personen, $k->benutzer()) as $p) if ($p['login'] === $an) $ziel = $p;
@@ -374,7 +376,7 @@ final class Vorgaenge {
     }
 
     /** Vom Arzt zurück zur Bearbeitung: wieder „In Bearbeitung“ bei der Person, die gefragt hat; die Antwort (freiwillig) als Kommentar. */
-    public static function zurueckschicken(\KienzleModul $k, string $id, string $antwort): string {
+    public static function zurueckschicken(\PraxisherzModul $k, string $id, string $antwort): string {
         return self::gesperrt(static function () use ($k, $id, $antwort): string {
             if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen.');
             $s = self::stand($id, 'offen');
@@ -415,7 +417,7 @@ final class Vorgaenge {
     }
 
     /** Akteneintrag in T2med geschrieben: im Stand (Zeit, wer) und als Kommentar festhalten. */
-    public static function akteVermerken(\KienzleModul $k, string $id, int $zeit): void {
+    public static function akteVermerken(\PraxisherzModul $k, string $id, int $zeit): void {
         self::gesperrt(static function () use ($k, $id, $zeit): void {
             $ort = self::ortOderFehler($id);
             self::standSchreiben($id, $ort, ['akte' => ['zeit' => $zeit, 'name' => $k->name() ?: $k->benutzer()]] + self::stand($id, $ort));
@@ -430,7 +432,7 @@ final class Vorgaenge {
         });
     }
 
-    public static function anliegenAbhaken(\KienzleModul $k, string $id, int $nr, bool $an): void {
+    public static function anliegenAbhaken(\PraxisherzModul $k, string $id, int $nr, bool $an): void {
         self::ortOderFehler($id);
         if ($nr < 0 || $nr > 50) throw new \InvalidArgumentException('Unbekanntes Anliegen.');
         self::gesperrt(static function () use ($k, $id, $nr, $an): void {
@@ -442,7 +444,7 @@ final class Vorgaenge {
         });
     }
 
-    public static function kommentieren(\KienzleModul $k, string $id, string $text, string $art = '', ?string $name = null, array $dateien = []): void {
+    public static function kommentieren(\PraxisherzModul $k, string $id, string $text, string $art = '', ?string $name = null, array $dateien = []): void {
         self::ortOderFehler($id);
         $text = trim(str_replace("\r", '', $text));
         if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Kommentar fehlt oder ist länger als 2000 Zeichen.');
@@ -456,7 +458,7 @@ final class Vorgaenge {
         });
     }
 
-    private static function geheimerSchluessel(\KienzleModul $k): \OpenSSLAsymmetricKey {
+    private static function geheimerSchluessel(\PraxisherzModul $k): \OpenSSLAsymmetricKey {
         $wert = @file_get_contents(self::geheim());
         if ($wert === false) throw new \RuntimeException('Der Schlüssel für die Vorgänge fehlt.');
         $key = openssl_pkey_get_private($k->entschluesseln(trim($wert), 'vorgaenge'));
@@ -520,7 +522,7 @@ final class Vorgaenge {
         return is_array($d) ? $d : [];
     }
 
-    public static function smsSenden(\KienzleModul $k, string $id, string $an, string $text): void {
+    public static function smsSenden(\PraxisherzModul $k, string $id, string $an, string $text): void {
         self::ortOderFehler($id);
         $an = Sms::handy($an);
         if ($an === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eingeben, z. B. 0170 1234567. An Festnetznummern geht keine SMS.');

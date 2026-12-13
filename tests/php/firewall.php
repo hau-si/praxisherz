@@ -6,14 +6,14 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\{Firewall, Network};
+use Praxisherz\Core\{Firewall, Network};
 
 Network::$private[] = '192.0.2.0/24';
 
 function fw_env(): array {
     $env = new Env();
     Firewall::$state = $env->dir . '/fw-state'; mkdir(Firewall::$state);
-    Firewall::$unit = $env->dir . '/kienzle-firewall.path';
+    Firewall::$unit = $env->dir . '/praxisherz-firewall.path';
     $answers = [
         'addr' => json_encode([['ifname' => 'lo', 'operstate' => 'UNKNOWN', 'addr_info' => [['family' => 'inet', 'local' => '127.0.0.1', 'prefixlen' => 8, 'scope' => 'host']]],
             ['ifname' => 'ens18', 'operstate' => 'UP', 'addr_info' => [['family' => 'inet', 'local' => '192.0.2.5', 'prefixlen' => 24, 'scope' => 'global'], ['family' => 'inet6', 'local' => 'fe80::1', 'prefixlen' => 64, 'scope' => 'link']]],
@@ -121,6 +121,15 @@ function test_webseite(): void {
     $b->ip = '192.0.2.20';
     $page = $b->get('/verwaltung/firewall');
     check($page->status === 200 && str_contains($page->body, 'value="192.0.2.0/24" checked') && str_contains($page->body, 'value="beispiel/1"'), 'Firewall-Seite unvollständig');
+    // Feste Ports der Basis stehen einzeln da (Port 8444 des Agents war nur in einem Satz versteckt), mit Zustand der geladenen Regeln.
+    check(str_contains($page->body, 'data-fw-port="8444"') && str_contains($page->body, 'data-fw-port="443"') && str_contains($page->body, 'data-fw-port="80"'), 'feste Ports fehlen');
+    file_put_contents(Firewall::$state . '/status.json', json_encode(['state' => 'active', 'message' => 'x', 'ports' => [80, 443]]));
+    $alt = $b->get('/verwaltung/firewall')->body;
+    check(str_contains($alt, 'fehlt in den geladenen Regeln') && str_contains($alt, 'Port 8444 ist in den geladenen Regeln noch nicht offen'), 'fehlender Agent-Port nicht gemeldet');
+    file_put_contents(Firewall::$state . '/status.json', json_encode(['state' => 'active', 'message' => 'x', 'ports' => [80, 443, 8444]]));
+    $gut = $b->get('/verwaltung/firewall')->body;
+    check(substr_count($gut, '<span class="tag ok">offen</span>') === 3 && !str_contains($gut, 'noch nicht offen'), 'Agent-Port nicht als offen gezeigt');
+    unlink(Firewall::$state . '/status.json');
     $r = $b->post('/verwaltung/firewall', ['networks' => ['10.8.0.0/24'], 'strict' => '1']);
     check($r->status === 422 && str_contains($r->body, 'ausgesperrt'), 'Aussperren über die Seite möglich');
     $r = $b->post('/verwaltung/firewall', ['networks' => ['192.0.2.0/24'], 'ssh' => '1', 'modules' => ['beispiel/1'], 'strict' => '0', 'custom' => "tcp 8080\n"]);

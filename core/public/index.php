@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
-// Einstieg für alle Anfragen an die Basis (nginx → php-fpm, Pool ks-core).
+// Einstieg für alle Anfragen an die Basis (nginx → php-fpm, Pool ph-core).
 require dirname(__DIR__) . '/php/bootstrap.php';
 
-use Kienzle\Core\{AuditLog, Auth, Backup, Oidc, Printers, Config, Connections, Database, Firewall, ModuleAdmin, Modules, Network, Passkeys, Request, Secrets, Starter, Updates, Users, Web};
+use Praxisherz\Core\{AuditLog, Auth, Backup, Oidc, Printers, Config, Connections, Database, Firewall, ModuleAdmin, Modules, Network, Passkeys, Request, Secrets, Starter, Updates, Users, Web};
 
 try {
-    $config = Config::load(getenv('KIENZLE_CORE_CONFIG') ?: Config::FILE);
+    $config = Config::load(getenv('PRAXISHERZ_CORE_CONFIG') ?: Config::FILE);
     $db = new Database($config->dataDir);
     $db->migrate();
     $modules = new Modules($config->modules);
@@ -21,9 +21,9 @@ try {
 } catch (Throwable $e) {
     // Keine Einzelheiten an den Browser; ins Protokoll Art, Ort und die (gekürzte) Meldung der Ausnahme, keine Eingaben der Anfrage.
     $msg = substr((string)preg_replace('/[\x00-\x1f\x7f]+/', ' ', $e->getMessage()), 0, 300);
-    error_log('kienzle-core: ' . get_class($e) . ' in ' . basename($e->getFile()) . ':' . $e->getLine() . ($msg !== '' ? ' – ' . $msg : '') . ' [' . ($_SERVER['REQUEST_METHOD'] ?? '-') . ' ' . strtok((string)($_SERVER['REQUEST_URI'] ?? ''), '?') . ']');
+    error_log('praxisherz-core: ' . get_class($e) . ' in ' . basename($e->getFile()) . ':' . $e->getLine() . ($msg !== '' ? ' – ' . $msg : '') . ' [' . ($_SERVER['REQUEST_METHOD'] ?? '-') . ' ' . strtok((string)($_SERVER['REQUEST_URI'] ?? ''), '?') . ']');
     http_response_code(500);
     header('Content-Type: text/plain; charset=utf-8');
     header('Cache-Control: no-store');
-    echo "Interner Fehler Praxisherz. Details im Systemprotokoll (journalctl -t kienzle-core-php).\n";
+    echo "Interner Fehler Praxisherz. Details im Systemprotokoll (journalctl -t praxisherz-core-php).\n";
 }

@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 // Einstellungsseite des Moduls terminzettel: Prüfung, Layout für den Druckdienst, Ablage, Basisdaten, Vorschau, Rechte. Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTerminzettel\{Ansicht, Seite};
+use PraxisherzTerminzettel\{Ansicht, Seite};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): void { try { $f(); } catch (InvalidArgumentException) { return; } fwrite(STDERR, "FEHLER: $msg\n"); exit(1); }
@@ -78,13 +78,9 @@ check($alt2['name_text'] === 'Nur Name' && $alt2['address_text'] === '' && $alt2
 Seite::speichern($v);
 
 // Logo: Upload prüfen, Umrechnung durch lib/logo.py (hier Ersatz), Ablage, Layout, Entfernen
-wirft(fn() => Seite::uploadBytes(null), 'Upload ohne Datei');
-wirft(fn() => Seite::uploadBytes(['error' => UPLOAD_ERR_INI_SIZE]), 'Upload zu groß (php.ini)');
-file_put_contents("$dir/up.bin", str_repeat('x', Seite::LOGO_MAX_BYTES + 1));
-wirft(fn() => Seite::uploadBytes(['error' => UPLOAD_ERR_OK, 'tmp_name' => "$dir/up.bin"], false), 'Upload über 2 MB');
-wirft(fn() => Seite::uploadBytes(['error' => UPLOAD_ERR_OK, 'tmp_name' => "$dir/up.bin"]), 'Datei, die kein echter Upload ist');
-file_put_contents("$dir/up.bin", 'BILD');
-check(Seite::uploadBytes(['error' => UPLOAD_ERR_OK, 'tmp_name' => "$dir/up.bin"], false) === 'BILD', 'Upload lesen');
+wirft(fn() => Seite::rohBytes(''), 'Logo ohne Inhalt');
+wirft(fn() => Seite::rohBytes(str_repeat('x', Seite::LOGO_MAX_BYTES + 1)), 'Logo über 2 MB');
+check(Seite::rohBytes('BILD') === 'BILD', 'Logo roh lesen');
 check(!Seite::logoVorhanden() && Seite::logoDaten() === '', 'Anfangs kein Logo');
 wirft(fn() => Seite::logoSpeichern('BILD', fn() => ['code' => 2, 'out' => '', 'stderr' => 'Das Logo muss ein PNG-, JPEG- oder GIF-Bild sein.']), 'Ungültiges Bild akzeptiert');
 check(!Seite::logoVorhanden(), 'Ungültiges Bild abgelegt');
@@ -109,8 +105,8 @@ $k = Seite::werte();
 check(!array_key_exists('model', $k) && $k['heading'] === 'IHRE TERMINE', 'Ungültige gespeicherte Werte fallen auf Vorgaben');
 
 // Basisdaten (Drucker, Praxis) aus den Kopfzeilen der Basis
-$modul = new KienzleModul('terminzettel', ['KIENZLE_ROLLE' => 'mitarbeiter', 'KIENZLE_RECHTE' => 'layout', 'KIENZLE_CSRF' => str_repeat('a', 64),
-    'KIENZLE_DRUCKER' => rawurlencode('{"buero":"Praxis-A4","bon":"Bon-1","bonbreite":58}'), 'KIENZLE_PRAXIS' => rawurlencode('{"name":"Praxis Beispiel","street":"Musterweg 1","city":"","contact":""}')]);
+$modul = new PraxisherzModul('terminzettel', ['PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'layout', 'PRAXISHERZ_CSRF' => str_repeat('a', 64),
+    'PRAXISHERZ_DRUCKER' => rawurlencode('{"buero":"Praxis-A4","bon":"Bon-1","bonbreite":58}'), 'PRAXISHERZ_PRAXIS' => rawurlencode('{"name":"Praxis Beispiel","street":"Musterweg 1","city":"","contact":""}')]);
 Seite::syncBasis($modul);
 $b = json_decode((string)file_get_contents("$dir/basis.json"), true);
 check(($b['drucker']['bon'] ?? '') === 'Bon-1' && ($b['praxis']['name'] ?? '') === 'Praxis Beispiel', 'basis.json');
@@ -140,16 +136,16 @@ $r = Seite::beispiel($o, 'png', function (string $script, string $input) use (&$
 check($r['data'] === 'PNGDATEN' && $r['notes'] === ['Hinweis'] && $gelaufen['overlay']['model'] === 'tm-m30iii', 'Vorschau');
 try { Seite::beispiel($o, 'png', fn() => ['code' => 1, 'out' => '', 'stderr' => 'ImportError: No module named PIL']); check(false, 'Fehler der Vorschau verschluckt'); }
 catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'python3-pil'), 'Hinweis auf fehlende Pakete'); }
-wirft(fn() => Seite::testdruck(new KienzleModul('terminzettel', ['KIENZLE_DRUCKER' => rawurlencode('{"bon":""}')]), Seite::werte()), 'Testdruck ohne Bondrucker');
+wirft(fn() => Seite::testdruck(new PraxisherzModul('terminzettel', ['PRAXISHERZ_DRUCKER' => rawurlencode('{"bon":""}')]), Seite::werte()), 'Testdruck ohne Bondrucker');
 
 // Ansicht: Eingaben werden maskiert, kein Inline-Skript
 $html = Ansicht::seite('/terminzettel', ['heading' => '<script>x</script>'] + Seite::werte(), 'tok', 'Bon-1', null, '<b>Fehler</b>', 'server');
 check(!str_contains($html, '<script>x') && !str_contains($html, '<b>Fehler') && str_contains($html, 'Bon-1') && !str_contains($html, '<script') && !str_contains($html, '<html'), 'Ansicht maskiert nicht oder enthält ein Skript/ein eigenes Dokument');
 $kopf = Ansicht::kopf('/terminzettel', 'tok"x');
 check(substr_count($kopf, '<script') === 1 && str_contains($kopf, 'src="/terminzettel/assets/app.js?v=') && str_contains($kopf, 'assets/style.css?v=') && str_contains($kopf, 'content="tok&quot;x"'), 'Kopf: Stil, Skript, CSRF-Marke');
-check(str_contains($html, '<details class="fold">') && !str_contains($html, '<details class="fold" open>') && str_contains($html, 'class="tz-rechts"') && str_contains($html, 'class="tz-speichern"') && !str_contains($html, 'name="enabled"') && str_contains($html, '<svg'), 'Ansicht: zugeklappte Zeilen, Vorschau rechts, Speichern unten, kein Aktiv-Haken, Symbole');
+check(str_contains($html, '<details class="fold" id="termine">') && !str_contains($html, 'class="fold" open>') && !str_contains($html, 'id="termine" open>') && str_contains($html, 'class="tz-rechts"') && str_contains($html, 'class="tz-speichern"') && !str_contains($html, 'name="enabled"') && str_contains($html, '<svg'), 'Ansicht: zugeklappte Zeilen, Vorschau rechts, Speichern unten, kein Aktiv-Haken, Symbole');
 check(Seite::pruefen(array_map(static fn($f) => $f[0] === 'choice' ? (string)array_key_first($f[3]) : '', Seite::schema()))['enabled'] === true, 'Bondruck immer aktiv');
-$k = new KienzleModul('terminzettel', ['KIENZLE_MENUE' => rawurlencode('{"apps":{"/terminzettel/":"Terminzettel"},"ids":{"/terminzettel/":"terminzettel"},"admin":true,"login":"anna"}'), 'REQUEST_URI' => '/terminzettel/']);
+$k = new PraxisherzModul('terminzettel', ['PRAXISHERZ_MENUE' => rawurlencode('{"apps":{"/terminzettel/":"Terminzettel"},"ids":{"/terminzettel/":"terminzettel"},"admin":true,"login":"anna"}'), 'REQUEST_URI' => '/terminzettel/']);
 $seite = $k->rahmen('Terminzettel', $html, ['roh' => true, 'kopf' => $kopf]);
 check(str_contains($seite, '<aside class="side">') && str_contains($seite, 'href="/terminzettel/"') && str_contains($seite, 'assets/app.js?v=') && str_contains($seite, 'Bon-1'), 'Seite im Rahmen von Praxisherz mit Seitenleiste');
 check(preg_match('#assets/style\.css\?v=[0-9a-f]{8}"#', $kopf) === 1 && preg_match('#assets/app\.js\?v=[0-9a-f]{8}"#', $kopf) === 1, 'Skript und Stil ohne Versionsanhang: Zwischenspeicher zeigt nach einem Update alte Dateien');

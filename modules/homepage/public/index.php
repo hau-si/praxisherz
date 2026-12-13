@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Homepage“ (nginx → php-fpm als ks-homepage). Die Basis hat die Anmeldung vorher geprüft (auth_request)
- * und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
+ * Einstieg des Moduls „Homepage“ (nginx → php-fpm als ph-homepage). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleHomepage\{Anfragen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
+use PraxisherzHomepage\{Anfragen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -32,6 +32,9 @@ function hp_weiter(string $ziel, string $ok = '', string $fehler = '', string $a
 
 try {
     $k = hp_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['mitteilungen' => $k->recht('mitteilungen'), 'admin' => $k->istAdmin()];
     if (!$r['mitteilungen'] && !$r['admin']) $k->verweigern();
     $wer = $k->benutzer();
@@ -44,6 +47,7 @@ try {
     Ansicht::$google = Google::verbindung($k) !== null ? (Google::stand($k) ?? ['zeit' => 0, 'ok' => true, 'meldung' => '', 'beitraege' => []]) : null;
     Ansicht::$googleVerbindung = Google::verbindung($k);
     Ansicht::$googleWartet = Google::wartet($k);
+    Ansicht::$googleWartetSeit = Google::wartetSeit($k);
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
@@ -53,16 +57,6 @@ try {
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
         echo json_encode(['hinweise' => array_merge(Homepage::hinweise(hp_basis()), $r['admin'] ? Anfragen::hinweise(hp_basis()) : [], $r['admin'] ? Google::hinweise($k, hp_basis()) : [])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        exit;
-    }
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
         exit;
     }
     if (preg_match('#^/plugin-dateien/(hinweise\.css|oeffnung\.js)$#D', $rel, $m)) {
@@ -85,7 +79,7 @@ try {
     if ($rel === '/vorschau') {
         // Vorschau beim Tippen: Formular (noch nicht gespeichert) an Stelle der gespeicherten Mitteilung zeigen.
         if ($methode !== 'POST') { http_response_code(405); exit; }
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen.'; exit; }
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen.'; exit; }
         $datum = is_string($_POST['datum'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $_POST['datum']) ? $_POST['datum'] : Mitteilungen::heute();
         $alle = Mitteilungen::alle();
         $bearbeitet = null;
@@ -108,7 +102,7 @@ try {
     if ($rel === '/einrichtung' && !$r['admin']) $k->verweigern();
 
     if ($methode === 'POST') {
-        if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         $aktion = (string)($_POST['aktion'] ?? '');
         $hier = $base . ($rel === '/' ? '/' : $rel);
         $id = (int)($_POST['id'] ?? 0);

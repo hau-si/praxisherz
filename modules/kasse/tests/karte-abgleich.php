@@ -5,7 +5,7 @@ declare(strict_types=1);
 // gleicht laufende Zahlungen auch nach geschlossenem Fenster und abgelaufenem Besuch ab, Nachkontrolle für „nicht erfolgt“ erklärte
 // Zahlungen, Hinweise nur als Zahlen. Nur erfundene Daten, kein Netz (NetzNachbau).
 require __DIR__ . '/kassen-hilfe.php';
-use KienzleKasse\{App, Config};
+use PraxisherzKasse\{App, Config};
 
 /** Freie Kartenzahlung über 23,40 € starten. */
 function kassieren(App $app, array $besuch, string $art = 'card'): array {
@@ -27,7 +27,7 @@ $werte = testwerte($ordner, ['sumup' => sumupLive('terminal-empfang'), 'practice
 $netz = new NetzNachbau();
 $app = new App(new Config($werte), $netz);
 $app->db->migrate();
-pruefe((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 33, 'Datenbank nicht auf Version 33');
+pruefe((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 34, 'Datenbank nicht auf Version 34');
 $_SERVER['REMOTE_ADDR'] = '192.0.2.10';
 [$anna] = besuchOeffnen($app, 'platz-anna');
 [$bert] = besuchOeffnen($app, 'platz-bert');
@@ -189,12 +189,12 @@ pruefe($test->zahlungenAbgleichen() === [] && zahlungZeile($test, $zehnte['id'])
 // ---- Dienst und Aufruf ----
 $modul = (string)file_get_contents(dirname(__DIR__) . '/module.toml');
 foreach (['service', 'timer'] as $endung) {
-    $name = 'kienzle-kasse-zahlungen.' . $endung;
+    $name = 'praxisherz-kasse-zahlungen.' . $endung;
     pruefe(str_contains($modul, '"' . $name . '"') && is_file(dirname(__DIR__) . '/systemd/' . $name), $name . ' fehlt in module.toml oder im Ordner systemd');
 }
-$dienst = (string)file_get_contents(dirname(__DIR__) . '/systemd/kienzle-kasse-zahlungen.service');
-pruefe(preg_match_all('/^Exec\w*=(.*)$/m', $dienst, $exec) === 1 && $exec[1][0] === '/usr/bin/php /opt/kienzle/kasse/current/bin/kienzle-kasse zahlungen', 'Aufruf des Diensts falsch');
-pruefe(str_contains($dienst, 'User=ks-kasse') && str_contains($dienst, 'Type=oneshot') && str_contains($dienst, 'NoNewPrivileges=yes'), 'Dienst ohne Benutzer, Art oder Härtung');
-pruefe(str_contains((string)file_get_contents(dirname(__DIR__) . '/bin/kienzle-kasse'), "case 'zahlungen':"), 'bin/kienzle-kasse kennt „zahlungen“ nicht');
+$dienst = (string)file_get_contents(dirname(__DIR__) . '/systemd/praxisherz-kasse-zahlungen.service');
+pruefe(preg_match_all('/^Exec\w*=(.*)$/m', $dienst, $exec) === 1 && $exec[1][0] === '/usr/bin/php /opt/praxisherz/kasse/current/bin/praxisherz-kasse zahlungen', 'Aufruf des Diensts falsch');
+pruefe(str_contains($dienst, 'User=ph-kasse') && str_contains($dienst, 'Type=oneshot') && str_contains($dienst, 'NoNewPrivileges=yes'), 'Dienst ohne Benutzer, Art oder Härtung');
+pruefe(str_contains((string)file_get_contents(dirname(__DIR__) . '/bin/praxisherz-kasse'), "case 'zahlungen':"), 'bin/praxisherz-kasse kennt „zahlungen“ nicht');
 
 echo "OK: verlorener Start nach 10 Minuten frei, Vermerk „nicht bezahlt“ mit Abgleich und Protokoll, Zeitdienst nach geschlossenem Fenster, Nachkontrolle, Hinweise, Testmodus, Dienst.\n";

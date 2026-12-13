@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
- * Lizenz im Webinterface (docs/LIZENZ.md). Geprüft wird vom root-Dienst kienzle-lizenz (core/lib/kienzle/lizenz.py), der den Lizenzserver
+ * Lizenz im Webinterface (docs/LIZENZ.md). Geprüft wird vom root-Dienst praxisherz-lizenz (core/lib/praxisherz/lizenz.py), der den Lizenzserver
  * fragt; hier wird nur dessen Stand gelesen, die Frist berechnet und eine Anfragedatei abgelegt. Der Schlüssel selbst ist für das
  * Webinterface nach dem Eintragen nicht mehr lesbar.
  *
@@ -11,11 +11,11 @@ namespace Kienzle\Core;
  * (Frist vorbei: Module außer Telefon und Fax sind gesperrt, die Verwaltung bleibt erreichbar).
  */
 final class Lizenz {
-    public static string $state = '/var/lib/kienzle/lizenz';
-    public static string $unit = '/etc/systemd/system/kienzle-lizenz.path';
+    public static string $state = '/var/lib/praxisherz/lizenz';
+    public static string $unit = '/etc/systemd/system/praxisherz-lizenz.path';
     public const FRIST = 21 * 86400;
     /** Module, die auch ohne gültige Lizenz erreichbar bleiben (Entscheidung des Nutzers: die Praxis muss telefonieren und faxen können). */
-    public const FREI = ['telefon', 'fax'];
+    public const FREI = ['telefon', 'dokumente'];
     public const MUSTER = '/^PH(-[A-HJ-NP-Z2-9]{5}){5}$/D';
     // Preis des Abonnements – dieselben Werte wie lizenzserver/src/Preis.php (ein Test hält beide gleich). Verbindlich rechnet der Lizenzserver.
     public const GRUND_CENT = 3900;

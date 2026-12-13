@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * GOÄ-Gebührenverzeichnis (amtliche Anlage der GOÄ, erzeugt von scripts/goae-verzeichnis.py nach

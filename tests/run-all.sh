@@ -31,8 +31,8 @@ python3 -B vm/tests/test_vm.py
 bash -n vm/bauen.sh
 
 step 'Python: Syntax und Stil'
-python_bins=(core/bin/kienzle-module core/bin/kienzle-modul-pruefen core/bin/kienzle-zertifikat core/bin/kienzle-web core/bin/kienzle-firewall core/bin/kienzle-update core/bin/kienzle-lizenz core/bin/kienzle-verbindungen core/bin/kienzle-ablage core/bin/kienzle-sicherung core/bin/kienzle-ueberblick core/bin/kienzle-drucker core/bin/kienzle-servername core/bin/kienzle-neustart core/bin/kienzle-nachrichten scripts/release-bauen scripts/release-signieren)
-python3 -B -m py_compile core/lib/kienzle/*.py "${python_bins[@]}" tests/core/*.py tests/integration/*.py
+python_bins=(core/bin/praxisherz-module core/bin/praxisherz-modul-pruefen core/bin/praxisherz-zertifikat core/bin/praxisherz-web core/bin/praxisherz-firewall core/bin/praxisherz-update core/bin/praxisherz-lizenz core/bin/praxisherz-verbindungen core/bin/praxisherz-ablage core/bin/praxisherz-sicherung core/bin/praxisherz-ueberblick core/bin/praxisherz-drucker core/bin/praxisherz-servername core/bin/praxisherz-neustart core/bin/praxisherz-nachrichten scripts/release-bauen scripts/release-signieren)
+python3 -B -m py_compile core/lib/praxisherz/*.py "${python_bins[@]}" tests/core/*.py tests/integration/*.py
 if command -v ruff >/dev/null; then
   ruff check --no-cache --select E,F,W,B --line-length 180 core tests "${python_bins[@]}"
 else
@@ -40,7 +40,7 @@ else
 fi
 
 step 'PHP: Syntax'
-for f in core/php/*.php core/php/modul/*.php core/public/*.php lizenzserver/*.php lizenzserver/src/*.php lizenzserver/public/*.php lizenzserver/download/*.php lizenzserver/tests/*.php briefkasten/src/*.php briefkasten/public/*.php briefkasten/tests/*.php core/bin/kienzle-admin core/bin/kienzle-tresor core/bin/kienzle-aushang tests/php/*.php \
+for f in core/php/*.php core/php/modul/*.php core/public/*.php lizenzserver/*.php lizenzserver/src/*.php lizenzserver/public/*.php lizenzserver/download/*.php lizenzserver/tests/*.php briefkasten/src/*.php briefkasten/public/*.php briefkasten/tests/*.php core/bin/praxisherz-admin core/bin/praxisherz-tresor core/bin/praxisherz-aushang tests/php/*.php \
          modules/*/src/*.php modules/*/seiten/*.php modules/*/public/*.php modules/*/tests/*.php modules/*/lib/*.php; do
   [ -f "$f" ] || continue
   php -l "$f" >/dev/null || { php -l "$f"; exit 1; }
@@ -68,7 +68,7 @@ if command -v node >/dev/null; then
 fi
 
 step 'PHP: Basis (tests/php)'
-for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/zeiten.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php; do echo "-- $t"; php "$t"; done
+for t in tests/php/core.php tests/php/passkeys.php tests/php/web.php tests/php/cli.php tests/php/firewall.php tests/php/updates.php tests/php/lizenz.php tests/php/verbindungen.php tests/php/sicherung.php tests/php/einrichtung.php tests/php/drucker.php tests/php/oidc.php tests/php/server.php tests/php/uhrzeit.php tests/php/module.php tests/php/startseite.php tests/php/konto_mail.php tests/php/starter.php tests/php/arbeitsplaetze.php tests/php/zeiten.php tests/php/aushang.php tests/php/karten.php tests/php/routen_rollen.php tests/php/fhir.php tests/php/uebergabe.php tests/php/modul_datei.php; do echo "-- $t"; php "$t"; done
 
 step 'Lizenzserver (lizenzserver/tests)'
 php lizenzserver/tests/lizenzserver.php
@@ -78,7 +78,7 @@ php lizenzserver/tests/verwaltung.php
 grep -Eq "^## $(cat lizenzserver/VERSION)\$" lizenzserver/RELEASE.md || { echo 'lizenzserver/RELEASE.md: Abschnitt für die Version fehlt'; exit 1; }
 
 step 'Modul Kasse (modules/kasse/tests)'
-for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert versand karte-abgleich ohne-akte; do
+for t in critical reader-cancel invoice t2med-invoice letterxpress letterdrucker auto-print settings tax goae-t2med cash transfer print-format mail-mime suite fhir-error startseite review discard goae-verzeichnis signatur-ablage rechnungsvorlagen buchhaltung hoechstwert versand karte-abgleich ohne-akte schnellstart; do
   echo "-- $t"; php "modules/kasse/tests/$t.php"
 done
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/kasse/module.toml | head -1)" modules/kasse/VERSION || { echo 'modules/kasse/VERSION passt nicht zu module.toml'; exit 1; }
@@ -87,7 +87,7 @@ step 'Modul Terminzettel (modules/terminzettel/tests)'
 php modules/terminzettel/tests/seite.php
 (cd modules/terminzettel/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/terminzettel/module.toml | head -1)" modules/terminzettel/VERSION || { echo 'modules/terminzettel/VERSION passt nicht zu module.toml'; exit 1; }
-sh -n modules/terminzettel/printer/kienzle-terminzettel && for h in modules/terminzettel/bin/*; do sh -n "$h"; done
+sh -n modules/terminzettel/printer/praxisherz-terminzettel && for h in modules/terminzettel/bin/*; do sh -n "$h"; done
 
 step 'Modul Signatur (modules/signatur/tests)'
 php modules/signatur/tests/signatur.php
@@ -97,19 +97,20 @@ for h in modules/signatur/bin/*; do sh -n "$h"; done
 
 step 'Modul Telefon (modules/telefon/tests)'
 python3 -B -m py_compile modules/telefon/lib/anlage.py modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/lib/kfx/fax-dienst modules/telefon/lib/kfx/fax-empfangen \
-  modules/telefon/lib/kfx/kienzlefax-worker.py modules/telefon/lib/kfx/kfx_update_status.agi modules/telefon/lib/zeiten-abgleich \
-  modules/telefon/lib/kzf_einfach.py modules/telefon/lib/einfach-erzeugen modules/telefon/lib/kzf-bin/kienzlefon-agi
-if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/zeiten-abgleich modules/telefon/lib/kzf_einfach.py modules/telefon/lib/einfach-erzeugen modules/telefon/lib/ansagen-auftrag modules/telefon/lib/kzf-bin/kienzlefon-agi modules/telefon/lib/kzf_anpassung.py modules/telefon/lib/kzf-bin/kienzlefon-worker modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
+  modules/telefon/lib/kfx/faxdienst.py modules/telefon/lib/zeiten-abgleich \
+  modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_live.py modules/telefon/lib/einfach-erzeugen modules/telefon/lib/kzf-bin/kienzlefon-agi
+if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/zeiten-abgleich modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_live.py modules/telefon/lib/einfach-erzeugen modules/telefon/lib/ansagen-auftrag modules/telefon/lib/kzf-bin/kienzlefon-agi modules/telefon/lib/kzf_anpassung.py modules/telefon/lib/kzf-bin/kienzlefon-worker modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
 php modules/telefon/tests/telefon.php
 php modules/telefon/tests/seiten.php
 php modules/telefon/tests/t2med.php
 php modules/telefon/tests/telefonbuch.php
 php modules/telefon/tests/antworten.php
 php modules/telefon/tests/ki.php
+php modules/telefon/tests/live.php
 # Enthält einen durchgehenden Faxtest mit echtem Asterisk; ohne Asterisk wird er übersprungen.
 (cd modules/telefon/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/telefon/module.toml | head -1)" modules/telefon/VERSION || { echo 'modules/telefon/VERSION passt nicht zu module.toml'; exit 1; }
-for h in modules/telefon/bin/* modules/telefon/lib/kfx/asterisk-rx; do sh -n "$h"; done
+for h in modules/telefon/bin/*; do sh -n "$h"; done
 # Kienzlefon 2.7 (unverändert übernommen): eigene Tests, ohne die nicht übernommenen Bash-Installer (HERKUNFT.md).
 if python3 -c 'import pytest, cryptography' 2>/dev/null; then
   (cd modules/telefon/kienzlefon && python3 -B -m pytest -q -p no:cacheprovider tests \
@@ -117,13 +118,6 @@ if python3 -c 'import pytest, cryptography' 2>/dev/null; then
 else
   echo 'pytest oder cryptography fehlt – Tests von Kienzlefon übersprungen.'
 fi
-bash -n modules/telefon/lib/kfx/pdf_with_header.sh
-
-step 'Modul Fax (modules/fax/tests)'
-php modules/fax/tests/fax.php
-php modules/fax/tests/seiten.php
-grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fax/module.toml | head -1)" modules/fax/VERSION || { echo 'modules/fax/VERSION passt nicht zu module.toml'; exit 1; }
-for h in modules/fax/bin/* modules/fax/printer/*; do sh -n "$h"; done
 
 step 'Modul Qualitätsmanagement (modules/qm/tests)'
 php modules/qm/tests/qm.php
@@ -150,6 +144,7 @@ php modules/personal/tests/personal.php
 php modules/personal/tests/zeiten.php
 php modules/personal/tests/urlaub.php
 php modules/personal/tests/dienst.php
+php modules/personal/tests/abschluss.php
 php modules/personal/tests/seiten.php
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/personal/module.toml | head -1)" modules/personal/VERSION || { echo 'modules/personal/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/personal/bin/*; do sh -n "$h"; done
@@ -176,6 +171,18 @@ php -l modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php >/
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/homepage/module.toml | head -1)" modules/homepage/VERSION || { echo 'modules/homepage/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/homepage/bin/*; do sh -n "$h"; done
 
+step 'Modul Dokumente (modules/dokumente/tests)'
+# Aufbereitung mit echtem gs, qpdf, pdftotext und tesseract (fehlt eines, überspringt sich der Test selbst)
+php modules/dokumente/tests/dokumente.php
+php modules/dokumente/tests/seiten.php
+php modules/dokumente/tests/fax.php
+php modules/dokumente/tests/post.php
+python3 -B -W ignore::ResourceWarning modules/dokumente/tests/test_postabruf.py
+for f in modules/dokumente/src/*.php modules/dokumente/lib/*.php modules/dokumente/public/index.php; do php -l "$f" >/dev/null; done
+if command -v node >/dev/null; then node --check modules/dokumente/public/assets/dokumente.js; fi
+grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/dokumente/module.toml | head -1)" modules/dokumente/VERSION || { echo 'modules/dokumente/VERSION passt nicht zu module.toml'; exit 1; }
+for h in modules/dokumente/bin/* modules/dokumente/printer/*; do sh -n "$h"; done
+
 step 'Modul Sono (modules/sono/tests)'
 php modules/sono/tests/sono.php
 php modules/sono/tests/seiten.php
@@ -190,7 +197,11 @@ step 'Arbeitsplatz-Starter (core/client/starter)'
 if command -v go >/dev/null; then (cd core/client/starter && go vet ./... && go test ./...); else echo 'go nicht installiert – Starter-Tests übersprungen.'; fi
 for h in core/client/install-linux.sh core/client/install-macos.command; do bash -n "$h"; done
 
+step 'Browser: Kassieren, Anliegen erledigen, Fragebogen schicken'
+# Echter Browser (Chromium über Playwright für Python) gegen die Vorschau mit erfundenen Daten; ohne Playwright oder Browser übersprungen.
+if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
+
 step 'module.toml: alle Module im Repository'
-core/bin/kienzle-modul-pruefen --alle modules
+core/bin/praxisherz-modul-pruefen --alle modules
 
 printf '\nAlle Tests grün.\n'

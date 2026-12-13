@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Untersuchungen: Auftrag (steht auf der Warteliste des Geräts), empfangene Bilder, Befund, Übertragung.
@@ -193,6 +193,13 @@ final class Studien {
         return $s->fetchAll();
     }
 
+    /** Zahl der Bilder einer Untersuchung (gleich count(bilder())) – für das Warten auf Bilder, ohne die ganze Seite zu bauen. */
+    public static function bilderZahl(int $studie): int {
+        $s = Speicher::pdo()->prepare('SELECT COUNT(*) FROM bilder WHERE studie = ?');
+        $s->execute([$studie]);
+        return (int)$s->fetchColumn();
+    }
+
     public static function bild(int $id): ?array {
         $s = Speicher::pdo()->prepare('SELECT * FROM bilder WHERE id = ?');
         $s->execute([$id]);
@@ -229,7 +236,7 @@ final class Studien {
      * Letzter gespeicherter Befund desselben Patienten mit derselben Untersuchungsart (neueste Voruntersuchung zuerst).
      * @return array{id:int,zeit:int,befund:array}|null
      */
-    public static function vorbefund(\KienzleModul $k, array $s): ?array {
+    public static function vorbefund(\PraxisherzModul $k, array $s): ?array {
         if ($s['art'] === 'frei') return null;
         foreach (self::vorher($s, 30) as $v) {
             if ($v['art'] !== $s['art'] || $v['befund'] === '') continue;
@@ -247,7 +254,7 @@ final class Studien {
      * Befund einer Untersuchung: gespeicherter Stand; sonst bei offenen Untersuchungen der Vorbefund des Patienten zur selben Untersuchungsart
      * (Schlüssel `vor` = ['id', 'zeit'], ohne dessen Messwerte), sonst der Normalbefund. Messwerte vom Gerät werden ergänzt, solange dort nichts von Hand steht.
      */
-    public static function befund(\KienzleModul $k, array $s): array {
+    public static function befund(\PraxisherzModul $k, array $s): array {
         $b = null;
         if ($s['befund'] !== '') {
             try {
@@ -257,16 +264,25 @@ final class Studien {
             }
         }
         $vor = null;
+        $altLeistung = null;
         if (!is_array($b) || ($b['art'] ?? '') !== $s['art']) {
             $b = Bausteine::normalbefund($s['art'], (string)$s['geschlecht']);
             $alt = in_array($s['status'], self::OFFEN, true) ? self::vorbefund($k, $s) : null;
             if ($alt) {
                 $b = ['organe' => $alt['befund']['organe'] ?? [], 'werte' => [], 'beurteilung' => $alt['befund']['beurteilung'] ?? '', 'hand' => !empty($alt['befund']['hand']), 'schall' => 'gut'];
                 $vor = ['id' => $alt['id'], 'zeit' => $alt['zeit']];
+                $altLeistung = is_array($alt['befund']['leistung'] ?? null) ? $alt['befund']['leistung'] : null;
             }
         }
         $b = Bausteine::pruefen($s['art'], $b, (string)$s['geschlecht']);
         if ($vor) $b['vor'] = $vor;
+        // Kasse/Privat und Seite wie beim letzten Mal vorbelegen (sichtbar markiert); Ziffern aus der heutigen Vorbelegung der Untersuchungsart.
+        $la = (string)($altLeistung['art'] ?? '');
+        if ($la !== '' && isset(Bausteine::LEISTUNG_ARTEN[$la])) {
+            $seite = isset(Bausteine::SEITEN[$altLeistung['seite'] ?? '']) ? (string)$altLeistung['seite'] : 're';
+            $text = Bausteine::leistungText(Bausteine::vorlage($s['art'], (string)$s['geschlecht']), $la, $seite);
+            if ($text !== '') { $b['leistung'] = ['art' => $la, 'seite' => $seite, 'text' => $text]; $b['leistung_vor'] = true; }
+        }
         $g = (int)$s['geraet'] ? Geraete::eins((int)$s['geraet']) : null;
         if ($g && $s['status'] !== 'uebertragen') {
             foreach (Messwerte::fuerStudie((int)$s['id'], $g['profil']) as $ziel => $w) {
@@ -276,7 +292,7 @@ final class Studien {
         return $b;
     }
 
-    public static function befundSpeichern(\KienzleModul $k, int $id, array $eingabe, string $wer, ?int $jetzt = null): array {
+    public static function befundSpeichern(\PraxisherzModul $k, int $id, array $eingabe, string $wer, ?int $jetzt = null): array {
         $s = self::eins($id);
         if (!$s) throw new \InvalidArgumentException('Untersuchung nicht gefunden.');
         if ($s['status'] === 'uebertragen') throw new \InvalidArgumentException('Die Untersuchung ist schon übertragen und lässt sich nicht mehr ändern.');
@@ -364,7 +380,7 @@ final class Studien {
     }
 
     /** Befund der Voruntersuchung als Ausgangspunkt übernehmen (gleiche Art, gleicher Patient); Messwerte bleiben die heutigen. */
-    public static function uebernehmen(\KienzleModul $k, int $id, int $von, string $wer): array {
+    public static function uebernehmen(\PraxisherzModul $k, int $id, int $von, string $wer): array {
         $s = self::eins($id);
         $v = self::eins($von);
         if (!$s || !$v || !self::gleicherPatient($s, $v)) throw new \InvalidArgumentException('Voruntersuchung nicht gefunden.');
@@ -424,7 +440,7 @@ final class Studien {
     }
 
     /** Hinweise für „Mein Überblick“. */
-    public static function hinweise(\KienzleModul $k): array {
+    public static function hinweise(\PraxisherzModul $k): array {
         $aus = [];
         if ($k->recht('befund')) {
             $n = self::zaehler()['befunden'];

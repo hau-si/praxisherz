@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 // Modul homepage: Praxen, Mitteilungen, Texte für die Homepage, Adresse, Plugin (mit nachgebautem WordPress) und echte Übertragung. Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/wp-nachbau.php';
 require dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php';
-use KienzleHomepage\{Ansicht, Homepage, Mitteilungen, Praxen, Speicher, Zeiten};
+use PraxisherzHomepage\{Ansicht, Homepage, Mitteilungen, Praxen, Speicher, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $text = ''): void {
@@ -25,7 +25,7 @@ register_shutdown_function(static function () use ($dir, &$server) {
     Speicher::zuruecksetzen();
     exec('rm -r ' . escapeshellarg($dir));
 });
-$k = new KienzleModul('homepage', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('homepage', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
 Mitteilungen::$heute = '2026-12-20';
 
 // ---- Vertretungspraxen: nur aus der Basis (Verbindung „zeiten“, Feld praxen) ----

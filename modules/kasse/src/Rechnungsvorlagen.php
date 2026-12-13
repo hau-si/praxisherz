@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Eigene Rechnungsvorlagen für den Rechnungseingang (vKasse): Es kann mehrere Rechnungsformate aus T2med geben. Eine Vorlage hat ein

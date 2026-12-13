@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Sonogeräte der Praxis. Jedes Gerät meldet sich mit seinem eigenen Namen („AE-Titel“) und spricht den Server unter einem eigenen

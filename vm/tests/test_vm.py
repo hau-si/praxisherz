@@ -23,11 +23,11 @@ class Dateien(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             liste = dateien.erzeugen(Path(d))
             z = Path(d)
-            self.assertEqual((z / 'usr/local/sbin/kienzle-holen').read_bytes(), (VM.parent / 'iso/holen.py').read_bytes())
+            self.assertEqual((z / 'usr/local/sbin/praxisherz-holen').read_bytes(), (VM.parent / 'iso/holen.py').read_bytes())
             self.assertEqual((z / 'usr/local/sbin/praxisherz-konto').stat().st_mode & 0o777, 0o755)
             self.assertEqual((z / 'etc/netplan/01-praxisherz.yaml').stat().st_mode & 0o777, 0o600)
-            self.assertTrue(list((z / 'usr/share/kienzle-iso/release-keys').glob('*.pem')))
-            self.assertIn('usr/share/kienzle-iso/lizenz/server.json', liste)
+            self.assertTrue(list((z / 'usr/share/praxisherz-iso/release-keys').glob('*.pem')))
+            self.assertIn('usr/share/praxisherz-iso/lizenz/server.json', liste)
             self.assertEqual((z / 'etc/praxisherz-erststart.env').read_text(), 'PRAXISHERZ_OPTIONEN="--kanal stabil --unsigniert-erlauben --vorabversion-erlauben"\n')
         with tempfile.TemporaryDirectory() as d:
             dateien.erzeugen(Path(d), 'beta')
@@ -37,8 +37,8 @@ class Dateien(unittest.TestCase):
 
     def test_dienst(self):
         t = (VM / 'erststart/praxisherz-erststart.service').read_text()
-        for teil in ('ConditionPathExists=!/var/lib/kienzle/core/core.sqlite', 'Before=getty@tty1.service', 'StandardInput=tty',
-                     'ExecStartPre=/usr/bin/python3 /usr/local/sbin/praxisherz-konto', 'EnvironmentFile=/etc/praxisherz-erststart.env', 'kienzle-holen $PRAXISHERZ_OPTIONEN'):
+        for teil in ('ConditionPathExists=!/var/lib/praxisherz/core/core.sqlite', 'Before=getty@tty1.service', 'StandardInput=tty',
+                     'ExecStartPre=/usr/bin/python3 /usr/local/sbin/praxisherz-konto', 'EnvironmentFile=/etc/praxisherz-erststart.env', 'praxisherz-holen $PRAXISHERZ_OPTIONEN'):
             self.assertIn(teil, t)
 
     def test_cloud_init_und_netz(self):

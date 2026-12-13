@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /**
  * Öffnungszeiten-Karte für die Homepage (Kurzcode [praxisherz_oeffnungszeiten]): reguläre Sprechzeiten, Feiertage, Schließungen und
@@ -26,7 +26,7 @@ final class Oeffnung {
      * praxis (Kennung aus praxen). Gepflegt wird nur in der Basis.
      * @return list<array{wann:string,datum:string,von:string,bis:string,praxis:string}>
      */
-    public static function dienste(?\KienzleModul $k): array {
+    public static function dienste(?\PraxisherzModul $k): array {
         $out = [];
         foreach ((Zeiten::paket($k)['dienste'] ?? []) as $d) {
             if (!is_array($d)) continue;
@@ -42,7 +42,7 @@ final class Oeffnung {
     }
 
     /** Hinweis unter der Karte aus der Basis (leer = keiner); ohne Basis die Vorgabe. */
-    public static function notdienst(?\KienzleModul $k): string {
+    public static function notdienst(?\PraxisherzModul $k): string {
         $p = Zeiten::paket($k);
         return is_string($p['notdienst'] ?? null) ? mb_substr($p['notdienst'], 0, 160) : self::NOTDIENST;
     }
@@ -59,7 +59,7 @@ final class Oeffnung {
     }
 
     /** Wochenzeiten aus der Basis (Montag … Sonntag) oder null, wenn die Basis keine Öffnungszeiten liefert. */
-    public static function woche(?\KienzleModul $k): ?array {
+    public static function woche(?\PraxisherzModul $k): ?array {
         $p = Zeiten::paket($k);
         if (!$p || !is_array($p['woche']['sprech'] ?? null)) return null;
         $w = [];
@@ -91,7 +91,7 @@ final class Oeffnung {
      * Alles für die Karte auf der Homepage; null ohne Sprechzeiten aus der Basis und ohne Dienste.
      * tage: Abweichungen je Datum (Schließung, Feiertag, Sonderöffnung) mit Grund und Vertretung; dienste: Regeln und einzelne Tage.
      */
-    public static function fuerHomepage(?\KienzleModul $k): ?array {
+    public static function fuerHomepage(?\PraxisherzModul $k): ?array {
         $woche = self::woche($k);
         $dienste = self::dienste($k);
         if ($woche === null && !$dienste) return null;

@@ -1,5 +1,5 @@
 """Durchgehender Faxtest mit echtem Asterisk (nur wenn installiert, sonst übersprungen): Auftrag im Austauschordner →
-Fax-Worker aus Kienzlefax → AMI → fax-out → SendFAX → lokale Schleife → fax-in → ReceiveFAX → fax-empfangen → PDF.
+Fax-Dienst → AMI → fax-out → SendFAX → lokale Schleife → fax-in → ReceiveFAX → fax-empfangen → PDF.
 
 Die Leitung zeigt auf sip.example.invalid (löst nie auf); der Faxanruf geht nicht hinaus, sondern über Local/s@fax-in.
 Nur erfundene Daten."""
@@ -17,7 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MODUL = HERE.parent
 ASTERISK = '/usr/sbin/asterisk'
-NEEDED = [ASTERISK, '/usr/bin/gs', '/usr/bin/qpdf', '/usr/bin/tiff2pdf', '/usr/bin/tiffinfo']
+NEEDED = [ASTERISK, '/usr/bin/gs', '/usr/bin/qpdf', '/usr/bin/tiff2pdf']
 
 
 def port_free(port: int) -> bool:
@@ -25,12 +25,8 @@ def port_free(port: int) -> bool:
         return s.connect_ex(('127.0.0.1', port)) != 0
 
 
-def have_python_modules() -> bool:
-    return subprocess.run(['/usr/bin/python3', '-c', 'import reportlab, pypdf'], capture_output=True).returncode == 0
-
-
-@unittest.skipUnless(all(Path(p).exists() for p in NEEDED) and have_python_modules() and port_free(5038),
-                     'Asterisk, Ghostscript, qpdf, libtiff-tools oder reportlab/pypdf fehlen (oder Port 5038 belegt)')
+@unittest.skipUnless(all(Path(p).exists() for p in NEEDED) and port_free(5038),
+                     'Asterisk, Ghostscript, qpdf oder libtiff-tools fehlen (oder Port 5038 belegt)')
 class FaxSchleife(unittest.TestCase):
     def setUp(self):
         self.t = Path(tempfile.mkdtemp())
@@ -38,8 +34,8 @@ class FaxSchleife(unittest.TestCase):
         self.aus = self.t / 'austausch'
         self.daten.mkdir()
         self.aus.mkdir()
-        self.env = {**os.environ, 'KIENZLE_DATEN': str(self.daten), 'KIENZLE_PROGRAMM': str(MODUL), 'KFX_BASE': str(self.aus),
-                    'KIENZLE_AUSTAUSCH': str(self.aus), 'KFX_POST_CALL_COOLDOWN_SEC': '1'}
+        self.env = {**os.environ, 'PRAXISHERZ_DATEN': str(self.daten), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'KFX_BASE': str(self.aus),
+                    'PRAXISHERZ_AUSTAUSCH': str(self.aus), 'KFX_POST_CALL_COOLDOWN_SEC': '1'}
         self.procs = []
 
     def tearDown(self):
@@ -73,11 +69,11 @@ class FaxSchleife(unittest.TestCase):
                 break
         self.assertIn('Running', self.rx('module show like res_fax_spandsp'))
         self.assertIn('Running', self.rx('module show like res_agi'))
-        self.assertIn('kienzle-fax', self.rx('manager show users'))
+        self.assertIn('praxisherz-fax', self.rx('manager show users'))
         job = self.aus / 'queue' / '20260101-120000-test01'
         job.mkdir(parents=True)
-        subprocess.run(['/usr/bin/python3', '-c', 'import sys\nfrom reportlab.pdfgen import canvas\nc = canvas.Canvas(sys.argv[1])\n'
-                        'c.drawString(72, 700, "Befundanforderung (erfundenes Beispiel)")\nc.showPage()\nc.save()', str(job / 'doc.pdf')], check=True)
+        (self.t / 'doc.ps').write_text('%!\n/Helvetica findfont 14 scalefont setfont 72 700 moveto (Befundanforderung - erfundenes Beispiel) show showpage\n')
+        subprocess.run(['/usr/bin/gs', '-q', '-dNOPAUSE', '-dBATCH', '-sDEVICE=pdfwrite', '-sPAPERSIZE=a4', '-o', str(job / 'doc.pdf'), str(self.t / 'doc.ps')], check=True)
         shutil.copy(job / 'doc.pdf', job / 'source.pdf')
         (job / 'job.json').write_text(json.dumps({'job_id': job.name, 'created_at': '2026-01-01T12:00:00+01:00', 'status': 'queued',
                                                   'source': {'src': 'vFax1', 'filename_original': 'befund.pdf'},
@@ -90,7 +86,8 @@ class FaxSchleife(unittest.TestCase):
         berichte = list((self.aus / 'sendeberichte').glob('*.json'))
         self.assertEqual(len(berichte), 1, 'kein Sendebericht nach 2 Minuten')
         j = json.loads(berichte[0].read_text())
-        self.assertEqual((j['status'], j['result']['faxstatus']), ('OK', 'SUCCESS'))
+        self.assertEqual((j['status'], j['result']['faxstatus'], j['result']['reason']), ('OK', 'SUCCESS', 'OK'))
+        self.assertEqual((j['versuche'][0]['ecm'], j['versuche'][0]['rate'], str(j['result']['faxpages_sent'])), ('yes', 9600, '1'))
         self.assertTrue(list((self.aus / 'sendeberichte').glob('*__OK.pdf')))
         self.assertTrue(list((self.aus / 'sendeberichte' / 'eingang').glob('*.pdf')), 'Original für erneutes Senden fehlt in sendeberichte/eingang')
         for _ in range(20):

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Übertragung ausgefüllter Fragebögen nach T2med (Wunsch des Nutzers, 02.12.2026): PDF und Akteneintrag gehen von selbst in die Akte, sobald ein
@@ -19,10 +19,19 @@ final class Uebertragung {
      * Ablegen ohne geöffnete Akte (Device Flow der Basis, Einstellung „ohne_akte“, nur nach Freigabe durch T2med): Zugang der Basis, wenn
      * eingeschaltet und die Einladung die T2med-ID des Patienten (aus einem Aufruf aus der Akte) und ein Geburtsdatum hat; sonst null.
      */
-    public static function ohneAkte(\KienzleModul $k, array $e): ?array {
+    public static function ohneAkte(\PraxisherzModul $k, array $e): ?array {
         if (!Einladungen::einstellungen()['ohne_akte'] || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
-        if ($e['pid'] === '' || $e['geburtsdatum'] === '') return null;
+        if (($e['pid'] === '' && (string)($e['nummer'] ?? '') === '') || $e['geburtsdatum'] === '') return null;
         return $k->t2medZugang(60);
+    }
+
+    /**
+     * Angaben für PraxisherzFhir::kontextOhneAkte: T2med-ID oder Patientennummer (Telefonbuch), Geburtsdatum; Nachname = letztes Wort des Namens
+     * (gesucht wird nach Nachname und Geburtsdatum, die Patientennummer muss dann genau passen).
+     */
+    public static function patientFuerT2med(array $e): array {
+        $teile = preg_split('/\s+/u', trim((string)$e['name'])) ?: [];
+        return ['pid' => (string)$e['pid'], 'nummer' => (string)($e['nummer'] ?? ''), 'nachname' => (string)end($teile), 'vorname' => '', 'geburtsdatum' => (string)$e['geburtsdatum']];
     }
 
     /** Gültiger T2med-Kontext für diese Einladung (neuester), sonst null. */
@@ -48,7 +57,7 @@ final class Uebertragung {
     }
 
     /** Offene Kontakt-Entscheidung (entschlüsselt) oder null. */
-    public static function kontaktOffen(\KienzleModul $k, array $e): ?array {
+    public static function kontaktOffen(\PraxisherzModul $k, array $e): ?array {
         if (($e['kontakt_offen'] ?? '') === '') return null;
         try {
             $d = json_decode($k->entschluesseln((string)$e['kontakt_offen'], 'antworten'), true);
@@ -58,7 +67,7 @@ final class Uebertragung {
         return is_array($d) ? $d : null;
     }
 
-    private static function kontaktSetzen(\KienzleModul $k, string $id, ?array $d): void {
+    private static function kontaktSetzen(\PraxisherzModul $k, string $id, ?array $d): void {
         Speicher::pdo()->prepare('UPDATE einladungen SET kontakt_offen = ? WHERE id = ?')
             ->execute([$d ? $k->verschluesseln((string)json_encode($d, JSON_UNESCAPED_UNICODE), 'antworten') : '', $id]);
     }
@@ -67,7 +76,7 @@ final class Uebertragung {
      * PDF und (falls gewünscht) Akteneintrag ablegen; abweichende Kontaktdaten zur Entscheidung merken. Wirft bei Fehlern des PDFs.
      * @return array{extra:list<string>, nicht:list<string>, kontakt:bool}
      */
-    public static function ablegen(\KienzleModul $k, Fhir $fhir, array $e, array $patient, string $token, string $praxis, string $wer, bool $akte = true): array {
+    public static function ablegen(\PraxisherzModul $k, Fhir $fhir, array $e, array $patient, string $token, string $praxis, string $wer, bool $akte = true): array {
         $inhalt = Einladungen::antworten($k, $e);
         $kontext = (string)$patient['kontext'];
         $fhir->dokumentAblegen($kontext, $token, Pdf::fragebogen($e, $inhalt, $praxis), (string)$e['titel'], time());
@@ -135,7 +144,7 @@ final class Uebertragung {
     }
 
     /** Entscheidung des Praxisteams merken („ja“ = in T2med ersetzen, „nein“ = nur Akteneintrag); ausgeführt wird mit gültigem Zugang. */
-    public static function waehlen(\KienzleModul $k, array $e, string $wahl): void {
+    public static function waehlen(\PraxisherzModul $k, array $e, string $wahl): void {
         $d = self::kontaktOffen($k, $e);
         if (!$d) throw new \InvalidArgumentException('Hier ist nichts mehr zu entscheiden.');
         if (!in_array($wahl, ['ja', 'zusatz', 'nein'], true)) throw new \InvalidArgumentException('Bitte „Ersetzen“, „Zusätzlich“ oder „Nein“ wählen.');
@@ -143,7 +152,7 @@ final class Uebertragung {
     }
 
     /** Gewählte Kontakt-Entscheidung ausführen; true = erledigt. Wirft mit verständlicher Meldung. */
-    public static function kontaktAusfuehren(\KienzleModul $k, Fhir $fhir, array $e, array $patient, string $token): bool {
+    public static function kontaktAusfuehren(\PraxisherzModul $k, Fhir $fhir, array $e, array $patient, string $token): bool {
         $d = self::kontaktOffen($k, $e);
         if (!$d || !in_array($d['wahl'] ?? '', ['ja', 'zusatz', 'nein'], true)) return false;
         $tel = (string)($d['telefon'] ?? ''); $mail = (string)($d['email'] ?? '');
@@ -158,7 +167,7 @@ final class Uebertragung {
      * Hintergrund (Dienst jede Minute): ausgefüllte, geprüfte Bögen ablegen und gewählte Kontakt-Entscheidungen ausführen, sobald ein gültiger
      * T2med-Zugang da ist. Liefert nur Zahlen (für das Protokoll, ohne Namen).
      */
-    public static function automatisch(\KienzleModul $k, Fhir $fhir, string $praxis, ?int $jetzt = null): array {
+    public static function automatisch(\PraxisherzModul $k, Fhir $fhir, string $praxis, ?int $jetzt = null): array {
         $jetzt ??= time();
         $o = ['abgelegt' => 0, 'kontakt' => 0, 'fehler' => 0];
         $pdo = Speicher::pdo();
@@ -176,7 +185,7 @@ final class Uebertragung {
                 // ohne geöffnete Akte (Device Flow der Basis): Kontext über die T2med-ID des Patienten, Geburtsdatum geprüft
                 try {
                     if ($p === null) {
-                        $r = $fhir->kontextOhneAkte($zugang, ['pid' => $e['pid'], 'geburtsdatum' => $e['geburtsdatum']]);
+                        $r = $fhir->kontextOhneAkte($zugang, self::patientFuerT2med($e));
                         $p = Start::ohneAkte($r['kontext'], $r['patient'], $jetzt);
                     }
                     $token = (string)$zugang['token'];

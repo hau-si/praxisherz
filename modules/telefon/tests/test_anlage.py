@@ -17,9 +17,9 @@ LIB = HERE.parent / 'lib' / 'anlage.py'
 
 
 def load(data: Path):
-    os.environ['KIENZLE_DATEN'] = str(data)
-    os.environ['KIENZLE_ASTERISK'] = '/bin/false'
-    os.environ['KIENZLE_PROGRAMM'] = '/opt/kienzle/telefon/current'
+    os.environ['PRAXISHERZ_DATEN'] = str(data)
+    os.environ['PRAXISHERZ_ASTERISK'] = '/bin/false'
+    os.environ['PRAXISHERZ_PROGRAMM'] = '/opt/praxisherz/telefon/current'
     spec = importlib.util.spec_from_file_location('anlage', LIB)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -148,8 +148,10 @@ class Anlage(unittest.TestCase):
         self.assertIn('GotoIf($[${KFX_PRIMARY_TOTAL_COUNT} >= 4]?full)', e)
         self.assertIn('GotoIf($[${KFX_PRIMARY_FAX_COUNT} >= 2]?full)', e)
         self.assertIn('GotoIf($[${KFX_QUEUE_WAITING} >= 6]?full)', e)
-        self.assertIn('Dial(PJSIP/${EXTEN}@kfx-leitung-l1,60,gU(kfx_sendfax^${KFX_JOBID}^${KFX_FILE}))', e)
-        self.assertIn('AGI(/opt/kienzle/telefon/current/lib/kfx/kfx_update_status.agi,${KFX_JOBID},dial_start)', e)
+        self.assertIn('Dial(PJSIP/${EXTEN}@kfx-leitung-l1,60,gU(ph-fax-senden^${PHFAX_JOB}^${PHFAX_DATEI}^${PHFAX_ECM}^${PHFAX_RATE}))', e)
+        self.assertIn('UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: waehlt)', e)
+        self.assertNotIn('JITTERBUFFER', e.split('[fax-out]')[1].split('[kfx-phone')[0])
+        self.assertNotIn('AGI(', e.split('[fax-out]')[1].split('[fax-in]')[0])
         self.assertIn('Set(CALLERID(name)=Praxis Beispiel)', e)
         self.assertIn('Dial(PJSIP/${EXTEN}@kfx-leitung-l2,120)', e)
         self.assertIn('exten => 112,1,Goto(kfx-phone-out,${EXTEN},1)', e)
@@ -167,17 +169,33 @@ class Anlage(unittest.TestCase):
         self.assertIn(' same => n,Goto(dial)\n', e)
 
     def test_fax_zielsperre(self):
-        """Der Wählplan für Faxe lehnt teure Sonderrufnummern ab – gleiche Liste wie im Modul fax."""
+        """Der Wählplan für Faxe lehnt teure Sonderrufnummern ab – gleiche Liste wie im Modul dokumente."""
         e = ''.join(self.a.render_extensions(self.a.check(beispiel())))
-        block = e.split('[fax-out]')[1].split('[kfx_sendfax]')[0]
+        block = e.split('[fax-out]')[1].split('[ph-fax-senden]')[0]
         for v in self.a.FAX_GESPERRT:
-            self.assertIn(f'exten => _0{v}X.,1,Goto(kfx_gesperrt,1)', block)
-            self.assertIn(f'exten => _0049{v}X.,1,Goto(kfx_gesperrt,1)', block)
-        self.assertIn('exten => kfx_gesperrt,1,', block)
+            self.assertIn(f'exten => _0{v}X.,1,Goto(ph_gesperrt,1)', block)
+            self.assertIn(f'exten => _0049{v}X.,1,Goto(ph_gesperrt,1)', block)
+        self.assertIn('exten => ph_gesperrt,1,UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: gesperrt)', block)
         self.assertNotIn('@SPERREN@', e)
-        php = (HERE.parent.parent / 'fax' / 'src' / 'Fax.php').read_text()
+        php = (HERE.parent.parent / 'dokumente' / 'src' / 'Faxen.php').read_text()
         liste = re.search(r"const GESPERRT = \[([^\]]*)\]", php).group(1)
         self.assertEqual(tuple(re.findall(r"'(\d+)'", liste)), self.a.FAX_GESPERRT)
+
+    def test_fax_t38_nur_auf_wunsch(self):
+        """T.38 ist aus, bis es an der Faxleitung eingeschaltet wird; dann nur an dieser Leitung."""
+        c = self.a.check(beispiel())
+        self.assertFalse(c['fax']['t38'])
+        self.assertNotIn('t38_udptl=yes', ''.join(self.a.render_pjsip(c)))
+        self.assertIn('SendFAX(${ARG2})', ''.join(self.a.render_extensions(c)))
+        roh = beispiel()
+        roh['fax']['t38'] = True
+        c = self.a.check(roh)
+        pj = ''.join(self.a.render_pjsip(c))
+        self.assertEqual(pj.count('t38_udptl=yes'), 1)
+        e = ''.join(self.a.render_extensions(c))
+        self.assertIn('SendFAX(${ARG2},z)', e)
+        self.assertIn('.tif,z)', e)
+        self.assertIn('read=system,call,reporting,user', (HERE.parent / 'lib' / 'anlage.py').read_text())
 
     def test_nur_telefon_ohne_fax(self):
         b = beispiel()
@@ -231,7 +249,7 @@ class Anlage(unittest.TestCase):
         self.assertIn('astdatadir => /usr/share/asterisk\n', conf)
         manager = (etc / 'manager.conf').read_text()
         self.assertIn('bindaddr=127.0.0.1\n', manager)
-        self.assertIn('[kienzle-fax]\n', manager)
+        self.assertIn('[praxisherz-fax]\n', manager)
         secret = json.loads((self.tmp / 'ami.json').read_text())['secret']
         self.assertIn(f'secret={secret}\n', manager)
         self.a.grundgeruest()
@@ -344,7 +362,7 @@ class Anlage(unittest.TestCase):
             self.a.rx = echt
 
     def test_aufruf_ueber_stdin(self):
-        env = {**os.environ, 'KIENZLE_DATEN': str(self.tmp), 'KIENZLE_ASTERISK': '/bin/false'}
+        env = {**os.environ, 'PRAXISHERZ_DATEN': str(self.tmp), 'PRAXISHERZ_ASTERISK': '/bin/false'}
         r = subprocess.run([sys.executable, '-B', str(LIB), 'pruefen'], input=json.dumps(beispiel()), capture_output=True, text=True, env=env)
         self.assertEqual((r.returncode, json.loads(r.stdout)), (0, {'ok': True}))
         b = beispiel()
@@ -362,7 +380,7 @@ class KienzlefonBruecke(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.a = load(self.tmp)
-        os.environ['KIENZLE_PROGRAMM'] = str(HERE.parent)
+        os.environ['PRAXISHERZ_PROGRAMM'] = str(HERE.parent)
         self.a.PROGRAM = HERE.parent
         self.a.KZF_SOURCE = HERE.parent / 'kienzlefon'
         self.a.KZF_BIN = HERE.parent / 'lib' / 'kzf-bin'
@@ -664,7 +682,7 @@ class FaxEmpfang(unittest.TestCase):
         fake.chmod(0o755)
         name = '20260101-120000_4930999999_1767268800123'
         (spool / f'{name}.tif').write_bytes(b'II*\x00seiten')
-        env = {**os.environ, 'KIENZLE_DATEN': str(tmp / 'daten'), 'KFX_BASE': str(tmp / 'austausch'), 'KFX_TIFF2PDF': str(fake)}
+        env = {**os.environ, 'PRAXISHERZ_DATEN': str(tmp / 'daten'), 'KFX_BASE': str(tmp / 'austausch'), 'KFX_TIFF2PDF': str(fake)}
         script = HERE.parent / 'lib' / 'kfx' / 'fax-empfangen'
         r = subprocess.run([sys.executable, '-B', str(script), name, 'SUCCESS', '2'], env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -774,6 +792,46 @@ class EinrichtungTelefone(unittest.TestCase):
             self.assertIn('{{HOST}}', text)
             self.assertEqual(oct(datei.stat().st_mode & 0o777), '0o600')
             self.assertEqual(a.provisionierung_schreiben(c), [])   # unverändert
+            # Tasten: gemeinsame Liste für alle, eigene Liste je Telefon geht vor; Lampe (BLF) nur für vorhandene Nebenstellen
+            self.assertNotIn('functionKeys', text)
+            zweite = c['nebenstellen'][1]['nummer']
+            cfg['tasten'] = [{'art': 'blf', 'ziel': zweite, 'name': ''}, {'art': 'leer'}, {'art': 'kurzwahl', 'ziel': '030 1234-567', 'name': 'Labor & Co'}, {'art': 'leer'}]
+            c = a.check(cfg)
+            self.assertEqual(len(c['tasten']), 3)   # leere Taste am Ende fällt weg, die in der Mitte hält den Platz
+            self.assertIsNone(c['nebenstellen'][0]['tasten'])
+            a.provisionierung_schreiben(c)
+            text = datei.read_text(encoding='utf-8')
+            self.assertIn(f'<fkey idx="0" context="active" label="{c["nebenstellen"][1]["name"]}" perm="">blf sip:{zweite}@{{{{HOST}}}}</fkey>', text)
+            self.assertIn('<fkey idx="2" context="active" label="Labor &amp; Co" perm="">speed 0301234567</fkey>', text)
+            self.assertNotIn('idx="1"', text.split('functionKeys')[1])
+            cfg['nebenstellen'][0]['tasten'] = [{'art': 'kurzwahl', 'ziel': '112', 'name': 'Notruf'}]
+            a.provisionierung_schreiben(a.check(cfg))
+            text = datei.read_text(encoding='utf-8')
+            self.assertIn('speed 112', text)
+            self.assertNotIn('blf sip:', text)
+            cfg['nebenstellen'][0]['tasten'] = []   # eigene leere Liste = keine Tasten an diesem Telefon
+            a.provisionierung_schreiben(a.check(cfg))
+            self.assertNotIn('functionKeys', datei.read_text(encoding='utf-8'))
+            for falsch in ([{'art': 'blf', 'ziel': '799'}], [{'art': 'kurzwahl', 'ziel': 'abc'}], [{'art': 'x'}], [{'art': 'leer'}] * 25, 'x'):
+                with self.assertRaises(a.Fehler):
+                    a.check({**cfg, 'tasten': falsch})
+            # Firmware: nur mit Modell am Telefon und hochgeladener Datei des Modells
+            cfg['nebenstellen'][0]['tasten'] = None
+            cfg['nebenstellen'][0]['modell'] = 'd735'
+            a.provisionierung_schreiben(a.check(cfg))
+            self.assertNotIn('firmware', datei.read_text(encoding='utf-8'))
+            (Path(d) / 'firmware').mkdir()
+            (Path(d) / 'firmware' / 'D735.bin').write_bytes(b'x')
+            a.provisionierung_schreiben(a.check(cfg))
+            text = datei.read_text(encoding='utf-8')
+            self.assertIn(f'<firmware perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin</firmware>', text)
+            self.assertIn('auto_update', text)
+            with self.assertRaises(a.Fehler):
+                a.check({**cfg, 'nebenstellen': [{**cfg['nebenstellen'][0], 'modell': '../x'}]})
+            cfg['tasten'] = []
+            cfg['nebenstellen'][0]['modell'] = ''
+            c = a.check(cfg)
+            a.provisionierung_schreiben(c)
             # Neuer Schlüssel: der alte Ordner verschwindet.
             cfg['provisionierung']['schluessel'] = 'cd' * 16
             a.provisionierung_schreiben(a.check(cfg))
@@ -800,7 +858,7 @@ class ProvDienst(unittest.TestCase):
         from http.server import ThreadingHTTPServer
         from importlib.machinery import SourceFileLoader
         with tempfile.TemporaryDirectory() as d:
-            os.environ['KIENZLE_DATEN'] = d
+            os.environ['PRAXISHERZ_DATEN'] = d
             dienst = SourceFileLoader('prov_dienst', str(HERE.parent / 'lib' / 'prov-dienst')).load_module()
             schluessel = 'ef' * 16
             (Path(d) / 'prov' / schluessel).mkdir(parents=True)
@@ -820,6 +878,16 @@ class ProvDienst(unittest.TestCase):
                 self.assertEqual(hole(f'/{"00" * 16}/000413a1b2c3.xml')[0], 404)      # falscher Schlüssel
                 self.assertEqual(hole(f'/{schluessel}/000413a1b2c4.xml')[0], 404)    # unbekannte MAC
                 self.assertEqual(hole('/../../etc/passwd')[0], 404)
+                # Firmware: nur mit gültigem Schlüssel, nur die Datei des Modells, kein Weg aus dem Ordner
+                (Path(d) / 'firmware').mkdir()
+                (Path(d) / 'firmware' / 'D735.bin').write_bytes(b'FW' * 200000)
+                c2 = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+                c2.request('GET', f'/{schluessel}/firmware/D735.bin', headers={'Host': 'praxis.example.org:8780'})
+                r2 = c2.getresponse()
+                self.assertEqual((r2.status, r2.getheader('Content-Type'), len(r2.read())), (200, 'application/octet-stream', 400000))
+                self.assertEqual(hole(f'/{"00" * 16}/firmware/D735.bin')[0], 404)
+                self.assertEqual(hole(f'/{schluessel}/firmware/D999.bin')[0], 404)
+                self.assertEqual(hole(f'/{schluessel}/firmware/../prov/x.bin')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/000413a1b2c3.xml', 'böse host')[0], 400)
                 dienst.fehler.clear()
                 for _ in range(dienst.FEHLER_MAX):
@@ -831,6 +899,92 @@ class ProvDienst(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Lampen(unittest.TestCase):
+    """BLF: jede Nebenstelle meldet ihren Zustand (Hint), Telefone dürfen ihn abonnieren, das Modul dafür ist geladen."""
+
+    def test_hints(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = load(Path(d))
+            c = a.check(beispiel())
+            dateien = a.render(c)
+            alles = '\n'.join(dateien.values())
+            for x in c['nebenstellen']:
+                self.assertIn(f'exten => {x["nummer"]},hint,PJSIP/{x["nummer"]}\n', alles)
+            self.assertEqual(alles.count('allow_subscribe=yes'), len(c['nebenstellen']))
+            self.assertIn('res_pjsip_exten_state', a.MODULES)
+
+    def test_weitere_tasten(self):
+        """Bitte nicht stören, Rufumleitung, Heranholen, Parken: Prüfung der Angaben, Wählplan, Einstellungsdatei."""
+        with tempfile.TemporaryDirectory() as d:
+            a = load(Path(d))
+            roh = beispiel()
+            n1, n2 = roh['nebenstellen'][0]['nummer'], roh['nebenstellen'][1]['nummer']
+            roh['tasten'] = [{'art': 'ruhe'}, {'art': 'umleitung', 'ziel': n2}, {'art': 'holen', 'name': 'Holen'}, {'art': 'parken', 'ziel': '703'}, {'art': 'parken'}]
+            c = a.check(roh)
+            self.assertEqual([(t['art'], t['ziel'], t['name']) for t in c['tasten']],
+                             [('ruhe', '', 'Nicht stören'), ('umleitung', n2, 'Umleitung'), ('holen', '', 'Holen'), ('parken', '703', 'Parken 703'),
+                              ('parken', '701', 'Parken 701')])
+            x = c['nebenstellen'][0]
+            xml = a.snom_datei(x, c['tasten'])
+            for wert in (f'blf sip:*41{n1}@{{{{HOST}}}}', f'blf sip:*42{n1}@{{{{HOST}}}}', 'speed *8', 'blf sip:703@{{HOST}}', 'blf sip:701@{{HOST}}'):
+                self.assertIn(f'perm="">{wert}</fkey>', xml)
+            alles = '\n'.join(a.render(c).values())
+            self.assertIn(f'exten => *41{n1},hint,Custom:kfxdnd{n1}\n', alles)
+            self.assertIn(f'exten => *42{n1},hint,Custom:kfxcf{n1}\n', alles)
+            self.assertIn(f' same => n,GotoIf($["${{DB_EXISTS(kfxcf/{n1})}}${{KFX_CF}}"="1"]?um)\n', alles)
+            self.assertIn(f' same => n,Goto(kfx-phone-local,{n2},1)\n', alles)
+            self.assertIn(f'same => n,GotoIf($["${{CALLERID(num)}}"!="{n1}"]?ende)', alles, 'Umleitung schaltet nur das eigene Telefon')
+            self.assertNotIn(f'exten => *42{n2},hint', alles, 'keine Umleitung auf sich selbst')
+            self.assertIn('exten => *8,1,NoOp(Anruf heranholen)\n same => n,Pickup()', alles)
+            self.assertIn('exten => 700,1,NoOp(Anruf parken)\n same => n,Park(default,s)', alles)
+            self.assertIn('exten => 704,hint,park:704@kfx-parken\nexten => 704,1,ParkedCall(default,704)', alles)
+            self.assertEqual(alles.count('call_group=1\npickup_group=1'), len(c['nebenstellen']))
+            self.assertIn('parkpos => 701-704', a.base_files()['res_parking.conf'])
+            for m in ('func_db', 'app_directed_pickup', 'res_parking'):
+                self.assertIn(m, a.MODULES)
+            # ohne Taste keine Umleitung im Wählplan; ungültige Angaben werden abgelehnt
+            ohne = '\n'.join(a.render(a.check(beispiel())).values())
+            self.assertNotIn('kfxcf', ohne)
+            for falsch in ({'art': 'umleitung', 'ziel': ''}, {'art': 'umleitung', 'ziel': '+49301234'}, {'art': 'parken', 'ziel': '705'}):
+                roh['tasten'] = [falsch]
+                with self.assertRaises(a.Fehler):
+                    a.check(roh)
+            # Parkplätze nur, wenn die Nummern 700–704 frei sind
+            belegt = beispiel()
+            belegt['nebenstellen'][0]['nummer'] = '701'
+            self.assertNotIn('Park(default', '\n'.join(a.render(a.check(belegt)).values()))
+            belegt['tasten'] = [{'art': 'parken', 'ziel': '702'}]
+            with self.assertRaises(a.Fehler):
+                a.check(belegt)
+
+    def test_warteschlange_an_ab(self):
+        """Eine Taste meldet das Telefon an der Warteschlange ab und wieder an; ihre Lampe zeigt den Zustand (nur bei Telefonen der Warteschlange)."""
+        with tempfile.TemporaryDirectory() as d:
+            a = load(Path(d))
+            roh = beispiel()
+            roh['tasten'] = [{'art': 'warteschlange', 'ziel': 'egal', 'name': ''}]
+            c = a.check(roh)
+            self.assertEqual(c['tasten'], [{'art': 'warteschlange', 'ziel': '', 'name': 'Warteschlange'}])
+            alles = '\n'.join(a.render(c).values())
+            drin = [x for x in c['nebenstellen'] if x['warteschlange']]
+            self.assertTrue(drin)
+            for x in c['nebenstellen']:
+                hint = f'exten => *40{x["nummer"]},hint,Queue:praxis_pause_PJSIP/{x["nummer"]}\n'
+                xml = a.snom_datei(x, c['tasten'])
+                if x['warteschlange']:
+                    self.assertIn(hint, alles)
+                    self.assertIn(f'label="Warteschlange" perm="">blf sip:*40{x["nummer"]}@{{{{HOST}}}}</fkey>', xml)
+                else:
+                    self.assertNotIn(hint, alles)
+                    self.assertNotIn('*40', xml)
+            self.assertIn('exten => *40,1,NoOp(Warteschlange an/ab)', alles)
+            self.assertIn('same => n,PauseQueueMember(,${KFX_WS},,Praxisherz)', alles)
+            self.assertIn('UnpauseQueueMember(,${KFX_WS},,Praxisherz)', alles)
+            self.assertIn('read=user,agent\nwrite=agent\n', a.base_files()['manager.conf'])
+            self.assertIn('exten => _*40X.,1,Goto(*40,1)', alles)
+            self.assertIn('write=call,originate,reporting,agent', a.base_files()['manager.conf'])
 
 
 class OffeneKanaele(unittest.TestCase):

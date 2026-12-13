@@ -7,6 +7,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![telefon-vorgaenge](../../docs/screenshots/telefon-vorgaenge.png)
 
+![telefon-anfrage](../../docs/screenshots/telefon-anfrage.png)
+
 ![telefon-statistik](../../docs/screenshots/telefon-statistik.png)
 
 ![telefon-anlage](../../docs/screenshots/telefon-anlage.png)
@@ -19,22 +21,28 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![telefon-rufgruppen](../../docs/screenshots/telefon-rufgruppen.png)
 
+![telefon-tasten](../../docs/screenshots/telefon-tasten.png)
+
 ![telefon-telefonbuch](../../docs/screenshots/telefon-telefonbuch.png)
 
 ## Was es kann
 
 - **Anlage:** Leitungen der Anbieter, Telefone der Praxis (automatische Einrichtung für Snom-Telefone über die MAC-Adresse), Warteschlange, Rufgruppen,
-  Kanalgrenze. Stellt auch die Faxleitung für das Modul Fax bereit.
+  Kanalgrenze. Stellt auch die Faxleitung bereit; gefaxt wird im Modul Dokumente.
+- **Snom-Telefone:** Tasten für alle oder je Telefon (Lampe einer Nebenstelle, Kurzwahl, Warteschlange an/ab, Bitte nicht stören, Rufumleitung,
+  Heranholen, Parkplätze), Firmware je Modell
+  zentral bereitstellen. Warteschlange an/ab geht auch im Browser für das Telefon des Arbeitsplatzes.
 - **Telefonbuch:** feste Nummern (Apotheken, Labor, Pflegedienste …) mit Gruppen, dazu die Patienten. Die Patienten kommen aus einer CSV-Liste der Patientensuche von T2med
   (Telefonbuch → Liste aus T2med einlesen; Datei auswählen oder auf die Fläche ziehen, auch sehr lange Listen mit 80 000 Patienten, mit Fortschrittsbalken): erst Vorschau, dann einlesen; bei eigenen Änderungen wählen Sie für alle „übernehmen“, „verwerfen“ oder „zusammenführen“.
   Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche; gespeichert werden nur Name, Geburtsdatum, Patientennummer und Telefonnummern.
 - **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten (auch stundenweise Schließungen: Ansage nur in diesen Stunden).
 - **Einfacher Ablauf (Vorgabe):** 1 = Rezept oder Überweisung, 2 = Terminwunsch (beide auch bei geschlossener Praxis), 3 = Praxis (Warteschlange, nur zu Telefonzeiten), 9 = medizinisches Fachpersonal. Steht die Nummer im Telefonbuch, fragt das Telefon nur den Namen, sonst Name und Geburtsdatum; danach das Anliegen als Aufnahme. Ist die Praxis zu, sagt es Vertretung bzw. Bereitschaftsdienst aus Praxis → Öffnungszeiten an und wann die Praxis wieder öffnet. Tasten und Texte im Sprachablauf grafisch einstellbar; umschaltbar auf das ausführliche Menü.
 - **Google-Stimme:** Unter Einstellungen → Sprachmenü und Stimme alle 30 deutschen Chirp3-HD-Stimmen zur Auswahl, Knopf „Anhören“ für eine kurze Probe (nur ein fester Beispielsatz geht an Google). Nach einem Wechsel werden die Ansagen neu erzeugt.
-- **KI-Zusammenfassung (freiwillig, nur Admin):** Knopf „Mit KI zusammenfassen“ am Anliegen; dorthin geht nur das Anliegen (Aufnahme oder Text), nie Name, Geburtsdatum oder Nummern. Eigener KI-Server im Praxisnetz (OpenAI-kompatibel, z. B. Ollama), IONOS AI Model Hub (Rechenzentrum in Deutschland) oder OpenAI; Modell und Anweisung (Prompt) einstellbar. Externe Dienste erst nach Bestätigung der Datenschutz-Hinweise (Vertrag zur Auftragsverarbeitung, Rechtsgrundlage, Schweigepflicht).
-- **Mit KI in Text umwandeln:** Knopf am Anliegen; die Aufnahme des Anliegens (nie die von Name oder Geburtsdatum) wird über den eingestellten KI-Dienst in Text umgewandelt und steht als Kommentar „KI-Text“ da.
+- **KI-Zusammenfassung (freiwillig, nur Admin):** Knopf „Mit KI zusammenfassen“ am Anliegen; dorthin geht nur das Anliegen (Aufnahme oder Text), nie Name, Geburtsdatum oder Nummern. Die Anbieter (eigener KI-Server im Praxisnetz, IONOS AI Model Hub, OpenAI) richten Sie in der Basis ein (Einrichtung → Verbindungen → KI-Anbieter); im Telefon wählen Sie je Aufgabe (Zusammenfassen, Aufnahme in Text umwandeln) einen davon. Anweisung (Prompt) einstellbar. Externe Dienste erst nach Zustimmung zu den Datenschutz-Hinweisen (Vertrag zur Auftragsverarbeitung, Rechtsgrundlage, Schweigepflicht).
+- **Gespräch mit der KI am Telefon (freiwillig, nur Admin):** Unter Einstellungen → KI. Die KI fragt Anrufer nach dem Anliegen, fragt nach und fasst zusammen; Name, Geburtsdatum und Rückrufnummer fragen feste Ansagen ab und gehen nie an die KI. Ist kein Platz frei oder die KI nicht bereit, läuft der Ablauf wie bisher; jede Taste führt ins Tastenmenü. Braucht den einfachen Telefonablauf, einen KI-Anbieter mit Modell für Aufnahmen und eine Sprachausgabe. Plätze = „Gleichzeitige Anfragen“ der KI-Anbieter in der Basis.
+- **Mit KI in Text umwandeln:** Knopf am Anliegen; die Aufnahme des Anliegens (nie die von Name oder Geburtsdatum) wird über den dafür gewählten KI-Anbieter in Text umgewandelt und steht als Kommentar „KI-Text“ da.
 - **Ansicht der Anliegen:** Aufnahmen mit Text als Kacheln, ein Klick spielt ab, ein Klick in die Kurve springt an die Stelle; KI-Zusammenfassung daneben (rot bei dringend). Akteneintrag mit Auswahl: Zusammenfassung, Transkription, „Erledigt von wem und wann“. Der einfache Ablauf fragt Vor- und Nachnamen in einer Aufnahme.
-- **Automatisch an die KI:** Unter Einstellungen → KI-Zusammenfassung wählbar (zusammenfassen, in Text umwandeln oder beides); neue Anliegen gehen dann ohne Knopfdruck an die KI, das Ergebnis steht nach etwa einer Minute bei den Kommentaren. Bei OpenAI nutzt das Modul die Schnittstelle „Responses“.
+- **Automatisch an die KI:** Unter Einstellungen → KI-Zusammenfassung wählbar (zusammenfassen, in Text umwandeln oder beides); neue Anliegen gehen dann ohne Knopfdruck an die KI, das Ergebnis steht nach etwa einer Minute bei den Kommentaren.
 - **Ohne Whisper:** Unter Einstellungen → Aufnahme wählbar; Anliegen kommen ohne Sprachmodell als Tonaufnahme an („(Aufnahme anhören)“), Text bei Bedarf über die KI. Namen bleiben dann nur als Aufnahme.
 - **Anliegen (Startseite):** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus ein Anliegen (Name, Geburtsdatum,
   Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Bearbeitung, Rücksprache, Erledigt, Papierkorb; Suche, Arten), rechts das gewählte Anliegen:
@@ -45,7 +53,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat.
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
   Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC.
-- **SMS an Patienten:** eigene Seite „SMS“; mit dem Aufruf „SMS an Patienten“ aus T2med steht der Patient mit seinen Handynummern schon da. Unter dem Text stehen Zeichenzahl und Anzahl der SMS.
+- **SMS an Patienten:** eigene Seite „SMS“; mit dem Aufruf „SMS an Patienten“ aus T2med steht der Patient mit seinen Handynummern schon da; ohne Aufruf oben im Telefonbuch suchen oder von Hand eingeben (mit Patientennummer kommen die Handynummern aus dem Telefonbuch, ein Akteneintrag entsteht dann nicht). Unter dem Text stehen Zeichenzahl und Anzahl der SMS.
   Vorgegebene Texte (z. B. „Rezept versandt“) mit einem Klick, auf Wunsch mit Akteneintrag.
 - **Antworttexte:** vorbereitete SMS-Texte je Art des Anliegens mit Platzhaltern; ein Klick am Anliegen setzt den Text ein.
 - **Akteneintrag in T2med:** Aus einem Anliegen entsteht auf Wunsch ein Eintrag in der Akte (Patient in T2med mit „Akteneintrag aus Telefon“ öffnen; Name und Geburtsdatum müssen passen).
@@ -75,10 +83,11 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **aufgesprochene Anliegen (Rezept, Termin, Rückruf …) lesen und erledigen** (`vorgaenge`)
 - **Anliegen zur Rücksprache bekommen und zurückschicken (Ärzte)** (`ruecksprache`)
 - **Live-Übersicht der Anrufe sehen (wer wartet, wer telefoniert)** (`anrufe`)
+- **Eigenes Telefon (am Arbeitsplatz) an der Warteschlange an- und abmelden** (`warteschlange`)
 - **per Klick wählen und zurückrufen (eigenes Telefon klingelt zuerst)** (`waehlen`)
 - **Telefone in den Rufgruppen Normal und ROT an- und abmelden** (`rufgruppen`)
 - **Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern** (`sprachmenue`)
-- **Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen** (`patienten`)
+- **Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen** (`patienten`; auch die Patientenwahl der anderen Module fragt damit das Telefonbuch ab)
 - **Telefonbuch bearbeiten und Liste aus T2med einlesen** (`telefonbuch`)
 - **Anrufstatistik sehen (ohne Nummern und Namen)** (`statistik`)
 

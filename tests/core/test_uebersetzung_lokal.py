@@ -1,4 +1,4 @@
-"""Lokale Übersetzung (core/lib/kienzle/uebersetzung_lokal.py, libretranslate_dienst.py): Auftrag, Einrichten ohne Systembefehle,
+"""Lokale Übersetzung (core/lib/praxisherz/uebersetzung_lokal.py, libretranslate_dienst.py): Auftrag, Einrichten ohne Systembefehle,
 Verteilung an Module mit der Verbindung „uebersetzung_lokal“, Schlüsselprüfung des Dienstes. Ohne echtes LibreTranslate (Sprachmodelle
 kommen aus dem Internet)."""
 import importlib
@@ -19,16 +19,16 @@ import test_ablage  # noqa: E402
 class UebersetzungLokal(test_ablage.Verbindungen):
     def setUp(self):
         super().setUp()
-        env = {'KIENZLE_LT_BASIS': self.t / 'lt', 'KIENZLE_LT_SCHLUESSEL': self.t / 'etc-lt.key', 'KIENZLE_LT_ENV': self.t / 'etc-lt.env',
-               'KIENZLE_LT_STAND': self.t / 'state-verb/uebersetzung-lokal.json', 'KIENZLE_LT_AUFTRAG': self.t / 'state-verb/uebersetzung-lokal-auftrag.json',
-               'KIENZLE_LT_TROCKEN': '1'}
+        env = {'PRAXISHERZ_LT_BASIS': self.t / 'lt', 'PRAXISHERZ_LT_SCHLUESSEL': self.t / 'etc-lt.key', 'PRAXISHERZ_LT_ENV': self.t / 'etc-lt.env',
+               'PRAXISHERZ_LT_STAND': self.t / 'state-verb/uebersetzung-lokal.json', 'PRAXISHERZ_LT_AUFTRAG': self.t / 'state-verb/uebersetzung-lokal-auftrag.json',
+               'PRAXISHERZ_LT_TROCKEN': '1'}
         p = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         p.start()
         self.addCleanup(p.stop)
-        import kienzle.uebersetzung_lokal
-        self.lt = importlib.reload(kienzle.uebersetzung_lokal)
-        import kienzle.verbindungen
-        self.vb = importlib.reload(kienzle.verbindungen)
+        import praxisherz.uebersetzung_lokal
+        self.lt = importlib.reload(praxisherz.uebersetzung_lokal)
+        import praxisherz.verbindungen
+        self.vb = importlib.reload(praxisherz.verbindungen)
         self.registry(extra_connections=[{'id': 'uebersetzung_lokal', 'purpose': 'Antworten übersetzen', 'required': False}])
 
     def test_sprachen(self):
@@ -97,18 +97,18 @@ class UebersetzungLokal(test_ablage.Verbindungen):
     def test_systembefehle_mit_vollem_pfad(self):
         with mock.patch.object(self.lt.os.path, 'exists', side_effect=lambda p: p == '/usr/sbin/runuser'):
             self.assertEqual(self.lt._bin('runuser'), '/usr/sbin/runuser')
-        quelle = (ROOT / 'core/lib/kienzle/uebersetzung_lokal.py').read_text()
+        quelle = (ROOT / 'core/lib/praxisherz/uebersetzung_lokal.py').read_text()
         self.assertNotIn("['runuser'", quelle)
         self.assertIn("_bin(befehl[0])", quelle)
 
     def test_manifest_kennt_die_verbindung(self):
-        from kienzle import manifest
+        from praxisherz import manifest
         self.assertIn('uebersetzung_lokal', manifest.CONNECTIONS)
 
 
 class Dienst(unittest.TestCase):
     def test_schluessel_und_argumente(self):
-        from kienzle import libretranslate_dienst as d
+        from praxisherz import libretranslate_dienst as d
         aufrufe = []
 
         def app(environ, start):
@@ -129,7 +129,7 @@ class Dienst(unittest.TestCase):
         self.assertNotIn('--update-models', a, 'beim Start nichts aus dem Internet laden')
 
     def test_paketliste_mit_pruefsummen(self):
-        zeilen = [z for z in (ROOT / 'core/lib/kienzle/libretranslate/requirements.lock').read_text().splitlines() if z and not z.startswith('#')]
+        zeilen = [z for z in (ROOT / 'core/lib/praxisherz/libretranslate/requirements.lock').read_text().splitlines() if z and not z.startswith('#')]
         self.assertTrue(any(z.startswith('libretranslate==') for z in zeilen))
         for z in zeilen:
             self.assertIn('==', z)
@@ -137,11 +137,11 @@ class Dienst(unittest.TestCase):
         self.assertFalse(any(z.lower().startswith('torch') for z in zeilen))
 
     def test_dienstvorlage(self):
-        u = (ROOT / 'installer/vorlagen/kienzle-libretranslate.service').read_text()
-        for teil in ('User=ks-libretranslate', 'IPAddressDeny=any', 'IPAddressAllow=localhost',
-                     'LoadCredential=schluessel:/etc/kienzle/libretranslate.key', 'ProtectSystem=strict'):
+        u = (ROOT / 'installer/vorlagen/praxisherz-libretranslate.service').read_text()
+        for teil in ('User=ph-libretranslate', 'IPAddressDeny=any', 'IPAddressAllow=localhost',
+                     'LoadCredential=schluessel:/etc/praxisherz/libretranslate.key', 'ProtectSystem=strict'):
             self.assertIn(teil, u)
-        self.assertIn('kienzle-uebersetzung-lokal.service', (ROOT / 'installer/install.sh').read_text())
+        self.assertIn('praxisherz-uebersetzung-lokal.service', (ROOT / 'installer/install.sh').read_text())
 
 
 def load_tests(loader, tests, pattern):

@@ -17,7 +17,8 @@ Fax und Telefon beruhen auf MIT-lizenziertem Code von Dr. Thomas Kienzle (Herkun
 `modules/telefon/kienzlefon/HERKUNFT.md`). Seit dem 08.12.2026 besteht keine Anbindung mehr an seine Projekte: Die Module werden hier
 eigenständig weiterentwickelt, ohne Abgleich mit seinen Repositories. Die Lizenzhinweise der übernommenen Teile bleiben bestehen.
 
-Heute (08.12.2026) gibt es die Module Kasse, Terminzettel, Signatur, Fragebogen, Sono, Telefon, Fax, QM, Aufgaben, Personal und Homepage.
+Heute (08.12.2026) gibt es die Module Kasse, Terminzettel, Signatur, Fragebogen, Sono, Telefon, Dokumente, QM, Aufgaben, Personal und Homepage
+(Stand 12.12.2026: das frühere Modul Fax ist in Dokumente aufgegangen).
 Fax und Telefon bauen auf Kienzlefax und Kienzlefon auf (MIT). Kienzlezeit ist nicht eingebunden; Zeiterfassung, Urlaub und
 Dienstplan sind eigener Code im Modul Personal.
 
@@ -45,7 +46,7 @@ praxisherz/
     fragebogen/         Fragebögen am Handy des Patienten (über den Briefkasten), Scores, Tablet, Praxisbewertung
     sono/               Ultraschall: DICOM-Warteliste, Bilder, Befund aus Bausteinen
     telefon/            Telefonanlage (Asterisk, Sprachmenü aus Kienzlefon), Anliegen, SMS
-    fax/                Fax über die Leitung des Moduls Telefon (aus Kienzlefax)
+    dokumente/          Posteingang (Scan, Fax, Hochladen) und Fax senden über die Leitung des Moduls Telefon
     qm/                 Qualitätsmanagement
     tasks/              Aufgabenlisten je Arbeitsplatz und Funktion, Team-Tafel, Gerätebuch, Bestellung, Vorrat
     personal/           Personalakte, Vertrag und Gehalt nach Tarif, Fortbildungen, Gespräche, Fristen, Zeiterfassung, Urlaub, Stundenkonto, Dienstplan
@@ -73,7 +74,7 @@ die Basis eine API-Version, gegen die Module geprüft werden.
 | Zertifikat und Zugang | lokale Zertifizierungsstelle auf dem Server (siehe unten), ein Zugang über Port 443 (nginx) mit Pfaden je Modul |
 | Einrichtungs-Überblick | eigener Überblick der Basis, darunter die Überblicke der Module |
 | Updates | je Modul, Kanal stabil/beta, Sicherung vor dem Update, Rücksprung |
-| Module | installieren, aktualisieren, entfernen über Einrichtung → Module (root-Dienst `kienzle-module`, Basis 0.16.0) |
+| Module | installieren, aktualisieren, entfernen über Einrichtung → Module (root-Dienst `praxisherz-module`, Basis 0.16.0) |
 | Netzwerkspeicher | gemeinsamer Dienst für SMB-Ziele (aus der Rechnungsablage der SumUp-Suite) |
 | Backup | verschlüsselte Sicherung aller Module auf den Netzwerkspeicher; Export aller Einstellungen als passwortverschlüsselte Datei |
 | CUPS, Samba, Protokolle | gemeinsame Dienste; Basis installiert und verwaltet Drucker, Module drucken darauf und melden eigene virtuelle Drucker an |
@@ -91,13 +92,13 @@ core_api = "1"
 
 [system]
 packages = ["php-fpm", "php-sqlite3", "qpdf", "poppler-utils"]
-services = ["kienzle-kasse-worker.service"]
-user = "ks-kasse"                 # eigener Systembenutzer
-data = "/var/lib/kienzle/kasse"   # eigener Datenordner, 0700
+services = ["praxisherz-kasse-worker.service"]
+user = "ph-kasse"                 # eigener Systembenutzer
+data = "/var/lib/praxisherz/kasse"   # eigener Datenordner, 0700
 
 [web]
 path = "/kasse"
-upstream = "unix:/run/kienzle/kasse/web.sock"
+upstream = "unix:/run/praxisherz/kasse/web.sock"
 protocol = "fastcgi"                # PHP-Modul über php-fpm
 entry = "public/index.php"
 
@@ -109,14 +110,14 @@ id = "paid"
 label = "Kasse: T2med-Rechnungen in den Vorgängen abhaken"
 
 [backup]
-paths = ["/var/lib/kienzle/kasse"]
+paths = ["/var/lib/praxisherz/kasse"]
 snapshot = "bin/backup-snapshot"  # erzeugt eine konsistente Kopie der Datenbank
 
 [[printers]]
 name = "vKasse"
 label = "T2med-Rechnung an SumUp-Terminal"
 ppd = "printer/kasse-rechnung.ppd"
-backend = "printer/kienzle-kasse-backend"
+backend = "printer/praxisherz-kasse-backend"
 share = ["samba", "ipp"]
 
 [[connections]]                   # zentrale Verbindung der Basis, die das Modul nutzt
@@ -159,11 +160,15 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
 - Modul-eigene Zugänge speichert das Modul mit demselben Verschlüsselungsverfahren der Basis, aber mit eigenem
   Schlüssel: Die Basis und Admins anderer Module können sie nicht lesen.
 - Die Zugangstoken je Patientenaufruf liefert T2med weiter beim Start des Moduls mit.
+- Ohne Aufruf aus T2med wählt man den Patienten in jedem Modul gleich (Patientenwahl der Basis in `core.js`): Suche im Telefonbuch des
+  Moduls Telefon oder von Hand. Der Browser fragt dafür das Telefon direkt; die Basis selbst sieht nie Patientendaten. So ein Patient hat
+  keinen Zugang zu T2med; mit Patientennummer können Module die Akte öffnen (GDT) und, wenn die Praxis es einschaltet, über die
+  Anmeldung der Basis (Device Flow) ohne geöffnete Akte ablegen.
 
 ## Zugang, Zertifikat und Drucken
 
 - **nginx** auf Port 443 vor allen Modulen; Port 80 leitet nur auf `https://` weiter (ohne Servernamen in der Anfrage wird die Verbindung geschlossen). Jede Anfrage wird per `auth_request` von der Basis geprüft; die Basis
-  reicht Benutzer und Rechte als Kopfzeilen `X-Kienzle-*` an das Modul (Unix-Socket) weiter. Gleichnamige Kopfzeilen
+  reicht Benutzer und Rechte als Kopfzeilen `X-Praxisherz-*` an das Modul (Unix-Socket) weiter. Gleichnamige Kopfzeilen
   von außen verwirft nginx immer.
 - **Lokale Zertifizierungsstelle** ohne externe Stelle:
   - Der Installer erzeugt auf dem Server eine Stamm-CA (ECDSA P-256, 30 Jahre). Ihr Schlüssel liegt nur für root lesbar.
@@ -196,7 +201,7 @@ Freigegeben am 22.11.2026. Ablauf je Teil (Basis oder Modul):
    - Ein Schlüsselwechsel geht nur über ein Release, das mit einem vertrauten Schlüssel signiert ist.
 2. **Prüfung vor dem Auspacken:** Signatur, Teil, Kanal, nur neuere Versionen, Prüfsummen, `module.toml`,
    API-Verträglichkeit.
-3. **Versionsordner:** `/opt/kienzle/<teil>/releases/<version>/`, aktiv über den Verweis `current`.
+3. **Versionsordner:** `/opt/praxisherz/<teil>/releases/<version>/`, aktiv über den Verweis `current`.
    Die letzten drei Versionen bleiben erhalten.
 4. **Sicherung vorher:** restic-Sicherung, falls eingerichtet, und immer ein lokaler Daten-Schnappschuss des Teils.
    Kein Update, solange ein Modul über `hooks.busy` „beschäftigt“ meldet.
@@ -252,7 +257,7 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 ### Trennung der Module
 
 - Jedes Modul läuft als eigener Systembenutzer, mit eigenem Datenordner (0700) und eigener Datenbank.
-- Jedes Modul hat einen eigenen Socket-Ordner `/run/kienzle/<id>/` (0750, Gruppe `www-data`): nur das Modul und nginx kommen
+- Jedes Modul hat einen eigenen Socket-Ordner `/run/praxisherz/<id>/` (0750, Gruppe `www-data`): nur das Modul und nginx kommen
   hinein, kein anderes Modul kann es an der Anmeldung vorbei ansprechen.
 - systemd-Härtung je Dienst (`NoNewPrivileges`, `ProtectSystem=strict`, `ReadWritePaths` nur auf den Datenordner,
   `PrivateTmp`, eingeschränkte Adressfamilien).

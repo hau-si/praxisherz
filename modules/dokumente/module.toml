@@ -1,0 +1,112 @@
+# Dokumente: Posteingang für Faxe, gescannte Post, E-Mail-Anhänge und KIM-Nachrichten, dazu der Fax-Ausgang (Faxe senden, Telefonbuch, Sendeberichte). Dokumente werden aufbereitet (leere Seiten, Drehen,
+# Texterkennung, Verkleinern), von einer KI erfasst (Absender, Art, Patient, Zusammenfassung, dringend), dem Patienten in T2med
+# zugeordnet, bearbeitet (Aufgaben, Vorlage bei Ärztin oder Arzt) und in die Akte gelegt.
+
+[module]
+id = "dokumente"
+name = "Dokumente"
+version = "0.1.0-beta.14"
+core_api = "8"
+description = "Posteingang und Fax der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen (Absender, Art, Patient, dringend), vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker mit Telefonbuch und Sendeberichten (braucht das Modul Telefon)."
+
+[system]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils", "python3"]
+services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer", "praxisherz-dokumente-post.service", "praxisherz-dokumente-post.timer"]
+user = "ph-dokumente"
+data = "/var/lib/praxisherz/dokumente"
+
+[web]
+path = "/dokumente"
+upstream = "unix:/run/praxisherz/dokumente/web.sock"
+protocol = "fastcgi"
+entry = "public/index.php"
+einstellungen = "/einstellungen"
+# Personen mit Zugang (für „An Ärztin/Arzt“ und Aufgaben).
+personen = true
+hinweise = true
+
+# Ordner „scan“ als Windows-Freigabe „Scaneingang“ (aus, bis ein Admin sie unter Praxis → Drucker einschaltet): Der Scanner legt dort
+# PDF oder Bilder ab, das Modul übernimmt sie in den Posteingang.
+[[fileshare]]
+id = "scan"
+name = "Scaneingang"
+label = "Gescannte Post (PDF, Bilder) – erscheint im Modul Dokumente"
+path = "scan"
+
+# Ordner „faxablage“ als Windows-Freigabe „Fax-Ausgang“: Dateien dort hineinziehen, sie erscheinen als Entwürfe unter „Ausgang“.
+[[fileshare]]
+id = "faxablage"
+name = "Fax-Ausgang"
+label = "Faxe zum Senden ablegen (PDF) – erscheinen in Dokumente unter „Ausgang“"
+path = "faxablage"
+
+[[rights]]
+id = "eingang"
+label = "Dokumente: Posteingang bearbeiten, Aufgaben, vorlegen, in die Akte legen"
+mfa = true
+
+[[rights]]
+id = "vidieren"
+label = "Dokumente: vorgelegte und dringende Dokumente ärztlich vidieren"
+
+[[rights]]
+id = "fax"
+label = "Dokumente: Faxe senden, Sendeberichte und Telefonbuch"
+mfa = true
+
+# Faxdrucker: ein Drucker „vFax“; weitere (vFax2, vFaxLabor …) trägt der Admin in den Einstellungen des Moduls ein. Das Modul schreibt die
+# Namen nach drucker.json, die Basis legt sie beim Abgleichen an (Praxis → Drucker → „Virtuelle Drucker der Module abgleichen“).
+[printer_list]
+prefix = "vFax"
+default = ["vFax"]
+file = "drucker.json"
+label = "Fax senden: Das Dokument erscheint im Modul Dokumente unter „Ausgang“."
+command = "printer/vfax"
+formats = ["application/pdf", "application/postscript"]
+paper = "A4"
+share = ["ipp", "samba"]
+max = 10
+
+[[connections]]
+id = "nachrichten"
+purpose = "Kurze E-Mail bei neuem Fax (ohne Absender und Inhalt)"
+required = false
+
+[[connections]]
+id = "t2med"
+purpose = "Adresse und Zertifikat von T2med (FHIR) für Patientensuche und Ablage"
+required = false
+
+[[connections]]
+id = "ki"
+purpose = "Dokumente von einem KI-Anbieter der Basis erfassen lassen (Art, Absender, Zusammenfassung, Patient, Dringendes)"
+required = false
+
+[[connections]]
+id = "t2med_geraet"
+purpose = "Patient zum Dokument in T2med suchen und Dokument samt Eintrag in die Akte legen (Anmeldung ohne Aufruf aus der Akte)"
+required = false
+
+# Fax: Aufträge zum Senden an die Telefonanlage geben, Sendeberichte und empfangene Faxe abholen (Format: modules/telefon/docs/AUSTAUSCH-FAX.md).
+[[exchange]]
+module = "telefon"
+purpose = "Faxe über die Telefonanlage senden und empfangene Faxe in den Posteingang übernehmen"
+
+# Vertretung beim Vidieren: Personal meldet, wer an welchem Tag abwesend ist (nur Anmeldenamen).
+[[exchange]]
+module = "personal"
+purpose = "Vorgelegte Dokumente abwesender Ärztinnen und Ärzte der Vertretung zeigen"
+
+[backup]
+paths = ["/var/lib/praxisherz/dokumente"]
+
+[setup]
+overview = "bin/setup-overview"
+
+[hooks]
+install = "bin/install"
+update = "bin/update"
+remove = "bin/remove"
+busy = "bin/busy"
+health = "bin/health"
+apparmor = ["gs", "qpdf"]

@@ -1,5 +1,218 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.106
+
+- **README:** Bild einer Online-Anfrage von der Homepage (Basis 0.22.0-beta.304). Keine Änderung am Verhalten.
+
+## 0.1.0-beta.105
+
+- **Wählfeld lässt sich vorbelegen (für „Absender anrufen“ im Modul Dokumente, Auftrag des Nutzers 12.12.2026):** Die Startseite nimmt
+  `/telefon/?waehlen=<Nummer>` an und trägt die Nummer ins Wählfeld ein (nur Ziffern mit freiwilligem „+“, 3 bis 20 Stellen; alles andere
+  wird übergangen). Gewählt wird weiter erst mit dem Knopf. Test in `tests/seiten.php`. Nicht mit echter Anlage, nicht auf der VM geprüft.
+
+## 0.1.0-beta.104
+
+- **Gespräch mit der KI am Telefon (Auftrag des Nutzers 12.12.2026: „baue das live-gespräch am telefon mit der ki, wenn kein slot frei,
+  dann weiter im workflow wie jetzt“; keine Entwürfe gezeigt).** Einstellungen → KI → „Gespräch mit der KI am Telefon“ (nur Admin, Vorgabe
+  aus). Braucht den einfachen Telefonablauf, einen KI-Anbieter der Basis für die Antworten und einen mit Modell für Aufnahmen
+  (Sprache → Text) sowie eine eingerichtete Sprachausgabe.
+  - Ablauf: Die Begrüßung der Praxis läuft wie bisher; währenddessen prüft die Anlage, ob ein Platz frei ist und die KI antwortet.
+    Wenn ja, fragt die KI nach dem Anliegen, hört zu, fragt höchstens einige Male nach und fasst zusammen. Danach fragen feste Ansagen
+    nach Name, Geburtsdatum und Rückrufnummer (wie im einfachen Ablauf) – **diese Angaben gehen nie an die KI**.
+  - **Kein Platz frei, KI nicht bereit oder Fehler:** weiter wie bisher (Tastenmenü bzw. Aufnahme des Anliegens). Jede Taste führt
+    jederzeit ins Tastenmenü. Fällt die KI mitten im Gespräch aus, wird das Gesagte als Aufnahme zum Anliegen.
+  - Plätze = „Gleichzeitige Anfragen“ der gewählten KI-Anbieter (Basis beta.295); bei einem Platz führt die Anlage ein Gespräch zur Zeit.
+  - Wann: immer, nur wenn die Praxis geschlossen ist oder nur wenn geöffnet ist. Runden (3–12, Vorgabe 8), eigene Zusatzanweisung,
+    Texte der festen Ansagen änderbar. Erkennt die KI einen Notfall, folgt die Ansage mit der 112 und das Anliegen ist markiert.
+  - Das Anliegen erscheint wie gewohnt (Rezept/Überweisung, Termin oder „Anliegen“) mit dem Vermerk „KI-Gespräch“, der Zusammenfassung,
+    dem Wortlaut und der Aufnahme des Anrufers. Welche KI gearbeitet hat, steht nirgends.
+  - Externe Dienste (KI-Anbieter außerhalb der Praxis, Google-Stimme) nur nach Zustimmung im Modul; ein neues Ziel braucht eine neue.
+  - Technik: `lib/kzf_live.py` (Unterklasse-Haken in `kzf_einfach.py`, Kienzlefon unverändert), `src/Live.php`, `<daten>/live.json`,
+    feste Ansagen `kienzlefon/live/*.ulaw` (von `einfach-erzeugen`), eilige KI-Aufträge `eil-…`; der Asterisk-Dienst darf in den
+    KI-Auftragsordner schreiben (nach dem Update einmal `install.sh` bzw. Update über die Oberfläche).
+  - Tests `tests/test_live.py` (echter KI-Verteiler der Basis mit nachgestelltem Anbieter, nachgestellter Kanal) und `tests/live.php`.
+  - **Nicht geprüft:** echter Anruf, echter KI-Server, echte Sprachausgabe, VM. Je Antwort entstehen einige Sekunden Pause
+    (Sprache → Text, Antwort, Stimme). Anweisung an die KI und Datenschutztext nicht fachlich bzw. rechtlich geprüft.
+
+## 0.1.0-beta.103
+
+- **Übergangsregel entfernt (Basis 0.22.0-beta.292, Auftrag des Nutzers 12.12.2026):** `anlage.ami_secret` schreibt den Benutzernamen der
+  `ami*.json` nicht mehr nach (das war nur für den Umzug der Namen nötig).
+
+## 0.1.0-beta.102
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-telefon` (vorher `ks-telefon`), Datenordner `/var/lib/praxisherz/telefon`, Dienste `praxisherz-telefon-…`, Programm unter `/opt/praxisherz/telefon`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM. AMI-Zugänge heißen `praxisherz-web|-fax|-ereignisse` (die Zugangsdateien `ami*.json` bekommen beim Anwenden den neuen Namen, das Geheimnis bleibt); Wählplan-Kontexte `kfx-…`, die Hilfen `kzf_…` und die mitgenutzte Bibliothek Kienzlefon (MIT, eigener Ordner) behalten ihre Namen. Beispiel-Hostnamen in Tests heißen `praxisherz.example.org`.
+
+## 0.1.0-beta.101
+
+- **Gefaxt wird jetzt im Modul Dokumente** (ab Dokumente 0.1.0-beta.4); das Modul Fax entfällt. Der Austauschordner heißt
+  `dokumente_telefon` (vorher `fax_telefon`), das Format ist gleich geblieben (`docs/AUSTAUSCH-FAX.md`). Faxe, die beim Update gerade im
+  alten Ordner warteten, werden nicht mehr gesendet. Texte der Oberfläche nennen „Dokumente“. Nur mit Tests geprüft.
+
+## 0.1.0-beta.100
+
+- **Faxversand neu geschrieben (eigener Code von Praxisherz):** Der Dienst für ausgehende Faxe, die Auswertung des Ergebnisses und die
+  Kopfzeile stammen nicht mehr aus Kienzlefax. Neu: `lib/kfx/faxdienst.py`; entfernt: der übernommene Worker, das AGI-Skript und das
+  Kopfzeilen-Skript. Der Wählplan für Fax (senden und empfangen) ist neu; die Anlage meldet jeden Schritt als Ereignis an den Dienst,
+  statt Dateien zu schreiben. Die Pakete `python3-reportlab` und `python3-pypdf` braucht das Modul nicht mehr.
+- **Faxe kommen zuverlässiger an (Meldung: Senden schlug oft fehl):**
+  - Der Jitterpuffer ist bei Faxen aus; er hat die Faxtöne verfälschen können.
+  - Scheitert die Übertragung, obwohl die Gegenstelle abgenommen hat, folgt der nächste Versuch vorsichtiger: erst langsamer (7200 statt
+    9600 bit/s), dann ohne Fehlerkorrektur, zuletzt mit 4800 bit/s. Bis zu vier Übertragungsversuche.
+  - Besetzt: bis zu sechs Versuche im Abstand von drei Minuten; nimmt niemand ab: drei Versuche im Abstand von fünf Minuten. Sind alle
+    Leitungen der Praxis belegt, wartet das Fax, ohne einen Versuch zu verbrauchen.
+  - Neu einstellbar an der Faxleitung (Einstellungen → Rufnummern): „Faxe über T.38 übertragen“. Vorgabe aus; nur einschalten, wenn der
+    Telefonanbieter T.38 anbietet.
+- **Der Bericht zeigt jeden Versuch** mit Uhrzeit, Ergebnis, Einstellung und der Meldung der Gegenstelle – daran lässt sich sehen, woran
+  ein Fax scheitert.
+- Ein durch einen Neustart unterbrochenes Fax wird nie von selbst noch einmal gesendet (kein doppeltes Fax), sondern steht als
+  Fehlerbericht „durch Neustart unterbrochen“ zum erneuten Senden bereit.
+- Empfang: Was angekommen ist, wird auch dann abgelegt, wenn die Gegenstelle mittendrin auflegt.
+- Die Anzeige „Seite x von y“ während des Sendens entfällt vorerst (es steht nur die Seitenzahl da).
+- Mit echtem Asterisk in einer Schleife geprüft (Fax an sich selbst), die Wiederholungen mit nachgestellter Anlage. **Nicht mit echter
+  Leitung, echtem Faxgerät oder T.38, nicht auf der VM.** Ob die Faxe damit beim Nutzer besser durchgehen, ist offen.
+
+## 0.1.0-beta.99
+
+- **Die KI kommt jetzt aus der Basis** (ab Basis 0.22.0-beta.281, Einrichtung → Verbindungen → KI-Anbieter) **und ist je Aufgabe wählbar:**
+  unter Einstellungen → KI-Zusammenfassung getrennt für „Anliegen zusammenfassen“ und „Aufnahmen in Text umwandeln“, zum Beispiel
+  Zusammenfassen auf dem eigenen Server und Umwandeln bei einem externen Anbieter. Adresse und Schlüssel liegen nicht mehr im Modul.
+- **Nach dem Update neu einstellen:** Die frühere KI-Einstellung (Anbieter und Schlüssel im Modul) gilt nicht mehr; die KI bleibt aus, bis
+  in der Basis ein Anbieter angelegt und hier gewählt ist. Der Schlüssel muss in der Basis neu eingetragen werden.
+- Externe Anbieter weiter nur mit Zustimmung zu den Datenschutz-Hinweisen (je Anbieter; ein weiterer externer Anbieter = neue Zustimmung).
+  Hinaus geht wie bisher nur das Anliegen, nie Name, Geburtsdatum oder Nummern.
+- Die Meldung an das Modul Dokumente (Vorrang beim KI-Server) entfällt; die Reihenfolge regelt die Basis. Knöpfe „Mit KI …“ warten auf den
+  Dienst der Basis und können ein bis zwei Sekunden länger brauchen.
+- Nur mit Tests und nachgestelltem Anbieter geprüft; nicht auf der VM, nicht mit echtem KI-Dienst.
+
+## 0.1.0-beta.98
+
+- **Vorrang vor dem neuen Modul „Dokumente“ beim KI-Server im Praxisnetz:** Arbeitet das Telefon mit einem eigenen KI-Server und ist das Modul
+  Dokumente installiert, meldet der Dienst für die automatische KI dorthin, wie viele Anliegen noch auf die KI warten (nur diese Zahl und
+  die Uhrzeit). Der Posteingang lässt dem Telefon dann den Vortritt. Bei einem externen Dienst oder ohne das Modul geschieht nichts.
+- Die automatische KI sammelt erst, was ansteht, und bearbeitet dann wie bisher höchstens vier Anfragen je Lauf.
+- Nur mit Tests geprüft, nicht mit echtem KI-Server und nicht auf der VM.
+
+## 0.1.0-beta.97
+
+- Aufgeräumt, ohne Änderung für Anwender: `src/Ansicht.php` (über 2000 Zeilen) aufgeteilt – Einstellungen und Sprachablauf stehen in
+  `src/EinstAnsicht.php`, das Telefonbuch in `src/BuchAnsicht.php`, die Statistik in `src/StatistikAnsicht.php`; Rahmen und Formularbausteine
+  bleiben in `Ansicht` und werden geerbt. Mit den Tests des Moduls und den Browser-Tests geprüft.
+
+## 0.1.0-beta.96
+
+- Startseite bei schmalem Fenster: Die drei Spalten gibt es erst ab etwa 1560 px Breite (vorher wurde die Mitte zu schmal, die KI-Zusammenfassung
+  überdeckte Text); darunter stehen Wählen, Warteschlange und Telefone oben. Neben Liste und Seitenspalte steht die KI-Zusammenfassung über den
+  Aufnahmen statt daneben. Nur in der Vorschau (Chromium) geprüft.
+- README mit neuem Bild „Tasten und Kurzwahlen“; Bilder der Startseite, Rufgruppen und Einstellungen neu erzeugt.
+
+## 0.1.0-beta.95
+
+- **Rufgruppen folgen der Person (Auftrag des Nutzers 11.12.2026):** Rufgruppen → „Meine Rufgruppen folgen mir“: Jede Person mit dem Recht für
+  die Rufgruppen wählt, in welchen Gruppen (Normal, ROT) ihr Telefon klingeln soll. Meldet sie sich an einem Arbeitsplatz an, klingelt dessen
+  Telefon in diesen Gruppen; wechselt sie den Platz oder meldet sich ab, wird das vorige Telefon wieder abgemeldet – außer es ist ein
+  Standard-Telefon der Gruppe oder dort sitzt noch jemand mit demselben Wunsch. Geschaltet wird, sobald nach der Anmeldung eine Seite geöffnet ist.
+- **Weitere Tasten für Snom-Telefone:** „Bitte nicht stören an/aus“ (Lampe an = Ruhe; interne Anrufer hören „besetzt“, das Telefon ist an der
+  Warteschlange abgemeldet), „Rufumleitung an/aus“ mit festem Ziel (nur interne Anrufe; Anrufe aus der Warteschlange werden nicht umgeleitet),
+  „Klingelnden Anruf heranholen“ (auch als Nummer `*8`), „Parkplatz 701–704“ (Gespräch an 700 weiterleiten parkt es, die Lampe des Parkplatzes
+  leuchtet, ein Druck holt es; nach 3 Minuten klingelt es wieder beim Parkenden). Parken gibt es nur, wenn kein Telefon 700–704 heißt.
+- Mit Tests und echtem Asterisk 20 geprüft (Lampen, Umschalten, Parken und Zurückholen über nachgestellte Anrufe). **Nicht mit echtem Telefon**
+  (Weiterleiten an 700, Heranholen, Schreibweise der Tasten), nicht auf der VM.
+
+## 0.1.0-beta.94
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Zeitraum der Statistik als `nav.unter-reiter` der Basis (eigene `tf-reiter`-Stile entfallen); Zeiten in Listen „heute 14:30“ / „gestern 14:30“ / „03.12. 14:30“ wie in allen Modulen (`kurzzeit`); Meldungen `p.notice`/`p.error` wie die Basis (`p.ok`/`p.fehler` entfallen); Hinweise aus Skripten: Fehler bleiben stehen (`role="alert"`); Rückfragen: „Offene Gespräche beenden“ als `data-frage` (kein Löschen), Wartemusik mit kurzer Frage und Erklärung im `title`; Platzhalter der Suchfelder nach dem Muster „… suchen“. Nicht auf der VM.
+
+## 0.1.0-beta.93
+
+- **Abmeldung von der Warteschlange bleibt (Auftrag des Nutzers 11.12.2026):** Wer sein Telefon mit der Taste oder im Browser abmeldet, bleibt
+  abgemeldet – auch nach einem Neustart der Telefonanlage und nach einem Wechsel der Rufgruppe. Der Dienst der Anrufstatistik merkt die
+  abgemeldeten Telefone (nur die Nebenstellen, Datei `warteschlange-ab.json`) und meldet sie wieder ab, sobald die Anlage sie anmeldet; sein
+  Zugang zur Anlage darf dafür die Warteschlange schalten, sonst weiter nichts.
+- **Beim Abmelden am PC (Einstellung, Vorgabe aus):** Einstellungen → Kanäle und Warteschlange → „Telefon des Arbeitsplatzes von der
+  Warteschlange abmelden“. Bei „Abmelden“, „Benutzer wechseln“ und „Gehen stempeln und abmelden“ klingelt das Telefon der Person bei Anrufen
+  von außen nicht mehr. Meldet sich an dem Telefon wieder jemand mit dem Recht an, ist es von selbst wieder angemeldet (nicht, wenn es von Hand
+  abgemeldet wurde). Stempeln im Modul Personal oder am Terminal meldet das Telefon nicht ab. Braucht Basis 0.22.0-beta.267.
+- Geprüft mit Tests und echtem Asterisk 20 (merken, wieder abmelden, Lampe). Nicht mit echtem Telefon, der Ablauf beim Abmelden nicht im Browser,
+  nicht auf der VM.
+
+## 0.1.0-beta.92
+
+- **Startseite neu (Wahl des Nutzers 11.12.2026: Entwurf B mit den Reitern aus A):** drei Spalten – links die Anliegen, in der Mitte das gewählte
+  Anliegen, rechts „Telefon jetzt“ (Nummer wählen, mein Telefon, wer wartet, wer telefoniert, Zahlen von heute). Die eigene Seite „Anrufe“ steht
+  dadurch nicht mehr im Kopf (mit Startseite); „Statistik“ ist ein eigener Knopf. Im Anliegen steht der Patient oben, die nächsten Schritte sind
+  Reiter: In die Akte, Antwort per SMS, Rücksprache, Kommentare.
+- **Tasten der Snom-Telefone (Wunsch des Nutzers):** Einstellungen → Tasten und Kurzwahlen. Je Taste: Lampe (BLF) einer Nebenstelle (zeigt frei,
+  klingelt, besetzt; Druck ruft an), Kurzwahl oder „Warteschlange an/ab“. Eine Liste für alle Telefone, auf Wunsch eine eigene je Telefon
+  (höchstens 24 Tasten). Die Anlage meldet dafür den Zustand jeder Nebenstelle (Hinweise im Wählplan, `allow_subscribe`, Module
+  `res_pjsip_exten_state` samt Zubehör).
+- **Warteschlange an/ab (Wunsch des Nutzers):** Eine Taste meldet das Telefon von der Warteschlange ab und wieder an (Nummer `*40`); ihre Lampe
+  leuchtet, solange es abgemeldet ist. Dasselbe im Browser: Wer das neue Recht „eigenes Telefon an der Warteschlange an- und abmelden“ hat, sieht
+  auf der Startseite und unter „Anrufe“ den Zustand seines Telefons (das Telefon des Arbeitsplatzes geht vor) mit Knopf „Abmelden“/„Anmelden“.
+  Abgemeldet klingelt das Telefon bei Anrufen von außen nicht; interne Anrufe und Wählen gehen weiter. Nach einem Neustart der Anlage sind alle
+  wieder angemeldet. Mit eingeschalteten Rufgruppen meldet ein Wechsel der Rufgruppe das Telefon ebenfalls wieder an.
+- **Firmware zentral (Wunsch des Nutzers):** Einstellungen → Einrichtung der Telefone: je Modell (z. B. D735) eine Firmware-Datei hochladen
+  (bis 300 MB, in Teilen, mit SHA-256-Anzeige). Telefone mit eingetragenem Modell bekommen die Adresse mit der automatischen Einrichtung und
+  laden die Datei vom Praxisserver (nur mit dem Schlüssel der Einrichtung). Die Datei liegt nur im Datenordner des Moduls.
+- Geprüft mit Tests, echtem Asterisk 20 (Module laden, Lampe der Warteschlangen-Taste wechselt) und in der Vorschau. **Nicht mit einem echten
+  Snom-Telefon geprüft:** Schreibweise der Tasten und der Firmware-Angabe in der Einstellungsdatei stammt aus der Beschreibung des Herstellers,
+  die Erkennung des eigenen Telefons beim Druck auf die Taste (`CHANNEL(endpoint)`) lief nicht mit echtem Telefon. Nicht auf der VM.
+
+## 0.1.0-beta.91
+
+- **Patientenwahl (Wahl des Nutzers 11.12.2026: Entwurf A):** Neue Abfrage `GET /telefon/patienten/wahl?q=` (Recht „im Telefonbuch suchen“) für die gemeinsame Patientenwahl der anderen Module: nur Patienten, nur Patientennummer, Namen und Geburtsdatum (nie Telefonnummern), jedes Wort muss passen (Name, TT.MM.JJJJ oder Patientennummer, auch mit führenden Nullen), höchstens 10 Treffer.
+- **SMS an Patienten ohne Aufruf aus T2med:** Patient aus dem Telefonbuch oder von Hand wählen; mit Patientennummer bietet die Seite dessen Handynummern aus dem Telefonbuch an (`Verzeichnis::nachPatientennummer`, ohne Akteneintrag).
+- Mit Tests und in der Modul-Vorschau (Chromium, erfundene Daten) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
+## 0.1.0-beta.90
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 0.1.0-beta.89
+
+- **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Schreibende Anfragen nur von Seiten dieses Servers; Live-Leiste (`/telefon/leiste`) nur mit dem Recht für die Anliegen; Fehler der Patientensuche erscheinen als Meldung; Textfeld des Akteneintrags mit Beschriftung für Bildschirmleser. Die Abfrage neuer Anliegen mit Ton läuft wie gewünscht auch im Hintergrund-Tab weiter (nur Kommentar).
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Knopf „Akte in T2med öffnen“ überall gleich; Akteneintrag heißt überall „In die Akte schreiben“ (Überschrift „Akteneintrag“).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.88
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** „Wartemusik löschen“ mit Löschrückfrage am Knopf; Leerzustand der Anliegenliste als `p.leerstand`.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.87
+
+- **Einstellbar, wo der Patient aus T2med gemerkt wird (Wunsch des Nutzers):** Telefon → Einstellungen → Antworttexte, Feld „Patient aus T2med merken“ (nur Admins): „je Arbeitsplatz (Browser)“ (Vorgabe, wie bisher) oder „je Benutzer“ (gilt an allen PCs derselben Person, Marke `patient-je-benutzer.an` im Ordner `akte`, `Akte::merken|merkenSetzen`). Beim Umstellen ist ein schon gemerkter Patient nicht mehr gewählt und muss einmal neu aus T2med aufgerufen werden. Nicht im Browser, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.86
+
+- **Patient gilt nur an diesem Arbeitsplatz und im Tab für alle Module (Wunsch des Nutzers):** Der Patient aus T2med („Akteneintrag aus Telefon“, „SMS an Patienten“) gilt nicht mehr je Person, sondern je Browser (Cookie `tf_platz`, `Akte::$platz`): Öffnet dieselbe Person an einem anderen Browser einen anderen Patienten, bleibt hier der eigene. Teilnahme an der Übergabe im Tab: `/patient-uebergabe` (`Akte::uebergeben`, nur der gerade gemerkte Kontext), `/uebergabe-einloesen` (`Akte::ausUebergabe`), `/patient-vergessen`; `app.js` übernimmt beim Öffnen den Patienten des Tabs (Seite lädt neu), „Patienten aus T2med vergessen“ nimmt ihn überall heraus. Austauschordner mit Kasse, Signatur, Sono, Fragebogen. Braucht Basis 0.22.0-beta.257. Nicht im Browser mit allen Modulen, nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.85
+
+- **Weniger Klicks (Auftrag des Nutzers 11.12.2026: unnötige Klicks entfernen):** Akteneintrag mit Haken „Danach als erledigt markieren“ (vorgewählt) – „In die Akte schreiben und erledigt“
+  in einem Schritt, die Vorschau zeigt schon die Zeile „Erledigt von …“. Bei bekannter Handynummer ist der SMS-Bereich am Anliegen gleich offen.
+- **Akteneintrag ohne Aufruf aus T2med (Einstellung unter Antworttexte, nur Admin, Vorgabe aus):** Passt genau ein Patient aus dem Telefonbuch
+  sicher zum Anliegen (Nummer und Geburtsdatum), schreibt „In die Akte“ über den Gerätezugang der Basis (`KienzleFhir::kontextOhneAkte`,
+  Verbindung `t2med_geraet`) ohne Starter aus der Akte. `Akte::ohneAkteAn|ohneAkteSetzen|ohneAkteTreffer|schreibenOhneAkte`, Marke `<daten>/akte/ohne-akte.an`.
+  Erst einschalten, wenn T2med den Zugang freigegeben hat (Anlage 2). Braucht Basis 0.22.0-beta.256.
+- Nicht gegen echtes T2med, nicht mit echtem Anruf, nicht auf der VM geprüft.
+
+## 0.1.0-beta.84
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** SMS an Patienten: Patient aus T2med in der Patientenkarte der Basis oben über der Seite
+  (rotes Herz, Klick öffnet die Akte, Mülltonne = Patient vergessen; vorher kleine Marke in einer Karte). Akteneintrag im Anliegen: der in T2med geöffnete
+  Patient ebenfalls als Patientenkarte („passt“ bzw. „passt nicht zu diesem Anliegen“). Seitenkopf mit höchstens fünf Knöpfen: „Statistik“ ist jetzt ein
+  Reiter unter „Anrufe“ (`Ansicht::ANRUFE`). core_api 5, braucht Basis 0.22.0-beta.255. Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
+## 0.1.0-beta.83
+
+- **Schneller Aufruf aus T2med (Wunsch des Nutzers, wie Kasse, Signatur, Sono und Fragebogen):** „Akteneintrag aus Telefon“ und „SMS an Patienten“ antworten dem Starter sofort, der Browser öffnet direkt `/telefon/#launch=…&m=telefon` (ohne Umweg über die Startseite), der Patient wird erst danach aus T2med gelesen (`Akte::nachDerAntwort`, Patient bzw. Fehler in der verschlüsselten Startdatei). Das Einlösen wartet bis `Akte::LADEN_SEKUNDEN` = 25 s und fragt T2med nicht noch einmal; Startdateien von vor dem Update funktionieren weiter. Der Browser liest den Code auch nach der Anmeldung (`kienzle-launch` im Tab). Auch der (ausgesetzte) Aufruf des Telefonverzeichnisses geht direkt ins Modul. Nicht gegen echtes T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.82
+
+- Nach außen sichtbare Namen ohne „Kienzle“: Die Telefonanlage meldet sich beim SIP-Anbieter als `Praxisherz` (vorher `KienzleSuite`, wirkt nach dem nächsten Anwenden der Anlage), die Kennung gegenüber T2med heißt `praxisherz-telefon`. Kienzlefon selbst bleibt unverändert. Wunsch des Nutzers 11.12.2026. Nicht gegen echtes T2med bzw. den echten SIP-Anbieter geprüft.
+
 ## 0.1.0-beta.81
 
 - **Neue Ansicht der Anliegen (Entwurf B, Wahl des Nutzers 10.12.2026):** links je Angabe eine Kachel mit erkanntem Text und – bei einer Aufnahme – Abspielknopf

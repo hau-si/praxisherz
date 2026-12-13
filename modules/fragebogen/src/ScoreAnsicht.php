@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Seiten der Scores (Entwurf C vom 03.12.2026 mit dem Verlauf aus B): „Scores“ = Mappe des Patienten (links Patient, gemeinsame Angaben
@@ -35,12 +35,12 @@ final class ScoreAnsicht {
     }
 
     /** Seite „Scores“: Mappe des Patienten. */
-    public static function seite(\KienzleModul $k, string $meldung, array $q): string {
+    public static function seite(\PraxisherzModul $k, string $meldung, array $q): string {
         $scores = Scores::alle(true);
         $o = Ansicht::kopfzeile('/scores', 0, 'Scores') . $meldung;
         if (!$scores) {
             $knopf = Ansicht::$r['vorlagen'] ? '<a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores'])) . '">' . Ansicht::ico('plus') . 'Score anlegen oder importieren</a>' : '';
-            return $o . \KienzleModul::leer('statistik', 'Noch kein Score eingeschaltet. Die mitgelieferten Scores sind zunächst alle ausgeschaltet: Bitte prüfen und unter Vorlagen → Scores einschalten. Eigene legen Sie dort an oder übernehmen sie als Datei von Kolleginnen und Kollegen'
+            return $o . \PraxisherzModul::leer('statistik', 'Noch kein Score eingeschaltet. Die mitgelieferten Scores sind zunächst alle ausgeschaltet: Bitte prüfen und unter Vorlagen → Scores einschalten. Eigene legen Sie dort an oder übernehmen sie als Datei von Kolleginnen und Kollegen'
                 . (Ansicht::$r['vorlagen'] ? '.' : ' (Recht „Fragebögen und Scores anlegen“).'), $knopf);
         }
         $liste = [];
@@ -52,6 +52,7 @@ final class ScoreAnsicht {
         $daten = ['scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
             'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer()];
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
+            . '<div id="sc-pkarte"></div>'
             . '<div class="sc-zw"><aside class="sc-links">'
             . '<section class="card sc-patient" id="sc-patient" aria-live="polite"></section>'
             . '<section class="card" id="sc-angaben" hidden><h2>Angaben für alle Scores' . Ansicht::hilfe('Größe, Gewicht, Laborwerte und Vorerkrankungen geben Sie je Patient nur einmal ein; jeder Score, der sie braucht, ist damit vorbelegt. '
@@ -89,7 +90,7 @@ final class ScoreAnsicht {
             . '<label class="button secondary mit-icon fb-import">' . Ansicht::ico('import') . 'Importieren<input type="file" accept=".json,application/json" data-sc-import hidden></label>'
             . ($alle ? '<a class="button secondary mit-icon" href="' . fb_h(Ansicht::u('/scores/export')) . '">' . Ansicht::ico('export') . 'Alle exportieren</a>' : '') . '</div>';
         if (!$alle) {
-            return $o . \KienzleModul::leer('statistik', 'Noch kein Score angelegt. Legen Sie einen eigenen an oder übernehmen Sie eine Datei, '
+            return $o . \PraxisherzModul::leer('statistik', 'Noch kein Score angelegt. Legen Sie einen eigenen an oder übernehmen Sie eine Datei, '
                 . 'die Kolleginnen und Kollegen z. B. im Forum teilen („Importieren“).') . '<p class="muted klein">' . fb_h(Scores::HINWEIS) . '</p>';
         }
         $o .= '<section class="card"><ul class="fb-vorlagen">';
@@ -102,7 +103,7 @@ final class ScoreAnsicht {
                 . '<a class="ib" href="' . fb_h(Ansicht::u('/scores/export', ['id' => $s['id']])) . '" title="Als Datei zum Weitergeben sichern" aria-label="' . fb_h($s['titel']) . ' als Datei sichern">' . Ansicht::ico('export') . '</a>'
                 . '<a class="ib" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores', 'score' => $s['id']])) . '" title="Bearbeiten" aria-label="' . fb_h($s['titel']) . ' bearbeiten">' . Ansicht::ico('stift') . '</a>'
                 . Ansicht::form('score-loeschen', ['id' => $s['id']], 'inline') . '<button class="ib rot" type="submit" title="Score „' . fb_h($s['titel']) . '“ löschen" aria-label="Score „' . fb_h($s['titel']) . '“ löschen"'
-                . ' data-loeschen="Score löschen? Der Verlauf der Patienten bleibt.">' . Ansicht::ico('muell') . '</button></form></li>';
+                . ' data-loeschen="Score löschen?" title="Der Verlauf der Patienten bleibt.">' . Ansicht::ico('muell') . '</button></form></li>';
         }
         return $o . '</ul></section><p class="muted klein">' . fb_h(Scores::HINWEIS) . ' Importierte Scores sind ausgeschaltet, bis Sie sie geprüft und eingeschaltet haben. '
             . 'Zum Weitergeben (z. B. im Forum) die Datei aus „Als Datei sichern“ hochladen; sie enthält nie Patientendaten.</p>';

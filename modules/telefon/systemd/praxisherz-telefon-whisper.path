@@ -1,0 +1,11 @@
+# Praxisherz, Modul telefon: Whisper-Worker starten, sobald Whisper eingerichtet oder „Ohne Whisper“ gewählt ist.
+[Unit]
+Description=Praxisherz Modul telefon (Whisper bereit)
+
+[Path]
+PathExists=/var/lib/praxisherz/telefon/whisper/bereit.json
+PathExists=/var/lib/praxisherz/telefon/whisper/ohne.json
+Unit=praxisherz-telefon-whisper.service
+
+[Install]
+WantedBy=multi-user.target

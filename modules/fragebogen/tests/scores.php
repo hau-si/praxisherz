@@ -4,9 +4,9 @@ declare(strict_types=1);
 // Ablage in T2med mit nachgestellter FHIR-Schnittstelle). Nur erfundene Daten und ein erfundener Beispiel-Score.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 $repo = dirname(__DIR__, 3);
-require $repo . '/core/php/modul/Kienzle.php';
+require $repo . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Boegen, Einladungen, Fhir, Formel, FormelFehlt, Mappe, ScoreAnsicht, Scores, Speicher, Start};
+use PraxisherzFragebogen\{Boegen, Einladungen, Fhir, Formel, FormelFehlt, Mappe, ScoreAnsicht, Scores, Speicher, Start};
 
 Scores::$musterOrdner = '';   // die mitgelieferten Scores kommen erst am Ende dran
 $dir = sys_get_temp_dir() . '/fragebogen-scores-' . bin2hex(random_bytes(4));
@@ -14,7 +14,7 @@ foreach (['daten', 'schluessel', 'verbindungen'] as $d) mkdir("$dir/$d", 0700, t
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/schluessel/fragebogen.key", bin2hex(random_bytes(32)));
 Speicher::$data = "$dir/daten";
-$k = new KienzleModul('fragebogen', ['KIENZLE_BENUTZER' => 'erika'], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'erika'], "$dir/verbindungen", "$dir/schluessel");
 
 // ---- Formelsprache -------------------------------------------------------------------------------------------------------
 $f = static fn(string $formel, array $werte = []): float => Formel::rechnen(Formel::lesen($formel), $werte);
@@ -323,6 +323,6 @@ Speicher::pdo()->exec('DROP TABLE score_muster');
 Speicher::pdo()->exec('PRAGMA user_version = 8');
 Speicher::zuruecksetzen();
 check(Scores::eins($alt)['daten']['verfasser'] === '' && Scores::eins($alt)['aktiv'] && Scores::eins($eigen)['daten']['verfasser'] === 'Dr. med. Erika Beispiel'
-    && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 9, 'Umstellung: Vermerk entfernt, eigener Verfasser und Zustand bleiben');
+    && (int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'Umstellung: Vermerk entfernt, eigener Verfasser und Zustand bleiben');
 
 echo "Fragebogen-Scores: OK\n";

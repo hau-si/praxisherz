@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Gemeinsame Hilfen für die PHP-Tests der Basis. Nur erfundene Testdaten, Adressen aus 192.0.2.0/24 und example.org.
 require dirname(__DIR__, 2) . '/core/php/bootstrap.php';
 
-use Kienzle\Core\{AuditLog, Auth, Config, Database, Modules, Passkeys, Problem, Secrets, Users};
+use Praxisherz\Core\{AuditLog, Auth, Config, Database, Modules, Passkeys, Problem, Secrets, Users};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 
@@ -30,7 +30,7 @@ function run_tests(): void {
 }
 
 function tmpdir(): string {
-    $d = sys_get_temp_dir() . '/kienzle-test-' . bin2hex(random_bytes(6));
+    $d = sys_get_temp_dir() . '/praxisherz-test-' . bin2hex(random_bytes(6));
     mkdir($d, 0700, true);
     register_shutdown_function(static function () use ($d): void { exec('rm -rf ' . escapeshellarg($d)); });
     return $d;
@@ -38,7 +38,7 @@ function tmpdir(): string {
 
 /** Module für Tests: beispiel (aus dem Repository) und ein erfundenes „kasse“ mit eigenen Rechten. */
 function sample_modules(): Modules {
-    $json = shell_exec(escapeshellarg(dirname(__DIR__, 2) . '/core/bin/kienzle-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__, 2) . '/modules'));
+    $json = shell_exec(escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__, 2) . '/modules'));
     $data = json_decode((string)$json, true);
     check(is_array($data), 'Modulverzeichnis nicht erzeugt');
     // Nur das Beispielmodul aus dem Repository; das echte Modul kasse hat eigene Tests (modules/kasse/tests).
@@ -58,7 +58,7 @@ final class Env {
         Auth::$failDelay = 0;
         $this->dir = tmpdir();
         file_put_contents($this->dir . '/secret.key', Secrets::generateKey());
-        $this->config = Config::fromArray(['hostnames' => ['kienzle.example.org', '192.0.2.5'], 'data_dir' => $this->dir, 'secret_key' => $this->dir . '/secret.key',
+        $this->config = Config::fromArray(['hostnames' => ['praxisherz.example.org', '192.0.2.5'], 'data_dir' => $this->dir, 'secret_key' => $this->dir . '/secret.key',
             'modules' => $this->dir . '/modules.json', 'practice' => 'Praxis Beispiel']);
         $this->db = new Database($this->dir); $this->db->migrate();
         $this->secrets = Secrets::fromFile($this->dir . '/secret.key');
@@ -66,14 +66,14 @@ final class Env {
         $this->users = new Users($this->db, $this->secrets, $this->modules);
         $this->audit = new AuditLog($this->dir);
         $this->auth = new Auth($this->db, $this->users, $this->audit, $client);
-        $this->passkeys = new Passkeys($this->db, 'kienzle.example.org', 'Praxisherz');
+        $this->passkeys = new Passkeys($this->db, 'praxisherz.example.org', 'Praxisherz');
     }
     /** Konto mit Passwort; bei $otp mit eingerichtetem OTP. Liefert [id, secret]. */
     public function user(string $login, bool $admin = false, string $password = 'Wiesen-Blume-Fahrrad-7', bool $otp = false): array {
         $id = $this->users->create($login, ucfirst($login), $admin);
         $this->users->setPassword($id, $password);
         $secret = '';
-        if ($otp) { $secret = Kienzle\Core\Totp::generateSecret(); $this->users->enableOtp($id, $secret, 0); }
+        if ($otp) { $secret = Praxisherz\Core\Totp::generateSecret(); $this->users->enableOtp($id, $secret, 0); }
         return [$id, $secret];
     }
 }
@@ -82,7 +82,7 @@ final class Env {
 final class SoftAuthenticator {
     public string $credentialId; public int $count = 0; public string $handle = '';
     private $ec; private string $edSecret = '';
-    public function __construct(public string $alg = 'es256', public string $rpId = 'kienzle.example.org', public bool $uv = true) {
+    public function __construct(public string $alg = 'es256', public string $rpId = 'praxisherz.example.org', public bool $uv = true) {
         $this->credentialId = random_bytes(32);
         if ($alg === 'es256') $this->ec = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
         elseif ($alg === 'rs256') $this->ec = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
@@ -100,14 +100,14 @@ final class SoftAuthenticator {
         if ($v === false) return "\xf4";
         if ($v === null) return "\xf6";
         if (is_int($v)) return $v >= 0 ? $head(0, $v) : $head(1, -1 - $v);
-        if ($v instanceof Kienzle\Core\CborBytes) return $head(2, strlen($v->bytes)) . $v->bytes;
+        if ($v instanceof Praxisherz\Core\CborBytes) return $head(2, strlen($v->bytes)) . $v->bytes;
         if (is_string($v)) return $head(3, strlen($v)) . $v;
         if (is_array($v) && array_is_list($v)) return $head(4, count($v)) . implode('', array_map([self::class, 'cbor'], $v));
         if (is_array($v)) { $o = $head(5, count($v)); foreach ($v as $k => $x) $o .= self::cbor($k) . self::cbor($x); return $o; }
         throw new LogicException('cbor');
     }
     private function cose(): string {
-        $B = fn($s) => new Kienzle\Core\CborBytes($s);
+        $B = fn($s) => new Praxisherz\Core\CborBytes($s);
         if ($this->alg === 'es256') {
             $d = openssl_pkey_get_details($this->ec)['ec'];
             return self::cbor([1 => 2, 3 => -7, -1 => 1, -2 => $B(str_pad($d['x'], 32, "\0", STR_PAD_LEFT)), -3 => $B(str_pad($d['y'], 32, "\0", STR_PAD_LEFT))]);
@@ -126,7 +126,7 @@ final class SoftAuthenticator {
         $this->handle = $options['user']['id'];
         $auth = hash('sha256', $this->rpId, true) . chr($this->flags(true)) . pack('N', $this->count) . str_repeat("\0", 16)
             . pack('n', strlen($this->credentialId)) . $this->credentialId . $this->cose();
-        $att = self::cbor(['fmt' => 'none', 'attStmt' => [], 'authData' => new Kienzle\Core\CborBytes($auth)]);
+        $att = self::cbor(['fmt' => 'none', 'attStmt' => [], 'authData' => new Praxisherz\Core\CborBytes($auth)]);
         return ['id' => self::b64($this->credentialId), 'type' => 'public-key', 'response' => [
             'clientDataJSON' => self::b64($this->clientData('webauthn.create', $options['challenge'], $origin)), 'attestationObject' => self::b64($att)]];
     }

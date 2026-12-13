@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Lokale Übersetzung (LibreTranslate auf dem Praxisserver, Verbindung „uebersetzung_lokal“ der Basis). Die Texte verlassen den Server

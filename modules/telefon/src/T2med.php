@@ -1,16 +1,16 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * T2med lesen (FHIR) für das Telefonverzeichnis, wie kienzlefon-t2med (fhir-importer) und das Modul Signatur: GET {basis}/Patient,
  * Weiterblättern nur über Bundle.link „next“ auf demselben Server. Verbindungsdaten (Adresse, API-Schlüssel, Zertifikat) liefert die
- * Basis (Einrichtung → T2med), der Zugriff selbst aus der Basis (\KienzleFhir, core_api 4); das Zugriffstoken kommt beim Aufruf aus T2med und wird nie gespeichert außer verschlüsselt
+ * Basis (Einrichtung → T2med), der Zugriff selbst aus der Basis (\PraxisherzFhir, core_api 4); das Zugriffstoken kommt beim Aufruf aus T2med und wird nie gespeichert außer verschlüsselt
  * für die Dauer des Ladens.
  */
-class T2med extends \KienzleFhir {
+class T2med extends \PraxisherzFhir {
     public const PATIENTENNUMMER = self::NUMMER;
-    protected const AGENT = 'kienzle-telefon';
+    protected const AGENT = 'praxisherz-telefon';
     /** Seiten der Patientenliste können groß sein. */
     protected const GRENZE = 16 * 1024 * 1024;
     protected const ZEIT_LESEN = 30;
@@ -110,7 +110,7 @@ class T2med extends \KienzleFhir {
     }
 
     /**
-     * Anfrage über den gemeinsamen Zugriff der Basis (\KienzleFhir::anfrage); Tests ersetzen diese Methode.
+     * Anfrage über den gemeinsamen Zugriff der Basis (\PraxisherzFhir::anfrage); Tests ersetzen diese Methode.
      * @return array{status:int,body:mixed}
      */
     protected function senden(string $url, string $token, string $methode = 'GET', ?array $koerper = null, string $profil = self::PATIENT): array {

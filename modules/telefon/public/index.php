@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Telefon“ (nginx → php-fpm als ks-telefon). Die Basis hat die Anmeldung geprüft
- * (auth_request) und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
+ * Einstieg des Moduls „Telefon“ (nginx → php-fpm als ph-telefon). Die Basis hat die Anmeldung geprüft
+ * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Akte, Anlage, Einfach, Ki, Stimmprobe, Ansicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge};
+use PraxisherzTelefon\{Akte, Anlage, Einfach, Ki, Live, Stimmprobe, Ansicht, BuchAnsicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -16,7 +16,7 @@ $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH
 $rel = str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : '/';
 
 /** T2med-Zugang aus der Verbindung „t2med“ der Basis (wie Modul Signatur). */
-function tf_t2med(KienzleModul $k): T2med {
+function tf_t2med(PraxisherzModul $k): T2med {
     $v = $k->verbindung('t2med') ?? [];
     $ca = '';
     if (trim((string)($v['ca_pem'] ?? '')) !== '') {
@@ -26,14 +26,14 @@ function tf_t2med(KienzleModul $k): T2med {
     return new T2med($v, $ca);
 }
 
-if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
+if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
     // POST /starter/telefon: Aufruf „praxisherz-telefonverzeichnis://…“ aus T2med über den Starter (Schlüssel prüft die Basis).
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     header('Referrer-Policy: no-referrer');
     $antwort = static function (array $d, int $code = 200): never { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
     try {
-        if (($_SERVER['KIENZLE_STARTER_GEPRUEFT'] ?? '') !== '1') $antwort(['error' => 'Starter nicht autorisiert.'], 401);
+        if (($_SERVER['PRAXISHERZ_STARTER_GEPRUEFT'] ?? '') !== '1') $antwort(['error' => 'Starter nicht autorisiert.'], 401);
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $antwort(['error' => 'POST erforderlich.'], 405);
         if (($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') !== '' || ($_SERVER['HTTP_ORIGIN'] ?? '') !== '') $antwort(['error' => 'Nur für den Arbeitsplatz-Starter.'], 403);
         $roh = (string)file_get_contents('php://input', false, null, 0, 32769);
@@ -52,8 +52,21 @@ if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
     }
 }
 
+// Arbeitsplatz = dieser Browser: der Patient aus T2med („Akteneintrag“, „SMS an Patienten“) gilt nur hier (Akte::$platz).
+$tfPlatz = (string)($_COOKIE['tf_platz'] ?? '');
+if (!preg_match('/^[0-9a-f]{64}$/D', $tfPlatz)) {
+    $tfPlatz = bin2hex(random_bytes(32));
+    setcookie('tf_platz', $tfPlatz, ['expires' => time() + 400 * 86400, 'path' => $base . '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+}
+Akte::$platz = $tfPlatz;
+
 try {
     $k = tf_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
+    if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     $admin = $k->istAdmin();
     $darfStatus = $k->recht('status');
     $darfNebenstellen = $k->recht('nebenstellen');
@@ -62,6 +75,13 @@ try {
     $darfRufgruppen = $k->recht('rufgruppen');
     $darfAnrufe = $k->recht('anrufe');
     $darfWaehlen = $k->recht('waehlen');
+    $darfSchlange = $k->recht('warteschlange');
+    // Zustand des eigenen Telefons an der Warteschlange (an|ab; leer = kein Recht, kein Telefon oder nicht in der Warteschlange)
+    $schlangeVon = static function (array $stand, string $mein) use ($darfSchlange): string {
+        if (!$darfSchlange || $mein === '') return '';
+        foreach ($stand['telefone'] ?? [] as $t) if (($t['nummer'] ?? '') === $mein) return (string)($t['schlange'] ?? '');
+        return '';
+    };
     $darfPatienten = $k->recht('patienten');
     $darfStatistik = $k->recht('statistik');
     $darfBuch = $k->recht('telefonbuch') || $admin;
@@ -86,9 +106,27 @@ try {
         $json(['treffer' => array_map(fn($p) => ['name' => Verzeichnis::name($p), 'geburt' => $p['geburt'] !== '' ? date('d.m.Y', (int)strtotime($p['geburt'])) : '',
             'nummer' => $p['art'] === 'patient' ? $p['nummer'] : '', 'telefone' => $p['telefone'], 'gruppe' => $p['art'] === 'fest' ? ($p['gruppe'] !== '' ? $p['gruppe'] : 'feste Nummer') : ''], $liste), 'verzeichnis' => Verzeichnis::stand()['anzahl'] > 0]);
     }
+    if ($rel === '/patienten/wahl') {
+        // Patientenwahl der anderen Module (Praxisherz.patientWahl der Basis): nur Patientennummer, Namen und Geburtsdatum, keine Telefonnummern.
+        if (!$darfPatienten) $json(['fehler' => 'Für die Suche im Telefonbuch fehlt das Recht „Telefon: im Telefonbuch suchen“.'], 403);
+        $json(['treffer' => Verzeichnis::patientWahl((string)($_GET['q'] ?? ''), 10), 'verzeichnis' => Verzeichnis::stand()['anzahl'] > 0]);
+    }
+    if (in_array($rel, ['/patient-uebergabe', '/uebergabe-einloesen', '/patient-vergessen'], true)) {
+        // Patient im selben Tab an ein anderes Modul geben, von dort übernehmen oder vergessen (PraxisherzUebergabe der Basis, mit T2med-Zugang).
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['error' => 'POST erforderlich.'], 405);
+        if (!$darfVorgaenge || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) $json(['error' => 'Nicht erlaubt.'], 403);
+        try {
+            if ($rel === '/patient-vergessen') { Akte::vergessen($k); $json(['ok' => true]); }
+            if ($rel === '/patient-uebergabe') $json(['code' => Akte::uebergeben($k, (string)($_POST['ziel'] ?? ''), (string)($_POST['kontext'] ?? ''))]);
+            $p = Akte::ausUebergabe($k, tf_t2med($k), (string)($_POST['von'] ?? ''), (string)($_POST['code'] ?? ''));
+            $json(['ok' => true, 'name' => trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? ''))]);
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $json(['error' => $e->getMessage()], 409);
+        }
+    }
     if (in_array($rel, ['/verzeichnis/schritt', '/anrufe/waehlen'], true)) {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['fehler' => 'POST erforderlich.'], 405);
-        if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $ein = json_decode((string)file_get_contents('php://input', false, null, 0, 4096), true);
         $ein = is_array($ein) ? $ein : [];
         try {
@@ -100,8 +138,10 @@ try {
             if (Akte::istStart((string)($ein['code'] ?? ''))) {
                 if (!$darfVorgaenge) $json(['fehler' => 'Für Akteneinträge und SMS an Patienten fehlt das Recht „Anliegen“.'], 403);
                 $ziel = 'akte';
-                Akte::einloesen((string)$ein['code'], tf_t2med($k), $k, null, $ziel);
-                $json(['ok' => true, 'akte' => true, 'weiter' => tf_basis() . ($ziel === 'sms' ? '/sms' : '/?akte=1')]);
+                $p = Akte::einloesen((string)$ein['code'], tf_t2med($k), $k, null, $ziel);
+                // Kontext und Name für den Patienten dieses Tabs (andere Module übernehmen ihn beim Öffnen).
+                $json(['ok' => true, 'akte' => true, 'weiter' => tf_basis() . ($ziel === 'sms' ? '/sms' : '/?akte=1'), 'kontext' => (string)(Akte::aktuell($k)['kontext'] ?? ''),
+                    'name' => trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? '')), 'geburtsdatum' => (string)($p['geburt'] ?? '')]);
             }
             // Telefonverzeichnis aus T2med laden (Schritt für Schritt, mit dem Code aus dem Aufruf)
             if (!$darfPatienten && !$admin) $json(['fehler' => 'Für das Telefonverzeichnis fehlt das Recht „Patienten suchen“.'], 403);
@@ -109,16 +149,6 @@ try {
         } catch (InvalidArgumentException | RuntimeException $e) {
             $json(['fehler' => $e->getMessage()], 422);
         }
-    }
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
-        exit;
     }
     if (preg_match('#^/ansage/([a-z][a-z0-9_]{0,63})\.wav$#D', $rel, $m)) {
         // Erzeugte Ansage zum Anhören auf der Seite „Sprachmenü“ (feste Praxistexte, keine Anruferdaten).
@@ -146,7 +176,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (!$darfSprachmenue) { http_response_code(403); echo json_encode(['fehler' => 'Dafür fehlt das Recht.']); exit; }
-        if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) { http_response_code(403); echo json_encode(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.']); exit; }
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) { http_response_code(403); echo json_encode(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.']); exit; }
         try {
             $bytes = (string)file_get_contents('php://input', false, null, 0, Anlage::WARTEMUSIK_MAX + 1);
             echo json_encode(['ok' => true, 'meldung' => Anlage::wartemusikHochladen(Anlage::laden(), $bytes, $k)], JSON_UNESCAPED_UNICODE);
@@ -160,11 +190,22 @@ try {
         // Liste aus T2med (CSV): Die Datei kommt roh in Teilen (?von=<Stelle>&gesamt=<Größe>), danach liest „…/lesen“ sie in kurzen
         // Schritten und rechnet den Vergleich; die Seite zeigt daraus den Fortschritt. Antwort als JSON.
         if (!$darfBuch) $json(['fehler' => 'Dafür fehlt das Recht „Telefonbuch bearbeiten“.'], 403);
-        if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             if ($rel === '/telefonbuch/einlesen/lesen') $json(['ok' => true] + Verzeichnis::importLesen(0.7));
             $bytes = (string)file_get_contents('php://input', false, null, 0, Verzeichnis::TEIL_MAX + 1);
             $json(['ok' => true] + Verzeichnis::importTeil($bytes, (int)($_GET['von'] ?? 0), (int)($_GET['gesamt'] ?? strlen($bytes))));
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            $json(['fehler' => $e->getMessage()], 422);
+        }
+    }
+    if ($rel === '/firmware' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        // Firmware der Telefone (nur Admins): Die Datei kommt roh in Teilen (?modell=D735&von=<Stelle>&gesamt=<Größe>); Antwort als JSON.
+        if (!$admin) $json(['fehler' => 'Das dürfen nur Admins.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            $bytes = (string)file_get_contents('php://input', false, null, 0, Anlage::FIRMWARE_TEIL + 1);
+            $json(['ok' => true] + Anlage::firmwareTeil((string)($_GET['modell'] ?? ''), $bytes, (int)($_GET['von'] ?? 0), (int)($_GET['gesamt'] ?? 0), rawurldecode((string)($_SERVER['HTTP_X_TELEFON_DATEI'] ?? '')), $k));
         } catch (InvalidArgumentException | RuntimeException $e) {
             $json(['fehler' => $e->getMessage()], 422);
         }
@@ -219,7 +260,7 @@ try {
         if (!$darfAnrufe) $k->verweigern();
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
-        echo Ansicht::anrufeStand(Anrufe::stand(Anlage::laden()), $k->csrf(), $darfWaehlen);
+        echo Ansicht::anrufeStand(Anrufe::stand(Anlage::laden()), $k->csrf(), $darfWaehlen, ($_GET['ziel'] ?? '') === 'start' ? '/' : '/anrufe');
         exit;
     }
     if ($rel === '/hinweise') {
@@ -227,11 +268,38 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
-        echo json_encode(['hinweise' => $darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // Warteschlange: Nach der Anmeldung meldet sich ein Telefon wieder an, das das Abmelden am PC abgemeldet hat; „abmelden“ sagt der Basis,
+        // wohin sie beim Abmelden melden soll (nur mit Recht, eingeschalteter Einstellung und eigenem Telefon).
+        $zusatz = [];
+        $ziel = false;
+        if ($darfSchlange && Anrufe::abmeldenAn()) {
+            $cfg = Anlage::laden();
+            Anrufe::nachAnmeldung($k, $cfg);
+            $ziel = Anrufe::meinTelefon($k, $cfg) !== '';
+        }
+        // Rufgruppen folgen der Person: nach Anmeldung oder Platzwechsel umschalten; beim Abmelden wieder abmelden.
+        if ($darfRufgruppen && is_file(Anlage::$data . '/rufgruppen-person.json')) {
+            $w = Anrufe::folgenWunsch($k->benutzer());
+            if ($w['normal'] || $w['specialist']) $ziel = Anrufe::folgen($k, Anlage::laden()) !== '' || $ziel;
+        }
+        if ($ziel && $k->csrf() !== '') $zusatz['abmelden'] = ['ziel' => tf_basis() . '/warteschlange-ab', 'marke' => Anrufe::abmeldenMarke($k->csrf())];
+        echo json_encode($zusatz + ['hinweise' => $darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+    if ($rel === '/warteschlange-ab') {
+        // Aufruf der Basis beim Abmelden am PC: eigenes Telefon von der Warteschlange abmelden (Marke der Sitzung, keine Eingaben).
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') { http_response_code(405); echo '{"error":"Nur POST."}'; exit; }
+        if ((!$darfSchlange && !$darfRufgruppen) || $k->csrf() === '' || !hash_equals(Anrufe::abmeldenMarke($k->csrf()), (string)($_SERVER['HTTP_X_PRAXISHERZ_ABMELDEN'] ?? ''))) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
+        try { $nr = $darfSchlange ? Anrufe::beimAbmelden($k, Anlage::laden()) : ''; } catch (RuntimeException) { $nr = ''; }
+        $gr = $darfRufgruppen ? Anrufe::folgenEnde($k) : '';
+        echo json_encode(['ok' => true, 'telefon' => $nr, 'rufgruppen' => $gr]);
         exit;
     }
     if ($rel === '/leiste') {
-        // Live-Leiste der Startseite (alle 10 s): nur Zustand, Zahl der Gespräche und der Wartenden, keine Nummern.
+        // Live-Leiste der Startseite (alle 10 s): nur Zustand, Zahl der Gespräche und der Wartenden, keine Nummern. Nur für die, die die Startseite sehen.
+        if (!$darfVorgaenge && !$darfRuecksprache) $k->verweigern();
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
         echo Ansicht::leisteStand(Anlage::status());
@@ -264,7 +332,7 @@ try {
     $cfg = Anlage::laden();
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && $rel === '/sms') {
         // SMS an Patienten: eigene Aktionen (Recht „Anliegen“ ist oben geprüft).
-        if (!$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if (!$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         try {
             if (($_POST['aktion'] ?? '') === 'sms-vergessen') { Akte::vergessen($k); $meldung = 'Patient aus T2med vergessen.'; }
             else $meldung = Sms::senden($k, tf_t2med($k), (string)(($_POST['an_frei'] ?? '') !== '' ? $_POST['an_frei'] : ($_POST['an'] ?? '')), (string)($_POST['text'] ?? ''), !empty($_POST['akte']), Antworttexte::laden()['kuerzel']);
@@ -272,13 +340,13 @@ try {
             $fehler = $e->getMessage();
         }
     } elseif (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-        if (!$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if (!$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen',
                 'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
-            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'anrufen', 'mein-telefon', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'];
+            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'];
             // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
             $rsStatus = $vorgang ? Vorgaenge::stand((string)($_POST['id'] ?? ''))['status'] : '';
             $vorgangErlaubt = $darfVorgaenge ? ($aktion !== 'vorgang-zurueck' || $darfRuecksprache || $admin)
@@ -286,18 +354,19 @@ try {
             if (!$admin && !in_array($aktion, $nur, true)) throw new InvalidArgumentException('Das dürfen nur Admins.');
             $erlaubt = match (true) {
                 $vorgang => $vorgangErlaubt && in_array($rel, ['/', '/vorgaenge'], true),
-                $aktion === 'rufgruppe-schalten', $aktion === 'rufgruppen-speichern' => $darfRufgruppen && $rel === '/rufgruppen',
+                $aktion === 'rufgruppe-schalten', $aktion === 'rufgruppen-speichern', $aktion === 'rufgruppen-folgen' => $darfRufgruppen && $rel === '/rufgruppen',
                 $aktion === 'anrufen' => $darfWaehlen && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
-                $aktion === 'mein-telefon' => ($darfWaehlen || $darfAnrufe) && $rel === '/anrufe',
+                $aktion === 'mein-telefon' => ($darfWaehlen || $darfAnrufe || $darfSchlange) && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
+                $aktion === 'warteschlange' => $darfSchlange && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'antworttexte-speichern' => $darfVorgaenge && $rel === '/antworttexte',
                 in_array($aktion, ['buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'], true) => $darfBuch && $rel === '/telefonbuch',
                 in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
-                $aktion === 'ki-speichern' => $admin && $rel === '/einstellungen',
+                $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden' => $admin && $rel === '/einstellungen',
                 default => $darfNebenstellen,
             };
             if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht.');
             $neu = match ($aktion) {
-                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'rufgruppe-schalten', 'rufgruppen-speichern', 'anrufen', 'mein-telefon', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
+                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rufgruppe-schalten', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
@@ -313,6 +382,9 @@ try {
                 'nebenstelle-speichern' => Anlage::nebenstelleSpeichern($cfg, $_POST),
                 'nebenstelle-mac' => Anlage::nebenstelleMac($cfg, $_POST),
                 'prov-speichern' => Anlage::provisionierungSpeichern($cfg, $_POST),
+                'tasten-speichern' => Anlage::tastenSpeichern($cfg, $_POST),
+                'nebenstelle-tasten' => Anlage::nebenstelleTasten($cfg, $_POST),
+                'firmware-loeschen' => null,
                 'prov-schluessel-neu' => Anlage::provisionierungSchluesselNeu($cfg),
                 'nebenstelle-loeschen' => Anlage::nebenstelleLoeschen($cfg, (string)($_POST['nummer'] ?? '')),
                 'passwort-neu' => Anlage::nebenstellePasswortNeu($cfg, (string)($_POST['nummer'] ?? ''), $k),
@@ -339,13 +411,24 @@ try {
                 $meldung = 'Liste eingelesen: ' . implode(', ', $teile) . '.';
             } elseif ($aktion === 'antworttexte-speichern') {
                 Antworttexte::speichern($_POST);
+                if ($admin) {
+                    Akte::ohneAkteSetzen(($_POST['ohne_akte'] ?? '') === '1');
+                    if (isset($_POST['patient_merken'])) Akte::merkenSetzen((string)$_POST['patient_merken']);
+                }
                 $meldung = 'Antworttexte gespeichert.';
             } elseif ($aktion === 'anrufen') {
                 $meldung = Anrufe::waehlen($k, $cfg, (string)($_POST['nummer'] ?? ''));
+            } elseif ($aktion === 'ws-abmelden') {
+                Anrufe::abmeldenSetzen(($_POST['abmelden'] ?? '') === '1');
+                $meldung = 'Gespeichert.';
+            } elseif ($aktion === 'warteschlange') {
+                $meldung = Anrufe::warteschlange($k, $cfg, ($_POST['an'] ?? '') === '1');
             } elseif ($aktion === 'mein-telefon') {
                 $fuerPlatz = ($_POST['platz'] ?? '') === '1';
                 Anrufe::meinTelefonSetzen($k, $cfg, (string)($_POST['nummer'] ?? ''), $fuerPlatz);
                 $meldung = $fuerPlatz ? 'Gespeichert. Wer an diesem Arbeitsplatz arbeitet, wählt von selbst mit diesem Telefon.' : 'Gespeichert. Beim Wählen klingelt zuerst dieses Telefon.';
+            } elseif ($aktion === 'rufgruppen-folgen') {
+                $meldung = Anrufe::folgenSetzen($k, $cfg, ($_POST['normal'] ?? '') === '1', ($_POST['specialist'] ?? '') === '1');
             } elseif ($aktion === 'rufgruppe-schalten') {
                 $meldung = Anlage::rufgruppeSchalten($_POST);
             } elseif ($aktion === 'rufgruppen-speichern') {
@@ -365,9 +448,20 @@ try {
                     'vorgang-kommentar' => (function () use ($k, $id) { Vorgaenge::kommentieren($k, $id, (string)($_POST['text'] ?? '')); return 'Kommentar gespeichert.'; })(),
                     'vorgang-akte' => (function () use ($k, $id) {
                         $v = null;
-                        foreach (['offen', 'erledigt'] as $bereich) foreach (Vorgaenge::liste($k, $bereich) as $x) if ($x['id'] === $id) $v = $x;
+                        $war = '';
+                        foreach (['offen', 'erledigt'] as $bereich) foreach (Vorgaenge::liste($k, $bereich) as $x) if ($x['id'] === $id) { $v = $x; $war = $bereich; }
                         if ($v === null || isset($v['fehler'])) throw new InvalidArgumentException('Anliegen nicht gefunden.');
-                        Akte::schreiben($k, tf_t2med($k), $id, $v, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel']);
+                        $ohne = (string)($_POST['ohne'] ?? '');
+                        if ($ohne !== '') {
+                            // ohne Aufruf aus der Akte: Patient aus dem Telefonbuch, hier auf dem Server neu ermittelt
+                            $d = $v['daten'];
+                            $treffer = Verzeichnis::passende([(string)($d['telefon'] ?? ''), (string)($d['id'] ?? '')], (string)($d['vorname'] ?? ''), (string)($d['nachname'] ?? ''), (string)($d['geburtsdatum'] ?? ''));
+                            Akte::schreibenOhneAkte($k, tf_t2med($k), $id, $v, $treffer, $ohne, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel']);
+                        } else {
+                            Akte::schreiben($k, tf_t2med($k), $id, $v, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel']);
+                        }
+                        // ein Klick für beides (Wunsch des Nutzers 11.12.2026): Haken „Danach als erledigt markieren“, vorbelegt bei offenen Anliegen
+                        if ($war === 'offen' && !empty($_POST['erledigt'])) { Vorgaenge::erledigen($k, $id); return 'Akteneintrag in T2med geschrieben und Anliegen als erledigt markiert.'; }
                         return 'Akteneintrag in T2med geschrieben.';
                     })(),
                     'akte-vergessen' => (function () use ($k) { Akte::vergessen($k); return 'Patient aus T2med vergessen.'; })(),
@@ -391,6 +485,12 @@ try {
                 $meldung = 'Whisper wird entfernt.';
             } elseif ($aktion === 'ki-speichern') {
                 $meldung = Ki::speichern($k, $_POST);
+            } elseif ($aktion === 'live-speichern') {
+                $meldung = Live::speichern($k, $_POST);
+                if (Live::laden()['an'] && ($cfg['kienzlefon']['aktiv'] ?? false) && Anlage::ttsBereit()) {
+                    try { Anlage::auftrag('erzeugen'); $meldung .= ' Die Ansagen des Gesprächs werden jetzt erzeugt (einige Minuten); danach meldet sich die KI.'; }
+                    catch (InvalidArgumentException) { $meldung .= ' Ein Auftrag läuft noch; bitte danach unter Einstellungen → Sprachmenü und Stimme „Ansagen erzeugen“ wählen.'; }
+                }
             } elseif ($aktion === 'einfach-speichern') {
                 $r = Anlage::speichern($neu, $k);
                 $cfg = $neu;
@@ -425,6 +525,9 @@ try {
             } elseif ($aktion === 'verzeichnis-loeschen') {
                 Verzeichnis::loeschen();
                 $meldung = 'Alle Patienten aus dem Telefonbuch gelöscht. Feste Nummern sind geblieben.';
+            } elseif ($aktion === 'firmware-loeschen') {
+                Anlage::firmwareLoeschen((string)($_POST['modell'] ?? ''), $k);
+                $meldung = 'Firmware gelöscht. Die Telefone dieses Modells bekommen keine Firmware-Adresse mehr.';
             } elseif ($aktion === 'zugang-zeigen') {
                 // Heikle Anzeige: Passwort eines Telefons nur nach frischer Bestätigung (Passwort+OTP oder Passkey).
                 if (!$k->frischBestaetigt(900)) { header('Location: ' . $k->bestaetigenAdresse($base . '/einstellungen?b=telefone'), true, 303); exit; }
@@ -460,6 +563,7 @@ try {
     // Knöpfe im Seitenkopf: auf jeder Seite dieselben (docs/MODUL-GESTALTUNG.md).
     Ansicht::$sprachmenue = $darfSprachmenue && (bool)($cfg['kienzlefon']['aktiv'] ?? false);
     Ansicht::$anrufe = $darfAnrufe;
+    Ansicht::$startseite = $startseite;
     Ansicht::$rufgruppen = $darfRufgruppen && (bool)($cfg['kienzlefon']['rufgruppen'] ?? false);
     Ansicht::$vorgaenge = $darfVorgaenge ? Vorgaenge::anzahlOffen() : ($darfRuecksprache ? Vorgaenge::meine($k->benutzer())['ruecksprache'] : null);
     Ansicht::$einstellungen = $darfNebenstellen;
@@ -483,20 +587,24 @@ try {
         if ($darfBuch && $art === 'patient' && $eintrag === null && Verzeichnis::importOffen()) {
             try { $import = Verzeichnis::abgleich(); } catch (InvalidArgumentException $e) { $fehler ??= $e->getMessage(); Verzeichnis::importAbbrechen(); }
         }
-        $inhalt = Ansicht::telefonbuch(['art' => $art, 'q' => $q, 'gruppe' => $gruppe, 'liste' => Verzeichnis::liste($art, $q, $gruppe), 'gruppen' => Verzeichnis::gruppen(), 'stand' => Verzeichnis::stand(),
+        $inhalt = BuchAnsicht::telefonbuch(['art' => $art, 'q' => $q, 'gruppe' => $gruppe, 'liste' => Verzeichnis::liste($art, $q, $gruppe), 'gruppen' => Verzeichnis::gruppen(), 'stand' => Verzeichnis::stand(),
             'eintrag' => $eintrag, 'neu' => $darfBuch && isset($_GET['neu']) && $eintrag === null, 'einlesen' => isset($_GET['einlesen']), 'import' => $import, 'darf' => $darfBuch, 'csrf' => $k->csrf()], $meldung, $fehler);
     } elseif ($rel === '/sms') {
         $akte = Akte::aktuell($k);
+        // Ohne Aufruf aus T2med: Patient aus dem Telefonbuch (Patientenwahl der Basis, ?nr=<Patientennummer>) liefert seine Handynummern.
+        $nr = is_string($_GET['nr'] ?? null) ? (string)$_GET['nr'] : '';
+        $buch = $akte === null && $darfPatienten && $nr !== '' ? Verzeichnis::nachPatientennummer($nr) : null;
         $gesendet = array_map(fn($e) => $e + ['stand' => $k->nachricht($e['job'])], Sms::liste($k));
-        $inhalt = Ansicht::sms(['patient' => $akte['patient'] ?? null, 'bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => $k->praxis(), 'texte' => Antworttexte::laden()['texte'], 'gesendet' => $gesendet,
+        $inhalt = Ansicht::sms(['patient' => $akte['patient'] ?? null, 'buch' => $buch, 'wahl' => $akte === null && $darfPatienten, 'nr' => preg_match('/^[0-9]{1,12}$/D', $nr) ? $nr : '', 'bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => $k->praxis(), 'texte' => Antworttexte::laden()['texte'], 'gesendet' => $gesendet,
             'text' => $fehler !== null ? (string)($_POST['text'] ?? '') : '', 'an' => $fehler !== null ? (string)($_POST['an_frei'] ?? '') : '', 'csrf' => $k->csrf()], $meldung, $fehler);
     } elseif ($rel === '/antworttexte') {
-        $inhalt = Ansicht::antworttexte(Antworttexte::laden(), $k->csrf(), $meldung, $fehler);
+        $inhalt = Ansicht::antworttexte(Antworttexte::laden() + ['admin' => $admin, 'ohne_akte' => Akte::ohneAkteAn(), 'patient_merken' => Akte::merken(), 'ohne_zugang' => method_exists($k, 't2medZugang') && $k->t2medZugang(0) !== null], $k->csrf(), $meldung, $fehler);
     } elseif ($rel === '/statistik') {
         $zeitraum = isset(Statistik::ZEITRAUM[(string)($_GET['zeitraum'] ?? '')]) ? (string)$_GET['zeitraum'] : 'woche';
-        $inhalt = Ansicht::statistik(Statistik::auswerten($zeitraum), $zeitraum);
+        $inhalt = StatistikAnsicht::statistik(Statistik::auswerten($zeitraum), $zeitraum);
     } elseif ($rel === '/anrufe') {
-        $inhalt = Ansicht::anrufe(Anrufe::stand($cfg), $cfg, $k->csrf(), $darfWaehlen, Anrufe::meinTelefon($k, $cfg), $meldung, $fehler, $k->arbeitsplatz(), Anrufe::platzTelefon($k, $cfg));
+        $stand = Anrufe::stand($cfg);
+        $inhalt = Ansicht::anrufe($stand, $cfg, $k->csrf(), $darfWaehlen, Anrufe::meinTelefon($k, $cfg), $meldung, $fehler, $k->arbeitsplatz(), Anrufe::platzTelefon($k, $cfg), $schlangeVon($stand, Anrufe::meinTelefon($k, $cfg)));
     } elseif ($rel === '/rufgruppen') {
         try {
             $daten = Anlage::rufgruppenLesen();
@@ -504,7 +612,7 @@ try {
             $daten = ['bereit' => false];
             $fehler ??= $e->getMessage();
         }
-        $inhalt = Ansicht::rufgruppen($daten, $k->csrf(), $admin, $meldung, $fehler);
+        $inhalt = Ansicht::rufgruppen($daten + ['folgen' => Anrufe::folgenWunsch($k->benutzer()), 'mein' => Anrufe::meinTelefon($k, $cfg)], $k->csrf(), $admin, $meldung, $fehler);
     } elseif ($startseite && in_array($rel, ['/', '/vorgaenge'], true)) {
         $nurRs = !$darfVorgaenge;
         $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : ($nurRs ? 'ruecksprache' : 'neu');
@@ -529,7 +637,8 @@ try {
             $letzte = is_array($jobs) ? end($jobs) : null;
             if (is_array($letzte)) $stand[(string)$vid] = $k->nachricht((string)($letzte['job'] ?? '')) + ['zeit' => (int)($letzte['zeit'] ?? 0)];
         }
-        $mein = $darfWaehlen ? Anrufe::meinTelefon($k, $cfg) : '';
+        $mein = $darfWaehlen || $darfAnrufe || $darfSchlange ? Anrufe::meinTelefon($k, $cfg) : '';
+        $standLive = $darfAnrufe || ($darfSchlange && $mein !== '') ? Anrufe::stand($cfg) : [];
         $meinName = $mein;
         foreach ($cfg['nebenstellen'] ?? [] as $n) if ((string)$n['nummer'] === $mein && trim((string)$n['name']) !== '') $meinName = $mein . ' ' . $n['name'];
         $patienten = null;
@@ -537,10 +646,17 @@ try {
             $d = $auswahl['daten'];
             $patienten = Verzeichnis::passende([(string)($d['telefon'] ?? ''), (string)($d['id'] ?? '')], (string)($d['vorname'] ?? ''), (string)($d['nachname'] ?? ''), (string)($d['geburtsdatum'] ?? ''));
         }
+        // Akteneintrag ohne Aufruf aus der Akte: nur mit Einstellung, Anmeldung der Basis und eindeutigem Patienten im Telefonbuch
+        $ohneAkte = $akte === null && $darfVorgaenge && $patienten && $auswahl !== null && Akte::ohneAkteAn() && method_exists($k, 't2medZugang') && $k->t2medZugang(60) !== null
+            ? Akte::ohneAkteTreffer($auswahl, $patienten) : null;
         $inhalt = Ansicht::start($liste, $bereich, Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
-            'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $meinName, 'status' => $status, 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
+            // Vorbelegung des Wählfelds aus einem anderen Modul (z. B. „Absender anrufen“ in Dokumente): nur eine Nummer, gewählt wird erst auf Knopfdruck.
+            'nummer_vor' => is_string($_GET['waehlen'] ?? null) && preg_match('/^\+?[0-9]{3,20}$/D', $_GET['waehlen']) ? $_GET['waehlen'] : '',
+            'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $meinName, 'status' => $status,
+            'anrufe' => $darfAnrufe, 'stand' => $darfAnrufe ? $standLive : [], 'schlange' => $schlangeVon($standLive, $mein), 'darf_schlange' => $darfSchlange, 'cfg' => $cfg, 'platz' => $k->arbeitsplatz(), 'platz_telefon' => Anrufe::platzTelefon($k, $cfg), 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
             'aerzte' => $darfVorgaenge ? Vorgaenge::aerzte($k->personen(), $k->benutzer()) : [], 'verzeichnis' => $darfPatienten && Verzeichnis::stand()['anzahl'] > 0,
-            'akte' => $akte !== null ? ['patient' => $akte['patient'], 'bis' => (int)$akte['bis']] : ($darfVorgaenge ? [] : null), 'akte_neu' => isset($_GET['akte']),
+            'akte' => $akte !== null ? ['patient' => $akte['patient'], 'bis' => (int)$akte['bis']] : ($darfVorgaenge ? ($ohneAkte !== null ? ['ohne' => $ohneAkte] : []) : null), 'akte_neu' => isset($_GET['akte']),
+            'ich_name' => $k->name() ?: $k->benutzer(),
             'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'antworttexte' => Antworttexte::laden(), 'stand' => $stand]]
             + ($darfPatienten ? ['patienten' => $patienten ?? []] : []), $meldung, $fehler);
     } elseif ($rel === '/sprachmenue') {
@@ -551,14 +667,14 @@ try {
             $fehler ??= $e->getMessage();
         }
         if ($meldung === null && isset($_GET['hochgeladen'])) $meldung = 'Eigene Wartemusik eingerichtet und eingeschaltet.';
-        Ansicht::$zeitenZentral = $k->verbindung('zeiten') !== null;
-        $inhalt = Ansicht::sprachmenue($daten, $k->csrf(), $meldung, $fehler, (string)($cfg['kienzlefon']['wartemusik'] ?? 'klingelzeichen'));
+        EinstAnsicht::$zeitenZentral = $k->verbindung('zeiten') !== null;
+        $inhalt = EinstAnsicht::sprachmenue($daten, $k->csrf(), $meldung, $fehler, (string)($cfg['kienzlefon']['wartemusik'] ?? 'klingelzeichen'));
     } elseif ($rel === '/einstellungen') {
         $leitung = $admin && preg_match('/^[a-z0-9]{1,12}$/D', (string)($_GET['leitung'] ?? '')) ? (string)$_GET['leitung'] : null;
         $server = preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')) ?: 'Adresse des Servers';
         $tv = $k->verbindung('t2med') ?? [];
         Ansicht::$t2med = ['eingerichtet' => trim((string)($tv['base_url'] ?? '')) !== '', 'ohne_schluessel' => trim((string)($tv['base_url'] ?? '')) !== '' && trim((string)($tv['api_key'] ?? '')) === ''];
-        $inhalt = Ansicht::einstellungen($cfg, $status, $k->csrf(), $admin, $leitung, $zugang, (string)$server, $meldung, $fehler);
+        $inhalt = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), $admin, $leitung, $zugang, (string)$server, $meldung, $fehler);
     } else {
         $kanaele = $admin && $rel === '/anlage' && ($status['laeuft'] ?? false) ? Anlage::kanaele() : null;
         $inhalt = Ansicht::uebersicht($cfg, $status, $darfNebenstellen, tf_fax_bereit(), $meldung, $fehler, $rel === '/anlage' ? '/anlage' : '/', $kanaele, $k->csrf());

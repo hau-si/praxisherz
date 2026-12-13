@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /**
  * Bausteine einer Vorlage (Editor C, Wunsch des Nutzers am 27.11.2026):

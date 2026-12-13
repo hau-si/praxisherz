@@ -1,5 +1,221 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.50
+
+- **Abwesenheiten für die Vertretung beim Vidieren (Auftrag des Nutzers 13.12.2026):** Ist das Modul Dokumente installiert, schreibt Personal in den gemeinsamen Austauschordner `dokumente_personal` die Datei `abwesend.json`: je Tag von heute bis in drei Wochen die Anmeldenamen der Personen mit genehmigter ganztägiger Abwesenheit. **Nie** die Art (Urlaub, krank …), kein Name, kein Grund. Geschrieben wird nach Eintragen, Genehmigen und Streichen sowie einmal am Tag (`Urlaub::abwesendMelden`). Halbe Tage und offene Anträge zählen nicht. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.49
+
+- **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** Der Dienstplan kennt nur noch die Form „Minute:Platz“ für Arbeitsplatzwechsel (Felder `w1um/w1platz` …). Die frühere Form „1,2“ je Block und die Felder `platz2/platz3` gibt es nicht mehr; vorhandene Dienste, Schichten und Musterwochen in der alten Form stellt die Datenbank-Migration (DB 19) einmal um. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.48
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-personal` (vorher `ks-personal`), Datenordner `/var/lib/praxisherz/personal`, Dienste `praxisherz-personal-…`, Programm unter `/opt/praxisherz/personal`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.47
+
+Sieben weitere Verbesserungen, dazu Arbeitszeugnis mit Klickvorlagen und Einarbeitungsplan (Onboarding); Auftrag des Nutzers vom 12.12.2026
+(„alle sieben bauen, auch ein Führungszeugnis-Vorlage mit Klickvorlagen für mittel – gut – sehr gut, auch ein Onboarding planen“). Das
+„Führungszeugnis“ ist als **Arbeitszeugnis** umgesetzt (ein behördliches Führungszeugnis stellt nur das Bundesamt für Justiz aus); „mittel“ heißt im
+Zeugnis „befriedigend“. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im Browser angesehen**; nur mit Tests. Datenbankschema 18 (läuft beim
+ersten Aufruf von selbst). Zeugnistexte und Checklisten sind Vorschläge, **nicht rechtlich geprüft**.
+
+- **Team → Fortbildungen** (neue Ansicht, Recht `fortbildungen`): Tabelle Person × Art mit Stand (fehlt, fällig, in Ordnung), Knopf „Übersicht
+  drucken“ (`GET /personal/fortbildungen-druck`, eigene Druckseite), offene Meldungen zum Entscheiden und **„Für mehrere eintragen“**
+  (`Nachweise::fuerAlle`, Aktion `nachweis-alle`): eine Unterweisung einmal mit Art, Datum, Stunden und Häkchen je Person; vorgewählt sind alle,
+  denen die Art fehlt oder bei denen sie fällig ist (`Nachweise::faelligFuer`, Knöpfe Alle/Keine/Fehlt oder fällig).
+- **Fortbildungsnachweis je Person drucken** (`GET /personal/fortbildungen-nachweis?ma=&jahr=`): Einträge des Jahres mit Stundensumme und Soll,
+  Unterschriftszeilen; die Person für sich selbst, mit dem Recht `fortbildungen` für jede. Knopf in „Mein Bereich“ und im Reiter Fortbildungen.
+- **Fortbildung selbst melden** („Mein Bereich“ → Fortbildung melden, `Nachweise::melden`, Tabelle `nachweis_meldungen`): Art, Datum, Stunden,
+  Anbieter, dazu PDFs (`/hochladen?ma=&meldung=`, nur die Person selbst, nur zu eigenen offenen Meldungen). Die Leitung bestätigt (→ normaler
+  Eintrag, Kosten ergänzbar, PDFs hängen dann am Eintrag) oder lehnt mit Antwort ab (PDFs weg, Antwort bleibt der Person sichtbar, sie kann die
+  Zeile entfernen). Hinweis „n gemeldete Fortbildungen warten auf Bestätigung“, Zähler am Reiter. Aktionen `nachweis-melden`, `meldung-zurueck`,
+  `meldung-entscheiden`.
+- **Gesprächsprotokoll als PDF am Gespräch** (Reiter Gespräche, `?pdf=<id>`, `/hochladen?ma=&gespraech=`, Kategorie `gespraech`): nur mit dem
+  Recht `gespraeche` ablegen und öffnen; erscheint nicht in der Dokumentenliste der Akte (dort sehen Personen mit `akte` nichts davon), nicht
+  umbenennbar; Löschen des Gesprächs löst die PDFs (bleiben als Gesprächsprotokolle). `Dokumente::liste(…, $gespraeche)`, `fuerGespraeche`.
+- **Eigene Fristen ändern:** Stift an der Frist (Fristenliste und Stammdaten, `?reiter=stamm&frist=<id>#frist`), `Fristen::aendern`, Aktion
+  `frist-aendern` (Recht `akte`); nicht für erledigte.
+- **Checklisten Einarbeitung (Onboarding) und Austritt** (`src/Checklisten.php`, Tabelle `checkpunkte`, Stammdaten → Checklisten): „Einarbeitungsplan
+  anlegen“ bzw. „Austritts-Checkliste anlegen“ legt je Punkt eine Frist an (Datum = Eintritt bzw. Austritt plus Abstand in Tagen; `fristen.gruppe`,
+  `fristen.selbst`), „Fehlende Punkte nachtragen“ ergänzt nur neue Punkte. Punkte mit „darf die Person selbst abhaken“ erscheinen in „Mein Bereich“
+  unter „Meine Einarbeitung“ mit Knopf; alle anderen hakt die Leitung ab (`Fristen::erledigen(…, $eigene)`). Mitgelieferte Punkte (12 + 8) in
+  Einstellungen → Checklisten änderbar, löschbar, ergänzbar (Aktionen `checkpunkt-speichern|-loeschen`, `checkliste-anlegen`, Recht `akte`).
+- **Arbeitszeugnis** (Reiter „Zeugnis“ in der Akte, Recht `akte`, `src/Zeugnis.php`, Tabelle `zeugnisse`, Entwurf verschlüsselt): Art Arbeits-,
+  Zwischen- oder Ausbildungszeugnis (Vorgabe nach Akte), Anrede, Tätigkeit, Aufgaben (Vorschlag je Berufsgruppe), Zeitraum, Grund des Ausscheidens,
+  **Klickvorlagen je Abschnitt** (Fachwissen, Arbeitsweise, Arbeitserfolg, Verhalten, Gesamt) in den Stufen **sehr gut / gut / befriedigend** in der
+  üblichen Zeugnissprache, Stärken als Freitext, Haken „Fortbildungen des Zeitraums nennen“, „Text aus den Vorlagen erzeugen“ (`POST /zeugnis/vorschau`,
+  JSON) füllt das Textfeld; steht dort Text, wird genau dieser gedruckt. „Speichern und drucken“ → Druckseite `GET /personal/zeugnis?ma=`.
+  Aktionen `zeugnis-speichern|-loeschen`. **Nur Hilfe beim Formulieren**: Wortlaut vor der Übergabe prüfen.
+- Suche der Basis kennt „Fortbildungen im Team“, „Checklisten“, „Arbeitszeugnis“.
+
+## 0.1.0-beta.46
+
+Sieben Verbesserungen rund um Fortbildungen und Dokumente, Auftrag des Nutzers vom 12.12.2026 („alle sieben bauen“). Keine Entwürfe gezeigt.
+**Nicht auf der VM, nicht im Browser angesehen**; nur mit Tests. Keine Änderung am Datenbankschema (bleibt 17).
+
+- **Fortbildungseintrag ändern:** Stift in der Zeile (`?reiter=fortbildungen&nw=<id>#nw`) öffnet das Formular mit den gespeicherten Werten;
+  `Nachweise::aendern` (gleiche Prüfung wie beim Eintragen, „gültig bis“ wird neu gerechnet), Aktion `nachweis-aendern` (Recht `fortbildungen`),
+  Verlaufseintrag „… geändert (jetzt …)“. Die PDFs bleiben am Eintrag.
+- **Fortbildung aus dem Urlaubsplan:** Genehmigte Fortbildungstage der letzten zwölf Monate, zu denen im Zeitraum kein Eintrag (Bereich Fortbildung)
+  steht, erscheinen im Reiter Fortbildungen unter „Aus dem Urlaubsplan“ (`Nachweise::ohneEintrag`); der „+“-Knopf belegt Datum, Stunden (Soll der
+  Tage laut Vertrag, halbe Tage zur Hälfte) und Notiz im Formular „Eintragen“ vor (`?datum=&stunden=&notiz=`, nur geprüfte Werte).
+- **Fristen mit direktem Sprung:** „Mitarbeitergespräch“ → neues Gespräch (Vorlagenwahl), „Nächste Stufe“ → Vertrag mit aufgeklapptem neuen Stand
+  (`?reiter=vertrag&neu=1#stand`), „Neuer Vertragsstand“ → Vertragsstände, Probezeit/Befristung → Stammdaten (`#stammdaten`); je nach Recht
+  (`Ansicht::sprung`, gleiches Bauteil wie der „+“ bei Fortbildungen).
+- **Fortbildungskosten unter Team → Gehalt und Kosten:** Spalte „Fortbildung <Jahr>“ je Person und Kachel „Fortbildungen <Jahr>“ mit der Summe
+  (`Nachweise::kostenJahr`, alle Bereiche, Kalenderjahr; auch für Personen ohne Vertragsstand oder ohne Gehalt). Nur mit Recht `gehalt`.
+- **Fortbildungsstunden mit Soll:** Einstellung „Fortbildungsstunden je Jahr“ unter Einstellungen → Fortbildungen und Nachweise
+  (`fortbildung_soll`, 0 = aus, Aktion `fortbildung-soll`); Akte und Mein Bereich zeigen „Fortbildungsstunden 2026: 12 von 20 Std.“ mit Marke
+  (`Ansicht::stundenZeile`, `Nachweise::stundenJahr` = nur Bereich Fortbildung). Ohne Soll steht die Zahl der Stunden, sobald es welche gibt.
+- **Dokumente suchen:** Suchfeld „Dokument suchen“ ab vier Dokumenten (`[data-pe-doksuche]`, Filter im Browser über `data-titel` = Titel und Bezug;
+  leere Abschnitte verschwinden mit).
+- **Dokument nachträglich zuordnen:** Im Bearbeiten-Formular (Stift) die Auswahl „Gehört zu Fortbildung“ (`Dokumente::aendern(…, ?int $nachweis)`,
+  nur Einträge derselben Person, 0 löst den Bezug; Verlauf „zugeordnet zu …“ bzw. „vom Fortbildungseintrag gelöst“).
+
+## 0.1.0-beta.45
+
+Mindestbesetzung je Berufsgruppe, Wunsch des Nutzers vom 12.12.2026. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im Browser angesehen**; nur mit
+Tests.
+
+- **Mindestbesetzung je Berufsgruppe:** Unter Einstellungen → Urlaub und Stundenkonto gibt es neben der Zahl für alle je eine Zahl für MFA,
+  Auszubildende, Ärztinnen/Ärzte und Sonstige (Einstellungen `urlaub_mindest_<art>`, 0 = nicht prüfen). Geprüft wird jede Zahl über 0
+  (`Urlaub::mindest`, `Urlaub::knapp`).
+- **Anzeige:** Im Urlaubsplan steht die Zahl der Anwesenden rot, sobald eine der Grenzen unterschritten ist; der Hinweis am Feld nennt die Gruppe
+  („MFA 1 von 2“). Ebenso der rote Punkt im Jahresplan des Teams und in „Mein Jahr“.
+- **Beim Genehmigen:** Am Antrag steht, welche Grenze an welchen Tagen unterschritten wäre. Für die Person zählen die Zahl für alle und die ihrer
+  eigenen Berufsgruppe. Genehmigen fragt nach und bleibt möglich.
+- Die Berufsgruppe ist die „Art der Beschäftigung“ aus der Personalakte, nicht eine Gruppe der Benutzerverwaltung.
+
+## 0.1.0-beta.44
+
+Fortbildungen schneller eintragen und Zertifikate dazulegen, Wünsche des Nutzers vom 12.12.2026. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im
+Browser angesehen**; nur mit Tests.
+
+- **Von der offenen Fortbildung direkt zum Eintragen:** In der Fristenliste (Team → Fristen), in „Mein Bereich“ und in der Stand-Liste des Reiters
+  Fortbildungen hat jede fehlende oder fällige Fortbildung einen „+“-Knopf, der das Formular „Eintragen“ der Akte öffnet und die Art vorwählt
+  (`?art=<id>#eintragen`, `Ansicht::eintragenLink`; nur mit dem Recht `fortbildungen`).
+- **PDFs am Fortbildungseintrag:** Nach dem Eintragen führt die Seite zu einem Ablagefeld für diesen Eintrag (`?neu=<id>#neu`); dort lassen sich ein oder
+  mehrere PDFs auf einmal ablegen (Zertifikat, Rechnung, Nachweis, Sonstiges). Die Dateien liegen wie bisher unter „Dokumente“ (neue Art „Rechnungen und
+  Belege“), tragen aber den Bezug zum Eintrag (`dokumente.nachweis`, DB 17; `Dokumente::speichern(…, $nachweis)`, `fuerNachweise`, `loesen`;
+  `Nachweise::eintrag`). Die Tabelle „Alle Einträge“ zeigt je Zeile die PDFs zum Öffnen und ein PDF-Symbol zum Dazulegen; unter „Dokumente“ steht
+  „zu NäPA vom …“ mit Link. Hochladen zu einem Eintrag (`/hochladen?ma=&nachweis=`) und Öffnen solcher PDFs geht mit dem Recht `fortbildungen`, die
+  Person selbst sieht ihre eigenen unter „Meine Zeit“; freie Dokumente der Akte brauchen weiter `akte`. Wird ein Eintrag gelöscht, bleiben die PDFs unter
+  „Dokumente“, nur ohne Bezug (die Rückfrage sagt das).
+- `personal.js`: Ablagefelder nehmen mehrere Dateien nacheinander an (`multiple`) und lesen die Art aus dem Feld in `data-kategorie` (Vorgabe
+  `#pe-kategorie`).
+
+## 0.1.0-beta.43
+
+Urlaubssperren und Warnung zur Mindestbesetzung, Wunsch des Nutzers vom 12.12.2026. Keine Entwürfe gezeigt. **Nicht auf der VM, nicht im Browser
+angesehen**; nur mit Tests.
+
+- **Urlaubssperren** (Einstellungen → Urlaub und Stundenkonto → Urlaubssperren, Recht `urlaub`; Tabelle `urlaubssperren`, DB 16): Zeitraum, freiwilliger
+  Grund (sehen alle) und „gilt für“ alle oder eine Art der Akte (MFA, Auszubildende …). In der Sperre lässt sich kein Urlaub und kein Freizeitausgleich
+  beantragen (`Urlaub::sperreFuer` in `beantragen`); die Praxisleitung trägt weiter ein. Schon genehmigter Urlaub bleibt, ein vorher gestellter offener
+  Antrag ist in der Liste der Anträge markiert. Das Antragsformular nennt die kommenden Sperren, der Kalender im Antrag und „Mein Jahr“ zeigen die Tage
+  mit rotem Strich (`sp`). Aktionen `sperre-neu|sperre-loeschen`.
+- **Mindestbesetzung beim Genehmigen:** Am Antrag stehen die Tage, an denen ohne die Person weniger Leute anwesend wären als unter „Mindestbesetzung“
+  verlangt (`Urlaub::unterbesetzt`; offene Anträge anderer zählen schon als abwesend, Feiertage und Schließtage nicht). „Genehmigen“ fragt dann nach;
+  es bleibt möglich. Vorher war der Antrag nur farbig markiert. Die Mindestbesetzung ist eine Zahl für die ganze Praxis, nicht je Berufsgruppe.
+
+## 0.1.0-beta.42
+
+Drei kleinere Punkte aus der Durchsicht, Auftrag des Nutzers vom 12.12.2026. **Nicht auf der VM, nicht mit echter Karte**; nur mit Tests.
+
+- **Nachtschicht in der Nacht der Zeitumstellung:** Beim Nachtragen und Korrigieren über Mitternacht ist „Gehen“ (und eine Pause nach Mitternacht) jetzt
+  die Uhrzeit am nächsten Kalendertag statt „plus 24 Stunden“ (`Zeiten::pruefen`); vorher stand das Gehen in dieser Nacht eine Stunde daneben. Die
+  Nacht-, Sonntags- und Feiertagsminuten fürs Lohnbüro rechnen nach der Uhr (`Abschluss::zuschlag`). Gestempelte Zeiten waren schon richtig. Die doppelte
+  Stunde im Herbst (2 bis 3 Uhr) lässt sich beim Eintragen von Hand weiterhin nicht unterscheiden.
+- **Umkleidezeit bei schneller Rückkehr:** Wer wieder kommt, bevor die Umkleidezeit des letzten Gehens abgelaufen ist, bekam diese Minuten doppelt. Jetzt
+  endet die Umkleidezeit des Gehens mit dem neuen Kommen (`um_geht` wird gekürzt, `geht_roh` bleibt).
+- **Stempeln mit Karte:** Das Merken „dieses Auflegen ist schon verarbeitet“ geschieht unter der Schreibsperre der Datenbank (`Zeiten::gesperrt|einmal`;
+  Terminal, Anmeldung mit der eigenen Karte, Stempel vom Sichtschutz). Zwei Anfragen im selben Augenblick konnten sonst beide stempeln (Kommen und sofort
+  Gehen).
+
+## 0.1.0-beta.41
+
+Fünf Punkte aus der Durchsicht des Moduls, Auftrag des Nutzers vom 11.12.2026. Keine Entwürfe gezeigt. **Nicht rechtlich geprüft, nicht auf der VM,
+nicht im Browser angesehen**; nur mit Tests.
+
+- **Resturlaub verfällt nur nach bestätigtem Hinweis** (Einstellungen → Urlaub und Stundenkonto, `urlaub_verfall_hinweis`, Vorgabe an): Ist der Hinweis
+  „Resturlaub verfällt“ des Jahres bis zum Verfallstag weder von der Person bestätigt noch von der Praxisleitung als übergeben vermerkt, bleibt der Rest aus dem
+  Vorjahr stehen (`Urlaub::konto` → `bleibt`, `hinweis`; `Urlaub::kenntnis`). Er geht ins nächste Jahr und steht dort wieder im Hinweis. Die Kachel und die
+  Übersicht nennen den Grund. Achtung: Reste, die in früheren Jahren ohne festgehaltenen Hinweis verfallen sind, leben damit wieder auf. Zwischen gesetzlichem
+  und vertraglichem Urlaub wird dabei nicht unterschieden.
+- **Eigene Zeiten nur mit zweiter Person** (Einstellungen → Zeiterfassung, `zeit_zweite`, Vorgabe an): Wer das Recht „Arbeitszeiten aller korrigieren“ hat, ändert
+  die eigene Zeit nur noch wie alle anderen – sofort im Rahmen von „Eigene Korrektur gilt ohne Freigabe“, sonst als Antrag (für jeden Tag möglich), den eine andere
+  Person mit dem Recht freigibt (`Zeiten::zweitePerson`, `Zeiten::beantragen(…, $immer)`). Gibt es keine zweite Person mit dem Recht, den Haken ausschalten.
+- **Krank an einem Tag mit Arbeit ergibt keine Plusstunden mehr:** Die gearbeitete Zeit füllt das Soll des Tages auf; Plus entsteht erst über dem vollen Soll
+  (`Konto::sollTage`, auch für die Monatssumme im Abschluss und in der Tabelle fürs Lohnbüro).
+- **„Krank“ liegt auch über Freizeitausgleich, Sonderurlaub, Fortbildung und Berufsschule** (`Urlaub::UNTER_KRANK`), nicht nur über Urlaub. Der Eintrag darunter
+  bleibt; andere sehen weiter nur ihn bzw. „abwesend“. Regel beim Freizeitausgleich: Er bleibt verbraucht, das Soll des Tages bleibt stehen. In der Monatssumme
+  zählen solche Tage als krank, nicht doppelt.
+- **Genehmigen prüft die Urlaubstage noch einmal** (`Urlaub::fehlt`): Reichen sie nicht mehr, steht der Fehlbetrag rot am Antrag, „Genehmigen“ fragt nach, und der
+  Verlauf vermerkt die Überziehung. Genehmigen bleibt möglich. **Überzogener Urlaub geht als Minus ins nächste Jahr** (bisher fiel er weg); der Rest aus dem Vorjahr
+  lässt sich auch von Hand mit Minus eintragen.
+
+## 0.1.0-beta.40
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Unterreiter (Team, Dienstplan, Urlaub) als `nav.unter-reiter`, Reiter der Akte als `nav.vg-reiter` der Basis (eigene `pe-unter`/`pe-reiter`-Stile bis auf den Abstand entfallen); „Abbrechen“ statt „Schließen“ im Dienstformular; Suchziele der Seitenleiste für Dienstplan nach Arbeitsplätzen, Diensttausch, Urlaubsanträge und Mein Urlaubsjahr; doppelter Suchtreffer „Tarif und Gehaltstabelle“ entfernt. Nicht auf der VM.
+
+## 0.1.0-beta.39
+
+Wünsche des Nutzers vom 11.12.2026 nach der Frage, ob die Zeiterfassung den gesetzlichen Vorgaben genügt. Keine Entwürfe gezeigt. **Nicht rechtlich geprüft,
+nicht auf der VM**; nur mit Tests und in der Vorschau (Chromium, auch 390 px).
+
+- **Pflichtpause wahlweise nicht abziehen** (Einstellungen → Zeiterfassung, `zeit_pause_auto`, Vorgabe an wie bisher): Aus = der Tag wird als „Pause fehlt“ gemeldet,
+  aber nichts abgezogen. Neu in beiden Fällen: Warnung „Pause zu spät“ (mehr als 6 Stunden am Stück, unter 18: 4,5). Die Grenzen 10 Stunden am Tag und 48 Stunden
+  in der Woche prüfen jetzt die gearbeitete Zeit, nicht die gewertete (ein Zeitmodell verdeckte sonst Verstöße).
+- **Zeit außerhalb des Zeitmodells entfällt nie stillschweigend:** Die Praxisleitung entscheidet über jede – „als Überstunden freigeben“ oder „Nicht werten“ mit Grund
+  (`Zeiten::ausserhalbEntscheiden`, `zeit_freigaben.art|grund`); die Entscheidung steht mit Name im Rechenweg und im Verlauf. Ohne Entscheidung lässt sich der Monat
+  nicht abschließen.
+- **Monatsabschluss** (`src/Abschluss.php`, Tabelle `zeit_monate`, DB 15): Nach dem Monatsende bestätigt die Person ihre Zeiten („Meine Zeiten stimmen“, Hinweis auf
+  der Startseite), die Praxisleitung schließt ab (Team → Zeiten, Karte „Monatsabschluss“, einzeln oder alle). Danach sind Zeiten, Korrekturen und Entscheidungen des
+  Monats gesperrt; wieder öffnen nur mit dem Recht `zeiten`, vermerkt im Verlauf. Jede Änderung nimmt die Bestätigung zurück. Abwesenheiten sperrt der Abschluss nicht.
+- **Arbeitszeitnachweis** je Person und Monat zum Drucken (`/personal/nachweis?monat=&ma=`; der eigene oder mit Recht `zeiten`): Tage, Pausen, Summen, Änderungen mit
+  Grund, Stand, Unterschriftszeilen.
+- **Auffälligkeiten** (Team → Zeiten): über 10 Stunden, fehlende oder zu späte Pause, Ruhezeit, über 48 Stunden in der Woche, fehlende Abmeldung, Arbeitstage ohne
+  Zeit und ohne Abwesenheit, bei Minijob die Aufzeichnung innerhalb von sieben Tagen, Sonn- und Feiertagsarbeit ohne freien Werktag als Ersatz, Schutzzeit.
+  Praxisherz meldet nur und sperrt nichts.
+- **Tabelle fürs Lohnbüro** (`/personal/lohn.csv?monat=`, nur Recht `gehalt`): je Person Stunden, Urlaubs- und Krankheitstage, Sonntags-, Feiertags- und Nachtstunden
+  (20–6 Uhr), ausgezahlte Überstunden, bei Stundenlohn der Betrag. Allgemeines Format; die Spalten eines bestimmten Lohnprogramms sind nicht bekannt. Zuschläge nur
+  als Stunden, keine Sätze.
+- **Stundenlohn als Vergütung** je Vertragsstand (`vertraege.lohn_cent`, Modus `stunde`): bezahlt werden die gearbeiteten Stunden; der Monatsbetrag in der Akte ist
+  eine Schätzung aus den Wochenstunden. Hinweis, wenn der Stundenwert unter dem gesetzlichen Mindestlohn liegt (`Tarif::MINDESTLOHN`: 12,82 € ab 2025, 13,90 € ab 2026,
+  14,60 € ab 2027).
+- **Stundenkonto:** Buchungen haben eine Art – Korrektur, Startwert, Auszahlung, Verfall (`konto_buchungen.art`); Auszahlungen stehen in der Tabelle fürs Lohnbüro.
+- **Krankheit:** Vermerk zur Bescheinigung (eAU abgerufen, Papier, nicht nötig; `abwesenheiten.au`); Karte „Krankheit“ unter Team → Zeiten (Recht `urlaub`) meldet
+  fehlende Bescheinigung ab dem vierten Kalendertag und Krankheit über sechs Wochen am Stück. Ob es dieselbe Krankheit ist, weiß Praxisherz nicht.
+- **Mutterschutz:** Abwesenheitsarten „Mutterschutz / Beschäftigungsverbot“ (wie krank: nur Praxisleitung, nie im Verlauf, andere sehen „abwesend“) und „Elternzeit“
+  (kürzt den Urlaub nicht von selbst); Schutzzeit je Akte (Reiter Zeiten, `mitarbeiter.schutz_von|schutz_bis`, ohne Grund): meldet mehr als 8,5 Stunden, Arbeit
+  zwischen 20 und 6 Uhr, Sonn- und Feiertagsarbeit.
+- **Löschfrist** (Einstellungen → Zeiterfassung, `zeit_aufbewahren`, Vorgabe nie, mindestens 2 Jahre): der tägliche Dienst löscht Arbeitszeiten ganzer Kalenderjahre
+  vor der Frist samt Pausen, Protokoll, Anträgen und Abschlüssen (`Abschluss::aufraeumen`).
+- Behoben: Gleichzeitiges Stempeln konnte einen Serverfehler geben (Schreibsperre zuerst); das Löschen einer Akte ließ das Änderungsprotokoll der Zeiten stehen;
+  CSV-Zellen, die mit Tabulator oder Wagenrücklauf beginnen, werden wie Formeln entschärft.
+- Test `tests/abschluss.php`. Vor dem Zusammenführen mit dem Stand von `beta` (beta.38) vollständig getestet, danach nur die Tests des Moduls und der Basis-PHP erneut.
+
+## 0.1.0-beta.38
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 0.1.0-beta.37
+
+- **Einheitlicher (Auftrag des Nutzers 11.12.2026, dritte Durchsicht):** Hinweis „Dienste zum Tausch angeboten“ mit Stufe `warn` (vorher ungültig: ohne Farbe, nicht gezählt).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.36
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** „Letzte Woche entfernen“ (Musterwochen im Dienstplan) mit Löschrückfrage. Das Stempel-Terminal fragt weiter bewusst ohne Hintergrund-Kennung (hält seine Sitzung wach).
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.35
+
+- **Einheitliches Design (Auftrag des Nutzers 11.12.2026):** Knopf „Meine Zeit“ mit Haus-Symbol; höchstens fünf Knöpfe: Wer das Recht „Team“ hat, findet das
+  Stempel-Terminal unter Einstellungen → Zeiterfassung (Konten nur mit Terminal-Recht sehen den Knopf weiter). Nur mit den Tests geprüft, nicht im Browser mit echten Daten, nicht auf der VM.
+
 ## 0.1.0-beta.34
 
 - **Gestempelt und gewertet (Wahl des Nutzers 10.12.2026: Entwurf C, Überstunden freigeben, ohne Kernzeit):** Die Monatsliste (Meine Zeit und Akte → Zeiten)

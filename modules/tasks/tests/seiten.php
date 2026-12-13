@@ -12,16 +12,16 @@ const PERSONEN = [['l' => 'anna', 'n' => 'Anna Muster', 'g' => ['MFA'], 'a' => f
 
 /** Ruft eine Seite auf; liefert Ausgabe mit „#CODE=…“ und „#ORT=…“ (Weiterleitung) am Ende. */
 function aufruf(string $dir, string $uri, string $wer, string $rechte, string $rolle = 'mitarbeiter', ?array $post = null, array $kopf = [], ?string $roh = null): string {
-    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'KIENZLE_PFAD' => '/tasks', 'KIENZLE_BENUTZER' => $wer,
-        'KIENZLE_NAME' => rawurlencode(['anna' => 'Anna Muster', 'ben' => 'Ben Beispiel', 'erika' => 'Dr. med. Erika Beispiel'][$wer] ?? $wer), 'KIENZLE_ROLLE' => $rolle,
-        'KIENZLE_RECHTE' => $rechte, 'KIENZLE_CSRF' => str_repeat('b', 64), 'HTTP_HOST' => 'kienzle.example.org', 'KIENZLE_PERSONEN' => rawurlencode(json_encode(PERSONEN)),
-        'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
+    $server = $kopf + ['REQUEST_URI' => $uri, 'REQUEST_METHOD' => $post !== null || $roh !== null ? 'POST' : 'GET', 'PRAXISHERZ_PFAD' => '/tasks', 'PRAXISHERZ_BENUTZER' => $wer,
+        'PRAXISHERZ_NAME' => rawurlencode(['anna' => 'Anna Muster', 'ben' => 'Ben Beispiel', 'erika' => 'Dr. med. Erika Beispiel'][$wer] ?? $wer), 'PRAXISHERZ_ROLLE' => $rolle,
+        'PRAXISHERZ_RECHTE' => $rechte, 'PRAXISHERZ_CSRF' => str_repeat('b', 64), 'HTTP_HOST' => 'praxisherz.example.org', 'PRAXISHERZ_PERSONEN' => rawurlencode(json_encode(PERSONEN)),
+        'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel']))];
     $get = [];
     parse_str((string)parse_url($uri, PHP_URL_QUERY), $get);
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["tk_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['KIENZLE_DATEN' => "$dir/daten", 'KIENZLE_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', 'PATH' => '/usr/bin:/bin'];
+    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -33,13 +33,16 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
 }
 function db(string $dir): PDO { return new PDO('sqlite:' . $dir . '/daten/tasks.db', null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]); }
 function hinweise(string $o): array { return json_decode(trim(explode("\n#CODE", $o)[0]), true)['hinweise'] ?? []; }
-$post = static fn(array $d) => $d + ['kienzle-csrf' => str_repeat('b', 64)];
+$post = static fn(array $d) => $d + ['praxisherz-csrf' => str_repeat('b', 64)];
 
 // Zugang und Knopfleiste
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
 check(str_contains($o, '#CODE=200') && str_contains($o, '<aside class="side">') && str_contains($o, '<p class="eyebrow">Aufgaben</p><h1>Meine Aufgaben</h1>') && str_contains($o, 'Heute bin ich:'), 'Startseite im Rahmen');
-check(str_contains($o, 'href="/tasks/" aria-current="page"><svg') && str_contains($o, 'href="/tasks/team"') && str_contains($o, 'href="/tasks/geraete"') && str_contains($o, 'href="/tasks/verlauf"')
-    && !str_contains($o, 'href="/tasks/listen"'), 'Knopfleiste mit Symbolen, ohne „Listen“ für die MFA');
+check(str_contains($o, 'href="/tasks/" aria-current="page"><svg') && str_contains($o, 'href="/tasks/team"') && str_contains($o, 'href="/tasks/bestellung"') && str_contains($o, 'Material')
+    && !str_contains($o, 'href="/tasks/listen"') && substr_count(explode('</header>', $o)[0], 'class="button ') <= 5, 'Knopfleiste mit höchstens fünf Knöpfen, ohne „Einstellungen“ für die MFA');
+$g = aufruf($dir, '/tasks/geraete', 'anna', 'abhaken');
+check(str_contains($g, '<nav class="unter-reiter" aria-label="Material">') && str_contains($g, 'href="/tasks/geraete" aria-current="page"') && str_contains($g, 'href="/tasks/vorrat"'), 'Gerätebuch als Reiter unter „Material“');
+check(str_contains(aufruf($dir, '/tasks/verlauf', 'anna', 'abhaken'), 'href="/tasks/verlauf" aria-current="page"'), 'Verlauf als Reiter unter „Team“');
 check(str_contains($o, 'Bitte oben den Arbeitsplatz für heute wählen'), 'Hinweis ohne Arbeitsplatz');
 check(str_contains(aufruf($dir, '/tasks/', 'anna', ''), '#CODE=403'), 'ohne Recht kein Zugang');
 check(str_contains(aufruf($dir, '/tasks/listen', 'anna', 'abhaken'), '#CODE=403'), '„Listen“ nur mit Recht');
@@ -116,8 +119,8 @@ check(str_contains(aufruf($dir, '/tasks/geraete?geraet=1&reiter=wartungen', 'ben
 $lesen = aufruf($dir, '/tasks/geraete?geraet=1', 'anna', 'abhaken');
 check(str_contains($lesen, 'reiter=dokumente" class="on"') && !str_contains($lesen, 'data-hochladen') && !str_contains($lesen, 'geraet-loeschen') && str_contains(aufruf($dir, '/tasks/geraete?geraet=1&reiter=stamm', 'anna', 'abhaken'), '<th>Seriennummer</th><td>4711-0001</td>'), 'ohne Recht: Akte nur lesen');
 $pdf = "%PDF-1.4\n% erfundenes Beispiel\n";
-$csrf = ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64), 'HTTP_X_TASKS_DATEI' => rawurlencode('Prüfprotokoll <2026>.pdf'), 'CONTENT_LENGTH' => (string)strlen($pdf)];
-check(str_contains(aufruf($dir, '/tasks/geraete/hochladen?geraet=1', 'anna', 'abhaken', 'mitarbeiter', null, $csrf, $pdf), '#CODE=403') && str_contains(aufruf($dir, '/tasks/geraete/hochladen?geraet=1', 'ben', 'abhaken,geraete', 'mitarbeiter', null, ['HTTP_X_KIENZLE_CSRF' => 'falsch'] + $csrf, $pdf), '#CODE=403')
+$csrf = ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64), 'HTTP_X_TASKS_DATEI' => rawurlencode('Prüfprotokoll <2026>.pdf'), 'CONTENT_LENGTH' => (string)strlen($pdf)];
+check(str_contains(aufruf($dir, '/tasks/geraete/hochladen?geraet=1', 'anna', 'abhaken', 'mitarbeiter', null, $csrf, $pdf), '#CODE=403') && str_contains(aufruf($dir, '/tasks/geraete/hochladen?geraet=1', 'ben', 'abhaken,geraete', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'] + $csrf, $pdf), '#CODE=403')
     && str_contains(aufruf($dir, '/tasks/geraete/hochladen?geraet=1', 'ben', 'abhaken,geraete', 'mitarbeiter', null, $csrf, 'kein PDF'), 'Nur PDF-Dateien') && (int)db($dir)->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0, 'Hochladen: Recht, Sitzungsmarke und PDF-Prüfung');
 $o = aufruf($dir, '/tasks/geraete/hochladen?geraet=1', 'ben', 'abhaken,geraete', 'mitarbeiter', null, $csrf, $pdf);
 check(str_contains($o, '{"ok":true}') && db($dir)->query('SELECT titel FROM dokumente')->fetchColumn() === 'Prüfprotokoll <2026>', 'PDF roh hochgeladen: ' . substr($o, 0, 120));
@@ -125,7 +128,7 @@ $dok = aufruf($dir, '/tasks/geraete?geraet=1&reiter=dokumente&ok=dok', 'ben', 'a
 check(str_contains($dok, 'Dokument gespeichert.') && str_contains($dok, 'Prüfprotokoll &lt;2026&gt;') && str_contains($dok, 'href="/tasks/geraete/dokument/1"') && str_contains($dok, 'data-hochladen="/tasks/geraete/hochladen?geraet=1"') && str_contains($dok, 'Dokumente <span class="n">1</span>'), 'Reiter Dokumente');
 check(str_starts_with(aufruf($dir, '/tasks/geraete/dokument/1', 'anna', 'abhaken'), $pdf) && str_contains(aufruf($dir, '/tasks/geraete/dokument/7', 'anna', 'abhaken'), '#CODE=404'), 'Dokument öffnen dürfen alle mit Zugang; unbekanntes gibt 404');
 $et = aufruf($dir, '/tasks/geraete/etikett/1', 'anna', 'abhaken');
-check(str_contains($et, '<div class="tk-etikett"><svg') && str_contains($et, 'Sterilisator „Steri 1“') && str_contains($et, 'SN 4711-0001') && str_contains($et, 'Praxis Dr. med. Erika Beispiel') && !str_contains($et, 'kienzle-csrf'), 'Etikett mit QR-Code');
+check(str_contains($et, '<div class="tk-etikett"><svg') && str_contains($et, 'Sterilisator „Steri 1“') && str_contains($et, 'SN 4711-0001') && str_contains($et, 'Praxis Dr. med. Erika Beispiel') && !str_contains($et, 'praxisherz-csrf'), 'Etikett mit QR-Code');
 check(str_contains(aufruf($dir, '/tasks/geraete/etikett/1', 'anna', 'abhaken', 'mitarbeiter', null, ['HTTP_HOST' => 'böse"host']), '#CODE=400'), 'Etikett nur mit gültigem Servernamen');
 check(str_contains(aufruf($dir, '/tasks/geraete', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'dokument-loeschen', 'id' => '1'])), 'fehler=') && str_contains(aufruf($dir, '/tasks/geraete', 'ben', 'abhaken,geraete', 'mitarbeiter', $post(['aktion' => 'dokument-loeschen', 'id' => '1'])), 'reiter=dokumente&ok=dok-weg')
     && (int)db($dir)->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0, 'Dokument löschen nur mit Recht');
@@ -195,7 +198,7 @@ check(str_contains($o, '#ORT=/tasks/listen?ok=muster') && (int)db($dir)->query('
 check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'muster', 'vorlage' => 'notfall', 'ziel' => 'platz:2'])), 'ok=muster-da'), 'Muster zweimal: nichts doppelt');
 $o = aufruf($dir, '/tasks/druck', 'anna', 'abhaken');
 check(str_contains($o, '<body class="tk-druck">') && str_contains($o, '<h1>Labor</h1>') && str_contains($o, 'Kühlschrank-Temperatur &lt;ablesen&gt;') && str_contains($o, '<th class="tag">Mo</th>') && str_contains($o, 'Defibrillator: Statusanzeige prüfen')
-    && str_contains($o, '<td class="iv">wöchentlich</td>') && !str_contains($o, 'kienzle-csrf') && !str_contains($o, 'class="side'), 'Druckansicht ohne Rahmen, je Ort eine Liste');
+    && str_contains($o, '<td class="iv">wöchentlich</td>') && !str_contains($o, 'praxisherz-csrf') && !str_contains($o, 'class="side'), 'Druckansicht ohne Rahmen, je Ort eine Liste');
 check(str_contains(aufruf($dir, '/tasks/druck', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken'])), 'Nur GET.'), 'Druckansicht nur lesend');
 db($dir)->exec("UPDATE aufgaben SET aktiv = 0 WHERE titel IN ('Defibrillator: Statusanzeige prüfen', 'Notfallkoffer: Vollständigkeit und Verfallsdaten', 'Sauerstoffflasche: Füllstand prüfen', 'Notfallübung im Team')");
 
@@ -315,7 +318,7 @@ $o = aufruf($dir, '/tasks/bestellung/etiketten?format=gross', 'ben', 'abhaken,be
 check(substr_count($o, 'class="tk-etikett"') === 2 && str_contains($o, 'body class="tk-druck tk-etikettseite gross"') && str_contains($o, '/assets/etikett-gross.css') && str_contains($o, '105 × 48 mm'), 'Etiketten mit großer Schrift (A4-Bogen 105 × 48 mm)');
 check(str_contains(aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen'), 'format=gross') , 'Knopf „Große Schrift“');
 // Etikettendrucker der Basis: Größe aus Praxis → Drucker, Direktdruck als Knopf
-$drucker = ['HTTP_X_UNUSED' => '', 'KIENZLE_DRUCKER' => rawurlencode(json_encode(['bon' => '', 'buero' => '', 'etikett' => 'Etiketten', 'etikettformat' => ['groesse' => '50x25', 'dpi' => 203]]))];
+$drucker = ['HTTP_X_UNUSED' => '', 'PRAXISHERZ_DRUCKER' => rawurlencode(json_encode(['bon' => '', 'buero' => '', 'etikett' => 'Etiketten', 'etikettformat' => ['groesse' => '50x25', 'dpi' => 203]]))];
 $css = aufruf($dir, '/tasks/etikett.css', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
 check(str_contains($css, '@page { size: 50mm 25mm; margin: 0; }'), 'CSS in der eingestellten Größe');
 $o = aufruf($dir, '/tasks/bestellung/etiketten?format=rolle', 'ben', 'abhaken,bestellen', 'mitarbeiter', null, $drucker);
@@ -429,11 +432,11 @@ $o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&scan=' . rawurlencode('https://prax
 check(str_contains($o, 'data-artikel="2"') && !str_contains($o, 'role="alert"'), 'QR-Etikett im Vorrat wählt den Bestellartikel');
 check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1&scan=' . rawurlencode('https://praxis.example.org/tasks/bestellung?artikel=999'), 'ben', 'vorrat'), 'gibt es nicht mehr'), 'Etikett eines gelöschten Artikels');
 // Packung lesen (JSON, schreibt nichts): Ablauf und Charge; Etikett abgelehnt; nur mit Recht und Sitzungsmarke
-$lesen = static fn(array $d, string $rechte = 'vorrat', array $kopf = []) => json_decode(explode("\n#CODE", aufruf($dir, '/tasks/vorrat/lesen', 'ben', $rechte, 'mitarbeiter', null, $kopf + ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64)], json_encode($d)))[0], true);
+$lesen = static fn(array $d, string $rechte = 'vorrat', array $kopf = []) => json_decode(explode("\n#CODE", aufruf($dir, '/tasks/vorrat/lesen', 'ben', $rechte, 'mitarbeiter', null, $kopf + ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64)], json_encode($d)))[0], true);
 $j = $lesen(['code' => $neuer, 'artikel' => 2]);
 check(($j['ok'] ?? false) === true && $j['ablauf'] === '2028-06-30' && $j['charge'] === 'CD34' && $j['schluessel'] === 'pzn:01234562' && str_contains($j['text'], 'Ablauf 30.06.2028') && $j['anderer'] === '', 'Packung lesen: ' . json_encode($j));
 check(($lesen(['code' => 'https://praxis.example.org/tasks/bestellung?artikel=2'])['ok'] ?? true) === false && ($lesen(['code' => '0104150012345624'])['ok'] ?? true) === false, 'Packung lesen: Etikett und Unlesbares abgelehnt');
-check(isset($lesen(['code' => $neuer], 'abhaken')['error']) && isset($lesen(['code' => $neuer], 'vorrat', ['HTTP_X_KIENZLE_CSRF' => 'falsch'])['error']), 'Packung lesen nur mit Recht und Sitzungsmarke');
+check(isset($lesen(['code' => $neuer], 'abhaken')['error']) && isset($lesen(['code' => $neuer], 'vorrat', ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'])['error']), 'Packung lesen nur mit Recht und Sitzungsmarke');
 // Speichern ohne Skript: Ablauf und Charge aus dem Code, zurück zur Wahl; der Bestellartikel bekommt den Packungscode
 $o = aufruf($dir, '/tasks/vorrat?ort=1', 'ben', 'vorrat', 'mitarbeiter', $post(['aktion' => 'vorrat-speichern', 'id' => '0', 'ba' => '2', 'artikel' => '2', 'ort' => '1', 'name' => 'Tupfer steril', 'code' => $neuer, 'ablauf' => '', 'menge' => '1 Packung']));
 check(str_contains($o, '#ORT=/tasks/vorrat?ort=1&neu=1&ok=vorrat'), 'aus der Kachelwahl zurück zur Wahl: ' . substr($o, -80));
@@ -457,8 +460,8 @@ $o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbeiter', $post([
 check(str_contains($o, 'bestellung?artikel=' . $aid) && str_contains($o, 'fehler='), 'zweimal gescannt: Seite des Artikels statt doppelt');
 // Warteliste per Skript: JSON an /bestellung/scan, zweiter Scan fragt, „Ja“ legt nach; nur mit Sitzungsmarke
 check(str_contains(aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken'), 'data-scan-warte="/tasks/bestellung/scan"'), 'Leer melden: Warteliste vorhanden');
-$scan = static fn(array $d, array $kopf = []) => aufruf($dir, '/tasks/bestellung/scan', 'anna', 'abhaken', 'mitarbeiter', null, $kopf + ['HTTP_X_KIENZLE_CSRF' => str_repeat('b', 64)], json_encode($d));
-check(str_contains($scan(['code' => 'x'], ['HTTP_X_KIENZLE_CSRF' => 'falsch']), '#CODE=403') && str_contains(aufruf($dir, '/tasks/bestellung/scan', 'anna', 'abhaken'), '#CODE=405'), 'Warteliste: nur POST mit Sitzungsmarke');
+$scan = static fn(array $d, array $kopf = []) => aufruf($dir, '/tasks/bestellung/scan', 'anna', 'abhaken', 'mitarbeiter', null, $kopf + ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64)], json_encode($d));
+check(str_contains($scan(['code' => 'x'], ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch']), '#CODE=403') && str_contains(aufruf($dir, '/tasks/bestellung/scan', 'anna', 'abhaken'), '#CODE=405'), 'Warteliste: nur POST mit Sitzungsmarke');
 $j = json_decode(explode("\n#CODE", $scan(['code' => 'https://praxis.example.org/tasks/bestellung?artikel=' . $aid]))[0], true);
 check(($j['stand'] ?? '') === 'doppelt' && ($j['frage'] ?? '') === 'Mehr bestellen?', 'Warteliste: schon auf der Liste → Frage: ' . json_encode($j));
 $j = json_decode(explode("\n#CODE", $scan(['artikel' => $aid, 'ja' => true]))[0], true);
@@ -533,9 +536,9 @@ check(str_contains($o, 'ok=ab-weg') && (int)db($dir)->query('SELECT COUNT(*) FRO
 
 // Haken des Moduls
 foreach (['install', 'health', 'update'] as $h) {
-    exec('KIENZLE_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(dirname(__DIR__) . "/bin/$h") . ' 2>&1', $aus, $code);
+    exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(dirname(__DIR__) . "/bin/$h") . ' 2>&1', $aus, $code);
     check($code === 0, "Haken $h: " . implode(' ', $aus));
 }
-exec('KIENZLE_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/setup-overview'), $u);
+exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/setup-overview'), $u);
 check(count(json_decode(implode('', $u), true)['items'] ?? []) === 3, 'Einrichtungs-Überblick als JSON');
 echo "tasks seiten: in Ordnung\n";

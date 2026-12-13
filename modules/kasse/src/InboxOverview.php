@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /** Eingegangene und abgelehnte T2med-Rechnungen für die Einstellungsseite (nur mit Admin-Sitzung). */
 final class InboxOverview {

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Einrichtungs-Überblick des Moduls sono als JSON (Aufruf über bin/setup-overview).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSono\{Geraete, Speicher};
+use PraxisherzSono\{Geraete, Speicher};
 
 $geraete = Geraete::liste(true);
 $gesehen = array_filter($geraete, static fn($g) => $g['gesehen'] > 0);

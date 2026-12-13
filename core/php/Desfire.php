@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Rechenwege für Mitarbeiterkarten vom Typ MIFARE DESFire (EV1 bis EV3), nur das für die Anmeldung Nötige:

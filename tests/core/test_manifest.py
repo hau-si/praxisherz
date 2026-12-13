@@ -1,4 +1,4 @@
-"""Tests für das Prüfprogramm der Modul-Beschreibung (core/lib/kienzle/manifest.py, core/bin/kienzle-modul-pruefen).
+"""Tests für das Prüfprogramm der Modul-Beschreibung (core/lib/praxisherz/manifest.py, core/bin/praxisherz-modul-pruefen).
 
 Grundlage ist das gültige Beispielmodul modules/beispiel. Jeder Test verändert genau eine Stelle und erwartet einen
 Fehler an genau dieser Stelle. Aufruf: python3 -B -m unittest discover -s tests/core
@@ -15,11 +15,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'core' / 'lib'))
-from kienzle import manifest  # noqa: E402
+from praxisherz import manifest  # noqa: E402
 
 BEISPIEL_DIR = ROOT / 'modules' / 'beispiel'
 BEISPIEL = (BEISPIEL_DIR / 'module.toml').read_text(encoding='utf-8')
-CLI = ROOT / 'core' / 'bin' / 'kienzle-modul-pruefen'
+CLI = ROOT / 'core' / 'bin' / 'praxisherz-modul-pruefen'
 BEISPIEL_VERSION = re.search(r'^version = "([^"]+)"$', BEISPIEL, re.M).group(1)
 VERSION_LINE = f'version = "{BEISPIEL_VERSION}"'
 
@@ -57,7 +57,7 @@ class Gueltig(unittest.TestCase):
     def test_beispielmodul_gueltig(self):
         m = manifest.check_folder(BEISPIEL_DIR)
         self.assertEqual(m['module']['id'], 'beispiel')
-        self.assertEqual(m['system']['user'], 'ks-beispiel')
+        self.assertEqual(m['system']['user'], 'ph-beispiel')
         self.assertEqual(m['firewall'][1], {'name': 'Beispiel-Bereich für Sprachdaten', 'proto': 'udp',
                                             'from': 10000, 'to': 10010, 'scope': 'nets'})
         self.assertEqual([r['id'] for r in m['rights']], ['ansehen', 'bearbeiten'])
@@ -65,7 +65,7 @@ class Gueltig(unittest.TestCase):
 
     def test_alle_module_im_repository_gueltig(self):
         result = manifest.check_all(ROOT / 'modules')
-        self.assertEqual(result['core_api'], ['1', '2', '3', '4'])
+        self.assertEqual(result['core_api'], ['1', '2', '3', '4', '5', '6', '7', '8'])
         self.assertIn('beispiel', [m['module']['id'] for m in result['modules']])
 
     def test_beispiel_in_der_dokumentation_entspricht_dem_beispielmodul(self):
@@ -84,7 +84,7 @@ class Gueltig(unittest.TestCase):
         text = BEISPIEL
         for section in ('web', 'firewall', 'rights', 'backup', 'printers', 'connections', 'setup', 'hooks'):
             text = drop_section(section, text)
-        text = replace('packages = ["sqlite3"]\nservices = ["kienzle-beispiel-worker.service"]\n', '', text)
+        text = replace('packages = ["sqlite3"]\nservices = ["praxisherz-beispiel-worker.service"]\n', '', text)
         text = replace('description = "Zeigt alle Felder der Modul-Beschreibung; nur für Tests."\n', '', text)
         m = manifest.check_text(text)
         self.assertIsNone(m['web'])
@@ -103,7 +103,7 @@ class Gueltig(unittest.TestCase):
         self.assertEqual(m['firewall'][0]['scope'], 'any')
 
     def test_api_aus_core_api(self):
-        self.assertEqual(manifest.supported_api(), frozenset({'1', '2', '3', '4'}))
+        self.assertEqual(manifest.supported_api(), frozenset({'1', '2', '3', '4', '5', '6', '7', '8'}))
         self.assertRegex((ROOT / 'core' / 'VERSION').read_text().strip(), manifest.VERSION)
 
 
@@ -129,7 +129,8 @@ class Grundregeln(Fehler):
         ok = manifest.check_text(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = true'))
         self.assertEqual([(r['id'], r['mfa']) for r in ok['rights']], [('ansehen', True), ('bearbeiten', False)])
         self.invalid(replace('label = "Beispiel-Liste ansehen"', 'label = "Beispiel-Liste ansehen"\nmfa = "ja"'), 'rights[1].mfa', 'true oder false')
-        for mid, soll in (('tasks', ['abhaken', 'vorrat']), ('personal', ['eigenes']), ('qm', ['lesen']), ('sono', ['auftrag']), ('fax', ['senden', 'eingang', 'telefonbuch'])):
+        alltag = (('tasks', ['abhaken', 'vorrat']), ('personal', ['eigenes']), ('qm', ['lesen']), ('sono', ['auftrag']), ('dokumente', ['eingang', 'fax']))
+        for mid, soll in alltag:
             m = manifest.check_folder(ROOT / 'modules' / mid)
             self.assertEqual([r['id'] for r in m['rights'] if r['mfa']], soll, mid)
 
@@ -150,7 +151,7 @@ class Grundregeln(Fehler):
         self.invalid(replace('name = "Beispielmodul"', 'name = 7'), 'module.name', 'Text')
 
     def test_alle_fehler_auf_einmal(self):
-        text = replace(VERSION_LINE, 'version = "1.0"', replace('user = "ks-beispiel"', 'user = "root"'))
+        text = replace(VERSION_LINE, 'version = "1.0"', replace('user = "ph-beispiel"', 'user = "root"'))
         errors = self.invalid(text, 'module.version')
         self.assert_error(errors, 'system.user')
 
@@ -184,13 +185,13 @@ class Modul(Fehler):
 
 class System(Fehler):
     def test_benutzer(self):
-        self.invalid(replace('user = "ks-beispiel"', 'user = "root"'), 'system.user', 'ks-beispiel')
-        self.invalid(replace('user = "ks-beispiel"\n', ''), 'system', '„user“ fehlt')
+        self.invalid(replace('user = "ph-beispiel"', 'user = "root"'), 'system.user', 'ph-beispiel')
+        self.invalid(replace('user = "ph-beispiel"\n', ''), 'system', '„user“ fehlt')
 
     def test_datenordner(self):
-        for bad in ('/var/lib/kienzle/core', '/var/lib/kienzle/beispiel/../core', '/tmp', 'var/lib/kienzle/beispiel'):
+        for bad in ('/var/lib/praxisherz/core', '/var/lib/praxisherz/beispiel/../core', '/tmp', 'var/lib/praxisherz/beispiel'):
             with self.subTest(bad):
-                self.invalid(replace('data = "/var/lib/kienzle/beispiel"', f'data = "{bad}"'), 'system.data')
+                self.invalid(replace('data = "/var/lib/praxisherz/beispiel"', f'data = "{bad}"'), 'system.data')
 
     def test_pakete(self):
         self.invalid(replace('packages = ["sqlite3"]', 'packages = ["sqlite3; rm -rf /"]'), 'system.packages', 'ungültig')
@@ -221,11 +222,11 @@ class System(Fehler):
                 manifest.registry_lesen(Path(t) / 'verweis')
 
     def test_dienste(self):
-        for bad in ('ssh.service', 'kienzle-andere-worker.service', 'kienzle-beispiel-worker.mount', '../x.service'):
+        for bad in ('ssh.service', 'praxisherz-andere-worker.service', 'praxisherz-beispiel-worker.mount', '../x.service'):
             with self.subTest(bad):
-                self.invalid(replace('"kienzle-beispiel-worker.service"', f'"{bad}"'), 'system.services')
-        units = '"kienzle-beispiel.service", "kienzle-beispiel-sync.timer"'
-        manifest.check_text(replace('"kienzle-beispiel-worker.service"', units))
+                self.invalid(replace('"praxisherz-beispiel-worker.service"', f'"{bad}"'), 'system.services')
+        units = '"praxisherz-beispiel.service", "praxisherz-beispiel-sync.timer"'
+        manifest.check_text(replace('"praxisherz-beispiel-worker.service"', units))
 
 
 class Austausch(Fehler):
@@ -234,14 +235,14 @@ class Austausch(Fehler):
 
     def test_austausch(self):
         m = manifest.check_text(self.API2 + '\n[[exchange]]\nmodule = "telefon"\npurpose = "Faxaufträge"\n')
-        self.assertEqual(m['exchange'], [{'module': 'telefon', 'purpose': 'Faxaufträge', 'path': '/var/spool/kienzle/austausch/beispiel_telefon'}])
-        self.assertEqual(manifest.exchange_dir('telefon', 'fax'), '/var/spool/kienzle/austausch/fax_telefon')
+        self.assertEqual(m['exchange'], [{'module': 'telefon', 'purpose': 'Faxaufträge', 'path': '/var/spool/praxisherz/austausch/beispiel_telefon'}])
+        self.assertEqual(manifest.exchange_dir('telefon', 'dokumente'), '/var/spool/praxisherz/austausch/dokumente_telefon')
 
     def test_dateifreigabe(self):
         """[[fileshare]]: Ordner im Datenverzeichnis, den ein Admin als Windows-Freigabe zum Ablegen einschalten kann."""
         eintrag = '\n[[fileshare]]\nid = "ablage"\nname = "Fax-Ausgang"\nlabel = "Faxe zum Senden ablegen"\npath = "ablage"\n'
         m = manifest.check_text(self.API2 + eintrag)
-        self.assertEqual(m['fileshares'], [{'id': 'ablage', 'name': 'Fax-Ausgang', 'label': 'Faxe zum Senden ablegen', 'path': '/var/lib/kienzle/beispiel/ablage'}])
+        self.assertEqual(m['fileshares'], [{'id': 'ablage', 'name': 'Fax-Ausgang', 'label': 'Faxe zum Senden ablegen', 'path': '/var/lib/praxisherz/beispiel/ablage'}])
         self.invalid(BEISPIEL + eintrag, 'module.core_api', 'core_api = "2"')
         self.invalid(self.API2 + eintrag.replace('"ablage"\nname', '"ablage"\nname', 1) + eintrag, 'fileshare[2].id', 'doppelt')
         self.invalid(self.API2 + eintrag.replace('path = "ablage"', 'path = "../etc"'), 'fileshare[1].path', 'kein gültiger Pfad')
@@ -258,13 +259,13 @@ class Austausch(Fehler):
         self.invalid(self.API2 + '\n[[exchange]]\nmodule = "fax"\npurpose = "x"\nweg = 1\n', 'exchange', 'unbekannter Schlüssel')
 
     def test_paketdienste_abschalten(self):
-        text = replace('user = "ks-beispiel"', 'user = "ks-beispiel"\ndisables = ["asterisk.service"]', self.API2)
+        text = replace('user = "ph-beispiel"', 'user = "ph-beispiel"\ndisables = ["asterisk.service"]', self.API2)
         self.assertEqual(manifest.check_text(text)['system']['disables'], ['asterisk.service'])
         self.assertEqual(manifest.check_text(BEISPIEL)['system']['disables'], [])
-        for bad in ('ssh.service', 'nginx.service', 'kienzle-core-php.service'):
+        for bad in ('ssh.service', 'nginx.service', 'praxisherz-core-php.service'):
             with self.subTest(bad):
                 self.invalid(text.replace('asterisk.service', bad), 'system.disables', 'darf nicht')
-        self.invalid(replace('user = "ks-beispiel"', 'user = "ks-beispiel"\ndisables = ["asterisk.service"]'), 'module.core_api', 'core_api = "2"')
+        self.invalid(replace('user = "ph-beispiel"', 'user = "ph-beispiel"\ndisables = ["asterisk.service"]'), 'module.core_api', 'core_api = "2"')
 
 
 class Abhaengigkeit(Fehler):
@@ -291,14 +292,14 @@ class Web(Fehler):
                 self.invalid(replace('path = "/beispiel"', f'path = "{path}"'), 'web.path', 'reserviert')
 
     def test_upstream(self):
-        for bad in ('http://127.0.0.1:8080', 'unix:/run/kienzle/core/web.sock', 'unix:/tmp/beispiel.sock', 'unix:/run/kienzle/beispiel.sock'):
+        for bad in ('http://127.0.0.1:8080', 'unix:/run/praxisherz/core/web.sock', 'unix:/tmp/beispiel.sock', 'unix:/run/praxisherz/beispiel.sock'):
             with self.subTest(bad):
-                self.invalid(replace('upstream = "unix:/run/kienzle/beispiel/web.sock"', f'upstream = "{bad}"'), 'web.upstream')
+                self.invalid(replace('upstream = "unix:/run/praxisherz/beispiel/web.sock"', f'upstream = "{bad}"'), 'web.upstream')
 
     def test_protokoll(self):
-        up = 'upstream = "unix:/run/kienzle/beispiel/web.sock"'
+        up = 'upstream = "unix:/run/praxisherz/beispiel/web.sock"'
         m = manifest.check_text(replace(up, up + '\nprotocol = "fastcgi"\nentry = "public/index.php"'))
-        self.assertEqual(m['web'], {'path': '/beispiel', 'upstream': 'unix:/run/kienzle/beispiel/web.sock', 'protocol': 'fastcgi', 'entry': 'public/index.php',
+        self.assertEqual(m['web'], {'path': '/beispiel', 'upstream': 'unix:/run/praxisherz/beispiel/web.sock', 'protocol': 'fastcgi', 'entry': 'public/index.php',
                           'einstellungen': None, 'uploads': False, 'personen': False, 'hinweise': False})
         self.assertEqual(manifest.check_text(BEISPIEL)['web']['protocol'], 'http')
         self.invalid(replace(up, up + '\nprotocol = "fastcgi"'), 'web', '„entry“ fehlt')
@@ -308,7 +309,7 @@ class Web(Fehler):
 
     def test_personen_alle(self):
         # [web] personen = "alle": auch Konten ohne Zugang zum Modul (Personal: Akte mit einem Konto verknüpfen)
-        up = 'upstream = "unix:/run/kienzle/beispiel/web.sock"'
+        up = 'upstream = "unix:/run/praxisherz/beispiel/web.sock"'
         zwei = replace('core_api = "1"', 'core_api = "2"')
         self.assertEqual(manifest.check_text(zwei.replace(up, up + '\npersonen = "alle"'))['web']['personen'], 'alle')
         self.assertIs(manifest.check_text(zwei.replace(up, up + '\npersonen = true'))['web']['personen'], True)
@@ -319,7 +320,7 @@ class Web(Fehler):
 
     def test_hinweise_fuer_die_startseite(self):
         # [web] hinweise = true: Das Modul meldet der Startseite, was ansteht (GET <pfad>/hinweise); erst mit core_api 2.
-        up = 'upstream = "unix:/run/kienzle/beispiel/web.sock"'
+        up = 'upstream = "unix:/run/praxisherz/beispiel/web.sock"'
         self.assertFalse(manifest.check_text(BEISPIEL)['web']['hinweise'])
         zwei = replace('core_api = "1"', 'core_api = "2"')
         self.assertTrue(manifest.check_text(zwei.replace(up, up + '\nhinweise = true'))['web']['hinweise'])
@@ -328,19 +329,20 @@ class Web(Fehler):
 
     def test_alter_schluessel_web_starter_wird_angenommen(self):
         # Bereits installierte Module (z. B. Kasse vor der Umbenennung) tragen noch „starter = true“; die Basis darf sie deshalb nicht ablehnen.
-        up = 'upstream = "unix:/run/kienzle/beispiel/web.sock"'
+        up = 'upstream = "unix:/run/praxisherz/beispiel/web.sock"'
         manifest.check_text(replace(up, up + '\nstarter = true'))
         self.invalid(replace(up, up + '\nstarter = "ja"'), 'web.starter', 'true oder false')
 
     def test_startkontexte(self):
-        fcgi = replace('upstream = "unix:/run/kienzle/beispiel/web.sock"\n', 'upstream = "unix:/run/kienzle/beispiel/web.sock"\nprotocol = "fastcgi"\nentry = "public/index.php"\n')
+        fcgi = replace('upstream = "unix:/run/praxisherz/beispiel/web.sock"\n',
+        'upstream = "unix:/run/praxisherz/beispiel/web.sock"\nprotocol = "fastcgi"\nentry = "public/index.php"\n')
         m = manifest.check_text(fcgi + '\n[[starters]]\nschema = "praxisherz-beispiel"\nlabel = "Beispiel"\n')
         self.assertEqual(m['starters'], [{'schema': 'praxisherz-beispiel', 'label': 'Beispiel'}])
         self.assertEqual(manifest.check_text(BEISPIEL)['starters'], [])
         m = manifest.check_text(fcgi + '\n[[starters]]\nschema = "praxisherz-beispiel"\nlabel = "Beispiel"\n')
         self.assertEqual(m['starters'], [{'schema': 'praxisherz-beispiel', 'label': 'Beispiel'}])
         self.invalid(fcgi + '\n[[starters]]\nschema = "Fremd"\nlabel = "x"\n', 'starters[1].schema', 'praxisherz-')
-        self.invalid(fcgi + '\n[[starters]]\nschema = "kienzle-a"\nlabel = "x"\n', 'starters[1].schema', 'praxisherz-')
+        self.invalid(fcgi + '\n[[starters]]\nschema = "anderes-a"\nlabel = "x"\n', 'starters[1].schema', 'praxisherz-')
         self.invalid(fcgi + '\n[[starters]]\nschema = "praxisherz-a"\nlabel = "x"\n[[starters]]\nschema = "praxisherz-a"\nlabel = "y"\n', 'starters[2].schema', 'doppelt')
         self.invalid(fcgi + '\n[[starters]]\nschema = "praxisherz-a"\n', 'starters[1]', 'label')
         self.invalid(BEISPIEL + '\n[[starters]]\nschema = "praxisherz-a"\nlabel = "x"\n', 'starters', 'fastcgi')
@@ -385,16 +387,16 @@ class Rechte(Fehler):
 
 class Sicherung(Fehler):
     def test_pfade(self):
-        for bad in ('/etc/passwd', '/var/lib/kienzle/beispiel/../core', '/var/lib/kienzle/beispielx',
-                    '/var/lib/kienzle/beispiel//x', 'var/lib/kienzle/beispiel', '/var/lib/kienzle/beispiel/./x'):
+        for bad in ('/etc/passwd', '/var/lib/praxisherz/beispiel/../core', '/var/lib/praxisherz/beispielx',
+                    '/var/lib/praxisherz/beispiel//x', 'var/lib/praxisherz/beispiel', '/var/lib/praxisherz/beispiel/./x'):
             with self.subTest(bad):
-                self.invalid(replace('paths = ["/var/lib/kienzle/beispiel"]', f'paths = ["{bad}"]'), 'backup.paths',
+                self.invalid(replace('paths = ["/var/lib/praxisherz/beispiel"]', f'paths = ["{bad}"]'), 'backup.paths',
                              'nicht im Datenordner')
-        manifest.check_text(replace('paths = ["/var/lib/kienzle/beispiel"]', 'paths = ["/var/lib/kienzle/beispiel/db"]'))
+        manifest.check_text(replace('paths = ["/var/lib/praxisherz/beispiel"]', 'paths = ["/var/lib/praxisherz/beispiel/db"]'))
 
     def test_pfade_fehlen(self):
-        self.invalid(replace('paths = ["/var/lib/kienzle/beispiel"]', 'paths = []'), 'backup.paths', 'mindestens')
-        self.invalid(replace('paths = ["/var/lib/kienzle/beispiel"]\n', ''), 'backup', '„paths“ fehlt')
+        self.invalid(replace('paths = ["/var/lib/praxisherz/beispiel"]', 'paths = []'), 'backup.paths', 'mindestens')
+        self.invalid(replace('paths = ["/var/lib/praxisherz/beispiel"]\n', ''), 'backup', '„paths“ fehlt')
 
     def test_snapshot_pfad(self):
         self.invalid(replace('snapshot = "bin/backup-snapshot"', 'snapshot = "/bin/sh"'), 'backup.snapshot')
@@ -408,13 +410,13 @@ class Drucker(Fehler):
 
     def test_ipp_everywhere(self):
         self.invalid(replace('formats = ["application/pdf"]', 'formats = ["pdf"]'), 'printers[2].formats', 'kein Dateityp')
-        self.invalid(replace('command = "printer/kienzle-beispiel-druck"\n', 'command = "printer/kienzle-beispiel-druck"\nppd = "printer/beispiel.ppd"\n'),
+        self.invalid(replace('command = "printer/praxisherz-beispiel-druck"\n', 'command = "printer/praxisherz-beispiel-druck"\nppd = "printer/beispiel.ppd"\n'),
                      'printers[2]', 'nicht beides')
         self.invalid(replace('ppd = "printer/beispiel.ppd"\n', 'ppd = "printer/beispiel.ppd"\nformats = ["application/pdf"]\n'), 'printers[1].formats', 'nur zusammen')
         m = manifest.check_text(replace('formats = ["application/pdf"]\n', '', BEISPIEL))
         self.assertEqual(m['printers'][1]['formats'], ['application/pdf'])
 
-    LISTE = ('\n[printer_list]\nprefix = "vBsp"\nlabel = "Beispiel"\ncommand = "printer/kienzle-beispiel-druck"\nfile = "drucker.json"\nmax = 3\n')
+    LISTE = ('\n[printer_list]\nprefix = "vBsp"\nlabel = "Beispiel"\ncommand = "printer/praxisherz-beispiel-druck"\nfile = "drucker.json"\nmax = 3\n')
 
     def test_druckerliste(self):
         m = manifest.check_text(BEISPIEL + self.LISTE)
@@ -424,13 +426,13 @@ class Drucker(Fehler):
         self.invalid(BEISPIEL + self.LISTE.replace('max = 3', 'max = 9'), 'printer_list.max')
         self.invalid(BEISPIEL + self.LISTE.replace('"vBsp"', '"v Bsp"'), 'printer_list.prefix')
         self.invalid(BEISPIEL + self.LISTE + 'default = ["vXyz"]\n', 'printer_list.default', 'beginnt nicht')
-        self.invalid(BEISPIEL + self.LISTE.replace('printer/kienzle-beispiel-druck', '../x'), 'printer_list.command')
+        self.invalid(BEISPIEL + self.LISTE.replace('printer/praxisherz-beispiel-druck', '../x'), 'printer_list.command')
         self.invalid(BEISPIEL + self.LISTE.replace('drucker.json', '../drucker.json'), 'printer_list.file')
 
     def test_pflichtfelder_und_freigabe(self):
         self.invalid(replace('ppd = "printer/beispiel.ppd"\n', ''), 'printers[1]', '„command“ oder „ppd“ fehlt')
         self.invalid(replace('share = ["samba", "ipp"]', 'share = ["ftp"]'), 'printers[1].share', 'unbekannt')
-        self.invalid(replace('backend = "printer/kienzle-beispiel-backend"', 'backend = "../../usr/lib/cups/backend/ipp"'),
+        self.invalid(replace('backend = "printer/praxisherz-beispiel-backend"', 'backend = "../../usr/lib/cups/backend/ipp"'),
                      'printers[1].backend')
 
 
@@ -546,7 +548,7 @@ class Alle(Ordner):
         text = BEISPIEL.replace('beispiel', mid)
         # Dateien im Ordner heißen weiterhin wie im Beispiel.
         text = text.replace(f'printer/{mid}.ppd', 'printer/beispiel.ppd')
-        text = text.replace(f'kienzle-{mid}-backend', 'kienzle-beispiel-backend').replace(f'kienzle-{mid}-druck', 'kienzle-beispiel-druck')
+        text = text.replace(f'praxisherz-{mid}-backend', 'praxisherz-beispiel-backend').replace(f'praxisherz-{mid}-druck', 'praxisherz-beispiel-druck')
         text = replace('name = "Beispiel-PDF"', f'name = "{mid.capitalize()}-PDF"', text)
         text = replace('name = "Beispiel-Drucker"', f'name = "{mid.capitalize()}-Drucker"', text)
         text = text.replace('port = 8766', 'port = 8767').replace('"10000-10010"', '"10011-10020"')
@@ -602,7 +604,7 @@ class Befehl(Ordner):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), manifest.check_folder(BEISPIEL_DIR))
         r = self.run_cli('--alle', '--json', str(ROOT / 'modules'))
-        self.assertEqual(json.loads(r.stdout)['core_api'], ['1', '2', '3', '4'])
+        self.assertEqual(json.loads(r.stdout)['core_api'], ['1', '2', '3', '4', '5', '6', '7', '8'])
 
     def test_ungueltig(self):
         folder = self.module(text=replace(VERSION_LINE, 'version = "1"'))

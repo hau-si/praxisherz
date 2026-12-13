@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Seite „Bewertung“: Auswertung mit Verlauf, Fragen ändern, QR-Code und Aushang. Schaubilder sind SVG ohne Skript und ohne
@@ -9,7 +9,7 @@ namespace KienzleFragebogen;
 final class BewertungAnsicht {
     public const ANSICHTEN = ['auswertung' => 'Auswertung', 'fragen' => 'Fragen', 'aushang' => 'QR-Code und Aushang'];
 
-    public static function seite(\KienzleModul $k, string $meldung, array $q): string {
+    public static function seite(\PraxisherzModul $k, string $meldung, array $q): string {
         $ansicht = isset(self::ANSICHTEN[$q['ansicht'] ?? '']) ? (string)$q['ansicht'] : 'auswertung';
         $o = Ansicht::kopfzeile('/bewertung', 0, 'Bewertung') . $meldung . '<nav class="fb-bw-reiter" aria-label="Bewertung">';
         foreach (self::ANSICHTEN as $a => $text) {
@@ -18,12 +18,7 @@ final class BewertungAnsicht {
         $o .= '</nav>';
         $e = Bewertung::einstellungen();
         if (!Postfach::eingerichtet()) $o .= '<p class="fb-warnung">Der Briefkasten ist noch nicht verbunden' . (Ansicht::$r['admin'] ? ' (<a href="' . fb_h(Ansicht::u('/einstellungen')) . '">Einstellungen</a>)' : '') . '. Erst danach können Patienten bewerten.</p>';
-        elseif (Speicher::wert('bk_tablets') === '0') $o .= '<p class="fb-warnung">Der Briefkasten auf dem Webspace ist älter und kennt die Bewertung noch nicht. Bitte dort den Ordner <code>briefkasten</code> aktualisieren.</p>';
         elseif (!$e['an']) $o .= '<p class="fb-warnung">Die Bewertung ist ausgeschaltet (Reiter „Fragen“). Patienten können zurzeit nicht bewerten.</p>';
-        // Nach der Umstellung auf das Hybridverfahren passen ältere Aushänge und QR-Codes nicht mehr (neuer Schlüssel = neuer Link); 60 Tage erinnern.
-        $um = Bewertung::umgestellt();
-        if ($um > 0 && time() - $um < 60 * 86400) $o .= '<p class="fb-warnung" data-fb-bw-umgestellt>Die Bewertung ist seit ' . date('d.m.Y', $um)
-            . ' nachquantensicher verschlüsselt (X25519 + ML-KEM-768). Dafür hat sie einen neuen Link: <b>Aushang und QR-Codes bitte neu drucken</b> (Reiter „Aushang“) – die alten führen nicht mehr zur Bewertung. Der Knopf auf der Homepage stellt sich von selbst um.</p>';
         return $o . match ($ansicht) {
             'fragen' => self::fragen($e),
             'aushang' => self::aushang($k),
@@ -33,7 +28,7 @@ final class BewertungAnsicht {
 
     // ---- Auswertung ---------------------------------------------------------------------------------------------------------
 
-    private static function auswertung(\KienzleModul $k, array $q): string {
+    private static function auswertung(\PraxisherzModul $k, array $q): string {
         $zeit = isset(Bewertung::ZEITEN[(string)($q['zeit'] ?? '')]) ? (string)$q['zeit'] : '90';
         [$von, $bis, $vorVon, $vorBis] = Bewertung::zeitraum($zeit);
         $a = Bewertung::auswertung($von, $bis);
@@ -43,7 +38,7 @@ final class BewertungAnsicht {
         $o .= '</div>';
         if (Bewertung::anzahl() === 0) {
             fb_modul();
-            return $o . '<section class="card">' . \KienzleModul::leer('stern', 'Noch keine Bewertung eingegangen. Hängen Sie den QR-Code im Wartezimmer aus oder richten Sie ein Tablet ein.',
+            return $o . '<section class="card">' . \PraxisherzModul::leer('stern', 'Noch keine Bewertung eingegangen. Hängen Sie den QR-Code im Wartezimmer aus oder richten Sie ein Tablet ein.',
                 '<a class="button secondary" href="' . fb_h(Ansicht::u('/bewertung', ['ansicht' => 'aushang'])) . '">QR-Code und Aushang</a>') . '</section>';
         }
         // Kacheln: Zufriedenheit mit Vergleich zum Zeitraum davor, Anzahl, Herkunft
@@ -66,7 +61,7 @@ final class BewertungAnsicht {
             . self::verlaufBild(Bewertung::verlauf($zeit)) . '</section>';
 
         $o .= '<section class="card"><h2>Je Frage</h2>';
-        if (!$a['fragen']) $o .= '<p class="muted">Keine Frage mit Gesichtern angelegt.</p>';
+        if (!$a['fragen']) $o .= '<p class="leerstand">Keine Frage mit Gesichtern angelegt.</p>';
         foreach ($a['fragen'] as $i => $f) {
             $davor = $vor['fragen'][$i]['schnitt'] ?? null;
             $o .= '<div class="fb-bw-frage"><p><b>' . fb_h($f['text']) . '</b> <span class="muted">' . $f['n'] . ' ' . ($f['n'] === 1 ? 'Antwort' : 'Antworten') . '</span></p><div class="fb-bw-zeile">' . self::verteilung($f['verteilung'], $f['n'])
@@ -172,13 +167,13 @@ final class BewertungAnsicht {
 
     // ---- QR-Code und Aushang ----------------------------------------------------------------------------------------------
 
-    private static function aushang(\KienzleModul $k): string {
+    private static function aushang(\PraxisherzModul $k): string {
         $link = Bewertung::link($k);
         $aushang = Bewertung::link($k, 'aushang');
         if ($link === '') return '<section class="card"><p class="muted">Der QR-Code steht hier, sobald der Briefkasten verbunden ist.</p></section>';
         return '<section class="card"><h2>QR-Code zur Bewertung</h2><div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($aushang, 'role="img" aria-label="QR-Code zur Bewertung"') . '</div><div>'
             . '<p>Patienten scannen den Code mit der Handykamera und bewerten die Praxis in einer Minute – ohne Namen und ohne Anmeldung. Der Code gilt dauerhaft.</p>'
-            . '<p class="fb-link"><code>' . fb_h($link) . '</code></p><p class="muted klein">Den Link können Sie in eine E-Mail oder auf den Terminzettel setzen. Bitte immer vollständig, mit dem Teil hinter „#“. Für die Internetseite gibt es im Modul Homepage unter „Einrichtung“ einen fertigen Knopf.</p>'
+            . '<p class="fb-link"><code>' . fb_h($link) . '</code></p><p class="muted klein">Den Link können Sie in eine E-Mail oder auf den Terminzettel setzen. Bitte immer vollständig, mit dem Teil hinter „#“. Für die Internetseite gibt es im Modul Homepage unter „Einstellungen“ einen fertigen Knopf.</p>'
             . '<div class="fb-aktionen"><a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/bewertung/aushang.pdf')) . '" target="_blank" rel="noopener">' . Ansicht::ico('druck') . 'Aushang fürs Wartezimmer (A4)</a></div>'
             . '<p class="muted klein">Der Aushang öffnet sich als PDF zum Drucken: Name der Praxis, die Frage „Wie zufrieden sind Sie mit uns?“ und der QR-Code.</p></div></div></section>';
     }

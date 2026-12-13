@@ -16,7 +16,7 @@ FONT = '/usr/share/fonts/opentype/inter/'
 
 # (Bild, Titel, Untertitel, Sekunden)
 SZENEN = [
-    ('@titel', 'Praxisherz', 'Ein Server für die Praxis mit T2med: Kasse, Terminzettel, Signatur, Sono, Qualitätsmanagement, Aufgaben, Personal, Fragebogen, Telefon, Fax und Homepage. Alle Bilder zeigen erfundene Beispieldaten.', 6),
+    ('@titel', 'Praxisherz', 'Ein Server für die Praxis mit T2med: Kasse, Terminzettel, Signatur, Sono, Qualitätsmanagement, Aufgaben, Personal, Fragebogen, Telefon, Dokumente mit Fax und Homepage. Alle Bilder zeigen erfundene Beispieldaten.', 6),
     ('architektur', 'Basis und Module', 'Die Basis kümmert sich um Anmeldung, Rechte, Sicherung, Updates und Verbindungen; jedes Modul bringt eine Aufgabe der Praxis mit.', 7),
     ('anmelden', 'Eine Anmeldung für alle Module', 'Passwort oder Passkey; Admins zusätzlich mit Code aus der Authenticator-App.', 6),
     ('konto', 'Mein Konto', 'Eigene Farbe am Avatar, Passkeys, Handynummer und E-Mail – jede Person pflegt ihre Angaben selbst.', 6),
@@ -69,6 +69,7 @@ SZENEN = [
     ('tasks-team', 'Aufgaben: Team-Tafel', 'Eine Spalte je Arbeitsplatz: Wer ist wo, was ist erledigt, wo hängt es?', 7),
     ('tasks-geraete', 'Aufgaben: Gerätebuch', 'Geräte mit Wartungsintervall, nächster Fälligkeit und Ansprechpartner; Überfälliges steht rot.', 7),
     ('tasks-bestellung', 'Aufgaben: Bestellung', 'Alle melden per Kachel oder QR-Etikett, was leer wird; daraus entsteht je Lieferant die Bestellliste.', 7),
+    ('tasks-ablaeufe', 'Aufgaben: Abläufe', 'Wiederkehrende Abläufe in Schritten, etwa die jährliche Bestellung des Grippeimpfstoffs.', 6),
     ('tasks-vorrat', 'Aufgaben: Vorrat', 'Notfallkoffer und Medikamentenvorrat mit Ablaufdatum; rechtzeitig vorher erscheint die Aufgabe „Nachbestellen“.', 7),
     ('telefon-vorgaenge', 'Telefon: Anliegen vom Sprachmenü', 'Rezept, Termin, Überweisung oder Rückruf: aufgesprochen, als Text erkannt und als Karte zum Abarbeiten, mit Rückruf und SMS.', 10),
     ('telefon-statistik', 'Telefon: Anrufstatistik', 'Anrufe je Tag, gewählte Anliegen und Wartezeiten, dazu die Zeiten, in denen am meisten angerufen wird. Ohne Nummern und Namen.', 9),
@@ -77,9 +78,10 @@ SZENEN = [
     ('telefon-sprachablauf', 'Telefon: Sprachablauf', 'Der Weg eines Anrufs als Kette von Bausteinen; ein Klick zeigt Zeiten, Texte und Tasten.', 7),
     ('telefon-anrufe', 'Telefon: Anrufe', 'Wer wartet, wer telefoniert, welches Telefon klingelt – und Wählen per Klick.', 6),
     ('telefon-rufgruppen', 'Telefon: Rufgruppen', 'Welche Telefone bei Taste 1 und beim roten Telefon klingeln; ein Klick meldet an oder ab.', 6),
+    ('telefon-tasten', 'Telefon: Tasten und Kurzwahlen', 'Lampen, Kurzwahlen, Warteschlange an und ab, Bitte nicht stören, Umleitung und Parkplätze – für alle Telefone oder je Telefon.', 6),
     ('telefon-telefonbuch', 'Telefon: Telefonbuch', 'Feste Nummern wie Apotheken und Labor, dazu die Patienten aus einer Liste von T2med – zum Suchen, Anrufen und Bearbeiten.', 7),
-    ('fax-senden', 'Fax senden', 'Aus jedem Programm auf den Faxdrucker drucken oder Dateien hineinziehen, Empfänger aus Telefonbuch und Favoriten.', 9),
-    ('fax-eingang', 'Faxeingang mit Texterkennung', 'Empfangene Faxe mit Absender aus dem Telefonbuch; die Suche findet auch Wörter im Faxtext.', 8),
+    ('dokumente-start', 'Dokumente: Posteingang', 'Empfangene Faxe und gescannte Post werden aufbereitet und gelesen; Dringendes steht oben und liegt zusätzlich bei Ärztin oder Arzt.', 9),
+    ('dokumente-ausgang', 'Dokumente: Fax senden', 'Aus jedem Programm auf den Faxdrucker drucken, Empfänger aus Telefonbuch und Favoriten wählen; jeder Versuch steht im Bericht.', 8),
     ('homepage-mitteilungen', 'Homepage: Mitteilungen', 'Mitteilungen auf die WordPress-Homepage, Urlaub und Vertretung automatisch aus den Öffnungszeiten: mit Zeitraum und Vorschau.', 8),
     ('homepage-oeffnungszeiten', 'Homepage: Öffnungszeiten und Bereitschaftsdienst', 'Die Homepage zeigt, ob die Praxis gerade geöffnet hat, und außerhalb der Sprechzeiten den zuständigen Bereitschaftsdienst.', 8),
     ('updates', 'Updates mit Sicherung und Rücksprung', 'Kanal stabil oder beta, Schnappschuss vor jedem Update und automatischer Rücksprung bei einem Fehler.', 7),

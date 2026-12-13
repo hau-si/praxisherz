@@ -4,10 +4,10 @@ $root = dirname(__DIR__, 2);
 $ziel = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
 if (!is_dir("$ziel/tasks")) mkdir("$ziel/tasks", 0755, true);
 require_once $root . '/modules/tasks/src/bootstrap.php';
-KienzleTasks\Speicher::$data = "$ziel/tasks";
+PraxisherzTasks\Speicher::$data = "$ziel/tasks";
 // Bestellliste: erfundene Lieferanten und Artikel, einiges gemeldet, eines kürzlich bestellt.
-if (!KienzleTasks\Bestellung::lieferanten()) {
-    $b = 'KienzleTasks\Bestellung';
+if (!PraxisherzTasks\Bestellung::lieferanten()) {
+    $b = 'PraxisherzTasks\Bestellung';
     $med = $b::lieferantSpeichern(0, ['name' => 'Medizinbedarf Beispiel GmbH', 'kundennr' => '12345', 'email' => 'bestellung@example.org', 'telefon' => '01234 000000']);
     $buero = $b::lieferantSpeichern(0, ['name' => 'Bürobedarf Muster KG', 'kundennr' => 'K-778', 'email' => 'shop@example.org']);
     $apo = $b::lieferantSpeichern(0, ['name' => 'Apotheke am Markt', 'telefon' => '01234 111111']);
@@ -24,9 +24,9 @@ if (!KienzleTasks\Bestellung::lieferanten()) {
         $b::melden($ids[$k], 'melden', null, ['login' => $l, 'name' => $n], $jetzt - $vorStd * 3600);
 }
 // Gruppen und SSB der Bestellartikel; Vorrat mit Ablaufdatum (Notfallkoffer, Medikamentenvorrat) – alles erfunden.
-if (!KienzleTasks\Vorrat::liste()) {
-    $b = 'KienzleTasks\Bestellung';
-    $v = 'KienzleTasks\Vorrat';
+if (!PraxisherzTasks\Vorrat::liste()) {
+    $b = 'PraxisherzTasks\Bestellung';
+    $v = 'PraxisherzTasks\Vorrat';
     $gr = array_column($b::gruppen(), 'id', 'name');
     $art = [];
     foreach ($b::artikel() as $x) {
@@ -54,9 +54,9 @@ if (!KienzleTasks\Vorrat::liste()) {
     $pos($m, 'Prednisolon 250 mg', 'Schrank unten', 'medikament', '1', '2 Ampullen', $in(400));
     $v::nachbestellen($adr, ['login' => 'carla', 'name' => 'Carla Muster']);
 }
-if ((int)KienzleTasks\Speicher::pdo()->query('SELECT COUNT(*) FROM aufgaben')->fetchColumn()) return;
-$a = 'KienzleTasks\Aufgaben';
-$g = 'KienzleTasks\Geraete';
+if ((int)PraxisherzTasks\Speicher::pdo()->query('SELECT COUNT(*) FROM aufgaben')->fetchColumn()) return;
+$a = 'PraxisherzTasks\Aufgaben';
+$g = 'PraxisherzTasks\Geraete';
 $p = array_column($a::plaetze(), 'id', 'name');
 $f = array_column($a::funktionen(), 'id', 'name');
 $alle = ['1', '2', '3', '4', '5', '6', '7'];   // auch am Wochenende, damit die Bilder an jedem Tag gleich aussehen
@@ -114,7 +114,7 @@ $bd = $g::speichern(0, ['name' => 'Blutdruckmessgerät 3', 'standort' => 'Sprech
 $g::wartung($bd, $tag(-300), 'MTK bestanden', $dana, time() - 300 * 86400);
 
 // Abläufe: mitgelieferter Ablauf „Grippeimpfstoff bestellen“ (Funktion Impfmanagement = Carla) mit erfundenem letzten Durchgang; im laufenden sind zwei Zahlen eingetragen.
-$ab = 'KienzleTasks\Ablaeufe';
+$ab = 'PraxisherzTasks\Ablaeufe';
 $grippe = array_values(array_filter($ab::liste(), fn($x) => $x['muster'] === 'grippe'))[0] ?? null;
 if ($grippe && !$ab::fruehere((int)$grippe['id'], '9999')) {
     $jetzt = $ab::durchgang($grippe)['schluessel'];

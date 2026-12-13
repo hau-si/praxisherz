@@ -9,10 +9,10 @@ if (str_starts_with($path, '/assets/')) {
 }
 if (!str_starts_with($path, '/kasse')) { http_response_code(404); echo 'nur /kasse'; return true; }
 $menu = rawurlencode(json_encode(['apps' => ['/kasse/' => 'Kasse', '/terminzettel/' => 'Terminzettel'], 'ids' => ['/kasse/' => 'kasse', '/terminzettel/' => 'terminzettel'], 'admin' => true, 'login' => 'anna', 'farbe' => 3]));
-$_SERVER += ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => 'Anna Beispiel', 'KIENZLE_ROLLE' => 'admin', 'KIENZLE_RECHTE' => '', 'KIENZLE_CSRF' => 'x', 'KIENZLE_PFAD' => '/kasse',
-    'KIENZLE_MENUE' => $menu, 'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel', 'street' => 'Musterweg 1', 'city' => '12345 Musterstadt']))];
+$_SERVER += ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna Beispiel', 'PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_RECHTE' => '', 'PRAXISHERZ_CSRF' => 'x', 'PRAXISHERZ_PFAD' => '/kasse',
+    'PRAXISHERZ_MENUE' => $menu, 'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel', 'street' => 'Musterweg 1', 'city' => '12345 Musterstadt']))];
 if (isset($_SERVER['HTTP_ORIGIN'])) $_SERVER['HTTP_ORIGIN'] = 'https://localhost';
 require $root . '/modules/kasse/src/bootstrap.php';
-\KienzleKasse\Suite::$helper = $root . '/core/php/modul/Kienzle.php';
-\KienzleKasse\Suite::$data = $daten;
+\PraxisherzKasse\Suite::$helper = $root . '/core/php/modul/Praxisherz.php';
+\PraxisherzKasse\Suite::$data = $daten;
 require $root . '/modules/kasse/public/index.php';

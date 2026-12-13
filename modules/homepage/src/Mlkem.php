@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /**
  * ML-KEM-768 (FIPS 203) über das Hilfsprogramm lib/mlkem.py (Python-Paket „cryptography“). PHP selbst kann das nicht.

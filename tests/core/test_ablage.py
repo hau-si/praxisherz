@@ -1,4 +1,4 @@
-"""Tests für Netzwerkspeicher (core/lib/kienzle/ablage.py) und zentrale Verbindungen (core/lib/kienzle/verbindungen.py).
+"""Tests für Netzwerkspeicher (core/lib/praxisherz/ablage.py) und zentrale Verbindungen (core/lib/praxisherz/verbindungen.py).
 
 Nachgebautes NAS: ein Ordner und nachgebaute Programme smbclient, sftp und ssh-keyscan. Für T2med ein echter kleiner
 HTTPS-Server auf localhost mit eigenem Testzertifikat. Nur erfundene Zugangsdaten und Namen (example.org).
@@ -97,26 +97,29 @@ class Umgebung(unittest.TestCase):
         (self.t / 'bin' / 'ssh-keyscan').chmod(0o755)
         (self.t / 'nas').mkdir()
         (self.t / 'ssh').mkdir()
-        (self.t / 'ssh' / 'id_ed25519.pub').write_text('ssh-ed25519 AAAATESTSCHLUESSEL ks-ablage@kienzle\n')
-        env = {'KIENZLE_ABLAGE_ZIELE': self.t / 'etc/ablage.json', 'KIENZLE_ABLAGE_SPOOL': self.t / 'spool', 'KIENZLE_ABLAGE_STATE': self.t / 'state-ablage',
-               'KIENZLE_SMBCLIENT': self.t / 'bin/smbclient', 'KIENZLE_SFTP': self.t / 'bin/sftp', 'KIENZLE_SSH_KEYSCAN': self.t / 'bin/ssh-keyscan',
-               'KIENZLE_ABLAGE_SCHLUESSEL': self.t / 'ssh/id_ed25519', 'FAKE_NAS': self.t / 'nas', 'FAKE_PW': 'Nas-Passwort-1', 'FAKE_HOSTKEY': HOSTKEY.split(' ', 1)[1],
-               'KIENZLE_VERB_ETC': self.t / 'etc', 'KIENZLE_VERB_SCHLUESSEL': self.t / 'schluessel', 'KIENZLE_VERB_STATE': self.t / 'state-verb',
-               'KIENZLE_VERB_REQUEST': self.t / 'anfragen/verbindungen.json', 'KIENZLE_VERB_MODULES': self.t / 'modules.json', 'KIENZLE_VERB_CHOWN': '0',
-               'KIENZLE_VERB_UID': os.getuid(), 'KIENZLE_NACHRICHTEN_SPOOL': self.t / 'nachrichten', 'KIENZLE_NACHRICHTEN_KONFIG': self.t / 'etc/nachrichten.json',
-               'KIENZLE_NACHRICHTEN_STATE': self.t / 'state-nachrichten', 'KIENZLE_GOOGLE_SPOOL': self.t / 'google'}
+        (self.t / 'ssh' / 'id_ed25519.pub').write_text('ssh-ed25519 AAAATESTSCHLUESSEL ph-ablage@praxisherz\n')
+        env = {'PRAXISHERZ_ABLAGE_ZIELE': self.t / 'etc/ablage.json', 'PRAXISHERZ_ABLAGE_SPOOL': self.t / 'spool', 'PRAXISHERZ_ABLAGE_STATE': self.t / 'state-ablage',
+               'PRAXISHERZ_SMBCLIENT': self.t / 'bin/smbclient', 'PRAXISHERZ_SFTP': self.t / 'bin/sftp', 'PRAXISHERZ_SSH_KEYSCAN': self.t / 'bin/ssh-keyscan',
+               'PRAXISHERZ_ABLAGE_SCHLUESSEL': self.t / 'ssh/id_ed25519', 'FAKE_NAS': self.t / 'nas', 'FAKE_PW': 'Nas-Passwort-1', 'FAKE_HOSTKEY': HOSTKEY.split(' ', 1)[1],
+               'PRAXISHERZ_VERB_ETC': self.t / 'etc', 'PRAXISHERZ_VERB_SCHLUESSEL': self.t / 'schluessel', 'PRAXISHERZ_VERB_STATE': self.t / 'state-verb',
+               'PRAXISHERZ_VERB_REQUEST': self.t / 'anfragen/verbindungen.json', 'PRAXISHERZ_VERB_MODULES': self.t / 'modules.json', 'PRAXISHERZ_VERB_CHOWN': '0',
+               'PRAXISHERZ_VERB_UID': os.getuid(), 'PRAXISHERZ_NACHRICHTEN_SPOOL': self.t / 'nachrichten', 'PRAXISHERZ_NACHRICHTEN_KONFIG': self.t / 'etc/nachrichten.json',
+               'PRAXISHERZ_NACHRICHTEN_STATE': self.t / 'state-nachrichten', 'PRAXISHERZ_GOOGLE_SPOOL': self.t / 'google',
+               'PRAXISHERZ_KI_SPOOL': self.t / 'ki', 'PRAXISHERZ_KI_KONFIG': self.t / 'etc/ki.json', 'PRAXISHERZ_KI_STATE': self.t / 'state-ki'}
         patcher = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         patcher.start()
         self.addCleanup(patcher.stop)
-        import kienzle.ablage
-        import kienzle.verbindungen
-        self.ab = importlib.reload(kienzle.ablage)
-        self.vb = importlib.reload(kienzle.verbindungen)
+        import praxisherz.ablage
+        import praxisherz.ki
+        import praxisherz.verbindungen
+        self.ki = importlib.reload(praxisherz.ki)
+        self.ab = importlib.reload(praxisherz.ablage)
+        self.vb = importlib.reload(praxisherz.verbindungen)
         (self.t / 'anfragen').mkdir()
 
-    SMB = {'id': 'steuerbuero', 'name': 'Steuerbüro', 'art': 'smb', 'host': 'nas.example.org', 'freigabe': 'praxis', 'ordner': 'Kienzle/Ablage',
-           'benutzer': 'kienzle', 'passwort': 'Nas-Passwort-1'}
-    SFTP = {'id': 'sicherung', 'name': 'NAS (SFTP)', 'art': 'sftp', 'host': 'nas.example.org', 'port': 22, 'ordner': 'kienzle', 'benutzer': 'kienzle',
+    SMB = {'id': 'steuerbuero', 'name': 'Steuerbüro', 'art': 'smb', 'host': 'nas.example.org', 'freigabe': 'praxis', 'ordner': 'Praxisherz/Ablage',
+           'benutzer': 'praxisherz', 'passwort': 'Nas-Passwort-1'}
+    SFTP = {'id': 'sicherung', 'name': 'NAS (SFTP)', 'art': 'sftp', 'host': 'nas.example.org', 'port': 22, 'ordner': 'praxisherz', 'benutzer': 'praxisherz',
             'hostkey': HOSTKEY}
 
     def targets(self, *targets):
@@ -134,7 +137,7 @@ class Umgebung(unittest.TestCase):
 class Ziele(Umgebung):
     def test_gueltig(self):
         t = self.ab.check_target(self.SMB)
-        self.assertEqual((t['art'], t['ordner'], t['gast']), ('smb', 'Kienzle/Ablage', False))
+        self.assertEqual((t['art'], t['ordner'], t['gast']), ('smb', 'Praxisherz/Ablage', False))
         self.assertEqual(self.ab.check_target(self.SFTP)['port'], 22)
         self.assertTrue(self.ab.check_target({**self.SMB, 'gast': True, 'benutzer': '', 'passwort': ''})['gast'])
 
@@ -162,8 +165,8 @@ class Ablage(Umgebung):
         d = self.job()
         jobs = self.ab.process()
         self.assertEqual(jobs['kasse/auftrag-0001']['zustand'], 'abgelegt', jobs)
-        self.assertEqual((self.t / 'nas/praxis/Kienzle/Ablage/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf').read_bytes(), b'%PDF-1.4 erfunden')
-        self.assertEqual(jobs['kasse/auftrag-0001']['pfad'], 'Kienzle/Ablage/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf')
+        self.assertEqual((self.t / 'nas/praxis/Praxisherz/Ablage/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf').read_bytes(), b'%PDF-1.4 erfunden')
+        self.assertEqual(jobs['kasse/auftrag-0001']['pfad'], 'Praxisherz/Ablage/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf')
         self.assertEqual(list(d.iterdir()), [])
         self.assertFalse(list((self.t / 'nas').rglob('*.part')))
         self.job(job='auftrag-0002', name='zweite.pdf')
@@ -177,7 +180,7 @@ class Ablage(Umgebung):
 
     def test_lauschordner_smb(self):
         self.targets(self.SMB)
-        nas = self.t / 'nas/praxis/Kienzle/Ablage/Fax-Ausgang'
+        nas = self.t / 'nas/praxis/Praxisherz/Ablage/Fax-Ausgang'
         nas.mkdir(parents=True)
         (nas / 'brief.pdf').write_bytes(b'%PDF-1.4 brief')
         (nas / 'notiz.txt').write_bytes(b'nicht gewollt')
@@ -212,7 +215,7 @@ class Ablage(Umgebung):
         """Der schnelle Durchlauf (alle 15 Sekunden) holt nur Lauschordner-Dateien, ohne Aufträge anzufassen, und lässt sich nicht überlappen."""
         self.targets(self.SMB)
         self.assertEqual(self.ab.lauschen_nur(), {}, 'ohne Anfrage: nichts zu tun')
-        nas = self.t / 'nas/praxis/Kienzle/Ablage/Fax-Ausgang'
+        nas = self.t / 'nas/praxis/Praxisherz/Ablage/Fax-Ausgang'
         nas.mkdir(parents=True)
         (nas / 'schnell.pdf').write_bytes(b'%PDF-1.4 schnell')
         d = self.lauschen()
@@ -230,7 +233,7 @@ class Ablage(Umgebung):
 
     def test_lauschordner_sftp_endungen_und_fehler(self):
         self.targets(self.SFTP)
-        nas = self.t / 'nas/sftp/kienzle/Fax-Ausgang'
+        nas = self.t / 'nas/sftp/praxisherz/Fax-Ausgang'
         nas.mkdir(parents=True)
         (nas / 'a.pdf').write_bytes(b'%PDF-1.4 a')
         (nas / 'b.png').write_bytes(b'png')
@@ -253,7 +256,7 @@ class Ablage(Umgebung):
 
     def test_lesezugriff_holen(self):
         """Module holen einzelne Dateien vom NAS zurück; dort bleibt die Datei liegen. Jede Anfrage wird genau einmal versucht."""
-        for target, wurzel in ((self.SMB, 'nas/praxis/Kienzle/Ablage'), (self.SFTP, 'nas/sftp/kienzle')):
+        for target, wurzel in ((self.SMB, 'nas/praxis/Praxisherz/Ablage'), (self.SFTP, 'nas/sftp/praxisherz')):
             self.targets(target)
             nas = self.t / wurzel / 'Sono/4711/2026-01-02_Abdomen_S1'
             nas.mkdir(parents=True)
@@ -298,7 +301,7 @@ class Ablage(Umgebung):
 
     def test_lesezugriff_ordnerliste(self):
         """Module fragen nur die Dateinamen eines Ordners ab (Fax: aus dem Exportordner entfernte Faxe archivieren). Fehler nie als leere Liste."""
-        for target, wurzel in ((self.SMB, 'nas/praxis/Kienzle/Ablage'), (self.SFTP, 'nas/sftp/kienzle')):
+        for target, wurzel in ((self.SMB, 'nas/praxis/Praxisherz/Ablage'), (self.SFTP, 'nas/sftp/praxisherz')):
             self.targets(target)
             nas = self.t / wurzel / 'Fax-Eingang/2026/03'
             nas.mkdir(parents=True)
@@ -326,7 +329,7 @@ class Ablage(Umgebung):
         self.targets(self.SFTP)
         self.job(ziel='sicherung')
         self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'abgelegt')
-        self.assertTrue((self.t / 'nas/sftp/kienzle/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf').is_file())
+        self.assertTrue((self.t / 'nas/sftp/praxisherz/Rechnungen/2026/03/2026-03-15_RE-42_42,50EUR.pdf').is_file())
         self.targets({**self.SFTP, 'hostkey': OTHER_KEY})
         self.job(ziel='sicherung', job='auftrag-0002')
         self.assertEqual(self.ab.process()['kasse/auftrag-0002']['zustand'], 'fehler')     # anderer Serverschlüssel
@@ -408,7 +411,7 @@ class Verbindungen(Umgebung):
     MAIL = {'host': 'smtp.example.org', 'port': 587, 'sicherheit': 'starttls', 'benutzer': 'praxis@example.org', 'passwort': 'Mail-Passwort-1', 'absender': 'praxis@example.org'}
 
     def registry(self, extra_connections=()):
-        reg = json.loads(subprocess.run([sys.executable, '-IB', str(ROOT / 'core/bin/kienzle-modul-pruefen'), '--alle', '--json', str(ROOT / 'modules')],
+        reg = json.loads(subprocess.run([sys.executable, '-IB', str(ROOT / 'core/bin/praxisherz-modul-pruefen'), '--alle', '--json', str(ROOT / 'modules')],
                                         capture_output=True, text=True, check=True).stdout)
         other = json.loads(json.dumps(reg['modules'][0]))
         other['module']['id'], other['module']['name'] = 'zeit', 'Zeiterfassung'
@@ -472,7 +475,7 @@ class Verbindungen(Umgebung):
         s = json.loads(status)
         self.assertTrue(s['t2med']['api_key_gesetzt'] and s['mail']['passwort_gesetzt'] and s['ablage'][0]['passwort_gesetzt'])
         self.assertIn({'modul': 'beispiel', 'name': 'Beispielmodul', 'verbindung': 't2med', 'zweck': 'Beispiel: Patient zum Vorgang lesen', 'pflicht': True}, s['nutzung'])
-        self.assertEqual(s['sftp_schluessel'], 'ssh-ed25519 AAAATESTSCHLUESSEL ks-ablage@kienzle')
+        self.assertEqual(s['sftp_schluessel'], 'ssh-ed25519 AAAATESTSCHLUESSEL ph-ablage@praxisherz')
         key = (self.t / 'schluessel/beispiel.key').read_text()
         self.request({'action': 'verteilen'})
         self.assertEqual((self.t / 'schluessel/beispiel.key').read_text(), key, 'Modulschlüssel neu erzeugt')
@@ -645,16 +648,16 @@ class Verbindungen(Umgebung):
         self.registry()
         ordner = self.t / 'anfragen'
         (ordner / 'verbindungen-0000000000000001-00000000000000aa.json').write_text(json.dumps({'action': 't2med', 'daten': self.T2MED}))
-        with mock.patch.dict(os.environ, {'KIENZLE_VERB_UID': str(os.getuid() + 1)}):
+        with mock.patch.dict(os.environ, {'PRAXISHERZ_VERB_UID': str(os.getuid() + 1)}):
             self.vb.handle()
         self.assertIsNone(self.vb.load()['t2med'])
         self.assertEqual(list(ordner.iterdir()), [])
 
     def test_pfad_einheit_sieht_alle_auftraege(self):
-        einheit = (ROOT / 'installer' / 'vorlagen' / 'kienzle-verbindungen.path').read_text(encoding='utf-8')
-        self.assertIn('PathExistsGlob=/var/lib/kienzle/core/anfragen/verbindungen*.json\n', einheit)
+        einheit = (ROOT / 'installer' / 'vorlagen' / 'praxisherz-verbindungen.path').read_text(encoding='utf-8')
+        self.assertIn('PathExistsGlob=/var/lib/praxisherz/core/anfragen/verbindungen*.json\n', einheit)
         self.assertNotIn('PathExists=', einheit)
-        self.assertIn('systemctl try-restart kienzle-verbindungen.path', (ROOT / 'installer' / 'install.sh').read_text(encoding='utf-8'))
+        self.assertIn('systemctl try-restart praxisherz-verbindungen.path', (ROOT / 'installer' / 'install.sh').read_text(encoding='utf-8'))
 
     def test_anfragen_absichern(self):
         self.registry()
@@ -662,24 +665,24 @@ class Verbindungen(Umgebung):
         self.assertFalse(s['letzte']['ok'])
         (self.t / 'anfragen' / 'verbindungen.json').write_text('kein json')
         self.vb.handle()
-        os.environ['KIENZLE_VERB_UID'] = str(os.getuid() + 1)
+        os.environ['PRAXISHERZ_VERB_UID'] = str(os.getuid() + 1)
         s = self.request({'action': 't2med', 'daten': self.T2MED})
         self.assertFalse(s['letzte']['ok'])
         self.assertIsNone(self.vb.load()['t2med'])
         (self.t / 'modules.json').chmod(0o666)
-        os.environ['KIENZLE_VERB_UID'] = str(os.getuid())
+        os.environ['PRAXISHERZ_VERB_UID'] = str(os.getuid())
         s = self.request({'action': 'verteilen'})
         self.assertIn('nicht vertrauenswürdig', s['letzte']['meldung'])
 
 
 class Nachrichten(Verbindungen):
-    """Nachrichten-Ausgang: nur angemeldete Module bekommen einen Ausgang, die Zugänge nur ks-nachrichten; der Dienst verschickt
+    """Nachrichten-Ausgang: nur angemeldete Module bekommen einen Ausgang, die Zugänge nur ph-nachrichten; der Dienst verschickt
     (hier mit Ersatz-Versand), schreibt Ergebnisse, wiederholt Fehlschläge 30 Minuten und begrenzt je Stunde."""
 
     def setUp(self):
         super().setUp()
-        import kienzle.nachrichten
-        self.na = importlib.reload(kienzle.nachrichten)
+        import praxisherz.nachrichten
+        self.na = importlib.reload(praxisherz.nachrichten)
         self.registry(extra_connections=[{'id': 'nachrichten', 'purpose': 'SMS an Anrufer', 'required': False}])
         self.request({'action': 'sms', 'daten': {'api_key': 'SMS-Schluessel-1', 'absender': 'Praxis'}})
         self.request({'action': 'mail', 'daten': self.MAIL})
@@ -769,6 +772,252 @@ class Nachrichten(Verbindungen):
         with contextlib.redirect_stdout(io.StringIO()):
             self.na.abarbeiten(send=lambda cfg, job: self.fail('darf nicht senden'))
         self.assertIn('nicht eingerichtet', self.ergebnis('20261126-0900-sms1')['meldung'])
+
+
+class Ki(Verbindungen):
+    """KI-Verbindungen: mehrere Anbieter, Module erfahren nie Adresse oder Schlüssel; der Dienst fragt (hier mit Ersatz-Anbieter),
+    bedient die Module in der eingestellten Reihenfolge und schreibt nie Inhalte in Stand oder Protokoll."""
+    LOKAL = {'name': 'KI-Server', 'art': 'lokal', 'url': 'http://192.0.2.20:11434/v1', 'modell': 'llama3.1:8b', 'modell_ton': 'whisper-large'}
+    OPENAI = {'name': 'OpenAI', 'art': 'openai', 'modell': 'gpt-4.1-mini', 'schluessel': 'sk-erfundener-Schluessel-1'}
+
+    def setUp(self):
+        super().setUp()
+        self.registry(extra_connections=[{'id': 'ki', 'purpose': 'Zusammenfassen', 'required': False}])
+        st = self.request({'action': 'ki', 'daten': self.LOKAL})
+        self.lokal = st['ki']['anbieter'][0]['id']
+        self.aus = self.t / 'ki' / 'zeit'
+        self.anfragen = []
+
+    def http(self, antwort='Kurz gesagt: Rezept.', code=200):
+        def f(url, kopf, koerper, zeit):
+            self.anfragen.append((url, kopf, koerper))
+            if url.endswith('/audio/transcriptions'):
+                return code, json.dumps({'text': 'Ich brauche ein Rezept.'}).encode()
+            if url.endswith('/responses'):
+                return code, json.dumps({'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': antwort}]}]}).encode()
+            return code, json.dumps({'choices': [{'message': {'content': antwort}}]} if code == 200 else {'error': {'message': 'Modell nicht geladen'}}).encode()
+        return f
+
+    def auftrag(self, name, daten, ordner=None):
+        (ordner or self.aus).joinpath(f'{name}.json').write_text(json.dumps(daten))
+
+    def ergebnis(self, name, ordner=None):
+        return json.loads((ordner or self.aus).joinpath(f'{name}.ergebnis').read_text())
+
+    def test_anbieter_pruefen_und_verteilen(self):
+        st = self.request({'action': 'ki', 'daten': self.OPENAI})
+        self.assertFalse(st['letzte']['ok'])                                   # externer Dienst nur mit bestätigten Datenschutz-Hinweisen
+        self.assertIn('Datenschutz', st['letzte']['meldung'])
+        st = self.request({'action': 'ki', 'daten': {**self.OPENAI, 'datenschutz': True}, 'wer': {'login': 'anna', 'name': 'Dr. med. Erika Beispiel'}})
+        self.assertTrue(st['letzte']['ok'], st['letzte'])
+        a = {x['name']: x for x in st['ki']['anbieter']}
+        self.assertEqual(a['OpenAI']['bestaetigt']['name'], 'Dr. med. Erika Beispiel')
+        self.assertEqual(a['OpenAI']['bestaetigt']['ziel'], 'https://api.openai.com/v1')
+        self.assertTrue(a['OpenAI']['extern'] and a['OpenAI']['schluessel_gesetzt'])
+        self.assertFalse(a['KI-Server']['extern'])
+        self.assertNotIn('sk-erfundener', (self.t / 'state-verb' / 'status.json').read_text())
+        modul = json.loads((self.t / 'etc/module/zeit.json').read_text())['ki']
+        self.assertEqual(modul['ausgang'], str(self.aus))
+        self.assertEqual({x['name']: (x['extern'], x['bereit'], x['modell']) for x in modul['anbieter']},
+                         {'KI-Server': (False, True, 'llama3.1:8b'), 'OpenAI': (True, True, 'gpt-4.1-mini')})
+        self.assertNotIn('sk-erfundener', json.dumps(modul))
+        self.assertNotIn('192.0.2.20', json.dumps(modul))                      # auch die Adresse bleibt in der Basis
+        self.assertNotIn('ki', json.loads((self.t / 'etc/module/beispiel.json').read_text()))
+        self.assertEqual(oct(self.aus.stat().st_mode & 0o7777), '0o2770')
+        dienst = json.loads((self.t / 'etc/ki.json').read_text())
+        self.assertIn('zeit', dienst['module'])
+        self.assertEqual(oct((self.t / 'etc/ki.json').stat().st_mode & 0o777), '0o640')
+        self.assertIn('sk-erfundener-Schluessel-1', json.dumps(dienst))
+        # Ändern ohne Schlüssel behält ihn; gleiches Ziel braucht keine neue Bestätigung
+        st = self.request({'action': 'ki', 'daten': {'id': a['OpenAI']['id'], 'name': 'OpenAI', 'art': 'openai', 'modell': 'gpt-4.1'}})
+        self.assertTrue(st['letzte']['ok'], st['letzte'])
+        self.assertIn('sk-erfundener-Schluessel-1', (self.t / 'etc/ki.json').read_text())
+        for falsch in ({'art': 'lokal', 'url': 'ftp://192.0.2.20/v1', 'modell': 'x'}, {'art': 'lokal', 'url': 'http://ki.example.org/v1', 'modell': 'x', 'datenschutz': True},
+                       {'art': 'lokal', 'url': 'http://192.0.2.21/v1', 'modell': ''}, {'art': 'ionos', 'modell': 'x', 'datenschutz': True}, {'art': 'fremd', 'modell': 'x'},
+                       {'art': 'lokal', 'url': 'http://192.0.2.21/v1', 'modell': 'x', 'name': 'KI-Server'}, {'art': 'lokal', 'url': 'http://192.0.2.21/v1', 'modell': 'a b'}):
+            with self.subTest(falsch):
+                self.assertFalse(self.request({'action': 'ki', 'daten': falsch})['letzte']['ok'])
+        st = self.request({'action': 'ki-entfernen', 'id': a['OpenAI']['id']})
+        self.assertEqual([x['name'] for x in st['ki']['anbieter']], ['KI-Server'])
+
+    def test_extern_erkennen(self):
+        for url, soll in (('http://192.168.1.20:11434/v1', False), ('http://10.0.0.5/v1', False), ('http://localhost:1234/v1', False),
+                          ('https://ki.praxis.internal/v1', False), ('https://ki.example.org/v1', True), ('http://[fd00::1]/v1', False)):
+            self.assertEqual(self.ki.extern({'art': 'lokal', 'url': url}), soll, url)
+        self.assertTrue(self.ki.extern({'art': 'ionos'}))
+
+    def test_auftraege(self):
+        self.auftrag('20261212-0900-text1', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'Fassen Sie zusammen.', 'text': 'Bitte ein Rezept für Ramipril.'})
+        (self.aus / '20261212-0901-ton1.ton').write_bytes(b'RIFF erfundene Aufnahme')
+        self.auftrag('20261212-0901-ton1', {'art': 'ton', 'anbieter': self.lokal})
+        self.assertEqual(self.ki.abarbeiten(5, http=self.http()), 2)
+        self.assertEqual(self.ergebnis('20261212-0900-text1')['text'], 'Kurz gesagt: Rezept.')
+        self.assertEqual(self.ergebnis('20261212-0901-ton1')['text'], 'Ich brauche ein Rezept.')
+        self.assertEqual(sorted(p.name for p in self.aus.iterdir()), ['20261212-0900-text1.ergebnis', '20261212-0901-ton1.ergebnis'])
+        url, kopf, koerper = self.anfragen[0]
+        self.assertEqual(url, 'http://192.0.2.20:11434/v1/chat/completions')
+        self.assertNotIn('Authorization', kopf)
+        self.assertEqual(json.loads(koerper)['model'], 'llama3.1:8b')
+        self.assertIn(b'whisper-large', self.anfragen[1][2])
+        self.assertIn(b'RIFF erfundene Aufnahme', self.anfragen[1][2])
+        stand = (self.t / 'state-ki' / 'stand.json').read_text()
+        self.assertTrue(json.loads(stand)[self.lokal]['ok'])
+        self.assertNotIn('Ramipril', stand)
+        # Fehler des Anbieters: Ergebnis „fehler“, Stand rot, nie Inhalte im Stand
+        self.auftrag('20261212-0902-text2', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'Metformin'})
+        self.ki.abarbeiten(1, http=self.http(code=500))
+        e = self.ergebnis('20261212-0902-text2')
+        self.assertEqual(e['stand'], 'fehler')
+        self.assertIn('Modell nicht geladen', e['meldung'])
+        stand = json.loads((self.t / 'state-ki' / 'stand.json').read_text())
+        self.assertFalse(stand[self.lokal]['ok'])
+        self.assertNotIn('Metformin', json.dumps(stand))
+        # Ungültiges, unbekannter Anbieter, fehlende Aufnahme
+        self.auftrag('20261212-0903-kaputt', {'art': 'text', 'anbieter': self.lokal, 'anweisung': '', 'text': 'x'})
+        self.auftrag('20261212-0904-fremd', {'art': 'text', 'anbieter': 'deadbeef', 'anweisung': 'x', 'text': 'x'})
+        self.auftrag('20261212-0905-ohneton', {'art': 'ton', 'anbieter': self.lokal})
+        self.ki.abarbeiten(5, http=self.http())
+        self.assertIn('Anweisung', self.ergebnis('20261212-0903-kaputt')['meldung'])
+        self.assertIn('gibt es nicht mehr', self.ergebnis('20261212-0904-fremd')['meldung'])
+        self.assertEqual(self.ergebnis('20261212-0905-ohneton')['stand'], 'fehler')
+        # Nicht angemeldete Module werden nicht bedient
+        (self.t / 'ki' / 'fremd').mkdir()
+        self.auftrag('20261212-0906-fremd', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x'}, self.t / 'ki' / 'fremd')
+        self.assertEqual(self.ki.abarbeiten(5, http=self.http()), 0)
+
+    def test_openai_und_bestaetigung(self):
+        st = self.request({'action': 'ki', 'daten': {**self.OPENAI, 'datenschutz': True}, 'wer': {'login': 'anna', 'name': 'Anna'}})
+        oid = next(x['id'] for x in st['ki']['anbieter'] if x['name'] == 'OpenAI')
+        self.auftrag('20261212-1000-openai', {'art': 'text', 'anbieter': oid, 'anweisung': 'Fassen Sie zusammen.', 'text': 'Text'})
+        self.ki.abarbeiten(1, http=self.http('Antwort'))
+        self.assertEqual(self.ergebnis('20261212-1000-openai')['text'], 'Antwort')
+        url, kopf, koerper = self.anfragen[0]
+        self.assertEqual(url, 'https://api.openai.com/v1/responses')
+        self.assertEqual(kopf['Authorization'], 'Bearer sk-erfundener-Schluessel-1')
+        self.assertIs(json.loads(koerper)['store'], False)
+        # Mit JSON-Vorgabe steht das Wort „JSON“ im Text der Anfrage (OpenAI lehnt sie sonst mit HTTP 400 ab)
+        self.anfragen.clear()
+        self.auftrag('20261212-1000-openaj', {'art': 'text', 'anbieter': oid, 'anweisung': 'Antworten Sie mit einem JSON-Objekt.', 'text': 'Brief', 'json': True})
+        self.ki.abarbeiten(1, http=self.http('{"art": "sonstiges"}'))
+        self.assertEqual(self.ergebnis('20261212-1000-openaj')['text'], '{"art": "sonstiges"}')
+        k = json.loads(self.anfragen[0][2])
+        self.assertEqual(k['text'], {'format': {'type': 'json_object'}})
+        self.assertIn('json', k['input'].lower())
+        self.assertTrue(k['input'].endswith('Brief'))
+        # Ohne Bestätigung (z. B. von Hand geänderte Datei) fragt der Dienst einen externen Anbieter nicht
+        cfg = json.loads((self.t / 'etc/ki.json').read_text())
+        for a in cfg['anbieter']:
+            a['bestaetigt'] = None
+        (self.t / 'etc/ki.json').write_text(json.dumps(cfg))
+        self.auftrag('20261212-1001-openai', {'art': 'text', 'anbieter': oid, 'anweisung': 'x', 'text': 'x'})
+        self.ki.abarbeiten(1, http=self.http())
+        self.assertIn('Datenschutz', self.ergebnis('20261212-1001-openai')['meldung'])
+        self.assertEqual(len(self.anfragen), 1)
+
+    def test_reihenfolge(self):
+        self.assertEqual(self.ki.reihenfolge([], ['dokumente', 'telefon', 'aaa']), ['telefon', 'aaa', 'dokumente'])
+        self.assertEqual(self.ki.reihenfolge(['dokumente', 'weg'], ['dokumente', 'telefon']), ['dokumente', 'telefon'])
+        cfg = json.loads((self.t / 'etc/ki.json').read_text())
+        cfg['module'] = ['zeit', 'telefon']
+        (self.t / 'etc/ki.json').write_text(json.dumps(cfg))
+        tel = self.t / 'ki' / 'telefon'
+        tel.mkdir(exist_ok=True)
+        self.auftrag('20261212-0900-alt', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'Dokument'})
+        os.utime(self.aus / '20261212-0900-alt.json', (time.time() - 60, time.time() - 60))
+        self.auftrag('20261212-0905-neu', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'Anruf'}, tel)
+        self.ki.abarbeiten(1, http=self.http())                                # das Telefon kommt zuerst, obwohl sein Auftrag jünger ist
+        self.assertTrue((tel / '20261212-0905-neu.ergebnis').exists())
+        self.assertTrue((self.aus / '20261212-0900-alt.json').exists())
+        st = self.request({'action': 'ki-vorrang', 'module': ['zeit', 'telefon', 'un gültig']})
+        self.assertEqual(st['ki']['vorrang'], ['zeit', 'telefon'])
+        # Zu lange gewartet: Fehler statt später Antwort
+        os.utime(self.aus / '20261212-0900-alt.json', (time.time() - 3600, time.time() - 3600))
+        self.ki.abarbeiten(1, http=self.http())
+        self.assertIn('beschäftigt', self.ergebnis('20261212-0900-alt')['meldung'])
+
+    def test_plaetze_je_anbieter(self):
+        """Gleichzeitige Anfragen je Anbieter (Wunsch des Nutzers 12.12.2026): einstellbar 1 bis 8, Module erfahren die Zahl, der Verteiler hält sie ein."""
+        st = self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'plaetze': 3}})
+        self.assertEqual(st['ki']['anbieter'][0]['plaetze'], 3)
+        self.assertEqual(json.loads((self.t / 'etc/module/zeit.json').read_text())['ki']['anbieter'][0]['plaetze'], 3)
+        st = self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal}})            # ohne Angabe bleibt die gespeicherte Zahl
+        self.assertEqual(st['ki']['anbieter'][0]['plaetze'], 3)
+        for falsch in (0, 9, 'viele'):
+            self.assertFalse(self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'plaetze': falsch}})['letzte']['ok'])
+        self.assertEqual(self.ki.plaetze({}), 1)                                # ältere Einträge ohne Angabe
+        self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'plaetze': 2}})
+        tor = threading.Event()
+        gleichzeitig, hoechstens = [0], [0]
+        sperre = threading.Lock()
+        innen = self.http()
+
+        def langsam(url, kopf, koerper, zeit):
+            with sperre:
+                gleichzeitig[0] += 1
+                hoechstens[0] = max(hoechstens[0], gleichzeitig[0])
+            tor.wait(10)
+            with sperre:
+                gleichzeitig[0] -= 1
+            return innen(url, kopf, koerper, zeit)
+        for i in range(4):
+            self.auftrag(f'20261212-110{i}-text', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': f'Auftrag {i}'})
+            os.utime(self.aus / f'20261212-110{i}-text.json', (time.time() - 40 + i, time.time() - 40 + i))
+        v = self.ki.Verteiler(http=langsam)
+        self.assertEqual(v.schritt(), 2)                                        # zwei Plätze: zwei laufen, zwei warten
+        self.assertEqual(v.schritt(), 0)
+        self.assertEqual(v.belegt(self.lokal), 2)
+        ende = time.time() + 5
+        while gleichzeitig[0] < 2 and time.time() < ende:      # beide Anfragen sind unterwegs
+            time.sleep(0.01)
+        tor.set()
+        v.warten(10)
+        self.assertEqual(v.schritt(), 2)
+        v.warten(10)
+        self.assertEqual(hoechstens[0], 2)
+        self.assertEqual(sorted(p.name for p in self.aus.iterdir()), [f'20261212-110{i}-text.ergebnis' for i in range(4)])
+        self.assertEqual(json.loads((self.t / 'state-ki' / 'zaehler.json').read_text())['anzahl']['zeit'], 4)
+
+    def test_eilige_auftraege(self):
+        """Gespräche in Echtzeit: Aufträge „eil-…“ kommen zuerst, haben kurze Fristen, und solange ein Gespräch läuft, bleibt ein Platz dafür frei."""
+        self.auftrag('20261212-1200-dokument', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'Dokument'})
+        os.utime(self.aus / '20261212-1200-dokument.json', (time.time() - 60, time.time() - 60))
+        self.auftrag('eil-20261212-1201-anruf', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'Anruf'})
+        self.assertEqual([n for _, _, n, _ in self.ki.wartend(json.loads((self.t / 'etc/ki.json').read_text()))], ['eil-20261212-1201-anruf', '20261212-1200-dokument'])
+        fristen = []
+
+        def http(url, kopf, koerper, zeit):
+            fristen.append(zeit)
+            return self.http()(url, kopf, koerper, zeit)
+        v = self.ki.Verteiler(http=http)
+        self.assertEqual(v.schritt(), 1)                                        # ein Platz: nur der eilige
+        v.warten(10)
+        self.assertTrue((self.aus / 'eil-20261212-1201-anruf.ergebnis').exists())
+        self.assertEqual(fristen, [self.ki.EIL_ZEIT['text']])
+        self.assertEqual(v.schritt(), 0)                                        # kurz nach einem eiligen Auftrag bleibt der Platz für das Gespräch frei
+        self.assertTrue((self.aus / '20261212-1200-dokument.json').exists())
+        self.assertEqual(v.schritt(now=time.time() + self.ki.EIL_RESERVE + 1), 1)
+        v.warten(10)
+        self.assertEqual(self.ergebnis('20261212-1200-dokument')['stand'], 'fertig')
+        self.assertEqual(fristen[-1], self.ki.ZEIT['text'])
+        # Ein eiliger Auftrag, der zu lange liegt, wird abgelehnt statt spät beantwortet
+        self.auftrag('eil-20261212-1202-alt', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x'})
+        os.utime(self.aus / 'eil-20261212-1202-alt.json', (time.time() - 60, time.time() - 60))
+        v.schritt()
+        v.warten(10)
+        self.assertIn('beschäftigt', self.ergebnis('eil-20261212-1202-alt')['meldung'])
+        self.assertEqual(len(fristen), 2)
+        # Eilige zählen für sich (ein Gespräch braucht viele kleine Anfragen)
+        self.assertEqual(json.loads((self.t / 'state-ki' / 'zaehler.json').read_text())['anzahl'], {'zeit!': 1, 'zeit': 1})
+        # Vom Modul zurückgezogen, während er wartete: kein Ergebnis, kein Fehler
+        self.auftrag('eil-20261212-1203-weg', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x'})
+        self.ki._einer({}, 'zeit', self.aus, 'eil-20261212-1203-fehlt', 0)
+        self.assertFalse((self.aus / 'eil-20261212-1203-fehlt.ergebnis').exists())
+
+    def test_pruefen(self):
+        with mock.patch.object(self.ki, '_http', self.http('bereit')):
+            st = self.request({'action': 'pruefen', 'art': 'ki', 'id': self.lokal})
+        self.assertTrue(st['tests']['ki:' + self.lokal]['ok'], st['tests'])
+        self.assertIn('antwortet', st['tests']['ki:' + self.lokal]['meldung'])
 
 
 if __name__ == '__main__':

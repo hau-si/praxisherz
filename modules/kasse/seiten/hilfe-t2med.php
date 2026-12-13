@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Anleitung „T2med einrichten“ (docs/T2MED-EINRICHTUNG.md) als Seite. Einfache Umwandlung: Überschriften, Absätze,
 // nummerierte Schritte, Codeblöcke, Bilder aus docs/screenshots. Alles läuft über ks_h(); kein HTML aus der Datei.
 $md = (string)file_get_contents(dirname(__DIR__) . '/docs/T2MED-EINRICHTUNG.md');
-$base = KienzleKasse\Suite::base() . '/';
+$base = PraxisherzKasse\Suite::base() . '/';
 $inline = static function (string $t): string {
     $t = ks_h($t);
     $t = (string)preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', $t);

@@ -1,27 +1,27 @@
 <?php
 declare(strict_types=1);
-// Gemeinsame Hilfen der Tests: Kasse wie in Praxisherz, mit der echten Hilfsdatei der Basis (core/php/modul/Kienzle.php)
-// und Ordnern im Temp-Verzeichnis statt /etc/kienzle und /var/lib/kienzle. Nur Beispieldaten.
+// Gemeinsame Hilfen der Tests: Kasse wie in Praxisherz, mit der echten Hilfsdatei der Basis (core/php/modul/Praxisherz.php)
+// und Ordnern im Temp-Verzeichnis statt /etc/praxisherz und /var/lib/praxisherz. Nur Beispieldaten.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
-use KienzleKasse\Suite;
+require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+use PraxisherzKasse\Suite;
 
 const TEST_CSRF = 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd';
 
 /** Angemeldet als Admin des Moduls (frisch bestätigt). */
 function admin_server(array $extra = []): array {
-    return $extra + ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => 'Anna%20Beispiel', 'KIENZLE_ROLLE' => 'admin', 'KIENZLE_RECHTE' => '',
-        'KIENZLE_CSRF' => TEST_CSRF, 'KIENZLE_BESTAETIGT' => (string)time(), 'KIENZLE_PFAD' => '/kasse', 'HTTP_HOST' => 'kasse.example.org'];
+    return $extra + ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Beispiel', 'PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_RECHTE' => '',
+        'PRAXISHERZ_CSRF' => TEST_CSRF, 'PRAXISHERZ_BESTAETIGT' => (string)time(), 'PRAXISHERZ_PFAD' => '/kasse', 'HTTP_HOST' => 'kasse.example.org'];
 }
 
 /** Angemeldet als Mitarbeiter mit den genannten Rechten. */
 function staff_server(array $rights): array {
-    return ['KIENZLE_BENUTZER' => 'ben', 'KIENZLE_NAME' => 'Ben', 'KIENZLE_ROLLE' => 'mitarbeiter', 'KIENZLE_RECHTE' => implode(',', $rights),
-        'KIENZLE_CSRF' => TEST_CSRF, 'KIENZLE_BESTAETIGT' => '0', 'KIENZLE_PFAD' => '/kasse', 'HTTP_HOST' => 'kasse.example.org'];
+    return ['PRAXISHERZ_BENUTZER' => 'ben', 'PRAXISHERZ_NAME' => 'Ben', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => implode(',', $rights),
+        'PRAXISHERZ_CSRF' => TEST_CSRF, 'PRAXISHERZ_BESTAETIGT' => '0', 'PRAXISHERZ_PFAD' => '/kasse', 'HTTP_HOST' => 'kasse.example.org'];
 }
 
 /**
- * Suite-Umgebung anlegen. $verbindungen wie /etc/kienzle/verbindungen/module/kasse.json („ablage.ausgang“ wird ersetzt),
+ * Suite-Umgebung anlegen. $verbindungen wie /etc/praxisherz/verbindungen/module/kasse.json („ablage.ausgang“ wird ersetzt),
  * $drucker: Warteschlangen von Praxisherz. Liefert den Ordner; Daten des Moduls in <ordner>/daten.
  */
 function suite(array $server, array $verbindungen = [], array $drucker = [], ?string $data = null): string {
@@ -32,7 +32,7 @@ function suite(array $server, array $verbindungen = [], array $drucker = [], ?st
     file_put_contents("$root/verb/kasse.json", json_encode($verbindungen));
     file_put_contents("$root/drucker.json", json_encode(['warteschlangen' => $drucker]));
     foreach ($server as $k => $v) $_SERVER[$k] = $v;
-    Suite::use(new KienzleModul('kasse', $server, "$root/verb", "$root/keys", "$root/drucker.json", static fn(array $args, string $data) => ['code' => 0, 'output' => 'request id is ' . $args[2] . '-1 (1 file(s))', 'stderr' => '']), $data ?? "$root/daten");
+    Suite::use(new PraxisherzModul('kasse', $server, "$root/verb", "$root/keys", "$root/drucker.json", static fn(array $args, string $data) => ['code' => 0, 'output' => 'request id is ' . $args[2] . '-1 (1 file(s))', 'stderr' => '']), $data ?? "$root/daten");
     if ($data === null) Suite::ensureGrundwerte();
     return $root;
 }

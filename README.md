@@ -4,21 +4,21 @@ Praxis-Appliance für Arztpraxen aller Fachrichtungen, die mit T2med arbeiten: *
 einzeln dazukommen. Verwaltung komplett im Webinterface; Anmeldung, Benutzer und Rechte, Firewall, Admin-Zugang mit OTP,
 Updates, verschlüsselte Sicherung und die Verbindungen zu T2med, E-Mail, SMS und Netzwerkspeicher gibt es nur einmal, in der Basis.
 
-Stand (11.12.2026, Zweig `beta`): **Basis 0.22.0-beta.249** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
+Stand (13.12.2026, Zweig `beta`): **Basis 0.22.0-beta.305** mit den Modulen (jedes Modul hat ein eigenes README mit Bildern, Voraussetzungen und Rechten)
 
 | Modul | Version | Was es kann |
 |---|---|---|
-| [**Kasse**](modules/kasse/README.md) | 2.3.4-beta.112 | Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code. Rechnungen aus T2med kommen über den Drucker „vKasse“ an und werden gelesen (auch per Texterkennung, mit Nachbearbeitung und eigenen Rechnungsvorlagen). IGeL und GOÄ ohne T2med-Rechnung, Storno, Vorgänge mit Excel-Export, DATEV-Datei und Lexware Office. Rechnungsversand per Post (Letterxpress, auf Wunsch mit Duplikat) oder per E-Mail als verschlüsseltes PDF mit Passwort per SMS oder Geburtsdatum, Weg je Patient gemerkt, Sammelversand. PDF-Ablage im Netzwerkordner. |
-| [**Terminzettel**](modules/terminzettel/README.md) | 1.3.0-beta.41 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
-| [**Signatur**](modules/signatur/README.md) | 0.1.0-beta.75 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder), Sprachfassungen, Einwilligungen mit Gültigkeit. Patient aus T2med, Übergabe an die Kasse, Wahl des Rechnungsversands am Pad, unterschriebenes PDF zurück in die Akte. |
-| [**Qualitätsmanagement**](modules/qm/README.md) | 0.1.0-beta.19 | QM-Handbuch als Baum mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word und Confluence übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. Patientenbefragung mit Quartalen, Zielen und Maßnahmen. |
-| [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.32 | Wiederkehrende Aufgaben als Abhaklisten und Abläufe aus mehreren Schritten (z. B. Grippeimpfstoff bestellen): je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. Bestellliste je Lieferant mit QR-Etiketten, Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente) und Scannen der Packungen. |
-| [**Personal**](modules/personal/README.md) | 0.1.0-beta.34 | Personalakte je Person mit Vertragsständen (Stunden erhöhen oder senken im Verlauf), Gehalt nach dem Tarifvertrag für Medizinische Fachangestellte mit nächster Stufe, Sonderzahlung, Stundenlohn mit und ohne Urlaub und Kosten für die Praxis. Fortbildungen und Pflichtnachweise mit Auffrischung (z. B. NäPA), Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung per E-Mail. Zeiterfassung mit Stempeluhr (auch mit der Mitarbeiterkarte am PC), Pausen, Warnungen und Auswertung für das Lohnbüro. Urlaub mit Stundenkonto und Dienstplan mit Schichten, Musterwochen und Tausch; der Dienstplan warnt bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen. |
-| [**Fragebogen**](modules/fragebogen/README.md) | 0.1.0-beta.50 | Fragebögen (Aufnahmebogen, Vertretung, Datenschutz mit Unterschrift, Vorsorge, Reisemedizin, DMP-Verlauf, Kopfschmerz, Skalen mit Punkten) füllen Patienten am eigenen Handy aus: QR-Code vom Bondrucker oder Pad, SMS oder E-Mail. Die Antworten werden auf dem Handy verschlüsselt, über den Briefkasten der Praxis abgeholt und kommen als PDF mit Akteneintrag in T2med. Eigene Fragebögen aus Bausteinen, auch in mehreren Sprachen. Dazu 51 Scores für die Sprechstunde, ein Tablet im Wartezimmer (Fragebogen ohne Scannen) und eine anonyme Praxisbewertung mit Auswertung und Aushang. |
-| [**Sono**](modules/sono/README.md) | 0.1.0-beta.22 | Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts (DICOM), Bilder als JPEG und Clips als MP4 zurück in den Netzwerkordner je Patientennummer, Befund aus Bausteinen mit vorgewähltem Normalbefund oder Vorbefund, Messwerte vom Gerät, Vergleich mit Voruntersuchungen, Leistungsziffern, Diagnosen und Procedere; PDF und Eintrag in die T2med-Akte. Anleitungen für gängige Geräte, Übernahme alter Bilderordner. |
-| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.81 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Einfaches Sprachmenü (1 Rezept/Überweisung, 2 Termin, 3 Praxis, 9 Fachpersonal; geschlossen mit Vertretung und Wiederöffnung) mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden auf dem Server als Text erkannt und als Vorgänge abgearbeitet, mit Rücksprache beim Arzt, Rückruf und SMS. SMS an Patienten aus T2med, Rufgruppen, Anrufübersicht, Telefonbuch (feste Nummern, Patienten aus einer T2med-Liste), Anrufstatistik ohne Nummern und Namen. Freiwillig KI-Zusammenfassung der Anliegen (eigener KI-Server, IONOS oder OpenAI), auf Wunsch automatisch. |
-| [**Fax**](modules/fax/README.md) | 0.1.0-beta.40 | Papierloses Fax über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken oder Dateien hineinziehen, mehrere Dokumente zu einem Fax, Telefonbuch mit Favoriten, Sendeprotokoll und Fehlerberichte, Faxeingang mit Texterkennung, Archiv, Papierkorb und Benachrichtigung per E-Mail. |
-| [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.32 | Mitteilungen auf die WordPress-Homepage: Urlaub mit Vertretung, Feiertage und Sonderöffnungen von selbst aus den Öffnungszeiten, dazu Impfstoff lieferbar oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst), verschlüsselte Online-Anfrage (Rezept, Überweisungen, Sonstiges – auch mehreres auf einmal) ans Modul Telefon, Kacheln „Termin buchen“ mit dem Link der Praxis und „Feedback“, Knopf „Praxis bewerten“ und auf Wunsch Beiträge im Google-Unternehmensprofil. Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
+| [**Kasse**](modules/kasse/README.md) | 2.3.4-beta.129 | Kartenzahlung am SumUp-Terminal, bar oder per Überweisung mit QR-Code. Rechnungen aus T2med kommen über den Drucker „vKasse“ an und werden gelesen (auch per Texterkennung, mit Nachbearbeitung und eigenen Rechnungsvorlagen). IGeL und GOÄ ohne T2med-Rechnung, Storno, Vorgänge mit Excel-Export, DATEV-Datei und Lexware Office. Rechnungsversand per Post (Letterxpress, auf Wunsch mit Duplikat) oder per E-Mail als verschlüsseltes PDF mit Passwort per SMS oder Geburtsdatum, Weg je Patient gemerkt, Sammelversand. PDF-Ablage im Netzwerkordner. |
+| [**Terminzettel**](modules/terminzettel/README.md) | 1.3.0-beta.46 | Termine aus T2med groß und lesbar auf dem Bondrucker, mit Praxislogo, Kalender-QR je Termin und Absage-QR (vorbereitete E-Mail). |
+| [**Signatur**](modules/signatur/README.md) | 0.1.0-beta.87 | IGeL-Verträge, Aufklärungen und Datenschutzerklärungen am signotec-Pad unterschreiben lassen, mit Live-Ansicht des Pads. Eigene Dokumente im Baustein-Editor (Text, Patientendaten, Ankreuzfelder, Auswahl, Bilder), Sprachfassungen, Einwilligungen mit Gültigkeit. Patient aus T2med, Übergabe an die Kasse, Wahl des Rechnungsversands am Pad, unterschriebenes PDF zurück in die Akte. |
+| [**Qualitätsmanagement**](modules/qm/README.md) | 0.1.0-beta.24 | QM-Handbuch als Baum mit Ordnern, Tags und Suche; Dokumente schreiben oder aus Word und Confluence übernehmen (z. B. QEP-Muster der KBV), vidieren, zur Kenntnis vorlegen, Lesebestätigung und Wiedervorlage. Patientenbefragung mit Quartalen, Zielen und Maßnahmen. |
+| [**Aufgaben**](modules/tasks/README.md) | 0.1.0-beta.38 | Wiederkehrende Aufgaben als Abhaklisten und Abläufe aus mehreren Schritten (z. B. Grippeimpfstoff bestellen): je Arbeitsplatz (Empfang, Labor …) oder Funktion (Impfmanagement …), täglich bis jährlich. Arbeitsplatz für heute selbst wählen oder aus dem Wochenplan, Team-Tafel, Verlauf. Gerätebuch mit Wartungsintervallen, Fälligkeiten und Ansprechpartnern. Bestellliste je Lieferant mit QR-Etiketten, Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente) und Scannen der Packungen. |
+| [**Personal**](modules/personal/README.md) | 0.1.0-beta.50 | Personalakte je Person mit Vertragsständen (Stunden erhöhen oder senken im Verlauf), Gehalt nach dem Tarifvertrag für Medizinische Fachangestellte mit nächster Stufe, Sonderzahlung, Stundenlohn mit und ohne Urlaub und Kosten für die Praxis. Fortbildungen und Pflichtnachweise mit Auffrischung (z. B. NäPA), Mitarbeitergespräche, Dokumente und Fristen mit Erinnerung per E-Mail. Zeiterfassung mit Stempeluhr (auch mit der Mitarbeiterkarte am PC), Pausen, Warnungen und Auswertung für das Lohnbüro. Urlaub mit Stundenkonto und Dienstplan mit Schichten, Musterwochen und Tausch; der Dienstplan warnt bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen. |
+| [**Fragebogen**](modules/fragebogen/README.md) | 0.1.0-beta.65 | Fragebögen (Aufnahmebogen, Vertretung, Datenschutz mit Unterschrift, Vorsorge, Reisemedizin, DMP-Verlauf, Kopfschmerz, Skalen mit Punkten) füllen Patienten am eigenen Handy aus: QR-Code vom Bondrucker oder Pad, SMS oder E-Mail. Die Antworten werden auf dem Handy verschlüsselt, über den Briefkasten der Praxis abgeholt und kommen als PDF mit Akteneintrag in T2med. Eigene Fragebögen aus Bausteinen, auch in mehreren Sprachen. Dazu 51 Scores für die Sprechstunde, ein Tablet im Wartezimmer (Fragebogen ohne Scannen) und eine anonyme Praxisbewertung mit Auswertung und Aushang. |
+| [**Sono**](modules/sono/README.md) | 0.1.0-beta.34 | Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts (DICOM), Bilder als JPEG und Clips als MP4 zurück in den Netzwerkordner je Patientennummer, Befund aus Bausteinen mit vorgewähltem Normalbefund oder Vorbefund, Messwerte vom Gerät, Vergleich mit Voruntersuchungen, Leistungsziffern, Diagnosen und Procedere; PDF und Eintrag in die T2med-Akte. Anleitungen für gängige Geräte, Übernahme alter Bilderordner. |
+| [**Telefon**](modules/telefon/README.md) | 0.1.0-beta.106 | Eigene Telefonanlage (Asterisk) mit Leitungen, Telefonen und Warteschlange. Einfaches Sprachmenü (1 Rezept/Überweisung, 2 Termin, 3 Praxis, 9 Fachpersonal; geschlossen mit Vertretung und Wiederöffnung) mit Ansagen und Wartemusik; aufgesprochene Anliegen (Rezept, Termin, Überweisung, Rückruf) werden auf dem Server als Text erkannt und als Vorgänge abgearbeitet, mit Rücksprache beim Arzt, Rückruf und SMS. SMS an Patienten aus T2med, Rufgruppen, Anrufübersicht, Telefonbuch (feste Nummern, Patienten aus einer T2med-Liste), Anrufstatistik ohne Nummern und Namen. Freiwillig KI-Zusammenfassung der Anliegen über die KI-Anbieter der Basis (je Aufgabe wählbar), auf Wunsch automatisch; auf Wunsch fragt die KI Anrufer im Gespräch nach dem Anliegen (sonst Ablauf wie bisher). |
+| [**Dokumente**](modules/dokumente/README.md) | 0.1.0-beta.14 | Posteingang für Faxe, gescannte Post, E-Mail-Anhänge, KIM-Nachrichten und hochgeladene Dateien: leere Seiten entfernen, drehen, Text erkennen, verkleinern; eine KI (im Praxisnetz oder extern) schlägt Absender, Art, Zusammenfassung, Patient und Dringendes vor; einheitliche Namen nach einstellbaren Benennungsregeln (z. B. „FA Neurologie: …“); Aufgaben, Vorlage bei Ärztin oder Arzt (Vidieren), Ablage in der T2med-Akte mit Eintrag. **Fax senden** über die Leitung des Moduls Telefon: auf einen Faxdrucker drucken, Dateien hineinziehen oder ein Dokument aus dem Posteingang nehmen; Telefonbuch mit Favoriten, jeder Versuch im Bericht. |
+| [**Homepage**](modules/homepage/README.md) | 0.1.0-beta.42 | Mitteilungen auf die WordPress-Homepage: Urlaub mit Vertretung, Feiertage und Sonderöffnungen von selbst aus den Öffnungszeiten, dazu Impfstoff lieferbar oder freier Text; je Mitteilung ein- und ausschaltbar, mit Zeitraum und Ort (Leiste, Kasten, Fenster, Kurzcode). Öffnungszeiten-Karte (geöffnet/Mittagspause/geschlossen, Bereitschaftsdienst), verschlüsselte Online-Anfrage (Rezept, Überweisungen, Sonstiges – auch mehreres auf einmal) ans Modul Telefon, Kacheln „Termin buchen“ mit dem Link der Praxis und „Feedback“, Knopf „Praxis bewerten“ und auf Wunsch Beiträge im Google-Unternehmensprofil. Plugin „Praxisherz-Hinweise“ für WordPress liegt bei. |
 
 Installierbar nur auf einer Test-VM ([docs/VM-TEST.md](docs/VM-TEST.md)); was noch geplant ist, steht in [docs/PLAN.md](docs/PLAN.md).
 
@@ -29,7 +29,7 @@ Installierbar nur auf einer Test-VM ([docs/VM-TEST.md](docs/VM-TEST.md)); was no
 - **Lokal in der Praxis:** Praxisherz läuft als VM auf dem Server der Praxis. Kein Dienst ist aus dem Internet erreichbar; Zugriff nur aus dem
   Praxisnetz (und auf Wunsch aus dem VPN der Praxis). Die Verbindung zu T2med läuft im Praxisnetz vom Praxisherz-Server zum T2med-Server der Praxis.
 - **Verschlüsselt im Haus:** TLS auch intern (eigenes Zertifikat der Praxis), Zugangsdaten verschlüsselt und nur für root und das jeweilige Modul lesbar,
-  Telefon-Anliegen, Gespräche und Scores verschlüsselt in der Datenbank des Moduls. Spracherkennung (Telefon), Texterkennung (Kasse, Fax) und die
+  Telefon-Anliegen, Gespräche und Scores verschlüsselt in der Datenbank des Moduls. Spracherkennung (Telefon), Texterkennung (Kasse, Dokumente) und die
   Übersetzung von Freitexten laufen auf dem Server, nicht in einer Cloud.
 - **Getrennte Module:** jedes Modul mit eigenem Systembenutzer, eigenem Datenordner und eigener Datenbank; Rechte je Modul und Person;
   Admins nur mit Passwort und Authenticator-App (OTP) oder Passkey.
@@ -183,6 +183,10 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![Aufgaben-Vorrat](docs/screenshots/tasks-vorrat.png)
 
+**Aufgaben – Abläufe:** Mehrschrittige Abläufe, die jedes Jahr oder Quartal wiederkommen (z. B. Grippeimpfstoff bestellen): Schritt für Schritt mit Zahlen, Rechnung und Fälligkeit.
+
+![Aufgaben-Abläufe](docs/screenshots/tasks-ablaeufe.png)
+
 **Personal:** Je Person eine Akte mit Vertragsständen, Gehalt nach Tarif, Fortbildungen, Gesprächen und Dokumenten. Die Fristenliste zeigt, was ansteht; jede Person sieht unter „Mein Bereich“ nur ihre eigenen Daten. Dazu Zeiterfassung mit Stempeluhr (Korrekturen der laufenden Woche gelten sofort, ältere gibt die Praxisleitung frei), Urlaub mit Stundenkonto und der Dienstplan, der bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen warnt – auch vor dem Bestätigen eines Tauschs.
 
 ![Personal-Team](docs/screenshots/personal-team.png)
@@ -227,7 +231,7 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![Sono-Bausteine](docs/screenshots/sono-bausteine.png)
 
-**Telefon – Vorgänge:** Anrufer sprechen im Sprachmenü ihr Anliegen auf; die Spracherkennung (Whisper, auf dem Server) macht daraus eine Karte mit Name, Geburtsdatum, Rückrufnummer und Anliegen. Reiter Neu, In Bearbeitung, Erledigt und Papierkorb; „Übernehmen“, „Dringend“, Kommentare, Zurückrufen am eigenen Telefon und SMS an den Anrufer. Die Vorgänge liegen verschlüsselt auf dem Server, die Tonaufnahme lässt sich 14 Tage anhören.
+**Telefon – Startseite „Anliegen“:** Links die Anliegen, in der Mitte das gewählte Anliegen mit Patient, KI-Zusammenfassung und den nächsten Schritten als Reiter (In die Akte, Rücksprache, Kommentare), rechts Wählen, Warteschlange und Telefone in Echtzeit. Anrufer sprechen im Sprachmenü ihr Anliegen auf; die Spracherkennung (Whisper, auf dem Server) macht daraus eine Karte mit Name, Geburtsdatum, Rückrufnummer und Anliegen. Reiter Neu, In Bearbeitung, Erledigt und Papierkorb; „Übernehmen“, „Dringend“, Kommentare, Zurückrufen am eigenen Telefon und SMS an den Anrufer. Die Vorgänge liegen verschlüsselt auf dem Server, die Tonaufnahme lässt sich 14 Tage anhören.
 
 ![Telefon-Vorgänge](docs/screenshots/telefon-vorgaenge.png)
 
@@ -253,17 +257,21 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![Telefon-Rufgruppen](docs/screenshots/telefon-rufgruppen.png)
 
+**Telefon – Tasten und Kurzwahlen:** Die Funktionstasten der Snom-Telefone belegen Sie für alle Telefone gemeinsam oder je Telefon: Lampe einer Nebenstelle, Kurzwahl, Warteschlange an/ab, „Bitte nicht stören“, Rufumleitung, Anruf heranholen und Parkplätze.
+
+![Telefon-Tasten](docs/screenshots/telefon-tasten.png)
+
 **Telefon – Telefonbuch:** Feste Nummern wie Apotheken und Labor, dazu die Patienten aus einer Liste von T2med – zum Suchen, Anrufen und Bearbeiten. Ruft eine bekannte Nummer an, steht der Name am Telefon.
 
 ![Telefon-Telefonbuch](docs/screenshots/telefon-telefonbuch.png)
 
-**Fax senden:** Am PC auf einen Faxdrucker (vFax1 … vFax5, auch mit fester Nummer, z. B. „Labor“) drucken oder Dateien in die Seite ziehen; mehrere Dokumente werden in der Reihenfolge des Anhakens ein Fax. Empfänger aus Telefonbuch, Favoriten und „zuletzt“; Vorschau der ersten Seite.
+**Fax senden (Modul Dokumente):** Am PC auf einen Faxdrucker (vFax1 …, auch mit fester Nummer, z. B. „Labor“) drucken, Dateien in die Seite ziehen oder ein Dokument aus dem Posteingang nehmen. Links stehen alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts Empfänger (Telefonbuch, Favoriten) und jeder Versuch mit Ergebnis. Empfangene Faxe kommen in den Posteingang.
 
-![Fax senden](docs/screenshots/fax-senden.png)
+![Fax senden](docs/screenshots/dokumente-ausgang.png)
 
-**Faxeingang:** Empfangene Faxe mit Absender aus dem Telefonbuch; die Suche findet auch Wörter im Faxtext (Texterkennung auf dem Server). Auf Wunsch kommt eine E-Mail bei jedem neuen Fax, Ablage im Netzwerkordner möglich.
+**Dokumente – Lesemodus:** Das Dokument über das ganze Fenster, zwei Seiten nebeneinander; oben Patient, „Dringend“ und die Zusammenfassung. Pfeiltasten blättern zum nächsten Dokument, Enter bestätigt „Gesehen und weiter“.
 
-![Faxeingang](docs/screenshots/fax-eingang.png)
+![Dokumente im Lesemodus](docs/screenshots/dokumente-lesen.png)
 
 **Homepage:** Mitteilungen auf die WordPress-Homepage der Praxis schicken: Impfstoff lieferbar oder freier Text. Urlaub mit Vertretung, Feiertage und Sonderöffnungen kommen von selbst aus Praxis → Öffnungszeiten (die Vertretungspraxen stehen nur dort). Jede Mitteilung lässt sich ein- und ausschalten, hat einen Zeitraum und erscheint wahlweise als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle eines Kurzcodes. Vorschau beim Tippen; in WordPress zeigt das mitgelieferte Plugin „Praxisherz-Hinweise“ die Mitteilungen an.
 
@@ -273,7 +281,13 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![Homepage-Öffnungszeiten](docs/screenshots/homepage-oeffnungszeiten.png)
 
-**Updater:** Updates je Modul und Basis aus signierten Releases (Kanal stabil oder beta), Sicherung vor dem Update, automatischer Rücksprung bei einem Fehler. Die Datensicherung läuft verschlüsselt auf den Netzwerkspeicher und auf Wunsch zusätzlich in einen Onlinespeicher mit Rechenzentrum in Deutschland. Kein Update, solange z. B. eine Kartenzahlung läuft. Updates gibt es nur mit gültigem Lizenzschlüssel; der Lizenzserver prüft ihn monatlich (Telefon und Fax laufen auch ohne Lizenz weiter).
+**Homepage – Online-Anfrage:** Patienten wählen auf der Homepage Rezept, Überweisung oder Sonstiges – auch mehreres auf einmal –, dazu „Termin buchen“ mit dem Link der Praxis. Der Browser verschlüsselt die Anfrage (X25519 und ML-KEM-768), WordPress speichert nur Geheimtext. Der Praxisserver holt sie ab; im Modul Telefon steht sie als **eine** Karte „Homepage · Mehrere Anliegen“ mit den Anliegen einzeln zum Abhaken, mit Rückruf, SMS und Akteneintrag.
+
+![Homepage-Online-Anfrage](docs/screenshots/homepage-anfrage.png)
+
+![Telefon-Online-Anfrage](docs/screenshots/telefon-anfrage.png)
+
+**Updater:** Updates je Modul und Basis aus signierten Releases (Kanal stabil oder beta), Sicherung vor dem Update, automatischer Rücksprung bei einem Fehler. Die Datensicherung läuft verschlüsselt auf den Netzwerkspeicher und auf Wunsch zusätzlich in einen Onlinespeicher mit Rechenzentrum in Deutschland. Kein Update, solange z. B. eine Kartenzahlung läuft. Updates gibt es nur mit gültigem Lizenzschlüssel; der Lizenzserver prüft ihn monatlich (Telefon und Dokumente mit Fax laufen auch ohne Lizenz weiter).
 
 ![Updates](docs/screenshots/updates.png)
 

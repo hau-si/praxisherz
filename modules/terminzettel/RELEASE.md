@@ -1,5 +1,28 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.46
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-terminzettel` (vorher `ks-terminzettel`), Datenordner `/var/lib/praxisherz/terminzettel`, Dienste `praxisherz-terminzettel-…`, Programm unter `/opt/praxisherz/terminzettel`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
+## 1.3.0-beta.45
+
+- **Einheitlich bedienen (Durchsicht, Auftrag des Nutzers 11.12.2026):** Meldungen `p.notice`/`p.error` wie die Basis; alle Bereiche der Einstellungen mit Kennung (`#termine`, `#endtext`, `#qr`, `#absage`, `#urlaub`, `#protokoll`), die Suche der Seitenleiste findet sie einzeln. Der gemeinsame Rahmen `[data-einst]` bleibt bewusst aus (ein Formular mit Vorschau). Nicht mit echtem Drucker.
+
+## 1.3.0-beta.44
+
+- **Schneller (Frage des Nutzers 11.12.2026):** CSS und Skripte kommen über den gemeinsamen Baustein `KienzleDatei` der Basis (core_api 6, Basis ab 0.22.0-beta.263): Mit Prüfsumme in der Adresse behält der Browser sie ein Jahr (ändert sich die Datei, ändert sich die Adresse), sonst eine Stunde und danach nur Nachfrage per ETag (Antwort 304 ohne Inhalt); Text kommt gepackt. Die Dateien liefert das Modul jetzt vor jeder anderen Arbeit aus (vorher erst nach Rechten, Datenbank und Vorbereitung der Seite).
+- Braucht Basis 0.22.0-beta.263 oder neuer. Den größten Teil der Wartezeit behebt die Basis selbst (Anmeldeprüfung je Anfrage). Nicht auf der VM gemessen.
+
+## 1.3.0-beta.43
+
+- **Sicherer (Auftrag des Nutzers 11.12.2026, vierte Durchsicht):** Schreibende Anfragen nur noch von Seiten dieses Servers (Kopf `Sec-Fetch-Site`, wie in den übrigen Modulen).
+- Nur mit Tests, nicht auf der VM geprüft.
+
+## 1.3.0-beta.42
+
+- **Aufgeräumt (Auftrag des Nutzers 11.12.2026, Durchsicht auf Inkonsistenzen):** alter Logo-Upload per Formular (`Seite::uploadBytes`, `$_FILES`) entfernt; das Logo geht nur noch roh an `/terminzettel/logo`.
+- Nur mit Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 1.3.0-beta.41
 
 - Fehlerbehebung (gemeldet vom Nutzer 11.12.2026): Zwischen Anfangs- und Enddatum der nächsten Urlaube druckte der Bondrucker „?“ statt des Strichs. Die Codepage

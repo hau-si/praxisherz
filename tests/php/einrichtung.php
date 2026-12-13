@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\{Backup, Overview, Server};
+use Praxisherz\Core\{Backup, Overview, Server};
 
 function test_ueberblick(): void {
     $env = new Env();
@@ -12,6 +12,7 @@ function test_ueberblick(): void {
     file_put_contents(Overview::$state . '/beispiel.json', json_encode(['zeit' => time(), 'fehler' => '', 'items' => [
         ['title' => 'Beispiel <b>eingerichtet', 'state' => 'done', 'hint' => 'Nichts zu tun.', 'link' => '/beispiel'],
         ['title' => 'Fremder Link', 'state' => 'open', 'hint' => '', 'link' => '/verwaltung/benutzer'],
+        ['title' => 'Freiwillig', 'state' => 'open', 'hint' => '', 'link' => '/beispiel', 'optional' => true],
         ['title' => 'Kaputt', 'state' => 'unbekannt']]]));
     Backup::$state = $env->dir . '/sicherung'; mkdir(Backup::$state);
     [$b] = admin_browser($env);
@@ -22,6 +23,8 @@ function test_ueberblick(): void {
     check(str_contains($p->body, '1 offen') && str_contains($p->body, 'Fremder Link') && !str_contains($p->body, 'Kaputt') && !str_contains($p->body, 'Beispiel &lt;b&gt;eingerichtet'), 'Überblick des Moduls falsch (Link-Karte mit Zähler erwartet)');
     check(!str_contains($p->body, '<a href="/verwaltung/benutzer">Fremder Link'), 'fremder Link aus dem Modul übernommen');
     check(str_contains($p->body, 'Noch nicht gesammelt'), 'fehlender Überblick nicht gemeldet');
+    check(str_contains($p->body, '<a class="card setup-card needs" href="/beispiel/">'), 'Modul ohne Einstellungsseite nicht anklickbar');
+    check(!str_contains($p->body, '2 offen'), 'freiwilliger Punkt zählt als offen');
     $r = $b->post('/verwaltung/einrichtung', ['aktion' => 'bestaetigen', 'punkt' => 'ca', 'erledigt' => '1']);
     check($r->status === 303, 'Bestätigen');
     $o = new Overview($env->db, $env->users, $env->modules);
@@ -40,7 +43,7 @@ function test_ueberblick(): void {
 function test_namensaenderung_setzt_punkte_rot(): void {
     $env = new Env();
     Server::$state = $env->dir . '/servername'; mkdir(Server::$state);
-    Server::$unit = $env->dir . '/kienzle-servername.path'; touch(Server::$unit);
+    Server::$unit = $env->dir . '/praxisherz-servername.path'; touch(Server::$unit);
     Backup::$state = $env->dir . '/sicherung'; mkdir(Backup::$state);
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, null, new Backup($env->db, $env->modules));

@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Barzahlung im Rechnungstool: ohne Terminal, eigene Rechnungsnummer, Kennzeichnung in Beleg, Akte und Export.
 date_default_timezone_set('Europe/Berlin');   // wie der Server; sonst liegen Zahlung und Monat am Monatsende kurz vor Mitternacht UTC in verschiedenen Monaten
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, FhirClient, HttpClient, InvoiceReceipt, Problem, TaxExport};
+use PraxisherzKasse\{App, Config, FhirClient, HttpClient, InvoiceReceipt, Problem, TaxExport};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function problem(callable $fn, string $message, int $http): Problem {
@@ -14,7 +14,7 @@ final class NoNetwork extends HttpClient {
     public function request(string $method, string $url, array $headers, ?array $body = null, string $caFile = '', bool $pinCertificate = false): array { throw new RuntimeException('Barzahlung darf nichts an SumUp senden: ' . $url); }
 }
 function config(string $state, bool $practice = true): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state; $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'mock']; $v['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG'];
     if ($practice) $v['practice'] = ['name' => 'Praxis Beispiel', 'street' => 'Musterstraße 1', 'city' => '12345 Musterstadt'];
@@ -27,7 +27,7 @@ try {
     $state = sys_get_temp_dir() . '/ks-cash-' . bin2hex(random_bytes(6)); $dirs[] = $state; mkdir($state, 0700);
     $app = new App(config($state), new NoNetwork());
     $app->db->migrate();
-    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 33, 'Datenbank nicht auf Version 33');
+    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 34, 'Datenbank nicht auf Version 34');
     $visit = function () use ($app): array {
         $launch = $app->launch(['context_id' => 'ctx-' . bin2hex(random_bytes(4)), 'oauth_token' => '', 'fhir_base_url' => '']);
         parse_str(parse_url($launch['url'], PHP_URL_FRAGMENT), $f); $e = $app->exchange($f['launch'], null);

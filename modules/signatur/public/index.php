@@ -1,35 +1,35 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Signatur“ (nginx → php-fpm als ks-signatur). Die Basis hat die Anmeldung vorher geprüft
- * (auth_request) und Benutzer, Rolle und Rechte als KIENZLE_* übergeben.
+ * Einstieg des Moduls „Signatur“ (nginx → php-fpm als ph-signatur). Die Basis hat die Anmeldung vorher geprüft
+ * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSignatur\{Ablage, Ansicht, Pad, Seite, Speicher, Start};
+use PraxisherzSignatur\{Ablage, Ansicht, Pad, Seite, Speicher, Start};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header_remove('X-Powered-By');
 $root = dirname(__DIR__);
-$base = preg_match('#^/[a-z0-9-]{1,31}$#D', (string)($_SERVER['KIENZLE_PFAD'] ?? '')) ? (string)$_SERVER['KIENZLE_PFAD'] : '/signatur';
+$base = preg_match('#^/[a-z0-9-]{1,31}$#D', (string)($_SERVER['PRAXISHERZ_PFAD'] ?? '')) ? (string)$_SERVER['PRAXISHERZ_PFAD'] : '/signatur';
 $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
 $rel = str_starts_with($path, $base . '/') ? substr($path, strlen($base)) : '/';
 
-if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
+if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
     // POST /starter/signatur: nur mit der Prüfung der Basis (auth_request), nie direkt aus dem Browser.
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     header('Referrer-Policy: no-referrer');
     $antwort = static function (array $d, int $code = 200): never { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
     try {
-        if (($_SERVER['KIENZLE_STARTER_GEPRUEFT'] ?? '') !== '1') $antwort(['error' => 'Starter nicht autorisiert.'], 401);
+        if (($_SERVER['PRAXISHERZ_STARTER_GEPRUEFT'] ?? '') !== '1') $antwort(['error' => 'Starter nicht autorisiert.'], 401);
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $antwort(['error' => 'POST erforderlich.'], 405);
         if (($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') !== '' || ($_SERVER['HTTP_ORIGIN'] ?? '') !== '') $antwort(['error' => 'Nur für den Arbeitsplatz-Starter.'], 403);
         if (!str_starts_with(strtolower((string)($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json')) $antwort(['error' => 'JSON erforderlich.'], 415);
         $roh = (string)file_get_contents('php://input', false, null, 0, 32769);
         $eingabe = strlen($roh) <= 32768 ? json_decode($roh, true) : null;
         if (!is_array($eingabe)) $antwort(['error' => 'Ungültige Anfrage.'], 400);
-        $antwort(KienzleSignatur\Start::anlegen($eingabe, sg_fhir(), (string)($_SERVER['HTTP_HOST'] ?? '')));
+        $antwort(PraxisherzSignatur\Start::anlegen($eingabe, sg_fhir(), (string)($_SERVER['HTTP_HOST'] ?? '')));
     } catch (InvalidArgumentException | RuntimeException $e) {
         $antwort(['error' => $e->getMessage()], 422);
     } catch (Throwable $e) {
@@ -40,19 +40,14 @@ if (($_SERVER['KIENZLE_OEFFENTLICH'] ?? '') === 'starter') {
 
 try {
     $k = sg_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
+    // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
+    if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     $darfVorgang = $k->recht('vorgaenge');
     $darfVorlage = $k->recht('vorlagen');
     if (!$darfVorgang && !$darfVorlage) $k->verweigern();
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
-        exit;
-    }
     if ($rel === '/hinweise') {
         // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
         header('Content-Type: application/json; charset=utf-8');
@@ -61,12 +56,26 @@ try {
         echo json_encode(['hinweise' => $darfVorgang ? Seite::hinweise(sg_basis()) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
+    if ($rel === '/patient-uebergabe' || $rel === '/uebergabe-einloesen') {
+        // Patient im selben Tab an ein anderes Modul geben bzw. von dort übernehmen (PraxisherzUebergabe der Basis, mit T2med-Zugang).
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$darfVorgang || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
+        try {
+            if ($rel === '/patient-uebergabe') { echo json_encode(['code' => PraxisherzSignatur\Start::uebergeben((string)($_POST['ziel'] ?? ''), (string)($_POST['kontext'] ?? ''))]); exit; }
+            $_POST['code'] = PraxisherzSignatur\Start::ausUebergabe((string)($_POST['von'] ?? ''), (string)($_POST['code'] ?? ''), sg_fhir(), (string)($_SERVER['HTTP_HOST'] ?? ''));
+            $rel = '/start-einloesen';
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            http_response_code(409); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); exit;
+        }
+    }
     if ($rel === '/start-einloesen') {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
-        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$darfVorgang || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$darfVorgang || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
         $z = Start::einloesen((string)($_POST['code'] ?? ''));
         if (!$z) { http_response_code(410); echo '{"error":"Startlink abgelaufen oder schon verwendet. Bitte erneut aus T2med öffnen."}'; exit; }
+        if (isset($z['fehler'])) { http_response_code(502); echo json_encode(['error' => $z['fehler']], JSON_UNESCAPED_UNICODE); exit; }
         echo json_encode($z, JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -74,11 +83,11 @@ try {
         // Patientenübergabe an die Kasse mit dem T2med-Zugang dieses Aufrufs (Knopf „Zur Kasse“ in der Patientenkarte).
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
-        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$darfVorgang || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$darfVorgang || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
         $kasse = sg_modulPfad('kasse');
         try {
             if ($kasse === null) throw new InvalidArgumentException('Die Kasse ist nicht installiert oder für Sie nicht freigegeben.');
-            $code = \KienzleSignatur\Uebergabe::anKasse((string)($_POST['kontext'] ?? ''));
+            $code = \PraxisherzSignatur\Uebergabe::anKasse((string)($_POST['kontext'] ?? ''));
             echo json_encode(['url' => $kasse . '#uebergabe=' . $code]);
         } catch (InvalidArgumentException | RuntimeException $e) {
             http_response_code(409); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
@@ -92,11 +101,11 @@ try {
         $antwort = static function (array $d, int $code = 200): never { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; };
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $antwort(['error' => 'Nur POST.'], 405);
         if (!$darfVorlage) $antwort(['error' => 'Keine Berechtigung für Vorlagen.'], 403);
-        if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             if ($rel === '/editor/bild') {
-                $bytes = (string)file_get_contents('php://input', false, null, 0, \KienzleSignatur\Bausteine::MAX_BILD + 1);
-                $antwort(['ok' => true, 'datei' => \KienzleSignatur\Bausteine::bildSpeichern($bytes)]);
+                $bytes = (string)file_get_contents('php://input', false, null, 0, \PraxisherzSignatur\Bausteine::MAX_BILD + 1);
+                $antwort(['ok' => true, 'datei' => \PraxisherzSignatur\Bausteine::bildSpeichern($bytes)]);
             }
             $in = json_decode((string)file_get_contents('php://input', false, null, 0, 300000), true);
             if (!is_array($in)) $antwort(['error' => 'Ungültige Anfrage.'], 400);
@@ -132,7 +141,7 @@ try {
         $antwort = static function (array $d, int $code = 200): never { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; };
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $antwort(['error' => 'Nur POST.'], 405);
         if (!$darfVorlage) $antwort(['error' => 'Keine Berechtigung für Vorlagen.'], 403);
-        if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $in = json_decode((string)file_get_contents('php://input', false, null, 0, 1000), true);
         try {
             $id = sg_uebersetzung()->vorlage((int)($in['id'] ?? 0), (string)($in['sprache'] ?? ''));
@@ -151,7 +160,7 @@ try {
         $antwort = static function (array $d, int $code = 200): never { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; };
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $antwort(['error' => 'Nur POST.'], 405);
         if (!$darfVorlage) $antwort(['error' => 'Keine Berechtigung für Vorlagen.'], 403);
-        if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             $titel = Seite::vorlagenImport((string)file_get_contents('php://input', false, null, 0, Seite::MAX_IMPORT + 1));
             $antwort(['ok' => true, 'titel' => $titel]);
@@ -177,7 +186,7 @@ try {
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { http_response_code(405); echo '{"error":"Nur POST."}'; exit; }
         if (!$darfVorgang && !$darfVorlage) { http_response_code(403); echo '{"error":"Keine Berechtigung."}'; exit; }
-        if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) { http_response_code(403); echo json_encode(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], JSON_UNESCAPED_UNICODE); exit; }
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) { http_response_code(403); echo json_encode(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], JSON_UNESCAPED_UNICODE); exit; }
         $in = json_decode((string)file_get_contents('php://input', false, null, 0, 1000), true);
         try {
             Seite::favorit((int)($in['id'] ?? 0), !empty($in['an']));
@@ -188,7 +197,7 @@ try {
     if (preg_match('#^/bild/([0-9a-f]{64}\.(png|jpg))$#D', $rel, $m)) {
         // Bilder der Vorlagen (Editor-Vorschau, Ansicht). Nur mit Recht auf Vorgänge oder Vorlagen.
         if (!$darfVorgang && !$darfVorlage) $k->verweigern();
-        $datei = \KienzleSignatur\Bausteine::bildPfad($m[1]);
+        $datei = \PraxisherzSignatur\Bausteine::bildPfad($m[1]);
         if ($datei === null) { http_response_code(404); exit; }
         header('Content-Type: ' . ($m[2] === 'png' ? 'image/png' : 'image/jpeg'));
         header('Cache-Control: private, max-age=86400');
@@ -203,7 +212,7 @@ try {
         $antwort = static function (array $d, int $code = 200): never { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; };
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $antwort(['error' => 'Nur POST.'], 405);
         if (!$k->istAdmin()) $antwort(['error' => 'Nur Admins dürfen die Pad-Software hochladen.'], 403);
-        if (!$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             $bytes = (string)file_get_contents('php://input', false, null, 0, Pad::MAX_ZIP + 1);
             $stand = Pad::installieren($bytes, $k->benutzer(), ($_SERVER['HTTP_X_LIZENZ'] ?? '') === '1');
@@ -256,7 +265,7 @@ try {
     $meldung = $fehler = null;
     $bearbeite = null;
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-        if (!$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if (!$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             if ($aktion === 'neu' && $darfVorgang) {
@@ -327,7 +336,7 @@ try {
     if ($k->istAdmin() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') Ansicht::$padBearbeiten = (int)($_GET['pad'] ?? 0);
     Ansicht::$editorVorlage = (string)($_GET['vorlage'] ?? '');
     Seite::aufraeumen();
-    \KienzleSignatur\Uebergabe::aufraeumen();   // nicht eingelöste Übergaben an die Kasse (mit T2med-Zugang) nach kurzer Frist entfernen
+    \PraxisherzSignatur\Uebergabe::aufraeumen();   // nicht eingelöste Übergaben an die Kasse (mit T2med-Zugang) nach kurzer Frist entfernen
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
     echo $k->rahmen('Signatur', Ansicht::seite($rel, $k->csrf(), Seite::vorgaenge(), Seite::vorlagen(), $darfVorgang, $darfVorlage, $meldung, $fehler, $bearbeite, $k->istAdmin() ? Pad::status() : null, Seite::pads(), Seite::aktuellerVorgang(), (string)($k->arbeitsplatz()['name'] ?? '')), ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);

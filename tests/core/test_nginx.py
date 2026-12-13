@@ -1,4 +1,4 @@
-"""Tests für die erzeugte nginx-Konfiguration (core/lib/kienzle/nginx.py) und den Befehl kienzle-web.
+"""Tests für die erzeugte nginx-Konfiguration (core/lib/praxisherz/nginx.py) und den Befehl praxisherz-web.
 
 Die Konfiguration mit echtem nginx prüfen `EchtesNginx` (nginx -t, wenn installiert) und tests/integration/nginx.sh (GitHub Actions, Ubuntu 26.04).
 """
@@ -14,16 +14,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'core' / 'lib'))
-from kienzle import manifest, nginx  # noqa: E402
+from praxisherz import manifest, nginx  # noqa: E402
 
-HOSTS = ['kienzle.example.org', '192.0.2.5']
+HOSTS = ['praxisherz.example.org', '192.0.2.5']
 
 
 def registry():
     reg = manifest.check_list([ROOT / 'modules' / 'beispiel'])
     php = copy.deepcopy(reg['modules'][0])
     php['module']['id'] = 'kasse'
-    php['web'] = {'path': '/kasse', 'upstream': 'unix:/run/kienzle/kasse/web.sock', 'protocol': 'fastcgi', 'entry': 'public/index.php'}
+    php['web'] = {'path': '/kasse', 'upstream': 'unix:/run/praxisherz/kasse/web.sock', 'protocol': 'fastcgi', 'entry': 'public/index.php'}
     reg['modules'].append(php)
     return reg
 
@@ -47,12 +47,12 @@ class Vorlage(unittest.TestCase):
         # Port 80 leitet nur weiter: keine Inhalte, keine Module, unbekannte Namen ohne Antwort.
         port80 = self.conf.split('listen 443 ssl default_server;')[0]
         self.assertIn('    listen 80 default_server;\n    listen [::]:80 default_server;\n    server_tokens off;\n    access_log off;\n    return 444;\n}', port80)
-        self.assertIn('    listen 80;\n    listen [::]:80;\n    server_name kienzle.example.org 192.0.2.5;\n    server_tokens off;\n    access_log off;\n'
+        self.assertIn('    listen 80;\n    listen [::]:80;\n    server_name praxisherz.example.org 192.0.2.5;\n    server_tokens off;\n    access_log off;\n'
                       '    return 301 https://$host$request_uri;\n}', port80)
         self.assertNotIn('location', port80)
         self.assertNotIn('fastcgi_pass', port80)
         self.assertEqual(self.conf.count('listen 80'), 2)
-        self.assertIn('server_name kienzle.example.org 192.0.2.5;', self.conf)
+        self.assertIn('server_name praxisherz.example.org 192.0.2.5;', self.conf)
         self.assertNotIn('ssl_reject_handshake', self.conf)       # sonst ginge der Aufruf über die IP (ohne SNI) nicht
         self.assertIn('    return 421;\n}', self.conf)              # fremde Namen: keine Seite
         self.assertIn('ssl_protocols TLSv1.2 TLSv1.3;', self.conf)
@@ -62,22 +62,30 @@ class Vorlage(unittest.TestCase):
         self.assertEqual(self.conf.count('    server_tokens off;'), 5)   # zwei Server auf 443, zwei auf 80, einer für Agents
 
     def test_agent_port_mit_zertifikat(self):
-        # Eigener Port für Agents: nur deren Pfade, Zertifikat des Gegenübers geht als KIENZLE_AGENT_ZERT an die Basis; auf 443 nie.
+        # Eigener Port für Agents: nur deren Pfade, Zertifikat des Gegenübers geht als PRAXISHERZ_AGENT_ZERT an die Basis; auf 443 nie.
         teile = self.conf.split('listen 8444 ssl;')
         self.assertEqual(len(teile), 2)
         agent = teile[1]
         self.assertNotIn('ssl_verify_client', teile[0])
-        self.assertNotIn('KIENZLE_AGENT_ZERT', teile[0])
+        self.assertNotIn('PRAXISHERZ_AGENT_ZERT', teile[0])
         for zeile in ('ssl_verify_client optional_no_ca;', 'ssl_protocols TLSv1.3;', 'ssl_session_cache off;', 'ssl_session_tickets off;',
-                      'fastcgi_param KIENZLE_AGENT_ZERT $ssl_client_escaped_cert;', 'location / { return 404; }'):
+                      'fastcgi_param PRAXISHERZ_AGENT_ZERT $ssl_client_escaped_cert;', 'location / { return 404; }'):
             self.assertIn(zeile, agent)
         self.assertNotIn('/anmelden', agent)
         self.assertNotIn('auth_request', agent)
+        # Programm gepackt (langsame Leitungen), nur Binärdaten – nie JSON mit Zugangsdaten, nie auf 443.
+        self.assertIn('gzip_types application/octet-stream;', agent)
+        self.assertNotIn('json', agent.split('gzip_types', 1)[1].split(';', 1)[0])
+        # Auf 443 nur die festen Dateien der Basis gepackt (CSS, Skripte, Symbole), nie Seiten oder JSON mit Sitzungsmarken.
+        assets = teile[0].split('location ^~ /assets/ {', 1)[1].split('\n    }', 1)[0]
+        self.assertNotIn('gzip', teile[0].replace(assets, ''))
+        arten = assets.split('gzip_types', 1)[1].split(';', 1)[0]
+        self.assertEqual(arten.split(), ['text/css', 'application/javascript', 'text/javascript', 'image/svg+xml'])
         self.assertEqual(nginx.AGENT_PORT, 8444)
         wurzel = Path(__file__).resolve().parents[2]
         self.assertIn(f'public const AGENT_PORT = {nginx.AGENT_PORT};', (wurzel / 'core/php/Web.php').read_text())
         self.assertIn(f'var AgentPort = "{nginx.AGENT_PORT}"', (wurzel / 'core/client/starter/zertifikat.go').read_text())
-        from kienzle import firewall
+        from praxisherz import firewall
         self.assertEqual(firewall.AGENT_PORT, nginx.AGENT_PORT)
         pfad = re.compile(nginx.AGENT_PFADE)
         for gut in ('/agent/abholen', '/agent/zertifikat', '/agent/karte', '/agent/ergebnis', '/agent/programm/praxisherz-starter-windows-amd64.exe'):
@@ -94,15 +102,15 @@ class Vorlage(unittest.TestCase):
     def test_http_modul_kopfzeilen_ersetzt(self):
         b = block(self.conf, 'location ^~ /beispiel/ {')
         for header in ('Benutzer', 'Name', 'Rolle', 'Rechte', 'Csrf', 'Bestaetigt'):
-            self.assertIn(f'proxy_set_header X-Kienzle-{header} $kienzle_', b)
-        self.assertIn('proxy_pass http://unix:/run/kienzle/beispiel/web.sock:;', b)
+            self.assertIn(f'proxy_set_header X-Praxisherz-{header} $praxisherz_', b)
+        self.assertIn('proxy_pass http://unix:/run/praxisherz/beispiel/web.sock:;', b)
 
     def test_fastcgi_modul_ohne_http_vorsilbe(self):
         b = block(self.conf, 'location ^~ /kasse/ {')
-        self.assertIn('fastcgi_param KIENZLE_BENUTZER $kienzle_benutzer;', b)
-        self.assertIn('fastcgi_param KIENZLE_PERSONEN $kienzle_personen;', b)
-        self.assertIn('fastcgi_param SCRIPT_FILENAME /opt/kienzle/kasse/current/public/index.php;', b)
-        self.assertNotIn('HTTP_X_KIENZLE', self.conf)
+        self.assertIn('fastcgi_param PRAXISHERZ_BENUTZER $praxisherz_benutzer;', b)
+        self.assertIn('fastcgi_param PRAXISHERZ_PERSONEN $praxisherz_personen;', b)
+        self.assertIn('fastcgi_param SCRIPT_FILENAME /opt/praxisherz/kasse/current/public/index.php;', b)
+        self.assertNotIn('HTTP_X_PRAXISHERZ', self.conf)
 
     def test_kein_alter_starter_zugang(self):
         self.assertNotIn('location = /api.php', self.conf)
@@ -114,9 +122,9 @@ class Vorlage(unittest.TestCase):
         b = block(conf, 'location = /starter/kasse {')
         self.assertIn('auth_request /_starter-pruefen;', b)
         self.assertIn('limit_except POST { deny all; }', b)
-        self.assertIn('fastcgi_param KIENZLE_STARTER_GEPRUEFT 1;', b)
-        self.assertIn('fastcgi_param KIENZLE_OEFFENTLICH starter;', b)
-        self.assertNotIn('KIENZLE_BENUTZER', b)
+        self.assertIn('fastcgi_param PRAXISHERZ_STARTER_GEPRUEFT 1;', b)
+        self.assertIn('fastcgi_param PRAXISHERZ_OEFFENTLICH starter;', b)
+        self.assertNotIn('PRAXISHERZ_BENUTZER', b)
         p = block(conf, 'location = /_starter-pruefen {')
         self.assertIn('internal;', p)
         self.assertIn('fastcgi_param REQUEST_URI /_starter-pruefen;', p)
@@ -142,7 +150,7 @@ class Vorlage(unittest.TestCase):
         self.assertNotIn('/_auth/beispiel', nginx.render(HOSTS, reg))
 
     def test_unzulaessige_werte(self):
-        for change in ({'path': '/x;deny'}, {'upstream': 'unix:/run/kienzle/x/web.sock'}, {'upstream': 'unix:/tmp/a b'},
+        for change in ({'path': '/x;deny'}, {'upstream': 'unix:/run/praxisherz/x/web.sock'}, {'upstream': 'unix:/tmp/a b'},
                        {'protocol': 'fastcgi', 'entry': '../../etc/passwd'}):
             reg = registry()
             reg['modules'][0]['web'].update(change)
@@ -156,13 +164,13 @@ class Vorlage(unittest.TestCase):
         self.assertEqual(self.conf.count('{'), self.conf.count('}'))
         for path in ('/beispiel', '/kasse'):
             b = block(self.conf, f'location ^~ {path}/ {{')
-            defined = set(re.findall(r'auth_request_set (\$kienzle_[a-z]+) ', b))
-            used = set(re.findall(r'(\$kienzle_[a-z]+);', b))
-            # $kienzle_gesperrt wird nicht an das Modul gereicht, sondern in @verboten ausgewertet (Lizenz abgelaufen: Erklärseite statt 403).
-            self.assertEqual(used | {'$kienzle_gesperrt'}, defined, path)
+            defined = set(re.findall(r'auth_request_set (\$praxisherz_[a-z]+) ', b))
+            used = set(re.findall(r'(\$praxisherz_[a-z]+);', b))
+            # $praxisherz_gesperrt wird nicht an das Modul gereicht, sondern in @verboten ausgewertet (Lizenz abgelaufen: Erklärseite statt 403).
+            self.assertEqual(used | {'$praxisherz_gesperrt'}, defined, path)
             self.assertIn('error_page 403 = @verboten;', b)
-        self.assertIn('set $kienzle_gesperrt "";', self.conf)
-        self.assertIn('if ($kienzle_gesperrt) { return 303 /gesperrt; }', block(self.conf, 'location @verboten {'))
+        self.assertIn('set $praxisherz_gesperrt "";', self.conf)
+        self.assertIn('if ($praxisherz_gesperrt) { return 303 /gesperrt; }', block(self.conf, 'location @verboten {'))
 
 
 class Befehl(unittest.TestCase):
@@ -170,26 +178,27 @@ class Befehl(unittest.TestCase):
         cfg = Path(tmp) / 'core.json'
         cfg.write_text(json.dumps({'hostnames': HOSTS}))
         fake = Path(tmp) / 'nginx'
-        site = Path(tmp) / 'kienzle.conf'
+        site = Path(tmp) / 'praxisherz.conf'
         pruef = f'grep -q X25519MLKEM768 {site} && exit 1\n' if ohne_mlkem else ''
         fake.write_text('#!/bin/sh\n' + pruef + 'exit %d\n' % (0 if nginx_ok else 1))
         fake.chmod(0o755)
-        env = dict(os.environ, KIENZLE_CORE_CONFIG=str(cfg), KIENZLE_MODULES_JSON=str(Path(tmp) / 'modules.json'),
-                   KIENZLE_NGINX_SITE=str(Path(tmp) / 'kienzle.conf'), KIENZLE_NGINX=str(fake), KIENZLE_NGINX_RELOAD='', KIENZLE_CORE_USER='', KIENZLE_VERTEILEN='',
-                   KIENZLE_DRUCKER_ABGLEICH='', KIENZLE_APPARMOR_DIR=str(Path(tmp) / 'apparmor'),
-                   KIENZLE_TLS_STAND=str(Path(tmp) / 'tls.json'))
-        return subprocess.run([sys.executable, '-IB', str(ROOT / 'core' / 'bin' / 'kienzle-web'), *args], capture_output=True, text=True, env=env, timeout=60)
+        env = dict(os.environ, PRAXISHERZ_CORE_CONFIG=str(cfg), PRAXISHERZ_MODULES_JSON=str(Path(tmp) / 'modules.json'),
+                   PRAXISHERZ_NGINX_SITE=str(Path(tmp) / 'praxisherz.conf'), PRAXISHERZ_NGINX=str(fake),
+                   PRAXISHERZ_NGINX_RELOAD='', PRAXISHERZ_CORE_USER='', PRAXISHERZ_VERTEILEN='',
+                   PRAXISHERZ_DRUCKER_ABGLEICH='', PRAXISHERZ_APPARMOR_DIR=str(Path(tmp) / 'apparmor'),
+                   PRAXISHERZ_TLS_STAND=str(Path(tmp) / 'tls.json'))
+        return subprocess.run([sys.executable, '-IB', str(ROOT / 'core' / 'bin' / 'praxisherz-web'), *args], capture_output=True, text=True, env=env, timeout=60)
 
     def test_tls_hybrid_und_ersatz(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = self.run_cli(tmp, 'schreiben', str(ROOT / 'modules'))
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn(f'ssl_ecdh_curve {nginx.PQ_GRUPPEN};', (Path(tmp) / 'kienzle.conf').read_text())
+            self.assertIn(f'ssl_ecdh_curve {nginx.PQ_GRUPPEN};', (Path(tmp) / 'praxisherz.conf').read_text())
             self.assertEqual(json.loads((Path(tmp) / 'tls.json').read_text()), {'pq': True})
         with tempfile.TemporaryDirectory() as tmp:
             r = self.run_cli(tmp, 'schreiben', str(ROOT / 'modules'), ohne_mlkem=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            conf = (Path(tmp) / 'kienzle.conf').read_text()
+            conf = (Path(tmp) / 'praxisherz.conf').read_text()
             self.assertIn(f'ssl_ecdh_curve {nginx.ERSATZ_GRUPPEN};', conf)
             self.assertNotIn('MLKEM', conf)
             self.assertEqual(json.loads((Path(tmp) / 'tls.json').read_text()), {'pq': False})
@@ -201,12 +210,12 @@ class Befehl(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             reg = json.loads((Path(tmp) / 'modules.json').read_text())
             self.assertEqual([m['module']['id'] for m in reg['modules']],
-                         ['beispiel', 'fax', 'fragebogen', 'homepage', 'kasse', 'personal', 'qm', 'signatur', 'sono', 'tasks', 'telefon', 'terminzettel'])
-            self.assertIn('/_auth/beispiel', (Path(tmp) / 'kienzle.conf').read_text())
+                         ['beispiel', 'dokumente', 'fragebogen', 'homepage', 'kasse', 'personal', 'qm', 'signatur', 'sono', 'tasks', 'telefon', 'terminzettel'])
+            self.assertIn('/_auth/beispiel', (Path(tmp) / 'praxisherz.conf').read_text())
             self.assertEqual(oct((Path(tmp) / 'modules.json').stat().st_mode & 0o777), '0o640')
 
     def test_installierte_module(self):
-        """kienzle-web module: Modulverzeichnis aus /opt/kienzle/<id>/current (ohne Basis, ohne lose Ordner)."""
+        """praxisherz-web module: Modulverzeichnis aus /opt/praxisherz/<id>/current (ohne Basis, ohne lose Ordner)."""
         import shutil
         with tempfile.TemporaryDirectory() as tmp:
             opt = Path(tmp) / 'opt'
@@ -214,32 +223,32 @@ class Befehl(unittest.TestCase):
             os.symlink('releases/2.0.0/kasse', opt / 'kasse' / 'current')
             (opt / 'core' / 'current').mkdir(parents=True)
             (opt / 'leer').mkdir()
-            os.environ['KIENZLE_MODULE_PROGRAMME'] = str(opt)
+            os.environ['PRAXISHERZ_MODULE_PROGRAMME'] = str(opt)
             try:
                 r = self.run_cli(tmp, 'module')
             finally:
-                del os.environ['KIENZLE_MODULE_PROGRAMME']
+                del os.environ['PRAXISHERZ_MODULE_PROGRAMME']
             self.assertEqual(r.returncode, 0, r.stderr)
             reg = json.loads((Path(tmp) / 'modules.json').read_text())
             self.assertEqual([m['module']['id'] for m in reg['modules']], ['kasse'])
-            conf = (Path(tmp) / 'kienzle.conf').read_text()
+            conf = (Path(tmp) / 'praxisherz.conf').read_text()
             self.assertNotIn('location = /api.php', conf)
             self.assertIn('location ^~ /kasse/ {', conf)
 
     def test_abgelehnte_konfiguration_bleibt_alt(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self.run_cli(tmp, 'schreiben').returncode, 0)
-            before = (Path(tmp) / 'kienzle.conf').read_text()
+            before = (Path(tmp) / 'praxisherz.conf').read_text()
             r = self.run_cli(tmp, 'schreiben', str(ROOT / 'modules'), nginx_ok=False)
             self.assertEqual(r.returncode, 1)
-            self.assertEqual((Path(tmp) / 'kienzle.conf').read_text(), before)
+            self.assertEqual((Path(tmp) / 'praxisherz.conf').read_text(), before)
             self.assertEqual(json.loads((Path(tmp) / 'modules.json').read_text())['modules'], [])
 
     def test_ungueltige_module_aendern_nichts(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / 'mods' / 'kaputt').mkdir(parents=True)
             self.assertEqual(self.run_cli(tmp, 'schreiben', str(Path(tmp) / 'mods')).returncode, 1)
-            self.assertFalse((Path(tmp) / 'kienzle.conf').exists())
+            self.assertFalse((Path(tmp) / 'praxisherz.conf').exists())
 
     def test_falscher_aufruf(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -259,8 +268,8 @@ class EchtesNginx(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
             subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(t / 'server.key'), '-out', str(t / 'server.crt'),
-                            '-days', '1', '-subj', '/CN=kienzle.example.org'], check=True, capture_output=True)
-            # Wie kienzle-web: zuerst hybrid (OpenSSL ab 3.5), sonst klassisch.
+                            '-days', '1', '-subj', '/CN=praxisherz.example.org'], check=True, capture_output=True)
+            # Wie praxisherz-web: zuerst hybrid (OpenSSL ab 3.5), sonst klassisch.
             conf = nginx.render(HOSTS, manifest.check_all(ROOT / 'modules')).replace(nginx.CA_DIR + '/', tmp + '/')
             if 'MLKEM' not in subprocess.run(['openssl', 'list', '-kem-algorithms'], capture_output=True, text=True).stdout.upper():
                 conf = conf.replace(nginx.PQ_GRUPPEN, nginx.ERSATZ_GRUPPEN)

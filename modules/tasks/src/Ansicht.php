@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTasks;
+namespace PraxisherzTasks;
 
 /**
  * HTML des Moduls im Rahmen von Praxisherz (Karten, Knöpfe, Tags aus core.css; docs/MODUL-GESTALTUNG.md).
@@ -19,7 +19,7 @@ final class Ansicht {
         'plan' => 'Wochenplan gespeichert.', 'geraet' => 'Gerät gespeichert.', 'geraet-weg' => 'Gerät aus dem Gerätebuch genommen.', 'wartung' => 'Wartung eingetragen, die nächste Fälligkeit ist berechnet.',
         'abweichung' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung sieht das im Überblick.',
         'abweichung-mail' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung wurde per E-Mail benachrichtigt.',
-        'notiz' => 'Notiz gespeichert.', 'meldung' => 'Benachrichtigung gespeichert.',
+        'notiz' => 'Notiz gespeichert.', 'zurueckgenommen' => 'Haken zurückgenommen.', 'meldung' => 'Benachrichtigung gespeichert.',
         'pin' => 'Notiz angepinnt.', 'pin-weg' => 'Notiz abgehakt.', 'dok-weg' => 'Dokument gelöscht.', 'dok' => 'Dokument gespeichert.',
         'muster' => 'Mustervorlage übernommen. Die Aufgaben stehen unten in der Liste und lassen sich dort anpassen.',
         'muster-da' => 'Alle Aufgaben dieser Mustervorlage gibt es dort schon.',
@@ -30,10 +30,17 @@ final class Ansicht {
         'gemeldet' => 'Auf der Bestellliste.', 'weg' => 'Von der Bestellliste genommen.', 'bestellt' => 'Als bestellt abgehakt. Die Artikel stehen jetzt unter „Bestellt“.',
         'zurueck-liste' => 'Wieder auf der Bestellliste.', 'lieferant' => 'Lieferant gespeichert.', 'lieferant-weg' => 'Lieferant gelöscht.', 'artikel' => 'Artikel gespeichert.', 'artikel-weg' => 'Artikel gelöscht.',
     ];
-    /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; „Listen“ (Pflege) steht zuletzt. */
+    /** Pfad → [Knopftext, Seitentitel, Symbol, nötiges Recht]; „Einstellungen“ (Pflege der Listen) steht zuletzt. */
     public const SEITEN = ['/' => ['Start', 'Meine Aufgaben', 'haus', 'abhaken'], '/team' => ['Team', 'Team', 'team', 'abhaken'], '/ablaeufe' => ['Abläufe', 'Abläufe', 'checkliste', 'abhaken'], '/geraete' => ['Gerätebuch', 'Gerätebuch', 'geraet', 'abhaken'],
-        '/bestellung' => ['Bestellung', 'Bestellung', 'wagen', 'abhaken'], '/vorrat' => ['Vorrat', 'Vorrat', 'vorrat', 'abhaken'], '/verlauf' => ['Verlauf', 'Verlauf', 'uhr', 'abhaken'], '/listen' => ['Listen', 'Listen', 'liste', 'listen']];
-    /** Eigene Namen → gemeinsame Symbole der Basis (KienzleModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
+        '/bestellung' => ['Bestellung', 'Bestellung', 'wagen', 'abhaken'], '/vorrat' => ['Vorrat', 'Vorrat', 'vorrat', 'abhaken'], '/verlauf' => ['Verlauf', 'Verlauf', 'uhr', 'abhaken'], '/listen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'listen']];
+    /**
+     * Knopfleiste: höchstens fünf Knöpfe (Gestaltungsregel). Knopf → Seiten, die als Reiter darunter stehen; der Knopf führt zur ersten.
+     * „Einstellungen“ (Pflege der Listen) steht zuletzt.
+     */
+    public const KNOEPFE = ['/' => ['/'], '/team' => ['/team', '/verlauf'], '/ablaeufe' => ['/ablaeufe'], '/bestellung' => ['/bestellung', '/vorrat', '/geraete'], '/listen' => ['/listen']];
+    /** Text eines Knopfs mit mehreren Seiten (sonst der Knopftext der Seite). */
+    private const KNOPF_TEXT = ['/bestellung' => 'Material'];
+    /** Eigene Namen → gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3); gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private const SYMBOLE = ['haus' => 'start', 'team' => 'team', 'geraet' => 'geraet', 'uhr' => 'uhr', 'liste' => 'liste', 'muell' => 'loeschen', 'pdf' => 'pdf', 'qr' => 'qr', 'notiz' => 'notiz', 'haken' => 'haken', 'wagen' => 'warenkorb', 'plus' => 'plus', 'minus' => 'minus', 'drucker' => 'drucken', 'kopie' => 'kopieren', 'mail' => 'mail', 'zurueck' => 'rueckgaengig', 'stift' => 'bearbeiten', 'vorrat' => 'vorrat'];
 
     /** @var array{abhaken:bool,listen:bool,geraete:bool} */
@@ -46,12 +53,12 @@ final class Ansicht {
     public static string $wertVor = '';
     /** Kann die Basis E-Mails für dieses Modul verschicken (Verbindung „nachrichten“)? */
     public static bool $mailBereit = false;
-    /** Stand der letzten E-Mail bei Abweichung (KienzleModul::nachrichtGemerkt) oder null. */
+    /** Stand der letzten E-Mail bei Abweichung (PraxisherzModul::nachrichtGemerkt) oder null. */
     public static ?array $melden = null;
 
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
-        return '<meta name="kienzle-csrf" content="' . tk_h($csrf) . '"><link rel="stylesheet" href="' . tk_h($base) . '/assets/tasks.css' . $v('tasks.css') . '">'
+        return '<meta name="praxisherz-csrf" content="' . tk_h($csrf) . '"><link rel="stylesheet" href="' . tk_h($base) . '/assets/tasks.css' . $v('tasks.css') . '">'
             . '<script src="' . tk_h($base) . '/assets/tasks.js' . $v('tasks.js') . '" defer></script>';
     }
 
@@ -60,17 +67,17 @@ final class Ansicht {
         return tk_basis() . $pfad . ($q ? '?' . http_build_query($q) : '');
     }
 
-    /** Hilfe-Knopf „?“ der Basis (KienzleModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
-    private static function hilfe(string $text): string { tk_modul(); return \KienzleModul::hilfe($text); }
+    /** Hilfe-Knopf „?“ der Basis (PraxisherzModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
+    private static function hilfe(string $text): string { tk_modul(); return \PraxisherzModul::hilfe($text); }
 
     private static function ico(string $name): string {
         tk_modul();
-        $svg = \KienzleModul::symbol(self::SYMBOLE[$name] ?? $name);
+        $svg = \PraxisherzModul::symbol(self::SYMBOLE[$name] ?? $name);
         // „vorrat“ kennt die Basis erst ab 0.22.0-beta.121; davor das Kasten-Symbol.
-        return $name === 'vorrat' && !str_contains($svg, '<path') ? \KienzleModul::symbol('archiv') : $svg;
+        return $name === 'vorrat' && !str_contains($svg, '<path') ? \PraxisherzModul::symbol('archiv') : $svg;
     }
 
-    private static function csrfFeld(): string { return '<input type="hidden" name="kienzle-csrf" value="' . tk_h(self::$csrf) . '">'; }
+    private static function csrfFeld(): string { return '<input type="hidden" name="praxisherz-csrf" value="' . tk_h(self::$csrf) . '">'; }
 
     /** Formularbeginn mit CSRF-Marke und Aktion; weitere versteckte Felder in $felder. */
     private static function form(string $aktion, array $felder = [], string $klasse = '', string $ziel = ''): string {
@@ -96,13 +103,26 @@ final class Ansicht {
     /** Seitenkopf: links Modulname und Seitentitel, rechts auf jeder Seite dieselbe Knopfleiste. $zaehler: Pfad → Zahl. */
     public static function kopfzeile(string $route, array $zaehler = [], string $titel = ''): string {
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Aufgaben</p><h1>' . tk_h($titel !== '' ? $titel : self::SEITEN[$route][1]) . '</h1></div><nav class="start-tools" aria-label="Aufgaben">';
-        foreach (self::SEITEN as $pfad => [$text, , $symbol, $recht]) {
-            if (!self::$r[$recht]) continue;
-            $n = (int)($zaehler[$pfad] ?? 0);
-            $o .= '<a class="button ' . ($pfad === $route ? 'primary' : 'secondary') . ' mit-icon" href="' . tk_h(self::u($pfad)) . '"' . ($pfad === $route ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . tk_h($text)
+        $unter = '';
+        foreach (self::KNOEPFE as $knopf => $seiten) {
+            $seiten = array_values(array_filter($seiten, static fn(string $s): bool => (bool)self::$r[self::SEITEN[$s][3]]));
+            if (!$seiten) continue;
+            [$text, , $symbol] = self::SEITEN[$seiten[0]];
+            $text = count($seiten) > 1 ? (self::KNOPF_TEXT[$knopf] ?? $text) : $text;
+            $n = array_sum(array_map(static fn(string $s): int => (int)($zaehler[$s] ?? 0), $seiten));
+            $aktiv = in_array($route, $seiten, true);
+            $o .= '<a class="button ' . ($aktiv ? 'primary' : 'secondary') . ' mit-icon" href="' . tk_h(self::u($seiten[0])) . '"' . ($aktiv ? ' aria-current="page"' : '') . '>' . self::ico($symbol) . tk_h($text)
                 . ($n > 0 ? '<span class="zaehler">' . $n . '</span>' : '') . '</a>';
+            if ($aktiv && count($seiten) > 1) {
+                $unter = '<nav class="unter-reiter" aria-label="' . tk_h($text) . '">';
+                foreach ($seiten as $s) {
+                    $z = (int)($zaehler[$s] ?? 0);
+                    $unter .= '<a href="' . tk_h(self::u($s)) . '"' . ($s === $route ? ' aria-current="page"' : '') . '>' . self::ico(self::SEITEN[$s][2]) . tk_h(self::SEITEN[$s][0]) . ($z > 0 ? '<span class="zaehler">' . $z . '</span>' : '') . '</a>';
+                }
+                $unter .= '</nav>';
+            }
         }
-        return $o . '</nav></header>';
+        return $o . '</nav></header>' . $unter;
     }
 
     /** „Gilt für“ einer Aufgabe als Text. @param array<int,string> $plaetze @param array<int,string> $funktionen */
@@ -299,7 +319,7 @@ final class Ansicht {
             $teil = $offen[(int)$p['id']] ?? [];
             $o .= '<section class="card tk-spalte"><h2><span>' . tk_h($p['name']) . '</span>' . ($teil ? self::tag((string)count($teil), 'warn') : '') . '</h2>';
             foreach ($teil as $x) $o .= self::pin($x, $zurueck . '#pinnwand');
-            if (!$teil) $o .= '<p class="muted tk-klein">Keine Notizen.</p>';
+            if (!$teil) $o .= '<p class="muted leerstand tk-klein">Keine Notizen.</p>';
             $o .= '<details class="tk-pinneu"><summary>+ Notiz</summary>' . self::form('notiz-neu', ['platz' => (int)$p['id']], '', $zurueck . '#pinnwand')
                 . '<label><span class="tk-unsichtbar">Notiz für ' . tk_h($p['name']) . '</span><textarea name="text" rows="2" maxlength="300" required placeholder="Was soll die nächste Person wissen?"></textarea></label>'
                 . '<p class="actions"><button class="small">Anpinnen</button> <small class="muted">Keine Patientennamen – Kürzel genügen.</small></p></form></details></section>';
@@ -360,7 +380,7 @@ final class Ansicht {
                     . '<a class="button secondary small" href="' . tk_h(tk_basis() . '/geraete/dokument/' . (int)$d['id']) . '" target="_blank" rel="noopener">Öffnen</a>'
                     . ($darf ? self::form('dokument-loeschen', ['id' => (int)$d['id']], 'inline', $hier) . self::muell('Dokument „' . $d['titel'] . '“ löschen', 'Dokument löschen?') . '</form>' : '') . '</li>';
             }
-            if (!$dok) $o .= '<li class="muted">Noch keine Dokumente. ' . ($darf ? 'Bedienungsanleitung, Prüfprotokoll oder Einweisungsnachweis als PDF ablegen.' : '') . '</li>';
+            if (!$dok) $o .= '<li class="muted leerstand">Noch keine Dokumente. ' . ($darf ? 'Bedienungsanleitung, Prüfprotokoll oder Einweisungsnachweis als PDF ablegen.' : '') . '</li>';
             $o .= '</ul>';
             if ($darf) $o .= '<div class="tk-ablage" data-hochladen="' . tk_h(tk_basis() . '/geraete/hochladen?geraet=' . $id) . '" data-weiter="' . tk_h($hier) . '" tabindex="0" role="button">' . self::ico('pdf')
                 . ' PDF hierher ziehen oder <u>auswählen</u> <small class="muted">(höchstens 7 MB)</small><input type="file" accept="application/pdf,.pdf" hidden><p class="tk-ablage-stand" role="status" hidden></p></div>';
@@ -470,7 +490,7 @@ final class Ansicht {
 
     private static function wann(int $zeit): string {
         $tag = date('Y-m-d', $zeit);
-        return ($tag === date('Y-m-d') ? 'heute' : ($tag === date('Y-m-d', strtotime('-1 day')) ? 'gestern' : date('d.m.', $zeit))) . ' ' . date('H:i', $zeit);
+        return ($tag === date('Y-m-d') ? 'heute' : ($tag === date('Y-m-d', strtotime('-1 day')) ? 'gestern' : date(date('Y', $zeit) === date('Y') ? 'd.m.' : 'd.m.Y', $zeit))) . ' ' . date('H:i', $zeit);
     }
 
     /** @param array<string,mixed> $get */
@@ -480,10 +500,10 @@ final class Ansicht {
         $offen = Bestellung::offen();
         $n = array_sum(array_map('count', $offen));
         $zahlen = ['liste' => $n, 'bestellt' => 0];
-        $o = '<div class="tk">' . self::kopfzeile('/bestellung', self::zaehler($gruppen)) . $meldung . '<nav class="tk-bestellreiter" aria-label="Bestellung">';
+        $o = '<div class="tk">' . self::kopfzeile('/bestellung', self::zaehler($gruppen)) . $meldung . '<nav class="vg-reiter tk-bestellreiter" aria-label="Bestellung">';
         foreach (self::BESTELL_REITER as $k => $text) {
             if ($k === 'artikel' && !self::$r['bestellen']) continue;
-            $o .= '<a class="' . ($k === $ansicht ? 'on' : '') . '" href="' . tk_h(self::u('/bestellung', ['ansicht' => $k === 'melden' ? '' : $k])) . '"' . ($k === $ansicht ? ' aria-current="page"' : '') . '>' . $text
+            $o .= '<a class="vg-tab' . ($k === $ansicht ? ' on' : '') . '" href="' . tk_h(self::u('/bestellung', ['ansicht' => $k === 'melden' ? '' : $k])) . '"' . ($k === $ansicht ? ' aria-current="page"' : '') . '>' . $text
                 . (($zahlen[$k] ?? 0) > 0 ? ' <span class="n">' . $zahlen[$k] . '</span>' : '') . '</a>';
         }
         $o .= '</nav>';
@@ -573,7 +593,7 @@ final class Ansicht {
 
     /** Bestellliste je Lieferant als Blatt (Entwurf C): Drucken/PDF, Text kopieren, E-Mail, als bestellt abhaken. @param array<int,list<array>> $offen */
     private static function bestellListe(array $offen, string $praxis): string {
-        if (!$offen) return '<section class="card"><p class="muted">Die Bestellliste ist leer. Unter „Leer melden“ tragen alle ein, was nachbestellt werden muss.</p></section>';
+        if (!$offen) return '<section class="card">' . \PraxisherzModul::leer('vorrat', 'Die Bestellliste ist leer. Unter „Leer melden“ tragen alle ein, was nachbestellt werden muss.') . '</section>';
         $darf = self::$r['bestellen'];
         $hier = self::u('/bestellung', ['ansicht' => 'liste']);
         $o = $darf ? '' : '<p class="muted">Bestellen und abhaken darf, wer in der Praxis bestellt (Recht „Aufgaben: Bestellungen aufgeben, Artikel und Lieferanten pflegen“).</p>';
@@ -926,11 +946,11 @@ final class Ansicht {
         $einst = ($get['ansicht'] ?? '') === 'einstellungen' && $darf;
         $oid = (int)($get['ort'] ?? 0);
         if (!Vorrat::ort($oid)) $oid = (int)($orte[0]['id'] ?? 0);
-        $o = '<div class="tk">' . self::kopfzeile('/vorrat', self::zaehler($gruppen)) . $meldung . '<nav class="tk-bestellreiter" aria-label="Vorrat">';
+        $o = '<div class="tk">' . self::kopfzeile('/vorrat', self::zaehler($gruppen)) . $meldung . '<nav class="vg-reiter tk-bestellreiter" aria-label="Vorrat">';
         foreach ($orte as $x) {
             $an = !$einst && (int)$x['id'] === $oid;
             $n = Vorrat::zaehlung((int)$x['id'])['offen'];
-            $o .= '<a class="' . ($an ? 'on' : '') . '" href="' . tk_h(self::u('/vorrat', ['ort' => (int)$x['id']])) . '"' . ($an ? ' aria-current="page"' : '') . '>' . tk_h($x['name']) . ($n > 0 ? ' <span class="n">' . $n . '</span>' : '') . '</a>';
+            $o .= '<a class="vg-tab' . ($an ? ' on' : '') . '" href="' . tk_h(self::u('/vorrat', ['ort' => (int)$x['id']])) . '"' . ($an ? ' aria-current="page"' : '') . '>' . tk_h($x['name']) . ($n > 0 ? ' <span class="n">' . $n . '</span>' : '') . '</a>';
         }
         if ($darf) $o .= '<a class="' . ($einst ? 'on' : '') . '" href="' . tk_h(self::u('/vorrat', ['ansicht' => 'einstellungen'])) . '"' . ($einst ? ' aria-current="page"' : '') . '>Einstellungen</a>';
         $o .= '</nav>';
@@ -1195,7 +1215,7 @@ final class Ansicht {
             if ($a['intervall'] === 'einmal') continue;
             $gruppen[self::zielText($a, $plaetze, $funktionen)][] = $a;
         }
-        if (!$gruppen) $o .= '<p>Noch keine Aufgaben angelegt.</p>';
+        if (!$gruppen) $o .= '<p class="leerstand">Noch keine Aufgaben angelegt.</p>';
         foreach ($gruppen as $name => $liste) {
             $taeglich = array_values(array_filter($liste, fn($a) => $a['intervall'] === 'tag'));
             $rest = array_values(array_filter($liste, fn($a) => $a['intervall'] !== 'tag'));

@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 /** SQLite-Datenbank des Moduls (Mitarbeiter, Verträge, Tarife, Nachweise, Gespräche, Dokumente, Fristen, Verlauf, Arbeitszeiten, Urlaub und Stundenkonto); Schema über user_version. */
 final class Speicher {
-    public static string $data = '/var/lib/kienzle/personal';
+    public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 14;
+    public const VERSION = 19;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -298,7 +298,86 @@ final class Speicher {
             $pdo->exec('CREATE TABLE zeit_freigaben (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, tag TEXT NOT NULL, '
                 . 'minuten INTEGER NOT NULL, zeit INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, UNIQUE (mitarbeiter, tag))');
         }
+        if ($v < 15) {
+            // Zeiterfassung rechtssicherer (Wunsch des Nutzers 11.12.2026):
+            // zeit_freigaben.art: frei = als Überstunden gewertet | nicht = ausdrücklich nicht gewertet (mit Grund); minuten = entschiedene Zeit außerhalb des Rahmens.
+            $pdo->exec('ALTER TABLE zeit_freigaben ADD COLUMN art TEXT NOT NULL DEFAULT \'frei\'');
+            $pdo->exec('ALTER TABLE zeit_freigaben ADD COLUMN grund TEXT NOT NULL DEFAULT \'\'');
+            // Monatsabschluss: bestaetigt = die Person hat ihre Zeiten bestätigt; zu = von der Leitung abgeschlossen (danach keine Änderung mehr); ist/soll = Minuten beim Abschluss.
+            $pdo->exec('CREATE TABLE zeit_monate (mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, monat TEXT NOT NULL, bestaetigt INTEGER NOT NULL DEFAULT 0, bestaetigt_name TEXT NOT NULL DEFAULT \'\', '
+                . 'zu INTEGER NOT NULL DEFAULT 0, zu_login TEXT NOT NULL DEFAULT \'\', zu_name TEXT NOT NULL DEFAULT \'\', ist INTEGER NOT NULL DEFAULT 0, soll INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (mitarbeiter, monat))');
+            // Stundenkonto: Art der Buchung (start | auszahlung | verfall | korrektur), damit das Lohnbüro ausgezahlte Stunden sieht.
+            $pdo->exec('ALTER TABLE konto_buchungen ADD COLUMN art TEXT NOT NULL DEFAULT \'korrektur\'');
+            // Krankheit: Vermerk zur Arbeitsunfähigkeitsbescheinigung ('' = offen | eau = elektronisch abgerufen | papier = liegt vor | ohne = nicht nötig); nie ein Grund.
+            $pdo->exec('ALTER TABLE abwesenheiten ADD COLUMN au TEXT NOT NULL DEFAULT \'\'');
+            // Stundenlohn statt Monatsgehalt (modus „stunde“): Cent je Stunde.
+            $pdo->exec('ALTER TABLE vertraege ADD COLUMN lohn_cent INTEGER NOT NULL DEFAULT 0');
+            // Schutzzeit (Schwangerschaft, Stillzeit): In diesem Zeitraum prüft die Zeiterfassung die Grenzen des Mutterschutzgesetzes. Kein Grund, nur der Zeitraum.
+            $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN schutz_von TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE mitarbeiter ADD COLUMN schutz_bis TEXT NOT NULL DEFAULT \'\'');
+        }
+        if ($v < 16) {
+            // Urlaubssperren (Wunsch des Nutzers 12.12.2026): In diesem Zeitraum lässt sich kein Urlaub und kein Freizeitausgleich beantragen. fuer: '' = alle, sonst eine Art der Akte (mfa, azubi …).
+            $pdo->exec('CREATE TABLE urlaubssperren (id INTEGER PRIMARY KEY AUTOINCREMENT, von TEXT NOT NULL, bis TEXT NOT NULL, grund TEXT NOT NULL DEFAULT \'\', fuer TEXT NOT NULL DEFAULT \'\', zeit INTEGER NOT NULL, name TEXT NOT NULL DEFAULT \'\')');
+        }
+        if ($v < 17) {
+            // Dokument gehört zu einem Fortbildungseintrag (Zertifikat, Rechnung): nachweise.id, 0 = ohne Bezug (Wunsch des Nutzers 12.12.2026).
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN nachweis INTEGER NOT NULL DEFAULT 0');
+        }
+        if ($v < 18) {
+            // Auftrag des Nutzers 12.12.2026 (Fortbildung melden, Gesprächsprotokolle, Checklisten für Einarbeitung und Austritt, Arbeitszeugnis):
+            // Eigene Fristen aus einer Checkliste: gruppe = einarbeitung | austritt ('' = von Hand); selbst = die Person darf den Punkt selbst abhaken.
+            $pdo->exec('ALTER TABLE fristen ADD COLUMN gruppe TEXT NOT NULL DEFAULT \'\'');
+            $pdo->exec('ALTER TABLE fristen ADD COLUMN selbst INTEGER NOT NULL DEFAULT 0');
+            // Dokument gehört zu einem Gespräch (Protokoll; nur mit dem Recht „gespraeche“ sichtbar) oder zu einer noch nicht bestätigten Fortbildungsmeldung.
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN gespraech INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN meldung INTEGER NOT NULL DEFAULT 0');
+            // Punkte der Checklisten (Einstellungen): tage = Abstand zum Eintritt bzw. Austritt in Tagen (negativ = davor).
+            $pdo->exec('CREATE TABLE checkpunkte (id INTEGER PRIMARY KEY AUTOINCREMENT, liste TEXT NOT NULL, titel TEXT NOT NULL, tage INTEGER NOT NULL DEFAULT 0, selbst INTEGER NOT NULL DEFAULT 0, reihenfolge INTEGER NOT NULL DEFAULT 0)');
+            $st = $pdo->prepare('INSERT INTO checkpunkte (liste, titel, tage, selbst, reihenfolge) VALUES (?, ?, ?, ?, ?)');
+            foreach (Checklisten::GRUND as $liste => $punkte) foreach ($punkte as $i => [$titel, $tage, $selbst]) $st->execute([$liste, $titel, $tage, $selbst, $i + 1]);
+            // Von der Person selbst gemeldete Fortbildung; gilt erst nach Bestätigung durch das Recht „fortbildungen“. status: offen | abgelehnt (bestätigte werden zum Eintrag und gelöscht).
+            $pdo->exec('CREATE TABLE nachweis_meldungen (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL REFERENCES mitarbeiter(id) ON DELETE CASCADE, art INTEGER NOT NULL, datum TEXT NOT NULL, stunden REAL NOT NULL DEFAULT 0, '
+                . 'anbieter TEXT NOT NULL DEFAULT \'\', notiz TEXT NOT NULL DEFAULT \'\', zeit INTEGER NOT NULL, status TEXT NOT NULL DEFAULT \'offen\', antwort TEXT NOT NULL DEFAULT \'\', entschieden INTEGER NOT NULL DEFAULT 0, entschieden_name TEXT NOT NULL DEFAULT \'\')');
+            // Entwurf des Arbeitszeugnisses je Person (Angaben als verschlüsseltes JSON, Zweck „zeugnis“).
+            $pdo->exec('CREATE TABLE zeugnisse (mitarbeiter INTEGER PRIMARY KEY REFERENCES mitarbeiter(id) ON DELETE CASCADE, daten TEXT NOT NULL, zeit INTEGER NOT NULL, name TEXT NOT NULL DEFAULT \'\')');
+        }
+        if ($v < 19) {
+            // Arbeitsplatz je Block in der früheren Form „1,2“ (ein Platz je Block zwischen den Pausen) auf Wechsel zu einer Uhrzeit umstellen
+            // (Personal beta.49, Auftrag des Nutzers 12.12.2026): ab dem Ende jeder Pause, nach der der Platz anders ist.
+            foreach (['dienste', 'schichten', 'dienst_vorlage'] as $t) {
+                $st = $pdo->prepare('UPDATE ' . $t . ' SET platz = ?, plaetze = ? WHERE rowid = ?');
+                foreach ($pdo->query('SELECT rowid AS r, von, bis, platz, pausen, plaetze FROM ' . $t . " WHERE plaetze <> '' AND plaetze NOT LIKE '%:%'")->fetchAll() as $z) {
+                    $st->execute([...self::plaetzeAusBloecken($z), (int)$z['r']]);
+                }
+            }
+        }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
+    }
+
+    /**
+     * Frühere Form „1,2“ (Arbeitsplatz je Block zwischen den Pausen) als [platz, plaetze] in der heutigen Form „Minute:Platz,…“.
+     * Nur für die Umstellung der Datenbank (Fassung 19). @return array{0:int, 1:string}
+     */
+    public static function plaetzeAusBloecken(array $z): array {
+        $l = array_map('intval', explode(',', (string)$z['plaetze']));
+        $pausen = [];
+        foreach (explode(',', (string)$z['pausen']) as $p) if (preg_match('/^(\d{1,4})-(\d{1,4})$/D', $p, $m) && (int)$m[1] < (int)$m[2]) $pausen[] = [(int)$m[1], (int)$m[2]];
+        sort($pausen);
+        $ab = [];                                       // Beginn jedes Blocks nach einer Pause
+        $start = (int)$z['von'];
+        foreach ($pausen as [$von, $bis]) {
+            if ($von > $start && $bis < (int)$z['bis']) $ab[] = $bis;
+            $start = max($start, $bis);
+        }
+        $teile = [];
+        $vor = $l[0];
+        foreach ($ab as $i => $um) {
+            $platz = $l[$i + 1] ?? $vor;
+            if ($platz !== $vor) $teile[] = $um . ':' . $platz;
+            $vor = $platz;
+        }
+        return [$l[0], implode(',', $teile)];
     }
 }

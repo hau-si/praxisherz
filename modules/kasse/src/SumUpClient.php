@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Anbindung an die SumUp-API (Kartenterminal „Solo“ über die Reader-Schnittstelle).

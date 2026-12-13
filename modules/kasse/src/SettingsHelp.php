@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Hilfetexte für die Einstellungsseite: Erklärung (tip), Beispielwert (example) und
@@ -13,13 +13,14 @@ final class SettingsHelp {
                 'live' => 'Echter Betrieb: Der Betrag geht an das SumUp Solo und wird von der Karte abgebucht. Alle SumUp-Felder müssen ausgefüllt sein.']],
         'sumup.api_key' => ['tip' => 'Geheimer Schlüssel für die SumUp-Cloud-API (Solo). Im SumUp-Händlerkonto unter „Für Entwickler → API Keys“ einen Schlüssel anlegen und sofort hierher kopieren; SumUp zeigt ihn meist nur einmal. Hier wird er nach dem Speichern nie wieder angezeigt.', 'example' => 'sup_sk_…'],
         'sumup.affiliate_key' => ['tip' => 'Kennzeichnet diese Anbindung bei SumUp. Im Händlerkonto unter „Für Entwickler → Affiliate Keys“ zur App-ID anlegen.', 'example' => 'sup_afk_…'],
-        'sumup.app_id' => ['tip' => 'Die App-ID, die beim Anlegen des Affiliate-Keys eingetragen wurde. Beide müssen zusammenpassen.', 'example' => 'de.kienzle.sumup'],
+        'sumup.app_id' => ['tip' => 'Die App-ID, die beim Anlegen des Affiliate-Keys eingetragen wurde. Beide müssen zusammenpassen.', 'example' => 'de.praxisherz.sumup'],
         'sumup.merchant_code' => ['tip' => 'Händlercode der Praxis bei SumUp (beginnt mit M, z. B. MK01A8C2). Steht im Händlerkonto unter „Profil“ bzw. in den Kontodaten; derselbe Code gehört zu dem API-Key oben.', 'example' => 'MK01A8C2'],
         'sumup.reader_id' => ['tip' => 'Kennung des gekoppelten SumUp Solo, beginnt mit „rdr_“. So kommen Sie daran: (1) Am Solo den Kopplungscode (Pairing-Code) anzeigen lassen, der Weg dorthin steht in der SumUp-Anleitung „Solo mit der Cloud-API verbinden“. (2) Mit dem Code das Gerät bei SumUp anlegen: POST /v0.1/merchants/<Händlercode>/readers mit {"pairing_code": "…", "name": "Kasse"}; die Antwort enthält die ID im Feld „id“. (3) Schon gekoppelt? GET /v0.1/merchants/<Händlercode>/readers listet alle Geräte mit ihrer ID. Beide Aufrufe mit dem API-Key oben als „Authorization: Bearer …“. Danach hier eintragen und „Verbindung zu SumUp prüfen“ drücken.', 'example' => 'rdr_1JHCGHNM3095NBKJP2CMDWJTDC'],
         'app.max_amount_cents' => ['tip' => 'Schutz vor Tippfehlern: höhere Beträge werden nicht an das Terminal geschickt. Ganze Euro.', 'example' => '1000'],
         'fhir.mode' => ['tip' => 'Wie die Kartenzahlungsseite mit T2med spricht.',
             'options' => ['mock' => 'Testpatient „Max Mustermann“, es wird nichts in eine Akte geschrieben.',
                 'live' => 'Patient aus dem T2med-Aufruf, Zahlungen werden in der Akte dokumentiert. Nur zusammen mit SumUp „Live“.']],
+        'fhir.auto_document' => ['tip' => 'Ist die Zahlung erfolgreich (Karte, bar oder bestätigte Überweisung), trägt die Kasse sie sofort in die T2med-Akte ein – ohne Klick auf „Dokumentation in der Akte“. Klappt das nicht (z. B. T2med nicht erreichbar oder Aufruf aus der Akte abgelaufen), bleibt der Knopf mit dem Hinweis stehen. Ein ungeklärter Schreibversuch wird nie von selbst wiederholt, damit nichts doppelt in der Akte steht.'],
         'fhir.entry_code' => ['tip' => 'Kürzel, unter dem die Zahlung in der Patientenakte erscheint.', 'example' => 'ZAHLUNG'],
         'bank.purpose' => ['tip' => 'Vorlage für den Verwendungszweck. {nummer} wird durch die Rechnungsnummer (bei T2med-Rechnungen die T2med-Nummer) ersetzt, {betrag} durch den Betrag. Der Verwendungszweck steckt auch im QR-Code.', 'example' => 'Rechnung {nummer}'],
         'practice.append_sumup_receipt' => ['tip' => 'Statt der eigenen Zahlungsbestätigung wird der originale SumUp-Beleg an die Rechnung angehängt.'],
@@ -40,7 +41,10 @@ final class SettingsHelp {
         'printing.cut' => ['tip' => 'Schneidet den Bon nach dem Druck ab (wenn der Drucker einen Abschneider hat).'],
         'office_printing.enabled' => ['tip' => 'Rechnungen auf einem normalen A4-Drucker ausgeben. Welcher Drucker das ist, legt Praxisherz fest (Praxis → Drucker → Wofür welcher Drucker?).'],
         'office_printing.media' => ['tip' => 'Papierformat im Drucker.', 'options' => ['A4' => 'Standard in Deutschland.', 'Letter' => 'US-Format, nur bei entsprechendem Papier.']],
-        'office_printing.invoice_auto' => ['tip' => 'Ist das eingeschaltet, druckt die App die Original-Rechnung aus T2med immer auf dem Praxisdrucker: nach der Zahlung mit Karte oder bar und bei „Später (Überweisung)“. Beim Versand per Post (Letterxpress) wird nicht gedruckt. Ausschalten, wenn Rechnungen nicht automatisch gedruckt werden sollen.'],
+        'ablauf.zahlart' => ['tip' => 'Diese Zahlungsart ist an der Kasse vorgewählt. Hat der Patient einen Versandweg gewünscht (Post oder E-Mail, z. B. im Fragebogen), ist dieser vorgewählt.'],
+        'ablauf.rechnung' => ['tip' => 'Druckt das Original der T2med-Rechnung von selbst auf dem Praxisdrucker. Wurde die Rechnung vorher über das Druck-Symbol an der Rechnung gedruckt, druckt die Kasse sie nach der Zahlung nicht noch einmal. Beim Versand per Post oder E-Mail wird nie gedruckt.'],
+        'ablauf.eigene' => ['tip' => 'Rechnungen, die die Kasse selbst erstellt (IGeL-Leistungen, freie Eingabe), nach erfolgreicher Zahlung drucken. Für A4 den Praxisdrucker wählen; der Bondrucker druckt sie als Bon.'],
+        'ablauf.weiter' => ['tip' => 'Nach der Zahlung zeigt die Kasse, was erledigt ist (Rechnung, Beleg, Akte). Sobald der Vorgang abgeschlossen ist, geht sie von selbst zur nächsten offenen Rechnung (gibt es keine, zur Startansicht). Mit „Hier bleiben“ lässt sich das jedes Mal anhalten.'],
         'office_printing.duplex' => ['tip' => 'Mehrseitige Rechnungen beidseitig drucken, wenn der Drucker es kann.'],
         'invoice_inbox.enabled' => ['tip' => 'Den Drucker „vKasse“ legt Praxisherz auf diesem Server an (Praxis → Drucker), auf den Windows-PCs richtet ihn der Praxisherz-Agent ein (Einrichtung → Arbeitsplätze). In T2med die Rechnung darauf drucken; sie erscheint dann in der Kasse zum Kassieren. Ausgeschaltet nimmt die Kasse keine Rechnungen von diesem Drucker an.'],
         'invoice_inbox.label_number' => ['tip' => 'Nur nötig, wenn Ihre T2med-Rechnungsvorlage andere Bezeichnungen verwendet. Der Server kennt „Re.-Nr.:“, „Rechnungsnummer:“ und ähnliche; hier tragen Sie zusätzlich den Text ein, der unmittelbar vor der Nummer steht. Unter „Rechnungseingang“ sehen Sie bei abgelehnten Drucken, welche Beschriftungen gefunden wurden.', 'example' => 'Beleg-Nr.'],
@@ -50,7 +54,7 @@ final class SettingsHelp {
         'invoice_inbox.label_transfer' => ['tip' => 'Text vor dem Betrag im Überweisungssatz. Er wird mit der Gesamtsumme verglichen; weicht er ab, wird die Rechnung abgelehnt.', 'example' => 'Zahlbetrag'],
         'invoice_inbox.label_patient' => ['tip' => 'Text vor „Name , Geburtsdatum“ (auch „Name (geb. TT.MM.JJJJ)“ wird gelesen).', 'example' => 'Behandelte Person'],
         'invoice_inbox.ohne_akte' => ['tip' => 'Wurde eine Rechnung nur gedruckt und dann kassiert, trägt die Kasse die Zahlung trotzdem in die Akte ein: über die Anmeldung der Basis (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Der Patient muss in T2med mit demselben Namen und Geburtsdatum genau einmal vorkommen; sonst bleibt es beim Hinweis, die Zahlung von Hand zu dokumentieren.'],
-        'invoice_inbox.max_age_days' => ['tip' => 'Wie lange eine gedruckte, noch unbezahlte Rechnung angeboten wird.', 'example' => '14'],
+        'invoice_inbox.max_age_days' => ['tip' => 'Wie lange eine gedruckte, noch unbezahlte Rechnung angeboten wird. So lange bleibt auch das PDF jeder T2med-Rechnung zum Nachdruck unter Vorgänge gespeichert.', 'example' => '14'],
         'invoice_export.enabled' => ['tip' => 'Legt die Rechnungs-PDF zusätzlich in einem Netzwerkordner ab, z. B. für die Steuerberatung.'],
         'invoice_export.directory' => ['tip' => 'Ordner innerhalb der Freigabe. {jahr} und {monat} werden automatisch ersetzt; leer = direkt in die Freigabe.', 'example' => 'Rechnungen/{jahr}/{monat}'],
         'invoice_export.app_invoices' => ['tip' => 'Auch die direkt auf der Kartenzahlungsseite erstellten Rechnungen ablegen.'],

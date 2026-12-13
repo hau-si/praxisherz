@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Kleiner, strenger CBOR-Leser (RFC 8949) für WebAuthn: ganze Zahlen, Byte- und Textfolgen, Listen, Tabellen,

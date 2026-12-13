@@ -130,7 +130,7 @@
       } else if (art === 'ueberweisung') {
         teil.querySelectorAll('.ph-af-ueb').forEach(function (z) {
           var fach = wert(z.querySelector('[name="fachrichtung"]'));
-          if (fach) d.anliegen.push({art: 'ueberweisung', fachrichtung: fach, grund: wert(z.querySelector('[name="grund"]')), abgabe: wahl('abgabe_ueberweisung')});
+          if (fach) d.anliegen.push({art: 'ueberweisung', fachrichtung: fach, grund: wert(z.querySelector('[name="grund"]')), abgabe: 'abholen'});
         });
       } else {
         d.anliegen.push({art: 'sonstiges', nachricht: wert(teil.querySelector('[name="nachricht"]'))});

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Fortlaufende Belegnummern für in der App erzeugte Rechnungen (IGeL/GOÄ) und Stornorechnungen.

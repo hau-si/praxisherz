@@ -1,0 +1,14 @@
+# Praxisherz: Sicherung einrichten, sofort sichern, prüfen, wiederherstellen (root; Passwort nur root lesbar).
+[Unit]
+Description=Praxisherz Sicherung anwenden
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-sicherung anwenden
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

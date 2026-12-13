@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Fehler bei einer Anfrage nach außen (SumUp, T2med). $ambiguous = true heißt: Es ist unklar, ob die Gegenseite die Anfrage

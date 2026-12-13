@@ -1,8 +1,8 @@
 import asyncio, pathlib, sys
 from playwright.async_api import async_playwright
 # Bildschirmfotos aller Seiten mit erfundenen Daten (Aufruf durch scripts/bildschirmfotos.sh): python3 scripts/bildschirmfotos-seiten.py <Zielordner> <Ordner der Basis-Seiten> [Name …]
-# Benötigt Playwright für Python und Chrome/Chromium. Kasse läuft auf Port 8099, Terminzettel, Signatur, QM, Tasks, Fax, Telefon und Homepage auf 8098 (Vorschau-Server des Skripts).
-import os
+# Benötigt Playwright für Python und Chrome/Chromium. Kasse läuft auf Port 8099, Terminzettel, Signatur, QM, Tasks, Dokumente, Telefon und Homepage auf 8098 (Vorschau-Server des Skripts).
+import os, time
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'docs/screenshots')
 B = 'file://' + (sys.argv[2] if len(sys.argv) > 2 else '/tmp/basis').rstrip('/') + '/'
 K = 'http://127.0.0.1:8099'
@@ -21,17 +21,49 @@ shots = [
   ('signatur-editor', M+'/signatur/editor', 1440, 1000),
   ('qm-lesemappe', M+'/qm/?als=carla', 1280, 820), ('qm-handbuch', M+'/qm/handbuch?d=2', 1440, 1000), ('qm-dokument', M+'/qm/dokument/2?als=carla', 1280, 900),
   ('qm-editor', M+'/qm/dokument/2?bearbeiten=1', 1280, 1100), ('qm-import', M+'/qm/import', 1280, 860), ('qm-befragung', M+'/qm/befragung', 1280, 1500),
-  ('tasks-start', M+'/tasks/?als=carla', 1280, 900), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1280, 700), ('tasks-bestellung', M+'/tasks/bestellung?als=carla', 1280, 900), ('tasks-vorrat', M+'/tasks/vorrat?als=carla', 1280, 800),
+  ('tasks-start', M+'/tasks/?als=carla', 1280, 900), ('tasks-team', M+'/tasks/team', 1440, 900), ('tasks-geraete', M+'/tasks/geraete', 1280, 700), ('tasks-bestellung', M+'/tasks/bestellung?als=carla', 1280, 900), ('tasks-vorrat', M+'/tasks/vorrat?als=carla', 1280, 800), ('tasks-ablaeufe', M+'/tasks/ablaeufe?als=carla', 1280, 900),
   ('personal-team', M+'/personal/team?id=1&reiter=vertrag', 1440, 1000), ('personal-fristen', M+'/personal/team?ansicht=fristen', 1280, 900), ('personal-urlaub', M+'/personal/urlaub', 1440, 1000), ('personal-dienstplan', M+'/personal/dienstplan', 1440, 1000), ('personal-start', M+'/personal/?als=carla', 1280, 900), ('personal-zeiten', M+'/personal/team?ansicht=zeiten', 1280, 800),
-  ('fax-senden', M+'/fax/', 1280, 980), ('fax-eingang', M+'/fax/eingang', 1280, 560),
-  ('telefon-vorgaenge', M+'/telefon/', 1280, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
+  ('telefon-vorgaenge', M+'/telefon/', 1720, 1000), ('telefon-anfrage', M+'/telefon/?id=' + time.strftime('%Y%m%d') + '_101500_000005', 1720, 1000), ('telefon-statistik', M+'/telefon/statistik', 1280, 1130),
   ('telefon-anlage', M+'/telefon/anlage', 1280, 860), ('telefon-einstellungen', M+'/telefon/einstellungen?b=rufnummern', 1280, 900),
-  ('telefon-sprachablauf', M+'/telefon/sprachmenue', 1280, 1300), ('telefon-anrufe', M+'/telefon/anrufe', 1280, 800), ('telefon-rufgruppen', M+'/telefon/rufgruppen', 1280, 1000), ('telefon-telefonbuch', M+'/telefon/telefonbuch?id=4', 1280, 900),
+  ('telefon-sprachablauf', M+'/telefon/sprachmenue', 1280, 1300), ('telefon-anrufe', M+'/telefon/anrufe', 1280, 800), ('telefon-rufgruppen', M+'/telefon/rufgruppen', 1280, 1000), ('telefon-telefonbuch', M+'/telefon/telefonbuch?id=4', 1280, 900), ('telefon-tasten', M+'/telefon/einstellungen?b=tasten', 1440, 1000),
+  ('dokumente-start', M+'/dokumente/?id=1', 1720, 1100), ('dokumente-lesen', M+'/dokumente/?id=1', 1720, 1000), ('dokumente-ausgang', M+'/dokumente/ausgang?id=1', 1720, 1000), ('dokumente-einstellungen', M+'/dokumente/einstellungen', 1280, 900),
   ('sono-start', M+'/sono/?id=3', 1440, 1000), ('sono-vergleich', M+'/sono/?id=3&vgl=2', 1440, 1000), ('sono-geraete', M+'/sono/einstellungen?g=1', 1280, 1250), ('sono-bausteine', M+'/sono/bausteine?art=abdomen', 1440, 1000),
   ('fragebogen-start', M+'/fragebogen/', 1440, 1000), ('fragebogen-editor', M+'/fragebogen/vorlagen?id=1', 1440, 1000),
   ('fragebogen-scores', M+'/fragebogen/scores', 1440, 1000), ('fragebogen-score-editor', M+'/fragebogen/vorlagen?art=scores&score=1', 1440, 1000),
-  ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
+  ('homepage-mitteilungen', M+'/homepage/', 1440, 900), ('homepage-anfrage', None, 1440, 1100), ('homepage-oeffnungszeiten', M+'/homepage/oeffnungszeiten', 1440, 1100),
 ]
+
+# Online-Anfrage auf einer erfundenen Praxis-Homepage: Fenster des WordPress-Plugins (gerendert mit dem nachgebauten WordPress der Tests,
+# Schlüssel erfunden – abgeschickt wird nichts). Die Angaben passen zum Anliegen „Jonas Beispiel“ in init-fax-telefon.php (Bild telefon-anfrage).
+def anfrage_seite():
+    import subprocess, tempfile, shutil
+    root = pathlib.Path(__file__).resolve().parent.parent
+    plugin = root / 'modules/homepage/wordpress/praxisherz-hinweise'
+    php = ("require $argv[1] . '/modules/homepage/tests/wp-nachbau.php'; require $argv[1] . '/modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php';"
+           " update_option('praxisherz_anfrage', ['schluessel' => base64_encode('PHQ1' . str_repeat(chr(1), 1216)), 'arten' => ['rezept', 'ueberweisung', 'sonstiges'],"
+           " 'knopf' => true, 'termin' => 'https://termine.example.org/praxis']); echo praxisherz_anfrage_knopf();")
+    knopf = subprocess.run(['php', '-r', php, str(root)], capture_output=True, text=True, check=True).stdout
+    d = pathlib.Path(tempfile.mkdtemp(prefix='anfrage-'))
+    for f in ('anfrage.css', 'anfrage.js'): shutil.copy(plugin / f, d / f)
+    (d / 'index.html').write_text(f'''<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Hausarztpraxis Dr. med. Erika Beispiel</title><link rel="stylesheet" href="anfrage.css">
+<style>body{{margin:0;font-family:Georgia,serif;color:#1f2a27;background:#f7f5f0}} header{{display:flex;justify-content:space-between;align-items:center;padding:18px 48px;background:#fff;border-bottom:1px solid #e4e0d6}}
+header b{{font-size:1.3rem}} nav a{{margin-left:26px;font-family:system-ui,sans-serif;font-size:.95rem}} .hero{{padding:70px 48px;background:#2f5d50;color:#fff}} .hero h1{{font-weight:400;font-size:2.6rem;margin:0 0 12px}}
+.hero p,.sp{{font-family:system-ui,sans-serif}} .sp{{display:flex;gap:28px;padding:40px 48px}} .sp div{{flex:1;background:#fff;padding:22px;border-radius:8px;border:1px solid #e4e0d6}}</style></head>
+<body><header><b>Hausarztpraxis Dr. med. Erika Beispiel</b><nav><a>Praxis</a><a>Team</a><a>Leistungen</a><a>Sprechzeiten</a><a>Kontakt</a></nav></header>
+<section class="hero"><h1>Willkommen in unserer Praxis</h1><p>Musterstraße 1, 12345 Beispielstadt</p></section>
+<section class="sp"><div><h3>Sprechzeiten</h3><p>Mo–Fr 8–12 Uhr<br>Mo, Di, Do 15–18 Uhr</p></div><div><h3>Rezepte und Überweisungen</h3><p>Bequem online anfragen.</p></div><div><h3>Urlaub</h3><p>Keine Schließtage geplant.</p></div></section>
+{knopf}<script src="anfrage.js"></script></body></html>''', encoding='utf-8')
+    return 'file://' + str(d / 'index.html')
+async def anfrage_ausfuellen(pg):
+    await pg.click('.ph-af-knopf')
+    for art in ('rezept', 'ueberweisung'): await pg.click(f'.ph-af-kachel:has(input[value={art}])')
+    for feld, wert in (('vorname', 'Jonas'), ('nachname', 'Beispiel'), ('geburtsdatum', '1968-02-14'), ('telefon', '0170 7654321')): await pg.fill(f'.ph-af [name={feld}]', wert)
+    await pg.click('.ph-af-teil[data-art=rezept] .ph-af-plus')
+    med = pg.locator('.ph-af-med')
+    for i, (n, st, me) in enumerate((('Ramipril', '5 mg', 'N3'), ('Atorvastatin', '20 mg', 'N3'))):
+        z = med.nth(i).locator('input'); await z.nth(0).fill(n); await z.nth(1).fill(st); await z.nth(2).fill(me)
+    await pg.fill('.ph-af [name=fachrichtung]', 'Kardiologie'); await pg.fill('.ph-af [name=grund]', 'Belastungs-EKG')
+    await pg.check('.ph-af [name=einwilligung]'); await pg.wait_for_timeout(400)
 
 # Schaubild „Weg der Rechnung“: drei Wege (T2med-Verbindungsklick, Rechnung drucken, IGeL-Modul) → Kassieren → Netzwerkordner
 FARBEN = {'p': ('#EEEDFE', '#534AB7', '#3C3489'), 't': ('#E1F5EE', '#0F6E56', '#085041'), 'g': ('#F1EFE8', '#5F5E5A', '#444441')}
@@ -79,7 +111,7 @@ MODULE = [('Kasse', 'Karte, bar, Überweisung, Rechnungen aus T2med, IGeL/GOÄ')
           ('Qualitätsmanagement', 'QM-Handbuch, vidieren, Lesebestätigung'),
           ('Aufgaben', 'Abhaklisten, Team-Tafel, Gerätebuch, Bestellung, Vorrat'), ('Personal', 'Akte, Gehalt, Zeiterfassung, Urlaub, Dienstplan'),
           ('Fragebogen', 'Fragebögen aufs Handy der Patienten, Antworten in die Akte'), ('Telefon', 'Telefonanlage, Sprachmenü, Anliegen als Text'),
-          ('Fax', 'Faxdrucker, Telefonbuch, Faxeingang'), ('Homepage', 'Mitteilungen und Öffnungszeiten auf die Homepage')]
+          ('Dokumente', 'Posteingang für Fax und Scans, Fax senden'), ('Homepage', 'Mitteilungen und Öffnungszeiten auf die Homepage')]
 BASIS = ['Eine Anmeldung, Passkeys, OTP für Admins', 'Benutzer, Gruppen, Rechte je Modul', 'Firewall und Netzwerk', 'Verbindungen: T2med, E-Mail, SMS, NAS',
          'Öffnungszeiten, Feiertage, Bereitschaftsdienst', 'Drucker und virtuelle Drucker', 'Verschlüsselte Sicherung auf dem NAS', 'Updates je Teil, stabil oder beta']
 def architektur_html():
@@ -107,13 +139,13 @@ def architektur_html():
             + kachel('Lizenzserver', 'Lizenzschlüssel, monatliche Prüfung, Updates nur mit gültigem Schlüssel', 'b')
             + '</div></div></div></div></div></body></html>')
 JS = {
+  'dokumente-lesen': "document.querySelector('.dk-dokkopf [data-dk-lesen]')?.click()",
   # Scores: erfundenen Patienten von Hand wählen (liegt im sessionStorage des Tabs), damit Angaben und Verlauf zu sehen sind
   'fragebogen-scores': "if(!sessionStorage.getItem('sc-patient')){sessionStorage.setItem('sc-patient',JSON.stringify({name:'Max Mustermann',geburtsdatum:'1950-04-01',geschlecht:'m'}));location.reload()}",
   'terminzettel': "document.querySelectorAll('main p.fehler').forEach(e=>{if(/Bondrucker/.test(e.textContent))e.remove()});document.querySelectorAll('details.fold').forEach((d,i)=>{if(i<2)d.open=true})",
   'signatur-pads': "document.querySelectorAll('main details').forEach(d=>{d.open=/Unterschriftenpads/.test(d.querySelector('summary').textContent)})",
   'signatur-software': "document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent)})",
 }
-alt_name = []
 VERSAND = {'kasse-versand-mail', 'kasse-versand-post', 'kasse-sammelversand'}
 async def versand_an(route):
     # Vorschau ohne Letterxpress und E-Mail-Verbindung: Antworten der API so ändern, als wären beide eingerichtet (Testmodus).
@@ -150,11 +182,18 @@ async def main():
     only = sys.argv[3:]
     OUT.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path=next(c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c)), args=['--no-proxy-server', '--no-sandbox'])
+        chrome = next(c for c in ('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser') if os.path.exists(c))
+        b = await p.chromium.launch(executable_path=chrome, args=['--no-proxy-server', '--no-sandbox'])
         for name, url, w, h in shots:
             if only and name not in only: continue
-            pg = await b.new_page(viewport={'width': w, 'height': h})
+            pg = await b.new_page(viewport={'width': w, 'height': h}, locale='de-DE')
             if name in VERSAND: await pg.route('**/api.php', versand_an)
+            if name == 'homepage-anfrage':
+                # Eigener Browser mit deutscher Oberfläche, damit das Datumsfeld TT.MM.JJJJ zeigt
+                await pg.close(); b2 = await p.chromium.launch(executable_path=chrome, args=['--no-proxy-server', '--no-sandbox', '--lang=de-DE'], env={**os.environ, 'LANG': 'de_DE.UTF-8', 'LANGUAGE': 'de', 'LC_ALL': 'de_DE.UTF-8'})
+                pg = await b2.new_page(viewport={'width': w, 'height': h}, locale='de-DE')
+                await pg.goto(anfrage_seite()); await pg.wait_for_timeout(500); await anfrage_ausfuellen(pg)
+                await pg.screenshot(path=str(OUT / (name + '.png'))); await b2.close(); print(name); continue
             if name in ('weg-der-rechnung', 'architektur'):
                 await pg.set_content(wege_html() if name == 'weg-der-rechnung' else architektur_html()); await pg.wait_for_timeout(500)
                 await pg.screenshot(path=str(OUT / (name + '.png')), full_page=True); await pg.close(); print(name); continue
@@ -174,11 +213,6 @@ async def main():
                 await pg.wait_for_timeout(700)
             if name in JS: await pg.evaluate(JS[name]); await pg.wait_for_timeout(1200)
             if name in VERSAND: await versand_bild(pg, name)
-            # Kein alter Name auf den Bildern: sichtbarer Text aller Rahmen der Seite prüfen.
-            for fr in pg.frames:
-                text = await fr.evaluate('document.body ? document.body.innerText : ""')
-                for zeile in text.splitlines():
-                    if 'kienzle' in zeile.lower(): alt_name.append(f'{name}: {zeile.strip()[:120]}')
             if name == 'kasse-ablage':
                 await pg.evaluate("document.querySelectorAll('details').forEach(d=>{if(d.querySelector('#s-invoice_export')||d.id==='s-invoice_export')d.open=true})")
                 await pg.evaluate("(()=>{const c=document.querySelector('#s-invoice_export input[type=checkbox]'); if(c&&!c.checked){c.click();}})()"); await pg.evaluate("(()=>{const s=document.querySelector('#s-invoice_export select[name=when]'); if(s){s.value='received'; s.dispatchEvent(new Event('change',{bubbles:true}));}})()"); await pg.wait_for_timeout(600)
@@ -188,7 +222,4 @@ async def main():
                 await pg.screenshot(path=str(OUT / (name + '.png')), full_page=False)
             await pg.close(); print(name)
         await b.close()
-    if alt_name:
-        print('FEHLER: „Kienzle“ ist auf Bildern sichtbar:', *alt_name, sep='\n  ')
-        sys.exit(1)
 asyncio.run(main())

@@ -158,3 +158,23 @@ func TestAnsichtUpdateHaengt(t *testing.T) {
 		t.Fatalf("gescheitertes Update: %+v", v)
 	}
 }
+
+// TestAnsichtLadenProzent: Beim Laden der neuen Fassung zeigt das Symbol den Fortschritt (2.8.2, Wunsch des Nutzers); dauert es
+// über langsame Leitungen länger als aktualisierenFrist, gilt es nicht als hängend, solange Daten kommen.
+func TestAnsichtLadenProzent(t *testing.T) {
+	jetzt := time.Unix(1_800_000_000, 0)
+	s := Status{Zeit: jetzt.Unix(), Verbunden: true, WirdAktualisiert: true, AktualisierungSeit: jetzt.Unix() - aktualisierenFrist - 120,
+		LadenBytes: 3 << 20, LadenGesamt: 8 << 20, LadenZeit: jetzt.Unix() - 2}
+	v := AnsichtBauen(s, true, jetzt)
+	if v.Farbe != Blau || v.Kopf != "wird aktualisiert … 37 %" || !strings.Contains(v.Zeilen[0].Wert, "37 % (3,0 von 8,0 MB)") {
+		t.Fatalf("Fortschritt: %+v", v)
+	}
+	s.LadenGesamt = 0
+	if v = AnsichtBauen(s, true, jetzt); v.Kopf != "wird aktualisiert …" || !strings.Contains(v.Zeilen[0].Wert, "3,0 MB geladen") {
+		t.Fatalf("ohne Größe: %+v", v)
+	}
+	s.LadenZeit = jetzt.Unix() - 300 // keine Daten mehr: wie bisher „Update hängt“
+	if v = AnsichtBauen(s, true, jetzt); v.Kopf != "Update hängt" {
+		t.Fatalf("stehende Übertragung: %+v", v)
+	}
+}

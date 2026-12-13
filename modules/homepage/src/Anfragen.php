@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /**
  * Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges): Der Browser des Patienten verschlüsselt das Formular mit dem
@@ -13,7 +13,7 @@ final class Anfragen {
     public const ARTEN = ['rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'sonstiges' => 'Sonstiges Anliegen'];
     /** Arten im Format der Anliegen von Kienzlefon (Modul Telefon). */
     private const TYP = ['rezept' => 'rezeptbestellung', 'ueberweisung' => 'ueb_req', 'sonstiges' => 'sonstiges'];
-    public const ABGABE = ['karte' => 'E-Rezept auf die Versichertenkarte', 'abholen' => 'In der Praxis abholen', 'post' => 'Per Post'];
+    public const ABGABE = ['karte' => 'E-Rezept auf die Versichertenkarte', 'abholen' => 'In der Praxis abholen'];
     private const INFO = 'praxisherz-anfrage-v1';
     private const INFO2 = 'praxisherz-anfrage-v2';
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
@@ -25,7 +25,7 @@ final class Anfragen {
     public const TERMIN_MAX = 500;
 
     /** Austauschordner mit dem Modul Telefon. */
-    public static string $austausch = '/var/spool/kienzle/austausch/homepage_telefon';
+    public static string $austausch = '/var/spool/praxisherz/austausch/homepage_telefon';
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------
 
@@ -42,7 +42,7 @@ final class Anfragen {
         return strlen($url) <= self::TERMIN_MAX && preg_match('~^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?#][^\s"\'<>\\\\]*)?$~D', $url) === 1;
     }
 
-    public static function speichern(\KienzleModul $k, bool $aktiv, bool $knopf, array $arten, string $termin = ''): void {
+    public static function speichern(\PraxisherzModul $k, bool $aktiv, bool $knopf, array $arten, string $termin = ''): void {
         $arten = array_values(array_intersect(array_keys(self::ARTEN), array_map('strval', $arten)));
         $termin = trim($termin);
         if ($termin !== '' && !self::terminGueltig($termin)) throw new \InvalidArgumentException('Der Link zur Terminbuchung muss mit https:// beginnen (ohne Leerzeichen).');
@@ -52,7 +52,7 @@ final class Anfragen {
     }
 
     /** Für die Übertragung an WordPress: öffentlicher Schlüssel und Einstellungen, oder null (Formular aus). */
-    public static function fuerHomepage(\KienzleModul $k): ?array {
+    public static function fuerHomepage(\PraxisherzModul $k): ?array {
         $e = self::einstellungen();
         if (!$e['aktiv']) return null;
         return ['schluessel' => self::schluessel($k)['oeffentlich'], 'arten' => $e['arten'], 'knopf' => $e['knopf'], 'termin' => $e['termin']];
@@ -84,10 +84,10 @@ final class Anfragen {
     /**
      * Schlüsselpaar der Online-Anfrage: öffentlicher Teil (Base64) für den Browser, geheimer Teil nur verschlüsselt mit dem Modulschlüssel
      * der Basis. Hybrid „PHQ1“ + X25519 + ML-KEM-768 (geheim = JSON {x, m}), sonst P-256 (geheim = PEM). Ein P-256-Schlüssel wird ersetzt,
-     * sobald das Hybridverfahren geht; der alte geheime Teil bleibt als anfrage_geheim_alt für Anfragen, die schon in WordPress liegen.
+     * sobald das Hybridverfahren geht.
      * @return array{oeffentlich:string, geheim:string}
      */
-    public static function schluessel(\KienzleModul $k): array {
+    public static function schluessel(\PraxisherzModul $k): array {
         $pub = Speicher::wert('anfrage_oeffentlich');
         $geheim = Speicher::wert('anfrage_geheim');
         $hybrid = self::verfahren()['hybrid'];
@@ -105,7 +105,6 @@ final class Anfragen {
             if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
             $paar = [base64_encode($der), $pem];
         }
-        if ($geheim !== '') Speicher::setzen('anfrage_geheim_alt', $geheim);
         $geheim = $k->verschluesseln($paar[1], 'anfrage');
         Speicher::setzen('anfrage_geheim', $geheim);
         Speicher::setzen('anfrage_oeffentlich', $paar[0]);
@@ -170,13 +169,12 @@ final class Anfragen {
      * Inhalt prüfen und ins Format der Anliegen bringen. Verworfen (Ausnahme) wird nur, was sicher kein echtes Anliegen ist: unbekannte Art,
      * fehlende Einwilligung, kaputte Zeichen oder mehr als zwei Links (Spam). Fehlerhafte Angaben (Name, Geburtsdatum, Telefon, Medikamente …)
      * kommen trotzdem im Telefon an, mit dem Feld „pruefen“ (was nicht stimmt); die Eingabe bleibt so, wie sie geschickt wurde (gekürzt).
-     * Ab Plugin 0.8.0 kann eine Anfrage mehrere Anliegen tragen ({anliegen: [{art, …}, …]}, dazu mehrere Überweisungen). Die Anfrage bleibt
+     * Eine Anfrage trägt ein oder mehrere Anliegen ({anliegen: [{art, …}, …]}, dazu mehrere Überweisungen). Die Anfrage bleibt
      * im Telefon eine Karte: bei einem Anliegen wie bisher, bei mehreren als „Mehrere Anliegen“ mit einer Liste zum Abhaken (anliegen_liste).
      */
     public static function pruefen(array $d, int $zeit): array {
         if (($d['einwilligung'] ?? false) !== true) throw new \InvalidArgumentException('Einwilligung');
-        // Frühere Form (bis Plugin 0.7.x): genau eine Art oben im Paket.
-        $roh = is_array($d['anliegen'] ?? null) ? array_values($d['anliegen']) : (isset($d['art']) ? [$d] : []);
+        $roh = is_array($d['anliegen'] ?? null) ? array_values($d['anliegen']) : [];
         $roh = array_values(array_filter($roh, static fn($a) => is_array($a) && isset(self::ARTEN[(string)($a['art'] ?? '')])));
         if (!$roh) throw new \InvalidArgumentException('Art');
         $maengel = [];
@@ -230,9 +228,7 @@ final class Anfragen {
             } elseif ($art === 'ueberweisung') {
                 $t['fachrichtung'] = $feld($a['fachrichtung'] ?? '', 80, 'Fachrichtung', true);
                 $t['grund'] = $feld($a['grund'] ?? '', 500, 'Grund', false, true);
-                $abgabe = (string)($a['abgabe'] ?? '');
-                if (!in_array($abgabe, ['abholen', 'post'], true)) $maengel[] = 'Abgabe nicht gewählt';
-                else $t['abgabe'] = self::ABGABE[$abgabe];
+                $t['abgabe'] = self::ABGABE['abholen'];   // Überweisungen gibt es nur zum Abholen (kein Versand per Post)
             } else {
                 $t['anliegen'] = $feld($a['nachricht'] ?? '', 1500, 'Anliegen', true, true);
             }
@@ -302,18 +298,16 @@ final class Anfragen {
     }
 
     /**
-     * Anfragen bei WordPress abholen (Dienst kienzle-homepage-anfragen, jede Minute): bis zu fünf Runden mit je höchstens 50 Anfragen;
+     * Anfragen bei WordPress abholen (Dienst praxisherz-homepage-anfragen, jede Minute): bis zu fünf Runden mit je höchstens 50 Anfragen;
      * jede Runde quittiert die zuvor übernommenen (WordPress löscht sie dann). Unlesbare oder unsinnige Anfragen werden verworfen und
      * ebenfalls quittiert. Ohne Telefon-Modul bleiben sie verschlüsselt in WordPress liegen.
      */
-    public static function abholen(\KienzleModul $k): array {
+    public static function abholen(\PraxisherzModul $k): array {
         if (!Homepage::eingerichtet() || Speicher::wert('anfrage_geheim') === '') return ['zeit' => time(), 'ok' => true, 'meldung' => 'aus', 'neu' => 0, 'verworfen' => 0];
         $telefon = self::telefonSchluessel();
         if ($telefon === null) return self::festhalten(false, 'Das Modul Telefon fehlt oder ist noch nicht verbunden; die Anfragen bleiben verschlüsselt auf der Homepage.');
         try {
             $geheim = $k->entschluesseln(Speicher::wert('anfrage_geheim'), 'anfrage');
-            // Nach dem Wechsel auf das Hybridverfahren: Anfragen, die noch mit dem alten Schlüssel (P-256) verschlüsselt wurden.
-            $alt = Speicher::wert('anfrage_geheim_alt') !== '' ? $k->entschluesseln(Speicher::wert('anfrage_geheim_alt'), 'anfrage') : '';
         } catch (\Throwable) {
             return self::festhalten(false, 'Der Schlüssel der Online-Anfrage ist nicht lesbar.');
         }
@@ -332,7 +326,7 @@ final class Anfragen {
                 if ($wpId === null) continue;
                 $zeit = max(0, min(time(), (int)($a['zeit'] ?? time())));
                 try {
-                    $vorgang = self::pruefen(self::entschluesseln($p = is_array($a['paket'] ?? null) ? $a['paket'] : [], ($p['v'] ?? null) === 1 && $alt !== '' && str_starts_with($geheim, '{') ? $alt : $geheim), $zeit);
+                    $vorgang = self::pruefen(self::entschluesseln(is_array($a['paket'] ?? null) ? $a['paket'] : [], $geheim), $zeit);
                     self::anTelefon($vorgang, self::kennung($wpId, $zeit), $telefon);
                     $neu++;
                 } catch (\InvalidArgumentException $x) {

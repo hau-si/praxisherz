@@ -7,10 +7,10 @@ telefonie-queue.sh): Leitungsvorlagen der Anbieter, gemeinsame Kanalgrenze (kfx_
 interne Nebenstellen und Sipgate-Überlauf. Die Namen der Kontexte bleiben gleich, damit die Teile aus Kienzlefon
 (Sprachmenü, Vermittlung) später darauf aufsetzen können.
 
-Anders als dort: kein root, keine Dateien unter /etc/asterisk. Asterisk läuft als ks-telefon mit eigener
+Anders als dort: kein root, keine Dateien unter /etc/asterisk. Asterisk läuft als ph-telefon mit eigener
 Konfiguration unter <Datenordner>/asterisk; die Einstellungen kommen als JSON von der Weboberfläche (stdin).
 
-Aufrufe (als ks-telefon):
+Aufrufe (als ph-telefon):
   anlage.py grundgeruest       Ordner und Grunddateien anlegen (vor dem Start von Asterisk, ohne Zugangsdaten)
   anlage.py pruefen   < json   Einstellungen prüfen, nichts schreiben
   anlage.py anwenden  < json   prüfen, Dateien schreiben, Asterisk neu laden
@@ -33,12 +33,12 @@ import time
 from pathlib import Path
 
 E = os.environ.get
-DATA = Path(E('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
+DATA = Path(E('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
 AST = DATA / 'asterisk'
 ETC = AST / 'etc'
-EXCHANGE = Path(E('KIENZLE_AUSTAUSCH', '/var/spool/kienzle/austausch/fax_telefon'))
-PROGRAM = Path(E('KIENZLE_PROGRAMM', '/opt/kienzle/telefon/current'))
-ASTERISK = E('KIENZLE_ASTERISK', '/usr/sbin/asterisk')
+EXCHANGE = Path(E('PRAXISHERZ_AUSTAUSCH', '/var/spool/praxisherz/austausch/dokumente_telefon'))
+PROGRAM = Path(E('PRAXISHERZ_PROGRAMM', '/opt/praxisherz/telefon/current'))
+ASTERISK = E('PRAXISHERZ_ASTERISK', '/usr/sbin/asterisk')
 LOG_KEEP_DAYS = 7
 
 PROVIDER_PORT = 5070
@@ -46,9 +46,9 @@ PHONE_PORT = 5060
 TLS_PORT = 5061
 RTP_START, RTP_END = 12000, 12999
 AMI_PORT = 5038
-AMI_USER = 'kienzle-fax'
-AMI_WEB_USER = 'kienzle-web'
-AMI_EREIGNISSE_USER = 'kienzle-ereignisse'   # Anrufstatistik (lib/telefon-ereignisse): nur lesen
+AMI_USER = 'praxisherz-fax'
+AMI_WEB_USER = 'praxisherz-web'
+AMI_EREIGNISSE_USER = 'praxisherz-ereignisse'   # Anrufstatistik (lib/telefon-ereignisse): lesen, dazu Warteschlange (agent)
 CA_LIST = '/etc/ssl/certs/ca-certificates.crt'
 
 # Anbietervorlagen (pjsip-provider.sh und telefonie-queue.sh von Kienzlefax).
@@ -242,6 +242,7 @@ def check(cfg: dict) -> dict:
         fax['nummer'] = did(_pattern(f.get('nummer'), NUMMER, 'Faxnummer', '4930123459', required=True))
         fax['kennung'] = _pattern(f.get('kennung'), NUMMER, 'Absendernummer für Faxe', '4930123459') or fax['nummer']
         fax['name'] = _name(f.get('name'), 'Faxkennung', 60) or kennung_aus_praxis(cfg.get('praxis'))
+        fax['t38'] = f.get('t38') is True
     out['fax'] = fax
 
     t = cfg.get('telefon') or {}
@@ -302,10 +303,19 @@ def check(cfg: dict) -> dict:
             raise Fehler(f'Nebenstelle {num}: Die MAC-Adresse gehört schon zu Telefon {macs[mac]}.')
         if mac:
             macs[mac] = num
+        modell = str(raw.get('modell') or '').strip().upper()
+        if modell and not MODELL.match(modell):
+            raise Fehler(f'Nebenstelle {num}: Modell ungültig (z. B. D735).')
         out['nebenstellen'].append({'nummer': num, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
-                                    'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac})
+                                    'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell,
+                                    'tasten': raw.get('tasten')})
     if len(out['nebenstellen']) > 100:
         raise Fehler('Höchstens 100 Nebenstellen.')
+    # Tasten der Telefone (Snom): gemeinsame Liste für alle, je Telefon auf Wunsch eine eigene (None = die gemeinsame gilt).
+    namen = {x['nummer']: x['name'] for x in out['nebenstellen']}
+    out['tasten'] = _tasten(cfg.get('tasten'), 'Tasten für alle Telefone', namen)
+    for x in out['nebenstellen']:
+        x['tasten'] = None if x['tasten'] is None else _tasten(x['tasten'], f'Tasten von Telefon {x["nummer"]}', namen)
     pv = cfg.get('provisionierung') if isinstance(cfg.get('provisionierung'), dict) else {}
     schluessel = str(pv.get('schluessel') or '')
     if schluessel and not PROV_SCHLUESSEL.match(schluessel):
@@ -402,7 +412,10 @@ def fax_line(c: dict) -> set[str]:
     return {c['fax']['leitung']} if c['fax'].get('leitung') else set()
 
 
-def render_line(line: dict, carries_fax: bool) -> str:
+T38_AN = 't38_udptl=yes\nt38_udptl_ec=redundancy\nt38_udptl_nat=yes\nt38_udptl_maxdatagram=400'
+
+
+def render_line(line: dict, carries_fax: bool, t38: bool = False) -> str:
     v = ANBIETER[line['anbieter']]
     name = endpoint(line['id'])
     transport = 'transport-1und1-tls' if v.get('tls') else 'transport-udp'
@@ -436,7 +449,8 @@ def render_line(line: dict, carries_fax: bool) -> str:
            f'\n[{name}-aor]\ntype=aor\ncontact={aor_contact}\n' + (proxy + '\n' if proxy else '') +
            f'\n[{name}]\ntype=endpoint\ntransport={transport}\ncontext={name}-in\ndisallow=all\nallow={codecs}\n{media}'
            f'outbound_auth={name}-auth\naors={name}-aor\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\nforce_rport=yes\n'
-           f't38_udptl=no\nt38_udptl_nat=no\nfrom_user={cfg_value(line["from_user"] or line["benutzer"])}\nfrom_domain={line["domain"].split(":")[0]}\n'
+           f'{T38_AN if t38 else "t38_udptl=no\nt38_udptl_nat=no"}\n'
+           f'from_user={cfg_value(line["from_user"] or line["benutzer"])}\nfrom_domain={line["domain"].split(":")[0]}\n'
            f'send_pai=yes\nsend_rpid=yes\n{trust}' + (proxy + '\n' if proxy else ''))
     matches = [p.strip() for p in line['identify'].split(',') if p.strip()]
     if matches:
@@ -456,7 +470,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
     external = f'external_signaling_address={ext}\nexternal_media_address={ext}\n' if ext else ''
     local = ''.join(f'local_net={n}\n' for n in nets)
     out = ('; Erzeugt vom Modul telefon von Praxisherz (Vorlagen aus Kienzlefax). Änderungen gehen verloren.\n\n'
-           '[system]\ntype=system\ncompact_headers=yes\n\n[global]\ntype=global\nuser_agent=KienzleSuite\n\n'
+           '[system]\ntype=system\ncompact_headers=yes\n\n[global]\ntype=global\nuser_agent=Praxisherz\n\n'
            f'[transport-udp]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{PROVIDER_PORT}\n{external}{local}')
     if tls:
         out += (f'\n[transport-1und1-tls]\ntype=transport\nprotocol=tls\nbind=0.0.0.0:{TLS_PORT}\nmethod=tlsv1_2\nverify_server=yes\n'
@@ -466,7 +480,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
         phone += f'\n[transport-kfx-phone]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{PHONE_PORT}\n' + ''.join(f'local_net={n}\n' for n in lokal)
     carries = fax_line(c)
     for line in c['leitungen']:
-        out += render_line(line, line['id'] in carries)
+        out += render_line(line, line['id'] in carries, line['id'] in carries and bool(c['fax'].get('t38')))
     out += '\n#tryinclude "/etc/asterisk/pjsip-kfx-telefonie.conf"\n'
     allowed = [n for n in c['netz']['erlaubt'].split(',') if n]
     for x in c['nebenstellen']:
@@ -477,7 +491,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
                 f'\n[{n}]\ntype=aor\nmax_contacts=1\nremove_existing=yes\nqualify_frequency=30\n'
                 f'\n[{n}]\ntype=endpoint\ntransport=transport-kfx-phone\ncontext=kfx-phone-local\ndisallow=all\nallow=g722,alaw,ulaw\n'
                 f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\n'
-                f'force_rport=yes\ndevice_state_busy_at=1\n{acl}')
+                f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n{acl}')
     return out, phone
 
 
@@ -552,103 +566,84 @@ exten => sipgate-phone,1,NoOp(KFX CAPACITY request=sipgate-phone)
  same => n,Return()
 """
 
-FAX_GESPERRT = ('900', '137', '138', '118', '19')   # hinter der 0: wie Fax::GESPERRT im Modul fax (Test vergleicht)
+FAX_GESPERRT = ('900', '137', '138', '118', '19')   # hinter der 0: wie Faxen::GESPERRT im Modul dokumente (Test vergleicht)
 
 FAX_OUT = r"""
 ; =============================================================================
-; FAX-AUSGANG (aus Kienzlefax)
-; - Der Fax-Dienst ruft per AMI Local/<nummer>@fax-out/n an und hält den Kanal mit Wait.
-; - Dial() + SendFAX() im Gosub des angerufenen Kanals; Ergebnis über kfx_update_status.agi.
+; FAX SENDEN (Praxisherz)
+; Der Fax-Dienst ruft über AMI Local/<nummer>@fax-out an und gibt Auftrag, Datei und Übertragungseinstellung als
+; Variablen mit (PHFAX_JOB, PHFAX_DATEI, PHFAX_ECM, PHFAX_RATE). Der Wählplan meldet jeden Schritt als UserEvent
+; „PraxisherzFax“ zurück (waehlt, sendet, fax, ende, belegt, gesperrt); Dateien schreibt er nicht.
 ; =============================================================================
 [fax-out]
 @NATIONAL@
-exten => kfx_missing_file,1,NoOp(FAX OUT ERROR: missing KFX_FILE | jobid=${KFX_JOBID})
- same => n,AGI(@AGI@,${KFX_JOBID},dial_end,CHANUNAVAIL,0)
- same => n,Hangup()
+exten => _49X.,1,Goto(0${EXTEN:2},1)
 
-exten => h,1,NoOp(fax-out h-extension | jobid=${KFX_JOBID} DIALSTATUS=${DIALSTATUS} HANGUPCAUSE=${HANGUPCAUSE})
- same => n,GotoIf($["${KFX_CAPACITY_DEFERRED}"="1"]?done)
- same => n,AGI(@AGI@,${KFX_JOBID},dial_end,${DIALSTATUS},${HANGUPCAUSE})
- same => n(done),Hangup()
-
-exten => _49X.,1,NoOp(FAX OUT normalize 49... -> national | jobid=${KFX_JOBID})
- same => n,Goto(0${EXTEN:2},1)
-
-; Zielsperre (Praxisherz): teure Sonderrufnummern und Auskunft werden nie angefaxt (gleiche Liste wie Fax::GESPERRT im Modul fax).
+; Teure Sonderrufnummern und Auskunft werden nie angefaxt (gleiche Liste wie Faxen::GESPERRT im Modul dokumente).
 @SPERREN@
-; KFX_CAPACITY_DEFERRED=1 heißt hier nur: die h-Extension meldet nicht noch einmal.
-exten => kfx_gesperrt,1,NoOp(FAX OUT gesperrtes Ziel | jobid=${KFX_JOBID})
- same => n,AGI(@AGI@,${KFX_JOBID},dial_end,CHANUNAVAIL,21)
- same => n,Set(KFX_CAPACITY_DEFERRED=1)
+exten => ph_gesperrt,1,UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: gesperrt)
+ same => n,Set(PHFAX_GEMELDET=1)
  same => n,Hangup(21)
 
-exten => _0X.,1,NoOp(FAX OUT | jobid=${KFX_JOBID})
- same => n,Set(JITTERBUFFER(adaptive)=default)
- same => n,GotoIf($[ "${KFX_FILE}" = "" ]?kfx_missing_file,1)
+exten => _0X.,1,NoOp(Fax senden | Auftrag ${PHFAX_JOB})
+ same => n,GotoIf($["${PHFAX_DATEI}"=""]?ph_gesperrt,1)
  same => n,Gosub(kfx_external_capacity,primary-fax,1)
- same => n,GotoIf($["${KFX_CAPACITY_OK}"="1"]?kfx_capacity_ok)
- same => n,Set(KFX_CAPACITY_DEFERRED=1)
- same => n,NoOp(FAX OUT deferred: provider or fax capacity full)
- same => n,AGI(@AGI@,${KFX_JOBID},capacity_deferred)
+ same => n,GotoIf($["${KFX_CAPACITY_OK}"="1"]?frei)
+ same => n,UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: belegt)
+ same => n,Set(PHFAX_GEMELDET=1)
  same => n,Hangup(17)
- same => n(kfx_capacity_ok),AGI(@AGI@,${KFX_JOBID},dial_start)
- same => n,Set(CHANNEL(accountcode)=${KFX_JOBID})
- same => n,Set(FAXOPT(ecm)=yes)
- same => n,Set(FAXOPT(maxrate)=9600)
+ same => n(frei),UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: waehlt)
  same => n,Set(CALLERID(num)=@KENNUNG@)
  same => n,Set(CALLERID(name)=@NAME@)
- same => n,Set(FAXOPT(headerinfo)=@NAME@)
- same => n,Set(FAXOPT(localstationid)=@KURZ@)
- same => n,Dial(PJSIP/${EXTEN}@@ENDPOINT@,60,gU(kfx_sendfax^${KFX_JOBID}^${KFX_FILE}))
+ same => n,Dial(PJSIP/${EXTEN}@@ENDPOINT@,60,gU(ph-fax-senden^${PHFAX_JOB}^${PHFAX_DATEI}^${PHFAX_ECM}^${PHFAX_RATE}))
  same => n,Hangup()
 
-[kfx_sendfax]
-exten => s,1,NoOp(kfx_sendfax | jobid=${ARG1})
- same => n,Set(CHANNEL(accountcode)=${ARG1})
- same => n,Set(AGISIGHUP=no)
- same => n,Set(AGIEXITONHANGUP=no)
- same => n,Set(CHANNEL(hangup_handler_push)=kfx_sendfax_hangup,s,1(${ARG1}))
- same => n,AGI(@AGI@,${ARG1},send_start)
- same => n,Set(FAXOPT(ecm)=yes)
- same => n,Set(FAXOPT(maxrate)=9600)
- same => n,Set(JITTERBUFFER(adaptive)=default)
- same => n,TryExec(SendFAX(${ARG2}))
- same => n,NoOp(FAX done | FAXSTATUS=${FAXSTATUS} FAXERROR=${FAXERROR} FAXPAGES=${FAXPAGES})
- same => n,AGI(@AGI@,${ARG1},send_end,${FAXSTATUS},${FAXERROR},${FAXPAGES},${FAXBITRATE},${FAXECM},${DIALSTATUS},${HANGUPCAUSE})
+exten => h,1,GotoIf($["${PHFAX_GEMELDET}"="1"]?fertig)
+ same => n,UserEvent(PraxisherzFax,Job: ${PHFAX_JOB},Schritt: ende,Wahl: ${DIALSTATUS},Grund: ${HANGUPCAUSE})
+ same => n(fertig),NoOp(Fax-Anruf beendet)
+
+; Läuft auf dem angerufenen Kanal, sobald die Gegenstelle abgenommen hat. Kein Jitterpuffer: er verfälscht Faxtöne.
+[ph-fax-senden]
+exten => s,1,Set(CHANNEL(hangup_handler_push)=ph-fax-ergebnis,s,1(${ARG1}))
+ same => n,UserEvent(PraxisherzFax,Job: ${ARG1},Schritt: sendet)
+ same => n,Set(FAXOPT(ecm)=${IF($["${ARG3}"="no"]?no:yes)})
+ same => n,Set(FAXOPT(maxrate)=${IF($["${ARG4}"=""]?9600:${ARG4})})
+ same => n,Set(FAXOPT(minrate)=2400)
+ same => n,Set(FAXOPT(headerinfo)=@NAME@)
+ same => n,Set(FAXOPT(localstationid)=@KURZ@)
+ same => n,TryExec(SendFAX(${ARG2}@T38@))
  same => n,Return()
 
-[kfx_sendfax_hangup]
-exten => s,1,NoOp(kfx_sendfax_hangup | jobid=${ARG1} FAXSTATUS=${FAXSTATUS})
- same => n,Set(AGISIGHUP=no)
- same => n,Set(AGIEXITONHANGUP=no)
- same => n,AGI(@AGI@,${ARG1},send_end,${FAXSTATUS},${FAXERROR},${FAXPAGES},${FAXBITRATE},${FAXECM},${DIALSTATUS},${HANGUPCAUSE})
+[ph-fax-ergebnis]
+exten => s,1,Set(PHFAX_FEHLER=${FILTER(A-Za-z0-9 _.-,${FAXERROR})})
+ same => n,Set(PHFAX_SEITEN=${FILTER(0-9,${FAXPAGES})})
+ same => n,UserEvent(PraxisherzFax,Job: ${ARG1},Schritt: fax,Status: ${FILTER(A-Z,${FAXSTATUS})},Fehler: ${PHFAX_FEHLER},Seiten: ${PHFAX_SEITEN},Rate: ${FILTER(0-9,${FAXBITRATE})})
  same => n,Return()
 """
 
 FAX_IN = r"""
 ; =============================================================================
-; FAX-EINGANG (aus Kienzlefax): TIFF empfangen, als PDF in den Austauschordner (empfang/) legen.
+; FAX EMPFANGEN (Praxisherz): TIFF empfangen; lib/kfx/fax-empfangen legt es als PDF in den Austauschordner (empfang/).
 ; =============================================================================
 [fax-in]
-exten => s,1,NoOp(Inbound Fax)
+exten => s,1,NoOp(Fax kommt an)
  same => n,Gosub(kfx_external_capacity,primary-fax,1)
- same => n,GotoIf($["${KFX_CAPACITY_OK}"="1"]?kfx_capacity_ok)
- same => n,NoOp(Inbound Fax rejected: provider or fax capacity full)
+ same => n,GotoIf($["${KFX_CAPACITY_OK}"="1"]?frei)
  same => n,Hangup(17)
- same => n(kfx_capacity_ok),Answer()
+ same => n(frei),Answer()
  same => n,Set(FAXOPT(ecm)=yes)
- same => n,Set(FAXOPT(maxrate)=9600)
- same => n,Set(JITTERBUFFER(adaptive)=default)
- same => n,Set(FAXSTAMP=${STRFTIME(${EPOCH},,%Y%m%d-%H%M%S)})
- same => n,Set(FROM=${FILTER(0-9,${CALLERID(num)})})
- same => n,ExecIf($["${FROM}"=""]?Set(FROM=unbekannt))
- same => n,Set(UID=${FILTER(0-9,${UNIQUEID})})
- same => n,Set(FAXBASE=${FAXSTAMP}_${FROM}_${UID})
- same => n,Set(TIFF=@SPOOL@/${FAXBASE}.tif)
- same => n,ReceiveFAX(${TIFF})
- same => n,NoOp(FAXSTATUS=${FAXSTATUS} FAXERROR=${FAXERROR} PAGES=${FAXPAGES})
- same => n,System(@EMPFANG@ ${FAXBASE} ${FILTER(A-Z,${FAXSTATUS})} ${FILTER(0-9,${FAXPAGES})})
+ same => n,Set(FAXOPT(maxrate)=14400)
+ same => n,Set(FAXOPT(minrate)=2400)
+ same => n,Set(PHFAX_VON=${FILTER(0-9,${CALLERID(num)})})
+ same => n,Set(PHFAX_NAME=${STRFTIME(${EPOCH},,%Y%m%d-%H%M%S)}_${IF($["${PHFAX_VON}"=""]?unbekannt:${PHFAX_VON})}_${FILTER(0-9,${UNIQUEID})})
+ same => n,Set(CHANNEL(hangup_handler_push)=ph-fax-angekommen,s,1(${PHFAX_NAME}))
+ same => n,ReceiveFAX(@SPOOL@/${PHFAX_NAME}.tif@T38@)
  same => n,Hangup()
+
+; Auch wenn die Gegenstelle mittendrin auflegt, wird abgelegt, was angekommen ist.
+[ph-fax-angekommen]
+exten => s,1,System(@EMPFANG@ ${ARG1} ${FILTER(A-Z,${FAXSTATUS})} ${FILTER(0-9,${FAXPAGES})})
+ same => n,Return()
 """
 
 PHONE = r"""
@@ -690,7 +685,6 @@ exten => s,1,NoOp(KienzleFax Telefoniewarteschlange)
 
 def render_extensions(c: dict) -> tuple[str, str]:
     """Hauptdatei (Kanalgrenze, Leitungen, Fax) und Telefonie-Datei (extensions-kfx-telefonie.conf) wie Kienzlefax."""
-    agi = str(PROGRAM / 'lib' / 'kfx' / 'kfx_update_status.agi')
     out = ('; Erzeugt vom Modul telefon von Praxisherz (Vorlagen aus Kienzlefax). Änderungen gehen verloren.\n'
            '[general]\nstatic=yes\nwriteprotect=yes\nclearglobalvars=no\n')
     k = c['kanaele']
@@ -719,11 +713,12 @@ def render_extensions(c: dict) -> tuple[str, str]:
         line = by_id[c['fax']['leitung']]
         national = ('; voip2gsm: internationale Ziele ohne + bzw. 00.\nexten => _+X.,1,Goto(00${EXTEN:1},1)\nexten => _0049X.,1,Goto(0${EXTEN:4},1)\n'
                     'exten => _[1-9]X.,1,Goto(00${EXTEN},1)\n') if ANBIETER[line['anbieter']].get('national') else (
-            '; Ziele national (0…), international (00…) oder ohne 00 gespeichert (wie das Modul fax: 49…, 33…).\nexten => _[1-9]X.,1,Goto(00${EXTEN},1)\n')
-        sperren = ''.join(f'exten => _{v}{p}X.,1,Goto(kfx_gesperrt,1)\n' for p in FAX_GESPERRT for v in ('0', '0049'))
-        out += (FAX_OUT.replace('@NATIONAL@', national).replace('@SPERREN@', sperren.rstrip('\n')).replace('@AGI@', agi).replace('@ENDPOINT@', endpoint(line['id']))
+            '; Ziele national (0…), international (00…) oder ohne 00 gespeichert (wie das Modul dokumente: 49…, 33…).\nexten => _[1-9]X.,1,Goto(00${EXTEN},1)\n')
+        sperren = ''.join(f'exten => _{v}{p}X.,1,Goto(ph_gesperrt,1)\n' for p in FAX_GESPERRT for v in ('0', '0049'))
+        t38 = ',z' if c['fax'].get('t38') else ''      # z: T.38 selbst anbieten, wenn die Gegenstelle es nicht tut
+        out += (FAX_OUT.replace('@NATIONAL@', national).replace('@SPERREN@', sperren.rstrip('\n')).replace('@ENDPOINT@', endpoint(line['id'])).replace('@T38@', t38)
                 .replace('@KENNUNG@', c['fax']['kennung']).replace('@NAME@', c['fax']['name']).replace('@KURZ@', kennung_kurz(c['fax']['name'])))
-        out += FAX_IN.replace('@SPOOL@', str(AST / 'spool' / 'fax-empfang')).replace('@EMPFANG@', str(PROGRAM / 'lib' / 'kfx' / 'fax-empfangen'))
+        out += FAX_IN.replace('@SPOOL@', str(AST / 'spool' / 'fax-empfang')).replace('@EMPFANG@', str(PROGRAM / 'lib' / 'kfx' / 'fax-empfangen')).replace('@T38@', t38)
     out += '\n#tryinclude "/etc/asterisk/extensions-kfx-telefonie.conf"\n'
     main, out = out, '; Erzeugt vom Modul telefon (Telefonie wie Kienzlefax telefonie-queue.sh). Änderungen gehen verloren.\n'
     # Anrufername aus dem T2med-Telefonverzeichnis (lib/anrufername.agi; ohne Verzeichnis ändert es nichts).
@@ -732,15 +727,54 @@ def render_extensions(c: dict) -> tuple[str, str]:
     out += '\n[kfx-phone-local]\n'
     for x in c['nebenstellen']:
         n = x['nummer']
-        out += (f'exten => {n},1,NoOp(Interner Anruf zu {n})\n same => n,Set(KFX_INTERNAL_TARGET_STATE=${{DEVICE_STATE(PJSIP/{n})}})\n'
+        # Zustand der Nebenstelle für die Lampen (BLF) der anderen Telefone
+        # Rufumleitung (nur Telefone mit dieser Taste, nur interne Anrufe, nie zweimal hintereinander) und „Bitte nicht stören“
+        ziel = umleitung_ziel(x, c['tasten'])
+        out += f'exten => {n},hint,PJSIP/{n}\nexten => {n},1,NoOp(Interner Anruf zu {n})\n'
+        if ziel:
+            out += f' same => n,GotoIf($["${{DB_EXISTS(kfxcf/{n})}}${{KFX_CF}}"="1"]?um)\n'
+        out += (f' same => n,Set(KFX_INTERNAL_TARGET_STATE=${{IF($["${{DB_EXISTS(kfxdnd/{n})}}"="1"]?RUHE:${{DEVICE_STATE(PJSIP/{n})}})}})\n'
                 f' same => n,GotoIf($["${{KFX_INTERNAL_TARGET_STATE}}"="NOT_INUSE"]?dial:busy)\n same => n(dial),Dial(PJSIP/{n},120)\n'
-                f' same => n,Hangup()\n same => n(busy),NoOp(Interner Anruf zu {n} abgewiesen: ${{KFX_INTERNAL_TARGET_STATE}})\n same => n,Hangup(17)\n\n')
+                f' same => n,Hangup()\n same => n(busy),NoOp(Interner Anruf zu {n} abgewiesen: ${{KFX_INTERNAL_TARGET_STATE}})\n same => n,Hangup(17)\n')
+        if ziel:
+            out += (f' same => n(um),Set(__KFX_CF=x)\n same => n,Goto(kfx-phone-local,{ziel},1)\n'
+                    f'exten => {UML_CODE}{n},hint,Custom:kfxcf{n}\nexten => {UML_CODE}{n},1,NoOp(Rufumleitung an/aus)\n'
+                    f' same => n,GotoIf($["${{CALLERID(num)}}"!="{n}"]?ende)\n same => n,Answer()\n same => n,GotoIf($["${{DB_EXISTS(kfxcf/{n})}}"="1"]?aus)\n'
+                    f' same => n,Set(DB(kfxcf/{n})=1)\n same => n,Set(DEVICE_STATE(Custom:kfxcf{n})=INUSE)\n same => n(ende),Hangup()\n'
+                    f' same => n(aus),NoOp(${{DB_DELETE(kfxcf/{n})}})\n same => n,Set(DEVICE_STATE(Custom:kfxcf{n})=NOT_INUSE)\n same => n,Hangup()\n')
+        out += f'exten => {RUHE_CODE}{n},hint,Custom:kfxdnd{n}\n\n'
+    # Warteschlange an/ab mit einer Taste: Pause in allen Warteschlangen umschalten; der Hinweis zeigt den Zustand für die Lampe der Taste.
+    for x in c['nebenstellen']:
+        if x['warteschlange']:
+            out += f'exten => {WS_CODE}{x["nummer"]},hint,Queue:praxis_pause_PJSIP/{x["nummer"]}\n'
+    # Das eigene Telefon erkennt die Anlage an der Absendernummer, die sie dem Telefon selbst gibt (callerid des Endpunkts; nur Ziffern gelten).
+    eigen = ' same => n,Set(KFX_N=${FILTER(0-9,${CALLERID(num)})})\n same => n,Set(KFX_WS=PJSIP/${KFX_N})\n same => n,Answer()\n'
+    out += (f'exten => {WS_CODE},1,NoOp(Warteschlange an/ab)\n{eigen}'
+            ' same => n,GotoIf($["${QUEUE_MEMBER(praxis,paused,${KFX_WS})}"="1"]?an)\n'
+            f' same => n,PauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\n'
+            f' same => n(an),UnpauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\nexten => _{WS_CODE}X.,1,Goto({WS_CODE},1)\n\n')
+    # Bitte nicht stören: interne Anrufe hören „besetzt“, das Telefon ist an der Warteschlange abgemeldet; „aus“ meldet es wieder an.
+    out += (f'exten => {RUHE_CODE},1,NoOp(Bitte nicht stören an/aus)\n{eigen}'
+            ' same => n,GotoIf($["${KFX_N}"=""]?ende)\n same => n,GotoIf($["${DB_EXISTS(kfxdnd/${KFX_N})}"="1"]?aus)\n'
+            ' same => n,Set(DB(kfxdnd/${KFX_N})=1)\n same => n,Set(DEVICE_STATE(Custom:kfxdnd${KFX_N})=INUSE)\n'
+            f' same => n,PauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n(ende),Hangup()\n'
+            ' same => n(aus),NoOp(${DB_DELETE(kfxdnd/${KFX_N})})\n same => n,Set(DEVICE_STATE(Custom:kfxdnd${KFX_N})=NOT_INUSE)\n'
+            f' same => n,UnpauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\nexten => _{RUHE_CODE}X.,1,Goto({RUHE_CODE},1)\n\n')
+    # Klingelnden Anruf eines anderen Telefons heranholen (alle Telefone sind in einer Gruppe)
+    out += f'exten => {HOLEN_CODE},1,NoOp(Anruf heranholen)\n same => n,Pickup()\n same => n,Hangup()\n\n'
+    # Parken: Weiterleiten an PARK_EXT parkt, die Nummer des Parkplatzes holt den Anruf zurück; nur wenn die Nummern frei sind.
+    if not {x['nummer'] for x in c['nebenstellen']} & {PARK_EXT, *PARK_PLAETZE}:
+        out += f'exten => {PARK_EXT},1,NoOp(Anruf parken)\n same => n,Park(default,s)\n same => n,Hangup()\n'
+        for p in PARK_PLAETZE:
+            out += f'exten => {p},hint,park:{p}@kfx-parken\nexten => {p},1,ParkedCall(default,{p})\n same => n,Hangup()\n'
+        out += '\n'
     tel = c['telefon']
     if tel.get('leitung_aus') and c['kienzlefon']['aktiv']:
         # Mit Kienzlefon: Ausgang genau wie Kienzlefax; Kienzlefon ersetzt ihn durch seine Wahlregeln (kienzlefon-outbound).
         line = by_id[tel['leitung_aus']]
         if ANBIETER[line['anbieter']].get('national'):
             out += '; BEGIN voip2gsm\nexten => _+X.,1,Goto(00${EXTEN:1},1)\nexten => _0049X.,1,Goto(0${EXTEN:4},1)\nexten => _49X.,1,Goto(0${EXTEN:2},1)\n; END voip2gsm\n\n'
+        # Die beiden NoOp-Zeilen „KienzleFax …“ sind Ankerzeilen, nach denen Kienzlefon (asterisk.py) sucht – nicht umbenennen.
         out += ('exten => _X.,1,NoOp(KienzleFax Telefonie ausgehend)\n'
                 f' same => n,GotoIf($["{"y" if tel["aus_zaehlt"] else "n"}"!="y"]?dial)\n'
                 ' same => n,Gosub(kfx_external_capacity,primary-phone,1)\n same => n,GotoIf($["${KFX_CAPACITY_OK}"="1"]?dial)\n'
@@ -801,7 +835,9 @@ def ami_secret(datei: str = 'ami.json', user: str = AMI_USER) -> str:
 # Module für SIP, Faxe, Warteschlange, AGI und Ansagen; Kienzlefon (Stufe 2) ergänzt hier, was es braucht.
 MODULES = (
     'res_sorcery_config', 'res_sorcery_memory', 'res_sorcery_astdb', 'res_pjproject', 'res_timing_timerfd', 'res_rtp_asterisk', 'res_srtp', 'res_crypto',
-    'res_pjsip', 'res_pjsip_session', 'res_pjsip_pubsub', 'res_pjsip_authenticator_digest', 'res_pjsip_outbound_authenticator_digest',
+    'res_pjsip', 'res_pjsip_session', 'res_pjsip_pubsub', 'res_pjsip_outbound_publish', 'res_pjsip_exten_state',
+    'res_pjsip_dialog_info_body_generator', 'res_pjsip_pidf_body_generator', 'res_pjsip_xpidf_body_generator',
+    'res_pjsip_authenticator_digest', 'res_pjsip_outbound_authenticator_digest',
     'res_pjsip_endpoint_identifier_ip', 'res_pjsip_endpoint_identifier_user', 'res_pjsip_registrar', 'res_pjsip_outbound_registration',
     'res_pjsip_nat', 'res_pjsip_caller_id', 'res_pjsip_sdp_rtp', 'res_pjsip_dtmf_info', 'res_pjsip_rfc3326', 'res_pjsip_dlg_options',
     'res_pjsip_header_funcs', 'res_pjsip_path', 'res_pjsip_acl', 'res_pjsip_empty_info', 'res_pjsip_refer', 'res_pjsip_diversion',
@@ -811,7 +847,7 @@ MODULES = (
     'bridge_simple', 'bridge_native_rtp', 'bridge_holding', 'bridge_builtin_features', 'bridge_builtin_interval_features',
     'pbx_config', 'app_dial', 'app_queue', 'app_playback', 'app_stack', 'app_system', 'app_exec', 'app_senddtmf', 'app_read',
     'app_record', 'app_echo', 'app_userevent', 'app_transfer', 'app_verbose', 'res_speech', 'res_agi', 'res_fax', 'res_fax_spandsp', 'res_musiconhold', 'res_clioriginate',
-    'func_groupcount', 'func_lock', 'func_callerid', 'func_channel', 'func_strings', 'func_logic', 'func_math', 'func_devstate',
+    'func_groupcount', 'func_db', 'app_directed_pickup', 'res_parking', 'func_lock', 'func_callerid', 'func_channel', 'func_strings', 'func_logic', 'func_math', 'func_devstate',
     'func_jitterbuffer', 'func_global', 'func_env', 'func_sha1', 'func_rand', 'func_timeout', 'func_pjsip_endpoint', 'func_pjsip_contact', 'func_pjsip_aor',
 )
 
@@ -837,7 +873,7 @@ def base_files() -> dict[str, str]:
     """Grunddateien ohne Zugangsdaten der Leitungen (asterisk.conf, Module, Protokoll, AMI, RTP)."""
     run = AST / 'run'
     files = {
-        'asterisk.conf': ('; Erzeugt vom Modul telefon von Praxisherz: eigene Asterisk-Instanz als ks-telefon.\n[directories]\n'
+        'asterisk.conf': ('; Erzeugt vom Modul telefon von Praxisherz: eigene Asterisk-Instanz als ph-telefon.\n[directories]\n'
                           f'astetcdir => {ETC}\nastmoddir => {module_dir()}\nastvarlibdir => {AST / "lib"}\nastdbdir => {AST / "lib"}\n'
                           f'astkeydir => {AST / "lib"}\nastdatadir => /usr/share/asterisk\nastagidir => {PROGRAM / "lib" / "kfx"}\n'
                           f'astspooldir => {AST / "spool"}\nastrundir => {run}\nastlogdir => {AST / "log"}\nastcachedir => {AST / "cache"}\nastsbindir => /usr/sbin\n\n'
@@ -853,18 +889,20 @@ def base_files() -> dict[str, str]:
         'manager.conf': ('; AMI nur auf localhost, nur für den Fax-Dienst des Moduls.\n[general]\nenabled=yes\nwebenabled=no\n'
                          f'port={AMI_PORT}\nbindaddr=127.0.0.1\ndisplayconnects=no\nauthtimeout=10\nauthlimit=20\nchannelvars=KF_STATS_CALL_ID\n\n'
                          f'[{AMI_USER}]\nsecret={ami_secret()}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
-                         'read=system,call,reporting\nwrite=system,call,originate\n\n'
+                         'read=system,call,reporting,user\nwrite=system,call,originate\n\n'
                          f'; Seite „Anrufe“ der Weboberfläche: Zustand lesen und per Klick wählen (keine Systembefehle).\n'
                          f'[{AMI_WEB_USER}]\nsecret={ami_secret("ami-web.json", AMI_WEB_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
-                         'read=call,reporting\nwrite=call,originate,reporting\n\n'
-                         '; Anrufstatistik (lib/telefon-ereignisse): nur Ereignisse lesen, nichts ändern.\n'
+                         'read=call,reporting\nwrite=call,originate,reporting,agent\n\n'
+                         '; Anrufstatistik (lib/telefon-ereignisse): Ereignisse lesen; schreiben nur „agent“ (abgemeldete Telefone der Warteschlange wieder abmelden).\n'
                          f'[{AMI_EREIGNISSE_USER}]\nsecret={ami_secret("ami-ereignisse.json", AMI_EREIGNISSE_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
-                         'read=user,agent\nwrite=\n\n'
+                         'read=user,agent\nwrite=agent\n\n'
                          f'; Zugang des Steuerungsdienstes für die Rufgruppen (nur wenn eingeschaltet, sonst leer)\n#tryinclude "{CONTROL_CONF}"\n'),
         'musiconhold.conf': '; Wartemusik folgt mit Kienzlefon (Stufe 2); die Warteschlange klingelt.\n[general]\n',
         'indications.conf': INDICATIONS,
         'udptl.conf': '[general]\nudptlstart=4000\nudptlend=4999\n',
         'features.conf': '[general]\n',
+        'res_parking.conf': ('[general]\n\n[default]\ncontext => kfx-parken\n'
+                             f'parkpos => {PARK_PLAETZE[0]}-{PARK_PLAETZE[-1]}\nparkinghints => no\nparkingtime => 180\ncomebacktoorigin => yes\n'),
         'ccss.conf': '[general]\n',
         'acl.conf': '',
         'pjproject.conf': '',
@@ -908,7 +946,7 @@ CONTROL_CONF = 'manager_kienzlefon_control.conf'
 CONTROL_USER = 'kienzlefon-control'
 CONTROL_DIR = DATA / 'kienzlefon' / 'control'
 CONTROL_AMI = DATA / 'kienzlefon' / 'control-ami.json'
-PBX_ID = 'kienzle-praxis'
+PBX_ID = 'praxisherz-praxis'
 
 
 def toml_entfernen(text: str, section: str, key: str) -> str:
@@ -1184,6 +1222,75 @@ def running() -> bool:
     return code == 0 and 'Asterisk' in out
 
 
+MODELL = re.compile(r'^[A-Z][A-Z0-9]{1,9}$')   # Snom-Modell, z. B. D735 (für die Firmware-Datei)
+TASTEN_MAX = 24
+TASTEN_ARTEN = ('leer', 'blf', 'kurzwahl', 'warteschlange', 'ruhe', 'umleitung', 'holen', 'parken')
+# Taste „Warteschlange an/ab“: Diese Nummer schaltet um, die Lampe (Hinweis <Code><Nebenstelle>) leuchtet, solange das Telefon abgemeldet ist.
+WS_CODE = '*40'
+# Grund der Abmeldung: daran erkennt lib/telefon-ereignisse die Abmeldung durch die Person und merkt sie (gleich WS_GRUND dort).
+WS_GRUND = 'Praxisherz'
+KURZWAHL = re.compile(r'^[0-9+*#]{1,30}$')
+# Weitere Tasten: Bitte nicht stören (Lampe = an), Rufumleitung interner Anrufe an ein festes Ziel (Lampe = an), klingelnden Anruf heranholen,
+# Parkplatz (Lampe = belegt; Druck holt den Anruf; geparkt wird durch Weiterleiten an PARK_EXT).
+RUHE_CODE, UML_CODE, HOLEN_CODE = '*41', '*42', '*8'
+PARK_EXT, PARK_PLAETZE = '700', ('701', '702', '703', '704')
+UML_ZIEL = re.compile(r'^[0-9]{2,30}$')
+TASTEN_NAMEN = {'warteschlange': 'Warteschlange', 'ruhe': 'Nicht stören', 'umleitung': 'Umleitung', 'holen': 'Heranholen'}
+
+
+def umleitung_ziel(x: dict, gemeinsam: list) -> str:
+    """Ziel der Taste „Rufumleitung“ dieses Telefons (erste solche Taste; eigene Tasten gehen vor), '' = keine."""
+    for t in (gemeinsam if x.get('tasten') is None else x['tasten']) or []:
+        if t['art'] == 'umleitung' and t['ziel'] != x['nummer']:
+            return t['ziel']
+    return ''
+
+
+def _tasten(raw, wo: str, namen: dict) -> list:
+    """Tastenbelegung prüfen: blf = Lampe einer Nebenstelle (frei, klingelt, besetzt; Druck ruft an), kurzwahl = Nummer wählen, leer = Taste frei.
+    Leere Tasten am Ende fallen weg; die Reihenfolge ist die der Tasten am Telefon."""
+    if raw in (None, ''):
+        return []
+    if not isinstance(raw, list) or len(raw) > TASTEN_MAX:
+        raise Fehler(f'{wo}: höchstens {TASTEN_MAX} Tasten.')
+    out = []
+    for n, t in enumerate(raw, 1):
+        if not isinstance(t, dict):
+            raise Fehler(f'{wo}: Taste {n} ungültig.')
+        art = str(t.get('art') or 'leer')
+        ziel = re.sub(r'[\s/()-]', '', str(t.get('ziel') or ''))
+        if art not in TASTEN_ARTEN:
+            raise Fehler(f'{wo}: Taste {n}: Art unbekannt.')
+        if art == 'leer':
+            out.append({'art': 'leer', 'ziel': '', 'name': ''})
+            continue
+        if art in ('warteschlange', 'ruhe', 'holen'):
+            out.append({'art': art, 'ziel': '', 'name': (_name(t.get('name'), f'{wo}: Taste {n}: Beschriftung', 20) or TASTEN_NAMEN[art])[:20]})
+            continue
+        if art == 'umleitung':
+            if not UML_ZIEL.match(ziel):
+                raise Fehler(f'{wo}: Taste {n}: Für die Rufumleitung bitte das Ziel angeben (nur Ziffern, z. B. eine Nebenstelle oder eine Rufnummer).')
+            out.append({'art': art, 'ziel': ziel, 'name': (_name(t.get('name'), f'{wo}: Taste {n}: Beschriftung', 20) or TASTEN_NAMEN[art])[:20]})
+            continue
+        if art == 'parken':
+            ziel = ziel or PARK_PLAETZE[0]
+            if ziel not in PARK_PLAETZE:
+                raise Fehler(f'{wo}: Taste {n}: Parkplatz bitte {PARK_PLAETZE[0]} bis {PARK_PLAETZE[-1]}.')
+            if set(namen) & {PARK_EXT, *PARK_PLAETZE}:
+                raise Fehler(f'{wo}: Taste {n}: Parken braucht die Nummern {PARK_EXT} bis {PARK_PLAETZE[-1]}; sie sind an Telefone vergeben.')
+            out.append({'art': art, 'ziel': ziel, 'name': (_name(t.get('name'), f'{wo}: Taste {n}: Beschriftung', 20) or f'Parken {ziel}')[:20]})
+            continue
+        if art == 'blf' and ziel not in namen:
+            raise Fehler(f'{wo}: Taste {n}: Für die Lampe (BLF) bitte eine vorhandene Nebenstelle angeben.')
+        if art == 'kurzwahl' and not KURZWAHL.match(ziel):
+            raise Fehler(f'{wo}: Taste {n}: Nummer der Kurzwahl ungültig (nur Ziffern, +, * und #).')
+        name = _name(t.get('name'), f'{wo}: Taste {n}: Beschriftung', 20) or (namen[ziel] if art == 'blf' else ziel)
+        out.append({'art': art, 'ziel': ziel, 'name': name[:20]})
+    while out and out[-1]['art'] == 'leer':
+        out.pop()
+    return out
+
+
 def transports(text: str) -> str:
     """Abschnitte der Transporte: ändern sie sich, muss Asterisk neu starten (PJSIP lädt Transporte nicht neu)."""
     return '\n'.join(re.findall(r'^\[transport-[^\]]+\][^\[]*', text, flags=re.M))
@@ -1200,16 +1307,41 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <user_pass idx="1" perm="R">{passwort}</user_pass>
     <language perm="">Deutsch</language>
     <timezone perm="">GER+1</timezone>
-    <tone_scheme perm="">GER</tone_scheme>
-  </phone-settings>
+    <tone_scheme perm="">GER</tone_scheme>{update}
+  </phone-settings>{tasten}{firmware}
 </settings>
 '''
 
 
-def snom_datei(x: dict) -> str:
-    """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht."""
-    from xml.sax.saxutils import escape
-    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']))
+def firmware_ordner() -> Path:
+    """Firmware-Dateien der Telefone, je Modell eine (<Daten>/firmware/<MODELL>.bin); hochgeladen von einem Admin, ausgeliefert von lib/prov-dienst."""
+    return DATA / 'firmware'
+
+
+def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '') -> str:
+    """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
+    Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
+    from xml.sax.saxutils import escape, quoteattr
+    zeilen = ''
+    for i, t in enumerate(tasten or []):
+        if t['art'] == 'leer' or (t['art'] == 'warteschlange' and not x.get('warteschlange')):
+            continue
+        if t['art'] in ('warteschlange', 'ruhe', 'umleitung'):
+            t = {**t, 'art': 'blf', 'ziel': {'warteschlange': WS_CODE, 'ruhe': RUHE_CODE, 'umleitung': UML_CODE}[t['art']] + x['nummer']}
+        elif t['art'] == 'holen':
+            t = {**t, 'art': 'kurzwahl', 'ziel': HOLEN_CODE}
+        elif t['art'] == 'parken':
+            t = {**t, 'art': 'blf'}
+        wert = f'blf sip:{t["ziel"]}@{{{{HOST}}}}' if t['art'] == 'blf' else f'speed {t["ziel"]}'
+        zeilen += f'\n    <fkey idx="{i}" context="active" label={quoteattr(t["name"])} perm="">{escape(wert)}</fkey>'
+    block = f'\n  <functionKeys e="2">{zeilen}\n  </functionKeys>' if zeilen else ''
+    firmware = update = ''
+    modell = x.get('modell') or ''
+    if modell and schluessel and (firmware_ordner() / f'{modell}.bin').is_file():
+        firmware = (f'\n  <firmware-settings e="2">\n    <firmware perm="">http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin</firmware>'
+                    '\n  </firmware-settings>')
+        update = '\n    <update_policy perm="">auto_update</update_policy>'
+    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware, update=update)
 
 
 def provisionierung_schreiben(c: dict) -> list[str]:
@@ -1220,7 +1352,7 @@ def provisionierung_schreiben(c: dict) -> list[str]:
     if pv['aktiv']:
         for x in c['nebenstellen']:
             if x['mac']:
-                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x)
+                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'])
     written = []
     if root.is_dir():
         for folder in root.iterdir():

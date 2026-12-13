@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
-use Kienzle\Core\View as V;
+use Praxisherz\Core\View as V;
 
 /**
  * Webinterface der Basis: Anmeldung, Konto, Benutzerverwaltung und die Prüfung für nginx (/_auth/<modul>).
@@ -142,7 +142,7 @@ final class Web {
                 . '<div class="abo-kachel"><strong>Stellen ändern</strong><small>Neue Kollegin, weniger Stunden, Weiterbildung: Die Abbuchung passt sich anteilig an.</small><a class="button ' . ($pausiert ? 'secondary' : 'primary') . '" href="#abo-stellen">Stellen ändern</a></div>'
                 . '<div class="abo-kachel"><strong>' . ($pausiert ? 'Abo fortsetzen' : 'Abo pausieren') . '</strong><small>' . ($pausiert ? 'Die Module werden sofort wieder freigeschaltet, die Abbuchung läuft weiter.'
                     : 'Zum Beispiel bei längerer Schließung. In der Pause wird nichts abgebucht; die Module sind solange gesperrt, Telefon und Fax laufen weiter, die Daten bleiben.') . '</small>'
-                . $form($pausiert ? 'abo-fortsetzen' : 'abo-pause', $pausiert ? '<button class="primary"' . $aus . '>Fortsetzen</button>' : '<button class="secondary" data-loeschen="Abo wirklich pausieren? Die Module werden sofort gesperrt."' . $aus . '>Pausieren</button>') . '</div>'
+                . $form($pausiert ? 'abo-fortsetzen' : 'abo-pause', $pausiert ? '<button class="primary"' . $aus . '>Fortsetzen</button>' : '<button class="secondary" data-frage="Abo pausieren? Die Module werden sofort gesperrt."' . $aus . '>Pausieren</button>') . '</div>'
                 . '<div class="abo-kachel"><strong>Zahlung und Rechnungen</strong><small>Zahlungsart ändern, Rechnungen laden oder kündigen – auf der Seite des Zahlungsdienstes.</small>'
                 . $form('abo-portal', '<button class="secondary"' . $aus . '>Öffnen</button>') . '</div></div>'
                 . ($a['code'] !== '' ? '<p class="muted">Ihr Empfehlungscode: <strong>' . V::h($a['code']) . '</strong> – gibt eine andere Praxis ihn beim Abschluss an und bleibt drei Monate dabei, bekommen Sie beide einen Monat gratis.</p>' : '')
@@ -224,7 +224,8 @@ final class Web {
 
     private function route(Request $r): Response {
         if ($r->path === '/_health') return $this->health();
-        if (!$this->config->ownHost($r->header('host'))) throw new Problem('Unbekannter Servername.', 421);
+        // Am Zertifikats-Port der Agents (nginx setzt dort immer PRAXISHERZ_AGENT_ZERT) schickt der Agent „name:8444“.
+        if (!$this->config->ownHost($r->header('host'), $r->agentZert !== null ? self::AGENT_PORT : 443)) throw new Problem('Unbekannter Servername.', 421);
         if ($r->path === '/_starter-pruefen') return $this->starterPruefen($r);
         if (str_starts_with($r->path, '/agent/')) return $this->agentApi($r);
         if (preg_match('#^/_auth/([a-z][a-z0-9-]{1,28})$#D', $r->path, $m)) return $this->forward($r, $m[1]);
@@ -471,7 +472,7 @@ final class Web {
     // ---- Servername ---------------------------------------------------------------------------------------------
     private function srv(): Server { return $this->server ?? new Server($this->db, $this->config); }
 
-    public static string $caFile = '/etc/kienzle/ca/ca.crt';
+    public static string $caFile = '/etc/praxisherz/ca/ca.crt';
 
     /** Anleitung für die Arbeitsplätze: Zertifizierungsstelle und Servername. Ohne Anmeldung erreichbar (vorher vertraut der Browser von Praxisherz noch nicht). */
     private function workstationHelp(?string $error = null, ?string $notice = null): Response {
@@ -876,7 +877,7 @@ final class Web {
                 . '<p class="muted mod-ver"><code>' . V::h($c['id']) . '</code></p><span class="mod-zustand muted">' . $wer . ($c['public'] ? ' · öffentlich (PKCE)' : '') . '</span><span></span>'
                 . '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($c['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">'
                 . (!$c['public'] ? '<form method="post" action="/verwaltung/sso">' . $this->hidden('geheimnis', ['id' => $c['id']]) . '<button class="mod-item">' . V::icon('st:neustart') . ' Neues Geheimnis</button></form>' : '')
-                . '<form method="post" action="/verwaltung/sso">' . $this->hidden('loeschen', ['id' => $c['id']]) . '<button class="mod-item danger-text" data-loeschen="Wirklich entfernen?">' . V::icon('st:papierkorb') . ' Entfernen</button></form>'
+                . '<form method="post" action="/verwaltung/sso">' . $this->hidden('loeschen', ['id' => $c['id']]) . '<button class="mod-item danger-text" data-loeschen="Zugang „' . V::h($c['name']) . '“ entfernen?">' . V::icon('st:papierkorb') . ' Entfernen</button></form>'
                 . '</div></details></div>';
         }
         $mods = '<option value="">alle aktiven Benutzer</option>';
@@ -938,23 +939,23 @@ final class Web {
         $this->claimFirstAdmin((int)$session['user_id']);
         $access = $this->users->access((int)$session['user_id'])[$module] ?? null;
         if (!$access) return new Response(403);
-        // Lizenz abgelaufen und Frist vorbei: Module außer Telefon und Fax sind gesperrt; nginx leitet dann auf /gesperrt (Kopfzeile X-Kienzle-Gesperrt).
-        if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Kienzle-Gesperrt', 'lizenz');
+        // Lizenz abgelaufen und Frist vorbei: Module außer Telefon und Fax sind gesperrt; nginx leitet dann auf /gesperrt (Kopfzeile X-Praxisherz-Gesperrt).
+        if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Praxisherz-Gesperrt', 'lizenz');
         (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $res = new Response(204);
-        if ($this->modules->wantsPersons($module)) $res = $res->with('X-Kienzle-Personen', $this->modulePersons($module));
+        if ($this->modules->wantsPersons($module)) $res = $res->with('X-Praxisherz-Personen', $this->modulePersons($module));
         return $res
-            ->with('X-Kienzle-Benutzer', $session['login'])
-            ->with('X-Kienzle-Name', rawurlencode($session['display'] !== '' ? $session['display'] : $session['login']))
-            ->with('X-Kienzle-Rolle', $access['admin'] ? 'admin' : 'mitarbeiter')
-            ->with('X-Kienzle-Rechte', implode(',', $access['rights']))
-            ->with('X-Kienzle-Csrf', self::moduleCsrf($session['csrf'], $module))
-            ->with('X-Kienzle-Bestaetigt', (string)(int)$session['confirmed_at'])
-            ->with('X-Kienzle-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
-            ->with('X-Kienzle-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte'])))
-            ->with('X-Kienzle-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
-            ->with('X-Kienzle-Arbeitsplatz', $this->arbeitsplatzKopf($r))
-            ->with('X-Kienzle-Karte', $this->karteKopf($r, $module));
+            ->with('X-Praxisherz-Benutzer', $session['login'])
+            ->with('X-Praxisherz-Name', rawurlencode($session['display'] !== '' ? $session['display'] : $session['login']))
+            ->with('X-Praxisherz-Rolle', $access['admin'] ? 'admin' : 'mitarbeiter')
+            ->with('X-Praxisherz-Rechte', implode(',', $access['rights']))
+            ->with('X-Praxisherz-Csrf', self::moduleCsrf($session['csrf'], $module))
+            ->with('X-Praxisherz-Bestaetigt', (string)(int)$session['confirmed_at'])
+            ->with('X-Praxisherz-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
+            ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte'])))
+            ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
+            ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r))
+            ->with('X-Praxisherz-Karte', $this->karteKopf($r, $module));
     }
 
     /**
@@ -1008,7 +1009,7 @@ final class Web {
 
     /** Arbeitsplatz des Browsers für Modulseiten (Name und ob der Agent verbunden ist; leer, wenn unbekannt). */
     private function arbeitsplatzKopf(Request $r): string {
-        $p = $this->ap()->fuerBrowser($r->remote, (string)$r->cookie(Arbeitsplaetze::COOKIE));
+        $p = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
         return $p ? rawurlencode(json_encode(['id' => $p['id'], 'name' => $p['name'], 'online' => time() - (int)$p['zuletzt'] <= Arbeitsplaetze::ONLINE], JSON_UNESCAPED_UNICODE)) : '';
     }
 
@@ -1067,7 +1068,7 @@ final class Web {
         return $c;
     }
 
-    /** CSRF-Marke, die ein Modul in seine Formulare schreibt und mit X-Kienzle-Csrf vergleicht. */
+    /** CSRF-Marke, die ein Modul in seine Formulare schreibt und mit X-Praxisherz-Csrf vergleicht. */
     public static function moduleCsrf(string $sessionCsrf, string $module): string { return hash_hmac('sha256', 'modul:' . $module, $sessionCsrf); }
 
     private function health(): Response {
@@ -1177,107 +1178,9 @@ final class Web {
         $k->sitzungBinden($token, $stand['lage']);
     }
 
-    /** Einrichtung → Sicherheit → Karten: Einstellungen, angelernte Karten, Anlernen, Browser an den Lesern. */
+    /** Einrichtung → Sicherheit → Karten: die Seite baut KartenSeite. */
     private function kartenBody(): string {
-        $k = $this->karten();
-        $csrf = V::csrf($this->session['csrf']);
-        $plaetze = $this->ap()->liste();
-        $hier = $this->req ? $k->browserPlatz((string)$this->req->cookie(Karten::COOKIE)) : null;
-        $vorwahl = $hier ?? ($this->req ? ($this->ap()->fuerBrowser($this->req->remote, (string)$this->req->cookie(Arbeitsplaetze::COOKIE))['id'] ?? '') : '');
-        $platzWahl = '';
-        foreach ($plaetze as $p) $platzWahl .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $vorwahl ? ' selected' : '') . '>' . V::h($p['name'] . ($p['online'] ? '' : ' (nicht verbunden)')) . '</option>';
-        $aussehenWahl = '';
-        foreach (Karten::AUSSEHEN as $id => $text) $aussehenWahl .= '<option value="' . $id . '"' . ($k->aussehen() === $id ? ' selected' : '') . '>' . V::h($text) . '</option>';
-        $art = '';
-        foreach (Karten::PASSWORT as $id => $text) $art .= '<option value="' . $id . '"' . ($k->passwort() === $id ? ' selected' : '') . '>' . V::h($text) . '</option>';
-        $o = '<p>Jede Person bekommt eine Karte. Karte auf den Leser am PC legen: angemeldet. Karte abnehmen: abgemeldet, auf Wunsch wird der Rechner gesperrt. '
-            . V::hilfe('Gebraucht werden: der Praxisherz-Agent auf dem PC (Windows), ein USB-Kartenleser für kontaktlose Karten (PC/SC, z. B. ACS ACR1252U) und Karten vom Typ MIFARE DESFire EV2 oder EV3. '
-                . 'Einfache Karten (125 kHz, MIFARE Classic) lassen sich kopieren und werden nicht angenommen. Die Karte wird bei jedem Auflegen vom Server mit einem geheimen Schlüssel geprüft; die Kartennummer allein genügt nicht.') . '</p>'
-            . '<form method="post" action="/verwaltung/karten">' . $this->hidden('speichern')
-            . V::checkbox('an', '1', 'Anmeldung mit Karte einschalten', $k->an())
-            . V::checkbox('sperren', '1', 'Rechner sperren, wenn die Karte abgenommen wird (Windows-Sperrbildschirm; entsperren wie gewohnt)', $k->sperren())
-            . '<label>Sperren erst nach … Sekunden (0 = sofort, höchstens ' . Karten::VERZOEGERUNG_MAX . ') ' . V::hilfe('In dieser Zeit kann die nächste Person ihre Karte auflegen; dann wird nicht gesperrt. '
-                . 'Abgemeldet wird in Praxisherz immer sofort. Andere Programme auf dem Bildschirm (z. B. T2med) bleiben bis zum Sperren sichtbar. Je PC lässt sich das unten anders einstellen.')
-            . '<input type="number" name="verzoegerung" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . $k->verzoegerung() . '" required></label>'
-            . V::checkbox('schutz', '1', 'Sichtschutz: Bildschirm abdecken, sobald die Karte abgenommen wird (Windows bleibt angemeldet)', $k->sichtschutz())
-            . '<label>Aussehen des Sichtschutzes ' . V::hilfe('Der Sichtschutz verdeckt alle Bildschirme des PCs und verschwindet, sobald eine Karte anerkannt ist – oder nach Anmeldename und Passwort (beliebige Taste drücken). '
-                . 'Er schützt vor Blicken und schnellem Zugriff, ersetzt aber nicht die Windows-Sperre: Mit Strg+Alt+Entf kommt man an ihm vorbei. Deshalb am besten zusätzlich „Rechner sperren“ nach einigen Minuten einstellen.')
-            . '<select name="aussehen">' . $aussehenWahl . '</select></label>'
-            . V::checkbox('stempel', '1', 'Auf dem Sichtschutz „Ausstempeln“ und „Pause beginnen“ anbieten (braucht das Modul Personal mit Zeiterfassung)', $k->stempel())
-            . '<label>Passwort zusätzlich zur Karte<select name="passwort">' . $art . '</select></label>'
-            . '<p class="muted">Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
-            . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.</p><button>Speichern</button></form>';
-        if (!$plaetze) return $o . '<p class="muted leerstand">Noch kein Arbeitsplatz mit Praxisherz-Agent. Zuerst unter Einrichtung → Arbeitsplätze einen PC einrichten.</p>';
-
-        // Angelernte Karten
-        $o .= '<h3 id="karten-liste">Karten</h3>';
-        $lernen = $k->anlernen();
-        if ($lernen && isset($lernen['ergebnis'])) {
-            $o .= $lernen['ergebnis']['ok'] ? V::notice((string)$lernen['ergebnis']['text']) : V::error('Anlernen nicht gelungen: ' . $lernen['ergebnis']['text']);
-            $k->anlernenBeenden();
-            $lernen = null;
-        }
-        $zeilen = '';
-        foreach ($k->liste() as $c) {
-            $zeilen .= '<tr><td>' . V::h($c['display'] !== '' ? $c['display'] : $c['login']) . ((int)$c['active'] === 1 ? '' : ' <span class="tag warn">Konto nicht aktiv</span>') . '</td><td>' . V::h($c['name']) . '</td>'
-                . '<td>' . date('d.m.Y', (int)$c['erstellt']) . '</td><td>' . ((int)$c['zuletzt'] > 0 ? date('d.m.Y H:i', (int)$c['zuletzt']) . ($c['platz'] !== '' ? ' · ' . V::h($c['platz']) : '') : '–') . '</td>'
-                . '<td><form method="post" action="/verwaltung/karten">' . $this->hidden('karte-loeschen', ['id' => (string)$c['id']])
-                . '<button class="ib rot" title="Karte entfernen" aria-label="Karte entfernen" data-loeschen="Karte entfernen?">' . V::icon('st:papierkorb') . '</button></form></td></tr>';
-        }
-        $o .= $zeilen !== '' ? '<div class="tabelle-rahmen"><table><thead><tr><th>Person</th><th>Bezeichnung</th><th>Angelernt</th><th>Zuletzt benutzt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
-            : '<p class="muted leerstand">Noch keine Karte angelernt.</p>';
-        if ($lernen) {
-            $wer = $this->users->find((int)$lernen['user_id']);
-            $wo = $this->ap()->holen((string)$lernen['platz']);
-            $o .= '<div class="box notice" role="status"><p><strong>Jetzt die neue Karte auf den Leser von „' . V::h((string)($wo['name'] ?? '')) . '“ legen</strong> (für ' . V::h((string)($wer['display'] ?? '') !== '' ? $wer['display'] : (string)($wer['login'] ?? ''))
-                . '). Die Seite wartet noch ' . max(0, (int)$lernen['bis'] - time()) . ' Sekunden.</p>'
-                . '<form method="post" action="/verwaltung/karten">' . $this->hidden('anlernen-abbrechen') . '<button class="secondary">Abbrechen</button></form></div>';
-        } else {
-            $personen = '';
-            foreach ($this->users->all() as $u) if ((int)$u['active'] === 1) $personen .= '<option value="' . (int)$u['id'] . '">' . V::h($u['display'] !== '' ? $u['display'] . ' (' . $u['login'] . ')' : $u['login']) . '</option>';
-            $o .= '<details class="fold" id="anlernen"' . ($k->an() ? '' : ' hidden') . '><summary>Karte anlernen</summary><form method="post" action="/verwaltung/karten">' . $this->hidden('anlernen')
-                . '<label>Person<select name="person" required>' . $personen . '</select></label>'
-                . '<label>Am Leser von<select name="platz" required>' . $platzWahl . '</select></label>'
-                . V::input('name', 'Bezeichnung (freiwillig, z. B. „Ersatzkarte“)', 'text', '', 'maxlength="40"')
-                . '<p class="muted">Nur neue Karten nehmen. Nach „Anlernen“ haben Sie drei Minuten Zeit, die Karte aufzulegen.</p><button>Anlernen</button></form></details>';
-        }
-
-        // Browser an den Lesern
-        $zahl = $k->browserZahl();
-        $o .= '<h3 id="karten-leser">PCs mit Kartenleser</h3><p>An jedem PC mit Leser einmal hier anmelden und diesen Browser mit dem PC verbinden. Erst dann meldet die Karte dort an. '
-            . V::hilfe('So weiß Praxisherz sicher, welcher Browser an welchem Leser steht. Die Verbindung gilt nur für diesen Browser und dieses Windows-Konto (zwei Jahre) und lässt sich hier wieder trennen.') . '</p>';
-        $hierName = '';
-        foreach ($plaetze as $p) if ($p['id'] === $hier) $hierName = (string)$p['name'];
-        $o .= $hier !== null ? '<p><span class="tag ok">Dieser Browser ist verbunden mit „' . V::h($hierName) . '“</span></p>' : '<p><span class="tag warn">Dieser Browser ist mit keinem Leser verbunden</span></p>';
-        $o .= '<form method="post" action="/verwaltung/karten" class="row">' . $this->hidden('browser-verbinden') . '<label>Dieser PC ist<select name="platz" required>' . $platzWahl . '</select></label><button>Diesen Browser verbinden</button></form>';
-        // Je PC: verbundene Browser, Sperren und Verzögerung (leer = wie oben eingestellt)
-        $zeilen = '';
-        foreach ($plaetze as $p) {
-            $n = $zahl[$p['id']] ?? 0;
-            $regel = $k->platzRegel((string)$p['id']);
-            [$sp, $nach] = $k->sperrRegel((string)$p['id']);
-            $wahl = '';
-            foreach (['' => 'Wie oben', 'ja' => 'Sperren', 'nein' => 'Nicht sperren'] as $wert => $text) $wahl .= '<option value="' . $wert . '"' . ($regel['sperren'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
-            [$schutz, $aus, $knoepfe] = $k->schutzRegel((string)$p['id']);
-            $schutzWahl = '';
-            foreach (['' => 'Wie oben', 'ja' => 'Sichtschutz', 'nein' => 'Kein Sichtschutz'] as $wert => $text) $schutzWahl .= '<option value="' . $wert . '"' . ($regel['schutz'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
-            $ausWahl = '';
-            foreach (['' => 'Wie oben'] + Karten::AUSSEHEN as $wert => $text) $ausWahl .= '<option value="' . $wert . '"' . ($regel['aussehen'] === (string)$wert ? ' selected' : '') . '>' . V::h($text) . '</option>';
-            $f = 'pr-' . V::h((string)$p['id']);
-            $zeilen .= '<tr><td>' . V::h($p['name']) . '<form method="post" action="/verwaltung/karten" id="' . $f . '">' . $this->hidden('platz-regel', ['platz' => (string)$p['id']]) . '</form></td>'
-                . '<td>' . ($n > 0 ? $n . ' Browser' : '<span class="muted">kein Browser</span>') . '</td>'
-                . '<td><select name="schutz" form="' . $f . '" aria-label="Sichtschutz an ' . V::h($p['name']) . '">' . $schutzWahl . '</select></td>'
-                . '<td><select name="aussehen" form="' . $f . '" aria-label="Aussehen des Sichtschutzes an ' . V::h($p['name']) . '">' . $ausWahl . '</select></td>'
-                . '<td><label class="check"><input type="checkbox" name="knoepfe" value="1" form="' . $f . '"' . ($regel['knoepfe'] ? ' checked' : '') . ' aria-label="Schaltflächen Abmelden und Herunterfahren auf dem Sichtschutz an ' . V::h($p['name']) . '"> zeigen</label></td>'
-                . '<td><select name="sperren" form="' . $f . '" aria-label="Sperren an ' . V::h($p['name']) . '">' . $wahl . '</select></td>'
-                . '<td><input type="number" name="verzoegerung" form="' . $f . '" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . ($regel['verzoegerung'] ?? '') . '" placeholder="wie oben" aria-label="Verzögerung in Sekunden an ' . V::h($p['name']) . '"></td>'
-                . '<td class="muted">' . ($schutz ? 'Sichtschutz (' . ($aus === 'c' ? 'Praxisfarbe' : 'schwarz') . ($knoepfe ? ', mit Abmelden und Herunterfahren' : '') . '), ' : '') . ($sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht') . '</td>'
-                . '<td><span class="row"><button class="small secondary" form="' . $f . '">Speichern</button>'
-                . ($n > 0 ? '<form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
-                    . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form>' : '') . '</span></td></tr>';
-        }
-        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Sichtschutz</th><th>Aussehen</th><th>Abmelden, Herunterfahren ' . V::hilfe('Zeigt auf dem Sichtschutz dieses PCs unten rechts zwei kleine Schaltflächen: „Abmelden“ meldet das Windows-Konto ab, „Herunterfahren“ schaltet den PC aus. Beides fragt vorher nach. Achtung: Nicht gespeicherte Arbeit in offenen Programmen geht dabei verloren, und jede Person am PC kann die Schaltflächen bedienen. Nur mit Sichtschutz.') . '</th><th>Rechner</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
-        return $o;
+        return (new KartenSeite($this->karten(), $this->ap(), $this->users, (string)$this->session['csrf'], $this->req))->body();
     }
 
     private function kartenAction(Request $r, string $admin): Response {
@@ -1498,7 +1401,7 @@ final class Web {
     private function setupPage(string $token, ?string $error = null): Response {
         $info = $this->users->setupInfo($token);
         if (!$info) return Response::html(V::page('Einrichtungslink ungültig', '<p>Der Link ist abgelaufen oder wurde schon verwendet. '
-            . 'Einen neuen Link erzeugt ein Admin (für Mitarbeiter) oder an der Server-Konsole: <code>sudo kienzle-admin zuruecksetzen &lt;anmeldename&gt;</code></p>', null, $this->config->practice), 404);
+            . 'Einen neuen Link erzeugt ein Admin (für Mitarbeiter) oder an der Server-Konsole: <code>sudo praxisherz-admin zuruecksetzen &lt;anmeldename&gt;</code></p>', null, $this->config->practice), 404);
         $user = $info['user_id'] ? $this->users->find($info['user_id']) : null;
         $body = V::error($error) . '<form method="post" action="/einrichten" class="box"><input type="hidden" name="t" value="' . V::h($token) . '">'
             . ($user ? '<p>Konto: <strong>' . V::h($user['login']) . '</strong></p>'
@@ -1660,7 +1563,7 @@ final class Web {
             ['titel' => 'E-Mail-Adresse hinterlegen', 'text' => 'Damit können Sie ein vergessenes Passwort selbst neu setzen.', 'link' => '/konto', 'fertig' => $this->users->email($uid) !== '']];
         try {
             if ($this->ap()->liste()) $p[] = ['titel' => 'Diesen PC als Arbeitsplatz erkennen lassen', 'text' => 'Dann öffnet „Akte“ die Patientenakte am richtigen Bildschirm.', 'link' => '/konto#arbeitsplatz',
-                'fertig' => (bool)$this->ap()->fuerBrowser($this->req?->remote ?? '', (string)($this->req?->cookie(Arbeitsplaetze::COOKIE) ?? ''))];
+                'fertig' => (bool)$this->ap()->fuerBrowser($this->req?->remote ?? '', Arbeitsplaetze::cookieWert($this->req))];
         } catch (\Throwable) { /* ohne Arbeitsplätze kein Punkt */ }
         return $p;
     }
@@ -1876,7 +1779,7 @@ final class Web {
         $keys = '';
         if ($this->passkeys) foreach ($this->passkeys->list($uid) as $k) {
             $keys .= '<tr><td>' . V::h($k['label']) . ($k['synced'] ? ' <span class="tag">synchronisiert</span>' : '') . '</td><td>' . V::date($k['last_used']) . '</td><td>'
-                . '<form method="post" action="/konto/passkey/entfernen">' . $csrf . '<input type="hidden" name="id" value="' . V::h($k['id']) . '"><button class="link" data-loeschen="Wirklich entfernen?">Entfernen</button></form></td></tr>';
+                . '<form method="post" action="/konto/passkey/entfernen">' . $csrf . '<input type="hidden" name="id" value="' . V::h($k['id']) . '"><button class="link" data-loeschen="Diesen Passkey entfernen?">Entfernen</button></form></td></tr>';
         }
         $otp = $this->users->hasOtp($user);
         $mail = $this->users->email($uid);
@@ -2299,7 +2202,7 @@ final class Web {
             . '<button>Speichern</button></form>'
             . (!$self && !$this->users->needsOtp($user) ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/link" class="box">' . V::csrf($this->session['csrf'])
                 . '<p>Passwort vergessen? Ein neuer Einrichtungslink löscht das bisherige Passwort und meldet alle Geräte ab.</p><button>Neuen Einrichtungslink erzeugen</button></form>'
-                : (!$self ? '<p>Admin-Konten (Passwort oder Authenticator-App verloren) setzt man nur an der Server-Konsole zurück: <code>sudo kienzle-admin zuruecksetzen ' . V::h($user['login']) . '</code></p>' : ''))
+                : (!$self ? '<p>Admin-Konten (Passwort oder Authenticator-App verloren) setzt man nur an der Server-Konsole zurück: <code>sudo praxisherz-admin zuruecksetzen ' . V::h($user['login']) . '</code></p>' : ''))
             . (!$self ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/loeschen" class="box">' . V::csrf($this->session['csrf']) . '<button class="danger">Benutzer löschen</button></form>' : '');
         return Response::html(V::page('Benutzer ' . $user['login'], $body, $this->nav(), $this->config->practice), $error ? 422 : 200);
     }
@@ -2443,7 +2346,7 @@ final class Web {
         return Response::html(V::page('Zugang', $this->accessBody($error, $notice), $this->nav(), $this->config->practice), $error ? 422 : 200);
     }
 
-    /** Schlüsseltausch der Verbindung (von kienzle-web nach `nginx -t` gemerkt): true = X25519MLKEM768, false = klassisch, null = unbekannt. */
+    /** Schlüsseltausch der Verbindung (von praxisherz-web nach `nginx -t` gemerkt): true = X25519MLKEM768, false = klassisch, null = unbekannt. */
     private function tlsPq(): ?bool {
         $d = json_decode((string)@file_get_contents($this->config->dataDir . '/tls.json'), true);
         return is_array($d) && is_bool($d['pq'] ?? null) ? $d['pq'] : null;
@@ -2761,12 +2664,25 @@ final class Web {
         foreach ($o['catalog'] as $id => $p) {
             $ports .= V::checkbox('modules[]', $id, $p['module'] . ': ' . $p['name'] . ' (' . $p['proto'] . ' ' . $p['ports'] . ($p['scope'] === 'any' ? ', von überall' : '') . ')', in_array($id, $c['modules'], true));
         }
+        // Feste Ports der Basis einzeln zeigen, mit Zustand aus den geladenen Regeln (status.json des root-Dienstes).
+        $geladen = array_map('intval', (array)($st['ports'] ?? []));
+        $fest = '';
+        $fehlt = [];
+        foreach (self::FESTE_PORTS as $port => $text) {
+            $marke = '';
+            if ($st['state'] === 'active') {
+                $offen = in_array($port, $geladen, true);
+                if (!$offen) $fehlt[] = $port;
+                $marke = ' <span class="tag ' . ($offen ? 'ok">offen' : 'err">fehlt in den geladenen Regeln') . '</span>';
+            }
+            $fest .= '<li data-fw-port="' . $port . '"><strong>tcp ' . $port . '</strong> – ' . V::h($text) . $marke . '</li>';
+        }
+        $fest = '<ul class="fw-fest">' . $fest . '</ul>';
         $body .= '<form method="post" action="/verwaltung/firewall" class="box wide">' . $csrf
             . '<h2>Freigegebene Netze</h2><p>Nur aus diesen Netzen ist Praxisherz erreichbar. Dieses Gerät: <code>' . V::h($o['client']['ip']) . '</code></p>' . $netBoxes
             . V::input('extra', 'Weitere Netze (z. B. VPN), mit Komma getrennt', 'text', (string)($input['extra'] ?? ''), 'placeholder="10.8.0.0/24"')
-            . '<h2>Dienste der Basis</h2><p>HTTPS (443) ist immer aus den freigegebenen Netzen offen, ebenso Port 80 (leitet nur auf die sichere Adresse weiter) und Port ' . self::AGENT_PORT . ' für den Praxisherz-Agent an den Arbeitsplätzen.</p>'
-            . ($st['state'] === 'active' && !in_array(self::AGENT_PORT, array_map('intval', (array)($st['ports'] ?? [])), true)
-                ? '<p class="error">Port ' . self::AGENT_PORT . ' (Praxisherz-Agent) ist in den geladenen Regeln noch nicht offen. Bitte unten „Firewall laden“ und bestätigen.</p>' : '')
+            . '<h2>Dienste der Basis</h2><p>Diese Ports sind immer aus den freigegebenen Netzen offen:</p>' . $fest
+            . ($fehlt ? '<p class="error">Port ' . implode(', ', $fehlt) . ' ist in den geladenen Regeln noch nicht offen. Bitte unten „Firewall laden“ und bestätigen.</p>' : '')
             . V::checkbox('ssh', '1', 'SSH (Fernwartung)', (bool)$c['ssh']) . V::checkbox('ipp', '1', 'Drucken über IPP (631)', (bool)$c['ipp'])
             . V::checkbox('samba', '1', 'Drucken über Windows-Freigabe (Samba, 445)', (bool)$c['samba'])
             . ($ports !== '' ? '<h2>Ports der Module</h2><p>Module melden ihre Ports an; sie sind zu, bis sie hier freigeschaltet werden.</p>' . $ports : '')
@@ -2868,7 +2784,7 @@ final class Web {
             $more = '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($m['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">'
                 . ($m['update'] ? '<small class="muted">Neue Version <strong>' . V::h($m['update']['version']) . '</strong>' . ($m['update']['source'] === 'github' ? ' (GitHub' . ($m['update']['signed'] === false ? ', nicht signiert' : '') . ')' : ' (mit der Basis geliefert)')
                     . '. Vorher wird ein Schnappschuss der Moduldaten angelegt; schlägt etwas fehl, springt das Modul zurück.</small>' : '')
-                . ($m['dienste'] ? '<small class="muted">Dienste: ' . V::h(implode(', ', array_map(fn($d) => preg_replace('/^kienzle-|\.service$/', '', $d['name']) . ($d['aktiv'] === true ? ' ✓' : ($d['aktiv'] === false ? ' ✗' : ' ?')), $m['dienste']))) . '</small>' : '')
+                . ($m['dienste'] ? '<small class="muted">Dienste: ' . V::h(implode(', ', array_map(fn($d) => preg_replace('/^praxisherz-|\.service$/', '', $d['name']) . ($d['aktiv'] === true ? ' ✓' : ($d['aktiv'] === false ? ' ✗' : ' ?')), $m['dienste']))) . '</small>' : '')
                 . ($stopped ? $menuItem('dienst-start', 'Starten', 'st:start') : '')
                 . ($m['dienste'] ? $menuItem('dienst-neustart', 'Neu starten', 'st:neustart') : '')
                 . '<details class="mod-del"><summary class="mod-item danger-text">' . V::icon('st:papierkorb') . ' Entfernen …</summary>'
@@ -3094,6 +3010,7 @@ final class Web {
         'Letterxpress (Briefversand)' => ['letterxpress', '/verwaltung/drucker', 'Rechnungen und Briefe per Post'],
         'Übersetzung (DeepL)' => ['uebersetzung', 'st:link', 'Vorlagen in andere Sprachen übersetzen'],
         'Übersetzung auf diesem Server' => ['lokal', 'st:server', 'Antworten von Patienten übersetzen, ohne dass Texte den Server verlassen'],
+        'KI-Anbieter' => ['ki', 'st:cpu', 'Zusammenfassen und Erfassen in den Modulen: eigener Server, IONOS, OpenAI'],
         'Netzwerkspeicher' => ['ablage', 'st:backup', 'Ablage und Datensicherung auf dem NAS'],
         'Google-Unternehmensprofil' => ['google', '/verwaltung/zeiten', 'Öffnungszeiten und Schließtage bei Google'],
         'Wer nutzt was' => ['nutzung', 'st:liste', 'Welches Modul welche Verbindung braucht']];
@@ -3108,6 +3025,7 @@ final class Web {
             $teil === 'guthaben' => $r->field('id', 40) === 'sms' ? 'sms' : 'letterxpress',
             $teil === 'letterxpress' => 'letterxpress',
             $teil === 'uebersetzung' => 'uebersetzung',
+            in_array($teil, ['ki', 'ki-entfernen', 'ki-vorrang'], true) => 'ki',
             in_array($teil, ['uebersetzung-lokal', 'uebersetzung-lokal-weg'], true) => 'lokal',
             str_starts_with($teil, 'google') => 'google',
             in_array($teil, ['ziel', 'ziel-loeschen', 'hostkey-holen', 'hostkey-uebernehmen', 'ablage', 'smb', 'sftp'], true) => 'ablage',
@@ -3176,7 +3094,7 @@ final class Web {
 
             . ($mail ? $this->testLine($st['tests'], 'mail') . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'mail']) . '<button>Anmeldung prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testmail') . '<input type="email" name="an" placeholder="empfaenger@example.org" required maxlength="254" aria-label="Empfänger der Testnachricht"> <button>Testnachricht senden</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'mail']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'mail']) . '<button class="danger" data-loeschen="E-Mail-Zugang entfernen?">Entfernen</button></form></div>' : '')
             . '</section>' . $this->googleAbschnitt($st);
         // SMS
         $sms = $st['sms'] ?? [];
@@ -3187,7 +3105,7 @@ final class Web {
             . '<button>Speichern</button></form>'
             . ($sms ? $this->testLine($st['tests'], 'sms') . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'sms']) . '<button>Schlüssel prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testsms') . '<input type="tel" name="an" placeholder="01701234567" required maxlength="30" aria-label="Handynummer der Test-SMS"> <button data-handy="an">Test-SMS senden</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'sms']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'sms']) . '<button class="danger" data-loeschen="SMS-Zugang entfernen?">Entfernen</button></form></div>' : '')
             . '</section>';
         // Letterxpress
         $lxp = $st['letterxpress'] ?? [];
@@ -3202,7 +3120,7 @@ final class Web {
             . ($lxp ? $this->testLine($st['tests'], 'letterxpress') . $this->balanceLine($st['guthaben']['letterxpress'] ?? null)
                 . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'letterxpress']) . '<button>Zugang prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'guthaben']) . '<button class="secondary">' . V::symbol('coins') . ' Guthaben abfragen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'letterxpress']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'letterxpress']) . '<button class="danger" data-loeschen="Letterxpress-Zugang entfernen?">Entfernen</button></form></div>' : '')
             . '</section>';
         // Übersetzung (DeepL)
         $ueb = $st['uebersetzung'] ?? [];
@@ -3216,9 +3134,12 @@ final class Web {
             . '<button>Speichern</button></form>'
             . ($ueb ? $this->testLine($st['tests'], 'uebersetzung')
                 . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'uebersetzung']) . '<button>Schlüssel prüfen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'uebersetzung']) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>' : '')
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'uebersetzung']) . '<button class="danger" data-loeschen="Übersetzungsdienst entfernen?">Entfernen</button></form></div>' : '')
             . '</section>';
         $body .= $this->uebersetzungLokalAbschnitt($st);
+        $kiModule = [];
+        foreach ($st['nutzung'] as $u) if (($u['verbindung'] ?? '') === 'ki') $kiModule[(string)$u['modul']] = (string)$u['name'];
+        $body .= KiSeite::abschnitt($st['ki'], $st['tests'], $this->con()->kiFehler(), $kiModule, fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k));
         // Netzwerkspeicher
         $body .= '<section><h2>Netzwerkspeicher</h2>';
         foreach ($st['ablage'] as $t) {
@@ -3236,7 +3157,7 @@ final class Web {
                 }
             }
             $body .= '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'ziel', 'id' => $id]) . '<button>Verbindung prüfen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('ziel-loeschen', ['id' => $id]) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form></div>';
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('ziel-loeschen', ['id' => $id]) . '<button class="danger" data-loeschen="Dieses Sicherungsziel entfernen?">Entfernen</button></form></div>';
         }
         // Feld mit Tooltip; $nur = nur bei dieser Art sichtbar (smb | sftp), leer = immer.
         $f = static fn(string $name, string $label, string $tip, string $type = 'text', string $value = '', string $extra = '', string $nur = '') => '<label' . ($nur !== '' ? ' data-nur="' . $nur . '"' : '') . '>'
@@ -3265,14 +3186,15 @@ final class Web {
             . '</section>';
         // Nutzung
         $rows = '';
-        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo'];
+        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
         $body = preg_replace('#(<p>Zugänge, die mehrere Module brauchen.*?</p>)#s', '<section class="card">$1</section>', $body, 1);
         // Jeder Abschnitt klappt zu; eingerichtete tragen ein grünes „✓ eingerichtet“, offene und fehlerhafte bleiben aufgeklappt.
         $done = ['E-Mail-Versand' => $mail !== null && $mail !== [],
             'SMS (seven.io)' => !empty($st['sms']), 'Letterxpress (Briefversand)' => !empty($st['letterxpress']), 'Übersetzung (DeepL)' => !empty($st['uebersetzung']),
-            'Übersetzung auf diesem Server' => ($st['uebersetzung_lokal']['zustand'] ?? '') === 'bereit', 'Netzwerkspeicher' => !empty($st['ablage'])];
+            'Übersetzung auf diesem Server' => ($st['uebersetzung_lokal']['zustand'] ?? '') === 'bereit', 'Netzwerkspeicher' => !empty($st['ablage']),
+            'KI-Anbieter' => !empty($st['ki']['anbieter'])];
         foreach ($done as $title => $ok) V::$status[$title] = [$ok, 'eingerichtet', 'nicht eingerichtet'];
         // Kacheln: jede Verbindung mit Zustand; die gewählte (`?v=`) erscheint allein als Karte.
         preg_match_all('#<section><h2>([^<]*)</h2>(.*?)</section>#s', $body, $teile, PREG_SET_ORDER);
@@ -3323,7 +3245,7 @@ final class Web {
         // Deinstallieren in jedem Zustand außer „aus“ – auch während oder nach einer gescheiterten Einrichtung.
         if (!in_array($zustand, ['aus', 'wird_entfernt'], true)) $o .= '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline" id="uebersetzung-lokal-weg">'
             . $this->hidden('uebersetzung-lokal-weg')
-            . '<button class="danger" data-loeschen="Lokale Übersetzung deinstallieren? Dienst, Programme, Sprachmodelle und Schlüssel werden gelöscht.">Deinstallieren</button></form>'
+            . '<button class="danger" data-loeschen="Lokale Übersetzung deinstallieren?" title="Dienst, Programme, Sprachmodelle und Schlüssel werden gelöscht.">Deinstallieren</button></form>'
             . '<span class="muted"> Entfernt alles, was die lokale Übersetzung auf dem Server angelegt hat. Module übersetzen danach nicht mehr lokal.</span></div>';
         return $o . '</section>';
     }
@@ -3341,7 +3263,7 @@ final class Web {
             . ($pending ? '<p class="error">Anmeldung läuft: bitte Schritt 2 unten ausführen.</p>' : '')
             . '<p class="muted">Überträgt die Öffnungszeiten und die Schließ- und Sondertage aus <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a> in den Google-Eintrag der Praxis '
             . '(Google Suche und Maps), automatisch nach jeder Änderung. Vertretungen kennt Google nicht; sie stehen weiter auf der Homepage und in der Telefonansage. '
-            . 'Mitteilungen aus dem Modul Homepage kann es zusätzlich als Beiträge zeigen (Homepage → Einrichtung → Google-Beiträge).</p>';
+            . 'Mitteilungen aus dem Modul Homepage kann es zusätzlich als Beiträge zeigen (Homepage → Einstellungen → Google-Beiträge).</p>';
         if ($g && $ort !== '') {
             $o .= '<div class="status-ok">Verbunden mit: ' . V::h((string)$g['titel']) . '</div>'
                 . ($letzte ? '<p class="' . ($letzte['ok'] ? 'muted' : 'error') . '">Zuletzt ' . V::h(V::date((int)$letzte['zeit'])) . ': ' . V::h((string)$letzte['meldung']) . '</p>' : '<p class="muted">Noch nicht übertragen.</p>');
@@ -3397,6 +3319,13 @@ final class Web {
                 case 'sms': $c->saveSms(['api_key' => $f('api_key'), 'absender' => $f('absender', 20)]); $what = 'sms'; break;
                 case 'letterxpress': $c->saveLetterxpress(['username' => $f('username', 200), 'api_key' => $f('api_key', 200), 'modus' => $f('modus', 10)]); $what = 'letterxpress'; break;
                 case 'uebersetzung': $c->saveUebersetzung(['api_key' => $f('api_key', 200)]); $what = 'uebersetzung'; break;
+                case 'ki':
+                    $c->saveKi(['id' => $f('id', 8), 'name' => $f('name', 60), 'art' => $f('art', 10), 'url' => $f('url', 220), 'modell' => $f('modell', 90), 'modell_ton' => $f('modell_ton', 90),
+                        'plaetze' => $f('plaetze', 2), 'schluessel' => $f('schluessel', 320), 'schluessel_entfernen' => $f('schluessel_entfernen') === '1', 'datenschutz' => $f('datenschutz') === '1'],
+                        ['login' => (string)$this->session['login'], 'name' => (string)($this->session['display'] ?? '')]);
+                    $what = 'ki'; break;
+                case 'ki-entfernen': $c->removeKi($f('id', 8)); $what = 'ki-entfernt'; break;
+                case 'ki-vorrang': $c->kiVorrang($f('modul', 31)); $what = 'ki-vorrang'; break;
                 case 'uebersetzung-lokal':
                     $c->saveUebersetzungLokal(array_map('strval', array_slice(is_array($r->post['sprachen'] ?? null) ? $r->post['sprachen'] : [], 0, 20)));
                     $what = 'uebersetzung-lokal'; break;
@@ -3479,7 +3408,7 @@ final class Web {
                     . (($st['zertifikate']['t2med']['fingerprint'] ?? '') !== '' ? '<form method="post" action="/verwaltung/verbindungen" class="box">' . $this->hidden('zertifikat-uebernehmen', ['fingerprint' => (string)$st['zertifikate']['t2med']['fingerprint']] + $zurueck)
                         . '<p>Abgerufen: SHA-256 <code>' . V::h((string)$st['zertifikate']['t2med']['fingerprint']) . '</code>. Nur übernehmen, wenn der Fingerabdruck mit dem Zertifikat des T2med-Servers übereinstimmt (z. B. im Browser unter „Zertifikat anzeigen“).</p><button>Übernehmen und fest hinterlegen</button></form>' : '')
                     . $this->testLine($st['tests'], 't2med') . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 't2med'] + $zurueck) . '<button>Verbindung prüfen</button></form> '
-                    . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 't2med'] + $zurueck) . '<button class="danger" data-loeschen="Wirklich entfernen?">Entfernen</button></form>';
+                    . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 't2med'] + $zurueck) . '<button class="danger" data-loeschen="T2med-Verbindung entfernen?">Entfernen</button></form>';
             }
             if ($t2) $body .= $this->t2medGeraetTeil($st, $zurueck);
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];
@@ -3524,7 +3453,7 @@ final class Web {
     }
 
     // ---- Neustart -----------------------------------------------------------------------------------------------
-    public static string $restartUnit = '/etc/systemd/system/kienzle-neustart.path';
+    public static string $restartUnit = '/etc/systemd/system/praxisherz-neustart.path';
 
     private function restartPage(?string $error = null, ?string $notice = null): Response {
         $art = $this->req->get('art', 10) === 'server' ? 'server' : 'dienste';
@@ -3721,8 +3650,11 @@ final class Web {
     }
 
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */
-    /** Zertifikats-Port der Agents (gleich AGENT_PORT in core/lib/kienzle/nginx.py und AgentPort im Agent). */
+    /** Zertifikats-Port der Agents (gleich AGENT_PORT in core/lib/praxisherz/nginx.py und AgentPort im Agent). */
     public const AGENT_PORT = 8444;
+    /** Ports der Basis, die die Firewall immer für die freigegebenen Netze öffnet (gleich firewall.py: UMLEITUNG_PORT, WEB_PORT, AGENT_PORT). */
+    private const FESTE_PORTS = [443 => 'HTTPS (Praxisherz im Browser)', 80 => 'leitet nur auf die sichere Adresse weiter',
+        self::AGENT_PORT => 'Praxisherz-Agent an den Arbeitsplätzen (Anmeldung mit eigenem Zertifikat)'];
 
     private function agentApi(Request $r): Response {
         $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
@@ -3804,7 +3736,9 @@ final class Web {
             return Response::json(['ok' => true]);
         }
         if ($r->method === 'GET' && preg_match('#^/agent/programm/(praxisherz-starter-[a-z0-9-]+(?:\.exe)?)$#D', $r->path, $m) && isset($this->agentProgramme()[$m[1]])) {
-            return new Response(200, (string)file_get_contents($this->clientDist() . '/' . $m[1]), [['Content-Type', 'application/octet-stream'], ['Cache-Control', 'no-store']]);
+            // X-Praxisherz-Groesse: für die Prozentanzeige des Agents (nginx schickt gepackt, ohne Content-Length der Datei).
+            $daten = (string)file_get_contents($this->clientDist() . '/' . $m[1]);
+            return new Response(200, $daten, [['Content-Type', 'application/octet-stream'], ['Cache-Control', 'no-store'], ['X-Praxisherz-Groesse', (string)strlen($daten)]]);
         }
         return Response::json(['error' => 'Unbekannt.'], 404);
     }
@@ -3818,7 +3752,7 @@ final class Web {
         if (!$access || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), (string)($json['csrf'] ?? ''))) {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
-        $platz = $this->ap()->fuerBrowser($r->remote, (string)$r->cookie(Arbeitsplaetze::COOKIE));
+        $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
         if (!$platz) return Response::json(['error' => 'Dieser PC ist nicht erkannt. Bitte einmal unter „Mein Konto“ → „Mein Arbeitsplatz“ den PC wählen (oder den Agent auf diesem PC einrichten).', 'waehlen' => '/konto#arbeitsplatz'], 409);
         if (time() - (int)$platz['zuletzt'] > Arbeitsplaetze::ONLINE) return Response::json(['error' => 'Der Agent auf „' . $platz['name'] . '“ ist gerade nicht verbunden (PC aus oder Dienst gestoppt).'], 409);
         $gdt = Arbeitsplaetze::gdt((string)($json['patientennummer'] ?? ''));
@@ -3828,7 +3762,7 @@ final class Web {
     }
 
     private function akteStand(Request $r): Response {
-        $platz = $this->ap()->fuerBrowser($r->remote, (string)$r->cookie(Arbeitsplaetze::COOKIE));
+        $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
         return Response::json(['stand' => $platz ? $this->ap()->stand($r->get('id', 20), $platz['id']) : 'unbekannt']);
     }
 
@@ -3844,7 +3778,7 @@ final class Web {
     private function arbeitsplatzFold(callable $fold, string $csrf): string {
         $liste = $this->ap()->liste();
         if (!$liste) return '';
-        $gewaehlt = (string)($this->req?->cookie(Arbeitsplaetze::COOKIE) ?? '');
+        $gewaehlt = Arbeitsplaetze::cookieWert($this->req);
         $jetzt = $this->ap()->fuerBrowser($this->req?->remote ?? '', $gewaehlt);
         $opt = '<option value="">Automatisch (über die Adresse dieses PCs)</option>';
         foreach ($liste as $p) $opt .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $gewaehlt ? ' selected' : '') . '>' . V::h($p['name'] . ($p['online'] ? '' : ' (nicht verbunden)')) . '</option>';
@@ -3869,7 +3803,7 @@ final class Web {
                 . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('platz-umbenennen') . '<input type="hidden" name="id" value="' . V::h($p['id']) . '">'
                 . '<label class="muted">Name<input name="name" value="' . V::h($p['name']) . '" maxlength="40"></label><button class="small secondary">Umbenennen</button></form>'
                 . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('platz-entfernen') . '<input type="hidden" name="id" value="' . V::h($p['id']) . '">'
-                . '<button class="mod-item danger-text" data-loeschen="Wirklich entfernen?">' . V::icon('st:papierkorb') . ' Entfernen</button></form></div></details></div>';
+                . '<button class="mod-item danger-text" data-loeschen="Arbeitsplatz „' . V::h($p['name']) . '“ entfernen?">' . V::icon('st:papierkorb') . ' Entfernen</button></form></div></details></div>';
         }
         return $o . '</section>';
     }
@@ -4013,7 +3947,7 @@ final class Web {
             foreach ($st['queues'] as $q) {
                 if ($q['modul'] !== '') continue;
                 $menu = '<form method="post" action="/verwaltung/drucker">' . $this->hidden('testseite', ['name' => $q['name']]) . '<button class="mod-item"' . $dis . '>' . V::icon('/verwaltung/drucker') . ' Testseite</button></form>'
-                    . ($q['managed'] ? '<form method="post" action="/verwaltung/drucker">' . $this->hidden('entfernen', ['name' => $q['name']]) . '<button class="mod-item danger-text" data-loeschen="Wirklich entfernen?"' . $dis . '>' . V::icon('st:papierkorb') . ' Entfernen</button></form>' : '');
+                    . ($q['managed'] ? '<form method="post" action="/verwaltung/drucker">' . $this->hidden('entfernen', ['name' => $q['name']]) . '<button class="mod-item danger-text" data-loeschen="Drucker „' . V::h($q['name']) . '“ entfernen?"' . $dis . '>' . V::icon('st:papierkorb') . ' Entfernen</button></form>' : '');
                 $zeilen .= '<div class="mod-zeile"><span class="t-ico">' . V::icon('/verwaltung/drucker') . '</span><div><p class="mod-name">' . V::h($q['name']) . '</p><p class="muted mod-desc">' . V::h($q['description']) . '</p></div>'
                     . '<p class="muted mod-ver">' . V::h($q['address']) . '</p><span class="mod-zustand"><span class="pkt' . ($q['state'] === 'bereit' ? ' an' : '') . '"></span><span class="muted">' . V::h($q['state']) . '</span></span>'
                     . '<span class="muted mod-desc">' . ($q['managed'] ? 'von Praxisherz' : 'fremd') . '</span>'
@@ -4026,7 +3960,7 @@ final class Web {
                 $found .= '<tr><td>' . V::h($f['name']) . '</td><td>' . V::h($f['connection']) . '</td><td><form method="post" action="/verwaltung/drucker" class="inline">'
                     . $this->hidden('anlegen', ['adresse' => $f['uri']]) . '<select name="art">'
                     . implode('', array_map(fn($k, $l) => '<option value="' . V::h($k) . '"' . ($f['kind'] === $k ? ' selected' : '') . '>' . V::h($l) . '</option>', array_keys(Printers::KINDS), Printers::KINDS))
-                    . '</select> ' . V::input('name', 'Name', 'text', '', 'maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"') . '<button' . $dis . '>Übernehmen</button></form></td></tr>';
+                    . '</select> ' . V::input('name', 'Name', 'text', '', 'maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"') . '<button' . $dis . '>Anlegen</button></form></td></tr>';
             }
             $body .= '<details class="fold" id="suchen"' . ($found !== '' ? ' open' : '') . '><summary><h2>Drucker suchen</h2></summary>'
                 . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('suchen') . '<button' . $dis . '>Netzwerk und USB durchsuchen</button></form>'
@@ -4043,7 +3977,7 @@ final class Web {
                     . 'erfolgt mit dem angezeigten Benutzer und einem Kennwort, das Sie hier vergeben (8 bis 64 Zeichen). Erreichbar nur, wenn die Firewall '
                     . '„Drucken über Windows-Freigabe (445)“ für das Praxisnetz freigegeben ist.</p>';
                 foreach ($st['fileshares'] as $f) {
-                    $user = 'ks-' . $f['modul'];
+                    $user = 'ph-' . $f['modul'];
                     $fs .= '<form method="post" action="/verwaltung/drucker" class="box">' . $this->hidden('dateifreigabe', ['key' => $f['key']])
                         . '<p><strong>' . V::h($f['name']) . '</strong> – ' . V::h($f['label']) . ' <small>(Modul ' . V::h($f['modul']) . ')</small><br>'
                         . ($f['on'] ? 'Eingeschaltet: <code>\\\\' . V::h($this->printerHost()) . '\\' . V::h($f['name']) . '</code>, Benutzer <code>' . V::h($user) . '</code>'
@@ -4241,7 +4175,8 @@ final class Web {
         foreach ($modules as $m) {
             $need = array_filter($m['items'], fn($i) => Overview::needed($i));
             $err = array_filter($need, fn($i) => $i['state'] === 'error');
-            $url = $this->modules->settingsUrl($m['id']);
+            // Ohne eigene Einstellungsseite (z. B. Homepage, QM, Aufgaben) führt die Karte zur Startseite des Moduls – nie eine tote Karte.
+            $url = $this->modules->settingsUrl($m['id']) ?? (($p = $this->modules->webPath($m['id'])) !== null ? $p . '/' : null);
             $tag = $m['fehler'] !== '' ? '<span class="tag warn">nicht lesbar</span>' : ($need ? '<span class="tag warn">' . count($need) . ' offen' . ($err ? ', davon ' . count($err) . ' mit Fehler' : '') . '</span>' : '<span class="tag">fertig</span>');
             $inner = '<h2>' . V::h($m['name']) . ' ' . $tag . '</h2><p class="muted">' . ($m['fehler'] !== '' ? 'Überblick nicht lesbar: ' . V::h($m['fehler']) . '. ' : '')
                 . ($need ? 'Die Einrichtung geschieht in den Einstellungen des Moduls: ' . V::h(implode(', ', array_map(fn($i) => $i['title'], array_slice(array_values($need), 0, 3)))) . (count($need) > 3 ? ' …' : '') . '.' : 'Alle nötigen Schritte sind erledigt.')
@@ -4449,7 +4384,7 @@ final class Web {
         $out = '<p>Alle Einstellungen der Basis und der Module (Zertifizierungsstelle, Schlüssel, Verbindungen, '
             . 'Firewall, Einstellungen der Module, auf Wunsch die Benutzerkonten) in einer Datei, verschlüsselt mit einem Passwort Ihrer Wahl (Argon2id, XChaCha20-Poly1305). '
             . 'Ohne das Passwort ist die Datei wertlos – es wird nirgends gespeichert. Einspielen an der Konsole: '
-            . '<code>sudo kienzle-sicherung einstellungen-einspielen DATEI</code>.</p>';
+            . '<code>sudo praxisherz-sicherung einstellungen-einspielen DATEI</code>.</p>';
         if ($e) {
             $out .= '<div class="box wide notice"><p>Bereit: <strong>' . V::h($e['datei']) . '</strong> (' . V::date($e['zeit']) . ', ' . $e['dateien'] . ' Dateien, '
                 . max(1, (int)($e['groesse'] / 1024)) . ' KB' . ($e['mit_sicherungspasswort'] ? ', mit Sicherungspasswort' : '') . '). Wird nach 24 Stunden gelöscht.</p>'
@@ -4593,7 +4528,8 @@ final class Web {
 
     /** Nur eigene, einfache Pfade als Weiterleitungsziel (keine fremden Adressen, kein „//“). */
     private function next(string $target): string {
-        return preg_match('#^/(?!/)[A-Za-z0-9/_.-]{0,200}$#D', $target) && !str_contains($target, '..') && !str_starts_with($target, '/_') ? $target : '/';
+        // Pfad im eigenen Server, auf Wunsch mit einfacher Abfrage (?bereich=…&id=…), damit man nach der Anmeldung wieder genau dort steht.
+        return preg_match('#^/(?!/)[A-Za-z0-9/_.-]{0,200}(\?[A-Za-z0-9_.=&%+-]{0,300})?$#D', $target) && !str_contains($target, '..') && !str_starts_with($target, '/_') ? $target : '/';
     }
 
     /** Ziel nach der Code-Eingabe bzw. OTP-Einrichtung (beim Passwortschritt gemerkt). */
@@ -4618,7 +4554,7 @@ final class Web {
 
     private function checkCsrf(Request $r): void {
         $sent = $r->field('csrf', 100);
-        if ($sent === '') $sent = $r->header('x-kienzle-csrf');
+        if ($sent === '') $sent = $r->header('x-praxisherz-csrf');
         if (!$this->session || !hash_equals((string)$this->session['csrf'], $sent)) throw new Problem('Die Seite ist veraltet. Bitte neu laden und noch einmal versuchen.', 403);
     }
 

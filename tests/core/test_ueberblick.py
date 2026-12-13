@@ -1,4 +1,4 @@
-"""Tests für das Einsammeln der Einrichtungs-Überblicke (core/lib/kienzle/ueberblick.py)."""
+"""Tests für das Einsammeln der Einrichtungs-Überblicke (core/lib/praxisherz/ueberblick.py)."""
 import importlib
 import json
 import os
@@ -17,13 +17,13 @@ class Ueberblick(unittest.TestCase):
     def setUp(self):
         self.t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.t)
-        env = {'KIENZLE_UEBERBLICK_STATE': self.t / 'state', 'KIENZLE_UEBERBLICK_MODULES': self.t / 'modules.json', 'KIENZLE_UEBERBLICK_PROGRAMME': self.t / 'opt',
-               'KIENZLE_UEBERBLICK_REQUEST': self.t / 'anfrage.json', 'KIENZLE_UEBERBLICK_RUNAS': '0'}
+        env = {'PRAXISHERZ_UEBERBLICK_STATE': self.t / 'state', 'PRAXISHERZ_UEBERBLICK_MODULES': self.t / 'modules.json', 'PRAXISHERZ_UEBERBLICK_PROGRAMME': self.t / 'opt',
+               'PRAXISHERZ_UEBERBLICK_REQUEST': self.t / 'anfrage.json', 'PRAXISHERZ_UEBERBLICK_RUNAS': '0'}
         p = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         p.start()
         self.addCleanup(p.stop)
-        import kienzle.ueberblick
-        self.u = importlib.reload(kienzle.ueberblick)
+        import praxisherz.ueberblick
+        self.u = importlib.reload(praxisherz.ueberblick)
 
     def module(self, mid, script):
         d = self.t / 'opt' / mid / 'current' / 'bin'
@@ -42,7 +42,7 @@ class Ueberblick(unittest.TestCase):
         (self.t / 'anfrage.json').write_text('{}')
         self.assertEqual(self.u.collect(), 3)
         k = json.loads((self.t / 'state' / 'kasse.json').read_text())
-        self.assertEqual(k['items'], [{'title': 'Schlüssel', 'state': 'done', 'hint': '', 'link': '/kasse/einstellungen'}])
+        self.assertEqual(k['items'], [{'title': 'Schlüssel', 'state': 'done', 'hint': '', 'link': '/kasse/einstellungen', 'optional': False}])
         self.assertIn('eigenen Pfad', json.loads((self.t / 'state' / 'fax.json').read_text())['fehler'])
         self.assertIn('Fehler 3', json.loads((self.t / 'state' / 'zeit.json').read_text())['fehler'])
         self.assertFalse((self.t / 'state' / 'alt.json').exists(), 'Überblick eines entfernten Moduls bleibt liegen')
@@ -55,6 +55,9 @@ class Ueberblick(unittest.TestCase):
                 self.u.check_output(bad, '/kasse')
         out = self.u.check_output('{"items": [{"title": "  a\\u0007b ", "state": "open", "hint": "h"}]}', '/kasse')
         self.assertEqual(out[0]['title'], 'ab')
+        self.assertIs(out[0]['optional'], False)
+        out = self.u.check_output('{"items": [{"title": "x", "state": "open", "optional": true}, {"title": "y", "state": "open", "optional": "ja"}]}', '/kasse')
+        self.assertEqual([i['optional'] for i in out], [True, False])   # freiwillige Punkte bleiben freiwillig (blaue Zahl an der Kasse)
 
 
 if __name__ == '__main__':

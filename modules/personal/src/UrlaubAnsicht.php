@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzlePersonal;
+namespace PraxisherzPersonal;
 
 /** Seite „Urlaub“: Urlaubsplan des Teams (Woche, Monat, Jahr), Mein Jahr, Stundenkonto, Anträge und Übersicht für die Praxisleitung. */
 final class UrlaubAnsicht {
@@ -8,7 +8,7 @@ final class UrlaubAnsicht {
     public const ANSICHTEN = ['plan' => ['Urlaubsplan', false], 'jahr' => ['Mein Jahr', false], 'konto' => ['Stundenkonto', false], 'antraege' => ['Anträge', true], 'team' => ['Übersicht', true]];
     /** Art → Klasse der Zelle im Plan */
     private const STRICHE = 5;   // höchstens so viele Striche je Tag im Jahr des Teams, der letzte steht dann für „und weitere“
-    private const KLASSE = ['urlaub' => 'u', 'ausgleich' => 'g', 'sonder' => 's', 'fortbildung' => 'f', 'schule' => 'f', 'krank' => 'k'];
+    private const KLASSE = ['urlaub' => 'u', 'ausgleich' => 'g', 'sonder' => 's', 'fortbildung' => 'f', 'schule' => 'f', 'krank' => 'k', 'mutterschutz' => 'x', 'elternzeit' => 'x'];
 
     private static function h(string $t): string { return pe_h($t); }
     private static function u(array $q): string { return Ansicht::u('/urlaub', $q); }
@@ -29,11 +29,11 @@ final class UrlaubAnsicht {
         return Ansicht::tag(Urlaub::STATUS[$a['status']], ['beantragt' => 'warn', 'genehmigt' => 'ok', 'abgelehnt' => 'err', 'zurueck' => 'opt'][$a['status']]);
     }
 
-    private static function legende(bool $jahr, bool $mark = false): string {
+    private static function legende(bool $jahr, bool $mark = false, bool $sperre = false): string {
         $o = '<p class="pe-legende">' . ($mark ? '<span><i class="pe-dieser"></i>dieser Antrag</span>' : '') . '<span><i class="u"></i>Urlaub</span><span><i class="a"></i>beantragt</span>';
         if (self::darf() || $jahr) $o .= '<span><i class="k"></i>krank</span><span><i class="f"></i>Fortbildung, Berufsschule</span><span><i class="g"></i>Freizeitausgleich (FZA)</span><span><i class="s"></i>Sonderurlaub</span>';
         if (!self::darf() && !$jahr) $o .= '<span><i class="x"></i>abwesend</span>';
-        return $o . '<span><i class="zu"></i>Praxis geschlossen</span><span><i class="ft"></i>Feiertag</span>' . ($jahr ? '<span><i class="eng"></i>es wird eng im Team</span>' : '') . '</p>';
+        return $o . '<span><i class="zu"></i>Praxis geschlossen</span><span><i class="ft"></i>Feiertag</span>' . ($jahr ? '<span><i class="eng"></i>es wird eng im Team</span>' : '') . ($sperre ? '<span><i class="sp"></i>Urlaubssperre</span>' : '') . '</p>';
     }
 
     public static function seite(string $meldung, array $get): string {
@@ -43,7 +43,7 @@ final class UrlaubAnsicht {
         $o = '<div class="pe">' . Ansicht::kopfzeile('/urlaub') . $meldung;
         if (!$ich && !$leitung) {
             pe_modul();
-            return $o . '<section class="card">' . \KienzleModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.') . '</section></div>';
+            return $o . '<section class="card">' . \PraxisherzModul::leer('person', 'Mit Ihrem Konto ist noch keine Personalakte verknüpft. Die Praxisleitung trägt das in der Akte unter „Konto in Praxisherz“ ein.') . '</section></div>';
         }
         // Wessen Jahr oder Konto? Mit dem Recht „urlaub“ auch das einer anderen Person (?ma=).
         $wen = $ich;
@@ -60,7 +60,7 @@ final class UrlaubAnsicht {
         }
         if ($ich && ($get['neu'] ?? '') !== '1') $o .= self::restKarte($ich, self::u(array_intersect_key($get, ['ansicht' => 1, 'jahr' => 1, 'monat' => 1])));
         $offen = $leitung ? count(Urlaub::offene()) : 0;
-        $o .= '<nav class="pe-unter" aria-label="Ansichten">';
+        $o .= '<nav class="unter-reiter" aria-label="Ansichten">';
         foreach (self::ANSICHTEN as $k => [$text, $nur]) {
             if (($nur && !$leitung) || ($k === 'konto' && !($ich && Konto::fuer($ich))) || ($k === 'jahr' && !$ich)) continue;
             $o .= '<a href="' . self::h(self::u(['ansicht' => $k === 'plan' ? '' : $k])) . '"' . ($k === $ansicht && !$fremd ? ' class="on" aria-current="page"' : '') . '>' . $text
@@ -120,8 +120,9 @@ final class UrlaubAnsicht {
     private static function kacheln(array $m, int $jahr): string {
         $k = Urlaub::konto($m, $jahr);
         $t = static fn(float $x): string => Personal::komma($x, 1);
-        $rest = $k['uebertrag'] > 0 ? ($k['verfallen'] > 0 ? $t($k['verfallen']) . ' verfallen am ' . Personal::d($k['verfall'])
-            : ($k['verfaellt'] > 0 ? $t($k['verfaellt']) . ' verfallen am ' . Personal::d($k['verfall']) . ', wenn nicht genommen' : 'aufgebraucht oder verplant')) : '';
+        $rest = $k['uebertrag'] < 0 ? 'im Vorjahr mehr genommen, als zustand' : ($k['uebertrag'] > 0 ? ($k['verfallen'] > 0 ? $t($k['verfallen']) . ' verfallen am ' . Personal::d($k['verfall'])
+            : ($k['bleibt'] > 0 ? $t($k['bleibt']) . ' nicht verfallen: Der Hinweis auf den Verfall wurde bis zum ' . Personal::d($k['verfall']) . ' nicht bestätigt'
+            : ($k['verfaellt'] > 0 ? $t($k['verfaellt']) . ' verfallen am ' . Personal::d($k['verfall']) . ', wenn nicht genommen' . ($k['hinweis'] ? '' : ' und der Hinweis bestätigt ist') : 'aufgebraucht oder verplant'))) : '');
         return '<div class="pe-werte pe-urlaub-werte">' . Ansicht::wert('Anspruch ' . $jahr, $t($k['anspruch'] + $k['zusatz']), $k['zusatz'] != 0.0 ? 'mit Korrektur ' . ($k['zusatz'] > 0 ? '+' : '−') . $t(abs($k['zusatz'])) : ($k['ganz'] ? '' : 'anteilig für ' . $k['monate'] . ($k['monate'] === 1 ? ' Monat' : ' Monate') . ' · ') . $t($k['gesetzlich']) . ' gesetzlich, ' . $t($k['vertraglich']) . ' vertraglich')
             . Ansicht::wert('Rest aus ' . ($jahr - 1), $t($k['uebertrag']), $rest)
             . Ansicht::wert('Genommen oder genehmigt', $t($k['genommen'] + $k['geplant']), $t($k['genommen']) . ' genommen · ' . $t($k['geplant']) . ' geplant')
@@ -158,7 +159,7 @@ final class UrlaubAnsicht {
         $team = Personal::liste(true, $heute);
         $bel = Urlaub::belegung($von, $bis);
         $pt = Urlaub::praxistage();
-        $mind = (int)Urlaub::einstellung('urlaub_mindest');
+        $mind = Urlaub::mindest();
         $zq = $zeit === 'monat' ? [] : ['zeit' => $zeit];
         $anker = $mark ? '#pe-ueb' : '';
         $mitte = $heute >= $von && $heute <= $bis ? $heute : $von;   // beim Umschalten bleibt der Blick auf demselben Zeitraum
@@ -205,18 +206,26 @@ final class UrlaubAnsicht {
         foreach ($tage as $d) {
             $b = Urlaub::besetzung($team, $d, $bel);
             $zu = isset($pt['zu'][$d]) || isset($pt['feiertag'][$d]) || $b['soll'] === 0;
-            $o .= '<td class="' . ($zu ? 'we' : ($mind > 0 && $b['da'] < $mind ? 'knapp' : '')) . '">' . ($zu ? '' : $b['da']) . '</td>';
+            $k = $zu ? [] : Urlaub::knapp($b, $mind);
+            $o .= '<td class="' . ($zu ? 'we' : ($k ? 'knapp' : '')) . '"' . ($k ? ' title="' . self::h('Mindestbesetzung: ' . Urlaub::knappText($k)) . '"' : '') . '>' . ($zu ? '' : $b['da']) . '</td>';
         }
         $o .= '</tr>';
         return $o . '</tbody></table></div>' . self::legende(false, (bool)$mark)
-            . ($mind > 0 ? '<p class="muted pe-klein">Rote Zahl: weniger als ' . $mind . ' anwesend (Mindestbesetzung).</p>' : '') . '</section>';
+            . ($mind ? '<p class="muted pe-klein">Rote Zahl: Mindestbesetzung unterschritten (verlangt: ' . self::h(Urlaub::mindestText()) . '). Der Hinweis am Feld nennt, wo es fehlt.</p>' : '') . '</section>';
     }
 
     /**
      * Jahr des ganzen Teams als Kalender (wie „Mein Jahr“): je abwesender Person ein Strich in der Farbe der Art.
      * Ein Klick auf einen Tag (?tag=) zeigt darunter, wer fehlt.
      */
-    private static function teamJahr(?array $ich, array $team, array $bel, array $pt, int $mind, int $jahr, string $tag): string {
+    /** „MFA mindestens 2, insgesamt mindestens 4“ – welche Grenzen ein Antrag unterschreitet. */
+    private static function unterGruppen(array $unter): string {
+        $g = [];
+        foreach ($unter as $u) foreach ($u['knapp'] as $k) $g[$k['art']] = ($k['art'] === '' ? 'insgesamt' : Personal::ARTEN[$k['art']]) . ' mindestens ' . $k['mind'];
+        return implode(', ', $g);
+    }
+
+    private static function teamJahr(?array $ich, array $team, array $bel, array $pt, array $mind, int $jahr, string $tag): string {
         $heute = Urlaub::heute();
         if (!preg_match('/^' . $jahr . '-[0-9]{2}-[0-9]{2}$/D', $tag)) $tag = '';
         $karte = '';
@@ -242,25 +251,26 @@ final class UrlaubAnsicht {
                 elseif (isset($pt['zu'][$d])) { $kl = 'zu'; $text = 'Praxis geschlossen'; }
                 else { $kl = ''; $text = ''; }
                 $ganz = count(array_filter($weg, fn($w) => $w[1]['halb'] === ''));
-                if ($weg && $mind > 0 && !isset($pt['zu'][$d]) && $soll - $ganz < $mind) $kl .= ' eng';
+                $k = $weg && $mind && !isset($pt['zu'][$d]) ? Urlaub::knapp(Urlaub::besetzung($team, $d, $bel), $mind) : [];
+                if ($k) $kl .= ' eng';
                 if ($d === $heute) $kl .= ' heute';
                 if ($d === $tag) $kl .= ' gewaehlt';
                 if (!$weg) { $o .= '<span' . (trim($kl) !== '' ? ' class="' . trim($kl) . '"' : '') . ($text !== '' ? ' title="' . self::h($text) . '"' : '') . '>' . $nr . '</span>'; }
                 else {
                     $str = '';
                     foreach (array_slice($weg, 0, self::STRICHE) as $i => $w) $str .= '<i class="' . ($i === self::STRICHE - 1 && count($weg) > self::STRICHE ? 'mehr' : self::h(explode(' ', $w[2][0])[0])) . '"></i>';
-                    $o .= '<a class="' . trim($kl) . '" href="' . self::h(self::u(['zeit' => 'jahr', 'jahr' => $jahr, 'tag' => $d]) . '#pe-tagkarte') . '" title="' . self::h(trim($text . ' · ' . count($weg) . ' abwesend', ' ·')) . '">' . $nr . '<span class="pe-str">' . $str . '</span></a>';
+                    $o .= '<a class="' . trim($kl) . '" href="' . self::h(self::u(['zeit' => 'jahr', 'jahr' => $jahr, 'tag' => $d]) . '#pe-tagkarte') . '" title="' . self::h(trim($text . ' · ' . count($weg) . ' abwesend' . ($k ? ' · Mindestbesetzung: ' . Urlaub::knappText($k) : ''), ' ·')) . '">' . $nr . '<span class="pe-str">' . $str . '</span></a>';
                 }
                 if ($d === $tag) {
                     $karte = '<div class="pe-tagkarte" id="pe-tagkarte"><strong>' . self::h(Zeiten::wochentag($d) . ' ' . self::dm($d)) . '</strong>' . ($text !== '' ? ' · ' . self::h($text) : '');
                     foreach ($weg as $w) $karte .= ' · ' . self::h($w[0]['name']) . ': ' . self::h($w[2][1]);
-                    $karte .= ($weg ? '' : ' · niemand abwesend') . ($soll > 0 ? ' · anwesend ' . ($soll - $ganz) . ' von ' . $soll : '') . ' <a href="' . self::h(self::u(['monat' => substr($d, 0, 7)])) . '">Monat zeigen</a></div>';
+                    $karte .= ($weg ? '' : ' · niemand abwesend') . ($soll > 0 ? ' · anwesend ' . ($soll - $ganz) . ' von ' . $soll : '') . ($k ? ' · <strong class="pe-minus">Mindestbesetzung: ' . self::h(Urlaub::knappText($k)) . '</strong>' : '') . ' <a href="' . self::h(self::u(['monat' => substr($d, 0, 7)])) . '">Monat zeigen</a></div>';
                 }
             }
             $o .= '</div></div>';
         }
         return $o . '</div>' . $karte . self::legende(false)
-            . '<p class="muted pe-klein">Jeder Strich ist eine abwesende Person, die Farbe zeigt die Art' . ($mind > 0 ? '; roter Punkt: weniger als ' . $mind . ' anwesend' : '') . '. Ein Klick auf den Tag zeigt, wer fehlt.</p>';
+            . '<p class="muted pe-klein">Jeder Strich ist eine abwesende Person, die Farbe zeigt die Art' . ($mind ? '; roter Punkt: Mindestbesetzung unterschritten' : '') . '. Ein Klick auf den Tag zeigt, wer fehlt.</p>';
     }
 
     private static function plan(?array $ich, array $get): string {
@@ -283,7 +293,7 @@ final class UrlaubAnsicht {
         if (!$offen) return '<p class="muted leerstand">Kein Antrag offen.</p>';
         $team = Personal::liste(true, Urlaub::heute());
         $namen = array_column($team, 'name', 'id');
-        $mind = (int)Urlaub::einstellung('urlaub_mindest');
+        $mind = Urlaub::mindest();
         $o = '';
         foreach ($offen as $a) {
             $m = Personal::mitarbeiter((int)$a['mitarbeiter'], Urlaub::heute());
@@ -298,16 +308,24 @@ final class UrlaubAnsicht {
                 if ($min === null || $b['da'] < $min[0]) $min = [$b['da'], $b['soll']];
             }
             $tage = Urlaub::tageVon($m, $a);
-            $knapp = $min && $mind > 0 && $min[0] < $mind;
+            $fehlt = Urlaub::fehlt($m, $a);
+            $unter = Urlaub::unterbesetzt($m, (string)$a['von'], (string)$a['bis'], $team);
+            $sperre = in_array($a['art'], ['urlaub', 'ausgleich'], true) ? Urlaub::sperreFuer($m, (string)$a['von'], (string)$a['bis']) : null;
+            $knapp = $unter || $fehlt > 0 || $sperre;
+            $frage = array_filter([$fehlt > 0 ? 'Es fehlen ' . Urlaub::tageText($fehlt) . '.' : '', $unter ? 'Mindestbesetzung unterschritten.' : '', $sperre ? 'Urlaubssperre.' : '']);
             $o .= '<div class="pe-antrag' . ($knapp ? ' knapp' : '') . ((int)$a['id'] === $gewaehlt ? ' gewaehlt' : '') . '"><p><strong>' . self::h($m['name']) . '</strong> · ' . self::h(Urlaub::ARTEN[$a['art']]) . ' ' . self::h(Urlaub::spanne((string)$a['von'], (string)$a['bis']))
                 . ($a['halb'] !== '' ? ' (' . self::h(Urlaub::HALB[$a['halb']]) . ')' : '') . ' · ' . self::h(Urlaub::tageText($tage)) . '</p>'
                 . ($a['notiz'] !== '' ? '<p class="pe-klein">„' . self::h((string)$a['notiz']) . '“</p>' : '')
                 . '<p class="muted pe-klein">' . ($weg ? 'gleichzeitig weg: ' . self::h(implode(', ', $weg)) : 'sonst niemand weg') . ($min ? ' · anwesend mindestens ' . $min[0] . ' von ' . $min[1] : '')
                 . ($a['art'] === 'urlaub' ? ' · danach frei: ' . self::h(Personal::komma(Urlaub::konto($m, (int)substr((string)$a['von'], 0, 4))['frei'], 1)) . ' Tage' : '') . '</p>'
+                . ($fehlt > 0 ? '<p class="pe-klein pe-minus"><strong>Die Urlaubstage reichen nicht: Es fehlen ' . self::h(Urlaub::tageText($fehlt)) . '.</strong> Genehmigen bleibt möglich; das Minus geht ins nächste Jahr.</p>' : '')
+                . ($unter ? '<p class="pe-klein pe-minus"><strong>Mindestbesetzung unterschritten</strong> (' . self::h(self::unterGruppen($unter)) . ') an ' . (count($unter) === 1 ? 'einem Tag' : count($unter) . ' Tagen') . ': ' . self::h(Urlaub::tageKurz(array_column($unter, 'tag')))
+                    . '. Genehmigen bleibt möglich.</p>' : '')
+                . ($sperre ? '<p class="pe-klein pe-minus"><strong>Urlaubssperre</strong> ' . self::h(Urlaub::spanne((string)$sperre['von'], (string)$sperre['bis']) . ($sperre['grund'] !== '' ? ' (' . $sperre['grund'] . ')' : '')) . '. Der Antrag wurde vorher gestellt.</p>' : '')
                 . Ansicht::form('urlaub-entscheiden', ['id' => (int)$a['id']], 'pe-antrag-form', $hier)
                 . '<a class="ib" href="' . self::h(self::u(['ansicht' => 'antraege', 'a' => (int)$a['id']]) . '#pe-ueb') . '" title="Im Plan zeigen" aria-label="Im Plan zeigen"' . ((int)$a['id'] === $gewaehlt ? ' aria-current="true"' : '') . '>' . Ansicht::ico('kalender') . '</a>'
                 . '<input type="text" name="antwort" maxlength="200" placeholder="Antwort (freiwillig)" aria-label="Antwort an ' . self::h($m['name']) . '">'
-                . '<button class="ib haupt" type="submit" name="ja" value="1" title="Genehmigen" aria-label="Genehmigen">' . Ansicht::ico('haken') . '</button>'
+                . '<button class="ib haupt" type="submit" name="ja" value="1" aria-label="Genehmigen"' . ($frage ? ' data-frage="Trotzdem genehmigen?" title="Genehmigen – ' . self::h(implode(' ', $frage)) . '"' : ' title="Genehmigen"') . '>' . Ansicht::ico('haken') . '</button>'
                 . '<button class="ib rot" type="submit" name="ja" value="0" title="Ablehnen" aria-label="Ablehnen">' . Ansicht::ico('schliessen') . '</button></form></div>';
         }
         return $o;
@@ -340,8 +358,14 @@ final class UrlaubAnsicht {
         $zurueck = self::u(array_filter(['ansicht' => in_array($get['ansicht'] ?? '', ['jahr', 'antraege'], true) ? $get['ansicht'] : '', 'monat' => is_string($get['monat'] ?? null) ? $get['monat'] : '']));
         $arten = $leitung ? Urlaub::ARTEN : array_intersect_key(Urlaub::ARTEN, array_flip(Urlaub::SELBST));
         $o = '<section class="card"><h2>' . ($leitung ? 'Abwesenheit eintragen oder beantragen' : 'Urlaub oder Freizeitausgleich beantragen') . '</h2>';
-        if ($leitung) $o .= '<p class="muted">Was Sie hier eintragen, gilt sofort als genehmigt. Bei „Krank“ wird kein Grund gespeichert; andere sehen im Plan nur „abwesend“.</p>';
+        if ($leitung) $o .= '<p class="muted">Was Sie hier eintragen, gilt sofort als genehmigt. Bei „Krank“ und „Mutterschutz / Beschäftigungsverbot“ wird kein Grund gespeichert; andere sehen im Plan nur „abwesend“.</p>';
         elseif ($ich) $o .= '<p class="muted">Frei in ' . substr($heute, 0, 4) . ': <strong>' . self::h(Personal::komma(Urlaub::konto($ich, (int)substr($heute, 0, 4))['frei'], 1)) . ' Tage</strong>. Die Praxisleitung entscheidet über den Antrag; Sie sehen das Ergebnis hier und auf der Startseite.</p>';
+        $sp = array_values(array_filter(Urlaub::sperren(), static function (array $s) use ($leitung, $ich): bool { return $leitung || !$ich || $s['fuer'] === '' || $s['fuer'] === (string)$ich['art']; }));
+        if ($sp) {
+            $o .= '<p class="pe-klein" id="pe-sperren"><strong>Urlaubssperre:</strong> ' . implode('; ', array_map(static fn(array $s): string => self::h(Urlaub::spanne($s['von'], $s['bis']) . ($s['grund'] !== '' ? ' (' . $s['grund'] . ')' : '')
+                . ($leitung && $s['fuer'] !== '' ? ' – nur ' . Personal::ARTEN[$s['fuer']] : '')), array_slice($sp, 0, 6))) . '. '
+                . ($leitung ? 'Sie können trotzdem eintragen.' : 'In dieser Zeit lässt sich kein Urlaub und kein Freizeitausgleich beantragen.') . '</p>';
+        }
         $o .= Ansicht::form('urlaub-antrag', [], 'pe-form', $zurueck) . '<div class="pe-felder">';
         if ($leitung) {
             $namen = [];
@@ -351,7 +375,9 @@ final class UrlaubAnsicht {
         $o .= Ansicht::wahl('Art', 'art', $arten, 'urlaub') . Ansicht::feld('Erster Tag', 'von', $von, 'date', ' required data-pe-von' . ($leitung ? '' : ' min="' . $heute . '"'))
             . Ansicht::feld('Letzter Tag', 'bis', $datum($get['bis'] ?? '') ?: $von, 'date', ' data-pe-bis' . ($leitung ? '' : ' min="' . $heute . '"'))
             . Ansicht::wahl('Halber Tag ' . Ansicht::hilfe('Nur für einen einzelnen Tag: zählt als halber Urlaubstag.'), 'halb', Urlaub::HALB, '')
-            . Ansicht::feld('Notiz (freiwillig)', 'notiz', '', 'text', ' maxlength="200"') . '</div>' . self::zeitraum($heute, $leitung)
+            . Ansicht::feld('Notiz (freiwillig)', 'notiz', '', 'text', ' maxlength="200"')
+            . ($leitung ? Ansicht::wahl('Bei „Krank“: Bescheinigung ' . Ansicht::hilfe('Vermerk, ob die Arbeitsunfähigkeitsbescheinigung vorliegt (elektronisch bei der Krankenkasse abgerufen oder auf Papier). Es wird nie eine Diagnose gespeichert. Fehlt der Vermerk ab dem vierten Kalendertag, erinnert Praxisherz unter Team → Zeiten.'), 'au', Urlaub::AU, '') : '')
+            . '</div>' . self::zeitraum($heute, $leitung, $leitung ? null : $ich)
             . '<p class="actions"><button class="primary">' . ($leitung ? 'Eintragen' : 'Antrag stellen') . '</button> <a class="button secondary" href="' . self::h($zurueck) . '">Abbrechen</a></p></form></section>';
         return $o;
     }
@@ -360,11 +386,11 @@ final class UrlaubAnsicht {
      * Kalender unter dem Antrag: Das Skript zeichnet die Monate, der erste Klick setzt den ersten, der zweite den letzten Tag, der Zeitraum
      * dazwischen ist markiert. Ohne Skript bleibt der Kasten verborgen, die beiden Datumsfelder genügen.
      */
-    private static function zeitraum(string $heute, bool $leitung): string {
+    private static function zeitraum(string $heute, bool $leitung, ?array $m = null): string {
         $pt = Urlaub::praxistage();
         $ab = $leitung ? Zeiten::plus($heute, -400) : $heute;
         $nah = static fn(array $tage): array => array_filter($tage, static fn(string $d): bool => $d >= $ab && $d <= Zeiten::plus($heute, 800), ARRAY_FILTER_USE_KEY);
-        $daten = ['feiertag' => $nah($pt['feiertag']), 'zu' => array_keys($nah($pt['zu']))];
+        $daten = ['feiertag' => $nah($pt['feiertag']), 'zu' => array_keys($nah($pt['zu'])), 'sperre' => $m ? array_keys(Urlaub::sperrtage($m, $ab, Zeiten::plus($heute, 800))) : []];
         return '<div class="pe-zr" data-pe-zeitraum data-heute="' . $heute . '"' . ($leitung ? '' : ' data-min="' . $heute . '"') . ' hidden>'
             . '<script type="application/json">' . json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . '</script></div>';
     }
@@ -382,8 +408,8 @@ final class UrlaubAnsicht {
         if (self::darf()) {
             $k = Urlaub::konto($m, $jahr);
             $o .= '<section class="card"><h2>Urlaubskonto ' . $jahr . ' anpassen</h2>' . Ansicht::form('urlaub-jahr', ['ma' => $m['id'], 'jahr' => $jahr], 'pe-form', $hier) . '<div class="pe-felder">'
-                . Ansicht::feld('Rest aus dem Vorjahr in Tagen ' . Ansicht::hilfe('Leer = automatisch aus dem Vorjahr übernehmen. Tragen Sie hier den Rest ein, wenn das Vorjahr noch nicht in Praxisherz geführt wurde.'), 'uebertrag',
-                    $k['uebertrag_fest'] ? Personal::komma($k['uebertrag'], 1) : '', 'text', ' inputmode="decimal" maxlength="5" placeholder="' . self::h(Personal::komma($k['uebertrag'], 1)) . ' (automatisch)"')
+                . Ansicht::feld('Rest aus dem Vorjahr in Tagen ' . Ansicht::hilfe('Leer = automatisch aus dem Vorjahr übernehmen. Tragen Sie hier den Rest ein, wenn das Vorjahr noch nicht in Praxisherz geführt wurde. Mit Minus, wenn im Vorjahr mehr Urlaub genommen wurde, als zustand.'), 'uebertrag',
+                    $k['uebertrag_fest'] ? Personal::komma($k['uebertrag'], 1) : '', 'text', ' maxlength="6" placeholder="' . self::h(Personal::komma($k['uebertrag'], 1)) . ' (automatisch)"')
                 . Ansicht::feld('Korrektur in Tagen ' . Ansicht::hilfe('Zusätzliche Tage (z. B. Sonderurlaub) oder mit Minus ein Abzug. Gilt nur für dieses Jahr.'), 'zusatz', $k['zusatz'] != 0.0 ? Personal::komma($k['zusatz'], 1) : '', 'text', ' inputmode="decimal" maxlength="6"')
                 . Ansicht::feld('Notiz', 'notiz', $k['notiz'], 'text', ' maxlength="200"') . '</div><p class="actions"><button class="primary">Speichern</button></p></form></section>';
         }
@@ -397,7 +423,8 @@ final class UrlaubAnsicht {
         $team = Personal::liste(true, $heute);
         $bel = Urlaub::belegung("$jahr-01-01", "$jahr-12-31");
         $pt = Urlaub::praxistage();
-        $mind = (int)Urlaub::einstellung('urlaub_mindest');
+        $mind = Urlaub::mindest();
+        $gesperrt = Urlaub::sperrtage($m, "$jahr-01-01", "$jahr-12-31");
         $o = '<section class="card"><div class="pe-plan-kopf"><h2>' . ($fremd ? self::h($m['name']) . ' · ' : 'Mein Jahr ') . $jahr . '</h2><span class="pe-fuell"></span>'
             . '<a class="button secondary" href="' . self::h(self::u($q + ['jahr' => $jahr - 1]) . $anker) . '">‹ ' . ($jahr - 1) . '</a><a class="button secondary" href="' . self::h(self::u($q + ['jahr' => $jahr + 1]) . $anker) . '">' . ($jahr + 1) . ' ›</a>'
             . ($mark ? '</div><div class="pe-jahr">' : '<a class="button primary mit-icon" href="' . self::h(self::u(['neu' => 1, 'ansicht' => 'jahr', 'ma' => $fremd ? $m['id'] : 0])) . '">' . Ansicht::ico('plus') . ($fremd ? 'Abwesenheit eintragen' : 'Urlaub beantragen') . '</a></div><div class="pe-jahr">');
@@ -419,7 +446,13 @@ final class UrlaubAnsicht {
                     // Wird es eng, wenn diese Person auch noch fehlt?
                     $b = Urlaub::besetzung($team, $d, $bel);
                     $andere = count(array_filter($b['weg'], fn($id) => $id !== $m['id']));
-                    if ($mind > 0 ? $b['da'] - 1 < $mind : $andere >= 2) { $kl .= ' eng'; $text = trim($text . ' ' . $andere . ' schon weg'); }
+                    $k = Urlaub::knapp($b, $mind, $m);
+                    if ($mind ? (bool)$k : $andere >= 2) { $kl .= ' eng'; $text = trim($text . ' ' . $andere . ' schon weg' . ($k ? ' · ohne diesen Tag: ' . Urlaub::knappText($k) : '')); }
+                }
+                if ($frei && isset($gesperrt[$d])) {
+                    $kl .= ' sp';
+                    $text = trim($text . ' Urlaubssperre' . ($gesperrt[$d] !== '' ? ': ' . $gesperrt[$d] : ''));
+                    if (!$fremd) $frei = false;   // die Praxisleitung trägt für andere weiter ein
                 }
                 $tag = (int)substr($d, 8, 2);
                 if ($mark && $d >= $mark['von'] && $d <= $mark['bis'] && $arbeit) { $kl .= ' pe-dieser'; $frei = false; }
@@ -428,7 +461,7 @@ final class UrlaubAnsicht {
             }
             $o .= '</div></div>';
         }
-        return $o . '</div>' . self::legende(true, (bool)$mark) . ($mark ? '' : '<p class="muted pe-klein">Einen freien Tag antippen, um ab diesem Tag ' . ($fremd ? 'etwas einzutragen' : 'Urlaub oder Freizeitausgleich zu beantragen') . '. Den letzten Tag wählen Sie danach im Kalender des Antrags.</p>') . '</section>';
+        return $o . '</div>' . self::legende(true, (bool)$mark, (bool)$gesperrt) . ($mark ? '' : '<p class="muted pe-klein">Einen freien Tag antippen, um ab diesem Tag ' . ($fremd ? 'etwas einzutragen' : 'Urlaub oder Freizeitausgleich zu beantragen') . '. Den letzten Tag wählen Sie danach im Kalender des Antrags.</p>') . '</section>';
     }
 
     // ---- Stundenkonto -----------------------------------------------------------------------------------------------------------
@@ -446,16 +479,17 @@ final class UrlaubAnsicht {
         $o .= '</table></div><p class="muted pe-klein">Soll = Wochenstunden geteilt durch die Arbeitstage laut Vertrag. Feiertage, Urlaub, Krankheit, Fortbildung und Berufsschule senken das Soll; ein Freizeitausgleich (FZA) nicht. Der heutige Tag zählt ab morgen.</p></section>';
         $o .= '<section class="card"><h2>Buchungen</h2>';
         if ($v['buchungen']) {
-            $o .= '<div class="pe-breit"><table><tr><th>Datum</th><th class="pe-zahl">Stunden</th><th>Grund</th><th>von</th><th></th></tr>';
+            $o .= '<div class="pe-breit"><table><tr><th>Datum</th><th>Art</th><th class="pe-zahl">Stunden</th><th>Grund</th><th>von</th><th></th></tr>';
             foreach ($v['buchungen'] as $b) {
-                $o .= '<tr><td>' . Personal::d((string)$b['datum']) . '</td><td class="pe-zahl">' . Konto::text((int)$b['minuten']) . '</td><td>' . self::h((string)$b['grund']) . '</td><td>' . self::h((string)$b['name']) . '</td><td class="pe-zahl">'
+                $o .= '<tr><td>' . Personal::d((string)$b['datum']) . '</td><td>' . self::h(Konto::ARTEN[(string)($b['art'] ?? 'korrektur')][0] ?? 'Korrektur') . '</td><td class="pe-zahl">' . Konto::text((int)$b['minuten']) . '</td><td>' . self::h((string)$b['grund']) . '</td><td>' . self::h((string)$b['name']) . '</td><td class="pe-zahl">'
                     . (self::darf() ? Ansicht::form('konto-buchung-loeschen', ['id' => (int)$b['id']], 'inline', $hier) . Ansicht::muell('Buchung löschen', 'Buchung löschen?') . '</form>' : '') . '</td></tr>';
             }
             $o .= '</table></div>';
         } else $o .= '<p class="muted leerstand">Keine Buchungen. Startwert, Auszahlungen und Korrekturen trägt die Praxisleitung hier ein.</p>';
         if (self::darf()) {
             $o .= '<h3>Neue Buchung</h3>' . Ansicht::form('konto-buchen', ['ma' => $m['id']], 'pe-form', $hier) . '<div class="pe-felder">' . Ansicht::feld('Datum', 'datum', Urlaub::heute(), 'date', ' required')
-                . Ansicht::feld('Stunden (z. B. 12:30 oder −8)', 'stunden', '', 'text', ' required maxlength="8"') . Ansicht::feld('Grund (z. B. Startwert, Auszahlung)', 'grund', '', 'text', ' required maxlength="200"')
+                . Ansicht::wahl('Art ' . Ansicht::hilfe('Auszahlung und Verfall ziehen die Stunden immer ab, auch ohne Minuszeichen. Ausgezahlte Stunden stehen im Export fürs Lohnbüro. Startwert und Korrektur buchen mit dem eingegebenen Vorzeichen.'), 'art', array_map(fn($x) => $x[0], Konto::ARTEN), 'korrektur')
+                . Ansicht::feld('Stunden (z. B. 12:30 oder −8)', 'stunden', '', 'text', ' required maxlength="8"') . Ansicht::feld('Grund (z. B. laut Absprache vom …)', 'grund', '', 'text', ' required maxlength="200"')
                 . '</div><p class="actions"><button class="primary">Buchen</button></p></form>';
         }
         return $o . '</section>';
@@ -516,7 +550,7 @@ final class UrlaubAnsicht {
         foreach ($team as $m) {
             $k = Urlaub::konto($m, $jahr);
             $o .= '<tr><td><a href="' . self::h(self::u(['ansicht' => 'jahr', 'ma' => $m['id'], 'jahr' => $jahr])) . '">' . self::h($m['name']) . '</a></td><td class="pe-zahl">' . $t($k['anspruch'] + $k['zusatz']) . '</td><td class="pe-zahl">' . $t($k['uebertrag'])
-                . ($k['verfallen'] > 0 ? ' <small class="muted">(' . $t($k['verfallen']) . ' verfallen)</small>' : '') . '</td><td class="pe-zahl">' . $t($k['genommen']) . '</td><td class="pe-zahl">' . $t($k['geplant']) . '</td><td class="pe-zahl">' . $t($k['beantragt'])
+                . ($k['verfallen'] > 0 ? ' <small class="muted">(' . $t($k['verfallen']) . ' verfallen)</small>' : '') . ($k['bleibt'] > 0 ? ' <small class="muted">(' . $t($k['bleibt']) . ' ohne Hinweis nicht verfallen)</small>' : '') . '</td><td class="pe-zahl">' . $t($k['genommen']) . '</td><td class="pe-zahl">' . $t($k['geplant']) . '</td><td class="pe-zahl">' . $t($k['beantragt'])
                 . '</td><td class="pe-zahl' . ($k['frei'] < 0 ? ' pe-minus' : '') . '"><strong>' . $t($k['frei']) . '</strong></td>';
             if ($konto) {
                 $s = Konto::fuer($m) ? Konto::stand($m) : null;
@@ -548,7 +582,8 @@ final class UrlaubAnsicht {
             . Ansicht::form('urlaub-einst', [], 'pe-form', Ansicht::u('/einstellungen') . '#urlaub') . '<div class="pe-felder">'
             . Ansicht::feld('Resturlaub verfällt am (Tag.Monat, leer = nie)', 'urlaub_verfall', $v !== '' ? substr($v, 3, 2) . '.' . substr($v, 0, 2) . '.' : '', 'text', ' maxlength="6" placeholder="31.03."')
             . Ansicht::feld('Erstes vollständig geführtes Jahr ' . Ansicht::hilfe('Aus diesem Jahr und allen späteren geht der Resturlaub automatisch ins nächste Jahr. Für das Jahr davor tragen Sie den Rest je Person von Hand ein (Übersicht → Name → Urlaubskonto anpassen).'), 'urlaub_start', (string)Urlaub::startjahr(), 'number', ' min="2000" max="2100" required')
-            . Ansicht::feld('Mindestbesetzung (Personen, 0 = nicht prüfen) ' . Ansicht::hilfe('Sind an einem Tag weniger Personen anwesend, steht die Zahl im Monatsplan rot und der Antrag ist markiert. Genehmigen bleibt möglich.'), 'urlaub_mindest', Urlaub::einstellung('urlaub_mindest'), 'number', ' min="0" max="200" required')
+            . Ansicht::feld('Mindestbesetzung insgesamt (Personen, 0 = nicht prüfen) ' . Ansicht::hilfe('Sind an einem Tag weniger Personen anwesend, steht die Zahl im Monatsplan rot. Am Antrag stehen die betroffenen Tage, und Genehmigen fragt nach; es bleibt möglich. Offene Anträge anderer zählen dabei schon als abwesend. Zusätzlich können Sie darunter je Berufsgruppe eine eigene Zahl verlangen, zum Beispiel mindestens 2 MFA; geprüft wird jede Zahl über 0.'), 'urlaub_mindest', Urlaub::einstellung('urlaub_mindest'), 'number', ' min="0" max="200" required')
+            . implode('', array_map(static fn(string $art, string $name): string => Ansicht::feld('Mindestbesetzung ' . self::h($name) . ' (0 = nicht prüfen)', 'urlaub_mindest_' . $art, Urlaub::einstellung('urlaub_mindest_' . $art), 'number', ' min="0" max="200" required'), array_keys(Personal::ARTEN), Personal::ARTEN))
             . Ansicht::feld('Stundenkonto führen ab (leer = kein Stundenkonto) ' . Ansicht::hilfe('Ab diesem Tag wird die gestempelte Zeit gegen das Soll aus dem Vertrag gerechnet. Wählen Sie einen Tag, ab dem alle zuverlässig stempeln, und tragen Sie vorhandene Plus- oder Minusstunden je Person als Buchung „Startwert“ ein.'),
                 'konto_ab', Konto::ab(), 'date')
             . Ansicht::wahl('Bruchteile von Urlaubstagen ' . Ansicht::hilfe('Entsteht beim Umrechnen auf Teilzeit oder bei einem angefangenen Jahr ein Bruchteil, wird ab einem halben Tag auf einen ganzen Tag aufgerundet (§ 5 Abs. 2 Bundesurlaubsgesetz). Kleinere Bruchteile bleiben nach dem Gesetz stehen; abgerundet wird nur, wenn Ihr Tarif- oder Arbeitsvertrag das vorsieht.'), 'urlaub_rundung', Urlaub::RUNDUNG, Urlaub::einstellung('urlaub_rundung'))
@@ -556,8 +591,30 @@ final class UrlaubAnsicht {
             . Ansicht::wahl('Silvester (31.12.)', 'urlaub_3112', Urlaub::HALBTAGE, Urlaub::einstellung('urlaub_3112'))
             . Ansicht::feld('Zusatzurlaub ab Alter (Jahre) ' . Ansicht::hilfe('Ab dem Kalenderjahr, in dem jemand dieses Alter erreicht, kommen die Zusatztage zum Urlaub der 5-Tage-Woche dazu. Gilt für Vertragsstände mit dem Haken „umrechnen“; das Geburtsdatum muss in den Stammdaten stehen.'), 'urlaub_alter', Urlaub::einstellung('urlaub_alter'), 'number', ' min="18" max="70" required')
             . Ansicht::feld('Zusatztage ab diesem Alter (0 = keine)', 'urlaub_alter_tage', Urlaub::einstellung('urlaub_alter_tage'), 'number', ' min="0" max="10" required') . '</div>'
+            . '<label class="check"><input type="checkbox" name="urlaub_verfall_hinweis" value="1"' . (Urlaub::einstellung('urlaub_verfall_hinweis') === '1' ? ' checked' : '') . '> Resturlaub verfällt nur, wenn der Hinweis auf den Verfall vorher bestätigt oder als übergeben vermerkt wurde '
+                . Ansicht::hilfe('An: Wer bis zum Verfallstag nicht auf den drohenden Verfall hingewiesen wurde, behält den Rest aus dem Vorjahr; er geht ins nächste Jahr und steht dort wieder im Hinweis. '
+                    . 'Den Hinweis bestätigt die Person selbst (Startseite und Urlaub), oder Sie vermerken unter Urlaub → Übersicht, dass Sie ihn übergeben haben. Aus: Der Rest verfällt am Verfallstag in jedem Fall. Nicht rechtlich geprüft.') . '</label>'
             . '<label class="check"><input type="checkbox" name="urlaub_mail" value="1"' . (Urlaub::einstellung('urlaub_mail') === '1' ? ' checked' : '') . '> Neue Anträge per E-Mail melden (an die Adressen unter „Erinnerungen“)</label>'
-            . '<p class="actions"><button class="primary">Speichern</button></p></form></details>';
+            . '<p class="actions"><button class="primary">Speichern</button></p></form>' . self::sperrenTeil() . '</details>';
+    }
+
+    /** Urlaubssperren in den Einstellungen: Liste der kommenden und Formular für eine neue. */
+    private static function sperrenTeil(): string {
+        $hier = Ansicht::u('/einstellungen') . '#urlaubssperren';
+        $o = '<h3 id="urlaubssperren">Urlaubssperren ' . Ansicht::hilfe('In einer Urlaubssperre kann niemand Urlaub oder Freizeitausgleich beantragen, zum Beispiel zum Quartalsbeginn oder solange eine Kollegin fehlt. '
+            . 'Sie selbst können in dieser Zeit weiter Abwesenheiten eintragen. Schon genehmigter Urlaub bleibt; ein offener Antrag ist in der Liste der Anträge markiert.') . '</h3>';
+        $l = Urlaub::sperren();
+        if ($l) {
+            $o .= '<div class="pe-breit"><table><tr><th>Zeitraum</th><th>Grund</th><th>Gilt für</th><th></th></tr>';
+            foreach ($l as $s) {
+                $o .= '<tr><td>' . self::h(Urlaub::spanne($s['von'], $s['bis'])) . '</td><td>' . self::h($s['grund']) . '</td><td>' . self::h($s['fuer'] === '' ? 'alle' : Personal::ARTEN[$s['fuer']] ?? $s['fuer']) . '</td><td class="pe-zahl">'
+                    . Ansicht::form('sperre-loeschen', ['id' => $s['id']], 'inline', $hier) . Ansicht::muell('Urlaubssperre löschen', 'Urlaubssperre löschen?') . '</form></td></tr>';
+            }
+            $o .= '</table></div>';
+        } else $o .= '<p class="muted leerstand">Keine Urlaubssperre eingetragen.</p>';
+        return $o . Ansicht::form('sperre-neu', [], 'pe-form', $hier) . '<div class="pe-felder">' . Ansicht::feld('Erster Tag', 'von', '', 'date', ' required min="' . Urlaub::heute() . '"') . Ansicht::feld('Letzter Tag', 'bis', '', 'date', ' required min="' . Urlaub::heute() . '"')
+            . Ansicht::feld('Grund (freiwillig, sehen alle)', 'grund', '', 'text', ' maxlength="80" placeholder="z. B. Quartalsbeginn"') . Ansicht::wahl('Gilt für', 'fuer', ['' => 'alle'] + Personal::ARTEN, '')
+            . '</div><p class="actions"><button class="primary">Urlaubssperre eintragen</button></p></form>';
     }
 
     /** Hinweise für „Mein Überblick“: offene Anträge (Praxisleitung) und entschiedene eigene Anträge. */

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Seite „Anrufe“: Live-Übersicht (wer wartet, wer telefoniert, welche Telefone sind frei) und Wählen per Klick.
@@ -11,6 +11,8 @@ namespace KienzleTelefon;
 final class Anrufe {
     /** @var callable|null Nur Tests: statt AMI; bekommt den Aktionsnamen und die Felder, liefert die Nachrichten. */
     public static $ami = null;
+    /** Für Tests: Ersatz für die Rufgruppen der Anlage – fn('lesen') liefert wie Anlage::rufgruppenLesen, fn('schalten', [...]) schaltet. */
+    public static $gruppen = null;
 
     private static function aktion(?Ami &$ami, string $name, array $felder = []): array {
         if (self::$ami) return (self::$ami)($name, $felder);
@@ -49,6 +51,12 @@ final class Anrufe {
                 $menue++;
             }
         }
+        // Warteschlange: wer ist Mitglied, wer hat sich abgemeldet (pausiert)?
+        $mitglied = [];
+        foreach ($schlange as $q) {
+            if (strtolower($q['event'] ?? '') !== 'queuemember' || ($q['queue'] ?? '') !== 'praxis') continue;
+            if (preg_match('#^PJSIP/(\d{2,8})$#D', (string)($q['stateinterface'] ?? $q['location'] ?? ''), $m)) $mitglied[$m[1]] = (string)($q['paused'] ?? '0') === '1' ? 'ab' : 'an';
+        }
         $telefone = [];
         foreach ($nebenstellen as $n) {
             $nr = (string)($n['nummer'] ?? '');
@@ -60,7 +68,7 @@ final class Anrufe {
                 $s === 'NOT_INUSE' => 'frei',
                 default => 'aus',
             };
-            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : ''];
+            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : '', 'schlange' => $mitglied[$nr] ?? ''];
         }
         $warten = [];
         foreach ($schlange as $q) {
@@ -98,7 +106,7 @@ final class Anrufe {
     }
 
     /** Schlüssel des Arbeitsplatzes in plaetze.json („@<id>“; Anmeldenamen beginnen nie mit @) oder '' ohne gewählten Arbeitsplatz. */
-    private static function platzSchluessel(\KienzleModul $k): string {
+    private static function platzSchluessel(\PraxisherzModul $k): string {
         $p = $k->arbeitsplatz();
         return $p !== null && preg_match('/^[A-Za-z0-9_.-]{1,64}$/', $p['id']) ? '@' . $p['id'] : '';
     }
@@ -107,7 +115,7 @@ final class Anrufe {
      * Hot Desking (Wunsch des Nutzers, 02.12.2026): Steht am Arbeitsplatz der Person ein Telefon (Zuordnung Arbeitsplatz → Telefon),
      * gilt dieses von selbst – wer sich an einen anderen Platz setzt, wählt mit dem Telefon dort. Sonst das selbst gewählte Telefon.
      */
-    public static function meinTelefon(\KienzleModul $k, array $cfg): string {
+    public static function meinTelefon(\PraxisherzModul $k, array $cfg): string {
         $alle = array_column($cfg['nebenstellen'] ?? [], 'nummer'); $p = self::plaetze();
         $platz = self::platzSchluessel($k);
         $nr = $platz !== '' ? (string)($p[$platz] ?? '') : '';
@@ -117,13 +125,13 @@ final class Anrufe {
     }
 
     /** Telefon, das fest zum Arbeitsplatz der Person gehört ('' = keines oder kein Arbeitsplatz gewählt). */
-    public static function platzTelefon(\KienzleModul $k, array $cfg): string {
+    public static function platzTelefon(\PraxisherzModul $k, array $cfg): string {
         $platz = self::platzSchluessel($k);
         $nr = $platz !== '' ? (string)(self::plaetze()[$platz] ?? '') : '';
         return in_array($nr, array_column($cfg['nebenstellen'] ?? [], 'nummer'), true) ? $nr : '';
     }
 
-    public static function meinTelefonSetzen(\KienzleModul $k, array $cfg, string $nr, bool $fuerPlatz = false): void {
+    public static function meinTelefonSetzen(\PraxisherzModul $k, array $cfg, string $nr, bool $fuerPlatz = false): void {
         if ($nr !== '' && !in_array($nr, array_column($cfg['nebenstellen'] ?? [], 'nummer'), true)) throw new \InvalidArgumentException('Unbekanntes Telefon.');
         $wer = $k->benutzer();
         if ($fuerPlatz) { $wer = self::platzSchluessel($k); if ($wer === '') throw new \InvalidArgumentException('Bitte zuerst unter „Mein Konto“ den Arbeitsplatz wählen.'); }
@@ -135,8 +143,162 @@ final class Anrufe {
         });
     }
 
+    /** Grund der Abmeldung von der Warteschlange (gleich WS_GRUND in lib/anlage.py und lib/telefon-ereignisse: so wird die Abmeldung gemerkt). */
+    public const WS_GRUND = 'Praxisherz';
+
+    /** Eigenes Telefon (das des Arbeitsplatzes geht vor) an der Warteschlange an- oder abmelden – wie die Taste am Telefon. */
+    public static function warteschlange(\PraxisherzModul $k, array $cfg, bool $an): string {
+        $eigen = self::meinTelefon($k, $cfg);
+        if ($eigen === '') throw new \InvalidArgumentException('Bitte zuerst „Mein Telefon“ wählen.');
+        $ami = null;
+        $r = self::aktion($ami, 'QueuePause', ['Interface' => 'PJSIP/' . $eigen, 'Paused' => $an ? 'false' : 'true', 'Reason' => self::WS_GRUND]);
+        if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Telefon ' . $eigen . ' gehört nicht zur Warteschlange oder die Telefonanlage hat abgelehnt.');
+        // Von Hand geschaltet: Die nächste Anmeldung am PC meldet das Telefon dann nicht mehr von selbst an.
+        if (is_file(Anlage::$data . '/ws-von-selbst.json') && isset(self::vonSelbstAb()[$eigen])) {
+            Anlage::gesperrt('plaetze', static function () use ($eigen): void {
+                $a = self::vonSelbstAb(); unset($a[$eigen]);
+                Anlage::atomar(Anlage::$data . '/ws-von-selbst.json', (string)json_encode((object)$a), 0600);
+            });
+        }
+        return $an ? 'Telefon ' . $eigen . ' ist an der Warteschlange angemeldet.' : 'Telefon ' . $eigen . ' ist von der Warteschlange abgemeldet. Es klingelt bei Anrufen von außen nicht mehr.';
+    }
+
+    // ---- Rufgruppen folgen der Person (Auftrag des Nutzers 11.12.2026) -------------------------------------------
+    // Je Person: in welchen Rufgruppen ihr Telefon klingeln soll. Meldet sie sich an einem Arbeitsplatz an, klingelt dessen Telefon
+    // in diesen Gruppen; wechselt sie den Platz oder meldet sich ab, wird das vorige Telefon dort wieder abgemeldet.
+    public const GRUPPEN = ['normal' => 'Normal', 'specialist' => 'ROT'];
+
+    private static function folgenAlle(): array {
+        $a = json_decode((string)@file_get_contents(Anlage::$data . '/rufgruppen-person.json'), true);
+        return is_array($a) ? array_filter($a, 'is_array') : [];
+    }
+
+    /** Wunsch der Person: ['normal' => bool, 'specialist' => bool, 'telefon' => zuletzt geschaltetes Telefon]. */
+    public static function folgenWunsch(string $login): array {
+        $e = self::folgenAlle()[$login] ?? [];
+        return ['normal' => !empty($e['normal']), 'specialist' => !empty($e['specialist']), 'telefon' => is_string($e['telefon'] ?? null) ? $e['telefon'] : ''];
+    }
+
+    private static function folgenMerken(string $login, ?array $e): void {
+        Anlage::gesperrt('plaetze', static function () use ($login, $e): void {
+            $a = self::folgenAlle();
+            if ($e === null) unset($a[$login]); else $a[$login] = $e;
+            Anlage::atomar(Anlage::$data . '/rufgruppen-person.json', (string)json_encode((object)$a), 0600);
+        });
+    }
+
+    private static function gruppen(string $was, array $p = []): array|string {
+        if (self::$gruppen) return (self::$gruppen)($was, $p);
+        return $was === 'lesen' ? Anlage::rufgruppenLesen() : Anlage::rufgruppeSchalten($p);
+    }
+
+    /** Telefon in den gewünschten Gruppen an- oder abmelden; nur wo zugelassen und nötig. Abmelden nie, wenn dort eine andere Person mit demselben Wunsch sitzt. */
+    private static function folgenSchalten(string $login, string $nr, array $wunsch, bool $an): void {
+        $d = self::gruppen('lesen');
+        if (!is_array($d) || !($d['bereit'] ?? false)) return;
+        $t = null;
+        foreach ($d['telefone'] ?? [] as $x) if (($x['nummer'] ?? '') === $nr) $t = $x;
+        if ($t === null) return;
+        foreach (array_keys(self::GRUPPEN) as $g) {
+            if (!$wunsch[$g] || !($t[$g]['zugelassen'] ?? false) || (bool)($t[$g]['jetzt'] ?? false) === $an) continue;
+            if (!$an) {
+                // Standard-Telefone der Gruppe bleiben; ebenso, wenn noch jemand mit diesem Wunsch an dem Telefon sitzt.
+                if ($t[$g]['standard'] ?? false) continue;
+                foreach (self::folgenAlle() as $wer => $e) if ($wer !== $login && ($e['telefon'] ?? '') === $nr && !empty($e[$g])) continue 2;
+            }
+            self::gruppen('schalten', ['gruppe' => $g, 'nummer' => $nr, 'an' => $an ? '1' : '0', 'revision' => (string)($d['revision'] ?? '')]);
+            $d = self::gruppen('lesen');      // neue Revision für den nächsten Schritt
+            if (!is_array($d) || !($d['bereit'] ?? false)) return;
+        }
+    }
+
+    /** Wunsch speichern und gleich anwenden. */
+    public static function folgenSetzen(\PraxisherzModul $k, array $cfg, bool $normal, bool $rot): string {
+        $login = $k->benutzer();
+        $alt = self::folgenWunsch($login);
+        if ($alt['telefon'] !== '') self::folgenSchalten($login, $alt['telefon'], $alt, false);
+        if (!$normal && !$rot) { self::folgenMerken($login, null); return 'Gespeichert. Ihre Rufgruppen folgen Ihnen nicht mehr.'; }
+        self::folgenMerken($login, ['normal' => $normal, 'specialist' => $rot, 'telefon' => '']);
+        $nr = self::folgen($k, $cfg);
+        return 'Gespeichert.' . ($nr !== '' ? ' Telefon ' . $nr . ' klingelt jetzt in Ihren Rufgruppen.' : ' Sobald Sie an einem Arbeitsplatz mit Telefon angemeldet sind, klingelt dessen Telefon in Ihren Rufgruppen.');
+    }
+
+    /** Nach der Anmeldung oder einem Platzwechsel: voriges Telefon abmelden, jetziges anmelden. Liefert das jetzige Telefon oder ''. */
+    public static function folgen(\PraxisherzModul $k, array $cfg): string {
+        if (!is_file(Anlage::$data . '/rufgruppen-person.json')) return '';
+        $login = $k->benutzer();
+        $w = self::folgenWunsch($login);
+        if (!$w['normal'] && !$w['specialist']) return '';
+        $mein = self::meinTelefon($k, $cfg);
+        if ($mein === $w['telefon']) return $mein;
+        try {
+            if ($w['telefon'] !== '') self::folgenSchalten($login, $w['telefon'], $w, false);
+            if ($mein !== '') self::folgenSchalten($login, $mein, $w, true);
+        } catch (\RuntimeException | \InvalidArgumentException) { return ''; }
+        self::folgenMerken($login, ['normal' => $w['normal'], 'specialist' => $w['specialist'], 'telefon' => $mein]);
+        return $mein;
+    }
+
+    /** Beim Abmelden am PC: das Telefon der Person in ihren Rufgruppen wieder abmelden. */
+    public static function folgenEnde(\PraxisherzModul $k): string {
+        if (!is_file(Anlage::$data . '/rufgruppen-person.json')) return '';
+        $login = $k->benutzer();
+        $w = self::folgenWunsch($login);
+        if ($w['telefon'] === '') return '';
+        try { self::folgenSchalten($login, $w['telefon'], $w, false); } catch (\RuntimeException | \InvalidArgumentException) { return ''; }
+        self::folgenMerken($login, ['normal' => $w['normal'], 'specialist' => $w['specialist'], 'telefon' => '']);
+        return $w['telefon'];
+    }
+
+    /** Einstellung: beim Abmelden am PC das Telefon des Arbeitsplatzes von der Warteschlange abmelden (Vorgabe aus). */
+    public static function abmeldenAn(): bool { return is_file(Anlage::$data . '/ws-abmelden.an'); }
+
+    public static function abmeldenSetzen(bool $an): void {
+        $f = Anlage::$data . '/ws-abmelden.an';
+        if ($an) Anlage::atomar($f, "1\n", 0600); elseif (is_file($f)) unlink($f);
+    }
+
+    /** Marke für den Aufruf beim Abmelden (gilt nur in dieser Sitzung). */
+    public static function abmeldenMarke(string $csrf): string { return hash_hmac('sha256', 'praxisherz-telefon-abmelden', $csrf); }
+
+    /** Telefone, die das Abmelden am PC von der Warteschlange genommen hat (Nummer → Zeit). Die nächste Anmeldung an dem Telefon meldet es wieder an. */
+    private static function vonSelbstAb(): array {
+        $a = json_decode((string)@file_get_contents(Anlage::$data . '/ws-von-selbst.json'), true);
+        return is_array($a) ? array_filter($a, 'is_int') : [];
+    }
+
+    /** Beim Abmelden am PC: eigenes Telefon abmelden, wenn es angemeldet ist. Liefert die Nummer oder ''. */
+    public static function beimAbmelden(\PraxisherzModul $k, array $cfg): string {
+        $eigen = self::abmeldenAn() ? self::meinTelefon($k, $cfg) : '';
+        if ($eigen === '') return '';
+        $ami = null;
+        $r = self::aktion($ami, 'QueuePause', ['Interface' => 'PJSIP/' . $eigen, 'Paused' => 'true', 'Reason' => self::WS_GRUND]);
+        if (strtolower($r[0]['response'] ?? '') !== 'success') return '';
+        Anlage::gesperrt('plaetze', static function () use ($eigen): void {
+            $a = self::vonSelbstAb(); $a[$eigen] = time();
+            Anlage::atomar(Anlage::$data . '/ws-von-selbst.json', (string)json_encode($a), 0600);
+        });
+        return $eigen;
+    }
+
+    /** Nach der Anmeldung: hat das Abmelden am PC das eigene Telefon von der Warteschlange genommen, meldet es sich wieder an. */
+    public static function nachAnmeldung(\PraxisherzModul $k, array $cfg): string {
+        if (!is_file(Anlage::$data . '/ws-von-selbst.json')) return '';
+        $eigen = self::meinTelefon($k, $cfg);
+        if ($eigen === '' || !isset(self::vonSelbstAb()[$eigen])) return '';
+        try {
+            $ami = null;
+            self::aktion($ami, 'QueuePause', ['Interface' => 'PJSIP/' . $eigen, 'Paused' => 'false', 'Reason' => self::WS_GRUND]);
+        } catch (\RuntimeException) { return ''; }
+        Anlage::gesperrt('plaetze', static function () use ($eigen): void {
+            $a = self::vonSelbstAb(); unset($a[$eigen]);
+            Anlage::atomar(Anlage::$data . '/ws-von-selbst.json', (string)json_encode((object)$a), 0600);
+        });
+        return $eigen;
+    }
+
     /** Wählen: erst klingelt das eigene Telefon, nach dem Abheben wählt die Anlage die Nummer. */
-    public static function waehlen(\KienzleModul $k, array $cfg, string $nummer): string {
+    public static function waehlen(\PraxisherzModul $k, array $cfg, string $nummer): string {
         $eigen = self::meinTelefon($k, $cfg);
         if ($eigen === '') throw new \InvalidArgumentException('Bitte zuerst oben „Mein Telefon“ wählen.');
         $nr = self::nummerNormal($nummer);

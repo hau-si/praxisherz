@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Score-Mappe eines Patienten: gemerkte Angaben (Größe, Gewicht, Laborwerte … – einmal eingeben, in allen Scores vorbelegt), die gerechneten
@@ -41,7 +41,7 @@ final class Mappe {
     // ---- Gemerkte Angaben ---------------------------------------------------------------------------------------------------
 
     /** @return array<string, array{w:float, z:int, q:string}> Kennung → Wert, Zeit, Quelle (eingabe|score|fragebogen) */
-    public static function angaben(\KienzleModul $k, string $schluessel): array {
+    public static function angaben(\PraxisherzModul $k, string $schluessel): array {
         if ($schluessel === '') return [];
         $s = Speicher::pdo()->prepare('SELECT daten FROM score_angaben WHERE patient = ?');
         $s->execute([$schluessel]);
@@ -75,7 +75,7 @@ final class Mappe {
     }
 
     /** Merkt Angaben (Kennung → geprüfter Wert oder null zum Löschen). */
-    public static function angabenSetzen(\KienzleModul $k, string $schluessel, array $neu, string $quelle, ?int $jetzt = null): void {
+    public static function angabenSetzen(\PraxisherzModul $k, string $schluessel, array $neu, string $quelle, ?int $jetzt = null): void {
         if ($schluessel === '' || !$neu) return;
         $jetzt ??= time();
         $alt = self::angaben($k, $schluessel);
@@ -95,7 +95,7 @@ final class Mappe {
      * Größe und Gewicht, die der Patient selbst in einem Fragebogen angegeben hat (jüngster ausgefüllter Bogen), übernehmen, wenn sie neuer
      * sind als das Gemerkte. T2med selbst lässt Messwerte nicht lesen.
      */
-    public static function ausFragebogen(\KienzleModul $k, array $p): void {
+    public static function ausFragebogen(\PraxisherzModul $k, array $p): void {
         if ($p['schluessel'] === '') return;
         $pdo = Speicher::pdo();
         if ($p['pid'] !== '') {
@@ -133,7 +133,7 @@ final class Mappe {
      * Rechnet den Score und legt ihn in die Mappe. Verlangt Name und Geburtsdatum und einen vollständig ausgefüllten Score.
      * @return array Zeile des Verlaufs
      */
-    public static function speichern(\KienzleModul $k, array $p, array $score, array $antworten, string $wer, ?int $jetzt = null, mixed $kommentar = ''): array {
+    public static function speichern(\PraxisherzModul $k, array $p, array $score, array $antworten, string $wer, ?int $jetzt = null, mixed $kommentar = ''): array {
         $jetzt ??= time();
         if ($p['schluessel'] === '') throw new \InvalidArgumentException('Zum Merken bitte Name und Geburtsdatum des Patienten angeben (oder den Patienten aus T2med öffnen).');
         $r = Scores::rechnen($score['titel'], $score['daten'], $antworten, $p, $jetzt, $kommentar);
@@ -153,7 +153,7 @@ final class Mappe {
         return self::verlaufZeile($k, ['id' => $id, 'score_id' => $score['id'], 'zeit' => $jetzt, 'von' => $wer, 'daten' => $k->verschluesseln((string)json_encode($daten, JSON_UNESCAPED_UNICODE), self::ZWECK), 'abgelegt' => 0]);
     }
 
-    private static function verlaufZeile(\KienzleModul $k, array $z): ?array {
+    private static function verlaufZeile(\PraxisherzModul $k, array $z): ?array {
         try {
             $d = json_decode($k->entschluesseln((string)$z['daten'], self::ZWECK), true);
         } catch (\Throwable) {
@@ -168,7 +168,7 @@ final class Mappe {
     }
 
     /** @return list<array> jüngste zuerst */
-    public static function verlauf(\KienzleModul $k, string $schluessel): array {
+    public static function verlauf(\PraxisherzModul $k, string $schluessel): array {
         if ($schluessel === '') return [];
         $s = Speicher::pdo()->prepare('SELECT * FROM score_ergebnisse WHERE patient = ? ORDER BY zeit DESC, id DESC LIMIT ' . self::MAX_VERLAUF);
         $s->execute([$schluessel]);
@@ -190,7 +190,7 @@ final class Mappe {
      * Schreibt die gewählten, noch nicht abgelegten Scores als einen Akteneintrag in die T2med-Akte.
      * @return int Anzahl der abgelegten Scores
      */
-    public static function ablegen(\KienzleModul $k, Fhir $fhir, array $p, array $ids, ?int $jetzt = null): int {
+    public static function ablegen(\PraxisherzModul $k, Fhir $fhir, array $p, array $ids, ?int $jetzt = null): int {
         $jetzt ??= time();
         if ($p['kontext'] === '') throw new \InvalidArgumentException('Zum Ablegen den Patienten in T2med öffnen und dort „Fragebogen“ klicken.');
         $token = Start::token($k, $p['kontext'], $jetzt);

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleTelefon;
+namespace PraxisherzTelefon;
 
 /**
  * Telefonbuch: Patienten (aus einer Liste von T2med eingelesen oder von Hand) und feste Nummern (Apotheken, Labor …) mit Name,
@@ -89,7 +89,7 @@ final class Verzeichnis {
     private static function auftragDatei(): string { return self::ordner() . '/laden.json'; }
 
     /** Aufruf aus T2med über den Starter: Ladeauftrag anlegen; liefert den Link (#launch=…) für den Browser. */
-    public static function starten(array $eingabe, T2med $t2med, \KienzleModul $k, string $host, ?int $jetzt = null): array {
+    public static function starten(array $eingabe, T2med $t2med, \PraxisherzModul $k, string $host, ?int $jetzt = null): array {
         if (self::$ausgesetzt) throw new \RuntimeException('Das Laden des Telefonverzeichnisses ist vorübergehend ausgesetzt: Bei T2med muss erst geklärt werden, '
             . 'ob ein Komplettabgleich aller Patienten erlaubt ist. Bereits geladene Namen und die Suche funktionieren weiter.');
         $jetzt ??= time();
@@ -106,7 +106,7 @@ final class Verzeichnis {
         $auftrag = ['code' => hash('sha256', $code), 'basis' => $url, 'naechste' => $url . '/Patient', 'token' => $k->verschluesseln($token, 't2med-token'),
             'seiten' => 0, 'anzahl' => 0, 'start' => $jetzt, 'bis' => $jetzt + self::GUELTIG, 'fehler' => ''];
         self::auftragSchreiben($auftrag);
-        return ['url' => 'https://' . $host . '/#launch=' . $code . '&m=telefon'];
+        return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
     }
 
     private static function auftragSchreiben(array $a): void {
@@ -165,7 +165,7 @@ final class Verzeichnis {
      * Ein Schritt des Ladens (aufgerufen von der Seite, bis „fertig“): höchstens $maxSeiten Seiten oder $sekunden Sekunden.
      * Der Code aus dem Aufruf muss passen (nur der Browser, der aus T2med kam, lädt weiter).
      */
-    public static function schritt(string $code, T2med $t2med, \KienzleModul $k, int $maxSeiten = 20, int $sekunden = 12): array {
+    public static function schritt(string $code, T2med $t2med, \PraxisherzModul $k, int $maxSeiten = 20, int $sekunden = 12): array {
         $a = self::auftrag();
         if (!$a || !preg_match('/^[0-9a-f]{64}$/D', $code) || !hash_equals((string)$a['code'], hash('sha256', $code))) {
             throw new \InvalidArgumentException('Kein Laden des Telefonverzeichnisses offen. Bitte frisch aus T2med starten.');
@@ -321,6 +321,47 @@ final class Verzeichnis {
         $liste = array_values($art === '' ? $treffer : array_filter($treffer, fn($z) => $z['art'] === $art));
         usort($liste, fn($a, $b) => [$a['nachname'], $a['vorname']] <=> [$b['nachname'], $b['vorname']]);
         return self::mitTelefonen(array_slice($liste, 0, $max));
+    }
+
+    /**
+     * Patientenwahl der anderen Module (Bauteil der Basis, Praxisherz.patientWahl): nur Patienten, jedes Wort muss passen –
+     * Ziffernfolge bis 12 Stellen = Patientennummer, TT.MM.JJJJ = Geburtsdatum, sonst Namensteil. Liefert nur Nummer, Namen und
+     * Geburtsdatum (keine Telefonnummern, keine festen Nummern). Ohne passenden Namensteil nur bei genauer Nummer oder genauem Datum.
+     * @return list<array{nummer:string,vorname:string,nachname:string,geburt:string}>
+     */
+    public static function patientWahl(string $q, int $max = 10): array {
+        $db = self::db();
+        $q = trim(mb_substr($q, 0, 100));
+        if (!$db || $q === '') return [];
+        $wo = ["art = 'patient'"]; $werte = [];
+        foreach (array_slice(preg_split('/[\s,]+/u', $q) ?: [], 0, 5) as $w) {
+            if ($w === '') continue;
+            if (preg_match('/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/D', $w, $m) && checkdate((int)$m[2], (int)$m[1], (int)$m[3])) {
+                $wo[] = 'geburt = ?'; $werte[] = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+            } elseif (preg_match('/^\d{1,12}$/D', $w)) {
+                $wo[] = '(nummer = ? OR nummer = ?)'; $werte[] = $w; $werte[] = ltrim($w, '0') !== '' ? ltrim($w, '0') : '0';
+            } else {
+                $n = self::suchname($w, '');
+                $n = trim($n);
+                if (mb_strlen($n) < 2) continue;
+                $wo[] = "suchname LIKE ? ESCAPE '\\'"; $werte[] = '%' . addcslashes($n, '%_\\') . '%';
+            }
+        }
+        if (count($wo) < 2) return [];
+        $st = $db->prepare('SELECT nummer, vorname, nachname, geburt FROM patienten WHERE ' . implode(' AND ', $wo) . ' ORDER BY nachname, vorname, geburt LIMIT ' . max(1, min(20, $max)));
+        $st->execute($werte);
+        return array_map(fn($z) => ['nummer' => (string)$z['nummer'], 'vorname' => (string)$z['vorname'], 'nachname' => (string)$z['nachname'], 'geburt' => (string)$z['geburt']], $st->fetchAll());
+    }
+
+    /** Patient mit dieser Patientennummer (mit oder ohne führende Nullen) samt Telefonnummern; null, wenn keiner oder mehrere. */
+    public static function nachPatientennummer(string $nr): ?array {
+        $db = self::db();
+        $nr = ltrim(trim($nr), '0');
+        if (!$db || !preg_match('/^[1-9][0-9]{0,11}$/D', $nr)) return null;
+        $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND (nummer = ? OR ltrim(nummer, '0') = ?) LIMIT 2");
+        $st->execute([$nr, $nr]);
+        $rids = $st->fetchAll(\PDO::FETCH_COLUMN);
+        return count($rids) === 1 ? self::eintrag((int)$rids[0]) : null;
     }
 
     /** Patient zu einer Anrufernummer; null, wenn keiner oder mehrere verschiedene. */

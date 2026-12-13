@@ -1,0 +1,224 @@
+# Release-Notizen Dokumente
+
+## 0.1.0-beta.14
+
+Dokumentansicht aufgeräumt (Meldung des Nutzers 13.12.2026: rechte Leiste zu lang, Patient wieder nach oben, Abstand links anders als
+in den anderen Modulen; Wahl aus drei Entwürfen: B).
+
+- **Patient oben:** Die Patientenkarte steht bei jedem Dokument über Seitenbild und rechter Spalte, auch wenn noch kein Patient erkannt
+  ist. „In T2med suchen“ und „Patient ändern“ sind Knöpfe in der Karte; das Formular und die Auswahl bei mehreren Treffern klappen
+  darunter auf. Die Karte „Patient“ in der rechten Spalte entfällt.
+- **Aktionen über dem Seitenbild:** In die Akte, An Arzt, Erledigt, Später, Aufgabe, Als Fax, Anhängen, Absender anrufen und Papierkorb
+  stehen als Leiste im Kopf des Dokuments. Was Angaben braucht, öffnet ein Feld unter dem Knopf (immer nur eines; Esc oder ein Klick
+  daneben schließt). Die Karte „Weiter“ entfällt.
+- **Rechte Spalte kurz:** Offen bleiben nur Hinweise (Dringend, Vorlage, Wiedervorlage), Zusammenfassung, Kernaussagen und „Vidieren“.
+  Angaben, Aufgaben, frühere Dokumente und Verlauf sind zugeklappte Zeilen mit Kurzinfo („Krankenhausbrief · 08.12.“, „1 offen“,
+  „4 Einträge“).
+- **Abstand links:** Der Inhalt hatte einen zweiten Seitenrand und stand deshalb 40 px weiter rechts als in Telefon und Signatur;
+  jetzt gleich. Am Handy steht der Titel des Dokuments über den Knöpfen.
+
+Nur in der Vorschau (Chromium, 1720/1500/390 px) geprüft, nicht auf der VM.
+
+## 0.1.0-beta.13
+
+Drei weitere Verbesserungen (Auswahl des Nutzers 13.12.2026 aus zehn Vorschlägen; keine Entwürfe gezeigt).
+
+- **Medikation vorher/nachher:** Die KI nennt je Medikament, ob es neu ist, abgesetzt wurde oder die Dosis geändert wurde (dann mit
+  „vorher → jetzt“). Die Karte „Kernaussagen“ zeigt das getrennt mit farbiger Marke, Abgesetztes durchgestrichen; der Karteieintrag
+  nennt die Art mit. Früher erfasste Dokumente behalten ihre einfache Liste (sonst „Neu lesen lassen“).
+- **„Zu tun“ mit einem Klick als Aufgabe:** An jedem Punkt steht ein Knopf, der daraus eine Aufgabe am Dokument anlegt (für alle);
+  gibt es die Aufgabe schon, steht dort die Marke „Aufgabe“.
+- **Dokument fotografieren:** Neue Seite „Dokument fotografieren“ (Bild-Knopf über der Liste, am Handy gedacht): Seite für Seite
+  aufnehmen, dann „Fertig“. Der Browser verkleinert jedes Foto, der Server schneidet den Rand um das Blatt ab, dreht bis etwa 7 Grad
+  gerade und hellt auf; mehrere Seiten werden ein Dokument (Eingang „Foto“). Liegen gebliebene Seiten verschwinden nach einem Tag.
+  Keine perspektivische Entzerrung: das Blatt von oben aufnehmen.
+
+Nicht geprüft: echtes Handy mit Kamera (nur Chromium mit einem gezeichneten Bild), echter KI-Dienst (liefert das Modell die Art je
+Medikament?), VM.
+
+## 0.1.0-beta.12
+
+Zehn weitere Verbesserungen (Auswahl des Nutzers 13.12.2026 aus zwölf Vorschlägen; nicht gebaut: Rückfrage an den Absender per Fax,
+Scan-Deckblatt mit QR-Code; keine Entwürfe gezeigt).
+
+- **Laborbericht als eigene Art** (Kürzel „LAB“ in der Benennung, in Filter, Regeln und der Anweisung an die KI).
+- **Kernaussagen:** Die KI liefert zusätzlich Diagnosen, Änderungen der Medikation und „Zu tun“ als Listen. Sie stehen in einer eigenen
+  Karte unter der Zusammenfassung, in der Tagesübersicht und im Karteieintrag. Der Zusatz hängt immer an der Anweisung, auch an einer
+  geänderten.
+- **Unsichere Angaben:** Die KI nennt je Angabe (Patient, Datum, Absender), wie sicher sie ist. Was nicht sicher ist, trägt die Marke
+  „bitte prüfen“. Wer die Angaben speichert, bestätigt sie damit.
+- **Fundstellen im Dokument:** Name und Geburtsdatum des Patienten (gelb), das Datum des Schreibens (blau) sowie die Textstellen zu
+  Diagnose und Medikation (grün) sind im Seitenbild markiert. Der Knopf mit der Lupe über dem Dokument blendet sie aus und ein.
+  Braucht die Textebene der Datei (bei gescannten Seiten die Texterkennung).
+- **Wiedervorlage:** Ein Dokument lässt sich mit Datum und Grund zurücklegen. Bis dahin steht es im neuen Reiter „Später“, am Tag selbst
+  wieder oben im Posteingang mit der Marke „Wiedervorlage“. Die Suche findet es immer.
+- **Tagesübersicht „Neu für Sie“:** Unter „Zu vidieren“ zeigt der Listen-Knopf alle Dokumente der Ärztin oder des Arztes auf einer
+  Seite – Patient, Dringend-Grund, Frage der Anmeldung, Zusammenfassung, Kernaussagen – mit „Gesehen“ je Dokument.
+- **Vertretung beim Vidieren:** Ist die Person abwesend, der ein Dokument vorgelegt wurde, sieht es die eingetragene Vertretung
+  (Einstellungen → Vidieren und Aufbewahrung → Vertretung), sonst alle Ärztinnen und Ärzte. Wer abwesend ist, meldet das Modul Personal
+  (ab 0.1.0-beta.50; nur Anmeldenamen je Tag, nie der Grund). Im Verlauf steht „in Vertretung für …“.
+- **Von selbst ablegen nach dem Vidieren** (Einstellungen → T2med, Vorgabe aus): nur wenn das Dokument vorgelegt und ohne Vermerk
+  vidiert wurde, der Patient in T2med gefunden ist und zum Text passt, keine Angabe unsicher ist und keine Aufgabe offen ist. Alles
+  andere bleibt bei der Anmeldung. Braucht wie jede Ablage die Freigabe durch T2med.
+- **Nur KI im Praxisnetz** (Einstellungen → KI): Eingeschaltet lässt sich kein externer Anbieter wählen; ein schon gewählter wird nicht
+  mehr benutzt.
+- **Frühere Dokumente:** Karte in der rechten Spalte mit den letzten Dokumenten desselben Patienten, die vom selben Absender zuerst.
+- Datenbank 6 (`dokumente.kern`, `wieder`, `wieder_notiz`), neuer Austauschordner `dokumente_personal`.
+
+Nur mit Tests und in der Vorschau (Chromium) geprüft. Nicht mit echtem KI-Dienst (ob ein Modell die neuen Felder und wörtliche
+Textstellen zuverlässig liefert, ist offen), nicht mit T2med, nicht auf der VM. Markierungen auf von Hand gedrehten Seiten nicht geprüft.
+
+## 0.1.0-beta.11
+
+Leseansicht (Wunsch des Nutzers 12.12.2026: Dokumente schnell und groß lesen, gleichzeitig die Zusammenfassung sehen; Wahl: Entwurf A
+mit dem Lesemodus aus Entwurf B).
+
+- **Das Dokument ist größer:** Die Seite des Posteingangs nutzt breite Bildschirme aus (bis 1900 px statt 1400 px), Liste und rechte
+  Spalte sind schmaler, die Seitenbilder schärfer (150 statt 110 dpi). Der Knopf links über dem Dokument blendet die Liste aus und ein
+  (gemerkt je Browser).
+- **Zusammenfassung immer im Blick:** eigene Karte ganz oben in der rechten Spalte, die beim Blättern im Dokument stehen bleibt. Die
+  erkannten Angaben stehen kurz darunter; das Formular dazu klappt mit „Angaben ändern“ auf.
+- **Lesemodus** (Knopf „Lesemodus“ oder Taste L): das Dokument über das ganze Fenster, bei mehreren Seiten zwei nebeneinander; oben eine
+  Leiste mit Patient, „Dringend“, Zusammenfassung und „Dokument n von m“. Pfeiltasten blättern zum Dokument davor und danach, Enter =
+  „Gesehen und weiter“ (nur für Ärztin oder Arzt bei vorgelegten Dokumenten), Esc zurück zur Liste. Der Lesemodus bleibt beim Blättern an.
+- Nur in der Vorschau (Chromium) mit erfundenen Dokumenten geprüft; nicht auf der VM, nicht mit echten Faxen oder Scans.
+
+## 0.1.0-beta.10
+
+Zehn Verbesserungen (Auswahl des Nutzers 12.12.2026 aus dreizehn Vorschlägen; keine Entwürfe gezeigt). Datenbank 5.
+
+- **Absender lernen:** Wird bei einem Fax, einer E-Mail oder einer KIM-Nachricht Art, Absender oder Kurzname korrigiert, merkt sich das
+  Modul die Zuordnung zur Faxnummer bzw. Adresse und setzt sie beim nächsten Dokument von dort gleich ein – auch ohne KI und vor deren
+  Vorschlag. Gemerkt wird nie etwas über Patienten. Aus- und zurücksetzbar unter Einstellungen → Regeln und Gelerntes.
+- **Regeln ohne KI** (Einstellungen → Regeln und Gelerntes, nur Admin, höchstens 30): Wenn Eingang, Absender (Nummer/Adresse enthält …)
+  und/oder ein Wort im Text zutreffen, dann Art, Absender, Kurzname festlegen, immer einer Ärztin, einem Arzt oder allen vorlegen und/oder
+  nach n Tagen in den Papierkorb legen. Dringendes, Vidiertes und Dokumente mit offener Aufgabe wandern nie von selbst in den Papierkorb.
+  Rang: eArztbrief vor Regel vor Gelerntem vor KI.
+- **eArztbrief:** Liegt einer KIM-Nachricht die Datei des Arztbriefs (CDA-XML) bei, stehen Absender, Datum, Titel und Patient daraus sofort
+  am Dokument. Dateien mit DOCTYPE oder ENTITY und Dateien über 2 MB werden nie gelesen. Nur aus der Spezifikation gebaut.
+- **Sammelscans:** Knopf „Ab hier neues Dokument“ an jeder Seite ab der zweiten; unter „Weiter“ lässt sich ein anderes offenes Dokument
+  anhängen (es wandert danach in den Papierkorb).
+- **Doppelte:** Kommt fast derselbe Text innerhalb von 30 Tagen noch einmal (z. B. per Fax und per KIM), zeigt das Dokument „Vermutlich
+  doppelt“ mit Verweis auf das andere; in der Liste steht „Doppelt?“. Gelöscht wird nichts von selbst.
+- **Patient prüfen vor der Ablage:** Stehen Nachname oder Geburtsdatum des zugeordneten Patienten nicht im Text, warnt die Patientenkarte,
+  und die Ablage in T2med verlangt den Haken „Der Patient stimmt“ (steht dann im Verlauf).
+- **Suche über alle Bereiche und Filter:** Die Suche findet jetzt auch Erledigtes und was beim Arzt liegt (Papierkorb nur, wenn man dort
+  sucht); darunter Filter nach Art, Eingang und Zeitraum.
+- **Stapel und Tastatur:** „Mehrere wählen“ über der Liste, dann „Erledigt“ oder „Papierkorb“ für alle gewählten (höchstens 100).
+  Tasten J/K = nächstes/voriges Dokument, E = erledigt, / = Suche.
+- **Liegezeiten:** Hinweis für Anmeldung und Ärzte, wenn Dringendes länger als eingestellt (Vorgabe 4 Stunden, Einstellungen → Vidieren
+  und Aufbewahrung) niemand ärztlich gesehen hat. Einstellungen → Auswertung zeigt die letzten 30 Tage: Eingänge je Weg, Erledigtes,
+  übliche Zeit bis erledigt und bis Dringendes gesehen ist – nie Namen oder Inhalte.
+- **Absender anrufen:** Bei Faxen mit Absendernummer öffnet ein Knopf das Modul Telefon mit vorbelegtem Wählfeld (ab Telefon beta.105).
+- Nicht gebaut (Wunsch des Nutzers): Senden per KIM, Fax-Deckblatt, Aufgaben im Modul Aufgaben.
+- Nicht geprüft: echte eArztbriefe/KIM, T2med, VM; Schwelle der Doppelt-Erkennung (85 % gemeinsame Wörter) nur an erfundenen Texten.
+
+## 0.1.0-beta.9
+
+- **E-Mail und KIM als Eingang** (Einstellungen → E-Mail und KIM, nur Admin; Auftrag des Nutzers 12.12.2026, Anbieter des Nutzers: kv.dox):
+  bis zu fünf Postfächer, die das Modul jede Minute abruft. PDF- und Bildanhänge (JPEG, PNG; kleine Bilder wie Logos nicht) kommen als
+  Dokumente in den Posteingang und laufen wie Scan und Fax weiter (Aufbereitung, KI, Benennung, Ablage). Absender steht am Dokument,
+  Betreff und Name des Anhangs im Verlauf. Nachrichten ohne solchen Anhang bleiben unberührt. Nur Empfang.
+  - **E-Mail (auch eFax):** IMAP oder POP3 mit Benutzername und Passwort (bei manchen Anbietern App-Passwort). Microsoft 365 geht so nicht.
+  - **KIM:** POP3 beim KIM-Clientmodul im Praxisnetz; angemeldet wird mit KIM-Adresse, Mailserver des Anbieters und dem Aufrufkontext des
+    Konnektors (Mandant, Client-System, Arbeitsplatz). Rückmeldungen zur eAU, Abrechnung und ähnliche Dienste (`Post::OHNE_DIENSTE`)
+    werden übersprungen. Konnte das Clientmodul eine Nachricht nicht entschlüsseln, versucht das Modul es alle zehn Minuten erneut.
+  - **Gelöscht wird nichts,** außer der Haken „nach der Übernahme löschen“ ist gesetzt (für ein Postfach bzw. eine KIM-Adresse nur für
+    Praxisherz) – und dann nur Nachrichten, aus denen ein Dokument wurde. Ohne Haken liest Praxisherz nur mit; ruft auch T2med das
+    KIM-Postfach ab, muss Praxisherz vorher abrufen (in T2med das Abrufintervall für KIM länger stellen).
+  - **Beim Anlegen** wird nur gemerkt, was schon im Postfach liegt (sonst käme alte Post in den Eingang); auf Wunsch auch das übernehmen.
+  - **Zertifikat:** Zeigt der Server ein nicht öffentlich beglaubigtes Zertifikat (beim Clientmodul üblich), nennt „Speichern und prüfen“
+    den Abdruck; nach der Bestätigung verbindet sich das Modul nur noch mit genau diesem Zertifikat. Unverschlüsselt geht es nur zu
+    Adressen im Praxisnetz.
+  - Scheitert der Abruf länger als 30 Minuten, sehen Admins einen Hinweis. Passwörter liegen verschlüsselt im Modul und werden nie
+    angezeigt oder protokolliert.
+  - Technik: `src/Post.php`, `src/PostAnsicht.php`, `lib/postabruf.py` (nur Python-Bordmittel, neues Paket `python3`), Dienst
+    `praxisherz-dokumente-post.service|timer` (läuft nur mit Marke `post.an`), Tabelle `post_gesehen` (DB 4), neue Quelle „E-Mail“.
+  - **Nicht geprüft:** echtes KIM-Clientmodul (kv.dox), Konnektor, echter Mailanbieter, T2med daneben, VM. Die Schreibweise des
+    KIM-Benutzernamens und die Kopfzeilen `X-KIM-Dienstkennung`/`X-KIM-DecryptionResult` stammen aus der Spezifikation, nicht aus einem
+    Versuch. Getestet mit nachgebauten POP3-/IMAP-Servern. eArztbrief-XML wird nicht ausgewertet (nur das PDF). Keine Entwürfe gezeigt.
+
+## 0.1.0-beta.8
+
+- **Übernahme des Fax-Telefonbuchs entfernt (Basis 0.22.0-beta.292, Auftrag des Nutzers 12.12.2026):** `Faxen::buchUebernehmen` und der
+  Hinweis „… Einträge aus dem früheren Modul Fax übernommen“ entfallen; das Telefonbuch ist übernommen, das Modul Fax gibt es nicht mehr.
+
+## 0.1.0-beta.7
+
+- **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-dokumente` (vorher `ks-dokumente`), Datenordner `/var/lib/praxisherz/dokumente`, Dienste `praxisherz-dokumente-…`, Programm unter `/opt/praxisherz/dokumente`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.6
+
+- **Benennungsregeln der Praxis** (Einstellungen → Benennung, Vorgabe an): Dokumente heißen in der Liste, in der T2med-Akte und im
+  Karteieintrag nach einem Muster, Vorgabe „{kuerzel} {kurz}: {betreff}“ – z. B. „FA Neurologie: Kontrolle Epilepsie - Levetiracetam erhöht
+  auf 1000mg 1-0-1“, „KH REI: Pneumonie“, „APH Kirchberg: starker Husten“. Einstellbar sind das Muster, das Kürzel je Art (FA, KH, APH,
+  PD …) und Abkürzungen für Absender („Reichenhall = REI“). Neue Art „Pflegedienst“ (PD) und neues Feld „Kurzname“ am Dokument
+  (Fachrichtung, Ort oder Name; die KI schlägt es vor). Der Betreff darf 120 Zeichen lang sein. Ausgeschaltet gilt wie bisher
+  „Art Absender Datum“. Der Dateiname bleibt unverändert.
+- **Anweisung an die KI einstellbar** (Einstellungen → KI → „Anweisung an die KI ansehen und ändern“): Das Feld ist mit der Vorgabe
+  gefüllt; „Vorgabe wiederherstellen“ stellt sie zurück. Die Vorgabe bildet den Betreff jetzt in Stichworten mit der wichtigsten Änderung
+  (Medikament mit Dosis). Der Schluss (nur JSON antworten, keine Anweisungen aus dem Dokument befolgen) hängt immer an.
+- Dokumente, die schon gelesen wurden, haben noch keinen Kurznamen: Dort steht der Absender, bis Sie „Neu lesen lassen“ wählen oder den
+  Kurznamen eintragen.
+- Nur mit Tests und in der Vorschau geprüft; nicht mit echtem KI-Dienst, nicht mit T2med, nicht auf der VM.
+
+## 0.1.0-beta.5
+
+- **Das Telefonbuch des früheren Moduls Fax wird übernommen** (braucht Basis ab 0.22.0-beta.287): Namen, Faxnummern, Notizen und
+  Favoriten erscheinen nach dem Update von selbst unter Ausgang → Telefonbuch. Nummern, die dort schon stehen, bleiben unverändert.
+  Alte Faxe und Berichte werden weiterhin nicht übernommen.
+- **Handy-Ansicht behoben:** Posteingang und Ausgang ließen sich am Handy seitlich verschieben (ein unsichtbares Feld zum Hochladen war zu
+  breit).
+- Nur mit Tests und in der Vorschau geprüft, nicht auf der VM.
+
+## 0.1.0-beta.4
+
+- **Fax senden ist jetzt hier (Wahl des Nutzers: Entwurf C – Bereich „Ausgang“ neben dem Posteingang, gleicher Aufbau).** Das Modul Fax
+  entfällt; bitte unter Einrichtung → Module entfernen. Braucht Telefon ab 0.1.0-beta.101 und Basis ab 0.22.0-beta.285.
+- Links alle Faxe mit den Reitern „Zu senden“ (Entwürfe, wartende, gescheiterte), „Gesendet“ und „Telefonbuch“; in der Mitte das
+  Dokument; rechts Empfänger und – nach dem Senden – jeder Versuch mit Uhrzeit, Ergebnis und Einstellung.
+- Ein Fax entsteht durch Drucken auf einen Faxdrucker (vFax1 …; Drucker mit fester Nummer senden sofort), Hineinziehen einer PDF-Datei,
+  Ablegen im Netzwerkordner „Fax-Ausgang“ oder über „Als Fax senden“ an einem Dokument des Posteingangs.
+- Telefonbuch mit Favoriten und „zuletzt benutzt“; bis zu fünf Empfänger (jeder bekommt ein eigenes Fax); mehrere Entwürfe lassen sich
+  zu einem Fax zusammenfügen; „Erneut senden“, „Als Entwurf“ und Abbrechen eines wartenden Faxes.
+- Sonderrufnummern bleiben gesperrt, das Ausland nur nach Freigabe (Einstellungen → Fax, nur Admin). Gesendete Faxe verschwinden nach
+  90 Tagen (einstellbar), Entwürfe nach 14 Tagen. E-Mail bei jedem empfangenen Fax einstellbar. Neues Recht „Faxe senden“ (für MFA vorgewählt).
+- Empfangene Faxe kommen jetzt direkt vom Telefon in den Posteingang; der Schalter „Faxe übernehmen“ entfällt.
+- **Nicht übernommen:** Telefonbuch, alte Faxe und Berichte des Moduls Fax (Telefonbuch bitte neu eintragen), die Ablage empfangener Faxe
+  im Netzwerkspeicher und der Lauschordner auf dem Netzwerkspeicher.
+- Eigener Code von Praxisherz. Nur mit Tests und in der Vorschau geprüft; nicht auf der VM, nicht mit echter Leitung oder Faxgerät, der
+  Faxdrucker nicht unter Windows.
+
+## 0.1.0-beta.3
+
+- **Empfangene Faxe liegen nur noch hier** (mit Fax ab 0.1.0-beta.48): Solange „Empfangene Faxe übernehmen“ eingeschaltet ist, meldet das
+  Modul das jede Minute an das Modul Fax; neue Faxe erscheinen dann nicht mehr zusätzlich im Faxeingang. Ausschalten stellt den früheren
+  Zustand wieder her. Nur mit Tests geprüft.
+
+## 0.1.0-beta.2
+
+- **Die KI kommt jetzt aus der Basis** (ab Basis 0.22.0-beta.281, Einrichtung → Verbindungen → KI-Anbieter): Unter Dokumente → Einstellungen →
+  KI wählen Sie nur noch einen der dort eingerichteten Anbieter; Adresse und Schlüssel liegen nicht mehr im Modul. Bei einem externen
+  Anbieter bleibt die Zustimmung zu den Datenschutz-Hinweisen im Modul nötig. **Eine frühere KI-Einstellung des Moduls gilt nicht mehr:**
+  Anbieter in der Basis anlegen und hier neu wählen.
+- Die Reihenfolge zwischen Telefon und Dokumenten regelt die Basis; die eigene Wartezeit des Moduls und der Austauschordner mit dem
+  Telefon entfallen. Ist die KI beschäftigt, versucht es der Dienst später erneut, ohne das als Fehler zu zählen.
+- Nur mit Tests und nachgestelltem Anbieter geprüft; nicht auf der VM, nicht mit echtem KI-Dienst.
+
+## 0.1.0-beta.1
+
+- **Erste Fassung (Stufe 1, Wahl des Nutzers: Entwurf A – Liste links, Dokument in der Mitte, Erfassung und Aktionen rechts).**
+- Eingänge: Netzwerkordner „Scaneingang“, empfangene Faxe (Modul Fax ab 0.1.0-beta.47), Hochladen im Browser bis 7 MB. Dieselbe Datei kommt
+  nicht doppelt in den Eingang; Unlesbares aus dem Scaneingang wandert in den Ordner `scan-fehler`.
+- Aufbereitung im Hintergrund: leere Seiten entfernen, Text erkennen (Tesseract, deutsch) mit Textebene im PDF, Seiten gerade drehen, große
+  Dateien verkleinern (nach der Texterkennung, damit der Text gut erkannt wird). Scheitert ein Schritt, kommt das Dokument unverändert an.
+- KI: Art, Absender, Datum, Betreff, Zusammenfassung, Patient, Dringlichkeit. Eigener Server im Praxisnetz oder externer Dienst (dieser nur nach
+  bestätigtem Datenschutz-Hinweis, mit Name und Zeit vermerkt; neues Ziel = neue Bestätigung). Drei Versuche, danach kommt das Dokument ohne
+  Erfassung in den Posteingang. Beim eigenen KI-Server hat das Telefon auf Wunsch Vorrang (Telefon ab 0.1.0-beta.98), höchstens 30 Minuten.
+- T2med (Vorgabe aus, braucht die Anmeldung ohne Aufruf aus der Akte und die Freigabe durch T2med): Patient einzeln suchen, Dokument als PDF
+  in die Akte, auf Wunsch mit Karteieintrag (Kürzel einstellbar, Vorgabe „n“). Das Dokument geht nie doppelt.
+- Vidieren, Aufgaben am Dokument, Papierkorb, Aufbewahrung erledigter Dokumente (Vorgabe 30 Tage), Hinweise für „Mein Überblick“ (nur Zahlen).
+- **Annahmen, weil dazu keine Antwort vorlag:** Die Anmeldung entscheidet, was vorgelegt wird; Dringendes liegt zusätzlich von selbst bei den
+  Ärztinnen und Ärzten. KIM folgt später. Die Arten sind die vier genannten und „Sonstiges“.
+- **Nicht geprüft:** VM, echter Scanner, echtes Fax, echter KI-Dienst (auch nicht die Modellnamen der Vorschläge), T2med. Datenschutz-Text nicht
+  rechtlich geprüft. Aufgaben liegen im Modul selbst, nicht im Modul Aufgaben.

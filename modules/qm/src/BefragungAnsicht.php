@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleQm;
+namespace PraxisherzQm;
 
 /**
  * Seite „Patientenbefragung“ (Recht „befragung“): Ergebnis der anonymen Praxisbewertung mit Ziel und Ampel je Frage, Verlauf nach
@@ -25,7 +25,7 @@ final class BefragungAnsicht {
     }
 
     private static function leer(): string {
-        return \KienzleModul::leer('statistik', 'Noch keine Zahlen. Sie kommen aus dem Modul „Fragebogen“ (Bewertung der Praxis): Dort muss die Bewertung eingeschaltet und der Briefkasten eingerichtet sein. '
+        return \PraxisherzModul::leer('statistik', 'Noch keine Zahlen. Sie kommen aus dem Modul „Fragebogen“ (Bewertung der Praxis): Dort muss die Bewertung eingeschaltet und der Briefkasten eingerichtet sein. '
             . 'Danach erscheinen die Zahlen hier von selbst, spätestens nach einigen Minuten.',
             '<a class="button secondary" href="' . qm_h(self::FRAGEBOGEN) . '">Zum Fragebogen</a>');
     }
@@ -35,9 +35,9 @@ final class BefragungAnsicht {
         $d = Befragung::lesen();
         $ziele = Befragung::ziele();
         $o = '<main class="modul qm">' . Ansicht::seitenkopf('befragung', 'QM', 'Patientenbefragung') . $meldung;
-        $o .= '<div class="qm-bf-leiste"><nav class="qm-chips" aria-label="Zeitraum">';
+        $o .= '<div class="qm-bf-leiste"><nav class="unter-reiter" aria-label="Zeitraum">';
         foreach (Befragung::ZEITEN as $z => $text) {
-            $o .= '<a class="qm-chip' . ((string)$z === $zeit ? ' an" aria-current="true' : '') . '" href="' . qm_h(Ansicht::u('/befragung', ['zeit' => (string)$z])) . '">' . qm_h($text) . '</a>';
+            $o .= '<a href="' . qm_h(Ansicht::u('/befragung', ['zeit' => (string)$z])) . '"' . ((string)$z === $zeit ? ' aria-current="page"' : '') . '>' . qm_h($text) . '</a>';
         }
         $o .= '</nav><span class="qm-bf-rechts"><a href="' . qm_h(self::FRAGEBOGEN . '?ansicht=fragen') . '">Fragen ändern (Fragebogen)</a>'
             . '<a class="button secondary mit-icon" target="_blank" rel="noopener" href="' . qm_h(Ansicht::u('/befragung/druck', ['zeit' => $zeit])) . '">' . Ansicht::sym('drucken') . 'Als Nachweis drucken</a></span></div>';
@@ -46,7 +46,7 @@ final class BefragungAnsicht {
             $o .= '<section class="card">' . self::leer() . '</section>';
         } else {
             $z = $d['zeit'][$zeit];
-            $o .= '<section class="card"><h2>Ergebnis und Ziele ' . \KienzleModul::hilfe('Die Patienten bewerten jede Frage mit einem von vier Gesichtern: 4 = sehr zufrieden, 1 = unzufrieden. '
+            $o .= '<section class="card"><h2>Ergebnis und Ziele ' . \PraxisherzModul::hilfe('Die Patienten bewerten jede Frage mit einem von vier Gesichtern: 4 = sehr zufrieden, 1 = unzufrieden. '
                 . 'Gezeigt wird der Durchschnitt. Der Strich im Balken ist Ihr Ziel. Die Ampel erscheint erst ab ' . Befragung::MINDEST . ' Antworten, damit einzelne Stimmen nichts auslösen.') . '</h2>';
             $o .= '<p class="qm-bf-summe"><b>' . $z['anzahl'] . '</b> ' . ($z['anzahl'] === 1 ? 'Antwort' : 'Antworten') . ' · Durchschnitt <b>' . Befragung::komma($z['schnitt']) . '</b> von 4'
                 . ($z['vor'] !== null ? ' · Zeitraum davor ' . Befragung::komma($z['vor']) : '') . (!$d['an'] ? ' · ' . Ansicht::tag('Bewertung ist ausgeschaltet', 'warn') : '') . '</p>';
@@ -82,7 +82,7 @@ final class BefragungAnsicht {
     }
 
     private static function quartale(array $d, array $ziele): string {
-        if (!$d['quartale']) return '<p class="muted">Noch keine Quartale mit Antworten.</p>';
+        if (!$d['quartale']) return '<p class="leerstand">Noch keine Quartale mit Antworten.</p>';
         $o = '<div class="qm-bf-tabelle"><table><thead><tr><th>Frage</th>';
         foreach ($d['quartale'] as $qu) $o .= '<th class="zahl">' . qm_h($qu['text']) . '</th>';
         $o .= '<th class="zahl">Ziel</th></tr></thead><tbody>';
@@ -110,7 +110,7 @@ final class BefragungAnsicht {
         $o = '<section class="card" id="massnahmen"><div class="qm-bf-kopf"><h2>Maßnahmen</h2>'
             . ($neu || $bearbeiten ? '' : '<a class="button primary mit-icon" href="' . qm_h(Ansicht::u('/befragung', ['zeit' => $zeit, 'neu' => '1'])) . '#massnahmen">' . Ansicht::sym('plus') . 'Maßnahme hinzufügen</a>') . '</div>';
         if ($neu || $bearbeiten) $o .= self::formular($bearbeiten, $zeit, $fragen, $personen);
-        if (!$liste && !$neu) $o .= \KienzleModul::leer('liste', 'Noch keine Maßnahmen. Halten Sie hier fest, was Sie nach einer Befragung beschlossen haben, wer sich kümmert und wann Sie die Wirkung prüfen.');
+        if (!$liste && !$neu) $o .= \PraxisherzModul::leer('liste', 'Noch keine Maßnahmen. Halten Sie hier fest, was Sie nach einer Befragung beschlossen haben, wer sich kümmert und wann Sie die Wirkung prüfen.');
         $heute = date('Y-m-d');
         $o .= '<ul class="qm-bf-massnahmen">';
         foreach ($liste as $m) {
@@ -193,7 +193,7 @@ final class BefragungAnsicht {
         }
         $o .= '<h2>Maßnahmen</h2>';
         $liste = Befragung::massnahmen();
-        if (!$liste) $o .= '<p>Keine Maßnahmen eingetragen.</p>';
+        if (!$liste) $o .= '<p class="leerstand">Keine Maßnahmen eingetragen.</p>';
         else {
             $o .= '<table class="liste"><thead><tr><th>Maßnahme</th><th>Beschlossen</th><th>Zuständig</th><th>Prüfung</th><th>Stand</th><th>Ergebnis</th></tr></thead><tbody>';
             foreach ($liste as $m) {

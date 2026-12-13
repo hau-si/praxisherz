@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /** Eingehende Anfrage, unabhängig von PHP-Globals (testbar ohne Webserver). */
 final class Request {
@@ -27,7 +27,7 @@ final class Request {
         $body = $method === 'POST' && (str_starts_with($path, '/agent/') || $path === '/arbeitsplatz/akte') ? (string)file_get_contents('php://input', false, null, 0, 65536) : '';
         return new self($method, $path === '' ? '/' : $path,
             self::strings($_GET), self::strings($_POST), self::strings($_COOKIE), $headers, (string)($_SERVER['REMOTE_ADDR'] ?? ''), $body,
-            isset($_SERVER['KIENZLE_AGENT_ZERT']) && is_string($_SERVER['KIENZLE_AGENT_ZERT']) ? $_SERVER['KIENZLE_AGENT_ZERT'] : null);
+            isset($_SERVER['PRAXISHERZ_AGENT_ZERT']) && is_string($_SERVER['PRAXISHERZ_AGENT_ZERT']) ? $_SERVER['PRAXISHERZ_AGENT_ZERT'] : null);
     }
 
     /** Nur Texte und Listen von Texten übernehmen (keine verschachtelten Felder). */

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -B
-"""Öffnungszeiten der Basis (Praxis → Öffnungszeiten, Verbindung „zeiten“) ins Sprachmenü übernehmen (Dienst kienzle-telefon-zeiten, als ks-telefon).
+"""Öffnungszeiten der Basis (Praxis → Öffnungszeiten, Verbindung „zeiten“) ins Sprachmenü übernehmen (Dienst praxisherz-telefon-zeiten, als ph-telefon).
 
 - Wochenzeiten: [oeffnungszeiten] und [telefonzeiten] in kienzlefon.toml (Telefonzeiten leer = wie Sprechzeiten, löst die Basis auf).
 - Schließungen, Feiertage und Sonderöffnungen mit Haken „Telefon“: je Eintrag eine geplante Sonderansage von Kienzlefon
@@ -7,7 +7,7 @@
   Telefonzeiten (Anrufer werden nicht durchgestellt). Eigene Einträge tragen „quelle“: „praxisherz-zeiten“; andere Sonderansagen bleiben unberührt.
 - Neue Ansagen werden erst nach dem Erzeugen der Ansagedateien eingeschaltet (wie die Weboberfläche von Kienzlefon).
 
-Angestoßen von kienzle-telefon-zeiten.path (Verbindungsdatei neu geschrieben) und einmal täglich (Timer). Ohne Sprachmenü passiert nichts.
+Angestoßen von praxisherz-telefon-zeiten.path (Verbindungsdatei neu geschrieben) und einmal täglich (Timer). Ohne Sprachmenü passiert nichts.
 """
 import hashlib
 import json
@@ -19,18 +19,18 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
+DATA = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
 # Piper (optional nachgeladen) liegt in einer eigenen Umgebung; Kienzlefon ruft es mit dem laufenden Interpreter auf.
 _venv = DATA / 'piper' / 'venv' / 'bin' / 'python'
-if _venv.is_file() and not os.environ.get('KIENZLE_PIPER_UMGEBUNG'):
-    os.environ['KIENZLE_PIPER_UMGEBUNG'] = '1'
+if _venv.is_file() and not os.environ.get('PRAXISHERZ_PIPER_UMGEBUNG'):
+    os.environ['PRAXISHERZ_PIPER_UMGEBUNG'] = '1'
     os.execv(str(_venv), [str(_venv), '-B', *sys.argv])
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import anlage  # noqa: E402
 
-VERBINDUNG = Path(os.environ.get('KIENZLE_VERBINDUNG', '/etc/kienzle/verbindungen/module/telefon.json'))
+VERBINDUNG = Path(os.environ.get('PRAXISHERZ_VERBINDUNG', '/etc/praxisherz/verbindungen/module/telefon.json'))
 STAND = anlage.KZF_DATA / 'zeiten-stand.json'
 QUELLE = 'praxisherz-zeiten'
 TAGE = {'mo': 'montag', 'di': 'dienstag', 'mi': 'mittwoch', 'do': 'donnerstag', 'fr': 'freitag', 'sa': 'samstag', 'so': 'sonntag'}
@@ -135,7 +135,7 @@ def _lesen(path: Path) -> dict:
 
 def ansagen_erzeugen() -> None:
     cmd = [str(HERE / 'kzf-bin' / 'kienzlefon-ansagen'), '--config', str(anlage.KZF_CONFIG)]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600, env={**os.environ, 'KIENZLE_DATEN': str(DATA)})
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=3600, env={**os.environ, 'PRAXISHERZ_DATEN': str(DATA)})
     if r.returncode != 0:
         raise RuntimeError('Ansagen erzeugen: ' + ((r.stderr or r.stdout).strip()[-300:] or f'Rückgabe {r.returncode}'))
 
@@ -181,7 +181,7 @@ def abgleich(heute: date | None = None) -> str:
     try:
         meldung = _abgleich(p, stand, heute)
         # Einfacher Ablauf: „Praxis geschlossen“ je Zeitabschnitt (Vertretung, Bereitschaftsdienst, Wiederöffnung) neu erzeugen.
-        r = subprocess.run([str(HERE / 'einfach-erzeugen')], capture_output=True, text=True, timeout=3600, env={**os.environ, 'KIENZLE_DATEN': str(DATA)})
+        r = subprocess.run([str(HERE / 'einfach-erzeugen')], capture_output=True, text=True, timeout=3600, env={**os.environ, 'PRAXISHERZ_DATEN': str(DATA)})
         if r.returncode != 0:
             raise RuntimeError('Einfacher Ablauf: ' + (r.stderr or r.stdout).strip()[-300:])
         return ', '.join(x for x in (meldung, r.stdout.strip()) if x)

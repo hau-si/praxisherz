@@ -2,9 +2,9 @@
 declare(strict_types=1);
 // Modul Sono: Fachlogik ohne Webserver (Bausteine, Untersuchungen, Messwerte und Geräteprofil, PDF, Übertragung an T2med mit nachgestellter
 // Schnittstelle, Netzwerkablage, Übernahme alter Bilderordner). Nur erfundene Daten.
-require_once dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleSono\{Anleitungen, Ansicht, Bausteine, EinstAnsicht, Fhir, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Tiff, Uebertragung};
+use PraxisherzSono\{Anleitungen, Ansicht, Bausteine, EinstAnsicht, Fhir, Geraete, Import, Messwerte, Pdf, Speicher, Start, Studien, Tiff, Uebertragung};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -15,7 +15,7 @@ file_put_contents("$dir/schluessel/sono.key", bin2hex(random_bytes(32)));
 file_put_contents("$dir/verbindungen/sono.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => []],
     'ablage' => ['ausgang' => "$dir/ablage", 'ziele' => [['id' => 'nas', 'name' => 'Praxis-NAS']]]]));
 Speicher::$data = "$dir/daten";
-$k = new KienzleModul('sono', ['KIENZLE_BENUTZER' => 'anna', 'KIENZLE_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Dr.%20med.%20Erika%20Beispiel', 'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. Beispiel']))], "$dir/verbindungen", "$dir/schluessel");
 
 /** Nachgestelltes T2med: merkt sich, was geschrieben würde. */
 final class TestFhir extends Fhir {
@@ -168,7 +168,7 @@ check(str_contains(Anleitungen::text('samsung'), 'HS40'), 'Anleitung nennt das H
 
 // --- Untersuchung aus T2med ---
 $start = Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'geheim-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'praxis.example.org');
-check(preg_match('~^https://praxis\.example\.org/#launch=([0-9a-f]{64})&m=sono$~', $start['url'], $m) === 1, 'Startadresse');
+check(preg_match('~^https://praxis\.example\.org/sono/#launch=([0-9a-f]{64})&m=sono$~', $start['url'], $m) === 1, 'Startadresse');
 wirft(fn() => Start::anlegen($k, ['context_id' => 'ctx-2', 'oauth_token' => 't', 'fhir_base_url' => 'https://boese.example.org'], $fhir, 'praxis.example.org'), 'fremde FHIR-Adresse muss scheitern');
 $pat = Start::einloesen($m[1]);
 check($pat !== null && $pat['nummer'] === '4711' && $pat['geschlecht'] === 'm' && $pat['ziel'] === '' && Start::einloesen($m[1]) === null, 'Startcode nur einmal');
@@ -257,11 +257,14 @@ check(count($vor) === 1 && (int)$vor[0]['id'] === $alt && Studien::vorher(Studie
 wirft(fn() => Studien::uebernehmen($k, $id, $hand, 'anna'), 'Befund eines anderen Patienten darf nicht übernommen werden');
 Studien::uebernehmen($k, $id, $alt, 'anna');
 check(Studien::befund($k, Studien::eins($id))['organe'][$leber]['c'] === ['Steatose I°'], 'Befund der Voruntersuchung übernommen');
+Studien::befundSpeichern($k, $id, ['leistung' => ['art' => 'privat', 'seite' => 'li', 'text' => 'alt']] + Studien::befund($k, Studien::eins($id)), 'anna');
 // Neue Untersuchung derselben Art: der Vorbefund ist vorbelegt (ohne Messwerte); andere Art oder anderer Patient: Normalbefund
 $neu = Studien::anlegen($pat, 'abdomen', $g1, 't2med', 'anna');
 $bn = Studien::befund($k, Studien::eins($neu));
 check(isset($bn['vor']) && $bn['organe'][$leber]['c'] === ['Steatose I°'] && $bn['werte'] === [] && str_contains($bn['beurteilung'], 'Steatose'), 'Vorbefund vorbelegt: ' . json_encode($bn, JSON_UNESCAPED_UNICODE));
 check(str_contains(Ansicht::befundKarte(Studien::eins($neu), Bausteine::vorlage('abdomen'), $bn, [], ''), 'id="so-vorbefund"'), 'Hinweis auf den Vorbefund');
+check(($bn['leistung']['art'] ?? '') === 'privat' && $bn['leistung']['seite'] === 'li' && $bn['leistung']['text'] === Bausteine::leistungText(Bausteine::vorlage('abdomen'), 'privat', 'li') && !empty($bn['leistung_vor'])
+    && str_contains(Ansicht::befundKarte(Studien::eins($neu), Bausteine::vorlage('abdomen'), $bn, [], ''), 'id="so-leistung-vor"'), 'Leistung wie zuletzt vorbelegt und markiert: ' . json_encode($bn['leistung'] ?? null));
 $sd = Studien::anlegen($pat, 'schilddruese', $g1, 't2med', 'anna');
 $bs = Studien::befund($k, Studien::eins($sd));
 check(!isset($bs['vor']) && $bs['beurteilung'] === 'Unauffälliger sonographischer Befund der Schilddrüse.' && in_array('kein Knoten', $bs['organe']['o1']['c'], true), 'Schilddrüse beginnt mit dem Normalbefund');
@@ -306,8 +309,8 @@ check($tr['content'][0]['attachment']['contentType'] === 'image/tiff' && str_end
 $bp = Pdf::bilderSeiten([['pfad' => "$dir/t1.jpg", 'titel' => 'Bild 1'], ['pfad' => "$dir/gibtesnicht.jpg", 'titel' => 'Bild 2'], ['pfad' => "$dir/t2.jpg", 'titel' => 'Bild 3']], 'Abdomen Bilder', 'Max Mustermann');
 check(is_string($bp) && str_starts_with($bp, '%PDF-') && substr_count($bp, '/Type /Page ') === 2 && str_contains($bp, '/Count 2') && Pdf::bilderSeiten([], 'x', 'y') === null, 'Bilder-PDF mit zwei Seiten');
 check(Uebertragung::bilderArt() === '', 'Vorgabe: Bilder nur im Befund-PDF');
-Speicher::setzen('akte_tiff', '1');                                  // frühere Einstellung gilt weiter als TIFF
-check(Uebertragung::bilderArt() === 'tiff', 'frühere TIFF-Einstellung übernommen');
+Speicher::setzen('akte_bilder', 'tiff');
+check(Uebertragung::bilderArt() === 'tiff', 'Bilder zusätzlich als TIFF');
 $fhir->fehlerEintrag = 'T2med nicht erreichbar';
 check(str_contains(wirft(fn() => Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true), 'Fehler beim Eintrag'), 'nicht erreichbar'), 'Fehlermeldung');
 $s = Studien::eins($id);
@@ -317,7 +320,7 @@ Uebertragung::abschliessen($k, $fhir, $id, 'Dr. med. Erika Beispiel', true);
 $s = Studien::eins($id);
 check($s['status'] === 'uebertragen' && count($fhir->dokumente) === 1 && count($fhir->eintraege) === 1, 'Dokument nie doppelt');
 check(count($fhir->bilder) === 1 && (int)$s['tiff_ok'] === 1 && str_starts_with($fhir->bilder[0][1], "II*\0") && str_contains($fhir->bilder[0][2], 'Bilder'), 'Bilder-TIFF einmal übertragen');
-Speicher::setzen('akte_tiff', '');
+Speicher::setzen('akte_bilder', '');
 check($fhir->dokumente[0][1] === 'geheim-token' && str_starts_with($fhir->dokumente[0][2], '%PDF') && $fhir->eintraege[0][1] === 's' && str_contains($fhir->eintraege[0][2], 'Steatose I°'), 'Inhalt der Übertragung');
 check(Uebertragung::pdfDatei($id) !== null, 'PDF gemerkt');
 wirft(fn() => Studien::befundSpeichern($k, $id, $b, 'anna'), 'übertragener Befund ist nicht änderbar');
@@ -420,12 +423,19 @@ $letztes = end($fhir->dokumente);
 check(count($fhir->dokumente) === $vorDok + 2 && count($fhir->bilder) === $vorTiff && str_starts_with($letztes[2], '%PDF-') && str_contains($letztes[3], 'Bilder')
     && (int)Studien::eins($id)['tiff_ok'] === 1, 'Bilder als eigenes PDF übertragen');
 Speicher::setzen('akte_bilder', '');
+// DB 7: frühere Einstellung „akte_tiff“ wird einmal zu „akte_bilder“ = tiff und verschwindet
+Speicher::pdo()->exec("DELETE FROM einstellungen WHERE name = 'akte_bilder'");
+Speicher::pdo()->exec("INSERT INTO einstellungen (name, wert) VALUES ('akte_tiff', '1')");
+Speicher::pdo()->exec('PRAGMA user_version = 6');
+Speicher::zuruecksetzen();
+check(Uebertragung::bilderArt() === 'tiff' && Speicher::wert('akte_tiff', 'weg') === 'weg', 'DB 7 übernimmt die frühere TIFF-Einstellung');
+Speicher::setzen('akte_bilder', '');
 Uebertragung::ablage($k);                                           // neues Befund-PDF in den Netzwerkordner, damit spätere Zählungen stimmen
 
 // --- Symbole je Untersuchungsart, Diagnosen an allen mitgelieferten Vorlagen, Beispiel-Befund ---
 require_once dirname(__DIR__, 3) . '/core/php/Symbole.php';
 foreach (Bausteine::ARTEN as $art => $name) {
-    check(isset(Bausteine::SYMBOLE[$art]) && isset(\Kienzle\Core\Symbole::ALLE[Bausteine::SYMBOLE[$art]]), "Symbol für $name");
+    check(isset(Bausteine::SYMBOLE[$art]) && isset(\Praxisherz\Core\Symbole::ALLE[Bausteine::SYMBOLE[$art]]), "Symbol für $name");
     if ($art === 'frei') continue;
     $zahl = ['akut' => 0, 'dauerhaft' => 0];
     foreach (Bausteine::vorlage($art)['organe'] as $o) foreach ($o['bausteine'] as $b) {

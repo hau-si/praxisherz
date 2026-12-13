@@ -3,11 +3,11 @@ declare(strict_types=1);
 // Modul homepage: Online-Anfrage (Rezept, Überweisung, Sonstiges). Verschlüsselung im Browser (anfrage.js unter Node), Spamschutz und
 // Speicher im Plugin (nachgebautes WordPress), Abholen durch den Praxisserver (echte Übertragung an php -S) und Übergabe an das Telefon.
 // Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
 require __DIR__ . '/wp-nachbau.php';
 require dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php';
-use KienzleHomepage\{Anfragen, Bewertung, Homepage, Mlkem, Speicher};
+use PraxisherzHomepage\{Anfragen, Bewertung, Homepage, Mlkem, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg, string $text = ''): void {
@@ -22,6 +22,14 @@ function im_browser(array $daten, string $schluessel): array {
     $fehler = stream_get_contents($rohr[2]);
     check(proc_close($p) === 0, 'node: ' . $fehler);
     return json_decode((string)$aus, true);
+}
+/** Anfrage in der Form des Browsers (Stammdaten oben, je Anliegen ein Eintrag); $aenderung trifft die Stammdaten bzw. das erste Anliegen. */
+function anfrage(array $basis, array $aenderung = []): array {
+    foreach ($aenderung as $feld => $wert) {
+        if (in_array($feld, ['vorname', 'nachname', 'geburtsdatum', 'telefon', 'einwilligung'], true)) $basis[$feld] = $wert;
+        else $basis['anliegen'][0][$feld] = $wert;
+    }
+    return $basis;
 }
 /** Rechenaufgabe wie im Browser lösen. */
 function rechnen(string $ticket, int $bits): string {
@@ -42,7 +50,7 @@ register_shutdown_function(static function () use ($dir, &$server) {
     Speicher::zuruecksetzen();
     exec('rm -r ' . escapeshellarg($dir));
 });
-$k = new KienzleModul('homepage', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('homepage', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
 
 // ---- Einstellungen und Schlüssel ----
 check(Anfragen::einstellungen() === ['aktiv' => false, 'knopf' => true, 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'termin' => ''] && Anfragen::fuerHomepage($k) === null, 'aus: nichts an die Homepage');
@@ -62,8 +70,8 @@ Anfragen::speichern($k, true, true, ['rezept', 'ueberweisung', 'sonstiges'], 'ht
 $geheim = openssl_pkey_get_private($k->entschluesseln(Speicher::wert('anfrage_geheim'), 'anfrage'));
 
 // ---- Verschlüsselung im Browser, Entschlüsseln auf dem Praxisserver ----
-$rezept = ['art' => 'rezept', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1960-02-01', 'telefon' => '0123 456789', 'einwilligung' => true,
-    'medikamente' => [['name' => 'Ramipril', 'staerke' => '5 mg', 'menge' => 'N3'], ['name' => 'Metformin', 'staerke' => '1000 mg', 'menge' => '']], 'abgabe' => 'karte'];
+$rezept = ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1960-02-01', 'telefon' => '0123 456789', 'einwilligung' => true, 'anliegen' => [['art' => 'rezept',
+    'medikamente' => [['name' => 'Ramipril', 'staerke' => '5 mg', 'menge' => 'N3'], ['name' => 'Metformin', 'staerke' => '1000 mg', 'menge' => '']], 'abgabe' => 'karte']]];
 $paket = im_browser($rezept, $fh['schluessel']);
 check($paket['v'] === 1 && strlen(base64_decode($paket['epk'])) === 65 && !str_contains(json_encode($paket), 'Mustermann'), 'im Browser verschlüsselt');
 check(Anfragen::entschluesseln($paket, $geheim) === $rezept, 'auf dem Praxisserver entschlüsselt');
@@ -82,17 +90,16 @@ $repo = dirname(__DIR__, 3);
 check(file_get_contents(dirname(__DIR__) . '/lib/mlkem.py') === file_get_contents($repo . '/modules/fragebogen/lib/mlkem.py'), 'lib/mlkem.py gleich wie im Fragebogen');
 $ohneKopf = static fn(string $js): string => substr($js, strpos($js, '*/') + 2, strlen((string)file_get_contents($repo . '/briefkasten/public/pq.js')) - strpos((string)file_get_contents($repo . '/briefkasten/public/pq.js'), '*/') - 2);
 check($ohneKopf((string)file_get_contents(dirname(__DIR__) . '/wordpress/praxisherz-hinweise/anfrage.js')) === $ohneKopf((string)file_get_contents($repo . '/briefkasten/public/pq.js')), 'Bündel in anfrage.js gleich briefkasten/public/pq.js');
-// ---- Hybridverfahren (X25519 + ML-KEM-768): erst, wenn das Plugin es kennt; alter Schlüssel bleibt für liegende Anfragen ----
+// ---- Hybridverfahren (X25519 + ML-KEM-768): erst, wenn das Plugin es kennt ----
 check(Anfragen::verfahren()['hybrid'] === false && !Anfragen::istHybrid(Anfragen::schluessel($k)['oeffentlich']), 'Plugin-Version unbekannt: P-256 bleibt');
 if (Mlkem::verfuegbar()) {
     Speicher::setzen('plugin_wp', json_encode(['version' => Anfragen::PLUGIN_HYBRID]));
     $hy = Anfragen::fuerHomepage($k)['schluessel'];
-    check(Anfragen::istHybrid($hy) && Speicher::wert('anfrage_geheim_alt') !== '' && Anfragen::schluessel($k)['oeffentlich'] === $hy, 'Plugin 0.9.0: Hybridschlüssel, alter geheimer Teil gemerkt');
+    check(Anfragen::istHybrid($hy) && Anfragen::schluessel($k)['oeffentlich'] === $hy, 'Plugin 0.9.0: Hybridschlüssel');
     $p2 = im_browser($rezept, $hy);
     check($p2['v'] === 2 && strlen(base64_decode($p2['epk'])) === 32 && strlen(base64_decode($p2['kem'])) === 1088 && !str_contains(json_encode($p2), 'Mustermann'), 'Browser verschlüsselt hybrid');
     $neuGeheim = $k->entschluesseln(Speicher::wert('anfrage_geheim'), 'anfrage');
     check(Anfragen::entschluesseln($p2, $neuGeheim) === $rezept, 'hybrid entschlüsselt');
-    check(Anfragen::entschluesseln($paket, $k->entschluesseln(Speicher::wert('anfrage_geheim_alt'), 'anfrage')) === $rezept, 'alte Anfrage mit dem alten Schlüssel lesbar');
     wirft(fn() => Anfragen::entschluesseln($paket, $neuGeheim), 'Fassung 1 nicht mit dem Hybridschlüssel');
     wirft(fn() => Anfragen::entschluesseln($p2, $geheim), 'Fassung 2 nicht mit dem P-256-Schlüssel');
     $f2 = $p2;
@@ -111,16 +118,17 @@ $t = strtotime('2026-11-30 07:12:00');
 $v = Anfragen::pruefen($rezept, $t);
 check($v['typ'] === 'rezeptbestellung' && $v['payload']['quelle'] === 'homepage' && $v['payload']['geburtsdatum'] === '01.02.1960'
     && $v['payload']['medikamente'] === "Ramipril – 5 mg N3\nMetformin – 1000 mg" && $v['payload']['abgabe'] === 'E-Rezept auf die Versichertenkarte', 'Rezept: ' . json_encode($v, JSON_UNESCAPED_UNICODE));
-$ue = Anfragen::pruefen(['art' => 'ueberweisung', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1971-03-04', 'telefon' => '+49 1512 3456789', 'einwilligung' => true,
-    'fachrichtung' => 'Kardiologie', 'grund' => "Kontrolle\nnach Katheter", 'abgabe' => 'post'], $t);
-check($ue['typ'] === 'ueb_req' && $ue['payload']['grund'] === "Kontrolle\nnach Katheter" && $ue['payload']['abgabe'] === 'Per Post', 'Überweisung');
-check(Anfragen::pruefen(['art' => 'sonstiges', 'vorname' => 'Jürgen', 'nachname' => "O'Neill-Groß", 'geburtsdatum' => '1950-12-31', 'telefon' => '0123/45678', 'einwilligung' => true,
-    'nachricht' => 'Bitte AU in Kopie.'], $t)['payload']['anliegen'] === 'Bitte AU in Kopie.', 'Sonstiges, Namen mit Umlaut und Apostroph');
+$ue = Anfragen::pruefen(['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1971-03-04', 'telefon' => '+49 1512 3456789', 'einwilligung' => true,
+    'anliegen' => [['art' => 'ueberweisung', 'fachrichtung' => 'Kardiologie', 'grund' => "Kontrolle\nnach Katheter", 'abgabe' => 'post']]], $t);
+check($ue['typ'] === 'ueb_req' && $ue['payload']['grund'] === "Kontrolle\nnach Katheter" && $ue['payload']['abgabe'] === 'In der Praxis abholen', 'Überweisung: nur zum Abholen, auch wenn ein älteres Formular „per Post“ schickt');
+check(Anfragen::pruefen(['vorname' => 'Jürgen', 'nachname' => "O'Neill-Groß", 'geburtsdatum' => '1950-12-31', 'telefon' => '0123/45678', 'einwilligung' => true,
+    'anliegen' => [['art' => 'sonstiges', 'nachricht' => 'Bitte AU in Kopie.']]], $t)['payload']['anliegen'] === 'Bitte AU in Kopie.', 'Sonstiges, Namen mit Umlaut und Apostroph');
 // Verworfen wird nur, was sicher kein Anliegen ist (Einwilligung fehlt, unbekannte Art, Spam-Links) ...
 foreach ([
     'ohne Einwilligung' => ['einwilligung' => false], 'Art' => ['art' => 'termin'],
     'Spam-Links' => ['medikamente' => [['name' => 'http://a.example.org http://b.example.org www.c.example.org']]],
-] as $was => $aenderung) wirft(fn() => Anfragen::pruefen(array_replace($rezept, $aenderung), $t), 'abgelehnt: ' . $was);
+] as $was => $aenderung) wirft(fn() => Anfragen::pruefen(anfrage($rezept, $aenderung), $t), 'abgelehnt: ' . $was);
+wirft(fn() => Anfragen::pruefen(['art' => 'rezept'] + $rezept['anliegen'][0] + array_diff_key($rezept, ['anliegen' => 1]), $t), 'frühere Form ohne „anliegen“ (bis Plugin 0.7.x) abgelehnt', 'Art');
 // ... fehlerhafte Angaben kommen mit Hinweis „Bitte prüfen“ im Telefon an (Wunsch des Nutzers: keine Anfrage von Patienten geht verloren).
 foreach ([
     'Name mit Ziffern' => [['vorname' => 'M4x'], 'Vorname enthält ungewöhnliche Zeichen'], 'Geburtsdatum in der Zukunft' => [['geburtsdatum' => '2099-01-01'], 'Geburtsdatum ungültig'],
@@ -128,11 +136,11 @@ foreach ([
     'ohne Medikament' => [['medikamente' => [['name' => '']]], 'kein Medikament angegeben'], 'zu viele Medikamente' => [['medikamente' => array_fill(0, 11, ['name' => 'A'])], 'mehr als 10 Medikamente'],
     'Abgabe' => [['abgabe' => 'post'], 'Abgabe nicht gewählt'], 'Nachname fehlt' => [['nachname' => ''], 'Nachname fehlt'],
 ] as $was => [$aenderung, $text]) {
-    $mit = Anfragen::pruefen(array_replace($rezept, $aenderung), $t)['payload'];
+    $mit = Anfragen::pruefen(anfrage($rezept, $aenderung), $t)['payload'];
     check(str_starts_with((string)($mit['pruefen'] ?? ''), 'Bitte prüfen: ') && str_contains($mit['pruefen'], $text), 'mit Hinweis statt verworfen: ' . $was . ' → ' . json_encode($mit['pruefen'] ?? null, JSON_UNESCAPED_UNICODE));
 }
 check(!isset(Anfragen::pruefen($rezept, $t)['payload']['pruefen']), 'gute Anfrage ohne Hinweis');
-check(Anfragen::pruefen(array_replace($rezept, ['geburtsdatum' => '<b>1960']), $t)['payload']['geburtsdatum'] === '1960', 'ungültiges Geburtsdatum nur mit Ziffern übernommen');
+check(Anfragen::pruefen(anfrage($rezept, ['geburtsdatum' => '<b>1960']), $t)['payload']['geburtsdatum'] === '1960', 'ungültiges Geburtsdatum nur mit Ziffern übernommen');
 // Mehrere Anliegen in einer Anfrage (Plugin ab 0.8.0, Aufbau wie datenAus in anfrage.js): im Telefon eine Karte „Mehrere Anliegen“.
 $stamm = ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1960-02-01', 'telefon' => '0123 456789', 'einwilligung' => true];
 $mehr = $stamm + ['anliegen' => [
@@ -145,7 +153,7 @@ $v = Anfragen::pruefen($mehr, $t);
 $l = $v['payload']['anliegen_liste'] ?? [];
 check($v['typ'] === 'mehrere_anliegen' && $v['payload']['nachname'] === 'Mustermann' && count($l) === 4 && !isset($v['payload']['pruefen'])
     && $l[0] === ['typ' => 'rezeptbestellung', 'medikamente' => 'Ramipril – 5 mg N3', 'abgabe' => 'In der Praxis abholen']
-    && $l[1] === ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Kontrolle', 'abgabe' => 'Per Post'] && $l[2]['fachrichtung'] === 'Orthopädie'
+    && $l[1] === ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Kontrolle', 'abgabe' => 'In der Praxis abholen'] && $l[2]['fachrichtung'] === 'Orthopädie'
     && $l[3] === ['typ' => 'sonstiges', 'anliegen' => 'Bitte AU in Kopie.'], 'mehrere Anliegen gebündelt: ' . json_encode($v, JSON_UNESCAPED_UNICODE));
 $eins = Anfragen::pruefen($stamm + ['anliegen' => [['art' => 'ueberweisung', 'fachrichtung' => 'Kardiologie', 'grund' => '', 'abgabe' => 'abholen']]], $t);
 check($eins['typ'] === 'ueb_req' && $eins['payload']['fachrichtung'] === 'Kardiologie' && !isset($eins['payload']['anliegen_liste']), 'ein Anliegen in neuer Form wie bisher');
@@ -354,7 +362,7 @@ $wp = json_decode((string)file_get_contents($optionen), true);
 $r = bin2hex(random_bytes(8));
 $tkAlt = ($jetzt - 20) . '.' . $r;
 $tkAlt .= '.' . hash_hmac('sha256', $tkAlt, $wp['praxisherz_anfrage_geheim']);
-[$code, $a] = $http('POST', '/anfrage', ['ticket' => $tkAlt, 'zahl' => rechnen($tkAlt, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => im_browser($rezept, $fh['schluessel'])]);
+[$code, $a] = $http('POST', '/anfrage', ['ticket' => $tkAlt, 'zahl' => rechnen($tkAlt, PRAXISHERZ_ANFRAGE_BITS), 'webseite' => '', 'paket' => im_browser($rezept, Anfragen::schluessel($k)['oeffentlich'])]);
 check($code === 200 && $a['ok'] && preg_match('/^[0-9A-F]{6}$/', $a['nummer']) === 1, 'Anfrage angenommen: ' . json_encode($a));
 $wp = json_decode((string)file_get_contents($optionen), true);
 $zeilen = fn(): array => preg_grep('/^praxisherz_afe_[0-9a-f]{16,32}$/', array_keys(json_decode((string)file_get_contents($optionen), true)));
@@ -384,7 +392,7 @@ file_put_contents($optionen, json_encode($opt));
 $s = Anfragen::abholen($k);
 check($s['ok'] && $s['neu'] === 0 && $s['verworfen'] === 1 && $zeilen() === [] && !array_key_exists('praxisherz_anfragen', json_decode((string)file_get_contents($optionen), true)), 'unlesbare Anfrage aus der früheren Ablage übernommen, verworfen, gelöscht: ' . json_encode($s));
 check(count(Anfragen::verworfen()) === 1 && Anfragen::verworfen()[0]['grund'] === 'nicht lesbar oder beschädigt', 'Grund des Verwerfens gemerkt (ohne Inhalt)');
-$karte = (new ReflectionMethod(KienzleHomepage\Ansicht::class, 'anfrageKarte'))->invoke(null);
+$karte = (new ReflectionMethod(PraxisherzHomepage\Ansicht::class, 'anfrageKarte'))->invoke(null);
 check(str_contains($karte, 'Verworfen in den letzten 30 Tagen: <b>1</b> (1× nicht lesbar oder beschädigt') && str_contains($karte, 'Bitte prüfen'), 'Einrichtung zeigt Verworfene');
 // ---- Gleichzeitig: mehrere Arbeitsprozesse des Servers (PHP_CLI_SERVER_WORKERS), Anfragen wirklich parallel ----
 $parallel = function (array $koerper) use ($port): array {
@@ -445,6 +453,6 @@ check($s['ok'] && $s2['ok'] && $best === 4 && $s['neu'] + $s2['neu'] === 9 && $z
 // Abholen ohne gültige Unterschrift lehnt WordPress ab
 [$code] = $http('POST', '/anfragen', ['zeit' => time(), 'quittung' => []]);
 check($code === 403, 'Abholen nur mit Unterschrift');
-$html = \KienzleHomepage\Ansicht::einrichtung('');
+$html = \PraxisherzHomepage\Ansicht::einrichtung('');
 check(str_contains($html, 'id="anfrage"') && str_contains($html, 'name="arten[]" value="ueberweisung" checked') && str_contains($html, 'Zuletzt abgeholt'), 'Einrichtungsseite');
 echo "Online-Anfrage: alle Tests bestanden.\n";

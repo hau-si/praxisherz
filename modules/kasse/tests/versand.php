@@ -4,7 +4,7 @@ date_default_timezone_set('Europe/Berlin');
 // Rechnungsversand: verschlüsselte E-Mail (Passwort per SMS oder Geburtsdatum), Versandweg je Patient, Duplikat per Post, Sammelversand.
 // Keine echte Verbindung: Mailserver, SMS und Letterxpress sind nachgestellt; nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Command, Config, Duplikat, HttpClient, Problem, RechnungMail, ReceiptMailer, Settings, Versand};
+use PraxisherzKasse\{App, Command, Config, Duplikat, HttpClient, Problem, RechnungMail, ReceiptMailer, Settings, Versand};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn, string $message, int $http = 0): Problem {
@@ -29,7 +29,7 @@ final class VsMailer extends ReceiptMailer {
     }
 }
 function werte(array $versand, string $modus = 'mock'): array {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-vs-' . bin2hex(random_bytes(6));
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14];
@@ -334,7 +334,7 @@ try {
     check(isset(Settings::SCHEMA['versand']['fields']['passwort']['choices']['birthdate']) && isset(Settings::SCHEMA['versand']['fields']['standard']['choices']['post']), 'Einstellungen des Rechnungsversands fehlen');
     // 8. Kasse zeigt den hinterlegten Weg: Abzeichen am Patientennamen, Schaltfläche „Wunsch“ vorgewählt (Entwurf A).
     $js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js');
-    check(str_contains($js, "wunsch || 'card'") && str_contains($js, 'versand: versandMarke(st)') && str_contains($js, "'wunsch-marke'"), 'Kasse wählt den hinterlegten Versandweg nicht vor');
+    check(str_contains($js, "wunsch || (st.ablauf?.zahlart === 'cash' ? 'cash' : 'card')") && str_contains($js, 'versand: versandMarke(st)') && str_contains($js, "'wunsch-marke'"), 'Kasse wählt den hinterlegten Versandweg nicht vor');
     check(str_contains((string)file_get_contents(dirname(__DIR__) . '/seiten/start.php'), 'id="pk-versand"') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js'), "'? Versand'"), 'Abzeichen für den Versandweg fehlt in der Patientenkarte');
     echo "OK: verschlüsselte Rechnung per E-Mail (Passwort per SMS oder Geburtsdatum), Versandweg je Patient, Duplikat, Sammelversand; nichts versendet.\n";
 } finally {

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleHomepage;
+namespace PraxisherzHomepage;
 
 /**
  * Mitteilungen zusätzlich als Beiträge im Google-Unternehmensprofil (Entwurf C: automatisch nach Regel, eingestellt unter Einrichtung).
@@ -13,13 +13,15 @@ final class Google {
     public const ARTEN = ['impfstoff' => 'Impfstoff-Mitteilungen', 'frei' => 'Freie Texte', 'zeiten' => 'Urlaub, Schließungen, Feiertage und Sonderöffnungen aus den Öffnungszeiten'];
     public const MAX_TEXT = 1500;       // Grenze von Google
     public const MAX = 20;              // gleich google_beitraege.MAX_BEITRAEGE der Basis
+    /** Nach so vielen Sekunden ohne Abholung durch die Basis gilt die Übertragung als hängend (die Basis sieht jede Minute nach). */
+    public const WARTEN_LANG = 300;
     public const STATUS = ['sichtbar' => ['ok', 'sichtbar'], 'pruefung' => ['warn', 'in Prüfung'], 'abgelehnt' => ['err', 'abgelehnt'], 'fehler' => ['err', 'Fehler']];
 
     /** Tests: Verbindung vorgeben (sonst aus der Verbindungsdatei der Basis). */
     public static ?array $verbindung = null;
 
     /** Verbindung „google_beitraege“ der Basis: {ordner, stand, verbunden, titel} oder null (Basis zu alt). */
-    public static function verbindung(?\KienzleModul $k): ?array {
+    public static function verbindung(?\PraxisherzModul $k): ?array {
         $v = self::$verbindung ?? $k?->verbindung('google_beitraege');
         return is_array($v) && is_string($v['ordner'] ?? null) && is_string($v['stand'] ?? null) ? $v : null;
     }
@@ -54,7 +56,7 @@ final class Google {
      * Beiträge, die heute bei Google stehen sollen: eingeschaltete, heute sichtbare Mitteilungen der gewählten Arten.
      * @return list<array{schluessel:string, text:string, url:string, titel:string}>
      */
-    public static function beitraege(?\KienzleModul $k): array {
+    public static function beitraege(?\PraxisherzModul $k): array {
         $e = self::einstellung();
         if (!$e['aktiv']) return [];
         $heute = Mitteilungen::heute();
@@ -81,9 +83,9 @@ final class Google {
 
     /**
      * Auftrag an die Basis ablegen, wenn sich die gewünschten Beiträge (oder der Standort bei Google) geändert haben. Läuft jede Minute
-     * (Dienst kienzle-homepage-anfragen) und nach jeder Änderung. Liefert eine kurze Meldung ohne Inhalte.
+     * (Dienst praxisherz-homepage-anfragen) und nach jeder Änderung. Liefert eine kurze Meldung ohne Inhalte.
      */
-    public static function abgleich(?\KienzleModul $k): string {
+    public static function abgleich(?\PraxisherzModul $k): string {
         $v = self::verbindung($k);
         if (!$v) return 'ohne Verbindung';
         $beitraege = array_map(static fn($b) => array_diff_key($b, ['titel' => 1]), self::beitraege($k));
@@ -102,7 +104,7 @@ final class Google {
     }
 
     /** Stand der Basis: {zeit, ok, meldung, titel, beitraege: {schluessel: {status, seit, meldung}}} oder null. */
-    public static function stand(?\KienzleModul $k): ?array {
+    public static function stand(?\PraxisherzModul $k): ?array {
         $v = self::verbindung($k);
         if (!$v) return null;
         clearstatcache();
@@ -111,15 +113,25 @@ final class Google {
     }
 
     /** Wartet ein Auftrag noch auf die Basis? */
-    public static function wartet(?\KienzleModul $k): bool {
+    public static function wartet(?\PraxisherzModul $k): bool {
         $v = self::verbindung($k);
         clearstatcache();
         return $v !== null && is_file($v['ordner'] . '/auftrag.json');
     }
 
+    /** Seit wie vielen Sekunden wartet der Auftrag auf die Basis? 0 = es wartet keiner. */
+    public static function wartetSeit(?\PraxisherzModul $k): int {
+        if (!self::wartet($k)) return 0;
+        $zeit = (int)@filemtime(self::verbindung($k)['ordner'] . '/auftrag.json');
+        return $zeit > 0 ? max(1, time() - $zeit) : 1;
+    }
+
     /** Hinweis für Seitenleiste und Startseite der Basis, wenn die Übertragung an Google scheitert. */
-    public static function hinweise(?\KienzleModul $k, string $base): array {
+    public static function hinweise(?\PraxisherzModul $k, string $base): array {
         if (!self::einstellung()['aktiv']) return [];
+        $seit = self::wartetSeit($k);
+        if ($seit > self::WARTEN_LANG) return [['titel' => 'Google-Beiträge: nicht übertragen', 'text' => 'Der Auftrag wartet seit ' . (int)round($seit / 60)
+            . ' Minuten auf die Basis. Bitte die Basis aktualisieren (Einrichtung → Updates).', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/einrichtung#google']];
         $s = self::stand($k);
         if (!$s || $s['ok']) return [];
         return [['titel' => 'Google-Beiträge: Übertragung fehlgeschlagen', 'text' => mb_substr((string)$s['meldung'], 0, 200), 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1,

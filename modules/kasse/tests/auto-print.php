@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Rechnung automatisch drucken: T2med-Rechnung auf dem Praxisdrucker, App-Rechnung wahlweise
 // auf Praxis- oder Bondrucker (TM-m10 per Samba, TM-m30III per CUPS-RAW).
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, HttpClient, OfficePrinter, Problem, ReceiptPrinter, T2medInvoice};
+use PraxisherzKasse\{App, Config, HttpClient, OfficePrinter, Problem, ReceiptPrinter, T2medInvoice};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn, string $message, int $http = 0): Problem {
@@ -42,15 +42,15 @@ final class PrintHttp extends HttpClient {
     }
 }
 function values(string $model = 'tm-m10', string $transport = 'samba'): array {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-print-' . bin2hex(random_bytes(6));
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
     $v['fhir'] = ['mode' => 'live', 'base_url' => 'https://t2med.test/aps/fhir/api/r4', 'launch_urls' => ['https://t2med.test/aps/fhir/api/r4'], 'api_key' => 'f', 'entry_code' => 'ZAHLUNG', 'ca_file' => ''];
     $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14];
     $v['practice'] = ['name' => 'Testpraxis', 'street' => 'Praxisstraße 1', 'city' => '12345 Musterstadt'];
-    $v['office_printing'] = ['enabled' => true, 'cups_server' => 'kienzlebox:631', 'queue' => 'Praxisdrucker', 'media' => 'A4', 'duplex' => false];
-    $v['printing'] = ['enabled' => true, 'model' => $model, 'transport' => $transport, 'share' => '//kienzlebox/TMm10', 'cups_server' => '', 'queue' => 'TMm10', 'cut' => true];
+    $v['office_printing'] = ['enabled' => true, 'cups_server' => 'praxisbox:631', 'queue' => 'Praxisdrucker', 'media' => 'A4', 'duplex' => false];
+    $v['printing'] = ['enabled' => true, 'model' => $model, 'transport' => $transport, 'share' => '//praxisbox/TMm10', 'cups_server' => '', 'queue' => 'TMm10', 'cut' => true];
     return $v;
 }
 function visit(App $app, string $context = 'print'): array {
@@ -81,6 +81,8 @@ try {
     $bad = values('tm-m30iii', 'cups'); $bad['printing']['queue'] = 'TM m10; rm'; check(str_contains(configError($bad), 'queue'), 'Ungültige Warteschlange akzeptiert');
     $bad = values(); $bad['office_printing']['cups_server'] = 'http://x'; check(str_contains(configError($bad), 'cups_server'), 'Ungültiger CUPS-Server akzeptiert');
 
+    $bad = values(); $bad['ablauf'] = ['rechnung' => 'manchmal']; check(str_contains(configError($bad), 'ablauf.rechnung'), 'Ungültiger Ablauf akzeptiert');
+
     // 2. Einstellung: standardmäßig aus, App-Rechnungen auf dem Bondrucker.
     $office = new FakeOffice($cfg); $receipt = new FakeReceipt($cfg); $http = new PrintHttp();
     $dirs[] = $cfg->get('app', 'state_dir');
@@ -89,9 +91,11 @@ try {
     $s = $app->state($v1, $b1)['print'];
     check($s['auto_print'] === false && $s['app_target'] === 'receipt' && $s['office'] && $s['receipt'], 'Falsche Standard-Druckeinstellung');
     check($s['receipt_label'] === 'Epson TM-m30III (80 mm)', 'Bondrucker-Modell nicht angezeigt');
-    rejects(fn() => $app->savePrintSettings($v1, ['auto_print' => 'ja', 'app_target' => 'office']), 'Ungültige Einstellung akzeptiert');
-    $s = $app->savePrintSettings($v1, ['auto_print' => true, 'app_target' => 'receipt']);
-    check($s['auto_print'] === true, 'Einstellung nicht gespeichert');
+    check($app->ablauf() === ['rechnung' => 'immer', 'eigene' => 'nie', 'zahlart' => 'card', 'weiter' => '15'], 'Falsche Vorgaben für den Ablauf');
+    // Frühere Werte der Kassenansicht in der Tabelle settings (auto_print, app_print_target) zählen nicht mehr; es gilt nur „Zahlung & Druck“.
+    foreach (['auto_print' => '1', 'app_print_target' => 'receipt'] as $key => $value) $app->db->query('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?)', [$key, $value, time()]);
+    $s = $app->state($v1, $b1)['print'];
+    check($s['auto_print'] === false && $app->ablauf()['eigene'] === 'nie', 'Frühere Einstellung der Kassenansicht wirkt noch');
 
     // 3. T2med-Rechnung: immer Praxisdrucker, Original-PDF unverändert.
     $pdf = "%PDF-1.6\nOriginal T2med\n";
@@ -106,7 +110,7 @@ try {
     check($printed["invoice_print"]["status"] === "done" && str_contains($printed['invoice_print']['info'], 'Praxisdrucker-7'), 'T2med-Rechnung nicht gedruckt');
     $job = $office->jobs[0];
     check($job['data'] === $pdf, 'Original-PDF nicht unverändert gedruckt');
-    check(array_slice($job['args'], 0, 7) === ['/usr/bin/lp', '-h', 'kienzlebox:631', '-d', 'Praxisdrucker', '-t', 'Rechnung RE2026-0042'], 'Falscher lp-Aufruf: ' . implode(' ', $job['args']));
+    check(array_slice($job['args'], 0, 7) === ['/usr/bin/lp', '-h', 'praxisbox:631', '-d', 'Praxisdrucker', '-t', 'Rechnung RE2026-0042'], 'Falscher lp-Aufruf: ' . implode(' ', $job['args']));
     check(in_array('media=A4', $job['args'], true) && !str_contains(implode(' ', $job['args']), 'Musterfrau'), 'Druckoptionen/Titel falsch');
     check($receipt->cupsJobs === [] && $receipt->sambaJobs === [], 'T2med-Rechnung auf dem Bondrucker gedruckt');
     $app->invoicePrint($v1, ['payment_id' => $payment['id']]);
@@ -115,7 +119,7 @@ try {
     check(count($office->jobs) === 2, 'Nachdruck auf Wunsch nicht ausgeführt');
     check($app->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$invoiceId])['pdf'] === $pdf, 'PDF vor dem Abschluss gelöscht (Nachdruck unmöglich)');
 
-    // 4. T2med-Rechnungen drucken immer (Einstellung der Praxis); das Häkchen der Zahlungsseite gilt nur für App-Rechnungen.
+    // 4. T2med-Rechnungen drucken nach der Einstellung der Praxis; eine Angabe der Zahlungsseite zählt nicht (mehr).
     [$v2, $b2] = visit($app, 'print-2');
     $app->storeInvoice(['number' => 'RE2026-0043'] + $parsed, $pdf);
     $id = $app->state($v2, $b2)['invoices'][0]['id'];
@@ -139,7 +143,7 @@ try {
     $app->invoicePrint($v4, ['payment_id' => $lp['id']]);
     check(count($office->jobs) === 5 && str_contains((string)($app->db->one('SELECT print_info FROM payments WHERE id=?', [$lp['id']])['print_info']), 'Schon vor der Zahlung'), 'Nach Später-Druck erneut gedruckt');
     // Einstellung aus: weder automatisch noch bei „Später“.
-    $off = values(); $off['office_printing']['invoice_auto'] = false; $offCfg = new Config($off); $dirs[] = $offCfg->get('app', 'state_dir');
+    $off = values(); $off['ablauf'] = ['rechnung' => 'nie']; $offCfg = new Config($off); $dirs[] = $offCfg->get('app', 'state_dir');
     $offOffice = new FakeOffice($offCfg); $offApp = new App($offCfg, new PrintHttp(), null, new FakeReceipt($offCfg), null, $offOffice); $offApp->db->migrate();
     [$ov, $ob] = visit($offApp, 'print-off');
     $offApp->storeInvoice(['number' => 'RE2026-0045'] + $parsed, $pdf);
@@ -148,7 +152,35 @@ try {
     $op = $offApp->poll($ov, $offApp->startInvoice($ov, ['request_id' => App::id(), 'invoice_id' => $oid])['id']);
     check($op['invoice_print'] === null && $offOffice->jobs === [], 'Automatischer Druck trotz ausgeschalteter Einstellung');
 
-    // 5. App-Rechnung auf dem Bondrucker (TM-m30III per CUPS-RAW).
+    // 4c. Druck-Symbol vor der Zahlung: sofort einmal drucken, auf Wunsch noch einmal; nach der Zahlung nicht erneut.
+    [$v7, $b7] = visit($app, 'print-vorab');
+    $app->storeInvoice(['number' => 'RE2026-0046'] + $parsed, $pdf);
+    $vid = $app->state($v7, $b7)['invoices'][0]['id'];
+    $n = count($office->jobs);
+    check($app->rechnungVorab($v7, ['invoice_id' => $vid])['printed'] === true && count($office->jobs) === $n + 1, 'Vorab-Druck nicht ausgeführt');
+    check(end($office->jobs)['data'] === $pdf, 'Vorab-Druck nicht mit dem Original');
+    $app->rechnungVorab($v7, ['invoice_id' => $vid]);
+    check(count($office->jobs) === $n + 1, 'Vorab-Druck ohne Wunsch doppelt');
+    $app->rechnungVorab($v7, ['invoice_id' => $vid, 'nochmal' => true]);
+    check(count($office->jobs) === $n + 2, 'Nochmal drucken nicht ausgeführt');
+    $vp = $app->poll($v7, $app->startInvoice($v7, ['request_id' => App::id(), 'invoice_id' => $vid])['id']);
+    $vp = $app->invoicePrint($v7, ['payment_id' => $vp['id']]);
+    check(count($office->jobs) === $n + 2 && $vp['invoice_print']['vorher'] === true && str_contains($vp['invoice_print']['info'], 'Uhr'), 'Nach dem Vorab-Druck erneut gedruckt');
+    rejects(fn() => $app->rechnungVorab($v7, ['invoice_id' => 'gibt-es-nicht']), 'Fremde Rechnung gedruckt');
+    // Einstellung „Nur nach Karte und Bar“: „Später (Überweisung)“ druckt nicht, die Zahlung schon.
+    $bz = values(); $bz['ablauf'] = ['rechnung' => 'bezahlt']; $bzCfg = new Config($bz); $dirs[] = $bzCfg->get('app', 'state_dir');
+    $bzOffice = new FakeOffice($bzCfg); $bzApp = new App($bzCfg, new PrintHttp(), null, new FakeReceipt($bzCfg), null, $bzOffice); $bzApp->db->migrate();
+    [$bv, $bb] = visit($bzApp, 'print-bezahlt');
+    $bzApp->storeInvoice(['number' => 'RE2026-0047'] + $parsed, $pdf);
+    $bid = $bzApp->state($bv, $bb)['invoices'][0]['id'];
+    check($bzApp->invoiceLater($bv, ['invoice_id' => $bid])['printed'] === false && $bzOffice->jobs === [], 'Später-Druck trotz „nur nach Karte und Bar“');
+    $bp = $bzApp->poll($bv, $bzApp->startInvoice($bv, ['request_id' => App::id(), 'invoice_id' => $bid])['id']);
+    $bzApp->invoicePrint($bv, ['payment_id' => $bp['id']]);
+    check(count($bzOffice->jobs) === 1, 'Nach Kartenzahlung nicht gedruckt');
+
+    // 5. App-Rechnung auf dem Bondrucker (TM-m30III per CUPS-RAW): Einstellung „Auf dem Bondrucker“, gleicher Datenordner.
+    $vr = $v; $vr['ablauf'] = ['eigene' => 'receipt'];
+    $app = new App(new Config($vr), $http, null, $receipt, null, $office);
     [$v3] = visit($app, 'print-3');
     $p = localPayment($app, $v3);
     check($p['invoice_print']['target'] === 'receipt', 'App-Rechnung nicht für den Bondrucker vorgemerkt');
@@ -158,7 +190,7 @@ try {
     check(str_starts_with($raw['data'], "\x1b\x40") && str_contains($raw['data'], "\x30\x70\x30\x01\x01\x31" . pack('v', 576)) && str_ends_with($raw['data'], "\x1d\x56\x42\x00"), 'ESC/POS nicht in TM-m30III-Breite');
 
     // 5b. Derselbe Ablauf mit dem TM-m10 über die Samba-Freigabe (bisherige Einrichtung).
-    $cfg10 = new Config(values('tm-m10', 'samba')); $dirs[] = $cfg10->get('app', 'state_dir');
+    $w10 = values('tm-m10', 'samba'); $w10['ablauf'] = ['eigene' => 'receipt']; $cfg10 = new Config($w10); $dirs[] = $cfg10->get('app', 'state_dir');
     $r10 = new FakeReceipt($cfg10); $app10 = new App($cfg10, new PrintHttp(), null, $r10, null, new FakeOffice($cfg10)); $app10->db->migrate();
     [$v10] = visit($app10, 'tm-m10');
     $p10 = localPayment($app10, $v10, true);
@@ -168,7 +200,8 @@ try {
     check($app10->state($v10, visit($app10, 'tm-m10-b')[1])['print']['receipt_label'] === 'Epson TM-m10 (58 mm)', 'TM-m10 nicht als Bondrucker angezeigt');
 
     // 6. App-Rechnung auf dem Praxisdrucker: A4-Seite mit vergrößertem Beleg.
-    $app->savePrintSettings($v3, ['auto_print' => true, 'app_target' => 'office']);
+    $vo = $v; $vo['ablauf'] = ['eigene' => 'office'];   // gleicher Datenordner, Einstellung „Auf dem Praxisdrucker“
+    $app = new App(new Config($vo), $http, null, $receipt, null, $office);
     [$v4] = visit($app, 'print-4');
     $p = localPayment($app, $v4);
     check($p['invoice_print']['target'] === 'office', 'App-Rechnung nicht für den Praxisdrucker vorgemerkt');
@@ -176,7 +209,7 @@ try {
     $a4 = end($office->jobs)['data'];
     check(str_starts_with($a4, '%PDF-'), 'App-Rechnung nicht als PDF');
     if (is_executable('/usr/bin/pdfinfo')) {   // Seitengröße prüfen (poppler-utils)
-        $info = KienzleKasse\Command::run(['/usr/bin/pdfinfo', '-'], $a4);
+        $info = PraxisherzKasse\Command::run(['/usr/bin/pdfinfo', '-'], $a4);
         check(str_contains($info['output'], '(A4)'), 'App-Rechnung nicht auf A4: ' . $info['output']);
     }
 
@@ -190,7 +223,7 @@ try {
     check($app->invoicePrint($v5, ['payment_id' => $p['id']])['invoice_print']['status'] === 'done', 'Erneuter Druck nach Fehler fehlgeschlagen');
 
     // 8. Testmodus: aufbereiten, nichts senden.
-    $mv = values(); $mv['sumup'] = ['mode' => 'mock']; $mv['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG']; $mcfg = new Config($mv); $dirs[] = $mcfg->get('app', 'state_dir');
+    $mv = values(); $mv['sumup'] = ['mode' => 'mock']; $mv['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG']; $mv['ablauf'] = ['eigene' => 'receipt']; $mcfg = new Config($mv); $dirs[] = $mcfg->get('app', 'state_dir');
     $mo = new FakeOffice($mcfg); $mr = new FakeReceipt($mcfg);
     $mapp = new App($mcfg, null, null, $mr, null, $mo); $mapp->db->migrate();
     [$mvisit] = visit($mapp, 'mock');
@@ -208,9 +241,9 @@ try {
     $mapp->mock($mv2, ['payment_id' => $mp['id'], 'status' => 'successful']);
     check($mapp->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$mid])['pdf'] === $pdf, 'PDF vor dem Abschluss gelöscht');
     check($mapp->document($mv2, $mp['id'])['invoice_print']['status'] === 'simulated', 'T2med-Rechnung beim Abschluss nicht gedruckt');
-    check($mapp->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$mid])['pdf'] === null, 'PDF nach dem Abschluss nicht gelöscht');
+    check($mapp->db->one('SELECT pdf FROM invoice_inbox WHERE id=?', [$mid])['pdf'] === $pdf, 'PDF in der Frist (Nachdruck aus den Vorgängen) gelöscht');
 
-    echo "OK: Druckeinstellung, Häkchen pro Zahlung, T2med-Rechnung auf A4, App-Rechnung auf Bon (TM-m10/TM-m30III) oder A4, Fehler und Testmodus.\n";
+    echo "OK: Ablauf-Einstellung, Druck-Symbol vor der Zahlung, T2med-Rechnung auf A4, App-Rechnung auf Bon (TM-m10/TM-m30III) oder A4, Fehler und Testmodus.\n";
 } finally {
     foreach ($dirs as $dir) if (is_dir($dir)) { array_map('unlink', glob($dir . '/*') ?: []); @rmdir($dir); }
 }

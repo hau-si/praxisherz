@@ -4,9 +4,9 @@ declare(strict_types=1);
 // Verschlüsselung im Browser (briefkasten/public/formular.js unter Node). Nur erfundene Daten.
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 $repo = dirname(__DIR__, 3);
-require $repo . '/core/php/modul/Kienzle.php';
+require $repo . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleFragebogen\{Bewertung, BewertungAnsicht, Boegen, Einladungen, Mlkem, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets};
+use PraxisherzFragebogen\{Bewertung, BewertungAnsicht, Boegen, Einladungen, Mlkem, Muster, Pdf, Postfach, Pruefung, Rechnungsversand, Speicher, Start, Tablets};
 
 $dir = sys_get_temp_dir() . '/fragebogen-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'ausgang', 'bk/daten'] as $d) mkdir("$dir/$d", 0700, true);
@@ -15,7 +15,7 @@ register_shutdown_function(static function () use ($dir, &$server) { if (is_reso
 file_put_contents("$dir/schluessel/fragebogen.key", bin2hex(random_bytes(32)));
 file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => true, 'mail' => true]]));
 Speicher::$data = "$dir/daten";
-$k = new KienzleModul('fragebogen', ['KIENZLE_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
 
 // ---- Fragebögen ---------------------------------------------------------------------------------------------------------
 Boegen::musterAnlegen();
@@ -128,14 +128,14 @@ foreach (['12000 × 12000' => $riesig, 'zu breit' => $pngBauen(Boegen::PNG_MAX_B
 try { Boegen::antwortenPruefen($probe, ['j' => 'nein', 'u' => $alsAdresse($riesig)]); check(false, 'riesige Unterschrift angenommen'); } catch (InvalidArgumentException) {}
 // Das PDF entpackt ein zu großes Bild nie (Speicher!), auch wenn es schon gespeichert ist: stattdessen steht ein Hinweis.
 $speicherVorher = memory_get_peak_usage(true);
-$pdfRiesig = new KienzleFragebogen\Pdf();
+$pdfRiesig = new PraxisherzFragebogen\Pdf();
 $pdfRiesig->bild($riesig, 200, 8);
 $pdfRoh = $pdfRiesig->ausgeben('Probe');
 check(str_starts_with($pdfRoh, '%PDF') && !str_contains($pdfRoh, '/Im0') && memory_get_peak_usage(true) - $speicherVorher < 32 * 1024 * 1024, 'zu großes Bild wird nicht dekodiert (Speicher: ' . (memory_get_peak_usage(true) - $speicherVorher) . ')');
 $eProbe = ['titel' => 'Probe', 'name' => 'Max Mustermann', 'geburtsdatum' => '1980-02-03', 'ausgefuellt' => time(), 'bogen' => $probe, 'punkte' => null, 'geb_ok' => 1, 'von' => 'anna', 'erstellt' => time(), 'freigegeben_von' => ''];
 $pdfText = static function (string $pdf): string { preg_match_all('/\(((?:[^()\\\\]|\\\\.)*)\) Tj/', $pdf, $m); return implode("\n", $m[1]); };
-$pdfMit = KienzleFragebogen\Pdf::fragebogen($eProbe, ['antworten' => ['j' => 'nein', 'u' => $alsAdresse($riesig)]], 'Praxis');
-$pdfGut = KienzleFragebogen\Pdf::fragebogen($eProbe, ['antworten' => ['j' => 'nein', 'u' => $alsAdresse($klein)]], 'Praxis');
+$pdfMit = PraxisherzFragebogen\Pdf::fragebogen($eProbe, ['antworten' => ['j' => 'nein', 'u' => $alsAdresse($riesig)]], 'Praxis');
+$pdfGut = PraxisherzFragebogen\Pdf::fragebogen($eProbe, ['antworten' => ['j' => 'nein', 'u' => $alsAdresse($klein)]], 'Praxis');
 check(str_contains($pdfText($pdfMit), 'Unterschrift nicht darstellbar') && !str_contains($pdfText($pdfMit), 'unterschrieben') && !str_contains($pdfMit, '/Im0'), 'PDF mit Hinweis statt riesigem Bild, nicht als unterschrieben ausgegeben');
 check(!str_contains($pdfText($pdfGut), 'nicht darstellbar') && (!function_exists('imagecreatefromstring') || str_contains($pdfGut, '/Im0')), 'übliche Unterschrift steht als Bild im PDF');
 
@@ -261,11 +261,8 @@ check(in_array('Pruefung', array_map(fn($f) => basename($f, '.php'), glob($repo 
 $patient = ['pid' => 'p-4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'telefon' => '0170 1234567', 'email' => 'max@example.org'];
 try { Einladungen::anlegen($k, $cat['id'], $patient, false, 'anna'); check(false, 'ausgeschalteter Bogen verschickt'); } catch (InvalidArgumentException) {}
 try { Einladungen::anlegen($k, $aufnahme['id'], ['geburtsdatum' => ''] + $patient, false, 'anna'); check(false, 'ohne Geburtsdatum'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'Geburtsdatum'), 'Meldung Geburtsdatum'); }
-Speicher::setzen('bk_version', '');
-check(!Einladungen::verfahren()['hybrid'], 'Briefkasten-Version noch unbekannt: Ersatzverfahren');
-Speicher::setzen('bk_version', '0.1.0-beta.10');
-check(Einladungen::verfahren()['grund'] === (Mlkem::verfuegbar() ? 'briefkasten' : 'mlkem'), 'älterer Briefkasten: Ersatzverfahren');
-check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'] && Speicher::wert('bk_version') === trim((string)file_get_contents($repo . '/briefkasten/VERSION')), 'Abgleich merkt die Version des Briefkastens');
+check(Einladungen::verfahren() === (Mlkem::verfuegbar() ? ['hybrid' => true, 'grund' => ''] : ['hybrid' => false, 'grund' => 'mlkem']), 'Verfahren hängt nur an ML-KEM');
+check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'erster Abgleich');
 $neu = Einladungen::anlegen($k, $aufnahme['id'], $patient, true, 'anna');
 check($neu['code'] === '' && preg_match('/^[A-Za-z0-9_-]{22}$/D', $neu['id']) === 1, 'Einladung ohne SMS-Code (Einstellung „nur Geburtsdatum“)');
 $e = Einladungen::eins($neu['id']);
@@ -308,6 +305,50 @@ $inhalt = Einladungen::antworten($k, $e);
 check($e['status'] === 'ausgefuellt' && (int)$e['geb_ok'] === 1 && $e['geheim'] === '' && $inhalt['antworten']['medw'] === 'Ramipril 5 mg' && !isset($inhalt['antworten']['allw']), 'entschlüsselt und geprüft');
 check(!str_contains($e['antworten'], 'Ramipril'), 'Antworten verschlüsselt gespeichert');
 check((int)$db->query('SELECT COUNT(*) FROM antworten')->fetchColumn() === 0 && (int)$db->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === 0, 'nach der Quittung im Briefkasten gelöscht');
+
+// ---- Mehrere Fragebögen in einer Einladung (Sammelbogen): ein Link, nach dem Eingang je Bogen aufgeteilt -------------------------
+$zweit = Boegen::speichern(0, 'Zweiter Testbogen', 'Erfundene Fragen', true, ['einleitung' => 'Noch ein paar Fragen.', 'kategorie' => 'Test', 'bausteine' => [
+    ['id' => 'grund', 'typ' => 'text', 'frage' => 'Welcher andere Grund?'],
+    ['id' => 'ja1', 'typ' => 'janein', 'frage' => 'Treiben Sie Sport?', 'pflicht' => true],
+    ['id' => 'wie', 'typ' => 'text', 'frage' => 'Welchen Sport?', 'wenn' => ['id' => 'ja1', 'wert' => 'ja']]]], 'anna');
+check(\PraxisherzFragebogen\Auswahl::kategorie(Boegen::eins($zweit)) === 'Test', 'Kategorie gespeichert');
+try { Einladungen::anlegen($k, [], $patient, false, 'anna'); check(false, 'leere Auswahl angenommen'); } catch (InvalidArgumentException) {}
+try { Einladungen::anlegen($k, array_fill(0, 7, $zweit), $patient, false, 'anna'); } catch (InvalidArgumentException) { check(false, 'doppelte Bögen zählen nur einmal'); }
+$grp = Einladungen::anlegen($k, [$zweit, $aufnahme['id']], $patient, false, 'anna');
+$e = Einladungen::eins($grp['id']);
+$teile = json_decode($e['teile'], true);
+check(count($teile) === 2 && $teile[0]['bogen_id'] === $zweit && $e['titel'] === 'Zweiter Testbogen · Aufnahmebogen', 'Sammelbogen mit zwei Teilen in der gewählten Reihenfolge');
+$neuGrund = array_search('grund', $teile[1]['ids'], true);
+check($neuGrund !== false && $neuGrund !== 'grund' && ($teile[0]['ids']['grund'] ?? '') === 'grund', 'doppelte Kennung im zweiten Teil umbenannt');
+$ids = array_column($e['bogen']['bausteine'], 'id');
+check(count($ids) === count(array_unique($ids)) && $e['bogen']['bausteine'][0]['typ'] === 'info' && $e['bogen']['bausteine'][0]['frage'] === 'Zweiter Testbogen', 'Kennungen eindeutig, vor jedem Teil sein Titel');
+check(str_contains(Einladungen::welche($e), '„Zweiter Testbogen“ und „Aufnahmebogen“'), 'E-Mail nennt beide Bögen');
+check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Sammelbogen hochgeladen');
+[$code, $auf] = bk($url, '/f/' . $grp['id'] . '/oeffnen', ['code' => '']);
+check($code === 200 && $auf['titel'] === 'Zweiter Testbogen · Aufnahmebogen' && count($auf['bogen']['bausteine']) === count(Boegen::fuerBriefkasten($e['bogen'])['bausteine']), 'Briefkasten zeigt den Sammelbogen wie einen Bogen');
+$ant = ['grund' => 'Beratung', 'ja1' => 'ja', 'wie' => 'Schwimmen', $neuGrund => 'Kontrolle', 'med' => 'nein', 'all' => 'nein', 'rauch' => 0];
+$b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $grp['id'], 'geburtsdatum' => '1970-04-01', 'antworten' => $ant], $auf['schluessel'], $grp['id']);
+[$code, $j] = bk($url, '/f/' . $grp['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+check($code === 200, 'Sammelbogen abgeschickt: ' . json_encode($j));
+$s = Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+check($s['ok'] && $s['neu'] === 1, 'Sammelbogen abgeholt: ' . json_encode($s));
+$z = Speicher::pdo()->prepare('SELECT id FROM einladungen WHERE gruppe = ? ORDER BY rowid');
+$z->execute([$grp['id']]);
+$teilIds = $z->fetchAll(PDO::FETCH_COLUMN);
+check(count($teilIds) === 2 && $teilIds[0] === $grp['id'], 'nach dem Eingang zwei ausgefüllte Bögen');
+$t1 = Einladungen::eins($teilIds[0]);
+$t2 = Einladungen::eins($teilIds[1]);
+$i1 = Einladungen::antworten($k, $t1);
+$i2 = Einladungen::antworten($k, $t2);
+check($t1['status'] === 'ausgefuellt' && (int)$t1['bogen_id'] === $zweit && $t1['titel'] === 'Zweiter Testbogen' && $t1['teile'] === '' && $i1['antworten'] === ['grund' => 'Beratung', 'ja1' => 'ja', 'wie' => 'Schwimmen'], 'erster Teil mit seinen Antworten');
+check($t2['status'] === 'ausgefuellt' && (int)$t2['bogen_id'] === $aufnahme['id'] && $t2['name'] === $t1['name'] && (int)$t2['geb_ok'] === 1 && ($i2['antworten']['grund'] ?? '') === 'Kontrolle'
+    && !isset($i2['antworten']['ja1']) && $t2['geheim'] === '' && !str_contains($t2['antworten'], 'Kontrolle'), 'zweiter Teil mit ursprünglichen Kennungen, verschlüsselt');
+check(str_contains(Pdf::fragebogen($t2, $i2, 'Praxis'), 'Aufnahmebogen'), 'PDF je Teil');
+check(\PraxisherzFragebogen\Auswahl::zuletzt('anna')[0] === $zweit && \PraxisherzFragebogen\Auswahl::zuletzt('anna')[1] === (int)$aufnahme['id'], 'zuletzt geschickt nennt die Bögen der Gruppe');
+// Alle in derselben Sekunde (auf langsamen Rechnern der Normalfall): die zuletzt angelegte Einladung bleibt vorn, die Teile beisammen.
+\PraxisherzFragebogen\Speicher::pdo()->exec("UPDATE einladungen SET erstellt = 1700000000 WHERE erstellt_von = 'anna'");
+check(array_slice(\PraxisherzFragebogen\Auswahl::zuletzt('anna'), 0, 2) === [$zweit, (int)$aufnahme['id']], 'zuletzt geschickt bei gleicher Sekunde');
+foreach ($teilIds as $tid) Einladungen::loeschen($tid);
 
 // Ersatzverfahren (P-256) weiter lesbar; ein Paket der falschen Fassung wird verworfen (kein Herabstufen).
 Mlkem::$python = '/nonexistent/python3';
@@ -547,7 +588,7 @@ $eigene = Boegen::akteEintraege($rauch2, $inh);
 check($haupt === "Aufnahme\nGrund: Husten", 'gemeinsamer Eintrag ohne die Fragen mit eigenem Eintrag: ' . $haupt);
 check($eigene === [['art' => 'freitext', 'titel' => 'Rauchen', 'text' => "Raucher: Ja\nZigaretten/Tag: 20\nRaucher seit: 10 Jahren\nPackungsjahre: 10"], ['art' => 'anamnese', 'titel' => 'Eigenangabe', 'text' => "Eigenangabe\nVorerkrankungen: Asthma"]], 'eigene Einträge: ' . json_encode($eigene, JSON_UNESCAPED_UNICODE));
 check(Boegen::akteEintraege($rauch, ['antworten' => ['rauch' => 'ja']]) === [], 'ohne Feld „eintrag“ kein eigener Eintrag');
-$bundle = \KienzleFragebogen\Fhir::eintragRessource('ctx-1', 'FB', $haupt, time(), $eigene);
+$bundle = \PraxisherzFragebogen\Fhir::eintragRessource('ctx-1', 'FB', $haupt, time(), $eigene);
 $profile = array_map(fn($x) => basename($x['resource']['meta']['profile'][0]), $bundle['entry']);
 check($profile === ['FhirApiObservationFreitext|1.0.0', 'FhirApiObservationFreitext|1.0.0', 'FhirApiObservationAnamnese|1.0.0'] && $bundle['entry'][1]['resource']['extension'][0]['valueString'] === 'Rauchen'
     && !isset($bundle['entry'][2]['resource']['extension']) && $bundle['type'] === 'transaction', 'Einträge in einer Transaktion mit passendem Profil: ' . json_encode($profile));
@@ -566,7 +607,7 @@ check(!str_contains(json_encode(Boegen::fuerBriefkasten($auf)), 't2med'), 'Marki
 try { Boegen::pruefen(['bausteine' => [['typ' => 'text', 'frage' => 'x', 'nur' => ['alter_min' => 50, 'alter_max' => 20]]]]); check(false, 'Alter verdreht'); } catch (InvalidArgumentException) {}
 
 // Sprachfassung mit (nachgestelltem) DeepL, von Hand verbessert; der Patient füllt auf Türkisch aus
-$deepl = new class(['api_key' => 'x', 'url' => 'https://deepl.example.org/v2']) extends KienzleFragebogen\Deepl {
+$deepl = new class(['api_key' => 'x', 'url' => 'https://deepl.example.org/v2']) extends PraxisherzFragebogen\Deepl {
     public array $gesehen = [];
     protected function anfrage(string $koerper): array {
         parse_str(str_replace('&text=', '&text[]=', $koerper), $f);
@@ -608,9 +649,9 @@ $ltPort = $port + 1;
 $lt = proc_open([PHP_BINARY, '-S', "127.0.0.1:$ltPort", "$dir/lt.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $r2);
 register_shutdown_function(static function () use (&$lt) { if (is_resource($lt)) { proc_terminate($lt); proc_close($lt); } });
 for ($i = 0; $i < 50; $i++) { if (@fsockopen('127.0.0.1', $ltPort)) break; usleep(100000); }
-try { Einladungen::uebersetzen($k, $e, new KienzleFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'falsch'])); check(false, 'falscher Schlüssel'); } catch (RuntimeException $x) { check(str_contains($x->getMessage(), 'HTTP 403'), 'Meldung 403'); }
-check((new KienzleFragebogen\Lokal(['url' => 'http://192.0.2.1:5005']))->bereit() === false, 'nur 127.0.0.1');
-check(Einladungen::uebersetzen($k, $e, new KienzleFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'lt-schluessel-123', 'sprachen' => ['de', 'en', 'tr']])) === 1, 'übersetzt');
+try { Einladungen::uebersetzen($k, $e, new PraxisherzFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'falsch'])); check(false, 'falscher Schlüssel'); } catch (RuntimeException $x) { check(str_contains($x->getMessage(), 'HTTP 403'), 'Meldung 403'); }
+check((new PraxisherzFragebogen\Lokal(['url' => 'http://192.0.2.1:5005']))->bereit() === false, 'nur 127.0.0.1');
+check(Einladungen::uebersetzen($k, $e, new PraxisherzFragebogen\Lokal(['url' => "http://127.0.0.1:$ltPort", 'api_key' => 'lt-schluessel-123', 'sprachen' => ['de', 'en', 'tr']])) === 1, 'übersetzt');
 $inh = Einladungen::antworten($k, Einladungen::eins($tr['id']));
 check($inh['uebersetzt'] === ['grund' => 'DE(tr): Sırt ağrısı'] && json_decode(file_get_contents("$dir/lt-anfrage.json"), true)['target'] === 'de', 'Übersetzung gespeichert');
 check(str_contains(Boegen::akteText(Einladungen::eins($tr['id'])['bogen'], $inh, 'Aufnahmebogen'), 'Anlass: Sırt ağrısı [Übersetzung: DE(tr): Sırt ağrısı]'), 'Übersetzung im Akteneintrag');
@@ -634,7 +675,7 @@ check($st[0]['stand'] === 'fehler' && $st[0]['meldung'] === 'SMTP: Anmeldung abg
 $bonE = Einladungen::eins($c['id']);
 check($bonE !== null, 'Einladung für den Bon');
 foreach ([58 => 384, 80 => 576] as $papier => $punkte) {
-    $bon = \KienzleFragebogen\Bon::daten($bonE, 'Praxis Dr. med. Erika Beispiel', $papier);
+    $bon = \PraxisherzFragebogen\Bon::daten($bonE, 'Praxis Dr. med. Erika Beispiel', $papier);
     check(str_starts_with($bon, "\x1b\x40\x1b\x74\x13") && str_ends_with($bon, "\x1d\x56\x42\x00"), "Bon $papier mm: Anfang und Schnitt");
     check(str_contains($bon, "f\x81llen") && !str_contains($bon, 'ü'), "Bon $papier mm: Umlaute in Codepage 858");
     check(!str_contains($bon, $bonE['name']) && !str_contains($bon, $bonE['geburtsdatum']), "Bon $papier mm: keine Patientendaten");
@@ -645,14 +686,14 @@ foreach ([58 => 384, 80 => 576] as $papier => $punkte) {
 // Druckauftrag über die Basis (lp als Ersatz): Rohdaten an die zugeordnete Warteschlange
 file_put_contents("$dir/drucker-status.json", json_encode(['warteschlangen' => [['name' => 'Bon1', 'description' => 'Bondrucker', 'state' => 'bereit']]]));
 $lpAufrufe = [];
-$kd = new KienzleModul('fragebogen', ['KIENZLE_DRUCKER' => rawurlencode(json_encode(['bon' => 'Bon1', 'bonbreite' => 80]))], "$dir/verbindungen", "$dir/schluessel", "$dir/drucker-status.json",
+$kd = new PraxisherzModul('fragebogen', ['PRAXISHERZ_DRUCKER' => rawurlencode(json_encode(['bon' => 'Bon1', 'bonbreite' => 80]))], "$dir/verbindungen", "$dir/schluessel", "$dir/drucker-status.json",
     function (array $args, string $daten) use (&$lpAufrufe) { $lpAufrufe[] = [$args, $daten]; return ['code' => 0, 'output' => 'request id is Bon1-7 (1 file(s))']; });
-check($kd->drucken($kd->druckerRollen()['bon'], \KienzleFragebogen\Bon::daten($bonE, '', $kd->bonBreite()), 'Fragebogen QR', ['raw']) === 'Bon1-7', 'Druckauftrag angenommen');
+check($kd->drucken($kd->druckerRollen()['bon'], \PraxisherzFragebogen\Bon::daten($bonE, '', $kd->bonBreite()), 'Fragebogen QR', ['raw']) === 'Bon1-7', 'Druckauftrag angenommen');
 check(in_array('raw', $lpAufrufe[0][0], true) && in_array('Bon1', $lpAufrufe[0][0], true) && str_contains($lpAufrufe[0][1], "\x1d\x76\x30\x00"), 'roh an den Bondrucker');
 
 // ---- Automatisch nach T2med (Wunsch des Nutzers): PDF + Akteneintrag, Kontaktdaten erst nach Entscheidung ----------------------
-use KienzleFragebogen\Uebertragung;
-$t2 = new class([]) extends KienzleFragebogen\Fhir {
+use PraxisherzFragebogen\Uebertragung;
+$t2 = new class([]) extends PraxisherzFragebogen\Fhir {
     public array $aufrufe = [];
     public bool $kaputt = false;
     public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {
@@ -661,9 +702,12 @@ $t2 = new class([]) extends KienzleFragebogen\Fhir {
     }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { $this->aufrufe[] = ['eintrag', $kontext, $kuerzel, $text]; foreach ($weitere as $w) $this->aufrufe[] = ['eigen', $w['art'], $w['titel'], $w['text']]; }
     public array $ohneAkte = [];
+    public array $ohneAkteVoll = [];
     public function kontextOhneAkte(array $zugang, array $patient): array {
         $this->ohneAkte[] = [$zugang['token'], $patient['pid'], $patient['geburtsdatum']];
-        return ['kontext' => 'ga-' . $patient['pid'], 'patient' => ['id' => $patient['pid'], 'nummer' => '9', 'name' => 'Paula Ohneakte', 'vorname' => 'Paula', 'nachname' => 'Ohneakte',
+        $this->ohneAkteVoll[] = $patient;
+        $pid = $patient['pid'] !== '' ? $patient['pid'] : 'nr-' . ($patient['nummer'] ?? '');
+        return ['kontext' => 'ga-' . $pid, 'patient' => ['id' => $pid, 'nummer' => '9', 'name' => 'Paula Ohneakte', 'vorname' => 'Paula', 'nachname' => 'Ohneakte',
             'geschlecht' => 'female', 'geburtsdatum' => $patient['geburtsdatum'], 'telefon' => '', 'email' => '', 'adresse' => '']];
     }
     public array $zusatz = [];
@@ -725,6 +769,17 @@ $vorher = count($t2->aufrufe);
 check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 1 && Einladungen::eins($a4)['status'] === 'abgelegt' && Einladungen::eins($ohneT2)['status'] === 'ausgefuellt', 'ohne Akte abgelegt, Bogen ohne T2med-ID wartet');
 check($t2->ohneAkte === [['zugang-fb', 'p-904', '1980-02-03']] && $t2->aufrufe[$vorher] === ['pdf', 'ga-p-904', 'zugang-fb', true], 'Kontext über die T2med-ID, Token der Basis: ' . json_encode([$t2->ohneAkte, $t2->aufrufe[$vorher] ?? null]));
 check(Start::token($k, 'ga-p-904') === null && (Start::patient('ga-p-904')['ohne_akte'] ?? false) === true, 'Kontext ohne Token gemerkt');
+// Patient aus dem Telefonbuch (ohne T2med-ID, mit Patientennummer): Suche nach Nachname + Geburtsdatum, Nummer muss passen
+try { Einladungen::anlegen($k, $aufnahme['id'], ['pid' => '', 'name' => 'Tom Falsch', 'geburtsdatum' => '1980-02-03', 'nummer' => '12a'], false, 'anna'); check(false, 'Patientennummer mit Buchstaben'); }
+catch (InvalidArgumentException) {}
+$tb = Einladungen::anlegen($k, $aufnahme['id'], ['pid' => '', 'name' => 'Tina Telefonbuch', 'geburtsdatum' => '1980-02-03', 'telefon' => '', 'email' => '', 'nummer' => '00777'], false, 'anna');
+check(Einladungen::eins($tb['id'])['nummer'] === '777', 'Patientennummer ohne führende Nullen gespeichert');
+Speicher::pdo()->prepare("UPDATE einladungen SET status = 'ausgefuellt', geb_ok = 1, ausgefuellt = ?, antworten = ? WHERE id = ?")->execute([time(),
+    $k->verschluesseln(json_encode(['antworten' => ['grund' => 'Kontrolle', 'med' => 'nein', 'all' => 'nein', 'handy' => ''], 'geburtsdatum' => '1980-02-03']), 'antworten'), $tb['id']]);
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 1 && Einladungen::eins($tb['id'])['status'] === 'abgelegt', 'Telefonbuch-Patient ohne Akte abgelegt');
+$letzt = end($t2->ohneAkteVoll);
+check($letzt['pid'] === '' && $letzt['nummer'] === '777' && $letzt['nachname'] === 'Telefonbuch' && $letzt['geburtsdatum'] === '1980-02-03', 'Suche mit Nummer, Nachname und Geburtsdatum');
+check(Einladungen::eins($ohneT2)['status'] === 'ausgefuellt', 'Bogen ohne T2med-ID und ohne Nummer wartet weiter');
 Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
 unlink("$dir/zugang/fragebogen.json");
 Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$ohneT2]);
@@ -763,7 +818,7 @@ Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe)[0] === 'eintrag' && str_contains(end($t2->aufrufe)[3], 'Telefonnummer: 0174 8888888') && Einladungen::eins($r5)['kontakt_offen'] === '', '„nie“: nur Akteneintrag, keine Rückfrage');
 Einladungen::einstellungenSpeichern($basisE);
 // zusätzlich eintragen: die vorhandene Angabe bleibt, nichts doppelt
-$tz = new class([]) extends KienzleFragebogen\Fhir {
+$tz = new class([]) extends PraxisherzFragebogen\Fhir {
     public array $gesendet = [];
     public function __construct(array $v) { parent::__construct(['base_url' => 'https://t2med.example.org/fhir'] + $v); }
     protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $daten = null, array $kopf = [], string $pfad = ''): array {
@@ -786,7 +841,7 @@ $kontextNeu = static function (string $kontext, string $pid, string $name) use (
 };
 $kontextNeu('k931', 'p-931', 'Erika Beispiel'); $kontextNeu('k932', 'p-932', 'Max Mustermann');
 $b1 = $auto('p-931', 'Erika Beispiel', ''); $b2 = $auto('p-932', 'Max Mustermann', '');
-$t3 = new class([]) extends KienzleFragebogen\Fhir {
+$t3 = new class([]) extends PraxisherzFragebogen\Fhir {
     public array $abgelegt = [];
     public array $vermerk = [];
     public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {
@@ -832,7 +887,6 @@ try { Tablets::anlegen($k, ''); check(false, 'Tablet ohne Namen'); } catch (Inva
 $tid = Tablets::anlegen($k, 'Wartezimmer');
 $praxisName = 'Praxis Dr. med. Erika Beispiel';
 Einladungen::abgleichen($k, $praxisName);
-check(Speicher::wert('bk_tablets') === '1', 'Briefkasten kennt Tablets');
 $koppel = Tablets::koppelLink($k, Tablets::eins($tid));
 check(preg_match('#^' . preg_quote($url, '#') . '/t/' . $tid . '\#([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{22})$#', $koppel, $km) === 1, 'Koppel-Link mit Geheimnis und Abdruck der Bewertung hinter #');
 check($km[2] === Einladungen::abdruck(Bewertung::schluessel($k)), 'Abdruck der Bewertung im Koppel-Link');
@@ -949,32 +1003,29 @@ Einladungen::abgleichen($k, $praxisName);
 Einladungen::abgleichen($k, $praxisName);
 check(Bewertung::anzahl() === 2 && Speicher::wert('bw_quittung') === '[]', 'kein zweites Mal gezählt, im Briefkasten gelöscht');
 
-// Umstellung der Bewertung auf das Hybridverfahren: neuer Schlüssel; schon gesendete Bewertungen (P-256) bleiben lesbar.
-check(strlen((string)base64_decode(Bewertung::schluessel($k), true)) === (Mlkem::verfuegbar() ? 1220 : 91) && Bewertung::umgestellt() === 0, 'frische Einrichtung: Bewertung hybrid, ohne Hinweis zum Neudrucken');
+// Umstellung der Bewertung auf das Hybridverfahren: neuer Schlüssel; mit dem alten Schlüssel gesendete Bewertungen werden verworfen.
+check(strlen((string)base64_decode(Bewertung::schluessel($k), true)) === (Mlkem::verfuegbar() ? 1220 : 91), 'frische Einrichtung: Bewertung hybrid');
 if (Mlkem::verfuegbar()) {
     $bwMax = (int)Speicher::pdo()->query('SELECT MAX(id) FROM bewertungen')->fetchColumn();
     $bwSicher = [Speicher::wert('bw_schluessel'), Speicher::wert('bw_geheim')];
     Speicher::setzen('bw_schluessel', '');
     Mlkem::$python = '/nonexistent/python3';
     $alt = Bewertung::schluessel($k);
-    Speicher::setzen('bw_seit', (string)(time() - 2 * 86400));     // der alte Schlüssel galt schon länger (Aushang gedruckt)
     check(strlen((string)base64_decode($alt, true)) === 91, 'ohne ML-KEM: Bewertung mit P-256');
     Einladungen::abgleichen($k, $praxisName);
     Mlkem::$python = null;
     [, $bAlt, [$code]] = $bewerten(['gesamt' => 4], $jetzt);
     check($code === 200 && $bAlt['paket']['v'] === 1, 'Bewertung mit dem alten Schlüssel abgegeben');
     $neu = Bewertung::schluessel($k);
-    check(strlen((string)base64_decode($neu, true)) === 1220 && Bewertung::umgestellt() > 0 && Speicher::wert('bw_geheim_alt') !== '', 'umgestellt: Hybridschlüssel, alter geheimer Teil gemerkt');
-    check(str_contains(BewertungAnsicht::seite($k, '', []), 'data-fb-bw-umgestellt'), 'Hinweis: Aushang neu drucken');
+    check(strlen((string)base64_decode($neu, true)) === 1220, 'umgestellt: Hybridschlüssel');
+    check(!str_contains(BewertungAnsicht::seite($k, '', []), 'nachquantensicher'), 'kein Hinweis zum Neudrucken (noch nicht im Betrieb)');
     Einladungen::abgleichen($k, $praxisName);
-    check(Bewertung::anzahl() === 3, 'Bewertung von vor der Umstellung übernommen');
+    check(Bewertung::anzahl() === 2 && Speicher::wert('bw_quittung') === '[]', 'Bewertung mit dem alten Schlüssel verworfen und quittiert');
     [, $bNeu, [$code]] = $bewerten(['gesamt' => 3], $jetzt);
     check($code === 200 && $bNeu['paket']['v'] === 2, 'neue Bewertung hybrid verschlüsselt');
     Einladungen::abgleichen($k, $praxisName);
-    check(Bewertung::anzahl() === 4, 'hybride Bewertung übernommen');
+    check(Bewertung::anzahl() === 3, 'hybride Bewertung übernommen');
     Speicher::pdo()->prepare('DELETE FROM bewertungen WHERE id > ?')->execute([$bwMax]);    // spätere Zählungen bleiben gleich
-    Speicher::setzen('bw_umgestellt', '');
-    Speicher::setzen('bw_geheim_alt', '');
 }
 $heute = date('Y-m-d', $jetzt);
 $aw = Bewertung::auswertung($heute, $heute);
@@ -1105,7 +1156,7 @@ check((json_decode((string)file_get_contents($pwDatei), true)['passwort'] ?? '')
 // Symbole der Fragebögen: Muster bringen eines mit, jedes angebotene gibt es in der Basis
 check(Boegen::aussehen(['muster' => 'dmposteo', 'daten' => []])['symbol'] === 'knochen' && Boegen::aussehen(['muster' => '', 'daten' => []])['symbol'] === 'dokument', 'Symbol der Muster');
 require_once __DIR__ . '/../../../core/php/Symbole.php';
-foreach (Boegen::SYMBOLE as $liste) foreach ($liste as $n) check(\Kienzle\Core\Symbole::gibt($n), 'Symbol fehlt in der Basis: ' . $n);
+foreach (Boegen::SYMBOLE as $liste) foreach ($liste as $n) check(\Praxisherz\Core\Symbole::gibt($n), 'Symbol fehlt in der Basis: ' . $n);
 foreach (Boegen::MUSTER_SYMBOL as $n) check(Boegen::symbolGueltig($n), 'Muster-Symbol nicht zur Wahl: ' . $n);
 
 echo "Fragebogen: alle Tests bestanden\n";

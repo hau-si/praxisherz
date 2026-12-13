@@ -1,4 +1,4 @@
-"""Anmeldung bei T2med ohne Aufruf aus der Akte (OAuth Device Flow, core/lib/kienzle/t2med_geraet.py und verbindungen.py).
+"""Anmeldung bei T2med ohne Aufruf aus der Akte (OAuth Device Flow, core/lib/praxisherz/t2med_geraet.py und verbindungen.py).
 
 Nachgebauter Anmeldeserver von T2med (HTTPS auf localhost, eigenes Testzertifikat, fest hinterlegt) nach dem Integrationsleitfaden,
 Abschnitt 1a: Client-Authentifizierung nur im Kopf (Basic), nie im Körper. Nur erfundene Zugangsdaten.
@@ -116,7 +116,7 @@ class Geraet(ta.Umgebung):
         self.assertIn('zeit.json', dateien)
         self.assertNotIn('beispiel.json', dateien, 'nur Module, die es anmelden')
         self.assertIn('kasse.json', dateien, 'Kasse meldet die Verbindung an')
-        self.assertNotIn('telefon.json', dateien, 'Telefon nutzt es nicht')
+        self.assertIn('telefon.json', dateien, 'Telefon meldet die Verbindung an (Akteneintrag ohne Aufruf, Telefon beta.85)')
         self.assertNotIn('erneuer-token-0001', json.dumps(s) + (self.t / 'etc' / 'zugang' / 'zeit.json').read_text(), 'Refresh-Token bleibt root-eigen')
 
         # Erneuern erst kurz vor Ablauf; T2med darf den Refresh-Token tauschen

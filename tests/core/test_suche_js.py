@@ -24,7 +24,7 @@ FAELLE = {
     'passkeys': '/konto#k-passkeys',
 }
 PHP = r'''require "core/php/Symbole.php"; require "core/php/View.php";
-$m = new ReflectionMethod(Kienzle\Core\View::class, "suchIndex"); $m->setAccessible(true);
+$m = new ReflectionMethod(Praxisherz\Core\View::class, "suchIndex"); $m->setAccessible(true);
 echo $m->invoke(null, ["admin" => true, "apps" => [], "appmeta" => []]);'''
 
 

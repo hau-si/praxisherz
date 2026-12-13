@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 // Modul telefon: T2med-Telefonverzeichnis (Laden, Suche, Nummern), Statistik, Seiten. Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Anlage, Ansicht, Statistik, T2med, Verzeichnis};
+use PraxisherzTelefon\{Anlage, Ansicht, Statistik, StatistikAnsicht, T2med, Verzeichnis};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -18,7 +18,7 @@ mkdir("$dir/schluessel", 0700);
 file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 Anlage::$data = "$dir/daten";
-$k = new KienzleModul('telefon', ['KIENZLE_BENUTZER' => 'mfa1', 'KIENZLE_ROLLE' => 'benutzer', 'KIENZLE_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
+$k = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa1', 'PRAXISHERZ_ROLLE' => 'benutzer', 'PRAXISHERZ_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
 
 // Nummern (dieselben Beispiele prüft tests/test_t2med.py für lib/anrufername.agi)
 $faelle = json_decode((string)file_get_contents(__DIR__ . '/nummern.json'), true);
@@ -27,7 +27,7 @@ check(Verzeichnis::anzeige('49301234567') === '0301234567' && Verzeichnis::suchn
 
 // Laden ist vorübergehend ausgesetzt (T2med erlaubt laut Funktionsübersicht keinen Komplettabgleich aller Patienten)
 wirft(fn() => Verzeichnis::starten(['context_id' => 'k0', 'oauth_token' => 'tok', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'],
-    new T2med(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']), $k, 'kienzle.example.org'), 'Laden ausgesetzt', 'vorübergehend ausgesetzt');
+    new T2med(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']), $k, 'praxisherz.example.org'), 'Laden ausgesetzt', 'vorübergehend ausgesetzt');
 Verzeichnis::$ausgesetzt = false; // ab hier: Laden selbst testen, so als sei es mit T2med geklärt
 
 // T2med nachgestellt: zwei Seiten, Weiterblättern nur auf demselben Server
@@ -51,11 +51,11 @@ check(!$t->erlaubt('https://fremd.example.org/fhir') && $t->erlaubt($basis) && !
 check(T2med::naechste(['link' => [['relation' => 'next', 'url' => 'https://fremd.example.org/aps/fhir/api/r4/Patient?page=2']]], $basis) === null
     && T2med::naechste(['link' => [['relation' => 'next', 'url' => 'https://user:pw@t2med.example.org/aps/fhir/api/r4/Patient']]], $basis) === null
     && T2med::naechste(['link' => [['relation' => 'next', 'url' => 'https://t2med.example.org/anderes/Patient']]], $basis) === null, 'Weiterblättern nur auf demselben Server');
-wirft(fn() => Verzeichnis::starten(['context_id' => 'k1', 'oauth_token' => 'tok', 'fhir_base_url' => 'https://fremd.example.org/fhir'], $t, $k, 'kienzle.example.org'), 'fremde Adresse', 'nicht freigegeben');
-wirft(fn() => Verzeichnis::starten(['context_id' => 'k1', 'oauth_token' => '${oAuthToken}', 'fhir_base_url' => $basis], $t, $k, 'kienzle.example.org'), 'Platzhalter statt Token', 'Zugriffstoken');
+wirft(fn() => Verzeichnis::starten(['context_id' => 'k1', 'oauth_token' => 'tok', 'fhir_base_url' => 'https://fremd.example.org/fhir'], $t, $k, 'praxisherz.example.org'), 'fremde Adresse', 'nicht freigegeben');
+wirft(fn() => Verzeichnis::starten(['context_id' => 'k1', 'oauth_token' => '${oAuthToken}', 'fhir_base_url' => $basis], $t, $k, 'praxisherz.example.org'), 'Platzhalter statt Token', 'Zugriffstoken');
 Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '030', 'anrufername' => '1']);
-$start = Verzeichnis::starten(['context_id' => 'k1', 'oauth_token' => 'geheimes-token', 'fhir_base_url' => $basis . '/'], $t, $k, 'kienzle.example.org');
-check(preg_match('#^https://kienzle\.example\.org/\#launch=([0-9a-f]{64})&m=telefon$#D', $start['url'], $m) === 1, 'Startlink');
+$start = Verzeichnis::starten(['context_id' => 'k1', 'oauth_token' => 'geheimes-token', 'fhir_base_url' => $basis . '/'], $t, $k, 'praxisherz.example.org');
+check(preg_match('#^https://praxisherz\.example\.org/telefon/\#launch=([0-9a-f]{64})&m=telefon$#D', $start['url'], $m) === 1, 'Startlink');
 check(!str_contains((string)file_get_contents("$dir/daten/t2med/laden.json"), 'geheimes-token'), 'Token nur verschlüsselt');
 wirft(fn() => Verzeichnis::schritt(str_repeat('0', 64), $t, $k), 'falscher Code', 'Bitte frisch');
 $r1 = Verzeichnis::schritt($m[1], $t, $k, 1);
@@ -80,17 +80,17 @@ $viele = static function (array $v) use ($basis, $p): TestT2med {
 };
 $ohne = $viele([]);
 check($ohne->ohneSchluessel() && !$viele(['api_key' => 'eigener-schluessel'])->ohneSchluessel(), 'fehlender Schlüssel erkannt');
-try { Verzeichnis::starten(['context_id' => 'k2', 'oauth_token' => 'tok', 'fhir_base_url' => $basis], $ohne, $k, 'kienzle.example.org'); check(false, 'ohne Schlüssel gestartet'); }
+try { Verzeichnis::starten(['context_id' => 'k2', 'oauth_token' => 'tok', 'fhir_base_url' => $basis], $ohne, $k, 'praxisherz.example.org'); check(false, 'ohne Schlüssel gestartet'); }
 catch (InvalidArgumentException $e) { check($e->getMessage() === T2med::OHNE_SCHLUESSEL && $ohne->aufrufe === [], 'ohne Schlüssel klare Meldung, keine Anfrage'); }
 check(!defined(T2med::class . '::DEMO_SCHLUESSEL'), 'kein Demo-Schlüssel im Quelltext');
 $voll = $viele(['api_key' => 'eigener-schluessel']);
-$s2 = Verzeichnis::starten(['context_id' => 'k3', 'oauth_token' => 'tok', 'fhir_base_url' => $basis], $voll, $k, 'kienzle.example.org');
+$s2 = Verzeichnis::starten(['context_id' => 'k3', 'oauth_token' => 'tok', 'fhir_base_url' => $basis], $voll, $k, 'praxisherz.example.org');
 preg_match('/launch=([0-9a-f]{64})/', $s2['url'], $mm);
 $r = Verzeichnis::schritt($mm[1], $voll, $k);
 check($r['fertig'] && !$r['begrenzt'] && $r['anzahl'] === 6 && count($voll->aufrufe) === 6, 'eigener Schlüssel: alle Seiten');
 Verzeichnis::zuruecksetzen();
 // wieder das Verzeichnis der Suchtests laden
-$s3 = Verzeichnis::starten(['context_id' => 'k4', 'oauth_token' => 'tok', 'fhir_base_url' => $basis], $t, $k, 'kienzle.example.org');
+$s3 = Verzeichnis::starten(['context_id' => 'k4', 'oauth_token' => 'tok', 'fhir_base_url' => $basis], $t, $k, 'praxisherz.example.org');
 preg_match('/launch=([0-9a-f]{64})/', $s3['url'], $mm);
 Verzeichnis::schritt($mm[1], $t, $k);
 Verzeichnis::zuruecksetzen();
@@ -146,9 +146,9 @@ check($a['muster'][4][10] === 2, 'Wochenmuster (Donnerstag 10 Uhr)');
 check(Statistik::auswerten('monat', $jetzt)['routen']['Überweisung'] === 1, 'Monat');
 check(Statistik::heute($jetzt) === ['anrufe' => 3, 'routen' => ['Rezept' => 2, 'Termin' => 1], 'warten' => 60], 'Leiste heute');
 Ansicht::$statistik = true;
-$html = Ansicht::statistik($a, 'woche');
+$html = StatistikAnsicht::statistik($a, 'woche');
 check(str_contains($html, '75 %') && str_contains($html, '0:50') && str_contains($html, 'tf-muster') && str_contains($html, 'aria-current="page"') && !str_contains($html, 'style="'), 'Statistik-Seite ohne Inline-Styles');
-check(str_contains(Ansicht::statistik(['daten' => false] + Statistik::auswerten('woche', $jetzt), 'woche'), 'Noch keine Anrufe'), 'leere Statistik');
+check(str_contains(StatistikAnsicht::statistik(['daten' => false] + Statistik::auswerten('woche', $jetzt), 'woche'), 'Noch keine Anrufe'), 'leere Statistik');
 
 // Anrufe: Namen und Akte, Suchfeld
 Ansicht::$patienten = true; Ansicht::$csrf = 'x';
@@ -161,7 +161,7 @@ check(!str_contains(Ansicht::anrufeStand($stand, 'x', true), 'Mustermann'), 'ohn
 // Feste Nummern überstehen ein erneutes Laden aus T2med und „Patienten löschen“.
 $apo = Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234590']], 'fest');
 Verzeichnis::$ausgesetzt = false;
-$s4 = Verzeichnis::starten(['context_id' => 'k5', 'oauth_token' => 'tok', 'fhir_base_url' => $basis], $t, $k, 'kienzle.example.org');
+$s4 = Verzeichnis::starten(['context_id' => 'k5', 'oauth_token' => 'tok', 'fhir_base_url' => $basis], $t, $k, 'praxisherz.example.org');
 preg_match('/#launch=([0-9a-f]{64})/', $s4['url'], $mm);
 Verzeichnis::schritt($mm[1], $t, $k);
 check(Verzeichnis::stand()['fest'] === 1 && Verzeichnis::stand()['patienten'] === 4 && Verzeichnis::name(Verzeichnis::nachNummer('030 1234590')) === 'Apotheke am Markt', 'feste Nummer bleibt beim Laden aus T2med: ' . json_encode(Verzeichnis::stand()));

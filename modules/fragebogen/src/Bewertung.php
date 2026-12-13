@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Anonyme Bewertung der Praxis: wenige Fragen mit vier Gesichtern (4 = sehr zufrieden … 1 = unzufrieden) und ein freies Textfeld.
@@ -79,42 +79,29 @@ final class Bewertung {
 
     /**
      * Öffentlicher Schlüssel der Bewertung (Base64): hybrid (X25519 + ML-KEM-768) wie die Einladungen, sonst P-256; beim ersten Aufruf erzeugt.
-     * Ein P-256-Schlüssel wird ersetzt, sobald das Hybridverfahren geht (Wunsch des Nutzers: alte Aushänge brauchen nicht weiter zu gehen);
-     * der alte geheime Teil bleibt als bw_geheim_alt für Bewertungen, die schon im Briefkasten liegen.
+     * Ein P-256-Schlüssel wird ersetzt, sobald das Hybridverfahren geht (Wunsch des Nutzers: alte Aushänge brauchen nicht weiter zu gehen).
      */
-    public static function schluessel(\KienzleModul $k): string {
+    public static function schluessel(\PraxisherzModul $k): string {
         $s = Speicher::wert('bw_schluessel');
-        $hybrid = Einladungen::verfahren(self::BK_HYBRID)['hybrid'];
+        $hybrid = Einladungen::verfahren()['hybrid'];
         if ($s !== '' && Speicher::wert('bw_geheim') !== '' && (strlen((string)base64_decode($s, true)) === 1220 || !$hybrid)) return $s;
-        [$oeffentlich, $geheim] = Einladungen::schluesselPaar(self::BK_HYBRID);
+        [$oeffentlich, $geheim] = Einladungen::schluesselPaar();
         if ($s !== '' && strlen((string)base64_decode($oeffentlich, true)) !== 1220) return $s;      // ML-KEM ging gerade doch nicht: alter bleibt
-        if ($s !== '') {
-            Speicher::setzen('bw_geheim_alt', Speicher::wert('bw_geheim'));
-            // Hinweis „Aushang neu drucken“ nur, wenn der alte Schlüssel schon länger galt (bei einer frischen Einrichtung entsteht der erste
-            // Schlüssel vor dem ersten Abgleich mit P-256 und wird gleich danach ersetzt; gedruckt war da noch nichts).
-            $seit = (int)Speicher::wert('bw_seit');
-            if ($seit === 0 || time() - $seit > 86400) Speicher::setzen('bw_umgestellt', (string)time());
-        }
         Speicher::setzen('bw_geheim', $k->verschluesseln($geheim, 'bewertung'));
         Speicher::setzen('bw_schluessel', $oeffentlich);
         Speicher::setzen('bw_seit', (string)time());
         return $oeffentlich;
     }
 
-    /** Ab dieser Version nimmt der Briefkasten hybrid verschlüsselte Bewertungen an (Einladungen schon ab Einladungen::BK_HYBRID). */
-    public const BK_HYBRID = '0.1.0-beta.12';
-
-    /** Seit der Umstellung auf das Hybridverfahren (Unix-Zeit), 0 = nie umgestellt: Aushang und QR-Codes neu drucken. */
-    public static function umgestellt(): int { return (int)Speicher::wert('bw_umgestellt'); }
 
     /** Link für QR-Code und Aushang; '' ohne Briefkasten. */
     /** Woher eine Bewertung kam (steht verschlüsselt im Paket). Kürzel = Anhang am Link hinter dem Abdruck. */
     public const QUELLEN = ['tablet' => 'Tablet', 'aushang' => 'Aushang', 'homepage' => 'Homepage', 'link' => 'Link'];
     private const KUERZEL = ['aushang' => '.a', 'homepage' => '.h'];
     /** Austauschordner mit dem Modul Homepage (Knopf „Praxis bewerten“ auf der Internetseite). */
-    public static string $austausch = '/var/spool/kienzle/austausch/fragebogen_homepage';
+    public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_homepage';
 
-    public static function link(\KienzleModul $k, string $quelle = 'link'): string {
+    public static function link(\PraxisherzModul $k, string $quelle = 'link'): string {
         return Postfach::eingerichtet() ? Postfach::adresse() . '/b#' . Einladungen::abdruck(self::schluessel($k)) . (self::KUERZEL[$quelle] ?? '') : '';
     }
 
@@ -122,7 +109,7 @@ final class Bewertung {
      * Dem Modul Homepage den Link melden (bewertung.json im Austauschordner; nur Adresse und Schlüsselabdruck, keine Bewertungen).
      * Ohne Austauschordner (Homepage nicht installiert) geschieht nichts.
      */
-    public static function melden(\KienzleModul $k): bool {
+    public static function melden(\PraxisherzModul $k): bool {
         if (!is_dir(self::$austausch)) return false;
         $e = self::einstellungen();
         $link = $e['an'] && $e['fragen'] ? self::link($k, 'homepage') : '';
@@ -136,7 +123,7 @@ final class Bewertung {
     }
 
     /** Austauschordner mit dem Modul QM (Reiter „Patientenbefragung“). */
-    public static string $austauschQm = '/var/spool/kienzle/austausch/fragebogen_qm';
+    public static string $austauschQm = '/var/spool/praxisherz/austausch/fragebogen_qm';
     public const QM_QUARTALE = 8;
 
     /**
@@ -188,7 +175,7 @@ final class Bewertung {
     }
 
     /** Für den Abgleich: Fragen und Schlüssel, oder null = Bewertung geschlossen. */
-    public static function fuerBriefkasten(\KienzleModul $k, string $praxis): ?array {
+    public static function fuerBriefkasten(\PraxisherzModul $k, string $praxis): ?array {
         $e = self::einstellungen();
         if (!$e['an'] || !$e['fragen']) return null;
         return ['schluessel' => self::schluessel($k), 'inhalt' => ['praxis' => $praxis, 'einleitung' => $e['einleitung'], 'dank' => $e['dank'], 'fragen' => $e['fragen']]];
@@ -199,13 +186,12 @@ final class Bewertung {
      * liegen bleibt); schon quittierte, aber noch nicht gelöschte werden nicht doppelt gezählt.
      * @return array{quittung:list<int>, neu:int}
      */
-    public static function uebernehmen(\KienzleModul $k, mixed $liste, array $schonQuittiert, ?int $jetzt = null): array {
+    public static function uebernehmen(\PraxisherzModul $k, mixed $liste, array $schonQuittiert, ?int $jetzt = null): array {
         $jetzt ??= time();
         $o = ['quittung' => [], 'neu' => 0];
         if (!is_array($liste) || !$liste) return $o;
         try {
             $geheim = $k->entschluesseln(Speicher::wert('bw_geheim'), 'bewertung');
-            $alt = Speicher::wert('bw_geheim_alt') !== '' ? $k->entschluesseln(Speicher::wert('bw_geheim_alt'), 'bewertung') : '';
         } catch (\Throwable) {
             return $o;                    // Schlüssel gerade nicht lesbar: liegen lassen
         }
@@ -218,8 +204,7 @@ final class Bewertung {
             if (isset($schon[$b['id']])) continue;
             $p = is_array($b['paket'] ?? null) ? $b['paket'] : [];
             try {
-                // Fassung 1 nach der Umstellung: noch mit dem alten P-256-Schlüssel verschlüsselt.
-                $d = Einladungen::entschluesseln($p, ($p['v'] ?? null) === 1 && $alt !== '' && str_starts_with($geheim, '{') ? $alt : $geheim, self::KENNUNG);
+                $d = Einladungen::entschluesseln($p, $geheim, self::KENNUNG);
             } catch (\InvalidArgumentException) {
                 continue;                 // unlesbar oder verändert: quittieren (verwerfen)
             } catch (\Throwable) {
@@ -327,7 +312,7 @@ final class Bewertung {
      * Freitexte, Neueste zuerst. Statt des Tages nur der Monat (in kleinen Praxen ließe der Tag auf die Person schließen).
      * @return list<array{id:int, monat:string, texte:array<string,string>, wert:?int}>
      */
-    public static function kommentare(\KienzleModul $k, ?string $von, ?string $bis, int $max = 200): array {
+    public static function kommentare(\PraxisherzModul $k, ?string $von, ?string $bis, int $max = 200): array {
         $s = Speicher::pdo()->prepare('SELECT id, tag, werte, text FROM bewertungen WHERE text <> \'\' AND tag >= ? AND tag <= ? ORDER BY tag DESC, id DESC LIMIT ' . max(1, min(500, $max)));
         $s->execute([$von ?? '0000-00-00', $bis ?? '9999-99-99']);
         $erste = '';

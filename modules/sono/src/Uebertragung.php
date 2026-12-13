@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSono;
+namespace PraxisherzSono;
 
 /**
  * Fertiger Befund: PDF bauen, an T2med übertragen (Dokument und Akteneintrag) und alles im Netzwerkordner ablegen.
@@ -10,7 +10,7 @@ final class Uebertragung {
     public const ORDNER_ART = ['abdomen' => 'Abdomen', 'urogenital' => 'Urogenital', 'carotis' => 'Carotis', 'echo' => 'Echo', 'venen' => 'Beinvenen', 'schilddruese' => 'Schilddruese', 'thorax' => 'Thorax', 'aorta' => 'Aortenscreening', 'frei' => 'Sono'];
     public const JE_LAUF = 60;
 
-    public static function untersucher(\KienzleModul $k, array $s): string {
+    public static function untersucher(\PraxisherzModul $k, array $s): string {
         $wer = $s['uebertragen_von'] !== '' ? $s['uebertragen_von'] : ($s['befund_von'] !== '' ? $s['befund_von'] : $k->name());
         return $wer !== '' ? 'Untersucht und befundet von ' . $wer : '';
     }
@@ -22,14 +22,14 @@ final class Uebertragung {
     }
 
     /** Praxislogo für den Briefkopf aus der Basis (Einrichtung → Praxisdaten) als Bilddaten; '' = keines. */
-    public static function logo(\KienzleModul $k): string {
+    public static function logo(\PraxisherzModul $k): string {
         $l = $k->verbindung('briefkopf');
         $roh = is_string($l['daten'] ?? null) ? base64_decode($l['daten'], true) : false;
         return is_string($roh) ? $roh : '';
     }
 
     /** Befund-PDF der Untersuchung mit den gewählten Bildern. */
-    public static function pdf(\KienzleModul $k, array $s, ?array $befund = null): string {
+    public static function pdf(\PraxisherzModul $k, array $s, ?array $befund = null): string {
         $befund ??= Studien::befund($k, $s);
         $bilder = [];
         foreach (Studien::bilder((int)$s['id']) as $b) {
@@ -48,7 +48,7 @@ final class Uebertragung {
      * Beispiel-Befund in einem der drei Aussehen (Einstellungen → Befund-PDF): erfundener Patient, gezeichnete Bilder,
      * Briefkopf und Logo der Praxis. Liest und schreibt keine Untersuchung.
      */
-    public static function beispielPdf(\KienzleModul $k, string $layout): string {
+    public static function beispielPdf(\PraxisherzModul $k, string $layout): string {
         $ordner = Speicher::$data . '/beispiel';
         if (!is_dir($ordner)) @mkdir($ordner, 0700, true);
         $bilder = [];
@@ -103,7 +103,7 @@ final class Uebertragung {
     public const BILDER = ['' => 'Nur im Befund-PDF', 'pdf' => 'Zusätzlich als eigenes PDF (eine Seite je Bild)', 'tiff' => 'Zusätzlich als TIFF-Datei (eine Seite je Bild)'];
 
     public static function bilderArt(): string {
-        $w = Speicher::wert('akte_bilder', Speicher::wert('akte_tiff') === '1' ? 'tiff' : '');     // frühere Einstellung „akte_tiff“ gilt weiter
+        $w = Speicher::wert('akte_bilder', '');
         return isset(self::BILDER[$w]) ? $w : '';
     }
 
@@ -158,14 +158,14 @@ final class Uebertragung {
      * Ablegen ohne Aufruf aus der Akte (Device Flow der Basis, Einstellung „ohne_akte“, nur nach Freigabe durch T2med): Zugang der
      * Basis, wenn eingeschaltet und die Untersuchung Patientennummer, Nachname und Geburtsdatum hat; sonst null.
      */
-    public static function ohneAkte(\KienzleModul $k, array $s): ?array {
+    public static function ohneAkte(\PraxisherzModul $k, array $s): ?array {
         if (Speicher::wert('ohne_akte') !== '1' || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
         if (trim((string)$s['nummer']) === '' || trim((string)$s['nachname']) === '' || Studien::datum((string)$s['geburtsdatum']) === null) return null;
         return $k->t2medZugang(60);
     }
 
     /** Kann diese Untersuchung jetzt an T2med gehen? '' = ja, sonst der Grund in Worten. */
-    public static function hindernis(\KienzleModul $k, array $s, ?int $jetzt = null): string {
+    public static function hindernis(\PraxisherzModul $k, array $s, ?int $jetzt = null): string {
         $grund = self::hindernisAkte($s, $jetzt);
         // fehlt nur der (gültige) Aufruf aus der Akte, geht es auch über die Anmeldung ohne Aufruf aus der Akte
         if ($grund !== '' && !str_contains($grund, 'anderen Patienten') && self::ohneAkte($k, $s) !== null) return '';
@@ -185,7 +185,7 @@ final class Uebertragung {
      * Befund abschließen. $t2med = an T2med senden ($teile: 'pdf', 'eintrag'); sonst nur abschließen (PDF bleibt im Modul und im Netzwerkordner).
      * Das Dokument wird nie doppelt geschickt (dok_ok, ebenso die zusätzlichen Bilder als PDF oder TIFF: tiff_ok, nur mit Einstellung „akte_bilder“); scheitert der Akteneintrag, bleibt die Untersuchung offen und der Knopf schickt nur ihn erneut.
      */
-    public static function abschliessen(\KienzleModul $k, Fhir $fhir, int $id, string $wer, bool $t2med, array $teile = ['pdf', 'eintrag'], ?int $jetzt = null): void {
+    public static function abschliessen(\PraxisherzModul $k, Fhir $fhir, int $id, string $wer, bool $t2med, array $teile = ['pdf', 'eintrag'], ?int $jetzt = null): void {
         $jetzt ??= time();
         $s = Studien::eins($id);
         if (!$s || !in_array($s['status'], ['bilder', 'befund', 'warteliste'], true)) throw new \InvalidArgumentException('Diese Untersuchung lässt sich nicht (mehr) abschließen.');
@@ -274,7 +274,7 @@ final class Uebertragung {
      * Neue Bilder, Filme und Befund-PDFs an den Netzwerkordner geben (Verbindung „ablage“ der Basis). Läuft im Hintergrund (lib/haken.php ablage).
      * Untersuchungen ohne Patientennummer warten, bis sie zugeordnet oder abgeschlossen sind. @return int Zahl der übergebenen Dateien
      */
-    public static function ablage(\KienzleModul $k, ?int $jetzt = null): int {
+    public static function ablage(\PraxisherzModul $k, ?int $jetzt = null): int {
         $ziel = Speicher::wert('ablage_ziel');
         $a = $k->verbindung('ablage');
         if ($ziel === '' || !$a || !in_array($ziel, array_column((array)($a['ziele'] ?? []), 'id'), true)) return 0;
@@ -335,7 +335,7 @@ final class Uebertragung {
      * Ausgelagerte Bilder einer Untersuchung aus dem Netzwerkordner zurückholen lassen (Lesezugriff der Basis; dort bleiben sie liegen).
      * @return int Zahl der neuen Anfragen
      */
-    public static function holenStarten(\KienzleModul $k, int $studie, ?int $jetzt = null): int {
+    public static function holenStarten(\PraxisherzModul $k, int $studie, ?int $jetzt = null): int {
         $pdo = Speicher::pdo();
         $q = $pdo->prepare("SELECT * FROM bilder WHERE studie = ? AND ausgelagert != 0 AND hol_job = '' AND nas != ''");
         $q->execute([$studie]);
@@ -361,7 +361,7 @@ final class Uebertragung {
      * Antworten der Basis auf holenStarten() einsammeln: geholte Dateien an ihren Platz legen. Bleiben nach einigen Tagen von selbst
      * wieder nur im Netzwerkordner (Dienst). @return array{offen: int, geholt: int, fehler: string}
      */
-    public static function holenEinsammeln(\KienzleModul $k, int $studie, ?int $jetzt = null): array {
+    public static function holenEinsammeln(\PraxisherzModul $k, int $studie, ?int $jetzt = null): array {
         $jetzt ??= time();
         $pdo = Speicher::pdo();
         $q = $pdo->prepare("SELECT * FROM bilder WHERE studie = ? AND hol_job != ''");

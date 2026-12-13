@@ -1,0 +1,319 @@
+"""Abrufprogramm der Postfächer (lib/postabruf.py) gegen nachgebaute POP3- und IMAP-Server auf 127.0.0.1. Nur erfundene Nachrichten."""
+import hashlib
+import json
+import os
+import re
+import shutil
+import socket
+import socketserver
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from email.message import EmailMessage
+from pathlib import Path
+
+SKRIPT = Path(__file__).resolve().parents[1] / 'lib' / 'postabruf.py'
+PDF = b'%PDF-1.4\n1 0 obj\n<< >>\nendobj\ntrailer\n<< >>\n%%EOF\n'
+JPEG = b'\xff\xd8\xff\xe0' + b'x' * 40000
+
+
+def nachricht(betreff: str, anhaenge: list, kopf: dict | None = None) -> bytes:
+    m = EmailMessage()
+    m['From'] = 'Dr. Erika Beispiel <erika.beispiel@example.org>'
+    m['To'] = 'eingang@example.org'
+    m['Subject'] = betreff
+    m['Date'] = 'Fri, 11 Dec 2026 10:15:00 +0100'
+    for k, v in (kopf or {}).items():
+        m[k] = v
+    m.set_content('Sehr geehrte Damen und Herren,\nanbei der Bericht.\n')
+    for name, inhalt, typ in anhaenge:
+        haupt, unter = typ.split('/')
+        m.add_attachment(inhalt, maintype=haupt, subtype=unter, filename=name)
+    return m.as_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
+
+
+class Postfach:
+    def __init__(self, nachrichten: dict):
+        self.nachrichten = dict(nachrichten)   # kennung -> bytes
+        self.nutzer = 'eingang@example.org'
+        self.passwort = 'geheim-nur-im-test'
+        self.gesehen_nutzer = ''
+
+
+class Pop3(socketserver.StreamRequestHandler):
+    def sende(self, text: str) -> None:
+        self.wfile.write(text.encode('latin-1') + b'\r\n')
+
+    def handle(self) -> None:
+        box = self.server.box
+        if self.server.tls:
+            try:
+                self.request = self.server.tls.wrap_socket(self.request, server_side=True)
+            except (ssl.SSLError, OSError):
+                return
+            self.rfile, self.wfile = self.request.makefile('rb'), self.request.makefile('wb', 0)
+        self.sende('+OK bereit')
+        liste = list(box.nachrichten.items())
+        weg, angemeldet, nutzer = set(), False, ''
+        while True:
+            zeile = self.rfile.readline()
+            if not zeile:
+                return
+            teile = zeile.decode('latin-1').strip().split(' ', 1)
+            befehl, rest = teile[0].upper(), teile[1] if len(teile) > 1 else ''
+            if befehl == 'USER':
+                nutzer = rest
+                box.gesehen_nutzer = rest
+                self.sende('+OK')
+            elif befehl == 'PASS':
+                angemeldet = nutzer == box.nutzer and rest == box.passwort
+                self.sende('+OK' if angemeldet else '-ERR abgelehnt')
+            elif befehl == 'QUIT':
+                for nr in weg:
+                    box.nachrichten.pop(liste[nr - 1][0], None)
+                self.sende('+OK')
+                return
+            elif not angemeldet:
+                self.sende('-ERR erst anmelden')
+            elif befehl == 'UIDL':
+                self.sende('+OK')
+                for nr, (uid, _) in enumerate(liste, 1):
+                    self.sende(f'{nr} {uid}')
+                self.sende('.')
+            elif befehl == 'LIST':
+                self.sende('+OK')
+                for nr, (_, roh) in enumerate(liste, 1):
+                    self.sende(f'{nr} {len(roh)}')
+                self.sende('.')
+            elif befehl == 'RETR':
+                self.sende('+OK')
+                for z in liste[int(rest) - 1][1].split(b'\r\n'):
+                    self.wfile.write((b'.' + z if z.startswith(b'.') else z) + b'\r\n')
+                self.sende('.')
+            elif befehl == 'DELE':
+                weg.add(int(rest))
+                self.sende('+OK')
+            else:
+                self.sende('-ERR unbekannt')
+
+
+class Imap(socketserver.StreamRequestHandler):
+    def sende(self, roh: bytes) -> None:
+        self.wfile.write(roh + b'\r\n')
+
+    def handle(self) -> None:
+        box = self.server.box
+        self.sende(b'* OK bereit')
+        geloescht = set()
+        while True:
+            zeile = self.rfile.readline()
+            if not zeile:
+                return
+            marke, _, rest = zeile.decode('latin-1').strip().partition(' ')
+            t = marke.encode()
+            gross = rest.upper()
+            uids = sorted(int(u) for u in box.nachrichten)
+            if gross.startswith('CAPABILITY'):
+                self.sende(b'* CAPABILITY IMAP4rev1')
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('LOGIN'):
+                ok = box.nutzer in rest and box.passwort in rest
+                self.sende(t + (b' OK fertig' if ok else b' NO abgelehnt'))
+            elif gross.startswith(('SELECT', 'EXAMINE')):
+                if 'INBOX' not in gross:
+                    self.sende(t + b' NO kein Ordner')
+                    continue
+                self.sende(f'* {len(uids)} EXISTS'.encode())
+                self.sende(b'* OK [UIDVALIDITY 77] gilt')
+                self.sende(t + b' OK [READ-WRITE] fertig')
+            elif gross.startswith('UID SEARCH'):
+                self.sende(b'* SEARCH ' + ' '.join(map(str, uids)).encode())
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('UID STORE'):
+                geloescht.add(rest.split()[2])
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('EXPUNGE'):
+                for u in geloescht:
+                    box.nachrichten.pop(u, None)
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('UID FETCH'):
+                u = rest.split()[2]
+                roh = box.nachrichten[u]
+                if 'RFC822.SIZE' in gross:
+                    self.sende(f'* 1 FETCH (UID {u} RFC822.SIZE {len(roh)})'.encode())
+                else:
+                    self.sende(f'* 1 FETCH (UID {u} BODY[] {{{len(roh)}}}'.encode())
+                    self.wfile.write(roh)
+                    self.sende(b')')
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('LOGOUT'):
+                self.sende(b'* BYE')
+                self.sende(t + b' OK fertig')
+                return
+            else:
+                self.sende(t + b' BAD')
+
+
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def handle_error(self, request, client_address) -> None:   # abgebrochene Verbindungen (abgelehntes Zertifikat) sind hier gewollt
+        pass
+
+
+class Abruf(unittest.TestCase):
+    def setUp(self) -> None:
+        self.ordner = tempfile.mkdtemp(prefix='dk-post-')
+        self.server = []
+
+    def tearDown(self) -> None:
+        for s in self.server:
+            s.shutdown()
+            s.server_close()
+        shutil.rmtree(self.ordner, ignore_errors=True)
+
+    def starten(self, art, box: Postfach, tls=None) -> int:
+        s = Server(('127.0.0.1', 0), art)
+        s.box, s.tls = box, tls
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        self.server.append(s)
+        return s.server_address[1]
+
+    def rufen(self, auftrag: dict) -> dict:
+        p = subprocess.run([sys.executable, '-I', '-B', str(SKRIPT)], input=json.dumps(auftrag).encode(), capture_output=True, timeout=60)
+        self.assertNotIn(b'geheim-nur-im-test', p.stdout + p.stderr)
+        return json.loads(p.stdout)
+
+    def auftrag(self, port: int, **mehr) -> dict:
+        return {'modus': 'abruf', 'protokoll': 'pop3', 'host': '127.0.0.1', 'port': port, 'sicher': 'ohne', 'abdruck': '', 'nutzer': 'eingang@example.org',
+                'passwort': 'geheim-nur-im-test', 'ordner': 'INBOX', 'kennt': [], 'weg': [], 'ziel': self.ordner, 'max': 20, 'ohne_dienste': ['eAU'], **mehr}
+
+    def test_earztbrief(self) -> None:
+        cda = ('<?xml version="1.0" encoding="UTF-8"?><ClinicalDocument xmlns="urn:hl7-org:v3"><title>Arztbrief</title><effectiveTime value="20261210"/>'
+               '<recordTarget><patientRole><patient><name><given>Max</given><family>Mustermann</family></name><birthTime value="19500201"/></patient></patientRole></recordTarget>'
+               '<author><assignedAuthor><representedOrganization><name>Neurologische Praxis Beispielstadt</name></representedOrganization></assignedAuthor></author></ClinicalDocument>').encode()
+        boese = cda.replace(b'<ClinicalDocument', b'<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/hostname">]><ClinicalDocument')
+        box = Postfach({'b1': nachricht('Arztbrief', [('arztbrief.pdf', PDF, 'application/pdf'), ('arztbrief.xml', cda, 'application/xml')], {'X-KIM-Dienstkennung': 'Arztbrief;VHitG-Versand;V1.2'}),
+                        'b2': nachricht('Arztbrief', [('brief.pdf', PDF + b'%b2', 'application/pdf'), ('brief.xml', boese, 'application/xml')]),
+                        'b3': nachricht('Anderes', [('x.pdf', PDF + b'%b3', 'application/pdf'), ('x.xml', b'<liste><eintrag/></liste>', 'application/xml')])})
+        port = self.starten(Pop3, box)
+        a = self.rufen(self.auftrag(port, kim=True))
+        n = {x['kennung']: x for x in a['nachrichten']}
+        self.assertEqual(n['b1']['brief'], {'absender': 'Neurologische Praxis Beispielstadt', 'datum': '2026-12-10', 'betreff': 'Arztbrief',
+                                            'patient': {'vorname': 'Max', 'nachname': 'Mustermann', 'geburtsdatum': '1950-02-01'}})
+        self.assertEqual([d['name'] for d in n['b1']['dateien']], ['arztbrief.pdf'])
+        self.assertNotIn('brief', n['b2'])   # Dateien mit DOCTYPE oder ENTITY werden nie gelesen
+        self.assertNotIn('brief', n['b3'])
+        # Ohne KIM (gewöhnliche E-Mail) wird die Datei nicht ausgewertet.
+        b = self.rufen(self.auftrag(port))
+        self.assertNotIn('brief', b['nachrichten'][0])
+
+    def test_pop3(self) -> None:
+        box = Postfach({
+            'a1': nachricht('Entlassbrief', [('brief.pdf', PDF, 'application/pdf'), ('logo.png', b'\x89PNG\r\n\x1a\n' + b'k' * 500, 'image/png'), ('foto.jpg', JPEG, 'image/jpeg')]),
+            'a2': nachricht('Nur Text', []),
+            'a3': nachricht('Rückmeldung', [('au.pdf', PDF, 'application/pdf')], {'X-KIM-Dienstkennung': 'eAU;Rueckmeldung;V1.0'}),
+            'a4': nachricht('Nicht entschlüsselt', [], {'X-KIM-DecryptionResult': '04'}),
+            'a5': nachricht('Arztbrief', [('arztbrief.pdf', PDF + b'%zwei', 'application/pdf')], {'X-KIM-Dienstkennung': 'Arztbrief;VHitG-Versand;V1.2', 'X-KIM-DecryptionResult': '00'}),
+        })
+        port = self.starten(Pop3, box)
+        a = self.rufen(self.auftrag(port))
+        self.assertTrue(a['ok'], a)
+        self.assertEqual(a['alle'], ['a1', 'a2', 'a3', 'a4', 'a5'])
+        stand = {n['kennung']: n['stand'] for n in a['nachrichten']}
+        self.assertEqual(stand, {'a1': 'ok', 'a2': 'leer', 'a3': 'dienst', 'a4': 'warten', 'a5': 'ok'})
+        eins = a['nachrichten'][0]
+        self.assertEqual(eins['von'], 'erika.beispiel@example.org')
+        self.assertEqual(eins['betreff'], 'Entlassbrief')
+        self.assertGreater(eins['zeit'], 1_700_000_000)
+        self.assertEqual([d['name'] for d in eins['dateien']], ['brief.pdf', 'foto.jpg'])   # das kleine Logo fehlt
+        for d in eins['dateien']:
+            self.assertRegex(d['datei'], r'^[0-9a-f]{16}\.(pdf|jpg|png)$')
+            self.assertEqual(os.stat(os.path.join(self.ordner, d['datei'])).st_mode & 0o777, 0o600)
+        self.assertEqual(Path(self.ordner, eins['dateien'][0]['datei']).read_bytes(), PDF)
+        self.assertEqual(a['nachrichten'][4]['dienst'], 'Arztbrief;VHitG-Versand;V1.2')
+        self.assertEqual(len(box.nachrichten), 5)   # nichts gelöscht
+        # Bekanntes bleibt liegen, „weg“ wird gelöscht – sonst nichts.
+        b = self.rufen(self.auftrag(port, kennt=['a1', 'a2', 'a3', 'a4', 'a5'], weg=['a1']))
+        self.assertEqual((b['nachrichten'], b['geloescht']), ([], ['a1']))
+        self.assertEqual(sorted(box.nachrichten), ['a2', 'a3', 'a4', 'a5'])
+        # Liste und Test holen nichts ab.
+        c = self.rufen(self.auftrag(port, modus='liste'))
+        self.assertEqual((c['alle'], c['nachrichten']), (['a2', 'a3', 'a4', 'a5'], []))
+
+    def test_kim_benutzername_und_falsches_passwort(self) -> None:
+        box = Postfach({})
+        box.nutzer = 'praxis.beispiel@kv.dox.kim.telematik#mail.kv.dox.kim.telematik:995#Mandant1#Praxisherz#Platz1'
+        port = self.starten(Pop3, box)
+        a = self.rufen(self.auftrag(port, modus='test', nutzer=box.nutzer, kim=True))
+        self.assertTrue(a['ok'], a)
+        self.assertEqual(box.gesehen_nutzer, box.nutzer)
+        b = self.rufen(self.auftrag(port, modus='test', nutzer=box.nutzer, passwort='falsch', kim=True))
+        self.assertFalse(b['ok'])
+        self.assertIn('Anmeldung', b['fehler'])
+        self.assertIn('Mandant', b['fehler'])
+
+    def test_imap(self) -> None:
+        box = Postfach({'4': nachricht('Befund', [('befund.pdf', PDF, 'application/pdf')]), '7': nachricht('Ohne Anhang', [])})
+        port = self.starten(Imap, box)
+        a = self.rufen(self.auftrag(port, protokoll='imap'))
+        self.assertTrue(a['ok'], a)
+        self.assertEqual(a['alle'], ['77.4', '77.7'])
+        self.assertEqual([(n['kennung'], n['stand']) for n in a['nachrichten']], [('77.4', 'ok'), ('77.7', 'leer')])
+        self.assertEqual(Path(self.ordner, a['nachrichten'][0]['dateien'][0]['datei']).read_bytes(), PDF)
+        self.assertEqual(len(box.nachrichten), 2)
+        b = self.rufen(self.auftrag(port, protokoll='imap', kennt=['77.4', '77.7'], weg=['77.4']))
+        self.assertEqual((b['nachrichten'], b['geloescht']), ([], ['77.4']))
+        self.assertEqual(list(box.nachrichten), ['7'])
+        c = self.rufen(self.auftrag(port, protokoll='imap', ordner='Gibtsnicht'))
+        self.assertFalse(c['ok'])
+
+    def test_unverschluesselt_nur_im_praxisnetz(self) -> None:
+        a = self.rufen(self.auftrag(995, host='8.8.8.8', modus='test'))
+        self.assertFalse(a['ok'])
+        self.assertIn('Praxisnetz', a['fehler'])
+
+    def test_nicht_erreichbar(self) -> None:
+        s = socket.socket()
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+        s.close()
+        a = self.rufen(self.auftrag(port, modus='test'))
+        self.assertFalse(a['ok'])
+        self.assertIn('nicht erreichbar', a['fehler'])
+
+    @unittest.skipUnless(shutil.which('openssl'), 'openssl fehlt')
+    def test_zertifikat_merken(self) -> None:
+        cert, key = os.path.join(self.ordner, 'c.pem'), os.path.join(self.ordner, 'k.pem')
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=clientmodul.example.org', '-keyout', key, '-out', cert],
+                       check=True, capture_output=True)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert, key)
+        der = ssl.PEM_cert_to_DER_cert(re.search(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----', Path(cert).read_text(), re.S).group(0))
+        abdruck = hashlib.sha256(der).hexdigest()
+        box = Postfach({'k1': nachricht('Brief', [('b.pdf', PDF, 'application/pdf')])})
+        port = self.starten(Pop3, box, ctx)
+        os.remove(key)
+        os.remove(cert)
+        # Unbekanntes Zertifikat: nichts abholen, Abdruck melden.
+        a = self.rufen(self.auftrag(port, sicher='tls'))
+        self.assertFalse(a['ok'])
+        self.assertEqual(a['zertifikat'], abdruck)
+        # Gemerkter Abdruck: Abruf geht.
+        b = self.rufen(self.auftrag(port, sicher='tls', abdruck=abdruck))
+        self.assertTrue(b['ok'], b)
+        self.assertEqual(b['nachrichten'][0]['stand'], 'ok')
+        # Anderes Zertifikat als gemerkt: abgelehnt, bevor das Passwort gesendet wird.
+        box.gesehen_nutzer = ''
+        c = self.rufen(self.auftrag(port, sicher='tls', abdruck='ab' * 32))
+        self.assertFalse(c['ok'])
+        self.assertEqual(c['zertifikat'], abdruck)
+        self.assertEqual(box.gesehen_nutzer, '')
+
+
+if __name__ == '__main__':
+    unittest.main()

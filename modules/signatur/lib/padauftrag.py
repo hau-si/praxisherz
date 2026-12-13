@@ -17,7 +17,7 @@ import padformular  # noqa: E402
 import padseiten  # noqa: E402
 import padtexte  # noqa: E402
 
-DATEN = os.environ.get('KIENZLE_SIGNATUR_DATEN', '/var/lib/kienzle/signatur')
+DATEN = os.environ.get('PRAXISHERZ_SIGNATUR_DATEN', '/var/lib/praxisherz/signatur')
 LEERLAUF = 600  # Sekunden ohne Bedienung am Pad, dann geht der Vorgang zurück auf „wartet“
 EV_DISCONNECT, EV_HOTSPOT, EV_SIGNATUR = 0, 1, 4
 

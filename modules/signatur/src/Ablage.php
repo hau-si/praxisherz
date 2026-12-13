@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /**
- * Unterschriebenes PDF in die T2med-Akte (läuft im Hintergrund, angestoßen vom Pad-Dienst, als ks-signatur):
+ * Unterschriebenes PDF in die T2med-Akte (läuft im Hintergrund, angestoßen vom Pad-Dienst, als ph-signatur):
  *  - Vorgang aus der Kasse (quelle „kasse“): PDF über den gemeinsamen Austauschordner an die Kasse; die Kasse hält den T2med-Zugang
  *    dieses Patienten und schreibt es in die Akte (Entscheidung des Nutzers). Ihre Antwort steht in von-kasse/<vorgang>.json.
  *  - Vorgang mit Start aus T2med (Kontext und Zugriffstoken, höchstens 4 Stunden): Signatur schreibt selbst.
@@ -11,8 +11,8 @@ namespace KienzleSignatur;
  * Spalte vorgaenge.ablage: '' = offen, an_kasse, erledigt, fehler, manuell.
  */
 class Ablage {
-    /** Austauschordner mit der Kasse (Basis: /var/spool/kienzle/austausch/<a>_<b>, IDs sortiert). */
-    public static string $austausch = '/var/spool/kienzle/austausch/kasse_signatur';
+    /** Austauschordner mit der Kasse (Basis: /var/spool/praxisherz/austausch/<a>_<b>, IDs sortiert). */
+    public static string $austausch = '/var/spool/praxisherz/austausch/kasse_signatur';
 
     public const STATI = ['an_kasse' => 'An die Kasse übergeben – wird in T2med abgelegt …', 'erledigt' => 'In T2med abgelegt',
         'fehler' => 'Ablage in T2med fehlgeschlagen', 'manuell' => 'Nicht automatisch in T2med abgelegt (kein T2med-Aufruf)'];
@@ -20,7 +20,7 @@ class Ablage {
     /**
      * Ein Durchlauf: Antworten der Kasse übernehmen, dann offene unterschriebene Vorgänge ablegen.
      * @param callable():Fhir $fhir liefert den T2med-Zugang (erst bei Bedarf)
-     * @param (callable():?array)|null $zugang Anmeldung ohne Aufruf aus der Akte (KienzleModul::t2medZugang); nur mit Einstellung „ohne_akte“
+     * @param (callable():?array)|null $zugang Anmeldung ohne Aufruf aus der Akte (PraxisherzModul::t2medZugang); nur mit Einstellung „ohne_akte“
      * @return list<string> Protokollzeilen (ohne Patientendaten)
      */
     public static function lauf(callable $fhir, ?int $jetzt = null, ?callable $zugang = null): array {
@@ -45,16 +45,18 @@ class Ablage {
                     if (!self::anKasse($v, (string)file_get_contents($pdf), $jetzt)) { self::setzen($vid, 'unterschrieben', 'manuell', 'Die Kasse ist nicht erreichbar (Austauschordner fehlt). Das PDF liegt in der Signatur.'); continue; }
                     self::setzen($vid, 'unterschrieben', 'an_kasse', '');
                     $log[] = "Vorgang $vid: an die Kasse übergeben";
-                } elseif ($v['kontext'] !== '') {
-                    $token = Speicher::tokenHolen((string)$v['kontext'], $jetzt);
+                } elseif ($v['kontext'] !== '' || (string)($v['nummer'] ?? '') !== '') {
+                    $token = $v['kontext'] !== '' ? Speicher::tokenHolen((string)$v['kontext'], $jetzt) : null;
                     if ($token === null && ($z = self::ohneAkte($v, $zugang)) !== null) {
-                        // Aufruf älter als 4 Stunden: neuer Kontext über die Anmeldung der Basis (T2med-ID des Patienten, Geburtsdatum geprüft)
-                        $r = $fhir()->kontextOhneAkte($z, ['pid' => $v['patient_id'], 'geburtsdatum' => $v['geburtsdatum']]);
+                        // Aufruf älter als 4 Stunden oder Patient aus dem Telefonbuch: neuer Kontext über die Anmeldung der Basis
+                        // (T2med-ID bzw. Patientennummer, Name und Geburtsdatum müssen zu genau einem Patienten passen)
+                        $r = $fhir()->kontextOhneAkte($z, self::patientFuerT2med($v));
                         Speicher::pdo()->prepare('UPDATE vorgaenge SET kontext = ? WHERE id = ?')->execute([$r['kontext'], $vid]);
                         $v['kontext'] = $r['kontext'];
                         $token = (string)$z['token'];
                         $log[] = "Vorgang $vid: Kontext ohne Aufruf aus der Akte angelegt";
                     }
+                    if ($token === null && $v['kontext'] === '') { self::setzen($vid, 'unterschrieben', 'manuell', ''); continue; }
                     if ($token === null) { self::setzen($vid, 'unterschrieben', 'fehler', 'T2med-Zugang abgelaufen (höchstens 4 Stunden nach dem Aufruf). Bitte die Akte frisch aus T2med öffnen und „Erneut ablegen“ wählen.'); continue; }
                     $zeit = (int)$v['unterschrieben'] ?: $jetzt;
                     $fhir()->dokumentAblegen((string)$v['kontext'], $token, (string)file_get_contents($pdf), (string)$v['titel'], $zeit);
@@ -67,6 +69,12 @@ class Ablage {
                     }
                     self::setzen($vid, 'uebertragen', 'erledigt', $hinweis);
                     $log[] = "Vorgang $vid: in T2med abgelegt";
+                    // Kontaktdaten gleich mit übernehmen, wenn beim Anlegen angehakt (Wunsch des Nutzers 11.12.2026: ohne Extra-Knopf).
+                    // Nur einmal von selbst; scheitert es, bleibt der Knopf in der Vorgangsliste mit der Meldung.
+                    if (($v['kontakt_status'] ?? '') === 'offen') {
+                        try { Seite::kontaktUebernehmen($vid, $fhir(), $jetzt); $log[] = "Vorgang $vid: Kontaktdaten in T2med übernommen"; }
+                        catch (\Throwable) { $log[] = "Vorgang $vid: Kontaktdaten nicht übernommen (Knopf in der Vorgangsliste)"; }
+                    }
                 } else {
                     self::setzen($vid, 'unterschrieben', 'manuell', '');
                 }
@@ -80,13 +88,21 @@ class Ablage {
 
     /**
      * Ablegen ohne Aufruf aus der Akte (Device Flow der Basis, Einstellung „ohne_akte“, nur nach Freigabe durch T2med): Zugang, wenn
-     * eingeschaltet und der Vorgang aus T2med kam (T2med-ID des Patienten und Geburtsdatum bekannt); sonst null.
+     * eingeschaltet und der Patient bekannt ist (T2med-ID aus einem Aufruf oder Patientennummer aus dem Telefonbuch, dazu das Geburtsdatum); sonst null.
      */
     public static function ohneAkte(array $v, ?callable $zugang): ?array {
         if ($zugang === null || Seite::einstellung('ohne_akte') !== '1' || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
-        if ((string)($v['patient_id'] ?? '') === '' || (string)($v['geburtsdatum'] ?? '') === '') return null;
+        if (((string)($v['patient_id'] ?? '') === '' && (string)($v['nummer'] ?? '') === '') || (string)($v['geburtsdatum'] ?? '') === '') return null;
         $z = $zugang();
         return is_array($z) ? $z : null;
+    }
+
+    /** Angaben für PraxisherzFhir::kontextOhneAkte: T2med-ID (falls bekannt), Patientennummer, Namensteile, Geburtsdatum als JJJJ-MM-TT. */
+    public static function patientFuerT2med(array $v): array {
+        $geb = (string)($v['geburtsdatum'] ?? '');
+        if (preg_match('/^(\d{2})\.(\d{2})\.(\d{4})$/D', $geb, $m)) $geb = $m[3] . '-' . $m[2] . '-' . $m[1];
+        return ['pid' => (string)($v['patient_id'] ?? ''), 'nummer' => (string)($v['nummer'] ?? ''), 'nachname' => (string)($v['nachname'] ?? ''),
+            'vorname' => (string)($v['vorname'] ?? ''), 'geburtsdatum' => $geb];
     }
 
     /** @return array{string,string} Kürzel und Text des Akteneintrags (leer = kein Eintrag; Kürzel ohne Angabe „SIGN“). */

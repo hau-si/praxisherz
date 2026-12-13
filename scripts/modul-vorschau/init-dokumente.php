@@ -1,0 +1,93 @@
+<?php
+declare(strict_types=1);
+// Vorschau des Moduls Dokumente: erfundene Briefe in mehreren Zuständen (braucht gs und qpdf; sonst bleibt der Posteingang leer).
+require_once dirname(__DIR__, 2) . '/modules/dokumente/src/bootstrap.php';
+require_once dirname(__DIR__, 2) . '/modules/dokumente/tests/hilfe.php';
+use PraxisherzDokumente\{Dokumente, Faxen, Speicher, Verarbeitung};
+if (!is_dir("$ziel/dokumente")) mkdir("$ziel/dokumente", 0755, true);
+if (!is_file("$ziel/schluessel/dokumente.key")) file_put_contents("$ziel/schluessel/dokumente.key", bin2hex(random_bytes(32)));
+if (!is_file("$ziel/verbindungen/dokumente.json")) file_put_contents("$ziel/verbindungen/dokumente.json", '{}');
+Speicher::$data = "$ziel/dokumente";
+Faxen::$austausch = "$ziel/austausch/dokumente_telefon";
+if (!is_dir(Faxen::$austausch)) mkdir(Faxen::$austausch, 0770, true);
+if (is_file("$ziel/dokumente/dokumente.db") || !is_executable('/usr/bin/gs') || !is_executable('/usr/bin/qpdf')) return;
+$anna = ['login' => 'anna', 'name' => 'Anna Beispiel'];
+$personen = [['login' => 'anna', 'name' => 'Dr. med. Erika Beispiel', 'gruppen' => [], 'admin' => true, 'rechte' => [], 'farbe' => 3], ['login' => 'ben', 'name' => 'Ben Beispiel', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 2]];
+$neu = static function (string $quelle, array $seiten, string $herkunft, int $vor, array $angaben, array $patient = []) use ($anna): int {
+    $id = Dokumente::anlegen($quelle, dk_text_pdf($seiten), $herkunft, time() - $vor);
+    Verarbeitung::aufbereiten($id);
+    Dokumente::setzen($id, Dokumente::angaben($angaben) + ['ki_stand' => 'ok']);
+    if ($patient) Dokumente::setzen($id, ['p_nachname' => $patient[0], 'p_vorname' => $patient[1], 'p_geb' => $patient[2], 'p_nummer' => $patient[3] ?? '', 'p_stand' => ($patient[3] ?? '') !== '' ? 'gefunden' : 'ki', 'p_pid' => ($patient[3] ?? '') !== '' ? 'p-' . $patient[3] : '']);
+    return $id;
+};
+$a = $neu('fax', [DK_BRIEF_KLINIK, ['Laborwerte bei Entlassung', '', 'Hb 10,8 g/dl, Leukozyten 7,2 /nl, CRP 12 mg/l']], '0305550100', 1500,
+    ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'kurz' => 'Beispielstadt', 'datum' => '2026-12-08', 'betreff' => 'Kolonkarzinom neu - OP geplant', 'dringend' => true, 'dringend_grund' => 'Neue Krebsdiagnose (Kolonkarzinom)',
+        'zusammenfassung' => "Stationär 01.–08.12.2026.\nNeu diagnostiziertes Kolonkarzinom, Operation geplant.\nMedikation: Pantoprazol 40 mg, Metamizol bei Bedarf.\nBitte um zeitnahe Wiedervorstellung und Kontrolle des Blutbildes."], ['Mustermann', 'Max', '1970-04-01', '4711']);
+Dokumente::aufgabeNeu($a, 'Patient anrufen, Termin diese Woche', 'ben', date('Y-m-d', time() + 86400), $anna, $personen);
+$b = $neu('fax', [DK_BRIEF_HEIM], '0305550177', 4000, ['art' => 'pflegeheim', 'absender' => 'Seniorenheim Am Beispielpark', 'kurz' => 'Am Beispielpark', 'datum' => '2026-12-10', 'betreff' => 'starker Husten - Bitte um Rückruf', 'dringend' => true, 'dringend_grund' => 'Eilige Anfrage aus dem Pflegeheim',
+    'zusammenfassung' => 'Bewohnerin seit heute Morgen verwirrt, trinkt kaum. Bitte um Hausbesuch oder Rückruf noch heute.'], ['Beispiel', 'Berta', '1938-03-03']);
+$c = $neu('scan', [DK_BRIEF_FACHARZT], 'scan-0012.pdf', 9000, ['art' => 'facharzt', 'absender' => 'Kardiologische Praxis Dr. Muster', 'kurz' => 'Kardiologie', 'datum' => '2026-12-05', 'betreff' => 'Echokardiographie - Ramipril erhöht auf 5mg 1-0-0',
+    'zusammenfassung' => "Echokardiographie ohne relevanten Befund.\nEmpfehlung: Kontrolle in einem Jahr."], ['Musterfrau', 'Erika', '1955-08-12', '815']);
+Dokumente::anArzt($c, 'anna', 'Kontrolle schon einplanen?', $anna, $personen);
+$neu('scan', [DK_BRIEF_WERBUNG], 'scan-0013.pdf', 20000, ['art' => 'werbung', 'absender' => 'Musterversand Praxisbedarf', 'betreff' => 'Angebot', 'zusammenfassung' => 'Werbung für Untersuchungsliegen.']);
+
+// ---- Fax-Ausgang: Telefonbuch, Entwürfe, ein Fax unterwegs, ein Fehler, ein gesendetes (Nummern aus dem Bereich 030 123…) ----
+Faxen::kontaktSpeichern(0, ['name' => 'Labor Beispiel', 'nummer' => '030 1234570', 'notiz' => 'Probenversand', 'favorit' => '1']);
+Faxen::kontaktSpeichern(0, ['name' => 'Klinik Musterstadt, Aufnahme', 'nummer' => '030 1234571', 'favorit' => '1']);
+Faxen::kontaktSpeichern(0, ['name' => 'Apotheke am Markt', 'nummer' => '030 1234572']);
+Faxen::kontaktSpeichern(0, ['name' => 'Dr. med. Max Beispiel (Kardiologie)', 'nummer' => '030 1234573', 'notiz' => 'Befunde']);
+Faxen::kontaktSpeichern(0, ['name' => 'Pflegedienst Muster', 'nummer' => '030 1234574']);
+Faxen::druckerSpeichern([['name' => 'vFax'], ['name' => 'vFaxLabor', 'bezeichnung' => 'Labor Beispiel', 'nummer' => '030 1234570']]);
+$fx = static function (string $titel, array $zeilen, string $quelle, array $felder) : int {
+    $id = Faxen::entwurf(dk_text_pdf([$zeilen]), $quelle, $titel, 'Anna Beispiel', [], false, $quelle === 'drucker' ? 'vFax' : '');
+    if ($felder) Speicher::pdo()->prepare('UPDATE faxe SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE id = ?')->execute([...array_values($felder), $id]);
+    return $id;
+};
+$t = time();
+$versuch = fn(int $nr, int $vor, string $grund, int $rate = 9600, string $ecm = 'yes', string $fehler = '') => ['nr' => $nr, 'zeit' => date('c', $t - $vor), 'grund' => $grund, 'ecm' => $ecm, 'rate' => $rate, 'faxerror' => $fehler, 'dialstatus' => '', 'seiten' => 0];
+$fx('Überweisung Kardiologie', ['Ueberweisung', 'Patient: Max Mustermann, geb. 01.04.1970', 'An: Kardiologie', 'Fragestellung: Belastungs-EKG', '', 'Dr. med. Erika Beispiel'], 'drucker', ['erstellt' => $t - 300]);
+$fx('Medikationsplan', ['Medikationsplan', 'Patientin: Erika Musterfrau', 'Ibuprofen 400 mg  1-0-1', 'Pantoprazol 20 mg  1-0-0'], 'upload', ['erstellt' => $t - 1800]);
+$fx('Laborauftrag', ['Laborauftrag', 'Patient: Max Mustermann', 'Kleines Blutbild, CRP', 'Abholung bis 16 Uhr'], 'drucker', ['status' => 'wartet', 'name' => 'Labor Beispiel', 'nummer' => '49301234570', 'job' => 'JOB-20261212-101500-abc001',
+    'auftrag_zeit' => $t - 400, 'stand' => 'retry', 'naechster' => $t + 120, 'versuche' => json_encode([$versuch(1, 380, 'BUSY')])]);
+$fx('Rückfrage zur Verordnung', ['Rueckfrage zur Verordnung', 'Bitte Dosierung bestaetigen', 'Praxis Dr. med. Erika Beispiel'], 'dokument', ['status' => 'fehler', 'name' => 'Apotheke am Markt', 'nummer' => '49301234572', 'auftrag_zeit' => $t - 5400,
+    'fertig' => $t - 4200, 'grund' => 'FAX', 'fehlertext' => 'T30_ERR_PHASEB', 'versuche' => json_encode([$versuch(1, 5300, 'FAX', 9600, 'yes', 'T30_ERR_PHASEB'), $versuch(2, 5000, 'FAX', 7200, 'yes', 'T30_ERR_PHASEB'), $versuch(3, 4700, 'FAX', 7200, 'no', 'T30_ERR_PHASEB'), $versuch(4, 4300, 'FAX', 4800, 'no', 'T30_ERR_PHASEB')])]);
+$fx('Einweisung', ['Einweisung', 'Patientin: Berta Beispiel, geb. 03.03.1938', 'Klinik Musterstadt, Aufnahme'], 'drucker', ['status' => 'gesendet', 'name' => 'Klinik Musterstadt, Aufnahme', 'nummer' => '49301234571', 'auftrag_zeit' => $t - 9000,
+    'fertig' => $t - 8800, 'grund' => 'OK', 'gesendet_seiten' => 1, 'versuche' => json_encode([$versuch(1, 8900, 'OK', 14400)])]);
+// Auftrag des Faxes, das unterwegs ist (damit der Abgleich es nicht als verloren meldet)
+$jd = Faxen::$austausch . '/queue/JOB-20261212-101500-abc001';
+if (!is_dir($jd)) mkdir($jd, 0770, true);
+file_put_contents("$jd/job.json", json_encode(['job_id' => basename($jd), 'status' => 'retry', 'retry' => ['next_try_at' => date('c', $t + 120)], 'versuche' => [$versuch(1, 380, 'BUSY')]]));
+// Postfächer für die Einstellungsseite (erfunden; Passwort verschlüsselt, Abruf ausgeschaltet – die Vorschau ruft nichts ab)
+if (PraxisherzDokumente\Post::alle() === []) {
+    $pw = 'v1:' . base64_encode(random_bytes(48));   // wird in der Vorschau nie entschlüsselt
+    PraxisherzDokumente\Speicher::setzen('post', json_encode([
+        ['id' => '0a1b2c3d', 'art' => 'kim', 'name' => 'KIM', 'an' => false, 'protokoll' => 'pop3', 'host' => '192.0.2.10', 'port' => 995, 'sicher' => 'tls', 'abdruck' => str_repeat('3f', 32), 'gesehen' => '',
+            'nutzer' => 'praxis.beispiel@kv.dox.kim.telematik', 'passwort' => $pw, 'ordner' => 'INBOX', 'loeschen' => false, 'erst' => false, 'adresse' => 'praxis.beispiel@kv.dox.kim.telematik',
+            'fachdienst' => 'mail.kv.dox.kim.telematik:995', 'mandant' => 'Mandant1', 'client' => 'Praxisherz', 'platz' => 'Anmeldung1', 'stand' => ['zeit' => $t - 40, 'ok' => true, 'meldung' => '', 'gut' => $t - 40, 'seit' => 0, 'zuletzt' => $t - 5400, 'zahl' => 3]],
+        ['id' => '4e5f6a7b', 'art' => 'email', 'name' => 'eFax', 'an' => false, 'protokoll' => 'imap', 'host' => 'imap.example.org', 'port' => 993, 'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '',
+            'nutzer' => 'eingang@example.org', 'passwort' => $pw, 'ordner' => 'INBOX', 'loeschen' => true, 'erst' => false, 'stand' => []],
+    ]));
+}
+// Regeln ohne KI und ein vermutlich doppeltes Dokument (erfunden).
+if (PraxisherzDokumente\Wissen::regeln() === []) {
+    Speicher::setzen('regeln', (string)json_encode([
+        ['id' => '1a2b3c4d', 'name' => 'Klinik Beispielstadt', 'quelle' => 'fax', 'herkunft' => '+4930123456', 'wort' => '', 'art' => 'krankenhaus', 'kurz' => 'Beispielstadt', 'absender' => 'Klinik Beispielstadt', 'arzt' => '*', 'arzt_name' => '', 'papierkorb' => 0],
+        ['id' => '5e6f7a8b', 'name' => 'Newsletter', 'quelle' => '', 'herkunft' => '', 'wort' => 'newsletter', 'art' => 'werbung', 'kurz' => '', 'absender' => '', 'arzt' => '', 'arzt_name' => '', 'papierkorb' => 3],
+    ], JSON_UNESCAPED_UNICODE));
+    $offen = Dokumente::liste('offen');
+    if (count($offen) >= 2) Dokumente::setzen((int)$offen[0]['id'], ['gleich' => (int)$offen[1]['id']]);
+}
+// Kernaussagen, eine Wiedervorlage und ein früheres Dokument desselben Patienten (erfunden).
+if (!Dokumente::kern(Dokumente::eins(1) ?? [])['diagnosen']) {
+    $kern = static fn(array $k): string => (string)json_encode(Dokumente::kernPruefen($k), JSON_UNESCAPED_UNICODE);
+    Dokumente::setzen(1, ['kern' => $kern(['diagnosen' => ['Kolonkarzinom, Erstdiagnose 12/2026'], 'medikation' => [['art' => 'neu', 'text' => 'Pantoprazol 40 mg 1-0-0'], ['art' => 'geaendert', 'text' => 'Ramipril 2,5 mg → 5 mg 1-0-0'], ['art' => 'abgesetzt', 'text' => 'Ibuprofen 600 mg']], 'zu_tun' => ['Zeitnahe Wiedervorstellung', 'Blutbild kontrollieren'],
+        'sicher' => ['patient' => 'hoch', 'datum' => 'hoch', 'absender' => 'hoch'], 'stellen' => ['diagnose' => 'Neu diagnostiziertes Kolonkarzinom', 'medikation' => 'Pantoprazol 40 mg 1-0-0']])]);
+    Dokumente::setzen(2, ['kern' => $kern(['diagnosen' => ['Akute Verwirrtheit, trinkt kaum'], 'zu_tun' => ['Hausbesuch oder Rückruf noch heute'], 'sicher' => ['patient' => 'mittel', 'datum' => 'hoch', 'absender' => 'niedrig'], 'stellen' => ['diagnose' => 'verwirrt und trinkt kaum']])]);
+    Dokumente::setzen(3, ['kern' => $kern(['diagnosen' => ['Normale systolische Funktion'], 'zu_tun' => ['Kontrolle in einem Jahr'], 'stellen' => ['diagnose' => 'normale systolische Funktion']])]);
+    $alt = $neu('kim', [['Klinikum Beispielstadt - Notaufnahme', 'Beispielstadt, 20.11.2026', 'Kurzbrief', 'Patient: Mustermann, Max, geb. 01.04.1970', 'Vorstellung wegen Bauchschmerzen, Koloskopie empfohlen.']], 'notaufnahme@example.org', 20 * 86400,
+        ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt, Innere Medizin', 'kurz' => 'Beispielstadt', 'datum' => '2026-11-20', 'betreff' => 'Bauchschmerzen - Koloskopie empfohlen', 'zusammenfassung' => 'Vorstellung wegen Bauchschmerzen. Koloskopie empfohlen.'], ['Mustermann', 'Max', '1970-04-01', '4711']);
+    Dokumente::erledigen($alt, 'Anna Beispiel');
+    $spaeter = $neu('scan', [['Labor Beispielstadt', 'Beispielstadt, 09.12.2026', 'Laborbericht', 'Patientin: Musterfrau, Erika, geb. 12.08.1955', 'TSH 5,8 mU/l (erhoeht), Kontrolle in vier Wochen empfohlen.']], 'scan-0014.pdf', 30000,
+        ['art' => 'labor', 'absender' => 'Labor Beispielstadt', 'kurz' => 'Beispielstadt', 'datum' => '2026-12-09', 'betreff' => 'TSH erhöht - Kontrolle in 4 Wochen', 'zusammenfassung' => 'TSH leicht erhöht. Kontrolle in vier Wochen.'], ['Musterfrau', 'Erika', '1955-08-12', '815']);
+    Dokumente::wiedervorlage($spaeter, date('Y-m-d', time() + 28 * 86400), 'TSH-Kontrolle da?', 'Anna Beispiel');
+}

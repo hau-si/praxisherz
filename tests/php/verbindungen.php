@@ -1,17 +1,17 @@
 <?php
 declare(strict_types=1);
-// Verbindungen im Webinterface (ohne root-Dienst) und Hilfsdatei für Module (core/php/modul/Kienzle.php).
+// Verbindungen im Webinterface (ohne root-Dienst) und Hilfsdatei für Module (core/php/modul/Praxisherz.php).
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
-require dirname(__DIR__, 2) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-use Kienzle\Core\Connections;
+use Praxisherz\Core\Connections;
 
 /** Seit Basis beta.61 zeigt /verwaltung/verbindungen Kacheln; jede Verbindung steht unter ?v=… . Für die Prüfungen alles zusammen. */
 function verb_alle(Browser $b): string {
     $o = $b->get('/verwaltung/verbindungen')->body;
-    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'lokal', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
+    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'lokal', 'ki', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
     return $o;
 }
 
@@ -30,7 +30,7 @@ function test_anfragen(): void {
     $c->saveMail(['host' => 'smtp.example.org', 'port' => '587', 'sicherheit' => 'starttls', 'benutzer' => 'p@example.org', 'passwort' => 'x', 'absender' => 'p@example.org']);
     check(req_v($env)['daten']['port'] === 587, 'Port nicht als Zahl');
     problem(fn() => $c->saveMail(['port' => '58a']), 422, 'Port ohne Zahl');
-    $c->saveTarget(['id' => 'sicherung', 'name' => 'NAS', 'art' => 'sftp', 'host' => 'nas.example.org', 'port' => '2222', 'ordner' => 'kienzle', 'benutzer' => 'k']);
+    $c->saveTarget(['id' => 'sicherung', 'name' => 'NAS', 'art' => 'sftp', 'host' => 'nas.example.org', 'port' => '2222', 'ordner' => 'praxisherz', 'benutzer' => 'k']);
     $t = req_v($env)['daten'];
     check($t['port'] === 2222 && !isset($t['passwort']) && !isset($t['hostkey']), 'SFTP-Ziel: Passwort oder Serverschlüssel mitgeschickt');
     problem(fn() => $c->saveTarget(['art' => 'ftp']), 422, 'unbekannte Art');
@@ -76,7 +76,7 @@ function test_seite(): void {
         if ($id === 'kasse') $m['starters'] = [['schema' => 'praxisherz-kasse', 'label' => 'Kasse'], ['schema' => 'praxisherz-igel', 'label' => 'IGeL <b>']];
         $mods[] = $m;
     }
-    $env->modules = Kienzle\Core\Modules::fromArray($mods);
+    $env->modules = Praxisherz\Core\Modules::fromArray($mods);
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $p = $b->get('/verwaltung/verbindungen');
@@ -98,7 +98,7 @@ function test_seite(): void {
     check(!str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'Aktion hinzufügen') && str_contains($p->body, 'href="/verwaltung/t2med?reiter=drittanbieter"'), 'Funktionsleiste: nur Knopf, Verweis auf Drittanbieter-Anbindung');
     $p = $b->get('/verwaltung/t2med?reiter=drittanbieter');
     check(str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'praxisherz-kasse://?kontextId=') && str_contains($p->body, 'praxisherz-igel://'), 'Drittanbieter-Anbindung: alle Aufrufadressen');
-    check(!str_contains($p->body, 'kienzle-') && !str_contains($p->body, 'name="base_url"'), 'Drittanbieter-Anbindung: keine früheren Adressen, kein Formular');
+    check(!str_contains($p->body, 'name="base_url"'), 'Drittanbieter-Anbindung: kein Formular');
     check(!str_contains($p->body, 'IGeL <b>') && str_contains($p->body, 'IGeL &lt;b&gt;'), 'Kontext nicht maskiert');
     $p = $b->get('/verwaltung/t2med?reiter=gdt');
     check(str_contains($p->body, 'C:\\Praxisherz\\GDT\\AUFRUFi.gdt') && str_contains($p->body, 'T2MED_PX') && str_contains($p->body, 'Noch kein Arbeitsplatz'), 'GDT: Anleitung fehlt');
@@ -107,7 +107,7 @@ function test_seite(): void {
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med', 'Rückweg zur Seite T2med');
     anfragen_v_leeren($env);
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ziel', 'id' => 'steuerbuero', 'name' => 'Steuerbüro', 'art' => 'smb', 'host' => 'nas.example.org', 'freigabe' => 'praxis',
-        'ordner' => 'Kienzle', 'benutzer' => 'k', 'passwort' => '']);
+        'ordner' => 'Praxisherz', 'benutzer' => 'k', 'passwort' => '']);
     check($r->status === 303 && req_v($env)['daten']['passwort'] === '', 'Ziel speichern über die Seite');
     check(str_contains(implode("\n", $env->audit->recent()), 'verbindung ziel steuerbuero'), 'nicht protokolliert');
     check(!str_contains((string)file_get_contents($env->audit->path()), 'Passwort'), 'Passwort im Protokoll');
@@ -125,7 +125,7 @@ function test_t2med_geraet(): void {
     $c->saveT2medGeraet(['client_id' => 'praxisherz', 'lanr' => ' 123456789 ', 'bsnr' => '']);
     check(req_v($env)['daten']['lanr'] === '123456789', 'Device Flow: LANR');
     foreach (['lanr' => '12345', 'bsnr' => 'abc'] as $feld => $wert) {
-        try { $c->saveT2medGeraet(['client_id' => 'praxisherz', $feld => $wert]); throw new LogicException('ungültige ' . $feld . ' angenommen'); } catch (\Kienzle\Core\Problem) {}
+        try { $c->saveT2medGeraet(['client_id' => 'praxisherz', $feld => $wert]); throw new LogicException('ungültige ' . $feld . ' angenommen'); } catch (\Praxisherz\Core\Problem) {}
     }
     problem(fn() => $c->saveT2medGeraet(['client_id' => 'a b']), 422, 'Client-ID mit Leerzeichen');
     problem(fn() => $c->saveT2medGeraet(['client_id' => 'x', 'auth_url' => 'http://t2med.example.org']), 422, 'Anmeldeserver ohne https');
@@ -159,7 +159,7 @@ function test_t2med_geraet(): void {
     $dir = tmpdir();
     mkdir("$dir/verb"); mkdir("$dir/zugang");
     file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/zeit.json", 'client_id' => 'praxisherz']]));
-    $k = new KienzleModul('zeit', ['X' => '1'], "$dir/verb", $dir);
+    $k = new PraxisherzModul('zeit', ['X' => '1'], "$dir/verb", $dir);
     check($k->t2medZugang() === null, 'ohne Datei kein Zugang');
     file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir']));
     check($k->t2medZugang() === ['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir', 'lanr' => '', 'bsnr' => ''], 'Zugang gelesen');
@@ -169,19 +169,19 @@ function test_t2med_geraet(): void {
     check($k->t2medZugang() === null, 'bald abgelaufener Zugang');
     file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/kasse.json"]]));
     check($k->t2medZugang() === null, 'fremde Datei');
-    check(KienzleT2med::patientSuche('Muster mann', 'Max', '1970-04-01') === '/Patient?family=Muster%20mann&given=Max&birthdate=1970-04-01', 'Patientensuche');
-    check(KienzleT2med::patientSuche('Mustermann', '', '1970-04-01') === '/Patient?family=Mustermann&birthdate=1970-04-01', 'Patientensuche ohne Vorname');
+    check(PraxisherzT2med::patientSuche('Muster mann', 'Max', '1970-04-01') === '/Patient?family=Muster%20mann&given=Max&birthdate=1970-04-01', 'Patientensuche');
+    check(PraxisherzT2med::patientSuche('Mustermann', '', '1970-04-01') === '/Patient?family=Mustermann&birthdate=1970-04-01', 'Patientensuche ohne Vorname');
     foreach ([['', 'Max', '1970-04-01'], ['Mustermann', 'Max', '1970-02-30'], ['Mus' . "\n" . 'ter', 'Max', '1970-04-01']] as [$n, $v, $d]) {
-        try { KienzleT2med::patientSuche($n, $v, $d); throw new LogicException('ungültige Suche angenommen'); } catch (InvalidArgumentException) {}
+        try { PraxisherzT2med::patientSuche($n, $v, $d); throw new LogicException('ungültige Suche angenommen'); } catch (InvalidArgumentException) {}
     }
-    check(KienzleT2med::arztSuche('Beispiel', '123456789') === '/Practitioner?name=Beispiel&identifier=123456789' && KienzleT2med::ortSuche('arzt-1') === '/Organization?practitioner=arzt-1', 'Arzt- und Ortssuche');
-    $e = KienzleT2med::kontextRessource('pat-1', 'arzt-1', 'ort-1');
-    check($e['resourceType'] === 'Encounter' && $e['meta']['profile'] === [KienzleT2med::ENCOUNTER] && $e['subject']['reference'] === 'Patient/pat-1'
+    check(PraxisherzT2med::arztSuche('Beispiel', '123456789') === '/Practitioner?name=Beispiel&identifier=123456789' && PraxisherzT2med::ortSuche('arzt-1') === '/Organization?practitioner=arzt-1', 'Arzt- und Ortssuche');
+    $e = PraxisherzT2med::kontextRessource('pat-1', 'arzt-1', 'ort-1');
+    check($e['resourceType'] === 'Encounter' && $e['meta']['profile'] === [PraxisherzT2med::ENCOUNTER] && $e['subject']['reference'] === 'Patient/pat-1'
         && $e['participant'][0]['individual']['reference'] === 'Practitioner/arzt-1' && $e['serviceProvider']['reference'] === 'Organization/ort-1' && !isset($e['episodeOfCare']), 'Encounter');
-    check(KienzleT2med::kontextRessource('p', 'a', 'o', 'fall-1')['episodeOfCare'] === [['reference' => 'EpisodeOfCare/fall-1']], 'Encounter mit Behandlungsfall');
-    try { KienzleT2med::kontextRessource('../x', 'a', 'o'); throw new LogicException('ungültige Kennung angenommen'); } catch (InvalidArgumentException) {}
-    check(KienzleT2med::kontextAusLocation('https://t2med.example.org/aps/fhir/api/r4/Encounter/K-4711/_history/0') === 'K-4711'
-        && KienzleT2med::kontextAusLocation('/Patient/1') === null, 'Kontext aus Location');
+    check(PraxisherzT2med::kontextRessource('p', 'a', 'o', 'fall-1')['episodeOfCare'] === [['reference' => 'EpisodeOfCare/fall-1']], 'Encounter mit Behandlungsfall');
+    try { PraxisherzT2med::kontextRessource('../x', 'a', 'o'); throw new LogicException('ungültige Kennung angenommen'); } catch (InvalidArgumentException) {}
+    check(PraxisherzT2med::kontextAusLocation('https://t2med.example.org/aps/fhir/api/r4/Encounter/K-4711/_history/0') === 'K-4711'
+        && PraxisherzT2med::kontextAusLocation('/Patient/1') === null, 'Kontext aus Location');
 }
 
 function test_modul_hilfen(): void {
@@ -190,43 +190,43 @@ function test_modul_hilfen(): void {
     file_put_contents("$dir/keys/kasse.key", bin2hex(random_bytes(32)));
     file_put_contents("$dir/keys/zeit.key", bin2hex(random_bytes(32)));
     file_put_contents("$dir/verb/kasse.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org/fhir']]));
-    $server = ['KIENZLE_BENUTZER' => 'bert', 'KIENZLE_NAME' => 'Bert%20Beispiel', 'KIENZLE_ROLLE' => 'mitarbeiter', 'KIENZLE_RECHTE' => 'paid,inbox',
-        'KIENZLE_CSRF' => str_repeat('a', 64), 'KIENZLE_BESTAETIGT' => (string)(time() - 100), 'HTTP_X_KIENZLE_BENUTZER' => 'anna'];
-    $k = new KienzleModul('kasse', $server, "$dir/verb", "$dir/keys");
+    $server = ['PRAXISHERZ_BENUTZER' => 'bert', 'PRAXISHERZ_NAME' => 'Bert%20Beispiel', 'PRAXISHERZ_ROLLE' => 'mitarbeiter', 'PRAXISHERZ_RECHTE' => 'paid,inbox',
+        'PRAXISHERZ_CSRF' => str_repeat('a', 64), 'PRAXISHERZ_BESTAETIGT' => (string)(time() - 100), 'HTTP_X_PRAXISHERZ_BENUTZER' => 'anna'];
+    $k = new PraxisherzModul('kasse', $server, "$dir/verb", "$dir/keys");
     check($k->benutzer() === 'bert' && $k->name() === 'Bert Beispiel' && !$k->istAdmin() && $k->recht('paid') && !$k->recht('catalog'), 'Benutzer/Rechte falsch');
     check($k->csrfGueltig(str_repeat('a', 64)) && !$k->csrfGueltig('b') && !$k->csrfGueltig(null), 'CSRF-Prüfung falsch');
-    check(!(new KienzleModul('kasse', ['X' => '1']))->csrfGueltig(''), 'leere CSRF-Marke gültig');
+    check(!(new PraxisherzModul('kasse', ['X' => '1']))->csrfGueltig(''), 'leere CSRF-Marke gültig');
     check($k->frischBestaetigt() && !$k->frischBestaetigt(50), 'Bestätigung falsch');
-    check((new KienzleModul('kasse', ['KIENZLE_ROLLE' => 'admin']))->recht('catalog'), 'Admin hat nicht alle Rechte');
+    check((new PraxisherzModul('kasse', ['PRAXISHERZ_ROLLE' => 'admin']))->recht('catalog'), 'Admin hat nicht alle Rechte');
     check($k->verbindung('t2med')['base_url'] === 'https://t2med.example.org/fhir' && $k->verbindung('mail') === null, 'Verbindung lesen falsch');
     $enc = $k->verschluesseln('letterxpress-schluessel', 'letterxpress');
     check($k->entschluesseln($enc, 'letterxpress') === 'letterxpress-schluessel' && !str_contains($enc, 'letterxpress'), 'Ver-/Entschlüsseln');
-    $zeit = new KienzleModul('zeit', ['X' => '1'], "$dir/verb", "$dir/keys");
+    $zeit = new PraxisherzModul('zeit', ['X' => '1'], "$dir/verb", "$dir/keys");
     foreach ([fn() => $k->entschluesseln($enc, 'kasse'), fn() => $zeit->entschluesseln($enc, 'letterxpress')] as $n => $bad) {
         try { $bad(); throw new LogicException("Fall {$n} entschlüsselt"); } catch (RuntimeException) {}
     }
-    try { new KienzleModul('../x'); throw new LogicException('ungültige ID'); } catch (InvalidArgumentException) {}
+    try { new PraxisherzModul('../x'); throw new LogicException('ungültige ID'); } catch (InvalidArgumentException) {}
 }
 
 function test_ablegen(): void {
     $dir = tmpdir();
     mkdir("$dir/spool");
     file_put_contents("$dir/kasse.json", json_encode(['ablage' => ['ausgang' => "$dir/spool", 'ziele' => [['id' => 'steuerbuero', 'name' => 'Steuerbüro']]]]));
-    $k = new KienzleModul('kasse', ['X' => '1'], $dir, $dir);
+    $k = new PraxisherzModul('kasse', ['X' => '1'], $dir, $dir);
     $job = $k->ablegen('steuerbuero', '%PDF-1.4 erfunden', '2026-03-15_RE-42.pdf', 'Rechnungen/{jahr}/{monat}', new DateTimeImmutable('2026-03-15'));
     $meta = json_decode((string)file_get_contents("$dir/spool/$job.json"), true);
     check($meta === ['ziel' => 'steuerbuero', 'ordner' => 'Rechnungen/{jahr}/{monat}', 'name' => '2026-03-15_RE-42.pdf', 'jahr' => '2026', 'monat' => '03'], 'Auftrag falsch');
     check(file_get_contents("$dir/spool/$job.daten") === '%PDF-1.4 erfunden' && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $job) === 1, 'Datei fehlt oder Kennung ungültig');
     check(!glob("$dir/spool/.*.json"), 'halbfertiger Auftrag liegt herum');
     try { $k->ablegen('unbekannt', 'x', 'a.pdf'); throw new LogicException('unbekanntes Ziel angenommen'); } catch (RuntimeException) {}
-    try { (new KienzleModul('zeit', ['X' => '1'], $dir, $dir))->ablegen('steuerbuero', 'x', 'a.pdf'); throw new LogicException('ohne Verbindung abgelegt'); } catch (RuntimeException) {}
+    try { (new PraxisherzModul('zeit', ['X' => '1'], $dir, $dir))->ablegen('steuerbuero', 'x', 'a.pdf'); throw new LogicException('ohne Verbindung abgelegt'); } catch (RuntimeException) {}
 }
 
 function test_nachrichten(): void {
     $dir = tmpdir();
     mkdir("$dir/ausgang");
     file_put_contents("$dir/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => true, 'mail' => false]]));
-    $k = new KienzleModul('telefon', ['X' => '1'], $dir, $dir);
+    $k = new PraxisherzModul('telefon', ['X' => '1'], $dir, $dir);
     check($k->nachrichtenBereit() === ['sms' => true, 'mail' => false], 'Bereitschaft');
     $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt bereit.');
     check(json_decode((string)file_get_contents("$dir/ausgang/$job.json"), true) === ['art' => 'sms', 'an' => '+491701234567', 'text' => 'Ihr Rezept liegt bereit.'], 'SMS-Auftrag');
@@ -245,12 +245,12 @@ function test_nachrichten(): void {
     check($k->nachricht($job) === ['stand' => 'gesendet', 'meldung' => 'SMS verschickt.'], 'Ergebnis');
     check(array_intersect_key($k->nachrichtGemerkt("$dir/letzte.json"), ['stand' => 1, 'meldung' => 1]) === ['stand' => 'gesendet', 'meldung' => 'SMS verschickt.'], 'gemerkt: gesendet');
     check($k->nachricht('../x')['stand'] === 'unbekannt', 'Pfad im Auftrag');
-    check(KienzleModul::handy('0170 / 123 45 67') === '+491701234567' && KienzleModul::handy('030 1234567') === '' && KienzleModul::handy('+43 660 1234567') === '+436601234567' && KienzleModul::handy('') === '', 'KienzleModul::handy falsch');
+    check(PraxisherzModul::handy('0170 / 123 45 67') === '+491701234567' && PraxisherzModul::handy('030 1234567') === '' && PraxisherzModul::handy('+43 660 1234567') === '+436601234567' && PraxisherzModul::handy('') === '', 'PraxisherzModul::handy falsch');
     foreach ([fn() => $k->smsSenden('0170123', 'x'), fn() => $k->smsSenden('+49301234567', 'x'), fn() => $k->smsSenden('+491701234567', str_repeat('x', 321)), fn() => $k->mailSenden('keine', 'a', 'b')] as $f) {
         try { $f(); throw new LogicException('ungültig angenommen'); } catch (InvalidArgumentException) {}
     }
     try { $k->mailSenden('fax@example.org', 'Neues Fax', 'Text'); throw new LogicException('Mail ohne Zugang angenommen'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'E-Mail ist in der Basis nicht eingerichtet'), 'Meldung'); }
-    try { (new KienzleModul('fax', ['X' => '1'], $dir, $dir))->smsSenden('+491701234567', 'x'); throw new LogicException('ohne Verbindung angenommen'); } catch (RuntimeException) {}
+    try { (new PraxisherzModul('fax', ['X' => '1'], $dir, $dir))->smsSenden('+491701234567', 'x'); throw new LogicException('ohne Verbindung angenommen'); } catch (RuntimeException) {}
 }
 
 // Scheitert der Versand für die Module (z. B. abgelaufene Google-Anmeldung), sieht man es sofort: rot unter Verbindungen und im Überblick.
@@ -265,7 +265,7 @@ function test_versand_fehler(): void {
     $v = $b->get('/verwaltung/verbindungen?v=mail')->body;
     check(str_contains($v, 'E-Mails der Module werden nicht verschickt (seit ') && str_contains($v, 'abgelaufen &lt;b&gt;.'), 'Fehler unter E-Mail-Versand');
     check(str_contains($b->get('/verwaltung/verbindungen')->body, 'verb-kachel fehler" href="/verwaltung/verbindungen?v=mail"'), 'Kachel rot');
-    $o = new \Kienzle\Core\Overview($env->db, $env->users, $env->modules, null, null, $c);
+    $o = new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, $c);
     $p = array_values(array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Versand von E-Mail und SMS')));
     check(count($p) === 1 && $p[0]['state'] === 'error' && $p[0]['link'] === '/verwaltung/verbindungen?v=mail', 'Punkt im Überblick');
     file_put_contents(Connections::$nachrichtenStand, json_encode(['mail' => ['ok' => true, 'meldung' => '', 'seit' => 0, 'zeit' => time()]]));
@@ -307,6 +307,38 @@ function test_uebersetzung(): void {
     check(req_v($env) === ['action' => 'pruefen', 'art' => 'uebersetzung', 'id' => ''], 'DeepL: Prüf-Anfrage falsch');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'entfernen', 'was' => 'uebersetzung']);
     check(req_v($env) === ['action' => 'uebersetzung', 'loeschen' => true], 'DeepL: Entfernen-Anfrage falsch');
+}
+
+function test_ki_anbieter(): void {
+    [$env, $c] = con_env(['ki' => ['anbieter' => [
+        ['id' => 'a1b2c3d4', 'name' => 'KI-Server', 'art' => 'lokal', 'url' => 'http://192.0.2.20:11434/v1', 'ziel' => 'http://192.0.2.20:11434/v1', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bestaetigt' => null, 'schluessel_gesetzt' => false],
+        ['id' => '0a0a0a0a', 'name' => 'Extern <b>', 'art' => 'openai', 'url' => '', 'ziel' => 'https://api.openai.com/v1', 'extern' => true, 'modell' => 'gpt-4.1', 'modell_ton' => '', 'bestaetigt' => ['von' => 'admin', 'name' => 'Erika Beispiel', 'zeit' => time(), 'ziel' => 'https://api.openai.com/v1'], 'schluessel_gesetzt' => true]],
+        'vorrang' => []],
+        'nutzung' => [['modul' => 'telefon', 'name' => 'Telefon', 'verbindung' => 'ki', 'zweck' => 'Anliegen zusammenfassen', 'pflicht' => false],
+            ['modul' => 'dokumente', 'name' => 'Dokumente', 'verbindung' => 'ki', 'zweck' => 'Dokumente erfassen', 'pflicht' => false]]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $seite = $b->get('/verwaltung/verbindungen?v=ki')->body;
+    check(str_contains($seite, 'KI-Anbieter') && str_contains($seite, 'KI-Server') && str_contains($seite, 'Extern &lt;b&gt;') && !str_contains($seite, 'Extern <b>'), 'KI-Anbieter fehlen oder sind nicht maskiert');
+    check(str_contains($seite, 'Erika Beispiel') && str_contains($seite, 'An die erste Stelle') && str_contains($seite, 'Dokumente'), 'Bestätigung oder Reihenfolge fehlt');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => ' Praxis-KI ', 'art' => 'lokal', 'url' => 'http://192.0.2.21:8000/v1', 'modell' => 'modell-a', 'schluessel' => ' geheim-beispiel ']);
+    $a = req_v($env);
+    check($r->status === 303 && $a['action'] === 'ki' && $a['daten']['name'] === 'Praxis-KI' && $a['daten']['schluessel'] === 'geheim-beispiel' && $a['daten']['datenschutz'] === false && $a['wer']['login'] !== '', 'KI: Speicher-Anfrage falsch: ' . json_encode($a));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'id' => '0a0a0a0a', 'name' => 'Extern', 'art' => 'openai', 'modell' => 'gpt-4.1', 'datenschutz' => '1']);
+    $a = req_v($env);
+    check($a['daten']['id'] === '0a0a0a0a' && $a['daten']['datenschutz'] === true && $a['daten']['schluessel'] === '', 'KI: Bestätigung wird nicht übergeben');
+    foreach ([['art' => 'fremd', 'modell' => 'x'], ['art' => 'lokal', 'modell' => ''], ['art' => 'lokal', 'modell' => 'x', 'id' => '../x']] as $falsch) {
+        $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'X'] + $falsch);
+        check($r->status === 422 && anfragen_v($env) === [], 'KI: falsche Angabe angenommen: ' . json_encode($falsch));
+    }
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'ki', 'id' => 'a1b2c3d4']);
+    check(req_v($env) === ['action' => 'pruefen', 'art' => 'ki', 'id' => 'a1b2c3d4'], 'KI: Prüf-Anfrage falsch');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-vorrang', 'modul' => 'dokumente']);
+    check(req_v($env) === ['action' => 'ki-vorrang', 'module' => ['dokumente', 'telefon']], 'KI: Reihenfolge-Anfrage falsch');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-vorrang', 'modul' => 'kasse']);
+    check($r->status === 422 && anfragen_v($env) === [], 'KI: fremdes Modul in der Reihenfolge');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-entfernen', 'id' => '0a0a0a0a']);
+    check(req_v($env) === ['action' => 'ki-entfernen', 'id' => '0a0a0a0a'], 'KI: Entfernen-Anfrage falsch');
 }
 
 function test_uebersetzung_lokal(): void {

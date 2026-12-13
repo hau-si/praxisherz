@@ -6,7 +6,7 @@
   var quelle = document.getElementById('ed-daten');
   if (!quelle) return;
   var D = JSON.parse(quelle.textContent);
-  var csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+  var csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
   var bloecke = D.bloecke || [];
   var vorlage = D.vorlage;
   var gewaehlt = -1, geaendert = false, zaehler = 0;
@@ -49,7 +49,7 @@
     return b;
   }
   function aendern() { geaendert = true; $('ed-speichern').classList.add('ed-ungespeichert'); }
-  function meldung(text, fehler) { var m = $('ed-meldung'); m.textContent = text; m.hidden = !text; m.className = 'ed-meldung ' + (fehler ? 'fehler' : 'ok'); }
+  function meldung(text, fehler) { var m = $('ed-meldung'); m.textContent = text; m.hidden = !text; m.className = 'ed-meldung ' + (fehler ? 'error' : 'notice'); m.setAttribute('role', fehler ? 'alert' : 'status'); }
 
   // ---- Dokument (Mitte) ----
   function kurz(b) {
@@ -225,7 +225,7 @@
       datei.addEventListener('change', function () {
         var f = datei.files[0]; if (!f) return;
         stand.textContent = 'Wird hochgeladen …';
-        fetch(D.basis + '/editor/bild', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': csrf }, body: f })
+        fetch(D.basis + '/editor/bild', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-CSRF': csrf }, body: f })
           .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
           .then(function (r) { if (!r.ok) throw new Error(r.j.error || 'Hochladen nicht möglich.'); b.datei = r.j.datei; stand.textContent = 'Bild gespeichert.'; aendern(); dokument(); vorschau(); })
           .catch(function (e) { stand.textContent = e.message; });
@@ -305,7 +305,7 @@
     los.addEventListener('click', function () {
       if (geaendert) { stand.textContent = 'Bitte zuerst speichern.'; return; }
       los.disabled = true; stand.textContent = 'Wird übersetzt …';
-      fetch(D.basis + '/editor/uebersetzen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-CSRF': csrf },
+      fetch(D.basis + '/editor/uebersetzen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-CSRF': csrf },
         body: JSON.stringify({ id: vorlage.id, sprache: wahl.value }) })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }, function () { return { ok: false, j: {} }; }); })
         .then(function (r) {
@@ -321,7 +321,7 @@
     var f = imp.files[0], st = $('ed-import-stand'); if (!f) return;
     if (f.size > 20000000) { st.textContent = 'Die Datei ist zu groß (höchstens 20 MB).'; return; }
     st.textContent = 'Wird importiert …';
-    fetch(D.basis + '/editor/import', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-CSRF': csrf }, body: f })
+    fetch(D.basis + '/editor/import', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-CSRF': csrf }, body: f })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }, function () { return { ok: false, j: {} }; }); })
       .then(function (r) {
         imp.value = '';
@@ -346,7 +346,7 @@
   [$('ed-titel'), art, $('ed-aktiv'), $('ed-kuerzel'), $('ed-gruppen'), $('ed-leistungen'), $('ed-ablauf'), $('ed-zweite')].forEach(function (e) { e.addEventListener('input', function () { aendern(); vorschau(); }); e.addEventListener('change', aendern); });
   $('ed-speichern').addEventListener('click', function () {
     var knopf = $('ed-speichern'); knopf.disabled = true; meldung('Wird gespeichert …');
-    fetch(D.basis + '/editor/speichern', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Kienzle-CSRF': csrf },
+    fetch(D.basis + '/editor/speichern', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-CSRF': csrf },
       body: JSON.stringify({ id: vorlage.id, titel: $('ed-titel').value, art: art.value, aktiv: $('ed-aktiv').checked, kuerzel: $('ed-kuerzel').value.trim(), gruppen: $('ed-gruppen').value,
         leistungen: $('ed-leistungen').value, ablauf: $('ed-ablauf').checked, zweite: $('ed-zweite').value.trim(), bloecke: bloecke }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })

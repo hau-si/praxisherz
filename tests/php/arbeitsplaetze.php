@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 
-use Kienzle\Core\{Arbeitsplaetze, Auth, Modules, Request, Response, Starter, Web};
+use Praxisherz\Core\{Arbeitsplaetze, Auth, Modules, Request, Response, Starter, Web};
 
 function st_env(): array {
     $env = new Env();
@@ -15,7 +15,7 @@ function st_env(): array {
     }
     $env->modules = Modules::fromArray($mods);
     $crt = $env->dir . '/server.crt';
-    exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=kienzle.example.org -days 2 2>/dev/null', $o, $code);
+    exec('openssl req -x509 -newkey rsa:2048 -nodes -keyout ' . escapeshellarg($env->dir . '/k.key') . ' -out ' . escapeshellarg($crt) . ' -subj /CN=praxisherz.example.org -days 2 2>/dev/null', $o, $code);
     check($code === 0 && is_file($crt), 'Testzertifikat nicht erzeugt');
     copy($crt, $env->dir . '/ca.crt');   // Zertifizierungsstelle neben server.crt (im Test dasselbe selbstsignierte Zertifikat)
     return [$env, new Starter($env->db, $env->secrets, $env->config, dirname(__DIR__, 2) . '/core', $crt)];
@@ -27,7 +27,7 @@ function st_web(Env $env, Starter $st, Browser $b): void {
 }
 
 function ap_req(Browser $b, string $method, string $path, array $json = [], array $headers = [], string $ip = '192.0.2.50', array $cookies = []): Response {
-    $h = ['host' => 'kienzle.example.org', 'accept' => 'application/json'] + $headers;
+    $h = ['host' => 'praxisherz.example.org', 'accept' => 'application/json'] + $headers;
     parse_str((string)parse_url($path, PHP_URL_QUERY), $query);
     return ($b->web)()->handle(new Request($method, (string)parse_url($path, PHP_URL_PATH), $query, [], $cookies, $h, $ip, $json ? (string)json_encode($json) : ''));
 }
@@ -37,7 +37,7 @@ function test_gdt(): void {
     // Gleicher Aufbau wie kienzlefon-t2med (Satz 6301, Gesamtlänge 97 Byte bei fünfstelliger Nummer)
     check($g === "01380006301\r\n014810000097\r\n0178315T2MED_PX\r\n0158316AUFRUF\r\n01092062\r\n014921802.10\r\n014300012345\r\n" && strlen($g) === 97, 'GDT-Satz');
     foreach (['0', '0123', 'abc', '1234567890123', '12 3'] as $falsch) {
-        try { Arbeitsplaetze::gdt($falsch); check(false, 'GDT ungültige Nummer angenommen: ' . $falsch); } catch (Kienzle\Core\Problem) {}
+        try { Arbeitsplaetze::gdt($falsch); check(false, 'GDT ungültige Nummer angenommen: ' . $falsch); } catch (Praxisherz\Core\Problem) {}
     }
 }
 
@@ -74,8 +74,8 @@ function test_agent(): void {
     $r2 = json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0', 'stand' => $r['stand']], $auth)->body, true);
     check(!isset($r2['soll']) && $r2['stand'] === $r['stand'], 'Sollzustand nur bei Änderung');
     $prog = ap_req($b, 'GET', '/agent/programm/praxisherz-starter-windows-amd64.exe', [], $auth);
-    check($prog->status === 200 && $prog->body === 'MZ-Testprogramm', 'Programm laden');
-    check(ap_req($b, 'GET', '/agent/programm/kienzle-starter-windows-amd64.exe', [], $auth)->status === 404, 'früherer Programmname gibt es nicht mehr');
+    check($prog->status === 200 && $prog->body === 'MZ-Testprogramm' && $prog->header('X-Praxisherz-Groesse') === '15', 'Programm laden (mit Größe für die Prozentanzeige)');
+    check(ap_req($b, 'GET', '/agent/programm/anderes-programm.exe', [], $auth)->status === 404, 'unbekanntes Programm wird abgelehnt');
     // Ohne gebaute Programme (Server per git aktualisiert): leere Zuordnung als Objekt, sonst lesen Agents bis 2.7.1 keinen Sollzustand
     $dist = Web::$clientDist;
     Web::$clientDist = $env->dir . '/leer';
@@ -92,7 +92,7 @@ function test_agent(): void {
     // „Akte öffnen“ aus einer Modulseite: Browser mit derselben Adresse wie der Agent
     $csrfModul = Web::moduleCsrf($b->csrf, 'kasse');
     $sitzung = [Auth::COOKIE => $b->cookie];
-    $o = ['origin' => 'https://kienzle.example.org'];
+    $o = ['origin' => 'https://praxisherz.example.org'];
     $r = ap_req($b, 'POST', '/arbeitsplatz/akte', ['modul' => 'kasse', 'csrf' => 'falsch', 'patientennummer' => '4711'], $o, '192.0.2.50', $sitzung);
     check($r->status === 403, 'Akte: falsche CSRF-Marke');
     $r = ap_req($b, 'POST', '/arbeitsplatz/akte', ['modul' => 'kasse', 'csrf' => $csrfModul, 'patientennummer' => '4711'], $o, '192.0.2.99', $sitzung);
@@ -157,7 +157,7 @@ function test_agent_zertifikat(): void {
     $pem = (string)file_get_contents($env->dir . '/eins.crt');
     check(Arbeitsplaetze::zertAbdruck($eins) === openssl_x509_fingerprint($pem, 'sha256') && Arbeitsplaetze::zertAbdruck('') === '' && Arbeitsplaetze::zertAbdruck('kaputt') === '', 'Fingerabdruck wie OpenSSL');
     $port = function (string $method, string $path, array $h, ?string $z, array $json = []) use ($b): Response {
-        return ($b->web)()->handle(new Request($method, $path, [], [], [], ['host' => 'kienzle.example.org'] + $h, '192.0.2.50', $json ? (string)json_encode($json) : '{}', $z));
+        return ($b->web)()->handle(new Request($method, $path, [], [], [], ['host' => 'praxisherz.example.org:8444'] + $h, '192.0.2.50', $json ? (string)json_encode($json) : '{}', $z));
     };
     $a = json_decode(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'LABOR-PC', 'system' => 'windows'], ['authorization' => 'Bearer ' . $st->key()])->body, true);
     $auth = ['authorization' => 'Bearer ' . $a['token']];

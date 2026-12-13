@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Gemeinsamer Ablauf der JSON-Schnittstellen der Kasse (api.php, settings-api.php, starter.php):
 // Kopfzeilen setzen, den Körper einer POST-Anfrage als JSON-Objekt lesen und Fehler einheitlich beantworten.
 // Wird nur von den Seiten eingebunden; der Router liefert diese Datei nie selbst aus.
-use KienzleKasse\Problem;
+use PraxisherzKasse\Problem;
 
 /** Nur POST zulassen. */
 function ks_json_nur_post(): void {

@@ -13,7 +13,7 @@ import time
 
 TYPEN = {21: 'Delta USB', 22: 'Delta seriell', 23: 'Delta IP', 33: 'Alpha IP'}
 VERBINDUNG = {1: 'USB', 2: 'seriell', 3: 'Ethernet'}
-ORDNER = '/var/lib/kienzle/signatur/signotec'
+ORDNER = '/var/lib/praxisherz/signatur/signotec'
 
 
 def tiff_verweis(ordner: str) -> None:

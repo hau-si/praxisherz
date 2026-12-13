@@ -1,0 +1,78 @@
+# Dokumente
+
+Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – und der Ort, an dem die Praxis Faxe sendet. Versionen und Änderungen: [RELEASE.md](RELEASE.md).
+
+## Was es kann
+
+- **Groß lesen mit Zusammenfassung:** Das Dokument nutzt den ganzen Bildschirm aus, die Zusammenfassung steht rechts oben immer im Blick.
+  Der Lesemodus (Knopf über dem Dokument oder Taste L) zeigt das Dokument über das ganze Fenster, zwei Seiten nebeneinander, oben Patient,
+  „Dringend“ und Zusammenfassung; Pfeiltasten blättern zum nächsten Dokument, Enter = „Gesehen und weiter“, Esc zurück.
+- **Kernaussagen und Markierungen:** Die KI nennt Diagnosen, geänderte Medikamente und „Zu tun“ als Listen; im Seitenbild sind Patient,
+  Datum und die Textstellen zu Diagnose und Medikation farbig markiert, unsichere Angaben tragen „bitte prüfen“. Die Karte „Frühere
+  Dokumente“ zeigt, was zu demselben Patienten schon da ist.
+- **Wiedervorlage, Tagesübersicht, Vertretung:** Dokumente lassen sich mit Datum zurücklegen (Reiter „Später“). Ärztinnen und Ärzte sehen
+  unter „Zu vidieren“ auf Wunsch alle Zusammenfassungen auf einer Seite („Neu für Sie“). Ist jemand laut Urlaubsplan (Modul Personal)
+  abwesend, sieht die Vertretung die vorgelegten Dokumente. Auf Wunsch legt Praxisherz eindeutig zugeordnete Dokumente nach dem Vidieren
+  von selbst in die Akte, und die KI lässt sich auf das Praxisnetz beschränken.
+- **Fotografieren mit dem Handy:** Papier Seite für Seite aufnehmen; Praxisherz schneidet zu, dreht gerade, hellt auf und legt die
+  Seiten als ein Dokument in den Posteingang. Die Medikation steht in den Kernaussagen getrennt nach neu, abgesetzt und Dosis geändert;
+  aus jedem Punkt unter „Zu tun“ wird mit einem Klick eine Aufgabe.
+- **Lernt und folgt Regeln, auch ohne KI:** Korrekturen an Art, Absender und Kurzname merkt sich das Modul je Faxnummer oder Adresse; feste
+  Regeln (Einstellungen → Regeln und Gelerntes) legen Art und Absender fest, legen immer vor oder räumen Werbung nach einigen Tagen weg.
+  Arztbriefe per KIM bringen Absender, Datum und Patient aus der beiliegenden Datei mit.
+- **Hilft beim Abarbeiten:** Sammelscans trennen und Teile zusammenfügen, Doppelte erkennen, Warnung vor der Ablage, wenn der Patient nicht
+  zum Text passt, Suche über alle Bereiche mit Filtern, mehrere Dokumente auf einmal erledigen, Tasten J/K/E, Hinweis auf zu lange liegendes
+  Dringendes und eine kleine Auswertung der letzten 30 Tage.
+
+- **Eingänge:** Netzwerkordner „Scaneingang“ (PDF, PNG, JPEG vom Scanner), empfangene Faxe (über die Leitung des Moduls Telefon), Hochladen im Browser
+  (auch per Ziehen auf die Liste), **E-Mail-Postfächer** (IMAP/POP3, auch eFax) und **KIM** über das KIM-Clientmodul der Praxis: PDF- und
+  Bildanhänge werden jede Minute abgeholt. Nur Empfang; gelöscht wird auf dem Server nur, wenn es am Postfach eingeschaltet ist.
+- **Aufbereitung** (jeder Schritt abschaltbar): leere Seiten entfernen, Text erkennen, wenn das Dokument keinen enthält (der Text liegt danach
+  unsichtbar über dem Bild), Seiten gerade drehen, große Dateien verkleinern. Seiten lassen sich auch von Hand drehen und entfernen.
+- **Erfassung durch eine KI** (freiwillig; über einen KI-Anbieter der Basis: eigener Server im Praxisnetz oder externer Dienst): Art (Facharztbrief, Krankenhausbrief, Anfrage
+  Pflegeheim, Werbung, Sonstiges), Absender, Datum, Betreff, Zusammenfassung, Patient und **Dringendes** (z. B. neue Krebsdiagnose, eilige Anfrage
+  aus dem Pflegeheim, geänderter Medikamentenplan). Die KI schlägt nur vor; alles lässt sich ändern. Daraus entsteht ein einheitlicher Name nach den Benennungsregeln der Praxis (Einstellungen → Benennung: Muster, Kürzel je Art wie FA/KH/APH/PD, Abkürzungen wie „Reichenhall = REI“; die Anweisung an die KI lässt sich unter Einstellungen → KI ändern). Ohne Regeln: ein Name
+  („Krankenhausbrief Klinikum Beispielstadt 08.12.2026“).
+- **Patient in T2med:** Suche mit Nachname, Vorname und Geburtsdatum; bei mehreren Treffern wählt die Anmeldung.
+- **Arbeiten am Dokument:** Aufgaben anlegen (für eine Person oder alle, mit Fälligkeit), Akte in T2med öffnen, einer Ärztin oder einem Arzt zur
+  Ansicht schicken, erledigen, Papierkorb (7 Tage).
+- **Vidieren:** Vorgelegte Dokumente stehen unter „Zu vidieren“; Dringendes liegt dort von selbst zusätzlich, bis es ärztlich gesehen ist.
+  Der Vermerk der Ärztin oder des Arztes geht zurück an die Anmeldung.
+- **Fax senden (Bereich „Ausgang“):** auf einen Faxdrucker (vFax1 …) drucken, eine PDF-Datei hineinziehen, in den Netzwerkordner „Fax-Ausgang“
+  legen oder ein Dokument aus dem Posteingang nehmen. Links alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts
+  Empfänger und Versuche. Telefonbuch mit Favoriten (das Telefonbuch des früheren Moduls Fax wird übernommen), bis zu fünf Empfänger je Fax (jeder bekommt ein eigenes), mehrere Entwürfe zu einem Fax,
+  Faxdrucker mit fester Nummer (senden sofort), Bericht je Fax mit jedem Versuch, „Erneut senden“, Abbrechen. Sonderrufnummern sind gesperrt,
+  das Ausland nur nach Freigabe durch den Admin. Auf Wunsch E-Mail bei jedem empfangenen Fax.
+- **Ablage in T2med:** das Dokument als PDF in die Akte, auf Wunsch mit einem Karteieintrag aus Titel, Zusammenfassung und Vermerk.
+
+## Was man braucht
+
+- Einen Scanner oder ein Multifunktionsgerät, das in einen Netzwerkordner (SMB) scannt. Für Faxe das Modul Telefon mit einer Leitung, die Fax überträgt.
+- Für die KI: einen eigenen Rechner mit Grafikkarte im Praxisnetz (OpenAI-kompatible Schnittstelle) **oder** einen externen Dienst, eingerichtet unter Einrichtung → Verbindungen → KI-Anbieter. Bei einem
+  externen Dienst verlässt der vollständige Text jedes Dokuments die Praxis; das geht nur nach bestätigtem Datenschutz-Hinweis durch den Admin.
+- Für Suche und Ablage in T2med: die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med) und die Freigabe dieser Funktion durch T2med.
+
+## Einrichten
+
+1. Einrichtung → Module → „Dokumente“ installieren.
+2. Einrichtung → Dienste → Netzwerkordner: Zugang für die Freigabe „Scaneingang“ ansehen und am Scanner als Ziel eintragen.
+3. Für die KI: Einrichtung → Verbindungen → KI-Anbieter anlegen.
+4. Dokumente → Einstellungen: Eingänge, Aufbereitung, KI (Anbieter wählen) und T2med nach Bedarf einschalten.
+5. Für E-Mail, eFax oder KIM: Dokumente → Einstellungen → E-Mail und KIM → Postfach hinzufügen, „Speichern und prüfen“. Für KIM brauchen Sie
+   KIM-Adresse und Passwort, den Mailserver des Anbieters mit Port, Adresse und POP3-Port des KIM-Clientmoduls im Praxisnetz und den
+   Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „löschen“ aus lassen und in
+   T2med das Abrufintervall für KIM auf einige Minuten stellen.
+5. Für Fax: Dokumente → Einstellungen → Fax (Faxdrucker anlegen), danach Praxis → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
+6. Praxis → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
+
+## Rechte
+
+- **Posteingang bearbeiten** (`eingang`, für MFA vorgewählt): Dokumente sehen, Angaben ändern, Aufgaben, vorlegen, ablegen, erledigen.
+- **Faxe senden** (`fax`, für MFA vorgewählt): Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch.
+- **Dokumente vidieren** (`vidieren`): vorgelegte und dringende Dokumente ansehen und als gesehen vermerken.
+- Einstellungen nur Admins. Aufgaben abhaken dürfen alle mit Zugang zum Modul.
+
+## Stand
+
+Nur mit Tests und in der Vorschau geprüft: nicht auf der VM, nicht mit echtem Scanner, echter Faxleitung, Faxdrucker unter Windows, KI-Dienst oder T2med. Der Text der
+Datenschutz-Hinweise ist nicht rechtlich geprüft.

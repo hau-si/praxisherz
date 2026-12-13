@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Gedruckte T2med-Rechnung bar kassiert: Zahlung über die Anmeldung ohne Aufruf aus der Akte in T2med (nur erfundene Daten).
 date_default_timezone_set('Europe/Berlin');
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleKasse\{App, Config, HttpClient};
+use PraxisherzKasse\{App, Config, HttpClient};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 /** Nimmt nur den Akteneintrag (Transaktion) an und merkt sich Token und Kontext. */
@@ -22,7 +22,7 @@ final class AkteHttp extends HttpClient {
     }
 }
 function konfig(string $state, bool $ohneAkte): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state; $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
     $v['fhir'] = ['mode' => 'live', 'base_url' => 'https://t2med.test/aps/fhir/api/r4', 'launch_urls' => ['https://t2med.test/aps/fhir/api/r4'], 'api_key' => 'f', 'entry_code' => 'ZAHLUNG', 'ca_file' => ''];
@@ -55,6 +55,7 @@ try {
     $app->kontextOhneAkte = fn() => throw new RuntimeException('darf nicht aufgerufen werden');
     [$v, $b, $z] = bar($app, 'RE2026-0101', 'Erika Musterfrau', '1980-04-12');
     check($app->state($v, $b)['akte_ohne_aufruf'] === false, 'ohne Einstellung kein Eintrag angekündigt');
+    check($app->state($v, $b)['auto_dokument'] === false, 'automatischer Eintrag ist ohne Einstellung aus');
     $d = $app->document($v, $z['id']);
     check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [], 'ohne Einstellung nichts an T2med');
 
@@ -72,6 +73,13 @@ try {
     };
     [$v, $b, $z] = bar($app, 'RE2026-0102', 'Dr. Erika Musterfrau', '1980-04-12');
     check($app->state($v, $b)['akte_ohne_aufruf'] === true, 'Eintrag ohne Aufruf nicht angekündigt');
+    // Einstellung „Nach der Bezahlung automatisch in T2med eintragen“ kommt im Zustand an (app.js schreibt dann ohne Klick)
+    $werte = konfig($s, true)->values;
+    $werte['fhir']['auto_document'] = true;
+    check((new App(new Config($werte), $http))->state($v, $b)['auto_dokument'] === true, 'automatischer Eintrag nicht angekündigt');
+    $werte['fhir']['auto_document'] = 'ja';
+    $falsch = false; try { new Config($werte); } catch (Throwable) { $falsch = true; }
+    check($falsch, 'fhir.auto_document muss true oder false sein');
     $d = $app->document($v, $z['id']);
     check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [['zugang-1', 'kx-1']], 'Zahlung ohne Aufruf aus der Akte eingetragen: ' . json_encode([$d, $http->aufrufe]));
     check($gesucht === [['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1980-04-12']], 'Suche: ' . json_encode($gesucht));

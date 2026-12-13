@@ -6,18 +6,19 @@ import os
 import sys
 from pathlib import Path
 
-DATA = Path(os.environ.get('KIENZLE_DATEN', '/var/lib/kienzle/telefon'))
+DATA = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
 _venv = DATA / 'piper' / 'venv' / 'bin' / 'python'
-if _venv.is_file() and not os.environ.get('KIENZLE_PIPER_UMGEBUNG'):
-    os.environ['KIENZLE_PIPER_UMGEBUNG'] = '1'
+if _venv.is_file() and not os.environ.get('PRAXISHERZ_PIPER_UMGEBUNG'):
+    os.environ['PRAXISHERZ_PIPER_UMGEBUNG'] = '1'
     os.execv(str(_venv), [str(_venv), '-B', *sys.argv])
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import anlage  # noqa: E402
 import kzf_einfach  # noqa: E402
+import kzf_live  # noqa: E402
 
-VERBINDUNG = Path(os.environ.get('KIENZLE_VERBINDUNG', '/etc/kienzle/verbindungen/module/telefon.json'))
+VERBINDUNG = Path(os.environ.get('PRAXISHERZ_VERBINDUNG', '/etc/praxisherz/verbindungen/module/telefon.json'))
 QUELLE = 'praxisherz-zeiten'
 
 
@@ -48,6 +49,7 @@ def main() -> int:
             except (OSError, ValueError, AttributeError):
                 continue
     print(kzf_einfach.erzeugen(config, anlage.KZF_DATA, paket(), eigene=eigene))
+    print(kzf_live.erzeugen(config, anlage.KZF_DATA, DATA))      # feste Ansagen des Gesprächs mit der KI (lib/kzf_live.py)
     return 0
 
 

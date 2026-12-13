@@ -1,0 +1,13 @@
+# Praxisherz: Module installieren, aktualisieren, entfernen (root). Haken der Module laufen als ph-<id>, nie als root.
+# Ohne ProtectSystem: Der Dienst installiert Pakete, legt Benutzer an und schreibt Einheiten und die nginx-Konfiguration.
+[Unit]
+Description=Praxisherz Module anwenden
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-module anwenden
+TimeoutStartSec=3600
+ProtectHome=yes
+PrivateTmp=yes

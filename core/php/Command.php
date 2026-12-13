@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace Kienzle\Core;
+namespace Praxisherz\Core;
 
 /**
  * Startet ein Programm direkt (Argumentliste, keine Shell) mit Zeitgrenze und Größengrenze für die Ausgabe.

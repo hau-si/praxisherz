@@ -1,4 +1,4 @@
-"""Tests für die Übersetzungs-Verbindung (DeepL) in core/lib/kienzle/verbindungen.py: Eingaben, Adresse Free/Pro, Status ohne Schlüssel, Verteilen, Prüfung."""
+"""Tests für die Übersetzungs-Verbindung (DeepL) in core/lib/praxisherz/verbindungen.py: Eingaben, Adresse Free/Pro, Status ohne Schlüssel, Verteilen, Prüfung."""
 import json
 import sys
 import unittest
@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'core' / 'lib'))
-from kienzle import verbindungen as v  # noqa: E402
+from praxisherz import verbindungen as v  # noqa: E402
 
 
 class Antwort:

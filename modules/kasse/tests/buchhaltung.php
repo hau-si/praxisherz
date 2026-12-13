@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Buchhaltung: Buchungen aus Zahlungen und Stornos, DATEV-Buchungsstapel (CSV und ZIP), Monatskacheln, Nachträge,
 // Automatik am Monatsanfang, Lexware Office (nachgestellte Schnittstelle), Einstellungen und Datenschutz. Nur erfundene Daten.
 require __DIR__ . '/lib.php';
-use KienzleKasse\{App, Buchhaltung, Config, Lexware, LexwareFehler, Problem, Settings, SettingsPage, Zip};
+use PraxisherzKasse\{App, Buchhaltung, Config, Lexware, LexwareFehler, Problem, Settings, SettingsPage, Zip};
 
 function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 function problem(callable $fn, string $message, int $http = 422): Problem {
@@ -11,7 +11,7 @@ function problem(callable $fn, string $message, int $http = 422): Problem {
     throw new RuntimeException($message);
 }
 function config(string $state, array $buch = []): Config {
-    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/kienzle-kasse.example.toml'));
+    $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state;
     $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'mock']; $v['fhir'] = ['mode' => 'mock', 'entry_code' => 'ZAHLUNG'];
@@ -46,7 +46,7 @@ $dirs = [];
 try {
     $state = sys_get_temp_dir() . '/ks-buch-' . bin2hex(random_bytes(6)); $dirs[] = $state; mkdir($state, 0700);
     $app = new App(config($state)); $app->db->migrate();
-    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 33, 'Datenbank nicht auf Version 33');
+    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 34, 'Datenbank nicht auf Version 34');
 
     // Leistungen: eine mit 19 % Umsatzsteuer, eine ohne.
     $launch = $app->launch(['context_id' => 'setup', 'oauth_token' => '', 'fhir_base_url' => '']);
@@ -147,7 +147,7 @@ try {
     check($bf->stapel($sf['id'])['ablage'] === 'fehler' && count($bf->hinweise('/kasse')) === 1, 'Fehlgeschlagene Ablage nicht gemeldet');
 
     // Vorgänge: Spalte Buchhaltung.
-    $vg = (new KienzleKasse\Vorgaenge($app->db, config($state)))->list('monat', '2026-10-15');
+    $vg = (new PraxisherzKasse\Vorgaenge($app->db, config($state)))->list('monat', '2026-10-15');
     $r = array_column($vg['items'], null, 'number');
     check($vg['buchhaltung'] === ['datev' => true, 'lexware' => false] && $r['RE2026-0101']['buchung']['datev'] === true, 'Stand in den Vorgängen fehlt');
 

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleFragebogen;
+namespace PraxisherzFragebogen;
 
 /**
  * Sprachfassungen der Fragebögen mit DeepL (Verbindung „uebersetzung“ der Basis). Es gehen nur Texte der Vorlage an DeepL,

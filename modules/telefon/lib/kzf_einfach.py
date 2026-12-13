@@ -518,8 +518,13 @@ def ablauf_klasse():
             return self._wait_for_digit()
 
         def _run_menu_flow(self, *, include_opening: bool, initial_digit: str | None = None) -> None:
+            live = None
             try:
                 self._prepare_caller_id()
+                if include_opening or initial_digit is None:
+                    # Gespräch mit der KI (lib/kzf_live.py): Platz belegen und Probefrage stellen, solange die Begrüßung läuft
+                    import kzf_live
+                    live = kzf_live.starten(self, self.daten, self.kzf)
                 ziffer = self._opening_sequence() if include_opening else initial_digit
                 if not self._worker_healthy():
                     if self.config.phone_is_open():
@@ -528,6 +533,11 @@ def ablauf_klasse():
                     else:
                         self._sage('praxis_zu')
                     return
+                if live is not None and ziffer is None:
+                    # kein Platz frei, KI nicht bereit oder eine Taste: („menue“) weiter wie bisher
+                    ergebnis, ziffer = live.fuehren()
+                    if ergebnis == 'fertig':
+                        return
                 for _ in range(max(1, self.config.ivr.attempts)):
                     ziffer = ziffer or self._main_menu()
                     if ziffer is None:
@@ -553,6 +563,8 @@ def ablauf_klasse():
                     from kienzlefon.errors import record_system_error
                     record_system_error(self.config, code='IVR_ERROR', phase='ivr', message=str(exc), caller_id=self.caller_id)
             finally:
+                if live is not None:
+                    live.ende()
                 self._queue_partial_call()
 
         def _handle_menu_digit(self, digit: str) -> bool:
@@ -582,6 +594,13 @@ def ablauf_klasse():
                     self._sage('praxis_zu')
                 return
             self._sage('hinweis')
+            self._person()
+            self._feld(feld, frage, datei, lang=True)
+            self._sage('danke')
+            self._finish_call('abgeschlossen')
+
+        def _person(self) -> None:
+            """Fragen zur Person mit den festen Ansagen (auch nach dem Gespräch mit der KI; diese Aufnahmen gehen nie an die KI)."""
             bekannt = False
             try:
                 bekannt = nummer_bekannt(self.daten, self.caller_id)
@@ -593,9 +612,6 @@ def ablauf_klasse():
                 self._feld(FieldName.BIRTH_DATE, 'geburtsdatum', 'geburtsdatum.wav', lang=False)
             if self.caller_id is None:
                 self._feld(FieldName.CALLBACK_NUMBER, 'rueckrufnummer', 'telefon.wav', lang=False)
-            self._feld(feld, frage, datei, lang=True)
-            self._sage('danke')
-            self._finish_call('abgeschlossen')
 
         def _feld(self, feld, ansage: str, datei: str, *, lang: bool) -> bool:
             self._sage(ansage)

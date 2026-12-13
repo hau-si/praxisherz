@@ -4,7 +4,7 @@
 #   sudo bash installer/install.sh                         (Erstinstallation; Name und Praxis danach im Webinterface)
 #   sudo bash installer/install.sh --name praxisherz [--name 192.0.2.10] [--praxis "Praxis Dr. Muster"]
 #   sudo bash installer/install.sh --wiederherstellen     (neue VM nach Totalausfall: alles aus der Sicherung holen)
-#   sudo bash installer/install.sh --admin-reset NAME     (Admin-Zugang an der Konsole zurücksetzen, wie kienzle-admin)
+#   sudo bash installer/install.sh --admin-reset NAME     (Admin-Zugang an der Konsole zurücksetzen, wie praxisherz-admin)
 #   sudo bash installer/install.sh --kanal beta           (Update-Kanal festlegen: stabil oder beta)
 #
 # Mehrfaches Ausführen ist erlaubt: Vorhandenes (Schlüssel, Zertifizierungsstelle, Daten) bleibt erhalten.
@@ -35,7 +35,7 @@ here=$(cd -- "$(dirname -- "$0")/.." && pwd)
 # Aus dem Repository: Programm in core/. Aus einem installierten Versionsordner (Rücksprung): Programm direkt in $here.
 if [ -f "$here/core/VERSION" ]; then src=$here/core; else src=$here; fi
 version=$(tr -dc '0-9A-Za-z.+-' < "$src/VERSION")
-nosystemd=${KIENZLE_OHNE_SYSTEMD:-}      # nur für Tests im Container ohne systemd
+nosystemd=${PRAXISHERZ_OHNE_SYSTEMD:-}      # nur für Tests im Container ohne systemd
 names=(); auto_names=''; practice=''; update=''; restore=''; restore_json=''; admin_reset=''; kanal=''
 
 usage() { echo 'Aufruf: sudo bash installer/install.sh --name SERVERNAME [--name IP] [--praxis "Name"]'; exit 2; }
@@ -74,8 +74,8 @@ if [ -z "$update" ]; then
   [ "${disk_kb:-0}" -ge 45000000 ] || echo "Hinweis: $(( ${disk_kb:-0} / 1048576 )) GB Speicher auf /; nötig sind mindestens 50 GB, empfohlen 200 GB."
 fi
 
-conf=/etc/kienzle/core/core.json
-if [ -n "$restore" ] && [ -f /var/lib/kienzle/core/core.sqlite ]; then
+conf=/etc/praxisherz/core/core.json
+if [ -n "$restore" ] && [ -f /var/lib/praxisherz/core/core.sqlite ]; then
   echo 'Auf diesem Server ist Praxisherz schon eingerichtet. Wiederherstellen nur auf einer frischen VM.'; exit 2
 fi
 if [ ${#names[@]} -eq 0 ] && [ -z "$restore" ]; then
@@ -146,28 +146,31 @@ if [ -z "$nosystemd" ] && command -v timedatectl >/dev/null; then
   else echo "Hinweis: Uhrzeit nicht synchronisiert (Server: $(date '+%d.%m.%Y %H:%M:%S')). Bei der Einrichtung der Authenticator-App bietet Praxisherz an, die Uhr zu stellen."; fi
 fi
 schritt='Benutzer und Ordner'; echo '== Benutzer und Ordner'
-id ks-core >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/core --no-create-home --shell /usr/sbin/nologin ks-core
-id ks-ablage >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/ablage --no-create-home --shell /usr/sbin/nologin ks-ablage
-id ks-nachrichten >/dev/null 2>&1 || useradd --system --home-dir /var/lib/kienzle/nachrichten --no-create-home --shell /usr/sbin/nologin ks-nachrichten
-install -d -m 0755 -o root -g root /etc/kienzle /var/lib/kienzle /opt/kienzle /opt/kienzle/core /opt/kienzle/core/releases
-install -d -m 0750 -o root -g ks-core /etc/kienzle/core
-install -d -m 0700 -o ks-core -g ks-core /var/lib/kienzle/core /var/lib/kienzle/core/anfragen
-install -d -m 0755 -o root -g root /var/lib/kienzle/firewall /var/lib/kienzle/update /var/lib/kienzle/lizenz /var/lib/kienzle/verbindungen
-install -d -m 0755 -o root -g root /etc/kienzle/verbindungen /etc/kienzle/verbindungen/module /etc/kienzle/schluessel /var/spool/kienzle /var/spool/kienzle/ablage
-install -d -m 0755 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage
-install -d -m 0755 -o root -g root /var/spool/kienzle/nachrichten /var/spool/kienzle/google
-install -d -m 0755 -o ks-nachrichten -g ks-nachrichten /var/lib/kienzle/nachrichten
-install -d -m 0700 -o root -g root /etc/kienzle/sicherung /var/cache/kienzle-sicherung
-install -d -m 0755 -o root -g root /var/lib/kienzle/sicherung /var/lib/kienzle/ueberblick /var/lib/kienzle/servername /var/lib/kienzle/module /etc/kienzle/module
-install -d -m 0700 -o ks-ablage -g ks-ablage /var/lib/kienzle/ablage/.ssh
+id ph-core >/dev/null 2>&1 || useradd --system --home-dir /var/lib/praxisherz/core --no-create-home --shell /usr/sbin/nologin ph-core
+id ph-ablage >/dev/null 2>&1 || useradd --system --home-dir /var/lib/praxisherz/ablage --no-create-home --shell /usr/sbin/nologin ph-ablage
+id ph-nachrichten >/dev/null 2>&1 || useradd --system --home-dir /var/lib/praxisherz/nachrichten --no-create-home --shell /usr/sbin/nologin ph-nachrichten
+id ph-ki >/dev/null 2>&1 || useradd --system --home-dir /var/lib/praxisherz/ki --no-create-home --shell /usr/sbin/nologin ph-ki
+install -d -m 0755 -o root -g root /etc/praxisherz /var/lib/praxisherz /opt/praxisherz /opt/praxisherz/core /opt/praxisherz/core/releases
+install -d -m 0750 -o root -g ph-core /etc/praxisherz/core
+install -d -m 0700 -o ph-core -g ph-core /var/lib/praxisherz/core /var/lib/praxisherz/core/anfragen
+install -d -m 0755 -o root -g root /var/lib/praxisherz/firewall /var/lib/praxisherz/update /var/lib/praxisherz/lizenz /var/lib/praxisherz/verbindungen
+install -d -m 0755 -o root -g root /etc/praxisherz/verbindungen /etc/praxisherz/verbindungen/module /etc/praxisherz/schluessel /var/spool/praxisherz /var/spool/praxisherz/ablage
+install -d -m 0755 -o ph-ablage -g ph-ablage /var/lib/praxisherz/ablage
+install -d -m 0755 -o root -g root /var/spool/praxisherz/nachrichten /var/spool/praxisherz/google
+install -d -m 0755 -o ph-nachrichten -g ph-nachrichten /var/lib/praxisherz/nachrichten
+install -d -m 0755 -o root -g root /var/spool/praxisherz/ki
+install -d -m 0755 -o ph-ki -g ph-ki /var/lib/praxisherz/ki
+install -d -m 0700 -o root -g root /etc/praxisherz/sicherung /var/cache/praxisherz-sicherung
+install -d -m 0755 -o root -g root /var/lib/praxisherz/sicherung /var/lib/praxisherz/ueberblick /var/lib/praxisherz/servername /var/lib/praxisherz/module /etc/praxisherz/module
+install -d -m 0700 -o ph-ablage -g ph-ablage /var/lib/praxisherz/ablage/.ssh
 # Eigener SSH-Schlüssel des Netzwerkspeicher-Dienstes (für SFTP-Ziele; der öffentliche Teil steht unter Einrichtung → Verbindungen).
-if [ ! -f /var/lib/kienzle/ablage/.ssh/id_ed25519 ] && command -v ssh-keygen >/dev/null; then
-  runuser -u ks-ablage -- ssh-keygen -q -t ed25519 -N '' -C "ks-ablage@$(hostname)" -f /var/lib/kienzle/ablage/.ssh/id_ed25519
+if [ ! -f /var/lib/praxisherz/ablage/.ssh/id_ed25519 ] && command -v ssh-keygen >/dev/null; then
+  runuser -u ph-ablage -- ssh-keygen -q -t ed25519 -N '' -C "ph-ablage@$(hostname)" -f /var/lib/praxisherz/ablage/.ssh/id_ed25519
 fi
 
 # Programm in den Versionsordner kopieren (nur root beschreibbar) und „current“ atomar umsetzen.
-release=/opt/kienzle/core/releases/$version
-tmp=$(mktemp -d /opt/kienzle/core/releases/.neu.XXXXXX)
+release=/opt/praxisherz/core/releases/$version
+tmp=$(mktemp -d /opt/praxisherz/core/releases/.neu.XXXXXX)
 cp -r -- "$src/." "$tmp/"
 # Agent-Programme (Praxisherz-Setup.exe, Selbstaktualisierung der Agents): liegen im Release-Archiv, ein Git-Klon hat sie nicht
 # (core/client-dist ist nicht in git). Dann hier bauen (Go aus Ubuntu); geht das nicht, die Programme der zuletzt installierten Version nehmen.
@@ -179,7 +182,7 @@ if [ ! -f "$tmp/client-dist/SHA256SUMS" ] && [ -f "$here/scripts/starter-bauen" 
   if ! { command -v go >/dev/null && STARTER_ZIEL="$tmp/client-dist" GOCACHE="$gocache" GOPATH="$gocache/pfad" GOTOOLCHAIN=local \
          bash "$here/scripts/starter-bauen"; }; then
     rm -rf -- "$tmp/client-dist"; vorher=''
-    for d in /opt/kienzle/core/releases/*/client-dist; do
+    for d in /opt/praxisherz/core/releases/*/client-dist; do
       if [ -f "$d/SHA256SUMS" ] && { [ -z "$vorher" ] || [ "$d/SHA256SUMS" -nt "$vorher/SHA256SUMS" ]; }; then vorher=$d; fi
     done
     if [ -n "$vorher" ]; then cp -r -- "$vorher" "$tmp/client-dist"; echo "Hinweis: Agent-Programme nicht gebaut, die bisherigen übernommen ($vorher)."
@@ -200,22 +203,22 @@ fi
 chown -R root:root "$tmp"; chmod -R u=rwX,go=rX "$tmp"
 rm -rf -- "$release.alt"; [ -e "$release" ] && mv -- "$release" "$release.alt"
 mv -- "$tmp" "$release"; rm -rf -- "$release.alt"
-ln -sfn "releases/$version" /opt/kienzle/core/.current.neu && mv -Tf /opt/kienzle/core/.current.neu /opt/kienzle/core/current
-for tool in kienzle-admin kienzle-zertifikat kienzle-web kienzle-modul-pruefen kienzle-update kienzle-verbindungen kienzle-sicherung kienzle-ueberblick kienzle-drucker kienzle-servername kienzle-module kienzle-neustart; do ln -sfn "/opt/kienzle/core/current/bin/$tool" "/usr/local/sbin/$tool"; done
+ln -sfn "releases/$version" /opt/praxisherz/core/.current.neu && mv -Tf /opt/praxisherz/core/.current.neu /opt/praxisherz/core/current
+for tool in praxisherz-admin praxisherz-zertifikat praxisherz-web praxisherz-modul-pruefen praxisherz-update praxisherz-verbindungen praxisherz-sicherung praxisherz-ueberblick praxisherz-drucker praxisherz-servername praxisherz-module praxisherz-neustart; do ln -sfn "/opt/praxisherz/core/current/bin/$tool" "/usr/local/sbin/$tool"; done
 
 if [ -n "$restore" ]; then
   echo '== Wiederherstellung aus der Sicherung'
   if [ -n "$restore_json" ]; then
-    /opt/kienzle/core/current/bin/kienzle-sicherung komplett --json "$restore_json"
+    /opt/praxisherz/core/current/bin/praxisherz-sicherung komplett --json "$restore_json"
   else
-    /opt/kienzle/core/current/bin/kienzle-sicherung komplett < /dev/tty
+    /opt/praxisherz/core/current/bin/praxisherz-sicherung komplett < /dev/tty
   fi
   # Namen und Praxis kommen aus der gesicherten Einstellung, sofern nicht neu angegeben.
   if [ ${#names[@]} -eq 0 ]; then
     mapfile -t names < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["hostnames"]))' "$conf")
   fi
   if [ -z "$practice" ]; then practice=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("practice",""))' "$conf"); fi
-  chown -R ks-core:ks-core /var/lib/kienzle/core
+  chown -R ph-core:ph-core /var/lib/praxisherz/core
 fi
 
 schritt='Einstellungen und Schlüssel'; echo '== Einstellungen und Schlüssel'
@@ -226,39 +229,39 @@ data = {}
 if os.path.exists(path):
     with open(path, encoding='utf-8') as f:
         data = json.load(f)
-data.update({'hostnames': names, 'practice': practice[:60], 'data_dir': '/var/lib/kienzle/core',
-             'secret_key': '/etc/kienzle/core/secret.key', 'modules': '/var/lib/kienzle/core/modules.json'})
+data.update({'hostnames': names, 'practice': practice[:60], 'data_dir': '/var/lib/praxisherz/core',
+             'secret_key': '/etc/praxisherz/core/secret.key', 'modules': '/var/lib/praxisherz/core/modules.json'})
 tmp = path + '.neu'
 with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640), 'w', encoding='utf-8') as f:
     json.dump(data, f, ensure_ascii=False, indent=1)
 os.replace(tmp, path)
 PY
-chown root:ks-core "$conf"; chmod 0640 "$conf"
-if [ ! -s /etc/kienzle/core/secret.key ]; then
-  (umask 077; openssl rand -hex 32 > /etc/kienzle/core/secret.key)
+chown root:ph-core "$conf"; chmod 0640 "$conf"
+if [ ! -s /etc/praxisherz/core/secret.key ]; then
+  (umask 077; openssl rand -hex 32 > /etc/praxisherz/core/secret.key)
 fi
-chown root:ks-core /etc/kienzle/core/secret.key; chmod 0640 /etc/kienzle/core/secret.key
+chown root:ph-core /etc/praxisherz/core/secret.key; chmod 0640 /etc/praxisherz/core/secret.key
 
 # Öffentliche Release-Schlüssel (nur *.pem). Ohne Schlüssel bleiben Updates gesperrt.
-install -d -m 0755 -o root -g root /etc/kienzle/release-keys
-find /etc/kienzle/release-keys -maxdepth 1 -name '*.pem' -delete
-for key in "$here"/installer/release-keys/*.pem; do [ -f "$key" ] && install -m 0644 -o root -g root "$key" /etc/kienzle/release-keys/; done
+install -d -m 0755 -o root -g root /etc/praxisherz/release-keys
+find /etc/praxisherz/release-keys -maxdepth 1 -name '*.pem' -delete
+for key in "$here"/installer/release-keys/*.pem; do [ -f "$key" ] && install -m 0644 -o root -g root "$key" /etc/praxisherz/release-keys/; done
 
 # Lizenzprüfung (docs/LIZENZ.md): Adresse des Lizenzservers und dessen öffentliche Schlüssel. Ohne beides ist die Prüfung aus.
 # Der eingetragene Lizenzschlüssel (schluessel) und die Server-Kennung (server-id) bleiben erhalten.
-install -d -m 0755 -o root -g root /etc/kienzle/lizenz /etc/kienzle/lizenz/keys
-find /etc/kienzle/lizenz/keys -maxdepth 1 -name '*.pem' -delete
-for key in "$here"/installer/lizenz/keys/*.pem; do [ -f "$key" ] && install -m 0644 -o root -g root "$key" /etc/kienzle/lizenz/keys/; done
-if [ -f "$here/installer/lizenz/server.json" ]; then install -m 0644 -o root -g root "$here/installer/lizenz/server.json" /etc/kienzle/lizenz/server.json; fi
+install -d -m 0755 -o root -g root /etc/praxisherz/lizenz /etc/praxisherz/lizenz/keys
+find /etc/praxisherz/lizenz/keys -maxdepth 1 -name '*.pem' -delete
+for key in "$here"/installer/lizenz/keys/*.pem; do [ -f "$key" ] && install -m 0644 -o root -g root "$key" /etc/praxisherz/lizenz/keys/; done
+if [ -f "$here/installer/lizenz/server.json" ]; then install -m 0644 -o root -g root "$here/installer/lizenz/server.json" /etc/praxisherz/lizenz/server.json; fi
 
 schritt='Zertifikat'; echo '== Zertifikat'
-/opt/kienzle/core/current/bin/kienzle-zertifikat einrichten
+/opt/praxisherz/core/current/bin/praxisherz-zertifikat einrichten
 
-vorlagen=/opt/kienzle/core/current/installer/vorlagen
+vorlagen=/opt/praxisherz/core/current/installer/vorlagen
 schritt='Drucken: CUPS und Samba'; echo '== Drucken: CUPS und Samba'
 # Feste Vorlagen der Basis. Erst prüfen (cupsd -t, testparm), dann die bisherige Datei einmalig sichern und ersetzen;
 # startet der Dienst danach nicht, kommt die vorige Datei zurück. (Vorgehen aus terminzettel/install.py.)
-install -d -m 0700 -o root -g root /etc/kienzle/original
+install -d -m 0700 -o root -g root /etc/praxisherz/original
 conf_changed=()
 put_conf() {   # Vorlage Ziel Dienst Prüfbefehl…
   local src=$1 dest=$2 unit=$3; shift 3
@@ -269,32 +272,32 @@ put_conf() {   # Vorlage Ziel Dienst Prüfbefehl…
   fi
   rm -rf -- "$check"
   if [ -f "$dest" ] && cmp -s "$src" "$dest"; then return 0; fi
-  [ -f "$dest" ] && [ ! -f "/etc/kienzle/original/$(basename -- "$dest")" ] && cp -p -- "$dest" "/etc/kienzle/original/$(basename -- "$dest")"
-  [ -f "$dest" ] && cp -p -- "$dest" "$dest.kienzle-vorher"
+  [ -f "$dest" ] && [ ! -f "/etc/praxisherz/original/$(basename -- "$dest")" ] && cp -p -- "$dest" "/etc/praxisherz/original/$(basename -- "$dest")"
+  [ -f "$dest" ] && cp -p -- "$dest" "$dest.praxisherz-vorher"
   install -m 0644 -o root -g root "$src" "$dest"
   conf_changed+=("$unit:$dest")
 }
 cups_check() { cupsd -t -c "$1" -s /etc/cups/cups-files.conf; }
-install -d -m 0755 /var/lib/kienzle/drucker /usr/share/ppd/kienzle
-[ -f /etc/samba/kienzle-drucker.conf ] || install -m 0644 /dev/null /etc/samba/kienzle-drucker.conf
-[ -f /etc/samba/kienzle-netz.conf ] || printf '   workgroup = WORKGROUP\n   server role = standalone server\n' > /etc/samba/kienzle-netz.conf
-install -m 0755 -o root -g root /opt/kienzle/core/current/backend/kienzle-leer /usr/lib/cups/backend/kienzle-leer
+install -d -m 0755 /var/lib/praxisherz/drucker /usr/share/ppd/praxisherz
+[ -f /etc/samba/praxisherz-drucker.conf ] || install -m 0644 /dev/null /etc/samba/praxisherz-drucker.conf
+[ -f /etc/samba/praxisherz-netz.conf ] || printf '   workgroup = WORKGROUP\n   server role = standalone server\n' > /etc/samba/praxisherz-netz.conf
+install -m 0755 -o root -g root /opt/praxisherz/core/current/backend/praxisherz-leer /usr/lib/cups/backend/praxisherz-leer
 put_conf "$vorlagen/cupsd.conf" /etc/cups/cupsd.conf cups.service cups_check || true
 put_conf "$vorlagen/smb.conf" /etc/samba/smb.conf smbd.service testparm -s --suppress-prompt || true
 install -d -m 1777 /var/spool/samba
-if [ -n "$nosystemd" ]; then for e in "${conf_changed[@]}"; do rm -f -- "${e#*:}.kienzle-vorher"; done; fi
+if [ -n "$nosystemd" ]; then for e in "${conf_changed[@]}"; do rm -f -- "${e#*:}.praxisherz-vorher"; done; fi
 
 schritt='Automatische Sicherheitsupdates'; echo '== Automatische Sicherheitsupdates'
 # Nur die Sicherheitsquelle der Distribution, kein automatischer Neustart (übernommen aus kienzle-suite-beta).
 if ! grep -rqs 'APT::Periodic::Unattended-Upgrade' /etc/apt/apt.conf.d/; then
   printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
 fi
-printf '// Praxisherz: Neustarts plant die Praxis selbst.\nUnattended-Upgrade::Automatic-Reboot "false";\n' > /etc/apt/apt.conf.d/52kienzle-unattended
+printf '// Praxisherz: Neustarts plant die Praxis selbst.\nUnattended-Upgrade::Automatic-Reboot "false";\n' > /etc/apt/apt.conf.d/52praxisherz-unattended
 
 if [ -n "$kanal" ]; then
   python3 - "$kanal" <<'PY'
 import json, os, sys
-path = '/var/lib/kienzle/update/einstellungen.json'
+path = '/var/lib/praxisherz/update/einstellungen.json'
 data = {}
 if os.path.exists(path):
     with open(path, encoding='utf-8') as f:
@@ -310,56 +313,60 @@ PY
 fi
 
 schritt='Dienste'; echo '== Dienste'
-vorlagen=/opt/kienzle/core/current/installer/vorlagen
-install -m 0644 "$vorlagen/tmpfiles-kienzle.conf" /etc/tmpfiles.d/kienzle.conf
+vorlagen=/opt/praxisherz/core/current/installer/vorlagen
+install -m 0644 "$vorlagen/tmpfiles-praxisherz.conf" /etc/tmpfiles.d/praxisherz.conf
 if [ -n "$nosystemd" ]; then
-  install -d -m 0755 -o root -g root /run/kienzle; install -d -m 0750 -o ks-core -g www-data /run/kienzle/core
+  install -d -m 0755 -o root -g root /run/praxisherz; install -d -m 0750 -o ph-core -g www-data /run/praxisherz/core
 else
-  systemd-tmpfiles --create /etc/tmpfiles.d/kienzle.conf
+  systemd-tmpfiles --create /etc/tmpfiles.d/praxisherz.conf
 fi
-install -m 0640 -o root -g ks-core "$vorlagen/php-fpm-core.conf" /etc/kienzle/core/php-fpm.conf
-sed "s#@PHPFPM@#$phpfpm#" "$vorlagen/kienzle-core-php.service" > /etc/systemd/system/kienzle-core-php.service
-install -m 0644 "$vorlagen/kienzle-zertifikat.service" "$vorlagen/kienzle-zertifikat.timer" \
-  "$vorlagen/kienzle-firewall.path" "$vorlagen/kienzle-firewall-anwenden.service" "$vorlagen/kienzle-firewall.service" \
-  "$vorlagen/kienzle-update.path" "$vorlagen/kienzle-update-anwenden.service" "$vorlagen/kienzle-update-pruefen.service" \
-  "$vorlagen/kienzle-update-pruefen.timer" "$vorlagen/kienzle-update-start.service" \
-  "$vorlagen/kienzle-lizenz.path" "$vorlagen/kienzle-lizenz-anwenden.service" "$vorlagen/kienzle-lizenz.service" "$vorlagen/kienzle-lizenz.timer" \
-  "$vorlagen/kienzle-verbindungen.path" "$vorlagen/kienzle-verbindungen-anwenden.service" "$vorlagen/kienzle-ablage.service" "$vorlagen/kienzle-ablage.timer" "$vorlagen/kienzle-ablage-lauschen.service" "$vorlagen/kienzle-ablage-lauschen.timer" \
-  "$vorlagen/kienzle-nachrichten.service" "$vorlagen/kienzle-nachrichten.timer" \
-  "$vorlagen/kienzle-t2med-geraet.service" "$vorlagen/kienzle-t2med-geraet.timer" \
-  "$vorlagen/kienzle-google-beitraege.path" "$vorlagen/kienzle-google-beitraege.service" "$vorlagen/kienzle-google-beitraege-auffrischen.service" "$vorlagen/kienzle-google-beitraege-auffrischen.timer" \
-  "$vorlagen/kienzle-sicherung.path" "$vorlagen/kienzle-sicherung-anwenden.service" "$vorlagen/kienzle-sicherung.service" "$vorlagen/kienzle-sicherung.timer" \
-  "$vorlagen/kienzle-ueberblick.path" "$vorlagen/kienzle-ueberblick.service" "$vorlagen/kienzle-ueberblick.timer" \
-  "$vorlagen/kienzle-drucker.path" "$vorlagen/kienzle-drucker-anwenden.service" "$vorlagen/kienzle-drucker.timer" \
-  "$vorlagen/kienzle-servername.path" "$vorlagen/kienzle-servername-anwenden.service" "$vorlagen/kienzle-neustart.path" "$vorlagen/kienzle-neustart-anwenden.service" \
-  "$vorlagen/kienzle-module.path" "$vorlagen/kienzle-module-anwenden.service" "$vorlagen/kienzle-module-pruefen.service" "$vorlagen/kienzle-module-pruefen.timer" "$vorlagen/kienzle-module-auto.service" "$vorlagen/kienzle-module-auto.timer" \
-  "$vorlagen/kienzle-aushang.service" "$vorlagen/kienzle-aushang.timer" \
-  "$vorlagen/kienzle-uebersetzung-lokal.service" "$vorlagen/kienzle-libretranslate.service" \
+install -m 0640 -o root -g ph-core "$vorlagen/php-fpm-core.conf" /etc/praxisherz/core/php-fpm.conf
+sed "s#@PHPFPM@#$phpfpm#" "$vorlagen/praxisherz-core-php.service" > /etc/systemd/system/praxisherz-core-php.service
+install -m 0644 "$vorlagen/praxisherz-zertifikat.service" "$vorlagen/praxisherz-zertifikat.timer" \
+  "$vorlagen/praxisherz-firewall.path" "$vorlagen/praxisherz-firewall-anwenden.service" "$vorlagen/praxisherz-firewall.service" \
+  "$vorlagen/praxisherz-update.path" "$vorlagen/praxisherz-update-anwenden.service" "$vorlagen/praxisherz-update-pruefen.service" \
+  "$vorlagen/praxisherz-update-pruefen.timer" "$vorlagen/praxisherz-update-start.service" \
+  "$vorlagen/praxisherz-lizenz.path" "$vorlagen/praxisherz-lizenz-anwenden.service" "$vorlagen/praxisherz-lizenz.service" "$vorlagen/praxisherz-lizenz.timer" \
+  "$vorlagen/praxisherz-verbindungen.path" "$vorlagen/praxisherz-verbindungen-anwenden.service" "$vorlagen/praxisherz-ablage.service" "$vorlagen/praxisherz-ablage.timer" "$vorlagen/praxisherz-ablage-lauschen.service" "$vorlagen/praxisherz-ablage-lauschen.timer" \
+  "$vorlagen/praxisherz-nachrichten.service" "$vorlagen/praxisherz-nachrichten.timer" "$vorlagen/praxisherz-ki.service" \
+  "$vorlagen/praxisherz-t2med-geraet.service" "$vorlagen/praxisherz-t2med-geraet.timer" \
+  "$vorlagen/praxisherz-google-beitraege.timer" "$vorlagen/praxisherz-google-beitraege.service" "$vorlagen/praxisherz-google-beitraege-auffrischen.service" "$vorlagen/praxisherz-google-beitraege-auffrischen.timer" \
+  "$vorlagen/praxisherz-sicherung.path" "$vorlagen/praxisherz-sicherung-anwenden.service" "$vorlagen/praxisherz-sicherung.service" "$vorlagen/praxisherz-sicherung.timer" \
+  "$vorlagen/praxisherz-ueberblick.path" "$vorlagen/praxisherz-ueberblick.service" "$vorlagen/praxisherz-ueberblick.timer" \
+  "$vorlagen/praxisherz-drucker.path" "$vorlagen/praxisherz-drucker-anwenden.service" "$vorlagen/praxisherz-drucker.timer" \
+  "$vorlagen/praxisherz-servername.path" "$vorlagen/praxisherz-servername-anwenden.service" "$vorlagen/praxisherz-neustart.path" "$vorlagen/praxisherz-neustart-anwenden.service" \
+  "$vorlagen/praxisherz-module.path" "$vorlagen/praxisherz-module-anwenden.service" "$vorlagen/praxisherz-module-pruefen.service" "$vorlagen/praxisherz-module-pruefen.timer" "$vorlagen/praxisherz-module-auto.service" "$vorlagen/praxisherz-module-auto.timer" \
+  "$vorlagen/praxisherz-aushang.service" "$vorlagen/praxisherz-aushang.timer" \
+  "$vorlagen/praxisherz-uebersetzung-lokal.service" "$vorlagen/praxisherz-libretranslate.service" \
   /etc/systemd/system/
-chmod 0644 /etc/systemd/system/kienzle-core-php.service
+chmod 0644 /etc/systemd/system/praxisherz-core-php.service
 
 # nginx: nur Praxisherz. Die Beispielseite der Distribution wird abgeschaltet (nur der mitgelieferte Verweis).
 if [ -L /etc/nginx/sites-enabled/default ] && [ "$(readlink /etc/nginx/sites-enabled/default)" = /etc/nginx/sites-available/default ]; then
   rm -f /etc/nginx/sites-enabled/default
 fi
 # Modulverzeichnis aus den installierten Modulen (ohne Module: nur die Basis).
-KIENZLE_NGINX_RELOAD="" /opt/kienzle/core/current/bin/kienzle-web module || KIENZLE_NGINX_RELOAD="" /opt/kienzle/core/current/bin/kienzle-web neu
-/opt/kienzle/core/current/bin/kienzle-verbindungen verteilen
+PRAXISHERZ_NGINX_RELOAD="" /opt/praxisherz/core/current/bin/praxisherz-web module || PRAXISHERZ_NGINX_RELOAD="" /opt/praxisherz/core/current/bin/praxisherz-web neu
+/opt/praxisherz/core/current/bin/praxisherz-verbindungen verteilen
 # Stand der Lizenz für das Webinterface ablegen (ohne Lizenzserver: „nicht eingerichtet“). Ein Fehler hält die Installation nicht auf.
-/opt/kienzle/core/current/bin/kienzle-lizenz pruefen || true
+/opt/praxisherz/core/current/bin/praxisherz-lizenz pruefen || true
 # Bestätigte Firewall um neue feste Ports der Basis ergänzen (z. B. 8444 für den Agent); Netze und Wahl bleiben gleich.
 if [ -z "$nosystemd" ]; then
-  /opt/kienzle/core/current/bin/kienzle-firewall nachziehen || echo "Firewall konnte nicht angepasst werden – bitte unter Einrichtung → Sicherheit → Firewall neu laden."
+  /opt/praxisherz/core/current/bin/praxisherz-firewall nachziehen || echo "Firewall konnte nicht angepasst werden – bitte unter Einrichtung → Sicherheit → Firewall neu laden."
 fi
 if [ -z "$nosystemd" ]; then
   systemctl daemon-reload
   # Der php-fpm-Dienst der Distribution (Pool www-data) wird nicht gebraucht.
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
-  systemctl enable --now kienzle-core-php.service kienzle-zertifikat.timer kienzle-firewall.path
-  systemctl enable kienzle-firewall.service kienzle-update-start.service
-  systemctl enable --now kienzle-update.path kienzle-update-pruefen.timer kienzle-lizenz.path kienzle-lizenz.timer kienzle-verbindungen.path kienzle-ablage.timer kienzle-ablage-lauschen.timer kienzle-nachrichten.timer kienzle-sicherung.path kienzle-sicherung.timer kienzle-ueberblick.path kienzle-ueberblick.timer kienzle-drucker.path kienzle-drucker.timer kienzle-servername.path kienzle-neustart.path kienzle-module.path kienzle-module-pruefen.timer kienzle-t2med-geraet.timer kienzle-module-auto.timer kienzle-aushang.timer kienzle-google-beitraege.path kienzle-google-beitraege-auffrischen.timer
+  systemctl enable --now praxisherz-core-php.service praxisherz-zertifikat.timer praxisherz-firewall.path
+  systemctl enable praxisherz-firewall.service praxisherz-update-start.service
+  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer
+  # Die frühere Pfad-Einheit der Google-Beiträge bemerkte Aufträge in den Unterordnern der Module nicht; jetzt sieht ein Zeitgeber jede Minute nach.
+  systemctl disable --now praxisherz-google-beitraege.path >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/praxisherz-google-beitraege.path
   # Die Pfad-Einheit der Verbindungen achtet seit Basis 0.22 auf ein Muster (je Auftrag eine Datei): eine laufende Einheit übernimmt das erst nach einem Neustart.
-  systemctl try-restart kienzle-verbindungen.path || true
+  systemctl try-restart praxisherz-verbindungen.path || true
+  systemctl try-restart praxisherz-ki.service || true   # läuft dauernd: nach einem Update mit dem neuen Programm
   # Druckserver: CUPS und smbd; nmbd (NetBIOS) und der AD-Dienst werden nicht gebraucht.
   systemctl disable --now nmbd.service samba-ad-dc.service >/dev/null 2>&1 || true
   systemctl enable avahi-daemon.service cups.service smbd.service >/dev/null 2>&1 || true
@@ -367,26 +374,26 @@ if [ -z "$nosystemd" ]; then
     unit=${entry%%:*}; dest=${entry#*:}
     if ! systemctl restart "$unit"; then
       echo "$unit startet mit der neuen Konfiguration nicht – vorige Datei wieder eingesetzt."
-      [ -f "$dest.kienzle-vorher" ] && cp -p -- "$dest.kienzle-vorher" "$dest" && systemctl restart "$unit" || true
+      [ -f "$dest.praxisherz-vorher" ] && cp -p -- "$dest.praxisherz-vorher" "$dest" && systemctl restart "$unit" || true
     fi
-    rm -f -- "$dest.kienzle-vorher"
+    rm -f -- "$dest.praxisherz-vorher"
   done
   systemctl start avahi-daemon.service cups.service smbd.service >/dev/null 2>&1 || true
   if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q 'Status: active'; then
     echo 'Hinweis: ufw ist aktiv. Die Firewall von Praxisherz (Einrichtung → Sicherheit → Firewall) arbeitet unabhängig davon; bitte nur eine von beiden verwenden.'
   fi
-  systemctl restart kienzle-core-php.service
+  systemctl restart praxisherz-core-php.service
   # Modul-Dienste (php-fpm) neu starten, sonst liefern sie nach einem Basis-Update noch den alten Rahmen (Seitenleiste) aus dem Zwischenspeicher.
-  for u in $(systemctl list-unit-files 'kienzle-*-php.service' --no-legend 2>/dev/null | awk '{print $1}'); do [ "$u" = kienzle-core-php.service ] || systemctl restart "$u" || true; done
+  for u in $(systemctl list-unit-files 'praxisherz-*-php.service' --no-legend 2>/dev/null | awk '{print $1}'); do [ "$u" = praxisherz-core-php.service ] || systemctl restart "$u" || true; done
   systemctl enable nginx.service >/dev/null 2>&1 || true
   systemctl restart nginx.service
   # Erreichbarkeit prüfen: über den ersten Namen mit Prüfung gegen die eigene CA.
   ok=''
   for _ in $(seq 1 20); do
-    if curl -fsS --noproxy '*' --max-time 5 --cacert /etc/kienzle/ca/ca.crt --connect-to "${names[0]}:443:127.0.0.1:443" "https://${names[0]}/_health" >/dev/null 2>&1; then ok=1; break; fi
+    if curl -fsS --noproxy '*' --max-time 5 --cacert /etc/praxisherz/ca/ca.crt --connect-to "${names[0]}:443:127.0.0.1:443" "https://${names[0]}/_health" >/dev/null 2>&1; then ok=1; break; fi
     sleep 1
   done
-  [ -n "$ok" ] || { echo 'Die Basis antwortet nicht. Details: journalctl -u kienzle-core-php -u nginx'; exit 1; }
+  [ -n "$ok" ] || { echo 'Die Basis antwortet nicht. Details: journalctl -u praxisherz-core-php -u nginx'; exit 1; }
 fi
 
 echo
@@ -394,22 +401,22 @@ echo "Praxisherz Basis $version ist installiert: https://${names[0]}/"
 echo 'Arbeitsplätze einrichten (Paket je PC, Zertifikat von Hand): https://'"${names[0]}"'/hilfe/arbeitsplatz'
 echo 'Zertifizierungsstelle für die Arbeitsplätze: https://'"${names[0]}"'/ca.crt'
 echo "Einrichtungs-Überblick: https://${names[0]}/verwaltung/einrichtung"
-echo "Fingerabdruck zum Vergleich: $(/opt/kienzle/core/current/bin/kienzle-zertifikat status | sed -n 's/^CA (SHA-256): //p')"
+echo "Fingerabdruck zum Vergleich: $(/opt/praxisherz/core/current/bin/praxisherz-zertifikat status | sed -n 's/^CA (SHA-256): //p')"
 if [ -n "$auto_names" ]; then
   echo "Erreichbar unter: ${names[*]}. Den endgültigen Namen (für Passkeys nötig) und den Praxisnamen bitte unter"
   echo "Einrichtung → Server festlegen."
 fi
-/opt/kienzle/core/current/bin/kienzle-ueberblick sammeln >/dev/null || echo 'Hinweis: Einrichtungs-Überblicke der Module nicht lesbar.'
-/opt/kienzle/core/current/bin/kienzle-module pruefen --sofort >/dev/null 2>&1 || true   # Angebot für Einrichtung → Module (GitHub darf fehlen)
+/opt/praxisherz/core/current/bin/praxisherz-ueberblick sammeln >/dev/null || echo 'Hinweis: Einrichtungs-Überblicke der Module nicht lesbar.'
+/opt/praxisherz/core/current/bin/praxisherz-module pruefen --sofort >/dev/null 2>&1 || true   # Angebot für Einrichtung → Module (GitHub darf fehlen)
 if [ -n "$restore" ]; then
   # Nach der Komplett-Wiederherstellung: gesicherte Module wieder installieren, Drucker anlegen, den Rest auflisten.
   schritt='Module und Drucker nach der Wiederherstellung'; echo '== Module und Drucker nach der Wiederherstellung'
-  /opt/kienzle/core/current/bin/kienzle-sicherung nacharbeit || echo 'Hinweis: Module und Drucker bitte unter Einrichtung → Module und Praxis → Drucker prüfen.'
+  /opt/praxisherz/core/current/bin/praxisherz-sicherung nacharbeit || echo 'Hinweis: Module und Drucker bitte unter Einrichtung → Module und Praxis → Drucker prüfen.'
 fi
-if [ -n "$admin_reset" ]; then /opt/kienzle/core/current/bin/kienzle-admin zuruecksetzen "$admin_reset"; fi
+if [ -n "$admin_reset" ]; then /opt/praxisherz/core/current/bin/praxisherz-admin zuruecksetzen "$admin_reset"; fi
 if [ -n "$nosystemd" ] || [ -n "$update" ]; then exit 0; fi
-if ! /opt/kienzle/core/current/bin/kienzle-admin benutzer 2>/dev/null | grep -q 'Basis-Admin'; then
-  echo; /opt/kienzle/core/current/bin/kienzle-admin einrichtungslink
+if ! /opt/praxisherz/core/current/bin/praxisherz-admin benutzer 2>/dev/null | grep -q 'Basis-Admin'; then
+  echo; /opt/praxisherz/core/current/bin/praxisherz-admin einrichtungslink
 else
-  echo 'Admin-Zugang verloren? sudo kienzle-admin zuruecksetzen NAME'
+  echo 'Admin-Zugang verloren? sudo praxisherz-admin zuruecksetzen NAME'
 fi

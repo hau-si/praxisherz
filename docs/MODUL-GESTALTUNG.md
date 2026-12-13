@@ -36,7 +36,7 @@ Gemeinsame Regeln für die Oberfläche aller Module Praxisherz. Sie gelten zusä
     „(N)“ im Text. Bei 0 kein Zähler.
   - Knöpfe für Unterseiten, die der Benutzer nicht darf oder die ausgeschaltet sind, fehlen ganz (nicht ausgegraut).
   - **Höchstens vier bis fünf Knöpfe.** Was man selten braucht (Einrichtung, Zustand, Sprachmenü …), steht hinter „Einstellungen“ als
-    Reiterzeile direkt unter dem Seitenkopf (`nav.tf-reiter.tf-unter` im Telefon: `Ansicht::EINRICHTUNG`); „Einstellungen“ führt zur
+    Reiterzeile direkt unter dem Seitenkopf (`nav.unter-reiter`, im Telefon aus `Ansicht::EINRICHTUNG`); „Einstellungen“ führt zur
     ersten erlaubten Unterseite und bleibt auf allen hervorgehoben.
 - Ein Suchfeld des Moduls (z. B. Patientensuche im Telefon) steht rechts hinter der Knopfleiste.
 - Weitere Angaben (Tageswerte der Kasse, Testmodus) stehen vor den Knöpfen in derselben Leiste.
@@ -44,6 +44,11 @@ Gemeinsame Regeln für die Oberfläche aller Module Praxisherz. Sie gelten zusä
   und Rechte nicht auseinanderlaufen (Beispiele: `Ansicht::SEITEN` in Fax und Telefon, `Kopf::knoepfe` in der Kasse).
 
 - **Protokolle** stehen nicht unten auf der Seite, sondern in einem eigenen Reiter „Protokoll“ rechts oben (`?ansicht=protokoll`).
+- **Zweite Reiterzeile (seit Basis 0.22.0-beta.270):** Unterseiten einer Seite (Fax: Eingang | Sendeprotokoll; Telefon: Anrufe | Statistik;
+  Aufgaben: Bestellung | Vorrat | Gerätebuch; Personal: Reiter einer Akte) immer als `<nav class="unter-reiter" aria-label="…">` mit
+  `<a>`-Pillen direkt unter dem Seitenkopf, aktuelle mit `aria-current="page"`, Zähler als `<span class="n">`. Unterbereiche **innerhalb
+  einer Karte oder Spalte** (Zeitraum, Fassungen, Filter) als `nav.vg-reiter` mit `a.vg-tab` (Bauteil der Vorgangsspalte, aktiv = `on`
+  oder `aria-current`). Keine eigenen Reiter-Stile je Modul mehr (`tf-reiter`, `fx-reiter`, `tk-reiter`, `pe-unter` sind entfallen).
 - **Aktualisieren/Nach Updates sehen** ist ein runder Drehpfeil ganz rechts in der Knopfleiste (`button.dreh`, Titel und `aria-label`
   sagen, was er tut), kein Textknopf am Seitenende.
 - **Basis-Seiten** bekommen denselben Kopf über `V::page($titel, $inhalt, $nav, $praxis, $gruppe, ['werkzeuge' => …])` mit
@@ -63,17 +68,17 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 ### Symbole
 
 - **Eine Tabelle für alle** (seit Basis 0.22.0-beta.115): `core/php/Symbole.php` (`Symbole::ALLE`, geordnet in `Symbole::GRUPPEN`). Module zeichnen nichts selbst.
-  - PHP im Modul: `KienzleModul::symbol('loeschen')` (braucht `core_api = "3"`), Basis: `V::icon(…)` bzw. `Symbole::svg(…)`.
+  - PHP im Modul: `PraxisherzModul::symbol('loeschen')` (braucht `core_api = "3"`), Basis: `V::icon(…)` bzw. `Symbole::svg(…)`.
   - JavaScript: `Praxisherz.symbol('loeschen')` (liefert ein `<svg>`-Element; `core.js`), in Seiten ohne `core.js` `<svg class="ico"><use href="/assets/symbole.svg#loeschen"></use></svg>`.
   - Fehlt ein Symbol, in `Symbole::ALLE` **und** in einer Gruppe ergänzen und die Sammlung neu erzeugen:
-    `php -r 'require "core/php/bootstrap.php"; file_put_contents("core/public/assets/symbole.svg", Kienzle\Core\Symbole::sammlung());'`
+    `php -r 'require "core/php/bootstrap.php"; file_put_contents("core/public/assets/symbole.svg", Praxisherz\Core\Symbole::sammlung());'`
 - Liniensymbole im 24er-Raster, 18 × 18 px, Strichstärke immer 2, `aria-hidden="true"`. Keine Emojis und keine Zeichen wie Stern oder Zahnrad als Symbol, keine Bilddateien.
 - Gleiche Bedeutung, gleiches Symbol in allen Modulen (Auswahl; alle Namen stehen in `Symbole::GRUPPEN`): `start`, `liste` (Vorgänge, Listen, Protokolle), `einstellungen` (immer zuletzt),
   `statistik`, `bearbeiten`, `loeschen`, `ansehen`, `aktualisieren`, `archiv`, `senden`, `drucken`, `telefon`, `fax`, `mail`, `sms`, `karte`, `bar`, `ueberweisung`, `stern`/`stern-voll` (Favorit).
   Untersuchungsarten der Sonographie: `sono-abdomen`, `sono-urogenital`, `sono-carotis`, `sono-echo`, `sono-venen`, `sono-schilddruese`, `sono-thorax`, `sono-aorta`.
 - Medizinische Symbole (Gruppe „Medizin“, seit Basis 0.22.0-beta.243, u. a. für die Fragebögen): `herz`, `puls`, `lunge`, `magen`, `niere`, `gehirn`, `knochen`, `tropfen`,
   `spritze`, `tablette`, `virus`, `thermometer`, `schmerz`, `waage`, `ernaehrung`, `bewegung`, `schlaf`, `rauchen`, `glas`, `stimmung`, `kind`, `reise`, `schutz`.
-- **Patient aus T2med:** überall dieselbe Marke mit rotem Herz und „T2med“: `KienzleModul::t2medMarke()` bzw. `Praxisherz.t2medMarke()` (`.tag.t2med`). Nur zeigen, wenn der Patient wirklich per FHIR aus T2med kam.
+- **Patient aus T2med:** überall dieselbe Marke mit rotem Herz und „T2med“: `PraxisherzModul::t2medMarke()` bzw. `Praxisherz.t2medMarke()` (`.tag.t2med`). Nur zeigen, wenn der Patient wirklich per FHIR aus T2med kam.
 - Reine Symbolknöpfe (ohne Text, z. B. Löschen in Tabellenzeilen) brauchen `title` und `aria-label`.
 - `tests/core/test_symbole.py` lehnt eigene Zeichnungen, Emoji und andere Strichstärken in Modulen ab (Ausnahmen mit Grund dort in `AUSNAHMEN`).
 
@@ -93,6 +98,9 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 | Abbrechen | `ib` | Kreuz `M6 6l12 12M18 6L6 18` |
 | Löschen, entfernen | `ib rot` + `data-loeschen` | Mülleimer `M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3` |
 
+- **Wortwahl der Knöpfe:** „Anlegen“ = etwas Eigenes mit eigener Karte oder Seite entsteht (Vorlage, Artikel, Pad, Dokument, Ordner);
+  „Hinzufügen“ = ein Eintrag kommt in eine Liste, Gruppe oder einen Bogen (Baustein, Arbeitsplatz, Zeile); „Eintragen“ = ein Ereignis
+  oder eine Zeit wird festgehalten (Nachweis, Dienst, Stempelzeit). Das Gegenstück zu „Speichern“ heißt „Abbrechen“, nie „Schließen“.
 - **Löschen ist immer doppelt abgesichert.** Der Knopf trägt `data-loeschen="Kurze Frage?"` (z. B. „Fax endgültig löschen?“,
   höchstens etwa 30 Zeichen). `core.js` ersetzt ihn beim ersten Klick durch „Frage ✓ ✕“; erst ✓ führt die Aktion aus, ✕ oder Esc
   bricht ab. Das gilt für Formular-Knöpfe (`type="submit"`) und für Knöpfe mit eigenem Skript (`onclick`).
@@ -105,11 +113,19 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 
 ### Hilfe, Einstellungen, Zähler, Meldungen (seit Basis 0.22.0-beta.115)
 
-- **Hilfe an Ort und Stelle:** `KienzleModul::hilfe('Text')` (Basis `V::hilfe`) neben Überschrift oder Beschriftung; kein langer grauer Erklärtext über Formularen.
+- **Hilfe an Ort und Stelle:** `PraxisherzModul::hilfe('Text')` (Basis `V::hilfe`) neben Überschrift oder Beschriftung; kein langer grauer Erklärtext über Formularen.
 - **Einstellungsseiten:** Bereiche als `details.fold` (mit `id`, Überschrift im `summary`, Zustand als `tag ok|warn|err`) in einem Behälter `<div data-einst>`. `core.js` zeigt sie als Liste links (Punkt grün/gelb/rot, Rot zuerst) und Inhalt rechts.
   Liegen die Bereiche auf mehreren Seiten (Telefon), baut das Modul dieselbe Leiste selbst: `<div class="einst-an"><nav class="einst-nav">` mit Zwischenüberschriften `<small class="einst-gruppe">` und Links `<a class="an"><i class="einst-pkt rot|gelb|grau"></i>Titel</a>`, daneben `<div class="einst-inhalt">` mit genau einem Bereich (`?b=<id>`).
 - **Zähler:** `.zaehler` bzw. `.badge` (rot = jetzt handeln), `.zaehler.leise` (grau = zur Kenntnis). Keine eigenen Zähler-Stile im Modul.
-- **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler); aus Skripten `Praxisherz.meldung(text, ok, bei)`.
+- **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler) – in Basis und allen Modulen dieselben
+  Klassen (die älteren `p.ok`/`p.fehler` gibt es seit Basis 0.22.0-beta.270 nicht mehr); aus Skripten `Praxisherz.meldung(text, ok, bei)`,
+  ein eigener Kasten im Modul trägt dieselben Klassen `notice`/`error`. Fehler bleiben stehen, Erfolgsmeldungen dürfen verschwinden.
+- **Suchfelder:** `<input type="search">` mit Platzhalter nach dem Muster „Name oder Nummer suchen“ (was gesucht wird + „suchen“), ohne
+  Doppelpunkt-Form („Suchen: …“); bei Sofortsuche im Browser kein Knopf „Suchen“ daneben. Parameter neuer Suchfelder: `suche`
+  (Kasse, Signatur, Fax, Telefon-Anliegen, Aufgaben; Sono, QM und Telefonbuch haben historisch `q`).
+- **Leerzustände:** `<p class="muted leerstand">` bzw. `PraxisherzModul::leer(symbol, text, knopf)` für leere Listen, nie ein nackter grauer Satz.
+- **Zeitangaben in Listen:** „heute 14:30“, „gestern 14:30“, „03.12. 14:30“, in einem anderen Jahr „03.12.2025 14:30“ – `PraxisherzModul::wann($zeit)`
+  (Basis ab 0.22.0-beta.270; Module mit eigener Hilfsfunktion halten dasselbe Format).
 - **Ladezustand:** POST-Formulare bekommen ihn von selbst; eigene Abfragen setzen `aria-busy="true"` am Knopf.
 - **Geld-Rückfragen (Kasse):** Aufklappfeld unter der Zeile mit Patient, Betrag, Folge (`window.ksRueckfrage`).
 
@@ -157,8 +173,8 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
 ### Inhalt
 
 - Inhalte in Karten (`section.card` mit `<h2>`), Einstellungen als Ausklappzeilen (`details.fold`), Rotes (Handlungsbedarf) zuerst.
-- Zustände als `tag ok|warn|err`. Meldungen nach einer Aktion: `Web::flash` bzw. `<p class="ok" role="status">` /
-  `<p class="fehler" role="alert">` direkt unter dem Seitenkopf.
+- Zustände als `tag ok|warn|err`. Meldungen nach einer Aktion: `Web::flash` bzw. `<p class="notice" role="status">` /
+  `<p class="error" role="alert">` direkt unter dem Seitenkopf.
 - Keine Inline-Styles (die CSP der Module verbietet sie); Stufen und Farben als CSS-Klassen.
 - Nach Änderungen an der Stildatei die Versionsangabe der Datei erneuern (`?v=` aus der Prüfsumme, wie in `Ansicht::kopf`).
 
@@ -186,10 +202,21 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
     Karte („T2m-Rechnung“ mit Herz, „IGeL“ mit Igel). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
   - Der Name hat Vorrang: Er wird nicht gekürzt, Knöpfe rücken notfalls in eine zweite Zeile.
   - Ohne Patient darf die Karte das Eingabefeld für den Namen tragen.
+  - **Ohne Patienten aus T2med: Patientenwahl der Basis** (Entwurf A, gewählt am 11.12.2026; Basis ab 0.22.0-beta.264), in allen Modulen gleich:
+    `Praxisherz.patientWahl(ziel, {modul, csrf, ablage, waehlen(p, beimLaden), entfernen()})`. Die leere Karte ist selbst das Suchfeld
+    (Name, Geburtsdatum TT.MM.JJJJ oder Patientennummer), die Treffer aus dem Telefonbuch des Moduls Telefon klappen darunter auf
+    (Pfeiltasten, Enter), daneben „Von Hand“ (Nachname, Vorname, Geburtsdatum, Patientennummer freiwillig). Nach der Wahl steht die Karte
+    mit Etikett „Telefonbuch“ bzw. „Von Hand“ da; mit Patientennummer öffnet ein Klick die Akte. `ablage` = Satz unter der Karte, wenn das
+    Modul mit Nummer und Geburtsdatum auch ohne Aufruf aus der Akte ablegen kann (Einstellung „ohne Akte“). Der gewählte Patient gilt für
+    alle Module des Tabs (`Praxisherz.patient.waehlen`), bekommt aber nie einen T2med-Zugang. `waehlen(p, true)` = beim Laden schon gewählt
+    (nicht von selbst weiterspringen). Genutzt in Signatur, Sono, Fragebogen (Schicken), Kasse (freie Eingabe) und Telefon (SMS).
 - **Der Patient bleibt erhalten,** bis er entfernt wird: beim Öffnen anderer Vorgänge, beim Wechsel auf andere Seiten des Moduls
   und beim Wechsel zwischen Modulen im selben Browser-Tab.
   - Gespeichert wird im `sessionStorage` des Tabs, nie auf dem Server und nie in `localStorage`. Mit dem Schließen des Tabs ist er weg.
   - Kasse: Schlüssel `ks-patient` (Besuch, Name, Geburtsdatum). Signatur: `sg-patient` (Übergabedaten).
+  - Kasse, Signatur, Sono, Fragebogen und Telefon teilen sich den Patienten des Tabs über `Praxisherz.patient` (`ph-patient`, Beschreibung in
+    `docs/MODUL-SCHNITTSTELLE.md`): Öffnen eines anderen dieser Module übernimmt ihn samt T2med-Zugang, „Entfernen“ nimmt ihn überall heraus,
+    ein neuer Aufruf aus T2med ersetzt ihn überall.
   - Läuft der T2med-Zugang ab (4 Stunden), verschwindet die Karte von selbst.
 - **Wechsel zwischen Modulen im selben Tab** (nicht in neuen Tabs), damit der Patient erhalten bleibt und der Rückweg stimmt:
   - Kasse → Signatur: „Zur Unterschrift“ öffnet Signatur im selben Tab mit `#uebergabe=…`. Darin stehen der Rückweg `zurueck`
@@ -197,10 +224,18 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   - Signatur → Kasse: Nach der Unterschrift eines Vorgangs aus der Kasse springt Signatur von selbst zurück zur Kasse, damit gleich
     bezahlt werden kann. Der Patient steht dort noch oben.
 - **Seitenbreite:** Alle Seiten eines Moduls sind gleich breit, `main.modul { max-width: 1400px; }`, auch Einstellungen und Listen.
+  Einzige Ausnahme: Seiten, auf denen ein Dokument gelesen wird (Posteingang in Dokumente, `main.dk-weit`, bis 1900 px), damit die Seite groß bleibt.
 - **Symbole statt Emojis:** einfache Liniensymbole (24er-Raster, Strich 2, `stroke="currentColor"`), z. B. für Zahlungsarten Karte,
   Geldschein, Bank, Brief.
 
 ### Markup der Patientenkarte
+
+**Seit Basis 0.22.0-beta.255 (core_api 5) nicht mehr selbst bauen**, sondern das Bauteil der Basis nehmen:
+`PraxisherzModul::patientKarte(['name' => …, 'info' => 'geb. … · Nr. …', 't2med' => true, 'nummer' => …, 'modul' => '<id>', 'csrf' => $k->csrf()], $knoepfe)`
+mit `PraxisherzModul::patientWeg('Patient entfernen')` (Mülltonne; `$typ = 'submit'` in einem Formular), im Browser `Praxisherz.patientKarte({…, knoepfe: […]})`
+und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.js die Akte bei Klick auf Herz oder Name. Die Karte steht oben über der
+ganzen Arbeitsfläche (bei drei Spalten über Mitte und rechter Spalte), nie klein in einer Seitenkarte. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
+und Signatur (Namensfeld in der Karte) bauen sie noch selbst, mit denselben Klassen.
 
 ```html
 <div class="patient-karte">

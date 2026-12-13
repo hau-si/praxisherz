@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Aufgaben“ (ID tasks) (nginx → php-fpm als ks-tasks). Die Basis hat die Anmeldung vorher geprüft (auth_request)
- * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
+ * Einstieg des Moduls „Aufgaben“ (ID tasks) (nginx → php-fpm als ph-tasks). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTasks\{AblaufAnsicht, Ablaeufe, Ansicht, Aufgaben, Bestellung, Dienstplan, Geraete, Muster, Notizen, Speicher, Vorrat};
+use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, Ansicht, Aufgaben, Bestellung, Dienstplan, Geraete, Muster, Notizen, Speicher, Vorrat};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -34,6 +34,9 @@ function tk_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = tk_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['listen' => $k->recht('listen'), 'geraete' => $k->recht('geraete'), 'bestellen' => $k->recht('bestellen'), 'vorrat' => $k->recht('vorrat')];
     $r['abhaken'] = $k->recht('abhaken') || $r['listen'] || $r['geraete'] || $r['bestellen'] || $r['vorrat'];
     if (!$r['abhaken']) $k->verweigern();
@@ -59,16 +62,6 @@ try {
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
-        exit;
-    }
     if ($rel === '/hinweise') {
         // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
         header('Content-Type: application/json; charset=utf-8');
@@ -94,7 +87,7 @@ try {
     if ($rel === '/geraete/hochladen') {
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['geraete']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Geraete::DOK_MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
         $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Geraete::DOK_MAX + 1);
         try {
@@ -133,7 +126,7 @@ try {
         // Warteliste der Scans bei „Leer melden“ (tasks.js): je Scan eine Anfrage, der Browser nimmt währenddessen weitere Scans an.
         // Körper JSON: {code} = Scan melden (nie doppelt, sondern mit Frage) oder {artikel, ja: true} = Antwort „mehr bestellen“.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
         if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
         try {
@@ -149,7 +142,7 @@ try {
         // Körper JSON {code, artikel}; schreibt nichts.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if (!$r['vorrat']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
         if (!is_array($in)) $json(['error' => 'Ungültige Anfrage.'], 400);
         $json(Vorrat::packungLesen($in['code'] ?? '', (int)($in['artikel'] ?? 0)));
@@ -205,7 +198,7 @@ try {
     if (!$r[Ansicht::SEITEN[$rel][3]]) $k->verweigern();
 
     if ($methode === 'POST') {
-        if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         $aktion = (string)($_POST['aktion'] ?? '');
         $hier = (string)($_SERVER['REQUEST_URI'] ?? $base . '/');
         $hier = str_starts_with($hier, $base . '/') ? $hier : $base . '/';
@@ -272,7 +265,7 @@ try {
                 case 'ablauf-schritt-schieben':
                     $darf($r['listen']);
                     Ablaeufe::schrittSchieben((int)($_POST['ablauf'] ?? 0), $id, (int)($_POST['richtung'] ?? 0));
-                    tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id);
+                    tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id, 'ab-schritt-reihe');
                 case 'platz':
                     Aufgaben::platzWaehlen($wer['login'], (int)($_POST['platz'] ?? 0));
                     tk_weiter($base . '/', 'platz');
@@ -290,7 +283,7 @@ try {
                         // Abweichung: Praxisleitung per E-Mail benachrichtigen (über die Basis, ohne Patientendaten). Ein Fehler dabei hält das Abhaken nicht auf.
                         $ok = 'abweichung';
                         $an = Aufgaben::meldeAdressen();
-                        // Ob die E-Mail rausging, merkt sich das Modul (Listen → Benachrichtigung, roter Hinweis für die Praxisleitung).
+                        // Ob die E-Mail rausging, merkt sich das Modul (Einstellungen → Benachrichtigung, roter Hinweis für die Praxisleitung).
                         $merken = static fn(string $job, string $fehler = '') => method_exists($k, 'nachrichtMerken') ? $k->nachrichtMerken(Speicher::$data . '/melden-letzte.json', $job, $fehler) : null;
                         if ($an && !$k->nachrichtenBereit()['mail']) $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
                         if ($an && $k->nachrichtenBereit()['mail']) {
@@ -310,7 +303,7 @@ try {
                     tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0), 'notiz');
                 case 'zurueck':
                     Aufgaben::zuruecknehmen((int)($_POST['aufgabe'] ?? 0), $wer, $r['listen']);
-                    tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0));
+                    tk_weiter($seite . '#a' . (int)($_POST['aufgabe'] ?? 0), 'zurueckgenommen');
                 case 'meldung-speichern':
                     $darf($r['listen']);
                     Aufgaben::meldeAdressenSpeichern($_POST['adressen'] ?? '');

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * Belege der Kasse als SVG im Bonformat (420 Einheiten = 52,5 mm, 8 Einheiten je mm):

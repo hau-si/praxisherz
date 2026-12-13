@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 /**
- * Einstieg des Moduls „Qualitätsmanagement“ (nginx → php-fpm als ks-qm). Die Basis hat die Anmeldung vorher geprüft (auth_request)
- * und Benutzer, Rolle, Rechte und die Personenliste als KIENZLE_* übergeben.
+ * Einstieg des Moduls „Qualitätsmanagement“ (nginx → php-fpm als ph-qm). Die Basis hat die Anmeldung vorher geprüft (auth_request)
+ * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleQm\{Ansicht, Befragung, BefragungAnsicht, Dokumente, Gerueste, Import, Konflikt};
+use PraxisherzQm\{Ansicht, Befragung, BefragungAnsicht, Dokumente, Gerueste, Import, Konflikt};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -43,6 +43,9 @@ function qm_weiter(string $ziel, string $ok = '', string $fehler = ''): never {
 
 try {
     $k = qm_modul();
+    // Feste Dateien zuerst, vor jeder anderen Arbeit (PraxisherzDatei der Basis: mit ?v=<Prüfsumme> ein Jahr im Browser, ETag, gepackt).
+    // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
+    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $recht = static fn(string $r): bool => $k->recht($r);
     $r = ['lesen' => true, 'schreiben' => $recht('schreiben'), 'vidieren' => $recht('vidieren'), 'vorlegen' => $recht('vorlegen'), 'befragung' => $recht('befragung'), 'admin' => $k->istAdmin()];
     if (!$k->recht('lesen') && !$r['schreiben'] && !$r['vidieren'] && !$r['vorlegen'] && !$r['befragung']) $k->verweigern();
@@ -55,16 +58,6 @@ try {
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
-    if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) {
-        $types = ['css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8'];
-        $ext = strtolower(pathinfo($m[1], PATHINFO_EXTENSION));
-        $file = $root . '/public/assets/' . $m[1];
-        if (!isset($types[$ext]) || !is_file($file)) { http_response_code(404); exit; }
-        header('Content-Type: ' . $types[$ext]);
-        header('Cache-Control: private, max-age=3600');
-        readfile($file);
-        exit;
-    }
     if (preg_match('#^/bild/([0-9a-f]{64}\.(png|jpg|gif|webp))$#D', $rel, $m)) {
         $datei = Dokumente::bildDatei($m[1]);
         if (!$datei) { http_response_code(404); exit; }
@@ -78,7 +71,7 @@ try {
         // Roher Upload (nicht multipart): Für die PHP-Instanz der Module ist file_uploads aus.
         if ($methode !== 'POST') qm_json(['error' => 'Nur POST.'], 405);
         if (!$r['schreiben']) qm_json(['error' => 'Kein Recht, Dokumente zu bearbeiten.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             qm_json(['url' => Dokumente::bildSpeichern(qm_eingabe(Dokumente::MAX_BILD + 1))]);
         } catch (InvalidArgumentException $e) {
@@ -87,7 +80,7 @@ try {
     }
     if ($rel === '/import' && $methode === 'POST') {
         if (!$r['schreiben']) qm_json(['error' => 'Kein Recht, Dokumente anzulegen.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             $pfad = rawurldecode((string)($_SERVER['HTTP_X_QM_PFAD'] ?? ''));
             $ordner = (int)($_SERVER['HTTP_X_QM_ORDNER'] ?? 0) ?: null;
@@ -106,7 +99,7 @@ try {
     if (($rel === '/import/teil' || $rel === '/import/schritt') && $methode === 'POST') {
         // Große ZIP-Dateien (z. B. Export eines Confluence-Bereichs): in Teilen hochladen, dann schrittweise übernehmen.
         if (!$r['schreiben']) qm_json(['error' => 'Kein Recht, Dokumente anzulegen.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         $upload = (string)($_SERVER['HTTP_X_QM_UPLOAD'] ?? '');
         try {
             if ($rel === '/import/teil') {
@@ -128,7 +121,7 @@ try {
         // Ziehen im Handbuch und „Verschieben nach …“: JSON {posten: [{art: dok|ordner, id, ziel}]}, ziel 0 = oberste Ebene.
         if ($methode !== 'POST') qm_json(['error' => 'Nur POST.'], 405);
         if (!$r['schreiben']) qm_json(['error' => 'Kein Recht, Dokumente zu verschieben.'], 403);
-        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_KIENZLE_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) qm_json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         try {
             $d = json_decode(qm_eingabe(40000), true);
             if (!is_array($d) || !is_array($d['posten'] ?? null)) throw new InvalidArgumentException('Angabe nicht lesbar.');
@@ -162,7 +155,7 @@ try {
 
     $konflikt = null;   // Meldung, wenn das Speichern aus dem Editor auf eine zwischenzeitliche Änderung traf
     if ($methode === 'POST') {
-        if ($fremd || !$k->csrfGueltig($_POST['kienzle-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
+        if ($fremd || !$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
         $aktion = (string)($_POST['aktion'] ?? '');
         $hier = (string)($_SERVER['REQUEST_URI'] ?? $base . '/');
         $hier = str_starts_with($hier, $base . '/') ? $hier : $base . '/';

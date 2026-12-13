@@ -1,0 +1,34 @@
+# Praxisherz, Modul dokumente: neue Dokumente holen (Scaneingang, empfangene Faxe), Fax-Ausgang abgleichen und aufbereiten (leere Seiten, Drehen, Texterkennung,
+# Verkleinern), Aufräumen. Ohne Netz, niedrige Priorität (siehe .timer).
+[Unit]
+Description=Praxisherz Modul dokumente (Dokumente aufbereiten)
+
+[Service]
+Type=oneshot
+User=ph-dokumente
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/dokumente
+ExecStart=/usr/bin/php /opt/praxisherz/dokumente/current/lib/haken.php verarbeiten
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=15min
+RestrictAddressFamilies=AF_UNIX
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/dokumente -/var/spool/praxisherz/austausch/dokumente_telefon -/var/spool/praxisherz/nachrichten/dokumente

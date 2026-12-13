@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleQm;
+namespace PraxisherzQm;
 
 /**
  * Fachlogik des QM-Handbuchs. Ein Dokument hat höchstens eine gültige (vidierte) Version und höchstens einen Entwurf.

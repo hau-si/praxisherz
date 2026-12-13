@@ -11,6 +11,21 @@
     });
   }
 
+  // Dokumente: Liste nach Titel (und Bezug zur Fortbildung) filtern; leere Überschriften verschwinden mit
+  const dokSuche = document.querySelector('[data-pe-doksuche]');
+  if (dokSuche) {
+    dokSuche.addEventListener('input', () => {
+      const q = dokSuche.value.trim().toLowerCase();
+      document.querySelectorAll('ul.pe-doks li[data-titel]').forEach((z) => { z.hidden = q !== '' && !z.dataset.titel.includes(q); });
+      document.querySelectorAll('ul.pe-doks').forEach((ul) => {
+        const leer = !Array.from(ul.children).some((li) => !li.hidden);
+        ul.hidden = leer;
+        const h = ul.previousElementSibling;
+        if (h && h.classList.contains('pe-dok-kat')) h.hidden = leer;
+      });
+    });
+  }
+
   // Vertrag: nur die Felder zeigen, die zur Wahl passen (Gehalt nach Tarif | eigenes Gehalt; Sonderzahlung als Betrag)
   const koppeln = (wahl, merkmal) => {
     document.querySelectorAll('select[' + wahl + ']').forEach((sel) => {
@@ -45,29 +60,65 @@
   document.querySelectorAll('[data-hochladen]').forEach((feld) => {
     const wahl = feld.querySelector('input[type="file"]');
     const stand = feld.querySelector('.pe-ablage-stand');
-    const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+    const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
     const sagen = (text, fehler) => { stand.hidden = false; stand.textContent = text; stand.classList.toggle('fehler', !!fehler); };
-    const senden = (datei) => {
-      if (!datei) return;
-      if (datei.size > 7 * 1024 * 1024) { sagen('Die Datei ist zu groß (höchstens 7 MB).', true); return; }
-      sagen('„' + datei.name + '“ wird hochgeladen …');
-      fetch(feld.dataset.hochladen, { method: 'POST', credentials: 'same-origin', body: datei,
-        headers: { 'Content-Type': 'application/octet-stream', 'X-Kienzle-Csrf': csrf, 'X-Personal-Datei': encodeURIComponent(datei.name),
-          'X-Personal-Kategorie': (document.getElementById('pe-kategorie') || {}).value || '' } })
-        .then((r) => r.json().catch(() => ({ error: 'Hochladen nicht möglich.' })).then((d) => ({ ok: r.ok, d })))
-        .then(({ ok, d }) => {
-          if (!ok || d.error) { sagen(d.error || 'Hochladen nicht möglich.', true); return; }
-          window.location.href = feld.dataset.weiter + (feld.dataset.weiter.includes('?') ? '&' : '?') + 'ok=dok';
+    // Auswahl der Art: data-kategorie nennt das Auswahlfeld (Vorgabe #pe-kategorie). Mehrere Dateien gehen nacheinander, danach lädt die Seite neu.
+    const kategorie = () => (document.getElementById(feld.dataset.kategorie || 'pe-kategorie') || {}).value || '';
+    const eine = (datei) => fetch(feld.dataset.hochladen, { method: 'POST', credentials: 'same-origin', body: datei,
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf, 'X-Personal-Datei': encodeURIComponent(datei.name), 'X-Personal-Kategorie': kategorie() } })
+      .then((r) => r.json().catch(() => ({ error: 'Hochladen nicht möglich.' })).then((d) => ({ ok: r.ok, d })))
+      .then(({ ok, d }) => { if (!ok || d.error) throw new Error(d.error || 'Hochladen nicht möglich.'); });
+    const senden = (dateien) => {
+      const liste = Array.from(dateien || []).filter(Boolean);
+      if (!liste.length) return;
+      const gross = liste.find((d) => d.size > 7 * 1024 * 1024);
+      if (gross) { sagen('„' + gross.name + '“ ist zu groß (höchstens 7 MB).', true); return; }
+      liste.reduce((p, datei, i) => p.then(() => { sagen('„' + datei.name + '“ wird hochgeladen' + (liste.length > 1 ? ' (' + (i + 1) + ' von ' + liste.length + ')' : '') + ' …'); return eine(datei); }), Promise.resolve())
+        .then(() => {
+          const [weg, anker] = feld.dataset.weiter.split('#');
+          window.location.href = weg + (weg.includes('?') ? '&' : '?') + 'ok=dok' + (anker ? '#' + anker : '');
         })
-        .catch(() => sagen('Hochladen nicht möglich. Bitte die Verbindung prüfen.', true));
+        .catch((e) => sagen(e instanceof TypeError ? 'Hochladen nicht möglich. Bitte die Verbindung prüfen.' : e.message, true));
     };
     feld.addEventListener('click', (e) => { if (e.target !== wahl) wahl.click(); });
     feld.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wahl.click(); } });
-    wahl.addEventListener('change', () => senden(wahl.files[0]));
+    wahl.addEventListener('change', () => senden(wahl.files));
     ['dragenter', 'dragover'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.add('ziel'); }));
     ['dragleave', 'drop'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.remove('ziel'); }));
-    feld.addEventListener('drop', (e) => senden(e.dataTransfer.files[0]));
+    feld.addEventListener('drop', (e) => senden(e.dataTransfer.files));
   });
+
+  // Team → Fortbildungen, „Für mehrere eintragen“: Alle/Keine/Fehlt-oder-fällig; beim Wechsel der Art die Vorwahl neu setzen (data-faellig = Arten je Person).
+  const alleWahl = document.querySelector('[data-pe-alle]');
+  const alleArt = document.querySelector('select[data-pe-alle-art]');
+  if (alleWahl) {
+    const haken = Array.from(alleWahl.querySelectorAll('input[type="checkbox"]'));
+    const faellig = () => { const art = alleArt ? alleArt.value : ''; haken.forEach((h) => { h.checked = (h.dataset.faellig || '').split(',').includes(art); }); };
+    alleWahl.querySelectorAll('[data-pe-alle-wahl]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.peAlleWahl === 'faellig') faellig(); else haken.forEach((h) => { h.checked = b.dataset.peAlleWahl === 'alle'; });
+    }));
+    if (alleArt) alleArt.addEventListener('change', faellig);
+  }
+
+  // Reiter Zeugnis: „Text aus den Vorlagen erzeugen“ holt den Text vom Server (gleiche Vorlagen wie beim Drucken) und füllt das Textfeld.
+  const zgKnopf = document.querySelector('[data-pe-zeugnis-neu]');
+  const zgText = document.querySelector('textarea[data-pe-zeugnis-text]');
+  if (zgKnopf && zgText) {
+    zgKnopf.addEventListener('click', () => {
+      const form = zgKnopf.closest('form');
+      const daten = {};
+      new FormData(form).forEach((w, n) => { if (n !== 'text' && n !== 'praxisherz-csrf' && n !== 'aktion') daten[n] = w; });
+      const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
+      zgKnopf.disabled = true;
+      fetch(form.action.replace(/\/team.*$/, '') + '/zeugnis/vorschau', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf }, body: JSON.stringify(daten) })
+        .then((r) => r.json().catch(() => ({ error: 'Vorschau nicht möglich.' })))
+        .then((d) => { if (d.error) throw new Error(d.error); zgText.value = d.text; zgText.focus(); })
+        .catch((e) => { if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(e.message, false); else zgText.value = e.message; })
+        .finally(() => { zgKnopf.disabled = false; });
+    });
+    // Klickvorlagen als Chips: die gewählte Stufe hervorheben
+    document.querySelectorAll('.pe-stufen-wahl').forEach((f) => f.addEventListener('change', () => f.querySelectorAll('.pe-stufe').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked))));
+  }
 
   // Urlaubsantrag: Der letzte Tag folgt dem ersten; im Kalender darunter setzt der erste Klick den ersten, der zweite den letzten Tag.
   const zr = document.querySelector('[data-pe-zeitraum]');
@@ -103,6 +154,7 @@
       try { daten = JSON.parse(zr.querySelector('script').textContent) || daten; } catch (e) { /* ohne Feiertage */ }
       const feiertag = daten.feiertag && !Array.isArray(daten.feiertag) ? daten.feiertag : {};
       const zu = new Set(daten.zu || []);
+      const sperre = new Set(daten.sperre || []);
       const min = zr.dataset.min || '';
       const el = (name, klasse, text) => { const e = document.createElement(name); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; };
       const kopf = el('div', 'pe-zr-kopf');
@@ -152,7 +204,8 @@
             const b = el('button', '', String(+d.slice(8, 10)));
             b.type = 'button';
             b.dataset.d = d;
-            const name = feiertag[d] !== undefined ? (feiertag[d] || 'Feiertag') : (zu.has(d) ? 'Praxis geschlossen' : '');
+            const name = feiertag[d] !== undefined ? (feiertag[d] || 'Feiertag') : (zu.has(d) ? 'Praxis geschlossen' : (sperre.has(d) ? 'Urlaubssperre' : ''));
+            if (sperre.has(d)) b.classList.add('sp');
             if (feiertag[d] !== undefined) b.classList.add('ft'); else if (wtag(d) > 4) b.classList.add('we'); else if (zu.has(d)) b.classList.add('zu');
             if (d === zr.dataset.heute) b.classList.add('heute');
             b.title = deutsch(d) + (name ? ' · ' + name : '');
@@ -221,7 +274,7 @@
   const karte = document.querySelector('[data-pe-karte]');
   const bild = document.querySelector('[data-pe-karte-bild]');
   if (karte && bild) {
-    const csrf = (document.querySelector('meta[name="kienzle-csrf"]') || {}).content || '';
+    const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
     let audio = null, aus = null;
     const audioAn = () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) { audio = null; } };
     document.addEventListener('pointerdown', audioAn);
@@ -248,7 +301,7 @@
     };
     const fragen = () => {
       if (document.hidden) return;
-      fetch(karte.getAttribute('data-pe-karte'), { method: 'POST', credentials: 'same-origin', headers: { 'X-Kienzle-Csrf': csrf, Accept: 'application/json' } })
+      fetch(karte.getAttribute('data-pe-karte'), { method: 'POST', credentials: 'same-origin', headers: { 'X-Praxisherz-Csrf': csrf, Accept: 'application/json' } })
         .then((r) => r.json())
         .then((d) => { if (d && d.error) { zeigen({ art: 'fehler', text: d.error }); clearInterval(takt); } else if (d && d.neu) zeigen(d); })
         .catch(() => { /* Server kurz nicht erreichbar: beim nächsten Mal wieder */ });

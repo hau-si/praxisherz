@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 // Modul telefon: Einstellungen, Verschlüsselung der Passwörter, Generator-Aufruf, Seiten. Nur erfundene Daten.
-require dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php';
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use KienzleTelefon\{Anlage, Ansicht, Anrufe, Vorgaenge};
+use PraxisherzTelefon\{Anlage, Ansicht, EinstAnsicht, Anrufe, Vorgaenge};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -18,11 +18,11 @@ mkdir("$dir/schluessel", 0700);
 file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 Anlage::$data = "$dir/daten";
-putenv('KIENZLE_ASTERISK=/bin/false');
-putenv('KIENZLE_PROGRAMM=/opt/kienzle/telefon/current');
-$server = ['KIENZLE_BENUTZER' => 'admin', 'KIENZLE_ROLLE' => 'admin', 'KIENZLE_CSRF' => 'c' . str_repeat('0', 31),
-    'KIENZLE_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel'])), 'REQUEST_URI' => '/telefon/einstellungen'];
-$k = new KienzleModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+putenv('PRAXISHERZ_ASTERISK=/bin/false');
+putenv('PRAXISHERZ_PROGRAMM=/opt/praxisherz/telefon/current');
+$server = ['PRAXISHERZ_BENUTZER' => 'admin', 'PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_CSRF' => 'c' . str_repeat('0', 31),
+    'PRAXISHERZ_PRAXIS' => rawurlencode(json_encode(['name' => 'Praxis Dr. med. Erika Beispiel'])), 'REQUEST_URI' => '/telefon/einstellungen'];
+$k = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
 
 // Leer: Vorgaben
 $cfg = Anlage::laden();
@@ -83,22 +83,22 @@ $status = ['laeuft' => true, 'leitungen' => [$l['id'] => 'Registered'], 'telefon
 $cfg = Anlage::laden();
 $html = Ansicht::uebersicht($cfg, $status, true, false, 'Gespeichert.', null);
 check(str_contains($html, 'angemeldet') && str_contains($html, '1&amp;1 Hauptnummer') && str_contains($html, 'Gespräche gerade: 1'), 'Übersicht');
-$html = Ansicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], ['nummer' => '202', 'passwort' => 'Testpasswort123456789012'], 'kienzle.praxis.example.org', null, 'Fehler <b>');
+$html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], ['nummer' => '202', 'passwort' => 'Testpasswort123456789012'], 'praxisherz.praxis.example.org', null, 'Fehler <b>');
 // Seit dem Umbau auf Bereiche (links die Leiste, rechts ein Bereich) zeigt die Seite genau einen Bereich: mit Zugang die Telefone, mit Leitung die Leitungen.
 check(str_contains($html, 'Testpasswort123456789012') && str_contains($html, 'Fehler &lt;b&gt;') && !str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'id="telefone"'), 'Einstellungen mit Zugang');
 Ansicht::$admin = true;
 Ansicht::$einstellungen = true;
-$html = Ansicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], null, 'kienzle.praxis.example.org', null, null);
+$html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], null, 'praxisherz.praxis.example.org', null, null);
 check(str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'class="einst-nav"') && str_contains($html, '<small class="einst-gruppe">Anschluss</small>')
     && str_contains($html, 'href="/telefon/einstellungen?b=leitungen" data-b="leitungen" class="an" aria-current="page"') && !str_contains($html, 'id="telefone"'), 'Einstellungen: Bereich Leitungen, Leiste links');
 Ansicht::$bereich = 'netz';
-$html = Ansicht::einstellungen($cfg, $status, $k->csrf(), true, null, null, 'kienzle.praxis.example.org', null, null);
+$html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, null, null, 'praxisherz.praxis.example.org', null, null);
 check(str_contains($html, 'id="netz"') && str_contains($html, 'name="lokal"') && !str_contains($html, 'id="leitungen"'), 'Einstellungen: gewählter Bereich');
 Ansicht::$bereich = 'gibt-es-nicht';
-check(str_contains(Ansicht::einstellungen($cfg, $status, $k->csrf(), false, null, null, 'kienzle.praxis.example.org', null, null), 'id="telefone"'), 'Ohne Admin nur die Telefone');
+check(str_contains(EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), false, null, null, 'praxisherz.praxis.example.org', null, null), 'id="telefone"'), 'Ohne Admin nur die Telefone');
 Ansicht::$bereich = '';
 check(!str_contains($html, 'SIP;geheim') && !str_contains($html, $cfg['leitungen'][0]['passwort']), 'Leitungspasswort nie in der Seite');
-$html = Ansicht::einstellungen($cfg, ['laeuft' => false], $k->csrf(), false, null, null, 'x', null, null);
+$html = EinstAnsicht::einstellungen($cfg, ['laeuft' => false], $k->csrf(), false, null, null, 'x', null, null);
 check(!str_contains($html, 'id="leitungen"') && str_contains($html, 'id="telefone"') && !str_contains($html, 'zugang-zeigen'), 'Mitarbeiter sieht nur Telefone');
 // Eigene Wartemusik: leere, zu große und fremde Dateien werden vor dem Umwandeln abgelehnt.
 wirft(fn() => Anlage::wartemusikHochladen(Anlage::laden(), '', $k), 'Wartemusik leer', 'auswählen');
@@ -209,7 +209,7 @@ check(Vorgaenge::smsVorlage('rezeptbestellung', 'Praxis Dr. med. Erika Beispiel'
 mkdir("$dir/verbindungen", 0700);
 mkdir("$dir/nachrichten", 0770);
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => false]]));
-$ks = new KienzleModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+$ks = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
 Vorgaenge::smsSenden($ks, '20261126_091400_000001', '0170 1234567', 'Ihr Rezept liegt zur Abholung bereit.');
 $smsJobs = glob("$dir/nachrichten/*.json");
 check(count($smsJobs) === 1 && json_decode((string)file_get_contents($smsJobs[0]), true)['an'] === '+491701234567', 'SMS-Auftrag abgelegt');
@@ -272,7 +272,7 @@ Anrufe::meinTelefonSetzen($k, $cfgA, '203');
 check(Anrufe::meinTelefon($k, $cfgA) === '203', 'Mein Telefon gespeichert');
 // Hot Desking: Das Telefon gehört zum Arbeitsplatz und gilt dort für jede Person; ohne Zuordnung bleibt das eigene Telefon.
 wirft(fn() => Anrufe::meinTelefonSetzen($k, $cfgA, '203', true), 'Platz-Telefon ohne Arbeitsplatz', 'Arbeitsplatz');
-$amPlatz = fn(string $wer, string $platz) => new KienzleModul('telefon', ['KIENZLE_BENUTZER' => $wer, 'KIENZLE_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => $platz, 'name' => 'Empfang 1', 'online' => true]))] + $server, "$dir/verbindungen", "$dir/schluessel");
+$amPlatz = fn(string $wer, string $platz) => new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => $wer, 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => $platz, 'name' => 'Empfang 1', 'online' => true]))] + $server, "$dir/verbindungen", "$dir/schluessel");
 $andere = array_values(array_filter(array_column($neb, 'nummer'), fn($n) => (string)$n !== '203'))[0];
 Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, (string)$andere, true);
 check(Anrufe::meinTelefon($amPlatz('admin', 'p1'), $cfgA) === (string)$andere && Anrufe::platzTelefon($amPlatz('admin', 'p1'), $cfgA) === (string)$andere, 'Hot Desking: Telefon des Arbeitsplatzes geht vor');
@@ -284,12 +284,72 @@ check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === '', 'Hot Desking: 
 check(str_contains(Anrufe::waehlen($k, $cfgA, '+49 30 1234567'), 'Telefon 203 klingelt'), 'Wählen');
 check($gesendet[0][0] === 'Originate' && $gesendet[0][1]['Channel'] === 'PJSIP/203' && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Context'] === 'kfx-phone-local', 'Originate-Auftrag');
 wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567;Hangup'), 'Ungültige Nummer');
+// Warteschlange an/ab: Zustand aus QueueStatus, Umschalten für das eigene Telefon (wie die Taste am Telefon)
+$mit = Anrufe::auswerten($neb, $kan, $ger, [['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'PJSIP/201', 'stateinterface' => 'PJSIP/201', 'paused' => '0'],
+    ['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'PJSIP/203', 'stateinterface' => 'PJSIP/203', 'paused' => '1'], ['event' => 'QueueMember', 'queue' => 'andere', 'location' => 'PJSIP/204', 'paused' => '1']]);
+check(array_column($mit['telefone'], 'schlange') === ['an', '', 'ab', ''], 'Warteschlange: angemeldet, abgemeldet, kein Mitglied');
+$gesendet = [];
+check(str_contains(Anrufe::warteschlange($k, $cfgA, false), 'Telefon 203 ist von der Warteschlange abgemeldet') && $gesendet[0] === ['QueuePause', ['Interface' => 'PJSIP/203', 'Paused' => 'true', 'Reason' => 'Praxisherz']], 'Warteschlange abmelden');
+check(str_contains(Anrufe::warteschlange($k, $cfgA, true), 'angemeldet') && $gesendet[1][1]['Paused'] === 'false', 'Warteschlange anmelden');
+Anrufe::$ami = fn() => [['response' => 'Error', 'message' => 'Interface not found']];
+$abgelehnt = ''; try { Anrufe::warteschlange($k, $cfgA, false); } catch (RuntimeException $e) { $abgelehnt = $e->getMessage(); }
+check(str_contains($abgelehnt, 'gehört nicht zur Warteschlange'), 'Telefon nicht in der Warteschlange');
+// Beim Abmelden am PC: nur mit eingeschalteter Einstellung; die nächste Anmeldung an dem Telefon meldet es wieder an
+$gesendet = [];
+Anrufe::$ami = function (string $name, array $felder) use (&$gesendet) { $gesendet[] = [$name, $felder]; return [['response' => 'Success']]; };
+check(!Anrufe::abmeldenAn() && Anrufe::beimAbmelden($k, $cfgA) === '' && $gesendet === [], 'Abmelden am PC: ohne Einstellung nichts');
+Anrufe::abmeldenSetzen(true);
+check(Anrufe::abmeldenAn() && Anrufe::beimAbmelden($k, $cfgA) === '203' && $gesendet[0] === ['QueuePause', ['Interface' => 'PJSIP/203', 'Paused' => 'true', 'Reason' => 'Praxisherz']], 'Abmelden am PC meldet das Telefon ab');
+check(Anrufe::nachAnmeldung($k, $cfgA) === '203' && $gesendet[1][1]['Paused'] === 'false' && Anrufe::nachAnmeldung($k, $cfgA) === '', 'Nächste Anmeldung meldet es einmal wieder an');
+Anrufe::beimAbmelden($k, $cfgA);
+Anrufe::warteschlange($k, $cfgA, false);
+check(Anrufe::nachAnmeldung($k, $cfgA) === '', 'Von Hand abgemeldet bleibt abgemeldet');
+check(strlen(Anrufe::abmeldenMarke('abc')) === 64 && Anrufe::abmeldenMarke('abc') !== Anrufe::abmeldenMarke('abd'), 'Marke je Sitzung');
+Anrufe::abmeldenSetzen(false);
+check(!Anrufe::abmeldenAn(), 'Einstellung wieder aus');
+// Rufgruppen folgen der Person: Wunsch je Person; Telefon des Arbeitsplatzes wird an-, das vorige abgemeldet (Anlage nachgestellt)
+$grStand = ['201' => ['normal' => false, 'specialist' => false], '202' => ['normal' => true, 'specialist' => false], '203' => ['normal' => false, 'specialist' => false], '204' => ['normal' => false, 'specialist' => false]];
+$grAuftraege = [];
+Anrufe::$gruppen = function (string $was, array $p) use (&$grStand, &$grAuftraege) {
+    if ($was === 'lesen') {
+        $t = [];
+        foreach ($grStand as $nr => $g) $t[] = ['nummer' => (string)$nr, 'name' => 'x', 'normal' => ['zugelassen' => true, 'standard' => (string)$nr === '202', 'jetzt' => $g['normal']],
+            'specialist' => ['zugelassen' => (string)$nr !== '204', 'standard' => false, 'jetzt' => $g['specialist']]];
+        return ['ok' => true, 'bereit' => true, 'revision' => 'r' . count($grAuftraege), 'telefone' => $t];
+    }
+    $grAuftraege[] = $p['nummer'] . ':' . $p['gruppe'] . ':' . $p['an'] . ':' . $p['revision'];
+    $grStand[$p['nummer']][$p['gruppe']] = $p['an'] === '1';
+    return 'ok';
+};
+check(Anrufe::folgen($k, $cfgA) === '' && $grAuftraege === [], 'Rufgruppen folgen: ohne Wunsch nichts');
+check(str_contains(Anrufe::folgenSetzen($k, $cfgA, true, true), 'Telefon 203 klingelt jetzt') && $grAuftraege === ['203:normal:1:r0', '203:specialist:1:r1'], 'Rufgruppen folgen: eigenes Telefon angemeldet (je Schritt neue Revision)');
+check(Anrufe::folgen($k, $cfgA) === '203' && count($grAuftraege) === 2, 'Rufgruppen folgen: gleiches Telefon, nichts zu tun');
+// Platzwechsel: Telefon des Arbeitsplatzes p3 ist 204 (ROT dort nicht zugelassen); das vorige 203 wird abgemeldet
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p3'), $cfgA, '204', true);
+check(Anrufe::folgen($amPlatz('admin', 'p3'), $cfgA) === '204' && array_slice($grAuftraege, 2) === ['203:normal:0:r2', '203:specialist:0:r3', '204:normal:1:r4'] && $grStand['204']['specialist'] === false, 'Rufgruppen folgen: Platzwechsel');
+// Zweite Person mit demselben Wunsch am selben Telefon: Abmelden der ersten lässt es angemeldet; Standard-Telefone bleiben immer
+Anrufe::folgenSetzen($amPlatz('carla', 'p3'), $cfgA, true, false);
+$vorher = count($grAuftraege);
+check(Anrufe::folgenEnde($amPlatz('admin', 'p3')) === '204' && count($grAuftraege) === $vorher && $grStand['204']['normal'] === true, 'Rufgruppen folgen: andere Person sitzt noch dort');
+check(Anrufe::folgenEnde($amPlatz('carla', 'p3')) === '204' && $grStand['204']['normal'] === false && Anrufe::folgenEnde($amPlatz('carla', 'p3')) === '', 'Rufgruppen folgen: Abmelden am PC meldet das Telefon ab');
+Anrufe::meinTelefonSetzen($amPlatz('carla', 'p4'), $cfgA, '202', true);
+Anrufe::folgen($amPlatz('carla', 'p4'), $cfgA);
+$vorher = count($grAuftraege);
+check(Anrufe::folgenEnde($amPlatz('carla', 'p4')) === '202' && count($grAuftraege) === $vorher && $grStand['202']['normal'] === true, 'Rufgruppen folgen: Standard-Telefon bleibt angemeldet');
+check(str_contains(Anrufe::folgenSetzen($k, $cfgA, false, false), 'folgen Ihnen nicht mehr') && Anrufe::folgenWunsch('admin') === ['normal' => false, 'specialist' => false, 'telefon' => ''], 'Rufgruppen folgen: ausgeschaltet');
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p3'), $cfgA, '', true); Anrufe::meinTelefonSetzen($amPlatz('carla', 'p4'), $cfgA, '', true);
+Anrufe::$gruppen = null;
+$html = Ansicht::rufgruppen(['bereit' => true, 'bestaetigt' => true, 'revision' => 'r', 'stand' => 's', 'telefone' => [], 'folgen' => ['normal' => true, 'specialist' => false], 'mein' => '203'], 'x', false, null, null);
+check(str_contains($html, 'name="aktion" value="rufgruppen-folgen"') && str_contains($html, 'name="normal" value="1" checked') && !str_contains($html, 'name="specialist" value="1" checked') && str_contains($html, 'Ihr Telefon jetzt: 203'), 'Rufgruppen folgen: Karte auf der Seite');
+$html = Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null, null, '', 'ab');
+check(str_contains($html, 'name="aktion" value="warteschlange"') && str_contains($html, 'Warteschlange: abgemeldet') && str_contains($html, 'name="an" value="1"') && str_contains($html, '>Anmelden</button>'), 'Knopf Warteschlange an/ab');
+check(!str_contains(Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null), 'value="warteschlange"'), 'Ohne Recht oder Mitgliedschaft kein Knopf');
 Anrufe::$ami = null;
 // Seite „Telefonanlage“ für Admins: offene Kanäle (ohne Rufnummern) und Knopf mit Rückfrage.
 $html = Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true, 'gespraeche' => 2], true, false, null, null, '/anlage',
     [['kanal' => 'PJSIP/l2-0000000a', 'kontext' => 'kfx-trunk-in', 'zustand' => 'Up', 'dauer' => 5400]], $k->csrf());
 check(str_contains($html, 'Offene Kanäle (1)') && str_contains($html, 'PJSIP/l2-0000000a') && str_contains($html, '1 Std. 30 Min.') && str_contains($html, 'value="kanaele-beenden"')
-    && str_contains($html, 'data-loeschen="Alle offenen Gespräche und Faxe beenden?"'), 'Offene Kanäle mit Knopf');
+    && str_contains($html, 'data-frage="Alle offenen Gespräche und Faxe beenden?"'), 'Offene Kanäle mit Knopf');
 check(!str_contains(Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true], true, false, null, null, '/anlage'), 'kanaele-beenden'), 'Ohne Admin kein Knopf');
 check(str_contains(Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true], true, false, null, null, '/anlage', [], $k->csrf()), 'Keine offenen Kanäle.'), 'Keine offenen Kanäle');
 
@@ -334,9 +394,9 @@ file_put_contents("$dir/daten/kienzlefon/vorgaenge/$vid.json.enc", '{}');
 $los = microtime(true) + 1.0;
 $arbeiter = [];
 for ($n = 0; $n < 8; $n++) {
-    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Kienzle.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
-        . ' use KienzleTelefon\{Anlage, Anrufe, Vorgaenge}; Anlage::$data = ' . var_export("$dir/daten", true) . ';'
-        . ' $k = new KienzleModul("telefon", ' . var_export(['KIENZLE_BENUTZER' => "person$n"] + $server, true) . ', ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
+    $code = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
+        . ' use PraxisherzTelefon\{Anlage, Anrufe, Vorgaenge}; Anlage::$data = ' . var_export("$dir/daten", true) . ';'
+        . ' $k = new PraxisherzModul("telefon", ' . var_export(['PRAXISHERZ_BENUTZER' => "person$n"] + $server, true) . ', ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' while (microtime(true) < ' . var_export($los, true) . ') usleep(500);'
         . ' for ($i = 0; $i < 5; $i++) { Vorgaenge::kommentieren($k, ' . var_export($vid, true) . ', "Notiz ' . $n . '-$i"); Vorgaenge::anliegenAbhaken($k, ' . var_export($vid, true) . ', ' . $n . ' * 5 + $i, true);'
         . ' Vorgaenge::dringend(' . var_export($vid, true) . ', true); Anrufe::meinTelefonSetzen($k, ' . var_export($cfgA, true) . ', "20" . ($i % 4 + 1)); }';

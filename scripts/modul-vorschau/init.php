@@ -1,11 +1,11 @@
 <?php
-// Legt erfundene Beispieldaten für die Vorschau von Terminzettel, Signatur, QM, Fax, Telefon und Homepage an: php scripts/modul-vorschau/init.php  (Ziel $VORSCHAU_DATEN, Standard /tmp/modul-vorschau)
+// Legt erfundene Beispieldaten für die Vorschau von Terminzettel, Signatur, QM, Telefon und Homepage an: php scripts/modul-vorschau/init.php  (Ziel $VORSCHAU_DATEN, Standard /tmp/modul-vorschau)
 $root = dirname(__DIR__, 2);
 $ziel = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
-foreach (['signatur', 'terminzettel', 'qm', 'tasks', 'personal', 'fax', 'telefon', 'homepage', 'austausch', 'schluessel'] as $m) if (!is_dir("$ziel/$m")) mkdir("$ziel/$m", 0755, true);
-putenv("KIENZLE_DATEN=$ziel/signatur");
+foreach (['signatur', 'terminzettel', 'qm', 'tasks', 'personal', 'telefon', 'homepage', 'austausch', 'schluessel'] as $m) if (!is_dir("$ziel/$m")) mkdir("$ziel/$m", 0755, true);
+putenv("PRAXISHERZ_DATEN=$ziel/signatur");
 require $root . '/modules/signatur/src/bootstrap.php';
-use KienzleSignatur\{Pad, Seite, Speicher};
+use PraxisherzSignatur\{Pad, Seite, Speicher};
 Speicher::$data = "$ziel/signatur";
 $pdo = Speicher::pdo();
 if (!(int)$pdo->query('SELECT COUNT(*) FROM pads')->fetchColumn()) {
@@ -35,12 +35,12 @@ if (!is_file("$ziel/signatur/vorschau/1.png") && function_exists('imagecreatetru
 }
 
 // QM: Handbuch mit erfundenen Dokumenten in allen Zuständen
-require $root . '/core/php/modul/Kienzle.php';
+require $root . '/core/php/modul/Praxisherz.php';
 require $root . '/modules/qm/src/bootstrap.php';
-$_SERVER['KIENZLE_PFAD'] = '/qm';
-KienzleQm\Speicher::$data = "$ziel/qm";
-if (!(int)KienzleQm\Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fetchColumn()) {
-    $q = 'KienzleQm\Dokumente';
+$_SERVER['PRAXISHERZ_PFAD'] = '/qm';
+PraxisherzQm\Speicher::$data = "$ziel/qm";
+if (!(int)PraxisherzQm\Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fetchColumn()) {
+    $q = 'PraxisherzQm\Dokumente';
     $arzt = ['login' => 'anna', 'name' => 'Dr. med. Erika Beispiel'];
     $ben = ['login' => 'ben', 'name' => 'Ben Beispiel'];
     $personen = [['login' => 'carla', 'name' => 'Carla Muster'], ['login' => 'dana', 'name' => 'Dana Beispiel'], ['login' => 'emil', 'name' => 'Emil Muster'], ['login' => 'ben', 'name' => 'Ben Beispiel']];
@@ -63,7 +63,7 @@ if (!(int)KienzleQm\Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fe
     $q::vidieren($b, $arzt, 'EB', time() - 2 * 86400);
     $q::vorlegen([$b], ['carla', 'dana', 'emil'], array_map(fn($p) => $p + ['gruppen' => []], $personen), date('Y-m-d', time() + 12 * 86400), $arzt, time() - 2 * 86400);
     $q::gelesen($b, (int)$q::dokument($b)['gueltig'], ['login' => 'dana', 'name' => 'Dana Beispiel'], time() - 86400);
-    $c = $q::anlegen(['titel' => 'Notfallplan Anaphylaxie', 'ordner' => $o['3 Notfallmanagement'], 'tags' => 'Notfall, Einarbeitung', 'inhalt' => KienzleQm\Gerueste::alle()['notfall']['inhalt']], $arzt, '', $t);
+    $c = $q::anlegen(['titel' => 'Notfallplan Anaphylaxie', 'ordner' => $o['3 Notfallmanagement'], 'tags' => 'Notfall, Einarbeitung', 'inhalt' => PraxisherzQm\Gerueste::alle()['notfall']['inhalt']], $arzt, '', $t);
     $q::vidieren($c, $arzt, 'EB', $t);
     $q::vorlegen([$c], ['carla'], array_map(fn($p) => $p + ['gruppen' => []], $personen), date('Y-m-d', time() - 2 * 86400), $arzt, $t);
     $d = $q::anlegen(['titel' => 'Desinfektionsmittelliste', 'ordner' => $o['2 Hygiene und Medizinprodukte'], 'tags' => 'Hygiene', 'pruef_monate' => 12, 'inhalt' => '<table><tr><th>Bereich</th><th>Mittel</th></tr><tr><td>Hände</td><td>[Präparat]</td></tr><tr><td>Flächen</td><td>[Präparat]</td></tr></table>'], $ben, '', $t);
@@ -72,7 +72,7 @@ if (!(int)KienzleQm\Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fe
     $q::einreichen($e, $ben);
     $q::anlegen(['titel' => 'Aufbereitung Instrumente', 'ordner' => $o['2 Hygiene und Medizinprodukte'], 'tags' => 'Medizinprodukte', 'inhalt' => '<p>[Entwurf]</p>'], $ben);
     foreach (['Aufgaben und Verantwortlichkeiten' => '1 Praxisführung und Organisation', 'Datenschutz am Empfang' => '5 Datenschutz und Informationssicherheit', 'Einarbeitung neuer Mitarbeitender' => '8 Mitarbeitende und Einarbeitung'] as $titel => $ord) {
-        $g = array_values(array_filter(KienzleQm\Gerueste::alle(), fn($x) => $x['titel'] === $titel))[0];
+        $g = array_values(array_filter(PraxisherzQm\Gerueste::alle(), fn($x) => $x['titel'] === $titel))[0];
         $x = $q::anlegen(['titel' => $titel, 'ordner' => $o[$ord], 'tags' => $g['tags'], 'inhalt' => $g['inhalt']], $arzt, '', $t);
         $q::vidieren($x, $arzt, 'EB', $t + 600);
     }
@@ -98,15 +98,15 @@ if (!is_file("$ziel/austausch/fragebogen_qm/befragung.json")) {
     file_put_contents("$ziel/austausch/fragebogen_qm/befragung.json", json_encode(['format' => 1, 'an' => true, 'stand' => date('Y-m-d'), 'fragen' => array_map(fn($id, $t) => ['id' => $id, 'text' => $t], array_keys($bfFragen), $bfFragen),
         'zeit' => ['30' => $bfZeit(21, 3.4, 3.3, [3.6, 2.9, 3.7, 3.5]), '90' => $bfZeit(64, 3.4, 3.3, [3.6, 2.7, 3.7, 3.4]), '365' => $bfZeit(218, 3.3, 3.3, [3.5, 2.7, 3.6, 3.4]), 'alle' => $bfZeit(257, 3.3, null, [3.5, 2.7, 3.6, 3.4])],
         'quartale' => $bfQ], JSON_UNESCAPED_UNICODE));
-    KienzleQm\Befragung::zieleSpeichern(['gesamt' => '3,5', 'warten' => '3,0', 'team' => '3,5', 'erklaert' => '3,5']);
+    PraxisherzQm\Befragung::zieleSpeichern(['gesamt' => '3,5', 'warten' => '3,0', 'team' => '3,5', 'erklaert' => '3,5']);
     $bfWer = ['login' => 'anna', 'name' => 'Dr. med. Erika Beispiel'];
-    KienzleQm\Befragung::massnahmeSpeichern(0, ['titel' => 'Termine am Montagvormittag entzerren (längere Abstände)', 'frage' => 'warten', 'beschlossen' => date('Y-m-d', time() - 20 * 86400), 'zustaendig' => 'Carla Muster',
+    PraxisherzQm\Befragung::massnahmeSpeichern(0, ['titel' => 'Termine am Montagvormittag entzerren (längere Abstände)', 'frage' => 'warten', 'beschlossen' => date('Y-m-d', time() - 20 * 86400), 'zustaendig' => 'Carla Muster',
         'pruefung' => date('Y-m-d', time() + 70 * 86400)], $bfWer);
-    KienzleQm\Befragung::massnahmeSpeichern(0, ['titel' => 'Bei Verzögerung über 20 Minuten im Wartezimmer Bescheid geben', 'frage' => 'warten', 'beschlossen' => date('Y-m-d', time() - 60 * 86400), 'zustaendig' => 'Dana Beispiel',
+    PraxisherzQm\Befragung::massnahmeSpeichern(0, ['titel' => 'Bei Verzögerung über 20 Minuten im Wartezimmer Bescheid geben', 'frage' => 'warten', 'beschlossen' => date('Y-m-d', time() - 60 * 86400), 'zustaendig' => 'Dana Beispiel',
         'pruefung' => date('Y-m-d', time() - 2 * 86400)], $bfWer);
-    $bfId = KienzleQm\Befragung::massnahmeSpeichern(0, ['titel' => 'Merkblatt „Ihr Rezept“ am Empfang auslegen', 'frage' => 'erklaert', 'beschlossen' => date('Y-m-d', time() - 150 * 86400), 'zustaendig' => 'Ben Beispiel',
+    $bfId = PraxisherzQm\Befragung::massnahmeSpeichern(0, ['titel' => 'Merkblatt „Ihr Rezept“ am Empfang auslegen', 'frage' => 'erklaert', 'beschlossen' => date('Y-m-d', time() - 150 * 86400), 'zustaendig' => 'Ben Beispiel',
         'pruefung' => date('Y-m-d', time() - 60 * 86400)], $bfWer);
-    KienzleQm\Befragung::massnahmeSpeichern($bfId, ['status' => 'erledigt', 'ergebnis' => 'Frage „erklärt“ von 3,2 auf 3,4 gestiegen'] + KienzleQm\Befragung::massnahme($bfId), $bfWer, date('Y-m-d', time() - 58 * 86400));
+    PraxisherzQm\Befragung::massnahmeSpeichern($bfId, ['status' => 'erledigt', 'ergebnis' => 'Frage „erklärt“ von 3,2 auf 3,4 gestiegen'] + PraxisherzQm\Befragung::massnahme($bfId), $bfWer, date('Y-m-d', time() - 58 * 86400));
 }
 
 require __DIR__ . '/init-fax-telefon.php';
@@ -114,9 +114,9 @@ echo "Daten in $ziel\n";
 
 // Homepage: Mitteilungen (erfunden); Urlaub mit Vertretung kommt aus den Öffnungszeiten der Basis (unten)
 require $root . '/modules/homepage/src/bootstrap.php';
-KienzleHomepage\Speicher::$data = "$ziel/homepage";
-if (!KienzleHomepage\Mitteilungen::alle()) {
-    $mt = 'KienzleHomepage\Mitteilungen';
+PraxisherzHomepage\Speicher::$data = "$ziel/homepage";
+if (!PraxisherzHomepage\Mitteilungen::alle()) {
+    $mt = 'PraxisherzHomepage\Mitteilungen';
     $mt::speichern(0, ['art' => 'impfstoff', 'titel' => 'Grippeimpfstoff ist lieferbar', 'text' => 'Bitte vereinbaren Sie einen Termin.', 'orte' => ['kasten']], 'anna');
     $mt::speichern(0, ['art' => 'frei', 'titel' => 'Neue Telefonzeiten ab Januar', 'text' => 'Mittwochs erreichen Sie uns dann auch nachmittags.', 'orte' => ['leiste']], 'anna');
     $mt::speichern(0, ['art' => 'frei', 'titel' => 'Praxisteam sucht Verstärkung', 'orte' => ['fenster']], 'anna', false);
@@ -148,3 +148,6 @@ require __DIR__ . '/init-fragebogen.php';
 
 // Sono: Geräte, Untersuchungen mit gezeichneten Beispielbildern, Voruntersuchungen
 require __DIR__ . '/init-sono.php';
+
+// Dokumente: erfundene Briefe im Posteingang (dringend, beim Arzt, Werbung)
+require __DIR__ . '/init-dokumente.php';

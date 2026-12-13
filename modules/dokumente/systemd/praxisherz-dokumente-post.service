@@ -1,0 +1,32 @@
+# Praxisherz, Modul dokumente: E-Mail- und KIM-Postfächer abrufen und Anhänge in den Posteingang legen (nur wenn unter Einstellungen
+# ein Postfach eingeschaltet ist; Marke post.an). Braucht das Netz: Mailserver bzw. KIM-Clientmodul im Praxisnetz.
+[Unit]
+Description=Praxisherz Modul dokumente (E-Mail und KIM abrufen)
+ConditionPathExists=/var/lib/praxisherz/dokumente/post.an
+
+[Service]
+Type=oneshot
+User=ph-dokumente
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/dokumente
+ExecStart=/usr/bin/php /opt/praxisherz/dokumente/current/lib/haken.php post
+UMask=0077
+TimeoutStartSec=30min
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/dokumente

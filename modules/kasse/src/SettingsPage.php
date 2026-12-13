@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleKasse;
+namespace PraxisherzKasse;
 
 /**
  * JSON-Aktionen der Einstellungsseite. Angemeldet wird über Praxisherz: Admins des Moduls dürfen alles,
@@ -30,7 +30,7 @@ final class SettingsPage {
 
     private function who(): string { return (string)preg_replace('/[^A-Za-z0-9_.-]/', '', Suite::modul()->benutzer()); }
 
-    /** $csrf: Kopfzeile X-Kienzle-Csrf bzw. X-CSRF-Token des Browsers (Marke von Praxisherz für dieses Modul). */
+    /** $csrf: Kopfzeile X-Praxisherz-Csrf bzw. X-CSRF-Token des Browsers (Marke von Praxisherz für dieses Modul). */
     public function handle(string $action, array $input, ?string $csrf): array {
         $k = Suite::modul();
         if ($k->benutzer() === '') throw new Problem('Bitte über Praxisherz anmelden.', 401);
@@ -106,11 +106,13 @@ final class SettingsPage {
         $tools = [];
         foreach (['pdftotext' => '/usr/bin/pdftotext', 'lp' => '/usr/bin/lp', 'rsvg-convert' => '/usr/bin/rsvg-convert', 'qpdf' => '/usr/bin/qpdf'] as $name => $path) $tools[$name] = is_executable($path);
         $broken = Settings::read($this->base) && $config === $this->base;
-        return ['sections' => Settings::view($config), 'tools' => $tools + ['gd' => extension_loaded('gd')],
+        $abschnitte = Settings::view($config);
+        return ['sections' => $abschnitte, 'tools' => $tools + ['gd' => extension_loaded('gd')],
             'base_url' => $config->get('app', 'base_url'), 'base' => Suite::base(), 'version' => Module::version(),
             'mode' => $config->get('sumup', 'mode'), 'fhir_mode' => $config->get('fhir', 'mode'),
             'connections' => ['t2med' => Suite::connected('t2med'), 'mail' => Suite::connected('mail'), 'ablage' => Suite::connected('ablage')],
             'warning' => $broken ? 'Gespeicherte Einstellungen passen nicht zur aktuellen Version und werden ignoriert. Bitte die Bereiche prüfen und neu speichern.' : null,
+            'aufrufzeiten' => (new Aufrufzeiten($config->get('app', 'state_dir')))->liste(),
             'invoice_printer' => Module::invoicePrinter($config), 'letter_printer' => Module::letterPrinter($config), 'setup' => Module::overview($config)];
     }
 

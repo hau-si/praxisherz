@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-namespace KienzleSignatur;
+namespace PraxisherzSignatur;
 
 /**
  * Rechnungsversand: Eine Einzelauswahl mit der Bedeutung „Rechnungsversand“ (Baustein-Feld versand: je Möglichkeit post | postdup | emailsms | emailgeb | email)

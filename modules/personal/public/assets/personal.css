@@ -34,12 +34,8 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .pe-aktekopf { display: flex; align-items: center; gap: 14px; }
 .pe-aktekopf h2 { margin: 0 0 2px; font-size: 20px; }
 
-/* Reiter der Akte und Unterzeile der Seite */
-.pe-reiter, .pe-unter { display: flex; gap: 18px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin: 14px 0 16px; }
-.pe-unter { margin-top: 0; }
-.pe-reiter a, .pe-unter a { padding: 8px 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: #5c6e69; font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.pe-reiter a:hover, .pe-unter a:hover { color: var(--teal); }
-.pe-reiter a.on, .pe-unter a.on { color: var(--teal); border-bottom-color: var(--teal); }
+/* Reiter der Akte (Bauteil .vg-reiter der Basis) und Unterzeile der Seite (nav.unter-reiter der Basis) */
+.pe-reiter { margin: 14px 0 16px; }
 
 /* Kennzahlen */
 .pe-werte { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 8px 0 4px; }
@@ -89,6 +85,13 @@ details.pe-gespraech { margin: 8px 0; }
 .pe-ablage svg { vertical-align: -4px; }
 .pe-ablage-stand { margin: 10px 0 0; font-size: 14px; }
 .pe-ablage-stand.fehler { color: #993d2b; }
+.pe-nw-neu { border: 1px solid #b9c7c3; border-radius: 12px; padding: 4px 16px 12px; margin: 14px 0; background: #f1f5f4; }
+.pe-nw-neu h3 { margin-top: 10px; }
+.pe-stunden .tag { margin-left: 4px; }
+.pe-doksuche input[type="search"] { max-width: 320px; }
+ul.pe-doks[hidden], .pe-dok-kat[hidden] { display: none; }
+a.pe-dok { white-space: nowrap; }
+a.pe-dok svg { vertical-align: -3px; }
 
 /* Tabellen */
 tr.pe-gilt td { background: #f3faf7; }
@@ -202,6 +205,7 @@ table.pe-plan { border-collapse: collapse; width: 100%; }
 .pe-plan .s, .pe-tage .s, .pe-legende i.s { background: #a3d0c2; }
 .pe-plan .zu, .pe-tage .zu, .pe-legende i.zu { background: #f9e4df; }
 .pe-plan .ft, .pe-tage .ft, .pe-legende i.ft { background: #e6eefb; }
+.pe-tage .sp, .pe-legende i.sp { box-shadow: inset 0 -3px 0 var(--error); }
 .pe-plan td.halb { background-size: 50% 100%; background-repeat: no-repeat; }
 .pe-plan td.u.halb { background: linear-gradient(90deg, var(--teal) 50%, transparent 50%); }
 .pe-plan td.g.halb { background: linear-gradient(90deg, #b7d3ef 50%, transparent 50%); }
@@ -462,3 +466,36 @@ table.pe-zettel tr.hin td { color: #5c6e69; font-style: italic; }
 .pe-rahmenzeile { margin: 4px 0 12px; }
 table.pe-zeiten-c td:last-child { min-width: 220px; }
 table.pe-zeiten-c .tag { white-space: nowrap; }
+
+/* Monatsabschluss, Entscheidung „nicht werten“, Auffälligkeiten, Schutzzeit */
+.pe-abschluss { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #cad8d2; border-radius: 8px; background: #f3faf7; font-size: 14px; }
+.pe-abschluss form { margin: 0; }
+.pe-nicht { margin: 8px 0 0; }
+.pe-nicht input[type=text] { flex: 1 1 220px; min-width: 0; }
+.pe-auff li { align-items: center; }
+.pe-schutz { margin: 14px 0 0; padding: 10px 12px; border: 1px solid #cad8d2; border-radius: 8px; }
+.pe-schutz legend { font-size: 14px; font-weight: 600; padding: 0 6px; }
+@media (max-width: 760px) {
+  .pe-abschluss { align-items: flex-start; flex-direction: column; }
+}
+/* Checklisten (Einarbeitung, Austritt), Fortbildungsmeldungen, Team-Matrix, Zeugnis (Personal beta.47) */
+.pe-punkte .pe-erledigt .pe-was, .pe-punkte .pe-erledigt .pe-wann { color: #8a9b96; text-decoration: line-through; }
+.pe-punkte .pe-erledigt .pe-was small { text-decoration: none; }
+.pe-checkliste > summary .tag { margin-left: 6px; }
+.pe-meldungen .pe-antwort { color: #c0392b; }
+.pe-entscheid { flex: none; }
+.pe-entscheid > summary { list-style: none; cursor: pointer; display: inline-block; }
+.pe-entscheid > summary::-webkit-details-marker { display: none; }
+.pe-entscheid[open] { flex-basis: 100%; }
+.pe-entscheid form button { margin-right: 6px; }
+.pe-matrix td, .pe-matrix th { vertical-align: top; font-size: 13px; }
+.pe-matrix th small { font-weight: 400; color: #5c6e69; }
+.pe-personenwahl { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; }
+.pe-personenwahl > p { flex-basis: 100%; margin: 0 0 4px; }
+.pe-person-haken { display: inline-flex; align-items: center; gap: 6px; }
+.pe-stufen-wahl { border: 1px solid #b9c7c3; border-radius: 10px; padding: 6px 12px 10px; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pe-stufen-wahl legend { font-weight: 600; padding: 0 4px; }
+.pe-stufe { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid #b9c7c3; border-radius: 999px; cursor: pointer; margin: 0; }
+.pe-stufe:has(input:checked) { border-color: #16503f; background: #e5f3ed; font-weight: 600; }
+.pe-stufe input { margin: 0; }
+.pe-zeugnis textarea[data-pe-zeugnis-text] { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.5; }
