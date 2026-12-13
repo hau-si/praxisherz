@@ -7,7 +7,7 @@ namespace PraxisherzSignatur;
  * ruft nur diese Funktionen. Alle Eingaben werden hier geprüft; Fehler als InvalidArgumentException mit lesbarem Text.
  */
 final class Seite {
-    public const ARTEN = ['igel' => 'IGeL-Vertrag', 'aufklaerung' => 'Patientenaufklärung', 'datenschutz' => 'Datenschutzerklärung', 'sonstige' => 'Sonstiges Dokument'];
+    public const ARTEN = ['igel' => 'IGeL-Vertrag', 'aufklaerung' => 'Patientenaufklärung', 'datenschutz' => 'Datenschutzerklärung', 'sonstige' => 'Sonstiges Dokument', 'team' => 'Team und Praktikum (Erklärung)'];
     public const STATI = ['wartet' => 'Wartet auf Unterschrift', 'am_pad' => 'Wird am Pad unterschrieben', 'unterschrieben' => 'Unterschrieben', 'uebertragen' => 'In T2med abgelegt', 'fehler' => 'Fehler', 'abgebrochen' => 'Abgebrochen'];
     /** Platzhalter in Vertragstexten: {{name}} wird beim Anlegen des Vorgangs eingesetzt. */
     public const PLATZHALTER = ['patient' => 'Name des Patienten', 'datum' => 'Heutiges Datum', 'praxis' => 'Name der Praxis', 'leistung' => 'Leistung oder Thema', 'vorname' => 'Vorname des Patienten', 'nachname' => 'Nachname des Patienten', 'anrede' => 'Anrede: Herr oder Frau (nur wenn T2med das Geschlecht kennt)', 'briefanrede' => 'Briefanrede, z. B. Sehr geehrter Herr Mustermann', 'geburtsdatum' => 'Geburtsdatum des Patienten', 'telefon' => 'Telefonnummer des Patienten', 'email' => 'E-Mail-Adresse des Patienten', 'adresse' => 'Anschrift des Patienten', 'leistungen' => 'Liste der Leistungen mit Preisen (aus der Kasse, sonst die Leistung)', 'betrag' => 'Betrag in Euro'];
@@ -24,6 +24,12 @@ final class Seite {
             ['datenschutz', 'Datenschutzerklärung (Muster)', "Information zum Datenschutz\n\nPatient/in: {{patient}}\nDatum: {{datum}}\n\nIch habe die Informationen zur Verarbeitung meiner Gesundheitsdaten in der Praxis erhalten und zur Kenntnis genommen.\n\n{{praxis}}"],
         ];
     }
+
+    /**
+     * Muster für Erklärungen des Teams und der Praktikanten (Art „team“, ausgelöst im Modul Personal). Nur ein Gerüst: vor Gebrauch von
+     * der Praxis (ggf. juristisch) prüfen lassen.
+     */
+    public const TEAM_MUSTER = ['team', 'Schweigepflicht und Datenschutz (Team und Praktikum)', "Verpflichtung auf Schweigepflicht und Datenschutz\n\nName: {{patient}}\nDatum: {{datum}}\nPraxis: {{praxis}}\n\nIch verpflichte mich, über alles, was mir bei meiner Tätigkeit in der Praxis über Patientinnen und Patienten und ihre Angehörigen bekannt wird, Stillschweigen zu bewahren – auch gegenüber Familie und Freunden und auch nach dem Ende meiner Tätigkeit. Mir ist bekannt, dass eine Verletzung der Schweigepflicht strafbar ist (§ 203 Strafgesetzbuch).\n\nPersonenbezogene Daten, insbesondere Gesundheitsdaten, verarbeite ich nur, soweit es meine Aufgabe erfordert, und nur nach Weisung der Praxis. Ich gebe keine Daten, Unterlagen oder Fotos aus der Praxis weiter, nehme sie nicht mit und speichere sie nicht auf eigenen Geräten.\n\nIch wurde über die Regeln der Praxis zum Umgang mit Patientendaten unterrichtet und habe Gelegenheit gehabt, Fragen zu stellen."];
 
     private static function pdo(): \PDO { return Speicher::pdo(); }
 

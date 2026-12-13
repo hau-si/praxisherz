@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul personal: Lehrpraxis (Blockpraktikum, Famulatur, PJ) – Zeiträume, Höchstzahl, Sperren, Praxisurlaub, freie Wochen, Archiv, Dokumente. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
-use PraxisherzPersonal\{Lehrpraxis, Personal, Speicher, Urlaub};
+use PraxisherzPersonal\{Dokumente, Lehrpraxis, Personal, Speicher, Unterschrift, Urlaub};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -134,5 +134,42 @@ $lp = Lehrpraxis::person($lea);
 check($lp['vorname'] === 'Lea Marie' && $lp['art'] === 'famulatur' && $lp['email'] === 'lea@example.org' && array_map(fn($z) => [$z['von'], $z['bis'], $z['status']], $lp['zeiten']) === [['2027-10-04', '2027-10-15', 'anfrage'], ['2027-11-08', '2027-11-12', 'anfrage']]
     && str_contains($lp['notiz'], 'Semester: 7') && str_contains($lp['notiz'], 'Rettungsdienst') && str_contains($lp['notiz'], 'Wunsch 06.–10.09.2027 nicht eingetragen: Schon belegt'), 'Wochen zu Zeiträumen, belegter Wunsch in der Notiz: ' . json_encode($lp['zeiten']) . $lp['notiz']);
 check(!in_array('2027-10-04', json_decode(file_get_contents(Lehrpraxis::$austausch . '/freie-wochen.json'), true)['wochen'], true), 'angefragte Wochen sind nicht mehr frei');
+
+// ---- Schweigepflicht und Datenschutz am Pad (Modul Signatur): Auftrag hin, PDF zurück in die Akte ----
+Unterschrift::$austausch = "$dir/personal_signatur";
+check(!Unterschrift::da() && Unterschrift::einsammeln() === 0, 'ohne Modul Signatur geschieht nichts');
+$ohne = false;
+try { Unterschrift::auftrag('lehr:' . $mia); } catch (InvalidArgumentException) { $ohne = true; }
+check($ohne, 'Auftrag ohne Signatur abgelehnt');
+mkdir(Unterschrift::$austausch, 0770);
+$ben = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'mfa'], [], $erika);
+$k1 = Unterschrift::auftrag('lehr:' . $mia);
+$k2 = Unterschrift::auftrag('ma:' . $ben);
+$a1 = json_decode(file_get_contents(Unterschrift::$austausch . "/auftrag/$k1.json"), true);
+check($a1['name'] === 'Mia Beispiel' && $a1['kennung'] === $k1 && !isset($a1['ziel']) && (fileperms(Unterschrift::$austausch . "/auftrag/$k1.json") & 0777) === 0660, 'Auftrag mit Namen, ohne Ziel, 0660');
+check(Unterschrift::wartet('lehr:' . $mia) && Unterschrift::wartet('ma:' . $ben) && !Unterschrift::wartet('ma:999'), 'Unterschrift wartet');
+foreach (['lehr:0', 'ma:999', 'x:1', 'lehr:1/../2'] as $falsch) {
+    $f = false;
+    try { Unterschrift::auftrag($falsch); } catch (InvalidArgumentException) { $f = true; }
+    check($f, 'falsches Ziel abgelehnt: ' . $falsch);
+}
+mkdir(Unterschrift::$austausch . '/fertig', 0770);
+$fertig = static function (string $k, string $titel = 'Schweigepflicht und Datenschutz (Team und Praktikum)'): void {
+    file_put_contents(Unterschrift::$austausch . "/fertig/$k.pdf", '%PDF-1.4 erfunden ' . $k);
+    file_put_contents(Unterschrift::$austausch . "/fertig/$k.json", json_encode(['format' => 1, 'kennung' => $k, 'titel' => $titel, 'zeit' => 1795000000]));
+};
+$fertig($k1);
+$fertig($k2);
+$fertig('ffffffffffffffff');   // nie beauftragt: wird verworfen
+$vorher = count(Lehrpraxis::dokumente($mia));
+check(Unterschrift::einsammeln() === 2, 'zwei PDFs übernommen');
+$dl = Lehrpraxis::dokumente($mia);
+$neuD = $dl[0];
+check(count($dl) === $vorher + 1 && $neuD['kategorie'] === 'datenschutz' && str_contains($neuD['titel'], '(unterschrieben 18.11.2026)') && $neuD['name'] === 'Unterschriftenpad', 'Lehrpraxis: PDF bei der Person');
+$md = Dokumente::liste($ben);
+check(count($md) === 1 && $md[0]['kategorie'] === 'erklaerung', 'Personalakte: PDF unter Erklärungen');
+check(glob(Unterschrift::$austausch . '/fertig/*') === [] && !Unterschrift::wartet('lehr:' . $mia), 'Austauschordner leer, nichts wartet mehr');
+$fertig($k1);
+check(Unterschrift::einsammeln() === 0, 'dieselbe Kennung kein zweites Mal');
 
 echo "personal: Lehrpraxis in Ordnung\n";

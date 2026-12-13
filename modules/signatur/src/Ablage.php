@@ -15,7 +15,8 @@ class Ablage {
     public static string $austausch = '/var/spool/praxisherz/austausch/kasse_signatur';
 
     public const STATI = ['an_kasse' => 'An die Kasse übergeben – wird in T2med abgelegt …', 'erledigt' => 'In T2med abgelegt',
-        'fehler' => 'Ablage in T2med fehlgeschlagen', 'manuell' => 'Nicht automatisch in T2med abgelegt (kein T2med-Aufruf)'];
+        'fehler' => 'Ablage in T2med fehlgeschlagen', 'manuell' => 'Nicht automatisch in T2med abgelegt (kein T2med-Aufruf)',
+        'personal' => 'In der Akte im Modul Personal abgelegt'];
 
     /**
      * Ein Durchlauf: Antworten der Kasse übernehmen, dann offene unterschriebene Vorgänge ablegen.
@@ -36,9 +37,17 @@ class Ablage {
         $st = Speicher::pdo()->query("SELECT * FROM vorgaenge WHERE status='unterschrieben' AND ablage='' ORDER BY id LIMIT 20");
         foreach ($st->fetchAll() as $v) {
             $vid = (int)$v['id'];
-            Seite::einwilligungMerken($v, $jetzt);
             $pdf = Seite::pdfPfad($vid);
             if ($pdf === null) continue; // PDF entsteht noch (Pad-Dienst)
+            if ($v['quelle'] === 'personal') {
+                // Erklärung des Teams oder eines Praktikanten: nur an das Modul Personal, nie nach T2med, keine Einwilligung des Patienten.
+                try {
+                    if (Personalauftrag::abgeben($v, (string)file_get_contents($pdf), $jetzt)) { self::setzen($vid, 'uebertragen', 'personal', ''); $log[] = "Vorgang $vid: an Personal übergeben"; }
+                    else self::setzen($vid, 'unterschrieben', 'fehler', 'Das Modul Personal ist nicht erreichbar (Austauschordner fehlt). Das PDF liegt in der Signatur.');
+                } catch (\Throwable $e) { self::setzen($vid, 'unterschrieben', 'fehler', mb_substr($e->getMessage(), 0, 300)); }
+                continue;
+            }
+            Seite::einwilligungMerken($v, $jetzt);
             if (Rechnungsversand::melden($v)) $log[] = "Vorgang $vid: Rechnungsversand an die Kasse gemeldet";
             try {
                 if ($v['quelle'] === 'kasse') {

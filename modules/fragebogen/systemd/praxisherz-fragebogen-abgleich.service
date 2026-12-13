@@ -27,4 +27,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/fragebogen
+ReadWritePaths=/var/lib/praxisherz/fragebogen -/var/spool/praxisherz/austausch/fragebogen_homepage -/var/spool/praxisherz/austausch/fragebogen_qm -/var/spool/praxisherz/austausch/fragebogen_kasse -/var/spool/praxisherz/austausch/fragebogen_personal -/var/spool/praxisherz/austausch/fragebogen_signatur

@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.309
+
+- **Begleitend zu Personal 0.1.0-beta.54, Signatur 0.1.0-beta.88 und Fragebogen 0.1.0-beta.68:** Eintrag unter „Neu in Praxisherz“, Suchwörter
+  in der Seitenleiste (Schweigepflicht, Praktikanten im Urlaubsplan), Beschreibung des Austauschordners `personal_signatur` in
+  `docs/MODUL-SCHNITTSTELLE.md`. Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.308
 
 - **Begleitend zu Personal 0.1.0-beta.53 und Fragebogen 0.1.0-beta.67:** Eintrag unter „Neu in Praxisherz“, Beschreibung des Austauschordners

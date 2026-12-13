@@ -17,6 +17,7 @@ final class LehrAnsicht {
 
     public static function seite(array $get): string {
         $neuDa = Lehrpraxis::anmeldungenUebernehmen();
+        try { Unterschrift::einsammeln(); } catch (\Throwable) { /* Austauschordner nicht lesbar: beim nächsten Mal */ }
         Lehrpraxis::wochenMelden();
         $archiv = ($get['archiv'] ?? '') === '1';
         $heute = Lehrpraxis::heute();
@@ -157,7 +158,7 @@ final class LehrAnsicht {
         $o .= '</div>';
 
         // Dokumente
-        $o .= '<div class="card"><h3>Dokumente</h3>';
+        $o .= '<div class="card"><h3>Dokumente</h3>' . Ansicht::padKnopf('lehr:' . $p['id']);
         $doks = Lehrpraxis::dokumente($p['id']);
         if (!$doks) $o .= '<p class="muted leerstand">Noch keine Dokumente.</p>';
         else {

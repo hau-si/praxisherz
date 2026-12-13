@@ -1,5 +1,16 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.88
+
+- **Erklärungen für Team und Praktikum (Auftrag des Nutzers 13.12.2026):** Neue Vorlagenart „Team und Praktikum (Erklärung)“ mit dem Muster
+  „Schweigepflicht und Datenschutz (Team und Praktikum)“ (nur ein Gerüst, nicht rechtlich geprüft – bitte unter Vorlagen anpassen; DB 17 legt es
+  in vorhandenen Installationen einmal an). Ausgelöst wird es im Modul Personal (ab 0.1.0-beta.54): `/signatur/?personal=<Kennung>` löst den
+  Auftrag ein (`Personalauftrag`, höchstens eine Stunde alt, nur einmal) und schickt den Vorgang ans Pad des Arbeitsplatzes. Nach der
+  Unterschrift geht das PDF an Personal (Ablage „In der Akte im Modul Personal abgelegt“), nie nach T2med; keine Einwilligung, kein
+  Rechnungsversand. Vorlagen dieser Art stehen nicht in der Auswahl für Patienten. Austauschordner `personal_signatur`; der Pad-Dienst darf
+  dort schreiben.
+- Nur mit Tests geprüft; nicht am Pad, nicht auf der VM.
+
 ## 0.1.0-beta.87
 
 - **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-signatur` (vorher `ks-signatur`), Datenordner `/var/lib/praxisherz/signatur`, Dienste `praxisherz-signatur-…`, Programm unter `/opt/praxisherz/signatur`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.

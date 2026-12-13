@@ -808,10 +808,20 @@ final class Ansicht {
 
     private static function groesse(int $b): string { return $b >= 1048576 ? Personal::komma($b / 1048576, 1) . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
 
+    /** Knopf „Am Pad unterschreiben“ (Erklärung zu Schweigepflicht und Datenschutz über das Modul Signatur); leer ohne Signatur. */
+    public static function padKnopf(string $ziel): string {
+        if (!Unterschrift::da()) return '';
+        return '<div class="pe-padknopf">' . self::form('pad-unterschrift', ['ziel' => $ziel], 'inline')
+            . '<button class="secondary mit-icon">' . self::ico('unterschrift') . 'Schweigepflicht und Datenschutz am Pad unterschreiben</button></form>'
+            . (Unterschrift::wartet($ziel) ? ' <small class="muted">Unterschrift begonnen – das PDF erscheint hier, sobald es unterschrieben ist.</small>' : '')
+            . ' ' . self::hilfe('Öffnet das Modul Signatur mit der Vorlage der Art „Team und Praktikum“ und schickt sie ans Pad dieses Arbeitsplatzes. Das unterschriebene PDF wird hier abgelegt, nie in T2med.') . '</div>';
+    }
+
     private static function reiterDokumente(array $m): string {
         $hier = self::u('/team', ['id' => $m['id'], 'reiter' => 'dokumente']);
+        try { Unterschrift::einsammeln(); } catch (\Throwable) { /* Austauschordner nicht lesbar: beim nächsten Mal */ }
         $dok = Dokumente::liste($m['id']);
-        $o = '';
+        $o = self::padKnopf('ma:' . $m['id']);
         if (!$dok) $o .= '<p class="muted leerstand">Noch keine Dokumente. Arbeitsvertrag, Zeugnisse oder Zertifikate als PDF ablegen.</p>';
         $kat = '';
         $bearbeiten = (int)($_GET['dok'] ?? 0);
@@ -1210,7 +1220,7 @@ final class Ansicht {
                 $out[] = ['titel' => $n === 1 ? 'Eine gemeldete Fortbildung wartet auf Bestätigung' : $n . ' gemeldete Fortbildungen warten auf Bestätigung', 'text' => 'Unter Team → Fortbildungen bestätigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u('/team', ['ansicht' => 'fortbildungen'])];
             }
             if (self::$r['akte']) {
-                try { Lehrpraxis::anmeldungenUebernehmen(); } catch (\Throwable) { /* Austauschordner nicht lesbar: beim nächsten Mal */ }
+                try { Lehrpraxis::anmeldungenUebernehmen(); Unterschrift::einsammeln(); } catch (\Throwable) { /* Austauschordner nicht lesbar: beim nächsten Mal */ }
                 if (($n = Lehrpraxis::anfragen()) > 0) $out[] = ['titel' => $n === 1 ? 'Eine Anfrage für die Lehrpraxis' : $n . ' Anfragen für die Lehrpraxis', 'text' => 'Unter Team → Lehrpraxis prüfen und bestätigen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n,
                     'link' => self::u('/team', ['ansicht' => 'lehrpraxis'])];
             }

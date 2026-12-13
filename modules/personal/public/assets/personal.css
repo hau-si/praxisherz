@@ -534,3 +534,10 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 @media (max-width: 1250px) { .pe-lehr { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1000px) { .pe-lehrjahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .pe-lehrjahr { grid-template-columns: minmax(0, 1fr); } }
+
+/* Praktikanten der Lehrpraxis im Urlaubsplan (zuschaltbar) */
+.pe-plan .pr, .pe-legende i.pr { background: #1d2b27; color: #ffffff; }
+.pe-plan tr.pe-prakt th.n { font-weight: 400; }
+.pe-plan tr.pe-prakt th.n small { color: var(--muted); }
+.pe-praktwahl { margin: 8px 0 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.pe-praktwahl .pe-legende { margin: 0; }

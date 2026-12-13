@@ -13,6 +13,20 @@ final class UrlaubAnsicht {
     private static function h(string $t): string { return pe_h($t); }
     private static function u(array $q): string { return Ansicht::u('/urlaub', $q); }
     private static function darf(): bool { return Ansicht::$r['urlaub']; }
+
+    /**
+     * Praktikanten im Urlaubsplan zeigen? Nur mit dem Recht „Akten pflegen“ (wie Team → Lehrpraxis); `?prakt=1|0` schaltet,
+     * das Cookie `pe_prakt` merkt die Wahl je Browser (Vorgabe aus).
+     */
+    public static function praktikanten(): bool {
+        if (!Ansicht::$r['akte']) return false;
+        $w = $_GET['prakt'] ?? null;
+        if ($w === '1' || $w === '0') {
+            if (!headers_sent()) setcookie('pe_prakt', $w, ['expires' => $w === '1' ? time() + 365 * 86400 : 1, 'path' => pe_basis() . '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+            return $w === '1';
+        }
+        return ($_COOKIE['pe_prakt'] ?? '') === '1';
+    }
     private static function dm(string $d): string { return substr($d, 8, 2) . "." . substr($d, 5, 2) . "." . substr($d, 0, 4); }
 
     /** Was andere von einer Abwesenheit sehen: Urlaub ja, alles andere nur „abwesend“ (außer mit dem Recht „urlaub“ oder bei der eigenen). */
@@ -202,6 +216,22 @@ final class UrlaubAnsicht {
             }
             $o .= '</tr>';
         }
+        // Praktikanten der Lehrpraxis: nur auf Wunsch (Haken, je Browser gemerkt), zählen nie zur Besetzung, stempeln nicht.
+        $prakt = self::praktikanten();
+        if ($prakt) {
+            foreach (Lehrpraxis::imPlan($von, $bis) as $p) {
+                $o .= '<tr class="pe-prakt"><th class="n" scope="row">' . self::h($p['name']) . ' <small>(' . self::h(Lehrpraxis::KURZ[$p['art']] ?? 'Praktikum') . ')</small></th>';
+                foreach ($tage as $d) {
+                    $drin = false;
+                    foreach ($p['zeiten'] as [$zv, $zb]) if ($zv <= $d && $d <= $zb) $drin = true;
+                    $we = (int)date('N', strtotime($d . ' 12:00:00')) > 5 || isset($pt['feiertag'][$d]);
+                    $kl = $we ? 'we' : ($drin ? 'pr' : (isset($pt['zu'][$d]) ? 'zu' : ''));
+                    $text = $drin && !$we ? (Lehrpraxis::ARTEN[$p['art']] ?? 'Praktikum') : '';
+                    $o .= '<td' . ($kl !== '' ? ' class="' . $kl . '"' : '') . ($text !== '' ? ' title="' . self::h($text) . '">' . ($zeit === 'woche' ? self::h($text) : '<span class="sr-only">' . self::h($text) . '</span>') : '>') . '</td>';
+                }
+                $o .= '</tr>';
+            }
+        }
         $o .= '<tr class="da"><th class="n" scope="row">anwesend</th>';
         foreach ($tage as $d) {
             $b = Urlaub::besetzung($team, $d, $bel);
@@ -210,7 +240,12 @@ final class UrlaubAnsicht {
             $o .= '<td class="' . ($zu ? 'we' : ($k ? 'knapp' : '')) . '"' . ($k ? ' title="' . self::h('Mindestbesetzung: ' . Urlaub::knappText($k)) . '"' : '') . '>' . ($zu ? '' : $b['da']) . '</td>';
         }
         $o .= '</tr>';
-        return $o . '</tbody></table></div>' . self::legende(false, (bool)$mark)
+        $o .= '</tbody></table></div>';
+        if (!$mark && Ansicht::$r['akte']) {
+            $o .= '<p class="pe-praktwahl"><a href="' . self::h(self::u($q + $zq + ($zeit === 'woche' ? ['woche' => $von] : ['monat' => $monat]) + ['prakt' => $prakt ? 0 : 1])) . '">'
+                . ($prakt ? 'Praktikanten ausblenden' : 'Praktikanten der Lehrpraxis zeigen') . '</a>' . ($prakt ? ' <span class="pe-legende"><span><i class="pr"></i>Praktikum (zählt nicht zur Besetzung)</span></span>' : '') . '</p>';
+        }
+        return $o . self::legende(false, (bool)$mark)
             . ($mind ? '<p class="muted pe-klein">Rote Zahl: Mindestbesetzung unterschritten (verlangt: ' . self::h(Urlaub::mindestText()) . '). Der Hinweis am Feld nennt, wo es fehlt.</p>' : '') . '</section>';
     }
 

@@ -1,5 +1,20 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.54
+
+- **Schweigepflicht und Datenschutz am Pad (Auftrag des Nutzers 13.12.2026):** Knopf „Schweigepflicht und Datenschutz am Pad unterschreiben“
+  in der Personalakte (Reiter Dokumente) und bei der Person in der Lehrpraxis (Recht „Akten pflegen“, braucht das Modul Signatur ab 0.1.0-beta.88).
+  Der Knopf öffnet die Signatur mit der Vorlage „Team und Praktikum“ und schickt sie ans Pad. Das unterschriebene PDF kommt von selbst zurück:
+  in die Personalakte unter „Erklärungen (Schweigepflicht, Datenschutz)“ bzw. zur Person in der Lehrpraxis unter „Datenschutzerklärung“ –
+  nie nach T2med. Wohin ein PDF gehört, merkt sich nur Personal (`Unterschrift`, Einstellung `sig_auftraege`, höchstens 14 Tage);
+  unbekannte Rückmeldungen werden verworfen. Austauschordner `personal_signatur` (Format in `docs/MODUL-SCHNITTSTELLE.md`).
+- **Praktikanten im Urlaubsplan zuschaltbar (Auftrag des Nutzers):** Unter Urlaub → Urlaubsplan (Woche, Monat) mit dem Link
+  „Praktikanten der Lehrpraxis zeigen“ eine eigene Zeile je Person mit bestätigten Zeiträumen. Vorgabe aus, die Wahl merkt der Browser
+  (Cookie `pe_prakt`). Nur mit dem Recht „Akten pflegen“. Praktikanten zählen nicht zur Besetzung, stehen nicht im Dienstplan und stempeln nicht.
+- **Hintergrunddienst:** Der stündliche Dienst darf jetzt in seine Austauschordner schreiben (vorher nur die Webseite; freie Wochen und
+  Abwesenheiten wurden deshalb nur beim Öffnen einer Seite gemeldet).
+- Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem Pad.
+
 ## 0.1.0-beta.53
 
 - **Lehrpraxis: Anmeldung über den Fragebogen (Auftrag des Nutzers 13.12.2026):** Mit dem Modul Fragebogen (ab 0.1.0-beta.67) wählen

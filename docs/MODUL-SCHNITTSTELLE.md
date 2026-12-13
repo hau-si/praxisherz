@@ -399,6 +399,17 @@ Austauschordner `fragebogen_homepage` (beide Module melden ihn mit `[[exchange]]
 etwas geändert hat. Homepage liest nur, prüft den Link (https, Seite `/b`, Abdruck mit „.h“) und gibt ihn an das WordPress-Plugin. Keine Bewertungen,
 keine Schlüssel, keine Patientendaten in diesem Ordner.
 
+## Erklärungen am Pad (Personal ↔ Signatur)
+
+Austauschordner `personal_signatur` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
+
+- Personal legt `auftrag/<16 Hex>.json` ab: `{"format": 1, "kennung": "<16 Hex>", "name": "…", "vorname": "…", "nachname": "…", "zeit": 1700000000}`
+  und öffnet `/signatur/?personal=<kennung>`. Signatur löst den Auftrag einmal ein (höchstens eine Stunde alt), legt einen Vorgang mit der ersten
+  aktiven Vorlage der Art `team` an und löscht die Datei.
+- Nach der Unterschrift schreibt Signatur `fertig/<kennung>.pdf` und danach `fertig/<kennung>.json` (`{"format": 1, "kennung": "…",
+  "titel": "…", "zeit": …}`). Wohin das PDF gehört (Personalakte oder Person der Lehrpraxis), weiß nur Personal; unbekannte Kennungen verwirft es.
+  Nie nach T2med.
+
 ## Anmeldung zur Lehrpraxis (Personal ↔ Fragebogen)
 
 Austauschordner `fragebogen_personal` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).

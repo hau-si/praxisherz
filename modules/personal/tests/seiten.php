@@ -1140,6 +1140,14 @@ $o = aufruf($dir, $lp . '&archiv=1&q=beispielstadt', 'ben', 'eigenes,akte');
 check(str_contains($o, 'Geleisteter Zeitraum') && str_contains($o, 'Mia Beispiel') && str_contains($o, '0151 00000000') && str_contains($o, 'mia@example.org') && str_contains($o, 'Universität Beispielstadt') && !str_contains($o, 'Jonas'), 'Archiv mit Suche');
 // nicht im Alltag: weder Team-Liste noch Urlaubsplan noch Dienstplan kennen die Praktikanten
 foreach (['/personal/team', '/personal/urlaub', '/personal/dienstplan', '/personal/team?ansicht=zeiten'] as $seite) check(!str_contains(aufruf($dir, $seite, 'ben', 'eigenes,akte,zeiten,urlaub,dienstplan'), 'Mia Beispiel'), "$seite ohne Praktikanten");
+// Praktikanten im Urlaubsplan: nur auf Wunsch und nur mit dem Recht „Akten pflegen“; zählen nicht zur Besetzung.
+$up = '/personal/urlaub?zeit=woche&woche=' . $jahr . '-06-07';
+$o = aufruf($dir, $up, 'ben', 'eigenes,akte,urlaub');
+check(!str_contains($o, 'class="pe-prakt"') && str_contains($o, 'Praktikanten der Lehrpraxis zeigen'), 'Urlaubsplan: Praktikanten zuerst ausgeblendet');
+$o = aufruf($dir, $up . '&prakt=1', 'ben', 'eigenes,akte,urlaub');
+check(str_contains($o, 'class="pe-prakt"') && str_contains($o, 'Mia Beispiel') && str_contains($o, 'class="pr"') && str_contains($o, 'Praktikanten ausblenden'), 'Urlaubsplan: Praktikanten zugeschaltet');
+check(!str_contains(aufruf($dir, $up . '&prakt=1', 'ben', 'eigenes,urlaub'), 'class="pe-prakt"'), 'Urlaubsplan: ohne Recht „akte“ keine Praktikanten');
+
 check(str_contains(ort($post(['aktion' => 'lehr-person-loeschen', 'id' => (string)$lid])), 'ok=lehr-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM lehr_dokumente')->fetchColumn() === 0, 'Person mit Dokumenten gelöscht');
 
 echo "personal: Seiten in Ordnung\n";

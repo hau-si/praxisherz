@@ -162,6 +162,23 @@ final class Lehrpraxis {
      * Belegung je Werktag im Zeitraum: Datum → ['zu' => Name des Praxisurlaubs|null, 'sperre' => Grund|null, 'fest' => [Personen-ID …], 'anfrage' => [Personen-ID …]].
      * @return array<string,array{zu:?string,sperre:?string,fest:list<int>,anfrage:list<int>}>
      */
+    /**
+     * Bestätigte Zeiträume (geplant, geleistet) zwischen $von und $bis für die zuschaltbaren Zeilen im Urlaubsplan.
+     * @return list<array{id: int, name: string, art: string, zeiten: list<array{string,string}>}>
+     */
+    public static function imPlan(string $von, string $bis): array {
+        $st = self::pdo()->prepare("SELECT p.id, p.vorname, p.nachname, p.art, z.von, z.bis FROM lehr_zeiten z JOIN lehr_personen p ON p.id = z.person
+            WHERE z.status IN ('geplant', 'geleistet') AND z.bis >= ? AND z.von <= ? ORDER BY z.von, p.nachname, p.id");
+        $st->execute([$von, $bis]);
+        $o = [];
+        foreach ($st->fetchAll() as $r) {
+            $id = (int)$r['id'];
+            $o[$id] ??= ['id' => $id, 'name' => trim($r['vorname'] . ' ' . $r['nachname']), 'art' => (string)$r['art'], 'zeiten' => []];
+            $o[$id]['zeiten'][] = [(string)$r['von'], (string)$r['bis']];
+        }
+        return array_values($o);
+    }
+
     public static function belegung(string $von, string $bis, int $ohneZeitraum = 0): array {
         $zu = self::praxisurlaub();
         $sperren = self::sperren();

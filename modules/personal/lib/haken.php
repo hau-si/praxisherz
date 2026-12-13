@@ -28,7 +28,7 @@ try {
         try {
             foreach (\PraxisherzPersonal\Kette::stand() as $t => $s) echo 'personal: ' . $t . ' ' . ($s['ok'] ? $s['zahl'] . ' Zeilen, Prüfwert ' . ($s['kopf'] !== '' ? $s['kopf'] : '-') : 'KETTE VERÄNDERT ab Zeile ' . $s['fehler']) . "\n";
         } catch (\Throwable $e) { error_log('personal: Kette: ' . get_class($e)); }
-        try { \PraxisherzPersonal\Lehrpraxis::anmeldungenUebernehmen(); \PraxisherzPersonal\Lehrpraxis::wochenMelden(); } catch (\Throwable $e) { error_log('personal: Lehrpraxis: ' . get_class($e)); }
+        try { \PraxisherzPersonal\Lehrpraxis::anmeldungenUebernehmen(); \PraxisherzPersonal\Lehrpraxis::wochenMelden(); \PraxisherzPersonal\Unterschrift::einsammeln(); } catch (\Throwable $e) { error_log('personal: Lehrpraxis: ' . get_class($e)); }
         \PraxisherzPersonal\Urlaub::abwesendMelden();   // Vertretung beim Vidieren im Modul Dokumente: Zeitraum rückt jeden Tag weiter
         $an = Fristen::mailAdressen();
         if (!$an) exit(0);

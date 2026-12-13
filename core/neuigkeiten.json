@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.309",
+    "punkte": [
+      {
+        "titel": "Schweigepflicht am Pad unterschreiben",
+        "text": "In der Personalakte (Reiter Dokumente) und bei Praktikanten der Lehrpraxis: Ein Klick schickt die Erklärung zu Schweigepflicht und Datenschutz ans Unterschriftenpad. Das unterschriebene PDF landet von selbst in der Akte. Den Wortlaut passen Sie in der Signatur unter Vorlagen an.",
+        "link": "/personal/team?ansicht=lehrpraxis",
+        "modul": "personal"
+      },
+      {
+        "titel": "Praktikanten im Urlaubsplan",
+        "text": "Unter Urlaub → Urlaubsplan lassen sich die Praktikanten der Lehrpraxis zuschalten – als eigene Zeilen, ohne dass sie zur Besetzung zählen.",
+        "link": "/personal/urlaub",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.308",
     "punkte": [
       {

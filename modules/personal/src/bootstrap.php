@@ -18,6 +18,8 @@ $austausch = (string)getenv('PRAXISHERZ_PERSONAL_AUSTAUSCH');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzPersonal\Dienst::$austausch = $austausch;
 $austausch = (string)getenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_FRAGEBOGEN');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzPersonal\Lehrpraxis::$austausch = $austausch;
+$austausch = (string)getenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_SIGNATUR');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzPersonal\Unterschrift::$austausch = $austausch;
 $austausch = (string)getenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_DOKUMENTE');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzPersonal\Urlaub::$austauschDokumente = $austausch;
 

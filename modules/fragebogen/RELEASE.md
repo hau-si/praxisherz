@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.68
+
+- **Behoben: Abgleich-Dienst durfte nicht in die Austauschordner schreiben.** Der Dienst `praxisherz-fragebogen-abgleich` läuft mit
+  `ProtectSystem=strict` und hatte nur den eigenen Datenordner frei. Was er nach dem Ausfüllen meldet – Rechnungsversand an die Kasse, Zahlen
+  der Praxisbewertung an QM und Homepage, Anmeldungen zur Lehrpraxis an Personal –, kam deshalb nur an, wenn die Meldung von der Webseite aus
+  geschah („Geprüft – freigeben“). Jetzt stehen die Austauschordner in `ReadWritePaths`. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.67
 
 - **Neues Muster „Anmeldung Lehrpraxis“ (Auftrag des Nutzers 13.12.2026):** Für Blockpraktikum, Famulatur und PJ: Art, Universität, Semester,

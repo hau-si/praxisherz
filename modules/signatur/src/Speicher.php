@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 16;
+    public const VERSION = 17;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -221,12 +221,17 @@ final class Speicher {
             // Patient aus dem Telefonbuch (Patientenwahl der Basis): Patientennummer und Namensteile für die Ablage ohne Aufruf aus der Akte.
             foreach (['nummer', 'vorname', 'nachname'] as $spalte) $pdo->exec('ALTER TABLE vorgaenge ADD COLUMN ' . $spalte . ' TEXT NOT NULL DEFAULT ""');
         }
+        if ($v < 17 && $v > 0) {
+            // Erklärungen für Team und Praktikum (Modul Personal): Muster einmal anlegen; neue Installationen bekommen es mit den anderen Mustern.
+            [$art, $titel, $text] = Seite::TEAM_MUSTER;
+            $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert) VALUES (?, ?, ?, 1, 1, ?)')->execute([$art, $titel, $text, time()]);
+        }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();
     }
 
     private static function musterAnlegen(\PDO $pdo): void {
         $st = $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert) VALUES (?, ?, ?, 1, 1, ?)');
-        foreach (Seite::muster() as [$art, $titel, $text]) $st->execute([$art, $titel, $text, time()]);
+        foreach ([...Seite::muster(), Seite::TEAM_MUSTER] as [$art, $titel, $text]) $st->execute([$art, $titel, $text, time()]);
     }
 }

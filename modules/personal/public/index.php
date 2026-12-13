@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzPersonal\{Abschluss, Ansicht, LehrAnsicht, Lehrpraxis, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
+use PraxisherzPersonal\{Abschluss, Ansicht, LehrAnsicht, Lehrpraxis, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -736,6 +736,15 @@ try {
                 case 'art-loeschen':
                     $darf($r['fortbildungen']);
                     pe_weiter($base . '/einstellungen#arten', Nachweise::artLoeschen($id) ? 'art-weg' : 'art-aus');
+                case 'pad-unterschrift':
+                    // Erklärung zu Schweigepflicht und Datenschutz am Pad (Modul Signatur); das PDF kommt von dort in die Akte zurück.
+                    $darf($r['akte']);
+                    $ziel = (string)($_POST['ziel'] ?? '');
+                    $zurueck = preg_match('/^lehr:([1-9][0-9]{0,9})$/D', $ziel, $zm) ? $base . '/team?ansicht=lehrpraxis&p=' . $zm[1] . '#lp-person'
+                        : (preg_match('/^ma:([1-9][0-9]{0,9})$/D', $ziel, $zm) ? $base . '/team?id=' . $zm[1] . '&reiter=dokumente' : $base . '/team');
+                    try { $kennung = Unterschrift::auftrag($ziel); }
+                    catch (InvalidArgumentException | RuntimeException $e) { pe_weiter($zurueck, '', $e->getMessage()); }
+                    pe_weiter('/signatur/?personal=' . $kennung);
                 case 'lehr-person':
                 case 'lehr-person-loeschen':
                 case 'lehr-archiv':
