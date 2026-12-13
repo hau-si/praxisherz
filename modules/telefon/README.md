@@ -7,6 +7,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![telefon-vorgaenge](../../docs/screenshots/telefon-vorgaenge.png)
 
+![telefon-anfrage](../../docs/screenshots/telefon-anfrage.png)
+
 ![telefon-statistik](../../docs/screenshots/telefon-statistik.png)
 
 ![telefon-anlage](../../docs/screenshots/telefon-anlage.png)

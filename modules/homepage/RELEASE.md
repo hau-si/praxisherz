@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.42
+
+- **README:** Bilder der Online-Anfrage und wie sie im Modul Telefon ankommt (Basis 0.22.0-beta.304). Keine Änderung am Verhalten.
+
 ## 0.1.0-beta.41
 
 - **Online-Anfrage: Überweisungen nur noch zum Abholen (Wunsch des Nutzers 13.12.2026):** Die Wahl „Per Post“ bei Überweisungen ist
