@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.303
+
+- **Begleitend zu Dokumente 0.1.0-beta.14:** Eintrag unter „Neu in Praxisherz“. Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.302
 
 - **Begleitend zu Dokumente 0.1.0-beta.13 und Homepage 0.1.0-beta.41:** Eintrag unter „Neu in Praxisherz“, Suchziel „Dokument

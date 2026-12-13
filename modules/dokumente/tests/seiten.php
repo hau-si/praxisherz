@@ -115,9 +115,13 @@ $s = aufruf($dir, '/dokumente/vidieren', 'erika');
 check(code($s) === 200 && str_contains($s, 'Mustermann, Max') && str_contains($s, 'name="aktion" value="vidieren"') && !str_contains($s, 'value="erledigen"') && !str_contains($s, 'data-dk-hochladen'), 'Ärztin sieht das dringende Dokument, ohne Knöpfe der Anmeldung');
 // Lesen: Zusammenfassung als eigene Karte oben, Leiste des Lesemodus mit „Gesehen und weiter“ nur für die Ärztin; Angaben der Anmeldung eingeklappt
 check(str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'data-dk-gesehen') && str_contains($s, 'class="card dk-karte dk-zusk"') && str_contains($s, 'data-dk-lesen') && str_contains($s, 'Dokument 1 von 1')
-    && str_contains($s, 'name="zurueck" value="/dokumente/vidieren"') && !str_contains($s, 'data-dk-angaben'), 'Lesemodus der Ärztin');
+    && str_contains($s, 'name="zurueck" value="/dokumente/vidieren"') && str_contains($s, 'data-dk-angaben') && !str_contains($s, 'name="aktion" value="angaben"'), 'Lesemodus der Ärztin');
+check(!str_contains($s, 'data-dk-aktionen') && !str_contains($s, 'data-dk-pkauf') && str_contains($s, 'class="dk-pk"><section class="patient-karte'), 'Ärztin: Patient oben, keine Aktionsleiste der Anmeldung');
+$sa = aufruf($dir, '/dokumente/?id=1', 'anna');
+check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
+    && substr_count($sa, '<details class="dk-akt">') >= 3 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-fold dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
 $a = aufruf($dir, '/dokumente/?id=1', 'anna');
-check(str_contains($a, 'data-dk-lesekopf') && !str_contains($a, 'data-dk-gesehen') && str_contains($a, '<details class="dk-auf" data-dk-angaben>') && str_contains($a, 'data-dk-listeknopf') && str_contains($a, 'dk-weit'), 'Lesemodus der Anmeldung ohne „Gesehen“');
+check(str_contains($a, 'data-dk-lesekopf') && !str_contains($a, 'data-dk-gesehen') && str_contains($a, '<details class="card dk-karte dk-fold" data-dk-angaben>') && str_contains($a, 'data-dk-listeknopf') && str_contains($a, 'dk-weit'), 'Lesemodus der Anmeldung ohne „Gesehen“');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => '1', 'arzt' => 'erika', 'frage' => 'Termin vorziehen?'])), 'ok=vorgelegt'), 'vorlegen');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => '1', 'arzt' => 'anna'])), 'fehler='), 'vorlegen nur an Ärzte');
 $s = aufruf($dir, '/dokumente/?bereich=arzt', 'anna');
@@ -245,7 +249,7 @@ check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-entwurf-zurueck', 
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-loeschen', 'id' => '1', 'zurueck' => '/dokumente/ausgang?id=1'])), '/dokumente/ausgang?ok=fax-weg') && !glob("$dir/daten/ausgang/*.pdf"), 'Entwurf gelöscht');
 // Aus dem Posteingang faxen
 $s = aufruf($dir, '/dokumente/?id=1', 'anna');
-check(str_contains($s, 'Als Fax senden'), 'Knopf „Als Fax senden“ am Dokument');
+check(str_contains($s, 'Als Fax</button>'), 'Knopf „Als Fax senden“ am Dokument');
 $o = ort(aktion($dir, 'anna', ['aktion' => 'fax-entwurf', 'id' => '1']));
 check(str_contains($o, '/dokumente/ausgang?id=2&ok=fax-entwurf') && str_contains(aufruf($dir, $o, 'anna'), 'Aus dem Posteingang'), 'Dokument aus dem Posteingang als Fax-Entwurf');
 // Einstellungen
@@ -281,7 +285,7 @@ check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'teilen', 'id' => $sid
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'teilen', 'id' => $sid, 'seite' => '2'])), 'ok=geteilt'), 'geteilt');
 dienst($dir, 'verarbeiten');
 $s = aufruf($dir, '/dokumente/?id=' . $sid, 'anna');
-check(str_contains($s, 'Anderes Dokument anhängen') && preg_match('/name="anderes" required><option value="">Bitte wählen<\/option>(?:<option value="\d+">[^<]*<\/option>)*<option value="(\d+)">[^<]*1 S\.\)/', $s, $am) === 1, 'Auswahl zum Anhängen');
+check(str_contains($s, 'Anhängen</summary>') && preg_match('/name="anderes" required><option value="">Bitte wählen<\/option>(?:<option value="\d+">[^<]*<\/option>)*<option value="(\d+)">[^<]*1 S\.\)/', $s, $am) === 1, 'Auswahl zum Anhängen');
 check(str_contains(aufruf($dir, '/dokumente/?quelle=upload&tage=7', 'anna'), '<option value="upload" selected>'), 'Filter bleibt gewählt');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'weg', 'ids' => [$sid]])), 'fehler=') && str_contains(ort(aktion($dir, 'erika', ['aktion' => 'stapel', 'was' => 'erledigen', 'ids' => [$sid]])), 'fehler='), 'Stapel: Aktion und Recht geprüft');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'papierkorb', 'ids' => [$sid, 'x']])), 'ok=stapel') && str_contains(aufruf($dir, '/dokumente/?bereich=papierkorb&id=' . $sid, 'anna'), 'Wiederherstellen'), 'Stapel in den Papierkorb');

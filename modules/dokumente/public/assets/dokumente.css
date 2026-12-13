@@ -246,3 +246,38 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-fotoseiten canvas { width: 84px; height: auto; border: 1px solid #dce5e2; border-radius: 4px; }
 .dk-fotostand { font-weight: 600; }
 .dk-fotoknoepfe { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; position: relative; }
+
+/* Entwurf B: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen */
+.dk-pk { display: flex; flex-direction: column; gap: 10px; margin: 0 0 12px; }
+.dk-pk:empty { display: none; }
+.dk-pk .patient-karte { margin: 0; }
+.dk-pk .pk-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dk-pk .pk-knoepfe form.inline { margin: 0; }
+.dk-pkhinweis { margin: 0; }
+.dk-vier { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.dk-aktionen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid #dce5e2; position: relative; }
+.dk-aktionen form.inline { margin: 0; }
+.dk-aktionen .button, .dk-aktionen button.button, .dk-aktknopf { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+.dk-akt { position: static; }
+.dk-aktknopf { display: inline-flex; align-items: center; gap: 8px; border-radius: 10px; background: #e6eefb; color: #1f4f82; font-weight: 600; cursor: pointer; list-style: none; user-select: none; }
+.dk-aktknopf::-webkit-details-marker { display: none; }
+.dk-aktknopf.secondary { background: #dce5e2; color: #315f53; }
+.dk-aktknopf.primary { background: #12695d; color: #ffffff; }
+.dk-aktknopf .ico { width: 18px; height: 18px; }
+.dk-akt[open] > .dk-aktknopf { outline: 2px solid #12695d; outline-offset: 1px; }
+.dk-aktfeld { position: absolute; left: 0; top: 100%; z-index: 20; width: min(420px, 100%); margin-top: -4px; padding: 14px; background: #ffffff; border: 1px solid #dce5e2; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+.dk-aktfeld form { margin: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.dk-aktfeld .dk-klein { margin: 0 0 8px; }
+.dk-aktende { margin-left: auto; }
+.dk-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dk-fold > summary::-webkit-details-marker { display: none; }
+.dk-fold > summary h3 { margin: 0; }
+.dk-fold > summary h3::before { content: "▸"; color: #5c6e69; font-size: 13px; }
+.dk-fold[open] > summary h3::before { content: "▾"; }
+.dk-fold[open] > summary { margin-bottom: 10px; }
+.dk-foldinfo { font-size: 13px; color: #5c6e69; text-align: right; overflow-wrap: anywhere; }
+html.dk-lesen .dk-aktionen { display: none; }
+@media (max-width: 760px) { .dk-vier { grid-template-columns: 1fr 1fr; } .dk-aktfeld { width: 100%; } }
+/* Der Rahmen der Basis bringt den Seitenrand schon mit: kein zweiter Rand um den Inhalt (sonst steht alles weiter rechts als in den anderen Modulen) */
+main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; }
+@media (max-width: 760px) { .dk-dokkopf { flex-wrap: wrap; } .dk-dokkopf .dk-dokname { order: -1; flex-basis: 100%; } }
