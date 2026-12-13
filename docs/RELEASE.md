@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.300
+
+- **Ausschlussliste der Module verkürzt (Auftrag des Nutzers 12.12.2026, nachdem er die alten GitHub-Releases und Tags `fax-v…` und
+  `unterschrift-v…` gelöscht hat; `sumup-v…` gab es auch nicht mehr):** `module.EXCLUDED` enthält nur noch `beispiel` (Testvorlage, nie
+  installierbar). Test in `tests/core/test_module.py`. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.299
 
 - **Begleitänderung zu Dokumente 0.1.0-beta.11 (Leseansicht mit Lesemodus):** Eintrag unter „Neu in Praxisherz“, Gestaltungsregel

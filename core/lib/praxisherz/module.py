@@ -60,9 +60,8 @@ HEALTH_SECONDS = int(E('PRAXISHERZ_MODULE_HEALTH_SECONDS', '60'))
 SYSTEMD_RUN = Path(E('PRAXISHERZ_SYSTEMD_RUN', '/run/systemd/system'))
 KEEP_RELEASES = 3
 KEEP_SNAPSHOTS = 3
-# beispiel: nur für Tests, nie installierbar; unterschrift (jetzt signatur), sumup (jetzt kasse) und fax (in dokumente aufgegangen):
-# die alten GitHub-Releases werden nicht mehr angeboten.
-EXCLUDED = frozenset({'beispiel', 'unterschrift', 'sumup', 'fax'})
+# beispiel: nur für Tests, nie installierbar.
+EXCLUDED = frozenset({'beispiel'})
 ID = re.compile(r'^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$')
 UNIT_NAME = re.compile(r'^praxisherz-[a-z0-9-]+\.(service|timer|path|socket)$')
 
