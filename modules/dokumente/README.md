@@ -14,6 +14,9 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   unter „Zu vidieren“ auf Wunsch alle Zusammenfassungen auf einer Seite („Neu für Sie“). Ist jemand laut Urlaubsplan (Modul Personal)
   abwesend, sieht die Vertretung die vorgelegten Dokumente. Auf Wunsch legt Praxisherz eindeutig zugeordnete Dokumente nach dem Vidieren
   von selbst in die Akte, und die KI lässt sich auf das Praxisnetz beschränken.
+- **Fotografieren mit dem Handy:** Papier Seite für Seite aufnehmen; Praxisherz schneidet zu, dreht gerade, hellt auf und legt die
+  Seiten als ein Dokument in den Posteingang. Die Medikation steht in den Kernaussagen getrennt nach neu, abgesetzt und Dosis geändert;
+  aus jedem Punkt unter „Zu tun“ wird mit einem Klick eine Aufgabe.
 - **Lernt und folgt Regeln, auch ohne KI:** Korrekturen an Art, Absender und Kurzname merkt sich das Modul je Faxnummer oder Adresse; feste
   Regeln (Einstellungen → Regeln und Gelerntes) legen Art und Absender fest, legen immer vor oder räumen Werbung nach einigen Tagen weg.
   Arztbriefe per KIM bringen Absender, Datum und Patient aus der beiliegenden Datei mit.

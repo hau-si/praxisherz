@@ -1,5 +1,22 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.13
+
+Drei weitere Verbesserungen (Auswahl des Nutzers 13.12.2026 aus zehn Vorschlägen; keine Entwürfe gezeigt).
+
+- **Medikation vorher/nachher:** Die KI nennt je Medikament, ob es neu ist, abgesetzt wurde oder die Dosis geändert wurde (dann mit
+  „vorher → jetzt“). Die Karte „Kernaussagen“ zeigt das getrennt mit farbiger Marke, Abgesetztes durchgestrichen; der Karteieintrag
+  nennt die Art mit. Früher erfasste Dokumente behalten ihre einfache Liste (sonst „Neu lesen lassen“).
+- **„Zu tun“ mit einem Klick als Aufgabe:** An jedem Punkt steht ein Knopf, der daraus eine Aufgabe am Dokument anlegt (für alle);
+  gibt es die Aufgabe schon, steht dort die Marke „Aufgabe“.
+- **Dokument fotografieren:** Neue Seite „Dokument fotografieren“ (Bild-Knopf über der Liste, am Handy gedacht): Seite für Seite
+  aufnehmen, dann „Fertig“. Der Browser verkleinert jedes Foto, der Server schneidet den Rand um das Blatt ab, dreht bis etwa 7 Grad
+  gerade und hellt auf; mehrere Seiten werden ein Dokument (Eingang „Foto“). Liegen gebliebene Seiten verschwinden nach einem Tag.
+  Keine perspektivische Entzerrung: das Blatt von oben aufnehmen.
+
+Nicht geprüft: echtes Handy mit Kamera (nur Chromium mit einem gezeichneten Bild), echter KI-Dienst (liefert das Modell die Art je
+Medikament?), VM.
+
 ## 0.1.0-beta.12
 
 Zehn weitere Verbesserungen (Auswahl des Nutzers 13.12.2026 aus zwölf Vorschlägen; nicht gebaut: Rückfrage an den Absender per Fax,

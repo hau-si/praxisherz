@@ -34,7 +34,8 @@ final class Ki {
     /** Hängt immer an, auch an eine eigene Anweisung: Kernaussagen, Sicherheit je Angabe und Textstellen für die Markierung im Dokument. */
     public const MEHR = "Zusätzlich gehören diese Felder in das JSON-Objekt (leere Liste bzw. \"\", wenn nichts dazu im Text steht):\n"
         . "\"diagnosen\": Liste der wichtigsten Diagnosen, höchstens sechs, je höchstens zehn Wörter\n"
-        . "\"medikation\": Liste der Änderungen an Medikamenten (neu, abgesetzt, Dosis geändert) mit Dosis, höchstens sechs\n"
+        . "\"medikation\": Liste der Änderungen an Medikamenten, höchstens sechs, je als Objekt {\"art\": \"neu\", \"abgesetzt\" oder \"geaendert\", \"text\": Medikament mit Dosis; "
+        . "bei \"geaendert\" die Dosis vorher und jetzt, z. B. \"Ramipril 2,5 mg → 5 mg 1-0-0\"}\n"
         . "\"zu_tun\": Liste dessen, was die Praxis tun soll (Kontrolle, Termin, Rezept, Rückruf, Überweisung), höchstens vier\n"
         . "\"sicher\": {\"patient\": …, \"datum\": …, \"absender\": …} – je \"hoch\", \"mittel\" oder \"niedrig\": wie sicher die Angabe ist. \"niedrig\", wenn der Text an der Stelle schlecht lesbar ist "
         . "oder mehrere Personen bzw. mehrere Daten in Frage kommen\n"

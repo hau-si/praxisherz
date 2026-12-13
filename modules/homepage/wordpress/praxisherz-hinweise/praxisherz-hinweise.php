@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.9.1
+ * Version: 0.9.2
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -29,7 +29,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.9.1');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.9.2');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -831,9 +831,7 @@ function praxisherz_anfrage_formular(string $p): string {
             . '<div class="ph-af-liste" data-max="' . (int)PRAXISHERZ_ANFRAGE_UEBERWEISUNGEN . '"><div class="ph-af-ueb ph-af-zeile"><input name="fachrichtung" required maxlength="80" placeholder="Fachrichtung, z. B. Kardiologie" aria-label="Fachrichtung">'
             . '<input name="grund" maxlength="500" placeholder="Grund (kurz, freiwillig)" aria-label="Grund"><button type="button" class="ph-af-weg" aria-label="Überweisung entfernen" hidden>&times;</button></div></div>'
             . '<button type="button" class="ph-af-plus">+ weitere Überweisung</button>'
-            . '<div class="ph-af-wahl" role="radiogroup" aria-label="Wie möchten Sie die Überweisung?"><span>Wie möchten Sie die Überweisung?</span>'
-            . '<label><input type="radio" name="abgabe_ueberweisung" value="abholen" checked> In der Praxis abholen</label>'
-            . '<label><input type="radio" name="abgabe_ueberweisung" value="post"> Per Post</label></div></fieldset>';
+            . '<p class="ph-af-wahl"><span>Die Überweisung liegt dann zur Abholung in der Praxis bereit.</span></p></fieldset>';
     }
     if (in_array('sonstiges', $arten, true)) {
         $o .= '<fieldset class="ph-af-teil" data-art="sonstiges"><legend>' . praxisherz_anfrage_symbol('sonstiges') . 'Ihr Anliegen</legend><label class="ph-af-feld" for="' . esc_attr($p) . '-nachricht">Ihre Nachricht</label>'

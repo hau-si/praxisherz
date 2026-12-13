@@ -184,6 +184,65 @@
       .then(function () { a.removeAttribute('aria-busy'); });
   });
 
+  // Dokument fotografieren: jedes Foto im Browser verkleinern (dabei richtig herum drehen), roh schicken, Vorschau als kleine Zeichenfläche.
+  var foto = document.querySelector('[data-dk-foto]');
+  if (foto) {
+    var fStand = foto.querySelector('[data-dk-fotostand]'), fSeiten = foto.querySelector('[data-dk-fotoseiten]');
+    var fFertig = foto.querySelector('[data-dk-fotofertig]'), fWeg = foto.querySelector('[data-dk-fotoweg]');
+    var fZahl = parseInt(foto.dataset.zahl, 10) || 0, fLaeuft = false;
+    var fZeige = function (text) {
+      fStand.textContent = text || (fZahl === 0 ? 'Noch keine Seite aufgenommen.' : fZahl + (fZahl === 1 ? ' Seite aufgenommen.' : ' Seiten aufgenommen.'));
+      fFertig.disabled = fWeg.disabled = fZahl === 0 || fLaeuft;
+    };
+    var fSenden = function (url, body) {
+      return fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf}, body: body})
+        .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t) || {}; } catch (e2) { j = {}; } return {ok: r.ok, status: r.status, j: j}; }); });
+    };
+    var fKlein = function (datei) {
+      if (!window.createImageBitmap) return Promise.resolve({blob: datei, bild: null});
+      return createImageBitmap(datei).then(function (bm) {
+        var f = Math.min(1, 2000 / Math.max(bm.width, bm.height));
+        var c = document.createElement('canvas');
+        c.width = Math.round(bm.width * f); c.height = Math.round(bm.height * f);
+        c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+        return new Promise(function (ok) { c.toBlob(function (b) { ok({blob: b || datei, bild: c}); }, 'image/jpeg', 0.88); });
+      }).catch(function () { return {blob: datei, bild: null}; });
+    };
+    var fLaden = function (dateien) {
+      var liste = Array.prototype.slice.call(dateien || []), fehler = [];
+      if (!liste.length || fLaeuft) return;
+      fLaeuft = true;
+      var weiter = function () {
+        var d = liste.shift();
+        if (!d) { fLaeuft = false; fZeige(''); if (fehler.length) melde(fehler.join(' '), false, fStand); return; }
+        fZeige('Seite ' + (fZahl + 1) + ' wird aufbereitet …');
+        fKlein(d).then(function (k) {
+          return fSenden(foto.dataset.seite, k.blob).then(function (r) {
+            if (!r.ok) { fehler.push(r.j.error || 'Das Foto ließ sich nicht übernehmen (HTTP ' + r.status + ').'); return; }
+            fZahl = r.j.seiten || fZahl + 1;
+            if (k.bild) { var v = document.createElement('canvas'); v.width = 168; v.height = Math.round(168 * k.bild.height / k.bild.width); v.getContext('2d').drawImage(k.bild, 0, 0, v.width, v.height); fSeiten.appendChild(v); }
+          });
+        }).catch(function () { fehler.push('Keine Verbindung zum Server.'); }).then(weiter);
+      };
+      weiter();
+    };
+    Array.prototype.forEach.call(foto.querySelectorAll('[data-dk-fotoknopf]'), function (b) { b.addEventListener('click', function () { if (!fLaeuft) b.nextElementSibling.click(); }); });
+    Array.prototype.forEach.call(foto.querySelectorAll('[data-dk-fotofeld]'), function (f) { f.addEventListener('change', function () { fLaden(f.files); f.value = ''; }); });
+    fFertig.addEventListener('click', function () {
+      if (fLaeuft) return;
+      fLaeuft = true; fZeige('Dokument wird angelegt …');
+      fSenden(foto.dataset.fertig, '').then(function (r) {
+        if (r.ok) { location.assign(foto.dataset.danach); return; }
+        fLaeuft = false; if (r.status === 409) { fZahl = 0; fSeiten.textContent = ''; } fZeige(''); melde(r.j.error || 'Das Dokument ließ sich nicht anlegen (HTTP ' + r.status + ').', false, fStand);
+      }).catch(function () { fLaeuft = false; fZeige(''); melde('Keine Verbindung zum Server.', false, fStand); });
+    });
+    fWeg.addEventListener('click', function () {
+      if (fLaeuft) return;
+      fSenden(foto.dataset.weg, '').then(function (r) { if (r.ok) { fZahl = 0; fSeiten.textContent = ''; fZeige(''); } else melde(r.j.error || 'Verwerfen nicht möglich.', false, fStand); })
+        .catch(function () { melde('Keine Verbindung zum Server.', false, fStand); });
+    });
+  }
+
   // Hochladen: jede Datei einzeln und roh; auch per Ziehen auf die Liste.
   var feld = document.querySelector('[data-dk-hochladen]');
   if (feld) {

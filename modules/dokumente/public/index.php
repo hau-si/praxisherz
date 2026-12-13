@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Ki, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Post, Speicher, Verarbeitung, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -153,6 +153,30 @@ try {
             $json(['error' => $e->getMessage()], 422);
         }
         $json(['ok' => true, 'id' => $id]);
+    }
+
+    if (in_array($rel, ['/foto/seite', '/foto/fertig', '/foto/weg'], true)) {
+        // Dokument fotografieren: jede Seite roh per fetch, „Fertig“ macht daraus ein Dokument im Posteingang.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['eingang']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        try {
+            if ($rel === '/foto/weg') { Foto::verwerfen($wer['login']); $json(['ok' => true, 'seiten' => 0]); }
+            if ($rel === '/foto/fertig') {
+                $id = Foto::fertig($wer['login'], $wer['name']);
+                if ($id === 0) $json(['error' => 'Dieses Dokument liegt schon im Eingang.'], 409);
+                $json(['ok' => true, 'id' => $id]);
+            }
+            $max = 7 * 1024 * 1024;
+            if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > $max) $json(['error' => 'Das Foto ist zu groß (höchstens 7 MB).'], 413);
+            $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, $max + 1);
+            if (strlen($roh) > $max) $json(['error' => 'Das Foto ist zu groß (höchstens 7 MB).'], 413);
+            $json(['ok' => true, 'seiten' => Foto::seite($wer['login'], $roh)]);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        } catch (RuntimeException $e) {
+            $json(['error' => $e->getMessage()], 500);
+        }
     }
 
     if ($rel === '/aktion') {
@@ -347,13 +371,14 @@ try {
         }
     }
 
-    if (!in_array($rel, ['/', '/ausgang', '/vidieren', '/aufgaben', '/einstellungen'], true)) { http_response_code(404); echo 'Seite nicht gefunden.'; exit; }
+    if (!in_array($rel, ['/', '/ausgang', '/vidieren', '/aufgaben', '/einstellungen', '/foto'], true)) { http_response_code(404); echo 'Seite nicht gefunden.'; exit; }
     if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
     if ($rel === '/einstellungen' && !$r['admin']) $k->verweigern();
     if ($rel === '/vidieren' && !$r['vidieren']) $k->verweigern();
     // Wer nur vidiert, landet dort.
     if ($rel === '/' && !$r['eingang']) { $ziel = $base . ($r['vidieren'] ? '/vidieren' : '/ausgang'); header('Location: ' . $ziel, true, 303); $GLOBALS['dk_ort'] = $ziel; exit; }
     if ($rel === '/aufgaben' && !$r['eingang'] && !$r['vidieren']) $k->verweigern();
+    if ($rel === '/foto' && !$r['eingang']) $k->verweigern();
     if ($rel === '/ausgang') Faxen::abgleichen();
 
     header('Cache-Control: no-store');
@@ -367,6 +392,7 @@ try {
         '/vidieren' => ($_GET['ansicht'] ?? '') === 'uebersicht' ? Ansicht::uebersicht($meldung, $personen) : Ansicht::eingang($meldung, $_GET, $personen, $k, 'vidieren'),
         '/ausgang' => FaxAnsicht::ausgang($meldung, $_GET, $k),
         '/aufgaben' => Ansicht::aufgaben($meldung),
+        '/foto' => Ansicht::foto($meldung, $wer['login']),
         '/einstellungen' => Ansicht::einstellungen($meldung, $k),
     };
     echo $k->rahmen('Dokumente', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);

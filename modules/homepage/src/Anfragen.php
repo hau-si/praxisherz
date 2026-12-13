@@ -13,7 +13,7 @@ final class Anfragen {
     public const ARTEN = ['rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'sonstiges' => 'Sonstiges Anliegen'];
     /** Arten im Format der Anliegen von Kienzlefon (Modul Telefon). */
     private const TYP = ['rezept' => 'rezeptbestellung', 'ueberweisung' => 'ueb_req', 'sonstiges' => 'sonstiges'];
-    public const ABGABE = ['karte' => 'E-Rezept auf die Versichertenkarte', 'abholen' => 'In der Praxis abholen', 'post' => 'Per Post'];
+    public const ABGABE = ['karte' => 'E-Rezept auf die Versichertenkarte', 'abholen' => 'In der Praxis abholen'];
     private const INFO = 'praxisherz-anfrage-v1';
     private const INFO2 = 'praxisherz-anfrage-v2';
     private const SPKI_P256 = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
@@ -228,9 +228,7 @@ final class Anfragen {
             } elseif ($art === 'ueberweisung') {
                 $t['fachrichtung'] = $feld($a['fachrichtung'] ?? '', 80, 'Fachrichtung', true);
                 $t['grund'] = $feld($a['grund'] ?? '', 500, 'Grund', false, true);
-                $abgabe = (string)($a['abgabe'] ?? '');
-                if (!in_array($abgabe, ['abholen', 'post'], true)) $maengel[] = 'Abgabe nicht gewählt';
-                else $t['abgabe'] = self::ABGABE[$abgabe];
+                $t['abgabe'] = self::ABGABE['abholen'];   // Überweisungen gibt es nur zum Abholen (kein Versand per Post)
             } else {
                 $t['anliegen'] = $feld($a['nachricht'] ?? '', 1500, 'Anliegen', true, true);
             }

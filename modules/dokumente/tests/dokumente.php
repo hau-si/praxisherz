@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use PraxisherzDokumente\{Akte, Benennung, Dokumente, Fhir, Ki, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Benennung, Dokumente, Fhir, Foto, Ki, Speicher, Verarbeitung, Wissen};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -586,6 +586,48 @@ Speicher::pdo()->prepare('DELETE FROM aufgaben WHERE dokument = ?')->execute([$k
 file_put_contents("$dir/zugang/dokumente.json", json_encode(['token' => 'tok-erfunden', 'bis' => time() + 3600, 'lanr' => '123456789', 'bsnr' => '987654321']));
 check(Akte::nachVidieren($k, $kb) === true && Dokumente::eins($kb)['status'] === 'erledigt' && (int)Dokumente::eins($kb)['abgelegt'] > 0 && Dokumente::eins($kb)['abgelegt_von'] === 'Von selbst nach dem Vidieren', 'eindeutig: von selbst in der Akte');
 Speicher::setzen('auto_ablage', '');
+// --- Medikation nach Art, Aufgabe aus „Zu tun“ ---
+$mk = Dokumente::kernPruefen(['medikation' => [['art' => 'abgesetzt', 'text' => 'Metamizol 500 mg'], ['art' => 'neu', 'text' => 'Pantoprazol 40 mg 1-0-0'], ['art' => 'geaendert', 'text' => 'Ramipril 2,5 mg → 5 mg 1-0-0'],
+    'ASS 100 mg weiter', ['art' => 'erfunden', 'text' => 'Metformin 1000 mg'], ['art' => 'neu', 'text' => '']], 'zu_tun' => ['Blutbild in 4 Wochen kontrollieren']]);
+check($mk['medikation'] === ['Metamizol 500 mg', 'Pantoprazol 40 mg 1-0-0', 'Ramipril 2,5 mg → 5 mg 1-0-0', 'ASS 100 mg weiter', 'Metformin 1000 mg'] && $mk['med_art'] === ['abgesetzt', 'neu', 'geaendert', '', ''], 'Medikation mit Art geprüft: ' . json_encode($mk, JSON_UNESCAPED_UNICODE));
+check(Dokumente::kernPruefen(json_decode((string)json_encode($mk), true)) === $mk, 'gespeicherte Kernaussagen bleiben beim Lesen gleich');
+check(array_keys(Dokumente::medikation($mk)) === ['neu', 'abgesetzt', 'geaendert', ''] && Dokumente::medikation($mk)[''] === ['ASS 100 mg weiter', 'Metformin 1000 mg'], 'Medikation nach Art geordnet');
+check(str_contains(Ki::MEHR, '"geaendert"') && str_contains(Ki::MEHR, '"abgesetzt"'), 'Anweisung verlangt die Art je Medikament');
+$md = Dokumente::anlegen('upload', dk_text_pdf([['Medikationsplan nach Entlassung', 'Pantoprazol neu, Metamizol abgesetzt.']]), 'med.pdf');
+Dokumente::setzen($md, ['status' => 'offen', 'kern' => json_encode($mk)]);
+$et = Akte::eintragText(Dokumente::eins($md));
+check(str_contains($et, 'Medikation: neu: Pantoprazol 40 mg 1-0-0; abgesetzt: Metamizol 500 mg; dosis geändert: Ramipril 2,5 mg → 5 mg 1-0-0; ASS 100 mg weiter'), 'Akteneintrag nennt die Art: ' . $et);
+check(!Dokumente::aufgabeGibtEs($md, 'Blutbild in 4 Wochen kontrollieren'), 'noch keine Aufgabe zu „Zu tun“');
+Dokumente::aufgabeNeu($md, 'Blutbild in 4 Wochen kontrollieren', '', '', $anna, $personen);
+check(Dokumente::aufgabeGibtEs($md, 'Blutbild in 4 Wochen kontrollieren') && !Dokumente::aufgabeGibtEs($md, 'Etwas anderes'), 'Aufgabe aus „Zu tun“ wird wiedererkannt');
+
+// --- Dokument fotografieren: zuschneiden, gerade drehen, Seiten sammeln ---
+$blatt = imagecreatetruecolor(800, 1000);
+imagefill($blatt, 0, 0, 0xF2F2F2);
+for ($y = 80; $y < 920; $y += 40) imagefilledrectangle($blatt, 70, $y, 730 - ($y % 120), $y + 12, 0x202020);
+$schief = imagerotate($blatt, 4, 0x383838);
+check(abs(Foto::schraege(imagerotate($blatt, 3, 0xFFFFFF)) + 3) <= 0.5 && Foto::schraege($blatt) === 0.0, 'Schräge erkannt: ' . Foto::schraege(imagerotate($blatt, 3, 0xFFFFFF)));
+$tisch = imagecreatetruecolor(1500, 1300);
+imagefill($tisch, 0, 0, 0x383838);
+imagecopy($tisch, $schief, 320, 100, 0, 0, imagesx($schief), imagesy($schief));
+$rand = Foto::rand($tisch);
+check($rand !== null && abs($rand[0] - 320) < 90 && $rand[2] > 700 && $rand[2] < 950 && $rand[3] > 900 && $rand[3] < 1150, 'Blatt auf dem Tisch gefunden: ' . json_encode($rand));
+check(Foto::rand($blatt) === null, 'Blatt füllt das Bild: kein Zuschnitt');
+ob_start(); imagejpeg($tisch, null, 90); $fotoJpeg = (string)ob_get_clean();
+$fertig = imagecreatefromstring(Foto::aufbereiten($fotoJpeg));
+check(imagesx($fertig) < 1000 && imagesy($fertig) < 1200 && Foto::schraege($fertig) === 0.0, 'Foto zugeschnitten und gerade: ' . imagesx($fertig) . 'x' . imagesy($fertig) . ' ' . Foto::schraege($fertig));
+$ecke = imagecolorat($fertig, (int)(imagesx($fertig) / 2), 20) >> 16 & 255;
+check($ecke > 200, 'Papier ist hell: ' . $ecke);
+try { Foto::aufbereiten('kein Bild'); check(false, 'kein Foto abgelehnt'); } catch (\InvalidArgumentException) { check(true, ''); }
+check(Foto::seite('anna', $fotoJpeg) === 1 && Foto::seite('anna', $fotoJpeg) === 2 && count(Foto::seiten('anna')) === 2 && Foto::seiten('erika') === [], 'zwei Seiten liegen bereit, je Person getrennt');
+$fid = Foto::fertig('anna', 'Anna Beispiel');
+$fd = Dokumente::eins($fid);
+check($fid > 0 && $fd['quelle'] === 'foto' && Verarbeitung::seitenZahl(Dokumente::pfad($fd)) === 2 && Foto::seiten('anna') === [], 'aus den Fotos wird ein Dokument mit zwei Seiten');
+try { Foto::fertig('anna', 'Anna Beispiel'); check(false, 'ohne Seite kein Dokument'); } catch (\InvalidArgumentException) { check(true, ''); }
+Foto::seite('anna', $fotoJpeg);
+touch(Foto::seiten('anna')[0], time() - Foto::ALTER - 60);
+check(Foto::aufraeumen() === 1 && Foto::seiten('anna') === [], 'liegen gebliebene Seiten verschwinden nach einem Tag');
+
 Wissen::vergessen();
 check(Wissen::gelerntZahl() === 0, 'Gelerntes vergessen');
 echo "dokumente: Fachlogik ok\n";

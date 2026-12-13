@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki, post.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Dokumente, Faxen, Ki, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Dokumente, Faxen, Foto, Ki, Post, Speicher, Verarbeitung, Wissen};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -23,7 +23,7 @@ try {
         $neu = Verarbeitung::holen();
         $fertig = Verarbeitung::lauf();
         $regel = Wissen::vorlegen() + Wissen::ablaufen();
-        $weg = Dokumente::aufraeumen() + Faxen::aufraeumen();
+        $weg = Dokumente::aufraeumen() + Faxen::aufraeumen() + Foto::aufraeumen();
         // Fax-Ausgang: Ordner „Fax-Ausgang“ übernehmen, Faxdrucker mit „sofort“ senden, Berichte der Telefonanlage abholen.
         $faxNeu = Faxen::ordnerHolen();
         $faxLos = Faxen::sofortSenden();
