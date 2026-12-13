@@ -410,6 +410,23 @@ Austauschordner `personal_signatur` (beide Module melden ihn mit `[[exchange]]` 
   "titel": "…", "zeit": …}`). Wohin das PDF gehört (Personalakte oder Person der Lehrpraxis), weiß nur Personal; unbekannte Kennungen verwirft es.
   Nie nach T2med.
 
+## Stellen und Bewerbungen (Personal ↔ Homepage)
+
+Austauschordner `homepage_personal` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
+Die Hintergrunddienste beider Module tragen ihn in `ReadWritePaths`.
+
+- Personal schreibt `stellen.json`, wenn sich etwas geändert hat: `{"format": 1, "stellen": [{"id": 4, "titel": "…", "art": "mfa|wba|arzt|azubi|sonst",
+  "umfang": "Vollzeit …", "arbeitszeit": ["FULL_TIME", "PART_TIME"], "stunden": "…", "beginn": "JJJJ-MM-TT|", "bis": "JJJJ-MM-TT|", "seit": "JJJJ-MM-TT",
+  "text": "…", "aufgaben": ["…"], "profil": ["…"], "bieten": ["…"], "kontakt": "…"}]}` – nur Stellen mit dem Haken „Auf der Homepage zeigen“,
+  höchstens 20, nie Bewerbungen. Homepage liest nur, prüft jeden Wert und überträgt die Stellen bei einer Änderung an WordPress.
+- Homepage schreibt je abgeholter Bewerbung erst `bewerbung/<16 Hex>-<n>.pdf` (n = 0…2, je höchstens 5 MB, geprüft auf `%PDF-`), zuletzt
+  `bewerbung/<16 Hex>.json`: `{"format": 1, "kennung": "<16 Hex>", "stelle": 4, "vorname": "…", "nachname": "…", "email": "…", "telefon": "…",
+  "nachricht": "…", "dateien": [{"name": "…"}]}` (`stelle` 0 = ohne Stelle). Personal prüft jeden Wert, übernimmt sie (nie doppelt: Kennung in
+  `bewerbungen.extern`), schickt auf Wunsch die Eingangsbestätigung und löscht die Dateien.
+- Im Browser: zufälliger AES-256-GCM-Schlüssel K je Bewerbung, je PDF eigener IV, Zusatzdaten `praxisherz-bewerbung-datei-v1|<n>`; Angaben + K +
+  IVs wie die Online-Anfrage verschlüsselt (Fassung 1/2, Info `praxisherz-bewerbung-v1` bzw. `-v2`, eigenes Schlüsselpaar `bewerbung`). Hochladen
+  in Teilen zu höchstens 1 MB an `bewerbung`, `bewerbung/teil`, `bewerbung/fertig`; Abholen über die unterschriebene Route `bewerbungen`.
+
 ## Anmeldung zur Lehrpraxis (Personal ↔ Fragebogen)
 
 Austauschordner `fragebogen_personal` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).

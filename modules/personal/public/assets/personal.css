@@ -541,3 +541,41 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 .pe-plan tr.pe-prakt th.n small { color: var(--muted); }
 .pe-praktwahl { margin: 8px 0 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .pe-praktwahl .pe-legende { margin: 0; }
+
+/* Stellen und Bewerbungen (Team → Bewerbungen) */
+.pe-stellen { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 0 0 20px; }
+.pe-stelle { border: 1px solid #dce5e2; border-radius: 10px; background: #ffffff; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.pe-stelle.an { border-color: #1f6f5c; background: #f3faf7; }
+.pe-stelle-name { color: #1d2b27; text-decoration: none; display: flex; flex-direction: column; gap: 2px; }
+.pe-stelle-name small { color: #5c6e69; }
+.pe-stelle-marken { display: flex; gap: 6px; flex-wrap: wrap; }
+.pe-stelle-vorlage { border-style: dashed; background: #fbfcfb; color: #5c6e69; font-size: 14px; }
+.pe-tabelle { width: 100%; border-collapse: collapse; }
+.pe-tabelle th, .pe-tabelle td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e3ebe8; vertical-align: middle; }
+.pe-tabelle th { font-size: 13px; color: #5c6e69; font-weight: 600; }
+.pe-sterne { color: #d99a00; }
+.pe-fs { display: inline-flex; gap: 3px; }
+.pe-fs i { display: block; width: 22px; height: 8px; border-radius: 4px; background: #dce5e2; }
+.pe-fs i.ok { background: #2e9a6b; }
+.pe-fs i.jetzt { background: #ecd28a; }
+.pe-fs i.ab { background: #f3c9c3; }
+.pe-haken { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.pe-zeile3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.pe-kopiertext { width: 100%; font-size: 14px; }
+.pe-bw-kopf { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pe-bw-kopf h2 { margin: 0 8px 0 0; }
+.pe-schritte { display: flex; list-style: none; padding: 0; margin: 16px 0; gap: 4px; flex-wrap: wrap; counter-reset: schritt; }
+.pe-schritte li { flex: 1; min-width: 120px; padding: 8px 10px; border-radius: 6px; background: #f1f5f4; color: #5c6e69; font-size: 14px; counter-increment: schritt; }
+.pe-schritte li::before { content: counter(schritt) ". "; font-weight: 600; }
+.pe-schritte li.ok { background: #e5f3ed; color: #16503f; }
+.pe-schritte li.jetzt { background: #fff0ca; color: #6b4d00; font-weight: 600; }
+.pe-bw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.pe-bw > .card { margin: 0; }
+.pe-bw-text { margin: 8px 0; padding: 8px 12px; border-left: 4px solid #dce5e2; background: #fbfcfb; white-space: normal; }
+.pe-sternwahl { display: flex; gap: 12px; flex-wrap: wrap; border: 0; padding: 0; margin: 0 0 8px; }
+.pe-sternwahl label { display: flex; gap: 4px; align-items: center; color: #d99a00; }
+.pe-verlauf { list-style: none; padding: 0; margin: 0; }
+.pe-verlauf li { padding: 6px 0; border-bottom: 1px solid #e3ebe8; font-size: 14px; }
+@media (max-width: 900px) { .pe-bw { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .pe-bwtab th:nth-child(3), .pe-bwtab td:nth-child(3) { display: none; } }
+.pe-sterne svg, .pe-sternwahl svg { width: 14px; height: 14px; vertical-align: -2px; }

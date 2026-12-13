@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.10.0
+ * Version: 0.11.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -20,6 +20,10 @@
  * Optionstabelle (ab 0.7.0; vorher eine gemeinsame Liste, in der sich gleichzeitige Absendungen überschreiben konnten). Spamschutz ohne
  * Fremddienst: Fangfeld, einmal gültiges Ticket mit Mindestzeit, Rechenaufgabe im Browser, Grenzen je Anschluss (nur als Prüfsumme).
  *
+ * Stellen und Bewerbungen (ab 0.11.0, Kurzcode [praxisherz_stellen]): offene Stellen mit Angaben für die Jobsuche (schema.org JobPosting) und
+ * Bewerbungsformular. Angaben und bis zu drei PDFs verschlüsselt der Browser; gespeichert wird nur Geheimtext, bis der Praxisserver abholt
+ * (POST /?rest_route=/praxisherz/v1/bewerbungen, unterschrieben wie oben), höchstens 14 Tage.
+ *
  * Automatische Aktualisierung (ab 0.5.0, abschaltbar unter Einstellungen → Praxisherz-Hinweise): Der Praxisserver schickt eine neuere
  * Fassung dieses Plugins (POST /?rest_route=/praxisherz/v1/plugin, unterschrieben wie oben). Ersetzt werden nur die eigenen Dateien
  * aus PRAXISHERZ_HINWEISE_DATEIEN und nur durch eine höhere Version. Ab 0.7.0 muss das Paket zusätzlich mit dem Signaturschlüssel des
@@ -29,7 +33,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.10.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.11.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -86,6 +90,12 @@ add_action('rest_api_init', function () {
     register_rest_route('praxisherz/v1', '/anfrage/ticket', ['methods' => 'GET', 'callback' => 'praxisherz_anfrage_ticket_route', 'permission_callback' => '__return_true']);
     register_rest_route('praxisherz/v1', '/anfrage', ['methods' => 'POST', 'callback' => 'praxisherz_anfrage_empfangen', 'permission_callback' => '__return_true']);
     register_rest_route('praxisherz/v1', '/anfragen', ['methods' => 'POST', 'callback' => 'praxisherz_anfragen_abgeben', 'permission_callback' => '__return_true']);
+    // Bewerbungen (ab 0.11.0): Ticket, Angaben, Teile der Dateien, Abschluss öffentlich; Abholen nur mit Unterschrift.
+    register_rest_route('praxisherz/v1', '/bewerbung/ticket', ['methods' => 'GET', 'callback' => 'praxisherz_bewerbung_ticket_route', 'permission_callback' => '__return_true']);
+    register_rest_route('praxisherz/v1', '/bewerbung', ['methods' => 'POST', 'callback' => 'praxisherz_bewerbung_empfangen', 'permission_callback' => '__return_true']);
+    register_rest_route('praxisherz/v1', '/bewerbung/teil', ['methods' => 'POST', 'callback' => 'praxisherz_bewerbung_teil_route', 'permission_callback' => '__return_true']);
+    register_rest_route('praxisherz/v1', '/bewerbung/fertig', ['methods' => 'POST', 'callback' => 'praxisherz_bewerbung_fertig_route', 'permission_callback' => '__return_true']);
+    register_rest_route('praxisherz/v1', '/bewerbungen', ['methods' => 'POST', 'callback' => 'praxisherz_bewerbungen_abgeben', 'permission_callback' => '__return_true']);
     register_rest_route('praxisherz/v1', '/plugin', ['methods' => 'POST', 'callback' => 'praxisherz_hinweise_plugin_route', 'permission_callback' => '__return_true']);
 });
 
@@ -285,6 +295,8 @@ function praxisherz_hinweise_empfangen($anfrage) {
     if ($anfrage) update_option('praxisherz_anfrage', $anfrage, true); else delete_option('praxisherz_anfrage');
     $bewertung = praxisherz_bewertung_bereinigen($daten['bewertung'] ?? null);
     if ($bewertung) update_option('praxisherz_bewertung', $bewertung, true); else delete_option('praxisherz_bewertung');
+    $stellen = praxisherz_stellen_bereinigen($daten['stellen'] ?? null);
+    if ($stellen) update_option('praxisherz_stellen', $stellen, true); else delete_option('praxisherz_stellen');
     update_option('praxisherz_hinweise_zuletzt', (int)$daten['zeit'], false);
     praxisherz_hinweise_cache_leeren();
     // Version und Schalter der automatischen Aktualisierung: danach schickt der Praxisserver bei Bedarf eine neuere Fassung.
@@ -366,7 +378,7 @@ function praxisherz_hinweise_kasten_stelle(): array {
 add_action('wp_enqueue_scripts', function () {
     $d = get_option('praxisherz_hinweise', []);
     $oeffnung = get_option('praxisherz_oeffnung', null);
-    if (praxisherz_anfrage_einstellungen()) {
+    if (praxisherz_anfrage_einstellungen() || praxisherz_stellen_einstellungen()) {   // Bewerbungsformular nutzt dieselben Dateien
         wp_enqueue_style('praxisherz-anfrage', plugins_url('anfrage.css', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION);
         wp_enqueue_script('praxisherz-anfrage', plugins_url('anfrage.js', __FILE__), [], PRAXISHERZ_HINWEISE_VERSION, true);
     }
@@ -913,6 +925,294 @@ function praxisherz_anfrage_knopf(): string {
     return '<button type="button" class="ph-af-knopf" aria-haspopup="dialog">' . praxisherz_anfrage_symbol(!empty($a['termin']) ? 'termin' : 'sonstiges') . '<span>' . esc_html(implode(' · ', $teile)) . '</span></button>'
         . '<dialog class="ph-af-fenster" aria-labelledby="ph-af-fenster-titel"><div class="ph-af-kopf"><h2 id="ph-af-fenster-titel">Anfrage an die Praxis</h2>'
         . '<button type="button" class="ph-af-zu" aria-label="Schließen">&times;</button></div>' . praxisherz_anfrage_formular('ph-af-f') . '</dialog>';
+}
+
+// ---- Stellen und Bewerbungen (ab 0.11.0) ----------------------------------------------------------------------------------
+// Offene Stellen schickt der Praxisserver mit (Schlüssel „stellen“); Kurzcode [praxisherz_stellen] zeigt die Liste, je Stelle eine
+// Ansicht (?ph_stelle=<Nummer>) mit maschinenlesbaren Angaben für die Jobsuche (schema.org JobPosting) und ein Bewerbungsformular. Der
+// Browser verschlüsselt die PDFs mit einem zufälligen Schlüssel, Angaben und diesen Schlüssel mit dem öffentlichen Schlüssel des
+// Praxisservers; hochgeladen wird in Teilen zu höchstens 1 MB. Das Plugin speichert nur Geheimtext (eigene Zeilen der Optionstabelle),
+// bis der Praxisserver abholt: unvollständige nach einer Stunde, alles nach 14 Tagen gelöscht.
+
+define('PRAXISHERZ_BEWERBUNG_DATEIEN', 3);           // höchstens so viele PDFs (gleich Bewerbungen::MAX_DATEIEN im Modul)
+define('PRAXISHERZ_BEWERBUNG_DATEI', 5242880);       // je höchstens 5 MB
+define('PRAXISHERZ_BEWERBUNG_TEIL', 1048576);        // Teile zu höchstens 1 MB (verschlüsselt)
+define('PRAXISHERZ_BEWERBUNG_MAX', 30);              // höchstens so viele nicht abgeholte Bewerbungen
+define('PRAXISHERZ_BEWERBUNG_TAGE', 14);
+define('PRAXISHERZ_BEWERBUNG_EINTRAG', 'praxisherz_bwe_');   // + 16 Hex; Wert: Zeit, „:“, JSON {paket, teile, token}
+define('PRAXISHERZ_BEWERBUNG_STUECK', 'praxisherz_bwt_');    // + Kennung _ Datei _ Teil; Wert: Zeit, „:“, Base64
+define('PRAXISHERZ_BEWERBUNG_FERTIG', 'praxisherz_bwf_');    // + Kennung; Wert: Zeit
+define('PRAXISHERZ_STELLEN_ZEIT', ['FULL_TIME', 'PART_TIME']);
+
+function praxisherz_stellen_bereinigen($d): ?array {
+    if (!is_array($d) || !is_string($d['schluessel'] ?? null) || strlen($d['schluessel']) > 2200 || !is_array($d['stellen'] ?? null)) return null;
+    $der = base64_decode($d['schluessel'], true);
+    $p256 = $der !== false && strlen($der) === 91 && strpos(bin2hex($der), PRAXISHERZ_ANFRAGE_SPKI) === 0;
+    $hybrid = $der !== false && strlen($der) === 1220 && strncmp($der, 'PHQ1', 4) === 0;
+    if (!$p256 && !$hybrid) return null;
+    $punkte = function ($l) {
+        $o = [];
+        foreach (array_slice(is_array($l) ? $l : [], 0, 20) as $p) { $p = praxisherz_hinweise_text($p, 300); if (trim($p) !== '') $o[] = trim($p); }
+        return $o;
+    };
+    $stellen = [];
+    foreach (array_slice($d['stellen'], 0, 20) as $s) {
+        if (!is_array($s) || !is_int($s['id'] ?? null) || $s['id'] < 1) continue;
+        $titel = trim(praxisherz_hinweise_text($s['titel'] ?? '', 100));
+        if ($titel === '') continue;
+        $zeit = array_values(array_intersect(PRAXISHERZ_STELLEN_ZEIT, is_array($s['arbeitszeit'] ?? null) ? $s['arbeitszeit'] : []));
+        $stellen[] = ['id' => $s['id'], 'titel' => $titel, 'umfang' => praxisherz_hinweise_text($s['umfang'] ?? '', 30), 'arbeitszeit' => $zeit ?: ['FULL_TIME'],
+            'stunden' => praxisherz_hinweise_text($s['stunden'] ?? '', 40), 'beginn' => praxisherz_hinweise_datum($s['beginn'] ?? ''), 'bis' => praxisherz_hinweise_datum($s['bis'] ?? ''),
+            'seit' => praxisherz_hinweise_datum($s['seit'] ?? ''), 'text' => praxisherz_hinweise_text($s['text'] ?? '', 3000), 'aufgaben' => $punkte($s['aufgaben'] ?? null),
+            'profil' => $punkte($s['profil'] ?? null), 'bieten' => $punkte($s['bieten'] ?? null), 'kontakt' => praxisherz_hinweise_text($s['kontakt'] ?? '', 150)];
+    }
+    if (!$stellen) return null;
+    $p = is_array($d['praxis'] ?? null) ? $d['praxis'] : [];
+    $praxis = [];
+    foreach (['name' => 150, 'strasse' => 150, 'plz' => 5, 'ort' => 120] as $k => $max) $praxis[$k] = trim(praxisherz_hinweise_text($p[$k] ?? '', $max));
+    if (!preg_match('/^[0-9]{5}$/D', $praxis['plz'])) $praxis['plz'] = '';
+    return ['schluessel' => base64_encode($der), 'stellen' => $stellen, 'praxis' => $praxis];
+}
+
+function praxisherz_stellen_einstellungen(): ?array {
+    $s = get_option('praxisherz_stellen', null);
+    return is_array($s) && !empty($s['schluessel']) && !empty($s['stellen']) ? $s : null;
+}
+
+/** Offen = nicht über das Datum „ausgeschrieben bis“ hinaus (geprüft beim Anzeigen, die Liste kann älter sein). */
+function praxisherz_stellen_offen(?string $heute = null): array {
+    $s = praxisherz_stellen_einstellungen();
+    $heute = $heute ?? praxisherz_hinweise_heute();
+    return $s ? array_values(array_filter($s['stellen'], function ($x) use ($heute) { return $x['bis'] === '' || $x['bis'] >= $heute; })) : [];
+}
+
+/** Text der Stelle als HTML (Einleitung, Listen). */
+function praxisherz_stelle_inhalt(array $s): string {
+    $o = $s['text'] !== '' ? '<p>' . nl2br(esc_html($s['text'])) . '</p>' : '';
+    foreach (['aufgaben' => 'Ihre Aufgaben', 'profil' => 'Ihr Profil', 'bieten' => 'Wir bieten'] as $k => $titel) {
+        if (!$s[$k]) continue;
+        $o .= '<h3>' . esc_html($titel) . '</h3><ul>';
+        foreach ($s[$k] as $p) $o .= '<li>' . esc_html($p) . '</li>';
+        $o .= '</ul>';
+    }
+    return $o;
+}
+
+function praxisherz_stelle_kurz(array $s): string {
+    $t = $s['umfang'] . ($s['stunden'] !== '' ? ', ' . $s['stunden'] : '');
+    $t .= $s['beginn'] !== '' ? ' · ab ' . wp_date('d.m.Y', strtotime($s['beginn'] . ' 12:00:00')) : ' · ab sofort';
+    return $t;
+}
+
+/** Maschinenlesbare Angaben für die Jobsuche (schema.org JobPosting) als JSON-LD; ohne </script> im Text. */
+function praxisherz_stelle_jobposting(array $s, array $praxis): string {
+    $j = ['@context' => 'https://schema.org', '@type' => 'JobPosting', 'title' => $s['titel'], 'description' => praxisherz_stelle_inhalt($s),
+        'datePosted' => $s['seit'] !== '' ? $s['seit'] : praxisherz_hinweise_heute(), 'employmentType' => count($s['arbeitszeit']) === 1 ? $s['arbeitszeit'][0] : $s['arbeitszeit'],
+        'hiringOrganization' => ['@type' => 'Organization', 'name' => $praxis['name'] !== '' ? $praxis['name'] : get_bloginfo('name'), 'sameAs' => home_url('/')], 'directApply' => true];
+    if ($s['bis'] !== '') $j['validThrough'] = $s['bis'] . 'T23:59:59';
+    if ($praxis['ort'] !== '') {
+        $j['jobLocation'] = ['@type' => 'Place', 'address' => array_filter(['@type' => 'PostalAddress', 'streetAddress' => $praxis['strasse'], 'postalCode' => $praxis['plz'],
+            'addressLocality' => $praxis['ort'], 'addressCountry' => 'DE'], function ($w) { return $w !== ''; })];
+    }
+    return '<script type="application/ld+json">' . wp_json_encode($j, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>';
+}
+
+function praxisherz_bewerbung_formular(array $s, string $schluessel, string $p): string {
+    $route = home_url('/?rest_route=/praxisherz/v1');
+    $datenschutz = function_exists('get_privacy_policy_url') ? (string)get_privacy_policy_url() : '';
+    $f = function (string $name, string $label, string $attr = '') use ($p) {
+        return '<label class="ph-af-feld" for="' . esc_attr($p . '-' . $name) . '">' . esc_html($label) . '</label><input id="' . esc_attr($p . '-' . $name) . '" name="' . esc_attr($name) . '" ' . $attr . '>';
+    };
+    return '<div class="ph-anfrage ph-bewerbung" data-route="' . esc_attr($route) . '" data-schluessel="' . esc_attr($schluessel) . '" data-stelle="' . (int)$s['id'] . '">'
+        . '<form class="ph-bw" novalidate><h3>Jetzt bewerben</h3>'
+        . '<div class="ph-af-reihe"><div>' . $f('vorname', 'Vorname', 'autocomplete="given-name" maxlength="60" required') . '</div><div>' . $f('nachname', 'Nachname', 'autocomplete="family-name" maxlength="60" required') . '</div></div>'
+        . '<div class="ph-af-reihe"><div>' . $f('email', 'E-Mail', 'type="email" autocomplete="email" maxlength="254" required') . '</div><div>' . $f('telefon', 'Telefon (freiwillig)', 'type="tel" autocomplete="tel" maxlength="40"') . '</div></div>'
+        . '<label class="ph-af-feld" for="' . esc_attr($p) . '-nachricht">Ihre Nachricht (freiwillig)</label><textarea id="' . esc_attr($p) . '-nachricht" name="nachricht" rows="5" maxlength="4000"></textarea>'
+        . '<label class="ph-af-feld" for="' . esc_attr($p) . '-dateien">Lebenslauf und Zeugnisse <small>(bis zu ' . PRAXISHERZ_BEWERBUNG_DATEIEN . ' PDF-Dateien, je höchstens 5 MB)</small></label>'
+        . '<input id="' . esc_attr($p) . '-dateien" name="dateien" type="file" accept="application/pdf,.pdf" multiple>'
+        . '<ul class="ph-bw-liste" hidden></ul>'
+        . '<div class="ph-af-fang" aria-hidden="true"><label>Webseite <input name="webseite" tabindex="-1" autocomplete="off"></label></div>'
+        . '<label class="ph-af-check"><input type="checkbox" name="einwilligung" required> <span>Ich bin einverstanden, dass die Praxis meine Angaben und Unterlagen für dieses Bewerbungsverfahren verarbeitet. '
+        . 'Bei einer Absage werden sie nach sechs Monaten gelöscht.' . ($datenschutz !== '' ? ' <a href="' . esc_url($datenschutz) . '" target="_blank" rel="noopener">Datenschutzerklärung</a>' : '') . '</span></label>'
+        . '<p class="ph-af-hinweis">Ihre Bewerbung wird in Ihrem Browser verschlüsselt; nur die Praxis kann sie lesen.</p>'
+        . '<button type="submit" class="ph-af-senden">Bewerbung senden</button><progress class="ph-bw-fort" max="100" value="0" hidden></progress><p class="ph-af-status" role="status" aria-live="polite"></p></form>'
+        . '<div class="ph-af-fertig" tabindex="-1" hidden><p><b>Vielen Dank!</b> Ihre Bewerbung ist bei uns angekommen. Wir melden uns bei Ihnen.</p></div></div>';
+}
+
+$GLOBALS['praxisherz_stellen_nr'] = 0;
+add_shortcode('praxisherz_stellen', function ($atts = []) {
+    $a = shortcode_atts(['titel' => 'Offene Stellen', 'leer' => 'Zurzeit sind keine Stellen ausgeschrieben. Initiativbewerbungen sind willkommen.'], $atts);
+    $s = praxisherz_stellen_einstellungen();
+    $offen = praxisherz_stellen_offen();
+    $wahl = isset($_GET['ph_stelle']) && is_string($_GET['ph_stelle']) && preg_match('/^[0-9]{1,9}$/D', $_GET['ph_stelle']) ? (int)$_GET['ph_stelle'] : 0;
+    $nr = ++$GLOBALS['praxisherz_stellen_nr'];
+    if ($wahl > 0 && $s) {
+        foreach ($offen as $x) {
+            if ($x['id'] !== $wahl) continue;
+            return '<div class="ph-stelle">' . praxisherz_stelle_jobposting($x, $s['praxis']) . '<p><a href="' . esc_url(remove_query_arg('ph_stelle')) . '">&larr; Alle Stellen</a></p>'
+                . '<h2>' . esc_html($x['titel']) . '</h2><p class="ph-stelle-kurz">' . esc_html(praxisherz_stelle_kurz($x)) . '</p>' . praxisherz_stelle_inhalt($x)
+                . ($x['kontakt'] !== '' ? '<p>Ihre Ansprechperson: ' . esc_html($x['kontakt']) . '</p>' : '') . praxisherz_bewerbung_formular($x, $s['schluessel'], 'ph-bw' . $nr) . '</div>';
+        }
+    }
+    $o = '<div class="ph-stellen">' . ($a['titel'] !== '' ? '<h2>' . esc_html($a['titel']) . '</h2>' : '');
+    if (!$offen) return $o . '<p>' . esc_html($a['leer']) . '</p></div>';
+    $o .= '<ul class="ph-stellen-liste">';
+    foreach ($offen as $x) {
+        $o .= '<li><a href="' . esc_url(add_query_arg('ph_stelle', $x['id'])) . '"><b>' . esc_html($x['titel']) . '</b><small>' . esc_html(praxisherz_stelle_kurz($x)) . '</small></a></li>';
+    }
+    return $o . '</ul></div>';
+});
+
+/** Bewerbungen der Optionstabelle: Kennung => [zeit, paket, teile, token]. */
+function praxisherz_bewerbungen_liste(int $max = 100): array {
+    $out = [];
+    foreach (praxisherz_ablage_liste(PRAXISHERZ_BEWERBUNG_EINTRAG, $max) as $name => $wert) {
+        $d = preg_match('/^[0-9]{10}:/', $wert) ? json_decode(substr($wert, 11), true) : null;
+        $id = substr($name, strlen(PRAXISHERZ_BEWERBUNG_EINTRAG));
+        if (!is_array($d) || !preg_match('/^[0-9a-f]{16}$/D', $id)) { praxisherz_ablage_weg($name); continue; }
+        $out[$id] = ['zeit' => (int)substr($wert, 0, 10), 'paket' => $d['paket'] ?? null, 'teile' => $d['teile'] ?? [], 'token' => (string)($d['token'] ?? '')];
+    }
+    return $out;
+}
+
+function praxisherz_bewerbung_fertig(string $id): bool {
+    return count(praxisherz_ablage_liste(PRAXISHERZ_BEWERBUNG_FERTIG . $id, 1)) === 1;
+}
+
+function praxisherz_bewerbung_weg(string $id): void {
+    praxisherz_ablage_weg(PRAXISHERZ_BEWERBUNG_EINTRAG . $id);
+    praxisherz_ablage_weg(PRAXISHERZ_BEWERBUNG_FERTIG . $id);
+    praxisherz_ablage_aelter(PRAXISHERZ_BEWERBUNG_STUECK . $id . '_', 9999999999);
+}
+
+/** Unvollständige nach einer Stunde, alle nach PRAXISHERZ_BEWERBUNG_TAGE löschen. */
+function praxisherz_bewerbungen_aufraeumen(int $jetzt): void {
+    foreach (praxisherz_bewerbungen_liste() as $id => $b) {
+        if ($b['zeit'] < $jetzt - PRAXISHERZ_BEWERBUNG_TAGE * 86400 || ($b['zeit'] < $jetzt - 3600 && !praxisherz_bewerbung_fertig($id))) praxisherz_bewerbung_weg($id);
+    }
+    praxisherz_ablage_aelter(PRAXISHERZ_BEWERBUNG_STUECK, $jetzt - PRAXISHERZ_BEWERBUNG_TAGE * 86400);
+}
+
+/** Bewerbung anlegen: gleicher Spamschutz wie die Online-Anfrage, höchstens 3 je Anschluss und Tag. @return array ['ok', id, token] | ['still'] | ['fehler', Meldung] */
+function praxisherz_bewerbung_pruefen($d, int $jetzt, string $ip): array {
+    if (!is_array($d)) return ['fehler', 'Die Bewerbung ist unvollständig. Bitte die Seite neu laden.'];
+    if (trim((string)($d['webseite'] ?? '')) !== '') return ['still'];
+    $ticket = (string)($d['ticket'] ?? '');
+    if (!preg_match('/^([0-9]{9,11})\.([0-9a-f]{16})\.([0-9a-f]{64})$/D', $ticket, $m) || !hash_equals(hash_hmac('sha256', $m[1] . '.' . $m[2], praxisherz_anfrage_geheim()), $m[3])) {
+        return ['fehler', 'Das Formular ist abgelaufen. Bitte die Seite neu laden.'];
+    }
+    $alter = $jetzt - (int)$m[1];
+    if ($alter < PRAXISHERZ_ANFRAGE_MIN_SEKUNDEN) return ['fehler', 'Bitte einen Moment warten und erneut senden.'];
+    if ($alter > 7200) return ['fehler', 'Das Formular ist abgelaufen. Bitte die Seite neu laden.'];
+    if (!praxisherz_anfrage_pow_ok($ticket, (string)($d['zahl'] ?? ''), PRAXISHERZ_ANFRAGE_BITS)) return ['fehler', 'Die Sicherheitsprüfung ist fehlgeschlagen. Bitte erneut senden.'];
+    $paket = praxisherz_anfrage_paket($d['paket'] ?? null);
+    if ($paket === null) return ['fehler', 'Die Bewerbung ließ sich nicht verschlüsseln. Bitte einen aktuellen Browser verwenden.'];
+    $teile = [];
+    foreach (is_array($d['teile'] ?? null) ? $d['teile'] : [] as $n) {
+        if (!is_int($n) || $n < 1 || $n > (int)ceil((PRAXISHERZ_BEWERBUNG_DATEI + 16) / PRAXISHERZ_BEWERBUNG_TEIL)) return ['fehler', 'Eine Datei ist zu groß (höchstens 5 MB).'];
+        $teile[] = $n;
+    }
+    if (count($teile) > PRAXISHERZ_BEWERBUNG_DATEIEN) return ['fehler', 'Höchstens ' . PRAXISHERZ_BEWERBUNG_DATEIEN . ' Dateien.'];
+    praxisherz_bewerbungen_aufraeumen($jetzt);
+    praxisherz_anfragen_aufraeumen($jetzt);
+    if (praxisherz_ablage_zahl(PRAXISHERZ_BEWERBUNG_EINTRAG) >= PRAXISHERZ_BEWERBUNG_MAX) return ['fehler', 'Zurzeit sind keine Bewerbungen über die Homepage möglich. Bitte schicken Sie sie per E-Mail.'];
+    $a = praxisherz_anfrage_anschluss($ip, $jetzt);
+    $viele = ['fehler', 'Von diesem Anschluss kamen heute schon mehrere Bewerbungen. Bitte schicken Sie weitere per E-Mail.'];
+    if (praxisherz_ablage_zahl(PRAXISHERZ_ANFRAGE_ZAEHLER . 'b_' . $a . '_') >= 3) return $viele;
+    if (!praxisherz_ablage_neu(PRAXISHERZ_ANFRAGE_TICKET . $m[2], sprintf('%010d', (int)$m[1] + 7300))) return ['fehler', 'Das Formular ist abgelaufen. Bitte die Seite neu laden.'];
+    if (!praxisherz_anfrage_platz('b_' . $a, 3, $jetzt + DAY_IN_SECONDS)) return $viele;
+    $token = bin2hex(random_bytes(16));
+    $wert = sprintf('%010d', $jetzt) . ':' . wp_json_encode(['paket' => $paket, 'teile' => $teile, 'token' => hash('sha256', $token)]);
+    for ($i = 0; $i < 3; $i++) {
+        $id = bin2hex(random_bytes(8));
+        if (praxisherz_ablage_neu(PRAXISHERZ_BEWERBUNG_EINTRAG . $id, $wert)) return ['ok', $id, $token];
+    }
+    return ['fehler', 'Die Bewerbung konnte nicht gespeichert werden. Bitte später erneut versuchen.'];
+}
+
+/** Kennung und Token einer laufenden Bewerbung prüfen; liefert sie oder null. */
+function praxisherz_bewerbung_zugang($d): ?array {
+    if (!is_array($d) || !is_string($d['id'] ?? null) || !preg_match('/^[0-9a-f]{16}$/D', $d['id']) || !is_string($d['token'] ?? null) || !preg_match('/^[0-9a-f]{32}$/D', $d['token'])) return null;
+    $l = praxisherz_ablage_liste(PRAXISHERZ_BEWERBUNG_EINTRAG . $d['id'], 1);
+    $wert = (string)reset($l);
+    $b = preg_match('/^[0-9]{10}:/', $wert) ? json_decode(substr($wert, 11), true) : null;
+    if (!is_array($b) || !hash_equals((string)($b['token'] ?? ''), hash('sha256', $d['token'])) || praxisherz_bewerbung_fertig($d['id'])) return null;
+    return ['id' => $d['id'], 'teile' => is_array($b['teile'] ?? null) ? $b['teile'] : []];
+}
+
+function praxisherz_bewerbung_ticket_route($anfrage) {
+    if (!praxisherz_stellen_einstellungen()) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Zurzeit sind keine Stellen ausgeschrieben.'], 404);
+    $a = praxisherz_anfrage_anschluss((string)($_SERVER['REMOTE_ADDR'] ?? ''), time());
+    if (praxisherz_anfrage_zaehlen('ph_af_k_' . $a, HOUR_IN_SECONDS, true) >= 60) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Zu viele Versuche. Bitte später erneut.'], 429);
+    return praxisherz_anfrage_antwort(['ok' => true, 'ticket' => praxisherz_anfrage_ticket(time()), 'bits' => PRAXISHERZ_ANFRAGE_BITS]);
+}
+
+function praxisherz_bewerbung_empfangen($anfrage) {
+    if (!praxisherz_stellen_einstellungen()) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Zurzeit sind keine Stellen ausgeschrieben.'], 404);
+    $koerper = (string)$anfrage->get_body();
+    if (strlen($koerper) > 32768) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Die Angaben sind zu lang.'], 413);
+    $e = praxisherz_bewerbung_pruefen(json_decode($koerper, true), time(), (string)($_SERVER['REMOTE_ADDR'] ?? ''));
+    if ($e[0] === 'still') return praxisherz_anfrage_antwort(['ok' => true, 'id' => bin2hex(random_bytes(8)), 'token' => bin2hex(random_bytes(16))]);
+    if ($e[0] !== 'ok') return praxisherz_anfrage_antwort(['ok' => false, 'message' => $e[1]], 400);
+    return praxisherz_anfrage_antwort(['ok' => true, 'id' => $e[1], 'token' => $e[2]]);
+}
+
+function praxisherz_bewerbung_teil_route($anfrage) {
+    $koerper = (string)$anfrage->get_body();
+    if (strlen($koerper) > 1500000) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Teil zu groß.'], 413);
+    $d = json_decode($koerper, true);
+    $b = praxisherz_bewerbung_zugang($d);
+    if ($b === null) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Die Bewerbung ist abgelaufen. Bitte die Seite neu laden.'], 400);
+    $i = $d['datei'] ?? null;
+    $j = $d['teil'] ?? null;
+    $daten = base64_decode((string)($d['daten'] ?? ''), true);
+    if (!is_int($i) || !is_int($j) || !isset($b['teile'][$i]) || $j < 0 || $j >= (int)$b['teile'][$i] || $daten === false || $daten === '' || strlen($daten) > PRAXISHERZ_BEWERBUNG_TEIL) {
+        return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Teil der Datei ungültig.'], 400);
+    }
+    praxisherz_ablage_neu(PRAXISHERZ_BEWERBUNG_STUECK . $b['id'] . '_' . $i . '_' . $j, sprintf('%010d', time()) . ':' . base64_encode($daten));
+    return praxisherz_anfrage_antwort(['ok' => true]);
+}
+
+function praxisherz_bewerbung_fertig_route($anfrage) {
+    $d = json_decode((string)$anfrage->get_body(), true);
+    $b = praxisherz_bewerbung_zugang($d);
+    if ($b === null) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Die Bewerbung ist abgelaufen. Bitte die Seite neu laden.'], 400);
+    foreach ($b['teile'] as $i => $n) {
+        for ($j = 0; $j < (int)$n; $j++) {
+            if (!praxisherz_ablage_liste(PRAXISHERZ_BEWERBUNG_STUECK . $b['id'] . '_' . $i . '_' . $j, 1)) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Eine Datei ist nicht vollständig angekommen. Bitte erneut senden.'], 400);
+        }
+    }
+    praxisherz_ablage_neu(PRAXISHERZ_BEWERBUNG_FERTIG . $b['id'], sprintf('%010d', time()));
+    return praxisherz_anfrage_antwort(['ok' => true]);
+}
+
+/** Praxisserver: quittierte löschen, fertige auflisten (höchstens 10) oder einen Teil einer Datei holen. Unterschrieben wie die Mitteilungen. */
+function praxisherz_bewerbungen_abgeben($anfrage) {
+    $koerper = (string)$anfrage->get_body();
+    if (strlen($koerper) > 65536) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'zu groß'], 413);
+    $grund = praxisherz_hinweise_pruefen($koerper, (string)$anfrage->get_header('x_praxisherz_zeit'), strtolower((string)$anfrage->get_header('x_praxisherz_signatur')),
+        praxisherz_hinweise_schluessel(), 0, time());
+    if ($grund !== null) return praxisherz_anfrage_antwort(['ok' => false, 'message' => $grund], 403);
+    $d = json_decode($koerper, true);
+    $h = is_array($d) && is_array($d['holen'] ?? null) ? $d['holen'] : null;
+    if ($h !== null) {
+        $id = is_string($h['id'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $h['id']) ? $h['id'] : '';
+        $l = $id !== '' && is_int($h['datei'] ?? null) && is_int($h['teil'] ?? null) ? praxisherz_ablage_liste(PRAXISHERZ_BEWERBUNG_STUECK . $id . '_' . $h['datei'] . '_' . $h['teil'], 1) : [];
+        $wert = (string)reset($l);
+        if ($wert === '' || !praxisherz_bewerbung_fertig($id)) return praxisherz_anfrage_antwort(['ok' => false, 'message' => 'Teil fehlt'], 404);
+        return praxisherz_anfrage_antwort(['ok' => true, 'daten' => substr($wert, 11)]);
+    }
+    foreach (array_slice(is_array($d) && is_array($d['quittung'] ?? null) ? $d['quittung'] : [], 0, 100) as $id) {
+        if (is_string($id) && preg_match('/^[0-9a-f]{16}$/D', $id)) praxisherz_bewerbung_weg($id);
+    }
+    praxisherz_bewerbungen_aufraeumen(time());
+    $out = [];
+    foreach (praxisherz_bewerbungen_liste() as $id => $b) {
+        if (count($out) >= 10) break;
+        if (!praxisherz_bewerbung_fertig($id)) continue;
+        $out[] = ['id' => (string)$id, 'zeit' => $b['zeit'], 'paket' => $b['paket'], 'teile' => array_values(array_map('intval', is_array($b['teile']) ? $b['teile'] : []))];
+    }
+    return praxisherz_anfrage_antwort(['ok' => true, 'bewerbungen' => $out]);
 }
 
 // ---- Praxis bewerten (ab 0.6.0) ----------------------------------------------------------------------------------------

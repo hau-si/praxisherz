@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.310",
+    "punkte": [
+      {
+        "titel": "Stellen ausschreiben und Bewerbungen begleiten",
+        "text": "Unter Personal → Team → Bewerbungen schreiben Sie Stellen aus (mit Vorlagen) und sehen alle Bewerbungen mit ihrem Stand – vom Eingang über Gespräch und Probearbeiten bis zur Einstellung. Antworten schicken Sie per E-Mail aus Vorlagen, „Einstellen“ legt die Personalakte an. Den Text für Jobbörsen kopieren Sie mit einem Klick.",
+        "link": "/personal/team?ansicht=bewerbungen",
+        "modul": "personal"
+      },
+      {
+        "titel": "Stellen und Bewerbungsformular auf der Homepage",
+        "text": "Stellen mit dem Haken „Auf der Homepage zeigen“ erscheinen mit dem Kurzcode [praxisherz_stellen] auf Ihrer Homepage – mit Angaben für die Google-Jobsuche und einem verschlüsselten Bewerbungsformular für Lebenslauf und Zeugnisse.",
+        "link": "/homepage/einrichtung#stellen",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.309",
     "punkte": [
       {

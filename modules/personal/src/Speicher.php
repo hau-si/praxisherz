@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 21;
+    public const VERSION = 22;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -384,6 +384,19 @@ final class Speicher {
             $pdo->exec("CREATE TABLE IF NOT EXISTS lehr_sperren (id INTEGER PRIMARY KEY AUTOINCREMENT, von TEXT NOT NULL, bis TEXT NOT NULL, grund TEXT NOT NULL DEFAULT '')");
             $pdo->exec('CREATE TABLE IF NOT EXISTS lehr_dokumente (id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER NOT NULL, kategorie TEXT NOT NULL, titel TEXT NOT NULL, datei TEXT NOT NULL,
                 groesse INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        }
+        if ($v < 22) {
+            // Stellen und Bewerbungen (Personal beta.55, Auftrag des Nutzers 13.12.2026).
+            $pdo->exec("CREATE TABLE IF NOT EXISTS stellen (id INTEGER PRIMARY KEY AUTOINCREMENT, titel TEXT NOT NULL, art TEXT NOT NULL, umfang TEXT NOT NULL, stunden TEXT NOT NULL DEFAULT '',
+                beginn TEXT NOT NULL DEFAULT '', bis TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', aufgaben TEXT NOT NULL DEFAULT '', profil TEXT NOT NULL DEFAULT '', bieten TEXT NOT NULL DEFAULT '',
+                kontakt TEXT NOT NULL DEFAULT '', online INTEGER NOT NULL DEFAULT 0, online_seit INTEGER NOT NULL DEFAULT 0, archiv INTEGER NOT NULL DEFAULT 0, erstellt INTEGER NOT NULL, geaendert INTEGER NOT NULL)");
+            $pdo->exec("CREATE TABLE IF NOT EXISTS bewerbungen (id INTEGER PRIMARY KEY AUTOINCREMENT, stelle INTEGER NOT NULL DEFAULT 0, vorname TEXT NOT NULL, nachname TEXT NOT NULL, email TEXT NOT NULL DEFAULT '',
+                telefon TEXT NOT NULL DEFAULT '', nachricht TEXT NOT NULL DEFAULT '', quelle TEXT NOT NULL, stand TEXT NOT NULL DEFAULT 'eingang', termin TEXT NOT NULL DEFAULT '', eingang INTEGER NOT NULL,
+                bestaetigt INTEGER NOT NULL DEFAULT 0, gesehen INTEGER NOT NULL DEFAULT 0, bewertung INTEGER NOT NULL DEFAULT 0, notiz TEXT NOT NULL DEFAULT '', akte INTEGER NOT NULL DEFAULT 0,
+                abgesagt INTEGER NOT NULL DEFAULT 0, extern TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS bewerbungen_stand ON bewerbungen (stand, eingang)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS bewerbung_dateien (id INTEGER PRIMARY KEY AUTOINCREMENT, bewerbung INTEGER NOT NULL, titel TEXT NOT NULL, datei TEXT NOT NULL, groesse INTEGER NOT NULL, zeit INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS bewerbung_verlauf (id INTEGER PRIMARY KEY AUTOINCREMENT, bewerbung INTEGER NOT NULL, zeit INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

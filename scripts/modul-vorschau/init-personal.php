@@ -186,3 +186,17 @@ $lp::dokumentSpeichern($lehrMia, 'datenschutz', 'Erklärung Datenschutz und Schw
 $alt = $lp::personSpeichern(0, ['vorname' => 'Ida', 'nachname' => 'Fertig', 'art' => 'block', 'uni' => 'Universität Beispielstadt', 'telefon' => '0151 00000001', 'email' => 'ida@example.org'], $wer);
 PraxisherzPersonal\Speicher::pdo()->prepare("INSERT INTO lehr_zeiten (person, von, bis, status) VALUES (?, ?, ?, 'geleistet')")->execute([$alt, $tagIn(-10), $tagIn(-10, 4)]);
 $lp::archivieren($alt, true);
+
+// Stellen und Bewerbungen: zwei Stellen, drei laufende Bewerbungen in verschiedenen Schritten, eine Absage (alles erfunden)
+$bw = 'PraxisherzPersonal\Bewerbungen';
+$s1 = $bw::stelleSpeichern(0, $bw::VORLAGEN['mfa'] + ['stunden' => '20–38 Stunden', 'kontakt' => 'Dr. med. Erika Beispiel', 'online' => 1]);
+$s2 = $bw::stelleSpeichern(0, $bw::VORLAGEN['azubi'] + ['beginn' => (date('Y') + 1) . '-09-01']);
+$b1 = $bw::anlegen(['stelle' => $s1, 'vorname' => 'Lea', 'nachname' => 'Muster', 'email' => 'lea@example.org', 'telefon' => '0151 00000002', 'nachricht' => "Guten Tag,\nich bin seit acht Jahren MFA und suche eine neue Herausforderung."], $wer, 'homepage');
+$bw::dateiSpeichern($b1, 'Lebenslauf', "%PDF-1.4\n% erfundenes Beispiel\n%%EOF");
+$b2 = $bw::anlegen(['stelle' => $s1, 'vorname' => 'Tom', 'nachname' => 'Beispiel', 'email' => 'tom@example.org'], $wer, 'email');
+$bw::schritt($b2, 'gespraech', ['termin' => date('Y-m-d', strtotime('+3 days')) . 'T14:30'], $wer, null);
+$bw::notiz($b2, 'Freundlich, viel Erfahrung im Labor.', 4, $wer);
+$b3 = $bw::anlegen(['stelle' => $s2, 'vorname' => 'Ella', 'nachname' => 'Test', 'email' => 'ella@example.org'], $wer, 'post');
+$bw::schritt($b3, 'eingang', [], $wer, null);
+$b4 = $bw::anlegen(['stelle' => $s1, 'vorname' => 'Kai', 'nachname' => 'Vorlage'], $wer, 'hand');
+$bw::schritt($b4, 'absage', [], $wer, null);

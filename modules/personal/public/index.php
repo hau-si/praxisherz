@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzPersonal\{Abschluss, Ansicht, LehrAnsicht, Lehrpraxis, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
+use PraxisherzPersonal\{Abschluss, Ansicht, BewerbungAnsicht, Bewerbungen, LehrAnsicht, Lehrpraxis, Checklisten, Dienst, DienstAnsicht, Dokumente, Fristen, Gespraeche, Nachweise, Personal, Konto, Speicher, Tarif, Unterschrift, Urlaub, UrlaubAnsicht, Werdegang, ZeitAnsicht, Zeiten, Zeugnis};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -39,8 +39,8 @@ try {
     // Wer keinen Zugang zum Modul hat, hat die Basis schon abgewiesen; die Dateien enthalten keine Daten der Praxis.
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     $r = ['akte' => $k->recht('akte'), 'gehalt' => $k->recht('gehalt'), 'gespraeche' => $k->recht('gespraeche'), 'fortbildungen' => $k->recht('fortbildungen'), 'zeiten' => $k->recht('zeiten'),
-        'terminal' => $k->recht('terminal'), 'urlaub' => $k->recht('urlaub'), 'dienstplan' => $k->recht('dienstplan')];
-    $r['leitung'] = $r['akte'] || $r['gehalt'] || $r['gespraeche'] || $r['fortbildungen'] || $r['zeiten'];
+        'terminal' => $k->recht('terminal'), 'urlaub' => $k->recht('urlaub'), 'dienstplan' => $k->recht('dienstplan'), 'bewerbungen' => $k->recht('bewerbungen')];
+    $r['leitung'] = $r['akte'] || $r['gehalt'] || $r['gespraeche'] || $r['fortbildungen'] || $r['zeiten'] || $r['bewerbungen'];
     $r['einst'] = $r['akte'] || $r['gehalt'] || $r['fortbildungen'] || $r['zeiten'] || $r['urlaub'] || $r['dienstplan'];
     $r['eigenes'] = $k->recht('eigenes') || $r['leitung'] || $r['terminal'] || $r['urlaub'] || $r['dienstplan'];
     if (!$r['eigenes']) $k->verweigern();
@@ -237,6 +237,21 @@ try {
         $gespraech = (int)($_GET['gespraech'] ?? 0);
         $meldung = (int)($_GET['meldung'] ?? 0);
         $ma = (int)($_GET['ma'] ?? 0);
+        if (($bwId = (int)($_GET['bewerbung'] ?? 0)) > 0) {
+            // Unterlagen zu einer Bewerbung (Lebenslauf, Zeugnisse)
+            if (!$r['bewerbungen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+            if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+            if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Dokumente::MAX) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
+            $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, Dokumente::MAX + 1);
+            try {
+                $name = rawurldecode((string)($_SERVER['HTTP_X_PERSONAL_DATEI'] ?? ''));
+                Bewerbungen::dateiSpeichern($bwId, mb_check_encoding($name, 'UTF-8') ? $name : '', $roh);
+                Bewerbungen::verlauf($bwId, 'Unterlagen abgelegt', $wer);
+            } catch (InvalidArgumentException $e) {
+                $json(['error' => $e->getMessage()], 422);
+            }
+            $json(['ok' => true]);
+        }
         if (($lehr = (int)($_GET['lehr'] ?? 0)) > 0) {
             // Dokument zu einer Person der Lehrpraxis (Bewertungsbogen, Rechnung, unterschriebene Erklärung)
             if (!$r['akte']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
@@ -284,6 +299,19 @@ try {
         exit;
     }
 
+    if (preg_match('#^/bewerbung-dokument/([0-9]{1,9})$#D', $rel, $m)) {
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        header('Cache-Control: no-store');
+        if (!$r['bewerbungen']) $k->verweigern();
+        $d = Bewerbungen::datei((int)$m[1]);
+        if (!$d || !is_file($d['pfad'])) { http_response_code(404); echo 'Dokument nicht gefunden.'; exit; }
+        header('Content-Type: application/pdf');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9 ._-]/', '_', $d['titel']) . '.pdf"');
+        header('Content-Length: ' . filesize($d['pfad']));
+        readfile($d['pfad']);
+        exit;
+    }
     if (preg_match('#^/lehr-dokument/([0-9]{1,9})$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
         header('Cache-Control: no-store');
@@ -736,6 +764,60 @@ try {
                 case 'art-loeschen':
                     $darf($r['fortbildungen']);
                     pe_weiter($base . '/einstellungen#arten', Nachweise::artLoeschen($id) ? 'art-weg' : 'art-aus');
+                case 'stelle':
+                case 'stelle-archiv':
+                case 'stelle-loeschen':
+                case 'bewerbung-neu':
+                case 'bewerbung-schritt':
+                case 'bewerbung-einstellen':
+                case 'bewerbung-notiz':
+                case 'bewerbung-loeschen':
+                case 'bewerbung-dok-loeschen':
+                case 'bw-mails':
+                    // Stellen und Bewerbungen (Team → Bewerbungen)
+                    $darf($r['bewerbungen']);
+                    $bwu = $base . '/team?ansicht=bewerbungen';
+                    $bid = (int)($_POST['b'] ?? $id);
+                    try {
+                        switch ($aktion) {
+                            case 'stelle':
+                                $sid = Bewerbungen::stelleSpeichern($id, $_POST);
+                                pe_weiter($bwu . '&st=' . $sid, '', '', 'Stelle gespeichert.');
+                            case 'stelle-archiv':
+                                Bewerbungen::stelleArchiv($id, ($_POST['archiv'] ?? '') === '1');
+                                pe_weiter($bwu, '', '', ($_POST['archiv'] ?? '') === '1' ? 'Stelle im Archiv.' : 'Stelle wieder offen.');
+                            case 'stelle-loeschen':
+                                Bewerbungen::stelleLoeschen($id);
+                                pe_weiter($bwu, '', '', 'Stelle gelöscht.');
+                            case 'bewerbung-neu':
+                                $neuB = Bewerbungen::anlegen($_POST, $wer, (string)($_POST['quelle'] ?? 'email'));
+                                pe_weiter($bwu . '&b=' . $neuB, '', '', 'Bewerbung eingetragen. Die Unterlagen hier als PDF ablegen.');
+                            case 'bewerbung-schritt':
+                                $senden = $k->nachrichtenBereit()['mail'] ? static fn(string $an, string $betreff, string $text) => $k->mailSenden($an, $betreff, $text) : null;
+                                $info = Bewerbungen::schritt($id, (string)($_POST['ziel'] ?? ''), $_POST, $wer, $senden);
+                                pe_weiter($bwu . '&b=' . $id, '', '', $info);
+                            case 'bewerbung-einstellen':
+                                $akte = Bewerbungen::einstellen($id, $_POST['eintritt'] ?? '', $wer);
+                                pe_weiter($base . '/team?id=' . $akte, '', '', 'Eingestellt. Die Personalakte ist angelegt – bitte Vertrag und Stammdaten ergänzen.');
+                            case 'bewerbung-notiz':
+                                Bewerbungen::notiz($id, $_POST['notiz'] ?? '', $_POST['bewertung'] ?? 0, $wer);
+                                pe_weiter($bwu . '&b=' . $id, '', '', 'Gespeichert.');
+                            case 'bewerbung-loeschen':
+                                Bewerbungen::loeschen($id);
+                                pe_weiter($bwu, '', '', 'Bewerbung gelöscht.');
+                            case 'bewerbung-dok-loeschen':
+                                Bewerbungen::dateiLoeschen($id);
+                                pe_weiter($bwu . '&b=' . $bid, '', '', 'Dokument gelöscht.');
+                            case 'bw-mails':
+                                Bewerbungen::vorlagenSpeichern($_POST);
+                                Speicher::einstellen('bw_auto_eingang', ($_POST['auto'] ?? '') === '1' ? '1' : '0');
+                                pe_weiter($bwu . '#bw-mails', '', '', 'E-Mail-Vorlagen gespeichert.');
+                        }
+                    } catch (InvalidArgumentException | RuntimeException $e) {
+                        $zurueck = match ($aktion) { 'stelle' => $bwu . '&st=' . ($id > 0 ? $id : 'neu'), 'bewerbung-neu' => $bwu . '&bneu=1', 'bw-mails' => $bwu . '#bw-mails', default => $bwu . ($bid > 0 ? '&b=' . $bid : '') };
+                        pe_weiter($zurueck, '', $e->getMessage());
+                    }
+                    break;
                 case 'pad-unterschrift':
                     // Erklärung zu Schweigepflicht und Datenschutz am Pad (Modul Signatur); das PDF kommt von dort in die Akte zurück.
                     $darf($r['akte']);
@@ -840,6 +922,14 @@ try {
     if ($rel === '/team') {
         LehrAnsicht::$mailBereit = $k->nachrichtenBereit()['mail'];
         LehrAnsicht::$praxis = $k->praxis()['name'];
+        // Für die Eingangsbestätigung im Hintergrund (der Dienst kennt die Praxis nicht): Namen merken.
+        if (LehrAnsicht::$praxis !== '' && Speicher::einstellung('praxis_name', '') !== LehrAnsicht::$praxis) Speicher::einstellen('praxis_name', LehrAnsicht::$praxis);
+        BewerbungAnsicht::$mailBereit = LehrAnsicht::$mailBereit;
+        BewerbungAnsicht::$praxis = LehrAnsicht::$praxis;
+        if ($r['bewerbungen']) {
+            try { Bewerbungen::einsammeln(LehrAnsicht::$mailBereit ? static fn(string $an, string $b, string $t) => $k->mailSenden($an, $b, $t) : null, LehrAnsicht::$praxis); }
+            catch (\Throwable $e) { error_log('personal: Bewerbungen: ' . get_class($e)); }
+        }
     }
     if ($rel === '/einstellungen') {
         Ansicht::$mailBereit = $k->nachrichtenBereit()['mail'];

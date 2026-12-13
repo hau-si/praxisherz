@@ -338,7 +338,7 @@ final class Ansicht {
             . '<li><b>Fenster beim Öffnen:</b> erscheint einmal je Besuch und lässt sich schließen.</li>'
             . '<li><b>Kurzcode-Stelle:</b> dort, wo in WordPress <code>[praxisherz_hinweise]</code> in einer Seite oder einem Widget steht.</li></ul>'
             . self::pluginZeile() . '</section>';
-        return $o . self::anfrageKarte() . self::bewertungKarte() . self::googleKarte($google) . '</div></div>';
+        return $o . self::anfrageKarte() . self::stellenKarte() . self::bewertungKarte() . self::googleKarte($google) . '</div></div>';
     }
 
     /** Stand des Plugins in WordPress: automatisch aktuell, veraltet (von Hand ersetzen) oder unbekannt. */
@@ -376,6 +376,24 @@ final class Ansicht {
     }
 
     /** Einrichtung der Online-Anfrage (Rezept, Überweisung, Sonstiges); die Anfragen erscheinen im Modul Telefon unter „Anliegen“. */
+    /** Stellen und Bewerbungen: nur Anzeige (ausgeschrieben wird im Modul Personal unter Team → Bewerbungen). */
+    private static function stellenKarte(): string {
+        $o = '<section class="card" id="stellen"><h2>Stellen und Bewerbungen</h2>';
+        if (!Bewerbungen::da()) return $o . '<p class="muted">Stellen schreiben Sie im Modul <b>Personal</b> unter Team → Bewerbungen aus. Das Modul Personal ist nicht installiert.</p></section>';
+        $stellen = Bewerbungen::stellen();
+        $o .= '<p>Offene Stellen mit dem Haken „Auf der Homepage zeigen“ kommen aus dem Modul <b>Personal</b> (Team → Bewerbungen). Auf einer Seite der Homepage den Kurzcode '
+            . '<code>[praxisherz_stellen]</code> einsetzen: Er zeigt die Liste, je Stelle eine eigene Ansicht mit maschinenlesbaren Angaben für die Jobsuche (z. B. Google) und ein Bewerbungsformular. '
+            . 'Name, Kontakt und bis zu ' . Bewerbungen::MAX_DATEIEN . ' PDF-Dateien (je höchstens 5 MB) werden im Browser verschlüsselt; WordPress sieht nur Geheimtext. '
+            . 'Der Praxisserver holt die Bewerbungen jede Minute ab und legt sie im Modul Personal ab.</p>'
+            . '<p>' . ($stellen ? '<span class="tag ok">' . count($stellen) . (count($stellen) === 1 ? ' Stelle' : ' Stellen') . ' auf der Homepage</span> ' . self::h(implode(' · ', array_column($stellen, 'titel')))
+                : '<span class="tag">keine Stelle auf der Homepage</span>') . '</p>';
+        $p = Bewerbungen::praxis();
+        if ($stellen && ($p['strasse'] === '' || $p['ort'] === '')) $o .= '<p class="hp-klein muted">Für die Jobsuche fehlt die Anschrift der Praxis (Einrichtung → Praxisdaten in Praxisherz).</p>';
+        $s = Bewerbungen::stand();
+        if ($s && $s['meldung'] !== 'aus') $o .= '<p class="' . ($s['ok'] ? 'muted' : 'error') . '">Zuletzt abgeholt: ' . self::h(date('d.m.Y, H:i', (int)$s['zeit'])) . ' Uhr' . ($s['ok'] ? '' : ' – ' . self::h((string)$s['meldung'])) . '</p>';
+        return $o . '<p class="muted hp-klein">Bitte die Datenschutzerklärung der Homepage um das Bewerbungsformular ergänzen. Ab Plugin-Version 0.11.0 (aktualisiert sich selbst).</p></section>';
+    }
+
     private static function anfrageKarte(): string {
         $e = Anfragen::einstellungen();
         $s = Anfragen::stand();

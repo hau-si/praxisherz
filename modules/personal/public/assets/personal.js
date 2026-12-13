@@ -310,3 +310,18 @@
     fragen();
   }
 })();
+
+// Stellentext für Jobbörsen kopieren (Team → Bewerbungen → Stelle)
+(function () {
+  document.querySelectorAll('[data-pe-kopieren]').forEach((knopf) => {
+    knopf.addEventListener('click', () => {
+      const feld = document.querySelector('[data-pe-kopiertext]');
+      const marke = document.querySelector('[data-pe-kopiert]');
+      if (!feld) return;
+      const fertig = () => { if (marke) { marke.hidden = false; setTimeout(() => { marke.hidden = true; }, 3000); } };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(feld.value).then(fertig, () => { feld.select(); document.execCommand('copy'); fertig(); });
+      } else { feld.select(); document.execCommand('copy'); fertig(); }
+    });
+  });
+})();

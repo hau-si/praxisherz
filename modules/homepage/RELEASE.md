@@ -1,5 +1,16 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.44
+
+- **Offene Stellen und Bewerbungen über die Homepage (Auftrag des Nutzers 13.12.2026):** Stellen mit dem Haken „Auf der Homepage zeigen“ aus dem
+  Modul Personal (ab 0.1.0-beta.55) gehen mit der Übertragung an WordPress. Der neue Kurzcode `[praxisherz_stellen]` zeigt die Liste, je Stelle eine
+  eigene Ansicht mit maschinenlesbaren Angaben für die Jobsuche (schema.org JobPosting, z. B. für Google) und ein Bewerbungsformular: Name, E-Mail,
+  Telefon, Nachricht und bis zu drei PDF-Dateien zu je 5 MB. Alles wird im Browser verschlüsselt (gleiches Verfahren wie die Online-Anfrage, eigenes
+  Schlüsselpaar; die PDFs mit einem zufälligen Schlüssel) und in Teilen hochgeladen; WordPress speichert nur Geheimtext. Der Praxisserver holt jede
+  Minute ab und legt die Bewerbungen im Modul Personal ab. Spamschutz wie bei der Online-Anfrage, höchstens drei Bewerbungen je Anschluss und Tag.
+  Karte „Stellen und Bewerbungen“ unter Einstellungen. WordPress-Plugin 0.11.0 (aktualisiert sich selbst).
+- Nicht mit echtem WordPress oder echter Google-Jobsuche geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.43
 
 - **Liste der Praxisurlaube für die Homepage (Wunsch des Nutzers 13.12.2026):** Neuer Kurzcode `[praxisherz_urlaube]` zeigt alle unter

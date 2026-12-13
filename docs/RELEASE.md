@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.310
+
+- **Begleitend zu Personal 0.1.0-beta.55 und Homepage 0.1.0-beta.44 (Stellen und Bewerbungen):** Eintrag unter „Neu in Praxisherz“, Suchwörter in der
+  Seitenleiste, Beschreibung des Austauschordners `homepage_personal` in `docs/MODUL-SCHNITTSTELLE.md`, neue Tests in `tests/run-all.sh`.
+  Das nachgebaute WordPress der Tests zerlegt Anweisungen jetzt zeichenweise (große Teile der Bewerbungen). Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.309
 
 - **Begleitend zu Personal 0.1.0-beta.54, Signatur 0.1.0-beta.88 und Fragebogen 0.1.0-beta.68:** Eintrag unter „Neu in Praxisherz“, Suchwörter

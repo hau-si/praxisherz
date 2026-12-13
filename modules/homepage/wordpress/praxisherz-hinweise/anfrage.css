@@ -90,3 +90,17 @@
   .ph-af-knopf span { display: none; }
   .ph-af-knopf::after { content: "Anfrage"; }
 }
+/* Stellen und Bewerbungsformular (ab 0.11.0, Kurzcode [praxisherz_stellen]) */
+.ph-stellen-liste { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; max-width: 760px; }
+.ph-stellen-liste a { display: block; padding: 14px 16px; border: 1.5px solid #2f6f62; border-radius: 12px; text-decoration: none; color: #2f6f62; background: #fff; }
+.ph-stellen-liste a:hover, .ph-stellen-liste a:focus { background: #e8f1ee; }
+.ph-stellen-liste b { display: block; font-size: 18px; }
+.ph-stellen-liste small { display: block; color: #5c6b67; margin-top: 2px; }
+.ph-stelle { max-width: 760px; }
+.ph-stelle-kurz { color: #5c6b67; font-weight: 600; }
+.ph-bewerbung { margin-top: 24px; border-top: 1px solid #e5e1d8; padding-top: 8px; }
+.ph-bw-liste { list-style: none; padding: 0; margin: 8px 0 0; font-size: 14px; }
+.ph-bw-liste li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid #eee; }
+.ph-bw-fort { display: block; width: 100%; margin-top: 10px; }
+.ph-bw-fort[hidden] { display: none; }
+@media (max-width: 560px) { .ph-bewerbung .ph-af-reihe { grid-template-columns: 1fr; } }

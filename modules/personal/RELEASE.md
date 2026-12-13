@@ -1,5 +1,20 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.55
+
+- **Stellen und Bewerbungen (Auftrag des Nutzers 13.12.2026, Wahl: Entwurf C als Übersicht, Entwurf B für die einzelne Bewerbung):** Neuer Reiter
+  Team → Bewerbungen mit dem neuen Recht „Stellen ausschreiben und Bewerbungen bearbeiten“ (nicht für MFA vorgewählt). Oben die offenen Stellen als
+  Kacheln, darunter alle laufenden Bewerbungen mit Fortschritt (Eingang, Gespräch, Probearbeiten, Angebot, Eingestellt) und dem nächsten Schritt.
+  Stellen lassen sich aus vier Vorlagen anlegen (MFA, Weiterbildung, Ausbildung, Reinigung; eigene Texte, ohne Gewähr) und mit einem Haken auf die
+  Homepage stellen (Modul Homepage ab 0.1.0-beta.44). Der Knopf „Text kopieren“ liefert den Text für die Jobbörse der Arbeitsagentur, Indeed und andere.
+- Je Bewerbung: Kontakt, Unterlagen als PDF (hochladen oder von der Homepage), nächster Schritt mit Termin und E-Mail aus einer Vorlage
+  (Platzhalter für Name, Stelle, Termin, Praxis; die Vorlagen sind unter „E-Mail-Vorlagen für Bewerbungen“ änderbar), Notiz mit Sternen, Verlauf.
+  „Einstellen“ legt die Personalakte mit Name, Kontakt, Art und Eintritt an und nimmt die Unterlagen mit. Bewerbungen von der Homepage bekommen
+  automatisch eine Eingangsbestätigung per E-Mail (abschaltbar). Abgesagte Bewerbungen werden nach sechs Monaten von selbst gelöscht.
+- Zähler am Reiter Team und Hinweis „neue Bewerbungen“. Austauschordner `homepage_personal` (Format in `docs/MODUL-SCHNITTSTELLE.md`);
+  der Dienst „Erinnerung“ darf ihn beschreiben. Datenbank 22.
+- Nicht rechtlich geprüft (Löschfrist, Texte der Vorlagen), nicht mit echtem E-Mail-Versand, nicht auf der VM.
+
 ## 0.1.0-beta.54
 
 - **Schweigepflicht und Datenschutz am Pad (Auftrag des Nutzers 13.12.2026):** Knopf „Schweigepflicht und Datenschutz am Pad unterschreiben“

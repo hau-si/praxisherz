@@ -29,6 +29,14 @@ try {
             foreach (\PraxisherzPersonal\Kette::stand() as $t => $s) echo 'personal: ' . $t . ' ' . ($s['ok'] ? $s['zahl'] . ' Zeilen, Prüfwert ' . ($s['kopf'] !== '' ? $s['kopf'] : '-') : 'KETTE VERÄNDERT ab Zeile ' . $s['fehler']) . "\n";
         } catch (\Throwable $e) { error_log('personal: Kette: ' . get_class($e)); }
         try { \PraxisherzPersonal\Lehrpraxis::anmeldungenUebernehmen(); \PraxisherzPersonal\Lehrpraxis::wochenMelden(); \PraxisherzPersonal\Unterschrift::einsammeln(); } catch (\Throwable $e) { error_log('personal: Lehrpraxis: ' . get_class($e)); }
+        // Stellen an die Homepage, neue Bewerbungen von dort (mit Eingangsbestätigung per E-Mail, wenn eingeschaltet), alte Absagen löschen.
+        try {
+            $km = pe_modul();
+            $sendenB = $km->nachrichtenBereit()['mail'] ? static fn(string $an, string $betreff, string $text) => $km->mailSenden([$an], $betreff, $text) : null;
+            \PraxisherzPersonal\Bewerbungen::aufraeumen();
+            \PraxisherzPersonal\Bewerbungen::stellenMelden();
+            \PraxisherzPersonal\Bewerbungen::einsammeln($sendenB, (string)($km->praxis()['name'] ?: Speicher::einstellung('praxis_name', '')));
+        } catch (\Throwable $e) { error_log('personal: Bewerbungen: ' . get_class($e)); }
         \PraxisherzPersonal\Urlaub::abwesendMelden();   // Vertretung beim Vidieren im Modul Dokumente: Zeitraum rückt jeden Tag weiter
         $an = Fristen::mailAdressen();
         if (!$an) exit(0);

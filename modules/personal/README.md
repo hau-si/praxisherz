@@ -38,6 +38,9 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Meine Zeit:** Stempeluhr (Kommen, Pause, Gehen), eigene Woche mit Ist und Soll, eigene Zeiten des Monats; dazu der eigene Vertrag, die eigenen Fortbildungen und was ansteht.
 - **Zeiterfassung:** Nachfrage beim An- und Abmelden, pauschale Umkleidezeit, Pflichtpausen werden ergänzt und markiert, Warnungen (10 Stunden, Ruhezeit, 48 Stunden je Woche, fehlende Abmeldung),
   Korrektur und Nachtrag nur mit Grund und Protokoll, Übersicht für die Praxisleitung, Monat als Tabelle (CSV) für das Lohnbüro, Terminal für einen Chip-Leser; auf Wunsch stempelt die erste Anmeldung mit der Mitarbeiterkarte am Tag den Arbeitsbeginn von selbst, „Pause beginnen“ und „Ausstempeln“ stehen dann auf dem Sichtschutz des PCs, und das Auflegen der Karte beendet die Pause; an einem PC mit Kartenleser und Praxisherz-Agent stempelt auch die Mitarbeiterkarte (auflegen = Kommen bzw. Gehen, Bestätigung mit Ton am Bildschirm).
+- **Stellen und Bewerbungen** (Team → Bewerbungen, Recht „Stellen ausschreiben und Bewerbungen bearbeiten“): Stellen aus Vorlagen ausschreiben, auf
+  Wunsch auf der Homepage (Modul Homepage) und als Text für Jobbörsen; Bewerbungen mit Unterlagen, Schritten (Eingang, Gespräch, Probearbeiten, Angebot,
+  Eingestellt), E-Mail aus Vorlagen, Notiz und Sternen; „Einstellen“ legt die Personalakte an. Absagen werden nach sechs Monaten gelöscht.
 - **Schweigepflicht und Datenschutz am Pad:** Knopf in der Personalakte (Dokumente) und bei Praktikanten; mit dem Modul Signatur wird die Erklärung am Pad unterschrieben und landet als PDF in der Akte.
 - **Praktikanten im Urlaubsplan:** zuschaltbar als eigene Zeilen (Recht „Akten pflegen“), zählen nicht zur Besetzung.
 - **Lehrpraxis – Anmeldung per Fragebogen:** Mit dem Modul Fragebogen (Muster „Anmeldung Lehrpraxis“) wählen Bewerber freie Wochen selbst; die Anfrage erscheint unter Team → Lehrpraxis und wird dort bestätigt.
@@ -90,6 +93,7 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Verträge, Gehalt, Tarif und Kosten sehen und ändern** (`gehalt`)
 - **Mitarbeitergespräche lesen und eintragen, Gesprächsprotokolle ablegen und öffnen** (`gespraeche`)
 - **Fortbildungen, Unterweisungen und Nachweise aller eintragen, Meldungen bestätigen** (`fortbildungen`)
+- **Stellen ausschreiben und Bewerbungen bearbeiten** (`bewerbungen`)
 - **Arbeitszeiten aller sehen, korrigieren, Korrekturen freigeben** (`zeiten`)
 - **Urlaub genehmigen, Abwesenheiten und Stundenkonten führen** (`urlaub`)
 - **Dienstplan schreiben, veröffentlichen und Tausch bestätigen** (`dienstplan`)

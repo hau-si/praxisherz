@@ -38,7 +38,7 @@ final class Ansicht {
         'dokumente' => ['Dokumente', 'akte'], 'zeugnis' => ['Zeugnis', 'akte'], 'verlauf' => ['Verlauf', 'akte']];
 
     /** @var array<string,bool> eigenes, akte, gehalt, gespraeche, fortbildungen, zeiten, terminal, urlaub, dienstplan, leitung (eines der fünf Leitungsrechte), einst */
-    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'urlaub' => false, 'dienstplan' => false, 'leitung' => false, 'einst' => false];
+    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'urlaub' => false, 'dienstplan' => false, 'bewerbungen' => false, 'leitung' => false, 'einst' => false];
     public static string $csrf = '';
     public static string $login = '';
     public static string $heute = '';
@@ -125,6 +125,7 @@ final class Ansicht {
         $zaehler = self::$r['leitung'] ? ['/team' => self::dringend(Fristen::alle(self::fristRechte(), self::heute()))] : [];
         if (self::$r['zeiten']) $zaehler['/team'] += count(Zeiten::antraegeOffen());
         if (self::$r['akte']) $zaehler['/team'] += Lehrpraxis::anfragen();
+        if (self::$r['bewerbungen']) $zaehler['/team'] = ($zaehler['/team'] ?? 0) + Bewerbungen::neue();
         if (self::$r['urlaub']) $zaehler['/urlaub'] = count(Urlaub::offene());
         if (self::$r['dienstplan']) $zaehler['/dienstplan'] = count(Dienst::tauschListe(['angenommen']));
         $seiten = self::SEITEN;
@@ -318,19 +319,22 @@ final class Ansicht {
     /** Unterzeile der Seite Team: Akten | Fristen | Gehalt und Kosten. */
     private static function teamReiter(string $ansicht, int $dringend): string {
         $o = '<nav class="unter-reiter" aria-label="Ansichten">';
-        foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'zeiten' => ['Zeiten', self::$r['zeiten']], 'fortbildungen' => ['Fortbildungen', self::$r['fortbildungen']], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']], 'lehrpraxis' => ['Lehrpraxis', self::$r['akte']]] as $k => [$text, $darf]) {
+        foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'zeiten' => ['Zeiten', self::$r['zeiten']], 'fortbildungen' => ['Fortbildungen', self::$r['fortbildungen']], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']], 'lehrpraxis' => ['Lehrpraxis', self::$r['akte']], 'bewerbungen' => ['Bewerbungen', self::$r['bewerbungen']]] as $k => [$text, $darf]) {
             if (!$darf) continue;
             $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
-                . ($k === 'lehrpraxis' && ($offen = Lehrpraxis::anfragen()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
+                . ($k === 'lehrpraxis' && ($offen = Lehrpraxis::anfragen()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
+                . ($k === 'bewerbungen' && ($offen = Bewerbungen::neue()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
         }
         return $o . '</nav>';
     }
 
     /** @param list<array{login:string,name:string}> $personen Konten der Basis */
     public static function team(string $meldung, array $get, array $personen): string {
-        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten', 'fortbildungen', 'lehrpraxis'], true) ? (string)$get['ansicht'] : '';
+        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten', 'fortbildungen', 'lehrpraxis', 'bewerbungen'], true) ? (string)$get['ansicht'] : '';
         if ($ansicht !== '' && $ansicht !== 'fristen' && !self::$r[$ansicht === 'lehrpraxis' ? 'akte' : $ansicht]) $ansicht = '';
+        // Nur das Recht „Bewerbungen“: gleich dorthin (Akten und Fristen sieht diese Person nicht).
+        if ($ansicht === '' && self::$r['bewerbungen'] && !self::$r['akte'] && !self::$r['gehalt'] && !self::$r['gespraeche'] && !self::$r['fortbildungen'] && !self::$r['zeiten']) $ansicht = 'bewerbungen';
         $fristen = Fristen::alle(self::fristRechte(), self::heute());
         $o = '<div class="pe">' . self::kopfzeile('/team') . self::teamReiter($ansicht, self::dringend($fristen)) . $meldung;
         if ($ansicht === 'fristen') return $o . self::fristenSeite($fristen) . '</div>';
@@ -338,6 +342,7 @@ final class Ansicht {
         if ($ansicht === 'gehalt') return $o . self::gehaltSeite($get) . '</div>';
         if ($ansicht === 'zeiten') return $o . ZeitAnsicht::teamSeite($get) . '</div>';
         if ($ansicht === 'lehrpraxis') return $o . LehrAnsicht::seite($get) . '</div>';
+        if ($ansicht === 'bewerbungen') return $o . BewerbungAnsicht::seite($get) . '</div>';
 
         $zeige = in_array($get['zeige'] ?? '', ['weg', 'alle'], true) ? (string)$get['zeige'] : '';
         $alle = Personal::liste(null, self::heute());
@@ -1218,6 +1223,10 @@ final class Ansicht {
                 'text' => $erste['name'] . ': ' . $erste['titel'], 'marke' => $rot > 0 ? 'überfällig' : 'bald', 'stufe' => $rot > 0 ? 'err' : 'warn', 'zahl' => $rot + $gelb, 'link' => self::u('/team', ['ansicht' => 'fristen'])];
             if (self::$r['fortbildungen'] && ($n = count(Nachweise::meldungen())) > 0) {
                 $out[] = ['titel' => $n === 1 ? 'Eine gemeldete Fortbildung wartet auf Bestätigung' : $n . ' gemeldete Fortbildungen warten auf Bestätigung', 'text' => 'Unter Team → Fortbildungen bestätigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u('/team', ['ansicht' => 'fortbildungen'])];
+            }
+            if (self::$r['bewerbungen'] && ($n = Bewerbungen::neue()) > 0) {
+                $out[] = ['titel' => $n === 1 ? 'Eine neue Bewerbung' : $n . ' neue Bewerbungen', 'text' => 'Unter Team → Bewerbungen ansehen.', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n,
+                    'link' => self::u('/team', ['ansicht' => 'bewerbungen'])];
             }
             if (self::$r['akte']) {
                 try { Lehrpraxis::anmeldungenUebernehmen(); Unterschrift::einsammeln(); } catch (\Throwable) { /* Austauschordner nicht lesbar: beim nächsten Mal */ }

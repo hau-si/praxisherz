@@ -1150,4 +1150,38 @@ check(!str_contains(aufruf($dir, $up . '&prakt=1', 'ben', 'eigenes,urlaub'), 'cl
 
 check(str_contains(ort($post(['aktion' => 'lehr-person-loeschen', 'id' => (string)$lid])), 'ok=lehr-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM lehr_dokumente')->fetchColumn() === 0, 'Person mit Dokumenten gelöscht');
 
+// ---- Stellen und Bewerbungen (Recht „bewerbungen“) ----
+$bw = '/personal/team?ansicht=bewerbungen';
+check(str_contains(aufruf($dir, $bw, 'ben', 'eigenes,akte'), '#CODE=200') && !str_contains(aufruf($dir, $bw, 'ben', 'eigenes,akte'), 'Stelle ausschreiben')
+    && !str_contains(aufruf($dir, '/personal/team', 'ben', 'eigenes,akte'), 'ansicht=bewerbungen'), 'ohne Recht keine Bewerbungen');
+$o = aufruf($dir, '/personal/team', 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'Stelle ausschreiben') && !str_contains($o, 'Neue Akte anlegen'), 'nur Recht „Bewerbungen“: gleich die Bewerbungen');
+$bwPost = static fn(array $f) => aufruf($dir, $bw, 'ben', 'eigenes,bewerbungen', 'mitarbeiter', ['praxisherz-csrf' => str_repeat('b', 64)] + $f);
+$o = aufruf($dir, $bw . '&st=neu&vorlage=mfa', 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, 'Medizinische Fachangestellte (m/w/d)') && str_contains($o, 'name="aufgaben"'), 'Stelle aus Vorlage');
+$o = $bwPost(['aktion' => 'stelle', 'id' => '0', 'titel' => 'Medizinische Fachangestellte (m/w/d)', 'art' => 'mfa', 'umfang' => 'teil', 'text' => 'Wir suchen Verstärkung.', 'aufgaben' => "Empfang\nLabor"]);
+$sid = (int)db($dir)->query('SELECT MAX(id) FROM stellen')->fetchColumn();
+check($sid > 0 && str_contains(ort($o), 'st=' . $sid) && str_contains(ort($o), 'info='), 'Stelle gespeichert: ' . ort($o));
+$o = aufruf($dir, $bw . '&st=' . $sid, 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, 'data-pe-kopiertext') && str_contains($o, '- Empfang'), 'Text für Stellenbörsen zum Kopieren');
+$o = $bwPost(['aktion' => 'bewerbung-neu', 'stelle' => (string)$sid, 'vorname' => 'Lina', 'nachname' => 'Beispiel', 'email' => 'lina@example.org', 'quelle' => 'post']);
+$bid = (int)db($dir)->query('SELECT MAX(id) FROM bewerbungen')->fetchColumn();
+check($bid > 0 && str_contains(ort($o), 'b=' . $bid), 'Bewerbung eingetragen');
+$o = aufruf($dir, $bw, 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, 'Lina Beispiel') && str_contains($o, 'class="pe-fs"') && str_contains($o, 'Eingang bestätigen'), 'Übersicht mit Fortschritt');
+check(str_contains(aufruf($dir, '/personal/team', 'ben', 'eigenes,bewerbungen'), '<span class="zaehler">1</span>'), 'Zähler am Reiter');
+$o = aufruf($dir, $bw . '&b=' . $bid, 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, 'class="pe-schritte"') && str_contains($o, 'Nächster Schritt') && str_contains($o, 'data-hochladen="/personal/hochladen?bewerbung=' . $bid . '"'), 'Einzelansicht');
+$o = aufruf($dir, '/personal/hochladen?bewerbung=' . $bid, 'ben', 'eigenes,bewerbungen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64), 'HTTP_X_PERSONAL_DATEI' => 'Lebenslauf.pdf',
+    'CONTENT_TYPE' => 'application/octet-stream'], "%PDF-1.4\n% Lebenslauf\n");
+$did = (int)db($dir)->query('SELECT MAX(id) FROM bewerbung_dateien')->fetchColumn();
+check($did > 0 && str_contains(aufruf($dir, '/personal/bewerbung-dokument/' . $did, 'ben', 'eigenes,bewerbungen'), '%PDF-1.4') && str_contains(aufruf($dir, '/personal/bewerbung-dokument/' . $did, 'ben', 'eigenes,akte'), '#CODE=403'), 'Unterlage hochgeladen, nur mit Recht lesbar: ' . substr($o, 0, 200));
+$o = $bwPost(['aktion' => 'bewerbung-schritt', 'id' => (string)$bid, 'ziel' => 'gespraech', 'termin' => $jahr . '-07-01T09:00']);
+check(db($dir)->query("SELECT stand FROM bewerbungen WHERE id = $bid")->fetchColumn() === 'gespraech', 'Gespräch eingetragen');
+$o = $bwPost(['aktion' => 'bewerbung-einstellen', 'id' => (string)$bid, 'eintritt' => $jahr . '-08-01']);
+$akte = (int)db($dir)->query("SELECT akte FROM bewerbungen WHERE id = $bid")->fetchColumn();
+check($akte > 0 && str_contains(ort($o), 'id=' . $akte) && (int)db($dir)->query("SELECT COUNT(*) FROM dokumente WHERE mitarbeiter = $akte")->fetchColumn() === 1, 'eingestellt: Akte mit Unterlage');
+check(str_contains($bwPost(['aktion' => 'stelle-loeschen', 'id' => (string)$sid]), 'Archiv'), 'Stelle mit Bewerbung nicht löschbar');
+check(str_contains(ort($bwPost(['aktion' => 'stelle-archiv', 'id' => (string)$sid, 'archiv' => '1'])), 'info=') && (int)db($dir)->query("SELECT archiv FROM stellen WHERE id = $sid")->fetchColumn() === 1, 'Stelle im Archiv');
+
 echo "personal: Seiten in Ordnung\n";
