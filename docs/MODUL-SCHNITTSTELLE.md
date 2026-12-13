@@ -399,6 +399,17 @@ Austauschordner `fragebogen_homepage` (beide Module melden ihn mit `[[exchange]]
 etwas geändert hat. Homepage liest nur, prüft den Link (https, Seite `/b`, Abdruck mit „.h“) und gibt ihn an das WordPress-Plugin. Keine Bewertungen,
 keine Schlüssel, keine Patientendaten in diesem Ordner.
 
+## Anmeldung zur Lehrpraxis (Personal ↔ Fragebogen)
+
+Austauschordner `fragebogen_personal` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
+
+- Personal schreibt `freie-wochen.json`, wenn sich etwas geändert hat: `{"format": 1, "tag": "JJJJ-MM-TT", "zeit": 1700000000,
+  "wochen": ["JJJJ-MM-TT", …]}` – nur die Montage freier Wochen, nie Namen oder belegte Zeiten. Fragebogen liest nur und setzt die Wochen
+  beim Schicken als Antworten in Bausteine der Art Mehrfachauswahl mit `quelle = lehrwochen` ein (höchstens 60).
+- Fragebogen schreibt nach dem Ausfüllen `anmeldung/<16 Hex>.json`: `{"format": 1, "zeit": …, "name": "…", "art": "block|famulatur|pj",
+  "uni": "…", "semester": "…", "telefon": "…", "email": "…", "notiz": "…", "wochen": ["JJJJ-MM-TT", …]}`. Personal prüft jeden Wert, legt
+  Person und Zeiträume im Stand „Anfrage“ an und löscht die Datei.
+
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 
 Austauschordner `fragebogen_qm` (beide Module melden ihn mit `[[exchange]]` an). Fragebogen schreibt `befragung.json` bei jedem Abgleich, wenn sich etwas

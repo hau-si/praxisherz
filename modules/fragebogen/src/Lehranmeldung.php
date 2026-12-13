@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzFragebogen;
+
+/**
+ * Anmeldung zur Lehrpraxis (Blockpraktikum, Famulatur, PJ) über einen Fragebogen: Eine Mehrfachauswahl mit dem Baustein-Feld
+ * `quelle: lehrwochen` bekommt beim Anlegen der Einladung die freien Wochen aus dem Modul Personal als Antwortmöglichkeiten
+ * (Austauschordner fragebogen_personal, `freie-wochen.json` – nur Montage, nie Namen). Nach dem Ausfüllen geht die Anmeldung als
+ * `anmeldung/<kennung>.json` an Personal, das daraus eine Anfrage macht; die Praxis bestätigt dort. Format: docs/MODUL-SCHNITTSTELLE.md.
+ */
+final class Lehranmeldung {
+    public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_personal';
+    public const QUELLE = 'lehrwochen';
+    public const MAX_WOCHEN = 60;
+    /** Reihenfolge der Antworten der Frage `lpart` im Muster */
+    public const ARTEN = ['block', 'famulatur', 'pj'];
+    public static ?string $heute = null;   // nur Tests
+
+    /** @return list<string> freie Wochen (Montage, JJJJ-MM-TT) ab heute, wie von Personal gemeldet; [] wenn nichts gemeldet ist */
+    public static function wochen(): array {
+        $d = json_decode((string)@file_get_contents(self::$austausch . '/freie-wochen.json'), true);
+        if (!is_array($d) || ($d['format'] ?? 0) !== 1 || !is_array($d['wochen'] ?? null)) return [];
+        $heute = self::$heute ?? date('Y-m-d');
+        $o = [];
+        foreach ($d['wochen'] as $w) {
+            if (is_string($w) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $w) && $w > $heute && date('N', (int)strtotime($w . ' 12:00:00')) === '1') $o[$w] = $w;
+        }
+        sort($o);
+        return array_slice($o, 0, self::MAX_WOCHEN);
+    }
+
+    public static function wocheText(string $montag): string {
+        $t = (int)strtotime($montag . ' 12:00:00');
+        $fr = $t + 4 * 86400;
+        return date('d.m.', $t) . '–' . date('d.m.Y', $fr) . ' (KW ' . (int)date('W', $t) . ')';
+    }
+
+    public static function hat(array $bogen): bool {
+        foreach (is_array($bogen['bausteine'] ?? null) ? $bogen['bausteine'] : [] as $b) if (($b['quelle'] ?? '') === self::QUELLE) return true;
+        return false;
+    }
+
+    /** Setzt die freien Wochen als Antwortmöglichkeiten ein (Bögen ohne solche Frage bleiben, wie sie sind). */
+    public static function einsetzen(array $bogen): array {
+        if (!self::hat($bogen)) return $bogen;
+        $wochen = self::wochen();
+        if (!$wochen) throw new \InvalidArgumentException(@is_file(self::$austausch . '/freie-wochen.json') ? 'Derzeit ist in der Lehrpraxis kein Zeitraum frei (Personal → Team → Lehrpraxis).'
+            : 'Die freien Zeiträume der Lehrpraxis fehlen. Bitte einmal Personal → Team → Lehrpraxis öffnen.');
+        foreach ($bogen['bausteine'] as &$b) {
+            if (($b['quelle'] ?? '') !== self::QUELLE) continue;
+            $b['optionen'] = array_map(static fn($w) => ['text' => self::wocheText($w), 'punkte' => 0, 'woche' => $w], $wochen);
+            unset($b['sonstiges']);
+        }
+        unset($b);
+        // Sprachfassungen kennen die eingesetzten Wochen nicht: deren Antworttexte für diese Frage entfernen
+        foreach (is_array($bogen['sprachen'] ?? null) ? array_keys($bogen['sprachen']) : [] as $s) {
+            foreach ($bogen['bausteine'] as $b) if (($b['quelle'] ?? '') === self::QUELLE) unset($bogen['sprachen'][$s][$b['id']]['optionen']);
+        }
+        return $bogen;
+    }
+
+    /** @return array{name:string,art:string,uni:string,semester:string,telefon:string,email:string,wochen:list<string>,notiz:string}|null */
+    public static function anmeldung(array $e, array $inhalt): ?array {
+        $antworten = is_array($inhalt['antworten'] ?? null) ? $inhalt['antworten'] : [];
+        $bausteine = is_array($e['bogen']['bausteine'] ?? null) ? $e['bogen']['bausteine'] : [];
+        $wochen = null;
+        $o = ['name' => (string)($e['name'] ?? ''), 'art' => '', 'uni' => '', 'semester' => '', 'telefon' => (string)($e['telefon'] ?? ''), 'email' => (string)($e['email'] ?? ''), 'notiz' => ''];
+        $tel = $mail = '';
+        foreach ($bausteine as $b) {
+            $w = $antworten[$b['id']] ?? null;
+            if (($b['quelle'] ?? '') === self::QUELLE) {
+                $wochen = [];
+                foreach (is_array($w) ? $w : [] as $i) if (is_int($i) && is_string($b['optionen'][$i]['woche'] ?? null)) $wochen[] = $b['optionen'][$i]['woche'];
+                continue;
+            }
+            if ($b['id'] === 'lpart' && is_int($w) && isset(self::ARTEN[$w])) $o['art'] = self::ARTEN[$w];
+            if (!is_string($w) || $w === '') continue;
+            if ($b['id'] === 'lpuni') $o['uni'] = mb_substr($w, 0, 120);
+            if ($b['id'] === 'lpsem') $o['semester'] = mb_substr($w, 0, 40);
+            if ($b['id'] === 'lpnotiz') $o['notiz'] = mb_substr($w, 0, 600);
+            if ($b['typ'] === 'telefon' && $tel === '') $tel = $w;
+            if ($b['typ'] === 'email' && $mail === '') $mail = $w;
+        }
+        if ($wochen === null || $o['name'] === '') return null;
+        if ($tel !== '') $o['telefon'] = $tel;
+        if ($mail !== '') $o['email'] = $mail;
+        sort($wochen);
+        return $o + ['wochen' => array_values(array_unique($wochen))];
+    }
+
+    /** Anmeldung an Personal geben. false: kein solcher Bogen, Personal nicht installiert oder Schreiben misslungen. */
+    public static function melden(array $e, array $inhalt): bool {
+        $a = self::anmeldung($e, $inhalt);
+        if ($a === null || !@is_dir(self::$austausch)) return false;
+        $ordner = self::$austausch . '/anmeldung';
+        if (!is_dir($ordner) && !@mkdir($ordner, 0770) && !is_dir($ordner)) return false;
+        @chmod($ordner, 0770);
+        $datei = $ordner . '/' . substr(hash('sha256', (string)$e['id']), 0, 16) . '.json';
+        $tmp = $datei . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, (string)json_encode(['format' => 1, 'zeit' => time()] + $a, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) === false) return false;
+        @chmod($tmp, 0660);
+        return @rename($tmp, $datei);
+    }
+}

@@ -28,7 +28,7 @@ final class Muster {
         }
         return $aus;
     }
-    public const DATEIEN = ['aufnahmelang', 'privat', 'rgversand', 'reise', 'kopfschmerz', 'act', 'dmpasthma', 'dmpcopd', 'dmpkhk', 'dmpdm2', 'dmposteo', 'vertretung'];
+    public const DATEIEN = ['aufnahmelang', 'privat', 'rgversand', 'reise', 'kopfschmerz', 'act', 'dmpasthma', 'dmpcopd', 'dmpkhk', 'dmpdm2', 'dmposteo', 'vertretung', 'lehrpraxis'];
 
     private static function eingebaut(): array {
         return [

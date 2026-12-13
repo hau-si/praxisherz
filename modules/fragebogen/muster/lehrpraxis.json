@@ -1,0 +1,12 @@
+{"format": "praxisherz-fragebogen", "version": 1, "titel": "Anmeldung Lehrpraxis", "kurz": "Für Studierende: Blockpraktikum, Famulatur oder PJ mit Wahl eines freien Zeitraums",
+ "daten": {"einleitung": "Schön, dass Sie zu uns in die Lehrpraxis kommen möchten!\n\nBitte machen Sie einige Angaben und wählen Sie die Wochen, in denen Sie kommen möchten. Angezeigt werden nur freie Wochen. Ihre Wahl ist ein Wunsch: Wir prüfen ihn und schicken Ihnen eine Zusage mit allen wichtigen Informationen.",
+  "kuerzel": "LEHR", "wertung": {"aktiv": false, "stufen": []},
+  "bausteine": [
+   {"id": "lpart", "typ": "auswahl", "frage": "Wofür möchten Sie sich anmelden?", "pflicht": true, "kurz": "Art", "optionen": [{"text": "Blockpraktikum", "punkte": 0}, {"text": "Famulatur", "punkte": 0}, {"text": "Praktisches Jahr (PJ)", "punkte": 0}]},
+   {"id": "lpuni", "typ": "text", "frage": "An welcher Universität studieren Sie?", "pflicht": true, "kurz": "Uni"},
+   {"id": "lpsem", "typ": "text", "frage": "In welchem Semester sind Sie?", "pflicht": false, "kurz": "Semester"},
+   {"id": "lptel", "typ": "telefon", "frage": "Wie lautet Ihre Handynummer?", "hilfe": "Für kurzfristige Rückfragen.", "pflicht": true, "kurz": "Tel"},
+   {"id": "lpmail", "typ": "email", "frage": "Wie lautet Ihre E-Mail-Adresse?", "hilfe": "Dorthin schicken wir die Zusage.", "pflicht": true, "kurz": "E-Mail"},
+   {"id": "lpwochen", "typ": "mehrfach", "quelle": "lehrwochen", "frage": "In welchen Wochen möchten Sie kommen?", "hilfe": "Blockpraktikum: zwei Wochen (müssen nicht zusammenhängen). Famulatur: vier Wochen. PJ: bitte die erste Woche wählen und den Zeitraum unten nennen.", "pflicht": true, "kurz": "Wochen", "optionen": [{"text": "Die freien Wochen werden beim Schicken eingesetzt", "punkte": 0}]},
+   {"id": "lpnotiz", "typ": "textlang", "frage": "Möchten Sie uns noch etwas mitteilen?", "hilfe": "Zum Beispiel Vorerfahrung oder besondere Wünsche.", "pflicht": false, "kurz": "Anmerkung"}
+  ]}}

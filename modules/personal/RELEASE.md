@@ -1,5 +1,18 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.53
+
+- **Lehrpraxis: Anmeldung über den Fragebogen (Auftrag des Nutzers 13.12.2026):** Mit dem Modul Fragebogen (ab 0.1.0-beta.67) wählen
+  Bewerberinnen und Bewerber ihre Wunschwochen selbst.
+  - Personal meldet dem Fragebogen nur die freien Wochen (Montage, so weit im Voraus wie unter Lehrpraxis eingestellt) – nie Namen oder
+    belegte Zeiten.
+  - Ausgefüllte Anmeldungen erscheinen unter Team → Lehrpraxis als Person mit Zeiträumen im Stand „Anfrage“ (aufeinanderfolgende Wochen
+    zusammengefasst). Die Praxis bestätigt oder sagt ab; erst danach gilt der Zeitraum. Wünsche, die inzwischen belegt sind, stehen in
+    der Notiz.
+  - Zähler am Knopf „Team“ und am Reiter „Lehrpraxis“, Hinweis „Anfrage für die Lehrpraxis“ in „Mein Überblick“, Knopf „Fragebogen schicken“.
+  - Austauschordner `fragebogen_personal` (Format in `docs/MODUL-SCHNITTSTELLE.md`). Kein Schemawechsel.
+  - Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem Briefkasten.
+
 ## 0.1.0-beta.52
 
 - **Lehrpraxis: Blockpraktikum, Famulatur und PJ (Aufträge des Nutzers 13.12.2026, Wahl: Entwurf B):** Neuer Reiter Team → Lehrpraxis (Recht „Akten pflegen“).

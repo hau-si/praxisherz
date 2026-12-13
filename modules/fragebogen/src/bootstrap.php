@@ -22,6 +22,8 @@ $austausch = (string)getenv('PRAXISHERZ_AUSTAUSCH_SIGNATUR');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzFragebogen\Pad::$austausch = $austausch;
 $austausch = (string)getenv('PRAXISHERZ_AUSTAUSCH_HOMEPAGE');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzFragebogen\Bewertung::$austausch = $austausch;
+$austausch = (string)getenv('PRAXISHERZ_AUSTAUSCH_PERSONAL');
+if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzFragebogen\Lehranmeldung::$austausch = $austausch;
 $austausch = (string)getenv('PRAXISHERZ_AUSTAUSCH_QM');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzFragebogen\Bewertung::$austauschQm = $austausch;
 

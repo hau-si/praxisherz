@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.308
+
+- **Begleitend zu Personal 0.1.0-beta.53 und Fragebogen 0.1.0-beta.67:** Eintrag unter „Neu in Praxisherz“, Beschreibung des Austauschordners
+  `fragebogen_personal` in `docs/MODUL-SCHNITTSTELLE.md`. Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.307
 
 - **Begleitend zu Personal 0.1.0-beta.52:** Eintrag unter „Neu in Praxisherz“ und in der Suche der Seitenleiste (Lehrpraxis), Beispieldaten der

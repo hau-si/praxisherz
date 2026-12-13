@@ -117,7 +117,7 @@ final class Einladungen {
         [$schluessel, $geheimText] = self::schluesselPaar();
         $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         // Fragen nur für bestimmte Patienten (Geschlecht, Alter) schon hier auswählen: der Briefkasten erfährt beides nie.
-        $teile = array_map(static fn($x) => ['bogen_id' => $x['id'], 'titel' => $x['titel'], 'bogen' => Boegen::fuerPatient($x['daten'], $geschlecht, Boegen::alter($geb, $jetzt))], $liste);
+        $teile = array_map(static fn($x) => ['bogen_id' => $x['id'], 'titel' => $x['titel'], 'bogen' => Lehranmeldung::einsetzen(Boegen::fuerPatient($x['daten'], $geschlecht, Boegen::alter($geb, $jetzt)))], $liste);
         $titel = $b['titel'];
         $teileJson = '';
         if (count($teile) === 1) {
@@ -422,6 +422,7 @@ final class Einladungen {
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
         if ($gebOk === 1) Rechnungsversand::melden($e, $inhalt);   // Versandwahl an die Kasse; bei falschem Geburtsdatum erst nach der Freigabe
+        if ($gebOk === 1) Lehranmeldung::melden($e, $inhalt);
     }
 
     /**
@@ -456,7 +457,7 @@ final class Einladungen {
             throw $x;
         }
         if ($gebOk !== 1) return;
-        foreach ($neu as [$id, $hier]) if (($x = self::eins($id)) !== null) Rechnungsversand::melden($x, $hier);
+        foreach ($neu as [$id, $hier]) if (($x = self::eins($id)) !== null) { Rechnungsversand::melden($x, $hier); Lehranmeldung::melden($x, $hier); }
     }
 
     /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). */

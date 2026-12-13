@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.308",
+    "punkte": [
+      {
+        "titel": "Lehrpraxis: Anmeldung per Fragebogen",
+        "text": "Schicken Sie Bewerberinnen und Bewerbern den Fragebogen „Anmeldung Lehrpraxis“: Sie kreuzen dort ihre Wunschwochen an – angeboten werden nur freie Wochen. Die Anfrage erscheint unter Team → Lehrpraxis, Sie bestätigen oder sagen ab. Das Muster zuerst unter Fragebogen → Vorlagen einschalten.",
+        "link": "/personal/team?ansicht=lehrpraxis",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.307",
     "punkte": [
       {

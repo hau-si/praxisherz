@@ -1,5 +1,16 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.67
+
+- **Neues Muster „Anmeldung Lehrpraxis“ (Auftrag des Nutzers 13.12.2026):** Für Blockpraktikum, Famulatur und PJ: Art, Universität, Semester,
+  Telefon, E-Mail, Anmerkung und die Wunschwochen zum Ankreuzen.
+  - Die Wochen kommen beim Schicken aus dem Modul Personal (ab 0.1.0-beta.53, Team → Lehrpraxis): Baustein „Mehrfachauswahl“ mit dem Feld
+    `quelle = lehrwochen`. An den Briefkasten gehen nur die freien Wochen, nie Namen oder belegte Zeiten. Ist nichts frei oder gemeldet,
+    lehnt das Schicken mit einer Meldung ab.
+  - Nach dem Ausfüllen (bei richtigem Geburtsdatum bzw. nach „Geprüft – freigeben“) geht die Anmeldung an Personal; dort bestätigt die Praxis.
+  - Vorhandene Installationen bekommen das Muster ausgeschaltet (Vorlagen → einschalten).
+  - Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem Briefkasten.
+
 ## 0.1.0-beta.66
 
 - **Nur Test:** Die Prüfung „Auftrag fürs Pad ohne Patientendaten“ suchte das Geburtsjahr im ganzen Auftrag und scheiterte, wenn das Ablaufdatum (eine Zahl) zufällig dieselben Ziffern enthielt. Sie lässt dieses Feld jetzt aus. Keine Änderung am Verhalten.

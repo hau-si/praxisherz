@@ -257,6 +257,72 @@ final class Lehrpraxis {
         return implode(' und ', array_map(static fn($t) => Urlaub::spanne($t['von'], $t['bis']), array_values($z)));
     }
 
+    // ---- Anmeldung über den Fragebogen (Austauschordner fragebogen_personal) ---------------------------------------------------------------
+
+    public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_personal';
+
+    /** Ist das Modul Fragebogen installiert (gemeinsamer Austauschordner vorhanden)? */
+    public static function fragebogenDa(): bool { return @is_dir(self::$austausch); }
+
+    /** Freie Wochen für den Fragebogen bereitstellen (`freie-wochen.json`: nur Montage, nie Namen). Schreibt nur bei Änderung. */
+    public static function wochenMelden(): void {
+        if (!self::fragebogenDa()) return;
+        $wochen = self::freieWochen();
+        $datei = self::$austausch . '/freie-wochen.json';
+        $alt = json_decode((string)@file_get_contents($datei), true);
+        if (is_array($alt) && ($alt['wochen'] ?? null) === $wochen && ($alt['tag'] ?? '') === self::heute()) return;
+        $tmp = $datei . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, (string)json_encode(['format' => 1, 'tag' => self::heute(), 'zeit' => time(), 'wochen' => $wochen])) === false) return;
+        @chmod($tmp, 0660);
+        @rename($tmp, $datei);
+    }
+
+    /**
+     * Ausgefüllte Anmeldungen aus dem Fragebogen übernehmen: je Datei eine Person mit den gewünschten Wochen als Anfrage (aufeinanderfolgende
+     * Wochen werden ein Zeitraum). Nicht mehr freie Wochen stehen in der Notiz. Jede Datei wird gelöscht. @return int übernommene Anmeldungen
+     */
+    public static function anmeldungenUebernehmen(): int {
+        $n = 0;
+        foreach (glob(self::$austausch . '/anmeldung/*.json') ?: [] as $datei) {
+            if (!preg_match('#/[0-9a-f]{16}\.json$#D', $datei) || filesize($datei) > 20000) { @unlink($datei); continue; }
+            $d = json_decode((string)@file_get_contents($datei), true);
+            @unlink($datei);
+            if (!is_array($d) || ($d['format'] ?? 0) !== 1 || !is_string($d['name'] ?? null) || trim($d['name']) === '') continue;
+            $name = preg_split('/\s+/u', trim($d['name'])) ?: [];
+            $nach = (string)array_pop($name);
+            $text = static fn(string $f, int $max): string => is_string($d[$f] ?? null) ? mb_substr(trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $d[$f])), 0, $max) : '';
+            $tel = $text('telefon', 40);
+            $mail = $text('email', 120);
+            $notiz = array_filter([$text('semester', 40) !== '' ? 'Semester: ' . $text('semester', 40) : '', $text('notiz', 600)]);
+            $wer = ['login' => 'fragebogen', 'name' => 'Anmeldung über den Fragebogen'];
+            try {
+                $id = self::personSpeichern(0, ['vorname' => $name ? implode(' ', $name) : '–', 'nachname' => $nach, 'art' => isset(self::ARTEN[$d['art'] ?? '']) ? $d['art'] : 'block', 'uni' => $text('uni', 120),
+                    'telefon' => preg_match('/^\+?[0-9 ()\/-]{4,40}$/D', $tel) ? $tel : '', 'email' => filter_var($mail, FILTER_VALIDATE_EMAIL) !== false ? $mail : ''], $wer);
+            } catch (InvalidArgumentException) { continue; }
+            // Wochen (Montage) zu Zeiträumen Montag–Freitag zusammenfassen
+            $wochen = array_values(array_unique(array_filter(is_array($d['wochen'] ?? null) ? $d['wochen'] : [], static fn($w) => is_string($w) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $w))));
+            sort($wochen);
+            $bloecke = [];
+            foreach (array_slice($wochen, 0, 30) as $w) {
+                $i = count($bloecke) - 1;
+                if ($i >= 0 && self::plus($bloecke[$i][1], 3) === $w) $bloecke[$i][1] = self::plus($w, 4); else $bloecke[] = [$w, self::plus($w, 4)];
+            }
+            foreach ($bloecke as [$von, $bis]) {
+                try { self::zeitraumSpeichern(0, $id, $von, $bis, 'anfrage'); }
+                catch (InvalidArgumentException $e) { $notiz[] = 'Wunsch ' . Urlaub::spanne($von, $bis) . ' nicht eingetragen: ' . $e->getMessage(); }
+            }
+            if ($notiz) self::pdo()->prepare('UPDATE lehr_personen SET notiz = ? WHERE id = ?')->execute([mb_substr(implode("\n", $notiz), 0, 1000), $id]);
+            $n++;
+        }
+        if ($n > 0) self::wochenMelden();
+        return $n;
+    }
+
+    /** @return int offene Anfragen (Personen mit einem Zeitraum im Stand „Anfrage“) */
+    public static function anfragen(): int {
+        return (int)self::pdo()->query("SELECT COUNT(DISTINCT z.person) FROM lehr_zeiten z JOIN lehr_personen p ON p.id = z.person WHERE z.status = 'anfrage' AND p.archiv = 0")->fetchColumn();
+    }
+
     // ---- Antwortschreiben bei Zusage ----------------------------------------------------------------------------------------------------
 
     public const ZUSAGE_MAX = 6000;

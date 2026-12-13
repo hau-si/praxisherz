@@ -115,4 +115,24 @@ check(Lehrpraxis::zusage(Lehrpraxis::person($mia), '')['text'] === "Hallo Mia,\n
 Lehrpraxis::zusageGemerkt($mia, $erika);
 check((int)Lehrpraxis::person($mia)['zusage'] > 0 && Lehrpraxis::person($mia)['zusage_name'] === 'Dr. med. Erika Beispiel', 'Zusage vermerkt');
 
+// ---- Anmeldung über den Fragebogen: freie Wochen hin, Anmeldung zurück ----
+Lehrpraxis::$heute = '2027-08-02';
+Lehrpraxis::$austausch = "$dir/fragebogen_personal";
+Lehrpraxis::wochenMelden();
+check(!is_dir(Lehrpraxis::$austausch) && !Lehrpraxis::fragebogenDa() && Lehrpraxis::anmeldungenUebernehmen() === 0, 'ohne Modul Fragebogen geschieht nichts');
+mkdir(Lehrpraxis::$austausch . '/anmeldung', 0770, true);
+Lehrpraxis::wochenMelden();
+$fw = json_decode(file_get_contents(Lehrpraxis::$austausch . '/freie-wochen.json'), true);
+check($fw['format'] === 1 && $fw['wochen'] === Lehrpraxis::freieWochen() && !in_array('2027-09-06', $fw['wochen'], true) && in_array('2027-10-04', $fw['wochen'], true)
+    && !str_contains(file_get_contents(Lehrpraxis::$austausch . '/freie-wochen.json'), 'Mia'), 'freie Wochen ohne Namen gemeldet');
+file_put_contents(Lehrpraxis::$austausch . '/anmeldung/' . str_repeat('a', 16) . '.json', json_encode(['format' => 1, 'name' => 'Lea Marie Probe', 'art' => 'famulatur', 'uni' => 'Universität Beispielstadt', 'semester' => '7',
+    'telefon' => '0151 00000003', 'email' => 'lea@example.org', 'wochen' => ['2027-10-04', '2027-10-11', '2027-11-08', '2027-09-06'], 'notiz' => 'Vorerfahrung im Rettungsdienst']));
+file_put_contents(Lehrpraxis::$austausch . '/anmeldung/unsinn.json', '{}');
+check(Lehrpraxis::anmeldungenUebernehmen() === 1 && glob(Lehrpraxis::$austausch . '/anmeldung/*') === [] && Lehrpraxis::anfragen() === 1, 'Anmeldung übernommen, Dateien gelöscht');
+$lea = (int)$pdo->query("SELECT id FROM lehr_personen WHERE nachname = 'Probe'")->fetchColumn();
+$lp = Lehrpraxis::person($lea);
+check($lp['vorname'] === 'Lea Marie' && $lp['art'] === 'famulatur' && $lp['email'] === 'lea@example.org' && array_map(fn($z) => [$z['von'], $z['bis'], $z['status']], $lp['zeiten']) === [['2027-10-04', '2027-10-15', 'anfrage'], ['2027-11-08', '2027-11-12', 'anfrage']]
+    && str_contains($lp['notiz'], 'Semester: 7') && str_contains($lp['notiz'], 'Rettungsdienst') && str_contains($lp['notiz'], 'Wunsch 06.–10.09.2027 nicht eingetragen: Schon belegt'), 'Wochen zu Zeiträumen, belegter Wunsch in der Notiz: ' . json_encode($lp['zeiten']) . $lp['notiz']);
+check(!in_array('2027-10-04', json_decode(file_get_contents(Lehrpraxis::$austausch . '/freie-wochen.json'), true)['wochen'], true), 'angefragte Wochen sind nicht mehr frei');
+
 echo "personal: Lehrpraxis in Ordnung\n";

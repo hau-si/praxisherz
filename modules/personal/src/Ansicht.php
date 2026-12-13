@@ -124,6 +124,7 @@ final class Ansicht {
     public static function kopfzeile(string $route, string $titel = ''): string {
         $zaehler = self::$r['leitung'] ? ['/team' => self::dringend(Fristen::alle(self::fristRechte(), self::heute()))] : [];
         if (self::$r['zeiten']) $zaehler['/team'] += count(Zeiten::antraegeOffen());
+        if (self::$r['akte']) $zaehler['/team'] += Lehrpraxis::anfragen();
         if (self::$r['urlaub']) $zaehler['/urlaub'] = count(Urlaub::offene());
         if (self::$r['dienstplan']) $zaehler['/dienstplan'] = count(Dienst::tauschListe(['angenommen']));
         $seiten = self::SEITEN;
@@ -320,7 +321,8 @@ final class Ansicht {
         foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'zeiten' => ['Zeiten', self::$r['zeiten']], 'fortbildungen' => ['Fortbildungen', self::$r['fortbildungen']], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']], 'lehrpraxis' => ['Lehrpraxis', self::$r['akte']]] as $k => [$text, $darf]) {
             if (!$darf) continue;
             $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
-                . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
+                . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
+                . ($k === 'lehrpraxis' && ($offen = Lehrpraxis::anfragen()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
         }
         return $o . '</nav>';
     }
@@ -1206,6 +1208,11 @@ final class Ansicht {
                 'text' => $erste['name'] . ': ' . $erste['titel'], 'marke' => $rot > 0 ? 'überfällig' : 'bald', 'stufe' => $rot > 0 ? 'err' : 'warn', 'zahl' => $rot + $gelb, 'link' => self::u('/team', ['ansicht' => 'fristen'])];
             if (self::$r['fortbildungen'] && ($n = count(Nachweise::meldungen())) > 0) {
                 $out[] = ['titel' => $n === 1 ? 'Eine gemeldete Fortbildung wartet auf Bestätigung' : $n . ' gemeldete Fortbildungen warten auf Bestätigung', 'text' => 'Unter Team → Fortbildungen bestätigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u('/team', ['ansicht' => 'fortbildungen'])];
+            }
+            if (self::$r['akte']) {
+                try { Lehrpraxis::anmeldungenUebernehmen(); } catch (\Throwable) { /* Austauschordner nicht lesbar: beim nächsten Mal */ }
+                if (($n = Lehrpraxis::anfragen()) > 0) $out[] = ['titel' => $n === 1 ? 'Eine Anfrage für die Lehrpraxis' : $n . ' Anfragen für die Lehrpraxis', 'text' => 'Unter Team → Lehrpraxis prüfen und bestätigen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n,
+                    'link' => self::u('/team', ['ansicht' => 'lehrpraxis'])];
             }
             $m = self::$melden;
             if (self::$r['akte'] && $m && $m['stand'] === 'fehler' && $m['zeit'] > time() - 7 * 86400) {

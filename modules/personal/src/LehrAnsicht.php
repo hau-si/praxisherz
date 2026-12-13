@@ -16,6 +16,8 @@ final class LehrAnsicht {
     private static function klasse(string $art, string $status = ''): string { return $status === 'anfrage' ? 'la' : ['block' => 'lb', 'famulatur' => 'lf', 'pj' => 'lp'][$art] ?? 'lb'; }
 
     public static function seite(array $get): string {
+        $neuDa = Lehrpraxis::anmeldungenUebernehmen();
+        Lehrpraxis::wochenMelden();
         $archiv = ($get['archiv'] ?? '') === '1';
         $heute = Lehrpraxis::heute();
         // Zwölf Monate ab dem laufenden Monat (oder ab `?ab=JJJJ-MM`), damit die nächsten Zeiträume ohne Blättern zu sehen sind
@@ -32,8 +34,10 @@ final class LehrAnsicht {
 
         $o = '<div class="pe-lehrkopf"><nav class="vg-reiter" aria-label="Bereich"><a class="vg-tab' . ($archiv ? '' : ' on') . '" href="' . self::h(self::u($q0)) . '">Aktuell <span class="n">' . $nAkt . '</span></a>'
             . '<a class="vg-tab' . ($archiv ? ' on' : '') . '" href="' . self::h(self::u(['archiv' => 1])) . '">Archiv <span class="n">' . $nArch . '</span></a></nav>'
-            . '<p class="actions"><a class="button secondary" href="' . self::h(self::u($q0 + ['sperre' => 1]) . '#lp-sperren') . '">Zeitraum sperren</a> '
+            . '<p class="actions">' . (Lehrpraxis::fragebogenDa() ? '<a class="button secondary" href="/fragebogen/" title="Im Modul Fragebogen den Bogen „Anmeldung Lehrpraxis“ einschalten und an die Bewerberin oder den Bewerber schicken. Die Antwort erscheint hier als Anfrage.">Fragebogen schicken</a> ' : '')
+            . '<a class="button secondary" href="' . self::h(self::u($q0 + ['sperre' => 1]) . '#lp-sperren') . '">Zeitraum sperren</a> '
             . '<a class="button primary mit-icon" href="' . self::h(self::u($q0 + ['neu' => 1]) . '#lp-person') . '">' . Ansicht::ico('plus') . ' Eintragen</a></p></div>';
+        if ($neuDa > 0) $o .= '<p class="notice" role="status">' . ($neuDa === 1 ? 'Eine neue Anmeldung' : $neuDa . ' neue Anmeldungen') . ' aus dem Fragebogen übernommen. Bitte prüfen und bestätigen.</p>';
         if ($archiv) return $o . self::archiv($liste, $q) . ($p ? self::person($p, ['archiv' => 1]) : '');
 
         $o .= '<div class="pe-lehr"><section class="card"><div class="pe-monatkopf"><a class="ib" href="' . self::h(self::u(['ab' => $versetzt(-12)])) . '" title="Zwölf Monate zurück" aria-label="Zwölf Monate zurück">' . Ansicht::ico('zurueck') . '</a><strong>' . self::h(Zeiten::MONATE[(int)substr($ab, 5, 2)] . ' ' . substr($ab, 0, 4) . ' – ' . Zeiten::MONATE[(int)substr($versetzt(11), 5, 2)] . ' ' . substr($versetzt(11), 0, 4)) . '</strong>'

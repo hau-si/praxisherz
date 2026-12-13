@@ -16,7 +16,7 @@ final class Auswahl {
     public const ZULETZT = 6;
 
     /** Kategorie der mitgelieferten Muster, solange im Bogen keine eingetragen ist. */
-    public const MUSTER_KATEGORIE = ['aufnahme' => 'Aufnahme und Verwaltung', 'aufnahmelang' => 'Aufnahme und Verwaltung', 'vertretung' => 'Aufnahme und Verwaltung',
+    public const MUSTER_KATEGORIE = ['aufnahme' => 'Aufnahme und Verwaltung', 'aufnahmelang' => 'Aufnahme und Verwaltung', 'vertretung' => 'Aufnahme und Verwaltung', 'lehrpraxis' => 'Aufnahme und Verwaltung',
         'datenschutz' => 'Aufnahme und Verwaltung', 'privat' => 'Aufnahme und Verwaltung', 'rgversand' => 'Aufnahme und Verwaltung', 'checkup' => 'Vorsorge',
         'cat' => 'Chronische Erkrankungen', 'act' => 'Chronische Erkrankungen', 'dmpasthma' => 'Chronische Erkrankungen', 'dmpcopd' => 'Chronische Erkrankungen',
         'dmpkhk' => 'Chronische Erkrankungen', 'dmpdm2' => 'Chronische Erkrankungen', 'dmposteo' => 'Chronische Erkrankungen', 'kopfschmerz' => 'Beschwerden', 'reise' => 'Reise'];
