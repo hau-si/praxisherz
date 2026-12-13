@@ -91,6 +91,30 @@ final class Oeffnung {
      * Alles für die Karte auf der Homepage; null ohne Sprechzeiten aus der Basis und ohne Dienste.
      * tage: Abweichungen je Datum (Schließung, Feiertag, Sonderöffnung) mit Grund und Vertretung; dienste: Regeln und einzelne Tage.
      */
+    public const URLAUBE_MONATE = 24;   // so weit voraus gehen Praxisurlaube an die Homepage (der Kurzcode zeigt davon 12 Monate, einstellbar)
+    public const URLAUBE_MAX = 40;
+
+    /**
+     * Praxisurlaube für die Liste auf der Homepage (Kurzcode [praxisherz_urlaube], Plugin ab 0.10.0): ganztägige Schließungen der Art „Urlaub“,
+     * die heute oder später enden, mit den Vertretungspraxen. @return list<array{von:string,bis:string,titel:string,vertretung:list<array{name:string,telefon:string}>}>
+     */
+    public static function urlaubeFuerHomepage(?\PraxisherzModul $k): array {
+        $heute = Mitteilungen::heute();
+        $ende = self::plus($heute, self::URLAUBE_MONATE * 31);
+        $o = [];
+        foreach ((Zeiten::paket($k)['ereignisse'] ?? []) as $e) {
+            if (!is_array($e) || ($e['art'] ?? '') !== 'urlaub' || !empty($e['stunden']) || !is_string($e['von'] ?? null) || !is_string($e['bis'] ?? null)) continue;
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['von']) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $e['bis']) || $e['bis'] < $heute || $e['von'] > $ende || $e['bis'] < $e['von']) continue;
+            $praxen = [];
+            foreach (is_array($e['vertretung'] ?? null) ? $e['vertretung'] : [] as $v) foreach (is_array($v['praxen'] ?? null) ? $v['praxen'] : [] as $p) {
+                if (is_array($p) && ($p['name'] ?? '') !== '') $praxen[(string)$p['name']] = ['name' => (string)$p['name'], 'telefon' => (string)($p['telefon'] ?? '')];
+            }
+            $o[] = ['von' => $e['von'], 'bis' => $e['bis'], 'titel' => mb_substr((string)($e['titel'] ?? ''), 0, 80), 'vertretung' => array_slice(array_values($praxen), 0, 6)];
+        }
+        usort($o, static fn($a, $b) => [$a['von'], $a['bis']] <=> [$b['von'], $b['bis']]);
+        return array_slice($o, 0, self::URLAUBE_MAX);
+    }
+
     public static function fuerHomepage(?\PraxisherzModul $k): ?array {
         $woche = self::woche($k);
         $dienste = self::dienste($k);

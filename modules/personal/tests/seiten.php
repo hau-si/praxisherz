@@ -1092,4 +1092,13 @@ exec("$env " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__
 check($rc === 0, 'Haken health: ' . implode(' ', $aus));
 $ueber = json_decode((string)shell_exec("$env " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true)['items'] ?? [];
 check(count($ueber) === 4 && $ueber[0]['title'] === 'Benötigte Hardware' && count(array_filter($ueber, fn($p) => empty($p['optional']))) === 0, 'Überblick: nur freiwillige Punkte');
+// Protokoll der Zeiterfassung: Gesamtansicht, Stand der Kette, Exporte
+$s = aufruf($dir, '/personal/team?ansicht=zeiten', 'ben', 'eigenes,zeiten');
+check(str_contains($s, 'id="protokoll"') && str_contains($s, 'Rohbuchungen: unverändert') && str_contains($s, 'Änderungsprotokoll: unverändert') && str_contains($s, '/personal/zeiten-roh.csv?monat=') && str_contains($s, '/personal/zeiten-protokoll.csv?monat='), 'Karte „Protokoll“ unter Team → Zeiten');
+$s = aufruf($dir, '/personal/zeiten-roh.csv?monat=2026-12', 'ben', 'eigenes,zeiten');
+check(str_contains($s, '#CODE=200') && str_contains($s, '"Kommen"') && str_contains($s, '"Buchung";"Quelle"'), 'Rohbuchungen als Tabelle');
+$s = aufruf($dir, '/personal/zeiten-protokoll.csv?monat=2026-12', 'ben', 'eigenes,zeiten');
+check(str_contains($s, '#CODE=200') && str_contains($s, '"Geändert von"'), 'Protokoll als Tabelle');
+check(!str_contains(aufruf($dir, '/personal/zeiten-roh.csv?monat=2026-12', 'anna', 'eigenes'), '#CODE=200') && str_contains(aufruf($dir, '/personal/zeiten-roh.csv?monat=2026-12&ma=1', 'anna', 'eigenes'), '#CODE=200'), 'Rohbuchungen: ohne Recht nur die eigenen');
+
 echo "personal: Seiten in Ordnung\n";

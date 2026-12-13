@@ -18,6 +18,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Einschalten unter Homepage → Einstellungen → Google-Beiträge; braucht die Google-Verbindung unter Einrichtung → Verbindungen.
 - **Öffnungszeiten-Karte** (`[praxisherz_oeffnungszeiten]`): Sprechzeiten, „jetzt geöffnet / Mittagspause / geschlossen“, außerhalb der Sprechzeiten
   der ärztliche Bereitschaftsdienst.
+- **Liste der Praxisurlaube** (`[praxisherz_urlaube]`): alle Urlaube der nächsten zwölf Monate ab heute mit Vertretung, z. B. für eine eigene Seite; Zeitraum einstellbar (`monate="6"`).
 - **Praxis bewerten:** Knopf auf der Homepage (schwebend oder per Kurzcode `[praxisherz_bewertung]`), der zur anonymen Bewertung des Moduls Fragebogen führt. Dieselbe Bewertung steht als Kachel „Feedback“ in der Online-Anfrage.
   Einschalten unter Homepage → Einstellungen → „Praxis bewerten“; Fragen und Auswertung stehen im Modul Fragebogen.
 - **Online-Anfrage** (Termin buchen, Rezept, Überweisung, Sonstiges): Kacheln mit Symbol über den schwebenden Knopf auf jeder Seite oder den Kurzcode `[praxisherz_anfrage]`.

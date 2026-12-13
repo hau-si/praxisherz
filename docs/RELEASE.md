@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.304
+
+- **Begleitend zu Personal 0.1.0-beta.51 und Homepage 0.1.0-beta.42:** Einträge unter „Neu in Praxisherz“ und in der Suche der Seitenleiste
+  (Protokoll und Rohbuchungen der Zeiterfassung, Liste der Praxisurlaube). Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.303
 
 - **Begleitend zu Dokumente 0.1.0-beta.14:** Eintrag unter „Neu in Praxisherz“. Keine Änderung am Verhalten der Basis.

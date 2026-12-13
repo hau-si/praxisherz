@@ -184,7 +184,7 @@ try {
     $inhalt = match ($rel) {
         '/' => Ansicht::start($_GET, $meldung),
         '/einrichtung' => Ansicht::einrichtung($meldung, Google::beitraege($k)),
-        '/oeffnungszeiten' => Ansicht::oeffnungszeiten($meldung, Oeffnung::woche($k), Oeffnung::fuerHomepage($k), Oeffnung::dienste($k), Oeffnung::notdienst($k)),
+        '/oeffnungszeiten' => Ansicht::oeffnungszeiten($meldung, Oeffnung::woche($k), Oeffnung::fuerHomepage($k), Oeffnung::dienste($k), Oeffnung::notdienst($k), count(Oeffnung::urlaubeFuerHomepage($k))),
     };
     echo $k->rahmen('Homepage', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf(), $rel === '/oeffnungszeiten')]);
 } catch (Throwable $e) {

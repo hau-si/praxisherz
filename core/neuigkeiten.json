@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.304",
+    "punkte": [
+      {
+        "titel": "Zeiterfassung: Protokoll und Rohbuchungen",
+        "text": "Jeder Stempel – auch Pausen – wird unveränderlich festgehalten. Unter Team → Zeiten sehen Sie alle Änderungen eines Monats und können Rohbuchungen und Protokoll als Tabelle herunterladen. Nachträgliche Eingriffe in die Datenbank fallen auf.",
+        "link": "/personal/team?ansicht=zeiten#protokoll",
+        "modul": "personal"
+      },
+      {
+        "titel": "Homepage: Liste der Praxisurlaube",
+        "text": "Mit dem Kurzcode [praxisherz_urlaube] zeigt Ihre Homepage alle Urlaube der nächsten zwölf Monate mit Vertretung als Liste. Den Kurzcode finden Sie bei der Öffnungszeiten-Karte.",
+        "link": "/homepage/oeffnungszeiten",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.303",
     "punkte": [
       {

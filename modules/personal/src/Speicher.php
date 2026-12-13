@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 19;
+    public const VERSION = 20;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -351,6 +351,29 @@ final class Speicher {
                     $st->execute([...self::plaetzeAusBloecken($z), (int)$z['r']]);
                 }
             }
+        }
+        if ($v < 20) {
+            // Rohbuchungen als eigenes, nur wachsendes Protokoll (auch Pausen), Prüfsummenkette für Rohbuchungen und Änderungsprotokoll,
+            // Namen gelöschter Akten für das Protokoll (Personal beta.51, Auftrag des Nutzers 13.12.2026).
+            $neu = !$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'zeit_roh'")->fetchColumn();
+            $pdo->exec("CREATE TABLE IF NOT EXISTS zeit_roh (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL, eintrag INTEGER NOT NULL DEFAULT 0, art TEXT NOT NULL, zeit INTEGER NOT NULL,
+                quelle TEXT NOT NULL DEFAULT '', herkunft TEXT NOT NULL DEFAULT 'stempel', wann INTEGER NOT NULL, kette TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS zeit_roh_ma ON zeit_roh (mitarbeiter, zeit)');
+            $pdo->exec("CREATE TABLE IF NOT EXISTS zeit_personen (id INTEGER PRIMARY KEY, name TEXT NOT NULL, nummer TEXT NOT NULL DEFAULT '', geloescht INTEGER NOT NULL)");
+            if (!in_array('kette', array_column($pdo->query('PRAGMA table_info(zeit_aenderungen)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE zeit_aenderungen ADD COLUMN kette TEXT NOT NULL DEFAULT ''");
+            // Vorhandene Stempelzeiten übernehmen (Kommen/Gehen sind die unveränderten Rohwerte; Pausen können korrigiert sein: herkunft „uebernahme“).
+            $alt = [];
+            foreach ($pdo->query('SELECT id, mitarbeiter, kommt_roh, geht_roh, quelle, quelle_geht FROM zeiten')->fetchAll() as $z) {
+                if ((int)$z['kommt_roh'] > 0) $alt[] = [(int)$z['kommt_roh'], (int)$z['mitarbeiter'], (int)$z['id'], 'kommt', (string)$z['quelle']];
+                if ((int)$z['geht_roh'] > 0) $alt[] = [(int)$z['geht_roh'], (int)$z['mitarbeiter'], (int)$z['id'], 'geht', (string)$z['quelle_geht']];
+            }
+            foreach ($pdo->query('SELECT p.von, p.bis, z.id, z.mitarbeiter FROM pausen p JOIN zeiten z ON z.id = p.zeit')->fetchAll() as $z) {
+                $alt[] = [(int)$z['von'], (int)$z['mitarbeiter'], (int)$z['id'], 'pause', ''];
+                if ((int)$z['bis'] > 0) $alt[] = [(int)$z['bis'], (int)$z['mitarbeiter'], (int)$z['id'], 'weiter', ''];
+            }
+            usort($alt, static fn($a, $b) => $a[0] <=> $b[0]);
+            $st = $pdo->prepare("INSERT INTO zeit_roh (zeit, mitarbeiter, eintrag, art, quelle, herkunft, wann) VALUES (?, ?, ?, ?, ?, 'uebernahme', ?)");
+            if ($neu) foreach ($alt as $a) $st->execute([...$a, $a[0]]);
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

@@ -93,7 +93,7 @@ final class Homepage {
         // Öffnungszeiten-Karte (Kurzcode [praxisherz_oeffnungszeiten]); fehlt sie, bleibt die Karte auf der Homepage leer.
         // Bewertung (ab Plugin 0.6.0): Link zur anonymen Praxisbewertung aus dem Modul Fragebogen, Knopf und Kurzcode [praxisherz_bewertung].
         // Online-Anfrage (Formular und schwebender Knopf): öffentlicher Schlüssel und Einstellungen; fehlt der Eintrag, ist das Formular aus.
-        $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k), 'anfrage' => Anfragen::fuerHomepage($k), 'bewertung' => Bewertung::fuerHomepage(),
+        $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k), 'urlaube' => Oeffnung::urlaubeFuerHomepage($k), 'anfrage' => Anfragen::fuerHomepage($k), 'bewertung' => Bewertung::fuerHomepage(),
             'signatur' => self::signaturPaar($k)[1]],   // öffentlicher Signaturschlüssel für Plugin-Updates (ab Plugin 0.7.0; das Plugin merkt sich den ersten)
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . self::ROUTE, $koerper, [

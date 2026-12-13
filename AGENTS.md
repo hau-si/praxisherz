@@ -38,9 +38,14 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.300 (Agent 2.8.3), Dokumente (`dokumente`) 0.1.0-beta.11, Sono (`sono`) 0.1.0-beta.34, Personal (`personal`) 0.1.0-beta.50, Fragebogen (`fragebogen`) 0.1.0-beta.65, Briefkasten 0.1.0-beta.14, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.129, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.87, Telefon 0.1.0-beta.105, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.38, Homepage (`homepage`) 0.1.0-beta.40, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.304 (Agent 2.8.3), Dokumente (`dokumente`) 0.1.0-beta.14, Sono (`sono`) 0.1.0-beta.34, Personal (`personal`) 0.1.0-beta.51, Fragebogen (`fragebogen`) 0.1.0-beta.65, Briefkasten 0.1.0-beta.14, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.129, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.87, Telefon 0.1.0-beta.105, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.38, Homepage (`homepage`) 0.1.0-beta.42, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Zeiterfassung: Rohbuchungen und Kette; Urlaubsliste der Homepage (Personal beta.51, Homepage beta.42 mit Plugin 0.10.0, Basis beta.304; Aufträge des Nutzers 13.12.2026, keine Entwürfe gezeigt)
+
+- **Personal:** `src/Kette.php` (SHA-256-Kette je Zeile für `zeit_aenderungen` und die neue Tabelle `zeit_roh`, DB 20; `anhaengen|nachziehen|pruefen|kuerzen|stand`, Anker bei Kürzung in `einstellungen` `kette_anker_<tabelle>`). **Neue Schreibwege am Änderungsprotokoll oder an Rohbuchungen nur über `Kette::anhaengen`; diese Tabellen nie ändern oder einzeln löschen** (nur `Kette::kuerzen` vom Anfang her in `Abschluss::aufraeumen`). `Zeiten::stempeln` schreibt jede Art (kommt, geht, pause, weiter) sekundengenau als Rohbuchung; `Zeiten::rohbuchungen|aenderungenAlle|rohCsv|protokollCsv|personenNamen`, Routen `GET /personal/zeiten-roh.csv|zeiten-protokoll.csv?monat=&ma=`, Karte `ZeitAnsicht::protokollKarte` (`#protokoll` unter Team → Zeiten). `Personal::loeschen` behält Protokoll und Rohbuchungen, Name/Personalnummer in `zeit_personen`. Haken `erinnern` gibt den Prüfwert aus. Kein Schutz gegen root. Nicht rechtlich geprüft, nicht auf der VM.
+- **Homepage:** `Oeffnung::urlaubeFuerHomepage` (ganztägige Einträge der Art `urlaub`, bis `URLAUBE_MONATE` 24 voraus) geht als `urlaube` mit der Übertragung; Plugin `praxisherz_urlaube_bereinigen|_liste`, Option `praxisherz_urlaube`, Kurzcode `[praxisherz_urlaube monate= titel= vertretung=]` (filtert beim Anzeigen ab heute). Nicht mit echtem WordPress.
 
 ### Umbau der internen Namen (Basis beta.289, alle Module, 12.12.2026; Auftrag des Nutzers: den früheren Namen überall entfernen, Benutzer `ph-dokumente` statt `ks-…`)
 

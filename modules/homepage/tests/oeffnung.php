@@ -85,6 +85,28 @@ foreach ([[$teil, $ganz], [$ganz, $teil]] as $folge) {
 }
 Zeiten::$paket = $basis;
 
+// ---- Praxisurlaube als Liste (Kurzcode [praxisherz_urlaube]) ----
+$heuteU = PraxisherzHomepage\Mitteilungen::heute();
+$tagU = static fn(int $n): string => date('Y-m-d', (int)strtotime($heuteU . ' 12:00:00 ' . ($n >= 0 ? '+' : '') . $n . ' days'));
+$merk = Zeiten::$paket;
+Zeiten::$paket = ['ereignisse' => [
+    ['art' => 'urlaub', 'von' => $tagU(200), 'bis' => $tagU(214), 'titel' => 'Sommerurlaub', 'vertretung' => [['von' => $tagU(200), 'bis' => $tagU(214), 'praxen' => [['name' => 'Praxis Dr. Muster', 'telefon' => '01234 55555']]]]],
+    ['art' => 'urlaub', 'von' => $tagU(-3), 'bis' => $tagU(2), 'titel' => 'Brückentage'],
+    ['art' => 'urlaub', 'von' => $tagU(-20), 'bis' => $tagU(-10), 'titel' => 'Vorbei'],
+    ['art' => 'urlaub', 'von' => $tagU(30), 'bis' => $tagU(30), 'titel' => 'Halber Tag', 'stunden' => true],
+    ['art' => 'fortbildung', 'von' => $tagU(40), 'bis' => $tagU(41), 'titel' => 'Fortbildung'],
+    ['art' => 'urlaub', 'von' => $tagU(500), 'bis' => $tagU(510), 'titel' => 'Übernächstes Jahr'],
+]] + (is_array($merk) ? $merk : []);
+$ur = Oeffnung::urlaubeFuerHomepage(null);
+check(array_column($ur, 'titel') === ['Brückentage', 'Sommerurlaub', 'Übernächstes Jahr'] && $ur[1]['vertretung'] === [['name' => 'Praxis Dr. Muster', 'telefon' => '01234 55555']], 'Praxisurlaube für die Homepage: ' . json_encode(array_column($ur, 'titel'), JSON_UNESCAPED_UNICODE));
+Zeiten::$paket = $merk;
+$sauber = praxisherz_urlaube_bereinigen(array_merge($ur, [['von' => 'x', 'bis' => 'y'], 'Unsinn', ['von' => $tagU(5), 'bis' => $tagU(4)]]));
+check(count($sauber) === 3 && $sauber[1]['vertretung'][0]['name'] === 'Praxis Dr. Muster', 'Plugin säubert die Liste');
+$liste = praxisherz_urlaube_liste($sauber, 12, 'Praxisurlaub <b>', true, $heuteU);
+check(substr_count($liste, '<li>') === 2 && str_contains($liste, 'Sommerurlaub') && str_contains($liste, 'Vertretung: Praxis Dr. Muster, Tel. 01234 55555') && !str_contains($liste, 'Übernächstes') && str_contains($liste, 'Praxisurlaub &lt;b&gt;'), 'Liste der nächsten zwölf Monate: ' . $liste);
+check(substr_count(praxisherz_urlaube_liste($sauber, 24, '', false, $heuteU), '<li>') === 3 && !str_contains(praxisherz_urlaube_liste($sauber, 24, '', false, $heuteU), 'Vertretung'), '24 Monate, ohne Vertretung und Überschrift');
+check(substr_count(praxisherz_urlaube_liste($sauber, 1, 'Urlaub', true, $heuteU), '<li>') === 1 && praxisherz_urlaube_liste([], 12, '', true, $heuteU) === '' && str_contains(praxisherz_urlaube_liste([], 12, 'Urlaub', true, $heuteU), 'kein Urlaub geplant'), 'ein Monat; ohne Urlaub leer bzw. Hinweis');
+
 // ---- Plugin: Bereinigung und gleiches Markup wie die Vorschau im Modul ----
 $roh = json_decode((string)json_encode($d), true);
 $p = praxisherz_oeffnung_bereinigen($roh);

@@ -133,6 +133,20 @@ try {
         exit;
     }
     // ---- Auswertung als Tabelle (CSV): eigene Zeiten oder, mit dem Recht „zeiten“, alle -------------------------------------
+    if ($rel === '/zeiten-roh.csv' || $rel === '/zeiten-protokoll.csv') {
+        // Rohbuchungen (Augenblick des Stempelns) bzw. Änderungsprotokoll eines Monats: die eigenen oder, mit dem Recht „zeiten“, alle.
+        if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
+        $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+        $nur = isset($_GET['ma']) && is_string($_GET['ma']) && ctype_digit($_GET['ma']) ? (int)$_GET['ma'] : null;
+        if (!$r['zeiten'] && (!$ich || $nur !== (int)$ich['id'])) $k->verweigern();
+        $monat = Zeiten::monat($_GET['monat'] ?? null);
+        $roh = $rel === '/zeiten-roh.csv';
+        header('Cache-Control: no-store');
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . ($roh ? 'rohbuchungen-' : 'zeitprotokoll-') . $monat . '.csv"');
+        echo $roh ? Zeiten::rohCsv($monat, $nur) : Zeiten::protokollCsv($monat, $nur);
+        exit;
+    }
     if ($rel === '/zeiten.csv') {
         if ($methode !== 'GET') { http_response_code(405); echo 'Nur GET.'; exit; }
         $ich = Personal::zumLogin($wer['login'], Zeiten::heute());

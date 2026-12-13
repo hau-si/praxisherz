@@ -85,7 +85,7 @@ final class ZeitAnsicht {
         $o .= '<p class="actions"><button class="primary">' . ($sofort ? 'Speichern' : ($e ? 'Korrektur beantragen' : ($regel === 'nie' ? 'Nachtrag beantragen' : 'Nachtragen'))) . '</button> <a class="button secondary" href="' . pe_h($ziel) . '#zeiten">Abbrechen</a></p></form>';
         if ($e) {
             $o .= '<p class="pe-hin">Gestempelt: Kommen ' . ($e['kommt_roh'] > 0 ? Zeiten::uhr($e['kommt_roh']) . ' Uhr (' . pe_h(Zeiten::QUELLEN[$e['quelle']] ?? '') . ($e['um_kommt'] > 0 ? ', ' . $e['um_kommt'] . ' Min. Umkleidezeit' : '') . ')' : 'nachgetragen')
-                . ($e['geht_roh'] > 0 ? ', Gehen ' . Zeiten::uhr($e['geht_roh']) . ' Uhr (' . pe_h(Zeiten::QUELLEN[$e['quelle_geht']] ?? '') . ($e['um_geht'] > 0 ? ', ' . $e['um_geht'] . ' Min. Umkleidezeit' : '') . ')' : '') . '. Diese Angaben bleiben erhalten.</p>'
+                . ($e['geht_roh'] > 0 ? ', Gehen ' . Zeiten::uhr($e['geht_roh']) . ' Uhr (' . pe_h(Zeiten::QUELLEN[$e['quelle_geht']] ?? '') . ($e['um_geht'] > 0 ? ', ' . $e['um_geht'] . ' Min. Umkleidezeit' : '') . ')' : '') . self::rohPausen((int)$e['id']) . '. Diese Angaben bleiben erhalten.</p>'
                 . '<details class="how"><summary>Eintrag streichen</summary>' . Ansicht::form('zeit-loeschen', ['id' => $e['id'], 'ma' => $m['id']], 'pe-zeile', $ziel)
                 . Ansicht::feld('Grund', 'grund', '', 'text', ' required minlength="3" maxlength="' . ($leitung ? 200 : Zeiten::GRUND_ANTRAG) . '"') . ($sofort ? '<button class="secondary" type="submit" data-loeschen="Eintrag streichen?">Streichen</button>' : '<button class="secondary" type="submit">Streichen beantragen</button>') . '</form>'
                 . '<p class="pe-hin">Der Eintrag zählt dann nicht mehr, bleibt aber mit dem Grund im Protokoll.' . ($sofort ? '' : ' Auch das gilt erst nach der Freigabe.') . '</p></details>';
@@ -268,7 +268,7 @@ final class ZeitAnsicht {
         $heute = Zeiten::heute();
         $monat = Zeiten::monat($get['monat'] ?? null);
         $bis = date('Y-m-t', (int)strtotime($monat . '-01 12:00:00'));
-        $o = self::freigaben() . self::ausserhalb() . self::abschlussKarte(is_string($get['monat'] ?? null) ? $monat : date('Y-m', (int)strtotime($monat . '-15 12:00:00 -1 month'))) . self::auffaelligKarte($monat) . self::krankKarte() . '<section class="card"><div class="pe-monatkopf"><h2>Zeiten</h2><span class="pe-rechts-auto"><a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/zeiten.csv', ['monat' => $monat])) . '">' . Ansicht::ico('export')
+        $o = self::freigaben() . self::ausserhalb() . self::abschlussKarte(is_string($get['monat'] ?? null) ? $monat : date('Y-m', (int)strtotime($monat . '-15 12:00:00 -1 month'))) . self::auffaelligKarte($monat) . self::krankKarte() . self::protokollKarte($monat) . '<section class="card"><div class="pe-monatkopf"><h2>Zeiten</h2><span class="pe-rechts-auto"><a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/zeiten.csv', ['monat' => $monat])) . '">' . Ansicht::ico('export')
             . 'Monat ' . pe_h(Zeiten::monatText($monat)) . ' als Tabelle</a></span></div>';
         if (!Zeiten::an()) $o .= '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet (Einstellungen → Zeiterfassung).</p>';
         $leute = array_values(array_filter(Personal::liste(true, $heute), fn($m) => (int)$m['zeit'] === 1));
@@ -287,6 +287,43 @@ final class ZeitAnsicht {
         }
         return $o . '</table></div><p class="pe-hin">„Zu prüfen“ zählt Tage mit fehlender Abmeldung, ergänzter oder fehlender Pause, zu kurzer Ruhezeit, mehr als 10 Stunden oder nicht entschiedener Zeit außerhalb des Zeitmodells. Ein Klick auf den Namen zeigt die Tage. '
             . 'Soll ist die Wochenarbeitszeit aus dem Vertragsstand; Urlaub und Feiertage berücksichtigt das Stundenkonto unter „Urlaub“.</p></section>';
+    }
+
+    /** Gestempelte Pausen eines Eintrags aus den Rohbuchungen: „, Pause 12:01–12:32“. */
+    private static function rohPausen(int $eintrag): string {
+        $o = '';
+        $von = 0;
+        foreach (Zeiten::rohZuEintrag($eintrag) as $z) {
+            if ($z['art'] === 'pause') $von = (int)$z['zeit'];
+            elseif ($von > 0 && in_array($z['art'], ['weiter', 'geht'], true)) { $o .= ', Pause ' . date('H:i', $von) . '–' . date('H:i', (int)$z['zeit']); $von = 0; }
+        }
+        return $o . ($von > 0 ? ', Pause ab ' . date('H:i', $von) : '');
+    }
+
+    /** Karte „Protokoll“ (Team → Zeiten): alle Änderungen aller Personen im Monat, Stand der Prüfsummenkette, Rohbuchungen und Protokoll als Tabelle. */
+    private static function protokollKarte(string $monat): string {
+        $bis = date('Y-m-t', (int)strtotime($monat . '-01 12:00:00'));
+        $liste = Zeiten::aenderungenAlle($monat . '-01', $bis);
+        $namen = Zeiten::personenNamen();
+        $o = '<section class="card" id="protokoll"><div class="pe-monatkopf"><h2>Protokoll ' . ($liste ? '<span class="zaehler">' . count($liste) . '</span>' : '') . ' '
+            . Ansicht::hilfe('Jede Korrektur, jeder Nachtrag und jede Streichung aller Personen im gewählten Monat. Rohbuchungen sind die Augenblicke des Stempelns (auch Pausen); sie werden nie geändert. '
+                . 'Beide Listen tragen je Zeile einen Prüfwert, der auf der Zeile davor aufbaut: Wird eine Zeile nachträglich geändert oder entfernt, passt die Kette nicht mehr. Der letzte Prüfwert steht täglich im Systemprotokoll des Servers.')
+            . '</h2>' . self::monatWahl($monat, 'protokoll') . '<span class="pe-rechts-auto"><a class="button secondary" href="' . pe_h(Ansicht::u('/zeiten-roh.csv', ['monat' => $monat])) . '">Rohbuchungen als Tabelle</a> '
+            . '<a class="button secondary" href="' . pe_h(Ansicht::u('/zeiten-protokoll.csv', ['monat' => $monat])) . '">Protokoll als Tabelle</a></span></div>';
+        $titel = ['zeit_roh' => 'Rohbuchungen', 'zeit_aenderungen' => 'Änderungsprotokoll'];
+        $o .= '<p class="pe-kette">';
+        foreach (Kette::stand() as $t => $k) $o .= $k['ok'] ? Ansicht::tag($titel[$t] . ': unverändert', 'ok') . ' <small class="muted">' . $k['zahl'] . ($k['zahl'] === 1 ? ' Zeile' : ' Zeilen') . ($k['kopf'] !== '' ? ', Prüfwert ' . pe_h(substr($k['kopf'], 0, 12)) : '') . '</small> '
+            : Ansicht::tag($titel[$t] . ': verändert ab Zeile ' . $k['fehler'], 'err') . ' ';
+        $o .= '</p>';
+        if (!$liste) return $o . '<p class="muted leerstand">In diesem Monat wurde nichts geändert, nachgetragen oder gestrichen.</p></section>';
+        $o .= '<ul class="pe-protokoll">';
+        foreach ($liste as $x) {
+            $n = $namen[(int)$x['mitarbeiter']] ?? ['name' => 'Akte ' . (int)$x['mitarbeiter'], 'geloescht' => true];
+            $wer = $n['geloescht'] ? pe_h($n['name']) . ' <span class="muted">(Akte gelöscht)</span>' : '<a href="' . pe_h(Ansicht::u('/team', ['id' => (int)$x['mitarbeiter'], 'reiter' => 'zeiten', 'monat' => $monat])) . '">' . pe_h($n['name']) . '</a>';
+            $o .= '<li><strong>' . $wer . ' · ' . Personal::d((string)$x['tag']) . ' ' . (Zeiten::AENDERUNG_ARTEN[$x['art']] ?? pe_h((string)$x['art'])) . '</strong>' . ($x['vorher'] !== '' ? ' · vorher ' . pe_h((string)$x['vorher']) : '') . ($x['nachher'] !== '' ? ' · jetzt ' . pe_h((string)$x['nachher']) : '')
+                . '<small>' . pe_h((string)$x['name']) . ' am ' . date('d.m.Y H:i', (int)$x['wann']) . ' · Grund: ' . pe_h((string)$x['grund']) . '</small></li>';
+        }
+        return $o . '</ul></section>';
     }
 
     private static function monatWahl(string $monat, string $anker): string {

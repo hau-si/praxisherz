@@ -499,3 +499,5 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 .pe-stufe:has(input:checked) { border-color: #16503f; background: #e5f3ed; font-weight: 600; }
 .pe-stufe input { margin: 0; }
 .pe-zeugnis textarea[data-pe-zeugnis-text] { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.5; }
+
+.pe-kette { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }

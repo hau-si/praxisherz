@@ -1,5 +1,14 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.42
+
+- **Liste der Praxisurlaube für die Homepage (Wunsch des Nutzers 13.12.2026):** Neuer Kurzcode `[praxisherz_urlaube]` zeigt alle unter
+  Praxis → Öffnungszeiten eingetragenen Urlaube der nächsten zwölf Monate ab heute als Liste, mit Vertretungspraxen – z. B. für eine eigene Seite
+  „Urlaub“, auf die verlinkt wird. Einstellbar: `monate="6"` (1 bis 24), `titel="…"` (leer = ohne Überschrift), `vertretung="nein"`.
+  Vergangene Urlaube fallen von selbst heraus; stundenweise Schließungen, Fortbildungen und Feiertage stehen nicht in der Liste. Der Kurzcode
+  zum Kopieren steht unter Homepage → Öffnungszeiten-Karte. WordPress-Plugin 0.10.0 (aktualisiert sich bei eingeschalteter Selbstaktualisierung
+  von selbst). Mit einem Seitencache in WordPress wechselt die Liste erst, wenn der Cache die Seite neu baut. Nicht mit echtem WordPress geprüft.
+
 ## 0.1.0-beta.41
 
 - **Online-Anfrage: Überweisungen nur noch zum Abholen (Wunsch des Nutzers 13.12.2026):** Die Wahl „Per Post“ bei Überweisungen ist

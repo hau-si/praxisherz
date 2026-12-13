@@ -131,7 +131,8 @@ final class Zeiten {
         if (!self::an()) throw new InvalidArgumentException('Die Zeiterfassung ist ausgeschaltet.');
         if ((int)($m['zeit'] ?? 1) !== 1) throw new InvalidArgumentException('Für Sie ist keine Zeiterfassung eingerichtet.');
         if (!isset(self::QUELLEN[$quelle]) || $quelle === 'nachtrag') throw new InvalidArgumentException('Unbekannte Quelle.');
-        $jetzt = self::minute($jetzt ?? self::jetzt());
+        $genau = $jetzt ?? self::jetzt();
+        $jetzt = self::minute($genau);
         $ma = (int)$m['id'];
         $p = self::pdo();
         $p->beginTransaction();
@@ -159,6 +160,7 @@ final class Zeiten {
                     if ($kommt > $jetzt) $kommt = $jetzt;
                     $p->prepare('INSERT INTO zeiten (mitarbeiter, tag, kommt, kommt_roh, um_kommt, quelle, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?)')
                         ->execute([$ma, date('Y-m-d', $kommt), $kommt, $jetzt, intdiv($jetzt - $kommt, 60), $quelle, self::jetzt()]);
+                    $e = ['id' => (int)$p->lastInsertId(), 'tag' => date('Y-m-d', $kommt)];
                     $text = 'Kommen um ' . self::uhr($jetzt) . ' Uhr gestempelt.';
                     break;
                 case 'geht':
@@ -184,6 +186,8 @@ final class Zeiten {
                 default:
                     throw new InvalidArgumentException('Unbekannte Aktion.');
             }
+            // Rohbuchung: der Augenblick des Stempelns, nie geändert, in der Prüfsummenkette.
+            Kette::anhaengen('zeit_roh', ['mitarbeiter' => $ma, 'eintrag' => (int)$e['id'], 'art' => $art, 'zeit' => $genau, 'quelle' => $quelle, 'herkunft' => 'stempel', 'wann' => self::jetzt()]);
             $p->commit();
         } catch (\Throwable $x) {
             $p->rollBack();
@@ -760,8 +764,7 @@ final class Zeiten {
     }
 
     private static function protokoll(int $eintrag, int $ma, string $tag, array $wer, string $art, string $grund, string $vorher, string $nachher): void {
-        self::pdo()->prepare('INSERT INTO zeit_aenderungen (eintrag, mitarbeiter, tag, wann, login, name, art, grund, vorher, nachher) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$eintrag, $ma, $tag, self::jetzt(), $wer['login'], $wer['name'], $art, $grund, $vorher, $nachher]);
+        Kette::anhaengen('zeit_aenderungen', ['eintrag' => $eintrag, 'mitarbeiter' => $ma, 'tag' => $tag, 'wann' => self::jetzt(), 'login' => $wer['login'], 'name' => $wer['name'], 'art' => $art, 'grund' => $grund, 'vorher' => $vorher, 'nachher' => $nachher]);
     }
 
     private static function pausenSchreiben(int $id, array $pausen): void {
@@ -958,6 +961,70 @@ final class Zeiten {
     }
 
     // ---- Auswertung fürs Lohnbüro --------------------------------------------------------------------------------------------
+
+    public const ROH_ARTEN = ['kommt' => 'Kommen', 'geht' => 'Gehen', 'pause' => 'Pause beginnt', 'weiter' => 'Pause endet'];
+    public const AENDERUNG_ARTEN = ['aendern' => 'geändert', 'nachtrag' => 'nachgetragen', 'loeschen' => 'gestrichen'];
+
+    /** Rohbuchungen (Augenblick des Stempelns) im Zeitraum, älteste zuerst; $ma = 0: alle Personen. */
+    public static function rohbuchungen(int $ma, string $von, string $bis): array {
+        $st = self::pdo()->prepare('SELECT * FROM zeit_roh WHERE zeit >= ? AND zeit < ?' . ($ma > 0 ? ' AND mitarbeiter = ' . $ma : '') . ' ORDER BY zeit, id');
+        $st->execute([(int)strtotime($von . ' 00:00:00'), (int)strtotime($bis . ' 00:00:00 +1 day')]);
+        return $st->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Rohbuchungen zu einem Eintrag. */
+    public static function rohZuEintrag(int $eintrag): array {
+        $st = self::pdo()->prepare('SELECT * FROM zeit_roh WHERE eintrag = ? ORDER BY zeit, id');
+        $st->execute([$eintrag]);
+        return $st->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Änderungsprotokoll aller Personen im Zeitraum (nach dem Tag des Eintrags), neueste zuerst. */
+    public static function aenderungenAlle(string $von, string $bis): array {
+        $st = self::pdo()->prepare('SELECT * FROM zeit_aenderungen WHERE tag >= ? AND tag <= ? ORDER BY wann DESC, id DESC');
+        $st->execute([$von, $bis]);
+        return $st->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Namen zu den Nummern der Akten, auch gelöschter (für Protokoll und Rohbuchungen). @return array<int,array{name:string,nummer:string,geloescht:bool}> */
+    public static function personenNamen(): array {
+        $o = [];
+        foreach (self::pdo()->query('SELECT id, name, nummer FROM zeit_personen') as $z) $o[(int)$z['id']] = ['name' => (string)$z['name'], 'nummer' => (string)$z['nummer'], 'geloescht' => true];
+        foreach (self::pdo()->query("SELECT id, TRIM(vorname || ' ' || nachname) AS name, personalnr AS nummer FROM mitarbeiter") as $z) $o[(int)$z['id']] = ['name' => (string)$z['name'], 'nummer' => (string)$z['nummer'], 'geloescht' => false];
+        return $o;
+    }
+
+    private static function csvText(array $zeilen): string {
+        $zelle = static function (string $t): string {
+            if ($t !== '' && str_contains("=+-@\t\r", $t[0]) && !preg_match('/^-?[0-9]+(,[0-9]+)?$/D', $t)) $t = "'" . $t;   // keine Formeln aus Namen oder Gründen
+            return '"' . str_replace('"', '""', $t) . '"';
+        };
+        return "\xEF\xBB\xBF" . implode("\r\n", array_map(static fn(array $z) => implode(';', array_map($zelle, array_map('strval', $z))), $zeilen)) . "\r\n";
+    }
+
+    /** Rohbuchungen eines Monats als CSV: jeder Stempel mit Sekunde, Quelle und Prüfwert. $nur: nur diese Akte. */
+    public static function rohCsv(string $monat, ?int $nur = null): string {
+        $namen = self::personenNamen();
+        $zeilen = [['Nr.', 'Personalnummer', 'Name', 'Datum', 'Uhrzeit', 'Buchung', 'Quelle', 'Herkunft', 'Eintrag', 'Prüfwert']];
+        foreach (self::rohbuchungen($nur ?? 0, $monat . '-01', date('Y-m-t', (int)strtotime($monat . '-01 12:00:00'))) as $z) {
+            $n = $namen[(int)$z['mitarbeiter']] ?? ['name' => 'Akte ' . (int)$z['mitarbeiter'], 'nummer' => ''];
+            $zeilen[] = [$z['id'], $n['nummer'], $n['name'], date('d.m.Y', (int)$z['zeit']), date('H:i:s', (int)$z['zeit']), self::ROH_ARTEN[$z['art']] ?? $z['art'], self::QUELLEN[$z['quelle']] ?? '',
+                $z['herkunft'] === 'stempel' ? 'gestempelt' : 'übernommen (vor Einführung der Rohbuchungen)', $z['eintrag'], $z['kette']];
+        }
+        return self::csvText($zeilen);
+    }
+
+    /** Änderungsprotokoll eines Monats als CSV (alle Personen oder eine). */
+    public static function protokollCsv(string $monat, ?int $nur = null): string {
+        $namen = self::personenNamen();
+        $zeilen = [['Nr.', 'Personalnummer', 'Name', 'Tag des Eintrags', 'Was', 'Vorher', 'Nachher', 'Grund', 'Geändert von', 'Geändert am', 'Eintrag', 'Prüfwert']];
+        foreach (array_reverse(self::aenderungenAlle($monat . '-01', date('Y-m-t', (int)strtotime($monat . '-01 12:00:00')))) as $z) {
+            if ($nur !== null && (int)$z['mitarbeiter'] !== $nur) continue;
+            $n = $namen[(int)$z['mitarbeiter']] ?? ['name' => 'Akte ' . (int)$z['mitarbeiter'], 'nummer' => ''];
+            $zeilen[] = [$z['id'], $n['nummer'], $n['name'], Personal::d((string)$z['tag']), self::AENDERUNG_ARTEN[$z['art']] ?? $z['art'], $z['vorher'], $z['nachher'], $z['grund'], $z['name'], date('d.m.Y H:i:s', (int)$z['wann']), $z['eintrag'], $z['kette']];
+        }
+        return self::csvText($zeilen);
+    }
 
     /** Monat als CSV (Semikolon, mit BOM für Tabellenprogramme). $nur: nur diese Akte. */
     public static function csv(string $monat, ?int $nur = null): string {

@@ -437,7 +437,7 @@ final class Ansicht {
         return $o . '</div>';
     }
 
-    public static function oeffnungszeiten(string $meldung, ?array $woche, ?array $daten, array $dienste, string $notdienst): string {
+    public static function oeffnungszeiten(string $meldung, ?array $woche, ?array $daten, array $dienste, string $notdienst, int $urlaube = 0): string {
         $o = '<div class="hp">' . self::seitenkopf('oeffnungszeiten', 'Öffnungszeiten') . $meldung . '<div class="hp-zwei"><div class="hp-links">';
 
         $o .= '<section class="card"><div class="hp-listenkopf"><div><h2>Reguläre Sprechzeiten</h2><p class="muted hp-klein">Gepflegt zentral unter Praxis → Öffnungszeiten, '
@@ -473,7 +473,11 @@ final class Ansicht {
 
         $o .= '<section class="card"><h2>Auf der Homepage einbinden</h2><p>In WordPress in eine Seite oder ein Widget schreiben (Plugin „Praxisherz-Hinweise“ ab Version 0.3.0):</p>'
             . '<div class="hp-code"><code>[praxisherz_oeffnungszeiten]</code><button type="button" class="secondary" data-kopieren="[praxisherz_oeffnungszeiten]">Kopieren</button></div>'
-            . '<p class="muted hp-klein">Andere Überschrift: <code>[praxisherz_oeffnungszeiten titel="Sprechzeiten"]</code>, ohne Überschrift: <code>titel=""</code>.</p></section>';
+            . '<p class="muted hp-klein">Andere Überschrift: <code>[praxisherz_oeffnungszeiten titel="Sprechzeiten"]</code>, ohne Überschrift: <code>titel=""</code>.</p>'
+            . '<h3>Liste der Praxisurlaube</h3><p>Alle eingetragenen Urlaube der nächsten zwölf Monate als Liste, zum Beispiel für eine eigene Seite „Urlaub“ (Plugin ab Version 0.10.0). Vergangene Urlaube fallen von selbst heraus.</p>'
+            . '<div class="hp-code"><code>[praxisherz_urlaube]</code><button type="button" class="secondary" data-kopieren="[praxisherz_urlaube]">Kopieren</button></div>'
+            . '<p class="muted hp-klein">Anderer Zeitraum (1 bis 24 Monate): <code>[praxisherz_urlaube monate="6"]</code>, andere Überschrift: <code>titel="Wir machen Urlaub"</code>, ohne Vertretungspraxen: <code>vertretung="nein"</code>. '
+            . 'Derzeit ' . (($n = $urlaube) === 1 ? 'steht 1 Urlaub' : 'stehen ' . $n . ' Urlaube') . ' an (Praxis → Öffnungszeiten → Urlaube).</p></section>';
 
         $o .= '</div><aside class="card hp-vorschau-karte" aria-label="Vorschau"><h2>So sieht es auf der Homepage aus ' . \PraxisherzModul::hilfe('Zustand jetzt. Auf der Homepage rechnet der Browser jede Minute neu: „Jetzt geöffnet“, „Mittagspause“ oder „Gerade geschlossen – öffnet in …“; außerhalb der Sprechzeiten erscheint der zuständige Bereitschaftsdienst, bei Urlaub die Vertretung.') . '</h2>'
             . ($daten ? self::karte($daten) : '<p class="muted leerstand">Noch nichts zu zeigen: Sprechzeiten unter Praxis → Öffnungszeiten eintragen.</p>')

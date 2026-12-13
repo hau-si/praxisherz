@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.9.2
+ * Version: 0.10.0
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -29,7 +29,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.9.2');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.10.0');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -68,7 +68,7 @@ register_activation_hook(__FILE__, 'praxisherz_hinweise_schluessel');
 register_uninstall_hook(__FILE__, 'praxisherz_hinweise_entfernen');
 
 function praxisherz_hinweise_entfernen(): void {
-    foreach (['praxisherz_hinweise_schluessel', 'praxisherz_hinweise_signaturschluessel', 'praxisherz_hinweise', 'praxisherz_hinweise_zuletzt', 'praxisherz_hinweise_kasten_ziel', 'praxisherz_hinweise_kasten_lage', 'praxisherz_oeffnung',
+    foreach (['praxisherz_hinweise_schluessel', 'praxisherz_hinweise_signaturschluessel', 'praxisherz_hinweise', 'praxisherz_hinweise_zuletzt', 'praxisherz_urlaube', 'praxisherz_hinweise_kasten_ziel', 'praxisherz_hinweise_kasten_lage', 'praxisherz_oeffnung',
         'praxisherz_anfrage', 'praxisherz_bewertung', 'praxisherz_anfrage_geheim', 'praxisherz_anfragen', 'praxisherz_hinweise_auto', 'praxisherz_hinweise_aktualisiert'] as $o) delete_option($o);
     foreach ([PRAXISHERZ_ANFRAGE_EINTRAG, PRAXISHERZ_ANFRAGE_TICKET, PRAXISHERZ_ANFRAGE_ZAEHLER] as $praefix) praxisherz_ablage_aelter($praefix, 9999999999);
 }
@@ -221,6 +221,53 @@ add_shortcode('praxisherz_oeffnungszeiten', function ($attr = []) {
     return praxisherz_oeffnung_karte(is_array($d) ? $d : null, $titel);
 });
 
+/** Praxisurlaube (ab 0.10.0): Liste säubern; nur bekannte Felder, Längen begrenzt. */
+function praxisherz_urlaube_bereinigen($d): array {
+    $o = [];
+    foreach (is_array($d) ? array_slice($d, 0, 40) : [] as $u) {
+        if (!is_array($u)) continue;
+        $von = praxisherz_hinweise_datum($u['von'] ?? null);
+        $bis = praxisherz_hinweise_datum($u['bis'] ?? null);
+        if ($von === '' || $bis === '' || $bis < $von) continue;
+        $praxen = [];
+        foreach (is_array($u['vertretung'] ?? null) ? array_slice($u['vertretung'], 0, 6) : [] as $p) {
+            $name = is_array($p) ? praxisherz_hinweise_text($p['name'] ?? '', 120) : '';
+            if ($name !== '') $praxen[] = ['name' => $name, 'telefon' => praxisherz_hinweise_text($p['telefon'] ?? '', 40)];
+        }
+        $o[] = ['von' => $von, 'bis' => $bis, 'titel' => praxisherz_hinweise_text($u['titel'] ?? '', 80), 'vertretung' => $praxen];
+    }
+    return $o;
+}
+
+/** Liste der Praxisurlaube von $heute an für $monate Monate; '' ohne Urlaub im Zeitraum und ohne Überschrift. */
+function praxisherz_urlaube_liste(array $urlaube, int $monate, string $titel, bool $vertretung, string $heute): string {
+    $monate = max(1, min(24, $monate));
+    $ende = date('Y-m-d', (int)strtotime($heute . ' 12:00:00 +' . $monate . ' months'));
+    $tag = static function (string $d): string { return substr($d, 8, 2) . '.' . substr($d, 5, 2) . '.' . substr($d, 0, 4); };
+    $zeilen = '';
+    foreach ($urlaube as $u) {
+        if ($u['bis'] < $heute || $u['von'] > $ende) continue;
+        $zeilen .= '<li><strong>' . esc_html($u['von'] === $u['bis'] ? $tag($u['von']) : $tag($u['von']) . ' bis ' . $tag($u['bis'])) . '</strong>' . ($u['titel'] !== '' ? ' <span class="ph-ur-grund">' . esc_html($u['titel']) . '</span>' : '');
+        if ($vertretung && $u['vertretung']) {
+            $namen = [];
+            foreach ($u['vertretung'] as $p) $namen[] = esc_html($p['name']) . ($p['telefon'] !== '' ? ', Tel. ' . esc_html($p['telefon']) : '');
+            $zeilen .= '<br><span class="ph-ur-vertretung">Vertretung: ' . implode('; ', $namen) . '</span>';
+        }
+        $zeilen .= '</li>';
+    }
+    $kopf = $titel !== '' ? '<h3 class="ph-ur-titel">' . esc_html($titel) . '</h3>' : '';
+    if ($zeilen === '') return $kopf === '' ? '' : '<div class="ph-urlaube">' . $kopf . '<p>Derzeit ist kein Urlaub geplant.</p></div>';
+    return '<div class="ph-urlaube">' . $kopf . '<ul class="ph-ur-liste">' . $zeilen . '</ul></div>';
+}
+
+add_shortcode('praxisherz_urlaube', function ($attr = []) {
+    $attr = is_array($attr) ? $attr : [];
+    $titel = isset($attr['titel']) ? praxisherz_hinweise_text((string)$attr['titel'], 80) : 'Praxisurlaub';
+    $d = get_option('praxisherz_urlaube', []);
+    $heute = function_exists('wp_date') ? wp_date('Y-m-d') : date('Y-m-d');
+    return praxisherz_urlaube_liste(is_array($d) ? $d : [], isset($attr['monate']) ? (int)$attr['monate'] : 12, $titel, strtolower((string)($attr['vertretung'] ?? 'ja')) !== 'nein', (string)$heute);
+});
+
 function praxisherz_hinweise_empfangen($anfrage) {
     $koerper = (string)$anfrage->get_body();
     if (strlen($koerper) > PRAXISHERZ_HINWEISE_MAX_KOERPER) return new WP_REST_Response(['ok' => false, 'message' => 'zu groß'], 413);
@@ -233,6 +280,7 @@ function praxisherz_hinweise_empfangen($anfrage) {
     update_option('praxisherz_hinweise', ['empfangen' => time(), 'hinweise' => $hinweise], true);
     $oeffnung = praxisherz_oeffnung_bereinigen($daten['oeffnung'] ?? null);
     if ($oeffnung) update_option('praxisherz_oeffnung', $oeffnung, true); else delete_option('praxisherz_oeffnung');
+    update_option('praxisherz_urlaube', praxisherz_urlaube_bereinigen($daten['urlaube'] ?? null), true);
     $anfrage = praxisherz_anfrage_bereinigen($daten['anfrage'] ?? null);
     if ($anfrage) update_option('praxisherz_anfrage', $anfrage, true); else delete_option('praxisherz_anfrage');
     $bewertung = praxisherz_bewertung_bereinigen($daten['bewertung'] ?? null);
