@@ -452,6 +452,39 @@ final class Urlaub {
         return $out;
     }
 
+    /** Austauschordner mit dem Modul Dokumente (Tests und Vorschau setzen einen eigenen). */
+    public static string $austauschDokumente = '/var/spool/praxisherz/austausch/dokumente_personal';
+    public const ABWESEND_TAGE = 21;
+
+    /**
+     * Für die Vertretung beim Vidieren im Modul Dokumente: wer an welchem Tag ganztägig genehmigt abwesend ist (heute bis in drei Wochen).
+     * In die Datei kommen nur Anmeldenamen je Tag – nie die Art der Abwesenheit (Urlaub, krank …) und nie ein Grund. Wirft nie.
+     */
+    public static function abwesendMelden(): void {
+        try {
+            if (!@is_dir(self::$austauschDokumente)) return;
+            $heute = self::heute();
+            $bis = Zeiten::plus($heute, self::ABWESEND_TAGE);
+            $st = self::pdo()->prepare('SELECT a.von, a.bis, m.login FROM abwesenheiten a JOIN mitarbeiter m ON m.id = a.mitarbeiter
+                WHERE a.status = \'genehmigt\' AND a.halb = \'\' AND a.von <= ? AND a.bis >= ? AND m.login <> \'\' ORDER BY m.login');
+            $st->execute([$bis, $heute]);
+            $tage = [];
+            foreach ($st->fetchAll() as $a) {
+                for ($d = max((string)$a['von'], $heute), $i = 0; $d <= min((string)$a['bis'], $bis) && $i <= self::ABWESEND_TAGE; $d = Zeiten::plus($d, 1), $i++) {
+                    if (!in_array($a['login'], $tage[$d] ?? [], true)) $tage[$d][] = (string)$a['login'];
+                }
+            }
+            ksort($tage);
+            $neu = json_encode(['format' => 1, 'von' => $heute, 'bis' => $bis, 'tage' => $tage ?: new \stdClass()], JSON_UNESCAPED_UNICODE);
+            $datei = self::$austauschDokumente . '/abwesend.json';
+            if ((string)@file_get_contents($datei) === $neu) return;
+            $tmp = $datei . '.neu';
+            if (@file_put_contents($tmp, $neu) === false) return;
+            @chmod($tmp, 0660);
+            @rename($tmp, $datei);
+        } catch (\Throwable) { /* die Vertretung in Dokumente gilt dann nach dem letzten Stand */ }
+    }
+
     /**
      * Antrag stellen (Mitarbeiter: Status „beantragt“) oder eintragen (Praxisleitung: sofort „genehmigt“).
      * @param array{login:string,name:string} $wer
@@ -508,6 +541,7 @@ final class Urlaub {
             return (int)self::pdo()->lastInsertId();
         });
         if (!in_array($art, ['krank', 'mutterschutz'], true)) Personal::merken((int)$m['id'], $wer, self::ARTEN[$art] . ' ' . self::spanne($von, $bis) . ($leitung ? ' eingetragen' : ' beantragt'));
+        if ($leitung) self::abwesendMelden();
         return $id;
     }
 
@@ -634,6 +668,7 @@ final class Urlaub {
         $fehlt = $ja && ($m = Personal::mitarbeiter((int)$a['mitarbeiter'])) ? self::fehlt($m, $a) : 0.0;
         Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ($ja ? ' genehmigt' : ' abgelehnt')
             . ($fehlt > 0 ? ' (Urlaubskonto damit um ' . self::tageText($fehlt) . ' überzogen)' : ''));
+        self::abwesendMelden();
         return $a;
     }
 
@@ -664,6 +699,7 @@ final class Urlaub {
         if ((string)($a['praxis'] ?? '') !== '' && $a['status'] === 'genehmigt') self::pdo()->prepare('UPDATE abwesenheiten SET status = \'zurueck\', e_login = ?, e_name = ?, e_zeit = ?, gesehen = 1 WHERE id = ?')->execute([(string)$wer['login'], (string)$wer['name'], time(), $id]);
         else self::pdo()->prepare('DELETE FROM abwesenheiten WHERE id = ?')->execute([$id]);
         if (!in_array($a['art'], ['krank', 'mutterschutz'], true)) Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ' gestrichen');
+        self::abwesendMelden();
         return $a;
     }
 

@@ -10,7 +10,7 @@ namespace PraxisherzDokumente;
  */
 final class Benennung {
     public const MUSTER = '{kuerzel} {kurz}: {betreff}';
-    public const KUERZEL = ['facharzt' => 'FA', 'krankenhaus' => 'KH', 'pflegeheim' => 'APH', 'pflegedienst' => 'PD', 'werbung' => 'Werbung', 'sonstiges' => ''];
+    public const KUERZEL = ['facharzt' => 'FA', 'krankenhaus' => 'KH', 'pflegeheim' => 'APH', 'pflegedienst' => 'PD', 'labor' => 'LAB', 'werbung' => 'Werbung', 'sonstiges' => ''];
     public const PLATZHALTER = ['kuerzel' => 'Kürzel der Art', 'kurz' => 'Kurzname des Absenders (Fachrichtung, Ort oder Name)', 'betreff' => 'Betreff', 'absender' => 'Absender, ausgeschrieben',
         'art' => 'Art, ausgeschrieben', 'datum' => 'Datum des Dokuments'];
     public const MUSTER_MAX = 120;

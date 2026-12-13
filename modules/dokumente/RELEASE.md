@@ -1,5 +1,37 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.12
+
+Zehn weitere Verbesserungen (Auswahl des Nutzers 13.12.2026 aus zwölf Vorschlägen; nicht gebaut: Rückfrage an den Absender per Fax,
+Scan-Deckblatt mit QR-Code; keine Entwürfe gezeigt).
+
+- **Laborbericht als eigene Art** (Kürzel „LAB“ in der Benennung, in Filter, Regeln und der Anweisung an die KI).
+- **Kernaussagen:** Die KI liefert zusätzlich Diagnosen, Änderungen der Medikation und „Zu tun“ als Listen. Sie stehen in einer eigenen
+  Karte unter der Zusammenfassung, in der Tagesübersicht und im Karteieintrag. Der Zusatz hängt immer an der Anweisung, auch an einer
+  geänderten.
+- **Unsichere Angaben:** Die KI nennt je Angabe (Patient, Datum, Absender), wie sicher sie ist. Was nicht sicher ist, trägt die Marke
+  „bitte prüfen“. Wer die Angaben speichert, bestätigt sie damit.
+- **Fundstellen im Dokument:** Name und Geburtsdatum des Patienten (gelb), das Datum des Schreibens (blau) sowie die Textstellen zu
+  Diagnose und Medikation (grün) sind im Seitenbild markiert. Der Knopf mit der Lupe über dem Dokument blendet sie aus und ein.
+  Braucht die Textebene der Datei (bei gescannten Seiten die Texterkennung).
+- **Wiedervorlage:** Ein Dokument lässt sich mit Datum und Grund zurücklegen. Bis dahin steht es im neuen Reiter „Später“, am Tag selbst
+  wieder oben im Posteingang mit der Marke „Wiedervorlage“. Die Suche findet es immer.
+- **Tagesübersicht „Neu für Sie“:** Unter „Zu vidieren“ zeigt der Listen-Knopf alle Dokumente der Ärztin oder des Arztes auf einer
+  Seite – Patient, Dringend-Grund, Frage der Anmeldung, Zusammenfassung, Kernaussagen – mit „Gesehen“ je Dokument.
+- **Vertretung beim Vidieren:** Ist die Person abwesend, der ein Dokument vorgelegt wurde, sieht es die eingetragene Vertretung
+  (Einstellungen → Vidieren und Aufbewahrung → Vertretung), sonst alle Ärztinnen und Ärzte. Wer abwesend ist, meldet das Modul Personal
+  (ab 0.1.0-beta.50; nur Anmeldenamen je Tag, nie der Grund). Im Verlauf steht „in Vertretung für …“.
+- **Von selbst ablegen nach dem Vidieren** (Einstellungen → T2med, Vorgabe aus): nur wenn das Dokument vorgelegt und ohne Vermerk
+  vidiert wurde, der Patient in T2med gefunden ist und zum Text passt, keine Angabe unsicher ist und keine Aufgabe offen ist. Alles
+  andere bleibt bei der Anmeldung. Braucht wie jede Ablage die Freigabe durch T2med.
+- **Nur KI im Praxisnetz** (Einstellungen → KI): Eingeschaltet lässt sich kein externer Anbieter wählen; ein schon gewählter wird nicht
+  mehr benutzt.
+- **Frühere Dokumente:** Karte in der rechten Spalte mit den letzten Dokumenten desselben Patienten, die vom selben Absender zuerst.
+- Datenbank 6 (`dokumente.kern`, `wieder`, `wieder_notiz`), neuer Austauschordner `dokumente_personal`.
+
+Nur mit Tests und in der Vorschau (Chromium) geprüft. Nicht mit echtem KI-Dienst (ob ein Modell die neuen Felder und wörtliche
+Textstellen zuverlässig liefert, ist offen), nicht mit T2med, nicht auf der VM. Markierungen auf von Hand gedrehten Seiten nicht geprüft.
+
 ## 0.1.0-beta.11
 
 Leseansicht (Wunsch des Nutzers 12.12.2026: Dokumente schnell und groß lesen, gleichzeitig die Zusammenfassung sehen; Wahl: Entwurf A

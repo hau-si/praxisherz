@@ -5,7 +5,7 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.11"
+version = "0.1.0-beta.12"
 core_api = "8"
 description = "Posteingang und Fax der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen (Absender, Art, Patient, dringend), vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker mit Telefonbuch und Sendeberichten (braucht das Modul Telefon)."
 
@@ -91,6 +91,11 @@ required = false
 [[exchange]]
 module = "telefon"
 purpose = "Faxe über die Telefonanlage senden und empfangene Faxe in den Posteingang übernehmen"
+
+# Vertretung beim Vidieren: Personal meldet, wer an welchem Tag abwesend ist (nur Anmeldenamen).
+[[exchange]]
+module = "personal"
+purpose = "Vorgelegte Dokumente abwesender Ärztinnen und Ärzte der Vertretung zeigen"
 
 [backup]
 paths = ["/var/lib/praxisherz/dokumente"]

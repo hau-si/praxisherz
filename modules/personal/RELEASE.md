@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.50
+
+- **Abwesenheiten für die Vertretung beim Vidieren (Auftrag des Nutzers 13.12.2026):** Ist das Modul Dokumente installiert, schreibt Personal in den gemeinsamen Austauschordner `dokumente_personal` die Datei `abwesend.json`: je Tag von heute bis in drei Wochen die Anmeldenamen der Personen mit genehmigter ganztägiger Abwesenheit. **Nie** die Art (Urlaub, krank …), kein Name, kein Grund. Geschrieben wird nach Eintragen, Genehmigen und Streichen sowie einmal am Tag (`Urlaub::abwesendMelden`). Halbe Tage und offene Anträge zählen nicht. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.49
 
 - **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** Der Dienstplan kennt nur noch die Form „Minute:Platz“ für Arbeitsplatzwechsel (Felder `w1um/w1platz` …). Die frühere Form „1,2“ je Block und die Felder `platz2/platz3` gibt es nicht mehr; vorhandene Dienste, Schichten und Musterwochen in der alten Form stellt die Datenbank-Migration (DB 19) einmal um. Nur mit Tests geprüft, nicht auf der VM.

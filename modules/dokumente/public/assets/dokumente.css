@@ -186,3 +186,45 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-regelform .dk-einstform { max-width: 900px; }
 .dk-auswertung { max-width: 640px; gap: 6px 16px; }
 .dk-auf + a.button { margin-top: 8px; }
+
+/* Fundstellen im Seitenbild (Patient gelb, Datum blau, Diagnose und Medikation grün) */
+.dk-blatt { position: relative; }
+.dk-stellen { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; }
+.dk-stellen rect { fill: #d99a00; fill-opacity: .3; }
+.dk-stellen rect.d { fill: #3b82f6; fill-opacity: .25; }
+.dk-stellen rect.k { fill: #2e9a6b; fill-opacity: .28; }
+.dk-ohne-stellen .dk-stellen { display: none; }
+.dk-ohne-stellen [data-dk-stellen] { opacity: .5; }
+
+/* Kernaussagen, Wiedervorlage, frühere Dokumente */
+.dk-kernk h4 { margin: 10px 0 4px; font-size: 13px; color: #5c6e69; }
+.dk-kernk h4:first-of-type { margin-top: 0; }
+.dk-kern { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.dk-kern.zu_tun li { font-weight: 600; }
+.dk-wieder { border: 1px solid #b7d3ef; background: #e6eefb; color: #1f4f82; border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+.dk-wieder.faellig { border-color: #ecd28a; background: #fff8e6; color: #6b4d00; }
+.dk-wieder strong { display: flex; align-items: center; gap: 6px; }
+.dk-wieder p { margin: 4px 0 0; }
+.dk-wieder form { margin: 6px 0 0; }
+.dk-vertretung { margin: 6px 0 0; }
+.dk-frueher summary { cursor: pointer; }
+.dk-frueher summary h3 { display: inline-flex; gap: 8px; align-items: center; margin: 0; }
+.dk-frueher ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dk-frueher li a { font-weight: 600; overflow-wrap: anywhere; }
+.dk-frueher li small { display: block; color: #5c6e69; font-size: 13px; }
+.dk-frueher li p { margin: 2px 0 0; }
+
+/* Tagesübersicht „Neu für Sie“ */
+.dk-uekopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.dk-uekopf h2, .dk-uekopf p { margin: 0; }
+.dk-ueliste { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.dk-uezeile { display: grid; grid-template-columns: 240px minmax(0, 1fr) 220px; gap: 16px; border: 1px solid #dce5e2; border-left: 6px solid #2d6aa8; border-radius: 12px; padding: 14px 16px; background: #ffffff; }
+.dk-uezeile.rot { border-left-color: #993d2b; }
+.dk-uewer { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.dk-uewer strong { font-size: 16px; }
+.dk-uewer small { color: #5c6e69; font-size: 13px; overflow-wrap: anywhere; }
+.dk-uefrage { margin: 0 0 8px; font-style: italic; }
+.dk-uetext .dk-kernk { margin-top: 10px; }
+.dk-ueknoepfe { display: flex; flex-direction: column; gap: 8px; }
+.dk-ueknoepfe form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+@media (max-width: 900px) { .dk-uezeile { grid-template-columns: minmax(0, 1fr); } }

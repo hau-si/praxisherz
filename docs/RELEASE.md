@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.301
+
+- **Begleitend zu Dokumente 0.1.0-beta.12 und Personal 0.1.0-beta.50:** Eintrag unter „Neu in Praxisherz“, Suchziele „Vertretung beim
+  Vidieren“ und „Wiedervorlage“, Beschreibung des Austauschordners `dokumente_personal` in `docs/MODUL-SCHNITTSTELLE.md`, Ausnahme für
+  die Markierung der Fundstellen in `tests/core/test_symbole.py`, Vorschau-Daten. Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.300
 
 - **Ausschlussliste der Module verkürzt (Auftrag des Nutzers 12.12.2026, nachdem er die alten GitHub-Releases und Tags `fax-v…` und

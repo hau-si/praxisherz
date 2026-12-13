@@ -154,6 +154,22 @@
     if (ziel) { e.preventDefault(); ziel.click(); }
   });
 
+  // Fundstellen im Dokument ein- und ausblenden (je Browser gemerkt).
+  var stellenKnopf = document.querySelector('[data-dk-stellen]');
+  if (stellenKnopf) {
+    var dok = stellenKnopf.closest('.dk-dok');
+    var stellenAus = function (aus) {
+      dok.classList.toggle('dk-ohne-stellen', aus);
+      stellenKnopf.setAttribute('aria-pressed', aus ? 'false' : 'true');
+    };
+    stellenAus(lies(localStorage, 'dk-stellen') === 'aus');
+    stellenKnopf.addEventListener('click', function () {
+      var aus = !dok.classList.contains('dk-ohne-stellen');
+      stellenAus(aus);
+      merk(localStorage, 'dk-stellen', aus ? 'aus' : null);
+    });
+  }
+
   // Akte in T2med öffnen: über die Basis an den Praxisherz-Agent des eigenen PCs.
   document.addEventListener('click', function (e) {
     var a = e.target.closest('[data-dk-akte]');

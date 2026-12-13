@@ -575,6 +575,35 @@ Urlaub::loeschen($s2, $erika);
 Urlaub::sperreLoeschen($s1);
 Personal::loeschen($mx);
 
+// Abwesenheiten für die Vertretung beim Vidieren (Modul Dokumente): nur Anmeldenamen je Tag, nie die Art
+$vorher = Zeiten::$jetzt;
+$jetzt('2031-06-02 09:00');   // Montag
+Urlaub::$austauschDokumente = "$dir/dokumente_personal";
+$c = Personal::speichern(0, ['vorname' => 'Carla', 'nachname' => 'Beispiel', 'art' => 'arzt', 'login' => 'carla', 'geburt' => '1980-01-01', 'eintritt' => '2020-01-01'], ['anna', 'ben', 'carla'], $erika);
+Personal::vertragSpeichern($c, 0, ['ab' => '2020-01-01', 'stunden' => '40', 'tage' => '5', 'urlaub' => '30', 'modus' => 'frei', 'gehalt' => '5000', 'sonder' => 'keine'], $erika);
+$carla = Personal::mitarbeiter($c, '2031-06-02');
+$u1 = Urlaub::beantragen($carla, ['art' => 'urlaub', 'von' => '2031-06-03', 'bis' => '2031-06-05'], $erika, true);
+check(!is_file("$dir/dokumente_personal/abwesend.json"), 'ohne Austauschordner (Modul Dokumente fehlt) wird nichts geschrieben');
+mkdir("$dir/dokumente_personal");
+$u2 = Urlaub::beantragen($carla, ['art' => 'krank', 'von' => '2031-06-02', 'bis' => '2031-06-02'], $erika, true);
+$u3 = Urlaub::beantragen($carla, ['art' => 'urlaub', 'von' => '2031-06-10', 'bis' => '2031-06-10', 'halb' => 'vm'], $erika, true);
+$u4 = Urlaub::beantragen($carla, ['art' => 'urlaub', 'von' => '2031-06-16', 'bis' => '2031-06-16'], ['login' => 'carla', 'name' => 'Carla Beispiel'], false);
+$roh = (string)file_get_contents("$dir/dokumente_personal/abwesend.json");
+$m = json_decode($roh, true);
+check($m['format'] === 1 && $m['von'] === '2031-06-02' && $m['bis'] === '2031-06-23' && $m['tage'] === ['2031-06-02' => ['carla'], '2031-06-03' => ['carla'], '2031-06-04' => ['carla'], '2031-06-05' => ['carla']],
+    'ganze genehmigte Tage gemeldet; halber Tag und offener Antrag nicht: ' . $roh);
+check(!str_contains($roh, 'krank') && !str_contains($roh, 'urlaub') && !str_contains($roh, 'Beispiel') && (fileperms("$dir/dokumente_personal/abwesend.json") & 0777) === 0660, 'weder Art noch Name in der Datei, lesbar für das andere Modul');
+Urlaub::entscheiden($u4, true, '', $erika);
+check(json_decode((string)file_get_contents("$dir/dokumente_personal/abwesend.json"), true)['tage']['2031-06-16'] === ['carla'], 'nach der Genehmigung gemeldet');
+Urlaub::loeschen($u1, $erika);
+check(!isset(json_decode((string)file_get_contents("$dir/dokumente_personal/abwesend.json"), true)['tage']['2031-06-04']), 'gestrichener Urlaub ist nicht mehr gemeldet');
+foreach ([$u2, $u3, $u4] as $u) Urlaub::loeschen($u, $erika);
+check(json_decode((string)file_get_contents("$dir/dokumente_personal/abwesend.json"), true)['tage'] === [], 'niemand abwesend');
+Personal::loeschen($c);
+Urlaub::$austauschDokumente = "$dir/gibt-es-nicht";
+Zeiten::$jetzt = $vorher;
+Urlaub::vergessen();
+
 // Akte löschen nimmt alles mit
 Personal::loeschen($a);
 check((int)Speicher::pdo()->query('SELECT (SELECT COUNT(*) FROM abwesenheiten) + (SELECT COUNT(*) FROM urlaub_jahr) + (SELECT COUNT(*) FROM konto_buchungen)')->fetchColumn() === 0, 'mit der Akte gelöscht');

@@ -14,6 +14,7 @@ $pfad = static fn(string $name): string => preg_match('#^/[A-Za-z0-9/_.-]{1,200}
 if ($pfad('PRAXISHERZ_DATEN') !== '') PraxisherzDokumente\Speicher::$data = $pfad('PRAXISHERZ_DATEN');
 // Nur für Tests und die Vorschau: Austauschordner mit der Telefonanlage an anderer Stelle.
 if (PHP_SAPI !== 'fpm-fcgi' && $pfad('PRAXISHERZ_DOKUMENTE_TELEFON') !== '') PraxisherzDokumente\Faxen::$austausch = $pfad('PRAXISHERZ_DOKUMENTE_TELEFON');
+if (PHP_SAPI !== 'fpm-fcgi' && $pfad('PRAXISHERZ_DOKUMENTE_PERSONAL') !== '') PraxisherzDokumente\Vertretung::$austausch = $pfad('PRAXISHERZ_DOKUMENTE_PERSONAL');
 
 /** Webpfad des Moduls (von der Basis in PRAXISHERZ_PFAD übergeben). */
 function dk_basis(): string {

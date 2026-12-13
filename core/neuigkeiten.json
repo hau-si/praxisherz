@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.301",
+    "punkte": [
+      {
+        "titel": "Dokumente: Kernaussagen, Markierungen und Wiedervorlage",
+        "text": "Die KI nennt Diagnosen, geänderte Medikamente und was zu tun ist als Liste. Im Dokument sind Patient, Datum und Diagnose farbig markiert; unsichere Angaben tragen „bitte prüfen“. Ein Dokument lässt sich auf Wiedervorlage legen und steht bis dahin unter „Später“.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Dokumente: Übersicht „Neu für Sie“ und Vertretung",
+        "text": "Unter „Zu vidieren“ zeigt die Übersicht alle Zusammenfassungen auf einer Seite. Ist eine Ärztin oder ein Arzt laut Urlaubsplan abwesend, sieht die Vertretung die vorgelegten Dokumente.",
+        "link": "/dokumente/vidieren?ansicht=uebersicht",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.299",
     "punkte": [
       {

@@ -467,6 +467,11 @@ Tests stellen den Dienst mit `PraxisherzModul::$kiNachbau = fn(array $auftrag, ?
 
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 
+Austauschordner `dokumente_personal` (beide Module melden ihn mit `[[exchange]]` an). Personal schreibt `abwesend.json` (0660, erst `.neu`, dann
+umbenennen): `{"format": 1, "von": "JJJJ-MM-TT", "bis": "JJJJ-MM-TT", "tage": {"JJJJ-MM-TT": ["anmeldename", …]}}` – je Tag von heute bis in
+drei Wochen, wer ganztägig genehmigt abwesend ist. Nie die Art der Abwesenheit, kein Name, kein Grund. Dokumente liest die Datei nur
+(Vertretung beim Vidieren) und beachtet sie nicht mehr, wenn `bis` vor heute liegt.
+
 Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.
 Aufgaben schreibt `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name", "farbe"}]}`; `farbe` 1–20 = Farbe der Basis, fehlt ohne Wahl), Personal liest daraus die Arbeitsplätze für den Dienstplan.
 Personal schreibt `dienstplan.json` (`{"format": 1, "tage": {"JJJJ-MM-TT": {"<anmeldename>": [[von, bis, platz], …]}}}`, Minuten seit Mitternacht): nur veröffentlichte Wochen,
