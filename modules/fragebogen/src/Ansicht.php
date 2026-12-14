@@ -387,7 +387,7 @@ final class Ansicht {
         foreach (Auswahl::kategorien($boegen) as $kat) $zeilen['k:' . $kat] = '';
         foreach ($boegen as $b) {
             $fragen = count(array_filter($b['daten']['bausteine'] ?? [], static fn($x) => $x['typ'] !== 'info'));
-            $zeilen[$b['favorit'] ? 'fav' : 'k:' . $b['kategorie']] .= '<div class="fb-kachel" data-fb-bogen="' . $b['id'] . '" data-kat="' . fb_h($b['kategorie']) . '" data-fav="' . ($b['favorit'] ? '1' : '0') . '" data-suche="' . fb_h(mb_strtolower($b['titel'] . ' ' . $b['kurz'] . ' ' . $b['kategorie'])) . '">'
+            $zeilen[$b['favorit'] ? 'fav' : 'k:' . $b['kategorie']] .= '<div class="fb-kachel" data-fb-bogen="' . $b['id'] . '" data-kat="' . fb_h($b['kategorie']) . '" data-fav="' . ($b['favorit'] ? '1' : '0') . '"' . (Lehranmeldung::hat($b['daten']) ? ' data-fb-lehr' : '') . ' data-suche="' . fb_h(mb_strtolower($b['titel'] . ' ' . $b['kurz'] . ' ' . $b['kategorie'])) . '">'
                 . '<label class="fb-kachel-wahl"><input type="checkbox" name="boegen[]" value="' . $b['id'] . '" data-fb-wahl>' . self::bogenSymbol(Boegen::aussehen($b), 'klein')
                 . '<b>' . fb_h($b['titel']) . '</b><small>' . fb_h($b['kurz'] !== '' ? $b['kurz'] : $fragen . ' Fragen') . '</small></label>'
                 . '<button type="button" class="fb-stern" data-fb-stern aria-pressed="' . ($b['favorit'] ? 'true' : 'false') . '" title="Favorit (steht dann oben)" aria-label="' . fb_h($b['titel']) . ' als Favorit">'
@@ -424,6 +424,7 @@ final class Ansicht {
             . ($faktor === 'waehlen' ? '<label class="fb-check"><input type="checkbox" name="sms_code" value="1"> Zusätzlich einen Code per SMS verlangen</label>' : '')
             . ($faktor === 'sms' ? '<p class="muted klein">Der Patient bekommt zusätzlich einen Code per SMS (Einstellungen).</p>' : '') . '</fieldset>'
             . '<div class="fb-korb-teil" data-fb-korb-teil><h3>Schicken (<span data-fb-anzahl>0</span>)</h3><ol class="fb-korb-liste" data-fb-korb></ol>'
+            . '<p class="muted klein" data-fb-lehr-info hidden>Anmeldung zur Lehrpraxis: Es genügt die E-Mail-Adresse. Name, Anschrift und alles Weitere fragt der Bogen; ein Geburtsdatum ist nicht nötig.</p>'
             . '<p class="fb-ablage" data-fb-ablage>Links einen Fragebogen anhaken</p><p class="muted klein" data-fb-korb-info hidden></p>'
             . '<details class="fb-gruppe-merken" data-fb-gruppe-merken hidden><summary>' . self::ico('ordner') . 'Als Gruppe merken</summary>'
             . '<label>Name der Gruppe<input maxlength="' . Auswahl::GRUPPE_NAME_MAX . '" placeholder="z. B. Neupatient privat" data-fb-gruppe-name></label>'

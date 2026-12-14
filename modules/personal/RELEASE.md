@@ -1,12 +1,17 @@
 # Release-Notizen Personal (Modul `personal`)
 
-## 0.1.0-beta.56
+## 0.1.0-beta.57
 
 - **Urlaub von der Startseite aus öffnen (Wunsch des Nutzers 14.12.2026):** Ein Urlaub unter „Mein Überblick“ der Startseite (genehmigt,
   abgelehnt, Praxisurlaub eingetragen) führt jetzt direkt zu „Mein Jahr“ im Urlaub; die Tage dieses Eintrags sind dort hervorgehoben
   (`/personal/urlaub?ansicht=jahr&a=<id>`). Darüber steht der Eintrag mit seinem Stand und dem Knopf „Im Urlaubsplan des Teams“ (Monat des Urlaubs).
   In der Liste der eigenen Einträge zeigt ein Kalender-Knopf je Eintrag dieselbe Ansicht. Fremde Einträge werden nicht hervorgehoben.
   Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.56
+
+- **Anschrift in der Lehrpraxis (Wunsch des Nutzers 14.12.2026):** Neues Feld „Anschrift“ je Person (Datenbank 23, Spalte `lehr_personen.adresse`),
+  im Formular, in der Anzeige und aus der Anmeldung über den Fragebogen (`adresse`). Nicht auf der VM geprüft.
 
 ## 0.1.0-beta.55
 

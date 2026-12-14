@@ -435,8 +435,10 @@ Austauschordner `fragebogen_personal` (beide Module melden ihn mit `[[exchange]]
   "wochen": ["JJJJ-MM-TT", …]}` – nur die Montage freier Wochen, nie Namen oder belegte Zeiten. Fragebogen liest nur und setzt die Wochen
   beim Schicken als Antworten in Bausteine der Art Mehrfachauswahl mit `quelle = lehrwochen` ein (höchstens 60).
 - Fragebogen schreibt nach dem Ausfüllen `anmeldung/<16 Hex>.json`: `{"format": 1, "zeit": …, "name": "…", "art": "block|famulatur|pj",
-  "uni": "…", "semester": "…", "telefon": "…", "email": "…", "notiz": "…", "wochen": ["JJJJ-MM-TT", …]}`. Personal prüft jeden Wert, legt
-  Person und Zeiträume im Stand „Anfrage“ an und löscht die Datei.
+  "uni": "…", "semester": "…", "telefon": "…", "email": "…", "adresse": "…", "notiz": "…", "wochen": ["JJJJ-MM-TT", …]}` (`adresse` seit
+  Fragebogen beta.69, bis 200 Zeichen, Zeilen mit `\n`). Name und Anschrift kommen aus dem Bogen (`lpname`, `lpadr`); die Praxis gibt beim Schicken
+  nur die E-Mail-Adresse an, ein Geburtsdatum gibt es nicht (der Briefkasten bekommt im Bogen `ohne_geb: true` und fragt nicht danach).
+  Fragebogen meldet gleich nach dem Eingang. Personal prüft jeden Wert, legt Person und Zeiträume im Stand „Anfrage“ an und löscht die Datei.
 
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 

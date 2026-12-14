@@ -112,6 +112,7 @@ final class LehrAnsicht {
         foreach (Lehrpraxis::ARTEN as $k => $t) $o .= '<option value="' . $k . '"' . (($p['art'] ?? 'block') === $k ? ' selected' : '') . '>' . self::h($t) . '</option>';
         $o .= '</select></label><label>Universität<input name="uni" maxlength="120" value="' . $w('uni') . '"></label>'
             . '<label>Telefon<input name="telefon" type="tel" maxlength="40" value="' . $w('telefon') . '"></label><label>E-Mail<input name="email" type="email" maxlength="120" value="' . $w('email') . '"></label></div>'
+            . '<label>Anschrift<textarea name="adresse" rows="2" maxlength="' . Lehrpraxis::ADRESSE_MAX . '">' . $w('adresse') . '</textarea></label>'
             . '<label>Notiz<textarea name="notiz" rows="2" maxlength="1000">' . $w('notiz') . '</textarea></label>';
         if (!$p) $o .= '<div class="pe-felder"><label>Erster Zeitraum von<input type="date" name="von"></label><label>bis<input type="date" name="bis" data-pe-bis></label></div><p class="muted">Der Zeitraum kann auch später eingetragen werden. Weitere Zeiträume (z. B. die zweite Woche) fügen Sie danach hinzu.</p>';
         return $o . '<p class="actions"><button class="primary">' . ($p ? 'Speichern' : 'Eintragen') . '</button> <a class="button secondary" href="' . self::h(self::u($q0 + ['p' => $p['id'] ?? ''])) . '">Abbrechen</a></p></form></section>';
@@ -120,7 +121,7 @@ final class LehrAnsicht {
     private static function person(array $p, array $q0, bool $zusage = false, int $zeitId = 0, bool $aendern = false): string {
         if ($aendern) return self::personFormular($p, $q0);
         $hier = self::u($q0 + ['p' => $p['id']]);
-        $kontakt = array_filter([self::h((string)$p['uni']), self::h((string)$p['telefon']), $p['email'] !== '' ? '<a href="mailto:' . self::h((string)$p['email']) . '">' . self::h((string)$p['email']) . '</a>' : '']);
+        $kontakt = array_filter([self::h((string)$p['uni']), str_replace("\n", ', ', self::h((string)($p['adresse'] ?? ''))), self::h((string)$p['telefon']), $p['email'] !== '' ? '<a href="mailto:' . self::h((string)$p['email']) . '">' . self::h((string)$p['email']) . '</a>' : '']);
         $o = '<section class="card pe-lehrperson" id="lp-person"><div class="pe-lehrtitel"><h2>' . self::h($p['vorname'] . ' ' . $p['nachname']) . ' <span class="tag">' . self::h(Lehrpraxis::ARTEN[$p['art']]) . '</span>' . ($p['archiv'] ? ' <span class="tag">Archiv</span>' : '') . '</h2>'
             . '<span class="pe-lehrknoepfe"><a class="ib" href="' . self::h($hier . '&aendern=1#lp-person') . '" title="Angaben ändern" aria-label="Angaben ändern">' . Ansicht::ico('bearbeiten') . '</a>'
             . Ansicht::form('lehr-archiv', ['id' => $p['id'], 'an' => $p['archiv'] ? '0' : '1'] + $q0, 'inline') . '<button class="ib" title="' . ($p['archiv'] ? 'Aus dem Archiv holen' : 'Ins Archiv') . '" aria-label="' . ($p['archiv'] ? 'Aus dem Archiv holen' : 'Ins Archiv') . '">' . Ansicht::ico('archiv') . '</button></form>'

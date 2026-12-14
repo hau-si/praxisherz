@@ -167,7 +167,7 @@ final class Vorgaenge {
         return is_array($d) ? $d : [];
     }
 
-    /** Vorgänge eines Bereichs (neu, bearbeitung, erledigt, papierkorb; „offen“ = neu und bearbeitung), dringende zuerst, sonst neueste zuerst. */
+    /** Vorgänge eines Bereichs (neu, bearbeitung, erledigt, papierkorb; „offen“ = neu und bearbeitung), dringende zuerst, offene sonst älteste zuerst, erledigte und gelöschte neueste zuerst. */
     public static function liste(\PraxisherzModul $k, string $bereich = 'neu'): array {
         self::einsammeln();
         $ort = in_array($bereich, ['erledigt', 'papierkorb'], true) ? $bereich : 'offen';
@@ -191,7 +191,11 @@ final class Vorgaenge {
                 $out[] = ['fehler' => 'Ließ sich nicht entschlüsseln.'] + $eintrag;
             }
         }
-        usort($out, fn($a, $b) => [$b['stand']['dringend'], $b['id']] <=> [$a['stand']['dringend'], $a['id']]);
+        // Offene Anliegen: älteste zuerst (wer am längsten wartet, steht oben); Erledigte und Papierkorb: neueste zuerst. Dringende immer oben.
+        $alter = fn($v) => ($t = strtotime((string)$v['zeit'])) !== false ? $t : $v['geaendert'];
+        $aufsteigend = $ort === 'offen';
+        usort($out, fn($a, $b) => [$b['stand']['dringend'], $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
+            <=> [$a['stand']['dringend'], $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
         return $out;
     }
 
@@ -205,21 +209,28 @@ final class Vorgaenge {
      * die älteren gehen in den Papierkorb. Ein abstürzender Dienst füllte sonst die Liste. Angefasste Karten (dringend, kommentiert) bleiben.
      */
     public static function fehlerZusammenfassen(array $liste): array {
+        // Die neueste Karte je Fehler bleibt (unabhängig von der Reihenfolge der Liste: nach Kennung, neueste zuerst), die anderen gehen in den Papierkorb.
+        $liste = array_values($liste);
+        $reihe = array_keys($liste);
+        usort($reihe, fn($a, $b) => strcmp((string)$liste[$b]['id'], (string)$liste[$a]['id']));
         $erste = [];
-        $out = [];
-        foreach ($liste as $v) {
+        $weg = [];
+        foreach ($reihe as $i) {
+            $v = $liste[$i];
             $st = $v['stand'] ?? [];
-            if (!self::systemfehler($v) || ($v['ort'] ?? '') !== 'offen' || ($st['status'] ?? '') !== 'neu' || ($st['dringend'] ?? false) || ($v['kommentare'] ?? [])) { $out[] = $v; continue; }
+            if (!self::systemfehler($v) || ($v['ort'] ?? '') !== 'offen' || ($st['status'] ?? '') !== 'neu' || ($st['dringend'] ?? false) || ($v['kommentare'] ?? [])) continue;
             $key = (string)($v['daten']['fehlercode'] ?? '') . "\n" . (string)($v['daten']['fehlermeldung'] ?? '');
-            if (!isset($erste[$key])) { $erste[$key] = count($out); $out[] = $v; continue; }
+            if (!isset($erste[$key])) { $erste[$key] = $i; continue; }
             try {
                 self::verschieben((string)$v['id'], 'papierkorb');
-                $out[$erste[$key]]['stand']['mal'] += max(1, (int)($st['mal'] ?? 1));
-                $out[$erste[$key]]['geaendert_mal'] = true;
+                $liste[$erste[$key]]['stand']['mal'] += max(1, (int)($st['mal'] ?? 1));
+                $liste[$erste[$key]]['geaendert_mal'] = true;
+                $weg[$i] = true;
             } catch (\Throwable) {
-                $out[] = $v;
             }
         }
+        $out = [];
+        foreach ($liste as $i => $v) if (!isset($weg[$i])) $out[] = $v;
         foreach ($out as &$v) {
             if (!($v['geaendert_mal'] ?? false)) continue;
             unset($v['geaendert_mal']);
@@ -227,6 +238,7 @@ final class Vorgaenge {
             $mal = (int)$v['stand']['mal'];
             self::gesperrt(static function () use ($id, $mal): void { if (self::ort($id) === 'offen') self::standSchreiben($id, 'offen', ['mal' => $mal] + self::stand($id, 'offen')); });
         }
+        unset($v);
         return $out;
     }
 

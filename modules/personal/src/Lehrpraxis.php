@@ -52,6 +52,8 @@ final class Lehrpraxis {
     // ---- Personen ---------------------------------------------------------------------------------------------------------------------
 
     /** @param array<string,mixed> $e vorname, nachname, art, uni, telefon, email, notiz */
+    public const ADRESSE_MAX = 200;
+
     public static function personSpeichern(int $id, array $e, array $wer): int {
         $vor = Personal::zeile($e['vorname'] ?? '', 'Vorname', 60);
         $nach = Personal::zeile($e['nachname'] ?? '', 'Nachname', 60);
@@ -63,13 +65,14 @@ final class Lehrpraxis {
         $mail = $frei($e['email'] ?? '', 120);
         if ($mail !== '' && filter_var($mail, FILTER_VALIDATE_EMAIL) === false) throw new InvalidArgumentException('Die E-Mail-Adresse ist nicht gültig.');
         $notiz = mb_substr(is_string($e['notiz'] ?? null) ? trim($e['notiz']) : '', 0, 1000);
+        $adresse = mb_substr(is_string($e['adresse'] ?? null) ? trim((string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]+/u', ' ', str_replace("\r", '', $e['adresse']))) : '', 0, self::ADRESSE_MAX);
         if ($id > 0) {
             if (!self::person($id)) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
-            self::pdo()->prepare('UPDATE lehr_personen SET vorname = ?, nachname = ?, art = ?, uni = ?, telefon = ?, email = ?, notiz = ? WHERE id = ?')->execute([$vor, $nach, $art, $uni, $tel, $mail, $notiz, $id]);
+            self::pdo()->prepare('UPDATE lehr_personen SET vorname = ?, nachname = ?, art = ?, uni = ?, telefon = ?, email = ?, notiz = ?, adresse = ? WHERE id = ?')->execute([$vor, $nach, $art, $uni, $tel, $mail, $notiz, $adresse, $id]);
             return $id;
         }
-        self::pdo()->prepare('INSERT INTO lehr_personen (vorname, nachname, art, uni, telefon, email, notiz, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$vor, $nach, $art, $uni, $tel, $mail, $notiz, (string)$wer['login'], (string)$wer['name'], time()]);
+        self::pdo()->prepare('INSERT INTO lehr_personen (vorname, nachname, art, uni, telefon, email, notiz, adresse, login, name, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$vor, $nach, $art, $uni, $tel, $mail, $notiz, $adresse, (string)$wer['login'], (string)$wer['name'], time()]);
         return (int)self::pdo()->lastInsertId();
     }
 
@@ -314,7 +317,8 @@ final class Lehrpraxis {
             $wer = ['login' => 'fragebogen', 'name' => 'Anmeldung über den Fragebogen'];
             try {
                 $id = self::personSpeichern(0, ['vorname' => $name ? implode(' ', $name) : '–', 'nachname' => $nach, 'art' => isset(self::ARTEN[$d['art'] ?? '']) ? $d['art'] : 'block', 'uni' => $text('uni', 120),
-                    'telefon' => preg_match('/^\+?[0-9 ()\/-]{4,40}$/D', $tel) ? $tel : '', 'email' => filter_var($mail, FILTER_VALIDATE_EMAIL) !== false ? $mail : ''], $wer);
+                    'telefon' => preg_match('/^\+?[0-9 ()\/-]{4,40}$/D', $tel) ? $tel : '', 'email' => filter_var($mail, FILTER_VALIDATE_EMAIL) !== false ? $mail : '',
+                    'adresse' => is_string($d['adresse'] ?? null) ? $d['adresse'] : ''], $wer);
             } catch (InvalidArgumentException) { continue; }
             // Wochen (Montage) zu Zeiträumen Montag–Freitag zusammenfassen
             $wochen = array_values(array_unique(array_filter(is_array($d['wochen'] ?? null) ? $d['wochen'] : [], static fn($w) => is_string($w) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $w))));

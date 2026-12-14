@@ -40,9 +40,18 @@ final class Lehranmeldung {
         return false;
     }
 
+    /** Frage nach dem Namen: Die Praxis gibt beim Schicken nur die E-Mail-Adresse an, der Name kommt aus dem Bogen. */
+    public const NAME_FRAGE = ['id' => 'lpname', 'typ' => 'text', 'frage' => 'Wie heißen Sie (Vor- und Nachname)?', 'hilfe' => '', 'pflicht' => true];
+
+    public const ADRESSE_FRAGE = ['id' => 'lpadr', 'typ' => 'textlang', 'frage' => 'Wie lautet Ihre Anschrift?', 'hilfe' => 'Straße, Hausnummer, Postleitzahl und Ort', 'pflicht' => true];
+
     /** Setzt die freien Wochen als Antwortmöglichkeiten ein (Bögen ohne solche Frage bleiben, wie sie sind). */
     public static function einsetzen(array $bogen): array {
         if (!self::hat($bogen)) return $bogen;
+        // Ältere Fassungen des Musters kennen Name und Anschrift noch nicht: vorn ergänzen.
+        $da = array_column($bogen['bausteine'], 'id');
+        if (!in_array('lpadr', $da, true)) array_unshift($bogen['bausteine'], self::ADRESSE_FRAGE);
+        if (!in_array('lpname', $da, true)) array_unshift($bogen['bausteine'], self::NAME_FRAGE);
         $wochen = self::wochen();
         if (!$wochen) throw new \InvalidArgumentException(@is_file(self::$austausch . '/freie-wochen.json') ? 'Derzeit ist in der Lehrpraxis kein Zeitraum frei (Personal → Team → Lehrpraxis).'
             : 'Die freien Zeiträume der Lehrpraxis fehlen. Bitte einmal Personal → Team → Lehrpraxis öffnen.');
@@ -59,12 +68,12 @@ final class Lehranmeldung {
         return $bogen;
     }
 
-    /** @return array{name:string,art:string,uni:string,semester:string,telefon:string,email:string,wochen:list<string>,notiz:string}|null */
+    /** @return array{name:string,adresse:string,art:string,uni:string,semester:string,telefon:string,email:string,wochen:list<string>,notiz:string}|null */
     public static function anmeldung(array $e, array $inhalt): ?array {
         $antworten = is_array($inhalt['antworten'] ?? null) ? $inhalt['antworten'] : [];
         $bausteine = is_array($e['bogen']['bausteine'] ?? null) ? $e['bogen']['bausteine'] : [];
         $wochen = null;
-        $o = ['name' => (string)($e['name'] ?? ''), 'art' => '', 'uni' => '', 'semester' => '', 'telefon' => (string)($e['telefon'] ?? ''), 'email' => (string)($e['email'] ?? ''), 'notiz' => ''];
+        $o = ['name' => (string)($e['name'] ?? ''), 'art' => '', 'uni' => '', 'semester' => '', 'telefon' => (string)($e['telefon'] ?? ''), 'email' => (string)($e['email'] ?? ''), 'notiz' => '', 'adresse' => ''];
         $tel = $mail = '';
         foreach ($bausteine as $b) {
             $w = $antworten[$b['id']] ?? null;
@@ -75,6 +84,8 @@ final class Lehranmeldung {
             }
             if ($b['id'] === 'lpart' && is_int($w) && isset(self::ARTEN[$w])) $o['art'] = self::ARTEN[$w];
             if (!is_string($w) || $w === '') continue;
+            if ($b['id'] === 'lpname') $o['name'] = mb_substr(trim($w), 0, 80);
+            if ($b['id'] === 'lpadr') $o['adresse'] = mb_substr(trim(str_replace("\r", '', $w)), 0, 200);
             if ($b['id'] === 'lpuni') $o['uni'] = mb_substr($w, 0, 120);
             if ($b['id'] === 'lpsem') $o['semester'] = mb_substr($w, 0, 40);
             if ($b['id'] === 'lpnotiz') $o['notiz'] = mb_substr($w, 0, 600);
@@ -86,6 +97,12 @@ final class Lehranmeldung {
         if ($mail !== '') $o['email'] = $mail;
         sort($wochen);
         return $o + ['wochen' => array_values(array_unique($wochen))];
+    }
+
+    /** Im Bogen angegebener Name ('' ohne Antwort). */
+    public static function name(array $e, array $inhalt): string {
+        $w = $inhalt['antworten']['lpname'] ?? null;
+        return is_string($w) && self::hat($e['bogen']) ? mb_substr(trim($w), 0, 80) : '';
     }
 
     /** Anmeldung an Personal geben. false: kein solcher Bogen, Personal nicht installiert oder Schreiben misslungen. */

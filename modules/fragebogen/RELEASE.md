@@ -1,5 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.69
+
+- **Anmeldung zur Lehrpraxis nur mit E-Mail-Adresse (Wunsch des Nutzers 14.12.2026):** Ist beim Schicken nur das Muster „Anmeldung Lehrpraxis“
+  (bzw. ein Bogen mit freien Wochen) gewählt, genügt die E-Mail-Adresse; Name und Geburtsdatum sind keine Pflicht, ein SMS-Code entfällt, ein
+  Patient aus T2med wird nicht verknüpft. Der Bogen fragt Name (`lpname`) und Anschrift (`lpadr`) selbst – ältere Fassungen des Musters bekommen
+  beide Fragen beim Schicken vorn ergänzt. Der Briefkasten erhält im Bogen `ohne_geb` und fragt kein Geburtsdatum; die E-Mail nennt es nicht.
+  Nach dem Eingang geht die Anmeldung gleich an Personal (mit Anschrift), der Name aus dem Bogen erscheint in der Liste. Ans Tablet geht eine
+  solche Einladung nicht. Mit einem älteren Briefkasten fragt die Seite noch nach dem Geburtsdatum (wird ignoriert). Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.68
 
 - **Behoben: Abgleich-Dienst durfte nicht in die Austauschordner schreiben.** Der Dienst `praxisherz-fragebogen-abgleich` läuft mit

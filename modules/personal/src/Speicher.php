@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 22;
+    public const VERSION = 23;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -397,6 +397,11 @@ final class Speicher {
             $pdo->exec('CREATE INDEX IF NOT EXISTS bewerbungen_stand ON bewerbungen (stand, eingang)');
             $pdo->exec('CREATE TABLE IF NOT EXISTS bewerbung_dateien (id INTEGER PRIMARY KEY AUTOINCREMENT, bewerbung INTEGER NOT NULL, titel TEXT NOT NULL, datei TEXT NOT NULL, groesse INTEGER NOT NULL, zeit INTEGER NOT NULL)');
             $pdo->exec('CREATE TABLE IF NOT EXISTS bewerbung_verlauf (id INTEGER PRIMARY KEY AUTOINCREMENT, bewerbung INTEGER NOT NULL, zeit INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL)');
+        }
+        if ($v < 23) {
+            // Anschrift der Studierenden in der Lehrpraxis (Personal beta.56, Wunsch des Nutzers 14.12.2026).
+            $spalten = array_column($pdo->query('PRAGMA table_info(lehr_personen)')->fetchAll(\PDO::FETCH_ASSOC), 'name');
+            if (!in_array('adresse', $spalten, true)) $pdo->exec("ALTER TABLE lehr_personen ADD COLUMN adresse TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.107
+
+- **Filter der Anliegen wirken wieder (Fehler vom Nutzer gemeldet 14.12.2026):** Suchfeld und Art-Knöpfe blendeten die Zeilen nicht aus,
+  weil `a.vg-zeile { display: block }` das Attribut `hidden` überschrieb; jetzt `a.vg-zeile[hidden] { display: none }`.
+- **Älteste Anliegen oben (Wunsch des Nutzers 14.12.2026):** `Vorgaenge::liste` ordnet Neu, In Bearbeitung und Rücksprache nach dem
+  Eingang, älteste zuerst (dringende bleiben ganz oben); Erledigt und Papierkorb bleiben neueste zuerst. `fehlerZusammenfassen` behält
+  weiter die neueste Karte eines Systemfehlers, unabhängig von der Reihenfolge der Liste. Tests in `tests/telefon.php`.
+  Nur mit Tests geprüft, nicht im Browser und nicht auf der VM.
+
 ## 0.1.0-beta.106
 
 - **README:** Bild einer Online-Anfrage von der Homepage (Basis 0.22.0-beta.304). Keine Änderung am Verhalten.

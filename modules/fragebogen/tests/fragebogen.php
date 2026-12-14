@@ -1179,10 +1179,33 @@ check(count($lpOpt) === 3 && $lpOpt[0] === ['text' => '01.03.–05.03.2027 (KW 9
 $lpE = ['id' => 'lehr-einladung-1', 'name' => 'Lea Marie Probe', 'telefon' => '', 'email' => 'alt@example.org', 'bogen' => $lpMit];
 $lpIn = ['antworten' => ['lpart' => 1, 'lpuni' => 'Universität Beispielstadt', 'lpsem' => '7', 'lptel' => '0151 00000003', 'lpmail' => 'lea@example.org', 'lpwochen' => [2, 0], 'lpnotiz' => 'Vorerfahrung im Rettungsdienst']];
 $lpA = \PraxisherzFragebogen\Lehranmeldung::anmeldung($lpE, $lpIn);
-check($lpA === ['name' => 'Lea Marie Probe', 'art' => 'famulatur', 'uni' => 'Universität Beispielstadt', 'semester' => '7', 'telefon' => '0151 00000003', 'email' => 'lea@example.org', 'notiz' => 'Vorerfahrung im Rettungsdienst', 'wochen' => ['2027-03-01', '2027-04-19']]
+check($lpA === ['name' => 'Lea Marie Probe', 'art' => 'famulatur', 'uni' => 'Universität Beispielstadt', 'semester' => '7', 'telefon' => '0151 00000003', 'email' => 'lea@example.org', 'notiz' => 'Vorerfahrung im Rettungsdienst', 'adresse' => '', 'wochen' => ['2027-03-01', '2027-04-19']]
     && \PraxisherzFragebogen\Lehranmeldung::anmeldung(['id' => 'x', 'name' => 'Max Mustermann', 'bogen' => ['bausteine' => [['id' => 'a', 'typ' => 'text']]]], ['antworten' => ['a' => 'b']]) === null, 'Anmeldung aus den Antworten: ' . json_encode($lpA, JSON_UNESCAPED_UNICODE));
 check(\PraxisherzFragebogen\Lehranmeldung::melden($lpE, $lpIn) && count($lpDateien = glob("$lpDir/anmeldung/*.json")) === 1 && preg_match('#/[0-9a-f]{16}\.json$#', $lpDateien[0]) === 1
     && json_decode(file_get_contents($lpDateien[0]), true)['wochen'] === ['2027-03-01', '2027-04-19'] && (fileperms($lpDateien[0]) & 0777) === 0660, 'Anmeldung an Personal abgelegt');
+unlink($lpDateien[0]);
+check(in_array('lpname', array_column($lpMit['bausteine'], 'id'), true) && in_array('lpadr', array_column($lpMit['bausteine'], 'id'), true), 'Muster fragt Name und Anschrift');
+// Ältere Fassung des Musters ohne Name und Anschrift: beides wird beim Schicken vorn ergänzt
+$lpAlt = \PraxisherzFragebogen\Lehranmeldung::einsetzen(['bausteine' => array_values(array_filter($lpBogen['bausteine'], fn($b) => !in_array($b['id'], ['lpname', 'lpadr'], true)))]);
+check(array_slice(array_column($lpAlt['bausteine'], 'id'), 0, 2) === ['lpname', 'lpadr'], 'ältere Fassung: Name und Anschrift ergänzt');
+// Einladung nur mit E-Mail-Adresse: kein Name, kein Geburtsdatum, kein SMS-Code; der Briefkasten fragt nicht nach dem Geburtsdatum
+$lpId = Boegen::speichern(0, 'Anmeldung Lehrpraxis', 'Test', true, $lpMuster, 'anna');
+check($wirft(fn() => Einladungen::anlegen($k, $lpId, ['name' => '', 'geburtsdatum' => '', 'email' => ''], false, 'anna'), 'E-Mail-Adresse'), 'Lehrpraxis: ohne E-Mail-Adresse abgelehnt');
+$lpNeu = Einladungen::anlegen($k, $lpId, ['pid' => 'p-1', 'name' => '', 'geburtsdatum' => '1990-01-01', 'email' => 'lea@example.org'], true, 'anna');
+$lpEin = Einladungen::eins($lpNeu['id']);
+check($lpNeu['code'] === '' && $lpEin['geburtsdatum'] === '' && $lpEin['pid'] === '' && $lpEin['name'] === 'lea@example.org' && $lpEin['email'] === 'lea@example.org', 'Lehrpraxis: nur die E-Mail-Adresse gespeichert');
+$lpFb = (new ReflectionMethod(Einladungen::class, 'fuerBriefkasten'))->invoke(null, $lpEin, 'Praxis');
+check(($lpFb['inhalt']['bogen']['ohne_geb'] ?? null) === true, 'Briefkasten bekommt „ohne Geburtsdatum“');
+$normal = Einladungen::eins(Einladungen::anlegen($k, $zweit, $patient, false, 'anna')['id']);
+check(!isset((new ReflectionMethod(Einladungen::class, 'fuerBriefkasten'))->invoke(null, $normal, 'Praxis')['inhalt']['bogen']['ohne_geb']), 'sonst fragt der Briefkasten weiter nach dem Geburtsdatum');
+check($wirft(fn() => \PraxisherzFragebogen\Tablets::schicken($k, 'gibt-es-nicht', $lpEin), 'nicht ans Tablet'), 'Tablet ohne Geburtsdatum abgelehnt');
+// Antwort ohne Geburtsdatum: gleich an Personal, mit Name und Anschrift aus dem Bogen
+$lpAnt = ['lpname' => 'Lea Marie Probe', 'lpadr' => "Musterweg 1\n12345 Beispielstadt", 'lpart' => 0, 'lpuni' => 'Universität Beispielstadt', 'lptel' => '0151 00000003', 'lpmail' => 'lea@example.org', 'lpwochen' => [1]];
+(new ReflectionMethod(Einladungen::class, 'uebernehmen'))->invoke(null, $k, $lpEin, ['id' => $lpEin['id'], 'antworten' => $lpAnt, 'geburtsdatum' => ''], time());
+$lpDatei = glob("$lpDir/anmeldung/*.json");
+$lpJ = $lpDatei ? json_decode(file_get_contents($lpDatei[0]), true) : [];
+check(count($lpDatei) === 1 && $lpJ['name'] === 'Lea Marie Probe' && $lpJ['adresse'] === "Musterweg 1\n12345 Beispielstadt" && $lpJ['art'] === 'block' && $lpJ['wochen'] === ['2027-03-08'], 'Anmeldung ohne Geburtsdatum an Personal: ' . json_encode($lpJ, JSON_UNESCAPED_UNICODE));
+check(Einladungen::eins($lpEin['id'])['name'] === 'Lea Marie Probe' && (int)Einladungen::eins($lpEin['id'])['geb_ok'] === -1, 'Name aus dem Bogen in der Liste');
 exec('rm -r ' . escapeshellarg($lpDir));
 \PraxisherzFragebogen\Lehranmeldung::$heute = null;
 
