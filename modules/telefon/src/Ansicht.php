@@ -958,21 +958,67 @@ class Ansicht {
             . '<button class="small secondary" type="submit">Speichern</button></form>'
             . '<p class="muted">' . ($mein !== '' ? 'Ihr Telefon jetzt: ' . $h($mein) . '.' : 'Sie haben gerade kein Telefon: Wählen Sie unter „Mein Konto“ den Arbeitsplatz und auf der Startseite des Telefons das Telefon dazu.') . '</p></section>';
         if ($admin) {
+            $kl = (array)($d['klingeln'] ?? []);
+            $stufen = ($kl['art'] ?? '') === '';      // noch nie gespeichert: es gelten die Rufstufen von früher
+            $o .= self::klingelnKarte($d, $csrf);
             $zeilen = '';
             foreach ($d['telefone'] as $t) {
                 $n = $h($t['nummer']);
                 $zeilen .= '<tr><td><strong>' . $n . '</strong> ' . $h($t['name']) . '</td>'
                     . '<td><input type="checkbox" name="tel[' . $n . '][normal]" value="1"' . ($t['normal']['standard'] ? ' checked' : '') . ' aria-label="Normal Standard ' . $n . '"></td>'
-                    . '<td><input type="number" name="tel[' . $n . '][stufe]" min="0" max="1000" value="' . (int)$t['normal']['stufe'] . '" class="tf-taste" aria-label="Rufstufe ' . $n . '"></td>'
+                    . ($stufen ? '<td><input type="number" name="tel[' . $n . '][stufe]" min="0" max="1000" value="' . (int)$t['normal']['stufe'] . '" class="tf-taste" aria-label="Rufstufe ' . $n . '"></td>' : '')
                     . '<td><input type="checkbox" name="tel[' . $n . '][specialist]" value="1"' . ($t['specialist']['standard'] ? ' checked' : '') . ' aria-label="ROT Standard ' . $n . '"></td></tr>';
             }
-            $o .= self::fold('standards', 'Standards nach Neustart und Rufstufen', self::tag('ok', 'gespeichert'),
-                '<p class="muted">Angehakte Telefone klingeln nach jedem Neustart der Anlage. Rufstufe: 0 klingelt zuerst, höhere Stufen kommen dazu, wenn niemand abnimmt (alle 20 Sekunden die nächste). '
+            $o .= self::fold('standards', $stufen ? 'Standards nach Neustart und Rufstufen' : 'Standards nach Neustart', self::tag('ok', 'gespeichert'),
+                '<p class="muted">Angehakte Telefone klingeln nach jedem Neustart der Anlage. '
+                . ($stufen ? 'Rufstufe: 0 klingelt zuerst, höhere Stufen kommen dazu, wenn niemand abnimmt (alle 20 Sekunden die nächste). Sobald Sie oben „Klingeln“ speichern, gilt die Reihenfolge dort. ' : '')
                 . 'Jede Gruppe braucht mindestens ein Telefon.</p><form method="post" action="' . $b . '/rufgruppen" class="tf-form tf-breit"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf)
                 . '"><input type="hidden" name="aktion" value="rufgruppen-speichern"><input type="hidden" name="stand" value="' . $h((string)$d['stand']) . '">'
-                . '<table class="tf-tabelle"><tr><th>Telefon</th><th>Normal</th><th>Rufstufe</th><th>ROT</th></tr>' . $zeilen . '</table><button class="primary" type="submit">Standards speichern</button></form>');
+                . '<table class="tf-tabelle"><tr><th>Telefon</th><th>Normal</th>' . ($stufen ? '<th>Rufstufe</th>' : '') . '<th>ROT</th></tr>' . $zeilen . '</table><button class="primary" type="submit">Standards speichern</button></form>');
         }
         return $o . self::einstZu() . '</div>';
+    }
+
+    /**
+     * Karte „Klingeln in Normal“ (nur Admin, Wunsch des Nutzers 14.12.2026): alle gleichzeitig oder nacheinander; nacheinander mit verschiebbarer
+     * Liste (Ziehen, Pfeilknöpfe, Alt + Pfeil in app.js) und Sekunden je Telefon bis zum nächsten. Noch nie gespeichert: Vorwahl aus den Rufstufen.
+     */
+    protected static function klingelnKarte(array $d, string $csrf): string {
+        $h = 'tf_h';
+        $b = $h(tf_basis());
+        $kl = (array)($d['klingeln'] ?? []);
+        $reihe = (array)($kl['reihe'] ?? []);
+        $art = (string)($kl['art'] ?? '');
+        $namen = $stufe = [];
+        foreach ($d['telefone'] ?? [] as $t) { $namen[$t['nummer']] = $t['name']; $stufe[$t['nummer']] = (int)($t['normal']['stufe'] ?? 0); }
+        if ($art === '') {
+            // Bisher Rufstufen: gleiche Stufe = gleichzeitig; sonst nacheinander nach Stufe, frühere klingeln weiter (so wirkten die Stufen).
+            $art = count(array_unique(array_intersect_key($stufe, array_flip(array_column($reihe, 'nummer'))))) > 1 ? 'nacheinander' : 'gleichzeitig';
+            usort($reihe, fn($x, $y) => ($stufe[$x['nummer']] ?? 0) <=> ($stufe[$y['nummer']] ?? 0));
+            $kl['weiter'] = $art === 'nacheinander';
+        }
+        if (!$reihe) return '';
+        $gesamt = array_sum(array_column($reihe, 'sekunden'));
+        [$min, $max] = Anlage::KLINGELN_SEKUNDEN;
+        $o = '<section class="card tf-klingeln" id="klingeln"><h2>Klingeln in „Normal“ ' . self::tag(($kl['art'] ?? '') === '' ? 'warn' : 'ok', ($kl['art'] ?? '') === '' ? 'noch Rufstufen' : ($art === 'nacheinander' ? 'nacheinander' : 'gleichzeitig'))
+            . self::hilfe('Gleichzeitig: Bei einem Anruf klingeln alle angemeldeten Telefone der Gruppe „Normal“. Nacheinander: Das erste Telefon der Liste klingelt so viele Sekunden wie eingestellt, dann das nächste. Nach dem letzten beginnt die Reihe von vorn. Telefone, die gerade nicht angemeldet sind, werden übersprungen (ihre Zeit bleibt eine Pause). Die Gruppe „ROT“ klingelt immer überall gleichzeitig.')
+            . '</h2><form method="post" action="' . $b . '/rufgruppen" class="tf-form tf-breit"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="klingeln-speichern">'
+            . '<div class="tf-klingeln-art">';
+        foreach (['gleichzeitig' => 'Alle Telefone gleichzeitig', 'nacheinander' => 'Nacheinander'] as $w => $t) {
+            $o .= '<label class="check"><input type="radio" name="art" value="' . $w . '"' . ($art === $w ? ' checked' : '') . ' data-tf-klingeln-art> ' . $h($t) . '</label>';
+        }
+        $o .= '</div><div class="tf-klingeln-reihe" data-tf-nacheinander' . ($art === 'nacheinander' ? '' : ' hidden') . '><p class="muted">Reihenfolge per Ziehen oder mit den Pfeilen ändern. Die Sekunden gelten, bis das nächste Telefon dran ist.</p><ol class="tf-klreihe" data-tf-reihe>';
+        foreach ($reihe as $i => $x) {
+            $nr = $h((string)$x['nummer']);
+            $o .= '<li draggable="true"><span class="tf-griff" title="Ziehen zum Verschieben" aria-hidden="true">' . self::sym('griff') . '</span>'
+                . '<span class="tf-klreihe-name"><strong>' . $nr . '</strong> ' . $h((string)($namen[$x['nummer']] ?? '')) . '</span><input type="hidden" name="nummer[]" value="' . $nr . '">'
+                . '<label class="tf-klreihe-zeit"><input type="number" name="sekunden[]" min="' . $min . '" max="' . $max . '" value="' . (int)$x['sekunden'] . '" class="tf-taste" aria-label="Sekunden Telefon ' . $nr . '"> Sekunden</label>'
+                . '<button type="button" class="ib" data-tf-reihe-hoch title="Nach oben" aria-label="Telefon ' . $nr . ' nach oben">' . self::sym('hoch') . '</button>'
+                . '<button type="button" class="ib" data-tf-reihe-runter title="Nach unten" aria-label="Telefon ' . $nr . ' nach unten">' . self::sym('runter') . '</button></li>';
+        }
+        return $o . '</ol><label class="check"><input type="checkbox" name="weiter" value="1"' . (!empty($kl['weiter']) ? ' checked' : '') . '> Frühere Telefone klingeln weiter, wenn das nächste dazukommt</label>'
+            . '<p class="muted" data-tf-reihe-summe>Nach ' . (int)$gesamt . ' Sekunden beginnt die Reihe von vorn.</p></div>'
+            . '<button class="primary" type="submit">Speichern</button></form></section>';
     }
 
     /** Seite „Anrufe“ (Entwurf B): oben Wählen und „Mein Telefon“, darunter die Live-Übersicht (alle 3 Sekunden neu). */

@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.313",
+    "punkte": [
+      {
+        "titel": "Telefone klingeln gleichzeitig oder nacheinander",
+        "text": "Unter Telefon → Rufgruppen legen Admins fest, ob bei einem Anruf alle Telefone gleichzeitig klingeln oder nacheinander. Die Reihenfolge lässt sich verschieben, und für jedes Telefon stellen Sie ein, wie viele Sekunden es klingelt, bevor das nächste dran ist.",
+        "link": "/telefon/rufgruppen#klingeln",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Telefone zeigen wieder ihren Zustand",
+        "text": "Auf der Startseite des Telefons standen alle Telefone auf „nicht angemeldet“, auch wenn sie liefen. Jetzt erscheinen sie wieder als frei, klingelt oder im Gespräch.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.312",
     "punkte": [
       {

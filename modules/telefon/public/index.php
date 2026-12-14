@@ -355,6 +355,7 @@ try {
             $erlaubt = match (true) {
                 $vorgang => $vorgangErlaubt && in_array($rel, ['/', '/vorgaenge'], true),
                 $aktion === 'rufgruppe-schalten', $aktion === 'rufgruppen-speichern', $aktion === 'rufgruppen-folgen' => $darfRufgruppen && $rel === '/rufgruppen',
+                $aktion === 'klingeln-speichern' => $admin && $rel === '/rufgruppen',
                 $aktion === 'anrufen' => $darfWaehlen && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'mein-telefon' => ($darfWaehlen || $darfAnrufe || $darfSchlange) && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'warteschlange' => $darfSchlange && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
@@ -377,6 +378,7 @@ try {
                 'kanaele-speichern' => Anlage::kanaeleSpeichern($cfg, $_POST),
                 'netz-speichern' => Anlage::netzSpeichern($cfg, $_POST),
                 'sprachmenue-speichern' => Anlage::sprachmenueSpeichern($cfg, $_POST, $k),
+                'klingeln-speichern' => Anlage::klingelnSpeichern($cfg, $_POST),
                 'piper-einrichten', 'piper-entfernen', 'kokoro-einrichten', 'kokoro-entfernen', 'ansagen-erzeugen', 'whisper-entfernen', 'ohne-whisper' => null,
                 'nebenstellen-anlegen' => Anlage::nebenstellenAnlegen($cfg, (int)($_POST['anzahl'] ?? 0), $k),
                 'nebenstelle-speichern' => Anlage::nebenstelleSpeichern($cfg, $_POST),
@@ -540,6 +542,7 @@ try {
                 $stimmeNeu = $aktion === 'sprachmenue-speichern' && $stimmeAlt !== ($neu['kienzlefon']['google']['stimme'] ?? '') . '|' . ($neu['kienzlefon']['google']['tempo'] ?? '');
                 $meldung = match ($aktion) {
                     'leitung-loeschen' => 'Leitung gelöscht.', 'nebenstellen-anlegen' => 'Telefone angelegt. Die Zugangsdaten stehen unter „Zugang“.',
+                    'klingeln-speichern' => ($neu['kienzlefon']['klingeln']['art'] === 'nacheinander' ? 'Gespeichert. Die Telefone klingeln jetzt nacheinander in der eingestellten Reihenfolge.' : 'Gespeichert. Alle Telefone klingeln jetzt gleichzeitig.'),
                     'nebenstelle-loeschen' => 'Nebenstelle gelöscht.', 'prov-schluessel-neu' => 'Neuer Schlüssel vergeben. Die Adresse für die Telefone hat sich geändert.', 'passwort-neu' => 'Neues Passwort vergeben. Das Telefon bitte neu einrichten.',
                     default => 'Gespeichert.',
                 } . (($r['neustart'] ?? false) ? ' Die Anlage startet neu, sobald kein Gespräch mehr läuft.' : '')
@@ -612,7 +615,7 @@ try {
             $daten = ['bereit' => false];
             $fehler ??= $e->getMessage();
         }
-        $inhalt = Ansicht::rufgruppen($daten + ['folgen' => Anrufe::folgenWunsch($k->benutzer()), 'mein' => Anrufe::meinTelefon($k, $cfg)], $k->csrf(), $admin, $meldung, $fehler);
+        $inhalt = Ansicht::rufgruppen($daten + ['klingeln' => Anlage::klingeln($cfg), 'folgen' => Anrufe::folgenWunsch($k->benutzer()), 'mein' => Anrufe::meinTelefon($k, $cfg)], $k->csrf(), $admin, $meldung, $fehler);
     } elseif ($startseite && in_array($rel, ['/', '/vorgaenge'], true)) {
         $nurRs = !$darfVorgaenge;
         $bereich = isset(Vorgaenge::BEREICHE[(string)($_GET['bereich'] ?? '')]) ? (string)$_GET['bereich'] : ($nurRs ? 'ruecksprache' : 'neu');

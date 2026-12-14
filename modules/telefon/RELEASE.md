@@ -1,5 +1,17 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.109
+
+- **Startseite: Telefone standen immer auf „nicht angemeldet“ (Fehler vom Nutzer gemeldet 14.12.2026):** Die Abfrage `DeviceStateList` braucht das
+  Asterisk-Modul `res_manager_devicestate`, das die Anlage nicht lud. Es steht jetzt in der Modulliste; eine laufende Anlage lädt neu aufgenommene
+  Module beim nächsten Anwenden der Einstellungen (auch nach dem Update) nach. Fehlt die Antwort trotzdem, gilt der Gerätezustand aus der Warteschlange.
+- **Klingeln gleichzeitig oder nacheinander (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Neue Karte „Klingeln in „Normal““ auf der Seite
+  Rufgruppen (nur Admins): alle Telefone gleichzeitig oder nacheinander. Nacheinander: Reihenfolge per Ziehen, Pfeilknöpfen oder Alt + Pfeil, je Telefon
+  5 bis 120 Sekunden bis zum nächsten (zusammen höchstens 600), danach beginnt die Reihe von vorn; auf Wunsch klingeln die früheren Telefone weiter.
+  Die bisherigen Rufstufen gelten bis zum ersten Speichern und werden dann auf 0 gesetzt. ROT klingelt weiter überall gleichzeitig.
+- Tests `tests/test_anlage.py` (`test_klingeln`), `tests/test_sprachmenue.py` (Wählplan und `DeviceStateList` mit echtem Asterisk), `tests/telefon.php`,
+  `tests/seiten.php`. **Nicht mit echten Telefonen und nicht auf der VM geprüft.**
+
 ## 0.1.0-beta.108
 
 - **Akte des Anrufers am Arbeitsplatz (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Klingelt ein Telefon, das unter „Anrufe“ →

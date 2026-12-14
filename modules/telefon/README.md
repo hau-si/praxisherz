@@ -29,6 +29,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 - **Anlage:** Leitungen der Anbieter, Telefone der Praxis (automatische Einrichtung für Snom-Telefone über die MAC-Adresse), Warteschlange, Rufgruppen,
   Kanalgrenze. Stellt auch die Faxleitung bereit; gefaxt wird im Modul Dokumente.
+- **Klingeln in der Rufgruppe Normal:** alle Telefone gleichzeitig oder nacheinander in einer verschiebbaren Reihenfolge, je Telefon mit
+  eigener Zeit bis zum nächsten; auf Wunsch klingeln die früheren weiter.
 - **Snom-Telefone:** Tasten für alle oder je Telefon (Lampe einer Nebenstelle, Kurzwahl, Warteschlange an/ab, Bitte nicht stören, Rufumleitung,
   Heranholen, Parkplätze), Firmware je Modell
   zentral bereitstellen. Warteschlange an/ab geht auch im Browser für das Telefon des Arbeitsplatzes.

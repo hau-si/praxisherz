@@ -126,6 +126,17 @@ class Rufgruppen(unittest.TestCase):
         self.assertIn('PJSIP/201', rx('queue show praxis'))
         d = anlage('rufgruppen-lesen')
         self.assertFalse(d['telefone'][2]['normal']['standard'])
+        # Nacheinander (Rufgruppen → Klingeln): Wählplan lädt, Rufstufen werden 0, Rufversuch über die ganze Reihe.
+        anlage('anwenden', {**cfg, 'kienzlefon': {**cfg['kienzlefon'], 'klingeln': {'art': 'nacheinander', 'reihe': [
+            {'nummer': '202', 'sekunden': 10}, {'nummer': '201', 'sekunden': 15}, {'nummer': '203', 'sekunden': 5}]}}})
+        rx('dialplan reload')
+        rx('module reload app_queue.so')
+        plan = rx('dialplan show ph-klingeln')
+        self.assertIn("'202' =>", plan)
+        self.assertIn('Gosub(ph-klingeln-fenster,s,1(0,10))', plan)
+        self.assertIn('Wait(${warte})', rx('dialplan show ph-klingeln-fenster'))
+        self.assertIn('Gosub(ph-klingeln,${EXTEN},1)', rx('dialplan show kienzlefon-queue-member'))
+        self.assertTrue(all(x['normal']['stufe'] == 0 for x in anlage('rufgruppen-lesen')['telefone']))
         # Neu anwenden (z. B. nach einer Änderung der Anlage) behält die Rufgruppen.
         anlage('anwenden', cfg)
         self.assertFalse(anlage('rufgruppen-lesen')['telefone'][2]['normal']['standard'])
@@ -170,7 +181,8 @@ class Anrufe(unittest.TestCase):
                ' $cfg = ["nebenstellen" => [["nummer" => "201", "name" => "Empfang"], ["nummer" => "202", "name" => "Labor"]]];'
                ' for ($i = 0; $i < 20; $i++) { $s = Anrufe::stand($cfg); if ($s["warteschlange"]) break; usleep(500000); }'
                ' $o = Ami::verbinden()->aktion("Originate", ["Channel" => "PJSIP/201", "Context" => "kfx-phone-local", "Exten" => "202", "Priority" => 1, "Async" => "true"]);'
-               ' echo json_encode(["stand" => $s, "originate" => $o[0]["response"] ?? ""]);')
+               ' $g = Ami::verbinden()->aktion("DeviceStateList");'
+               ' echo json_encode(["stand" => $s, "originate" => $o[0]["response"] ?? "", "geraete" => $g]);')
         r = subprocess.run(['php', '-r', php, str(MODUL)], capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         d = json.loads(r.stdout)
@@ -178,6 +190,9 @@ class Anrufe(unittest.TestCase):
         self.assertEqual(len(d['stand']['warteschlange']), 1, d)
         self.assertEqual([x['art'] for x in d['stand']['telefone']], ['aus', 'aus'])      # Telefone nicht angemeldet
         self.assertEqual(d['originate'], 'Success')
+        # DeviceStateList braucht res_manager_devicestate (fehlte: jedes Telefon stand auf „nicht angemeldet“, auch registrierte).
+        self.assertEqual(d['geraete'][0].get('response'), 'Success', d['geraete'])
+        self.assertIn('PJSIP/201', [x.get('device') for x in d['geraete']])
         self.assertIn('praxisherz-web', rx('manager show user praxisherz-web'))
         rx('core stop now')
 

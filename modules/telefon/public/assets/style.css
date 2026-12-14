@@ -332,3 +332,11 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-firmware h3 { display: flex; align-items: center; gap: 6px; }
 .tf-seite .tf-ws { margin-top: 8px; flex-wrap: wrap; }
 .tf-folgen { margin-top: 12px; }
+/* Rufgruppen → Klingeln nacheinander: verschiebbare Reihe */
+.tf-klingeln-art { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 8px; }
+.tf-klreihe { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; max-width: 640px; }
+.tf-klreihe li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: #ffffff; }
+.tf-klreihe li.zieht { opacity: .5; }
+.tf-klreihe .tf-griff { cursor: grab; color: #5c6e69; display: inline-flex; }
+.tf-klreihe .tf-klreihe-name { flex: 1; min-width: 0; }
+.tf-klreihe .tf-klreihe-zeit { display: inline-flex; align-items: center; gap: 6px; margin: 0; }

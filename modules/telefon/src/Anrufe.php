@@ -51,11 +51,15 @@ final class Anrufe {
                 $menue++;
             }
         }
-        // Warteschlange: wer ist Mitglied, wer hat sich abgemeldet (pausiert)?
+        // Warteschlange: wer ist Mitglied, wer hat sich abgemeldet (pausiert)? Ihr Gerätezustand (Status = Nummer des Asterisk-Zustands)
+        // gilt, wenn DeviceStateList nichts liefert (älteres Modul ohne res_manager_devicestate: alle Telefone standen auf „nicht angemeldet“).
         $mitglied = [];
+        $status = [1 => 'NOT_INUSE', 2 => 'INUSE', 3 => 'BUSY', 5 => 'UNAVAILABLE', 6 => 'RINGING', 7 => 'RINGINUSE', 8 => 'ONHOLD'];
         foreach ($schlange as $q) {
-            if (strtolower($q['event'] ?? '') !== 'queuemember' || ($q['queue'] ?? '') !== 'praxis') continue;
-            if (preg_match('#^PJSIP/(\d{2,8})$#D', (string)($q['stateinterface'] ?? $q['location'] ?? ''), $m)) $mitglied[$m[1]] = (string)($q['paused'] ?? '0') === '1' ? 'ab' : 'an';
+            if (strtolower($q['event'] ?? '') !== 'queuemember') continue;
+            if (!preg_match('#^PJSIP/(\d{2,8})$#D', (string)($q['stateinterface'] ?? $q['location'] ?? ''), $m)) continue;
+            if (!isset($zustand[$m[1]]) && isset($status[(int)($q['status'] ?? 0)])) $zustand[$m[1]] = $status[(int)$q['status']];
+            if (($q['queue'] ?? '') === 'praxis') $mitglied[$m[1]] = (string)($q['paused'] ?? '0') === '1' ? 'ab' : 'an';
         }
         $telefone = [];
         foreach ($nebenstellen as $n) {

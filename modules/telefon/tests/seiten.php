@@ -302,6 +302,24 @@ check(str_contains(aufruf($dir, '/telefon/', 'rufgruppen'), '/telefon/rufgruppen
 $o = aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'rufgruppe-schalten', 'praxisherz-csrf' => $csrf, 'gruppe' => 'normal', 'nummer' => '202', 'an' => '0', 'revision' => 'r1:x:1']);
 check(str_contains($o, 'class="error"'), 'Schalten ohne Anlage meldet Fehler');
 check(str_contains(aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'rufgruppen-speichern', 'praxisherz-csrf' => $csrf]), 'nur Admins'), 'Standards nur Admin');
+// Klingeln gleichzeitig oder nacheinander (Wunsch des Nutzers 14.12.2026): nur Admin, Reihenfolge und Sekunden aus der Liste.
+$o = aufruf($dir, '/telefon/rufgruppen', '', 'admin');
+check(str_contains($o, 'Klingeln in „Normal“') && str_contains($o, 'noch Rufstufen') && str_contains($o, 'name="sekunden[]"') && str_contains($o, 'data-tf-reihe-hoch'), 'Karte Klingeln für Admins');
+check(!str_contains(aufruf($dir, '/telefon/rufgruppen', 'rufgruppen'), 'klingeln-speichern'), 'Karte Klingeln nicht für MFA');
+check(str_contains(aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'klingeln-speichern', 'praxisherz-csrf' => $csrf, 'art' => 'gleichzeitig']), 'nur Admins'), 'Klingeln nur Admin');
+$reihe = array_reverse(array_map('strval', array_column(array_filter(json_decode((string)file_get_contents("$dir/daten/anlage.json"), true)['nebenstellen'], fn($n) => !empty($n['warteschlange'])), 'nummer')));
+check(count($reihe) >= 2, 'Telefone für die Reihe');
+$o = aufruf($dir, '/telefon/rufgruppen', '', 'admin', ['aktion' => 'klingeln-speichern', 'praxisherz-csrf' => $csrf, 'art' => 'nacheinander', 'nummer' => $reihe, 'sekunden' => array_fill(0, count($reihe), '12')]);
+$kl = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true)['kienzlefon']['klingeln'] ?? [];
+check(str_contains($o, 'klingeln jetzt nacheinander') && ($kl['art'] ?? '') === 'nacheinander' && array_column($kl['reihe'], 'nummer') === $reihe
+    && str_contains((string)file_get_contents("$dir/daten/asterisk/etc/queues-kfx.conf"), 'timeout=' . (12 * count($reihe)) . "\n")
+    && str_contains((string)file_get_contents("$dir/daten/asterisk/etc/extensions-kienzlefon.conf"), 'Gosub(ph-klingeln,${EXTEN},1)'), 'Klingeln nacheinander gespeichert');
+$o = aufruf($dir, '/telefon/rufgruppen', '', 'admin');
+check(str_contains($o, '>nacheinander</span>') && !str_contains($o, 'Rufstufe') && strpos($o, 'name="nummer[]" value="' . $reihe[0] . '"') < strpos($o, 'name="nummer[]" value="' . $reihe[1] . '"'), 'Reihe in gespeicherter Reihenfolge, ohne Rufstufen');
+$o = aufruf($dir, '/telefon/rufgruppen', '', 'admin', ['aktion' => 'klingeln-speichern', 'praxisherz-csrf' => $csrf, 'art' => 'nacheinander', 'nummer' => $reihe, 'sekunden' => array_fill(0, count($reihe), '2')]);
+check(str_contains($o, 'class="error"') && str_contains($o, '5 bis 120 Sekunden'), 'Zu kurze Zeit abgelehnt');
+$o = aufruf($dir, '/telefon/rufgruppen', '', 'admin', ['aktion' => 'klingeln-speichern', 'praxisherz-csrf' => $csrf, 'art' => 'gleichzeitig', 'nummer' => $reihe, 'sekunden' => array_fill(0, count($reihe), '12')]);
+check(str_contains($o, 'gleichzeitig') && !str_contains((string)file_get_contents("$dir/daten/asterisk/etc/extensions-kienzlefon.conf"), 'ph-klingeln'), 'Klingeln gleichzeitig');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'sprachmenue-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1', 'tts' => 'piper']);
 check(str_contains((string)file_get_contents("$dir/daten/asterisk/etc/manager_kienzlefon_control.conf"), 'ausgeschaltet') && !is_file("$dir/daten/kienzlefon/control-ami.json"), 'Rufgruppen wieder aus');
 // Tonaufnahmen anhören (Spool von Kienzlefon nachgestellt), endgültiges Löschen entfernt sie.

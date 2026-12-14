@@ -38,9 +38,20 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.312 (Agent 2.8.4), Dokumente (`dokumente`) 0.1.0-beta.15, Sono (`sono`) 0.1.0-beta.34, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.69, Briefkasten 0.1.0-beta.15, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.129, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.88, Telefon 0.1.0-beta.108, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.38, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.313 (Agent 2.8.4), Dokumente (`dokumente`) 0.1.0-beta.15, Sono (`sono`) 0.1.0-beta.34, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.69, Briefkasten 0.1.0-beta.15, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.129, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.88, Telefon 0.1.0-beta.109, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.38, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Telefon: Zustand der Telefone und Klingeln nacheinander (Telefon beta.109, Basis beta.313; Meldung und Wunsch des Nutzers 14.12.2026, keine Entwürfe gezeigt)
+
+- **Startseite zeigte alle Telefone „nicht angemeldet“:** `DeviceStateList` braucht das Asterisk-Modul `res_manager_devicestate` (fehlte in `MODULES`,
+  `autoload=no`). Jetzt in `MODULES`; `anwenden` lädt neue Module in die laufende Anlage (`module_nachladen`, wenn `modules.conf` sich ändert);
+  `Anrufe::auswerten` nimmt sonst den Zustand aus `QueueMember.status`. **Neue AMI-Aktionen ⇒ prüfen, ob ihr Asterisk-Modul in `MODULES` steht.**
+- **Klingeln (Seite Rufgruppen, nur Admin, nur mit Rufgruppen):** `anlage.json` `kienzlefon.klingeln` {art ''|gleichzeitig|nacheinander, reihe [{nummer, sekunden 5–120}], weiter};
+  '' = alte Rufstufen. Gespeichert ⇒ `rufstufen_nullen` (Stufen von Normal 0) und bei nacheinander: `timeout` der Warteschlange `praxis` = Summe (≤ 600, Kienzlefon liest ihn als Rufzyklus),
+  `klingeln_anwenden` ersetzt den Rufversuch `KLINGELN_DIAL_ALT` im Mitgliedskontext von Kienzlefon durch `Gosub(ph-klingeln,…)` (wartet bis zum eigenen Fenster, kürzt
+  `KF_QUEUE_RING_SECONDS`); ROT unverändert. Ändert Kienzlefon diesen Rufversuch, bricht `anwenden` mit Meldung ab (Test). PHP `Anlage::klingeln|klingelnSpeichern`, `Ansicht::klingelnKarte`,
+  Liste in `app.js` (Ziehen, Pfeile, Alt + Pfeil). Abgemeldete Telefone bleiben als Pause in der Reihe. Mit echtem Asterisk (Wählplan, Fenster) geprüft, **nicht mit echten Telefonen oder auf der VM**.
 
 ### Lehrpraxis im Modul Personal (Personal beta.52, Basis beta.307; Aufträge des Nutzers 13.12.2026, Wahl: Entwurf B = Jahreskalender links, Anfragen und Personen rechts)
 

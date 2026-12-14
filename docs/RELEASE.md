@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.313
+
+- Suche der Seitenleiste: „Klingeln gleichzeitig oder nacheinander“ führt zur neuen Karte auf der Seite Rufgruppen des Telefons (Telefon 0.1.0-beta.109).
+- „Neu in Praxisherz“: Telefone klingeln gleichzeitig oder nacheinander; Zustand der Telefone auf der Startseite des Telefons behoben.
+
 ## 0.22.0-beta.312
 
 - **Anruf am Arbeitsplatz: Akte öffnen (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Neue Verbindung `arbeitsplatz` für Module

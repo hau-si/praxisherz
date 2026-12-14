@@ -288,6 +288,11 @@ wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567;Hangup'), 'Ungültige Numme
 $mit = Anrufe::auswerten($neb, $kan, $ger, [['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'PJSIP/201', 'stateinterface' => 'PJSIP/201', 'paused' => '0'],
     ['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'PJSIP/203', 'stateinterface' => 'PJSIP/203', 'paused' => '1'], ['event' => 'QueueMember', 'queue' => 'andere', 'location' => 'PJSIP/204', 'paused' => '1']]);
 check(array_column($mit['telefone'], 'schlange') === ['an', '', 'ab', ''], 'Warteschlange: angemeldet, abgemeldet, kein Mitglied');
+// Ohne DeviceStateList (Modul res_manager_devicestate fehlte): Zustand aus der Warteschlange statt „nicht angemeldet“.
+$ohne = Anrufe::auswerten($neb, [], [['response' => 'Error', 'message' => 'Invalid/unknown command']], [['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'Local/201@kienzlefon-queue-member', 'stateinterface' => 'PJSIP/201', 'paused' => '0', 'status' => '1'],
+    ['event' => 'QueueMember', 'queue' => 'kienzlefon-sonder', 'location' => 'Local/202@kienzlefon-queue-member', 'stateinterface' => 'PJSIP/202', 'paused' => '0', 'status' => '6'],
+    ['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'Local/203@kienzlefon-queue-member', 'stateinterface' => 'PJSIP/203', 'paused' => '0', 'status' => '5']]);
+check(array_column($ohne['telefone'], 'art') === ['frei', 'klingelt', 'aus', 'aus'] && array_column($ohne['telefone'], 'schlange') === ['an', '', 'an', ''], 'Gerätezustand aus der Warteschlange');
 $gesendet = [];
 check(str_contains(Anrufe::warteschlange($k, $cfgA, false), 'Telefon 203 ist von der Warteschlange abgemeldet') && $gesendet[0] === ['QueuePause', ['Interface' => 'PJSIP/203', 'Paused' => 'true', 'Reason' => 'Praxisherz']], 'Warteschlange abmelden');
 check(str_contains(Anrufe::warteschlange($k, $cfgA, true), 'angemeldet') && $gesendet[1][1]['Paused'] === 'false', 'Warteschlange anmelden');

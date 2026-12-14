@@ -401,6 +401,7 @@ class KienzlefonBruecke(unittest.TestCase):
         with self.assertRaises(self.a.Fehler):
             self.a.check(self.cfg(tts='espeak'))
         self.assertEqual(self.a.check(beispiel())['kienzlefon'], {'aktiv': False, 'tts': 'piper', 'wartemusik': 'klingelzeichen', 'whisper_genau': False, 'rufgruppen': False,
+                         'klingeln': {'art': '', 'reihe': [{'nummer': '201', 'sekunden': 20}, {'nummer': '202', 'sekunden': 20}], 'weiter': False},
                          'google': {'schluessel': '', 'stimme': 'de-DE-Chirp3-HD-Enceladus', 'tempo': 0.93},
                          'einfach': {'an': True, 'tasten': {'rezept': '1', 'termin': '2', 'praxis': '3', 'fach': '9'}, 'texte': {}}})
         b = self.cfg()
@@ -426,6 +427,39 @@ class KienzlefonBruecke(unittest.TestCase):
         with self.assertRaises(self.a.Fehler) as e:
             self.a.check(b)
         self.assertIn('mindestens ein Telefon', str(e.exception))
+
+    def test_klingeln(self):
+        """Rufgruppen → Klingeln: nacheinander mit eigener Reihenfolge und Sekunden je Telefon (Wunsch des Nutzers 14.12.2026)."""
+        b = self.cfg()
+        b['kienzlefon']['rufgruppen'] = True
+        b['kienzlefon']['klingeln'] = {'art': 'nacheinander', 'reihe': [{'nummer': '202', 'sekunden': 10}, {'nummer': '999', 'sekunden': 7},
+                                                                        {'nummer': '201', 'sekunden': '15'}, {'nummer': '202', 'sekunden': 30}]}
+        k = self.a.check(b)['kienzlefon']['klingeln']
+        self.assertEqual(k, {'art': 'nacheinander', 'reihe': [{'nummer': '202', 'sekunden': 10}, {'nummer': '201', 'sekunden': 15}], 'weiter': False})
+        self.assertEqual(self.a.klingeln_zeiten(k), [('202', 0, 10), ('201', 10, 25)])
+        self.assertEqual(self.a.klingeln_zeiten({**k, 'weiter': True}), [('202', 0, 25), ('201', 10, 25)])
+        for falsch in ({'art': 'wild'}, {'art': 'nacheinander', 'reihe': [{'nummer': '201', 'sekunden': 2}]},
+                       {'art': 'nacheinander', 'reihe': [{'nummer': '201', 'sekunden': 'x'}]}):
+            b['kienzlefon']['klingeln'] = falsch
+            with self.assertRaises(self.a.Fehler):
+                self.a.check(b)
+        # Anwenden: Warteschlange mit einem Rufversuch über die ganze Reihe, Rufversuch von Kienzlefon über ph-klingeln.
+        b['kienzlefon']['klingeln'] = {'art': 'nacheinander', 'reihe': [{'nummer': '202', 'sekunden': 10}, {'nummer': '201', 'sekunden': 15}]}
+        self.a.anwenden(b)
+        etc = self.tmp / 'asterisk' / 'etc'
+        self.assertIn('timeout=25\nretry=1\n', (etc / 'queues-kfx.conf').read_text())
+        ivr = (etc / 'extensions-kienzlefon.conf').read_text()
+        self.assertNotIn(self.a.KLINGELN_DIAL_ALT + '\n same => n,Hangup()', ivr)
+        self.assertIn(self.a.KLINGELN_DIAL_NEU, ivr)
+        self.assertIn('exten => 202,1,Gosub(ph-klingeln-fenster,s,1(0,10))', ivr)
+        self.assertIn('exten => 201,1,Gosub(ph-klingeln-fenster,s,1(10,25))', ivr)
+        self.assertIn('kienzlefon-queue-dispatch,enter,--config,', ivr)
+        self.assertIn('--ring,25,--retry,1', ivr)
+        # Gleichzeitig: wie bisher 19 Sekunden, kein Umweg.
+        b['kienzlefon']['klingeln']['art'] = 'gleichzeitig'
+        self.a.anwenden(b)
+        self.assertIn('timeout=19\n', (etc / 'queues-kfx.conf').read_text())
+        self.assertNotIn('ph-klingeln', (etc / 'extensions-kienzlefon.conf').read_text())
 
     def test_toml_set(self):
         t = '[a]\n# Kommentar\nx = 1\n\n[b]\ny = "z"\n'

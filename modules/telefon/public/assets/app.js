@@ -541,3 +541,46 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     waehlen: (p) => gehe(p.nummer || ''),
     entfernen: () => gehe('')});
 })();
+
+// Rufgruppen → Klingeln: „nacheinander“ zeigt die Reihe; verschieben per Ziehen, Pfeilknöpfe oder Alt + Pfeil; Summe der Sekunden mitrechnen.
+(() => {
+  const liste = document.querySelector('[data-tf-reihe]');
+  if (!liste) return;
+  const bereich = document.querySelector('[data-tf-nacheinander]');
+  const summe = document.querySelector('[data-tf-reihe-summe]');
+  document.querySelectorAll('[data-tf-klingeln-art]').forEach((r) => r.addEventListener('change', () => { bereich.hidden = !(r.checked && r.value === 'nacheinander'); }));
+  const rechnen = () => {
+    const s = [...liste.querySelectorAll('input[name="sekunden[]"]')].reduce((a, e) => a + (parseInt(e.value, 10) || 0), 0);
+    if (summe) summe.textContent = 'Nach ' + s + ' Sekunden beginnt die Reihe von vorn.' + (s > 600 ? ' Höchstens 600 Sekunden zusammen.' : '');
+  };
+  const schieben = (li, hoch) => {
+    const ziel = hoch ? li.previousElementSibling : li.nextElementSibling;
+    if (!ziel) return;
+    liste.insertBefore(li, hoch ? ziel : ziel.nextElementSibling);
+  };
+  liste.addEventListener('input', rechnen);
+  liste.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-tf-reihe-hoch],[data-tf-reihe-runter]');
+    if (!k) return;
+    schieben(k.closest('li'), k.hasAttribute('data-tf-reihe-hoch'));
+    k.focus();
+  });
+  liste.addEventListener('keydown', (e) => {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    const li = e.target.closest('li');
+    if (!li) return;
+    e.preventDefault();
+    schieben(li, e.key === 'ArrowUp');
+    e.target.focus();
+  });
+  let gezogen = null;
+  liste.addEventListener('dragstart', (e) => { gezogen = e.target.closest('li'); if (gezogen) { gezogen.classList.add('zieht'); e.dataTransfer.effectAllowed = 'move'; } });
+  liste.addEventListener('dragend', () => { if (gezogen) gezogen.classList.remove('zieht'); gezogen = null; });
+  liste.addEventListener('dragover', (e) => {
+    const li = e.target.closest('li');
+    if (!gezogen || !li || li === gezogen) return;
+    e.preventDefault();
+    const r = li.getBoundingClientRect();
+    liste.insertBefore(gezogen, e.clientY < r.top + r.height / 2 ? li : li.nextElementSibling);
+  });
+})();
