@@ -1,6 +1,6 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.109
+## 0.1.0-beta.110
 
 - **Startseite: Telefone standen immer auf „nicht angemeldet“ (Fehler vom Nutzer gemeldet 14.12.2026):** Die Abfrage `DeviceStateList` braucht das
   Asterisk-Modul `res_manager_devicestate`, das die Anlage nicht lud. Es steht jetzt in der Modulliste; eine laufende Anlage lädt neu aufgenommene
@@ -11,6 +11,16 @@
   Die bisherigen Rufstufen gelten bis zum ersten Speichern und werden dann auf 0 gesetzt. ROT klingelt weiter überall gleichzeitig.
 - Tests `tests/test_anlage.py` (`test_klingeln`), `tests/test_sprachmenue.py` (Wählplan und `DeviceStateList` mit echtem Asterisk), `tests/telefon.php`,
   `tests/seiten.php`. **Nicht mit echten Telefonen und nicht auf der VM geprüft.**
+
+## 0.1.0-beta.109
+
+- **Telefonbuch mit E-Mail-Adresse (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Beim Einlesen der CSV-Liste aus T2med speichert das
+  Telefonbuch zu Patientennummer, Vorname, Nachname, Geburtsdatum und Telefonnummern jetzt auch die E-Mail-Adresse (Spalte „E-Mail“, auch
+  „E-Mail-Adresse“; nur gültige Adressen, klein geschrieben). Spalte `patienten.email` (Fassung 3 der Datei `t2med/patienten.sqlite`), Feld
+  „E-Mail-Adresse“ am Patienten im Telefonbuch (von Hand änderbar).
+- Abgleich: Die E-Mail-Adresse zählt beim Vergleich mit. Zusammenführen nimmt die Adresse aus T2med; fehlt sie dort, bleibt die eigene. Patienten
+  ohne Adresse in der Liste gelten nicht als geändert (Prüfsumme wie bisher). Die Patientenwahl der anderen Module liefert weiter keine Kontaktdaten.
+- Nicht mit einer echten Liste aus T2med geprüft (Spaltenname „E-Mail“ wie im Testbeispiel), nicht auf der VM.
 
 ## 0.1.0-beta.108
 

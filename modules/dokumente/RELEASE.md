@@ -1,5 +1,17 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.16
+
+Patient suchen und Datum eintragen (Wünsche des Nutzers 14.12.2026; keine Entwürfe gezeigt, der Nutzer gab die Form vor).
+
+- **Ein Suchfeld für den Patienten:** „Patient eintragen/ändern“ zeigt ein Feld, das im Telefonbuch des Moduls Telefon nach Namensteilen,
+  Geburtsdatum (TT.MM.JJJJ) oder Patientennummer sucht (`GET /telefon/patienten/wahl`, ohne Telefonnummern). Ein Treffer (Klick oder Enter)
+  übernimmt Name, Geburtsdatum und Patientennummer und speichert gleich; mit eingeschaltetem T2med sucht Dokumente den Patienten danach in T2med und
+  nimmt nur den Treffer mit dieser Nummer – so lässt sich das Dokument ohne Aufruf aus T2med ablegen. Findet die Suche nichts (oder gibt es das
+  Modul Telefon nicht), „Von Hand eintragen“ wie bisher. Stand `p_stand = telefonbuch` („Aus dem Telefonbuch“; die KI überschreibt ihn nicht).
+- **Datum des Dokuments:** Datumsfeld, ohne Datum mit heute vorbelegt; wie in allen Datumsfeldern h = heute, g = gestern, m = morgen, + und − einen Tag.
+- Im Browser (Chromium, Vorschau) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
 ## 0.1.0-beta.15
 
 KIM-Postfach einrichten (Meldung des Nutzers 14.12.2026: Anmeldung am Clientmodul abgelehnt; beim Mailserver des Anbieters stand die

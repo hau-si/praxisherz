@@ -53,7 +53,7 @@ final class Speicher {
         $pdo->beginTransaction();
         if ($v < 1) {
             // status: neu (wird aufbereitet) | lesen (wartet auf die KI) | offen (Anmeldung) | arzt (liegt bei Ärztin/Arzt) | vidiert (zurück an die Anmeldung)
-            //         | erledigt | papierkorb.   p_stand: '' | ki (aus dem Dokument) | hand | gefunden (T2med) | mehrdeutig | unbekannt
+            //         | erledigt | papierkorb.   p_stand: '' | ki (aus dem Dokument) | hand | telefonbuch | gefunden (T2med) | mehrdeutig | unbekannt
             $pdo->exec('CREATE TABLE dokumente (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 quelle TEXT NOT NULL,

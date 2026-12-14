@@ -202,7 +202,7 @@ final class Ansicht {
         $knopf = $d['p_nummer'] !== '' && $d['p_stand'] !== 'gefunden' && $d['status'] !== 'papierkorb'
             ? '<button type="button" class="button secondary mit-icon" data-dk-akte="' . dk_h((string)$d['p_nummer']) . '">' . self::ico('oeffnen') . 'Akte öffnen</button>' : '';
         return \PraxisherzModul::patientKarte(['name' => $name !== '' ? $name : ($d['p_geb'] !== '' ? 'Name unbekannt' : 'Kein Patient erkannt'), 'info' => $info, 't2med' => $d['p_stand'] === 'gefunden', 'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf,
-            'etikett' => match ($d['p_stand']) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', 'hand' => 'Von Hand', default => 'Patient' }], $mehr . $knopf);
+            'etikett' => match ($d['p_stand']) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', 'hand' => 'Von Hand', 'telefonbuch' => 'Aus dem Telefonbuch', default => 'Patient' }], $mehr . $knopf);
     }
 
     /** Oben über Dokument und rechter Spalte: Patientenkarte mit „In T2med suchen“ und „Patient ändern“, darunter Auswahl bei mehreren Treffern und Warnungen. */
@@ -232,10 +232,16 @@ final class Ansicht {
             }
             $o .= '<section class="card dk-karte dk-pkwahl"><h3>Mehrere Treffer in T2med</h3>' . self::form('patient-waehlen', $id, $wahl . '<button class="button primary">Diesen Patienten nehmen</button>') . '</section>';
         }
+        // Ein Suchfeld über das Telefonbuch des Moduls Telefon (dokumente.js, nur wenn es das Modul gibt); nichts gefunden ⇒ von Hand eintragen.
+        // Ohne Skript oder ohne Telefon bleiben die Felder sichtbar.
+        $vorbelegt = trim($d['p_nachname'] . ' ' . $d['p_vorname']);
         return $o . '<section class="card dk-karte dk-pkform" data-dk-pkform' . ($auf ? '' : ' hidden') . '><h3>' . ($name === '' ? 'Patient eintragen' : 'Patient ändern') . '</h3>'
-            . self::form('patient', $id, '<div class="dk-vier">' . self::feld('Nachname', 'nachname', (string)$d['p_nachname'], 'maxlength="80"') . self::feld('Vorname', 'vorname', (string)$d['p_vorname'], 'maxlength="80"')
+            . '<div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Im Telefonbuch suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h($vorbelegt) . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer" aria-controls="dk-ptreffer"></label>'
+            . '<ul class="dk-ptreffer" id="dk-ptreffer" role="listbox" data-dk-ptreffer hidden></ul><p class="dk-klein" data-dk-pstand aria-live="polite"></p>'
+            . '<button type="button" class="dk-link" data-dk-phand>Von Hand eintragen</button></div>'
+            . self::form('patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle><div data-dk-phandfelder><div class="dk-vier">' . self::feld('Nachname', 'nachname', (string)$d['p_nachname'], 'maxlength="80"') . self::feld('Vorname', 'vorname', (string)$d['p_vorname'], 'maxlength="80"')
                 . self::feld('Geburtsdatum', 'geburtsdatum', Dokumente::datumText((string)$d['p_geb']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Patientennummer', 'nummer', (string)$d['p_nummer'], 'maxlength="12" inputmode="numeric"') . '</div>'
-                . '<button class="button secondary">Speichern' . (Akte::an() && $hindernis === '' ? ' und suchen' : '') . '</button>') . '</section>';
+                . '<button class="button secondary">Speichern' . (Akte::an() && $hindernis === '' ? ' und suchen' : '') . '</button></div>') . '</section>';
     }
 
     /** Darf die angemeldete Person dieses Dokument jetzt vidieren? */
@@ -355,7 +361,7 @@ final class Ansicht {
             foreach (Dokumente::ARTEN as $a => $text) $arten .= '<option value="' . $a . '"' . ($d['art'] === $a || ($d['art'] === '' && $a === 'sonstiges') ? ' selected' : '') . '>' . dk_h($text) . '</option>';
             $o .= self::form('angaben', $id, '<label class="dk-feld"><span>Art</span><select name="art">' . $arten . '</select></label>' . self::feld('Absender', 'absender', (string)$d['absender'], 'maxlength="120"')
                 . self::feld('Kurzname für die Benennung (Fachrichtung, Ort oder Name)', 'kurz', (string)$d['kurz'], 'maxlength="40" placeholder="z. B. Neurologie"')
-                . '<div class="dk-zwei">' . self::feld('Datum des Dokuments', 'datum', Dokumente::datumText((string)$d['datum']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Betreff', 'betreff', (string)$d['betreff'], 'maxlength="' . Dokumente::BETREFF_MAX . '"') . '</div>'
+                . '<div class="dk-zwei">' . self::feld('Datum des Dokuments', 'datum', (string)$d['datum'] !== '' ? (string)$d['datum'] : date('Y-m-d'), 'type="date" min="1900-01-01" max="' . date('Y-m-d', time() + 86400) . '" title="h = heute, g = gestern, m = morgen, + und − = einen Tag weiter bzw. zurück"') . self::feld('Betreff', 'betreff', (string)$d['betreff'], 'maxlength="' . Dokumente::BETREFF_MAX . '"') . '</div>'
                 . '<label class="dk-feld"><span>Zusammenfassung</span><textarea name="zusammenfassung" rows="5" maxlength="1500">' . dk_h((string)$d['zusammenfassung']) . '</textarea></label>'
                 . '<label class="dk-haken"><input type="checkbox" name="dringend" value="1"' . ((int)$d['dringend'] ? ' checked' : '') . '> Dringend</label>'
                 . self::feld('Warum dringend', 'dringend_grund', (string)$d['dringend_grund'], 'maxlength="160"')

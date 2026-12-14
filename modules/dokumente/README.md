@@ -23,6 +23,8 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Hilft beim Abarbeiten:** Sammelscans trennen und Teile zusammenfügen, Doppelte erkennen, Warnung vor der Ablage, wenn der Patient nicht
   zum Text passt, Suche über alle Bereiche mit Filtern, mehrere Dokumente auf einmal erledigen, Tasten J/K/E, Hinweis auf zu lange liegendes
   Dringendes und eine kleine Auswertung der letzten 30 Tage.
+- **Patient schnell finden:** Ein Suchfeld sucht im Telefonbuch des Moduls Telefon nach Namensteilen, Geburtsdatum oder Patientennummer; ein
+  Treffer genügt, damit das Dokument mit der Patientennummer in T2med gefunden und abgelegt werden kann. Findet es nichts, trägt man von Hand ein.
 
 - **Eingänge:** Netzwerkordner „Scaneingang“ (PDF, PNG, JPEG vom Scanner), empfangene Faxe (über die Leitung des Moduls Telefon), Hochladen im Browser
   (auch per Ziehen auf die Liste), **E-Mail-Postfächer** (IMAP/POP3, auch eFax) und **KIM** über das KIM-Clientmodul der Praxis: PDF- und

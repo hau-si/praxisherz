@@ -161,7 +161,10 @@ final class Dokumente {
         else self::vermerken($id, $wer, 'Angaben geändert');
     }
 
-    /** Patient von Hand eintragen oder ändern (danach neu in T2med suchen). */
+    /**
+     * Patient von Hand eintragen oder ändern (danach neu in T2med suchen). quelle = telefonbuch: im Telefonbuch des Moduls Telefon gewählt
+     * (mit Patientennummer; die Suche in T2med nimmt dann nur den Treffer mit dieser Nummer).
+     */
     public static function patientSpeichern(int $id, array $p, string $wer): void {
         if (!self::eins($id)) throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $nach = self::zeile($p['nachname'] ?? '', 80);
@@ -171,8 +174,9 @@ final class Dokumente {
         if ($geb !== '' && self::datum($geb) === '') throw new \InvalidArgumentException('Geburtsdatum bitte als TT.MM.JJJJ eingeben.');
         if ($nummer !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) throw new \InvalidArgumentException('Die Patientennummer besteht nur aus Ziffern.');
         $leer = $nach === '' && $vor === '' && $geb === '' && $nummer === '';
-        self::setzen($id, ['p_nachname' => $nach, 'p_vorname' => $vor, 'p_geb' => self::datum($geb), 'p_nummer' => $nummer, 'p_pid' => '', 'p_stand' => $leer ? '' : 'hand', 'p_treffer' => '']);
-        self::vermerken($id, $wer, $leer ? 'Patient entfernt' : 'Patient von Hand eingetragen');
+        $buch = !$leer && ($p['quelle'] ?? '') === 'telefonbuch' && $nummer !== '';
+        self::setzen($id, ['p_nachname' => $nach, 'p_vorname' => $vor, 'p_geb' => self::datum($geb), 'p_nummer' => $nummer, 'p_pid' => '', 'p_stand' => $leer ? '' : ($buch ? 'telefonbuch' : 'hand'), 'p_treffer' => '']);
+        self::vermerken($id, $wer, $leer ? 'Patient entfernt' : ($buch ? 'Patient aus dem Telefonbuch gewählt' : 'Patient von Hand eingetragen'));
     }
 
     public static function patientName(array $d): string { return trim($d['p_nachname'] . ($d['p_vorname'] !== '' ? ', ' . $d['p_vorname'] : '')); }
