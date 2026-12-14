@@ -1,5 +1,13 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.56
+
+- **Urlaub von der Startseite aus öffnen (Wunsch des Nutzers 14.12.2026):** Ein Urlaub unter „Mein Überblick“ der Startseite (genehmigt,
+  abgelehnt, Praxisurlaub eingetragen) führt jetzt direkt zu „Mein Jahr“ im Urlaub; die Tage dieses Eintrags sind dort hervorgehoben
+  (`/personal/urlaub?ansicht=jahr&a=<id>`). Darüber steht der Eintrag mit seinem Stand und dem Knopf „Im Urlaubsplan des Teams“ (Monat des Urlaubs).
+  In der Liste der eigenen Einträge zeigt ein Kalender-Knopf je Eintrag dieselbe Ansicht. Fremde Einträge werden nicht hervorgehoben.
+  Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.55
 
 - **Stellen und Bewerbungen (Auftrag des Nutzers 13.12.2026, Wahl: Entwurf C als Übersicht, Entwurf B für die einzelne Bewerbung):** Neuer Reiter

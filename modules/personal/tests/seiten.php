@@ -653,16 +653,21 @@ check(str_contains($o, 'pe-antrag gewaehlt') && str_contains($o, 'id="pe-ueb"') 
 check(str_contains($o, 'Team: ' . ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][(int)substr($von, 5, 2) - 1] . ' ' . substr($von, 0, 4)), 'Anträge: der Monat des Antrags ist gewählt');
 $o = aufruf($dir, '/personal/urlaub?ansicht=antraege&a=1&sicht=jahr', 'erika', '', 'admin');
 check(str_contains($o, 'class="pe-jahr"') && preg_match('~<span class="[a-z ]*pe-dieser[a-z ]*"~', $o) === 1 && str_contains($o, ' · ' . substr($von, 0, 4) . '</h2>') && str_contains($o, 'ansicht=antraege&amp;a=1&amp;sicht=jahr&amp;jahr=' . ((int)substr($von, 0, 4) + 1) . '#pe-ueb'), 'Anträge: Jahr der Person mit hervorgehobenen Tagen');
-check(!str_contains(aufruf($dir, '/personal/urlaub?ansicht=antraege&a=1', 'anna', 'eigenes'), 'pe-ueb') && !str_contains(aufruf($dir, '/personal/urlaub', 'erika', '', 'admin'), 'pe-dieser'), 'ohne Recht keine Übersicht; im Monatsplan ist nichts hervorgehoben');
+check(!str_contains(aufruf($dir, '/personal/urlaub?ansicht=antraege&a=1', 'anna', 'eigenes'), 'id="pe-ueb"') && !str_contains(aufruf($dir, '/personal/urlaub', 'erika', '', 'admin'), 'pe-dieser'), 'ohne Recht keine Übersicht; im Monatsplan ist nichts hervorgehoben');
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'erika', '', 'admin'));
 check(count(array_filter($h, fn($x) => $x['titel'] === '1 Urlaubsantrag offen' && $x['link'] === '/personal/urlaub?ansicht=antraege')) === 1, 'Hinweis für die Praxisleitung');
 $o = aufruf($dir, '/personal/urlaub?ansicht=antraege', 'erika', '', 'admin', $post(['aktion' => 'urlaub-entscheiden', 'id' => '1', 'ja' => '1', 'antwort' => 'Gute Erholung']));
 check(ort($o) === '/personal/urlaub?ansicht=antraege&ok=urlaub-ja' && db($dir)->query('SELECT status FROM abwesenheiten WHERE id = 1')->fetchColumn() === 'genehmigt', 'genehmigt');
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'));
 check(count(array_filter($h, fn($x) => $x['titel'] === 'Urlaub genehmigt' && $x['text'] === '11.–17.01.2027')) === 1, 'Hinweis für die Antragstellerin');
+check(count(array_filter($h, fn($x) => $x['titel'] === 'Urlaub genehmigt' && $x['link'] === '/personal/urlaub?ansicht=jahr&a=1#pe-ueb')) === 1, 'Hinweis führt zum Urlaub im Jahr');
 $o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'anna', 'eigenes');
 check(str_contains($o, 'Urlaub 11.–17.01.2027 wurde genehmigt von Dr. med. Erika Beispiel: Gute Erholung') && str_contains($o, 'class="u" title="Urlaub"') && !str_contains($o, 'value="urlaub-zurueck"'), 'Entscheidung einmal auf der Seite');
 check(!str_contains(aufruf($dir, '/personal/urlaub', 'anna', 'eigenes'), 'wurde genehmigt') && count(array_filter(hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes')), fn($x) => $x['titel'] === 'Urlaub genehmigt')) === 0, 'danach nicht mehr');
+$o = aufruf($dir, '/personal/urlaub?ansicht=jahr&a=1', 'anna', 'eigenes');
+check(str_contains($o, 'id="pe-ueb"') && str_contains($o, 'Urlaub 11.–17.01.2027 <span class="tag ok">genehmigt</span>') && str_contains($o, 'Mein Jahr 2027') && preg_match('~<span class="[a-z ]*pe-dieser[a-z ]*"~', $o) === 1
+    && str_contains($o, '<i class="pe-dieser"></i>dieser Eintrag') && str_contains($o, 'href="/personal/urlaub?monat=2027-01"') && str_contains($o, 'ansicht=jahr&amp;ma=1&amp;a=1#pe-ueb'), 'Mein Jahr mit hervorgehobenem Urlaub und Link zum Teamplan');
+check(!str_contains(aufruf($dir, '/personal/urlaub?ansicht=jahr&a=1', 'ben', 'eigenes'), 'pe-dieser'), 'fremder Eintrag wird nicht hervorgehoben');
 // Praxisleitung trägt krank ein: andere sehen nur „abwesend“
 $o = aufruf($dir, '/personal/urlaub?neu=1&ansicht=antraege', 'erika', '', 'admin');
 check(str_contains($o, '<option value="krank"') && str_contains($o, 'name="ma"') && str_contains($o, 'Ben Beispiel'), 'Formular der Praxisleitung');
