@@ -1,5 +1,10 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.56
+
+- **Anschrift in der Lehrpraxis (Wunsch des Nutzers 14.12.2026):** Neues Feld „Anschrift“ je Person (Datenbank 23, Spalte `lehr_personen.adresse`),
+  im Formular, in der Anzeige und aus der Anmeldung über den Fragebogen (`adresse`). Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.55
 
 - **Stellen und Bewerbungen (Auftrag des Nutzers 13.12.2026, Wahl: Entwurf C als Übersicht, Entwurf B für die einzelne Bewerbung):** Neuer Reiter

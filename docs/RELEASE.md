@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.311
+
+- **Begleitend zu Fragebogen 0.1.0-beta.69, Briefkasten 0.1.0-beta.15 und Personal 0.1.0-beta.56 (Lehrpraxis nur mit E-Mail-Adresse, Anschrift):**
+  Beschreibung des Austauschordners `fragebogen_personal` (Feld `adresse`, `ohne_geb`) in `docs/MODUL-SCHNITTSTELLE.md`, Eintrag unter „Neu in
+  Praxisherz“. Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.310
 
 - **Begleitend zu Personal 0.1.0-beta.55 und Homepage 0.1.0-beta.44 (Stellen und Bewerbungen):** Eintrag unter „Neu in Praxisherz“, Suchwörter in der

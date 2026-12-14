@@ -14,7 +14,7 @@ Speicher::$data = "$dir/daten";
 $erika = ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel'];
 Lehrpraxis::$heute = '2027-02-10';   // Mittwoch
 $pdo = Speicher::pdo();
-check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 22, 'Schema 22');
+check((int)$pdo->query('PRAGMA user_version')->fetchColumn() === 23, 'Schema 23');
 // Praxisurlaub KW 14 (29.03.–02.04.2027) und ein einzelner Schließtag
 foreach (['2027-03-29', '2027-03-30', '2027-03-31', '2027-04-01', '2027-04-02', '2027-05-14'] as $t) $pdo->prepare("INSERT INTO praxistage (datum, art, name) VALUES (?, 'zu', 'Praxisurlaub')")->execute([$t]);
 Urlaub::vergessen();
@@ -126,11 +126,12 @@ $fw = json_decode(file_get_contents(Lehrpraxis::$austausch . '/freie-wochen.json
 check($fw['format'] === 1 && $fw['wochen'] === Lehrpraxis::freieWochen() && !in_array('2027-09-06', $fw['wochen'], true) && in_array('2027-10-04', $fw['wochen'], true)
     && !str_contains(file_get_contents(Lehrpraxis::$austausch . '/freie-wochen.json'), 'Mia'), 'freie Wochen ohne Namen gemeldet');
 file_put_contents(Lehrpraxis::$austausch . '/anmeldung/' . str_repeat('a', 16) . '.json', json_encode(['format' => 1, 'name' => 'Lea Marie Probe', 'art' => 'famulatur', 'uni' => 'Universität Beispielstadt', 'semester' => '7',
-    'telefon' => '0151 00000003', 'email' => 'lea@example.org', 'wochen' => ['2027-10-04', '2027-10-11', '2027-11-08', '2027-09-06'], 'notiz' => 'Vorerfahrung im Rettungsdienst']));
+    'telefon' => '0151 00000003', 'email' => 'lea@example.org', 'wochen' => ['2027-10-04', '2027-10-11', '2027-11-08', '2027-09-06'], 'notiz' => 'Vorerfahrung im Rettungsdienst', 'adresse' => "Musterweg 1\r\n12345 Beispielstadt\x07"]));
 file_put_contents(Lehrpraxis::$austausch . '/anmeldung/unsinn.json', '{}');
 check(Lehrpraxis::anmeldungenUebernehmen() === 1 && glob(Lehrpraxis::$austausch . '/anmeldung/*') === [] && Lehrpraxis::anfragen() === 1, 'Anmeldung übernommen, Dateien gelöscht');
 $lea = (int)$pdo->query("SELECT id FROM lehr_personen WHERE nachname = 'Probe'")->fetchColumn();
 $lp = Lehrpraxis::person($lea);
+check($lp['adresse'] === "Musterweg 1\n12345 Beispielstadt", 'Anschrift übernommen (Zeilen bleiben, Steuerzeichen nicht): ' . json_encode($lp['adresse']));
 check($lp['vorname'] === 'Lea Marie' && $lp['art'] === 'famulatur' && $lp['email'] === 'lea@example.org' && array_map(fn($z) => [$z['von'], $z['bis'], $z['status']], $lp['zeiten']) === [['2027-10-04', '2027-10-15', 'anfrage'], ['2027-11-08', '2027-11-12', 'anfrage']]
     && str_contains($lp['notiz'], 'Semester: 7') && str_contains($lp['notiz'], 'Rettungsdienst') && str_contains($lp['notiz'], 'Wunsch 06.–10.09.2027 nicht eingetragen: Schon belegt'), 'Wochen zu Zeiträumen, belegter Wunsch in der Notiz: ' . json_encode($lp['zeiten']) . $lp['notiz']);
 check(!in_array('2027-10-04', json_decode(file_get_contents(Lehrpraxis::$austausch . '/freie-wochen.json'), true)['wochen'], true), 'angefragte Wochen sind nicht mehr frei');

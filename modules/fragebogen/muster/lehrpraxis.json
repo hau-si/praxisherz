@@ -2,6 +2,8 @@
  "daten": {"einleitung": "Schön, dass Sie zu uns in die Lehrpraxis kommen möchten!\n\nBitte machen Sie einige Angaben und wählen Sie die Wochen, in denen Sie kommen möchten. Angezeigt werden nur freie Wochen. Ihre Wahl ist ein Wunsch: Wir prüfen ihn und schicken Ihnen eine Zusage mit allen wichtigen Informationen.",
   "kuerzel": "LEHR", "wertung": {"aktiv": false, "stufen": []},
   "bausteine": [
+   {"id": "lpname", "typ": "text", "frage": "Wie heißen Sie (Vor- und Nachname)?", "pflicht": true, "kurz": "Name"},
+   {"id": "lpadr", "typ": "textlang", "frage": "Wie lautet Ihre Anschrift?", "hilfe": "Straße, Hausnummer, Postleitzahl und Ort", "pflicht": true, "kurz": "Anschrift"},
    {"id": "lpart", "typ": "auswahl", "frage": "Wofür möchten Sie sich anmelden?", "pflicht": true, "kurz": "Art", "optionen": [{"text": "Blockpraktikum", "punkte": 0}, {"text": "Famulatur", "punkte": 0}, {"text": "Praktisches Jahr (PJ)", "punkte": 0}]},
    {"id": "lpuni", "typ": "text", "frage": "An welcher Universität studieren Sie?", "pflicht": true, "kurz": "Uni"},
    {"id": "lpsem", "typ": "text", "frage": "In welchem Semester sind Sie?", "pflicht": false, "kurz": "Semester"},

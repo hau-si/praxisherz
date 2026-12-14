@@ -129,6 +129,7 @@ final class Tablets {
     /** Fragebogen ans Tablet schicken: Der Auftrag geht mit dem nächsten Abgleich (gleich danach) in den Briefkasten. */
     public static function schicken(\PraxisherzModul $k, string $tabletId, array $e, ?int $jetzt = null): array {
         $jetzt ??= time();
+        if ((string)$e['geburtsdatum'] === '') throw new \InvalidArgumentException('Ohne Geburtsdatum (z. B. Anmeldung zur Lehrpraxis) geht der Fragebogen nicht ans Tablet – bitte per E-Mail schicken.');
         $t = self::eins($tabletId);
         if (!$t) throw new \InvalidArgumentException('Dieses Tablet gibt es nicht mehr.');
         if (!in_array($e['status'], ['neu', 'offen'], true)) throw new \InvalidArgumentException('Die Einladung ist nicht mehr offen.');

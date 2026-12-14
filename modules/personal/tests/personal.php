@@ -381,7 +381,7 @@ check(Personal::mitarbeiter($ben)['email'] === 'ben@example.org' && Personal::mi
 Personal::$konten = [];
 
 // ---- Auftrag 12.12.2026: Unterweisung für alle, Team-Übersicht, Meldungen, Protokolle, Fristen ändern, Checklisten, Zeugnis --------------
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 22, 'Schema 22');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 23, 'Schema 23');
 $hyg = null;
 foreach (Nachweise::arten() as $a) if ($a['name'] === 'Hygiene') $hyg = $a;
 check($hyg !== null && $hyg['alle'] === 1, 'Art Hygiene ist Pflicht für alle');

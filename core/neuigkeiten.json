@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.311",
+    "punkte": [
+      {
+        "titel": "Lehrpraxis: Anmeldung nur mit E-Mail-Adresse",
+        "text": "Für die Anmeldung zur Lehrpraxis genügt beim Schicken des Fragebogens die E-Mail-Adresse. Name, Anschrift und alles Weitere fragt der Bogen; ein Geburtsdatum ist nicht nötig. Die Anmeldung erscheint danach von selbst unter Personal → Team → Lehrpraxis als Anfrage.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.310",
     "punkte": [
       {
