@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.312",
+    "punkte": [
+      {
+        "titel": "Anruf am Arbeitsplatz: Akte mit einem Klick öffnen",
+        "text": "Klingelt das Telefon an Ihrem Arbeitsplatz und kennt Praxisherz die Nummer aus dem Telefonbuch, erscheint am PC rechts unten ein kleines Fenster mit „Akte öffnen“. Haben bis zu drei Patienten dieselbe Nummer, wählen Sie dort den richtigen aus. Dazu muss dem Arbeitsplatz unter Telefon → Anrufe „Mein Telefon“ zugeordnet sein; der Praxisherz-Agent zeigt das Fenster unter Windows.",
+        "link": "/telefon/einstellungen?b=verzeichnis",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.311",
     "punkte": [
       {

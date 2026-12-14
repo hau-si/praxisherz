@@ -95,6 +95,8 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 
 Unter „Anrufe“ lässt sich jedem Arbeitsplatz ein Telefon zuordnen. Wer sich dort anmeldet, wählt von selbst mit diesem Telefon; den Arbeitsplatz wählt jede Person einmal unter „Mein Konto“.
 
+Klingelt dieses Telefon und steht die Nummer im Telefonbuch, zeigt der Praxisherz-Agent am PC (Windows) rechts unten ein kleines Fenster mit „Akte öffnen“; haben zwei oder drei Patienten dieselbe Nummer, stehen alle zur Auswahl. Bei mehr Treffern oder unbekannter Nummer erscheint nichts. Ausschalten unter Einstellungen → Telefonverzeichnis („Akte des Anrufers am PC anbieten“).
+
 ## Stand
 
 Vorabversion im Zweig `beta`. Was schon auf echter Hardware geprüft ist und was noch nicht, steht in den [Release-Notizen](RELEASE.md). Alle Bilder zeigen erfundene Beispieldaten.

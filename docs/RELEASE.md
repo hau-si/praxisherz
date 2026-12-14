@@ -1,5 +1,20 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.312
+
+- **Anruf am Arbeitsplatz: Akte öffnen (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Neue Verbindung `arbeitsplatz` für Module
+  (`manifest.CONNECTIONS`): `verbindungen.distribute` legt `/var/spool/praxisherz/arbeitsplatz/<modul>` an (Besitzer Modul, Gruppe ph-core, 2770) und
+  nennt ihn als `arbeitsplatz.ordner`. Das Modul legt dort `<Arbeitsplatz>.json` ab (Format in `docs/MODUL-SCHNITTSTELLE.md`);
+  `Arbeitsplaetze::anruf` liest die Datei bei jeder Abfrage des Agents, prüft jedes Feld (höchstens `ANRUF_MAX` = 3 Patienten, Frist höchstens 1 h)
+  und gibt `anruf` {kennung, titel, patienten [{text, gdt}]} an `/agent/abholen` – den GDT-Satz baut die Basis (`Arbeitsplaetze::gdt`).
+  `open_basedir` der Basis um `/var/spool/praxisherz/arbeitsplatz/` ergänzt (**nach dem Update `sudo bash installer/install.sh`**).
+- **Agent 2.8.4:** `anruf.go` übernimmt die Meldung, schreibt für das Symbol `anruf.json` (nur Kennung und Anzeigetexte, nie GDT) und öffnet nach
+  einem Klick (`anstoss/akte`) die Akte des gewählten Patienten wie „Akte öffnen“; ein später Klick wirkt bis 2 Minuten nach dem Anruf.
+  Unter Windows zeigt `anruf_windows.go` rechts unten über der Uhr ein kleines Fenster „Anruf – Praxisherz“ mit je einem Knopf „Akte öffnen: …“
+  und „Schließen“; es nimmt der laufenden Arbeit nicht den Fokus und verschwindet, wenn der Anruf endet. macOS und Linux zeigen (noch) nichts an.
+- Tests: `tests/php/arbeitsplaetze.php`, `tests/core/test_arbeitsplatz_verbindung.py`, `core/client/starter/anruf_test.go`. **Nicht unter Windows,
+  nicht mit echtem Telefon, nicht auf der VM geprüft.**
+
 ## 0.22.0-beta.311
 
 - **Begleitend zu Fragebogen 0.1.0-beta.69, Briefkasten 0.1.0-beta.15 und Personal 0.1.0-beta.56 (Lehrpraxis nur mit E-Mail-Adresse, Anschrift):**

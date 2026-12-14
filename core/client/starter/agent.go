@@ -49,7 +49,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.8.3"
+const version = "2.8.4"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -155,6 +155,10 @@ type Agent struct {
 	// Eigenes Zertifikat: Client mit Zertifikat und letzter Versuch, es einzutragen.
 	mtls          *http.Client
 	bindenVersuch time.Time
+	// Anruf am Telefon dieses Arbeitsplatzes (anruf.go): gerade angezeigt bzw. der zuletzt beendete (für einen späten Klick).
+	anruf     *Anruf
+	anrufAlt  *Anruf
+	anrufEnde time.Time
 }
 
 // Status schreibt der Agent nach status.json im Datenordner (für alle Benutzer lesbar, ohne Geheimnisse und Patientendaten);
@@ -444,6 +448,8 @@ func (a *Agent) Schritt() error {
 		Soll      *Soll     `json:"soll"`
 		// SichtschutzOffen: Der Sichtschutz dieses PCs wurde mit Anmeldename und Passwort aufgehoben.
 		SichtschutzOffen bool `json:"sichtschutz_offen"`
+		// Anruf: Das Telefon dieses Arbeitsplatzes klingelt, die Nummer passt zu einem bis drei Patienten (anruf.go).
+		Anruf *Anruf `json:"anruf"`
 	}
 	adresse, client := a.verbindung()
 	if err := anfrage(client, http.MethodPost, adresse+"/agent/abholen", "Bearer "+a.ac.Token, body, &r); err != nil {
@@ -455,6 +461,7 @@ func (a *Agent) Schritt() error {
 	if r.SichtschutzOffen && a.karten != nil {
 		a.karten.Oeffnen()
 	}
+	a.anrufSetzen(r.Anruf)
 	for _, auf := range r.Auftraege {
 		ok, text := a.ausfuehren(auf)
 		if auf.Typ == "gdt" {
@@ -486,19 +493,67 @@ func (a *Agent) ausfuehren(auf Auftrag) (bool, string) {
 		if json.Unmarshal(auf.Daten, &d) != nil || !gdtDatei.MatchString(d.Datei) || len(d.Inhalt) == 0 || len(d.Inhalt) > 65536 || !istASCII(d.Inhalt) {
 			return false, "GDT-Auftrag ungültig"
 		}
-		ordner := a.Plattform.GDTOrdner()
-		if ordner == "" {
-			return false, "GDT-Ordner ist kein gewöhnlicher Ordner (Verknüpfung?)"
-		}
-		if err := os.MkdirAll(ordner, 0o775); err != nil {
-			return false, "GDT-Ordner nicht anlegbar"
-		}
-		if err := schreibeAtomar(filepath.Join(ordner, d.Datei), []byte(d.Inhalt), 0o664); err != nil {
-			return false, "GDT-Datei nicht geschrieben"
-		}
-		return true, "geschrieben"
+		return a.gdtSchreiben(d.Datei, d.Inhalt)
 	}
 	return false, "unbekannte Auftragsart"
+}
+
+// gdtSchreiben legt einen GDT-Satz in den GDT-Ordner (T2med öffnet dann die Akte).
+func (a *Agent) gdtSchreiben(datei, inhalt string) (bool, string) {
+	ordner := a.Plattform.GDTOrdner()
+	if ordner == "" {
+		return false, "GDT-Ordner ist kein gewöhnlicher Ordner (Verknüpfung?)"
+	}
+	if err := os.MkdirAll(ordner, 0o775); err != nil {
+		return false, "GDT-Ordner nicht anlegbar"
+	}
+	if err := schreibeAtomar(filepath.Join(ordner, datei), []byte(inhalt), 0o664); err != nil {
+		return false, "GDT-Datei nicht geschrieben"
+	}
+	return true, "geschrieben"
+}
+
+// anrufSetzen: Meldung aus der Abfrage übernehmen und anruf.json für das Symbol anlegen, ändern oder entfernen.
+func (a *Agent) anrufSetzen(n *Anruf) {
+	if !n.Gueltig() {
+		n = nil
+	}
+	if n == nil {
+		if a.anruf != nil {
+			a.anrufAlt, a.anrufEnde, a.anruf = a.anruf, time.Now(), nil
+			_ = anrufMelden(a.Ordner, nil)
+		}
+		return
+	}
+	if a.anruf != nil && hashOf(a.anruf) == hashOf(n) {
+		return
+	}
+	a.anruf = n
+	if err := anrufMelden(a.Ordner, n); err != nil {
+		protokoll(a.Ordner, "Anruf: Anzeige nicht geschrieben (%v)", err)
+	}
+}
+
+// anrufWahl: Klick im Fenster „Anruf“ – den GDT-Satz des gewählten Patienten schreiben (nur aus der Meldung von Praxisherz).
+func (a *Agent) anrufWahl() {
+	kennung, nr, ok := anrufWahlLesen(a.Ordner)
+	if !ok {
+		return
+	}
+	var an *Anruf
+	switch {
+	case a.anruf != nil && a.anruf.Kennung == kennung:
+		an = a.anruf
+	case a.anrufAlt != nil && a.anrufAlt.Kennung == kennung && time.Since(a.anrufEnde) <= anrufNachlauf:
+		an = a.anrufAlt
+	}
+	if an == nil || nr >= len(an.Patienten) {
+		protokoll(a.Ordner, "Anruf: Auswahl gehört zu keinem aktuellen Anruf")
+		return
+	}
+	ok, text := a.gdtSchreiben("AUFRUFi.gdt", an.Patienten[nr].GDT)
+	a.status.AkteZeit, a.status.AkteOk = time.Now().Unix(), ok
+	protokoll(a.Ordner, "Akte aus Anruf geöffnet: %s", text) // ohne Namen und Nummern
 }
 
 func istASCII(s string) bool {
@@ -831,6 +886,7 @@ func schreibeGeheim(pfad string, data []byte) error {
 func (a *Agent) Dienst(stop <-chan struct{}) error {
 	pause := 2 * time.Second
 	protokoll(a.Ordner, "Agent %s gestartet", version)
+	_ = anrufMelden(a.Ordner, nil) // keine Anzeige von vor dem Neustart
 	if err := a.Plattform.Symbol(a.Programm); err != nil {
 		logError(a.Ordner, err)
 	}
@@ -861,6 +917,7 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			a.zertBinden()
 			a.kartenStarten(stop)
 			a.anstoss()
+			a.anrufWahl()
 			err := a.Schritt()
 			if errors.Is(err, errNeustart) {
 				return err
@@ -868,6 +925,7 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			a.alteDrucker()
 			a.statusSchreiben(err)
 			if err != nil {
+				a.anrufSetzen(nil) // ohne Verbindung keine veraltete Anzeige
 				logError(a.Ordner, err)
 				if pause < 60*time.Second {
 					pause *= 2

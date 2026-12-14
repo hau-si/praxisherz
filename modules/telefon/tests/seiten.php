@@ -392,6 +392,7 @@ check(str_contains($o, 'Patienten aus T2med (Telefonverzeichnis)') && str_contai
 check(str_contains($o, 'vorübergehend ausgesetzt'), 'Hinweis: Laden ausgesetzt, solange mit T2med nicht geklärt');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-speichern', 'praxisherz-csrf' => str_repeat('a', 32), 'ortsvorwahl' => '030', 'anrufername' => '1']);
 check(str_contains($o, 'Gespeichert') && str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '"030"'), 'Ortsvorwahl speichern');
+check(str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '"anrufakte":false') && str_contains(aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin'), 'name="anrufakte"'), 'Akte am PC anbieten: Schalter');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', 'patienten', 'benutzer', ['aktion' => 'verzeichnis-loeschen', 'praxisherz-csrf' => str_repeat('a', 32)]), '#CODE=403') && str_contains(aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'verzeichnis-loeschen', 'praxisherz-csrf' => str_repeat('a', 32)]), 'nur Admins'), 'Verzeichnis löschen nur Admin');
 // Statistik und Telefonverzeichnis mit vorhandenen Datenbanken (nur lesend geöffnet, unter open_basedir)
 mkdir("$dir/daten/statistik", 0700, true);

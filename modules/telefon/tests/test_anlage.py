@@ -982,7 +982,7 @@ class Lampen(unittest.TestCase):
             self.assertIn('exten => *40,1,NoOp(Warteschlange an/ab)', alles)
             self.assertIn('same => n,PauseQueueMember(,${KFX_WS},,Praxisherz)', alles)
             self.assertIn('UnpauseQueueMember(,${KFX_WS},,Praxisherz)', alles)
-            self.assertIn('read=user,agent\nwrite=agent\n', a.base_files()['manager.conf'])
+            self.assertIn('read=user,agent,call\nwrite=agent\n', a.base_files()['manager.conf'])
             self.assertIn('exten => _*40X.,1,Goto(*40,1)', alles)
             self.assertIn('write=call,originate,reporting,agent', a.base_files()['manager.conf'])
 

@@ -3722,6 +3722,8 @@ final class Web {
             $out = ['auftraege' => $auftraege, 'stand' => $stand, 'name' => $platz['name']];
             if (($json['stand'] ?? '') !== $stand) $out['soll'] = $soll;
             if ($this->karten()->schutzOffen((string)$platz['id'])) $out['sichtschutz_offen'] = true;
+            // Klingelt das Telefon dieses Arbeitsplatzes mit bekanntem Anrufer (Modul Telefon, Verbindung „arbeitsplatz“): „Akte öffnen“ anbieten.
+            if (($anruf = $this->ap()->anruf((string)$platz['id'])) !== null) $out['anruf'] = $anruf;
             return Response::json($out);
         }
         if ($r->path === '/agent/karte' && $r->method === 'POST') {

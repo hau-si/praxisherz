@@ -410,6 +410,23 @@ Austauschordner `personal_signatur` (beide Module melden ihn mit `[[exchange]]` 
   "titel": "…", "zeit": …}`). Wohin das PDF gehört (Personalakte oder Person der Lehrpraxis), weiß nur Personal; unbekannte Kennungen verwirft es.
   Nie nach T2med.
 
+## Hinweise an Arbeitsplätze (Verbindung `arbeitsplatz`, Basis ab 0.22.0-beta.312, Agent ab 2.8.4)
+
+Ein Modul mit `[[connections]] id = "arbeitsplatz"` bekommt in seiner Verbindungsdatei `arbeitsplatz.ordner` (`/var/spool/praxisherz/arbeitsplatz/<modul>`,
+gehört dem Modul, Gruppe ph-core darf lesen). Darin legt es je Arbeitsplatz eine Datei `<Arbeitsplatz-ID>.json` ab (atomar ersetzen, kein Verweis);
+die Arbeitsplatz-ID ist `$k->arbeitsplatz()['id']`. Die Basis liest sie bei jeder Abfrage des Agents (alle 2 s) und gibt sie nur geprüft weiter.
+Einzige Art bisher: `anruf` (Modul Telefon, `lib/telefon-ereignisse`):
+
+```json
+{"format": 1, "art": "anruf", "kennung": "<16 Hex>", "zeit": 1700000000, "bis": 1700000900, "nummer": "+4930123456",
+ "patienten": [{"nummer": "4711", "name": "Mustermann, Max", "geburtsdatum": "1960-02-01"}]}
+```
+
+- `patienten`: 1 bis 3 Einträge (`Arbeitsplaetze::ANRUF_MAX`), `nummer` = Patientennummer in T2med (ohne führende 0), `name` höchstens 60 Zeichen,
+  `geburtsdatum` leer oder JJJJ-MM-TT. Mehr Treffer oder unbekannte Nummer: keine Datei.
+- `bis` > jetzt und höchstens 1 h nach `zeit`; das Modul löscht die Datei, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
+- Der Agent bekommt `anruf` {kennung, titel, patienten [{text, gdt}]} – den GDT-Satz (6301) baut die Basis, der Agent schreibt ihn nach einem Klick.
+
 ## Stellen und Bewerbungen (Personal ↔ Homepage)
 
 Austauschordner `homepage_personal` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).

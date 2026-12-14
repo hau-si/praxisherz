@@ -169,4 +169,47 @@ final class Arbeitsplaetze {
         $gesamt = strlen($kopf) + strlen($zeile('8100', '00000')) + strlen($rest);      // Länge des ganzen Satzes einschließlich Zeile 8100
         return $kopf . $zeile('8100', sprintf('%05d', $gesamt)) . $rest;
     }
+
+    // ---- Anruf am Telefon des Arbeitsplatzes (Verbindung „arbeitsplatz“) ------------------------------------------------------
+
+    /** Höchstens so viele Patienten zur Auswahl (gleich AnrufMax im Agent und ANRUF_MAX im Modul Telefon). */
+    public const ANRUF_MAX = 3;
+    /** Ordner der Verbindung „arbeitsplatz“: je Modul ein Unterordner, darin <Arbeitsplatz>.json (Tests setzen einen eigenen). */
+    public static ?string $anrufOrdner = null;
+
+    private static function anrufOrdner(): string {
+        return self::$anrufOrdner ?? ((string)getenv('PRAXISHERZ_ARBEITSPLATZ_SPOOL') ?: '/var/spool/praxisherz/arbeitsplatz');
+    }
+
+    /**
+     * Klingelt gerade das Telefon dieses Arbeitsplatzes mit einem bekannten Anrufer? Liefert für den Agent Kennung, Titel und je Patient
+     * Anzeigetext und GDT-Satz, sonst null. Liest nur, prüft jedes Feld; was nicht passt, gilt als nicht vorhanden.
+     */
+    public function anruf(string $platz, ?int $jetzt = null): ?array {
+        if (!preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $platz)) return null;
+        $jetzt ??= time();
+        $beste = null;
+        foreach (@glob(self::anrufOrdner() . '/*/' . $platz . '.json') ?: [] as $datei) {
+            if (is_link($datei) || is_link(dirname($datei)) || !is_file($datei) || (int)@filesize($datei) > 8192) continue;
+            $d = json_decode((string)@file_get_contents($datei), true);
+            if (!is_array($d) || ($d['format'] ?? null) !== 1 || ($d['art'] ?? '') !== 'anruf' || !preg_match('/^[0-9a-f]{16}$/D', (string)($d['kennung'] ?? ''))) continue;
+            $zeit = $d['zeit'] ?? null; $bis = $d['bis'] ?? null;
+            if (!is_int($zeit) || !is_int($bis) || $zeit > $jetzt + 60 || $bis <= $jetzt || $bis > $zeit + 3600) continue;
+            $nummer = (string)($d['nummer'] ?? '');
+            $p = $d['patienten'] ?? null;
+            if (!preg_match('/^\+?[0-9]{3,20}$/D', $nummer) || !is_array($p) || !array_is_list($p) || count($p) < 1 || count($p) > self::ANRUF_MAX) continue;
+            $liste = [];
+            foreach ($p as $x) {
+                $nr = is_array($x) ? (string)($x['nummer'] ?? '') : '';
+                $name = is_array($x) ? (string)($x['name'] ?? '') : '';
+                $geb = is_array($x) ? (string)($x['geburtsdatum'] ?? '') : '';
+                if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr) || $name === '' || mb_strlen($name) > 60 || preg_match('/[\x00-\x1f\x7f]/', $name) || !mb_check_encoding($name, 'UTF-8')
+                    || ($geb !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb))) { $liste = null; break; }
+                $liste[] = ['text' => $name . ($geb !== '' ? ' · geb. ' . substr($geb, 8, 2) . '.' . substr($geb, 5, 2) . '.' . substr($geb, 0, 4) : ''), 'gdt' => self::gdt($nr)];
+            }
+            if (!$liste || ($beste !== null && $beste[0] >= $zeit)) continue;
+            $beste = [$zeit, ['kennung' => (string)$d['kennung'], 'titel' => 'Anruf von ' . $nummer, 'patienten' => $liste]];
+        }
+        return $beste[1] ?? null;
+    }
 }

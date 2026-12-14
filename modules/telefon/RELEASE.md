@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.108
+
+- **Akte des Anrufers am Arbeitsplatz (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Klingelt ein Telefon, das unter „Anrufe“ →
+  „Mein Telefon“ einem Arbeitsplatz zugeordnet ist (`plaetze.json`, Schlüssel `@<Arbeitsplatz>`), sucht `lib/telefon-ereignisse` die Nummer im
+  Telefonbuch (nur Patienten, Nummernschlüssel wie `anrufername.agi`). Passen ein bis drei Patienten, legt die Klasse `Anrufhinweise` je Arbeitsplatz
+  eine Datei in den Ordner der neuen Verbindung `arbeitsplatz` der Basis (ab 0.22.0-beta.312); der Praxisherz-Agent (ab 2.8.4) zeigt dort
+  „Akte öffnen“ bzw. die Auswahl. Mehr Treffer oder unbekannte Nummer: nichts. Die Datei verschwindet, wenn woanders abgenommen
+  (`DialEnd` ≠ ANSWER) oder aufgelegt wird (`Hangup`), spätestens nach 15 Minuten. Der AMI-Zugang `praxisherz-ereignisse` liest dafür auch `call`.
+- Einstellung „Akte des Anrufers am PC anbieten“ unter Einstellungen → Telefonverzeichnis (`anrufakte`, Vorgabe an).
+- Nach dem Update: `sudo bash installer/install.sh` (Ordner und Rechte), die Anlage übernimmt den geänderten AMI-Zugang beim nächsten Anwenden der
+  Einstellungen. Tests `tests/test_t2med.py` (Klasse `AnrufAmArbeitsplatz`), `tests/seiten.php`. **Nicht mit echtem Telefon, Windows oder auf der VM geprüft**;
+  ob Asterisk bei Anrufen über die Warteschlange in `DialBegin` die Nummer des Anrufers meldet, ist nur aus der Beschreibung von Asterisk abgeleitet.
+
 ## 0.1.0-beta.107
 
 - **Filter der Anliegen wirken wieder (Fehler vom Nutzer gemeldet 14.12.2026):** Suchfeld und Art-Knöpfe blendeten die Zeilen nicht aus,

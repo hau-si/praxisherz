@@ -45,13 +45,14 @@ final class Verzeichnis {
     public static function einstellungen(): array {
         $d = json_decode((string)@file_get_contents(self::ordner() . '/einstellungen.json'), true);
         $d = is_array($d) ? $d : [];
-        return ['ortsvorwahl' => preg_match('/^0[1-9][0-9]{1,5}$/D', (string)($d['ortsvorwahl'] ?? '')) ? (string)$d['ortsvorwahl'] : '', 'anrufername' => ($d['anrufername'] ?? true) !== false];
+        return ['ortsvorwahl' => preg_match('/^0[1-9][0-9]{1,5}$/D', (string)($d['ortsvorwahl'] ?? '')) ? (string)$d['ortsvorwahl'] : '', 'anrufername' => ($d['anrufername'] ?? true) !== false,
+            'anrufakte' => ($d['anrufakte'] ?? true) !== false];
     }
 
     public static function einstellungenSpeichern(array $p): void {
         $vw = preg_replace('/\D/', '', (string)($p['ortsvorwahl'] ?? '')) ?? '';
         if ($vw !== '' && !preg_match('/^0[1-9][0-9]{1,5}$/D', $vw)) throw new \InvalidArgumentException('Ortsvorwahl: mit 0 beginnen, z. B. 030 oder 02331.');
-        file_put_contents(self::ordner() . '/einstellungen.json', (string)json_encode(['ortsvorwahl' => $vw, 'anrufername' => !empty($p['anrufername'])]));
+        file_put_contents(self::ordner() . '/einstellungen.json', (string)json_encode(['ortsvorwahl' => $vw, 'anrufername' => !empty($p['anrufername']), 'anrufakte' => !empty($p['anrufakte'])]));
         @chmod(self::ordner() . '/einstellungen.json', 0644);         // Asterisk (gleicher Benutzer) liest sie im AGI
     }
 

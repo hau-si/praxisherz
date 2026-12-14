@@ -89,6 +89,30 @@ function test_agent(): void {
     $auth = ['authorization' => 'Bearer ' . $a2['token']];
     ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth);
 
+    // Anruf am Telefon dieses Arbeitsplatzes (Verbindung „arbeitsplatz“ des Moduls Telefon): „Akte öffnen“ mit bis zu drei Patienten
+    $ordner = $env->dir . '/arbeitsplatz';
+    Arbeitsplaetze::$anrufOrdner = $ordner;
+    @mkdir($ordner . '/telefon', 0777, true);
+    $jetzt = time();
+    $anruf = ['format' => 1, 'art' => 'anruf', 'kennung' => 'a1b2c3d4e5f60718', 'zeit' => $jetzt, 'bis' => $jetzt + 900, 'nummer' => '+4930123456',
+        'patienten' => [['nummer' => '4711', 'name' => 'Mustermann, Max', 'geburtsdatum' => '1960-02-01'], ['nummer' => '4712', 'name' => 'Mustermann, Erika', 'geburtsdatum' => '']]];
+    file_put_contents($ordner . '/telefon/' . $a['id'] . '.json', json_encode($anruf));
+    $r = json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true);
+    check(($r['anruf']['kennung'] ?? '') === 'a1b2c3d4e5f60718' && $r['anruf']['titel'] === 'Anruf von +4930123456' && count($r['anruf']['patienten']) === 2
+        && $r['anruf']['patienten'][0]['text'] === 'Mustermann, Max · geb. 01.02.1960' && $r['anruf']['patienten'][1]['text'] === 'Mustermann, Erika'
+        && $r['anruf']['patienten'][0]['gdt'] === Arbeitsplaetze::gdt('4711'), 'Anruf mit Patienten an den Agent: ' . json_encode($r['anruf'] ?? null));
+    check((new Arbeitsplaetze($env->db))->anruf('anderer-platz') === null, 'Anruf nur für den eigenen Arbeitsplatz');
+    $falsch = static function (array $aenderung) use ($ordner, $a, $b, $auth, $anruf): bool {
+        file_put_contents($ordner . '/telefon/' . $a['id'] . '.json', json_encode(array_replace($anruf, $aenderung)));
+        return !isset(json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true)['anruf']);
+    };
+    $p4 = array_fill(0, 4, ['nummer' => '4711', 'name' => 'Muster, Max', 'geburtsdatum' => '']);
+    check($falsch(['bis' => $jetzt - 1]) && $falsch(['patienten' => $p4]) && $falsch(['patienten' => []]) && $falsch(['kennung' => 'x'])
+        && $falsch(['patienten' => [['nummer' => '0815', 'name' => 'A', 'geburtsdatum' => '']]]) && $falsch(['patienten' => [['nummer' => '1', 'name' => "A\nB", 'geburtsdatum' => '']]])
+        && $falsch(['bis' => $jetzt + 7200]) && $falsch(['art' => 'anderes']), 'ungültige, abgelaufene oder zu viele Patienten: nichts anzeigen');
+    unlink($ordner . '/telefon/' . $a['id'] . '.json');
+    check(!isset(json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true)['anruf']), 'ohne Datei kein Anruf');
+
     // „Akte öffnen“ aus einer Modulseite: Browser mit derselben Adresse wie der Agent
     $csrfModul = Web::moduleCsrf($b->csrf, 'kasse');
     $sitzung = [Auth::COOKIE => $b->cookie];
