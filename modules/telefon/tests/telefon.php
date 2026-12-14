@@ -126,7 +126,7 @@ exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__D
 check($rc === 0, 'Kienzlefon verschlüsselt: ' . implode("\n", $aus));
 check(!str_contains((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/20261126_091400_000001.json.enc"), 'Mustermann'), 'Vorgang verschlüsselt abgelegt');
 $l = Vorgaenge::liste($k);
-check(count($l) === 2 && $l[0]['id'] === '20261126_101500_000002' && $l[1]['daten']['nachname'] === 'Mustermann' && $l[1]['typ'] === 'rezeptbestellung', 'Vorgänge entschlüsselt');
+check(count($l) === 2 && $l[1]['id'] === '20261126_101500_000002' && $l[0]['daten']['nachname'] === 'Mustermann' && $l[0]['typ'] === 'rezeptbestellung', 'Vorgänge entschlüsselt, älteste zuerst');
 // Startseite (Entwurf A) zeigt rechts ein Anliegen; für die Tests jedes Anliegen einzeln darstellen und zusammensetzen.
 $alle = static fn(array $l, string $bereich, string $csrf, array $sms = []) => implode('', array_map(fn($v) => Ansicht::start($l, $bereich, ['neu' => 0, 'bearbeitung' => 0], $v,
     ['csrf' => $csrf, 'sms' => $sms, 'ich' => 'admin', 'waehlen' => false], null, null), $l ?: [null]));
@@ -144,7 +144,7 @@ wirft(fn() => Vorgaenge::loeschen('gibtsnicht'), 'Unbekannter Vorgang');
 // Fremd verschlüsselter Vorgang (anderer Schlüssel): wird als Fehler gezeigt, nichts bricht.
 file_put_contents("$dir/daten/kienzlefon/vorgaenge/20261126_120000_000003.json.enc", json_encode(['v' => 1, 'cipher' => 'AES-256-CBC', 'ek' => base64_encode(random_bytes(384)), 'iv' => base64_encode(random_bytes(16)), 'ct' => base64_encode(random_bytes(32)), 'sha256' => '']));
 $l = Vorgaenge::liste($k);
-check(count($l) === 2 && ($l[0]['fehler'] ?? '') !== '', 'Unlesbarer Vorgang als Fehler');
+check(count($l) === 2 && count(array_filter($l, fn($v) => ($v['fehler'] ?? '') !== '')) === 1, 'Unlesbarer Vorgang als Fehler');
 // Online-Anfrage von der Homepage (Format 2: RSA-OAEP + AES-256-GCM) über den Austauschordner homepage_telefon
 Vorgaenge::$austauschHomepage = "$dir/austausch-hp";
 check(Vorgaenge::einsammeln() === 0, 'ohne Austauschordner nichts');
