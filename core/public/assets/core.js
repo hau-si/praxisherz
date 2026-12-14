@@ -1135,24 +1135,28 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     return svg;
   };
   /**
-   * Patientenkarte der Basis (wie PraxisherzModul::patientKarte): o = {name, info, t2med, akte, etikett, nummer, modul, csrf, id, klasse, knoepfe: [Elemente]}.
-   * Bei Patienten aus T2med rot mit großem Herz; mit Patientennummer, modul und csrf öffnet ein Klick auf Herz oder Name die Akte
-   * (auch ohne T2med mit akte: true, z. B. Patient aus dem Telefonbuch).
+   * Patientenkarte der Basis (wie PraxisherzModul::patientKarte): o = {name, info, t2med, quelle, akte, etikett, nummer, modul, csrf, id, klasse, knoepfe: [Elemente]}.
+   * Bei Patienten aus T2med rot mit großem Herz; quelle 'telefonbuch' = grau mit Telefonbuch-Symbol, 'hand' = grau mit Person („Von Hand“).
+   * Mit Patientennummer, modul und csrf öffnet ein Klick auf das linke Feld oder den Namen die Akte in T2med – bei T2med immer, sonst mit akte: true
+   * oder quelle 'telefonbuch'. Rechts die Knöpfe (zuletzt immer Praxisherz.patientWeg).
    */
   window.Praxisherz.patientKarte = function (o) {
     o = o || {};
     var nr = String(o.nummer || '').replace(/^0+/, '');
-    var akte = (!!o.t2med || !!o.akte) && /^[1-9][0-9]{0,11}$/.test(nr) && /^[a-z][a-z0-9-]{1,28}$/.test(o.modul || '') && !!o.csrf;
+    var buch = !o.t2med && o.quelle === 'telefonbuch';
+    var akte = (!!o.t2med || !!o.akte || buch) && /^[1-9][0-9]{0,11}$/.test(nr) && /^[a-z][a-z0-9-]{1,28}$/.test(o.modul || '') && !!o.csrf;
     var k = document.createElement('section');
     k.className = 'patient-karte' + (akte ? ' mit-akte' : '') + (o.klasse ? ' ' + o.klasse : '');
     if (o.id) k.id = o.id;
     k.setAttribute('aria-label', 'Patient');
     if (akte) { k.setAttribute('data-pk-nummer', nr); k.setAttribute('data-pk-modul', o.modul); k.setAttribute('data-pk-csrf', o.csrf); }
     var marke = document.createElement(akte ? 'button' : 'div');
-    marke.className = 'pk-marke' + (akte ? ' pk-akte' : '') + (o.t2med ? '' : ' neutral');
+    marke.className = 'pk-marke' + (akte ? ' pk-akte' : '') + (o.t2med ? '' : ' neutral') + (buch ? ' buch' : '');
     if (akte) { marke.type = 'button'; marke.title = 'Patientenakte in T2med öffnen'; } else if (o.t2med) marke.title = 'Patient aus T2med übergeben';
-    marke.appendChild(window.Praxisherz.symbol(o.t2med ? 'herz-voll' : 'person', 'ico ' + (o.t2med ? 'pk-herz' : 'pk-person')));
-    var et = document.createElement('span'); et.textContent = o.t2med ? 'T2med' : (o.etikett || 'Patient'); marke.appendChild(et);
+    marke.appendChild(window.Praxisherz.symbol(o.t2med ? 'herz-voll' : (buch ? 'adressbuch' : 'person'), 'ico ' + (o.t2med ? 'pk-herz' : 'pk-person')));
+    var et = document.createElement('span'); et.textContent = o.t2med ? 'T2med' : (o.etikett || (buch ? 'Telefonbuch' : (o.quelle === 'hand' ? 'Von Hand' : 'Patient'))); marke.appendChild(et);
+    if (!akte && buch) marke.title = 'Patient aus dem Telefonbuch';
+    if (akte) { var ak = document.createElement('small'); ak.className = 'pk-akte-text'; ak.textContent = 'Akte öffnen'; marke.appendChild(ak); }
     k.appendChild(marke);
     var text = document.createElement('div'); text.className = 'pk-text';
     var name = document.createElement('strong'); name.textContent = o.name || '';
@@ -1364,9 +1368,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     function gewaehlt(p) {
       ziel.replaceChildren();
       var weg = window.Praxisherz.patientWeg();
-      var karte = window.Praxisherz.patientKarte({ name: p.name, info: info(p), etikett: p.quelle === 'telefonbuch' ? 'Telefonbuch' : 'Von Hand', nummer: p.nummer,
+      var karte = window.Praxisherz.patientKarte({ name: p.name, info: info(p), quelle: p.quelle, nummer: p.nummer,
         akte: !!p.nummer, modul: o.modul, csrf: o.csrf, klasse: 'ph-wahl-karte', knoepfe: [weg] });
-      if (p.quelle === 'telefonbuch') { var m = karte.querySelector('.pk-person'); if (m) m.replaceWith(sym('adressbuch', 'ico pk-person')); }
       weg.addEventListener('click', function () { PH.vergessen(); if (o.entfernen) o.entfernen(); leer(); });
       ziel.appendChild(karte);
       if (o.ablage && p.nummer && p.geburtsdatum) { var a = el('p', 'ph-ablage'); a.appendChild(sym('haken')); a.appendChild(document.createTextNode(' ' + o.ablage)); ziel.appendChild(a); }
@@ -1375,7 +1378,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     function leer() {
       ziel.replaceChildren();
       var karte = el('section', 'patient-karte ph-wahl'); karte.setAttribute('aria-label', 'Patient wählen');
-      var marke = el('div', 'pk-marke neutral'); marke.appendChild(sym('person', 'ico pk-person')); marke.appendChild(el('span', '', 'Patient')); karte.appendChild(marke);
+      var marke = el('div', 'pk-marke neutral'); marke.appendChild(sym('suche', 'ico pk-person')); marke.appendChild(el('span', '', 'Patient')); karte.appendChild(marke);
       var text = el('div', 'pk-text ph-suche'), feld = el('input'), hinweis = el('span', 'muted ph-wahl-hinweis');
       feld.type = 'search'; feld.autocomplete = 'off'; feld.setAttribute('aria-label', 'Patient im Telefonbuch suchen');
       feld.placeholder = 'Patient suchen: Name, Geburtsdatum oder Patientennummer';

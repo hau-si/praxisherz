@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.19
+
+- **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Patient aus dem Telefonbuch als blaue Karte „Telefonbuch“; mit Patientennummer öffnet ein Klick auf das linke Feld oder den Namen die Akte (der eigene Knopf „Akte öffnen“ entfällt). Neu: Mülltonne rechts nimmt den Patienten vom Dokument. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.
+
 ## 0.1.0-beta.18
 
 - **KIM: Befunde nach der Übernahme löschen, Rückmeldungen bleiben für T2med (Wunsch des Nutzers 14.12.2026):** KIM (POP3) kennt keine

@@ -38,9 +38,19 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.314 (Agent 2.8.4), Dokumente (`dokumente`) 0.1.0-beta.18, Sono (`sono`) 0.1.0-beta.34, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.69, Briefkasten 0.1.0-beta.15, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.129, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.88, Telefon 0.1.0-beta.111, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.39, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.315 (Agent 2.8.4), Dokumente (`dokumente`) 0.1.0-beta.19, Sono (`sono`) 0.1.0-beta.35, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.70, Briefkasten 0.1.0-beta.15, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.130, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.89, Telefon 0.1.0-beta.112, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.39, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Patientenkarte nach Quelle (Basis beta.315, Kasse beta.130, Signatur beta.89, Sono beta.35, Fragebogen beta.70, Telefon beta.112, Dokumente beta.19; Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“)
+
+- **Karte immer über `patientKarte` der Basis mit `quelle`:** T2med = rot mit Herz (`t2med => true`, nur bei echtem Aufruf aus der Akte), `telefonbuch` = blau mit Buch (`.pk-marke.buch`), `hand` = grau;
+  mit Patientennummer „Akte öffnen“ klein im linken Feld (Klick auf Feld oder Name), kein eigener Akte-Knopf daneben; Mülltonne rechts. **Telefonbuch-Daten nie mit rotem Herz zeigen.**
+  Leere Karte = `Praxisherz.patientWahl` (Lupe, Telefonbuch-Suche, „Von Hand“). Regeln in `docs/MODUL-GESTALTUNG.md`.
+- **Rückschrieb ohne Aufruf aus der Akte** nur über `PraxisherzFhir::kontextOhneAkte` mit Patientennummer + Geburtsdatum und der Einstellung „ohne Akte“ des Moduls (Vorgabe aus, erst nach Freigabe durch T2med):
+  Kasse `App::buchKontext` (freie Eingabe mit `patient_nummer`, nur Quelle Telefonbuch), Fragebogen-Scores `Mappe::ablegbar|ablegen` (Nummer nur bei `quelle = telefonbuch`), Telefon/Dokumente/Fragebogen-Bögen wie bisher.
+- Scores nutzen jetzt `patientWahl` (`sc-patient` = {name, geburtsdatum, nummer, quelle, geschlecht}); Signatur liefert die Patientennummer aus dem Start (`starts.nummer`, DB 18); Sono `studien.quelle = telefonbuch`
+  (Feld `pquelle`); Telefon-Anliegen zeigt gewählten/eindeutigen Treffer als Karte (`tf-pk`, Mülltonne = „Wahl aufheben“); Dokumente: Mülltonne = leeres Formular `patient`. Nur Tests und Vorschau, nicht T2med/VM.
 
 ### Patient wählen und Warteschlange (Telefon beta.111, Dokumente beta.17, Basis beta.314; Wünsche/Meldung des Nutzers 14.12.2026, keine Entwürfe gezeigt)
 

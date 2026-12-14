@@ -188,7 +188,8 @@
     function handSetzen(p) { try { sessionStorage.setItem('sc-patient', JSON.stringify(p)); } catch (e) { /* egal */ } }
     function patientRef() {
       var t = t2med(), h = hand();
-      return t ? {kontext: t.kontext, geschlecht: h.geschlecht || ''} : {name: h.name || '', geburtsdatum: h.geburtsdatum || '', geschlecht: h.geschlecht || ''};
+      return t ? {kontext: t.kontext, geschlecht: h.geschlecht || ''}
+        : {name: h.name || '', geburtsdatum: h.geburtsdatum || '', geschlecht: h.geschlecht || '', nummer: h.quelle === 'telefonbuch' ? h.nummer || '' : '', quelle: h.quelle || ''};
     }
 
     function laden() {
@@ -205,41 +206,50 @@
     function uebernehmen(j) { stand = j; alles(); }
 
     // -- Patient
+    // Ohne Patienten aus T2med: dieselbe Auswahl wie in allen Modulen (Basis: Telefonbuch oder von Hand, Patient gilt für den ganzen Tab).
+    var wahlBox = null;
+    function wahlAnlegen(oben) {
+      if (wahlBox) { if (wahlBox.parentNode !== oben) { leeren(oben); oben.appendChild(wahlBox); } return; }
+      leeren(oben);
+      wahlBox = el('div', 'sc-wahl');
+      oben.appendChild(wahlBox);
+      if (!window.Praxisherz.patientWahl) return;
+      window.Praxisherz.patientWahl(wahlBox, {modul: 'fragebogen', csrf: csrf, ablage: D.ohneAkte ? 'Scores werden mit Patientennummer und Geburtsdatum auch ohne Aufruf aus der Akte abgelegt.' : '',
+        waehlen: function (w) {
+          var h = hand();
+          var neu = {name: w.name || '', geburtsdatum: w.geburtsdatum || '', nummer: w.nummer || '', quelle: w.quelle || '', geschlecht: h.geschlecht || ''};
+          if (neu.name === (h.name || '') && neu.geburtsdatum === (h.geburtsdatum || '') && neu.nummer === (h.nummer || '') && neu.quelle === (h.quelle || '')) return;
+          handSetzen(neu); schliessen(); laden();
+        },
+        entfernen: function () { handSetzen({geschlecht: hand().geschlecht || ''}); schliessen(); laden(); }});
+      // Kein Patient im Tab gewählt, aber noch ein Name aus früherer Eingabe: vergessen, damit Karte und Mappe zusammenpassen
+      var ph = window.Praxisherz.patient && window.Praxisherz.patient.lesen();
+      if (!(ph && ph.quelle) && (hand().name || hand().geburtsdatum)) { handSetzen({geschlecht: hand().geschlecht || ''}); schliessen(); laden(); }
+    }
     function patientZeichnen() {
       var karte = leeren(document.getElementById('sc-patient'));
-      var oben = leeren(document.getElementById('sc-pkarte'));
+      var oben = document.getElementById('sc-pkarte');
       var p = stand.patient, t = t2med();
       karte.hidden = false;
       if (t) {
         // Patient aus T2med: Patientenkarte der Basis oben über der ganzen Seite (rot mit Herz „T2med“)
+        leeren(oben);
         var g = {w: 'weiblich', m: 'männlich'}[t.geschlecht] || '';
         var weg = window.Praxisherz.patientWeg('Patient entfernen');
-        weg.addEventListener('click', function () { try { sessionStorage.removeItem('fb-patient'); } catch (e) { /* egal */ } if (window.Praxisherz.patient) window.Praxisherz.patient.vergessen(); schliessen(); laden(); });
+        weg.addEventListener('click', function () { try { sessionStorage.removeItem('fb-patient'); } catch (e) { /* egal */ } if (window.Praxisherz.patient) window.Praxisherz.patient.vergessen(); handSetzen({}); wahlBox = null; schliessen(); laden(); });
         oben.appendChild(window.Praxisherz.patientKarte({name: p.name, t2med: true, nummer: t.nummer || '', modul: 'fragebogen', csrf: csrf, knoepfe: [weg],
           info: [p.geburtsdatum ? 'geb. ' + datumDe(p.geburtsdatum) : '', p.alter !== null ? p.alter + ' Jahre' : 'Alter unbekannt', g || (t.geschlecht === 'd' ? 'divers' : 'Geschlecht unbekannt')].filter(Boolean).join(' · ')}));
+        wahlBox = null;
         if (g) { karte.hidden = true; return; }
         karte.appendChild(el('h2', '', 'Patient'));
         karte.appendChild(geschlechtWahl('Für Formeln rechnen als'));
         return;
       }
+      wahlAnlegen(oben);
       karte.appendChild(el('h2', '', 'Patient'));
-      karte.appendChild(el('p', 'muted klein', 'In T2med beim Patienten „Scores“ oder „Fragebogen“ klicken – oder hier von Hand:'));
-      var h = hand();
-      var feld = function (text, eingabe) { var l = el('label', '', text); l.appendChild(eingabe); return l; };
-      var name = el('input'); name.maxLength = 80; name.autocomplete = 'off'; name.value = h.name || '';
-      var geb = el('input'); geb.type = 'date'; geb.value = h.geburtsdatum || ''; geb.max = stand.heute;
-      var neu = function () { handSetzen({name: name.value.trim(), geburtsdatum: geb.value, geschlecht: hand().geschlecht || ''}); schliessen(); laden(); };
-      name.addEventListener('change', neu); geb.addEventListener('change', neu);
-      karte.appendChild(feld('Name', name));
-      karte.appendChild(feld('Geburtsdatum', geb));
-      karte.appendChild(geschlechtWahl('Geschlecht'));
+      karte.appendChild(geschlechtWahl('Für Formeln rechnen als'));
       karte.appendChild(el('p', 'muted klein', p.merkbar ? (p.alter !== null ? p.alter + ' Jahre. ' : '') + 'Angaben und Verlauf werden für diesen Patienten gemerkt.'
-        : 'Ohne Name und Geburtsdatum können Sie rechnen und den Text kopieren; gemerkt wird dann nichts.'));
-      if (h.name || h.geburtsdatum || h.geschlecht) {
-        var leer = knopf('Patient leeren', 'secondary');
-        leer.addEventListener('click', function () { handSetzen({}); schliessen(); laden(); });
-        karte.appendChild(leer);
-      }
+        : 'Ohne Patienten können Sie rechnen und den Text kopieren; gemerkt wird dann nichts. Patient oben im Telefonbuch suchen oder in T2med aufrufen.'));
     }
     function geschlechtWahl(text) {
       var l = el('label', '', text);
@@ -318,7 +328,7 @@
       var neu = heute.filter(function (z) { return !z.abgelegt; });
       var text = heute.slice().reverse().map(function (z) { return z.text; }).join('\n');
       var leiste = el('div', 'fb-aktionen');
-      if (stand.patient.t2med && neu.length) {
+      if (stand.patient.ablegbar && neu.length) {
         var ab = knopf('In T2med ablegen (' + neu.length + ')', 'primary', 'hoch');
         ab.addEventListener('click', function () {
           ab.disabled = true;

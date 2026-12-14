@@ -26,16 +26,18 @@ final class Mappe {
             $g = (string)($t2['geschlecht'] ?? '');
             // Kennt T2med kein Geschlecht (oder „divers“), gilt für Formeln die Wahl in der Mappe.
             return ['schluessel' => 'p:' . hash('sha256', (string)$t2['pid']), 'pid' => (string)$t2['pid'], 'name' => (string)$t2['name'], 'geburtsdatum' => (string)$t2['geburtsdatum'],
-                'geschlecht' => $g === 'w' || $g === 'm' ? $g : $wahl, 'alter' => Boegen::alter((string)$t2['geburtsdatum'], $jetzt), 'kontext' => $kontext];
+                'geschlecht' => $g === 'w' || $g === 'm' ? $g : $wahl, 'alter' => Boegen::alter((string)$t2['geburtsdatum'], $jetzt), 'kontext' => $kontext, 'nummer' => ''];
         }
         $name = trim((string)preg_replace('/\s+/u', ' ', (string)preg_replace('/\p{C}+/u', ' ', is_string($roh['name'] ?? null) ? $roh['name'] : '')));
         $geb = is_string($roh['geburtsdatum'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $roh['geburtsdatum']) && $roh['geburtsdatum'] <= date('Y-m-d', $jetzt) ? $roh['geburtsdatum'] : '';
         $alter = $geb !== '' ? Boegen::alter($geb, $jetzt) : null;
         if ($alter !== null && $alter > 130) { $geb = ''; $alter = null; }
         $name = mb_substr($name, 0, 80);
+        // Patientennummer nur aus dem Telefonbuch (mit Geburtsdatum): dann geht Ablegen ohne Aufruf aus der Akte (Einstellung „ohne_akte“).
+        $nummer = ($roh['quelle'] ?? '') === 'telefonbuch' && $geb !== '' && is_string($roh['nummer'] ?? null) && preg_match('/^[0-9]{1,12}$/D', $roh['nummer']) ? ltrim($roh['nummer'], '0') : '';
         // Speichern (Angaben, Verlauf) geht nur mit Name und Geburtsdatum; rechnen auch ohne.
         $schluessel = $name !== '' && $geb !== '' ? 'h:' . hash('sha256', mb_strtolower($name) . '|' . $geb) : '';
-        return ['schluessel' => $schluessel, 'pid' => '', 'name' => $name, 'geburtsdatum' => $geb, 'geschlecht' => $wahl, 'alter' => $alter, 'kontext' => ''];
+        return ['schluessel' => $schluessel, 'pid' => '', 'name' => $name, 'geburtsdatum' => $geb, 'geschlecht' => $wahl, 'alter' => $alter, 'kontext' => '', 'nummer' => $nummer];
     }
 
     // ---- Gemerkte Angaben ---------------------------------------------------------------------------------------------------
@@ -186,22 +188,41 @@ final class Mappe {
         Speicher::pdo()->prepare('DELETE FROM score_ergebnisse WHERE id = ?')->execute([$id]);
     }
 
+    /** Ablegen möglich: aus T2med aufgerufen oder Patient aus dem Telefonbuch mit Nummer und Geburtsdatum bei eingeschaltetem „ohne_akte“. */
+    public static function ablegbar(array $p): bool {
+        if ($p['kontext'] !== '') return true;
+        return ($p['nummer'] ?? '') !== '' && $p['geburtsdatum'] !== '' && Einladungen::einstellungen()['ohne_akte'] && method_exists(Fhir::class, 'kontextOhneAkte');
+    }
+
     /**
      * Schreibt die gewählten, noch nicht abgelegten Scores als einen Akteneintrag in die T2med-Akte.
      * @return int Anzahl der abgelegten Scores
      */
     public static function ablegen(\PraxisherzModul $k, Fhir $fhir, array $p, array $ids, ?int $jetzt = null): int {
         $jetzt ??= time();
-        if ($p['kontext'] === '') throw new \InvalidArgumentException('Zum Ablegen den Patienten in T2med öffnen und dort „Fragebogen“ klicken.');
-        $token = Start::token($k, $p['kontext'], $jetzt);
-        if ($token === null) throw new \InvalidArgumentException('Der Zugang zu T2med ist abgelaufen. Bitte den Patienten in T2med erneut mit „Fragebogen“ öffnen.');
+        $kontext = $p['kontext'];
+        if ($kontext !== '') {
+            $token = Start::token($k, $kontext, $jetzt);
+            if ($token === null) throw new \InvalidArgumentException('Der Zugang zu T2med ist abgelaufen. Bitte den Patienten in T2med erneut mit „Fragebogen“ öffnen.');
+        } else {
+            // Patient aus dem Telefonbuch: Kontext über den automatischen Abgleich (Patientennummer und Geburtsdatum, Device Flow der Basis)
+            $zugang = self::ablegbar($p) ? $k->t2medZugang(60) : null;
+            if ($zugang === null) throw new \InvalidArgumentException('Zum Ablegen den Patienten in T2med öffnen und dort „Fragebogen“ klicken.');
+            try {
+                $r = $fhir->kontextOhneAkte($zugang, Uebertragung::patientFuerT2med(['pid' => '', 'nummer' => $p['nummer'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum']]));
+            } catch (\RuntimeException $x) {
+                throw new \InvalidArgumentException('In T2med nicht abgelegt: ' . $x->getMessage());
+            }
+            $kontext = (string)$r['kontext'];
+            $token = (string)$zugang['token'];
+        }
         $ids = array_flip(array_map('intval', $ids));
         $zeilen = array_reverse(array_values(array_filter(self::verlauf($k, $p['schluessel']), static fn($z) => isset($ids[$z['id']]) && $z['abgelegt'] === 0 && $z['text'] !== '')));
         if (!$zeilen) throw new \InvalidArgumentException('Es gibt nichts abzulegen.');
         $text = implode("\n", array_map(static fn($z) => $z['text'], $zeilen));
         if (mb_strlen($text) > 4000) throw new \InvalidArgumentException('Der Akteneintrag wäre zu lang (über 4000 Zeichen). Bitte weniger Scores auf einmal ablegen.');
         try {
-            $fhir->eintragAblegen($p['kontext'], $token, Scores::einstellungen()['kuerzel'], $text, $jetzt);
+            $fhir->eintragAblegen($kontext, $token, Scores::einstellungen()['kuerzel'], $text, $jetzt);
         } catch (\RuntimeException $x) {
             throw new \InvalidArgumentException('In T2med nicht abgelegt: ' . $x->getMessage());
         }

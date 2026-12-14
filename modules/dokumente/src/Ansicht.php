@@ -192,17 +192,19 @@ final class Ansicht {
     }
 
     /**
-     * Patientenkarte der Basis über Dokument und rechter Spalte. Rot mit Herz nur, wenn der Patient in T2med gefunden ist (Klick öffnet die Akte);
-     * sonst neutral mit dem Stand als Etikett. Ohne erkannten Patienten gibt es keine Karte.
+     * Patientenkarte der Basis über Dokument und rechter Spalte (gleich in allen Modulen, docs/MODUL-GESTALTUNG.md): rot mit Herz, wenn der Patient
+     * in T2med gefunden ist; blau „Telefonbuch“, wenn er dort gewählt wurde; sonst neutral mit dem Stand als Etikett. Mit Patientennummer öffnet ein
+     * Klick auf das linke Feld oder den Namen die Akte. $weg = Mülltonne rechts (Patient vom Dokument nehmen).
      */
-    private static function patientKarte(array $d, string $mehr = ''): string {
+    private static function patientKarte(array $d, string $mehr = '', string $weg = ''): string {
         $name = Dokumente::patientName($d);
         dk_modul();
         $info = implode(' · ', array_filter([$d['p_geb'] !== '' ? 'geb. ' . Dokumente::datumText((string)$d['p_geb']) : '', $d['p_nummer'] !== '' ? 'Nr. ' . $d['p_nummer'] : '']));
-        $knopf = $d['p_nummer'] !== '' && $d['p_stand'] !== 'gefunden' && $d['status'] !== 'papierkorb'
-            ? '<button type="button" class="button secondary mit-icon" data-dk-akte="' . dk_h((string)$d['p_nummer']) . '">' . self::ico('oeffnen') . 'Akte öffnen</button>' : '';
-        return \PraxisherzModul::patientKarte(['name' => $name !== '' ? $name : ($d['p_geb'] !== '' ? 'Name unbekannt' : 'Kein Patient erkannt'), 'info' => $info, 't2med' => $d['p_stand'] === 'gefunden', 'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf,
-            'etikett' => match ($d['p_stand']) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', 'hand' => 'Von Hand', 'telefonbuch' => 'Aus dem Telefonbuch', default => 'Patient' }], $mehr . $knopf);
+        $stand = (string)$d['p_stand'];
+        return \PraxisherzModul::patientKarte(['name' => $name !== '' ? $name : ($d['p_geb'] !== '' ? 'Name unbekannt' : 'Kein Patient erkannt'), 'info' => $info, 't2med' => $stand === 'gefunden',
+            'quelle' => $stand === 'telefonbuch' ? 'telefonbuch' : ($stand === 'hand' ? 'hand' : ''), 'akte' => $d['p_nummer'] !== '' && $d['status'] !== 'papierkorb',
+            'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf,
+            'etikett' => match ($stand) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', 'hand' => 'Von Hand', 'telefonbuch' => 'Telefonbuch', default => 'Patient' }], $mehr . $weg);
     }
 
     /** Oben über Dokument und rechter Spalte: Patientenkarte mit „In T2med suchen“ und „Patient ändern“, darunter Auswahl bei mehreren Treffern und Warnungen. */
@@ -218,7 +220,10 @@ final class Ansicht {
         if ($suchen && $hindernis === '') $mehr .= self::form('patient-suchen', $id, '<button class="button ' . ($d['p_stand'] === 'mehrdeutig' ? 'secondary' : 'primary') . ' mit-icon">' . self::ico('suche') . 'In T2med suchen</button>', 'inline');
         $auf = $name === '' && $d['art'] !== 'werbung' && in_array($status, ['offen', 'vidiert'], true);
         if ($darf) $mehr .= '<button type="button" class="button secondary mit-icon" data-dk-pkauf aria-expanded="' . ($auf ? 'true' : 'false') . '">' . self::ico('bearbeiten') . ($name === '' ? 'Patient eintragen' : 'Patient ändern') . '</button>';
-        $o = self::patientKarte($d, $mehr);
+        // Mülltonne rechts: Patient vom Dokument nehmen (leeres Formular „patient“ = entfernt; danach kann neu gewählt werden)
+        $weg = $darf && $name !== '' ? self::form('patient', $id, '<input type="hidden" name="nachname" value=""><input type="hidden" name="vorname" value=""><input type="hidden" name="geburtsdatum" value=""><input type="hidden" name="nummer" value="">'
+            . \PraxisherzModul::patientWeg('Patient vom Dokument nehmen', 'data-loeschen="Patient entfernen?"', 'submit'), 'inline') : '';
+        $o = self::patientKarte($d, $mehr, $weg);
         if ($suchen && $hindernis !== '') $o .= '<p class="dk-klein dk-pkhinweis">' . dk_h($hindernis) . '</p>';
         $passt = $d['p_stand'] === 'gefunden' && !(int)$d['dok_ok'] && $status !== 'papierkorb' ? Wissen::patientPasst($d) : '';
         if ($passt !== '') $o .= '<div class="dk-pruefen" role="alert"><strong>' . self::ico('warnung') . 'Bitte prüfen</strong><p>' . dk_h($passt) . '</p></div>';

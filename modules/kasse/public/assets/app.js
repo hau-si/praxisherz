@@ -214,7 +214,7 @@
       patient: st.patient.name, geburtsdatum: kontakt.geburtsdatum || st.patient.birthdate || '',
       vorname: kontakt.vorname || '', nachname: kontakt.nachname || '', geschlecht: kontakt.geschlecht || '',
       telefon: kontakt.telefon || '', email: kontakt.email || '', adresse: kontakt.adresse || '',
-      ref: Z.besuch || '', leistungen: positionen, zurueck: BASIS, t2med: !!st.t2med,
+      ref: Z.besuch || '', leistungen: positionen, zurueck: BASIS, t2med: !!st.t2med, nummer: String(st.patient.nummer || ''),
     };
     const kodiert = base64url(JSON.stringify(paket));
     if (kodiert.length > 12000) { meldung('Die Liste ist für die Übergabe zu lang. Bitte weniger Positionen wählen.'); return; }
@@ -572,11 +572,14 @@
     const name = String(d.name || '').slice(0, 80), geb = /^\d{4}-\d{2}-\d{2}$/.test(d.geburt || '') ? d.geburt : '';
     if (ersetzen || !feld('free-name').value) feld('free-name').value = name;
     if (ersetzen || !feld('free-birth').value) feld('free-birth').value = geb;
+    // Patientennummer nur aus dem Telefonbuch: damit trägt die Kasse die Zahlung über den automatischen Abgleich in die Akte ein.
+    if (ersetzen || !Z.freiNummer) Z.freiNummer = d.quelle === 'telefonbuch' && /^[0-9]{1,12}$/.test(d.nummer || '') ? String(d.nummer) : '';
+    Z.freiName = name;
   }
   function freiPatientAusTab() {
     try {
       const p = JSON.parse(sessionStorage.getItem('ph-patient') || 'null');
-      if (p && p.quelle) freiPatient({name: p.name, geburt: p.geburtsdatum}, false);
+      if (p && p.quelle) freiPatient({name: p.name, geburt: p.geburtsdatum, quelle: p.quelle, nummer: p.nummer}, false);
     } catch { /* ohne sessionStorage */ }
   }
   window.addEventListener('message', ereignis => {
@@ -958,7 +961,7 @@
     else if (b === 'simulated') zeile('ok', belegName + ' im Testmodus nachgestellt (nichts gedruckt)');
     else if (b === 'unknown') zeile('err', belegName + ': Druck nicht bestätigt', 'Drucker prüfen, bevor erneut gedruckt wird.');
     else if (b) zeile('warte', belegName + ' wird gedruckt …');
-    if (!st.manual && (!st.ohne_akte || st.akte_ohne_aufruf)) {
+    if ((!st.manual && !st.ohne_akte) || st.akte_ohne_aufruf) {
       if (z.doc_status === 'written') zeile('ok', st.fhir_mock ? 'Testdokumentation gespeichert (nichts in T2med geschrieben)' : 'In der T2med-Akte dokumentiert');
       else zeile('warte', 'Noch nicht in der T2med-Akte', st.auto_dokument ? 'wird eingetragen …' : 'mit „' + feld('document').textContent + '“');
     }
@@ -1022,7 +1025,7 @@
       feld('mock-fhir-label').hidden = !st.mock;
       feld('mock-fhir-fail').checked = st.mock_document_fail;
       return [bezahltTitel(z), st.manual ? 'Mit „Vorgang abschließen“ ist die manuelle Zahlung erledigt. In T2med wird nichts dokumentiert.'
-        : st.akte_ohne_aufruf ? 'Mit „Abschließen und in T2med eintragen“ kommt die Zahlung ohne Aufruf aus der Akte in T2med (nur wenn Name und Geburtsdatum dort eindeutig passen).'
+        : st.akte_ohne_aufruf ? 'Mit „Abschließen und in T2med eintragen“ kommt die Zahlung ohne Aufruf aus der Akte in T2med (nur wenn Name und Geburtsdatum – bei Patienten aus dem Telefonbuch auch die Patientennummer – dort eindeutig passen).'
         : st.ohne_akte ? 'Mit „Vorgang abschließen“ ist die Zahlung erledigt. In T2med wird nichts dokumentiert.'
         : 'Mit „Dokumentation in der Akte“ wird die Zahlung in t2med dokumentiert und der Vorgang abgeschlossen.', '✓'];
     }
@@ -1286,7 +1289,8 @@
     const daten = {
       ohne_unterschrift: fehlend.length > 0, services: [...Z.leistungen].sort(), groups: [...Z.kombis].sort(), reasons: begruendungen,
       service_date: feld('service-date').value, manual_amount: feld('manual').value.trim(), method: zahlart(),
-      ...(st.manual ? {patient_name: feld('free-name').value.trim(), patient_birthdate: feld('free-birth').value} : {}),
+      ...(st.manual ? {patient_name: feld('free-name').value.trim(), patient_birthdate: feld('free-birth').value,
+        patient_nummer: Z.freiNummer && feld('free-name').value.trim() === Z.freiName ? Z.freiNummer : ''} : {}),
     };
     // Anfrage samt Schlüssel vor dem Netzaufruf merken; bei verlorener Antwort wird dieselbe wiederverwendet.
     Z.startAnfrage ??= {...daten, request_id: neueId()};

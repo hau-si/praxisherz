@@ -442,7 +442,7 @@ $arzt = ['PRAXISHERZ_BENUTZER' => 'drbeispiel'] + $personen;
 $id = '20261126_091400_000001';
 $o = aufruf($dir, '/telefon/', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check($rc === 0 && str_contains($o, 'Rücksprache mit Arzt') && str_contains($o, '<option value="drbeispiel" selected>Dr. med. Erika Beispiel</option>') && !str_contains($o, 'value="mfa2"'), 'Rücksprache: nur Ärzte zur Wahl');
-check(str_contains($o, 'class="tf-patient"') && str_contains($o, 'Mustermann, Max') && str_contains($o, 'data-akte="4711"') && !str_contains($o, 'Mustermann, Maria') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
+check(str_contains($o, 'class="tf-patient"') && str_contains($o, 'Max Mustermann') && str_contains($o, 'data-pk-nummer="4711"') && str_contains($o, 'pk-marke pk-akte neutral buch') && !str_contains($o, 'Maria Mustermann') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
 check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', [], 0, $personen), 'class="tf-patient"'), 'Patientenkasten nur mit Recht patienten');
 $o = aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-ruecksprache', 'praxisherz-csrf' => $csrf, 'id' => $id, 'an' => 'mfa2', 'frage' => 'x'], 0, $personen);
 check(str_contains($o, 'Bitte auswählen, an wen'), 'Rücksprache nur an Ärzte');

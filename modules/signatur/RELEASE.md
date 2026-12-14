@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.89
+
+- **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Auch der Patient aus T2med hat jetzt „Akte öffnen“ (Klick auf das linke Feld oder den Namen): `starts.nummer` (DB 18), `Start::einloesen` liefert die Patientennummer, `akteSetzen` in `app.js`. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.
+
 ## 0.1.0-beta.88
 
 - **Erklärungen für Team und Praktikum (Auftrag des Nutzers 13.12.2026):** Neue Vorlagenart „Team und Praktikum (Erklärung)“ mit dem Muster

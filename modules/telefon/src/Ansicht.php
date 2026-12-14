@@ -858,7 +858,7 @@ class Ansicht {
         if (!is_array($p) && is_array($ohne)) {
             // ohne Aufruf aus der Akte (Einstellung): eindeutiger Patient aus dem Telefonbuch; T2med prüft Name, Geburtsdatum und Patientennummer noch einmal
             $geb = $ohne['geburt'] !== '' ? 'geb. ' . date('d.m.Y', (int)strtotime($ohne['geburt'])) : '';
-            $o .= \PraxisherzModul::patientKarte(['name' => trim($ohne['vorname'] . ' ' . $ohne['nachname']), 't2med' => true, 'nummer' => ltrim((string)$ohne['nummer'], '0'), 'modul' => 'telefon',
+            $o .= \PraxisherzModul::patientKarte(['name' => trim($ohne['vorname'] . ' ' . $ohne['nachname']), 'quelle' => 'telefonbuch', 'nummer' => ltrim((string)$ohne['nummer'], '0'), 'modul' => 'telefon',
                 'csrf' => self::$csrf, 'info' => implode(' · ', array_filter([$geb, 'Nr. ' . ltrim((string)$ohne['nummer'], '0'), $gewaehlt !== null ? 'aus dem Telefonbuch, von Hand gewählt' : 'aus dem Telefonbuch, passt zu diesem Anliegen']))]);
             return $o . $formular('vorgang-akte', $text . $knopf, 'tf-form tf-breit', ['ohne' => (string)$ohne['nummer']]) . '</section>';
         }
@@ -891,7 +891,7 @@ class Ansicht {
     protected static function patientKasten(array $v, array $treffer, bool $verzeichnis, ?array $gewaehlt = null, bool $darf = false, ?\Closure $formular = null): string {
         $h = 'tf_h';
         tf_modul();
-        $o = '<section class="tf-patient" data-meldung-hier><h3>' . \PraxisherzModul::t2medMarke('Patient aus dem Telefonbuch (T2med)') . ' Patient in T2med</h3>';
+        $o = '<section class="tf-patient" data-meldung-hier><h3>' . self::sym('adressbuch') . ' Patient</h3>';
         if (!$verzeichnis) return $o . '<p class="muted">Das Telefonbuch ist noch leer (Telefon → Telefonbuch → Liste aus T2med einlesen).</p></section>';
         $darf = $darf && $formular !== null;
         $name = trim(self::wert($v['daten']['vorname'] ?? '') . ' ' . self::wert($v['daten']['nachname'] ?? ''));
@@ -910,27 +910,38 @@ class Ansicht {
                 . '" maxlength="100" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
                 . $formular('vorgang-patient', '<input type="hidden" name="nummer" value="" data-tf-pnummer>', 'tf-inline') . '</div>';
         }
+        // Patientenkarte der Basis (blau, „Telefonbuch“): Klick links oder auf den Namen öffnet die Akte über die Patientennummer
+        $karte = static function (array $p, string $info, string $knopf = ''): string {
+            $geb = $p['geburt'] !== '' ? 'geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '';
+            $nr = ltrim((string)$p['nummer'], '0');
+            return \PraxisherzModul::patientKarte(['name' => trim($p['vorname'] . ' ' . $p['nachname']), 'quelle' => 'telefonbuch', 'nummer' => $nr, 'modul' => 'telefon', 'csrf' => self::$csrf,
+                'klasse' => 'tf-pk', 'info' => implode(' · ', array_filter([$geb, $nr !== '' ? 'Nr. ' . $nr : '', $info]))], $knopf);
+        };
         if ($gewaehlt !== null) {
             $st = (array)($v['stand']['patient'] ?? []);
             $info = 'gewählt von ' . (string)($st['name'] ?? '') . (isset($st['zeit']) ? ', ' . self::uhr((int)$st['zeit']) : '');
-            $o .= '<ul class="tf-kandidaten tf-gewaehlt">' . $zeile($gewaehlt, $info, $darf ? $formular('vorgang-patient', '<button type="submit" class="link">Wahl aufheben</button>', 'tf-inline', ['nummer' => '']) : '') . '</ul>';
+            $o .= $karte($gewaehlt, $info, $darf ? $formular('vorgang-patient', \PraxisherzModul::patientWeg('Wahl aufheben', '', 'submit'), 'tf-inline', ['nummer' => '']) : '');
             return $o . ($suche !== '' ? '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>' . $suche . '</details>' : '') . '</section>';
         }
         $sicher = array_values(array_filter($treffer, fn($p) => $p['sicher']));
         $eindeutig = $treffer && count($sicher) === 1 && $sicher[0] === $treffer[0];
+        if ($eindeutig) {
+            // genau ein Treffer mit zwei Merkmalen: gilt von selbst (Regel „Patient wählen“)
+            $o .= $karte($treffer[0], 'passt: ' . self::gruende($treffer[0]['gruende']));
+            if ($suche !== '') $o .= '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>' . $suche . '</details>';
+            return $o . '</section>';
+        }
         if (!$treffer) {
             $o .= '<p class="muted">Kein passender Patient gefunden.' . ($darf ? ' Bitte im Telefonbuch suchen.' : '') . '</p>';
-        } elseif ($eindeutig) {
-            $treffer = array_slice($treffer, 0, 1);   // eindeutig: eine Zeile, „passt: …“ steht am Patienten
         } else {
             $o .= '<p class="muted">Mehrere kommen in Frage – ' . ($darf ? 'bitte den richtigen wählen oder im Telefonbuch suchen.' : 'die Akte des richtigen öffnen.') . '</p>';
         }
         if ($treffer) {
             $o .= '<ul class="tf-kandidaten">';
-            foreach ($treffer as $p) $o .= $zeile($p, 'passt: ' . self::gruende($p['gruende']), $eindeutig ? '' : $waehlenKnopf((string)$p['nummer']));
+            foreach ($treffer as $p) $o .= $zeile($p, 'passt: ' . self::gruende($p['gruende']), $waehlenKnopf((string)$p['nummer']));
             $o .= '</ul>';
         }
-        if ($suche !== '') $o .= $eindeutig ? '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>' . $suche . '</details>' : $suche;
+        if ($suche !== '') $o .= $suche;
         elseif ($name !== '') $o .= '<button type="button" class="link tf-suchen" data-suche="' . $h($name) . '">Im Telefonverzeichnis suchen</button>';
         return $o . '</section>';
     }

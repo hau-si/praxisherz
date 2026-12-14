@@ -170,20 +170,6 @@
     });
   }
 
-  // Akte in T2med öffnen: über die Basis an den Praxisherz-Agent des eigenen PCs.
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest('[data-dk-akte]');
-    if (!a) return;
-    e.preventDefault();
-    a.setAttribute('aria-busy', 'true');
-    fetch('/arbeitsplatz/akte', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
-      body: JSON.stringify({modul: 'dokumente', csrf: csrf, patientennummer: String(a.dataset.dkAkte)})})
-      .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t) || {}; } catch (e2) { j = {}; } return {ok: r.ok, status: r.status, j: j}; }); })
-      .then(function (r) { melde(r.ok ? 'Akte wird in T2med geöffnet (' + (r.j.platz || 'dieser PC') + ').' : (r.j.error || 'Akte öffnen nicht möglich (HTTP ' + r.status + ').'), r.ok, a); })
-      .catch(function () { melde('Keine Verbindung zum Server.', false, a); })
-      .then(function () { a.removeAttribute('aria-busy'); });
-  });
-
   // Dokument fotografieren: jedes Foto im Browser verkleinern (dabei richtig herum drehen), roh schicken, Vorschau als kleine Zeichenfläche.
   var foto = document.querySelector('[data-dk-foto]');
   if (foto) {

@@ -516,6 +516,10 @@ main.modul { max-width: 1400px; }
 .pk-marke.neutral span { color: var(--gruen-9); }
 .pk-marke .pk-herz, .pk-marke.neutral .pk-person { display: block; }
 .pk-marke .pk-person, .pk-marke.neutral .pk-herz { display: none; }
+/* Entwurf A (14.12.2026): Farbe nach Quelle – rot T2med, blau Telefonbuch, grau von Hand; „Akte öffnen“ klein unter dem Etikett */
+.pk-marke.buch { background: var(--blau-1); color: var(--blau-5); }
+.pk-marke.buch span { color: var(--blau-5); }
+.pk-marke small.pk-akte-text { font-size: 12px; font-weight: 600; opacity: .75; margin-top: 1px; }
 .pk-text { display: flex; flex-direction: column; justify-content: center; padding: 10px 16px; flex: 1; min-width: 0; }
 .pk-text strong { font-size: 24px; letter-spacing: -.4px; color: var(--grau-11); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pk-text span { font-size: 13px; color: var(--grau-9); }

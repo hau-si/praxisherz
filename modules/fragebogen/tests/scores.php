@@ -240,6 +240,11 @@ final class TestFhir extends Fhir {
         if ($methode === 'GET') return ['status' => 200, 'body' => ['resourceType' => 'Patient', 'id' => 'pat-7', 'name' => [['given' => ['Max'], 'family' => 'Mustermann']], 'birthDate' => '1955-06-15', 'gender' => 'male']];
         return ['status' => $this->status, 'body' => ['resourceType' => 'Bundle', 'entry' => [['response' => ['status' => $this->status === 200 ? '201 Created' : '500']]]]];
     }
+    public array $ohneAkte = [];
+    public function kontextOhneAkte(array $zugang, array $patient): array {
+        $this->ohneAkte[] = [$zugang['token'], $patient];
+        return ['kontext' => 'ga-' . $patient['nummer'], 'patient' => ['id' => 'pat-9', 'nummer' => $patient['nummer']]];
+    }
 }
 $fhir = new TestFhir();
 $start = Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'geheimes-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'schema' => 'praxisherz-scores'], $fhir, 'praxis.example.org', $jetzt);
@@ -268,6 +273,24 @@ check(count($fhir->anfragen) === 1 && $fhir->anfragen[0]['token'] === 'geheimes-
 check(array_column(Mappe::verlauf($k, $pt['schluessel']), 'abgelegt') === [$jetzt + 20, $jetzt + 20], 'als abgelegt vermerkt');
 check($wirft(static fn() => Mappe::ablegen($k, $fhir, $pt, [$z1['id']], $jetzt + 30), InvalidArgumentException::class, 'nichts abzulegen'), 'nicht doppelt ablegen');
 check($wirft(static fn() => Mappe::patient(['kontext' => 'ctx-1'], $jetzt + Start::KONTEXT_DAUER + 1), InvalidArgumentException::class), 'Kontext nach 4 Stunden abgelaufen');
+
+// Patient aus dem Telefonbuch: Ablegen über den automatischen Abgleich (Patientennummer + Geburtsdatum), nur mit Einstellung „ohne_akte“ und Zugang der Basis
+$pb = Mappe::patient(['name' => 'Max Mustermann', 'geburtsdatum' => '1955-06-15', 'nummer' => '004711', 'quelle' => 'telefonbuch', 'geschlecht' => 'm'], $jetzt);
+$ph = Mappe::patient(['name' => 'Max Mustermann', 'geburtsdatum' => '1955-06-15', 'nummer' => '4711', 'quelle' => 'hand'], $jetzt);
+check($pb['nummer'] === '4711' && $ph['nummer'] === '' && $pb['schluessel'] === $ph['schluessel'], 'Nummer nur aus dem Telefonbuch, gleicher Verlauf wie von Hand');
+$zb = Mappe::speichern($k, $pb, $score, $antworten, 'Erika', $jetzt + 40);
+check(!Mappe::ablegbar($pb) && $wirft(static fn() => Mappe::ablegen($k, $fhir, $pb, [$zb['id']], $jetzt + 41), InvalidArgumentException::class, 'in T2med öffnen'), 'ohne Einstellung: nicht ablegbar');
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1', 'ohne_akte' => '1']);
+check(Mappe::ablegbar($pb) && !Mappe::ablegbar($ph) && $wirft(static fn() => Mappe::ablegen($k, $fhir, $pb, [$zb['id']], $jetzt + 42), InvalidArgumentException::class, 'in T2med öffnen'), 'ohne Zugang der Basis: nichts');
+mkdir("$dir/zugang");
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/fragebogen.json", 'lanr' => '123456789']]));
+file_put_contents("$dir/zugang/fragebogen.json", json_encode(['token' => 'zugang-sc', 'bis' => time() + 600, 'base_url' => 'https://t2med.example.org/fhir']));
+$k = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'erika'], "$dir/verbindungen", "$dir/schluessel");
+$fhir->anfragen = [];
+check(Mappe::ablegen($k, $fhir, $pb, [$zb['id']], $jetzt + 43) === 1, 'Telefonbuch-Patient abgelegt');
+check($fhir->ohneAkte[0][0] === 'zugang-sc' && $fhir->ohneAkte[0][1]['nummer'] === '4711' && $fhir->ohneAkte[0][1]['nachname'] === 'Mustermann' && $fhir->ohneAkte[0][1]['geburtsdatum'] === '1955-06-15'
+    && $fhir->anfragen[0]['token'] === 'zugang-sc' && $fhir->anfragen[0]['body']['entry'][0]['resource']['identifier'][0]['value'] === 'ga-4711', 'Kontext aus Nummer und Geburtsdatum, Token der Basis');
+Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
 
 // ---- Löschfristen ----------------------------------------------------------------------------------------------------------
 Mappe::aufraeumen($jetzt + 300 * 86400);

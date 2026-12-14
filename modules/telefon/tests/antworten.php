@@ -174,8 +174,10 @@ check(Akte::ohneAkteTreffer($v, [$tb, ['nachname' => 'Mustermann', 'sicher' => t
 check(Akte::ohneAkteTreffer($v, [['sicher' => false] + $tb]) === null, 'nur ein Merkmal: keiner');
 check(Akte::ohneAkteTreffer($v, [['geburt' => '1960-02-02'] + $tb]) === null && Akte::ohneAkteTreffer($v, [['nummer' => ''] + $tb]) === null, 'anderes Geburtsdatum oder ohne Nummer: keiner');
 check(Akte::ohneAkteTreffer(['daten' => ['nachname' => 'Mustermann']] + $v, [$tb]) === null, 'Anliegen ohne Geburtsdatum und Treffer nicht über die Nummer: keiner');
+Ansicht::$csrf = 'tok';   // sonst öffnet die Karte keine Akte (setzt im Betrieb public/index.php)
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['ohne' => $tb], 'sms' => ['bereit' => false]], null, null);
-check(str_contains($html, 'aus dem Telefonbuch') && str_contains($html, 'name="ohne" value="04711"') && str_contains($html, 'In die Akte schreiben und erledigt'), 'Eintrag ohne Aufruf am Anliegen');
+check(str_contains($html, 'aus dem Telefonbuch') && str_contains($html, 'name="ohne" value="04711"') && str_contains($html, 'In die Akte schreiben und erledigt')
+    && str_contains($html, 'pk-marke pk-akte neutral buch') && !str_contains($html, 'pk-herz'), 'Eintrag ohne Aufruf am Anliegen (Karte „Telefonbuch“, kein T2med-Herz)');
 // Patient von Hand wählen (Regeln: docs/MODUL-GESTALTUNG.md „Patient wählen“): mehrere Treffer ⇒ „Diesen wählen“ und Suchfeld im Telefonbuch
 $tb2 = ['nummer' => '815', 'vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '1962-05-06', 'sicher' => false, 'gruende' => ['nummer' => true]];
 $c = ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false], 'verzeichnis' => true, 'darf_waehlen_patient' => true];
@@ -185,7 +187,8 @@ check(str_contains($html, 'Mehrere kommen in Frage') && substr_count($html, 'Die
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['darf_waehlen_patient' => false] + $c + ['patienten' => [['sicher' => false] + $tb, $tb2]], null, null);
 check(!str_contains($html, 'Diesen wählen') && !str_contains($html, 'data-tf-psuche'), 'ohne Recht keine Wahl');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb]], null, null);
-check(!str_contains($html, 'Diesen wählen') && str_contains($html, '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>'), 'eindeutig: Suche zugeklappt');
+check(!str_contains($html, 'Diesen wählen') && str_contains($html, '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>') && str_contains($html, 'pk-marke pk-akte neutral buch')
+    && str_contains($html, 'passt: ') && !str_contains($html, 'title="Wahl aufheben"'), 'eindeutig: Karte „Telefonbuch“, Suche zugeklappt');
 Verzeichnis::speichern(0, ['vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '06.05.1962', 'nummer' => '815', 'tel' => ['0170 7654321']], 'patient');
 wirft(fn() => Vorgaenge::patientWaehlen($k, $id, '999'), 'unbekannte Nummer', 'nicht (eindeutig) im Telefonbuch');
 check(Vorgaenge::patientWaehlen($k, $id, '0815') === 'Mustermann, Moritz (Nr. 815)', 'gewählt');
@@ -197,7 +200,8 @@ check(($gw['nummer'] ?? '') === '815' && str_contains(json_encode(Vorgaenge::kom
 check(Akte::ohneAkteTreffer($v, [$tb], $gw) === $gw && Akte::ohneAkteTreffer($v, [], ['geburt' => ''] + $gw) === null, 'gewählter Patient gilt ohne Aufruf (mit Geburtsdatum)');
 check(Akte::passtZu($v, ['nummer' => '815', 'vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '1962-05-06'], $gw) && !Akte::passtZu($v, $p, $gw) && Akte::passtZu($v, $p, null), 'Akte: gewählter Patient über die Nummer');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb], 'gewaehlt' => $gw], null, null);
-check(str_contains($html, 'tf-gewaehlt') && str_contains($html, 'Mustermann, Moritz') && str_contains($html, 'gewählt von Anna Muster') && str_contains($html, 'Wahl aufheben') && !str_contains($html, 'passt: '), 'gewählter Patient am Anliegen');
+check(str_contains($html, 'patient-karte mit-akte tf-pk') && str_contains($html, 'pk-marke pk-akte neutral buch') && str_contains($html, 'data-pk-nummer="815"') && str_contains($html, 'Moritz Mustermann')
+    && str_contains($html, 'gewählt von Anna Muster') && str_contains($html, 'title="Wahl aufheben"') && !str_contains($html, 'passt: ') && !str_contains($html, 'tag t2med'), 'gewählter Patient am Anliegen: Karte „Telefonbuch“ mit Mülltonne');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['akte' => ['patient' => $p], 'gewaehlt' => $gw] + $c, null, null);
 check(str_contains($html, 'anderer Patient') && str_contains($html, 'gewählt: Mustermann, Moritz, Nr. 815'), 'Akte des anderen Patienten: Warnung mit Wahl');
 check(Vorgaenge::patientWaehlen($k, $id, '') === '' && Vorgaenge::gewaehlt($k, Vorgaenge::liste($k, 'offen')[0]) === null, 'Wahl aufgehoben');

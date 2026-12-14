@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.130
+
+- **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Patient aus dem Telefonbuch in der freien Eingabe: blaues Feld „Telefonbuch“ mit „Akte öffnen“ (`#pk-akte-text`). Die Kasse merkt die Patientennummer (`visits.patient_nummer`, nur mit Geburtsdatum); mit der Einstellung „Zahlung … auch ohne Aufruf aus der Akte“ (`invoice_inbox.ohne_akte`) schreibt „Dokumentation in der Akte“ auch für diese Patienten über den automatischen Abgleich (`App::buchKontext`, `PraxisherzFhir::kontextOhneAkte`; Patient von Hand ohne Nummer nie). Die Übergabe an Signatur nimmt die Nummer mit. Test `tests/ohne-akte.php`. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.
+
 ## 2.3.4-beta.129
 
 - **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** Die Patientenübergabe aus der Signatur nimmt nur noch Fassung 2 an (verschlüsselt, höchstens 2 Minuten); die frühere Klartext-Datei `<code>.json` älterer Signatur-Fassungen wird abgelehnt. Nur mit Tests geprüft, nicht auf der VM.

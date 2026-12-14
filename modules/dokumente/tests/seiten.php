@@ -99,7 +99,7 @@ $s = aufruf($dir, $fehler, 'anna');
 check(str_contains($s, 'role="alert"') && str_contains($s, 'TT.MM.JJJJ'), 'Fehlermeldung wird angezeigt');
 check(!str_contains(aufruf($dir, '/dokumente/?fehler=Boese&s=' . str_repeat('a', 32), 'anna'), 'Boese'), 'fremde Meldung wird nicht angezeigt');
 $s = aufruf($dir, '/dokumente/?id=1&ok=gespeichert', 'anna');
-check(str_contains($s, 'KH Klinikum Beispielstadt') && str_contains($s, 'name="kurz"') && str_contains($s, "Mustermann, Max") && str_contains($s, "class=\"dk-dringend\"") && str_contains($s, 'Neue Krebsdiagnose') && str_contains($s, 'data-dk-akte="4711"')
+check(str_contains($s, 'KH Klinikum Beispielstadt') && str_contains($s, 'name="kurz"') && str_contains($s, "Mustermann, Max") && str_contains($s, "class=\"dk-dringend\"") && str_contains($s, 'Neue Krebsdiagnose') && str_contains($s, 'data-pk-nummer="4711"') && str_contains($s, 'Akte öffnen') && str_contains($s, 'title="Patient vom Dokument nehmen"')
     && str_contains($s, "Gespeichert.") && str_contains($s, "patient-karte") && str_contains($s, "data-dringend=\"1\""), 'Angaben, Patient und Dringend in der Ansicht');
 $s = aufruf($dir, '/dokumente/hinweise', 'anna');
 $h = json_decode(strstr($s, "\n#CODE", true), true)['hinweise'];
@@ -123,7 +123,10 @@ check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_co
 check(str_contains($sa, 'data-dk-psuche') && str_contains($sa, 'data-dk-psuche-feld value="Mustermann Max"') && str_contains($sa, 'data-dk-phandfelder') && str_contains($sa, 'name="quelle" value=""'), 'Patient: Suchfeld für das Telefonbuch, Felder von Hand dahinter');
 check(preg_match('/name="datum" value="2026-12-08" type="date"/', $sa) === 1, 'Datum des Dokuments als Datumsfeld (Tasten h, g, m, + und −)');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'quelle' => 'telefonbuch'])), 'ok=')
-    && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Aus dem Telefonbuch'), 'Patient aus dem Telefonbuch gewählt');
+    && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'pk-marke pk-akte neutral buch'), 'Patient aus dem Telefonbuch gewählt (blaue Karte, Akte öffnen)');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => '', 'vorname' => '', 'geburtsdatum' => '', 'nummer' => ''])), 'ok=')
+    && !str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'data-pk-nummer="4711"'), 'Mülltonne: Patient vom Dokument genommen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'quelle' => 'telefonbuch'])), 'ok='), 'wieder gewählt');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '', 'quelle' => 'telefonbuch'])), 'ok=') && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Von Hand'), 'ohne Patientennummer gilt es als von Hand');
 aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711']);
 $a = aufruf($dir, '/dokumente/?id=1', 'anna');

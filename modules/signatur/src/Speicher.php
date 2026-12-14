@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 17;
+    public const VERSION = 18;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -225,6 +225,11 @@ final class Speicher {
             // Erklärungen für Team und Praktikum (Modul Personal): Muster einmal anlegen; neue Installationen bekommen es mit den anderen Mustern.
             [$art, $titel, $text] = Seite::TEAM_MUSTER;
             $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert) VALUES (?, ?, ?, 1, 1, ?)')->execute([$art, $titel, $text, time()]);
+        }
+        if ($v < 18) {
+            // Patientennummer aus T2med beim Start: Klick auf das Herz der Patientenkarte öffnet die Akte (gleich in allen Modulen).
+            $spalten = array_column($pdo->query('PRAGMA table_info(starts)')->fetchAll(), 'name');
+            if (!in_array('nummer', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN nummer TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();

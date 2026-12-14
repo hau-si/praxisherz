@@ -27,6 +27,7 @@ function konfig(string $state, bool $ohneAkte): Config {
     $v['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
     $v['fhir'] = ['mode' => 'live', 'base_url' => 'https://t2med.test/aps/fhir/api/r4', 'launch_urls' => ['https://t2med.test/aps/fhir/api/r4'], 'api_key' => 'f', 'entry_code' => 'ZAHLUNG', 'ca_file' => ''];
     $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14, 'ohne_akte' => $ohneAkte];
+    $v['practice'] = ['name' => 'Praxis Beispiel', 'street' => 'Musterstraße 1', 'city' => '12345 Musterstadt'];
     return new Config($v);
 }
 function besuch(App $app, string $url): array {
@@ -112,6 +113,24 @@ try {
     $http->status = 503;
     [$v, , $z] = bar($app, 'RE2026-0107', 'Erika Musterfrau', '1980-04-12');
     check(str_contains($app->document($v, $z['id'])['error_message'], 'ungeklärt'), 'unklarer Ausgang: in der Akte nachsehen');
+    // 7. Freie Eingabe mit Patient aus dem Telefonbuch: Suche mit Name und Geburtsdatum, Patientennummer muss passen.
+    $http->status = 200; $http->aufrufe = [];
+    $gesucht = [];
+    $app->kontextOhneAkte = function (array $zugang, array $p) use (&$gesucht): string { $gesucht[] = $p; return 'kb-1'; };
+    [$mv, $mb] = besuch($app, $app->manualOpen()['url']);
+    $app->saveService($mv, ['label' => 'Attest', 'price' => '15,00']);
+    $ids = $app->db->query('SELECT id FROM services')->fetchAll(PDO::FETCH_COLUMN);
+    check($app->state($mv, $mb)['akte_ohne_aufruf'] === false, 'freie Eingabe ohne Patient: kein Eintrag angekündigt');
+    $z = $app->start($mv, ['services' => $ids, 'request_id' => App::id(), 'method' => 'cash', 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1980-04-12', 'patient_nummer' => '004711']);
+    $mv = $app->visit($mb, $mv['id']);
+    check($mv['patient_nummer'] === '4711' && $app->state($mv, $mb)['akte_ohne_aufruf'] === true, 'Telefonbuch-Patient: Eintrag angekündigt');
+    $d = $app->document($mv, $z['id']);
+    check($d['error_message'] === '' && $http->aufrufe === [['zugang-2', 'kb-1']] && $gesucht === [['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '1980-04-12', 'nummer' => '4711']], 'freie Eingabe über die Patientennummer: ' . json_encode([$d, $gesucht, $http->aufrufe]));
+    // ohne Patientennummer (von Hand) nur abschließen
+    [$mv, $mb] = besuch($app, $app->manualOpen()['url']);
+    $z = $app->start($mv, ['services' => $ids, 'request_id' => App::id(), 'method' => 'cash', 'patient_name' => 'Jonas Probe', 'patient_birthdate' => '1991-09-03']);
+    $http->aufrufe = [];
+    check($app->document($app->visit($mb, $mv['id']), $z['id'])['error_message'] === '' && $http->aufrufe === [], 'freie Eingabe von Hand: nichts an T2med');
     echo "Kasse: Zahlung ohne Aufruf aus der Akte in Ordnung.\n";
 } finally {
     foreach ($dirs as $d) if (is_dir($d)) exec('rm -rf ' . escapeshellarg($d));

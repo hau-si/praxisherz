@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.315",
+    "punkte": [
+      {
+        "titel": "Patient überall gleich",
+        "text": "Der Patient steht in allen Modulen gleich oben: rot mit Herz, wenn er aus T2med kommt, blau „Telefonbuch“, wenn Sie ihn im Telefonbuch gewählt haben, grau „Von Hand“. Ein Klick auf das linke Feld öffnet die Akte, die Mülltonne rechts nimmt den Patienten heraus. Ohne Patienten suchen Sie ihn direkt in der Karte.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.314",
     "punkte": [
       {

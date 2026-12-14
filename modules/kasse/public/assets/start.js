@@ -63,6 +63,7 @@ function patientKarte() {
   const akte = ausT2med && /^[1-9][0-9]{0,11}$/.test(d.nummer || '');
   karte.classList.toggle('mit-akte', akte);
   $('pk-marke').disabled = $('pk-name-knopf').disabled = !akte;
+  $('pk-akte-text').hidden = !akte;
   $('pk-tabs').hidden = !(a && a.rechnungen > 0);
   document.querySelectorAll('.pk-tab').forEach(b => b.setAttribute('aria-pressed', String(!!a && b.dataset.tab === (a.tab || 'rechnung'))));
   $('pk-weg').hidden = !p || !ausT2med;
@@ -73,7 +74,7 @@ function patientKarte() {
 // Auswahl in allen Modulen). Die Wahl füllt Name und Geburtsdatum der freien Eingabe; in die Akte schreibt die freie Eingabe nie.
 let wahl = null;
 function freiOffen() { return /[?&]neu=1/.test(String($('work').getAttribute('src') || '')); }
-function freiMelden(p) { try { $('work').contentWindow.postMessage({typ: 'ks-frei-patient', name: p ? p.name : '', geburt: p ? p.geburtsdatum : ''}, location.origin); } catch { /* Ansicht lädt noch */ } }
+function freiMelden(p) { try { $('work').contentWindow.postMessage({typ: 'ks-frei-patient', name: p ? p.name : '', geburt: p ? p.geburtsdatum : '', quelle: p ? p.quelle : '', nummer: p ? p.nummer : ''}, location.origin); } catch { /* Ansicht lädt noch */ } }
 function wahlZeigen(an) {
   const box = $('pk-wahl');
   if (!box) return;

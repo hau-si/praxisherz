@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.315
+
+- **Patientenkarte einheitlich nach Quelle (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** `PraxisherzModul::patientKarte` bzw.
+  `Praxisherz.patientKarte` mit `quelle` telefonbuch|hand: T2med rot mit Herz, Telefonbuch blau mit Buch (`.pk-marke.buch`), von Hand grau; mit
+  Patientennummer steht „Akte öffnen“ klein im linken Feld, Klick auf Feld oder Name öffnet die Akte. Die leere Karte der Patientenwahl zeigt eine Lupe.
+  `core.css?v=91`, `core.js?v=41`. Regeln in `docs/MODUL-GESTALTUNG.md`. Angepasst: Kasse beta.130, Signatur beta.89, Sono beta.35, Fragebogen beta.70
+  (Scores), Telefon beta.112, Dokumente beta.19. Nur mit Tests und in der Vorschau geprüft, nicht mit echtem T2med und nicht auf der VM.
+- „Neu in Praxisherz“: einheitliche Patientenkarte.
+
 ## 0.22.0-beta.314
 
 - **Gemeinsames Suchfeld für Patienten aus dem Telefonbuch (Wunsch des Nutzers 14.12.2026):** `Praxisherz.telefonbuchSuche(feld, {waehlen, ohne, nichts,

@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.70
+
+- **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Die Seite Scores nimmt die Patientenwahl der Basis (Suche im Telefonbuch, „Von Hand“, Patient gilt für den ganzen Tab) statt eigener Felder; übrig bleibt die Wahl des Geschlechts für Formeln. Mit der Einstellung „ohne Aufruf aus der Akte“ legt „In T2med ablegen“ Scores von Patienten aus dem Telefonbuch über den automatischen Abgleich ab (Patientennummer + Geburtsdatum, `Mappe::ablegbar`, `Mappe::ablegen`). Test `tests/scores.php`. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.
+
 ## 0.1.0-beta.69
 
 - **Anmeldung zur Lehrpraxis nur mit E-Mail-Adresse (Wunsch des Nutzers 14.12.2026):** Ist beim Schicken nur das Muster „Anmeldung Lehrpraxis“

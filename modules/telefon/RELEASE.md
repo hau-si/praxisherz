@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.112
+
+- **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Im Anliegen steht der gewählte oder eindeutig erkannte Patient aus dem Telefonbuch als blaue Karte „Telefonbuch“ (Klick öffnet die Akte, Mülltonne = Wahl aufheben); kein rotes T2med-Herz mehr für Telefonbuch-Daten, auch nicht beim Akteneintrag ohne Aufruf aus der Akte. Mehrere Treffer bleiben eine Liste mit „Diesen wählen“. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.
+
 ## 0.1.0-beta.111
 
 - **Patient zum Anliegen wählen (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt, gleiche Auswahl wie in Dokumente):** Kommen mehrere Patienten

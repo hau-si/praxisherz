@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.35
+
+- **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Untersuchungen mit einem Patienten aus dem Telefonbuch merken die Quelle (`quelle = telefonbuch`, Feld `pquelle` beim Anlegen) und zeigen die blaue Karte „Telefonbuch“; mit Patientennummer öffnet ein Klick die Akte – auch bei Patienten von Hand. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.
+
 ## 0.1.0-beta.34
 
 - **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** Die frühere Einstellung `akte_tiff` wird nicht mehr bei jedem Aufruf gelesen; die Datenbank-Migration (DB 7) übernimmt sie einmal als „Bilder zusätzlich als TIFF“ und löscht sie. Nur mit Tests geprüft, nicht auf der VM.
