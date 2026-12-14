@@ -120,6 +120,12 @@ check(!str_contains($s, 'data-dk-aktionen') && !str_contains($s, 'data-dk-pkauf'
 $sa = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
     && substr_count($sa, '<details class="dk-akt">') >= 3 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-fold dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
+check(str_contains($sa, 'data-dk-psuche') && str_contains($sa, 'data-dk-psuche-feld value="Mustermann Max"') && str_contains($sa, 'data-dk-phandfelder') && str_contains($sa, 'name="quelle" value=""'), 'Patient: Suchfeld für das Telefonbuch, Felder von Hand dahinter');
+check(preg_match('/name="datum" value="2026-12-08" type="date"/', $sa) === 1, 'Datum des Dokuments als Datumsfeld (Tasten h, g, m, + und −)');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'quelle' => 'telefonbuch'])), 'ok=')
+    && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Aus dem Telefonbuch'), 'Patient aus dem Telefonbuch gewählt');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '', 'quelle' => 'telefonbuch'])), 'ok=') && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Von Hand'), 'ohne Patientennummer gilt es als von Hand');
+aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711']);
 $a = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($a, 'data-dk-lesekopf') && !str_contains($a, 'data-dk-gesehen') && str_contains($a, '<details class="card dk-karte dk-fold" data-dk-angaben>') && str_contains($a, 'data-dk-listeknopf') && str_contains($a, 'dk-weit'), 'Lesemodus der Anmeldung ohne „Gesehen“');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => '1', 'arzt' => 'erika', 'frage' => 'Termin vorziehen?'])), 'ok=vorgelegt'), 'vorlegen');

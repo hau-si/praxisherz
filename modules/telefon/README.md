@@ -32,7 +32,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Snom-Telefone:** Tasten für alle oder je Telefon (Lampe einer Nebenstelle, Kurzwahl, Warteschlange an/ab, Bitte nicht stören, Rufumleitung,
   Heranholen, Parkplätze), Firmware je Modell
   zentral bereitstellen. Warteschlange an/ab geht auch im Browser für das Telefon des Arbeitsplatzes.
-- **Telefonbuch:** feste Nummern (Apotheken, Labor, Pflegedienste …) mit Gruppen, dazu die Patienten. Die Patienten kommen aus einer CSV-Liste der Patientensuche von T2med
+- **Telefonbuch:** feste Nummern (Apotheken, Labor, Pflegedienste …) mit Gruppen, dazu die Patienten. Die Patienten kommen mit Patientennummer, Namen, Geburtsdatum, Telefonnummern und E-Mail-Adresse aus einer CSV-Liste der Patientensuche von T2med
   (Telefonbuch → Liste aus T2med einlesen; Datei auswählen oder auf die Fläche ziehen, auch sehr lange Listen mit 80 000 Patienten, mit Fortschrittsbalken): erst Vorschau, dann einlesen; bei eigenen Änderungen wählen Sie für alle „übernehmen“, „verwerfen“ oder „zusammenführen“.
   Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche; gespeichert werden nur Name, Geburtsdatum, Patientennummer und Telefonnummern.
 - **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten (auch stundenweise Schließungen: Ansage nur in diesen Stunden).

@@ -183,7 +183,7 @@ final class Ki {
         $a = self::auswerten($antwort);
         $felder = $a['angaben'] + ['kern' => (string)json_encode($a['kern'], JSON_UNESCAPED_UNICODE), 'ki_stand' => 'ok', 'ki_fehler' => '', 'ki_zeit' => time(), 'ki_versuche' => (int)$d['ki_versuche'] + 1];
         // Ein von Hand eingetragener oder in T2med gefundener Patient bleibt.
-        if (!in_array($d['p_stand'], ['hand', 'gefunden'], true)) {
+        if (!in_array($d['p_stand'], ['hand', 'telefonbuch', 'gefunden'], true)) {
             $p = $a['patient'];
             $felder += ['p_vorname' => $p['vorname'], 'p_nachname' => $p['nachname'], 'p_geb' => $p['geburtsdatum'], 'p_nummer' => '', 'p_pid' => '', 'p_treffer' => '',
                 'p_stand' => $p['nachname'] !== '' || $p['vorname'] !== '' ? 'ki' : ''];

@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.109
+
+- **Telefonbuch mit E-Mail-Adresse (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Beim Einlesen der CSV-Liste aus T2med speichert das
+  Telefonbuch zu Patientennummer, Vorname, Nachname, Geburtsdatum und Telefonnummern jetzt auch die E-Mail-Adresse (Spalte „E-Mail“, auch
+  „E-Mail-Adresse“; nur gültige Adressen, klein geschrieben). Spalte `patienten.email` (Fassung 3 der Datei `t2med/patienten.sqlite`), Feld
+  „E-Mail-Adresse“ am Patienten im Telefonbuch (von Hand änderbar).
+- Abgleich: Die E-Mail-Adresse zählt beim Vergleich mit. Zusammenführen nimmt die Adresse aus T2med; fehlt sie dort, bleibt die eigene. Patienten
+  ohne Adresse in der Liste gelten nicht als geändert (Prüfsumme wie bisher). Die Patientenwahl der anderen Module liefert weiter keine Kontaktdaten.
+- Nicht mit einer echten Liste aus T2med geprüft (Spaltenname „E-Mail“ wie im Testbeispiel), nicht auf der VM.
+
 ## 0.1.0-beta.108
 
 - **Akte des Anrufers am Arbeitsplatz (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Klingelt ein Telefon, das unter „Anrufe“ →

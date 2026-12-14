@@ -46,8 +46,8 @@ wirft(fn() => Verzeichnis::speichern($apo, ['nachname' => 'X'], 'patient'), 'Art
 
 // ---- CSV aus T2med ----------------------------------------------------------------------------------------------------
 $kopf = 'Patientennummer;Anrede;Titel;Namensvorsatz;Namenszusatz;Vorname;Nachname;Geburtsdatum;Geburtsort;Geschlecht;Verstorben;Sterbedatum;"E-Mail";"Telefon (Privat)";"Telefon (Mobil)";"Telefon (Arbeit)";"Telefon (Sonstiges)";Hausarzt';
-$zeile = fn(string $nr, string $vor, string $nach, string $geb, string $privat = '', string $mobil = '', string $arbeit = '', string $tot = '', string $vorsatz = '') =>
-    "$nr;;;$vorsatz;;$vor;\"$nach\";\"$geb\";;;;$tot;\"test@example.org\";\"$privat\";\"$mobil\";\"$arbeit\";;";
+$zeile = fn(string $nr, string $vor, string $nach, string $geb, string $privat = '', string $mobil = '', string $arbeit = '', string $tot = '', string $vorsatz = '', string $mail = 'test@example.org') =>
+    "$nr;;;$vorsatz;;$vor;\"$nach\";\"$geb\";;;;$tot;\"$mail\";\"$privat\";\"$mobil\";\"$arbeit\";;";
 $csv = fn(array $z) => "\xEF\xBB\xBF" . $kopf . "\n" . implode("\n", $z) . "\n";
 wirft(fn() => Verzeichnis::csvLesen("Name;Telefon\nA;1\n"), 'fremde Datei', 'Patientennummer');
 wirft(fn() => Verzeichnis::csvLesen("PK\x03\x04xx"), 'Excel-Datei', 'CSV');
@@ -59,6 +59,11 @@ check($l['zeilen'][4711]['geburt'] === '1970-01-01' && $l['zeilen'][4711]['numme
 check($l['zeilen'][4712]['nachname'] === 'Musterfrau; geb. "Beispiel"' || str_contains($l['zeilen'][4712]['nachname'], 'Musterfrau'), 'Anführungszeichen');
 check($l['zeilen'][4712]['nummern'][0]['original'] === '2345678901', 'Nummer bleibt, wie sie in T2med steht (keine 0 ergänzt)');
 check($l['zeilen'][4714]['nachname'] === 'von Berg', 'Namensvorsatz');
+check($l['zeilen'][4711]['email'] === 'test@example.org', 'E-Mail-Adresse gelesen');
+$l2 = Verzeichnis::csvLesen($csv([$zeile('4715', 'Ida', 'Ohne', '01.01.1980', '030 1234589', '', '', '', '', 'keine-adresse'), $zeile('4716', 'Ben', 'Gross', '01.01.1981', '030 1234588', '', '', '', '', 'Ben.Gross@Example.org')]));
+check($l2['zeilen'][4715]['email'] === '' && $l2['zeilen'][4716]['email'] === 'ben.gross@example.org', 'ungültige E-Mail fällt weg, gültige klein geschrieben');
+$l3 = Verzeichnis::csvLesen("Patientennummer;Vorname;Nachname;E-Mail-Adresse;Telefon (Privat)\n4717;Lea;Probe;lea@example.org;030 1234587\n");
+check($l3['zeilen'][4717]['email'] === 'lea@example.org', 'Spalte „E-Mail-Adresse“');
 $win = mb_convert_encoding($kopf . "\n" . $zeile('4720', 'Jürgen', 'Groß', '02.02.1960', '030 1234599') . "\n", 'Windows-1252', 'UTF-8');
 check(Verzeichnis::csvLesen($win)['zeilen'][4720]['vorname'] === 'Jürgen', 'Windows-Zeichensatz (aus Excel gespeichert)');
 
@@ -73,6 +78,7 @@ $v = Verzeichnis::abgleich(true);
 check(Verzeichnis::stand()['patienten'] === 4 && Verzeichnis::stand()['fest'] === 2 && !Verzeichnis::importOffen() && Verzeichnis::stand()['zeit'] > 1, 'eingelesen, feste Nummern unberührt, Datei gelöscht');
 check(Verzeichnis::nachNummer('0170 1234567')['nummer'] === '4711' && Verzeichnis::eintrag(1)['id'] === 'fhir-1', 'bestehender Eintrag ergänzt, nicht doppelt');
 check(Verzeichnis::nachNummer('030 1234582')['nachname'] === 'Probe', 'fehlender Patient bleibt');
+check(Verzeichnis::suchen('berg')[0]['email'] === 'test@example.org' && Verzeichnis::eintrag((int)Verzeichnis::nachNummer('0170 1234567')['rid'])['email'] === 'test@example.org', 'E-Mail-Adresse im Telefonbuch gespeichert');
 
 // ---- Von Hand ändern, erneut einlesen ---------------------------------------------------------------------------------
 $max = (int)Verzeichnis::nachNummer('0170 1234567')['rid'];
@@ -80,7 +86,9 @@ Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'g
 $e = Verzeichnis::eintrag($max);
 check((int)$e['hand'] === 1 && $e['nummer'] === '4711' && count($e['nummern']) === 3, 'von Hand geändert, Patientennummer aus T2med bleibt');
 wirft(fn() => Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1.13.1970'], 'patient'), 'falsches Datum', 'TT.MM.JJJJ');
-$neu = Verzeichnis::speichern(0, ['vorname' => 'Nora', 'nachname' => 'Neu', 'geburt' => '02.02.2001', 'nummer' => '', 'tel' => ['0172 1234571']], 'patient');
+wirft(fn() => Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'email' => 'kein@'], 'patient'), 'falsche E-Mail', 'E-Mail');
+$neu = Verzeichnis::speichern(0, ['vorname' => 'Nora', 'nachname' => 'Neu', 'geburt' => '02.02.2001', 'nummer' => '', 'email' => 'nora@example.org', 'tel' => ['0172 1234571']], 'patient');
+check(Verzeichnis::eintrag($neu)['email'] === 'nora@example.org', 'E-Mail von Hand eingetragen');
 wirft(fn() => Verzeichnis::speichern(0, ['vorname' => 'Doppelt', 'nachname' => 'Nummer', 'nummer' => '4712'], 'patient'), 'Patientennummer doppelt', 'steht schon');
 // T2med unverändert: keine Rückfrage, eigene Nummer bleibt
 Verzeichnis::importAblegen($erste);
@@ -115,7 +123,7 @@ $dritte = $csv([$zeile('4711', 'Maximilian', 'Mustermann', '01.01.1970', '030 12
 Verzeichnis::importAblegen($dritte);
 $v = Verzeichnis::abgleich(true, 'beide');
 $e = Verzeichnis::eintrag($max);
-check($e['vorname'] === 'Maximilian' && array_column($e['nummern'], 'original') === ['030 1234580', '0170 1234571', '0170 1234567', '0171 1234500'] && (int)$e['hand'] === 1, 'zusammenführen: Name aus T2med, Nummern beider Seiten: ' . json_encode($e));
+check($e['vorname'] === 'Maximilian' && array_column($e['nummern'], 'original') === ['030 1234580', '0170 1234571', '0170 1234567', '0171 1234500'] && (int)$e['hand'] === 1 && $e['email'] === 'test@example.org', 'zusammenführen: Name und E-Mail aus T2med, Nummern beider Seiten: ' . json_encode($e));
 check($v['fehlen'] === 2 && Verzeichnis::suchen('berg') !== [], 'fehlende bleiben ohne Haken');
 // übernehmen + Fehlende entfernen
 $vierte = $csv([$zeile('4711', 'Max', 'Mustermann', '01.01.1970', '030 1234580'), $zeile('4712', 'Erika', 'Musterfrau-Beispiel', '03.09.1978', '', '2345678901')]);
@@ -149,7 +157,7 @@ Verzeichnis::importAbbrechen();
 $fuenfte = $csv([$zeile('4711', 'Max', 'Mustermann', '01.01.1970', '030 1234581')]);
 Verzeichnis::importAblegen($fuenfte);
 check(Verzeichnis::abgleich()['abweichend'] === 1, 'abweichend');
-Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.01.1970', 'tel' => ['030 1234581']], 'patient');
+Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.01.1970', 'email' => 'test@example.org', 'tel' => ['030 1234581']], 'patient');
 check(Verzeichnis::abgleich()['abweichend'] === 0 && Verzeichnis::abgleich()['gleich'] === 1, 'nach einer Änderung von Hand wird neu verglichen');
 Verzeichnis::importAbbrechen();
 check(!Verzeichnis::importOffen() && !is_file("$dir/t2med/import.json"), 'abgebrochen');
