@@ -103,6 +103,21 @@ class Rufgruppen(unittest.TestCase):
         queue = rx('queue show praxis')
         for n in ('201', '202', '203'):
             self.assertIn(f'PJSIP/{n}', queue)
+        # Warteschlange an/ab (Meldung des Nutzers 14.12.2026): Die Mitglieder sind Local-Kanäle; Browser (Anrufe::mitglied) und Taste *40 treffen sie.
+        php = ('require $argv[1] . "/src/bootstrap.php"; use PraxisherzTelefon\\{Ami, Anrufe}; $ami = Ami::verbinden(); $ort = Anrufe::mitglied($ami, "202");'
+               ' $r = $ami->aktion("QueuePause", ["Interface" => (string)$ort, "Paused" => "true", "Reason" => "Praxisherz"]); echo $ort, "|", $r[0]["response"] ?? "";')
+        r = subprocess.run(['php', '-r', php, str(MODUL)], capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(r.stdout, 'Local/202@kienzlefon-queue-member|Success', r.stderr)
+        self.assertIn('paused:Praxisherz', next(z for z in rx('queue show praxis').splitlines() if 'Telefon 202' in z))
+        self.assertIn('InUse', rx('core show hint *40202'), 'Lampe der Taste zeigt die Abmeldung nicht')
+        taste = ('require $argv[1] . "/src/bootstrap.php"; use PraxisherzTelefon\\Ami; $o = Ami::verbinden()->aktion("Originate", ["Channel" => "Local/*40@kfx-phone-local",'
+                 ' "Application" => "Wait", "Data" => "1", "CallerID" => "<202>", "Async" => "false", "Timeout" => "10000"]); echo $o[0]["response"] ?? "";')
+        r = subprocess.run(['php', '-r', taste, str(MODUL)], capture_output=True, text=True, env=env, timeout=30)
+        for _ in range(20):
+            time.sleep(0.25)
+            if 'paused' not in next(z for z in rx('queue show praxis').splitlines() if 'Telefon 202' in z):
+                break
+        self.assertNotIn('paused', next(z for z in rx('queue show praxis').splitlines() if 'Telefon 202' in z), 'Taste *40 hat 202 nicht wieder angemeldet: ' + r.stdout + r.stderr)
         d = anlage('rufgruppen-lesen')
         self.assertTrue(d['bereit'] and d['bestaetigt'])
         self.assertEqual([x['nummer'] for x in d['telefone']], ['201', '202', '203', '299'])   # 299 = rotes Telefon von Kienzlefon
@@ -265,8 +280,11 @@ class T2med(unittest.TestCase):
         # Warteschlange an/ab: Abmeldung mit dem Grund „Praxisherz“ wird gemerkt; ein fremdes Anmelden (Wechsel der Rufgruppe) nimmt der Dienst zurück.
         def pausiert():
             return '(paused' in rx('queue show praxis')
-        rx('queue add member PJSIP/201 to praxis')      # mit Sprachmenü trägt sonst der Steuerungsdienst die Telefone ein
-        rx('queue pause member PJSIP/201 queue praxis reason Praxisherz')
+        # Mit Sprachmenü trägt der Steuerungsdienst die Telefone als Local-Kanal ein (Gerät PJSIP/201); nur mit dieser Schnittstelle greift die Pause.
+        lokal = 'Local/201@kienzlefon-queue-member'
+        rx(f'queue add member {lokal} to praxis state_interface PJSIP/201')
+        self.assertIn('Unable', rx('queue pause member PJSIP/201 queue praxis reason Praxisherz'))
+        rx(f'queue pause member {lokal} queue praxis reason Praxisherz')
         merk = t / 'warteschlange-ab.json'
         for _ in range(20):
             time.sleep(0.25)
@@ -274,13 +292,13 @@ class T2med(unittest.TestCase):
                 break
         self.assertEqual(json.loads(merk.read_text()), ['201'], 'Abmeldung nicht gemerkt')
         self.assertIn('InUse', rx('core show hint *40201'), 'Lampe der Taste zeigt die Abmeldung nicht')
-        rx('queue unpause member PJSIP/201 queue praxis')
+        rx(f'queue unpause member {lokal} queue praxis')
         for _ in range(20):
             time.sleep(0.25)
             if pausiert():
                 break
         self.assertTrue(pausiert(), 'Telefon nach fremdem Anmelden nicht wieder abgemeldet')
-        rx('queue unpause member PJSIP/201 queue praxis reason Praxisherz')
+        rx(f'queue unpause member {lokal} queue praxis reason Praxisherz')
         for _ in range(20):
             time.sleep(0.25)
             if json.loads(merk.read_text()) == []:

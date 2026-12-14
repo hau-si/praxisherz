@@ -120,7 +120,45 @@ final class Vorgaenge {
         if ($status === 'ruecksprache' && $rs === null) $status = 'bearbeitung';
         return ['status' => $status, 'rs' => $status === 'ruecksprache' ? $rs : null, 'antwort' => is_array($d['antwort'] ?? null) ? $d['antwort'] : null, 'bearbeiter' => (string)($d['bearbeiter'] ?? ''), 'name' => (string)($d['name'] ?? ''),
             'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1)),
-            'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null, 'erledigt' => is_array($d['erledigt'] ?? null) ? $d['erledigt'] : null];
+            'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null, 'erledigt' => is_array($d['erledigt'] ?? null) ? $d['erledigt'] : null,
+            'patient' => is_array($d['patient'] ?? null) && is_string($d['patient']['n'] ?? null) ? $d['patient'] : null];
+    }
+
+    /**
+     * Patient zum Anliegen von Hand wählen (Regeln: docs/MODUL-GESTALTUNG.md „Patient wählen“): nur ein Patient aus dem Telefonbuch mit dieser
+     * Patientennummer. Im Stand steht die Nummer nur verschlüsselt (Zweck „vorgaenge-patient“), dazu wer und wann; '' hebt die Wahl auf.
+     * @return string Name des gewählten Patienten ('' beim Aufheben)
+     */
+    public static function patientWaehlen(\PraxisherzModul $k, string $id, string $nummer): string {
+        self::ortOderFehler($id);
+        $nummer = ltrim(trim($nummer), '0');
+        $p = null;
+        if ($nummer !== '') {
+            $p = Verzeichnis::nachPatientennummer($nummer);
+            if ($p === null) throw new \InvalidArgumentException('Diese Patientennummer steht nicht (eindeutig) im Telefonbuch.');
+        }
+        self::gesperrt(static function () use ($k, $id, $nummer, $p): void {
+            $ort = self::ortOderFehler($id);
+            $st = self::stand($id, $ort);
+            unset($st['patient']);
+            if ($p !== null) $st = ['patient' => ['n' => $k->verschluesseln($nummer, 'vorgaenge-patient'), 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()]] + $st;
+            self::standSchreiben($id, $ort, $st);
+        });
+        $wer = $p !== null ? Verzeichnis::name($p) . ' (Nr. ' . $nummer . ')' : '';
+        self::kommentieren($k, $id, $p !== null ? 'Patient gewählt: ' . $wer . '.' : 'Wahl des Patienten aufgehoben.');
+        return $wer;
+    }
+
+    /** Von Hand gewählter Patient des Anliegens (Eintrag aus dem Telefonbuch) oder null. */
+    public static function gewaehlt(\PraxisherzModul $k, array $v): ?array {
+        $n = $v['stand']['patient']['n'] ?? null;
+        if (!is_string($n) || $n === '') return null;
+        try {
+            $nummer = $k->entschluesseln($n, 'vorgaenge-patient');
+        } catch (\Throwable) {
+            return null;
+        }
+        return Verzeichnis::nachPatientennummer($nummer);
     }
 
     /** „Erledigt“ mit Person und Zeit vermerken (für den Akteneintrag; Klartext ohne Patientendaten). */

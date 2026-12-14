@@ -75,6 +75,12 @@ def schlange(e: dict, ab: set) -> tuple[bool, str]:
     return False, nr if not pausiert and nr in ab else ''
 
 
+def ws_schnittstelle(e: dict, nr: str) -> str:
+    """Schnittstelle des Mitglieds aus dem Ereignis (mit Sprachmenü Local/<n>@kienzlefon-queue-member), sonst PJSIP/<n>: nur damit greift die Pause."""
+    ort = e.get('interface') or e.get('location') or ''
+    return ort if re.fullmatch(rf'(PJSIP/{nr}|Local/{nr}@[a-z0-9-]{{1,40}})', ort) else f'PJSIP/{nr}'
+
+
 def db(path: Path | None = None) -> sqlite3.Connection:
     path = path or DATA / 'statistik' / 'statistik.sqlite'
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -324,7 +330,7 @@ def lauf() -> None:
             if geaendert:
                 ab_schreiben(ab)
             if wieder:
-                sock.sendall(f'Action: QueuePause\r\nInterface: PJSIP/{wieder}\r\nPaused: true\r\nReason: {WS_GRUND}\r\n\r\n'.encode())
+                sock.sendall(f'Action: QueuePause\r\nInterface: {ws_schnittstelle(msg, wieder)}\r\nPaused: true\r\nReason: {WS_GRUND}\r\n\r\n'.encode())
         # Beim Start und alle paar Minuten: Stand der Warteschlange abfragen (nach einem Neustart der Anlage sind alle angemeldet).
         if angemeldet and ab and time.time() - geprueft > WS_PRUEFEN:
             sock.sendall(b'Action: QueueStatus\r\n\r\n')

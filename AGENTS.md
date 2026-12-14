@@ -38,9 +38,21 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.313 (Agent 2.8.4), Dokumente (`dokumente`) 0.1.0-beta.16, Sono (`sono`) 0.1.0-beta.34, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.69, Briefkasten 0.1.0-beta.15, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.129, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.88, Telefon 0.1.0-beta.110, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.38, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.314 (Agent 2.8.4), Dokumente (`dokumente`) 0.1.0-beta.17, Sono (`sono`) 0.1.0-beta.34, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.69, Briefkasten 0.1.0-beta.15, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.129, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.88, Telefon 0.1.0-beta.111, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.38, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Patient wählen und Warteschlange (Telefon beta.111, Dokumente beta.17, Basis beta.314; Wünsche/Meldung des Nutzers 14.12.2026, keine Entwürfe gezeigt)
+
+- **Patient wählen – gemeinsame Regeln in `docs/MODUL-GESTALTUNG.md`** (automatisch nur bei genau einem Treffer mit zwei Merkmalen, ein Suchfeld über das Telefonbuch,
+  Treffer nie mit Telefonnummern, Wahl mit Patientennummer gespeichert, die Nummer entscheidet den Abgleich mit T2med, „Von Hand“ nur, wo das Modul eigene Angaben führt).
+  **Neue Patientensuche im Telefonbuch nur über `Praxisherz.telefonbuchSuche` (core.js)**; genutzt von `patientWahl`, Dokumente (`[data-dk-psuche]`) und Telefon-Anliegen
+  (`[data-tf-psuche]`, Aktion `vorgang-patient`, `Vorgaenge::patientWaehlen|gewaehlt` – Nummer im Klartext-Stand nur verschlüsselt, Zweck `vorgaenge-patient`;
+  `Akte::passtZu` = Patientennummer, wenn gewählt; `Akte::ohneAkteTreffer(…, $gewaehlt)`). `data-meldung-hier` an einem Kasten = Meldung nach dem Knopfdruck an dessen Ende.
+- **Warteschlange: Mit Sprachmenü sind die Mitglieder `Local/<n>@kienzlefon-queue-member` (Gerät `PJSIP/<n>`), Pause nur mit dieser Schnittstelle.** PHP `Anrufe::mitglied`
+  (liest sie aus `QueueStatus`), Wählplan `ws_schnittstelle`/`WS_KIENZLEFON` in `lib/anlage.py` (Taste `*40`, Lampe `Queue:praxis_pause_<Schnittstelle>`), `telefon-ereignisse`
+  `ws_schnittstelle`. `schlange` je Telefon an|ab|aus (aus = nicht eingetragen); Schalter auf der Startseite (`Ansicht::schlangeKnopf`), „Anmelden“ ohne Mitgliedschaft = Rufgruppe
+  „Normal“ (nur zugelassen) bzw. `QueueAdd`. Mit echtem Asterisk und Steuerungsdienst geprüft (`test_sprachmenue.py`), **nicht mit echtem Telefon oder auf der VM**.
 
 ### Telefon: Zustand der Telefone und Klingeln nacheinander (Telefon beta.110, Basis beta.313; Meldung und Wunsch des Nutzers 14.12.2026, keine Entwürfe gezeigt)
 

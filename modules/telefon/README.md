@@ -33,7 +33,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   eigener Zeit bis zum nächsten; auf Wunsch klingeln die früheren weiter.
 - **Snom-Telefone:** Tasten für alle oder je Telefon (Lampe einer Nebenstelle, Kurzwahl, Warteschlange an/ab, Bitte nicht stören, Rufumleitung,
   Heranholen, Parkplätze), Firmware je Modell
-  zentral bereitstellen. Warteschlange an/ab geht auch im Browser für das Telefon des Arbeitsplatzes.
+  zentral bereitstellen. Warteschlange an/ab geht auch im Browser: Schalter auf der Startseite für das Telefon des Arbeitsplatzes (nimmt es auch neu in die Warteschlange auf).
 - **Telefonbuch:** feste Nummern (Apotheken, Labor, Pflegedienste …) mit Gruppen, dazu die Patienten. Die Patienten kommen mit Patientennummer, Namen, Geburtsdatum, Telefonnummern und E-Mail-Adresse aus einer CSV-Liste der Patientensuche von T2med
   (Telefonbuch → Liste aus T2med einlesen; Datei auswählen oder auf die Fläche ziehen, auch sehr lange Listen mit 80 000 Patienten, mit Fortschrittsbalken): erst Vorschau, dann einlesen; bei eigenen Änderungen wählen Sie für alle „übernehmen“, „verwerfen“ oder „zusammenführen“.
   Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche; gespeichert werden nur Name, Geburtsdatum, Patientennummer und Telefonnummern.
@@ -54,7 +54,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Rücksprache mit dem Arzt:** Ein Anliegen geht mit einer Frage an eine Ärztin oder einen Arzt (Reiter „Rücksprache“, Hinweis in der Seitenleiste);
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat.
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
-  Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC.
+  Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC. Kommen mehrere in Frage, wählt man den
+  richtigen mit „Diesen wählen“ oder sucht im Telefonbuch (dasselbe Suchfeld wie in Dokumente); der gewählte Patient gilt dann für den Akteneintrag.
 - **SMS an Patienten:** eigene Seite „SMS“; mit dem Aufruf „SMS an Patienten“ aus T2med steht der Patient mit seinen Handynummern schon da; ohne Aufruf oben im Telefonbuch suchen oder von Hand eingeben (mit Patientennummer kommen die Handynummern aus dem Telefonbuch, ein Akteneintrag entsteht dann nicht). Unter dem Text stehen Zeichenzahl und Anzahl der SMS.
   Vorgegebene Texte (z. B. „Rezept versandt“) mit einem Klick, auf Wunsch mit Akteneintrag.
 - **Antworttexte:** vorbereitete SMS-Texte je Art des Anliegens mit Platzhaltern; ein Klick am Anliegen setzt den Text ein.

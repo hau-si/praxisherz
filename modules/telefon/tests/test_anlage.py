@@ -1019,6 +1019,14 @@ class Lampen(unittest.TestCase):
             self.assertIn('read=user,agent,call\nwrite=agent\n', a.base_files()['manager.conf'])
             self.assertIn('exten => _*40X.,1,Goto(*40,1)', alles)
             self.assertIn('write=call,originate,reporting,agent', a.base_files()['manager.conf'])
+            self.assertIn('Set(KFX_WS=PJSIP/${KFX_N})', alles)
+            # Mit Sprachmenü sind die Mitglieder Local-Kanäle von Kienzlefon: Taste und Lampe nehmen diese Schnittstelle (alle Telefone)
+            c = a.check({**roh, 'kienzlefon': {**roh.get('kienzlefon', {}), 'aktiv': True, 'tts': 'piper'}})
+            alles = '\n'.join(a.render(c).values())
+            self.assertIn('Set(KFX_WS=Local/${KFX_N}@kienzlefon-queue-member)', alles)
+            for x in c['nebenstellen']:
+                self.assertIn(f'exten => *40{x["nummer"]},hint,Queue:praxis_pause_Local/{x["nummer"]}@kienzlefon-queue-member\n', alles)
+            self.assertEqual(a.WS_KIENZLEFON, 'kienzlefon-queue-member')
 
 
 class OffeneKanaele(unittest.TestCase):

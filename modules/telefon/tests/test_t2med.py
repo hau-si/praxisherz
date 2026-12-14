@@ -95,6 +95,11 @@ class Warteschlange(unittest.TestCase):
         self.assertEqual(ab, set())
         self.assertEqual(ereignisse.schlange({'event': 'QueueMemberPause', 'interface': 'Local/x@y', 'paused': '1', 'pausedreason': 'Praxisherz'}, ab), (False, ''))
         self.assertEqual(ereignisse.WS_GRUND, 'Praxisherz')
+        # Wieder abmelden mit der Schnittstelle des Mitglieds (mit Sprachmenü Local-Kanal von Kienzlefon)
+        self.assertEqual(ereignisse.ws_schnittstelle({'interface': 'Local/201@kienzlefon-queue-member'}, '201'), 'Local/201@kienzlefon-queue-member')
+        self.assertEqual(ereignisse.ws_schnittstelle({'location': 'PJSIP/201'}, '201'), 'PJSIP/201')
+        self.assertEqual(ereignisse.ws_schnittstelle({'interface': 'Local/202@x'}, '201'), 'PJSIP/201')
+        self.assertEqual(ereignisse.ws_schnittstelle({}, '201'), 'PJSIP/201')
 
     def test_datei(self):
         t = Path(tempfile.mkdtemp())

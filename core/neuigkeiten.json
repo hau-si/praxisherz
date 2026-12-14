@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.314",
+    "punkte": [
+      {
+        "titel": "Patient zum Telefon-Anliegen wählen",
+        "text": "Kommen bei einem Anliegen mehrere Patienten in Frage, wählen Sie den richtigen mit „Diesen wählen“ oder suchen ihn im Telefonbuch – mit demselben Suchfeld wie in Dokumente. Der gewählte Patient gilt dann für den Akteneintrag.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Warteschlange mit einem Klick",
+        "text": "Auf der Startseite des Telefons schaltet ein Schalter Ihr Telefon an der Warteschlange an oder ab – auch mit Sprachmenü und Rufgruppen.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.313",
     "punkte": [
       {

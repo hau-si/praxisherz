@@ -287,25 +287,61 @@ wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567;Hangup'), 'Ungültige Numme
 // Warteschlange an/ab: Zustand aus QueueStatus, Umschalten für das eigene Telefon (wie die Taste am Telefon)
 $mit = Anrufe::auswerten($neb, $kan, $ger, [['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'PJSIP/201', 'stateinterface' => 'PJSIP/201', 'paused' => '0'],
     ['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'PJSIP/203', 'stateinterface' => 'PJSIP/203', 'paused' => '1'], ['event' => 'QueueMember', 'queue' => 'andere', 'location' => 'PJSIP/204', 'paused' => '1']]);
-check(array_column($mit['telefone'], 'schlange') === ['an', '', 'ab', ''], 'Warteschlange: angemeldet, abgemeldet, kein Mitglied');
+check(array_column($mit['telefone'], 'schlange') === ['an', 'aus', 'ab', 'aus'], 'Warteschlange: angemeldet, abgemeldet, kein Mitglied');
 // Ohne DeviceStateList (Modul res_manager_devicestate fehlte): Zustand aus der Warteschlange statt „nicht angemeldet“.
 $ohne = Anrufe::auswerten($neb, [], [['response' => 'Error', 'message' => 'Invalid/unknown command']], [['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'Local/201@kienzlefon-queue-member', 'stateinterface' => 'PJSIP/201', 'paused' => '0', 'status' => '1'],
     ['event' => 'QueueMember', 'queue' => 'kienzlefon-sonder', 'location' => 'Local/202@kienzlefon-queue-member', 'stateinterface' => 'PJSIP/202', 'paused' => '0', 'status' => '6'],
     ['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'Local/203@kienzlefon-queue-member', 'stateinterface' => 'PJSIP/203', 'paused' => '0', 'status' => '5']]);
-check(array_column($ohne['telefone'], 'art') === ['frei', 'klingelt', 'aus', 'aus'] && array_column($ohne['telefone'], 'schlange') === ['an', '', 'an', ''], 'Gerätezustand aus der Warteschlange');
+check(array_column($ohne['telefone'], 'art') === ['frei', 'klingelt', 'aus', 'aus'] && array_column($ohne['telefone'], 'schlange') === ['an', 'aus', 'an', 'aus'], 'Gerätezustand aus der Warteschlange');
+// Mitglieder der Warteschlange (Anlage nachgestellt): mit Sprachmenü Local-Kanäle von Kienzlefon – gepaust wird mit dieser Schnittstelle
+$wsMitglieder = ['203' => 'Local/203@kienzlefon-queue-member'];
+$wsAmi = function (string $name, array $felder) use (&$gesendet, &$wsMitglieder) {
+    $gesendet[] = [$name, $felder];
+    if ($name === 'QueueStatus') {
+        $z = [['response' => 'Success']];
+        foreach ($wsMitglieder as $nr => $ort) $z[] = ['event' => 'QueueMember', 'queue' => 'praxis', 'location' => $ort, 'stateinterface' => 'PJSIP/' . $nr, 'paused' => '0'];
+        return $z;
+    }
+    if ($name === 'QueueAdd') $wsMitglieder[substr((string)$felder['Interface'], 6)] = (string)$felder['Interface'];
+    return [['response' => 'Success']];
+};
+Anrufe::$ami = $wsAmi;
 $gesendet = [];
-check(str_contains(Anrufe::warteschlange($k, $cfgA, false), 'Telefon 203 ist von der Warteschlange abgemeldet') && $gesendet[0] === ['QueuePause', ['Interface' => 'PJSIP/203', 'Paused' => 'true', 'Reason' => 'Praxisherz']], 'Warteschlange abmelden');
-check(str_contains(Anrufe::warteschlange($k, $cfgA, true), 'angemeldet') && $gesendet[1][1]['Paused'] === 'false', 'Warteschlange anmelden');
-Anrufe::$ami = fn() => [['response' => 'Error', 'message' => 'Interface not found']];
+check(str_contains(Anrufe::warteschlange($k, $cfgA, false), 'Telefon 203 ist von der Warteschlange abgemeldet') && $gesendet[0] === ['QueueStatus', ['Queue' => 'praxis']]
+    && $gesendet[1] === ['QueuePause', ['Interface' => 'Local/203@kienzlefon-queue-member', 'Paused' => 'true', 'Reason' => 'Praxisherz']], 'Warteschlange abmelden (Schnittstelle von Kienzlefon)');
+check(str_contains(Anrufe::warteschlange($k, $cfgA, true), 'angemeldet') && $gesendet[3][1]['Paused'] === 'false', 'Warteschlange anmelden');
+$wsMitglieder = ['203' => 'PJSIP/203'];
+$gesendet = [];
+Anrufe::warteschlange($k, $cfgA, false);
+check($gesendet[1][1]['Interface'] === 'PJSIP/203', 'ohne Sprachmenü: PJSIP');
+// Nicht in der Warteschlange: „Anmelden“ nimmt es auf – ohne Rufgruppen direkt, mit Rufgruppen über „Normal“ (nur wenn zugelassen)
+$wsMitglieder = [];
+$gesendet = [];
+check(str_contains(Anrufe::warteschlange($k, $cfgA, false), 'steht nicht in der Warteschlange') && count($gesendet) === 1, 'nicht Mitglied: abmelden tut nichts');
+Anrufe::$gruppen = fn(string $was, array $p) => $was === 'lesen' ? ['bereit' => false] : 'x';
+check(str_contains(Anrufe::warteschlange($k, $cfgA, true), 'angemeldet') && $gesendet[2] === ['QueueAdd', ['Queue' => 'praxis', 'Interface' => 'PJSIP/203', 'StateInterface' => 'PJSIP/203', 'MemberName' => 'Telefon 203', 'Paused' => 'false']], 'ohne Rufgruppen: direkt aufgenommen');
+$wsMitglieder = [];
+$wsGeschaltet = [];
+Anrufe::$gruppen = function (string $was, array $p) use (&$wsGeschaltet) {
+    if ($was !== 'lesen') { $wsGeschaltet[] = $p; return 'ok'; }
+    return ['bereit' => true, 'revision' => 'r7', 'telefone' => [['nummer' => '203', 'normal' => ['zugelassen' => true, 'jetzt' => false]], ['nummer' => '204', 'normal' => ['zugelassen' => false, 'jetzt' => false]]]];
+};
+check(str_contains(Anrufe::warteschlange($k, $cfgA, true), 'angemeldet') && $wsGeschaltet === [['gruppe' => 'normal', 'nummer' => '203', 'an' => '1', 'revision' => 'r7']], 'mit Rufgruppen: über „Normal“');
+Anrufe::meinTelefonSetzen($k, $cfgA, '204');
+wirft(fn() => Anrufe::warteschlange($k, $cfgA, true), 'nicht zugelassen', 'nicht zugelassen');
+Anrufe::meinTelefonSetzen($k, $cfgA, '203');
+Anrufe::$gruppen = null;
+$wsMitglieder = ['203' => 'Local/203@kienzlefon-queue-member'];
+Anrufe::$ami = fn(string $name) => $name === 'QueueStatus' ? [['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'Local/203@kienzlefon-queue-member', 'stateinterface' => 'PJSIP/203']] : [['response' => 'Error', 'message' => 'Interface not found']];
 $abgelehnt = ''; try { Anrufe::warteschlange($k, $cfgA, false); } catch (RuntimeException $e) { $abgelehnt = $e->getMessage(); }
-check(str_contains($abgelehnt, 'gehört nicht zur Warteschlange'), 'Telefon nicht in der Warteschlange');
+check(str_contains($abgelehnt, 'gehört nicht zur Warteschlange'), 'Anlage lehnt ab');
 // Beim Abmelden am PC: nur mit eingeschalteter Einstellung; die nächste Anmeldung an dem Telefon meldet es wieder an
 $gesendet = [];
-Anrufe::$ami = function (string $name, array $felder) use (&$gesendet) { $gesendet[] = [$name, $felder]; return [['response' => 'Success']]; };
+Anrufe::$ami = $wsAmi;
 check(!Anrufe::abmeldenAn() && Anrufe::beimAbmelden($k, $cfgA) === '' && $gesendet === [], 'Abmelden am PC: ohne Einstellung nichts');
 Anrufe::abmeldenSetzen(true);
-check(Anrufe::abmeldenAn() && Anrufe::beimAbmelden($k, $cfgA) === '203' && $gesendet[0] === ['QueuePause', ['Interface' => 'PJSIP/203', 'Paused' => 'true', 'Reason' => 'Praxisherz']], 'Abmelden am PC meldet das Telefon ab');
-check(Anrufe::nachAnmeldung($k, $cfgA) === '203' && $gesendet[1][1]['Paused'] === 'false' && Anrufe::nachAnmeldung($k, $cfgA) === '', 'Nächste Anmeldung meldet es einmal wieder an');
+check(Anrufe::abmeldenAn() && Anrufe::beimAbmelden($k, $cfgA) === '203' && $gesendet[1] === ['QueuePause', ['Interface' => 'Local/203@kienzlefon-queue-member', 'Paused' => 'true', 'Reason' => 'Praxisherz']], 'Abmelden am PC meldet das Telefon ab');
+check(Anrufe::nachAnmeldung($k, $cfgA) === '203' && $gesendet[3][1]['Paused'] === 'false' && Anrufe::nachAnmeldung($k, $cfgA) === '', 'Nächste Anmeldung meldet es einmal wieder an');
 Anrufe::beimAbmelden($k, $cfgA);
 Anrufe::warteschlange($k, $cfgA, false);
 check(Anrufe::nachAnmeldung($k, $cfgA) === '', 'Von Hand abgemeldet bleibt abgemeldet');
@@ -347,7 +383,11 @@ Anrufe::$gruppen = null;
 $html = Ansicht::rufgruppen(['bereit' => true, 'bestaetigt' => true, 'revision' => 'r', 'stand' => 's', 'telefone' => [], 'folgen' => ['normal' => true, 'specialist' => false], 'mein' => '203'], 'x', false, null, null);
 check(str_contains($html, 'name="aktion" value="rufgruppen-folgen"') && str_contains($html, 'name="normal" value="1" checked') && !str_contains($html, 'name="specialist" value="1" checked') && str_contains($html, 'Ihr Telefon jetzt: 203'), 'Rufgruppen folgen: Karte auf der Seite');
 $html = Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null, null, '', 'ab');
-check(str_contains($html, 'name="aktion" value="warteschlange"') && str_contains($html, 'Warteschlange: abgemeldet') && str_contains($html, 'name="an" value="1"') && str_contains($html, '>Anmelden</button>'), 'Knopf Warteschlange an/ab');
+check(str_contains($html, 'name="aktion" value="warteschlange"') && str_contains($html, '<span class="tag warn">abgemeldet</span>') && str_contains($html, 'name="an" value="1"') && str_contains($html, 'role="switch" aria-checked="false"'), 'Schalter Warteschlange an/ab');
+$html = Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null, null, '', 'aus');
+check(str_contains($html, 'nicht eingetragen') && str_contains($html, 'name="an" value="1"') && str_contains($html, 'title="Telefon 203 an der Warteschlange anmelden"'), 'Schalter auch ohne Mitgliedschaft');
+$html = Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null, null, '', 'an');
+check(str_contains($html, 'class="schalter an"') && str_contains($html, 'name="an" value="0"') && str_contains($html, '<span class="tag ok">angemeldet</span>'), 'Schalter angemeldet');
 check(!str_contains(Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null), 'value="warteschlange"'), 'Ohne Recht oder Mitgliedschaft kein Knopf');
 Anrufe::$ami = null;
 // Seite „Telefonanlage“ für Admins: offene Kanäle (ohne Rufnummern) und Knopf mit Rückfrage.

@@ -584,3 +584,20 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     liste.insertBefore(gezogen, e.clientY < r.top + r.height / 2 ? li : li.nextElementSibling);
   });
 })();
+
+// Patient zum Anliegen wählen: gemeinsames Suchfeld der Basis (Praxisherz.telefonbuchSuche, Regeln in docs/MODUL-GESTALTUNG.md „Patient wählen“).
+(() => {
+  const ps = document.querySelector('[data-tf-psuche]');
+  if (!ps || !window.Praxisherz || !window.Praxisherz.telefonbuchSuche) return;
+  const feld = ps.querySelector('[data-tf-psuche-feld]');
+  const nummer = ps.querySelector('[data-tf-pnummer]');
+  const suche = window.Praxisherz.telefonbuchSuche(feld, {
+    pfad: ps.dataset.pfad, nach: feld.closest('label'),
+    nichts: 'Nicht im Telefonbuch gefunden. Bitte anders suchen oder die Akte in T2med öffnen.',
+    waehlen: (p) => { if (!p.nummer) return; nummer.value = p.nummer; const f = nummer.form; if (f.requestSubmit) f.requestSubmit(); else f.submit(); }
+  });
+  if (!suche) return;
+  ps.hidden = false;
+  const auf = ps.closest('details');
+  if (auf) auf.addEventListener('toggle', () => { if (auf.open) { feld.focus(); feld.select(); } });
+})();

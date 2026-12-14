@@ -284,10 +284,4 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 
 /* Patient im Telefonbuch suchen (ein Feld, Trefferliste darunter) */
 .dk-psuche { margin-bottom: 10px; }
-.dk-ptreffer { list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid #dce5e2; border-radius: 8px; max-height: 280px; overflow-y: auto; background: #ffffff; }
-.dk-ptreffer[hidden] { display: none; }
-.dk-ptreffer li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; cursor: pointer; border-bottom: 1px solid #eef4f1; }
-.dk-ptreffer li:last-child { border-bottom: 0; }
-.dk-ptreffer li.aktiv { background: #e5f3ed; }
-.dk-ptreffer li small { color: #5c6e69; font-size: 13px; }
 .dk-psuche [hidden] { display: none; }

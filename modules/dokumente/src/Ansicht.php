@@ -236,8 +236,8 @@ final class Ansicht {
         // Ohne Skript oder ohne Telefon bleiben die Felder sichtbar.
         $vorbelegt = trim($d['p_nachname'] . ' ' . $d['p_vorname']);
         return $o . '<section class="card dk-karte dk-pkform" data-dk-pkform' . ($auf ? '' : ' hidden') . '><h3>' . ($name === '' ? 'Patient eintragen' : 'Patient ändern') . '</h3>'
-            . '<div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Im Telefonbuch suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h($vorbelegt) . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer" aria-controls="dk-ptreffer"></label>'
-            . '<ul class="dk-ptreffer" id="dk-ptreffer" role="listbox" data-dk-ptreffer hidden></ul><p class="dk-klein" data-dk-pstand aria-live="polite"></p>'
+            . '<div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Im Telefonbuch suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h($vorbelegt) . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
+            . '<p class="dk-klein" data-dk-pstand aria-live="polite"></p>'
             . '<button type="button" class="dk-link" data-dk-phand>Von Hand eintragen</button></div>'
             . self::form('patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle><div data-dk-phandfelder><div class="dk-vier">' . self::feld('Nachname', 'nachname', (string)$d['p_nachname'], 'maxlength="80"') . self::feld('Vorname', 'vorname', (string)$d['p_vorname'], 'maxlength="80"')
                 . self::feld('Geburtsdatum', 'geburtsdatum', Dokumente::datumText((string)$d['p_geb']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"') . self::feld('Patientennummer', 'nummer', (string)$d['p_nummer'], 'maxlength="12" inputmode="numeric"') . '</div>'

@@ -254,72 +254,40 @@
     if (!pkForm.hidden) { var f = pkForm.querySelector('input:not([type=hidden])'); if (f && f.offsetParent === null) f = pkForm.querySelector('[data-dk-phandfelder] input:not([type=hidden])'); if (f) f.focus(); }
   });
 
-  // Patient suchen: ein Feld, das im Telefonbuch des Moduls Telefon nach Namensteilen, Geburtsdatum (TT.MM.JJJJ) oder Patientennummer sucht
-  // (GET <telefon>/patienten/wahl?q=, liefert nie Telefonnummern). Ein Treffer füllt das Formular und speichert gleich (danach sucht Dokumente
-  // in T2med mit der Patientennummer). Findet es nichts oder gibt es das Modul nicht, trägt man von Hand ein.
+  // Patient suchen: gemeinsames Suchfeld der Basis (Praxisherz.telefonbuchSuche, Regeln in docs/MODUL-GESTALTUNG.md „Patient wählen“).
+  // Ein Treffer füllt das Formular und speichert gleich (danach sucht Dokumente in T2med mit der Patientennummer). Findet es nichts oder gibt
+  // es das Modul Telefon nicht, trägt man von Hand ein.
   var ps = document.querySelector('[data-dk-psuche]');
-  var telApp = document.querySelector('.menu-app[data-modul="telefon"]');
-  var telPfad = telApp ? (telApp.getAttribute('data-app') || '').replace(/\/+$/, '') : '';
-  if (ps && pkForm && /^\/[a-z0-9_-]+$/.test(telPfad)) {
-    var psFeld = ps.querySelector('[data-dk-psuche-feld]'), psListe = ps.querySelector('[data-dk-ptreffer]'), psStand = ps.querySelector('[data-dk-pstand]');
+  if (ps && pkForm) {
+    var psFeld = ps.querySelector('[data-dk-psuche-feld]'), psStand = ps.querySelector('[data-dk-pstand]'), psHand = ps.querySelector('[data-dk-phand]');
     var hand = pkForm.querySelector('[data-dk-phandfelder]'), quelle = pkForm.querySelector('[data-dk-pquelle]'), pForm = quelle ? quelle.form : null;
-    var psTreffer = [], psAktiv = -1, psUhr = null, psNr = 0;
+    var datum = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
     var handZeigen = function (an) {
       hand.hidden = !an; if (quelle) quelle.value = '';
-      ps.querySelector('[data-dk-phand]').hidden = an;
+      psHand.hidden = an;
       if (an) { var f = hand.querySelector('input:not([type=hidden])'); if (f) f.focus(); }
     };
-    var datum = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
-    var markieren = function (i) {
-      psAktiv = i;
-      Array.prototype.forEach.call(psListe.children, function (li, j) { li.setAttribute('aria-selected', j === i ? 'true' : 'false'); li.classList.toggle('aktiv', j === i); });
-    };
-    var waehlen = function (p) {
-      if (!p || !pForm) return;
-      var setze = function (n, v) { var f = pForm.querySelector('[name="' + n + '"]'); if (f) f.value = v; };
-      setze('nachname', p.nachname || ''); setze('vorname', p.vorname || ''); setze('geburtsdatum', datum(p.geburt)); setze('nummer', p.nummer || '');
-      quelle.value = 'telefonbuch';
-      psStand.textContent = 'Wird übernommen …';
-      if (pForm.requestSubmit) pForm.requestSubmit(); else pForm.submit();
-    };
-    var zeichnen = function (liste, q) {
-      psTreffer = liste; psListe.textContent = ''; psAktiv = -1;
-      liste.forEach(function (p, i) {
-        var li = document.createElement('li'); li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false');
-        var b = document.createElement('strong'); b.textContent = [p.nachname, p.vorname].filter(Boolean).join(', ') || 'Ohne Namen'; li.appendChild(b);
-        var s = document.createElement('small'); s.textContent = [p.geburt ? 'geb. ' + datum(p.geburt) : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '); li.appendChild(s);
-        li.addEventListener('mousedown', function (e) { e.preventDefault(); waehlen(psTreffer[i]); });
-        li.addEventListener('mouseenter', function () { markieren(i); });
-        psListe.appendChild(li);
-      });
-      psListe.hidden = liste.length === 0;
-      if (liste.length) markieren(0);
-      psStand.textContent = q.length < 2 ? '' : (liste.length ? '' : 'Nicht im Telefonbuch gefunden.');
-      if (q.length >= 2 && !liste.length) ps.querySelector('[data-dk-phand]').hidden = false;
-    };
-    var suchen = function () {
-      var q = psFeld.value.trim(), nr = ++psNr;
-      if (q.length < 2) { zeichnen([], q); return; }
-      fetch(telPfad + '/patienten/wahl?q=' + encodeURIComponent(q), {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (j) {
-          if (nr !== psNr) return;
-          if (j && j.verzeichnis === false) { psStand.textContent = 'Das Telefonbuch ist leer. Bitte von Hand eintragen.'; zeichnen([], ''); handZeigen(true); return; }
-          zeichnen(Array.isArray(j && j.treffer) ? j.treffer : [], q);
-        })
-        .catch(function () { if (nr !== psNr) return; psStand.textContent = 'Das Telefonbuch ist nicht erreichbar. Bitte von Hand eintragen.'; psListe.hidden = true; handZeigen(true); });
-    };
-    ps.hidden = false;
-    handZeigen(false);
-    psFeld.addEventListener('input', function () { clearTimeout(psUhr); psUhr = setTimeout(suchen, 200); });
-    psFeld.addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowDown' && psTreffer.length) { e.preventDefault(); markieren(Math.min(psTreffer.length - 1, psAktiv + 1)); }
-      else if (e.key === 'ArrowUp' && psTreffer.length) { e.preventDefault(); markieren(Math.max(0, psAktiv - 1)); }
-      else if (e.key === 'Enter') { e.preventDefault(); if (psAktiv >= 0) waehlen(psTreffer[psAktiv]); }
-    });
-    ps.querySelector('[data-dk-phand]').addEventListener('click', function () { handZeigen(true); });
-    if (psFeld.value.trim().length >= 2) suchen();
-    if (pkKnopf && !pkForm.hidden) psFeld.focus();
+    var suche = window.Praxisherz && window.Praxisherz.telefonbuchSuche ? window.Praxisherz.telefonbuchSuche(psFeld, {
+      nach: psFeld.closest('label'),
+      nichts: 'Nicht im Telefonbuch gefunden. Bitte anders suchen oder von Hand eintragen.',
+      leer: 'Das Telefonbuch ist leer. Bitte von Hand eintragen.',
+      ohne: function () { psHand.hidden = false; },
+      waehlen: function (p) {
+        if (!pForm) return;
+        var setze = function (n, v) { var f = pForm.querySelector('[name="' + n + '"]'); if (f) f.value = v; };
+        setze('nachname', p.nachname || ''); setze('vorname', p.vorname || ''); setze('geburtsdatum', datum(p.geburt)); setze('nummer', p.nummer || '');
+        quelle.value = 'telefonbuch';
+        psStand.textContent = 'Wird übernommen …';
+        if (pForm.requestSubmit) pForm.requestSubmit(); else pForm.submit();
+      }
+    }) : null;
+    if (suche) {
+      ps.hidden = false;
+      handZeigen(false);
+      psHand.addEventListener('click', function () { handZeigen(true); });
+      if (psFeld.value.trim().length >= 2) suche.suchen();
+      if (pkKnopf && !pkForm.hidden) psFeld.focus();
+    }
   }
 
   // Hochladen: jede Datei einzeln und roh; auch per Ziehen auf die Liste.

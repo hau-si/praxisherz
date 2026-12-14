@@ -102,11 +102,11 @@
       let form = document.forms[ziel.index];
       if (!form || (form.getAttribute('action') || '') !== ziel.action) form = Array.prototype.find.call(document.forms, (f) => (f.getAttribute('action') || '') === ziel.action);
       if (!form) return;
-      const block = form.closest('.mod-card, .box, .vp-karte, section.card, .fold-body') || form;
+      const block = form.closest('[data-meldung-hier], .mod-card, .box, .vp-karte, section.card, .fold-body') || form;   // data-meldung-hier = Meldung ans Ende dieses Kastens
       const offen = block.closest('details');
       if (offen) offen.open = true;
       meldung.classList.add('nahe');
-      block.insertAdjacentElement(block.matches('.fold-body, section.card') ? 'beforeend' : 'afterend', meldung);
+      block.insertAdjacentElement(block.matches('.fold-body, section.card, [data-meldung-hier]') ? 'beforeend' : 'afterend', meldung);
       meldung.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
@@ -1277,6 +1277,74 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
    * Akte ablegen kann; nur mit Nummer und Geburtsdatum gezeigt), waehlen(p, beimLaden) (Modul übernimmt den Patienten; auch beim Laden, wenn der Tab schon
    * einen hat), entfernen()}. Liefert {neu: zeichnen}.
    */
+  /*
+   * Patient im Telefonbuch suchen (Regeln: docs/MODUL-GESTALTUNG.md, „Patient wählen“): ein Suchfeld für Namensteile, Geburtsdatum (TT.MM.JJJJ) und
+   * Patientennummer, Treffer mit Name, Geburtsdatum und Nummer (nie Telefonnummern), Pfeiltasten und Enter oder Klick wählen. Fragt
+   * GET <telefon>/patienten/wahl?q= (Recht „patienten“ im Modul Telefon). o.waehlen(t) bekommt {nummer, vorname, nachname, geburt};
+   * o.ohne(satz) meldet „nichts gefunden“, leeres Telefonbuch oder Fehler (dann bietet das Modul „Von Hand eintragen“ an, falls es das gibt).
+   * Gibt null zurück, wenn es das Modul Telefon nicht gibt.
+   */
+  window.Praxisherz.telefonbuchSuche = function (feld, o) {
+    o = o || {};
+    var pfad = o.pfad;
+    if (!pfad) { var tel = document.querySelector('.menu-app[data-modul="telefon"]'); pfad = tel ? String(tel.getAttribute('data-app') || '').replace(/\/+$/, '') : ''; }
+    if (!feld || !/^\/[a-z0-9_-]{1,31}$/.test(pfad)) return null;
+    var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text != null) e.textContent = text; return e; };
+    var datum = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
+    var liste = o.liste;
+    if (!liste) { liste = el('ul', 'ph-treffer'); (o.nach || feld).insertAdjacentElement('afterend', liste); }
+    liste.hidden = true; liste.setAttribute('role', 'listbox'); liste.setAttribute('aria-label', 'Treffer im Telefonbuch');
+    if (!liste.id) liste.id = 'ph-treffer-' + Math.random().toString(36).slice(2, 8);
+    feld.setAttribute('aria-controls', liste.id); feld.setAttribute('autocomplete', 'off');
+    var treffer = [], aktiv = -1, nr = 0, uhr = null;
+    var markieren = function (i) {
+      var z = liste.querySelectorAll('li[data-i]'); if (!z.length) return;
+      aktiv = (i + z.length) % z.length;
+      Array.prototype.forEach.call(z, function (x, j) { x.classList.toggle('aktiv', j === aktiv); x.setAttribute('aria-selected', j === aktiv ? 'true' : 'false'); });
+    };
+    var nimm = function (i) { var t = treffer[i]; if (t && o.waehlen) { liste.hidden = true; o.waehlen(t); } };
+    var zeige = function (zeilen, satz, ohne) {
+      liste.replaceChildren(); aktiv = -1;
+      zeilen.forEach(function (t, i) {
+        var li = el('li'); li.setAttribute('data-i', String(i)); li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false');
+        li.appendChild(el('strong', '', [t.nachname, t.vorname].filter(Boolean).join(', ') || 'Ohne Namen'));
+        li.appendChild(el('span', '', t.geburt ? 'geb. ' + datum(t.geburt) : ''));
+        if (t.nummer) li.appendChild(el('span', 'tag', 'Nr. ' + t.nummer));
+        li.addEventListener('mousedown', function (e) { e.preventDefault(); nimm(i); });
+        li.addEventListener('mouseenter', function () { markieren(i); });
+        liste.appendChild(li);
+      });
+      if (satz) liste.appendChild(el('li', 'ph-treffer-fuss muted', satz));
+      liste.hidden = false;
+      if (zeilen.length) markieren(0);
+      if (ohne && o.ohne) o.ohne(satz);
+    };
+    var suchen = function () {
+      var q = feld.value.trim();
+      if (q.length < 2) { liste.hidden = true; return; }
+      var meine = ++nr;
+      fetch(pfad + '/patienten/wahl?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
+        .then(function (a) {
+          if (meine !== nr) return;
+          if (!a.ok) { treffer = []; zeige([], a.d.fehler || a.d.error || ('Suche im Telefonbuch nicht möglich (HTTP ' + a.status + ').'), true); return; }
+          treffer = Array.isArray(a.d.treffer) ? a.d.treffer : [];
+          if (!a.d.verzeichnis) zeige([], o.leer || 'Das Telefonbuch ist noch leer (Telefon → Telefonbuch).', true);
+          else if (!treffer.length) zeige([], o.nichts || 'Nicht im Telefonbuch gefunden.', true);
+          else zeige(treffer, treffer.length + ' Treffer im Telefonbuch · Pfeiltasten und Enter', false);
+        })
+        .catch(function () { if (meine === nr) zeige([], 'Keine Verbindung zum Server.', true); });
+    };
+    feld.addEventListener('input', function () { clearTimeout(uhr); uhr = setTimeout(suchen, 200); });
+    feld.addEventListener('keydown', function (e) {
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && treffer.length) { e.preventDefault(); liste.hidden = false; markieren(aktiv + (e.key === 'ArrowDown' ? 1 : -1)); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (aktiv >= 0 && !liste.hidden) nimm(aktiv); }
+      else if (e.key === 'Escape') liste.hidden = true;
+    });
+    feld.addEventListener('focus', function () { if (liste.children.length && feld.value.trim().length >= 2) liste.hidden = false; });
+    feld.addEventListener('blur', function () { setTimeout(function () { liste.hidden = true; }, 150); });
+    return { suchen: suchen };
+  };
   window.Praxisherz.patientWahl = function (ziel, o) {
     o = o || {};
     var PH = window.Praxisherz.patient, sym = window.Praxisherz.symbol;
@@ -1337,51 +1405,10 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       hand.addEventListener('click', function () { form.hidden = !form.hidden; hand.setAttribute('aria-expanded', form.hidden ? 'false' : 'true'); if (!form.hidden) { liste.hidden = true; f.nachname.focus(); } });
       ziel.appendChild(karte); ziel.appendChild(liste); ziel.appendChild(form);
       if (!telPfad) return;
-      var treffer = [], aktiv = -1, nr = 0, uhr = null;
-      var markieren = function (i) {
-        var z = liste.querySelectorAll('li[data-i]'); if (!z.length) return;
-        aktiv = (i + z.length) % z.length;
-        Array.prototype.forEach.call(z, function (x, j) { x.classList.toggle('aktiv', j === aktiv); x.setAttribute('aria-selected', j === aktiv ? 'true' : 'false'); });
-      };
-      var nimm = function (i) { var t = treffer[i]; if (t) nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer }); };
-      var zeige = function (zeilen, satz) {
-        liste.replaceChildren(); aktiv = -1;
-        zeilen.forEach(function (t, i) {
-          var li = el('li'); li.setAttribute('data-i', String(i)); li.setAttribute('role', 'option');
-          li.appendChild(el('strong', '', [t.nachname, t.vorname].filter(Boolean).join(', ')));
-          li.appendChild(el('span', '', t.geburt ? 'geb. ' + datum(t.geburt) : ''));
-          if (t.nummer) li.appendChild(el('span', 'tag', 'Nr. ' + t.nummer));
-          li.addEventListener('mousedown', function (e) { e.preventDefault(); nimm(i); });
-          liste.appendChild(li);
-        });
-        if (satz) liste.appendChild(el('li', 'ph-treffer-fuss muted', satz));
-        liste.hidden = false; form.hidden = true;
-      };
-      feld.addEventListener('input', function () {
-        clearTimeout(uhr);
-        var q = feld.value.trim();
-        if (q.length < 2) { liste.hidden = true; return; }
-        uhr = setTimeout(function () {
-          var meine = ++nr;
-          fetch(telPfad + '/patienten/wahl?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
-            .then(function (a) {
-              if (meine !== nr) return;
-              if (!a.ok) { treffer = []; zeige([], a.d.fehler || a.d.error || ('Suche im Telefonbuch nicht möglich (HTTP ' + a.status + ').')); return; }
-              treffer = Array.isArray(a.d.treffer) ? a.d.treffer : [];
-              zeige(treffer, !a.d.verzeichnis ? 'Das Telefonbuch ist noch leer (Telefon → Telefonbuch). Bitte von Hand eingeben.'
-                : treffer.length ? treffer.length + ' Treffer im Telefonbuch · Pfeiltasten und Enter' : 'Nichts gefunden. Bitte anders suchen oder von Hand eingeben.');
-              if (treffer.length) markieren(0);
-            })
-            .catch(function () { if (meine === nr) zeige([], 'Keine Verbindung zum Server.'); });
-        }, 200);
-      });
-      feld.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); markieren(aktiv + (e.key === 'ArrowDown' ? 1 : -1)); }
-        else if (e.key === 'Enter') { e.preventDefault(); if (aktiv >= 0) nimm(aktiv); }
-        else if (e.key === 'Escape') liste.hidden = true;
-      });
-      feld.addEventListener('blur', function () { setTimeout(function () { liste.hidden = true; }, 150); });
+      var suche = window.Praxisherz.telefonbuchSuche(feld, { liste: liste, pfad: telPfad, nichts: 'Nichts gefunden. Bitte anders suchen oder von Hand eingeben.',
+        leer: 'Das Telefonbuch ist noch leer (Telefon → Telefonbuch). Bitte von Hand eingeben.',
+        waehlen: function (t) { nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer }); } });
+      if (suche) feld.addEventListener('input', function () { form.hidden = true; });
     }
     function zeichnen() { var p = PH && PH.lesen(); if (p && p.quelle) gewaehlt(p); else leer(); return p && p.quelle ? p : null; }
     var start = zeichnen();

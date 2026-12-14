@@ -1,5 +1,23 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.111
+
+- **Patient zum Anliegen wählen (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt, gleiche Auswahl wie in Dokumente):** Kommen mehrere Patienten
+  in Frage oder passt keiner, steht an jedem Treffer „Diesen wählen“, darunter das Suchfeld der Basis über das Telefonbuch (`Praxisherz.telefonbuchSuche`,
+  Name, Geburtsdatum oder Patientennummer, Pfeiltasten und Enter). Die Wahl steht am Anliegen (`Vorgaenge::patientWaehlen|gewaehlt`, Aktion `vorgang-patient`,
+  Rechte `vorgaenge` und `patienten`; im Stand nur verschlüsselt mit Zweck `vorgaenge-patient`, dazu wer und wann; Kommentar „Patient gewählt …“),
+  „Wahl aufheben“ und „Anderen Patienten wählen“. Für den Akteneintrag entscheidet dann die Patientennummer: die in T2med geöffnete Akte muss dieselbe
+  Nummer haben (`Akte::passtZu`), ohne Aufruf aus der Akte gilt der gewählte Patient (`Akte::ohneAkteTreffer(…, $gewaehlt)`). Regeln zentral in
+  `docs/MODUL-GESTALTUNG.md` („Patient wählen – gemeinsame Regeln“).
+- **Warteschlange an/ab auf der Startseite (Fehler vom Nutzer gemeldet 14.12.2026):** Mit Sprachmenü trägt Kienzlefon die Telefone als
+  `Local/<n>@kienzlefon-queue-member` in die Warteschlange ein; Knopf, Taste `*40`, Lampe der Taste und das Wieder-Abmelden nach einem Neustart nahmen
+  `PJSIP/<n>` und griffen deshalb nicht. Jetzt liest `Anrufe::mitglied` die eingetragene Schnittstelle aus der Anlage, der Wählplan nimmt
+  `ws_schnittstelle` (`lib/anlage.py`) und `telefon-ereignisse` die Schnittstelle aus dem Ereignis. Auf der Startseite steht ein Schalter
+  „Warteschlange“ (angemeldet | abgemeldet | nicht eingetragen); steht das Telefon gar nicht in der Warteschlange, nimmt „Anmelden“ es auf – mit
+  Rufgruppen über die Gruppe „Normal“ (nur wenn dort zugelassen), sonst direkt bis zum nächsten Neustart der Anlage.
+- Tests: `tests/antworten.php`, `tests/telefon.php`, `tests/test_anlage.py`, `tests/test_t2med.py`, `tests/test_sprachmenue.py` (echtes Asterisk mit dem
+  Steuerungsdienst: Pause über den Browser-Weg und Taste `*40`). **Nicht mit echtem Telefon und nicht auf der VM geprüft.**
+
 ## 0.1.0-beta.110
 
 - **Startseite: Telefone standen immer auf „nicht angemeldet“ (Fehler vom Nutzer gemeldet 14.12.2026):** Die Abfrage `DeviceStateList` braucht das

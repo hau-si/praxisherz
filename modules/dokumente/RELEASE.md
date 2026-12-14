@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.17
+
+- Patientensuche nutzt jetzt das gemeinsame Suchfeld der Basis (`Praxisherz.telefonbuchSuche`, Basis 0.22.0-beta.314), damit die Auswahl in
+  Dokumente und im Telefon gleich aussieht und sich gleich bedient; eigene Trefferliste und Stile entfallen. Regeln: `docs/MODUL-GESTALTUNG.md`
+  („Patient wählen – gemeinsame Regeln“). Nur in der Vorschau geprüft.
+
 ## 0.1.0-beta.16
 
 Patient suchen und Datum eintragen (Wünsche des Nutzers 14.12.2026; keine Entwürfe gezeigt, der Nutzer gab die Form vor).

@@ -650,7 +650,8 @@ class Ansicht {
         }
         if (!$nur) $k .= $formular('vorgang-loeschen', ($v['ort'] ?? '') === 'papierkorb' ? self::loeschKnopf('Endgültig löschen', 'Endgültig löschen?') : self::loeschKnopf('In den Papierkorb', 'In den Papierkorb?'), 'inline');
         // Patient oben über dem Anliegen (wie die Patientenkarte der anderen Module)
-        $o = array_key_exists('patienten', $c) && $c['patienten'] !== null && !Vorgaenge::systemfehler($v) ? self::patientKasten($v, (array)$c['patienten'], (bool)($c['verzeichnis'] ?? false)) : '';
+        $o = array_key_exists('patienten', $c) && $c['patienten'] !== null && !Vorgaenge::systemfehler($v) ? self::patientKasten($v, (array)$c['patienten'], (bool)($c['verzeichnis'] ?? false), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null,
+            (bool)($c['darf_waehlen_patient'] ?? false), $formular) : '';
         $o .= '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header>' . $kopf . '<div class="tf-knoepfe">' . $k . '</div></header>';
         // Stand: in Bearbeitung, zur Rücksprache, Antwort zurück
         if ($offen && $st['status'] === 'bearbeitung') {
@@ -702,7 +703,7 @@ class Ansicht {
                 if ($ab !== false) $reiter['sms'] = ['Antwort per SMS', substr($sms, $ab)];
             }
         }
-        if (($c['akte'] ?? null) !== null && !$nur && !Vorgaenge::systemfehler($v) && !isset($v['fehler'])) $reiter = ['akte' => ['In die Akte', self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false), $offen, (string)($c['ich_name'] ?? ''))]] + $reiter;
+        if (($c['akte'] ?? null) !== null && !$nur && !Vorgaenge::systemfehler($v) && !isset($v['fehler'])) $reiter = ['akte' => ['In die Akte', self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false), $offen, (string)($c['ich_name'] ?? ''), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null)]] + $reiter;
         // Kommentare (verschlüsselt gespeichert); Frage und Antwort der Rücksprache sind gekennzeichnet.
         // KI-Zusammenfassung und KI-Text stehen oben beim Anliegen, nicht noch einmal hier.
         $kom = array_values(array_filter($v['kommentare'] ?? [], fn($x) => !in_array($x['art'] ?? '', ['ki', 'kitext'], true)));
@@ -830,7 +831,7 @@ class Ansicht {
      * Akteneintrag in T2med: ohne aufgerufenen Patienten die Anleitung (Akte öffnen, in T2med „Akteneintrag aus Telefon“), mit passendem
      * Patienten das Textfeld mit Vorschlag und „In die Akte schreiben“, bei einem anderen Patienten eine Warnung.
      */
-    protected static function akteTeil(array $v, array $akte, \Closure $formular, bool $neu, bool $offen = false, string $ichName = ''): string {
+    protected static function akteTeil(array $v, array $akte, \Closure $formular, bool $neu, bool $offen = false, string $ichName = '', ?array $gewaehlt = null): string {
         $h = 'tf_h';
         $st = $v['stand'];
         // Auswahl der Bausteine (Wunsch des Nutzers 10.12.2026): KI-Zusammenfassung, Transkription, „Erledigt von wem und wann“; Vorschau zum Ändern.
@@ -858,7 +859,7 @@ class Ansicht {
             // ohne Aufruf aus der Akte (Einstellung): eindeutiger Patient aus dem Telefonbuch; T2med prüft Name, Geburtsdatum und Patientennummer noch einmal
             $geb = $ohne['geburt'] !== '' ? 'geb. ' . date('d.m.Y', (int)strtotime($ohne['geburt'])) : '';
             $o .= \PraxisherzModul::patientKarte(['name' => trim($ohne['vorname'] . ' ' . $ohne['nachname']), 't2med' => true, 'nummer' => ltrim((string)$ohne['nummer'], '0'), 'modul' => 'telefon',
-                'csrf' => self::$csrf, 'info' => implode(' · ', array_filter([$geb, 'Nr. ' . ltrim((string)$ohne['nummer'], '0'), 'aus dem Telefonbuch, passt zu diesem Anliegen']))]);
+                'csrf' => self::$csrf, 'info' => implode(' · ', array_filter([$geb, 'Nr. ' . ltrim((string)$ohne['nummer'], '0'), $gewaehlt !== null ? 'aus dem Telefonbuch, von Hand gewählt' : 'aus dem Telefonbuch, passt zu diesem Anliegen']))]);
             return $o . $formular('vorgang-akte', $text . $knopf, 'tf-form tf-breit', ['ohne' => (string)$ohne['nummer']]) . '</section>';
         }
         if (!is_array($p)) {
@@ -868,13 +869,14 @@ class Ansicht {
         }
         $wer = trim($p['vorname'] . ' ' . $p['nachname']) . ($p['geburt'] !== '' ? ', geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '');
         // Patientenkarte der Basis: der in T2med geöffnete Patient (rot mit Herz, Klick öffnet die Akte), Mülltonne = vergessen
-        $passt = Akte::passt($v, $p);
+        $passt = Akte::passtZu($v, $p, $gewaehlt);
         $o .= \PraxisherzModul::patientKarte(['name' => trim($p['vorname'] . ' ' . $p['nachname']), 't2med' => true, 'nummer' => (string)($p['nummer'] ?? ''), 'modul' => 'telefon',
             'csrf' => self::$csrf, 'info' => implode(' · ', array_filter([$p['geburt'] !== '' ? 'geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '',
             $passt ? 'passt zu diesem Anliegen' : 'passt nicht zu diesem Anliegen']))],
             $formular('akte-vergessen', \PraxisherzModul::patientWeg('Patient aus T2med vergessen', '', 'submit'), 'tf-inline'));
         if (!$passt) {
-            return $o . '<p class="tf-akte-warnung">' . self::tag('warn', 'anderer Patient') . ' In T2med ist <b>' . $h($wer) . '</b> geöffnet – das passt nicht zu diesem Anliegen. '
+            return $o . '<p class="tf-akte-warnung">' . self::tag('warn', 'anderer Patient') . ' In T2med ist <b>' . $h($wer) . '</b> geöffnet – das passt nicht zu diesem Anliegen'
+                . ($gewaehlt !== null ? ' (gewählt: ' . $h(Verzeichnis::name($gewaehlt)) . ', Nr. ' . $h(ltrim((string)$gewaehlt['nummer'], '0')) . ')' : '') . '. '
                 . 'Bitte die richtige Akte öffnen und in T2med erneut „Akteneintrag aus Telefon“ klicken.</p></section>';
         }
         return $o . $formular('vorgang-akte', $text . $knopf, 'tf-form tf-breit') . '</section>';
@@ -883,32 +885,53 @@ class Ansicht {
     /**
      * Patient in T2med (wie die Middleware Kienzlefon-T2med): Treffer aus dem lokalen Telefonverzeichnis über Rückruf- und Anrufernummer
      * (gemeinsame Nummern: alle) und über Name/Geburtsdatum; „Akte“ öffnet über den Praxisherz-Agent die Akte in T2med.
+     * Auswahl nach den gemeinsamen Regeln (docs/MODUL-GESTALTUNG.md „Patient wählen“): ist nichts eindeutig, wählt man einen Treffer oder sucht
+     * im Telefonbuch (Praxisherz.telefonbuchSuche der Basis); die Wahl steht am Anliegen (Vorgaenge::patientWaehlen) und gilt vor den Treffern.
      */
-    protected static function patientKasten(array $v, array $treffer, bool $verzeichnis): string {
+    protected static function patientKasten(array $v, array $treffer, bool $verzeichnis, ?array $gewaehlt = null, bool $darf = false, ?\Closure $formular = null): string {
         $h = 'tf_h';
         tf_modul();
-        $o = '<section class="tf-patient"><h3>' . \PraxisherzModul::t2medMarke('Patient aus dem Telefonbuch (T2med)') . ' Patient in T2med</h3>';
+        $o = '<section class="tf-patient" data-meldung-hier><h3>' . \PraxisherzModul::t2medMarke('Patient aus dem Telefonbuch (T2med)') . ' Patient in T2med</h3>';
         if (!$verzeichnis) return $o . '<p class="muted">Das Telefonbuch ist noch leer (Telefon → Telefonbuch → Liste aus T2med einlesen).</p></section>';
+        $darf = $darf && $formular !== null;
         $name = trim(self::wert($v['daten']['vorname'] ?? '') . ' ' . self::wert($v['daten']['nachname'] ?? ''));
+        $zeile = static function (array $p, string $info, string $knopf) use ($h): string {
+            $geb = $p['geburt'] !== '' ? date('d.m.Y', (int)strtotime($p['geburt'])) : '';
+            $nr = ltrim((string)$p['nummer'], '0');
+            return '<li><span><strong>' . $h(Verzeichnis::name($p)) . '</strong> <span class="muted">' . $h(trim(($geb !== '' ? '* ' . $geb : '') . ($nr !== '' ? ' · Nr. ' . $nr : ''), ' ·'))
+                . '</span><small class="muted">' . $h($info) . '</small></span><span class="tf-kand-knoepfe">' . $knopf
+                . ($nr !== '' ? '<button type="button" class="small secondary tf-akte" data-akte="' . $h($nr) . '">Akte in T2med öffnen</button>' : '') . '</span></li>';
+        };
+        $waehlenKnopf = static fn(string $nummer): string => $darf ? $formular('vorgang-patient', '<button type="submit" class="small primary">Diesen wählen</button>', 'tf-inline', ['nummer' => ltrim($nummer, '0')]) : '';
+        $suche = '';
+        if ($darf) {
+            // ein Suchfeld wie in Dokumente; ohne Skript bleibt es aus (dann nur die Treffer oben)
+            $suche = '<div class="tf-psuche" data-tf-psuche data-pfad="' . $h(tf_basis()) . '" hidden><label><span>Im Telefonbuch suchen</span><input type="search" data-tf-psuche-feld value="' . $h($name)
+                . '" maxlength="100" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
+                . $formular('vorgang-patient', '<input type="hidden" name="nummer" value="" data-tf-pnummer>', 'tf-inline') . '</div>';
+        }
+        if ($gewaehlt !== null) {
+            $st = (array)($v['stand']['patient'] ?? []);
+            $info = 'gewählt von ' . (string)($st['name'] ?? '') . (isset($st['zeit']) ? ', ' . self::uhr((int)$st['zeit']) : '');
+            $o .= '<ul class="tf-kandidaten tf-gewaehlt">' . $zeile($gewaehlt, $info, $darf ? $formular('vorgang-patient', '<button type="submit" class="link">Wahl aufheben</button>', 'tf-inline', ['nummer' => '']) : '') . '</ul>';
+            return $o . ($suche !== '' ? '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>' . $suche . '</details>' : '') . '</section>';
+        }
         $sicher = array_values(array_filter($treffer, fn($p) => $p['sicher']));
+        $eindeutig = $treffer && count($sicher) === 1 && $sicher[0] === $treffer[0];
         if (!$treffer) {
-            $o .= '<p class="muted">Kein passender Patient gefunden.</p>';
-        } elseif (count($sicher) === 1 && $sicher[0] === $treffer[0]) {
+            $o .= '<p class="muted">Kein passender Patient gefunden.' . ($darf ? ' Bitte im Telefonbuch suchen.' : '') . '</p>';
+        } elseif ($eindeutig) {
             $treffer = array_slice($treffer, 0, 1);   // eindeutig: eine Zeile, „passt: …“ steht am Patienten
         } else {
-            $o .= '<p class="muted">Mehrere kommen in Frage – bitte den richtigen wählen.</p>';
+            $o .= '<p class="muted">Mehrere kommen in Frage – ' . ($darf ? 'bitte den richtigen wählen oder im Telefonbuch suchen.' : 'die Akte des richtigen öffnen.') . '</p>';
         }
         if ($treffer) {
             $o .= '<ul class="tf-kandidaten">';
-            foreach ($treffer as $p) {
-                $geb = $p['geburt'] !== '' ? date('d.m.Y', (int)strtotime($p['geburt'])) : '';
-                $o .= '<li><span><strong>' . $h(Verzeichnis::name($p)) . '</strong> <span class="muted">' . $h(trim(($geb !== '' ? '* ' . $geb : '') . ($p['nummer'] !== '' ? ' · Nr. ' . $p['nummer'] : ''), ' ·'))
-                    . '</span><small class="muted">passt: ' . $h(self::gruende($p['gruende'])) . '</small></span>'
-                    . ($p['nummer'] !== '' ? '<button type="button" class="small secondary tf-akte" data-akte="' . $h($p['nummer']) . '">Akte in T2med öffnen</button>' : '') . '</li>';
-            }
+            foreach ($treffer as $p) $o .= $zeile($p, 'passt: ' . self::gruende($p['gruende']), $eindeutig ? '' : $waehlenKnopf((string)$p['nummer']));
             $o .= '</ul>';
         }
-        if ($name !== '') $o .= '<button type="button" class="link tf-suchen" data-suche="' . $h($name) . '">Im Telefonverzeichnis suchen</button>';
+        if ($suche !== '') $o .= $eindeutig ? '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>' . $suche . '</details>' : $suche;
+        elseif ($name !== '') $o .= '<button type="button" class="link tf-suchen" data-suche="' . $h($name) . '">Im Telefonverzeichnis suchen</button>';
         return $o . '</section>';
     }
 
@@ -1052,9 +1075,13 @@ class Ansicht {
         $verborgen = '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">';
         $o = '';
         if ($mein !== '' && $schlange !== '') {
+            // Schalter (wie Ein/Aus in Listen): ein Klick meldet an bzw. ab; „aus“ = Telefon steht gar nicht in der Warteschlange
             $an = $schlange === 'an';
+            $wort = match ($schlange) { 'an' => 'angemeldet', 'ab' => 'abgemeldet', default => 'nicht eingetragen' };
+            $was = 'Telefon ' . $mein . ' ' . ($an ? 'von der Warteschlange abmelden' : 'an der Warteschlange anmelden');
             $o .= '<form method="post" action="' . $b . $h($ziel) . '" class="tf-inline tf-ws">' . $verborgen . '<input type="hidden" name="aktion" value="warteschlange"><input type="hidden" name="an" value="' . ($an ? '0' : '1') . '">'
-                . '<span class="tag ' . ($an ? 'ok' : 'warn') . '">Warteschlange: ' . ($an ? 'angemeldet' : 'abgemeldet') . '</span> <button class="small secondary" type="submit">' . ($an ? 'Abmelden' : 'Anmelden') . '</button>'
+                . '<button class="schalter' . ($an ? ' an' : '') . '" type="submit" role="switch" aria-checked="' . ($an ? 'true' : 'false') . '" title="' . $h($was) . '" aria-label="' . $h($was) . '"></button>'
+                . '<span class="tf-ws-wort"><strong>Warteschlange</strong> <span class="tag ' . ($an ? 'ok' : 'warn') . '">' . $wort . '</span></span>'
                 . \PraxisherzModul::hilfe('Gilt für Telefon ' . $mein . '. Abgemeldet klingelt es bei Anrufen von außen nicht mehr; interne Anrufe und das Wählen gehen weiter. Dasselbe schaltet die Taste „Warteschlange an/ab“ am Telefon – ihre Lampe leuchtet, solange das Telefon abgemeldet ist.') . '</form>';
         }
         return $o;

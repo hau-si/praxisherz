@@ -72,7 +72,7 @@ final class Anrufe {
                 $s === 'NOT_INUSE' => 'frei',
                 default => 'aus',
             };
-            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : '', 'schlange' => $mitglied[$nr] ?? ''];
+            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : '', 'schlange' => $mitglied[$nr] ?? 'aus'];
         }
         $warten = [];
         foreach ($schlange as $q) {
@@ -150,13 +150,54 @@ final class Anrufe {
     /** Grund der Abmeldung von der Warteschlange (gleich WS_GRUND in lib/anlage.py und lib/telefon-ereignisse: so wird die Abmeldung gemerkt). */
     public const WS_GRUND = 'Praxisherz';
 
-    /** Eigenes Telefon (das des Arbeitsplatzes geht vor) an der Warteschlange an- oder abmelden – wie die Taste am Telefon. */
+    /**
+     * Schnittstelle, mit der ein Telefon Mitglied der Warteschlange „praxis“ ist, oder null. Ohne Sprachmenü ist das PJSIP/<n>, mit Sprachmenü
+     * trägt Kienzlefon Local/<n>@kienzlefon-queue-member ein (Gerät PJSIP/<n>) – an- und abmelden geht nur mit der eingetragenen Schnittstelle.
+     */
+    public static function mitglied(?Ami &$ami, string $nr): ?string {
+        foreach (self::aktion($ami, 'QueueStatus', ['Queue' => 'praxis']) as $q) {
+            if (strtolower($q['event'] ?? '') !== 'queuemember' || ($q['queue'] ?? '') !== 'praxis') continue;
+            $ort = (string)($q['location'] ?? $q['interface'] ?? '');
+            if (($q['stateinterface'] ?? $ort) !== 'PJSIP/' . $nr && $ort !== 'PJSIP/' . $nr) continue;
+            if (preg_match('#^(PJSIP/\d{2,8}|Local/\d{2,8}@[a-z0-9-]{1,40})$#D', $ort)) return $ort;
+        }
+        return null;
+    }
+
+    /** Pause in allen Warteschlangen setzen bzw. aufheben; die Schnittstelle kommt aus mitglied(). */
+    private static function pause(?Ami &$ami, string $nr, bool $pausiert, ?string $ort = null): bool {
+        $ort ??= self::mitglied($ami, $nr);
+        if ($ort === null) return false;
+        $r = self::aktion($ami, 'QueuePause', ['Interface' => $ort, 'Paused' => $pausiert ? 'true' : 'false', 'Reason' => self::WS_GRUND]);
+        return strtolower($r[0]['response'] ?? '') === 'success';
+    }
+
+    /**
+     * Eigenes Telefon (das des Arbeitsplatzes geht vor) an der Warteschlange an- oder abmelden – wie die Taste am Telefon. Steht es gar nicht
+     * in der Warteschlange, nimmt „Anmelden“ es auf: mit Rufgruppen über die Gruppe „Normal“ (nur wenn dort zugelassen), sonst direkt bis
+     * zum nächsten Neustart der Anlage.
+     */
     public static function warteschlange(\PraxisherzModul $k, array $cfg, bool $an): string {
         $eigen = self::meinTelefon($k, $cfg);
         if ($eigen === '') throw new \InvalidArgumentException('Bitte zuerst „Mein Telefon“ wählen.');
         $ami = null;
-        $r = self::aktion($ami, 'QueuePause', ['Interface' => 'PJSIP/' . $eigen, 'Paused' => $an ? 'false' : 'true', 'Reason' => self::WS_GRUND]);
-        if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Telefon ' . $eigen . ' gehört nicht zur Warteschlange oder die Telefonanlage hat abgelehnt.');
+        $ort = self::mitglied($ami, $eigen);
+        if ($ort === null) {
+            if (!$an) return 'Telefon ' . $eigen . ' steht nicht in der Warteschlange.';
+            $d = null;
+            try { $d = self::gruppen('lesen'); } catch (\RuntimeException) { $d = null; }
+            if (is_array($d) && ($d['bereit'] ?? false)) {
+                $t = null;
+                foreach ($d['telefone'] ?? [] as $x) if ((string)($x['nummer'] ?? '') === $eigen) $t = $x;
+                if (!($t['normal']['zugelassen'] ?? false)) throw new \InvalidArgumentException('Telefon ' . $eigen . ' ist für die Gruppe „Normal“ nicht zugelassen. Ein Admin nimmt es unter Telefon → Rufgruppen bei den Standards auf.');
+                self::gruppen('schalten', ['gruppe' => 'normal', 'nummer' => $eigen, 'an' => '1', 'revision' => (string)($d['revision'] ?? '')]);
+            } else {
+                $r = self::aktion($ami, 'QueueAdd', ['Queue' => 'praxis', 'Interface' => 'PJSIP/' . $eigen, 'StateInterface' => 'PJSIP/' . $eigen, 'MemberName' => 'Telefon ' . $eigen, 'Paused' => 'false']);
+                if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Die Telefonanlage hat Telefon ' . $eigen . ' nicht in die Warteschlange aufgenommen.');
+            }
+        } elseif (!self::pause($ami, $eigen, !$an, $ort)) {
+            throw new \RuntimeException('Telefon ' . $eigen . ' gehört nicht zur Warteschlange oder die Telefonanlage hat abgelehnt.');
+        }
         // Von Hand geschaltet: Die nächste Anmeldung am PC meldet das Telefon dann nicht mehr von selbst an.
         if (is_file(Anlage::$data . '/ws-von-selbst.json') && isset(self::vonSelbstAb()[$eigen])) {
             Anlage::gesperrt('plaetze', static function () use ($eigen): void {
@@ -276,8 +317,7 @@ final class Anrufe {
         $eigen = self::abmeldenAn() ? self::meinTelefon($k, $cfg) : '';
         if ($eigen === '') return '';
         $ami = null;
-        $r = self::aktion($ami, 'QueuePause', ['Interface' => 'PJSIP/' . $eigen, 'Paused' => 'true', 'Reason' => self::WS_GRUND]);
-        if (strtolower($r[0]['response'] ?? '') !== 'success') return '';
+        if (!self::pause($ami, $eigen, true)) return '';
         Anlage::gesperrt('plaetze', static function () use ($eigen): void {
             $a = self::vonSelbstAb(); $a[$eigen] = time();
             Anlage::atomar(Anlage::$data . '/ws-von-selbst.json', (string)json_encode($a), 0600);
@@ -292,7 +332,7 @@ final class Anrufe {
         if ($eigen === '' || !isset(self::vonSelbstAb()[$eigen])) return '';
         try {
             $ami = null;
-            self::aktion($ami, 'QueuePause', ['Interface' => 'PJSIP/' . $eigen, 'Paused' => 'false', 'Reason' => self::WS_GRUND]);
+            self::pause($ami, $eigen, false);
         } catch (\RuntimeException) { return ''; }
         Anlage::gesperrt('plaetze', static function () use ($eigen): void {
             $a = self::vonSelbstAb(); unset($a[$eigen]);

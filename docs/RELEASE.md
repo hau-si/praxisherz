@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.314
+
+- **Gemeinsames Suchfeld für Patienten aus dem Telefonbuch (Wunsch des Nutzers 14.12.2026):** `Praxisherz.telefonbuchSuche(feld, {waehlen, ohne, nichts,
+  leer, pfad, nach, liste})` in `core.js` (`?v=40`): ein Feld für Namensteile, Geburtsdatum und Patientennummer, Treffer ohne Telefonnummern, Pfeiltasten
+  und Enter. Genutzt von `Praxisherz.patientWahl`, Dokumente (beta.17) und Telefon-Anliegen (beta.111). Regeln zentral in `docs/MODUL-GESTALTUNG.md`
+  („Patient wählen – gemeinsame Regeln“).
+- Meldungen nach einem Knopfdruck: ein Kasten mit `data-meldung-hier` nimmt die Meldung an seinem Ende auf (`meldungNahe` in `core.js`).
+- „Neu in Praxisherz“: Patient zum Telefon-Anliegen wählen; Warteschlange auf der Startseite des Telefons an- und abmelden.
+
 ## 0.22.0-beta.313
 
 - Suche der Seitenleiste: „Klingeln gleichzeitig oder nacheinander“ führt zur neuen Karte auf der Seite Rufgruppen des Telefons (Telefon 0.1.0-beta.110).

@@ -745,11 +745,13 @@ def render_extensions(c: dict) -> tuple[str, str]:
                     f' same => n(aus),NoOp(${{DB_DELETE(kfxcf/{n})}})\n same => n,Set(DEVICE_STATE(Custom:kfxcf{n})=NOT_INUSE)\n same => n,Hangup()\n')
         out += f'exten => {RUHE_CODE}{n},hint,Custom:kfxdnd{n}\n\n'
     # Warteschlange an/ab mit einer Taste: Pause in allen Warteschlangen umschalten; der Hinweis zeigt den Zustand für die Lampe der Taste.
+    # Mit Sprachmenü trägt Kienzlefon die Telefone als Local/<n>@kienzlefon-queue-member ein (ws_schnittstelle); nur damit greift die Pause.
     for x in c['nebenstellen']:
-        if x['warteschlange']:
-            out += f'exten => {WS_CODE}{x["nummer"]},hint,Queue:praxis_pause_PJSIP/{x["nummer"]}\n'
+        if x['warteschlange'] or c['kienzlefon']['aktiv']:
+            out += f'exten => {WS_CODE}{x["nummer"]},hint,Queue:praxis_pause_{ws_schnittstelle(c, x["nummer"])}\n'
     # Das eigene Telefon erkennt die Anlage an der Absendernummer, die sie dem Telefon selbst gibt (callerid des Endpunkts; nur Ziffern gelten).
-    eigen = ' same => n,Set(KFX_N=${FILTER(0-9,${CALLERID(num)})})\n same => n,Set(KFX_WS=PJSIP/${KFX_N})\n same => n,Answer()\n'
+    eigen = (' same => n,Set(KFX_N=${FILTER(0-9,${CALLERID(num)})})\n'
+             f' same => n,Set(KFX_WS={ws_schnittstelle(c, "${KFX_N}")})\n same => n,Answer()\n')
     out += (f'exten => {WS_CODE},1,NoOp(Warteschlange an/ab)\n{eigen}'
             ' same => n,GotoIf($["${QUEUE_MEMBER(praxis,paused,${KFX_WS})}"="1"]?an)\n'
             f' same => n,PauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\n'
@@ -1328,6 +1330,13 @@ TASTEN_MAX = 24
 TASTEN_ARTEN = ('leer', 'blf', 'kurzwahl', 'warteschlange', 'ruhe', 'umleitung', 'holen', 'parken')
 # Taste „Warteschlange an/ab“: Diese Nummer schaltet um, die Lampe (Hinweis <Code><Nebenstelle>) leuchtet, solange das Telefon abgemeldet ist.
 WS_CODE = '*40'
+# Mitgliedsschnittstelle der Warteschlange „praxis“: ohne Sprachmenü das Telefon selbst, mit Sprachmenü der Local-Kanal von Kienzlefon
+# (gleich MEMBER_CONTEXT in kienzlefon/queue_dispatch.py; Anrufe::mitglied liest sie aus QueueStatus).
+WS_KIENZLEFON = 'kienzlefon-queue-member'
+
+
+def ws_schnittstelle(c: dict, nummer: str) -> str:
+    return f'Local/{nummer}@{WS_KIENZLEFON}' if c['kienzlefon']['aktiv'] else f'PJSIP/{nummer}'
 # Grund der Abmeldung: daran erkennt lib/telefon-ereignisse die Abmeldung durch die Person und merkt sie (gleich WS_GRUND dort).
 WS_GRUND = 'Praxisherz'
 KURZWAHL = re.compile(r'^[0-9+*#]{1,30}$')
