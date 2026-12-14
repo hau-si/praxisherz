@@ -49,6 +49,32 @@ final class Akte {
         return $stand;
     }
 
+    public const BRIEF_JE_LAUF = 10;
+    public const BRIEF_TAGE = 7;
+
+    /**
+     * eArztbriefe (KIM): Der Patient steht in der beiliegenden Datei (Wissen::anwenden übernimmt ihn) – gleich in T2med suchen, ohne auf die KI zu warten.
+     * Läuft im Dienst mit Netz (Haken „post“). Nur Dokumente mit Patient aus dem Brief, die noch nicht gesucht wurden; jedes Dokument einmal je Lauf.
+     * Liefert die Anzahl gefundener Patienten.
+     */
+    public static function briefeZuordnen(\PraxisherzModul $k): int {
+        if (self::hindernis($k) !== '') return 0;
+        $s = Speicher::pdo()->prepare("SELECT id FROM dokumente WHERE p_stand = 'ki' AND vorgabe != '' AND p_nachname != '' AND p_geb != ''
+            AND status IN ('lesen', 'offen', 'arzt') AND eingang > ? ORDER BY id LIMIT " . self::BRIEF_JE_LAUF);
+        $s->execute([time() - self::BRIEF_TAGE * 86400]);
+        $n = 0;
+        foreach ($s->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+            $v = json_decode((string)(Dokumente::eins((int)$id)['vorgabe'] ?? ''), true);
+            if (!is_array($v) || (string)($v['patient']['nachname'] ?? '') === '') continue;   // Patient kam nicht aus dem Brief
+            try {
+                if (self::zuordnen($k, (int)$id) === 'gefunden') $n++;
+            } catch (\Throwable $e) {
+                error_log('dokumente: Patient des Arztbriefs ' . (int)$id . ' nicht gesucht: ' . get_class($e));
+            }
+        }
+        return $n;
+    }
+
     private static function uebernehmen(int $id, array $p): void {
         Dokumente::setzen($id, ['p_stand' => 'gefunden', 'p_pid' => (string)$p['id'], 'p_nummer' => ltrim((string)$p['nummer'], '0'), 'p_vorname' => mb_substr((string)$p['vorname'], 0, 80),
             'p_nachname' => mb_substr((string)$p['nachname'], 0, 80), 'p_geb' => (string)$p['geburtsdatum'], 'p_treffer' => '']);

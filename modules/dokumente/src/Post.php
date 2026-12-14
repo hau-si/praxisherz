@@ -26,6 +26,11 @@ final class Post {
     public const ZEIT = 240;              // Sekunden je Abruf
     /** KIM-Nachrichten dieser Dienste (Anfang der Dienstkennung) gehören der Praxissoftware und bleiben unberührt. */
     public const OHNE_DIENSTE = ['eAU', 'EEB', 'eEB', 'DALE-UV', 'ZBM', 'KVDT', '1ClickAbrechnung', 'Sammelerklaerung', 'eNachricht-Zustell'];
+    /**
+     * KIM: Nur Nachrichten dieser Dienste (Anfang der Dienstkennung) sind Befunde für den Posteingang (Arztbrief, freie KIM-Mail; ohne Kennung = ältere KIM-Fassung).
+     * Alles andere (Rückmeldungen, DMP, Abrechnung, Labordaten als LDT …) bleibt für die Praxissoftware liegen und wird nie gelöscht.
+     */
+    public const BEFUND_DIENSTE = ['Arztbrief', 'eArztbrief', 'KIM-Mail'];
 
     /** Für Tests: anderes Abrufprogramm (Liste wie für proc_open). */
     public static ?array $programm = null;
@@ -42,7 +47,7 @@ final class Post {
 
     public static function leer(string $art): array {
         return ['id' => '', 'art' => $art, 'name' => self::ARTEN[$art] ?? '', 'an' => false, 'protokoll' => $art === 'kim' ? 'pop3' : 'imap', 'host' => '', 'port' => $art === 'kim' ? 995 : 993,
-            'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => false, 'erst' => true,
+            'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => $art === 'kim', 'erst' => true,
             'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => []];
     }
 
@@ -158,7 +163,8 @@ final class Post {
         // KIM: Das Clientmodul erwartet Adresse, Mailserver des Anbieters und den Aufrufkontext des Konnektors im Benutzernamen.
         if ($p['art'] === 'kim') $nutzer = $p['adresse'] . '#' . $p['fachdienst'] . '#' . $p['mandant'] . '#' . $p['client'] . '#' . $p['platz'];
         return ['modus' => $modus, 'kim' => $p['art'] === 'kim', 'protokoll' => $p['protokoll'], 'host' => $p['host'], 'port' => (int)$p['port'], 'sicher' => $p['sicher'], 'abdruck' => $p['abdruck'],
-            'nutzer' => $nutzer, 'passwort' => $p['passwort'] === '' ? '' : $k->entschluesseln($p['passwort'], 'post'), 'ordner' => $p['ordner'], 'ohne_dienste' => $p['art'] === 'kim' ? self::OHNE_DIENSTE : []];
+            'nutzer' => $nutzer, 'passwort' => $p['passwort'] === '' ? '' : $k->entschluesseln($p['passwort'], 'post'), 'ordner' => $p['ordner'], 'ohne_dienste' => $p['art'] === 'kim' ? self::OHNE_DIENSTE : [],
+            'nur_dienste' => $p['art'] === 'kim' ? self::BEFUND_DIENSTE : []];
     }
 
     /** Abrufprogramm starten: Auftrag über die Standardeingabe, Antwort (JSON) von der Standardausgabe. */

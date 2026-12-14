@@ -73,13 +73,20 @@ check(Ablaeufe::fuer($ab, 0, [$impf]) && !Ablaeufe::fuer($ab, 0, []) && Ablaeufe
 check(Ablaeufe::offeneLaeufe($ab, '2026-12-11') === ['2026-01-01'] && Ablaeufe::lauf($a, '2026-01-01') === null, 'laufender Durchgang erst beim ersten Schritt gespeichert');
 $st = Ablaeufe::stand($ab, '2026-01-01', '2026-12-11');
 check($st['aktuell'] === 0 && $st['bereit'] && array_column($st['schritte'], 'status') === ['aktuell', 'spaeter', 'spaeter', 'spaeter', 'spaeter'] && $st['schritte'][4]['ab'] === '2027-03-01', 'Stand am Anfang');
-check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s2, ['text' => 'x'], $anna, null, '2026-12-11'), 'zuerst'), 'nicht vor dem vorigen Schritt');
+check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s4, ['wahl' => '0'], $anna, null, '2026-12-11'), 'fehlen noch Zahlen'), 'Rechnung vorgezogen ohne ihre Zahlen');
+check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s5, [], $anna, null, '2026-12-11'), 'ab 01.03.2027'), 'festes Datum gilt auch beim Vorziehen');
 check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s1, ['wert' => ''], $anna, null, '2026-12-11'), 'Zahl'), 'Zahl ist Pflicht');
 check(fehler(fn() => Ablaeufe::erledigen($ab, '2020-01-01', $s1, ['wert' => '3'], $anna, null, '2026-12-11'), 'Durchgang'), 'fremder Durchgang');
 $t0 = (int)strtotime('2026-12-11 09:00');
-Ablaeufe::erledigen($ab, '2026-01-01', $s1, ['wert' => '12'], $anna, $t0, '2026-12-11');
+// Späteren Schritt vorziehen: Schritt 2 vor Schritt 1
 check(fehler(fn() => Ablaeufe::erledigen($ab, '2026-01-01', $s2, ['text' => ''], $anna, $t0, '2026-12-11'), 'Text'), 'Text ist Pflicht');
-Ablaeufe::erledigen($ab, '2026-01-01', $s2, ['text' => 'alles da'], $anna, $t0, '2026-12-11');
+$e = Ablaeufe::erledigen($ab, '2026-01-01', $s2, ['text' => 'alles da'], $anna, $t0, '2026-12-11');
+$st = Ablaeufe::stand($ab, '2026-01-01', '2026-12-11');
+check($e === ['fertig' => false, 'naechster' => $s3] && $st['aktuell'] === 0 && array_column($st['schritte'], 'status') === ['aktuell', 'fertig', 'spaeter', 'spaeter', 'spaeter'], 'späterer Schritt vorgezogen');
+check(Ablaeufe::zuletztErledigt($st)['id'] == $s2, 'vorgezogener Schritt ist der zuletzt erledigte');
+$e = Ablaeufe::erledigen($ab, '2026-01-01', $s1, ['wert' => '12'], $anna, $t0 + 30, '2026-12-11');
+check($e === ['fertig' => false, 'naechster' => $s3] && Ablaeufe::stand($ab, '2026-01-01', '2026-12-11')['aktuell'] === 2, 'danach der erste offene Schritt');
+check(fehler(fn() => Ablaeufe::zuruecknehmen($ab, '2026-01-01', $s2, $anna, false), 'zuletzt'), 'zurücknehmen nach der Zeit, nicht nach der Reihenfolge');
 $e = Ablaeufe::erledigen($ab, '2026-01-01', $s3, ['wert' => '7,5'], $ben, $t0 + 60, '2026-12-11');
 check($e === ['fertig' => false, 'naechster' => $s4], 'nächster Schritt');
 $st = Ablaeufe::stand($ab, '2026-01-01', '2026-12-11');
@@ -95,7 +102,7 @@ check((float)$st['schritte'][3]['wert']['wert'] === 25.0 && Ablaeufe::wertText($
 // Ändern behält den ersten Zeitpunkt; nur der letzte Schritt lässt sich zurücknehmen, nur eigener oder von der Praxisleitung
 Ablaeufe::erledigen($ab, '2026-01-01', $s1, ['wert' => '13'], $anna, $t0 + 999, '2026-12-15');
 $w = Ablaeufe::stand($ab, '2026-01-01', '2026-12-15')['schritte'][0]['wert'];
-check((float)$w['wert'] === 13.0 && (int)$w['zeit'] === $t0 && (int)$w['geaendert'] === $t0 + 999, 'erledigter Schritt geändert');
+check((float)$w['wert'] === 13.0 && (int)$w['zeit'] === $t0 + 30 && (int)$w['geaendert'] === $t0 + 999, 'erledigter Schritt geändert');
 check(fehler(fn() => Ablaeufe::zuruecknehmen($ab, '2026-01-01', $s1, $anna, false), 'zuletzt'), 'nur der letzte Schritt');
 check(fehler(fn() => Ablaeufe::zuruecknehmen($ab, '2026-01-01', $s4, $ben, false), 'jemand anderes'), 'fremder Schritt');
 Ablaeufe::zuruecknehmen($ab, '2026-01-01', $s4, $ben, true);

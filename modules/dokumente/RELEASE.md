@@ -1,5 +1,21 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.18
+
+- **KIM: Befunde nach der Übernahme löschen, Rückmeldungen bleiben für T2med (Wunsch des Nutzers 14.12.2026):** KIM (POP3) kennt keine
+  Markierung „abgerufen“; T2med holt alles, was noch im Postfach liegt. Praxisherz übernimmt bei KIM jetzt nur Befunde – Dienstkennung
+  `Arztbrief`, `eArztbrief`, `KIM-Mail` oder ohne Kennung (`Post::BEFUND_DIENSTE`, `nur_dienste` im Auftrag an `lib/postabruf.py`) – und
+  löscht sie mit dem Haken „Befunde nach der Übernahme im KIM-Postfach löschen“ beim nächsten Abruf. Alles andere (eAU, eEB, Abrechnung, DMP,
+  andere Dienstkennungen) und Nachrichten mit Datensätzen für die Praxissoftware (LDT/xDT/DMP-Dateien, `fuer_praxissoftware`) übernimmt
+  Praxisherz nicht und löscht sie nie. Neue KIM-Postfächer haben den Haken vorgewählt; **ein schon eingerichtetes KIM-Postfach muss man
+  einmal öffnen, den Haken setzen und speichern.** Hilfetext angepasst. Grundlage: gematik, Primärsystem-Leitfaden zu KIM (Abruf per UIDL,
+  Löschen per DELE). Die Liste der Dienstkennungen für DMP und Labor ist nicht veröffentlicht gefunden; Unbekanntes bleibt deshalb liegen.
+- **eArztbrief: Patient gleich in T2med suchen:** Absender, Datum, Betreff und Patient aus der beiliegenden CDA-Datei wurden schon übernommen;
+  die Suche in T2med lief aber erst nach der KI. Jetzt sucht der Postfach-Dienst den Patienten direkt nach der Aufbereitung
+  (`Akte::briefeZuordnen`, je Dokument einmal, höchstens 10 je Lauf, Briefe der letzten 7 Tage; nur wenn T2med eingeschaltet und angemeldet ist).
+  Genau ein Treffer = zugeordnet, mehrere = Auswahl an der Anmeldung.
+- Nur mit Tests (nachgebaute POP3-Server, nachgestelltes T2med) geprüft, nicht mit echtem Clientmodul, T2med oder auf der VM.
+
 ## 0.1.0-beta.17
 
 - Patientensuche nutzt jetzt das gemeinsame Suchfeld der Basis (`Praxisherz.telefonbuchSuche`, Basis 0.22.0-beta.314), damit die Auswahl in

@@ -6,7 +6,8 @@ auf die Standardausgabe. Anhänge (PDF, JPEG, PNG) legt das Programm in den Ordn
 macht das Modul. Auf dem Server gelöscht wird nur, was der Auftrag in „weg“ nennt.
 
 Auftrag: {modus: test|liste|abruf, protokoll: imap|pop3, host, port, sicher: tls|starttls|ohne, abdruck, nutzer, passwort,
-          ordner, kennt: [kennung …], weg: [kennung …], ziel, max, ohne_dienste: [Anfang der KIM-Dienstkennung …]}
+          ordner, kennt: [kennung …], weg: [kennung …], ziel, max, ohne_dienste: [Anfang der KIM-Dienstkennung …],
+          nur_dienste: [Anfang der KIM-Dienstkennung …] (leer = alle; Nachrichten ohne Dienstkennung gelten immer)}
 Ergebnis: {ok, fehler, zertifikat, alle: [kennung …], nachrichten: [{kennung, stand, von, betreff, zeit, dienst, dateien: [{datei, name}]}],
            geloescht: [kennung …]}
 """
@@ -176,8 +177,31 @@ def brief_lesen(inhalt: bytes) -> dict | None:
                         'geburtsdatum': tag(wert('recordTarget/patientRole/patient/birthTime', 'value'))}}
 
 
-def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False) -> dict:
-    """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“)."""
+XDT_ENDUNGEN = ('.ldt', '.gdt', '.bdt', '.adt', '.xdt', '.con', '.edmp', '.dmp')
+XDT_ZEILE = re.compile(rb'^\s*\d{3}8000')
+
+
+def fuer_praxissoftware(m) -> bool:
+    """Datensätze für die Praxissoftware (Labordaten LDT, xDT, DMP) – solche Nachrichten bleiben für das PVS liegen."""
+    for teil in m.walk():
+        if teil.is_multipart():
+            continue
+        name = str(teil.get_filename() or '').lower()
+        if name.endswith(XDT_ENDUNGEN):
+            return True
+        try:
+            inhalt = teil.get_payload(decode=True)
+        except (ValueError, TypeError):
+            continue
+        if isinstance(inhalt, bytes) and XDT_ZEILE.match(inhalt[:40]):
+            return True
+    return False
+
+
+def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None) -> dict:
+    """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“).
+
+    Stand „dienst“ = gehört der Praxissoftware (Rückmeldungen, Labordaten, DMP …): nicht übernehmen, nie löschen."""
     m = email.message_from_bytes(roh, policy=email.policy.default)
     von = text(email.utils.parseaddr(str(m.get('From', '')))[1], 120)
     try:
@@ -187,6 +211,13 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
     dienst = text(m.get('X-KIM-Dienstkennung', ''), 80)
     aus = {'von': von, 'betreff': text(m.get('Subject', ''), 150), 'zeit': zeit, 'dienst': dienst, 'dateien': [], 'stand': 'leer'}
     if dienst and any(dienst.lower().startswith(str(d).lower()) for d in ohne_dienste if d):
+        aus['stand'] = 'dienst'
+        return aus
+    nur = [str(d).lower() for d in (nur_dienste or []) if d]
+    if dienst and nur and not any(dienst.lower().startswith(d) for d in nur):
+        aus['stand'] = 'dienst'
+        return aus
+    if mit_brief and fuer_praxissoftware(m):
         aus['stand'] = 'dienst'
         return aus
     for teil in m.walk():
@@ -245,7 +276,7 @@ def pop3(v, a: dict, modus: str) -> dict:
             aus['nachrichten'].append({'kennung': uid, 'stand': 'gross', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []})
             continue
         roh = b'\r\n'.join(v.retr(nr)[1])
-        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')))})
+        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [])})
     return aus
 
 
@@ -284,7 +315,7 @@ def imap(v, a: dict, modus: str) -> dict:
         roh = next((t[1] for t in daten if isinstance(t, tuple) and len(t) > 1), None) if typ == 'OK' else None
         if roh is None:
             continue
-        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')))})
+        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [])})
     return aus
 
 

@@ -504,6 +504,10 @@ $o = aufruf($dir, '/tasks/ablaeufe', 'ben', 'abhaken,geraete', 'mitarbeiter', $p
 check(str_contains($o, 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM ablauf_werte')->fetchColumn() === 0, 'nicht Zuständige können nichts erledigen');
 $o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-schritt', 'ablauf' => '1', 'lauf' => $k, 'schritt' => '1', 'wert' => 'viel']));
 check(str_contains($o, '#ORT=/tasks/ablaeufe?ablauf=1&lauf=' . $k . '&schritt=1&fehler='), 'falsche Zahl: zurück zum Schritt mit Meldung');
+$o = aufruf($dir, '/tasks/ablaeufe?ablauf=1&lauf=' . $k . '&schritt=2', 'anna', 'abhaken');
+check(str_contains($o, 'Schritt 2 von 6 · Zahl') && str_contains($o, 'Sie können ihn schon jetzt eintragen.') && str_contains($o, 'name="aktion" value="ablauf-schritt"'), 'späteren Schritt schon vorher eintragen');
+$o = aufruf($dir, '/tasks/ablaeufe?ablauf=1&lauf=' . $k . '&schritt=3', 'anna', 'abhaken');
+check(str_contains($o, 'Für die Rechnung fehlen noch Zahlen'), 'Rechnung vorgezogen ohne ihre Zahlen');
 foreach ([['1', '190'], ['2', '93']] as [$sid, $wert]) {
     $o = aufruf($dir, '/tasks/ablaeufe', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'ablauf-schritt', 'ablauf' => '1', 'lauf' => $k, 'schritt' => $sid, 'wert' => $wert]));
     check(str_contains($o, '#ORT=/tasks/ablaeufe?ablauf=1&lauf=' . $k . '&schritt=' . ($sid + 1) . '&ok=ab-erledigt'), "Schritt $sid erledigt, weiter zum nächsten");

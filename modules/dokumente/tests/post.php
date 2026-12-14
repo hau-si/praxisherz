@@ -63,6 +63,7 @@ check(Post::pruefen($id, $k) === 'Verbindung in Ordnung: 1 Nachricht im Postfach
 $seite = PostAnsicht::fold($id);
 check(!str_contains($seite, 'geheim-nur-im-test') && !str_contains($seite, $p['passwort']) && str_contains($seite, 'placeholder="unverändert"'), 'Formular zeigt das Passwort nie');
 check(str_contains($seite, 'name="ohne_passwort"'), 'Haken „Ohne Passwort abrufen“ bei gespeichertem Passwort');
+check(str_contains($seite, 'Befunde nach der Übernahme im KIM-Postfach löschen') && Post::leer('kim')['loeschen'] === true && Post::leer('email')['loeschen'] === false && in_array('KIM-Mail', Post::BEFUND_DIENSTE, true), 'KIM: Befunde löschen ist für neue KIM-Postfächer vorgewählt');
 check(str_contains($seite, 'value="Mandant1"') && str_contains($seite, 'post-speichern') && str_contains(PostAnsicht::fold(''), 'KIM hinzufügen'), 'Formular und Liste');
 
 // ---- Erster Abruf merkt nur, was schon da ist ---------------------------------------------------------------------

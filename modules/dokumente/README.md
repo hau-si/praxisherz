@@ -19,7 +19,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   aus jedem Punkt unter „Zu tun“ wird mit einem Klick eine Aufgabe.
 - **Lernt und folgt Regeln, auch ohne KI:** Korrekturen an Art, Absender und Kurzname merkt sich das Modul je Faxnummer oder Adresse; feste
   Regeln (Einstellungen → Regeln und Gelerntes) legen Art und Absender fest, legen immer vor oder räumen Werbung nach einigen Tagen weg.
-  Arztbriefe per KIM bringen Absender, Datum und Patient aus der beiliegenden Datei mit.
+  Arztbriefe per KIM bringen Absender, Datum und Patient aus der beiliegenden Datei mit; den Patienten sucht das Modul gleich in T2med.
 - **Hilft beim Abarbeiten:** Sammelscans trennen und Teile zusammenfügen, Doppelte erkennen, Warnung vor der Ablage, wenn der Patient nicht
   zum Text passt, Suche über alle Bereiche mit Filtern, mehrere Dokumente auf einmal erledigen, Tasten J/K/E, Hinweis auf zu lange liegendes
   Dringendes und eine kleine Auswertung der letzten 30 Tage.
@@ -62,8 +62,9 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 4. Dokumente → Einstellungen: Eingänge, Aufbereitung, KI (Anbieter wählen) und T2med nach Bedarf einschalten.
 5. Für E-Mail, eFax oder KIM: Dokumente → Einstellungen → E-Mail und KIM → Postfach hinzufügen, „Speichern und prüfen“. Für KIM brauchen Sie
    KIM-Adresse und Passwort, den Mailserver des Anbieters mit Port, Adresse und POP3-Port des KIM-Clientmoduls im Praxisnetz und den
-   Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „löschen“ aus lassen und in
-   T2med das Abrufintervall für KIM auf einige Minuten stellen.
+   Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „Befunde … löschen“ eingeschaltet
+   lassen (Praxisherz übernimmt nur Arztbriefe und KIM-Mails und löscht sie danach, damit sie in T2med nicht doppelt ankommen; eAU, eEB,
+   Abrechnung, DMP und Labordaten bleiben für T2med liegen) und in T2med das Abrufintervall für KIM auf einige Minuten stellen.
 5. Für Fax: Dokumente → Einstellungen → Fax (Faxdrucker anlegen), danach Praxis → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
 6. Praxis → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
 

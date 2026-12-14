@@ -474,8 +474,10 @@ final class Ablaeufe {
         $s = null;
         foreach ($st['schritte'] as $x) if ((int)$x['id'] === $schritt) $s = $x;
         if (!$s) throw new InvalidArgumentException('Diesen Schritt gibt es nicht mehr.');
-        if ($s['status'] === 'spaeter') throw new InvalidArgumentException('Bitte zuerst die Schritte davor erledigen.');
+        // Spätere Schritte lassen sich vorziehen (Wunsch des Nutzers 14.12.2026); nur ein Schritt mit eigener Frist wartet bis dahin.
         if ($s['status'] === 'wartet') throw new InvalidArgumentException('Dieser Schritt ist erst ab ' . date('d.m.Y', (int)strtotime($s['ab'])) . ' fällig.');
+        // Ein festes Datum (z. B. „ab 01.03.“) gilt auch beim Vorziehen.
+        if ($s['status'] === 'spaeter' && str_starts_with((string)$s['faellig'], 'datum:') && $s['ab'] > $heute) throw new InvalidArgumentException('Dieser Schritt ist erst ab ' . date('d.m.Y', (int)strtotime($s['ab'])) . ' fällig.');
         $wert = null;
         $text = '';
         $daten = '';
@@ -493,7 +495,7 @@ final class Ablaeufe {
                 $zahlen = [];
                 foreach ($st['schritte'] as $x) if ($x['wert'] && $x['wert']['wert'] !== null) $zahlen[(int)$x['id']] = (float)$x['wert']['wert'];
                 $zeilen = self::rechenzeilen($s, $alle, $zahlen);
-                if (!$zeilen || in_array(null, array_column($zeilen, 'basis'), true)) throw new InvalidArgumentException('Für die Rechnung fehlen Zahlen aus früheren Schritten.');
+                if (!$zeilen || in_array(null, array_column($zeilen, 'basis'), true)) throw new InvalidArgumentException('Für die Rechnung fehlen noch Zahlen: bitte zuerst die Schritte eintragen, aus denen sie rechnet.');
                 $vs = self::vorschlaege((string)$s['vorschlaege']) ?: [['art' => 'plus', 'z' => 0.0]];
                 $w = is_string($d['wahl'] ?? null) ? $d['wahl'] : '';
                 $erg = [];
@@ -535,14 +537,28 @@ final class Ablaeufe {
             $p->rollBack();
             throw $e;
         }
-        return ['fertig' => $neu['fertig'], 'naechster' => $neu['aktuell'] !== null ? (int)$neu['schritte'][$neu['aktuell']]['id'] : null];
+        // weiter: nächster offener Schritt hinter diesem, sonst der erste offene
+        $naechster = null;
+        $hinter = false;
+        foreach ($neu['schritte'] as $x) {
+            if ((int)$x['id'] === $schritt) { $hinter = true; continue; }
+            if ($hinter && $x['status'] !== 'fertig') { $naechster = (int)$x['id']; break; }
+        }
+        $naechster ??= $neu['aktuell'] !== null ? (int)$neu['schritte'][$neu['aktuell']]['id'] : null;
+        return ['fertig' => $neu['fertig'], 'naechster' => $naechster];
+    }
+
+    /** Zuletzt erledigter Schritt eines Durchgangs (nach der Zeit; Schritte lassen sich vorziehen) oder null. */
+    public static function zuletztErledigt(array $st): ?array {
+        $letzter = null;
+        foreach ($st['schritte'] as $x) if ($x['status'] === 'fertig' && (!$letzter || (int)$x['wert']['zeit'] >= (int)$letzter['wert']['zeit'])) $letzter = $x;
+        return $letzter;
     }
 
     /** Den zuletzt erledigten Schritt zurücknehmen (eigener Eintrag oder Praxisleitung). */
     public static function zuruecknehmen(array $a, string $schluessel, int $schritt, array $wer, bool $alle): void {
         $st = self::stand($a, $schluessel);
-        $letzter = null;
-        foreach ($st['schritte'] as $x) if ($x['status'] === 'fertig') $letzter = $x;
+        $letzter = self::zuletztErledigt($st);
         if (!$letzter || (int)$letzter['id'] !== $schritt) throw new InvalidArgumentException('Nur der zuletzt erledigte Schritt lässt sich zurücknehmen.');
         if (!$alle && $letzter['wert']['login'] !== $wer['login']) throw new InvalidArgumentException('Diesen Schritt hat jemand anderes erledigt.');
         self::pdo()->prepare('DELETE FROM ablauf_werte WHERE lauf = ? AND schritt = ?')->execute([(int)$st['lauf']['id'], $schritt]);
