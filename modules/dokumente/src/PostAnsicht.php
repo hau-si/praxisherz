@@ -41,12 +41,15 @@ final class PostAnsicht {
         $neu = $p['id'] === '';
         $kim = $p['art'] === 'kim';
         $pw = '<label class="dk-feld"><span>' . ($kim ? 'Passwort des KIM-Kontos' : 'Passwort (bei manchen Anbietern ein App-Passwort)') . '</span><input type="password" name="passwort" autocomplete="new-password" maxlength="300"'
-            . ($neu ? ' required' : ' placeholder="unverändert"') . '></label>';
+            . ($neu ? ($kim ? ' placeholder="leer lassen, wenn es keins gibt"' : ' required') : ' placeholder="unverändert"') . '></label>'
+            . ($kim ? '<p class="dk-klein">Bei kv.dox ist das Passwort freiwillig. Gibt es keins, das Feld leer lassen.</p>' : '')
+            . ($kim && !$neu && $p['passwort'] !== '' ? Ansicht::haken('ohne_passwort', 'Ohne Passwort abrufen (gespeichertes Passwort löschen)', false) : '');
         $f = '<input type="hidden" name="post" value="' . dk_h($p['id']) . '"><input type="hidden" name="art" value="' . $p['art'] . '"><input type="hidden" name="wahl" value="' . ($neu ? 'neu-' . $p['art'] : dk_h($p['id'])) . '">'
             . Ansicht::feld('Name in Praxisherz', 'name', $neu ? '' : (string)$p['name'], 'maxlength="40" placeholder="' . ($kim ? 'KIM' : 'E-Mail / eFax') . '"');
         if ($kim) {
             $f .= Ansicht::feld('KIM-Adresse der Praxis', 'adresse', (string)$p['adresse'], 'maxlength="120" required spellcheck="false" placeholder="praxis.beispiel@kv.dox.kim.telematik"')
-                . Ansicht::feld('Mailserver des KIM-Anbieters mit Port', 'fachdienst', (string)$p['fachdienst'], 'maxlength="120" required spellcheck="false" placeholder="mail.kv.dox.kim.telematik:995"')
+                . Ansicht::feld('Mailserver des KIM-Anbieters mit Port', 'fachdienst', (string)$p['fachdienst'], 'maxlength="120" required spellcheck="false" placeholder="' . Post::KVDOX_POP3 . '"')
+                . '<p class="dk-klein">Der Server des Anbieters in der TI, nicht das Clientmodul (bei kv.dox: ' . Post::KVDOX_POP3 . '). In T2med steht er im POP3-Benutzernamen zwischen dem ersten und dem zweiten „#“.</p>'
                 . '<div class="dk-drei">' . Ansicht::feld('Mandant', 'mandant', (string)$p['mandant'], 'maxlength="64" required spellcheck="false"')
                 . Ansicht::feld('Client-System', 'client', (string)$p['client'], 'maxlength="64" required spellcheck="false"')
                 . Ansicht::feld('Arbeitsplatz', 'platz', (string)$p['platz'], 'maxlength="64" required spellcheck="false"') . '</div>'

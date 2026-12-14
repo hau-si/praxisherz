@@ -163,7 +163,7 @@ check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'benennung', 'an' => '
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'id="post"') && str_contains($s, 'Noch kein Postfach eingerichtet') && str_contains($s, 'post=neu-kim') && !str_contains($s, 'späteren Version'), 'Bereich „E-Mail und KIM“ in den Einstellungen');
 $s = aufruf($dir, '/dokumente/einstellungen?post=neu-kim', 'admin');
-check(str_contains($s, 'name="mandant"') && str_contains($s, 'mail.kv.dox.kim.telematik:995') && str_contains($s, 'type="password"') && str_contains($s, 'name="alles"'), 'Formular für KIM');
+check(str_contains($s, 'name="mandant"') && str_contains($s, 'mail.akquinet.kim.telematik:995') && str_contains($s, 'type="password"') && str_contains($s, 'name="alles"'), 'Formular für KIM');
 $s = aufruf($dir, '/dokumente/einstellungen?post=neu-email', 'admin');
 check(str_contains($s, 'name="protokoll"') && str_contains($s, 'name="nutzer"') && !str_contains($s, 'name="mandant"'), 'Formular für E-Mail');
 $postfach = ['aktion' => 'post-speichern', 'post' => '', 'wahl' => 'neu-email', 'art' => 'email', 'name' => 'eFax', 'protokoll' => 'pop3', 'host' => '127.0.0.1', 'port' => '1', 'sicher' => 'ohne', 'nutzer' => 'eingang@example.org', 'passwort' => 'geheim-nur-im-test'];

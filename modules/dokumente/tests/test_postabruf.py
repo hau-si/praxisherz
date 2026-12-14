@@ -256,6 +256,9 @@ class Abruf(unittest.TestCase):
         self.assertFalse(b['ok'])
         self.assertIn('Anmeldung', b['fehler'])
         self.assertIn('Mandant', b['fehler'])
+        box.passwort = ''   # KIM-Konto ohne Passwort (bei kv.dox freiwillig)
+        c = self.rufen(self.auftrag(port, modus='test', nutzer=box.nutzer, passwort='', kim=True))
+        self.assertTrue(c['ok'], c)
 
     def test_imap(self) -> None:
         box = Postfach({'4': nachricht('Befund', [('befund.pdf', PDF, 'application/pdf')]), '7': nachricht('Ohne Anhang', [])})

@@ -1,5 +1,18 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.15
+
+KIM-Postfach einrichten (Meldung des Nutzers 14.12.2026: Anmeldung am Clientmodul abgelehnt; beim Mailserver des Anbieters stand die
+Adresse des Clientmoduls).
+
+- **Mailserver des Anbieters geprüft:** Eine IP-Adresse oder dieselbe Adresse wie beim Clientmodul lehnt das Speichern mit einer klaren
+  Meldung ab; Beispiel und Hinweis im Formular nennen den Mailserver von kv.dox (`mail.akquinet.kim.telematik:995`) und wo er in T2med
+  steht (im POP3-Benutzernamen zwischen dem ersten und dem zweiten „#“).
+- **KIM ohne Passwort:** Bei kv.dox ist das Passwort des KIM-Kontos freiwillig. Ein KIM-Postfach lässt sich jetzt ohne Passwort speichern;
+  ein gespeichertes Passwort löscht der Haken „Ohne Passwort abrufen“. E-Mail-Postfächer brauchen weiter ein Passwort.
+
+Nur mit den Tests (nachgebauter POP3-Server) geprüft, nicht mit echtem Clientmodul oder auf der VM.
+
 ## 0.1.0-beta.14
 
 Dokumentansicht aufgeräumt (Meldung des Nutzers 13.12.2026: rechte Leiste zu lang, Patient wieder nach oben, Abstand links anders als
