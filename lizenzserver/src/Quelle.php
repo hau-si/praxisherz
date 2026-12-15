@@ -4,7 +4,8 @@ namespace Praxisherz\Lizenzserver;
 
 /**
  * Releases aus dem privaten GitHub-Repository holen und an lizenzierte Praxisserver weiterreichen. Der GitHub-Zugang liegt nur hier.
- * Die Liste wird 5 Minuten, jede Datei dauerhaft im Ordner `cache` aufbewahrt (ältere als 60 Tage werden entfernt).
+ * Die Liste wird 5 Minuten, jede Datei für den Updater dauerhaft im Ordner `cache` aufbewahrt (ältere als 60 Tage werden entfernt).
+ * Dateien der Download-Seite holt der Browser direkt bei GitHub (signierte Adresse, siehe downloadAdresse).
  * Für Tests: Quelle „ordner:<Pfad>“ mit releases.json (Felder wie GitHub: tag_name, prerelease, draft, body, published_at, assets[name,id,size]) und den Dateien.
  */
 final class Quelle {
@@ -123,6 +124,35 @@ final class Quelle {
         $ziel = $this->cache . '/' . $tag . '-' . (int)$asset['id'] . '__' . $name;
         foreach (glob($this->cache . '/' . $tag . '-*__' . $name) ?: [] as $alt) if ($alt !== $ziel) @unlink($alt);
         return $this->holen($asset, $name, $ziel);
+    }
+
+    /**
+     * Adresse, unter der der Browser eine Datei der Download-Seite direkt bei GitHub holt: GitHub antwortet auf die Asset-Anfrage mit dem Token
+     * dieses Servers mit einer kurzlebigen, signierten Adresse (wenige Minuten gültig). Geht bei öffentlichem wie privatem Repository; der Token
+     * verlässt den Server nicht, und hier wird nichts zwischengespeichert. Null bei der Quelle „ordner:“ (Tests): dann liefert der Server selbst aus.
+     */
+    public function downloadAdresse(string $name): ?string {
+        $tag = self::DOWNLOADS[$name] ?? throw new Fehler('Datei nicht gefunden.', 404);
+        $asset = null;
+        foreach ($this->roh() as $r) if ($r['tag'] === $tag) $asset = $r['assets'][$name] ?? null;
+        if (!$asset) throw new Fehler('Die Datei ist gerade nicht verfügbar.', 404);
+        if (str_starts_with($this->quelle, 'ordner:')) return null;
+        // Kopien aus der Zeit, als der Server selbst auslieferte, belegen nur Platz.
+        foreach (glob($this->cache . '/' . $tag . '-*__' . $name) ?: [] as $alt) @unlink($alt);
+        $kopf = ['User-Agent: praxisherz-lizenzserver', 'Accept: application/octet-stream', 'X-GitHub-Api-Version: 2022-11-28'];
+        if ($this->token !== '') $kopf[] = 'Authorization: Bearer ' . $this->token;
+        $c = curl_init('https://api.github.com/repos/' . $this->repo() . '/releases/assets/' . (int)$asset['id']);
+        // Nicht folgen: nur die Weiterleitung abholen, die Datei selbst lädt der Browser.
+        curl_setopt_array($c, [CURLOPT_HTTPHEADER => $kopf, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_NOBODY => true,
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_TIMEOUT => 30]);
+        $r = curl_exec($c);
+        $code = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+        $ziel = (string)curl_getinfo($c, CURLINFO_REDIRECT_URL);
+        $fehler = curl_error($c);
+        if ($r === false || !in_array($code, [301, 302, 303, 307], true) || !str_starts_with($ziel, 'https://')) {
+            throw new Fehler('GitHub antwortet nicht wie erwartet (' . ($code ?: $fehler) . ').' . ($code === 401 || $code === 404 ? ' Zugang (Token) prüfen.' : ''), 502);
+        }
+        return $ziel;
     }
 
     private function aufraeumen(): void {

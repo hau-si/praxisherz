@@ -48,12 +48,13 @@ Sobald das Repository privat ist, braucht auch dieser Abruf einen Zugang (Deploy
 
 Dieselben Dateien liefern auch die öffentliche Download-Seite aus (ohne Lizenzschlüssel; Anleitung je VM-Programm, Prüfsummen): die **fertige VM**
 (`praxisherz-vm.ova`, `praxisherz-vm-hyperv.zip`, Release „vm-abbild“) und die **Start-ISO** (Release „start-iso“). Beide werden nur aus `main` gebaut.
-Der Lizenzserver holt die Dateien mit seinem GitHub-Zugang und hebt sie im Ordner `daten/cache` auf (zusammen rund 1,8 GB Platz im Webspace); neu gebaute Dateien lädt er von selbst neu.
+Der Knopf leitet den Browser direkt zu GitHub weiter: Der Lizenzserver fragt mit seinem GitHub-Zugang nach der Datei und gibt die kurzlebige, signierte
+Adresse weiter (wenige Minuten gültig). Das geht bei öffentlichem wie privatem Repository; der Token verlässt den Server nicht, im Webspace wird nichts aufgehoben.
 
 1. Im Webspace eine **Subdomain** `download.praxisherz.de` anlegen, mit SSL-Zertifikat (Let's Encrypt) und „immer HTTPS“.
 2. Als **Zielordner** (Dokumentstammverzeichnis) den Ordner `lizenzserver/download` angeben – neben `lizenzserver/public` des Lizenzservers, z. B. `praxisherz/lizenzserver/download`.
    Kein zweites Einrichten nötig: Er nutzt dieselben Einstellungen. (Mit `public` als Zielordner erschiene die Verwaltung, weil manche Webspaces den Namen der Subdomain nicht weitergeben.)
-3. `https://download.praxisherz.de` öffnen. Der **erste** Download einer Datei dauert länger (der Lizenzserver lädt sie einmal von GitHub, die VM rund 800 MB).
+3. `https://download.praxisherz.de` öffnen.
    Welche Dateien gefunden werden, zeigt auch die Verwaltung unter „Verbindung“ → Zugang prüfen („zum Herunterladen: …“).
    Die Dateien erscheinen erst, wenn die Workflows „Fertige VM“ und „Start-ISO“ auf `main` gelaufen sind.
 
