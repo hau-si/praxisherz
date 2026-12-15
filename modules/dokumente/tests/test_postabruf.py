@@ -245,6 +245,25 @@ class Abruf(unittest.TestCase):
         c = self.rufen(self.auftrag(port, modus='liste'))
         self.assertEqual((c['alle'], c['nachrichten']), (['a2', 'a3', 'a4', 'a5'], []))
 
+    def test_kim_nur_befunde(self) -> None:
+        ldt = b'01380008220\r\n014810000123\r\n'
+        box = Postfach({
+            'k1': nachricht('Befund', [('befund.pdf', PDF, 'application/pdf')], {'X-KIM-Dienstkennung': 'KIM-Mail;Default;V1.0'}),
+            'k2': nachricht('Ohne Kennung', [('befund.pdf', PDF + b'%k2', 'application/pdf')]),
+            'k3': nachricht('DMP', [('quittung.pdf', PDF + b'%k3', 'application/pdf')], {'X-KIM-Dienstkennung': 'DMP;Rueckmeldung;V1.0'}),
+            'k4': nachricht('Labor', [('befund.pdf', PDF + b'%k4', 'application/pdf'), ('daten.ldt', ldt, 'application/octet-stream')], {'X-KIM-Dienstkennung': 'KIM-Mail;Default;V1.0'}),
+            'k5': nachricht('Labor ohne Namen', [('befund.pdf', PDF + b'%k5', 'application/pdf'), ('anhang', ldt, 'text/plain')]),
+            'k6': nachricht('Arztbrief', [('brief.pdf', PDF + b'%k6', 'application/pdf')], {'X-KIM-Dienstkennung': 'Arztbrief;VHitG-Versand;V1.2'}),
+        })
+        port = self.starten(Pop3, box)
+        a = self.rufen(self.auftrag(port, kim=True, nur_dienste=['Arztbrief', 'eArztbrief', 'KIM-Mail']))
+        stand = {n['kennung']: n['stand'] for n in a['nachrichten']}
+        self.assertEqual(stand, {'k1': 'ok', 'k2': 'ok', 'k3': 'dienst', 'k4': 'dienst', 'k5': 'dienst', 'k6': 'ok'})
+        self.assertEqual(len(os.listdir(self.ordner)), 3)   # nur die Befunde liegen als Dateien bereit
+        # Gewöhnliche E-Mail: keine Prüfung auf Dienste oder Labordaten
+        b = self.rufen(self.auftrag(port, kennt=['k1', 'k2', 'k3', 'k5', 'k6']))
+        self.assertEqual([(n['kennung'], n['stand']) for n in b['nachrichten']], [('k4', 'ok')])
+
     def test_kim_benutzername_und_falsches_passwort(self) -> None:
         box = Postfach({})
         box.nutzer = 'praxis.beispiel@kv.dox.kim.telematik#mail.kv.dox.kim.telematik:995#Mandant1#Praxisherz#Platz1'
@@ -256,6 +275,9 @@ class Abruf(unittest.TestCase):
         self.assertFalse(b['ok'])
         self.assertIn('Anmeldung', b['fehler'])
         self.assertIn('Mandant', b['fehler'])
+        box.passwort = ''   # KIM-Konto ohne Passwort (bei kv.dox freiwillig)
+        c = self.rufen(self.auftrag(port, modus='test', nutzer=box.nutzer, passwort='', kim=True))
+        self.assertTrue(c['ok'], c)
 
     def test_imap(self) -> None:
         box = Postfach({'4': nachricht('Befund', [('befund.pdf', PDF, 'application/pdf')]), '7': nachricht('Ohne Anhang', [])})

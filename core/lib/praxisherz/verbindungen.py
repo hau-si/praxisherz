@@ -50,6 +50,8 @@ NACHRICHTEN_SPOOL = Path(E('PRAXISHERZ_NACHRICHTEN_SPOOL', '/var/spool/praxisher
 KI_SPOOL = Path(E('PRAXISHERZ_KI_SPOOL', '/var/spool/praxisherz/ki'))
 ZUGANG = ETC / 'zugang'                              # Zugangstoken des Device Flow je Modul (t2med_geraet)
 GOOGLE_SPOOL = Path(E('PRAXISHERZ_GOOGLE_SPOOL', '/var/spool/praxisherz/google'))   # Beiträge für das Google-Profil je Modul (google_beitraege)
+# Hinweise an einzelne Arbeitsplätze (arbeitsplatz): das Modul legt <Arbeitsplatz>.json ab, die Basis (ph-core) liest sie für den Agent.
+ARBEITSPLATZ_SPOOL = Path(E('PRAXISHERZ_ARBEITSPLATZ_SPOOL', '/var/spool/praxisherz/arbeitsplatz'))
 GOOGLE_STAND = ETC / 'google'                        # Stand der Beiträge je Modul (root:ph-<id>, 0640; ohne Inhalte)
 ABLAGE_PUB = Path(E('PRAXISHERZ_ABLAGE_SCHLUESSEL', '/var/lib/praxisherz/ablage/.ssh/id_ed25519') + '.pub')
 OPENSSL = E('PRAXISHERZ_OPENSSL', '/usr/bin/openssl')
@@ -575,6 +577,14 @@ def distribute(config: dict) -> list[str]:
                 g = config.get('google') or {}
                 out['google_beitraege'] = {'ordner': str(GOOGLE_SPOOL / mid), 'stand': str(GOOGLE_STAND / f'{mid}.json'),
                                            'verbunden': bool(g.get('ort')), 'titel': g.get('titel', '')}
+        if 'arbeitsplatz' in ids:
+            # Hinweise an Arbeitsplätze (z. B. „Anruf: Akte öffnen“): Ordner gehört dem Modul, Gruppe ph-core darf lesen (2770).
+            try:
+                ARBEITSPLATZ_SPOOL.mkdir(mode=0o755, parents=True, exist_ok=True)
+                _eigener_ordner(ARBEITSPLATZ_SPOOL / mid, group, 'ph-core' if CHOWN and _group_exists('ph-core') else None)
+                out['arbeitsplatz'] = {'ordner': str(ARBEITSPLATZ_SPOOL / mid)}
+            except (Fehler, OSError) as e:
+                notes.append(f'{mid}: Ordner für Hinweise an Arbeitsplätze nicht anlegbar ({getattr(e, "strerror", None) or e})')
         _write(ETC / 'module' / f'{mid}.json', out, 0o640, group)
         wanted.add(f'{mid}.json')
     for old in (ETC / 'module').glob('*.json') if (ETC / 'module').is_dir() else []:

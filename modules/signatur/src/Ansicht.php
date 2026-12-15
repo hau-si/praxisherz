@@ -27,7 +27,7 @@ final class Ansicht {
     private static function zeile(array $v, array $padNamen, string $csrfFeld, bool $darfVorgang): string {
         $h = 'sg_h';
         $abbrechbar = !in_array($v['status'], ['uebertragen', 'abgebrochen'], true);
-        $stat = '<span class="us-status s-' . $h($v['status']) . '">' . $h(Seite::STATI[$v['status']] ?? $v['status']) . '</span>';
+        $stat = '<span class="us-status s-' . $h($v['status']) . '">' . $h($v['status'] === 'uebertragen' && ($v['ablage'] ?? '') === 'personal' ? Ablage::STATI['personal'] : (Seite::STATI[$v['status']] ?? $v['status'])) . '</span>';
         if ($v['meldung'] !== '') $stat .= '<div class="muted klein-text">' . $h($v['meldung']) . '</div>';
         if ($v['status'] === 'unterschrieben' && isset(Ablage::STATI[$v['ablage'] ?? ''])) {
             $stat .= '<div class="muted klein-text">' . $h(Ablage::STATI[$v['ablage']]) . '</div>';
@@ -71,7 +71,7 @@ final class Ansicht {
         }
         if (in_array($v['kontakt_status'] ?? '', ['offen', 'fehler'], true) && in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) $o .= self::knopf($csrfFeld, 'kontakt-uebernehmen', (int)$v['id'], 'Kontaktdaten in T2med übernehmen', 'primary small', 'Telefon und E-Mail dieses Patienten in T2med ändern? Alle anderen Angaben bleiben unverändert.');
         if ($v['status'] === 'unterschrieben' && (($v['ablage'] ?? '') === 'fehler' || (($v['ablage'] ?? '') === 'manuell' && ($v['quelle'] === 'kasse' || $v['kontext'] !== ''))))
-            $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], ($v['ablage'] === 'fehler' ? 'Erneut in T2med ablegen' : 'In T2med ablegen'), 'primary small');
+            $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], $v['quelle'] === 'personal' ? 'Erneut an Personal geben' : ($v['ablage'] === 'fehler' ? 'Erneut in T2med ablegen' : 'In T2med ablegen'), 'primary small');
         if ($v['status'] === 'abgebrochen') $o .= self::knopf($csrfFeld, 'wiederaufnehmen', (int)$v['id'], 'Wieder aufnehmen', 'primary small');
         if ($v['status'] === 'am_pad') return $o . ($links ? self::symbolKnopf($csrfFeld, 'abbrechen', (int)$v['id'], self::sym('schliessen'), 'Unterschrift abbrechen', '', true) : self::knopf($csrfFeld, 'abbrechen', (int)$v['id'], 'Abbrechen', 'danger small'));
         if ($links) {
@@ -148,12 +148,13 @@ final class Ansicht {
         $kasse = function_exists('sg_modulPfad') && Uebergabe::kasseBereit() ? sg_modulPfad('kasse') : null;
         // Ohne Patienten aus T2med oder der Kasse: Patientenwahl der Basis (Telefonbuch oder von Hand, Entwurf A; app.js schaltet um).
         if ($darfVorgang) $rechts .= '<div id="n-phwahl" class="us-phwahl" hidden' . (Seite::einstellung('ohne_akte') === '1' ? ' data-ablage="Ablage in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen."' : '') . '></div>';
-        if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke">' . \PraxisherzModul::symbol('herz-voll', 'ico pk-herz') . \PraxisherzModul::symbol('person', 'ico pk-person') . '<span id="n-gewaehlt-quelle">Patient</span></div>'
+        if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke">' . \PraxisherzModul::symbol('herz-voll', 'ico pk-herz') . \PraxisherzModul::symbol('person', 'ico pk-person') . '<span id="n-gewaehlt-quelle">Patient</span><small id="n-gewaehlt-akte" class="pk-akte-text" hidden>Akte öffnen</small></div>'
             . '<div class="pk-text"><div id="n-gewaehlt-anzeige" class="us-pk-anzeige" hidden><strong id="n-gewaehlt-name"></strong><span id="n-gewaehlt-info"></span></div>'
             . '<div id="n-patient-feld"><label for="n-patient" class="sr-only">Patient</label><input id="n-patient" name="patient" form="n-form" maxlength="80" required placeholder="Name des Patienten, z. B. Max Mustermann"></div></div>'
             . '<div class="pk-knoepfe"><a class="button primary pk-knopf" id="n-zur-kasse" href="#" hidden>' . self::sym('weiter') . ' Zur Kasse</a>' . \PraxisherzModul::patientWeg('Patient entfernen', 'id="n-gewaehlt-weg" hidden') . '</div></section>';
 
-        $aktive = array_values(array_filter($vorlagen, fn($v) => (int)$v['aktiv']));
+        // Erklärungen für Team und Praktikum kommen nur über das Modul Personal, nicht in die Auswahl für Patienten.
+        $aktive = array_values(array_filter($vorlagen, fn($v) => (int)$v['aktiv'] && $v['art'] !== 'team'));
         if ($darfVorgang) {
             // Dokumentliste (Wunsch des Nutzers, wie im Fax): Suche nach Namensteilen, Favoriten oben, zuletzt gewählte, Gruppen als Filter.
             usort($aktive, fn($x, $y) => ((int)$y['favorit'] <=> (int)$x['favorit']) ?: strcasecmp((string)$x['titel'], (string)$y['titel']));

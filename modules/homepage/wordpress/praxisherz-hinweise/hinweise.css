@@ -55,3 +55,8 @@
 .ph-bw-stern::before { content: "\2605"; }
 .ph-bw-schwebend { position: fixed; left: 18px; bottom: 18px; z-index: 9998; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
 @media (max-width: 600px) { .ph-bw-schwebend { left: 12px; bottom: 12px; padding: 10px 14px; } }
+
+.ph-ur-titel { margin: 0 0 10px; font-size: 19px; }
+.ph-ur-liste { margin: 0; padding-left: 20px; }
+.ph-ur-liste li { margin: 0 0 8px; }
+.ph-ur-vertretung { font-size: 14px; }

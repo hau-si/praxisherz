@@ -4,7 +4,7 @@ declare(strict_types=1);
 // T2med ist nachgestellt. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Akte, Anlage, Ansicht, Antworttexte, Sms, T2med, Vorgaenge};
+use PraxisherzTelefon\{Akte, Anlage, Ansicht, Antworttexte, Sms, T2med, Verzeichnis, Vorgaenge};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -60,7 +60,7 @@ final class AkteT2med extends T2med {
 }
 $basis = 'https://t2med.example.org/aps/fhir/api/r4';
 $t = new AkteT2med(['base_url' => $basis, 'launch_urls' => [], 'api_key' => 'test-schluessel']);
-$ein = ['schema' => Akte::SCHEMA, 'context_id' => 'ctx-1', 'oauth_token' => 'token-1', 'fhir_base_url' => $basis];
+$ein = ['aktion' => Akte::AKTION, 'context_id' => 'ctx-1', 'oauth_token' => 'token-1', 'fhir_base_url' => $basis];
 wirft(fn() => Akte::starten(['fhir_base_url' => 'https://fremd.example.org/fhir'] + $ein, $t, $k, 'praxisherz.example.org'), 'fremde FHIR-Adresse', 'nicht freigegeben');
 wirft(fn() => Akte::starten($ein, new AkteT2med(['base_url' => $basis]), $k, 'praxisherz.example.org'), 'ohne API-Schlüssel', 'API-Schlüssel');
 $r = Akte::starten($ein, $t, $k, 'praxisherz.example.org');
@@ -174,14 +174,44 @@ check(Akte::ohneAkteTreffer($v, [$tb, ['nachname' => 'Mustermann', 'sicher' => t
 check(Akte::ohneAkteTreffer($v, [['sicher' => false] + $tb]) === null, 'nur ein Merkmal: keiner');
 check(Akte::ohneAkteTreffer($v, [['geburt' => '1960-02-02'] + $tb]) === null && Akte::ohneAkteTreffer($v, [['nummer' => ''] + $tb]) === null, 'anderes Geburtsdatum oder ohne Nummer: keiner');
 check(Akte::ohneAkteTreffer(['daten' => ['nachname' => 'Mustermann']] + $v, [$tb]) === null, 'Anliegen ohne Geburtsdatum und Treffer nicht über die Nummer: keiner');
+Ansicht::$csrf = 'tok';   // sonst öffnet die Karte keine Akte (setzt im Betrieb public/index.php)
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['ohne' => $tb], 'sms' => ['bereit' => false]], null, null);
-check(str_contains($html, 'aus dem Telefonbuch') && str_contains($html, 'name="ohne" value="04711"') && str_contains($html, 'In die Akte schreiben und erledigt'), 'Eintrag ohne Aufruf am Anliegen');
+check(str_contains($html, 'aus dem Telefonbuch') && str_contains($html, 'name="ohne" value="04711"') && str_contains($html, 'In die Akte schreiben und erledigt')
+    && str_contains($html, 'pk-marke pk-akte neutral buch') && !str_contains($html, 'pk-herz'), 'Eintrag ohne Aufruf am Anliegen (Karte „Telefonbuch“, kein T2med-Herz)');
+// Patient von Hand wählen (Regeln: docs/MODUL-GESTALTUNG.md „Patient wählen“): mehrere Treffer ⇒ „Diesen wählen“ und Suchfeld im Telefonbuch
+$tb2 = ['nummer' => '815', 'vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '1962-05-06', 'sicher' => false, 'gruende' => ['nummer' => true]];
+$c = ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false], 'verzeichnis' => true, 'darf_waehlen_patient' => true];
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [['sicher' => false] + $tb, $tb2]], null, null);
+check(str_contains($html, 'Mehrere kommen in Frage') && substr_count($html, 'Diesen wählen') === 2 && str_contains($html, 'name="aktion" value="vorgang-patient"') && str_contains($html, 'name="nummer" value="4711"')
+    && str_contains($html, 'data-tf-psuche') && str_contains($html, 'data-tf-psuche-feld value="Max Mustermann"') && str_contains($html, 'data-tf-pnummer'), 'mehrere Treffer: wählen und suchen');
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['darf_waehlen_patient' => false] + $c + ['patienten' => [['sicher' => false] + $tb, $tb2]], null, null);
+check(!str_contains($html, 'Diesen wählen') && !str_contains($html, 'data-tf-psuche'), 'ohne Recht keine Wahl');
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb]], null, null);
+check(!str_contains($html, 'Diesen wählen') && str_contains($html, '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>') && str_contains($html, 'pk-marke pk-akte neutral buch')
+    && str_contains($html, 'passt: ') && !str_contains($html, 'title="Wahl aufheben"'), 'eindeutig: Karte „Telefonbuch“, Suche zugeklappt');
+Verzeichnis::speichern(0, ['vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '06.05.1962', 'nummer' => '815', 'tel' => ['0170 7654321']], 'patient');
+wirft(fn() => Vorgaenge::patientWaehlen($k, $id, '999'), 'unbekannte Nummer', 'nicht (eindeutig) im Telefonbuch');
+check(Vorgaenge::patientWaehlen($k, $id, '0815') === 'Mustermann, Moritz (Nr. 815)', 'gewählt');
+$roh = (string)file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/$id.stand.json") ? "$dir/daten/kienzlefon/vorgaenge/$id.stand.json" : (glob("$dir/daten/kienzlefon/vorgaenge/*/$id.stand.json")[0] ?? ''));
+check($roh !== '' && !str_contains($roh, '815') && !str_contains($roh, 'Moritz') && str_contains($roh, 'Anna Muster'), 'im Stand nur verschlüsselt: ' . $roh);
+$v = Vorgaenge::liste($k, 'offen')[0];
+$gw = Vorgaenge::gewaehlt($k, $v);
+check(($gw['nummer'] ?? '') === '815' && str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'Patient gewählt: Mustermann, Moritz'), 'gewählter Patient lesbar, Kommentar');
+check(Akte::ohneAkteTreffer($v, [$tb], $gw) === $gw && Akte::ohneAkteTreffer($v, [], ['geburt' => ''] + $gw) === null, 'gewählter Patient gilt ohne Aufruf (mit Geburtsdatum)');
+check(Akte::passtZu($v, ['nummer' => '815', 'vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '1962-05-06'], $gw) && !Akte::passtZu($v, $p, $gw) && Akte::passtZu($v, $p, null), 'Akte: gewählter Patient über die Nummer');
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb], 'gewaehlt' => $gw], null, null);
+check(str_contains($html, 'patient-karte mit-akte tf-pk') && str_contains($html, 'pk-marke pk-akte neutral buch') && str_contains($html, 'data-pk-nummer="815"') && str_contains($html, 'Moritz Mustermann')
+    && str_contains($html, 'gewählt von Anna Muster') && str_contains($html, 'title="Wahl aufheben"') && !str_contains($html, 'passt: ') && !str_contains($html, 'tag t2med'), 'gewählter Patient am Anliegen: Karte „Telefonbuch“ mit Mülltonne');
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['akte' => ['patient' => $p], 'gewaehlt' => $gw] + $c, null, null);
+check(str_contains($html, 'anderer Patient') && str_contains($html, 'gewählt: Mustermann, Moritz, Nr. 815'), 'Akte des anderen Patienten: Warnung mit Wahl');
+check(Vorgaenge::patientWaehlen($k, $id, '') === '' && Vorgaenge::gewaehlt($k, Vorgaenge::liste($k, 'offen')[0]) === null, 'Wahl aufgehoben');
+$v = Vorgaenge::liste($k, 'offen')[0];
 // ---- SMS an Patienten: Aufruf „SMS an Patienten“ aus T2med, Nummern aus der Akte, Vorlagen, Versand, Akteneintrag ----
 check(Sms::nummer('0170 / 123 45 67') === '+491701234567' && Sms::nummer('0049 30 1234567') === '+49301234567' && Sms::nummer('12') === '', 'Nummern vereinheitlicht');
 check(Sms::handy('0170 1234567') === '+491701234567' && Sms::handy('030 1234567') === '' && Sms::handy('') === '', 'Sms::handy falsch');
 check(Sms::mobil('0170 1234567') && !Sms::mobil('030 1234567') && Sms::mobil('+43 664 1234567'), 'Handynummer erkannt');
 $t->patient['entry'][0]['resource']['telecom'] = [['system' => 'phone', 'value' => '030 1234567'], ['system' => 'phone', 'value' => '0170 1234567'], ['system' => 'email', 'value' => 'max@example.org']];
-$r = Akte::starten(['schema' => Sms::SCHEMA] + $ein, $t, $k, 'praxisherz.example.org', null, 'sms');
+$r = Akte::starten(['aktion' => Sms::AKTION] + $ein, $t, $k, 'praxisherz.example.org', null, 'sms');
 parse_str((string)parse_url($r['url'], PHP_URL_FRAGMENT), $teile);
 $ziel = '';
 $ps = Akte::einloesen((string)$teile['launch'], $t, $k, null, $ziel);

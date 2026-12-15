@@ -260,7 +260,7 @@ try {
             $tage = Scores::einstellungen()['angaben_tage'];
             $angaben = [];
             foreach (Mappe::angaben($k, $p['schluessel']) as $n => $a) $angaben[$n] = $a + ['alt' => $a['z'] < $jetzt - $tage * 86400];
-            return ['patient' => ['name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'geschlecht' => $p['geschlecht'], 'alter' => $p['alter'], 't2med' => $p['kontext'] !== '', 'merkbar' => $p['schluessel'] !== ''],
+            return ['patient' => ['name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'geschlecht' => $p['geschlecht'], 'alter' => $p['alter'], 't2med' => $p['kontext'] !== '', 'merkbar' => $p['schluessel'] !== '', 'ablegbar' => Mappe::ablegbar($p) && $p['schluessel'] !== ''],
                 'angaben' => $angaben, 'verlauf' => Mappe::verlauf($k, $p['schluessel']), 'heute' => date('Y-m-d', $jetzt)];
         };
         try {
@@ -432,7 +432,7 @@ try {
                 case 'freigeben':
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);
-                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e));
+                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
                     // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
                     if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
                     // kein break: weiter mit „ablegen“

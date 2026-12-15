@@ -17,7 +17,7 @@ $t = static fn(string $wann): int => (int)strtotime($wann);
 check(date_default_timezone_get() === 'Europe/Berlin', 'Zeit der Praxis');
 
 // Schema 2 auch aus Fassung 1 heraus
-check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 19, 'Schema 19');
+check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === 23, 'Schema 23');
 $id = Personal::speichern(0, ['vorname' => 'Anna', 'nachname' => 'Muster', 'art' => 'mfa', 'login' => 'anna', 'geburt' => '1990-05-17', 'eintritt' => '2020-03-01', 'berufsjahre_ab' => '2015-02-01', 'personalnr' => '7'], ['anna', 'ben'], $erika);
 $jung = Personal::speichern(0, ['vorname' => 'Ben', 'nachname' => 'Beispiel', 'art' => 'azubi', 'login' => 'ben', 'geburt' => '2010-03-01', 'eintritt' => '2026-09-01'], ['anna', 'ben'], $erika);
 Personal::vertragSpeichern($id, 0, ['ab' => '2020-03-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '24', 'modus' => 'tarif', 'gruppe' => '2', 'sonder' => 'tarif'], $erika);
@@ -358,4 +358,54 @@ Zeiten::modellLoeschen($sp);
 check((int)Personal::mitarbeiter($id)['zeitmodell'] === 0 && Zeiten::modell($sp) === null, 'gelöscht: zurück zur Vorgabe');
 Zeiten::modellLoeschen($fr);
 check(Zeiten::einstellung('zeit_modell') === '0', 'Vorgabe gelöscht');
+// --- Rohbuchungen, Prüfsummenkette, Protokoll bleibt beim Löschen der Akte, Exporte ---
+use PraxisherzPersonal\Kette;
+$kp = Speicher::pdo();
+$kid = Personal::speichern(0, ['vorname' => 'Karla', 'nachname' => 'Kette', 'art' => 'mfa', 'geburt' => '1985-01-01', 'eintritt' => '2020-01-01', 'personalnr' => 'K-77'], ['anna', 'ben'], $erika);
+$km = Personal::mitarbeiter($kid);
+$t0 = (int)strtotime('2026-11-02 08:00:17');
+$rohVor = (int)$kp->query('SELECT COUNT(*) FROM zeit_roh')->fetchColumn();
+Zeiten::stempeln($km, 'kommt', 'klick', $t0);
+Zeiten::stempeln($km, 'pause', 'klick', $t0 + 4 * 3600 + 5);
+Zeiten::stempeln($km, 'weiter', 'klick', $t0 + 4 * 3600 + 1900);
+Zeiten::stempeln($km, 'geht', 'klick', $t0 + 8 * 3600);
+$roh = Zeiten::rohbuchungen($kid, '2026-11-02', '2026-11-02');
+check(count($roh) === 4 && array_column($roh, 'art') === ['kommt', 'pause', 'weiter', 'geht'] && (int)$roh[0]['zeit'] === $t0 && (int)$roh[1]['zeit'] === $t0 + 4 * 3600 + 5 && $roh[0]['herkunft'] === 'stempel' && strlen($roh[3]['kette']) === 64,
+    'jeder Stempel steht sekundengenau als Rohbuchung, auch die Pause: ' . json_encode(array_column($roh, 'art')));
+check((int)$kp->query('SELECT COUNT(*) FROM zeit_roh')->fetchColumn() === $rohVor + 4 && Kette::pruefen('zeit_roh')['ok'], 'Kette der Rohbuchungen stimmt');
+$ke = (int)$roh[0]['eintrag'];
+check(count(Zeiten::rohZuEintrag($ke)) === 4, 'Rohbuchungen hängen am Eintrag');
+Zeiten::aendern($ke, ['kommt' => '08:15', 'geht' => '16:00', 'grund' => 'Zu früh gestempelt'], $erika, true);
+check(count(Zeiten::rohZuEintrag($ke)) === 4 && (int)Zeiten::rohZuEintrag($ke)[0]['zeit'] === $t0, 'eine Korrektur ändert die Rohbuchungen nicht');
+$stand = Kette::stand();
+check($stand['zeit_aenderungen']['ok'] && $stand['zeit_aenderungen']['zahl'] >= 1 && strlen($stand['zeit_aenderungen']['kopf']) === 64, 'Kette des Änderungsprotokolls stimmt');
+$alle = Zeiten::aenderungenAlle('2026-11-01', '2026-11-30');
+check(count(array_filter($alle, fn($x) => (int)$x['mitarbeiter'] === $kid)) === 1, 'Gesamtansicht: Änderung der Person im Monat');
+$csv = Zeiten::rohCsv('2026-11', $kid);
+check(substr_count($csv, "\r\n") === 5 && str_contains($csv, '"K-77";"Karla Kette";"02.11.2026";"08:00:17";"Kommen"') && str_contains($csv, '"Pause beginnt"') && str_contains($csv, '"gestempelt"'), 'Rohbuchungen als CSV: ' . $csv);
+$csv = Zeiten::protokollCsv('2026-11', $kid);
+check(substr_count($csv, "\r\n") === 2 && str_contains($csv, '"Zu früh gestempelt"') && str_contains($csv, '"geändert"') && str_contains($csv, '"Dr. med. Erika Beispiel"'), 'Protokoll als CSV: ' . $csv);
+// Manipulation fällt auf
+$aid = (int)$kp->query('SELECT id FROM zeit_aenderungen WHERE mitarbeiter = ' . $kid)->fetchColumn();
+$kp->exec("UPDATE zeit_aenderungen SET grund = 'gefälscht' WHERE id = $aid");
+check(!Kette::pruefen('zeit_aenderungen')['ok'] && Kette::pruefen('zeit_aenderungen')['fehler'] === $aid, 'geänderte Zeile im Protokoll fällt auf');
+$kp->exec("UPDATE zeit_aenderungen SET grund = 'Zu früh gestempelt' WHERE id = $aid");
+check(Kette::pruefen('zeit_aenderungen')['ok'], 'zurückgestellt: Kette stimmt wieder');
+$rid = (int)$roh[1]['id'];
+$alt = $kp->query("SELECT * FROM zeit_roh WHERE id = $rid")->fetch(\PDO::FETCH_ASSOC);
+$kp->exec("DELETE FROM zeit_roh WHERE id = $rid");
+check(!Kette::pruefen('zeit_roh')['ok'] && Kette::pruefen('zeit_roh')['fehler'] === (int)$roh[2]['id'], 'entfernte Rohbuchung fällt an der nächsten Zeile auf');
+$kp->prepare('INSERT INTO zeit_roh (id, mitarbeiter, eintrag, art, zeit, quelle, herkunft, wann, kette) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$alt['id'], $alt['mitarbeiter'], $alt['eintrag'], $alt['art'], $alt['zeit'], $alt['quelle'], $alt['herkunft'], $alt['wann'], $alt['kette']]);
+check(Kette::pruefen('zeit_roh')['ok'], 'wieder eingesetzt: Kette stimmt');
+// Akte löschen: Protokoll und Rohbuchungen bleiben mit Namen
+Personal::loeschen($kid);
+check(Personal::mitarbeiter($kid) === null && count(Zeiten::rohbuchungen($kid, '2026-11-02', '2026-11-02')) === 4 && count(Zeiten::aenderungen($kid, '2026-11-01', '2026-11-30')) === 1
+    && (Zeiten::personenNamen()[$kid] ?? null) === ['name' => 'Karla Kette', 'nummer' => 'K-77', 'geloescht' => true] && Kette::stand()['zeit_roh']['ok'] && Kette::stand()['zeit_aenderungen']['ok'], 'nach dem Löschen der Akte bleiben Protokoll und Rohbuchungen mit Namen');
+check(str_contains(Zeiten::rohCsv('2026-11'), '"Karla Kette"'), 'Export nennt die gelöschte Person weiter');
+// Aufbewahrungsfrist: nur vom Anfang her, der Rest bleibt prüfbar
+$nVor = Kette::pruefen('zeit_roh')['zahl'];
+$weg = Kette::kuerzen('zeit_roh', (int)$kp->query('SELECT zeit FROM zeit_roh ORDER BY id LIMIT 1')->fetchColumn() + 1);
+check($weg >= 1 && Kette::pruefen('zeit_roh')['ok'] && Kette::pruefen('zeit_roh')['zahl'] === $nVor - $weg && Kette::anker('zeit_roh') !== '', 'gekürzte Kette bleibt prüfbar (Anker): ' . $weg);
+check(Kette::kuerzen('zeit_roh', 0) === 0, 'nichts vor der Grenze: nichts entfernt');
+
 echo "ok\n";

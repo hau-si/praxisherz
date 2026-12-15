@@ -281,7 +281,7 @@ try {
                     if ($kontext !== '' && !$patient) throw new InvalidArgumentException('Die Verbindung zur Patientenakte ist abgelaufen. Bitte erneut aus T2med öffnen.');
                     $geraet = (int)($_POST['geraet'] ?? 0);
                     if ($geraet <= 0 && Geraete::fuerPlatz($k->arbeitsplatz()) === -1) throw new InvalidArgumentException('Bitte das Gerät wählen, an dem untersucht wird.');
-                    $neu = Studien::anlegen($patient ?? ['name' => $_POST['name'] ?? '', 'geburtsdatum' => $_POST['geburtsdatum'] ?? '', 'nummer' => $_POST['nummer'] ?? ''], (string)($_POST['art'] ?? ''), $geraet, $patient ? 't2med' : 'hand', $wer, $patient ? $kontext : '');
+                    $neu = Studien::anlegen($patient ?? ['name' => $_POST['name'] ?? '', 'geburtsdatum' => $_POST['geburtsdatum'] ?? '', 'nummer' => $_POST['nummer'] ?? ''], (string)($_POST['art'] ?? ''), $geraet, $patient ? 't2med' : (($_POST['pquelle'] ?? '') === 'telefonbuch' && trim((string)($_POST['nummer'] ?? '')) !== '' ? 'telefonbuch' : 'hand'), $wer, $patient ? $kontext : '');
                     if ($patient) Import::ausT2med($patient);           // nur geprüfte Daten aus T2med, nie von Hand eingegebene
                     Geraete::wahlMerken($k->arbeitsplatz(), $geraet);
                     sono_weiter(Ansicht::u('/', ['id' => $neu]), 'Der Patient steht jetzt auf der Warteliste des Geräts.', '', true);

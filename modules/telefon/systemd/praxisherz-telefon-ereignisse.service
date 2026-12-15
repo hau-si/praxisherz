@@ -34,7 +34,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/telefon
+ReadWritePaths=/var/lib/praxisherz/telefon -/var/spool/praxisherz/arbeitsplatz/telefon
 
 [Install]
 WantedBy=multi-user.target

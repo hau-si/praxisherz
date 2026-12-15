@@ -17,20 +17,6 @@ class T2med extends \PraxisherzFhir {
     protected const ZEIT_SCHREIBEN = 30;
     protected const PREFER_LESEN = false;
 
-    /** Nächste Seite nur auf demselben Server und unter derselben Basis, https, ohne Zugangsdaten in der Adresse. */
-    public static function naechste(array $bundle, string $basis): ?string {
-        foreach ((array)($bundle['link'] ?? []) as $l) {
-            if (!is_array($l) || ($l['relation'] ?? '') !== 'next' || !is_string($l['url'] ?? null)) continue;
-            $u = parse_url($l['url']);
-            $b = parse_url($basis);
-            if (!is_array($u) || !is_array($b) || ($u['scheme'] ?? '') !== 'https' || isset($u['user']) || isset($u['pass'])) return null;
-            if (strtolower((string)($u['host'] ?? '')) !== strtolower((string)($b['host'] ?? '')) || (int)($u['port'] ?? 443) !== (int)($b['port'] ?? 443)) return null;
-            if (!str_starts_with((string)($u['path'] ?? ''), rtrim((string)($b['path'] ?? ''), '/') . '/')) return null;
-            return $l['url'];
-        }
-        return null;
-    }
-
     /**
      * Patienten aus einem Bundle: id, Patientennummer (genau eine, sonst ''), Vor- und Nachname (offizieller Name zuerst, alte und
      * Geburtsnamen übersprungen), Geburtsdatum (JJJJ-MM-TT) und Telefonnummern.
@@ -60,14 +46,6 @@ class T2med extends \PraxisherzFhir {
             $out[] = ['id' => $p['id'], 'nummer' => count(array_unique($nummern)) === 1 ? $nummern[0] : '', 'vorname' => $vorname, 'nachname' => $nachname, 'geburt' => $geb, 'telefone' => array_values(array_unique($tel))];
         }
         return $out;
-    }
-
-    /** Eine Seite der Patientenliste (erste: {basis}/Patient). */
-    public function seite(string $url, string $token): array {
-        $a = $this->anfrage($url, $token);
-        if ($a['status'] === 401 || $a['status'] === 403) throw new \RuntimeException('T2med lehnt den Zugriff ab (HTTP ' . $a['status'] . '). Den API-Schlüssel (Einrichtung → T2med) und den Drittanbieter-Zugriff in T2med prüfen; das Telefonverzeichnis frisch aus T2med aktualisieren.');
-        if ($a['status'] !== 200 || !is_array($a['body']) || ($a['body']['resourceType'] ?? '') !== 'Bundle') throw new \RuntimeException('T2med hat keine Patientenliste geliefert (HTTP ' . $a['status'] . ').');
-        return $a['body'];
     }
 
     /**

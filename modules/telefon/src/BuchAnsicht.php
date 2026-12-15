@@ -76,7 +76,8 @@ final class BuchAnsicht extends Ansicht {
             $ausT2 = $e && $e['quelle'] === 't2med';
             $o .= '<div class="tf-buch-zwei">' . self::feld('vorname', 'Vorname', (string)($e['vorname'] ?? ''), '', 'text', ' maxlength="80"' . $aus) . self::feld('nachname', 'Nachname', (string)($e['nachname'] ?? ''), '', 'text', ' maxlength="80" required' . $aus)
                 . self::feld('geburt', 'Geburtsdatum', ($e['geburt'] ?? '') !== '' ? date('d.m.Y', (int)strtotime((string)$e['geburt'])) : '', '', 'text', ' maxlength="10" placeholder="TT.MM.JJJJ" inputmode="numeric"' . $aus)
-                . self::feld('nummer', 'Patientennummer in T2med', (string)($e['nummer'] ?? ''), $ausT2 ? 'Kommt aus T2med und bleibt.' : 'Für „Akte“ und das Einlesen der Liste; darf leer bleiben.', 'text', ' maxlength="12" inputmode="numeric"' . ($ausT2 ? ' readonly' : '') . $aus) . '</div>';
+                . self::feld('nummer', 'Patientennummer in T2med', (string)($e['nummer'] ?? ''), $ausT2 ? 'Kommt aus T2med und bleibt.' : 'Für „Akte“ und das Einlesen der Liste; darf leer bleiben.', 'text', ' maxlength="12" inputmode="numeric"' . ($ausT2 ? ' readonly' : '') . $aus) . '</div>'
+                . self::feld('email', 'E-Mail-Adresse', (string)($e['email'] ?? ''), '', 'email', ' maxlength="' . Verzeichnis::EMAIL_MAX . '" autocomplete="off"' . $aus);
         }
         $nummern = $e['nummern'] ?? [];
         $zeilen = $darf ? min(Verzeichnis::MAX_TELEFONE, max(3, count($nummern) + 1)) : count($nummern);
@@ -142,7 +143,7 @@ final class BuchAnsicht extends Ansicht {
         if ($neben) $o .= '<p class="muted">' . $h(implode('. ', $neben)) . '.</p>';
         if ($v['beispiele']) {
             $o .= '<details class="how"' . (count($v['beispiele']) <= 5 ? ' open' : '') . '><summary>Abweichende Einträge ansehen' . ($v['abweichend'] > count($v['beispiele']) ? ' (die ersten ' . count($v['beispiele']) . ')' : '') . '</summary><table class="tf-buch-tab"><thead><tr><th>Patient</th><th>Hier im Telefonbuch</th><th>In der Liste aus T2med</th></tr></thead><tbody>';
-            $fassung = static fn(array $f) => $h(trim($f['nachname'] . ', ' . $f['vorname'], ', ')) . ($f['geburt'] !== '' ? ' · * ' . date('d.m.Y', (int)strtotime($f['geburt'])) : '') . '<br><span class="muted">' . $h(implode(' · ', $f['telefone']) ?: 'keine Nummer') . '</span>';
+            $fassung = static fn(array $f) => $h(trim($f['nachname'] . ', ' . $f['vorname'], ', ')) . ($f['geburt'] !== '' ? ' · * ' . date('d.m.Y', (int)strtotime($f['geburt'])) : '') . '<br><span class="muted">' . $h(implode(' · ', [...$f['telefone'], ...(($f['email'] ?? '') !== '' ? [$f['email']] : [])]) ?: 'keine Nummer') . '</span>';
             foreach ($v['beispiele'] as $x) $o .= '<tr><td>Nr. ' . $h($x['nummer']) . '</td><td>' . $fassung($x['hier']) . '</td><td>' . $fassung($x['t2med']) . '</td></tr>';
             $o .= '</tbody></table></details>';
         }

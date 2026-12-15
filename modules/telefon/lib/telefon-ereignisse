@@ -8,13 +8,16 @@ Quellen:
   QueueCallerJoin, AgentConnect, QueueCallerAbandon (Warteschlange; KF_STATS_CALL_ID über channelvars verknüpft)
 Dazu merkt der Dienst, welche Telefone sich von der Warteschlange abgemeldet haben (<daten>/warteschlange-ab.json, nur Nebenstellen),
 und meldet sie wieder ab, wenn die Anlage neu startet oder ein Wechsel der Rufgruppe sie angemeldet hat.
-Zugang: <daten>/ami-ereignisse.json (lesen: user, agent; schreiben nur agent = Warteschlange). Läuft als Dienst praxisherz-telefon-ereignisse, verbindet neu bei Abbruch.
+Klingelt ein Telefon, das einem Arbeitsplatz zugeordnet ist, und passt die Nummer zu einem bis drei Patienten, bekommt der Praxisherz-Agent
+dieses PCs über die Basis „Akte öffnen“ angeboten (Verbindung „arbeitsplatz“, siehe Anrufhinweise).
+Zugang: <daten>/ami-ereignisse.json (lesen: user, agent, call; schreiben nur agent = Warteschlange). Läuft als Dienst praxisherz-telefon-ereignisse, verbindet neu bei Abbruch.
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import secrets
 import socket
 import sqlite3
 import sys
@@ -70,6 +73,12 @@ def schlange(e: dict, ab: set) -> tuple[bool, str]:
             return True, ''
         return False, ''
     return False, nr if not pausiert and nr in ab else ''
+
+
+def ws_schnittstelle(e: dict, nr: str) -> str:
+    """Schnittstelle des Mitglieds aus dem Ereignis (mit Sprachmenü Local/<n>@kienzlefon-queue-member), sonst PJSIP/<n>: nur damit greift die Pause."""
+    ort = e.get('interface') or e.get('location') or ''
+    return ort if re.fullmatch(rf'(PJSIP/{nr}|Local/{nr}@[a-z0-9-]{{1,40}})', ort) else f'PJSIP/{nr}'
 
 
 def db(path: Path | None = None) -> sqlite3.Connection:
@@ -135,6 +144,144 @@ def aufraeumen(con: sqlite3.Connection, jetzt: int | None = None) -> None:
     con.execute('DELETE FROM anrufe WHERE zeit < ?', (grenze,))
     con.execute('DELETE FROM warten WHERE zeit < ?', (grenze,))
 
+# ---- Anruf am Arbeitsplatz: Akte anbieten ---------------------------------------------------------------------------------
+# Klingelt ein Telefon, das unter „Anrufe“ einem Arbeitsplatz zugeordnet ist (plaetze.json, Schlüssel „@<Arbeitsplatz>“), und passt die
+# Nummer des Anrufers zu einem bis drei Patienten im Telefonbuch, legt der Dienst für diesen Arbeitsplatz eine Datei in den Ordner der
+# Verbindung „arbeitsplatz“ der Basis. Der Praxisherz-Agent des PCs zeigt dann „Akte öffnen“ (Format in docs/MODUL-SCHNITTSTELLE.md).
+# Mehr als drei Patienten oder unbekannte Nummer: nichts. Die Datei verschwindet, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
+ANRUF_MAX = 3
+ANRUF_FRIST = 15 * 60
+ANRUF_ZIEL = re.compile(r'PJSIP/(\d{2,8})-')
+PLATZ = re.compile(r'[A-Za-z0-9_.-]{1,64}')
+PATIENTENNUMMER = re.compile(r'[1-9][0-9]{0,11}')
+_anrufername = None
+
+
+def anrufername():
+    """lib/anrufername.agi als Modul (Nummernschlüssel wie dort und in src/Verzeichnis.php)."""
+    global _anrufername
+    if _anrufername is None:
+        from importlib.machinery import SourceFileLoader
+        from importlib.util import module_from_spec, spec_from_loader
+        pfad = str(Path(__file__).resolve().parent / 'anrufername.agi')
+        spec = spec_from_loader('anrufername', SourceFileLoader('anrufername', pfad))
+        _anrufername = module_from_spec(spec)
+        spec.loader.exec_module(_anrufername)
+    return _anrufername
+
+
+def anruf_ordner() -> Path | None:
+    """Ordner der Verbindung „arbeitsplatz“ (von der Basis verteilt); None, solange die Basis ihn nicht anbietet."""
+    roh = os.environ.get('PRAXISHERZ_ARBEITSPLATZ_ORDNER')
+    if roh is None:
+        try:
+            roh = json.loads(Path('/etc/praxisherz/verbindungen/module/telefon.json').read_text(encoding='utf-8'))['arbeitsplatz']['ordner']
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+    p = Path(str(roh))
+    return p if p.is_absolute() and p.is_dir() and not p.is_symlink() else None
+
+
+def plaetze_fuer(nebenstelle: str) -> list[str]:
+    """Arbeitsplätze, denen dieses Telefon zugeordnet ist."""
+    try:
+        p = json.loads((DATA / 'plaetze.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(p, dict):
+        return []
+    return sorted(k[1:] for k, v in p.items() if isinstance(k, str) and k.startswith('@') and str(v) == nebenstelle and PLATZ.fullmatch(k[1:]))
+
+
+def patienten_fuer(nummer: str) -> list[dict]:
+    """Ein bis drei Patienten mit dieser Nummer, sonst leer (mehr, unbekannt, ausgeschaltet)."""
+    try:
+        e = json.loads((DATA / 't2med' / 'einstellungen.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        e = {}
+    if not isinstance(e, dict) or e.get('anrufakte', True) is False:
+        return []
+    vw = str(e.get('ortsvorwahl') or '')
+    k = anrufername().schluessel(nummer, vw if re.fullmatch(r'0[1-9][0-9]{1,5}', vw) else '')
+    db = DATA / 't2med' / 'patienten.sqlite'
+    if k is None or not db.is_file():
+        return []
+    con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=0.3)
+    try:
+        try:
+            rows = con.execute("SELECT DISTINCT p.nummer, p.nachname, p.vorname, p.geburt FROM patienten p JOIN telefone t ON t.rid = p.rid "
+                               "WHERE t.schluessel = ? AND p.art = 'patient' LIMIT ?", (k, ANRUF_MAX + 1)).fetchall()
+        except sqlite3.OperationalError:   # Verzeichnis ohne Spalte „art“ (vor dem Telefonbuch): alle sind Patienten
+            rows = con.execute('SELECT DISTINCT p.nummer, p.nachname, p.vorname, p.geburt FROM patienten p JOIN telefone t ON t.rid = p.rid '
+                               'WHERE t.schluessel = ? LIMIT ?', (k, ANRUF_MAX + 1)).fetchall()
+    finally:
+        con.close()
+    if not 1 <= len(rows) <= ANRUF_MAX:
+        return []
+    out = []
+    for nr, nach, vor, geb in rows:
+        nr = str(nr).lstrip('0') if str(nr).isdigit() else ''
+        if not PATIENTENNUMMER.fullmatch(nr):
+            return []                  # ohne Patientennummer lässt sich die Akte nicht öffnen
+        name = re.sub(r'[\x00-\x1f\x7f]', '', ', '.join(x for x in (str(nach or ''), str(vor or '')) if x))[:60].strip()
+        out.append({'nummer': nr, 'name': name or 'Patient', 'geburtsdatum': str(geb) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(geb or '')) else ''})
+    return out
+
+
+class Anrufhinweise:
+    """Dateien je klingelndem Telefon: angelegt bei DialBegin, entfernt bei DialEnd (nicht angenommen) oder Hangup."""
+
+    def __init__(self, ordner: Path | None):
+        self.ordner = ordner
+        self.offen: dict[str, tuple[str, list[str]]] = {}    # Kennung des angerufenen Kanals → (Kennung der Meldung, Arbeitsplätze)
+        if ordner:
+            for alt in ordner.glob('*.json'):                  # nach einem Neustart des Dienstes: nichts Veraltetes stehen lassen
+                alt.unlink(missing_ok=True)
+
+    def ereignis(self, e: dict, jetzt: int | None = None) -> None:
+        if not self.ordner:
+            return
+        art = e.get('event', '').lower()
+        if art == 'dialbegin':
+            m = ANRUF_ZIEL.match(e.get('destchannel', ''))
+            ziel = e.get('destuniqueid', '')
+            nummer = e.get('calleridnum', '')
+            if not m or not ziel or not re.fullmatch(r'\+?[0-9]{3,20}', nummer):
+                return
+            plaetze = plaetze_fuer(m.group(1))
+            if not plaetze:
+                return
+            patienten = patienten_fuer(nummer)
+            if not patienten:
+                return
+            jetzt = jetzt or int(time.time())
+            kennung = secrets.token_hex(8)
+            daten = json.dumps({'format': 1, 'art': 'anruf', 'kennung': kennung, 'zeit': jetzt, 'bis': jetzt + ANRUF_FRIST, 'nummer': nummer, 'patienten': patienten})
+            for platz in plaetze:
+                ziel_datei = self.ordner / f'{platz}.json'
+                tmp = self.ordner / f'.{platz}.{kennung}.tmp'
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
+                with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                    f.write(daten)
+                os.replace(tmp, ziel_datei)
+            self.offen[ziel] = (kennung, plaetze)
+        elif art == 'dialend' and e.get('dialstatus', '').upper() != 'ANSWER':
+            self.weg(e.get('destuniqueid', ''))
+        elif art == 'hangup':
+            self.weg(e.get('uniqueid', ''))
+
+    def weg(self, kanal: str) -> None:
+        if kanal not in self.offen:
+            return
+        kennung, plaetze = self.offen.pop(kanal)
+        for platz in plaetze:
+            datei = self.ordner / f'{platz}.json'
+            try:
+                if json.loads(datei.read_text(encoding='utf-8')).get('kennung') == kennung:   # inzwischen ein anderer Anruf: stehen lassen
+                    datei.unlink()
+            except (OSError, ValueError, AttributeError):
+                pass
+
 
 def lesen(sock: socket.socket):
     """AMI-Nachrichten als Wörterbücher (Schlüssel klein)."""
@@ -161,8 +308,9 @@ def lauf() -> None:
     sock = socket.create_connection(('127.0.0.1', int(zugang.get('port', 5038))), timeout=30)
     sock.settimeout(None)
     sock.recv(200)                                  # Begrüßung
-    sock.sendall((f"Action: Login\r\nUsername: {zugang['user']}\r\nSecret: {zugang['secret']}\r\nEvents: user,agent\r\n\r\n").encode())
+    sock.sendall((f"Action: Login\r\nUsername: {zugang['user']}\r\nSecret: {zugang['secret']}\r\nEvents: user,agent,call\r\n\r\n").encode())
     con = db()
+    hinweise = Anrufhinweise(anruf_ordner())
     zuletzt = geprueft = 0
     ab = ab_lesen()
     angemeldet = False
@@ -172,13 +320,17 @@ def lauf() -> None:
                 raise ConnectionError('AMI: Anmeldung abgelehnt')
             angemeldet = msg.get('response', '').lower() == 'success'
         if 'event' in msg:
+            try:
+                hinweise.ereignis(msg)
+            except (OSError, sqlite3.Error, ValueError) as e:      # nie die Statistik oder die Warteschlange stören
+                print(f'telefon-ereignisse: Anruf am Arbeitsplatz: {type(e).__name__}', file=sys.stderr, flush=True)
             verarbeiten(con, msg)
             con.commit()
             geaendert, wieder = schlange(msg, ab)
             if geaendert:
                 ab_schreiben(ab)
             if wieder:
-                sock.sendall(f'Action: QueuePause\r\nInterface: PJSIP/{wieder}\r\nPaused: true\r\nReason: {WS_GRUND}\r\n\r\n'.encode())
+                sock.sendall(f'Action: QueuePause\r\nInterface: {ws_schnittstelle(msg, wieder)}\r\nPaused: true\r\nReason: {WS_GRUND}\r\n\r\n'.encode())
         # Beim Start und alle paar Minuten: Stand der Warteschlange abfragen (nach einem Neustart der Anlage sind alle angemeldet).
         if angemeldet and ab and time.time() - geprueft > WS_PRUEFEN:
             sock.sendall(b'Action: QueueStatus\r\n\r\n')

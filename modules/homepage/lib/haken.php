@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Haken des Moduls (laufen als ph-homepage, nie als root): install, update, remove, busy, health; dazu „zeiten“ (Dienst praxisherz-homepage-zeiten)
 // und „anfragen“ (Dienst praxisherz-homepage-anfragen, jede Minute; legt dabei auch die Google-Beiträge ab).
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzHomepage\{Anfragen, Google, Speicher, Zeiten};
+use PraxisherzHomepage\{Anfragen, Bewerbungen, Google, Speicher, Zeiten};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -25,6 +25,11 @@ try {
         // Beiträge im Google-Profil: neue Liste ablegen, wenn sich etwas geändert hat (auch durch den Tageswechsel).
         $g = Google::abgleich(hp_modul());
         if (str_ends_with($g, 'abgelegt') || str_contains($g, 'gescheitert')) echo 'Google-Beiträge: ' . $g . "\n";
+        // Stellen aus dem Modul Personal: bei Änderung neu übertragen; Bewerbungen abholen und an Personal geben.
+        $st = Bewerbungen::abgleich(hp_modul());
+        if ($st !== 'unverändert') echo 'Stellen: ' . $st . "\n";
+        $b = Bewerbungen::abholen(hp_modul());
+        if ($b['neu'] > 0 || $b['verworfen'] > 0 || !$b['ok']) echo ($b['ok'] ? 'Bewerbungen: ' . $b['neu'] . ' neu, ' . $b['verworfen'] . ' verworfen' : 'Bewerbungen: ' . $b['meldung']) . "\n";
         $s = Anfragen::abholen(hp_modul());
         if ($s['neu'] > 0 || $s['verworfen'] > 0 || !$s['ok']) echo ($s['ok'] ? 'Online-Anfragen: ' . $s['neu'] . ' neu, ' . $s['verworfen'] . ' verworfen' : 'Online-Anfragen: ' . $s['meldung']) . "\n";
         exit(0);

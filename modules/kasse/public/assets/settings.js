@@ -350,15 +350,15 @@ function aufrufzeitenBox(a) {
 function t2medSetupHelp() {
   const d = el('details', null, 'how'); d.append(el('summary', 'In T2med einrichten: Knopf „Kartenzahlung“ in der Funktionsleiste'));
   const ol = el('ol');
-  ol.append(el('li', 'In T2med in der Suche „Drittanbieter-Zugriffe verwalten“ öffnen (fehlt die Funktion, muss ein Admin sie für den Benutzer erst freischalten) und den Eintrag mit dem Stift bearbeiten.'));
-  const li = el('li', 'Als Adresse eintragen (genau so, mit den Platzhaltern) und eine Bezeichnung vergeben, z. B. „Kartenzahlung“:'); li.append(el('br'), el('code', 'praxisherz-kasse://?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}', 'code-copy')); ol.append(li);
-  ol.append(el('li', 'Auf Plus klicken, oben rechts mit dem Häkchen speichern und in der Liste davor auf „aktualisieren“ (Pfeile) klicken.'));
-  ol.append(el('li', 'Dann „Funktionsleisten verwalten“: Konfiguration anlegen oder bearbeiten (Name, Benutzer, Benutzergruppe, Station), „Aktion hinzufügen“, die Aktion unter der vergebenen Bezeichnung suchen, Farbe und Kürzel oder Icon wählen und bestätigen.'));
+  ol.append(el('li', 'Praxisherz ist in T2med ein Eintrag „Praxisherz“ (Schema praxisherz://). Den Einstieg „Kasse“ legt T2med dort als zusätzlichen Deep Link an:'));
+  const li = el('li', 'Deep Link der Kasse (zum Vergleich):'); li.append(el('br'), el('code', 'praxisherz://?aktion=kasse&kontextId=${kontextId}&FHIRBasisUrl=${FHIRBasisUrl}&oAuthToken=${oAuthToken}', 'code-copy')); ol.append(li);
+  ol.append(el('li', 'In T2med „Drittanbieter-Zugriffe verwalten“ öffnen und in der Liste auf „aktualisieren“ (Pfeile) klicken.'));
+  ol.append(el('li', 'Dann „Funktionsleisten verwalten“: Konfiguration anlegen oder bearbeiten (Name, Benutzer, Benutzergruppe, Station), „Aktion hinzufügen“, den Einstieg „Kasse“ suchen, Farbe und Kürzel oder Icon wählen und bestätigen.'));
   ol.append(el('li', 'Der Starter-Aufruf funktioniert erst, wenn auf dem Arbeitsplatz der Praxisherz-Agent installiert ist (Einrichtung → Arbeitsplätze).'));
-  ol.append(el('li', 'Die FHIR-Adresse, die T2med beim Aufruf mitgibt, muss in Praxisherz unter Einrichtung → T2med bei „Erlaubte fhirBasisUrl aus T2med“ stehen (die Adresse des FHIR-Servers gilt immer als erlaubt). Bei einer Fehlermeldung zeigt die Seite die tatsächlichen Werte.'));
+  ol.append(el('li', 'Die FHIR-Adresse, die T2med beim Aufruf mitgibt, muss in Praxisherz unter Einrichtung → T2med bei „Erlaubte FHIRBasisUrl aus T2med“ stehen (die Adresse des FHIR-Servers gilt immer als erlaubt). Bei einer Fehlermeldung zeigt die Seite die tatsächlichen Werte.'));
   const guide = el('li'); guide.append('Mit Bildern: ', el('a', 'Anleitung „T2med einrichten“', null, {href: GUIDE_URL, target: '_blank', rel: 'noopener'})); ol.append(guide);
   d.append(ol);
-  d.append(el('p', 'Alle Aufrufadressen stehen gesammelt unter Einrichtung → T2med.', 'muted'));
+  d.append(el('p', 'Alle Einstiege stehen gesammelt unter Einrichtung → T2med.', 'muted'));
   return d;
 }
 

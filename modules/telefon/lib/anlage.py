@@ -48,7 +48,7 @@ RTP_START, RTP_END = 12000, 12999
 AMI_PORT = 5038
 AMI_USER = 'praxisherz-fax'
 AMI_WEB_USER = 'praxisherz-web'
-AMI_EREIGNISSE_USER = 'praxisherz-ereignisse'   # Anrufstatistik (lib/telefon-ereignisse): lesen, dazu Warteschlange (agent)
+AMI_EREIGNISSE_USER = 'praxisherz-ereignisse'   # Anrufstatistik (lib/telefon-ereignisse): lesen (call = Klingeln für „Akte öffnen“ am Arbeitsplatz), dazu Warteschlange (agent)
 CA_LIST = '/etc/ssl/certs/ca-certificates.crt'
 
 # Anbietervorlagen (pjsip-provider.sh und telefonie-queue.sh von Kienzlefax).
@@ -358,6 +358,7 @@ def check(cfg: dict) -> dict:
         raise Fehler(f'Einfacher Ablauf: {e}') from None
     if out['kienzlefon']['rufgruppen'] and not out['kienzlefon']['aktiv']:
         raise Fehler('Rufgruppen brauchen das eingeschaltete Sprachmenü.')
+    out['kienzlefon']['klingeln'] = klingeln_pruefen(kz.get('klingeln'), [str(x['nummer']) for x in out['nebenstellen'] if x['warteschlange']])
     if out['kienzlefon']['aktiv'] and not tel.get('leitung_ein'):
         raise Fehler('Sprachmenü: zuerst die eingehende Telefonleitung unter „Rufnummern“ wählen.')
     if out['kienzlefon']['aktiv']:
@@ -744,11 +745,13 @@ def render_extensions(c: dict) -> tuple[str, str]:
                     f' same => n(aus),NoOp(${{DB_DELETE(kfxcf/{n})}})\n same => n,Set(DEVICE_STATE(Custom:kfxcf{n})=NOT_INUSE)\n same => n,Hangup()\n')
         out += f'exten => {RUHE_CODE}{n},hint,Custom:kfxdnd{n}\n\n'
     # Warteschlange an/ab mit einer Taste: Pause in allen Warteschlangen umschalten; der Hinweis zeigt den Zustand für die Lampe der Taste.
+    # Mit Sprachmenü trägt Kienzlefon die Telefone als Local/<n>@kienzlefon-queue-member ein (ws_schnittstelle); nur damit greift die Pause.
     for x in c['nebenstellen']:
-        if x['warteschlange']:
-            out += f'exten => {WS_CODE}{x["nummer"]},hint,Queue:praxis_pause_PJSIP/{x["nummer"]}\n'
+        if x['warteschlange'] or c['kienzlefon']['aktiv']:
+            out += f'exten => {WS_CODE}{x["nummer"]},hint,Queue:praxis_pause_{ws_schnittstelle(c, x["nummer"])}\n'
     # Das eigene Telefon erkennt die Anlage an der Absendernummer, die sie dem Telefon selbst gibt (callerid des Endpunkts; nur Ziffern gelten).
-    eigen = ' same => n,Set(KFX_N=${FILTER(0-9,${CALLERID(num)})})\n same => n,Set(KFX_WS=PJSIP/${KFX_N})\n same => n,Answer()\n'
+    eigen = (' same => n,Set(KFX_N=${FILTER(0-9,${CALLERID(num)})})\n'
+             f' same => n,Set(KFX_WS={ws_schnittstelle(c, "${KFX_N}")})\n same => n,Answer()\n')
     out += (f'exten => {WS_CODE},1,NoOp(Warteschlange an/ab)\n{eigen}'
             ' same => n,GotoIf($["${QUEUE_MEMBER(praxis,paused,${KFX_WS})}"="1"]?an)\n'
             f' same => n,PauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\n'
@@ -806,11 +809,99 @@ def render_extensions(c: dict) -> tuple[str, str]:
     return main, out
 
 
+# ---- Klingeln in der Rufgruppe Normal: gleichzeitig oder nacheinander (Wunsch des Nutzers 14.12.2026) --------------------
+# Nur mit Rufgruppen (Kienzlefon): art '' = wie bisher über die Rufstufen; 'gleichzeitig' = alle Telefone zugleich;
+# 'nacheinander' = Reihenfolge der Liste, je Telefon die Sekunden bis zum nächsten. Ein Rufzyklus der Warteschlange umfasst dann die
+# ganze Reihe (Summe der Sekunden); der Kanal des Telefons wartet im Kontext ph-klingeln bis zu seinem Einsatz (klingeln_dialplan).
+KLINGELN_ARTEN = ('', 'gleichzeitig', 'nacheinander')
+KLINGELN_SEKUNDEN = (5, 120)                 # je Telefon
+KLINGELN_ZYKLUS_MAX = 600                    # Obergrenze von Kienzlefon für den Rufversuch (queue_dialplan.practice_timing)
+KLINGELN_VORGABE = 20
+
+
+def klingeln_pruefen(roh, telefone: list[str]) -> dict:
+    """Einstellung „Klingeln“ prüfen; die Reihe enthält danach genau die Telefone der Warteschlange (fehlende hinten mit der Vorgabe)."""
+    k = roh if isinstance(roh, dict) else {}
+    art = k.get('art') or ''
+    if art not in KLINGELN_ARTEN:
+        raise Fehler('Klingeln: gleichzeitig oder nacheinander wählen.')
+    reihe, gesehen = [], set()
+    for e in k.get('reihe') if isinstance(k.get('reihe'), list) else []:
+        nr = str(e.get('nummer', '')) if isinstance(e, dict) else ''
+        if nr not in telefone or nr in gesehen:
+            continue
+        try:
+            sek = int(e.get('sekunden', KLINGELN_VORGABE))
+        except (TypeError, ValueError):
+            raise Fehler(f'Klingeln: Sekunden für Telefon {nr} als Zahl angeben.') from None
+        if not KLINGELN_SEKUNDEN[0] <= sek <= KLINGELN_SEKUNDEN[1]:
+            raise Fehler(f'Klingeln: Telefon {nr} klingelt {KLINGELN_SEKUNDEN[0]} bis {KLINGELN_SEKUNDEN[1]} Sekunden, bevor das nächste dran ist.')
+        gesehen.add(nr)
+        reihe.append({'nummer': nr, 'sekunden': sek})
+    reihe += [{'nummer': nr, 'sekunden': KLINGELN_VORGABE} for nr in telefone if nr not in gesehen]
+    if art == 'nacheinander' and sum(x['sekunden'] for x in reihe) > KLINGELN_ZYKLUS_MAX:
+        raise Fehler(f'Klingeln: Alle Zeiten zusammen höchstens {KLINGELN_ZYKLUS_MAX} Sekunden.')
+    return {'art': art, 'reihe': reihe, 'weiter': k.get('weiter') is True}
+
+
+def klingeln_aktiv(c: dict) -> bool:
+    kz = c.get('kienzlefon') or {}
+    return bool(kz.get('aktiv') and kz.get('rufgruppen') and (kz.get('klingeln') or {}).get('art') == 'nacheinander')
+
+
+def klingeln_zeiten(k: dict) -> list[tuple[str, int, int]]:
+    """(Telefon, Beginn, Ende) in Sekunden ab Beginn des Rufzyklus. „weiter“: frühere Telefone klingeln bis zum Ende des Zyklus mit."""
+    gesamt = sum(x['sekunden'] for x in k['reihe'])
+    out, t = [], 0
+    for x in k['reihe']:
+        out.append((x['nummer'], t, gesamt if k['weiter'] else t + x['sekunden']))
+        t += x['sekunden']
+    return out
+
+
+KLINGELN_DIAL_ALT = 'Dial(PJSIP/${EXTEN},${KF_QUEUE_RING_SECONDS})'   # Rufversuch im Mitgliedskontext von Kienzlefon (queue_dispatch)
+KLINGELN_DIAL_NEU = ('Gosub(ph-klingeln,${EXTEN},1)\n same => n,GotoIf($[${KF_QUEUE_RING_SECONDS}>0]?:ph-aus)\n'
+                     ' same => n,Dial(PJSIP/${EXTEN},${KF_QUEUE_RING_SECONDS})\n same => n(ph-aus),Hangup()')
+
+
+def klingeln_dialplan(c: dict) -> str:
+    """Kontexte für „nacheinander“: ph-klingeln setzt je Telefon KF_QUEUE_RING_SECONDS (Rest des Rufversuchs von Kienzlefon) auf das eigene
+    Fenster und wartet bis zum Einsatz. Gilt nur für die Warteschlange praxis (Normal); ROT klingelt immer überall zugleich."""
+    out = ('\n; Erzeugt vom Modul telefon: Telefone klingeln nacheinander (Rufgruppen → Klingeln).\n[ph-klingeln]\n')
+    for nr, von, bis in klingeln_zeiten(c['kienzlefon']['klingeln']):
+        out += f'exten => {nr},1,Gosub(ph-klingeln-fenster,s,1({von},{bis}))\n same => n,Return()\n'
+    out += 'exten => _X.,1,Return()\n'
+    return out + ('\n[ph-klingeln-fenster]\n'
+                  'exten => s,1,GotoIf($["${KF_QUEUE_NAME}"!="praxis"]?fertig)\n'
+                  ' same => n,GotoIf($[${KF_QUEUE_RING_SECONDS}>0]?:fertig)\n'
+                  ' same => n,Set(LOCAL(lauf)=$[${KF_QUEUE_RING}-${KF_QUEUE_RING_SECONDS}])\n'
+                  ' same => n,Set(LOCAL(warte)=$[${ARG1}-${lauf}])\n'
+                  ' same => n,GotoIf($[${warte}>0]?:los)\n'
+                  ' same => n,Wait(${warte})\n'
+                  ' same => n,Set(LOCAL(lauf)=${ARG1})\n'
+                  ' same => n(los),Set(KF_QUEUE_RING_SECONDS=$[${ARG2}-${lauf}])\n'
+                  ' same => n,ExecIf($[${KF_QUEUE_RING_SECONDS}<0]?Set(KF_QUEUE_RING_SECONDS=0))\n'
+                  ' same => n(fertig),Return()\n')
+
+
+def klingeln_anwenden(files: dict[str, str], c: dict) -> dict[str, str]:
+    """Nach Kienzlefon: den Rufversuch seines Mitgliedskontexts über ph-klingeln führen (nur bei „nacheinander“)."""
+    if not klingeln_aktiv(c):
+        return files
+    name = 'extensions-kienzlefon.conf'
+    text = files.get(name, '')
+    if text.count(KLINGELN_DIAL_ALT) != 1:
+        raise Fehler('Klingeln nacheinander: Der Rufversuch von Kienzlefon hat sich geändert. Bitte „gleichzeitig“ wählen und den Fehler melden.')
+    return {**files, name: text.replace(KLINGELN_DIAL_ALT, KLINGELN_DIAL_NEU) + klingeln_dialplan(c)}
+
+
 def render_queues(c: dict) -> tuple[str, str]:
     members = [x for x in c['nebenstellen'] if x['warteschlange']]
+    # Nacheinander: ein Rufversuch umfasst die ganze Reihe (Kienzlefon liest timeout/retry von hier und teilt den Rufversuch danach ein).
+    zyklus = sum(x['sekunden'] for x in c['kienzlefon']['klingeln']['reihe']) if klingeln_aktiv(c) else 19
     queues = ('; Erzeugt vom Modul telefon (Warteschlange aus Kienzlefax).\n\n[praxis]\nstrategy=ringall\n'
               'autofill=yes\nringinuse=no\njoinempty=yes\nleavewhenempty=no\n'
-              '; 19 Sekunden Rufversuch + 1 Sekunde = nächste Stufe nach 20 Sekunden\ntimeout=19\nretry=1\ndefaultrule=kfx-phone-progressive\n'
+              f'; {zyklus} Sekunden Rufversuch + 1 Sekunde Pause, dann der nächste Rufversuch\ntimeout={zyklus}\nretry=1\ndefaultrule=kfx-phone-progressive\n'
               'announce-position=yes\nannounce-frequency=60\nmin-announce-frequency=60\nannounce-to-first-user=yes\nannounce-holdtime=no\n'
               f'maxlen={c["warteschlange"]["max_wartend"]}\n')
     for i, x in enumerate(members):
@@ -848,6 +939,7 @@ MODULES = (
     'pbx_config', 'app_dial', 'app_queue', 'app_playback', 'app_stack', 'app_system', 'app_exec', 'app_senddtmf', 'app_read',
     'app_record', 'app_echo', 'app_userevent', 'app_transfer', 'app_verbose', 'res_speech', 'res_agi', 'res_fax', 'res_fax_spandsp', 'res_musiconhold', 'res_clioriginate',
     'func_groupcount', 'func_db', 'app_directed_pickup', 'res_parking', 'func_lock', 'func_callerid', 'func_channel', 'func_strings', 'func_logic', 'func_math', 'func_devstate',
+    'res_manager_devicestate',   # AMI DeviceStateList: Zustand der Telefone auf der Startseite (fehlte: alle „nicht angemeldet“)
     'func_jitterbuffer', 'func_global', 'func_env', 'func_sha1', 'func_rand', 'func_timeout', 'func_pjsip_endpoint', 'func_pjsip_contact', 'func_pjsip_aor',
 )
 
@@ -895,7 +987,7 @@ def base_files() -> dict[str, str]:
                          'read=call,reporting\nwrite=call,originate,reporting,agent\n\n'
                          '; Anrufstatistik (lib/telefon-ereignisse): Ereignisse lesen; schreiben nur „agent“ (abgemeldete Telefone der Warteschlange wieder abmelden).\n'
                          f'[{AMI_EREIGNISSE_USER}]\nsecret={ami_secret("ami-ereignisse.json", AMI_EREIGNISSE_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
-                         'read=user,agent\nwrite=agent\n\n'
+                         'read=user,agent,call\nwrite=agent\n\n'
                          f'; Zugang des Steuerungsdienstes für die Rufgruppen (nur wenn eingeschaltet, sonst leer)\n#tryinclude "{CONTROL_CONF}"\n'),
         'musiconhold.conf': '; Wartemusik folgt mit Kienzlefon (Stufe 2); die Warteschlange klingelt.\n[general]\n',
         'indications.conf': INDICATIONS,
@@ -1197,16 +1289,27 @@ def write(path: Path, text: str, mode: int = 0o600) -> bool:
     return True
 
 
-def grundgeruest() -> None:
+def grundgeruest() -> list[str]:
+    """Ordner und Grunddateien der Anlage; liefert die Namen der geänderten Grunddateien."""
+    geaendert = []
     for d in (ETC, AST / 'lib', AST / 'lib' / 'keys', AST / 'spool' / 'fax-empfang', AST / 'run', AST / 'log', AST / 'cache'):
         d.mkdir(mode=0o700, parents=True, exist_ok=True)
     for name, text in base_files().items():
         # features.conf und musiconhold.conf ergänzt Kienzlefon um Einbindungen; die schreibt nur „anwenden“ neu.
-        if name not in ('features.conf', 'musiconhold.conf') or not (ETC / name).exists():
-            write(ETC / name, text)
+        if (name not in ('features.conf', 'musiconhold.conf') or not (ETC / name).exists()) and write(ETC / name, text):
+            geaendert.append(name)
     for name, text in placeholder_files().items():
         if not (ETC / name).exists():
             write(ETC / name, text)
+    return geaendert
+
+
+def module_nachladen() -> None:
+    """Neu in MODULES aufgenommene Module in die laufende Anlage laden (modules.conf gilt sonst erst beim nächsten Start)."""
+    _, geladen = rx('module show')
+    for m in MODULES:
+        if f'{m}.so' not in geladen:
+            rx(f'module load {m}.so')
 
 
 def rx(command: str, timeout: int = 8) -> tuple[int, str]:
@@ -1227,6 +1330,13 @@ TASTEN_MAX = 24
 TASTEN_ARTEN = ('leer', 'blf', 'kurzwahl', 'warteschlange', 'ruhe', 'umleitung', 'holen', 'parken')
 # Taste „Warteschlange an/ab“: Diese Nummer schaltet um, die Lampe (Hinweis <Code><Nebenstelle>) leuchtet, solange das Telefon abgemeldet ist.
 WS_CODE = '*40'
+# Mitgliedsschnittstelle der Warteschlange „praxis“: ohne Sprachmenü das Telefon selbst, mit Sprachmenü der Local-Kanal von Kienzlefon
+# (gleich MEMBER_CONTEXT in kienzlefon/queue_dispatch.py; Anrufe::mitglied liest sie aus QueueStatus).
+WS_KIENZLEFON = 'kienzlefon-queue-member'
+
+
+def ws_schnittstelle(c: dict, nummer: str) -> str:
+    return f'Local/{nummer}@{WS_KIENZLEFON}' if c['kienzlefon']['aktiv'] else f'PJSIP/{nummer}'
 # Grund der Abmeldung: daran erkennt lib/telefon-ereignisse die Abmeldung durch die Person und merkt sie (gleich WS_GRUND dort).
 WS_GRUND = 'Praxisherz'
 KURZWAHL = re.compile(r'^[0-9+*#]{1,30}$')
@@ -1371,15 +1481,16 @@ def provisionierung_schreiben(c: dict) -> list[str]:
 
 def anwenden(cfg: dict) -> dict:
     c = check(cfg)
-    grundgeruest()
+    grund = grundgeruest()
     files = render(c)
     if c['kienzlefon']['aktiv']:
         files = kienzlefon_anwenden({**files, **{n: t for n, t in base_files().items() if n in ('features.conf', 'musiconhold.conf')}}, c)
     else:
         files[CONTROL_CONF] = '; Rufgruppen sind ausgeschaltet.\n'
         CONTROL_AMI.unlink(missing_ok=True)
-    files = pfade_ersetzen(files)
+    files = pfade_ersetzen(klingeln_anwenden(files, c))
     if c['kienzlefon']['aktiv']:
+        rufstufen_nullen(c)
         KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
         write(KZF_DATA / 'einfach.json', json.dumps(c['kienzlefon']['einfach'], ensure_ascii=False, indent=1) + '\n', 0o640)
     old = ''
@@ -1395,6 +1506,8 @@ def anwenden(cfg: dict) -> dict:
     write(DATA / 'fax.json', json.dumps({'aktiv': bool(c['fax'].get('leitung')), 'nummer': c['fax'].get('nummer', ''),
                                          'kennung': c['fax'].get('kennung', '')}) + '\n', 0o600)
     result = {'ok': True, 'geaendert': changed, 'neustart': False, 'laeuft': running()}
+    if result['laeuft'] and 'modules.conf' in grund:
+        module_nachladen()
     if result['laeuft'] and changed:
         if transports(old) != transports(files['pjsip.conf'] + files.get('pjsip-kfx-telefonie.conf', '')):
             # Wie Kienzlefax: Transportänderung braucht einen Neustart; erst wenn kein Gespräch mehr läuft.
@@ -1670,6 +1783,27 @@ def rufgruppen_lesen() -> dict:
             'jetzt': nummer in (live.get(route) or [])} for route in ('normal', 'specialist')}})
     return {'ok': True, 'bereit': True, 'stand': stand, 'revision': str(bestaetigt.get('revision', '')), 'bestaetigt': bool(bestaetigt),
             'alter': alter, 'telefone': telefone}
+
+
+def rufstufen_nullen(c: dict) -> None:
+    """Mit „gleichzeitig“ oder „nacheinander“ (Klingeln) gilt keine Rufstufe mehr: alle Telefone in Normal auf Stufe 0 (wie im Formular der
+    Standards; der Steuerungsdienst übernimmt das für angemeldete Telefone). Ohne Rufgruppen oder ohne Abweichung geschieht nichts."""
+    if not (c['kienzlefon'].get('rufgruppen') and c['kienzlefon']['klingeln']['art']):
+        return
+    config, stand = _steuerung()
+    if config is None or not config.control_api.enabled:
+        return
+    from dataclasses import replace
+    from kienzlefon.control_setup import write_policy
+    from kienzlefon.telephony_policy import RoutingPolicy, policy_for
+    policy = policy_for(config)
+    if all(routes['normal'].penalty == 0 for routes in policy.members.values()):
+        return
+    neu = {nr: {route: replace(m, penalty=0) if route == 'normal' else m for route, m in routes.items()} for nr, routes in policy.members.items()}
+    try:
+        write_policy(config, RoutingPolicy(policy.remote_enabled, neu, policy.workplace_mode, policy.workplace_ids), CONTROL_DIR, expected_hash=stand)
+    except ValueError as e:
+        raise Fehler(f'Rufstufen: {str(e)[:300]}') from None
 
 
 def rufgruppen_schalten(job: dict) -> dict:

@@ -95,6 +95,11 @@ class Warteschlange(unittest.TestCase):
         self.assertEqual(ab, set())
         self.assertEqual(ereignisse.schlange({'event': 'QueueMemberPause', 'interface': 'Local/x@y', 'paused': '1', 'pausedreason': 'Praxisherz'}, ab), (False, ''))
         self.assertEqual(ereignisse.WS_GRUND, 'Praxisherz')
+        # Wieder abmelden mit der Schnittstelle des Mitglieds (mit Sprachmenü Local-Kanal von Kienzlefon)
+        self.assertEqual(ereignisse.ws_schnittstelle({'interface': 'Local/201@kienzlefon-queue-member'}, '201'), 'Local/201@kienzlefon-queue-member')
+        self.assertEqual(ereignisse.ws_schnittstelle({'location': 'PJSIP/201'}, '201'), 'PJSIP/201')
+        self.assertEqual(ereignisse.ws_schnittstelle({'interface': 'Local/202@x'}, '201'), 'PJSIP/201')
+        self.assertEqual(ereignisse.ws_schnittstelle({}, '201'), 'PJSIP/201')
 
     def test_datei(self):
         t = Path(tempfile.mkdtemp())
@@ -145,6 +150,74 @@ class Statistik(unittest.TestCase):
                 return self.d.read(7)
         msgs = list(ereignisse.lesen(Sock(b'Response: Success\r\nMessage: ok\r\n\r\nEvent: UserEvent\r\nUserEvent: KienzlefonCallEntered\r\nCallId: x\r\n\r\n')))
         self.assertEqual(msgs, [{'response': 'Success', 'message': 'ok'}, {'event': 'UserEvent', 'userevent': 'KienzlefonCallEntered', 'callid': 'x'}])
+
+
+class AnrufAmArbeitsplatz(unittest.TestCase):
+    """Klingelt das Telefon eines Arbeitsplatzes, bekommt der Agent dort „Akte öffnen“ (bis zu drei Patienten, sonst nichts)."""
+
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp())
+        verzeichnis(self.t)
+        (self.t / 'plaetze.json').write_text(json.dumps({'@platz-empfang': '201', '@platz-labor': '201', '@platz-arzt': '202', 'carla': '201', '@../x': '201'}))
+        self.ordner = self.t / 'arbeitsplatz'
+        self.ordner.mkdir()
+        (self.ordner / 'alt.json').write_text('{}')
+        p = mock.patch.object(ereignisse, 'DATA', self.t)
+        p.start()
+        self.addCleanup(p.stop)
+        self.h = ereignisse.Anrufhinweise(self.ordner)
+
+    def klingeln(self, nummer, ziel='PJSIP/201-0000001a', kanal='1700000000.11'):
+        self.h.ereignis({'event': 'DialBegin', 'destchannel': ziel, 'destuniqueid': kanal, 'calleridnum': nummer}, 1_700_000_000)
+
+    def test_ein_patient(self):
+        self.assertFalse((self.ordner / 'alt.json').exists(), 'Veraltetes beim Start entfernt')
+        self.klingeln('01701234567')
+        d = json.loads((self.ordner / 'platz-empfang.json').read_text())
+        self.assertEqual((d['format'], d['art'], d['nummer'], d['zeit'], d['bis']), (1, 'anruf', '01701234567', 1_700_000_000, 1_700_000_000 + 900))
+        self.assertEqual(d['patienten'], [{'nummer': '4711', 'name': 'Mustermann, Max', 'geburtsdatum': '1970-01-01'}])
+        self.assertTrue((self.ordner / 'platz-labor.json').exists(), 'beide Arbeitsplätze mit diesem Telefon')
+        self.assertEqual(sorted(f.name for f in self.ordner.iterdir()), ['platz-empfang.json', 'platz-labor.json'], 'nicht für Personen oder ungültige Namen')
+        self.h.ereignis({'event': 'DialEnd', 'destuniqueid': '1700000000.11', 'dialstatus': 'ANSWER'})
+        self.assertTrue((self.ordner / 'platz-empfang.json').exists(), 'angenommen: bleibt bis zum Auflegen')
+        self.h.ereignis({'event': 'Hangup', 'uniqueid': '1700000000.11'})
+        self.assertEqual(list(self.ordner.iterdir()), [])
+
+    def test_auswahl_und_grenzen(self):
+        self.klingeln('030 1234567'.replace(' ', ''))
+        d = json.loads((self.ordner / 'platz-empfang.json').read_text())
+        self.assertEqual([p['nummer'] for p in d['patienten']], ['4711', '4712'], 'zwei Patienten zur Auswahl')
+        self.h.ereignis({'event': 'DialEnd', 'destuniqueid': '1700000000.11', 'dialstatus': 'CANCEL'})
+        self.assertEqual(list(self.ordner.iterdir()), [], 'woanders angenommen: weg')
+        self.klingeln('0309999999')
+        self.klingeln('01701234567', ziel='PJSIP/299-00000001')
+        self.klingeln('anonymous')
+        self.assertEqual(list(self.ordner.iterdir()), [], 'unbekannte Nummer, Telefon ohne Arbeitsplatz, unterdrückte Nummer: nichts')
+        con = sqlite3.connect(self.t / 't2med' / 'patienten.sqlite')
+        for i in range(4, 8):
+            con.execute('INSERT INTO patienten VALUES (?, ?, ?, ?, ?, ?, ?)', (i, f'p{i}', str(4700 + i), 'Anna', 'Muster', '', 'anna muster'))
+            con.execute('INSERT INTO telefone VALUES (?, ?, ?)', (i, '040 1111111', '49401111111'))
+        con.commit()
+        con.close()
+        self.klingeln('0401111111')
+        self.assertEqual(list(self.ordner.iterdir()), [], 'mehr als drei Patienten: nichts')
+        (self.t / 't2med' / 'einstellungen.json').write_text(json.dumps({'ortsvorwahl': '030', 'anrufakte': False}))
+        self.klingeln('01701234567')
+        self.assertEqual(list(self.ordner.iterdir()), [], 'ausgeschaltet')
+
+    def test_anderer_anruf_bleibt(self):
+        self.klingeln('01701234567', kanal='a.1')
+        self.klingeln('0301234567', kanal='a.2')
+        self.h.ereignis({'event': 'Hangup', 'uniqueid': 'a.1'})
+        self.assertEqual(len(json.loads((self.ordner / 'platz-empfang.json').read_text())['patienten']), 2, 'neuerer Anruf bleibt stehen')
+
+    def test_ohne_ordner(self):
+        h = ereignisse.Anrufhinweise(None)
+        h.ereignis({'event': 'DialBegin', 'destchannel': 'PJSIP/201-1', 'destuniqueid': 'x', 'calleridnum': '01701234567'})
+        with mock.patch.dict('os.environ', {'PRAXISHERZ_ARBEITSPLATZ_ORDNER': str(self.ordner)}):
+            self.assertEqual(ereignisse.anruf_ordner(), self.ordner)
+        with mock.patch.dict('os.environ', {'PRAXISHERZ_ARBEITSPLATZ_ORDNER': str(self.t / 'fehlt')}):
+            self.assertIsNone(ereignisse.anruf_ordner())
 
 
 if __name__ == '__main__':

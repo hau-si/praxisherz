@@ -653,16 +653,21 @@ check(str_contains($o, 'pe-antrag gewaehlt') && str_contains($o, 'id="pe-ueb"') 
 check(str_contains($o, 'Team: ' . ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][(int)substr($von, 5, 2) - 1] . ' ' . substr($von, 0, 4)), 'Anträge: der Monat des Antrags ist gewählt');
 $o = aufruf($dir, '/personal/urlaub?ansicht=antraege&a=1&sicht=jahr', 'erika', '', 'admin');
 check(str_contains($o, 'class="pe-jahr"') && preg_match('~<span class="[a-z ]*pe-dieser[a-z ]*"~', $o) === 1 && str_contains($o, ' · ' . substr($von, 0, 4) . '</h2>') && str_contains($o, 'ansicht=antraege&amp;a=1&amp;sicht=jahr&amp;jahr=' . ((int)substr($von, 0, 4) + 1) . '#pe-ueb'), 'Anträge: Jahr der Person mit hervorgehobenen Tagen');
-check(!str_contains(aufruf($dir, '/personal/urlaub?ansicht=antraege&a=1', 'anna', 'eigenes'), 'pe-ueb') && !str_contains(aufruf($dir, '/personal/urlaub', 'erika', '', 'admin'), 'pe-dieser'), 'ohne Recht keine Übersicht; im Monatsplan ist nichts hervorgehoben');
+check(!str_contains(aufruf($dir, '/personal/urlaub?ansicht=antraege&a=1', 'anna', 'eigenes'), 'id="pe-ueb"') && !str_contains(aufruf($dir, '/personal/urlaub', 'erika', '', 'admin'), 'pe-dieser'), 'ohne Recht keine Übersicht; im Monatsplan ist nichts hervorgehoben');
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'erika', '', 'admin'));
 check(count(array_filter($h, fn($x) => $x['titel'] === '1 Urlaubsantrag offen' && $x['link'] === '/personal/urlaub?ansicht=antraege')) === 1, 'Hinweis für die Praxisleitung');
 $o = aufruf($dir, '/personal/urlaub?ansicht=antraege', 'erika', '', 'admin', $post(['aktion' => 'urlaub-entscheiden', 'id' => '1', 'ja' => '1', 'antwort' => 'Gute Erholung']));
 check(ort($o) === '/personal/urlaub?ansicht=antraege&ok=urlaub-ja' && db($dir)->query('SELECT status FROM abwesenheiten WHERE id = 1')->fetchColumn() === 'genehmigt', 'genehmigt');
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'));
 check(count(array_filter($h, fn($x) => $x['titel'] === 'Urlaub genehmigt' && $x['text'] === '11.–17.01.2027')) === 1, 'Hinweis für die Antragstellerin');
+check(count(array_filter($h, fn($x) => $x['titel'] === 'Urlaub genehmigt' && $x['link'] === '/personal/urlaub?ansicht=jahr&a=1#pe-ueb')) === 1, 'Hinweis führt zum Urlaub im Jahr');
 $o = aufruf($dir, '/personal/urlaub?monat=2027-01', 'anna', 'eigenes');
 check(str_contains($o, 'Urlaub 11.–17.01.2027 wurde genehmigt von Dr. med. Erika Beispiel: Gute Erholung') && str_contains($o, 'class="u" title="Urlaub"') && !str_contains($o, 'value="urlaub-zurueck"'), 'Entscheidung einmal auf der Seite');
 check(!str_contains(aufruf($dir, '/personal/urlaub', 'anna', 'eigenes'), 'wurde genehmigt') && count(array_filter(hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes')), fn($x) => $x['titel'] === 'Urlaub genehmigt')) === 0, 'danach nicht mehr');
+$o = aufruf($dir, '/personal/urlaub?ansicht=jahr&a=1', 'anna', 'eigenes');
+check(str_contains($o, 'id="pe-ueb"') && str_contains($o, 'Urlaub 11.–17.01.2027 <span class="tag ok">genehmigt</span>') && str_contains($o, 'Mein Jahr 2027') && preg_match('~<span class="[a-z ]*pe-dieser[a-z ]*"~', $o) === 1
+    && str_contains($o, '<i class="pe-dieser"></i>dieser Eintrag') && str_contains($o, 'href="/personal/urlaub?monat=2027-01"') && str_contains($o, 'ansicht=jahr&amp;ma=1&amp;a=1#pe-ueb'), 'Mein Jahr mit hervorgehobenem Urlaub und Link zum Teamplan');
+check(!str_contains(aufruf($dir, '/personal/urlaub?ansicht=jahr&a=1', 'ben', 'eigenes'), 'pe-dieser'), 'fremder Eintrag wird nicht hervorgehoben');
 // Praxisleitung trägt krank ein: andere sehen nur „abwesend“
 $o = aufruf($dir, '/personal/urlaub?neu=1&ansicht=antraege', 'erika', '', 'admin');
 check(str_contains($o, '<option value="krank"') && str_contains($o, 'name="ma"') && str_contains($o, 'Ben Beispiel'), 'Formular der Praxisleitung');
@@ -1092,4 +1097,96 @@ exec("$env " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__
 check($rc === 0, 'Haken health: ' . implode(' ', $aus));
 $ueber = json_decode((string)shell_exec("$env " . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true)['items'] ?? [];
 check(count($ueber) === 4 && $ueber[0]['title'] === 'Benötigte Hardware' && count(array_filter($ueber, fn($p) => empty($p['optional']))) === 0, 'Überblick: nur freiwillige Punkte');
+// Protokoll der Zeiterfassung: Gesamtansicht, Stand der Kette, Exporte
+$s = aufruf($dir, '/personal/team?ansicht=zeiten', 'ben', 'eigenes,zeiten');
+check(str_contains($s, 'id="protokoll"') && str_contains($s, 'Rohbuchungen: unverändert') && str_contains($s, 'Änderungsprotokoll: unverändert') && str_contains($s, '/personal/zeiten-roh.csv?monat=') && str_contains($s, '/personal/zeiten-protokoll.csv?monat='), 'Karte „Protokoll“ unter Team → Zeiten');
+$s = aufruf($dir, '/personal/zeiten-roh.csv?monat=2026-12', 'ben', 'eigenes,zeiten');
+check(str_contains($s, '#CODE=200') && str_contains($s, '"Kommen"') && str_contains($s, '"Buchung";"Quelle"'), 'Rohbuchungen als Tabelle');
+$s = aufruf($dir, '/personal/zeiten-protokoll.csv?monat=2026-12', 'ben', 'eigenes,zeiten');
+check(str_contains($s, '#CODE=200') && str_contains($s, '"Geändert von"'), 'Protokoll als Tabelle');
+check(!str_contains(aufruf($dir, '/personal/zeiten-roh.csv?monat=2026-12', 'anna', 'eigenes'), '#CODE=200') && str_contains(aufruf($dir, '/personal/zeiten-roh.csv?monat=2026-12&ma=1', 'anna', 'eigenes'), '#CODE=200'), 'Rohbuchungen: ohne Recht nur die eigenen');
+
+// ---- Lehrpraxis (Team → Lehrpraxis): getrennt von den Akten, Kalender, Zeiträume, Zusage, Dokumente, Archiv ----
+$lp = '/personal/team?ansicht=lehrpraxis';
+$akten = (int)db($dir)->query('SELECT COUNT(*) FROM mitarbeiter')->fetchColumn();
+$o = aufruf($dir, $lp, 'ben', 'eigenes,akte');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'pe-lehrjahr') && str_contains($o, 'Noch niemand eingetragen') && str_contains($o, 'Höchstens 1 gleichzeitig') && str_contains($o, '>Lehrpraxis</a>'), 'Seite Lehrpraxis');
+check(!str_contains(aufruf($dir, $lp, 'ben', 'eigenes,zeiten'), 'pe-lehrjahr') && !str_contains(aufruf($dir, '/personal/team', 'ben', 'eigenes,zeiten'), 'ansicht=lehrpraxis'), 'ohne Recht „akte“ keine Lehrpraxis');
+$jahr = (int)date('Y') + 1;
+$o = aufruf($dir, $lp, 'ben', 'eigenes,akte', 'mitarbeiter', ['praxisherz-csrf' => str_repeat('b', 64), 'aktion' => 'lehr-person', 'id' => '0', 'vorname' => 'Mia', 'nachname' => 'Beispiel', 'art' => 'block',
+    'uni' => 'Universität Beispielstadt', 'telefon' => '0151 00000000', 'email' => 'mia@example.org', 'von' => "$jahr-06-07", 'bis' => "$jahr-06-11"]);
+$lid = (int)db($dir)->query('SELECT id FROM lehr_personen')->fetchColumn();
+check(str_contains(ort($o), 'ansicht=lehrpraxis') && str_contains(ort($o), 'p=' . $lid) && $lid > 0 && (int)db($dir)->query('SELECT COUNT(*) FROM lehr_zeiten')->fetchColumn() === 1
+    && (int)db($dir)->query('SELECT COUNT(*) FROM mitarbeiter')->fetchColumn() === $akten, 'Person mit Zeitraum eingetragen, keine Personalakte: ' . ort($o));
+$post = static fn(array $f) => aufruf($dir, $lp, 'ben', 'eigenes,akte', 'mitarbeiter', ['praxisherz-csrf' => str_repeat('b', 64)] + $f);
+check(str_contains(ort($post(['aktion' => 'lehr-zeit', 'p' => (string)$lid, 'von' => "$jahr-09-06", 'bis' => "$jahr-09-10"])), 'ok=lehr-zeit'), 'zweite Woche');
+$post(['aktion' => 'lehr-person', 'id' => '0', 'vorname' => 'Jonas', 'nachname' => 'Muster', 'art' => 'famulatur']);
+$jid = (int)db($dir)->query('SELECT MAX(id) FROM lehr_personen')->fetchColumn();
+check(str_contains(urldecode(ort($post(['aktion' => 'lehr-zeit', 'p' => (string)$jid, 'von' => "$jahr-06-09", 'bis' => "$jahr-07-02"]))), 'Schon belegt'), 'höchstens einer gleichzeitig');
+check(str_contains(ort($post(['aktion' => 'lehr-sperre', 'von' => "$jahr-08-02", 'bis' => "$jahr-08-13", 'grund' => 'Umbau'])), 'ok=lehr-sperre')
+    && str_contains(urldecode(ort($post(['aktion' => 'lehr-zeit', 'p' => (string)$jid, 'von' => "$jahr-08-09", 'bis' => "$jahr-08-13"]))), 'Gesperrter Zeitraum'), 'Sperre wirkt');
+check(str_contains(urldecode(ort(aufruf($dir, $lp, 'ben', 'eigenes,zeiten', 'mitarbeiter', ['praxisherz-csrf' => str_repeat('b', 64), 'aktion' => 'lehr-einst', 'lehr_max' => '3', 'lehr_voraus' => '6']))), 'fehlt Ihnen das Recht'), 'Aktionen nur mit Recht');
+$o = aufruf($dir, $lp . '&ab=' . $jahr . '-01&p=' . $lid . '&zusage=' . $lid, 'ben', 'eigenes,akte');
+check(str_contains($o, 'Mia Beispiel') && str_contains($o, 'class="lb"') && str_contains($o, '07.–11.06.' . $jahr) && str_contains($o, 'Guten Tag Mia Beispiel,') && str_contains($o, 'Zusage: Blockpraktikum in der Praxis Dr. med. Erika Beispiel')
+    && str_contains($o, 'data-hochladen="/personal/hochladen?lehr=' . $lid . '"') && str_contains($o, 'class="ls"') && str_contains($o, 'Per E-Mail schicken'), 'Person mit Kalender, Zusage und Ablage');
+check(str_contains(ort($post(['aktion' => 'lehr-zusage', 'id' => (string)$lid, 'vorlage' => '1', 'betreff' => 'Ihr {art}', 'text' => 'Hallo {vorname}, bis bald: {zeitraum}'])), 'ok=lehr-vorlage')
+    && str_contains(aufruf($dir, $lp . '&zusage=' . $lid, 'ben', 'eigenes,akte'), 'Hallo Mia, bis bald:'), 'eigene Vorlage der Zusage');
+$o = ort($post(['aktion' => 'lehr-zusage', 'id' => (string)$lid, 'betreff' => 'Zusage', 'text' => 'Guten Tag, wir sagen zu.']));
+$verschickt = (int)db($dir)->query('SELECT zusage FROM lehr_personen WHERE id = ' . $lid)->fetchColumn() > 0;
+check(str_contains($o, 'ok=lehr-zusage') ? $verschickt : (!$verschickt && str_contains(urldecode($o), 'nicht eingerichtet')), 'Zusage per E-Mail: verschickt und vermerkt, oder klar abgelehnt: ' . $o);
+$kopfL = ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64), 'HTTP_X_PERSONAL_DATEI' => rawurlencode('Bewertungsbogen.pdf'), 'HTTP_X_PERSONAL_KATEGORIE' => 'bewertung'];
+$pdfL = "%PDF-1.4\nerfundener Bewertungsbogen\n%%EOF";
+check(str_contains(aufruf($dir, '/personal/hochladen?lehr=' . $lid, 'ben', 'eigenes,akte', 'mitarbeiter', null, $kopfL, $pdfL), '{"ok":true}')
+    && str_contains(aufruf($dir, '/personal/hochladen?lehr=' . $lid, 'ben', 'eigenes,zeiten', 'mitarbeiter', null, $kopfL, $pdfL), '#CODE=403'), 'Bewertungsbogen abgelegt, nur mit Recht');
+$did = (int)db($dir)->query('SELECT id FROM lehr_dokumente')->fetchColumn();
+check(str_contains(aufruf($dir, '/personal/lehr-dokument/' . $did, 'ben', 'eigenes,akte'), 'erfundener Bewertungsbogen') && str_contains(aufruf($dir, '/personal/lehr-dokument/' . $did, 'anna', 'eigenes'), '#CODE=403'), 'Dokument öffnen nur mit Recht');
+check(str_contains(ort($post(['aktion' => 'lehr-archiv', 'id' => (string)$lid, 'an' => '1'])), 'ok=lehr-archiv'), 'ins Archiv');
+$o = aufruf($dir, $lp . '&archiv=1&q=beispielstadt', 'ben', 'eigenes,akte');
+check(str_contains($o, 'Geleisteter Zeitraum') && str_contains($o, 'Mia Beispiel') && str_contains($o, '0151 00000000') && str_contains($o, 'mia@example.org') && str_contains($o, 'Universität Beispielstadt') && !str_contains($o, 'Jonas'), 'Archiv mit Suche');
+// nicht im Alltag: weder Team-Liste noch Urlaubsplan noch Dienstplan kennen die Praktikanten
+foreach (['/personal/team', '/personal/urlaub', '/personal/dienstplan', '/personal/team?ansicht=zeiten'] as $seite) check(!str_contains(aufruf($dir, $seite, 'ben', 'eigenes,akte,zeiten,urlaub,dienstplan'), 'Mia Beispiel'), "$seite ohne Praktikanten");
+// Praktikanten im Urlaubsplan: nur auf Wunsch und nur mit dem Recht „Akten pflegen“; zählen nicht zur Besetzung.
+$up = '/personal/urlaub?zeit=woche&woche=' . $jahr . '-06-07';
+$o = aufruf($dir, $up, 'ben', 'eigenes,akte,urlaub');
+check(!str_contains($o, 'class="pe-prakt"') && str_contains($o, 'Praktikanten der Lehrpraxis zeigen'), 'Urlaubsplan: Praktikanten zuerst ausgeblendet');
+$o = aufruf($dir, $up . '&prakt=1', 'ben', 'eigenes,akte,urlaub');
+check(str_contains($o, 'class="pe-prakt"') && str_contains($o, 'Mia Beispiel') && str_contains($o, 'class="pr"') && str_contains($o, 'Praktikanten ausblenden'), 'Urlaubsplan: Praktikanten zugeschaltet');
+check(!str_contains(aufruf($dir, $up . '&prakt=1', 'ben', 'eigenes,urlaub'), 'class="pe-prakt"'), 'Urlaubsplan: ohne Recht „akte“ keine Praktikanten');
+
+check(str_contains(ort($post(['aktion' => 'lehr-person-loeschen', 'id' => (string)$lid])), 'ok=lehr-weg') && (int)db($dir)->query('SELECT COUNT(*) FROM lehr_dokumente')->fetchColumn() === 0, 'Person mit Dokumenten gelöscht');
+
+// ---- Stellen und Bewerbungen (Recht „bewerbungen“) ----
+$bw = '/personal/team?ansicht=bewerbungen';
+check(str_contains(aufruf($dir, $bw, 'ben', 'eigenes,akte'), '#CODE=200') && !str_contains(aufruf($dir, $bw, 'ben', 'eigenes,akte'), 'Stelle ausschreiben')
+    && !str_contains(aufruf($dir, '/personal/team', 'ben', 'eigenes,akte'), 'ansicht=bewerbungen'), 'ohne Recht keine Bewerbungen');
+$o = aufruf($dir, '/personal/team', 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, '#CODE=200') && str_contains($o, 'Stelle ausschreiben') && !str_contains($o, 'Neue Akte anlegen'), 'nur Recht „Bewerbungen“: gleich die Bewerbungen');
+$bwPost = static fn(array $f) => aufruf($dir, $bw, 'ben', 'eigenes,bewerbungen', 'mitarbeiter', ['praxisherz-csrf' => str_repeat('b', 64)] + $f);
+$o = aufruf($dir, $bw . '&st=neu&vorlage=mfa', 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, 'Medizinische Fachangestellte (m/w/d)') && str_contains($o, 'name="aufgaben"'), 'Stelle aus Vorlage');
+$o = $bwPost(['aktion' => 'stelle', 'id' => '0', 'titel' => 'Medizinische Fachangestellte (m/w/d)', 'art' => 'mfa', 'umfang' => 'teil', 'text' => 'Wir suchen Verstärkung.', 'aufgaben' => "Empfang\nLabor"]);
+$sid = (int)db($dir)->query('SELECT MAX(id) FROM stellen')->fetchColumn();
+check($sid > 0 && str_contains(ort($o), 'st=' . $sid) && str_contains(ort($o), 'info='), 'Stelle gespeichert: ' . ort($o));
+$o = aufruf($dir, $bw . '&st=' . $sid, 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, 'data-pe-kopiertext') && str_contains($o, '- Empfang'), 'Text für Stellenbörsen zum Kopieren');
+$o = $bwPost(['aktion' => 'bewerbung-neu', 'stelle' => (string)$sid, 'vorname' => 'Lina', 'nachname' => 'Beispiel', 'email' => 'lina@example.org', 'quelle' => 'post']);
+$bid = (int)db($dir)->query('SELECT MAX(id) FROM bewerbungen')->fetchColumn();
+check($bid > 0 && str_contains(ort($o), 'b=' . $bid), 'Bewerbung eingetragen');
+$o = aufruf($dir, $bw, 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, 'Lina Beispiel') && str_contains($o, 'class="pe-fs"') && str_contains($o, 'Eingang bestätigen'), 'Übersicht mit Fortschritt');
+check(str_contains(aufruf($dir, '/personal/team', 'ben', 'eigenes,bewerbungen'), '<span class="zaehler">1</span>'), 'Zähler am Reiter');
+$o = aufruf($dir, $bw . '&b=' . $bid, 'ben', 'eigenes,bewerbungen');
+check(str_contains($o, 'class="pe-schritte"') && str_contains($o, 'Nächster Schritt') && str_contains($o, 'data-hochladen="/personal/hochladen?bewerbung=' . $bid . '"'), 'Einzelansicht');
+$o = aufruf($dir, '/personal/hochladen?bewerbung=' . $bid, 'ben', 'eigenes,bewerbungen', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64), 'HTTP_X_PERSONAL_DATEI' => 'Lebenslauf.pdf',
+    'CONTENT_TYPE' => 'application/octet-stream'], "%PDF-1.4\n% Lebenslauf\n");
+$did = (int)db($dir)->query('SELECT MAX(id) FROM bewerbung_dateien')->fetchColumn();
+check($did > 0 && str_contains(aufruf($dir, '/personal/bewerbung-dokument/' . $did, 'ben', 'eigenes,bewerbungen'), '%PDF-1.4') && str_contains(aufruf($dir, '/personal/bewerbung-dokument/' . $did, 'ben', 'eigenes,akte'), '#CODE=403'), 'Unterlage hochgeladen, nur mit Recht lesbar: ' . substr($o, 0, 200));
+$o = $bwPost(['aktion' => 'bewerbung-schritt', 'id' => (string)$bid, 'ziel' => 'gespraech', 'termin' => $jahr . '-07-01T09:00']);
+check(db($dir)->query("SELECT stand FROM bewerbungen WHERE id = $bid")->fetchColumn() === 'gespraech', 'Gespräch eingetragen');
+$o = $bwPost(['aktion' => 'bewerbung-einstellen', 'id' => (string)$bid, 'eintritt' => $jahr . '-08-01']);
+$akte = (int)db($dir)->query("SELECT akte FROM bewerbungen WHERE id = $bid")->fetchColumn();
+check($akte > 0 && str_contains(ort($o), 'id=' . $akte) && (int)db($dir)->query("SELECT COUNT(*) FROM dokumente WHERE mitarbeiter = $akte")->fetchColumn() === 1, 'eingestellt: Akte mit Unterlage');
+check(str_contains($bwPost(['aktion' => 'stelle-loeschen', 'id' => (string)$sid]), 'Archiv'), 'Stelle mit Bewerbung nicht löschbar');
+check(str_contains(ort($bwPost(['aktion' => 'stelle-archiv', 'id' => (string)$sid, 'archiv' => '1'])), 'info=') && (int)db($dir)->query("SELECT archiv FROM stellen WHERE id = $sid")->fetchColumn() === 1, 'Stelle im Archiv');
+
 echo "personal: Seiten in Ordnung\n";

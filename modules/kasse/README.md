@@ -52,7 +52,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 - SumUp-Konto und Kartenterminal (Solo) für Kartenzahlungen; Bondrucker (z. B. Epson TM-m30III) für Belege.
 - Verbindungen der Basis (Einrichtung → Verbindungen): E-Mail, SMS, Letterxpress, Netzwerkspeicher – je nachdem, was genutzt wird; dazu die T2med-Anbindung (Einrichtung → T2med).
-- Praxisherz-Agent auf den Arbeitsplätzen (virtuelle Drucker „vKasse“ und „vBriefversand“, Aufruf aus T2med `praxisherz-kasse://`).
+- Praxisherz-Agent auf den Arbeitsplätzen (virtuelle Drucker „vKasse“ und „vBriefversand“, Aufruf aus T2med `praxisherz://?aktion=kasse`).
 
 ## Einrichten
 

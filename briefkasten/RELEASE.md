@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.15
+
+- **Ohne Geburtsdatum:** Trägt der Bogen `ohne_geb: true` (Anmeldung zur Lehrpraxis), zeigt `formular.js` auf der Startseite kein Geburtsdatum und
+  schickt keines mit. **Briefkasten auf dem Webspace aktualisieren** (`public/formular.js`). Nicht im echten Browser geprüft.
+
 ## 0.1.0-beta.14
 
 - **„Sonstiges“ mit Textfeld:** `formular.js` zeigt bei Auswahl und Mehrfachauswahl mit `sonstiges` einen letzten Knopf „Sonstiges“ (11 Sprachen) und

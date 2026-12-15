@@ -48,29 +48,40 @@ final class Starter {
         return $der === false ? '' : hash('sha256', $der);
     }
 
+    /** Einziges URL-Schema, über das T2med Praxisherz aufruft (ein Produkt, ein Eintrag; Vorgabe von T2med vom 15.12.2026). */
+    public const SCHEMA = 'praxisherz';
+
     /**
-     * @param array<string,string> $kontexte Schema → Pfad auf dem Server (/starter/<modul>)
+     * Deep Link für T2med: ohne Aktion der Eintrag „Praxisherz“ der Drittanbieter-Stammdatei (öffnet die Startseite), mit Aktion ein
+     * zusätzlicher Einstieg in eine Funktion. Platzhalter in der Schreibweise des Integrationsleitfadens von T2med.
+     */
+    public static function adresse(string $aktion = ''): string {
+        return self::SCHEMA . '://?' . ($aktion !== '' ? 'aktion=' . $aktion . '&' : '') . 'kontextId=${kontextId}&FHIRBasisUrl=${FHIRBasisUrl}&oAuthToken=${oAuthToken}';
+    }
+
+    /**
+     * @param array<string,string> $kontexte Aktion → Pfad auf dem Server (/starter/<modul>)
      * @param list<array{name:string,url:string,papier?:string}> $drucker virtuelle Drucker der Module (Einrichtung am Arbeitsplatz)
      * @param list<string> $ips IPv4-Adressen des Servers (Ausweg, wenn der PC den Servernamen nicht kennt)
      */
     public function files(string $system, array $kontexte, string $serverUrl, array $drucker = [], array $ips = []): array {
         $spec = self::SYSTEMS[$system] ?? throw new Problem('Unbekanntes Betriebssystem.', 404);
-        if (!$kontexte) throw new Problem('Kein installiertes Modul hat einen Startkontext.', 404);
+        if (!$kontexte) throw new Problem('Kein installiertes Modul wird aus T2med aufgerufen.', 404);
         $pem = @file_get_contents($this->certificate);
         $ca = (string)@file_get_contents(dirname($this->certificate) . '/ca.crt');
         if (!str_contains($ca, 'BEGIN CERTIFICATE') || str_contains($ca, 'PRIVATE KEY')) throw new Problem('Zertifizierungsstelle von Praxisherz nicht lesbar. Bitte den Installer der Basis ausführen.', 503);
         if (!$pem || str_contains($pem, 'PRIVATE KEY') || $this->certificateHash() === '') throw new Problem('Serverzertifikat von Praxisherz nicht lesbar. Bitte den Installer der Basis ausführen.', 503);
         ksort($kontexte);
-        $client = ['server_url' => rtrim($serverUrl, '/'), 'launcher_key' => $this->key(), 'certificate_sha256' => $this->certificateHash(), 'kontexte' => $kontexte];
+        $client = ['server_url' => rtrim($serverUrl, '/'), 'launcher_key' => $this->key(), 'certificate_sha256' => $this->certificateHash(), 'aktionen' => $kontexte];
         $ips = array_values(array_filter($ips, fn($ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false));
         if ($ips) $client['server_ips'] = array_slice($ips, 0, 5);
         $files = [
             'client.json' => ['data' => json_encode($client, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", 'mode' => 0600],
-            'schemas.txt' => ['data' => implode("\n", array_keys($kontexte)) . "\n", 'mode' => 0644],
+            'schemas.txt' => ['data' => self::SCHEMA . "\n", 'mode' => 0644],
             'server.crt' => ['data' => $pem, 'mode' => 0644],
             // Zertifizierungsstelle von Praxisherz: Prüfung der Verbindung (Agent) und vertrauenswürdig für die Browser des PCs.
             'ca.crt' => ['data' => (string)@file_get_contents(dirname($this->certificate) . '/ca.crt'), 'mode' => 0644],
-            'LIESMICH.txt' => ['data' => self::readme($system, $client['server_url'], array_keys($kontexte), (bool)$drucker), 'mode' => 0644],
+            'LIESMICH.txt' => ['data' => self::readme($system, $client['server_url'], (bool)$drucker), 'mode' => 0644],
         ];
         if ($drucker) {
             $lines = [];
@@ -133,7 +144,7 @@ final class Starter {
         return $offset;
     }
 
-    private static function readme(string $system, string $url, array $schemas, bool $drucker = false): string {
+    private static function readme(string $system, string $url, bool $drucker = false): string {
         $nl = $system === 'windows' ? "\r\n" : "\n";
         $steps = match ($system) {
             'windows' => ["Diese ZIP-Datei mit Rechtsklick → „Alle extrahieren …“ entpacken (nicht direkt aus der ZIP starten).", "Im entpackten Ordner „install-windows.cmd“ doppelklicken. Meldet Windows „Der Computer wurde durch Windows geschützt“: „Weitere Informationen“ → „Trotzdem ausführen“.", "Die Frage nach Administratorrechten mit „Ja“ bestätigen (das Fenster kann hinter anderen liegen).", "„Arbeitsplatz eingerichtet“ erscheint. Der Ordner kann danach gelöscht werden; Starter, Zertifikat und Drucker hält der Praxisherz-Agent ab jetzt selbst aktuell.",
@@ -143,7 +154,8 @@ final class Starter {
         };
         $text = 'Praxisherz-Starter – Einrichtung des Arbeitsplatzes' . $nl . $nl;
         foreach ($steps as $i => $s) $text .= ($i + 1) . '. ' . $s . $nl;
-        return $text . $nl . 'In T2med unter „Drittanbieter-Zugriffe verwalten → Neue URL hinzufügen“ je Modul: ' . implode(', ', array_map(fn($s) => $s . '://?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}', $schemas)) . $nl
+        return $text . $nl . 'T2med ruft Praxisherz über einen Eintrag „Praxisherz“ auf: ' . self::adresse() . $nl
+            . 'Die Einstiege in einzelne Funktionen (Parameter „aktion“) stehen in Praxisherz unter Einrichtung → T2med.' . $nl
             . 'Server: ' . $url . $nl . 'Diese Dateien enthalten den Starter-Schlüssel der Praxis. Nicht weitergeben, nach der Einrichtung löschen.' . $nl;
     }
 }

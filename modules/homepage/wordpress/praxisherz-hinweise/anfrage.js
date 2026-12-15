@@ -47,7 +47,7 @@
   }
 
   /** Fassung 2: Schlüssel „PHQ1“ + X25519 (32) + ML-KEM-768 (1184); liefert {v:2, epk, kem, iv, ct}. Gleich wie im Briefkasten (formular.js). */
-  async function verschluesseln2(daten, schluessel) {
+  async function verschluesseln2(daten, schluessel, info2) {
     var s = krypto.subtle;
     var P = (typeof globalThis !== 'undefined' && globalThis.PraxisherzPQ) || null;
     if (!P) throw new Error('Das Sicherheitsmodul (pq.js) wurde nicht geladen.');
@@ -61,26 +61,27 @@
     salz.set(paar.pk, 0);
     salz.set(k.cipherText, 32);
     var hk = await s.importKey('raw', ikm, 'HKDF', false, ['deriveKey']);
-    var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: salz, info: kodierer.encode(INFO2)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
+    var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: salz, info: kodierer.encode(info2 || INFO2)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
     var iv = krypto.getRandomValues(new Uint8Array(12));
-    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(INFO2)}, aes, kodierer.encode(JSON.stringify(daten)));
+    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(info2 || INFO2)}, aes, kodierer.encode(JSON.stringify(daten)));
     ikm.fill(0); xGeheim.fill(0); paar.sk.fill(0);
     return {v: 2, epk: b64(paar.pk), kem: b64(k.cipherText), iv: b64(iv), ct: b64(ct)};
   }
 
   /** Daten verschlüsseln: Fassung 2 bei einem Schlüssel „PHQ1…“, sonst {v:1, epk, iv, ct} (ct mit 16 Byte GCM-Etikett am Ende). */
-  async function verschluesseln(daten, schluesselB64) {
+  async function verschluesseln(daten, schluesselB64, info, info2) {
     var roh = vonB64(schluesselB64);
-    if (roh.length === 1220 && roh[0] === 0x50 && roh[1] === 0x48 && roh[2] === 0x51 && roh[3] === 0x31) return verschluesseln2(daten, roh);
+    if (roh.length === 1220 && roh[0] === 0x50 && roh[1] === 0x48 && roh[2] === 0x51 && roh[3] === 0x31) return verschluesseln2(daten, roh, info2);
+    info = info || INFO;
     var s = krypto.subtle;
     var praxis = await s.importKey('spki', vonB64(schluesselB64), {name: 'ECDH', namedCurve: 'P-256'}, false, []);
     var eigen = await s.generateKey({name: 'ECDH', namedCurve: 'P-256'}, true, ['deriveBits']);
     var bits = await s.deriveBits({name: 'ECDH', public: praxis}, eigen.privateKey, 256);
     var epk = new Uint8Array(await s.exportKey('raw', eigen.publicKey));
     var hk = await s.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
-    var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: epk, info: kodierer.encode(INFO)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
+    var aes = await s.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: epk, info: kodierer.encode(info)}, hk, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
     var iv = krypto.getRandomValues(new Uint8Array(12));
-    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(INFO)}, aes, kodierer.encode(JSON.stringify(daten)));
+    var ct = await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(info)}, aes, kodierer.encode(JSON.stringify(daten)));
     return {v: 1, epk: b64(epk), iv: b64(iv), ct: b64(ct)};
   }
 
@@ -261,8 +262,132 @@
     if (fenster) fenster.addEventListener('close', function () { anliegenLeeren(); form.reset(); fertig.hidden = true; status.textContent = ''; umschalten(); });
   }
 
+
+  // ---- Bewerbung (ab 0.11.0): PDFs mit einem Zufallsschlüssel (AES-256-GCM, je Datei eigener IV), Angaben und Schlüssel mit dem Schlüssel der Praxis ----
+  var BW_INFO = 'praxisherz-bewerbung-v1';
+  var BW_INFO2 = 'praxisherz-bewerbung-v2';
+  var BW_DATEI = 'praxisherz-bewerbung-datei-v1';
+  var BW_MAX = 5242880;
+  var BW_TEIL = 1048576;
+
+  /** Dateien und Angaben verschlüsseln: {paket, dateien: [Uint8Array (Geheimtext + Etikett)]}. Gleiche Zusatzdaten wie Bewerbungen::datei im Modul. */
+  async function bewerbungVerschluesseln(angaben, dateien, schluessel) {
+    var s = krypto.subtle;
+    var k = krypto.getRandomValues(new Uint8Array(32));
+    var aes = await s.importKey('raw', k, {name: 'AES-GCM'}, false, ['encrypt']);
+    var meta = [];
+    var geheim = [];
+    for (var i = 0; i < dateien.length; i++) {
+      var iv = krypto.getRandomValues(new Uint8Array(12));
+      var inhalt = dateien[i].inhalt;
+      geheim.push(new Uint8Array(await s.encrypt({name: 'AES-GCM', iv: iv, additionalData: kodierer.encode(BW_DATEI + '|' + i)}, aes, inhalt)));
+      meta.push({name: dateien[i].name, iv: b64(iv), groesse: inhalt.length});
+    }
+    var daten = Object.assign({}, angaben, {k: b64(k), dateien: meta});
+    var paket = await verschluesseln(daten, schluessel, BW_INFO, BW_INFO2);
+    k.fill(0);
+    return {paket: paket, dateien: geheim};
+  }
+
+  function bewerbungEinrichten(box) {
+    var form = box.querySelector('form.ph-bw');
+    if (!form) return;
+    var status = form.querySelector('.ph-af-status');
+    var knopf = form.querySelector('.ph-af-senden');
+    var fort = form.querySelector('.ph-bw-fort');
+    var liste = form.querySelector('.ph-bw-liste');
+    var fertig = box.querySelector('.ph-af-fertig');
+    var route = box.getAttribute('data-route') || '';
+    var schluessel = box.getAttribute('data-schluessel') || '';
+    var stelle = parseInt(box.getAttribute('data-stelle'), 10) || 0;
+    var wahl = form.elements.dateien;
+    if (!krypto || !krypto.subtle) {
+      status.textContent = 'Ihr Browser kann die Bewerbung nicht verschlüsseln. Bitte einen aktuellen Browser verwenden oder per E-Mail bewerben.';
+      knopf.disabled = true;
+      return;
+    }
+    var aufgabe = null;
+    var ticket = null;
+    var vorbereiten = function () {
+      if (aufgabe) return aufgabe;
+      aufgabe = fetch(route + '/bewerbung/ticket', {credentials: 'omit', cache: 'no-store'})
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.ok) throw new Error(j.message || 'Das Formular ist gerade nicht erreichbar.'); return j; }); })
+        .then(function (j) { ticket = j.ticket; return rechnen(j.ticket, j.bits); });
+      aufgabe.catch(function () { aufgabe = null; });
+      return aufgabe;
+    };
+    form.addEventListener('focusin', vorbereiten);
+    var gewaehlteDateien = function () { return Array.prototype.slice.call(wahl.files || []); };
+    wahl.addEventListener('change', function () {
+      liste.textContent = '';
+      gewaehlteDateien().forEach(function (f) {
+        var li = document.createElement('li');
+        var n = document.createElement('span'); n.textContent = f.name;
+        var g = document.createElement('span'); g.textContent = (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB';
+        li.appendChild(n); li.appendChild(g); liste.appendChild(li);
+      });
+      liste.hidden = !liste.children.length;
+    });
+    var senden = function (pfad, daten) {
+      return fetch(route + pfad, {method: 'POST', credentials: 'omit', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(daten)})
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.ok) throw new Error(j.message || 'Die Bewerbung ließ sich nicht senden. Bitte erneut versuchen.'); return j; }); });
+    };
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (!form.reportValidity()) return;
+      var dateien = gewaehlteDateien();
+      if (dateien.length > 3) { status.textContent = 'Bitte höchstens 3 PDF-Dateien wählen (z. B. Lebenslauf und Zeugnisse zusammengefasst).'; return; }
+      knopf.disabled = true;
+      status.textContent = 'Wird verschlüsselt …';
+      try {
+        var gelesen = [];
+        for (var i = 0; i < dateien.length; i++) {
+          if (dateien[i].size > BW_MAX) throw new Error('„' + dateien[i].name + '“ ist größer als 5 MB.');
+          var inhalt = new Uint8Array(await dateien[i].arrayBuffer());
+          if (inhalt.length < 5 || String.fromCharCode(inhalt[0], inhalt[1], inhalt[2], inhalt[3], inhalt[4]) !== '%PDF-') throw new Error('„' + dateien[i].name + '“ ist keine PDF-Datei.');
+          gelesen.push({name: dateien[i].name.replace(/\.pdf$/i, '').slice(0, 100), inhalt: inhalt});
+        }
+        var wert = function (n) { var x = form.elements[n]; return x && typeof x.value === 'string' ? x.value.trim() : ''; };
+        var v = await bewerbungVerschluesseln({stelle: stelle, vorname: wert('vorname'), nachname: wert('nachname'), email: wert('email'), telefon: wert('telefon'),
+          nachricht: wert('nachricht'), einwilligung: !!form.elements.einwilligung.checked}, gelesen, schluessel);
+        var zahl = await vorbereiten();
+        var teile = v.dateien.map(function (d) { return Math.ceil(d.length / BW_TEIL); });
+        var start = await senden('/bewerbung', {ticket: ticket, zahl: zahl, webseite: form.elements.webseite.value, paket: v.paket, teile: teile});
+        var gesamt = teile.reduce(function (a, b) { return a + b; }, 0) + 1;
+        var schon = 0;
+        fort.hidden = false;
+        fort.value = 0;
+        for (var d = 0; d < v.dateien.length; d++) {
+          for (var t = 0; t < teile[d]; t++) {
+            status.textContent = 'Wird hochgeladen … (' + (schon + 1) + ' von ' + gesamt + ')';
+            await senden('/bewerbung/teil', {id: start.id, token: start.token, datei: d, teil: t, daten: b64(v.dateien[d].subarray(t * BW_TEIL, (t + 1) * BW_TEIL))});
+            schon++;
+            fort.value = Math.round(schon / gesamt * 100);
+          }
+        }
+        await senden('/bewerbung/fertig', {id: start.id, token: start.token});
+        fort.value = 100;
+        form.reset();
+        liste.textContent = '';
+        liste.hidden = true;
+        form.hidden = true;
+        status.textContent = '';
+        fertig.hidden = false;
+        fertig.focus();
+      } catch (err) {
+        status.textContent = err.message;
+        fort.hidden = true;
+      } finally {
+        knopf.disabled = false;
+        aufgabe = null;
+        ticket = null;
+      }
+    });
+  }
+
   function start() {
     document.querySelectorAll('.ph-anfrage').forEach(einrichten);
+    document.querySelectorAll('.ph-bewerbung').forEach(bewerbungEinrichten);
     var knopf = document.querySelector('.ph-af-knopf');
     var fenster = document.querySelector('.ph-af-fenster');
     if (knopf && fenster && typeof fenster.showModal === 'function') {
@@ -274,7 +399,7 @@
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {verschluesseln: verschluesseln, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus};
+  if (typeof module === 'object' && module.exports) module.exports = {bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

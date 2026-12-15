@@ -52,7 +52,8 @@ selbst und nginx kommen hinein; ein anderes Modul kann den Socket nicht an nginx
 
 ## Arbeitsplatz-Starter
 
-Neu und für alle Module gedacht: Startkontexte (`[[starters]]` in `module.toml`, siehe `docs/MODULE-TOML.md`). nginx legt je Modul `POST /starter/<modul-id>`
+Für alle Module: Einstiege aus T2med (`[[starters]]` mit `aktion` in `module.toml`, siehe `docs/MODULE-TOML.md`). T2med ruft nur `praxisherz://?aktion=…` auf;
+der Starter schickt `aktion` mit, ein Modul mit mehreren Einstiegen unterscheidet sie an diesem Feld. nginx legt je Modul `POST /starter/<modul-id>`
 an und lässt die Basis den Starter-Schlüssel prüfen (`auth_request`); das Modul bekommt nur geprüfte Aufrufe (`PRAXISHERZ_STARTER_GEPRUEFT=1`).
 
 Der Starter öffnet nach dem Aufruf `https://<server>/#launch=<64 Hexzeichen>&m=<modul-id>`.
@@ -398,6 +399,64 @@ Austauschordner `fragebogen_homepage` (beide Module melden ihn mit `[[exchange]]
 (`{"format": 1, "an": true|false, "link": "https://…/b#<Abdruck>.h"}`, erst unter anderem Namen, dann umbenennen, 0660) bei jedem Abgleich, wenn sich
 etwas geändert hat. Homepage liest nur, prüft den Link (https, Seite `/b`, Abdruck mit „.h“) und gibt ihn an das WordPress-Plugin. Keine Bewertungen,
 keine Schlüssel, keine Patientendaten in diesem Ordner.
+
+## Erklärungen am Pad (Personal ↔ Signatur)
+
+Austauschordner `personal_signatur` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
+
+- Personal legt `auftrag/<16 Hex>.json` ab: `{"format": 1, "kennung": "<16 Hex>", "name": "…", "vorname": "…", "nachname": "…", "zeit": 1700000000}`
+  und öffnet `/signatur/?personal=<kennung>`. Signatur löst den Auftrag einmal ein (höchstens eine Stunde alt), legt einen Vorgang mit der ersten
+  aktiven Vorlage der Art `team` an und löscht die Datei.
+- Nach der Unterschrift schreibt Signatur `fertig/<kennung>.pdf` und danach `fertig/<kennung>.json` (`{"format": 1, "kennung": "…",
+  "titel": "…", "zeit": …}`). Wohin das PDF gehört (Personalakte oder Person der Lehrpraxis), weiß nur Personal; unbekannte Kennungen verwirft es.
+  Nie nach T2med.
+
+## Hinweise an Arbeitsplätze (Verbindung `arbeitsplatz`, Basis ab 0.22.0-beta.312, Agent ab 2.8.4)
+
+Ein Modul mit `[[connections]] id = "arbeitsplatz"` bekommt in seiner Verbindungsdatei `arbeitsplatz.ordner` (`/var/spool/praxisherz/arbeitsplatz/<modul>`,
+gehört dem Modul, Gruppe ph-core darf lesen). Darin legt es je Arbeitsplatz eine Datei `<Arbeitsplatz-ID>.json` ab (atomar ersetzen, kein Verweis);
+die Arbeitsplatz-ID ist `$k->arbeitsplatz()['id']`. Die Basis liest sie bei jeder Abfrage des Agents (alle 2 s) und gibt sie nur geprüft weiter.
+Einzige Art bisher: `anruf` (Modul Telefon, `lib/telefon-ereignisse`):
+
+```json
+{"format": 1, "art": "anruf", "kennung": "<16 Hex>", "zeit": 1700000000, "bis": 1700000900, "nummer": "+4930123456",
+ "patienten": [{"nummer": "4711", "name": "Mustermann, Max", "geburtsdatum": "1960-02-01"}]}
+```
+
+- `patienten`: 1 bis 3 Einträge (`Arbeitsplaetze::ANRUF_MAX`), `nummer` = Patientennummer in T2med (ohne führende 0), `name` höchstens 60 Zeichen,
+  `geburtsdatum` leer oder JJJJ-MM-TT. Mehr Treffer oder unbekannte Nummer: keine Datei.
+- `bis` > jetzt und höchstens 1 h nach `zeit`; das Modul löscht die Datei, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
+- Der Agent bekommt `anruf` {kennung, titel, patienten [{text, gdt}]} – den GDT-Satz (6301) baut die Basis, der Agent schreibt ihn nach einem Klick.
+
+## Stellen und Bewerbungen (Personal ↔ Homepage)
+
+Austauschordner `homepage_personal` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
+Die Hintergrunddienste beider Module tragen ihn in `ReadWritePaths`.
+
+- Personal schreibt `stellen.json`, wenn sich etwas geändert hat: `{"format": 1, "stellen": [{"id": 4, "titel": "…", "art": "mfa|wba|arzt|azubi|sonst",
+  "umfang": "Vollzeit …", "arbeitszeit": ["FULL_TIME", "PART_TIME"], "stunden": "…", "beginn": "JJJJ-MM-TT|", "bis": "JJJJ-MM-TT|", "seit": "JJJJ-MM-TT",
+  "text": "…", "aufgaben": ["…"], "profil": ["…"], "bieten": ["…"], "kontakt": "…"}]}` – nur Stellen mit dem Haken „Auf der Homepage zeigen“,
+  höchstens 20, nie Bewerbungen. Homepage liest nur, prüft jeden Wert und überträgt die Stellen bei einer Änderung an WordPress.
+- Homepage schreibt je abgeholter Bewerbung erst `bewerbung/<16 Hex>-<n>.pdf` (n = 0…2, je höchstens 5 MB, geprüft auf `%PDF-`), zuletzt
+  `bewerbung/<16 Hex>.json`: `{"format": 1, "kennung": "<16 Hex>", "stelle": 4, "vorname": "…", "nachname": "…", "email": "…", "telefon": "…",
+  "nachricht": "…", "dateien": [{"name": "…"}]}` (`stelle` 0 = ohne Stelle). Personal prüft jeden Wert, übernimmt sie (nie doppelt: Kennung in
+  `bewerbungen.extern`), schickt auf Wunsch die Eingangsbestätigung und löscht die Dateien.
+- Im Browser: zufälliger AES-256-GCM-Schlüssel K je Bewerbung, je PDF eigener IV, Zusatzdaten `praxisherz-bewerbung-datei-v1|<n>`; Angaben + K +
+  IVs wie die Online-Anfrage verschlüsselt (Fassung 1/2, Info `praxisherz-bewerbung-v1` bzw. `-v2`, eigenes Schlüsselpaar `bewerbung`). Hochladen
+  in Teilen zu höchstens 1 MB an `bewerbung`, `bewerbung/teil`, `bewerbung/fertig`; Abholen über die unterschriebene Route `bewerbungen`.
+
+## Anmeldung zur Lehrpraxis (Personal ↔ Fragebogen)
+
+Austauschordner `fragebogen_personal` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
+
+- Personal schreibt `freie-wochen.json`, wenn sich etwas geändert hat: `{"format": 1, "tag": "JJJJ-MM-TT", "zeit": 1700000000,
+  "wochen": ["JJJJ-MM-TT", …]}` – nur die Montage freier Wochen, nie Namen oder belegte Zeiten. Fragebogen liest nur und setzt die Wochen
+  beim Schicken als Antworten in Bausteine der Art Mehrfachauswahl mit `quelle = lehrwochen` ein (höchstens 60).
+- Fragebogen schreibt nach dem Ausfüllen `anmeldung/<16 Hex>.json`: `{"format": 1, "zeit": …, "name": "…", "art": "block|famulatur|pj",
+  "uni": "…", "semester": "…", "telefon": "…", "email": "…", "adresse": "…", "notiz": "…", "wochen": ["JJJJ-MM-TT", …]}` (`adresse` seit
+  Fragebogen beta.69, bis 200 Zeichen, Zeilen mit `\n`). Name und Anschrift kommen aus dem Bogen (`lpname`, `lpadr`); die Praxis gibt beim Schicken
+  nur die E-Mail-Adresse an, ein Geburtsdatum gibt es nicht (der Briefkasten bekommt im Bogen `ohne_geb: true` und fragt nicht danach).
+  Fragebogen meldet gleich nach dem Eingang. Personal prüft jeden Wert, legt Person und Zeiträume im Stand „Anfrage“ an und löscht die Datei.
 
 ## Zahlen der Praxisbewertung (Fragebogen → QM)
 

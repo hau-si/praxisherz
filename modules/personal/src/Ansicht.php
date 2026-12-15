@@ -9,6 +9,8 @@ namespace PraxisherzPersonal;
  */
 final class Ansicht {
     public const MELDUNGEN = [
+        'lehr' => 'Gespeichert.', 'lehr-neu' => 'Eingetragen.', 'lehr-weg' => 'Gelöscht.', 'lehr-zeit' => 'Zeitraum eingetragen.', 'lehr-bestaetigt' => 'Zeitraum bestätigt.', 'lehr-abgesagt' => 'Zeitraum abgesagt.',
+        'lehr-sperre' => 'Zeitraum gesperrt.', 'lehr-sperre-weg' => 'Sperre aufgehoben.', 'lehr-zusage' => 'Die Zusage wird verschickt.', 'lehr-vorlage' => 'Als Vorlage gespeichert.', 'lehr-archiv' => 'Ins Archiv verschoben.', 'lehr-aktuell' => 'Aus dem Archiv geholt.',
         'akte' => 'Akte gespeichert.', 'akte-neu' => 'Akte angelegt. Als Nächstes den Vertragsstand eintragen.', 'akte-weg' => 'Akte gelöscht.',
         'vertrag' => 'Vertragsstand gespeichert.', 'vertrag-weg' => 'Vertragsstand gelöscht.', 'gespraech' => 'Gespräch gespeichert.', 'gespraech-weg' => 'Gespräch gelöscht.',
         'nachweis' => 'Eingetragen. Die nächste Fälligkeit ist berechnet. Zertifikat oder Rechnung können Sie gleich als PDF dazulegen.', 'nachweis-weg' => 'Eintrag gelöscht.', 'nachweis-geaendert' => 'Eintrag geändert.', 'fortbildung-soll' => 'Soll gespeichert.', 'dok' => 'Dokument gespeichert.', 'dok-geaendert' => 'Dokument geändert.', 'dok-weg' => 'Dokument gelöscht.',
@@ -36,7 +38,7 @@ final class Ansicht {
         'dokumente' => ['Dokumente', 'akte'], 'zeugnis' => ['Zeugnis', 'akte'], 'verlauf' => ['Verlauf', 'akte']];
 
     /** @var array<string,bool> eigenes, akte, gehalt, gespraeche, fortbildungen, zeiten, terminal, urlaub, dienstplan, leitung (eines der fünf Leitungsrechte), einst */
-    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'urlaub' => false, 'dienstplan' => false, 'leitung' => false, 'einst' => false];
+    public static array $r = ['eigenes' => true, 'akte' => false, 'gehalt' => false, 'gespraeche' => false, 'fortbildungen' => false, 'zeiten' => false, 'terminal' => false, 'urlaub' => false, 'dienstplan' => false, 'bewerbungen' => false, 'leitung' => false, 'einst' => false];
     public static string $csrf = '';
     public static string $login = '';
     public static string $heute = '';
@@ -122,6 +124,8 @@ final class Ansicht {
     public static function kopfzeile(string $route, string $titel = ''): string {
         $zaehler = self::$r['leitung'] ? ['/team' => self::dringend(Fristen::alle(self::fristRechte(), self::heute()))] : [];
         if (self::$r['zeiten']) $zaehler['/team'] += count(Zeiten::antraegeOffen());
+        if (self::$r['akte']) $zaehler['/team'] += Lehrpraxis::anfragen();
+        if (self::$r['bewerbungen']) $zaehler['/team'] = ($zaehler['/team'] ?? 0) + Bewerbungen::neue();
         if (self::$r['urlaub']) $zaehler['/urlaub'] = count(Urlaub::offene());
         if (self::$r['dienstplan']) $zaehler['/dienstplan'] = count(Dienst::tauschListe(['angenommen']));
         $seiten = self::SEITEN;
@@ -315,24 +319,30 @@ final class Ansicht {
     /** Unterzeile der Seite Team: Akten | Fristen | Gehalt und Kosten. */
     private static function teamReiter(string $ansicht, int $dringend): string {
         $o = '<nav class="unter-reiter" aria-label="Ansichten">';
-        foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'zeiten' => ['Zeiten', self::$r['zeiten']], 'fortbildungen' => ['Fortbildungen', self::$r['fortbildungen']], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']]] as $k => [$text, $darf]) {
+        foreach (['' => ['Akten', true], 'fristen' => ['Fristen', true], 'zeiten' => ['Zeiten', self::$r['zeiten']], 'fortbildungen' => ['Fortbildungen', self::$r['fortbildungen']], 'gehalt' => ['Gehalt und Kosten', self::$r['gehalt']], 'lehrpraxis' => ['Lehrpraxis', self::$r['akte']], 'bewerbungen' => ['Bewerbungen', self::$r['bewerbungen']]] as $k => [$text, $darf]) {
             if (!$darf) continue;
             $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
-                . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
+                . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
+                . ($k === 'lehrpraxis' && ($offen = Lehrpraxis::anfragen()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
+                . ($k === 'bewerbungen' && ($offen = Bewerbungen::neue()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';
         }
         return $o . '</nav>';
     }
 
     /** @param list<array{login:string,name:string}> $personen Konten der Basis */
     public static function team(string $meldung, array $get, array $personen): string {
-        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten', 'fortbildungen'], true) ? (string)$get['ansicht'] : '';
-        if ($ansicht !== '' && $ansicht !== 'fristen' && !self::$r[$ansicht]) $ansicht = '';
+        $ansicht = in_array($get['ansicht'] ?? '', ['fristen', 'gehalt', 'zeiten', 'fortbildungen', 'lehrpraxis', 'bewerbungen'], true) ? (string)$get['ansicht'] : '';
+        if ($ansicht !== '' && $ansicht !== 'fristen' && !self::$r[$ansicht === 'lehrpraxis' ? 'akte' : $ansicht]) $ansicht = '';
+        // Nur das Recht „Bewerbungen“: gleich dorthin (Akten und Fristen sieht diese Person nicht).
+        if ($ansicht === '' && self::$r['bewerbungen'] && !self::$r['akte'] && !self::$r['gehalt'] && !self::$r['gespraeche'] && !self::$r['fortbildungen'] && !self::$r['zeiten']) $ansicht = 'bewerbungen';
         $fristen = Fristen::alle(self::fristRechte(), self::heute());
         $o = '<div class="pe">' . self::kopfzeile('/team') . self::teamReiter($ansicht, self::dringend($fristen)) . $meldung;
         if ($ansicht === 'fristen') return $o . self::fristenSeite($fristen) . '</div>';
         if ($ansicht === 'fortbildungen') return $o . self::fortbildungenSeite($get) . '</div>';
         if ($ansicht === 'gehalt') return $o . self::gehaltSeite($get) . '</div>';
         if ($ansicht === 'zeiten') return $o . ZeitAnsicht::teamSeite($get) . '</div>';
+        if ($ansicht === 'lehrpraxis') return $o . LehrAnsicht::seite($get) . '</div>';
+        if ($ansicht === 'bewerbungen') return $o . BewerbungAnsicht::seite($get) . '</div>';
 
         $zeige = in_array($get['zeige'] ?? '', ['weg', 'alle'], true) ? (string)$get['zeige'] : '';
         $alle = Personal::liste(null, self::heute());
@@ -803,10 +813,20 @@ final class Ansicht {
 
     private static function groesse(int $b): string { return $b >= 1048576 ? Personal::komma($b / 1048576, 1) . ' MB' : max(1, (int)round($b / 1024)) . ' KB'; }
 
+    /** Knopf „Am Pad unterschreiben“ (Erklärung zu Schweigepflicht und Datenschutz über das Modul Signatur); leer ohne Signatur. */
+    public static function padKnopf(string $ziel): string {
+        if (!Unterschrift::da()) return '';
+        return '<div class="pe-padknopf">' . self::form('pad-unterschrift', ['ziel' => $ziel], 'inline')
+            . '<button class="secondary mit-icon">' . self::ico('unterschrift') . 'Schweigepflicht und Datenschutz am Pad unterschreiben</button></form>'
+            . (Unterschrift::wartet($ziel) ? ' <small class="muted">Unterschrift begonnen – das PDF erscheint hier, sobald es unterschrieben ist.</small>' : '')
+            . ' ' . self::hilfe('Öffnet das Modul Signatur mit der Vorlage der Art „Team und Praktikum“ und schickt sie ans Pad dieses Arbeitsplatzes. Das unterschriebene PDF wird hier abgelegt, nie in T2med.') . '</div>';
+    }
+
     private static function reiterDokumente(array $m): string {
         $hier = self::u('/team', ['id' => $m['id'], 'reiter' => 'dokumente']);
+        try { Unterschrift::einsammeln(); } catch (\Throwable) { /* Austauschordner nicht lesbar: beim nächsten Mal */ }
         $dok = Dokumente::liste($m['id']);
-        $o = '';
+        $o = self::padKnopf('ma:' . $m['id']);
         if (!$dok) $o .= '<p class="muted leerstand">Noch keine Dokumente. Arbeitsvertrag, Zeugnisse oder Zertifikate als PDF ablegen.</p>';
         $kat = '';
         $bearbeiten = (int)($_GET['dok'] ?? 0);
@@ -1203,6 +1223,15 @@ final class Ansicht {
                 'text' => $erste['name'] . ': ' . $erste['titel'], 'marke' => $rot > 0 ? 'überfällig' : 'bald', 'stufe' => $rot > 0 ? 'err' : 'warn', 'zahl' => $rot + $gelb, 'link' => self::u('/team', ['ansicht' => 'fristen'])];
             if (self::$r['fortbildungen'] && ($n = count(Nachweise::meldungen())) > 0) {
                 $out[] = ['titel' => $n === 1 ? 'Eine gemeldete Fortbildung wartet auf Bestätigung' : $n . ' gemeldete Fortbildungen warten auf Bestätigung', 'text' => 'Unter Team → Fortbildungen bestätigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u('/team', ['ansicht' => 'fortbildungen'])];
+            }
+            if (self::$r['bewerbungen'] && ($n = Bewerbungen::neue()) > 0) {
+                $out[] = ['titel' => $n === 1 ? 'Eine neue Bewerbung' : $n . ' neue Bewerbungen', 'text' => 'Unter Team → Bewerbungen ansehen.', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n,
+                    'link' => self::u('/team', ['ansicht' => 'bewerbungen'])];
+            }
+            if (self::$r['akte']) {
+                try { Lehrpraxis::anmeldungenUebernehmen(); Unterschrift::einsammeln(); } catch (\Throwable) { /* Austauschordner nicht lesbar: beim nächsten Mal */ }
+                if (($n = Lehrpraxis::anfragen()) > 0) $out[] = ['titel' => $n === 1 ? 'Eine Anfrage für die Lehrpraxis' : $n . ' Anfragen für die Lehrpraxis', 'text' => 'Unter Team → Lehrpraxis prüfen und bestätigen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n,
+                    'link' => self::u('/team', ['ansicht' => 'lehrpraxis'])];
             }
             $m = self::$melden;
             if (self::$r['akte'] && $m && $m['stand'] === 'fehler' && $m['zeit'] > time() - 7 * 86400) {

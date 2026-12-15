@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.39
+
+- **Abläufe: spätere Schritte schon vorher eintragen (Wunsch des Nutzers 14.12.2026):** Im Assistenten lässt sich jeder spätere Schritt öffnen und gleich erledigen, auch wenn die Schritte davor noch offen sind (Hinweis „Sie können ihn schon jetzt eintragen“). Weiterhin gesperrt: ein Schritt mit eigener Frist („3 Tage nach dem vorigen Schritt“, „ab 01.03.“) bis zu diesem Tag, und eine Rechnung, solange ihre Zahlen fehlen. „Übernehmen und weiter“ springt zum nächsten offenen Schritt dahinter; „Schritt zurücknehmen“ gilt für den zuletzt erledigten Schritt nach der Uhrzeit. Nur mit Tests geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.38
 
 - **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-tasks` (vorher `ks-tasks`), Datenordner `/var/lib/praxisherz/tasks`, Dienste `praxisherz-tasks-…`, Programm unter `/opt/praxisherz/tasks`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.

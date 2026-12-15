@@ -5,7 +5,7 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.65"
+version = "0.1.0-beta.71"
 core_api = "8"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
@@ -53,12 +53,12 @@ label = "Fragebogen: Auswertung der Praxisbewertung ansehen, Aushang drucken"
 
 # Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/fragebogen
 [[starters]]
-schema = "praxisherz-fragebogen"
+aktion = "fragebogen"
 label = "Fragebogen"
 
 # Zweiter Knopf in T2med: öffnet mit dem Patienten gleich die Seite „Scores“.
 [[starters]]
-schema = "praxisherz-scores"
+aktion = "fragebogen-scores"
 label = "Scores"
 
 # QR-Code auf dem Unterschriftenpad des Moduls Signatur zeigen (pad-qr/<kennung>.json; Signatur meldet ihre Pads in pads.json).
@@ -89,6 +89,11 @@ purpose = "Zahlen der anonymen Praxisbewertung an das QM geben (Patientenbefragu
 [[exchange]]
 module = "kasse"
 purpose = "Wahl des Patienten im Fragebogen, wie er Rechnungen bekommt (Brief oder E-Mail), als Voreinstellung an die Kasse geben"
+
+# Anmeldung zur Lehrpraxis: Personal meldet freie Wochen (freie-wochen.json, nur Montage), der Fragebogen gibt die Anmeldung zurück (anmeldung/<kennung>.json).
+[[exchange]]
+module = "personal"
+purpose = "Anmeldung zur Lehrpraxis: freie Wochen aus Personal als Antwortmöglichkeiten, ausgefüllte Anmeldung an Personal"
 
 [[connections]]
 id = "t2med"

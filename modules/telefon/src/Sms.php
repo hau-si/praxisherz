@@ -4,12 +4,12 @@ namespace PraxisherzTelefon;
 
 /**
  * SMS an einen Patienten (Seite /telefon/sms). Hauptweg: in T2med in der geöffneten Akte „SMS an Patienten“ klicken
- * (Aufruf praxisherz-sms://, Starter) → das Modul liest den Patienten samt Telefonnummern über FHIR und merkt ihn sich wie beim
+ * (Aufruf praxisherz://?aktion=telefon-sms, Starter) → das Modul liest den Patienten samt Telefonnummern über FHIR und merkt ihn sich wie beim
  * Akteneintrag (Akte.php, verschlüsselt, höchstens 3 Stunden, je Person). Verschickt wird über den Nachrichten-Ausgang der Basis.
  * Die Liste „Zuletzt gesendet“ liegt je Person verschlüsselt vor und wird nach einem Tag gelöscht; Texte werden nicht aufbewahrt.
  */
 final class Sms {
-    public const SCHEMA = 'praxisherz-sms';
+    public const AKTION = 'telefon-sms';
     private const MERKEN = 86400;
     private const MAX = 10;
 

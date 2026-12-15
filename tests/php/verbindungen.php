@@ -73,7 +73,7 @@ function test_seite(): void {
     [$env, $c] = con_env();
     $mods = [];
     foreach ($env->modules->all() as $id => $m) {
-        if ($id === 'kasse') $m['starters'] = [['schema' => 'praxisherz-kasse', 'label' => 'Kasse'], ['schema' => 'praxisherz-igel', 'label' => 'IGeL <b>']];
+        if ($id === 'kasse') $m['starters'] = [['aktion' => 'kasse', 'label' => 'Kasse'], ['aktion' => 'kasse-igel', 'label' => 'IGeL <b>']];
         $mods[] = $m;
     }
     $env->modules = Praxisherz\Core\Modules::fromArray($mods);
@@ -97,7 +97,7 @@ function test_seite(): void {
     $p = $b->get('/verwaltung/t2med?reiter=funktionsleiste');
     check(!str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'Aktion hinzufügen') && str_contains($p->body, 'href="/verwaltung/t2med?reiter=drittanbieter"'), 'Funktionsleiste: nur Knopf, Verweis auf Drittanbieter-Anbindung');
     $p = $b->get('/verwaltung/t2med?reiter=drittanbieter');
-    check(str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'praxisherz-kasse://?kontextId=') && str_contains($p->body, 'praxisherz-igel://'), 'Drittanbieter-Anbindung: alle Aufrufadressen');
+    check(str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'praxisherz://?kontextId=${kontextId}&amp;FHIRBasisUrl=${FHIRBasisUrl}&amp;oAuthToken=${oAuthToken}') && str_contains($p->body, 'praxisherz://?aktion=kasse-igel&amp;kontextId=') && str_contains($p->body, 'IGeL &lt;b&gt;') && !str_contains($p->body, 'praxisherz-kasse://'), 'Drittanbieter-Anbindung: alle Aufrufadressen');
     check(!str_contains($p->body, 'name="base_url"'), 'Drittanbieter-Anbindung: kein Formular');
     check(!str_contains($p->body, 'IGeL <b>') && str_contains($p->body, 'IGeL &lt;b&gt;'), 'Kontext nicht maskiert');
     $p = $b->get('/verwaltung/t2med?reiter=gdt');

@@ -1,5 +1,98 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.57
+
+- **Urlaub von der Startseite aus öffnen (Wunsch des Nutzers 14.12.2026):** Ein Urlaub unter „Mein Überblick“ der Startseite (genehmigt,
+  abgelehnt, Praxisurlaub eingetragen) führt jetzt direkt zu „Mein Jahr“ im Urlaub; die Tage dieses Eintrags sind dort hervorgehoben
+  (`/personal/urlaub?ansicht=jahr&a=<id>`). Darüber steht der Eintrag mit seinem Stand und dem Knopf „Im Urlaubsplan des Teams“ (Monat des Urlaubs).
+  In der Liste der eigenen Einträge zeigt ein Kalender-Knopf je Eintrag dieselbe Ansicht. Fremde Einträge werden nicht hervorgehoben.
+  Nur mit Tests geprüft, nicht auf der VM.
+
+## 0.1.0-beta.56
+
+- **Anschrift in der Lehrpraxis (Wunsch des Nutzers 14.12.2026):** Neues Feld „Anschrift“ je Person (Datenbank 23, Spalte `lehr_personen.adresse`),
+  im Formular, in der Anzeige und aus der Anmeldung über den Fragebogen (`adresse`). Nicht auf der VM geprüft.
+
+## 0.1.0-beta.55
+
+- **Stellen und Bewerbungen (Auftrag des Nutzers 13.12.2026, Wahl: Entwurf C als Übersicht, Entwurf B für die einzelne Bewerbung):** Neuer Reiter
+  Team → Bewerbungen mit dem neuen Recht „Stellen ausschreiben und Bewerbungen bearbeiten“ (nicht für MFA vorgewählt). Oben die offenen Stellen als
+  Kacheln, darunter alle laufenden Bewerbungen mit Fortschritt (Eingang, Gespräch, Probearbeiten, Angebot, Eingestellt) und dem nächsten Schritt.
+  Stellen lassen sich aus vier Vorlagen anlegen (MFA, Weiterbildung, Ausbildung, Reinigung; eigene Texte, ohne Gewähr) und mit einem Haken auf die
+  Homepage stellen (Modul Homepage ab 0.1.0-beta.44). Der Knopf „Text kopieren“ liefert den Text für die Jobbörse der Arbeitsagentur, Indeed und andere.
+- Je Bewerbung: Kontakt, Unterlagen als PDF (hochladen oder von der Homepage), nächster Schritt mit Termin und E-Mail aus einer Vorlage
+  (Platzhalter für Name, Stelle, Termin, Praxis; die Vorlagen sind unter „E-Mail-Vorlagen für Bewerbungen“ änderbar), Notiz mit Sternen, Verlauf.
+  „Einstellen“ legt die Personalakte mit Name, Kontakt, Art und Eintritt an und nimmt die Unterlagen mit. Bewerbungen von der Homepage bekommen
+  automatisch eine Eingangsbestätigung per E-Mail (abschaltbar). Abgesagte Bewerbungen werden nach sechs Monaten von selbst gelöscht.
+- Zähler am Reiter Team und Hinweis „neue Bewerbungen“. Austauschordner `homepage_personal` (Format in `docs/MODUL-SCHNITTSTELLE.md`);
+  der Dienst „Erinnerung“ darf ihn beschreiben. Datenbank 22.
+- Nicht rechtlich geprüft (Löschfrist, Texte der Vorlagen), nicht mit echtem E-Mail-Versand, nicht auf der VM.
+
+## 0.1.0-beta.54
+
+- **Schweigepflicht und Datenschutz am Pad (Auftrag des Nutzers 13.12.2026):** Knopf „Schweigepflicht und Datenschutz am Pad unterschreiben“
+  in der Personalakte (Reiter Dokumente) und bei der Person in der Lehrpraxis (Recht „Akten pflegen“, braucht das Modul Signatur ab 0.1.0-beta.88).
+  Der Knopf öffnet die Signatur mit der Vorlage „Team und Praktikum“ und schickt sie ans Pad. Das unterschriebene PDF kommt von selbst zurück:
+  in die Personalakte unter „Erklärungen (Schweigepflicht, Datenschutz)“ bzw. zur Person in der Lehrpraxis unter „Datenschutzerklärung“ –
+  nie nach T2med. Wohin ein PDF gehört, merkt sich nur Personal (`Unterschrift`, Einstellung `sig_auftraege`, höchstens 14 Tage);
+  unbekannte Rückmeldungen werden verworfen. Austauschordner `personal_signatur` (Format in `docs/MODUL-SCHNITTSTELLE.md`).
+- **Praktikanten im Urlaubsplan zuschaltbar (Auftrag des Nutzers):** Unter Urlaub → Urlaubsplan (Woche, Monat) mit dem Link
+  „Praktikanten der Lehrpraxis zeigen“ eine eigene Zeile je Person mit bestätigten Zeiträumen. Vorgabe aus, die Wahl merkt der Browser
+  (Cookie `pe_prakt`). Nur mit dem Recht „Akten pflegen“. Praktikanten zählen nicht zur Besetzung, stehen nicht im Dienstplan und stempeln nicht.
+- **Hintergrunddienst:** Der stündliche Dienst darf jetzt in seine Austauschordner schreiben (vorher nur die Webseite; freie Wochen und
+  Abwesenheiten wurden deshalb nur beim Öffnen einer Seite gemeldet).
+- Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem Pad.
+
+## 0.1.0-beta.53
+
+- **Lehrpraxis: Anmeldung über den Fragebogen (Auftrag des Nutzers 13.12.2026):** Mit dem Modul Fragebogen (ab 0.1.0-beta.67) wählen
+  Bewerberinnen und Bewerber ihre Wunschwochen selbst.
+  - Personal meldet dem Fragebogen nur die freien Wochen (Montage, so weit im Voraus wie unter Lehrpraxis eingestellt) – nie Namen oder
+    belegte Zeiten.
+  - Ausgefüllte Anmeldungen erscheinen unter Team → Lehrpraxis als Person mit Zeiträumen im Stand „Anfrage“ (aufeinanderfolgende Wochen
+    zusammengefasst). Die Praxis bestätigt oder sagt ab; erst danach gilt der Zeitraum. Wünsche, die inzwischen belegt sind, stehen in
+    der Notiz.
+  - Zähler am Knopf „Team“ und am Reiter „Lehrpraxis“, Hinweis „Anfrage für die Lehrpraxis“ in „Mein Überblick“, Knopf „Fragebogen schicken“.
+  - Austauschordner `fragebogen_personal` (Format in `docs/MODUL-SCHNITTSTELLE.md`). Kein Schemawechsel.
+  - Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem Briefkasten.
+
+## 0.1.0-beta.52
+
+- **Lehrpraxis: Blockpraktikum, Famulatur und PJ (Aufträge des Nutzers 13.12.2026, Wahl: Entwurf B):** Neuer Reiter Team → Lehrpraxis (Recht „Akten pflegen“).
+  - **Getrennt vom Alltag:** Praktikantinnen und Praktikanten haben keine Personalakte. Sie stehen nicht in Team, Dienstplan, Urlaubsplan oder
+    Zeiterfassung und stempeln nicht.
+  - **Kalender:** zwölf Monate ab heute (blättern in Jahresschritten) mit Praxisurlaub aus Praxis → Öffnungszeiten, Feiertagen, belegten
+    Zeiträumen je Art, Anfragen und gesperrten Zeiten; rechts Anfragen und Personen.
+  - **Zeiträume:** mehrere je Person (z. B. 2 × 1 Woche, auch getrennt), Stand Anfrage, geplant, geleistet, abgesagt. Höchstzahl gleichzeitig
+    einstellbar (Vorgabe 1); belegte und gesperrte Zeiten und Zeiträume ganz im Praxisurlaub werden abgelehnt, einzelne Schließtage nur gemeldet.
+  - **Sperren:** eigene gesperrte Zeiträume mit Grund.
+  - **Zusage mit Praxisinfos:** Antwortschreiben aus einer Vorlage der Praxis (Platzhalter für Name, Art, Zeitraum, Praxis), vor dem Senden
+    änderbar, Versand über die E-Mail-Verbindung der Basis; verschickt wird vermerkt.
+  - **Dokumente:** PDF je Person ablegen (eingescannter Bewertungsbogen, Rechnung, unterschriebene Erklärung zu Datenschutz und Schweigepflicht,
+    Bescheinigung).
+  - **Archiv:** wer seine Zeit geleistet hat, steht von selbst im Archiv mit Name, Telefon, E-Mail, geleistetem Zeitraum und Universität; mit Suche.
+  - **Noch nicht gebaut:** Fragebogen an Bewerber mit Wahl eines freien Zeitraums (die Liste der freien Wochen gibt es schon:
+    `Lehrpraxis::freieWochen`, „buchbar im Voraus“ einstellbar, Vorgabe 12 Monate), Unterschrift der Datenschutzerklärung am Pad über das Modul
+    Signatur, Extraspalte im Urlaubsplan. Der mitgelieferte Text der Zusage ist ein Beispiel und muss an die Praxis angepasst werden.
+  Datenbank 21. Mit Tests und in der Vorschau (Chromium) geprüft; nicht auf der VM, nicht mit echtem E-Mail-Versand.
+
+## 0.1.0-beta.51
+
+- **Zeiterfassung: Rohbuchungen und Protokoll vollständig (Auftrag des Nutzers 13.12.2026):**
+  - **Jeder Stempel als Rohbuchung:** Kommen, Gehen, Pause beginnen und Pause beenden stehen sekundengenau in der neuen Tabelle `zeit_roh`
+    (DB 20). Bisher gab es für Pausen keinen Rohwert. Vorhandene Stempel und Pausen werden einmal übernommen und sind als „übernommen“ gekennzeichnet
+    (ältere Pausen nur auf die Minute). Korrekturen ändern die Rohbuchungen nie.
+  - **Prüfsummenkette:** Rohbuchungen und das Änderungsprotokoll sind je Zeile mit der Zeile davor verkettet (SHA-256, `src/Kette.php`). Wird eine
+    Zeile nachträglich geändert oder gelöscht, zeigt Team → Zeiten → „Protokoll und Rohbuchungen“ das an; der tägliche Dienst schreibt den aktuellen
+    Prüfwert ins Systemprotokoll. Das erkennt Änderungen an der Datenbank vorbei am Programm; es schützt nicht gegen jemanden mit root-Zugang zum
+    Server, der auch die Kette neu rechnet.
+  - **Export:** „Rohbuchungen als Tabelle“ und „Protokoll als Tabelle“ je Monat (CSV; `GET /personal/zeiten-roh.csv`, `/personal/zeiten-protokoll.csv`,
+    mit Recht „Zeiten“ alle, sonst nur die eigenen).
+  - **Gesamtansicht:** Karte „Protokoll und Rohbuchungen“ unter Team → Zeiten zeigt alle Änderungen eines Monats über alle Personen.
+  - **Protokoll bleibt beim Löschen der Akte:** Änderungsprotokoll und Rohbuchungen einer gelöschten Akte bleiben mit Name und Personalnummer
+    erhalten, bis die eingestellte Aufbewahrungsfrist abläuft (Einstellung „Zeiten aufbewahren“; bei „nie löschen“ bleiben sie dauerhaft).
+  Nicht rechtlich geprüft, nicht auf der VM; die Karte nur mit Tests geprüft.
+
 ## 0.1.0-beta.50
 
 - **Abwesenheiten für die Vertretung beim Vidieren (Auftrag des Nutzers 13.12.2026):** Ist das Modul Dokumente installiert, schreibt Personal in den gemeinsamen Austauschordner `dokumente_personal` die Datei `abwesend.json`: je Tag von heute bis in drei Wochen die Anmeldenamen der Personen mit genehmigter ganztägiger Abwesenheit. **Nie** die Art (Urlaub, krank …), kein Name, kein Grund. Geschrieben wird nach Eintragen, Genehmigen und Streichen sowie einmal am Tag (`Urlaub::abwesendMelden`). Halbe Tage und offene Anträge zählen nicht. Nur mit Tests geprüft, nicht auf der VM.

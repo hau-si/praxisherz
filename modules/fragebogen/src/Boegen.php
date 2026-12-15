@@ -108,6 +108,8 @@ final class Boegen {
                 $n['optionen'] = $opt;
                 // „Sonstiges“ mit Textfeld: Die Antwort ist dann ein Text (Auswahl) bzw. ein Text am Ende der Liste (Mehrfachauswahl).
                 if (!empty($b['sonstiges'])) $n['sonstiges'] = true;
+                // Freie Wochen der Lehrpraxis: die Antwortmöglichkeiten setzt Lehranmeldung::einsetzen beim Anlegen der Einladung ein.
+                if ($typ === 'mehrfach' && ($b['quelle'] ?? '') === Lehranmeldung::QUELLE) $n['quelle'] = Lehranmeldung::QUELLE;
                 // Rechnungsversand: je Antwort '' | post | postdup | email; die Wahl des Patienten geht an die Kasse.
                 if ($typ === 'auswahl' && is_array($b['versand'] ?? null)) {
                     $vs = [];
@@ -224,7 +226,7 @@ final class Boegen {
 
     /** Symbol der mitgelieferten Muster, solange im Bogen keines gewählt ist (auch für vorhandene Installationen). */
     public const MUSTER_SYMBOL = ['aufnahme' => 'checkliste', 'aufnahmelang' => 'checkliste', 'datenschutz' => 'schutz', 'checkup' => 'puls', 'cat' => 'lunge',
-        'privat' => 'euro', 'rgversand' => 'euro', 'reise' => 'reise', 'kopfschmerz' => 'schmerz', 'act' => 'lunge', 'dmpasthma' => 'lunge', 'dmpcopd' => 'lunge',
+        'privat' => 'euro', 'rgversand' => 'euro', 'lehrpraxis' => 'kalender', 'reise' => 'reise', 'kopfschmerz' => 'schmerz', 'act' => 'lunge', 'dmpasthma' => 'lunge', 'dmpcopd' => 'lunge',
         'dmpkhk' => 'herz', 'dmpdm2' => 'tropfen', 'dmposteo' => 'knochen', 'vertretung' => 'checkliste'];
 
     /** Gewähltes Symbol und Farbe eines Bogens (Zeile aus alle()/eins()). */
@@ -504,7 +506,7 @@ final class Boegen {
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
-            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand']);
+            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand'], $b['quelle']);
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = $b;
         }

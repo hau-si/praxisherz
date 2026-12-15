@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzHomepage\{Anfragen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
+use PraxisherzHomepage\{Anfragen, Bewerbungen, Bewertung, Google, Oeffnung, Ansicht, Homepage, Mitteilungen, Zeiten};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -42,6 +42,7 @@ try {
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
     Ansicht::$praxisName = $k->praxis()['name'];
+    Bewerbungen::praxisMerken($k->praxis());   // für die Angaben der Jobsuche (der Hintergrunddienst kennt die Praxis nicht)
     Ansicht::$zeiten = Zeiten::hinweise($k);
     Ansicht::$zeitenDa = Zeiten::paket($k) !== null;
     Ansicht::$google = Google::verbindung($k) !== null ? (Google::stand($k) ?? ['zeit' => 0, 'ok' => true, 'meldung' => '', 'beitraege' => []]) : null;
@@ -56,7 +57,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
-        echo json_encode(['hinweise' => array_merge(Homepage::hinweise(hp_basis()), $r['admin'] ? Anfragen::hinweise(hp_basis()) : [], $r['admin'] ? Google::hinweise($k, hp_basis()) : [])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        echo json_encode(['hinweise' => array_merge(Homepage::hinweise(hp_basis()), $r['admin'] ? Anfragen::hinweise(hp_basis()) : [], $r['admin'] ? Bewerbungen::hinweise(hp_basis()) : [], $r['admin'] ? Google::hinweise($k, hp_basis()) : [])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
     if (preg_match('#^/plugin-dateien/(hinweise\.css|oeffnung\.js)$#D', $rel, $m)) {
@@ -184,7 +185,7 @@ try {
     $inhalt = match ($rel) {
         '/' => Ansicht::start($_GET, $meldung),
         '/einrichtung' => Ansicht::einrichtung($meldung, Google::beitraege($k)),
-        '/oeffnungszeiten' => Ansicht::oeffnungszeiten($meldung, Oeffnung::woche($k), Oeffnung::fuerHomepage($k), Oeffnung::dienste($k), Oeffnung::notdienst($k)),
+        '/oeffnungszeiten' => Ansicht::oeffnungszeiten($meldung, Oeffnung::woche($k), Oeffnung::fuerHomepage($k), Oeffnung::dienste($k), Oeffnung::notdienst($k), count(Oeffnung::urlaubeFuerHomepage($k))),
     };
     echo $k->rahmen('Homepage', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf(), $rel === '/oeffnungszeiten')]);
 } catch (Throwable $e) {

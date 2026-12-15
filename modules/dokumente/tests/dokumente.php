@@ -432,6 +432,14 @@ Dokumente::angabenSpeichern($f3, ['art' => 'facharzt', 'absender' => 'Labor per 
 Verarbeitung::aufbereiten($e1);
 $d = Dokumente::eins($e1);
 check($d['absender'] === 'Neurologie Beispielstadt' && $d['datum'] === '2026-12-10' && $d['art'] === 'facharzt' && $d['p_nachname'] === 'Mustermann' && $d['p_geb'] === '1950-02-01' && $d['p_stand'] === 'ki', 'eArztbrief: Absender, Datum, Patient aus der Datei: ' . json_encode([$d['absender'], $d['datum'], $d['art'], $d['p_nachname']]));
+// … und gleich in T2med gesucht (Dienst mit Netz), ohne auf die KI zu warten; nur Briefe, nur einmal
+$fhir->suchen = [];
+file_put_contents("$dir/zugang/dokumente.json", json_encode(['token' => 'tok-erfunden', 'bis' => time() + 3600, 'lanr' => '123456789', 'bsnr' => '987654321']));
+$fhir->treffer = [['id' => 'p-5000', 'nummer' => '005000', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1950-02-01', 'adresse' => '']];
+check(Akte::briefeZuordnen($k) === 1 && Dokumente::eins($e1)['p_stand'] === 'gefunden' && Dokumente::eins($e1)['p_nummer'] === '5000' && $fhir->suchen === [['Mustermann', 'Max', '1950-02-01']], 'eArztbrief: Patient in T2med gefunden: ' . json_encode($fhir->suchen));
+check(Akte::briefeZuordnen($k) === 0 && count($fhir->suchen) === 1, 'kein zweites Mal');
+$fhir->treffer = [$max];
+unlink("$dir/zugang/dokumente.json");
 // Patient passt zum Text?
 check(Wissen::patientPasst($d) === '' && str_contains(Wissen::patientPasst(['p_nachname' => 'Beispiel', 'p_geb' => '1950-02-01'] + $d), 'Nachname') && str_contains(Wissen::patientPasst(['p_geb' => '1960-03-04'] + $d), 'Geburtsdatum')
     && str_contains(Wissen::patientPasst(['p_nachname' => 'Beispiel', 'p_geb' => '1960-03-04'] + $d), 'weder') && Wissen::patientPasst(['text' => 'kurz'] + $d) === '', 'Patientenprüfung');

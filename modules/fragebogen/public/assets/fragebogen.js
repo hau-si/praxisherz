@@ -784,7 +784,17 @@
       ablage.textContent = folge.length >= max ? 'Höchstens ' + max + ' Fragebögen auf einmal' : 'Links einen Fragebogen anhaken';
       ablage.hidden = folge.length > 0 && folge.length < max;
       merken.hidden = folge.length < 2;
+      lehrPruefen();
       gruppenZeichnen();
+    }
+    // Nur Anmeldungen zur Lehrpraxis gewählt: Name und Geburtsdatum sind keine Pflicht, die E-Mail-Adresse schon (der Server prüft ebenso).
+    function lehrPruefen() {
+      var lehr = folge.length > 0 && folge.every(function (id) { var k = kachel(id); return k && k.hasAttribute('data-fb-lehr'); });
+      ['name', 'geburtsdatum'].forEach(function (f) { var i = form.querySelector('[data-fb-feld="' + f + '"]'); if (i) i.required = !lehr; });
+      var m = form.querySelector('[data-fb-feld="email"]');
+      if (m) m.required = lehr;
+      var hinweis = form.querySelector('[data-fb-lehr-info]');
+      if (hinweis) hinweis.hidden = !lehr;
     }
     function dazu(id, bei) {
       id = String(id);

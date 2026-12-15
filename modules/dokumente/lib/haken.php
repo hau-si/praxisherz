@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki, post.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Dokumente, Faxen, Foto, Ki, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Dokumente, Faxen, Foto, Ki, Post, Speicher, Verarbeitung, Wissen};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -43,7 +43,10 @@ try {
     if ($haken === 'post') {
         // Dienst praxisherz-dokumente-post (jede Minute, nur mit Marke post.an): E-Mail- und KIM-Postfächer abrufen. Nur Zahlen ins Protokoll.
         [$neu, $fehler] = Post::lauf(dk_modul());
+        // eArztbriefe: Patient aus dem Brief gleich in T2med suchen (nach der Aufbereitung, die ohne Netz läuft).
+        $brief = Akte::briefeZuordnen(dk_modul());
         if ($neu || $fehler) echo "Postfächer: $neu neue Dokumente" . ($fehler ? ", $fehler mit Fehler" : '') . ".\n";
+        if ($brief) echo "Arztbriefe: $brief Patienten in T2med gefunden.\n";
         exit(0);
     }
     if ($haken === 'remove') exit(0);   // Daten bleiben erhalten

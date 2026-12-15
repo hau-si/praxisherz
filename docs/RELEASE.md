@@ -1,5 +1,88 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.316
+
+- **Ein Aufruf aus T2med für ganz Praxisherz (Rückmeldung von T2med vom 15.12.2026):** T2med ruft nur noch `praxisherz://` auf; welches Modul
+  und welche Funktion, sagt der Parameter `aktion` (z. B. `praxisherz://?aktion=sono-archiv&kontextId=${kontextId}&FHIRBasisUrl=${FHIRBasisUrl}&oAuthToken=${oAuthToken}`).
+  Ohne `aktion` öffnet sich die Startseite. `module.toml`: `[[starters]] aktion = "<modul-id>[-name]"` statt `schema`. Seite T2med → Drittanbieter-Anbindung
+  zeigt den Deep Link für den einen Eintrag „Praxisherz“ und die Liste der Aktionen; frühere Einträge je Modul in T2med entfernen.
+- **Agent 2.9.0:** `client.json` und Sollzustand mit `aktionen`; registriert nur `praxisherz` und entfernt unter Windows die früheren `praxisherz-…`-Adressen.
+  Platzhalter `FHIRBasisUrl`/`kontextId`/`oAuthToken` werden ohne Rücksicht auf Groß- und Kleinschreibung gelesen. Neues Paket bzw. Agent-Update nötig.
+- Hinweis zum API-Schlüssel: gilt für eine T2med-Version; der Demo-Schlüssel ist nie für den Praxisbetrieb.
+- Nur mit Tests geprüft, nicht mit echtem T2med, nicht unter Windows/macOS und nicht auf der VM.
+- „Neu in Praxisherz“: ein Eintrag „Praxisherz“ in T2med für alle Module.
+
+## 0.22.0-beta.315
+
+- **Patientenkarte einheitlich nach Quelle (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** `PraxisherzModul::patientKarte` bzw.
+  `Praxisherz.patientKarte` mit `quelle` telefonbuch|hand: T2med rot mit Herz, Telefonbuch blau mit Buch (`.pk-marke.buch`), von Hand grau; mit
+  Patientennummer steht „Akte öffnen“ klein im linken Feld, Klick auf Feld oder Name öffnet die Akte. Die leere Karte der Patientenwahl zeigt eine Lupe.
+  `core.css?v=91`, `core.js?v=41`. Regeln in `docs/MODUL-GESTALTUNG.md`. Angepasst: Kasse beta.130, Signatur beta.89, Sono beta.35, Fragebogen beta.70
+  (Scores), Telefon beta.112, Dokumente beta.19. Nur mit Tests und in der Vorschau geprüft, nicht mit echtem T2med und nicht auf der VM.
+- „Neu in Praxisherz“: einheitliche Patientenkarte.
+
+## 0.22.0-beta.314
+
+- **Gemeinsames Suchfeld für Patienten aus dem Telefonbuch (Wunsch des Nutzers 14.12.2026):** `Praxisherz.telefonbuchSuche(feld, {waehlen, ohne, nichts,
+  leer, pfad, nach, liste})` in `core.js` (`?v=40`): ein Feld für Namensteile, Geburtsdatum und Patientennummer, Treffer ohne Telefonnummern, Pfeiltasten
+  und Enter. Genutzt von `Praxisherz.patientWahl`, Dokumente (beta.17) und Telefon-Anliegen (beta.111). Regeln zentral in `docs/MODUL-GESTALTUNG.md`
+  („Patient wählen – gemeinsame Regeln“).
+- Meldungen nach einem Knopfdruck: ein Kasten mit `data-meldung-hier` nimmt die Meldung an seinem Ende auf (`meldungNahe` in `core.js`).
+- „Neu in Praxisherz“: Patient zum Telefon-Anliegen wählen; Warteschlange auf der Startseite des Telefons an- und abmelden.
+
+## 0.22.0-beta.313
+
+- Suche der Seitenleiste: „Klingeln gleichzeitig oder nacheinander“ führt zur neuen Karte auf der Seite Rufgruppen des Telefons (Telefon 0.1.0-beta.110).
+- „Neu in Praxisherz“: Telefone klingeln gleichzeitig oder nacheinander; Zustand der Telefone auf der Startseite des Telefons behoben.
+
+## 0.22.0-beta.312
+
+- **Anruf am Arbeitsplatz: Akte öffnen (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Neue Verbindung `arbeitsplatz` für Module
+  (`manifest.CONNECTIONS`): `verbindungen.distribute` legt `/var/spool/praxisherz/arbeitsplatz/<modul>` an (Besitzer Modul, Gruppe ph-core, 2770) und
+  nennt ihn als `arbeitsplatz.ordner`. Das Modul legt dort `<Arbeitsplatz>.json` ab (Format in `docs/MODUL-SCHNITTSTELLE.md`);
+  `Arbeitsplaetze::anruf` liest die Datei bei jeder Abfrage des Agents, prüft jedes Feld (höchstens `ANRUF_MAX` = 3 Patienten, Frist höchstens 1 h)
+  und gibt `anruf` {kennung, titel, patienten [{text, gdt}]} an `/agent/abholen` – den GDT-Satz baut die Basis (`Arbeitsplaetze::gdt`).
+  `open_basedir` der Basis um `/var/spool/praxisherz/arbeitsplatz/` ergänzt (**nach dem Update `sudo bash installer/install.sh`**).
+- **Agent 2.8.4:** `anruf.go` übernimmt die Meldung, schreibt für das Symbol `anruf.json` (nur Kennung und Anzeigetexte, nie GDT) und öffnet nach
+  einem Klick (`anstoss/akte`) die Akte des gewählten Patienten wie „Akte öffnen“; ein später Klick wirkt bis 2 Minuten nach dem Anruf.
+  Unter Windows zeigt `anruf_windows.go` rechts unten über der Uhr ein kleines Fenster „Anruf – Praxisherz“ mit je einem Knopf „Akte öffnen: …“
+  und „Schließen“; es nimmt der laufenden Arbeit nicht den Fokus und verschwindet, wenn der Anruf endet. macOS und Linux zeigen (noch) nichts an.
+- Tests: `tests/php/arbeitsplaetze.php`, `tests/core/test_arbeitsplatz_verbindung.py`, `core/client/starter/anruf_test.go`. **Nicht unter Windows,
+  nicht mit echtem Telefon, nicht auf der VM geprüft.**
+
+## 0.22.0-beta.311
+
+- **Begleitend zu Fragebogen 0.1.0-beta.69, Briefkasten 0.1.0-beta.15 und Personal 0.1.0-beta.56 (Lehrpraxis nur mit E-Mail-Adresse, Anschrift):**
+  Beschreibung des Austauschordners `fragebogen_personal` (Feld `adresse`, `ohne_geb`) in `docs/MODUL-SCHNITTSTELLE.md`, Eintrag unter „Neu in
+  Praxisherz“. Keine Änderung am Verhalten der Basis.
+
+## 0.22.0-beta.310
+
+- **Begleitend zu Personal 0.1.0-beta.55 und Homepage 0.1.0-beta.44 (Stellen und Bewerbungen):** Eintrag unter „Neu in Praxisherz“, Suchwörter in der
+  Seitenleiste, Beschreibung des Austauschordners `homepage_personal` in `docs/MODUL-SCHNITTSTELLE.md`, neue Tests in `tests/run-all.sh`.
+  Das nachgebaute WordPress der Tests zerlegt Anweisungen jetzt zeichenweise (große Teile der Bewerbungen). Keine Änderung am Verhalten der Basis.
+
+## 0.22.0-beta.309
+
+- **Begleitend zu Personal 0.1.0-beta.54, Signatur 0.1.0-beta.88 und Fragebogen 0.1.0-beta.68:** Eintrag unter „Neu in Praxisherz“, Suchwörter
+  in der Seitenleiste (Schweigepflicht, Praktikanten im Urlaubsplan), Beschreibung des Austauschordners `personal_signatur` in
+  `docs/MODUL-SCHNITTSTELLE.md`. Keine Änderung am Verhalten der Basis.
+
+## 0.22.0-beta.308
+
+- **Begleitend zu Personal 0.1.0-beta.53 und Fragebogen 0.1.0-beta.67:** Eintrag unter „Neu in Praxisherz“, Beschreibung des Austauschordners
+  `fragebogen_personal` in `docs/MODUL-SCHNITTSTELLE.md`. Keine Änderung am Verhalten der Basis.
+
+## 0.22.0-beta.307
+
+- **Begleitend zu Personal 0.1.0-beta.52:** Eintrag unter „Neu in Praxisherz“ und in der Suche der Seitenleiste (Lehrpraxis), Beispieldaten der
+  Vorschau. Keine Änderung am Verhalten der Basis.
+
+## 0.22.0-beta.306
+
+- **Begleitend zu Personal 0.1.0-beta.51 und Homepage 0.1.0-beta.43:** Einträge unter „Neu in Praxisherz“ und in der Suche der Seitenleiste
+  (Protokoll und Rohbuchungen der Zeiterfassung, Liste der Praxisurlaube). Keine Änderung am Verhalten der Basis.
+
 ## 0.22.0-beta.305
 
 - **Seitenleiste überall gleich breit (Meldung des Nutzers 13.12.2026: in Dokumente schmäler):** Die Leiste wuchs bisher nur, wenn der

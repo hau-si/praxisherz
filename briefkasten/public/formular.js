@@ -429,22 +429,26 @@
       var bisZu = (bogen.bausteine || []).some(function (x) { return x.wenn; });
       var datum = new Date(z.daten.ablauf * 1000).toLocaleDateString(SP === 'de' ? 'de-DE' : SP);
       if (anzahl) b.appendChild(el('p', 'hinweis', t(bisZu ? 'bis_zu' : 'fragen', {n: anzahl}) + ' · ' + t('gueltig', {d: datum})));
-      var l = el('label', 'feld');
-      l.appendChild(el('span', '', t('geb')));
+      // Ohne Geburtsdatum (z. B. Anmeldung zur Lehrpraxis): die Praxis kennt es nicht und fragt nicht danach.
+      var ohneGeb = bogen.ohne_geb === true;
       var g = el('input');
-      g.type = 'date';
-      g.max = new Date().toISOString().slice(0, 10);
-      g.value = z.geb;
-      l.appendChild(g);
-      b.appendChild(l);
+      if (!ohneGeb) {
+        var l = el('label', 'feld');
+        l.appendChild(el('span', '', t('geb')));
+        g.type = 'date';
+        g.max = new Date().toISOString().slice(0, 10);
+        g.value = z.geb;
+        l.appendChild(g);
+        b.appendChild(l);
+      }
       var meld = el('p', 'fehler');
       meld.hidden = true;
       b.appendChild(meld);
       main.appendChild(b);
       schloss();
       unten(null, function () {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(g.value)) { meld.textContent = t('geb_fehlt'); meld.hidden = false; g.focus(); return; }
-        z.geb = g.value;
+        if (!ohneGeb && !/^\d{4}-\d{2}-\d{2}$/.test(g.value)) { meld.textContent = t('geb_fehlt'); meld.hidden = false; g.focus(); return; }
+        z.geb = ohneGeb ? '' : g.value;
         z.pos = 0;
         frage();
       }, t('beginnen'));

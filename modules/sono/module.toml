@@ -5,7 +5,7 @@
 [module]
 id = "sono"
 name = "Sono"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.36"
 core_api = "8"
 description = "Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die T2med-Akte."
 
@@ -56,28 +56,28 @@ label = "Sono: Befund schreiben, an T2med übertragen, Untersuchungen löschen"
 id = "bausteine"
 label = "Sono: Befundbausteine ändern"
 
-# Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/sono
+# Einstiege aus T2med (praxisherz://?aktion=…) über den Arbeitsplatz-Starter der Basis: POST https://<server>/starter/sono
 [[starters]]
-schema = "praxisherz-sono"
+aktion = "sono"
 label = "Sono"
 
 # Archiv: die bisherigen Untersuchungen des geöffneten Patienten
 [[starters]]
-schema = "praxisherz-sono-archiv"
+aktion = "sono-archiv"
 label = "Sono: Archiv des Patienten"
 
 # Schnellstart: Patient mit einem Klick auf die Warteliste; welche Untersuchung, steht in Sono → Einstellungen → Eintrag in T2med
 [[starters]]
-schema = "praxisherz-sono-1"
-label = "Sono: Schnellstart 1 (Vorgabe Abdomen)"
+aktion = "sono-schnell-1"
+label = "Sono: Schnellstart 1"
 
 [[starters]]
-schema = "praxisherz-sono-2"
-label = "Sono: Schnellstart 2 (Vorgabe Echo)"
+aktion = "sono-schnell-2"
+label = "Sono: Schnellstart 2"
 
 [[starters]]
-schema = "praxisherz-sono-3"
-label = "Sono: Schnellstart 3 (Vorgabe Schilddrüse)"
+aktion = "sono-schnell-3"
+label = "Sono: Schnellstart 3"
 
 [[firewall]]
 name = "Sono: Warteliste für Sonogeräte (DICOM Worklist)"

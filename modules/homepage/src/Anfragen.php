@@ -87,9 +87,10 @@ final class Anfragen {
      * sobald das Hybridverfahren geht.
      * @return array{oeffentlich:string, geheim:string}
      */
-    public static function schluessel(\PraxisherzModul $k): array {
-        $pub = Speicher::wert('anfrage_oeffentlich');
-        $geheim = Speicher::wert('anfrage_geheim');
+    public static function schluessel(\PraxisherzModul $k, string $name = 'anfrage'): array {
+        // $name: eigenes Paar je Verwendung (anfrage = Online-Anfrage, bewerbung = Bewerbungen); Zweck der Verschlüsselung gleich dem Namen.
+        $pub = Speicher::wert($name . '_oeffentlich');
+        $geheim = Speicher::wert($name . '_geheim');
         $hybrid = self::verfahren()['hybrid'];
         if ($pub !== '' && $geheim !== '' && (self::istHybrid($pub) || !$hybrid)) return ['oeffentlich' => $pub, 'geheim' => $geheim];
         $paar = null;
@@ -105,9 +106,9 @@ final class Anfragen {
             if ($der === false || strlen($der) !== 91 || !str_starts_with(bin2hex($der), self::SPKI_P256)) throw new \RuntimeException('Schlüssel für die Online-Anfrage ließ sich nicht erzeugen.');
             $paar = [base64_encode($der), $pem];
         }
-        $geheim = $k->verschluesseln($paar[1], 'anfrage');
-        Speicher::setzen('anfrage_geheim', $geheim);
-        Speicher::setzen('anfrage_oeffentlich', $paar[0]);
+        $geheim = $k->verschluesseln($paar[1], $name);
+        Speicher::setzen($name . '_geheim', $geheim);
+        Speicher::setzen($name . '_oeffentlich', $paar[0]);
         return ['oeffentlich' => $paar[0], 'geheim' => $geheim];
     }
 
@@ -118,7 +119,7 @@ final class Anfragen {
      * (Zusatzdaten INFO). Fassung 2: {v:2, epk (X25519, 32), kem (ML-KEM-768, 1088), iv, ct}, ML-KEM- ‖ X25519-Geheimnis → HKDF (Salz epk ‖ kem,
      * Info INFO2) → AES-256-GCM (Zusatzdaten INFO2). $geheim: P-256-Schlüssel oder Text (PEM bzw. JSON {x, m}).
      */
-    public static function entschluesseln(array $paket, \OpenSSLAsymmetricKey|string $geheim): array {
+    public static function entschluesseln(array $paket, \OpenSSLAsymmetricKey|string $geheim, string $info = self::INFO, string $info2 = self::INFO2): array {
         $epk = base64_decode((string)($paket['epk'] ?? ''), true);
         $iv = base64_decode((string)($paket['iv'] ?? ''), true);
         $ct = base64_decode((string)($paket['ct'] ?? ''), true);
@@ -139,14 +140,14 @@ final class Anfragen {
             } catch (\SodiumException) {
                 throw new \InvalidArgumentException('Schlüssel passt nicht.');
             }
-            $schluessel = hash_hkdf('sha256', Mlkem::entkapseln($m, $kem) . $xg, 32, self::INFO2, $epk . $kem);
-            $zusatz = self::INFO2;
+            $schluessel = hash_hkdf('sha256', Mlkem::entkapseln($m, $kem) . $xg, 32, $info2, $epk . $kem);
+            $zusatz = $info2;
         } elseif (($paket['v'] ?? null) === 1 && $geheim instanceof \OpenSSLAsymmetricKey && strlen($epk) === 65 && $epk[0] === "\x04") {
             $peer = openssl_pkey_get_public("-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode(hex2bin(self::SPKI_P256) . $epk), 64, "\n") . "-----END PUBLIC KEY-----\n");
             $gemeinsam = $peer === false ? false : openssl_pkey_derive($peer, $geheim, 32);
             if ($gemeinsam === false || strlen($gemeinsam) !== 32) throw new \InvalidArgumentException('Schlüssel passt nicht.');
-            $schluessel = hash_hkdf('sha256', $gemeinsam, 32, self::INFO, $epk);
-            $zusatz = self::INFO;
+            $schluessel = hash_hkdf('sha256', $gemeinsam, 32, $info, $epk);
+            $zusatz = $info;
         } else {
             throw new \InvalidArgumentException('Unbekanntes Format.');
         }

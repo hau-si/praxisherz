@@ -122,7 +122,12 @@ else { Import-Certificate -FilePath (Join-Path $daten 'ca.crt') -CertStoreLocati
 
 # Aufrufe aus T2med für alle Benutzer (der Agent hält sie später selbst aktuell).
 $command = '"' + $exe + '" --url "%1"'
-foreach ($scheme in (Get-Content schemas.txt | Where-Object { $_ -match '^praxisherz-[a-z0-9-]+$' })) {
+# Nur das Schema praxisherz:// (welches Modul, sagt der Parameter „aktion“); frühere Schemata praxisherz-…:// je Modul werden entfernt.
+Get-ChildItem -Path 'HKLM:\Software\Classes' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^praxisherz-[a-z0-9-]+$' } | ForEach-Object {
+    Remove-Item -LiteralPath $_.PSPath -Recurse -Force
+    Say 'entfernt' ('früherer Aufruf ' + $_.PSChildName)
+}
+foreach ($scheme in (Get-Content schemas.txt | Where-Object { $_ -match '^praxisherz$' })) {
     $reg = "HKLM:\Software\Classes\$scheme"
     $current = try { (Get-ItemProperty "$reg\shell\open\command" -ErrorAction Stop).'(default)' } catch { $null }
     if ($current -ne $command) {

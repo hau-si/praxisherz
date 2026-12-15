@@ -5,12 +5,12 @@ namespace PraxisherzTelefon;
 /**
  * Akteneintrag in T2med zu einem Anliegen. T2med erlaubt das Schreiben nur mit einem Aufruf aus der geöffneten Akte (Zugriffstoken,
  * höchstens 4 Stunden gültig). Ablauf: „Akte öffnen“ am Anliegen (Praxisherz-Agent), dann in T2med in der Funktionsleiste
- * „Akteneintrag aus Telefon“ (Aufruf praxisherz-telefon://, Starter) → der Browser löst den Code ein (an die Sitzung gebunden),
+ * „Akteneintrag aus Telefon“ (Aufruf praxisherz://?aktion=telefon, Starter) → der Browser löst den Code ein (an die Sitzung gebunden),
  * das Modul liest den Patienten zum Kontext und merkt ihn sich für diese Person. Am Anliegen erscheint dann „In die Akte schreiben“,
  * aber nur, wenn Name und (falls bekannt) Geburtsdatum zum Anliegen passen. Token und Patient liegen nur verschlüsselt vor.
  */
 final class Akte {
-    public const SCHEMA = 'praxisherz-telefon';
+    public const AKTION = 'telefon';
     private const START_GUELTIG = 600;          // Code aus dem Aufruf: 10 Minuten
     public const LADEN_SEKUNDEN = 25;          // so lange wartet das Einlösen auf den Patienten aus T2med
     private const SITZUNG = 3 * 3600;          // Patient aus T2med am Arbeitsplatz merken (Token gilt höchstens 4 Stunden)
@@ -174,6 +174,17 @@ final class Akte {
         return $geb === '' || $geb === (string)$patient['geburt'];
     }
 
+    /**
+     * Passt der Patient aus T2med zum Anliegen? Hat jemand den Patienten von Hand gewählt (Vorgaenge::gewaehlt), entscheidet die Patientennummer;
+     * sonst wie passt() Name und Geburtsdatum.
+     */
+    public static function passtZu(array $v, array $patient, ?array $gewaehlt): bool {
+        if ($gewaehlt === null) return self::passt($v, $patient);
+        $a = ltrim(trim((string)($gewaehlt['nummer'] ?? '')), '0');
+        $b = ltrim(trim((string)($patient['nummer'] ?? '')), '0');
+        return $b === '' ? self::passt($v, $patient) : $a !== '' && $a === $b;
+    }
+
     /** Vorschlag für den Akteneintrag (änderbar): Herkunft, Art und Inhalt des Anliegens. */
     public static function text(array $v): string {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
@@ -269,9 +280,13 @@ final class Akte {
     /**
      * Patient für den Eintrag ohne Aufruf aus der Akte: genau ein sicherer Treffer im Telefonbuch (zwei Merkmale), der zugleich nach
      * Name und Geburtsdatum zum Anliegen passt (passt()) und Patientennummer und Geburtsdatum hat; sonst null. Nie aus Angaben des Browsers.
+     * Hat jemand den Patienten von Hand gewählt (im Stand gespeichert, Vorgaenge::gewaehlt), gilt dieser, wenn er Nummer und Geburtsdatum hat.
      * @param list<array> $treffer Verzeichnis::passende(…) zu diesem Anliegen
      */
-    public static function ohneAkteTreffer(array $v, array $treffer): ?array {
+    public static function ohneAkteTreffer(array $v, array $treffer, ?array $gewaehlt = null): ?array {
+        if ($gewaehlt !== null) {
+            return preg_match('/^0*[1-9][0-9]{0,11}$/D', trim((string)($gewaehlt['nummer'] ?? ''))) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($gewaehlt['geburt'] ?? '')) ? $gewaehlt : null;
+        }
         $sicher = array_values(array_filter($treffer, fn($p) => !empty($p['sicher'])));
         if (count($sicher) !== 1 || ($treffer[0] ?? null) !== $sicher[0]) return null;
         $p = $sicher[0];
@@ -284,10 +299,10 @@ final class Akte {
      * Eintrag ohne Aufruf aus der Akte: Patient aus dem Telefonbuch (ohneAkteTreffer, auf dem Server neu ermittelt), Kontext über die Anmeldung
      * der Basis (PraxisherzFhir::kontextOhneAkte: Suche nach Name und Geburtsdatum, nur genau ein Treffer mit derselben Patientennummer).
      */
-    public static function schreibenOhneAkte(\PraxisherzModul $k, T2med $t2med, string $id, array $v, array $treffer, string $nummer, string $text, string $kuerzel, ?int $jetzt = null): void {
+    public static function schreibenOhneAkte(\PraxisherzModul $k, T2med $t2med, string $id, array $v, array $treffer, string $nummer, string $text, string $kuerzel, ?int $jetzt = null, ?array $gewaehlt = null): void {
         $jetzt ??= time();
         if (!self::ohneAkteAn()) throw new \InvalidArgumentException('Einträge ohne Aufruf aus der Akte sind ausgeschaltet (Telefon → Einstellungen → Antworttexte).');
-        $p = self::ohneAkteTreffer($v, $treffer);
+        $p = self::ohneAkteTreffer($v, $treffer, $gewaehlt);
         if ($p === null || ltrim(trim((string)$p['nummer']), '0') !== ltrim(trim($nummer), '0'))
             throw new \InvalidArgumentException('Der Patient ist im Telefonbuch nicht eindeutig. Bitte die Akte in T2med öffnen und „Akteneintrag aus Telefon“ klicken.');
         $zugang = method_exists($k, 't2medZugang') ? $k->t2medZugang(60) : null;
@@ -300,11 +315,13 @@ final class Akte {
     }
 
     /** Eintrag schreiben (nur bei passendem Patienten) und am Anliegen festhalten. */
-    public static function schreiben(\PraxisherzModul $k, T2med $t2med, string $id, array $v, string $text, string $kuerzel, ?int $jetzt = null): void {
+    public static function schreiben(\PraxisherzModul $k, T2med $t2med, string $id, array $v, string $text, string $kuerzel, ?int $jetzt = null, ?array $gewaehlt = null): void {
         $jetzt ??= time();
         $s = self::aktuell($k, $jetzt);
         if ($s === null) throw new \InvalidArgumentException('Kein Patient aus T2med aufgerufen. Bitte die Akte öffnen und in T2med „Akteneintrag aus Telefon“ klicken.');
-        if (!self::passt($v, $s['patient'])) throw new \InvalidArgumentException('In T2med ist ein anderer Patient geöffnet (Name oder Geburtsdatum passen nicht). Bitte die richtige Akte öffnen und erneut aufrufen.');
+        if (!self::passtZu($v, $s['patient'], $gewaehlt)) throw new \InvalidArgumentException($gewaehlt !== null
+            ? 'In T2med ist ein anderer Patient geöffnet als der gewählte (Patientennummer). Bitte die richtige Akte öffnen und erneut aufrufen.'
+            : 'In T2med ist ein anderer Patient geöffnet (Name oder Geburtsdatum passen nicht). Bitte die richtige Akte öffnen und erneut aufrufen.');
         $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
         if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Der Akteneintrag fehlt oder ist länger als 2000 Zeichen.');
         $t2med->eintragSchreiben((string)$s['basis'], (string)$s['kontext'], (string)$s['token'], $kuerzel, $text, $jetzt);

@@ -5,6 +5,9 @@ declare(strict_types=1);
  * Optionen liegen in der JSON-Datei aus WP_OPTIONEN (oder im Speicher). Kein echtes WordPress.
  */
 define('ABSPATH', __DIR__ . '/');
+// Teile der Bewerbungen sind bis 1,4 MB lang: die Anweisungen werden mit regulären Ausdrücken zerlegt, dafür die Grenzen anheben.
+ini_set('pcre.backtrack_limit', '100000000');
+ini_set('pcre.jit', '0');
 $GLOBALS['wp_haken'] = [];
 $GLOBALS['wp_routen'] = [];
 $GLOBALS['wp_kurzcodes'] = [];
@@ -67,10 +70,24 @@ class Wpdb_Nachbau {
             return $m[0] === '%d' ? (string)(int)$w : "'" . addslashes((string)$w) . "'";
         }, (string)$sql);
     }
-    private function teile(string $sql): array {
-        preg_match_all("/'((?:[^'\\\\]|\\\\.)*)'/s", $sql, $m);
-        return array_map('stripslashes', $m[1]);
+    /** Anweisung zerlegen: [Gerüst mit ? statt Texten, Texte]. Zeichenweise (lange Texte sprengen sonst die Grenzen regulärer Ausdrücke). */
+    private function zerlegen(string $sql): array {
+        $kern = '';
+        $teile = [];
+        $n = strlen($sql);
+        for ($i = 0; $i < $n; $i++) {
+            if ($sql[$i] !== "'") { $kern .= $sql[$i]; continue; }
+            $t = '';
+            for ($i++; $i < $n && $sql[$i] !== "'"; $i++) {
+                if ($sql[$i] === '\\' && $i + 1 < $n) { $i++; $t .= $sql[$i] === '0' ? "\0" : $sql[$i]; continue; }   // wie stripslashes
+                $t .= $sql[$i];
+            }
+            $teile[] = $t;
+            $kern .= '?';
+        }
+        return [$kern, $teile];
     }
+    private function teile(string $sql): array { return $this->zerlegen($sql)[1]; }
     private function muster(string $like): string {
         $re = '';
         for ($i = 0, $n = strlen($like); $i < $n; $i++) {
@@ -86,7 +103,7 @@ class Wpdb_Nachbau {
         $sql = (string)$sql;
         $this->anweisungen[] = strtok($sql, ' ') . ' ' . (strpos($sql, 'IGNORE') !== false ? 'IGNORE' : '');
         $t = $this->teile($sql);
-        $kern = preg_replace("/'(?:[^'\\\\]|\\\\.)*'/s", '?', $sql);
+        $kern = $this->zerlegen($sql)[0];
         if ($kern === "INSERT IGNORE INTO wp_options (option_name, option_value, autoload) VALUES (?, ?, ?)") {
             return wp_optionen_aendern(function (array &$o) use ($t) {
                 if (array_key_exists($t[0], $o)) return 0;
@@ -110,7 +127,7 @@ class Wpdb_Nachbau {
     public function get_results($sql, $art = null) {
         $sql = (string)$sql;
         $t = $this->teile($sql);
-        $kern = preg_replace("/'(?:[^'\\\\]|\\\\.)*'/s", '?', $sql);
+        $kern = $this->zerlegen($sql)[0];
         if (!preg_match('/^SELECT option_name, option_value FROM wp_options WHERE option_name LIKE \? ORDER BY option_id ASC LIMIT (\d+)$/', $kern, $m)) throw new RuntimeException('Nachbau kennt diese Anweisung nicht: ' . $kern);
         $re = $this->muster($t[0]);
         $out = [];
@@ -123,7 +140,7 @@ class Wpdb_Nachbau {
     public function get_var($sql) {
         $sql = (string)$sql;
         $t = $this->teile($sql);
-        $kern = preg_replace("/'(?:[^'\\\\]|\\\\.)*'/s", '?', $sql);
+        $kern = $this->zerlegen($sql)[0];
         if ($kern !== 'SELECT COUNT(*) FROM wp_options WHERE option_name LIKE ?') throw new RuntimeException('Nachbau kennt diese Anweisung nicht: ' . $kern);
         $re = $this->muster($t[0]);
         return (string)count(array_filter(array_keys(wp_optionen()), function ($name) use ($re) { return preg_match($re, (string)$name) === 1; }));
@@ -158,6 +175,17 @@ function wp_enqueue_script(...$a) {}
 const HOUR_IN_SECONDS = 3600;
 const DAY_IN_SECONDS = 86400;
 function home_url($pfad = '') { return 'https://www.example.org' . $pfad; }
+function get_bloginfo($was = '') { return 'Praxis Beispiel'; }
+/** Adresse der aktuellen Seite mit bzw. ohne einen Abfrageteil (nur Name und Wert, wie WordPress mit zwei Argumenten). */
+function add_query_arg($n, $w) { $u = (string)($GLOBALS['wp_seite'] ?? '/stellen/'); $u = remove_query_arg($n, $u); return $u . (strpos($u, '?') === false ? '?' : '&') . rawurlencode((string)$n) . '=' . rawurlencode((string)$w); }
+function remove_query_arg($n, $u = null) {
+    $u = (string)($u ?? ($GLOBALS['wp_seite'] ?? '/stellen/'));
+    $teile = explode('?', $u, 2);
+    if (!isset($teile[1])) return $u;
+    parse_str($teile[1], $q);
+    unset($q[$n]);
+    return $teile[0] . ($q ? '?' . http_build_query($q) : '');
+}
 // Kurzlebige Werte wie WordPress (hier in den Optionen, mit Ablaufzeit).
 function get_transient($n) { $t = get_option('_transient_' . $n, null); return is_array($t) && $t[1] > time() ? $t[0] : false; }
 function set_transient($n, $w, $dauer = 0) { return update_option('_transient_' . $n, [$w, time() + ($dauer ?: 31536000)]); }

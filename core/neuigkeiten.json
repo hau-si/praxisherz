@@ -1,5 +1,145 @@
 [
   {
+    "version": "0.22.0-beta.315",
+    "punkte": [
+      {
+        "titel": "Patient überall gleich",
+        "text": "Der Patient steht in allen Modulen gleich oben: rot mit Herz, wenn er aus T2med kommt, blau „Telefonbuch“, wenn Sie ihn im Telefonbuch gewählt haben, grau „Von Hand“. Ein Klick auf das linke Feld öffnet die Akte, die Mülltonne rechts nimmt den Patienten heraus. Ohne Patienten suchen Sie ihn direkt in der Karte.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.314",
+    "punkte": [
+      {
+        "titel": "Patient zum Telefon-Anliegen wählen",
+        "text": "Kommen bei einem Anliegen mehrere Patienten in Frage, wählen Sie den richtigen mit „Diesen wählen“ oder suchen ihn im Telefonbuch – mit demselben Suchfeld wie in Dokumente. Der gewählte Patient gilt dann für den Akteneintrag.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Warteschlange mit einem Klick",
+        "text": "Auf der Startseite des Telefons schaltet ein Schalter Ihr Telefon an der Warteschlange an oder ab – auch mit Sprachmenü und Rufgruppen.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.313",
+    "punkte": [
+      {
+        "titel": "Telefone klingeln gleichzeitig oder nacheinander",
+        "text": "Unter Telefon → Rufgruppen legen Admins fest, ob bei einem Anruf alle Telefone gleichzeitig klingeln oder nacheinander. Die Reihenfolge lässt sich verschieben, und für jedes Telefon stellen Sie ein, wie viele Sekunden es klingelt, bevor das nächste dran ist.",
+        "link": "/telefon/rufgruppen#klingeln",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Telefone zeigen wieder ihren Zustand",
+        "text": "Auf der Startseite des Telefons standen alle Telefone auf „nicht angemeldet“, auch wenn sie liefen. Jetzt erscheinen sie wieder als frei, klingelt oder im Gespräch.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.312",
+    "punkte": [
+      {
+        "titel": "Anruf am Arbeitsplatz: Akte mit einem Klick öffnen",
+        "text": "Klingelt das Telefon an Ihrem Arbeitsplatz und kennt Praxisherz die Nummer aus dem Telefonbuch, erscheint am PC rechts unten ein kleines Fenster mit „Akte öffnen“. Haben bis zu drei Patienten dieselbe Nummer, wählen Sie dort den richtigen aus. Dazu muss dem Arbeitsplatz unter Telefon → Anrufe „Mein Telefon“ zugeordnet sein; der Praxisherz-Agent zeigt das Fenster unter Windows.",
+        "link": "/telefon/einstellungen?b=verzeichnis",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.311",
+    "punkte": [
+      {
+        "titel": "Lehrpraxis: Anmeldung nur mit E-Mail-Adresse",
+        "text": "Für die Anmeldung zur Lehrpraxis genügt beim Schicken des Fragebogens die E-Mail-Adresse. Name, Anschrift und alles Weitere fragt der Bogen; ein Geburtsdatum ist nicht nötig. Die Anmeldung erscheint danach von selbst unter Personal → Team → Lehrpraxis als Anfrage.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.310",
+    "punkte": [
+      {
+        "titel": "Stellen ausschreiben und Bewerbungen begleiten",
+        "text": "Unter Personal → Team → Bewerbungen schreiben Sie Stellen aus (mit Vorlagen) und sehen alle Bewerbungen mit ihrem Stand – vom Eingang über Gespräch und Probearbeiten bis zur Einstellung. Antworten schicken Sie per E-Mail aus Vorlagen, „Einstellen“ legt die Personalakte an. Den Text für Jobbörsen kopieren Sie mit einem Klick.",
+        "link": "/personal/team?ansicht=bewerbungen",
+        "modul": "personal"
+      },
+      {
+        "titel": "Stellen und Bewerbungsformular auf der Homepage",
+        "text": "Stellen mit dem Haken „Auf der Homepage zeigen“ erscheinen mit dem Kurzcode [praxisherz_stellen] auf Ihrer Homepage – mit Angaben für die Google-Jobsuche und einem verschlüsselten Bewerbungsformular für Lebenslauf und Zeugnisse.",
+        "link": "/homepage/einrichtung#stellen",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.309",
+    "punkte": [
+      {
+        "titel": "Schweigepflicht am Pad unterschreiben",
+        "text": "In der Personalakte (Reiter Dokumente) und bei Praktikanten der Lehrpraxis: Ein Klick schickt die Erklärung zu Schweigepflicht und Datenschutz ans Unterschriftenpad. Das unterschriebene PDF landet von selbst in der Akte. Den Wortlaut passen Sie in der Signatur unter Vorlagen an.",
+        "link": "/personal/team?ansicht=lehrpraxis",
+        "modul": "personal"
+      },
+      {
+        "titel": "Praktikanten im Urlaubsplan",
+        "text": "Unter Urlaub → Urlaubsplan lassen sich die Praktikanten der Lehrpraxis zuschalten – als eigene Zeilen, ohne dass sie zur Besetzung zählen.",
+        "link": "/personal/urlaub",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.308",
+    "punkte": [
+      {
+        "titel": "Lehrpraxis: Anmeldung per Fragebogen",
+        "text": "Schicken Sie Bewerberinnen und Bewerbern den Fragebogen „Anmeldung Lehrpraxis“: Sie kreuzen dort ihre Wunschwochen an – angeboten werden nur freie Wochen. Die Anfrage erscheint unter Team → Lehrpraxis, Sie bestätigen oder sagen ab. Das Muster zuerst unter Fragebogen → Vorlagen einschalten.",
+        "link": "/personal/team?ansicht=lehrpraxis",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.307",
+    "punkte": [
+      {
+        "titel": "Personal: Lehrpraxis",
+        "text": "Blockpraktikum, Famulatur und PJ planen: Kalender mit Praxisurlaub und belegten Zeiten, höchstens eine Person gleichzeitig (einstellbar), Zusage mit Praxisinfos per E-Mail, Bewertungsbogen und Rechnung als PDF, Archiv. Praktikanten stehen nicht im Team und stempeln nicht.",
+        "link": "/personal/team?ansicht=lehrpraxis",
+        "modul": "personal"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.306",
+    "punkte": [
+      {
+        "titel": "Zeiterfassung: Protokoll und Rohbuchungen",
+        "text": "Jeder Stempel – auch Pausen – wird unveränderlich festgehalten. Unter Team → Zeiten sehen Sie alle Änderungen eines Monats und können Rohbuchungen und Protokoll als Tabelle herunterladen. Nachträgliche Eingriffe in die Datenbank fallen auf.",
+        "link": "/personal/team?ansicht=zeiten#protokoll",
+        "modul": "personal"
+      },
+      {
+        "titel": "Homepage: Liste der Praxisurlaube",
+        "text": "Mit dem Kurzcode [praxisherz_urlaube] zeigt Ihre Homepage alle Urlaube der nächsten zwölf Monate mit Vertretung als Liste. Den Kurzcode finden Sie bei der Öffnungszeiten-Karte.",
+        "link": "/homepage/oeffnungszeiten",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.303",
     "punkte": [
       {

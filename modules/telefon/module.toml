@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.106"
+version = "0.1.0-beta.113"
 core_api = "8"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung bereit: Gefaxt wird im Modul Dokumente (Posteingang und Ausgang)."
 
@@ -105,15 +105,11 @@ id = "statistik"
 label = "Telefon: Anrufstatistik sehen (ohne Nummern und Namen)"
 
 [[starters]]
-schema = "praxisherz-telefonverzeichnis"
-label = "Telefonverzeichnis aus T2med laden"
-
-[[starters]]
-schema = "praxisherz-telefon"
+aktion = "telefon"
 label = "Akteneintrag aus Telefon"
 
 [[starters]]
-schema = "praxisherz-sms"
+aktion = "telefon-sms"
 label = "SMS an Patienten"
 
 [[connections]]
@@ -134,6 +130,11 @@ required = false
 [[connections]]
 id = "ki"
 purpose = "Anliegen von einem KI-Anbieter der Basis zusammenfassen und Aufnahmen in Text umwandeln lassen (nie Name oder Nummer)"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Klingelt das Telefon eines Arbeitsplatzes, bietet der Praxisherz-Agent dort die Akte des Anrufers an"
 required = false
 
 [[connections]]

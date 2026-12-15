@@ -44,16 +44,17 @@ final class Modules {
     public function rights(string $id): array { return $this->modules[$id]['rights'] ?? []; }
 
     /**
-     * @return list<array{modul:string,pfad:string,schema:string,label:string}> Startkontexte der Module ([[starters]] in module.toml),
-     * nach Schema sortiert.
+     * @return list<array{modul:string,pfad:string,aktion:string,label:string}> Einstiege aus T2med ([[starters]] in module.toml:
+     * praxisherz://?aktion=<aktion>&…), nach Aktion sortiert.
      */
     public function starters(): array {
         $out = [];
         foreach ($this->modules as $id => $m) foreach ($m['starters'] ?? [] as $s) {
-            $schema = (string)$s['schema'];
-            $out[] = ['modul' => $id, 'pfad' => (string)($m['web']['path'] ?? ''), 'schema' => $schema, 'label' => (string)$s['label']];
+            $aktion = (string)($s['aktion'] ?? '');
+            if ($aktion === '') continue;
+            $out[] = ['modul' => $id, 'pfad' => (string)($m['web']['path'] ?? ''), 'aktion' => $aktion, 'label' => (string)$s['label']];
         }
-        usort($out, fn($a, $b) => $a['schema'] <=> $b['schema']);
+        usort($out, fn($a, $b) => $a['aktion'] <=> $b['aktion']);
         return $out;
     }
 

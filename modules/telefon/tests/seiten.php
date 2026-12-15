@@ -302,6 +302,24 @@ check(str_contains(aufruf($dir, '/telefon/', 'rufgruppen'), '/telefon/rufgruppen
 $o = aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'rufgruppe-schalten', 'praxisherz-csrf' => $csrf, 'gruppe' => 'normal', 'nummer' => '202', 'an' => '0', 'revision' => 'r1:x:1']);
 check(str_contains($o, 'class="error"'), 'Schalten ohne Anlage meldet Fehler');
 check(str_contains(aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'rufgruppen-speichern', 'praxisherz-csrf' => $csrf]), 'nur Admins'), 'Standards nur Admin');
+// Klingeln gleichzeitig oder nacheinander (Wunsch des Nutzers 14.12.2026): nur Admin, Reihenfolge und Sekunden aus der Liste.
+$o = aufruf($dir, '/telefon/rufgruppen', '', 'admin');
+check(str_contains($o, 'Klingeln in „Normal“') && str_contains($o, 'noch Rufstufen') && str_contains($o, 'name="sekunden[]"') && str_contains($o, 'data-tf-reihe-hoch'), 'Karte Klingeln für Admins');
+check(!str_contains(aufruf($dir, '/telefon/rufgruppen', 'rufgruppen'), 'klingeln-speichern'), 'Karte Klingeln nicht für MFA');
+check(str_contains(aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'klingeln-speichern', 'praxisherz-csrf' => $csrf, 'art' => 'gleichzeitig']), 'nur Admins'), 'Klingeln nur Admin');
+$reihe = array_reverse(array_map('strval', array_column(array_filter(json_decode((string)file_get_contents("$dir/daten/anlage.json"), true)['nebenstellen'], fn($n) => !empty($n['warteschlange'])), 'nummer')));
+check(count($reihe) >= 2, 'Telefone für die Reihe');
+$o = aufruf($dir, '/telefon/rufgruppen', '', 'admin', ['aktion' => 'klingeln-speichern', 'praxisherz-csrf' => $csrf, 'art' => 'nacheinander', 'nummer' => $reihe, 'sekunden' => array_fill(0, count($reihe), '12')]);
+$kl = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true)['kienzlefon']['klingeln'] ?? [];
+check(str_contains($o, 'klingeln jetzt nacheinander') && ($kl['art'] ?? '') === 'nacheinander' && array_column($kl['reihe'], 'nummer') === $reihe
+    && str_contains((string)file_get_contents("$dir/daten/asterisk/etc/queues-kfx.conf"), 'timeout=' . (12 * count($reihe)) . "\n")
+    && str_contains((string)file_get_contents("$dir/daten/asterisk/etc/extensions-kienzlefon.conf"), 'Gosub(ph-klingeln,${EXTEN},1)'), 'Klingeln nacheinander gespeichert');
+$o = aufruf($dir, '/telefon/rufgruppen', '', 'admin');
+check(str_contains($o, '>nacheinander</span>') && !str_contains($o, 'Rufstufe') && strpos($o, 'name="nummer[]" value="' . $reihe[0] . '"') < strpos($o, 'name="nummer[]" value="' . $reihe[1] . '"'), 'Reihe in gespeicherter Reihenfolge, ohne Rufstufen');
+$o = aufruf($dir, '/telefon/rufgruppen', '', 'admin', ['aktion' => 'klingeln-speichern', 'praxisherz-csrf' => $csrf, 'art' => 'nacheinander', 'nummer' => $reihe, 'sekunden' => array_fill(0, count($reihe), '2')]);
+check(str_contains($o, 'class="error"') && str_contains($o, '5 bis 120 Sekunden'), 'Zu kurze Zeit abgelehnt');
+$o = aufruf($dir, '/telefon/rufgruppen', '', 'admin', ['aktion' => 'klingeln-speichern', 'praxisherz-csrf' => $csrf, 'art' => 'gleichzeitig', 'nummer' => $reihe, 'sekunden' => array_fill(0, count($reihe), '12')]);
+check(str_contains($o, 'gleichzeitig') && !str_contains((string)file_get_contents("$dir/daten/asterisk/etc/extensions-kienzlefon.conf"), 'ph-klingeln'), 'Klingeln gleichzeitig');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'sprachmenue-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1', 'tts' => 'piper']);
 check(str_contains((string)file_get_contents("$dir/daten/asterisk/etc/manager_kienzlefon_control.conf"), 'ausgeschaltet') && !is_file("$dir/daten/kienzlefon/control-ami.json"), 'Rufgruppen wieder aus');
 // Tonaufnahmen anhören (Spool von Kienzlefon nachgestellt), endgültiges Löschen entfernt sie.
@@ -388,10 +406,11 @@ check(str_contains(aufruf($dir, '/telefon/sms?nr=4711', 'vorgaenge,patienten'), 
 $o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge', 'benutzer', ['aktion' => 'antworttexte-speichern', 'praxisherz-csrf' => $csrf, 'kuerzel' => 'TEL', 'id' => [''], 'titel' => ['Neu'], 'art' => ['rezept'], 'text' => ['{{anrede}}, fertig.']]);
 check(str_contains($o, 'Antworttexte gespeichert.') && str_contains((string)file_get_contents("$dir/daten/antworttexte.json"), 'fertig'), 'Antworttexte speichern: ' . substr($o, -300));
 $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
-check(str_contains($o, 'Patienten aus T2med (Telefonverzeichnis)') && str_contains($o, 'praxisherz-telefonverzeichnis://'), 'Einstellungen Telefonverzeichnis');
-check(str_contains($o, 'vorübergehend ausgesetzt'), 'Hinweis: Laden ausgesetzt, solange mit T2med nicht geklärt');
+check(str_contains($o, 'Patienten aus T2med (Telefonverzeichnis)') && !str_contains($o, 'praxisherz-telefonverzeichnis') && !str_contains($o, 'praxisherz://'), 'Einstellungen Telefonverzeichnis ohne früheren Aufruf');
+check(str_contains($o, 'nicht vorgesehen') && str_contains($o, 'CSV-Liste'), 'Hinweis: nur CSV-Liste, kein Abgleich mit T2med');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-speichern', 'praxisherz-csrf' => str_repeat('a', 32), 'ortsvorwahl' => '030', 'anrufername' => '1']);
 check(str_contains($o, 'Gespeichert') && str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '"030"'), 'Ortsvorwahl speichern');
+check(str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '"anrufakte":false') && str_contains(aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin'), 'name="anrufakte"'), 'Akte am PC anbieten: Schalter');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', 'patienten', 'benutzer', ['aktion' => 'verzeichnis-loeschen', 'praxisherz-csrf' => str_repeat('a', 32)]), '#CODE=403') && str_contains(aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'verzeichnis-loeschen', 'praxisherz-csrf' => str_repeat('a', 32)]), 'nur Admins'), 'Verzeichnis löschen nur Admin');
 // Statistik und Telefonverzeichnis mit vorhandenen Datenbanken (nur lesend geöffnet, unter open_basedir)
 mkdir("$dir/daten/statistik", 0700, true);
@@ -423,7 +442,7 @@ $arzt = ['PRAXISHERZ_BENUTZER' => 'drbeispiel'] + $personen;
 $id = '20261126_091400_000001';
 $o = aufruf($dir, '/telefon/', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check($rc === 0 && str_contains($o, 'Rücksprache mit Arzt') && str_contains($o, '<option value="drbeispiel" selected>Dr. med. Erika Beispiel</option>') && !str_contains($o, 'value="mfa2"'), 'Rücksprache: nur Ärzte zur Wahl');
-check(str_contains($o, 'class="tf-patient"') && str_contains($o, 'Mustermann, Max') && str_contains($o, 'data-akte="4711"') && !str_contains($o, 'Mustermann, Maria') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
+check(str_contains($o, 'class="tf-patient"') && str_contains($o, 'Max Mustermann') && str_contains($o, 'data-pk-nummer="4711"') && str_contains($o, 'pk-marke pk-akte neutral buch') && !str_contains($o, 'Maria Mustermann') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
 check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', [], 0, $personen), 'class="tf-patient"'), 'Patientenkasten nur mit Recht patienten');
 $o = aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-ruecksprache', 'praxisherz-csrf' => $csrf, 'id' => $id, 'an' => 'mfa2', 'frage' => 'x'], 0, $personen);
 check(str_contains($o, 'Bitte auswählen, an wen'), 'Rücksprache nur an Ärzte');

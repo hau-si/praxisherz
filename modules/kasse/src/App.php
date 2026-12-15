@@ -244,9 +244,9 @@ final class App {
         $gezeigt = array_map([self::class, 'diagnosticAddress'], array_slice($erlaubt, 0, 5));
         throw new Problem(implode("\n", [
             'T2med hat eine FHIR-Adresse übergeben, die hier nicht freigegeben ist.',
-            'Von t2med (fhirBasisUrl): ' . self::diagnosticAddress($adresse),
+            'Von t2med (FHIRBasisUrl): ' . self::diagnosticAddress($adresse),
             'Im Server erlaubt (launch_urls): ' . implode(', ', $gezeigt),
-            'Bitte unter Einrichtung → T2med bei „Erlaubte fhirBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
+            'Bitte unter Einrichtung → T2med bei „Erlaubte FHIRBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
         ]));
     }
 
@@ -332,7 +332,7 @@ final class App {
             'manual' => $manuell,
             'ohne_akte' => self::ohneAkte($visit),
             // gedruckte Rechnung: Zahlung geht über die Anmeldung ohne Aufruf aus der Akte in T2med (Einstellung, Zugang der Basis)
-            'akte_ohne_aufruf' => $visit['patient_id'] === 'inbox' && $this->ohneAkteZugang() !== null,
+            'akte_ohne_aufruf' => ($visit['patient_id'] === 'inbox' || (self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '')) && $this->ohneAkteZugang() !== null,
             // Einstellung: nach erfolgreicher Zahlung ohne Klick in T2med eintragen (app.js autoDokument)
             'auto_dokument' => $this->config->get('fhir', 'auto_document', false) === true,
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
@@ -902,9 +902,12 @@ final class App {
             $gueltig = $tag !== false && $tag->format('Y-m-d') === $geburt && $geburt <= date('Y-m-d');
             if (!$gueltig) throw new Problem('Bitte ein gültiges Geburtsdatum angeben.');
         }
+        // Patientennummer nur mit Patient aus dem Telefonbuch (Patientenwahl der Basis): dann geht die Zahlung über den automatischen Abgleich in die Akte.
+        $nummer = ltrim(trim(self::string($input, 'patient_nummer', 12, false)), '0');
+        if ($nummer !== '' && (!preg_match('/^[1-9][0-9]{0,11}$/D', $nummer) || $geburt === '')) $nummer = '';
         $this->db->query(
-            'UPDATE visits SET patient_name=?, patient_birthdate=? WHERE id=? AND completed_at IS NULL AND NOT EXISTS (SELECT 1 FROM payments WHERE visit_id=visits.id)',
-            [$name, $geburt, $visit['id']]
+            'UPDATE visits SET patient_name=?, patient_birthdate=?, patient_nummer=? WHERE id=? AND completed_at IS NULL AND NOT EXISTS (SELECT 1 FROM payments WHERE visit_id=visits.id)',
+            [$name, $geburt, $nummer, $visit['id']]
         );
     }
 
@@ -2077,9 +2080,10 @@ final class App {
             // Ohne Patientenakte gibt es nichts zu schreiben, nur abzuschließen. Rechnungen aus dem Eingang ohne Aufruf aus T2med
             // (nur gedruckt) gehen mit der Einstellung „Zahlung ohne Aufruf aus der Akte eintragen“ über die Anmeldung der Basis in die Akte.
             $tokenOhneAkte = null;
-            if ($visit['patient_id'] === 'inbox' && ($zugang = $this->ohneAkteZugang()) !== null) {
+            $ausBuch = self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '' && (string)$visit['patient_birthdate'] !== '';
+            if (($visit['patient_id'] === 'inbox' || $ausBuch) && ($zugang = $this->ohneAkteZugang()) !== null) {
                 try {
-                    $visit = ['context_id' => $this->inboxKontext($visit, $zugang)] + $visit;
+                    $visit = ['context_id' => $ausBuch ? $this->buchKontext($visit, $zugang) : $this->inboxKontext($visit, $zugang)] + $visit;
                 } catch (\Throwable $fehler) {
                     if ($fehler instanceof \Error) throw $fehler;
                     return $this->manuellMitHinweis($zeile, 'Nicht in T2med eingetragen: ' . $fehler->getMessage() . ' Bitte die Zahlung in der Akte von Hand dokumentieren.');
@@ -2162,6 +2166,25 @@ final class App {
             } catch (\RuntimeException $e) {
                 $letzter = $e;
                 if (!str_contains($e->getMessage(), 'keinen Patienten')) throw $e;   // nur bei „nicht gefunden“ die andere Namensteilung versuchen
+            }
+        }
+        throw $letzter;
+    }
+
+    /**
+     * Kontext für die freie Eingabe mit Patient aus dem Telefonbuch: Suche nach Name und Geburtsdatum, es zählt nur der eine Treffer
+     * mit derselben Patientennummer (PraxisherzFhir::kontextOhneAkte prüft beides).
+     */
+    private function buchKontext(array $visit, array $zugang): string {
+        $versuche = self::namensTeile((string)$visit['patient_name']);
+        if (!$versuche) throw new \RuntimeException('Der Name lässt sich nicht in Vor- und Nachname teilen.');
+        $letzter = null;
+        foreach ($versuche as [$vor, $nach]) {
+            try {
+                return $this->kontextHolen($zugang, ['vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => (string)$visit['patient_birthdate'], 'nummer' => (string)$visit['patient_nummer']]);
+            } catch (\RuntimeException $e) {
+                $letzter = $e;
+                if (!str_contains($e->getMessage(), 'keinen Patienten')) throw $e;
             }
         }
         throw $letzter;

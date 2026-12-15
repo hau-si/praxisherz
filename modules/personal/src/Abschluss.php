@@ -322,7 +322,10 @@ final class Abschluss {
         $st = $p->prepare('DELETE FROM zeiten WHERE tag < ?');
         $st->execute([$grenze]);
         $n = $st->rowCount();
-        foreach (['zeit_aenderungen', 'zeit_antraege', 'zeit_freigaben'] as $t) $p->prepare("DELETE FROM $t WHERE tag < ?")->execute([$grenze]);
+        foreach (['zeit_antraege', 'zeit_freigaben'] as $t) $p->prepare("DELETE FROM $t WHERE tag < ?")->execute([$grenze]);
+        // Protokoll und Rohbuchungen: nur die ältesten Zeilen (nach dem Zeitpunkt des Eintrags), damit die Prüfsummenkette prüfbar bleibt.
+        foreach (array_keys(Kette::TABELLEN) as $t) Kette::kuerzen($t, (int)strtotime($grenze . ' 00:00:00'));
+        $p->exec('DELETE FROM zeit_personen WHERE id NOT IN (SELECT mitarbeiter FROM zeit_roh) AND id NOT IN (SELECT mitarbeiter FROM zeit_aenderungen)');
         $p->prepare('DELETE FROM zeit_monate WHERE monat < ?')->execute([substr($grenze, 0, 7)]);
         $p->commit();
         if ($n > 0) Speicher::einstellen('zeit_geloescht', json_encode(['zeit' => time(), 'n' => $n, 'vor' => $grenze]) ?: '');

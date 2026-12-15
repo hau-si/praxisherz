@@ -99,7 +99,7 @@ $s = aufruf($dir, $fehler, 'anna');
 check(str_contains($s, 'role="alert"') && str_contains($s, 'TT.MM.JJJJ'), 'Fehlermeldung wird angezeigt');
 check(!str_contains(aufruf($dir, '/dokumente/?fehler=Boese&s=' . str_repeat('a', 32), 'anna'), 'Boese'), 'fremde Meldung wird nicht angezeigt');
 $s = aufruf($dir, '/dokumente/?id=1&ok=gespeichert', 'anna');
-check(str_contains($s, 'KH Klinikum Beispielstadt') && str_contains($s, 'name="kurz"') && str_contains($s, "Mustermann, Max") && str_contains($s, "class=\"dk-dringend\"") && str_contains($s, 'Neue Krebsdiagnose') && str_contains($s, 'data-dk-akte="4711"')
+check(str_contains($s, 'KH Klinikum Beispielstadt') && str_contains($s, 'name="kurz"') && str_contains($s, "Mustermann, Max") && str_contains($s, "class=\"dk-dringend\"") && str_contains($s, 'Neue Krebsdiagnose') && str_contains($s, 'data-pk-nummer="4711"') && str_contains($s, 'Akte öffnen') && str_contains($s, 'title="Patient vom Dokument nehmen"')
     && str_contains($s, "Gespeichert.") && str_contains($s, "patient-karte") && str_contains($s, "data-dringend=\"1\""), 'Angaben, Patient und Dringend in der Ansicht');
 $s = aufruf($dir, '/dokumente/hinweise', 'anna');
 $h = json_decode(strstr($s, "\n#CODE", true), true)['hinweise'];
@@ -120,6 +120,15 @@ check(!str_contains($s, 'data-dk-aktionen') && !str_contains($s, 'data-dk-pkauf'
 $sa = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
     && substr_count($sa, '<details class="dk-akt">') >= 3 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-fold dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
+check(str_contains($sa, 'data-dk-psuche') && str_contains($sa, 'data-dk-psuche-feld value="Mustermann Max"') && str_contains($sa, 'data-dk-phandfelder') && str_contains($sa, 'name="quelle" value=""'), 'Patient: Suchfeld für das Telefonbuch, Felder von Hand dahinter');
+check(preg_match('/name="datum" value="2026-12-08" type="date"/', $sa) === 1, 'Datum des Dokuments als Datumsfeld (Tasten h, g, m, + und −)');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'quelle' => 'telefonbuch'])), 'ok=')
+    && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'pk-marke pk-akte neutral buch'), 'Patient aus dem Telefonbuch gewählt (blaue Karte, Akte öffnen)');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => '', 'vorname' => '', 'geburtsdatum' => '', 'nummer' => ''])), 'ok=')
+    && !str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'data-pk-nummer="4711"'), 'Mülltonne: Patient vom Dokument genommen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'quelle' => 'telefonbuch'])), 'ok='), 'wieder gewählt');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '', 'quelle' => 'telefonbuch'])), 'ok=') && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Von Hand'), 'ohne Patientennummer gilt es als von Hand');
+aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711']);
 $a = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($a, 'data-dk-lesekopf') && !str_contains($a, 'data-dk-gesehen') && str_contains($a, '<details class="card dk-karte dk-fold" data-dk-angaben>') && str_contains($a, 'data-dk-listeknopf') && str_contains($a, 'dk-weit'), 'Lesemodus der Anmeldung ohne „Gesehen“');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'an-arzt', 'id' => '1', 'arzt' => 'erika', 'frage' => 'Termin vorziehen?'])), 'ok=vorgelegt'), 'vorlegen');
@@ -163,7 +172,7 @@ check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'benennung', 'an' => '
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'id="post"') && str_contains($s, 'Noch kein Postfach eingerichtet') && str_contains($s, 'post=neu-kim') && !str_contains($s, 'späteren Version'), 'Bereich „E-Mail und KIM“ in den Einstellungen');
 $s = aufruf($dir, '/dokumente/einstellungen?post=neu-kim', 'admin');
-check(str_contains($s, 'name="mandant"') && str_contains($s, 'mail.kv.dox.kim.telematik:995') && str_contains($s, 'type="password"') && str_contains($s, 'name="alles"'), 'Formular für KIM');
+check(str_contains($s, 'name="mandant"') && str_contains($s, 'mail.akquinet.kim.telematik:995') && str_contains($s, 'type="password"') && str_contains($s, 'name="alles"'), 'Formular für KIM');
 $s = aufruf($dir, '/dokumente/einstellungen?post=neu-email', 'admin');
 check(str_contains($s, 'name="protokoll"') && str_contains($s, 'name="nutzer"') && !str_contains($s, 'name="mandant"'), 'Formular für E-Mail');
 $postfach = ['aktion' => 'post-speichern', 'post' => '', 'wahl' => 'neu-email', 'art' => 'email', 'name' => 'eFax', 'protokoll' => 'pop3', 'host' => '127.0.0.1', 'port' => '1', 'sicher' => 'ohne', 'nutzer' => 'eingang@example.org', 'passwort' => 'geheim-nur-im-test'];

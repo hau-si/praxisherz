@@ -41,12 +41,15 @@ final class PostAnsicht {
         $neu = $p['id'] === '';
         $kim = $p['art'] === 'kim';
         $pw = '<label class="dk-feld"><span>' . ($kim ? 'Passwort des KIM-Kontos' : 'Passwort (bei manchen Anbietern ein App-Passwort)') . '</span><input type="password" name="passwort" autocomplete="new-password" maxlength="300"'
-            . ($neu ? ' required' : ' placeholder="unverändert"') . '></label>';
+            . ($neu ? ($kim ? ' placeholder="leer lassen, wenn es keins gibt"' : ' required') : ' placeholder="unverändert"') . '></label>'
+            . ($kim ? '<p class="dk-klein">Bei kv.dox ist das Passwort freiwillig. Gibt es keins, das Feld leer lassen.</p>' : '')
+            . ($kim && !$neu && $p['passwort'] !== '' ? Ansicht::haken('ohne_passwort', 'Ohne Passwort abrufen (gespeichertes Passwort löschen)', false) : '');
         $f = '<input type="hidden" name="post" value="' . dk_h($p['id']) . '"><input type="hidden" name="art" value="' . $p['art'] . '"><input type="hidden" name="wahl" value="' . ($neu ? 'neu-' . $p['art'] : dk_h($p['id'])) . '">'
             . Ansicht::feld('Name in Praxisherz', 'name', $neu ? '' : (string)$p['name'], 'maxlength="40" placeholder="' . ($kim ? 'KIM' : 'E-Mail / eFax') . '"');
         if ($kim) {
             $f .= Ansicht::feld('KIM-Adresse der Praxis', 'adresse', (string)$p['adresse'], 'maxlength="120" required spellcheck="false" placeholder="praxis.beispiel@kv.dox.kim.telematik"')
-                . Ansicht::feld('Mailserver des KIM-Anbieters mit Port', 'fachdienst', (string)$p['fachdienst'], 'maxlength="120" required spellcheck="false" placeholder="mail.kv.dox.kim.telematik:995"')
+                . Ansicht::feld('Mailserver des KIM-Anbieters mit Port', 'fachdienst', (string)$p['fachdienst'], 'maxlength="120" required spellcheck="false" placeholder="' . Post::KVDOX_POP3 . '"')
+                . '<p class="dk-klein">Der Server des Anbieters in der TI, nicht das Clientmodul (bei kv.dox: ' . Post::KVDOX_POP3 . '). In T2med steht er im POP3-Benutzernamen zwischen dem ersten und dem zweiten „#“.</p>'
                 . '<div class="dk-drei">' . Ansicht::feld('Mandant', 'mandant', (string)$p['mandant'], 'maxlength="64" required spellcheck="false"')
                 . Ansicht::feld('Client-System', 'client', (string)$p['client'], 'maxlength="64" required spellcheck="false"')
                 . Ansicht::feld('Arbeitsplatz', 'platz', (string)$p['platz'], 'maxlength="64" required spellcheck="false"') . '</div>'
@@ -67,8 +70,9 @@ final class PostAnsicht {
             . Ansicht::haken('vertrauen', 'Diesem Zertifikat vertrauen', false, 'Vergleichen Sie den Abdruck mit der Anzeige am Clientmodul bzw. mit den Angaben Ihres IT-Dienstleisters. Praxisherz verbindet sich danach nur noch mit genau diesem Zertifikat.') . '</div>';
         elseif ($p['abdruck'] !== '') $f .= '<div class="dk-post-zert"><p>Gemerktes Zertifikat des Servers (SHA-256):</p><code>' . dk_h(Post::abdruckText((string)$p['abdruck'])) . '</code>' . Ansicht::haken('misstrauen', 'Gemerktes Zertifikat vergessen', false) . '</div>';
         $f .= Ansicht::haken('an', 'Dieses Postfach abrufen (jede Minute)', $neu ? true : (bool)$p['an'])
-            . Ansicht::haken('loeschen', 'Nachricht nach der Übernahme vom Server löschen', (bool)$p['loeschen'], $kim
-                ? 'Nur einschalten, wenn diese KIM-Adresse allein für Praxisherz da ist. Ruft auch T2med das Postfach ab, fehlen die Nachrichten sonst dort.'
+            . Ansicht::haken('loeschen', $kim ? 'Befunde nach der Übernahme im KIM-Postfach löschen (damit T2med sie nicht noch einmal abruft)' : 'Nachricht nach der Übernahme vom Server löschen', (bool)$p['loeschen'], $kim
+                ? 'KIM kennt keine Markierung „abgerufen“ – nur Löschen verhindert, dass T2med denselben Befund noch einmal holt. Gelöscht werden nur Arztbriefe und KIM-Mails, aus denen ein Dokument im Posteingang entstanden ist. '
+                    . 'Rückmeldungen (eAU, eEB, Abrechnung), DMP, Labordaten und alles mit anderer Dienstkennung bleiben unberührt für T2med liegen.'
                 : 'Nur einschalten, wenn das Postfach allein für Praxisherz da ist. Gelöscht werden nur Nachrichten, aus denen ein Dokument übernommen wurde.');
         if ($neu) $f .= Ansicht::haken('alles', 'Auch Nachrichten übernehmen, die jetzt schon im Postfach liegen', false, 'Ohne Haken kommt nur, was ab jetzt eingeht.');
         $f .= '<div class="dk-zeile"><button class="button primary">Speichern und prüfen</button> <a class="button secondary" href="' . dk_h(Ansicht::u('/einstellungen')) . '#post">Abbrechen</a></div>';
@@ -97,9 +101,9 @@ final class PostAnsicht {
             . 'Postfächer bei Microsoft 365 gehen so nicht (Microsoft erlaubt dort keine Anmeldung mit Passwort mehr).</p>'
             . '<h4>KIM</h4><p>Praxisherz holt die Nachrichten beim KIM-Clientmodul im Praxisnetz ab (z. B. von kv.dox); das Clientmodul entschlüsselt sie über Konnektor und Praxisausweis. '
             . 'Nötig sind: KIM-Adresse und Passwort, der Mailserver des Anbieters mit Port, die Adresse und der POP3-Port des Clientmoduls und der Aufrufkontext des Konnektors.</p>'
-            . '<p><strong>Ruft auch T2med dieses KIM-Postfach ab,</strong> lassen Sie „löschen“ aus. Praxisherz liest dann nur mit und muss vor T2med abrufen: Stellen Sie in T2med das Abrufintervall für KIM auf einige Minuten. '
-            . 'Was T2med vorher abholt und löscht, sieht Praxisherz nicht. Unabhängig davon sind Sie mit einer zweiten KIM-Adresse nur für Praxisherz.</p>'
-            . '<p>Rückmeldungen zur eAU, Abrechnung und ähnliche Dienste überspringt Praxisherz; sie gehören in die Praxissoftware.</p></div></details>'
+            . '<p><strong>Ruft auch T2med dieses KIM-Postfach ab:</strong> Praxisherz übernimmt nur Befunde (Arztbriefe und KIM-Mails mit PDF oder Bild) und löscht sie danach im Postfach, '
+            . 'damit sie in T2med nicht doppelt ankommen (Haken „Befunde … löschen“). Rückmeldungen zur eAU und eEB, Abrechnung, DMP, Labordaten (LDT) und Nachrichten mit anderer Dienstkennung lässt Praxisherz liegen; die holt T2med wie bisher. '
+            . 'Praxisherz muss vor T2med abrufen: Stellen Sie in T2med das Abrufintervall für KIM auf einige Minuten. Was T2med vorher abholt, kommt dort an und zusätzlich im Posteingang.</p></div></details>'
             . '</div></details>';
     }
 }

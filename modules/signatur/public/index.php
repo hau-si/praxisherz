@@ -333,6 +333,17 @@ try {
             $fehler = $e->getMessage();
         }
     }
+    // Erklärung aus dem Modul Personal (Datenschutz, Schweigepflicht): Auftrag einlösen und gleich ans Pad des Arbeitsplatzes.
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && is_string($_GET['personal'] ?? null) && $rel === '/') {
+        if (!$darfVorgang) $fehler = 'Für Unterschriften am Pad fehlt das Recht „Vorgänge anlegen“ im Modul Signatur.';
+        else try {
+            $platz = (string)($k->arbeitsplatz()['name'] ?? '');
+            $pad = 0;
+            foreach (Seite::pads(true) as $p) if ($platz !== '' && (string)$p['arbeitsplatz'] === $platz) { $pad = (int)$p['id']; break; }
+            [, $meldung] = \PraxisherzSignatur\Personalauftrag::einloesen((string)$_GET['personal'], $k->benutzer(), $k->praxis(), null, $pad);
+        } catch (InvalidArgumentException | RuntimeException $e) { $fehler = $e->getMessage(); }
+    }
+    \PraxisherzSignatur\Personalauftrag::aufraeumen();
     if ($k->istAdmin() && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') Ansicht::$padBearbeiten = (int)($_GET['pad'] ?? 0);
     Ansicht::$editorVorlage = (string)($_GET['vorlage'] ?? '');
     Seite::aufraeumen();

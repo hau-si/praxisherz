@@ -1,5 +1,76 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.113
+
+- **Aufruf aus T2med über `praxisherz://?aktion=telefon` bzw. `telefon-sms` (Rückmeldung von T2med vom 15.12.2026).** Braucht Basis 0.22.0-beta.316.
+- **Telefonverzeichnis nur noch per CSV-Import (Wahl des Nutzers):** Das Laden aller Patienten über die FHIR-Schnittstelle entfällt, T2med bietet keine Abfrage geänderter Patienten. Bereits geladene Einträge bleiben bis zum nächsten Import oder „Patienten löschen“. Nur mit Tests geprüft.
+
+## 0.1.0-beta.112
+
+- **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Im Anliegen steht der gewählte oder eindeutig erkannte Patient aus dem Telefonbuch als blaue Karte „Telefonbuch“ (Klick öffnet die Akte, Mülltonne = Wahl aufheben); kein rotes T2med-Herz mehr für Telefonbuch-Daten, auch nicht beim Akteneintrag ohne Aufruf aus der Akte. Mehrere Treffer bleiben eine Liste mit „Diesen wählen“. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.
+
+## 0.1.0-beta.111
+
+- **Patient zum Anliegen wählen (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt, gleiche Auswahl wie in Dokumente):** Kommen mehrere Patienten
+  in Frage oder passt keiner, steht an jedem Treffer „Diesen wählen“, darunter das Suchfeld der Basis über das Telefonbuch (`Praxisherz.telefonbuchSuche`,
+  Name, Geburtsdatum oder Patientennummer, Pfeiltasten und Enter). Die Wahl steht am Anliegen (`Vorgaenge::patientWaehlen|gewaehlt`, Aktion `vorgang-patient`,
+  Rechte `vorgaenge` und `patienten`; im Stand nur verschlüsselt mit Zweck `vorgaenge-patient`, dazu wer und wann; Kommentar „Patient gewählt …“),
+  „Wahl aufheben“ und „Anderen Patienten wählen“. Für den Akteneintrag entscheidet dann die Patientennummer: die in T2med geöffnete Akte muss dieselbe
+  Nummer haben (`Akte::passtZu`), ohne Aufruf aus der Akte gilt der gewählte Patient (`Akte::ohneAkteTreffer(…, $gewaehlt)`). Regeln zentral in
+  `docs/MODUL-GESTALTUNG.md` („Patient wählen – gemeinsame Regeln“).
+- **Warteschlange an/ab auf der Startseite (Fehler vom Nutzer gemeldet 14.12.2026):** Mit Sprachmenü trägt Kienzlefon die Telefone als
+  `Local/<n>@kienzlefon-queue-member` in die Warteschlange ein; Knopf, Taste `*40`, Lampe der Taste und das Wieder-Abmelden nach einem Neustart nahmen
+  `PJSIP/<n>` und griffen deshalb nicht. Jetzt liest `Anrufe::mitglied` die eingetragene Schnittstelle aus der Anlage, der Wählplan nimmt
+  `ws_schnittstelle` (`lib/anlage.py`) und `telefon-ereignisse` die Schnittstelle aus dem Ereignis. Auf der Startseite steht ein Schalter
+  „Warteschlange“ (angemeldet | abgemeldet | nicht eingetragen); steht das Telefon gar nicht in der Warteschlange, nimmt „Anmelden“ es auf – mit
+  Rufgruppen über die Gruppe „Normal“ (nur wenn dort zugelassen), sonst direkt bis zum nächsten Neustart der Anlage.
+- Tests: `tests/antworten.php`, `tests/telefon.php`, `tests/test_anlage.py`, `tests/test_t2med.py`, `tests/test_sprachmenue.py` (echtes Asterisk mit dem
+  Steuerungsdienst: Pause über den Browser-Weg und Taste `*40`). **Nicht mit echtem Telefon und nicht auf der VM geprüft.**
+
+## 0.1.0-beta.110
+
+- **Startseite: Telefone standen immer auf „nicht angemeldet“ (Fehler vom Nutzer gemeldet 14.12.2026):** Die Abfrage `DeviceStateList` braucht das
+  Asterisk-Modul `res_manager_devicestate`, das die Anlage nicht lud. Es steht jetzt in der Modulliste; eine laufende Anlage lädt neu aufgenommene
+  Module beim nächsten Anwenden der Einstellungen (auch nach dem Update) nach. Fehlt die Antwort trotzdem, gilt der Gerätezustand aus der Warteschlange.
+- **Klingeln gleichzeitig oder nacheinander (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Neue Karte „Klingeln in „Normal““ auf der Seite
+  Rufgruppen (nur Admins): alle Telefone gleichzeitig oder nacheinander. Nacheinander: Reihenfolge per Ziehen, Pfeilknöpfen oder Alt + Pfeil, je Telefon
+  5 bis 120 Sekunden bis zum nächsten (zusammen höchstens 600), danach beginnt die Reihe von vorn; auf Wunsch klingeln die früheren Telefone weiter.
+  Die bisherigen Rufstufen gelten bis zum ersten Speichern und werden dann auf 0 gesetzt. ROT klingelt weiter überall gleichzeitig.
+- Tests `tests/test_anlage.py` (`test_klingeln`), `tests/test_sprachmenue.py` (Wählplan und `DeviceStateList` mit echtem Asterisk), `tests/telefon.php`,
+  `tests/seiten.php`. **Nicht mit echten Telefonen und nicht auf der VM geprüft.**
+
+## 0.1.0-beta.109
+
+- **Telefonbuch mit E-Mail-Adresse (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Beim Einlesen der CSV-Liste aus T2med speichert das
+  Telefonbuch zu Patientennummer, Vorname, Nachname, Geburtsdatum und Telefonnummern jetzt auch die E-Mail-Adresse (Spalte „E-Mail“, auch
+  „E-Mail-Adresse“; nur gültige Adressen, klein geschrieben). Spalte `patienten.email` (Fassung 3 der Datei `t2med/patienten.sqlite`), Feld
+  „E-Mail-Adresse“ am Patienten im Telefonbuch (von Hand änderbar).
+- Abgleich: Die E-Mail-Adresse zählt beim Vergleich mit. Zusammenführen nimmt die Adresse aus T2med; fehlt sie dort, bleibt die eigene. Patienten
+  ohne Adresse in der Liste gelten nicht als geändert (Prüfsumme wie bisher). Die Patientenwahl der anderen Module liefert weiter keine Kontaktdaten.
+- Nicht mit einer echten Liste aus T2med geprüft (Spaltenname „E-Mail“ wie im Testbeispiel), nicht auf der VM.
+
+## 0.1.0-beta.108
+
+- **Akte des Anrufers am Arbeitsplatz (Wunsch des Nutzers 14.12.2026; keine Entwürfe gezeigt):** Klingelt ein Telefon, das unter „Anrufe“ →
+  „Mein Telefon“ einem Arbeitsplatz zugeordnet ist (`plaetze.json`, Schlüssel `@<Arbeitsplatz>`), sucht `lib/telefon-ereignisse` die Nummer im
+  Telefonbuch (nur Patienten, Nummernschlüssel wie `anrufername.agi`). Passen ein bis drei Patienten, legt die Klasse `Anrufhinweise` je Arbeitsplatz
+  eine Datei in den Ordner der neuen Verbindung `arbeitsplatz` der Basis (ab 0.22.0-beta.312); der Praxisherz-Agent (ab 2.8.4) zeigt dort
+  „Akte öffnen“ bzw. die Auswahl. Mehr Treffer oder unbekannte Nummer: nichts. Die Datei verschwindet, wenn woanders abgenommen
+  (`DialEnd` ≠ ANSWER) oder aufgelegt wird (`Hangup`), spätestens nach 15 Minuten. Der AMI-Zugang `praxisherz-ereignisse` liest dafür auch `call`.
+- Einstellung „Akte des Anrufers am PC anbieten“ unter Einstellungen → Telefonverzeichnis (`anrufakte`, Vorgabe an).
+- Nach dem Update: `sudo bash installer/install.sh` (Ordner und Rechte), die Anlage übernimmt den geänderten AMI-Zugang beim nächsten Anwenden der
+  Einstellungen. Tests `tests/test_t2med.py` (Klasse `AnrufAmArbeitsplatz`), `tests/seiten.php`. **Nicht mit echtem Telefon, Windows oder auf der VM geprüft**;
+  ob Asterisk bei Anrufen über die Warteschlange in `DialBegin` die Nummer des Anrufers meldet, ist nur aus der Beschreibung von Asterisk abgeleitet.
+
+## 0.1.0-beta.107
+
+- **Filter der Anliegen wirken wieder (Fehler vom Nutzer gemeldet 14.12.2026):** Suchfeld und Art-Knöpfe blendeten die Zeilen nicht aus,
+  weil `a.vg-zeile { display: block }` das Attribut `hidden` überschrieb; jetzt `a.vg-zeile[hidden] { display: none }`.
+- **Älteste Anliegen oben (Wunsch des Nutzers 14.12.2026):** `Vorgaenge::liste` ordnet Neu, In Bearbeitung und Rücksprache nach dem
+  Eingang, älteste zuerst (dringende bleiben ganz oben); Erledigt und Papierkorb bleiben neueste zuerst. `fehlerZusammenfassen` behält
+  weiter die neueste Karte eines Systemfehlers, unabhängig von der Reihenfolge der Liste. Tests in `tests/telefon.php`.
+  Nur mit Tests geprüft, nicht im Browser und nicht auf der VM.
+
 ## 0.1.0-beta.106
 
 - **README:** Bild einer Online-Anfrage von der Homepage (Basis 0.22.0-beta.304). Keine Änderung am Verhalten.

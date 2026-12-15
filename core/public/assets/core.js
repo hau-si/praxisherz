@@ -102,11 +102,11 @@
       let form = document.forms[ziel.index];
       if (!form || (form.getAttribute('action') || '') !== ziel.action) form = Array.prototype.find.call(document.forms, (f) => (f.getAttribute('action') || '') === ziel.action);
       if (!form) return;
-      const block = form.closest('.mod-card, .box, .vp-karte, section.card, .fold-body') || form;
+      const block = form.closest('[data-meldung-hier], .mod-card, .box, .vp-karte, section.card, .fold-body') || form;   // data-meldung-hier = Meldung ans Ende dieses Kastens
       const offen = block.closest('details');
       if (offen) offen.open = true;
       meldung.classList.add('nahe');
-      block.insertAdjacentElement(block.matches('.fold-body, section.card') ? 'beforeend' : 'afterend', meldung);
+      block.insertAdjacentElement(block.matches('.fold-body, section.card, [data-meldung-hier]') ? 'beforeend' : 'afterend', meldung);
       meldung.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
@@ -1135,24 +1135,28 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     return svg;
   };
   /**
-   * Patientenkarte der Basis (wie PraxisherzModul::patientKarte): o = {name, info, t2med, akte, etikett, nummer, modul, csrf, id, klasse, knoepfe: [Elemente]}.
-   * Bei Patienten aus T2med rot mit großem Herz; mit Patientennummer, modul und csrf öffnet ein Klick auf Herz oder Name die Akte
-   * (auch ohne T2med mit akte: true, z. B. Patient aus dem Telefonbuch).
+   * Patientenkarte der Basis (wie PraxisherzModul::patientKarte): o = {name, info, t2med, quelle, akte, etikett, nummer, modul, csrf, id, klasse, knoepfe: [Elemente]}.
+   * Bei Patienten aus T2med rot mit großem Herz; quelle 'telefonbuch' = grau mit Telefonbuch-Symbol, 'hand' = grau mit Person („Von Hand“).
+   * Mit Patientennummer, modul und csrf öffnet ein Klick auf das linke Feld oder den Namen die Akte in T2med – bei T2med immer, sonst mit akte: true
+   * oder quelle 'telefonbuch'. Rechts die Knöpfe (zuletzt immer Praxisherz.patientWeg).
    */
   window.Praxisherz.patientKarte = function (o) {
     o = o || {};
     var nr = String(o.nummer || '').replace(/^0+/, '');
-    var akte = (!!o.t2med || !!o.akte) && /^[1-9][0-9]{0,11}$/.test(nr) && /^[a-z][a-z0-9-]{1,28}$/.test(o.modul || '') && !!o.csrf;
+    var buch = !o.t2med && o.quelle === 'telefonbuch';
+    var akte = (!!o.t2med || !!o.akte || buch) && /^[1-9][0-9]{0,11}$/.test(nr) && /^[a-z][a-z0-9-]{1,28}$/.test(o.modul || '') && !!o.csrf;
     var k = document.createElement('section');
     k.className = 'patient-karte' + (akte ? ' mit-akte' : '') + (o.klasse ? ' ' + o.klasse : '');
     if (o.id) k.id = o.id;
     k.setAttribute('aria-label', 'Patient');
     if (akte) { k.setAttribute('data-pk-nummer', nr); k.setAttribute('data-pk-modul', o.modul); k.setAttribute('data-pk-csrf', o.csrf); }
     var marke = document.createElement(akte ? 'button' : 'div');
-    marke.className = 'pk-marke' + (akte ? ' pk-akte' : '') + (o.t2med ? '' : ' neutral');
+    marke.className = 'pk-marke' + (akte ? ' pk-akte' : '') + (o.t2med ? '' : ' neutral') + (buch ? ' buch' : '');
     if (akte) { marke.type = 'button'; marke.title = 'Patientenakte in T2med öffnen'; } else if (o.t2med) marke.title = 'Patient aus T2med übergeben';
-    marke.appendChild(window.Praxisherz.symbol(o.t2med ? 'herz-voll' : 'person', 'ico ' + (o.t2med ? 'pk-herz' : 'pk-person')));
-    var et = document.createElement('span'); et.textContent = o.t2med ? 'T2med' : (o.etikett || 'Patient'); marke.appendChild(et);
+    marke.appendChild(window.Praxisherz.symbol(o.t2med ? 'herz-voll' : (buch ? 'adressbuch' : 'person'), 'ico ' + (o.t2med ? 'pk-herz' : 'pk-person')));
+    var et = document.createElement('span'); et.textContent = o.t2med ? 'T2med' : (o.etikett || (buch ? 'Telefonbuch' : (o.quelle === 'hand' ? 'Von Hand' : 'Patient'))); marke.appendChild(et);
+    if (!akte && buch) marke.title = 'Patient aus dem Telefonbuch';
+    if (akte) { var ak = document.createElement('small'); ak.className = 'pk-akte-text'; ak.textContent = 'Akte öffnen'; marke.appendChild(ak); }
     k.appendChild(marke);
     var text = document.createElement('div'); text.className = 'pk-text';
     var name = document.createElement('strong'); name.textContent = o.name || '';
@@ -1277,6 +1281,74 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
    * Akte ablegen kann; nur mit Nummer und Geburtsdatum gezeigt), waehlen(p, beimLaden) (Modul übernimmt den Patienten; auch beim Laden, wenn der Tab schon
    * einen hat), entfernen()}. Liefert {neu: zeichnen}.
    */
+  /*
+   * Patient im Telefonbuch suchen (Regeln: docs/MODUL-GESTALTUNG.md, „Patient wählen“): ein Suchfeld für Namensteile, Geburtsdatum (TT.MM.JJJJ) und
+   * Patientennummer, Treffer mit Name, Geburtsdatum und Nummer (nie Telefonnummern), Pfeiltasten und Enter oder Klick wählen. Fragt
+   * GET <telefon>/patienten/wahl?q= (Recht „patienten“ im Modul Telefon). o.waehlen(t) bekommt {nummer, vorname, nachname, geburt};
+   * o.ohne(satz) meldet „nichts gefunden“, leeres Telefonbuch oder Fehler (dann bietet das Modul „Von Hand eintragen“ an, falls es das gibt).
+   * Gibt null zurück, wenn es das Modul Telefon nicht gibt.
+   */
+  window.Praxisherz.telefonbuchSuche = function (feld, o) {
+    o = o || {};
+    var pfad = o.pfad;
+    if (!pfad) { var tel = document.querySelector('.menu-app[data-modul="telefon"]'); pfad = tel ? String(tel.getAttribute('data-app') || '').replace(/\/+$/, '') : ''; }
+    if (!feld || !/^\/[a-z0-9_-]{1,31}$/.test(pfad)) return null;
+    var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text != null) e.textContent = text; return e; };
+    var datum = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
+    var liste = o.liste;
+    if (!liste) { liste = el('ul', 'ph-treffer'); (o.nach || feld).insertAdjacentElement('afterend', liste); }
+    liste.hidden = true; liste.setAttribute('role', 'listbox'); liste.setAttribute('aria-label', 'Treffer im Telefonbuch');
+    if (!liste.id) liste.id = 'ph-treffer-' + Math.random().toString(36).slice(2, 8);
+    feld.setAttribute('aria-controls', liste.id); feld.setAttribute('autocomplete', 'off');
+    var treffer = [], aktiv = -1, nr = 0, uhr = null;
+    var markieren = function (i) {
+      var z = liste.querySelectorAll('li[data-i]'); if (!z.length) return;
+      aktiv = (i + z.length) % z.length;
+      Array.prototype.forEach.call(z, function (x, j) { x.classList.toggle('aktiv', j === aktiv); x.setAttribute('aria-selected', j === aktiv ? 'true' : 'false'); });
+    };
+    var nimm = function (i) { var t = treffer[i]; if (t && o.waehlen) { liste.hidden = true; o.waehlen(t); } };
+    var zeige = function (zeilen, satz, ohne) {
+      liste.replaceChildren(); aktiv = -1;
+      zeilen.forEach(function (t, i) {
+        var li = el('li'); li.setAttribute('data-i', String(i)); li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false');
+        li.appendChild(el('strong', '', [t.nachname, t.vorname].filter(Boolean).join(', ') || 'Ohne Namen'));
+        li.appendChild(el('span', '', t.geburt ? 'geb. ' + datum(t.geburt) : ''));
+        if (t.nummer) li.appendChild(el('span', 'tag', 'Nr. ' + t.nummer));
+        li.addEventListener('mousedown', function (e) { e.preventDefault(); nimm(i); });
+        li.addEventListener('mouseenter', function () { markieren(i); });
+        liste.appendChild(li);
+      });
+      if (satz) liste.appendChild(el('li', 'ph-treffer-fuss muted', satz));
+      liste.hidden = false;
+      if (zeilen.length) markieren(0);
+      if (ohne && o.ohne) o.ohne(satz);
+    };
+    var suchen = function () {
+      var q = feld.value.trim();
+      if (q.length < 2) { liste.hidden = true; return; }
+      var meine = ++nr;
+      fetch(pfad + '/patienten/wahl?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
+        .then(function (a) {
+          if (meine !== nr) return;
+          if (!a.ok) { treffer = []; zeige([], a.d.fehler || a.d.error || ('Suche im Telefonbuch nicht möglich (HTTP ' + a.status + ').'), true); return; }
+          treffer = Array.isArray(a.d.treffer) ? a.d.treffer : [];
+          if (!a.d.verzeichnis) zeige([], o.leer || 'Das Telefonbuch ist noch leer (Telefon → Telefonbuch).', true);
+          else if (!treffer.length) zeige([], o.nichts || 'Nicht im Telefonbuch gefunden.', true);
+          else zeige(treffer, treffer.length + ' Treffer im Telefonbuch · Pfeiltasten und Enter', false);
+        })
+        .catch(function () { if (meine === nr) zeige([], 'Keine Verbindung zum Server.', true); });
+    };
+    feld.addEventListener('input', function () { clearTimeout(uhr); uhr = setTimeout(suchen, 200); });
+    feld.addEventListener('keydown', function (e) {
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && treffer.length) { e.preventDefault(); liste.hidden = false; markieren(aktiv + (e.key === 'ArrowDown' ? 1 : -1)); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (aktiv >= 0 && !liste.hidden) nimm(aktiv); }
+      else if (e.key === 'Escape') liste.hidden = true;
+    });
+    feld.addEventListener('focus', function () { if (liste.children.length && feld.value.trim().length >= 2) liste.hidden = false; });
+    feld.addEventListener('blur', function () { setTimeout(function () { liste.hidden = true; }, 150); });
+    return { suchen: suchen };
+  };
   window.Praxisherz.patientWahl = function (ziel, o) {
     o = o || {};
     var PH = window.Praxisherz.patient, sym = window.Praxisherz.symbol;
@@ -1296,9 +1368,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     function gewaehlt(p) {
       ziel.replaceChildren();
       var weg = window.Praxisherz.patientWeg();
-      var karte = window.Praxisherz.patientKarte({ name: p.name, info: info(p), etikett: p.quelle === 'telefonbuch' ? 'Telefonbuch' : 'Von Hand', nummer: p.nummer,
+      var karte = window.Praxisherz.patientKarte({ name: p.name, info: info(p), quelle: p.quelle, nummer: p.nummer,
         akte: !!p.nummer, modul: o.modul, csrf: o.csrf, klasse: 'ph-wahl-karte', knoepfe: [weg] });
-      if (p.quelle === 'telefonbuch') { var m = karte.querySelector('.pk-person'); if (m) m.replaceWith(sym('adressbuch', 'ico pk-person')); }
       weg.addEventListener('click', function () { PH.vergessen(); if (o.entfernen) o.entfernen(); leer(); });
       ziel.appendChild(karte);
       if (o.ablage && p.nummer && p.geburtsdatum) { var a = el('p', 'ph-ablage'); a.appendChild(sym('haken')); a.appendChild(document.createTextNode(' ' + o.ablage)); ziel.appendChild(a); }
@@ -1307,7 +1378,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     function leer() {
       ziel.replaceChildren();
       var karte = el('section', 'patient-karte ph-wahl'); karte.setAttribute('aria-label', 'Patient wählen');
-      var marke = el('div', 'pk-marke neutral'); marke.appendChild(sym('person', 'ico pk-person')); marke.appendChild(el('span', '', 'Patient')); karte.appendChild(marke);
+      var marke = el('div', 'pk-marke neutral'); marke.appendChild(sym('suche', 'ico pk-person')); marke.appendChild(el('span', '', 'Patient')); karte.appendChild(marke);
       var text = el('div', 'pk-text ph-suche'), feld = el('input'), hinweis = el('span', 'muted ph-wahl-hinweis');
       feld.type = 'search'; feld.autocomplete = 'off'; feld.setAttribute('aria-label', 'Patient im Telefonbuch suchen');
       feld.placeholder = 'Patient suchen: Name, Geburtsdatum oder Patientennummer';
@@ -1337,51 +1408,10 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       hand.addEventListener('click', function () { form.hidden = !form.hidden; hand.setAttribute('aria-expanded', form.hidden ? 'false' : 'true'); if (!form.hidden) { liste.hidden = true; f.nachname.focus(); } });
       ziel.appendChild(karte); ziel.appendChild(liste); ziel.appendChild(form);
       if (!telPfad) return;
-      var treffer = [], aktiv = -1, nr = 0, uhr = null;
-      var markieren = function (i) {
-        var z = liste.querySelectorAll('li[data-i]'); if (!z.length) return;
-        aktiv = (i + z.length) % z.length;
-        Array.prototype.forEach.call(z, function (x, j) { x.classList.toggle('aktiv', j === aktiv); x.setAttribute('aria-selected', j === aktiv ? 'true' : 'false'); });
-      };
-      var nimm = function (i) { var t = treffer[i]; if (t) nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer }); };
-      var zeige = function (zeilen, satz) {
-        liste.replaceChildren(); aktiv = -1;
-        zeilen.forEach(function (t, i) {
-          var li = el('li'); li.setAttribute('data-i', String(i)); li.setAttribute('role', 'option');
-          li.appendChild(el('strong', '', [t.nachname, t.vorname].filter(Boolean).join(', ')));
-          li.appendChild(el('span', '', t.geburt ? 'geb. ' + datum(t.geburt) : ''));
-          if (t.nummer) li.appendChild(el('span', 'tag', 'Nr. ' + t.nummer));
-          li.addEventListener('mousedown', function (e) { e.preventDefault(); nimm(i); });
-          liste.appendChild(li);
-        });
-        if (satz) liste.appendChild(el('li', 'ph-treffer-fuss muted', satz));
-        liste.hidden = false; form.hidden = true;
-      };
-      feld.addEventListener('input', function () {
-        clearTimeout(uhr);
-        var q = feld.value.trim();
-        if (q.length < 2) { liste.hidden = true; return; }
-        uhr = setTimeout(function () {
-          var meine = ++nr;
-          fetch(telPfad + '/patienten/wahl?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-            .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
-            .then(function (a) {
-              if (meine !== nr) return;
-              if (!a.ok) { treffer = []; zeige([], a.d.fehler || a.d.error || ('Suche im Telefonbuch nicht möglich (HTTP ' + a.status + ').')); return; }
-              treffer = Array.isArray(a.d.treffer) ? a.d.treffer : [];
-              zeige(treffer, !a.d.verzeichnis ? 'Das Telefonbuch ist noch leer (Telefon → Telefonbuch). Bitte von Hand eingeben.'
-                : treffer.length ? treffer.length + ' Treffer im Telefonbuch · Pfeiltasten und Enter' : 'Nichts gefunden. Bitte anders suchen oder von Hand eingeben.');
-              if (treffer.length) markieren(0);
-            })
-            .catch(function () { if (meine === nr) zeige([], 'Keine Verbindung zum Server.'); });
-        }, 200);
-      });
-      feld.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); markieren(aktiv + (e.key === 'ArrowDown' ? 1 : -1)); }
-        else if (e.key === 'Enter') { e.preventDefault(); if (aktiv >= 0) nimm(aktiv); }
-        else if (e.key === 'Escape') liste.hidden = true;
-      });
-      feld.addEventListener('blur', function () { setTimeout(function () { liste.hidden = true; }, 150); });
+      var suche = window.Praxisherz.telefonbuchSuche(feld, { liste: liste, pfad: telPfad, nichts: 'Nichts gefunden. Bitte anders suchen oder von Hand eingeben.',
+        leer: 'Das Telefonbuch ist noch leer (Telefon → Telefonbuch). Bitte von Hand eingeben.',
+        waehlen: function (t) { nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer }); } });
+      if (suche) feld.addEventListener('input', function () { form.hidden = true; });
     }
     function zeichnen() { var p = PH && PH.lesen(); if (p && p.quelle) gewaehlt(p); else leer(); return p && p.quelle ? p : null; }
     var start = zeichnen();

@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/personal';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 19;
+    public const VERSION = 23;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/personal.db';
@@ -351,6 +351,57 @@ final class Speicher {
                     $st->execute([...self::plaetzeAusBloecken($z), (int)$z['r']]);
                 }
             }
+        }
+        if ($v < 20) {
+            // Rohbuchungen als eigenes, nur wachsendes Protokoll (auch Pausen), Prüfsummenkette für Rohbuchungen und Änderungsprotokoll,
+            // Namen gelöschter Akten für das Protokoll (Personal beta.51, Auftrag des Nutzers 13.12.2026).
+            $neu = !$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'zeit_roh'")->fetchColumn();
+            $pdo->exec("CREATE TABLE IF NOT EXISTS zeit_roh (id INTEGER PRIMARY KEY AUTOINCREMENT, mitarbeiter INTEGER NOT NULL, eintrag INTEGER NOT NULL DEFAULT 0, art TEXT NOT NULL, zeit INTEGER NOT NULL,
+                quelle TEXT NOT NULL DEFAULT '', herkunft TEXT NOT NULL DEFAULT 'stempel', wann INTEGER NOT NULL, kette TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS zeit_roh_ma ON zeit_roh (mitarbeiter, zeit)');
+            $pdo->exec("CREATE TABLE IF NOT EXISTS zeit_personen (id INTEGER PRIMARY KEY, name TEXT NOT NULL, nummer TEXT NOT NULL DEFAULT '', geloescht INTEGER NOT NULL)");
+            if (!in_array('kette', array_column($pdo->query('PRAGMA table_info(zeit_aenderungen)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE zeit_aenderungen ADD COLUMN kette TEXT NOT NULL DEFAULT ''");
+            // Vorhandene Stempelzeiten übernehmen (Kommen/Gehen sind die unveränderten Rohwerte; Pausen können korrigiert sein: herkunft „uebernahme“).
+            $alt = [];
+            foreach ($pdo->query('SELECT id, mitarbeiter, kommt_roh, geht_roh, quelle, quelle_geht FROM zeiten')->fetchAll() as $z) {
+                if ((int)$z['kommt_roh'] > 0) $alt[] = [(int)$z['kommt_roh'], (int)$z['mitarbeiter'], (int)$z['id'], 'kommt', (string)$z['quelle']];
+                if ((int)$z['geht_roh'] > 0) $alt[] = [(int)$z['geht_roh'], (int)$z['mitarbeiter'], (int)$z['id'], 'geht', (string)$z['quelle_geht']];
+            }
+            foreach ($pdo->query('SELECT p.von, p.bis, z.id, z.mitarbeiter FROM pausen p JOIN zeiten z ON z.id = p.zeit')->fetchAll() as $z) {
+                $alt[] = [(int)$z['von'], (int)$z['mitarbeiter'], (int)$z['id'], 'pause', ''];
+                if ((int)$z['bis'] > 0) $alt[] = [(int)$z['bis'], (int)$z['mitarbeiter'], (int)$z['id'], 'weiter', ''];
+            }
+            usort($alt, static fn($a, $b) => $a[0] <=> $b[0]);
+            $st = $pdo->prepare("INSERT INTO zeit_roh (zeit, mitarbeiter, eintrag, art, quelle, herkunft, wann) VALUES (?, ?, ?, ?, ?, 'uebernahme', ?)");
+            if ($neu) foreach ($alt as $a) $st->execute([...$a, $a[0]]);
+        }
+        if ($v < 21) {
+            // Lehrpraxis (Blockpraktikum, Famulatur, PJ): eigene Tabellen, getrennt von den Personalakten (Personal beta.52, Auftrag des Nutzers 13.12.2026).
+            $pdo->exec("CREATE TABLE IF NOT EXISTS lehr_personen (id INTEGER PRIMARY KEY AUTOINCREMENT, vorname TEXT NOT NULL, nachname TEXT NOT NULL, art TEXT NOT NULL, uni TEXT NOT NULL DEFAULT '',
+                telefon TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', notiz TEXT NOT NULL DEFAULT '', archiv INTEGER NOT NULL DEFAULT 0, zusage INTEGER NOT NULL DEFAULT 0, zusage_name TEXT NOT NULL DEFAULT '', login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)");
+            $pdo->exec("CREATE TABLE IF NOT EXISTS lehr_zeiten (id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER NOT NULL, von TEXT NOT NULL, bis TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'geplant')");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS lehr_zeiten_von ON lehr_zeiten (von, bis)');
+            $pdo->exec("CREATE TABLE IF NOT EXISTS lehr_sperren (id INTEGER PRIMARY KEY AUTOINCREMENT, von TEXT NOT NULL, bis TEXT NOT NULL, grund TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE TABLE IF NOT EXISTS lehr_dokumente (id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER NOT NULL, kategorie TEXT NOT NULL, titel TEXT NOT NULL, datei TEXT NOT NULL,
+                groesse INTEGER NOT NULL, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL)');
+        }
+        if ($v < 22) {
+            // Stellen und Bewerbungen (Personal beta.55, Auftrag des Nutzers 13.12.2026).
+            $pdo->exec("CREATE TABLE IF NOT EXISTS stellen (id INTEGER PRIMARY KEY AUTOINCREMENT, titel TEXT NOT NULL, art TEXT NOT NULL, umfang TEXT NOT NULL, stunden TEXT NOT NULL DEFAULT '',
+                beginn TEXT NOT NULL DEFAULT '', bis TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', aufgaben TEXT NOT NULL DEFAULT '', profil TEXT NOT NULL DEFAULT '', bieten TEXT NOT NULL DEFAULT '',
+                kontakt TEXT NOT NULL DEFAULT '', online INTEGER NOT NULL DEFAULT 0, online_seit INTEGER NOT NULL DEFAULT 0, archiv INTEGER NOT NULL DEFAULT 0, erstellt INTEGER NOT NULL, geaendert INTEGER NOT NULL)");
+            $pdo->exec("CREATE TABLE IF NOT EXISTS bewerbungen (id INTEGER PRIMARY KEY AUTOINCREMENT, stelle INTEGER NOT NULL DEFAULT 0, vorname TEXT NOT NULL, nachname TEXT NOT NULL, email TEXT NOT NULL DEFAULT '',
+                telefon TEXT NOT NULL DEFAULT '', nachricht TEXT NOT NULL DEFAULT '', quelle TEXT NOT NULL, stand TEXT NOT NULL DEFAULT 'eingang', termin TEXT NOT NULL DEFAULT '', eingang INTEGER NOT NULL,
+                bestaetigt INTEGER NOT NULL DEFAULT 0, gesehen INTEGER NOT NULL DEFAULT 0, bewertung INTEGER NOT NULL DEFAULT 0, notiz TEXT NOT NULL DEFAULT '', akte INTEGER NOT NULL DEFAULT 0,
+                abgesagt INTEGER NOT NULL DEFAULT 0, extern TEXT NOT NULL DEFAULT '')");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS bewerbungen_stand ON bewerbungen (stand, eingang)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS bewerbung_dateien (id INTEGER PRIMARY KEY AUTOINCREMENT, bewerbung INTEGER NOT NULL, titel TEXT NOT NULL, datei TEXT NOT NULL, groesse INTEGER NOT NULL, zeit INTEGER NOT NULL)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS bewerbung_verlauf (id INTEGER PRIMARY KEY AUTOINCREMENT, bewerbung INTEGER NOT NULL, zeit INTEGER NOT NULL, text TEXT NOT NULL, name TEXT NOT NULL)');
+        }
+        if ($v < 23) {
+            // Anschrift der Studierenden in der Lehrpraxis (Personal beta.56, Wunsch des Nutzers 14.12.2026).
+            $spalten = array_column($pdo->query('PRAGMA table_info(lehr_personen)')->fetchAll(\PDO::FETCH_ASSOC), 'name');
+            if (!in_array('adresse', $spalten, true)) $pdo->exec("ALTER TABLE lehr_personen ADD COLUMN adresse TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

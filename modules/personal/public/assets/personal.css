@@ -499,3 +499,83 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 .pe-stufe:has(input:checked) { border-color: #16503f; background: #e5f3ed; font-weight: 600; }
 .pe-stufe input { margin: 0; }
 .pe-zeugnis textarea[data-pe-zeugnis-text] { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.5; }
+
+.pe-kette { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+
+/* Lehrpraxis (Team → Lehrpraxis): Jahreskalender links, Anfragen und Personen rechts */
+.pe-lehrkopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+.pe-lehrkopf .actions { margin: 0; }
+.pe-lehr { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; margin-bottom: 20px; }
+.pe-lehr > .card { margin: 0; }
+.pe-lehrjahr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pe-tage .lb, .pe-legende i.lb { background: var(--teal); color: #ffffff; }
+.pe-tage .lf, .pe-legende i.lf { background: #2d6aa8; color: #ffffff; }
+.pe-tage .lp, .pe-legende i.lp { background: #1d2b27; color: #ffffff; }
+.pe-tage .la, .pe-legende i.la { background: repeating-linear-gradient(45deg, #ecd28a, #ecd28a 3px, #fff0ca 3px, #fff0ca 6px); }
+.pe-tage .ls, .pe-legende i.ls { background: #cad8d2; }
+.pe-lehrpersonen, .pe-lehrzeiten { list-style: none; margin: 0 0 12px; padding: 0; }
+.pe-lehrpersonen li { border-left: 4px solid var(--teal); border-bottom: 1px solid #e3ebe8; }
+.pe-lehrpersonen li.lf { border-left-color: #2d6aa8; } .pe-lehrpersonen li.lp { border-left-color: #1d2b27; } .pe-lehrpersonen li.la { border-left-color: #ecd28a; }
+.pe-lehrpersonen li.aktiv { background: #f1f5f4; }
+.pe-lehrpersonen a { display: block; padding: 8px 10px; color: inherit; text-decoration: none; }
+.pe-lehrpersonen small { display: block; color: var(--muted); font-size: 12px; }
+.pe-lehrtitel { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pe-lehrtitel h2 { margin: 0; }
+.pe-lehrknoepfe { display: inline-flex; gap: 6px; align-items: center; flex: none; }
+.pe-lehrknoepfe form { margin: 0; }
+.pe-lehrzeiten li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid #e3ebe8; }
+.pe-lehrneu, .pe-lehrsuche { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0 0 8px; }
+.pe-lehrneu label { margin: 0; }
+.pe-lehrsuche input[type="search"] { max-width: 320px; }
+.pe-lehrzusage label { display: block; margin: 0 0 10px; }
+.pe-lehr .pe-monatkopf strong { min-width: 0; }
+.pe-lehrperson .pe-zwei-gleich { margin: 12px 0 0; }
+.pe-lehrperson .pe-zwei-gleich > .card { margin: 0; }
+@media (max-width: 1250px) { .pe-lehr { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) { .pe-lehrjahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .pe-lehrjahr { grid-template-columns: minmax(0, 1fr); } }
+
+/* Praktikanten der Lehrpraxis im Urlaubsplan (zuschaltbar) */
+.pe-plan .pr, .pe-legende i.pr { background: #1d2b27; color: #ffffff; }
+.pe-plan tr.pe-prakt th.n { font-weight: 400; }
+.pe-plan tr.pe-prakt th.n small { color: var(--muted); }
+.pe-praktwahl { margin: 8px 0 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.pe-praktwahl .pe-legende { margin: 0; }
+
+/* Stellen und Bewerbungen (Team → Bewerbungen) */
+.pe-stellen { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 0 0 20px; }
+.pe-stelle { border: 1px solid #dce5e2; border-radius: 10px; background: #ffffff; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.pe-stelle.an { border-color: #1f6f5c; background: #f3faf7; }
+.pe-stelle-name { color: #1d2b27; text-decoration: none; display: flex; flex-direction: column; gap: 2px; }
+.pe-stelle-name small { color: #5c6e69; }
+.pe-stelle-marken { display: flex; gap: 6px; flex-wrap: wrap; }
+.pe-stelle-vorlage { border-style: dashed; background: #fbfcfb; color: #5c6e69; font-size: 14px; }
+.pe-tabelle { width: 100%; border-collapse: collapse; }
+.pe-tabelle th, .pe-tabelle td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e3ebe8; vertical-align: middle; }
+.pe-tabelle th { font-size: 13px; color: #5c6e69; font-weight: 600; }
+.pe-sterne { color: #d99a00; }
+.pe-fs { display: inline-flex; gap: 3px; }
+.pe-fs i { display: block; width: 22px; height: 8px; border-radius: 4px; background: #dce5e2; }
+.pe-fs i.ok { background: #2e9a6b; }
+.pe-fs i.jetzt { background: #ecd28a; }
+.pe-fs i.ab { background: #f3c9c3; }
+.pe-haken { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.pe-zeile3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.pe-kopiertext { width: 100%; font-size: 14px; }
+.pe-bw-kopf { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pe-bw-kopf h2 { margin: 0 8px 0 0; }
+.pe-schritte { display: flex; list-style: none; padding: 0; margin: 16px 0; gap: 4px; flex-wrap: wrap; counter-reset: schritt; }
+.pe-schritte li { flex: 1; min-width: 120px; padding: 8px 10px; border-radius: 6px; background: #f1f5f4; color: #5c6e69; font-size: 14px; counter-increment: schritt; }
+.pe-schritte li::before { content: counter(schritt) ". "; font-weight: 600; }
+.pe-schritte li.ok { background: #e5f3ed; color: #16503f; }
+.pe-schritte li.jetzt { background: #fff0ca; color: #6b4d00; font-weight: 600; }
+.pe-bw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.pe-bw > .card { margin: 0; }
+.pe-bw-text { margin: 8px 0; padding: 8px 12px; border-left: 4px solid #dce5e2; background: #fbfcfb; white-space: normal; }
+.pe-sternwahl { display: flex; gap: 12px; flex-wrap: wrap; border: 0; padding: 0; margin: 0 0 8px; }
+.pe-sternwahl label { display: flex; gap: 4px; align-items: center; color: #d99a00; }
+.pe-verlauf { list-style: none; padding: 0; margin: 0; }
+.pe-verlauf li { padding: 6px 0; border-bottom: 1px solid #e3ebe8; font-size: 14px; }
+@media (max-width: 900px) { .pe-bw { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .pe-bwtab th:nth-child(3), .pe-bwtab td:nth-child(3) { display: none; } }
+.pe-sterne svg, .pe-sternwahl svg { width: 14px; height: 14px; vertical-align: -2px; }

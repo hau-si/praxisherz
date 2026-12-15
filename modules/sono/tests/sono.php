@@ -173,9 +173,9 @@ wirft(fn() => Start::anlegen($k, ['context_id' => 'ctx-2', 'oauth_token' => 't',
 $pat = Start::einloesen($m[1]);
 check($pat !== null && $pat['nummer'] === '4711' && $pat['geschlecht'] === 'm' && $pat['ziel'] === '' && Start::einloesen($m[1]) === null, 'Startcode nur einmal');
 // Aufrufe „Archiv“ und „Schnellstart“
-check(Start::ziel('praxisherz-sono-archiv') === 'archiv' && Start::ziel('praxisherz-sono-2') === 'neu:echo' && Start::ziel('praxisherz-sono') === '' && Start::ziel('praxisherz-fremd') === '', 'Ziel aus dem Schema');
+check(Start::ziel('sono-archiv') === 'archiv' && Start::ziel('sono-schnell-2') === 'neu:echo' && Start::ziel('sono') === '' && Start::ziel('praxisherz-sono-archiv') === '' && Start::ziel('fremd') === '', 'Ziel aus der Aktion');
 Speicher::setzen('schnell_2', 'carotis');
-$st = Start::anlegen($k, ['schema' => 'praxisherz-sono-2', 'context_id' => 'ctx-1', 'oauth_token' => 'geheim-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'praxis.example.org');
+$st = Start::anlegen($k, ['aktion' => 'sono-schnell-2', 'context_id' => 'ctx-1', 'oauth_token' => 'geheim-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'praxis.example.org');
 preg_match('/launch=([0-9a-f]{64})/', $st['url'], $mm);
 check((Start::einloesen($mm[1])['ziel'] ?? '') === 'neu:carotis', 'Schnellstart nimmt die eingestellte Untersuchung');
 Speicher::setzen('schnell_2', 'gibtesnicht');
@@ -684,4 +684,11 @@ Speicher::setzen('pdf_layout', 'c');
 file_put_contents("$dir/verbindungen/sono.json", json_encode($vb));
 $ohne = Pdf::befund($studie, Bausteine::text('abdomen', Bausteine::normalbefund('abdomen')), [], ['praxis' => 'Praxis Dr. Beispiel', 'zeilen' => ['Musterweg 1, 12345 Musterstadt'], 'layout' => 'b'], '');
 check(str_starts_with($ohne, '%PDF-1.') && !str_contains($ohne, '/Subtype /Image'), 'PDF ohne Logo und ohne Bilder');
+// Patientenkarte nach Entwurf A: Patient aus dem Telefonbuch blau mit „Akte öffnen“, von Hand grau, ohne Nummer keine Akte
+$buch = Studien::anlegen(['name' => 'Beispiel, Erika', 'geburtsdatum' => '14.06.1958', 'nummer' => '2305'], 'echo', 0, 'telefonbuch', 'anna');
+Ansicht::$csrf = "csrf-test";
+$kb = Ansicht::patientKarte(Studien::eins($buch));
+check(Studien::eins($buch)['quelle'] === 'telefonbuch' && str_contains($kb, 'pk-marke pk-akte neutral buch') && str_contains($kb, 'Telefonbuch') && str_contains($kb, 'Akte öffnen') && str_contains($kb, 'data-pk-nummer="2305"'), 'Telefonbuch-Karte: ' . $kb);
+$kh = Ansicht::patientKarte(Studien::eins(Studien::anlegen(["name" => "Probe, Jonas", "geburtsdatum" => "03.09.1991"], "echo", 0, "hand", "anna")));
+check(str_contains($kh, 'Von Hand') && !str_contains($kh, 'Akte öffnen') && !str_contains($kh, ' buch'), 'Karte von Hand ohne Nummer: ' . $kh);
 echo "Sono: Fachlogik in Ordnung\n";

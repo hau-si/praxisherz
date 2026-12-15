@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzSignatur;
 
 /**
- * Start aus T2med (Schema praxisherz-signatur://, zentraler Starter der Basis → POST /starter/signatur):
+ * Start aus T2med (praxisherz://?aktion=signatur, zentraler Starter der Basis → POST /starter/signatur):
  * holt den Patienten aus T2med, legt einen einmaligen Startcode an und liefert den Startlink. Nach der Anmeldung
  * löst die Startseite den Code ein und füllt den Patienten in „Neuer Vorgang“.
  */
@@ -63,9 +63,9 @@ final class Start {
         self::nachDerAntwort(static function () use ($fhir, $kontext, $token, $hash, $jetzt): void {
             try {
                 $patient = $fhir->patient($kontext, $token);
-                Speicher::pdo()->prepare('UPDATE starts SET patient = ?, geburtsdatum = ?, telefon = ?, email = ?, adresse = ?, vorname = ?, nachname = ?, geschlecht = ?, pid = ?, laedt = 0 WHERE hash = ?')
+                Speicher::pdo()->prepare('UPDATE starts SET patient = ?, geburtsdatum = ?, telefon = ?, email = ?, adresse = ?, vorname = ?, nachname = ?, geschlecht = ?, pid = ?, nummer = ?, laedt = 0 WHERE hash = ?')
                     ->execute([$patient['name'], $patient['geburtsdatum'], (string)($patient['telefon'] ?? ''), (string)($patient['email'] ?? ''), (string)($patient['adresse'] ?? ''),
-                        (string)($patient['vorname'] ?? ''), (string)($patient['nachname'] ?? ''), (string)($patient['geschlecht'] ?? 'unknown'), (string)($patient['id'] ?? ''), $hash]);
+                        (string)($patient['vorname'] ?? ''), (string)($patient['nachname'] ?? ''), (string)($patient['geschlecht'] ?? 'unknown'), (string)($patient['id'] ?? ''), ltrim((string)($patient['nummer'] ?? ''), '0'), $hash]);
                 // Für „In T2med übernehmen“: das Token bleibt verschlüsselt auf dem Server, so lange der Kontext gilt (4 Stunden wie bei T2med).
                 Speicher::tokenMerken($kontext, $token, $jetzt + 4 * 3600, $patient);
             } catch (\Throwable $e) {
@@ -83,7 +83,7 @@ final class Start {
         $pdo = Speicher::pdo();
         $h = hash('sha256', $code);
         self::warten($h, $jetzt);
-        $st = $pdo->prepare('SELECT patient, geburtsdatum, kontext, telefon, email, adresse, vorname, nachname, geschlecht, pid AS patient_id, laedt, fehler FROM starts WHERE hash = ? AND bis >= ?');
+        $st = $pdo->prepare('SELECT patient, geburtsdatum, kontext, telefon, email, adresse, vorname, nachname, geschlecht, pid AS patient_id, nummer, laedt, fehler FROM starts WHERE hash = ? AND bis >= ?');
         $st->execute([$h, $jetzt]);
         $z = $st->fetch(\PDO::FETCH_ASSOC);
         $pdo->prepare('DELETE FROM starts WHERE hash = ?')->execute([$h]);

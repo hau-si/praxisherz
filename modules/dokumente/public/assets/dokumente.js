@@ -170,20 +170,6 @@
     });
   }
 
-  // Akte in T2med öffnen: über die Basis an den Praxisherz-Agent des eigenen PCs.
-  document.addEventListener('click', function (e) {
-    var a = e.target.closest('[data-dk-akte]');
-    if (!a) return;
-    e.preventDefault();
-    a.setAttribute('aria-busy', 'true');
-    fetch('/arbeitsplatz/akte', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
-      body: JSON.stringify({modul: 'dokumente', csrf: csrf, patientennummer: String(a.dataset.dkAkte)})})
-      .then(function (r) { return r.text().then(function (t) { var j = {}; try { j = JSON.parse(t) || {}; } catch (e2) { j = {}; } return {ok: r.ok, status: r.status, j: j}; }); })
-      .then(function (r) { melde(r.ok ? 'Akte wird in T2med geöffnet (' + (r.j.platz || 'dieser PC') + ').' : (r.j.error || 'Akte öffnen nicht möglich (HTTP ' + r.status + ').'), r.ok, a); })
-      .catch(function () { melde('Keine Verbindung zum Server.', false, a); })
-      .then(function () { a.removeAttribute('aria-busy'); });
-  });
-
   // Dokument fotografieren: jedes Foto im Browser verkleinern (dabei richtig herum drehen), roh schicken, Vorschau als kleine Zeichenfläche.
   var foto = document.querySelector('[data-dk-foto]');
   if (foto) {
@@ -251,8 +237,44 @@
   var pkKnopf = document.querySelector('[data-dk-pkauf]'), pkForm = document.querySelector('[data-dk-pkform]');
   if (pkKnopf && pkForm) pkKnopf.addEventListener('click', function () {
     pkForm.hidden = !pkForm.hidden; pkKnopf.setAttribute('aria-expanded', pkForm.hidden ? 'false' : 'true');
-    if (!pkForm.hidden) { var f = pkForm.querySelector('input:not([type=hidden])'); if (f) f.focus(); }
+    if (!pkForm.hidden) { var f = pkForm.querySelector('input:not([type=hidden])'); if (f && f.offsetParent === null) f = pkForm.querySelector('[data-dk-phandfelder] input:not([type=hidden])'); if (f) f.focus(); }
   });
+
+  // Patient suchen: gemeinsames Suchfeld der Basis (Praxisherz.telefonbuchSuche, Regeln in docs/MODUL-GESTALTUNG.md „Patient wählen“).
+  // Ein Treffer füllt das Formular und speichert gleich (danach sucht Dokumente in T2med mit der Patientennummer). Findet es nichts oder gibt
+  // es das Modul Telefon nicht, trägt man von Hand ein.
+  var ps = document.querySelector('[data-dk-psuche]');
+  if (ps && pkForm) {
+    var psFeld = ps.querySelector('[data-dk-psuche-feld]'), psStand = ps.querySelector('[data-dk-pstand]'), psHand = ps.querySelector('[data-dk-phand]');
+    var hand = pkForm.querySelector('[data-dk-phandfelder]'), quelle = pkForm.querySelector('[data-dk-pquelle]'), pForm = quelle ? quelle.form : null;
+    var datum = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
+    var handZeigen = function (an) {
+      hand.hidden = !an; if (quelle) quelle.value = '';
+      psHand.hidden = an;
+      if (an) { var f = hand.querySelector('input:not([type=hidden])'); if (f) f.focus(); }
+    };
+    var suche = window.Praxisherz && window.Praxisherz.telefonbuchSuche ? window.Praxisherz.telefonbuchSuche(psFeld, {
+      nach: psFeld.closest('label'),
+      nichts: 'Nicht im Telefonbuch gefunden. Bitte anders suchen oder von Hand eintragen.',
+      leer: 'Das Telefonbuch ist leer. Bitte von Hand eintragen.',
+      ohne: function () { psHand.hidden = false; },
+      waehlen: function (p) {
+        if (!pForm) return;
+        var setze = function (n, v) { var f = pForm.querySelector('[name="' + n + '"]'); if (f) f.value = v; };
+        setze('nachname', p.nachname || ''); setze('vorname', p.vorname || ''); setze('geburtsdatum', datum(p.geburt)); setze('nummer', p.nummer || '');
+        quelle.value = 'telefonbuch';
+        psStand.textContent = 'Wird übernommen …';
+        if (pForm.requestSubmit) pForm.requestSubmit(); else pForm.submit();
+      }
+    }) : null;
+    if (suche) {
+      ps.hidden = false;
+      handZeigen(false);
+      psHand.addEventListener('click', function () { handZeigen(true); });
+      if (psFeld.value.trim().length >= 2) suche.suchen();
+      if (pkKnopf && !pkForm.hidden) psFeld.focus();
+    }
+  }
 
   // Hochladen: jede Datei einzeln und roh; auch per Ziehen auf die Liste.
   var feld = document.querySelector('[data-dk-hochladen]');

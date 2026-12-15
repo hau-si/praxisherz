@@ -134,8 +134,11 @@ final class Ansicht {
         $t2 = ($s['quelle'] ?? '') === 't2med' || ($s['kontext'] ?? '') !== '';
         $teile = array_filter([$s['geburtsdatum'] !== '' ? 'geb. ' . Studien::datumText($s['geburtsdatum']) : '', $s['nummer'] !== '' ? 'Nr. ' . $s['nummer'] : 'ohne Patientennummer', $zusatz]);
         // Bauteil der Basis (core_api 5): rot mit großem Herz bei Patienten aus T2med, Klick auf Herz oder Name öffnet die Akte
-        return \PraxisherzModul::patientKarte(['id' => 'patient-karte', 'name' => $s['name'], 'info' => implode(' · ', $teile), 't2med' => $t2,
-            'nummer' => (string)$s['nummer'], 'modul' => 'sono', 'csrf' => self::$csrf], $knoepfe);
+        // Entwurf A (14.12.2026): Farbe nach Quelle; mit Patientennummer öffnet ein Klick die Akte auch ohne Aufruf aus T2med.
+        $quelle = $t2 ? 't2med' : (($s['quelle'] ?? '') === 'telefonbuch' ? 'telefonbuch' : '');
+        $etikett = ['geraet' => 'Vom Gerät', 'import' => 'Übernommen', 'hand' => 'Von Hand'][$s['quelle'] ?? ''] ?? null;
+        return \PraxisherzModul::patientKarte(['id' => 'patient-karte', 'name' => $s['name'], 'info' => implode(' · ', $teile), 't2med' => $t2, 'quelle' => $quelle,
+            'akte' => (string)$s['nummer'] !== '', 'nummer' => (string)$s['nummer'], 'modul' => 'sono', 'csrf' => self::$csrf] + ($t2 || $quelle !== '' || $etikett === null ? [] : ['etikett' => $etikett]), $knoepfe);
     }
 
     /**

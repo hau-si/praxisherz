@@ -94,7 +94,7 @@ $app->db->migrate();
 $token = 'zugangstoken-darf-nie-erscheinen';
 $fremdeAdresse = 'http://192.0.2.20:16567/aps/fhir/api/r4';
 $meldung = abgelehnt(fn() => $app->launch(['context_id' => 'k1', 'oauth_token' => $token, 'fhir_base_url' => $fremdeAdresse]), 'Nicht freigegebene FHIR-Adresse angenommen')->getMessage();
-pruefe(str_contains($meldung, "Von t2med (fhirBasisUrl): $fremdeAdresse\n") && str_contains($meldung, 'Im Server erlaubt (launch_urls): ' . $FHIR), 'Diagnose nennt empfangene oder erlaubte Adresse nicht');
+pruefe(str_contains($meldung, "Von t2med (FHIRBasisUrl): $fremdeAdresse\n") && str_contains($meldung, 'Im Server erlaubt (launch_urls): ' . $FHIR), 'Diagnose nennt empfangene oder erlaubte Adresse nicht');
 pruefe(!str_contains($meldung, $token), 'Token in der Diagnose');
 foreach (['https://nutzer-geheim@t2med.example.org/r4' => 'nutzer-geheim', 'https://t2med.example.org/r4?oAuthToken=abfrage-geheim' => 'abfrage-geheim',
     'https://t2med.example.org/r4#anker-geheim' => 'anker-geheim', 'javascript:alert(1)' => 'alert'] as $adresse => $geheim) {

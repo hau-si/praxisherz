@@ -194,10 +194,13 @@ final class Personal {
         if (!self::mitarbeiter($id)) return;
         foreach (Dokumente::liste($id) as $d) Dokumente::loeschen((int)$d['id']);
         $p = self::pdo();
+        // Änderungsprotokoll und Rohbuchungen der Zeiterfassung bleiben (Nachweis der Arbeitszeit, bis zur eingestellten Aufbewahrungsfrist); dafür den Namen merken.
+        $m = self::mitarbeiter($id);
+        if ((int)$p->query('SELECT (SELECT COUNT(*) FROM zeit_roh WHERE mitarbeiter = ' . $id . ') + (SELECT COUNT(*) FROM zeit_aenderungen WHERE mitarbeiter = ' . $id . ')')->fetchColumn() > 0)
+            $p->prepare('INSERT OR REPLACE INTO zeit_personen (id, name, nummer, geloescht) VALUES (?, ?, ?, ?)')->execute([$id, (string)$m['name'], (string)($m['personalnr'] ?? ''), time()]);
         $p->prepare('DELETE FROM mitarbeiter WHERE id = ?')->execute([$id]);
         $p->prepare('DELETE FROM verlauf WHERE mitarbeiter = ?')->execute([$id]);
         $p->prepare('DELETE FROM werdegang WHERE mitarbeiter = ?')->execute([$id]);
-        $p->prepare('DELETE FROM zeit_aenderungen WHERE mitarbeiter = ?')->execute([$id]);   // Protokoll der Zeitkorrekturen hat keinen Fremdschlüssel
         $p->prepare('DELETE FROM gemeldet WHERE schluessel LIKE ?')->execute(['%:' . $id . ':%']);
     }
 

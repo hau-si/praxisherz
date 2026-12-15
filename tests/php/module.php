@@ -132,7 +132,7 @@ function test_starter_weiterleitung_im_seitenkopf(): void {
     $b = module_browser($env, $m);
     check(!str_contains($b->get('/')->body, 'data-starter-map='), 'Starter ohne Modul angekündigt');
     $mods = $env->modules->all();
-    $mods['kasse']['starters'] = [['schema' => 'praxisherz-kasse', 'label' => 'Kasse']];
+    $mods['kasse']['starters'] = [['aktion' => 'kasse', 'label' => 'Kasse']];
     $env->modules = Praxisherz\Core\Modules::fromArray(array_values($mods));
     $seite = $b->get('/')->body;
     check(str_contains($seite, 'data-starter-map=') && str_contains($seite, '/kasse'), 'Starter-Ziel fehlt im Seitenkopf');

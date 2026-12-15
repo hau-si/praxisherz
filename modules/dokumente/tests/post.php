@@ -42,7 +42,14 @@ $kim = ['art' => 'kim', 'name' => 'KIM', 'adresse' => 'Praxis.Beispiel@kv.dox.ki
 check(str_contains(wirft(fn() => Post::speichern(['adresse' => 'praxis@example.org'] + $kim, $k), 'falsche KIM-Adresse'), 'kim.telematik'), 'KIM-Adresse muss auf .kim.telematik enden');
 check(str_contains(wirft(fn() => Post::speichern(['mandant' => 'a#b'] + $kim, $k), 'Mandant mit #'), 'Mandant'), 'Aufrufkontext ohne „#“');
 check(str_contains(wirft(fn() => Post::speichern(['fachdienst' => 'mail.kv.dox.kim.telematik'] + $kim, $k), 'Fachdienst ohne Port'), 'Port'), 'Mailserver des Anbieters braucht den Port');
-check(str_contains(wirft(fn() => Post::speichern(['passwort' => ''] + $kim, $k), 'ohne Passwort'), 'Passwort'), 'neues Postfach braucht ein Passwort');
+check(str_contains(wirft(fn() => Post::speichern(['fachdienst' => '192.0.2.10:1995'] + $kim, $k), 'Clientmodul als Mailserver'), 'nicht die Adresse des Clientmoduls'), 'IP-Adresse beim Mailserver des Anbieters wird abgelehnt');
+check(str_contains(wirft(fn() => Post::speichern(['fachdienst' => 'kim.example.org:995', 'host' => 'kim.example.org'] + $kim, $k), 'Mailserver = Clientmodul'), Post::KVDOX_POP3), 'Mailserver gleich Clientmodul wird abgelehnt, mit Beispiel');
+$mailOhne = ['art' => 'email', 'host' => 'imap.example.org', 'port' => '993', 'sicher' => 'tls', 'protokoll' => 'imap', 'nutzer' => 'a@example.org', 'passwort' => ''];
+check(str_contains(wirft(fn() => Post::speichern($mailOhne, $k), 'E-Mail ohne Passwort'), 'Passwort'), 'neues E-Mail-Postfach braucht ein Passwort');
+$ohne = Post::speichern(['passwort' => ''] + $kim, $k);
+check(Post::eins($ohne)['passwort'] === '' && str_contains(PostAnsicht::fold('neu-kim'), 'leer lassen'), 'KIM-Postfach ohne Passwort (bei kv.dox freiwillig)');
+check(!str_contains(PostAnsicht::fold($ohne), 'name="ohne_passwort"'), 'ohne gespeichertes Passwort kein Haken zum Löschen');
+Post::entfernen($ohne);
 check(str_contains(wirft(fn() => Post::speichern(['port' => '70000'] + $kim, $k), 'Port'), 'Port'), 'Port wird geprüft');
 check(str_contains(wirft(fn() => Post::speichern(['art' => 'email', 'host' => 'imap.example.org', 'port' => '993', 'sicher' => 'tls', 'protokoll' => 'ftp', 'nutzer' => 'a', 'passwort' => 'b'], $k), 'Protokoll'), 'Protokoll'), 'Protokoll wird geprüft');
 check(Post::alle() === [] && !is_file(Post::marke()), 'abgelehnte Eingaben speichern nichts');
@@ -55,6 +62,8 @@ check(is_file(Post::marke()), 'Marke für den Dienst gesetzt');
 check(Post::pruefen($id, $k) === 'Verbindung in Ordnung: 1 Nachricht im Postfach.', 'Verbindung prüfen meldet sich mit dem KIM-Benutzernamen an (Adresse#Mailserver#Mandant#Client#Arbeitsplatz)');
 $seite = PostAnsicht::fold($id);
 check(!str_contains($seite, 'geheim-nur-im-test') && !str_contains($seite, $p['passwort']) && str_contains($seite, 'placeholder="unverändert"'), 'Formular zeigt das Passwort nie');
+check(str_contains($seite, 'name="ohne_passwort"'), 'Haken „Ohne Passwort abrufen“ bei gespeichertem Passwort');
+check(str_contains($seite, 'Befunde nach der Übernahme im KIM-Postfach löschen') && Post::leer('kim')['loeschen'] === true && Post::leer('email')['loeschen'] === false && in_array('KIM-Mail', Post::BEFUND_DIENSTE, true), 'KIM: Befunde löschen ist für neue KIM-Postfächer vorgewählt');
 check(str_contains($seite, 'value="Mandant1"') && str_contains($seite, 'post-speichern') && str_contains(PostAnsicht::fold(''), 'KIM hinzufügen'), 'Formular und Liste');
 
 // ---- Erster Abruf merkt nur, was schon da ist ---------------------------------------------------------------------
@@ -123,6 +132,10 @@ $alle = Post::alle(); $alle[0]['gesehen'] = str_repeat('cd', 32); Speicher::setz
 check(str_contains(PostAnsicht::fold($id), 'CD:CD:CD') && str_contains(PostAnsicht::fold($id), 'name="vertrauen"'), 'Abdruck wird zum Vergleichen angezeigt');
 Post::speichern(['id' => $id, 'passwort' => '', 'host' => '127.0.0.2', 'sicher' => 'tls', 'vertrauen' => '1'] + $kim, $k);
 check(Post::eins($id)['abdruck'] === str_repeat('cd', 32) && Post::eins($id)['gesehen'] === '', 'bestätigter Abdruck gemerkt');
+
+// Ohne Passwort abrufen: Haken löscht das gespeicherte Passwort.
+Post::speichern(['id' => $id, 'passwort' => '', 'host' => '127.0.0.2', 'sicher' => 'tls', 'ohne_passwort' => '1'] + $kim, $k);
+check(Post::eins($id)['passwort'] === '', 'Haken „Ohne Passwort abrufen“ löscht das Passwort');
 
 // ---- E-Mail-Postfach, Grenzen, Entfernen --------------------------------------------------------------------------
 $mail = ['art' => 'email', 'name' => '', 'protokoll' => 'imap', 'host' => 'imap.example.org', 'port' => '993', 'sicher' => 'tls', 'nutzer' => 'eingang@example.org', 'passwort' => 'x', 'ordner' => ''];

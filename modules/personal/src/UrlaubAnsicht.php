@@ -13,6 +13,20 @@ final class UrlaubAnsicht {
     private static function h(string $t): string { return pe_h($t); }
     private static function u(array $q): string { return Ansicht::u('/urlaub', $q); }
     private static function darf(): bool { return Ansicht::$r['urlaub']; }
+
+    /**
+     * Praktikanten im Urlaubsplan zeigen? Nur mit dem Recht „Akten pflegen“ (wie Team → Lehrpraxis); `?prakt=1|0` schaltet,
+     * das Cookie `pe_prakt` merkt die Wahl je Browser (Vorgabe aus).
+     */
+    public static function praktikanten(): bool {
+        if (!Ansicht::$r['akte']) return false;
+        $w = $_GET['prakt'] ?? null;
+        if ($w === '1' || $w === '0') {
+            if (!headers_sent()) setcookie('pe_prakt', $w, ['expires' => $w === '1' ? time() + 365 * 86400 : 1, 'path' => pe_basis() . '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+            return $w === '1';
+        }
+        return ($_COOKIE['pe_prakt'] ?? '') === '1';
+    }
     private static function dm(string $d): string { return substr($d, 8, 2) . "." . substr($d, 5, 2) . "." . substr($d, 0, 4); }
 
     /** Was andere von einer Abwesenheit sehen: Urlaub ja, alles andere nur „abwesend“ (außer mit dem Recht „urlaub“ oder bei der eigenen). */
@@ -29,8 +43,8 @@ final class UrlaubAnsicht {
         return Ansicht::tag(Urlaub::STATUS[$a['status']], ['beantragt' => 'warn', 'genehmigt' => 'ok', 'abgelehnt' => 'err', 'zurueck' => 'opt'][$a['status']]);
     }
 
-    private static function legende(bool $jahr, bool $mark = false, bool $sperre = false): string {
-        $o = '<p class="pe-legende">' . ($mark ? '<span><i class="pe-dieser"></i>dieser Antrag</span>' : '') . '<span><i class="u"></i>Urlaub</span><span><i class="a"></i>beantragt</span>';
+    private static function legende(bool $jahr, bool $mark = false, bool $sperre = false, string $markText = 'dieser Antrag'): string {
+        $o = '<p class="pe-legende">' . ($mark ? '<span><i class="pe-dieser"></i>' . self::h($markText) . '</span>' : '') . '<span><i class="u"></i>Urlaub</span><span><i class="a"></i>beantragt</span>';
         if (self::darf() || $jahr) $o .= '<span><i class="k"></i>krank</span><span><i class="f"></i>Fortbildung, Berufsschule</span><span><i class="g"></i>Freizeitausgleich (FZA)</span><span><i class="s"></i>Sonderurlaub</span>';
         if (!self::darf() && !$jahr) $o .= '<span><i class="x"></i>abwesend</span>';
         return $o . '<span><i class="zu"></i>Praxis geschlossen</span><span><i class="ft"></i>Feiertag</span>' . ($jahr ? '<span><i class="eng"></i>es wird eng im Team</span>' : '') . ($sperre ? '<span><i class="sp"></i>Urlaubssperre</span>' : '') . '</p>';
@@ -202,6 +216,22 @@ final class UrlaubAnsicht {
             }
             $o .= '</tr>';
         }
+        // Praktikanten der Lehrpraxis: nur auf Wunsch (Haken, je Browser gemerkt), zählen nie zur Besetzung, stempeln nicht.
+        $prakt = self::praktikanten();
+        if ($prakt) {
+            foreach (Lehrpraxis::imPlan($von, $bis) as $p) {
+                $o .= '<tr class="pe-prakt"><th class="n" scope="row">' . self::h($p['name']) . ' <small>(' . self::h(Lehrpraxis::KURZ[$p['art']] ?? 'Praktikum') . ')</small></th>';
+                foreach ($tage as $d) {
+                    $drin = false;
+                    foreach ($p['zeiten'] as [$zv, $zb]) if ($zv <= $d && $d <= $zb) $drin = true;
+                    $we = (int)date('N', strtotime($d . ' 12:00:00')) > 5 || isset($pt['feiertag'][$d]);
+                    $kl = $we ? 'we' : ($drin ? 'pr' : (isset($pt['zu'][$d]) ? 'zu' : ''));
+                    $text = $drin && !$we ? (Lehrpraxis::ARTEN[$p['art']] ?? 'Praktikum') : '';
+                    $o .= '<td' . ($kl !== '' ? ' class="' . $kl . '"' : '') . ($text !== '' ? ' title="' . self::h($text) . '">' . ($zeit === 'woche' ? self::h($text) : '<span class="sr-only">' . self::h($text) . '</span>') : '>') . '</td>';
+                }
+                $o .= '</tr>';
+            }
+        }
         $o .= '<tr class="da"><th class="n" scope="row">anwesend</th>';
         foreach ($tage as $d) {
             $b = Urlaub::besetzung($team, $d, $bel);
@@ -210,7 +240,12 @@ final class UrlaubAnsicht {
             $o .= '<td class="' . ($zu ? 'we' : ($k ? 'knapp' : '')) . '"' . ($k ? ' title="' . self::h('Mindestbesetzung: ' . Urlaub::knappText($k)) . '"' : '') . '>' . ($zu ? '' : $b['da']) . '</td>';
         }
         $o .= '</tr>';
-        return $o . '</tbody></table></div>' . self::legende(false, (bool)$mark)
+        $o .= '</tbody></table></div>';
+        if (!$mark && Ansicht::$r['akte']) {
+            $o .= '<p class="pe-praktwahl"><a href="' . self::h(self::u($q + $zq + ($zeit === 'woche' ? ['woche' => $von] : ['monat' => $monat]) + ['prakt' => $prakt ? 0 : 1])) . '">'
+                . ($prakt ? 'Praktikanten ausblenden' : 'Praktikanten der Lehrpraxis zeigen') . '</a>' . ($prakt ? ' <span class="pe-legende"><span><i class="pr"></i>Praktikum (zählt nicht zur Besetzung)</span></span>' : '') . '</p>';
+        }
+        return $o . self::legende(false, (bool)$mark)
             . ($mind ? '<p class="muted pe-klein">Rote Zahl: Mindestbesetzung unterschritten (verlangt: ' . self::h(Urlaub::mindestText()) . '). Der Hinweis am Feld nennt, wo es fehlt.</p>' : '') . '</section>';
     }
 
@@ -341,7 +376,8 @@ final class UrlaubAnsicht {
         foreach ($l as $a) {
             $t = Urlaub::tageVon($m, $a);   // Urlaub ohne die Tage, an denen die Person krank eingetragen ist
             $o .= '<tr><td>' . self::h(Urlaub::spanne((string)$a['von'], (string)$a['bis'])) . ($a['halb'] !== '' ? ' <small class="muted">' . ($a['halb'] === 'vm' ? 'vormittags' : 'nachmittags') . '</small>' : '') . '</td><td>' . self::h(Urlaub::ARTEN[$a['art']]) . (($a['praxis'] ?? '') !== '' ? ' <small class="muted">Praxisurlaub</small>' : '')
-                . '</td><td class="pe-zahl">' . self::h(Personal::komma($t, 1)) . '</td><td>' . self::status($a) . ($a['antwort'] !== '' ? ' <small class="muted">' . self::h((string)$a['antwort']) . '</small>' : '') . '</td><td class="pe-zahl">';
+                . '</td><td class="pe-zahl">' . self::h(Personal::komma($t, 1)) . '</td><td>' . self::status($a) . ($a['antwort'] !== '' ? ' <small class="muted">' . self::h((string)$a['antwort']) . '</small>' : '') . '</td><td class="pe-zahl">'
+                . '<a class="ib" href="' . self::h(self::u(['ansicht' => 'jahr', 'ma' => (int)$m['id'], 'a' => (int)$a['id']]) . '#pe-ueb') . '" title="Im Jahr zeigen" aria-label="Im Jahr zeigen">' . Ansicht::ico('kalender') . '</a>';
             if ($streichen) $o .= Ansicht::form('urlaub-loeschen', ['id' => (int)$a['id']], 'inline', $hier) . Ansicht::muell('Streichen', 'Eintrag streichen?') . '</form>';
             elseif ($a['status'] === 'beantragt') $o .= Ansicht::form('urlaub-zurueck', ['id' => (int)$a['id']], 'inline', $hier) . Ansicht::muell('Antrag zurückziehen', 'Antrag zurückziehen?') . '</form>';
             $o .= '</td></tr>';
@@ -399,9 +435,19 @@ final class UrlaubAnsicht {
 
     private static function jahr(array $m, array $get, bool $fremd): string {
         $heute = Urlaub::heute();
-        $jahr = isset($get['jahr']) && is_string($get['jahr']) && preg_match('/^20[0-9]{2}$/D', $get['jahr']) ? (int)$get['jahr'] : (int)substr($heute, 0, 4);
+        // ?a=<id>: ein Eintrag dieser Person (Link aus „Mein Überblick“ der Startseite) – seine Tage sind im Jahr hervorgehoben.
+        $mark = isset($get['a']) && is_string($get['a']) && ctype_digit($get['a']) ? Urlaub::eintrag((int)$get['a']) : null;
+        if ($mark && (int)$mark['mitarbeiter'] !== (int)$m['id']) $mark = null;
+        $jahr = isset($get['jahr']) && is_string($get['jahr']) && preg_match('/^20[0-9]{2}$/D', $get['jahr']) ? (int)$get['jahr'] : (int)substr($mark ? (string)$mark['von'] : $heute, 0, 4);
         $q = ['ansicht' => 'jahr', 'ma' => $fremd ? $m['id'] : 0];
-        $o = self::kacheln($m, $jahr) . self::jahrKarte($m, $jahr, $q, $fremd);
+        $o = self::kacheln($m, $jahr);
+        if ($mark) {
+            $was = (($mark['praxis'] ?? '') !== '' ? 'Praxisurlaub' : Urlaub::ARTEN[$mark['art']] ?? 'Abwesenheit') . ' ' . Urlaub::spanne((string)$mark['von'], (string)$mark['bis']);
+            $o .= '<div id="pe-ueb" class="pe-ueb"><div class="pe-plan-kopf"><h2>' . self::h($was) . ' ' . Ansicht::tag(Urlaub::STATUS[$mark['status']] ?? (string)$mark['status'], $mark['status'] === 'genehmigt' ? 'ok' : ($mark['status'] === 'beantragt' ? 'warn' : 'err')) . '</h2><span class="pe-fuell"></span>'
+                . '<a class="button secondary mit-icon" href="' . self::h(self::u(['monat' => substr((string)$mark['von'], 0, 7)])) . '">' . Ansicht::ico('kalender') . 'Im Urlaubsplan des Teams</a>'
+                . '<a class="button secondary" href="' . self::h(self::u(['ansicht' => 'jahr', 'ma' => $fremd ? $m['id'] : 0])) . '">Markierung aufheben</a></div>'
+                . self::jahrKarte($m, $jahr, $q + ['a' => (int)$mark['id']], $fremd, $mark, 'dieser Eintrag') . '</div>';
+        } else $o .= self::jahrKarte($m, $jahr, $q, $fremd);
         $hier = self::u($q + ['jahr' => $jahr]);
         if (($kl = self::kenntnisListe((int)$m['id'])) !== '') $o .= '<section class="card">' . $kl . '</section>';
         $o .= '<div class="pe-zwei-gleich"><section class="card"><h2>Einträge ' . $jahr . '</h2>' . self::eigeneListe($m, $hier, $jahr, self::darf()) . '</section>';
@@ -417,7 +463,7 @@ final class UrlaubAnsicht {
     }
 
     /** Karte mit den zwölf Monaten einer Person; $mark = ein Antrag, dessen Tage hervorgehoben sind. */
-    private static function jahrKarte(array $m, int $jahr, array $q, bool $fremd, ?array $mark = null): string {
+    private static function jahrKarte(array $m, int $jahr, array $q, bool $fremd, ?array $mark = null, string $markText = 'dieser Antrag'): string {
         $heute = Urlaub::heute();
         $anker = $mark ? '#pe-ueb' : '';
         $team = Personal::liste(true, $heute);
@@ -461,7 +507,7 @@ final class UrlaubAnsicht {
             }
             $o .= '</div></div>';
         }
-        return $o . '</div>' . self::legende(true, (bool)$mark, (bool)$gesperrt) . ($mark ? '' : '<p class="muted pe-klein">Einen freien Tag antippen, um ab diesem Tag ' . ($fremd ? 'etwas einzutragen' : 'Urlaub oder Freizeitausgleich zu beantragen') . '. Den letzten Tag wählen Sie danach im Kalender des Antrags.</p>') . '</section>';
+        return $o . '</div>' . self::legende(true, (bool)$mark, (bool)$gesperrt, $markText) . ($mark ? '' : '<p class="muted pe-klein">Einen freien Tag antippen, um ab diesem Tag ' . ($fremd ? 'etwas einzutragen' : 'Urlaub oder Freizeitausgleich zu beantragen') . '. Den letzten Tag wählen Sie danach im Kalender des Antrags.</p>') . '</section>';
     }
 
     // ---- Stundenkonto -----------------------------------------------------------------------------------------------------------
@@ -630,9 +676,10 @@ final class UrlaubAnsicht {
             $out[] = ['titel' => 'Resturlaub verfällt am ' . Personal::d($h['verfall']), 'text' => Urlaub::tageText($h['tage']) . ' aus ' . $h['aus'] . ' – bitte beantragen und bestätigen.', 'marke' => 'Urlaub', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u([]) . '#resturlaub'];
         }
         if ($ich) foreach (Urlaub::ungesehen($ich['id']) as $a) {
-            if (($a['praxis'] ?? '') !== '') { $out[] = ['titel' => 'Praxisurlaub eingetragen', 'text' => Urlaub::spanne((string)$a['von'], (string)$a['bis']), 'marke' => 'Urlaub', 'stufe' => 'ok', 'zahl' => 1, 'link' => self::u([])]; continue; }
+            $link = self::u(['ansicht' => 'jahr', 'a' => (int)$a['id']]) . '#pe-ueb';
+            if (($a['praxis'] ?? '') !== '') { $out[] = ['titel' => 'Praxisurlaub eingetragen', 'text' => Urlaub::spanne((string)$a['von'], (string)$a['bis']), 'marke' => 'Urlaub', 'stufe' => 'ok', 'zahl' => 1, 'link' => $link]; continue; }
             $out[] = ['titel' => Urlaub::ARTEN[$a['art']] . ' ' . Urlaub::STATUS[$a['status']], 'text' => Urlaub::spanne((string)$a['von'], (string)$a['bis']), 'marke' => Urlaub::STATUS[$a['status']],
-                'stufe' => $a['status'] === 'genehmigt' ? 'ok' : 'err', 'zahl' => 1, 'link' => self::u([])];
+                'stufe' => $a['status'] === 'genehmigt' ? 'ok' : 'err', 'zahl' => 1, 'link' => $link];
         }
         return $out;
     }

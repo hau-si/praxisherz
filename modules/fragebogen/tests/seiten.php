@@ -192,7 +192,7 @@ check(str_contains($o, 'value="Neden geldiniz?"') && str_contains($o, 'Weshalb k
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $aufId . '&sprache=ar', 'vorlagen'), 'dir="rtl"'), 'Arabisch von rechts');
 $vorher = (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn();
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'muster-neu']));
-check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 16 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 16, 'Muster neu hinzugefügt');
+check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 17 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 17, 'Muster neu hinzugefügt');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$aufId, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'm', 'weg' => 'qr']));
 $e2 = db($dir)->query("SELECT * FROM einladungen WHERE geschlecht = 'm'")->fetch();
 check($e2 && !in_array('schw', array_column(json_decode($e2['bogen'], true)['bausteine'], 'id'), true), 'Geschlecht beim Einladen: Frage für Frauen fehlt');
@@ -241,7 +241,7 @@ $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 
 $auftraege = glob("$dir/austausch/pad-qr/*.json");
 check(str_contains(ort($o), 'ok=pad') && count($auftraege) === 1 && preg_match('#/[0-9a-f]{16}\.json$#', $auftraege[0]) === 1, 'Auftrag für das Pad abgelegt');
 $a = json_decode(file_get_contents($auftraege[0]), true);
-check($a['format'] === 'praxisherz-pad-qr' && $a['titel'] !== '' && count($a['qr']) >= 21 && strlen($a['qr'][0]) === count($a['qr']) && !str_contains(json_encode($a), 'Moritz') && !str_contains(json_encode($a), '1980'), 'Auftrag ohne Patientendaten');
+check($a['format'] === 'praxisherz-pad-qr' && $a['titel'] !== '' && count($a['qr']) >= 21 && strlen($a['qr'][0]) === count($a['qr']) && !str_contains(json_encode($a), 'Moritz') && !str_contains(json_encode(array_diff_key($a, ['bis' => 1])), '1980') && is_int($a['bis']), 'Auftrag ohne Patientendaten');
 check(str_contains((string)db($dir)->query("SELECT wege FROM einladungen WHERE id = '" . $e3['id'] . "'")->fetchColumn(), 'pad'), 'Weg „Pad“ gemerkt');
 // Vom Pad nehmen: wartender Auftrag wird gelöscht, ein angezeigter bekommt die Marke .weg
 $o = aufruf($dir, '/fragebogen/?id=' . $e3['id'], 'einladen');

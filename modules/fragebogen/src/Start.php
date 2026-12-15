@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzFragebogen;
 
 /**
- * Start aus T2med (Schema praxisherz-fragebogen://, zentraler Starter der Basis → POST /starter/fragebogen): Patient aus T2med lesen,
+ * Start aus T2med (praxisherz://?aktion=fragebogen…, zentraler Starter der Basis → POST /starter/fragebogen): Patient aus T2med lesen,
  * Patient und Zugriffstoken (verschlüsselt) je Kontext 4 Stunden merken (zum Einladen und zum Ablegen des PDFs) und einen einmaligen
  * Startcode für die Weiterleitung liefern.
  */
@@ -45,8 +45,8 @@ final class Start {
         }
     }
     public const KONTEXT_DAUER = 4 * 3600;
-    /** Zweiter Knopf in T2med: öffnet mit dem Patienten gleich die Score-Seite. */
-    public const SCHEMA_SCORES = 'praxisherz-scores';
+    /** Zweiter Einstieg aus T2med (praxisherz://?aktion=fragebogen-scores): öffnet mit dem Patienten gleich die Score-Seite. */
+    public const AKTION_SCORES = 'fragebogen-scores';
 
     public static function anlegen(\PraxisherzModul $k, array $eingabe, Fhir $fhir, string $host, ?int $jetzt = null): array {
         $jetzt ??= time();
@@ -62,7 +62,7 @@ final class Start {
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
         $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);
-        $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 1)')->execute([$hash, $kontext, $jetzt + self::GUELTIG + self::LADEN_SEKUNDEN, ($eingabe['schema'] ?? '') === self::SCHEMA_SCORES ? 'scores' : '']);
+        $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 1)')->execute([$hash, $kontext, $jetzt + self::GUELTIG + self::LADEN_SEKUNDEN, ($eingabe['aktion'] ?? '') === self::AKTION_SCORES ? 'scores' : '']);
         self::nachDerAntwort(static function () use ($k, $fhir, $kontext, $token, $hash, $jetzt): void {
             try {
                 $p = $fhir->patient($kontext, $token);

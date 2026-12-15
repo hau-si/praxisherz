@@ -192,7 +192,7 @@ document.addEventListener('click', (e) => {
     }
     weiter();
   };
-  // Aufruf aus T2med: „Telefonverzeichnis laden“ (Schritt für Schritt) oder „Akteneintrag aus Telefon“ (Server antwortet mit akte/weiter).
+  // Aufruf aus T2med: „Akteneintrag aus Telefon“ oder „SMS an Patienten“ (Server antwortet mit akte/weiter).
   // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
   const m = (() => { let h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('praxisherz-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('praxisherz-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
   if (!m) uebernehmen();
@@ -207,15 +207,8 @@ document.addEventListener('click', (e) => {
         // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Sono, Fragebogen übernehmen ihn beim Öffnen).
         if (PH && r.j.kontext) { try { sessionStorage.setItem(TF_PH, PH.merken({modul: 'telefon', pfad: basis, ref: r.j.kontext, csrf, name: r.j.name, geburtsdatum: r.j.geburtsdatum})); } catch (e) { /* ohne sessionStorage */ } }
         location.href = r.j.weiter;
-        return;
       }
-      if (r.j.fertig) {
-        zeige('Fertig: ' + r.j.anzahl.toLocaleString('de-DE') + ' Patienten im Telefonverzeichnis.');
-        return;
-      }
-      zeige('Telefonverzeichnis wird aus T2med geladen … ' + r.j.anzahl.toLocaleString('de-DE') + ' Patienten bisher. Bitte die Seite offen lassen.');
-      schritt();
-    }).catch(() => zeige('Keine Verbindung zum Server; Laden unterbrochen. Bitte erneut aus T2med starten.', true));
+    }).catch(() => zeige('Keine Verbindung zum Server. Bitte erneut aus T2med starten.', true));
     schritt();
   }
 })();
@@ -540,4 +533,64 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   window.Praxisherz.patientWahl(box, {modul: 'telefon', csrf,
     waehlen: (p) => gehe(p.nummer || ''),
     entfernen: () => gehe('')});
+})();
+
+// Rufgruppen → Klingeln: „nacheinander“ zeigt die Reihe; verschieben per Ziehen, Pfeilknöpfe oder Alt + Pfeil; Summe der Sekunden mitrechnen.
+(() => {
+  const liste = document.querySelector('[data-tf-reihe]');
+  if (!liste) return;
+  const bereich = document.querySelector('[data-tf-nacheinander]');
+  const summe = document.querySelector('[data-tf-reihe-summe]');
+  document.querySelectorAll('[data-tf-klingeln-art]').forEach((r) => r.addEventListener('change', () => { bereich.hidden = !(r.checked && r.value === 'nacheinander'); }));
+  const rechnen = () => {
+    const s = [...liste.querySelectorAll('input[name="sekunden[]"]')].reduce((a, e) => a + (parseInt(e.value, 10) || 0), 0);
+    if (summe) summe.textContent = 'Nach ' + s + ' Sekunden beginnt die Reihe von vorn.' + (s > 600 ? ' Höchstens 600 Sekunden zusammen.' : '');
+  };
+  const schieben = (li, hoch) => {
+    const ziel = hoch ? li.previousElementSibling : li.nextElementSibling;
+    if (!ziel) return;
+    liste.insertBefore(li, hoch ? ziel : ziel.nextElementSibling);
+  };
+  liste.addEventListener('input', rechnen);
+  liste.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-tf-reihe-hoch],[data-tf-reihe-runter]');
+    if (!k) return;
+    schieben(k.closest('li'), k.hasAttribute('data-tf-reihe-hoch'));
+    k.focus();
+  });
+  liste.addEventListener('keydown', (e) => {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    const li = e.target.closest('li');
+    if (!li) return;
+    e.preventDefault();
+    schieben(li, e.key === 'ArrowUp');
+    e.target.focus();
+  });
+  let gezogen = null;
+  liste.addEventListener('dragstart', (e) => { gezogen = e.target.closest('li'); if (gezogen) { gezogen.classList.add('zieht'); e.dataTransfer.effectAllowed = 'move'; } });
+  liste.addEventListener('dragend', () => { if (gezogen) gezogen.classList.remove('zieht'); gezogen = null; });
+  liste.addEventListener('dragover', (e) => {
+    const li = e.target.closest('li');
+    if (!gezogen || !li || li === gezogen) return;
+    e.preventDefault();
+    const r = li.getBoundingClientRect();
+    liste.insertBefore(gezogen, e.clientY < r.top + r.height / 2 ? li : li.nextElementSibling);
+  });
+})();
+
+// Patient zum Anliegen wählen: gemeinsames Suchfeld der Basis (Praxisherz.telefonbuchSuche, Regeln in docs/MODUL-GESTALTUNG.md „Patient wählen“).
+(() => {
+  const ps = document.querySelector('[data-tf-psuche]');
+  if (!ps || !window.Praxisherz || !window.Praxisherz.telefonbuchSuche) return;
+  const feld = ps.querySelector('[data-tf-psuche-feld]');
+  const nummer = ps.querySelector('[data-tf-pnummer]');
+  const suche = window.Praxisherz.telefonbuchSuche(feld, {
+    pfad: ps.dataset.pfad, nach: feld.closest('label'),
+    nichts: 'Nicht im Telefonbuch gefunden. Bitte anders suchen oder die Akte in T2med öffnen.',
+    waehlen: (p) => { if (!p.nummer) return; nummer.value = p.nummer; const f = nummer.form; if (f.requestSubmit) f.requestSubmit(); else f.submit(); }
+  });
+  if (!suche) return;
+  ps.hidden = false;
+  const auf = ps.closest('details');
+  if (auf) auf.addEventListener('toggle', () => { if (auf.open) { feld.focus(); feld.select(); } });
 })();

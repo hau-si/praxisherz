@@ -40,6 +40,7 @@
     document.getElementById('n-gewaehlt-name').textContent = name.value;
     var geb = String(d.geburtsdatum || ''), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(geb);
     document.getElementById('n-gewaehlt-info').textContent = geb ? 'geb. ' + (m ? m[3] + '.' + m[2] + '.' + m[1] : geb) : '';
+    akteSetzen(kasten, String(d.nummer || ''));
     var zk = document.getElementById('n-zur-kasse');
     if (zk) {
       // Aus der Kasse: Rückweg dorthin. Direkt aus T2med: Übergabe an die Kasse mit dem T2med-Zugang (Zahlung wird dort in die Akte geschrieben).
@@ -51,6 +52,20 @@
     }
     feld.hidden = true;
     einwilligungenLaden();
+  }
+  // Klick auf Herz oder Name öffnet die Akte in T2med (core.js, gleich in allen Modulen), wenn die Patientennummer bekannt ist.
+  function akteSetzen(kasten, nummer) {
+    var nr = nummer.replace(/^0+/, ''), csrfMeta = document.querySelector('meta[name="praxisherz-csrf"]');
+    var an = /^[1-9][0-9]{0,11}$/.test(nr) && !!csrfMeta;
+    kasten.classList.toggle('mit-akte', an);
+    if (an) { kasten.setAttribute('data-pk-nummer', nr); kasten.setAttribute('data-pk-modul', 'signatur'); kasten.setAttribute('data-pk-csrf', csrfMeta.content); }
+    else ['data-pk-nummer', 'data-pk-modul', 'data-pk-csrf'].forEach(function (a) { kasten.removeAttribute(a); });
+    var hinweis = document.getElementById('n-gewaehlt-akte'); if (hinweis) hinweis.hidden = !an;
+    ['n-gewaehlt-marke', 'n-gewaehlt-name'].forEach(function (id) {
+      var e = document.getElementById(id); if (!e) return;
+      e.classList.toggle('pk-akte', an);
+      if (an) e.title = 'Patientenakte in T2med öffnen'; else e.removeAttribute('title');
+    });
   }
   // Einwilligungen mit Ablauf: je Vorlage „gültig bis …“ bzw. „abgelaufen am …“ für den gewählten Patienten.
   var ewZeit = null;
@@ -107,6 +122,7 @@
       Array.prototype.forEach.call(form.querySelectorAll('p.notice, p.error'), function (p) { p.remove(); });
       document.getElementById('n-gewaehlt-anzeige').hidden = true; document.getElementById('n-gewaehlt-weg').hidden = true; document.getElementById('n-gewaehlt-quelle').textContent = 'Patient'; document.getElementById('n-patient-feld').hidden = false;
       document.getElementById('n-gewaehlt-marke').classList.add('neutral');
+      akteSetzen(document.getElementById('n-gewaehlt'), '');
       var zk = document.getElementById('n-zur-kasse'); if (zk) zk.hidden = true;
       try { sessionStorage.removeItem(SP); sessionStorage.removeItem(ZURUECK); } catch (e) { /* ohne sessionStorage */ }
       if (PH) PH.vergessen();   // auch in den anderen Modulen dieses Tabs

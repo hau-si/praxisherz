@@ -120,7 +120,45 @@ final class Vorgaenge {
         if ($status === 'ruecksprache' && $rs === null) $status = 'bearbeitung';
         return ['status' => $status, 'rs' => $status === 'ruecksprache' ? $rs : null, 'antwort' => is_array($d['antwort'] ?? null) ? $d['antwort'] : null, 'bearbeiter' => (string)($d['bearbeiter'] ?? ''), 'name' => (string)($d['name'] ?? ''),
             'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1)),
-            'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null, 'erledigt' => is_array($d['erledigt'] ?? null) ? $d['erledigt'] : null];
+            'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null, 'erledigt' => is_array($d['erledigt'] ?? null) ? $d['erledigt'] : null,
+            'patient' => is_array($d['patient'] ?? null) && is_string($d['patient']['n'] ?? null) ? $d['patient'] : null];
+    }
+
+    /**
+     * Patient zum Anliegen von Hand wählen (Regeln: docs/MODUL-GESTALTUNG.md „Patient wählen“): nur ein Patient aus dem Telefonbuch mit dieser
+     * Patientennummer. Im Stand steht die Nummer nur verschlüsselt (Zweck „vorgaenge-patient“), dazu wer und wann; '' hebt die Wahl auf.
+     * @return string Name des gewählten Patienten ('' beim Aufheben)
+     */
+    public static function patientWaehlen(\PraxisherzModul $k, string $id, string $nummer): string {
+        self::ortOderFehler($id);
+        $nummer = ltrim(trim($nummer), '0');
+        $p = null;
+        if ($nummer !== '') {
+            $p = Verzeichnis::nachPatientennummer($nummer);
+            if ($p === null) throw new \InvalidArgumentException('Diese Patientennummer steht nicht (eindeutig) im Telefonbuch.');
+        }
+        self::gesperrt(static function () use ($k, $id, $nummer, $p): void {
+            $ort = self::ortOderFehler($id);
+            $st = self::stand($id, $ort);
+            unset($st['patient']);
+            if ($p !== null) $st = ['patient' => ['n' => $k->verschluesseln($nummer, 'vorgaenge-patient'), 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()]] + $st;
+            self::standSchreiben($id, $ort, $st);
+        });
+        $wer = $p !== null ? Verzeichnis::name($p) . ' (Nr. ' . $nummer . ')' : '';
+        self::kommentieren($k, $id, $p !== null ? 'Patient gewählt: ' . $wer . '.' : 'Wahl des Patienten aufgehoben.');
+        return $wer;
+    }
+
+    /** Von Hand gewählter Patient des Anliegens (Eintrag aus dem Telefonbuch) oder null. */
+    public static function gewaehlt(\PraxisherzModul $k, array $v): ?array {
+        $n = $v['stand']['patient']['n'] ?? null;
+        if (!is_string($n) || $n === '') return null;
+        try {
+            $nummer = $k->entschluesseln($n, 'vorgaenge-patient');
+        } catch (\Throwable) {
+            return null;
+        }
+        return Verzeichnis::nachPatientennummer($nummer);
     }
 
     /** „Erledigt“ mit Person und Zeit vermerken (für den Akteneintrag; Klartext ohne Patientendaten). */
@@ -167,7 +205,7 @@ final class Vorgaenge {
         return is_array($d) ? $d : [];
     }
 
-    /** Vorgänge eines Bereichs (neu, bearbeitung, erledigt, papierkorb; „offen“ = neu und bearbeitung), dringende zuerst, sonst neueste zuerst. */
+    /** Vorgänge eines Bereichs (neu, bearbeitung, erledigt, papierkorb; „offen“ = neu und bearbeitung), dringende zuerst, offene sonst älteste zuerst, erledigte und gelöschte neueste zuerst. */
     public static function liste(\PraxisherzModul $k, string $bereich = 'neu'): array {
         self::einsammeln();
         $ort = in_array($bereich, ['erledigt', 'papierkorb'], true) ? $bereich : 'offen';
@@ -191,7 +229,11 @@ final class Vorgaenge {
                 $out[] = ['fehler' => 'Ließ sich nicht entschlüsseln.'] + $eintrag;
             }
         }
-        usort($out, fn($a, $b) => [$b['stand']['dringend'], $b['id']] <=> [$a['stand']['dringend'], $a['id']]);
+        // Offene Anliegen: älteste zuerst (wer am längsten wartet, steht oben); Erledigte und Papierkorb: neueste zuerst. Dringende immer oben.
+        $alter = fn($v) => ($t = strtotime((string)$v['zeit'])) !== false ? $t : $v['geaendert'];
+        $aufsteigend = $ort === 'offen';
+        usort($out, fn($a, $b) => [$b['stand']['dringend'], $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
+            <=> [$a['stand']['dringend'], $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
         return $out;
     }
 
@@ -205,21 +247,28 @@ final class Vorgaenge {
      * die älteren gehen in den Papierkorb. Ein abstürzender Dienst füllte sonst die Liste. Angefasste Karten (dringend, kommentiert) bleiben.
      */
     public static function fehlerZusammenfassen(array $liste): array {
+        // Die neueste Karte je Fehler bleibt (unabhängig von der Reihenfolge der Liste: nach Kennung, neueste zuerst), die anderen gehen in den Papierkorb.
+        $liste = array_values($liste);
+        $reihe = array_keys($liste);
+        usort($reihe, fn($a, $b) => strcmp((string)$liste[$b]['id'], (string)$liste[$a]['id']));
         $erste = [];
-        $out = [];
-        foreach ($liste as $v) {
+        $weg = [];
+        foreach ($reihe as $i) {
+            $v = $liste[$i];
             $st = $v['stand'] ?? [];
-            if (!self::systemfehler($v) || ($v['ort'] ?? '') !== 'offen' || ($st['status'] ?? '') !== 'neu' || ($st['dringend'] ?? false) || ($v['kommentare'] ?? [])) { $out[] = $v; continue; }
+            if (!self::systemfehler($v) || ($v['ort'] ?? '') !== 'offen' || ($st['status'] ?? '') !== 'neu' || ($st['dringend'] ?? false) || ($v['kommentare'] ?? [])) continue;
             $key = (string)($v['daten']['fehlercode'] ?? '') . "\n" . (string)($v['daten']['fehlermeldung'] ?? '');
-            if (!isset($erste[$key])) { $erste[$key] = count($out); $out[] = $v; continue; }
+            if (!isset($erste[$key])) { $erste[$key] = $i; continue; }
             try {
                 self::verschieben((string)$v['id'], 'papierkorb');
-                $out[$erste[$key]]['stand']['mal'] += max(1, (int)($st['mal'] ?? 1));
-                $out[$erste[$key]]['geaendert_mal'] = true;
+                $liste[$erste[$key]]['stand']['mal'] += max(1, (int)($st['mal'] ?? 1));
+                $liste[$erste[$key]]['geaendert_mal'] = true;
+                $weg[$i] = true;
             } catch (\Throwable) {
-                $out[] = $v;
             }
         }
+        $out = [];
+        foreach ($liste as $i => $v) if (!isset($weg[$i])) $out[] = $v;
         foreach ($out as &$v) {
             if (!($v['geaendert_mal'] ?? false)) continue;
             unset($v['geaendert_mal']);
@@ -227,6 +276,7 @@ final class Vorgaenge {
             $mal = (int)$v['stand']['mal'];
             self::gesperrt(static function () use ($id, $mal): void { if (self::ort($id) === 'offen') self::standSchreiben($id, 'offen', ['mal' => $mal] + self::stand($id, 'offen')); });
         }
+        unset($v);
         return $out;
     }
 

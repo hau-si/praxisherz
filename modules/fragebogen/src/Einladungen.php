@@ -90,14 +90,22 @@ final class Einladungen {
             $liste[] = $b;
         }
         $b = $liste[0];
+        // Anmeldung zur Lehrpraxis: Es genügt die E-Mail-Adresse; Name und alles Weitere fragt der Bogen selbst, ein Geburtsdatum gibt es nicht.
+        $lehr = !array_filter($liste, static fn($x) => !Lehranmeldung::hat($x['daten']));
         $name = trim((string)preg_replace('/[\x00-\x1F\x7F]+/u', ' ', (string)($patient['name'] ?? '')));
+        $mail = trim((string)($patient['email'] ?? ''));
+        if ($lehr) {
+            if ($mail === '') throw new \InvalidArgumentException('Bitte die E-Mail-Adresse angeben – mehr ist für die Anmeldung zur Lehrpraxis nicht nötig.');
+            if ($name === '') $name = mb_substr($mail, 0, 80);
+            $patient = ['name' => $name, 'email' => $mail, 'telefon' => (string)($patient['telefon'] ?? '')];
+            $sms = false;
+        }
         if ($name === '' || mb_strlen($name) > 80) throw new \InvalidArgumentException('Bitte den Namen des Patienten angeben.');
-        $geb = (string)($patient['geburtsdatum'] ?? '');
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) || !checkdate((int)substr($geb, 5, 2), (int)substr($geb, 8, 2), (int)substr($geb, 0, 4)) || $geb > date('Y-m-d', $jetzt)) {
+        $geb = $lehr ? '' : (string)($patient['geburtsdatum'] ?? '');
+        if (!$lehr && (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) || !checkdate((int)substr($geb, 5, 2), (int)substr($geb, 8, 2), (int)substr($geb, 0, 4)) || $geb > date('Y-m-d', $jetzt))) {
             throw new \InvalidArgumentException('Bitte das Geburtsdatum angeben – der Patient muss es zur Sicherheit eingeben.');
         }
         $tel = trim((string)($patient['telefon'] ?? ''));
-        $mail = trim((string)($patient['email'] ?? ''));
         if ($mail !== '' && (strlen($mail) > 254 || !filter_var($mail, FILTER_VALIDATE_EMAIL))) throw new \InvalidArgumentException('Die E-Mail-Adresse ist ungültig.');
         if ($tel !== '' && !preg_match('/^[0-9 +()\/.-]{3,40}$/D', $tel)) throw new \InvalidArgumentException('Die Telefonnummer ist ungültig.');
         $geschlecht = Boegen::geschlecht((string)($patient['geschlecht'] ?? ''));
@@ -107,7 +115,7 @@ final class Einladungen {
         $nummer = $pid === '' ? ltrim(trim((string)($patient['nummer'] ?? '')), '0') : '';
         if ($nummer !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) throw new \InvalidArgumentException('Die Patientennummer besteht nur aus Ziffern.');
         $faktor = self::einstellungen()['faktor'];
-        $sms = $faktor === 'sms' || ($faktor === 'waehlen' && $sms);
+        $sms = !$lehr && ($faktor === 'sms' || ($faktor === 'waehlen' && $sms));
         $code = '';
         if ($sms) {
             if (self::handy($tel) === '') throw new \InvalidArgumentException('Für den SMS-Code fehlt eine gültige Handynummer.');
@@ -117,7 +125,7 @@ final class Einladungen {
         [$schluessel, $geheimText] = self::schluesselPaar();
         $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         // Fragen nur für bestimmte Patienten (Geschlecht, Alter) schon hier auswählen: der Briefkasten erfährt beides nie.
-        $teile = array_map(static fn($x) => ['bogen_id' => $x['id'], 'titel' => $x['titel'], 'bogen' => Boegen::fuerPatient($x['daten'], $geschlecht, Boegen::alter($geb, $jetzt))], $liste);
+        $teile = array_map(static fn($x) => ['bogen_id' => $x['id'], 'titel' => $x['titel'], 'bogen' => Lehranmeldung::einsetzen(Boegen::fuerPatient($x['daten'], $geschlecht, Boegen::alter($geb, $jetzt)))], $liste);
         $titel = $b['titel'];
         $teileJson = '';
         if (count($teile) === 1) {
@@ -147,16 +155,17 @@ final class Einladungen {
         $link = self::link($e);
         $gesendet = [];
         $jobs = [];
+        $ohneGeb = (string)$e['geburtsdatum'] === '';     // Anmeldung zur Lehrpraxis: kein Termin, kein Geburtsdatum
         if (in_array('sms', $wege, true)) {
             $nr = self::handy((string)$e['telefon']);
             if ($nr === '') throw new \InvalidArgumentException('Für die SMS fehlt eine gültige Handynummer.');
-            $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, mb_substr($praxis, 0, 60) . ': Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis ' . $bis . '): ' . $link), 'zeit' => time()];
+            $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, mb_substr($praxis, 0, 60) . ($ohneGeb ? ': Bitte füllen Sie den Fragebogen aus (gültig bis ' : ': Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis ') . $bis . '): ' . $link), 'zeit' => time()];
             $gesendet[] = 'SMS';
         }
         if (in_array('email', $wege, true)) {
             if ((string)$e['email'] === '') throw new \InvalidArgumentException('Für die E-Mail fehlt die Adresse.');
-            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], 'Fragebogen von ' . mb_substr($praxis, 0, 100), "Guten Tag,\n\nbitte füllen Sie vor Ihrem Termin " . self::welche($e) . " aus:\n\n" . $link
-                . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.\n\nMit freundlichen Grüßen\n" . $praxis)];
+            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], 'Fragebogen von ' . mb_substr($praxis, 0, 100), "Guten Tag,\n\nbitte füllen Sie " . ($ohneGeb ? '' : 'vor Ihrem Termin ') . self::welche($e) . " aus:\n\n" . $link
+                . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal." . ($ohneGeb ? '' : ' Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt.') . " Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.\n\nMit freundlichen Grüßen\n" . $praxis)];
             $gesendet[] = 'E-Mail';
         }
         if ($code !== '') {
@@ -422,6 +431,14 @@ final class Einladungen {
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
         if ($gebOk === 1) Rechnungsversand::melden($e, $inhalt);   // Versandwahl an die Kasse; bei falschem Geburtsdatum erst nach der Freigabe
+        if ($gebOk !== 0) Lehranmeldung::melden($e, $inhalt);     // ohne Geburtsdatum (Lehrpraxis) gleich, sonst nur bei passendem
+        if ($gebOk === -1) self::nameAusBogen($e['id'], $e, $inhalt);
+    }
+
+    /** Einladung ohne Geburtsdatum (nur E-Mail-Adresse): den im Bogen angegebenen Namen in die Liste übernehmen. */
+    private static function nameAusBogen(string $id, array $e, array $inhalt): void {
+        $name = Lehranmeldung::name($e, $inhalt);
+        if ($name !== '') Speicher::pdo()->prepare('UPDATE einladungen SET name = ? WHERE id = ?')->execute([mb_substr($name, 0, 80), $id]);
     }
 
     /**
@@ -455,14 +472,19 @@ final class Einladungen {
             $pdo->rollBack();
             throw $x;
         }
-        if ($gebOk !== 1) return;
-        foreach ($neu as [$id, $hier]) if (($x = self::eins($id)) !== null) Rechnungsversand::melden($x, $hier);
+        if ($gebOk === 0) return;
+        foreach ($neu as [$id, $hier]) {
+            if (($x = self::eins($id)) === null) continue;
+            if ($gebOk === 1) Rechnungsversand::melden($x, $hier);
+            Lehranmeldung::melden($x, $hier);
+            if ($gebOk === -1) self::nameAusBogen($id, $x, $hier);
+        }
     }
 
     /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). */
     private static function fuerBriefkasten(array $e, string $praxis): array {
         return ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'schluessel' => $e['schluessel'], 'sms' => $e['sms_hash'],
-            'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => Boegen::fuerBriefkasten($e['bogen'])]];
+            'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => Boegen::fuerBriefkasten($e['bogen']) + ((string)$e['geburtsdatum'] === '' ? ['ohne_geb' => true] : [])]];
     }
 
     /**

@@ -48,7 +48,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 1. **Einrichtung → Module:** „Sono“ installieren.
 2. **Sono → Einstellungen → Sonogeräte → „Gerät hinzufügen“:** Bezeichnung und den Namen des Geräts (AE-Titel) eintragen. Danach zeigt die Seite die Werte, die am Gerät einzutragen sind, und die Anleitung für den Hersteller ([Anleitungen](docs/GERAETE.md)).
 3. **Einrichtung → Sicherheit → Firewall:** die Ports 11112 und 11113 für das Netz freigeben, in dem das Gerät steht.
-4. **Einrichtung → T2med → Drittanbieter-Anbindung:** den Aufruf für „Sono“ in T2med eintragen (`praxisherz-sono://…`); wer mag, zusätzlich „Archiv“ (`praxisherz-sono-archiv://…`) und die Schnellstarts (`praxisherz-sono-1://…` bis `-3`).
+4. **Einrichtung → T2med → Drittanbieter-Anbindung:** die Einstiege im Eintrag „Praxisherz“ von T2med: „Sono“ (`aktion=sono`), „Archiv“ (`aktion=sono-archiv`) und die Schnellstarts (`aktion=sono-schnell-1` bis `-3`; welche Untersuchung, steht in Sono → Einstellungen).
 5. **Sono → Einstellungen → Bilder und Netzwerkordner:** Netzwerkspeicher wählen; Clips als Film oder Einzelbilder.
 6. Nach der ersten Untersuchung mit Messungen: **Einstellungen → Messwerte** – die Messwerte des Geräts den Standardwerten zuordnen.
 

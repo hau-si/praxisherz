@@ -281,3 +281,7 @@ html.dk-lesen .dk-aktionen { display: none; }
 /* Der Rahmen der Basis bringt den Seitenrand schon mit: kein zweiter Rand um den Inhalt (sonst steht alles weiter rechts als in den anderen Modulen) */
 main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; }
 @media (max-width: 760px) { .dk-dokkopf { flex-wrap: wrap; } .dk-dokkopf .dk-dokname { order: -1; flex-basis: 100%; } }
+
+/* Patient im Telefonbuch suchen (ein Feld, Trefferliste darunter) */
+.dk-psuche { margin-bottom: 10px; }
+.dk-psuche [hidden] { display: none; }

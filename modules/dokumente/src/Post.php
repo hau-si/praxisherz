@@ -16,6 +16,7 @@ final class Post {
     public const ARTEN = ['email' => 'E-Mail', 'kim' => 'KIM'];
     public const SICHER = ['tls' => 'Verschlüsselt (SSL/TLS)', 'starttls' => 'Verschlüsselt (STARTTLS)', 'ohne' => 'Unverschlüsselt (nur im Praxisnetz)'];
     public const PORTS = ['imap' => 993, 'pop3' => 995];
+    public const KVDOX_POP3 = 'mail.akquinet.kim.telematik:995';   // Mailserver von kv.dox für den Abruf (Beispiel im Formular)
     public const PAUSE = 55;              // Sekunden zwischen zwei Abrufen eines Postfachs
     public const PAUSE_FEHLER = 300;      // nach einem Fehler
     public const JE_LAUF = 20;            // Nachrichten je Abruf
@@ -25,6 +26,11 @@ final class Post {
     public const ZEIT = 240;              // Sekunden je Abruf
     /** KIM-Nachrichten dieser Dienste (Anfang der Dienstkennung) gehören der Praxissoftware und bleiben unberührt. */
     public const OHNE_DIENSTE = ['eAU', 'EEB', 'eEB', 'DALE-UV', 'ZBM', 'KVDT', '1ClickAbrechnung', 'Sammelerklaerung', 'eNachricht-Zustell'];
+    /**
+     * KIM: Nur Nachrichten dieser Dienste (Anfang der Dienstkennung) sind Befunde für den Posteingang (Arztbrief, freie KIM-Mail; ohne Kennung = ältere KIM-Fassung).
+     * Alles andere (Rückmeldungen, DMP, Abrechnung, Labordaten als LDT …) bleibt für die Praxissoftware liegen und wird nie gelöscht.
+     */
+    public const BEFUND_DIENSTE = ['Arztbrief', 'eArztbrief', 'KIM-Mail'];
 
     /** Für Tests: anderes Abrufprogramm (Liste wie für proc_open). */
     public static ?array $programm = null;
@@ -41,7 +47,7 @@ final class Post {
 
     public static function leer(string $art): array {
         return ['id' => '', 'art' => $art, 'name' => self::ARTEN[$art] ?? '', 'an' => false, 'protokoll' => $art === 'kim' ? 'pop3' : 'imap', 'host' => '', 'port' => $art === 'kim' ? 995 : 993,
-            'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => false, 'erst' => true,
+            'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => $art === 'kim', 'erst' => true,
             'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => []];
     }
 
@@ -104,7 +110,11 @@ final class Post {
             $adresse = strtolower(self::zeile($f['adresse'] ?? '', 120));
             if (!preg_match('/^[a-z0-9._+-]{1,64}@[a-z0-9.-]{3,60}\.kim\.telematik$/D', $adresse)) throw new \InvalidArgumentException('KIM-Adresse bitte vollständig eintragen (endet auf .kim.telematik).');
             $fach = strtolower(self::zeile($f['fachdienst'] ?? '', 120));
-            if (!preg_match('/^[a-z0-9.-]{3,100}:[0-9]{1,5}$/D', $fach)) throw new \InvalidArgumentException('Mailserver des KIM-Anbieters mit Port eintragen (z. B. mail.kv.dox.kim.telematik:995).');
+            if (!preg_match('/^[a-z0-9.-]{3,100}:[0-9]{1,5}$/D', $fach)) throw new \InvalidArgumentException('Mailserver des KIM-Anbieters mit Port eintragen (bei kv.dox: ' . self::KVDOX_POP3 . ').');
+            // Häufige Verwechslung: Hier steht der Mailserver des Anbieters in der TI, nicht das Clientmodul im Praxisnetz.
+            $fachHost = substr($fach, 0, (int)strrpos($fach, ':'));
+            if (filter_var($fachHost, FILTER_VALIDATE_IP) || $fachHost === $host)
+                throw new \InvalidArgumentException('Beim Mailserver des KIM-Anbieters gehört der Name des Servers des Anbieters hin (bei kv.dox: ' . self::KVDOX_POP3 . '), nicht die Adresse des Clientmoduls.');
             $kontext = [];
             foreach (['mandant' => 'Mandant', 'client' => 'Client-System', 'platz' => 'Arbeitsplatz'] as $n => $titel) {
                 $kontext[$n] = self::zeile($f[$n] ?? '', 64);
@@ -120,11 +130,13 @@ final class Post {
         }
         $pw = is_string($f['passwort'] ?? null) ? $f['passwort'] : '';
         if (strlen($pw) > 300 || preg_match('/[\x00-\x1f\x7f]/', $pw)) throw new \InvalidArgumentException('Passwort ungültig.');
-        if ($pw === '' && $p['passwort'] === '') throw new \InvalidArgumentException('Passwort fehlt.');
+        // KIM: Manche Anbieter (z. B. kv.dox) verlangen kein Passwort; dann bleibt das Feld leer.
+        if ($pw === '' && $p['passwort'] === '' && $art !== 'kim') throw new \InvalidArgumentException('Passwort fehlt.');
         // Anderes Postfach als bisher? Dann gilt weder die Merkliste noch das gemerkte Zertifikat.
         $anders = $alt && ($alt['host'] !== $host || (int)$alt['port'] !== (int)$port || $alt['nutzer'] !== $nutzer || $alt['protokoll'] !== $protokoll || ($neu['ordner'] ?? $alt['ordner']) !== $alt['ordner']);
         $p = array_merge($p, $neu, ['host' => $host, 'port' => (int)$port, 'sicher' => $sicher, 'protokoll' => $protokoll, 'nutzer' => $nutzer]);
         if ($pw !== '') $p['passwort'] = $k->verschluesseln($pw, 'post');
+        elseif ($art === 'kim' && !empty($f['ohne_passwort'])) $p['passwort'] = '';
         if ($anders) {
             if ($alt['host'] !== $host || (int)$alt['port'] !== (int)$port) { $p['abdruck'] = ''; $p['gesehen'] = ''; }
             $p['erst'] = true;
@@ -151,7 +163,8 @@ final class Post {
         // KIM: Das Clientmodul erwartet Adresse, Mailserver des Anbieters und den Aufrufkontext des Konnektors im Benutzernamen.
         if ($p['art'] === 'kim') $nutzer = $p['adresse'] . '#' . $p['fachdienst'] . '#' . $p['mandant'] . '#' . $p['client'] . '#' . $p['platz'];
         return ['modus' => $modus, 'kim' => $p['art'] === 'kim', 'protokoll' => $p['protokoll'], 'host' => $p['host'], 'port' => (int)$p['port'], 'sicher' => $p['sicher'], 'abdruck' => $p['abdruck'],
-            'nutzer' => $nutzer, 'passwort' => $k->entschluesseln($p['passwort'], 'post'), 'ordner' => $p['ordner'], 'ohne_dienste' => $p['art'] === 'kim' ? self::OHNE_DIENSTE : []];
+            'nutzer' => $nutzer, 'passwort' => $p['passwort'] === '' ? '' : $k->entschluesseln($p['passwort'], 'post'), 'ordner' => $p['ordner'], 'ohne_dienste' => $p['art'] === 'kim' ? self::OHNE_DIENSTE : [],
+            'nur_dienste' => $p['art'] === 'kim' ? self::BEFUND_DIENSTE : []];
     }
 
     /** Abrufprogramm starten: Auftrag über die Standardeingabe, Antwort (JSON) von der Standardausgabe. */

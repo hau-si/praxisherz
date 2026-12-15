@@ -1,5 +1,24 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.90
+
+- **Aufruf aus T2med über `praxisherz://?aktion=signatur` (Rückmeldung von T2med vom 15.12.2026)** statt eigenem Schema. Braucht Basis 0.22.0-beta.316. Nur mit Tests geprüft.
+
+## 0.1.0-beta.89
+
+- **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Auch der Patient aus T2med hat jetzt „Akte öffnen“ (Klick auf das linke Feld oder den Namen): `starts.nummer` (DB 18), `Start::einloesen` liefert die Patientennummer, `akteSetzen` in `app.js`. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.
+
+## 0.1.0-beta.88
+
+- **Erklärungen für Team und Praktikum (Auftrag des Nutzers 13.12.2026):** Neue Vorlagenart „Team und Praktikum (Erklärung)“ mit dem Muster
+  „Schweigepflicht und Datenschutz (Team und Praktikum)“ (nur ein Gerüst, nicht rechtlich geprüft – bitte unter Vorlagen anpassen; DB 17 legt es
+  in vorhandenen Installationen einmal an). Ausgelöst wird es im Modul Personal (ab 0.1.0-beta.54): `/signatur/?personal=<Kennung>` löst den
+  Auftrag ein (`Personalauftrag`, höchstens eine Stunde alt, nur einmal) und schickt den Vorgang ans Pad des Arbeitsplatzes. Nach der
+  Unterschrift geht das PDF an Personal (Ablage „In der Akte im Modul Personal abgelegt“), nie nach T2med; keine Einwilligung, kein
+  Rechnungsversand. Vorlagen dieser Art stehen nicht in der Auswahl für Patienten. Austauschordner `personal_signatur`; der Pad-Dienst darf
+  dort schreiben.
+- Nur mit Tests geprüft; nicht am Pad, nicht auf der VM.
+
 ## 0.1.0-beta.87
 
 - **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-signatur` (vorher `ks-signatur`), Datenordner `/var/lib/praxisherz/signatur`, Dienste `praxisherz-signatur-…`, Programm unter `/opt/praxisherz/signatur`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.

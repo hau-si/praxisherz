@@ -1,5 +1,56 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.19
+
+- **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Patient aus dem Telefonbuch als blaue Karte „Telefonbuch“; mit Patientennummer öffnet ein Klick auf das linke Feld oder den Namen die Akte (der eigene Knopf „Akte öffnen“ entfällt). Neu: Mülltonne rechts nimmt den Patienten vom Dokument. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.
+
+## 0.1.0-beta.18
+
+- **KIM: Befunde nach der Übernahme löschen, Rückmeldungen bleiben für T2med (Wunsch des Nutzers 14.12.2026):** KIM (POP3) kennt keine
+  Markierung „abgerufen“; T2med holt alles, was noch im Postfach liegt. Praxisherz übernimmt bei KIM jetzt nur Befunde – Dienstkennung
+  `Arztbrief`, `eArztbrief`, `KIM-Mail` oder ohne Kennung (`Post::BEFUND_DIENSTE`, `nur_dienste` im Auftrag an `lib/postabruf.py`) – und
+  löscht sie mit dem Haken „Befunde nach der Übernahme im KIM-Postfach löschen“ beim nächsten Abruf. Alles andere (eAU, eEB, Abrechnung, DMP,
+  andere Dienstkennungen) und Nachrichten mit Datensätzen für die Praxissoftware (LDT/xDT/DMP-Dateien, `fuer_praxissoftware`) übernimmt
+  Praxisherz nicht und löscht sie nie. Neue KIM-Postfächer haben den Haken vorgewählt; **ein schon eingerichtetes KIM-Postfach muss man
+  einmal öffnen, den Haken setzen und speichern.** Hilfetext angepasst. Grundlage: gematik, Primärsystem-Leitfaden zu KIM (Abruf per UIDL,
+  Löschen per DELE). Die Liste der Dienstkennungen für DMP und Labor ist nicht veröffentlicht gefunden; Unbekanntes bleibt deshalb liegen.
+- **eArztbrief: Patient gleich in T2med suchen:** Absender, Datum, Betreff und Patient aus der beiliegenden CDA-Datei wurden schon übernommen;
+  die Suche in T2med lief aber erst nach der KI. Jetzt sucht der Postfach-Dienst den Patienten direkt nach der Aufbereitung
+  (`Akte::briefeZuordnen`, je Dokument einmal, höchstens 10 je Lauf, Briefe der letzten 7 Tage; nur wenn T2med eingeschaltet und angemeldet ist).
+  Genau ein Treffer = zugeordnet, mehrere = Auswahl an der Anmeldung.
+- Nur mit Tests (nachgebaute POP3-Server, nachgestelltes T2med) geprüft, nicht mit echtem Clientmodul, T2med oder auf der VM.
+
+## 0.1.0-beta.17
+
+- Patientensuche nutzt jetzt das gemeinsame Suchfeld der Basis (`Praxisherz.telefonbuchSuche`, Basis 0.22.0-beta.314), damit die Auswahl in
+  Dokumente und im Telefon gleich aussieht und sich gleich bedient; eigene Trefferliste und Stile entfallen. Regeln: `docs/MODUL-GESTALTUNG.md`
+  („Patient wählen – gemeinsame Regeln“). Nur in der Vorschau geprüft.
+
+## 0.1.0-beta.16
+
+Patient suchen und Datum eintragen (Wünsche des Nutzers 14.12.2026; keine Entwürfe gezeigt, der Nutzer gab die Form vor).
+
+- **Ein Suchfeld für den Patienten:** „Patient eintragen/ändern“ zeigt ein Feld, das im Telefonbuch des Moduls Telefon nach Namensteilen,
+  Geburtsdatum (TT.MM.JJJJ) oder Patientennummer sucht (`GET /telefon/patienten/wahl`, ohne Telefonnummern). Ein Treffer (Klick oder Enter)
+  übernimmt Name, Geburtsdatum und Patientennummer und speichert gleich; mit eingeschaltetem T2med sucht Dokumente den Patienten danach in T2med und
+  nimmt nur den Treffer mit dieser Nummer – so lässt sich das Dokument ohne Aufruf aus T2med ablegen. Findet die Suche nichts (oder gibt es das
+  Modul Telefon nicht), „Von Hand eintragen“ wie bisher. Stand `p_stand = telefonbuch` („Aus dem Telefonbuch“; die KI überschreibt ihn nicht).
+- **Datum des Dokuments:** Datumsfeld, ohne Datum mit heute vorbelegt; wie in allen Datumsfeldern h = heute, g = gestern, m = morgen, + und − einen Tag.
+- Im Browser (Chromium, Vorschau) geprüft; nicht mit echtem T2med, nicht auf der VM.
+
+## 0.1.0-beta.15
+
+KIM-Postfach einrichten (Meldung des Nutzers 14.12.2026: Anmeldung am Clientmodul abgelehnt; beim Mailserver des Anbieters stand die
+Adresse des Clientmoduls).
+
+- **Mailserver des Anbieters geprüft:** Eine IP-Adresse oder dieselbe Adresse wie beim Clientmodul lehnt das Speichern mit einer klaren
+  Meldung ab; Beispiel und Hinweis im Formular nennen den Mailserver von kv.dox (`mail.akquinet.kim.telematik:995`) und wo er in T2med
+  steht (im POP3-Benutzernamen zwischen dem ersten und dem zweiten „#“).
+- **KIM ohne Passwort:** Bei kv.dox ist das Passwort des KIM-Kontos freiwillig. Ein KIM-Postfach lässt sich jetzt ohne Passwort speichern;
+  ein gespeichertes Passwort löscht der Haken „Ohne Passwort abrufen“. E-Mail-Postfächer brauchen weiter ein Passwort.
+
+Nur mit den Tests (nachgebauter POP3-Server) geprüft, nicht mit echtem Clientmodul oder auf der VM.
+
 ## 0.1.0-beta.14
 
 Dokumentansicht aufgeräumt (Meldung des Nutzers 13.12.2026: rechte Leiste zu lang, Patient wieder nach oben, Abstand links anders als

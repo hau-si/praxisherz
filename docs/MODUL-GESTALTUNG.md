@@ -190,7 +190,16 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
 - **Oben der Patient, links die Vorgänge.** Die linke Spalte zeigt die Vorgänge bzw. Rechnungen des Moduls. Rechts steht oben die
   Patientenkarte, darunter die Arbeitsfläche.
 - **Patientenkarte** (Bauteil der Basis, Klassen in `core.css`):
-  - Links ein Etikett. Bei Patienten aus T2med ist es rot mit Herz und „T2med“, sonst neutral mit Personensymbol (`.pk-marke.neutral`).
+  - **Links das Feld der Quelle** (Entwurf A, Wahl des Nutzers 14.12.2026; Basis ab 0.22.0-beta.315), in allen Modulen gleich:
+    - **T2med** (per FHIR aus der Akte aufgerufen): rot mit Herz und „T2med“ (`'t2med' => true`).
+    - **Telefonbuch** (in der Suche gewählt): blau mit Buch und „Telefonbuch“ (`'quelle' => 'telefonbuch'`, `.pk-marke.neutral.buch`).
+    - **Von Hand** oder anderer Stand: grau mit Person und Etikett (`'quelle' => 'hand'` bzw. `etikett`).
+    - Mit Patientennummer steht darunter klein „Akte öffnen“; ein Klick auf das Feld oder den Namen öffnet die Akte. Ein eigener Knopf
+      „Akte öffnen“ daneben entfällt.
+    - Ohne Patienten zeigt das Feld eine Lupe „Patient“, daneben das Suchfeld im Telefonbuch, der Satz „Oder in T2med beim Patienten
+      aufrufen.“ und rechts „Von Hand“ (`Praxisherz.patientWahl`).
+    - Zurück an T2med geht ein Patient aus dem Telefonbuch über den automatischen Abgleich (`PraxisherzFhir::kontextOhneAkte` mit
+      Patientennummer und Geburtsdatum), nur mit der Einstellung „ohne Aufruf aus der Akte“ des Moduls und nach Freigabe durch T2med.
   - In der Mitte der Name groß, darunter das Geburtsdatum.
   - Rechts die Knöpfe:
     - **„Zum Patienten“** holt ihn zurück, wenn gerade etwas anderes offen ist.
@@ -209,7 +218,25 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
     mit Etikett „Telefonbuch“ bzw. „Von Hand“ da; mit Patientennummer öffnet ein Klick die Akte. `ablage` = Satz unter der Karte, wenn das
     Modul mit Nummer und Geburtsdatum auch ohne Aufruf aus der Akte ablegen kann (Einstellung „ohne Akte“). Der gewählte Patient gilt für
     alle Module des Tabs (`Praxisherz.patient.waehlen`), bekommt aber nie einen T2med-Zugang. `waehlen(p, true)` = beim Laden schon gewählt
-    (nicht von selbst weiterspringen). Genutzt in Signatur, Sono, Fragebogen (Schicken), Kasse (freie Eingabe) und Telefon (SMS).
+    (nicht von selbst weiterspringen). Genutzt in Signatur, Sono, Fragebogen (Schicken und Scores), Kasse (freie Eingabe) und Telefon (SMS).
+- **Patient wählen – gemeinsame Regeln** (Basis ab 0.22.0-beta.314; Wunsch des Nutzers 14.12.2026: überall gleich, zuerst in Dokumente und
+  Telefon-Anliegen). Gilt überall, wo ein Patient zu einem Dokument, Anliegen oder Vorgang gesucht wird:
+  1. **Automatisch** gilt ein Patient aus dem Telefonbuch nur, wenn genau ein Treffer zwei Merkmale erfüllt (Telefonnummer, Name,
+     Geburtsdatum); sonst wählt ein Mensch.
+  2. **Ein Suchfeld** über das Telefonbuch des Moduls Telefon, immer das Bauteil der Basis `Praxisherz.telefonbuchSuche(feld, {waehlen(t),
+     ohne(satz), nichts, leer, pfad, nach, liste})` (core.js; Anfrage `GET <telefon>/patienten/wahl?q=`, Recht `patienten`). Gesucht wird nach
+     Namensteilen, Geburtsdatum (TT.MM.JJJJ) und Patientennummer, vorbelegt mit dem bekannten Namen.
+  3. **Treffer** zeigen Name, Geburtsdatum und Patientennummer, **nie Telefonnummern**. Wählen mit Klick oder Pfeiltasten und Enter; die
+     Wahl wird sofort gespeichert (kein zweiter Knopf). Vorhandene Kandidaten stehen als Zeilen mit „Diesen wählen“ darüber.
+  4. **Gespeichert** wird die Patientennummer am Dokument bzw. Anliegen, mit wer und wann; Anliegen des Telefons haben einen Klartext-Stand,
+     dort steht die Nummer nur verschlüsselt. Danach steht der Patient als Patientenkarte „Telefonbuch“ da; die Mülltonne rechts hebt die
+     Wahl auf, „Anderen Patienten wählen“ ändert sie.
+  5. **Die Patientennummer entscheidet** den Abgleich mit T2med: ohne Aufruf aus der Akte sucht das Modul mit Name und Geburtsdatum und nimmt nur
+     den einen Treffer mit derselben Nummer; ist in T2med eine Akte geöffnet, muss deren Nummer gleich sein. Ohne gewählten Patienten gelten
+     Name und Geburtsdatum.
+  6. **Nichts gefunden:** Module mit eigenen Patientenangaben bieten „Von Hand eintragen“ an (Nachname, Vorname, Geburtsdatum, Nummer
+     freiwillig; ohne Nummer kein Abgleich ohne Auftrag). Das Telefon verweist auf die Akte in T2med. Ohne Modul Telefon gibt es nur „Von Hand“.
+  Genutzt in Dokumente (Patient je Dokument), Telefon (Patient je Anliegen) und in `Praxisherz.patientWahl` (Patient des Tabs).
 - **Der Patient bleibt erhalten,** bis er entfernt wird: beim Öffnen anderer Vorgänge, beim Wechsel auf andere Seiten des Moduls
   und beim Wechsel zwischen Modulen im selben Browser-Tab.
   - Gespeichert wird im `sessionStorage` des Tabs, nie auf dem Server und nie in `localStorage`. Mit dem Schließen des Tabs ist er weg.

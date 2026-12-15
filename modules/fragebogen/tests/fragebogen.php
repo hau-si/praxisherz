@@ -20,23 +20,23 @@ $k = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/
 // ---- Fragebögen ---------------------------------------------------------------------------------------------------------
 Boegen::musterAnlegen();
 $alle = Boegen::alle();
-check(count($alle) === 16 && count(Boegen::alle(true)) === 3, 'sechzehn Muster; CAT und alle Muster aus Dateien ausgeschaltet');
+check(count($alle) === 17 && count(Boegen::alle(true)) === 3, 'siebzehn Muster; CAT und alle Muster aus Dateien ausgeschaltet');
 $titel = array_column($alle, 'titel');
 foreach (['Aufnahmebogen', 'Datenschutzerklärung', 'Gesundheitsuntersuchung', 'CAT-Test (COPD)', 'Aufnahmebogen (ausführlich)', 'Aufnahmebogen Privatpatienten', 'Rechnungsversand (Privatpatienten)', 'Reisemedizinische Beratung',
     'Kopfschmerz-Fragebogen', 'ACT – Asthmakontrolltest', 'DMP Asthma – Verlaufsbogen', 'DMP COPD – Verlaufsbogen', 'DMP KHK – Verlaufsbogen', 'DMP Diabetes mellitus Typ 2 – Verlaufsbogen', 'DMP Osteoporose – Verlaufsbogen', 'Aufnahmebogen Vertretung'] as $t) check(in_array($t, $titel, true), "Muster $t");
 Boegen::loeschen($alle[0]['id']);
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 15, 'gelöschte Muster kommen nicht wieder');
+check(count(Boegen::alle()) === 16, 'gelöschte Muster kommen nicht wieder');
 // Vorhandene Installation (Merkliste kennt nur die ersten beiden Dateien): neue Muster kommen einmal dazu, ausgeschaltet; Gelöschte und Vorhandene nicht wieder
 $mvWeg = array_values(array_filter(Boegen::alle(), fn($b) => in_array($b['muster'], ['reise', 'kopfschmerz', 'dmpkhk'], true)));
 foreach ($mvWeg as $b) Boegen::loeschen($b['id']);
 Speicher::setzen('muster_dateien', json_encode(['aufnahmelang', 'privat', 'dmpkhk', 'act']));
 Boegen::musterAnlegen();
 $mvDa = array_column(Boegen::alle(), 'aktiv', 'muster');
-check(count($mvWeg) === 3 && count(Boegen::alle()) === 14 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
+check(count($mvWeg) === 3 && count(Boegen::alle()) === 15 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
     'neue Muster kommen in vorhandene Installationen, jede Kennung einmal');
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 14, 'kein zweites Mal');
+check(count(Boegen::alle()) === 15, 'kein zweites Mal');
 foreach (array_filter(Boegen::alle(), fn($b) => !in_array($b['muster'], ['aufnahme', 'datenschutz', 'checkup', 'cat', 'aufnahmelang', 'privat', ''], true)) as $b) Boegen::loeschen($b['id']);
 // Muster aus Dateien: vollständig lesbar, mit englischer Fassung für jeden Baustein, Bedingungen und Unterschriften bleiben erhalten
 check(array_keys(Muster::dateien()) === Muster::DATEIEN, 'alle Musterdateien lesbar');
@@ -1158,5 +1158,55 @@ check(Boegen::aussehen(['muster' => 'dmposteo', 'daten' => []])['symbol'] === 'k
 require_once __DIR__ . '/../../../core/php/Symbole.php';
 foreach (Boegen::SYMBOLE as $liste) foreach ($liste as $n) check(\Praxisherz\Core\Symbole::gibt($n), 'Symbol fehlt in der Basis: ' . $n);
 foreach (Boegen::MUSTER_SYMBOL as $n) check(Boegen::symbolGueltig($n), 'Muster-Symbol nicht zur Wahl: ' . $n);
+
+
+// ---- Anmeldung zur Lehrpraxis: freie Wochen aus Personal als Antwortmöglichkeiten, Anmeldung zurück ----
+$lpDir = sys_get_temp_dir() . '/fb-lehr-' . bin2hex(random_bytes(4));
+mkdir($lpDir, 0770, true);
+\PraxisherzFragebogen\Lehranmeldung::$austausch = $lpDir;
+\PraxisherzFragebogen\Lehranmeldung::$heute = '2027-02-10';
+$lpMuster = json_decode(file_get_contents(dirname(__DIR__) . '/muster/lehrpraxis.json'), true)['daten'];
+$lpBogen = Boegen::pruefen(['titel' => 'Anmeldung Lehrpraxis', 'kurz' => 'Test'] + $lpMuster);
+$lpFrage = array_values(array_filter($lpBogen['bausteine'], fn($b) => $b['id'] === 'lpwochen'))[0];
+check(($lpFrage['quelle'] ?? '') === 'lehrwochen' && \PraxisherzFragebogen\Lehranmeldung::hat($lpBogen) && !isset(array_values(array_filter(Boegen::fuerBriefkasten($lpBogen)['bausteine'], fn($b) => $b['id'] === 'lpwochen'))[0]['quelle']), 'Feld „quelle“ bleibt beim Prüfen und geht nicht an den Briefkasten');
+$wirft = static function (callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; };
+check($wirft(fn() => \PraxisherzFragebogen\Lehranmeldung::einsetzen($lpBogen), 'fehlen'), 'ohne gemeldete Wochen keine Einladung');
+file_put_contents("$lpDir/freie-wochen.json", json_encode(['format' => 1, 'wochen' => ['2027-03-08', '2027-02-08', '2027-03-01', '2027-03-02', 'x', '2027-04-19']]));
+check(\PraxisherzFragebogen\Lehranmeldung::wochen() === ['2027-03-01', '2027-03-08', '2027-04-19'], 'nur künftige Montage, sortiert');
+$lpMit = \PraxisherzFragebogen\Lehranmeldung::einsetzen($lpBogen);
+$lpOpt = array_values(array_filter($lpMit['bausteine'], fn($b) => $b['id'] === 'lpwochen'))[0]['optionen'];
+check(count($lpOpt) === 3 && $lpOpt[0] === ['text' => '01.03.–05.03.2027 (KW 9)', 'punkte' => 0, 'woche' => '2027-03-01'] && \PraxisherzFragebogen\Lehranmeldung::einsetzen(['bausteine' => [['id' => 'a', 'typ' => 'text']]]) === ['bausteine' => [['id' => 'a', 'typ' => 'text']]], 'Wochen eingesetzt; andere Bögen unverändert');
+$lpE = ['id' => 'lehr-einladung-1', 'name' => 'Lea Marie Probe', 'telefon' => '', 'email' => 'alt@example.org', 'bogen' => $lpMit];
+$lpIn = ['antworten' => ['lpart' => 1, 'lpuni' => 'Universität Beispielstadt', 'lpsem' => '7', 'lptel' => '0151 00000003', 'lpmail' => 'lea@example.org', 'lpwochen' => [2, 0], 'lpnotiz' => 'Vorerfahrung im Rettungsdienst']];
+$lpA = \PraxisherzFragebogen\Lehranmeldung::anmeldung($lpE, $lpIn);
+check($lpA === ['name' => 'Lea Marie Probe', 'art' => 'famulatur', 'uni' => 'Universität Beispielstadt', 'semester' => '7', 'telefon' => '0151 00000003', 'email' => 'lea@example.org', 'notiz' => 'Vorerfahrung im Rettungsdienst', 'adresse' => '', 'wochen' => ['2027-03-01', '2027-04-19']]
+    && \PraxisherzFragebogen\Lehranmeldung::anmeldung(['id' => 'x', 'name' => 'Max Mustermann', 'bogen' => ['bausteine' => [['id' => 'a', 'typ' => 'text']]]], ['antworten' => ['a' => 'b']]) === null, 'Anmeldung aus den Antworten: ' . json_encode($lpA, JSON_UNESCAPED_UNICODE));
+check(\PraxisherzFragebogen\Lehranmeldung::melden($lpE, $lpIn) && count($lpDateien = glob("$lpDir/anmeldung/*.json")) === 1 && preg_match('#/[0-9a-f]{16}\.json$#', $lpDateien[0]) === 1
+    && json_decode(file_get_contents($lpDateien[0]), true)['wochen'] === ['2027-03-01', '2027-04-19'] && (fileperms($lpDateien[0]) & 0777) === 0660, 'Anmeldung an Personal abgelegt');
+unlink($lpDateien[0]);
+check(in_array('lpname', array_column($lpMit['bausteine'], 'id'), true) && in_array('lpadr', array_column($lpMit['bausteine'], 'id'), true), 'Muster fragt Name und Anschrift');
+// Ältere Fassung des Musters ohne Name und Anschrift: beides wird beim Schicken vorn ergänzt
+$lpAlt = \PraxisherzFragebogen\Lehranmeldung::einsetzen(['bausteine' => array_values(array_filter($lpBogen['bausteine'], fn($b) => !in_array($b['id'], ['lpname', 'lpadr'], true)))]);
+check(array_slice(array_column($lpAlt['bausteine'], 'id'), 0, 2) === ['lpname', 'lpadr'], 'ältere Fassung: Name und Anschrift ergänzt');
+// Einladung nur mit E-Mail-Adresse: kein Name, kein Geburtsdatum, kein SMS-Code; der Briefkasten fragt nicht nach dem Geburtsdatum
+$lpId = Boegen::speichern(0, 'Anmeldung Lehrpraxis', 'Test', true, $lpMuster, 'anna');
+check($wirft(fn() => Einladungen::anlegen($k, $lpId, ['name' => '', 'geburtsdatum' => '', 'email' => ''], false, 'anna'), 'E-Mail-Adresse'), 'Lehrpraxis: ohne E-Mail-Adresse abgelehnt');
+$lpNeu = Einladungen::anlegen($k, $lpId, ['pid' => 'p-1', 'name' => '', 'geburtsdatum' => '1990-01-01', 'email' => 'lea@example.org'], true, 'anna');
+$lpEin = Einladungen::eins($lpNeu['id']);
+check($lpNeu['code'] === '' && $lpEin['geburtsdatum'] === '' && $lpEin['pid'] === '' && $lpEin['name'] === 'lea@example.org' && $lpEin['email'] === 'lea@example.org', 'Lehrpraxis: nur die E-Mail-Adresse gespeichert');
+$lpFb = (new ReflectionMethod(Einladungen::class, 'fuerBriefkasten'))->invoke(null, $lpEin, 'Praxis');
+check(($lpFb['inhalt']['bogen']['ohne_geb'] ?? null) === true, 'Briefkasten bekommt „ohne Geburtsdatum“');
+$normal = Einladungen::eins(Einladungen::anlegen($k, $zweit, $patient, false, 'anna')['id']);
+check(!isset((new ReflectionMethod(Einladungen::class, 'fuerBriefkasten'))->invoke(null, $normal, 'Praxis')['inhalt']['bogen']['ohne_geb']), 'sonst fragt der Briefkasten weiter nach dem Geburtsdatum');
+check($wirft(fn() => \PraxisherzFragebogen\Tablets::schicken($k, 'gibt-es-nicht', $lpEin), 'nicht ans Tablet'), 'Tablet ohne Geburtsdatum abgelehnt');
+// Antwort ohne Geburtsdatum: gleich an Personal, mit Name und Anschrift aus dem Bogen
+$lpAnt = ['lpname' => 'Lea Marie Probe', 'lpadr' => "Musterweg 1\n12345 Beispielstadt", 'lpart' => 0, 'lpuni' => 'Universität Beispielstadt', 'lptel' => '0151 00000003', 'lpmail' => 'lea@example.org', 'lpwochen' => [1]];
+(new ReflectionMethod(Einladungen::class, 'uebernehmen'))->invoke(null, $k, $lpEin, ['id' => $lpEin['id'], 'antworten' => $lpAnt, 'geburtsdatum' => ''], time());
+$lpDatei = glob("$lpDir/anmeldung/*.json");
+$lpJ = $lpDatei ? json_decode(file_get_contents($lpDatei[0]), true) : [];
+check(count($lpDatei) === 1 && $lpJ['name'] === 'Lea Marie Probe' && $lpJ['adresse'] === "Musterweg 1\n12345 Beispielstadt" && $lpJ['art'] === 'block' && $lpJ['wochen'] === ['2027-03-08'], 'Anmeldung ohne Geburtsdatum an Personal: ' . json_encode($lpJ, JSON_UNESCAPED_UNICODE));
+check(Einladungen::eins($lpEin['id'])['name'] === 'Lea Marie Probe' && (int)Einladungen::eins($lpEin['id'])['geb_ok'] === -1, 'Name aus dem Bogen in der Liste');
+exec('rm -r ' . escapeshellarg($lpDir));
+\PraxisherzFragebogen\Lehranmeldung::$heute = null;
 
 echo "Fragebogen: alle Tests bestanden\n";

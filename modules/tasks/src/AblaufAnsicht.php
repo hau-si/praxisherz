@@ -175,12 +175,14 @@ final class AblaufAnsicht {
         $o = '<section class="card tk-ab-schritt"><p class="eyebrow">Schritt ' . $s['nr'] . ' von ' . $n . ' · ' . tk_h(Ablaeufe::ARTEN_KURZ[$s['art']] ?? '') . '</p><h2>' . tk_h((string)$s['titel']) . '</h2>';
         if ((string)$s['hinweis'] !== '') $o .= '<p class="muted">' . tk_h((string)$s['hinweis']) . '</p>';
         $zurueck = $i > 0 ? '<a class="button secondary" href="' . tk_h(self::u($q + ['schritt' => (int)$st['schritte'][$i - 1]['id']])) . '">Zurück</a> ' : '';
-        if ($s['status'] === 'spaeter' || $s['status'] === 'wartet') {
-            $o .= '<p class="tk-ab-warte">' . ($s['status'] === 'wartet' ? 'Dieser Schritt ist ab ' . self::d($s['ab']) . ' fällig. Bis dahin bleibt der Durchgang hier stehen.'
-                : 'Dieser Schritt kommt nach „' . tk_h((string)$st['schritte'][$st['aktuell']]['titel']) . '“' . ($s['ab'] !== '' ? ' und ist ab ' . self::d($s['ab']) . ' fällig' : '') . '.') . '</p>';
+        if ($s['status'] === 'wartet') {
+            $o .= '<p class="tk-ab-warte">Dieser Schritt ist ab ' . self::d($s['ab']) . ' fällig. Bis dahin bleibt der Durchgang hier stehen.</p>';
             if ($s['art'] === 'link' && (string)$s['link'] !== '') $o .= '<p><a href="' . tk_h((string)$s['link']) . '" target="_blank" rel="noopener noreferrer">' . tk_h((string)$s['link']) . '</a></p>';
             return $o . '<p class="actions">' . $zurueck . '</p></section>';
         }
+        // Spätere Schritte lassen sich schon vorher eintragen (Wunsch des Nutzers 14.12.2026)
+        if ($s['status'] === 'spaeter') $o .= '<p class="tk-ab-warte">Dieser Schritt kommt eigentlich nach „' . tk_h((string)$st['schritte'][$st['aktuell']]['titel']) . '“'
+            . ($s['ab'] !== '' ? ' und ist ab ' . self::d($s['ab']) . ' fällig' : '') . '. Sie können ihn schon jetzt eintragen.</p>';
         if ((int)$a['aktiv'] !== 1) return $o . '<p class="tk-ab-warte">Der Ablauf ist ausgeschaltet.</p><p class="actions">' . $zurueck . '</p></section>';
         if ($w) $o .= '<p class="tk-ab-erledigt">' . self::ico('haken') . ' Erledigt von ' . tk_h((string)$w['name']) . ' am ' . date('d.m.Y H:i', (int)$w['zeit'])
             . ((int)$w['geaendert'] > 0 ? ', geändert am ' . date('d.m.Y H:i', (int)$w['geaendert']) : '') . ': <strong>' . tk_h(Ablaeufe::wertText($s, $w)) . '</strong></p>';
@@ -206,10 +208,12 @@ final class AblaufAnsicht {
                 break;
         }
         if ($s['art'] !== 'text') $o .= '<label>Notiz <small class="muted">(freiwillig)</small><input type="text" name="text" maxlength="300" value="' . tk_h($w ? (string)$w['text'] : '') . '"></label>';
-        $letzter = $i === $n - 1;
+        $offen = count(array_filter($st['schritte'], fn($x) => $x['status'] !== 'fertig'));
+        $letzter = !$w && $offen === 1;
         $o .= '<p class="actions">' . $zurueck . '<button class="primary">' . ($w ? 'Änderung speichern' : ($letzter ? 'Übernehmen und abschließen' : 'Übernehmen und weiter')) . '</button></p></form>';
-        // Zuletzt erledigten Schritt zurücknehmen
-        $istLetzter = $w && ($st['aktuell'] === null ? $i === $n - 1 : $i === $st['aktuell'] - 1);
+        // Zuletzt erledigten Schritt zurücknehmen (nach der Zeit, auch wenn er vorgezogen war)
+        $zl = Ablaeufe::zuletztErledigt($st);
+        $istLetzter = $w && $zl && (int)$zl['id'] === (int)$s['id'];
         if ($istLetzter && ($w['login'] === Ansicht::$login || Ansicht::$r['listen'])) {
             $o .= self::form('ablauf-zurueck', ['ablauf' => (int)$a['id'], 'lauf' => $st['schluessel'], 'schritt' => (int)$s['id']], 'tk-ab-zurueck')
                 . '<button class="link" data-loeschen="Schritt zurücknehmen?">Schritt zurücknehmen</button></form>';
@@ -223,7 +227,7 @@ final class AblaufAnsicht {
         $zahlen = [];
         foreach ($st['schritte'] as $x) if ($x['wert'] && $x['wert']['wert'] !== null) $zahlen[(int)$x['id']] = (float)$x['wert']['wert'];
         $zeilen = Ablaeufe::rechenzeilen($s, $alle, $zahlen);
-        if (!$zeilen || in_array(null, array_column($zeilen, 'basis'), true)) return '<p class="error">Für die Rechnung fehlen Zahlen aus früheren Schritten.</p>';
+        if (!$zeilen || in_array(null, array_column($zeilen, 'basis'), true)) return '<p class="error">Für die Rechnung fehlen noch Zahlen: bitte zuerst die Schritte eintragen, aus denen sie rechnet.</p>';
         $vs = Ablaeufe::vorschlaege((string)$s['vorschlaege']) ?: [['art' => 'plus', 'z' => 0.0]];
         $einheit = (string)$s['einheit'] !== '' ? ' ' . $s['einheit'] : '';
         // Vorwahl: gespeicherte Wahl, sonst die des letzten Durchgangs, sonst der erste Vorschlag

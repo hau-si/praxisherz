@@ -67,7 +67,7 @@ final class Studien {
         $pdo->beginTransaction();
         $lauf = (int)$pdo->query('SELECT COALESCE(MAX(id), 0) + 1 FROM studien')->fetchColumn();
         $pdo->prepare('INSERT INTO studien (nr, uid, art, geraet, quelle, pid, nummer, name, vorname, nachname, geburtsdatum, geschlecht, kontext, status, erstellt, erstellt_von) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([sprintf('PH%08d', $lauf), self::uid('studie:' . $lauf . ':' . $jetzt . ':' . bin2hex(random_bytes(8))), $art, $geraet, in_array($quelle, ['t2med', 'hand'], true) ? $quelle : 'hand',
+            ->execute([sprintf('PH%08d', $lauf), self::uid('studie:' . $lauf . ':' . $jetzt . ':' . bin2hex(random_bytes(8))), $art, $geraet, in_array($quelle, ['t2med', 'hand', 'telefonbuch'], true) ? $quelle : 'hand',
                 self::sauber($patient['pid'] ?? '', 64), $nummer, $name, $vor, $nach, $geb, in_array($patient['geschlecht'] ?? '', ['m', 'w', 'd'], true) ? $patient['geschlecht'] : '',
                 $kontext, 'warteliste', $jetzt, mb_substr($wer, 0, 80)]);
         $id = (int)$pdo->lastInsertId();

@@ -244,6 +244,43 @@ final class Anlage {
         return 'Telefon ' . $nummer . ($an ? ' klingelt jetzt' : ' klingelt jetzt nicht mehr') . ' in „' . ($gruppe === 'normal' ? 'Normal' : 'ROT') . '“ (bis zum nächsten Neustart der Anlage).';
     }
 
+    // ---- Klingeln in „Normal“: gleichzeitig oder nacheinander (Wunsch des Nutzers 14.12.2026; Prüfung und Umsetzung in lib/anlage.py) ----
+    public const KLINGELN_SEKUNDEN = [5, 120];    // gleich KLINGELN_SEKUNDEN in lib/anlage.py
+    public const KLINGELN_VORGABE = 20;
+
+    /** Einstellung mit vollständiger Reihe: gespeicherte Reihenfolge zuerst, neue Telefone der Warteschlange hinten. art '' = noch nie gespeichert (Rufstufen). */
+    public static function klingeln(array $cfg): array {
+        $k = (array)($cfg['kienzlefon']['klingeln'] ?? []);
+        $telefone = array_map('strval', array_column(array_filter($cfg['nebenstellen'] ?? [], fn($n) => !empty($n['warteschlange'])), 'nummer'));
+        $reihe = [];
+        foreach ((array)($k['reihe'] ?? []) as $e) {
+            $nr = (string)($e['nummer'] ?? '');
+            if (in_array($nr, $telefone, true) && !isset($reihe[$nr])) $reihe[$nr] = ['nummer' => $nr, 'sekunden' => (int)($e['sekunden'] ?? self::KLINGELN_VORGABE)];
+        }
+        foreach ($telefone as $nr) $reihe[$nr] ??= ['nummer' => $nr, 'sekunden' => self::KLINGELN_VORGABE];
+        $art = in_array($k['art'] ?? '', ['gleichzeitig', 'nacheinander'], true) ? $k['art'] : '';
+        return ['art' => $art, 'reihe' => array_values($reihe), 'weiter' => !empty($k['weiter'])];
+    }
+
+    /** Formular der Seite Rufgruppen: art, nummer[] und sekunden[] in der Reihenfolge der Liste, weiter. */
+    public static function klingelnSpeichern(array $cfg, array $p): array {
+        $art = (string)($p['art'] ?? '');
+        if (!in_array($art, ['gleichzeitig', 'nacheinander'], true)) throw new \InvalidArgumentException('Bitte „gleichzeitig“ oder „nacheinander“ wählen.');
+        if (!($cfg['kienzlefon']['rufgruppen'] ?? false)) throw new \InvalidArgumentException('Die Rufgruppen sind ausgeschaltet.');
+        $nummern = array_values((array)($p['nummer'] ?? []));
+        $sekunden = array_values((array)($p['sekunden'] ?? []));
+        $reihe = [];
+        foreach ($nummern as $i => $nr) {
+            if (!is_string($nr) || !preg_match('/^[0-9]{2,8}$/D', $nr)) continue;
+            $s = trim((string)($sekunden[$i] ?? ''));
+            if (!preg_match('/^[0-9]{1,3}$/D', $s) || (int)$s < self::KLINGELN_SEKUNDEN[0] || (int)$s > self::KLINGELN_SEKUNDEN[1])
+                throw new \InvalidArgumentException('Telefon ' . $nr . ': ' . self::KLINGELN_SEKUNDEN[0] . ' bis ' . self::KLINGELN_SEKUNDEN[1] . ' Sekunden.');
+            $reihe[] = ['nummer' => $nr, 'sekunden' => (int)$s];
+        }
+        $cfg['kienzlefon']['klingeln'] = ['art' => $art, 'reihe' => $reihe, 'weiter' => !empty($p['weiter'])];
+        return $cfg;
+    }
+
     /** Standards (wer nach einem Neustart klingelt) und Rufstufen für Normal speichern. */
     public static function rufgruppenSpeichern(array $p): string {
         $telefone = [];

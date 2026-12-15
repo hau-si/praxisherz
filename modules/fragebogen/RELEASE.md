@@ -1,5 +1,44 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.71
+
+- **Aufruf aus T2med über `praxisherz://?aktion=fragebogen` bzw. `aktion=fragebogen-scores` (Rückmeldung von T2med vom 15.12.2026)** statt eigener Schemata. Braucht Basis 0.22.0-beta.316. Nur mit Tests geprüft.
+
+## 0.1.0-beta.70
+
+- **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Die Seite Scores nimmt die Patientenwahl der Basis (Suche im Telefonbuch, „Von Hand“, Patient gilt für den ganzen Tab) statt eigener Felder; übrig bleibt die Wahl des Geschlechts für Formeln. Mit der Einstellung „ohne Aufruf aus der Akte“ legt „In T2med ablegen“ Scores von Patienten aus dem Telefonbuch über den automatischen Abgleich ab (Patientennummer + Geburtsdatum, `Mappe::ablegbar`, `Mappe::ablegen`). Test `tests/scores.php`. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.
+
+## 0.1.0-beta.69
+
+- **Anmeldung zur Lehrpraxis nur mit E-Mail-Adresse (Wunsch des Nutzers 14.12.2026):** Ist beim Schicken nur das Muster „Anmeldung Lehrpraxis“
+  (bzw. ein Bogen mit freien Wochen) gewählt, genügt die E-Mail-Adresse; Name und Geburtsdatum sind keine Pflicht, ein SMS-Code entfällt, ein
+  Patient aus T2med wird nicht verknüpft. Der Bogen fragt Name (`lpname`) und Anschrift (`lpadr`) selbst – ältere Fassungen des Musters bekommen
+  beide Fragen beim Schicken vorn ergänzt. Der Briefkasten erhält im Bogen `ohne_geb` und fragt kein Geburtsdatum; die E-Mail nennt es nicht.
+  Nach dem Eingang geht die Anmeldung gleich an Personal (mit Anschrift), der Name aus dem Bogen erscheint in der Liste. Ans Tablet geht eine
+  solche Einladung nicht. Mit einem älteren Briefkasten fragt die Seite noch nach dem Geburtsdatum (wird ignoriert). Nicht auf der VM geprüft.
+
+## 0.1.0-beta.68
+
+- **Behoben: Abgleich-Dienst durfte nicht in die Austauschordner schreiben.** Der Dienst `praxisherz-fragebogen-abgleich` läuft mit
+  `ProtectSystem=strict` und hatte nur den eigenen Datenordner frei. Was er nach dem Ausfüllen meldet – Rechnungsversand an die Kasse, Zahlen
+  der Praxisbewertung an QM und Homepage, Anmeldungen zur Lehrpraxis an Personal –, kam deshalb nur an, wenn die Meldung von der Webseite aus
+  geschah („Geprüft – freigeben“). Jetzt stehen die Austauschordner in `ReadWritePaths`. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.67
+
+- **Neues Muster „Anmeldung Lehrpraxis“ (Auftrag des Nutzers 13.12.2026):** Für Blockpraktikum, Famulatur und PJ: Art, Universität, Semester,
+  Telefon, E-Mail, Anmerkung und die Wunschwochen zum Ankreuzen.
+  - Die Wochen kommen beim Schicken aus dem Modul Personal (ab 0.1.0-beta.53, Team → Lehrpraxis): Baustein „Mehrfachauswahl“ mit dem Feld
+    `quelle = lehrwochen`. An den Briefkasten gehen nur die freien Wochen, nie Namen oder belegte Zeiten. Ist nichts frei oder gemeldet,
+    lehnt das Schicken mit einer Meldung ab.
+  - Nach dem Ausfüllen (bei richtigem Geburtsdatum bzw. nach „Geprüft – freigeben“) geht die Anmeldung an Personal; dort bestätigt die Praxis.
+  - Vorhandene Installationen bekommen das Muster ausgeschaltet (Vorlagen → einschalten).
+  - Nur mit Tests geprüft; nicht auf der VM, nicht mit echtem Briefkasten.
+
+## 0.1.0-beta.66
+
+- **Nur Test:** Die Prüfung „Auftrag fürs Pad ohne Patientendaten“ suchte das Geburtsjahr im ganzen Auftrag und scheiterte, wenn das Ablaufdatum (eine Zahl) zufällig dieselben Ziffern enthielt. Sie lässt dieses Feld jetzt aus. Keine Änderung am Verhalten.
+
 ## 0.1.0-beta.65
 
 - **Übergangscode entfernt (Auftrag des Nutzers 12.12.2026):** keine Versionsprüfung des Briefkastens mehr (`BK_HYBRID`, Hinweise „Briefkasten zu alt“ für Tablets) – der Briefkasten auf dem Webspace muss mindestens 0.1.0-beta.12 sein (aktuell beta.14). Einladungen und Bewertung nutzen das hybride Verfahren, sobald ML-KEM verfügbar ist; der alte Bewertungsschlüssel (`bw_geheim_alt`) wird nicht mehr gelesen – noch liegende Bewertungen mit dem alten Schlüssel werden verworfen. Nur mit Tests geprüft, nicht auf dem Webspace, nicht auf der VM.

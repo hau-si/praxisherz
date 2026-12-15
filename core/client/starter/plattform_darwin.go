@@ -61,27 +61,19 @@ func befehl(name string, args ...string) (string, error) {
 	return text, nil
 }
 
-// Schemata: Aufrufadressen praxisherz-…:// in der Hilfs-App eintragen (die App ruft dieses Programm mit --url auf).
-func (m *macPlattform) Schemata(kontexte map[string]string, _ string) error {
+// Schemata: nur die Aufrufadresse praxisherz:// in der Hilfs-App eintragen (die App ruft dieses Programm mit --url auf);
+// frühere Einträge praxisherz-…:// fallen dabei weg, weil die Liste neu geschrieben wird.
+func (m *macPlattform) Schemata(_ string) error {
 	plist := filepath.Join(macApp, "Contents", "Info.plist")
 	if _, err := os.Stat(plist); err != nil {
 		return errors.New("Hilfs-App fehlt – bitte das Mac-Paket von „Arbeitsplätze“ erneut installieren")
 	}
 	_, _ = befehl(plistBuddy, "-c", "Delete :CFBundleURLTypes", plist)
-	for _, c := range []string{"Add :CFBundleURLTypes array", "Add :CFBundleURLTypes:0 dict", "Add :CFBundleURLTypes:0:CFBundleURLSchemes array"} {
+	for _, c := range []string{"Add :CFBundleURLTypes array", "Add :CFBundleURLTypes:0 dict", "Add :CFBundleURLTypes:0:CFBundleURLSchemes array",
+		"Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string " + Schema} {
 		if _, err := befehl(plistBuddy, "-c", c, plist); err != nil {
 			return err
 		}
-	}
-	i := 0
-	for schema := range kontexte {
-		if !strings.HasPrefix(schema, "praxisherz-") || !cupsName.MatchString(schema) {
-			continue
-		}
-		if _, err := befehl(plistBuddy, "-c", fmt.Sprintf("Add :CFBundleURLTypes:0:CFBundleURLSchemes:%d string %s", i, schema), plist); err != nil {
-			return err
-		}
-		i++
 	}
 	_, _ = befehl("/usr/bin/codesign", "--force", "--deep", "--sign", "-", macApp)
 	_, _ = befehl(lsregister, "-f", macApp) // das Symbol meldet die App zusätzlich für den angemeldeten Benutzer an

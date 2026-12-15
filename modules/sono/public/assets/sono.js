@@ -443,9 +443,11 @@
         if (feld('name')) feld('name').value = p.nachname + (p.vorname ? ', ' + p.vorname : '');
         if (feld('geburtsdatum')) feld('geburtsdatum').value = m ? m[3] + '.' + m[2] + '.' + m[1] : '';
         if (feld('nummer')) feld('nummer').value = p.nummer || '';
+        var q = feld('pquelle'); if (!q && form) { q = document.createElement('input'); q.type = 'hidden'; q.name = 'pquelle'; form.appendChild(q); }
+        if (q) q.value = p.quelle === 'telefonbuch' ? 'telefonbuch' : '';
         zeigen(false);
       },
-      entfernen: function () { ['name', 'geburtsdatum', 'nummer'].forEach(function (n) { if (feld(n)) feld(n).value = ''; }); zeigen(true); }
+      entfernen: function () { ['name', 'geburtsdatum', 'nummer', 'pquelle'].forEach(function (n) { if (feld(n)) feld(n).value = ''; }); zeigen(true); }
     });
   })();
   // ---- Bilder aus dem Netzwerkordner: warten, bis die Basis sie geholt hat, dann neu laden -----------------------------------

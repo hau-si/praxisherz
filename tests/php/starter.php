@@ -10,7 +10,7 @@ function st_env(): array {
     $env = new Env();
     $mods = [];
     foreach ($env->modules->all() as $id => $m) {
-        if ($id === 'kasse') $m['starters'] = [['schema' => 'praxisherz-kasse', 'label' => 'Kasse'], ['schema' => 'praxisherz-igel', 'label' => 'IGeL <b>']];
+        if ($id === 'kasse') $m['starters'] = [['aktion' => 'kasse', 'label' => 'Kasse'], ['aktion' => 'kasse-igel', 'label' => 'IGeL <b>']];
         $mods[] = $m;
     }
     $env->modules = Modules::fromArray($mods);
@@ -58,8 +58,8 @@ function test_seite_und_paket(): void {
     check(str_contains($page->body, '/verwaltung/arbeitsplaetze/windows.zip'), 'Paket-Link fehlt');
     $zip = $b->get('/verwaltung/arbeitsplaetze/linux.zip');
     check($zip->status === 200 && $zip->header('Content-Type') === 'application/zip' && str_starts_with($zip->body, "PK\x03\x04"), 'ZIP');
-    check(str_contains($zip->body, 'install-linux.sh') && str_contains($zip->body, 'schemas.txt') && str_contains($zip->body, 'praxisherz-igel') && str_contains($zip->body, '"/starter/kasse"'), 'Paketinhalt');
-    check(str_contains($zip->body, '"praxisherz-kasse": "/starter/kasse"'), 'Paket richtet die Adresse praxisherz-… ein');
+    check(str_contains($zip->body, 'install-linux.sh') && str_contains($zip->body, 'schemas.txt') && str_contains($zip->body, '"kasse-igel"') && str_contains($zip->body, '"/starter/kasse"'), 'Paketinhalt');
+    check(str_contains($zip->body, '"kasse": "/starter/kasse"') && str_contains($zip->body, '"aktionen"') && !str_contains($zip->body, 'praxisherz-kasse'), 'Paket ordnet die Aktionen den Modulen zu');
     check(str_contains($zip->body, $st->key()) && str_contains($zip->body, '"server_url": "https://praxisherz.example.org"'), 'client.json');
     check(str_contains($zip->body, 'ca.crt'), 'Paket enthält die Zertifizierungsstelle');
     check(preg_match('/"server_ips": \[\s*"192\.0\.2\.5"\s*\]/', $zip->body) === 1, 'Paket nennt die IP-Adresse des Servers (falls der PC den Namen nicht kennt)');
