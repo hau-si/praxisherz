@@ -48,7 +48,9 @@ autoinstall:
       cat > /target/etc/systemd/system/praxisherz-erstinstallation.service <<'UNIT'
       [Unit]
       Description=Praxisherz: Erstinstallation (Download und Installer der Basis)
-      After=network-online.target
+      # Erst nach der Konfigurationsstufe von cloud-init: Deren Meldungen (z. B. „Generating locales“) liefen sonst durch die Abfrage.
+      # Nicht nach cloud-final.service: Das wartet auf multi-user.target und damit über getty.target auf diesen Dienst (Zyklus).
+      After=network-online.target cloud-config.service
       Wants=network-online.target
       # Fragt am Bildschirm (erste Konsole) nach dem Lizenzschlüssel; die Anmeldung dort erscheint erst danach.
       Before=getty@tty1.service
@@ -57,7 +59,12 @@ autoinstall:
       [Service]
       Type=oneshot
       EnvironmentFile=/etc/praxisherz-erstinstallation.env
-      ExecStart=/bin/sh -c 'exec /usr/bin/python3 /usr/local/sbin/praxisherz-holen $PRAXISHERZ_OPTIONEN --name "$(hostname)"'
+      # Ruhe auf der Konsole, solange gefragt wird: keine Statuszeilen von systemd mehr („[ OK ] …“, „A start job is running …“;
+      # gilt bis zum nächsten Neustart) und nur noch schwere Kernelmeldungen. Danach Bildschirm leeren und Überschrift zeigen.
+      ExecStartPre=-/bin/kill -s RTMIN+21 1
+      ExecStartPre=-/bin/dmesg -n 1
+      ExecStart=/bin/sh -c 'clear 2>/dev/null; echo; echo "Praxisherz – Erstinstallation, Schritt 2 von 2: Lizenzschlüssel"; echo; exec /usr/bin/python3 /usr/local/sbin/praxisherz-holen $PRAXISHERZ_OPTIONEN --name "$(hostname)"'
+      ExecStopPost=-/bin/dmesg -n 4
       Restart=on-failure
       RestartSec=120
       StandardInput=tty
@@ -65,6 +72,7 @@ autoinstall:
       StandardError=journal+console
       TTYPath=/dev/tty1
       TTYReset=yes
+      TTYVTDisallocate=yes
       TimeoutStartSec=infinity
 
       [Install]
@@ -82,3 +90,12 @@ autoinstall:
 
       ISSUE
     - curtin in-target -- systemctl enable praxisherz-erstinstallation.service
+    # Letzter Befehl, tut nichts: Subiquity zeigt den Text der Befehle im Protokoll, dieser Hinweis steht so direkt über „Reboot Now“.
+    - |
+      true <<'HINWEIS'
+      ================================================================
+        PRAXISHERZ: ERSTINSTALLATION OK
+        Bitte jetzt „Reboot Now“ wählen. Nach dem Neustart fragt der
+        Server am Bildschirm nach dem Lizenzschlüssel.
+      ================================================================
+      HINWEIS
