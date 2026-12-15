@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.316 (Agent 2.9.0), Dokumente (`dokumente`) 0.1.0-beta.19, Sono (`sono`) 0.1.0-beta.36, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.71, Briefkasten 0.1.0-beta.15, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.132, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.90, Telefon 0.1.0-beta.113, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.39, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.317 (Agent 2.9.1), Dokumente (`dokumente`) 0.1.0-beta.19, Sono (`sono`) 0.1.0-beta.36, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.71, Briefkasten 0.1.0-beta.15, Lizenzserver 0.1.0-beta.15, Kasse (`kasse`) 2.3.4-beta.132, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.90, Telefon 0.1.0-beta.113, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.39, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -46,7 +46,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 
 - T2med legt **einen** Drittanbieter-Eintrag „Praxisherz“ an; Deep Link `praxisherz://?aktion=<aktion>&kontextId=${kontextId}&FHIRBasisUrl=${FHIRBasisUrl}&oAuthToken=${oAuthToken}` (Platzhalter genau so wie im Leitfaden). Ohne `aktion` öffnet der Starter die Startseite (Wahl des Nutzers), ohne Aufruf des Servers.
 - `module.toml` `[[starters]] aktion = "<modul-id>"` oder `"<modul-id>-<name>"` (Wahl des Nutzers: mit Modulpräfix); `schema` lehnt die Prüfung ab. Aktionen: `kasse`, `signatur`, `fragebogen`, `fragebogen-scores`, `sono`, `sono-archiv`, `sono-schnell-1..3`, `telefon`, `telefon-sms`. Der Starter schickt `aktion` im JSON an `/starter/<modul>`; Module unterscheiden ihre Einstiege an `$eingabe['aktion']`.
-- Agent: `client.json`/Sollzustand `aktionen` statt `kontexte`; registriert nur noch `praxisherz` und entfernt unter Windows alte `praxisherz-*`-Schlüssel (`Plattform.Schemata`, einmal je Agentstart). Query-Namen ohne Rücksicht auf Groß-/Kleinschreibung.
+- Agent: `client.json`/Sollzustand `aktionen` statt `kontexte` (seit Agent 2.9.1 verbindet er sich auch mit einer `client.json` ohne Aktionen, sonst bekäme er den neuen Sollzustand nie); registriert nur noch `praxisherz` und entfernt unter Windows alte `praxisherz-*`-Schlüssel (`Plattform.Schemata`, einmal je Agentstart). Query-Namen ohne Rücksicht auf Groß-/Kleinschreibung.
 - Telefon: kein Laden des Telefonverzeichnisses aus T2med mehr (T2med bietet keine Abfrage geänderter Patienten; Wahl des Nutzers: nur CSV-Import).
 - Git-Historie am 15.12.2026 ohne Demo-Schlüssel neu geschrieben (Wunsch von T2med; alle Commit-IDs bis dahin geändert, nur noch Branches `main` und `beta`; alte Klone nicht mehr benutzen). Zahlungskennung der Kasse entfernt (Kasse beta.132, Wahl des Nutzers). Offen: Anlage 2 Fassung 0.2 (liegt nicht im Repository).
 

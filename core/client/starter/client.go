@@ -55,9 +55,8 @@ func loadConfig(file string) (*Config, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("client.json ungültig: %w", err)
 	}
-	if len(c.Aktionen) == 0 {
-		return nil, errors.New("client.json: keine Aktionen für T2med (Paket neu laden)")
-	}
+	// Ohne Aktionen (z. B. client.json eines älteren Pakets) verbindet sich der Agent trotzdem und holt sie mit dem Sollzustand;
+	// ein Aufruf aus T2med mit unbekannter Aktion scheitert erst in parseLaunch.
 	for s, p := range c.Aktionen {
 		if !aktionRe.MatchString(s) || !pathRe.MatchString(p) || strings.Contains(p, "..") {
 			return nil, fmt.Errorf("client.json: ungültiger Eintrag %q", s)

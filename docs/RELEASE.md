@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.317
+
+- **Agent 2.9.1:** Agent 2.9.0 verband sich nicht mehr, solange am PC noch die `client.json` eines älteren Pakets lag (Meldung „keine Aktionen für T2med“), und holte deshalb nie die neue Zuordnung. Jetzt verbindet er sich auch ohne Aktionen und schreibt sie mit dem Sollzustand. PCs, die schon auf 2.9.0 stehen, brauchen einmal das Setup von Praxis → Arbeitsplätze. Nur mit Tests geprüft.
+
 ## 0.22.0-beta.316
 
 - **Ein Aufruf aus T2med für ganz Praxisherz (Rückmeldung von T2med vom 15.12.2026):** T2med ruft nur noch `praxisherz://` auf; welches Modul
