@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.132
+
+- **Keine eigene Kennung der Zahlung mehr im Akteneintrag (Rückmeldung von T2med vom 15.12.2026, Wahl des Nutzers):** Der Eintrag „ZAHLUNG“ trägt nur noch die Kontext-Kennung von T2med; `https://praxisherz.de/fhir/identifier/zahlung` entfällt (wurde nie gesucht). Nur mit Tests geprüft.
+
 ## 2.3.4-beta.131
 
 - **Aufruf aus T2med über `praxisherz://?aktion=kasse` (Rückmeldung von T2med vom 15.12.2026):** Hilfe unter Einstellungen → Zahlung & T2med und `docs/T2MED-EINRICHTUNG.md` zeigen den neuen Deep Link mit `FHIRBasisUrl`; der Eintrag „praxisherz-kasse“ in T2med entfällt. Braucht Basis 0.22.0-beta.316. Nur mit Tests geprüft.

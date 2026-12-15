@@ -11,7 +11,6 @@ namespace PraxisherzKasse;
 final class FhirClient {
     public const CONTEXT = 'https://fhir.t2med.de/identifier/kontext';
     /** Kennung der Zahlung am Akteneintrag; bleibt wegen bestehender Einträge unverändert. */
-    public const PAYMENT = 'https://praxisherz.de/fhir/identifier/zahlung';   // eigene Kennung der Zahlung (nur geschrieben, nie gesucht)
     public const NUMMER = 'https://fhir.t2med.de/identifier/patientennummer';
     public const ANHANG = 'https://fhir.t2med.de/StructureDefinition/FhirApiDocumentReferenceAnhang|1.0.0';
 
@@ -59,11 +58,11 @@ final class FhirClient {
         return false;
     }
 
-    private static function kuerzelEintrag(string $kontext, string $kuerzel, string $zeitpunkt, string $text, array $weitereKennungen = []): array {
+    private static function kuerzelEintrag(string $kontext, string $kuerzel, string $zeitpunkt, string $text): array {
         return [
             'resourceType' => 'Observation',
             'meta' => ['profile' => [self::PROFIL_FREITEXT]],
-            'identifier' => array_merge([['system' => self::CONTEXT, 'value' => $kontext]], $weitereKennungen),
+            'identifier' => [['system' => self::CONTEXT, 'value' => $kontext]],
             'extension' => [['url' => self::KUERZEL, 'valueString' => $kuerzel]],
             'status' => 'final',
             'effectiveDateTime' => $zeitpunkt,
@@ -236,9 +235,8 @@ final class FhirClient {
             }
             $zeilen[] = 'Leistungsdatum: ' . $rechnung['service_date'];
         }
-        $zahlung = [['system' => self::PAYMENT, 'value' => $payment['id']]];
         $kuerzel = $this->config->get('fhir', 'entry_code', 'ZAHLUNG');
-        return self::kuerzelEintrag($visit['context_id'], $kuerzel, $bezahlt->format(DATE_ATOM), implode("\n", $zeilen), $zahlung);
+        return self::kuerzelEintrag($visit['context_id'], $kuerzel, $bezahlt->format(DATE_ATOM), implode("\n", $zeilen));
     }
 
     private static function postenText(array $s): string {

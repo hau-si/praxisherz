@@ -28,5 +28,5 @@ check(str_contains($m, 'HTTP 401') && str_contains($m, 'Client Secret') && str_c
 check(str_contains(message(404, null), 'HTTP 404') && str_contains(message(500, null), 'HTTP 500'), 'Status fehlt');
 check(!str_contains($m, 'token'), 'Token in der Meldung');
 echo "OK: Fehlermeldung beim Patientenabruf.\n";
-// Eigene Kennung der Zahlung im Akteneintrag: Namensraum von Praxisherz, nicht der eines anderen Produkts (Wunsch von T2med)
-check(str_starts_with(FhirClient::PAYMENT, 'https://praxisherz.de/'), 'Kennung der Zahlung');
+// Keine eigene Kennung der Zahlung im Akteneintrag (Rückmeldung von T2med 15.12.2026): nur die Kontext-Kennung von T2med.
+check(!defined(FhirClient::class . '::PAYMENT') && !str_contains((string)file_get_contents(dirname(__DIR__) . '/src/FhirClient.php'), 'praxisherz.de/fhir'), 'keine eigene Kennung der Zahlung');
