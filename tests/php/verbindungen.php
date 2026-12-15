@@ -97,7 +97,7 @@ function test_seite(): void {
     $p = $b->get('/verwaltung/t2med?reiter=funktionsleiste');
     check(!str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'Aktion hinzufügen') && str_contains($p->body, 'href="/verwaltung/t2med?reiter=drittanbieter"'), 'Funktionsleiste: nur Knopf, Verweis auf Drittanbieter-Anbindung');
     $p = $b->get('/verwaltung/t2med?reiter=drittanbieter');
-    check(str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'praxisherz://?kontextId=${kontextId}&amp;FHIRBasisUrl=${FHIRBasisUrl}&amp;oAuthToken=${oAuthToken}') && str_contains($p->body, 'praxisherz://?aktion=kasse-igel&amp;kontextId=') && str_contains($p->body, 'IGeL &lt;b&gt;') && !str_contains($p->body, 'praxisherz-kasse://'), 'Drittanbieter-Anbindung: alle Aufrufadressen');
+    check(str_contains($p->body, 'id="t2med"') && str_contains($p->body, 'praxisherz://?kontextId=${kontextId}&amp;fhirBasisUrl=${fhirBasisUrl}&amp;oAuthToken=${oAuthToken}') && str_contains($p->body, 'praxisherz://?aktion=kasse-igel&amp;kontextId=') && str_contains($p->body, 'IGeL &lt;b&gt;') && !str_contains($p->body, 'praxisherz-kasse://'), 'Drittanbieter-Anbindung: alle Aufrufadressen');
     check(!str_contains($p->body, 'name="base_url"'), 'Drittanbieter-Anbindung: kein Formular');
     check(!str_contains($p->body, 'IGeL <b>') && str_contains($p->body, 'IGeL &lt;b&gt;'), 'Kontext nicht maskiert');
     $p = $b->get('/verwaltung/t2med?reiter=gdt');

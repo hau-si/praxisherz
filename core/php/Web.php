@@ -3392,7 +3392,7 @@ final class Web {
                 . '<h2>Verbindung zu T2med (FHIR)</h2><p class="muted">Über diese Verbindung lesen die Module Patientendaten aus T2med und schreiben Dokumente und Einträge zurück. Sie wird einmal für alle Module eingetragen.</p>'
                 . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('t2med', $zurueck)
                 . V::input('base_url', 'Adresse des FHIR-Servers', 'url', (string)($t2['base_url'] ?? ''), 'placeholder="https://t2med-server:16567/aps/fhir/api/r4"')
-                . '<label>Erlaubte FHIRBasisUrl aus T2med – weitere Adressen (eine je Zeile)<textarea name="launch_urls" rows="2">' . V::h(implode("\n", array_diff((array)($t2['launch_urls'] ?? []), [(string)($t2['base_url'] ?? '')]))) . '</textarea></label>'
+                . '<label>Erlaubte fhirBasisUrl aus T2med – weitere Adressen (eine je Zeile)<textarea name="launch_urls" rows="2">' . V::h(implode("\n", array_diff((array)($t2['launch_urls'] ?? []), [(string)($t2['base_url'] ?? '')]))) . '</textarea></label>'
                 . V::input('api_key', 'API-Schlüssel der FHIR-Schnittstelle', 'password', '', 'title="API-Schlüssel der Praxis aus dem Vertrag mit T2med" autocomplete="new-password" placeholder="' . V::h($set((bool)($t2['api_key_gesetzt'] ?? false))) . '"')
                 . '<p class="muted small">Schlüssel der FHIR-Schnittstelle (wird als X-API-Key gesendet). Jede Praxis trägt hier ihren eigenen Schlüssel aus dem Vertrag mit T2med ein; ohne Schlüssel verbinden sich die Module nicht mit T2med. Der Schlüssel ist an eine T2med-Version gebunden: Nach einem Update von T2med kann ein neuer nötig sein. Den Demo-Schlüssel von T2med nie im Praxisbetrieb verwenden. Antwortet T2med mit „FHIR-API-Key fehlt oder ist ungültig“, passt der Wert nicht, z. B. wenn hier das Client Secret des Drittanbieters steht.</p>'
                 . V::checkbox('api_key_entfernen', '1', 'Gespeicherten Schlüssel entfernen', false)
@@ -3400,7 +3400,7 @@ final class Web {
                 . '<textarea name="ca_pem" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>'
                 . V::checkbox('ca_entfernen', '1', 'Gespeichertes Zertifikat entfernen', false)
                 . V::checkbox('pin', '1', 'Nur genau dieses Zertifikat annehmen (Pinning)', (bool)($t2['pin'] ?? false))
-                . '<p class="muted small">Die „erlaubte FHIRBasisUrl“ ist die FHIR-Adresse, die T2med beim Aufruf mitschickt (Platzhalter FHIRBasisUrl). Die Adresse des FHIR-Servers oben gilt immer als erlaubt; weitere Zeilen nur, wenn T2med sich anders meldet. Bei einer Ablehnung zeigt das Modul den tatsächlich gesendeten Wert.</p>'
+                . '<p class="muted small">Die „erlaubte fhirBasisUrl“ ist die FHIR-Adresse, die T2med beim Aufruf mitschickt (Platzhalter fhirBasisUrl). Die Adresse des FHIR-Servers oben gilt immer als erlaubt; weitere Zeilen nur, wenn T2med sich anders meldet. Bei einer Ablehnung zeigt das Modul den tatsächlich gesendeten Wert.</p>'
                 . '<button>Speichern</button></form>';
             if ($t2) {
                 $body .= '<h2>Zertifikat und Prüfung</h2><p>Zertifikat: ' . (($t2['zertifikat'] ?? '') !== '' ? '<code>' . V::h((string)$t2['zertifikat']) . '</code>' . ($t2['pin'] ? ' (fest hinterlegt)' : '') : '<strong>nicht hinterlegt</strong> (nur öffentlich beglaubigte Zertifikate werden angenommen)') . '</p>'
@@ -3439,7 +3439,7 @@ final class Web {
                 . '<li>In T2med die Suche öffnen und <strong>„Drittanbieter-Zugriffe verwalten“</strong> eingeben: Dort muss genau ein Eintrag „Praxisherz“ stehen. Frühere Einträge je Modul (<code>praxisherz-…://</code>) entfernen.</li>'
                 . '<li>Danach die <strong>Aktualisieren-Pfeile</strong> anklicken. Die Einstiege erscheinen in der Funktionsleiste.</li></ol>'
                 . '<h2>Deep Links für T2med</h2>' . $this->t2medAufrufe()
-                . '<p class="muted">Die erlaubte FHIR-Adresse (FHIRBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
+                . '<p class="muted">Die erlaubte FHIR-Adresse (fhirBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
         } else {
             $body .= '<h2>Knopf in der Funktionsleiste</h2>'
                 . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kartenzahlung“ für die Kasse oder „Unterschrift“ für Signatur. Die Einstiege legt T2med im Eintrag „Praxisherz“ an (Reiter <a href="/verwaltung/t2med?reiter=drittanbieter">Drittanbieter-Anbindung</a>).</p>'

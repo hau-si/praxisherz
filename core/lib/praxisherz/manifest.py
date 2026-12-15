@@ -76,7 +76,7 @@ SCHEMA_SECTIONS = {
     'printers': {'name', 'label', 'ppd', 'backend', 'command', 'formats', 'paper', 'share'},
     'printer_list': {'prefix', 'default', 'file', 'label', 'command', 'paper', 'formats', 'share', 'max'},
     'connections': {'id', 'purpose', 'required'},
-    'starters': {'aktion', 'label'},
+    'starters': {'aktion', 'label', 'schema'},
     'exchange': {'module', 'purpose'},
     'fileshare': {'id', 'name', 'label', 'path'},
     'setup': {'overview'},
@@ -538,8 +538,10 @@ class _Checker:
         out, seen = [], set()
         for n, t in enumerate(items, 1):
             where = f'starters[{n}]'
-            if 'schema' in t:
-                self.error(f'{where}.schema', 'gibt es nicht mehr: T2med ruft nur noch praxisherz:// auf, der Eintrag braucht „aktion“.')
+            if 'schema' in t and 'aktion' not in t:
+                # Eintrag im früheren Format (eigenes Schema je Modul): Die Basis prüft beim Anpassen des Webinterfaces alle installierten
+                # Module. Noch nicht aktualisierte Module dürfen das Update eines anderen nicht verhindern; ihr Eintrag gilt einfach nicht mehr.
+                continue
             aktion = t.get('aktion')
             if not isinstance(aktion, str) or not STARTER_AKTION.match(aktion) or aktion.endswith('-') or '--' in aktion:
                 self.error(f'{where}.aktion', 'Kleinbuchstaben, Ziffern und einzelne Bindestriche, höchstens 30 Zeichen (z. B. sono-archiv).')

@@ -15,7 +15,7 @@ sagt der Parameter `aktion`. Alle Einstiege stehen in Praxisherz unter *Einricht
    Der Einstieg der Kasse lautet:
 
    ```text
-   praxisherz://?aktion=kasse&kontextId=${kontextId}&FHIRBasisUrl=${FHIRBasisUrl}&oAuthToken=${oAuthToken}
+   praxisherz://?aktion=kasse&kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}
    ```
 
    Frühere Einträge je Modul (`praxisherz-kasse://…`) entfernen. Danach die **Aktualisieren-Pfeile** anklicken.
@@ -37,7 +37,7 @@ sagt der Parameter `aktion`. Alle Einstiege stehen in Praxisherz unter *Einricht
    ![Aktion](screenshots/t2med-6-aktion.png)
 
 Jetzt erscheint die Schaltfläche beim Patienten. Ein Klick schickt die Patientendaten per FHIR an Praxisherz.
-Der Starter-Aufruf funktioniert erst, wenn auf dem Arbeitsplatz der Praxisherz-Agent installiert ist (Praxisherz: *Einrichtung → Arbeitsplätze*). Die FHIR-Adresse, die T2med mitgibt, muss in Praxisherz unter *Einrichtung → T2med* bei „Erlaubte FHIRBasisUrl aus T2med“ stehen; bei einer Fehlermeldung zeigt die Seite die tatsächlichen Werte.
+Der Starter-Aufruf funktioniert erst, wenn auf dem Arbeitsplatz der Praxisherz-Agent installiert ist (Praxisherz: *Einrichtung → Arbeitsplätze*). Die FHIR-Adresse, die T2med mitgibt, muss in Praxisherz unter *Einrichtung → T2med* bei „Erlaubte fhirBasisUrl aus T2med“ stehen; bei einer Fehlermeldung zeigt die Seite die tatsächlichen Werte.
 
 ## 3. Drucker „vKasse“
 

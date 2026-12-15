@@ -124,8 +124,14 @@ func TestConfigPruefung(t *testing.T) {
 	}
 	key := strings.Repeat("a", 24)
 	hash := strings.Repeat("b", 64)
-	if _, err := loadConfig(write(`{"server_url":"https://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `"}`)); err == nil {
-		t.Fatal("ohne Aktionen darf die Konfiguration nicht gelten")
+	// client.json eines älteren Pakets (Zuordnung hieß „kontexte“): Der Agent muss sich trotzdem verbinden, sonst holt er nie
+	// den Sollzustand mit den Aktionen. Ein Aufruf aus T2med scheitert bis dahin mit klarer Meldung.
+	alt, err := loadConfig(write(`{"server_url":"https://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `","kontexte":{"praxisherz-kasse":"/starter/kasse"}}`))
+	if err != nil {
+		t.Fatalf("Konfiguration ohne Aktionen abgelehnt: %v", err)
+	}
+	if _, _, err := parseLaunch("praxisherz://?aktion=kasse&kontextId=k&FHIRBasisUrl=https://f.example.org&oAuthToken=t", alt); err == nil || !strings.Contains(err.Error(), "noch nicht bekannt") {
+		t.Fatalf("Aufruf ohne bekannte Aktion: %v", err)
 	}
 	bad := []string{
 		`{"server_url":"http://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `"}`,

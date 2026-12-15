@@ -55,9 +55,8 @@ func loadConfig(file string) (*Config, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("client.json ungültig: %w", err)
 	}
-	if len(c.Aktionen) == 0 {
-		return nil, errors.New("client.json: keine Aktionen für T2med (Paket neu laden)")
-	}
+	// Ohne Aktionen (z. B. client.json eines älteren Pakets) verbindet sich der Agent trotzdem und holt sie mit dem Sollzustand;
+	// ein Aufruf aus T2med mit unbekannter Aktion scheitert erst in parseLaunch.
 	for s, p := range c.Aktionen {
 		if !aktionRe.MatchString(s) || !pathRe.MatchString(p) || strings.Contains(p, "..") {
 			return nil, fmt.Errorf("client.json: ungültiger Eintrag %q", s)
@@ -101,8 +100,8 @@ var (
 	extraNameRe = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 )
 
-// parseLaunch zerlegt praxisherz://?aktion=…&kontextId=…&FHIRBasisUrl=…&oAuthToken=…. Die Namen gelten ohne Rücksicht auf
-// Groß- und Kleinschreibung (T2med schreibt FHIRBasisUrl, frühere Einträge fhirBasisUrl); context_id usw. gehen auch.
+// parseLaunch zerlegt praxisherz://?aktion=…&kontextId=…&fhirBasisUrl=…&oAuthToken=…. Die Namen gelten ohne Rücksicht auf
+// Groß- und Kleinschreibung (T2med setzt nur ${fhirBasisUrl} ein, der Integrationsleitfaden schreibt FHIRBasisUrl); context_id usw. gehen auch.
 // Weitere einfache Parameter werden als Extra weitergegeben (höchstens 8). Ohne Aktion ist path leer.
 func parseLaunch(raw string, cfg *Config) (*Launch, string, error) {
 	u, err := url.Parse(raw)

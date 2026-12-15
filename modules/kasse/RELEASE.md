@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.133
+
+- **Deep Link mit `${fhirBasisUrl}` (kleines f):** T2med setzt nur diese Schreibweise ein; mit `${FHIRBasisUrl}` aus dem Integrationsleitfaden bleibt der Platzhalter stehen und T2med meldet „Der Drittanbieter … konnte nicht aufgerufen werden“ (am T2med-Demo geprüft). Hilfe und Anleitung der Kasse schreiben jetzt `fhirBasisUrl`.
+
 ## 2.3.4-beta.132
 
 - **Keine eigene Kennung der Zahlung mehr im Akteneintrag (Rückmeldung von T2med vom 15.12.2026, Wahl des Nutzers):** Der Eintrag „ZAHLUNG“ trägt nur noch die Kontext-Kennung von T2med; `https://praxisherz.de/fhir/identifier/zahlung` entfällt (wurde nie gesucht). Nur mit Tests geprüft.
