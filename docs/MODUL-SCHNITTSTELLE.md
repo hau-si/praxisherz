@@ -52,7 +52,8 @@ selbst und nginx kommen hinein; ein anderes Modul kann den Socket nicht an nginx
 
 ## Arbeitsplatz-Starter
 
-Neu und für alle Module gedacht: Startkontexte (`[[starters]]` in `module.toml`, siehe `docs/MODULE-TOML.md`). nginx legt je Modul `POST /starter/<modul-id>`
+Für alle Module: Einstiege aus T2med (`[[starters]]` mit `aktion` in `module.toml`, siehe `docs/MODULE-TOML.md`). T2med ruft nur `praxisherz://?aktion=…` auf;
+der Starter schickt `aktion` mit, ein Modul mit mehreren Einstiegen unterscheidet sie an diesem Feld. nginx legt je Modul `POST /starter/<modul-id>`
 an und lässt die Basis den Starter-Schlüssel prüfen (`auth_request`); das Modul bekommt nur geprüfte Aufrufe (`PRAXISHERZ_STARTER_GEPRUEFT=1`).
 
 Der Starter öffnet nach dem Aufruf `https://<server>/#launch=<64 Hexzeichen>&m=<modul-id>`.

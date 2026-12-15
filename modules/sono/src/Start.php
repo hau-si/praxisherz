@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzSono;
 
 /**
- * Start aus T2med (Schema praxisherz-sono://, zentraler Starter der Basis → POST /starter/sono): Patient aus T2med lesen, Patient und
+ * Start aus T2med (praxisherz://?aktion=sono…, zentraler Starter der Basis → POST /starter/sono): Patient aus T2med lesen, Patient und
  * Zugriffstoken (verschlüsselt) je Kontext 4 Stunden merken (für den Auftrag und zum Zurückschreiben des Befunds) und einen einmaligen
  * Startcode für die Weiterleitung liefern. T2med schickt von sich aus nichts; der Auftrag entsteht durch diesen Aufruf aus der Patientenakte.
  */
@@ -45,9 +45,10 @@ final class Start {
         }
     }
     public const KONTEXT_DAUER = 4 * 3600;
-    public const SCHEMA_ARCHIV = 'praxisherz-sono-archiv';
-    /** Schnellstart-Knöpfe: Schema → Vorgabe der Untersuchungsart (Einstellung „schnell_<n>“). */
-    public const SCHNELL = ['praxisherz-sono-1' => [1, 'abdomen'], 'praxisherz-sono-2' => [2, 'echo'], 'praxisherz-sono-3' => [3, 'schilddruese']];
+    /** Aktionen aus T2med (praxisherz://?aktion=…, module.toml [[starters]]). */
+    public const AKTION_ARCHIV = 'sono-archiv';
+    /** Schnellstart-Knöpfe: Aktion → Vorgabe der Untersuchungsart (Einstellung „schnell_<n>“). */
+    public const SCHNELL = ['sono-schnell-1' => [1, 'abdomen'], 'sono-schnell-2' => [2, 'echo'], 'sono-schnell-3' => [3, 'schilddruese']];
 
     public static function schnellArt(int $n): string {
         $vorgabe = 'abdomen';
@@ -56,10 +57,10 @@ final class Start {
         return isset(Bausteine::ARTEN[$art]) ? $art : $vorgabe;
     }
 
-    /** Ziel des Aufrufs aus dem Schema des Starters: '' (Sono wie bisher), 'archiv' oder 'neu:<art>'. */
-    public static function ziel(string $schema): string {
-        if ($schema === self::SCHEMA_ARCHIV) return 'archiv';
-        return isset(self::SCHNELL[$schema]) ? 'neu:' . self::schnellArt(self::SCHNELL[$schema][0]) : '';
+    /** Ziel des Aufrufs aus der Aktion des Starters: '' (Aktion „sono“), 'archiv' oder 'neu:<art>'. */
+    public static function ziel(string $aktion): string {
+        if ($aktion === self::AKTION_ARCHIV) return 'archiv';
+        return isset(self::SCHNELL[$aktion]) ? 'neu:' . self::schnellArt(self::SCHNELL[$aktion][0]) : '';
     }
 
     public static function geschlecht(string $fhir): string { return match ($fhir) { 'male' => 'm', 'female' => 'w', 'other' => 'd', default => '' }; }
@@ -78,7 +79,7 @@ final class Start {
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
         $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);
-        $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 1)')->execute([$hash, $kontext, $jetzt + self::GUELTIG + self::LADEN_SEKUNDEN, self::ziel(is_string($eingabe['schema'] ?? null) ? $eingabe['schema'] : '')]);
+        $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 1)')->execute([$hash, $kontext, $jetzt + self::GUELTIG + self::LADEN_SEKUNDEN, self::ziel(is_string($eingabe['aktion'] ?? null) ? $eingabe['aktion'] : '')]);
         self::nachDerAntwort(static function () use ($k, $fhir, $kontext, $token, $hash, $jetzt): void {
             try {
                 $p = $fhir->patient($kontext, $token);

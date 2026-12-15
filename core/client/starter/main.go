@@ -1,7 +1,7 @@
 // praxisherz-starter: gemeinsamer Arbeitsplatz-Starter von Praxisherz.
 //
-// T2med ruft ihn über ein URL-Schema auf, z. B. praxisherz-kasse://?kontextId=…&fhirBasisUrl=…&oAuthToken=… oder
-// praxisherz-signatur://…. Der Starter sucht das Schema in client.json, schickt den Kontext per HTTPS an die dort
+// T2med ruft ihn über das URL-Schema praxisherz:// auf, z. B. praxisherz://?aktion=kasse&kontextId=…&FHIRBasisUrl=…&oAuthToken=….
+// Der Starter sucht die Aktion in client.json, schickt den Kontext per HTTPS an die dort
 // eingetragene Adresse des Moduls (mit dem Starter-Schlüssel), öffnet den zurückgegebenen einmaligen Link im Browser
 // und beendet sich. Es läuft kein Dienst. Das Serverzertifikat wird über den Fingerabdruck aus client.json geprüft.
 package main
@@ -101,7 +101,7 @@ func main() {
 	}
 	arg := urlArgument(os.Args[1:])
 	if arg == "" {
-		fmt.Fprintln(os.Stderr, "Aufruf: praxisherz-starter --url \"praxisherz-…://?kontextId=…&fhirBasisUrl=…&oAuthToken=…\"")
+		fmt.Fprintln(os.Stderr, "Aufruf: praxisherz-starter --url \"praxisherz://?aktion=…&kontextId=…&FHIRBasisUrl=…&oAuthToken=…\"")
 		os.Exit(2)
 	}
 	cfg, err := loadConfig(filepath.Join(dir, "client.json"))

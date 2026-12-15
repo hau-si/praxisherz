@@ -247,7 +247,7 @@ final class TestFhir extends Fhir {
     }
 }
 $fhir = new TestFhir();
-$start = Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'geheimes-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'schema' => 'praxisherz-scores'], $fhir, 'praxis.example.org', $jetzt);
+$start = Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'geheimes-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'aktion' => 'fragebogen-scores'], $fhir, 'praxis.example.org', $jetzt);
 check(preg_match('/#launch=([0-9a-f]{64})&m=fragebogen$/', $start['url'], $m) === 1, 'Startlink');
 $t2 = Start::einloesen($m[1], $jetzt);
 check($t2 && $t2['ziel'] === 'scores' && $t2['name'] === 'Max Mustermann' && $t2['geschlecht'] === 'm' && Start::einloesen($m[1], $jetzt) === null, 'Start mit dem Knopf „Scores“ führt auf die Score-Seite, Code nur einmal');

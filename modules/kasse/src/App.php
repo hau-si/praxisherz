@@ -244,9 +244,9 @@ final class App {
         $gezeigt = array_map([self::class, 'diagnosticAddress'], array_slice($erlaubt, 0, 5));
         throw new Problem(implode("\n", [
             'T2med hat eine FHIR-Adresse übergeben, die hier nicht freigegeben ist.',
-            'Von t2med (fhirBasisUrl): ' . self::diagnosticAddress($adresse),
+            'Von t2med (FHIRBasisUrl): ' . self::diagnosticAddress($adresse),
             'Im Server erlaubt (launch_urls): ' . implode(', ', $gezeigt),
-            'Bitte unter Einrichtung → T2med bei „Erlaubte fhirBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
+            'Bitte unter Einrichtung → T2med bei „Erlaubte FHIRBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
         ]));
     }
 

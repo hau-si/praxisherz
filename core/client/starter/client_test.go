@@ -17,10 +17,10 @@ func testConfig(t *testing.T, srv *httptest.Server) *Config {
 	t.Helper()
 	sum := sha256.Sum256(srv.Certificate().Raw)
 	return &Config{ServerAdresse: srv.URL, StarterSchluessel: "0123456789abcdef0123456789abcdef", CertSHA256: hex.EncodeToString(sum[:]),
-		Contexts: map[string]string{"praxisherz-kasse": "/starter/kasse", "praxisherz-signatur": "/starter/signatur"}}
+		Aktionen: map[string]string{"kasse": "/starter/kasse", "signatur": "/starter/signatur"}}
 }
 
-func TestStartMitSchemaUndPfad(t *testing.T) {
+func TestStartMitAktionUndPfad(t *testing.T) {
 	var gotPath, gotAuth string
 	var gotBody map[string]any
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -31,15 +31,18 @@ func TestStartMitSchemaUndPfad(t *testing.T) {
 	}))
 	defer srv.Close()
 	cfg := testConfig(t, srv)
-	link, err := run(cfg, "praxisherz-signatur://?kontextId=ctx-1&fhirBasisUrl=https%3A%2F%2Ft2.example.org%2Ffhir&oAuthToken=tok&dokument=igel", srv.Client())
+	link, err := run(cfg, "praxisherz://?aktion=signatur&kontextId=ctx-1&FHIRBasisUrl=https%3A%2F%2Ft2.example.org%2Ffhir&oAuthToken=tok&dokument=igel", srv.Client())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if gotPath != "/starter/signatur" || gotAuth != "Bearer "+cfg.StarterSchluessel {
 		t.Fatalf("Pfad %q, Kopf %q", gotPath, gotAuth)
 	}
-	if gotBody["schema"] != "praxisherz-signatur" {
-		t.Fatalf("Schema fehlt im Aufruf: %v", gotBody)
+	if gotBody["aktion"] != "signatur" || gotBody["schema"] != nil {
+		t.Fatalf("Aktion fehlt im Aufruf: %v", gotBody)
+	}
+	if extra, _ := gotBody["extra"].(map[string]any); extra["aktion"] != nil || extra["FHIRBasisUrl"] != nil {
+		t.Fatalf("bekannte Namen gehören nicht in Extra: %v", gotBody)
 	}
 	if gotBody["context_id"] != "ctx-1" || gotBody["oauth_token"] != "tok" || gotBody["action"] != "launch" || gotBody["fhir_base_url"] != "https://t2.example.org/fhir" {
 		t.Fatalf("Inhalt: %v", gotBody)
@@ -50,9 +53,21 @@ func TestStartMitSchemaUndPfad(t *testing.T) {
 	if !strings.Contains(link, "#launch=") {
 		t.Fatal(link)
 	}
-	// Kasse wie bisher
-	if _, err := run(cfg, "praxisherz-kasse://?kontextId=ctx-2&fhirBasisUrl=x&oAuthToken=y", srv.Client()); err != nil || gotPath != "/starter/kasse" {
-		t.Fatalf("Kasse: %v %q", err, gotPath)
+	// Kasse; frühere Schreibweise fhirBasisUrl und Reihenfolge der Parameter egal
+	if _, err := run(cfg, "praxisherz://?kontextId=ctx-2&fhirBasisUrl=x&oAuthToken=y&aktion=kasse", srv.Client()); err != nil || gotPath != "/starter/kasse" || gotBody["fhir_base_url"] != "x" {
+		t.Fatalf("Kasse: %v %q %v", err, gotPath, gotBody)
+	}
+}
+
+// Ohne Aktion (Eintrag „Praxisherz“ in T2med): Startseite, kein Aufruf an den Server.
+func TestOhneAktionStartseite(t *testing.T) {
+	aufrufe := 0
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { aufrufe++ }))
+	defer srv.Close()
+	cfg := testConfig(t, srv)
+	link, err := run(cfg, "praxisherz://?kontextId=ctx-1&FHIRBasisUrl=x&oAuthToken=y", srv.Client())
+	if err != nil || link != srv.URL+"/" || aufrufe != 0 {
+		t.Fatalf("Startseite: %v %q %d", err, link, aufrufe)
 	}
 }
 
@@ -63,13 +78,19 @@ func TestUnbekanntesSchemaUndFehler(t *testing.T) {
 	}))
 	defer srv.Close()
 	cfg := testConfig(t, srv)
-	if _, err := run(cfg, "praxisherz-fremd://?kontextId=a", srv.Client()); err == nil || !strings.Contains(err.Error(), "nicht eingerichtet") {
-		t.Fatalf("unbekanntes Schema: %v", err)
+	if _, err := run(cfg, "praxisherz://?aktion=fremd&kontextId=a", srv.Client()); err == nil || !strings.Contains(err.Error(), "nicht installiert") {
+		t.Fatalf("unbekannte Aktion: %v", err)
 	}
-	if _, err := run(cfg, "praxisherz-kasse://?fhirBasisUrl=x", srv.Client()); err == nil {
+	if _, err := run(cfg, "praxisherz://?aktion=../x&kontextId=a", srv.Client()); err == nil || !strings.Contains(err.Error(), "ungültig") {
+		t.Fatalf("ungültige Aktion: %v", err)
+	}
+	if _, err := run(cfg, "praxisherz-kasse://?kontextId=a", srv.Client()); err == nil || !strings.Contains(err.Error(), "Adressformat") {
+		t.Fatalf("frühere Schemata gelten nicht mehr: %v", err)
+	}
+	if _, err := run(cfg, "praxisherz://?aktion=kasse&fhirBasisUrl=x", srv.Client()); err == nil {
 		t.Fatal("ohne Kontext muss es scheitern")
 	}
-	if _, err := run(cfg, "praxisherz-kasse://?kontextId=a", srv.Client()); err == nil || !strings.Contains(err.Error(), "Starter nicht autorisiert") {
+	if _, err := run(cfg, "praxisherz://?aktion=kasse&kontextId=a", srv.Client()); err == nil || !strings.Contains(err.Error(), "Starter nicht autorisiert") {
 		t.Fatalf("Serverfehler: %v", err)
 	}
 }
@@ -79,7 +100,7 @@ func TestFremderLinkWirdNichtGeoeffnet(t *testing.T) {
 		w.Write([]byte(`{"url":"https://boese.example.org/#launch=` + strings.Repeat("a", 64) + `"}`))
 	}))
 	defer srv.Close()
-	if _, err := run(testConfig(t, srv), "praxisherz-kasse://?kontextId=a", srv.Client()); err == nil {
+	if _, err := run(testConfig(t, srv), "praxisherz://?aktion=kasse&kontextId=a", srv.Client()); err == nil {
 		t.Fatal("Link auf fremden Server muss abgelehnt werden")
 	}
 }
@@ -89,7 +110,7 @@ func TestZertifikatPruefung(t *testing.T) {
 	defer srv.Close()
 	cfg := testConfig(t, srv)
 	cfg.CertSHA256 = strings.Repeat("0", 64)
-	if _, err := run(cfg, "praxisherz-kasse://?kontextId=a", nil); err == nil || !strings.Contains(err.Error(), "stimmt nicht") {
+	if _, err := run(cfg, "praxisherz://?aktion=kasse&kontextId=a", nil); err == nil || !strings.Contains(err.Error(), "stimmt nicht") {
 		t.Fatalf("falscher Fingerabdruck muss scheitern: %v", err)
 	}
 }
@@ -104,15 +125,15 @@ func TestConfigPruefung(t *testing.T) {
 	key := strings.Repeat("a", 24)
 	hash := strings.Repeat("b", 64)
 	if _, err := loadConfig(write(`{"server_url":"https://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `"}`)); err == nil {
-		t.Fatal("ohne Startkontexte darf die Konfiguration nicht gelten")
+		t.Fatal("ohne Aktionen darf die Konfiguration nicht gelten")
 	}
 	bad := []string{
 		`{"server_url":"http://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `"}`,
 		`{"server_url":"https://s.example.org/x","launcher_key":"` + key + `","certificate_sha256":"` + hash + `"}`,
 		`{"server_url":"https://s.example.org","launcher_key":"kurz","certificate_sha256":"` + hash + `"}`,
 		`{"server_url":"https://s.example.org","launcher_key":"` + key + `","certificate_sha256":"zz"}`,
-		`{"server_url":"https://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `","kontexte":{"Fremd":"/a"}}`,
-		`{"server_url":"https://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `","kontexte":{"praxisherz-x":"/../a"}}`,
+		`{"server_url":"https://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `","aktionen":{"Fremd":"/a"}}`,
+		`{"server_url":"https://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `","aktionen":{"x":"/../a"}}`,
 	}
 	for i, b := range bad {
 		if _, err := loadConfig(write(b)); err == nil {
@@ -122,7 +143,7 @@ func TestConfigPruefung(t *testing.T) {
 }
 
 func TestURLArgument(t *testing.T) {
-	if urlArgument([]string{"--url", "praxisherz-kasse://?a=1"}) != "praxisherz-kasse://?a=1" || urlArgument([]string{"praxisherz-kasse://x"}) != "praxisherz-kasse://x" || urlArgument(nil) != "" {
+	if urlArgument([]string{"--url", "praxisherz://?a=1"}) != "praxisherz://?a=1" || urlArgument([]string{"praxisherz://x"}) != "praxisherz://x" || urlArgument(nil) != "" {
 		t.Fatal("Argumente")
 	}
 }
@@ -132,12 +153,12 @@ func TestPinnedClientMitRichtigemFingerabdruck(t *testing.T) {
 		w.Write([]byte(`{"url":"https://` + r.Host + `/#launch=` + strings.Repeat("a", 64) + `"}`))
 	}))
 	defer srv.Close()
-	if _, err := run(testConfig(t, srv), "praxisherz-kasse://?kontextId=a", nil); err != nil {
+	if _, err := run(testConfig(t, srv), "praxisherz://?aktion=kasse&kontextId=a", nil); err != nil {
 		t.Fatalf("richtiger Fingerabdruck muss gehen: %v", err)
 	}
 }
 
-// Nur Adressen praxisherz-…; frühere (praxisherz-…) und fremde Präfixe werden abgelehnt.
+// Nur das Schema praxisherz:// (Groß-/Kleinschreibung egal), fremde Schemata werden abgelehnt.
 func TestNurPraxisherzAdressen(t *testing.T) {
 	var pfade []string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -146,7 +167,7 @@ func TestNurPraxisherzAdressen(t *testing.T) {
 	}))
 	defer srv.Close()
 	cfg := testConfig(t, srv)
-	for _, u := range []string{"praxisherz-signatur://?kontextId=a", "praxisherz-signatur://?kontextId=a"} {
+	for _, u := range []string{"praxisherz://?aktion=signatur&kontextId=a", "PRAXISHERZ://?Aktion=Signatur&KontextId=a"} {
 		if _, err := run(cfg, u, srv.Client()); err != nil {
 			t.Fatalf("%s: %v", u, err)
 		}
@@ -154,7 +175,7 @@ func TestNurPraxisherzAdressen(t *testing.T) {
 	if len(pfade) != 2 || pfade[0] != "/starter/signatur" || pfade[1] != "/starter/signatur" {
 		t.Fatalf("Pfade: %v", pfade)
 	}
-	if _, err := run(cfg, "fremd-signatur://?kontextId=a", srv.Client()); err == nil {
+	if _, err := run(cfg, "fremd://?aktion=signatur&kontextId=a", srv.Client()); err == nil {
 		t.Fatal("fremdes Schema angenommen")
 	}
 }

@@ -3392,15 +3392,15 @@ final class Web {
                 . '<h2>Verbindung zu T2med (FHIR)</h2><p class="muted">Über diese Verbindung lesen die Module Patientendaten aus T2med und schreiben Dokumente und Einträge zurück. Sie wird einmal für alle Module eingetragen.</p>'
                 . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('t2med', $zurueck)
                 . V::input('base_url', 'Adresse des FHIR-Servers', 'url', (string)($t2['base_url'] ?? ''), 'placeholder="https://t2med-server:16567/aps/fhir/api/r4"')
-                . '<label>Erlaubte fhirBasisUrl aus T2med – weitere Adressen (eine je Zeile)<textarea name="launch_urls" rows="2">' . V::h(implode("\n", array_diff((array)($t2['launch_urls'] ?? []), [(string)($t2['base_url'] ?? '')]))) . '</textarea></label>'
+                . '<label>Erlaubte FHIRBasisUrl aus T2med – weitere Adressen (eine je Zeile)<textarea name="launch_urls" rows="2">' . V::h(implode("\n", array_diff((array)($t2['launch_urls'] ?? []), [(string)($t2['base_url'] ?? '')]))) . '</textarea></label>'
                 . V::input('api_key', 'API-Schlüssel der FHIR-Schnittstelle', 'password', '', 'title="API-Schlüssel der Praxis aus dem Vertrag mit T2med" autocomplete="new-password" placeholder="' . V::h($set((bool)($t2['api_key_gesetzt'] ?? false))) . '"')
-                . '<p class="muted small">Schlüssel der FHIR-Schnittstelle (wird als X-API-Key gesendet). Jede Praxis trägt hier ihren eigenen Schlüssel aus dem Vertrag mit T2med ein; ohne Schlüssel verbinden sich die Module nicht mit T2med. Antwortet T2med mit „FHIR-API-Key fehlt oder ist ungültig“, passt der Wert nicht, z. B. wenn hier das Client Secret des Drittanbieters steht.</p>'
+                . '<p class="muted small">Schlüssel der FHIR-Schnittstelle (wird als X-API-Key gesendet). Jede Praxis trägt hier ihren eigenen Schlüssel aus dem Vertrag mit T2med ein; ohne Schlüssel verbinden sich die Module nicht mit T2med. Der Schlüssel ist an eine T2med-Version gebunden: Nach einem Update von T2med kann ein neuer nötig sein. Den Demo-Schlüssel von T2med nie im Praxisbetrieb verwenden. Antwortet T2med mit „FHIR-API-Key fehlt oder ist ungültig“, passt der Wert nicht, z. B. wenn hier das Client Secret des Drittanbieters steht.</p>'
                 . V::checkbox('api_key_entfernen', '1', 'Gespeicherten Schlüssel entfernen', false)
                 . '<label>Zertifikat des T2med-Servers (PEM, optional)' . (($t2['zertifikat'] ?? '') !== '' ? ' – gespeichert, SHA-256 <code>' . V::h(substr((string)$t2['zertifikat'], 0, 16)) . '…</code>' : '')
                 . '<textarea name="ca_pem" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>'
                 . V::checkbox('ca_entfernen', '1', 'Gespeichertes Zertifikat entfernen', false)
                 . V::checkbox('pin', '1', 'Nur genau dieses Zertifikat annehmen (Pinning)', (bool)($t2['pin'] ?? false))
-                . '<p class="muted small">Die „erlaubte fhirBasisUrl“ ist die FHIR-Adresse, die T2med beim Aufruf mitschickt (Platzhalter fhirBasisUrl). Die Adresse des FHIR-Servers oben gilt immer als erlaubt; weitere Zeilen nur, wenn T2med sich anders meldet. Bei einer Ablehnung zeigt das Modul den tatsächlich gesendeten Wert.</p>'
+                . '<p class="muted small">Die „erlaubte FHIRBasisUrl“ ist die FHIR-Adresse, die T2med beim Aufruf mitschickt (Platzhalter FHIRBasisUrl). Die Adresse des FHIR-Servers oben gilt immer als erlaubt; weitere Zeilen nur, wenn T2med sich anders meldet. Bei einer Ablehnung zeigt das Modul den tatsächlich gesendeten Wert.</p>'
                 . '<button>Speichern</button></form>';
             if ($t2) {
                 $body .= '<h2>Zertifikat und Prüfung</h2><p>Zertifikat: ' . (($t2['zertifikat'] ?? '') !== '' ? '<code>' . V::h((string)$t2['zertifikat']) . '</code>' . ($t2['pin'] ? ' (fest hinterlegt)' : '') : '<strong>nicht hinterlegt</strong> (nur öffentlich beglaubigte Zertifikate werden angenommen)') . '</p>'
@@ -3433,19 +3433,19 @@ final class Web {
             V::$status['Arbeitsplätze mit Agent'] = [(bool)array_filter($plaetze, fn($p) => $p['online']), 'verbunden', 'keiner verbunden'];
         } elseif ($reiter === 'drittanbieter') {
             $body .= '<h2>Drittanbieter-Anbindung</h2>'
-                . '<p>Damit T2med ein Modul mit dem aktuellen Patienten öffnen darf, wird je Modul eine Adresse als Drittanbieter-Zugriff in T2med eingetragen. Beim Aufruf schickt T2med Kontext, FHIR-Adresse und Zugriffsmarke mit (Platzhalter in der Adresse).</p>'
-                . '<h3>Adresse in T2med eintragen</h3><ol class="steps">'
-                . '<li>In T2med die Suche öffnen und <strong>„Drittanbieter-Zugriffe verwalten“</strong> eingeben, Ergebnis anklicken. Fehlt die Funktion, muss ein Administrator sie erst freischalten.</li>'
-                . '<li>In der Liste den Eintrag über den <strong>Stift</strong> bearbeiten.</li>'
-                . '<li>Unter „Neue URL hinzufügen“ die <strong>Adresse</strong> aus der Tabelle unten (genau so, mit den Platzhaltern) und eine <strong>Bezeichnung</strong> eintragen, auf <strong>Plus</strong> klicken, oben rechts mit dem <strong>Häkchen</strong> speichern. Danach die <strong>Aktualisieren-Pfeile</strong> anklicken.</li></ol>'
-                . '<h2>Adressen für T2med</h2>' . $this->t2medAufrufe()
-                . '<p class="muted">Die erlaubte FHIR-Adresse (fhirBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
+                . '<p>Praxisherz ist in T2med ein Produkt mit einem Eintrag „Praxisherz“ und dem Schema <code>praxisherz://</code>. Welches Modul sich öffnet, sagt der Parameter <code>aktion</code>. Beim Aufruf schickt T2med Kontext, FHIR-Adresse und Zugriffsmarke mit (Platzhalter in der Adresse).</p>'
+                . '<h3>Einträge in T2med</h3><ol class="steps">'
+                . '<li>Den Eintrag „Praxisherz“ und die zusätzlichen Einstiege (Tabelle unten) legt T2med in der Drittanbieter-Verwaltung an. Die Liste der Einstiege ist Teil der Anlage 2.</li>'
+                . '<li>In T2med die Suche öffnen und <strong>„Drittanbieter-Zugriffe verwalten“</strong> eingeben: Dort muss genau ein Eintrag „Praxisherz“ stehen. Frühere Einträge je Modul (<code>praxisherz-…://</code>) entfernen.</li>'
+                . '<li>Danach die <strong>Aktualisieren-Pfeile</strong> anklicken. Die Einstiege erscheinen in der Funktionsleiste.</li></ol>'
+                . '<h2>Deep Links für T2med</h2>' . $this->t2medAufrufe()
+                . '<p class="muted">Die erlaubte FHIR-Adresse (FHIRBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
         } else {
             $body .= '<h2>Knopf in der Funktionsleiste</h2>'
-                . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kartenzahlung“ für die Kasse oder „Unterschrift“ für Signatur. Vorher die Adresse des Moduls im Reiter <a href="/verwaltung/t2med?reiter=drittanbieter">Drittanbieter-Anbindung</a> in T2med eintragen.</p>'
+                . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kartenzahlung“ für die Kasse oder „Unterschrift“ für Signatur. Die Einstiege legt T2med im Eintrag „Praxisherz“ an (Reiter <a href="/verwaltung/t2med?reiter=drittanbieter">Drittanbieter-Anbindung</a>).</p>'
                 . '<h3>Knopf anlegen</h3><ol class="steps">'
                 . '<li><strong>„Funktionsleisten verwalten“</strong> öffnen, eine Konfiguration anlegen oder bearbeiten (Name, Benutzer, Benutzergruppe, Station).</li>'
-                . '<li><strong>„Aktion hinzufügen“</strong>, die Aktion über die bei der Drittanbieter-Anbindung vergebene Bezeichnung suchen, Farbe und Kürzel oder Icon wählen und bestätigen.</li></ol>'
+                . '<li><strong>„Aktion hinzufügen“</strong>, den Einstieg über seine Bezeichnung (z. B. „Kasse“, „Sono: Archiv des Patienten“) suchen, Farbe und Kürzel oder Icon wählen und bestätigen.</li></ol>'
                 . '<p class="muted">Der Knopf funktioniert erst, wenn am PC der Praxisherz-Agent installiert ist (<a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a>) und die FHIR-Verbindung eingetragen ist (Reiter „FHIR-Verbindung“).</p>';
         }
         $response = Response::html(V::page('T2med', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $links]), $error ? 422 : 200);
@@ -3574,10 +3574,10 @@ final class Web {
         return array_values(array_slice(array_filter($this->config->hostnames, fn($n) => filter_var($n, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false), 0, 5));
     }
 
-    /** @return array<string,string> Schema (praxisherz-…) → Pfad auf dem Server. */
+    /** @return array<string,string> Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server. */
     private function starterKontexte(): array {
         $out = [];
-        foreach ($this->modules->starters() as $s) $out[$s['schema']] = '/starter/' . $s['modul'];
+        foreach ($this->modules->starters() as $s) $out[$s['aktion']] = '/starter/' . $s['modul'];
         return $out;
     }
 
@@ -3601,7 +3601,7 @@ final class Web {
             . '<p>Ein Paket pro Arbeitsplatz richtet den <strong>Praxisherz-Agent</strong> ein: ein Programm, das Module direkt aus T2med öffnet (aktueller Patient wird mitgegeben) und unter Windows und macOS als Dienst mit Systemrechten läuft (Symbol in der Taskleiste bzw. Menüleiste). '
             . 'Der Agent fragt Praxisherz alle paar Sekunden und hält Starter, Aufrufe, Zertifikat und virtuelle Drucker selbst aktuell; „Akte öffnen“ legt er als GDT-Datei in <code>C:\Praxisherz\GDT</code> (Mac: <code>/Users/Shared/Praxisherz/GDT</code>) ab '
             . '(in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei <code>C:\Praxisherz\GDT\AUFRUFi.gdt</code> eintragen). Er führt keine Befehle von Praxisherz aus, nur diese festen Aufgaben. Linux bekommt vorerst nur den Starter (ohne Dienst).</p>';
-        if ($list) $body .= '<h3>Aufrufe aus T2med</h3><p>Die Adressen für die Einträge in T2med (je Modul) stehen unter '
+        if ($list) $body .= '<h3>Aufrufe aus T2med</h3><p>T2med ruft Praxisherz über einen Eintrag „Praxisherz“ auf; die Einstiege in die Module stehen unter '
             . '<a href="/verwaltung/t2med?reiter=drittanbieter">Einrichtung → T2med → Drittanbieter-Anbindung</a>.</p>';
         $body .= '<h3>Paket laden</h3><p>Das Paket enthält Starterprogramm, Zertifikat, Starter-Schlüssel, die virtuellen Drucker der Module und das Einrichtungsskript. Schlägt etwas fehl, steht jeder Schritt unten unter „Von Hand einrichten“. Nur für Admins, nach der Einrichtung löschen.</p><p class="row-buttons">';
         if (is_file($this->clientDist() . '/' . self::SETUP_PROGRAMM)) {
@@ -3645,7 +3645,7 @@ final class Web {
     /** Sollzustand für die Agents: Programme, Startkontexte, Drucker, Zertifizierungsstelle, Ablage der GDT-Datei.
      *  Zuordnungen als Objekt: leer wären sie sonst `[]`, und Agents bis 2.7.1 lesen dann gar keinen Sollzustand. */
     private function agentSoll(): array {
-        return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => (object)$this->agentProgramme(), 'kontexte' => (object)$this->starterKontexte(), 'drucker' => $this->starterDrucker(),
+        return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => (object)$this->agentProgramme(), 'aktionen' => (object)$this->starterKontexte(), 'drucker' => $this->starterDrucker(),
             'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT'], 'karte' => ['an' => $this->karten()->an()]];
     }
 
@@ -3889,13 +3889,15 @@ final class Web {
 
     private function t2medAufrufe(): string {
         $list = $this->modules->starters();
-        $platzhalter = '://?kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}';
         $out = '<div class="box wide" id="t2med">';
         if (!$list) return $out . '<p class="muted">Kein installiertes Modul wird aus T2med aufgerufen.</p></div>';
         $rows = '';
-        foreach ($list as $s) $rows .= '<tr><td>' . V::h($this->modules->name($s['modul'])) . '</td><td>' . V::h($s['label']) . '</td><td><code class="secret">' . V::h($s['schema'] . $platzhalter) . '</code></td></tr>';
-        return $out . '<p>Je Eintrag die Adresse genau so eintragen, mit den Platzhaltern, und eine Bezeichnung vergeben (z. B. „Kartenzahlung“).</p>'
-            . '<table><thead><tr><th>Modul</th><th>Kontext</th><th>Adresse in T2med</th></tr></thead><tbody>' . $rows . '</tbody></table>'
+        foreach ($list as $s) $rows .= '<tr><td>' . V::h($this->modules->name($s['modul'])) . '</td><td>' . V::h($s['label']) . '</td><td><code>' . V::h($s['aktion']) . '</code></td><td><code class="secret">'
+            . V::h(Starter::adresse($s['aktion'])) . '</code></td></tr>';
+        return $out . '<p>Praxisherz ist in T2med <strong>ein</strong> Produkt mit einem Eintrag. Deep Link der Drittanbieter-Stammdatei (öffnet die Startseite von Praxisherz):</p>'
+            . '<p><code class="secret">' . V::h(Starter::adresse()) . '</code></p>'
+            . '<p>Die Einstiege in einzelne Funktionen sind zusätzliche Deep Links derselben Adresse mit dem Parameter <code>aktion</code>. T2med legt sie in der Drittanbieter-Verwaltung an; sie erscheinen in der Funktionsleiste.</p>'
+            . '<table><thead><tr><th>Modul</th><th>Bezeichnung</th><th>Aktion</th><th>Deep Link</th></tr></thead><tbody>' . $rows . '</tbody></table>'
             . '<p class="muted small">Anleitung mit Bildern für die Kasse: Kasse → Einstellungen → Zahlung &amp; T2med.</p></div>';
     }
 

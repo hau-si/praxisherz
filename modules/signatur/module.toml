@@ -4,7 +4,7 @@
 [module]
 id = "signatur"
 name = "Signatur"
-version = "0.1.0-beta.89"
+version = "0.1.0-beta.90"
 core_api = "8"
 description = "Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen, auch zeitversetzt, und als PDF in T2med ablegen."
 
@@ -34,7 +34,7 @@ label = "Signatur: Vorlagen und Vertragstexte ändern"
 
 # Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/signatur
 [[starters]]
-schema = "praxisherz-signatur"
+aktion = "signatur"
 label = "Signatur"
 
 # Patient aus T2med im selben Tab an andere Module weitergeben (uebergabe-<ziel>/, verschlüsselt, höchstens 2 Minuten).

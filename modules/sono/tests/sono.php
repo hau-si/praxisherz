@@ -173,9 +173,9 @@ wirft(fn() => Start::anlegen($k, ['context_id' => 'ctx-2', 'oauth_token' => 't',
 $pat = Start::einloesen($m[1]);
 check($pat !== null && $pat['nummer'] === '4711' && $pat['geschlecht'] === 'm' && $pat['ziel'] === '' && Start::einloesen($m[1]) === null, 'Startcode nur einmal');
 // Aufrufe „Archiv“ und „Schnellstart“
-check(Start::ziel('praxisherz-sono-archiv') === 'archiv' && Start::ziel('praxisherz-sono-2') === 'neu:echo' && Start::ziel('praxisherz-sono') === '' && Start::ziel('praxisherz-fremd') === '', 'Ziel aus dem Schema');
+check(Start::ziel('sono-archiv') === 'archiv' && Start::ziel('sono-schnell-2') === 'neu:echo' && Start::ziel('sono') === '' && Start::ziel('praxisherz-sono-archiv') === '' && Start::ziel('fremd') === '', 'Ziel aus der Aktion');
 Speicher::setzen('schnell_2', 'carotis');
-$st = Start::anlegen($k, ['schema' => 'praxisherz-sono-2', 'context_id' => 'ctx-1', 'oauth_token' => 'geheim-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'praxis.example.org');
+$st = Start::anlegen($k, ['aktion' => 'sono-schnell-2', 'context_id' => 'ctx-1', 'oauth_token' => 'geheim-token', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'praxis.example.org');
 preg_match('/launch=([0-9a-f]{64})/', $st['url'], $mm);
 check((Start::einloesen($mm[1])['ziel'] ?? '') === 'neu:carotis', 'Schnellstart nimmt die eingestellte Untersuchung');
 Speicher::setzen('schnell_2', 'gibtesnicht');

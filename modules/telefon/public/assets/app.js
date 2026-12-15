@@ -192,7 +192,7 @@ document.addEventListener('click', (e) => {
     }
     weiter();
   };
-  // Aufruf aus T2med: „Telefonverzeichnis laden“ (Schritt für Schritt) oder „Akteneintrag aus Telefon“ (Server antwortet mit akte/weiter).
+  // Aufruf aus T2med: „Akteneintrag aus Telefon“ oder „SMS an Patienten“ (Server antwortet mit akte/weiter).
   // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
   const m = (() => { let h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('praxisherz-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('praxisherz-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
   if (!m) uebernehmen();
@@ -207,15 +207,8 @@ document.addEventListener('click', (e) => {
         // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Sono, Fragebogen übernehmen ihn beim Öffnen).
         if (PH && r.j.kontext) { try { sessionStorage.setItem(TF_PH, PH.merken({modul: 'telefon', pfad: basis, ref: r.j.kontext, csrf, name: r.j.name, geburtsdatum: r.j.geburtsdatum})); } catch (e) { /* ohne sessionStorage */ } }
         location.href = r.j.weiter;
-        return;
       }
-      if (r.j.fertig) {
-        zeige('Fertig: ' + r.j.anzahl.toLocaleString('de-DE') + ' Patienten im Telefonverzeichnis.');
-        return;
-      }
-      zeige('Telefonverzeichnis wird aus T2med geladen … ' + r.j.anzahl.toLocaleString('de-DE') + ' Patienten bisher. Bitte die Seite offen lassen.');
-      schritt();
-    }).catch(() => zeige('Keine Verbindung zum Server; Laden unterbrochen. Bitte erneut aus T2med starten.', true));
+    }).catch(() => zeige('Keine Verbindung zum Server. Bitte erneut aus T2med starten.', true));
     schritt();
   }
 })();

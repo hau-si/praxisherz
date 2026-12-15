@@ -1179,20 +1179,14 @@ class Ansicht {
         $h = 'tf_h';
         $st = Verzeichnis::stand();
         $e = Verzeichnis::einstellungen();
-        $laeuft = Verzeichnis::laden();
         $zustand = $st['patienten'] > 0 ? self::tag('ok', number_format($st['patienten'], 0, ',', '.') . ' Patienten') : self::tag('opt', 'nicht geladen');
         $i = '<p><strong>Patienten kommen über die Seite <a href="' . $h(tf_basis()) . '/telefonbuch?art=patient">Telefonbuch</a> hinein:</strong> in T2med die Patientensuche als CSV-Liste ausgeben und dort einlesen. '
             . 'Hier stehen Ortsvorwahl und Anrufername.</p><p class="muted">Namen der Anrufer am Telefon und in „Anrufe“, Patientensuche oben auf jeder Seite, „Akte öffnen“ in T2med am eigenen PC (Praxisherz-Agent). '
             . 'Das Verzeichnis enthält Name, Geburtsdatum, Telefonnummern und Patientennummer und bleibt auf diesem Server.</p>';
-        if (Verzeichnis::$ausgesetzt) $i .= '<p class="muted">Das direkte Laden aus T2med (unten) ist vorübergehend ausgesetzt: T2med erlaubt laut Funktionsübersicht bei Patient nur die Suche über '
-            . 'Kontext-Identifier, Name+Geburtsdatum oder das Lesen per ID – kein Auflisten aller Patienten. Das muss erst mit T2med geklärt werden, bevor hier weiter geladen wird. '
-            . 'Bereits vorhandene Namen und die Suche funktionieren bis dahin unverändert weiter.</p>';
-        $i .= '<details class="how"><summary>Direktes Laden aus T2med (ausgesetzt)</summary><ol class="tf-schritte"><li>In T2med unter Drittanbieter einen Eintrag (Programm/URL) anlegen. Alle Aufrufadressen stehen gesammelt unter <a href="/verwaltung/t2med?reiter=drittanbieter">Einrichtung → T2med → Drittanbieter-Anbindung</a>.'
-            . '<details class="how"><summary>Adresse für diesen Eintrag</summary><code>praxisherz-telefonverzeichnis://?kontextId=${kontextId}&amp;fhirBasisUrl=${fhirBasisUrl}&amp;oAuthToken=${oAuthToken}</code></details></li>'
-            . '<li>Der Arbeitsplatz braucht den Praxisherz-Agent (<a href="/hilfe/arbeitsplatz">Einrichtung → Arbeitsplätze</a>).</li>'
-            . '<li>In T2med den Eintrag aufrufen: Praxisherz öffnet sich und lädt das Verzeichnis (Fortschritt oben auf der Seite). Bei neuen Patienten oder geänderten Nummern einfach wiederholen.</li></ol></details>';
+        $i .= '<p class="muted">Ein Abgleich direkt mit T2med (über die FHIR-Schnittstelle) ist nicht vorgesehen: T2med bietet keinen Abruf aller oder geänderter Patienten an. '
+            . 'Neue Patienten und geänderte Nummern kommen mit der nächsten CSV-Liste hinein.</p>';
         if ($t2med['eingerichtet'] && ($t2med['ohne_schluessel'] ?? false)) $i .= '<p class="error">' . $h(T2med::OHNE_SCHLUESSEL) . '</p>';
-        $i .= '<p>' . ($st['zeit'] > 0 ? 'Zuletzt geladen: ' . $h(date('d.m.Y H:i', $st['zeit'])) . '. ' : '') . ($laeuft ? self::tag('warn', 'Laden läuft (' . (int)$laeuft['anzahl'] . ' bisher)') : '') . '</p>';
+        if ($st['zeit'] > 0) $i .= '<p>Zuletzt eingelesen: ' . $h(date('d.m.Y H:i', $st['zeit'])) . '.</p>';
         $form = self::feld('ortsvorwahl', 'Ortsvorwahl der Praxis', $e['ortsvorwahl'], 'Für Telefonnummern ohne Vorwahl in T2med, z. B. 030. Gilt beim nächsten Laden. Mit Sprachmenü wählt auch die Telefonanlage Nummern ohne 0 mit dieser Vorwahl; ohne Eintrag lehnt sie solche Nummern ab.', 'text', ' maxlength="7" inputmode="tel"')
             . self::haken('anrufername', 'Name des Anrufers am Telefon anzeigen', $e['anrufername'], 'Bei eingehenden Anrufen zeigt das Telefon „Nachname, Vorname“, wenn die Nummer genau zu einem Patienten passt.')
             . self::haken('anrufakte', 'Akte des Anrufers am PC anbieten', $e['anrufakte'], 'Klingelt das Telefon eines Arbeitsplatzes (Zuordnung unter „Anrufe“ → „Mein Telefon“ für diesen Arbeitsplatz), zeigt der Praxisherz-Agent am PC ein kleines Fenster mit „Akte öffnen“: bei genau einem passenden Patienten diesen, bei zwei oder drei Patienten mit derselben Nummer alle zur Auswahl. Bei mehr Treffern oder unbekannter Nummer erscheint nichts.');

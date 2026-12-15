@@ -147,7 +147,7 @@ final class ScoreAnsicht {
             . '<label>Verlauf aufbewahren (Tage)<input type="number" name="verlauf_tage" min="1" max="3650" required value="' . $e['verlauf_tage'] . '"></label>'
             . '<label>Gemerkte Angaben vorbelegen bis (Tage)<input type="number" name="angaben_tage" min="1" max="3650" required value="' . $e['angaben_tage'] . '"></label>'
             . '<label>Kürzel des Akteneintrags in T2med<input name="score_kuerzel" maxlength="10" required pattern="[A-Za-z0-9ÄÖÜäöü]{1,10}" value="' . fb_h($e['kuerzel']) . '"></label></div>'
-            . '<p class="muted klein">Knopf in T2med: Unter Einrichtung → T2med steht die Adresse „Scores“ (<code>' . Start::SCHEMA_SCORES . '://…</code>); damit öffnet sich der Patient gleich auf der Score-Seite.</p>'
+            . '<p class="muted klein">Knopf in T2med: Unter Einrichtung → T2med steht der Einstieg „Scores“ (<code>praxisherz://?aktion=' . Start::AKTION_SCORES . '&amp;…</code>); damit öffnet sich der Patient gleich auf der Score-Seite.</p>'
             . '<button class="primary">Speichern</button></form></section>';
     }
 }

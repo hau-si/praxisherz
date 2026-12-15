@@ -10,7 +10,7 @@ function st_env(): array {
     $env = new Env();
     $mods = [];
     foreach ($env->modules->all() as $id => $m) {
-        if ($id === 'kasse') $m['starters'] = [['schema' => 'praxisherz-kasse', 'label' => 'Kasse']];
+        if ($id === 'kasse') $m['starters'] = [['aktion' => 'kasse', 'label' => 'Kasse']];
         $mods[] = $m;
     }
     $env->modules = Modules::fromArray($mods);
@@ -68,7 +68,7 @@ function test_agent(): void {
     $auth = ['authorization' => 'Bearer ' . $a['token']];
     check(ap_req($b, 'POST', '/agent/abholen', [], ['authorization' => 'Bearer ' . str_repeat('0', 64)])->status === 401, 'unbekannter Agent');
     $r = json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true);
-    check($r['auftraege'] === [] && $r['name'] === 'EMPFANG-PCscript' && $r['soll']['kontexte'] === ['praxisherz-kasse' => '/starter/kasse'], 'erste Abfrage mit Sollzustand: ' . json_encode($r['soll']['kontexte'] ?? null));
+    check($r['auftraege'] === [] && $r['name'] === 'EMPFANG-PCscript' && $r['soll']['aktionen'] === ['kasse' => '/starter/kasse'] && !isset($r['soll']['kontexte']), 'erste Abfrage mit Sollzustand: ' . json_encode($r['soll']['aktionen'] ?? null));
     check($r['soll']['programme'] === ['praxisherz-starter-windows-amd64.exe' => hash('sha256', 'MZ-Testprogramm')] && $r['soll']['gdt']['ordner'] === 'C:\\Praxisherz\\GDT', 'Programme nur mit Datei, GDT-Ordner fest');
     check(($r['soll']['server_ips'] ?? null) === ['192.0.2.5'], 'Sollzustand nennt die IP-Adresse des Servers');
     $r2 = json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0', 'stand' => $r['stand']], $auth)->body, true);

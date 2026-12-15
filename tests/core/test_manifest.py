@@ -336,18 +336,20 @@ class Web(Fehler):
     def test_startkontexte(self):
         fcgi = replace('upstream = "unix:/run/praxisherz/beispiel/web.sock"\n',
         'upstream = "unix:/run/praxisherz/beispiel/web.sock"\nprotocol = "fastcgi"\nentry = "public/index.php"\n')
-        m = manifest.check_text(fcgi + '\n[[starters]]\nschema = "praxisherz-beispiel"\nlabel = "Beispiel"\n')
-        self.assertEqual(m['starters'], [{'schema': 'praxisherz-beispiel', 'label': 'Beispiel'}])
+        m = manifest.check_text(fcgi + '\n[[starters]]\naktion = "beispiel"\nlabel = "Beispiel"\n[[starters]]\naktion = "beispiel-archiv"\nlabel = "Archiv"\n')
+        self.assertEqual(m['starters'], [{'aktion': 'beispiel', 'label': 'Beispiel'}, {'aktion': 'beispiel-archiv', 'label': 'Archiv'}])
         self.assertEqual(manifest.check_text(BEISPIEL)['starters'], [])
-        m = manifest.check_text(fcgi + '\n[[starters]]\nschema = "praxisherz-beispiel"\nlabel = "Beispiel"\n')
-        self.assertEqual(m['starters'], [{'schema': 'praxisherz-beispiel', 'label': 'Beispiel'}])
-        self.invalid(fcgi + '\n[[starters]]\nschema = "Fremd"\nlabel = "x"\n', 'starters[1].schema', 'praxisherz-')
-        self.invalid(fcgi + '\n[[starters]]\nschema = "anderes-a"\nlabel = "x"\n', 'starters[1].schema', 'praxisherz-')
-        self.invalid(fcgi + '\n[[starters]]\nschema = "praxisherz-a"\nlabel = "x"\n[[starters]]\nschema = "praxisherz-a"\nlabel = "y"\n', 'starters[2].schema', 'doppelt')
-        self.invalid(fcgi + '\n[[starters]]\nschema = "praxisherz-a"\n', 'starters[1]', 'label')
-        self.invalid(BEISPIEL + '\n[[starters]]\nschema = "praxisherz-a"\nlabel = "x"\n', 'starters', 'fastcgi')
-        self.invalid(drop_section('web', BEISPIEL) + '\n[[starters]]\nschema = "praxisherz-a"\nlabel = "x"\n', 'starters', 'fastcgi')
-
+        # Seit der Rückmeldung von T2med (15.12.2026) gibt es nur noch praxisherz:// – Einträge mit eigenem Schema sind ungültig.
+        self.invalid(fcgi + '\n[[starters]]\nschema = "praxisherz-beispiel"\nlabel = "x"\n', 'starters[1].schema', 'gibt es nicht mehr')
+        for bad in ('Beispiel', 'beispiel-', 'beispiel--a', 'beispiel_a', 'beispiel-' + 'a' * 30):
+            with self.subTest(bad):
+                self.invalid(fcgi + f'\n[[starters]]\naktion = "{bad}"\nlabel = "x"\n', 'starters[1].aktion', 'Kleinbuchstaben')
+        self.invalid(fcgi + '\n[[starters]]\naktion = "anderes"\nlabel = "x"\n', 'starters[1].aktion', 'beispiel-')
+        self.invalid(fcgi + '\n[[starters]]\naktion = "beispielx"\nlabel = "x"\n', 'starters[1].aktion', 'beispiel-')
+        self.invalid(fcgi + '\n[[starters]]\naktion = "beispiel-a"\nlabel = "x"\n[[starters]]\naktion = "beispiel-a"\nlabel = "y"\n', 'starters[2].aktion', 'doppelt')
+        self.invalid(fcgi + '\n[[starters]]\naktion = "beispiel"\n', 'starters[1]', 'label')
+        self.invalid(BEISPIEL + '\n[[starters]]\naktion = "beispiel"\nlabel = "x"\n', 'starters', 'fastcgi')
+        self.invalid(drop_section('web', BEISPIEL) + '\n[[starters]]\naktion = "beispiel"\nlabel = "x"\n', 'starters', 'fastcgi')
 
 class Firewall(Fehler):
     def test_ports(self):

@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzSono;
 
 /**
- * T2med-Zugriff der Sonographie, nur nach dem Start aus T2med (praxisherz-sono://…). Lesen des Patienten (mit Patientennummer),
+ * T2med-Zugriff der Sonographie, nur nach dem Start aus T2med (praxisherz://?aktion=sono…). Lesen des Patienten (mit Patientennummer),
  * Anfragen und Antwortprüfung kommen aus der Basis (\PraxisherzFhir, core_api 4); hier stehen nur die eigenen Ressourcen
  * (Befund-PDF, Bilder als TIFF, Akteneintrag mit Diagnosen und Procedere). Nur dokumentierte Funktionen.
  */

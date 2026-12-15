@@ -43,7 +43,7 @@ type testPlattform struct {
 	fehler      error
 }
 
-func (p *testPlattform) Schemata(map[string]string, string) error {
+func (p *testPlattform) Schemata(string) error {
 	p.mu.Lock()
 	p.schemata++
 	p.mu.Unlock()
@@ -104,20 +104,20 @@ func TestVerbindungUeberZertifizierungsstelle(t *testing.T) {
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
 	srv.StartTLS()
 	defer srv.Close()
-	cfg := &Config{ServerAdresse: srv.URL, StarterSchluessel: "0123456789abcdef0123456789abcdef", CertSHA256: strings.Repeat("0", 64), Contexts: map[string]string{"praxisherz-kasse": "/starter/kasse"}}
-	if _, err := run(cfg, "praxisherz-kasse://?kontextId=a", nil); err == nil {
+	cfg := &Config{ServerAdresse: srv.URL, StarterSchluessel: "0123456789abcdef0123456789abcdef", CertSHA256: strings.Repeat("0", 64), Aktionen: map[string]string{"kasse": "/starter/kasse"}}
+	if _, err := run(cfg, "praxisherz://?aktion=kasse&kontextId=a", nil); err == nil {
 		t.Fatal("ohne passende CA darf keine Verbindung entstehen")
 	}
 	cfg.CA = parseCA(caPEM)
 	if cfg.CA == nil {
 		t.Fatal("CA nicht gelesen")
 	}
-	if _, err := run(cfg, "praxisherz-kasse://?kontextId=a", nil); err != nil {
+	if _, err := run(cfg, "praxisherz://?aktion=kasse&kontextId=a", nil); err != nil {
 		t.Fatalf("mit der CA Praxisherz muss die Verbindung gehen: %v", err)
 	}
 	fremd, _ := testCA(t)
 	cfg.CA = parseCA(fremd)
-	if _, err := run(cfg, "praxisherz-kasse://?kontextId=a", nil); err == nil {
+	if _, err := run(cfg, "praxisherz://?aktion=kasse&kontextId=a", nil); err == nil {
 		t.Fatal("fremde CA darf nicht reichen")
 	}
 }
@@ -158,7 +158,7 @@ func neuerTestServer(t *testing.T, programm []byte) *testServer {
 			ts.abfragen++
 			sum := sha256.Sum256(ts.programm)
 			soll := map[string]any{"server_url": ts.srv.URL, "launcher_key": "neuer-schluessel-0123456789abcdef", "programme": map[string]string{assetName: hex.EncodeToString(sum[:])},
-				"kontexte": map[string]string{"praxisherz-kasse": "/starter/kasse", "praxisherz-telefon": "/starter/telefon"},
+				"aktionen": map[string]string{"kasse": "/starter/kasse", "telefon": "/starter/telefon"},
 				"drucker":  []map[string]string{{"name": "vFax", "url": "http://praxisherz.example.org:631/printers/vFax"}, {"name": "bös artig", "url": "http://x:631/printers/x"}, {"name": "vKasse", "url": "file:///C:/x"}},
 				"ca":       ""}
 			out := map[string]any{"auftraege": ts.auftraege, "stand": "s1"}
@@ -189,7 +189,7 @@ func agentOrdner(t *testing.T, ts *testServer) string {
 	t.Helper()
 	dir := t.TempDir()
 	sum := sha256.Sum256(ts.srv.Certificate().Raw)
-	cfg := map[string]any{"server_url": ts.srv.URL, "launcher_key": "0123456789abcdef0123456789abcdef", "certificate_sha256": hex.EncodeToString(sum[:]), "kontexte": map[string]string{"praxisherz-kasse": "/starter/kasse"}}
+	cfg := map[string]any{"server_url": ts.srv.URL, "launcher_key": "0123456789abcdef0123456789abcdef", "certificate_sha256": hex.EncodeToString(sum[:]), "aktionen": map[string]string{"kasse": "/starter/kasse"}}
 	data, _ := json.Marshal(cfg)
 	os.WriteFile(filepath.Join(dir, "client.json"), data, 0o600)
 	return dir
@@ -219,7 +219,7 @@ func TestAnmeldenUndAngleichen(t *testing.T) {
 		t.Fatalf("Aufrufe/Drucker nicht angeglichen (ungültige Drucker müssen fehlen): %+v", p)
 	}
 	neu, _ := loadConfig(filepath.Join(dir, "client.json"))
-	if neu == nil || neu.StarterSchluessel != "neuer-schluessel-0123456789abcdef" || neu.Contexts["praxisherz-telefon"] != "/starter/telefon" {
+	if neu == nil || neu.StarterSchluessel != "neuer-schluessel-0123456789abcdef" || neu.Aktionen["telefon"] != "/starter/telefon" {
 		t.Fatalf("client.json nicht nachgeführt: %+v", neu)
 	}
 	if err := a.Schritt(); err != nil || p.schemata != 1 || len(p.drucker) != 1 || ts.abfragen != 2 {
@@ -646,7 +646,7 @@ func TestEigenesZertifikat(t *testing.T) {
 
 	dir := t.TempDir()
 	sum := sha256.Sum256(srv.Certificate().Raw)
-	data, _ := json.Marshal(map[string]any{"server_url": srv.URL, "launcher_key": "0123456789abcdef0123456789abcdef", "certificate_sha256": hex.EncodeToString(sum[:]), "kontexte": map[string]string{"praxisherz-kasse": "/starter/kasse"}})
+	data, _ := json.Marshal(map[string]any{"server_url": srv.URL, "launcher_key": "0123456789abcdef0123456789abcdef", "certificate_sha256": hex.EncodeToString(sum[:]), "aktionen": map[string]string{"kasse": "/starter/kasse"}})
 	os.WriteFile(filepath.Join(dir, "client.json"), data, 0o600)
 	if _, err := Anmelden(dir, nil); err != nil {
 		t.Fatal(err)

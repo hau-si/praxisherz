@@ -53,7 +53,8 @@ HOOKS = ('install', 'update', 'remove', 'busy', 'health')
 CONNECTIONS = ('t2med', 't2med_geraet', 'mail', 'ablage', 'letterxpress', 'nachrichten', 'uebersetzung', 'uebersetzung_lokal', 'zeiten', 'briefkopf',
                'google_beitraege', 'ki', 'arbeitsplatz')
 SHARES = ('samba', 'ipp')
-STARTER_SCHEMA = re.compile(r'^praxisherz-[a-z0-9-]{1,30}$')
+# Aktion eines Einstiegs aus T2med (praxisherz://?aktion=<id>&…): Modul-ID oder „<modul-id>-…“.
+STARTER_AKTION = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,29})$')
 # Dienste aus Ubuntu-Paketen, die die Basis abschalten darf, weil das Modul sie selbst betreibt ([system] disables).
 DISABLES = frozenset({'asterisk.service'})
 # Gemeinsame Austauschordner zweier Module ([[exchange]]): /var/spool/praxisherz/austausch/<a>_<b> (IDs sortiert).
@@ -75,7 +76,7 @@ SCHEMA_SECTIONS = {
     'printers': {'name', 'label', 'ppd', 'backend', 'command', 'formats', 'paper', 'share'},
     'printer_list': {'prefix', 'default', 'file', 'label', 'command', 'paper', 'formats', 'share', 'max'},
     'connections': {'id', 'purpose', 'required'},
-    'starters': {'schema', 'label'},
+    'starters': {'aktion', 'label'},
     'exchange': {'module', 'purpose'},
     'fileshare': {'id', 'name', 'label', 'path'},
     'setup': {'overview'},
@@ -240,7 +241,7 @@ class _Checker:
         out['printers'] = self.printers(data.get('printers', []))
         out['printer_list'] = self.printer_list(data['printer_list'], out['printers'], mid) if 'printer_list' in data else None
         out['connections'] = self.connections(data.get('connections', []))
-        out['starters'] = self.starters(data.get('starters', []), out['web'])
+        out['starters'] = self.starters(data.get('starters', []), out['web'], module.get('id') if isinstance(module.get('id'), str) else None)
         out['exchange'] = self.exchange(data.get('exchange', []), mid)
         out['fileshares'] = self.fileshares(data.get('fileshare', []), out['system'])
         if (out['exchange'] or out['system']['disables'] or out['fileshares']) and module.get('core_api') == '1':
@@ -522,9 +523,10 @@ class _Checker:
             out.append({'id': cid, 'purpose': purpose, 'required': required is True})
         return out
 
-    def starters(self, items: list, web: dict | None) -> list:
-        """Startkontexte für den Arbeitsplatz-Starter: je Eintrag ein URL-Schema (praxisherz-…://), das T2med aufruft. Der Starter
-        schickt den Kontext an https://<server>/starter/<modul-id>; dort liegt das Modul (nur FastCGI)."""
+    def starters(self, items: list, web: dict | None, mid: str | None = None) -> list:
+        """Einstiege aus T2med für den Arbeitsplatz-Starter. Es gibt nur ein URL-Schema (praxisherz://); welches Modul und welche
+        Funktion, sagt der Parameter „aktion“ (Vorgabe von T2med, 15.12.2026). Die Aktion ist die Modul-ID oder beginnt mit
+        „<modul-id>-“. Der Starter schickt den Kontext an https://<server>/starter/<modul-id>; dort liegt das Modul (nur FastCGI)."""
         if not items:
             return []
         if len(items) > LIMITS['starters']:
@@ -536,14 +538,20 @@ class _Checker:
         out, seen = [], set()
         for n, t in enumerate(items, 1):
             where = f'starters[{n}]'
-            schema = t.get('schema')
-            if not isinstance(schema, str) or not STARTER_SCHEMA.match(schema):
-                self.error(f'{where}.schema', 'muss mit „praxisherz-“ beginnen, danach Kleinbuchstaben, Ziffern und Bindestriche (z. B. praxisherz-signatur).')
-                schema = None
-            elif schema in seen:
-                self.error(f'{where}.schema', f'„{schema}“ ist doppelt.')
-            seen.add(schema or '')
-            out.append({'schema': schema, 'label': self.text(t, 'label', where, limit=60)})
+            if 'schema' in t:
+                self.error(f'{where}.schema', 'gibt es nicht mehr: T2med ruft nur noch praxisherz:// auf, der Eintrag braucht „aktion“.')
+            aktion = t.get('aktion')
+            if not isinstance(aktion, str) or not STARTER_AKTION.match(aktion) or aktion.endswith('-') or '--' in aktion:
+                self.error(f'{where}.aktion', 'Kleinbuchstaben, Ziffern und einzelne Bindestriche, höchstens 30 Zeichen (z. B. sono-archiv).')
+                aktion = None
+            elif mid and aktion != mid and not aktion.startswith(mid + '-'):
+                self.error(f'{where}.aktion', f'muss „{mid}“ sein oder mit „{mid}-“ beginnen.')
+                aktion = None
+            elif aktion in seen:
+                self.error(f'{where}.aktion', f'„{aktion}“ ist doppelt.')
+                aktion = None
+            seen.add(aktion or '')
+            out.append({'aktion': aktion, 'label': self.text(t, 'label', where, limit=60)})
         return out
 
     def exchange(self, items: list, mid: str | None) -> list:
@@ -743,7 +751,7 @@ def check_list(folders: list) -> dict:
         if m['web']:
             claim(('path', m['web']['path']), mid, f'Webpfad {m["web"]["path"]}')
         for st in m.get('starters', []):
-            claim(('schema', st['schema']), mid, f'Startschema {st["schema"]}')
+            claim(('aktion', st['aktion']), mid, f'Aktion {st["aktion"]}')
         for p in m['printers']:
             claim(('printer', p['name'].lower()), mid, f'Drucker „{p["name"]}“')
         for name in (m.get('printer_list') or {}).get('default', []):

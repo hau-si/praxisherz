@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
@@ -65,21 +66,25 @@ func reg(args ...string) error {
 	return nil
 }
 
-func (w *windowsPlattform) Schemata(kontexte map[string]string, programm string) error {
+// altesSchemaRe: frühere Schemata je Modul (praxisherz-kasse:// usw.), die seit dem Umbau auf praxisherz:// entfernt werden.
+var altesSchemaRe = regexp.MustCompile(`(?i)^HKEY_LOCAL_MACHINE\\Software\\Classes\\praxisherz-[a-z0-9-]{1,30}$`)
+
+func (w *windowsPlattform) Schemata(programm string) error {
 	befehl := `"` + programm + `" --url "%1"`
-	for s := range kontexte {
-		if !schemeRe.MatchString(s) {
-			continue
-		}
-		k := `HKLM\Software\Classes\` + s
-		if err := reg("add", k, "/ve", "/d", "URL:"+s, "/f"); err != nil {
-			return err
-		}
-		if err := reg("add", k, "/v", "URL Protocol", "/d", "", "/f"); err != nil {
-			return err
-		}
-		if err := reg("add", k+`\shell\open\command`, "/ve", "/d", befehl, "/f"); err != nil {
-			return err
+	k := `HKLM\Software\Classes\` + Schema
+	if err := reg("add", k, "/ve", "/d", "URL:"+Schema, "/f"); err != nil {
+		return err
+	}
+	if err := reg("add", k, "/v", "URL Protocol", "/d", "", "/f"); err != nil {
+		return err
+	}
+	if err := reg("add", k+`\shell\open\command`, "/ve", "/d", befehl, "/f"); err != nil {
+		return err
+	}
+	out, _ := versteckt(exec.Command("reg.exe", "query", `HKLM\Software\Classes`, "/f", "praxisherz-", "/k")).CombinedOutput()
+	for _, zeile := range strings.Split(string(out), "\n") {
+		if z := strings.TrimSpace(zeile); altesSchemaRe.MatchString(z) {
+			_ = reg("delete", z, "/f")
 		}
 	}
 	return nil

@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.131
+
+- **Aufruf aus T2med über `praxisherz://?aktion=kasse` (Rückmeldung von T2med vom 15.12.2026):** Hilfe unter Einstellungen → Zahlung & T2med und `docs/T2MED-EINRICHTUNG.md` zeigen den neuen Deep Link mit `FHIRBasisUrl`; der Eintrag „praxisherz-kasse“ in T2med entfällt. Braucht Basis 0.22.0-beta.316. Nur mit Tests geprüft.
+
 ## 2.3.4-beta.130
 
 - **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Patient aus dem Telefonbuch in der freien Eingabe: blaues Feld „Telefonbuch“ mit „Akte öffnen“ (`#pk-akte-text`). Die Kasse merkt die Patientennummer (`visits.patient_nummer`, nur mit Geburtsdatum); mit der Einstellung „Zahlung … auch ohne Aufruf aus der Akte“ (`invoice_inbox.ohne_akte`) schreibt „Dokumentation in der Akte“ auch für diese Patienten über den automatischen Abgleich (`App::buchKontext`, `PraxisherzFhir::kontextOhneAkte`; Patient von Hand ohne Nummer nie). Die Übergabe an Signatur nimmt die Nummer mit. Test `tests/ohne-akte.php`. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.

@@ -27,7 +27,7 @@ function tf_t2med(PraxisherzModul $k): T2med {
 }
 
 if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
-    // POST /starter/telefon: Aufruf „praxisherz-telefonverzeichnis://…“ aus T2med über den Starter (Schlüssel prüft die Basis).
+    // POST /starter/telefon: Aufruf „praxisherz://?aktion=telefon…“ aus T2med über den Starter (Schlüssel prüft die Basis).
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     header('Referrer-Policy: no-referrer');
@@ -40,10 +40,10 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $eingabe = strlen($roh) <= 32768 ? json_decode($roh, true) : null;
         if (!is_array($eingabe)) $antwort(['error' => 'Ungültige Anfrage.'], 400);
         $k = tf_modul();
-        // Zwei Aufrufe aus T2med: „Akteneintrag aus Telefon“ (praxisherz-telefon, ab Praxisherz-Agent 2.4.5 mit Schema) und das Telefonverzeichnis.
-        if (($eingabe['schema'] ?? '') === Sms::SCHEMA) $antwort(Akte::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? ''), null, 'sms'));
-        if (($eingabe['schema'] ?? '') === Akte::SCHEMA) $antwort(Akte::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? '')));
-        $antwort(Verzeichnis::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? '')));
+        // Zwei Einstiege aus T2med (praxisherz://?aktion=…): „Akteneintrag aus Telefon“ (telefon) und „SMS an Patienten“ (telefon-sms).
+        if (($eingabe['aktion'] ?? '') === Sms::AKTION) $antwort(Akte::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? ''), null, 'sms'));
+        if (($eingabe['aktion'] ?? '') === Akte::AKTION) $antwort(Akte::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? '')));
+        $antwort(['error' => 'Unbekannte Aktion aus T2med.'], 404);
     } catch (InvalidArgumentException | RuntimeException $e) {
         $antwort(['error' => $e->getMessage()], 422);
     } catch (Throwable $e) {
@@ -143,9 +143,7 @@ try {
                 $json(['ok' => true, 'akte' => true, 'weiter' => tf_basis() . ($ziel === 'sms' ? '/sms' : '/?akte=1'), 'kontext' => (string)(Akte::aktuell($k)['kontext'] ?? ''),
                     'name' => trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? '')), 'geburtsdatum' => (string)($p['geburt'] ?? '')]);
             }
-            // Telefonverzeichnis aus T2med laden (Schritt für Schritt, mit dem Code aus dem Aufruf)
-            if (!$darfPatienten && !$admin) $json(['fehler' => 'Für das Telefonverzeichnis fehlt das Recht „Patienten suchen“.'], 403);
-            $json(['ok' => true] + Verzeichnis::schritt((string)($ein['code'] ?? ''), tf_t2med($k), $k));
+            $json(['fehler' => 'Kein Aufruf aus T2med offen. Bitte frisch aus der Patientenakte starten.'], 422);
         } catch (InvalidArgumentException | RuntimeException $e) {
             $json(['fehler' => $e->getMessage()], 422);
         }

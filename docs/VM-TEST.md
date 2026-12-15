@@ -155,7 +155,7 @@ Test-NAS mit SFTP und SMB-Freigabe aus M5.
        Start zeigt „Kasse“, `/kasse/` öffnet die Kasse, „Testpatient öffnen (Testmodus)“ funktioniert, Mock-Zahlung gelingt.
 5. [ ] Als Admin des Moduls: `/kasse/settings.php` (Einstellungen). Praxisdaten speichern verlangt einmal die Bestätigung
        von Praxisherz und kehrt danach zurück. Einrichtungs-Überblick Praxisherz zeigt die Punkte der Kasse.
-6. [ ] Einrichtung → Verbindungen: T2med eintragen (Adresse, API-Key, erlaubte fhirBasisUrl aus T2med). In der Kasse „T2med-Anbindung“
+6. [ ] Einrichtung → Verbindungen: T2med eintragen (Adresse, API-Key, erlaubte FHIRBasisUrl aus T2med). In der Kasse „T2med-Anbindung“
        auf Live: kein Fehler; „T2med-Verbindung von Praxisherz vorhanden“ im Überblick.
 7. [ ] Praxis → Drucker: „vKasse“ erscheint als Drucker des Moduls. Nach dem Praxisherz-Agent (Abschnitt unten) ist er am Windows-PC
        vorhanden; aus T2med eine Testrechnung (Testpatient) drucken: erscheint im Rechnungseingang der Kasse.

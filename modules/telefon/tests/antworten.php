@@ -60,7 +60,7 @@ final class AkteT2med extends T2med {
 }
 $basis = 'https://t2med.example.org/aps/fhir/api/r4';
 $t = new AkteT2med(['base_url' => $basis, 'launch_urls' => [], 'api_key' => 'test-schluessel']);
-$ein = ['schema' => Akte::SCHEMA, 'context_id' => 'ctx-1', 'oauth_token' => 'token-1', 'fhir_base_url' => $basis];
+$ein = ['aktion' => Akte::AKTION, 'context_id' => 'ctx-1', 'oauth_token' => 'token-1', 'fhir_base_url' => $basis];
 wirft(fn() => Akte::starten(['fhir_base_url' => 'https://fremd.example.org/fhir'] + $ein, $t, $k, 'praxisherz.example.org'), 'fremde FHIR-Adresse', 'nicht freigegeben');
 wirft(fn() => Akte::starten($ein, new AkteT2med(['base_url' => $basis]), $k, 'praxisherz.example.org'), 'ohne API-Schlüssel', 'API-Schlüssel');
 $r = Akte::starten($ein, $t, $k, 'praxisherz.example.org');
@@ -211,7 +211,7 @@ check(Sms::nummer('0170 / 123 45 67') === '+491701234567' && Sms::nummer('0049 3
 check(Sms::handy('0170 1234567') === '+491701234567' && Sms::handy('030 1234567') === '' && Sms::handy('') === '', 'Sms::handy falsch');
 check(Sms::mobil('0170 1234567') && !Sms::mobil('030 1234567') && Sms::mobil('+43 664 1234567'), 'Handynummer erkannt');
 $t->patient['entry'][0]['resource']['telecom'] = [['system' => 'phone', 'value' => '030 1234567'], ['system' => 'phone', 'value' => '0170 1234567'], ['system' => 'email', 'value' => 'max@example.org']];
-$r = Akte::starten(['schema' => Sms::SCHEMA] + $ein, $t, $k, 'praxisherz.example.org', null, 'sms');
+$r = Akte::starten(['aktion' => Sms::AKTION] + $ein, $t, $k, 'praxisherz.example.org', null, 'sms');
 parse_str((string)parse_url($r['url'], PHP_URL_FRAGMENT), $teile);
 $ziel = '';
 $ps = Akte::einloesen((string)$teile['launch'], $t, $k, null, $ziel);

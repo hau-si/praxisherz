@@ -23,12 +23,13 @@ import (
 	"time"
 )
 
-// Config entspricht client.json. Contexts ordnet jedem URL-Schema die Adresse des Moduls zu (Pfad auf dem Server).
+// Config entspricht client.json. Aktionen ordnet jeder Aktion aus T2med (praxisherz://?aktion=…) die Adresse des Moduls zu
+// (Pfad auf dem Server).
 type Config struct {
 	ServerAdresse     string            `json:"server_url"`
 	StarterSchluessel string            `json:"launcher_key"`
 	CertSHA256        string            `json:"certificate_sha256"`
-	Contexts          map[string]string `json:"kontexte"`
+	Aktionen          map[string]string `json:"aktionen"`
 	// ServerIPs: IPv4-Adressen des Servers. Kennt der PC den Servernamen nicht (kein Eintrag im Router oder in der hosts-Datei),
 	// verbinden Agent und Starter über diese Adressen; das Zertifikat wird weiter auf den Servernamen geprüft.
 	ServerIPs []string `json:"server_ips,omitempty"`
@@ -38,7 +39,7 @@ type Config struct {
 }
 
 var (
-	schemeRe = regexp.MustCompile(`^praxisherz-[a-z0-9-]{1,30}$`)
+	aktionRe = regexp.MustCompile(`^[a-z0-9-]{1,30}$`)
 	pathRe   = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,80}$`)
 	keyRe    = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]{16,200}$`)
 )
@@ -54,11 +55,11 @@ func loadConfig(file string) (*Config, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("client.json ungültig: %w", err)
 	}
-	if len(c.Contexts) == 0 {
-		return nil, errors.New("client.json: keine Startkontexte (Paket neu laden)")
+	if len(c.Aktionen) == 0 {
+		return nil, errors.New("client.json: keine Aktionen für T2med (Paket neu laden)")
 	}
-	for s, p := range c.Contexts {
-		if !schemeRe.MatchString(s) || !pathRe.MatchString(p) || strings.Contains(p, "..") {
+	for s, p := range c.Aktionen {
+		if !aktionRe.MatchString(s) || !pathRe.MatchString(p) || strings.Contains(p, "..") {
 			return nil, fmt.Errorf("client.json: ungültiger Eintrag %q", s)
 		}
 	}
@@ -82,44 +83,64 @@ func loadConfig(file string) (*Config, error) {
 	return &c, nil
 }
 
+// Schema ist das einzige URL-Schema, über das T2med Praxisherz aufruft (ein Produkt, ein Eintrag; Vorgabe von T2med).
+// Welches Modul und welche Funktion, sagt der Parameter „aktion“.
+const Schema = "praxisherz"
+
 // Launch ist der Inhalt des Aufrufs aus T2med.
 type Launch struct {
-	Scheme  string
+	Aktion  string // leer: Aufruf ohne Aktion (Startseite von Praxisherz)
 	Context string
 	FHIRURL string
 	Token   string
 	Extra   map[string]string
 }
 
-var contextRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+var (
+	contextRe   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+	extraNameRe = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+)
 
-// parseLaunch zerlegt praxisherz-…://?kontextId=…&fhirBasisUrl=…&oAuthToken=… (Schreibweise der Namen wie in T2med; die
-// Namen context_id usw. gehen auch). Weitere einfache Parameter werden als Extra weitergegeben (höchstens 8).
+// parseLaunch zerlegt praxisherz://?aktion=…&kontextId=…&FHIRBasisUrl=…&oAuthToken=…. Die Namen gelten ohne Rücksicht auf
+// Groß- und Kleinschreibung (T2med schreibt FHIRBasisUrl, frühere Einträge fhirBasisUrl); context_id usw. gehen auch.
+// Weitere einfache Parameter werden als Extra weitergegeben (höchstens 8). Ohne Aktion ist path leer.
 func parseLaunch(raw string, cfg *Config) (*Launch, string, error) {
 	u, err := url.Parse(raw)
-	if err != nil || !schemeRe.MatchString(u.Scheme) {
-		return nil, "", errors.New("unbekanntes Adressformat")
+	if err != nil || !strings.EqualFold(u.Scheme, Schema) {
+		return nil, "", errors.New("unbekanntes Adressformat (erwartet praxisherz://…)")
 	}
-	path, ok := cfg.Contexts[u.Scheme]
-	if !ok {
-		return nil, "", fmt.Errorf("das Schema %s ist an diesem Arbeitsplatz nicht eingerichtet (Paket erneut installieren)", u.Scheme)
+	q := map[string]string{}
+	for k, v := range u.Query() {
+		if n := strings.ToLower(k); len(v) > 0 && v[0] != "" && q[n] == "" {
+			q[n] = v[0]
+		}
 	}
-	q := u.Query()
 	pick := func(names ...string) string {
 		for _, n := range names {
-			if v := q.Get(n); v != "" {
+			if v := q[n]; v != "" {
 				return v
 			}
 		}
 		return ""
 	}
-	l := &Launch{Scheme: u.Scheme, Context: pick("kontextId", "context_id"), FHIRURL: pick("fhirBasisUrl", "fhir_base_url"), Token: pick("oAuthToken", "oauth_token"), Extra: map[string]string{}}
+	l := &Launch{Aktion: strings.ToLower(pick("aktion")), Context: pick("kontextid", "context_id"), FHIRURL: pick("fhirbasisurl", "fhir_base_url"),
+		Token: pick("oauthtoken", "oauth_token"), Extra: map[string]string{}}
+	if l.Aktion == "" {
+		return l, "", nil
+	}
+	if !aktionRe.MatchString(l.Aktion) {
+		return nil, "", errors.New("die Aktion im Aufruf aus T2med ist ungültig")
+	}
+	path, ok := cfg.Aktionen[l.Aktion]
+	if !ok {
+		return nil, "", fmt.Errorf("die Funktion „%s“ ist auf dem Praxisherz-Server nicht installiert oder an diesem Arbeitsplatz noch nicht bekannt", l.Aktion)
+	}
 	if !contextRe.MatchString(l.Context) {
 		return nil, "", errors.New("die Kontext-Kennung fehlt oder ist ungültig")
 	}
-	known := map[string]bool{"kontextId": true, "context_id": true, "fhirBasisUrl": true, "fhir_base_url": true, "oAuthToken": true, "oauth_token": true}
-	for k, v := range q {
-		if known[k] || len(l.Extra) >= 8 || len(k) > 40 || len(v[0]) > 200 || !regexp.MustCompile(`^[A-Za-z0-9_]+$`).MatchString(k) {
+	known := map[string]bool{"aktion": true, "kontextid": true, "context_id": true, "fhirbasisurl": true, "fhir_base_url": true, "oauthtoken": true, "oauth_token": true}
+	for k, v := range u.Query() {
+		if known[strings.ToLower(k)] || len(l.Extra) >= 8 || len(k) > 40 || len(v[0]) > 200 || !extraNameRe.MatchString(k) {
 			continue
 		}
 		l.Extra[k] = v[0]
@@ -257,11 +278,15 @@ func run(cfg *Config, raw string, client *http.Client) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if l.Aktion == "" {
+		// Aufruf ohne Aktion (Eintrag „Praxisherz“ in T2med): Startseite öffnen, der Kontext geht nirgends hin.
+		return strings.TrimRight(cfg.ServerAdresse, "/") + "/", nil
+	}
 	if client == nil {
 		client = pinnedClient(cfg)
 	}
-	// schema: welche Aufrufadresse aus T2med (ein Modul kann mehrere haben, z. B. Telefon: Verzeichnis und Akteneintrag).
-	body := map[string]any{"action": "launch", "schema": l.Scheme, "context_id": l.Context, "fhir_base_url": l.FHIRURL, "oauth_token": l.Token}
+	// aktion: welcher Einstieg aus T2med (ein Modul kann mehrere haben, z. B. Telefon: Akteneintrag und SMS).
+	body := map[string]any{"action": "launch", "aktion": l.Aktion, "context_id": l.Context, "fhir_base_url": l.FHIRURL, "oauth_token": l.Token}
 	if len(l.Extra) > 0 {
 		body["extra"] = l.Extra
 	}

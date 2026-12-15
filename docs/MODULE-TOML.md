@@ -139,14 +139,16 @@ Alle Drucker der Liste teilen sich Programm, Beschreibung und Papier. Das Progra
 
 ### `[[starters]]` – optional
 
-Startkontexte für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze). Nur mit `[web] protocol = "fastcgi"`. Höchstens 5 Einträge je Modul.
+Einstiege aus T2med für den zentralen Arbeitsplatz-Starter der Basis. Nur mit `[web] protocol = "fastcgi"`. Höchstens 5 Einträge je Modul.
+T2med ruft Praxisherz nur über **ein** Schema auf: `praxisherz://?aktion=<aktion>&kontextId=${kontextId}&FHIRBasisUrl=${FHIRBasisUrl}&oAuthToken=${oAuthToken}`
+(Vorgabe von T2med, Rückmeldung vom 15.12.2026). Ohne `aktion` öffnet der Starter die Startseite von Praxisherz. Eigene Schemata je Modul gibt es nicht mehr.
 
 | Feld | Pflicht | Bedeutung |
 |---|---|---|
-| `schema` | ja | URL-Schema, das T2med aufruft, `praxisherz-<name>` (Kleinbuchstaben, Ziffern, Bindestrich); über alle Module eindeutig |
+| `aktion` | ja | Wert des Parameters `aktion`: die Modul-ID oder `<modul-id>-<name>` (Kleinbuchstaben, Ziffern, einzelne Bindestriche, höchstens 30 Zeichen); über alle Module eindeutig |
 | `label` | ja | Name des Kontexts für die Anzeige der T2med-Einträge (Einrichtung → T2med) |
 
-Das Starterprogramm sendet `POST https://<server>/starter/<modul-id>` (JSON mit `context_id`, `fhir_base_url`, `oauth_token`, `action = "launch"`).
+Das Starterprogramm sendet `POST https://<server>/starter/<modul-id>` (JSON mit `aktion`, `context_id`, `fhir_base_url`, `oauth_token`, `action = "launch"`).
 Die Basis prüft vorher den Starter-Schlüssel; das Modul sieht `PRAXISHERZ_OEFFENTLICH=starter` und `PRAXISHERZ_STARTER_GEPRUEFT=1` und antwortet mit
 `{"url": "https://<server>/#launch=<64 Hex-Zeichen>&m=<modul-id>"}`. Die Basis leitet nach der Anmeldung an `<web.path>/#launch=…` weiter; das Modul
 löst den Code ein.

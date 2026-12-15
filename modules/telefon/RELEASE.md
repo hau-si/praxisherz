@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.113
+
+- **Aufruf aus T2med über `praxisherz://?aktion=telefon` bzw. `telefon-sms` (Rückmeldung von T2med vom 15.12.2026).** Braucht Basis 0.22.0-beta.316.
+- **Telefonverzeichnis nur noch per CSV-Import (Wahl des Nutzers):** Das Laden aller Patienten über die FHIR-Schnittstelle entfällt, T2med bietet keine Abfrage geänderter Patienten. Bereits geladene Einträge bleiben bis zum nächsten Import oder „Patienten löschen“. Nur mit Tests geprüft.
+
 ## 0.1.0-beta.112
 
 - **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Im Anliegen steht der gewählte oder eindeutig erkannte Patient aus dem Telefonbuch als blaue Karte „Telefonbuch“ (Klick öffnet die Akte, Mülltonne = Wahl aufheben); kein rotes T2med-Herz mehr für Telefonbuch-Daten, auch nicht beim Akteneintrag ohne Aufruf aus der Akte. Mehrere Treffer bleiben eine Liste mit „Diesen wählen“. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.

@@ -3,7 +3,7 @@ package main
 // Praxisherz-Agent: derselbe Starter läuft mit --dienst dauerhaft (Windows: geplante Aufgabe mit Systemrechten beim Start des PCs).
 // Er fragt Praxisherz etwa alle zwei Sekunden nach Aufträgen und hält den PC auf dem Sollzustand von Praxisherz:
 //   - Starterprogramm (Selbstaktualisierung, Prüfsumme aus Praxisherz),
-//   - Aufrufe aus T2med (URL-Schemata) und client.json für den Startermodus,
+//   - Aufrufe aus T2med (URL-Schema praxisherz://) und client.json für den Startermodus,
 //   - Zertifizierungsstelle von Praxisherz (vertrauenswürdig für alle Benutzer),
 //   - virtuelle Drucker der Module.
 // Aufträge gibt es nur in festen Arten; zurzeit „gdt“ (Akte in T2med öffnen: Datei in den festen GDT-Ordner schreiben).
@@ -49,7 +49,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.8.4"
+const version = "2.9.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -68,7 +68,7 @@ type Soll struct {
 	ServerIPs         []string  `json:"server_ips"`
 	StarterSchluessel string    `json:"launcher_key"`
 	Programme         Zuordnung `json:"programme"`
-	Kontexte          Zuordnung `json:"kontexte"`
+	Aktionen          Zuordnung `json:"aktionen"` // Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server
 	Drucker           []Drucker `json:"drucker"`
 	CA                string    `json:"ca"`
 	GDT               struct {
@@ -112,7 +112,8 @@ type Auftrag struct {
 
 // Plattform kapselt alles, was vom Betriebssystem abhängt (Windows: plattform_windows.go; Tests: Ersatz).
 type Plattform interface {
-	Schemata(kontexte map[string]string, programm string) error
+	// Schemata: nur praxisherz:// auf dieses Programm eintragen und frühere Schemata praxisherz-…:// entfernen.
+	Schemata(programm string) error
 	Drucker(liste []Drucker) (string, error)
 	Zertifizierungsstelle(pem []byte) error
 	GDTOrdner() string
@@ -614,8 +615,8 @@ func (a *Agent) angleichen(s *Soll) error {
 			}
 		}
 	}
-	if len(s.Kontexte) > 0 {
-		neu := map[string]any{"server_url": s.ServerAdresse, "launcher_key": s.StarterSchluessel, "certificate_sha256": a.cfg.CertSHA256, "kontexte": s.Kontexte}
+	if len(s.Aktionen) > 0 {
+		neu := map[string]any{"server_url": s.ServerAdresse, "launcher_key": s.StarterSchluessel, "certificate_sha256": a.cfg.CertSHA256, "aktionen": s.Aktionen}
 		if s.StarterSchluessel == "" {
 			neu["launcher_key"] = a.cfg.StarterSchluessel
 		}
@@ -637,14 +638,17 @@ func (a *Agent) angleichen(s *Soll) error {
 				fehler = true
 			}
 		}
-		if h := hashOf(s.Kontexte); h != a.schemaH {
-			if err := a.Plattform.Schemata(s.Kontexte, a.Programm); err != nil {
+		// Das Schema ist immer dasselbe; eingetragen wird es einmal je Start des Agents (und nach einem Fehler erneut).
+		if a.schemaH == "" {
+			if err := a.Plattform.Schemata(a.Programm); err != nil {
 				meldungen = append(meldungen, "Aufrufe: "+err.Error())
 				fehler = true
 			} else {
-				a.schemaH = h
-				a.status.Aufrufe = len(s.Kontexte)
+				a.schemaH = Schema
 			}
+		}
+		if a.schemaH != "" {
+			a.status.Aufrufe = len(s.Aktionen)
 		}
 	}
 	// 3. Drucker (nur gültige Namen und Adressen auf dem eigenen Server).

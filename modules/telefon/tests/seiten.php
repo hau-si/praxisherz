@@ -406,8 +406,8 @@ check(str_contains(aufruf($dir, '/telefon/sms?nr=4711', 'vorgaenge,patienten'), 
 $o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge', 'benutzer', ['aktion' => 'antworttexte-speichern', 'praxisherz-csrf' => $csrf, 'kuerzel' => 'TEL', 'id' => [''], 'titel' => ['Neu'], 'art' => ['rezept'], 'text' => ['{{anrede}}, fertig.']]);
 check(str_contains($o, 'Antworttexte gespeichert.') && str_contains((string)file_get_contents("$dir/daten/antworttexte.json"), 'fertig'), 'Antworttexte speichern: ' . substr($o, -300));
 $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
-check(str_contains($o, 'Patienten aus T2med (Telefonverzeichnis)') && str_contains($o, 'praxisherz-telefonverzeichnis://'), 'Einstellungen Telefonverzeichnis');
-check(str_contains($o, 'vorübergehend ausgesetzt'), 'Hinweis: Laden ausgesetzt, solange mit T2med nicht geklärt');
+check(str_contains($o, 'Patienten aus T2med (Telefonverzeichnis)') && !str_contains($o, 'praxisherz-telefonverzeichnis') && !str_contains($o, 'praxisherz://'), 'Einstellungen Telefonverzeichnis ohne früheren Aufruf');
+check(str_contains($o, 'nicht vorgesehen') && str_contains($o, 'CSV-Liste'), 'Hinweis: nur CSV-Liste, kein Abgleich mit T2med');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-speichern', 'praxisherz-csrf' => str_repeat('a', 32), 'ortsvorwahl' => '030', 'anrufername' => '1']);
 check(str_contains($o, 'Gespeichert') && str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '"030"'), 'Ortsvorwahl speichern');
 check(str_contains((string)file_get_contents("$dir/daten/t2med/einstellungen.json"), '"anrufakte":false') && str_contains(aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin'), 'name="anrufakte"'), 'Akte am PC anbieten: Schalter');

@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.316
+
+- **Ein Aufruf aus T2med für ganz Praxisherz (Rückmeldung von T2med vom 15.12.2026):** T2med ruft nur noch `praxisherz://` auf; welches Modul
+  und welche Funktion, sagt der Parameter `aktion` (z. B. `praxisherz://?aktion=sono-archiv&kontextId=${kontextId}&FHIRBasisUrl=${FHIRBasisUrl}&oAuthToken=${oAuthToken}`).
+  Ohne `aktion` öffnet sich die Startseite. `module.toml`: `[[starters]] aktion = "<modul-id>[-name]"` statt `schema`. Seite T2med → Drittanbieter-Anbindung
+  zeigt den Deep Link für den einen Eintrag „Praxisherz“ und die Liste der Aktionen; frühere Einträge je Modul in T2med entfernen.
+- **Agent 2.9.0:** `client.json` und Sollzustand mit `aktionen`; registriert nur `praxisherz` und entfernt unter Windows die früheren `praxisherz-…`-Adressen.
+  Platzhalter `FHIRBasisUrl`/`kontextId`/`oAuthToken` werden ohne Rücksicht auf Groß- und Kleinschreibung gelesen. Neues Paket bzw. Agent-Update nötig.
+- Hinweis zum API-Schlüssel: gilt für eine T2med-Version; der Demo-Schlüssel ist nie für den Praxisbetrieb.
+- Nur mit Tests geprüft, nicht mit echtem T2med, nicht unter Windows/macOS und nicht auf der VM.
+- „Neu in Praxisherz“: ein Eintrag „Praxisherz“ in T2med für alle Module.
+
 ## 0.22.0-beta.315
 
 - **Patientenkarte einheitlich nach Quelle (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** `PraxisherzModul::patientKarte` bzw.

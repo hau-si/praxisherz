@@ -5,14 +5,11 @@ namespace PraxisherzTelefon;
 /**
  * Telefonbuch: Patienten (aus einer Liste von T2med eingelesen oder von Hand) und feste Nummern (Apotheken, Labor …) mit Name,
  * Geburtsdatum und Telefonnummern in <daten>/t2med/patienten.sqlite (0600). Der übliche Weg ist die CSV-Liste aus der Patientensuche
- * von T2med (Seite „Telefonbuch“, csvLesen/abgleich). Der frühere Weg über FHIR ist ausgesetzt:
- * Geladen wird es über den Aufruf „praxisherz-telefonverzeichnis://…“ aus T2med (zentraler Starter der Basis): Der Starter legt einen
- * Ladeauftrag an (Token verschlüsselt), die Seite holt die Patienten danach schrittweise (je Anfrage einige Seiten, mit Fortschritt).
- * Erst wenn alles geladen ist, ersetzt die neue Datei die alte. Genutzt für: Suche, Namen in „Anrufe“, Anrufername am Telefon
- * (lib/anrufername.agi liest dieselbe Datei).
+ * von T2med (Seite „Telefonbuch“, csvLesen/abgleich) – der einzige Weg: T2med sieht keinen Abruf aller oder geänderter Patienten über
+ * FHIR vor (Rückmeldung von T2med vom 15.12.2026; dokumentiert sind nur Suche über den Kontext, nach Name und Geburtsdatum und Lesen per ID).
+ * Genutzt für: Suche, Namen in „Anrufe“, Anrufername am Telefon (lib/anrufername.agi liest dieselbe Datei).
  */
 final class Verzeichnis {
-    public const GUELTIG = 4 * 3600;      // T2med-Kontext gilt höchstens 4 Stunden
     public const MAX_PATIENTEN = 200000;
     public const FASSUNG = 3;
     /** Liste aus T2med (CSV) höchstens so groß (80 000 Patienten sind etwa 40 MB). */
@@ -22,16 +19,6 @@ final class Verzeichnis {
     /** Eine hochgeladene, noch nicht eingelesene Liste wird nach dieser Zeit gelöscht. */
     public const IMPORT_FRIST = 3600;
     public const MAX_TELEFONE = 8;
-
-    /**
-     * Vorübergehend ausgesetzt (03.12.2026): Die Funktionsübersicht https://fhir.t2med.de/funktionsumfang/ erlaubt bei Patient nur
-     * „Suche über Kontext-Identifier, Suche nach Name und Geburtsdatum, Lesen per ID“ – kein ungefiltertes Auflisten aller Patienten
-     * („Alles, was nicht in Abschnitt 1 steht, wird derzeit nicht unterstützt“). Dieses Verzeichnis holt aber genau das: GET
-     * {basis}/Patient ohne jeden Parameter, nur über Bundle-„next“ komplett durchgeblättert. Bei T2med muss erst geklärt werden, ob
-     * und wie ein Verzeichnisabgleich für Anrufername/Suche freigegeben werden kann; bis dahin keine neuen Ladevorgänge anstoßen
-     * (Risiko sonst: T2med sperrt den API-Schlüssel oder den ganzen Drittanbieter-Zugriff). Bereits geladene Daten bleiben nutzbar.
-     */
-    public static bool $ausgesetzt = true;
 
     private static function ordner(): string {
         $d = Anlage::$data . '/t2med';
@@ -86,52 +73,6 @@ final class Verzeichnis {
         return strtr($s, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss', 'é' => 'e', 'è' => 'e', 'á' => 'a', 'à' => 'a']);
     }
 
-    // ---- Laden aus T2med -------------------------------------------------------------------------------------------
-    private static function auftragDatei(): string { return self::ordner() . '/laden.json'; }
-
-    /** Aufruf aus T2med über den Starter: Ladeauftrag anlegen; liefert den Link (#launch=…) für den Browser. */
-    public static function starten(array $eingabe, T2med $t2med, \PraxisherzModul $k, string $host, ?int $jetzt = null): array {
-        if (self::$ausgesetzt) throw new \RuntimeException('Das Laden des Telefonverzeichnisses ist vorübergehend ausgesetzt: Bei T2med muss erst geklärt werden, '
-            . 'ob ein Komplettabgleich aller Patienten erlaubt ist. Bereits geladene Namen und die Suche funktionieren weiter.');
-        $jetzt ??= time();
-        $kontext = (string)($eingabe['context_id'] ?? '');
-        $token = (string)($eingabe['oauth_token'] ?? '');
-        $url = rtrim((string)($eingabe['fhir_base_url'] ?? ''), '/');
-        if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');
-        if ($token === '' || strlen($token) > 16000 || preg_match('/\s|\$\{/', $token)) throw new \InvalidArgumentException('T2med hat kein gültiges Zugriffstoken übergeben.');
-        if ($t2med->ohneSchluessel()) throw new \InvalidArgumentException(T2med::OHNE_SCHLUESSEL);
-        if (!$t2med->erlaubt($url)) throw new \InvalidArgumentException('Die von T2med übergebene FHIR-Adresse ist in Praxisherz nicht freigegeben (Einrichtung → T2med).');
-        if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
-        $code = bin2hex(random_bytes(32));
-        @unlink(self::ordner() . '/neu.sqlite');
-        $auftrag = ['code' => hash('sha256', $code), 'basis' => $url, 'naechste' => $url . '/Patient', 'token' => $k->verschluesseln($token, 't2med-token'),
-            'seiten' => 0, 'anzahl' => 0, 'start' => $jetzt, 'bis' => $jetzt + self::GUELTIG, 'fehler' => ''];
-        self::auftragSchreiben($auftrag);
-        return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
-    }
-
-    private static function auftragSchreiben(array $a): void {
-        $tmp = self::auftragDatei() . '.neu';
-        file_put_contents($tmp, (string)json_encode($a));
-        chmod($tmp, 0600);
-        rename($tmp, self::auftragDatei());
-    }
-
-    private static function auftrag(?int $jetzt = null): ?array {
-        $a = json_decode((string)@file_get_contents(self::auftragDatei()), true);
-        if (!is_array($a)) return null;
-        if ((int)($a['bis'] ?? 0) < ($jetzt ?? time())) { self::abbrechen(); return null; }
-        return $a;
-    }
-
-    public static function abbrechen(): void { @unlink(self::auftragDatei()); @unlink(self::ordner() . '/neu.sqlite'); }
-
-    /** Läuft gerade ein Laden? [seiten, anzahl, fehler] oder null. */
-    public static function laden(): ?array {
-        $a = self::auftrag();
-        return $a ? ['seiten' => (int)$a['seiten'], 'anzahl' => (int)$a['anzahl'], 'fehler' => (string)$a['fehler']] : null;
-    }
-
     private static function neueDb(string $datei): \PDO {
         $pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
         $pdo->exec('CREATE TABLE IF NOT EXISTS patienten (rid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, nummer TEXT NOT NULL, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, suchname TEXT NOT NULL)');
@@ -165,53 +106,7 @@ final class Verzeichnis {
         $pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
     }
 
-    /**
-     * Ein Schritt des Ladens (aufgerufen von der Seite, bis „fertig“): höchstens $maxSeiten Seiten oder $sekunden Sekunden.
-     * Der Code aus dem Aufruf muss passen (nur der Browser, der aus T2med kam, lädt weiter).
-     */
-    public static function schritt(string $code, T2med $t2med, \PraxisherzModul $k, int $maxSeiten = 20, int $sekunden = 12): array {
-        $a = self::auftrag();
-        if (!$a || !preg_match('/^[0-9a-f]{64}$/D', $code) || !hash_equals((string)$a['code'], hash('sha256', $code))) {
-            throw new \InvalidArgumentException('Kein Laden des Telefonverzeichnisses offen. Bitte frisch aus T2med starten.');
-        }
-        $token = $k->entschluesseln((string)$a['token'], 't2med-token');
-        $neu = self::ordner() . '/neu.sqlite';
-        $pdo = self::neueDb($neu);
-        $start = time();
-        try {
-            $begrenzt = false;
-            for ($i = 0; $i < $maxSeiten && $a['naechste'] !== '' && time() - $start < $sekunden; $i++) {
-                $bundle = $t2med->seite((string)$a['naechste'], $token);
-                $liste = T2med::patienten($bundle);
-                self::einfuegen($pdo, $liste, self::einstellungen()['ortsvorwahl']);
-                $a['anzahl'] += count($liste);
-                $a['seiten']++;
-                $a['naechste'] = T2med::naechste($bundle, (string)$a['basis']) ?? '';
-                if ($a['anzahl'] > self::MAX_PATIENTEN || $a['seiten'] > 20000) throw new \RuntimeException('Zu viele Patienten oder Seiten; Laden abgebrochen.');
-            }
-        } catch (\RuntimeException $e) {
-            $pdo = null;
-            self::abbrechen();
-            throw $e;
-        }
-        if ($a['naechste'] === '') {
-            self::mitnehmen($pdo);
-            $anzahl = (int)$pdo->query("SELECT COUNT(*) FROM patienten WHERE art = 'patient' AND quelle = 't2med'")->fetchColumn();
-            $pdo->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['stand', (string)time()]);
-            $pdo->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['anzahl', (string)$anzahl]);
-            $pdo->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['begrenzt', $begrenzt ? '1' : '0']);
-            $pdo = null;
-            self::zuruecksetzen();
-            rename($neu, self::datei());
-            @unlink(self::auftragDatei());
-            return ['fertig' => true, 'anzahl' => $anzahl, 'seiten' => (int)$a['seiten'], 'begrenzt' => $begrenzt];
-        }
-        $pdo = null;
-        self::auftragSchreiben($a);
-        return ['fertig' => false, 'anzahl' => (int)$a['anzahl'], 'seiten' => (int)$a['seiten']];
-    }
-
-    /** @param list<array> $liste aus T2med::patienten */
+    /** @param list<array{id:string,nummer:string,vorname:string,nachname:string,geburt:string,telefone:list<string>}> $liste */
     public static function einfuegen(\PDO $pdo, array $liste, string $ortsvorwahl = ''): void {
         $pdo->beginTransaction();
         $p = $pdo->prepare('INSERT OR IGNORE INTO patienten (id, nummer, vorname, nachname, geburt, suchname) VALUES (?, ?, ?, ?, ?, ?)');
@@ -240,23 +135,6 @@ final class Verzeichnis {
     /** Verbindung zum Schreiben; legt die Datei an, wenn es noch kein Telefonbuch gibt. */
     private static function schreiben(): \PDO { return self::db() ?? (self::$lesen = self::neueDb(self::datei())); }
 
-    /** Feste Nummern und von Hand angelegte Patienten aus dem bisherigen Telefonbuch in eine frisch geladene Datei übernehmen. */
-    private static function mitnehmen(\PDO $neu): void {
-        $alt = self::db();
-        if (!$alt) return;
-        $zeilen = $alt->query("SELECT * FROM patienten WHERE art = 'fest' OR quelle = 'hand'")->fetchAll();
-        $tel = $alt->prepare('SELECT original, schluessel, art FROM telefone WHERE rid = ?');
-        $p = $neu->prepare('INSERT OR IGNORE INTO patienten (id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, gruppe, notiz, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-        $t = $neu->prepare('INSERT INTO telefone (rid, original, schluessel, art) VALUES (?, ?, ?, ?)');
-        foreach ($zeilen as $z) {
-            $p->execute([$z['id'], $z['nummer'], $z['vorname'], $z['nachname'], $z['geburt'], $z['suchname'], $z['art'], $z['quelle'], (int)$z['hand'], $z['gruppe'], $z['notiz'], (string)$z['email']]);
-            if ($p->rowCount() === 0) continue;
-            $rid = (int)$neu->lastInsertId();
-            $tel->execute([$z['rid']]);
-            foreach ($tel->fetchAll() as $x) $t->execute([$rid, $x['original'], $x['schluessel'], $x['art']]);
-        }
-    }
-
     public static function zuruecksetzen(): void { self::$lesen = null; }
 
     /** Stand des Verzeichnisses: anzahl, zeit (0 = keins). */
@@ -270,7 +148,6 @@ final class Verzeichnis {
 
     /** Alle Patienten löschen (Einstellungen); feste Nummern bleiben. */
     public static function loeschen(): void {
-        self::abbrechen();
         self::importAbbrechen();
         $db = self::db();
         if (!$db) return;

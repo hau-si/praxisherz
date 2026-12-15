@@ -5,12 +5,12 @@ namespace PraxisherzTelefon;
 /**
  * Akteneintrag in T2med zu einem Anliegen. T2med erlaubt das Schreiben nur mit einem Aufruf aus der geöffneten Akte (Zugriffstoken,
  * höchstens 4 Stunden gültig). Ablauf: „Akte öffnen“ am Anliegen (Praxisherz-Agent), dann in T2med in der Funktionsleiste
- * „Akteneintrag aus Telefon“ (Aufruf praxisherz-telefon://, Starter) → der Browser löst den Code ein (an die Sitzung gebunden),
+ * „Akteneintrag aus Telefon“ (Aufruf praxisherz://?aktion=telefon, Starter) → der Browser löst den Code ein (an die Sitzung gebunden),
  * das Modul liest den Patienten zum Kontext und merkt ihn sich für diese Person. Am Anliegen erscheint dann „In die Akte schreiben“,
  * aber nur, wenn Name und (falls bekannt) Geburtsdatum zum Anliegen passen. Token und Patient liegen nur verschlüsselt vor.
  */
 final class Akte {
-    public const SCHEMA = 'praxisherz-telefon';
+    public const AKTION = 'telefon';
     private const START_GUELTIG = 600;          // Code aus dem Aufruf: 10 Minuten
     public const LADEN_SEKUNDEN = 25;          // so lange wartet das Einlösen auf den Patienten aus T2med
     private const SITZUNG = 3 * 3600;          // Patient aus T2med am Arbeitsplatz merken (Token gilt höchstens 4 Stunden)

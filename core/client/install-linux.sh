@@ -55,7 +55,8 @@ exec_pfad=$target
 for zeichen in "\\" '"' '$' '`'; do exec_pfad=${exec_pfad//"$zeichen"/\\$zeichen}; done
 exec_pfad=${exec_pfad//%/%%}
 
-schemes=$(grep -E '^praxisherz-[a-z0-9-]+$' schemas.txt || true)
+# Aufrufe aus T2med: nur das Schema praxisherz:// (welches Modul, sagt der Parameter „aktion“).
+schemes=$(grep -E '^praxisherz$' schemas.txt || true)
 [ -n "$schemes" ] || fehler 'schemas.txt enthält keine Einträge.'
 mime=''
 for s in $schemes; do mime+="x-scheme-handler/$s;"; done

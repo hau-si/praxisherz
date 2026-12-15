@@ -84,8 +84,8 @@ if (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name
     Say 'entfernt' 'Symbol in der Taskleiste (Autostart)'
 }
 
-# Aufrufe aus T2med (praxisherz-…://), nur wenn sie auf unser Programm zeigen.
-Get-ChildItem 'HKLM:\Software\Classes' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^praxisherz-[a-z0-9-]+$' } | ForEach-Object {
+# Aufrufe aus T2med (praxisherz:// und frühere praxisherz-…://), nur wenn sie auf unser Programm zeigen.
+Get-ChildItem 'HKLM:\Software\Classes' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^praxisherz(-[a-z0-9-]+)?$' } | ForEach-Object {
     $befehl = try { (Get-ItemProperty ($_.PSPath + '\shell\open\command') -ErrorAction Stop).'(default)' } catch { '' }
     if ($befehl -match 'praxisherz-starter\.exe') {
         Remove-Item -Recurse -Force $_.PSPath -ErrorAction SilentlyContinue

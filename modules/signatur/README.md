@@ -31,7 +31,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 - Unterschriftenpad signotec Delta (oder Alpha) mit Netzwerkanschluss (Ethernet/PoE), ein Pad je Arbeitsplatz.
 - Die Pad-Software von signotec (signoPAD-API für Linux) lädt ein Admin selbst als ZIP hoch; sie wird nicht mitgeliefert.
-- T2med-Anbindung (Einrichtung → T2med; Aufruf `praxisherz-signatur://` in T2med eintragen), für Übersetzungen die Verbindung „Übersetzung“ (Einrichtung → Verbindungen).
+- T2med-Anbindung (Einrichtung → T2med; Einstieg `praxisherz://?aktion=signatur` im Eintrag „Praxisherz“), für Übersetzungen die Verbindung „Übersetzung“ (Einrichtung → Verbindungen).
 
 ## Einrichten
 
