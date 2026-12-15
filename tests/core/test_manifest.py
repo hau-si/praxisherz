@@ -339,8 +339,10 @@ class Web(Fehler):
         m = manifest.check_text(fcgi + '\n[[starters]]\naktion = "beispiel"\nlabel = "Beispiel"\n[[starters]]\naktion = "beispiel-archiv"\nlabel = "Archiv"\n')
         self.assertEqual(m['starters'], [{'aktion': 'beispiel', 'label': 'Beispiel'}, {'aktion': 'beispiel-archiv', 'label': 'Archiv'}])
         self.assertEqual(manifest.check_text(BEISPIEL)['starters'], [])
-        # Seit der Rückmeldung von T2med (15.12.2026) gibt es nur noch praxisherz:// – Einträge mit eigenem Schema sind ungültig.
-        self.invalid(fcgi + '\n[[starters]]\nschema = "praxisherz-beispiel"\nlabel = "x"\n', 'starters[1].schema', 'gibt es nicht mehr')
+        # Seit der Rückmeldung von T2med (15.12.2026) gibt es nur noch praxisherz://. Einträge mit eigenem Schema (noch nicht aktualisierte,
+        # installierte Module) gelten nicht mehr, dürfen aber das Anpassen des Webinterfaces beim Update eines anderen Moduls nicht verhindern.
+        alt = manifest.check_text(fcgi + '\n[[starters]]\nschema = "praxisherz-beispiel"\nlabel = "x"\n[[starters]]\naktion = "beispiel"\nlabel = "B"\n')
+        self.assertEqual(alt['starters'], [{'aktion': 'beispiel', 'label': 'B'}])
         for bad in ('Beispiel', 'beispiel-', 'beispiel--a', 'beispiel_a', 'beispiel-' + 'a' * 30):
             with self.subTest(bad):
                 self.invalid(fcgi + f'\n[[starters]]\naktion = "{bad}"\nlabel = "x"\n', 'starters[1].aktion', 'Kleinbuchstaben')
