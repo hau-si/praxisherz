@@ -351,11 +351,11 @@ function t2medSetupHelp() {
   const d = el('details', null, 'how'); d.append(el('summary', 'In T2med einrichten: Knopf „Kartenzahlung“ in der Funktionsleiste'));
   const ol = el('ol');
   ol.append(el('li', 'Praxisherz ist in T2med ein Eintrag „Praxisherz“ (Schema praxisherz://). Den Einstieg „Kasse“ legt T2med dort als zusätzlichen Deep Link an:'));
-  const li = el('li', 'Deep Link der Kasse (zum Vergleich):'); li.append(el('br'), el('code', 'praxisherz://?aktion=kasse&kontextId=${kontextId}&FHIRBasisUrl=${FHIRBasisUrl}&oAuthToken=${oAuthToken}', 'code-copy')); ol.append(li);
+  const li = el('li', 'Deep Link der Kasse (zum Vergleich):'); li.append(el('br'), el('code', 'praxisherz://?aktion=kasse&kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}', 'code-copy')); ol.append(li);
   ol.append(el('li', 'In T2med „Drittanbieter-Zugriffe verwalten“ öffnen und in der Liste auf „aktualisieren“ (Pfeile) klicken.'));
   ol.append(el('li', 'Dann „Funktionsleisten verwalten“: Konfiguration anlegen oder bearbeiten (Name, Benutzer, Benutzergruppe, Station), „Aktion hinzufügen“, den Einstieg „Kasse“ suchen, Farbe und Kürzel oder Icon wählen und bestätigen.'));
   ol.append(el('li', 'Der Starter-Aufruf funktioniert erst, wenn auf dem Arbeitsplatz der Praxisherz-Agent installiert ist (Einrichtung → Arbeitsplätze).'));
-  ol.append(el('li', 'Die FHIR-Adresse, die T2med beim Aufruf mitgibt, muss in Praxisherz unter Einrichtung → T2med bei „Erlaubte FHIRBasisUrl aus T2med“ stehen (die Adresse des FHIR-Servers gilt immer als erlaubt). Bei einer Fehlermeldung zeigt die Seite die tatsächlichen Werte.'));
+  ol.append(el('li', 'Die FHIR-Adresse, die T2med beim Aufruf mitgibt, muss in Praxisherz unter Einrichtung → T2med bei „Erlaubte fhirBasisUrl aus T2med“ stehen (die Adresse des FHIR-Servers gilt immer als erlaubt). Bei einer Fehlermeldung zeigt die Seite die tatsächlichen Werte.'));
   const guide = el('li'); guide.append('Mit Bildern: ', el('a', 'Anleitung „T2med einrichten“', null, {href: GUIDE_URL, target: '_blank', rel: 'noopener'})); ol.append(guide);
   d.append(ol);
   d.append(el('p', 'Alle Einstiege stehen gesammelt unter Einrichtung → T2med.', 'muted'));

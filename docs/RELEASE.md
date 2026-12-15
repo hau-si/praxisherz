@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.318
+
+- **Deep Link mit `${fhirBasisUrl}` (kleines f):** T2med setzt nur diese Schreibweise ein; mit `${FHIRBasisUrl}` aus dem Integrationsleitfaden bleibt der Platzhalter stehen und T2med meldet „Der Drittanbieter … konnte nicht aufgerufen werden“ (am T2med-Demo geprüft). Die angezeigten Deep Links und Hilfetexte schreiben jetzt `fhirBasisUrl`; der Starter versteht weiter beide Schreibweisen.
+
 ## 0.22.0-beta.317
 
 - **Module einzeln aktualisierbar:** Beim Update eines Moduls prüft die Basis alle installierten Module. Noch nicht aktualisierte Module mit Einstiegen im früheren Format (`schema`) brachen dabei das Update ab („starters[…].schema: gibt es nicht mehr“). Solche Einträge gelten jetzt einfach nicht mehr; das jeweilige Modul bekommt seine Einstiege mit dem eigenen Update.

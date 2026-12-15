@@ -56,7 +56,7 @@ final class Starter {
      * zusätzlicher Einstieg in eine Funktion. Platzhalter in der Schreibweise des Integrationsleitfadens von T2med.
      */
     public static function adresse(string $aktion = ''): string {
-        return self::SCHEMA . '://?' . ($aktion !== '' ? 'aktion=' . $aktion . '&' : '') . 'kontextId=${kontextId}&FHIRBasisUrl=${FHIRBasisUrl}&oAuthToken=${oAuthToken}';
+        return self::SCHEMA . '://?' . ($aktion !== '' ? 'aktion=' . $aktion . '&' : '') . 'kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}';
     }
 
     /**

@@ -100,8 +100,8 @@ var (
 	extraNameRe = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 )
 
-// parseLaunch zerlegt praxisherz://?aktion=…&kontextId=…&FHIRBasisUrl=…&oAuthToken=…. Die Namen gelten ohne Rücksicht auf
-// Groß- und Kleinschreibung (T2med schreibt FHIRBasisUrl, frühere Einträge fhirBasisUrl); context_id usw. gehen auch.
+// parseLaunch zerlegt praxisherz://?aktion=…&kontextId=…&fhirBasisUrl=…&oAuthToken=…. Die Namen gelten ohne Rücksicht auf
+// Groß- und Kleinschreibung (T2med setzt nur ${fhirBasisUrl} ein, der Integrationsleitfaden schreibt FHIRBasisUrl); context_id usw. gehen auch.
 // Weitere einfache Parameter werden als Extra weitergegeben (höchstens 8). Ohne Aktion ist path leer.
 func parseLaunch(raw string, cfg *Config) (*Launch, string, error) {
 	u, err := url.Parse(raw)

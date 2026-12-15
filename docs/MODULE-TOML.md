@@ -140,7 +140,7 @@ Alle Drucker der Liste teilen sich Programm, Beschreibung und Papier. Das Progra
 ### `[[starters]]` – optional
 
 Einstiege aus T2med für den zentralen Arbeitsplatz-Starter der Basis. Nur mit `[web] protocol = "fastcgi"`. Höchstens 5 Einträge je Modul.
-T2med ruft Praxisherz nur über **ein** Schema auf: `praxisherz://?aktion=<aktion>&kontextId=${kontextId}&FHIRBasisUrl=${FHIRBasisUrl}&oAuthToken=${oAuthToken}`
+T2med ruft Praxisherz nur über **ein** Schema auf: `praxisherz://?aktion=<aktion>&kontextId=${kontextId}&fhirBasisUrl=${fhirBasisUrl}&oAuthToken=${oAuthToken}`
 (Vorgabe von T2med, Rückmeldung vom 15.12.2026). Ohne `aktion` öffnet der Starter die Startseite von Praxisherz. Eigene Schemata je Modul gibt es nicht mehr.
 
 | Feld | Pflicht | Bedeutung |
