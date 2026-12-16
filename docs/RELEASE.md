@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.348
+
+- **Fertige VM: Bau brach weiter ab** (auch mit `--network`: „Temporary failure resolving archive.ubuntu.com“): `/etc/resolv.conf` des Cloud-Abbilds zeigt
+  auf systemd-resolved, das in der Hilfs-VM von `virt-customize` nicht läuft. Neues Hilfsprogramm `vm/erststart/gastdienste.sh` (nur beim Bauen): eigene
+  resolv.conf, `qemu-guest-agent` und `linux-cloud-tools-virtual` installieren, alte resolv.conf zurück, Hilfsprogramm wieder löschen. Klappt die Installation
+  nicht, entsteht die VM trotzdem (Warnung im Bauprotokoll) statt gar keiner. Test `vm/tests/test_vm.py`; nicht gebaut.
+
 ## 0.22.0-beta.347
 
 - **Fertige VM: Bau brach ab** (Workflow „Fertige VM“ nach beta.346: „Unable to locate package qemu-guest-agent“): `virt-customize` startet seine

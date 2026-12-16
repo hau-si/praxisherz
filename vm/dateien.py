@@ -19,6 +19,7 @@ WURZEL = HIER.parent
 DATEIEN = {
     'iso/holen.py': 'usr/local/sbin/praxisherz-holen',
     'vm/erststart/konto.py': 'usr/local/sbin/praxisherz-konto',
+    'vm/erststart/gastdienste.sh': 'usr/local/sbin/praxisherz-gastdienste',
     'installer/lizenz/server.json': 'usr/share/praxisherz-iso/lizenz/server.json',
     'vm/erststart/praxisherz-erststart.service': 'etc/systemd/system/praxisherz-erststart.service',
     'vm/erststart/vorbereiten.sh': 'usr/local/sbin/praxisherz-vorbereiten',
