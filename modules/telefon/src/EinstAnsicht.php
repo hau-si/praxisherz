@@ -266,7 +266,7 @@ final class EinstAnsicht extends Ansicht {
             . self::feld('modell_ton', 'Anderes Modell für die Umwandlung (freiwillig)', $e['modell_ton'], self::kiLeer('ton', 'Leer = das Modell für Aufnahmen, das beim Anbieter in der Basis eingetragen ist.'), 'text', ' maxlength="80" list="tf-ki-ton"')
             . self::kiListen('tf-ki')
             . self::haken('namen', 'Name des Anrufers (Vor- und Nachname) mit in Text umwandeln', $e['namen'], 'Die Aufnahme des Namens geht dann ebenfalls an den Anbieter für „Aufnahmen in Text umwandeln“. '
-                . 'So steht der Name auch ohne Whisper in der Liste, und der Patient lässt sich im Telefonbuch zuordnen. In die Zusammenfassung geht der Name nie. Vorgabe: aus.')
+                . 'So steht der Name auch ohne Whisper in der Liste, und der Patient lässt sich im Telefonbuch zuordnen. Der Name geht dann auch an die Zusammenfassung. Vorgabe: aus.')
             . self::auswahl('ton', 'Was die Zusammenfassung bekommt', Ki::TON, $e['ton'])
             . self::auswahl('automatisch', 'Automatisch an die KI senden', Ki::AUTOMATISCH, $e['automatisch'])
             . '<p class="muted">Automatisch: Neue Anliegen ab dem Einschalten gehen innerhalb etwa einer Minute an die KI, ohne Knopfdruck; das Ergebnis steht wie sonst als Kommentar am Anliegen. '

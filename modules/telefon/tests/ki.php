@@ -120,6 +120,35 @@ $html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v2, 'o
 check(!str_contains($html, 'value="vorgang-ki-text"') && str_contains($html, 'value="vorgang-ki"') && str_contains($html, 'Ich brauche eine Überweisung zur Kardiologie.') && !str_contains($html, 'KI-Text: ') && !str_contains($html, 'gpt-') && !str_contains($html, 'OpenAI'), 'KI-Text bei der Aufnahme, kein zweiter Knopf, ohne Namen der KI');
 check(($kom['dateien']['anliegen.wav'] ?? '') === $t, 'Text je Aufnahme gemerkt');
 wirft(fn() => Ki::inText($k, '20261210_091400_000001'), 'Ohne Aufnahme', 'keine Aufnahme');
+// Mit Einstellung „namen“ (Wunsch des Nutzers 16.12.2026): auch die Namensaufnahme, und der Name geht in die Zusammenfassung
+Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a', 'namen' => '1']);
+$py6 = str_replace('20261210_091500_000002', '20261210_091520_000006', $py2);
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py6, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
+mkdir("$dir/daten/kienzlefon/spool/ready/20261210_091520_000006/audio", 0700, true);
+file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091520_000006/audio/name.wav", 'RIFF-name');
+file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091520_000006/audio/anliegen.wav", 'RIFF-anliegen');
+check(Ki::laden()['namen'] === true, 'Einstellung namen');
+$gesendet = [];
+PraxisherzModul::$kiNachbau = function (array $a, ?string $ton) use (&$gesendet): string {
+    $gesendet[] = [$a, $ton];
+    return $a['art'] === 'ton' ? (str_ends_with((string)$ton, 'name.wav') ? 'Max Mustermann.' : 'Überweisung Kardiologie.') : 'Zusammenfassung.';
+};
+Ki::inText($k, '20261210_091520_000006');
+check(count($gesendet) === 2, 'Name mit umgewandelt');
+$v2 = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20261210_091520_000006'))[0];
+check(Ki::anrufer($v2) === 'Max Mustermann' && $v2['daten']['vorname'] === 'Max', 'Name aus dem KI-Text in der Liste');
+$gesendet = [];
+Ki::zusammenfassen($k, '20261210_091520_000006');
+$auftrag = $gesendet[0][0];
+check($auftrag['art'] === 'text' && str_contains($auftrag['text'], 'Name des Anrufers: Max Mustermann') && str_contains($auftrag['anweisung'], Ki::NAME_ERLAUBT), 'Name in der Zusammenfassung');
+Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a']);
+$gesendet = [];
+Ki::zusammenfassen($k, '20261210_091520_000006');
+check(!str_contains($gesendet[0][0]['text'], 'Max') && !str_contains($gesendet[0][0]['anweisung'], Ki::NAME_ERLAUBT), 'ohne Einstellung kein Name');
+PraxisherzModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$gesendet): string {
+    $gesendet[] = [$auftrag, $ton];
+    return $auftrag['art'] === 'ton' ? 'Ich brauche eine Überweisung zur Kardiologie.' : 'Auto-Zusammenfassung.';
+};
 // Die Zusammenfassung lässt die Aufnahme vorher umwandeln, wenn so eingestellt
 Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a', 'ton' => 'anbieter']);
 $py5 = str_replace('20261210_091500_000002', '20261210_091550_000005', $py2);
