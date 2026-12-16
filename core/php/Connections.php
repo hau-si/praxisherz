@@ -26,6 +26,7 @@ final class Connections {
             'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
             'ki' => is_array($s['ki'] ?? null) ? $s['ki'] : ['anbieter' => [], 'vorrang' => []],
+            'grenzen' => is_array($s['grenzen'] ?? null) ? $s['grenzen'] : ['sms' => 0, 'briefe' => 0, 'ki' => 0, 'warnung' => 80, 'mail' => ''],
             't2med_geraet' => is_array($s['t2med_geraet'] ?? null) ? $s['t2med_geraet'] : null,
             't2med_zugang' => is_array($s['t2med_zugang'] ?? null) ? $s['t2med_zugang'] : [],
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
@@ -137,6 +138,29 @@ final class Connections {
     public function saveLetterxpress(array $in): void {
         $this->write(['action' => 'letterxpress', 'daten' => ['username' => trim((string)($in['username'] ?? '')), 'api_key' => trim((string)($in['api_key'] ?? '')),
             'modus' => ($in['modus'] ?? '') === 'live' ? 'live' : 'test']]);
+    }
+
+    /** Monatsgrenzen für SMS, Briefe und KI (0 = ohne), Warnung ab Prozent, Empfänger der Warn-E-Mail; prüft der root-Dienst (grenzen.py). */
+    public function saveGrenzen(array $in): void {
+        $d = [];
+        foreach (['sms', 'briefe', 'ki', 'warnung'] as $k) {
+            $v = trim((string)($in[$k] ?? ''));
+            if ($v !== '' && !preg_match('/^\d{1,7}$/D', $v)) throw new Problem('Bitte ganze Zahlen eintragen (0 = ohne Grenze).', 422);
+            $d[$k] = $v;
+        }
+        $w = $d['warnung'] === '' ? 80 : (int)$d['warnung'];
+        if ($w < 50 || $w > 99) throw new Problem('Warnung: eine Zahl von 50 bis 99 (Prozent).', 422);
+        $mail = trim((string)($in['mail'] ?? ''));
+        if ($mail !== '' && !filter_var($mail, FILTER_VALIDATE_EMAIL)) throw new Problem('E-Mail-Adresse für die Warnung ist ungültig.', 422);
+        $this->write(['action' => 'grenzen', 'daten' => ['sms' => $d['sms'], 'briefe' => $d['briefe'], 'ki' => $d['ki'], 'warnung' => (string)$w, 'mail' => $mail]]);
+    }
+
+    /** Verbrauch in diesem Monat: ['sms' => n, 'ki' => n] aus den Ständen der Dienste (nur Zahlen; Briefe zählt die Kasse). */
+    public function verbrauch(): array {
+        $m = date('Y-m');
+        $n = json_decode((string)@file_get_contents(dirname(self::$nachrichtenStand) . '/monat.json'), true);
+        $k = json_decode((string)@file_get_contents(dirname(self::$kiStand) . '/monat.json'), true);
+        return ['sms' => is_array($n) && ($n['monat'] ?? '') === $m ? (int)($n['sms'] ?? 0) : 0, 'ki' => is_array($k) && ($k['monat'] ?? '') === $m ? (int)($k['anzahl'] ?? 0) : 0];
     }
 
     public function saveUebersetzung(array $in): void {

@@ -174,6 +174,7 @@ final class Suite {
         $v['letterxpress']['username'] = $l ? (string)($l['username'] ?? '') : '';
         $v['letterxpress']['api_key'] = $l ? (string)($l['api_key'] ?? '') : '';
         $v['letterxpress']['mode'] = $l && ($l['modus'] ?? '') === 'live' ? 'live' : 'test';
+        $v['letterxpress']['grenze'] = $l && is_array($l['grenze'] ?? null) ? $l['grenze'] : [];
         $a = $k->verbindung('ablage');
         $v['invoice_export']['ziel'] = $a ? (string)(($a['ziele'][0]['id'] ?? '')) : '';
         return new Config($v);

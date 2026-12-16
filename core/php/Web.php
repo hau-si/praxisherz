@@ -3015,6 +3015,7 @@ final class Web {
         'KI-Anbieter' => ['ki', 'st:cpu', 'Zusammenfassen und Erfassen in den Modulen: eigener Server, IONOS, OpenAI'],
         'Netzwerkspeicher' => ['ablage', 'st:backup', 'Ablage und Datensicherung auf dem NAS'],
         'Google-Unternehmensprofil' => ['google', '/verwaltung/zeiten', 'Öffnungszeiten und Schließtage bei Google'],
+        'Monatsgrenzen' => ['grenzen', 'st:euro', 'Höchstens so viele SMS, Briefe und KI-Anfragen im Monat, mit Warnung per E-Mail'],
         'Wer nutzt was' => ['nutzung', 'st:liste', 'Welches Modul welche Verbindung braucht']];
 
     /** Zu welcher Verbindung eine Aktion gehört (Rückkehr und Fehlermeldung). */
@@ -3027,6 +3028,7 @@ final class Web {
             $teil === 'guthaben' => $r->field('id', 40) === 'sms' ? 'sms' : 'letterxpress',
             $teil === 'letterxpress' => 'letterxpress',
             $teil === 'uebersetzung' => 'uebersetzung',
+            $teil === 'grenzen' => 'grenzen',
             in_array($teil, ['ki', 'ki-entfernen', 'ki-vorrang'], true) => 'ki',
             in_array($teil, ['uebersetzung-lokal', 'uebersetzung-lokal-weg'], true) => 'lokal',
             str_starts_with($teil, 'google') => 'google',
@@ -3190,6 +3192,7 @@ final class Web {
         $rows = '';
         $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
+        $body .= $this->grenzenAbschnitt($st);
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
         $body = preg_replace('#(<p>Zugänge, die mehrere Module brauchen.*?</p>)#s', '<section class="card">$1</section>', $body, 1);
         // Jeder Abschnitt klappt zu; eingerichtete tragen ein grünes „✓ eingerichtet“, offene und fehlerhafte bleiben aufgeklappt.
@@ -3222,6 +3225,35 @@ final class Web {
         }
         $response = Response::html(V::page('Verbindungen', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge !== '' ? $werkzeuge : ' ']), $error ? 422 : 200);
         return $st['pending'] ? $response->with('Refresh', '2') : $response;
+    }
+
+    /** Einrichtung → Verbindungen → Monatsgrenzen (Wunsch des Nutzers 16.12.2026): SMS, Briefe, KI je Monat; Warnung per E-Mail. */
+    private function grenzenAbschnitt(array $st): string {
+        $g = $st['grenzen'];
+        $v = $this->con()->verbrauch();
+        $zeile = function (string $art, string $name, ?int $n) use ($g): string {
+            $grenze = (int)($g[$art] ?? 0);
+            if ($n === null) return '<li>' . V::h($name) . ': ' . ($grenze > 0 ? 'höchstens ' . $grenze . ' (zählt die Kasse)' : 'ohne Grenze') . '</li>';
+            $tag = $grenze <= 0 ? '' : ($n >= $grenze ? ' <span class="tag err">Grenze erreicht</span>' : ($n * 100 >= $grenze * (int)$g['warnung'] ? ' <span class="tag warn">bald erreicht</span>' : ''));
+            return '<li>' . V::h($name) . ': ' . $n . ($grenze > 0 ? ' von ' . $grenze : ' (ohne Grenze)') . $tag . '</li>';
+        };
+        $voll = [];
+        foreach (['sms' => 'SMS', 'ki' => 'KI-Anfragen'] as $art => $name) if ((int)$g[$art] > 0 && $v[$art] >= (int)$g[$art]) $voll[] = $name;
+        return '<section><h2>Monatsgrenzen</h2>'
+            . ($voll ? '<p class="error">Monatsgrenze erreicht: ' . V::h(implode(', ', $voll)) . '. Bis zum Monatsende wird darüber nichts mehr verschickt; die Module arbeiten ohne den Dienst weiter.</p>' : '')
+            . '<p class="muted">Schützt vor unerwarteten Kosten, z. B. wenn ein Modul durch einen Fehler sehr viele SMS verschickt. Gezählt wird je Kalendermonat. '
+            . 'Ist eine Grenze erreicht, verschickt Praxisherz bis zum Monatsende nichts mehr davon; die Module arbeiten ohne den Dienst weiter. '
+            . 'Anmeldecodes per SMS zählen nicht und werden nie gesperrt. Briefe zählen nur im Live-Betrieb von Letterxpress.</p>'
+            . '<p><strong>Diesen Monat</strong></p><ul>' . $zeile('sms', 'SMS der Module', $v['sms']) . $zeile('briefe', 'Briefe (Letterxpress)', null) . $zeile('ki', 'KI-Anfragen', $v['ki']) . '</ul>'
+            . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('grenzen')
+            . V::input('sms', 'SMS je Monat (0 = ohne Grenze)', 'number', (string)(int)$g['sms'], 'min="0" max="1000000"')
+            . V::input('briefe', 'Briefe (Letterxpress) je Monat (0 = ohne Grenze)', 'number', (string)(int)$g['briefe'], 'min="0" max="1000000"')
+            . V::input('ki', 'KI-Anfragen je Monat, alle Anbieter zusammen (0 = ohne Grenze)', 'number', (string)(int)$g['ki'], 'min="0" max="1000000"')
+            . V::input('warnung', 'Warnung per E-Mail ab (Prozent der Grenze)', 'number', (string)(int)$g['warnung'], 'min="50" max="99" required')
+            . V::input('mail', 'E-Mail-Adresse für die Warnung', 'email', (string)$g['mail'], 'maxlength="200" placeholder="praxis@example.org"')
+            . '<p class="hint">Die Warnung kommt einmal, wenn der eingestellte Anteil erreicht ist, und noch einmal, wenn die Grenze erreicht ist. '
+            . 'Dafür muss der E-Mail-Versand eingerichtet sein. Ohne Adresse gibt es keine Warnung, nur die Sperre.</p>'
+            . '<button>Speichern</button></form></section>';
     }
 
     /** Einrichtung → Verbindungen: lokale Übersetzung (LibreTranslate auf diesem Server, für Antworten von Patienten). */
@@ -3323,10 +3355,11 @@ final class Web {
                     $what = 'mail'; break;
                 case 'sms': $c->saveSms(['api_key' => $f('api_key'), 'absender' => $f('absender', 20)]); $what = 'sms'; break;
                 case 'letterxpress': $c->saveLetterxpress(['username' => $f('username', 200), 'api_key' => $f('api_key', 200), 'modus' => $f('modus', 10)]); $what = 'letterxpress'; break;
+                case 'grenzen': $c->saveGrenzen(['sms' => $f('sms', 10), 'briefe' => $f('briefe', 10), 'ki' => $f('ki', 10), 'warnung' => $f('warnung', 3), 'mail' => $f('mail', 200)]); $what = 'grenzen'; break;
                 case 'uebersetzung': $c->saveUebersetzung(['api_key' => $f('api_key', 200)]); $what = 'uebersetzung'; break;
                 case 'ki':
                     $c->saveKi(['id' => $f('id', 8), 'name' => $f('name', 60), 'art' => $f('art', 10), 'url' => $f('url', 220), 'modell' => $f('modell', 90), 'modell_ton' => $f('modell_ton', 90),
-                        'plaetze' => $f('plaetze', 2), 'schluessel' => $f('schluessel', 320), 'schluessel_entfernen' => $f('schluessel_entfernen') === '1', 'datenschutz' => $f('datenschutz') === '1'],
+                        'plaetze' => $f('plaetze', 2), 'schluessel' => $f('schluessel', 4200), 'schluessel_entfernen' => $f('schluessel_entfernen') === '1', 'datenschutz' => $f('datenschutz') === '1'],
                         ['login' => (string)$this->session['login'], 'name' => (string)($this->session['display'] ?? '')]);
                     $what = 'ki'; break;
                 case 'ki-entfernen': $c->removeKi($f('id', 8)); $what = 'ki-entfernt'; break;

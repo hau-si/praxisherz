@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.333",
+    "punkte": [
+      {
+        "titel": "Monatsgrenzen für SMS, Briefe und KI",
+        "text": "Unter Einrichtung → Verbindungen → Monatsgrenzen legen Sie fest, wie viele SMS, Briefe und KI-Anfragen Praxisherz im Monat höchstens verschickt. Vorher kommt eine Warnung per E-Mail. So entstehen keine unerwarteten Kosten.",
+        "link": "/verwaltung/verbindungen?v=grenzen",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.332",
     "punkte": [
       {

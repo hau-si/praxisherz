@@ -11,6 +11,45 @@ final class Letterxpress {
     public const BASE = 'https://api.letterxpress.de/v3';
     public function __construct(private Config $config, private HttpClient $http, private Database $db) {}
 
+    /** Versand der Warn-E-Mail (Tests ersetzen ihn): fn(string $an, string $betreff, string $text). Sonst über den Nachrichten-Ausgang der Basis. */
+    public static ?\Closure $mailer = null;
+
+    /** Monatsgrenze aus der Basis (Einrichtung → Verbindungen → Monatsgrenzen): briefe (0 = ohne), warnung in %, mail = Empfänger der Warnung. */
+    public function grenze(): array {
+        $g = $this->config->get('letterxpress', 'grenze', []);
+        $g = is_array($g) ? $g : [];
+        $w = (int)($g['warnung'] ?? 80);
+        return ['briefe' => max(0, (int)($g['briefe'] ?? 0)), 'warnung' => $w >= 50 && $w <= 99 ? $w : 80, 'mail' => filter_var($g['mail'] ?? '', FILTER_VALIDATE_EMAIL) ? (string)$g['mail'] : ''];
+    }
+
+    /** Live verschickte Briefe in diesem Kalendermonat (Testmodus zählt nicht). */
+    public function imMonat(?int $jetzt = null): int {
+        $ab = mktime(0, 0, 0, (int)date('n', $jetzt ?? time()), 1, (int)date('Y', $jetzt ?? time()));
+        return (int)($this->db->one("SELECT COUNT(*) AS n FROM invoice_inbox WHERE lxp_mode='live' AND lxp_status='sent' AND lxp_sent_at >= ?", [$ab])['n'] ?? 0);
+    }
+
+    /** Ab warnung % und bei 100 % je Monat einmal eine E-Mail an die Adresse aus der Basis (ohne Rechnungs- oder Patientendaten). */
+    public function warnen(?int $jetzt = null): void {
+        $g = $this->grenze();
+        if ($g['briefe'] <= 0 || $g['mail'] === '') return;
+        $n = $this->imMonat($jetzt);
+        $stufe = $n >= $g['briefe'] ? 'voll' : ($n * 100 >= $g['briefe'] * $g['warnung'] ? 'warnung' : '');
+        $key = 'grenze.briefe.' . date('Y-m', $jetzt ?? time());
+        $alt = (string)($this->db->one('SELECT value FROM settings WHERE key=?', [$key])['value'] ?? '');
+        if ($stufe === '' || $alt === $stufe || $alt === 'voll') return;
+        [$betreff, $text] = $stufe === 'voll'
+            ? ['Praxisherz: Monatsgrenze für Briefe (Letterxpress) erreicht', "Die Monatsgrenze für Briefe (Letterxpress) ist erreicht: $n von {$g['briefe']}. Bis zum Monatsende verschickt Praxisherz keine weiteren Briefe; Rechnungen lassen sich weiter drucken."]
+            : ['Praxisherz: Briefe (Letterxpress) – ' . intdiv($n * 100, $g['briefe']) . ' % der Monatsgrenze erreicht', "In diesem Monat sind $n von {$g['briefe']} Briefen (Letterxpress) verbraucht. Ist die Grenze erreicht, verschickt Praxisherz bis zum Monatsende keine weiteren."];
+        $text .= "\n\nDie Grenze lässt sich unter Einrichtung → Verbindungen → Monatsgrenzen ändern.\n\n-- \nDiese Nachricht hat Praxisherz automatisch verschickt.";
+        try {
+            $senden = self::$mailer ?? static function (string $an, string $b, string $t): void { Suite::modul()->mailSenden($an, $b, $t); };
+            $senden($g['mail'], $betreff, $text);
+        } catch (\Throwable) {
+            return;       // nächster Versuch beim nächsten Brief
+        }
+        $this->db->query('INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at', [$key, $stufe, time()]);
+    }
+
     public function enabled(): bool { return (bool)$this->config->get('letterxpress', 'enabled', false); }
     public function mode(): string { return (string)$this->config->get('letterxpress', 'mode', 'test') === 'live' ? 'live' : 'test'; }
 
@@ -84,6 +123,9 @@ final class Letterxpress {
             if (self::locked($row) && !$nochmal) throw new Problem($row['lxp_status'] === 'unknown'
                 ? 'Der Versand dieser Rechnung ist unklar. Bitte zuerst den Postausgang bei Letterxpress prüfen.' : 'Diese Rechnung wurde bereits per Post gesendet.', 409);
             if ($row['pdf'] === null || !str_starts_with((string)$row['pdf'], '%PDF-')) throw new Problem('Original-PDF liegt nicht mehr vor. Bitte die Rechnung in T2med erneut auf „vKasse“ drucken.', 409);
+            $g = $this->grenze();
+            if ($this->mode() === 'live' && $g['briefe'] > 0 && $this->imMonat() >= $g['briefe'])
+                throw new Problem('Die Monatsgrenze für Briefe (Letterxpress) ist erreicht (' . $g['briefe'] . '); bis zum Monatsende wird nichts mehr verschickt. Die Rechnung lässt sich drucken. Ändern unter Einrichtung → Verbindungen → Monatsgrenzen.', 409);
             $beidseitig = (bool)$this->config->get('letterxpress', 'duplex', false);
             $file = base64_encode($duplikat ? Duplikat::anhaengen((string)$row['pdf'], $beidseitig) : self::unprotected((string)$row['pdf']));
             $letter = ['base64_file' => $file, 'base64_file_checksum' => md5($file),
@@ -105,6 +147,7 @@ final class Letterxpress {
             $id = $response['body']['data']['id'] ?? '';
             $job = is_scalar($id) ? preg_replace('/[^0-9A-Za-z_-]/', '', (string)$id) : '';
             $this->db->query("UPDATE invoice_inbox SET lxp_status='sent',lxp_job_id=?,lxp_sent_at=?,lxp_mode=?,lxp_error='',lxp_duplikat=? WHERE id=?", [$job, time(), $this->mode(), $duplikat ? 1 : 0, $inboxId]);
+            if ($this->mode() === 'live') $this->warnen();
             return ['status' => 'sent', 'job_id' => $job, 'mode' => $this->mode(), 'message' => $this->mode() === 'live'
                 ? 'Rechnung ' . $row['invoice_number'] . ' wurde an Letterxpress übergeben' . ($job !== '' ? ' (Auftrag ' . $job . ')' : '') . ' und wird per Post verschickt' . ($duplikat ? ' (mit Duplikat)' : '') . '. Bei Letterxpress lässt sich der Auftrag noch etwa 15 Minuten im Postausgang ändern oder löschen.'
                 : 'Testmodus: Rechnung ' . $row['invoice_number'] . ' liegt im Postausgang bei Letterxpress' . ($job !== '' ? ' (Auftrag ' . $job . ')' : '') . '. Es wird nichts gedruckt oder verschickt.'];

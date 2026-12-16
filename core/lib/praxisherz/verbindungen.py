@@ -38,6 +38,7 @@ from . import ablage
 from . import t2med_geraet
 from . import uebersetzung_lokal
 from . import ki as ki_dienst
+from . import grenzen as grenzen_mod
 
 E = os.environ.get
 ETC = Path(E('PRAXISHERZ_VERB_ETC', '/etc/praxisherz/verbindungen'))
@@ -92,7 +93,7 @@ def load() -> dict:
         data = {}
     return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
             'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'),
-            't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')),
+            't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')), 'grenzen': grenzen_mod.normal(data.get('grenzen')),
             't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {}}
 
 
@@ -566,7 +567,8 @@ def distribute(config: dict) -> list[str]:
         if 'mail' in ids and config['mail']:
             out['mail'] = config['mail']
         if 'letterxpress' in ids and config.get('letterxpress'):
-            out['letterxpress'] = config['letterxpress']
+            g = grenzen_mod.normal(config.get('grenzen'))
+            out['letterxpress'] = {**config['letterxpress'], 'grenze': {'briefe': g['briefe'], 'warnung': g['warnung'], 'mail': g['mail']}}
         if 'uebersetzung' in ids and config.get('uebersetzung'):
             out['uebersetzung'] = {**config['uebersetzung'], 'url': deepl_url(config['uebersetzung']['api_key'])}
         if 'zeiten' in ids and config.get('zeiten'):
@@ -642,10 +644,12 @@ def distribute(config: dict) -> list[str]:
         if old.name not in wanted:
             old.unlink()
     # Zugänge für den Nachrichten-Dienst (nur ph-nachrichten liest sie) und die Liste der Module, deren Ausgang er abarbeitet.
-    _write(ETC / 'nachrichten.json', {'sms': config.get('sms') or None, 'mail': config.get('mail') or None, 'module': sorted(senden)}, 0o640,
+    _write(ETC / 'nachrichten.json', {'sms': config.get('sms') or None, 'mail': config.get('mail') or None, 'module': sorted(senden),
+                                      'grenzen': grenzen_mod.normal(config.get('grenzen'))}, 0o640,
            'ph-nachrichten' if _group_exists('ph-nachrichten') else None)
     # Zugänge für den KI-Dienst (nur ph-ki liest sie), Reihenfolge und die Liste der Module, deren Ausgang er abarbeitet.
-    _write(ETC / 'ki.json', ki_dienst.fuer_dienst(config.get('ki'), fragen), 0o640, 'ph-ki' if _group_exists('ph-ki') else None)
+    g = grenzen_mod.normal(config.get('grenzen'))
+    _write(ETC / 'ki.json', {**ki_dienst.fuer_dienst(config.get('ki'), fragen), 'grenze': g['ki']}, 0o640, 'ph-ki' if _group_exists('ph-ki') else None)
     geraet_verteilen(config)
     return notes
 
@@ -1110,6 +1114,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'briefkopf': {k: config['briefkopf'].get(k) for k in ('typ', 'stand', 'groesse')} if config.get('briefkopf') else None,
            'uebersetzung_lokal': uebersetzung_lokal.fuer_ansicht(),
            'ki': ki_dienst.fuer_ansicht(config.get('ki')),
+           'grenzen': grenzen_mod.normal(config.get('grenzen')),
            'google': _google_status(config.get('google')),
            't2med_geraet': t2med_geraet.ansicht(config.get('t2med_geraet')),
            't2med_zugang': config.get('t2med_zugang') or {},
@@ -1333,6 +1338,14 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Übersetzung (DeepL) gespeichert und an die Module verteilt.' if config.get('uebersetzung') else 'Übersetzung entfernt.'
+    if action == 'grenzen':
+        try:
+            config['grenzen'] = grenzen_mod.setzen(d)
+        except grenzen_mod.Fehler as e:
+            raise Fehler(str(e)) from None
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return 'Monatsgrenzen gespeichert.'
     if action in ('ki', 'ki-entfernen', 'ki-vorrang'):
         try:
             if action == 'ki':

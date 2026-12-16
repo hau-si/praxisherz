@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.333
+
+- **Monatsgrenzen für SMS, Briefe und KI mit Warnung per E-Mail** (Wunsch des Nutzers 16.12.2026; keine Entwürfe gezeigt): Einrichtung → Verbindungen → Monatsgrenzen (`?v=grenzen`, `Web::grenzenAbschnitt`, `Connections::saveGrenzen|verbrauch`, root `grenzen.py`, Aktion `grenzen`). 0 = ohne Grenze. Gezählt je Kalendermonat: SMS der Module im Nachrichten-Ausgang (`nachrichten.py`, `STATE/monat.json`; Anmeldecodes der Basis zählen nie und werden nie gesperrt), KI-Anfragen aller Anbieter im KI-Dienst (`ki.monat_zaehlen`, `ki.json` mit `grenze`), Briefe in der Kasse (beta.138, Grenze kommt mit der Verbindung `letterxpress`). An der Grenze wird bis zum Monatsende nichts mehr verschickt, die Module arbeiten ohne den Dienst weiter (KI-Aufträge enden mit „Monatsgrenze … erreicht“, nicht mit „beschäftigt“). Warn-E-Mail ab dem eingestellten Anteil (Vorgabe 80 %) und bei 100 %, je Monat und Stufe einmal, ohne Empfänger, Inhalte oder Patientendaten; SMS und KI schickt `nachrichten.py`, Briefe die Kasse. Nicht mit echtem SMS-, Mail- oder KI-Dienst und nicht auf der VM geprüft.
+- **Langer API-Schlüssel bei IONOS** (Meldung des Nutzers 16.12.2026: „API-Schlüssel: nur Buchstaben, Ziffern und - _ .“): IONOS-Tokens sind über 1000 Zeichen lang; erlaubt waren 300 (Formular schnitt bei 320 ab). Jetzt bis 4096 Zeichen, dazu + / =; Leerzeichen, Zeilenumbrüche und ein mitkopiertes „Bearer“ werden entfernt; zu lange Schlüssel melden die Länge. Test `test_langer_ionos_token`.
+
 ## 0.22.0-beta.332
 
 - **GDT-Gerätedateien mit eigener Gerätegruppe:** T2med lehnte den Import eines zweiten Praxisherz-Geräts ab („An dieser Station ist bereits ein Gerät für die Gerätegruppe ‚Praxisherz‘ eingerichtet worden“, Meldung des Nutzers 16.12.2026). `T2medZugang::geraetDatei` setzt `gruppe` jetzt auf den Namen des Geräts. Bereits importierte Geräte behalten ihre Gruppe; der Import der übrigen sollte jetzt gehen. Nicht mit T2med geprüft.

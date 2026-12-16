@@ -474,4 +474,23 @@ function test_praxislogo(): void {
     check($r->status === 200 && req_v($env) === ['action' => 'briefkopf', 'daten' => ['entfernen' => true]] && !str_contains($b->get('/verwaltung/praxis')->body, 'praxis-logo'), 'Logo entfernen');
 }
 
+function test_monatsgrenzen(): void {
+    [$env, $c] = con_env(['grenzen' => ['sms' => 10, 'briefe' => 5, 'ki' => 0, 'warnung' => 80, 'mail' => 'leitung@example.org']]);
+    Connections::$kiStand = $env->dir . '/ki/stand.json'; @mkdir($env->dir . '/ki');
+    file_put_contents($env->dir . '/monat.json', json_encode(['monat' => date('Y-m'), 'sms' => 10]));      // neben nachrichten-stand.json
+    file_put_contents($env->dir . '/ki/monat.json', json_encode(['monat' => date('Y-m'), 'anzahl' => 7]));
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $seite = $b->get('/verwaltung/verbindungen?v=grenzen')->body;
+    check(str_contains($seite, 'Monatsgrenzen') && str_contains($seite, 'SMS der Module: 10 von 10') && str_contains($seite, 'Grenze erreicht') && str_contains($seite, 'KI-Anfragen: 7 (ohne Grenze)')
+        && str_contains($seite, 'value="leitung@example.org"'), 'Seite Monatsgrenzen');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, 'verbindungen?v=grenzen'), 'Kachel Monatsgrenzen fehlt');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => 'x', 'briefe' => '', 'ki' => '', 'warnung' => '80', 'mail' => '']);
+    check($r->status === 422 && anfragen_v($env) === [], 'ungültige Grenze angenommen');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '30', 'mail' => '']);
+    check($r->status === 422 && anfragen_v($env) === [], 'Warnung unter 50 % angenommen');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']);
+    check(req_v($env) === ['action' => 'grenzen', 'daten' => ['sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']], 'Auftrag Monatsgrenzen');
+}
+
 run_tests();

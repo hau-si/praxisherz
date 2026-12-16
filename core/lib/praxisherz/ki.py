@@ -30,6 +30,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import grenzen as grenzen_mod
+
 E = os.environ.get
 CONFIG = Path(E('PRAXISHERZ_KI_KONFIG', '/etc/praxisherz/verbindungen/ki.json'))
 SPOOL = Path(E('PRAXISHERZ_KI_SPOOL', '/var/spool/praxisherz/ki'))
@@ -42,7 +44,7 @@ ID = re.compile(r'^[a-f0-9]{8}$')
 JOB = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
 MID = re.compile(r'^[a-z][a-z0-9-]{1,30}$')
 MODELL = re.compile(r'^[A-Za-z0-9._:/@-]{1,80}$')
-SCHLUESSEL = re.compile(r'^[A-Za-z0-9_.-]{8,300}$')
+SCHLUESSEL = re.compile(r'^[A-Za-z0-9_.+/=-]{8,4096}$')     # IONOS-Tokens (JWT) sind oft über 1000 Zeichen lang
 CONTROL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 INTERN = re.compile(r'\.(internal|lan|local|home\.arpa|intern)$', re.I)
 MAX_AUFTRAG = 600 * 1024          # Auftragsdatei (Anweisung und Text)
@@ -166,12 +168,15 @@ def anbieter_setzen(ki: dict | None, d: dict, wer: dict | None = None, now: floa
         neu['plaetze'] = n
     if art == 'lokal' and url.startswith('http://') and extern(neu):
         raise Fehler('Server außerhalb des Praxisnetzes nur mit https.')
-    s = str(d.get('schluessel') or '').strip()
+    s = re.sub(r'\s+', '', str(d.get('schluessel') or ''))      # beim Kopieren mitgenommene Umbrüche und Leerzeichen
+    if s.lower().startswith('bearer') and len(s) > 6:
+        s = s[6:]                                                  # „Bearer …“ mitkopiert
     if d.get('schluessel_entfernen') is True:
         neu['schluessel'] = ''
     elif s:
         if not SCHLUESSEL.match(s):
-            raise Fehler('API-Schlüssel: nur Buchstaben, Ziffern und - _ .')
+            raise Fehler('API-Schlüssel: 8 bis 4096 Zeichen, nur Buchstaben, Ziffern und - _ . + / =' if len(s) <= 4096 else
+                         f'API-Schlüssel zu lang ({len(s)} Zeichen, höchstens 4096).')
         neu['schluessel'] = s
     if art in FEST and not neu['schluessel']:
         raise Fehler(f'Für {ARTEN[art]} bitte den API-Schlüssel eingeben.')
@@ -510,6 +515,11 @@ def _konfig() -> dict | None:
     return cfg if isinstance(cfg, dict) else None
 
 
+def _grenze(cfg: dict) -> int:
+    g = cfg.get('grenze')
+    return g if isinstance(g, int) and g > 0 else 0
+
+
 def _anbieter(cfg: dict) -> dict:
     return {a['id']: a for a in cfg.get('anbieter', []) if isinstance(a, dict) and 'id' in a}
 
@@ -526,7 +536,23 @@ def _zaehlen(mid: str, eilig: bool) -> bool:
     return True
 
 
-def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None) -> None:
+def monat_zaehlen(grenze: int, now: float | None = None) -> bool:
+    """KI-Anfrage im Monat zählen (STATE/monat.json, 0644, nur die Zahl; der Nachrichten-Dienst liest sie für die Warn-E-Mail).
+    False, wenn die Monatsgrenze erreicht ist (0 = ohne Grenze)."""
+    m = grenzen_mod.monat(now)
+    with _SPERRE:
+        try:
+            d = json.loads((STATE / 'monat.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        n = int(d.get('anzahl') or 0) if isinstance(d, dict) and d.get('monat') == m else 0
+        if grenze > 0 and n >= grenze:
+            return False
+        _schreiben(STATE / 'monat.json', {'monat': m, 'anzahl': n + 1}, 0o644)
+    return True
+
+
+def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0) -> None:
     """Einen Auftrag bearbeiten: prüfen, den Anbieter fragen, Ergebnis schreiben, Auftrag löschen."""
     eilig = name.startswith(EIL)
     try:
@@ -555,6 +581,8 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
         grund = 'Der KI-Dienst war zu lange beschäftigt; bitte später erneut versuchen.'
     elif not _zaehlen(mid, eilig):
         grund = 'Zu viele KI-Anfragen in kurzer Zeit; bitte später erneut versuchen.'
+    elif not monat_zaehlen(grenze):
+        grund = grenzen_mod.voll_text('ki', grenze)
     else:
         grund = ''
     if grund:
@@ -594,7 +622,7 @@ def abarbeiten(hoechstens: int = 1, http=None) -> int:
         if n >= hoechstens:
             break
         n += 1
-        _einer(anbieter, mid, ordner, name, alter, http)
+        _einer(anbieter, mid, ordner, name, alter, http, _grenze(cfg))
     return n
 
 
@@ -650,7 +678,7 @@ class Verteiler:
                     continue
             if eilig and a is not None:
                 self.eil_zuletzt[aid] = now
-            t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http), daemon=True)
+            t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http, _grenze(cfg)), daemon=True)
             self.laufend[k] = (aid, t)
             t.start()
             n += 1

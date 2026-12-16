@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.138
+
+- **Monatsgrenze für Briefe (Letterxpress)** (Wunsch des Nutzers 16.12.2026): Die Grenze kommt aus der Basis (Einrichtung → Verbindungen → Monatsgrenzen) mit der Verbindung `letterxpress`. Live verschickte Briefe des Kalendermonats zählen (`Letterxpress::imMonat`); ist die Grenze erreicht, lehnt die Kasse den Versand ab (Rechnung lässt sich drucken). Ab dem eingestellten Anteil und bei 100 % je einmal eine E-Mail an die Adresse aus der Basis, ohne Rechnungs- oder Patientendaten (`Letterxpress::warnen`, Merker in `settings`). Testmodus zählt nicht. Ein zweiter Versand derselben Rechnung zählt nur einmal. Test `tests/letterxpress.php`. Nicht mit echtem Letterxpress geprüft.
+
 ## 2.3.4-beta.137
 
 - **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.
