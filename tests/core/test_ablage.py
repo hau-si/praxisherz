@@ -1014,6 +1014,29 @@ class Ki(Verbindungen):
         self.ki._einer({}, 'zeit', self.aus, 'eil-20261212-1203-fehlt', 0)
         self.assertFalse((self.aus / 'eil-20261212-1203-fehlt.ergebnis').exists())
 
+    def test_ausgelastet_retry_after(self):
+        """IONOS & Co.: bei 429/529 so lange warten, wie „Retry-After“ sagt, und erneut fragen; bleibt es ausgelastet, Meldung mit „beschäftigt“."""
+        antworten, geschlafen = [(429, b'{}', 2.0), (529, b'{"error": {"code": "server_overloaded"}}', 1.0)], []
+        normal = self.http('Fertig.')
+
+        def http(url, kopf, koerper, zeit):
+            return antworten.pop(0) if antworten else normal(url, kopf, koerper, zeit)
+        with mock.patch.object(self.ki, '_schlafen', geschlafen.append):
+            self.assertEqual(self.ki.fragen({**self.LOKAL, 'id': 'a1'}, {'art': 'text', 'anweisung': 'x', 'text': 'y'}, http=http), 'Fertig.')
+            self.assertEqual(geschlafen, [2.0, 1.0])
+            geschlafen.clear()
+            with self.assertRaises(self.ki.Fehler) as f:
+                self.ki.fragen({**self.LOKAL, 'id': 'a1'}, {'art': 'text', 'anweisung': 'x', 'text': 'y'}, http=lambda *a: (429, b'{}', 1.0))
+            self.assertIn('beschäftigt', str(f.exception))
+            self.assertEqual(len(geschlafen), self.ki.WIEDERHOLEN)
+            geschlafen.clear()
+            # eiliger Auftrag (Telefon): lange Wartezeit wird nicht abgewartet
+            with self.assertRaises(self.ki.Fehler):
+                self.ki.fragen({**self.LOKAL, 'id': 'a1'}, {'art': 'text', 'anweisung': 'x', 'text': 'y'}, http=lambda *a: (429, b'{}', 30.0), zeit=self.ki.EIL_ZEIT)
+            self.assertEqual(geschlafen, [])
+        self.assertEqual(self.ki._warten_kopf('1.5'), 1.5)
+        self.assertIsNone(self.ki._warten_kopf('Wed, 21 Oct 2026 07:28:00 GMT'))
+
     def test_pruefen(self):
         with mock.patch.object(self.ki, '_http', self.http('bereit')):
             st = self.request({'action': 'pruefen', 'art': 'ki', 'id': self.lokal})

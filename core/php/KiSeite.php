@@ -114,6 +114,7 @@ final class KiSeite {
             . V::h(array_key_first(self::IONOS_TEXT)) . ' und ' . V::h(array_key_first(self::IONOS_TON)) . '.</p>'
             . V::input('plaetze', 'Gleichzeitige Anfragen (1 bis 8)', 'number', (string)max(1, (int)($a['plaetze'] ?? 1)), 'min="1" max="8" required title="Ein eigener KI-Server schafft meist nur eine Anfrage auf einmal, mit genug Grafikspeicher auch zwei; externe Dienste mehrere. So viele Gespräche kann die KI am Telefon auch gleichzeitig führen."')
             . V::input('schluessel', 'API-Schlüssel', 'password', '', 'autocomplete="new-password" placeholder="' . ($gesetzt ? 'gespeichert – leer lassen für unverändert' : 'bei eigenem Server oft nicht nötig') . '"')
+            . '<p class="hint">Bei IONOS hier den Token-Wert (das lange Geheimnis) eintragen, nicht die Token-ID.</p>'
             . ($gesetzt ? '<label class="check"><input type="checkbox" name="schluessel_entfernen" value="1"> Gespeicherten Schlüssel entfernen</label>' : '')
             . '<details class="how"><summary>Datenschutz-Hinweise für externe Dienste</summary><p>' . V::h(self::WARNUNG) . '</p></details>'
             . '<label class="check"><input type="checkbox" name="datenschutz" value="1"> Ich habe die Datenschutz-Hinweise gelesen und die Voraussetzungen geprüft '

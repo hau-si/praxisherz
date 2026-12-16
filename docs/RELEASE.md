@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.331
+
+- **KI-Dienst ausgelastet (HTTP 429/529):** `ki.py` wartet nach der Vorgabe „Retry-After“ (sonst kurz) und fragt bis zu `WIEDERHOLEN` = 3-mal erneut, höchstens `WARTEN_MAX` = 20 s bzw. ein Drittel der Zeit des Auftrags (eilige Aufträge am Telefon warten also kaum). Bleibt der Dienst ausgelastet, bekommt das Modul eine Meldung mit „beschäftigt“ (= später erneut, kein Fehlversuch). Anlass: Grenzen von IONOS (5 Anfragen je Sekunde und Modell). Nicht gegen echtes IONOS geprüft.
+- Einrichtung → Verbindungen → KI: Hinweis unter dem Schlüsselfeld, dass bei IONOS der Token-Wert gehört, nicht die Token-ID (Frage des Nutzers 16.12.2026).
+
 ## 0.22.0-beta.330
 
 - **IONOS-Modelle vorbelegt** (Wunsch des Nutzers 16.12.2026): Einrichtung → Verbindungen → KI schlägt bei IONOS eine Auswahl vor (`KiSeite::IONOS_TEXT`: `mistralai/Mistral-Small-24B-Instruct` = Vorgabe, `meta-llama/Llama-3.3-70B-Instruct`, `Qwen/Qwen3.5-397B-A17B`, `Qwen/Qwen3.5-9B`; `KiSeite::IONOS_TON`: `openai/whisper-large-v3`), als Vorschlagsliste (`datalist`, eigener Eintrag bleibt möglich). Wahl „IONOS“ füllt leere Felder (`core.js`), leere Felder bekommen beim Speichern die Vorgaben (`KiSeite::ionosVorgaben`). Bewusst nicht vorgeschlagen: Code-, Bild-, OCR-, Embedding- und Reasoning-Modelle. Nur die Schreibweise `Qwen/Qwen3.5-397B-A17B` hat der Nutzer bestätigt; die anderen Namen folgen demselben Muster „Hersteller/Modell“ und sind **nicht gegen IONOS geprüft** (mit „Prüfen“ beim Anbieter testen).

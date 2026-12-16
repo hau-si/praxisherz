@@ -242,13 +242,23 @@ class _OhneUmleitung(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _http(url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple[int, bytes]:
+def _warten_kopf(wert: object) -> float | None:
+    """Kopf „Retry-After“ in Sekunden (nur Zahlen; ein Datum nimmt kein KI-Dienst, den Praxisherz kennt)."""
+    try:
+        w = float(str(wert).strip())
+    except (TypeError, ValueError):
+        return None
+    return w if 0 <= w <= 3600 else None
+
+
+def _http(url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple:
+    """Liefert (HTTP-Status, Körper, Wartezeit aus „Retry-After“ oder None)."""
     req = urllib.request.Request(url, data=koerper, method='POST', headers={**kopf, 'User-Agent': AGENT, 'Accept': 'application/json'})
     try:
         with urllib.request.build_opener(_OhneUmleitung).open(req, timeout=zeit) as r:
-            return r.status, r.read(MAX_ANTWORT + 1)[:MAX_ANTWORT]
+            return r.status, r.read(MAX_ANTWORT + 1)[:MAX_ANTWORT], None
     except urllib.error.HTTPError as e:
-        return e.code, e.read(MAX_ANTWORT)
+        return e.code, e.read(MAX_ANTWORT), _warten_kopf(e.headers.get('Retry-After') if e.headers else None)
     except (OSError, ValueError) as e:
         raise Fehler(f'KI-Dienst nicht erreichbar: {str(getattr(e, "reason", e))[:150]}') from None
 
@@ -282,6 +292,32 @@ def _json(roh: bytes) -> object:
         return None
 
 
+# Ausgelastet: 429 = eigene Grenze beim Anbieter (z. B. IONOS 5 Anfragen je Sekunde und Modell), 529 = Dienst überlastet.
+# Dann so lange warten, wie der Anbieter in „Retry-After“ sagt, und erneut fragen – höchstens WIEDERHOLEN-mal und nie länger als
+# WARTEN_MAX Sekunden insgesamt (bzw. ein Drittel der Frist eines eiligen Auftrags, damit ein Anrufer nicht zu lange wartet).
+AUSGELASTET = (429, 529)
+WIEDERHOLEN = 3
+WARTEN_MAX = 20
+_schlafen = time.sleep
+
+
+def _rufen(http, url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple[int, bytes]:
+    gewartet, grenze = 0.0, min(WARTEN_MAX, zeit / 3)
+    for versuch in range(WIEDERHOLEN + 1):
+        r = http(url, kopf, koerper, zeit)
+        code, roh = r[0], r[1]
+        if code not in AUSGELASTET or versuch == WIEDERHOLEN:
+            break
+        warten = r[2] if len(r) > 2 and r[2] is not None else 1.0
+        if gewartet + warten > grenze:
+            break
+        _schlafen(warten)
+        gewartet += warten
+    if code in AUSGELASTET:
+        raise Fehler(f'Der KI-Dienst ist gerade ausgelastet und damit beschäftigt (HTTP {code}); bitte später erneut versuchen.')
+    return code, roh
+
+
 def _kopf(a: dict) -> dict:
     return {'Authorization': 'Bearer ' + a['schluessel']} if a.get('schluessel') else {}
 
@@ -300,7 +336,7 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
             teile += f'--{grenze}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{wert}\r\n'.encode()
         teile += f'--{grenze}\r\nContent-Disposition: form-data; name="file"; filename="aufnahme.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
         teile += (ton or b'') + f'\r\n--{grenze}--\r\n'.encode()
-        code, roh = http(basis(a) + '/audio/transcriptions', {**_kopf(a), 'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile, frist['ton'])
+        code, roh = _rufen(http, basis(a) + '/audio/transcriptions', {**_kopf(a), 'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile, frist['ton'])
         d = _json(roh)
         if code != 200 or not isinstance(d, dict) or not isinstance(d.get('text'), str):
             raise Fehler(f'Umwandeln in Text fehlgeschlagen (HTTP {code}){_fehlertext(d)}')
@@ -313,10 +349,10 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
             # OpenAI nimmt die Vorgabe nur an, wenn das Wort „JSON“ im Text der Anfrage steht – die Anweisung allein zählt dafür nicht.
             body['input'] = JSON_HINWEIS + '\n\n' + job['text']
             body['text'] = {'format': {'type': 'json_object'}}
-        code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+        code, roh = _rufen(http, basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         if code == 400 and job.get('json'):     # Vorgabe abgelehnt: noch einmal ohne, die Anweisung verlangt das JSON-Objekt ohnehin
             del body['text']
-            code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+            code, roh = _rufen(http, basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         d = _json(roh)
         t = antwort_text(d)
     else:
@@ -324,10 +360,10 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
         if job.get('json'):
             body['response_format'] = {'type': 'json_object'}
             body['temperature'] = 0
-        code, roh = http(basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+        code, roh = _rufen(http, basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         if code == 400 and job.get('json'):     # manche Server kennen die Vorgabe „JSON“ nicht: noch einmal ohne
             del body['response_format']
-            code, roh = http(basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+            code, roh = _rufen(http, basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         d = _json(roh)
         try:
             t = d['choices'][0]['message']['content']
