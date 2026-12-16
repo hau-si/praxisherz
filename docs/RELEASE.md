@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.349
+
+- **Fertige VM: Bau hing bei der Installation des Gastagenten** (Bau nach beta.348 stand minutenlang bei `praxisherz-gastdienste`): Die Gastdienste werden
+  nicht mehr beim Bauen installiert, sondern beim ersten Start der VM mit Netz durch `praxisherz-gastdienste.service` – nach der Installation von Praxisherz,
+  ohne Start oder Anmeldung aufzuhalten, je nach Virtualisierung (`systemd-detect-virt`): KVM/QEMU (Synology VMM, Proxmox) `qemu-guest-agent`, Hyper-V
+  `linux-cloud-tools-virtual`; apt höchstens 10 Minuten, bei Fehlschlag erneut beim nächsten Start. `--network` beim Bauen entfällt wieder.
+  Test `vm/tests/test_vm.py`; nicht gebaut.
+
 ## 0.22.0-beta.348
 
 - **Fertige VM: Bau brach weiter ab** (auch mit `--network`: „Temporary failure resolving archive.ubuntu.com“): `/etc/resolv.conf` des Cloud-Abbilds zeigt
