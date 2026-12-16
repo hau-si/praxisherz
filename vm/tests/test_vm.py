@@ -77,7 +77,7 @@ class Dateien(unittest.TestCase):
         # in VirtualBox/VMware extrem langsam oder hängt (Meldung des Nutzers 16.12.2026, Start bei 434 s, „Starting systemd-journald“).
         self.assertIn('console=ttyS0', s)
         self.assertIn('update-grub', s)
-        for teil in ('--truncate /etc/machine-id', 'rm -f /etc/ssh/ssh_host_*', 'passwd -l praxisadmin', 'qemu-guest-agent', 'linux-cloud-tools-virtual', 'gpgv', '[ -z "${GITHUB_ACTIONS:-}" ]'):
+        for teil in ('--truncate /etc/machine-id', 'rm -f /etc/ssh/ssh_host_*', 'passwd -l praxisadmin', 'virt-customize -a vm.qcow2 --network', 'qemu-guest-agent', 'linux-cloud-tools-virtual', 'gpgv', '[ -z "${GITHUB_ACTIONS:-}" ]'):
             self.assertIn(teil, s)
 
 

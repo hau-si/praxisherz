@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.347
+
+- **Fertige VM: Bau brach ab** (Workflow „Fertige VM“ nach beta.346: „Unable to locate package qemu-guest-agent“): `virt-customize` startet seine
+  Hilfs-VM ohne Netz, `apt-get update` lief daher ins Leere. Jetzt mit `--network`. Test `vm/tests/test_vm.py`.
+
 ## 0.22.0-beta.346
 
 - **Erster Admin direkt im Browser, ohne Ubuntu-Anmeldung und ohne Code** (Wunsch des Nutzers 17.12.2026: „erstanmeldung muss direkt funktionieren, auch ohne
