@@ -56,6 +56,7 @@ class Verteilen(unittest.TestCase):
             t = Path(t)
             with mock.patch.object(v, '_write') as w, mock.patch.object(v, 'registry', return_value=MODS), mock.patch.object(v, '_group_exists', return_value=True), \
                     mock.patch.object(v, 'CHOWN', False), mock.patch.object(v, 'KEYS', Path('/nonexistent-keys')), mock.patch.object(v, 'ETC', t / 'etc'), \
+                    mock.patch.object(v, 'ARBEITSPLATZ_SPOOL', t / 'spool'), \
                     mock.patch.object(v, 'save'), mock.patch.object(Path, 'exists', return_value=True), mock.patch.object(v, 'geraet_verteilen'):
                 v.distribute(config)
                 self.geraet_module = v._geraet_module(config)
@@ -67,7 +68,9 @@ class Verteilen(unittest.TestCase):
         # GDT: keine FHIR-Zugangsdaten, nur die Wahl
         self.assertNotIn('t2med', out['kasse.json'])
         self.assertNotIn('t2med_geraet', out['kasse.json'])
-        self.assertEqual(out['kasse.json']['t2med_zugang'], {'weg': 'gdt', 'aufruf': False, 'ohne': False})
+        self.assertEqual({k: x for k, x in out['kasse.json']['t2med_zugang'].items() if k != 'ordner'}, {'weg': 'gdt', 'aufruf': False, 'ohne': False})
+        self.assertEqual(Path(out['kasse.json']['t2med_zugang']['ordner']).name, 'kasse')   # Ergebnisordner des GDT-Wegs
+        self.assertNotIn('ordner', out['sono.json']['t2med_zugang'])
         # FHIR ohne Aufruf mit Freigabe: Verbindung und Zugangstoken
         self.assertIn('t2med', out['sono.json'])
         self.assertIn('t2med_geraet', out['sono.json'])

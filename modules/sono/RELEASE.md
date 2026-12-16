@@ -1,5 +1,10 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.37
+
+- **GDT-Weg zu T2med:** Steht Sono auf GDT, öffnen die GDT-Geräte in T2med Sono mit dem Patienten (`Start::ausGdt`). Beim Abschließen geht der Befund (Text mit Diagnosen und Procedere als Zeilen, PDF als Anhang) als GDT-Ergebnis zurück (`Uebertragung::gdtSenden`). Diagnosen gehen bei GDT nur als Text, nicht als eigene Diagnose in T2med.
+- Braucht Basis 0.22.0-beta.321 (core_api 9) und den Agent 2.10.0. Nur mit Tests geprüft, nicht mit T2med, nicht unter Windows, nicht auf der VM.
+
 ## 0.1.0-beta.36
 
 - **Aufruf aus T2med über `praxisherz://?aktion=sono`, `sono-archiv` und `sono-schnell-1` bis `-3` (Rückmeldung von T2med vom 15.12.2026)** statt eigener Schemata; Bezeichnungen der Schnellstarts neutral. Braucht Basis 0.22.0-beta.316. Nur mit Tests geprüft.

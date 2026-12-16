@@ -217,7 +217,7 @@ final class Ansicht {
         $mehr = '';
         if ($status !== 'papierkorb' && $d['p_stand'] === 'ki' && in_array('patient', Dokumente::unsicher($d), true)) $mehr .= '<span class="tag warn" title="Die KI war sich beim Patienten nicht sicher. Bitte mit dem Dokument vergleichen.">bitte prüfen</span>';
         $suchen = $darf && Akte::an() && $d['p_nachname'] !== '' && $d['p_geb'] !== '' && $d['p_stand'] !== 'gefunden';
-        if ($suchen && $hindernis === '') $mehr .= self::form('patient-suchen', $id, '<button class="button ' . ($d['p_stand'] === 'mehrdeutig' ? 'secondary' : 'primary') . ' mit-icon">' . self::ico('suche') . 'In T2med suchen</button>', 'inline');
+        if ($suchen && $hindernis === '') $mehr .= self::form('patient-suchen', $id, '<button class="button ' . ($d['p_stand'] === 'mehrdeutig' ? 'secondary' : 'primary') . ' mit-icon">' . self::ico('suche') . (Akte::gdt($k) ? 'Für T2med übernehmen' : 'In T2med suchen') . '</button>', 'inline');
         $auf = $name === '' && $d['art'] !== 'werbung' && in_array($status, ['offen', 'vidiert'], true);
         if ($darf) $mehr .= '<button type="button" class="button secondary mit-icon" data-dk-pkauf aria-expanded="' . ($auf ? 'true' : 'false') . '">' . self::ico('bearbeiten') . ($name === '' ? 'Patient eintragen' : 'Patient ändern') . '</button>';
         // Mülltonne rechts: Patient vom Dokument nehmen (leeres Formular „patient“ = entfernt; danach kann neu gewählt werden)

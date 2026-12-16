@@ -47,7 +47,7 @@ foreach (glob("$wurzel/modules/*/public/index.php") as $router) {
     $senden = strpos($text, 'PraxisherzDatei::senden(');
     pruefe($senden !== false, "$id: Dateien nicht über PraxisherzDatei");
     pruefe(!str_contains($text, "header('Cache-Control: private, max-age=3600');\n        readfile(\$file);"), "$id: alte Dateiauslieferung");
-    pruefe(preg_match('/^core_api = "[678]"$/m', (string)file_get_contents(dirname($router, 2) . '/module.toml')) === 1, "$id: core_api 6, 7 oder 8 fehlt");
+    pruefe(preg_match('/^core_api = "[6-9]"$/m', (string)file_get_contents(dirname($router, 2) . '/module.toml')) === 1, "$id: core_api 6 bis 9 fehlt");
     // Vor dem Datei-Zweig nur das Laden der Modulhilfe, keine Rechte- oder Datenprüfung
     $davor = substr($text, 0, (int)$senden);
     $nachTry = substr($davor, (int)strrpos($davor, "\ntry {\n"));

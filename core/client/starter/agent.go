@@ -6,7 +6,8 @@ package main
 //   - Aufrufe aus T2med (URL-Schema praxisherz://) und client.json für den Startermodus,
 //   - Zertifizierungsstelle von Praxisherz (vertrauenswürdig für alle Benutzer),
 //   - virtuelle Drucker der Module.
-// Aufträge gibt es nur in festen Arten; zurzeit „gdt“ (Akte in T2med öffnen: Datei in den festen GDT-Ordner schreiben).
+// Aufträge gibt es nur in festen Arten: „gdt“ (Akte in T2med öffnen: Datei in den festen GDT-Ordner schreiben) und „gdt2“
+// (Ergebnis eines Moduls auf dem GDT-Weg: GDT-Datei und PDF in denselben Ordner, gdt.go).
 // Der Agent startet keine Befehle aus Praxisherz und schreibt nur in seine eigenen Ordner.
 
 import (
@@ -49,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.9.1"
+const version = "2.10.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -72,7 +73,8 @@ type Soll struct {
 	Drucker           []Drucker `json:"drucker"`
 	CA                string    `json:"ca"`
 	GDT               struct {
-		Ordner string `json:"ordner"`
+		Ordner  string    `json:"ordner"`
+		Geraete Zuordnung `json:"geraete"` // Auftragsdatei von T2med (T2MD<PHxx>.gdt) → Aktion (GDT-Weg, gdt.go)
 	} `json:"gdt"`
 	// Karte: Anmeldung mit Mitarbeiterkarte eingeschaltet (der Agent beobachtet dann den Kartenleser, karte.go).
 	Karte struct {
@@ -370,7 +372,7 @@ func Anmelden(ordner string, client *http.Client) (AgentConfig, error) {
 	return ac, nil
 }
 
-// anfrage schickt JSON und liest JSON (höchstens 1 MB); Fehlermeldungen des Servers werden weitergegeben.
+// anfrage schickt JSON und liest JSON (höchstens 48 MB: Ergebnisse auf dem GDT-Weg tragen PDFs); Fehlermeldungen des Servers werden weitergegeben.
 func anfrage(client *http.Client, method, adresse, auth string, body []byte, ziel any) error {
 	req, err := http.NewRequest(method, adresse, bytes.NewReader(body))
 	if err != nil {
@@ -384,7 +386,7 @@ func anfrage(client *http.Client, method, adresse, auth string, body []byte, zie
 		return fmt.Errorf("der Server ist nicht erreichbar: %w", err)
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 48<<20))
 	if resp.StatusCode != http.StatusOK {
 		var e struct {
 			Error string `json:"error"`
@@ -495,6 +497,8 @@ func (a *Agent) ausfuehren(auf Auftrag) (bool, string) {
 			return false, "GDT-Auftrag ungültig"
 		}
 		return a.gdtSchreiben(d.Datei, d.Inhalt)
+	case "gdt2":
+		return a.gdtErgebnisSchreiben(auf.Daten)
 	}
 	return false, "unbekannte Auftragsart"
 }
@@ -617,6 +621,18 @@ func (a *Agent) angleichen(s *Soll) error {
 	}
 	if len(s.Aktionen) > 0 {
 		neu := map[string]any{"server_url": s.ServerAdresse, "launcher_key": s.StarterSchluessel, "certificate_sha256": a.cfg.CertSHA256, "aktionen": s.Aktionen}
+		geraete := map[string]string{}
+		for datei, aktion := range s.GDT.Geraete {
+			if gdtAuftragRe.MatchString(datei) && aktionRe.MatchString(aktion) {
+				geraete[datei] = aktion
+			}
+		}
+		if len(geraete) > 0 {
+			neu["gdt"] = geraete
+		}
+		if platzRe.MatchString(a.ac.ID) {
+			neu["arbeitsplatz"] = a.ac.ID // keine Zugangsdaten: damit kommen Ergebnisse auf dem GDT-Weg an diesen PC zurück
+		}
 		if s.StarterSchluessel == "" {
 			neu["launcher_key"] = a.cfg.StarterSchluessel
 		}

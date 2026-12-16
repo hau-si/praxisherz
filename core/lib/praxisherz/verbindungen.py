@@ -548,6 +548,15 @@ def distribute(config: dict) -> list[str]:
         zugang = zugang_von(config, mid)
         if 't2med' in ids or 't2med_geraet' in ids:
             out['t2med_zugang'] = {k: zugang[k] for k in ('weg', 'aufruf', 'ohne')}
+            if zugang['weg'] == 'gdt':
+                # GDT-Weg: Ergebnisse (Satzart 6310 mit PDF) legt das Modul in seinen Ordner unter /var/spool/praxisherz/arbeitsplatz,
+                # die Basis (Gruppe ph-core) gibt sie dem Agent des Arbeitsplatzes (wie die Hinweise der Verbindung „arbeitsplatz“).
+                try:
+                    ARBEITSPLATZ_SPOOL.mkdir(mode=0o755, parents=True, exist_ok=True)
+                    _eigener_ordner(ARBEITSPLATZ_SPOOL / mid, group, 'ph-core' if CHOWN and _group_exists('ph-core') else None)
+                    out['t2med_zugang']['ordner'] = str(ARBEITSPLATZ_SPOOL / mid)
+                except (Fehler, OSError) as e:
+                    notes.append(f'{mid}: Ordner für GDT-Ergebnisse nicht anlegbar ({getattr(e, "strerror", None) or e})')
         if 't2med' in ids and config['t2med'] and zugang['weg'] == 'fhir':
             out['t2med'] = config['t2med']
         if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet') and zugang['ohne']:

@@ -165,6 +165,7 @@ type bitmapInfoHeader struct {
 
 // trayZustand: alles, was das Fenster zum Zeichnen braucht.
 type trayZustand struct {
+	gdtTakt int // zählt die Zeitgeber-Takte für das Nachsehen nach GDT-Aufträgen
 	ordner  string
 	hwnd    uintptr
 	mutex   uintptr
@@ -356,6 +357,9 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		if wparam == 2 {
 			schutzTakt()
 			anrufTakt()
+			if t.gdtTakt++; t.gdtTakt%2 == 0 { // GDT-Aufträge von T2med: jede Sekunde nachsehen, Arbeit im Hintergrund
+				go gdtPruefen(t.ordner, neuePlattform(t.ordner).GDTOrdner())
+			}
 			return 0
 		}
 		t.aktualisieren()

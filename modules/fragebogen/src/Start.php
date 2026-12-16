@@ -81,6 +81,28 @@ final class Start {
     }
 
     /**
+     * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient aus der Datei, Kontext „gdt-…“ ohne Token, 24 Stunden gültig
+     * (so lange nimmt die Basis das Ergebnis für diesen Auftrag an). Keine Kontaktdaten (GDT liefert sie nicht mit).
+     */
+    public static function ausGdt(\PraxisherzModul $k, array $eingabe, string $host, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
+        $g = \PraxisherzGdt::anlegen($k, Speicher::$data, $eingabe, $jetzt);
+        $p = $g['patient'];
+        $patient = ['pid' => '', 'nummer' => $p['nummer'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
+            'geschlecht' => Boegen::geschlecht((string)$p['geschlecht']), 'gdt' => true];
+        $code = bin2hex(random_bytes(32));
+        $pdo = Speicher::pdo();
+        $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
+        $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);
+        $pdo->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
+            ->execute([$g['kontext'], (string)json_encode($patient, JSON_UNESCAPED_UNICODE), '', $jetzt + \PraxisherzGdt::GUELTIG]);
+        $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 0)')
+            ->execute([hash('sha256', $code), $g['kontext'], $jetzt + self::GUELTIG, ($eingabe['aktion'] ?? '') === self::AKTION_SCORES ? 'scores' : '']);
+        return ['url' => 'https://' . $host . fb_basis() . '/#launch=' . $code . '&m=fragebogen'];
+    }
+
+    /**
      * Kontext aus der Anmeldung ohne Aufruf aus der Akte merken (ohne Token: das kurzlebige Zugangstoken der Basis wird bei jedem Lauf
      * frisch gelesen), höchstens 4 Stunden wie ein Aufruf aus T2med. Liefert den Patienten mit „kontext“ wie patient().
      */

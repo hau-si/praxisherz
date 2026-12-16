@@ -64,6 +64,26 @@ final class Akte {
         return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
     }
 
+    /** Ist der Zugang „GDT“ gewählt (Einrichtung → T2med → Zugang je Modul)? */
+    public static function gdt(\PraxisherzModul $k): bool { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k); }
+
+    /**
+     * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient aus der Datei, Kontext „gdt-…“ ohne Token. Der Akteneintrag geht danach
+     * als Ergebnis des Geräts an T2med zurück (schreiben()).
+     */
+    public static function ausGdt(array $eingabe, \PraxisherzModul $k, string $host, ?int $jetzt = null, string $ziel = 'akte'): array {
+        $jetzt ??= time();
+        if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
+        $g = \PraxisherzGdt::anlegen($k, Anlage::$data, $eingabe, $jetzt);
+        $p = $g['patient'];
+        self::aufraeumen($jetzt);
+        $code = bin2hex(random_bytes(32));
+        $start = ['kontext' => $g['kontext'], 'basis' => '', 'token' => '', 'ziel' => $ziel === 'sms' ? 'sms' : 'akte', 'bis' => $jetzt + self::START_GUELTIG,
+            'patient' => ['id' => '', 'nummer' => $p['nummer'], 'vorname' => $p['vorname'], 'nachname' => $p['nachname'], 'geburt' => $p['geburtsdatum'], 'telefone' => $p['telefon'] !== '' ? [$p['telefon']] : []]];
+        self::dateiSchreiben(self::ordner() . '/start-' . hash('sha256', $code) . '.json', $k->verschluesseln((string)json_encode($start), 'akte'));
+        return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
+    }
+
     /** Unter PHP-FPM nach dem Senden der Antwort ausführen, sonst (Tests, Kommandozeile) sofort. */
     private static function nachDerAntwort(\Closure $laden): void {
         if (PHP_SAPI !== 'fpm-fcgi' || !function_exists('fastcgi_finish_request')) { $laden(); return; }
@@ -301,10 +321,17 @@ final class Akte {
      */
     public static function schreibenOhneAkte(\PraxisherzModul $k, T2med $t2med, string $id, array $v, array $treffer, string $nummer, string $text, string $kuerzel, ?int $jetzt = null, ?array $gewaehlt = null): void {
         $jetzt ??= time();
-        if (!self::ohneAkteAn()) throw new \InvalidArgumentException('Einträge ohne Aufruf aus der Akte sind ausgeschaltet (Telefon → Einstellungen → Antworttexte).');
+        if (!self::gdt($k) && !self::ohneAkteAn()) throw new \InvalidArgumentException('Einträge ohne Aufruf aus der Akte sind ausgeschaltet (Telefon → Einstellungen → Antworttexte).');
         $p = self::ohneAkteTreffer($v, $treffer, $gewaehlt);
         if ($p === null || ltrim(trim((string)$p['nummer']), '0') !== ltrim(trim($nummer), '0'))
             throw new \InvalidArgumentException('Der Patient ist im Telefonbuch nicht eindeutig. Bitte die Akte in T2med öffnen und „Akteneintrag aus Telefon“ klicken.');
+        if (self::gdt($k)) {
+            // Zugang „GDT“: als Ergebnis ohne Auftrag nach Patientennummer (an den PC, der als nächster fragt)
+            \PraxisherzGdt::senden($k, self::AKTION, ['nummer' => (string)$p['nummer'], 'nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt']],
+                self::eintragText($text), '', 'Telefon', '', $jetzt);
+            Vorgaenge::akteVermerken($k, $id, $jetzt);
+            return;
+        }
         $zugang = method_exists($k, 't2medZugang') ? $k->t2medZugang(60) : null;
         if (!is_array($zugang)) throw new \RuntimeException('Die Anmeldung ohne Aufruf aus der Akte ist nicht eingerichtet (Einrichtung → T2med).');
         $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
@@ -322,9 +349,15 @@ final class Akte {
         if (!self::passtZu($v, $s['patient'], $gewaehlt)) throw new \InvalidArgumentException($gewaehlt !== null
             ? 'In T2med ist ein anderer Patient geöffnet als der gewählte (Patientennummer). Bitte die richtige Akte öffnen und erneut aufrufen.'
             : 'In T2med ist ein anderer Patient geöffnet (Name oder Geburtsdatum passen nicht). Bitte die richtige Akte öffnen und erneut aufrufen.');
+        $text = self::eintragText($text);
+        if (class_exists('PraxisherzGdt') && \PraxisherzGdt::istKontext((string)$s['kontext'])) \PraxisherzGdt::ablegen($k, Anlage::$data, (string)$s['kontext'], $text, '', 'Telefon', $jetzt);
+        else $t2med->eintragSchreiben((string)$s['basis'], (string)$s['kontext'], (string)$s['token'], $kuerzel, $text, $jetzt);
+        Vorgaenge::akteVermerken($k, $id, $jetzt);
+    }
+
+    private static function eintragText(string $text): string {
         $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
         if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Der Akteneintrag fehlt oder ist länger als 2000 Zeichen.');
-        $t2med->eintragSchreiben((string)$s['basis'], (string)$s['kontext'], (string)$s['token'], $kuerzel, $text, $jetzt);
-        Vorgaenge::akteVermerken($k, $id, $jetzt);
+        return $text;
     }
 }

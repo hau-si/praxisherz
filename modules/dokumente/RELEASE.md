@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.20
+
+- **GDT-Weg zu T2med:** Steht Dokumente auf GDT, sucht das Modul nicht in T2med; „Für T2med übernehmen“ braucht die Patientennummer (aus dem Telefonbuch oder von Hand). Die Ablage geht als GDT-Ergebnis mit PDF und Eintrag an T2med (`Akte::ablegen`), am Arbeitsplatz, an dem sie ausgelöst wurde.
+- Braucht Basis 0.22.0-beta.321 (core_api 9) und den Agent 2.10.0. Nur mit Tests geprüft, nicht mit T2med, nicht unter Windows, nicht auf der VM.
+
 ## 0.1.0-beta.19
 
 - **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Patient aus dem Telefonbuch als blaue Karte „Telefonbuch“; mit Patientennummer öffnet ein Klick auf das linke Feld oder den Namen die Akte (der eigene Knopf „Akte öffnen“ entfällt). Neu: Mülltonne rechts nimmt den Patienten vom Dokument. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.

@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.72
+
+- **GDT-Weg zu T2med:** Steht der Fragebogen auf GDT, öffnen die GDT-Geräte in T2med den Fragebogen bzw. die Scores mit dem Patienten (`Start::ausGdt`). Ausgefüllte Bögen (Text und PDF) und Scores gehen als GDT-Ergebnis nach Patientennummer zurück (`Uebertragung::gdtAblegen`, `Mappe::gdtAblegen`), auch bei automatischer Ablage. Kontaktdaten schreibt der GDT-Weg nicht zurück.
+- Braucht Basis 0.22.0-beta.321 (core_api 9) und den Agent 2.10.0. Nur mit Tests geprüft, nicht mit T2med, nicht unter Windows, nicht auf der VM.
+
 ## 0.1.0-beta.71
 
 - **Aufruf aus T2med über `praxisherz://?aktion=fragebogen` bzw. `aktion=fragebogen-scores` (Rückmeldung von T2med vom 15.12.2026)** statt eigener Schemata. Braucht Basis 0.22.0-beta.316. Nur mit Tests geprüft.

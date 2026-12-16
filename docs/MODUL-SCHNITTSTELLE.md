@@ -697,3 +697,33 @@ und enthält nie Patientendaten. Beim Import gilt „alles oder nichts“; über
 - **Ausgabe:** Text für Akteneintrag und Zwischenablage mit Platzhaltern `{{titel}}`, `{{datum}}`, `{{ergebnis}}`, `{{stufe}}` (erstes Ergebnis), `{{angaben}}`
   (alle Antworten), `{{alter}}`, `{{geschlecht}}`, `{{patient}}`, `{{<kennung>}}` (Antwort bzw. Ergebnis), `{{<kennung>.stufe}}` und `{{kommentar}}` (freier Kommentar beim
   Ausfüllen, höchstens 500 Zeichen; ohne diesen Platzhalter steht er als Zeile „Kommentar: …“ am Ende).
+
+## GDT-Weg zu T2med (core_api 9, Basis ab 0.22.0-beta.321)
+
+Unter Einrichtung → T2med → Zugang je Modul wählt die Praxis je Modul FHIR oder GDT. Bei GDT bekommt das Modul in der Verbindung
+`t2med_zugang` die Felder `weg = "gdt"` und `ordner` (Ergebnisordner `/var/spool/praxisherz/arbeitsplatz/<modul>`, Gruppe des Moduls,
+von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`). Kein `t2med`/`t2med_geraet`.
+
+**Hin (Aufruf):** T2med schreibt `C:\Praxisherz\GDT\T2MD<Kürzel>.gdt` (Satzart 6302). Der Agent (ab 2.10.0, im Prozess des Symbols) nimmt
+die Datei, schickt sie an `POST /starter/<modul>` mit `{action: "launch", aktion, gdt: <Base64>, arbeitsplatz: <16 Hex>}` und dem Kopf
+`X-Praxisherz-Weg: gdt` und öffnet den Link der Antwort. Die Basis lässt den Aufruf nur zu, wenn das Modul auf GDT steht.
+
+**PHP (`\PraxisherzGdt`):**
+
+| Aufruf | Zweck |
+|---|---|
+| `istAufruf($k, $eingabe)` | true = GDT-Aufruf; wirft, wenn Aufruf und gewählter Weg nicht zusammenpassen |
+| `anlegen($k, $daten, $eingabe)` | liest den Auftrag, merkt Patient, Aktion, Arbeitsplatz 24 Stunden unter `<daten>/gdt/`; liefert `kontext` (`gdt-<32 Hex>`) und `patient` (wie `PraxisherzFhir::patientLesen`, ohne T2med-ID) |
+| `istKontext($kontext)` / `holen($daten, $kontext)` | Kontext erkennen bzw. den gemerkten Auftrag lesen |
+| `ablegen($k, $daten, $kontext, $text, $pdf, $titel)` | Ergebnis an den Auftrag zurück (gleicher Arbeitsplatz) |
+| `senden($k, $aktion, $patient, $text, $pdf, $titel, $platz)` | Ergebnis ohne Auftrag nach Patientennummer (Nummer und Nachname nötig; `$platz` '' = der nächste Agent) |
+| `zurueck(…)` | `ablegen` bei GDT-Kontext, sonst `senden` |
+| `aktiv($k)` | GDT gewählt und Ergebnisordner vorhanden |
+
+Ein GDT-Kontext ist nie ein FHIR-Kontext: kein Token, keine Übergabe an andere Module (`PraxisherzUebergabe::schreiben` lehnt ab).
+
+**Zurück (Ergebnis):** `senden` legt `gdt-<16 Hex>.json` in den Ergebnisordner: `{format 1, art "gdt", aktion, platz, zeit, patient {nummer,
+nachname, vorname, geburtsdatum, geschlecht}, titel, text, pdf (Base64)}` (Text ≤ 20 000 Zeichen, PDF ≤ 8 MB). Die Basis holt die Datei beim
+nächsten Abruf eines passenden Agents (ab 2.10.0) ab und schickt Satz 6310 (CP-1252) mit dem PDF als Anhang (Felder 6302–6305); der Agent schreibt
+`<Kürzel>T2MD.gdt` und das PDF nach `C:\Praxisherz\GDT`. Liegt die vorige Datei noch dort, wartet der Auftrag (bis zu einem Tag).
+**Nicht mit T2med geprüft:** Feldkennungen für Telefon/E-Mail (3618, 3626, 3619), Anhang über 6302–6305, Überschrift 6227.

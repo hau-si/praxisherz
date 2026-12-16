@@ -1,5 +1,10 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.91
+
+- **GDT-Weg zu T2med:** Steht Signatur auf GDT, öffnet das GDT-Gerät in T2med Signatur mit dem Patienten aus der GDT-Datei (`Start::ausGdt`); das unterschriebene PDF und der Akteneintrag gehen als GDT-Ergebnis an den Auftrag zurück (`Ablage::lauf`). Der Pad-Dienst darf dafür in `/var/spool/praxisherz/arbeitsplatz/signatur` schreiben.
+- Braucht Basis 0.22.0-beta.321 (core_api 9) und den Agent 2.10.0. Nur mit Tests geprüft, nicht mit T2med, nicht unter Windows, nicht auf der VM.
+
 ## 0.1.0-beta.90
 
 - **Aufruf aus T2med über `praxisherz://?aktion=signatur` (Rückmeldung von T2med vom 15.12.2026)** statt eigenem Schema. Braucht Basis 0.22.0-beta.316. Nur mit Tests geprüft.

@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.114
+
+- **GDT-Weg zu T2med:** Steht Telefon auf GDT, öffnen die GDT-Geräte in T2med das Telefon mit dem Patienten (`Akte::ausGdt`). „In die Akte“ geht als GDT-Ergebnis zurück, mit Aufruf an den Auftrag, ohne Aufruf nach der Patientennummer des Anliegens.
+- Braucht Basis 0.22.0-beta.321 (core_api 9) und den Agent 2.10.0. Nur mit Tests geprüft, nicht mit T2med, nicht unter Windows, nicht auf der VM.
+
 ## 0.1.0-beta.113
 
 - **Aufruf aus T2med über `praxisherz://?aktion=telefon` bzw. `telefon-sms` (Rückmeldung von T2med vom 15.12.2026).** Braucht Basis 0.22.0-beta.316.

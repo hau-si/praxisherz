@@ -189,8 +189,30 @@ final class Mappe {
     }
 
     /** Ablegen möglich: aus T2med aufgerufen oder Patient aus dem Telefonbuch mit Nummer und Geburtsdatum bei eingeschaltetem „ohne_akte“. */
+    /** Zugang „GDT“: gewählte Scores als Befundtext an den Auftrag aus T2med bzw. nach Patientennummer. */
+    private static function gdtAblegen(\PraxisherzModul $k, array $p, array $ids, int $jetzt): int {
+        if (!\PraxisherzGdt::istKontext((string)$p['kontext']) && (string)($p['nummer'] ?? '') === '') {
+            throw new \InvalidArgumentException('Zum Ablegen in T2med beim Patienten das Gerät „Praxisherz Scores“ aufrufen.');
+        }
+        $ids = array_flip(array_map('intval', $ids));
+        $zeilen = array_reverse(array_values(array_filter(self::verlauf($k, $p['schluessel']), static fn($z) => isset($ids[$z['id']]) && $z['abgelegt'] === 0 && $z['text'] !== '')));
+        if (!$zeilen) throw new \InvalidArgumentException('Es gibt nichts abzulegen.');
+        $teile = preg_split('/\s+/u', trim((string)$p['name'])) ?: [];
+        $nach = (string)array_pop($teile);
+        $patient = ['nummer' => (string)($p['nummer'] ?? ''), 'nachname' => $nach, 'vorname' => implode(' ', $teile), 'geburtsdatum' => (string)$p['geburtsdatum']];
+        try {
+            \PraxisherzGdt::zurueck($k, Speicher::$data, (string)$p['kontext'], $patient, 'fragebogen-scores', implode("\n", array_map(static fn($z) => $z['text'], $zeilen)), '', 'Scores', '', $jetzt);
+        } catch (\RuntimeException $x) {
+            throw new \InvalidArgumentException('Nicht an T2med übergeben: ' . $x->getMessage());
+        }
+        $s = Speicher::pdo()->prepare('UPDATE score_ergebnisse SET abgelegt = ? WHERE id = ? AND patient = ?');
+        foreach ($zeilen as $z) $s->execute([$jetzt, $z['id'], $p['schluessel']]);
+        return count($zeilen);
+    }
+
     public static function ablegbar(array $p): bool {
         if ($p['kontext'] !== '') return true;
+        if (Uebertragung::gdt(new \PraxisherzModul('fragebogen'))) return ($p['nummer'] ?? '') !== '';
         return ($p['nummer'] ?? '') !== '' && $p['geburtsdatum'] !== '' && Einladungen::einstellungen()['ohne_akte'] && method_exists(Fhir::class, 'kontextOhneAkte');
     }
 
@@ -201,6 +223,7 @@ final class Mappe {
     public static function ablegen(\PraxisherzModul $k, Fhir $fhir, array $p, array $ids, ?int $jetzt = null): int {
         $jetzt ??= time();
         $kontext = $p['kontext'];
+        if (Uebertragung::gdt($k)) return self::gdtAblegen($k, $p, $ids, $jetzt);
         if ($kontext !== '') {
             $token = Start::token($k, $kontext, $jetzt);
             if ($token === null) throw new \InvalidArgumentException('Der Zugang zu T2med ist abgelaufen. Bitte den Patienten in T2med erneut mit „Fragebogen“ öffnen.');

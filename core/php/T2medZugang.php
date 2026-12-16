@@ -139,6 +139,66 @@ final class T2medZugang {
         ]];
     }
 
+    /** Ordner der GDT-Dateien am Arbeitsplatz je System (gleich GDTOrdner() im Agent). */
+    public const ORDNER_MAC = '/Users/Shared/Praxisherz/GDT';
+
+    /**
+     * Ergebnis eines Moduls (Auftrag aus PraxisherzGdt::senden) als Auftrag „gdt2“ für den Agent: Datei <PHxx>T2MD.gdt (Satzart 6310,
+     * Zeichensatz CP-1252, Base64) und das PDF daneben, im Satz als Anhang (6302–6305) mit dem Pfad am Arbeitsplatz.
+     */
+    public static function ergebnisAuftrag(array $j, string $aktion, string $modul, string $system = 'windows'): array {
+        $k = self::kennungen($aktion);
+        $p = is_array($j['patient'] ?? null) ? $j['patient'] : [];
+        $nr = ltrim((string)($p['nummer'] ?? ''), '0');
+        if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr)) throw new Problem('GDT-Ergebnis ohne gültige Patientennummer.', 422);
+        $pdf = is_string($j['pdf'] ?? null) && $j['pdf'] !== '' ? base64_decode($j['pdf'], true) : '';
+        if ($pdf === false || ($pdf !== '' && !str_starts_with($pdf, '%PDF-'))) throw new Problem('GDT-Ergebnis mit ungültigem PDF.', 422);
+        $zeit = is_int($j['zeit'] ?? null) ? $j['zeit'] : time();
+        $f = [['3000', $nr], ['3101', (string)($p['nachname'] ?? '')]];
+        if ((string)($p['vorname'] ?? '') !== '') $f[] = ['3102', (string)$p['vorname']];
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', (string)($p['geburtsdatum'] ?? ''), $m)) $f[] = ['3103', $m[3] . $m[2] . $m[1]];
+        $g = ['male' => '1', 'female' => '2'][(string)($p['geschlecht'] ?? '')] ?? '';
+        if ($g !== '') $f[] = ['3110', $g];
+        $f[] = ['8402', $modul === 'sono' ? 'SONO00' : 'ALLG00'];
+        $f[] = ['6200', date('dmY', $zeit)];
+        $f[] = ['6201', date('His', $zeit)];
+        $titel = trim((string)($j['titel'] ?? ''));
+        if ($titel !== '') $f[] = ['6227', $titel];               // Kommentar: Titel des Ergebnisses
+        foreach (self::zeilen((string)($j['text'] ?? '')) as $z) $f[] = ['6220', $z];
+        $anhang = null;
+        if ($pdf !== '') {
+            $name = $k['kuerzel'] . '_' . date('Ymd_His', $zeit) . '_' . substr(hash('sha256', $pdf), 0, 8) . '.pdf';
+            $pfad = $system === 'macos' ? self::ORDNER_MAC . '/' . $name : self::ORDNER . '\\' . $name;
+            array_push($f, ['6302', '000001'], ['6303', 'PDF'], ['6304', $titel !== '' ? $titel : 'Praxisherz'], ['6305', $pfad]);
+            $anhang = ['datei' => $name, 'daten' => base64_encode($pdf)];
+        }
+        return ['datei' => $k['ergebnis'], 'inhalt' => base64_encode(self::satz('6310', $k['gdt_id'], $f)), 'anhang' => $anhang];
+    }
+
+    /** Befundtext in GDT-Zeilen: je Zeile höchstens 200 Zeichen, höchstens 500 Zeilen. @return list<string> */
+    public static function zeilen(string $text): array {
+        $out = [];
+        foreach (preg_split('/\r\n|\n|\r/', trim($text)) ?: [] as $z) {
+            $z = rtrim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $z));
+            do { $out[] = mb_substr($z, 0, 200); $z = mb_substr($z, 200); } while ($z !== '');
+        }
+        return array_slice($text === '' ? [] : $out, 0, 500);
+    }
+
+    /** GDT-Satz (Version 02.10, Zeichensatz 3 = CP-1252): Zeile = Länge (3 Ziffern, ganze Zeile mit CRLF) + Feldkennung + Wert. */
+    public static function satz(string $satzart, string $absender, array $felder): string {
+        $zeile = static function (string $feld, string $wert): string {
+            $wert = (string)mb_convert_encoding($wert, 'Windows-1252', 'UTF-8');
+            $wert = substr($wert, 0, 990);
+            return sprintf('%03d', strlen($wert) + 9) . $feld . $wert . "\r\n";
+        };
+        $rest = $zeile('8315', self::T2MED_ID) . $zeile('8316', $absender) . $zeile('9206', '3') . $zeile('9218', '02.10');
+        foreach ($felder as [$f, $w]) $rest .= $zeile($f, $w);
+        $kopf = $zeile('8000', $satzart);
+        $gesamt = strlen($kopf) + strlen($zeile('8100', '00000')) + strlen($rest);
+        return $kopf . $zeile('8100', sprintf('%05d', $gesamt)) . $rest;
+    }
+
     public static function dateiname(array $g): string {
         return 'GDTGeraet_Praxisherz_' . preg_replace('/[^A-Za-z0-9]+/', '_', self::ascii($g['name'])) . '_Konfiguration.json';
     }

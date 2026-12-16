@@ -1,5 +1,22 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.321
+
+- **GDT-Weg in den Modulen (Schritt 2 von „Zugang je Modul“, Auftrag des Nutzers 16.12.2026):** Modulhilfe `\PraxisherzGdt` (**core_api 9**):
+  Auftrag von T2med (Satz 6302, Zeichensatz nach 9206) lesen, Kontext `gdt-<32 Hex>` 24 Stunden merken, Ergebnis an den Auftrag (`ablegen`) oder ohne
+  Auftrag nach Patientennummer (`senden`) als Datei in `/var/spool/praxisherz/arbeitsplatz/<modul>/gdt-<id>.json` (Ordner legt `verbindungen.py` bei
+  Weg GDT an, `t2med_zugang.ordner`). Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`. Angepasst: Kasse, Signatur, Sono, Fragebogen, Telefon, Dokumente.
+- Hinweg: Der Agent (**2.10.0**) schaut im Prozess des Symbols jede Sekunde in `C:\Praxisherz\GDT` nach `T2MD<Kürzel>.gdt`, nimmt die Datei, schickt sie
+  mit Kopf `X-Praxisherz-Weg: gdt` an `/starter/<modul>` und öffnet den Link (unter macOS beim Abfragen des Symbols, zusätzlich `--gdt`). Die Zuordnung
+  Datei → Aktion kommt im Sollzustand (`gdt.geraete`). `/_starter-pruefen/<modul>` lässt GDT-Aufrufe nur bei Weg GDT zu, FHIR-Aufrufe nur mit Aufruf.
+- Rückweg: Beim Abruf eines Agents ab 2.10.0 baut die Basis aus der Ergebnisdatei den Satz 6310 (CP-1252, Befundzeilen 6220, PDF über 6302–6305,
+  `T2medZugang::ergebnisAuftrag`) als Auftrag `gdt2`; der Agent schreibt PDF und `<Kürzel>T2MD.gdt`. Liegt die vorige Datei noch, wartet der Auftrag
+  und kommt nach 30 Sekunden wieder (höchstens einen Tag). Ergebnisse mit Arbeitsplatz gehen nur dorthin, sonst an den nächsten Agent.
+- Gerätedateien: „Alle Gerätedateien (ZIP)“ unter Einrichtung → T2med → Zugang je Modul (`GET /verwaltung/t2med/gdt/alle.zip`).
+- Modul-Dienste (PHP und die Hintergrunddienste von Kasse, Signatur, Fragebogen, Dokumente) dürfen in ihren Ergebnisordner schreiben.
+- **Nicht geprüft:** Import der Gerätedateien in T2med, Annahme der Sätze 6310 mit PDF, die Feldkennungen für Telefon/E-Mail (3618, 3626, 3619),
+  Agent unter Windows und macOS, VM. Nach dem Update `install.sh` nicht nötig; Modul-Dienste werden beim Modul-Update neu geschrieben.
+
 ## 0.22.0-beta.320
 
 - **Zugang je Modul zu T2med (Wunsch des Nutzers 16.12.2026, Entwurf A):** neuer Reiter Einrichtung → T2med → „Zugang je Modul“ (`T2medZugang`,

@@ -158,7 +158,7 @@ CREATE TABLE IF NOT EXISTS arbeitsplatz_zertifikate (
 CREATE TABLE IF NOT EXISTS arbeitsplatz_auftraege (
     id TEXT PRIMARY KEY,
     platz TEXT NOT NULL REFERENCES arbeitsplaetze(id) ON DELETE CASCADE,
-    typ TEXT NOT NULL,                             -- gdt
+    typ TEXT NOT NULL,                             -- gdt (Akte öffnen), gdt2 (Ergebnis auf dem GDT-Weg)
     daten TEXT NOT NULL,                           -- JSON
     erstellt INTEGER NOT NULL,
     abgeholt INTEGER NOT NULL DEFAULT 0,

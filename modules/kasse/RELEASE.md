@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.134
+
+- **GDT-Weg zu T2med (Schritt 2 von „Zugang je Modul“):** Steht die Kasse unter Einrichtung → T2med → Zugang je Modul auf GDT, öffnet das GDT-Gerät in T2med die Kasse mit dem Patienten aus der GDT-Datei (`App::launchGdt`, Kontext `gdt-…`, ohne Abruf bei T2med). Die Zahlung geht als GDT-Ergebnis (Satz 6310, Text wie der Akteneintrag) an den Auftrag zurück (`App::gdtDokument`); geht das nicht, schließt die Zahlung mit Hinweis „von Hand dokumentieren“ ab. Unterschriebene PDFs aus Signatur gehen bei GDT ebenso zurück. Rechnungen aus dem Eingang und freie Eingaben schreibt die Kasse bei GDT nicht in die Akte.
+- Braucht Basis 0.22.0-beta.321 (core_api 9) und den Agent 2.10.0. Nur mit Tests geprüft, nicht mit T2med, nicht unter Windows, nicht auf der VM.
+
 ## 2.3.4-beta.133
 
 - **Deep Link mit `${fhirBasisUrl}` (kleines f):** T2med setzt nur diese Schreibweise ein; mit `${FHIRBasisUrl}` aus dem Integrationsleitfaden bleibt der Platzhalter stehen und T2med meldet „Der Drittanbieter … konnte nicht aufgerufen werden“ (am T2med-Demo geprüft). Hilfe und Anleitung der Kasse schreiben jetzt `fhirBasisUrl`.

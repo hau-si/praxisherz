@@ -72,6 +72,43 @@ final class Uebertragung {
             ->execute([$d ? $k->verschluesseln((string)json_encode($d, JSON_UNESCAPED_UNICODE), 'antworten') : '', $id]);
     }
 
+    /** Ist der Zugang „GDT“ gewählt (Einrichtung → T2med → Zugang je Modul)? */
+    public static function gdt(\PraxisherzModul $k): bool { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k); }
+
+    /**
+     * Zugang „GDT“: Kann dieser Bogen an T2med? An den Auftrag aus T2med ($p mit Kontext „gdt-…“, passender Patient) oder ohne Auftrag
+     * nach Patientennummer (Einladung aus dem Telefonbuch bzw. aus einem früheren Aufruf). '' = ja, sonst der Grund.
+     */
+    public static function gdtHindernis(array $e, ?array $p): string {
+        if ($p !== null && \PraxisherzGdt::istKontext((string)$p['kontext'])) return Start::passt($e, $p) ? '' : 'Der in T2med aufgerufene Patient (' . $p['name'] . ') passt nicht zu diesem Fragebogen.';
+        return (string)($e['nummer'] ?? '') !== '' ? '' : 'Bitte in T2med beim Patienten das Gerät „Praxisherz Fragebogen“ aufrufen; danach hier erneut „In T2med ablegen“.';
+    }
+
+    /**
+     * Zugang „GDT“: PDF mit dem Text des Akteneintrags (auch der Einträge mit eigenem Typ, als Zeilen) als Ergebnis des Geräts.
+     * Kontaktdaten kann GDT nicht ändern; sie stehen im PDF.
+     * @return array{extra:list<string>, nicht:list<string>, kontakt:bool}
+     */
+    public static function gdtAblegen(\PraxisherzModul $k, array $e, ?array $p, string $praxis, string $wer, bool $akte = true, ?int $jetzt = null): array {
+        $grund = self::gdtHindernis($e, $p);
+        if ($grund !== '') throw new \InvalidArgumentException($grund);
+        $inhalt = Einladungen::antworten($k, $e);
+        $text = '';
+        if ($akte && ($e['bogen']['akte'] ?? true)) {
+            $text = Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel']);
+            foreach (Boegen::akteEintraege($e['bogen'], $inhalt) as $ein) $text .= "\n" . (string)($ein['titel'] ?? '') . ': ' . (string)($ein['text'] ?? '');
+            foreach (Boegen::akteEintraegeTyp($e['bogen'], $inhalt) as $ein) $text .= "\n" . $ein['kuerzel'] . ': ' . $ein['text'];
+        }
+        $teile = preg_split('/\s+/u', trim((string)$e['name'])) ?: [];
+        $nach = (string)array_pop($teile);
+        $patient = ['nummer' => (string)($e['nummer'] ?? ''), 'nachname' => $nach, 'vorname' => implode(' ', $teile), 'geburtsdatum' => (string)$e['geburtsdatum'],
+            'geschlecht' => ['w' => 'female', 'm' => 'male', 'd' => 'other'][(string)($e['geschlecht'] ?? '')] ?? 'unknown'];
+        \PraxisherzGdt::zurueck($k, Speicher::$data, $p !== null ? (string)$p['kontext'] : '', $patient, 'fragebogen', $text,
+            Pdf::fragebogen($e, $inhalt, $praxis), (string)$e['titel'], '', $jetzt);
+        Einladungen::abgelegt((string)$e['id'], $wer, '');
+        return ['extra' => ['Per GDT an T2med übergeben.'], 'nicht' => [], 'kontakt' => false];
+    }
+
     /**
      * PDF und (falls gewünscht) Akteneintrag ablegen; abweichende Kontaktdaten zur Entscheidung merken. Wirft bei Fehlern des PDFs.
      * @return array{extra:list<string>, nicht:list<string>, kontakt:bool}
@@ -180,6 +217,19 @@ final class Uebertragung {
             $e = Einladungen::eins((string)$id);
             if (!$e || $jetzt - (int)$e['auto_versuch'] < self::PAUSE && $e['auto_fehler'] !== '') continue;
             $p = self::kontextFuer($e, $jetzt);
+            if (self::gdt($k)) {
+                // Zugang „GDT“: nur ausgefüllte Bögen; Kontaktdaten kann GDT nicht ändern.
+                if ($e['status'] !== 'ausgefuellt' || self::gdtHindernis($e, $p) !== '') continue;
+                try {
+                    self::gdtAblegen($k, $e, $p, $praxis, 'automatisch', true, $jetzt);
+                    $o['abgelegt']++;
+                    if ($e['auto_fehler'] !== '') self::fehler((string)$id, '', 0);
+                } catch (\Throwable $x) {
+                    $o['fehler']++;
+                    self::fehler((string)$id, $x instanceof \RuntimeException || $x instanceof \InvalidArgumentException ? $x->getMessage() : 'Dieser Bogen lässt sich nicht automatisch ablegen.', $jetzt);
+                }
+                continue;
+            }
             $token = $p ? Start::token($k, (string)$p['kontext']) : null;
             if (($p === null || $token === null) && ($zugang = self::ohneAkte($k, $e)) !== null) {
                 // ohne geöffnete Akte (Device Flow der Basis): Kontext über die T2med-ID des Patienten, Geburtsdatum geprüft

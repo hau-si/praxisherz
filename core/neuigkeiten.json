@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.321",
+    "punkte": [
+      {
+        "titel": "T2med per GDT",
+        "text": "Module, die Sie unter Einrichtung → T2med → Zugang je Modul auf GDT stellen, öffnen sich jetzt über das GDT-Gerät in T2med mit dem Patienten und geben ihr Ergebnis mit PDF per GDT an T2med zurück. Alle Gerätedateien laden Sie dort als ZIP zum Import in T2med herunter. Dafür braucht jeder PC den Praxisherz-Agent 2.10.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.320",
     "punkte": [
       {

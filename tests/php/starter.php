@@ -51,7 +51,7 @@ function test_pruefpfad(): void {
 }
 
 function test_aufruf_je_modul(): void {
-    // Einrichtung → T2med → Zugang je Modul: Kasse auf GDT ⇒ Prüfpfad /_starter-pruefen/kasse lehnt ab (403), Sollzustand ohne die Aktionen der Kasse.
+    // Einrichtung → T2med → Zugang je Modul: Kasse auf GDT ⇒ Prüfpfad /_starter-pruefen/kasse nur mit GDT-Datei des Agents.
     [, $c] = con_env(['t2med_zugang' => ['kasse' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'freigabe' => '']]]);
     [$env, $st] = st_env();
     $b = admin_browser($env)[0];
@@ -61,8 +61,12 @@ function test_aufruf_je_modul(): void {
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k])->status === 403, 'Aufruf der Kasse trotz GDT erlaubt');
     check($b->get('/_starter-pruefen/beispiel', ['authorization' => 'Bearer ' . $k])->status === 204, 'anderes Modul gesperrt');
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer falsch'])->status === 401, 'falscher Schlüssel');
-    // Nur die Kasse hat Einstiege: ohne sie gibt es nichts aus T2med aufzurufen.
-    check($b->get('/verwaltung/arbeitsplaetze/linux.zip')->status === 404, 'Paket enthält die abgeschaltete Aktion');
+    // GDT: nur der Agent mit GDT-Datei (Kopf X-Praxisherz-Weg) darf; FHIR-Module nie mit diesem Kopf.
+    check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === 204, 'GDT-Aufruf der Kasse abgelehnt');
+    check($b->get('/_starter-pruefen/beispiel', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === 403, 'GDT-Aufruf bei FHIR erlaubt');
+    // Die Aktion bleibt im Paket: Der Agent schickt die GDT-Datei an /starter/kasse.
+    $zip = $b->get('/verwaltung/arbeitsplaetze/linux.zip');
+    check($zip->status === 200 && str_contains($zip->body, '"/starter/kasse"'), 'Paket ohne die GDT-Aktion');
 }
 
 function test_seite_und_paket(): void {

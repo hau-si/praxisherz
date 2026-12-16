@@ -2052,6 +2052,7 @@ final class Web {
         if ($r->path === '/verwaltung/module') return $get ? $this->modulesPage(null, $r) : $this->modulesAction($r, $admin);
         if ($r->path === '/verwaltung/verbindungen') return $get ? $this->connectionsPage() : $this->connectionsAction($r, $admin);
         if ($r->path === '/verwaltung/t2med' && $get) return $this->t2medPage(null, (string)($r->query['reiter'] ?? 'fhir'));
+        if ($get && $r->path === '/verwaltung/t2med/gdt/alle.zip') return $this->t2medGdtAlle($admin);
         if ($get && preg_match('#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D', $r->path, $m)) return $this->t2medGdtDatei($m[1], $admin);
         if ($r->path === '/verwaltung/neustart') return $get ? $this->restartPage() : $this->restartDo($r, $admin);
         if ($r->path === '/verwaltung/praxis') return $get ? $this->practicePage() : $this->practiceSave($r, $admin);
@@ -3567,8 +3568,10 @@ final class Web {
         if ($this->starter && $this->starter->verify($r->header('authorization'))) {
             $throttle->clear('starter');
             // Aufruf aus T2med für dieses Modul abgeschaltet (Einrichtung → T2med → Zugang je Modul): richtiger Schlüssel, aber kein Zugang.
+            // Weg GDT: nur Aufrufe des Agents mit einer GDT-Datei (Kopf X-Praxisherz-Weg: gdt); Weg FHIR: nur mit Aufruf, nie mit GDT-Datei.
             $mid = str_starts_with($r->path, '/_starter-pruefen/') ? substr($r->path, 18) : '';
-            if ($mid !== '' && !$this->aufrufErlaubt($mid)) return new Response(403);
+            $gdt = strtolower($r->header('x-praxisherz-weg')) === 'gdt';
+            if ($mid !== '' && ($gdt ? !$this->gdtWeg($mid) : !$this->aufrufErlaubt($mid))) return new Response(403);
             return new Response(204);
         }
         $throttle->fail('starter', 10, 600);
@@ -3592,8 +3595,36 @@ final class Web {
     /** @return array<string,string> Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server; ohne Module, deren Aufruf aus ist. */
     private function starterKontexte(): array {
         $out = [];
-        foreach ($this->modules->starters() as $s) if ($this->aufrufErlaubt($s['modul'])) $out[$s['aktion']] = '/starter/' . $s['modul'];
+        foreach ($this->modules->starters() as $s) if ($this->aufrufErlaubt($s['modul']) || $this->gdtWeg($s['modul'])) $out[$s['aktion']] = '/starter/' . $s['modul'];
         return $out;
+    }
+
+    /** Ist dieses Modul auf den GDT-Weg eingestellt (Einrichtung → T2med → Zugang je Modul)? */
+    private function gdtWeg(string $mid): bool {
+        if (!$this->connections) return false;
+        return T2medZugang::von($this->connections->status()['t2med_zugang'], $mid)['weg'] === 'gdt';
+    }
+
+    /** Auftragsdateien der GDT-Geräte (T2MD<PHxx>.gdt) → Aktion, für den Agent; nur Module mit Weg GDT. @return array<string,string> */
+    private function gdtGeraete(): array {
+        $out = [];
+        $aktionen = $this->starterKontexte();
+        foreach (T2medZugang::module($this->modules) as $mid => $_) {
+            if (!$this->gdtWeg($mid)) continue;
+            foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
+                if (isset($aktionen[$g['aktion']])) $out[T2medZugang::kennungen($g['aktion'])['auftrag']] = $g['aktion'];
+            }
+        }
+        return $out;
+    }
+
+    /** Ergebnis eines Moduls auf dem GDT-Weg in einen Auftrag für den Agent umsetzen (null: Modul nicht auf GDT). */
+    private function gdtErgebnisBauen(array $j, string $mid, string $system): ?array {
+        if (!$this->gdtWeg($mid)) return null;
+        $aktion = (string)($j['aktion'] ?? '');
+        $g = T2medZugang::geraet($this->modules, $aktion);
+        if (!$g || $g['modul'] !== $mid) $aktion = T2medZugang::geraete($this->modules, $mid)[0]['aktion'];
+        return T2medZugang::ergebnisAuftrag($j, $aktion, $mid, $system);
     }
 
     /** Darf T2med dieses Modul per Deep Link (FHIR mit Aufruf) öffnen? Ohne Verbindungsdienst gilt die Vorgabe (ja). */
@@ -3667,7 +3698,7 @@ final class Web {
      *  Zuordnungen als Objekt: leer wären sie sonst `[]`, und Agents bis 2.7.1 lesen dann gar keinen Sollzustand. */
     private function agentSoll(): array {
         return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => (object)$this->agentProgramme(), 'aktionen' => (object)$this->starterKontexte(), 'drucker' => $this->starterDrucker(),
-            'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT'], 'karte' => ['an' => $this->karten()->an()]];
+            'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT', 'geraete' => (object)$this->gdtGeraete()], 'karte' => ['an' => $this->karten()->an()]];
     }
 
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */
@@ -3735,6 +3766,12 @@ final class Web {
         }
         if ($r->path === '/agent/abholen' && $r->method === 'POST') {
             $auftraege = $this->ap()->abholen($platz, $r->remote, (string)($json['version'] ?? ''), (string)($json['zustand'] ?? ''));
+            // Ergebnisse der Module auf dem GDT-Weg (6310 mit PDF) für diesen PC (oder ohne bestimmten PC).
+            foreach ($this->ap()->gdtErgebnisse($platz, fn(array $j, string $mid, string $system): ?array => $this->gdtErgebnisBauen($j, $mid, $system)) as $e) {
+                $this->audit->write('agent', 'gdt-ergebnis', $e['modul'] . ' → ' . $platz['name']);
+                unset($e['modul']);
+                $auftraege[] = $e;
+            }
             // Lebenszeichen zur aufliegenden Karte: Meldet der Agent keine (mehr), enden die Sitzungen dieses Lesers.
             $wer = $this->karten()->gesehen((string)$platz['id'], ($json['karte'] ?? false) === true);
             if ($wer !== null) $this->audit->write('agent', 'karte-abgenommen', $wer . ' an ' . $platz['name']);
@@ -3900,9 +3937,11 @@ final class Web {
             }
             $zeilen .= '<tr><td><strong>' . V::h($name) . '</strong></td><td>' . $weg . '</td><td>' . $aufruf . '</td><td>' . $ohne . '</td><td>' . $zustand . '</td></tr>';
         }
+        $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['weg'] === 'gdt');
         $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])
             . '<div class="tabelle-rollen"><table><thead><tr><th>Modul</th><th>Weg</th><th>FHIR: mit Aufruf</th><th>FHIR: ohne Aufruf</th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
-            . '<p><button class="primary">Speichern</button></p></form>'
+            . '<p class="row-buttons"><button class="primary">Speichern</button>'
+            . ($gdtModule ? ' <a class="button mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a>' : '') . '</p></form>'
             . '<h3>Was geht womit?</h3><table><thead><tr><th></th><th>FHIR</th><th>GDT</th></tr></thead><tbody>'
             . '<tr><td>Patient aus der geöffneten Akte übernehmen</td><td>ja (Aufruf aus T2med)</td><td>ja (Auftrag als GDT-Datei, Satzart 6302)</td></tr>'
             . '<tr><td>Dokument (PDF) in die Akte</td><td>ja</td><td>ja (als Anhang am Ergebnis, Satzart 6310)</td></tr>'
@@ -3913,8 +3952,10 @@ final class Web {
             . '<h3>GDT-Gerät in T2med anlegen</h3><ol class="steps">'
             . '<li>Oben beim Modul „GDT“ wählen, speichern und die Gerätedatei(en) herunterladen.</li>'
             . '<li>In T2med „Externe Aufträge“ → „Geräteverwaltung“ öffnen (Administratorrechte) und die Datei importieren. Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</li>'
-            . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (Einrichtung → Arbeitsplätze).</li></ol>'
-            . '<p class="muted small">Der GDT-Weg in den Modulen selbst (Auftrag lesen, Ergebnis zurückschreiben) kommt mit dem nächsten Update. Bis dahin öffnen Module mit „GDT“ keinen Patienten aus T2med.</p>';
+            . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (Einrichtung → Arbeitsplätze, Agent ab 2.10.0) und dort jemand angemeldet ist: Das Symbol in der Taskleiste liest den Auftrag von T2med und öffnet das Modul im Browser.</li>'
+            . '<li>In T2med in der Akte das Gerät aufrufen. Praxisherz öffnet das Modul mit dem Patienten; was das Modul danach in die Akte gibt, kommt als Ergebnis des Geräts zurück (Befundtext, PDF als Anhang).</li></ol>'
+            . '<p class="muted small">Ergebnisse gehen an den PC, von dem der Auftrag kam; ohne Auftrag (z. B. Dokumente, Fragebogen von unterwegs) an den nächsten PC mit laufendem Agent. '
+            . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag). Noch nicht mit T2med unter Windows geprüft.</p>';
         V::$status['Zugang je Modul'] = [true, count($module) . ' Module', ''];
         return $o;
     }
@@ -3927,6 +3968,24 @@ final class Web {
         $json = (string)json_encode(T2medZugang::geraetDatei($g), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         return (new Response(200, $json . "\n", [['Content-Type', 'application/json; charset=utf-8']]))
             ->with('Content-Disposition', 'attachment; filename="' . T2medZugang::dateiname($g) . '"')->with('Cache-Control', 'no-store');
+    }
+
+    /** Alle Gerätedateien der Module mit Weg GDT als ZIP. */
+    private function t2medGdtAlle(string $admin): Response {
+        $stand = $this->connections ? $this->connections->status()['t2med_zugang'] : [];
+        $files = [];
+        foreach (T2medZugang::module($this->modules) as $mid => $_) {
+            if (T2medZugang::von($stand, $mid)['weg'] !== 'gdt') continue;
+            foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
+                $files[T2medZugang::dateiname($g)] = ['data' => (string)json_encode(T2medZugang::geraetDatei($g), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n"];
+            }
+        }
+        if (!$files) return Response::html(V::page('T2med', V::error('Kein Modul ist auf GDT eingestellt.'), $this->nav()), 404);
+        $this->audit->write($admin, 't2med-gdt-geraet', 'alle (' . count($files) . ')');
+        $out = '';
+        Starter::zip($files, function (string $b) use (&$out) { $out .= $b; });
+        return (new Response(200, $out, [['Content-Type', 'application/zip']]))
+            ->with('Content-Disposition', 'attachment; filename="Praxisherz-GDT-Geraete.zip"')->with('Cache-Control', 'no-store');
     }
 
     private function t2medGeraetTeil(array $st, array $zurueck): string {

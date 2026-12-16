@@ -1075,6 +1075,197 @@ class PraxisherzFhir {
     }
 }
 
+/**
+ * GDT-Weg zu T2med (core_api 9, Basis ab 0.22.0-beta.321): statt FHIR ein Auftrag von T2med als GDT-Datei (Satzart 6302) und das
+ * Ergebnis als GDT-Datei (Satzart 6310, Befundtext und PDF als Anhang). Gewählt je Modul unter Einrichtung → T2med → Zugang je Modul.
+ *
+ * Hin: T2med schreibt am Arbeitsplatz T2MD<PHxx>.gdt, der Praxisherz-Agent liest sie und schickt sie mit der Aktion an /starter/<modul>
+ * (Feld „gdt“ = Datei in Base64, „arbeitsplatz“ = Kennung des PCs). Das Modul legt mit anlegen() einen Kontext „gdt-<Kennung>“ an
+ * (wie ein T2med-Kontext, aber ohne Token) und merkt Patient, Aktion und Arbeitsplatz 24 Stunden in seinem Datenordner.
+ * Zurück: ablegen() mit diesem Kontext (oder senden() mit Patient und Aktion) legt einen Auftrag in den Ordner der Basis; die Basis
+ * baut daraus die Datei <PHxx>T2MD.gdt und gibt sie samt PDF dem Agent des Arbeitsplatzes (ohne Arbeitsplatz: dem nächsten, der fragt).
+ * Format des Auftrags: docs/MODUL-SCHNITTSTELLE.md („GDT-Weg“).
+ */
+final class PraxisherzGdt {
+    public const PRAEFIX = 'gdt-';
+    public const MAX = 16384;                    // Größe einer Auftragsdatei von T2med (Bytes)
+    public const GUELTIG = 86400;                // so lange gilt ein Kontext aus GDT für die Rückgabe
+    public const TEXT_MAX = 20000;
+    public const PDF_MAX = 8 * 1024 * 1024;
+    /** Umlaute in IBM-Zeichensatz 437 (GDT-Zeichensatz 2); andere Zeichen über 127 werden „?“. */
+    private const CP437 = ["\x84" => 'ä', "\x94" => 'ö', "\x81" => 'ü', "\x8E" => 'Ä', "\x99" => 'Ö', "\x9A" => 'Ü', "\xE1" => 'ß', "\x82" => 'é', "\x8A" => 'è', "\x85" => 'à'];
+
+    /** Gewählter Weg des Moduls: 'gdt' oder 'fhir' (ohne Angabe der Basis: fhir). */
+    public static function weg(PraxisherzModul $k): string {
+        return ($k->verbindung('t2med_zugang')['weg'] ?? '') === 'gdt' ? 'gdt' : 'fhir';
+    }
+
+    /**
+     * Prüft einen Aufruf des Starters gegen den gewählten Weg. true = Auftrag als GDT-Datei (dann anlegen()), false = Aufruf mit FHIR-Kontext.
+     * Wirft InvalidArgumentException, wenn der Aufruf nicht zum Weg passt.
+     */
+    public static function istAufruf(PraxisherzModul $k, array $eingabe): bool {
+        $gdt = array_key_exists('gdt', $eingabe);
+        $weg = self::weg($k);
+        if ($gdt && $weg !== 'gdt') throw new InvalidArgumentException('Dieses Modul ist in Praxisherz auf FHIR eingestellt, T2med hat aber eine GDT-Datei geschickt (Einrichtung → T2med → Zugang je Modul).');
+        if (!$gdt && $weg === 'gdt') throw new InvalidArgumentException('Dieses Modul ist in Praxisherz auf GDT eingestellt. Bitte in T2med das GDT-Gerät von Praxisherz benutzen.');
+        return $gdt;
+    }
+
+    /** GDT-Datei zerlegen: Liste [Feldkennung, Wert] mit Werten in UTF-8. Zeichensatz nach Feld 9206 (1 = 7 Bit, 2 = IBM 437, 3 = ISO 8859-1/CP-1252). */
+    public static function felder(string $roh): array {
+        if ($roh === '' || strlen($roh) > self::MAX) throw new InvalidArgumentException('Die GDT-Datei von T2med ist leer oder zu groß.');
+        $zeilen = [];
+        foreach (preg_split('/\r\n|\n|\r/', $roh) ?: [] as $z) {
+            if ($z === '' || $z === "\x1a") continue;
+            if (!preg_match('/^(\d{3})(\d{4})(.*)$/sD', $z, $m)) throw new InvalidArgumentException('Die GDT-Datei von T2med ist nicht lesbar.');
+            $zeilen[] = [$m[2], $m[3]];
+        }
+        $zs = '2';
+        foreach ($zeilen as [$f, $w]) if ($f === '9206') $zs = trim($w);
+        foreach ($zeilen as &$z) {
+            $w = $z[1];
+            if (!mb_check_encoding($w, 'ASCII')) {
+                $w = match ($zs) {
+                    '3' => mb_convert_encoding($w, 'UTF-8', 'Windows-1252'),
+                    '2' => self::cp437($w),
+                    default => (string)preg_replace('/[\x80-\xff]/', '?', $w),
+                };
+            }
+            $z[1] = trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $w));
+        }
+        return $zeilen;
+    }
+
+    private static function cp437(string $w): string {
+        $out = '';
+        foreach (str_split($w) as $c) $out .= ord($c) < 128 ? $c : (self::CP437[$c] ?? '?');
+        return $out;
+    }
+
+    /**
+     * Auftrag von T2med lesen (Satzart 6302 „Neue Untersuchung anfordern“, auch 6301 „Stammdaten übermitteln“).
+     * @return array{satz:string,telefon:string,email:string,nummer:string,vorname:string,nachname:string,name:string,geburtsdatum:string,geschlecht:string,empfaenger:string,absender:string,verfahren:string}
+     */
+    public static function lesen(string $roh): array {
+        $w = [];
+        foreach (self::felder($roh) as [$f, $x]) if (!isset($w[$f])) $w[$f] = $x;
+        $satz = $w['8000'] ?? '';
+        if (!in_array($satz, ['6302', '6301'], true)) throw new InvalidArgumentException('Die GDT-Datei von T2med ist kein Untersuchungsauftrag (Satzart ' . mb_substr($satz, 0, 4) . ').');
+        $nr = ltrim($w['3000'] ?? '', '0');
+        if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr)) throw new InvalidArgumentException('Die GDT-Datei von T2med enthält keine gültige Patientennummer.');
+        $geb = '';
+        if (preg_match('/^(\d{2})(\d{2})(\d{4})$/D', $w['3103'] ?? '', $m) && checkdate((int)$m[2], (int)$m[1], (int)$m[3])) $geb = $m[3] . '-' . $m[2] . '-' . $m[1];
+        $g = strtoupper($w['3110'] ?? '');
+        $geschlecht = match ($g) { '1', 'M' => 'male', '2', 'W', 'F' => 'female', 'D' => 'other', default => 'unknown' };
+        $vor = mb_substr($w['3102'] ?? '', 0, 80);
+        $nach = mb_substr($w['3101'] ?? '', 0, 80);
+        if ($nach === '') throw new InvalidArgumentException('Die GDT-Datei von T2med enthält keinen Namen.');
+        $kennung = static fn(string $x): string => preg_match('/^[A-Za-z0-9_]{1,8}$/D', $x) ? $x : '';
+        // Telefon und E-Mail schickt T2med nur, wenn beim Gerät eingeschaltet (3618 Mobiltelefon, 3626 Telefon, 3619 E-Mail; nicht mit T2med geprüft).
+        $tel = '';
+        foreach (['3618', '3626'] as $f) if ($tel === '' && preg_match('/^[0-9 +()\/.-]{3,40}$/D', $w[$f] ?? '')) $tel = $w[$f];
+        $mail = strlen($w['3619'] ?? '') <= 254 && filter_var($w['3619'] ?? '', FILTER_VALIDATE_EMAIL) ? (string)$w['3619'] : '';
+        return ['satz' => $satz, 'telefon' => $tel, 'email' => $mail, 'nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'name' => mb_substr(trim($vor . ' ' . $nach), 0, 80),
+            'geburtsdatum' => $geb, 'geschlecht' => $geschlecht, 'empfaenger' => $kennung($w['8315'] ?? ''), 'absender' => $kennung($w['8316'] ?? ''),
+            'verfahren' => $kennung($w['8402'] ?? '')];
+    }
+
+    public static function istKontext(string $kontext): bool { return (bool)preg_match('/^gdt-[0-9a-f]{32}$/D', $kontext); }
+
+    private static function datei(string $daten, string $kontext): string {
+        if (!self::istKontext($kontext)) throw new InvalidArgumentException('Ungültiger GDT-Kontext.');
+        return rtrim($daten, '/') . '/gdt/' . substr($kontext, 4) . '.json';
+    }
+
+    /**
+     * Aufruf des Starters mit GDT-Datei annehmen: liest den Auftrag, merkt Patient, Aktion und Arbeitsplatz unter einem neuen Kontext.
+     * $daten = Datenordner des Moduls. Liefert ['kontext' => 'gdt-…', 'patient' => wie PraxisherzFhir::patientLesen (ohne Kontaktdaten)].
+     */
+    public static function anlegen(PraxisherzModul $k, string $daten, array $eingabe, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $roh = is_string($eingabe['gdt'] ?? null) ? base64_decode($eingabe['gdt'], true) : false;
+        if ($roh === false) throw new InvalidArgumentException('Die GDT-Datei von T2med fehlt.');
+        $a = self::lesen($roh);
+        $aktion = is_string($eingabe['aktion'] ?? null) && preg_match('/^[a-z][a-z0-9-]{0,30}$/D', $eingabe['aktion']) ? $eingabe['aktion'] : $k->id;
+        $platz = is_string($eingabe['arbeitsplatz'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $eingabe['arbeitsplatz']) ? $eingabe['arbeitsplatz'] : '';
+        $ordner = rtrim($daten, '/') . '/gdt';
+        if (!is_dir($ordner) && !@mkdir($ordner, 0700, true) && !is_dir($ordner)) throw new RuntimeException('Ordner für GDT-Aufträge nicht anlegbar.');
+        foreach (glob($ordner . '/*.json') ?: [] as $alt) if (!is_link($alt) && (int)@filemtime($alt) < $jetzt - self::GUELTIG) @unlink($alt);
+        $kontext = self::PRAEFIX . bin2hex(random_bytes(16));
+        $patient = ['id' => '', 'nummer' => $a['nummer'], 'name' => $a['name'], 'vorname' => $a['vorname'], 'nachname' => $a['nachname'],
+            'geschlecht' => $a['geschlecht'], 'geburtsdatum' => $a['geburtsdatum'], 'telefon' => $a['telefon'], 'email' => $a['email'], 'adresse' => ''];
+        $inhalt = json_encode(['aktion' => $aktion, 'platz' => $platz, 'zeit' => $jetzt, 'patient' => $patient], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $ziel = self::datei($daten, $kontext);
+        if (@file_put_contents($ziel, $inhalt, LOCK_EX) === false) throw new RuntimeException('GDT-Auftrag nicht gespeichert.');
+        @chmod($ziel, 0600);
+        return ['kontext' => $kontext, 'patient' => $patient];
+    }
+
+    /** Gemerkter Aufruf zu einem Kontext (Patient, Aktion, Arbeitsplatz) oder null (unbekannt, älter als 24 Stunden). */
+    public static function holen(string $daten, string $kontext, ?int $jetzt = null): ?array {
+        if (!self::istKontext($kontext)) return null;
+        $f = self::datei($daten, $kontext);
+        if (is_link($f) || !is_file($f)) return null;
+        $d = json_decode((string)@file_get_contents($f), true);
+        if (!is_array($d) || !is_array($d['patient'] ?? null) || (int)($d['zeit'] ?? 0) < ($jetzt ?? time()) - self::GUELTIG) return null;
+        return $d;
+    }
+
+    /** Ergebnis zu einem Kontext aus GDT an T2med zurückgeben (Befundtext, optional PDF). Liefert die Kennung des Auftrags. */
+    public static function ablegen(PraxisherzModul $k, string $daten, string $kontext, string $text, string $pdf = '', string $titel = '', ?int $jetzt = null): string {
+        $d = self::holen($daten, $kontext, $jetzt);
+        if ($d === null) throw new RuntimeException('Der Auftrag aus T2med ist abgelaufen (höchstens 24 Stunden). Bitte das Gerät in T2med erneut aufrufen.');
+        return self::senden($k, (string)$d['aktion'], $d['patient'], $text, $pdf, $titel, (string)($d['platz'] ?? ''), $jetzt);
+    }
+
+    /**
+     * Ist der GDT-Weg für dieses Modul gewählt und kann die Basis ihn (Ordner da)? Für Stellen, die sonst per FHIR in die Akte schreiben.
+     */
+    public static function aktiv(PraxisherzModul $k): bool {
+        return self::weg($k) === 'gdt' && (string)($k->verbindung('t2med_zugang')['ordner'] ?? '') !== '';
+    }
+
+    /**
+     * Zurück an T2med: mit Kontext aus GDT an den Auftrag (gleicher PC), sonst als Ergebnis ohne Auftrag nach Patientennummer.
+     * $patient: nummer, nachname, vorname, geburtsdatum (JJJJ-MM-TT), geschlecht – nur ohne Kontext nötig.
+     */
+    public static function zurueck(PraxisherzModul $k, string $daten, string $kontext, array $patient, string $aktion, string $text, string $pdf = '', string $titel = '', string $platz = '', ?int $jetzt = null): string {
+        if (self::istKontext($kontext)) return self::ablegen($k, $daten, $kontext, $text, $pdf, $titel, $jetzt);
+        return self::senden($k, $aktion, $patient, $text, $pdf, $titel, $platz, $jetzt);
+    }
+
+    /**
+     * Ergebnis ohne vorherigen Auftrag (z. B. Dokumente, Fragebogen): Patient braucht mindestens Nummer und Nachname.
+     * $platz: Arbeitsplatz, dessen Agent die Datei schreibt ('' = der nächste Agent, der fragt).
+     */
+    public static function senden(PraxisherzModul $k, string $aktion, array $patient, string $text, string $pdf = '', string $titel = '', string $platz = '', ?int $jetzt = null): string {
+        if (self::weg($k) !== 'gdt') throw new RuntimeException('Dieses Modul ist nicht auf GDT eingestellt (Einrichtung → T2med → Zugang je Modul).');
+        $ordner = (string)($k->verbindung('t2med_zugang')['ordner'] ?? '');
+        if ($ordner === '' || !is_dir($ordner)) throw new RuntimeException('Der Ordner für GDT-Ergebnisse fehlt. Bitte Praxisherz (Basis) aktualisieren.');
+        $nr = ltrim((string)($patient['nummer'] ?? ''), '0');
+        if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr)) throw new RuntimeException('Ohne Patientennummer geht nichts per GDT an T2med.');
+        if (!preg_match('/^[a-z][a-z0-9-]{0,30}$/D', $aktion)) $aktion = $k->id;
+        if (!preg_match('/^([0-9a-f]{16})?$/D', $platz)) $platz = '';
+        $text = mb_substr(trim((string)preg_replace('/\r\n?/', "\n", $text)), 0, self::TEXT_MAX);
+        if (strlen($pdf) > self::PDF_MAX) throw new RuntimeException('Das PDF ist für GDT zu groß (höchstens 8 MB).');
+        if ($pdf !== '' && !str_starts_with($pdf, '%PDF-')) throw new RuntimeException('Anhang ist kein PDF.');
+        if ($text === '' && $pdf === '') throw new RuntimeException('Nichts an T2med zu übergeben.');
+        $s = static fn($x, int $n) => mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)$x)), 0, $n);
+        $id = bin2hex(random_bytes(8));
+        $inhalt = json_encode(['format' => 1, 'art' => 'gdt', 'aktion' => $aktion, 'platz' => $platz, 'zeit' => $jetzt ?? time(),
+            'patient' => ['nummer' => $nr, 'nachname' => $s($patient['nachname'] ?? '', 80), 'vorname' => $s($patient['vorname'] ?? '', 80),
+                'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($patient['geburtsdatum'] ?? '')) ? $patient['geburtsdatum'] : '',
+                'geschlecht' => in_array($patient['geschlecht'] ?? '', ['male', 'female', 'other', 'unknown'], true) ? $patient['geschlecht'] : 'unknown'],
+            'titel' => $s($titel, 60), 'text' => $text, 'pdf' => $pdf === '' ? '' : base64_encode($pdf)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $tmp = $ordner . '/.gdt-' . $id . '.tmp';
+        if (@file_put_contents($tmp, $inhalt) === false) throw new RuntimeException('GDT-Ergebnis nicht abgelegt.');
+        @chmod($tmp, 0660);
+        if (!@rename($tmp, $ordner . '/gdt-' . $id . '.json')) { @unlink($tmp); throw new RuntimeException('GDT-Ergebnis nicht abgelegt.'); }
+        return $id;
+    }
+}
+
 final class PraxisherzEtikett {
     /** Datenkapazität (Byte-Modus, Fehlerkorrektur M) je QR-Version 1–10. */
     private const QR_M = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213];
@@ -1204,6 +1395,7 @@ final class PraxisherzUebergabe {
     public static function schreiben(string $von, string $ziel, string $kontext, string $token, int $bis, string $fhirBasis = '', ?int $jetzt = null): string {
         $jetzt ??= time();
         PraxisherzFhir::kontextPruefen($kontext);
+        if (PraxisherzGdt::istKontext($kontext)) throw new InvalidArgumentException('Mit dem Zugang „GDT“ bitte das andere Modul über sein Gerät in T2med aufrufen.');
         if ($token === '' || strlen($token) > 16000) throw new InvalidArgumentException('Der T2med-Zugang ist abgelaufen. Bitte die Akte frisch aus T2med öffnen.');
         if ($bis <= $jetzt) throw new InvalidArgumentException('Der T2med-Zugang ist abgelaufen (höchstens 4 Stunden nach dem Aufruf). Bitte die Akte frisch aus T2med öffnen.');
         if (!self::bereit($von, $ziel)) throw new RuntimeException('Für diese Übergabe fehlt der gemeinsame Ordner der beiden Module (bitte beide Module aktualisieren).');

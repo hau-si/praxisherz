@@ -18,9 +18,13 @@ final class Akte {
     /** Zugang der Basis oder null (nicht eingeschaltet, nicht angemeldet, abgelaufen). */
     public static function zugang(\PraxisherzModul $k): ?array { return self::an() ? $k->t2medZugang(60) : null; }
 
+    /** Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Ablage als GDT-Ergebnis nach Patientennummer, keine Suche in T2med. */
+    public static function gdt(\PraxisherzModul $k): bool { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k); }
+
     /** Warum geht T2med gerade nicht? '' = es geht. */
     public static function hindernis(\PraxisherzModul $k): string {
         if (!self::an()) return 'Die Verbindung zu T2med ist für dieses Modul nicht eingeschaltet (Einstellungen → T2med).';
+        if (self::gdt($k)) return '';
         if ($k->t2medZugang(60) === null) return 'Praxisherz ist nicht bei T2med angemeldet (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).';
         return '';
     }
@@ -31,6 +35,13 @@ final class Akte {
         $grund = self::hindernis($k);
         if ($grund !== '') throw new \RuntimeException($grund);
         if ($d['p_nachname'] === '' || $d['p_geb'] === '') throw new \InvalidArgumentException('Für die Suche in T2med braucht es Nachname und Geburtsdatum.');
+        if (self::gdt($k)) {
+            // GDT kennt keine Suche: Die Patientennummer (aus dem Telefonbuch oder von Hand) entscheidet, in welche Akte T2med das Ergebnis legt.
+            if (!preg_match('/^[1-9][0-9]{0,11}$/D', (string)$d['p_nummer'])) throw new \InvalidArgumentException('Mit dem Zugang „GDT“ braucht es die Patientennummer aus T2med (Patient aus dem Telefonbuch wählen oder Nummer eintragen).');
+            Dokumente::setzen($id, ['p_stand' => 'gefunden', 'p_pid' => 'gdt', 'p_treffer' => '']);
+            Dokumente::vermerken($id, $wer, 'Für T2med übernommen (GDT, Patientennummer ' . $d['p_nummer'] . ')');
+            return 'gefunden';
+        }
         $treffer = dk_fhir()->patientSuchen((array)$k->t2medZugang(60), $d['p_nachname'], $d['p_vorname'], $d['p_geb']);
         // Ist eine Patientennummer eingetragen, zählt nur der Treffer mit dieser Nummer.
         if ($d['p_nummer'] !== '') $treffer = array_values(array_filter($treffer, fn($p) => ltrim((string)$p['nummer'], '0') === $d['p_nummer']));
@@ -147,6 +158,23 @@ final class Akte {
         if ($zweifel !== '' && !$trotzdem) throw new \InvalidArgumentException($zweifel . ' Bitte den Patienten prüfen und die Ablage ausdrücklich bestätigen.');
         $datei = Dokumente::pfad($d);
         if (!(int)$d['dok_ok'] && (!is_file($datei) || filesize($datei) > self::MAX_AKTE)) throw new \InvalidArgumentException('Die Datei fehlt oder ist für die Akte zu groß (höchstens 10 MB).');
+        if (self::gdt($k)) {
+            try {
+                $pdf = (int)$d['dok_ok'] ? '' : (string)file_get_contents($datei);
+                $text = $mitEintrag && !(int)$d['eintrag_ok'] ? self::eintragText($d) : '';
+                if ($pdf === '' && $text === '') throw new \RuntimeException('Nichts mehr an T2med zu übergeben.');
+                \PraxisherzGdt::senden($k, 'dokumente', ['nummer' => $d['p_nummer'], 'nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => $d['p_geb']],
+                    $text, $pdf, Dokumente::titel($d), (string)($k->arbeitsplatz()['id'] ?? ''), $jetzt);
+                Dokumente::setzen($id, ['dok_ok' => 1] + ($text !== '' ? ['eintrag_ok' => 1] : []));
+            } catch (\Throwable $e) {
+                if ($e instanceof \Error) throw $e;
+                Dokumente::setzen($id, ['fehler' => mb_substr($e->getMessage(), 0, 300)]);
+                throw new \RuntimeException($e->getMessage());
+            }
+            Dokumente::setzen($id, ['status' => 'erledigt', 'abgelegt' => $jetzt, 'abgelegt_von' => mb_substr($wer, 0, 80), 'erledigt' => $jetzt, 'erledigt_von' => mb_substr($wer, 0, 80), 'fehler' => '']);
+            Dokumente::vermerken($id, $wer, 'Per GDT an T2med übergeben' . ($mitEintrag ? ' (mit Eintrag)' : '') . ($zweifel !== '' ? ' – Patient trotz Hinweis bestätigt' : ''));
+            return;
+        }
         $zugang = (array)$k->t2medZugang(60);
         $fhir = dk_fhir();
         try {

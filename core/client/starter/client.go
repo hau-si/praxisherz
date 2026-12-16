@@ -36,12 +36,17 @@ type Config struct {
 	// CA ist die Zertifizierungsstelle von Praxisherz (ca.crt neben client.json). Mit ihr bleibt die Verbindung auch nach einem neuen
 	// Serverzertifikat (z. B. anderer Servername) gültig; der Fingerabdruck oben gilt weiter für ältere Pakete.
 	CA *x509.Certificate `json:"-"`
+	// GDT: Auftragsdateien von T2med (T2MD<PHxx>.gdt) → Aktion, für Module auf dem GDT-Weg (Agent ab 2.10.0, gdt.go).
+	GDT map[string]string `json:"gdt,omitempty"`
+	// Arbeitsplatz: Kennung dieses PCs in Praxisherz (keine Zugangsdaten); damit kommt das Ergebnis an diesen PC zurück.
+	Arbeitsplatz string `json:"arbeitsplatz,omitempty"`
 }
 
 var (
 	aktionRe = regexp.MustCompile(`^[a-z0-9-]{1,30}$`)
 	pathRe   = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,80}$`)
 	keyRe    = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]{16,200}$`)
+	platzRe  = regexp.MustCompile(`^[0-9a-f]{16}$`)
 )
 
 func nowString() string { return time.Now().Format("2006-01-02 15:04:05") }
@@ -73,6 +78,14 @@ func loadConfig(file string) (*Config, error) {
 		if _, err := hex.DecodeString(c.CertSHA256); err != nil || len(c.CertSHA256) != 64 {
 			return nil, errors.New("client.json: certificate_sha256 ist ungültig")
 		}
+	}
+	for datei, aktion := range c.GDT {
+		if !gdtAuftragRe.MatchString(datei) || !aktionRe.MatchString(aktion) {
+			return nil, fmt.Errorf("client.json: ungültiger GDT-Eintrag %q", datei)
+		}
+	}
+	if c.Arbeitsplatz != "" && !platzRe.MatchString(c.Arbeitsplatz) {
+		c.Arbeitsplatz = ""
 	}
 	c.CertSHA256 = strings.ToLower(c.CertSHA256)
 	c.ServerIPs = nurIPv4(c.ServerIPs)
@@ -281,13 +294,19 @@ func run(cfg *Config, raw string, client *http.Client) (string, error) {
 		// Aufruf ohne Aktion (Eintrag „Praxisherz“ in T2med): Startseite öffnen, der Kontext geht nirgends hin.
 		return strings.TrimRight(cfg.ServerAdresse, "/") + "/", nil
 	}
-	if client == nil {
-		client = pinnedClient(cfg)
-	}
 	// aktion: welcher Einstieg aus T2med (ein Modul kann mehrere haben, z. B. Telefon: Akteneintrag und SMS).
 	body := map[string]any{"action": "launch", "aktion": l.Aktion, "context_id": l.Context, "fhir_base_url": l.FHIRURL, "oauth_token": l.Token}
 	if len(l.Extra) > 0 {
 		body["extra"] = l.Extra
+	}
+	return starten(cfg, path, body, false, client)
+}
+
+// starten schickt den Aufruf an das Modul (Pfad aus client.json) und liefert den einmaligen Link. gdt: Auftrag als GDT-Datei
+// (Kopf X-Praxisherz-Weg: gdt; die Basis lässt ihn nur für Module auf dem GDT-Weg durch).
+func starten(cfg *Config, path string, body map[string]any, gdt bool, client *http.Client) (string, error) {
+	if client == nil {
+		client = pinnedClient(cfg)
 	}
 	payload, _ := json.Marshal(body)
 	adresse := strings.TrimRight(cfg.ServerAdresse, "/") + path
@@ -299,6 +318,9 @@ func run(cfg *Config, raw string, client *http.Client) (string, error) {
 	anfrageStart.Header = http.Header{
 		"Content-Type":  {"application/json"},
 		"Authorization": {"Bearer " + cfg.StarterSchluessel},
+	}
+	if gdt {
+		anfrageStart.Header.Set("X-Praxisherz-Weg", "gdt")
 	}
 	antwort, err := client.Do(anfrageStart)
 	if err != nil {
