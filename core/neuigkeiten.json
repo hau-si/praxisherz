@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.336",
+    "punkte": [
+      {
+        "titel": "Auftragsverarbeitung an jeder Verbindung",
+        "text": "Unter Einrichtung → Verbindungen sehen Sie an jeder Verbindung, ob ein Vertrag zur Auftragsverarbeitung fehlt. Sie können das PDF dort hochladen, den Vertrag als erledigt markieren oder den Hinweis ignorieren.",
+        "link": "/verwaltung/verbindungen",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.335",
     "punkte": [
       {

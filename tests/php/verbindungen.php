@@ -306,7 +306,7 @@ function test_versand_fehler(): void {
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $v = $b->get('/verwaltung/verbindungen?v=mail')->body;
     check(str_contains($v, 'E-Mails der Module werden nicht verschickt (seit ') && str_contains($v, 'abgelaufen &lt;b&gt;.'), 'Fehler unter E-Mail-Versand');
-    check(str_contains($b->get('/verwaltung/verbindungen')->body, 'verb-kachel fehler" href="/verwaltung/verbindungen?v=mail"'), 'Kachel rot');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, 'verb-kachel mit-avv fehler"><a class="verb-ziel" href="/verwaltung/verbindungen?v=mail"'), 'Kachel rot');
     $o = new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, $c);
     $p = array_values(array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Versand von E-Mail und SMS')));
     check(count($p) === 1 && $p[0]['state'] === 'error' && $p[0]['link'] === '/verwaltung/verbindungen?v=mail', 'Punkt im Überblick');
@@ -495,6 +495,57 @@ function test_monatsgrenzen(): void {
     check($r->status === 422 && anfragen_v($env) === [], 'Warnung unter 50 % angenommen');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']);
     check(req_v($env) === ['action' => 'grenzen', 'daten' => ['sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']], 'Auftrag Monatsgrenzen');
+}
+
+function test_avv(): void {
+    // Bedarf: externe Dienste brauchen einen AVV, Geräte im eigenen Netz und Google-Öffnungszeiten nicht.
+    $b = \Praxisherz\Core\Avv::bedarf(['mail' => ['art' => 'smtp', 'host' => '192.168.1.5'], 'sms' => ['absender' => 'Praxis'], 'google' => ['ort' => 'x'],
+        'ki' => ['anbieter' => [['art' => 'lokal', 'url' => 'http://10.0.0.10:8080/v1'], ['art' => 'ionos', 'name' => 'IONOS']]],
+        'ablage' => [['host' => 'nas.local'], ['host' => '10.0.0.4']]]);
+    check(!$b['mail']['noetig'] && $b['sms']['noetig'] && !$b['google']['noetig'] && $b['ki']['noetig'] && $b['ki']['anbieter'] === 'IONOS' && !$b['ablage']['noetig']
+        && !isset($b['letterxpress']), 'AVV-Bedarf');
+    check(\Praxisherz\Core\Avv::bedarf(['ki' => ['anbieter' => [['art' => 'lokal', 'url' => 'http://ki.lan/v1']]]])['ki']['noetig'] === false, 'lokale KI braucht keinen AVV');
+    check(\Praxisherz\Core\Avv::intern('192.168.0.2') && \Praxisherz\Core\Avv::intern('nas') && !\Praxisherz\Core\Avv::intern('smtp.example.org'), 'intern');
+
+    [$env, $c] = con_env(['sms' => ['absender' => 'Praxis', 'schluessel_gesetzt' => true], 'google' => ['ort' => 'locations/1', 'titel' => 'Praxis Beispiel']]);
+    [$br] = admin_browser($env);
+    $br->web = fn() => $br->defaultWeb(null, null, $c);
+    $p = $br->get('/verwaltung/verbindungen')->body;
+    check(str_contains($p, 'class="card verb-kachel mit-avv"><a class="verb-ziel" href="/verwaltung/verbindungen?v=sms"') && str_contains($p, 'data-avv-hochladen="sms"')
+        && str_contains($p, 'Vertrag mit seven.io noch nicht hinterlegt') && str_contains($p, '✓ nicht nötig'), 'AVV-Leiste fehlt');
+    $o = new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, $c, null, $env->config);
+    $punkt = fn() => array_values(array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Verträge zur Auftragsverarbeitung')))[0] ?? null;
+    check(($punkt()['state'] ?? '') === 'open' && str_contains($punkt()['hint'], 'SMS') && str_contains($punkt()['hint'], 'Netzwerkspeicher'), 'AVV offen im Überblick');
+
+    // Ignorieren und Erledigt (ohne Datei)
+    $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-ignorieren', 'v' => 'ablage']);
+    $r = $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-erledigt', 'v' => 'sms']);
+    check($r->status === 303 && str_contains($br->get('/verwaltung/verbindungen')->body, 'Als erledigt vermerkt.'), 'Erledigt ohne Rückmeldung');
+    $p = $br->get('/verwaltung/verbindungen')->body;
+    check(str_contains($p, '✓ erledigt') && str_contains($p, '(ohne Datei)') && str_contains($p, '>ignoriert<'), 'Stand der AVV');
+    check(($punkt()['state'] ?? '') === 'done', 'AVV erledigt im Überblick');
+    check($br->post('/verwaltung/verbindungen', ['aktion' => 'avv-erledigt', 'v' => 'fremd'])->status === 422, 'unbekannte Verbindung angenommen');
+
+    // Hochladen in Teilen
+    $pdf = '%PDF-1.4' . "\n" . str_repeat('A', 700000) . "\n%%EOF";
+    $teil = fn(int $von, string $d, string $name = 'AVV seven.pdf') => $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-teil', 'v' => 'sms', 'von' => (string)$von,
+        'gesamt' => (string)strlen($pdf), 'name' => $name, 'daten' => rtrim(strtr(base64_encode($d), '+/', '-_'), '=')]);
+    $r = $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-teil', 'v' => 'sms', 'von' => '0', 'gesamt' => '20', 'name' => 'x.pdf', 'daten' => base64_encode('kein pdf, nur Text')]);
+    check($r->status === 422 && str_contains($r->body, 'Bitte ein PDF'), 'kein PDF angenommen');
+    $r = $teil(0, substr($pdf, 0, \Praxisherz\Core\Avv::TEIL));
+    check($r->status === 200 && json_decode($r->body, true) === ['ok' => true, 'fertig' => false], 'erster Teil');
+    check($teil(5, 'xyz')->status === 409, 'Lücke angenommen');
+    $r = $teil(\Praxisherz\Core\Avv::TEIL, substr($pdf, \Praxisherz\Core\Avv::TEIL), '../böse<b>.pdf');
+    check(json_decode($r->body, true) === ['ok' => true, 'fertig' => true], 'letzter Teil');
+    check(is_file($env->dir . '/avv/sms.pdf') && (string)file_get_contents($env->dir . '/avv/sms.pdf') === $pdf && (fileperms($env->dir . '/avv/sms.pdf') & 0777) === 0600, 'PDF gespeichert');
+    $p = $br->get('/verwaltung/verbindungen')->body;
+    check(str_contains($p, '✓ hinterlegt') && str_contains($p, 'böse_b_.pdf') && !str_contains($p, '<b>.pdf') && str_contains($p, '/verwaltung/verbindungen/avv?v=sms'), 'hinterlegter AVV');
+    $d = $br->get('/verwaltung/verbindungen/avv?v=sms');
+    check($d->status === 200 && $d->body === $pdf, 'AVV ansehen');
+    check($br->get('/verwaltung/verbindungen/avv?v=mail')->status === 404 && $br->get('/verwaltung/verbindungen/avv?v=../x')->status === 404, 'fremde Datei geliefert');
+    check(str_contains($br->get('/verwaltung/verbindungen?v=sms')->body, 'avv-einzeln'), 'AVV in der geöffneten Verbindung');
+    $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-zuruecksetzen', 'v' => 'sms', 'zurueck' => 'einzeln']);
+    check(!is_file($env->dir . '/avv/sms.pdf') && str_contains($br->get('/verwaltung/verbindungen')->body, 'data-avv-hochladen="sms"'), 'Zurücksetzen');
 }
 
 run_tests();

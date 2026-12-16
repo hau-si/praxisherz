@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.336
+
+- **Verträge zur Auftragsverarbeitung (AVV) je Verbindung** (Wunsch des Nutzers 16.12.2026; drei Entwürfe gezeigt, gewählt Entwurf B mit „kein AVV nötig“ in Grün): Unter Einrichtung → Verbindungen trägt jede eingerichtete Verbindung unten an der Kachel (und oben in der geöffneten Verbindung) eine AVV-Leiste: „fehlt“ (gelb) mit runden Knöpfen PDF hochladen, als erledigt markieren (z. B. Vertrag auf Papier), ignorieren; „✓ hinterlegt“ mit Ansehen und Zurücksetzen; „✓ erledigt“, „ignoriert“; „✓ nicht nötig“ (grün) für Google-Öffnungszeiten, die Übersetzung auf diesem Server und Mailserver, KI oder Netzwerkspeicher im eigenen Netz (private Adressen, Namen ohne Punkt oder mit .local/.lan/.internal). Neu `core/php/Avv.php` (`bedarf`, `offen`, `setzen`, `zuruecksetzen`, `teil`, `datei`), Speicher `settings` `avv`, PDF in `<daten>/avv/<verbindung>.pdf` (0600, mit der Datensicherung), höchstens 10 MB, im Browser in Teilen zu 512 KB hochgeladen (die Basis nimmt keine Formular-Uploads und höchstens 1 MB je Anfrage; `core.js` `[data-avv-hochladen]`), Aktionen `avv-teil|avv-erledigt|avv-ignorieren|avv-zuruecksetzen`, Route `GET /verwaltung/verbindungen/avv?v=` (nur Admin, im Protokoll). Offene AVV als Punkt im Einrichtungs-Überblick („ignoriert“ zählt als erledigt). Keine Prüfung des Vertragsinhalts. Nicht im echten Browser mit großem PDF und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.335
 
 - Beschreibung der Datei `telefonbuch/index.sqlite` im Austauschordner `dokumente_telefon` (`docs/MODUL-SCHNITTSTELLE.md`) und Eintrag unter „Neu in Praxisherz“ zur Patientennummer aus dem Telefonbuch (Telefon beta.119, Dokumente beta.23).

@@ -2051,6 +2051,7 @@ final class Web {
         if ($r->path === '/verwaltung/updates') return $get ? $this->updatesPage(null, null, $r) : $this->updatesAction($r, $admin);
         if ($r->path === '/verwaltung/module') return $get ? $this->modulesPage(null, $r) : $this->modulesAction($r, $admin);
         if ($r->path === '/verwaltung/verbindungen') return $get ? $this->connectionsPage() : $this->connectionsAction($r, $admin);
+        if ($r->path === '/verwaltung/verbindungen/avv' && $get) return $this->avvDatei((string)($r->query['v'] ?? ''), $admin);
         if ($r->path === '/verwaltung/t2med' && $get) return $this->t2medPage(null, (string)($r->query['reiter'] ?? 'fhir'));
         if ($get && $r->path === '/verwaltung/t2med/gdt/alle.zip') return $this->t2medGdtAlle($admin);
         if ($get && preg_match('#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D', $r->path, $m)) return $this->t2medGdtDatei($m[1], $admin);
@@ -3208,14 +3209,20 @@ final class Web {
             . '<span class="muted">Steht unter Einrichtung → T2med</span></a>';
         $gewaehlt = '';
         $werkzeuge = '';
+        $avvBedarf = Avv::bedarf($st);
+        $avvStand = $this->avv()->alle();
         foreach ($teile as $m) {
             $title = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
             [$key, $icon, $kurz] = self::VERBINDUNGEN[$title] ?? [substr(md5($title), 0, 8), 'st:link', ''];
             $fehler = str_contains($m[2], 'class="error"');
             $tag = array_key_exists($title, $done) ? ($fehler ? '<span class="tag err">Fehler</span>' : ($done[$title] ? '<span class="tag ok">✓ eingerichtet</span>' : '<span class="tag opt">nicht eingerichtet</span>')) : '';
-            $tiles .= '<a class="card verb-kachel' . ($fehler ? ' fehler' : '') . '" href="/verwaltung/verbindungen?v=' . $key . '"><span class="gk-kopf"><span class="t-ico">' . V::icon($icon) . '</span><strong>' . $m[1] . '</strong></span>'
-                . '<span class="muted">' . V::h($kurz) . '</span>' . $tag . '</a>';
-            if ($key === $auswahl) $gewaehlt = '<section class="card"><h2>' . $m[1] . '</h2>' . $m[2] . '</section>';
+            $innen = '<span class="gk-kopf"><span class="t-ico">' . V::icon($icon) . '</span><strong>' . $m[1] . '</strong></span><span class="muted">' . V::h($kurz) . '</span>' . $tag;
+            $tiles .= isset($avvBedarf[$key])
+                ? '<div class="card verb-kachel mit-avv' . ($fehler ? ' fehler' : '') . '"><a class="verb-ziel" href="/verwaltung/verbindungen?v=' . $key . '">' . $innen . '</a>'
+                    . $this->avvLeiste($key, $avvBedarf[$key], $avvStand[$key] ?? null) . '</div>'
+                : '<a class="card verb-kachel' . ($fehler ? ' fehler' : '') . '" href="/verwaltung/verbindungen?v=' . $key . '">' . $innen . '</a>';
+            if ($key === $auswahl) $gewaehlt = '<section class="card"><h2>' . $m[1] . '</h2>'
+                . (isset($avvBedarf[$key]) ? '<div class="verb-kachel avv-einzeln">' . $this->avvLeiste($key, $avvBedarf[$key], $avvStand[$key] ?? null, true) . '</div>' : '') . $m[2] . '</section>';
         }
         if ($gewaehlt !== '') {
             $body = (string)preg_replace('#<section class="card"><p>Zugänge, die mehrere Module brauchen.*?</section>#s', '', $kopf) . $gewaehlt;
@@ -3341,6 +3348,7 @@ final class Web {
     private function connectionsAction(Request $r, string $admin): Response {
         $c = $this->con();
         $f = fn(string $k, int $n = 300) => $r->field($k, $n);
+        if (str_starts_with($f('aktion', 30), 'avv-')) return $this->avvAction($r, $admin);
         try {
             switch ($f('aktion', 30)) {
                 case 't2med':
@@ -3405,6 +3413,76 @@ final class Web {
         if ($f('zurueck', 10) !== 'start') $this->flash('Gespeichert.');
         $v = self::verbindungVonAktion($r);
         return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') });
+    }
+
+    // ---- Auftragsverarbeitung (AVV) je Verbindung (Entwurf B, Wahl des Nutzers 16.12.2026) ----------------------------
+
+    private function avv(): Avv { return new Avv($this->db, $this->config->dataDir . '/avv'); }
+
+    /** Leiste unten an der Kachel: Stand, Vermerk und runde Knöpfe (Hochladen, Erledigt, Ignorieren bzw. Ansehen, Zurücksetzen). */
+    private function avvLeiste(string $key, array $bedarf, ?array $e, bool $einzeln = false): string {
+        $knopf = fn(string $aktion, string $symbol, string $titel, string $extra = '') => '<form method="post" action="/verwaltung/verbindungen" class="inline">'
+            . $this->hidden($aktion, ['v' => $key] + ($einzeln ? ['zurueck' => 'einzeln'] : [])) . '<button class="ib' . ($extra !== '' ? ' ' . $extra : '') . '" title="' . V::h($titel) . '" aria-label="' . V::h($titel) . '">' . V::icon($symbol) . '</button></form>';
+        if (!$bedarf['noetig']) return '<div class="avv-leiste"><b>AVV</b><span class="tag ok">✓ nicht nötig</span><span class="muted">' . V::h($bedarf['grund']) . '</span></div>';
+        $wer = fn() => ($e['von'] !== '' ? ' von ' . V::h($e['von']) : '') . ($e['zeit'] ? ' am ' . V::h(V::date($e['zeit'])) : '');
+        if ($e === null) {
+            return '<div class="avv-leiste offen"><b>AVV</b><span class="tag warn">fehlt</span><span class="muted">Vertrag mit ' . V::h($bedarf['anbieter']) . ' noch nicht hinterlegt</span>'
+                . '<span class="avv-kn"><label class="ib" title="AVV als PDF hochladen" aria-label="AVV als PDF hochladen">' . V::icon('export')
+                . '<input type="file" accept="application/pdf,.pdf" hidden data-avv-hochladen="' . $key . '" data-teil="' . Avv::TEIL . '" data-max="' . Avv::MAX . '" data-csrf="' . V::h((string)$this->session['csrf']) . '"></label>'
+                . $knopf('avv-erledigt', 'haken', 'Als erledigt markieren (Vertrag liegt z. B. auf Papier vor)')
+                . $knopf('avv-ignorieren', 'schliessen', 'Ignorieren', 'grau') . '</span>'
+                . '<span class="muted avv-meldung" data-avv-meldung="' . $key . '" hidden></span></div>';
+        }
+        $zurueck = $knopf('avv-zuruecksetzen', 'rueckgaengig', 'Zurücksetzen', 'grau');
+        if ($e['stand'] === 'ignoriert') return '<div class="avv-leiste"><b>AVV</b><span class="tag opt">ignoriert</span><span class="muted">ignoriert' . $wer() . '</span><span class="avv-kn">' . $zurueck . '</span></div>';
+        if ($e['datei']) {
+            return '<div class="avv-leiste"><b>AVV</b><span class="tag ok">✓ hinterlegt</span><span class="muted">' . V::h($e['name']) . ($e['datum'] !== '' ? ' · abgeschlossen am ' . V::h(date('d.m.Y', (int)strtotime($e['datum']))) : '') . ' · hochgeladen' . $wer() . '</span>'
+                . '<span class="avv-kn"><a class="ib" href="/verwaltung/verbindungen/avv?v=' . $key . '" target="_blank" rel="noopener" title="AVV ansehen" aria-label="AVV ansehen">' . V::icon('pdf') . '</a>' . $zurueck . '</span></div>';
+        }
+        return '<div class="avv-leiste"><b>AVV</b><span class="tag ok">✓ erledigt</span><span class="muted">erledigt' . $wer() . ' (ohne Datei)</span><span class="avv-kn">' . $zurueck . '</span></div>';
+    }
+
+    private function avvAction(Request $r, string $admin): Response {
+        $f = fn(string $k, int $n = 300) => $r->field($k, $n);
+        $a = $f('aktion', 30);
+        $key = $f('v', 20);
+        $avv = $this->avv();
+        $wer = (string)$this->session['login'];
+        if ($a === 'avv-teil') {
+            try {
+                $daten = base64_decode(strtr($f('daten', 800000), '-_', '+/'), true);
+                if ($daten === false) throw new Problem('Ungültiger Teil der Datei.', 422);
+                $fertig = $avv->teil($key, (int)$f('von', 12), (int)$f('gesamt', 12), $daten, $f('name', 200), $f('datum', 10), $wer);
+            } catch (Problem $e) {
+                return Response::json(['ok' => false, 'meldung' => $e->getMessage()], $e->http >= 400 ? $e->http : 422);
+            }
+            if ($fertig) {
+                $this->audit->write($admin, 'avv', 'hochgeladen ' . $key);
+                $this->flash('Vertrag gespeichert.');
+            }
+            return Response::json(['ok' => true, 'fertig' => $fertig]);
+        }
+        try {
+            match ($a) {
+                'avv-erledigt' => $avv->setzen($key, 'erledigt', $wer),
+                'avv-ignorieren' => $avv->setzen($key, 'ignoriert', $wer),
+                'avv-zuruecksetzen' => $avv->zuruecksetzen($key),
+                default => throw new Problem('Unbekannte Aktion.', 422),
+            };
+        } catch (Problem $e) {
+            return $this->connectionsPage($e->getMessage());
+        }
+        $this->audit->write($admin, 'avv', substr($a, 4) . ' ' . $key);
+        $this->flash(['avv-erledigt' => 'Als erledigt vermerkt.', 'avv-ignorieren' => 'Wird ignoriert.', 'avv-zuruecksetzen' => 'Zurückgesetzt.'][$a]);
+        return Response::redirect('/verwaltung/verbindungen' . ($f('zurueck', 10) === 'einzeln' ? '?v=' . $key : ''));
+    }
+
+    private function avvDatei(string $key, string $admin): Response {
+        $d = $this->avv()->datei($key);
+        if (!$d) return Response::html(V::page('Nicht gefunden', '<p>Kein Vertrag hinterlegt.</p>', $this->nav(), $this->config->practice), 404);
+        $this->audit->write($admin, 'avv', 'angesehen ' . $key);
+        return new Response(200, (string)file_get_contents($d['pfad']), [['Content-Type', 'application/pdf'],
+            ['Content-Disposition', 'inline; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '_', $d['name']) . '"'], ['Cache-Control', 'no-store'], ['X-Content-Type-Options', 'nosniff']]);
     }
 
     // ---- T2med (Einrichtung → T2med): Reiter FHIR, GDT, Funktionsleiste ----------------------------------------------
