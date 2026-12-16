@@ -53,7 +53,7 @@ tar -C wurzel -cf praxisherz.tar .
 echo '== Abbild anpassen'
 qemu-img convert -O qcow2 cloud.img vm.qcow2
 qemu-img resize vm.qcow2 "${platte_gb}G"
-virt-customize -a vm.qcow2 \
+virt-customize -a vm.qcow2 --network \
   --hostname praxisherz \
   --timezone Europe/Berlin \
   --upload praxisherz.tar:/tmp/praxisherz.tar \
