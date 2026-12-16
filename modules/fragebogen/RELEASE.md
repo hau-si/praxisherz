@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.73
+
+- **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.72
 
 - **GDT-Weg zu T2med:** Steht der Fragebogen auf GDT, öffnen die GDT-Geräte in T2med den Fragebogen bzw. die Scores mit dem Patienten (`Start::ausGdt`). Ausgefüllte Bögen (Text und PDF) und Scores gehen als GDT-Ergebnis nach Patientennummer zurück (`Uebertragung::gdtAblegen`, `Mappe::gdtAblegen`), auch bei automatischer Ablage. Kontaktdaten schreibt der GDT-Weg nicht zurück.

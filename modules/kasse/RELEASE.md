@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.137
+
+- **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.
+
 ## 2.3.4-beta.136
 
 - **T2med-Anbindung „Live“ auch auf dem GDT-Weg:** Steht die Kasse unter Einrichtung → T2med → Zugang je Modul auf GDT, gibt es keine FHIR-Verbindung; das Speichern auf „Live“ wurde trotzdem abgelehnt (Meldung des Nutzers 16.12.2026). Jetzt geht es, und die Einstellungen sowie der Einrichtungsüberblick zeigen „über GDT angebunden“ statt „nicht eingerichtet“ (`Suite::gdt`). Nicht mit T2med, nicht auf der VM geprüft.

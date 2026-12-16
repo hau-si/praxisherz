@@ -2,6 +2,15 @@
 declare(strict_types=1);
 
 spl_autoload_register(static function (string $class): void {
+    // Klassen der Modulhilfe der Basis (\PraxisherzModul, \PraxisherzGdt …) laden, falls noch nicht geschehen:
+    // PHP sucht bei \PraxisherzGdt::istAufruf(Suite::modul(), …) die Klasse, bevor es die Argumente auswertet.
+    if (str_starts_with($class, 'Praxisherz') && !str_contains($class, '\\')) {
+        if (class_exists('PraxisherzModul', false)) return; // Hilfe schon geladen (dann fehlt die Klasse wirklich)
+        foreach ([(string)getenv('PRAXISHERZ_SUITE_HILFE'), '/opt/praxisherz/core/current/php/modul/Praxisherz.php', dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php'] as $helfer) {
+            if ($helfer !== '' && @is_file($helfer)) { require_once $helfer; return; }
+        }
+        return;
+    }
     if (str_starts_with($class, 'PraxisherzKasse\\')) {
         $file = __DIR__ . '/' . substr($class, strlen('PraxisherzKasse\\')) . '.php';
         if (is_file($file)) require $file;

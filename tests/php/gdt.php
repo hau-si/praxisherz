@@ -131,4 +131,15 @@ function test_geraete_zusammengelegt(): void {
     check(T2medZugang::kennungen('telefon-sms')['ergebnis'] === 'T2MDPHTS.gdt', 'Akteneinträge des Telefons gehen als T2MDPHTS.gdt zurück');
 }
 
+function test_hilfe_vom_autoloader(): void {
+    // Echter Starter (frischer PHP-Prozess): PraxisherzGdt::istAufruf(modul(), …) sucht die Klasse, bevor modul() die Modulhilfe lädt
+    // (Meldung des Nutzers 16.12.2026: „der Server lehnt den Start ab“ im Fragebogen). Der Autoloader jedes Moduls muss sie deshalb laden.
+    $wurzel = dirname(__DIR__, 2);
+    foreach (['fragebogen', 'signatur', 'sono', 'telefon', 'dokumente', 'kasse'] as $m) {
+        $code = 'require ' . var_export("$wurzel/modules/$m/src/bootstrap.php", true) . '; echo class_exists("PraxisherzGdt") && class_exists("PraxisherzModul", false) ? "ja" : "nein";';
+        $aus = shell_exec('cd /tmp && PRAXISHERZ_SUITE_HILFE=' . escapeshellarg("$wurzel/core/php/modul/Praxisherz.php") . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>&1');
+        check(trim((string)$aus) === 'ja', "$m: Autoloader lädt die Modulhilfe: " . trim((string)$aus));
+    }
+}
+
 run_tests();

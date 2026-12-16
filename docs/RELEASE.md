@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.329
+
+- Test `test_hilfe_vom_autoloader` in `tests/php/gdt.php`: Die Autoloader von Fragebogen, Signatur, Sono, Telefon, Dokumente und Kasse müssen die Modulhilfe laden (GDT-Starter scheiterte sonst mit HTTP 500, Meldung des Nutzers 16.12.2026). Behoben in Fragebogen beta.73, Signatur beta.92, Sono beta.40, Telefon beta.117, Dokumente beta.21, Kasse beta.137.
+
 ## 0.22.0-beta.328
 
 - **Einstiege „Akteneintrag aus Telefon“ und „Sono: Archiv des Patienten“ auch für FHIR entfernt** (Wunsch des Nutzers 16.12.2026). Damit entfällt die Sonderliste `T2medZugang::OHNE_GERAET` wieder. In T2med die Aktionen `telefon` und `sono-archiv` (Drittanbieter-Eintrag) bzw. die GDT-Geräte PHTF und PHSA löschen.
