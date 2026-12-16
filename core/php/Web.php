@@ -3733,6 +3733,17 @@ final class Web {
     }
 
     /** Ergebnis eines Moduls auf dem GDT-Weg in einen Auftrag für den Agent umsetzen (null: Modul nicht auf GDT). */
+    /** GDT-Ergebnis, das nicht beim Agent ankommt: einmal je Datei und Grund ins Protokoll (der Agent fragt alle 2 s). */
+    private function gdtFehlerMelden(string $mid, string $datei, string $grund): void {
+        $schluessel = substr(hash('sha256', $mid . '|' . $datei . '|' . $grund), 0, 16);
+        $gemeldet = json_decode((string)($this->db->setting('gdt.gemeldet') ?? '[]'), true);
+        if (!is_array($gemeldet)) $gemeldet = [];
+        if (in_array($schluessel, $gemeldet, true)) return;
+        $gemeldet[] = $schluessel;
+        $this->db->store('gdt.gemeldet', (string)json_encode(array_slice($gemeldet, -100)));
+        $this->audit->write('agent', 'gdt-ergebnis-fehler', $mid . ': ' . mb_substr($grund, 0, 160));
+    }
+
     private function gdtErgebnisBauen(array $j, string $mid, string $system): ?array {
         if (!$this->gdtWeg($mid)) return null;
         $aktion = (string)($j['aktion'] ?? '');
@@ -3881,7 +3892,8 @@ final class Web {
         if ($r->path === '/agent/abholen' && $r->method === 'POST') {
             $auftraege = $this->ap()->abholen($platz, $r->remote, (string)($json['version'] ?? ''), (string)($json['zustand'] ?? ''));
             // Ergebnisse der Module auf dem GDT-Weg (6310 mit PDF) für diesen PC (oder ohne bestimmten PC).
-            foreach ($this->ap()->gdtErgebnisse($platz, fn(array $j, string $mid, string $system): ?array => $this->gdtErgebnisBauen($j, $mid, $system)) as $e) {
+            foreach ($this->ap()->gdtErgebnisse($platz, fn(array $j, string $mid, string $system): ?array => $this->gdtErgebnisBauen($j, $mid, $system), null,
+                fn(string $mid, string $datei, string $grund) => $this->gdtFehlerMelden($mid, $datei, $grund)) as $e) {
                 $this->audit->write('agent', 'gdt-ergebnis', $e['modul'] . ' → ' . $platz['name']);
                 unset($e['modul']);
                 $auftraege[] = $e;
@@ -3906,7 +3918,10 @@ final class Web {
             return Response::json($out);
         }
         if ($r->path === '/agent/ergebnis' && $r->method === 'POST') {
-            $this->ap()->ergebnis($platz, (string)($json['auftrag'] ?? ''), ($json['ok'] ?? false) === true, (string)($json['text'] ?? ''));
+            $text = (string)($json['text'] ?? '');
+            if ($this->ap()->ergebnis($platz, (string)($json['auftrag'] ?? ''), ($json['ok'] ?? false) === true, $text)) {
+                $this->audit->write('agent', 'gdt-ergebnis-fehler', $platz['name'] . ': ' . mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]/u', ' ', $text)), 0, 120));
+            }
             return Response::json(['ok' => true]);
         }
         if ($r->method === 'GET' && preg_match('#^/agent/programm/(praxisherz-starter-[a-z0-9-]+(?:\.exe)?)$#D', $r->path, $m) && isset($this->agentProgramme()[$m[1]])) {

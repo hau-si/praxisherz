@@ -100,16 +100,18 @@ final class Arbeitsplaetze {
         });
     }
 
-    public function ergebnis(array $platz, string $auftrag, bool $ok, string $text): void {
+    /** Rückmeldung des Agents. Liefert true, wenn ein GDT-Ergebnis (gdt2) endgültig gescheitert ist (für das Protokoll). */
+    public function ergebnis(array $platz, string $auftrag, bool $ok, string $text): bool {
         $text = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]/u', ' ', $text)), 0, 200);
         // GDT-Ergebnis, dessen voriges T2med noch nicht übernommen hat: in 30 Sekunden erneut geben (höchstens einen Tag lang;
         // erledigt = Zeitpunkt des letzten Versuchs, solange ergebnis „wartet“ ist).
         if (!$ok && str_starts_with($text, 'belegt')) {
             $n = $this->db->query("UPDATE arbeitsplatz_auftraege SET abgeholt=0, erledigt=?, ergebnis='wartet' WHERE id=? AND platz=? AND typ='gdt2' AND erstellt>=?",
                 [time(), $auftrag, $platz['id'], time() - 86400])->rowCount();
-            if ($n > 0) return;
+            if ($n > 0) return false;
         }
-        $this->db->query('UPDATE arbeitsplatz_auftraege SET erledigt=?, ergebnis=? WHERE id=? AND platz=?', [time(), ($ok ? 'ok' : 'fehler') . ($text !== '' ? ': ' . $text : ''), $auftrag, $platz['id']]);
+        $n = $this->db->query('UPDATE arbeitsplatz_auftraege SET erledigt=?, ergebnis=? WHERE id=? AND platz=?', [time(), ($ok ? 'ok' : 'fehler') . ($text !== '' ? ': ' . $text : ''), $auftrag, $platz['id']])->rowCount();
+        return !$ok && $n > 0 && $this->db->one("SELECT 1 FROM arbeitsplatz_auftraege WHERE id=? AND typ='gdt2'", [$auftrag]) !== null;
     }
 
     /** Auftrag für einen PC anlegen. Liefert die Kennung. */
@@ -257,9 +259,11 @@ final class Arbeitsplaetze {
      * Die Datei wird vor dem Eintragen gelöscht (wer sie löschen konnte, hat sie); höchstens drei je Abfrage.
      * @return list<array{id:string,typ:string,daten:array,modul:string}>
      */
-    public function gdtErgebnisse(array $platz, callable $bauen, ?int $jetzt = null): array {
+    public function gdtErgebnisse(array $platz, callable $bauen, ?int $jetzt = null, ?callable $melden = null): array {
         $jetzt ??= time();
         $out = [];
+        // Was nicht beim Agent ankommt, meldet $melden(Modul, Dateiname, Grund) – nie still verwerfen (Basis beta.339).
+        $melden ??= static function (string $m, string $d, string $g): void {};
         // Erst Agents ab 2.10.1 kennen den Auftrag „gdt2“ (ältere würden ihn verwerfen): bis dahin bleiben die Ergebnisse liegen.
         if (version_compare((string)($platz['version'] ?? ''), self::GDT_AGENT, '<')) return [];
         foreach (@glob(self::anrufOrdner() . '/*/gdt-*.json') ?: [] as $datei) {
@@ -267,18 +271,24 @@ final class Arbeitsplaetze {
             $modul = basename(dirname($datei));
             if (!preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul) || !preg_match('/\/gdt-[0-9a-f]{16}\.json$/D', $datei) || is_link($datei) || is_link(dirname($datei)) || !is_file($datei)) continue;
             $mtime = (int)@filemtime($datei);
-            if ($mtime < $jetzt - self::GDT_ERGEBNIS_FRIST || (int)@filesize($datei) > self::GDT_ERGEBNIS_MAX) { @unlink($datei); continue; }
+            $name = basename($datei);
+            if ($mtime < $jetzt - self::GDT_ERGEBNIS_FRIST) { @unlink($datei); $melden($modul, $name, 'verfallen (nach 7 Tagen nicht abgeholt)'); continue; }
+            if ((int)@filesize($datei) > self::GDT_ERGEBNIS_MAX) { @unlink($datei); $melden($modul, $name, 'zu groß'); continue; }
             $j = json_decode((string)@file_get_contents($datei), true);
-            if (!is_array($j) || ($j['format'] ?? null) !== 1 || ($j['art'] ?? '') !== 'gdt') { @unlink($datei); continue; }
+            if (!is_array($j) || ($j['format'] ?? null) !== 1 || ($j['art'] ?? '') !== 'gdt') { @unlink($datei); $melden($modul, $name, 'unlesbar'); continue; }
             $ziel = (string)($j['platz'] ?? '');
             if ($ziel !== '' && $ziel !== $platz['id']) continue;
+            $grund = '';
             try {
                 $daten = $bauen($j, $modul, (string)($platz['system'] ?? 'windows'));
-            } catch (Problem) {
+                if ($daten === null) $grund = 'Modul ist nicht auf dem Zugang GDT';
+            } catch (Problem $e) {
                 $daten = null;
+                $grund = $e->getMessage();
             }
-            if (!@unlink($datei)) continue;
-            if ($daten === null) continue;
+            // Übernehmen = Datei löschen; geht das nicht, bleibt sie liegen (sonst bekäme der Agent sie bei jedem Abruf erneut).
+            if (!@unlink($datei)) { $melden($modul, $name, 'Datei lässt sich nicht übernehmen (keine Schreibrechte am Ordner – install.sh ausführen)'); continue; }
+            if ($daten === null) { $melden($modul, $name, 'verworfen: ' . $grund); continue; }
             $id = bin2hex(random_bytes(8));
             $this->db->query('INSERT INTO arbeitsplatz_auftraege(id,platz,typ,daten,erstellt,abgeholt) VALUES(?,?,?,?,?,?)',
                 [$id, $platz['id'], 'gdt2', json_encode($daten, JSON_UNESCAPED_SLASHES), $jetzt, $jetzt]);

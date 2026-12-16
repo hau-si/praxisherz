@@ -113,9 +113,28 @@ function test_agent_ergebnisse(): void {
     // Liegt die vorige Datei noch bei T2med: Auftrag wartet und kommt nach 30 Sekunden wieder.
     $ap->ergebnis(['id' => $b], $r2[0]['id'], false, 'belegt: vorige Datei liegt noch');
     check($ap->stand($r2[0]['id'], $b) === 'wartet', 'wartet nach „belegt“');
+    check($ap->ergebnis(['id' => $b], $r2[0]['id'], false, 'GDT-Datei nicht geschrieben') === true && str_starts_with($ap->stand($r2[0]['id'], $b), 'fehler'), 'endgültiger Fehler gemeldet');
+    check($ap->ergebnis(['id' => $b], $r2[0]['id'], true, 'geschrieben') === false, 'Erfolg ist kein Fehler');
     file_put_contents("$dir/sono/gdt-" . str_repeat('c', 16) . '.json', '{kaputt');
     $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen);
     check(!glob("$dir/sono/gdt-*.json"), 'unlesbare Datei entfernt');
+    // Nie still verwerfen: Gründe gehen an $melden (Web schreibt sie ins Protokoll).
+    $gemeldet = [];
+    $melden = static function (string $m, string $d, string $g) use (&$gemeldet): void { $gemeldet[] = "$m|$g"; };
+    file_put_contents("$dir/sono/gdt-" . str_repeat('d', 16) . '.json', '{kaputt');
+    $schreiben('');
+    $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], static fn() => null, null, $melden);
+    check(in_array('sono|unlesbar', $gemeldet, true) && in_array('sono|verworfen: Modul ist nicht auf dem Zugang GDT', $gemeldet, true), 'Verworfenes gemeldet: ' . json_encode($gemeldet));
+    // Ordner ohne Schreibrecht (wie früher unter ProtectSystem=strict): Datei bleibt, wird gemeldet, nichts an den Agent.
+    if (posix_geteuid() !== 0) {
+        $gemeldet = [];
+        $schreiben('');
+        chmod("$dir/sono", 0550);
+        $r = $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen, null, $melden);
+        chmod("$dir/sono", 0770);
+        check($r === [] && count(glob("$dir/sono/gdt-*.json")) === 1 && str_contains($gemeldet[0] ?? '', 'nicht übernehmen'), 'nicht löschbar: gemeldet, nicht abgegeben');
+        $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen);
+    }
     Arbeitsplaetze::$anrufOrdner = null;
 }
 

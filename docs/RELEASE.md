@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.339
+
+- **GDT-Ergebnisse kamen nie beim Agent an** (Meldung des Nutzers 16.12.2026: Dokument per GDT „übergeben“, aber kein Eintrag in T2med; im Protokoll keine Zeile „gdt-ergebnis“): Der Webdienst der Basis (`praxisherz-core-php.service`, `ProtectSystem=strict`) durfte `/var/spool/praxisherz/arbeitsplatz` nur lesen. Die Basis übernimmt ein Ergebnis, indem sie die Datei löscht – das scheiterte still, die Datei blieb liegen und ging nie an den Agent. Jetzt `ReadWritePaths=… -/var/spool/praxisherz/arbeitsplatz` (wirkt nach dem Update, das `install.sh` ausführt). Liegengebliebene Ergebnisse (höchstens 7 Tage alt) gehen danach an ihren PC; ältere ohne festen PC an den nächsten Agent. Test `tests/core/test_installer.py`.
+- **Nichts mehr still verwerfen:** `Arbeitsplaetze::gdtErgebnisse(…, $melden)` meldet nicht übernehmbare, verworfene, unlesbare, zu große und verfallene Ergebnisse; die Basis schreibt sie einmal je Datei als „gdt-ergebnis-fehler“ ins Protokoll (Einrichtung → Sicherheit → Protokoll), ebenso endgültig gescheiterte Rückmeldungen des Agents (`Arbeitsplaetze::ergebnis` liefert das). Test `tests/php/gdt.php`.
+- **Agent 2.10.4:** schreibt jedes GDT-Ergebnis für T2med („geschrieben“, „belegt…“, Fehler) in sein Protokoll `starter.log` (ohne Patientendaten, „belegt“ nur bei Änderung).
+- Nicht unter Windows, nicht mit T2med und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.338
 
 - **Aufgaben 0.1.0-beta.41 – Bereich je PC:** Eintrag „Neu in Praxisherz“ und Suchbegriff „Bereich je PC“ (`View::SUCHE_MODULE`). Sonst keine Änderung der Basis.

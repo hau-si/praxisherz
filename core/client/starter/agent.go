@@ -50,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.10.3"
+const version = "2.10.4"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -128,15 +128,16 @@ type Plattform interface {
 
 // Agent hält Zustand zwischen den Abfragen.
 type Agent struct {
-	Ordner    string // Datenordner (client.json, agent.json, ca.crt)
-	Programm  string // Pfad des laufenden Programms
-	Client    *http.Client
-	Plattform Plattform
-	cfg       *Config
-	ac        AgentConfig
-	stand     string
-	zustand   string
-	druckerH  string
+	Ordner     string // Datenordner (client.json, agent.json, ca.crt)
+	Programm   string // Pfad des laufenden Programms
+	Client     *http.Client
+	Plattform  Plattform
+	cfg        *Config
+	ac         AgentConfig
+	gdtLetztes string // zuletzt protokolliertes GDT-Ergebnis (gegen Wiederholungen bei „belegt“)
+	stand      string
+	zustand    string
+	druckerH   string
 	// Nach einem Fehlschlag die Drucker höchstens alle 10 Minuten erneut versuchen (nicht bei jeder Abfrage).
 	druckerFehlerH string
 	druckerVersuch time.Time
@@ -469,6 +470,11 @@ func (a *Agent) Schritt() error {
 		ok, text := a.ausfuehren(auf)
 		if auf.Typ == "gdt" {
 			a.status.AkteZeit, a.status.AkteOk = time.Now().Unix(), ok
+		}
+		if auf.Typ == "gdt2" && text != a.gdtLetztes {
+			// Ergebnis für T2med ins Protokoll (ohne Patientendaten); „belegt“ wiederholt sich alle 30 s, deshalb nur bei Änderung.
+			a.gdtLetztes = text
+			protokoll(a.Ordner, "GDT-Ergebnis für T2med: %s", text)
 		}
 		erg, _ := json.Marshal(map[string]any{"auftrag": auf.ID, "ok": ok, "text": text})
 		_ = anfrage(client, http.MethodPost, adresse+"/agent/ergebnis", "Bearer "+a.ac.Token, erg, nil)
