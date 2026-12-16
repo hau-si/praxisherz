@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.126
+
+- **Hinweis vor den Fragen ohne KI** (Wunsch des Nutzers 16.12.2026: die Praxis nutzt nur lokale KI): Vorgabe des Textes „Hinweis auf die Aufnahme
+  (vor den Fragen)“ jetzt „Ihre Angaben werden aufgezeichnet. Wenn Sie das nicht möchten, legen Sie bitte auf. Sprechen Sie bitte jeweils nach der Frage.“
+  Ein selbst geänderter Text bleibt (Telefon → Sprachablauf); die Ansage erzeugt der nächste Abgleich neu. Die Begrüßung des Gesprächs mit der KI nennt die
+  KI weiter (Pflicht nach Art. 50 KI-VO). Test `tests/test_einfach.py`. Nicht mit echtem Anruf, nicht auf der VM.
+
 ## 0.1.0-beta.125
 
 - Gespräch mit der KI kennt die Empfehlung für STACKIT (`kzf_live.EMPFEHLUNG`, gleich der Basis beta.344); Hinweistext nennt STACKIT und noirdoc. Nicht mit echtem Anbieter geprüft.
