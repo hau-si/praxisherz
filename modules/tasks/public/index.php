@@ -45,6 +45,8 @@ try {
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
     Ansicht::$login = $wer['login'];
+    // PC dieses Browsers (Arbeitsplatz der Basis): ist ihm ein Bereich zugeordnet, gilt er für die angemeldete Person ohne eigene Wahl.
+    Einteilung::pcSetzen($wer['login'], method_exists($k, 'arbeitsplatz') ? $k->arbeitsplatz() : null);
     // Arbeitsplätze für den Dienstplan des Moduls Personal bereitlegen (schreibt nur bei Änderung; ohne das Modul geschieht nichts).
     Dienstplan::melden();
     Ansicht::$name = $wer['name'];
@@ -490,6 +492,14 @@ try {
                     $darf($r['listen']);
                     Aufgaben::platzSpeichern($id, (string)($_POST['name'] ?? ''), is_string($_POST['farbe'] ?? null) && ctype_digit($_POST['farbe']) ? (int)$_POST['farbe'] : null);
                     tk_weiter($base . '/listen', 'platz-neu');
+                case 'pc-bereich':
+                    $darf($r['listen']);
+                    Einteilung::pcZuordnen((string)(Einteilung::$pc['id'] ?? ''), (string)(Einteilung::$pc['name'] ?? ''), (int)($_POST['platz'] ?? 0));
+                    tk_weiter($base . '/listen#arbeitsplaetze', 'pc-bereich');
+                case 'pc-bereich-weg':
+                    $darf($r['listen']);
+                    Einteilung::pcZuordnen((string)($_POST['pc'] ?? ''), '', 0);
+                    tk_weiter($base . '/listen#arbeitsplaetze', 'pc-bereich-weg');
                 case 'platz-loeschen':
                     $darf($r['listen']);
                     Aufgaben::platzLoeschen($id);

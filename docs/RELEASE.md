@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.338
+
+- **Aufgaben 0.1.0-beta.41 – Bereich je PC:** Eintrag „Neu in Praxisherz“ und Suchbegriff „Bereich je PC“ (`View::SUCHE_MODULE`). Sonst keine Änderung der Basis.
+
 ## 0.22.0-beta.337
 
 - **Arbeitsplatz des Browsers automatisch über den Agent (Wunsch des Nutzers 16.12.2026: „automatische Erkennung einbauen, ersetzt das manuelle Abfragen“; Anlass: ein Dokument ging per GDT an einen falschen PC):** Bevor das Starterprogramm den Browser öffnet (Aufruf aus T2med, auch auf dem GDT-Weg, „Praxisherz öffnen“ am Symbol in der Taskleiste bzw. in der Menüleiste), holt es mit dem Starter-Schlüssel einen einmaligen Code für seinen PC (`POST /starter-arbeitsplatz`, `Arbeitsplaetze::koppelCode`: nur für einen verbundenen Agent und nur von dessen Adresse, 120 s) und öffnet zuerst `GET /arbeitsplatz/koppeln?code=&weiter=<Pfad mit #…>` (`Arbeitsplaetze::koppeln`: einmal, nur von der Adresse des Agents). Gilt der Code, merkt sich der Browser den Arbeitsplatz (Cookie `ph_platz`, ersetzt eine frühere Wahl, Protokoll „arbeitsplatz-erkannt“), dann geht es weiter zur eigentlichen Seite; sonst ohne Änderung weiter. Neuer Knopf „Diesen PC erkennen“ unter Mein Konto → Mein Arbeitsplatz (`praxisherz://?weiter=%2Fkonto%23arbeitsplatz`: das Starterprogramm öffnet die Seite neu, schon erkannt); die Auswahl von Hand steht nur noch eingeklappt als Notweg. Meldungen („Akte öffnen“, Erste Schritte, Einrichtung → T2med) verweisen auf den Weg über den Agent. Routen in `tests/php/routen_rollen.php`, Tests `tests/php/arbeitsplaetze.php`.

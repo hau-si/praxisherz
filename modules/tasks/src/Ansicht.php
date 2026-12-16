@@ -15,7 +15,7 @@ final class Ansicht {
         'etikett' => 'Das Etikett wird auf dem Etikettendrucker gedruckt.', 'artikel-etikett' => 'Artikel angelegt. Das Etikett wird auf dem Etikettendrucker gedruckt.',
         'artikel-etiketten' => 'Artikel angelegt. Zwei Etiketten werden auf dem Etikettendrucker gedruckt.', 'etiketten' => 'Die Etiketten werden auf dem Etikettendrucker gedruckt.',
         'platz' => 'Arbeitsplatz für heute gespeichert.', 'aufgabe' => 'Aufgabe gespeichert.', 'aufgabe-weg' => 'Aufgabe gelöscht. Der Verlauf bleibt erhalten.',
-        'platz-neu' => 'Arbeitsplatz gespeichert.', 'platz-weg' => 'Arbeitsplatz gelöscht.', 'funktion' => 'Funktion gespeichert.', 'funktion-weg' => 'Funktion gelöscht.',
+        'platz-neu' => 'Arbeitsplatz gespeichert.', 'platz-weg' => 'Arbeitsplatz gelöscht.', 'pc-bereich' => 'Bereich des PCs gespeichert.', 'pc-bereich-weg' => 'Zuordnung des PCs entfernt.', 'funktion' => 'Funktion gespeichert.', 'funktion-weg' => 'Funktion gelöscht.',
         'plan' => 'Wochenplan gespeichert.', 'fenster' => 'Zeitfenster gespeichert.', 'fenster-weg' => 'Zeitfenster gelöscht. Aufgaben darin stehen jetzt ganztags.',
         'fenster-vorschlag' => 'Vormittag und Nachmittag angelegt. Uhrzeiten und Tage lassen sich unten anpassen.', 'raster-kopiert' => 'Auf die gewählten Tage übernommen.',
         'raster-kopiert-teils' => 'Übernommen. Was in einem Zeitfenster stand, das es am Zieltag nicht gibt, blieb weg.', 'pflicht' => 'Jetzt Pflicht.', 'optional' => 'Jetzt optional.', 'geraet' => 'Gerät gespeichert.', 'geraet-weg' => 'Gerät aus dem Gerätebuch genommen.', 'wartung' => 'Wartung eingetragen, die nächste Fälligkeit ist berechnet.',
@@ -210,7 +210,11 @@ final class Ansicht {
         $stand = Aufgaben::stand($mein);
         $hier = self::u('/');
         $o = '<div class="tk">' . self::kopfzeile('/', self::zaehler($gruppen)) . $meldung;
-        $quelleTag = static fn(string $q): string => match ($q) { 'plan' => ' ' . self::tag('laut Wochenplan'), 'dienst' => ' ' . self::tag('laut Dienstplan'), default => '' };
+        $quelleTag = static fn(string $q): string => match ($q) { 'plan' => ' ' . self::tag('laut Wochenplan'), 'dienst' => ' ' . self::tag('laut Dienstplan'),
+            'pc' => ' ' . self::tag('laut PC' . (Einteilung::$pc ? ' „' . Einteilung::$pc['name'] . '“' : '')), default => '' };
+        // Der Dienstplan geht vor (Wunsch des Nutzers 16.12.2026): dann bleibt die eigene Wahl ausgegraut.
+        $knopf = static fn(array $felder, string $name, bool $an, bool $dienst): string => self::form('platz', $felder, 'inline') . '<button class="small ' . ($an ? 'primary' : 'secondary') . '" aria-pressed="' . ($an ? 'true' : 'false') . '"'
+            . ($dienst ? ' disabled title="Der Dienstplan legt den Arbeitsplatz fest."' : '') . '>' . tk_h($name) . '</button></form>';
 
         // Arbeitsplatz für den ganzen Tag; mit Zeitfenstern darunter je Fenster (vormittags kann ein anderer gelten als nachmittags).
         $ganz = $je[0];
@@ -218,21 +222,18 @@ final class Ansicht {
         $o .= '<section class="card tk-platz"><div class="tk-platzwahl"><span class="muted">Heute bin ich' . ($heute ? ' (ganzer Tag)' : '') . ':</span>';
         if (!$plaetze) $o .= ' <span class="muted">Es sind noch keine Arbeitsplätze angelegt.</span>';
         $gew = $geteilt ? 0 : ($heute ? $je[$heute[0]['id']]['platz'] : $ganz['platz']);
-        foreach ($plaetze as $id => $name) {
-            $o .= self::form('platz', ['platz' => $id], 'inline') . '<button class="small ' . ($gew === (int)$id ? 'primary' : 'secondary') . '" aria-pressed="' . ($gew === (int)$id ? 'true' : 'false') . '">' . tk_h($name) . '</button></form>';
-        }
+        $dienstGanz = !$geteilt && ($heute ? $je[$heute[0]['id']]['quelle'] : $ganz['quelle']) === 'dienst';
+        foreach ($plaetze as $id => $name) $o .= $knopf(['platz' => $id], $name, $gew === (int)$id, $dienstGanz);
         if (!$geteilt) $o .= $quelleTag($heute ? $je[$heute[0]['id']]['quelle'] : $ganz['quelle']);
         $wahl = array_filter($je, fn($x) => $x['quelle'] === 'wahl');
-        if ($wahl) $o .= self::form('platz', ['platz' => 0], 'inline') . '<button class="link" title="Eigene Wahl für heute zurücknehmen; es gilt wieder der Dienstplan oder der Wochenplan.">Wahl zurücknehmen</button></form>';
+        if ($wahl) $o .= self::form('platz', ['platz' => 0], 'inline') . '<button class="link" title="Eigene Wahl für heute zurücknehmen; es gilt wieder der Bereich des PCs oder der Wochenplan.">Wahl zurücknehmen</button></form>';
         $o .= '</div>';
         if ($heute && $plaetze) {
             $o .= '<details class="tk-fensterwahl"' . ($geteilt ? ' open' : '') . '><summary>' . ($geteilt ? implode(' · ', array_map(fn($f) => tk_h($f['name']) . ': ' . tk_h($plaetze[$je[$f['id']]['platz']] ?? '–'), $heute)) : 'Je Zeitfenster anders wählen') . '</summary>';
             foreach ($heute as $f) {
                 $x = $je[$f['id']];
                 $o .= '<div class="tk-platzwahl"><span class="muted tk-fname">' . tk_h(Einteilung::fensterText($f)) . ':</span>';
-                foreach ($plaetze as $id => $name) {
-                    $o .= self::form('platz', ['platz' => $id, 'fenster' => $f['id']], 'inline') . '<button class="small ' . ($x['platz'] === (int)$id ? 'primary' : 'secondary') . '" aria-pressed="' . ($x['platz'] === (int)$id ? 'true' : 'false') . '">' . tk_h($name) . '</button></form>';
-                }
+                foreach ($plaetze as $id => $name) $o .= $knopf(['platz' => $id, 'fenster' => $f['id']], $name, $x['platz'] === (int)$id, $x['quelle'] === 'dienst');
                 $o .= $quelleTag($x['quelle']) . '</div>';
             }
             $o .= '</details>';
@@ -1311,6 +1312,35 @@ final class Ansicht {
     }
 
     /** @param list<array{login:string,name:string,gruppen:list<string>}> $personen */
+    /**
+     * Bereich je PC (unter Einstellungen → Arbeitsplätze): zuordnen am PC selbst, darunter alle zugeordneten PCs. Wer an einem solchen PC
+     * sitzt, sieht ohne Auswahl die Aufgaben des Bereichs – außer der Dienstplan oder die eigene Wahl für den Tag sagt etwas anderes.
+     */
+    private static function pcBereiche(string $hier): string {
+        $plaetze = array_column(Aufgaben::plaetze(), 'name', 'id');
+        $o = '<h3 id="pc-bereich">Bereich je PC</h3><p class="muted">Wer an einem zugeordneten PC sitzt, sieht ohne Auswahl die Aufgaben dieses Bereichs. Vorrang haben der Dienstplan und eine eigene Wahl für den Tag. Zuordnen geht an dem PC selbst.</p>';
+        if (!$plaetze) return $o . '<p class="muted">Zuerst oben einen Arbeitsplatz anlegen.</p>';
+        $pc = Einteilung::$pc;
+        if ($pc === null) {
+            // Erkennung über den Agent (Basis beta.337): Starterprogramm → Code → Browser; danach zurück hierher.
+            $o .= '<div class="tk-reihe"><span class="muted">Dieser Browser ist noch keinem PC zugeordnet.</span> <a class="button secondary small" href="praxisherz://?weiter='
+                . tk_h(rawurlencode(self::u('/listen') . '#pc-bereich')) . '">Diesen PC erkennen</a></div>';
+        } else {
+            $jetzt = Einteilung::pcBereich($pc['id']);
+            $w = '<select name="platz" aria-label="Bereich dieses PCs"><option value="0">keinem Bereich</option>';
+            foreach ($plaetze as $id => $n) $w .= '<option value="' . (int)$id . '"' . ((int)$id === $jetzt ? ' selected' : '') . '>' . tk_h((string)$n) . '</option>';
+            $o .= '<div class="tk-reihe">' . self::form('pc-bereich', [], 'inline', $hier) . '<span>Dieser PC (<strong>' . tk_h($pc['name']) . '</strong>) gehört zu</span> ' . $w . '</select> <button class="small primary">Speichern</button></form></div>';
+        }
+        $liste = Einteilung::pcListe();
+        if ($liste) {
+            $o .= '<ul class="tk-pcliste">';
+            foreach ($liste as $z) $o .= '<li><span>' . tk_h($z['name']) . ' → ' . tk_h((string)($plaetze[$z['platz']] ?? '')) . '</span> '
+                . self::form('pc-bereich-weg', ['pc' => $z['pc']], 'inline', $hier) . self::muell('Zuordnung von „' . $z['name'] . '“ entfernen', 'Zuordnung entfernen?') . '</form></li>';
+            $o .= '</ul>';
+        }
+        return $o;
+    }
+
     public static function listen(string $meldung, array $get, array $personen, array $gruppen): string {
         $plaetze = array_column(Aufgaben::plaetze(), 'name', 'id');
         $fl = Aufgaben::funktionen();
@@ -1357,7 +1387,8 @@ final class Ansicht {
                 . '<input type="text" name="name" value="' . tk_h($n) . '" maxlength="40" required aria-label="Name des Arbeitsplatzes">' . $farbwahl($f) . '<button class="small secondary">Speichern</button></form>'
                 . self::form('platz-loeschen', ['id' => $id], 'inline', $hier) . self::muell('Arbeitsplatz „' . $n . '“ löschen', 'Arbeitsplatz löschen?') . '</form></div>';
         }
-        $o .= '<div class="tk-reihe">' . self::form('platz-speichern', ['id' => 0], 'inline', $hier) . '<span class="tk-farbpunkt" aria-hidden="true"></span><input type="text" name="name" maxlength="40" required placeholder="Neuer Arbeitsplatz, z. B. Sprechzimmer 1" aria-label="Neuer Arbeitsplatz">' . $farbwahl(0) . '<button class="small primary">Hinzufügen</button></form></div></details>';
+        $o .= '<div class="tk-reihe">' . self::form('platz-speichern', ['id' => 0], 'inline', $hier) . '<span class="tk-farbpunkt" aria-hidden="true"></span><input type="text" name="name" maxlength="40" required placeholder="Neuer Arbeitsplatz, z. B. Sprechzimmer 1" aria-label="Neuer Arbeitsplatz">' . $farbwahl(0) . '<button class="small primary">Hinzufügen</button></form></div>';
+        $o .= self::pcBereiche($hier) . '</details>';
 
         $alleGruppen = [];
         foreach ($personen as $p) foreach ($p['gruppen'] as $g) $alleGruppen[$g] = true;

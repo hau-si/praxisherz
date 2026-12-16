@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 11;
+    public const VERSION = 12;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -218,6 +218,10 @@ final class Speicher {
                 $pdo->exec('DROP TABLE wahl');
                 $pdo->exec('ALTER TABLE wahl_neu RENAME TO wahl');
             }
+        }
+        if ($v < 12) {
+            // Bereich je PC (Wunsch des Nutzers 16.12.2026): PC = Arbeitsplatz der Basis mit Agent (Kennung 16 Hex), zugeordnet am PC selbst.
+            $pdo->exec('CREATE TABLE IF NOT EXISTS pc_bereich (pc TEXT PRIMARY KEY, name TEXT NOT NULL, platz INTEGER NOT NULL REFERENCES plaetze(id) ON DELETE CASCADE, geaendert INTEGER NOT NULL)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

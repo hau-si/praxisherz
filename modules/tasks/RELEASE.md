@@ -1,5 +1,14 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.41
+
+- **Bereich je PC (Wunsch des Nutzers 16.12.2026 „ja, so bauen“):** Unter Einstellungen → Arbeitsplätze ordnet man am PC selbst zu: „Dieser PC (…) gehört zu: [Bereich]“
+  (PC = Arbeitsplatz der Basis, den der Browser über den Agent erkennt; ohne erkannten PC der Knopf „Diesen PC erkennen“), darunter die Liste aller zugeordneten PCs mit Entfernen.
+  Wer an einem zugeordneten PC sitzt, sieht ohne eigene Wahl die Aufgaben dieses Bereichs („laut PC …“). **Neue Reihenfolge:** Dienstplan → eigene Wahl für den Tag → Bereich des PCs
+  → Wochenplan (vorher ging die eigene Wahl vor dem Dienstplan). Legt der Dienstplan den Arbeitsplatz fest, sind die Knöpfe zum Wählen gesperrt. Der Bereich des PCs gilt nur heute und nur
+  für die Person an diesem Browser. `Einteilung::pcSetzen|pcBereich|pcListe|pcZuordnen`, Tabelle `pc_bereich` (DB 12), Aktionen `pc-bereich|pc-bereich-weg` (Recht `listen`).
+  Nur mit Tests geprüft; nicht mit echtem Agent, nicht unter Windows, nicht auf der VM.
+
 ## 0.1.0-beta.40
 
 - **Wochenraster, Zeitfenster, Pflicht und optional (Wunsch des Nutzers 16.12.2026, Wahl: Entwurf B + „auf andere Tage übernehmen“ + Arbeitsplatz je Zeitfenster):**

@@ -86,7 +86,21 @@ check(Aufgaben::platzVon('anna')['platz'] === $labor, 'zwischen zwei Diensten gi
 check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'dienst'] && Aufgaben::platzVon('anna', $morgen)['platz'] === $labor, 'nach dem letzten Dienst der letzte; an anderen Tagen der erste gemeldete');
 check(Aufgaben::platzVon('ben')['quelle'] !== 'dienst' && Aufgaben::platzVon('carla')['quelle'] !== 'dienst', 'unbekannter Arbeitsplatz oder niemand gemeldet: Dienstplan zählt nicht');
 Aufgaben::platzWaehlen('anna', $empfang);
-check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'wahl'], 'eigene Wahl geht auch vor dem Dienstplan');
+check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'dienst'], 'Dienstplan geht vor der eigenen Wahl');
+// Bereich je PC: nach Dienstplan und eigener Wahl, vor dem Wochenplan; nur für die Person am PC und nur heute
+$pc = str_repeat('ab', 8);
+\PraxisherzTasks\Einteilung::pcZuordnen($pc, 'Empfang-PC', $labor);
+check(fehler(fn() => \PraxisherzTasks\Einteilung::pcZuordnen('fremd', 'x', $labor), 'keinem PC') && fehler(fn() => \PraxisherzTasks\Einteilung::pcZuordnen($pc, 'x', 999), 'nicht gefunden'), 'PC-Zuordnung prüft Kennung und Arbeitsplatz');
+\PraxisherzTasks\Einteilung::pcSetzen('ben', ['id' => $pc, 'name' => 'Empfang-PC', 'online' => true]);
+check(Aufgaben::platzVon('ben') === ['platz' => $labor, 'quelle' => 'pc'], 'Bereich des PCs gilt ohne Dienst und Wahl');
+check(Aufgaben::platzVon('ben', $morgen)['quelle'] !== 'pc' && Aufgaben::platzVon('carla')['quelle'] !== 'pc', 'Bereich des PCs nur heute und nur für die Person am PC');
+Aufgaben::platzWaehlen('ben', $empfang);
+check(Aufgaben::platzVon('ben') === ['platz' => $empfang, 'quelle' => 'wahl'], 'eigene Wahl geht vor dem Bereich des PCs');
+Aufgaben::platzWaehlen('ben', 0);
+check(count(\PraxisherzTasks\Einteilung::pcListe()) === 1 && \PraxisherzTasks\Einteilung::pcListe()[0]['name'] === 'Empfang-PC', 'Liste der PCs');
+\PraxisherzTasks\Einteilung::pcZuordnen($pc, '', 0);
+check(Aufgaben::platzVon('ben')['quelle'] !== 'pc' && \PraxisherzTasks\Einteilung::pcListe() === [], 'Zuordnung entfernt');
+\PraxisherzTasks\Einteilung::pcSetzen('ben', null);
 Aufgaben::platzWaehlen('anna', 0);
 \PraxisherzTasks\Dienstplan::$austausch = '/var/spool/praxisherz/austausch/personal_tasks';
 \PraxisherzTasks\Dienstplan::vergessen();

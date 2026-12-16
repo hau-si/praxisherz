@@ -217,17 +217,54 @@ final class Einteilung {
 
     // ---- Arbeitsplatz der Personen je Zeitfenster -------------------------------------------------------------------
 
-    /** @return array{platz:int,quelle:string} Arbeitsplatz einer Person im Zeitfenster $fenster (0 = ganzer Tag) an $tag */
+    // ---- Bereich je PC -------------------------------------------------------------------------------------------------
+
+    /** PC des Browsers der angemeldeten Person (Arbeitsplatz der Basis: id, name) – gilt nur für diesen Login; null = unbekannt. */
+    public static ?array $pc = null;
+
+    /** Merkt den PC dieses Aufrufs ($k->arbeitsplatz()) für die angemeldete Person. */
+    public static function pcSetzen(string $login, ?array $platz): void {
+        self::$pc = $platz !== null && preg_match('/^[0-9a-f]{16}$/D', (string)($platz['id'] ?? '')) ? ['login' => $login, 'id' => (string)$platz['id'], 'name' => mb_substr((string)($platz['name'] ?? ''), 0, 40)] : null;
+    }
+
+    /** Bereich (Arbeitsplatz in Aufgaben) eines PCs; 0 = keiner. */
+    public static function pcBereich(string $pc): int {
+        $z = self::alle('SELECT pc_bereich.platz FROM pc_bereich JOIN plaetze ON plaetze.id = pc_bereich.platz AND plaetze.aktiv = 1 WHERE pc = ?', [$pc]);
+        return $z ? (int)$z[0]['platz'] : 0;
+    }
+
+    /** @return list<array{pc:string,name:string,platz:int,geaendert:int}> zugeordnete PCs */
+    public static function pcListe(): array {
+        return array_map(fn($z) => ['pc' => (string)$z['pc'], 'name' => (string)$z['name'], 'platz' => (int)$z['platz'], 'geaendert' => (int)$z['geaendert']],
+            self::alle('SELECT pc_bereich.* FROM pc_bereich JOIN plaetze ON plaetze.id = pc_bereich.platz ORDER BY pc_bereich.name'));
+    }
+
+    /** PC einem Bereich zuordnen ($platz 0 = Zuordnung entfernen). Zuordnen nur am PC selbst (Kennung aus der Basis), entfernen auch aus der Liste. */
+    public static function pcZuordnen(string $pc, string $name, int $platz): void {
+        if (!preg_match('/^[0-9a-f]{16}$/D', $pc)) throw new \InvalidArgumentException('Dieser Browser ist keinem PC zugeordnet.');
+        if ($platz === 0) { self::pdo()->prepare('DELETE FROM pc_bereich WHERE pc = ?')->execute([$pc]); return; }
+        if (!in_array($platz, array_map('intval', array_column(Aufgaben::plaetze(), 'id')), true)) throw new \InvalidArgumentException('Arbeitsplatz nicht gefunden.');
+        $name = trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $name));
+        self::pdo()->prepare('INSERT INTO pc_bereich (pc, name, platz, geaendert) VALUES (?, ?, ?, ?) ON CONFLICT(pc) DO UPDATE SET name = excluded.name, platz = excluded.platz, geaendert = excluded.geaendert')
+            ->execute([$pc, mb_substr($name !== '' ? $name : $pc, 0, 40), $platz, time()]);
+    }
+
+    /**
+     * Arbeitsplatz einer Person im Zeitfenster $fenster (0 = ganzer Tag) an $tag. Reihenfolge (Wunsch des Nutzers 16.12.2026):
+     * Dienstplan, eigene Wahl für den Tag, Bereich des PCs, an dem die Person gerade sitzt (nur für sie selbst), Wochenplan.
+     * @return array{platz:int,quelle:string}
+     */
     public static function platzIm(string $login, string $tag, int $fenster): array {
         $aktiv = array_map('intval', array_column(Aufgaben::plaetze(), 'id'));
         $gilt = static fn(array $z): bool => $z && in_array((int)$z[0]['platz'], $aktiv, true);
+        $fl = self::fensterNachId();
+        $d = $fenster > 0 && isset($fl[$fenster]) ? Dienstplan::platzIm($login, $tag, $fl[$fenster]['von'], $fl[$fenster]['bis']) : Dienstplan::platz($login, $tag);
+        if ($d > 0 && in_array($d, $aktiv, true)) return ['platz' => $d, 'quelle' => 'dienst'];
         foreach (array_unique([$fenster, 0]) as $f) {
             $w = self::alle('SELECT platz FROM wahl WHERE login = ? AND datum = ? AND fenster = ?', [$login, $tag, $f]);
             if ($gilt($w)) return ['platz' => (int)$w[0]['platz'], 'quelle' => 'wahl'];
         }
-        $fl = self::fensterNachId();
-        $d = $fenster > 0 && isset($fl[$fenster]) ? Dienstplan::platzIm($login, $tag, $fl[$fenster]['von'], $fl[$fenster]['bis']) : Dienstplan::platz($login, $tag);
-        if ($d > 0 && in_array($d, $aktiv, true)) return ['platz' => $d, 'quelle' => 'dienst'];
+        if (self::$pc !== null && self::$pc['login'] === $login && $tag === date('Y-m-d') && ($b = self::pcBereich(self::$pc['id'])) > 0) return ['platz' => $b, 'quelle' => 'pc'];
         $wt = (int)date('N', (int)strtotime($tag));
         foreach (array_unique([$fenster, 0]) as $f) {
             $z = self::alle('SELECT platz FROM plan WHERE login = ? AND wochentag = ? AND fenster = ?', [$login, $wt, $f]);

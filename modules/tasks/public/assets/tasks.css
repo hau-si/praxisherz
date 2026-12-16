@@ -389,3 +389,7 @@ form.tk-kopieform label { margin: 0 0 8px; }
 .tk-rzstand { position: sticky; bottom: 12px; margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: #e5f3ed; color: #16503f; font-size: 14px; display: inline-block; }
 .tk-rzstand.fehler { background: #f9e4df; color: #993d2b; }
 @media (max-width: 760px) { .tk-rzfrei li.tk-rz { width: 100%; } }
+
+/* Bereich je PC (Einstellungen → Arbeitsplätze) */
+.tk-pcliste { list-style: none; padding: 0; margin: 8px 0 0; }
+.tk-pcliste li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }

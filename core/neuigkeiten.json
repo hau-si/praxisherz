@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.338",
+    "punkte": [
+      {
+        "titel": "Aufgaben: Bereich je PC",
+        "text": "Unter Aufgaben → Einstellungen → Arbeitsplätze können Sie einen PC einem Bereich zuordnen, zum Beispiel den PC am Empfang dem Empfang. Wer dort sitzt, sieht die Aufgaben dieses Bereichs, ohne selbst zu wählen. Der Dienstplan geht immer vor.",
+        "link": "/tasks/listen#pc-bereich",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.337",
     "punkte": [
       {

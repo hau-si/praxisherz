@@ -88,6 +88,21 @@ $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
 check(str_contains($o, 'Kühlschrank-Temperatur') && !str_contains($o, 'Kasse zählen') && str_contains($o, 'Labor · täglich · morgens') && str_contains($o, 'href="/qm/dokument/7"') && str_contains($o, 'Wahl zurücknehmen')
     && str_contains($o, '0 von 2 Pflichtaufgaben'), 'Aufgaben des gewählten Arbeitsplatzes');
 check(str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken'), 'laut Wochenplan') && str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken'), 'Kasse zählen'), 'Arbeitsplatz aus dem Wochenplan');
+// Bereich je PC (Einstellungen → Arbeitsplätze): zuordnen am PC selbst, gilt vor dem Wochenplan
+$pcKopf = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['id' => str_repeat('c', 16), 'name' => 'PC-Labor', 'online' => true]))];
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, 'Bereich je PC') && str_contains($o, 'Diesen PC erkennen') && str_contains($o, 'href="praxisherz://?weiter=%2Ftasks%2Flisten%23pc-bereich"'), 'ohne erkannten PC: Knopf „Diesen PC erkennen“');
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', null, $pcKopf);
+check(str_contains($o, 'Dieser PC (<strong>PC-Labor</strong>) gehört zu') && str_contains($o, 'name="platz" aria-label="Bereich dieses PCs"'), 'Auswahl am erkannten PC');
+check(str_contains(aufruf($dir, '/tasks/listen', 'ben', 'abhaken', 'mitarbeiter', $post(['aktion' => 'pc-bereich', 'platz' => '2']), $pcKopf), '#CODE=403'), 'Zuordnen nur mit Recht „Listen“');
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'pc-bereich', 'platz' => '2']), $pcKopf), '#ORT=/tasks/listen?ok=pc-bereich#arbeitsplaetze'), 'PC zugeordnet');
+$o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', null, $pcKopf);
+check(str_contains($o, 'laut PC „PC-Labor“') && str_contains($o, 'Kühlschrank-Temperatur') && !str_contains($o, 'Kasse zählen'), 'Bereich des PCs vor dem Wochenplan');
+check(str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken'), 'laut Wochenplan'), 'an einem anderen Browser wieder der Wochenplan');
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, 'PC-Labor → Labor') && str_contains($o, 'Zuordnung entfernen?'), 'Liste der zugeordneten PCs');
+aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'pc-bereich-weg', 'pc' => str_repeat('c', 16)]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM pc_bereich')->fetchColumn() === 0, 'Zuordnung entfernt');
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken', 'aufgabe' => '1']));
 check(str_contains($o, '#ORT=/tasks/#a1'), 'nach dem Abhaken zurück zur Zeile: ' . substr($o, -60));
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
