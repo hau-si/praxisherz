@@ -38,7 +38,7 @@ final class Avv {
         $ki = array_values(array_filter((array)($st['ki']['anbieter'] ?? []), 'is_array'));
         if ($ki) {
             $extern = array_values(array_filter($ki, fn($a) => ($a['art'] ?? '') !== 'lokal' || !self::intern((string)(parse_url((string)($a['url'] ?? ''), PHP_URL_HOST) ?? ''))));
-            $namen = array_unique(array_map(fn($a) => ['ionos' => 'IONOS', 'openai' => 'OpenAI'][$a['art'] ?? ''] ?? (string)($a['name'] ?? 'dem Anbieter'), $extern));
+            $namen = array_unique(array_map(fn($a) => ['ionos' => 'IONOS', 'stackit' => 'STACKIT', 'noirdoc' => 'noirdoc', 'openai' => 'OpenAI'][$a['art'] ?? ''] ?? (string)($a['name'] ?? 'dem Anbieter'), $extern));
             $out['ki'] = $extern ? ['noetig' => true, 'grund' => '', 'anbieter' => implode(', ', $namen)]
                 : ['noetig' => false, 'grund' => 'KI im eigenen Netz – kein AVV nötig', 'anbieter' => ''];
         }

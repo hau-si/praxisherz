@@ -244,7 +244,7 @@ final class EinstAnsicht extends Ansicht {
         $o = '<p class="muted">Am Anliegen erscheinen die Knöpfe „Mit KI zusammenfassen“ und „Mit KI in Text umwandeln“. Dorthin geht nur das Anliegen selbst (Aufnahme bzw. Text von Medikamenten, Fachrichtung, Grund, Anliegen) – '
             . 'nie Name, Geburtsdatum, Rückruf- oder Anrufernummer. Das Ergebnis steht verschlüsselt als Kommentar am Anliegen.</p>'
             . ($z['grund'] !== '' ? '<p class="error">' . $h($z['grund']) . '</p>' : '')
-            . '<p class="muted">' . (!$liste ? 'Noch ist kein KI-Anbieter eingerichtet. Tragen Sie ihn unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein (eigener Server im Praxisnetz, IONOS oder OpenAI); danach lässt er sich hier wählen.'
+            . '<p class="muted">' . (!$liste ? 'Noch ist kein KI-Anbieter eingerichtet. Tragen Sie ihn unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein (eigener Server im Praxisnetz, IONOS, STACKIT, noirdoc oder OpenAI); danach lässt er sich hier wählen.'
                 : 'Anbieter, Adresse und Schlüssel stehen unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a>. Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.') . '</p>';
         $wahl = ['' => 'Aus'];
         $extern = false;

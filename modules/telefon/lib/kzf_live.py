@@ -32,8 +32,9 @@ VERBINDUNG = Path(os.environ.get('PRAXISHERZ_VERBINDUNG', '/etc/praxisherz/verbi
 ID = re.compile(r'^[a-f0-9]{8}$')
 MODELL = re.compile(r'^[A-Za-z0-9._:/@-]{1,80}$')
 WANN = {'immer': 'Immer', 'zu': 'Nur außerhalb der Telefonzeit', 'offen': 'Nur während der Telefonzeit'}
-# Empfohlene Modelle bei IONOS, wenn im Modul keines eingetragen ist (gleich PraxisherzModul::KI_EMPFEHLUNG der Basis, Test).
-EMPFEHLUNG = {'ionos': {'gespraech': 'mistralai/Mistral-Small-24B-Instruct', 'ton': 'openai/whisper-large-v3'}}
+# Empfohlene Modelle bei IONOS und STACKIT, wenn im Modul keines eingetragen ist (gleich PraxisherzModul::KI_EMPFEHLUNG der Basis, Test).
+EMPFEHLUNG = {'ionos': {'gespraech': 'mistralai/Mistral-Small-24B-Instruct', 'ton': 'openai/whisper-large-v3'},
+              'stackit': {'gespraech': 'cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic'}}
 RUNDEN = (3, 12, 8)               # kleinste, größte Zahl von Wortwechseln, Vorgabe
 MAX_TEXT = 600
 MAX_ANWEISUNG = 2000

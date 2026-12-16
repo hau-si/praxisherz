@@ -637,7 +637,7 @@ final class Ansicht {
             . '<p>Die KI liest den Text jedes Dokuments und schlägt Art, Absender, Zusammenfassung, Patient und Dringlichkeit vor. Sie entscheidet nichts: Alles lässt sich ändern, und abgelegt wird nur auf Knopfdruck.</p>'
             . ($zustand['grund'] !== '' ? '<p class="error">' . dk_h($zustand['grund']) . '</p>' : '')
             . (!$liste ? '<p class="dk-klein">Noch ist kein KI-Anbieter eingerichtet. Ein Admin trägt ihn unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein '
-                . '(eigener Server im Praxisnetz, IONOS oder OpenAI); danach lässt er sich hier wählen.</p>'
+                . '(eigener Server im Praxisnetz, IONOS, STACKIT, noirdoc oder OpenAI); danach lässt er sich hier wählen.</p>'
                 : '<p class="dk-klein">Anbieter, Adresse und Schlüssel stehen unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a>. '
                 . 'Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.</p>')
             . self::einstForm('ki', '<h3>Dokumente erfassen mit</h3>' . $anbieter

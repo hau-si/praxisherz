@@ -3016,7 +3016,7 @@ final class Web {
         'Letterxpress (Briefversand)' => ['letterxpress', '/verwaltung/drucker', 'Rechnungen und Briefe per Post'],
         'Übersetzung (DeepL)' => ['uebersetzung', 'st:link', 'Vorlagen in andere Sprachen übersetzen'],
         'Übersetzung auf diesem Server' => ['lokal', 'st:server', 'Antworten von Patienten übersetzen, ohne dass Texte den Server verlassen'],
-        'KI-Anbieter' => ['ki', 'st:cpu', 'Zusammenfassen und Erfassen in den Modulen: eigener Server, IONOS, OpenAI'],
+        'KI-Anbieter' => ['ki', 'st:cpu', 'Zusammenfassen und Erfassen in den Modulen: eigener Server, IONOS, STACKIT, noirdoc, OpenAI'],
         'Netzwerkspeicher' => ['ablage', 'st:backup', 'Ablage und Datensicherung auf dem NAS'],
         'Google-Unternehmensprofil' => ['google', '/verwaltung/zeiten', 'Öffnungszeiten und Schließtage bei Google'],
         'Monatsgrenzen' => ['grenzen', 'st:euro', 'Höchstens so viele SMS, Briefe und KI-Anfragen im Monat, mit Warnung per E-Mail'],

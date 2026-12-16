@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.344
+
+- **Zwei weitere feste KI-Anbieter: STACKIT und noirdoc** (Auftrag des Nutzers 16.12.2026, nach seinem Preisvergleich von Anbietern mit Verschwiegenheit nach § 203 StGB):
+  - **STACKIT AI Model Serving** (`ki.py` `ARTEN`/`FEST`, Adresse `https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1`, Schlüssel = Auth-Token aus dem STACKIT-Portal). Vorschläge `KiSeite::STACKIT_TEXT` (Llama 3.3 70B = Vorgabe, gpt-oss 120B/20B, Qwen3-VL 235B), Empfehlung je Aufgabe in `PraxisherzModul::KI_EMPFEHLUNG['stackit']` (lang = gpt-oss 120B) und `kzf_live.EMPFEHLUNG`. STACKIT hat kein Modell für Sprache in Text – Aufnahmen weiter über Whisper in der Praxis oder einen zweiten Anbieter.
+  - **noirdoc** (Adresse `https://api.noirdoc.de/v1`, Schlüssel beginnt mit „px-“): ohne vorgeschlagene Modelle; die Seite weist darauf hin, dass Ort und § 203 bei noirdoc je Modell gelten (Whisper über Azure laut noirdoc mit § 203-Vereinbarung, faster-whisper über Regolo ohne).
+  - `KiSeite::ionosVorgaben` heißt jetzt `KiSeite::vorgaben` (Tabelle `VORGABEN` je Art), `core.js` belegt leere Modellfelder nach der Art und wechselt die Vorschlagsliste; AVV-Leiste und Suche kennen beide Namen.
+  - **Nicht gegen den echten Dienst geprüft** (aus der Sitzung gesperrt); die Modellnamen bei STACKIT stammen aus deren Anleitungen und Preisliste, nicht aus der Liste der freigegebenen Modelle – bitte bei „Verbindung prüfen“ kontrollieren. Ob § 203 bei STACKIT für alle Modelle gilt, steht laut Anbieter in den allgemeinen Vertragsbedingungen; nicht am Vertragstext geprüft.
+
 ## 0.22.0-beta.343
 
 - **Fertige VM (OVA) startet ohne Hänger und ohne Eingabe** (Meldung des Nutzers 16.12.2026: Start hing bei „cloud-init-main.service – Cloud-init: Single Process“, auch mit serieller Schnittstelle; Wunsch: „möglichst stabil ohne Nachfragen, egal ob serielle Schnittstelle“):

@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.125
+
+- Gespräch mit der KI kennt die Empfehlung für STACKIT (`kzf_live.EMPFEHLUNG`, gleich der Basis beta.344); Hinweistext nennt STACKIT und noirdoc. Nicht mit echtem Anbieter geprüft.
+
 ## 0.1.0-beta.124
 
 - **Hinweis auf Aufnahme und KI nur, wo aufgenommen wird** (Wunsch des Nutzers 16.12.2026: kurz, wer nicht will, legt auf; Warteschlange ohne Hinweis): Vorgabe des Textes „Hinweis auf Aufnahme und KI (vor den Fragen)“ jetzt „Ihre Angaben werden aufgezeichnet und mit KI verarbeitet. Wenn Sie das nicht möchten, legen Sie bitte auf. Sprechen Sie bitte jeweils nach der Frage.“ – er kommt vor Rezept/Überweisung und Terminwunsch und neu auch vor der Aufnahme bei geschlossener Praxis ohne Tastenwahl. Das Gespräch mit der KI begrüßt mit „Sie sprechen mit dem KI-Assistenten der Praxis, das Gespräch wird aufgezeichnet. Wenn Sie das nicht möchten, legen Sie bitte auf. …“. Taste „Praxis“ (Warteschlange) und Fachpersonal: kein Hinweis. Selbst geänderte Texte bleiben; die Ansagen erzeugt der nächste Abgleich neu. Test `tests/test_einfach.py`. Nicht rechtlich geprüft, nicht mit echtem Anruf, nicht auf der VM.

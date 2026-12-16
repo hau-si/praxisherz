@@ -37,8 +37,10 @@ CONFIG = Path(E('PRAXISHERZ_KI_KONFIG', '/etc/praxisherz/verbindungen/ki.json'))
 SPOOL = Path(E('PRAXISHERZ_KI_SPOOL', '/var/spool/praxisherz/ki'))
 STATE = Path(E('PRAXISHERZ_KI_STATE', '/var/lib/praxisherz/ki'))
 
-ARTEN = {'lokal': 'Eigener oder anderer Server (OpenAI-kompatibel)', 'ionos': 'IONOS AI Model Hub', 'openai': 'OpenAI'}
-FEST = {'openai': 'https://api.openai.com/v1', 'ionos': 'https://openai.inference.de-txl.ionos.com/v1'}
+ARTEN = {'lokal': 'Eigener oder anderer Server (OpenAI-kompatibel)', 'ionos': 'IONOS AI Model Hub', 'stackit': 'STACKIT AI Model Serving', 'noirdoc': 'noirdoc',
+         'openai': 'OpenAI'}
+FEST = {'openai': 'https://api.openai.com/v1', 'ionos': 'https://openai.inference.de-txl.ionos.com/v1',
+        'stackit': 'https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1', 'noirdoc': 'https://api.noirdoc.de/v1'}
 MAX_ANBIETER = 8
 ID = re.compile(r'^[a-f0-9]{8}$')
 JOB = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
@@ -83,7 +85,7 @@ def basis(a: dict) -> str:
 
 
 def extern(a: dict) -> bool:
-    """Verlassen Daten die Praxis? IONOS und OpenAI immer; ein eigener Server nur, wenn seine Adresse kein privates Netz ist."""
+    """Verlassen Daten die Praxis? IONOS, STACKIT, noirdoc und OpenAI immer; ein eigener Server nur, wenn seine Adresse kein privates Netz ist."""
     if a.get('art') in FEST:
         return True
     host = (urllib.parse.urlsplit(str(a.get('url', ''))).hostname or '').lower()
@@ -139,7 +141,7 @@ def anbieter_setzen(ki: dict | None, d: dict, wer: dict | None = None, now: floa
         raise Fehler('Bitte die Art des Anbieters wählen.')
     name = str(d.get('name') or '').strip()
     if not name:
-        name = {'lokal': 'Eigener KI-Server', 'ionos': 'IONOS', 'openai': 'OpenAI'}[art]
+        name = {'lokal': 'Eigener KI-Server', 'ionos': 'IONOS', 'stackit': 'STACKIT', 'noirdoc': 'noirdoc', 'openai': 'OpenAI'}[art]
     if len(name) > 40 or CONTROL.search(name) or '\n' in name:
         raise Fehler('Name: höchstens 40 Zeichen.')
     if any(a['name'].lower() == name.lower() and a['id'] != aid for a in ki['anbieter']):

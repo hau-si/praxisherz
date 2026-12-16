@@ -353,9 +353,12 @@ function test_uebersetzung(): void {
 
 function test_ki_anbieter(): void {
     // Empfehlungen je Aufgabe der Modulhilfe = Vorschläge der Seite KI-Anbieter
-    check(PraxisherzModul::KI_VORSCHLAEGE['text'] === array_keys(\Praxisherz\Core\KiSeite::IONOS_TEXT) && PraxisherzModul::KI_VORSCHLAEGE['ton'] === array_keys(\Praxisherz\Core\KiSeite::IONOS_TON), 'Vorschläge ungleich KiSeite');
-    foreach (PraxisherzModul::KI_EMPFEHLUNG['ionos'] as $aufgabe => $m)
-        check(in_array($m, PraxisherzModul::KI_VORSCHLAEGE[$aufgabe === 'ton' ? 'ton' : 'text'], true), 'Empfehlung nicht in den Vorschlägen: ' . $aufgabe);
+    check(PraxisherzModul::KI_VORSCHLAEGE['text'] === array_merge(array_keys(\Praxisherz\Core\KiSeite::IONOS_TEXT), array_keys(\Praxisherz\Core\KiSeite::STACKIT_TEXT)) && PraxisherzModul::KI_VORSCHLAEGE['ton'] === array_keys(\Praxisherz\Core\KiSeite::IONOS_TON), 'Vorschläge ungleich KiSeite');
+    foreach (PraxisherzModul::KI_EMPFEHLUNG as $art => $liste)
+        foreach ($liste as $aufgabe => $m)
+            check(in_array($m, PraxisherzModul::KI_VORSCHLAEGE[$aufgabe === 'ton' ? 'ton' : 'text'], true), 'Empfehlung nicht in den Vorschlägen: ' . $art . '/' . $aufgabe);
+    check(PraxisherzModul::kiModell('', ['art' => 'stackit'], 'lang') === 'openai/gpt-oss-120b' && PraxisherzModul::kiModell('', ['art' => 'stackit'], 'ton') === ''
+        && PraxisherzModul::kiModell('', ['art' => 'noirdoc'], 'kurz') === '', 'kiModell STACKIT/noirdoc');
     check(PraxisherzModul::kiModell('', ['art' => 'ionos'], 'lang') === 'meta-llama/Llama-3.3-70B-Instruct' && PraxisherzModul::kiModell('eigenes', ['art' => 'ionos'], 'lang') === 'eigenes'
         && PraxisherzModul::kiModell('', ['art' => 'lokal'], 'lang') === '' && PraxisherzModul::kiModell('', null, 'kurz') === '', 'kiModell');
     check(str_contains(PraxisherzModul::kiVorschlagsliste('x', 'ton'), '<datalist id="x"><option value="openai/whisper-large-v3">'), 'Vorschlagsliste');
@@ -382,8 +385,14 @@ function test_ki_anbieter(): void {
     check($a['daten']['modell'] === 'mistralai/Mistral-Small-24B-Instruct' && $a['daten']['modell_ton'] === 'openai/whisper-large-v3', 'KI: IONOS-Vorgaben fehlen: ' . json_encode($a['daten']));
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'IONOS', 'art' => 'ionos', 'modell' => 'Qwen/Qwen3.5-397B-A17B', 'modell_ton' => '', 'datenschutz' => '1']);
     check(req_v($env)['daten']['modell'] === 'Qwen/Qwen3.5-397B-A17B', 'KI: eigenes IONOS-Modell überschrieben');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'STACKIT', 'art' => 'stackit', 'modell' => '', 'datenschutz' => '1']);
+    $a = req_v($env);
+    check($a['daten']['art'] === 'stackit' && $a['daten']['modell'] === 'cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic' && $a['daten']['modell_ton'] === '', 'KI: STACKIT-Vorgaben falsch: ' . json_encode($a['daten']));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'noirdoc', 'art' => 'noirdoc', 'modell' => 'modell-beispiel', 'datenschutz' => '1']);
+    $a = req_v($env);
+    check($a['daten']['art'] === 'noirdoc' && $a['daten']['modell'] === 'modell-beispiel' && $a['daten']['modell_ton'] === '', 'KI: noirdoc falsch: ' . json_encode($a['daten']));
     $seite = $b->get('/verwaltung/verbindungen?v=ki&neu=1')->body . $b->get('/verwaltung/verbindungen?v=ki')->body;
-    check(str_contains($seite, 'datalist id="ki-ionos-text"') && str_contains($seite, 'value="meta-llama/Llama-3.3-70B-Instruct"') && str_contains($seite, 'value="openai/whisper-large-v3"'), 'KI: Vorschlagsliste der IONOS-Modelle fehlt');
+    check(str_contains($seite, 'datalist id="ki-ionos-text"') && str_contains($seite, 'datalist id="ki-stackit-text"') && str_contains($seite, 'value="noirdoc"') && str_contains($seite, 'value="meta-llama/Llama-3.3-70B-Instruct"') && str_contains($seite, 'value="openai/whisper-large-v3"'), 'KI: Vorschlagsliste der IONOS-Modelle fehlt');
     foreach ([['art' => 'fremd', 'modell' => 'x'], ['art' => 'lokal', 'modell' => ''], ['art' => 'lokal', 'modell' => 'x', 'id' => '../x']] as $falsch) {
         $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'X'] + $falsch);
         check($r->status === 422 && anfragen_v($env) === [], 'KI: falsche Angabe angenommen: ' . json_encode($falsch));
