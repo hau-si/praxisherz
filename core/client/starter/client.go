@@ -36,7 +36,7 @@ type Config struct {
 	// CA ist die Zertifizierungsstelle von Praxisherz (ca.crt neben client.json). Mit ihr bleibt die Verbindung auch nach einem neuen
 	// Serverzertifikat (z. B. anderer Servername) gültig; der Fingerabdruck oben gilt weiter für ältere Pakete.
 	CA *x509.Certificate `json:"-"`
-	// GDT: Auftragsdateien von T2med (T2MD<PHxx>.gdt) → Aktion, für Module auf dem GDT-Weg (Agent ab 2.10.0, gdt.go).
+	// GDT: Auftragsdateien von T2med (<PHxx>T2MD.gdt) → Aktion, für Module auf dem GDT-Weg (Agent ab 2.10.1, gdt.go).
 	GDT map[string]string `json:"gdt,omitempty"`
 	// Arbeitsplatz: Kennung dieses PCs in Praxisherz (keine Zugangsdaten); damit kommt das Ergebnis an diesen PC zurück.
 	Arbeitsplatz string `json:"arbeitsplatz,omitempty"`

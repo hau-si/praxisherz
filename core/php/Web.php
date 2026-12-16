@@ -3605,7 +3605,7 @@ final class Web {
         return T2medZugang::von($this->connections->status()['t2med_zugang'], $mid)['weg'] === 'gdt';
     }
 
-    /** Auftragsdateien der GDT-Geräte (T2MD<PHxx>.gdt) → Aktion, für den Agent; nur Module mit Weg GDT. @return array<string,string> */
+    /** Auftragsdateien der GDT-Geräte (<PHxx>T2MD.gdt) → Aktion, für den Agent; nur Module mit Weg GDT. @return array<string,string> */
     private function gdtGeraete(): array {
         $out = [];
         $aktionen = $this->starterKontexte();
@@ -3952,7 +3952,7 @@ final class Web {
             . '<h3>GDT-Gerät in T2med anlegen</h3><ol class="steps">'
             . '<li>Oben beim Modul „GDT“ wählen, speichern und die Gerätedatei(en) herunterladen.</li>'
             . '<li>In T2med „Externe Aufträge“ → „Geräteverwaltung“ öffnen (Administratorrechte) und die Datei importieren. Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</li>'
-            . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (Einrichtung → Arbeitsplätze, Agent ab 2.10.0) und dort jemand angemeldet ist: Das Symbol in der Taskleiste liest den Auftrag von T2med und öffnet das Modul im Browser.</li>'
+            . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (Einrichtung → Arbeitsplätze, Agent ab 2.10.1) und dort jemand angemeldet ist: Das Symbol in der Taskleiste liest den Auftrag von T2med und öffnet das Modul im Browser.</li>'
             . '<li>In T2med in der Akte das Gerät aufrufen. Praxisherz öffnet das Modul mit dem Patienten; was das Modul danach in die Akte gibt, kommt als Ergebnis des Geräts zurück (Befundtext, PDF als Anhang).</li></ol>'
             . '<p class="muted small">Ergebnisse gehen an den PC, von dem der Auftrag kam; ohne Auftrag (z. B. Dokumente, Fragebogen von unterwegs) an den nächsten PC mit laufendem Agent. '
             . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag). Noch nicht mit T2med unter Windows geprüft.</p>';

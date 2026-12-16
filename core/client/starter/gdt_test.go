@@ -45,28 +45,28 @@ func TestGDTAufrufAnModul(t *testing.T) {
 
 func TestGDTAuftragUebernehmen(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &Config{GDT: map[string]string{"T2MDPHKA.gdt": "kasse", "T2MDPHSO.gdt": "sono"}}
-	os.WriteFile(filepath.Join(dir, "T2MDPHKA.gdt"), []byte(testAuftrag), 0o644)
+	cfg := &Config{GDT: map[string]string{"PHKAT2MD.gdt": "kasse", "PHSOT2MD.gdt": "sono"}}
+	os.WriteFile(filepath.Join(dir, "PHKAT2MD.gdt"), []byte(testAuftrag), 0o644)
 	os.WriteFile(filepath.Join(dir, "ANDERS.gdt"), []byte(testAuftrag), 0o644)
 	gef := gdtAuftraegeSuchen(cfg, dir)
-	if len(gef) != 1 || gef["T2MDPHKA.gdt"] != "kasse" {
+	if len(gef) != 1 || gef["PHKAT2MD.gdt"] != "kasse" {
 		t.Fatalf("gefunden: %v", gef)
 	}
-	roh, err := gdtUebernehmen(dir, "T2MDPHKA.gdt")
+	roh, err := gdtUebernehmen(dir, "PHKAT2MD.gdt")
 	if err != nil || string(roh) != testAuftrag {
 		t.Fatalf("übernehmen: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "T2MDPHKA.gdt")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "PHKAT2MD.gdt")); !os.IsNotExist(err) {
 		t.Fatal("Auftragsdatei muss danach weg sein")
 	}
-	if _, err := gdtUebernehmen(dir, "T2MDPHKA.gdt"); err == nil {
+	if _, err := gdtUebernehmen(dir, "PHKAT2MD.gdt"); err == nil {
 		t.Fatal("zweimal übernommen")
 	}
-	os.WriteFile(filepath.Join(dir, "T2MDPHSO.gdt"), make([]byte, GDTMax+1), 0o644)
-	if _, err := gdtUebernehmen(dir, "T2MDPHSO.gdt"); err == nil {
+	os.WriteFile(filepath.Join(dir, "PHSOT2MD.gdt"), make([]byte, GDTMax+1), 0o644)
+	if _, err := gdtUebernehmen(dir, "PHSOT2MD.gdt"); err == nil {
 		t.Fatal("zu große Datei angenommen")
 	}
-	rest, _ := filepath.Glob(filepath.Join(dir, ".T2MD*"))
+	rest, _ := filepath.Glob(filepath.Join(dir, ".PH*"))
 	if len(rest) != 0 {
 		t.Fatalf("Arbeitsdateien liegen noch: %v", rest)
 	}
@@ -76,11 +76,11 @@ func TestGDTEintraegeInClientJSON(t *testing.T) {
 	dir := t.TempDir()
 	key := strings.Repeat("a", 24)
 	p := filepath.Join(dir, "c.json")
-	os.WriteFile(p, []byte(`{"server_url":"https://s.example.org","launcher_key":"`+key+`","gdt":{"T2MDPHKA.gdt":"kasse"},"arbeitsplatz":"0123456789abcdef"}`), 0o600)
-	if c, err := loadConfig(p); err != nil || c.GDT["T2MDPHKA.gdt"] != "kasse" || c.Arbeitsplatz != "0123456789abcdef" {
+	os.WriteFile(p, []byte(`{"server_url":"https://s.example.org","launcher_key":"`+key+`","gdt":{"PHKAT2MD.gdt":"kasse"},"arbeitsplatz":"0123456789abcdef"}`), 0o600)
+	if c, err := loadConfig(p); err != nil || c.GDT["PHKAT2MD.gdt"] != "kasse" || c.Arbeitsplatz != "0123456789abcdef" {
 		t.Fatalf("gültig abgelehnt: %v", err)
 	}
-	for _, schlecht := range []string{`"gdt":{"..\\x.gdt":"kasse"}`, `"gdt":{"T2MDPHKA.gdt":"../x"}`} {
+	for _, schlecht := range []string{`"gdt":{"..\\x.gdt":"kasse"}`, `"gdt":{"PHKAT2MD.gdt":"../x"}`} {
 		os.WriteFile(p, []byte(`{"server_url":"https://s.example.org","launcher_key":"`+key+`",`+schlecht+`}`), 0o600)
 		if _, err := loadConfig(p); err == nil {
 			t.Fatalf("angenommen: %s", schlecht)
@@ -100,7 +100,7 @@ func TestGDTErgebnisSchreiben(t *testing.T) {
 		b, _ := json.Marshal(d)
 		return b
 	}
-	ok, text := a.ausfuehren(Auftrag{ID: "1", Typ: "gdt2", Daten: auftrag("PHKAT2MD.gdt", "PHKA_1.pdf", pdf)})
+	ok, text := a.ausfuehren(Auftrag{ID: "1", Typ: "gdt2", Daten: auftrag("T2MDPHKA.gdt", "PHKA_1.pdf", pdf)})
 	if !ok {
 		t.Fatal(text)
 	}
@@ -108,11 +108,11 @@ func TestGDTErgebnisSchreiben(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(gdtOrdner, "PHKA_1.pdf")); string(b) != string(pdf) {
 		t.Fatal("PDF fehlt")
 	}
-	if b, _ := os.ReadFile(filepath.Join(gdtOrdner, "PHKAT2MD.gdt")); !strings.HasPrefix(string(b), "01380006310") {
+	if b, _ := os.ReadFile(filepath.Join(gdtOrdner, "T2MDPHKA.gdt")); !strings.HasPrefix(string(b), "01380006310") {
 		t.Fatal("GDT-Datei fehlt")
 	}
 	// T2med hat das vorige noch nicht übernommen: „belegt“, nichts überschrieben.
-	if ok, text := a.ausfuehren(Auftrag{ID: "2", Typ: "gdt2", Daten: auftrag("PHKAT2MD.gdt", "PHKA_2.pdf", pdf)}); ok || !strings.HasPrefix(text, "belegt") {
+	if ok, text := a.ausfuehren(Auftrag{ID: "2", Typ: "gdt2", Daten: auftrag("T2MDPHKA.gdt", "PHKA_2.pdf", pdf)}); ok || !strings.HasPrefix(text, "belegt") {
 		t.Fatalf("belegt erwartet: %v %s", ok, text)
 	}
 	if _, err := os.Stat(filepath.Join(gdtOrdner, "PHKA_2.pdf")); !os.IsNotExist(err) {
@@ -121,8 +121,8 @@ func TestGDTErgebnisSchreiben(t *testing.T) {
 	for name, d := range map[string]json.RawMessage{
 		"Pfad im Namen": auftrag("../x.gdt", "", nil),
 		"Akte öffnen":   auftrag("AUFRUFi.gdt", "", nil),
-		"kein PDF":      auftrag("PHSOT2MD.gdt", "PHSO_1.pdf", []byte("MZ kein pdf")),
-		"PDF-Name":      auftrag("PHSOT2MD.gdt", "../PHSO.pdf", pdf),
+		"kein PDF":      auftrag("T2MDPHSO.gdt", "PHSO_1.pdf", []byte("MZ kein pdf")),
+		"PDF-Name":      auftrag("T2MDPHSO.gdt", "../PHSO.pdf", pdf),
 		"kaputtes JSON": json.RawMessage(`{`),
 	} {
 		if ok, _ := a.ausfuehren(Auftrag{ID: "3", Typ: "gdt2", Daten: d}); ok {

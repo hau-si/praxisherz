@@ -133,7 +133,7 @@ function test_zugang_je_modul(): void {
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $p = $b->get('/verwaltung/t2med?reiter=zugang');
     check($p->status === 200 && str_contains($p->body, 'Zugang je Modul') && str_contains($p->body, 'name="weg_kasse" value="gdt" checked'), 'Zugang: GDT der Kasse nicht gewählt');
-    check(str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'T2MDPHKA.gdt'), 'Zugang: Gerätedatei fehlt');
+    check(str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'PHKAT2MD.gdt'), 'Zugang: Gerätedatei fehlt');
     // Gerätedatei im Aufbau der Exporte von T2med
     $r = $b->get('/verwaltung/t2med/gdt/kasse.json');
     $j = json_decode($r->body, true);

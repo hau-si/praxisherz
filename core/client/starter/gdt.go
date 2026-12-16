@@ -1,10 +1,10 @@
 package main
 
-// GDT-Weg zu T2med (Agent ab 2.10.0): Ist ein Modul in Praxisherz auf „GDT“ eingestellt, schreibt T2med beim Aufruf des Geräts
-// „Praxisherz …“ eine Auftragsdatei T2MD<PHxx>.gdt (Satzart 6302) in den GDT-Ordner. Das Symbol in der Taskleiste (läuft als
+// GDT-Weg zu T2med (Agent ab 2.10.1): Ist ein Modul in Praxisherz auf „GDT“ eingestellt, schreibt T2med beim Aufruf des Geräts
+// „Praxisherz …“ eine Auftragsdatei <PHxx>T2MD.gdt (Satzart 6302; GDT-Schema Empfänger + Absender) in den GDT-Ordner. Das Symbol in der Taskleiste (läuft als
 // angemeldeter Benutzer) sieht nach, übernimmt die Datei, schickt sie mit der Aktion an das Modul (wie ein Aufruf praxisherz://) und
 // öffnet den Link im Browser. Welche Dateien zu welcher Aktion gehören, steht in client.json („gdt“, vom Agent aus dem Sollzustand).
-// Zurück schreibt der Dienst die Ergebnisse (Auftrag „gdt2“: <PHxx>T2MD.gdt mit Satzart 6310 und das PDF daneben).
+// Zurück schreibt der Dienst die Ergebnisse (Auftrag „gdt2“: T2MD<PHxx>.gdt mit Satzart 6310 und das PDF daneben).
 
 import (
 	"encoding/base64"
@@ -26,7 +26,7 @@ const GDTMax = 16 * 1024
 const GDTAnhangMax = 8 * 1024 * 1024
 
 var (
-	gdtAuftragRe = regexp.MustCompile(`^T2MD[A-Z0-9]{4}\.gdt$`)
+	gdtAuftragRe = regexp.MustCompile(`^[A-Z0-9]{4}T2MD\.gdt$`)
 	gdtPDFRe     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,60}\.pdf$`)
 	gdtLaeuft    atomic.Bool
 )
@@ -109,7 +109,7 @@ func (a *Agent) gdtErgebnisSchreiben(daten json.RawMessage) (bool, string) {
 			Daten string `json:"daten"`
 		} `json:"anhang"`
 	}
-	if json.Unmarshal(daten, &d) != nil || !gdtDatei.MatchString(d.Datei) || strings.HasPrefix(strings.ToUpper(d.Datei), "AUFRUF") {
+	if json.Unmarshal(daten, &d) != nil || !gdtDatei.MatchString(d.Datei) || gdtAuftragRe.MatchString(d.Datei) || strings.HasPrefix(strings.ToUpper(d.Datei), "AUFRUF") {
 		return false, "GDT-Ergebnis ungültig"
 	}
 	inhalt, err := base64.StdEncoding.DecodeString(d.Inhalt)

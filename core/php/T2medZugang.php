@@ -93,10 +93,13 @@ final class T2medZugang {
         return null;
     }
 
-    /** Dateinamen und Kennungen eines Geräts: T2med schreibt T2MD<PHxx>.gdt (Auftrag), Praxisherz schreibt <PHxx>T2MD.gdt (Ergebnis). */
+    /**
+     * Dateinamen und Kennungen eines Geräts nach dem GDT-Schema Empfänger + Absender: T2med schreibt <PHxx>T2MD.gdt (Auftrag, in T2med
+     * „Exportdatei“), Praxisherz schreibt T2MD<PHxx>.gdt (Ergebnis, in T2med „Importdatei“). Am Auftrag von T2med 16.12.2026 geprüft.
+     */
     public static function kennungen(string $aktion): array {
         $k = 'PH' . self::kuerzel($aktion);
-        return ['kuerzel' => $k, 'gdt_id' => 'PRAXHZ' . self::kuerzel($aktion), 'auftrag' => 'T2MD' . $k . '.gdt', 'ergebnis' => $k . 'T2MD.gdt'];
+        return ['kuerzel' => $k, 'gdt_id' => 'PRAXHZ' . self::kuerzel($aktion), 'auftrag' => $k . 'T2MD.gdt', 'ergebnis' => 'T2MD' . $k . '.gdt'];
     }
 
     /**
@@ -117,7 +120,7 @@ final class T2medZugang {
                     'zeichensatz' => '3',                // ISO 8859-1 / CP-1252 (in T2med „CP-1252“)
                     'betriebsmodus' => 1,                // Programm läuft eigenständig
                     'anzeigeZeitpunkt' => 1, 'einzelverarbeitung' => false,
-                    'abweichendeImportdatei' => $k['auftrag'], 'abweichendeExportdatei' => $k['ergebnis'],
+                    'abweichendeImportdatei' => $k['ergebnis'], 'abweichendeExportdatei' => $k['auftrag'],
                     'langzeitmessung' => false, 'serienmessung' => false,
                     'annahmeOhneMessauftrag' => true,    // Ergebnisse auch ohne vorherigen Auftrag (z. B. Fragebogen, Dokumente)
                     'dezimalzeichen' => 1,               // Komma
@@ -143,7 +146,7 @@ final class T2medZugang {
     public const ORDNER_MAC = '/Users/Shared/Praxisherz/GDT';
 
     /**
-     * Ergebnis eines Moduls (Auftrag aus PraxisherzGdt::senden) als Auftrag „gdt2“ für den Agent: Datei <PHxx>T2MD.gdt (Satzart 6310,
+     * Ergebnis eines Moduls (Auftrag aus PraxisherzGdt::senden) als Auftrag „gdt2“ für den Agent: Datei T2MD<PHxx>.gdt (Satzart 6310,
      * Zeichensatz CP-1252, Base64) und das PDF daneben, im Satz als Anhang (6302–6305) mit dem Pfad am Arbeitsplatz.
      */
     public static function ergebnisAuftrag(array $j, string $aktion, string $modul, string $system = 'windows'): array {

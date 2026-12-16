@@ -73,7 +73,7 @@ function test_satz_6310(): void {
         'text' => "Größe: normal\n" . str_repeat('x', 450), 'pdf' => base64_encode('%PDF-1.4 erfunden')];
     $e = T2medZugang::ergebnisAuftrag($j, 'sono', 'sono');
     $satz = base64_decode($e['inhalt']);
-    check(str_starts_with($satz, "01380006310\r\n") && str_ends_with($e['datei'], 'T2MD.gdt') && str_contains($satz, "0133000" . "4711\r\n"), 'Kopf, Datei, Patientennummer');
+    check(str_starts_with($satz, "01380006310\r\n") && $e['datei'] === 'T2MDPHSO.gdt' && str_contains($satz, "0133000" . "4711\r\n"), 'Kopf, Datei, Patientennummer');
     check((int)substr($satz, 20, 5) === strlen($satz), 'Satzlänge 8100 stimmt');
     check(str_contains($satz, '3101' . mb_convert_encoding('Müller', 'Windows-1252', 'UTF-8')) && str_contains($satz, "3103" . "01021970"), 'CP-1252 und Geburtsdatum');
     foreach (explode("\r\n", rtrim($satz, "\r\n")) as $z) check((int)substr($z, 0, 3) === strlen($z) + 2, 'Zeilenlänge: ' . substr($z, 0, 7));
@@ -99,18 +99,18 @@ function test_agent_ergebnisse(): void {
     $a = str_repeat('a', 16); $b = str_repeat('b', 16);
     foreach ([$a, $b] as $p) $env->db->query("INSERT INTO arbeitsplaetze(id,name,rechner,system,token_hash,erstellt) VALUES(?,?,?,?,?,?)", [$p, 'PC ' . $p[0], 'PC', 'windows', hash('sha256', $p), time()]);
     $schreiben($b);
-    check($ap->gdtErgebnisse(['id' => $a, 'version' => '2.9.1'], $bauen) === [], 'alter Agent bekommt nichts');
-    check($ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.0'], $bauen) === [] && count(glob("$dir/sono/gdt-*.json")) === 1, 'fremder Arbeitsplatz bekommt nichts');
+    check($ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.0'], $bauen) === [], 'alter Agent bekommt nichts');
+    check($ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.1'], $bauen) === [] && count(glob("$dir/sono/gdt-*.json")) === 1, 'fremder Arbeitsplatz bekommt nichts');
     $schreiben('');
-    $r = $ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.0'], $bauen);
+    $r = $ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.1'], $bauen);
     check(count($r) === 1 && $r[0]['typ'] === 'gdt2' && $r[0]['modul'] === 'sono' && count(glob("$dir/sono/gdt-*.json")) === 1, 'Ergebnis ohne Arbeitsplatz an den nächsten Agent');
-    $r2 = $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.0'], $bauen);
+    $r2 = $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen);
     check(count($r2) === 1 && !glob("$dir/sono/gdt-*.json"), 'Ergebnis an seinen Arbeitsplatz');
     // Liegt die vorige Datei noch bei T2med: Auftrag wartet und kommt nach 30 Sekunden wieder.
     $ap->ergebnis(['id' => $b], $r2[0]['id'], false, 'belegt: vorige Datei liegt noch');
     check($ap->stand($r2[0]['id'], $b) === 'wartet', 'wartet nach „belegt“');
     file_put_contents("$dir/sono/gdt-" . str_repeat('c', 16) . '.json', '{kaputt');
-    $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.0'], $bauen);
+    $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen);
     check(!glob("$dir/sono/gdt-*.json"), 'unlesbare Datei entfernt');
     Arbeitsplaetze::$anrufOrdner = null;
 }

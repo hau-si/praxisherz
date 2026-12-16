@@ -1079,11 +1079,11 @@ class PraxisherzFhir {
  * GDT-Weg zu T2med (core_api 9, Basis ab 0.22.0-beta.321): statt FHIR ein Auftrag von T2med als GDT-Datei (Satzart 6302) und das
  * Ergebnis als GDT-Datei (Satzart 6310, Befundtext und PDF als Anhang). Gewählt je Modul unter Einrichtung → T2med → Zugang je Modul.
  *
- * Hin: T2med schreibt am Arbeitsplatz T2MD<PHxx>.gdt, der Praxisherz-Agent liest sie und schickt sie mit der Aktion an /starter/<modul>
+ * Hin: T2med schreibt am Arbeitsplatz <PHxx>T2MD.gdt, der Praxisherz-Agent liest sie und schickt sie mit der Aktion an /starter/<modul>
  * (Feld „gdt“ = Datei in Base64, „arbeitsplatz“ = Kennung des PCs). Das Modul legt mit anlegen() einen Kontext „gdt-<Kennung>“ an
  * (wie ein T2med-Kontext, aber ohne Token) und merkt Patient, Aktion und Arbeitsplatz 24 Stunden in seinem Datenordner.
  * Zurück: ablegen() mit diesem Kontext (oder senden() mit Patient und Aktion) legt einen Auftrag in den Ordner der Basis; die Basis
- * baut daraus die Datei <PHxx>T2MD.gdt und gibt sie samt PDF dem Agent des Arbeitsplatzes (ohne Arbeitsplatz: dem nächsten, der fragt).
+ * baut daraus die Datei T2MD<PHxx>.gdt und gibt sie samt PDF dem Agent des Arbeitsplatzes (ohne Arbeitsplatz: dem nächsten, der fragt).
  * Format des Auftrags: docs/MODUL-SCHNITTSTELLE.md („GDT-Weg“).
  */
 final class PraxisherzGdt {
@@ -1162,7 +1162,7 @@ final class PraxisherzGdt {
         $nach = mb_substr($w['3101'] ?? '', 0, 80);
         if ($nach === '') throw new InvalidArgumentException('Die GDT-Datei von T2med enthält keinen Namen.');
         $kennung = static fn(string $x): string => preg_match('/^[A-Za-z0-9_]{1,8}$/D', $x) ? $x : '';
-        // Telefon und E-Mail schickt T2med nur, wenn beim Gerät eingeschaltet (3618 Mobiltelefon, 3626 Telefon, 3619 E-Mail; nicht mit T2med geprüft).
+        // Telefon und E-Mail schickt T2med nur, wenn beim Gerät eingeschaltet (3618 Mobiltelefon, 3626 Telefon, 3619 E-Mail; im Auftrag von T2med gesehen).
         $tel = '';
         foreach (['3618', '3626'] as $f) if ($tel === '' && preg_match('/^[0-9 +()\/.-]{3,40}$/D', $w[$f] ?? '')) $tel = $w[$f];
         $mail = strlen($w['3619'] ?? '') <= 254 && filter_var($w['3619'] ?? '', FILTER_VALIDATE_EMAIL) ? (string)$w['3619'] : '';

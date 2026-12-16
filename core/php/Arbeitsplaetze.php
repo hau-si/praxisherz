@@ -186,7 +186,7 @@ final class Arbeitsplaetze {
     /** Größe einer Ergebnisdatei im Ordner (PDF bis 8 MB in Base64). */
     public const GDT_ERGEBNIS_MAX = 12 * 1024 * 1024;
     /** Agent, der Ergebnisse auf dem GDT-Weg schreiben kann. */
-    public const GDT_AGENT = '2.10.0';
+    public const GDT_AGENT = '2.10.1';
 
     /**
      * Liegende Ergebnisse für diesen Arbeitsplatz (oder ohne Arbeitsplatz) als Aufträge „gdt2“ übernehmen und gleich als abgeholt liefern.
@@ -197,7 +197,7 @@ final class Arbeitsplaetze {
     public function gdtErgebnisse(array $platz, callable $bauen, ?int $jetzt = null): array {
         $jetzt ??= time();
         $out = [];
-        // Erst Agents ab 2.10.0 kennen den Auftrag „gdt2“ (ältere würden ihn verwerfen): bis dahin bleiben die Ergebnisse liegen.
+        // Erst Agents ab 2.10.1 kennen den Auftrag „gdt2“ (ältere würden ihn verwerfen): bis dahin bleiben die Ergebnisse liegen.
         if (version_compare((string)($platz['version'] ?? ''), self::GDT_AGENT, '<')) return [];
         foreach (@glob(self::anrufOrdner() . '/*/gdt-*.json') ?: [] as $datei) {
             if (count($out) >= 3) break;

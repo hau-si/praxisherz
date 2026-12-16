@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.323
+
+- **GDT: Dateinamen waren vertauscht (Meldung des Nutzers mit einem echten Auftrag aus T2med):** T2med schreibt den Auftrag nach dem GDT-Schema
+  Empfänger + Absender als `<Kürzel>T2MD.gdt` (z. B. `PHFBT2MD.gdt`, in der Gerätedatei „Exportdatei“), das Ergebnis heißt `T2MD<Kürzel>.gdt`
+  („Importdatei“). Agent 2.10.0 suchte `T2MD<Kürzel>.gdt` und fand den Auftrag nie. Jetzt Agent **2.10.1** (holt sich der PC selbst), Sollzustand und
+  Ergebnisse mit den richtigen Namen; Ergebnisse bekommen erst Agents ab 2.10.1. Die Gerätedateien bleiben gleich (nicht neu importieren).
+- Geprüft mit dem echten Auftrag (Satz 6302, Zeichensatz 3): Patient, Geburtsdatum, Telefon und E-Mail werden gelesen. Rückweg (6310 mit PDF)
+  weiter nicht mit T2med geprüft, Agent nicht unter Windows.
+
 ## 0.22.0-beta.322
 
 - **Fertige VM: Lizenzschlüssel im Browser statt beim ersten Start (Wunsch des Nutzers 16.12.2026).** Die OVA/VHDX bringt die neueste Basis

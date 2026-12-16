@@ -50,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.10.0"
+const version = "2.10.1"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -74,7 +74,7 @@ type Soll struct {
 	CA                string    `json:"ca"`
 	GDT               struct {
 		Ordner  string    `json:"ordner"`
-		Geraete Zuordnung `json:"geraete"` // Auftragsdatei von T2med (T2MD<PHxx>.gdt) → Aktion (GDT-Weg, gdt.go)
+		Geraete Zuordnung `json:"geraete"` // Auftragsdatei von T2med (<PHxx>T2MD.gdt) → Aktion (GDT-Weg, gdt.go)
 	} `json:"gdt"`
 	// Karte: Anmeldung mit Mitarbeiterkarte eingeschaltet (der Agent beobachtet dann den Kartenleser, karte.go).
 	Karte struct {
