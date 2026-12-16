@@ -47,6 +47,7 @@ final class View {
         ['Neu starten (Dienste, Server)', '/verwaltung/server?bereich=neustart', 'Server', 'neustart reboot'],
         ['T2med: FHIR-Verbindung, Schlüssel', '/verwaltung/t2med', 'T2med', 'api key schlüssel fhir'],
         ['T2med: GDT, Akte öffnen', '/verwaltung/t2med?reiter=gdt', 'T2med', 'gdt akte'],
+        ['T2med: Zugang je Modul (FHIR, ohne Aufruf, GDT)', '/verwaltung/t2med?reiter=zugang', 'T2med', 'zugang gdt fhir ohne aufruf freigabe geraet geraetedatei import json'],
         ['T2med: Drittanbieter-Anbindung, Aufrufadressen', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'aufruf adresse drittanbieter fhir url'],
         ['T2med: Funktionsleiste', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'knopf aktion leiste'],
         ['E-Mail-Versand (SMTP, Gmail)', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email smtp gmail absender postfach versand'],

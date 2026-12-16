@@ -147,6 +147,13 @@ freigegeben hat.**
   (`PraxisherzT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `PraxisherzT2med::kontextRessource()` per
   `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`PraxisherzT2med::kontextAusLocation`). Ab dann
   wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
+- **Zugang je Modul (Basis ab 0.22.0-beta.320):** Unter Einrichtung → T2med → Zugang je Modul wählt die Praxis je Modul genau einen Weg zu
+  T2med, hin und zurück: FHIR (mit Aufruf aus der Akte und/oder ohne Aufruf) oder GDT. Jedes Modul mit `t2med` oder `t2med_geraet` bekommt
+  `t2med_zugang` = `{weg: fhir|gdt, aufruf, ohne}`. Bei `weg = gdt` fehlen `t2med` und `t2med_geraet` ganz; `t2med_geraet` (und die
+  Zugangsdatei) gibt es nur noch mit `ohne = true`, und das setzt die Basis erst mit eingetragenem Datum der Freigabe durch T2med für genau dieses
+  Modul (Vorgabe von T2med, 15.12.2026). Mit `aufruf = false` lehnt die Basis `/starter/<modul>` ab (403) und der Agent bekommt die Aktionen des
+  Moduls nicht. Die Gerätedateien für den GDT-Import in T2med baut die Basis (`T2medZugang::geraetDatei`, je Einstieg ein Gerät, Kürzel `PH<xx>`,
+  Auftrag `T2MD<PHxx>.gdt`, Ergebnis `<PHxx>T2MD.gdt` in `C:\Praxisherz\GDT`); den GDT-Weg in den Modulen gibt es noch nicht.
 - Ohne Nummer und T2med-ID (Basis ab beta.218) nur mit `pruefen` => callable(array $p): bool (z. B. Name wie auf der Rechnung).
 - Genutzt von Sono, Fragebogen, Signatur und Kasse (je Einstellung „ohne Aufruf aus der Akte“, Vorgabe aus). Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
   Angabe nimmt T2med den jüngsten passenden.

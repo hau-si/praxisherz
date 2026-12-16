@@ -226,7 +226,7 @@ final class Web {
         if ($r->path === '/_health') return $this->health();
         // Am Zertifikats-Port der Agents (nginx setzt dort immer PRAXISHERZ_AGENT_ZERT) schickt der Agent „name:8444“.
         if (!$this->config->ownHost($r->header('host'), $r->agentZert !== null ? self::AGENT_PORT : 443)) throw new Problem('Unbekannter Servername.', 421);
-        if ($r->path === '/_starter-pruefen') return $this->starterPruefen($r);
+        if ($r->path === '/_starter-pruefen' || str_starts_with($r->path, '/_starter-pruefen/')) return $this->starterPruefen($r);
         if (str_starts_with($r->path, '/agent/')) return $this->agentApi($r);
         if (preg_match('#^/_auth/([a-z][a-z0-9-]{1,28})$#D', $r->path, $m)) return $this->forward($r, $m[1]);
         // OpenID Connect: Abfragen der Dienste selbst (ohne Cookie, ohne Origin des Browsers).
@@ -2052,6 +2052,7 @@ final class Web {
         if ($r->path === '/verwaltung/module') return $get ? $this->modulesPage(null, $r) : $this->modulesAction($r, $admin);
         if ($r->path === '/verwaltung/verbindungen') return $get ? $this->connectionsPage() : $this->connectionsAction($r, $admin);
         if ($r->path === '/verwaltung/t2med' && $get) return $this->t2medPage(null, (string)($r->query['reiter'] ?? 'fhir'));
+        if ($get && preg_match('#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D', $r->path, $m)) return $this->t2medGdtDatei($m[1], $admin);
         if ($r->path === '/verwaltung/neustart') return $get ? $this->restartPage() : $this->restartDo($r, $admin);
         if ($r->path === '/verwaltung/praxis') return $get ? $this->practicePage() : $this->practiceSave($r, $admin);
         if ($r->path === '/verwaltung/server') return $get ? $this->serverPage() : $this->serverSave($r, $admin);
@@ -3313,6 +3314,9 @@ final class Web {
                     $c->saveT2med(['base_url' => $f('base_url'), 'launch_urls' => $f('launch_urls', 3000), 'api_key' => $f('api_key'), 'ca_pem' => $f('ca_pem', 20000),
                         'ca_entfernen' => $f('ca_entfernen') === '1', 'api_key_entfernen' => $f('api_key_entfernen') === '1', 'pin' => $f('pin') === '1']);
                     $what = 't2med'; break;
+                case 't2med-zugang':
+                    $c->saveT2medZugang(T2medZugang::ausFormular($r->post, T2medZugang::module($this->modules)));
+                    $what = 't2med-zugang'; break;
                 case 'mail':
                     $c->saveMail(['host' => $f('host'), 'port' => $f('port', 10), 'sicherheit' => $f('sicherheit', 20), 'benutzer' => $f('benutzer'), 'passwort' => $f('passwort'), 'absender' => $f('absender')]);
                     $what = 'mail'; break;
@@ -3359,22 +3363,25 @@ final class Web {
                 default: throw new Problem('Unbekannte Aktion.', 422);
             }
         } catch (Problem $e) {
-            return $f('zurueck', 10) === 't2med' ? $this->t2medPage($e->getMessage(), 'fhir') : $this->connectionsPage($e->getMessage(), self::verbindungVonAktion($r));
+            return match ($f('zurueck', 10)) {
+                't2med' => $this->t2medPage($e->getMessage(), 'fhir'), 'zugang' => $this->t2medPage($e->getMessage(), 'zugang'),
+                default => $this->connectionsPage($e->getMessage(), self::verbindungVonAktion($r)) };
         }
         $this->audit->write($admin, 'verbindung', $what);
         if ($f('zurueck', 10) !== 'start') $this->flash('Gespeichert.');
         $v = self::verbindungVonAktion($r);
-        return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') });
+        return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') });
     }
 
     // ---- T2med (Einrichtung → T2med): Reiter FHIR, GDT, Funktionsleiste ----------------------------------------------
-    private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'gdt' => 'GDT', 'drittanbieter' => 'Drittanbieter-Anbindung', 'funktionsleiste' => 'Funktionsleiste'];
+    private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'zugang' => 'Zugang je Modul', 'gdt' => 'GDT', 'drittanbieter' => 'Drittanbieter-Anbindung', 'funktionsleiste' => 'Funktionsleiste'];
 
     private function t2medPage(?string $error, string $reiter): Response {
         if (!isset(self::T2MED_REITER[$reiter])) $reiter = 'fhir';
         $st = $this->con()->status();
         $t2 = $st['t2med'] ?? [];
         $symbole = ['fhir' => '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+            'zugang' => '<path d="M4 6h16M4 12h16M4 18h16M9 4v16"/>',
             'gdt' => '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
             'drittanbieter' => '<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5"/>',
             'funktionsleiste' => '<rect x="3" y="5" width="18" height="5" rx="1"/><path d="M7 7.5h.01M11 7.5h.01M15 7.5h.01M5 14h14M5 18h9"/>'];
@@ -3412,6 +3419,8 @@ final class Web {
             }
             if ($t2) $body .= $this->t2medGeraetTeil($st, $zurueck);
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];
+        } elseif ($reiter === 'zugang') {
+            $body .= $this->t2medZugangTeil($st);
         } elseif ($reiter === 'gdt') {
             $plaetze = $this->ap()->liste();
             $zeilen = '';
@@ -3555,7 +3564,13 @@ final class Web {
     private function starterPruefen(Request $r): Response {
         $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
         try { $throttle->check('starter'); } catch (Problem) { return new Response(429); }
-        if ($this->starter && $this->starter->verify($r->header('authorization'))) { $throttle->clear('starter'); return new Response(204); }
+        if ($this->starter && $this->starter->verify($r->header('authorization'))) {
+            $throttle->clear('starter');
+            // Aufruf aus T2med für dieses Modul abgeschaltet (Einrichtung → T2med → Zugang je Modul): richtiger Schlüssel, aber kein Zugang.
+            $mid = str_starts_with($r->path, '/_starter-pruefen/') ? substr($r->path, 18) : '';
+            if ($mid !== '' && !$this->aufrufErlaubt($mid)) return new Response(403);
+            return new Response(204);
+        }
         $throttle->fail('starter', 10, 600);
         return new Response(401);
     }
@@ -3574,11 +3589,17 @@ final class Web {
         return array_values(array_slice(array_filter($this->config->hostnames, fn($n) => filter_var($n, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false), 0, 5));
     }
 
-    /** @return array<string,string> Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server. */
+    /** @return array<string,string> Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server; ohne Module, deren Aufruf aus ist. */
     private function starterKontexte(): array {
         $out = [];
-        foreach ($this->modules->starters() as $s) $out[$s['aktion']] = '/starter/' . $s['modul'];
+        foreach ($this->modules->starters() as $s) if ($this->aufrufErlaubt($s['modul'])) $out[$s['aktion']] = '/starter/' . $s['modul'];
         return $out;
+    }
+
+    /** Darf T2med dieses Modul per Deep Link (FHIR mit Aufruf) öffnen? Ohne Verbindungsdienst gilt die Vorgabe (ja). */
+    private function aufrufErlaubt(string $mid): bool {
+        if (!$this->connections) return true;
+        return T2medZugang::von($this->connections->status()['t2med_zugang'], $mid)['aufruf'];
     }
 
     /** Abschnitt „Paket“ der Seite Arbeitsplätze (nur Admins): Startkontexte, Pakete je System, Schlüssel. */
@@ -3841,6 +3862,73 @@ final class Web {
      * Anmeldung ohne Aufruf aus der Akte (OAuth Device Flow nach dem Integrationsleitfaden von T2med, Abschnitt 1a): vorbereitet,
      * standardmäßig zugeklappt. Erst nutzen, wenn T2med die Erweiterung in der Anlage 2 freigegeben hat.
      */
+    /**
+     * Reiter „Zugang je Modul“ (Entwurf A, Wahl des Nutzers 16.12.2026): je Modul eine Zeile mit Weg FHIR oder GDT (hin und zurück derselbe),
+     * bei FHIR „mit Aufruf“ und „ohne Aufruf“ (nur mit Datum der Freigabe durch T2med), bei GDT die Gerätedateien zum Import in T2med.
+     */
+    private function t2medZugangTeil(array $st): string {
+        $module = T2medZugang::module($this->modules);
+        $o = '<h2>Zugang je Modul</h2><p>Jedes Modul spricht mit T2med auf genau einem Weg, hin und zurück: <strong>FHIR</strong> (Aufruf aus der Akte und/oder ohne Aufruf) '
+            . 'oder <strong>GDT</strong> (Dateien über den Praxisherz-Agent am PC). „Ohne Aufruf“ darf ein Modul erst nutzen, wenn T2med es für genau dieses Modul schriftlich freigegeben hat; '
+            . 'tragen Sie dafür das Datum der Freigabe ein.</p>';
+        if (!$module) return $o . '<p class="leerstand">Kein installiertes Modul nutzt T2med.</p>';
+        $stand = $st['t2med_zugang'] ?? [];
+        $geraetDa = (bool)($st['t2med_geraet']['verbunden'] ?? false);
+        $zeilen = '';
+        foreach ($module as $mid => $name) {
+            $z = T2medZugang::von($stand, $mid);
+            $roh = is_array($stand[$mid] ?? null) ? $stand[$mid] : [];
+            $id = V::h($mid);
+            $weg = '<label class="inline"><input type="radio" name="weg_' . $id . '" value="fhir"' . ($z['weg'] === 'fhir' ? ' checked' : '') . '> FHIR</label> '
+                . '<label class="inline"><input type="radio" name="weg_' . $id . '" value="gdt"' . ($z['weg'] === 'gdt' ? ' checked' : '') . '> GDT</label>';
+            $aufruf = '<label class="inline"><input type="checkbox" name="aufruf_' . $id . '" value="1"' . (($roh['aufruf'] ?? true) === true ? ' checked' : '') . '> Mit Aufruf aus T2med</label>';
+            $ohne = '<label class="inline"><input type="checkbox" name="ohne_' . $id . '" value="1"' . (($roh['ohne'] ?? false) === true ? ' checked' : '') . '> Ohne Aufruf</label>'
+                . '<label class="small">Freigabe durch T2med am <input type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label>';
+            if ($z['weg'] === 'gdt') {
+                $dateien = '';
+                foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
+                    $k = T2medZugang::kennungen($g['aktion']);
+                    $dateien .= '<li><a href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download>' . V::h($g['name']) . '</a> <span class="muted small">' . V::h($k['gdt_id'] . ', ' . $k['auftrag'] . ' / ' . $k['ergebnis']) . '</span></li>';
+                }
+                $zustand = '<span class="tag warn">GDT</span> <span class="small">Gerätedatei für T2med:</span><ul class="small">' . $dateien . '</ul>';
+            } else {
+                $teile = [];
+                $teile[] = $z['aufruf'] ? '<span class="tag ok">Aufruf an</span>' : '<span class="tag">Aufruf aus</span>';
+                if (($roh['ohne'] ?? false) === true && $z['ohne']) $teile[] = '<span class="tag ok">ohne Aufruf, frei seit ' . V::h(date('d.m.Y', (int)strtotime((string)$roh['freigabe']))) . '</span>'
+                    . ($geraetDa ? '' : ' <span class="tag warn">Anmeldung ohne Aufruf fehlt</span>');
+                $zustand = implode(' ', $teile);
+            }
+            $zeilen .= '<tr><td><strong>' . V::h($name) . '</strong></td><td>' . $weg . '</td><td>' . $aufruf . '</td><td>' . $ohne . '</td><td>' . $zustand . '</td></tr>';
+        }
+        $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])
+            . '<div class="tabelle-rollen"><table><thead><tr><th>Modul</th><th>Weg</th><th>FHIR: mit Aufruf</th><th>FHIR: ohne Aufruf</th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<p><button class="primary">Speichern</button></p></form>'
+            . '<h3>Was geht womit?</h3><table><thead><tr><th></th><th>FHIR</th><th>GDT</th></tr></thead><tbody>'
+            . '<tr><td>Patient aus der geöffneten Akte übernehmen</td><td>ja (Aufruf aus T2med)</td><td>ja (Auftrag als GDT-Datei, Satzart 6302)</td></tr>'
+            . '<tr><td>Dokument (PDF) in die Akte</td><td>ja</td><td>ja (als Anhang am Ergebnis, Satzart 6310)</td></tr>'
+            . '<tr><td>Eintrag in die Karteikarte</td><td>ja, mit Kürzel</td><td>ja, als Befundtext des Geräts</td></tr>'
+            . '<tr><td>Telefon und E-Mail in T2med ändern</td><td>ja</td><td>nein (nur lesen)</td></tr>'
+            . '<tr><td>Diagnosen</td><td>ja</td><td>nur im Text</td></tr>'
+            . '<tr><td>Ohne geöffnete Akte ablegen</td><td>nur mit Freigabe durch T2med</td><td>ja, nach Patientennummer</td></tr></tbody></table>'
+            . '<h3>GDT-Gerät in T2med anlegen</h3><ol class="steps">'
+            . '<li>Oben beim Modul „GDT“ wählen, speichern und die Gerätedatei(en) herunterladen.</li>'
+            . '<li>In T2med „Externe Aufträge“ → „Geräteverwaltung“ öffnen (Administratorrechte) und die Datei importieren. Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</li>'
+            . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (Einrichtung → Arbeitsplätze).</li></ol>'
+            . '<p class="muted small">Der GDT-Weg in den Modulen selbst (Auftrag lesen, Ergebnis zurückschreiben) kommt mit dem nächsten Update. Bis dahin öffnen Module mit „GDT“ keinen Patienten aus T2med.</p>';
+        V::$status['Zugang je Modul'] = [true, count($module) . ' Module', ''];
+        return $o;
+    }
+
+    /** Gerätedatei eines Moduls (bzw. eines Einstiegs) zum Import in T2med. */
+    private function t2medGdtDatei(string $aktion, string $admin): Response {
+        $g = T2medZugang::geraet($this->modules, $aktion);
+        if (!$g) return Response::html(V::page('T2med', V::error('Dieses Gerät gibt es nicht.'), $this->nav()), 404);
+        $this->audit->write($admin, 't2med-gdt-geraet', $aktion);
+        $json = (string)json_encode(T2medZugang::geraetDatei($g), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return (new Response(200, $json . "\n", [['Content-Type', 'application/json; charset=utf-8']]))
+            ->with('Content-Disposition', 'attachment; filename="' . T2medZugang::dateiname($g) . '"')->with('Cache-Control', 'no-store');
+    }
+
     private function t2medGeraetTeil(array $st, array $zurueck): string {
         $g = $st['t2med_geraet'] ?? null;
         $vorgang = is_array($g['vorgang'] ?? null) ? $g['vorgang'] : null;

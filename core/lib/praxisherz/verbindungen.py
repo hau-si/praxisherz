@@ -92,7 +92,8 @@ def load() -> dict:
         data = {}
     return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
             'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'),
-            't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki'))}
+            't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')),
+            't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {}}
 
 
 def save(config: dict) -> None:
@@ -486,6 +487,44 @@ def _eigener_ordner(path: Path, user: str, group: str | None) -> None:
         os.close(fd)
 
 
+# ---- Zugang je Modul (Einrichtung → T2med → Zugang je Modul) -----------------------------------------------------
+# Je Modul genau ein Weg zu T2med, hin und zurück: „fhir“ (Aufruf aus der Akte und/oder ohne Aufruf) oder „gdt“ (Dateien über den
+# Agent). „Ohne Aufruf“ (Device Flow) gilt nur mit eingetragener Freigabe durch T2med für genau dieses Modul (Vorgabe von T2med 15.12.2026).
+ZUGANG_WEGE = ('fhir', 'gdt')
+ZUGANG_DATUM = re.compile(r'^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$')
+ZUGANG_VORGABE = {'weg': 'fhir', 'aufruf': True, 'ohne': False, 'freigabe': ''}
+
+
+def zugang_von(config: dict, mid: str) -> dict:
+    """Gewählter Zugang eines Moduls; „ohne“ ist nur wirksam bei FHIR und eingetragener Freigabe."""
+    z = {**ZUGANG_VORGABE, **((config.get('t2med_zugang') or {}).get(mid) or {})}
+    z['ohne'] = bool(z['weg'] == 'fhir' and z['ohne'] and z['freigabe'])
+    z['aufruf'] = bool(z['weg'] == 'fhir' and z['aufruf'])
+    return z
+
+
+def set_zugang(config: dict, d: dict) -> None:
+    """Wahl je Modul prüfen und übernehmen. Nur Module, die eine T2med-Verbindung anmelden; unbekannte Schlüssel werden abgelehnt."""
+    if not isinstance(d, dict) or len(d) > 40:
+        raise Fehler('Zugang je Modul: Aufbau ungültig.')
+    erlaubt = {m['module']['id'] for m in registry() if any(c['id'] in ('t2med', 't2med_geraet') for c in m.get('connections', []))}
+    neu = {}
+    for mid, z in d.items():
+        if mid not in erlaubt:
+            raise Fehler(f'Zugang je Modul: {str(mid)[:30]} nutzt keine T2med-Verbindung.')
+        if not isinstance(z, dict) or set(z) - set(ZUGANG_VORGABE):
+            raise Fehler(f'Zugang je Modul ({mid}): Aufbau ungültig.')
+        weg, freigabe = z.get('weg', 'fhir'), z.get('freigabe', '')
+        if weg not in ZUGANG_WEGE:
+            raise Fehler(f'Zugang je Modul ({mid}): Weg ist FHIR oder GDT.')
+        if not isinstance(freigabe, str) or (freigabe and not ZUGANG_DATUM.match(freigabe)):
+            raise Fehler(f'Zugang je Modul ({mid}): Datum der Freigabe im Format JJJJ-MM-TT.')
+        if z.get('ohne') is True and not freigabe:
+            raise Fehler(f'Zugang je Modul ({mid}): „Ohne Aufruf“ erst mit dem Datum der Freigabe durch T2med.')
+        neu[mid] = {'weg': weg, 'aufruf': z.get('aufruf') is True, 'ohne': z.get('ohne') is True, 'freigabe': freigabe}
+    config['t2med_zugang'] = neu
+
+
 def distribute(config: dict) -> list[str]:
     """Dateien je Modul und für den Netzwerkspeicher schreiben. Liefert Hinweise (z. B. fehlende Benutzer)."""
     notes = []
@@ -506,9 +545,12 @@ def distribute(config: dict) -> list[str]:
         if not ids:
             continue
         out = {}
-        if 't2med' in ids and config['t2med']:
+        zugang = zugang_von(config, mid)
+        if 't2med' in ids or 't2med_geraet' in ids:
+            out['t2med_zugang'] = {k: zugang[k] for k in ('weg', 'aufruf', 'ohne')}
+        if 't2med' in ids and config['t2med'] and zugang['weg'] == 'fhir':
             out['t2med'] = config['t2med']
-        if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet'):
+        if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet') and zugang['ohne']:
             g = config['t2med_geraet']
             out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': g.get('client_id', ''),
                                    'lanr': g.get('lanr', ''), 'bsnr': g.get('bsnr', '')}
@@ -600,10 +642,11 @@ def distribute(config: dict) -> list[str]:
 
 
 # ---- Device Flow (Anmeldung ohne Aufruf aus der Akte, vorbereitet) -----------------------------------------------
-def _geraet_module() -> list[str]:
+def _geraet_module(config: dict) -> list[str]:
+    """Module, die das Zugangstoken bekommen: Verbindung „t2med_geraet“ und „ohne Aufruf“ mit Freigabe durch T2med."""
     try:
         return [m['module']['id'] for m in registry() if any(c['id'] == 't2med_geraet' for c in m.get('connections', []))
-                and _group_exists(f"ph-{m['module']['id']}")]
+                and _group_exists(f"ph-{m['module']['id']}") and zugang_von(config, m['module']['id'])['ohne']]
     except (Fehler, OSError, ValueError, KeyError):
         return []
 
@@ -623,7 +666,7 @@ def geraet_verteilen(config: dict, token: str | None = None) -> None:
     if not (t2 and g.get('refresh_token')):
         token = None
         datei.unlink(missing_ok=True)
-    t2med_geraet.zugang_schreiben(ZUGANG, _geraet_module(), token, int(g.get('zugang_bis') or 0), (t2 or {}).get('base_url', ''),
+    t2med_geraet.zugang_schreiben(ZUGANG, _geraet_module(config), token, int(g.get('zugang_bis') or 0), (t2 or {}).get('base_url', ''),
                                   lambda pfad, daten, modus, gruppe: _write(pfad, daten, modus, gruppe if _group_exists(gruppe) else None))
 
 
@@ -1060,6 +1103,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'ki': ki_dienst.fuer_ansicht(config.get('ki')),
            'google': _google_status(config.get('google')),
            't2med_geraet': t2med_geraet.ansicht(config.get('t2med_geraet')),
+           't2med_zugang': config.get('t2med_zugang') or {},
            'nutzung': usage, 'sftp_schluessel': ABLAGE_PUB.read_text(encoding='utf-8').strip() if ABLAGE_PUB.is_file() else '',
            # Letzter gescheiterter Versuch, die Öffnungszeiten zu verteilen (Seite Öffnungszeiten zeigt ihn); ein Erfolg löscht ihn.
            'zeiten_fehler': old.get('zeiten_fehler') if isinstance(old.get('zeiten_fehler'), dict) else None}
@@ -1238,6 +1282,11 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         geraet_verteilen(config)
         return 'Anmeldung bei T2med beendet; Module bekommen kein Zugangstoken mehr.'
+    if action == 't2med-zugang':
+        set_zugang(config, d)
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return 'Zugang je Modul gespeichert und an die Module verteilt.'
     if action == 'mail':
         if req.get('loeschen') is True:
             config['mail'] = None

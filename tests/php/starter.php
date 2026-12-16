@@ -3,6 +3,7 @@ declare(strict_types=1);
 // Zentraler Arbeitsplatz-Starter: Schlüssel, Prüfpfad für nginx, Seite „Arbeitsplätze“, Paket. Nur erfundene Testdaten.
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
+require __DIR__ . '/verbindungen_hilfe.php';
 
 use Praxisherz\Core\{Modules, Starter, Web};
 
@@ -47,6 +48,21 @@ function test_pruefpfad(): void {
     check($b->get('/_starter-pruefen')->status === 401, 'ohne Kopf');
     for ($i = 0; $i < 12; $i++) $b->get('/_starter-pruefen', ['authorization' => 'Bearer falsch' . $i]);
     check($b->get('/_starter-pruefen', ['authorization' => 'Bearer ' . $k])->status === 429, 'Bremse nach Fehlversuchen');
+}
+
+function test_aufruf_je_modul(): void {
+    // Einrichtung → T2med → Zugang je Modul: Kasse auf GDT ⇒ Prüfpfad /_starter-pruefen/kasse lehnt ab (403), Sollzustand ohne die Aktionen der Kasse.
+    [, $c] = con_env(['t2med_zugang' => ['kasse' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'freigabe' => '']]]);
+    [$env, $st] = st_env();
+    $b = admin_browser($env)[0];
+    $b->web = fn() => new Web($env->config, $env->db, $env->users, new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, $b->ip), $env->passkeys, $env->modules, $env->audit,
+        static fn(string $uri) => '<svg/>', null, null, $c, null, null, null, null, null, null, $st);
+    $k = $st->key();
+    check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k])->status === 403, 'Aufruf der Kasse trotz GDT erlaubt');
+    check($b->get('/_starter-pruefen/beispiel', ['authorization' => 'Bearer ' . $k])->status === 204, 'anderes Modul gesperrt');
+    check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer falsch'])->status === 401, 'falscher Schlüssel');
+    // Nur die Kasse hat Einstiege: ohne sie gibt es nichts aus T2med aufzurufen.
+    check($b->get('/verwaltung/arbeitsplaetze/linux.zip')->status === 404, 'Paket enthält die abgeschaltete Aktion');
 }
 
 function test_seite_und_paket(): void {

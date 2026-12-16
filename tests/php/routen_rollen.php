@@ -40,6 +40,7 @@ const ROUTEN = [
     // -- vor der Sitzung (route(), oben) --
     '/_health' => [['GET', '/_health', K_OFFEN, ['niemand' => 200]]],
     '/_starter-pruefen' => [['GET', '/_starter-pruefen', K_SCHLUESSEL, ['niemand' => 401]]],
+    '/_starter-pruefen/*' => [['GET', '/_starter-pruefen/kasse', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/*' => [['GET', '/agent/gibt-es-nicht', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/anmelden' => [['POST', '/agent/anmelden', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/sichtschutz' => [['POST', '/agent/sichtschutz', K_SCHLUESSEL, ['niemand' => 403]]],
@@ -140,6 +141,7 @@ const ROUTEN = [
     '/verwaltung/module' => [['GET', '/verwaltung/module', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/module', K_ADMIN, ['post' => ['aktion' => 'entfernen', 'modul' => 'kasse'], 'ausgelassen' => 'entfernt ein Modul']]],
     '/verwaltung/verbindungen' => [['GET', '/verwaltung/verbindungen', K_ADMIN, ['ok' => [200, 503]]], ['POST', '/verwaltung/verbindungen', K_ADMIN, ['post' => ['aktion' => 'sms', 'schluessel' => 'erfunden'], 'ausgelassen' => 'ändert Zugangsdaten']]],
     '/verwaltung/t2med' => [['GET', '/verwaltung/t2med', K_ADMIN, ['ok' => [200, 503]]]],
+    '#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D' => [['GET', '/verwaltung/t2med/gdt/kasse.json', K_ADMIN, ['ok' => [200, 404]]]],
     '/verwaltung/neustart' => [['GET', '/verwaltung/neustart', K_ADMIN], ['POST', '/verwaltung/neustart', K_ADMIN, ['post' => ['aktion' => 'neustart'], 'ausgelassen' => 'startet den Server neu']]],
     '/verwaltung/praxis' => [['GET', '/verwaltung/praxis', K_ADMIN], ['POST', '/verwaltung/praxis', K_ADMIN, ['post' => ['name' => 'Praxis Eindringling'], 'ausgelassen' => 'ändert die Praxisdaten']]],
     '/verwaltung/server' => [['GET', '/verwaltung/server', K_ADMIN], ['POST', '/verwaltung/server', K_ADMIN, ['post' => ['name' => 'eindringling.example.org'], 'ausgelassen' => 'ändert den Servernamen']]],

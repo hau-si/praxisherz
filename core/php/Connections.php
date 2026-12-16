@@ -27,6 +27,7 @@ final class Connections {
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
             'ki' => is_array($s['ki'] ?? null) ? $s['ki'] : ['anbieter' => [], 'vorrang' => []],
             't2med_geraet' => is_array($s['t2med_geraet'] ?? null) ? $s['t2med_geraet'] : null,
+            't2med_zugang' => is_array($s['t2med_zugang'] ?? null) ? $s['t2med_zugang'] : [],
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
             'hinweise' => array_values(array_filter((array)($s['hinweise'] ?? []), 'is_string')), 'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null,
@@ -189,6 +190,9 @@ final class Connections {
     public function saveBriefkopf(string $typ, string $base64): void {
         $this->write(['action' => 'briefkopf', 'daten' => $base64 === '' ? ['entfernen' => true] : ['typ' => $typ, 'daten' => $base64]]);
     }
+
+    /** Zugang je Modul zu T2med (FHIR mit/ohne Aufruf oder GDT); geprüft und verteilt im root-Dienst. */
+    public function saveT2medZugang(array $zugang): void { $this->write(['action' => 't2med-zugang', 'daten' => $zugang]); }
 
     /** Öffnungszeiten (fertig ausgerechnetes Paket aus Zeiten::paket) an die Module verteilen lassen. */
     public function saveZeiten(array $paket): void { $this->write(['action' => 'zeiten', 'daten' => $paket]); }

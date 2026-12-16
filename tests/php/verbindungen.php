@@ -89,7 +89,7 @@ function test_seite(): void {
     check(str_contains($p->body, '<section class="card"><h2><svg class="h-ico"'), 'Verbindungen: gewählte Verbindung ohne Karte oder Symbol');
     // Einrichtung → T2med: Reiter FHIR-Verbindung, GDT, Funktionsleiste
     $p = $b->get('/verwaltung/t2med');
-    check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && preg_match('#<nav class="start-tools" aria-label="T2med">(.*?)</nav>#s', $p->body, $leiste) === 1 && substr_count($leiste[1], 'class="button ') === 4 && strpos($leiste[1], 'Drittanbieter-Anbindung') < strpos($leiste[1], 'Funktionsleiste'), 'T2med: Reiterleiste fehlt');
+    check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && preg_match('#<nav class="start-tools" aria-label="T2med">(.*?)</nav>#s', $p->body, $leiste) === 1 && substr_count($leiste[1], 'class="button ') === 5 && strpos($leiste[1], 'Drittanbieter-Anbindung') < strpos($leiste[1], 'Funktionsleiste'), 'T2med: Reiterleiste fehlt');
     check(preg_match('#<a class="button primary mit-icon" href="/verwaltung/t2med" aria-current="page">#', $p->body) === 1, 'T2med: Reiter FHIR nicht gewählt');
     check(str_contains($p->body, 'value="https://t2med.example.org:16567/fhir"') && str_contains($p->body, 'gespeichert – leer lassen') && str_contains($p->body, 'name="zurueck" value="t2med"'), 'T2med: Formular unvollständig');
     check(str_contains($p->body, 'FHIR-Server antwortet') && preg_match('#<h2><svg class="h-ico"[^>]*>.*?</svg>Verbindung zu T2med \(FHIR\) <span class="tag ok">✓ eingerichtet</span></h2>#s', $p->body) === 1, 'T2med: Prüfung oder Status fehlt');
@@ -118,6 +118,42 @@ function test_seite(): void {
 }
 
 /** Anmeldung ohne Aufruf aus der Akte (Device Flow, vorbereitet): Anfragen, Seite, Hilfen für Module. */
+function test_zugang_je_modul(): void {
+    [$env, $c] = con_env(['t2med_zugang' => ['kasse' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'freigabe' => '']]]);
+    $mods = [];
+    foreach ($env->modules->all() as $id => $m) {
+        if ($id === 'kasse') {
+            $m['starters'] = [['aktion' => 'kasse', 'label' => 'Kasse']];
+            $m['connections'] = [['id' => 't2med', 'purpose' => 'Akte', 'required' => false], ['id' => 't2med_geraet', 'purpose' => 'ohne Aufruf', 'required' => false]];
+        }
+        $mods[] = $m;
+    }
+    $env->modules = Praxisherz\Core\Modules::fromArray($mods);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $p = $b->get('/verwaltung/t2med?reiter=zugang');
+    check($p->status === 200 && str_contains($p->body, 'Zugang je Modul') && str_contains($p->body, 'name="weg_kasse" value="gdt" checked'), 'Zugang: GDT der Kasse nicht gewählt');
+    check(str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'T2MDPHKA.gdt'), 'Zugang: Gerätedatei fehlt');
+    // Gerätedatei im Aufbau der Exporte von T2med
+    $r = $b->get('/verwaltung/t2med/gdt/kasse.json');
+    $j = json_decode($r->body, true);
+    check($r->status === 200 && str_contains((string)$r->header('Content-Disposition'), 'GDTGeraet_Praxisherz_Kasse_Konfiguration.json'), 'Gerätedatei: Download');
+    $g = $j['geraet']['konfiguration']['gdtKonfiguration'] ?? [];
+    check(($g['gdtId'] ?? '') === 'PRAXHZKA' && strlen($g['gdtId']) <= 8 && $g['gdtKuerzel'] === 'PHKA' && $g['abweichendeImportdatei'] === 'T2MDPHKA.gdt' && $g['abweichendeExportdatei'] === 'PHKAT2MD.gdt'
+        && $g['gdtAbsender'] === 'T2MED_PX' && $g['satzart'] === 1 && $g['betriebsmodus'] === 1, 'Gerätedatei: Kennungen');
+    check(($j['geraet']['stationZuordnung']['importverzeichnis'] ?? '') === 'C:\\Praxisherz\\GDT' && $j['geraet']['stationZuordnung']['programm'] === null
+        && $j['geraet']['konfiguration']['telefonUebertragen'] === true, 'Gerätedatei: Station');
+    check($b->get('/verwaltung/t2med/gdt/gibt-es-nicht.json')->status === 404, 'unbekanntes Gerät');
+    // Speichern: ohne Aufruf ohne Datum abgelehnt, mit Datum als Auftrag an den root-Dienst
+    anfragen_v_leeren($env);
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'weg_kasse' => 'fhir', 'aufruf_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '']);
+    check($r->status === 422 && str_contains($r->body, 'Freigabe') && anfragen_v($env) === [], 'ohne Aufruf ohne Freigabe angenommen');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'weg_kasse' => 'fhir', 'aufruf_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '2027-01-15']);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med?reiter=zugang', 'Rückweg Zugang');
+    $a = req_v($env);
+    check($a['action'] === 't2med-zugang' && $a['daten']['kasse'] === ['weg' => 'fhir', 'aufruf' => true, 'ohne' => true, 'freigabe' => '2027-01-15'], 'Auftrag Zugang: ' . json_encode($a));
+}
+
 function test_t2med_geraet(): void {
     [$env, $c] = con_env();
     $c->saveT2medGeraet(['client_id' => ' praxisherz ', 'client_secret' => 'Geheim-1', 'auth_url' => '']);

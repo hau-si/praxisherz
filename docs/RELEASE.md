@@ -1,5 +1,20 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.320
+
+- **Zugang je Modul zu T2med (Wunsch des Nutzers 16.12.2026, Entwurf A):** neuer Reiter Einrichtung → T2med → „Zugang je Modul“ (`T2medZugang`,
+  `Web::t2medZugangTeil`). Je Modul genau ein Weg, hin und zurück: FHIR (mit Aufruf und/oder ohne Aufruf) oder GDT. „Ohne Aufruf“ nur mit Datum
+  der Freigabe durch T2med für dieses Modul (Vorgabe von T2med 15.12.2026); ohne Freigabe bekommt kein Modul mehr das Zugangstoken des Device Flow
+  (bisher bekamen es alle Module mit `t2med_geraet`, eingeschaltet wurde nur im Modul). Gespeichert und verteilt im root-Dienst
+  (`verbindungen.py`, Aktion `t2med-zugang`, `zugang_von`, `set_zugang`); Module bekommen `t2med_zugang`, bei GDT keine FHIR-Zugangsdaten.
+- Aufruf aus T2med je Modul abschaltbar: nginx prüft `/starter/<modul>` über `/_starter-pruefen/<modul>` (403, wenn der Aufruf aus ist),
+  Sollzustand und Arbeitsplatz-Paket ohne die Aktionen solcher Module. Nach dem Update `install.sh` nicht nötig; nginx schreibt die Basis selbst neu.
+- **GDT-Gerätedateien zum Import in T2med:** `GET /verwaltung/t2med/gdt/<aktion>.json` im Aufbau der Exporte aus der Geräteverwaltung von T2med
+  (je Einstieg ein Gerät; GDT-ID `PRAXHZ<xx>`, Kürzel `PH<xx>`, Dateien `T2MDPH<xx>.gdt`/`PH<xx>T2MD.gdt`, Ordner `C:\Praxisherz\GDT`, Satzart 6302,
+  „Programm läuft eigenständig“, Annahme ohne Messauftrag, Informationstyp Befund bzw. Sonographie). Feldwerte aus drei Exporten und Bildern des
+  Nutzers abgelesen; **der Import in T2med ist nicht geprüft**. Der GDT-Weg in den Modulen (Auftrag lesen, Ergebnis zurück) folgt.
+- Nicht auf der VM, nicht mit echtem T2med geprüft.
+
 ## 0.22.0-beta.319
 
 - Aufgaben 0.1.0-beta.40 (Wochenraster, Zeitfenster, Pflicht/optional): Test `modules/tasks/tests/einteilung.php` in `tests/run-all.sh`, Suchziele

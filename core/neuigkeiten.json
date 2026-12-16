@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.320",
+    "punkte": [
+      {
+        "titel": "Zugang zu T2med je Modul",
+        "text": "Unter Einrichtung → T2med → Zugang je Modul wählen Sie für jedes Modul, ob es per FHIR (mit Aufruf aus der Akte, ohne Aufruf oder beides) oder per GDT mit T2med spricht. „Ohne Aufruf“ geht erst, wenn T2med es für das Modul freigegeben hat. Für GDT laden Sie dort die Gerätedatei zum Import in T2med herunter.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.319",
     "punkte": [
       {
