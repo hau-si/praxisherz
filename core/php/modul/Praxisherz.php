@@ -397,15 +397,17 @@ final class PraxisherzModul {
     }
 
     /**
-     * Empfohlene Modelle je Aufgabe, wenn der gewählte Anbieter IONOS ist (Basis ab 0.22.0-beta.332; Wahl des Nutzers 16.12.2026):
+     * Empfohlene Modelle je Aufgabe, wenn der gewählte Anbieter IONOS (Basis ab 0.22.0-beta.332) oder STACKIT (ab beta.343) ist (Wünsche des Nutzers 16.12.2026):
      * kurz = kurze Texte (Anliegen am Telefon), lang = lange Dokumente (Arztbriefe), gespraech = Antworten am Telefon (schnell), ton = Sprache in Text.
-     * Gleich halten mit KiSeite::IONOS_TEXT|IONOS_TON und EMPFEHLUNG in modules/telefon/lib/kzf_live.py (Test).
+     * Gleich halten mit KiSeite::IONOS_TEXT|IONOS_TON|STACKIT_TEXT und EMPFEHLUNG in modules/telefon/lib/kzf_live.py (Test). STACKIT hat kein Modell für „ton“.
      */
     public const KI_EMPFEHLUNG = ['ionos' => ['kurz' => 'mistralai/Mistral-Small-24B-Instruct', 'lang' => 'meta-llama/Llama-3.3-70B-Instruct',
-        'gespraech' => 'mistralai/Mistral-Small-24B-Instruct', 'ton' => 'openai/whisper-large-v3']];
+        'gespraech' => 'mistralai/Mistral-Small-24B-Instruct', 'ton' => 'openai/whisper-large-v3'],
+        'stackit' => ['kurz' => 'cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic', 'lang' => 'openai/gpt-oss-120b', 'gespraech' => 'cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic']];
 
-    /** Modelle, die Praxisherz bei IONOS zur Auswahl vorschlägt (gleich KiSeite::IONOS_TEXT|IONOS_TON, Test). */
-    public const KI_VORSCHLAEGE = ['text' => ['mistralai/Mistral-Small-24B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct', 'Qwen/Qwen3.5-397B-A17B', 'Qwen/Qwen3.5-9B'],
+    /** Modelle, die Praxisherz bei IONOS und STACKIT zur Auswahl vorschlägt (gleich KiSeite::IONOS_TEXT + STACKIT_TEXT bzw. IONOS_TON, Test). */
+    public const KI_VORSCHLAEGE = ['text' => ['mistralai/Mistral-Small-24B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct', 'Qwen/Qwen3.5-397B-A17B', 'Qwen/Qwen3.5-9B',
+        'cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'Qwen/Qwen3-VL-235B-A22B-Instruct-FP8'],
         'ton' => ['openai/whisper-large-v3']];
 
     /** Vorschlagsliste (datalist) für ein Modellfeld: $art text|ton; das Feld bekommt list="$id". */
@@ -417,7 +419,9 @@ final class PraxisherzModul {
 
     /** Hinweis unter einem Modellfeld: was gilt, wenn es leer bleibt. */
     public static function kiLeerText(string $aufgabe): string {
-        return 'Leer = bei IONOS die Empfehlung ' . self::KI_EMPFEHLUNG['ionos'][$aufgabe] . ', sonst das Modell, das beim Anbieter in der Basis eingetragen ist.';
+        $st = self::KI_EMPFEHLUNG['stackit'][$aufgabe] ?? '';
+        return 'Leer = bei IONOS die Empfehlung ' . self::KI_EMPFEHLUNG['ionos'][$aufgabe] . ($st !== '' ? ', bei STACKIT ' . $st : '')
+            . ', sonst das Modell, das beim Anbieter in der Basis eingetragen ist.';
     }
 
     /** Empfohlenes Modell für eine Aufgabe beim Anbieter $a (Eintrag aus kiAnbieter); '' = keine Empfehlung, dann gilt das Modell des Anbieters. */

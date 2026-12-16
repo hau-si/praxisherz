@@ -55,7 +55,7 @@ class Dateien(unittest.TestCase):
         self.assertIn('systemctl enable praxisherz-vorbereiten.service', b)
         v = (VM / 'erststart/vorbereiten.sh').read_text()
         self.assertEqual(subprocess.run(['bash', '-n', str(VM / 'erststart/vorbereiten.sh')]).returncode, 0)
-        for teil in ('growpart', 'resize2fs', 'ssh-keygen -A', 'praxisherz-passwort.issue'):
+        for teil in ('growpart', 'resize2fs', 'ssh-keygen -A', 'praxisherz-konto --pruefen'):
             self.assertIn(teil, v)
         d = (VM / 'erststart/praxisherz-vorbereiten.service').read_text()
         self.assertIn('Before=ssh.service ssh.socket praxisherz-erststart.service', d)
@@ -63,6 +63,7 @@ class Dateien(unittest.TestCase):
         self.assertNotIn('cloud-init', e)
         self.assertIn('--timeout=30', (VM / 'erststart/wait-online.conf').read_text())
         g = (VM / 'erststart/grub.cfg').read_text()
+        self.assertIn('modprobe.blacklist=vmwgfx', g)     # vmvga (Synology VMM) hing sonst
         self.assertIn('GRUB_TERMINAL=console', g)
         self.assertNotIn('ttyS0', g)
         n = yaml.safe_load((VM / 'erststart/01-praxisherz.yaml').read_text())
@@ -76,7 +77,7 @@ class Dateien(unittest.TestCase):
         # in VirtualBox/VMware extrem langsam oder hängt (Meldung des Nutzers 16.12.2026, Start bei 434 s, „Starting systemd-journald“).
         self.assertIn('console=ttyS0', s)
         self.assertIn('update-grub', s)
-        for teil in ('--truncate /etc/machine-id', 'rm -f /etc/ssh/ssh_host_*', 'passwd -l praxisadmin', 'gpgv', '[ -z "${GITHUB_ACTIONS:-}" ]'):
+        for teil in ('--truncate /etc/machine-id', 'rm -f /etc/ssh/ssh_host_*', 'passwd -l praxisadmin', 'qemu-guest-agent', 'linux-cloud-tools-virtual', 'gpgv', '[ -z "${GITHUB_ACTIONS:-}" ]'):
             self.assertIn(teil, s)
 
 
@@ -117,7 +118,19 @@ class Konto(unittest.TestCase):
         aufrufe = []
         konto.setzen('abcd-efgh-ijkm-npqr', lauf=lambda c, **k: aufrufe.append((c, k.get('input'))))
         self.assertEqual(aufrufe[0], (['chpasswd'], 'praxisadmin:abcd-efgh-ijkm-npqr\n'))
-        self.assertIn((['passwd', '-e', 'praxisadmin'], None), aufrufe)     # beim ersten Anmelden ändern
+        self.assertNotIn(['passwd', '-e', 'praxisadmin'], [a[0] for a in aufrufe])     # muss nicht geändert werden (17.12.2026)
+
+    def test_ablage_fuer_schluesselblatt(self):
+        lauf = lambda h: (lambda *a, **k: subprocess.CompletedProcess(a, 0, f'praxisadmin:{h}:20440:0:99999:7:::\n', ''))  # noqa: E731
+        with tempfile.TemporaryDirectory() as d:
+            ziel, hinweis = Path(d) / 'w.json', Path(d) / 'x.issue'
+            konto.ablegen('abcd-efgh-ijkm-npqr', ziel, lauf=lauf('$y$alt'))
+            konto.hinweis_schreiben('abcd-efgh-ijkm-npqr', hinweis)
+            self.assertEqual(ziel.stat().st_mode & 0o777, 0o600)
+            self.assertTrue(konto.pruefen(ziel, hinweis, lauf=lauf('$y$alt')))
+            self.assertTrue(ziel.exists() and hinweis.exists())
+            self.assertFalse(konto.pruefen(ziel, hinweis, lauf=lauf('$y$neu')))     # von Hand geändert
+            self.assertFalse(ziel.exists() or hinweis.exists())
 
     def test_ohne_eingabe(self):
         gesetzt, texte = [], []
@@ -125,10 +138,13 @@ class Konto(unittest.TestCase):
         konto.gesperrt = lambda: True
         konto.setzen = gesetzt.append
         konto.hinweis_schreiben = lambda p: None
+        alt_ablegen = konto.ablegen
+        konto.ablegen = lambda p: None
         try:
-            self.assertEqual(konto.main(ausgabe=lambda t, end='\n': texte.append(t)), 0)
+            self.assertEqual(konto.main(ausgabe=lambda t, end='\n': texte.append(t), argv=[]), 0)
         finally:
             konto.gesperrt, konto.setzen, konto.hinweis_schreiben = alt
+            konto.ablegen = alt_ablegen
         self.assertEqual(len(gesetzt), 1)
         self.assertTrue(any(gesetzt[0] in t for t in texte))
 

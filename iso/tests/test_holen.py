@@ -295,5 +295,23 @@ class Holen(unittest.TestCase):
             os.environ['PRAXISHERZ_TEST_HTTP'] = '1'
 
 
+
+class Servernamen(unittest.TestCase):
+    """Die Einrichtungsseite steht am Bildschirm als https://<IP>; die IP muss deshalb unter den Servernamen sein (sonst nginx 421)."""
+
+    def test_ipv4_adressen(self):
+        self.assertEqual(holen.ipv4_adressen('192.168.111.89 10.0.0.5 127.0.0.1 169.254.1.2 fe80::1 2001:db8::1 192.168.111.89 x\n'),
+                         ['192.168.111.89', '10.0.0.5'])
+        self.assertEqual(holen.ipv4_adressen(''), [])
+
+    def test_installer_mit_ip_und_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'installer').mkdir()
+            (Path(d) / 'installer' / 'install.sh').write_text('exit 0\n')
+            with mock.patch.object(holen, 'ipv4_adressen', return_value=['192.0.2.10']), mock.patch.object(holen.subprocess, 'call', return_value=0) as c, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(holen.installer_starten(Path(d), 'praxisherz', 'Praxis Beispiel'), 0)
+        self.assertEqual(c.call_args.args[0][2:], ['--name', '192.0.2.10', '--name', 'praxisherz', '--praxis', 'Praxis Beispiel'])
+
 if __name__ == '__main__':
     unittest.main()

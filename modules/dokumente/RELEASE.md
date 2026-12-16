@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.28
+
+- Hinweistext zur KI nennt auch STACKIT und noirdoc (Basis beta.344).
+
 ## 0.1.0-beta.27
 
 - **Betreff von eArztbriefen (KIM) schreibt die KI** (Wunsch des Nutzers 16.12.2026: Titel wie „FA Pneumologie: E-Arztbrief zu Vorname Nachname Geburtsdatum“ sind sinnlos): Der Titel aus der Arztbrief-Datei wird nicht mehr als Betreff übernommen (`Post::brief`, `Wissen::anwenden`); Absender, Datum und Patient aus der Datei bleiben. Schon eingegangene Dokumente behalten ihren Betreff (unter „Angaben ändern“ anpassbar). Test `tests/dokumente.php`. Nicht mit echtem KIM/KI-Dienst geprüft.

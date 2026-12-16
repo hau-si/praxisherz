@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.344",
+    "punkte": [
+      {
+        "titel": "Weitere KI-Anbieter: STACKIT und noirdoc",
+        "text": "Unter Einrichtung → Verbindungen → KI-Anbieter können Sie jetzt auch STACKIT (Rechenzentrum in Deutschland) und noirdoc auswählen. Bei STACKIT schlägt Praxisherz passende Modelle vor; bei noirdoc tragen Sie das Modell selbst ein und prüfen bitte, ob es dort mit Verschwiegenheit nach § 203 StGB angeboten wird.",
+        "link": "/verwaltung/verbindungen?v=ki",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.338",
     "punkte": [
       {

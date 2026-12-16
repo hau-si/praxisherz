@@ -1,5 +1,46 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.346
+
+- **Erster Admin direkt im Browser, ohne Ubuntu-Anmeldung und ohne Code** (Wunsch des Nutzers 17.12.2026: „erstanmeldung muss direkt funktionieren, auch ohne
+  ubuntukrams“, „auch von anderem netz erlauben“): Solange es keinen aktiven Admin gibt und der Einrichtungslink des Installers noch gilt (3 Tage nach der
+  Installation), leitet `/anmelden` zu `/einrichten` und das Formular „Ersten Admin anlegen“ geht ohne `?t=` – aus jedem Netz (der Server hat ohnehin keine
+  offenen Ports nach außen). Danach ist der Weg zu (`Users::ersteEinrichtungSchliessen` löscht alle Links für den ersten Admin); zwei Browser gleichzeitig: nur
+  der erste legt an. Protokoll `erster-admin-angelegt-ohne-link <IP>`. Nach den 3 Tagen bleibt `sudo praxisherz-admin einrichtungslink`. **Risiko:** In dieser Zeit
+  kann jeder, der die Seite erreicht, den ersten Admin anlegen – also gleich nach der Installation einrichten. Test `tests/php/erste_einrichtung.php`.
+- **Fertige VM: Wartungspasswort steht auf dem Schlüsselblatt und muss nicht geändert werden** (Wunsch des Nutzers 17.12.2026): `praxisherz-konto` setzt das
+  Passwort von `praxisadmin` (= Ubuntu-Anmeldung, Konsole und SSH) ohne `passwd -e` und legt es nur für root in `/etc/praxisherz/wartungszugang.json` ab
+  (mit dem Hash aus `/etc/shadow`). Das Schlüsselblatt der Sicherung zeigt es im Abschnitt „Wartungszugang (Anmeldung am Server)“, solange es nicht von Hand
+  geändert wurde; nach „gedruckt bestätigt“ verschwindet es vom Anmeldebildschirm. Ändert jemand das Passwort, entfernt `praxisherz-konto --pruefen`
+  (bei jedem Start über `praxisherz-vorbereiten`) Ablage und Hinweis. Bestehende VMs: unverändert (keine Ablage, nichts auf dem Blatt).
+- **Fertige VM: Grafikkarte `vmvga` geht jetzt** (Synology VMM, Meldung des Nutzers 16.12.2026: Konsole fror ein): Kernel-Option `modprobe.blacklist=vmwgfx`
+  in `/etc/default/grub.d/99-praxisherz.cfg`; die Konsole läuft über die einfache Grafik. `vga` geht weiter.
+- **Fertige VM: QEMU-Gastagent und Hyper-V-Dienste** (Wunsch des Nutzers 17.12.2026) im Abbild: `qemu-guest-agent` (Synology VMM, Proxmox) und
+  `linux-cloud-tools-virtual` (Hyper-V-Datenaustausch/KVP, für das VHDX-Abbild). Damit zeigen die Verwaltungen die IP, fahren die VM sauber herunter und
+  können für Snapshots die Dateisysteme anhalten. Die übrigen Punkte oben gelten für OVA und Hyper-V gleich (gleiches Abbild).
+- **Start-ISO:** Der erste Admin im Browser gilt auch dort (Basis). Das Ubuntu-Passwort wählt man bei der ISO selbst im Installationsprogramm; es steht
+  daher nicht auf dem Schlüsselblatt.
+- Anmeldebildschirm der VM: „im Browser öffnen und ersten Admin anlegen“.
+- Tests `vm/tests/test_vm.py`, `tests/core/test_sicherung.py`. **Abbild hier nicht gebaut und nicht gestartet**; neue Abbilder entstehen aus `main`.
+
+## 0.22.0-beta.345
+
+- **Fertige VM und Start-ISO: Einrichtungsseite über die IP-Adresse ging nicht** (Meldung des Nutzers 17.12.2026, Synology VMM: „421 Misdirected Request“
+  unter `https://<IP>`, der Adresse, die der Anmeldebildschirm nennt): `praxisherz-holen` übergab dem Installer nur `--name praxisherz`, die IP fehlte
+  daher unter den Servernamen und nginx antwortete mit 421. Jetzt zuerst die IPv4-Adressen der VM (`ipv4_adressen` wie `hostname -I`, ohne 127.x und
+  169.254.x, höchstens 5), dann der Name. Ändert sich die IP später (DHCP), gilt weiter 421: feste IP oder DHCP-Reservierung, sonst Einrichtung → Server
+  bzw. `sudo praxisherz-servername setzen <IP> praxisherz`. Test `iso/tests/test_holen.py`. Nicht in einer VM gestartet; neue Abbilder entstehen aus `main`.
+- **Hinweis Synology VMM:** Mit der Grafikkarte `vmvga` friert die Konsole beim Start ein (die VM läuft weiter); in VMM unter Bearbeiten → Andere → Grafikkarte
+  `vga` wählen (nur Hinweis, keine Änderung am Abbild).
+
+## 0.22.0-beta.344
+
+- **Zwei weitere feste KI-Anbieter: STACKIT und noirdoc** (Auftrag des Nutzers 16.12.2026, nach seinem Preisvergleich von Anbietern mit Verschwiegenheit nach § 203 StGB):
+  - **STACKIT AI Model Serving** (`ki.py` `ARTEN`/`FEST`, Adresse `https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1`, Schlüssel = Auth-Token aus dem STACKIT-Portal). Vorschläge `KiSeite::STACKIT_TEXT` (Llama 3.3 70B = Vorgabe, gpt-oss 120B/20B, Qwen3-VL 235B), Empfehlung je Aufgabe in `PraxisherzModul::KI_EMPFEHLUNG['stackit']` (lang = gpt-oss 120B) und `kzf_live.EMPFEHLUNG`. STACKIT hat kein Modell für Sprache in Text – Aufnahmen weiter über Whisper in der Praxis oder einen zweiten Anbieter.
+  - **noirdoc** (Adresse `https://api.noirdoc.de/v1`, Schlüssel beginnt mit „px-“): ohne vorgeschlagene Modelle; die Seite weist darauf hin, dass Ort und § 203 bei noirdoc je Modell gelten (Whisper über Azure laut noirdoc mit § 203-Vereinbarung, faster-whisper über Regolo ohne).
+  - `KiSeite::ionosVorgaben` heißt jetzt `KiSeite::vorgaben` (Tabelle `VORGABEN` je Art), `core.js` belegt leere Modellfelder nach der Art und wechselt die Vorschlagsliste; AVV-Leiste und Suche kennen beide Namen.
+  - **Nicht gegen den echten Dienst geprüft** (aus der Sitzung gesperrt); die Modellnamen bei STACKIT stammen aus deren Anleitungen und Preisliste, nicht aus der Liste der freigegebenen Modelle – bitte bei „Verbindung prüfen“ kontrollieren. Ob § 203 bei STACKIT für alle Modelle gilt, steht laut Anbieter in den allgemeinen Vertragsbedingungen; nicht am Vertragstext geprüft.
+
 ## 0.22.0-beta.343
 
 - **Fertige VM (OVA) startet ohne Hänger und ohne Eingabe** (Meldung des Nutzers 16.12.2026: Start hing bei „cloud-init-main.service – Cloud-init: Single Process“, auch mit serieller Schnittstelle; Wunsch: „möglichst stabil ohne Nachfragen, egal ob serielle Schnittstelle“):

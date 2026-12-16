@@ -9,7 +9,7 @@
 # nach /usr/share/praxisherz-iso/basis. Damit installiert der erste Start ohne Download und ohne Lizenzschlüssel; den Schlüssel trägt die Praxis
 # danach im Browser ein (Einrichtung → Lizenz, 21 Tage Frist). Ohne BASIS_ORDNER lädt die VM Praxisherz beim ersten Start mit Lizenzschlüssel.
 # Kein Geheimnis im Abbild. Ohne cloud-init (hing beim ersten Start, Meldung des Nutzers 16.12.2026): Platte und SSH-Schlüssel macht
-# praxisherz-vorbereiten, das Wartungspasswort setzt praxisherz-konto ohne Eingabe; Netz-Wartezeit höchstens 30 s; keine serielle Konsole.
+# praxisherz-vorbereiten; QEMU-Gastagent für Synology VMM/Proxmox und Hyper-V-Dienste (linux-cloud-tools-virtual) für IP-Anzeige, sauberes Herunterfahren und Snapshots (Wunsch des Nutzers 17.12.2026); das Wartungspasswort setzt praxisherz-konto ohne Eingabe; Netz-Wartezeit höchstens 30 s; keine serielle Konsole.
 # Braucht: qemu-img, virt-customize und virt-sparsify (libguestfs-tools), gpg, curl, python3.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -61,6 +61,7 @@ virt-customize -a vm.qcow2 \
   --run-command 'chmod 0600 /etc/netplan/01-praxisherz.yaml && chmod 0755 /usr/local/sbin/praxisherz-holen /usr/local/sbin/praxisherz-konto /usr/local/sbin/praxisherz-vorbereiten' \
   --run-command 'rm -f /etc/ssh/sshd_config.d/60-cloudimg-settings.conf /etc/netplan/50-cloud-init.yaml' \
   --run-command 'useradd -m -s /bin/bash -G sudo,adm praxisadmin && passwd -l praxisadmin' \
+  --run-command 'DEBIAN_FRONTEND=noninteractive apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends qemu-guest-agent linux-cloud-tools-virtual && apt-get clean' \
   --run-command 'sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"de\"/" /etc/default/keyboard' \
   --run-command 'grep -q "praxisherz" /etc/hosts || printf "127.0.1.1 praxisherz\n" >> /etc/hosts' \
   --run-command 'systemctl enable praxisherz-vorbereiten.service praxisherz-erststart.service' \

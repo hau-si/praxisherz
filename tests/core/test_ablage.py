@@ -886,6 +886,9 @@ class Ki(Verbindungen):
                           ('https://ki.praxis.internal/v1', False), ('https://ki.example.org/v1', True), ('http://[fd00::1]/v1', False)):
             self.assertEqual(self.ki.extern({'art': 'lokal', 'url': url}), soll, url)
         self.assertTrue(self.ki.extern({'art': 'ionos'}))
+        self.assertTrue(self.ki.extern({'art': 'stackit'}) and self.ki.extern({'art': 'noirdoc'}))
+        self.assertEqual(self.ki.FEST['noirdoc'], 'https://api.noirdoc.de/v1')
+        self.assertTrue(self.ki.FEST['stackit'].startswith('https://') and 'onstackit.cloud' in self.ki.FEST['stackit'])
 
     def test_auftraege(self):
         self.auftrag('20261212-0900-text1', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'Fassen Sie zusammen.', 'text': 'Bitte ein Rezept für Ramipril.'})

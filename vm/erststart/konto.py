@@ -2,13 +2,16 @@
 """Praxisherz (fertige VM): erstes Passwort für den Wartungszugang beim ersten Start, ohne Eingabe.
 
 Läuft vor der Installation (praxisherz-erststart.service). Das Konto `praxisadmin` liegt gesperrt im Abbild; hier bekommt es ein
-zufälliges Passwort, das beim ersten Anmelden geändert werden muss (`passwd -e`). Das Passwort steht auf der ersten Konsole und auf dem
-Anmeldebildschirm (/etc/issue.d/praxisherz-passwort.issue), bis es geändert ist (dann entfernt praxisherz-vorbereiten den Hinweis).
+zufälliges Passwort. Es muss nicht geändert werden (Wunsch des Nutzers 17.12.2026) und steht auf dem Schlüsselblatt der Sicherung
+(/etc/praxisherz/wartungszugang.json, nur root). Auf dem Anmeldebildschirm (/etc/issue.d/praxisherz-passwort.issue) steht es, bis das
+Schlüsselblatt als gedruckt bestätigt ist. Ändert jemand das Passwort selbst, entfernt `praxisherz-konto --pruefen` (bei jedem Start) Hinweis
+und Ablage, damit kein veraltetes Passwort auf dem Blatt landet.
 Ist schon ein Passwort gesetzt (Neustart mitten in der Einrichtung), passiert nichts. Es wird nichts abgefragt, damit der Start
 ohne Eingabe durchläuft (Wunsch des Nutzers 16.12.2026). Das Konto braucht man nur für Wartung am Server (Konsole oder SSH).
 """
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import subprocess
@@ -17,6 +20,7 @@ from pathlib import Path
 
 KONTO = 'praxisadmin'
 HINWEIS = Path('/etc/issue.d/praxisherz-passwort.issue')
+ABLAGE = Path('/etc/praxisherz/wartungszugang.json')
 # Ohne leicht verwechselbare Zeichen (0/O, 1/l/I), damit man es vom Bildschirm abtippen kann; deutsche Tastatur: kein y/z.
 ZEICHEN = 'abcdefghijkmnpqrstuvwx23456789'
 
@@ -36,12 +40,38 @@ def erzeugen(zufall=secrets.choice) -> str:
 def setzen(passwort: str, konto: str = KONTO, lauf=subprocess.run) -> None:
     lauf(['chpasswd'], input=f'{konto}:{passwort}\n', text=True, check=True)
     lauf(['passwd', '-u', konto], capture_output=True)
-    lauf(['passwd', '-e', konto], capture_output=True, check=True)    # beim ersten Anmelden ändern
+
+
+def shadow(konto: str = KONTO, lauf=subprocess.run) -> str:
+    """Hash aus /etc/shadow; ändert sich, sobald jemand das Passwort ändert."""
+    r = lauf(['getent', 'shadow', konto], capture_output=True, text=True)
+    teile = r.stdout.split(':')
+    return teile[1] if r.returncode == 0 and len(teile) > 1 else ''
+
+
+def ablegen(passwort: str, ziel: Path = ABLAGE, lauf=subprocess.run) -> None:
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(ziel, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        json.dump({'konto': KONTO, 'passwort': passwort, 'shadow': shadow(lauf=lauf)}, f)
+
+
+def pruefen(ziel: Path = ABLAGE, hinweis: Path = HINWEIS, lauf=subprocess.run) -> bool:
+    """Passwort inzwischen von Hand geändert? Dann Ablage und Hinweis entfernen. True = Ablage gilt noch."""
+    try:
+        daten = json.loads(ziel.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    if daten.get('shadow') and daten['shadow'] == shadow(lauf=lauf):
+        return True
+    ziel.unlink(missing_ok=True)
+    hinweis.unlink(missing_ok=True)
+    return False
 
 
 def hinweis_text(passwort: str) -> str:
-    return (f'Wartungszugang: Benutzer {KONTO}, erstes Passwort  {passwort}\n'
-            'Beim ersten Anmelden (hier oder per SSH) muss es geändert werden; danach verschwindet dieser Hinweis.\n\n')
+    return (f'Wartungszugang (Ubuntu, hier oder per SSH): Benutzer {KONTO}, Passwort  {passwort}\n'
+            'Es steht auch auf dem Schlüsselblatt der Sicherung. Dieser Hinweis verschwindet, sobald das Schlüsselblatt als gedruckt bestätigt ist.\n\n')
 
 
 def hinweis_schreiben(passwort: str, ziel: Path = HINWEIS) -> None:
@@ -51,11 +81,15 @@ def hinweis_schreiben(passwort: str, ziel: Path = HINWEIS) -> None:
         f.write(hinweis_text(passwort))
 
 
-def main(ausgabe=print) -> int:
+def main(ausgabe=print, argv=None) -> int:
+    if (argv if argv is not None else sys.argv[1:]) == ['--pruefen']:
+        pruefen()
+        return 0
     if not gesperrt():
         return 0
     passwort = erzeugen()
     setzen(passwort)
+    ablegen(passwort)
     hinweis_schreiben(passwort)
     if sys.stdout.isatty():
         ausgabe('\033[H\033[2J', end='')   # Startmeldungen vom Bildschirm nehmen

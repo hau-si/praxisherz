@@ -1082,6 +1082,8 @@ final class Web {
     // ---- Anmeldung ----------------------------------------------------------------------------------------------
     private function loginPage(?string $error = null, string $login = ''): Response {
         if (($this->session['stage'] ?? '') === 'full') return Response::redirect($this->next($this->req?->get('weiter') ?? ''));
+        // Frisch installiert, noch kein Admin: gleich zur Einrichtung (ohne Link aus der Konsole).
+        if ($error === null && $this->ersteEinrichtung()) return Response::redirect('/einrichten');
         $weiter = $this->next($this->req?->get('weiter') ?? '');
         $q = '?weiter=' . rawurlencode($weiter);
         if (($this->req?->get('vergessen') ?? '') === '1') return Response::redirect('/anmelden' . $q)->with('Set-Cookie', self::PERSONEN_COOKIE . '=; Path=/anmelden; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
@@ -1401,8 +1403,13 @@ final class Web {
     }
 
     // ---- Einrichtungslink ---------------------------------------------------------------------------------------
+    /** Erste Einrichtung direkt im Browser: kein Admin, Installation höchstens 3 Tage her; aus jedem Netz (Wunsch des Nutzers 17.12.2026). */
+    private function ersteEinrichtung(): bool {
+        return $this->req !== null && $this->users->ersteEinrichtungOffen();
+    }
+
     private function setupPage(string $token, ?string $error = null): Response {
-        $info = $this->users->setupInfo($token);
+        $info = $token === '' && $this->ersteEinrichtung() ? ['user_id' => null] : $this->users->setupInfo($token);
         if (!$info) return Response::html(V::page('Einrichtungslink ungültig', '<p>Der Link ist abgelaufen oder wurde schon verwendet. '
             . 'Einen neuen Link erzeugt ein Admin (für Mitarbeiter) oder an der Server-Konsole: <code>sudo praxisherz-admin zuruecksetzen &lt;anmeldename&gt;</code></p>', null, $this->config->practice), 404);
         $user = $info['user_id'] ? $this->users->find($info['user_id']) : null;
@@ -1419,23 +1426,26 @@ final class Web {
 
     private function setup(Request $r): Response {
         $token = $r->field('t', 60);
-        $info = $this->users->setupInfo($token);
+        $ohneLink = $token === '' && $this->ersteEinrichtung();
+        $info = $ohneLink ? ['user_id' => null] : $this->users->setupInfo($token);
         if (!$info) return $this->setupPage($token);
         try {
             if ($r->field('password') !== $r->field('password2')) throw new Problem('Die Passwörter stimmen nicht überein.', 422);
-            $id = $this->db->transaction(function () use ($info, $r, $token): int {
+            $id = $this->db->transaction(function () use ($info, $r, $token, $ohneLink): int {
+                // Zwei Browser gleichzeitig: nur der erste legt den Admin an.
+                if ($info['user_id'] === null && $this->users->activeAdmins() > 0) throw new Problem('Es gibt schon einen Admin. Bitte anmelden.', 409);
                 $id = $info['user_id'] ?? $this->users->create($r->field('login', 64), $r->field('display', 80), true);
                 // Link aus „Passwort vergessen“ (Konto hat noch Passwort, App, Passkeys): wie beim Admin-Link alles zurücksetzen und alle Geräte abmelden
                 if ($info['user_id'] && $this->users->find($id)['password_hash'] !== '') $this->users->resetCredentials($id);
                 $this->users->setPassword($id, $r->field('password'));
-                $this->users->redeemSetup($token);
+                if ($ohneLink || $info['user_id'] === null) $this->users->ersteEinrichtungSchliessen(); else $this->users->redeemSetup($token);
                 return $id;
             });
         } catch (Problem $e) {
             return $this->setupPage($token, $e->getMessage());
         }
         $user = $this->users->find($id);
-        $this->audit->write($user['login'], $info['user_id'] ? 'passwort-ueber-link' : 'erster-admin-angelegt');
+        $this->audit->write($user['login'], $info['user_id'] ? 'passwort-ueber-link' : ($ohneLink ? 'erster-admin-angelegt-ohne-link ' . $r->remote : 'erster-admin-angelegt'));
         $stage = !$this->users->needsOtp($user) ? 'full' : ($this->users->hasOtp($user) ? 'otp' : 'enroll');
         if ($stage === 'otp') return Response::redirect('/anmelden');    // OTP vorhanden: normal anmelden
         $result = $this->auth->login($user['login'], $r->field('password'), false, $r->header('user-agent'));
@@ -3016,7 +3026,7 @@ final class Web {
         'Letterxpress (Briefversand)' => ['letterxpress', '/verwaltung/drucker', 'Rechnungen und Briefe per Post'],
         'Übersetzung (DeepL)' => ['uebersetzung', 'st:link', 'Vorlagen in andere Sprachen übersetzen'],
         'Übersetzung auf diesem Server' => ['lokal', 'st:server', 'Antworten von Patienten übersetzen, ohne dass Texte den Server verlassen'],
-        'KI-Anbieter' => ['ki', 'st:cpu', 'Zusammenfassen und Erfassen in den Modulen: eigener Server, IONOS, OpenAI'],
+        'KI-Anbieter' => ['ki', 'st:cpu', 'Zusammenfassen und Erfassen in den Modulen: eigener Server, IONOS, STACKIT, noirdoc, OpenAI'],
         'Netzwerkspeicher' => ['ablage', 'st:backup', 'Ablage und Datensicherung auf dem NAS'],
         'Google-Unternehmensprofil' => ['google', '/verwaltung/zeiten', 'Öffnungszeiten und Schließtage bei Google'],
         'Monatsgrenzen' => ['grenzen', 'st:euro', 'Höchstens so viele SMS, Briefe und KI-Anfragen im Monat, mit Warnung per E-Mail'],
