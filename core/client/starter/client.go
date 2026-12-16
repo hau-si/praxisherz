@@ -79,9 +79,11 @@ func loadConfig(file string) (*Config, error) {
 			return nil, errors.New("client.json: certificate_sha256 ist ungültig")
 		}
 	}
+	// Ungültige GDT-Einträge (z. B. die vertauschten Namen von Agent 2.10.0) nur weglassen: sonst verbindet sich der Agent nie wieder
+	// und bekommt den richtigen Sollzustand nicht.
 	for datei, aktion := range c.GDT {
 		if !gdtAuftragRe.MatchString(datei) || !aktionRe.MatchString(aktion) {
-			return nil, fmt.Errorf("client.json: ungültiger GDT-Eintrag %q", datei)
+			delete(c.GDT, datei)
 		}
 	}
 	if c.Arbeitsplatz != "" && !platzRe.MatchString(c.Arbeitsplatz) {

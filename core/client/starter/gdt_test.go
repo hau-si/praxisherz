@@ -82,8 +82,8 @@ func TestGDTEintraegeInClientJSON(t *testing.T) {
 	}
 	for _, schlecht := range []string{`"gdt":{"..\\x.gdt":"kasse"}`, `"gdt":{"PHKAT2MD.gdt":"../x"}`} {
 		os.WriteFile(p, []byte(`{"server_url":"https://s.example.org","launcher_key":"`+key+`",`+schlecht+`}`), 0o600)
-		if _, err := loadConfig(p); err == nil {
-			t.Fatalf("angenommen: %s", schlecht)
+		if c, err := loadConfig(p); err != nil || len(c.GDT) != 0 {
+			t.Fatalf("ungültiger Eintrag nicht weggelassen: %s (%v)", schlecht, err)
 		}
 	}
 }

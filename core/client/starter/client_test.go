@@ -133,6 +133,11 @@ func TestConfigPruefung(t *testing.T) {
 	if _, _, err := parseLaunch("praxisherz://?aktion=kasse&kontextId=k&FHIRBasisUrl=https://f.example.org&oAuthToken=t", alt); err == nil || !strings.Contains(err.Error(), "noch nicht bekannt") {
 		t.Fatalf("Aufruf ohne bekannte Aktion: %v", err)
 	}
+	// client.json von Agent 2.10.0 mit vertauschten GDT-Namen: falsche Einträge fallen weg, der Agent verbindet sich trotzdem.
+	gdtAlt, err := loadConfig(write(`{"server_url":"https://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `","gdt":{"T2MDPHFB.gdt":"fragebogen","PHSOT2MD.gdt":"sono"}}`))
+	if err != nil || len(gdtAlt.GDT) != 1 || gdtAlt.GDT["PHSOT2MD.gdt"] != "sono" {
+		t.Fatalf("alte GDT-Einträge: %v %v", err, gdtAlt)
+	}
 	bad := []string{
 		`{"server_url":"http://s.example.org","launcher_key":"` + key + `","certificate_sha256":"` + hash + `"}`,
 		`{"server_url":"https://s.example.org/x","launcher_key":"` + key + `","certificate_sha256":"` + hash + `"}`,
