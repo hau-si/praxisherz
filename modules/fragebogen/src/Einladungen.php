@@ -511,7 +511,8 @@ final class Einladungen {
             // Tablets und Bewertung: Die Listen gehen jedes Mal ganz mit (klein), damit ein neu eingerichteter Briefkasten von selbst stimmt.
             $post = Tablets::wartend(time());
             [$ok, $antwort, $meldung] = Postfach::abgleich($k, ['neu' => $hoch, 'weg' => $weg, 'quittung' => $quittung, 'tablets' => Tablets::fuerBriefkasten($k, $praxis),
-                'tablet_auftrag' => $post['auftrag'], 'tablet_weg' => $post['weg'], 'umfrage' => Bewertung::fuerBriefkasten($k, $praxis), 'bewertung_quittung' => $bwQuittung]);
+                'tablet_auftrag' => $post['auftrag'], 'tablet_weg' => $post['weg'], 'umfrage' => Bewertung::fuerBriefkasten($k, $praxis), 'bewertung_quittung' => $bwQuittung,
+                'rechtliches' => Postfach::rechtliches()]);
             if (!$ok) {
                 Postfach::festhalten(false, $meldung, $neu);
                 return ['ok' => false, 'meldung' => $meldung, 'neu' => $neu, 'verworfen' => $verworfen];

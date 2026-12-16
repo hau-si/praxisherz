@@ -165,6 +165,16 @@ class Holen(unittest.TestCase):
         self.assertFalse(holen.am_bildschirm_bestaetigen(lambda _t: ''))
         self.assertFalse(holen.am_bildschirm_bestaetigen(lambda _t: (_ for _ in ()).throw(EOFError())))
 
+    def test_fertige_vm_ohne_rueckfrage(self):
+        # Fertige VM: auch am Bildschirm nur Warnung, keine Frage (Wunsch des Nutzers 16.12.2026: Erststart ohne Eingabe).
+        self.setze([self.release('0.22.0-beta.9', False, vorab=True)])
+        fehler = io.StringIO()
+        with mock.patch.object(holen.sys.stdin, 'isatty', return_value=True), \
+                mock.patch.object(holen, 'am_bildschirm_bestaetigen', side_effect=AssertionError('Rückfrage gestellt')), contextlib.redirect_stderr(fehler):
+            rc, ziel = self.lauf('--kanal', 'stabil', '--ohne-lizenz', '--unsigniert-erlauben', '--vorabversion-erlauben', '--ohne-rueckfrage')
+        self.assertEqual((rc, (ziel / 'core' / 'VERSION').read_text()), (0, '0.22.0-beta.9'))
+        self.assertIn('WARNUNG', fehler.getvalue())
+
     def test_falscher_schluessel_wird_abgelehnt(self):
         self.setze([self.release('0.21.4', True)])
         fremd = Path(self.tmp.name) / 'fremd'

@@ -1,5 +1,13 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.16
+
+- **Datenschutz und Impressum (Auftrag des Nutzers 16.12.2026):** Unten auf der Fragebogen-Seite, der Bewertung und der Startseite stehen Links zur
+  Datenschutzerklärung und zum Impressum der Praxis (`footer.rechtliches`). Die Adressen kommen mit dem Abgleich (`rechtliches` {datenschutz, impressum},
+  nur https, Tabelle `rechtliches`; fehlt der Schlüssel, bleibt der Stand). Am Tablet der Praxis ersetzt `formular.js` die Links durch „Hinweise zum
+  Datenschutz erhalten Sie an der Anmeldung.“ (die Tablet-Seite selbst zeigt nur diesen Satz). **Briefkasten auf dem Webspace aktualisieren**
+  (`public/index.php`, `src/Briefkasten.php`, `public/formular.js`, `public/formular.css`, `public/tablet.css`); braucht Fragebogen 0.1.0-beta.74. Nicht im echten Browser und nicht auf dem Webspace geprüft.
+
 ## 0.1.0-beta.15
 
 - **Ohne Geburtsdatum:** Trägt der Bogen `ohne_geb: true` (Anmeldung zur Lehrpraxis), zeigt `formular.js` auf der Startseite kein Geburtsdatum und

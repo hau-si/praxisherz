@@ -29,7 +29,12 @@ class Dateien(unittest.TestCase):
             self.assertTrue(list((z / 'usr/share/praxisherz-iso/release-keys').glob('*.pem')))
             self.assertIn('usr/share/praxisherz-iso/lizenz/server.json', liste)
             self.assertEqual((z / 'etc/praxisherz-erststart.env').read_text(),
-                             'PRAXISHERZ_OPTIONEN="--kanal stabil --unsigniert-erlauben --vorabversion-erlauben --lokal /usr/share/praxisherz-iso/basis"\n')
+                             'PRAXISHERZ_OPTIONEN="--kanal stabil --unsigniert-erlauben --vorabversion-erlauben --ohne-rueckfrage --lokal /usr/share/praxisherz-iso/basis"\n')
+            self.assertEqual((z / 'usr/local/sbin/praxisherz-vorbereiten').stat().st_mode & 0o777, 0o755)
+            for pfad in ('etc/systemd/system/praxisherz-vorbereiten.service', 'etc/systemd/system/systemd-networkd-wait-online.service.d/10-praxisherz.conf',
+                         'etc/default/grub.d/99-praxisherz.cfg'):
+                self.assertIn(pfad, liste)
+            self.assertFalse((z / 'etc/cloud').exists())
         with tempfile.TemporaryDirectory() as d:
             dateien.erzeugen(Path(d), 'beta')
             self.assertIn('--unsigniert-erlauben', (Path(d) / 'etc/praxisherz-erststart.env').read_text())
@@ -42,11 +47,24 @@ class Dateien(unittest.TestCase):
                      'ExecStartPre=/usr/bin/python3 /usr/local/sbin/praxisherz-konto', 'EnvironmentFile=/etc/praxisherz-erststart.env', 'praxisherz-holen $PRAXISHERZ_OPTIONEN'):
             self.assertIn(teil, t)
 
-    def test_cloud_init_und_netz(self):
-        c = yaml.safe_load((VM / 'erststart/99-praxisherz.cfg').read_text())
-        self.assertEqual(c['datasource_list'], ['None'])
-        self.assertEqual(c['network'], {'config': 'disabled'})
-        self.assertEqual(c['users'], [])
+    def test_ohne_cloud_init_und_ohne_haenger(self):
+        # cloud-init hing beim ersten Start (Meldung des Nutzers 16.12.2026): raus aus dem Abbild, Platte und SSH-Schlüssel macht praxisherz-vorbereiten.
+        b = (VM / 'bauen.sh').read_text()
+        self.assertIn('apt-get purge -y $ci', b)
+        self.assertIn('touch /etc/cloud/cloud-init.disabled', b)
+        self.assertIn('systemctl enable praxisherz-vorbereiten.service', b)
+        v = (VM / 'erststart/vorbereiten.sh').read_text()
+        self.assertEqual(subprocess.run(['bash', '-n', str(VM / 'erststart/vorbereiten.sh')]).returncode, 0)
+        for teil in ('growpart', 'resize2fs', 'ssh-keygen -A', 'praxisherz-passwort.issue'):
+            self.assertIn(teil, v)
+        d = (VM / 'erststart/praxisherz-vorbereiten.service').read_text()
+        self.assertIn('Before=ssh.service ssh.socket praxisherz-erststart.service', d)
+        e = (VM / 'erststart/praxisherz-erststart.service').read_text()
+        self.assertNotIn('cloud-init', e)
+        self.assertIn('--timeout=30', (VM / 'erststart/wait-online.conf').read_text())
+        g = (VM / 'erststart/grub.cfg').read_text()
+        self.assertIn('GRUB_TERMINAL=console', g)
+        self.assertNotIn('ttyS0', g)
         n = yaml.safe_load((VM / 'erststart/01-praxisherz.yaml').read_text())
         self.assertTrue(n['network']['ethernets']['alle']['dhcp4'])
 
@@ -83,12 +101,11 @@ class Basis(unittest.TestCase):
 
 
 class Konto(unittest.TestCase):
-    def test_pruefen(self):
-        self.assertEqual(konto.pruefen('Wiesen-Blume-7', 'Wiesen-Blume-7'), '')
-        self.assertIn('nicht überein', konto.pruefen('Wiesen-Blume-7', 'Wiesen-Blume-8'))
-        self.assertIn('mindestens', konto.pruefen('kurz', 'kurz'))
-        self.assertTrue(konto.pruefen(' Wiesen-Blume-7', ' Wiesen-Blume-7'))
-        self.assertTrue(konto.pruefen('Wiesen:Blume-7', 'Wiesen:Blume-7'))
+    def test_erzeugen(self):
+        p = konto.erzeugen()
+        self.assertRegex(p, r'^[a-x2-9]{4}(-[a-x2-9]{4}){3}$')
+        self.assertFalse(set(p) & set('01lIoOyz'))
+        self.assertNotEqual(p, konto.erzeugen())
 
     def test_gesperrt(self):
         lauf = lambda ausgabe, code=0: (lambda *a, **k: subprocess.CompletedProcess(a, code, ausgabe, ''))  # noqa: E731
@@ -96,18 +113,31 @@ class Konto(unittest.TestCase):
         self.assertFalse(konto.gesperrt(lauf=lauf('praxisadmin P 11/30/2026 0 99999 7 -1\n')))
         self.assertTrue(konto.gesperrt(lauf=lauf('', 1)))
 
-    def test_abfrage(self):
-        eingaben = iter(['kurz', 'kurz', 'Wiesen-Blume-7', 'Wiesen-Blume-7'])
+    def test_setzen_laeuft_ab(self):
+        aufrufe = []
+        konto.setzen('abcd-efgh-ijkm-npqr', lauf=lambda c, **k: aufrufe.append((c, k.get('input'))))
+        self.assertEqual(aufrufe[0], (['chpasswd'], 'praxisadmin:abcd-efgh-ijkm-npqr\n'))
+        self.assertIn((['passwd', '-e', 'praxisadmin'], None), aufrufe)     # beim ersten Anmelden ändern
+
+    def test_ohne_eingabe(self):
         gesetzt, texte = [], []
-        alt_g, alt_s = konto.gesperrt, konto.setzen
+        alt = konto.gesperrt, konto.setzen, konto.hinweis_schreiben
         konto.gesperrt = lambda: True
-        konto.setzen = lambda p: gesetzt.append(p)
+        konto.setzen = gesetzt.append
+        konto.hinweis_schreiben = lambda p: None
         try:
-            self.assertEqual(konto.main(eingabe=lambda _t: next(eingaben), ausgabe=texte.append), 0)
+            self.assertEqual(konto.main(ausgabe=lambda t, end='\n': texte.append(t)), 0)
         finally:
-            konto.gesperrt, konto.setzen = alt_g, alt_s
-        self.assertEqual(gesetzt, ['Wiesen-Blume-7'])
-        self.assertTrue(any('mindestens' in t for t in texte))
+            konto.gesperrt, konto.setzen, konto.hinweis_schreiben = alt
+        self.assertEqual(len(gesetzt), 1)
+        self.assertTrue(any(gesetzt[0] in t for t in texte))
+
+    def test_hinweis_nur_fuer_root(self):
+        with tempfile.TemporaryDirectory() as d:
+            z = Path(d) / 'issue.d/x.issue'
+            konto.hinweis_schreiben('abcd-efgh-ijkm-npqr', z)
+            self.assertEqual(z.stat().st_mode & 0o777, 0o600)
+            self.assertIn('abcd-efgh-ijkm-npqr', z.read_text())
 
 
 class Ova(unittest.TestCase):

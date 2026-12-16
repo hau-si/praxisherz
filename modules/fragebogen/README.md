@@ -70,7 +70,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 1. Briefkasten auf der Subdomain einrichten (Anleitung in [`briefkasten/README.md`](../../briefkasten/README.md)).
 2. Unter Einrichtung → Module „Fragebogen“ installieren.
-3. Fragebogen → Einstellungen: Adresse und Verbindungsschlüssel des Briefkastens eintragen, zweiten Schutz und Zeiten wählen.
+3. Fragebogen → Einstellungen: Adresse und Verbindungsschlüssel des Briefkastens eintragen, darunter unter „Datenschutz und Impressum“ die Adressen
+   der Datenschutzerklärung und des Impressums der Praxis-Homepage (erscheinen unten auf jeder Seite des Briefkastens), zweiten Schutz und Zeiten wählen.
 4. In T2med die Funktionsleiste um „Fragebogen“ (und für die Scores um „Scores“) ergänzen (Adresse unter Einrichtung → T2med → Drittanbieter-Anbindung, Knopf unter … → Funktionsleiste).
 5. Unter Vorlagen die Muster prüfen und anpassen (z. B. Name der Praxis in der Datenschutzerklärung). Der ausführliche Aufnahmebogen und der Aufnahmebogen für Privatpatienten sind ausgeschaltet dabei; im Privatbogen den Einwilligungstext durch den Ihrer Verrechnungsstelle ersetzen.
 6. Tablet (freiwillig): Einstellungen → Tablets → Tablet anlegen, den QR-Code mit der Kamera des Tablets scannen, die Seite über „Teilen → Zum Home-Bildschirm“

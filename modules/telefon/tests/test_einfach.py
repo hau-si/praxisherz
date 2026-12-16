@@ -220,6 +220,18 @@ class Ablauf(unittest.TestCase):
         k = self.anruf('0309999999', {'greeting_open': '3'}, offen=True, telefon=True)
         self.assertEqual(k.ziel, self.config.ivr.queue_context)
         self.assertEqual(k.aufnahmen, [])
+        self.assertNotIn('hinweis', k.gespielt)    # Warteschlange: keine Aufnahme, kein Hinweis auf die KI
+
+    def test_hinweis_vor_aufnahme(self):
+        k = self.anruf('0309999999', {'greeting_open': '1'}, offen=True, telefon=True)
+        self.assertLess(k.gespielt.index('hinweis'), k.gespielt.index('name'))
+        self.assertIn('legen Sie bitte auf', ke.TEXTE['hinweis'][1])
+
+    def test_geschlossen_ohne_taste_mit_hinweis(self):
+        with mock.patch.object(self.Klasse, '_record_closed_fallback') as fb:
+            k = self.anruf('0309999999', {}, offen=False, telefon=False)
+        fb.assert_called_once()
+        self.assertEqual(k.gespielt[-1], 'hinweis')
 
     def test_geschlossen_tasten_1_2_gehen_3_nicht(self):
         k = self.anruf('0309999999', {'greeting_closed': '3', 'ungueltig': '', 'rezept_menue': '1'}, offen=False, telefon=False)

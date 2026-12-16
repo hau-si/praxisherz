@@ -1,5 +1,9 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.19
+
+- Download-Seite: Die fertige VM fragt beim ersten Start nichts mehr ab; das erste Wartungspasswort steht am Bildschirm und wird beim ersten Anmelden geändert (Basis 0.22.0-beta.343).
+
 ## 0.1.0-beta.18
 
 - Download-Seite: Auch bei der Start-ISO trägt man den Lizenzschlüssel nach der Installation im Browser ein (Basis 0.22.0-beta.324).

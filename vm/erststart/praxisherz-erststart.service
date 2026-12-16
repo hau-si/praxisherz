@@ -1,9 +1,10 @@
-# Praxisherz (fertige VM): beim ersten Start Wartungspasswort abfragen, dann die mitgelieferte Basis installieren (Lizenzschlüssel danach im Browser;
-# ohne mitgelieferte Basis Abfrage des Schlüssels hier und Download über den Lizenzserver).
-# Fragt auf der ersten Konsole; die Anmeldung dort erscheint erst danach. Läuft nicht mehr, sobald Praxisherz installiert ist.
+# Praxisherz (fertige VM): beim ersten Start ein erstes Wartungspasswort setzen (ohne Eingabe, siehe konto.py), dann die mitgelieferte Basis
+# installieren (Lizenzschlüssel danach im Browser; ohne mitgelieferte Basis Abfrage des Schlüssels hier und Download über den Lizenzserver).
+# Zeigt den Fortschritt auf der ersten Konsole; die Anmeldung dort erscheint erst danach. Läuft nicht mehr, sobald Praxisherz installiert ist.
+# Wartet höchstens 30 Sekunden auf das Netz (wait-online.conf); die mitgelieferte Basis braucht keines.
 [Unit]
 Description=Praxisherz: Erststart (Wartungszugang, Installation)
-After=network-online.target cloud-init.service
+After=network-online.target praxisherz-vorbereiten.service
 Wants=network-online.target
 Before=getty@tty1.service
 ConditionPathExists=!/var/lib/praxisherz/core/core.sqlite
@@ -11,7 +12,7 @@ ConditionPathExists=!/var/lib/praxisherz/core/core.sqlite
 [Service]
 Type=oneshot
 ExecStartPre=/usr/bin/python3 /usr/local/sbin/praxisherz-konto
-# Kanal je nach Bauzweig (vm/dateien.py schreibt die Datei): aus main „stabil“; nicht signierte Versionen nur nach Warnung und Rückfrage am Bildschirm.
+# Kanal je nach Bauzweig (vm/dateien.py schreibt die Datei): aus main „stabil“; nicht signierte Versionen nur mit Warnung, ohne Rückfrage (--ohne-rueckfrage).
 EnvironmentFile=/etc/praxisherz-erststart.env
 ExecStart=/usr/bin/python3 /usr/local/sbin/praxisherz-holen $PRAXISHERZ_OPTIONEN --name praxisherz
 Restart=on-failure

@@ -48,6 +48,17 @@ check($code === 404, 'unbekannt');
 check($code === 404, 'abgelaufen');
 $bk->aufraeumen($jetzt + 101);
 check($bk->abgleich([], $jetzt + 101)['offen'] === [], 'abgelaufene gelöscht');
+// Datenschutz und Impressum: nur https, ohne Schlüssel im Abgleich bleibt der Stand
+check($bk->rechtliches() === ['datenschutz' => '', 'impressum' => ''], 'ohne Links leer');
+$bk->abgleich(['rechtliches' => ['datenschutz' => 'https://praxis.example.org/datenschutz/', 'impressum' => 'https://praxis.example.org/impressum/']], $jetzt);
+$bk->abgleich([], $jetzt);
+check($bk->rechtliches() === ['datenschutz' => 'https://praxis.example.org/datenschutz/', 'impressum' => 'https://praxis.example.org/impressum/'], 'Links gespeichert und behalten');
+foreach (['http://praxis.example.org/x', 'javascript:alert(1)', 'https://a@praxis.example.org/', 'https://praxis.example.org/"x', str_repeat('https://a.example.org/', 20)] as $falsch) {
+    try { $bk->abgleich(['rechtliches' => ['datenschutz' => $falsch]], $jetzt); check(false, 'ungültiger Link angenommen: ' . $falsch); } catch (Fehler) {}
+}
+check($bk->rechtliches()['impressum'] === 'https://praxis.example.org/impressum/', 'abgelehnter Abgleich ändert nichts');
+$bk->abgleich(['rechtliches' => []], $jetzt);
+check($bk->rechtliches() === ['datenschutz' => '', 'impressum' => ''], 'Links entfernen');
 check(Briefkasten::powOk('t', '0', 0) && !Briefkasten::powOk('t', 'x', 1), 'Rechenaufgabe');
 check(!$bk->erlaubt('n', 0, 10, $jetzt) && $bk->erlaubt('n', 1, 10, $jetzt), 'Bremse');
 check(strlen($bk->anschluss('192.0.2.10')) === 20 && $bk->anschluss('192.0.2.10') !== $bk->anschluss('192.0.2.11'), 'Anschluss nur als Prüfwert');
@@ -91,6 +102,14 @@ check($cfg['geheim'] === $m[1] && (fileperms("$dir/daten/config.php") & 0777) ==
 check($code === 200 && str_contains($body, 'Praxisherz-Briefkasten ' . trim((string)file_get_contents(dirname(__DIR__) . '/VERSION'))) && str_contains($kopf, 'Content-Security-Policy'), 'Startseite mit Fassung');
 [$code, $kopf, $body] = holen($port, '/f/' . str_repeat('D', 22));
 check($code === 200 && str_contains($kopf, "script-src 'self'") && str_contains($kopf, 'no-referrer') && str_contains($body, 'formular.js') && is_int(strpos($body, 'pq.js')) && strpos($body, 'pq.js') < strpos($body, 'formular.js'), 'Formularseite mit strenger CSP, pq.js vor formular.js');
+(new Briefkasten("$dir/daten/briefkasten.sqlite", $cfg))->abgleich(['rechtliches' => ['datenschutz' => 'https://praxis.example.org/datenschutz/', 'impressum' => 'https://praxis.example.org/impressum/']], time());
+foreach (['/', '/f/' . str_repeat('D', 22), '/b'] as $seite) {
+    [$code, , $body] = holen($port, $seite);
+    check($code === 200 && str_contains($body, '<footer class="rechtliches" data-tablet-text=') && str_contains($body, 'href="https://praxis.example.org/datenschutz/"')
+        && str_contains($body, 'href="https://praxis.example.org/impressum/"'), 'Datenschutz und Impressum auf ' . $seite);
+}
+[$code, , $body] = holen($port, '/t/' . str_repeat('D', 22));
+check($code === 200 && str_contains($body, 'an der Anmeldung') && !str_contains($body, 'praxis.example.org'), 'Tablet ohne Links');
 [$code] = holen($port, '/f/kurz');
 check($code === 404, 'ungültige Kennung');
 [$code] = holen($port, '/f/' . str_repeat('D', 22) . '/oeffnen', ['code' => ''], false);

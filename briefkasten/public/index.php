@@ -83,6 +83,17 @@ try {
         }
     }
 
+    // Fußzeile mit Datenschutz und Impressum der Praxis (Adressen kommen vom Praxisserver). Am Tablet der Praxis ersetzt formular.js die Links durch
+    // einen Hinweis auf die Anmeldung (Patienten sollen dort nicht von der Seite weg).
+    $fuss = static function () use ($bk): string {
+        $r = $bk->rechtliches();
+        $links = [];
+        if ($r['datenschutz'] !== '') $links[] = '<a href="' . h($r['datenschutz']) . '" target="_blank" rel="noopener noreferrer">Datenschutz</a>';
+        if ($r['impressum'] !== '') $links[] = '<a href="' . h($r['impressum']) . '" target="_blank" rel="noopener noreferrer">Impressum</a>';
+        return '<footer class="rechtliches" data-tablet-text="Hinweise zum Datenschutz erhalten Sie an der Anmeldung.">'
+            . ($links ? implode(' · ', $links) : 'Hinweise zum Datenschutz erhalten Sie in Ihrer Praxis.') . '</footer>';
+    };
+
     if (preg_match('#^/f/([A-Za-z0-9_-]{22})(/oeffnen|/senden)?$#D', $pfad, $m)) {
         $id = $m[1];
         $aktion = $m[2] ?? '';
@@ -94,7 +105,7 @@ try {
             echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
                 . '<title>Fragebogen</title><link rel="stylesheet" href="' . $b . '/formular.css?v=' . h($version) . '"><script src="' . $b . '/pq.js?v=' . h($version) . '" defer></script><script src="' . $b . '/formular.js?v=' . h($version) . '" defer></script></head>'
                 . '<body><main id="fb" data-basis="' . h($basisPfad) . '" data-id="' . h($id) . '" aria-live="polite"><noscript><p class="fehler">Bitte JavaScript einschalten: '
-                . 'Ihre Angaben werden auf Ihrem Gerät verschlüsselt, bevor sie gesendet werden.</p></noscript><p class="laden">Wird geladen …</p></main></body></html>';
+                . 'Ihre Angaben werden auf Ihrem Gerät verschlüsselt, bevor sie gesendet werden.</p></noscript><p class="laden">Wird geladen …</p></main>' . $fuss() . '</body></html>';
             exit;
         }
         if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
@@ -135,7 +146,8 @@ try {
     if (preg_match('#^/t/([A-Za-z0-9_-]{22})(/abholen)?$#D', $pfad, $m)) {
         if (($m[2] ?? '') === '') {
             if ($methode !== 'GET' && $methode !== 'HEAD') json(405, ['fehler' => 'Nur GET.']);
-            $seite('Praxis-Tablet', '<main id="tb" data-basis="' . h($basisPfad) . '" data-id="' . h($m[1]) . '"><noscript><p class="fehler">Bitte JavaScript einschalten.</p></noscript><p class="laden">Wird geladen …</p></main>',
+            $seite('Praxis-Tablet', '<main id="tb" data-basis="' . h($basisPfad) . '" data-id="' . h($m[1]) . '"><noscript><p class="fehler">Bitte JavaScript einschalten.</p></noscript><p class="laden">Wird geladen …</p></main>'
+                . '<footer class="rechtliches">Hinweise zum Datenschutz erhalten Sie an der Anmeldung.</footer>',
                 ['tablet.css', 'tablet.js'], 'tablet');
         }
         if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
@@ -151,7 +163,7 @@ try {
         if ($aktion === '') {
             if ($methode !== 'GET' && $methode !== 'HEAD') json(405, ['fehler' => 'Nur GET.']);
             $seite('Bewertung', '<main id="bw" data-basis="' . h($basisPfad) . '" aria-live="polite"><noscript><p class="fehler">Bitte JavaScript einschalten: '
-                . 'Ihre Bewertung wird auf Ihrem Gerät verschlüsselt, bevor sie gesendet wird.</p></noscript><p class="laden">Wird geladen …</p></main>', ['formular.css', 'tablet.css', 'pq.js', 'formular.js', 'bewertung.js'], 'bewertung');
+                . 'Ihre Bewertung wird auf Ihrem Gerät verschlüsselt, bevor sie gesendet wird.</p></noscript><p class="laden">Wird geladen …</p></main>' . $fuss(), ['formular.css', 'tablet.css', 'pq.js', 'formular.js', 'bewertung.js'], 'bewertung');
         }
         if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
         $d = $eingabe(Briefkasten::BEWERTUNG_PAKET + 8192);
@@ -171,7 +183,7 @@ try {
         $b = h(str_ends_with($basisPfad, '.php') ? rtrim(dirname($basisPfad), '/') : $basisPfad);
         echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
             . '<title>Fragebogen</title><link rel="stylesheet" href="' . $b . '/formular.css"></head><body><main><h1>Fragebogen</h1>'
-            . '<p>Bitte öffnen Sie den Link oder QR-Code, den Sie von Ihrer Praxis bekommen haben.</p><p class="klein">Praxisherz-Briefkasten ' . h($version) . '</p></main></body></html>';
+            . '<p>Bitte öffnen Sie den Link oder QR-Code, den Sie von Ihrer Praxis bekommen haben.</p><p class="klein">Praxisherz-Briefkasten ' . h($version) . '</p></main>' . $fuss() . '</body></html>';
         exit;
     }
     json(404, ['fehler' => 'Unbekannte Adresse.']);

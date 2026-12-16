@@ -408,6 +408,7 @@ def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--kanal', choices=('stabil', 'beta'), default='stabil')
     p.add_argument('--unsigniert-erlauben', action='store_true', help='Release ohne Signatur nach einer Warnung zulassen (am Bildschirm mit Rückfrage)')
+    p.add_argument('--ohne-rueckfrage', action='store_true', help='nicht signierte Version auch am Bildschirm nur mit Warnung, ohne Rückfrage (fertige VM)')
     p.add_argument('--vorabversion-erlauben', action='store_true', help='Kanal stabil ohne Endversion: neueste Vorabversion nehmen (nur mit --unsigniert-erlauben)')
     p.add_argument('--zweig', choices=('main', 'beta'), default='')
     p.add_argument('--ziel', default='/opt/praxisherz-installer')
@@ -423,7 +424,8 @@ def main(argv: list[str]) -> int:
     a = p.parse_args(argv)
     ziel = Path(a.ziel)
     # Am Bildschirm muss eine nicht signierte Version ausdrücklich bestätigt werden; ohne Bildschirm (Tests, Automatik) bleibt es bei der Warnung.
-    bestaetigen = am_bildschirm_bestaetigen if sys.stdin.isatty() else None
+    # Die fertige VM (--ohne-rueckfrage) läuft ohne jede Eingabe durch (Wunsch des Nutzers 16.12.2026).
+    bestaetigen = am_bildschirm_bestaetigen if sys.stdin.isatty() and not a.ohne_rueckfrage else None
     adressen = [] if a.ohne_lizenz else ([a.lizenz_server.rstrip('/')] if a.lizenz_server and adresse_gueltig(a.lizenz_server) else lizenz_adressen())
     if a.lizenz_server and not adressen and not a.ohne_lizenz:
         print('FEHLER: Adresse des Lizenzservers ungültig (muss mit https:// beginnen).', file=sys.stderr)
