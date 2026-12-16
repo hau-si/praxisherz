@@ -326,9 +326,10 @@ final class Akte {
         if ($p === null || ltrim(trim((string)$p['nummer']), '0') !== ltrim(trim($nummer), '0'))
             throw new \InvalidArgumentException('Der Patient ist im Telefonbuch nicht eindeutig. Bitte die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
         if (self::gdt($k)) {
-            // Zugang „GDT“: als Ergebnis ohne Auftrag nach Patientennummer (an den PC, der als nächster fragt)
+            // Zugang „GDT“: als Ergebnis ohne Auftrag nach Patientennummer, nur an den PC dieses Browsers (Wunsch des Nutzers 16.12.2026)
+            $platz = self::gdtPlatz($k);
             \PraxisherzGdt::senden($k, Sms::AKTION, ['nummer' => (string)$p['nummer'], 'nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt']],
-                self::eintragText($text), '', 'Telefon', '', $jetzt);
+                self::eintragText($text), '', 'Telefon', $platz, $jetzt);
             Vorgaenge::akteVermerken($k, $id, $jetzt);
             return;
         }
@@ -339,6 +340,17 @@ final class Akte {
         $r = $t2med->kontextOhneAkte($zugang, ['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt'], 'nummer' => (string)$p['nummer']]);
         $t2med->eintragSchreiben($t2med->basisUrl(), (string)$r['kontext'], (string)$zugang['token'], $kuerzel, $text, $jetzt);
         Vorgaenge::akteVermerken($k, $id, $jetzt);
+    }
+
+    /**
+     * PC, an dem dieser Browser sitzt (Kennung des Arbeitsplatzes der Basis). Ein GDT-Eintrag ohne Aufruf geht nur dorthin, nie an einen
+     * beliebigen Agent; ohne erkannten oder ohne verbundenen PC wird nichts geschickt.
+     */
+    public static function gdtPlatz(\PraxisherzModul $k): string {
+        $p = $k->arbeitsplatz();
+        if ($p === null || !preg_match('/^[0-9a-f]{16}$/D', $p['id'])) throw new \InvalidArgumentException('Per GDT geht der Eintrag an den PC, an dem Sie arbeiten – Praxisherz kennt diesen PC nicht. Bitte unter Mein Konto → Mein Arbeitsplatz „Diesen PC erkennen“ wählen oder die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
+        if (!$p['online']) throw new \RuntimeException('Der Praxisherz-Agent auf diesem PC („' . $p['name'] . '“) meldet sich nicht. Bitte den Agent prüfen (Symbol in der Taskleiste).');
+        return $p['id'];
     }
 
     /** Eintrag schreiben (nur bei passendem Patienten) und am Anliegen festhalten. */

@@ -136,8 +136,20 @@ try {
     PraxisherzKasse\Suite::$helper = dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
     require_once PraxisherzKasse\Suite::$helper;
     file_put_contents("$g/verb/kasse.json", json_encode(['t2med_zugang' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'ordner' => "$g/erg"]]));
-    PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', ['PRAXISHERZ_BENUTZER' => 'carla'], "$g/verb"));
     $app->kontextOhneAkte = fn() => throw new RuntimeException('bei GDT kein FHIR');
+    // ohne erkannten PC des Browsers: nichts an einen beliebigen Agent, Abschluss mit Hinweis
+    PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', ['PRAXISHERZ_BENUTZER' => 'carla'], "$g/verb"));
+    [$mv, $mb] = besuch($app, $app->manualOpen()['url']);
+    $z = $app->start($mv, ['services' => $ids, 'request_id' => App::id(), 'method' => 'cash', 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1980-04-12', 'patient_nummer' => '004711']);
+    $d = $app->document($app->visit($mb, $mv['id']), $z['id']);
+    check(str_contains($d['error_message'], 'Diesen PC erkennen') && glob("$g/erg/gdt-*.json") === [], 'GDT ohne erkannten PC: nichts geschickt: ' . json_encode($d));
+    $pc = ['id' => str_repeat('e', 16), 'name' => 'PC-Kasse', 'online' => false];
+    PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode($pc))], "$g/verb"));
+    [$mv, $mb] = besuch($app, $app->manualOpen()['url']);
+    $z = $app->start($mv, ['services' => $ids, 'request_id' => App::id(), 'method' => 'cash', 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1980-04-12', 'patient_nummer' => '004711']);
+    $d = $app->document($app->visit($mb, $mv['id']), $z['id']);
+    check(str_contains($d['error_message'], 'meldet sich nicht') && glob("$g/erg/gdt-*.json") === [], 'GDT mit Agent ohne Verbindung: nichts geschickt');
+    PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['online' => true] + $pc))], "$g/verb"));
     [$mv, $mb] = besuch($app, $app->manualOpen()['url']);
     $z = $app->start($mv, ['services' => $ids, 'request_id' => App::id(), 'method' => 'cash', 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1980-04-12', 'patient_nummer' => '004711']);
     $mv = $app->visit($mb, $mv['id']);
@@ -147,7 +159,7 @@ try {
     $dateien = glob("$g/erg/gdt-*.json");
     $j = json_decode((string)file_get_contents($dateien[0] ?? '/dev/null'), true);
     check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [] && count($dateien) === 1 && ($j['patient']['nummer'] ?? '') === '4711'
-        && ($j['patient']['nachname'] ?? '') === 'Musterfrau' && str_contains((string)($j['text'] ?? ''), 'Barzahlung'), 'GDT ohne Auftrag: ' . json_encode([$d, $j]));
+        && ($j['patient']['nachname'] ?? '') === 'Musterfrau' && str_contains((string)($j['text'] ?? ''), 'Barzahlung') && ($j['platz'] ?? '') === str_repeat('e', 16), 'GDT ohne Auftrag an den PC des Browsers: ' . json_encode([$d, $j]));
     PraxisherzKasse\Suite::use(null);
     echo "Kasse: Zahlung ohne Aufruf aus der Akte in Ordnung.\n";
 } finally {

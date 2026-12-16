@@ -285,4 +285,18 @@ Akte::ohneAkteSetzen(false);
 check(!Akte::ohneAkteAn(), 'wieder aus');
 $html = Ansicht::antworttexte(Antworttexte::laden() + ['admin' => true, 'ohne_akte' => false, 'ohne_zugang' => false], 'tok', null, null);
 check(str_contains($html, 'name="ohne_akte"') && str_contains($html, 'noch nicht eingerichtet') && !str_contains(Ansicht::antworttexte(Antworttexte::laden(), 'tok', null, null), 'name="ohne_akte"'), 'Einstellung nur für Admins');
+// ---- Zugang „GDT“: Eintrag ohne Aufruf nur an den PC dieses Browsers ----
+@mkdir("$dir/gdt-erg", 0770);
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['t2med_zugang' => ['weg' => 'gdt', 'aufruf' => true, 'ohne' => false, 'ordner' => "$dir/gdt-erg"]]));
+$kg = static fn(?array $pc) => new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa1', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'benutzer', 'PRAXISHERZ_CSRF' => str_repeat('c', 32)]
+    + ($pc !== null ? ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode($pc))] : []), "$dir/verbindungen", "$dir/schluessel");
+$to->aufrufe = [];
+wirft(fn() => Akte::schreibenOhneAkte($kg(null), $to, $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL'), 'GDT ohne erkannten PC', 'Diesen PC erkennen');
+wirft(fn() => Akte::schreibenOhneAkte($kg(['id' => str_repeat('d', 16), 'name' => 'PC-Empfang', 'online' => false]), $to, $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL'), 'GDT mit Agent ohne Verbindung', 'meldet sich nicht');
+check(glob("$dir/gdt-erg/gdt-*.json") === [], 'GDT: bis hier nichts geschickt');
+Akte::schreibenOhneAkte($kg(['id' => str_repeat('d', 16), 'name' => 'PC-Empfang', 'online' => true]), $to, $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL');
+$g = glob("$dir/gdt-erg/gdt-*.json");
+$j = json_decode((string)file_get_contents($g[0] ?? '/dev/null'), true);
+check(count($g) === 1 && ($j['platz'] ?? '') === str_repeat('d', 16) && ($j['patient']['nummer'] ?? '') === '4711' && str_contains((string)($j['text'] ?? ''), 'Rückruf erledigt') && $to->aufrufe === [],
+    'GDT ohne Aufruf an den PC des Browsers, kein FHIR: ' . json_encode($j));
 echo "antworten.php: alles in Ordnung\n";

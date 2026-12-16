@@ -2177,8 +2177,12 @@ final class App {
                 \PraxisherzGdt::ablegen($k, $this->config->get('app', 'state_dir'), (string)$visit['context_id'], $text, '', 'Zahlung');
             } else {
                 [$vor, $nach] = self::namensTeile((string)$visit['patient_name'])[0] ?? ['', (string)$visit['patient_name']];
+                // Ohne Auftrag nur an den PC dieses Browsers, nie an einen beliebigen Agent (Wunsch des Nutzers 16.12.2026)
+                $platz = $k->arbeitsplatz();
+                if ($platz === null || !preg_match('/^[0-9a-f]{16}$/D', $platz['id'])) throw new \InvalidArgumentException('Praxisherz kennt den PC dieses Browsers nicht (Mein Konto → Mein Arbeitsplatz → „Diesen PC erkennen“).');
+                if (!$platz['online']) throw new \RuntimeException('Der Praxisherz-Agent auf diesem PC („' . $platz['name'] . '“) meldet sich nicht.');
                 \PraxisherzGdt::senden($k, 'kasse', ['nummer' => (string)$visit['patient_nummer'], 'nachname' => $nach, 'vorname' => $vor,
-                    'geburtsdatum' => (string)$visit['patient_birthdate']], $text, '', 'Zahlung', (string)($k->arbeitsplatz()['id'] ?? ''));
+                    'geburtsdatum' => (string)$visit['patient_birthdate']], $text, '', 'Zahlung', $platz['id']);
             }
         } catch (\RuntimeException | \InvalidArgumentException $fehler) {
             return $this->manuellMitHinweis($zeile, 'Nicht per GDT an T2med übergeben: ' . $fehler->getMessage() . ' Bitte die Zahlung in der Akte von Hand dokumentieren.');

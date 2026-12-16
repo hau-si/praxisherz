@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.140
+
+- **GDT-Eintrag ohne Aufruf nur an den PC dieses Browsers** (Wunsch des Nutzers 16.12.2026 „der Auftrag soll immer an den Agenten, wo der Browser gerade aktiv ist“): Die Zahlung aus der freien Eingabe mit Telefonbuch-Patient ging bisher ohne erkannten PC an den nächsten beliebigen Agent. Jetzt nur an den PC des Browsers; ist er nicht erkannt oder der Agent nicht verbunden, wird nichts geschickt, und die Zahlung trägt den Hinweis, sie in der Akte von Hand zu dokumentieren. Test `tests/ohne-akte.php`. Nicht mit T2med, nicht unter Windows, nicht auf der VM geprüft.
+
 ## 2.3.4-beta.139
 
 - **„Live“ ließ sich auf dem GDT-Weg nicht speichern** (Meldung des Nutzers 16.12.2026: „Für T2med (FHIR) wird eine feste HTTPS-Basisadresse benötigt.“, oben weiter „LIVE · T2MED TESTMODUS“): Die Prüfung der Einstellungen verlangte für live eine FHIR-Adresse, die es auf dem GDT-Weg nicht gibt. Die Kasse übernimmt jetzt den Weg aus der Basis (`fhir.gdt`) und prüft die FHIR-Adresse nur ohne GDT. Test `tests/settings.php`. Nicht mit T2med, nicht auf der VM geprüft.

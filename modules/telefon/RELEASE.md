@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.122
+
+- **GDT-Eintrag ohne Aufruf nur an den PC dieses Browsers** (Wunsch des Nutzers 16.12.2026): „In die Akte“ ohne Aufruf aus T2med ging auf dem Zugang GDT ohne erkannten PC an den nächsten beliebigen Agent (Gefahr: Eintrag landet an einem PC, an dem T2med ihn nicht übernimmt). Jetzt `Akte::gdtPlatz`: nur an den PC des Browsers; ohne erkannten PC Meldung mit „Diesen PC erkennen“, bei Agent ohne Verbindung Meldung – das Anliegen bleibt dann ohne Vermerk. Test `tests/antworten.php`. Nicht mit T2med, nicht unter Windows, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.121
 
 - **Name des Anrufers auch in der Zusammenfassung** (Wunsch des Nutzers 16.12.2026): Ist „Name des Anrufers mit in Text umwandeln“ an, bekommt die KI-Zusammenfassung die Zeile „Name des Anrufers: …“ (`Ki::anrufer`, aus KI-Text oder Whisper, nie „(Aufnahme anhören)“), und an die Anweisung hängt `Ki::NAME_ERLAUBT` (hebt „Nennen Sie keine Namen“ der Vorgabe auf). Ohne die Einstellung wie bisher ohne Namen. Test `tests/ki.php`. Nicht mit echtem KI-Dienst geprüft.
