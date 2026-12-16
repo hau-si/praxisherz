@@ -50,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.10.4"
+const version = "2.10.5"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -509,7 +509,16 @@ func (a *Agent) ausfuehren(auf Auftrag) (bool, string) {
 	return false, "unbekannte Auftragsart"
 }
 
+// AufrufAlt: So lange darf eine Aufrufdatei („Akte öffnen“) im GDT-Ordner liegen; T2med nimmt sie sonst binnen Sekunden.
+// Was länger liegt, hat T2med nicht übernommen und würde später einen alten Patienten öffnen – der Agent räumt es weg.
+var AufrufAlt = 30 * time.Second
+
+// AufrufPause: nach dem Entfernen einer liegengebliebenen Aufrufdatei kurz warten, damit T2med die neue als neue Datei bemerkt.
+var AufrufPause = 500 * time.Millisecond
+
 // gdtSchreiben legt einen GDT-Satz in den GDT-Ordner (T2med öffnet dann die Akte).
+// Liegt die vorige Datei noch da (schnell mehrfach geklickt, T2med hat sie nicht übernommen), wird sie zuerst entfernt: Überschrieben
+// bemerkt T2med die neue nicht, und jeder weitere Aufruf hing, bis jemand die Datei von Hand löschte (Meldung des Nutzers 16.12.2026).
 func (a *Agent) gdtSchreiben(datei, inhalt string) (bool, string) {
 	ordner := a.Plattform.GDTOrdner()
 	if ordner == "" {
@@ -518,10 +527,58 @@ func (a *Agent) gdtSchreiben(datei, inhalt string) (bool, string) {
 	if err := os.MkdirAll(ordner, 0o775); err != nil {
 		return false, "GDT-Ordner nicht anlegbar"
 	}
-	if err := schreibeAtomar(filepath.Join(ordner, datei), []byte(inhalt), 0o664); err != nil {
+	ziel := filepath.Join(ordner, datei)
+	if _, err := os.Lstat(ziel); err == nil {
+		if !dateiEntfernen(ziel) {
+			protokoll(a.Ordner, "GDT: vorige Datei %s lässt sich nicht entfernen (von T2med geöffnet?)", datei)
+			return false, "vorige GDT-Datei lässt sich nicht entfernen (von T2med geöffnet?)"
+		}
+		protokoll(a.Ordner, "GDT: vorige Datei %s lag noch (von T2med nicht übernommen), entfernt", datei)
+		time.Sleep(AufrufPause)
+	}
+	if err := schreibeAtomar(ziel, []byte(inhalt), 0o664); err != nil {
 		return false, "GDT-Datei nicht geschrieben"
 	}
 	return true, "geschrieben"
+}
+
+// dateiEntfernen: unter Windows kann eine Datei kurz geöffnet sein (T2med liest gerade); einige Male versuchen.
+func dateiEntfernen(pfad string) bool {
+	for i := 0; i < 10; i++ {
+		err := os.Remove(pfad)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return false
+}
+
+// aufrufeAufraeumen entfernt Aufrufdateien („AUFRUF…gdt“), die länger als AufrufAlt im GDT-Ordner liegen, und übrig gebliebene
+// Zwischendateien. Liefert die Namen der entfernten Dateien.
+func aufrufeAufraeumen(ordner string, jetzt time.Time) []string {
+	if ordner == "" {
+		return nil
+	}
+	eintraege, err := os.ReadDir(ordner)
+	if err != nil {
+		return nil
+	}
+	var weg []string
+	for _, e := range eintraege {
+		name := strings.ToUpper(e.Name())
+		if !e.Type().IsRegular() || !strings.HasPrefix(name, "AUFRUF") || !(strings.HasSuffix(name, ".GDT") || strings.HasSuffix(name, ".GDT.TMP")) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || jetzt.Sub(info.ModTime()) < AufrufAlt {
+			continue
+		}
+		if os.Remove(filepath.Join(ordner, e.Name())) == nil {
+			weg = append(weg, e.Name())
+		}
+	}
+	return weg
 }
 
 // anrufSetzen: Meldung aus der Abfrage übernehmen und anruf.json für das Symbol anlegen, ändern oder entfernen.
@@ -944,6 +1001,9 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			a.kartenStarten(stop)
 			a.anstoss()
 			a.anrufWahl()
+			for _, n := range aufrufeAufraeumen(a.Plattform.GDTOrdner(), time.Now()) {
+				protokoll(a.Ordner, "GDT: Aufrufdatei %s lag länger als %v (von T2med nicht übernommen), entfernt", n, AufrufAlt)
+			}
 			err := a.Schritt()
 			if errors.Is(err, errNeustart) {
 				return err

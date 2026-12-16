@@ -133,7 +133,8 @@ final class Wissen {
         }
         $v = json_decode((string)$d['vorgabe'], true);
         if (is_array($v)) {
-            foreach (['absender', 'kurz', 'datum', 'betreff'] as $f) if (is_string($v[$f] ?? null) && $v[$f] !== '') $felder[$f] = $v[$f];
+            // Ohne Betreff: der Titel eines eArztbriefs ist meist „E-Arztbrief zu <Name> <Geburtsdatum>“ – den Betreff schreibt die KI (Wunsch des Nutzers 16.12.2026).
+            foreach (['absender', 'kurz', 'datum'] as $f) if (is_string($v[$f] ?? null) && $v[$f] !== '') $felder[$f] = $v[$f];
             if (!isset($felder['art']) && is_string($v['art'] ?? null) && isset(Dokumente::ARTEN[$v['art']])) $felder['art'] = $v['art'];
             $p = is_array($v['patient'] ?? null) ? $v['patient'] : [];
             if (($p['nachname'] ?? '') !== '' && !in_array($d['p_stand'], ['hand', 'telefonbuch', 'gefunden', 'mehrdeutig'], true)) {

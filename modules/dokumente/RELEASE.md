@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.27
+
+- **Betreff von eArztbriefen (KIM) schreibt die KI** (Wunsch des Nutzers 16.12.2026: Titel wie „FA Pneumologie: E-Arztbrief zu Vorname Nachname Geburtsdatum“ sind sinnlos): Der Titel aus der Arztbrief-Datei wird nicht mehr als Betreff übernommen (`Post::brief`, `Wissen::anwenden`); Absender, Datum und Patient aus der Datei bleiben. Schon eingegangene Dokumente behalten ihren Betreff (unter „Angaben ändern“ anpassbar). Test `tests/dokumente.php`. Nicht mit echtem KIM/KI-Dienst geprüft.
+
 ## 0.1.0-beta.26
 
 - **Längere Titel in der Akte** (Meldung des Nutzers 16.12.2026): Per FHIR bis 160 statt 120 Zeichen (description, attachment.title), per GDT über die Basis (beta.340) bis 160 statt 60. Nicht mit T2med geprüft, ob es längere Titel ganz anzeigt.

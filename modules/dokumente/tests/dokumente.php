@@ -483,10 +483,11 @@ Wissen::regelLoeschen($id2);
 check(count(Wissen::regeln()) === 1, 'Regel gelöscht');
 // eArztbrief-Vorgabe geht vor Gelerntem
 $e1 = Dokumente::anlegen('kim', dk_text_pdf([['Arztbrief Neurologie fuer Max Mustermann geboren 01.02.1950 mit Verlauf und Empfehlung.']]), 'labor@example.org');
-Dokumente::setzen($e1, ['vorgabe' => json_encode(PraxisherzDokumente\Post::brief(['absender' => "Neurologie Beispielstadt\n", 'datum' => '2026-12-10', 'betreff' => 'Arztbrief', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1950-02-01']]))]);
+Dokumente::setzen($e1, ['vorgabe' => json_encode(PraxisherzDokumente\Post::brief(['absender' => "Neurologie Beispielstadt\n", 'datum' => '2026-12-10', 'betreff' => 'E-Arztbrief zu Max Mustermann 01.02.1950', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1950-02-01']]))]);
 Dokumente::angabenSpeichern($f3, ['art' => 'facharzt', 'absender' => 'Labor per KIM', 'kurz' => '', 'datum' => '', 'betreff' => '', 'zusammenfassung' => ''], 'Anna Muster');
 Verarbeitung::aufbereiten($e1);
 $d = Dokumente::eins($e1);
+check($d['betreff'] !== 'E-Arztbrief zu Max Mustermann 01.02.1950' && !array_key_exists('betreff', json_decode((string)$d['vorgabe'], true)), 'Titel des eArztbriefs wird nicht Betreff');
 check($d['absender'] === 'Neurologie Beispielstadt' && $d['datum'] === '2026-12-10' && $d['art'] === 'facharzt' && $d['p_nachname'] === 'Mustermann' && $d['p_geb'] === '1950-02-01' && $d['p_stand'] === 'ki', 'eArztbrief: Absender, Datum, Patient aus der Datei: ' . json_encode([$d['absender'], $d['datum'], $d['art'], $d['p_nachname']]));
 // … und gleich in T2med gesucht (Dienst mit Netz), ohne auf die KI zu warten; nur Briefe, nur einmal
 $fhir->suchen = [];

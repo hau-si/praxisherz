@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.341
+
+- **„Akte öffnen“ hing nach mehreren schnellen Klicks** (Meldung des Nutzers 16.12.2026: die Aufrufdatei blieb in `C:\Praxisherz\GDT` liegen, weitere Aufrufe wirkten nicht, bis sie von Hand gelöscht wurde). **Agent 2.10.5:** liegt die vorige Aufrufdatei noch da, entfernt er sie zuerst (bis zu 1 s Versuche, falls T2med sie gerade geöffnet hat), wartet 0,5 s und legt die neue an – überschrieben bemerkte T2med die neue offenbar nicht. Zusätzlich räumt er Aufrufdateien weg, die länger als 30 s liegen (sonst öffnete T2med später noch einen alten Patienten). Beides steht im Protokoll des Agents (`starter.log`). Ergebnisdateien für T2med (`T2MD….gdt`) bleiben unberührt. Test `TestGDTAufrufHaengt`. Nicht unter Windows, nicht mit T2med, nicht auf der VM geprüft.
+
 ## 0.22.0-beta.340
 
 - **Lange Titel per GDT nicht mehr abgeschnitten** (Meldung des Nutzers 16.12.2026: „FA Uro: TURP - Belastungsharninkontinenz Grad 1 - Beckenbode“): `PraxisherzGdt::senden` kürzte den Titel (6227, 6304) auf 60 Zeichen; jetzt `PraxisherzGdt::TITEL_MAX` = 160 (Benennungen in Dokumente bis 150). Test `tests/php/gdt.php`. Ob T2med bei 6304 eine eigene Grenze hat, ist nicht geprüft.
