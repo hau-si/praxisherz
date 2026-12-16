@@ -36,6 +36,8 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $roh = (string)file_get_contents('php://input', false, null, 0, 32769);
         $eingabe = strlen($roh) <= 32768 ? json_decode($roh, true) : null;
         if (!is_array($eingabe)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
+        if (PraxisherzGdt::istAufruf(fb_modul(), $eingabe)) $json(Start::ausGdt(fb_modul(), $eingabe, (string)($_SERVER['HTTP_HOST'] ?? '')));
         $json(Start::anlegen(fb_modul(), $eingabe, fb_fhir(), (string)($_SERVER['HTTP_HOST'] ?? '')));
     } catch (InvalidArgumentException | RuntimeException $e) {
         $json(['error' => $e->getMessage()], 422);
@@ -336,7 +338,8 @@ try {
                     [$weg, $tablet] = $wegLesen(['qr', 'druck', 'pad', 'sms', 'email'], 'qr');
                     if ($weg === 'tablet' && !Tablets::eins($tablet)) throw new InvalidArgumentException('Dieses Tablet gibt es nicht mehr.');
                     $t2 = Start::patient((string)($_POST['kontext'] ?? ''));
-                    $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'geschlecht' => (string)($t2['geschlecht'] ?? '')]
+                    // Patientennummer aus einem Auftrag per GDT (ohne T2med-ID): damit geht der Bogen auch später noch per GDT zurück.
+                    $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'geschlecht' => (string)($t2['geschlecht'] ?? ''), 'nummer' => (string)($t2['nummer'] ?? '')]
                         : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? ''), 'geschlecht' => (string)($_POST['geschlecht'] ?? ''), 'nummer' => (string)($_POST['nummer'] ?? '')];
                     $patient['telefon'] = trim((string)($_POST['telefon'] ?? '')) !== '' ? (string)$_POST['telefon'] : (string)($t2['telefon'] ?? '');
                     $patient['email'] = trim((string)($_POST['email'] ?? '')) !== '' ? (string)$_POST['email'] : (string)($t2['email'] ?? '');
@@ -443,6 +446,15 @@ try {
                     if ((int)$e['geb_ok'] === 0) throw new InvalidArgumentException('Das Geburtsdatum passt nicht. Bitte erst prüfen und freigeben.');
                     $kontext = (string)($_POST['kontext'] ?? '');
                     $p = Start::patient($kontext);
+                    if (Uebertragung::gdt($k)) {
+                        // Zugang „GDT“: an den Auftrag aus T2med oder nach Patientennummer
+                        try {
+                            Uebertragung::gdtAblegen($k, $e, $p ?? Uebertragung::kontextFuer($e), $praxis, $wer, ($_POST['akte'] ?? '') === '1');
+                        } catch (RuntimeException $x) {
+                            throw new InvalidArgumentException($x->getMessage());
+                        }
+                        fb_weiter($base . '/?reiter=ausgefuellt', 'abgelegt');
+                    }
                     $token = $p ? Start::token($k, $kontext) : null;
                     if (!$p || $token === null) throw new InvalidArgumentException('Bitte den Patienten in T2med öffnen und dort „Fragebogen“ klicken; danach hier erneut „In T2med ablegen“.');
                     if (!Start::passt($e, $p)) throw new InvalidArgumentException('Der in T2med geöffnete Patient (' . $p['name'] . ') passt nicht zu diesem Fragebogen.');

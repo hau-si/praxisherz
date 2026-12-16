@@ -1,5 +1,22 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.18
+
+- Download-Seite: Auch bei der Start-ISO trägt man den Lizenzschlüssel nach der Installation im Browser ein (Basis 0.22.0-beta.324).
+
+## 0.1.0-beta.17
+
+- Download-Seite: Bei der fertigen VM trägt man den Lizenzschlüssel jetzt nach der Installation im Browser ein (Basis 0.22.0-beta.322); Texte angepasst.
+
+## 0.1.0-beta.16
+
+- **Downloads direkt von GitHub.** VM und Start-ISO der Download-Seite lädt der Browser jetzt direkt bei GitHub: Der Lizenzserver fragt mit seinem
+  GitHub-Zugang nach der Datei und leitet auf die kurzlebige, signierte Adresse weiter (wenige Minuten gültig). Das geht bei öffentlichem wie
+  privatem Repository, der Token verlässt den Server nicht. Bisher lud der Server neu gebaute Dateien beim ersten Klick selbst herunter; dabei lief
+  die Anfrage in eine Zeitüberschreitung, und der Browser meldete „Website nicht verfügbar“. Alte Kopien im Ordner `daten/cache` werden beim
+  nächsten Download entfernt. Die Bremse (10 Downloads je Adresse und Stunde) bleibt.
+- Mit Tests und gegen das echte GitHub geprüft (Weiterleitung, Dateigröße, Dateiname); nicht auf dem Webspace.
+
 ## 0.1.0-beta.15
 
 Fehlerbehebungen nach einer Durchsicht des ganzen Programms.

@@ -92,21 +92,31 @@ final class Arbeitsplaetze {
         return $this->db->transaction(function () use ($platz, $jetzt): array {
             $this->db->query("UPDATE arbeitsplatz_auftraege SET abgeholt=?, erledigt=?, ergebnis='verfallen' WHERE platz=? AND abgeholt=0 AND typ='gdt' AND erstellt<?",
                 [$jetzt, $jetzt, $platz['id'], $jetzt - self::GDT_FRIST]);
-            $offen = $this->db->query('SELECT id, typ, daten FROM arbeitsplatz_auftraege WHERE platz=? AND abgeholt=0 ORDER BY erstellt LIMIT 10', [$platz['id']])->fetchAll();
+            $offen = $this->db->query("SELECT id, typ, daten FROM arbeitsplatz_auftraege WHERE platz=? AND abgeholt=0 AND (typ<>'gdt2' OR ergebnis<>'wartet' OR erledigt<?) ORDER BY erstellt LIMIT 10",
+                [$platz['id'], $jetzt - 30])->fetchAll();
             foreach ($offen as $a) $this->db->query('UPDATE arbeitsplatz_auftraege SET abgeholt=? WHERE id=?', [$jetzt, $a['id']]);
             $this->db->query('DELETE FROM arbeitsplatz_auftraege WHERE erstellt<?', [$jetzt - 86400]);
             return array_map(fn($a) => ['id' => $a['id'], 'typ' => $a['typ'], 'daten' => json_decode($a['daten'], true)], $offen);
         });
     }
 
-    public function ergebnis(array $platz, string $auftrag, bool $ok, string $text): void {
+    /** Rückmeldung des Agents. Liefert true, wenn ein GDT-Ergebnis (gdt2) endgültig gescheitert ist (für das Protokoll). */
+    public function ergebnis(array $platz, string $auftrag, bool $ok, string $text): bool {
         $text = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]/u', ' ', $text)), 0, 200);
-        $this->db->query('UPDATE arbeitsplatz_auftraege SET erledigt=?, ergebnis=? WHERE id=? AND platz=?', [time(), ($ok ? 'ok' : 'fehler') . ($text !== '' ? ': ' . $text : ''), $auftrag, $platz['id']]);
+        // GDT-Ergebnis, dessen voriges T2med noch nicht übernommen hat: in 30 Sekunden erneut geben (höchstens einen Tag lang;
+        // erledigt = Zeitpunkt des letzten Versuchs, solange ergebnis „wartet“ ist).
+        if (!$ok && str_starts_with($text, 'belegt')) {
+            $n = $this->db->query("UPDATE arbeitsplatz_auftraege SET abgeholt=0, erledigt=?, ergebnis='wartet' WHERE id=? AND platz=? AND typ='gdt2' AND erstellt>=?",
+                [time(), $auftrag, $platz['id'], time() - 86400])->rowCount();
+            if ($n > 0) return false;
+        }
+        $n = $this->db->query('UPDATE arbeitsplatz_auftraege SET erledigt=?, ergebnis=? WHERE id=? AND platz=?', [time(), ($ok ? 'ok' : 'fehler') . ($text !== '' ? ': ' . $text : ''), $auftrag, $platz['id']])->rowCount();
+        return !$ok && $n > 0 && $this->db->one("SELECT 1 FROM arbeitsplatz_auftraege WHERE id=? AND typ='gdt2'", [$auftrag]) !== null;
     }
 
     /** Auftrag für einen PC anlegen. Liefert die Kennung. */
     public function auftrag(string $platz, string $typ, array $daten): string {
-        if (!in_array($typ, ['gdt'], true)) throw new Problem('Unbekannte Auftragsart.', 400);
+        if (!in_array($typ, ['gdt', 'gdt2'], true)) throw new Problem('Unbekannte Auftragsart.', 400);
         $id = bin2hex(random_bytes(8));
         $this->db->query('INSERT INTO arbeitsplatz_auftraege(id,platz,typ,daten,erstellt) VALUES(?,?,?,?,?)', [$id, $platz, $typ, json_encode($daten, JSON_UNESCAPED_UNICODE), time()]);
         return $id;
@@ -116,6 +126,7 @@ final class Arbeitsplaetze {
     public function stand(string $id, string $platz): string {
         $a = $this->db->one('SELECT abgeholt, erledigt, ergebnis FROM arbeitsplatz_auftraege WHERE id=? AND platz=?', [$id, $platz]);
         if (!$a) return 'unbekannt';
+        if ($a['ergebnis'] === 'wartet') return 'wartet';
         if ((int)$a['erledigt'] > 0) return (string)$a['ergebnis'];
         return (int)$a['abgeholt'] > 0 ? 'abgeholt' : 'offen';
     }
@@ -135,6 +146,69 @@ final class Arbeitsplaetze {
     public function holen(string $id): ?array {
         if (!preg_match('/^[0-9a-f]{16}$/D', $id)) return null;
         return $this->db->one('SELECT id, name, rechner, system, version, ip, zuletzt, zustand FROM arbeitsplaetze WHERE id=?', [$id]);
+    }
+
+    // ---- Arbeitsplatz des Browsers vom Agent (Starterprogramm) -----------------------------------------------------------
+
+    /** So lange gilt ein Code für „/arbeitsplatz/koppeln“ (Sekunden; das Starterprogramm öffnet den Browser sofort danach). */
+    public const KOPPEL_FRIST = 120;
+    private const KOPPEL_KEY = 'arbeitsplatz.kopplung';
+
+    /** Adressen vergleichen (IPv4 auch in der Schreibweise ::ffff:a.b.c.d). */
+    public static function gleicheAdresse(string $a, string $b): bool {
+        $n = static function (string $x): string {
+            $x = strtolower(trim($x));
+            if (str_starts_with($x, '::ffff:') && filter_var(substr($x, 7), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) return substr($x, 7);
+            $bin = @inet_pton($x);
+            return $bin === false ? $x : (string)inet_ntop($bin);
+        };
+        return $a !== '' && $b !== '' && $n($a) === $n($b);
+    }
+
+    /** @return array<string,array{0:string,1:int}> Prüfwert des Codes → [Arbeitsplatz, gültig bis] (nur noch gültige) */
+    private function koppelListe(int $jetzt): array {
+        $l = json_decode((string)$this->db->setting(self::KOPPEL_KEY), true);
+        $out = [];
+        foreach (is_array($l) ? $l : [] as $h => $e) {
+            if (is_string($h) && is_array($e) && is_string($e[0] ?? null) && is_int($e[1] ?? null) && $e[1] >= $jetzt) $out[$h] = [$e[0], $e[1]];
+        }
+        return $out;
+    }
+
+    /**
+     * Einmaliger Code, mit dem ein Browser an diesem PC seinen Arbeitsplatz erfährt. Nur für einen verbundenen Agent und nur, wenn die
+     * Anfrage (Starterprogramm mit dem Starter-Schlüssel) von derselben Adresse kommt wie der Agent – sonst null.
+     */
+    public function koppelCode(string $platzId, string $ip, ?int $jetzt = null): ?string {
+        $jetzt ??= time();
+        $p = $this->holen($platzId);
+        if (!$p || $jetzt - (int)$p['zuletzt'] > self::ONLINE || !self::gleicheAdresse((string)$p['ip'], $ip)) return null;
+        $code = bin2hex(random_bytes(16));
+        $this->db->transaction(function () use ($p, $code, $jetzt): void {
+            $l = $this->koppelListe($jetzt);
+            $l[self::hash($code)] = [(string)$p['id'], $jetzt + self::KOPPEL_FRIST];
+            $this->db->store(self::KOPPEL_KEY, (string)json_encode(array_slice($l, -100, null, true)));
+        });
+        return $code;
+    }
+
+    /**
+     * Code einlösen (einmal). Liefert den Arbeitsplatz, wenn der Code gilt und der Browser von derselben Adresse kommt wie der Agent
+     * (so kann niemand einem anderen Browser per Link einen fremden PC unterschieben); sonst null.
+     */
+    public function koppeln(string $code, string $ip, ?int $jetzt = null): ?array {
+        if (!preg_match('/^[0-9a-f]{32}$/D', $code)) return null;
+        $jetzt ??= time();
+        $platz = $this->db->transaction(function () use ($code, $jetzt): ?string {
+            $l = $this->koppelListe($jetzt);
+            $e = $l[self::hash($code)] ?? null;
+            if ($e === null) return null;
+            unset($l[self::hash($code)]);
+            $this->db->store(self::KOPPEL_KEY, (string)json_encode($l));
+            return $e[0];
+        });
+        $p = $platz === null ? null : $this->holen($platz);
+        return $p && self::gleicheAdresse((string)$p['ip'], $ip) ? $p : null;
     }
 
     public function umbenennen(string $id, string $name): void {
@@ -168,6 +242,59 @@ final class Arbeitsplaetze {
         $kopf = $zeile('8000', '6301');
         $gesamt = strlen($kopf) + strlen($zeile('8100', '00000')) + strlen($rest);      // Länge des ganzen Satzes einschließlich Zeile 8100
         return $kopf . $zeile('8100', sprintf('%05d', $gesamt)) . $rest;
+    }
+
+    // ---- Ergebnisse auf dem GDT-Weg (Module mit Zugang „GDT“, PraxisherzGdt::senden) ------------------------------------------
+
+    /** So lange darf ein GDT-Ergebnis warten (auf seinen Arbeitsplatz bzw. bis T2med das vorige übernommen hat). */
+    public const GDT_ERGEBNIS_FRIST = 7 * 86400;
+    /** Größe einer Ergebnisdatei im Ordner (PDF bis 8 MB in Base64). */
+    public const GDT_ERGEBNIS_MAX = 12 * 1024 * 1024;
+    /** Agent, der Ergebnisse auf dem GDT-Weg schreiben kann. */
+    public const GDT_AGENT = '2.10.1';
+
+    /**
+     * Liegende Ergebnisse für diesen Arbeitsplatz (oder ohne Arbeitsplatz) als Aufträge „gdt2“ übernehmen und gleich als abgeholt liefern.
+     * $bauen(array $ergebnis, string $modul, string $system): Auftragsdaten (T2medZugang::ergebnisAuftrag) oder null = nicht erlaubt.
+     * Die Datei wird vor dem Eintragen gelöscht (wer sie löschen konnte, hat sie); höchstens drei je Abfrage.
+     * @return list<array{id:string,typ:string,daten:array,modul:string}>
+     */
+    public function gdtErgebnisse(array $platz, callable $bauen, ?int $jetzt = null, ?callable $melden = null): array {
+        $jetzt ??= time();
+        $out = [];
+        // Was nicht beim Agent ankommt, meldet $melden(Modul, Dateiname, Grund) – nie still verwerfen (Basis beta.339).
+        $melden ??= static function (string $m, string $d, string $g): void {};
+        // Erst Agents ab 2.10.1 kennen den Auftrag „gdt2“ (ältere würden ihn verwerfen): bis dahin bleiben die Ergebnisse liegen.
+        if (version_compare((string)($platz['version'] ?? ''), self::GDT_AGENT, '<')) return [];
+        foreach (@glob(self::anrufOrdner() . '/*/gdt-*.json') ?: [] as $datei) {
+            if (count($out) >= 3) break;
+            $modul = basename(dirname($datei));
+            if (!preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul) || !preg_match('/\/gdt-[0-9a-f]{16}\.json$/D', $datei) || is_link($datei) || is_link(dirname($datei)) || !is_file($datei)) continue;
+            $mtime = (int)@filemtime($datei);
+            $name = basename($datei);
+            if ($mtime < $jetzt - self::GDT_ERGEBNIS_FRIST) { @unlink($datei); $melden($modul, $name, 'verfallen (nach 7 Tagen nicht abgeholt)'); continue; }
+            if ((int)@filesize($datei) > self::GDT_ERGEBNIS_MAX) { @unlink($datei); $melden($modul, $name, 'zu groß'); continue; }
+            $j = json_decode((string)@file_get_contents($datei), true);
+            if (!is_array($j) || ($j['format'] ?? null) !== 1 || ($j['art'] ?? '') !== 'gdt') { @unlink($datei); $melden($modul, $name, 'unlesbar'); continue; }
+            $ziel = (string)($j['platz'] ?? '');
+            if ($ziel !== '' && $ziel !== $platz['id']) continue;
+            $grund = '';
+            try {
+                $daten = $bauen($j, $modul, (string)($platz['system'] ?? 'windows'));
+                if ($daten === null) $grund = 'Modul ist nicht auf dem Zugang GDT';
+            } catch (Problem $e) {
+                $daten = null;
+                $grund = $e->getMessage();
+            }
+            // Übernehmen = Datei löschen; geht das nicht, bleibt sie liegen (sonst bekäme der Agent sie bei jedem Abruf erneut).
+            if (!@unlink($datei)) { $melden($modul, $name, 'Datei lässt sich nicht übernehmen (keine Schreibrechte am Ordner – install.sh ausführen)'); continue; }
+            if ($daten === null) { $melden($modul, $name, 'verworfen: ' . $grund); continue; }
+            $id = bin2hex(random_bytes(8));
+            $this->db->query('INSERT INTO arbeitsplatz_auftraege(id,platz,typ,daten,erstellt,abgeholt) VALUES(?,?,?,?,?,?)',
+                [$id, $platz['id'], 'gdt2', json_encode($daten, JSON_UNESCAPED_SLASHES), $jetzt, $jetzt]);
+            $out[] = ['id' => $id, 'typ' => 'gdt2', 'daten' => $daten, 'modul' => $modul];
+        }
+        return $out;
     }
 
     // ---- Anruf am Telefon des Arbeitsplatzes (Verbindung „arbeitsplatz“) ------------------------------------------------------

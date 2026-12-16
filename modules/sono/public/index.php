@@ -38,6 +38,8 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $koerper = $roh(32768);
         $eingabe = strlen($koerper) <= 32768 ? json_decode($koerper, true) : null;
         if (!is_array($eingabe)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
+        if (PraxisherzGdt::istAufruf(sono_modul(), $eingabe)) $json(Start::ausGdt(sono_modul(), $eingabe, (string)($_SERVER['HTTP_HOST'] ?? '')));
         $json(Start::anlegen(sono_modul(), $eingabe, sono_fhir(), (string)($_SERVER['HTTP_HOST'] ?? '')));
     } catch (InvalidArgumentException | RuntimeException $e) {
         $json(['error' => $e->getMessage()], 422);
@@ -128,9 +130,7 @@ try {
         $id = (int)$s->fetchColumn();
         if ($p['ziel'] === 'archiv') {
             // Aufruf „Archiv“: die neueste Untersuchung dieses Patienten, links alle seine Untersuchungen
-            $alle = array_values(array_filter(Studien::liste('alle', 1000), static fn(array $x): bool => Studien::gleicherPatient($x, $p + ['id' => 0])));
-            $q = (string)($p['nummer'] !== '' ? $p['nummer'] : $p['name']);
-            $json(['patient' => $pat, 'ziel' => $alle ? Ansicht::u('/', ['id' => $alle[0]['id'], 'bereich' => 'alle', 'q' => $q]) : Ansicht::u('/', ['bereich' => 'alle', 'q' => $q, 'liste' => 1, 'leer' => 1])]);
+            $json(['patient' => $pat, 'ziel' => Ansicht::archivZiel($p)]);
         }
         if (str_starts_with($p['ziel'], 'neu:') && $r['auftrag']) {
             // Schnellstart: sofort auf die Warteliste des Geräts an diesem Arbeitsplatz; muss das Gerät gewählt werden, ist nur die Untersuchung vorgewählt

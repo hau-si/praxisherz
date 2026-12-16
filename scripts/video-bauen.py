@@ -70,6 +70,7 @@ SZENEN = [
     ('tasks-geraete', 'Aufgaben: Gerätebuch', 'Geräte mit Wartungsintervall, nächster Fälligkeit und Ansprechpartner; Überfälliges steht rot.', 7),
     ('tasks-bestellung', 'Aufgaben: Bestellung', 'Alle melden per Kachel oder QR-Etikett, was leer wird; daraus entsteht je Lieferant die Bestellliste.', 7),
     ('tasks-ablaeufe', 'Aufgaben: Abläufe', 'Wiederkehrende Abläufe in Schritten, etwa die jährliche Bestellung des Grippeimpfstoffs.', 6),
+    ('tasks-raster', 'Aufgaben: Wochenraster', 'Je Arbeitsplatz, Wochentag und Zeitfenster eigene Aufgaben – per Ziehen geordnet, Pflicht oder optional.', 7),
     ('tasks-vorrat', 'Aufgaben: Vorrat', 'Notfallkoffer und Medikamentenvorrat mit Ablaufdatum; rechtzeitig vorher erscheint die Aufgabe „Nachbestellen“.', 7),
     ('telefon-vorgaenge', 'Telefon: Anliegen vom Sprachmenü', 'Rezept, Termin, Überweisung oder Rückruf: aufgesprochen, als Text erkannt und als Karte zum Abarbeiten, mit Rückruf und SMS.', 10),
     ('telefon-statistik', 'Telefon: Anrufstatistik', 'Anrufe je Tag, gewählte Anliegen und Wartezeiten, dazu die Zeiten, in denen am meisten angerufen wird. Ohne Nummern und Namen.', 9),

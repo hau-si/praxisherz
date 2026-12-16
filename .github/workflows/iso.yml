@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['iso/**', 'installer/release-keys/**', '.github/workflows/iso.yml']
+    paths: ['iso/**', 'vm/basis_holen.py', 'installer/release-keys/**', '.github/workflows/iso.yml']
+  # Nach einem neuen Release (Tag core-v…) neu bauen, damit die mitgelieferte Basis aktuell ist; gebaut wird immer aus main.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
 permissions:
   contents: write
 concurrency:
@@ -14,18 +18,23 @@ concurrency:
   cancel-in-progress: false
 jobs:
   iso:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'core-v'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: main
           persist-credentials: false   # das Zugriffstoken bleibt nicht im Arbeitsordner (gh nimmt GH_TOKEN)
       - name: Werkzeuge
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xorriso gpgv gnupg dirmngr
       - name: Tests der ISO-Teile
         run: for t in iso/tests/test_*.py; do python3 -B "$t"; done
+      - name: Basis für die ISO
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B vm/basis_holen.py basis --kanal stabil
       - name: ISO bauen
-        run: bash iso/bauen.sh praxisherz-start.iso
+        run: BASIS_ORDNER="$PWD/basis" bash iso/bauen.sh praxisherz-start.iso
       - name: Größe und Aufbau prüfen
         run: |
           size=$(stat -c %s praxisherz-start.iso); echo "Größe: $size"

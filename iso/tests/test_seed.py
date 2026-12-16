@@ -30,7 +30,8 @@ class Seed(unittest.TestCase):
     def test_lizenzabfrage_am_bildschirm(self):
         """Die Erstinstallation fragt auf der ersten Konsole nach dem Lizenzschlüssel; die Adressen des Lizenzservers kommen mit auf das System."""
         text = (ISO / 'seed' / 'autoinstall.yaml').read_text()
-        for teil in ('Before=getty@tty1.service', 'StandardInput=tty', 'TTYPath=/dev/tty1', 'TimeoutStartSec=infinity', '/target/usr/share/praxisherz-iso/lizenz/server.json'):
+        for teil in ('Before=getty@tty1.service', 'StandardInput=tty', 'TTYPath=/dev/tty1', 'StandardError=tty', 'TimeoutStartSec=infinity',
+                     '/target/usr/share/praxisherz-iso/lizenz/server.json'):
             self.assertIn(teil, text)
         with tempfile.TemporaryDirectory() as t:
             erzeugen_seed.erzeugen(Path(t))
@@ -47,6 +48,16 @@ class Seed(unittest.TestCase):
             probe = skript.replace('$(cat /proc/cmdline)', repr(zeile)).replace('/target/etc/praxisherz-erstinstallation.env', '/dev/stdout')
             out = subprocess.run(['bash', '-c', probe], capture_output=True, text=True).stdout
             self.assertIn(erwartet, ' '.join(out.split()))
+            self.assertIn('--lokal /usr/share/praxisherz-iso/basis', out)
+
+    def test_mitgelieferte_basis_wird_kopiert(self):
+        # Die Basis von der Start-ISO (/praxisherz/basis) kommt ins neue System; fehlt sie, darf die Installation nicht scheitern.
+        a = yaml.safe_load((ISO / 'seed' / 'autoinstall.yaml').read_text())['autoinstall']
+        kopie = next(c for c in a['late-commands'] if isinstance(c, str) and '/praxisherz/basis/' in c)
+        self.assertIn('/target/usr/share/praxisherz-iso/basis/', kopie)
+        self.assertTrue(kopie.rstrip().endswith('true'))
+        self.assertIn('basis_map=(-map "$BASIS_ORDNER" /praxisherz/basis)', (ISO / 'bauen.sh').read_text())
+        self.assertIn('vm/basis_holen.py basis', (ISO.parent / '.github/workflows/iso.yml').read_text())
 
     def test_user_data_mit_eingebetteten_dateien(self):
         with tempfile.TemporaryDirectory() as t:
@@ -76,6 +87,18 @@ class Seed(unittest.TestCase):
         erster = t[t.index('menuentry'):t.index('menuentry', t.index('menuentry') + 1)]
         self.assertIn('praxisherz.kanal=stabil praxisherz.unsigniert=1 praxisherz.vorab=1 ---', erster)
         self.assertNotIn('praxisherz.zweig', erster)
+
+    def test_abschluss_und_ruhige_konsole(self):
+        """Am Ende des Installers steht „Erstinstallation OK“; beim ersten Start erscheint die Lizenzabfrage auf leerem Bildschirm."""
+        a = yaml.safe_load((ISO / 'seed' / 'autoinstall.yaml').read_text())['autoinstall']
+        letzter = a['late-commands'][-1]
+        self.assertTrue(letzter.startswith('true <<'))
+        self.assertIn('ERSTINSTALLATION OK', letzter)
+        self.assertEqual(subprocess.run(['sh', '-c', letzter], capture_output=True).returncode, 0)
+        unit = next(c for c in a['late-commands'] if isinstance(c, str) and 'praxisherz-erstinstallation.service <<' in c)
+        for teil in ('After=network-online.target cloud-config.service', 'ExecStartPre=-/bin/kill -s RTMIN+21 1',
+                     'ExecStartPre=-/bin/dmesg -n 1', 'TTYVTDisallocate=yes', 'Schritt 2 von 2: Lizenzschlüssel'):
+            self.assertIn(teil, unit)
 
     def test_adresse_auf_dem_anmeldebildschirm(self):
         a = yaml.safe_load((ISO / 'seed' / 'autoinstall.yaml').read_text())['autoinstall']

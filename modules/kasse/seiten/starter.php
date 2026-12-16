@@ -20,6 +20,21 @@ ks_json_antworten(static function (): array {
     $app = ks_app();
     // Merkmal der Basis (nginx auth_request) nach geprüftem Starter-Schlüssel; ohne es geschieht nichts.
     if (($_SERVER['PRAXISHERZ_STARTER_GEPRUEFT'] ?? '') !== '1') throw new Problem('Starter nicht autorisiert.', 401);
+    // Zugang „GDT“: die Datei von T2med liegt im Aufruf; kein Abruf bei T2med nötig, deshalb in einem Schritt.
+    try {
+        $gdt = \PraxisherzGdt::istAufruf(Suite::modul(), $eingabe);
+    } catch (\InvalidArgumentException $f) {
+        throw new Problem($f->getMessage(), 409);
+    }
+    if ($gdt) {
+        try {
+            $antwort = $app->launchGdt(Suite::modul(), $eingabe);
+        } catch (\InvalidArgumentException $f) {
+            throw new Problem($f->getMessage());
+        }
+        $antwort['url'] = str_replace('/#launch=', Suite::base() . '/#launch=', $antwort['url']) . '&m=kasse';
+        return $antwort;
+    }
     // Felder des T2med-Aufrufs: action = launch, context_id, fhir_base_url, oauth_token.
     [$antwort, $weiter] = $app->launchVorbereiten($eingabe);
     register_shutdown_function(static function () use ($weiter): void {

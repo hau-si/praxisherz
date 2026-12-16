@@ -17,12 +17,18 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![tasks-ablaeufe](../../docs/screenshots/tasks-ablaeufe.png)
 
+![tasks-raster](../../docs/screenshots/tasks-raster.png)
+
 ## Was es kann
 
 - **Meine Aufgaben:** was heute an meinem Arbeitsplatz und in meinen Funktionen ansteht; abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz.
 - **Fälligkeit und Vorlauf je Aufgabe:** wöchentlich, monatlich, je Quartal, Halbjahr oder Jahr mit wählbarem Fälligkeitstag (z. B. 15. im 2. Monat des Quartals);
   „Anzeigen ab … Tagen vor der Fälligkeit“ lässt die Aufgabe erst kurz vorher erscheinen. Nicht Abgehaktes bleibt als überfällig stehen.
-- **Arbeitsplatz für heute** selbst wählen, aus dem Dienstplan des Moduls Personal oder aus dem Wochenplan übernehmen.
+- **Neue Aufgabe** über den Knopf oben rechts auf jeder Seite (mit Recht „Listen“).
+- **Wochenraster je Arbeitsplatz:** Spalten Montag bis Freitag (Samstag/Sonntag, wenn genutzt), Zeilen „Ganztags“ und die Zeitfenster der Praxis (z. B. Vormittag 7:30–12:30, Nachmittag 14:00–18:00, je Wochentag ein- oder ausgeschaltet). Aufgaben per Ziehen einteilen und ordnen (mit Strg kopieren, Tastatur: Alt + Pfeile), je Tag anders; „Auf andere Tage übernehmen“ kopiert einen Tag oder ein Zeitfenster. Jede Aufgabe ist **Pflicht** (P) oder **optional** (o) – optionale zählen nicht zu den offenen und gelten nie als versäumt.
+- **Arbeitsplatz für heute** selbst wählen – für den ganzen Tag oder je Zeitfenster (vormittags Empfang, nachmittags Labor) –, aus dem Dienstplan des Moduls Personal oder aus dem Wochenplan übernehmen (auch dort je Zeitfenster).
+- **Bereich je PC:** einen PC einem Bereich zuordnen (z. B. den PC am Empfang dem Empfang); wer dort sitzt, sieht die Aufgaben dieses Bereichs ohne eigene Wahl.
+  Reihenfolge: Dienstplan, eigene Wahl für den Tag, Bereich des PCs, Wochenplan.
 - **Abläufe:** Arbeiten aus mehreren Schritten nacheinander, die sich wiederholen (z. B. jährlich), für einen Arbeitsplatz oder eine Funktion. Schritte: abhaken, Zahl, Text, Link
   und Rechnung aus früheren Zahlen mit Vorschlägen zur Wahl (z. B. gleich viel, +5 %, +10 %, auf volle 10 aufgerundet); jeder Schritt kann ein eigenes Datum haben, ab dem er fällig ist.
   Abarbeiten als Assistent (Schrittliste links, aktueller Schritt rechts), Editor für die Praxisleitung. Mitgeliefert: „Grippeimpfstoff bestellen“ für das Impfmanagement.

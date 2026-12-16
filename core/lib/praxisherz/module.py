@@ -415,7 +415,7 @@ def fpm_conf(m: dict) -> str:
                 f'/etc/praxisherz/verbindungen/zugang/{mid}.json',
                 f'/etc/praxisherz/schluessel/{mid}.key', '/var/lib/praxisherz/drucker/status.json', f'/var/spool/praxisherz/ablage/{mid}/',
                 f'/var/spool/praxisherz/nachrichten/{mid}/', f'/var/spool/praxisherz/ki/{mid}/',
-                f'/var/spool/praxisherz/google/{mid}/', f'/etc/praxisherz/verbindungen/google/{mid}.json',
+                f'/var/spool/praxisherz/google/{mid}/', f'/etc/praxisherz/verbindungen/google/{mid}.json', f'/var/spool/praxisherz/arbeitsplatz/{mid}/',
                 '/etc/praxisherz/ca/ca.crt', '/etc/praxisherz/ca/server.crt', '/tmp/', '/usr/bin/', '/usr/share/fonts/', '/usr/share/fonts-dejavu-core/']
     return '\n'.join([
         f'; Praxisherz, Modul {mid}: eigene php-fpm-Instanz als ph-{mid}. Von der Modulverwaltung geschrieben; Änderungen gehen verloren.',
@@ -449,7 +449,7 @@ def fpm_unit(m: dict, binary: str) -> str:
         'LockPersonality=yes', 'SystemCallArchitectures=native', 'CapabilityBoundingSet=',
         f'ReadWritePaths=/var/lib/praxisherz/{mid} /run/praxisherz/{mid} -/var/spool/praxisherz/ablage/{mid}'
         f' -/var/spool/praxisherz/nachrichten/{mid} -/var/spool/praxisherz/ki/{mid}'
-        f' -/var/spool/praxisherz/google/{mid}'
+        f' -/var/spool/praxisherz/google/{mid} -/var/spool/praxisherz/arbeitsplatz/{mid}'
         + ''.join(f' -{x["path"]}' for x in m.get('exchange', [])),
         '', '[Install]', 'WantedBy=multi-user.target', ''])
 

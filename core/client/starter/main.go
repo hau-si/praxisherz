@@ -29,10 +29,18 @@ func main() {
 		switch os.Args[1] {
 		case "--ansicht":
 			fmt.Println(ansichtJSON(datenOrdner(), time.Now()))
+			// macOS: Das Symbol fragt alle 5 Sekunden; dabei auch nach Aufträgen von T2med auf dem GDT-Weg sehen (gdt.go).
+			if runtime.GOOS == "darwin" {
+				gdtPruefen(datenOrdner(), neuePlattform(datenOrdner()).GDTOrdner())
+			}
+			return
+		case "--gdt":
+			// Aufträge von T2med auf dem GDT-Weg jetzt abarbeiten (z. B. wenn T2med beim Gerät dieses Programm startet).
+			gdtPruefen(datenOrdner(), neuePlattform(datenOrdner()).GDTOrdner())
 			return
 		case "--oeffnen":
 			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
-				_ = openBrowser(browserAdresse(cfg.ServerAdresse+"/", cfg))
+				_ = browserOeffnen(cfg, cfg.ServerAdresse+"/")
 			}
 			return
 		case "--protokoll":
@@ -109,7 +117,7 @@ func main() {
 		var link string
 		link, err = run(cfg, arg, nil)
 		if err == nil {
-			err = openBrowser(browserAdresse(link, cfg))
+			err = browserOeffnen(cfg, link)
 		}
 	}
 	if err != nil {

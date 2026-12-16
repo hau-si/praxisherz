@@ -136,7 +136,8 @@ final class Config {
     }
 
     private function pruefeFhir(): void {
-        if ($this->get('fhir', 'mode') === 'live') {
+        // Auf dem GDT-Weg (Einrichtung → T2med → Zugang je Modul) gibt es keine FHIR-Adresse; live geht trotzdem.
+        if ($this->get('fhir', 'mode') === 'live' && $this->get('fhir', 'gdt', false) !== true) {
             $teile = parse_url((string)$this->get('fhir', 'base_url'));
             $ok = $teile && ($teile['scheme'] ?? '') === 'https' && !empty($teile['host'])
                 && !isset($teile['user']) && !isset($teile['query']) && !isset($teile['fragment']);

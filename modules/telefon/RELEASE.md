@@ -1,5 +1,48 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.123
+
+- **Fettschrift statt Sternen in der KI-Zusammenfassung** (Meldung des Nutzers 16.12.2026: „**Art:** Rezept“): Die KI schreibt Markdown. Die Anzeige am Anliegen macht daraus Fettschrift (`Ki::alsHtml`: HTML-sicher, `**…**`/`__…__` fett, `#`-Überschriften ohne Zeichen), der Akteneintrag für T2med lässt die Zeichen weg (`Ki::ohneMarkdown`). Gilt auch für schon vorhandene Zusammenfassungen. Test `tests/ki.php`.
+
+## 0.1.0-beta.122
+
+- **GDT-Eintrag ohne Aufruf nur an den PC dieses Browsers** (Wunsch des Nutzers 16.12.2026): „In die Akte“ ohne Aufruf aus T2med ging auf dem Zugang GDT ohne erkannten PC an den nächsten beliebigen Agent (Gefahr: Eintrag landet an einem PC, an dem T2med ihn nicht übernimmt). Jetzt `Akte::gdtPlatz`: nur an den PC des Browsers; ohne erkannten PC Meldung mit „Diesen PC erkennen“, bei Agent ohne Verbindung Meldung – das Anliegen bleibt dann ohne Vermerk. Test `tests/antworten.php`. Nicht mit T2med, nicht unter Windows, nicht auf der VM geprüft.
+
+## 0.1.0-beta.121
+
+- **Name des Anrufers auch in der Zusammenfassung** (Wunsch des Nutzers 16.12.2026): Ist „Name des Anrufers mit in Text umwandeln“ an, bekommt die KI-Zusammenfassung die Zeile „Name des Anrufers: …“ (`Ki::anrufer`, aus KI-Text oder Whisper, nie „(Aufnahme anhören)“), und an die Anweisung hängt `Ki::NAME_ERLAUBT` (hebt „Nennen Sie keine Namen“ der Vorgabe auf). Ohne die Einstellung wie bisher ohne Namen. Test `tests/ki.php`. Nicht mit echtem KI-Dienst geprüft.
+
+## 0.1.0-beta.120
+
+- **Patient automatisch zuordnen** (Wunsch des Nutzers 16.12.2026; keine Entwürfe gezeigt): `Verzeichnis::zuordnen` – passt genau ein Patient sicher (zwei Merkmale) oder überhaupt nur einer über Rückruf-/Anrufernummer oder Name, gilt er von selbst („automatisch zugeordnet“ an der Karte); sonst höchstens `VORSCHLAEGE` = 3 Vorschläge zum Wählen; bei mehr nur die Suche im Telefonbuch. „(Aufnahme anhören)“ zählt nie als Name (`Verzeichnis::zumAnliegen`, `Vorgaenge::OHNE_TEXT`; vorher wurde es beim einfachen Ablauf sogar in Vor- und Nachname geteilt). Der Akteneintrag ohne Aufruf aus der Akte verlangt weiter zwei Merkmale.
+- **Linke Spalte zeigt den zugeordneten Patienten** statt „(Aufnahme anhören)“: von Hand gewählt oder eindeutig im Telefonbuch (`Vorgaenge::patientNamen`, nur mit Recht auf das Telefonbuch bzw. bei Wahl von Hand), ebenso die Überschrift des Anliegens.
+- **Name des Anrufers an die KI** (Einstellung „Name des Anrufers mit in Text umwandeln“ unter Einstellungen → KI-Zusammenfassung, Vorgabe aus): die Aufnahme von Vor- und Nachname geht mit „Mit KI in Text umwandeln“ bzw. automatisch an den Anbieter für Aufnahmen (`Ki::NAMEN`, `Ki::aufnahmen(…, $namen)`); `Vorgaenge::kiNamen` nimmt den KI-Text dann als Namen (Liste, Zuordnung). In die Zusammenfassung geht der Name nie. Tests `tests/t2med.php`, `tests/ki.php`. Nicht mit echtem Anruf, KI-Dienst oder auf der VM geprüft.
+
+## 0.1.0-beta.119
+
+- **Telefonbuch für das Modul Dokumente** (Wunsch des Nutzers 16.12.2026): `Buchindex::aktualisieren` schreibt bei jeder Änderung des Telefonbuchs (geprüft beim Abruf der Hinweise und nach dem Update) `telefonbuch/index.sqlite` in den Austauschordner `dokumente_telefon` – je Patient nur SHA-256-Prüfwerte von Nachname + Geburtsdatum und Vorname, dazu die Patientennummer; keine Namen, keine Telefonnummern. Ohne Modul Dokumente nichts. Format in `docs/MODUL-SCHNITTSTELLE.md`. Test `tests/telefonbuch.php`. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.118
+
+- **Modell je Aufgabe bei IONOS vorbelegt** (Wahl des Nutzers 16.12.2026: ein IONOS-Eintrag, Modell je Aufgabe): Bleibt ein Modellfeld leer und ist der gewählte Anbieter IONOS, nimmt das Telefon die Empfehlung der Basis – Zusammenfassen Mistral Small 24B, Umwandeln und Verstehen Whisper large v3, Gespräch mit der KI Mistral Small 24B (`Ki::modell`, `kzf_live.modell`/`EMPFEHLUNG`, gleich `PraxisherzModul::KI_EMPFEHLUNG`, Test). Die Modellfelder bieten die IONOS-Modelle zur Auswahl. Nicht gegen echtes IONOS, nicht mit echtem Anruf geprüft.
+
+## 0.1.0-beta.117
+
+- **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.116
+
+- **Nur noch ein Einstieg aus T2med: „SMS an Patienten“** (`aktion=telefon-sms`). Der Einstieg „Akteneintrag aus Telefon“ (`aktion=telefon`) ist entfernt (Wunsch des Nutzers 16.12.2026); der Aufruf „SMS an Patienten“ wählt den Patienten auch für den Akteneintrag. Anleitungen im Anliegen nennen jetzt diesen Knopf. Nicht mit T2med geprüft.
+
+## 0.1.0-beta.115
+
+- **Ein GDT-Gerät:** Akteneinträge ohne Aufruf gehen auf dem GDT-Weg über das Gerät „SMS an Patienten“ zurück (Wunsch des Nutzers 16.12.2026); das Gerät „Akteneintrag aus Telefon“ entfällt (braucht Basis 0.22.0-beta.326). Nicht mit T2med geprüft.
+
+## 0.1.0-beta.114
+
+- **GDT-Weg zu T2med:** Steht Telefon auf GDT, öffnen die GDT-Geräte in T2med das Telefon mit dem Patienten (`Akte::ausGdt`). „In die Akte“ geht als GDT-Ergebnis zurück, mit Aufruf an den Auftrag, ohne Aufruf nach der Patientennummer des Anliegens.
+- Braucht Basis 0.22.0-beta.321 (core_api 9) und den Agent 2.10.0. Nur mit Tests geprüft, nicht mit T2med, nicht unter Windows, nicht auf der VM.
+
 ## 0.1.0-beta.113
 
 - **Aufruf aus T2med über `praxisherz://?aktion=telefon` bzw. `telefon-sms` (Rückmeldung von T2med vom 15.12.2026).** Braucht Basis 0.22.0-beta.316.

@@ -11,7 +11,8 @@ ExecStart=@PHPFPM@ --nodaemonize --fpm-config /etc/praxisherz/core/php-fpm.conf
 ExecReload=/bin/kill -USR2 $MAINPID
 Restart=on-failure
 UMask=0077
-# Härtung: nur der eigene Datenordner und der Socket-Ordner sind beschreibbar; kein Netz außer Unix-Sockets.
+# Härtung: nur der eigene Datenordner, der Socket-Ordner und der Ordner der Arbeitsplatz-Aufträge (GDT-Ergebnisse der Module: die Basis
+# übernimmt sie, indem sie die Datei löscht) sind beschreibbar; kein Netz außer Unix-Sockets. „-“ = Ordner darf noch fehlen.
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -30,7 +31,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/core /run/praxisherz/core
+ReadWritePaths=/var/lib/praxisherz/core /run/praxisherz/core -/var/spool/praxisherz/arbeitsplatz
 
 [Install]
 WantedBy=multi-user.target

@@ -1,5 +1,45 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.27
+
+- **Betreff von eArztbriefen (KIM) schreibt die KI** (Wunsch des Nutzers 16.12.2026: Titel wie „FA Pneumologie: E-Arztbrief zu Vorname Nachname Geburtsdatum“ sind sinnlos): Der Titel aus der Arztbrief-Datei wird nicht mehr als Betreff übernommen (`Post::brief`, `Wissen::anwenden`); Absender, Datum und Patient aus der Datei bleiben. Schon eingegangene Dokumente behalten ihren Betreff (unter „Angaben ändern“ anpassbar). Test `tests/dokumente.php`. Nicht mit echtem KIM/KI-Dienst geprüft.
+
+## 0.1.0-beta.26
+
+- **Längere Titel in der Akte** (Meldung des Nutzers 16.12.2026): Per FHIR bis 160 statt 120 Zeichen (description, attachment.title), per GDT über die Basis (beta.340) bis 160 statt 60. Nicht mit T2med geprüft, ob es längere Titel ganz anzeigt.
+
+## 0.1.0-beta.25
+
+- Meldung ohne erkannten PC verweist auf den Weg über den Agent (Aufruf aus T2med, „Praxisherz öffnen“ am Symbol, „Diesen PC erkennen“; Basis beta.337). Haken heißt jetzt „mit KI-Zusammenfassung im Eintrag“ (Wunsch des Nutzers 16.12.2026: im GDT-Eintrag wahlweise die ganze Zusammenfassung): mit Haken stehen Titel, ganze Zusammenfassung der KI, erkannte Diagnosen, Medikation, Aufgaben und der Vermerk der Ärztin oder des Arztes im Eintrag, ohne Haken per GDT nur der Titel. Vorgabe in den Einstellungen wie bisher.
+
+## 0.1.0-beta.24
+
+- **GDT: Ablage nur an den PC dieses Browsers (Meldung des Nutzers 16.12.2026: Dokument „erledigt“, aber nicht in der Akte):**
+  Kannte Praxisherz den Arbeitsplatz des Browsers nicht, ging der Auftrag an den nächsten beliebigen Agent, und das Dokument stand trotzdem
+  auf „erledigt“. Jetzt lehnt die Ablage ab, wenn der PC unbekannt ist (Hinweis auf Mein Konto → Mein Arbeitsplatz) oder sein Agent sich nicht
+  meldet; das Dokument bleibt offen. Der Verlauf nennt den PC, an den das Dokument ging (`Akte::gdtPlatz`).
+- **Titel in T2med:** Auf dem GDT-Weg geht der Titel jetzt auch ohne Eintrag als Befundzeile (6220) mit, damit T2med den Karteieintrag nicht
+  „Dokument <Datum>“ nennt; auf dem FHIR-Weg steht er lesbar in `attachment.title` (laut FAQ von T2med das Feld für den Titel; vorher ein
+  Dateiname). Die Überschrift „Sonstiges“ lässt sich über die Schnittstelle nicht steuern. Tests `tests/dokumente.php`. **Nicht mit echtem T2med
+  oder auf der VM geprüft.**
+
+## 0.1.0-beta.23
+
+- **Patientennummer aus dem Telefonbuch** (Wunsch des Nutzers 16.12.2026: für den GDT-Weg braucht T2med die Patientennummer): Erkennt die KI einen Patienten oder trägt jemand ihn von Hand ohne Nummer ein, sucht `Telefonbuch::ergaenzen` Nachname, Vorname (erstes Wort) und Geburtsdatum in der Datei des Moduls Telefon im Austauschordner `dokumente_telefon` (nur Prüfwerte). Genau eine Nummer ⇒ eingetragen und vermerkt; mehrere (z. B. gleiche Namen), kein Vorname oder kein Treffer ⇒ nichts. Läuft in `Akte::zuordnen` vor der Suche in T2med (auch für eArztbriefe) und nach dem Eintragen von Hand. Auf dem FHIR-Weg sucht Praxisherz weiter über die Anmeldung ohne Aufruf (Device Flow) direkt in T2med; die Nummer engt die Suche dann ein. Dienste `praxisherz-dokumente-ki` und `-post` dürfen den Austauschordner lesen. Test `tests/dokumente.php`. Nicht mit echtem Telefonbuch, T2med oder auf der VM geprüft.
+
+## 0.1.0-beta.22
+
+- **Modell bei IONOS vorbelegt** (Wahl des Nutzers 16.12.2026): Bleibt das Modellfeld unter Einstellungen → KI leer und ist IONOS gewählt, liest Llama 3.3 70B die Dokumente (genauer bei langen Arztbriefen; `Ki::modell`, Empfehlung der Basis). Das Feld bietet die IONOS-Modelle zur Auswahl. Nicht gegen echtes IONOS geprüft.
+
+## 0.1.0-beta.21
+
+- **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.20
+
+- **GDT-Weg zu T2med:** Steht Dokumente auf GDT, sucht das Modul nicht in T2med; „Für T2med übernehmen“ braucht die Patientennummer (aus dem Telefonbuch oder von Hand). Die Ablage geht als GDT-Ergebnis mit PDF und Eintrag an T2med (`Akte::ablegen`), am Arbeitsplatz, an dem sie ausgelöst wurde.
+- Braucht Basis 0.22.0-beta.321 (core_api 9) und den Agent 2.10.0. Nur mit Tests geprüft, nicht mit T2med, nicht unter Windows, nicht auf der VM.
+
 ## 0.1.0-beta.19
 
 - **Patientenkarte einheitlich (Wahl des Nutzers 14.12.2026: Entwurf A, „alle Module anpassen“):** Patient aus dem Telefonbuch als blaue Karte „Telefonbuch“; mit Patientennummer öffnet ein Klick auf das linke Feld oder den Namen die Akte (der eigene Knopf „Akte öffnen“ entfällt). Neu: Mülltonne rechts nimmt den Patienten vom Dokument. Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echtem T2med und nicht auf der VM.

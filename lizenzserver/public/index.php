@@ -112,9 +112,16 @@ try {
         if (isset(Quelle::DOWNLOADS[$name]) && in_array($methode, ['GET', 'HEAD'], true)) {
             // Bremse gegen Dauerschleifen: höchstens 10 Downloads je Adresse und Stunde (Adresse nur gehasht).
             if (!$lizenzen->erlaubt('dl:' . $ip, 10, 3600)) json(429, ['fehler' => 'Zu viele Downloads. Bitte in einer Stunde erneut versuchen.']);
+            // Direkt von GitHub (kurzlebige, signierte Adresse; geht auch bei privatem Repository): kein Zwischenspeicher, keine Zeitüberschreitung.
+            $adresse = $quelle->downloadAdresse($name);
+            if ($methode === 'GET') $lizenzen->merken('dl:' . $ip);
+            if ($adresse !== null) {
+                header('Location: ' . $adresse, true, 302);
+                header('Cache-Control: no-store');
+                exit;
+            }
             @set_time_limit(0);
             $datei = $quelle->downloadDatei($name);
-            if ($methode === 'GET') $lizenzen->merken('dl:' . $ip);
             header('Content-Type: ' . (str_ends_with($name, '.iso') ? 'application/x-iso9660-image' : (str_ends_with($name, '.zip') ? 'application/zip' : 'application/octet-stream')));
             header('Content-Disposition: attachment; filename="' . $name . '"');
             header('Content-Length: ' . filesize($datei));

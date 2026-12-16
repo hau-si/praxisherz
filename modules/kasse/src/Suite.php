@@ -165,6 +165,7 @@ final class Suite {
         $v['fhir']['api_key'] = $t ? (string)($t['api_key'] ?? '') : '';
         $v['fhir']['ca_file'] = $t ? self::caFile((string)($t['ca_pem'] ?? '')) : '';
         $v['fhir']['pin_certificate'] = $t && !empty($t['pin']) && $v['fhir']['ca_file'] !== '';
+        $v['fhir']['gdt'] = self::gdt();
         $m = $k->verbindung('mail');
         $v['mail'] = $m && ($m['art'] ?? '') === 'gmail' ? ['enabled' => false, 'art' => 'gmail', 'client_id' => (string)($m['client_id'] ?? ''), 'client_secret' => (string)($m['client_secret'] ?? ''),
             'refresh_token' => (string)($m['refresh_token'] ?? ''), 'from_address' => (string)($m['absender'] ?? ''), 'from_name' => ''] : ($m ? ['enabled' => false, 'host' => (string)($m['host'] ?? ''), 'port' => (int)($m['port'] ?? 587),
@@ -174,6 +175,7 @@ final class Suite {
         $v['letterxpress']['username'] = $l ? (string)($l['username'] ?? '') : '';
         $v['letterxpress']['api_key'] = $l ? (string)($l['api_key'] ?? '') : '';
         $v['letterxpress']['mode'] = $l && ($l['modus'] ?? '') === 'live' ? 'live' : 'test';
+        $v['letterxpress']['grenze'] = $l && is_array($l['grenze'] ?? null) ? $l['grenze'] : [];
         $a = $k->verbindung('ablage');
         $v['invoice_export']['ziel'] = $a ? (string)(($a['ziele'][0]['id'] ?? '')) : '';
         return new Config($v);
@@ -189,6 +191,11 @@ final class Suite {
 
     public static function connected(string $art): bool {
         try { return self::modul()->verbindung($art) !== null; } catch (\RuntimeException) { return false; }
+    }
+
+    /** Steht die Kasse auf dem GDT-Weg zu T2med (Einrichtung → T2med → Zugang je Modul)? */
+    public static function gdt(): bool {
+        try { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv(self::modul()); } catch (\RuntimeException) { return false; }
     }
 
     /** Zertifikat der T2med-Verbindung als Datei für den FHIR-Client (nur wenn gesetzt). */

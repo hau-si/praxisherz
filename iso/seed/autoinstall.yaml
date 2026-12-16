@@ -35,6 +35,19 @@ autoinstall:
     - mkdir -p /target/usr/share/praxisherz-iso/lizenz
     - echo '@@LIZENZ_B64@@' | base64 -d > /target/usr/share/praxisherz-iso/lizenz/server.json
     - chmod 0755 /target/usr/local/sbin/praxisherz-holen
+    # Mitgelieferte Basis (iso/bauen.sh mit BASIS_ORDNER, Ordner /praxisherz/basis auf der Start-ISO): ins neue System kopieren. Dann installiert der
+    # erste Start ohne Download und ohne Lizenzschlüssel; den Schlüssel trägt die Praxis im Browser ein. Fehlt sie, fragt der Server wie früher.
+    - |
+      mkdir -p /target/usr/share/praxisherz-iso/basis /run/ph-start
+      for d in $(blkid -L CIDATA 2>/dev/null) /dev/sr0 /dev/sr1; do
+        [ -b "$d" ] || continue
+        if mount -o ro "$d" /run/ph-start 2>/dev/null; then
+          if ls /run/ph-start/praxisherz/basis/core-*.tar.gz >/dev/null 2>&1; then cp /run/ph-start/praxisherz/basis/core-* /target/usr/share/praxisherz-iso/basis/; fi
+          umount /run/ph-start || true
+          ls /target/usr/share/praxisherz-iso/basis/core-*.tar.gz >/dev/null 2>&1 && break
+        fi
+      done
+      true
     - |
       set -e
       cmd=$(cat /proc/cmdline)
@@ -43,28 +56,38 @@ autoinstall:
       case "$cmd" in *praxisherz.zweig=main*) zweig='--zweig main' ;; *praxisherz.zweig=beta*) zweig='--zweig beta' ;; esac
       case "$cmd" in *praxisherz.unsigniert=1*) unsig='--unsigniert-erlauben' ;; esac
       vorab=''; case "$cmd" in *praxisherz.vorab=1*) vorab='--vorabversion-erlauben' ;; esac
-      printf 'PRAXISHERZ_OPTIONEN="--kanal %s %s %s %s"\n' "$kanal" "$unsig" "$vorab" "$zweig" > /target/etc/praxisherz-erstinstallation.env
+      printf 'PRAXISHERZ_OPTIONEN="--kanal %s %s %s %s --lokal /usr/share/praxisherz-iso/basis"\n' "$kanal" "$unsig" "$vorab" "$zweig" > /target/etc/praxisherz-erstinstallation.env
     - |
       cat > /target/etc/systemd/system/praxisherz-erstinstallation.service <<'UNIT'
       [Unit]
       Description=Praxisherz: Erstinstallation (Download und Installer der Basis)
-      After=network-online.target
+      # Erst nach der Konfigurationsstufe von cloud-init: Deren Meldungen (z. B. „Generating locales“) liefen sonst durch die Abfrage.
+      # Nicht nach cloud-final.service: Das wartet auf multi-user.target und damit über getty.target auf diesen Dienst (Zyklus).
+      After=network-online.target cloud-config.service
       Wants=network-online.target
-      # Fragt am Bildschirm (erste Konsole) nach dem Lizenzschlüssel; die Anmeldung dort erscheint erst danach.
+      # Fragt am Bildschirm (erste Konsole) nur, wenn nötig (Rückfrage bei nicht signierter Version; Lizenzschlüssel nur ohne mitgelieferte Basis);
+      # die Anmeldung dort erscheint erst danach.
       Before=getty@tty1.service
       ConditionPathExists=!/var/lib/praxisherz/core/core.sqlite
 
       [Service]
       Type=oneshot
       EnvironmentFile=/etc/praxisherz-erstinstallation.env
-      ExecStart=/bin/sh -c 'exec /usr/bin/python3 /usr/local/sbin/praxisherz-holen $PRAXISHERZ_OPTIONEN --name "$(hostname)"'
+      # Ruhe auf der Konsole, solange gefragt wird: keine Statuszeilen von systemd mehr („[ OK ] …“, „A start job is running …“;
+      # gilt bis zum nächsten Neustart) und nur noch schwere Kernelmeldungen. Danach Bildschirm leeren und Überschrift zeigen.
+      ExecStartPre=-/bin/kill -s RTMIN+21 1
+      ExecStartPre=-/bin/dmesg -n 1
+      ExecStart=/bin/sh -c 'clear 2>/dev/null; echo; echo "Praxisherz – Erstinstallation, Schritt 2 von 2: Lizenzschlüssel"; echo; exec /usr/bin/python3 /usr/local/sbin/praxisherz-holen $PRAXISHERZ_OPTIONEN --name "$(hostname)"'
+      ExecStopPost=-/bin/dmesg -n 4
       Restart=on-failure
       RestartSec=120
       StandardInput=tty
       StandardOutput=tty
-      StandardError=journal+console
+      # Fehler und Warnungen direkt auf die erste Konsole (über das Protokoll kamen sie erst nach der Rückfrage an und verdeckten sie).
+      StandardError=tty
       TTYPath=/dev/tty1
       TTYReset=yes
+      TTYVTDisallocate=yes
       TimeoutStartSec=infinity
 
       [Install]
@@ -82,3 +105,12 @@ autoinstall:
 
       ISSUE
     - curtin in-target -- systemctl enable praxisherz-erstinstallation.service
+    # Letzter Befehl, tut nichts: Subiquity zeigt den Text der Befehle im Protokoll, dieser Hinweis steht so direkt über „Reboot Now“.
+    - |
+      true <<'HINWEIS'
+      ================================================================
+        PRAXISHERZ: ERSTINSTALLATION OK
+        Bitte jetzt „Reboot Now“ wählen. Nach dem Neustart fragt der
+        Server am Bildschirm nach dem Lizenzschlüssel.
+      ================================================================
+      HINWEIS

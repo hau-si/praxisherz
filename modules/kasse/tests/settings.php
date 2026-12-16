@@ -64,6 +64,17 @@ try {
     $root = suite(['PRAXISHERZ_PFAD' => '/kasse'], [], []); $dirs[] = $root;
     $page = new SettingsPage(PraxisherzKasse\Suite::baseConfig());
     problem(fn() => $page->handle('get', [], TEST_CSRF), 'Einstellungen ohne Anmeldung lesbar', 401);
+    // Zugang „GDT“: keine FHIR-Verbindung, live geht trotzdem (Meldung des Nutzers 16.12.2026).
+    require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+    $root = suite(admin_server(), ['t2med_zugang' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'ordner' => sys_get_temp_dir()]], []); $dirs[] = $root;
+    $gdtV = base()->values; $gdtV['fhir']['base_url'] = ''; $gdtV['fhir']['launch_urls'] = []; $gdtV['fhir']['api_key'] = ''; $gdtV['fhir']['gdt'] = true;
+    $gdtBase = new Config($gdtV); $dirs[] = $gdtBase->get('app', 'state_dir');
+    $ohneGdt = $gdtV; $ohneGdt['fhir']['gdt'] = false; $ohneGdt['fhir']['mode'] = 'live'; $ohneGdt['sumup']['mode'] = 'live';
+    try { new Config($ohneGdt); check(false, 'Live ohne FHIR-Adresse und ohne GDT angenommen'); } catch (\RuntimeException) { /* erwartet */ }
+    $gdtDb = new Database($gdtBase->get('app', 'state_dir')); $gdtDb->migrate();
+    Settings::save($gdtDb, $gdtBase, 'sumup', ['mode' => 'live'] + $sumup);
+    Settings::save($gdtDb, $gdtBase, 'fhir', ['mode' => 'live', 'entry_code' => 'ZAHLUNG']);
+    check(Settings::effective($gdtBase)->get('fhir', 'mode') === 'live', 'GDT: T2med-Anbindung live gespeichert');
     $root = suite(admin_server(), ['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => [], 'api_key' => 'k-geheim', 'ca_pem' => '', 'pin' => '']],
         [['name' => 'Praxisdrucker', 'description' => 'Empfang', 'state' => 'bereit'], ['name' => 'TM-m30III', 'description' => '', 'state' => 'bereit']]); $dirs[] = $root;
     $page = new SettingsPage(PraxisherzKasse\Suite::baseConfig());

@@ -28,12 +28,18 @@ DATEIEN = {
 }
 
 
+LOKAL = '/usr/share/praxisherz-iso/basis'
+
+
 def optionen(kanal: str) -> str:
     """Startoptionen des Erststart-Programms: stabil = Endversionen (Abbilder aus main), unsigniert oder ohne Endversion nur nach Warnung; beta = Vorabversionen."""
     if kanal not in ('stabil', 'beta'):
         raise SystemExit(f'Kanal unbekannt: {kanal}')
     # Unsigniert nur nach Warnung und Rückfrage am Bildschirm (Wunsch des Nutzers); ohne Endversion nimmt stabil die neueste Vorabversion.
-    return '--kanal stabil --unsigniert-erlauben --vorabversion-erlauben' if kanal == 'stabil' else '--kanal beta --unsigniert-erlauben'
+    # --lokal: die beim Bauen hineingelegte Basis (vm/bauen.sh, BASIS_ORDNER) ohne Download und ohne Lizenzschlüssel installieren;
+    # den Schlüssel trägt die Praxis danach im Browser ein (Wunsch des Nutzers 16.12.2026). Fehlt sie, fragt der Server wie früher am Bildschirm.
+    lokal = ' --lokal ' + LOKAL
+    return ('--kanal stabil --unsigniert-erlauben --vorabversion-erlauben' if kanal == 'stabil' else '--kanal beta --unsigniert-erlauben') + lokal
 
 
 def erzeugen(ziel: Path, kanal: str = 'stabil') -> list[str]:

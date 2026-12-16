@@ -1,5 +1,25 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.41
+
+- **Bereich je PC (Wunsch des Nutzers 16.12.2026 „ja, so bauen“):** Unter Einstellungen → Arbeitsplätze ordnet man am PC selbst zu: „Dieser PC (…) gehört zu: [Bereich]“
+  (PC = Arbeitsplatz der Basis, den der Browser über den Agent erkennt; ohne erkannten PC der Knopf „Diesen PC erkennen“), darunter die Liste aller zugeordneten PCs mit Entfernen.
+  Wer an einem zugeordneten PC sitzt, sieht ohne eigene Wahl die Aufgaben dieses Bereichs („laut PC …“). **Neue Reihenfolge:** Dienstplan → eigene Wahl für den Tag → Bereich des PCs
+  → Wochenplan (vorher ging die eigene Wahl vor dem Dienstplan). Legt der Dienstplan den Arbeitsplatz fest, sind die Knöpfe zum Wählen gesperrt. Der Bereich des PCs gilt nur heute und nur
+  für die Person an diesem Browser. `Einteilung::pcSetzen|pcBereich|pcListe|pcZuordnen`, Tabelle `pc_bereich` (DB 12), Aktionen `pc-bereich|pc-bereich-weg` (Recht `listen`).
+  Nur mit Tests geprüft; nicht mit echtem Agent, nicht unter Windows, nicht auf der VM.
+
+## 0.1.0-beta.40
+
+- **Wochenraster, Zeitfenster, Pflicht und optional (Wunsch des Nutzers 16.12.2026, Wahl: Entwurf B + „auf andere Tage übernehmen“ + Arbeitsplatz je Zeitfenster):**
+  Zeitfenster der Praxis unter Einstellungen → Zeitfenster (Name, Uhrzeit, Wochentage, höchstens 6, ohne Überschneidung; Vorschlag Vormittag/Nachmittag). Neue Seite
+  Einstellungen → Wochenraster je Arbeitsplatz: Ziehen ordnet und teilt ein (Strg/Alt = kopieren, Alt + Pfeile per Tastatur), „+“ in einer Zelle legt dort eine Aufgabe an,
+  „Auf andere Tage übernehmen“ ersetzt die gewählten Tage (ganzer Tag oder ein Zeitfenster). Eingeteilte Aufgaben erscheinen nur an ihren Tagen und im Zeitfenster
+  in der eingestellten Reihenfolge; nicht eingeteilte wie bisher. Jede Aufgabe ist Pflicht oder optional (optional: zählt nicht zu „offen“, nie versäumt).
+  Arbeitsplatz für heute und Wochenplan je Zeitfenster; der Dienstplan des Moduls Personal wählt je Zeitfenster den Block mit der größten Überschneidung.
+  Knopf „Neue Aufgabe“ oben rechts auf jeder Seite, eigene Seite `/tasks/aufgabe`. DB 11 (`aufgaben.pflicht`, Tabellen `zeitfenster`, `einteilung`;
+  `plan`/`wahl` mit Spalte `fenster`). Nur mit Tests und in der Vorschau (Chromium) geprüft, Ziehen nur mit nachgestellter Maus; nicht auf Tablets/Touch, nicht auf der VM.
+
 ## 0.1.0-beta.39
 
 - **Abläufe: spätere Schritte schon vorher eintragen (Wunsch des Nutzers 14.12.2026):** Im Assistenten lässt sich jeder spätere Schritt öffnen und gleich erledigen, auch wenn die Schritte davor noch offen sind (Hinweis „Sie können ihn schon jetzt eintragen“). Weiterhin gesperrt: ein Schritt mit eigener Frist („3 Tage nach dem vorigen Schritt“, „ab 01.03.“) bis zu diesem Tag, und eine Rechnung, solange ihre Zahlen fehlen. „Übernehmen und weiter“ springt zum nächsten offenen Schritt dahinter; „Schritt zurücknehmen“ gilt für den zuletzt erledigten Schritt nach der Uhrzeit. Nur mit Tests geprüft, nicht auf der VM.

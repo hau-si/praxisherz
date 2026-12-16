@@ -52,7 +52,7 @@ check(Aufgaben::intervallText(Aufgaben::aufgabe($bestand)) === 'wöchentlich' &&
 $heute = date('Y-m-d');
 check(Aufgaben::platzVon('anna') === ['platz' => 0, 'quelle' => ''], 'ohne Plan und Wahl kein Arbeitsplatz');
 Aufgaben::planSpeichern(['anna' => array_fill_keys(range(1, 7), $labor), 'fremd' => [1 => $labor], 'ben' => [1 => 999]], ['anna', 'ben']);
-check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'plan'] && Aufgaben::plan() === ['anna' => array_fill_keys(range(1, 7), $labor)], 'Wochenplan (nur bekannte Personen und Arbeitsplätze)');
+check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'plan'] && Aufgaben::plan() === ['anna' => array_fill_keys(range(1, 7), [0 => $labor])], 'Wochenplan (nur bekannte Personen und Arbeitsplätze)');
 Aufgaben::platzWaehlen('anna', $empfang);
 check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'wahl'], 'eigene Wahl geht vor');
 Aufgaben::platzWaehlen('anna', 0);
@@ -86,7 +86,21 @@ check(Aufgaben::platzVon('anna')['platz'] === $labor, 'zwischen zwei Diensten gi
 check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'dienst'] && Aufgaben::platzVon('anna', $morgen)['platz'] === $labor, 'nach dem letzten Dienst der letzte; an anderen Tagen der erste gemeldete');
 check(Aufgaben::platzVon('ben')['quelle'] !== 'dienst' && Aufgaben::platzVon('carla')['quelle'] !== 'dienst', 'unbekannter Arbeitsplatz oder niemand gemeldet: Dienstplan zählt nicht');
 Aufgaben::platzWaehlen('anna', $empfang);
-check(Aufgaben::platzVon('anna') === ['platz' => $empfang, 'quelle' => 'wahl'], 'eigene Wahl geht auch vor dem Dienstplan');
+check(Aufgaben::platzVon('anna') === ['platz' => $labor, 'quelle' => 'dienst'], 'Dienstplan geht vor der eigenen Wahl');
+// Bereich je PC: nach Dienstplan und eigener Wahl, vor dem Wochenplan; nur für die Person am PC und nur heute
+$pc = str_repeat('ab', 8);
+\PraxisherzTasks\Einteilung::pcZuordnen($pc, 'Empfang-PC', $labor);
+check(fehler(fn() => \PraxisherzTasks\Einteilung::pcZuordnen('fremd', 'x', $labor), 'keinem PC') && fehler(fn() => \PraxisherzTasks\Einteilung::pcZuordnen($pc, 'x', 999), 'nicht gefunden'), 'PC-Zuordnung prüft Kennung und Arbeitsplatz');
+\PraxisherzTasks\Einteilung::pcSetzen('ben', ['id' => $pc, 'name' => 'Empfang-PC', 'online' => true]);
+check(Aufgaben::platzVon('ben') === ['platz' => $labor, 'quelle' => 'pc'], 'Bereich des PCs gilt ohne Dienst und Wahl');
+check(Aufgaben::platzVon('ben', $morgen)['quelle'] !== 'pc' && Aufgaben::platzVon('carla')['quelle'] !== 'pc', 'Bereich des PCs nur heute und nur für die Person am PC');
+Aufgaben::platzWaehlen('ben', $empfang);
+check(Aufgaben::platzVon('ben') === ['platz' => $empfang, 'quelle' => 'wahl'], 'eigene Wahl geht vor dem Bereich des PCs');
+Aufgaben::platzWaehlen('ben', 0);
+check(count(\PraxisherzTasks\Einteilung::pcListe()) === 1 && \PraxisherzTasks\Einteilung::pcListe()[0]['name'] === 'Empfang-PC', 'Liste der PCs');
+\PraxisherzTasks\Einteilung::pcZuordnen($pc, '', 0);
+check(Aufgaben::platzVon('ben')['quelle'] !== 'pc' && \PraxisherzTasks\Einteilung::pcListe() === [], 'Zuordnung entfernt');
+\PraxisherzTasks\Einteilung::pcSetzen('ben', null);
 Aufgaben::platzWaehlen('anna', 0);
 \PraxisherzTasks\Dienstplan::$austausch = '/var/spool/praxisherz/austausch/personal_tasks';
 \PraxisherzTasks\Dienstplan::vergessen();
@@ -267,8 +281,17 @@ Aufgaben::loeschen($hyg);
 
 // Umstellung einer Datenbank von Version 1 (beta.1 bis beta.3) auf die aktuelle Version: Spalten für Messwert und Notiz, Tabelle Einstellungen
 $alt = Speicher::pdo();
-foreach (['aufgaben' => ['mess', 'einheit', 'soll_min', 'soll_max', 'f_monat', 'f_tag', 'vorlauf'], 'erledigt' => ['wert', 'abweichung', 'notiz'], 'plaetze' => ['farbe']] as $tab => $spalten) foreach ($spalten as $sp) $alt->exec("ALTER TABLE $tab DROP COLUMN $sp");
+foreach (['aufgaben' => ['mess', 'einheit', 'soll_min', 'soll_max', 'f_monat', 'f_tag', 'vorlauf', 'pflicht'], 'erledigt' => ['wert', 'abweichung', 'notiz'], 'plaetze' => ['farbe']] as $tab => $spalten) foreach ($spalten as $sp) $alt->exec("ALTER TABLE $tab DROP COLUMN $sp");
 $alt->exec('DROP TABLE einstellungen');
+// Wochenplan und Tageswahl in der alten Form (ohne Zeitfenster), keine Zeitfenster und kein Wochenraster
+$alt->exec('DROP TABLE zeitfenster');
+$alt->exec('DROP TABLE einteilung');
+$alt->exec('DROP TABLE plan');
+$alt->exec('DROP TABLE wahl');
+$alt->exec('CREATE TABLE plan (login TEXT NOT NULL, wochentag INTEGER NOT NULL, platz INTEGER NOT NULL REFERENCES plaetze(id) ON DELETE CASCADE, PRIMARY KEY (login, wochentag))');
+$alt->exec('CREATE TABLE wahl (login TEXT NOT NULL, datum TEXT NOT NULL, platz INTEGER NOT NULL REFERENCES plaetze(id) ON DELETE CASCADE, PRIMARY KEY (login, datum))');
+$alt->exec("INSERT INTO plan VALUES ('anna', 2, $labor)");
+$alt->exec("INSERT INTO wahl VALUES ('anna', '2026-11-30', $empfang)");
 $alt->exec('DROP TABLE notizen');
 $alt->exec('DROP TABLE dokumente');
 foreach (['ablauf_werte', 'ablauf_laeufe', 'ablauf_schritte', 'ablaeufe', 'bestellungen', 'vorrat', 'vorrat_codes', 'artikel', 'lieferanten', 'artikelgruppen', 'lagerorte'] as $t) $alt->exec("DROP TABLE $t");
@@ -278,7 +301,9 @@ unset($alt);
 Speicher::zuruecksetzen();
 $neu = Speicher::pdo();
 check((int)$neu->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && (int)$neu->query('SELECT COUNT(*) FROM lagerorte')->fetchColumn() === 2 && (int)$neu->query('SELECT COUNT(*) FROM artikel')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM notizen')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM erledigt WHERE wert IS NULL AND abweichung = 0 AND notiz = \'\'')->fetchColumn() === $vorher
-    && (int)$neu->query('SELECT COUNT(*) FROM ablauf_laeufe')->fetchColumn() === 0
+    && (int)$neu->query('SELECT COUNT(*) FROM ablauf_laeufe')->fetchColumn() === 0 && (int)$neu->query('SELECT COUNT(*) FROM aufgaben WHERE pflicht = 1')->fetchColumn() > 0
+    && $neu->query('SELECT login, wochentag, fenster, platz FROM plan')->fetchAll() === [['login' => 'anna', 'wochentag' => 2, 'fenster' => 0, 'platz' => $labor]]
+    && $neu->query('SELECT login, datum, fenster, platz FROM wahl')->fetchAll() === [['login' => 'anna', 'datum' => '2026-11-30', 'fenster' => 0, 'platz' => $empfang]]
     && (int)$neu->query('SELECT COUNT(*) FROM aufgaben WHERE mess = 0 AND vorlauf = 0 AND f_monat = 0')->fetchColumn() > 0 && Aufgaben::meldeAdressen() === [], 'Datenbank von Version 1 umgestellt, Einträge bleiben');
 
 // „Alle n Tage“: Haken gelten nur für ihren Durchgang – auch wenn Beginn oder Abstand später geändert werden

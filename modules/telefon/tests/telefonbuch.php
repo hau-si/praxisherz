@@ -27,6 +27,20 @@ $st = Verzeichnis::stand();
 check($st['anzahl'] === 2 && $st['patienten'] === 2 && $st['fest'] === 0, 'altes Verzeichnis gelesen: ' . json_encode($st));
 check(Verzeichnis::nachNummer('030 1234580')['nachname'] === 'Mustermann' && Verzeichnis::eintrag(1)['quelle'] === 't2med', 'alte Einträge gelten als aus T2med');
 
+// ---- Patientennummern für das Modul Dokumente (nur Prüfwerte im Austauschordner) -------------------------------------
+check(PraxisherzTelefon\Buchindex::aktualisieren() === false, 'ohne Austauschordner nichts geschrieben');
+mkdir("$dir/austausch", 0770);
+putenv("PRAXISHERZ_AUSTAUSCH=$dir/austausch");
+check(PraxisherzTelefon\Buchindex::aktualisieren() === true && PraxisherzTelefon\Buchindex::aktualisieren() === false, 'geschrieben, danach nur bei Änderung');
+$ix = new PDO("sqlite:$dir/austausch/telefonbuch/index.sqlite");
+$roh = (string)file_get_contents("$dir/austausch/telefonbuch/index.sqlite");
+check(!str_contains($roh, 'Mustermann') && !str_contains($roh, '1970-01-01') && (int)$ix->query('SELECT COUNT(*) FROM p')->fetchColumn() === 2, 'nur Prüfwerte, keine Namen');
+$k = PraxisherzTelefon\Buchindex::schluessel('Mustermann', '1970-01-01')[0];
+check($ix->query("SELECT n FROM p WHERE k = '$k'")->fetchColumn() === '4711', 'Nummer zum Prüfwert');
+check((fileperms("$dir/austausch/telefonbuch/index.sqlite") & 0777) === 0660, 'Datei für beide Module lesbar');
+$ix = null;
+putenv('PRAXISHERZ_AUSTAUSCH');
+
 // ---- Feste Nummern ----------------------------------------------------------------------------------------------------
 wirft(fn() => Verzeichnis::speichern(0, ['name' => '', 'tel' => ['030 1234590']], 'fest'), 'ohne Namen', 'Namen');
 wirft(fn() => Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'tel' => ['']], 'fest'), 'ohne Nummer', 'mindestens eine');

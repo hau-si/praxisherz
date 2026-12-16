@@ -40,6 +40,8 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $eingabe = strlen($roh) <= 32768 ? json_decode($roh, true) : null;
         if (!is_array($eingabe)) $antwort(['error' => 'Ungültige Anfrage.'], 400);
         $k = tf_modul();
+        // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
+        if (PraxisherzGdt::istAufruf($k, $eingabe)) $antwort(Akte::ausGdt($eingabe, $k, (string)($_SERVER['HTTP_HOST'] ?? ''), null, ($eingabe['aktion'] ?? '') === Sms::AKTION ? 'sms' : 'akte'));
         // Zwei Einstiege aus T2med (praxisherz://?aktion=…): „Akteneintrag aus Telefon“ (telefon) und „SMS an Patienten“ (telefon-sms).
         if (($eingabe['aktion'] ?? '') === Sms::AKTION) $antwort(Akte::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? ''), null, 'sms'));
         if (($eingabe['aktion'] ?? '') === Akte::AKTION) $antwort(Akte::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? '')));
@@ -266,6 +268,8 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        // Patientennummern für das Modul Dokumente nachziehen, wenn sich das Telefonbuch geändert hat (nur Prüfwerte, siehe Buchindex).
+        try { PraxisherzTelefon\Buchindex::aktualisieren(); } catch (Throwable $e) { error_log('telefon: Telefonbuch für Dokumente nicht geschrieben: ' . get_class($e)); }
         // Warteschlange: Nach der Anmeldung meldet sich ein Telefon wieder an, das das Abmelden am PC abgemeldet hat; „abmelden“ sagt der Basis,
         // wohin sie beim Abmelden melden soll (nur mit Recht, eingeschalteter Einstellung und eigenem Telefon).
         $zusatz = [];
@@ -456,7 +460,7 @@ try {
                         if ($ohne !== '') {
                             // ohne Aufruf aus der Akte: Patient aus dem Telefonbuch, hier auf dem Server neu ermittelt
                             $d = $v['daten'];
-                            $treffer = Verzeichnis::passende([(string)($d['telefon'] ?? ''), (string)($d['id'] ?? '')], (string)($d['vorname'] ?? ''), (string)($d['nachname'] ?? ''), (string)($d['geburtsdatum'] ?? ''));
+                            $treffer = Verzeichnis::zumAnliegen($d, 8);
                             Akte::schreibenOhneAkte($k, tf_t2med($k), $id, $v, $treffer, $ohne, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel'], null, $gewaehlt);
                         } else {
                             Akte::schreiben($k, tf_t2med($k), $id, $v, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel'], null, $gewaehlt);
@@ -650,12 +654,12 @@ try {
         $patienten = null;
         if ($darfPatienten && $auswahl !== null && !isset($auswahl['fehler'])) {
             $d = $auswahl['daten'];
-            $patienten = Verzeichnis::passende([(string)($d['telefon'] ?? ''), (string)($d['id'] ?? '')], (string)($d['vorname'] ?? ''), (string)($d['nachname'] ?? ''), (string)($d['geburtsdatum'] ?? ''));
+            $patienten = Verzeichnis::zumAnliegen($d);
         }
         // von Hand gewählter Patient (Regeln: docs/MODUL-GESTALTUNG.md „Patient wählen“)
         $gewaehlt = $auswahl !== null && !isset($auswahl['fehler']) && ($darfPatienten || $darfVorgaenge) ? Vorgaenge::gewaehlt($k, $auswahl) : null;
         // Akteneintrag ohne Aufruf aus der Akte: nur mit Einstellung, Anmeldung der Basis und eindeutigem (oder gewähltem) Patienten im Telefonbuch
-        $ohneAkte = $akte === null && $darfVorgaenge && ($patienten || $gewaehlt !== null) && $auswahl !== null && Akte::ohneAkteAn() && method_exists($k, 't2medZugang') && $k->t2medZugang(60) !== null
+        $ohneAkte = $akte === null && $darfVorgaenge && ($patienten || $gewaehlt !== null) && $auswahl !== null && (Akte::gdt($k) || Akte::ohneAkteAn() && method_exists($k, 't2medZugang') && $k->t2medZugang(60) !== null)
             ? Akte::ohneAkteTreffer($auswahl, (array)$patienten, $gewaehlt) : null;
         $inhalt = Ansicht::start($liste, $bereich, Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
             // Vorbelegung des Wählfelds aus einem anderen Modul (z. B. „Absender anrufen“ in Dokumente): nur eine Nummer, gewählt wird erst auf Knopfdruck.
@@ -664,7 +668,7 @@ try {
             'anrufe' => $darfAnrufe, 'stand' => $darfAnrufe ? $standLive : [], 'schlange' => $schlangeVon($standLive, $mein), 'darf_schlange' => $darfSchlange, 'cfg' => $cfg, 'platz' => $k->arbeitsplatz(), 'platz_telefon' => Anrufe::platzTelefon($k, $cfg), 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
             'aerzte' => $darfVorgaenge ? Vorgaenge::aerzte($k->personen(), $k->benutzer()) : [], 'verzeichnis' => $darfPatienten && Verzeichnis::stand()['anzahl'] > 0,
             'akte' => $akte !== null ? ['patient' => $akte['patient'], 'bis' => (int)$akte['bis']] : ($darfVorgaenge ? ($ohneAkte !== null ? ['ohne' => $ohneAkte] : []) : null), 'akte_neu' => isset($_GET['akte']),
-            'ich_name' => $k->name() ?: $k->benutzer(), 'gewaehlt' => $gewaehlt, 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
+            'ich_name' => $k->name() ?: $k->benutzer(), 'gewaehlt' => $gewaehlt, 'namen' => $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten) : [], 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
             'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'antworttexte' => Antworttexte::laden(), 'stand' => $stand]]
             + ($darfPatienten ? ['patienten' => $patienten ?? []] : []), $meldung, $fehler);
     } elseif ($rel === '/sprachmenue') {

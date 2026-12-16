@@ -40,7 +40,7 @@ final class Module {
         $items = [
             ['title' => 'Benötigte Hardware: Bondrucker', 'optional' => true, 'state' => 'open', 'hint' => 'Empfohlen: Epson TM-m30III (Bondrucker für Terminliste und Kasse).', 'link' => $link('s-checklist')],
             ['title' => 'Praxisname und Anschrift für Rechnungen', 'state' => $practice ? 'done' : 'open', 'hint' => 'Kommen aus Praxisherz: Einrichtung → Praxisdaten (Name und Anschrift der Praxis)', 'link' => $link('s-practice')],
-            ['title' => Suite::connected('t2med') ? 'T2med-Verbindung von Praxisherz vorhanden' : 'T2med-Verbindung fehlt', 'state' => Suite::connected('t2med') ? 'done' : 'open',
+            ['title' => Suite::gdt() ? 'T2med über GDT angebunden' : (Suite::connected('t2med') ? 'T2med-Verbindung von Praxisherz vorhanden' : 'T2med-Verbindung fehlt'), 'state' => Suite::gdt() || Suite::connected('t2med') ? 'done' : 'open',
                 'hint' => 'Einrichtung → T2med von Praxisherz (Adresse, API-Key, Zertifikat); der Link im Bereich „T2med-Anbindung“ führt direkt dorthin', 'link' => $link('s-fhir')],
             ['title' => $config->get('fhir', 'mode') === 'live' ? 'T2med-Anbindung live' : 'T2med-Anbindung noch im Testmodus', 'state' => $config->get('fhir', 'mode') === 'live' ? 'done' : 'open',
                 'hint' => 'Einstellungen → Zahlung & T2med', 'link' => $link('s-fhir')],

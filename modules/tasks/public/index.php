@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, Ansicht, Aufgaben, Bestellung, Dienstplan, Geraete, Muster, Notizen, Speicher, Vorrat};
+use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, Ansicht, Aufgaben, Bestellung, Dienstplan, Einteilung, Geraete, Muster, Notizen, Speicher, Vorrat};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -45,6 +45,8 @@ try {
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
     Ansicht::$login = $wer['login'];
+    // PC dieses Browsers (Arbeitsplatz der Basis): ist ihm ein Bereich zugeordnet, gilt er für die angemeldete Person ohne eigene Wahl.
+    Einteilung::pcSetzen($wer['login'], method_exists($k, 'arbeitsplatz') ? $k->arbeitsplatz() : null);
     // Arbeitsplätze für den Dienstplan des Moduls Personal bereitlegen (schreibt nur bei Änderung; ohne das Modul geschieht nichts).
     Dienstplan::melden();
     Ansicht::$name = $wer['name'];
@@ -135,6 +137,21 @@ try {
         } catch (InvalidArgumentException $e) {
             $json(['stand' => 'fehler', 'text' => $e->getMessage()]);
         }
+    }
+
+    if ($rel === '/raster/speichern') {
+        // Wochenraster (tasks.js): nach jedem Ziehen das ganze Raster eines Arbeitsplatzes. Körper JSON {platz, zeilen: [[Aufgabe, Wochentag, Zeitfenster], …]}.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['listen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 200000), true);
+        if (!is_array($in) || !is_array($in['zeilen'] ?? null) || count($in['zeilen']) > 3500) $json(['error' => 'Ungültige Anfrage.'], 400);
+        try {
+            Einteilung::speichern((int)($in['platz'] ?? 0), $in['zeilen']);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 400);
+        }
+        $json(['ok' => true]);
     }
 
     if ($rel === '/vorrat/lesen') {
@@ -267,8 +284,27 @@ try {
                     Ablaeufe::schrittSchieben((int)($_POST['ablauf'] ?? 0), $id, (int)($_POST['richtung'] ?? 0));
                     tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id, 'ab-schritt-reihe');
                 case 'platz':
-                    Aufgaben::platzWaehlen($wer['login'], (int)($_POST['platz'] ?? 0));
+                    Aufgaben::platzWaehlen($wer['login'], (int)($_POST['platz'] ?? 0), null, max(0, (int)($_POST['fenster'] ?? 0)));
                     tk_weiter($base . '/', 'platz');
+                case 'pflicht':
+                    $darf($r['listen']);
+                    tk_weiter($hier, Aufgaben::pflichtUmschalten($id) ? 'pflicht' : 'optional');
+                case 'raster-kopieren':
+                    $darf($r['listen']);
+                    $erg = Einteilung::kopieren((int)($_POST['platz'] ?? 0), (int)($_POST['von'] ?? 0), (int)($_POST['fenster'] ?? -1), is_array($_POST['nach'] ?? null) ? array_values($_POST['nach']) : []);
+                    tk_weiter($hier, $erg['ausgelassen'] > 0 ? 'raster-kopiert-teils' : 'raster-kopiert');
+                case 'fenster-speichern':
+                    $darf($r['listen']);
+                    Einteilung::fensterSpeichern($id, $_POST);
+                    tk_weiter($base . '/listen#zeitfenster', 'fenster');
+                case 'fenster-loeschen':
+                    $darf($r['listen']);
+                    Einteilung::fensterLoeschen($id);
+                    tk_weiter($base . '/listen#zeitfenster', 'fenster-weg');
+                case 'fenster-vorschlag':
+                    $darf($r['listen']);
+                    Einteilung::vorschlag();
+                    tk_weiter($base . '/listen#zeitfenster', 'fenster-vorschlag');
                 case 'abhaken':
                     $aid = (int)($_POST['aufgabe'] ?? 0);
                     try {
@@ -311,11 +347,14 @@ try {
                 case 'aufgabe-speichern':
                     $darf($r['listen']);
                     try {
-                        Aufgaben::speichern($id, $_POST);
+                        $neu = Aufgaben::speichern($id, $_POST);
                     } catch (InvalidArgumentException $e) {
-                        tk_weiter($base . '/listen' . ($id > 0 ? '?aufgabe=' . $id : ''), '', $e->getMessage());
+                        tk_weiter(str_starts_with($hier, $base . '/aufgabe') ? $hier : $base . '/aufgabe' . ($id > 0 ? '?id=' . $id : ''), '', $e->getMessage());
                     }
-                    tk_weiter($base . '/listen', 'aufgabe');
+                    // aus einer Zelle des Wochenrasters („+“): dort einteilen und zurück ins Raster
+                    if ($id === 0 && preg_match('/^([1-7]):([0-9]{1,9})$/D', (string)($_POST['einteilen'] ?? ''), $m)) Einteilung::anhaengen($neu, (int)$m[1], (int)$m[2]);
+                    $zu = (string)($_POST['zurueck'] ?? '');
+                    tk_weiter(preg_match('#^' . preg_quote($base, '#') . '/raster(\?platz=[0-9]{1,9})?$#D', $zu) ? $zu : $base . '/listen', 'aufgabe');
                 case 'notiz-neu':
                     Notizen::anlegen((int)($_POST['platz'] ?? 0), $_POST['text'] ?? '', $wer);
                     tk_weiter($hier, 'pin');
@@ -453,6 +492,14 @@ try {
                     $darf($r['listen']);
                     Aufgaben::platzSpeichern($id, (string)($_POST['name'] ?? ''), is_string($_POST['farbe'] ?? null) && ctype_digit($_POST['farbe']) ? (int)$_POST['farbe'] : null);
                     tk_weiter($base . '/listen', 'platz-neu');
+                case 'pc-bereich':
+                    $darf($r['listen']);
+                    Einteilung::pcZuordnen((string)(Einteilung::$pc['id'] ?? ''), (string)(Einteilung::$pc['name'] ?? ''), (int)($_POST['platz'] ?? 0));
+                    tk_weiter($base . '/listen#arbeitsplaetze', 'pc-bereich');
+                case 'pc-bereich-weg':
+                    $darf($r['listen']);
+                    Einteilung::pcZuordnen((string)($_POST['pc'] ?? ''), '', 0);
+                    tk_weiter($base . '/listen#arbeitsplaetze', 'pc-bereich-weg');
                 case 'platz-loeschen':
                     $darf($r['listen']);
                     Aufgaben::platzLoeschen($id);
@@ -544,6 +591,8 @@ try {
         '/vorrat' => Ansicht::vorrat($meldung, $_GET, $gruppen),
         '/verlauf' => Ansicht::verlauf($_GET, $gruppen),
         '/listen' => Ansicht::listen($meldung, $_GET, $personen, $gruppen),
+        '/raster' => Ansicht::raster($meldung, $_GET, $gruppen),
+        '/aufgabe' => Ansicht::aufgabeSeite($meldung, $_GET, $gruppen),
     };
     echo $k->rahmen('Aufgaben', $inhalt, ['roh' => true, 'kopf' => Ansicht::kopf($base, $k->csrf())]);
 } catch (Throwable $e) {

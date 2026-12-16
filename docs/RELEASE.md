@@ -1,5 +1,159 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.342
+
+- **Fertige VM (OVA) blieb beim Start hängen** (Meldung des Nutzers 16.12.2026: OVA mit 8 GB, Start erst bei 434 s, steht bei „Starting systemd-journald.service“): Das Ubuntu-Cloud-Abbild startet mit `console=ttyS0`; die OVA hat keine serielle Schnittstelle, VirtualBox/VMware werden dadurch extrem langsam oder hängen. `vm/bauen.sh` entfernt `console=ttyS0` aus den Grub-Einstellungen, ruft `update-grub` und bricht ab, wenn es danach noch in `grub.cfg` steht. Test `vm/tests/test_vm.py`. **Das Abbild wurde hier nicht gebaut und nicht gestartet** (Ubuntu-Cloud-Abbilder sind aus der Sitzung nicht erreichbar); neue Abbilder entstehen mit dem Workflow „VM“ aus `main`.
+
+## 0.22.0-beta.341
+
+- **„Akte öffnen“ hing nach mehreren schnellen Klicks** (Meldung des Nutzers 16.12.2026: die Aufrufdatei blieb in `C:\Praxisherz\GDT` liegen, weitere Aufrufe wirkten nicht, bis sie von Hand gelöscht wurde). **Agent 2.10.5:** liegt die vorige Aufrufdatei noch da, entfernt er sie zuerst (bis zu 1 s Versuche, falls T2med sie gerade geöffnet hat), wartet 0,5 s und legt die neue an – überschrieben bemerkte T2med die neue offenbar nicht. Zusätzlich räumt er Aufrufdateien weg, die länger als 30 s liegen (sonst öffnete T2med später noch einen alten Patienten). Beides steht im Protokoll des Agents (`starter.log`). Ergebnisdateien für T2med (`T2MD….gdt`) bleiben unberührt. Test `TestGDTAufrufHaengt`. Nicht unter Windows, nicht mit T2med, nicht auf der VM geprüft.
+
+## 0.22.0-beta.340
+
+- **Lange Titel per GDT nicht mehr abgeschnitten** (Meldung des Nutzers 16.12.2026: „FA Uro: TURP - Belastungsharninkontinenz Grad 1 - Beckenbode“): `PraxisherzGdt::senden` kürzte den Titel (6227, 6304) auf 60 Zeichen; jetzt `PraxisherzGdt::TITEL_MAX` = 160 (Benennungen in Dokumente bis 150). Test `tests/php/gdt.php`. Ob T2med bei 6304 eine eigene Grenze hat, ist nicht geprüft.
+
+## 0.22.0-beta.339
+
+- **GDT-Ergebnisse kamen nie beim Agent an** (Meldung des Nutzers 16.12.2026: Dokument per GDT „übergeben“, aber kein Eintrag in T2med; im Protokoll keine Zeile „gdt-ergebnis“): Der Webdienst der Basis (`praxisherz-core-php.service`, `ProtectSystem=strict`) durfte `/var/spool/praxisherz/arbeitsplatz` nur lesen. Die Basis übernimmt ein Ergebnis, indem sie die Datei löscht – das scheiterte still, die Datei blieb liegen und ging nie an den Agent. Jetzt `ReadWritePaths=… -/var/spool/praxisherz/arbeitsplatz` (wirkt nach dem Update, das `install.sh` ausführt). Liegengebliebene Ergebnisse (höchstens 7 Tage alt) gehen danach an ihren PC; ältere ohne festen PC an den nächsten Agent. Test `tests/core/test_installer.py`.
+- **Nichts mehr still verwerfen:** `Arbeitsplaetze::gdtErgebnisse(…, $melden)` meldet nicht übernehmbare, verworfene, unlesbare, zu große und verfallene Ergebnisse; die Basis schreibt sie einmal je Datei als „gdt-ergebnis-fehler“ ins Protokoll (Einrichtung → Sicherheit → Protokoll), ebenso endgültig gescheiterte Rückmeldungen des Agents (`Arbeitsplaetze::ergebnis` liefert das). Test `tests/php/gdt.php`.
+- **Agent 2.10.4:** schreibt jedes GDT-Ergebnis für T2med („geschrieben“, „belegt…“, Fehler) in sein Protokoll `starter.log` (ohne Patientendaten, „belegt“ nur bei Änderung).
+- Nicht unter Windows, nicht mit T2med und nicht auf der VM geprüft.
+
+## 0.22.0-beta.338
+
+- **Aufgaben 0.1.0-beta.41 – Bereich je PC:** Eintrag „Neu in Praxisherz“ und Suchbegriff „Bereich je PC“ (`View::SUCHE_MODULE`). Sonst keine Änderung der Basis.
+
+## 0.22.0-beta.337
+
+- **Arbeitsplatz des Browsers automatisch über den Agent (Wunsch des Nutzers 16.12.2026: „automatische Erkennung einbauen, ersetzt das manuelle Abfragen“; Anlass: ein Dokument ging per GDT an einen falschen PC):** Bevor das Starterprogramm den Browser öffnet (Aufruf aus T2med, auch auf dem GDT-Weg, „Praxisherz öffnen“ am Symbol in der Taskleiste bzw. in der Menüleiste), holt es mit dem Starter-Schlüssel einen einmaligen Code für seinen PC (`POST /starter-arbeitsplatz`, `Arbeitsplaetze::koppelCode`: nur für einen verbundenen Agent und nur von dessen Adresse, 120 s) und öffnet zuerst `GET /arbeitsplatz/koppeln?code=&weiter=<Pfad mit #…>` (`Arbeitsplaetze::koppeln`: einmal, nur von der Adresse des Agents). Gilt der Code, merkt sich der Browser den Arbeitsplatz (Cookie `ph_platz`, ersetzt eine frühere Wahl, Protokoll „arbeitsplatz-erkannt“), dann geht es weiter zur eigentlichen Seite; sonst ohne Änderung weiter. Neuer Knopf „Diesen PC erkennen“ unter Mein Konto → Mein Arbeitsplatz (`praxisherz://?weiter=%2Fkonto%23arbeitsplatz`: das Starterprogramm öffnet die Seite neu, schon erkannt); die Auswahl von Hand steht nur noch eingeklappt als Notweg. Meldungen („Akte öffnen“, Erste Schritte, Einrichtung → T2med) verweisen auf den Weg über den Agent. Routen in `tests/php/routen_rollen.php`, Tests `tests/php/arbeitsplaetze.php`.
+- **Agent 2.10.3:** `arbeitsplatzLink`/`browserOeffnen` (alle Stellen, die den Browser öffnen), `praxisherz://?weiter=<Pfad>` ohne Aktion öffnet diesen Pfad (nur Pfade auf dem Server). Ältere Server antworten nicht mit einem Code – dann öffnet der Agent den Link wie bisher. Test `TestArbeitsplatzLink`. **Nicht unter Windows/macOS, nicht mit echtem T2med und nicht auf der VM geprüft.**
+
+## 0.22.0-beta.336
+
+- **Verträge zur Auftragsverarbeitung (AVV) je Verbindung** (Wunsch des Nutzers 16.12.2026; drei Entwürfe gezeigt, gewählt Entwurf B mit „kein AVV nötig“ in Grün): Unter Einrichtung → Verbindungen trägt jede eingerichtete Verbindung unten an der Kachel (und oben in der geöffneten Verbindung) eine AVV-Leiste: „fehlt“ (gelb) mit runden Knöpfen PDF hochladen, als erledigt markieren (z. B. Vertrag auf Papier), ignorieren; „✓ hinterlegt“ mit Ansehen und Zurücksetzen; „✓ erledigt“, „ignoriert“; „✓ nicht nötig“ (grün) für Google-Öffnungszeiten, die Übersetzung auf diesem Server und Mailserver, KI oder Netzwerkspeicher im eigenen Netz (private Adressen, Namen ohne Punkt oder mit .local/.lan/.internal). Neu `core/php/Avv.php` (`bedarf`, `offen`, `setzen`, `zuruecksetzen`, `teil`, `datei`), Speicher `settings` `avv`, PDF in `<daten>/avv/<verbindung>.pdf` (0600, mit der Datensicherung), höchstens 10 MB, im Browser in Teilen zu 512 KB hochgeladen (die Basis nimmt keine Formular-Uploads und höchstens 1 MB je Anfrage; `core.js` `[data-avv-hochladen]`), Aktionen `avv-teil|avv-erledigt|avv-ignorieren|avv-zuruecksetzen`, Route `GET /verwaltung/verbindungen/avv?v=` (nur Admin, im Protokoll). Offene AVV als Punkt im Einrichtungs-Überblick („ignoriert“ zählt als erledigt). Keine Prüfung des Vertragsinhalts. Nicht im echten Browser mit großem PDF und nicht auf der VM geprüft.
+
+## 0.22.0-beta.335
+
+- Beschreibung der Datei `telefonbuch/index.sqlite` im Austauschordner `dokumente_telefon` (`docs/MODUL-SCHNITTSTELLE.md`) und Eintrag unter „Neu in Praxisherz“ zur Patientennummer aus dem Telefonbuch (Telefon beta.119, Dokumente beta.23).
+
+## 0.22.0-beta.334
+
+- **Import der GDT-Gerätedatei in T2med scheiterte mit „'gruppe': size must be between 0 and 16“** (Meldung des Nutzers 16.12.2026 bei Dokumente): Die eigene Gerätegruppe aus beta.332 war der ganze Gerätename. Jetzt „Praxisherz “ + Kürzel des Geräts (z. B. „Praxisherz PHDK“, höchstens 15 Zeichen, je Gerät eindeutig; Test). Import in T2med weiter nicht geprüft.
+
+## 0.22.0-beta.333
+
+- **Monatsgrenzen für SMS, Briefe und KI mit Warnung per E-Mail** (Wunsch des Nutzers 16.12.2026; keine Entwürfe gezeigt): Einrichtung → Verbindungen → Monatsgrenzen (`?v=grenzen`, `Web::grenzenAbschnitt`, `Connections::saveGrenzen|verbrauch`, root `grenzen.py`, Aktion `grenzen`). 0 = ohne Grenze. Gezählt je Kalendermonat: SMS der Module im Nachrichten-Ausgang (`nachrichten.py`, `STATE/monat.json`; Anmeldecodes der Basis zählen nie und werden nie gesperrt), KI-Anfragen aller Anbieter im KI-Dienst (`ki.monat_zaehlen`, `ki.json` mit `grenze`), Briefe in der Kasse (beta.138, Grenze kommt mit der Verbindung `letterxpress`). An der Grenze wird bis zum Monatsende nichts mehr verschickt, die Module arbeiten ohne den Dienst weiter (KI-Aufträge enden mit „Monatsgrenze … erreicht“, nicht mit „beschäftigt“). Warn-E-Mail ab dem eingestellten Anteil (Vorgabe 80 %) und bei 100 %, je Monat und Stufe einmal, ohne Empfänger, Inhalte oder Patientendaten; SMS und KI schickt `nachrichten.py`, Briefe die Kasse. Nicht mit echtem SMS-, Mail- oder KI-Dienst und nicht auf der VM geprüft.
+- **Langer API-Schlüssel bei IONOS** (Meldung des Nutzers 16.12.2026: „API-Schlüssel: nur Buchstaben, Ziffern und - _ .“): IONOS-Tokens sind über 1000 Zeichen lang; erlaubt waren 300 (Formular schnitt bei 320 ab). Jetzt bis 4096 Zeichen, dazu + / =; Leerzeichen, Zeilenumbrüche und ein mitkopiertes „Bearer“ werden entfernt; zu lange Schlüssel melden die Länge. Test `test_langer_ionos_token`.
+
+## 0.22.0-beta.332
+
+- **GDT-Gerätedateien mit eigener Gerätegruppe:** T2med lehnte den Import eines zweiten Praxisherz-Geräts ab („An dieser Station ist bereits ein Gerät für die Gerätegruppe ‚Praxisherz‘ eingerichtet worden“, Meldung des Nutzers 16.12.2026). `T2medZugang::geraetDatei` setzt `gruppe` jetzt auf den Namen des Geräts. Bereits importierte Geräte behalten ihre Gruppe; der Import der übrigen sollte jetzt gehen. Nicht mit T2med geprüft.
+- **Modell je Aufgabe bei IONOS** (Wahl des Nutzers 16.12.2026): Modulhilfe `PraxisherzModul::KI_EMPFEHLUNG` (ionos: kurz = Mistral Small 24B, lang = Llama 3.3 70B, gespraech = Mistral Small 24B, ton = Whisper large v3), `kiEmpfehlung`, `kiModell` (eigenes Modell vor Empfehlung, sonst '' = Modell des Anbieters), `KI_VORSCHLAEGE` (= `KiSeite::IONOS_TEXT|IONOS_TON`, Test), `kiVorschlagsliste`, `kiLeerText`. Genutzt von Telefon beta.118 und Dokumente beta.22 (mit `method_exists`, ältere Basis = wie bisher). core_api unverändert.
+
+## 0.22.0-beta.331
+
+- **KI-Dienst ausgelastet (HTTP 429/529):** `ki.py` wartet nach der Vorgabe „Retry-After“ (sonst kurz) und fragt bis zu `WIEDERHOLEN` = 3-mal erneut, höchstens `WARTEN_MAX` = 20 s bzw. ein Drittel der Zeit des Auftrags (eilige Aufträge am Telefon warten also kaum). Bleibt der Dienst ausgelastet, bekommt das Modul eine Meldung mit „beschäftigt“ (= später erneut, kein Fehlversuch). Anlass: Grenzen von IONOS (5 Anfragen je Sekunde und Modell). Nicht gegen echtes IONOS geprüft.
+- Einrichtung → Verbindungen → KI: Hinweis unter dem Schlüsselfeld, dass bei IONOS der Token-Wert gehört, nicht die Token-ID (Frage des Nutzers 16.12.2026).
+
+## 0.22.0-beta.330
+
+- **IONOS-Modelle vorbelegt** (Wunsch des Nutzers 16.12.2026): Einrichtung → Verbindungen → KI schlägt bei IONOS eine Auswahl vor (`KiSeite::IONOS_TEXT`: `mistralai/Mistral-Small-24B-Instruct` = Vorgabe, `meta-llama/Llama-3.3-70B-Instruct`, `Qwen/Qwen3.5-397B-A17B`, `Qwen/Qwen3.5-9B`; `KiSeite::IONOS_TON`: `openai/whisper-large-v3`), als Vorschlagsliste (`datalist`, eigener Eintrag bleibt möglich). Wahl „IONOS“ füllt leere Felder (`core.js`), leere Felder bekommen beim Speichern die Vorgaben (`KiSeite::ionosVorgaben`). Bewusst nicht vorgeschlagen: Code-, Bild-, OCR-, Embedding- und Reasoning-Modelle. Nur die Schreibweise `Qwen/Qwen3.5-397B-A17B` hat der Nutzer bestätigt; die anderen Namen folgen demselben Muster „Hersteller/Modell“ und sind **nicht gegen IONOS geprüft** (mit „Prüfen“ beim Anbieter testen).
+
+## 0.22.0-beta.329
+
+- Test `test_hilfe_vom_autoloader` in `tests/php/gdt.php`: Die Autoloader von Fragebogen, Signatur, Sono, Telefon, Dokumente und Kasse müssen die Modulhilfe laden (GDT-Starter scheiterte sonst mit HTTP 500, Meldung des Nutzers 16.12.2026). Behoben in Fragebogen beta.73, Signatur beta.92, Sono beta.40, Telefon beta.117, Dokumente beta.21, Kasse beta.137.
+
+## 0.22.0-beta.328
+
+- **Einstiege „Akteneintrag aus Telefon“ und „Sono: Archiv des Patienten“ auch für FHIR entfernt** (Wunsch des Nutzers 16.12.2026). Damit entfällt die Sonderliste `T2medZugang::OHNE_GERAET` wieder. In T2med die Aktionen `telefon` und `sono-archiv` (Drittanbieter-Eintrag) bzw. die GDT-Geräte PHTF und PHSA löschen.
+
+## 0.22.0-beta.327
+
+- **Agent 2.10.2:** Falsche GDT-Einträge in `client.json` (die vertauschten Namen, die Agent 2.10.0 gespeichert hat, z. B. `T2MDPHFB.gdt`) lässt der Agent jetzt weg, statt die ganze Datei abzulehnen („ungültiger GDT-Eintrag“; Meldung des Nutzers 16.12.2026). Danach holt er den richtigen Sollzustand. PCs, auf denen 2.10.1 schon hängt, bekommen das Update nicht von selbst: dort `Praxisherz-Setup.exe` erneut ausführen oder den Abschnitt „gdt“ aus `C:\ProgramData\Praxisherz\client.json` löschen.
+- Nicht unter Windows geprüft.
+
+## 0.22.0-beta.326
+
+- **Weniger GDT-Geräte (Wunsch des Nutzers 16.12.2026):** Für „Akteneintrag aus Telefon“ und „Sono: Archiv des Patienten“ gibt es kein eigenes GDT-Gerät mehr (`T2medZugang::OHNE_GERAET`). Akteneinträge des Telefons gehen ohne Auftrag über das Gerät „SMS an Patienten“ zurück (`T2MDPHTS.gdt`); das Archiv öffnet Sono vom Gerät „Sono“ aus. Die beiden Geräte können in T2med entfernt werden; die Aufrufe über FHIR bleiben.
+- Nicht mit T2med, nicht unter Windows, nicht auf der VM geprüft.
+
+## 0.22.0-beta.325
+
+- **GDT ohne Auftrag an den richtigen PC (Wunsch des Nutzers 16.12.2026: in T2med „Annahme ohne Messauftrag“, Dokumente aus Praxisherz bei
+  Telefonbuch-Patienten direkt an T2med):** `PraxisherzGdt::senden` nimmt ohne Angabe den Arbeitsplatz der Person, die gerade arbeitet
+  (`PraxisherzModul::arbeitsplatz()`); nur im Hintergrund (ohne Seitenaufruf) geht das Ergebnis an den nächsten Agent. Die Gerätedateien hatten
+  `annahmeOhneMessauftrag` schon an. Ohne Auftrag senden nach Patientennummer: Dokumente, Telefon, Signatur, Sono, Fragebogen und jetzt auch die
+  Kasse (Kasse 2.3.4-beta.135). Nicht mit T2med geprüft.
+
+## 0.22.0-beta.324
+
+- **Start-ISO: Lizenzschlüssel im Browser (Wunsch des Nutzers 16.12.2026), wie bei der fertigen VM:** `iso.yml` holt die neueste Basis
+  (`vm/basis_holen.py`), `iso/bauen.sh` legt sie mit `BASIS_ORDNER` nach `/praxisherz/basis` auf die ISO (rund 30 MB mehr). Ein `late-command` der
+  Installation kopiert sie vom Startmedium (Bezeichnung CIDATA, sonst `/dev/sr0|sr1`) nach `/usr/share/praxisherz-iso/basis`; die Erstinstallation
+  läuft mit `--lokal` ohne Download und ohne Schlüssel. Findet sie die Basis nicht, fragt sie wie früher am Bildschirm. `iso.yml` baut auch nach jedem
+  Release-Lauf `core-v…` neu. **Nicht gebootet**; ob das Startmedium während der Installation (Laden von Ubuntu über `iso-url`) noch eingehängt werden
+  kann, ist nicht geprüft.
+
+## 0.22.0-beta.323
+
+- **GDT: Dateinamen waren vertauscht (Meldung des Nutzers mit einem echten Auftrag aus T2med):** T2med schreibt den Auftrag nach dem GDT-Schema
+  Empfänger + Absender als `<Kürzel>T2MD.gdt` (z. B. `PHFBT2MD.gdt`, in der Gerätedatei „Exportdatei“), das Ergebnis heißt `T2MD<Kürzel>.gdt`
+  („Importdatei“). Agent 2.10.0 suchte `T2MD<Kürzel>.gdt` und fand den Auftrag nie. Jetzt Agent **2.10.1** (holt sich der PC selbst), Sollzustand und
+  Ergebnisse mit den richtigen Namen; Ergebnisse bekommen erst Agents ab 2.10.1. Die Gerätedateien bleiben gleich (nicht neu importieren).
+- Geprüft mit dem echten Auftrag (Satz 6302, Zeichensatz 3): Patient, Geburtsdatum, Telefon und E-Mail werden gelesen. Rückweg (6310 mit PDF)
+  weiter nicht mit T2med geprüft, Agent nicht unter Windows.
+
+## 0.22.0-beta.322
+
+- **Fertige VM: Lizenzschlüssel im Browser statt beim ersten Start (Wunsch des Nutzers 16.12.2026).** Die OVA/VHDX bringt die neueste Basis
+  mit (`vm/basis_holen.py` im Workflow `vm.yml`, `BASIS_ORDNER` in `vm/bauen.sh` → `/usr/share/praxisherz-iso/basis`). Der erste Start fragt nur noch
+  das Wartungspasswort und installiert daraus ohne Download (`holen.py --lokal`; Prüfsumme und Signatur wie beim Download, unsigniert weiter nur nach
+  Warnung und Rückfrage). Den Schlüssel trägt die Praxis danach unter Einrichtung → Lizenz ein (21 Tage Frist, Hinweis auf jeder Seite). Die
+  mitgelieferten Dateien werden nach der Installation gelöscht. `vm.yml` baut zusätzlich nach jedem Release-Lauf eines Tags `core-v…` neu.
+  **Hinweis:** Die öffentlich ladbare VM enthält damit Praxisherz selbst (bisher nur das Erststart-Programm); genutzt werden darf es weiter nur mit Schlüssel.
+- **Erststart zeigte nach dem Schlüssel nichts mehr an (Meldung des Nutzers):** Warnungen und Fehler gingen über das Systemprotokoll auf die Konsole
+  und kamen erst nach der Rückfrage „Trotzdem installieren? (j/n)“ an – die Frage war verdeckt, der Server wartete still. Jetzt `StandardError=tty`
+  (VM und Start-ISO), Fortschritt am Bildschirm (Suchen, Download mit Prozent, Prüfen, Installation), bei Fehlern Hinweis auf den neuen Versuch und das Protokoll.
+- Start-ISO fragt den Schlüssel weiter beim ersten Start (sie lädt Praxisherz erst dann). Nicht in einer echten VM und nicht im Workflow geprüft
+  (der Bau läuft nur aus `main`).
+
+## 0.22.0-beta.321
+
+- **GDT-Weg in den Modulen (Schritt 2 von „Zugang je Modul“, Auftrag des Nutzers 16.12.2026):** Modulhilfe `\PraxisherzGdt` (**core_api 9**):
+  Auftrag von T2med (Satz 6302, Zeichensatz nach 9206) lesen, Kontext `gdt-<32 Hex>` 24 Stunden merken, Ergebnis an den Auftrag (`ablegen`) oder ohne
+  Auftrag nach Patientennummer (`senden`) als Datei in `/var/spool/praxisherz/arbeitsplatz/<modul>/gdt-<id>.json` (Ordner legt `verbindungen.py` bei
+  Weg GDT an, `t2med_zugang.ordner`). Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`. Angepasst: Kasse, Signatur, Sono, Fragebogen, Telefon, Dokumente.
+- Hinweg: Der Agent (**2.10.0**) schaut im Prozess des Symbols jede Sekunde in `C:\Praxisherz\GDT` nach `T2MD<Kürzel>.gdt`, nimmt die Datei, schickt sie
+  mit Kopf `X-Praxisherz-Weg: gdt` an `/starter/<modul>` und öffnet den Link (unter macOS beim Abfragen des Symbols, zusätzlich `--gdt`). Die Zuordnung
+  Datei → Aktion kommt im Sollzustand (`gdt.geraete`). `/_starter-pruefen/<modul>` lässt GDT-Aufrufe nur bei Weg GDT zu, FHIR-Aufrufe nur mit Aufruf.
+- Rückweg: Beim Abruf eines Agents ab 2.10.0 baut die Basis aus der Ergebnisdatei den Satz 6310 (CP-1252, Befundzeilen 6220, PDF über 6302–6305,
+  `T2medZugang::ergebnisAuftrag`) als Auftrag `gdt2`; der Agent schreibt PDF und `<Kürzel>T2MD.gdt`. Liegt die vorige Datei noch, wartet der Auftrag
+  und kommt nach 30 Sekunden wieder (höchstens einen Tag). Ergebnisse mit Arbeitsplatz gehen nur dorthin, sonst an den nächsten Agent.
+- Gerätedateien: „Alle Gerätedateien (ZIP)“ unter Einrichtung → T2med → Zugang je Modul (`GET /verwaltung/t2med/gdt/alle.zip`).
+- Modul-Dienste (PHP und die Hintergrunddienste von Kasse, Signatur, Fragebogen, Dokumente) dürfen in ihren Ergebnisordner schreiben.
+- **Nicht geprüft:** Import der Gerätedateien in T2med, Annahme der Sätze 6310 mit PDF, die Feldkennungen für Telefon/E-Mail (3618, 3626, 3619),
+  Agent unter Windows und macOS, VM. Nach dem Update `install.sh` nicht nötig; Modul-Dienste werden beim Modul-Update neu geschrieben.
+
+## 0.22.0-beta.320
+
+- **Zugang je Modul zu T2med (Wunsch des Nutzers 16.12.2026, Entwurf A):** neuer Reiter Einrichtung → T2med → „Zugang je Modul“ (`T2medZugang`,
+  `Web::t2medZugangTeil`). Je Modul genau ein Weg, hin und zurück: FHIR (mit Aufruf und/oder ohne Aufruf) oder GDT. „Ohne Aufruf“ nur mit Datum
+  der Freigabe durch T2med für dieses Modul (Vorgabe von T2med 15.12.2026); ohne Freigabe bekommt kein Modul mehr das Zugangstoken des Device Flow
+  (bisher bekamen es alle Module mit `t2med_geraet`, eingeschaltet wurde nur im Modul). Gespeichert und verteilt im root-Dienst
+  (`verbindungen.py`, Aktion `t2med-zugang`, `zugang_von`, `set_zugang`); Module bekommen `t2med_zugang`, bei GDT keine FHIR-Zugangsdaten.
+- Aufruf aus T2med je Modul abschaltbar: nginx prüft `/starter/<modul>` über `/_starter-pruefen/<modul>` (403, wenn der Aufruf aus ist),
+  Sollzustand und Arbeitsplatz-Paket ohne die Aktionen solcher Module. Nach dem Update `install.sh` nicht nötig; nginx schreibt die Basis selbst neu.
+- **GDT-Gerätedateien zum Import in T2med:** `GET /verwaltung/t2med/gdt/<aktion>.json` im Aufbau der Exporte aus der Geräteverwaltung von T2med
+  (je Einstieg ein Gerät; GDT-ID `PRAXHZ<xx>`, Kürzel `PH<xx>`, Dateien `T2MDPH<xx>.gdt`/`PH<xx>T2MD.gdt`, Ordner `C:\Praxisherz\GDT`, Satzart 6302,
+  „Programm läuft eigenständig“, Annahme ohne Messauftrag, Informationstyp Befund bzw. Sonographie). Feldwerte aus drei Exporten und Bildern des
+  Nutzers abgelesen; **der Import in T2med ist nicht geprüft**. Der GDT-Weg in den Modulen (Auftrag lesen, Ergebnis zurück) folgt.
+- Nicht auf der VM, nicht mit echtem T2med geprüft.
+
+## 0.22.0-beta.319
+
+- Aufgaben 0.1.0-beta.40 (Wochenraster, Zeitfenster, Pflicht/optional): Test `modules/tasks/tests/einteilung.php` in `tests/run-all.sh`, Suchziele
+  Wochenraster, Neue Aufgabe und Zeitfenster in der Seitenleiste, „Neu in Praxisherz“. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.318
 
 - **Deep Link mit `${fhirBasisUrl}` (kleines f):** T2med setzt nur diese Schreibweise ein; mit `${FHIRBasisUrl}` aus dem Integrationsleitfaden bleibt der Platzhalter stehen und T2med meldet „Der Drittanbieter … konnte nicht aufgerufen werden“ (am T2med-Demo geprüft). Die angezeigten Deep Links und Hilfetexte schreiben jetzt `fhirBasisUrl`; der Starter versteht weiter beide Schreibweisen.

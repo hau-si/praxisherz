@@ -78,7 +78,7 @@ final class Geraete {
 
     /** Arbeitsplatz (aus $k->arbeitsplatz()) einem Gerät zuordnen; ein Arbeitsplatz gehört zu höchstens einem Gerät. */
     public static function platzZuordnen(int $id, array $platz): void {
-        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', (string)($platz['id'] ?? ''))) throw new \InvalidArgumentException('Dieser PC ist kein Arbeitsplatz von Praxisherz (Mein Konto → Mein Arbeitsplatz).');
+        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', (string)($platz['id'] ?? ''))) throw new \InvalidArgumentException('Dieser PC ist nicht als Arbeitsplatz erkannt: Praxisherz einmal über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste; Mein Konto → Mein Arbeitsplatz).');
         if (!self::eins($id)) throw new \InvalidArgumentException('Gerät nicht gefunden.');
         self::platzLoesen((string)$platz['id']);
         self::wahlPlatzLoesen((string)$platz['id']);
@@ -107,7 +107,7 @@ final class Geraete {
 
     /** Diesen Arbeitsplatz ohne Vorwahl führen; eine Zuordnung zu einem Gerät endet damit. */
     public static function wahlPlatzSetzen(array $platz): void {
-        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', (string)($platz['id'] ?? ''))) throw new \InvalidArgumentException('Dieser PC ist kein Arbeitsplatz von Praxisherz (Mein Konto → Mein Arbeitsplatz).');
+        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/D', (string)($platz['id'] ?? ''))) throw new \InvalidArgumentException('Dieser PC ist nicht als Arbeitsplatz erkannt: Praxisherz einmal über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste; Mein Konto → Mein Arbeitsplatz).');
         self::platzLoesen((string)$platz['id']);
         $l = array_values(array_filter(self::wahlPlaetze(), static fn($x) => $x['id'] !== $platz['id']));
         $l[] = ['id' => (string)$platz['id'], 'name' => mb_substr((string)($platz['name'] ?? ''), 0, 60)];

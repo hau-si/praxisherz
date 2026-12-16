@@ -262,6 +262,43 @@ func TestGDTAuftrag(t *testing.T) {
 	}
 }
 
+// Liegt die vorige Aufrufdatei noch (T2med hat sie nicht übernommen), wird sie entfernt und neu angelegt statt überschrieben.
+func TestGDTAufrufHaengt(t *testing.T) {
+	AufrufPause = 0
+	dir := t.TempDir()
+	p := &testPlattform{ordner: dir}
+	a := &Agent{Ordner: dir, Plattform: p}
+	ordner := p.GDTOrdner()
+	os.MkdirAll(ordner, 0o775)
+	alt := filepath.Join(ordner, "AUFRUFi.gdt")
+	os.WriteFile(alt, []byte("alt"), 0o664)
+	if ok, text := a.gdtSchreiben("AUFRUFi.gdt", "neu"); !ok {
+		t.Fatal(text)
+	}
+	if b, _ := os.ReadFile(alt); string(b) != "neu" {
+		t.Fatalf("Inhalt %q", b)
+	}
+	// Aufräumen: nur Aufrufdateien, nur alte
+	vor := time.Now().Add(-time.Minute)
+	for _, n := range []string{"AUFRUFi.gdt", "AUFRUFi.gdt.tmp", "T2MDPHDK.gdt", "PHSOT2MD.gdt"} {
+		os.WriteFile(filepath.Join(ordner, n), []byte("x"), 0o664)
+		os.Chtimes(filepath.Join(ordner, n), vor, vor)
+	}
+	os.WriteFile(filepath.Join(ordner, "AUFRUFj.gdt"), []byte("x"), 0o664) // frisch
+	weg := aufrufeAufraeumen(ordner, time.Now())
+	if len(weg) != 2 {
+		t.Fatalf("entfernt: %v", weg)
+	}
+	for _, n := range []string{"T2MDPHDK.gdt", "PHSOT2MD.gdt", "AUFRUFj.gdt"} {
+		if _, err := os.Stat(filepath.Join(ordner, n)); err != nil {
+			t.Fatalf("%s darf bleiben", n)
+		}
+	}
+	if aufrufeAufraeumen("", time.Now()) != nil {
+		t.Fatal("ohne Ordner nichts")
+	}
+}
+
 func TestSelbstaktualisierung(t *testing.T) {
 	ts := neuerTestServer(t, []byte("Programm Fassung 2"))
 	dir := agentOrdner(t, ts)

@@ -177,6 +177,7 @@ final class Dokumente {
         $buch = !$leer && ($p['quelle'] ?? '') === 'telefonbuch' && $nummer !== '';
         self::setzen($id, ['p_nachname' => $nach, 'p_vorname' => $vor, 'p_geb' => self::datum($geb), 'p_nummer' => $nummer, 'p_pid' => '', 'p_stand' => $leer ? '' : ($buch ? 'telefonbuch' : 'hand'), 'p_treffer' => '']);
         self::vermerken($id, $wer, $leer ? 'Patient entfernt' : ($buch ? 'Patient aus dem Telefonbuch gewählt' : 'Patient von Hand eingetragen'));
+        if (!$leer && !$buch && $nummer === '') Telefonbuch::ergaenzen($id);
     }
 
     public static function patientName(array $d): string { return trim($d['p_nachname'] . ($d['p_vorname'] !== '' ? ', ' . $d['p_vorname'] : '')); }

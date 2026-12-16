@@ -52,6 +52,8 @@ $max = ['id' => 'p-4711', 'nummer' => '004711', 'vorname' => 'Max', 'nachname' =
 // --- Ressourcen für T2med: Aufbau wie in den anderen Modulen ---
 $r = Fhir::dokumentRessource('ctx-1', dk_text_pdf([['Test']]), 'Krankenhausbrief Klinikum Beispielstadt 08.12.2026', 1796000000);
 check($r['resourceType'] === 'DocumentReference' && ($r['content'][0]['attachment']['contentType'] ?? '') === 'application/pdf', 'DocumentReference');
+$r2 = Fhir::dokumentRessource('ctx-1', dk_text_pdf([['Test']]), 'FA Neurologie: Kopfschmerz', 1796000000);
+check($r2['description'] === 'FA Neurologie: Kopfschmerz' && ($r2['content'][0]['attachment']['title'] ?? '') === 'FA Neurologie: Kopfschmerz', 'Titel lesbar in description und attachment.title');
 $e = Fhir::eintragRessource('ctx-1', 'n', "Zeile 1\nZeile 2", 1796000000);
 check($e['type'] === 'transaction' && $e['entry'][0]['resource']['valueString'] === "Zeile 1\nZeile 2" && $e['entry'][0]['resource']['extension'][0]['valueString'] === 'n', 'Akteneintrag');
 
@@ -274,6 +276,35 @@ Dokumente::setzen($idScan, ['status' => 'lesen']);
 Ki::lauf($k);
 check(Dokumente::eins($idScan)['p_stand'] === 'gefunden' && Dokumente::eins($idScan)['p_pid'] === 'p-4711', 'nach dem Lesen in T2med gefunden');
 
+// --- Patientennummer aus dem Telefonbuch (Datei des Moduls Telefon im Austauschordner, nur Prüfwerte) ---
+require_once dirname(__DIR__, 2) . '/telefon/src/Buchindex.php';
+foreach ([['von Muster-Probe', 'José Peter', '1980-02-29'], ['Müßig', 'Jörg', '1999-12-31'], ['', 'Max', '1970-04-01'], ['Mustermann', '', 'kein Datum']] as [$n, $v, $g]) {
+    check(PraxisherzDokumente\Telefonbuch::norm("$n $v") === PraxisherzTelefon\Buchindex::norm("$n $v") && PraxisherzDokumente\Telefonbuch::schluessel($n, $g) === PraxisherzTelefon\Buchindex::schluessel($n, $g)
+        && PraxisherzDokumente\Telefonbuch::vor($v) === PraxisherzTelefon\Buchindex::vor($v), "Prüfwerte gleich wie im Modul Telefon: $n");
+}
+mkdir("$dir/fax/telefonbuch", 0700, true);
+$ix = new PDO("sqlite:$dir/fax/telefonbuch/index.sqlite");
+$ix->exec('CREATE TABLE p (k TEXT NOT NULL, v TEXT NOT NULL, n TEXT NOT NULL)');
+foreach ([['Beispiel', 'Lena', '2001-05-05', '501'], ['Beispiel', 'Lara', '2001-05-05', '502'], ['Probe', 'Erika', '1960-01-01', '601'], ['Probe', 'Erika', '1960-01-01', '602'], ['von Muster', 'Jonas', '1990-03-03', '701']] as [$n, $v, $g, $nr]) {
+    foreach (PraxisherzTelefon\Buchindex::schluessel($n, $g) as $kk) $ix->prepare('INSERT INTO p VALUES (?, ?, ?)')->execute([$kk, PraxisherzTelefon\Buchindex::vor($v), $nr]);
+}
+$ix = null;
+check(PraxisherzDokumente\Telefonbuch::nummer('Beispiel', 'Lena', '2001-05-05') === '501' && PraxisherzDokumente\Telefonbuch::nummer('Beispiel', 'Lara Marie', '2001-05-05') === '502', 'Zwillinge über den Vornamen getrennt');
+check(PraxisherzDokumente\Telefonbuch::nummer('Probe', 'Erika', '1960-01-01') === '' && PraxisherzDokumente\Telefonbuch::nummer('Beispiel', '', '2001-05-05') === '' && PraxisherzDokumente\Telefonbuch::nummer('Beispiel', 'Lena', '2001-05-06') === '', 'mehrdeutig, ohne Vorname oder anderes Datum: keine Nummer');
+check(PraxisherzDokumente\Telefonbuch::nummer('Muster', 'Jonas', '1990-03-03') === '701' && PraxisherzDokumente\Telefonbuch::nummer('VON MUSTER', 'jonas', '1990-03-03') === '701', 'Namensvorsatz und Schreibweise');
+$idTb = Dokumente::anlegen('upload', dk_text_pdf([['Befundbericht Telefonbuch-Probe 2026']]), 'tb.pdf');
+Dokumente::patientSpeichern($idTb, ['nachname' => 'Beispiel', 'vorname' => 'Lena', 'geburtsdatum' => '05.05.2001'], 'Anna Muster');
+check(Dokumente::eins($idTb)['p_nummer'] === '501' && Dokumente::eins($idTb)['p_stand'] === 'hand', 'von Hand eingetragen: Nummer aus dem Telefonbuch ergänzt');
+Dokumente::patientSpeichern($idTb, ['nachname' => 'Probe', 'vorname' => 'Erika', 'geburtsdatum' => '01.01.1960'], 'Anna Muster');
+check(Dokumente::eins($idTb)['p_nummer'] === '', 'mehrdeutig: keine Nummer');
+Dokumente::setzen($idTb, ['p_stand' => 'ki', 'p_nachname' => 'Beispiel', 'p_vorname' => 'Lara', 'p_geb' => '2001-05-05', 'p_nummer' => '']);
+$fhir->treffer = [];
+check(Akte::zuordnen($k, $idTb) === 'unbekannt' && Dokumente::eins($idTb)['p_nummer'] === '502', 'Suche ergänzt die Nummer vor T2med');
+unlink("$dir/fax/telefonbuch/index.sqlite");
+Dokumente::setzen($idTb, ['status' => 'papierkorb']);
+Dokumente::loeschen($idTb);
+$fhir->treffer = [$max];
+
 // --- Vidieren: Dringendes liegt von selbst bei den Ärzten, Vorlage an eine Person, Vermerk ---
 check(array_column(Dokumente::aerzte($personen), 'login') === ['erika', 'hans'], 'wer vidieren darf');
 $zuVidieren = array_column(Dokumente::liste('vidieren', '', 'erika'), 'id');
@@ -323,6 +354,31 @@ Akte::ablegen($k, $idScan, false, 'Anna Muster');
 check(count($fhir->eintraege) === 2 && count($fhir->dokumente) === 3, 'ohne Haken kein Eintrag');
 unlink("$dir/zugang/dokumente.json");
 check(str_contains(wirft(fn() => Akte::ablegen($k, $idFax, false, 'Anna Muster'), 'abgemeldet'), 'nicht bei T2med angemeldet'), 'ohne Anmeldung keine Ablage');
+
+// --- GDT-Weg: Ablage nur an den PC dieses Browsers, nie an irgendeinen ---
+mkdir("$dir/gdt-erg", 0770);
+$vb = json_decode((string)file_get_contents("$dir/verbindungen/dokumente.json"), true);
+$vb['t2med_zugang'] = ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'ordner' => "$dir/gdt-erg"];
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode($vb));
+$gdtModul = fn(?array $platz) => new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_ROLLE' => 'admin']
+    + ($platz !== null ? ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode($platz))] : []), "$dir/verbindungen", "$dir/schluessel");
+$faxVorher = Dokumente::eins($idFax);
+Dokumente::setzen($idFax, ['p_stand' => 'gefunden', 'p_pid' => 'gdt', 'p_nummer' => '4711', 'p_nachname' => 'Beispiel', 'p_vorname' => 'Jonas', 'p_geb' => '1950-03-02']);
+check(Akte::gdt($gdtModul(null)), 'GDT-Weg gewählt');
+check(str_contains(wirft(fn() => Akte::ablegen($gdtModul(null), $idFax, false, 'Anna Muster', null, true), 'ohne Arbeitsplatz'), 'Mein Arbeitsplatz'), 'ohne bekannten PC keine Ablage');
+check(str_contains(wirft(fn() => Akte::ablegen($gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => false]), $idFax, false, 'Anna Muster', null, true), 'Agent aus'), 'meldet sich nicht'), 'Agent nicht verbunden: keine Ablage');
+check(Dokumente::eins($idFax)['status'] === 'offen' && glob("$dir/gdt-erg/gdt-*.json") === [], 'Dokument bleibt offen, nichts unterwegs');
+Akte::ablegen($gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => true]), $idFax, false, 'Anna Muster', null, true);
+$erg = glob("$dir/gdt-erg/gdt-*.json");
+$j = json_decode((string)file_get_contents($erg[0] ?? ''), true);
+$fd = Dokumente::eins($idFax);
+check(count($erg) === 1 && $j['platz'] === str_repeat('ab', 8) && $j['patient']['nummer'] === '4711' && $j['pdf'] !== '', 'Auftrag an genau diesen PC');
+check($j['titel'] === mb_substr(Dokumente::titel($fd), 0, \PraxisherzGdt::TITEL_MAX) && $j['text'] === Dokumente::titel($fd), 'Titel auch als Befundzeile (ohne Eintrag)');
+check($fd['status'] === 'erledigt' && str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'an den PC „Empfang“'), 'Verlauf nennt den PC');
+unlink($erg[0]);
+Dokumente::setzen($idFax, array_intersect_key($faxVorher, array_flip(['status', 'abgelegt', 'abgelegt_von', 'erledigt', 'erledigt_von', 'dok_ok', 'eintrag_ok', 'fehler', 'p_stand', 'p_pid', 'p_nummer', 'p_nachname', 'p_vorname', 'p_geb'])));
+unset($vb['t2med_zugang']);
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode($vb));
 
 // --- Aufgaben ---
 Dokumente::aufgabeNeu($idFax, "Heim anrufen,\nHausbesuch eintragen", 'anna', date('Y-m-d', time() - 86400), $anna, $personen);
@@ -427,10 +483,11 @@ Wissen::regelLoeschen($id2);
 check(count(Wissen::regeln()) === 1, 'Regel gelöscht');
 // eArztbrief-Vorgabe geht vor Gelerntem
 $e1 = Dokumente::anlegen('kim', dk_text_pdf([['Arztbrief Neurologie fuer Max Mustermann geboren 01.02.1950 mit Verlauf und Empfehlung.']]), 'labor@example.org');
-Dokumente::setzen($e1, ['vorgabe' => json_encode(PraxisherzDokumente\Post::brief(['absender' => "Neurologie Beispielstadt\n", 'datum' => '2026-12-10', 'betreff' => 'Arztbrief', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1950-02-01']]))]);
+Dokumente::setzen($e1, ['vorgabe' => json_encode(PraxisherzDokumente\Post::brief(['absender' => "Neurologie Beispielstadt\n", 'datum' => '2026-12-10', 'betreff' => 'E-Arztbrief zu Max Mustermann 01.02.1950', 'patient' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1950-02-01']]))]);
 Dokumente::angabenSpeichern($f3, ['art' => 'facharzt', 'absender' => 'Labor per KIM', 'kurz' => '', 'datum' => '', 'betreff' => '', 'zusammenfassung' => ''], 'Anna Muster');
 Verarbeitung::aufbereiten($e1);
 $d = Dokumente::eins($e1);
+check($d['betreff'] !== 'E-Arztbrief zu Max Mustermann 01.02.1950' && !array_key_exists('betreff', json_decode((string)$d['vorgabe'], true)), 'Titel des eArztbriefs wird nicht Betreff');
 check($d['absender'] === 'Neurologie Beispielstadt' && $d['datum'] === '2026-12-10' && $d['art'] === 'facharzt' && $d['p_nachname'] === 'Mustermann' && $d['p_geb'] === '1950-02-01' && $d['p_stand'] === 'ki', 'eArztbrief: Absender, Datum, Patient aus der Datei: ' . json_encode([$d['absender'], $d['datum'], $d['art'], $d['p_nachname']]));
 // … und gleich in T2med gesucht (Dienst mit Netz), ohne auf die KI zu warten; nur Briefe, nur einmal
 $fhir->suchen = [];

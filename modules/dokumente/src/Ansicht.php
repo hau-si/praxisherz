@@ -217,7 +217,7 @@ final class Ansicht {
         $mehr = '';
         if ($status !== 'papierkorb' && $d['p_stand'] === 'ki' && in_array('patient', Dokumente::unsicher($d), true)) $mehr .= '<span class="tag warn" title="Die KI war sich beim Patienten nicht sicher. Bitte mit dem Dokument vergleichen.">bitte prüfen</span>';
         $suchen = $darf && Akte::an() && $d['p_nachname'] !== '' && $d['p_geb'] !== '' && $d['p_stand'] !== 'gefunden';
-        if ($suchen && $hindernis === '') $mehr .= self::form('patient-suchen', $id, '<button class="button ' . ($d['p_stand'] === 'mehrdeutig' ? 'secondary' : 'primary') . ' mit-icon">' . self::ico('suche') . 'In T2med suchen</button>', 'inline');
+        if ($suchen && $hindernis === '') $mehr .= self::form('patient-suchen', $id, '<button class="button ' . ($d['p_stand'] === 'mehrdeutig' ? 'secondary' : 'primary') . ' mit-icon">' . self::ico('suche') . (Akte::gdt($k) ? 'Für T2med übernehmen' : 'In T2med suchen') . '</button>', 'inline');
         $auf = $name === '' && $d['art'] !== 'werbung' && in_array($status, ['offen', 'vidiert'], true);
         if ($darf) $mehr .= '<button type="button" class="button secondary mit-icon" data-dk-pkauf aria-expanded="' . ($auf ? 'true' : 'false') . '">' . self::ico('bearbeiten') . ($name === '' ? 'Patient eintragen' : 'Patient ändern') . '</button>';
         // Mülltonne rechts: Patient vom Dokument nehmen (leeres Formular „patient“ = entfernt; danach kann neu gewählt werden)
@@ -407,7 +407,7 @@ final class Ansicht {
                 $hindernis = Akte::hindernis($k);
                 $passt = $d['p_stand'] === 'gefunden' && !(int)$d['dok_ok'] ? Wissen::patientPasst($d) : '';
                 $geht = $hindernis === '' && $d['p_stand'] === 'gefunden';
-                $o .= $auf('senden', (int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte', self::form('ablegen', $id, '<label class="dk-haken"><input type="checkbox" name="eintrag" value="1"' . (Speicher::wert('eintrag') === '1' ? ' checked' : '') . '> mit Eintrag der Zusammenfassung ' . self::hilfe('Zusätzlich zum Dokument schreibt Praxisherz einen Karteieintrag mit Titel, Zusammenfassung und dem Vermerk der Ärztin oder des Arztes.') . '</label>'
+                $o .= $auf('senden', (int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte', self::form('ablegen', $id, '<label class="dk-haken"><input type="checkbox" name="eintrag" value="1"' . (Speicher::wert('eintrag') === '1' ? ' checked' : '') . '> mit KI-Zusammenfassung im Eintrag ' . self::hilfe('Mit Haken steht im Karteieintrag zum Dokument der Titel, die ganze Zusammenfassung der KI, erkannte Diagnosen, Medikation und Aufgaben sowie der Vermerk der Ärztin oder des Arztes. Ohne Haken: per GDT nur der Titel, per FHIR kein Eintrag.') . '</label>'
                     . ($geht && $passt !== '' ? '<label class="dk-haken"><input type="checkbox" name="trotzdem" value="1" required> Der Patient stimmt – ich habe das Dokument geprüft</label>' : '')
                     . '<button class="button primary mit-icon"' . ($geht ? '' : ' disabled') . '>' . self::ico('senden') . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die T2med-Akte legen') . '</button>'
                     . ($geht ? '' : '<p class="dk-klein">' . dk_h($hindernis !== '' ? $hindernis : 'Erst den Patienten in T2med zuordnen.') . '</p>'), 'dk-ablegen'), $geht ? 'primary' : 'secondary');
@@ -642,7 +642,9 @@ final class Ansicht {
                 . 'Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.</p>')
             . self::einstForm('ki', '<h3>Dokumente erfassen mit</h3>' . $anbieter
                 . self::haken('nur_lokal', 'Nur KI im Praxisnetz erlauben', (bool)$ki['nur_lokal'], 'Eingeschaltet lässt sich für Dokumente kein externer Anbieter wählen; ein schon gewählter wird nicht mehr benutzt. Kein Text eines Dokuments verlässt dann die Praxis.')
-                . self::feld('Anderes Modell für diese Aufgabe (freiwillig; leer = das Modell des Anbieters)', 'modell', (string)$ki['modell'], 'maxlength="80"')
+                . self::feld('Anderes Modell für diese Aufgabe (freiwillig)', 'modell', (string)$ki['modell'], 'maxlength="80" list="dk-ki-modelle"')
+                . (method_exists(\PraxisherzModul::class, 'kiVorschlagsliste') ? \PraxisherzModul::kiVorschlagsliste('dk-ki-modelle', 'text')
+                    . '<p class="dk-klein">' . dk_h(\PraxisherzModul::kiLeerText('lang')) . '</p>' : '<p class="dk-klein">Leer = das Modell des Anbieters.</p>')
                 . '<details class="dk-prompt"><summary>Anweisung an die KI ansehen und ändern</summary><label class="dk-feld"><span>Anweisung (Prompt)' . ($ki['prompt'] !== '' ? ' <span class="tag warn">geändert</span>' : ' <span class="tag">Vorgabe</span>') . '</span>'
                 . '<textarea name="prompt" rows="16" maxlength="' . Ki::PROMPT_MAX . '" spellcheck="false">' . dk_h($ki['prompt'] !== '' ? (string)$ki['prompt'] : Ki::PROMPT) . '</textarea></label>'
                 . '<p class="dk-klein">Die Feldnamen in Anführungszeichen ("art", "kurz", "betreff" …) und die Werte der Art müssen so bleiben, sonst kann Praxisherz die Antwort nicht lesen. '
@@ -660,7 +662,7 @@ final class Ansicht {
             . 'Das braucht die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med) und die Freigabe dieser Funktion durch T2med.</p>'
             . ($hindernis !== '' ? '<p class="error">' . dk_h($hindernis) . '</p>' : '')
             . self::einstForm('t2med', self::haken('t2med', 'Patienten in T2med suchen und Dokumente in die Akte legen', Akte::an())
-                . self::haken('eintrag', 'Haken „mit Eintrag der Zusammenfassung“ vorwählen', $w('eintrag'))
+                . self::haken('eintrag', 'Haken „mit KI-Zusammenfassung im Eintrag“ vorwählen', $w('eintrag'))
                 . self::haken('auto_ablage', 'Vidierte Dokumente von selbst in die Akte legen', $w('auto_ablage'), 'Nur wenn alles eindeutig ist: Das Dokument wurde vorgelegt und ohne Vermerk vidiert, der Patient ist in T2med gefunden, Name und Geburtsdatum stehen im Text, die KI war sich bei Absender und Datum sicher und es gibt keine offene Aufgabe. Alles andere bleibt bei der Anmeldung.')
                 . self::feld('Kürzel des Karteieintrags', 'kuerzel', Speicher::wert('kuerzel'), 'maxlength="12"') . '<p class="dk-klein">Das Kürzel muss ein Karteikartentyp von T2med sein (z. B. „n“ für Notiz), sonst steht der Eintrag unter „Sonstige“.</p>'
                 . '<button class="button secondary">Speichern</button>') . '</div></details>';

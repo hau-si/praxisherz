@@ -76,6 +76,23 @@ final class Start {
         return ['url' => 'https://' . $host . sg_basis() . '/#launch=' . $code . '&m=signatur'];
     }
 
+    /**
+     * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient steht in der Datei, kein Abruf aus T2med. Der Kontext „gdt-…“ führt das
+     * Ergebnis später an denselben Auftrag zurück (Ablage::lauf).
+     */
+    public static function ausGdt(\PraxisherzModul $k, array $eingabe, string $host, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
+        $g = \PraxisherzGdt::anlegen($k, Speicher::$data, $eingabe, $jetzt);
+        $p = $g['patient'];
+        $code = bin2hex(random_bytes(32));
+        $pdo = Speicher::pdo();
+        $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
+        $pdo->prepare("INSERT INTO starts (hash, patient, geburtsdatum, kontext, bis, laedt, telefon, email, adresse, vorname, nachname, geschlecht, pid, nummer) VALUES (?, ?, ?, ?, ?, 0, ?, ?, '', ?, ?, ?, '', ?)")
+            ->execute([hash('sha256', $code), $p['name'], $p['geburtsdatum'], $g['kontext'], $jetzt + self::GUELTIG, $p['telefon'], $p['email'], $p['vorname'], $p['nachname'], $p['geschlecht'], $p['nummer']]);
+        return ['url' => 'https://' . $host . sg_basis() . '/#launch=' . $code . '&m=signatur'];
+    }
+
     /** Einmal einlösen (löscht den Code); null, wenn unbekannt, abgelaufen oder schon benutzt. */
     public static function einloesen(string $code, ?int $jetzt = null): ?array {
         if (!preg_match('/^[0-9a-f]{64}$/D', $code)) return null;

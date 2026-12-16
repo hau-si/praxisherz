@@ -1,5 +1,26 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.41
+
+- Hinweise „PC nicht als Arbeitsplatz erkannt“ verweisen auf die Erkennung über den Agent (Basis beta.337) statt auf die Auswahl von Hand.
+
+## 0.1.0-beta.40
+
+- **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.39
+
+- **Einstieg „Sono: Archiv des Patienten“ entfernt** (`aktion=sono-archiv`, Wunsch des Nutzers 16.12.2026): Das Archiv öffnet der Knopf auf „Neue Untersuchung“ nach dem Aufruf „Sono“. Nicht mit T2med geprüft.
+
+## 0.1.0-beta.38
+
+- **Knopf „Archiv des Patienten“** auf der Seite „Neue Untersuchung“, wenn ein Patient gewählt ist (`Ansicht::archivZiel`, auch für den Aufruf „Archiv“). Auf dem GDT-Weg gibt es dafür kein eigenes Gerät mehr, „Sono“ genügt (Wunsch des Nutzers 16.12.2026). Nicht mit T2med, nicht auf der VM geprüft.
+
+## 0.1.0-beta.37
+
+- **GDT-Weg zu T2med:** Steht Sono auf GDT, öffnen die GDT-Geräte in T2med Sono mit dem Patienten (`Start::ausGdt`). Beim Abschließen geht der Befund (Text mit Diagnosen und Procedere als Zeilen, PDF als Anhang) als GDT-Ergebnis zurück (`Uebertragung::gdtSenden`). Diagnosen gehen bei GDT nur als Text, nicht als eigene Diagnose in T2med.
+- Braucht Basis 0.22.0-beta.321 (core_api 9) und den Agent 2.10.0. Nur mit Tests geprüft, nicht mit T2med, nicht unter Windows, nicht auf der VM.
+
 ## 0.1.0-beta.36
 
 - **Aufruf aus T2med über `praxisherz://?aktion=sono`, `sono-archiv` und `sono-schnell-1` bis `-3` (Rückmeldung von T2med vom 15.12.2026)** statt eigener Schemata; Bezeichnungen der Schnellstarts neutral. Braucht Basis 0.22.0-beta.316. Nur mit Tests geprüft.

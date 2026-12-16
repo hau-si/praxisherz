@@ -305,7 +305,8 @@ final class Post {
     /** Angaben aus einem eArztbrief prüfen (kommen aus einer fremden Datei). */
     public static function brief(array $b): array {
         $p = is_array($b['patient'] ?? null) ? $b['patient'] : [];
-        return ['absender' => self::zeile($b['absender'] ?? '', 120), 'datum' => Dokumente::datum(self::zeile($b['datum'] ?? '', 10)), 'betreff' => self::zeile($b['betreff'] ?? '', Dokumente::BETREFF_MAX),
+        // Den Titel des Briefs („E-Arztbrief zu <Name> …“) nicht übernehmen: den Betreff schreibt die KI.
+        return ['absender' => self::zeile($b['absender'] ?? '', 120), 'datum' => Dokumente::datum(self::zeile($b['datum'] ?? '', 10)),
             'patient' => ['vorname' => self::zeile($p['vorname'] ?? '', 80), 'nachname' => self::zeile($p['nachname'] ?? '', 80), 'geburtsdatum' => Dokumente::datum(self::zeile($p['geburtsdatum'] ?? '', 10))]];
     }
 

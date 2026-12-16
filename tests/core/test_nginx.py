@@ -120,14 +120,14 @@ class Vorlage(unittest.TestCase):
         reg['modules'][1]['starters'] = [{'aktion': 'kasse', 'label': 'Kasse'}]
         conf = nginx.render(HOSTS, reg)
         b = block(conf, 'location = /starter/kasse {')
-        self.assertIn('auth_request /_starter-pruefen;', b)
+        self.assertIn('auth_request /_starter-pruefen/', b)
         self.assertIn('limit_except POST { deny all; }', b)
         self.assertIn('fastcgi_param PRAXISHERZ_STARTER_GEPRUEFT 1;', b)
         self.assertIn('fastcgi_param PRAXISHERZ_OEFFENTLICH starter;', b)
         self.assertNotIn('PRAXISHERZ_BENUTZER', b)
-        p = block(conf, 'location = /_starter-pruefen {')
+        p = block(conf, 'location ^~ /_starter-pruefen/ {')
         self.assertIn('internal;', p)
-        self.assertIn('fastcgi_param REQUEST_URI /_starter-pruefen;', p)
+        self.assertIn('fastcgi_param REQUEST_URI $uri;', p)
         self.assertNotIn('location = /starter/', nginx.render(HOSTS, registry()))      # ohne Startkontexte kein Ort
         reg['modules'][0]['starters'] = [{'aktion': 'b', 'label': 'B'}]   # HTTP-Modul
         with self.assertRaises(nginx.Fehler):

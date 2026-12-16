@@ -166,10 +166,39 @@ final class Uebertragung {
 
     /** Kann diese Untersuchung jetzt an T2med gehen? '' = ja, sonst der Grund in Worten. */
     public static function hindernis(\PraxisherzModul $k, array $s, ?int $jetzt = null): string {
+        if (self::gdt($k)) {
+            // Zugang „GDT“: an den Auftrag aus T2med (gleicher Patient) oder ohne Auftrag nach Patientennummer
+            if (\PraxisherzGdt::istKontext((string)$s['kontext']) && Start::patient((string)$s['kontext'], $jetzt) !== null) return self::hindernisAkte($s, $jetzt);
+            return trim((string)$s['nummer']) !== '' && trim((string)$s['nachname']) !== '' ? ''
+                : 'Ohne Patientennummer geht der Befund nicht per GDT an T2med. Bitte in T2med beim Patienten das Gerät „Praxisherz Sono“ aufrufen.';
+        }
         $grund = self::hindernisAkte($s, $jetzt);
         // fehlt nur der (gültige) Aufruf aus der Akte, geht es auch über die Anmeldung ohne Aufruf aus der Akte
         if ($grund !== '' && !str_contains($grund, 'anderen Patienten') && self::ohneAkte($k, $s) !== null) return '';
         return $grund;
+    }
+
+    /** Ist der Zugang „GDT“ gewählt (Einrichtung → T2med → Zugang je Modul)? */
+    public static function gdt(\PraxisherzModul $k): bool { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k); }
+
+    /**
+     * Zugang „GDT“: Befund (Text mit Diagnosen und Procedere) und PDF als Ergebnis des Geräts; die Bilder gehen nicht mit.
+     * Nie doppelt: dok_ok wie bei FHIR.
+     */
+    private static function gdtSenden(\PraxisherzModul $k, array $s, array $befund, string $pdf, int $id, ?int $jetzt): void {
+        if ((int)$s['dok_ok']) return;
+        $zeit = (int)($s['bilder_zeit'] ?: $s['erstellt']);
+        $text = Bausteine::text($s['art'], $befund);
+        $mehr = self::offen($s, $befund);
+        $akte = Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit), true, true);
+        foreach ($mehr['diagnosen'] as $d) $akte .= "\nDiagnose: " . $d['icd'] . ' ' . ($d['text'] ?? '');
+        if ($mehr['procedere'] !== '') $akte .= "\nProcedere: " . $mehr['procedere'];
+        $patient = ['nummer' => (string)$s['nummer'], 'nachname' => (string)$s['nachname'], 'vorname' => (string)$s['vorname'],
+            'geburtsdatum' => (string)(Studien::datum((string)$s['geburtsdatum']) ?? ''), 'geschlecht' => ['m' => 'male', 'w' => 'female', 'd' => 'other'][(string)($s['geschlecht'] ?? '')] ?? 'unknown'];
+        \PraxisherzGdt::zurueck($k, Speicher::$data, (string)$s['kontext'], $patient, 'sono', $akte, $pdf, $text['titel'] . ' ' . date('d.m.Y', $zeit), '', $jetzt);
+        Speicher::pdo()->prepare('UPDATE studien SET dok_ok = 1 WHERE id = ?')->execute([$id]);
+        $merken = Speicher::pdo()->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, ?, ?, ?, ?, ?)');
+        foreach ($mehr['diagnosen'] as $d) $merken->execute([$id, self::patientKennung($s), 'dx', $d['icd'], $d['rel'], $jetzt ?? time()]);
     }
 
     /** Hindernis allein nach dem Aufruf aus der Akte (Kontext). */
@@ -195,7 +224,16 @@ final class Uebertragung {
         $s['uebertragen_von'] = $wer;
         $pdf = self::pdf($k, $s, $befund);
         $pdo = Speicher::pdo();
-        if ($t2med) {
+        if ($t2med && self::gdt($k)) {
+            $grund = self::hindernis($k, $s, $jetzt);
+            if ($grund !== '') throw new \RuntimeException($grund);
+            try {
+                self::gdtSenden($k, $s, $befund, $pdf, $id, $jetzt);
+            } catch (\Throwable $e) {
+                $pdo->prepare('UPDATE studien SET fehler = ? WHERE id = ?')->execute([mb_substr($e->getMessage(), 0, 300), $id]);
+                throw new \RuntimeException($e->getMessage());
+            }
+        } elseif ($t2med) {
             $grund = self::hindernis($k, $s, $jetzt);
             if ($grund !== '') throw new \RuntimeException($grund);
             $token = self::hindernisAkte($s, $jetzt) === '' ? Start::token($k, $s['kontext'], $jetzt) : null;

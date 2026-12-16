@@ -137,6 +137,24 @@ try {
     [$x, $xb] = visit($app3);
     check($app3->state($x, $xb)['letter']['enabled'] === false, 'Versand ohne Einstellung angeboten');
     rejects(fn() => $app3->invoiceLetter($x, ['invoice_id' => str_repeat('a', 32)]), 'Versand bei ausgeschalteter Funktion', 409);
+    // Monatsgrenze aus der Basis: Warnung ab 50 % und bei 100 % per E-Mail (je einmal), danach kein Live-Versand mehr; Testmodus zählt nicht.
+    $v = values(['mode' => 'live', 'grenze' => ['briefe' => 2, 'warnung' => 50, 'mail' => 'leitung@example.org']]); $dirs[] = $v['app']['state_dir'];
+    $http = new LxpFakeHttp(); $app = new App(new Config($v), $http); $app->db->migrate();
+    $mails = [];
+    Letterxpress::$mailer = static function (string $an, string $b, string $t) use (&$mails): void { $mails[] = [$an, $b, $t]; };
+    [$vi, $br] = visit($app, 'grenze');
+    $ids = [];
+    foreach (['RE2026-0101', 'RE2026-0102', 'RE2026-0103'] as $nr) { $app->storeInvoice(['number' => $nr] + $parsed, $pdf); }
+    foreach ($app->state($vi, $br)['invoices'] as $inv) $ids[] = $inv['id'];
+    check(count($ids) === 3, 'Rechnungen für die Grenze fehlen');
+    $app->invoiceLetter($vi, ['invoice_id' => $ids[0]]);
+    check(count($mails) === 1 && $mails[0][0] === 'leitung@example.org' && str_contains($mails[0][1], '50 %'), 'Warnung bei 50 % fehlt: ' . json_encode($mails));
+    $app->invoiceLetter($vi, ['invoice_id' => $ids[1]]);
+    check(count($mails) === 2 && str_contains($mails[1][1], 'erreicht') && !str_contains($mails[1][2], 'Musterfrau') && !str_contains($mails[1][2], 'RE2026'), 'Warnung bei 100 % fehlt oder enthält Daten');
+    $e = rejects(fn() => $app->invoiceLetter($vi, ['invoice_id' => $ids[2]]), 'Versand über die Monatsgrenze', 409);
+    check(str_contains($e->getMessage(), 'Monatsgrenze') && count($http->calls) === 2 && count($mails) === 2, 'Grenze nicht eingehalten');
+    Letterxpress::$mailer = null;
+
     echo "OK: Letterxpress-Einstellungen, Versand der T2med-Rechnung per Post, Schutz vor Doppelversand, Fehler und Verbindungstest.\n";
 } finally {
     foreach ($dirs as $dir) { if (is_dir($dir)) { foreach (glob($dir . '/*') as $f) @unlink($f); @rmdir($dir); } }

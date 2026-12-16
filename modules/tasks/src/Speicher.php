@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 10;
+    public const VERSION = 12;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -196,6 +196,32 @@ final class Speicher {
             $pdo->exec('CREATE TABLE IF NOT EXISTS ablauf_werte (lauf INTEGER NOT NULL REFERENCES ablauf_laeufe(id) ON DELETE CASCADE, schritt INTEGER NOT NULL REFERENCES ablauf_schritte(id) ON DELETE CASCADE,
                 wert REAL, text TEXT NOT NULL DEFAULT \'\', daten TEXT NOT NULL DEFAULT \'\', login TEXT NOT NULL, name TEXT NOT NULL, kuerzel TEXT NOT NULL, zeit INTEGER NOT NULL,
                 geaendert INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (lauf, schritt))');
+        }
+        if ($v < 11) {
+            // Zeitfenster, Wochenraster und Pflicht/optional (Wunsch des Nutzers 16.12.2026, Entwurf B): Zeitfenster gelten für alle Arbeitsplätze
+            // (Minuten seit Mitternacht, tage wie wochentage); einteilung = Aufgabe je Wochentag in einem Zeitfenster (0 = ganztags) mit Reihenfolge;
+            // plan und wahl je Zeitfenster (0 = ganzer Tag), damit vormittags ein anderer Arbeitsplatz gelten kann als nachmittags.
+            // so geschrieben, dass ein erneuter Lauf nichts doppelt anlegt (Tests stellen user_version zurück)
+            $hat = static fn(string $tab, string $sp): bool => in_array($sp, array_column($pdo->query("PRAGMA table_info($tab)")->fetchAll(), 'name'), true);
+            if (!$hat('aufgaben', 'pflicht')) $pdo->exec('ALTER TABLE aufgaben ADD COLUMN pflicht INTEGER NOT NULL DEFAULT 1');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS zeitfenster (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, von INTEGER NOT NULL, bis INTEGER NOT NULL, tage TEXT NOT NULL DEFAULT \'12345\', aktiv INTEGER NOT NULL DEFAULT 1)');
+            $pdo->exec('CREATE TABLE IF NOT EXISTS einteilung (aufgabe INTEGER NOT NULL REFERENCES aufgaben(id) ON DELETE CASCADE, wochentag INTEGER NOT NULL, fenster INTEGER NOT NULL DEFAULT 0, pos INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (aufgabe, wochentag))');
+            if (!$hat('plan', 'fenster')) {
+                $pdo->exec('CREATE TABLE plan_neu (login TEXT NOT NULL, wochentag INTEGER NOT NULL, fenster INTEGER NOT NULL DEFAULT 0, platz INTEGER NOT NULL REFERENCES plaetze(id) ON DELETE CASCADE, PRIMARY KEY (login, wochentag, fenster))');
+                $pdo->exec('INSERT INTO plan_neu (login, wochentag, fenster, platz) SELECT login, wochentag, 0, platz FROM plan');
+                $pdo->exec('DROP TABLE plan');
+                $pdo->exec('ALTER TABLE plan_neu RENAME TO plan');
+            }
+            if (!$hat('wahl', 'fenster')) {
+                $pdo->exec('CREATE TABLE wahl_neu (login TEXT NOT NULL, datum TEXT NOT NULL, fenster INTEGER NOT NULL DEFAULT 0, platz INTEGER NOT NULL REFERENCES plaetze(id) ON DELETE CASCADE, PRIMARY KEY (login, datum, fenster))');
+                $pdo->exec('INSERT INTO wahl_neu (login, datum, fenster, platz) SELECT login, datum, 0, platz FROM wahl');
+                $pdo->exec('DROP TABLE wahl');
+                $pdo->exec('ALTER TABLE wahl_neu RENAME TO wahl');
+            }
+        }
+        if ($v < 12) {
+            // Bereich je PC (Wunsch des Nutzers 16.12.2026): PC = Arbeitsplatz der Basis mit Agent (Kennung 16 Hex), zugeordnet am PC selbst.
+            $pdo->exec('CREATE TABLE IF NOT EXISTS pc_bereich (pc TEXT PRIMARY KEY, name TEXT NOT NULL, platz INTEGER NOT NULL REFERENCES plaetze(id) ON DELETE CASCADE, geaendert INTEGER NOT NULL)');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

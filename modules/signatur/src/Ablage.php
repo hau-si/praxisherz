@@ -24,7 +24,7 @@ class Ablage {
      * @param (callable():?array)|null $zugang Anmeldung ohne Aufruf aus der Akte (PraxisherzModul::t2medZugang); nur mit Einstellung „ohne_akte“
      * @return list<string> Protokollzeilen (ohne Patientendaten)
      */
-    public static function lauf(callable $fhir, ?int $jetzt = null, ?callable $zugang = null): array {
+    public static function lauf(callable $fhir, ?int $jetzt = null, ?callable $zugang = null, ?\PraxisherzModul $k = null): array {
         $jetzt ??= time();
         $log = [];
         foreach (self::antworten() as [$vid, $ok, $meldung]) {
@@ -54,6 +54,13 @@ class Ablage {
                     if (!self::anKasse($v, (string)file_get_contents($pdf), $jetzt)) { self::setzen($vid, 'unterschrieben', 'manuell', 'Die Kasse ist nicht erreichbar (Austauschordner fehlt). Das PDF liegt in der Signatur.'); continue; }
                     self::setzen($vid, 'unterschrieben', 'an_kasse', '');
                     $log[] = "Vorgang $vid: an die Kasse übergeben";
+                } elseif ($k !== null && class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k) && (\PraxisherzGdt::istKontext((string)$v['kontext']) || (string)($v['nummer'] ?? '') !== '')) {
+                    // Zugang „GDT“: PDF und Akteneintrag als Ergebnis des Geräts an T2med (an den Auftrag bzw. nach Patientennummer).
+                    [, $akte] = self::eintrag($v);
+                    \PraxisherzGdt::zurueck($k, Speicher::$data, (string)$v['kontext'], self::patientFuerT2med($v) + ['nummer' => (string)$v['nummer']], 'signatur',
+                        $akte, (string)file_get_contents($pdf), (string)$v['titel']);
+                    self::setzen($vid, 'uebertragen', 'erledigt', '');
+                    $log[] = "Vorgang $vid: per GDT an T2med übergeben";
                 } elseif ($v['kontext'] !== '' || (string)($v['nummer'] ?? '') !== '') {
                     $token = $v['kontext'] !== '' ? Speicher::tokenHolen((string)$v['kontext'], $jetzt) : null;
                     if ($token === null && ($z = self::ohneAkte($v, $zugang)) !== null) {

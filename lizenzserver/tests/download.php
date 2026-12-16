@@ -45,6 +45,8 @@ pruefe(array_keys($info) === ['praxisherz-vm.ova', 'praxisherz-vm-hyperv.zip', '
 pruefe($info['praxisherz-start.iso'] === ['groesse' => strlen($iso), 'datum' => '2026-11-30T19:47:31Z', 'sha256' => $sha, 'stand' => '2b52df5'], 'Angaben zur Start-ISO falsch: ' . json_encode($info['praxisherz-start.iso']));
 pruefe($info['praxisherz-vm.ova']['sha256'] === $shaOva && $info['praxisherz-vm-hyperv.zip']['sha256'] === $shaZip, 'Prüfsummen der VM falsch zugeordnet');
 pruefe(file_get_contents($quelle->downloadDatei('praxisherz-start.iso')) === $iso && file_get_contents($quelle->downloadDatei('praxisherz-vm.ova')) === $ova, 'Dateien nicht geliefert');
+pruefe($quelle->downloadAdresse('praxisherz-vm.ova') === null, 'Quelle „ordner:“ muss selbst ausliefern (keine Weiterleitung)');
+try { $quelle->downloadAdresse('fremd.bin'); pruefe(false, 'Weiterleitung für fremde Datei'); } catch (Fehler $e) { pruefe($e->getCode() === 404, 'falscher Fehlercode'); }
 pruefe(str_contains($quelle->pruefen(), '1 Releases') && str_contains($quelle->pruefen(), 'praxisherz-vm.ova'), 'Zugangsprüfung: ' . $quelle->pruefen());
 try { $quelle->datei('start-iso', 'praxisherz-start.iso'); pruefe(false, 'Start-ISO über den Updater-Weg geliefert'); } catch (Fehler $e) { pruefe($e->getCode() === 404, 'falscher Fehlercode'); }
 foreach (['fremd.bin', '../daten/config.php', 'core-1.2.3.tar.gz'] as $n) {

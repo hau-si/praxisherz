@@ -6,7 +6,8 @@ package main
 //   - Aufrufe aus T2med (URL-Schema praxisherz://) und client.json für den Startermodus,
 //   - Zertifizierungsstelle von Praxisherz (vertrauenswürdig für alle Benutzer),
 //   - virtuelle Drucker der Module.
-// Aufträge gibt es nur in festen Arten; zurzeit „gdt“ (Akte in T2med öffnen: Datei in den festen GDT-Ordner schreiben).
+// Aufträge gibt es nur in festen Arten: „gdt“ (Akte in T2med öffnen: Datei in den festen GDT-Ordner schreiben) und „gdt2“
+// (Ergebnis eines Moduls auf dem GDT-Weg: GDT-Datei und PDF in denselben Ordner, gdt.go).
 // Der Agent startet keine Befehle aus Praxisherz und schreibt nur in seine eigenen Ordner.
 
 import (
@@ -49,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.9.1"
+const version = "2.10.5"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -72,7 +73,8 @@ type Soll struct {
 	Drucker           []Drucker `json:"drucker"`
 	CA                string    `json:"ca"`
 	GDT               struct {
-		Ordner string `json:"ordner"`
+		Ordner  string    `json:"ordner"`
+		Geraete Zuordnung `json:"geraete"` // Auftragsdatei von T2med (<PHxx>T2MD.gdt) → Aktion (GDT-Weg, gdt.go)
 	} `json:"gdt"`
 	// Karte: Anmeldung mit Mitarbeiterkarte eingeschaltet (der Agent beobachtet dann den Kartenleser, karte.go).
 	Karte struct {
@@ -126,15 +128,16 @@ type Plattform interface {
 
 // Agent hält Zustand zwischen den Abfragen.
 type Agent struct {
-	Ordner    string // Datenordner (client.json, agent.json, ca.crt)
-	Programm  string // Pfad des laufenden Programms
-	Client    *http.Client
-	Plattform Plattform
-	cfg       *Config
-	ac        AgentConfig
-	stand     string
-	zustand   string
-	druckerH  string
+	Ordner     string // Datenordner (client.json, agent.json, ca.crt)
+	Programm   string // Pfad des laufenden Programms
+	Client     *http.Client
+	Plattform  Plattform
+	cfg        *Config
+	ac         AgentConfig
+	gdtLetztes string // zuletzt protokolliertes GDT-Ergebnis (gegen Wiederholungen bei „belegt“)
+	stand      string
+	zustand    string
+	druckerH   string
 	// Nach einem Fehlschlag die Drucker höchstens alle 10 Minuten erneut versuchen (nicht bei jeder Abfrage).
 	druckerFehlerH string
 	druckerVersuch time.Time
@@ -370,7 +373,7 @@ func Anmelden(ordner string, client *http.Client) (AgentConfig, error) {
 	return ac, nil
 }
 
-// anfrage schickt JSON und liest JSON (höchstens 1 MB); Fehlermeldungen des Servers werden weitergegeben.
+// anfrage schickt JSON und liest JSON (höchstens 48 MB: Ergebnisse auf dem GDT-Weg tragen PDFs); Fehlermeldungen des Servers werden weitergegeben.
 func anfrage(client *http.Client, method, adresse, auth string, body []byte, ziel any) error {
 	req, err := http.NewRequest(method, adresse, bytes.NewReader(body))
 	if err != nil {
@@ -384,7 +387,7 @@ func anfrage(client *http.Client, method, adresse, auth string, body []byte, zie
 		return fmt.Errorf("der Server ist nicht erreichbar: %w", err)
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 48<<20))
 	if resp.StatusCode != http.StatusOK {
 		var e struct {
 			Error string `json:"error"`
@@ -468,6 +471,11 @@ func (a *Agent) Schritt() error {
 		if auf.Typ == "gdt" {
 			a.status.AkteZeit, a.status.AkteOk = time.Now().Unix(), ok
 		}
+		if auf.Typ == "gdt2" && text != a.gdtLetztes {
+			// Ergebnis für T2med ins Protokoll (ohne Patientendaten); „belegt“ wiederholt sich alle 30 s, deshalb nur bei Änderung.
+			a.gdtLetztes = text
+			protokoll(a.Ordner, "GDT-Ergebnis für T2med: %s", text)
+		}
 		erg, _ := json.Marshal(map[string]any{"auftrag": auf.ID, "ok": ok, "text": text})
 		_ = anfrage(client, http.MethodPost, adresse+"/agent/ergebnis", "Bearer "+a.ac.Token, erg, nil)
 	}
@@ -495,11 +503,22 @@ func (a *Agent) ausfuehren(auf Auftrag) (bool, string) {
 			return false, "GDT-Auftrag ungültig"
 		}
 		return a.gdtSchreiben(d.Datei, d.Inhalt)
+	case "gdt2":
+		return a.gdtErgebnisSchreiben(auf.Daten)
 	}
 	return false, "unbekannte Auftragsart"
 }
 
+// AufrufAlt: So lange darf eine Aufrufdatei („Akte öffnen“) im GDT-Ordner liegen; T2med nimmt sie sonst binnen Sekunden.
+// Was länger liegt, hat T2med nicht übernommen und würde später einen alten Patienten öffnen – der Agent räumt es weg.
+var AufrufAlt = 30 * time.Second
+
+// AufrufPause: nach dem Entfernen einer liegengebliebenen Aufrufdatei kurz warten, damit T2med die neue als neue Datei bemerkt.
+var AufrufPause = 500 * time.Millisecond
+
 // gdtSchreiben legt einen GDT-Satz in den GDT-Ordner (T2med öffnet dann die Akte).
+// Liegt die vorige Datei noch da (schnell mehrfach geklickt, T2med hat sie nicht übernommen), wird sie zuerst entfernt: Überschrieben
+// bemerkt T2med die neue nicht, und jeder weitere Aufruf hing, bis jemand die Datei von Hand löschte (Meldung des Nutzers 16.12.2026).
 func (a *Agent) gdtSchreiben(datei, inhalt string) (bool, string) {
 	ordner := a.Plattform.GDTOrdner()
 	if ordner == "" {
@@ -508,10 +527,58 @@ func (a *Agent) gdtSchreiben(datei, inhalt string) (bool, string) {
 	if err := os.MkdirAll(ordner, 0o775); err != nil {
 		return false, "GDT-Ordner nicht anlegbar"
 	}
-	if err := schreibeAtomar(filepath.Join(ordner, datei), []byte(inhalt), 0o664); err != nil {
+	ziel := filepath.Join(ordner, datei)
+	if _, err := os.Lstat(ziel); err == nil {
+		if !dateiEntfernen(ziel) {
+			protokoll(a.Ordner, "GDT: vorige Datei %s lässt sich nicht entfernen (von T2med geöffnet?)", datei)
+			return false, "vorige GDT-Datei lässt sich nicht entfernen (von T2med geöffnet?)"
+		}
+		protokoll(a.Ordner, "GDT: vorige Datei %s lag noch (von T2med nicht übernommen), entfernt", datei)
+		time.Sleep(AufrufPause)
+	}
+	if err := schreibeAtomar(ziel, []byte(inhalt), 0o664); err != nil {
 		return false, "GDT-Datei nicht geschrieben"
 	}
 	return true, "geschrieben"
+}
+
+// dateiEntfernen: unter Windows kann eine Datei kurz geöffnet sein (T2med liest gerade); einige Male versuchen.
+func dateiEntfernen(pfad string) bool {
+	for i := 0; i < 10; i++ {
+		err := os.Remove(pfad)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return false
+}
+
+// aufrufeAufraeumen entfernt Aufrufdateien („AUFRUF…gdt“), die länger als AufrufAlt im GDT-Ordner liegen, und übrig gebliebene
+// Zwischendateien. Liefert die Namen der entfernten Dateien.
+func aufrufeAufraeumen(ordner string, jetzt time.Time) []string {
+	if ordner == "" {
+		return nil
+	}
+	eintraege, err := os.ReadDir(ordner)
+	if err != nil {
+		return nil
+	}
+	var weg []string
+	for _, e := range eintraege {
+		name := strings.ToUpper(e.Name())
+		if !e.Type().IsRegular() || !strings.HasPrefix(name, "AUFRUF") || !(strings.HasSuffix(name, ".GDT") || strings.HasSuffix(name, ".GDT.TMP")) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || jetzt.Sub(info.ModTime()) < AufrufAlt {
+			continue
+		}
+		if os.Remove(filepath.Join(ordner, e.Name())) == nil {
+			weg = append(weg, e.Name())
+		}
+	}
+	return weg
 }
 
 // anrufSetzen: Meldung aus der Abfrage übernehmen und anruf.json für das Symbol anlegen, ändern oder entfernen.
@@ -617,6 +684,18 @@ func (a *Agent) angleichen(s *Soll) error {
 	}
 	if len(s.Aktionen) > 0 {
 		neu := map[string]any{"server_url": s.ServerAdresse, "launcher_key": s.StarterSchluessel, "certificate_sha256": a.cfg.CertSHA256, "aktionen": s.Aktionen}
+		geraete := map[string]string{}
+		for datei, aktion := range s.GDT.Geraete {
+			if gdtAuftragRe.MatchString(datei) && aktionRe.MatchString(aktion) {
+				geraete[datei] = aktion
+			}
+		}
+		if len(geraete) > 0 {
+			neu["gdt"] = geraete
+		}
+		if platzRe.MatchString(a.ac.ID) {
+			neu["arbeitsplatz"] = a.ac.ID // keine Zugangsdaten: damit kommen Ergebnisse auf dem GDT-Weg an diesen PC zurück
+		}
 		if s.StarterSchluessel == "" {
 			neu["launcher_key"] = a.cfg.StarterSchluessel
 		}
@@ -922,6 +1001,9 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			a.kartenStarten(stop)
 			a.anstoss()
 			a.anrufWahl()
+			for _, n := range aufrufeAufraeumen(a.Plattform.GDTOrdner(), time.Now()) {
+				protokoll(a.Ordner, "GDT: Aufrufdatei %s lag länger als %v (von T2med nicht übernommen), entfernt", n, AufrufAlt)
+			}
 			err := a.Schritt()
 			if errors.Is(err, errNeustart) {
 				return err

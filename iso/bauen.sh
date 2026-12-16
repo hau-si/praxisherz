@@ -5,7 +5,9 @@
 #
 # Vorgehen: Die offizielle Ubuntu-Server-ISO wird geladen und gegen SHA256SUMS samt GPG-Signatur geprüft. Dann entfernt xorriso das große
 # Dateisystem (Pakete, Squashfs) und behält Kernel, Initrd und die BIOS/UEFI-Startdateien von Ubuntu (Secure Boot bleibt gültig). Dazu kommen
-# Startmenü und die Autoinstall-Dateien (Bezeichnung CIDATA). Beim Start lädt die ISO Ubuntu aus dem Netz. Ergebnis: rund 100 bis 150 MB.
+# Startmenü und die Autoinstall-Dateien (Bezeichnung CIDATA). Beim Start lädt die ISO Ubuntu aus dem Netz. Ergebnis: rund 100 bis 150 MB (mit Basis etwa 30 MB mehr).
+# Mit BASIS_ORDNER (vm/basis_holen.py) kommt die neueste Basis nach /praxisherz/basis auf die ISO (rund 30 MB): Dann installiert der erste Start
+# ohne Download und ohne Lizenzschlüssel; den Schlüssel trägt die Praxis danach im Browser ein.
 # Braucht: xorriso, gnupg, curl, python3.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -35,6 +37,11 @@ url="$basis/$isoname"
 sed "s|@@ISO_URL@@|$url|g" "$here/seed/grub.cfg" > grub.cfg
 
 echo '== Verkleinern und ergänzen'
+basis_map=()
+if [ -n "${BASIS_ORDNER:-}" ]; then
+  ls "$BASIS_ORDNER"/core-*.tar.gz >/dev/null || { echo "Keine Basis in $BASIS_ORDNER."; exit 1; }
+  basis_map=(-map "$BASIS_ORDNER" /praxisherz/basis)
+fi
 xorriso -indev "$isoname" -outdev "$tmp/aus.iso" \
   -boot_image any replay \
   -volid CIDATA \
@@ -43,6 +50,7 @@ xorriso -indev "$isoname" -outdev "$tmp/aus.iso" \
   -map seed/user-data /user-data \
   -map seed/meta-data /meta-data \
   -map grub.cfg /boot/grub/grub.cfg \
+  ${basis_map[@]+"${basis_map[@]}"} \
   -commit
 cd - >/dev/null
 mv "$tmp/aus.iso" "$ziel"

@@ -114,6 +114,7 @@ final class Overview {
         'Praxisherz-Agent auf allen Arbeitsplätzen' => ['pc', false, 'name'],
         'Dienste mit Anmeldung' => ['web', false, 'name'],
         'Versand von E-Mail und SMS' => ['web', false, 'betrieb'],
+        'Verträge zur Auftragsverarbeitung' => ['web', false, 'betrieb'],
         'Netzwerkspeicher eingetragen' => ['web', true, 'sicherung'],
         'Datensicherung eingerichtet' => ['web', false, 'sicherung'],
         'Schlüsselblatt gedruckt' => ['web', false, 'sicherung'],
@@ -200,6 +201,14 @@ final class Overview {
                     $f['meldung'] . ($f['seit'] ? ' (seit ' . View::date($f['seit']) . ')' : ''), '/verwaltung/verbindungen?v=' . $art);
             }
             $out[] = self::item('Netzwerkspeicher eingetragen', $c['ablage'] ? 'done' : 'open', count($c['ablage']) . ' Ziel(e)', '/verwaltung/verbindungen?v=ablage');
+            // AVV: nur, wenn eine eingerichtete Verbindung einen braucht; „ignoriert“ zählt als erledigt (Wunsch des Nutzers).
+            if (array_filter(Avv::bedarf($c), fn($b) => $b['noetig'])) {
+                $offen = (new Avv($this->db, ($this->config?->dataDir ?? '/var/lib/praxisherz/core') . '/avv'))->offen($c);
+                $namen = ['mail' => 'E-Mail', 'sms' => 'SMS', 'letterxpress' => 'Letterxpress', 'uebersetzung' => 'DeepL', 'ki' => 'KI', 'ablage' => 'Netzwerkspeicher'];
+                $out[] = self::item('Verträge zur Auftragsverarbeitung (AVV)', $offen ? 'open' : 'done',
+                    $offen ? 'Noch offen: ' . implode(', ', array_map(fn($k) => $namen[$k] ?? $k, $offen)) . ' – an der Kachel hochladen, als erledigt markieren oder ignorieren' : 'Für alle Verbindungen vermerkt',
+                    '/verwaltung/verbindungen');
+            }
         }
         if ($this->backup) {
             $b = $this->backup->status();

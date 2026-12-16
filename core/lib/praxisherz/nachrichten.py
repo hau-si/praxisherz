@@ -12,6 +12,8 @@ Fehlschläge beim Versand werden 30 Minuten lang erneut versucht. Je Modul höch
 Ob der Versand je Art gerade funktioniert, steht in STATE/stand.json (0644, ohne Empfänger und Inhalte): Die Basis zeigt einen
 Fehlschlag (z. B. abgelaufene Google-Anmeldung) sofort rot unter Einrichtung → Verbindungen und im Einrichtungs-Überblick.
 Ins Protokoll kommen nie Empfänger oder Inhalte, nur Modul, Art und Ergebnis.
+Monatsgrenzen (grenzen.py): SMS der Module zählt dieser Dienst je Monat in STATE/monat.json (0644, nur Zahlen) und sperrt an der Grenze;
+die Warn-E-Mails für SMS und KI-Anfragen (Zahl aus dem Stand des KI-Dienstes) schickt er auch, je Monat und Stufe einmal.
 """
 from __future__ import annotations
 
@@ -21,12 +23,15 @@ import re
 import time
 from pathlib import Path
 
+from . import grenzen
 from . import verbindungen
 
 E = os.environ.get
 CONFIG = Path(E('PRAXISHERZ_NACHRICHTEN_KONFIG', '/etc/praxisherz/verbindungen/nachrichten.json'))
 SPOOL = Path(E('PRAXISHERZ_NACHRICHTEN_SPOOL', '/var/spool/praxisherz/nachrichten'))
 STATE = Path(E('PRAXISHERZ_NACHRICHTEN_STATE', '/var/lib/praxisherz/nachrichten'))
+KI_MONAT = Path(E('PRAXISHERZ_KI_STATE', '/var/lib/praxisherz/ki')) / 'monat.json'
+WARN_PAUSE = 600                        # gescheiterte Warn-E-Mail frühestens so viel später erneut
 JOB = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
 MID = re.compile(r'^[a-z][a-z0-9-]{1,30}$')
 GRENZE = {'sms': 60, 'mail': 120}       # je Modul und Stunde
@@ -139,6 +144,50 @@ def _lesen(path: Path) -> dict:
         raise Fehler('Auftrag ist kein gültiges JSON.') from None
 
 
+def _monat(now: float) -> dict:
+    try:
+        d = json.loads((STATE / 'monat.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    m = grenzen.monat(now)
+    if not isinstance(d, dict) or d.get('monat') != m:
+        return {'monat': m, 'sms': 0, 'gewarnt': {}, 'versuch': 0}
+    d['gewarnt'] = d.get('gewarnt') if isinstance(d.get('gewarnt'), dict) else {}
+    return d
+
+
+def ki_anzahl(now: float) -> int:
+    """KI-Anfragen dieses Monats laut KI-Dienst (0, wenn unbekannt oder aus einem anderen Monat)."""
+    try:
+        d = json.loads(KI_MONAT.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return 0
+    return int(d.get('anzahl') or 0) if isinstance(d, dict) and d.get('monat') == grenzen.monat(now) else 0
+
+
+def warnen(cfg: dict, m: dict, now: float, send=None) -> bool:
+    """Warn-E-Mails für SMS und KI-Anfragen (ab warnung % und bei 100 %, je Monat und Stufe einmal). Liefert True, wenn sich m geändert hat."""
+    send = send or senden
+    g = grenzen.normal(cfg.get('grenzen'))
+    if not g['mail'] or not cfg.get('mail') or now - float(m.get('versuch') or 0) < WARN_PAUSE:
+        return False
+    for art, anzahl in (('sms', int(m.get('sms') or 0)), ('ki', ki_anzahl(now))):
+        st = grenzen.stufe(anzahl, g[art], g['warnung'])
+        if not st or m['gewarnt'].get(art) in (st, 'voll'):
+            continue
+        betreff, text = grenzen.warn_mail(art, anzahl, g[art], st)
+        try:
+            send(cfg, {'art': 'mail', 'an': [g['mail']], 'betreff': betreff, 'text': text})
+        except Fehler:
+            m['versuch'] = now
+            log(f'Warnung zur Monatsgrenze ({art}) nicht verschickt, neuer Versuch später.')
+            return True
+        m['gewarnt'][art] = st
+        log(f'Warnung zur Monatsgrenze ({art}, {st}) verschickt.')
+        return True
+    return False
+
+
 def abarbeiten(now: float | None = None, send=senden) -> dict:
     """Alle Ausgänge der angemeldeten Module abarbeiten. Liefert Zähler {gesendet, fehler, wartet}."""
     now = now or time.time()
@@ -149,6 +198,8 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
         return out
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     zaehler = _zaehler()
+    monat = _monat(now)
+    grenze = grenzen.normal(cfg.get('grenzen'))
     for mid in cfg.get('module', []):
         ordner = SPOOL / str(mid)
         if not MID.match(str(mid)) or not ordner.is_dir() or ordner.is_symlink():
@@ -172,6 +223,12 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
                 _ergebnis(ordner, name, 'fehler', meldung)
                 p.unlink(missing_ok=True)
                 out['fehler'] += 1
+                continue
+            if job['art'] == 'sms' and grenzen.stufe(int(monat['sms']), grenze['sms'], grenze['warnung']) == 'voll':
+                _ergebnis(ordner, name, 'fehler', grenzen.voll_text('sms', grenze['sms']))
+                p.unlink(missing_ok=True)
+                out['fehler'] += 1
+                log(f'{mid}: sms nicht verschickt (Monatsgrenze).')
                 continue
             schluessel = f'{mid}/{job["art"]}'
             if zaehler['anzahl'].get(schluessel, 0) >= GRENZE[job['art']]:
@@ -198,6 +255,9 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
             stand_merken(job['art'], True, now=now)
             zaehler['anzahl'][schluessel] = zaehler['anzahl'].get(schluessel, 0) + 1
             _schreiben(STATE / 'zaehler.json', zaehler, 0o600)
+            if job['art'] == 'sms':
+                monat['sms'] = int(monat['sms']) + 1
+                _schreiben(STATE / 'monat.json', monat, 0o644)
             _ergebnis(ordner, name, 'gesendet', 'SMS verschickt.' if job['art'] == 'sms' else 'E-Mail verschickt.')
             p.unlink(missing_ok=True)
             out['gesendet'] += 1
@@ -208,4 +268,6 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
                     r.unlink()
             except OSError:
                 pass
+    if warnen(cfg, monat, now, send):
+        _schreiben(STATE / 'monat.json', monat, 0o644)
     return out

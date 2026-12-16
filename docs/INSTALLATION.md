@@ -64,19 +64,21 @@ bekommt den Platz beim Start von selbst. Gebaut wird nur aus `main` (`.github/wo
 Kanal „stabil“. Ist die gefundene Version nicht signiert oder gibt es noch keine Endversion (dann die neueste Vorabversion), erscheint am Bildschirm eine
 Warnung mit der Frage „Trotzdem installieren? (j/n)“; bei „n“ wird nach zwei Minuten erneut gefragt. Dasselbe gilt für nicht signierte Versionen der Start-ISO.
 
-Beim ersten Start fragt der Server auf der ersten Konsole: zuerst ein Passwort für den Wartungszugang `praxisadmin` (für Konsole und SSH), dann den
-Lizenzschlüssel. Danach lädt er Praxisherz über den Lizenzserver und installiert es (`praxisherz-erststart.service`, Fortschritt mit
-`journalctl -fu praxisherz-erststart`). Netz per DHCP, Servername `praxisherz`, Tastatur deutsch, Zeitzone Berlin. Arbeitsspeicher wie im Betrieb (4 GB genügen).
+Beim ersten Start fragt der Server auf der ersten Konsole nur ein Passwort für den Wartungszugang `praxisadmin` (für Konsole und SSH). Danach installiert
+er die beim Bauen mitgelieferte Basis (`/usr/share/praxisherz-iso/basis`, aus `vm/basis_holen.py`; kein Download, `praxisherz-erststart.service`, Fortschritt mit
+`journalctl -fu praxisherz-erststart`). Den **Lizenzschlüssel** trägt die Praxis danach im Browser ein (Einrichtung → Lizenz; bis dahin 21 Tage Frist,
+der Überblick zeigt den Punkt rot). Updates kommen erst mit Schlüssel. Fehlt die mitgelieferte Basis, fragt der Server wie früher am Bildschirm nach dem Schlüssel. Netz per DHCP, Servername `praxisherz`, Tastatur deutsch, Zeitzone Berlin. Arbeitsspeicher wie im Betrieb (4 GB genügen).
 Geprüft in einer Test-VM (QEMU): Passwortabfrage, Anmeldung, Netz, Vergrößern der Platte; nicht mit VMware, Hyper-V, VirtualBox oder Proxmox selbst.
 
 ## Start-ISO (iso/)
 
-**Lizenzschlüssel:** Seit Basis 0.22.0-beta.87 fragt der Server beim ersten Start am Bildschirm nach dem Lizenzschlüssel
-(`PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`, ein Testschlüssel genügt) und lädt Praxisherz erst dann über den Lizenzserver. Ohne gültigen Schlüssel
-wird nichts installiert; die Abfrage wiederholt sich, bis ein Schlüssel passt. Der Schlüssel ist danach schon eingetragen
-(Einrichtung → Updates → Lizenz). Noch nicht an einem echten Rechner ausprobiert.
+**Lizenzschlüssel:** Seit Basis 0.22.0-beta.324 bringt auch die Start-ISO die neueste Basis mit (`/praxisherz/basis` auf der ISO; die Installation
+kopiert sie nach `/usr/share/praxisherz-iso/basis`). Der erste Start installiert daraus ohne Download und ohne Schlüssel; den Schlüssel
+(`PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`, ein Testschlüssel genügt) trägt die Praxis danach im Browser ein (Einrichtung → Lizenz, 21 Tage Frist).
+Findet die Installation die Basis auf dem Startmedium nicht, fragt der Server wie früher am Bildschirm nach dem Schlüssel und lädt über den
+Lizenzserver. Noch nicht an einem echten Rechner ausprobiert.
 
-Die kleine Start-ISO (rund 100–150 MB) gibt es auf **https://download.praxisherz.de** (ohne Lizenzschlüssel, mit Prüfsumme und Anleitung je VM-Programm).
+Die kleine Start-ISO (rund 130–180 MB) gibt es auf **https://download.praxisherz.de** (ohne Lizenzschlüssel, mit Prüfsumme und Anleitung je VM-Programm).
 Sie wird von `.github/workflows/iso.yml` als GitHub-Release **„start-iso“** gebaut; die Download-Seite reicht sie über den Lizenzserver weiter (das Repository ist privat). Auf Windows reicht: Datei laden, mit Rufus oder balenaEtcher auf einen USB-Stick schreiben (oder an die VM hängen),
 davon starten.
 

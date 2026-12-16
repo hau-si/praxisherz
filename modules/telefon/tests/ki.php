@@ -120,6 +120,35 @@ $html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v2, 'o
 check(!str_contains($html, 'value="vorgang-ki-text"') && str_contains($html, 'value="vorgang-ki"') && str_contains($html, 'Ich brauche eine Überweisung zur Kardiologie.') && !str_contains($html, 'KI-Text: ') && !str_contains($html, 'gpt-') && !str_contains($html, 'OpenAI'), 'KI-Text bei der Aufnahme, kein zweiter Knopf, ohne Namen der KI');
 check(($kom['dateien']['anliegen.wav'] ?? '') === $t, 'Text je Aufnahme gemerkt');
 wirft(fn() => Ki::inText($k, '20261210_091400_000001'), 'Ohne Aufnahme', 'keine Aufnahme');
+// Mit Einstellung „namen“ (Wunsch des Nutzers 16.12.2026): auch die Namensaufnahme, und der Name geht in die Zusammenfassung
+Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a', 'namen' => '1']);
+$py6 = str_replace('20261210_091500_000002', '20261210_091520_000006', $py2);
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py6, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
+mkdir("$dir/daten/kienzlefon/spool/ready/20261210_091520_000006/audio", 0700, true);
+file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091520_000006/audio/name.wav", 'RIFF-name');
+file_put_contents("$dir/daten/kienzlefon/spool/ready/20261210_091520_000006/audio/anliegen.wav", 'RIFF-anliegen');
+check(Ki::laden()['namen'] === true, 'Einstellung namen');
+$gesendet = [];
+PraxisherzModul::$kiNachbau = function (array $a, ?string $ton) use (&$gesendet): string {
+    $gesendet[] = [$a, $ton];
+    return $a['art'] === 'ton' ? (str_ends_with((string)$ton, 'name.wav') ? 'Max Mustermann.' : 'Überweisung Kardiologie.') : 'Zusammenfassung.';
+};
+Ki::inText($k, '20261210_091520_000006');
+check(count($gesendet) === 2, 'Name mit umgewandelt');
+$v2 = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20261210_091520_000006'))[0];
+check(Ki::anrufer($v2) === 'Max Mustermann' && $v2['daten']['vorname'] === 'Max', 'Name aus dem KI-Text in der Liste');
+$gesendet = [];
+Ki::zusammenfassen($k, '20261210_091520_000006');
+$auftrag = $gesendet[0][0];
+check($auftrag['art'] === 'text' && str_contains($auftrag['text'], 'Name des Anrufers: Max Mustermann') && str_contains($auftrag['anweisung'], Ki::NAME_ERLAUBT), 'Name in der Zusammenfassung');
+Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a']);
+$gesendet = [];
+Ki::zusammenfassen($k, '20261210_091520_000006');
+check(!str_contains($gesendet[0][0]['text'], 'Max') && !str_contains($gesendet[0][0]['anweisung'], Ki::NAME_ERLAUBT), 'ohne Einstellung kein Name');
+PraxisherzModul::$kiNachbau = function (array $auftrag, ?string $ton) use (&$gesendet): string {
+    $gesendet[] = [$auftrag, $ton];
+    return $auftrag['art'] === 'ton' ? 'Ich brauche eine Überweisung zur Kardiologie.' : 'Auto-Zusammenfassung.';
+};
 // Die Zusammenfassung lässt die Aufnahme vorher umwandeln, wenn so eingestellt
 Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a', 'ton' => 'anbieter']);
 $py5 = str_replace('20261210_091500_000002', '20261210_091550_000005', $py2);
@@ -235,6 +264,12 @@ check(str_contains($svg, 'clip-path="url(#tfw-abc1)"') && !str_contains($svg, 's
 $p = Vorgaenge::nameTeilen(['nachname' => 'Max Peter Mustermann.', 'vorname' => '', '_kienzlefon' => ['audio' => [['feld' => 'nachname', 'datei' => 'name.wav']]]]);
 check($p['vorname'] === 'Max Peter' && $p['nachname'] === 'Mustermann', 'Name geteilt: ' . json_encode($p));
 check(Vorgaenge::nameTeilen(['nachname' => 'Muster Mann', 'vorname' => 'Max', '_kienzlefon' => ['audio' => [['feld' => 'nachname', 'datei' => 'nachname.wav']]]])['nachname'] === 'Muster Mann', 'Alte Aufnahmen bleiben');
+// Namen aus dem KI-Text (Einstellung „namen“, Wunsch des Nutzers 16.12.2026)
+$ohne = ['nachname' => '(Aufnahme anhören)', '_kienzlefon' => ['audio' => [['feld' => 'nachname', 'datei' => 'name.wav'], ['feld' => 'anliegen', 'datei' => 'anliegen.wav']]]];
+check(Vorgaenge::nameTeilen($ohne)['nachname'] === '(Aufnahme anhören)' && !isset(Vorgaenge::nameTeilen($ohne)['vorname']), '„(Aufnahme anhören)“ wird nicht geteilt');
+$mitKi = Vorgaenge::nameTeilen(Vorgaenge::kiNamen($ohne, [['art' => 'kitext', 'dateien' => ['name.wav' => 'Max Mustermann.', 'anliegen.wav' => 'Rezept']]]));
+check($mitKi['vorname'] === 'Max' && $mitKi['nachname'] === 'Mustermann', 'Name aus dem KI-Text');
+check(Vorgaenge::kiNamen($ohne, []) === $ohne && Vorgaenge::kiNamen($ohne, [['art' => 'ki', 'dateien' => ['name.wav' => 'X Y']]]) === $ohne, 'ohne KI-Text unverändert');
 $v4 = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20261210_091700_000004'))[0];
 $bs = Akte::bausteine($v4);
 check(str_starts_with($bs['kopf'], 'Telefon 10.12.2026 09:14 – ') && str_contains($bs['ki'] ?? '', 'Auto-Zusammenfassung.') && str_contains($bs['text'] ?? '', 'Überweisung zur Kardiologie.') && !isset($bs['erledigt']), 'Bausteine: ' . json_encode($bs));
@@ -248,5 +283,12 @@ $v4 = array_values(array_filter(Vorgaenge::liste($k, 'erledigt'), fn($x) => $x['
 $html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v4, 'erledigt', ['csrf' => 'c' . str_repeat('0', 31), 'ich' => 'admin', 'akte' => []]);
 check(str_contains($html, 'tf-ki-dringend') && str_contains($html, 'Auto-Zusammenfassung.') && str_contains($html, 'data-ton-knopf') && str_contains($html, 'data-akte-teil="erledigt"')
     && !str_contains($html, 'KI-Zusammenfassung: '), 'Ansicht B: roter Kasten, Kachel, Akte');
+
+// Markdown der KI: in der Anzeige fett, im Akteneintrag ohne Sterne (Meldung des Nutzers 16.12.2026)
+$md = "**Art:** Rezept\n**Medikament:** Bisoprolol <b>\n## Hinweis\n__Dringend:__ nein";
+check(Ki::alsHtml($md) === "<strong>Art:</strong> Rezept<br />\n<strong>Medikament:</strong> Bisoprolol &lt;b&gt;<br />\nHinweis<br />\n<strong>Dringend:</strong> nein", 'Anzeige fett: ' . Ki::alsHtml($md));
+check(Ki::ohneMarkdown($md) === "Art: Rezept\nMedikament: Bisoprolol <b>\nHinweis\nDringend: nein" && Ki::ohneMarkdown('2 * 3 = 6') === '2 * 3 = 6', 'Akte ohne Sterne');
+$bs = Akte::bausteine(['zeit' => '2026-12-16T10:00:00+01:00', 'daten' => [], 'kommentare' => [['art' => 'ki', 'text' => $md]]]);
+check(!str_contains($bs['ki'] ?? '', '*') && str_contains($bs['ki'] ?? '', 'Art: Rezept'), 'Akteneintrag ohne Sterne: ' . ($bs['ki'] ?? ''));
 
 echo "Telefon KI und einfacher Ablauf: alles in Ordnung.\n";

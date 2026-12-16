@@ -64,6 +64,20 @@ class Einstellungen(unittest.TestCase):
         self.assertEqual(kl.plaetze(e, verb), 2)
         self.assertEqual(kl.plaetze(kl.pruefen({'an': True, 'anbieter': AID, 'anbieter_ton': AID}), {'anbieter': [{'id': AID}]}), 1)
 
+    def test_empfehlung_gleich_basis(self):
+        """EMPFEHLUNG muss zu PraxisherzModul::KI_EMPFEHLUNG der Basis passen; leeres Modell nimmt sie bei IONOS."""
+        if not shutil.which('php'):
+            self.skipTest('php fehlt')
+        hilfe = MODUL.parents[1] / 'core' / 'php' / 'modul' / 'Praxisherz.php'
+        r = subprocess.run(['php', '-r', f'require {str(hilfe)!r}; echo json_encode(PraxisherzModul::KI_EMPFEHLUNG);'], capture_output=True, text=True, check=True)
+        basis = json.loads(r.stdout)
+        for art, je in kl.EMPFEHLUNG.items():
+            for aufgabe, m in je.items():
+                self.assertEqual(basis[art][aufgabe], m)
+        self.assertEqual(kl.modell('', {'art': 'ionos'}, 'ton'), 'openai/whisper-large-v3')
+        self.assertEqual(kl.modell('eigen', {'art': 'ionos'}, 'ton'), 'eigen')
+        self.assertEqual(kl.modell('', {'art': 'lokal'}, 'gespraech'), '')
+
     def test_php_gleich(self):
         """TEXTE, WANN und Grenzen in src/Live.php müssen gleich bleiben."""
         if not shutil.which('php'):

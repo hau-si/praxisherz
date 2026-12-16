@@ -147,6 +147,13 @@ freigegeben hat.**
   (`PraxisherzT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `PraxisherzT2med::kontextRessource()` per
   `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`PraxisherzT2med::kontextAusLocation`). Ab dann
   wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
+- **Zugang je Modul (Basis ab 0.22.0-beta.320):** Unter Einrichtung → T2med → Zugang je Modul wählt die Praxis je Modul genau einen Weg zu
+  T2med, hin und zurück: FHIR (mit Aufruf aus der Akte und/oder ohne Aufruf) oder GDT. Jedes Modul mit `t2med` oder `t2med_geraet` bekommt
+  `t2med_zugang` = `{weg: fhir|gdt, aufruf, ohne}`. Bei `weg = gdt` fehlen `t2med` und `t2med_geraet` ganz; `t2med_geraet` (und die
+  Zugangsdatei) gibt es nur noch mit `ohne = true`, und das setzt die Basis erst mit eingetragenem Datum der Freigabe durch T2med für genau dieses
+  Modul (Vorgabe von T2med, 15.12.2026). Mit `aufruf = false` lehnt die Basis `/starter/<modul>` ab (403) und der Agent bekommt die Aktionen des
+  Moduls nicht. Die Gerätedateien für den GDT-Import in T2med baut die Basis (`T2medZugang::geraetDatei`, je Einstieg ein Gerät, Kürzel `PH<xx>`,
+  Auftrag `<PHxx>T2MD.gdt`, Ergebnis `T2MD<PHxx>.gdt` in `C:\Praxisherz\GDT`); den GDT-Weg in den Modulen gibt es noch nicht.
 - Ohne Nummer und T2med-ID (Basis ab beta.218) nur mit `pruefen` => callable(array $p): bool (z. B. Name wie auf der Rechnung).
 - Genutzt von Sono, Fragebogen, Signatur und Kasse (je Einstellung „ohne Aufruf aus der Akte“, Vorgabe aus). Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
   Angabe nimmt T2med den jüngsten passenden.
@@ -502,6 +509,14 @@ früheren Modul Fax). Das Modul Dokumente legt Sendeaufträge ab, der Faxdienst 
 empfangene Faxe nach `empfang/` (`<name>.pdf`, zuletzt `<name>.json`). Das vollständige Format steht in
 `modules/telefon/docs/AUSTAUSCH-FAX.md`. Den früheren Ordner `dokumente_fax` gibt es nicht mehr.
 
+**Patientennummer aus dem Telefonbuch** (Telefon 0.1.0-beta.119, Dokumente 0.1.0-beta.23): Telefon schreibt `telefonbuch/index.sqlite`
+(0660) neu, wenn sich das Telefonbuch geändert hat (beim Abruf der Hinweise und nach dem Update). Tabelle `p (k, v, n)`: `k` = SHA-256 über
+`praxisherz-telefonbuch-v1|n|<Nachname>|<JJJJ-MM-TT>` (Nachname kleingeschrieben, Umlaute als ae/oe/ue/ss, nur a–z; je Patient der ganze
+Nachname und – wenn anders – sein letztes Wort), `v` = SHA-256 über `praxisherz-telefonbuch-v1|v|<erstes Wort des Vornamens>`, `n` =
+Patientennummer ohne führende Nullen. Nur Patienten mit Nummer, Vorname und Geburtsdatum; keine Namen, keine Telefonnummern. Dokumente
+übernimmt eine Nummer nur, wenn Nachname, Vorname und Geburtsdatum genau eine Nummer ergeben (`PraxisherzDokumente\Telefonbuch`, gleich
+`PraxisherzTelefon\Buchindex`, Test).
+
 ## KI-Anbieter der Basis (Verbindung `ki`, ab `core_api = "7"`)
 
 Die Zugänge zu KI-Diensten liegen nur in der Basis (Einrichtung → Verbindungen → KI-Anbieter). Ein Modul mit der Verbindung `ki` bekommt in
@@ -690,3 +705,33 @@ und enthält nie Patientendaten. Beim Import gilt „alles oder nichts“; über
 - **Ausgabe:** Text für Akteneintrag und Zwischenablage mit Platzhaltern `{{titel}}`, `{{datum}}`, `{{ergebnis}}`, `{{stufe}}` (erstes Ergebnis), `{{angaben}}`
   (alle Antworten), `{{alter}}`, `{{geschlecht}}`, `{{patient}}`, `{{<kennung>}}` (Antwort bzw. Ergebnis), `{{<kennung>.stufe}}` und `{{kommentar}}` (freier Kommentar beim
   Ausfüllen, höchstens 500 Zeichen; ohne diesen Platzhalter steht er als Zeile „Kommentar: …“ am Ende).
+
+## GDT-Weg zu T2med (core_api 9, Basis ab 0.22.0-beta.321)
+
+Unter Einrichtung → T2med → Zugang je Modul wählt die Praxis je Modul FHIR oder GDT. Bei GDT bekommt das Modul in der Verbindung
+`t2med_zugang` die Felder `weg = "gdt"` und `ordner` (Ergebnisordner `/var/spool/praxisherz/arbeitsplatz/<modul>`, Gruppe des Moduls,
+von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`). Kein `t2med`/`t2med_geraet`.
+
+**Hin (Aufruf):** T2med schreibt `C:\Praxisherz\GDT\<Kürzel>T2MD.gdt` (Satzart 6302). Der Agent (ab 2.10.0, im Prozess des Symbols) nimmt
+die Datei, schickt sie an `POST /starter/<modul>` mit `{action: "launch", aktion, gdt: <Base64>, arbeitsplatz: <16 Hex>}` und dem Kopf
+`X-Praxisherz-Weg: gdt` und öffnet den Link der Antwort. Die Basis lässt den Aufruf nur zu, wenn das Modul auf GDT steht.
+
+**PHP (`\PraxisherzGdt`):**
+
+| Aufruf | Zweck |
+|---|---|
+| `istAufruf($k, $eingabe)` | true = GDT-Aufruf; wirft, wenn Aufruf und gewählter Weg nicht zusammenpassen |
+| `anlegen($k, $daten, $eingabe)` | liest den Auftrag, merkt Patient, Aktion, Arbeitsplatz 24 Stunden unter `<daten>/gdt/`; liefert `kontext` (`gdt-<32 Hex>`) und `patient` (wie `PraxisherzFhir::patientLesen`, ohne T2med-ID) |
+| `istKontext($kontext)` / `holen($daten, $kontext)` | Kontext erkennen bzw. den gemerkten Auftrag lesen |
+| `ablegen($k, $daten, $kontext, $text, $pdf, $titel)` | Ergebnis an den Auftrag zurück (gleicher Arbeitsplatz) |
+| `senden($k, $aktion, $patient, $text, $pdf, $titel, $platz)` | Ergebnis ohne Auftrag nach Patientennummer (Nummer und Nachname nötig; `$platz` '' = der nächste Agent) |
+| `zurueck(…)` | `ablegen` bei GDT-Kontext, sonst `senden` |
+| `aktiv($k)` | GDT gewählt und Ergebnisordner vorhanden |
+
+Ein GDT-Kontext ist nie ein FHIR-Kontext: kein Token, keine Übergabe an andere Module (`PraxisherzUebergabe::schreiben` lehnt ab).
+
+**Zurück (Ergebnis):** `senden` legt `gdt-<16 Hex>.json` in den Ergebnisordner: `{format 1, art "gdt", aktion, platz, zeit, patient {nummer,
+nachname, vorname, geburtsdatum, geschlecht}, titel, text, pdf (Base64)}` (Text ≤ 20 000 Zeichen, PDF ≤ 8 MB). Die Basis holt die Datei beim
+nächsten Abruf eines passenden Agents (ab 2.10.0) ab und schickt Satz 6310 (CP-1252) mit dem PDF als Anhang (Felder 6302–6305); der Agent schreibt
+`T2MD<Kürzel>.gdt` und das PDF nach `C:\Praxisherz\GDT`. Liegt die vorige Datei noch dort, wartet der Auftrag (bis zu einem Tag).
+**Nicht mit T2med geprüft:** Anhang über 6302–6305, Überschrift 6227.

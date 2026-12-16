@@ -105,7 +105,7 @@ def _starter_kontext(m: dict) -> list[str]:
         raise Fehler(f'{mid}: Startkontexte nur für FastCGI-Module.')
     socket = _safe(web['upstream'].removeprefix('unix:'))
     return [f'    # Startkontexte des Moduls {mid} (Starter-Schlüssel prüft die Basis)', f'    location = /starter/{mid} {{',
-            '        limit_except POST { deny all; }', '        client_max_body_size 64k;', '        auth_request /_starter-pruefen;'] + _fastcgi_common() + [
+            '        limit_except POST { deny all; }', '        client_max_body_size 64k;', f'        auth_request /_starter-pruefen/{mid};'] + _fastcgi_common() + [
             f'        fastcgi_param SCRIPT_FILENAME {MODULE_ROOT.format(id=mid)}/{_safe(web["entry"])};',
             f'        fastcgi_param SCRIPT_NAME {_safe(web["path"])};', '        fastcgi_param PRAXISHERZ_OEFFENTLICH starter;',
             '        fastcgi_param PRAXISHERZ_STARTER_GEPRUEFT 1;', f'        fastcgi_param PRAXISHERZ_PFAD {_safe(web["path"])};', f'        fastcgi_pass unix:{socket};', '    }']
@@ -171,9 +171,11 @@ def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
            '        fastcgi_buffer_size 32k;', '        fastcgi_buffers 8 32k;'] + _fastcgi_common() + [
            '        fastcgi_param REQUEST_URI $uri;  # sonst stünde hier die ursprüngliche Adresse',
            f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '',
-           '    # Prüfung des Starter-Schlüssels für /starter/<modul> (nur intern über auth_request; der Schlüssel steht im Kopf Authorization)',
-           '    location = /_starter-pruefen {', '        internal;', '        fastcgi_pass_request_body off;', '        fastcgi_param CONTENT_LENGTH "";'] + _fastcgi_common() + [
-           '        fastcgi_param REQUEST_URI /_starter-pruefen;', f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;',
+           '    # Prüfung des Starter-Schlüssels für /starter/<modul> (nur intern über auth_request; der Schlüssel steht im Kopf Authorization;',
+           '    # das Modul im Pfad, weil der Aufruf aus T2med je Modul abgeschaltet sein kann)',
+           '    location ^~ /_starter-pruefen/ {', '        internal;', '        fastcgi_pass_request_body off;',
+           '        fastcgi_param CONTENT_LENGTH "";'] + _fastcgi_common() + [
+           '        fastcgi_param REQUEST_URI $uri;', f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;',
            f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '',
            '    location = /_health {', '        allow 127.0.0.1;', '        allow ::1;', '        deny all;'] + _fastcgi_common() + [
            f'        fastcgi_param SCRIPT_FILENAME {CORE_ROOT}/public/index.php;', f'        fastcgi_pass unix:{CORE_SOCKET};', '    }', '',

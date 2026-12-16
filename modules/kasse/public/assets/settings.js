@@ -154,9 +154,11 @@ function render(data) {
     form.append(buttons);
     if (section.id === 'fhir') {
       // Die T2med-Verbindung gehört von Praxisherz: Stand zeigen und direkt zur Einrichtung verlinken.
-      const ok = !!(data.connections && data.connections.t2med);
-      const note = el('p', ok ? 'Die T2med-Verbindung von Praxisherz ist eingerichtet. ' : 'Die T2med-Verbindung von Praxisherz ist noch nicht eingerichtet. ', ok ? 'notice' : 'inline-error');
-      note.append(el('a', ok ? 'Verbindung prüfen (Einrichtung → T2med)' : 'Jetzt in Praxisherz einrichten (Einrichtung → T2med)', null, {href: '/verwaltung/t2med'}));
+      const gdt = !!(data.connections && data.connections.gdt);
+      const ok = gdt || !!(data.connections && data.connections.t2med);
+      const note = el('p', gdt ? 'Die Kasse ist über GDT an T2med angebunden (Dateien über den Praxisherz-Agent). '
+        : ok ? 'Die T2med-Verbindung von Praxisherz ist eingerichtet. ' : 'Die T2med-Verbindung von Praxisherz ist noch nicht eingerichtet. ', ok ? 'notice' : 'inline-error');
+      note.append(el('a', gdt ? 'Zugang ansehen (Einrichtung → T2med → Zugang je Modul)' : ok ? 'Verbindung prüfen (Einrichtung → T2med)' : 'Jetzt in Praxisherz einrichten (Einrichtung → T2med)', null, {href: '/verwaltung/t2med'}));
       form.prepend(note);
       form.append(t2medSetupHelp());
       if (data.aufrufzeiten && data.aufrufzeiten.eintraege.length) form.append(aufrufzeitenBox(data.aufrufzeiten));

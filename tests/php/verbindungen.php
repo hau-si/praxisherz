@@ -89,7 +89,7 @@ function test_seite(): void {
     check(str_contains($p->body, '<section class="card"><h2><svg class="h-ico"'), 'Verbindungen: gewählte Verbindung ohne Karte oder Symbol');
     // Einrichtung → T2med: Reiter FHIR-Verbindung, GDT, Funktionsleiste
     $p = $b->get('/verwaltung/t2med');
-    check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && preg_match('#<nav class="start-tools" aria-label="T2med">(.*?)</nav>#s', $p->body, $leiste) === 1 && substr_count($leiste[1], 'class="button ') === 4 && strpos($leiste[1], 'Drittanbieter-Anbindung') < strpos($leiste[1], 'Funktionsleiste'), 'T2med: Reiterleiste fehlt');
+    check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && preg_match('#<nav class="start-tools" aria-label="T2med">(.*?)</nav>#s', $p->body, $leiste) === 1 && substr_count($leiste[1], 'class="button ') === 5 && strpos($leiste[1], 'Drittanbieter-Anbindung') < strpos($leiste[1], 'Funktionsleiste'), 'T2med: Reiterleiste fehlt');
     check(preg_match('#<a class="button primary mit-icon" href="/verwaltung/t2med" aria-current="page">#', $p->body) === 1, 'T2med: Reiter FHIR nicht gewählt');
     check(str_contains($p->body, 'value="https://t2med.example.org:16567/fhir"') && str_contains($p->body, 'gespeichert – leer lassen') && str_contains($p->body, 'name="zurueck" value="t2med"'), 'T2med: Formular unvollständig');
     check(str_contains($p->body, 'FHIR-Server antwortet') && preg_match('#<h2><svg class="h-ico"[^>]*>.*?</svg>Verbindung zu T2med \(FHIR\) <span class="tag ok">✓ eingerichtet</span></h2>#s', $p->body) === 1, 'T2med: Prüfung oder Status fehlt');
@@ -118,6 +118,48 @@ function test_seite(): void {
 }
 
 /** Anmeldung ohne Aufruf aus der Akte (Device Flow, vorbereitet): Anfragen, Seite, Hilfen für Module. */
+function test_zugang_je_modul(): void {
+    [$env, $c] = con_env(['t2med_zugang' => ['kasse' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'freigabe' => '']]]);
+    $mods = [];
+    foreach ($env->modules->all() as $id => $m) {
+        if ($id === 'kasse') {
+            $m['starters'] = [['aktion' => 'kasse', 'label' => 'Kasse']];
+            $m['connections'] = [['id' => 't2med', 'purpose' => 'Akte', 'required' => false], ['id' => 't2med_geraet', 'purpose' => 'ohne Aufruf', 'required' => false]];
+        }
+        $mods[] = $m;
+    }
+    $env->modules = Praxisherz\Core\Modules::fromArray($mods);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $p = $b->get('/verwaltung/t2med?reiter=zugang');
+    check($p->status === 200 && str_contains($p->body, 'Zugang je Modul') && str_contains($p->body, 'name="weg_kasse" value="gdt" checked'), 'Zugang: GDT der Kasse nicht gewählt');
+    check(str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'PHKAT2MD.gdt'), 'Zugang: Gerätedatei fehlt');
+    // Gerätedatei im Aufbau der Exporte von T2med
+    $r = $b->get('/verwaltung/t2med/gdt/kasse.json');
+    $j = json_decode($r->body, true);
+    check($r->status === 200 && str_contains((string)$r->header('Content-Disposition'), 'GDTGeraet_Praxisherz_Kasse_Konfiguration.json'), 'Gerätedatei: Download');
+    $g = $j['geraet']['konfiguration']['gdtKonfiguration'] ?? [];
+    check(($g['gdtId'] ?? '') === 'PRAXHZKA' && strlen($g['gdtId']) <= 8 && $g['gdtKuerzel'] === 'PHKA' && $g['abweichendeImportdatei'] === 'T2MDPHKA.gdt' && $g['abweichendeExportdatei'] === 'PHKAT2MD.gdt'
+        && $g['gdtAbsender'] === 'T2MED_PX' && $g['satzart'] === 1 && $g['betriebsmodus'] === 1, 'Gerätedatei: Kennungen');
+    check(($j['geraet']['stationZuordnung']['importverzeichnis'] ?? '') === 'C:\\Praxisherz\\GDT' && $j['geraet']['stationZuordnung']['programm'] === null
+        && $j['geraet']['konfiguration']['telefonUebertragen'] === true, 'Gerätedatei: Station');
+    // Je Gerät eine eigene Gerätegruppe (T2med nimmt je Arbeitsplatz nur ein Gerät je Gruppe)
+    $gr = (string)($j['geraet']['konfiguration']['gruppe'] ?? '');
+    check($gr !== 'Praxisherz' && str_contains($gr, 'PH') && mb_strlen($gr) <= 16, 'Gerätedatei: eigene Gruppe, höchstens 16 Zeichen');
+    $gruppen = [];
+    foreach (array_keys(\Praxisherz\Core\T2medZugang::KUERZEL) as $akt) $gruppen[] = 'Praxisherz ' . \Praxisherz\Core\T2medZugang::kennungen($akt)['kuerzel'];
+    check(count(array_unique($gruppen)) === count($gruppen) && max(array_map('mb_strlen', $gruppen)) <= 16, 'Gerätegruppen eindeutig und kurz genug');
+    check($b->get('/verwaltung/t2med/gdt/gibt-es-nicht.json')->status === 404, 'unbekanntes Gerät');
+    // Speichern: ohne Aufruf ohne Datum abgelehnt, mit Datum als Auftrag an den root-Dienst
+    anfragen_v_leeren($env);
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'weg_kasse' => 'fhir', 'aufruf_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '']);
+    check($r->status === 422 && str_contains($r->body, 'Freigabe') && anfragen_v($env) === [], 'ohne Aufruf ohne Freigabe angenommen');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'weg_kasse' => 'fhir', 'aufruf_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '2027-01-15']);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med?reiter=zugang', 'Rückweg Zugang');
+    $a = req_v($env);
+    check($a['action'] === 't2med-zugang' && $a['daten']['kasse'] === ['weg' => 'fhir', 'aufruf' => true, 'ohne' => true, 'freigabe' => '2027-01-15'], 'Auftrag Zugang: ' . json_encode($a));
+}
+
 function test_t2med_geraet(): void {
     [$env, $c] = con_env();
     $c->saveT2medGeraet(['client_id' => ' praxisherz ', 'client_secret' => 'Geheim-1', 'auth_url' => '']);
@@ -264,7 +306,7 @@ function test_versand_fehler(): void {
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $v = $b->get('/verwaltung/verbindungen?v=mail')->body;
     check(str_contains($v, 'E-Mails der Module werden nicht verschickt (seit ') && str_contains($v, 'abgelaufen &lt;b&gt;.'), 'Fehler unter E-Mail-Versand');
-    check(str_contains($b->get('/verwaltung/verbindungen')->body, 'verb-kachel fehler" href="/verwaltung/verbindungen?v=mail"'), 'Kachel rot');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, 'verb-kachel mit-avv fehler"><a class="verb-ziel" href="/verwaltung/verbindungen?v=mail"'), 'Kachel rot');
     $o = new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, $c);
     $p = array_values(array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Versand von E-Mail und SMS')));
     check(count($p) === 1 && $p[0]['state'] === 'error' && $p[0]['link'] === '/verwaltung/verbindungen?v=mail', 'Punkt im Überblick');
@@ -310,6 +352,13 @@ function test_uebersetzung(): void {
 }
 
 function test_ki_anbieter(): void {
+    // Empfehlungen je Aufgabe der Modulhilfe = Vorschläge der Seite KI-Anbieter
+    check(PraxisherzModul::KI_VORSCHLAEGE['text'] === array_keys(\Praxisherz\Core\KiSeite::IONOS_TEXT) && PraxisherzModul::KI_VORSCHLAEGE['ton'] === array_keys(\Praxisherz\Core\KiSeite::IONOS_TON), 'Vorschläge ungleich KiSeite');
+    foreach (PraxisherzModul::KI_EMPFEHLUNG['ionos'] as $aufgabe => $m)
+        check(in_array($m, PraxisherzModul::KI_VORSCHLAEGE[$aufgabe === 'ton' ? 'ton' : 'text'], true), 'Empfehlung nicht in den Vorschlägen: ' . $aufgabe);
+    check(PraxisherzModul::kiModell('', ['art' => 'ionos'], 'lang') === 'meta-llama/Llama-3.3-70B-Instruct' && PraxisherzModul::kiModell('eigenes', ['art' => 'ionos'], 'lang') === 'eigenes'
+        && PraxisherzModul::kiModell('', ['art' => 'lokal'], 'lang') === '' && PraxisherzModul::kiModell('', null, 'kurz') === '', 'kiModell');
+    check(str_contains(PraxisherzModul::kiVorschlagsliste('x', 'ton'), '<datalist id="x"><option value="openai/whisper-large-v3">'), 'Vorschlagsliste');
     [$env, $c] = con_env(['ki' => ['anbieter' => [
         ['id' => 'a1b2c3d4', 'name' => 'KI-Server', 'art' => 'lokal', 'url' => 'http://192.0.2.20:11434/v1', 'ziel' => 'http://192.0.2.20:11434/v1', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bestaetigt' => null, 'schluessel_gesetzt' => false],
         ['id' => '0a0a0a0a', 'name' => 'Extern <b>', 'art' => 'openai', 'url' => '', 'ziel' => 'https://api.openai.com/v1', 'extern' => true, 'modell' => 'gpt-4.1', 'modell_ton' => '', 'bestaetigt' => ['von' => 'admin', 'name' => 'Erika Beispiel', 'zeit' => time(), 'ziel' => 'https://api.openai.com/v1'], 'schluessel_gesetzt' => true]],
@@ -327,6 +376,14 @@ function test_ki_anbieter(): void {
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'id' => '0a0a0a0a', 'name' => 'Extern', 'art' => 'openai', 'modell' => 'gpt-4.1', 'datenschutz' => '1']);
     $a = req_v($env);
     check($a['daten']['id'] === '0a0a0a0a' && $a['daten']['datenschutz'] === true && $a['daten']['schluessel'] === '', 'KI: Bestätigung wird nicht übergeben');
+    // IONOS: leere Modellfelder bekommen die vorgeschlagenen Vorgaben, eigene Angaben bleiben.
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'IONOS', 'art' => 'ionos', 'modell' => '', 'datenschutz' => '1']);
+    $a = req_v($env);
+    check($a['daten']['modell'] === 'mistralai/Mistral-Small-24B-Instruct' && $a['daten']['modell_ton'] === 'openai/whisper-large-v3', 'KI: IONOS-Vorgaben fehlen: ' . json_encode($a['daten']));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'IONOS', 'art' => 'ionos', 'modell' => 'Qwen/Qwen3.5-397B-A17B', 'modell_ton' => '', 'datenschutz' => '1']);
+    check(req_v($env)['daten']['modell'] === 'Qwen/Qwen3.5-397B-A17B', 'KI: eigenes IONOS-Modell überschrieben');
+    $seite = $b->get('/verwaltung/verbindungen?v=ki&neu=1')->body . $b->get('/verwaltung/verbindungen?v=ki')->body;
+    check(str_contains($seite, 'datalist id="ki-ionos-text"') && str_contains($seite, 'value="meta-llama/Llama-3.3-70B-Instruct"') && str_contains($seite, 'value="openai/whisper-large-v3"'), 'KI: Vorschlagsliste der IONOS-Modelle fehlt');
     foreach ([['art' => 'fremd', 'modell' => 'x'], ['art' => 'lokal', 'modell' => ''], ['art' => 'lokal', 'modell' => 'x', 'id' => '../x']] as $falsch) {
         $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'X'] + $falsch);
         check($r->status === 422 && anfragen_v($env) === [], 'KI: falsche Angabe angenommen: ' . json_encode($falsch));
@@ -419,6 +476,76 @@ function test_praxislogo(): void {
     check(str_contains($seite, 'src="data:image/png;base64,' . base64_encode($png) . '"') && str_contains($seite, 'Logo entfernen'), 'Logo wird nicht gezeigt');
     $r = $b->post('/verwaltung/praxis', ['aktion' => 'logo-entfernen']);
     check($r->status === 200 && req_v($env) === ['action' => 'briefkopf', 'daten' => ['entfernen' => true]] && !str_contains($b->get('/verwaltung/praxis')->body, 'praxis-logo'), 'Logo entfernen');
+}
+
+function test_monatsgrenzen(): void {
+    [$env, $c] = con_env(['grenzen' => ['sms' => 10, 'briefe' => 5, 'ki' => 0, 'warnung' => 80, 'mail' => 'leitung@example.org']]);
+    Connections::$kiStand = $env->dir . '/ki/stand.json'; @mkdir($env->dir . '/ki');
+    file_put_contents($env->dir . '/monat.json', json_encode(['monat' => date('Y-m'), 'sms' => 10]));      // neben nachrichten-stand.json
+    file_put_contents($env->dir . '/ki/monat.json', json_encode(['monat' => date('Y-m'), 'anzahl' => 7]));
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $seite = $b->get('/verwaltung/verbindungen?v=grenzen')->body;
+    check(str_contains($seite, 'Monatsgrenzen') && str_contains($seite, 'SMS der Module: 10 von 10') && str_contains($seite, 'Grenze erreicht') && str_contains($seite, 'KI-Anfragen: 7 (ohne Grenze)')
+        && str_contains($seite, 'value="leitung@example.org"'), 'Seite Monatsgrenzen');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, 'verbindungen?v=grenzen'), 'Kachel Monatsgrenzen fehlt');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => 'x', 'briefe' => '', 'ki' => '', 'warnung' => '80', 'mail' => '']);
+    check($r->status === 422 && anfragen_v($env) === [], 'ungültige Grenze angenommen');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '30', 'mail' => '']);
+    check($r->status === 422 && anfragen_v($env) === [], 'Warnung unter 50 % angenommen');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']);
+    check(req_v($env) === ['action' => 'grenzen', 'daten' => ['sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']], 'Auftrag Monatsgrenzen');
+}
+
+function test_avv(): void {
+    // Bedarf: externe Dienste brauchen einen AVV, Geräte im eigenen Netz und Google-Öffnungszeiten nicht.
+    $b = \Praxisherz\Core\Avv::bedarf(['mail' => ['art' => 'smtp', 'host' => '192.168.1.5'], 'sms' => ['absender' => 'Praxis'], 'google' => ['ort' => 'x'],
+        'ki' => ['anbieter' => [['art' => 'lokal', 'url' => 'http://10.0.0.10:8080/v1'], ['art' => 'ionos', 'name' => 'IONOS']]],
+        'ablage' => [['host' => 'nas.local'], ['host' => '10.0.0.4']]]);
+    check(!$b['mail']['noetig'] && $b['sms']['noetig'] && !$b['google']['noetig'] && $b['ki']['noetig'] && $b['ki']['anbieter'] === 'IONOS' && !$b['ablage']['noetig']
+        && !isset($b['letterxpress']), 'AVV-Bedarf');
+    check(\Praxisherz\Core\Avv::bedarf(['ki' => ['anbieter' => [['art' => 'lokal', 'url' => 'http://ki.lan/v1']]]])['ki']['noetig'] === false, 'lokale KI braucht keinen AVV');
+    check(\Praxisherz\Core\Avv::intern('192.168.0.2') && \Praxisherz\Core\Avv::intern('nas') && !\Praxisherz\Core\Avv::intern('smtp.example.org'), 'intern');
+
+    [$env, $c] = con_env(['sms' => ['absender' => 'Praxis', 'schluessel_gesetzt' => true], 'google' => ['ort' => 'locations/1', 'titel' => 'Praxis Beispiel']]);
+    [$br] = admin_browser($env);
+    $br->web = fn() => $br->defaultWeb(null, null, $c);
+    $p = $br->get('/verwaltung/verbindungen')->body;
+    check(str_contains($p, 'class="card verb-kachel mit-avv"><a class="verb-ziel" href="/verwaltung/verbindungen?v=sms"') && str_contains($p, 'data-avv-hochladen="sms"')
+        && str_contains($p, 'Vertrag mit seven.io noch nicht hinterlegt') && str_contains($p, '✓ nicht nötig'), 'AVV-Leiste fehlt');
+    $o = new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, $c, null, $env->config);
+    $punkt = fn() => array_values(array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Verträge zur Auftragsverarbeitung')))[0] ?? null;
+    check(($punkt()['state'] ?? '') === 'open' && str_contains($punkt()['hint'], 'SMS') && str_contains($punkt()['hint'], 'Netzwerkspeicher'), 'AVV offen im Überblick');
+
+    // Ignorieren und Erledigt (ohne Datei)
+    $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-ignorieren', 'v' => 'ablage']);
+    $r = $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-erledigt', 'v' => 'sms']);
+    check($r->status === 303 && str_contains($br->get('/verwaltung/verbindungen')->body, 'Als erledigt vermerkt.'), 'Erledigt ohne Rückmeldung');
+    $p = $br->get('/verwaltung/verbindungen')->body;
+    check(str_contains($p, '✓ erledigt') && str_contains($p, '(ohne Datei)') && str_contains($p, '>ignoriert<'), 'Stand der AVV');
+    check(($punkt()['state'] ?? '') === 'done', 'AVV erledigt im Überblick');
+    check($br->post('/verwaltung/verbindungen', ['aktion' => 'avv-erledigt', 'v' => 'fremd'])->status === 422, 'unbekannte Verbindung angenommen');
+
+    // Hochladen in Teilen
+    $pdf = '%PDF-1.4' . "\n" . str_repeat('A', 700000) . "\n%%EOF";
+    $teil = fn(int $von, string $d, string $name = 'AVV seven.pdf') => $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-teil', 'v' => 'sms', 'von' => (string)$von,
+        'gesamt' => (string)strlen($pdf), 'name' => $name, 'daten' => rtrim(strtr(base64_encode($d), '+/', '-_'), '=')]);
+    $r = $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-teil', 'v' => 'sms', 'von' => '0', 'gesamt' => '20', 'name' => 'x.pdf', 'daten' => base64_encode('kein pdf, nur Text')]);
+    check($r->status === 422 && str_contains($r->body, 'Bitte ein PDF'), 'kein PDF angenommen');
+    $r = $teil(0, substr($pdf, 0, \Praxisherz\Core\Avv::TEIL));
+    check($r->status === 200 && json_decode($r->body, true) === ['ok' => true, 'fertig' => false], 'erster Teil');
+    check($teil(5, 'xyz')->status === 409, 'Lücke angenommen');
+    $r = $teil(\Praxisherz\Core\Avv::TEIL, substr($pdf, \Praxisherz\Core\Avv::TEIL), '../böse<b>.pdf');
+    check(json_decode($r->body, true) === ['ok' => true, 'fertig' => true], 'letzter Teil');
+    check(is_file($env->dir . '/avv/sms.pdf') && (string)file_get_contents($env->dir . '/avv/sms.pdf') === $pdf && (fileperms($env->dir . '/avv/sms.pdf') & 0777) === 0600, 'PDF gespeichert');
+    $p = $br->get('/verwaltung/verbindungen')->body;
+    check(str_contains($p, '✓ hinterlegt') && str_contains($p, 'böse_b_.pdf') && !str_contains($p, '<b>.pdf') && str_contains($p, '/verwaltung/verbindungen/avv?v=sms'), 'hinterlegter AVV');
+    $d = $br->get('/verwaltung/verbindungen/avv?v=sms');
+    check($d->status === 200 && $d->body === $pdf, 'AVV ansehen');
+    check($br->get('/verwaltung/verbindungen/avv?v=mail')->status === 404 && $br->get('/verwaltung/verbindungen/avv?v=../x')->status === 404, 'fremde Datei geliefert');
+    check(str_contains($br->get('/verwaltung/verbindungen?v=sms')->body, 'avv-einzeln'), 'AVV in der geöffneten Verbindung');
+    $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-zuruecksetzen', 'v' => 'sms', 'zurueck' => 'einzeln']);
+    check(!is_file($env->dir . '/avv/sms.pdf') && str_contains($br->get('/verwaltung/verbindungen')->body, 'data-avv-hochladen="sms"'), 'Zurücksetzen');
 }
 
 run_tests();

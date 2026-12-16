@@ -28,7 +28,8 @@ class Dateien(unittest.TestCase):
             self.assertEqual((z / 'etc/netplan/01-praxisherz.yaml').stat().st_mode & 0o777, 0o600)
             self.assertTrue(list((z / 'usr/share/praxisherz-iso/release-keys').glob('*.pem')))
             self.assertIn('usr/share/praxisherz-iso/lizenz/server.json', liste)
-            self.assertEqual((z / 'etc/praxisherz-erststart.env').read_text(), 'PRAXISHERZ_OPTIONEN="--kanal stabil --unsigniert-erlauben --vorabversion-erlauben"\n')
+            self.assertEqual((z / 'etc/praxisherz-erststart.env').read_text(),
+                             'PRAXISHERZ_OPTIONEN="--kanal stabil --unsigniert-erlauben --vorabversion-erlauben --lokal /usr/share/praxisherz-iso/basis"\n')
         with tempfile.TemporaryDirectory() as d:
             dateien.erzeugen(Path(d), 'beta')
             self.assertIn('--unsigniert-erlauben', (Path(d) / 'etc/praxisherz-erststart.env').read_text())
@@ -53,8 +54,32 @@ class Dateien(unittest.TestCase):
         s = (VM / 'bauen.sh').read_text()
         self.assertEqual(subprocess.run(['bash', '-n', str(VM / 'bauen.sh')]).returncode, 0)
         # Jede VM bekommt beim ersten Start eigene Kennungen; ohne Signaturprüfung nur außerhalb von GitHub.
+        # Ohne serielle Konsole: Das Cloud-Abbild schreibt sonst auf ttyS0, und ohne serielle Schnittstelle (OVA) startet die VM
+        # in VirtualBox/VMware extrem langsam oder hängt (Meldung des Nutzers 16.12.2026, Start bei 434 s, „Starting systemd-journald“).
+        self.assertIn('console=ttyS0', s)
+        self.assertIn('update-grub', s)
         for teil in ('--truncate /etc/machine-id', 'rm -f /etc/ssh/ssh_host_*', 'passwd -l praxisadmin', 'gpgv', '[ -z "${GITHUB_ACTIONS:-}" ]'):
             self.assertIn(teil, s)
+
+
+class Basis(unittest.TestCase):
+    def test_auswahl_wie_beim_ersten_start(self):
+        sys.path.insert(0, str(VM))
+        import basis_holen
+        r = [{'tag_name': 'core-v0.22.0-beta.9', 'prerelease': True, 'draft': False, 'assets': []},
+             {'tag_name': 'kasse-v2.0.0', 'prerelease': False, 'draft': False, 'assets': []}]
+        self.assertEqual(basis_holen.waehlen(r, 'stabil')['tag_name'], 'core-v0.22.0-beta.9')      # ohne Endversion die neueste Vorabversion
+        r.append({'tag_name': 'core-v0.21.9', 'prerelease': False, 'draft': False, 'assets': []})
+        self.assertEqual(basis_holen.waehlen(r, 'stabil')['tag_name'], 'core-v0.21.9')
+        with self.assertRaises(SystemExit):
+            basis_holen.waehlen([], 'stabil')
+
+    def test_bauskript_legt_basis_ins_abbild(self):
+        s = (VM / 'bauen.sh').read_text()
+        self.assertIn('usr/share/praxisherz-iso/basis', s)
+        w = (VM.parent / '.github/workflows/vm.yml').read_text()
+        self.assertIn('vm/basis_holen.py basis', w)
+        self.assertIn('BASIS_ORDNER=', w)
 
 
 class Konto(unittest.TestCase):

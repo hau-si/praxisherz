@@ -1643,3 +1643,63 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     l.readAsDataURL(d);
   });
 })();
+
+// KI-Anbieter (Einrichtung → Verbindungen → KI): Wahl „IONOS“ trägt die vorgeschlagenen Modelle in leere Felder ein.
+(function () {
+  document.querySelectorAll('form select[name="art"]').forEach(function (wahl) {
+    var form = wahl.form;
+    if (!form || !form.querySelector('[data-ki-ionos]')) return;
+    wahl.addEventListener('change', function () {
+      if (wahl.value !== 'ionos') return;
+      form.querySelectorAll('[data-ki-ionos]').forEach(function (feld) { if (!feld.value.trim()) feld.value = feld.getAttribute('data-ki-ionos'); });
+    });
+  });
+})();
+
+// AVV je Verbindung (Einrichtung → Verbindungen): PDF in Teilen hochladen (die Basis nimmt höchstens 1 MB je Anfrage und keine Formular-Uploads).
+(function () {
+  function b64(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_');
+  }
+  document.querySelectorAll('input[data-avv-hochladen]').forEach(function (feld) {
+    feld.addEventListener('change', function () {
+      var datei = feld.files && feld.files[0];
+      if (!datei) return;
+      var key = feld.getAttribute('data-avv-hochladen');
+      var teil = parseInt(feld.getAttribute('data-teil'), 10) || 524288;
+      var max = parseInt(feld.getAttribute('data-max'), 10) || 10485760;
+      var meldung = document.querySelector('[data-avv-meldung="' + key + '"]');
+      var zeigen = function (text, fehler) { if (!meldung) return; meldung.hidden = false; meldung.textContent = text; meldung.classList.toggle('error', !!fehler); };
+      if (datei.size > max) { zeigen('Das PDF darf höchstens ' + Math.round(max / 1048576) + ' MB groß sein.', true); feld.value = ''; return; }
+      var knopf = feld.closest('label');
+      if (knopf) knopf.setAttribute('aria-busy', 'true');
+      datei.arrayBuffer().then(function (puffer) {
+        var bytes = new Uint8Array(puffer);
+        var von = 0;
+        var weiter = function () {
+          var stueck = bytes.subarray(von, Math.min(von + teil, bytes.length));
+          var daten = new URLSearchParams();
+          daten.set('csrf', feld.getAttribute('data-csrf'));
+          daten.set('aktion', 'avv-teil'); daten.set('v', key); daten.set('von', String(von)); daten.set('gesamt', String(bytes.length));
+          daten.set('name', datei.name); daten.set('daten', b64(stueck));
+          zeigen('Wird hochgeladen … ' + Math.round(von * 100 / bytes.length) + ' %');
+          return fetch('/verwaltung/verbindungen', { method: 'POST', body: daten, credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.json().catch(function () { return { ok: false, meldung: 'Fehler beim Hochladen (HTTP ' + r.status + ').' }; }); })
+            .then(function (j) {
+              if (!j.ok) throw new Error(j.meldung || 'Fehler beim Hochladen.');
+              von += stueck.length;
+              if (j.fertig) { location.reload(); return; }
+              return weiter();
+            });
+        };
+        return weiter();
+      }).catch(function (e) {
+        zeigen(e.message || 'Fehler beim Hochladen.', true);
+        if (knopf) knopf.removeAttribute('aria-busy');
+        feld.value = '';
+      });
+    });
+  });
+})();

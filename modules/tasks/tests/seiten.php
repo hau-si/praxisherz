@@ -48,7 +48,7 @@ check(str_contains(aufruf($dir, '/tasks/', 'anna', ''), '#CODE=403'), 'ohne Rech
 check(str_contains(aufruf($dir, '/tasks/listen', 'anna', 'abhaken'), '#CODE=403'), '„Listen“ nur mit Recht');
 check(str_contains(aufruf($dir, '/tasks/gibtsnicht', 'anna', 'abhaken'), '#CODE=404'), 'unbekannte Seite');
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
-check(str_contains($o, 'href="/tasks/listen" aria-current="page"') && str_contains($o, 'Neue Aufgabe') && str_contains($o, 'Wochenplan der Arbeitsplätze') && str_contains($o, 'name="plan[anna][1]"')
+check(str_contains($o, 'href="/tasks/listen" aria-current="page"') && str_contains($o, 'Neue Aufgabe') && str_contains($o, 'Wochenplan der Arbeitsplätze') && str_contains($o, 'name="plan[anna][1][0]"')
     && str_contains($o, '<option value="MFA"') && str_contains($o, 'Impfmanagement'), 'Seite Listen');
 check(!str_contains($o, ' style="'), 'keine Inline-Stile (CSP)');
 check(str_contains($o, 'class="ib rot" type="submit" title="Arbeitsplatz „Empfang“ löschen"') && str_contains($o, 'data-loeschen="Arbeitsplatz löschen?"') && !str_contains($o, 'data-frage'), 'Löschen als runder Knopf mit Rückfrage an der Stelle');
@@ -66,7 +66,7 @@ $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'auf
 check(str_contains($o, '#ORT=/tasks/listen?ok=aufgabe'), 'Aufgabe angelegt: ' . substr($o, -80));
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Kasse zählen', 'ziel' => 'platz:1', 'intervall' => 'tag', 'wochentage' => $tage]));
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Impfstoffbestand zählen', 'ziel' => 'funktion:1', 'intervall' => 'woche']));
-$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+$o = aufruf($dir, '/tasks/aufgabe', 'erika', '', 'admin');
 check(str_contains($o, 'name="f_monat_quartal"') && str_contains($o, 'data-nur="monat quartal halbjahr jahr"') && str_contains($o, 'name="vorlauf"'), 'Formular: Fälligkeit im Zeitraum und Vorlauf');
 aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Hygieneplan prüfen', 'ziel' => 'alle', 'intervall' => 'quartal', 'f_monat_quartal' => '2', 'f_tag' => '15', 'vorlauf' => '7']));
 check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin'), 'fällig 15. im 2. Monat des Quartals, sichtbar 1 Woche vorher'), 'Fälligkeit in der Liste');
@@ -86,12 +86,27 @@ check(str_contains($o, 'Impfstoffbestand zählen') && !str_contains($o, 'Kühlsc
 check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'platz', 'platz' => '2'])), '#ORT=/tasks/?ok=platz'), 'Arbeitsplatz gewählt');
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
 check(str_contains($o, 'Kühlschrank-Temperatur') && !str_contains($o, 'Kasse zählen') && str_contains($o, 'Labor · täglich · morgens') && str_contains($o, 'href="/qm/dokument/7"') && str_contains($o, 'Wahl zurücknehmen')
-    && str_contains($o, '0 von 2 Aufgaben'), 'Aufgaben des gewählten Arbeitsplatzes');
+    && str_contains($o, '0 von 2 Pflichtaufgaben'), 'Aufgaben des gewählten Arbeitsplatzes');
 check(str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken'), 'laut Wochenplan') && str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken'), 'Kasse zählen'), 'Arbeitsplatz aus dem Wochenplan');
+// Bereich je PC (Einstellungen → Arbeitsplätze): zuordnen am PC selbst, gilt vor dem Wochenplan
+$pcKopf = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['id' => str_repeat('c', 16), 'name' => 'PC-Labor', 'online' => true]))];
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, 'Bereich je PC') && str_contains($o, 'Diesen PC erkennen') && str_contains($o, 'href="praxisherz://?weiter=%2Ftasks%2Flisten%23pc-bereich"'), 'ohne erkannten PC: Knopf „Diesen PC erkennen“');
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', null, $pcKopf);
+check(str_contains($o, 'Dieser PC (<strong>PC-Labor</strong>) gehört zu') && str_contains($o, 'name="platz" aria-label="Bereich dieses PCs"'), 'Auswahl am erkannten PC');
+check(str_contains(aufruf($dir, '/tasks/listen', 'ben', 'abhaken', 'mitarbeiter', $post(['aktion' => 'pc-bereich', 'platz' => '2']), $pcKopf), '#CODE=403'), 'Zuordnen nur mit Recht „Listen“');
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'pc-bereich', 'platz' => '2']), $pcKopf), '#ORT=/tasks/listen?ok=pc-bereich#arbeitsplaetze'), 'PC zugeordnet');
+$o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', null, $pcKopf);
+check(str_contains($o, 'laut PC „PC-Labor“') && str_contains($o, 'Kühlschrank-Temperatur') && !str_contains($o, 'Kasse zählen'), 'Bereich des PCs vor dem Wochenplan');
+check(str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken'), 'laut Wochenplan'), 'an einem anderen Browser wieder der Wochenplan');
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, 'PC-Labor → Labor') && str_contains($o, 'Zuordnung entfernen?'), 'Liste der zugeordneten PCs');
+aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'pc-bereich-weg', 'pc' => str_repeat('c', 16)]));
+check((int)db($dir)->query('SELECT COUNT(*) FROM pc_bereich')->fetchColumn() === 0, 'Zuordnung entfernt');
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'abhaken', 'aufgabe' => '1']));
 check(str_contains($o, '#ORT=/tasks/#a1'), 'nach dem Abhaken zurück zur Zeile: ' . substr($o, -60));
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
-check(str_contains($o, '<li id="a1" class="fertig">') && str_contains($o, 'aria-pressed="true"') && str_contains($o, '>AM ' . date('H:')) && str_contains($o, '1 von 2 Aufgaben'), 'abgehakt mit Kürzel und Uhrzeit');
+check(str_contains($o, '<li id="a1" class="fertig">') && str_contains($o, 'aria-pressed="true"') && str_contains($o, '>AM ' . date('H:')) && str_contains($o, '1 von 2 Pflichtaufgaben'), 'abgehakt mit Kürzel und Uhrzeit');
 $o = aufruf($dir, '/tasks/team', 'ben', 'abhaken', 'mitarbeiter', $post(['aktion' => 'zurueck', 'aufgabe' => '1']));
 check(str_contains($o, 'fehler=') && (int)db($dir)->query('SELECT COUNT(*) FROM erledigt')->fetchColumn() === 1, 'fremder Haken bleibt');
 
@@ -175,7 +190,7 @@ check($auf['wert'] === '1 von 3' && $auf['stufe'] === 'warn' && $auf['link'] ===
 check($team[2]['wert'] === '1 überfällig' && $team[2]['stufe'] === 'err' && $team[2]['zeilen'][0]['titel'] === 'Sterilisator „Steri 1“', 'Geräte-Kachel: ' . json_encode($team[2], JSON_UNESCAPED_UNICODE));
 
 // Einmalige Aufgabe über das Formular
-$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+$o = aufruf($dir, '/tasks/aufgabe', 'erika', '', 'admin');
 check(str_contains($o, '<option value="einmal">einmalig</option>') && str_contains($o, '<label data-nur="einmal">Fällig am<input type="date" name="faellig"'), 'Formular bietet „einmalig“ mit Fälligkeit');
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Toner bestellen', 'ziel' => 'alle', 'intervall' => 'einmal', 'faellig' => date('Y-m-d')]));
 $eid = (int)db($dir)->query("SELECT id FROM aufgaben WHERE titel = 'Toner bestellen'")->fetchColumn();
@@ -543,6 +558,47 @@ foreach (['install', 'health', 'update'] as $h) {
     exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(dirname(__DIR__) . "/bin/$h") . ' 2>&1', $aus, $code);
     check($code === 0, "Haken $h: " . implode(' ', $aus));
 }
+// Zeitfenster, Wochenraster, „Neue Aufgabe“ (Entwurf B, 16.12.2026)
+$o = aufruf($dir, '/tasks/', 'erika', '', 'admin');
+check(str_contains($o, 'class="button primary mit-icon tk-neu" href="/tasks/aufgabe"') && !str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken'), 'tk-neu'), '„Neue Aufgabe“ im Seitenkopf nur mit Recht „listen“');
+check(str_contains(aufruf($dir, '/tasks/raster', 'anna', 'abhaken'), '#CODE=403') && str_contains(aufruf($dir, '/tasks/aufgabe', 'anna', 'abhaken'), '#CODE=403'), 'Wochenraster und Aufgabenformular nur mit Recht');
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, 'id="zeitfenster"') && str_contains($o, 'Vormittag 07:30–12:30 und Nachmittag 14:00–18:00 anlegen') && str_contains($o, 'href="/tasks/raster"'), 'Listen: Zeitfenster und Verweis aufs Wochenraster');
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'fenster-vorschlag'])), 'ok=fenster-vorschlag'), 'Vorschlag übernommen');
+[$vm, $nm] = array_map('intval', db($dir)->query('SELECT id FROM zeitfenster ORDER BY von')->fetchAll(PDO::FETCH_COLUMN));
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'fenster-speichern', 'id' => (string)$nm, 'name' => 'Nachmittag', 'von' => '14:00', 'bis' => '18:00', 'tage' => ['1', '2', '4', '5']])), 'ok=fenster'), 'Zeitfenster geändert');
+check(str_contains(aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'fenster-speichern', 'id' => '0', 'name' => 'Mittag', 'von' => '12:00', 'bis' => '15:00', 'tage' => ['1']])), 'fehler='), 'Überschneidung abgelehnt');
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
+check(str_contains($o, 'name="plan[anna][1][' . $nm . ']"') && !str_contains($o, 'name="plan[anna][3][' . $nm . ']"'), 'Wochenplan je Zeitfenster (Mittwoch ohne Nachmittag)');
+// Raster des Empfangs (Arbeitsplatz 1)
+$o = aufruf($dir, '/tasks/raster?platz=1', 'erika', '', 'admin');
+check(str_contains($o, 'data-raster="/tasks/raster/speichern" data-platz="1"') && str_contains($o, 'data-zelle="frei"') && str_contains($o, 'data-zelle="1:' . $vm . '"') && str_contains($o, 'kein Nachmittag')
+    && str_contains($o, 'href="/tasks/aufgabe?platz=1&amp;tag=2&amp;fenster=' . $nm . '"') && str_contains($o, 'name="aktion" value="raster-kopieren"') && !str_contains($o, ' style="'), 'Wochenraster: Zellen, Zelle „+“, Übernehmen');
+check(str_contains($o, 'href="/tasks/raster" aria-current="page"') || str_contains($o, 'href="/tasks/raster"'), 'Reiter Wochenraster');
+// Aufgabe aus einer Zelle anlegen: landet dort, zurück ins Raster
+$o = aufruf($dir, '/tasks/aufgabe?platz=1&tag=2&fenster=' . $nm, 'erika', '', 'admin');
+check(str_contains($o, 'value="platz:1" selected') && str_contains($o, 'name="einteilen" value="2:' . $nm . '"') && str_contains($o, 'Für Empfang, Di, Nachmittag'), 'Formular aus der Zelle vorbelegt');
+$o = aufruf($dir, '/tasks/aufgabe?platz=1&tag=2&fenster=' . $nm, 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Prospekte auffüllen', 'ziel' => 'platz:1', 'intervall' => 'tag', 'wochentage' => ['2'], 'pflicht' => '0', 'einteilen' => '2:' . $nm, 'zurueck' => '/tasks/raster?platz=1']));
+$pid = (int)db($dir)->query("SELECT id FROM aufgaben WHERE titel = 'Prospekte auffüllen'")->fetchColumn();
+check(str_contains($o, '#ORT=/tasks/raster?platz=1&ok=aufgabe') && db($dir)->query("SELECT wochentag, fenster FROM einteilung WHERE aufgabe = $pid")->fetchAll() === [['wochentag' => 2, 'fenster' => $nm]]
+    && (int)db($dir)->query("SELECT pflicht FROM aufgaben WHERE id = $pid")->fetchColumn() === 0, 'Aufgabe angelegt, eingeteilt, optional');
+check(str_contains(aufruf($dir, '/tasks/aufgabe', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'X', 'ziel' => 'alle', 'intervall' => 'tag', 'zurueck' => 'https://example.org/'])), '#ORT=/tasks/aufgabe?fehler='), 'Fehler zurück aufs Formular');
+check(str_contains(aufruf($dir, '/tasks/aufgabe', 'erika', '', 'admin', $post(['aktion' => 'aufgabe-speichern', 'id' => '0', 'titel' => 'Y', 'ziel' => 'alle', 'intervall' => 'woche', 'zurueck' => 'https://example.org/'])), '#ORT=/tasks/listen?ok=aufgabe'), 'fremdes Rücksprungziel wird nicht benutzt');
+// Ziehen im Browser: ganzes Raster als JSON
+$raster = static fn(array $d, array $kopf = []) => aufruf($dir, '/tasks/raster/speichern', 'erika', '', 'admin', null, $kopf + ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64)], json_encode($d));
+$kasse = (int)db($dir)->query("SELECT id FROM aufgaben WHERE titel = 'Kasse zählen'")->fetchColumn();
+check(str_contains($raster(['platz' => 1, 'zeilen' => []], ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch']), '#CODE=403') && str_contains(aufruf($dir, '/tasks/raster/speichern', 'anna', 'abhaken', 'mitarbeiter', null, ['HTTP_X_PRAXISHERZ_CSRF' => str_repeat('b', 64)], '{}'), '#CODE=403'), 'Raster speichern nur mit Recht und Sitzungsmarke');
+$o = $raster(['platz' => 1, 'zeilen' => [[$kasse, 1, $nm], [$pid, 1, $nm], [$kasse, 3, $vm]]]);
+check(str_contains($o, '{"ok":true}') && (int)db($dir)->query("SELECT pos FROM einteilung WHERE aufgabe = $pid AND wochentag = 1")->fetchColumn() === 2 && db($dir)->query("SELECT wochentage FROM aufgaben WHERE id = $kasse")->fetchColumn() === '13', 'Raster gespeichert');
+check(str_contains($raster(['platz' => 1, 'zeilen' => [[$kasse, 3, $nm]]]), '#CODE=400'), 'Zeitfenster am falschen Tag abgelehnt');
+// Pflicht umschalten und Tag übernehmen
+check(str_contains(aufruf($dir, '/tasks/raster?platz=1', 'erika', '', 'admin', $post(['aktion' => 'pflicht', 'id' => (string)$pid])), 'ok=pflicht') && (int)db($dir)->query("SELECT pflicht FROM aufgaben WHERE id = $pid")->fetchColumn() === 1, 'Pflicht umgeschaltet');
+check(str_contains(aufruf($dir, '/tasks/raster?platz=1', 'erika', '', 'admin', $post(['aktion' => 'raster-kopieren', 'platz' => '1', 'von' => '1', 'fenster' => '-1', 'nach' => ['2', '3']])), 'ok=raster-kopiert-teils')
+    && (int)db($dir)->query("SELECT COUNT(*) FROM einteilung WHERE aufgabe = $kasse")->fetchColumn() === 2, 'Montag auf Dienstag und Mittwoch übernommen (Mittwoch ohne Nachmittag)');
+// Meine Aufgaben mit Zeitfenstern: Wahl je Zeitfenster
+$o = aufruf($dir, "/tasks/", "anna", "abhaken", "mitarbeiter", $post(["aktion" => "platz", "platz" => "1", "fenster" => (string)$vm])); check(str_contains($o, "ok=platz"), "Arbeitsplatz für ein Zeitfenster gewählt: " . substr($o, -300));
+$o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
+check(str_contains($o, '#CODE=200') && (!db($dir)->query('SELECT 1 FROM zeitfenster WHERE tage LIKE \'%' . date('N') . '%\'')->fetchColumn() || str_contains($o, 'class="tk-fensterwahl"')), 'Startseite mit Wahl je Zeitfenster');
 exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/setup-overview'), $u);
 check(count(json_decode(implode('', $u), true)['items'] ?? []) === 3, 'Einrichtungs-Überblick als JSON');
 echo "tasks seiten: in Ordnung\n";

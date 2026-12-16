@@ -458,7 +458,8 @@ class Verbindungen(Umgebung):
         self.request({'action': 'mail', 'daten': self.MAIL})
         self.request({'action': 'ziel', 'daten': self.SMB})
         beispiel = json.loads((self.t / 'etc/module/beispiel.json').read_text())
-        self.assertEqual(sorted(beispiel), ['mail', 't2med'])           # beispiel meldet t2med und mail an
+        self.assertEqual(sorted(beispiel), ['mail', 't2med', 't2med_zugang'])   # beispiel meldet t2med und mail an
+        self.assertEqual(beispiel['t2med_zugang'], {'weg': 'fhir', 'aufruf': True, 'ohne': False})
         self.assertEqual(beispiel['t2med']['api_key'], 'geheim-1')
         zeit = json.loads((self.t / 'etc/module/zeit.json').read_text())
         self.assertEqual(sorted(zeit), ['ablage'])                      # zeit bekommt weder T2med noch E-Mail
@@ -765,6 +766,46 @@ class Nachrichten(Verbindungen):
         self.assertEqual(json.loads(datei.read_text())['mail'], {'ok': True, 'meldung': '', 'seit': 0, 'zeit': 3000})
         self.assertNotIn('Mail-Passwort-1', datei.read_text())
 
+    def test_monatsgrenzen(self):
+        """SMS der Module zählen je Monat, an der Grenze gesperrt; Warn-E-Mails für SMS und KI je Monat und Stufe einmal."""
+        st = self.request({'action': 'grenzen', 'daten': {'sms': 'viele', 'warnung': '80'}})
+        self.assertFalse(st['letzte']['ok'])
+        self.assertIn('ganze Zahl', st['letzte']['meldung'])
+        self.request({'action': 'grenzen', 'daten': {'sms': '5', 'briefe': '20', 'ki': '10', 'warnung': '60', 'mail': 'leitung@example.org'}})
+        k = json.loads((self.t / 'etc/nachrichten.json').read_text())
+        self.assertEqual(k['grenzen'], {'sms': 5, 'briefe': 20, 'ki': 10, 'warnung': 60, 'mail': 'leitung@example.org'})
+        self.assertEqual(json.loads((self.t / 'etc/ki.json').read_text())['grenze'], 10)
+        gesendet = []
+        for i in range(6):
+            self.auftrag(f'20261216-0900-{i:04d}', {'art': 'sms', 'an': '+491701234567', 'text': 'Test'})
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = self.na.abarbeiten(send=lambda cfg, job: gesendet.append(job))
+        self.assertEqual((r['gesendet'], r['fehler']), (5, 1))
+        self.assertIn('Monatsgrenze für SMS', self.ergebnis('20261216-0900-0005')['meldung'])
+        monat = json.loads((self.t / 'state-nachrichten' / 'monat.json').read_text())
+        self.assertEqual((monat['sms'], monat['gewarnt']), (5, {'sms': 'voll'}))
+        self.assertEqual(oct((self.t / 'state-nachrichten' / 'monat.json').stat().st_mode & 0o777), '0o644')
+        warn = [j for j in gesendet if j['art'] == 'mail']
+        self.assertEqual(len(warn), 1)
+        self.assertEqual(warn[0]['an'], ['leitung@example.org'])
+        self.assertIn('erreicht', warn[0]['betreff'])
+        self.assertNotIn('+491701234567', warn[0]['text'])
+        # KI: Zahl aus dem Stand des KI-Dienstes; 6 von 10 = 60 % ⇒ Warnung, nur einmal
+        (self.t / 'state-ki').mkdir(exist_ok=True)
+        (self.t / 'state-ki' / 'monat.json').write_text(json.dumps({'monat': time.strftime('%Y-%m'), 'anzahl': 6}))
+        gesendet.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.na.abarbeiten(send=lambda cfg, job: gesendet.append(job))
+            self.na.abarbeiten(send=lambda cfg, job: gesendet.append(job))
+        self.assertEqual([j['betreff'] for j in gesendet], ['Praxisherz: KI-Anfragen – 60 % der Monatsgrenze erreicht'])
+        # neuer Monat: Zähler beginnt neu
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.auftrag('20261216-0901-neu', {'art': 'sms', 'an': '+491701234567', 'text': 'Test'})
+            self.assertEqual(self.na.abarbeiten(now=time.time() + 40 * 86400, send=lambda cfg, job: None)['gesendet'], 1)
+        self.assertEqual(self.na.grenzen.stufe(79, 100, 80), '')
+        self.assertEqual(self.na.grenzen.stufe(80, 100, 80), 'warnung')
+        self.assertEqual(self.na.grenzen.stufe(5, 0, 80), '')
+
     def test_ohne_sms_zugang(self):
         self.request({'action': 'sms', 'loeschen': True})
         self.assertFalse(json.loads((self.t / 'etc/module/zeit.json').read_text())['nachrichten']['sms'])
@@ -1012,6 +1053,53 @@ class Ki(Verbindungen):
         self.auftrag('eil-20261212-1203-weg', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x'})
         self.ki._einer({}, 'zeit', self.aus, 'eil-20261212-1203-fehlt', 0)
         self.assertFalse((self.aus / 'eil-20261212-1203-fehlt.ergebnis').exists())
+
+    def test_langer_ionos_token(self):
+        """IONOS-Tokens (JWT) sind über 1000 Zeichen lang; mitkopiertes „Bearer“ und Umbrüche werden entfernt."""
+        token = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.' + 'A1b2-C3d_' * 130 + '.sig_nat-ur'
+        c = self.ki.normal(None)
+        eingabe = {'name': 'IONOS', 'art': 'ionos', 'modell': 'mistralai/Mistral-Small-24B-Instruct', 'datenschutz': True,
+                   'schluessel': 'Bearer ' + token[:500] + '\n' + token[500:]}
+        c, _ = self.ki.anbieter_setzen(c, eingabe, {'login': 'admin', 'name': 'Erika Beispiel'})
+        self.assertEqual(c['anbieter'][-1]['schluessel'], token)
+        with self.assertRaises(self.ki.Fehler) as e:
+            self.ki.anbieter_setzen(c, {'name': 'IONOS 2', 'art': 'ionos', 'modell': 'x', 'schluessel': 'a' * 5000}, {'login': 'admin', 'name': 'Erika Beispiel'})
+        self.assertIn('zu lang', str(e.exception))
+
+    def test_monatsgrenze(self):
+        self.request({'action': 'grenzen', 'daten': {'ki': '2', 'warnung': '80'}})
+        for i in range(3):
+            self.auftrag(f'20261216-0900-text{i}', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'Fassen Sie zusammen.', 'text': 'Rezept'})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.ki.abarbeiten(5, http=self.http()), 3)
+        self.assertEqual(len(self.anfragen), 2)
+        self.assertEqual(self.ergebnis('20261216-0900-text2')['stand'], 'fehler')
+        self.assertIn('Monatsgrenze für KI-Anfragen', self.ergebnis('20261216-0900-text2')['meldung'])
+        self.assertNotIn('beschäftigt', self.ergebnis('20261216-0900-text2')['meldung'])
+        self.assertEqual(json.loads((self.t / 'state-ki' / 'monat.json').read_text())['anzahl'], 2)
+
+    def test_ausgelastet_retry_after(self):
+        """IONOS & Co.: bei 429/529 so lange warten, wie „Retry-After“ sagt, und erneut fragen; bleibt es ausgelastet, Meldung mit „beschäftigt“."""
+        antworten, geschlafen = [(429, b'{}', 2.0), (529, b'{"error": {"code": "server_overloaded"}}', 1.0)], []
+        normal = self.http('Fertig.')
+
+        def http(url, kopf, koerper, zeit):
+            return antworten.pop(0) if antworten else normal(url, kopf, koerper, zeit)
+        with mock.patch.object(self.ki, '_schlafen', geschlafen.append):
+            self.assertEqual(self.ki.fragen({**self.LOKAL, 'id': 'a1'}, {'art': 'text', 'anweisung': 'x', 'text': 'y'}, http=http), 'Fertig.')
+            self.assertEqual(geschlafen, [2.0, 1.0])
+            geschlafen.clear()
+            with self.assertRaises(self.ki.Fehler) as f:
+                self.ki.fragen({**self.LOKAL, 'id': 'a1'}, {'art': 'text', 'anweisung': 'x', 'text': 'y'}, http=lambda *a: (429, b'{}', 1.0))
+            self.assertIn('beschäftigt', str(f.exception))
+            self.assertEqual(len(geschlafen), self.ki.WIEDERHOLEN)
+            geschlafen.clear()
+            # eiliger Auftrag (Telefon): lange Wartezeit wird nicht abgewartet
+            with self.assertRaises(self.ki.Fehler):
+                self.ki.fragen({**self.LOKAL, 'id': 'a1'}, {'art': 'text', 'anweisung': 'x', 'text': 'y'}, http=lambda *a: (429, b'{}', 30.0), zeit=self.ki.EIL_ZEIT)
+            self.assertEqual(geschlafen, [])
+        self.assertEqual(self.ki._warten_kopf('1.5'), 1.5)
+        self.assertIsNone(self.ki._warten_kopf('Wed, 21 Oct 2026 07:28:00 GMT'))
 
     def test_pruefen(self):
         with mock.patch.object(self.ki, '_http', self.http('bereit')):

@@ -67,6 +67,8 @@ class Geraet(ta.Umgebung):
         return json.loads((self.t / 'etc' / 'konfiguration.json').read_text())
 
     def einrichten(self):
+        # „Ohne Aufruf“ gibt es je Modul erst mit der Freigabe durch T2med (Einrichtung → T2med → Zugang je Modul).
+        self.request({'action': 't2med-zugang', 'daten': {'zeit': {'weg': 'fhir', 'aufruf': True, 'ohne': True, 'freigabe': '2027-01-15'}}})
         return self.request({'action': 't2med-geraet', 'daten': {'client_id': CLIENT_ID, 'client_secret': SECRET, 'auth_url': self.auth, 'lanr': '123456789'}})
 
     def test_ablauf_anmelden_erneuern_trennen(self):
@@ -115,8 +117,9 @@ class Geraet(ta.Umgebung):
         dateien = sorted(p.name for p in (self.t / 'etc' / 'zugang').iterdir())
         self.assertIn('zeit.json', dateien)
         self.assertNotIn('beispiel.json', dateien, 'nur Module, die es anmelden')
-        self.assertIn('kasse.json', dateien, 'Kasse meldet die Verbindung an')
-        self.assertIn('telefon.json', dateien, 'Telefon meldet die Verbindung an (Akteneintrag ohne Aufruf, Telefon beta.85)')
+        # Kasse und Telefon melden die Verbindung an, haben aber keine Freigabe durch T2med: kein Zugangstoken.
+        self.assertNotIn('kasse.json', dateien, 'Kasse ohne Freigabe')
+        self.assertNotIn('telefon.json', dateien, 'Telefon ohne Freigabe')
         self.assertNotIn('erneuer-token-0001', json.dumps(s) + (self.t / 'etc' / 'zugang' / 'zeit.json').read_text(), 'Refresh-Token bleibt root-eigen')
 
         # Erneuern erst kurz vor Ablauf; T2med darf den Refresh-Token tauschen

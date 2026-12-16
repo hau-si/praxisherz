@@ -47,12 +47,14 @@ final class View {
         ['Neu starten (Dienste, Server)', '/verwaltung/server?bereich=neustart', 'Server', 'neustart reboot'],
         ['T2med: FHIR-Verbindung, Schlüssel', '/verwaltung/t2med', 'T2med', 'api key schlüssel fhir'],
         ['T2med: GDT, Akte öffnen', '/verwaltung/t2med?reiter=gdt', 'T2med', 'gdt akte'],
+        ['T2med: Zugang je Modul (FHIR, ohne Aufruf, GDT)', '/verwaltung/t2med?reiter=zugang', 'T2med', 'zugang gdt fhir ohne aufruf freigabe geraet geraetedatei import json'],
         ['T2med: Drittanbieter-Anbindung, Aufrufadressen', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'aufruf adresse drittanbieter fhir url'],
         ['T2med: Funktionsleiste', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'knopf aktion leiste'],
         ['E-Mail-Versand (SMTP, Gmail)', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email smtp gmail absender postfach versand'],
         ['SMS (seven.io)', '/verwaltung/verbindungen?v=sms', 'Verbindungen', 'sms guthaben'],
         ['Letterxpress (Briefversand)', '/verwaltung/verbindungen?v=letterxpress', 'Verbindungen', 'post brief'],
         ['Übersetzung (DeepL)', '/verwaltung/verbindungen?v=uebersetzung', 'Verbindungen', 'deepl sprache'],
+        ['Auftragsverarbeitung (AVV)', '/verwaltung/verbindungen', 'Verbindungen', 'avv auftragsverarbeitung vertrag dsgvo datenschutz art 28'],
         ['KI-Anbieter', '/verwaltung/verbindungen?v=ki', 'Verbindungen', 'ki künstliche intelligenz openai ionos chatgpt llm ollama sprachmodell zusammenfassung gleichzeitige anfragen plätze slots parallel'],
         ['Netzwerkspeicher (NAS)', '/verwaltung/verbindungen?v=ablage', 'Verbindungen', 'nas sftp smb ablage'],
         ['Google-Unternehmensprofil', '/verwaltung/verbindungen?v=google', 'Verbindungen', 'google maps öffnungszeiten'],
@@ -166,7 +168,7 @@ final class View {
             ['Einstellungen: Schichten und Musterwochen', 'einstellungen#dienstplan', 'schicht schichten frühdienst spätdienst musterwoche vorlage pause pausenzeit mittagspause arbeitsplatz schichtmodell schichtplan wechselschicht rollierend wiederholen mehrere wochen'], ['Einstellungen: Tarif und Gehaltstabelle', 'einstellungen#tarif', 'tarifvertrag tätigkeitsgruppe stufe'],
             ['Einstellungen: Erinnerungen per E-Mail', 'einstellungen#erinnerungen', 'frist erinnerung mail'], ['Meine Zeit (Stempeluhr)', '', 'kommen gehen pause stempeln arbeitszeit nachtragen korrigieren']]],
         'tasks' => ['seiten' => [['Team', 'team', 'aufgaben kollegen tafel tasks'], ['Abläufe', 'ablaeufe', 'ablauf workflow schritte nacheinander grippeimpfstoff influenza impfstoff bestellen bestellmenge kv portal ssb rezept jährlich'], ['Gerätebuch', 'geraete', 'geräte wartung prüfung fällig'], ['Bestellung: Leer melden', 'bestellung', 'bestellen leer melden fehlt ausgegangen scannen etikett'], ['Bestellliste', 'bestellung?ansicht=liste', 'bestellliste nachbestellen bestellblatt drucken lieferant'], ['Bestellt (unterwegs)', 'bestellung?ansicht=bestellt', 'bestellt unterwegs angekommen geliefert lieferung'],
-            ['Artikel und Lieferanten', 'bestellung?ansicht=artikel', 'artikel lieferant anlegen gruppe ssb sprechstundenbedarf etiketten qr'], ['Vorrat', 'vorrat', 'notfallkoffer medikamente medikamentenvorrat ablaufdatum verfall abgelaufen lagerort ssb'], ['Verlauf', 'verlauf', 'erledigt'], ['Einstellungen', 'listen', 'listen vorlage checkliste arbeitsplätze funktionen wochenplan']]],
+            ['Artikel und Lieferanten', 'bestellung?ansicht=artikel', 'artikel lieferant anlegen gruppe ssb sprechstundenbedarf etiketten qr'], ['Vorrat', 'vorrat', 'notfallkoffer medikamente medikamentenvorrat ablaufdatum verfall abgelaufen lagerort ssb'], ['Verlauf', 'verlauf', 'erledigt'], ['Einstellungen', 'listen', 'listen vorlage checkliste arbeitsplätze funktionen wochenplan'], ['Wochenraster', 'raster', 'reihenfolge priorität sortieren zeitfenster vormittag nachmittag wochentag pflicht optional ziehen'], ['Neue Aufgabe', 'aufgabe', 'aufgabe anlegen hinzufügen neu erstellen'], ['Zeitfenster', 'listen#zeitfenster', 'vormittag nachmittag schicht uhrzeit zeitraum'], ['Bereich je PC', 'listen#pc-bereich', 'pc rechner computer bereich arbeitsplatz zuordnen empfang labor automatisch vorbelegen']]],
     ];
 
     /** Suchindex der Seitenleiste als JSON: Seiten, Einstellungen und Sprungziele in die Suche der Module. */
@@ -360,7 +362,7 @@ final class View {
         $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=91"><script src="/assets/core.js?v=41" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=92"><script src="/assets/core.js?v=43" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
             . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';

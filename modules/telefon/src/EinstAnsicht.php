@@ -261,9 +261,12 @@ final class EinstAnsicht extends Ansicht {
                 : '<details class="how" data-ki-warnung' . ($externGewaehlt ? ' open' : '') . '><summary>Vor der Wahl eines externen Dienstes lesen</summary>' . $warnung . '</details>';
         }
         $f = self::auswahl('zusammen', 'Anliegen zusammenfassen mit', $wahl, $e['zusammen'])
-            . self::feld('modell_text', 'Anderes Modell für die Zusammenfassung (freiwillig)', $e['modell_text'], 'Leer = das Modell, das beim Anbieter in der Basis eingetragen ist.', 'text', ' maxlength="80"')
+            . self::feld('modell_text', 'Anderes Modell für die Zusammenfassung (freiwillig)', $e['modell_text'], self::kiLeer('kurz', 'Leer = das Modell, das beim Anbieter in der Basis eingetragen ist.'), 'text', ' maxlength="80" list="tf-ki-text"')
             . self::auswahl('umwandeln', 'Aufnahmen in Text umwandeln mit', $wahl, $e['umwandeln'])
-            . self::feld('modell_ton', 'Anderes Modell für die Umwandlung (freiwillig)', $e['modell_ton'], 'Leer = das Modell für Aufnahmen, das beim Anbieter in der Basis eingetragen ist.', 'text', ' maxlength="80"')
+            . self::feld('modell_ton', 'Anderes Modell für die Umwandlung (freiwillig)', $e['modell_ton'], self::kiLeer('ton', 'Leer = das Modell für Aufnahmen, das beim Anbieter in der Basis eingetragen ist.'), 'text', ' maxlength="80" list="tf-ki-ton"')
+            . self::kiListen('tf-ki')
+            . self::haken('namen', 'Name des Anrufers (Vor- und Nachname) mit in Text umwandeln', $e['namen'], 'Die Aufnahme des Namens geht dann ebenfalls an den Anbieter für „Aufnahmen in Text umwandeln“. '
+                . 'So steht der Name auch ohne Whisper in der Liste, und der Patient lässt sich im Telefonbuch zuordnen. Der Name geht dann auch an die Zusammenfassung. Vorgabe: aus.')
             . self::auswahl('ton', 'Was die Zusammenfassung bekommt', Ki::TON, $e['ton'])
             . self::auswahl('automatisch', 'Automatisch an die KI senden', Ki::AUTOMATISCH, $e['automatisch'])
             . '<p class="muted">Automatisch: Neue Anliegen ab dem Einschalten gehen innerhalb etwa einer Minute an die KI, ohne Knopfdruck; das Ergebnis steht wie sonst als Kommentar am Anliegen. '
@@ -272,6 +275,17 @@ final class EinstAnsicht extends Ansicht {
             . '<small class="muted">Leer = Vorgabe. Die KI bekommt danach die Art aus dem Telefonmenü und die Angaben zum Anliegen.</small></label>'
             . ($extern ? self::haken('datenschutz', 'Ich habe die Hinweise gelesen und stimme für die Praxis zu (nötig, wenn ein externer Anbieter neu gewählt ist).', false) : '');
         return self::karte('ki', 'KI-Zusammenfassung', $marke, $o . self::formular($csrf, 'ki-speichern', $f, 'Speichern', 'tf-form tf-breit'));
+    }
+
+    /** Hinweis unter einem Modellfeld (mit der Empfehlung bei IONOS, wenn die Basis sie kennt). */
+    private static function kiLeer(string $aufgabe, string $sonst): string {
+        return method_exists(\PraxisherzModul::class, 'kiLeerText') ? \PraxisherzModul::kiLeerText($aufgabe) : $sonst;
+    }
+
+    /** Vorschlagslisten der Basis für die Modellfelder ($id-text, $id-ton). */
+    private static function kiListen(string $id): string {
+        return method_exists(\PraxisherzModul::class, 'kiVorschlagsliste')
+            ? \PraxisherzModul::kiVorschlagsliste($id . '-text', 'text') . \PraxisherzModul::kiVorschlagsliste($id . '-ton', 'ton') : '';
     }
 
     /** Live-Gespräch mit der KI (Wunsch des Nutzers 12.12.2026; keine Entwürfe gezeigt): Anbieter für Antworten und Verstehen, wann, Texte, Hinweise. */
@@ -311,9 +325,10 @@ final class EinstAnsicht extends Ansicht {
         }
         $f = self::haken('an', 'Die KI nimmt Anliegen im Gespräch auf', $e['an'])
             . self::auswahl('anbieter', 'Antworten der KI von', $wahl, $e['anbieter'])
-            . self::feld('modell', 'Anderes Modell für die Antworten (freiwillig)', $e['modell'], 'Leer = das Modell für Texte, das beim Anbieter in der Basis eingetragen ist.', 'text', ' maxlength="80"')
+            . self::feld('modell', 'Anderes Modell für die Antworten (freiwillig)', $e['modell'], self::kiLeer('gespraech', 'Leer = das Modell für Texte, das beim Anbieter in der Basis eingetragen ist.'), 'text', ' maxlength="80" list="tf-live-text"')
             . self::auswahl('anbieter_ton', 'Verstehen (Sprache in Text) mit', $wahlTon, $e['anbieter_ton'])
-            . self::feld('modell_ton', 'Anderes Modell für das Verstehen (freiwillig)', $e['modell_ton'], 'Leer = das Modell für Aufnahmen des Anbieters. Der Anbieter muss Aufnahmen in Text umwandeln können.', 'text', ' maxlength="80"')
+            . self::feld('modell_ton', 'Anderes Modell für das Verstehen (freiwillig)', $e['modell_ton'], self::kiLeer('ton', 'Leer = das Modell für Aufnahmen des Anbieters.') . ' Der Anbieter muss Aufnahmen in Text umwandeln können.', 'text', ' maxlength="80" list="tf-live-ton"')
+            . self::kiListen('tf-live')
             . self::auswahl('wann', 'Wann die KI Gespräche führt', Live::WANN, $e['wann'])
             . self::feld('runden', 'Höchstens so viele Wortwechsel je Gespräch', (string)$e['runden'], 'Danach schließt die KI ab und die Anlage fragt nach dem Namen.', 'number', ' min="' . Live::RUNDEN[0] . '" max="' . Live::RUNDEN[1] . '" required')
             . '<label for="tf-live-anweisung">Hinweise der Praxis für die KI (freiwillig)<textarea id="tf-live-anweisung" name="anweisung" rows="4" maxlength="' . Live::MAX_ANWEISUNG . '" '

@@ -30,6 +30,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import grenzen as grenzen_mod
+
 E = os.environ.get
 CONFIG = Path(E('PRAXISHERZ_KI_KONFIG', '/etc/praxisherz/verbindungen/ki.json'))
 SPOOL = Path(E('PRAXISHERZ_KI_SPOOL', '/var/spool/praxisherz/ki'))
@@ -42,7 +44,7 @@ ID = re.compile(r'^[a-f0-9]{8}$')
 JOB = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
 MID = re.compile(r'^[a-z][a-z0-9-]{1,30}$')
 MODELL = re.compile(r'^[A-Za-z0-9._:/@-]{1,80}$')
-SCHLUESSEL = re.compile(r'^[A-Za-z0-9_.-]{8,300}$')
+SCHLUESSEL = re.compile(r'^[A-Za-z0-9_.+/=-]{8,4096}$')     # IONOS-Tokens (JWT) sind oft über 1000 Zeichen lang
 CONTROL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 INTERN = re.compile(r'\.(internal|lan|local|home\.arpa|intern)$', re.I)
 MAX_AUFTRAG = 600 * 1024          # Auftragsdatei (Anweisung und Text)
@@ -166,12 +168,15 @@ def anbieter_setzen(ki: dict | None, d: dict, wer: dict | None = None, now: floa
         neu['plaetze'] = n
     if art == 'lokal' and url.startswith('http://') and extern(neu):
         raise Fehler('Server außerhalb des Praxisnetzes nur mit https.')
-    s = str(d.get('schluessel') or '').strip()
+    s = re.sub(r'\s+', '', str(d.get('schluessel') or ''))      # beim Kopieren mitgenommene Umbrüche und Leerzeichen
+    if s.lower().startswith('bearer') and len(s) > 6:
+        s = s[6:]                                                  # „Bearer …“ mitkopiert
     if d.get('schluessel_entfernen') is True:
         neu['schluessel'] = ''
     elif s:
         if not SCHLUESSEL.match(s):
-            raise Fehler('API-Schlüssel: nur Buchstaben, Ziffern und - _ .')
+            raise Fehler('API-Schlüssel: 8 bis 4096 Zeichen, nur Buchstaben, Ziffern und - _ . + / =' if len(s) <= 4096 else
+                         f'API-Schlüssel zu lang ({len(s)} Zeichen, höchstens 4096).')
         neu['schluessel'] = s
     if art in FEST and not neu['schluessel']:
         raise Fehler(f'Für {ARTEN[art]} bitte den API-Schlüssel eingeben.')
@@ -242,13 +247,23 @@ class _OhneUmleitung(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _http(url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple[int, bytes]:
+def _warten_kopf(wert: object) -> float | None:
+    """Kopf „Retry-After“ in Sekunden (nur Zahlen; ein Datum nimmt kein KI-Dienst, den Praxisherz kennt)."""
+    try:
+        w = float(str(wert).strip())
+    except (TypeError, ValueError):
+        return None
+    return w if 0 <= w <= 3600 else None
+
+
+def _http(url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple:
+    """Liefert (HTTP-Status, Körper, Wartezeit aus „Retry-After“ oder None)."""
     req = urllib.request.Request(url, data=koerper, method='POST', headers={**kopf, 'User-Agent': AGENT, 'Accept': 'application/json'})
     try:
         with urllib.request.build_opener(_OhneUmleitung).open(req, timeout=zeit) as r:
-            return r.status, r.read(MAX_ANTWORT + 1)[:MAX_ANTWORT]
+            return r.status, r.read(MAX_ANTWORT + 1)[:MAX_ANTWORT], None
     except urllib.error.HTTPError as e:
-        return e.code, e.read(MAX_ANTWORT)
+        return e.code, e.read(MAX_ANTWORT), _warten_kopf(e.headers.get('Retry-After') if e.headers else None)
     except (OSError, ValueError) as e:
         raise Fehler(f'KI-Dienst nicht erreichbar: {str(getattr(e, "reason", e))[:150]}') from None
 
@@ -282,6 +297,32 @@ def _json(roh: bytes) -> object:
         return None
 
 
+# Ausgelastet: 429 = eigene Grenze beim Anbieter (z. B. IONOS 5 Anfragen je Sekunde und Modell), 529 = Dienst überlastet.
+# Dann so lange warten, wie der Anbieter in „Retry-After“ sagt, und erneut fragen – höchstens WIEDERHOLEN-mal und nie länger als
+# WARTEN_MAX Sekunden insgesamt (bzw. ein Drittel der Frist eines eiligen Auftrags, damit ein Anrufer nicht zu lange wartet).
+AUSGELASTET = (429, 529)
+WIEDERHOLEN = 3
+WARTEN_MAX = 20
+_schlafen = time.sleep
+
+
+def _rufen(http, url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple[int, bytes]:
+    gewartet, grenze = 0.0, min(WARTEN_MAX, zeit / 3)
+    for versuch in range(WIEDERHOLEN + 1):
+        r = http(url, kopf, koerper, zeit)
+        code, roh = r[0], r[1]
+        if code not in AUSGELASTET or versuch == WIEDERHOLEN:
+            break
+        warten = r[2] if len(r) > 2 and r[2] is not None else 1.0
+        if gewartet + warten > grenze:
+            break
+        _schlafen(warten)
+        gewartet += warten
+    if code in AUSGELASTET:
+        raise Fehler(f'Der KI-Dienst ist gerade ausgelastet und damit beschäftigt (HTTP {code}); bitte später erneut versuchen.')
+    return code, roh
+
+
 def _kopf(a: dict) -> dict:
     return {'Authorization': 'Bearer ' + a['schluessel']} if a.get('schluessel') else {}
 
@@ -300,7 +341,7 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
             teile += f'--{grenze}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{wert}\r\n'.encode()
         teile += f'--{grenze}\r\nContent-Disposition: form-data; name="file"; filename="aufnahme.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
         teile += (ton or b'') + f'\r\n--{grenze}--\r\n'.encode()
-        code, roh = http(basis(a) + '/audio/transcriptions', {**_kopf(a), 'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile, frist['ton'])
+        code, roh = _rufen(http, basis(a) + '/audio/transcriptions', {**_kopf(a), 'Content-Type': 'multipart/form-data; boundary=' + grenze}, teile, frist['ton'])
         d = _json(roh)
         if code != 200 or not isinstance(d, dict) or not isinstance(d.get('text'), str):
             raise Fehler(f'Umwandeln in Text fehlgeschlagen (HTTP {code}){_fehlertext(d)}')
@@ -313,10 +354,10 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
             # OpenAI nimmt die Vorgabe nur an, wenn das Wort „JSON“ im Text der Anfrage steht – die Anweisung allein zählt dafür nicht.
             body['input'] = JSON_HINWEIS + '\n\n' + job['text']
             body['text'] = {'format': {'type': 'json_object'}}
-        code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+        code, roh = _rufen(http, basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         if code == 400 and job.get('json'):     # Vorgabe abgelehnt: noch einmal ohne, die Anweisung verlangt das JSON-Objekt ohnehin
             del body['text']
-            code, roh = http(basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+            code, roh = _rufen(http, basis(a) + '/responses', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         d = _json(roh)
         t = antwort_text(d)
     else:
@@ -324,10 +365,10 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
         if job.get('json'):
             body['response_format'] = {'type': 'json_object'}
             body['temperature'] = 0
-        code, roh = http(basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+        code, roh = _rufen(http, basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         if code == 400 and job.get('json'):     # manche Server kennen die Vorgabe „JSON“ nicht: noch einmal ohne
             del body['response_format']
-            code, roh = http(basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+            code, roh = _rufen(http, basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         d = _json(roh)
         try:
             t = d['choices'][0]['message']['content']
@@ -474,6 +515,11 @@ def _konfig() -> dict | None:
     return cfg if isinstance(cfg, dict) else None
 
 
+def _grenze(cfg: dict) -> int:
+    g = cfg.get('grenze')
+    return g if isinstance(g, int) and g > 0 else 0
+
+
 def _anbieter(cfg: dict) -> dict:
     return {a['id']: a for a in cfg.get('anbieter', []) if isinstance(a, dict) and 'id' in a}
 
@@ -490,7 +536,23 @@ def _zaehlen(mid: str, eilig: bool) -> bool:
     return True
 
 
-def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None) -> None:
+def monat_zaehlen(grenze: int, now: float | None = None) -> bool:
+    """KI-Anfrage im Monat zählen (STATE/monat.json, 0644, nur die Zahl; der Nachrichten-Dienst liest sie für die Warn-E-Mail).
+    False, wenn die Monatsgrenze erreicht ist (0 = ohne Grenze)."""
+    m = grenzen_mod.monat(now)
+    with _SPERRE:
+        try:
+            d = json.loads((STATE / 'monat.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        n = int(d.get('anzahl') or 0) if isinstance(d, dict) and d.get('monat') == m else 0
+        if grenze > 0 and n >= grenze:
+            return False
+        _schreiben(STATE / 'monat.json', {'monat': m, 'anzahl': n + 1}, 0o644)
+    return True
+
+
+def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0) -> None:
     """Einen Auftrag bearbeiten: prüfen, den Anbieter fragen, Ergebnis schreiben, Auftrag löschen."""
     eilig = name.startswith(EIL)
     try:
@@ -519,6 +581,8 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
         grund = 'Der KI-Dienst war zu lange beschäftigt; bitte später erneut versuchen.'
     elif not _zaehlen(mid, eilig):
         grund = 'Zu viele KI-Anfragen in kurzer Zeit; bitte später erneut versuchen.'
+    elif not monat_zaehlen(grenze):
+        grund = grenzen_mod.voll_text('ki', grenze)
     else:
         grund = ''
     if grund:
@@ -558,7 +622,7 @@ def abarbeiten(hoechstens: int = 1, http=None) -> int:
         if n >= hoechstens:
             break
         n += 1
-        _einer(anbieter, mid, ordner, name, alter, http)
+        _einer(anbieter, mid, ordner, name, alter, http, _grenze(cfg))
     return n
 
 
@@ -614,7 +678,7 @@ class Verteiler:
                     continue
             if eilig and a is not None:
                 self.eil_zuletzt[aid] = now
-            t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http), daemon=True)
+            t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http, _grenze(cfg)), daemon=True)
             self.laufend[k] = (aid, t)
             t.start()
             n += 1

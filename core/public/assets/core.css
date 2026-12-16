@@ -658,10 +658,22 @@ a.card.gruppen-kachel:hover { border-color: var(--teal); }
 .gk-kopf { display: flex; gap: 8px; align-items: center; font-size: 15px; }
 @media (max-width: 900px) { a.benutzer-zeile { grid-template-columns: 34px 1fr 16px; } a.benutzer-zeile > span:nth-child(n+3):not(:last-child) { display: none; } }
 /* Verbindungen (Entwurf A): Kacheln */
-a.card.verb-kachel { display: grid; gap: 8px; align-content: start; margin: 0; color: inherit; text-decoration: none; font-size: 13px; }
-a.card.verb-kachel:hover { border-color: var(--teal); }
-a.card.verb-kachel .tag { justify-self: start; }
-a.card.verb-kachel.fehler { border-color: var(--rot-4); }
+a.card.verb-kachel, .card.verb-kachel.mit-avv > a.verb-ziel { display: grid; gap: 8px; align-content: start; margin: 0; color: inherit; text-decoration: none; font-size: 13px; }
+.card.verb-kachel.mit-avv { display: grid; grid-template-rows: 1fr auto; margin: 0; padding-bottom: 0; font-size: 13px; overflow: hidden; }
+a.card.verb-kachel:hover, .card.verb-kachel.mit-avv:hover { border-color: var(--teal); }
+a.card.verb-kachel .tag, a.verb-ziel .tag { justify-self: start; }
+.card.verb-kachel.fehler { border-color: var(--rot-4); }
+/* AVV je Verbindung (Entwurf B): Leiste unten an der Kachel bzw. oben in der geöffneten Verbindung */
+.avv-leiste { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; margin: 14px -24px 0; padding: 12px 24px; border-top: 1px solid var(--line); background: var(--soft); }
+.avv-leiste.offen { background: var(--gelb-1); }
+.avv-leiste > b { font-size: 12px; letter-spacing: .06em; color: var(--muted); }
+.avv-leiste > .tag { justify-self: start; }
+.avv-leiste > .muted { grid-column: 1 / -1; font-size: 12px; }
+.avv-leiste .avv-kn { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.avv-leiste .avv-kn form.inline { margin: 0; }
+.avv-leiste label.ib { cursor: pointer; margin: 0; }
+.avv-leiste label.ib input { display: none; }
+.avv-einzeln .avv-leiste { margin: 0 0 16px; border: 1px solid var(--line); border-radius: 12px; }
 .verb-kachel .t-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--soft); color: var(--teal); }
 .verb-kachel .t-ico .ico { width: 20px; height: 20px; }
 .mod-zeile.platz-zeile { grid-template-columns: 38px minmax(0, 1fr) 130px 190px 120px 32px; }
@@ -680,6 +692,7 @@ button.ib, a.ib, .ib { width: 34px; height: 34px; min-height: 0; padding: 0; dis
 .ib:hover { background: var(--soft); }
 .ib.rot { color: var(--rot-10); }
 .ib.rot:hover { background: var(--rot-2); border-color: var(--rot-4); }
+.ib.grau { color: var(--muted); }
 .ib.klein { width: 28px; height: 28px; } .ib.klein svg { width: 15px; height: 15px; }
 .ib[disabled] { opacity: .45; cursor: default; }
 .loeschen-frage { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 12px; border-radius: 999px; background: var(--rot-2); color: var(--rot-10); font-weight: 700; font-size: 13px; white-space: nowrap; }

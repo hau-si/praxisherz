@@ -64,6 +64,26 @@ final class Akte {
         return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
     }
 
+    /** Ist der Zugang „GDT“ gewählt (Einrichtung → T2med → Zugang je Modul)? */
+    public static function gdt(\PraxisherzModul $k): bool { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k); }
+
+    /**
+     * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient aus der Datei, Kontext „gdt-…“ ohne Token. Der Akteneintrag geht danach
+     * als Ergebnis des Geräts an T2med zurück (schreiben()).
+     */
+    public static function ausGdt(array $eingabe, \PraxisherzModul $k, string $host, ?int $jetzt = null, string $ziel = 'akte'): array {
+        $jetzt ??= time();
+        if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
+        $g = \PraxisherzGdt::anlegen($k, Anlage::$data, $eingabe, $jetzt);
+        $p = $g['patient'];
+        self::aufraeumen($jetzt);
+        $code = bin2hex(random_bytes(32));
+        $start = ['kontext' => $g['kontext'], 'basis' => '', 'token' => '', 'ziel' => $ziel === 'sms' ? 'sms' : 'akte', 'bis' => $jetzt + self::START_GUELTIG,
+            'patient' => ['id' => '', 'nummer' => $p['nummer'], 'vorname' => $p['vorname'], 'nachname' => $p['nachname'], 'geburt' => $p['geburtsdatum'], 'telefone' => $p['telefon'] !== '' ? [$p['telefon']] : []]];
+        self::dateiSchreiben(self::ordner() . '/start-' . hash('sha256', $code) . '.json', $k->verschluesseln((string)json_encode($start), 'akte'));
+        return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
+    }
+
     /** Unter PHP-FPM nach dem Senden der Antwort ausführen, sonst (Tests, Kommandozeile) sofort. */
     private static function nachDerAntwort(\Closure $laden): void {
         if (PHP_SAPI !== 'fpm-fcgi' || !function_exists('fastcgi_finish_request')) { $laden(); return; }
@@ -93,7 +113,7 @@ final class Akte {
         $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
         $s = preg_match('/^[0-9a-f]{64}$/D', $code) ? self::startLesen($datei, $k) : null;
         @unlink($datei);
-        if (!is_array($s) || (int)($s['bis'] ?? 0) < $jetzt) throw new \InvalidArgumentException('Der Aufruf aus T2med ist abgelaufen. Bitte in T2med erneut „Akteneintrag aus Telefon“ klicken.');
+        if (!is_array($s) || (int)($s['bis'] ?? 0) < $jetzt) throw new \InvalidArgumentException('Der Aufruf aus T2med ist abgelaufen. Bitte in T2med erneut „SMS an Patienten“ klicken.');
         $ziel = ($s['ziel'] ?? '') === 'sms' ? 'sms' : 'akte';
         if (!empty($s['laedt'])) throw new \RuntimeException('T2med hat den Patienten nicht rechtzeitig geliefert (über ' . self::LADEN_SEKUNDEN . ' Sekunden). Bitte erneut aus T2med öffnen.');
         if (is_string($s['fehler'] ?? null)) throw new \RuntimeException($s['fehler']);
@@ -221,7 +241,7 @@ final class Akte {
         $quelle = ($d['quelle'] ?? '') === 'homepage' ? 'Online-Anfrage' : 'Telefon';
         $out = ['kopf' => trim($quelle . ' ' . $zeit) . ' – ' . Vorgaenge::typText($v)];
         $ki = self::kiKommentar($v, 'ki');
-        if ($ki !== null && trim((string)$ki['text']) !== '') $out['ki'] = 'Zusammenfassung: ' . preg_replace('/\s*\n\s*/', ' ', trim((string)$ki['text']));
+        if ($ki !== null && trim((string)$ki['text']) !== '') $out['ki'] = 'Zusammenfassung: ' . preg_replace('/\s*\n\s*/', ' ', trim(Ki::ohneMarkdown((string)$ki['text'])));
         $kitext = (array)(self::kiKommentar($v, 'kitext')['dateien'] ?? []);
         foreach ((array)($d['_kienzlefon']['audio'] ?? []) as $a) {
             $datei = is_array($a) ? (string)($a['datei'] ?? '') : '';
@@ -301,10 +321,18 @@ final class Akte {
      */
     public static function schreibenOhneAkte(\PraxisherzModul $k, T2med $t2med, string $id, array $v, array $treffer, string $nummer, string $text, string $kuerzel, ?int $jetzt = null, ?array $gewaehlt = null): void {
         $jetzt ??= time();
-        if (!self::ohneAkteAn()) throw new \InvalidArgumentException('Einträge ohne Aufruf aus der Akte sind ausgeschaltet (Telefon → Einstellungen → Antworttexte).');
+        if (!self::gdt($k) && !self::ohneAkteAn()) throw new \InvalidArgumentException('Einträge ohne Aufruf aus der Akte sind ausgeschaltet (Telefon → Einstellungen → Antworttexte).');
         $p = self::ohneAkteTreffer($v, $treffer, $gewaehlt);
         if ($p === null || ltrim(trim((string)$p['nummer']), '0') !== ltrim(trim($nummer), '0'))
-            throw new \InvalidArgumentException('Der Patient ist im Telefonbuch nicht eindeutig. Bitte die Akte in T2med öffnen und „Akteneintrag aus Telefon“ klicken.');
+            throw new \InvalidArgumentException('Der Patient ist im Telefonbuch nicht eindeutig. Bitte die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
+        if (self::gdt($k)) {
+            // Zugang „GDT“: als Ergebnis ohne Auftrag nach Patientennummer, nur an den PC dieses Browsers (Wunsch des Nutzers 16.12.2026)
+            $platz = self::gdtPlatz($k);
+            \PraxisherzGdt::senden($k, Sms::AKTION, ['nummer' => (string)$p['nummer'], 'nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt']],
+                self::eintragText($text), '', 'Telefon', $platz, $jetzt);
+            Vorgaenge::akteVermerken($k, $id, $jetzt);
+            return;
+        }
         $zugang = method_exists($k, 't2medZugang') ? $k->t2medZugang(60) : null;
         if (!is_array($zugang)) throw new \RuntimeException('Die Anmeldung ohne Aufruf aus der Akte ist nicht eingerichtet (Einrichtung → T2med).');
         $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
@@ -314,17 +342,34 @@ final class Akte {
         Vorgaenge::akteVermerken($k, $id, $jetzt);
     }
 
+    /**
+     * PC, an dem dieser Browser sitzt (Kennung des Arbeitsplatzes der Basis). Ein GDT-Eintrag ohne Aufruf geht nur dorthin, nie an einen
+     * beliebigen Agent; ohne erkannten oder ohne verbundenen PC wird nichts geschickt.
+     */
+    public static function gdtPlatz(\PraxisherzModul $k): string {
+        $p = $k->arbeitsplatz();
+        if ($p === null || !preg_match('/^[0-9a-f]{16}$/D', $p['id'])) throw new \InvalidArgumentException('Per GDT geht der Eintrag an den PC, an dem Sie arbeiten – Praxisherz kennt diesen PC nicht. Bitte unter Mein Konto → Mein Arbeitsplatz „Diesen PC erkennen“ wählen oder die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
+        if (!$p['online']) throw new \RuntimeException('Der Praxisherz-Agent auf diesem PC („' . $p['name'] . '“) meldet sich nicht. Bitte den Agent prüfen (Symbol in der Taskleiste).');
+        return $p['id'];
+    }
+
     /** Eintrag schreiben (nur bei passendem Patienten) und am Anliegen festhalten. */
     public static function schreiben(\PraxisherzModul $k, T2med $t2med, string $id, array $v, string $text, string $kuerzel, ?int $jetzt = null, ?array $gewaehlt = null): void {
         $jetzt ??= time();
         $s = self::aktuell($k, $jetzt);
-        if ($s === null) throw new \InvalidArgumentException('Kein Patient aus T2med aufgerufen. Bitte die Akte öffnen und in T2med „Akteneintrag aus Telefon“ klicken.');
+        if ($s === null) throw new \InvalidArgumentException('Kein Patient aus T2med aufgerufen. Bitte die Akte öffnen und in T2med „SMS an Patienten“ klicken.');
         if (!self::passtZu($v, $s['patient'], $gewaehlt)) throw new \InvalidArgumentException($gewaehlt !== null
             ? 'In T2med ist ein anderer Patient geöffnet als der gewählte (Patientennummer). Bitte die richtige Akte öffnen und erneut aufrufen.'
             : 'In T2med ist ein anderer Patient geöffnet (Name oder Geburtsdatum passen nicht). Bitte die richtige Akte öffnen und erneut aufrufen.');
+        $text = self::eintragText($text);
+        if (class_exists('PraxisherzGdt') && \PraxisherzGdt::istKontext((string)$s['kontext'])) \PraxisherzGdt::ablegen($k, Anlage::$data, (string)$s['kontext'], $text, '', 'Telefon', $jetzt);
+        else $t2med->eintragSchreiben((string)$s['basis'], (string)$s['kontext'], (string)$s['token'], $kuerzel, $text, $jetzt);
+        Vorgaenge::akteVermerken($k, $id, $jetzt);
+    }
+
+    private static function eintragText(string $text): string {
         $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
         if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Der Akteneintrag fehlt oder ist länger als 2000 Zeichen.');
-        $t2med->eintragSchreiben((string)$s['basis'], (string)$s['kontext'], (string)$s['token'], $kuerzel, $text, $jetzt);
-        Vorgaenge::akteVermerken($k, $id, $jetzt);
+        return $text;
     }
 }

@@ -174,13 +174,51 @@ final class Vorgaenge {
      * Name als eine Aufnahme (einfacher Ablauf seit Telefon beta.81: „Bitte nennen Sie Ihren Vor- und Nachnamen“, Feld nachname, Datei name.wav):
      * alles vor dem letzten Wort wird Vorname, das letzte Wort Nachname. Ältere Anliegen mit zwei Aufnahmen bleiben unverändert.
      */
+    /** Text des Whisper-Ersatzes ohne Umwandlung (gleich `kzf_anpassung.OHNE_TEXT`). */
+    public const OHNE_TEXT = '(Aufnahme anhören)';
+
+    /**
+     * Namen aus dem KI-Text der Aufnahmen (Einstellung „Name mit umwandeln“, Ki::laden()['namen']): steht zu einer Aufnahme von Vor- oder Nachname
+     * ein KI-Text, gilt er statt des Textes von Whisper (bzw. „(Aufnahme anhören)“).
+     */
+    public static function kiNamen(array $p, array $kommentare): array {
+        $kitext = [];
+        foreach ($kommentare as $x) if (is_array($x) && ($x['art'] ?? '') === 'kitext' && is_array($x['dateien'] ?? null)) $kitext = $x['dateien'];
+        if (!$kitext) return $p;
+        foreach ((array)($p['_kienzlefon']['audio'] ?? []) as $a) {
+            $feld = is_array($a) ? (string)($a['feld'] ?? '') : '';
+            $datei = is_array($a) ? (string)($a['datei'] ?? '') : '';
+            if (!in_array($feld, ['vorname', 'nachname'], true) || !is_string($kitext[$datei] ?? null)) continue;
+            $t = trim((string)preg_replace('/[.,;:!?]+$/u', '', trim($kitext[$datei])));
+            if ($t === '' || mb_strlen($t) > 80) continue;
+            $p[$feld] = $t;
+            if ($datei === 'name.wav') $p['vorname'] = '';   // eine Aufnahme für beide: nameTeilen teilt danach
+        }
+        return $p;
+    }
+
+    /**
+     * Name des zugeordneten Patienten je Anliegen für die linke Spalte (Wunsch des Nutzers 16.12.2026): von Hand gewählt, sonst – mit Recht auf
+     * das Telefonbuch – der eindeutige Treffer (Verzeichnis::zuordnen). @return array<string, string> id => „Vorname Nachname“
+     */
+    public static function patientNamen(\PraxisherzModul $k, array $liste, bool $telefonbuch): array {
+        $out = [];
+        foreach ($liste as $v) {
+            if (isset($v['fehler']) || self::systemfehler($v)) continue;
+            $p = self::gewaehlt($k, $v);
+            if ($p === null && $telefonbuch) $p = Verzeichnis::zuordnen(Verzeichnis::zumAnliegen((array)$v['daten']))['p'];
+            if ($p !== null) $out[(string)$v['id']] = trim($p['vorname'] . ' ' . $p['nachname']);
+        }
+        return $out;
+    }
+
     public static function nameTeilen(array $p): array {
         $audio = (array)($p['_kienzlefon']['audio'] ?? []);
         $einzeln = false;
         foreach ($audio as $a) if (is_array($a) && ($a['feld'] ?? '') === 'nachname' && ($a['datei'] ?? '') === 'name.wav') $einzeln = true;
         $vor = is_scalar($p['vorname'] ?? null) ? trim((string)$p['vorname']) : '';
         $nach = is_scalar($p['nachname'] ?? null) ? trim((string)$p['nachname']) : '';
-        if (!$einzeln || ($vor !== '' && $vor !== 'unbekannt') || $nach === '' || $nach === 'unbekannt') return $p;
+        if (!$einzeln || ($vor !== '' && $vor !== 'unbekannt') || $nach === '' || $nach === 'unbekannt' || $nach === self::OHNE_TEXT) return $p;
         $woerter = preg_split('/\s+/u', (string)preg_replace('/[.,;:!?]+$/u', '', $nach)) ?: [];
         if (count($woerter) < 2) return $p;
         $p['nachname'] = (string)array_pop($woerter);
@@ -222,7 +260,7 @@ final class Vorgaenge {
                 'geaendert' => (int)filemtime($f)];
             try {
                 $r = self::entschluesseln((string)file_get_contents($f, false, null, 0, self::MAX_DATEI), $geheim);
-                $p = self::nameTeilen(is_array($r['payload'] ?? null) ? $r['payload'] : []);
+                $p = self::nameTeilen(self::kiNamen(is_array($r['payload'] ?? null) ? $r['payload'] : [], $eintrag['kommentare']));
                 $out[] = ['zeit' => (string)($p['_kienzlefon']['erstellt_am'] ?? $r['received_at'] ?? ''), 'typ' => (string)($r['typ'] ?? ''), 'daten' => $p] + $eintrag;
             } catch (\Throwable) {
                 error_log('telefon: Vorgang ' . $id . ' ließ sich nicht entschlüsseln.');

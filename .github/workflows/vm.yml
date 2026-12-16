@@ -7,6 +7,10 @@ on:
   push:
     branches: [main]
     paths: ['vm/**', 'iso/holen.py', 'installer/release-keys/**', 'installer/lizenz/**', '.github/workflows/vm.yml']
+  # Nach einem neuen Release (Tag core-v…) neu bauen, damit die mitgelieferte Basis aktuell ist; gebaut wird immer aus main.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   schedule:
     - cron: '17 3 5 * *'   # monatlich neu, damit das Ubuntu-Abbild aktuell bleibt
 permissions:
@@ -16,11 +20,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   vm:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'core-v'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: main
           persist-credentials: false   # das Zugriffstoken bleibt nicht im Arbeitsordner (gh nimmt GH_TOKEN)
       - name: Werkzeuge
         run: |
@@ -32,14 +37,18 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
       - name: Tests
         run: python3 -B vm/tests/test_vm.py
+      - name: Basis für das Abbild
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B vm/basis_holen.py basis --kanal stabil
       - name: VM bauen
-        run: sudo -E env VM_KANAL=stabil bash vm/bauen.sh vm-aus
+        run: sudo -E env VM_KANAL=stabil BASIS_ORDNER="$PWD/basis" bash vm/bauen.sh vm-aus
       - name: Veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
-            printf 'Fertige VM Praxisherz (Ubuntu Server 26.04 LTS). Beim ersten Start: Passwort für den Wartungszugang „praxisadmin“ und Lizenzschlüssel.\n\n'
+            printf 'Fertige VM Praxisherz (Ubuntu Server 26.04 LTS). Beim ersten Start: Passwort für den Wartungszugang „praxisadmin“; danach installiert sie Praxisherz, den Lizenzschlüssel tragen Sie im Browser ein.\n\n'
             printf 'Bauzweig: %s, Stand: %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA"
             for f in vm-aus/praxisherz-vm.ova vm-aus/praxisherz-vm-hyperv.zip; do printf 'SHA-256 %s: %s\n' "$(basename "$f")" "$(sha256sum "$f" | cut -d' ' -f1)"; done
           } > notizen.md

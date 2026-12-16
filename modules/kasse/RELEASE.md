@@ -1,5 +1,36 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.140
+
+- **GDT-Eintrag ohne Aufruf nur an den PC dieses Browsers** (Wunsch des Nutzers 16.12.2026 „der Auftrag soll immer an den Agenten, wo der Browser gerade aktiv ist“): Die Zahlung aus der freien Eingabe mit Telefonbuch-Patient ging bisher ohne erkannten PC an den nächsten beliebigen Agent. Jetzt nur an den PC des Browsers; ist er nicht erkannt oder der Agent nicht verbunden, wird nichts geschickt, und die Zahlung trägt den Hinweis, sie in der Akte von Hand zu dokumentieren. Test `tests/ohne-akte.php`. Nicht mit T2med, nicht unter Windows, nicht auf der VM geprüft.
+
+## 2.3.4-beta.139
+
+- **„Live“ ließ sich auf dem GDT-Weg nicht speichern** (Meldung des Nutzers 16.12.2026: „Für T2med (FHIR) wird eine feste HTTPS-Basisadresse benötigt.“, oben weiter „LIVE · T2MED TESTMODUS“): Die Prüfung der Einstellungen verlangte für live eine FHIR-Adresse, die es auf dem GDT-Weg nicht gibt. Die Kasse übernimmt jetzt den Weg aus der Basis (`fhir.gdt`) und prüft die FHIR-Adresse nur ohne GDT. Test `tests/settings.php`. Nicht mit T2med, nicht auf der VM geprüft.
+
+## 2.3.4-beta.138
+
+- **Monatsgrenze für Briefe (Letterxpress)** (Wunsch des Nutzers 16.12.2026): Die Grenze kommt aus der Basis (Einrichtung → Verbindungen → Monatsgrenzen) mit der Verbindung `letterxpress`. Live verschickte Briefe des Kalendermonats zählen (`Letterxpress::imMonat`); ist die Grenze erreicht, lehnt die Kasse den Versand ab (Rechnung lässt sich drucken). Ab dem eingestellten Anteil und bei 100 % je einmal eine E-Mail an die Adresse aus der Basis, ohne Rechnungs- oder Patientendaten (`Letterxpress::warnen`, Merker in `settings`). Testmodus zählt nicht. Ein zweiter Versand derselben Rechnung zählt nur einmal. Test `tests/letterxpress.php`. Nicht mit echtem Letterxpress geprüft.
+
+## 2.3.4-beta.137
+
+- **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.
+
+## 2.3.4-beta.136
+
+- **T2med-Anbindung „Live“ auch auf dem GDT-Weg:** Steht die Kasse unter Einrichtung → T2med → Zugang je Modul auf GDT, gibt es keine FHIR-Verbindung; das Speichern auf „Live“ wurde trotzdem abgelehnt (Meldung des Nutzers 16.12.2026). Jetzt geht es, und die Einstellungen sowie der Einrichtungsüberblick zeigen „über GDT angebunden“ statt „nicht eingerichtet“ (`Suite::gdt`). Nicht mit T2med, nicht auf der VM geprüft.
+
+## 2.3.4-beta.135
+
+- **GDT ohne Auftrag:** Mit Zugang „GDT“ geht die Zahlung einer freien Eingabe mit Patient aus dem Telefonbuch (Patientennummer) nach der
+  Patientennummer an T2med (`App::gdtOhneAuftrag`, `gdtDokument`), an den PC, an dem kassiert wurde; die Bezahlseite kündigt es an. Rechnungen aus dem
+  Eingang (ohne Patientennummer) weiter nicht. Braucht Basis 0.22.0-beta.325. Nur mit Tests geprüft, nicht mit T2med.
+
+## 2.3.4-beta.134
+
+- **GDT-Weg zu T2med (Schritt 2 von „Zugang je Modul“):** Steht die Kasse unter Einrichtung → T2med → Zugang je Modul auf GDT, öffnet das GDT-Gerät in T2med die Kasse mit dem Patienten aus der GDT-Datei (`App::launchGdt`, Kontext `gdt-…`, ohne Abruf bei T2med). Die Zahlung geht als GDT-Ergebnis (Satz 6310, Text wie der Akteneintrag) an den Auftrag zurück (`App::gdtDokument`); geht das nicht, schließt die Zahlung mit Hinweis „von Hand dokumentieren“ ab. Unterschriebene PDFs aus Signatur gehen bei GDT ebenso zurück. Rechnungen aus dem Eingang und freie Eingaben schreibt die Kasse bei GDT nicht in die Akte.
+- Braucht Basis 0.22.0-beta.321 (core_api 9) und den Agent 2.10.0. Nur mit Tests geprüft, nicht mit T2med, nicht unter Windows, nicht auf der VM.
+
 ## 2.3.4-beta.133
 
 - **Deep Link mit `${fhirBasisUrl}` (kleines f):** T2med setzt nur diese Schreibweise ein; mit `${FHIRBasisUrl}` aus dem Integrationsleitfaden bleibt der Platzhalter stehen und T2med meldet „Der Drittanbieter … konnte nicht aufgerufen werden“ (am T2med-Demo geprüft). Hilfe und Anleitung der Kasse schreiben jetzt `fhirBasisUrl`.

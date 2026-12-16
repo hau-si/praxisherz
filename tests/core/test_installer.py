@@ -68,6 +68,14 @@ class Vorlagen(unittest.TestCase):
         self.assertFalse(text.startswith('MIT License'))
         self.assertTrue((ROOT / 'modules/telefon/kienzlefon/LICENSE').read_text(encoding='utf-8').startswith('MIT License'), 'Kienzlefon bleibt MIT')
 
+    def test_php_darf_gdt_ergebnisse_uebernehmen(self):
+        # Die Basis gibt GDT-Ergebnisse der Module an den Agent und löscht die Datei dabei; ohne Schreibrecht blieb sie still liegen (Basis beta.339).
+        unit = (VORLAGEN / 'praxisherz-core-php.service').read_text()
+        rw = re.search(r'^ReadWritePaths=(.*)$', unit, re.M).group(1).split()
+        self.assertIn('-/var/spool/praxisherz/arbeitsplatz', rw)
+        conf = (VORLAGEN / 'php-fpm-core.conf').read_text()
+        self.assertIn('/var/spool/praxisherz/arbeitsplatz/', conf)
+
     def test_php_darf_status_lesen(self):
         text = (VORLAGEN / 'php-fpm-core.conf').read_text()
         basedir = re.search(r'^php_admin_value\[open_basedir\] = (.*)$', text, re.M).group(1).split(':')

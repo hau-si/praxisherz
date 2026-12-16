@@ -1,5 +1,121 @@
 [
   {
+    "version": "0.22.0-beta.338",
+    "punkte": [
+      {
+        "titel": "Aufgaben: Bereich je PC",
+        "text": "Unter Aufgaben → Einstellungen → Arbeitsplätze können Sie einen PC einem Bereich zuordnen, zum Beispiel den PC am Empfang dem Empfang. Wer dort sitzt, sieht die Aufgaben dieses Bereichs, ohne selbst zu wählen. Der Dienstplan geht immer vor.",
+        "link": "/tasks/listen#pc-bereich",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.337",
+    "punkte": [
+      {
+        "titel": "Der Browser erkennt seinen PC von selbst",
+        "text": "Öffnen Sie Praxisherz über T2med oder mit „Praxisherz öffnen“ am Symbol in der Taskleiste, weiß Praxisherz, an welchem PC Sie sitzen – „Akte öffnen“ und Dokumente per GDT gehen dann an diesen PC. Unter Mein Konto → Mein Arbeitsplatz gibt es dafür auch den Knopf „Diesen PC erkennen“.",
+        "link": "/konto#arbeitsplatz",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.336",
+    "punkte": [
+      {
+        "titel": "Auftragsverarbeitung an jeder Verbindung",
+        "text": "Unter Einrichtung → Verbindungen sehen Sie an jeder Verbindung, ob ein Vertrag zur Auftragsverarbeitung fehlt. Sie können das PDF dort hochladen, den Vertrag als erledigt markieren oder den Hinweis ignorieren.",
+        "link": "/verwaltung/verbindungen",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.335",
+    "punkte": [
+      {
+        "titel": "Patientennummer aus dem Telefonbuch",
+        "text": "Erkennt die KI in einem Dokument einen Patienten, sucht Praxisherz Name, Vorname und Geburtsdatum im Telefonbuch. Passt genau ein Patient, steht seine Patientennummer gleich am Dokument – so geht es über GDT ohne Nachtragen in T2med.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.333",
+    "punkte": [
+      {
+        "titel": "Monatsgrenzen für SMS, Briefe und KI",
+        "text": "Unter Einrichtung → Verbindungen → Monatsgrenzen legen Sie fest, wie viele SMS, Briefe und KI-Anfragen Praxisherz im Monat höchstens verschickt. Vorher kommt eine Warnung per E-Mail. So entstehen keine unerwarteten Kosten.",
+        "link": "/verwaltung/verbindungen?v=grenzen",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.332",
+    "punkte": [
+      {
+        "titel": "Passende KI-Modelle je Aufgabe",
+        "text": "Mit IONOS als KI-Anbieter nimmt Praxisherz für jede Aufgabe ein passendes Modell: Mistral Small für Telefon-Anliegen und das Gespräch am Telefon, Llama 3.3 für eingegangene Dokumente und Whisper für Sprache in Text. Ein eigenes Modell lässt sich in den Einstellungen des Moduls eintragen.",
+        "link": "/verwaltung/verbindungen?v=ki",
+        "modul": "admin"
+      },
+      {
+        "titel": "GDT-Geräte einzeln importierbar",
+        "text": "Die Gerätedateien für T2med haben jetzt je Gerät eine eigene Gerätegruppe. T2med meldete sonst beim zweiten Gerät, dass für die Gruppe schon eines eingerichtet ist.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.330",
+    "punkte": [
+      {
+        "titel": "IONOS-Modelle zur Auswahl",
+        "text": "Beim KI-Anbieter IONOS (Einrichtung → Verbindungen → KI) schlägt Praxisherz passende Modelle vor: Mistral Small für das Telefon, Llama 3.3 oder Qwen 3.5 für Dokumente und Whisper für Sprache in Text. Leer gelassene Felder bekommen die Vorgaben.",
+        "link": "/verwaltung/verbindungen?v=ki",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.321",
+    "punkte": [
+      {
+        "titel": "T2med per GDT",
+        "text": "Module, die Sie unter Einrichtung → T2med → Zugang je Modul auf GDT stellen, öffnen sich jetzt über das GDT-Gerät in T2med mit dem Patienten und geben ihr Ergebnis mit PDF per GDT an T2med zurück. Alle Gerätedateien laden Sie dort als ZIP zum Import in T2med herunter. Dafür braucht jeder PC den Praxisherz-Agent 2.10.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.320",
+    "punkte": [
+      {
+        "titel": "Zugang zu T2med je Modul",
+        "text": "Unter Einrichtung → T2med → Zugang je Modul wählen Sie für jedes Modul, ob es per FHIR (mit Aufruf aus der Akte, ohne Aufruf oder beides) oder per GDT mit T2med spricht. „Ohne Aufruf“ geht erst, wenn T2med es für das Modul freigegeben hat. Für GDT laden Sie dort die Gerätedatei zum Import in T2med herunter.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.319",
+    "punkte": [
+      {
+        "titel": "Aufgaben je Zeitfenster und Wochentag",
+        "text": "In Aufgaben legen Sie im Wochenraster je Arbeitsplatz fest, welche Aufgaben vormittags oder nachmittags und an welchen Tagen anstehen – per Ziehen in der gewünschten Reihenfolge, als Pflicht oder optional. Einen Tag können Sie auf andere Tage übernehmen. Den Arbeitsplatz wählen Sie auf Wunsch je Zeitfenster. „Neue Aufgabe“ steht jetzt oben rechts.",
+        "link": "/tasks/raster",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.315",
     "punkte": [
       {

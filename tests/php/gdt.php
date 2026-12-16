@@ -1,0 +1,169 @@
+<?php
+declare(strict_types=1);
+// GDT-Weg zu T2med: Auftrag lesen (\PraxisherzGdt), Ergebnis ablegen, Satz 6310 bauen (T2medZugang), Ergebnisse an den Agent (Arbeitsplaetze).
+// Nur erfundene Daten.
+require __DIR__ . '/lib.php';
+require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
+
+use Praxisherz\Core\{Arbeitsplaetze, T2medZugang};
+
+/** Erfundener Auftrag von T2med (Satz 6302) im Zeichensatz CP-1252. */
+function gdt_auftrag(string $nummer = '4711', string $zs = '3'): string {
+    $z = static function (string $f, string $w) use ($zs): string {
+        $w = $zs === '3' ? (string)mb_convert_encoding($w, 'Windows-1252', 'UTF-8') : $w;
+        return sprintf('%03d', strlen($w) + 9) . $f . $w . "\r\n";
+    };
+    return $z('8000', '6302') . $z('8100', '00000') . $z('8315', 'PHSO') . $z('8316', 'T2MED_PX') . $z('9206', $zs) . $z('9218', '02.10')
+        . $z('3000', $nummer) . $z('3101', 'Müller') . $z('3102', 'Jürgen') . $z('3103', '01021970') . $z('3110', '1')
+        . $z('3626', '+49 30 1234567') . $z('3619', 'juergen@example.org');
+}
+
+function gdt_modul(string $dir, string $weg, string $ordner = ''): PraxisherzModul {
+    @mkdir("$dir/verb", 0700, true);
+    file_put_contents("$dir/verb/sono.json", json_encode(['t2med_zugang' => ['weg' => $weg, 'aufruf' => false, 'ohne' => false] + ($ordner !== '' ? ['ordner' => $ordner] : [])]));
+    return new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'x'], "$dir/verb");
+}
+
+function test_lesen(): void {
+    $a = PraxisherzGdt::lesen(gdt_auftrag('004711'));
+    check($a['satz'] === '6302' && $a['nummer'] === '4711' && $a['nachname'] === 'Müller' && $a['vorname'] === 'Jürgen' && $a['name'] === 'Jürgen Müller', 'Patient gelesen (CP-1252)');
+    check($a['geburtsdatum'] === '1970-02-01' && $a['geschlecht'] === 'male' && $a['telefon'] === '+49 30 1234567' && $a['email'] === 'juergen@example.org', 'Geburtsdatum, Geschlecht, Kontakt');
+    check($a['empfaenger'] === 'PHSO' && $a['absender'] === 'T2MED_PX', 'Kennungen');
+    // CP437 (9206 = 2): ü = 0x81
+    $roh = str_replace(['Müller', 'Jürgen'], ["M\x81ller", "J\x81rgen"], gdt_auftrag('4711', '2'));
+    check(PraxisherzGdt::lesen($roh)['nachname'] === 'Müller', 'CP437 gelesen');
+    foreach (['' => 'leer', str_replace('0138000', '0138000', gdt_auftrag('0')) => 'Patientennummer', "01380006310\r\n" => 'Untersuchungsauftrag', "kaputt\r\n" => 'nicht lesbar'] as $roh => $teil) {
+        try { PraxisherzGdt::lesen($roh); check(false, 'ungültiger Auftrag angenommen: ' . $teil); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), $teil), 'Meldung ' . $teil . ': ' . $e->getMessage()); }
+    }
+}
+
+function test_weg_und_ablage(): void {
+    $dir = tmpdir();
+    $fhir = gdt_modul($dir, 'fhir');
+    check(PraxisherzGdt::istAufruf($fhir, ['context_id' => 'x']) === false, 'FHIR-Aufruf bei FHIR');
+    try { PraxisherzGdt::istAufruf($fhir, ['gdt' => 'eA==']); check(false, 'GDT bei FHIR angenommen'); } catch (InvalidArgumentException) {}
+    check(!PraxisherzGdt::aktiv($fhir), 'FHIR nicht aktiv');
+
+    mkdir("$dir/erg", 0770);
+    $k = gdt_modul($dir, 'gdt', "$dir/erg");
+    try { PraxisherzGdt::istAufruf($k, ['context_id' => 'x']); check(false, 'FHIR-Aufruf bei GDT angenommen'); } catch (InvalidArgumentException) {}
+    check(PraxisherzGdt::istAufruf($k, ['gdt' => 'eA==']) && PraxisherzGdt::aktiv($k), 'GDT-Aufruf erkannt');
+    $g = PraxisherzGdt::anlegen($k, "$dir/daten", ['gdt' => base64_encode(gdt_auftrag()), 'aktion' => 'sono-archiv', 'arbeitsplatz' => str_repeat('ab', 8)]);
+    check(PraxisherzGdt::istKontext($g['kontext']) && $g['patient']['nummer'] === '4711' && $g['patient']['id'] === '', 'Kontext angelegt');
+    $d = PraxisherzGdt::holen("$dir/daten", $g['kontext']);
+    check($d !== null && $d['aktion'] === 'sono-archiv' && $d['platz'] === str_repeat('ab', 8), 'Auftrag gemerkt');
+    check(PraxisherzGdt::holen("$dir/daten", $g['kontext'], time() + 90000) === null, 'nach 24 Stunden abgelaufen');
+    check(PraxisherzGdt::holen("$dir/daten", 'gdt-../../x') === null, 'ungültiger Kontext');
+
+    $id = PraxisherzGdt::ablegen($k, "$dir/daten", $g['kontext'], "Leber: normal\nNiere: normal", "%PDF-1.4 erfunden", 'Sonographie');
+    $j = json_decode((string)file_get_contents("$dir/erg/gdt-$id.json"), true);
+    check($j['format'] === 1 && $j['art'] === 'gdt' && $j['aktion'] === 'sono-archiv' && $j['platz'] === str_repeat('ab', 8) && $j['patient']['nummer'] === '4711'
+        && base64_decode($j['pdf']) === '%PDF-1.4 erfunden' && $j['titel'] === 'Sonographie' && (fileperms("$dir/erg/gdt-$id.json") & 0777) === 0660, 'Ergebnisdatei');
+    check(!glob("$dir/erg/.*.tmp"), 'keine Zwischendatei');
+    // Lange Titel (Benennung in Dokumente bis 150 Zeichen) bleiben ganz – im Ergebnis und in 6227/6304 des Satzes.
+    $lang = 'FA Uro: TURP - Belastungsharninkontinenz Grad 1 - Beckenbodentraining, Kontrolle in drei Monaten, Restharn sonographisch unauffällig';
+    $j = json_decode((string)file_get_contents("$dir/erg/gdt-" . PraxisherzGdt::ablegen($k, "$dir/daten", $g['kontext'], 'Befund', '%PDF-1.4 erfunden', $lang) . '.json'), true);
+    $satz = mb_convert_encoding(base64_decode(T2medZugang::ergebnisAuftrag($j, 'sono', 'sono')['inhalt']), 'UTF-8', 'Windows-1252');
+    check($j['titel'] === $lang && str_contains($satz, '6227' . $lang . "\r\n") && str_contains($satz, '6304' . $lang . "\r\n"), 'langer Titel ungekürzt');
+    // Ohne Auftrag (Patient aus dem Telefonbuch): an den PC, an dem die Person gerade arbeitet.
+    $amPc = new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'x', 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode('{"id":"' . str_repeat('cd', 8) . '","name":"Empfang"}')], "$dir/verb");
+    $id2 = PraxisherzGdt::senden($amPc, 'sono', ['nummer' => '815', 'nachname' => 'Beispiel'], 'Befund');
+    check(json_decode((string)file_get_contents("$dir/erg/gdt-$id2.json"), true)['platz'] === str_repeat('cd', 8), 'Ergebnis ohne Auftrag an den PC der Person');
+    foreach ([fn() => PraxisherzGdt::senden($k, 'sono', ['nummer' => '0'], 'x'), fn() => PraxisherzGdt::senden($k, 'sono', ['nummer' => '1'], '', 'kein pdf'),
+        fn() => PraxisherzGdt::senden($k, 'sono', ['nummer' => '1'], ''), fn() => PraxisherzGdt::senden($fhir, 'sono', ['nummer' => '1'], 'x')] as $f) {
+        try { $f(); check(false, 'ungültiges Ergebnis angenommen'); } catch (RuntimeException) {}
+    }
+    try { PraxisherzUebergabe::schreiben('sono', 'kasse', $g['kontext'], 'x', time() + 60); check(false, 'GDT-Kontext übergeben'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'GDT'), 'Übergabe mit GDT abgelehnt'); }
+}
+
+function test_satz_6310(): void {
+    $j = ['format' => 1, 'art' => 'gdt', 'zeit' => mktime(14, 30, 5, 3, 2, 2026), 'titel' => 'Sonographie',
+        'patient' => ['nummer' => '4711', 'nachname' => 'Müller', 'vorname' => 'Jürgen', 'geburtsdatum' => '1970-02-01', 'geschlecht' => 'female'],
+        'text' => "Größe: normal\n" . str_repeat('x', 450), 'pdf' => base64_encode('%PDF-1.4 erfunden')];
+    $e = T2medZugang::ergebnisAuftrag($j, 'sono', 'sono');
+    $satz = base64_decode($e['inhalt']);
+    check(str_starts_with($satz, "01380006310\r\n") && $e['datei'] === 'T2MDPHSO.gdt' && str_contains($satz, "0133000" . "4711\r\n"), 'Kopf, Datei, Patientennummer');
+    check((int)substr($satz, 20, 5) === strlen($satz), 'Satzlänge 8100 stimmt');
+    check(str_contains($satz, '3101' . mb_convert_encoding('Müller', 'Windows-1252', 'UTF-8')) && str_contains($satz, "3103" . "01021970"), 'CP-1252 und Geburtsdatum');
+    foreach (explode("\r\n", rtrim($satz, "\r\n")) as $z) check((int)substr($z, 0, 3) === strlen($z) + 2, 'Zeilenlänge: ' . substr($z, 0, 7));
+    check(preg_match_all('/^\d{3}6220/m', $satz) === 4 && str_contains($satz, "0158402SONO00\r\n") && str_contains($satz, '6305C:\\Praxisherz\\GDT\\'), 'Zeilen umgebrochen, Verfahren, Anhang');
+    check($e['anhang'] !== null && base64_decode($e['anhang']['daten']) === '%PDF-1.4 erfunden' && str_ends_with($e['anhang']['datei'], '.pdf'), 'PDF-Anhang');
+    check(str_contains(base64_decode(T2medZugang::ergebnisAuftrag($j, 'sono', 'sono', 'macos')['inhalt']), '/Users/Shared/Praxisherz/GDT/'), 'Pfad unter macOS');
+    try { T2medZugang::ergebnisAuftrag(['pdf' => base64_encode('kein pdf'), 'patient' => ['nummer' => '1']], 'sono', 'sono'); check(false, 'kein PDF angenommen'); } catch (Praxisherz\Core\Problem) {}
+}
+
+function test_agent_ergebnisse(): void {
+    $env = new Env();
+    $dir = tmpdir();
+    Arbeitsplaetze::$anrufOrdner = $dir;
+    mkdir("$dir/sono");
+    $ap = new Arbeitsplaetze($env->db);
+    $schreiben = static function (string $platz) use ($dir): string {
+        $id = bin2hex(random_bytes(8));
+        file_put_contents("$dir/sono/gdt-$id.json", json_encode(['format' => 1, 'art' => 'gdt', 'aktion' => 'sono', 'platz' => $platz, 'zeit' => time(),
+            'patient' => ['nummer' => '4711', 'nachname' => 'Beispiel'], 'titel' => 'Sono', 'text' => 'normal', 'pdf' => '']));
+        return $id;
+    };
+    $bauen = static fn(array $j, string $mid, string $sys) => T2medZugang::ergebnisAuftrag($j, (string)$j['aktion'], $mid, $sys);
+    $a = str_repeat('a', 16); $b = str_repeat('b', 16);
+    foreach ([$a, $b] as $p) $env->db->query("INSERT INTO arbeitsplaetze(id,name,rechner,system,token_hash,erstellt) VALUES(?,?,?,?,?,?)", [$p, 'PC ' . $p[0], 'PC', 'windows', hash('sha256', $p), time()]);
+    $schreiben($b);
+    check($ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.0'], $bauen) === [], 'alter Agent bekommt nichts');
+    check($ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.1'], $bauen) === [] && count(glob("$dir/sono/gdt-*.json")) === 1, 'fremder Arbeitsplatz bekommt nichts');
+    $schreiben('');
+    $r = $ap->gdtErgebnisse(['id' => $a, 'version' => '2.10.1'], $bauen);
+    check(count($r) === 1 && $r[0]['typ'] === 'gdt2' && $r[0]['modul'] === 'sono' && count(glob("$dir/sono/gdt-*.json")) === 1, 'Ergebnis ohne Arbeitsplatz an den nächsten Agent');
+    $r2 = $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen);
+    check(count($r2) === 1 && !glob("$dir/sono/gdt-*.json"), 'Ergebnis an seinen Arbeitsplatz');
+    // Liegt die vorige Datei noch bei T2med: Auftrag wartet und kommt nach 30 Sekunden wieder.
+    $ap->ergebnis(['id' => $b], $r2[0]['id'], false, 'belegt: vorige Datei liegt noch');
+    check($ap->stand($r2[0]['id'], $b) === 'wartet', 'wartet nach „belegt“');
+    check($ap->ergebnis(['id' => $b], $r2[0]['id'], false, 'GDT-Datei nicht geschrieben') === true && str_starts_with($ap->stand($r2[0]['id'], $b), 'fehler'), 'endgültiger Fehler gemeldet');
+    check($ap->ergebnis(['id' => $b], $r2[0]['id'], true, 'geschrieben') === false, 'Erfolg ist kein Fehler');
+    file_put_contents("$dir/sono/gdt-" . str_repeat('c', 16) . '.json', '{kaputt');
+    $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen);
+    check(!glob("$dir/sono/gdt-*.json"), 'unlesbare Datei entfernt');
+    // Nie still verwerfen: Gründe gehen an $melden (Web schreibt sie ins Protokoll).
+    $gemeldet = [];
+    $melden = static function (string $m, string $d, string $g) use (&$gemeldet): void { $gemeldet[] = "$m|$g"; };
+    file_put_contents("$dir/sono/gdt-" . str_repeat('d', 16) . '.json', '{kaputt');
+    $schreiben('');
+    $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], static fn() => null, null, $melden);
+    check(in_array('sono|unlesbar', $gemeldet, true) && in_array('sono|verworfen: Modul ist nicht auf dem Zugang GDT', $gemeldet, true), 'Verworfenes gemeldet: ' . json_encode($gemeldet));
+    // Ordner ohne Schreibrecht (wie früher unter ProtectSystem=strict): Datei bleibt, wird gemeldet, nichts an den Agent.
+    if (posix_geteuid() !== 0) {
+        $gemeldet = [];
+        $schreiben('');
+        chmod("$dir/sono", 0550);
+        $r = $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen, null, $melden);
+        chmod("$dir/sono", 0770);
+        check($r === [] && count(glob("$dir/sono/gdt-*.json")) === 1 && str_contains($gemeldet[0] ?? '', 'nicht übernehmen'), 'nicht löschbar: gemeldet, nicht abgegeben');
+        $ap->gdtErgebnisse(['id' => $b, 'version' => '2.10.1'], $bauen);
+    }
+    Arbeitsplaetze::$anrufOrdner = null;
+}
+
+function test_geraete_zusammengelegt(): void {
+    // Echte Manifeste: Telefon hat nur das Gerät „SMS an Patienten“, Sono kein eigenes Gerät für das Archiv (Wunsch des Nutzers 16.12.2026).
+    $json = shell_exec(escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__, 2) . '/modules'));
+    $data = json_decode((string)$json, true);
+    $m = Praxisherz\Core\Modules::fromArray(array_values(array_filter($data['modules'], fn($x) => in_array($x['module']['id'], ['telefon', 'sono'], true))));
+    $a = static fn(string $mid) => array_column(T2medZugang::geraete($m, $mid), 'aktion');
+    check($a('telefon') === ['telefon-sms'], 'Telefon: nur SMS an Patienten: ' . implode(',', $a('telefon')));
+    check(in_array('sono', $a('sono'), true) && in_array('sono-schnell-1', $a('sono'), true) && !in_array('sono-archiv', $a('sono'), true), 'Sono ohne Archiv-Gerät');
+    check(T2medZugang::geraet($m, 'telefon') === null && T2medZugang::geraet($m, 'sono-archiv') === null, 'keine Einstiege telefon und sono-archiv mehr');
+    check(T2medZugang::kennungen('telefon-sms')['ergebnis'] === 'T2MDPHTS.gdt', 'Akteneinträge des Telefons gehen als T2MDPHTS.gdt zurück');
+}
+
+function test_hilfe_vom_autoloader(): void {
+    // Echter Starter (frischer PHP-Prozess): PraxisherzGdt::istAufruf(modul(), …) sucht die Klasse, bevor modul() die Modulhilfe lädt
+    // (Meldung des Nutzers 16.12.2026: „der Server lehnt den Start ab“ im Fragebogen). Der Autoloader jedes Moduls muss sie deshalb laden.
+    $wurzel = dirname(__DIR__, 2);
+    foreach (['fragebogen', 'signatur', 'sono', 'telefon', 'dokumente', 'kasse'] as $m) {
+        $code = 'require ' . var_export("$wurzel/modules/$m/src/bootstrap.php", true) . '; echo class_exists("PraxisherzGdt") && class_exists("PraxisherzModul", false) ? "ja" : "nein";';
+        $aus = shell_exec('cd /tmp && PRAXISHERZ_SUITE_HILFE=' . escapeshellarg("$wurzel/core/php/modul/Praxisherz.php") . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>&1');
+        check(trim((string)$aus) === 'ja', "$m: Autoloader lädt die Modulhilfe: " . trim((string)$aus));
+    }
+}
+
+run_tests();

@@ -29,4 +29,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/kasse -/var/spool/praxisherz/austausch/kasse_signatur
+ReadWritePaths=/var/lib/praxisherz/kasse -/var/spool/praxisherz/austausch/kasse_signatur -/var/spool/praxisherz/arbeitsplatz/kasse

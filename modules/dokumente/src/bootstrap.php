@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 spl_autoload_register(static function (string $class): void {
-    // Gemeinsamer T2med-Zugriff der Basis (\PraxisherzFhir, core_api 4) steht in der Modulhilfe; laden, falls noch nicht geschehen.
-    if ($class === 'PraxisherzFhir') { dk_modul(); return; }
+    // Klassen der Modulhilfe der Basis (\PraxisherzFhir, \PraxisherzGdt …) laden, falls noch nicht geschehen (dk_modul lädt die Hilfe).
+    if (str_starts_with($class, 'Praxisherz') && !str_contains($class, '\\') && $class !== 'PraxisherzModul') { dk_modul(); return; }
     if (str_starts_with($class, 'PraxisherzDokumente\\')) {
         $file = __DIR__ . '/' . substr($class, strlen('PraxisherzDokumente\\')) . '.php';
         if (is_file($file)) require $file;

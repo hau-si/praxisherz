@@ -226,8 +226,10 @@ final class Web {
         if ($r->path === '/_health') return $this->health();
         // Am Zertifikats-Port der Agents (nginx setzt dort immer PRAXISHERZ_AGENT_ZERT) schickt der Agent „name:8444“.
         if (!$this->config->ownHost($r->header('host'), $r->agentZert !== null ? self::AGENT_PORT : 443)) throw new Problem('Unbekannter Servername.', 421);
-        if ($r->path === '/_starter-pruefen') return $this->starterPruefen($r);
+        if ($r->path === '/_starter-pruefen' || str_starts_with($r->path, '/_starter-pruefen/')) return $this->starterPruefen($r);
         if (str_starts_with($r->path, '/agent/')) return $this->agentApi($r);
+        // Starterprogramm am PC (mit dem Starter-Schlüssel): einmaliger Code, mit dem der Browser seinen Arbeitsplatz erfährt.
+        if ($r->path === '/starter-arbeitsplatz') return $this->starterArbeitsplatz($r);
         if (preg_match('#^/_auth/([a-z][a-z0-9-]{1,28})$#D', $r->path, $m)) return $this->forward($r, $m[1]);
         // OpenID Connect: Abfragen der Dienste selbst (ohne Cookie, ohne Origin des Browsers).
         if ($this->oidc && ($r->path === '/.well-known/openid-configuration' || in_array($r->path, ['/oidc/jwks', '/oidc/token', '/oidc/userinfo'], true))) return $this->oidcApi($r);
@@ -251,6 +253,7 @@ final class Web {
             case '/abmelden': if (!$get) return $this->logout($r); break;
             case '/wechseln': if ($get) return $this->switchUser($r); break;
             case '/hilfe/arbeitsplatz': if ($get) return $this->workstationHelp(); break;
+            case '/arbeitsplatz/koppeln': if ($get) return $this->arbeitsplatzKoppeln($r); break;
             case '/uhrzeit/korrigieren': if (!$get && $this->session) return $this->clockFix($r); break;
             case '/oidc/authorize': if ($get && $this->oidc && $stage !== 'full') return Response::redirect('/anmelden?weiter=/oidc/fortsetzen/' . $this->oidc->park($r->query)); break;
             case '/oidc/abmelden': if ($this->oidc && $stage !== 'full') return Response::redirect($this->oidc->logoutTarget($r->get('client_id', 100) ?: $this->oidc->clientFromIdToken($r->get('id_token_hint', 4000)), $r->get('post_logout_redirect_uri', 300)) ?? '/anmelden'); break;
@@ -1562,7 +1565,7 @@ final class Web {
         $p = [['titel' => 'Ihren Namen prüfen', 'text' => 'So stehen Sie in Listen und an abgehakten Aufgaben.', 'link' => '/konto', 'fertig' => trim((string)($user['display'] ?? '')) !== ''],
             ['titel' => 'E-Mail-Adresse hinterlegen', 'text' => 'Damit können Sie ein vergessenes Passwort selbst neu setzen.', 'link' => '/konto', 'fertig' => $this->users->email($uid) !== '']];
         try {
-            if ($this->ap()->liste()) $p[] = ['titel' => 'Diesen PC als Arbeitsplatz erkennen lassen', 'text' => 'Dann öffnet „Akte“ die Patientenakte am richtigen Bildschirm.', 'link' => '/konto#arbeitsplatz',
+            if ($this->ap()->liste()) $p[] = ['titel' => 'Diesen PC als Arbeitsplatz erkennen lassen', 'text' => 'Einmal Praxisherz über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste); dann öffnet „Akte“ die Patientenakte am richtigen Bildschirm.', 'link' => '/konto#arbeitsplatz',
                 'fertig' => (bool)$this->ap()->fuerBrowser($this->req?->remote ?? '', Arbeitsplaetze::cookieWert($this->req))];
         } catch (\Throwable) { /* ohne Arbeitsplätze kein Punkt */ }
         return $p;
@@ -2051,7 +2054,10 @@ final class Web {
         if ($r->path === '/verwaltung/updates') return $get ? $this->updatesPage(null, null, $r) : $this->updatesAction($r, $admin);
         if ($r->path === '/verwaltung/module') return $get ? $this->modulesPage(null, $r) : $this->modulesAction($r, $admin);
         if ($r->path === '/verwaltung/verbindungen') return $get ? $this->connectionsPage() : $this->connectionsAction($r, $admin);
+        if ($r->path === '/verwaltung/verbindungen/avv' && $get) return $this->avvDatei((string)($r->query['v'] ?? ''), $admin);
         if ($r->path === '/verwaltung/t2med' && $get) return $this->t2medPage(null, (string)($r->query['reiter'] ?? 'fhir'));
+        if ($get && $r->path === '/verwaltung/t2med/gdt/alle.zip') return $this->t2medGdtAlle($admin);
+        if ($get && preg_match('#^/verwaltung/t2med/gdt/([a-z0-9-]{1,31})\.json$#D', $r->path, $m)) return $this->t2medGdtDatei($m[1], $admin);
         if ($r->path === '/verwaltung/neustart') return $get ? $this->restartPage() : $this->restartDo($r, $admin);
         if ($r->path === '/verwaltung/praxis') return $get ? $this->practicePage() : $this->practiceSave($r, $admin);
         if ($r->path === '/verwaltung/server') return $get ? $this->serverPage() : $this->serverSave($r, $admin);
@@ -3013,6 +3019,7 @@ final class Web {
         'KI-Anbieter' => ['ki', 'st:cpu', 'Zusammenfassen und Erfassen in den Modulen: eigener Server, IONOS, OpenAI'],
         'Netzwerkspeicher' => ['ablage', 'st:backup', 'Ablage und Datensicherung auf dem NAS'],
         'Google-Unternehmensprofil' => ['google', '/verwaltung/zeiten', 'Öffnungszeiten und Schließtage bei Google'],
+        'Monatsgrenzen' => ['grenzen', 'st:euro', 'Höchstens so viele SMS, Briefe und KI-Anfragen im Monat, mit Warnung per E-Mail'],
         'Wer nutzt was' => ['nutzung', 'st:liste', 'Welches Modul welche Verbindung braucht']];
 
     /** Zu welcher Verbindung eine Aktion gehört (Rückkehr und Fehlermeldung). */
@@ -3025,6 +3032,7 @@ final class Web {
             $teil === 'guthaben' => $r->field('id', 40) === 'sms' ? 'sms' : 'letterxpress',
             $teil === 'letterxpress' => 'letterxpress',
             $teil === 'uebersetzung' => 'uebersetzung',
+            $teil === 'grenzen' => 'grenzen',
             in_array($teil, ['ki', 'ki-entfernen', 'ki-vorrang'], true) => 'ki',
             in_array($teil, ['uebersetzung-lokal', 'uebersetzung-lokal-weg'], true) => 'lokal',
             str_starts_with($teil, 'google') => 'google',
@@ -3188,6 +3196,7 @@ final class Web {
         $rows = '';
         $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
+        $body .= $this->grenzenAbschnitt($st);
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
         $body = preg_replace('#(<p>Zugänge, die mehrere Module brauchen.*?</p>)#s', '<section class="card">$1</section>', $body, 1);
         // Jeder Abschnitt klappt zu; eingerichtete tragen ein grünes „✓ eingerichtet“, offene und fehlerhafte bleiben aufgeklappt.
@@ -3203,14 +3212,20 @@ final class Web {
             . '<span class="muted">Steht unter Einrichtung → T2med</span></a>';
         $gewaehlt = '';
         $werkzeuge = '';
+        $avvBedarf = Avv::bedarf($st);
+        $avvStand = $this->avv()->alle();
         foreach ($teile as $m) {
             $title = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
             [$key, $icon, $kurz] = self::VERBINDUNGEN[$title] ?? [substr(md5($title), 0, 8), 'st:link', ''];
             $fehler = str_contains($m[2], 'class="error"');
             $tag = array_key_exists($title, $done) ? ($fehler ? '<span class="tag err">Fehler</span>' : ($done[$title] ? '<span class="tag ok">✓ eingerichtet</span>' : '<span class="tag opt">nicht eingerichtet</span>')) : '';
-            $tiles .= '<a class="card verb-kachel' . ($fehler ? ' fehler' : '') . '" href="/verwaltung/verbindungen?v=' . $key . '"><span class="gk-kopf"><span class="t-ico">' . V::icon($icon) . '</span><strong>' . $m[1] . '</strong></span>'
-                . '<span class="muted">' . V::h($kurz) . '</span>' . $tag . '</a>';
-            if ($key === $auswahl) $gewaehlt = '<section class="card"><h2>' . $m[1] . '</h2>' . $m[2] . '</section>';
+            $innen = '<span class="gk-kopf"><span class="t-ico">' . V::icon($icon) . '</span><strong>' . $m[1] . '</strong></span><span class="muted">' . V::h($kurz) . '</span>' . $tag;
+            $tiles .= isset($avvBedarf[$key])
+                ? '<div class="card verb-kachel mit-avv' . ($fehler ? ' fehler' : '') . '"><a class="verb-ziel" href="/verwaltung/verbindungen?v=' . $key . '">' . $innen . '</a>'
+                    . $this->avvLeiste($key, $avvBedarf[$key], $avvStand[$key] ?? null) . '</div>'
+                : '<a class="card verb-kachel' . ($fehler ? ' fehler' : '') . '" href="/verwaltung/verbindungen?v=' . $key . '">' . $innen . '</a>';
+            if ($key === $auswahl) $gewaehlt = '<section class="card"><h2>' . $m[1] . '</h2>'
+                . (isset($avvBedarf[$key]) ? '<div class="verb-kachel avv-einzeln">' . $this->avvLeiste($key, $avvBedarf[$key], $avvStand[$key] ?? null, true) . '</div>' : '') . $m[2] . '</section>';
         }
         if ($gewaehlt !== '') {
             $body = (string)preg_replace('#<section class="card"><p>Zugänge, die mehrere Module brauchen.*?</section>#s', '', $kopf) . $gewaehlt;
@@ -3220,6 +3235,35 @@ final class Web {
         }
         $response = Response::html(V::page('Verbindungen', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge !== '' ? $werkzeuge : ' ']), $error ? 422 : 200);
         return $st['pending'] ? $response->with('Refresh', '2') : $response;
+    }
+
+    /** Einrichtung → Verbindungen → Monatsgrenzen (Wunsch des Nutzers 16.12.2026): SMS, Briefe, KI je Monat; Warnung per E-Mail. */
+    private function grenzenAbschnitt(array $st): string {
+        $g = $st['grenzen'];
+        $v = $this->con()->verbrauch();
+        $zeile = function (string $art, string $name, ?int $n) use ($g): string {
+            $grenze = (int)($g[$art] ?? 0);
+            if ($n === null) return '<li>' . V::h($name) . ': ' . ($grenze > 0 ? 'höchstens ' . $grenze . ' (zählt die Kasse)' : 'ohne Grenze') . '</li>';
+            $tag = $grenze <= 0 ? '' : ($n >= $grenze ? ' <span class="tag err">Grenze erreicht</span>' : ($n * 100 >= $grenze * (int)$g['warnung'] ? ' <span class="tag warn">bald erreicht</span>' : ''));
+            return '<li>' . V::h($name) . ': ' . $n . ($grenze > 0 ? ' von ' . $grenze : ' (ohne Grenze)') . $tag . '</li>';
+        };
+        $voll = [];
+        foreach (['sms' => 'SMS', 'ki' => 'KI-Anfragen'] as $art => $name) if ((int)$g[$art] > 0 && $v[$art] >= (int)$g[$art]) $voll[] = $name;
+        return '<section><h2>Monatsgrenzen</h2>'
+            . ($voll ? '<p class="error">Monatsgrenze erreicht: ' . V::h(implode(', ', $voll)) . '. Bis zum Monatsende wird darüber nichts mehr verschickt; die Module arbeiten ohne den Dienst weiter.</p>' : '')
+            . '<p class="muted">Schützt vor unerwarteten Kosten, z. B. wenn ein Modul durch einen Fehler sehr viele SMS verschickt. Gezählt wird je Kalendermonat. '
+            . 'Ist eine Grenze erreicht, verschickt Praxisherz bis zum Monatsende nichts mehr davon; die Module arbeiten ohne den Dienst weiter. '
+            . 'Anmeldecodes per SMS zählen nicht und werden nie gesperrt. Briefe zählen nur im Live-Betrieb von Letterxpress.</p>'
+            . '<p><strong>Diesen Monat</strong></p><ul>' . $zeile('sms', 'SMS der Module', $v['sms']) . $zeile('briefe', 'Briefe (Letterxpress)', null) . $zeile('ki', 'KI-Anfragen', $v['ki']) . '</ul>'
+            . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('grenzen')
+            . V::input('sms', 'SMS je Monat (0 = ohne Grenze)', 'number', (string)(int)$g['sms'], 'min="0" max="1000000"')
+            . V::input('briefe', 'Briefe (Letterxpress) je Monat (0 = ohne Grenze)', 'number', (string)(int)$g['briefe'], 'min="0" max="1000000"')
+            . V::input('ki', 'KI-Anfragen je Monat, alle Anbieter zusammen (0 = ohne Grenze)', 'number', (string)(int)$g['ki'], 'min="0" max="1000000"')
+            . V::input('warnung', 'Warnung per E-Mail ab (Prozent der Grenze)', 'number', (string)(int)$g['warnung'], 'min="50" max="99" required')
+            . V::input('mail', 'E-Mail-Adresse für die Warnung', 'email', (string)$g['mail'], 'maxlength="200" placeholder="praxis@example.org"')
+            . '<p class="hint">Die Warnung kommt einmal, wenn der eingestellte Anteil erreicht ist, und noch einmal, wenn die Grenze erreicht ist. '
+            . 'Dafür muss der E-Mail-Versand eingerichtet sein. Ohne Adresse gibt es keine Warnung, nur die Sperre.</p>'
+            . '<button>Speichern</button></form></section>';
     }
 
     /** Einrichtung → Verbindungen: lokale Übersetzung (LibreTranslate auf diesem Server, für Antworten von Patienten). */
@@ -3307,21 +3351,26 @@ final class Web {
     private function connectionsAction(Request $r, string $admin): Response {
         $c = $this->con();
         $f = fn(string $k, int $n = 300) => $r->field($k, $n);
+        if (str_starts_with($f('aktion', 30), 'avv-')) return $this->avvAction($r, $admin);
         try {
             switch ($f('aktion', 30)) {
                 case 't2med':
                     $c->saveT2med(['base_url' => $f('base_url'), 'launch_urls' => $f('launch_urls', 3000), 'api_key' => $f('api_key'), 'ca_pem' => $f('ca_pem', 20000),
                         'ca_entfernen' => $f('ca_entfernen') === '1', 'api_key_entfernen' => $f('api_key_entfernen') === '1', 'pin' => $f('pin') === '1']);
                     $what = 't2med'; break;
+                case 't2med-zugang':
+                    $c->saveT2medZugang(T2medZugang::ausFormular($r->post, T2medZugang::module($this->modules)));
+                    $what = 't2med-zugang'; break;
                 case 'mail':
                     $c->saveMail(['host' => $f('host'), 'port' => $f('port', 10), 'sicherheit' => $f('sicherheit', 20), 'benutzer' => $f('benutzer'), 'passwort' => $f('passwort'), 'absender' => $f('absender')]);
                     $what = 'mail'; break;
                 case 'sms': $c->saveSms(['api_key' => $f('api_key'), 'absender' => $f('absender', 20)]); $what = 'sms'; break;
                 case 'letterxpress': $c->saveLetterxpress(['username' => $f('username', 200), 'api_key' => $f('api_key', 200), 'modus' => $f('modus', 10)]); $what = 'letterxpress'; break;
+                case 'grenzen': $c->saveGrenzen(['sms' => $f('sms', 10), 'briefe' => $f('briefe', 10), 'ki' => $f('ki', 10), 'warnung' => $f('warnung', 3), 'mail' => $f('mail', 200)]); $what = 'grenzen'; break;
                 case 'uebersetzung': $c->saveUebersetzung(['api_key' => $f('api_key', 200)]); $what = 'uebersetzung'; break;
                 case 'ki':
                     $c->saveKi(['id' => $f('id', 8), 'name' => $f('name', 60), 'art' => $f('art', 10), 'url' => $f('url', 220), 'modell' => $f('modell', 90), 'modell_ton' => $f('modell_ton', 90),
-                        'plaetze' => $f('plaetze', 2), 'schluessel' => $f('schluessel', 320), 'schluessel_entfernen' => $f('schluessel_entfernen') === '1', 'datenschutz' => $f('datenschutz') === '1'],
+                        'plaetze' => $f('plaetze', 2), 'schluessel' => $f('schluessel', 4200), 'schluessel_entfernen' => $f('schluessel_entfernen') === '1', 'datenschutz' => $f('datenschutz') === '1'],
                         ['login' => (string)$this->session['login'], 'name' => (string)($this->session['display'] ?? '')]);
                     $what = 'ki'; break;
                 case 'ki-entfernen': $c->removeKi($f('id', 8)); $what = 'ki-entfernt'; break;
@@ -3359,22 +3408,95 @@ final class Web {
                 default: throw new Problem('Unbekannte Aktion.', 422);
             }
         } catch (Problem $e) {
-            return $f('zurueck', 10) === 't2med' ? $this->t2medPage($e->getMessage(), 'fhir') : $this->connectionsPage($e->getMessage(), self::verbindungVonAktion($r));
+            return match ($f('zurueck', 10)) {
+                't2med' => $this->t2medPage($e->getMessage(), 'fhir'), 'zugang' => $this->t2medPage($e->getMessage(), 'zugang'),
+                default => $this->connectionsPage($e->getMessage(), self::verbindungVonAktion($r)) };
         }
         $this->audit->write($admin, 'verbindung', $what);
         if ($f('zurueck', 10) !== 'start') $this->flash('Gespeichert.');
         $v = self::verbindungVonAktion($r);
-        return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') });
+        return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') });
+    }
+
+    // ---- Auftragsverarbeitung (AVV) je Verbindung (Entwurf B, Wahl des Nutzers 16.12.2026) ----------------------------
+
+    private function avv(): Avv { return new Avv($this->db, $this->config->dataDir . '/avv'); }
+
+    /** Leiste unten an der Kachel: Stand, Vermerk und runde Knöpfe (Hochladen, Erledigt, Ignorieren bzw. Ansehen, Zurücksetzen). */
+    private function avvLeiste(string $key, array $bedarf, ?array $e, bool $einzeln = false): string {
+        $knopf = fn(string $aktion, string $symbol, string $titel, string $extra = '') => '<form method="post" action="/verwaltung/verbindungen" class="inline">'
+            . $this->hidden($aktion, ['v' => $key] + ($einzeln ? ['zurueck' => 'einzeln'] : [])) . '<button class="ib' . ($extra !== '' ? ' ' . $extra : '') . '" title="' . V::h($titel) . '" aria-label="' . V::h($titel) . '">' . V::icon($symbol) . '</button></form>';
+        if (!$bedarf['noetig']) return '<div class="avv-leiste"><b>AVV</b><span class="tag ok">✓ nicht nötig</span><span class="muted">' . V::h($bedarf['grund']) . '</span></div>';
+        $wer = fn() => ($e['von'] !== '' ? ' von ' . V::h($e['von']) : '') . ($e['zeit'] ? ' am ' . V::h(V::date($e['zeit'])) : '');
+        if ($e === null) {
+            return '<div class="avv-leiste offen"><b>AVV</b><span class="tag warn">fehlt</span><span class="muted">Vertrag mit ' . V::h($bedarf['anbieter']) . ' noch nicht hinterlegt</span>'
+                . '<span class="avv-kn"><label class="ib" title="AVV als PDF hochladen" aria-label="AVV als PDF hochladen">' . V::icon('export')
+                . '<input type="file" accept="application/pdf,.pdf" hidden data-avv-hochladen="' . $key . '" data-teil="' . Avv::TEIL . '" data-max="' . Avv::MAX . '" data-csrf="' . V::h((string)$this->session['csrf']) . '"></label>'
+                . $knopf('avv-erledigt', 'haken', 'Als erledigt markieren (Vertrag liegt z. B. auf Papier vor)')
+                . $knopf('avv-ignorieren', 'schliessen', 'Ignorieren', 'grau') . '</span>'
+                . '<span class="muted avv-meldung" data-avv-meldung="' . $key . '" hidden></span></div>';
+        }
+        $zurueck = $knopf('avv-zuruecksetzen', 'rueckgaengig', 'Zurücksetzen', 'grau');
+        if ($e['stand'] === 'ignoriert') return '<div class="avv-leiste"><b>AVV</b><span class="tag opt">ignoriert</span><span class="muted">ignoriert' . $wer() . '</span><span class="avv-kn">' . $zurueck . '</span></div>';
+        if ($e['datei']) {
+            return '<div class="avv-leiste"><b>AVV</b><span class="tag ok">✓ hinterlegt</span><span class="muted">' . V::h($e['name']) . ($e['datum'] !== '' ? ' · abgeschlossen am ' . V::h(date('d.m.Y', (int)strtotime($e['datum']))) : '') . ' · hochgeladen' . $wer() . '</span>'
+                . '<span class="avv-kn"><a class="ib" href="/verwaltung/verbindungen/avv?v=' . $key . '" target="_blank" rel="noopener" title="AVV ansehen" aria-label="AVV ansehen">' . V::icon('pdf') . '</a>' . $zurueck . '</span></div>';
+        }
+        return '<div class="avv-leiste"><b>AVV</b><span class="tag ok">✓ erledigt</span><span class="muted">erledigt' . $wer() . ' (ohne Datei)</span><span class="avv-kn">' . $zurueck . '</span></div>';
+    }
+
+    private function avvAction(Request $r, string $admin): Response {
+        $f = fn(string $k, int $n = 300) => $r->field($k, $n);
+        $a = $f('aktion', 30);
+        $key = $f('v', 20);
+        $avv = $this->avv();
+        $wer = (string)$this->session['login'];
+        if ($a === 'avv-teil') {
+            try {
+                $daten = base64_decode(strtr($f('daten', 800000), '-_', '+/'), true);
+                if ($daten === false) throw new Problem('Ungültiger Teil der Datei.', 422);
+                $fertig = $avv->teil($key, (int)$f('von', 12), (int)$f('gesamt', 12), $daten, $f('name', 200), $f('datum', 10), $wer);
+            } catch (Problem $e) {
+                return Response::json(['ok' => false, 'meldung' => $e->getMessage()], $e->http >= 400 ? $e->http : 422);
+            }
+            if ($fertig) {
+                $this->audit->write($admin, 'avv', 'hochgeladen ' . $key);
+                $this->flash('Vertrag gespeichert.');
+            }
+            return Response::json(['ok' => true, 'fertig' => $fertig]);
+        }
+        try {
+            match ($a) {
+                'avv-erledigt' => $avv->setzen($key, 'erledigt', $wer),
+                'avv-ignorieren' => $avv->setzen($key, 'ignoriert', $wer),
+                'avv-zuruecksetzen' => $avv->zuruecksetzen($key),
+                default => throw new Problem('Unbekannte Aktion.', 422),
+            };
+        } catch (Problem $e) {
+            return $this->connectionsPage($e->getMessage());
+        }
+        $this->audit->write($admin, 'avv', substr($a, 4) . ' ' . $key);
+        $this->flash(['avv-erledigt' => 'Als erledigt vermerkt.', 'avv-ignorieren' => 'Wird ignoriert.', 'avv-zuruecksetzen' => 'Zurückgesetzt.'][$a]);
+        return Response::redirect('/verwaltung/verbindungen' . ($f('zurueck', 10) === 'einzeln' ? '?v=' . $key : ''));
+    }
+
+    private function avvDatei(string $key, string $admin): Response {
+        $d = $this->avv()->datei($key);
+        if (!$d) return Response::html(V::page('Nicht gefunden', '<p>Kein Vertrag hinterlegt.</p>', $this->nav(), $this->config->practice), 404);
+        $this->audit->write($admin, 'avv', 'angesehen ' . $key);
+        return new Response(200, (string)file_get_contents($d['pfad']), [['Content-Type', 'application/pdf'],
+            ['Content-Disposition', 'inline; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '_', $d['name']) . '"'], ['Cache-Control', 'no-store'], ['X-Content-Type-Options', 'nosniff']]);
     }
 
     // ---- T2med (Einrichtung → T2med): Reiter FHIR, GDT, Funktionsleiste ----------------------------------------------
-    private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'gdt' => 'GDT', 'drittanbieter' => 'Drittanbieter-Anbindung', 'funktionsleiste' => 'Funktionsleiste'];
+    private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'zugang' => 'Zugang je Modul', 'gdt' => 'GDT', 'drittanbieter' => 'Drittanbieter-Anbindung', 'funktionsleiste' => 'Funktionsleiste'];
 
     private function t2medPage(?string $error, string $reiter): Response {
         if (!isset(self::T2MED_REITER[$reiter])) $reiter = 'fhir';
         $st = $this->con()->status();
         $t2 = $st['t2med'] ?? [];
         $symbole = ['fhir' => '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+            'zugang' => '<path d="M4 6h16M4 12h16M4 18h16M9 4v16"/>',
             'gdt' => '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
             'drittanbieter' => '<path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 01-10 0zM12 16v5"/>',
             'funktionsleiste' => '<rect x="3" y="5" width="18" height="5" rx="1"/><path d="M7 7.5h.01M11 7.5h.01M15 7.5h.01M5 14h14M5 18h9"/>'];
@@ -3412,6 +3534,8 @@ final class Web {
             }
             if ($t2) $body .= $this->t2medGeraetTeil($st, $zurueck);
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];
+        } elseif ($reiter === 'zugang') {
+            $body .= $this->t2medZugangTeil($st);
         } elseif ($reiter === 'gdt') {
             $plaetze = $this->ap()->liste();
             $zeilen = '';
@@ -3429,7 +3553,7 @@ final class Web {
                 . '<h2>Arbeitsplätze mit Agent</h2>'
                 . ($zeilen !== '' ? '<table><thead><tr><th>Arbeitsplatz</th><th>Agent</th></tr></thead><tbody>' . $zeilen . '</tbody></table>'
                     : '<p>Noch kein Arbeitsplatz angemeldet.</p>')
-                . '<p class="muted">Den Agent richtet das Paket unter <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a> ein (Windows). Welcher PC zum Browser gehört, steht unter „Mein Konto → Mein Arbeitsplatz“.</p>';
+                . '<p class="muted">Den Agent richtet das Paket unter <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a> ein (Windows). Welcher PC zum Browser gehört, erkennt Praxisherz, wenn der Agent die Seite öffnet (Mein Konto → Mein Arbeitsplatz).</p>';
             V::$status['Arbeitsplätze mit Agent'] = [(bool)array_filter($plaetze, fn($p) => $p['online']), 'verbunden', 'keiner verbunden'];
         } elseif ($reiter === 'drittanbieter') {
             $body .= '<h2>Drittanbieter-Anbindung</h2>'
@@ -3555,7 +3679,15 @@ final class Web {
     private function starterPruefen(Request $r): Response {
         $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
         try { $throttle->check('starter'); } catch (Problem) { return new Response(429); }
-        if ($this->starter && $this->starter->verify($r->header('authorization'))) { $throttle->clear('starter'); return new Response(204); }
+        if ($this->starter && $this->starter->verify($r->header('authorization'))) {
+            $throttle->clear('starter');
+            // Aufruf aus T2med für dieses Modul abgeschaltet (Einrichtung → T2med → Zugang je Modul): richtiger Schlüssel, aber kein Zugang.
+            // Weg GDT: nur Aufrufe des Agents mit einer GDT-Datei (Kopf X-Praxisherz-Weg: gdt); Weg FHIR: nur mit Aufruf, nie mit GDT-Datei.
+            $mid = str_starts_with($r->path, '/_starter-pruefen/') ? substr($r->path, 18) : '';
+            $gdt = strtolower($r->header('x-praxisherz-weg')) === 'gdt';
+            if ($mid !== '' && ($gdt ? !$this->gdtWeg($mid) : !$this->aufrufErlaubt($mid))) return new Response(403);
+            return new Response(204);
+        }
         $throttle->fail('starter', 10, 600);
         return new Response(401);
     }
@@ -3574,11 +3706,56 @@ final class Web {
         return array_values(array_slice(array_filter($this->config->hostnames, fn($n) => filter_var($n, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false), 0, 5));
     }
 
-    /** @return array<string,string> Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server. */
+    /** @return array<string,string> Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server; ohne Module, deren Aufruf aus ist. */
     private function starterKontexte(): array {
         $out = [];
-        foreach ($this->modules->starters() as $s) $out[$s['aktion']] = '/starter/' . $s['modul'];
+        foreach ($this->modules->starters() as $s) if ($this->aufrufErlaubt($s['modul']) || $this->gdtWeg($s['modul'])) $out[$s['aktion']] = '/starter/' . $s['modul'];
         return $out;
+    }
+
+    /** Ist dieses Modul auf den GDT-Weg eingestellt (Einrichtung → T2med → Zugang je Modul)? */
+    private function gdtWeg(string $mid): bool {
+        if (!$this->connections) return false;
+        return T2medZugang::von($this->connections->status()['t2med_zugang'], $mid)['weg'] === 'gdt';
+    }
+
+    /** Auftragsdateien der GDT-Geräte (<PHxx>T2MD.gdt) → Aktion, für den Agent; nur Module mit Weg GDT. @return array<string,string> */
+    private function gdtGeraete(): array {
+        $out = [];
+        $aktionen = $this->starterKontexte();
+        foreach (T2medZugang::module($this->modules) as $mid => $_) {
+            if (!$this->gdtWeg($mid)) continue;
+            foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
+                if (isset($aktionen[$g['aktion']])) $out[T2medZugang::kennungen($g['aktion'])['auftrag']] = $g['aktion'];
+            }
+        }
+        return $out;
+    }
+
+    /** Ergebnis eines Moduls auf dem GDT-Weg in einen Auftrag für den Agent umsetzen (null: Modul nicht auf GDT). */
+    /** GDT-Ergebnis, das nicht beim Agent ankommt: einmal je Datei und Grund ins Protokoll (der Agent fragt alle 2 s). */
+    private function gdtFehlerMelden(string $mid, string $datei, string $grund): void {
+        $schluessel = substr(hash('sha256', $mid . '|' . $datei . '|' . $grund), 0, 16);
+        $gemeldet = json_decode((string)($this->db->setting('gdt.gemeldet') ?? '[]'), true);
+        if (!is_array($gemeldet)) $gemeldet = [];
+        if (in_array($schluessel, $gemeldet, true)) return;
+        $gemeldet[] = $schluessel;
+        $this->db->store('gdt.gemeldet', (string)json_encode(array_slice($gemeldet, -100)));
+        $this->audit->write('agent', 'gdt-ergebnis-fehler', $mid . ': ' . mb_substr($grund, 0, 160));
+    }
+
+    private function gdtErgebnisBauen(array $j, string $mid, string $system): ?array {
+        if (!$this->gdtWeg($mid)) return null;
+        $aktion = (string)($j['aktion'] ?? '');
+        $g = T2medZugang::geraet($this->modules, $aktion);
+        if (!$g || $g['modul'] !== $mid) $aktion = T2medZugang::geraete($this->modules, $mid)[0]['aktion'];
+        return T2medZugang::ergebnisAuftrag($j, $aktion, $mid, $system);
+    }
+
+    /** Darf T2med dieses Modul per Deep Link (FHIR mit Aufruf) öffnen? Ohne Verbindungsdienst gilt die Vorgabe (ja). */
+    private function aufrufErlaubt(string $mid): bool {
+        if (!$this->connections) return true;
+        return T2medZugang::von($this->connections->status()['t2med_zugang'], $mid)['aufruf'];
     }
 
     /** Abschnitt „Paket“ der Seite Arbeitsplätze (nur Admins): Startkontexte, Pakete je System, Schlüssel. */
@@ -3646,7 +3823,7 @@ final class Web {
      *  Zuordnungen als Objekt: leer wären sie sonst `[]`, und Agents bis 2.7.1 lesen dann gar keinen Sollzustand. */
     private function agentSoll(): array {
         return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => (object)$this->agentProgramme(), 'aktionen' => (object)$this->starterKontexte(), 'drucker' => $this->starterDrucker(),
-            'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT'], 'karte' => ['an' => $this->karten()->an()]];
+            'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT', 'geraete' => (object)$this->gdtGeraete()], 'karte' => ['an' => $this->karten()->an()]];
     }
 
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */
@@ -3714,6 +3891,13 @@ final class Web {
         }
         if ($r->path === '/agent/abholen' && $r->method === 'POST') {
             $auftraege = $this->ap()->abholen($platz, $r->remote, (string)($json['version'] ?? ''), (string)($json['zustand'] ?? ''));
+            // Ergebnisse der Module auf dem GDT-Weg (6310 mit PDF) für diesen PC (oder ohne bestimmten PC).
+            foreach ($this->ap()->gdtErgebnisse($platz, fn(array $j, string $mid, string $system): ?array => $this->gdtErgebnisBauen($j, $mid, $system), null,
+                fn(string $mid, string $datei, string $grund) => $this->gdtFehlerMelden($mid, $datei, $grund)) as $e) {
+                $this->audit->write('agent', 'gdt-ergebnis', $e['modul'] . ' → ' . $platz['name']);
+                unset($e['modul']);
+                $auftraege[] = $e;
+            }
             // Lebenszeichen zur aufliegenden Karte: Meldet der Agent keine (mehr), enden die Sitzungen dieses Lesers.
             $wer = $this->karten()->gesehen((string)$platz['id'], ($json['karte'] ?? false) === true);
             if ($wer !== null) $this->audit->write('agent', 'karte-abgenommen', $wer . ' an ' . $platz['name']);
@@ -3734,7 +3918,10 @@ final class Web {
             return Response::json($out);
         }
         if ($r->path === '/agent/ergebnis' && $r->method === 'POST') {
-            $this->ap()->ergebnis($platz, (string)($json['auftrag'] ?? ''), ($json['ok'] ?? false) === true, (string)($json['text'] ?? ''));
+            $text = (string)($json['text'] ?? '');
+            if ($this->ap()->ergebnis($platz, (string)($json['auftrag'] ?? ''), ($json['ok'] ?? false) === true, $text)) {
+                $this->audit->write('agent', 'gdt-ergebnis-fehler', $platz['name'] . ': ' . mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]/u', ' ', $text)), 0, 120));
+            }
             return Response::json(['ok' => true]);
         }
         if ($r->method === 'GET' && preg_match('#^/agent/programm/(praxisherz-starter-[a-z0-9-]+(?:\.exe)?)$#D', $r->path, $m) && isset($this->agentProgramme()[$m[1]])) {
@@ -3755,7 +3942,7 @@ final class Web {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
         $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
-        if (!$platz) return Response::json(['error' => 'Dieser PC ist nicht erkannt. Bitte einmal unter „Mein Konto“ → „Mein Arbeitsplatz“ den PC wählen (oder den Agent auf diesem PC einrichten).', 'waehlen' => '/konto#arbeitsplatz'], 409);
+        if (!$platz) return Response::json(['error' => 'Dieser PC ist nicht erkannt. Bitte Praxisherz einmal über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste) oder unter Mein Konto → Mein Arbeitsplatz „Diesen PC erkennen“.', 'waehlen' => '/konto#arbeitsplatz'], 409);
         if (time() - (int)$platz['zuletzt'] > Arbeitsplaetze::ONLINE) return Response::json(['error' => 'Der Agent auf „' . $platz['name'] . '“ ist gerade nicht verbunden (PC aus oder Dienst gestoppt).'], 409);
         $gdt = Arbeitsplaetze::gdt((string)($json['patientennummer'] ?? ''));
         $id = $this->ap()->auftrag($platz['id'], 'gdt', ['datei' => 'AUFRUFi.gdt', 'inhalt' => $gdt]);
@@ -3768,6 +3955,38 @@ final class Web {
         return Response::json(['stand' => $platz ? $this->ap()->stand($r->get('id', 20), $platz['id']) : 'unbekannt']);
     }
 
+    /**
+     * Starterprogramm (Aufruf aus T2med, „Praxisherz öffnen“): POST /starter-arbeitsplatz mit dem Starter-Schlüssel und {arbeitsplatz}.
+     * Antwort {code} – nur für einen verbundenen Agent mit derselben Adresse wie die Anfrage. Fehlversuche mit dem Schlüssel werden gebremst.
+     */
+    private function starterArbeitsplatz(Request $r): Response {
+        if ($r->method !== 'POST') return Response::json(['error' => 'Methode nicht erlaubt.'], 405);
+        $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
+        try { $throttle->check('starter'); } catch (Problem) { return Response::json(['error' => 'Zu viele Versuche.'], 429); }
+        if (!$this->starter || !$this->starter->verify($r->header('authorization'))) {
+            $throttle->fail('starter', 10, 600);
+            return Response::json(['error' => 'Starter-Schlüssel ungültig.'], 401);
+        }
+        $json = json_decode($r->body, true);
+        $code = $this->ap()->koppelCode(is_array($json) && is_string($json['arbeitsplatz'] ?? null) ? $json['arbeitsplatz'] : '', $r->remote);
+        return $code === null ? Response::json(['error' => 'Arbeitsplatz nicht erkannt.'], 404) : Response::json(['code' => $code]);
+    }
+
+    /**
+     * Browser vom Starterprogramm: GET /arbeitsplatz/koppeln?code=&weiter=<Pfad mit Abfrage und #…>. Gilt der Code, merkt sich der
+     * Browser den Arbeitsplatz (Cookie wie unter „Mein Arbeitsplatz“, ersetzt eine frühere Wahl); dann weiter zur eigentlichen Seite.
+     * Ohne gültigen Code geht es ohne Änderung weiter (keine Fehlerseite: der Aufruf aus T2med soll nie daran scheitern).
+     */
+    private function arbeitsplatzKoppeln(Request $r): Response {
+        $weiter = $r->get('weiter', 2000);
+        if (!preg_match('#^/(?![/\\\\])[\x21-\x7e]*$#D', $weiter) || str_contains($weiter, '\\')) $weiter = '/';
+        $antwort = Response::redirect($weiter);
+        $p = $this->ap()->koppeln($r->get('code', 40), $r->remote);
+        if (!$p) return $antwort;
+        $this->audit->write('', 'arbeitsplatz-erkannt', (string)$p['name']);
+        return $antwort->with('Set-Cookie', Arbeitsplaetze::COOKIE . '=' . $p['id'] . '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000');
+    }
+
     /** Mein Konto → „Mein Arbeitsplatz“: Wahl im Browser merken (Cookie, ein Jahr); leer = automatisch über die Adresse. */
     private function meinArbeitsplatz(Request $r): Response {
         $id = $r->field('platz', 20);
@@ -3777,17 +3996,23 @@ final class Web {
         return Response::redirect('/konto#arbeitsplatz')->with('Set-Cookie', $cookie);
     }
 
+    /** Knopf, der das Starterprogramm des PCs aufruft: Es holt den Code für diesen PC und öffnet die Seite neu (Arbeitsplatz erkannt). */
+    public const ERKENNEN = 'praxisherz://?weiter=%2Fkonto%23arbeitsplatz';
+
     private function arbeitsplatzFold(callable $fold, string $csrf): string {
         $liste = $this->ap()->liste();
         if (!$liste) return '';
         $gewaehlt = Arbeitsplaetze::cookieWert($this->req);
         $jetzt = $this->ap()->fuerBrowser($this->req?->remote ?? '', $gewaehlt);
-        $opt = '<option value="">Automatisch (über die Adresse dieses PCs)</option>';
+        $opt = '<option value="">Automatisch</option>';
         foreach ($liste as $p) $opt .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $gewaehlt ? ' selected' : '') . '>' . V::h($p['name'] . ($p['online'] ? '' : ' (nicht verbunden)')) . '</option>';
         $tag = $jetzt ? '<span class="tag ok fold-status">' . V::h($jetzt['name']) . '</span>' : '<span class="tag warn fold-status">nicht erkannt</span>';
-        return '<div id="arbeitsplatz">' . $fold('Mein Arbeitsplatz', $tag, '<p class="muted">An welchem PC dieser Browser läuft, z. B. für „Akte öffnen“ in T2med. Meist erkennt Praxisherz das selbst; '
-            . 'bei Terminalservern oder mehreren Benutzern an einem PC hier einmal wählen (gilt nur für diesen Browser).</p>'
-            . '<form method="post" action="/konto/arbeitsplatz">' . $csrf . '<p><label>Arbeitsplatz <select name="platz">' . $opt . '</select></label></p><button>Speichern</button></form>') . '</div>';
+        return '<div id="arbeitsplatz">' . $fold('Mein Arbeitsplatz', $tag, '<p class="muted">An welchem PC dieser Browser läuft, z. B. für „Akte öffnen“ in T2med und Ergebnisse per GDT. '
+            . 'Praxisherz erkennt das von selbst, sobald der Praxisherz-Agent die Seite öffnet: beim Aufruf aus T2med oder mit „Praxisherz öffnen“ am Symbol in der Taskleiste. Sonst gilt die Adresse des PCs.</p>'
+            . ($jetzt ? '<p>Erkannt: <strong>' . V::h($jetzt['name']) . '</strong></p>' : '<p>Dieser Browser ist noch keinem PC zugeordnet.</p>')
+            . '<p><a class="button' . ($jetzt ? '' : ' primary') . '" href="' . self::ERKENNEN . '">Diesen PC erkennen</a> <span class="muted">(öffnet die Seite über den Agent dieses PCs neu)</span></p>'
+            . '<details class="how"><summary>Von Hand wählen (nur wenn die Erkennung nicht geht, z. B. ohne Agent)</summary>'
+            . '<form method="post" action="/konto/arbeitsplatz">' . $csrf . '<p><label>Arbeitsplatz <select name="platz">' . $opt . '</select></label></p><button>Speichern</button></form></details>') . '</div>';
     }
 
     /** Eingerichtete Arbeitsplätze als Liste (Entwurf B): Name, Rechner, Adresse, Stand, Version, „⋯“ mit Umbenennen und Entfernen. */
@@ -3841,6 +4066,95 @@ final class Web {
      * Anmeldung ohne Aufruf aus der Akte (OAuth Device Flow nach dem Integrationsleitfaden von T2med, Abschnitt 1a): vorbereitet,
      * standardmäßig zugeklappt. Erst nutzen, wenn T2med die Erweiterung in der Anlage 2 freigegeben hat.
      */
+    /**
+     * Reiter „Zugang je Modul“ (Entwurf A, Wahl des Nutzers 16.12.2026): je Modul eine Zeile mit Weg FHIR oder GDT (hin und zurück derselbe),
+     * bei FHIR „mit Aufruf“ und „ohne Aufruf“ (nur mit Datum der Freigabe durch T2med), bei GDT die Gerätedateien zum Import in T2med.
+     */
+    private function t2medZugangTeil(array $st): string {
+        $module = T2medZugang::module($this->modules);
+        $o = '<h2>Zugang je Modul</h2><p>Jedes Modul spricht mit T2med auf genau einem Weg, hin und zurück: <strong>FHIR</strong> (Aufruf aus der Akte und/oder ohne Aufruf) '
+            . 'oder <strong>GDT</strong> (Dateien über den Praxisherz-Agent am PC). „Ohne Aufruf“ darf ein Modul erst nutzen, wenn T2med es für genau dieses Modul schriftlich freigegeben hat; '
+            . 'tragen Sie dafür das Datum der Freigabe ein.</p>';
+        if (!$module) return $o . '<p class="leerstand">Kein installiertes Modul nutzt T2med.</p>';
+        $stand = $st['t2med_zugang'] ?? [];
+        $geraetDa = (bool)($st['t2med_geraet']['verbunden'] ?? false);
+        $zeilen = '';
+        foreach ($module as $mid => $name) {
+            $z = T2medZugang::von($stand, $mid);
+            $roh = is_array($stand[$mid] ?? null) ? $stand[$mid] : [];
+            $id = V::h($mid);
+            $weg = '<label class="inline"><input type="radio" name="weg_' . $id . '" value="fhir"' . ($z['weg'] === 'fhir' ? ' checked' : '') . '> FHIR</label> '
+                . '<label class="inline"><input type="radio" name="weg_' . $id . '" value="gdt"' . ($z['weg'] === 'gdt' ? ' checked' : '') . '> GDT</label>';
+            $aufruf = '<label class="inline"><input type="checkbox" name="aufruf_' . $id . '" value="1"' . (($roh['aufruf'] ?? true) === true ? ' checked' : '') . '> Mit Aufruf aus T2med</label>';
+            $ohne = '<label class="inline"><input type="checkbox" name="ohne_' . $id . '" value="1"' . (($roh['ohne'] ?? false) === true ? ' checked' : '') . '> Ohne Aufruf</label>'
+                . '<label class="small">Freigabe durch T2med am <input type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label>';
+            if ($z['weg'] === 'gdt') {
+                $dateien = '';
+                foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
+                    $k = T2medZugang::kennungen($g['aktion']);
+                    $dateien .= '<li><a href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download>' . V::h($g['name']) . '</a> <span class="muted small">' . V::h($k['gdt_id'] . ', ' . $k['auftrag'] . ' / ' . $k['ergebnis']) . '</span></li>';
+                }
+                $zustand = '<span class="tag warn">GDT</span> <span class="small">Gerätedatei für T2med:</span><ul class="small">' . $dateien . '</ul>';
+            } else {
+                $teile = [];
+                $teile[] = $z['aufruf'] ? '<span class="tag ok">Aufruf an</span>' : '<span class="tag">Aufruf aus</span>';
+                if (($roh['ohne'] ?? false) === true && $z['ohne']) $teile[] = '<span class="tag ok">ohne Aufruf, frei seit ' . V::h(date('d.m.Y', (int)strtotime((string)$roh['freigabe']))) . '</span>'
+                    . ($geraetDa ? '' : ' <span class="tag warn">Anmeldung ohne Aufruf fehlt</span>');
+                $zustand = implode(' ', $teile);
+            }
+            $zeilen .= '<tr><td><strong>' . V::h($name) . '</strong></td><td>' . $weg . '</td><td>' . $aufruf . '</td><td>' . $ohne . '</td><td>' . $zustand . '</td></tr>';
+        }
+        $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['weg'] === 'gdt');
+        $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])
+            . '<div class="tabelle-rollen"><table><thead><tr><th>Modul</th><th>Weg</th><th>FHIR: mit Aufruf</th><th>FHIR: ohne Aufruf</th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<p class="row-buttons"><button class="primary">Speichern</button>'
+            . ($gdtModule ? ' <a class="button mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a>' : '') . '</p></form>'
+            . '<h3>Was geht womit?</h3><table><thead><tr><th></th><th>FHIR</th><th>GDT</th></tr></thead><tbody>'
+            . '<tr><td>Patient aus der geöffneten Akte übernehmen</td><td>ja (Aufruf aus T2med)</td><td>ja (Auftrag als GDT-Datei, Satzart 6302)</td></tr>'
+            . '<tr><td>Dokument (PDF) in die Akte</td><td>ja</td><td>ja (als Anhang am Ergebnis, Satzart 6310)</td></tr>'
+            . '<tr><td>Eintrag in die Karteikarte</td><td>ja, mit Kürzel</td><td>ja, als Befundtext des Geräts</td></tr>'
+            . '<tr><td>Telefon und E-Mail in T2med ändern</td><td>ja</td><td>nein (nur lesen)</td></tr>'
+            . '<tr><td>Diagnosen</td><td>ja</td><td>nur im Text</td></tr>'
+            . '<tr><td>Ohne geöffnete Akte ablegen</td><td>nur mit Freigabe durch T2med</td><td>ja, nach Patientennummer</td></tr></tbody></table>'
+            . '<h3>GDT-Gerät in T2med anlegen</h3><ol class="steps">'
+            . '<li>Oben beim Modul „GDT“ wählen, speichern und die Gerätedatei(en) herunterladen.</li>'
+            . '<li>In T2med „Externe Aufträge“ → „Geräteverwaltung“ öffnen (Administratorrechte) und die Datei importieren. Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</li>'
+            . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (Einrichtung → Arbeitsplätze, Agent ab 2.10.1) und dort jemand angemeldet ist: Das Symbol in der Taskleiste liest den Auftrag von T2med und öffnet das Modul im Browser.</li>'
+            . '<li>In T2med in der Akte das Gerät aufrufen. Praxisherz öffnet das Modul mit dem Patienten; was das Modul danach in die Akte gibt, kommt als Ergebnis des Geräts zurück (Befundtext, PDF als Anhang).</li></ol>'
+            . '<p class="muted small">Ergebnisse gehen an den PC, von dem der Auftrag kam; ohne Auftrag (z. B. Dokumente, Fragebogen von unterwegs) an den nächsten PC mit laufendem Agent. '
+            . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag). Noch nicht mit T2med unter Windows geprüft.</p>';
+        V::$status['Zugang je Modul'] = [true, count($module) . ' Module', ''];
+        return $o;
+    }
+
+    /** Gerätedatei eines Moduls (bzw. eines Einstiegs) zum Import in T2med. */
+    private function t2medGdtDatei(string $aktion, string $admin): Response {
+        $g = T2medZugang::geraet($this->modules, $aktion);
+        if (!$g) return Response::html(V::page('T2med', V::error('Dieses Gerät gibt es nicht.'), $this->nav()), 404);
+        $this->audit->write($admin, 't2med-gdt-geraet', $aktion);
+        $json = (string)json_encode(T2medZugang::geraetDatei($g), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return (new Response(200, $json . "\n", [['Content-Type', 'application/json; charset=utf-8']]))
+            ->with('Content-Disposition', 'attachment; filename="' . T2medZugang::dateiname($g) . '"')->with('Cache-Control', 'no-store');
+    }
+
+    /** Alle Gerätedateien der Module mit Weg GDT als ZIP. */
+    private function t2medGdtAlle(string $admin): Response {
+        $stand = $this->connections ? $this->connections->status()['t2med_zugang'] : [];
+        $files = [];
+        foreach (T2medZugang::module($this->modules) as $mid => $_) {
+            if (T2medZugang::von($stand, $mid)['weg'] !== 'gdt') continue;
+            foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
+                $files[T2medZugang::dateiname($g)] = ['data' => (string)json_encode(T2medZugang::geraetDatei($g), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n"];
+            }
+        }
+        if (!$files) return Response::html(V::page('T2med', V::error('Kein Modul ist auf GDT eingestellt.'), $this->nav()), 404);
+        $this->audit->write($admin, 't2med-gdt-geraet', 'alle (' . count($files) . ')');
+        $out = '';
+        Starter::zip($files, function (string $b) use (&$out) { $out .= $b; });
+        return (new Response(200, $out, [['Content-Type', 'application/zip']]))
+            ->with('Content-Disposition', 'attachment; filename="Praxisherz-GDT-Geraete.zip"')->with('Cache-Control', 'no-store');
+    }
+
     private function t2medGeraetTeil(array $st, array $zurueck): string {
         $g = $st['t2med_geraet'] ?? null;
         $vorgang = is_array($g['vorgang'] ?? null) ? $g['vorgang'] : null;
