@@ -28,7 +28,8 @@ class Dateien(unittest.TestCase):
             self.assertEqual((z / 'etc/netplan/01-praxisherz.yaml').stat().st_mode & 0o777, 0o600)
             self.assertTrue(list((z / 'usr/share/praxisherz-iso/release-keys').glob('*.pem')))
             self.assertIn('usr/share/praxisherz-iso/lizenz/server.json', liste)
-            self.assertEqual((z / 'etc/praxisherz-erststart.env').read_text(), 'PRAXISHERZ_OPTIONEN="--kanal stabil --unsigniert-erlauben --vorabversion-erlauben --lokal /usr/share/praxisherz-iso/basis"\n')
+            self.assertEqual((z / 'etc/praxisherz-erststart.env').read_text(),
+                             'PRAXISHERZ_OPTIONEN="--kanal stabil --unsigniert-erlauben --vorabversion-erlauben --lokal /usr/share/praxisherz-iso/basis"\n')
         with tempfile.TemporaryDirectory() as d:
             dateien.erzeugen(Path(d), 'beta')
             self.assertIn('--unsigniert-erlauben', (Path(d) / 'etc/praxisherz-erststart.env').read_text())

@@ -30,7 +30,8 @@ class Seed(unittest.TestCase):
     def test_lizenzabfrage_am_bildschirm(self):
         """Die Erstinstallation fragt auf der ersten Konsole nach dem Lizenzschlüssel; die Adressen des Lizenzservers kommen mit auf das System."""
         text = (ISO / 'seed' / 'autoinstall.yaml').read_text()
-        for teil in ('Before=getty@tty1.service', 'StandardInput=tty', 'TTYPath=/dev/tty1', 'StandardError=tty', 'TimeoutStartSec=infinity', '/target/usr/share/praxisherz-iso/lizenz/server.json'):
+        for teil in ('Before=getty@tty1.service', 'StandardInput=tty', 'TTYPath=/dev/tty1', 'StandardError=tty', 'TimeoutStartSec=infinity',
+                     '/target/usr/share/praxisherz-iso/lizenz/server.json'):
             self.assertIn(teil, text)
         with tempfile.TemporaryDirectory() as t:
             erzeugen_seed.erzeugen(Path(t))
