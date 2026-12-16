@@ -228,6 +228,8 @@ final class Web {
         if (!$this->config->ownHost($r->header('host'), $r->agentZert !== null ? self::AGENT_PORT : 443)) throw new Problem('Unbekannter Servername.', 421);
         if ($r->path === '/_starter-pruefen' || str_starts_with($r->path, '/_starter-pruefen/')) return $this->starterPruefen($r);
         if (str_starts_with($r->path, '/agent/')) return $this->agentApi($r);
+        // Starterprogramm am PC (mit dem Starter-Schlüssel): einmaliger Code, mit dem der Browser seinen Arbeitsplatz erfährt.
+        if ($r->path === '/starter-arbeitsplatz') return $this->starterArbeitsplatz($r);
         if (preg_match('#^/_auth/([a-z][a-z0-9-]{1,28})$#D', $r->path, $m)) return $this->forward($r, $m[1]);
         // OpenID Connect: Abfragen der Dienste selbst (ohne Cookie, ohne Origin des Browsers).
         if ($this->oidc && ($r->path === '/.well-known/openid-configuration' || in_array($r->path, ['/oidc/jwks', '/oidc/token', '/oidc/userinfo'], true))) return $this->oidcApi($r);
@@ -251,6 +253,7 @@ final class Web {
             case '/abmelden': if (!$get) return $this->logout($r); break;
             case '/wechseln': if ($get) return $this->switchUser($r); break;
             case '/hilfe/arbeitsplatz': if ($get) return $this->workstationHelp(); break;
+            case '/arbeitsplatz/koppeln': if ($get) return $this->arbeitsplatzKoppeln($r); break;
             case '/uhrzeit/korrigieren': if (!$get && $this->session) return $this->clockFix($r); break;
             case '/oidc/authorize': if ($get && $this->oidc && $stage !== 'full') return Response::redirect('/anmelden?weiter=/oidc/fortsetzen/' . $this->oidc->park($r->query)); break;
             case '/oidc/abmelden': if ($this->oidc && $stage !== 'full') return Response::redirect($this->oidc->logoutTarget($r->get('client_id', 100) ?: $this->oidc->clientFromIdToken($r->get('id_token_hint', 4000)), $r->get('post_logout_redirect_uri', 300)) ?? '/anmelden'); break;
@@ -1562,7 +1565,7 @@ final class Web {
         $p = [['titel' => 'Ihren Namen prüfen', 'text' => 'So stehen Sie in Listen und an abgehakten Aufgaben.', 'link' => '/konto', 'fertig' => trim((string)($user['display'] ?? '')) !== ''],
             ['titel' => 'E-Mail-Adresse hinterlegen', 'text' => 'Damit können Sie ein vergessenes Passwort selbst neu setzen.', 'link' => '/konto', 'fertig' => $this->users->email($uid) !== '']];
         try {
-            if ($this->ap()->liste()) $p[] = ['titel' => 'Diesen PC als Arbeitsplatz erkennen lassen', 'text' => 'Dann öffnet „Akte“ die Patientenakte am richtigen Bildschirm.', 'link' => '/konto#arbeitsplatz',
+            if ($this->ap()->liste()) $p[] = ['titel' => 'Diesen PC als Arbeitsplatz erkennen lassen', 'text' => 'Einmal Praxisherz über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste); dann öffnet „Akte“ die Patientenakte am richtigen Bildschirm.', 'link' => '/konto#arbeitsplatz',
                 'fertig' => (bool)$this->ap()->fuerBrowser($this->req?->remote ?? '', Arbeitsplaetze::cookieWert($this->req))];
         } catch (\Throwable) { /* ohne Arbeitsplätze kein Punkt */ }
         return $p;
@@ -3550,7 +3553,7 @@ final class Web {
                 . '<h2>Arbeitsplätze mit Agent</h2>'
                 . ($zeilen !== '' ? '<table><thead><tr><th>Arbeitsplatz</th><th>Agent</th></tr></thead><tbody>' . $zeilen . '</tbody></table>'
                     : '<p>Noch kein Arbeitsplatz angemeldet.</p>')
-                . '<p class="muted">Den Agent richtet das Paket unter <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a> ein (Windows). Welcher PC zum Browser gehört, steht unter „Mein Konto → Mein Arbeitsplatz“.</p>';
+                . '<p class="muted">Den Agent richtet das Paket unter <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a> ein (Windows). Welcher PC zum Browser gehört, erkennt Praxisherz, wenn der Agent die Seite öffnet (Mein Konto → Mein Arbeitsplatz).</p>';
             V::$status['Arbeitsplätze mit Agent'] = [(bool)array_filter($plaetze, fn($p) => $p['online']), 'verbunden', 'keiner verbunden'];
         } elseif ($reiter === 'drittanbieter') {
             $body .= '<h2>Drittanbieter-Anbindung</h2>'
@@ -3924,7 +3927,7 @@ final class Web {
             return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         }
         $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
-        if (!$platz) return Response::json(['error' => 'Dieser PC ist nicht erkannt. Bitte einmal unter „Mein Konto“ → „Mein Arbeitsplatz“ den PC wählen (oder den Agent auf diesem PC einrichten).', 'waehlen' => '/konto#arbeitsplatz'], 409);
+        if (!$platz) return Response::json(['error' => 'Dieser PC ist nicht erkannt. Bitte Praxisherz einmal über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste) oder unter Mein Konto → Mein Arbeitsplatz „Diesen PC erkennen“.', 'waehlen' => '/konto#arbeitsplatz'], 409);
         if (time() - (int)$platz['zuletzt'] > Arbeitsplaetze::ONLINE) return Response::json(['error' => 'Der Agent auf „' . $platz['name'] . '“ ist gerade nicht verbunden (PC aus oder Dienst gestoppt).'], 409);
         $gdt = Arbeitsplaetze::gdt((string)($json['patientennummer'] ?? ''));
         $id = $this->ap()->auftrag($platz['id'], 'gdt', ['datei' => 'AUFRUFi.gdt', 'inhalt' => $gdt]);
@@ -3937,6 +3940,38 @@ final class Web {
         return Response::json(['stand' => $platz ? $this->ap()->stand($r->get('id', 20), $platz['id']) : 'unbekannt']);
     }
 
+    /**
+     * Starterprogramm (Aufruf aus T2med, „Praxisherz öffnen“): POST /starter-arbeitsplatz mit dem Starter-Schlüssel und {arbeitsplatz}.
+     * Antwort {code} – nur für einen verbundenen Agent mit derselben Adresse wie die Anfrage. Fehlversuche mit dem Schlüssel werden gebremst.
+     */
+    private function starterArbeitsplatz(Request $r): Response {
+        if ($r->method !== 'POST') return Response::json(['error' => 'Methode nicht erlaubt.'], 405);
+        $throttle = new Throttle($this->db, Throttle::normalize($r->remote));
+        try { $throttle->check('starter'); } catch (Problem) { return Response::json(['error' => 'Zu viele Versuche.'], 429); }
+        if (!$this->starter || !$this->starter->verify($r->header('authorization'))) {
+            $throttle->fail('starter', 10, 600);
+            return Response::json(['error' => 'Starter-Schlüssel ungültig.'], 401);
+        }
+        $json = json_decode($r->body, true);
+        $code = $this->ap()->koppelCode(is_array($json) && is_string($json['arbeitsplatz'] ?? null) ? $json['arbeitsplatz'] : '', $r->remote);
+        return $code === null ? Response::json(['error' => 'Arbeitsplatz nicht erkannt.'], 404) : Response::json(['code' => $code]);
+    }
+
+    /**
+     * Browser vom Starterprogramm: GET /arbeitsplatz/koppeln?code=&weiter=<Pfad mit Abfrage und #…>. Gilt der Code, merkt sich der
+     * Browser den Arbeitsplatz (Cookie wie unter „Mein Arbeitsplatz“, ersetzt eine frühere Wahl); dann weiter zur eigentlichen Seite.
+     * Ohne gültigen Code geht es ohne Änderung weiter (keine Fehlerseite: der Aufruf aus T2med soll nie daran scheitern).
+     */
+    private function arbeitsplatzKoppeln(Request $r): Response {
+        $weiter = $r->get('weiter', 2000);
+        if (!preg_match('#^/(?![/\\\\])[\x21-\x7e]*$#D', $weiter) || str_contains($weiter, '\\')) $weiter = '/';
+        $antwort = Response::redirect($weiter);
+        $p = $this->ap()->koppeln($r->get('code', 40), $r->remote);
+        if (!$p) return $antwort;
+        $this->audit->write('', 'arbeitsplatz-erkannt', (string)$p['name']);
+        return $antwort->with('Set-Cookie', Arbeitsplaetze::COOKIE . '=' . $p['id'] . '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000');
+    }
+
     /** Mein Konto → „Mein Arbeitsplatz“: Wahl im Browser merken (Cookie, ein Jahr); leer = automatisch über die Adresse. */
     private function meinArbeitsplatz(Request $r): Response {
         $id = $r->field('platz', 20);
@@ -3946,17 +3981,23 @@ final class Web {
         return Response::redirect('/konto#arbeitsplatz')->with('Set-Cookie', $cookie);
     }
 
+    /** Knopf, der das Starterprogramm des PCs aufruft: Es holt den Code für diesen PC und öffnet die Seite neu (Arbeitsplatz erkannt). */
+    public const ERKENNEN = 'praxisherz://?weiter=%2Fkonto%23arbeitsplatz';
+
     private function arbeitsplatzFold(callable $fold, string $csrf): string {
         $liste = $this->ap()->liste();
         if (!$liste) return '';
         $gewaehlt = Arbeitsplaetze::cookieWert($this->req);
         $jetzt = $this->ap()->fuerBrowser($this->req?->remote ?? '', $gewaehlt);
-        $opt = '<option value="">Automatisch (über die Adresse dieses PCs)</option>';
+        $opt = '<option value="">Automatisch</option>';
         foreach ($liste as $p) $opt .= '<option value="' . V::h($p['id']) . '"' . ($p['id'] === $gewaehlt ? ' selected' : '') . '>' . V::h($p['name'] . ($p['online'] ? '' : ' (nicht verbunden)')) . '</option>';
         $tag = $jetzt ? '<span class="tag ok fold-status">' . V::h($jetzt['name']) . '</span>' : '<span class="tag warn fold-status">nicht erkannt</span>';
-        return '<div id="arbeitsplatz">' . $fold('Mein Arbeitsplatz', $tag, '<p class="muted">An welchem PC dieser Browser läuft, z. B. für „Akte öffnen“ in T2med. Meist erkennt Praxisherz das selbst; '
-            . 'bei Terminalservern oder mehreren Benutzern an einem PC hier einmal wählen (gilt nur für diesen Browser).</p>'
-            . '<form method="post" action="/konto/arbeitsplatz">' . $csrf . '<p><label>Arbeitsplatz <select name="platz">' . $opt . '</select></label></p><button>Speichern</button></form>') . '</div>';
+        return '<div id="arbeitsplatz">' . $fold('Mein Arbeitsplatz', $tag, '<p class="muted">An welchem PC dieser Browser läuft, z. B. für „Akte öffnen“ in T2med und Ergebnisse per GDT. '
+            . 'Praxisherz erkennt das von selbst, sobald der Praxisherz-Agent die Seite öffnet: beim Aufruf aus T2med oder mit „Praxisherz öffnen“ am Symbol in der Taskleiste. Sonst gilt die Adresse des PCs.</p>'
+            . ($jetzt ? '<p>Erkannt: <strong>' . V::h($jetzt['name']) . '</strong></p>' : '<p>Dieser Browser ist noch keinem PC zugeordnet.</p>')
+            . '<p><a class="button' . ($jetzt ? '' : ' primary') . '" href="' . self::ERKENNEN . '">Diesen PC erkennen</a> <span class="muted">(öffnet die Seite über den Agent dieses PCs neu)</span></p>'
+            . '<details class="how"><summary>Von Hand wählen (nur wenn die Erkennung nicht geht, z. B. ohne Agent)</summary>'
+            . '<form method="post" action="/konto/arbeitsplatz">' . $csrf . '<p><label>Arbeitsplatz <select name="platz">' . $opt . '</select></label></p><button>Speichern</button></form></details>') . '</div>';
     }
 
     /** Eingerichtete Arbeitsplätze als Liste (Entwurf B): Name, Rechner, Adresse, Stand, Version, „⋯“ mit Umbenennen und Entfernen. */

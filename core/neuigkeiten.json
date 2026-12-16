@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.337",
+    "punkte": [
+      {
+        "titel": "Der Browser erkennt seinen PC von selbst",
+        "text": "Öffnen Sie Praxisherz über T2med oder mit „Praxisherz öffnen“ am Symbol in der Taskleiste, weiß Praxisherz, an welchem PC Sie sitzen – „Akte öffnen“ und Dokumente per GDT gehen dann an diesen PC. Unter Mein Konto → Mein Arbeitsplatz gibt es dafür auch den Knopf „Diesen PC erkennen“.",
+        "link": "/konto#arbeitsplatz",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.336",
     "punkte": [
       {

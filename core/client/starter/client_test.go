@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,6 +69,17 @@ func TestOhneAktionStartseite(t *testing.T) {
 	link, err := run(cfg, "praxisherz://?kontextId=ctx-1&FHIRBasisUrl=x&oAuthToken=y", srv.Client())
 	if err != nil || link != srv.URL+"/" || aufrufe != 0 {
 		t.Fatalf("Startseite: %v %q %d", err, link, aufrufe)
+	}
+	// Knopf „Diesen PC erkennen“: praxisherz://?weiter=<Pfad> öffnet diese Seite; fremde Ziele gelten nicht.
+	for roh, ziel := range map[string]string{
+		"praxisherz://?weiter=%2Fkonto%23arbeitsplatz":   "/konto#arbeitsplatz",
+		"praxisherz://?weiter=%2F%2Fexample.org%2F":      "/",
+		"praxisherz://?weiter=https%3A%2F%2Fexample.org": "/",
+		"praxisherz://?weiter=%2Fa%20b":                  "/",
+	} {
+		if link, err := run(cfg, roh, srv.Client()); err != nil || link != srv.URL+ziel || aufrufe != 0 {
+			t.Fatalf("%s: %v %q", roh, err, link)
+		}
 	}
 }
 
@@ -188,5 +200,53 @@ func TestNurPraxisherzAdressen(t *testing.T) {
 	}
 	if _, err := run(cfg, "fremd://?aktion=signatur&kontextId=a", srv.Client()); err == nil {
 		t.Fatal("fremdes Schema angenommen")
+	}
+}
+
+// Vor dem Öffnen des Browsers: einmaliger Code für den Arbeitsplatz, dann über /arbeitsplatz/koppeln zur eigentlichen Seite.
+func TestArbeitsplatzLink(t *testing.T) {
+	var gotAuth string
+	var gotBody map[string]string
+	antwort := `{"code":"0123456789abcdef0123456789abcdef"}`
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/starter-arbeitsplatz" || r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		gotAuth = r.Header.Get("Authorization")
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &gotBody)
+		w.Write([]byte(antwort))
+	}))
+	defer srv.Close()
+	cfg := testConfig(t, srv)
+	link := srv.URL + "/kasse/#launch=" + strings.Repeat("a", 64) + "&m=kasse"
+	if got := arbeitsplatzLink(cfg, link, srv.Client()); got != link {
+		t.Fatalf("ohne Arbeitsplatz-Kennung unverändert: %s", got)
+	}
+	cfg.Arbeitsplatz = "0123456789abcdef"
+	got := arbeitsplatzLink(cfg, link, srv.Client())
+	u, err := url.Parse(got)
+	if err != nil || u.Path != "/arbeitsplatz/koppeln" || u.Host != strings.TrimPrefix(srv.URL, "https://") || u.Query().Get("code") != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("Link: %s", got)
+	}
+	if w := u.Query().Get("weiter"); w != "/kasse/#launch="+strings.Repeat("a", 64)+"&m=kasse" {
+		t.Fatalf("weiter: %q", w)
+	}
+	if gotAuth != "Bearer "+cfg.StarterSchluessel || gotBody["arbeitsplatz"] != "0123456789abcdef" {
+		t.Fatalf("Anfrage: %q %v", gotAuth, gotBody)
+	}
+	if got := arbeitsplatzLink(cfg, "https://andere.example.org/#x", srv.Client()); got != "https://andere.example.org/#x" {
+		t.Fatalf("fremder Link geändert: %s", got)
+	}
+	for _, a := range []string{`{"code":"kurz"}`, `{"error":"Arbeitsplatz nicht erkannt."}`, `kaputt`} {
+		antwort = a
+		if got := arbeitsplatzLink(cfg, link, srv.Client()); got != link {
+			t.Fatalf("Antwort %s: Link geändert: %s", a, got)
+		}
+	}
+	srv.Close()
+	if got := arbeitsplatzLink(cfg, link, srv.Client()); got != link {
+		t.Fatalf("Server nicht erreichbar: Link geändert: %s", got)
 	}
 }

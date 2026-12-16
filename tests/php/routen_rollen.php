@@ -49,6 +49,7 @@ const ROUTEN = [
     '/agent/karte' => [['POST', '/agent/karte', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/ergebnis' => [['POST', '/agent/ergebnis', K_SCHLUESSEL, ['niemand' => 401]]],
     '/agent/zertifikat' => [['POST', '/agent/zertifikat', K_SCHLUESSEL, ['niemand' => 401]]],
+    '/starter-arbeitsplatz' => [['POST', '/starter-arbeitsplatz', K_SCHLUESSEL, ['niemand' => 401]], ['GET', '/starter-arbeitsplatz', K_SCHLUESSEL, ['niemand' => 405]]],
     '#^/agent/programm/(praxisherz-starter-[a-z0-9-]+(?:\.exe)?)$#D' => [['GET', '/agent/programm/praxisherz-starter-windows-amd64.exe', K_SCHLUESSEL, ['niemand' => 401]]],
     '#^/_auth/([a-z][a-z0-9-]{1,28})$#D' => [['GET', '/_auth/kasse', K_SCHLUESSEL, ['niemand' => 401]]],
     '/.well-known/openid-configuration' => [['GET', '/.well-known/openid-configuration', K_OFFEN, ['niemand' => 200]]],
@@ -66,6 +67,7 @@ const ROUTEN = [
     '/abmelden' => [['POST', '/abmelden', K_ANGEMELDET, ['ausgelassen' => 'meldet die Testsitzung ab; ohne CSRF-Marke wird geprüft']]],
     '/wechseln' => [['GET', '/wechseln', K_OFFEN, ['niemand' => 303]]],
     '/hilfe/arbeitsplatz' => [['GET', '/hilfe/arbeitsplatz', K_OFFEN, ['niemand' => 200]]],
+    '/arbeitsplatz/koppeln' => [['GET', '/arbeitsplatz/koppeln?code=' . HEX32 . '&weiter=/', K_OFFEN, ['niemand' => 303]]],
     '/uhrzeit/korrigieren' => [['POST', '/uhrzeit/korrigieren', K_ANGEMELDET, ['ok' => 303]]],
     // Ohne Anmeldung merkt die Basis die Anfrage des Dienstes vor (Tabelle oidc_pending, 10 Minuten) und schickt zur Anmeldung: 'merkt_vor'.
     '/oidc/authorize' => [['GET', '/oidc/authorize', K_ANGEMELDET, ['ok' => [303, 400], 'merkt_vor' => true]]],

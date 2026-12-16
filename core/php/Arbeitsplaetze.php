@@ -146,6 +146,69 @@ final class Arbeitsplaetze {
         return $this->db->one('SELECT id, name, rechner, system, version, ip, zuletzt, zustand FROM arbeitsplaetze WHERE id=?', [$id]);
     }
 
+    // ---- Arbeitsplatz des Browsers vom Agent (Starterprogramm) -----------------------------------------------------------
+
+    /** So lange gilt ein Code für „/arbeitsplatz/koppeln“ (Sekunden; das Starterprogramm öffnet den Browser sofort danach). */
+    public const KOPPEL_FRIST = 120;
+    private const KOPPEL_KEY = 'arbeitsplatz.kopplung';
+
+    /** Adressen vergleichen (IPv4 auch in der Schreibweise ::ffff:a.b.c.d). */
+    public static function gleicheAdresse(string $a, string $b): bool {
+        $n = static function (string $x): string {
+            $x = strtolower(trim($x));
+            if (str_starts_with($x, '::ffff:') && filter_var(substr($x, 7), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) return substr($x, 7);
+            $bin = @inet_pton($x);
+            return $bin === false ? $x : (string)inet_ntop($bin);
+        };
+        return $a !== '' && $b !== '' && $n($a) === $n($b);
+    }
+
+    /** @return array<string,array{0:string,1:int}> Prüfwert des Codes → [Arbeitsplatz, gültig bis] (nur noch gültige) */
+    private function koppelListe(int $jetzt): array {
+        $l = json_decode((string)$this->db->setting(self::KOPPEL_KEY), true);
+        $out = [];
+        foreach (is_array($l) ? $l : [] as $h => $e) {
+            if (is_string($h) && is_array($e) && is_string($e[0] ?? null) && is_int($e[1] ?? null) && $e[1] >= $jetzt) $out[$h] = [$e[0], $e[1]];
+        }
+        return $out;
+    }
+
+    /**
+     * Einmaliger Code, mit dem ein Browser an diesem PC seinen Arbeitsplatz erfährt. Nur für einen verbundenen Agent und nur, wenn die
+     * Anfrage (Starterprogramm mit dem Starter-Schlüssel) von derselben Adresse kommt wie der Agent – sonst null.
+     */
+    public function koppelCode(string $platzId, string $ip, ?int $jetzt = null): ?string {
+        $jetzt ??= time();
+        $p = $this->holen($platzId);
+        if (!$p || $jetzt - (int)$p['zuletzt'] > self::ONLINE || !self::gleicheAdresse((string)$p['ip'], $ip)) return null;
+        $code = bin2hex(random_bytes(16));
+        $this->db->transaction(function () use ($p, $code, $jetzt): void {
+            $l = $this->koppelListe($jetzt);
+            $l[self::hash($code)] = [(string)$p['id'], $jetzt + self::KOPPEL_FRIST];
+            $this->db->store(self::KOPPEL_KEY, (string)json_encode(array_slice($l, -100, null, true)));
+        });
+        return $code;
+    }
+
+    /**
+     * Code einlösen (einmal). Liefert den Arbeitsplatz, wenn der Code gilt und der Browser von derselben Adresse kommt wie der Agent
+     * (so kann niemand einem anderen Browser per Link einen fremden PC unterschieben); sonst null.
+     */
+    public function koppeln(string $code, string $ip, ?int $jetzt = null): ?array {
+        if (!preg_match('/^[0-9a-f]{32}$/D', $code)) return null;
+        $jetzt ??= time();
+        $platz = $this->db->transaction(function () use ($code, $jetzt): ?string {
+            $l = $this->koppelListe($jetzt);
+            $e = $l[self::hash($code)] ?? null;
+            if ($e === null) return null;
+            unset($l[self::hash($code)]);
+            $this->db->store(self::KOPPEL_KEY, (string)json_encode($l));
+            return $e[0];
+        });
+        $p = $platz === null ? null : $this->holen($platz);
+        return $p && self::gleicheAdresse((string)$p['ip'], $ip) ? $p : null;
+    }
+
     public function umbenennen(string $id, string $name): void {
         $name = trim($name);
         if (!preg_match(self::NAME, $name)) throw new Problem('Name: 1 bis 40 Zeichen (Buchstaben, Ziffern, Leerzeichen, . _ ( ) -).', 400);

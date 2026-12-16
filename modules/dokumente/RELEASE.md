@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.25
+
+- Meldung ohne erkannten PC verweist auf den Weg über den Agent (Aufruf aus T2med, „Praxisherz öffnen“ am Symbol, „Diesen PC erkennen“; Basis beta.337). Haken heißt jetzt „mit KI-Zusammenfassung im Eintrag“ (Wunsch des Nutzers 16.12.2026: im GDT-Eintrag wahlweise die ganze Zusammenfassung): mit Haken stehen Titel, ganze Zusammenfassung der KI, erkannte Diagnosen, Medikation, Aufgaben und der Vermerk der Ärztin oder des Arztes im Eintrag, ohne Haken per GDT nur der Titel. Vorgabe in den Einstellungen wie bisher.
+
 ## 0.1.0-beta.24
 
 - **GDT: Ablage nur an den PC dieses Browsers (Meldung des Nutzers 16.12.2026: Dokument „erledigt“, aber nicht in der Akte):**

@@ -40,7 +40,7 @@ func main() {
 			return
 		case "--oeffnen":
 			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
-				_ = openBrowser(browserAdresse(cfg.ServerAdresse+"/", cfg))
+				_ = browserOeffnen(cfg, cfg.ServerAdresse+"/")
 			}
 			return
 		case "--protokoll":
@@ -117,7 +117,7 @@ func main() {
 		var link string
 		link, err = run(cfg, arg, nil)
 		if err == nil {
-			err = openBrowser(browserAdresse(link, cfg))
+			err = browserOeffnen(cfg, link)
 		}
 	}
 	if err != nil {

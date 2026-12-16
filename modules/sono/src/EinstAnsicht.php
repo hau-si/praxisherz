@@ -48,8 +48,8 @@ final class EinstAnsicht {
         if ($g) {
             // Arbeitsplatz
             $hier = $platz !== null && in_array($platz['id'], array_column($g['plaetze'], 'id'), true);
-            $o .= '<h3>Arbeitsplatz ' . Ansicht::hilfe('An einem zugeordneten Arbeitsplatz ist dieses Gerät bei „Neue Untersuchung“ vorgewählt. Zuordnen geht nur an dem PC selbst (er muss ein Arbeitsplatz von Praxisherz sein: Mein Konto → Mein Arbeitsplatz).') . '</h3>';
-            if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist kein Arbeitsplatz von Praxisherz. Öffnen Sie diese Seite an dem PC, der neben dem Gerät steht.</p>';
+            $o .= '<h3>Arbeitsplatz ' . Ansicht::hilfe('An einem zugeordneten Arbeitsplatz ist dieses Gerät bei „Neue Untersuchung“ vorgewählt. Zuordnen geht nur an dem PC selbst (Praxisherz erkennt ihn, wenn der Agent die Seite öffnet: Mein Konto → Mein Arbeitsplatz).') . '</h3>';
+            if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist nicht als Arbeitsplatz erkannt. Öffnen Sie diese Seite an dem PC, der neben dem Gerät steht, über den Agent (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste).</p>';
             else {
                 $o .= '<form method="post" action="' . self::h(Ansicht::u('/einstellungen', ['g' => $g['id']])) . '#geraete" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="' . ($hier ? 'platz-loesen' : 'platz') . '"><input type="hidden" name="g" value="' . $g['id'] . '">'
                     . '<button class="secondary mit-icon" type="submit">' . Ansicht::ico('bildschirm') . ($hier ? 'Zuordnung zu diesem Arbeitsplatz („' . self::h($platz['name']) . '“) lösen' : 'Diesem Arbeitsplatz („' . self::h($platz['name']) . '“) zuordnen') . '</button></form>';
@@ -172,7 +172,7 @@ final class EinstAnsicht {
             }
             $o .= '</ul>';
         }
-        if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist kein Arbeitsplatz von Praxisherz (Mein Konto → Mein Arbeitsplatz).</p>';
+        if ($platz === null) $o .= '<p class="hinweis">Dieser PC ist nicht als Arbeitsplatz erkannt: Praxisherz einmal über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste; Mein Konto → Mein Arbeitsplatz).</p>';
         elseif (!Geraete::istWahlPlatz($platz)) {
             $o .= '<form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . '#geraete" class="inline">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="platz-wahl">'
                 . '<button class="secondary mit-icon" type="submit">' . Ansicht::ico('bildschirm') . 'An diesem Arbeitsplatz („' . self::h($platz['name']) . '“) das Gerät immer wählen lassen</button></form>';

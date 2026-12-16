@@ -407,7 +407,7 @@ final class Ansicht {
                 $hindernis = Akte::hindernis($k);
                 $passt = $d['p_stand'] === 'gefunden' && !(int)$d['dok_ok'] ? Wissen::patientPasst($d) : '';
                 $geht = $hindernis === '' && $d['p_stand'] === 'gefunden';
-                $o .= $auf('senden', (int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte', self::form('ablegen', $id, '<label class="dk-haken"><input type="checkbox" name="eintrag" value="1"' . (Speicher::wert('eintrag') === '1' ? ' checked' : '') . '> mit Eintrag der Zusammenfassung ' . self::hilfe('Zusätzlich zum Dokument schreibt Praxisherz einen Karteieintrag mit Titel, Zusammenfassung und dem Vermerk der Ärztin oder des Arztes.') . '</label>'
+                $o .= $auf('senden', (int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte', self::form('ablegen', $id, '<label class="dk-haken"><input type="checkbox" name="eintrag" value="1"' . (Speicher::wert('eintrag') === '1' ? ' checked' : '') . '> mit KI-Zusammenfassung im Eintrag ' . self::hilfe('Mit Haken steht im Karteieintrag zum Dokument der Titel, die ganze Zusammenfassung der KI, erkannte Diagnosen, Medikation und Aufgaben sowie der Vermerk der Ärztin oder des Arztes. Ohne Haken: per GDT nur der Titel, per FHIR kein Eintrag.') . '</label>'
                     . ($geht && $passt !== '' ? '<label class="dk-haken"><input type="checkbox" name="trotzdem" value="1" required> Der Patient stimmt – ich habe das Dokument geprüft</label>' : '')
                     . '<button class="button primary mit-icon"' . ($geht ? '' : ' disabled') . '>' . self::ico('senden') . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die T2med-Akte legen') . '</button>'
                     . ($geht ? '' : '<p class="dk-klein">' . dk_h($hindernis !== '' ? $hindernis : 'Erst den Patienten in T2med zuordnen.') . '</p>'), 'dk-ablegen'), $geht ? 'primary' : 'secondary');
@@ -662,7 +662,7 @@ final class Ansicht {
             . 'Das braucht die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med) und die Freigabe dieser Funktion durch T2med.</p>'
             . ($hindernis !== '' ? '<p class="error">' . dk_h($hindernis) . '</p>' : '')
             . self::einstForm('t2med', self::haken('t2med', 'Patienten in T2med suchen und Dokumente in die Akte legen', Akte::an())
-                . self::haken('eintrag', 'Haken „mit Eintrag der Zusammenfassung“ vorwählen', $w('eintrag'))
+                . self::haken('eintrag', 'Haken „mit KI-Zusammenfassung im Eintrag“ vorwählen', $w('eintrag'))
                 . self::haken('auto_ablage', 'Vidierte Dokumente von selbst in die Akte legen', $w('auto_ablage'), 'Nur wenn alles eindeutig ist: Das Dokument wurde vorgelegt und ohne Vermerk vidiert, der Patient ist in T2med gefunden, Name und Geburtsdatum stehen im Text, die KI war sich bei Absender und Datum sicher und es gibt keine offene Aufgabe. Alles andere bleibt bei der Anmeldung.')
                 . self::feld('Kürzel des Karteieintrags', 'kuerzel', Speicher::wert('kuerzel'), 'maxlength="12"') . '<p class="dk-klein">Das Kürzel muss ein Karteikartentyp von T2med sein (z. B. „n“ für Notiz), sonst steht der Eintrag unter „Sonstige“.</p>'
                 . '<button class="button secondary">Speichern</button>') . '</div></details>';

@@ -107,12 +107,15 @@ type Launch struct {
 	Context string
 	FHIRURL string
 	Token   string
+	Weiter  string // nur ohne Aktion: Pfad auf dem Server (Vorgabe „/“)
 	Extra   map[string]string
 }
 
 var (
 	contextRe   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 	extraNameRe = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+	// weiterRe: nur ein Pfad auf demselben Server (kein „//“, keine Leer- oder Steuerzeichen), höchstens 300 Zeichen.
+	weiterRe = regexp.MustCompile(`^/[A-Za-z0-9/_.#=&%?-]{0,299}$`)
 )
 
 // parseLaunch zerlegt praxisherz://?aktion=…&kontextId=…&fhirBasisUrl=…&oAuthToken=…. Die Namen gelten ohne Rücksicht auf
@@ -140,6 +143,10 @@ func parseLaunch(raw string, cfg *Config) (*Launch, string, error) {
 	l := &Launch{Aktion: strings.ToLower(pick("aktion")), Context: pick("kontextid", "context_id"), FHIRURL: pick("fhirbasisurl", "fhir_base_url"),
 		Token: pick("oauthtoken", "oauth_token"), Extra: map[string]string{}}
 	if l.Aktion == "" {
+		l.Weiter = "/"
+		if w := pick("weiter"); weiterRe.MatchString(w) && !strings.HasPrefix(w, "//") {
+			l.Weiter = w
+		}
 		return l, "", nil
 	}
 	if !aktionRe.MatchString(l.Aktion) {
@@ -294,7 +301,9 @@ func run(cfg *Config, raw string, client *http.Client) (string, error) {
 	}
 	if l.Aktion == "" {
 		// Aufruf ohne Aktion (Eintrag „Praxisherz“ in T2med): Startseite öffnen, der Kontext geht nirgends hin.
-		return strings.TrimRight(cfg.ServerAdresse, "/") + "/", nil
+		// Mit „weiter“ (Knopf „Diesen PC erkennen“ auf einer Seite von Praxisherz: praxisherz://?weiter=/konto%23arbeitsplatz) diese Seite;
+		// browserOeffnen gibt dem Browser dabei seinen Arbeitsplatz mit.
+		return strings.TrimRight(cfg.ServerAdresse, "/") + l.Weiter, nil
 	}
 	// aktion: welcher Einstieg aus T2med (ein Modul kann mehrere haben, z. B. Telefon: Akteneintrag und SMS).
 	body := map[string]any{"action": "launch", "aktion": l.Aktion, "context_id": l.Context, "fhir_base_url": l.FHIRURL, "oauth_token": l.Token}
@@ -350,4 +359,60 @@ func starten(cfg *Config, path string, body map[string]any, gdt bool, client *ht
 		return "", errors.New("der Server hat einen unerwarteten Link geschickt")
 	}
 	return ergebnis.Link, nil
+}
+
+var koppelCodeRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// arbeitsplatzLink: Damit der Browser weiß, an welchem PC er läuft (für GDT-Ergebnisse und „Akte öffnen“), holt das Starterprogramm
+// mit dem Starter-Schlüssel einen einmaligen Code (POST /starter-arbeitsplatz) und öffnet zuerst /arbeitsplatz/koppeln, das dann zur
+// eigentlichen Seite weiterleitet. Ohne Arbeitsplatz-Kennung, bei fremdem Link oder jedem Fehler (z. B. älterer Server) bleibt der Link,
+// wie er ist – der Aufruf soll daran nie scheitern.
+func arbeitsplatzLink(cfg *Config, link string, client *http.Client) string {
+	if !platzRe.MatchString(cfg.Arbeitsplatz) {
+		return link
+	}
+	ziel, err := url.Parse(link)
+	server, err2 := url.Parse(cfg.ServerAdresse)
+	if err != nil || err2 != nil || ziel.Scheme != "https" || ziel.Host != server.Host {
+		return link
+	}
+	if client == nil {
+		client = pinnedClient(cfg)
+	}
+	payload, _ := json.Marshal(map[string]string{"arbeitsplatz": cfg.Arbeitsplatz})
+	anfrage, err := http.NewRequest(http.MethodPost, strings.TrimRight(cfg.ServerAdresse, "/")+"/starter-arbeitsplatz", bytes.NewReader(payload))
+	if err != nil {
+		return link
+	}
+	anfrage.Header = http.Header{"Content-Type": {"application/json"}, "Authorization": {"Bearer " + cfg.StarterSchluessel}}
+	antwort, err := client.Do(anfrage)
+	if err != nil {
+		return link
+	}
+	defer antwort.Body.Close()
+	var e struct {
+		Code string `json:"code"`
+	}
+	roh, _ := io.ReadAll(io.LimitReader(antwort.Body, 4096))
+	if antwort.StatusCode != http.StatusOK || json.Unmarshal(roh, &e) != nil || !koppelCodeRe.MatchString(e.Code) {
+		return link
+	}
+	weiter := ziel.EscapedPath()
+	if weiter == "" {
+		weiter = "/"
+	}
+	if ziel.RawQuery != "" {
+		weiter += "?" + ziel.RawQuery
+	}
+	if ziel.Fragment != "" {
+		weiter += "#" + ziel.EscapedFragment()
+	}
+	k := url.URL{Scheme: ziel.Scheme, Host: ziel.Host, Path: "/arbeitsplatz/koppeln", RawQuery: url.Values{"code": {e.Code}, "weiter": {weiter}}.Encode()}
+	return k.String()
+}
+
+// browserOeffnen: Seite von Praxisherz im Browser öffnen – mit Arbeitsplatz (arbeitsplatzLink) und, wenn der PC den Servernamen
+// nicht kennt, über die IP-Adresse (browserAdresse).
+func browserOeffnen(cfg *Config, link string) error {
+	return openBrowser(browserAdresse(arbeitsplatzLink(cfg, link, nil), cfg))
 }

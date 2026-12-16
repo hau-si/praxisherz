@@ -88,7 +88,7 @@ func gdtPruefen(datenordner string, gdtOrdner string) {
 		}
 		link, err := gdtStarten(cfg, aktion, roh, nil)
 		if err == nil {
-			err = openBrowser(browserAdresse(link, cfg))
+			err = browserOeffnen(cfg, link)
 		}
 		if err != nil {
 			logError(datenordner, fmt.Errorf("GDT-Aufruf %s: %w", aktion, err))

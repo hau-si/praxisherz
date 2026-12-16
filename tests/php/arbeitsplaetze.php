@@ -201,7 +201,40 @@ function test_agent_zertifikat(): void {
     check($a2['id'] === $a['id'] && $port('POST', '/agent/zertifikat', $auth2, $zwei)->status === 200 && $port('POST', '/agent/abholen', $auth2, $zwei)->status === 200, 'Neuanmeldung erlaubt neues Zertifikat');
 }
 
+/** Starterprogramm holt einen einmaligen Code, der Browser löst ihn ein und kennt danach seinen Arbeitsplatz. */
+function test_koppeln(): void {
+    [$env, $st] = st_env();
+    [$b] = admin_browser($env); st_web($env, $st, $b);
+    $k = $st->key();
+    $a = json_decode(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'EMPFANG-PC', 'system' => 'windows'], ['authorization' => 'Bearer ' . $k])->body, true);
+    ap_req($b, 'POST', '/agent/abholen', ['version' => '2.10.3'], ['authorization' => 'Bearer ' . $a['token']]);
+    $code = fn(string $ip = '192.0.2.50', string $schluessel = '') => ap_req($b, 'POST', '/starter-arbeitsplatz', ['arbeitsplatz' => $a['id']], ['authorization' => 'Bearer ' . ($schluessel ?: $k)], $ip);
+    check($code('192.0.2.50', 'falsch')->status === 401, 'falscher Starter-Schlüssel');
+    check($code('192.0.2.77')->status === 404, 'andere Adresse als der Agent: kein Code');
+    check(ap_req($b, 'POST', '/starter-arbeitsplatz', ['arbeitsplatz' => '0123456789abcdef'], ['authorization' => 'Bearer ' . $k])->status === 404, 'unbekannter Arbeitsplatz');
+    $r = $code();
+    $c = (string)(json_decode($r->body, true)['code'] ?? '');
+    check($r->status === 200 && preg_match('/^[0-9a-f]{32}$/D', $c) === 1, 'Code für den eigenen PC: ' . $r->body);
+    $weiter = '/kasse/#launch=' . str_repeat('ab', 32) . '&m=kasse';
+    $los = fn(string $code, string $weiter, string $ip = '192.0.2.50') => ap_req($b, 'GET', '/arbeitsplatz/koppeln?' . http_build_query(['code' => $code, 'weiter' => $weiter]), [], [], $ip);
+    $x = $los($c, $weiter, '192.0.2.77');
+    check($x->status === 303 && $x->header('Location') === $weiter && $x->header('Set-Cookie') === null, 'Browser an anderer Adresse: weiter ohne Arbeitsplatz');
+    check($los($c, $weiter)->header('Set-Cookie') === null, 'Code gilt nur einmal (auch nach dem Fehlversuch)');
+    $c = (string)json_decode($code()->body, true)['code'];
+    $x = $los($c, $weiter);
+    check($x->status === 303 && $x->header('Location') === $weiter && str_starts_with((string)$x->header('Set-Cookie'), Arbeitsplaetze::COOKIE . '=' . $a['id'] . ';'), 'Arbeitsplatz gemerkt, weiter zur Seite mit #launch');
+    check($los($c, $weiter)->header('Set-Cookie') === null, 'zweites Einlösen wirkt nicht');
+    foreach (['//example.org/x', 'https://example.org/', '/\\example.org', "/x\r\nX: y", ''] as $boese) check($los('0', $boese)->header('Location') === '/', 'fremdes Ziel abgelehnt: ' . json_encode($boese));
+    $ap = new Arbeitsplaetze($env->db);
+    $c = (string)$ap->koppelCode($a['id'], '192.0.2.50');
+    check($ap->koppeln($c, '192.0.2.50', time() + Arbeitsplaetze::KOPPEL_FRIST + 5) === null, 'nach zwei Minuten abgelaufen');
+    check(Arbeitsplaetze::gleicheAdresse('::ffff:192.0.2.50', '192.0.2.50') && Arbeitsplaetze::gleicheAdresse('2001:db8::1', '2001:0db8:0:0::1') && !Arbeitsplaetze::gleicheAdresse('', ''), 'Adressen vergleichen');
+    $env->db->query('UPDATE arbeitsplaetze SET zuletzt=? WHERE id=?', [time() - Arbeitsplaetze::ONLINE - 10, $a['id']]);
+    check($code()->status === 404, 'Agent nicht verbunden: kein Code');
+}
+
 test_gdt();
 test_agent();
 test_agent_zertifikat();
+test_koppeln();
 echo "arbeitsplaetze.php: alles in Ordnung\n";
