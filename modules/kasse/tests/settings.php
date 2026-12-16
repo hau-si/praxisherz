@@ -67,7 +67,10 @@ try {
     // Zugang „GDT“: keine FHIR-Verbindung, live geht trotzdem (Meldung des Nutzers 16.12.2026).
     require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
     $root = suite(admin_server(), ['t2med_zugang' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'ordner' => sys_get_temp_dir()]], []); $dirs[] = $root;
-    $gdtBase = base(); $dirs[] = $gdtBase->get('app', 'state_dir');
+    $gdtV = base()->values; $gdtV['fhir']['base_url'] = ''; $gdtV['fhir']['launch_urls'] = []; $gdtV['fhir']['api_key'] = ''; $gdtV['fhir']['gdt'] = true;
+    $gdtBase = new Config($gdtV); $dirs[] = $gdtBase->get('app', 'state_dir');
+    $ohneGdt = $gdtV; $ohneGdt['fhir']['gdt'] = false; $ohneGdt['fhir']['mode'] = 'live'; $ohneGdt['sumup']['mode'] = 'live';
+    try { new Config($ohneGdt); check(false, 'Live ohne FHIR-Adresse und ohne GDT angenommen'); } catch (\RuntimeException) { /* erwartet */ }
     $gdtDb = new Database($gdtBase->get('app', 'state_dir')); $gdtDb->migrate();
     Settings::save($gdtDb, $gdtBase, 'sumup', ['mode' => 'live'] + $sumup);
     Settings::save($gdtDb, $gdtBase, 'fhir', ['mode' => 'live', 'entry_code' => 'ZAHLUNG']);

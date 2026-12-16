@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.139
+
+- **„Live“ ließ sich auf dem GDT-Weg nicht speichern** (Meldung des Nutzers 16.12.2026: „Für T2med (FHIR) wird eine feste HTTPS-Basisadresse benötigt.“, oben weiter „LIVE · T2MED TESTMODUS“): Die Prüfung der Einstellungen verlangte für live eine FHIR-Adresse, die es auf dem GDT-Weg nicht gibt. Die Kasse übernimmt jetzt den Weg aus der Basis (`fhir.gdt`) und prüft die FHIR-Adresse nur ohne GDT. Test `tests/settings.php`. Nicht mit T2med, nicht auf der VM geprüft.
+
 ## 2.3.4-beta.138
 
 - **Monatsgrenze für Briefe (Letterxpress)** (Wunsch des Nutzers 16.12.2026): Die Grenze kommt aus der Basis (Einrichtung → Verbindungen → Monatsgrenzen) mit der Verbindung `letterxpress`. Live verschickte Briefe des Kalendermonats zählen (`Letterxpress::imMonat`); ist die Grenze erreicht, lehnt die Kasse den Versand ab (Rechnung lässt sich drucken). Ab dem eingestellten Anteil und bei 100 % je einmal eine E-Mail an die Adresse aus der Basis, ohne Rechnungs- oder Patientendaten (`Letterxpress::warnen`, Merker in `settings`). Testmodus zählt nicht. Ein zweiter Versand derselben Rechnung zählt nur einmal. Test `tests/letterxpress.php`. Nicht mit echtem Letterxpress geprüft.
