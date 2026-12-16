@@ -1,5 +1,16 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.24
+
+- **GDT: Ablage nur an den PC dieses Browsers (Meldung des Nutzers 16.12.2026: Dokument „erledigt“, aber nicht in der Akte):**
+  Kannte Praxisherz den Arbeitsplatz des Browsers nicht, ging der Auftrag an den nächsten beliebigen Agent, und das Dokument stand trotzdem
+  auf „erledigt“. Jetzt lehnt die Ablage ab, wenn der PC unbekannt ist (Hinweis auf Mein Konto → Mein Arbeitsplatz) oder sein Agent sich nicht
+  meldet; das Dokument bleibt offen. Der Verlauf nennt den PC, an den das Dokument ging (`Akte::gdtPlatz`).
+- **Titel in T2med:** Auf dem GDT-Weg geht der Titel jetzt auch ohne Eintrag als Befundzeile (6220) mit, damit T2med den Karteieintrag nicht
+  „Dokument <Datum>“ nennt; auf dem FHIR-Weg steht er lesbar in `attachment.title` (laut FAQ von T2med das Feld für den Titel; vorher ein
+  Dateiname). Die Überschrift „Sonstiges“ lässt sich über die Schnittstelle nicht steuern. Tests `tests/dokumente.php`. **Nicht mit echtem T2med
+  oder auf der VM geprüft.**
+
 ## 0.1.0-beta.23
 
 - **Patientennummer aus dem Telefonbuch** (Wunsch des Nutzers 16.12.2026: für den GDT-Weg braucht T2med die Patientennummer): Erkennt die KI einen Patienten oder trägt jemand ihn von Hand ohne Nummer ein, sucht `Telefonbuch::ergaenzen` Nachname, Vorname (erstes Wort) und Geburtsdatum in der Datei des Moduls Telefon im Austauschordner `dokumente_telefon` (nur Prüfwerte). Genau eine Nummer ⇒ eingetragen und vermerkt; mehrere (z. B. gleiche Namen), kein Vorname oder kein Treffer ⇒ nichts. Läuft in `Akte::zuordnen` vor der Suche in T2med (auch für eArztbriefe) und nach dem Eintragen von Hand. Auf dem FHIR-Weg sucht Praxisherz weiter über die Anmeldung ohne Aufruf (Device Flow) direkt in T2med; die Nummer engt die Suche dann ein. Dienste `praxisherz-dokumente-ki` und `-post` dürfen den Austauschordner lesen. Test `tests/dokumente.php`. Nicht mit echtem Telefonbuch, T2med oder auf der VM geprüft.

@@ -126,6 +126,14 @@ final class Akte {
         }
     }
 
+    /** PC dieses Browsers für den GDT-Weg; wirft, wenn Praxisherz ihn nicht kennt oder sein Agent sich nicht meldet. @return array{id:string,name:string} */
+    public static function gdtPlatz(\PraxisherzModul $k): array {
+        $p = $k->arbeitsplatz();
+        if ($p === null || !preg_match('/^[0-9a-f]{16}$/D', $p['id'])) throw new \InvalidArgumentException('Per GDT geht das Dokument an den PC, an dem Sie arbeiten – Praxisherz kennt diesen PC nicht. Bitte unter Mein Konto → Mein Arbeitsplatz den PC wählen. Das Dokument bleibt offen.');
+        if (!$p['online']) throw new \RuntimeException('Der Praxisherz-Agent auf diesem PC („' . $p['name'] . '“) meldet sich nicht. Bitte den Agent prüfen (Symbol in der Taskleiste). Das Dokument bleibt offen.');
+        return ['id' => $p['id'], 'name' => $p['name']];
+    }
+
     /** Text des Akteneintrags: Titel, Zusammenfassung, Vermerk der Ärztin bzw. des Arztes. */
     public static function eintragText(array $d): string {
         $z = [Dokumente::titel($d)];
@@ -161,12 +169,16 @@ final class Akte {
         $datei = Dokumente::pfad($d);
         if (!(int)$d['dok_ok'] && (!is_file($datei) || filesize($datei) > self::MAX_AKTE)) throw new \InvalidArgumentException('Die Datei fehlt oder ist für die Akte zu groß (höchstens 10 MB).');
         if (self::gdt($k)) {
+            // GDT geht immer an den PC, an dem dieser Browser läuft (dort liest T2med die Datei ein). Ohne bekannten oder ohne verbundenen
+            // Agent bleibt das Dokument offen – sonst holte der nächste beliebige PC den Auftrag ab und das Dokument wäre ohne Ablage „erledigt“.
+            $platz = self::gdtPlatz($k);
             try {
                 $pdf = (int)$d['dok_ok'] ? '' : (string)file_get_contents($datei);
                 $text = $mitEintrag && !(int)$d['eintrag_ok'] ? self::eintragText($d) : '';
                 if ($pdf === '' && $text === '') throw new \RuntimeException('Nichts mehr an T2med zu übergeben.');
+                // Ohne Eintrag wenigstens der Titel als Befundzeile: T2med bildet den Karteieintrag aus diesen Zeilen (sonst „Dokument <Datum>“).
                 \PraxisherzGdt::senden($k, 'dokumente', ['nummer' => $d['p_nummer'], 'nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => $d['p_geb']],
-                    $text, $pdf, Dokumente::titel($d), (string)($k->arbeitsplatz()['id'] ?? ''), $jetzt);
+                    $text !== '' ? $text : Dokumente::titel($d), $pdf, Dokumente::titel($d), $platz['id'], $jetzt);
                 Dokumente::setzen($id, ['dok_ok' => 1] + ($text !== '' ? ['eintrag_ok' => 1] : []));
             } catch (\Throwable $e) {
                 if ($e instanceof \Error) throw $e;
@@ -174,7 +186,7 @@ final class Akte {
                 throw new \RuntimeException($e->getMessage());
             }
             Dokumente::setzen($id, ['status' => 'erledigt', 'abgelegt' => $jetzt, 'abgelegt_von' => mb_substr($wer, 0, 80), 'erledigt' => $jetzt, 'erledigt_von' => mb_substr($wer, 0, 80), 'fehler' => '']);
-            Dokumente::vermerken($id, $wer, 'Per GDT an T2med übergeben' . ($mitEintrag ? ' (mit Eintrag)' : '') . ($zweifel !== '' ? ' – Patient trotz Hinweis bestätigt' : ''));
+            Dokumente::vermerken($id, $wer, 'Per GDT an T2med übergeben, an den PC „' . $platz['name'] . '“' . ($mitEintrag ? ' (mit Eintrag)' : '') . ($zweifel !== '' ? ' – Patient trotz Hinweis bestätigt' : ''));
             return;
         }
         $zugang = (array)$k->t2medZugang(60);
