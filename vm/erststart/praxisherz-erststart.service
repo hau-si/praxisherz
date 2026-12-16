@@ -1,7 +1,8 @@
-# Praxisherz (fertige VM): beim ersten Start Wartungspasswort und Lizenzschlüssel abfragen, dann Praxisherz laden und installieren.
+# Praxisherz (fertige VM): beim ersten Start Wartungspasswort abfragen, dann die mitgelieferte Basis installieren (Lizenzschlüssel danach im Browser;
+# ohne mitgelieferte Basis Abfrage des Schlüssels hier und Download über den Lizenzserver).
 # Fragt auf der ersten Konsole; die Anmeldung dort erscheint erst danach. Läuft nicht mehr, sobald Praxisherz installiert ist.
 [Unit]
-Description=Praxisherz: Erststart (Wartungszugang, Lizenzschlüssel, Installation)
+Description=Praxisherz: Erststart (Wartungszugang, Installation)
 After=network-online.target cloud-init.service
 Wants=network-online.target
 Before=getty@tty1.service
@@ -17,7 +18,8 @@ Restart=on-failure
 RestartSec=120
 StandardInput=tty
 StandardOutput=tty
-StandardError=journal+console
+# Fehler und Warnungen direkt auf die erste Konsole (über das Protokoll kamen sie erst nach der Rückfrage an und verdeckten sie).
+StandardError=tty
 TTYPath=/dev/tty1
 TTYReset=yes
 TimeoutStartSec=infinity

@@ -4,9 +4,11 @@
 #   bash vm/bauen.sh [AUSGABEORDNER]       (Standard: vm-aus)
 #
 # Ergebnis: praxisherz-vm.ova (VMware, VirtualBox, Proxmox ab 8.2) und praxisherz-vm-hyperv.zip (Festplatte praxisherz.vhdx für Hyper-V Generation 2).
-# Grundlage ist das offizielle Ubuntu-Server-Cloud-Abbild (Prüfsumme und Signatur werden geprüft). Hinein kommen nur das Erststart-Programm (iso/holen.py),
-# die Release-Schlüssel, die Adressen des Lizenzservers und die Dateien aus vm/erststart. Praxisherz selbst lädt die VM beim ersten Start mit
-# Lizenzschlüssel; im Abbild liegt also nichts Lizenzpflichtiges und kein Geheimnis.
+# Grundlage ist das offizielle Ubuntu-Server-Cloud-Abbild (Prüfsumme und Signatur werden geprüft). Hinein kommen das Erststart-Programm (iso/holen.py),
+# die Release-Schlüssel, die Adressen des Lizenzservers, die Dateien aus vm/erststart und – mit BASIS_ORDNER (vm/basis_holen.py) – die neueste Basis
+# nach /usr/share/praxisherz-iso/basis. Damit installiert der erste Start ohne Download und ohne Lizenzschlüssel; den Schlüssel trägt die Praxis
+# danach im Browser ein (Einrichtung → Lizenz, 21 Tage Frist). Ohne BASIS_ORDNER lädt die VM Praxisherz beim ersten Start mit Lizenzschlüssel.
+# Kein Geheimnis im Abbild.
 # Braucht: qemu-img, virt-customize und virt-sparsify (libguestfs-tools), gpg, curl, python3.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -40,6 +42,11 @@ grep " \*\?$abbild\$" SHA256SUMS | sed "s| \*\?$abbild\$|  cloud.img|" | sha256s
 
 echo '== Dateien für den ersten Start'
 python3 "$here/dateien.py" wurzel
+if [ -n "${BASIS_ORDNER:-}" ]; then
+  ls "$BASIS_ORDNER"/core-*.tar.gz >/dev/null || { echo "Keine Basis in $BASIS_ORDNER."; exit 1; }
+  install -d -m 0755 wurzel/usr/share/praxisherz-iso/basis
+  install -m 0644 "$BASIS_ORDNER"/core-* wurzel/usr/share/praxisherz-iso/basis/
+fi
 tar -C wurzel -cf praxisherz.tar .
 
 echo '== Abbild anpassen'

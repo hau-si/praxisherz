@@ -1,5 +1,9 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.17
+
+- Download-Seite: Bei der fertigen VM trägt man den Lizenzschlüssel jetzt nach der Installation im Browser ein (Basis 0.22.0-beta.322); Texte angepasst.
+
 ## 0.1.0-beta.16
 
 - **Downloads direkt von GitHub.** VM und Start-ISO der Download-Seite lädt der Browser jetzt direkt bei GitHub: Der Lizenzserver fragt mit seinem

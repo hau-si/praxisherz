@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Praxisherz (fertige VM): Passwort für den Wartungszugang beim ersten Start festlegen.
 
-Läuft vor dem Lizenzschlüssel und der Installation (praxisherz-erststart.service, erste Konsole). Das Konto `praxisadmin` liegt gesperrt im
+Läuft vor der Installation (praxisherz-erststart.service, erste Konsole). Das Konto `praxisadmin` liegt gesperrt im
 Abbild; hier wählt die Praxis sein Passwort (zweimal, mindestens 10 Zeichen). Ist es schon gesetzt (Neustart mitten in der Einrichtung), passiert nichts.
 Das Konto braucht man nur für Wartung am Server (Konsole oder SSH); Praxisherz selbst wird im Browser eingerichtet.
 """

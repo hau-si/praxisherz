@@ -56,9 +56,10 @@ final class Download {
     /** Erster Start der fertigen VM. */
     public const ERSTSTART = [
         'Am Bildschirm ein Passwort für den Wartungszugang wählen (Benutzer <code>praxisadmin</code>, zweimal eingeben, gut aufbewahren).',
-        'Den <b>Lizenzschlüssel</b> eingeben. Der Server lädt Praxisherz und richtet es ein (einige Minuten). Eine vergrößerte Festplatte übernimmt er dabei von selbst.',
+        'Der Server richtet Praxisherz ein (Praxisherz liegt schon in der VM, kein Download; einige Minuten). Eine vergrößerte Festplatte übernimmt er dabei von selbst.',
         'Gibt es noch keine signierte Endversion, erscheint eine <b>Warnung</b>: Dann wird nach Ihrer Bestätigung (<code>j</code>) die neueste Vorabversion installiert, die nicht signiert ist.',
-        'Die Adresse für den Browser steht danach am Bildschirm (<code>https://…</code>). Die weitere Einrichtung geschieht im Browser eines Praxis-PCs.',
+        'Die Adresse für den Browser steht danach am Bildschirm (<code>https://…</code>). Die weitere Einrichtung geschieht im Browser eines Praxis-PCs; '
+        . 'dort tragen Sie auch den <b>Lizenzschlüssel</b> ein (Einrichtung → Lizenz, innerhalb von 21 Tagen).',
     ];
 
     /** Nach dem Start der ISO. */
@@ -101,7 +102,7 @@ final class Download {
             . '„Unable to find a live file system“ ab. Danach genügen 4 GB. Die fertige VM braucht das nicht.</p>'
             . '<hr><h3>Voraussetzungen</h3><div class="zwei"><div><p class="unter">Mindestens</p>' . $liste(self::MINDEST) . '</div>'
             . '<div><p class="unter">Empfohlen</p>' . $liste(self::EMPFOHLEN) . '</div></div>'
-            . $liste(['Internet per DHCP beim ersten Start', 'Lizenzschlüssel (fragt der Server beim ersten Start ab)']);
+            . $liste(['Internet per DHCP beim ersten Start', 'Lizenzschlüssel (bei der fertigen VM nach der Installation im Browser, bei der Start-ISO beim ersten Start)']);
 
         $reiter = $inhalte = '';
         $i = 0;

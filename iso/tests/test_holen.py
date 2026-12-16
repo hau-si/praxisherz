@@ -11,6 +11,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from pathlib import Path
 
 os.environ['PRAXISHERZ_TEST_HTTP'] = '1'
@@ -128,6 +129,28 @@ class Holen(unittest.TestCase):
             rc, ziel = self.lauf('--kanal', 'stabil', '--unsigniert-erlauben', '--vorabversion-erlauben')
         self.assertEqual((rc, (ziel / 'core' / 'VERSION').read_text()), (0, '0.22.0'))
         self.assertNotIn('WARNUNG', fehler.getvalue())
+
+    def test_mitgelieferte_basis_ohne_lizenzschluessel(self):
+        # Fertige VM: Basis liegt im Abbild; kein Download, kein Lizenzserver, keine Frage nach dem Schlüssel.
+        rel = self.release('0.22.0', True)
+        lokal = Path(self.tmp.name) / 'basis'
+        lokal.mkdir()
+        for x in rel['assets']:
+            (lokal / x['name']).write_bytes(Schein.routen['/dl/' + x['name']])
+        self.setze([])                                    # GitHub hat nichts: es zählt nur der Ordner
+        server = Path(self.tmp.name) / 'server.json'
+        server.write_text(json.dumps(['https://lizenz.example.org']))
+        with mock.patch.object(holen, 'LIZENZ_SERVER', server), mock.patch('builtins.input', side_effect=AssertionError('Schlüssel abgefragt')):
+            rc, ziel = self.lauf('--kanal', 'stabil', '--lokal', str(lokal))
+        self.assertEqual((rc, (ziel / 'core' / 'VERSION').read_text()), (0, '0.22.0'))
+        # Leerer oder fehlender Ordner: wie ohne Angabe (hier ohne Lizenzserver von GitHub)
+        self.setze([self.release('0.21.4', True)])
+        rc, ziel = self.lauf('--kanal', 'stabil', '--ohne-lizenz', '--lokal', str(Path(self.tmp.name) / 'gibtsnicht'))
+        self.assertEqual((rc, (ziel / 'core' / 'VERSION').read_text()), (0, '0.21.4'))
+        # Manipuliertes Archiv im Ordner wird abgelehnt.
+        (lokal / 'core-0.22.0.tar.gz').write_bytes(b'kaputt')
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.lauf('--kanal', 'stabil', '--lokal', str(lokal))[0], 1)
 
     def test_rueckfrage_am_bildschirm(self):
         self.setze([self.release('0.22.0-beta.9', False, vorab=True)])

@@ -47,13 +47,71 @@ class Fehler(Exception):
     pass
 
 
-def holen(url: str, grenze: int = MAX_ARCHIV) -> bytes:
+def melden(text: str) -> None:
+    """Fortschritt am Bildschirm (Standardausgabe = erste Konsole beim Erststart)."""
+    print(text, flush=True)
+
+
+def lesen(r, grenze: int, name: str = '') -> bytes:
+    """Antwort in Teilen lesen; mit name und bekannter Größe zeigt der Bildschirm den Fortschritt (große Downloads dauern Minuten)."""
+    try:
+        gesamt = int(r.headers.get('Content-Length') or 0)
+    except (TypeError, ValueError, AttributeError):
+        gesamt = 0
+    zeigen = bool(name) and sys.stdout.isatty()
+    teile, n, zuletzt = [], 0, -1
+    while True:
+        t = r.read(min(1024 * 1024, grenze + 1 - n))
+        if not t:
+            break
+        teile.append(t)
+        n += len(t)
+        if n > grenze:
+            break
+        if zeigen:
+            stand = n * 100 // gesamt if gesamt else n // (1024 * 1024)
+            if stand != zuletzt:
+                zuletzt = stand
+                text = f'{stand} % von {gesamt / 1048576:.0f} MB' if gesamt else f'{stand} MB'
+                print(f'\r  {name}: {text}   ', end='', flush=True)
+    if zeigen:
+        print(flush=True)
+    return b''.join(teile)
+
+
+def lokal_releases(ordner: Path) -> list:
+    """Mitgelieferte Basis (fertige VM: beim Bauen hineingelegt) in der Form der Release-Liste; leer, wenn nichts da ist."""
+    out = []
+    for m in sorted(ordner.glob('core-*.manifest.json')) if ordner.is_dir() else []:
+        version = m.name[len('core-'):-len('.manifest.json')]
+        a = ordner / f'core-{version}.tar.gz'
+        if not TAG.fullmatch('core-v' + version) or not a.is_file():
+            continue
+        dateien = [a, m] + [x for x in (ordner / f'core-{version}.manifest.json.sig',) if x.is_file()]
+        out.append({'tag_name': 'core-v' + version, 'prerelease': '-' in version, 'draft': False,
+                    'assets': [{'name': d.name, 'browser_download_url': 'lokal:' + str(d)} for d in dateien]})
+    return out
+
+
+def lokal_holen(url: str, grenze: int = MAX_ARCHIV, name: str = '') -> bytes:
+    if not url.startswith('lokal:'):
+        raise Fehler('Datei liegt nicht in der mitgelieferten Basis.')
+    try:
+        daten = Path(url[len('lokal:'):]).read_bytes()
+    except OSError as e:
+        raise Fehler(f'Mitgelieferte Basis nicht lesbar: {e}') from None
+    if len(daten) > grenze:
+        raise Fehler('Datei zu groß.')
+    return daten
+
+
+def holen(url: str, grenze: int = MAX_ARCHIV, name: str = '') -> bytes:
     if not url.startswith('https://') and not os.environ.get('PRAXISHERZ_TEST_HTTP'):
         raise Fehler('Nur https-Adressen erlaubt.')
     req = urllib.request.Request(url, headers={'User-Agent': 'praxisherz-iso', 'Accept': 'application/vnd.github+json'})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            daten = r.read(grenze + 1)
+            daten = lesen(r, grenze, name)
     except (urllib.error.URLError, OSError) as e:
         raise Fehler(f'Download fehlgeschlagen ({url.rsplit("/", 1)[-1]}): {e}') from None
     if len(daten) > grenze:
@@ -181,13 +239,13 @@ class Lizenzserver:
     def __init__(self, adressen: list[str], schluessel: str, kennung: str):
         self.adressen, self.schluessel, self.kennung = adressen, schluessel, kennung
 
-    def get(self, pfad: str, grenze: int) -> bytes:
+    def get(self, pfad: str, grenze: int, name: str = '') -> bytes:
         fehler = Fehler('Kein Lizenzserver eingetragen.')
         for basis in self.adressen:
             req = urllib.request.Request(basis + pfad, headers={'User-Agent': 'praxisherz-iso', 'X-Praxisherz-Lizenz': self.schluessel, 'X-Praxisherz-Server': self.kennung})
             try:
                 with urllib.request.urlopen(req, timeout=120) as r:
-                    daten = r.read(grenze + 1)
+                    daten = lesen(r, grenze, name)
             except urllib.error.HTTPError as e:
                 try:
                     text = str(json.loads(e.read(2000)).get('fehler', ''))[:200]
@@ -218,12 +276,12 @@ class Lizenzserver:
                             'assets': [{'name': n, 'browser_download_url': u} for n, u in r['assets'].items()]})
         return out
 
-    def datei(self, url: str, grenze: int = MAX_ARCHIV) -> bytes:
+    def datei(self, url: str, grenze: int = MAX_ARCHIV, name: str = '') -> bytes:
         """Von der Adresse aus der Liste zählt nur der Pfad; geladen wird immer von einem der eingetragenen Lizenzserver."""
         m = re.search(r'/v1/datei/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$', str(url))
         if not m:
             raise Fehler('Datei liegt nicht beim Lizenzserver.')
-        return self.get(m.group(0), grenze)
+        return self.get(m.group(0), grenze, name)
 
 
 def schluessel_fragen(adressen: list[str], vorgabe: str = '', eingabe=input, ausgabe=print, ordner: Path = LIZENZ_ETC, versuche: int = 0) -> Lizenzserver:
@@ -252,8 +310,10 @@ def schluessel_fragen(adressen: list[str], vorgabe: str = '', eingabe=input, aus
             if not LIZENZ_MUSTER.fullmatch(kandidat):
                 raise Fehler('Der Schlüssel hat nicht die richtige Form.')
             quelle = Lizenzserver(adressen, kandidat, kennung)
+            ausgabe('Prüfe den Lizenzschlüssel beim Lizenzserver …')
             quelle.liste = quelle.releases()          # prüft den Schlüssel: ohne gültige Lizenz antwortet der Lizenzserver mit 403
             geheim_schreiben(ordner / 'schluessel', kandidat + '\n')
+            ausgabe('Lizenzschlüssel gültig.')
             return quelle
         except Fehler as e:
             if vorgabe or (versuche and n >= versuche):
@@ -269,6 +329,7 @@ def warnen(text: str, bestaetigen=None) -> None:
     print('!' * 72, file=sys.stderr)
     print(f'WARNUNG: {text}', file=sys.stderr)
     print('!' * 72, file=sys.stderr)
+    sys.stderr.flush()
     if bestaetigen is not None and not bestaetigen():
         raise Fehler('Abgebrochen: Die nicht signierte Version wurde nicht bestätigt. In zwei Minuten wird erneut gefragt.')
 
@@ -284,6 +345,7 @@ def release_holen(kanal: str, unsigniert: bool, schluessel: Path, ziel: Path, qu
                   vorab: bool = False, bestaetigen=None) -> str:
     """quelle: Lizenzserver (privates Repository) oder None = öffentlich von GitHub. vorab: im Kanal stabil ohne Endversion die neueste
     Vorabversion nehmen; bestaetigen: Abfrage am Bildschirm vor einer nicht signierten Version (None = nur Warnung)."""
+    melden('Suche die neueste Version …')
     if quelle is not None:
         releases = getattr(quelle, 'liste', None) or quelle.releases()
         return _release_holen(releases, quelle.datei, kanal, unsigniert, schluessel, ziel, vorab, bestaetigen) + ', über den Lizenzserver'
@@ -307,6 +369,7 @@ def _release_holen(releases, holen, kanal: str, unsigniert: bool, schluessel: Pa
     url_a, url_m, url_s = asset(rel, basis + '.tar.gz'), asset(rel, basis + '.manifest.json'), asset(rel, basis + '.manifest.json.sig')
     if not url_a or not url_m:
         raise Fehler(f'Release {version} ist unvollständig.')
+    melden(f'Gefunden: Praxisherz {version}.')
     manifest = holen(url_m, 5 * 1024 * 1024)
     if url_s:
         signatur_pruefen(manifest, holen(url_s, 4096), schluessel)
@@ -323,7 +386,9 @@ def _release_holen(releases, holen, kanal: str, unsigniert: bool, schluessel: Pa
         soll, groesse = m['archive']['sha256'], int(m['archive']['size'])
     except (ValueError, KeyError, TypeError):
         raise Fehler('Manifest nicht lesbar.') from None
-    archiv = holen(url_a)
+    melden(f'Lade Praxisherz {version} ({groesse / 1048576:.0f} MB) – das kann einige Minuten dauern …')
+    archiv = holen(url_a, MAX_ARCHIV, 'Download')
+    melden('Prüfe und entpacke …')
     if len(archiv) != groesse or hashlib.sha256(archiv).hexdigest() != soll:
         raise Fehler('Archiv passt nicht zum Manifest (beschädigt oder verändert).')
     auspacken(archiv, ziel)
@@ -353,6 +418,8 @@ def main(argv: list[str]) -> int:
     p.add_argument('--lizenz', default='', help='Lizenzschlüssel (sonst Abfrage am Bildschirm)')
     p.add_argument('--lizenz-server', default='', help='Adresse des Lizenzservers (sonst aus der Datei der Start-ISO)')
     p.add_argument('--ohne-lizenz', action='store_true', help='öffentlich von GitHub laden (nur solange das Repository öffentlich ist)')
+    p.add_argument('--lokal', default='', help='Ordner mit einer mitgelieferten Basis (fertige VM): ohne Download und ohne Lizenzschlüssel installieren; '
+                   'den Schlüssel trägt die Praxis danach im Browser ein (Einrichtung → Lizenz). Ist der Ordner leer, wie ohne die Angabe.')
     a = p.parse_args(argv)
     ziel = Path(a.ziel)
     # Am Bildschirm muss eine nicht signierte Version ausdrücklich bestätigt werden; ohne Bildschirm (Tests, Automatik) bleibt es bei der Warnung.
@@ -362,6 +429,19 @@ def main(argv: list[str]) -> int:
         print('FEHLER: Adresse des Lizenzservers ungültig (muss mit https:// beginnen).', file=sys.stderr)
         return 1
     try:
+        mitgeliefert = lokal_releases(Path(a.lokal)) if a.lokal else []
+        if mitgeliefert:
+            melden('Installiere die mitgelieferte Version von Praxisherz. Den Lizenzschlüssel tragen Sie danach im Browser ein.')
+            info = _release_holen(mitgeliefert, lokal_holen, a.kanal, a.unsigniert_erlauben, Path(a.schluessel), ziel, a.vorabversion_erlauben, bestaetigen)
+            print('Geholt:', info + ', mitgeliefert')
+            if a.ohne_installer:
+                return 0
+            rc = installer_starten(ziel, a.name, a.praxis)
+            if rc == 0:
+                for r in mitgeliefert:      # Platz freigeben; Updates kommen danach über den Lizenzserver
+                    for x in r['assets']:
+                        Path(x['browser_download_url'][len('lokal:'):]).unlink(missing_ok=True)
+            return rc
         if adressen:
             # Privates Repository: nur Releases, kein Zweig. Am Bildschirm wird gefragt, bis ein Schlüssel passt.
             quelle = schluessel_fragen(adressen, a.lizenz, versuche=0 if sys.stdin.isatty() else 1)
@@ -377,6 +457,10 @@ def main(argv: list[str]) -> int:
             info = zweig_holen(a.zweig, ziel)
     except Fehler as e:
         print(f'FEHLER: {e}', file=sys.stderr)
+        if sys.stdin.isatty():
+            # Erststart (Dienst mit Restart=on-failure): nicht still neu beginnen, sondern sagen, was passiert.
+            print('Neuer Versuch in 2 Minuten. Bitte Netzwerk und Lizenz prüfen. Protokoll: mit Alt+F2 als praxisadmin anmelden und',
+                  '„sudo journalctl -u praxisherz-erststart“ eingeben.', file=sys.stderr, flush=True)
         return 1
     print('Geholt:', info)
     if a.ohne_installer:
@@ -389,6 +473,7 @@ def installer_starten(ziel: Path, name: str, praxis: str) -> int:
     if not install.is_file():
         print('FEHLER: installer/install.sh fehlt im Archiv.', file=sys.stderr)
         return 1
+    melden('Starte die Installation von Praxisherz – das dauert etwa 10 bis 30 Minuten. Bitte den Rechner nicht ausschalten.')
     cmd = ['bash', str(install), '--name', name]
     if praxis:
         cmd += ['--praxis', praxis]

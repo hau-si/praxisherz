@@ -64,14 +64,15 @@ bekommt den Platz beim Start von selbst. Gebaut wird nur aus `main` (`.github/wo
 Kanal „stabil“. Ist die gefundene Version nicht signiert oder gibt es noch keine Endversion (dann die neueste Vorabversion), erscheint am Bildschirm eine
 Warnung mit der Frage „Trotzdem installieren? (j/n)“; bei „n“ wird nach zwei Minuten erneut gefragt. Dasselbe gilt für nicht signierte Versionen der Start-ISO.
 
-Beim ersten Start fragt der Server auf der ersten Konsole: zuerst ein Passwort für den Wartungszugang `praxisadmin` (für Konsole und SSH), dann den
-Lizenzschlüssel. Danach lädt er Praxisherz über den Lizenzserver und installiert es (`praxisherz-erststart.service`, Fortschritt mit
-`journalctl -fu praxisherz-erststart`). Netz per DHCP, Servername `praxisherz`, Tastatur deutsch, Zeitzone Berlin. Arbeitsspeicher wie im Betrieb (4 GB genügen).
+Beim ersten Start fragt der Server auf der ersten Konsole nur ein Passwort für den Wartungszugang `praxisadmin` (für Konsole und SSH). Danach installiert
+er die beim Bauen mitgelieferte Basis (`/usr/share/praxisherz-iso/basis`, aus `vm/basis_holen.py`; kein Download, `praxisherz-erststart.service`, Fortschritt mit
+`journalctl -fu praxisherz-erststart`). Den **Lizenzschlüssel** trägt die Praxis danach im Browser ein (Einrichtung → Lizenz; bis dahin 21 Tage Frist,
+der Überblick zeigt den Punkt rot). Updates kommen erst mit Schlüssel. Fehlt die mitgelieferte Basis, fragt der Server wie früher am Bildschirm nach dem Schlüssel. Netz per DHCP, Servername `praxisherz`, Tastatur deutsch, Zeitzone Berlin. Arbeitsspeicher wie im Betrieb (4 GB genügen).
 Geprüft in einer Test-VM (QEMU): Passwortabfrage, Anmeldung, Netz, Vergrößern der Platte; nicht mit VMware, Hyper-V, VirtualBox oder Proxmox selbst.
 
 ## Start-ISO (iso/)
 
-**Lizenzschlüssel:** Seit Basis 0.22.0-beta.87 fragt der Server beim ersten Start am Bildschirm nach dem Lizenzschlüssel
+**Lizenzschlüssel (nur Start-ISO):** Seit Basis 0.22.0-beta.87 fragt der Server beim ersten Start am Bildschirm nach dem Lizenzschlüssel
 (`PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`, ein Testschlüssel genügt) und lädt Praxisherz erst dann über den Lizenzserver. Ohne gültigen Schlüssel
 wird nichts installiert; die Abfrage wiederholt sich, bis ein Schlüssel passt. Der Schlüssel ist danach schon eingetragen
 (Einrichtung → Updates → Lizenz). Noch nicht an einem echten Rechner ausprobiert.

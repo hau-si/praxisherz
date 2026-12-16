@@ -1,5 +1,19 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.322
+
+- **Fertige VM: Lizenzschlüssel im Browser statt beim ersten Start (Wunsch des Nutzers 16.12.2026).** Die OVA/VHDX bringt die neueste Basis
+  mit (`vm/basis_holen.py` im Workflow `vm.yml`, `BASIS_ORDNER` in `vm/bauen.sh` → `/usr/share/praxisherz-iso/basis`). Der erste Start fragt nur noch
+  das Wartungspasswort und installiert daraus ohne Download (`holen.py --lokal`; Prüfsumme und Signatur wie beim Download, unsigniert weiter nur nach
+  Warnung und Rückfrage). Den Schlüssel trägt die Praxis danach unter Einrichtung → Lizenz ein (21 Tage Frist, Hinweis auf jeder Seite). Die
+  mitgelieferten Dateien werden nach der Installation gelöscht. `vm.yml` baut zusätzlich nach jedem Release-Lauf eines Tags `core-v…` neu.
+  **Hinweis:** Die öffentlich ladbare VM enthält damit Praxisherz selbst (bisher nur das Erststart-Programm); genutzt werden darf es weiter nur mit Schlüssel.
+- **Erststart zeigte nach dem Schlüssel nichts mehr an (Meldung des Nutzers):** Warnungen und Fehler gingen über das Systemprotokoll auf die Konsole
+  und kamen erst nach der Rückfrage „Trotzdem installieren? (j/n)“ an – die Frage war verdeckt, der Server wartete still. Jetzt `StandardError=tty`
+  (VM und Start-ISO), Fortschritt am Bildschirm (Suchen, Download mit Prozent, Prüfen, Installation), bei Fehlern Hinweis auf den neuen Versuch und das Protokoll.
+- Start-ISO fragt den Schlüssel weiter beim ersten Start (sie lädt Praxisherz erst dann). Nicht in einer echten VM und nicht im Workflow geprüft
+  (der Bau läuft nur aus `main`).
+
 ## 0.22.0-beta.321
 
 - **GDT-Weg in den Modulen (Schritt 2 von „Zugang je Modul“, Auftrag des Nutzers 16.12.2026):** Modulhilfe `\PraxisherzGdt` (**core_api 9**):

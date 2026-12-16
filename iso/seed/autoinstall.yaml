@@ -69,7 +69,8 @@ autoinstall:
       RestartSec=120
       StandardInput=tty
       StandardOutput=tty
-      StandardError=journal+console
+      # Fehler und Warnungen direkt auf die erste Konsole (über das Protokoll kamen sie erst nach der Rückfrage an und verdeckten sie).
+      StandardError=tty
       TTYPath=/dev/tty1
       TTYReset=yes
       TTYVTDisallocate=yes
