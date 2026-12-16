@@ -63,6 +63,7 @@ virt-customize -a vm.qcow2 \
   --run-command 'sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"de\"/" /etc/default/keyboard' \
   --run-command 'grep -q "praxisherz" /etc/hosts || printf "127.0.1.1 praxisherz\n" >> /etc/hosts' \
   --run-command 'systemctl enable praxisherz-erststart.service' \
+  --run-command 'for f in /etc/default/grub /etc/default/grub.d/*.cfg; do [ -f "$f" ] && sed -i -E "s/ ?console=ttyS0[^ \"]*//g" "$f"; done; update-grub && sed -i -E "s/ console=ttyS0[^ ]*//g" /boot/grub/grub.cfg && ! grep -q console=ttyS0 /boot/grub/grub.cfg' \
   --run-command 'cloud-init clean --logs || true' \
   --run-command 'rm -f /etc/ssh/ssh_host_*' \
   --truncate /etc/machine-id

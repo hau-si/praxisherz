@@ -54,6 +54,10 @@ class Dateien(unittest.TestCase):
         s = (VM / 'bauen.sh').read_text()
         self.assertEqual(subprocess.run(['bash', '-n', str(VM / 'bauen.sh')]).returncode, 0)
         # Jede VM bekommt beim ersten Start eigene Kennungen; ohne Signaturprüfung nur außerhalb von GitHub.
+        # Ohne serielle Konsole: Das Cloud-Abbild schreibt sonst auf ttyS0, und ohne serielle Schnittstelle (OVA) startet die VM
+        # in VirtualBox/VMware extrem langsam oder hängt (Meldung des Nutzers 16.12.2026, Start bei 434 s, „Starting systemd-journald“).
+        self.assertIn('console=ttyS0', s)
+        self.assertIn('update-grub', s)
         for teil in ('--truncate /etc/machine-id', 'rm -f /etc/ssh/ssh_host_*', 'passwd -l praxisadmin', 'gpgv', '[ -z "${GITHUB_ACTIONS:-}" ]'):
             self.assertIn(teil, s)
 

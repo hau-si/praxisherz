@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.342
+
+- **Fertige VM (OVA) blieb beim Start hängen** (Meldung des Nutzers 16.12.2026: OVA mit 8 GB, Start erst bei 434 s, steht bei „Starting systemd-journald.service“): Das Ubuntu-Cloud-Abbild startet mit `console=ttyS0`; die OVA hat keine serielle Schnittstelle, VirtualBox/VMware werden dadurch extrem langsam oder hängen. `vm/bauen.sh` entfernt `console=ttyS0` aus den Grub-Einstellungen, ruft `update-grub` und bricht ab, wenn es danach noch in `grub.cfg` steht. Test `vm/tests/test_vm.py`. **Das Abbild wurde hier nicht gebaut und nicht gestartet** (Ubuntu-Cloud-Abbilder sind aus der Sitzung nicht erreichbar); neue Abbilder entstehen mit dem Workflow „VM“ aus `main`.
+
 ## 0.22.0-beta.341
 
 - **„Akte öffnen“ hing nach mehreren schnellen Klicks** (Meldung des Nutzers 16.12.2026: die Aufrufdatei blieb in `C:\Praxisherz\GDT` liegen, weitere Aufrufe wirkten nicht, bis sie von Hand gelöscht wurde). **Agent 2.10.5:** liegt die vorige Aufrufdatei noch da, entfernt er sie zuerst (bis zu 1 s Versuche, falls T2med sie gerade geöffnet hat), wartet 0,5 s und legt die neue an – überschrieben bemerkte T2med die neue offenbar nicht. Zusätzlich räumt er Aufrufdateien weg, die länger als 30 s liegen (sonst öffnete T2med später noch einen alten Patienten). Beides steht im Protokoll des Agents (`starter.log`). Ergebnisdateien für T2med (`T2MD….gdt`) bleiben unberührt. Test `TestGDTAufrufHaengt`. Nicht unter Windows, nicht mit T2med, nicht auf der VM geprüft.
