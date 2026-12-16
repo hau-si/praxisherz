@@ -83,6 +83,16 @@ final class Ki {
     public static function zusammenAn(?\PraxisherzModul $k = null): bool { return self::zustand($k)['zusammen']; }
     public static function umwandelnAn(?\PraxisherzModul $k = null): bool { return self::zustand($k)['umwandeln']; }
 
+    /** Hängt an die Anweisung, wenn der Name mitgeht (hebt „Nennen Sie keine Namen“ der Vorgabe auf). */
+    public const NAME_ERLAUBT = 'Der Name des Anrufers darf in der Zusammenfassung stehen.';
+
+    /** Vor- und Nachname des Anrufers aus dem Anliegen (KI-Text oder Whisper), ohne Platzhalter wie „(Aufnahme anhören)“. */
+    public static function anrufer(array $v): string {
+        $d = (array)($v['daten'] ?? []);
+        $w = static fn(string $f): string => is_scalar($d[$f] ?? null) && !in_array(trim((string)$d[$f]), ['', 'unbekannt', Vorgaenge::OHNE_TEXT], true) ? trim((string)$d[$f]) : '';
+        return mb_substr(trim($w('vorname') . ' ' . $w('nachname')), 0, 120);
+    }
+
     public static function prompt(array $e): string { return trim((string)$e['prompt']) !== '' ? (string)$e['prompt'] : self::PROMPT; }
 
     /** Formular speichern: je Aufgabe ein Anbieter der Basis ('' = aus). Externe nur mit Zustimmung hier (bei neuem externen Anbieter erneut). Liefert die Meldung. */
@@ -205,8 +215,14 @@ final class Ki {
         $teile = self::teile($v, $ton);
         if (!$teile) throw new \InvalidArgumentException('Zu diesem Anliegen gibt es noch keinen Text und keine Aufnahme (Whisper arbeitet vielleicht noch).');
         $zeilen = ['Art laut Telefonmenü: ' . $typ];
+        // Name des Anrufers nur mit der Einstellung „namen“ (Wunsch des Nutzers 16.12.2026: darf auch in die Zusammenfassung)
+        $anweisung = self::prompt($e);
+        if ($e['namen'] && ($name = self::anrufer($v)) !== '') {
+            $zeilen[] = 'Name des Anrufers: ' . $name;
+            $anweisung .= "\n" . self::NAME_ERLAUBT;
+        }
         foreach ($teile as $t) $zeilen[] = $t['label'] . ': ' . ($t['art'] === 'ton' ? self::umwandeln($k, $e, $t['datei']) : $t['text']);
-        $antwort = trim($k->kiWarten($k->kiText($e['zusammen'], self::prompt($e), implode("\n", $zeilen), ['modell' => self::modell($k, $e['zusammen'], $e['modell_text'], 'kurz')]), self::ZEIT));
+        $antwort = trim($k->kiWarten($k->kiText($e['zusammen'], $anweisung, implode("\n", $zeilen), ['modell' => self::modell($k, $e['zusammen'], $e['modell_text'], 'kurz')]), self::ZEIT));
         Vorgaenge::kommentieren($k, $id, mb_substr($antwort, 0, 1900), 'ki', 'KI');
         return $antwort;
     }

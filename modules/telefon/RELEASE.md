@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.121
+
+- **Name des Anrufers auch in der Zusammenfassung** (Wunsch des Nutzers 16.12.2026): Ist „Name des Anrufers mit in Text umwandeln“ an, bekommt die KI-Zusammenfassung die Zeile „Name des Anrufers: …“ (`Ki::anrufer`, aus KI-Text oder Whisper, nie „(Aufnahme anhören)“), und an die Anweisung hängt `Ki::NAME_ERLAUBT` (hebt „Nennen Sie keine Namen“ der Vorgabe auf). Ohne die Einstellung wie bisher ohne Namen. Test `tests/ki.php`. Nicht mit echtem KI-Dienst geprüft.
+
 ## 0.1.0-beta.120
 
 - **Patient automatisch zuordnen** (Wunsch des Nutzers 16.12.2026; keine Entwürfe gezeigt): `Verzeichnis::zuordnen` – passt genau ein Patient sicher (zwei Merkmale) oder überhaupt nur einer über Rückruf-/Anrufernummer oder Name, gilt er von selbst („automatisch zugeordnet“ an der Karte); sonst höchstens `VORSCHLAEGE` = 3 Vorschläge zum Wählen; bei mehr nur die Suche im Telefonbuch. „(Aufnahme anhören)“ zählt nie als Name (`Verzeichnis::zumAnliegen`, `Vorgaenge::OHNE_TEXT`; vorher wurde es beim einfachen Ablauf sogar in Vor- und Nachname geteilt). Der Akteneintrag ohne Aufruf aus der Akte verlangt weiter zwei Merkmale.
