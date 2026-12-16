@@ -686,7 +686,16 @@ final class Ansicht {
             . '<li><code>https://fragebogen.…/einrichten</code> öffnen, den Code eingeben. Die Seite zeigt Adresse und Verbindungsschlüssel – beides hier eintragen.</li></ol>'
             . self::form('briefkasten', [], 'fb-raster') . '<label>Adresse<input name="url" required placeholder="https://fragebogen.praxis-beispiel.example.org" value="' . fb_h(Postfach::adresse()) . '"></label>'
             . '<label>Verbindungsschlüssel<input name="schluessel" autocomplete="off" placeholder="' . (Postfach::eingerichtet() ? 'leer lassen = unverändert' : '64 Zeichen') . '"></label>'
-            . '<div><button class="primary">Speichern und prüfen</button></div></form></details></section>';
+            . '<div><button class="primary">Speichern und prüfen</button></div></form></details>';
+        $r = Postfach::rechtliches();
+        $o .= '<details class="how" id="rechtliches"' . ($r['datenschutz'] === '' || $r['impressum'] === '' ? ' open' : '') . '><summary>Datenschutz und Impressum '
+            . ($r['datenschutz'] !== '' && $r['impressum'] !== '' ? self::tag('verlinkt', 'ok') : self::tag('fehlt', 'warn')) . '</summary>'
+            . '<p class="muted klein">Unten auf jeder Seite des Briefkastens (Fragebogen am Handy, Bewertung, Startseite) stehen Links zur Datenschutzerklärung und zum Impressum der Praxis. '
+            . 'Am Tablet im Wartezimmer stehen dort keine Links, sondern „Hinweise zum Datenschutz erhalten Sie an der Anmeldung.“ Die Adressen gehen mit dem nächsten Abgleich an den Briefkasten.</p>'
+            . self::form('briefkasten-rechtliches', [], 'fb-raster')
+            . '<label>Datenschutzerklärung<input name="datenschutz" type="url" maxlength="300" placeholder="https://praxis-beispiel.example.org/datenschutz/" value="' . fb_h($r['datenschutz']) . '"></label>'
+            . '<label>Impressum<input name="impressum" type="url" maxlength="300" placeholder="https://praxis-beispiel.example.org/impressum/" value="' . fb_h($r['impressum']) . '"></label>'
+            . '<div><button class="primary">Speichern</button></div></form></details></section>';
         $o .= self::tabletsKarte($k, $q);
         $o .= '<section class="card" id="schutz">' . self::form('einstellungen') . '<h2>Schutz und Zeiten</h2><fieldset><legend>Zweiter Schutz neben dem Link</legend>';
         foreach (Einladungen::FAKTOREN as $f => $t) $o .= '<label class="fb-check"><input type="radio" name="faktor" value="' . $f . '"' . ($e['faktor'] === $f ? ' checked' : '') . '> ' . fb_h($t) . '</label>';

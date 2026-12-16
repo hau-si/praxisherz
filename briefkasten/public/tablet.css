@@ -31,3 +31,4 @@ body.bewertung .schloss{margin-top:0}
 body.bewertung .status{color:var(--grau)}
 @media (max-width:380px){.bw-gesichter{grid-template-columns:repeat(2,1fr)}}
 @media (min-width:700px){body.bewertung main{max-width:40rem}.bw-bild{font-size:3.4rem}.bw-wort{font-size:1rem}}
+body.tablet footer.rechtliches{text-align:center;font-size:.8em;opacity:.8;padding:.5em 1em 1em;color:inherit}

@@ -188,6 +188,18 @@ check(!$s['ok'] && str_contains($s['meldung'], 'Verbindungsschlüssel'), 'falsch
 Postfach::einrichten($k, $url, $geheim);
 check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Abgleich ohne Inhalt');
 check(Speicher::wert('bk_schluessel') !== '' && !str_contains(Speicher::wert('bk_schluessel'), $geheim), 'Verbindungsschlüssel nur verschlüsselt gespeichert');
+// Datenschutz und Impressum der Praxis für die Fußzeile des Briefkastens
+foreach (['http://praxis.example.org/ds', 'https://a@praxis.example.org/', 'https://praxis.example.org/"x'] as $falsch) {
+    try { Postfach::rechtlichesSpeichern(['datenschutz' => $falsch]); check(false, 'ungültiger Link angenommen: ' . $falsch); } catch (InvalidArgumentException) {}
+}
+Postfach::rechtlichesSpeichern(['datenschutz' => 'praxis.example.org/datenschutz/', 'impressum' => 'https://praxis.example.org/impressum/']);
+check(Postfach::rechtliches() === ['datenschutz' => 'https://praxis.example.org/datenschutz/', 'impressum' => 'https://praxis.example.org/impressum/'], 'Links gespeichert');
+check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Abgleich mit Links');
+$bkDb = new PDO('sqlite:' . "$dir/bk/daten/briefkasten.sqlite");
+check($bkDb->query('SELECT datenschutz || " " || impressum FROM rechtliches')->fetchColumn() === 'https://praxis.example.org/datenschutz/ https://praxis.example.org/impressum/', 'Links im Briefkasten');
+$kopfOk = ['content-security-policy' => "default-src 'none'; script-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'"];
+$seiteMit = static fn(string $zusatz) => Pruefung::seite(['kopf' => $kopfOk, 'text' => '<main></main><script src="/formular.js?v=1" defer></script>' . Pruefung::fuss(Postfach::rechtliches()) . $zusatz], '', 'f')['fehler'];
+check($seiteMit('') === [] && $seiteMit('<a href="https://boese.example.org/">x</a>') !== [], 'Prüfung: nur die eingestellte Fußzeile darf Links haben');
 
 // ---- Echtheitsprüfung des Briefkastens ----------------------------------------------------------------------------------------
 check(Pruefung::stand() === null && Pruefung::faellig(), 'noch nie geprüft, also fällig');

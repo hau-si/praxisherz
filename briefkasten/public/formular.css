@@ -60,3 +60,6 @@ main[dir=rtl] .schrift{float:left;margin:-.2rem .8rem .4rem 0}
 .sprachen .sprache[aria-pressed=true]{border-color:var(--gruen);background:var(--sanft)}
 main[dir=rtl] .option{text-align:right}
 main[dir=rtl] .schloss::before{content:""}
+/* Fußzeile: Datenschutz und Impressum der Praxis */
+footer.rechtliches{max-width:34rem;margin:0 auto;padding:.8rem 1.25rem 1.4rem;text-align:center;font-size:.85rem;color:var(--grau)}
+footer.rechtliches a{color:var(--grau);text-decoration:underline;text-underline-offset:2px;padding:.3rem .2rem}

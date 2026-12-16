@@ -769,7 +769,12 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, auswahl: auswahl, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe};
   }
+  /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
+  function fussTablet() {
+    var f = document.querySelector('footer.rechtliches[data-tablet-text]');
+    if (f && tabletLesen()) f.textContent = f.getAttribute('data-tablet-text');
+  }
   if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', fussTablet); document.addEventListener('DOMContentLoaded', start); } else { fussTablet(); start(); }
   }
 })();

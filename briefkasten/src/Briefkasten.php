@@ -59,6 +59,7 @@ final class Briefkasten {
         if (!in_array('bw', $spalten, true)) $this->pdo->exec('ALTER TABLE tablets ADD COLUMN bw TEXT NOT NULL DEFAULT \'\'');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS umfrage (nr INTEGER PRIMARY KEY CHECK (nr = 1), inhalt TEXT NOT NULL, schluessel TEXT NOT NULL)');
         $this->pdo->exec('CREATE TABLE IF NOT EXISTS bewertungen (id INTEGER PRIMARY KEY AUTOINCREMENT, paket TEXT NOT NULL, tag INTEGER NOT NULL)');
+        $this->pdo->exec('CREATE TABLE IF NOT EXISTS rechtliches (nr INTEGER PRIMARY KEY CHECK (nr = 1), datenschutz TEXT NOT NULL, impressum TEXT NOT NULL)');
     }
 
     // ---- Bremse (Adressen nur als gekürzter Prüfwert mit geheimem Salz) ------------------------------------------------------
@@ -151,6 +152,7 @@ final class Briefkasten {
             }
             $this->tabletsAbgleichen($d, $jetzt);
             $this->umfrageAbgleichen($d);
+            $this->rechtlichesAbgleichen($d);
             $this->aufraeumen($jetzt);
             $this->pdo->commit();
         } catch (\Throwable $t) {
@@ -248,6 +250,36 @@ final class Briefkasten {
         $alt = $this->pdo->query('SELECT inhalt, schluessel FROM umfrage WHERE nr = 1')->fetch();
         if ($alt && $alt['inhalt'] === $json && $alt['schluessel'] === $schluessel) return;
         $this->pdo->prepare('INSERT OR REPLACE INTO umfrage (nr, inhalt, schluessel) VALUES (1, ?, ?)')->execute([$json, $schluessel]);
+    }
+
+    /** Höchstlänge einer Adresse für Datenschutz oder Impressum. */
+    public const LINK_MAX = 300;
+
+    /** Adresse für Datenschutz oder Impressum: leer oder https://… ohne Zugangsdaten (sonst Fehler). */
+    public static function linkPruefen(mixed $url): string {
+        $url = trim(is_string($url) ? $url : '');
+        if ($url === '') return '';
+        $t = parse_url($url);
+        if (strlen($url) > self::LINK_MAX || !is_array($t) || strtolower((string)($t['scheme'] ?? '')) !== 'https' || (string)($t['host'] ?? '') === '' || isset($t['user']) || isset($t['pass'])
+            || preg_match('/[\s"<>\\\\]/', $url)) throw new Fehler('Adresse für Datenschutz oder Impressum ungültig.');
+        return $url;
+    }
+
+    /** Links zu Datenschutzerklärung und Impressum der Praxis (kommen mit jedem Abgleich; fehlt der Schlüssel, bleibt der alte Stand). */
+    private function rechtlichesAbgleichen(array $d): void {
+        if (!array_key_exists('rechtliches', $d)) return;
+        $r = is_array($d['rechtliches']) ? $d['rechtliches'] : [];
+        $ds = self::linkPruefen($r['datenschutz'] ?? '');
+        $im = self::linkPruefen($r['impressum'] ?? '');
+        $alt = $this->rechtliches();
+        if ($alt['datenschutz'] === $ds && $alt['impressum'] === $im) return;
+        $this->pdo->prepare('INSERT OR REPLACE INTO rechtliches (nr, datenschutz, impressum) VALUES (1, ?, ?)')->execute([$ds, $im]);
+    }
+
+    /** @return array{datenschutz:string, impressum:string} */
+    public function rechtliches(): array {
+        $z = $this->pdo->query('SELECT datenschutz, impressum FROM rechtliches WHERE nr = 1')->fetch();
+        return ['datenschutz' => $z ? (string)$z['datenschutz'] : '', 'impressum' => $z ? (string)$z['impressum'] : ''];
     }
 
     /** @return array{inhalt:array, schluessel:string}|null */

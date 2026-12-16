@@ -35,6 +35,31 @@ final class Postfach {
         if ($schluessel !== '') Speicher::setzen('bk_schluessel', $k->verschluesseln($schluessel, 'briefkasten'));
     }
 
+    /**
+     * Links zu Datenschutzerklärung und Impressum der Praxis für die Fußzeile des Briefkastens (gehen mit jedem Abgleich hinaus).
+     * @return array{datenschutz:string, impressum:string}
+     */
+    public static function rechtliches(): array {
+        $d = json_decode(Speicher::wert('bk_rechtliches'), true);
+        return ['datenschutz' => is_array($d) ? (string)($d['datenschutz'] ?? '') : '', 'impressum' => is_array($d) ? (string)($d['impressum'] ?? '') : ''];
+    }
+
+    /** Leer oder https://… (höchstens 300 Zeichen, ohne Zugangsdaten); gleiche Regel wie Briefkasten::linkPruefen. */
+    public static function linkPruefen(string $url, string $was): string {
+        $url = trim($url);
+        if ($url === '') return '';
+        if (!preg_match('#^[a-z]+://#i', $url)) $url = 'https://' . $url;
+        $t = parse_url($url);
+        if (strlen($url) > 300 || !is_array($t) || strtolower((string)($t['scheme'] ?? '')) !== 'https' || (string)($t['host'] ?? '') === '' || isset($t['user']) || isset($t['pass'])
+            || preg_match('/[\s"<>\\\\]/', $url)) throw new \InvalidArgumentException('Bitte für ' . $was . ' eine Adresse mit https:// eintragen, z. B. https://praxis-beispiel.example.org/' . strtolower($was) . '/');
+        return $url;
+    }
+
+    public static function rechtlichesSpeichern(array $post): void {
+        $r = ['datenschutz' => self::linkPruefen((string)($post['datenschutz'] ?? ''), 'Datenschutz'), 'impressum' => self::linkPruefen((string)($post['impressum'] ?? ''), 'Impressum')];
+        Speicher::setzen('bk_rechtliches', (string)json_encode($r, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    }
+
     public static function trennen(): void {
         Speicher::setzen('bk_url', '');
         Speicher::setzen('bk_schluessel', '');
