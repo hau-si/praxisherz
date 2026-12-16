@@ -274,6 +274,35 @@ Dokumente::setzen($idScan, ['status' => 'lesen']);
 Ki::lauf($k);
 check(Dokumente::eins($idScan)['p_stand'] === 'gefunden' && Dokumente::eins($idScan)['p_pid'] === 'p-4711', 'nach dem Lesen in T2med gefunden');
 
+// --- Patientennummer aus dem Telefonbuch (Datei des Moduls Telefon im Austauschordner, nur Prüfwerte) ---
+require_once dirname(__DIR__, 2) . '/telefon/src/Buchindex.php';
+foreach ([['von Muster-Probe', 'José Peter', '1980-02-29'], ['Müßig', 'Jörg', '1999-12-31'], ['', 'Max', '1970-04-01'], ['Mustermann', '', 'kein Datum']] as [$n, $v, $g]) {
+    check(PraxisherzDokumente\Telefonbuch::norm("$n $v") === PraxisherzTelefon\Buchindex::norm("$n $v") && PraxisherzDokumente\Telefonbuch::schluessel($n, $g) === PraxisherzTelefon\Buchindex::schluessel($n, $g)
+        && PraxisherzDokumente\Telefonbuch::vor($v) === PraxisherzTelefon\Buchindex::vor($v), "Prüfwerte gleich wie im Modul Telefon: $n");
+}
+mkdir("$dir/fax/telefonbuch", 0700, true);
+$ix = new PDO("sqlite:$dir/fax/telefonbuch/index.sqlite");
+$ix->exec('CREATE TABLE p (k TEXT NOT NULL, v TEXT NOT NULL, n TEXT NOT NULL)');
+foreach ([['Beispiel', 'Lena', '2001-05-05', '501'], ['Beispiel', 'Lara', '2001-05-05', '502'], ['Probe', 'Erika', '1960-01-01', '601'], ['Probe', 'Erika', '1960-01-01', '602'], ['von Muster', 'Jonas', '1990-03-03', '701']] as [$n, $v, $g, $nr]) {
+    foreach (PraxisherzTelefon\Buchindex::schluessel($n, $g) as $kk) $ix->prepare('INSERT INTO p VALUES (?, ?, ?)')->execute([$kk, PraxisherzTelefon\Buchindex::vor($v), $nr]);
+}
+$ix = null;
+check(PraxisherzDokumente\Telefonbuch::nummer('Beispiel', 'Lena', '2001-05-05') === '501' && PraxisherzDokumente\Telefonbuch::nummer('Beispiel', 'Lara Marie', '2001-05-05') === '502', 'Zwillinge über den Vornamen getrennt');
+check(PraxisherzDokumente\Telefonbuch::nummer('Probe', 'Erika', '1960-01-01') === '' && PraxisherzDokumente\Telefonbuch::nummer('Beispiel', '', '2001-05-05') === '' && PraxisherzDokumente\Telefonbuch::nummer('Beispiel', 'Lena', '2001-05-06') === '', 'mehrdeutig, ohne Vorname oder anderes Datum: keine Nummer');
+check(PraxisherzDokumente\Telefonbuch::nummer('Muster', 'Jonas', '1990-03-03') === '701' && PraxisherzDokumente\Telefonbuch::nummer('VON MUSTER', 'jonas', '1990-03-03') === '701', 'Namensvorsatz und Schreibweise');
+$idTb = Dokumente::anlegen('upload', dk_text_pdf([['Befundbericht Telefonbuch-Probe 2026']]), 'tb.pdf');
+Dokumente::patientSpeichern($idTb, ['nachname' => 'Beispiel', 'vorname' => 'Lena', 'geburtsdatum' => '05.05.2001'], 'Anna Muster');
+check(Dokumente::eins($idTb)['p_nummer'] === '501' && Dokumente::eins($idTb)['p_stand'] === 'hand', 'von Hand eingetragen: Nummer aus dem Telefonbuch ergänzt');
+Dokumente::patientSpeichern($idTb, ['nachname' => 'Probe', 'vorname' => 'Erika', 'geburtsdatum' => '01.01.1960'], 'Anna Muster');
+check(Dokumente::eins($idTb)['p_nummer'] === '', 'mehrdeutig: keine Nummer');
+Dokumente::setzen($idTb, ['p_stand' => 'ki', 'p_nachname' => 'Beispiel', 'p_vorname' => 'Lara', 'p_geb' => '2001-05-05', 'p_nummer' => '']);
+$fhir->treffer = [];
+check(Akte::zuordnen($k, $idTb) === 'unbekannt' && Dokumente::eins($idTb)['p_nummer'] === '502', 'Suche ergänzt die Nummer vor T2med');
+unlink("$dir/fax/telefonbuch/index.sqlite");
+Dokumente::setzen($idTb, ['status' => 'papierkorb']);
+Dokumente::loeschen($idTb);
+$fhir->treffer = [$max];
+
 // --- Vidieren: Dringendes liegt von selbst bei den Ärzten, Vorlage an eine Person, Vermerk ---
 check(array_column(Dokumente::aerzte($personen), 'login') === ['erika', 'hans'], 'wer vidieren darf');
 $zuVidieren = array_column(Dokumente::liste('vidieren', '', 'erika'), 'id');

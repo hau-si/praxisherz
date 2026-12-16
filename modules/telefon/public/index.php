@@ -268,6 +268,8 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
+        // Patientennummern für das Modul Dokumente nachziehen, wenn sich das Telefonbuch geändert hat (nur Prüfwerte, siehe Buchindex).
+        try { PraxisherzTelefon\Buchindex::aktualisieren(); } catch (Throwable $e) { error_log('telefon: Telefonbuch für Dokumente nicht geschrieben: ' . get_class($e)); }
         // Warteschlange: Nach der Anmeldung meldet sich ein Telefon wieder an, das das Abmelden am PC abgemeldet hat; „abmelden“ sagt der Basis,
         // wohin sie beim Abmelden melden soll (nur mit Recht, eingeschalteter Einstellung und eigenem Telefon).
         $zusatz = [];

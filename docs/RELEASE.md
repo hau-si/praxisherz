@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.335
+
+- Beschreibung der Datei `telefonbuch/index.sqlite` im Austauschordner `dokumente_telefon` (`docs/MODUL-SCHNITTSTELLE.md`) und Eintrag unter „Neu in Praxisherz“ zur Patientennummer aus dem Telefonbuch (Telefon beta.119, Dokumente beta.23).
+
 ## 0.22.0-beta.334
 
 - **Import der GDT-Gerätedatei in T2med scheiterte mit „'gruppe': size must be between 0 and 16“** (Meldung des Nutzers 16.12.2026 bei Dokumente): Die eigene Gerätegruppe aus beta.332 war der ganze Gerätename. Jetzt „Praxisherz “ + Kürzel des Geräts (z. B. „Praxisherz PHDK“, höchstens 15 Zeichen, je Gerät eindeutig; Test). Import in T2med weiter nicht geprüft.

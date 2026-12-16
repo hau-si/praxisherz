@@ -31,6 +31,8 @@ final class Akte {
 
     /** Patienten des Dokuments in T2med suchen und den Stand merken. Liefert den neuen Stand (gefunden | mehrdeutig | unbekannt). */
     public static function zuordnen(\PraxisherzModul $k, int $id, string $wer = ''): string {
+        // Patientennummer aus dem Telefonbuch, wenn Name und Geburtsdatum eindeutig passen (für GDT nötig, bei FHIR engt sie die Suche ein).
+        Telefonbuch::ergaenzen($id);
         $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $grund = self::hindernis($k);
         if ($grund !== '') throw new \RuntimeException($grund);

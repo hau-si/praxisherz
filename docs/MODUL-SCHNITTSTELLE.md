@@ -509,6 +509,14 @@ früheren Modul Fax). Das Modul Dokumente legt Sendeaufträge ab, der Faxdienst 
 empfangene Faxe nach `empfang/` (`<name>.pdf`, zuletzt `<name>.json`). Das vollständige Format steht in
 `modules/telefon/docs/AUSTAUSCH-FAX.md`. Den früheren Ordner `dokumente_fax` gibt es nicht mehr.
 
+**Patientennummer aus dem Telefonbuch** (Telefon 0.1.0-beta.119, Dokumente 0.1.0-beta.23): Telefon schreibt `telefonbuch/index.sqlite`
+(0660) neu, wenn sich das Telefonbuch geändert hat (beim Abruf der Hinweise und nach dem Update). Tabelle `p (k, v, n)`: `k` = SHA-256 über
+`praxisherz-telefonbuch-v1|n|<Nachname>|<JJJJ-MM-TT>` (Nachname kleingeschrieben, Umlaute als ae/oe/ue/ss, nur a–z; je Patient der ganze
+Nachname und – wenn anders – sein letztes Wort), `v` = SHA-256 über `praxisherz-telefonbuch-v1|v|<erstes Wort des Vornamens>`, `n` =
+Patientennummer ohne führende Nullen. Nur Patienten mit Nummer, Vorname und Geburtsdatum; keine Namen, keine Telefonnummern. Dokumente
+übernimmt eine Nummer nur, wenn Nachname, Vorname und Geburtsdatum genau eine Nummer ergeben (`PraxisherzDokumente\Telefonbuch`, gleich
+`PraxisherzTelefon\Buchindex`, Test).
+
 ## KI-Anbieter der Basis (Verbindung `ki`, ab `core_api = "7"`)
 
 Die Zugänge zu KI-Diensten liegen nur in der Basis (Einrichtung → Verbindungen → KI-Anbieter). Ein Modul mit der Verbindung `ki` bekommt in

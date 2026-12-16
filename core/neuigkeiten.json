@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.335",
+    "punkte": [
+      {
+        "titel": "Patientennummer aus dem Telefonbuch",
+        "text": "Erkennt die KI in einem Dokument einen Patienten, sucht Praxisherz Name, Vorname und Geburtsdatum im Telefonbuch. Passt genau ein Patient, steht seine Patientennummer gleich am Dokument – so geht es über GDT ohne Nachtragen in T2med.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.333",
     "punkte": [
       {

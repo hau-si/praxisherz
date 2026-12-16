@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.119
+
+- **Telefonbuch für das Modul Dokumente** (Wunsch des Nutzers 16.12.2026): `Buchindex::aktualisieren` schreibt bei jeder Änderung des Telefonbuchs (geprüft beim Abruf der Hinweise und nach dem Update) `telefonbuch/index.sqlite` in den Austauschordner `dokumente_telefon` – je Patient nur SHA-256-Prüfwerte von Nachname + Geburtsdatum und Vorname, dazu die Patientennummer; keine Namen, keine Telefonnummern. Ohne Modul Dokumente nichts. Format in `docs/MODUL-SCHNITTSTELLE.md`. Test `tests/telefonbuch.php`. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.118
 
 - **Modell je Aufgabe bei IONOS vorbelegt** (Wahl des Nutzers 16.12.2026: ein IONOS-Eintrag, Modell je Aufgabe): Bleibt ein Modellfeld leer und ist der gewählte Anbieter IONOS, nimmt das Telefon die Empfehlung der Basis – Zusammenfassen Mistral Small 24B, Umwandeln und Verstehen Whisper large v3, Gespräch mit der KI Mistral Small 24B (`Ki::modell`, `kzf_live.modell`/`EMPFEHLUNG`, gleich `PraxisherzModul::KI_EMPFEHLUNG`, Test). Die Modellfelder bieten die IONOS-Modelle zur Auswahl. Nicht gegen echtes IONOS, nicht mit echtem Anruf geprüft.

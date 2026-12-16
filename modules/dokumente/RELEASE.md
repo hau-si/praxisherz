@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.23
+
+- **Patientennummer aus dem Telefonbuch** (Wunsch des Nutzers 16.12.2026: für den GDT-Weg braucht T2med die Patientennummer): Erkennt die KI einen Patienten oder trägt jemand ihn von Hand ohne Nummer ein, sucht `Telefonbuch::ergaenzen` Nachname, Vorname (erstes Wort) und Geburtsdatum in der Datei des Moduls Telefon im Austauschordner `dokumente_telefon` (nur Prüfwerte). Genau eine Nummer ⇒ eingetragen und vermerkt; mehrere (z. B. gleiche Namen), kein Vorname oder kein Treffer ⇒ nichts. Läuft in `Akte::zuordnen` vor der Suche in T2med (auch für eArztbriefe) und nach dem Eintragen von Hand. Auf dem FHIR-Weg sucht Praxisherz weiter über die Anmeldung ohne Aufruf (Device Flow) direkt in T2med; die Nummer engt die Suche dann ein. Dienste `praxisherz-dokumente-ki` und `-post` dürfen den Austauschordner lesen. Test `tests/dokumente.php`. Nicht mit echtem Telefonbuch, T2med oder auf der VM geprüft.
+
 ## 0.1.0-beta.22
 
 - **Modell bei IONOS vorbelegt** (Wahl des Nutzers 16.12.2026): Bleibt das Modellfeld unter Einstellungen → KI leer und ist IONOS gewählt, liest Llama 3.3 70B die Dokumente (genauer bei langen Arztbriefen; `Ki::modell`, Empfehlung der Basis). Das Feld bietet die IONOS-Modelle zur Auswahl. Nicht gegen echtes IONOS geprüft.

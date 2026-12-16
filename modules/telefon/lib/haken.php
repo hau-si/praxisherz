@@ -14,6 +14,7 @@ try {
         if (Anlage::eingerichtet() && (Anlage::laden()['kienzlefon']['aktiv'] ?? false) && Anlage::ttsBereit()) {
             try { Anlage::auftrag('erzeugen'); } catch (InvalidArgumentException) {}
         }
+        try { PraxisherzTelefon\Buchindex::aktualisieren(true); } catch (Throwable) { /* nächster Abruf der Hinweise holt es nach */ }
         echo "Telefon bereit.\n";
         exit(0);
     }
