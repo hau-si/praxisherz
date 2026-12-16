@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.38
+
+- **Knopf „Archiv des Patienten“** auf der Seite „Neue Untersuchung“, wenn ein Patient gewählt ist (`Ansicht::archivZiel`, auch für den Aufruf „Archiv“). Auf dem GDT-Weg gibt es dafür kein eigenes Gerät mehr, „Sono“ genügt (Wunsch des Nutzers 16.12.2026). Nicht mit T2med, nicht auf der VM geprüft.
+
 ## 0.1.0-beta.37
 
 - **GDT-Weg zu T2med:** Steht Sono auf GDT, öffnen die GDT-Geräte in T2med Sono mit dem Patienten (`Start::ausGdt`). Beim Abschließen geht der Befund (Text mit Diagnosen und Procedere als Zeilen, PDF als Anhang) als GDT-Ergebnis zurück (`Uebertragung::gdtSenden`). Diagnosen gehen bei GDT nur als Text, nicht als eigene Diagnose in T2med.

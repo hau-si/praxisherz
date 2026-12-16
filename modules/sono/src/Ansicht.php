@@ -150,11 +150,20 @@ final class Ansicht {
         return '<div id="so-phwahl" data-formular="' . ($imFormular ? '1' : '0') . '" data-neu="' . sono_h(self::u('/', ['neu' => 1])) . '"' . ($ablage !== '' ? ' data-ablage="' . sono_h($ablage) . '"' : '') . '></div>';
     }
 
+    /** Adresse „Archiv des Patienten“: neueste Untersuchung, links alle seine Untersuchungen (auch ohne Untersuchung die leere Liste). */
+    public static function archivZiel(array $p): string {
+        $p += ['nummer' => '', 'name' => '', 'geburtsdatum' => '', 'id' => 0];
+        $alle = array_values(array_filter(Studien::liste('alle', 1000), static fn(array $x): bool => Studien::gleicherPatient($x, $p)));
+        $q = (string)($p['nummer'] !== '' ? $p['nummer'] : $p['name']);
+        return $alle ? self::u('/', ['id' => $alle[0]['id'], 'bereich' => 'alle', 'q' => $q]) : self::u('/', ['bereich' => 'alle', 'q' => $q, 'liste' => 1, 'leer' => 1]);
+    }
+
     // ---- neue Untersuchung -------------------------------------------------------------------------------------------------------
     public static function neu(?array $patient, array $geraete, int $vorwahl, string $art = ''): string {
         $o = '';
         if ($patient) $o .= self::patientKarte($patient + ['quelle' => 't2med'], '<a class="button pk-knopf pk-weg pk-symbol" href="' . sono_h(self::u('/', ['neu' => 1])) . '" title="Patient entfernen" aria-label="Patient entfernen">' . self::ico('loeschen') . '</a>');
-        $o .= '<section class="card" id="so-neu"><h2>Neue Untersuchung</h2><form method="post" action="' . sono_h(self::u('/')) . '" class="stack">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anlegen">';
+        $o .= '<section class="card" id="so-neu"><div class="so-kartenkopf"><h2>Neue Untersuchung</h2>'
+            . ($patient ? '<a class="button secondary small mit-icon" id="so-archiv" href="' . sono_h(self::archivZiel($patient)) . '">' . self::ico('archiv') . 'Archiv des Patienten</a>' : '') . '</div><form method="post" action="' . sono_h(self::u('/')) . '" class="stack">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anlegen">';
         if ($patient) $o .= '<input type="hidden" name="kontext" value="' . sono_h((string)$patient['kontext']) . '">';
         else {
             $o .= '<p class="lead" data-so-handtext>Am einfachsten: den Patienten in T2med öffnen und dort „Sono“ anklicken – Name, Geburtsdatum und Patientennummer kommen dann von selbst. Sonst oben im Telefonbuch suchen oder von Hand eintragen:</p>'

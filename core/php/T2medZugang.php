@@ -18,6 +18,12 @@ final class T2medZugang {
     public const KUERZEL = ['kasse' => 'KA', 'signatur' => 'SG', 'fragebogen' => 'FB', 'fragebogen-scores' => 'FS', 'sono' => 'SO', 'sono-archiv' => 'SA',
         'sono-schnell-1' => 'S1', 'sono-schnell-2' => 'S2', 'sono-schnell-3' => 'S3', 'telefon' => 'TF', 'telefon-sms' => 'TS', 'dokumente' => 'DK'];
 
+    /**
+     * Einstiege ohne eigenes GDT-Gerät (Wunsch des Nutzers 16.12.2026): Akteneinträge des Telefons gehen ohne Auftrag über das Gerät
+     * „SMS an Patienten“ zurück, das Archiv des Patienten öffnet Sono vom Gerät „Sono“ aus (Knopf auf der Seite „Neue Untersuchung“).
+     */
+    public const OHNE_GERAET = ['telefon', 'sono-archiv'];
+
     /** Informationstyp in T2med (Feld eintragFachinformationstyp): 2 = Befund, 145 = Sonographie (aus Exporten von T2med abgelesen). */
     public const INFOTYP = ['sono' => 145];
     public const INFOTYP_VORGABE = 2;
@@ -78,12 +84,12 @@ final class T2medZugang {
     }
 
     /**
-     * GDT-Geräte eines Moduls: eines je Einstieg aus T2med, sonst eines für das Modul (nur Rückweg, z. B. Dokumente).
+     * GDT-Geräte eines Moduls: eines je Einstieg aus T2med (außer OHNE_GERAET), sonst eines für das Modul (nur Rückweg, z. B. Dokumente).
      * @return list<array{aktion:string,name:string,modul:string}>
      */
     public static function geraete(Modules $modules, string $mid): array {
         $out = [];
-        foreach ($modules->starters() as $s) if ($s['modul'] === $mid) $out[] = ['aktion' => $s['aktion'], 'name' => $s['label'], 'modul' => $mid];
+        foreach ($modules->starters() as $s) if ($s['modul'] === $mid && !in_array($s['aktion'], self::OHNE_GERAET, true)) $out[] = ['aktion' => $s['aktion'], 'name' => $s['label'], 'modul' => $mid];
         return $out ?: [['aktion' => $mid, 'name' => $modules->name($mid), 'modul' => $mid]];
     }
 

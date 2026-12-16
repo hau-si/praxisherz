@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.115
+
+- **Ein GDT-Gerät:** Akteneinträge ohne Aufruf gehen auf dem GDT-Weg über das Gerät „SMS an Patienten“ zurück (Wunsch des Nutzers 16.12.2026); das Gerät „Akteneintrag aus Telefon“ entfällt (braucht Basis 0.22.0-beta.326). Nicht mit T2med geprüft.
+
 ## 0.1.0-beta.114
 
 - **GDT-Weg zu T2med:** Steht Telefon auf GDT, öffnen die GDT-Geräte in T2med das Telefon mit dem Patienten (`Akte::ausGdt`). „In die Akte“ geht als GDT-Ergebnis zurück, mit Aufruf an den Auftrag, ohne Aufruf nach der Patientennummer des Anliegens.

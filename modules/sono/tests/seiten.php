@@ -167,6 +167,9 @@ $a = js(aufruf($dir, '/sono/start-einloesen', ALLE, 'mitarbeiter', $post(['code'
 check((int)db($dir)->query('SELECT COUNT(*) FROM studien')->fetchColumn() === $vorher + 1 && str_ends_with($a['ziel'] ?? '', 'id=' . $neu['id']), 'zweiter Klick legt nichts doppelt an');
 $a = js(aufruf($dir, '/sono/start-einloesen', ALLE, 'mitarbeiter', $post(['code' => $start('archiv', 'ctx-a', '815')])));
 check(str_contains($a['ziel'] ?? '', 'id=' . $neu['id']) && str_contains($a['ziel'], 'bereich=alle'), 'Archiv zeigt die Untersuchung des Patienten: ' . json_encode($a));
+$o = aufruf($dir, '/sono/?neu=1&kontext=ctx-a', ALLE);
+check(preg_match('/id="so-archiv" href="[^"]*id=' . $neu['id'] . '[^"]*bereich=alle/', $o) === 1 && str_contains($o, 'Archiv des Patienten'), 'Neue Untersuchung mit Knopf „Archiv des Patienten“');
+check(!str_contains(aufruf($dir, '/sono/?neu=1', ALLE), 'id="so-archiv"'), 'ohne Patient kein Archiv-Knopf');
 $a = js(aufruf($dir, '/sono/start-einloesen', 'befund', 'mitarbeiter', $post(['code' => $start('neu:echo', 'ctx-b', '816')])));
 check((int)db($dir)->query('SELECT COUNT(*) FROM studien')->fetchColumn() === $vorher + 1, 'Schnellstart ohne Recht „auftrag“ legt nichts an');
 db($dir)->exec('DELETE FROM studien WHERE id = ' . (int)$neu['id']);

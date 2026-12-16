@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.326
+
+- **Weniger GDT-Geräte (Wunsch des Nutzers 16.12.2026):** Für „Akteneintrag aus Telefon“ und „Sono: Archiv des Patienten“ gibt es kein eigenes GDT-Gerät mehr (`T2medZugang::OHNE_GERAET`). Akteneinträge des Telefons gehen ohne Auftrag über das Gerät „SMS an Patienten“ zurück (`T2MDPHTS.gdt`); das Archiv öffnet Sono vom Gerät „Sono“ aus. Die beiden Geräte können in T2med entfernt werden; die Aufrufe über FHIR bleiben.
+- Nicht mit T2med, nicht unter Windows, nicht auf der VM geprüft.
+
 ## 0.22.0-beta.325
 
 - **GDT ohne Auftrag an den richtigen PC (Wunsch des Nutzers 16.12.2026: in T2med „Annahme ohne Messauftrag“, Dokumente aus Praxisherz bei

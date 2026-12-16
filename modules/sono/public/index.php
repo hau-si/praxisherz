@@ -130,9 +130,7 @@ try {
         $id = (int)$s->fetchColumn();
         if ($p['ziel'] === 'archiv') {
             // Aufruf „Archiv“: die neueste Untersuchung dieses Patienten, links alle seine Untersuchungen
-            $alle = array_values(array_filter(Studien::liste('alle', 1000), static fn(array $x): bool => Studien::gleicherPatient($x, $p + ['id' => 0])));
-            $q = (string)($p['nummer'] !== '' ? $p['nummer'] : $p['name']);
-            $json(['patient' => $pat, 'ziel' => $alle ? Ansicht::u('/', ['id' => $alle[0]['id'], 'bereich' => 'alle', 'q' => $q]) : Ansicht::u('/', ['bereich' => 'alle', 'q' => $q, 'liste' => 1, 'leer' => 1])]);
+            $json(['patient' => $pat, 'ziel' => Ansicht::archivZiel($p)]);
         }
         if (str_starts_with($p['ziel'], 'neu:') && $r['auftrag']) {
             // Schnellstart: sofort auf die Warteliste des Geräts an diesem Arbeitsplatz; muss das Gerät gewählt werden, ist nur die Untersuchung vorgewählt

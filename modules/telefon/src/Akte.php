@@ -327,7 +327,7 @@ final class Akte {
             throw new \InvalidArgumentException('Der Patient ist im Telefonbuch nicht eindeutig. Bitte die Akte in T2med öffnen und „Akteneintrag aus Telefon“ klicken.');
         if (self::gdt($k)) {
             // Zugang „GDT“: als Ergebnis ohne Auftrag nach Patientennummer (an den PC, der als nächster fragt)
-            \PraxisherzGdt::senden($k, self::AKTION, ['nummer' => (string)$p['nummer'], 'nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt']],
+            \PraxisherzGdt::senden($k, Sms::AKTION, ['nummer' => (string)$p['nummer'], 'nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt']],
                 self::eintragText($text), '', 'Telefon', '', $jetzt);
             Vorgaenge::akteVermerken($k, $id, $jetzt);
             return;

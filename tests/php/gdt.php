@@ -119,4 +119,16 @@ function test_agent_ergebnisse(): void {
     Arbeitsplaetze::$anrufOrdner = null;
 }
 
+function test_geraete_zusammengelegt(): void {
+    // Echte Manifeste: Telefon hat nur das Gerät „SMS an Patienten“, Sono kein eigenes Gerät für das Archiv (Wunsch des Nutzers 16.12.2026).
+    $json = shell_exec(escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__, 2) . '/modules'));
+    $data = json_decode((string)$json, true);
+    $m = Praxisherz\Core\Modules::fromArray(array_values(array_filter($data['modules'], fn($x) => in_array($x['module']['id'], ['telefon', 'sono'], true))));
+    $a = static fn(string $mid) => array_column(T2medZugang::geraete($m, $mid), 'aktion');
+    check($a('telefon') === ['telefon-sms'], 'Telefon: nur SMS an Patienten: ' . implode(',', $a('telefon')));
+    check(in_array('sono', $a('sono'), true) && in_array('sono-schnell-1', $a('sono'), true) && !in_array('sono-archiv', $a('sono'), true), 'Sono ohne Archiv-Gerät');
+    check(T2medZugang::geraet($m, 'telefon') === null && T2medZugang::geraet($m, 'sono-archiv') === null, 'kein Gerät für die zusammengelegten Einstiege');
+    check(T2medZugang::kennungen('telefon-sms')['ergebnis'] === 'T2MDPHTS.gdt', 'Akteneinträge des Telefons gehen als T2MDPHTS.gdt zurück');
+}
+
 run_tests();
