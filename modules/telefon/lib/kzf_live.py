@@ -47,8 +47,8 @@ MAX_WORTMELDUNG = 800
 UNVERSTANDEN = 2                  # so oft „nicht verstanden“, dann Tastenmenü bzw. Abschluss
 ARTEN = ('rezept', 'ueberweisung', 'termin', 'rueckruf', 'sonstiges')
 TEXTE = {
-    'begruessung': ('Die KI meldet sich', 'Sie sprechen mit dem KI-Assistenten der Praxis. Bitte sagen Sie mir nach dieser Ansage kurz, worum es geht. '
-                    'Für das Tastenmenü drücken Sie jederzeit eine beliebige Taste.'),
+    'begruessung': ('Die KI meldet sich', 'Sie sprechen mit dem KI-Assistenten der Praxis, das Gespräch wird aufgezeichnet. Wenn Sie das nicht möchten, legen Sie bitte auf. '
+                    'Sagen Sie mir kurz, worum es geht, oder drücken Sie eine Taste für das Tastenmenü.'),
     'nochmal': ('Nicht verstanden', 'Das habe ich leider nicht verstanden. Bitte sagen Sie es noch einmal.'),
     'menue': ('Wechsel ins Tastenmenü', 'Ich leite Sie weiter in unser Tastenmenü.'),
     'aufnahme': ('Die KI antwortet nicht mehr', 'Vielen Dank. Ich habe Ihr Anliegen aufgenommen und gebe es an das Praxisteam weiter.'),

@@ -18,8 +18,8 @@ final class Live {
     public const MAX_TEXT = 600;
     public const MAX_ANWEISUNG = 2000;
     public const TEXTE = [
-        'begruessung' => ['Die KI meldet sich', 'Sie sprechen mit dem KI-Assistenten der Praxis. Bitte sagen Sie mir nach dieser Ansage kurz, worum es geht. '
-            . 'Für das Tastenmenü drücken Sie jederzeit eine beliebige Taste.'],
+        'begruessung' => ['Die KI meldet sich', 'Sie sprechen mit dem KI-Assistenten der Praxis, das Gespräch wird aufgezeichnet. Wenn Sie das nicht möchten, legen Sie bitte auf. '
+            . 'Sagen Sie mir kurz, worum es geht, oder drücken Sie eine Taste für das Tastenmenü.'],
         'nochmal' => ['Nicht verstanden', 'Das habe ich leider nicht verstanden. Bitte sagen Sie es noch einmal.'],
         'menue' => ['Wechsel ins Tastenmenü', 'Ich leite Sie weiter in unser Tastenmenü.'],
         'aufnahme' => ['Die KI antwortet nicht mehr', 'Vielen Dank. Ich habe Ihr Anliegen aufgenommen und gebe es an das Praxisteam weiter.'],
