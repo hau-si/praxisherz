@@ -52,6 +52,8 @@ $max = ['id' => 'p-4711', 'nummer' => '004711', 'vorname' => 'Max', 'nachname' =
 // --- Ressourcen für T2med: Aufbau wie in den anderen Modulen ---
 $r = Fhir::dokumentRessource('ctx-1', dk_text_pdf([['Test']]), 'Krankenhausbrief Klinikum Beispielstadt 08.12.2026', 1796000000);
 check($r['resourceType'] === 'DocumentReference' && ($r['content'][0]['attachment']['contentType'] ?? '') === 'application/pdf', 'DocumentReference');
+$r2 = Fhir::dokumentRessource('ctx-1', dk_text_pdf([['Test']]), 'FA Neurologie: Kopfschmerz', 1796000000);
+check($r2['description'] === 'FA Neurologie: Kopfschmerz' && ($r2['content'][0]['attachment']['title'] ?? '') === 'FA Neurologie: Kopfschmerz', 'Titel lesbar in description und attachment.title');
 $e = Fhir::eintragRessource('ctx-1', 'n', "Zeile 1\nZeile 2", 1796000000);
 check($e['type'] === 'transaction' && $e['entry'][0]['resource']['valueString'] === "Zeile 1\nZeile 2" && $e['entry'][0]['resource']['extension'][0]['valueString'] === 'n', 'Akteneintrag');
 
@@ -352,6 +354,31 @@ Akte::ablegen($k, $idScan, false, 'Anna Muster');
 check(count($fhir->eintraege) === 2 && count($fhir->dokumente) === 3, 'ohne Haken kein Eintrag');
 unlink("$dir/zugang/dokumente.json");
 check(str_contains(wirft(fn() => Akte::ablegen($k, $idFax, false, 'Anna Muster'), 'abgemeldet'), 'nicht bei T2med angemeldet'), 'ohne Anmeldung keine Ablage');
+
+// --- GDT-Weg: Ablage nur an den PC dieses Browsers, nie an irgendeinen ---
+mkdir("$dir/gdt-erg", 0770);
+$vb = json_decode((string)file_get_contents("$dir/verbindungen/dokumente.json"), true);
+$vb['t2med_zugang'] = ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'ordner' => "$dir/gdt-erg"];
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode($vb));
+$gdtModul = fn(?array $platz) => new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_ROLLE' => 'admin']
+    + ($platz !== null ? ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode($platz))] : []), "$dir/verbindungen", "$dir/schluessel");
+$faxVorher = Dokumente::eins($idFax);
+Dokumente::setzen($idFax, ['p_stand' => 'gefunden', 'p_pid' => 'gdt', 'p_nummer' => '4711', 'p_nachname' => 'Beispiel', 'p_vorname' => 'Jonas', 'p_geb' => '1950-03-02']);
+check(Akte::gdt($gdtModul(null)), 'GDT-Weg gewählt');
+check(str_contains(wirft(fn() => Akte::ablegen($gdtModul(null), $idFax, false, 'Anna Muster', null, true), 'ohne Arbeitsplatz'), 'Mein Arbeitsplatz'), 'ohne bekannten PC keine Ablage');
+check(str_contains(wirft(fn() => Akte::ablegen($gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => false]), $idFax, false, 'Anna Muster', null, true), 'Agent aus'), 'meldet sich nicht'), 'Agent nicht verbunden: keine Ablage');
+check(Dokumente::eins($idFax)['status'] === 'offen' && glob("$dir/gdt-erg/gdt-*.json") === [], 'Dokument bleibt offen, nichts unterwegs');
+Akte::ablegen($gdtModul(['id' => str_repeat('ab', 8), 'name' => 'Empfang', 'online' => true]), $idFax, false, 'Anna Muster', null, true);
+$erg = glob("$dir/gdt-erg/gdt-*.json");
+$j = json_decode((string)file_get_contents($erg[0] ?? ''), true);
+$fd = Dokumente::eins($idFax);
+check(count($erg) === 1 && $j['platz'] === str_repeat('ab', 8) && $j['patient']['nummer'] === '4711' && $j['pdf'] !== '', 'Auftrag an genau diesen PC');
+check($j['titel'] === mb_substr(Dokumente::titel($fd), 0, 60) && $j['text'] === Dokumente::titel($fd), 'Titel auch als Befundzeile (ohne Eintrag)');
+check($fd['status'] === 'erledigt' && str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'an den PC „Empfang“'), 'Verlauf nennt den PC');
+unlink($erg[0]);
+Dokumente::setzen($idFax, array_intersect_key($faxVorher, array_flip(['status', 'abgelegt', 'abgelegt_von', 'erledigt', 'erledigt_von', 'dok_ok', 'eintrag_ok', 'fehler', 'p_stand', 'p_pid', 'p_nummer', 'p_nachname', 'p_vorname', 'p_geb'])));
+unset($vb['t2med_zugang']);
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode($vb));
 
 // --- Aufgaben ---
 Dokumente::aufgabeNeu($idFax, "Heim anrufen,\nHausbesuch eintragen", 'anna', date('Y-m-d', time() - 86400), $anna, $personen);

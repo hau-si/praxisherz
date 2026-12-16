@@ -32,10 +32,13 @@ class Fhir extends \PraxisherzFhir {
         return array_values($treffer);
     }
 
-    /** DocumentReference (Profil „Anhang“) für das Dokument. */
+    /**
+     * DocumentReference (Profil „Anhang“) für das Dokument. Der Titel steht in description und – lesbar, ohne Dateiendung – in
+     * attachment.title (laut FAQ von T2med das Feld für den Titel). Mit einem Dateinamen dort zeigte T2med nur „Dokument <Datum>“.
+     */
     public static function dokumentRessource(string $kontext, string $pdf, string $titel, int $zeit): array {
-        $titel = self::titel($titel, 'Dokument');
-        return self::anhangRessource($kontext, $pdf, $titel, self::dateiname($titel, '.pdf'), $zeit);
+        $titel = mb_substr(self::titel($titel, 'Dokument'), 0, 120);
+        return self::anhangRessource($kontext, $pdf, $titel, $titel, $zeit);
     }
 
     /** Akteneintrag (Freitext mit Kürzel) mit der Zusammenfassung, als Transaktion wie in den anderen Modulen. */
