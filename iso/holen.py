@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
@@ -470,13 +471,36 @@ def main(argv: list[str]) -> int:
     return installer_starten(ziel, a.name, a.praxis)
 
 
+def ipv4_adressen(ausgabe: str | None = None) -> list[str]:
+    """IPv4-Adressen der Netzwerkkarten wie „hostname -I“ (ohne 127.x, höchstens 5; Fehler ⇒ leere Liste)."""
+    if ausgabe is None:
+        try:
+            ausgabe = subprocess.run(['hostname', '-I'], capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+    out = []
+    for teil in ausgabe.split():
+        try:
+            ip = ipaddress.IPv4Address(teil)
+        except ValueError:
+            continue
+        if not (ip.is_loopback or ip.is_unspecified or ip.is_multicast or ip.is_link_local) and str(ip) not in out:
+            out.append(str(ip))
+    return out[:5]
+
+
 def installer_starten(ziel: Path, name: str, praxis: str) -> int:
     install = ziel / 'installer' / 'install.sh'
     if not install.is_file():
         print('FEHLER: installer/install.sh fehlt im Archiv.', file=sys.stderr)
         return 1
     melden('Starte die Installation von Praxisherz – das dauert etwa 10 bis 30 Minuten. Bitte den Rechner nicht ausschalten.')
-    cmd = ['bash', str(install), '--name', name]
+    # Zuerst die IPv4-Adressen der VM, dann der Name: Die Einrichtungsseite ruft man über die Adresse auf, die am Bildschirm steht
+    # (https://<IP>). Fehlt sie in den Servernamen, antwortet nginx mit „421 Misdirected Request“ (Meldung des Nutzers 17.12.2026).
+    cmd = ['bash', str(install)]
+    for n in [*ipv4_adressen(), name]:
+        if n not in cmd:
+            cmd += ['--name', n]
     if praxis:
         cmd += ['--praxis', praxis]
     return subprocess.call(cmd)

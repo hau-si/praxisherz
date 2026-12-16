@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.345
+
+- **Fertige VM und Start-ISO: Einrichtungsseite über die IP-Adresse ging nicht** (Meldung des Nutzers 17.12.2026, Synology VMM: „421 Misdirected Request“
+  unter `https://<IP>`, der Adresse, die der Anmeldebildschirm nennt): `praxisherz-holen` übergab dem Installer nur `--name praxisherz`, die IP fehlte
+  daher unter den Servernamen und nginx antwortete mit 421. Jetzt zuerst die IPv4-Adressen der VM (`ipv4_adressen` wie `hostname -I`, ohne 127.x und
+  169.254.x, höchstens 5), dann der Name. Ändert sich die IP später (DHCP), gilt weiter 421: feste IP oder DHCP-Reservierung, sonst Einrichtung → Server
+  bzw. `sudo praxisherz-servername setzen <IP> praxisherz`. Test `iso/tests/test_holen.py`. Nicht in einer VM gestartet; neue Abbilder entstehen aus `main`.
+- **Hinweis Synology VMM:** Mit der Grafikkarte `vmvga` friert die Konsole beim Start ein (die VM läuft weiter); in VMM unter Bearbeiten → Andere → Grafikkarte
+  `vga` wählen (nur Hinweis, keine Änderung am Abbild).
+
 ## 0.22.0-beta.344
 
 - **Zwei weitere feste KI-Anbieter: STACKIT und noirdoc** (Auftrag des Nutzers 16.12.2026, nach seinem Preisvergleich von Anbietern mit Verschwiegenheit nach § 203 StGB):
