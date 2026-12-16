@@ -150,56 +150,90 @@ final class Aufgaben {
 
     // ---- Arbeitsplatz heute: eigene Wahl vor Wochenplan -------------------------------------------------------------
 
-    /** @return array{platz:int,quelle:string} platz 0 = keiner; quelle: wahl | dienst (Dienstplan des Moduls Personal) | plan | '' */
+    /**
+     * Arbeitsplatz „jetzt“ (im aktuellen Zeitfenster, Einteilung::aktuell; ohne Zeitfenster für den ganzen Tag).
+     * @return array{platz:int,quelle:string} platz 0 = keiner; quelle: wahl | dienst (Dienstplan des Moduls Personal) | plan | ''
+     */
     public static function platzVon(string $login, ?string $tag = null): array {
         $tag ??= date('Y-m-d');
-        $w = self::eins('SELECT w.platz FROM wahl w JOIN plaetze p ON p.id = w.platz AND p.aktiv = 1 WHERE w.login = ? AND w.datum = ?', [$login, $tag]);
-        if ($w) return ['platz' => (int)$w['platz'], 'quelle' => 'wahl'];
-        // Dienstplan des Moduls Personal (veröffentlichte Dienste mit Arbeitsplatz) geht vor dem Wochenplan.
-        $d = Dienstplan::platz($login, $tag);
-        if ($d > 0 && self::eins('SELECT id FROM plaetze WHERE id = ? AND aktiv = 1', [$d])) return ['platz' => $d, 'quelle' => 'dienst'];
-        $p = self::eins('SELECT pl.platz FROM plan pl JOIN plaetze p ON p.id = pl.platz AND p.aktiv = 1 WHERE pl.login = ? AND pl.wochentag = ?', [$login, (int)date('N', (int)strtotime($tag))]);
-        return $p ? ['platz' => (int)$p['platz'], 'quelle' => 'plan'] : ['platz' => 0, 'quelle' => ''];
+        return Einteilung::platzIm($login, $tag, Einteilung::aktuell($tag));
     }
 
-    /** Eigene Wahl für einen Tag; platz 0 nimmt die Wahl zurück (dann gilt wieder der Wochenplan). */
-    public static function platzWaehlen(string $login, int $platz, ?string $tag = null): void {
+    /**
+     * Was eine Person an $tag sieht: Arbeitsplatz je Zeitfenster und Funktionen (Filter für anstehend()).
+     * @param list<string> $gruppen @return array{platz:int,plaetze:array<int,int>,funktionen:list<int>}
+     */
+    public static function filterFuer(string $login, array $gruppen, ?string $tag = null): array {
+        return ['platz' => self::platzVon($login, $tag)['platz'], 'plaetze' => array_map(fn($x) => $x['platz'], Einteilung::plaetzeVon($login, $tag)), 'funktionen' => self::funktionenVon($login, $gruppen)];
+    }
+
+    /**
+     * Eigene Wahl für einen Tag. $fenster 0 = ganzer Tag (ersetzt auch Wahlen einzelner Zeitfenster), sonst nur dieses Zeitfenster.
+     * platz 0 nimmt die Wahl zurück (dann gilt wieder Dienstplan bzw. Wochenplan).
+     */
+    public static function platzWaehlen(string $login, int $platz, ?string $tag = null, int $fenster = 0): void {
         $tag ??= date('Y-m-d');
-        self::pdo()->prepare('DELETE FROM wahl WHERE login = ? AND datum = ?')->execute([$login, $tag]);
+        if ($fenster !== 0 && !isset(Einteilung::fensterNachId()[$fenster])) throw new InvalidArgumentException('Dieses Zeitfenster gibt es nicht mehr.');
+        if ($fenster === 0) self::pdo()->prepare('DELETE FROM wahl WHERE login = ? AND datum = ?')->execute([$login, $tag]);
+        else self::pdo()->prepare('DELETE FROM wahl WHERE login = ? AND datum = ? AND fenster = ?')->execute([$login, $tag, $fenster]);
         if ($platz === 0) return;
         if (!in_array($platz, array_map('intval', array_column(self::plaetze(), 'id')), true)) throw new InvalidArgumentException('Diesen Arbeitsplatz gibt es nicht.');
-        self::pdo()->prepare('INSERT INTO wahl (login, datum, platz) VALUES (?, ?, ?)')->execute([$login, $tag, $platz]);
+        self::pdo()->prepare('INSERT INTO wahl (login, datum, fenster, platz) VALUES (?, ?, ?, ?)')->execute([$login, $tag, $fenster, $platz]);
     }
 
-    /** @return array<string,array<int,int>> Anmeldename → Wochentag → Arbeitsplatz */
+    /** @return array<string,array<int,array<int,int>>> Anmeldename → Wochentag → Zeitfenster (0 = ganzer Tag) → Arbeitsplatz */
     public static function plan(): array {
         $out = [];
-        foreach (self::alle('SELECT pl.login, pl.wochentag, pl.platz FROM plan pl JOIN plaetze p ON p.id = pl.platz AND p.aktiv = 1') as $z) $out[$z['login']][(int)$z['wochentag']] = (int)$z['platz'];
+        foreach (self::alle('SELECT pl.login, pl.wochentag, pl.fenster, pl.platz FROM plan pl JOIN plaetze p ON p.id = pl.platz AND p.aktiv = 1') as $z) $out[$z['login']][(int)$z['wochentag']][(int)$z['fenster']] = (int)$z['platz'];
         return $out;
     }
 
-    /** Wochenplan ganz ersetzen. @param array<string,array<int|string,mixed>> $plan @param list<string> $erlaubt */
+    /**
+     * Wochenplan ganz ersetzen. Je Person und Tag: [Zeitfenster => Arbeitsplatz] (0 = ganzer Tag); ein einzelner Wert gilt für den ganzen Tag.
+     * Ein Zeitfenster mit demselben Platz wie der ganze Tag wird nicht gespeichert.
+     * @param array<string,array<int|string,mixed>> $plan @param list<string> $erlaubt
+     */
     public static function planSpeichern(array $plan, array $erlaubt): void {
         $plaetze = array_map('intval', array_column(self::plaetze(), 'id'));
+        $fenster = Einteilung::fensterNachId();
         $p = self::pdo();
         $p->beginTransaction();
         $p->exec('DELETE FROM plan');
-        $st = $p->prepare('INSERT INTO plan (login, wochentag, platz) VALUES (?, ?, ?)');
+        $st = $p->prepare('INSERT INTO plan (login, wochentag, fenster, platz) VALUES (?, ?, ?, ?)');
         foreach ($plan as $login => $tage) {
             if (!in_array((string)$login, $erlaubt, true) || !is_array($tage)) continue;
-            foreach ($tage as $tag => $platz) {
-                if (isset(self::TAGE[(int)$tag]) && in_array((int)$platz, $plaetze, true)) $st->execute([(string)$login, (int)$tag, (int)$platz]);
+            foreach ($tage as $tag => $wert) {
+                if (!isset(self::TAGE[(int)$tag])) continue;
+                $je = is_array($wert) ? $wert : [0 => $wert];
+                $ganz = (int)($je[0] ?? 0);
+                foreach ($je as $f => $platz) {
+                    $f = (int)$f;
+                    if ($f !== 0 && (!isset($fenster[$f]) || !str_contains($fenster[$f]['tage'], (string)(int)$tag) || (int)$platz === $ganz)) continue;
+                    if (in_array((int)$platz, $plaetze, true)) $st->execute([(string)$login, (int)$tag, $f, (int)$platz]);
+                }
             }
         }
         $p->commit();
     }
 
-    /** Wer ist heute an welchem Arbeitsplatz? @param list<array{login:string,name:string}> $personen @return array<int,list<string>> Platz → Namen */
+    /**
+     * Wer ist heute an welchem Arbeitsplatz? Wer nur in einem Teil der Zeitfenster dort ist, steht mit diesen Zeitfenstern da.
+     * @param list<array{login:string,name:string}> $personen @return array<int,list<string>> Platz → Namen
+     */
     public static function besetzung(array $personen, ?string $tag = null): array {
+        $tag ??= date('Y-m-d');
+        $fl = Einteilung::fensterNachId();
         $out = [];
         foreach ($personen as $p) {
-            $pl = self::platzVon($p['login'], $tag)['platz'];
-            if ($pl > 0) $out[$pl][] = $p['name'];
+            $je = Einteilung::plaetzeVon($p['login'], $tag);
+            $fenster = array_diff_key($je, [0 => true]);
+            if (!$fenster) {
+                if ($je[0]['platz'] > 0) $out[$je[0]['platz']][] = $p['name'];
+                continue;
+            }
+            $nachPlatz = [];
+            foreach ($fenster as $f => $x) if ($x['platz'] > 0) $nachPlatz[$x['platz']][] = $fl[$f]['name'];
+            foreach ($nachPlatz as $pl => $namen) $out[$pl][] = count($namen) === count($fenster) ? $p['name'] : $p['name'] . ' (' . implode(', ', $namen) . ')';
         }
         return $out;
     }
@@ -253,6 +287,8 @@ final class Aufgaben {
             if ($vorlauf > $max) throw new InvalidArgumentException('„Anzeigen ab“: bei „' . self::INTERVALLE[$intervall] . '“ höchstens ' . $max . ' Tage vor der Fälligkeit.');
         }
         $qm = max(0, min(999999999, (int)($d['qm_dok'] ?? 0)));
+        // Pflicht (zählt für „offen“ und „versäumt“) oder optional; ohne Angabe Pflicht.
+        $pflicht = ($d['pflicht'] ?? '1') === '0' ? 0 : 1;
         // Messwert-Aufgabe: beim Abhaken wird eine Zahl eingetragen; liegt sie außerhalb des Sollbereichs, ist eine Notiz Pflicht.
         $mess = !empty($d['mess']) ? 1 : 0;
         $einheit = $mess ? self::zeile($d['einheit'] ?? '', 'Einheit', 12, false) : '';
@@ -261,14 +297,15 @@ final class Aufgaben {
         if ($min !== null && $max !== null && $min > $max) throw new InvalidArgumentException('Sollbereich: „von“ ist größer als „bis“.');
         $p = self::pdo();
         if ($id > 0) {
-            if (!self::aufgabe($id)) throw new InvalidArgumentException('Diese Aufgabe gibt es nicht mehr.');
-            $p->prepare('UPDATE aufgaben SET titel = ?, hinweis = ?, art = ?, ziel = ?, intervall = ?, n = ?, start = ?, wochentage = ?, qm_dok = ?, mess = ?, einheit = ?, soll_min = ?, soll_max = ?, f_monat = ?, f_tag = ?, vorlauf = ? WHERE id = ?')
-                ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $mess, $einheit, $min, $max, $fMonat, $fTag, $vorlauf, $id]);
+            $alt = self::aufgabe($id) ?? throw new InvalidArgumentException('Diese Aufgabe gibt es nicht mehr.');
+            $p->prepare('UPDATE aufgaben SET titel = ?, hinweis = ?, art = ?, ziel = ?, intervall = ?, n = ?, start = ?, wochentage = ?, qm_dok = ?, mess = ?, einheit = ?, soll_min = ?, soll_max = ?, f_monat = ?, f_tag = ?, vorlauf = ?, pflicht = ? WHERE id = ?')
+                ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $mess, $einheit, $min, $max, $fMonat, $fTag, $vorlauf, $pflicht, $id]);
+            Einteilung::nachAufgabe($id, $alt['art'] === 'platz' ? (int)$alt['ziel'] : -1);
             return $id;
         }
         if ((int)$p->query('SELECT COUNT(*) FROM aufgaben WHERE aktiv = 1')->fetchColumn() >= 500) throw new InvalidArgumentException('Höchstens 500 Aufgaben.');
-        $p->prepare('INSERT INTO aufgaben (titel, hinweis, art, ziel, intervall, n, start, wochentage, qm_dok, mess, einheit, soll_min, soll_max, f_monat, f_tag, vorlauf, pos, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM aufgaben), ?)')
-            ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $mess, $einheit, $min, $max, $fMonat, $fTag, $vorlauf, $zeit ?? time()]);
+        $p->prepare('INSERT INTO aufgaben (titel, hinweis, art, ziel, intervall, n, start, wochentage, qm_dok, mess, einheit, soll_min, soll_max, f_monat, f_tag, vorlauf, pflicht, pos, erstellt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(pos), 0) + 1 FROM aufgaben), ?)')
+            ->execute([$titel, $hinweis, $art, $zid, $intervall, $n, $start, $tage, $qm, $mess, $einheit, $min, $max, $fMonat, $fTag, $vorlauf, $pflicht, $zeit ?? time()]);
         return (int)$p->lastInsertId();
     }
 
@@ -283,8 +320,16 @@ final class Aufgaben {
         return array_map('intval', array_column(self::alle("SELECT aufgabe, zeit FROM erledigt WHERE periode = 'einmal'"), 'zeit', 'aufgabe'));
     }
 
+    /** Pflicht oder optional umschalten (Wochenraster). */
+    public static function pflichtUmschalten(int $id): bool {
+        $a = self::aufgabe($id) ?? throw new InvalidArgumentException('Diese Aufgabe gibt es nicht mehr.');
+        $neu = (int)$a['pflicht'] === 1 ? 0 : 1;
+        self::pdo()->prepare('UPDATE aufgaben SET pflicht = ? WHERE id = ?')->execute([$neu, $id]);
+        return $neu === 1;
+    }
+
     /** Aufgabe aus den Listen nehmen; der Verlauf bleibt erhalten. */
-    public static function loeschen(int $id): void { self::pdo()->prepare('UPDATE aufgaben SET aktiv = 0 WHERE id = ?')->execute([$id]); }
+    public static function loeschen(int $id): void { self::pdo()->prepare('UPDATE aufgaben SET aktiv = 0 WHERE id = ?')->execute([$id]); self::pdo()->prepare('DELETE FROM einteilung WHERE aufgabe = ?')->execute([$id]); }
 
     /**
      * Zeitraum, in dem die Aufgabe am Tag $tag einmal zu erledigen ist: schluessel (eindeutig je Zeitraum), von, bis – oder null,
@@ -431,10 +476,24 @@ final class Aufgaben {
     public static function anstehend(?array $filter = null, ?string $tag = null): array {
         $tag ??= date('Y-m-d');
         self::einmaligeAufraeumen((int)strtotime($tag . ' 00:00:00'));
+        $wt = (int)date('N', (int)strtotime($tag));
+        $zeilen = Einteilung::zeilen();
+        $heuteFenster = array_column(Einteilung::fensterAm($wt), null, 'id');
+        // Arbeitsplatz der Person je Zeitfenster (0 = ganzer Tag); ältere Aufrufer geben nur „platz“.
+        $je = $filter === null ? [] : ($filter['plaetze'] ?? [0 => (int)($filter['platz'] ?? 0)]);
         $out = [];
         $st = self::pdo()->prepare('SELECT login, name, kuerzel, zeit, wert, abweichung, notiz FROM erledigt WHERE aufgabe = ? AND periode = ?');
         foreach (self::liste() as $a) {
-            if ($filter !== null && !($a['art'] === 'alle' || ($a['art'] === 'platz' && (int)$a['ziel'] === (int)$filter['platz']) || ($a['art'] === 'funktion' && in_array((int)$a['ziel'], $filter['funktionen'], true)))) continue;
+            if ($filter !== null && !($a['art'] === 'alle' || $a['art'] === 'platz' || ($a['art'] === 'funktion' && in_array((int)$a['ziel'], $filter['funktionen'], true)))) continue;
+            // Wochenraster: eingeteilt nur an den Tagen der Zeilen; Zeitfenster, die es heute nicht gibt, gelten als ganztags.
+            $reihe = $zeilen[(int)$a['id']] ?? null;
+            $zeile = $reihe[$wt] ?? null;
+            $fenster = $zeile ? (isset($heuteFenster[$zeile['fenster']]) ? $zeile['fenster'] : 0) : null;
+            if ($filter !== null && $a['art'] === 'platz') {
+                $pl = (int)$a['ziel'];
+                $da = $fenster ? ($je[$fenster] ?? $je[0] ?? 0) === $pl : in_array($pl, $je, true);
+                if (!$da || $pl === 0) continue;
+            }
             $z = self::durchgang($a, $tag);
             if (!$z) continue;
             $st->execute([$a['id'], $z['schluessel']]);
@@ -442,6 +501,10 @@ final class Aufgaben {
             $a['erledigt'] = $st->fetch() ?: null;
             if ($a['intervall'] === 'einmal' && $a['erledigt'] && date('Y-m-d', (int)$a['erledigt']['zeit']) < $tag) continue;
             $a['ueberfaellig'] = !$a['erledigt'] && $z['bis'] < $tag;
+            if ($reihe !== null && $zeile === null && !$a['ueberfaellig']) continue;
+            $a['fenster'] = $fenster;
+            $a['epos'] = $zeile ? $zeile['pos'] : PHP_INT_MAX;
+            $a['pflicht'] = (int)$a['pflicht'];
             // Gruppe nach der Fälligkeit: heute (oder überfällig), diese Woche, später; tägliche immer heute
             $a['gruppe'] = $a['intervall'] === 'tag' || $z['bis'] <= $tag ? 'heute' : ($z['bis'] <= (new \DateTimeImmutable($tag))->modify('sunday this week')->format('Y-m-d') ? 'woche' : 'spaeter');
             $a['rest'] = $z['bis'] < $tag ? 0 : (int)(new \DateTimeImmutable($tag))->diff(new \DateTimeImmutable($z['bis']))->days;
@@ -540,7 +603,8 @@ final class Aufgaben {
 
     /** @return array{offen:int,gesamt:int} Zählung für „Heute“ und „Diese Woche“ einer Person */
     public static function stand(array $anstehend): array {
-        $nah = array_filter($anstehend, fn($a) => $a['gruppe'] !== 'spaeter' || $a['rest'] <= 7);
+        // optionale Aufgaben zählen nicht mit
+        $nah = array_filter($anstehend, fn($a) => (int)($a['pflicht'] ?? 1) === 1 && ($a['gruppe'] !== 'spaeter' || $a['rest'] <= 7));
         return ['offen' => count(array_filter($nah, fn($a) => !$a['erledigt'])), 'gesamt' => count($nah)];
     }
 
@@ -556,6 +620,7 @@ final class Aufgaben {
         $liste = [];
         $quoten = [];
         foreach (self::liste() as $a) {
+            if ((int)$a['pflicht'] === 0) continue;   // optionale Aufgaben gelten nie als versäumt
             $ab = date('Y-m-d', (int)$a['erstellt']);
             $gesehen = [];
             for ($i = $tage; $i >= 1; $i--) {

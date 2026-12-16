@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.319",
+    "punkte": [
+      {
+        "titel": "Aufgaben je Zeitfenster und Wochentag",
+        "text": "In Aufgaben legen Sie im Wochenraster je Arbeitsplatz fest, welche Aufgaben vormittags oder nachmittags und an welchen Tagen anstehen – per Ziehen in der gewünschten Reihenfolge, als Pflicht oder optional. Einen Tag können Sie auf andere Tage übernehmen. Den Arbeitsplatz wählen Sie auf Wunsch je Zeitfenster. „Neue Aufgabe“ steht jetzt oben rechts.",
+        "link": "/tasks/raster",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.315",
     "punkte": [
       {

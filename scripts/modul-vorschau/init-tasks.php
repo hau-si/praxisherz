@@ -92,7 +92,19 @@ $a::funktionSpeichern((int)$f['Impfmanagement'], 'Impfmanagement', '', ['carla']
 $a::funktionSpeichern((int)$f['Praxismanagement'], 'Praxismanagement', '', ['ben'], ['anna', 'ben', 'carla', 'dana', 'emil']);
 $a::funktionSpeichern((int)$f['Abrechnungsmanagement'], 'Abrechnungsmanagement', 'Arzt', [], ['anna', 'ben', 'carla', 'dana', 'emil']);
 $woche = static fn(int $platz): array => array_fill_keys(range(1, 7), $platz);
-$a::planSpeichern(['carla' => $woche($p['Labor']), 'ben' => $woche($p['Empfang']), 'dana' => $woche($p['Telefon']), 'emil' => $woche($p['Eingriffsraum'])], ['anna', 'ben', 'carla', 'dana', 'emil']);
+// Zeitfenster (an allen Tagen, damit die Bilder an jedem Tag gleich aussehen) und Wochenraster des Empfangs; Ben nachmittags am Telefon.
+$e = 'PraxisherzTasks\Einteilung';
+$vm = $e::fensterSpeichern(0, ['name' => 'Vormittag', 'von' => '07:30', 'bis' => '12:30', 'tage' => $alle]);
+$nm = $e::fensterSpeichern(0, ['name' => 'Nachmittag', 'von' => '14:00', 'bis' => '18:00', 'tage' => ['1', '2', '4', '5', '6', '7']]);
+$a::planSpeichern(['carla' => $woche($p['Labor']), 'ben' => array_map(fn($pl) => [0 => $pl, $nm => $p['Telefon']], $woche($p['Empfang'])), 'dana' => $woche($p['Telefon']), 'emil' => $woche($p['Eingriffsraum'])], ['anna', 'ben', 'carla', 'dana', 'emil']);
+$a::pflichtUmschalten($id['post']);
+$zeilen = [];
+foreach (range(1, 7) as $t) {
+    $zeilen[] = [$id['lueften'], $t, $vm];
+    $zeilen[] = [$id['post'], $t, $vm];
+    $zeilen[] = [$id['kasse'], $t, $t === 3 ? $vm : $nm];
+}
+$e::speichern($p['Empfang'], $zeilen);
 
 foreach ([['kasse', $ben, '07:30'], ['lueften', $ben, '07:35'], ['post', $carla, '09:10'], ['kuehl', $carla, '07:42'], ['zentri', $carla, '07:55'], ['ab', $dana, '07:20'], ['rueck', $dana, '10:05'],
     ['flaechen', $ben, '07:50'], ['bestand', $carla, '08:15']] as [$k, $wer, $uhr]) $a::abhaken($id[$k], $wer, min(time(), $frueh($uhr)));

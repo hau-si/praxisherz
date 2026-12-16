@@ -1,5 +1,16 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.40
+
+- **Wochenraster, Zeitfenster, Pflicht und optional (Wunsch des Nutzers 16.12.2026, Wahl: Entwurf B + „auf andere Tage übernehmen“ + Arbeitsplatz je Zeitfenster):**
+  Zeitfenster der Praxis unter Einstellungen → Zeitfenster (Name, Uhrzeit, Wochentage, höchstens 6, ohne Überschneidung; Vorschlag Vormittag/Nachmittag). Neue Seite
+  Einstellungen → Wochenraster je Arbeitsplatz: Ziehen ordnet und teilt ein (Strg/Alt = kopieren, Alt + Pfeile per Tastatur), „+“ in einer Zelle legt dort eine Aufgabe an,
+  „Auf andere Tage übernehmen“ ersetzt die gewählten Tage (ganzer Tag oder ein Zeitfenster). Eingeteilte Aufgaben erscheinen nur an ihren Tagen und im Zeitfenster
+  in der eingestellten Reihenfolge; nicht eingeteilte wie bisher. Jede Aufgabe ist Pflicht oder optional (optional: zählt nicht zu „offen“, nie versäumt).
+  Arbeitsplatz für heute und Wochenplan je Zeitfenster; der Dienstplan des Moduls Personal wählt je Zeitfenster den Block mit der größten Überschneidung.
+  Knopf „Neue Aufgabe“ oben rechts auf jeder Seite, eigene Seite `/tasks/aufgabe`. DB 11 (`aufgaben.pflicht`, Tabellen `zeitfenster`, `einteilung`;
+  `plan`/`wahl` mit Spalte `fenster`). Nur mit Tests und in der Vorschau (Chromium) geprüft, Ziehen nur mit nachgestellter Maus; nicht auf Tablets/Touch, nicht auf der VM.
+
 ## 0.1.0-beta.39
 
 - **Abläufe: spätere Schritte schon vorher eintragen (Wunsch des Nutzers 14.12.2026):** Im Assistenten lässt sich jeder spätere Schritt öffnen und gleich erledigen, auch wenn die Schritte davor noch offen sind (Hinweis „Sie können ihn schon jetzt eintragen“). Weiterhin gesperrt: ein Schritt mit eigener Frist („3 Tage nach dem vorigen Schritt“, „ab 01.03.“) bis zu diesem Tag, und eine Rechnung, solange ihre Zahlen fehlen. „Übernehmen und weiter“ springt zum nächsten offenen Schritt dahinter; „Schritt zurücknehmen“ gilt für den zuletzt erledigten Schritt nach der Uhrzeit. Nur mit Tests geprüft, nicht auf der VM.

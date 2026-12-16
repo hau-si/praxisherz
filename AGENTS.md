@@ -38,9 +38,21 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.318 (Agent 2.9.1), Dokumente (`dokumente`) 0.1.0-beta.19, Sono (`sono`) 0.1.0-beta.36, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.71, Briefkasten 0.1.0-beta.15, Lizenzserver 0.1.0-beta.16, Kasse (`kasse`) 2.3.4-beta.133, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.90, Telefon 0.1.0-beta.113, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.39, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.319 (Agent 2.9.1), Dokumente (`dokumente`) 0.1.0-beta.19, Sono (`sono`) 0.1.0-beta.36, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.71, Briefkasten 0.1.0-beta.15, Lizenzserver 0.1.0-beta.16, Kasse (`kasse`) 2.3.4-beta.133, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.90, Telefon 0.1.0-beta.113, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.40, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Aufgaben: Wochenraster, Zeitfenster, Pflicht/optional (Aufgaben beta.40, Basis beta.319; Wahl des Nutzers 16.12.2026: Entwurf B + „auf andere Tage übernehmen“ + Arbeitsplatz je Zeitfenster)
+
+- `src/Einteilung.php`: Zeitfenster (Tabelle `zeitfenster` von/bis in Minuten, `tage` „12345“, `aktiv`; `MAX_FENSTER` 6, keine Überschneidung an gemeinsamen Tagen; `fensterLoeschen` setzt Zeilen auf Ganztags = Fenster 0),
+  `aktuell($tag)` (heute: laufendes, sonst nächstes, sonst letztes; `Einteilung::$minute` für Tests), Einteilung (Tabelle `einteilung` PK aufgabe+wochentag, `fenster`, `pos`;
+  `speichern($platz, $zeilen)` ersetzt alle Zeilen der Aufgaben des Platzes, `kopieren` ersetzt Zieltage bzw. ein Fenster dort, `anhaengen`, `nachAufgabe` nach dem Speichern einer Aufgabe,
+  tägliche Aufgaben: `wochentage` = Tage ihrer Zeilen). **Aufgabe ohne Zeile = wie früher an allen ihren Tagen ganztags; mit Zeilen nur an diesen Tagen (außer überfällig).**
+  Arbeitsplatz je Fenster: `plan`/`wahl` mit Spalte `fenster` (0 = ganzer Tag), `platzIm` = wahl(f) > wahl(0) > Dienst (größte Überschneidung, `Dienstplan::platzIm`) > plan(f) > plan(0);
+  `Aufgaben::filterFuer` liefert `plaetze` je Fenster. `aufgaben.pflicht` (optional zählt nicht in `stand`/Zähler, nie `versaeumt`). DB 11.
+- Seiten: `/tasks/raster?platz=` (`Ansicht::raster`, Ziehen in `tasks.js`, Speichern `POST /tasks/raster/speichern` JSON mit Kopf `X-Praxisherz-Csrf`, Recht `listen`),
+  `/tasks/aufgabe?id=|platz=&tag=&fenster=&von=raster` (Formular; `zurueck` nur `/tasks/raster…`), Knopf „Neue Aufgabe“ in `kopfzeile`, Zeitfenster `#zeitfenster` unter Einstellungen,
+  Wochenplan mit `plan[login][tag][fenster]`. Tests `tests/einteilung.php`, `seiten.php`. Nicht auf Touch-Geräten, nicht auf der VM.
 
 ### Ein Aufruf aus T2med: `praxisherz://` mit `aktion` (Basis beta.316, Agent 2.9.0, Kasse beta.131, Signatur beta.90, Fragebogen beta.71, Sono beta.36, Telefon beta.113; Rückmeldung von T2med vom 15.12.2026, Antworten des Nutzers)
 

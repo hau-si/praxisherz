@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.319
+
+- Aufgaben 0.1.0-beta.40 (Wochenraster, Zeitfenster, Pflicht/optional): Test `modules/tasks/tests/einteilung.php` in `tests/run-all.sh`, Suchziele
+  Wochenraster, Neue Aufgabe und Zeitfenster in der Seitenleiste, „Neu in Praxisherz“. Sonst keine Änderung an der Basis.
+
 ## 0.22.0-beta.318
 
 - **Deep Link mit `${fhirBasisUrl}` (kleines f):** T2med setzt nur diese Schreibweise ein; mit `${FHIRBasisUrl}` aus dem Integrationsleitfaden bleibt der Platzhalter stehen und T2med meldet „Der Drittanbieter … konnte nicht aufgerufen werden“ (am T2med-Demo geprüft). Die angezeigten Deep Links und Hilfetexte schreiben jetzt `fhirBasisUrl`; der Starter versteht weiter beide Schreibweisen.

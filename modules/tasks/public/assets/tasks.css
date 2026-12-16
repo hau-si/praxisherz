@@ -322,3 +322,70 @@ fieldset.tk-ab-faellig label.check select { display: inline-block; width: auto; 
 .tk-musterkarte ol { margin: 0 0 10px; padding-left: 20px; font-size: 14px; flex: 1; }
 form.tk-schaltform { margin: 0; }
 /* Reiter unter einem Knopf der Kopfleiste (Team | Verlauf, Bestellung | Vorrat | Gerätebuch): Bauteil nav.unter-reiter der Basis */
+
+/* Zeitfenster, Wochenraster, Pflicht/optional (Entwurf B, 16.12.2026) */
+.tk .tag.zf { background: #fff0ca; color: #886100; }
+.tk .tag.opt { background: #e6eefb; color: #1f4f82; font-weight: 600; }
+ul.tk-liste li.tk-optional .tk-text strong { font-weight: 400; }
+.tk-jetzt { border-color: #a3d0c2; box-shadow: 0 0 0 3px #e5f3ed; }
+details.tk-fensterwahl { margin: 12px 0 0; }
+details.tk-fensterwahl > summary { cursor: pointer; font-weight: 600; color: #315f53; }
+details.tk-fensterwahl .tk-platzwahl { margin: 8px 0 0; }
+.tk-fname { min-width: 200px; }
+.tk-fzeile { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+form.tk-fform { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+form.tk-fform input[type=text] { width: 180px; margin: 0; }
+form.tk-fform input[type=time] { width: 110px; margin: 0; }
+.tk-ftage { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+.tk-ftage label.check { margin: 0; }
+table.tk-plan td { vertical-align: top; }
+table.tk-plan select.tk-planfenster { display: block; margin-top: 4px; font-size: 13px; }
+.tk-kartenkopf > span { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+
+.tk-raster nav.tk-platzreiter { margin: 0 0 14px; }
+.tk-rzfrei { margin: 0 0 14px; padding: 10px 12px; border: 1px dashed #cad8d2; border-radius: 12px; background: #fbfcfb; }
+.tk-rzfrei h3 { margin: 0 0 6px; }
+.tk-rzfrei ul.tk-rzliste { display: flex; flex-wrap: wrap; gap: 6px; min-height: 36px; }
+.tk-rzfrei li.tk-rz { width: 240px; }
+.tk-rgitter { display: grid; gap: 8px; min-width: 900px; align-items: stretch; }
+.tk-rg5 { grid-template-columns: 130px repeat(5, minmax(150px, 1fr)); }
+.tk-rg6 { grid-template-columns: 116px repeat(6, minmax(130px, 1fr)); }
+.tk-rg7 { grid-template-columns: 104px repeat(7, minmax(118px, 1fr)); gap: 6px; }
+.tk-rtag { display: flex; justify-content: space-between; align-items: center; gap: 6px; position: relative; }
+.tk-rfenster { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; font-size: 14px; }
+.tk-rfenster .tag { align-self: flex-start; }
+.tk-rzelle { background: #f3faf7; border: 1px solid #dce5e2; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-height: 64px; }
+.tk-rzelle.aus { background: #f1f5f4; border-style: dashed; color: #8a9b96; font-size: 13px; align-items: center; justify-content: center; text-align: center; }
+.tk-rzelle.ziel, .tk-rzfrei.ziel { border-color: #2e9a6b; box-shadow: 0 0 0 3px #d5ebe4; }
+ul.tk-rzliste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 8px; }
+li.tk-rz { position: relative; display: flex; align-items: center; gap: 4px; background: #ffffff; border: 1px solid #dce5e2; border-radius: 8px; padding: 4px 4px 4px 2px; font-size: 13px; cursor: grab; }
+li.tk-rz:focus-visible { outline: 2px solid #12695d; outline-offset: 1px; }
+li.tk-rz.zieht { opacity: .45; border-style: dashed; }
+li.tk-rz.opt .tk-rztext { color: #4f635e; }
+.tk-griff { color: #8a9b96; display: inline-flex; flex: none; }
+.tk-griff svg { width: 16px; height: 16px; stroke-width: 3; }
+.tk-rztext { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; line-height: 1.25; }
+.tk-rztext small { display: block; color: #5c6e69; font-size: 12px; }
+form.tk-pform { margin: 0; flex: none; }
+button.tk-pf { min-width: 0; min-height: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
+button.tk-pf.p { background: #f9e4df; color: #993d2b; }
+button.tk-pf.o { background: #e6eefb; color: #1f4f82; }
+/* Bearbeiten und „aus diesem Tag nehmen“ erst beim Zeigen oder mit Fokus (die Zellen sind schmal) */
+.tk-rzwerk { display: none; position: absolute; top: -12px; right: 4px; z-index: 3; gap: 2px; padding: 2px; background: #ffffff; border: 1px solid #cad8d2; border-radius: 8px; }
+li.tk-rz:hover .tk-rzwerk, li.tk-rz:focus-within .tk-rzwerk { display: inline-flex; }
+.tk-rzib { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #5c6e69; cursor: pointer; }
+.tk-rzib:hover { background: #eef4f1; }
+.tk-rzib svg { width: 14px; height: 14px; }
+ul[data-zelle="frei"] [data-rz-weg] { display: none; }
+a.tk-rzplus { display: flex; align-items: center; justify-content: center; height: 24px; border: 1px dashed #a3d0c2; border-radius: 8px; color: #1f6f5c; }
+a.tk-rzplus:hover { background: #e5f3ed; }
+a.tk-rzplus svg { width: 14px; height: 14px; }
+details.tk-kopie > summary { list-style: none; cursor: pointer; display: inline-flex; padding: 4px; border-radius: 6px; color: #5c6e69; }
+details.tk-kopie > summary::-webkit-details-marker { display: none; }
+details.tk-kopie > summary:hover { background: #eef4f1; }
+details.tk-kopie > summary svg { width: 16px; height: 16px; }
+form.tk-kopieform { position: absolute; z-index: 5; top: 30px; right: 0; width: 260px; background: #ffffff; border: 1px solid #cad8d2; border-radius: 12px; padding: 12px; box-shadow: 0 8px 24px #e3ebe8; }
+form.tk-kopieform label { margin: 0 0 8px; }
+.tk-rzstand { position: sticky; bottom: 12px; margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: #e5f3ed; color: #16503f; font-size: 14px; display: inline-block; }
+.tk-rzstand.fehler { background: #f9e4df; color: #993d2b; }
+@media (max-width: 760px) { .tk-rzfrei li.tk-rz { width: 100%; } }

@@ -437,4 +437,123 @@
         .catch(() => zeigen('Keine Verbindung. Ablaufdatum und Charge werden beim Speichern aus dem Code gelesen.', 'warn'));
     });
   });
+  // Wochenraster (Entwurf B): Ziehen ordnet und verschiebt, mit Strg/Alt gezogen = kopieren; × nimmt aus dem Tag; Tastatur Alt + Pfeile.
+  // Nach jeder Änderung geht das ganze Raster des Arbeitsplatzes an den Server (POST /tasks/raster/speichern).
+  document.querySelectorAll('[data-raster]').forEach((raster) => {
+    const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
+    const stand = raster.querySelector('[data-rz-stand]');
+    const frei = raster.querySelector('ul[data-zelle="frei"]');
+    const zellen = () => [...raster.querySelectorAll('ul[data-zelle]')].filter((ul) => ul.dataset.zelle !== 'frei');
+    const vorlage = {};
+    raster.querySelectorAll('li[data-id]').forEach((li) => { if (!vorlage[li.dataset.id] || li.closest('ul[data-zelle="frei"]')) vorlage[li.dataset.id] = li.cloneNode(true); });
+    let zeitgeber = 0;
+    const zeigen = (text, fehler) => {
+      if (!stand) return;
+      stand.textContent = text; stand.hidden = false; stand.classList.toggle('fehler', !!fehler);
+      clearTimeout(zeitgeber);
+      if (!fehler) zeitgeber = setTimeout(() => { stand.hidden = true; }, 2500);
+    };
+    // Aufgaben ohne Zeile stehen unter „Noch nicht eingeteilt“, eingeteilte nicht
+    const aufraeumen = () => {
+      const da = new Set(zellen().flatMap((ul) => [...ul.querySelectorAll('li[data-id]')].map((li) => li.dataset.id)));
+      frei.querySelectorAll('li[data-id]').forEach((li) => { if (da.has(li.dataset.id)) li.remove(); });
+      Object.keys(vorlage).forEach((id) => { if (!da.has(id) && !frei.querySelector('li[data-id="' + id + '"]')) frei.appendChild(vorlage[id].cloneNode(true)); });
+    };
+    // höchstens einmal je Tag: andere Einträge derselben Aufgabe am selben Tag weg
+    const einmalJeTag = (li) => {
+      const tag = li.parentElement.dataset.zelle.split(':')[0];
+      zellen().filter((ul) => ul.dataset.zelle.split(':')[0] === tag).forEach((ul) => ul.querySelectorAll('li[data-id="' + li.dataset.id + '"]').forEach((x) => { if (x !== li) x.remove(); }));
+    };
+    const speichern = () => {
+      const zeilen = [];
+      zellen().forEach((ul) => {
+        const [t, f] = ul.dataset.zelle.split(':').map(Number);
+        ul.querySelectorAll('li[data-id]').forEach((li) => zeilen.push([Number(li.dataset.id), t, f]));
+      });
+      zeigen('Wird gespeichert …');
+      fetch(raster.dataset.raster, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf },
+        body: JSON.stringify({ platz: Number(raster.dataset.platz), zeilen }) })
+        .then((r) => r.json().catch(() => ({ error: 'Speichern nicht möglich.' })))
+        .then((d) => {
+          if (d.error) { zeigen(d.error + ' Die Seite wird neu geladen.', true); setTimeout(() => window.location.reload(), 3000); return; }
+          zeigen('Gespeichert.');
+        })
+        .catch(() => zeigen('Speichern nicht möglich. Bitte die Verbindung prüfen.', true));
+    };
+    const zielListe = (el) => {
+      if (!el || !el.closest) return null;
+      const ul = el.closest('ul[data-zelle]');
+      if (ul) return ul;
+      const box = el.closest('.tk-rzelle:not(.aus), .tk-rzfrei');
+      return box ? box.querySelector('ul[data-zelle]') : null;
+    };
+    let gezogen = null;
+    let markiert = null;
+    const markieren = (box) => { if (markiert && markiert !== box) markiert.classList.remove('ziel'); markiert = box; if (box) box.classList.add('ziel'); };
+    raster.addEventListener('dragstart', (e) => {
+      const li = e.target.closest && e.target.closest('li[data-id]');
+      if (!li) return;
+      gezogen = li;
+      e.dataTransfer.effectAllowed = 'copyMove';
+      e.dataTransfer.setData('text/plain', li.dataset.id);
+      li.classList.add('zieht');
+    });
+    raster.addEventListener('dragend', () => { if (gezogen) gezogen.classList.remove('zieht'); gezogen = null; markieren(null); });
+    raster.addEventListener('dragover', (e) => {
+      const ul = gezogen && zielListe(e.target);
+      if (!ul) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = (e.ctrlKey || e.altKey) && ul !== frei ? 'copy' : 'move';
+      markieren(ul.closest('.tk-rzelle, .tk-rzfrei'));
+    });
+    raster.addEventListener('drop', (e) => {
+      const ul = gezogen && zielListe(e.target);
+      if (!ul) return;
+      e.preventDefault();
+      markieren(null);
+      const aus = gezogen.parentElement;
+      if (ul === frei) {
+        if (aus !== frei) gezogen.remove();   // aus diesem Tag nehmen
+      } else {
+        const vor = [...ul.children].find((x) => x !== gezogen && e.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2) || null;
+        const el = (e.ctrlKey || e.altKey) && aus !== frei ? gezogen.cloneNode(true) : gezogen;
+        el.classList.remove('zieht');
+        ul.insertBefore(el, vor);
+        einmalJeTag(el);
+      }
+      aufraeumen();
+      speichern();
+    });
+    raster.addEventListener('click', (e) => {
+      const weg = e.target.closest('[data-rz-weg]');
+      if (!weg) return;
+      weg.closest('li').remove();
+      aufraeumen();
+      speichern();
+    });
+    raster.addEventListener('keydown', (e) => {
+      const li = e.target.closest && e.target.closest('li[data-id]');
+      if (!li || li !== e.target || !e.altKey || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      const ul = li.parentElement;
+      if (ul === frei && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;
+      e.preventDefault();
+      if (e.key === 'ArrowUp' && li.previousElementSibling) ul.insertBefore(li, li.previousElementSibling);
+      else if (e.key === 'ArrowDown' && li.nextElementSibling) ul.insertBefore(li.nextElementSibling, li);
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        let ziel = null;
+        if (ul === frei) ziel = zellen().find((x) => x.dataset.zelle.endsWith(':0')) || null;
+        else {
+          const f = ul.dataset.zelle.split(':')[1];
+          const reihe = zellen().filter((x) => x.dataset.zelle.split(':')[1] === f);
+          ziel = reihe[reihe.indexOf(ul) + (e.key === 'ArrowLeft' ? -1 : 1)] || null;
+        }
+        if (!ziel) return;
+        ziel.appendChild(li);
+        einmalJeTag(li);
+      } else return;
+      li.focus();
+      aufraeumen();
+      speichern();
+    });
+  });
 })();

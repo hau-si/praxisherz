@@ -45,4 +45,18 @@ final class Dienstplan {
         foreach ($dienste as $x) if ($jetzt < $x[1]) return $x[2];
         return $dienste[count($dienste) - 1][2];
     }
+
+    /** Arbeitsplatz laut Dienstplan im Zeitfenster [von, bis) (Minuten): der Dienst mit der größten Überschneidung; 0 = keiner. */
+    public static function platzIm(string $login, string $tag, int $von, int $bis): int {
+        self::platz($login, $tag);   // lädt den Plan
+        $liste = self::$plan[$tag][$login] ?? null;
+        if (!is_array($liste)) return 0;
+        [$best, $platz] = [0, 0];
+        foreach ($liste as $x) {
+            if (!is_array($x) || count($x) !== 3 || !is_int($x[0]) || !is_int($x[1]) || !is_int($x[2]) || $x[2] <= 0) continue;
+            $u = min($bis, $x[1]) - max($von, $x[0]);
+            if ($u > $best) [$best, $platz] = [$u, $x[2]];
+        }
+        return $platz;
+    }
 }
