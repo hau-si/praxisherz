@@ -65,8 +65,10 @@ class Dateien(unittest.TestCase):
         g = (VM / 'erststart/grub.cfg').read_text()
         self.assertIn('modprobe.blacklist=vmwgfx', g)
         gd = (VM / 'erststart/gastdienste.sh').read_text()
-        for teil in ('qemu-guest-agent', 'linux-cloud-tools-virtual', 'nameserver', 'stub-resolv.conf'):
+        for teil in ('qemu-guest-agent', 'linux-cloud-tools-virtual', 'systemd-detect-virt', 'timeout 600'):
             self.assertIn(teil, gd)
+        self.assertIn('After=network-online.target praxisherz-erststart.service', (VM / 'erststart/praxisherz-gastdienste.service').read_text())
+        self.assertNotIn('Before=', (VM / 'erststart/praxisherz-gastdienste.service').read_text())
         self.assertEqual(subprocess.run(['bash', '-n', str(VM / 'erststart/gastdienste.sh')]).returncode, 0)     # vmvga (Synology VMM) hing sonst
         self.assertIn('GRUB_TERMINAL=console', g)
         self.assertNotIn('ttyS0', g)
@@ -81,7 +83,7 @@ class Dateien(unittest.TestCase):
         # in VirtualBox/VMware extrem langsam oder hängt (Meldung des Nutzers 16.12.2026, Start bei 434 s, „Starting systemd-journald“).
         self.assertIn('console=ttyS0', s)
         self.assertIn('update-grub', s)
-        for teil in ('--truncate /etc/machine-id', 'rm -f /etc/ssh/ssh_host_*', 'passwd -l praxisadmin', 'virt-customize -a vm.qcow2 --network', 'praxisherz-gastdienste', 'gpgv', '[ -z "${GITHUB_ACTIONS:-}" ]'):
+        for teil in ('--truncate /etc/machine-id', 'rm -f /etc/ssh/ssh_host_*', 'passwd -l praxisadmin', 'praxisherz-gastdienste.service', 'gpgv', '[ -z "${GITHUB_ACTIONS:-}" ]'):
             self.assertIn(teil, s)
 
 

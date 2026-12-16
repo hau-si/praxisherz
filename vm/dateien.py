@@ -24,6 +24,7 @@ DATEIEN = {
     'vm/erststart/praxisherz-erststart.service': 'etc/systemd/system/praxisherz-erststart.service',
     'vm/erststart/vorbereiten.sh': 'usr/local/sbin/praxisherz-vorbereiten',
     'vm/erststart/praxisherz-vorbereiten.service': 'etc/systemd/system/praxisherz-vorbereiten.service',
+    'vm/erststart/praxisherz-gastdienste.service': 'etc/systemd/system/praxisherz-gastdienste.service',
     'vm/erststart/wait-online.conf': 'etc/systemd/system/systemd-networkd-wait-online.service.d/10-praxisherz.conf',
     'vm/erststart/grub.cfg': 'etc/default/grub.d/99-praxisherz.cfg',
     'vm/erststart/01-praxisherz.yaml': 'etc/netplan/01-praxisherz.yaml',
