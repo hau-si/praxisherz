@@ -60,6 +60,11 @@ function test_weg_und_ablage(): void {
     check($j['format'] === 1 && $j['art'] === 'gdt' && $j['aktion'] === 'sono-archiv' && $j['platz'] === str_repeat('ab', 8) && $j['patient']['nummer'] === '4711'
         && base64_decode($j['pdf']) === '%PDF-1.4 erfunden' && $j['titel'] === 'Sonographie' && (fileperms("$dir/erg/gdt-$id.json") & 0777) === 0660, 'Ergebnisdatei');
     check(!glob("$dir/erg/.*.tmp"), 'keine Zwischendatei');
+    // Lange Titel (Benennung in Dokumente bis 150 Zeichen) bleiben ganz – im Ergebnis und in 6227/6304 des Satzes.
+    $lang = 'FA Uro: TURP - Belastungsharninkontinenz Grad 1 - Beckenbodentraining, Kontrolle in drei Monaten, Restharn sonographisch unauffällig';
+    $j = json_decode((string)file_get_contents("$dir/erg/gdt-" . PraxisherzGdt::ablegen($k, "$dir/daten", $g['kontext'], 'Befund', '%PDF-1.4 erfunden', $lang) . '.json'), true);
+    $satz = mb_convert_encoding(base64_decode(T2medZugang::ergebnisAuftrag($j, 'sono', 'sono')['inhalt']), 'UTF-8', 'Windows-1252');
+    check($j['titel'] === $lang && str_contains($satz, '6227' . $lang . "\r\n") && str_contains($satz, '6304' . $lang . "\r\n"), 'langer Titel ungekürzt');
     // Ohne Auftrag (Patient aus dem Telefonbuch): an den PC, an dem die Person gerade arbeitet.
     $amPc = new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'x', 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode('{"id":"' . str_repeat('cd', 8) . '","name":"Empfang"}')], "$dir/verb");
     $id2 = PraxisherzGdt::senden($amPc, 'sono', ['nummer' => '815', 'nachname' => 'Beispiel'], 'Befund');

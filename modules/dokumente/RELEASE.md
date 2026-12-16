@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.26
+
+- **Längere Titel in der Akte** (Meldung des Nutzers 16.12.2026): Per FHIR bis 160 statt 120 Zeichen (description, attachment.title), per GDT über die Basis (beta.340) bis 160 statt 60. Nicht mit T2med geprüft, ob es längere Titel ganz anzeigt.
+
 ## 0.1.0-beta.25
 
 - Meldung ohne erkannten PC verweist auf den Weg über den Agent (Aufruf aus T2med, „Praxisherz öffnen“ am Symbol, „Diesen PC erkennen“; Basis beta.337). Haken heißt jetzt „mit KI-Zusammenfassung im Eintrag“ (Wunsch des Nutzers 16.12.2026: im GDT-Eintrag wahlweise die ganze Zusammenfassung): mit Haken stehen Titel, ganze Zusammenfassung der KI, erkannte Diagnosen, Medikation, Aufgaben und der Vermerk der Ärztin oder des Arztes im Eintrag, ohne Haken per GDT nur der Titel. Vorgabe in den Einstellungen wie bisher.

@@ -37,7 +37,7 @@ class Fhir extends \PraxisherzFhir {
      * attachment.title (laut FAQ von T2med das Feld für den Titel). Mit einem Dateinamen dort zeigte T2med nur „Dokument <Datum>“.
      */
     public static function dokumentRessource(string $kontext, string $pdf, string $titel, int $zeit): array {
-        $titel = mb_substr(self::titel($titel, 'Dokument'), 0, 120);
+        $titel = mb_substr(self::titel($titel, 'Dokument'), 0, 160);
         return self::anhangRessource($kontext, $pdf, $titel, $titel, $zeit);
     }
 

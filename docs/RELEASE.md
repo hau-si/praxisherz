@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.340
+
+- **Lange Titel per GDT nicht mehr abgeschnitten** (Meldung des Nutzers 16.12.2026: „FA Uro: TURP - Belastungsharninkontinenz Grad 1 - Beckenbode“): `PraxisherzGdt::senden` kürzte den Titel (6227, 6304) auf 60 Zeichen; jetzt `PraxisherzGdt::TITEL_MAX` = 160 (Benennungen in Dokumente bis 150). Test `tests/php/gdt.php`. Ob T2med bei 6304 eine eigene Grenze hat, ist nicht geprüft.
+
 ## 0.22.0-beta.339
 
 - **GDT-Ergebnisse kamen nie beim Agent an** (Meldung des Nutzers 16.12.2026: Dokument per GDT „übergeben“, aber kein Eintrag in T2med; im Protokoll keine Zeile „gdt-ergebnis“): Der Webdienst der Basis (`praxisherz-core-php.service`, `ProtectSystem=strict`) durfte `/var/spool/praxisherz/arbeitsplatz` nur lesen. Die Basis übernimmt ein Ergebnis, indem sie die Datei löscht – das scheiterte still, die Datei blieb liegen und ging nie an den Agent. Jetzt `ReadWritePaths=… -/var/spool/praxisherz/arbeitsplatz` (wirkt nach dem Update, das `install.sh` ausführt). Liegengebliebene Ergebnisse (höchstens 7 Tage alt) gehen danach an ihren PC; ältere ohne festen PC an den nächsten Agent. Test `tests/core/test_installer.py`.

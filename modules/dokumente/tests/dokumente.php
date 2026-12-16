@@ -373,7 +373,7 @@ $erg = glob("$dir/gdt-erg/gdt-*.json");
 $j = json_decode((string)file_get_contents($erg[0] ?? ''), true);
 $fd = Dokumente::eins($idFax);
 check(count($erg) === 1 && $j['platz'] === str_repeat('ab', 8) && $j['patient']['nummer'] === '4711' && $j['pdf'] !== '', 'Auftrag an genau diesen PC');
-check($j['titel'] === mb_substr(Dokumente::titel($fd), 0, 60) && $j['text'] === Dokumente::titel($fd), 'Titel auch als Befundzeile (ohne Eintrag)');
+check($j['titel'] === mb_substr(Dokumente::titel($fd), 0, \PraxisherzGdt::TITEL_MAX) && $j['text'] === Dokumente::titel($fd), 'Titel auch als Befundzeile (ohne Eintrag)');
 check($fd['status'] === 'erledigt' && str_contains(implode('|', array_column(Dokumente::verlauf($idFax), 'text')), 'an den PC „Empfang“'), 'Verlauf nennt den PC');
 unlink($erg[0]);
 Dokumente::setzen($idFax, array_intersect_key($faxVorher, array_flip(['status', 'abgelegt', 'abgelegt_von', 'erledigt', 'erledigt_von', 'dok_ok', 'eintrag_ok', 'fehler', 'p_stand', 'p_pid', 'p_nummer', 'p_nachname', 'p_vorname', 'p_geb'])));

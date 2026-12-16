@@ -1125,6 +1125,8 @@ final class PraxisherzGdt {
     public const MAX = 16384;                    // Größe einer Auftragsdatei von T2med (Bytes)
     public const GUELTIG = 86400;                // so lange gilt ein Kontext aus GDT für die Rückgabe
     public const TEXT_MAX = 20000;
+    /** Titel des Ergebnisses (6227, 6304): Benennungen in Dokumente sind bis 150 Zeichen lang (vorher 60, schnitt Titel ab; Basis beta.340). */
+    public const TITEL_MAX = 160;
     public const PDF_MAX = 8 * 1024 * 1024;
     /** Umlaute in IBM-Zeichensatz 437 (GDT-Zeichensatz 2); andere Zeichen über 127 werden „?“. */
     private const CP437 = ["\x84" => 'ä', "\x94" => 'ö', "\x81" => 'ü', "\x8E" => 'Ä', "\x99" => 'Ö', "\x9A" => 'Ü', "\xE1" => 'ß', "\x82" => 'é', "\x8A" => 'è', "\x85" => 'à'];
@@ -1293,7 +1295,7 @@ final class PraxisherzGdt {
             'patient' => ['nummer' => $nr, 'nachname' => $s($patient['nachname'] ?? '', 80), 'vorname' => $s($patient['vorname'] ?? '', 80),
                 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($patient['geburtsdatum'] ?? '')) ? $patient['geburtsdatum'] : '',
                 'geschlecht' => in_array($patient['geschlecht'] ?? '', ['male', 'female', 'other', 'unknown'], true) ? $patient['geschlecht'] : 'unknown'],
-            'titel' => $s($titel, 60), 'text' => $text, 'pdf' => $pdf === '' ? '' : base64_encode($pdf)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            'titel' => $s($titel, self::TITEL_MAX), 'text' => $text, 'pdf' => $pdf === '' ? '' : base64_encode($pdf)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $tmp = $ordner . '/.gdt-' . $id . '.tmp';
         if (@file_put_contents($tmp, $inhalt) === false) throw new RuntimeException('GDT-Ergebnis nicht abgelegt.');
         @chmod($tmp, 0660);
