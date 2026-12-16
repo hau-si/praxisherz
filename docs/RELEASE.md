@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.343
+
+- **Fertige VM (OVA) startet ohne Hänger und ohne Eingabe** (Meldung des Nutzers 16.12.2026: Start hing bei „cloud-init-main.service – Cloud-init: Single Process“, auch mit serieller Schnittstelle; Wunsch: „möglichst stabil ohne Nachfragen, egal ob serielle Schnittstelle“):
+  - **Kein cloud-init mehr im Abbild** (`vm/bauen.sh`: `apt-get purge` von `cloud-init`/`cloud-init-base`, `/etc/cloud/cloud-init.disabled`; `vm/erststart/99-praxisherz.cfg` entfällt). Seine zwei Aufgaben übernimmt `praxisherz-vorbereiten.service` (`vm/erststart/vorbereiten.sh`, bei jedem Start vor SSH und Erststart, hält den Start nie auf): Wurzelpartition mit `growpart` und Dateisystem mit `resize2fs` vergrößern, fehlende SSH-Hostschlüssel mit `ssh-keygen -A` erzeugen.
+  - **Netz:** `systemd-networkd-wait-online` wartet höchstens 30 s und auf irgendeine Karte (`--any`), statt bis zu 2 Minuten ohne DHCP.
+  - **Keine serielle Konsole, auch nicht in GRUB** (`/etc/default/grub.d/99-praxisherz.cfg`: `GRUB_TERMINAL=console`, `console=tty1`); das GRUB-Menü steht 3 Sekunden für den Notfall. Der Bau bricht ab, wenn `grub.cfg` noch `ttyS0` oder eine serielle Ausgabe enthält.
+  - **Keine Rückfragen:** `praxisherz-konto` setzt ein zufälliges erstes Passwort für `praxisadmin` (vier Gruppen zu vier Zeichen), läuft es ab (`passwd -e`, beim ersten Anmelden ändern) und zeigt es auf der ersten Konsole und am Anmeldebildschirm (`/etc/issue.d/praxisherz-passwort.issue`, 0600), bis es geändert ist. `praxisherz-holen --ohne-rueckfrage` (nur die VM) installiert eine nicht signierte Version mit Warnung, ohne „Trotzdem installieren? (j/n)“; die Start-ISO fragt weiter.
+  - Tests `vm/tests/test_vm.py`. **Das Abbild wurde hier nicht gebaut und nicht gestartet**; neue Abbilder entstehen mit dem Workflow „VM“ aus `main`.
+
 ## 0.22.0-beta.342
 
 - **Fertige VM (OVA) blieb beim Start hängen** (Meldung des Nutzers 16.12.2026: OVA mit 8 GB, Start erst bei 434 s, steht bei „Starting systemd-journald.service“): Das Ubuntu-Cloud-Abbild startet mit `console=ttyS0`; die OVA hat keine serielle Schnittstelle, VirtualBox/VMware werden dadurch extrem langsam oder hängen. `vm/bauen.sh` entfernt `console=ttyS0` aus den Grub-Einstellungen, ruft `update-grub` und bricht ab, wenn es danach noch in `grub.cfg` steht. Test `vm/tests/test_vm.py`. **Das Abbild wurde hier nicht gebaut und nicht gestartet** (Ubuntu-Cloud-Abbilder sind aus der Sitzung nicht erreichbar); neue Abbilder entstehen mit dem Workflow „VM“ aus `main`.

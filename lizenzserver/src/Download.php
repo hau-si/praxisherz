@@ -55,9 +55,9 @@ final class Download {
 
     /** Erster Start der fertigen VM. */
     public const ERSTSTART = [
-        'Am Bildschirm ein Passwort für den Wartungszugang wählen (Benutzer <code>praxisadmin</code>, zweimal eingeben, gut aufbewahren).',
-        'Der Server richtet Praxisherz ein (Praxisherz liegt schon in der VM, kein Download; einige Minuten). Eine vergrößerte Festplatte übernimmt er dabei von selbst.',
-        'Gibt es noch keine signierte Endversion, erscheint eine <b>Warnung</b>: Dann wird nach Ihrer Bestätigung (<code>j</code>) die neueste Vorabversion installiert, die nicht signiert ist.',
+        'Nichts eingeben: Der Server richtet Praxisherz von selbst ein (Praxisherz liegt schon in der VM, kein Download; einige Minuten). Eine vergrößerte Festplatte übernimmt er dabei von selbst.',
+        'Am Bildschirm steht ein erstes Passwort für den Wartungszugang (Benutzer <code>praxisadmin</code>). Beim ersten Anmelden an der Konsole oder per SSH muss es geändert werden; das neue gut aufbewahren.',
+        'Gibt es noch keine signierte Endversion, erscheint eine <b>Warnung</b>, und die neueste Vorabversion wird installiert, die nicht signiert ist.',
         'Die Adresse für den Browser steht danach am Bildschirm (<code>https://…</code>). Die weitere Einrichtung geschieht im Browser eines Praxis-PCs; '
         . 'dort tragen Sie auch den <b>Lizenzschlüssel</b> ein (Einrichtung → Lizenz, innerhalb von 21 Tagen).',
     ];
