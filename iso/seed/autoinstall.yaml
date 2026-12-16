@@ -35,6 +35,19 @@ autoinstall:
     - mkdir -p /target/usr/share/praxisherz-iso/lizenz
     - echo '@@LIZENZ_B64@@' | base64 -d > /target/usr/share/praxisherz-iso/lizenz/server.json
     - chmod 0755 /target/usr/local/sbin/praxisherz-holen
+    # Mitgelieferte Basis (iso/bauen.sh mit BASIS_ORDNER, Ordner /praxisherz/basis auf der Start-ISO): ins neue System kopieren. Dann installiert der
+    # erste Start ohne Download und ohne Lizenzschlüssel; den Schlüssel trägt die Praxis im Browser ein. Fehlt sie, fragt der Server wie früher.
+    - |
+      mkdir -p /target/usr/share/praxisherz-iso/basis /run/ph-start
+      for d in $(blkid -L CIDATA 2>/dev/null) /dev/sr0 /dev/sr1; do
+        [ -b "$d" ] || continue
+        if mount -o ro "$d" /run/ph-start 2>/dev/null; then
+          if ls /run/ph-start/praxisherz/basis/core-*.tar.gz >/dev/null 2>&1; then cp /run/ph-start/praxisherz/basis/core-* /target/usr/share/praxisherz-iso/basis/; fi
+          umount /run/ph-start || true
+          ls /target/usr/share/praxisherz-iso/basis/core-*.tar.gz >/dev/null 2>&1 && break
+        fi
+      done
+      true
     - |
       set -e
       cmd=$(cat /proc/cmdline)
@@ -43,7 +56,7 @@ autoinstall:
       case "$cmd" in *praxisherz.zweig=main*) zweig='--zweig main' ;; *praxisherz.zweig=beta*) zweig='--zweig beta' ;; esac
       case "$cmd" in *praxisherz.unsigniert=1*) unsig='--unsigniert-erlauben' ;; esac
       vorab=''; case "$cmd" in *praxisherz.vorab=1*) vorab='--vorabversion-erlauben' ;; esac
-      printf 'PRAXISHERZ_OPTIONEN="--kanal %s %s %s %s"\n' "$kanal" "$unsig" "$vorab" "$zweig" > /target/etc/praxisherz-erstinstallation.env
+      printf 'PRAXISHERZ_OPTIONEN="--kanal %s %s %s %s --lokal /usr/share/praxisherz-iso/basis"\n' "$kanal" "$unsig" "$vorab" "$zweig" > /target/etc/praxisherz-erstinstallation.env
     - |
       cat > /target/etc/systemd/system/praxisherz-erstinstallation.service <<'UNIT'
       [Unit]
@@ -52,7 +65,8 @@ autoinstall:
       # Nicht nach cloud-final.service: Das wartet auf multi-user.target und damit über getty.target auf diesen Dienst (Zyklus).
       After=network-online.target cloud-config.service
       Wants=network-online.target
-      # Fragt am Bildschirm (erste Konsole) nach dem Lizenzschlüssel; die Anmeldung dort erscheint erst danach.
+      # Fragt am Bildschirm (erste Konsole) nur, wenn nötig (Rückfrage bei nicht signierter Version; Lizenzschlüssel nur ohne mitgelieferte Basis);
+      # die Anmeldung dort erscheint erst danach.
       Before=getty@tty1.service
       ConditionPathExists=!/var/lib/praxisherz/core/core.sqlite
 

@@ -47,6 +47,16 @@ class Seed(unittest.TestCase):
             probe = skript.replace('$(cat /proc/cmdline)', repr(zeile)).replace('/target/etc/praxisherz-erstinstallation.env', '/dev/stdout')
             out = subprocess.run(['bash', '-c', probe], capture_output=True, text=True).stdout
             self.assertIn(erwartet, ' '.join(out.split()))
+            self.assertIn('--lokal /usr/share/praxisherz-iso/basis', out)
+
+    def test_mitgelieferte_basis_wird_kopiert(self):
+        # Die Basis von der Start-ISO (/praxisherz/basis) kommt ins neue System; fehlt sie, darf die Installation nicht scheitern.
+        a = yaml.safe_load((ISO / 'seed' / 'autoinstall.yaml').read_text())['autoinstall']
+        kopie = next(c for c in a['late-commands'] if isinstance(c, str) and '/praxisherz/basis/' in c)
+        self.assertIn('/target/usr/share/praxisherz-iso/basis/', kopie)
+        self.assertTrue(kopie.rstrip().endswith('true'))
+        self.assertIn('basis_map=(-map "$BASIS_ORDNER" /praxisherz/basis)', (ISO / 'bauen.sh').read_text())
+        self.assertIn('vm/basis_holen.py basis', (ISO.parent / '.github/workflows/iso.yml').read_text())
 
     def test_user_data_mit_eingebetteten_dateien(self):
         with tempfile.TemporaryDirectory() as t:

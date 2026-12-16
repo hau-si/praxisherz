@@ -64,7 +64,7 @@ final class Download {
 
     /** Nach dem Start der ISO. */
     public const ISO_DANACH = 'Im Startmenü beginnt nach 15 Sekunden die Installation; Ubuntu wird geladen (rund 3 GB, bis zu 15 Minuten). Netzwerk, Festplatte (ganze Platte) '
-        . 'und Name <code>praxisherz</code> mit Benutzer und Passwort angeben. Nach dem Neustart fragt der Server nach dem Lizenzschlüssel.';
+        . 'und Name <code>praxisherz</code> mit Benutzer und Passwort angeben. Nach dem Neustart richtet der Server Praxisherz ein; den <b>Lizenzschlüssel</b> tragen Sie danach im Browser ein (Einrichtung → Lizenz).';
 
     private static function h(string $t): string { return htmlspecialchars($t, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
@@ -102,7 +102,7 @@ final class Download {
             . '„Unable to find a live file system“ ab. Danach genügen 4 GB. Die fertige VM braucht das nicht.</p>'
             . '<hr><h3>Voraussetzungen</h3><div class="zwei"><div><p class="unter">Mindestens</p>' . $liste(self::MINDEST) . '</div>'
             . '<div><p class="unter">Empfohlen</p>' . $liste(self::EMPFOHLEN) . '</div></div>'
-            . $liste(['Internet per DHCP beim ersten Start', 'Lizenzschlüssel (bei der fertigen VM nach der Installation im Browser, bei der Start-ISO beim ersten Start)']);
+            . $liste(['Internet per DHCP beim ersten Start', 'Lizenzschlüssel (nach der Installation im Browser)']);
 
         $reiter = $inhalte = '';
         $i = 0;

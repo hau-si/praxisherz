@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.324
+
+- **Start-ISO: Lizenzschlüssel im Browser (Wunsch des Nutzers 16.12.2026), wie bei der fertigen VM:** `iso.yml` holt die neueste Basis
+  (`vm/basis_holen.py`), `iso/bauen.sh` legt sie mit `BASIS_ORDNER` nach `/praxisherz/basis` auf die ISO (rund 30 MB mehr). Ein `late-command` der
+  Installation kopiert sie vom Startmedium (Bezeichnung CIDATA, sonst `/dev/sr0|sr1`) nach `/usr/share/praxisherz-iso/basis`; die Erstinstallation
+  läuft mit `--lokal` ohne Download und ohne Schlüssel. Findet sie die Basis nicht, fragt sie wie früher am Bildschirm. `iso.yml` baut auch nach jedem
+  Release-Lauf `core-v…` neu. **Nicht gebootet**; ob das Startmedium während der Installation (Laden von Ubuntu über `iso-url`) noch eingehängt werden
+  kann, ist nicht geprüft.
+
 ## 0.22.0-beta.323
 
 - **GDT: Dateinamen waren vertauscht (Meldung des Nutzers mit einem echten Auftrag aus T2med):** T2med schreibt den Auftrag nach dem GDT-Schema
