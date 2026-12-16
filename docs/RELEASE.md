@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.330
+
+- **IONOS-Modelle vorbelegt** (Wunsch des Nutzers 16.12.2026): Einrichtung → Verbindungen → KI schlägt bei IONOS eine Auswahl vor (`KiSeite::IONOS_TEXT`: `mistralai/Mistral-Small-24B-Instruct` = Vorgabe, `meta-llama/Llama-3.3-70B-Instruct`, `Qwen/Qwen3.5-397B-A17B`, `Qwen/Qwen3.5-9B`; `KiSeite::IONOS_TON`: `openai/whisper-large-v3`), als Vorschlagsliste (`datalist`, eigener Eintrag bleibt möglich). Wahl „IONOS“ füllt leere Felder (`core.js`), leere Felder bekommen beim Speichern die Vorgaben (`KiSeite::ionosVorgaben`). Bewusst nicht vorgeschlagen: Code-, Bild-, OCR-, Embedding- und Reasoning-Modelle. Nur die Schreibweise `Qwen/Qwen3.5-397B-A17B` hat der Nutzer bestätigt; die anderen Namen folgen demselben Muster „Hersteller/Modell“ und sind **nicht gegen IONOS geprüft** (mit „Prüfen“ beim Anbieter testen).
+
 ## 0.22.0-beta.329
 
 - Test `test_hilfe_vom_autoloader` in `tests/php/gdt.php`: Die Autoloader von Fragebogen, Signatur, Sono, Telefon, Dokumente und Kasse müssen die Modulhilfe laden (GDT-Starter scheiterte sonst mit HTTP 500, Meldung des Nutzers 16.12.2026). Behoben in Fragebogen beta.73, Signatur beta.92, Sono beta.40, Telefon beta.117, Dokumente beta.21, Kasse beta.137.

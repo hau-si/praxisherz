@@ -1643,3 +1643,15 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     l.readAsDataURL(d);
   });
 })();
+
+// KI-Anbieter (Einrichtung → Verbindungen → KI): Wahl „IONOS“ trägt die vorgeschlagenen Modelle in leere Felder ein.
+(function () {
+  document.querySelectorAll('form select[name="art"]').forEach(function (wahl) {
+    var form = wahl.form;
+    if (!form || !form.querySelector('[data-ki-ionos]')) return;
+    wahl.addEventListener('change', function () {
+      if (wahl.value !== 'ionos') return;
+      form.querySelectorAll('[data-ki-ionos]').forEach(function (feld) { if (!feld.value.trim()) feld.value = feld.getAttribute('data-ki-ionos'); });
+    });
+  });
+})();

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.330",
+    "punkte": [
+      {
+        "titel": "IONOS-Modelle zur Auswahl",
+        "text": "Beim KI-Anbieter IONOS (Einrichtung → Verbindungen → KI) schlägt Praxisherz passende Modelle vor: Mistral Small für das Telefon, Llama 3.3 oder Qwen 3.5 für Dokumente und Whisper für Sprache in Text. Leer gelassene Felder bekommen die Vorgaben.",
+        "link": "/verwaltung/verbindungen?v=ki",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.321",
     "punkte": [
       {

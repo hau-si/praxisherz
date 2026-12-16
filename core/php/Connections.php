@@ -70,6 +70,7 @@ final class Connections {
         }
         if ($d['id'] !== '' && !preg_match('/^[a-f0-9]{8}$/D', $d['id'])) throw new Problem('Unbekannter KI-Anbieter.', 422);
         if (!isset(KiSeite::ARTEN[$d['art']])) throw new Problem('Bitte die Art des Anbieters wählen.', 422);
+        $d = KiSeite::ionosVorgaben($d);
         if ($d['modell'] === '') throw new Problem('Modell für Texte fehlt.', 422);
         $this->write(['action' => 'ki', 'daten' => $d, 'wer' => ['login' => (string)($wer['login'] ?? ''), 'name' => (string)($wer['name'] ?? '')]]);
     }

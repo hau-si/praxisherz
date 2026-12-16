@@ -363,6 +363,14 @@ function test_ki_anbieter(): void {
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'id' => '0a0a0a0a', 'name' => 'Extern', 'art' => 'openai', 'modell' => 'gpt-4.1', 'datenschutz' => '1']);
     $a = req_v($env);
     check($a['daten']['id'] === '0a0a0a0a' && $a['daten']['datenschutz'] === true && $a['daten']['schluessel'] === '', 'KI: Bestätigung wird nicht übergeben');
+    // IONOS: leere Modellfelder bekommen die vorgeschlagenen Vorgaben, eigene Angaben bleiben.
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'IONOS', 'art' => 'ionos', 'modell' => '', 'datenschutz' => '1']);
+    $a = req_v($env);
+    check($a['daten']['modell'] === 'mistralai/Mistral-Small-24B-Instruct' && $a['daten']['modell_ton'] === 'openai/whisper-large-v3', 'KI: IONOS-Vorgaben fehlen: ' . json_encode($a['daten']));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'IONOS', 'art' => 'ionos', 'modell' => 'Qwen/Qwen3.5-397B-A17B', 'modell_ton' => '', 'datenschutz' => '1']);
+    check(req_v($env)['daten']['modell'] === 'Qwen/Qwen3.5-397B-A17B', 'KI: eigenes IONOS-Modell überschrieben');
+    $seite = $b->get('/verwaltung/verbindungen?v=ki&neu=1')->body . $b->get('/verwaltung/verbindungen?v=ki')->body;
+    check(str_contains($seite, 'datalist id="ki-ionos-text"') && str_contains($seite, 'value="meta-llama/Llama-3.3-70B-Instruct"') && str_contains($seite, 'value="openai/whisper-large-v3"'), 'KI: Vorschlagsliste der IONOS-Modelle fehlt');
     foreach ([['art' => 'fremd', 'modell' => 'x'], ['art' => 'lokal', 'modell' => ''], ['art' => 'lokal', 'modell' => 'x', 'id' => '../x']] as $falsch) {
         $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'X'] + $falsch);
         check($r->status === 422 && anfragen_v($env) === [], 'KI: falsche Angabe angenommen: ' . json_encode($falsch));
