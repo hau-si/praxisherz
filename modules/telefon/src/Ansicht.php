@@ -389,7 +389,7 @@ class Ansicht {
             . '<small class="muted">Mit diesem Kürzel steht der Eintrag in der T2med-Akte (z. B. TEL).</small>'
             . (!empty($daten['admin']) ? '<label>Patient aus T2med merken<select name="patient_merken">'
                 . implode('', array_map(fn ($w, $l) => '<option value="' . $w . '"' . (($daten['patient_merken'] ?? 'platz') === $w ? ' selected' : '') . '>' . $h($l) . '</option>', array_keys(Akte::MERKEN), Akte::MERKEN))
-                . '</select></label><small class="muted">Gilt für „Akteneintrag aus Telefon“ und „SMS an Patienten“. Je Arbeitsplatz: Öffnet dieselbe Person an einem anderen PC '
+                . '</select></label><small class="muted">Gilt für den Patienten aus „SMS an Patienten“. Je Arbeitsplatz: Öffnet dieselbe Person an einem anderen PC '
                 . 'einen anderen Patienten, bleibt hier der eigene. Je Benutzer: Der zuletzt aus T2med geöffnete Patient gilt an allen PCs dieser Person.</small>' : '')
             . (!empty($daten['admin']) ? self::haken('ohne_akte', 'Akteneintrag ohne Aufruf aus der Akte (nur nach Freigabe durch T2med)', !empty($daten['ohne_akte']))
                 . '<small class="muted">Ist der Patient im Telefonbuch eindeutig (zwei Merkmale, Name und Geburtsdatum passen zum Anliegen), schreibt „In die Akte“ direkt – '
@@ -865,7 +865,7 @@ class Ansicht {
         if (!is_array($p)) {
             return $o . '<textarea rows="4" readonly data-akte-text aria-label="Text für die Akte">' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>'
                 . '<p class="muted">Zum Schreiben: oben bei „Patient in T2med“ auf <b>Akte</b> klicken (oder die Akte in T2med öffnen), dann in T2med in der Funktionsleiste '
-                . '<b>„Akteneintrag aus Telefon“</b> klicken. Den Knopf richtet ein Admin unter Einrichtung → T2med ein.</p></section>';
+                . '<b>„SMS an Patienten“</b> klicken (damit ist der Patient auch für den Akteneintrag gewählt). Den Knopf richtet ein Admin unter Einrichtung → T2med ein.</p></section>';
         }
         $wer = trim($p['vorname'] . ' ' . $p['nachname']) . ($p['geburt'] !== '' ? ', geb. ' . date('d.m.Y', (int)strtotime($p['geburt'])) : '');
         // Patientenkarte der Basis: der in T2med geöffnete Patient (rot mit Herz, Klick öffnet die Akte), Mülltonne = vergessen
@@ -877,7 +877,7 @@ class Ansicht {
         if (!$passt) {
             return $o . '<p class="tf-akte-warnung">' . self::tag('warn', 'anderer Patient') . ' In T2med ist <b>' . $h($wer) . '</b> geöffnet – das passt nicht zu diesem Anliegen'
                 . ($gewaehlt !== null ? ' (gewählt: ' . $h(Verzeichnis::name($gewaehlt)) . ', Nr. ' . $h(ltrim((string)$gewaehlt['nummer'], '0')) . ')' : '') . '. '
-                . 'Bitte die richtige Akte öffnen und in T2med erneut „Akteneintrag aus Telefon“ klicken.</p></section>';
+                . 'Bitte die richtige Akte öffnen und in T2med erneut „SMS an Patienten“ klicken.</p></section>';
         }
         return $o . $formular('vorgang-akte', $text . $knopf, 'tf-form tf-breit') . '</section>';
     }

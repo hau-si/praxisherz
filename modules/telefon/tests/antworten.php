@@ -161,7 +161,7 @@ $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf
 check(str_contains($html, 'In die Akte schreiben') && str_contains($html, 'passt') && str_contains($html, 'geschrieben') && str_contains($html, 'Homepage · Rezept'), 'Akteneintrag am Anliegen');
 check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'SMS senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<details class="how tf-sms" open>'), 'SMS-Knöpfe (aufgeklappt bei Handynummer): ' . substr($html, strpos($html, 'tf-sms'), 600));
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
-check(str_contains($html, 'Akteneintrag aus Telefon') && !str_contains($html, 'In die Akte schreiben'), 'ohne Aufruf: Anleitung');
+check(str_contains($html, 'SMS an Patienten') && !str_contains($html, 'In die Akte schreiben'), 'ohne Aufruf: Anleitung');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1971-03-04'] + $p], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'anderer Patient') && str_contains($html, 'Erika Musterfrau') && !str_contains($html, 'In die Akte schreiben'), 'anderer Patient: Warnung');
 // Ein Klick für Eintrag und Erledigt (Wunsch des Nutzers 11.12.2026): Vorschau „Erledigt von …“, Haken vorbelegt

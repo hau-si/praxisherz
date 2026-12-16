@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.39
+
+- **Einstieg „Sono: Archiv des Patienten“ entfernt** (`aktion=sono-archiv`, Wunsch des Nutzers 16.12.2026): Das Archiv öffnet der Knopf auf „Neue Untersuchung“ nach dem Aufruf „Sono“. Nicht mit T2med geprüft.
+
 ## 0.1.0-beta.38
 
 - **Knopf „Archiv des Patienten“** auf der Seite „Neue Untersuchung“, wenn ein Patient gewählt ist (`Ansicht::archivZiel`, auch für den Aufruf „Archiv“). Auf dem GDT-Weg gibt es dafür kein eigenes Gerät mehr, „Sono“ genügt (Wunsch des Nutzers 16.12.2026). Nicht mit T2med, nicht auf der VM geprüft.

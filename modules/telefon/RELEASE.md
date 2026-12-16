@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.116
+
+- **Nur noch ein Einstieg aus T2med: „SMS an Patienten“** (`aktion=telefon-sms`). Der Einstieg „Akteneintrag aus Telefon“ (`aktion=telefon`) ist entfernt (Wunsch des Nutzers 16.12.2026); der Aufruf „SMS an Patienten“ wählt den Patienten auch für den Akteneintrag. Anleitungen im Anliegen nennen jetzt diesen Knopf. Nicht mit T2med geprüft.
+
 ## 0.1.0-beta.115
 
 - **Ein GDT-Gerät:** Akteneinträge ohne Aufruf gehen auf dem GDT-Weg über das Gerät „SMS an Patienten“ zurück (Wunsch des Nutzers 16.12.2026); das Gerät „Akteneintrag aus Telefon“ entfällt (braucht Basis 0.22.0-beta.326). Nicht mit T2med geprüft.

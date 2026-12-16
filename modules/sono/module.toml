@@ -5,7 +5,7 @@
 [module]
 id = "sono"
 name = "Sono"
-version = "0.1.0-beta.38"
+version = "0.1.0-beta.39"
 core_api = "9"
 description = "Ultraschall: Patient aus T2med auf die Warteliste des Sonogeräts, Bilder zurück in den Netzwerkordner, Befund zusammenklicken, PDF und Eintrag in die T2med-Akte."
 
@@ -60,11 +60,6 @@ label = "Sono: Befundbausteine ändern"
 [[starters]]
 aktion = "sono"
 label = "Sono"
-
-# Archiv: die bisherigen Untersuchungen des geöffneten Patienten
-[[starters]]
-aktion = "sono-archiv"
-label = "Sono: Archiv des Patienten"
 
 # Schnellstart: Patient mit einem Klick auf die Warteliste; welche Untersuchung, steht in Sono → Einstellungen → Eintrag in T2med
 [[starters]]

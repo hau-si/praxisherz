@@ -127,7 +127,7 @@ function test_geraete_zusammengelegt(): void {
     $a = static fn(string $mid) => array_column(T2medZugang::geraete($m, $mid), 'aktion');
     check($a('telefon') === ['telefon-sms'], 'Telefon: nur SMS an Patienten: ' . implode(',', $a('telefon')));
     check(in_array('sono', $a('sono'), true) && in_array('sono-schnell-1', $a('sono'), true) && !in_array('sono-archiv', $a('sono'), true), 'Sono ohne Archiv-Gerät');
-    check(T2medZugang::geraet($m, 'telefon') === null && T2medZugang::geraet($m, 'sono-archiv') === null, 'kein Gerät für die zusammengelegten Einstiege');
+    check(T2medZugang::geraet($m, 'telefon') === null && T2medZugang::geraet($m, 'sono-archiv') === null, 'keine Einstiege telefon und sono-archiv mehr');
     check(T2medZugang::kennungen('telefon-sms')['ergebnis'] === 'T2MDPHTS.gdt', 'Akteneinträge des Telefons gehen als T2MDPHTS.gdt zurück');
 }
 

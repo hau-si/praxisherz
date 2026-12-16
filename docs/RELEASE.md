@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.328
+
+- **Einstiege „Akteneintrag aus Telefon“ und „Sono: Archiv des Patienten“ auch für FHIR entfernt** (Wunsch des Nutzers 16.12.2026). Damit entfällt die Sonderliste `T2medZugang::OHNE_GERAET` wieder. In T2med die Aktionen `telefon` und `sono-archiv` (Drittanbieter-Eintrag) bzw. die GDT-Geräte PHTF und PHSA löschen.
+
 ## 0.22.0-beta.327
 
 - **Agent 2.10.2:** Falsche GDT-Einträge in `client.json` (die vertauschten Namen, die Agent 2.10.0 gespeichert hat, z. B. `T2MDPHFB.gdt`) lässt der Agent jetzt weg, statt die ganze Datei abzulehnen („ungültiger GDT-Eintrag“; Meldung des Nutzers 16.12.2026). Danach holt er den richtigen Sollzustand. PCs, auf denen 2.10.1 schon hängt, bekommen das Update nicht von selbst: dort `Praxisherz-Setup.exe` erneut ausführen oder den Abschnitt „gdt“ aus `C:\ProgramData\Praxisherz\client.json` löschen.

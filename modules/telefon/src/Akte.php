@@ -113,7 +113,7 @@ final class Akte {
         $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
         $s = preg_match('/^[0-9a-f]{64}$/D', $code) ? self::startLesen($datei, $k) : null;
         @unlink($datei);
-        if (!is_array($s) || (int)($s['bis'] ?? 0) < $jetzt) throw new \InvalidArgumentException('Der Aufruf aus T2med ist abgelaufen. Bitte in T2med erneut „Akteneintrag aus Telefon“ klicken.');
+        if (!is_array($s) || (int)($s['bis'] ?? 0) < $jetzt) throw new \InvalidArgumentException('Der Aufruf aus T2med ist abgelaufen. Bitte in T2med erneut „SMS an Patienten“ klicken.');
         $ziel = ($s['ziel'] ?? '') === 'sms' ? 'sms' : 'akte';
         if (!empty($s['laedt'])) throw new \RuntimeException('T2med hat den Patienten nicht rechtzeitig geliefert (über ' . self::LADEN_SEKUNDEN . ' Sekunden). Bitte erneut aus T2med öffnen.');
         if (is_string($s['fehler'] ?? null)) throw new \RuntimeException($s['fehler']);
@@ -324,7 +324,7 @@ final class Akte {
         if (!self::gdt($k) && !self::ohneAkteAn()) throw new \InvalidArgumentException('Einträge ohne Aufruf aus der Akte sind ausgeschaltet (Telefon → Einstellungen → Antworttexte).');
         $p = self::ohneAkteTreffer($v, $treffer, $gewaehlt);
         if ($p === null || ltrim(trim((string)$p['nummer']), '0') !== ltrim(trim($nummer), '0'))
-            throw new \InvalidArgumentException('Der Patient ist im Telefonbuch nicht eindeutig. Bitte die Akte in T2med öffnen und „Akteneintrag aus Telefon“ klicken.');
+            throw new \InvalidArgumentException('Der Patient ist im Telefonbuch nicht eindeutig. Bitte die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
         if (self::gdt($k)) {
             // Zugang „GDT“: als Ergebnis ohne Auftrag nach Patientennummer (an den PC, der als nächster fragt)
             \PraxisherzGdt::senden($k, Sms::AKTION, ['nummer' => (string)$p['nummer'], 'nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt']],
@@ -345,7 +345,7 @@ final class Akte {
     public static function schreiben(\PraxisherzModul $k, T2med $t2med, string $id, array $v, string $text, string $kuerzel, ?int $jetzt = null, ?array $gewaehlt = null): void {
         $jetzt ??= time();
         $s = self::aktuell($k, $jetzt);
-        if ($s === null) throw new \InvalidArgumentException('Kein Patient aus T2med aufgerufen. Bitte die Akte öffnen und in T2med „Akteneintrag aus Telefon“ klicken.');
+        if ($s === null) throw new \InvalidArgumentException('Kein Patient aus T2med aufgerufen. Bitte die Akte öffnen und in T2med „SMS an Patienten“ klicken.');
         if (!self::passtZu($v, $s['patient'], $gewaehlt)) throw new \InvalidArgumentException($gewaehlt !== null
             ? 'In T2med ist ein anderer Patient geöffnet als der gewählte (Patientennummer). Bitte die richtige Akte öffnen und erneut aufrufen.'
             : 'In T2med ist ein anderer Patient geöffnet (Name oder Geburtsdatum passen nicht). Bitte die richtige Akte öffnen und erneut aufrufen.');
