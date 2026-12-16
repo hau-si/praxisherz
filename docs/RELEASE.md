@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.334
+
+- **Import der GDT-Gerätedatei in T2med scheiterte mit „'gruppe': size must be between 0 and 16“** (Meldung des Nutzers 16.12.2026 bei Dokumente): Die eigene Gerätegruppe aus beta.332 war der ganze Gerätename. Jetzt „Praxisherz “ + Kürzel des Geräts (z. B. „Praxisherz PHDK“, höchstens 15 Zeichen, je Gerät eindeutig; Test). Import in T2med weiter nicht geprüft.
+
 ## 0.22.0-beta.333
 
 - **Monatsgrenzen für SMS, Briefe und KI mit Warnung per E-Mail** (Wunsch des Nutzers 16.12.2026; keine Entwürfe gezeigt): Einrichtung → Verbindungen → Monatsgrenzen (`?v=grenzen`, `Web::grenzenAbschnitt`, `Connections::saveGrenzen|verbrauch`, root `grenzen.py`, Aktion `grenzen`). 0 = ohne Grenze. Gezählt je Kalendermonat: SMS der Module im Nachrichten-Ausgang (`nachrichten.py`, `STATE/monat.json`; Anmeldecodes der Basis zählen nie und werden nie gesperrt), KI-Anfragen aller Anbieter im KI-Dienst (`ki.monat_zaehlen`, `ki.json` mit `grenze`), Briefe in der Kasse (beta.138, Grenze kommt mit der Verbindung `letterxpress`). An der Grenze wird bis zum Monatsende nichts mehr verschickt, die Module arbeiten ohne den Dienst weiter (KI-Aufträge enden mit „Monatsgrenze … erreicht“, nicht mit „beschäftigt“). Warn-E-Mail ab dem eingestellten Anteil (Vorgabe 80 %) und bei 100 %, je Monat und Stufe einmal, ohne Empfänger, Inhalte oder Patientendaten; SMS und KI schickt `nachrichten.py`, Briefe die Kasse. Nicht mit echtem SMS-, Mail- oder KI-Dienst und nicht auf der VM geprüft.

@@ -134,8 +134,9 @@ final class T2medZugang {
                 'anzahlDerZeilen' => 5, 'messergebnisPraesentationTyp' => 1, 'freieKategorieAuswertung' => 1, 'nachtraeglicheBefundung' => 1,
                 'verwendeteMessergebnisFelder' => [2],   // Befund (6220)
                 // T2med erlaubt je Arbeitsplatz nur ein Gerät je Gerätegruppe („An dieser Station ist bereits ein Gerät für die Gerätegruppe … eingerichtet“,
-                // Meldung des Nutzers 16.12.2026): jedes Gerät bekommt deshalb eine eigene Gruppe mit seinem Namen.
-                'gruppe' => $name,
+                // Meldung des Nutzers 16.12.2026): jedes Gerät bekommt deshalb eine eigene Gruppe. T2med nimmt höchstens 16 Zeichen
+                // („'gruppe': size must be between 0 and 16“), deshalb mit dem Kürzel statt dem Namen („Praxisherz PHKA“).
+                'gruppe' => 'Praxisherz ' . $k['kuerzel'],
             ],
             'stationZuordnung' => [
                 'importverzeichnis' => self::ORDNER, 'exportverzeichnis' => self::ORDNER, 'programm' => null, 'parameter' => '',

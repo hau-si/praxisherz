@@ -144,7 +144,11 @@ function test_zugang_je_modul(): void {
     check(($j['geraet']['stationZuordnung']['importverzeichnis'] ?? '') === 'C:\\Praxisherz\\GDT' && $j['geraet']['stationZuordnung']['programm'] === null
         && $j['geraet']['konfiguration']['telefonUebertragen'] === true, 'Gerätedatei: Station');
     // Je Gerät eine eigene Gerätegruppe (T2med nimmt je Arbeitsplatz nur ein Gerät je Gruppe)
-    check(($j['geraet']['konfiguration']['gruppe'] ?? '') === $j['geraet']['konfiguration']['name'] && $j['geraet']['konfiguration']['gruppe'] !== 'Praxisherz', 'Gerätedatei: eigene Gruppe');
+    $gr = (string)($j['geraet']['konfiguration']['gruppe'] ?? '');
+    check($gr !== 'Praxisherz' && str_contains($gr, 'PH') && mb_strlen($gr) <= 16, 'Gerätedatei: eigene Gruppe, höchstens 16 Zeichen');
+    $gruppen = [];
+    foreach (array_keys(\Praxisherz\Core\T2medZugang::KUERZEL) as $akt) $gruppen[] = 'Praxisherz ' . \Praxisherz\Core\T2medZugang::kennungen($akt)['kuerzel'];
+    check(count(array_unique($gruppen)) === count($gruppen) && max(array_map('mb_strlen', $gruppen)) <= 16, 'Gerätegruppen eindeutig und kurz genug');
     check($b->get('/verwaltung/t2med/gdt/gibt-es-nicht.json')->status === 404, 'unbekanntes Gerät');
     // Speichern: ohne Aufruf ohne Datum abgelehnt, mit Datum als Auftrag an den root-Dienst
     anfragen_v_leeren($env);
