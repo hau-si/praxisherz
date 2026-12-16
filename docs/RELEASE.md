@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.325
+
+- **GDT ohne Auftrag an den richtigen PC (Wunsch des Nutzers 16.12.2026: in T2med „Annahme ohne Messauftrag“, Dokumente aus Praxisherz bei
+  Telefonbuch-Patienten direkt an T2med):** `PraxisherzGdt::senden` nimmt ohne Angabe den Arbeitsplatz der Person, die gerade arbeitet
+  (`PraxisherzModul::arbeitsplatz()`); nur im Hintergrund (ohne Seitenaufruf) geht das Ergebnis an den nächsten Agent. Die Gerätedateien hatten
+  `annahmeOhneMessauftrag` schon an. Ohne Auftrag senden nach Patientennummer: Dokumente, Telefon, Signatur, Sono, Fragebogen und jetzt auch die
+  Kasse (Kasse 2.3.4-beta.135). Nicht mit T2med geprüft.
+
 ## 0.22.0-beta.324
 
 - **Start-ISO: Lizenzschlüssel im Browser (Wunsch des Nutzers 16.12.2026), wie bei der fertigen VM:** `iso.yml` holt die neueste Basis

@@ -192,6 +192,11 @@ final class App {
         return $this->db->transaction(fn(): array => ['url' => $this->startlink($this->besuchFuerPatient($g['kontext'], 'gdt', $patient, null))]);
     }
 
+    /** Zugang „GDT“ und freie Eingabe mit Patient aus dem Telefonbuch (Patientennummer): geht ohne Auftrag nach Patientennummer an T2med. */
+    private function gdtOhneAuftrag(array $visit): bool {
+        return self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '' && class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv(Suite::modul());
+    }
+
     private static function istGdt(array $visit): bool { return (bool)preg_match('/^gdt-[0-9a-f]{32}$/D', (string)($visit['context_id'] ?? '')); }
 
     /** Lädt den Patienten zum Platzhalter-Besuch; Fehler landen als Text am Besuch und erscheinen beim Einlösen im Browser. */
@@ -347,7 +352,8 @@ final class App {
             'manual' => $manuell,
             'ohne_akte' => self::ohneAkte($visit),
             // gedruckte Rechnung: Zahlung geht über die Anmeldung ohne Aufruf aus der Akte in T2med (Einstellung, Zugang der Basis)
-            'akte_ohne_aufruf' => ($visit['patient_id'] === 'inbox' || (self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '')) && $this->ohneAkteZugang() !== null,
+            'akte_ohne_aufruf' => (($visit['patient_id'] === 'inbox' || (self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '')) && $this->ohneAkteZugang() !== null)
+                || ($this->gdtOhneAuftrag($visit)),
             // Einstellung: nach erfolgreicher Zahlung ohne Klick in T2med eintragen (app.js autoDokument)
             'auto_dokument' => $this->config->get('fhir', 'auto_document', false) === true,
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
@@ -2113,6 +2119,9 @@ final class App {
             // (nur gedruckt) gehen mit der Einstellung „Zahlung ohne Aufruf aus der Akte eintragen“ über die Anmeldung der Basis in die Akte.
             $tokenOhneAkte = null;
             $ausBuch = self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '' && (string)$visit['patient_birthdate'] !== '';
+            // Zugang „GDT“: freie Eingabe mit Patient aus dem Telefonbuch geht ohne Auftrag nach Patientennummer an T2med
+            // (in T2med „Annahme ohne Messauftrag“, ist in der Gerätedatei eingeschaltet). Rechnungen aus dem Eingang haben keine Nummer.
+            if ($this->gdtOhneAuftrag($visit)) return $this->gdtDokument($visit, $zeile);
             if (($visit['patient_id'] === 'inbox' || $ausBuch) && ($zugang = $this->ohneAkteZugang()) !== null) {
                 try {
                     $visit = ['context_id' => $ausBuch ? $this->buchKontext($visit, $zugang) : $this->inboxKontext($visit, $zugang)] + $visit;
@@ -2163,7 +2172,14 @@ final class App {
         $eintrag = $this->fhir->resource($visit, $zeile);
         $text = (string)($eintrag['valueString'] ?? '');
         try {
-            \PraxisherzGdt::ablegen(Suite::modul(), $this->config->get('app', 'state_dir'), (string)$visit['context_id'], $text, '', 'Zahlung');
+            $k = Suite::modul();
+            if (self::istGdt($visit)) {
+                \PraxisherzGdt::ablegen($k, $this->config->get('app', 'state_dir'), (string)$visit['context_id'], $text, '', 'Zahlung');
+            } else {
+                [$vor, $nach] = self::namensTeile((string)$visit['patient_name'])[0] ?? ['', (string)$visit['patient_name']];
+                \PraxisherzGdt::senden($k, 'kasse', ['nummer' => (string)$visit['patient_nummer'], 'nachname' => $nach, 'vorname' => $vor,
+                    'geburtsdatum' => (string)$visit['patient_birthdate']], $text, '', 'Zahlung', (string)($k->arbeitsplatz()['id'] ?? ''));
+            }
         } catch (\RuntimeException | \InvalidArgumentException $fehler) {
             return $this->manuellMitHinweis($zeile, 'Nicht per GDT an T2med übergeben: ' . $fehler->getMessage() . ' Bitte die Zahlung in der Akte von Hand dokumentieren.');
         }

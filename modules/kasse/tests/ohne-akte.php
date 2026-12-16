@@ -131,6 +131,24 @@ try {
     $z = $app->start($mv, ['services' => $ids, 'request_id' => App::id(), 'method' => 'cash', 'patient_name' => 'Jonas Probe', 'patient_birthdate' => '1991-09-03']);
     $http->aufrufe = [];
     check($app->document($app->visit($mb, $mv['id']), $z['id'])['error_message'] === '' && $http->aufrufe === [], 'freie Eingabe von Hand: nichts an T2med');
+    // 8. Zugang „GDT“: freie Eingabe mit Telefonbuch-Patient geht ohne Auftrag nach Patientennummer als GDT-Ergebnis an T2med (kein FHIR).
+    $dirs[] = $g = sys_get_temp_dir() . '/ks-gdt-' . bin2hex(random_bytes(6)); mkdir("$g/verb", 0700, true); mkdir("$g/erg", 0770);
+    PraxisherzKasse\Suite::$helper = dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+    require_once PraxisherzKasse\Suite::$helper;
+    file_put_contents("$g/verb/kasse.json", json_encode(['t2med_zugang' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'ordner' => "$g/erg"]]));
+    PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', ['PRAXISHERZ_BENUTZER' => 'carla'], "$g/verb"));
+    $app->kontextOhneAkte = fn() => throw new RuntimeException('bei GDT kein FHIR');
+    [$mv, $mb] = besuch($app, $app->manualOpen()['url']);
+    $z = $app->start($mv, ['services' => $ids, 'request_id' => App::id(), 'method' => 'cash', 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1980-04-12', 'patient_nummer' => '004711']);
+    $mv = $app->visit($mb, $mv['id']);
+    check($app->state($mv, $mb)['akte_ohne_aufruf'] === true, 'GDT: Eintrag angekündigt');
+    $http->aufrufe = [];
+    $d = $app->document($mv, $z['id']);
+    $dateien = glob("$g/erg/gdt-*.json");
+    $j = json_decode((string)file_get_contents($dateien[0] ?? '/dev/null'), true);
+    check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [] && count($dateien) === 1 && ($j['patient']['nummer'] ?? '') === '4711'
+        && ($j['patient']['nachname'] ?? '') === 'Musterfrau' && str_contains((string)($j['text'] ?? ''), 'Barzahlung'), 'GDT ohne Auftrag: ' . json_encode([$d, $j]));
+    PraxisherzKasse\Suite::use(null);
     echo "Kasse: Zahlung ohne Aufruf aus der Akte in Ordnung.\n";
 } finally {
     foreach ($dirs as $d) if (is_dir($d)) exec('rm -rf ' . escapeshellarg($d));

@@ -1247,6 +1247,8 @@ final class PraxisherzGdt {
         if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr)) throw new RuntimeException('Ohne Patientennummer geht nichts per GDT an T2med.');
         if (!preg_match('/^[a-z][a-z0-9-]{0,30}$/D', $aktion)) $aktion = $k->id;
         if (!preg_match('/^([0-9a-f]{16})?$/D', $platz)) $platz = '';
+        // Ohne Angabe: an den PC, an dem die Person gerade arbeitet (Seitenaufruf); im Hintergrund an den nächsten Agent, der fragt.
+        if ($platz === '' && preg_match('/^[0-9a-f]{16}$/D', (string)($k->arbeitsplatz()['id'] ?? ''))) $platz = (string)$k->arbeitsplatz()['id'];
         $text = mb_substr(trim((string)preg_replace('/\r\n?/', "\n", $text)), 0, self::TEXT_MAX);
         if (strlen($pdf) > self::PDF_MAX) throw new RuntimeException('Das PDF ist für GDT zu groß (höchstens 8 MB).');
         if ($pdf !== '' && !str_starts_with($pdf, '%PDF-')) throw new RuntimeException('Anhang ist kein PDF.');

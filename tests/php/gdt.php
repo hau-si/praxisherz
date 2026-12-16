@@ -60,6 +60,10 @@ function test_weg_und_ablage(): void {
     check($j['format'] === 1 && $j['art'] === 'gdt' && $j['aktion'] === 'sono-archiv' && $j['platz'] === str_repeat('ab', 8) && $j['patient']['nummer'] === '4711'
         && base64_decode($j['pdf']) === '%PDF-1.4 erfunden' && $j['titel'] === 'Sonographie' && (fileperms("$dir/erg/gdt-$id.json") & 0777) === 0660, 'Ergebnisdatei');
     check(!glob("$dir/erg/.*.tmp"), 'keine Zwischendatei');
+    // Ohne Auftrag (Patient aus dem Telefonbuch): an den PC, an dem die Person gerade arbeitet.
+    $amPc = new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'x', 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode('{"id":"' . str_repeat('cd', 8) . '","name":"Empfang"}')], "$dir/verb");
+    $id2 = PraxisherzGdt::senden($amPc, 'sono', ['nummer' => '815', 'nachname' => 'Beispiel'], 'Befund');
+    check(json_decode((string)file_get_contents("$dir/erg/gdt-$id2.json"), true)['platz'] === str_repeat('cd', 8), 'Ergebnis ohne Auftrag an den PC der Person');
     foreach ([fn() => PraxisherzGdt::senden($k, 'sono', ['nummer' => '0'], 'x'), fn() => PraxisherzGdt::senden($k, 'sono', ['nummer' => '1'], '', 'kein pdf'),
         fn() => PraxisherzGdt::senden($k, 'sono', ['nummer' => '1'], ''), fn() => PraxisherzGdt::senden($fhir, 'sono', ['nummer' => '1'], 'x')] as $f) {
         try { $f(); check(false, 'ungültiges Ergebnis angenommen'); } catch (RuntimeException) {}
