@@ -460,7 +460,7 @@ try {
                         if ($ohne !== '') {
                             // ohne Aufruf aus der Akte: Patient aus dem Telefonbuch, hier auf dem Server neu ermittelt
                             $d = $v['daten'];
-                            $treffer = Verzeichnis::passende([(string)($d['telefon'] ?? ''), (string)($d['id'] ?? '')], (string)($d['vorname'] ?? ''), (string)($d['nachname'] ?? ''), (string)($d['geburtsdatum'] ?? ''));
+                            $treffer = Verzeichnis::zumAnliegen($d, 8);
                             Akte::schreibenOhneAkte($k, tf_t2med($k), $id, $v, $treffer, $ohne, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel'], null, $gewaehlt);
                         } else {
                             Akte::schreiben($k, tf_t2med($k), $id, $v, (string)($_POST['text'] ?? ''), Antworttexte::laden()['kuerzel'], null, $gewaehlt);
@@ -654,7 +654,7 @@ try {
         $patienten = null;
         if ($darfPatienten && $auswahl !== null && !isset($auswahl['fehler'])) {
             $d = $auswahl['daten'];
-            $patienten = Verzeichnis::passende([(string)($d['telefon'] ?? ''), (string)($d['id'] ?? '')], (string)($d['vorname'] ?? ''), (string)($d['nachname'] ?? ''), (string)($d['geburtsdatum'] ?? ''));
+            $patienten = Verzeichnis::zumAnliegen($d);
         }
         // von Hand gewählter Patient (Regeln: docs/MODUL-GESTALTUNG.md „Patient wählen“)
         $gewaehlt = $auswahl !== null && !isset($auswahl['fehler']) && ($darfPatienten || $darfVorgaenge) ? Vorgaenge::gewaehlt($k, $auswahl) : null;
@@ -668,7 +668,7 @@ try {
             'anrufe' => $darfAnrufe, 'stand' => $darfAnrufe ? $standLive : [], 'schlange' => $schlangeVon($standLive, $mein), 'darf_schlange' => $darfSchlange, 'cfg' => $cfg, 'platz' => $k->arbeitsplatz(), 'platz_telefon' => Anrufe::platzTelefon($k, $cfg), 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
             'aerzte' => $darfVorgaenge ? Vorgaenge::aerzte($k->personen(), $k->benutzer()) : [], 'verzeichnis' => $darfPatienten && Verzeichnis::stand()['anzahl'] > 0,
             'akte' => $akte !== null ? ['patient' => $akte['patient'], 'bis' => (int)$akte['bis']] : ($darfVorgaenge ? ($ohneAkte !== null ? ['ohne' => $ohneAkte] : []) : null), 'akte_neu' => isset($_GET['akte']),
-            'ich_name' => $k->name() ?: $k->benutzer(), 'gewaehlt' => $gewaehlt, 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
+            'ich_name' => $k->name() ?: $k->benutzer(), 'gewaehlt' => $gewaehlt, 'namen' => $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten) : [], 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
             'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'antworttexte' => Antworttexte::laden(), 'stand' => $stand]]
             + ($darfPatienten ? ['patienten' => $patienten ?? []] : []), $meldung, $fehler);
     } elseif ($rel === '/sprachmenue') {

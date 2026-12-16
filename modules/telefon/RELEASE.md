@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.120
+
+- **Patient automatisch zuordnen** (Wunsch des Nutzers 16.12.2026; keine Entwürfe gezeigt): `Verzeichnis::zuordnen` – passt genau ein Patient sicher (zwei Merkmale) oder überhaupt nur einer über Rückruf-/Anrufernummer oder Name, gilt er von selbst („automatisch zugeordnet“ an der Karte); sonst höchstens `VORSCHLAEGE` = 3 Vorschläge zum Wählen; bei mehr nur die Suche im Telefonbuch. „(Aufnahme anhören)“ zählt nie als Name (`Verzeichnis::zumAnliegen`, `Vorgaenge::OHNE_TEXT`; vorher wurde es beim einfachen Ablauf sogar in Vor- und Nachname geteilt). Der Akteneintrag ohne Aufruf aus der Akte verlangt weiter zwei Merkmale.
+- **Linke Spalte zeigt den zugeordneten Patienten** statt „(Aufnahme anhören)“: von Hand gewählt oder eindeutig im Telefonbuch (`Vorgaenge::patientNamen`, nur mit Recht auf das Telefonbuch bzw. bei Wahl von Hand), ebenso die Überschrift des Anliegens.
+- **Name des Anrufers an die KI** (Einstellung „Name des Anrufers mit in Text umwandeln“ unter Einstellungen → KI-Zusammenfassung, Vorgabe aus): die Aufnahme von Vor- und Nachname geht mit „Mit KI in Text umwandeln“ bzw. automatisch an den Anbieter für Aufnahmen (`Ki::NAMEN`, `Ki::aufnahmen(…, $namen)`); `Vorgaenge::kiNamen` nimmt den KI-Text dann als Namen (Liste, Zuordnung). In die Zusammenfassung geht der Name nie. Tests `tests/t2med.php`, `tests/ki.php`. Nicht mit echtem Anruf, KI-Dienst oder auf der VM geprüft.
+
 ## 0.1.0-beta.119
 
 - **Telefonbuch für das Modul Dokumente** (Wunsch des Nutzers 16.12.2026): `Buchindex::aktualisieren` schreibt bei jeder Änderung des Telefonbuchs (geprüft beim Abruf der Hinweise und nach dem Update) `telefonbuch/index.sqlite` in den Austauschordner `dokumente_telefon` – je Patient nur SHA-256-Prüfwerte von Nachname + Geburtsdatum und Vorname, dazu die Patientennummer; keine Namen, keine Telefonnummern. Ohne Modul Dokumente nichts. Format in `docs/MODUL-SCHNITTSTELLE.md`. Test `tests/telefonbuch.php`. Nicht auf der VM geprüft.

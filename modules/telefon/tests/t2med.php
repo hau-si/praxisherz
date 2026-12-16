@@ -71,6 +71,17 @@ $pa = Verzeichnis::passende(['030 1234567'], '', '', '');
 check(count($pa) === 3 && !$pa[0]['sicher'], 'nur Nummer: alle, nicht sicher');
 check(Verzeichnis::passende(['+4930999999'], 'Niemand', 'Unbekannt', '') === [], 'nichts gefunden');
 check($namen(Verzeichnis::passende(['040 9876543'], '', '', ''))[0] === 'Beispiel, Erika', 'eindeutige Nummer');
+// Zuordnung (Wunsch des Nutzers 16.12.2026): eindeutig von selbst, sonst bis 3 Vorschläge, mehr nur von Hand
+$z = Verzeichnis::zuordnen(Verzeichnis::passende(['040 9876543'], '', '', '', 4));
+check($z['p'] !== null && $z['p']['vorname'] === 'Erika', 'nur eine Nummer passt: automatisch');
+$z = Verzeichnis::zuordnen(Verzeichnis::passende(['030 1234567'], 'Maria', 'Mustermann', '', 4));
+check($z['p'] !== null && $z['p']['vorname'] === 'Maria', 'Nummer + Name: automatisch');
+$z = Verzeichnis::zuordnen(Verzeichnis::passende(['030 1234567'], '', '', '', 4));
+check($z['p'] === null && count($z['vorschlaege']) === 3 && !$z['zuviele'], 'drei zur Wahl');
+$zuviel = array_fill(0, 4, ['sicher' => false, 'vorname' => 'X', 'nachname' => 'Y']);
+check(Verzeichnis::zuordnen($zuviel) === ['p' => null, 'vorschlaege' => [], 'zuviele' => true], 'mehr als drei: nur von Hand');
+check(Verzeichnis::zuordnen([]) === ['p' => null, 'vorschlaege' => [], 'zuviele' => false], 'keiner');
+check(Verzeichnis::zumAnliegen(['telefon' => '040 9876543', 'vorname' => '(Aufnahme anhören)', 'nachname' => '(Aufnahme anhören)'])[0]['vorname'] === 'Erika', '„(Aufnahme anhören)“ ist kein Name');
 wirft(fn() => Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '12']), 'Ortsvorwahl geprüft', 'Ortsvorwahl');
 
 // Statistik (Tabellen wie lib/telefon-ereignisse)

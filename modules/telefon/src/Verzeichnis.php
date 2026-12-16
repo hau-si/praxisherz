@@ -311,6 +311,26 @@ final class Verzeichnis {
         return array_slice($liste, 0, $max);
     }
 
+    /**
+     * Zuordnung eines Anliegens (Wunsch des Nutzers 16.12.2026): eindeutig = genau ein sicherer Treffer (zwei Merkmale) oder überhaupt nur ein
+     * Treffer über Nummer oder Name ⇒ gilt von selbst; sonst bis VORSCHLAEGE Vorschläge; mehr ⇒ nur Suche von Hand.
+     * @param list<array> $treffer passende(…, max: VORSCHLAEGE + 1)
+     * @return array{p: ?array, vorschlaege: list<array>, zuviele: bool}
+     */
+    public const VORSCHLAEGE = 3;
+
+    public static function zuordnen(array $treffer): array {
+        $sicher = array_values(array_filter($treffer, fn($p) => $p['sicher']));
+        if ($treffer && ((count($sicher) === 1 && $sicher[0] === $treffer[0]) || count($treffer) === 1)) return ['p' => $treffer[0], 'vorschlaege' => [], 'zuviele' => false];
+        return count($treffer) > self::VORSCHLAEGE ? ['p' => null, 'vorschlaege' => [], 'zuviele' => true] : ['p' => null, 'vorschlaege' => $treffer, 'zuviele' => false];
+    }
+
+    /** Treffer zu einem Anliegen (Rückruf- und Anrufernummer, Name, Geburtsdatum). */
+    public static function zumAnliegen(array $d, int $max = self::VORSCHLAEGE + 1): array {
+        $w = static fn(string $f): string => is_scalar($d[$f] ?? null) && !in_array(trim((string)$d[$f]), ['unbekannt', Vorgaenge::OHNE_TEXT], true) ? trim((string)$d[$f]) : '';
+        return self::passende([$w('telefon'), $w('id')], $w('vorname'), $w('nachname'), $w('geburtsdatum'), $max);
+    }
+
     // ---- Telefonbuch: ansehen und bearbeiten --------------------------------------------------------------------------
     /** Ein Eintrag mit seinen Nummern (`nummern` = [original, art]) oder null. */
     public static function eintrag(int $rid): ?array {

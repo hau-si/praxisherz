@@ -235,6 +235,12 @@ check(str_contains($svg, 'clip-path="url(#tfw-abc1)"') && !str_contains($svg, 's
 $p = Vorgaenge::nameTeilen(['nachname' => 'Max Peter Mustermann.', 'vorname' => '', '_kienzlefon' => ['audio' => [['feld' => 'nachname', 'datei' => 'name.wav']]]]);
 check($p['vorname'] === 'Max Peter' && $p['nachname'] === 'Mustermann', 'Name geteilt: ' . json_encode($p));
 check(Vorgaenge::nameTeilen(['nachname' => 'Muster Mann', 'vorname' => 'Max', '_kienzlefon' => ['audio' => [['feld' => 'nachname', 'datei' => 'nachname.wav']]]])['nachname'] === 'Muster Mann', 'Alte Aufnahmen bleiben');
+// Namen aus dem KI-Text (Einstellung „namen“, Wunsch des Nutzers 16.12.2026)
+$ohne = ['nachname' => '(Aufnahme anhören)', '_kienzlefon' => ['audio' => [['feld' => 'nachname', 'datei' => 'name.wav'], ['feld' => 'anliegen', 'datei' => 'anliegen.wav']]]];
+check(Vorgaenge::nameTeilen($ohne)['nachname'] === '(Aufnahme anhören)' && !isset(Vorgaenge::nameTeilen($ohne)['vorname']), '„(Aufnahme anhören)“ wird nicht geteilt');
+$mitKi = Vorgaenge::nameTeilen(Vorgaenge::kiNamen($ohne, [['art' => 'kitext', 'dateien' => ['name.wav' => 'Max Mustermann.', 'anliegen.wav' => 'Rezept']]]));
+check($mitKi['vorname'] === 'Max' && $mitKi['nachname'] === 'Mustermann', 'Name aus dem KI-Text');
+check(Vorgaenge::kiNamen($ohne, []) === $ohne && Vorgaenge::kiNamen($ohne, [['art' => 'ki', 'dateien' => ['name.wav' => 'X Y']]]) === $ohne, 'ohne KI-Text unverändert');
 $v4 = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20261210_091700_000004'))[0];
 $bs = Akte::bausteine($v4);
 check(str_starts_with($bs['kopf'], 'Telefon 10.12.2026 09:14 – ') && str_contains($bs['ki'] ?? '', 'Auto-Zusammenfassung.') && str_contains($bs['text'] ?? '', 'Überweisung zur Kardiologie.') && !isset($bs['erledigt']), 'Bausteine: ' . json_encode($bs));

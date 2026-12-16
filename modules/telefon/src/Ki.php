@@ -19,6 +19,8 @@ final class Ki {
     public const TON = ['lokal' => 'Text von Whisper auf diesem Server (Aufnahme bleibt hier)', 'anbieter' => 'Aufnahme vorher vom Anbieter für „Aufnahmen in Text umwandeln“ umwandeln lassen'];
     /** Felder, die das Anliegen selbst tragen (alles andere – Person, Nummern – geht nie hinaus). */
     public const FELDER = ['medikamente', 'fachrichtung', 'grund', 'anliegen'];
+    /** Aufnahmen des Namens: gehen nur mit der Einstellung „namen“ zum Umwandeln hinaus, nie in die Zusammenfassung (Wunsch des Nutzers 16.12.2026). */
+    public const NAMEN = ['vorname', 'nachname'];
     public const PROMPT = "Sie unterstützen das Team einer Arztpraxis. Fassen Sie das telefonisch aufgesprochene Anliegen in höchstens drei kurzen Sätzen auf Deutsch zusammen.\n"
         . "Nennen Sie die Art (Rezept, Überweisung, Termin, Rückruf oder Sonstiges), bei Rezepten Medikament, Stärke und Packungsgröße, bei Überweisungen die Fachrichtung, "
         . "bei Terminen den Wunschzeitraum, und ob es dringend klingt.\nErfinden Sie nichts; Unklares kennzeichnen Sie mit „unklar“. Nennen Sie keine Namen.";
@@ -42,7 +44,7 @@ final class Ki {
     private static function autoStand(): string { return Anlage::$data . '/ki-auto.json'; }
 
     public static function leer(): array {
-        return ['zusammen' => '', 'modell_text' => '', 'umwandeln' => '', 'modell_ton' => '', 'ton' => 'lokal', 'prompt' => '', 'zugestimmt' => null, 'automatisch' => '', 'auto_seit' => 0];
+        return ['zusammen' => '', 'modell_text' => '', 'umwandeln' => '', 'modell_ton' => '', 'ton' => 'lokal', 'prompt' => '', 'zugestimmt' => null, 'automatisch' => '', 'auto_seit' => 0, 'namen' => false];
     }
 
     public static function laden(): array {
@@ -119,6 +121,7 @@ final class Ki {
         } else {
             $e['zugestimmt'] = null;
         }
+        $e['namen'] = !empty($p['namen']);
         $auto = (string)($p['automatisch'] ?? '');
         $e['automatisch'] = isset(self::AUTOMATISCH[$auto]) ? $auto : '';
         if (in_array($e['automatisch'], ['text', 'beides'], true) && $e['umwandeln'] === '') throw new \InvalidArgumentException('Für das automatische Umwandeln bitte einen Anbieter für „Aufnahmen in Text umwandeln“ wählen.');
@@ -163,10 +166,10 @@ final class Ki {
     }
 
     /** Aufnahmen des Anliegens, die in Text umgewandelt werden dürfen (nur Anliegenfelder, nie Name, Geburtsdatum oder Nummer). */
-    public static function aufnahmen(array $v): array {
+    public static function aufnahmen(array $v, bool $namen = false): array {
         $out = [];
         foreach (Vorgaenge::aufnahmen($v) as $a) {
-            if (!in_array($a['feld'], self::FELDER, true)) continue;
+            if (!in_array($a['feld'], self::FELDER, true) && !($namen && in_array($a['feld'], self::NAMEN, true))) continue;
             $f = Vorgaenge::tonDatei((string)$v['id'], $a['datei']);
             if ($f !== null && filesize($f) <= self::MAX_TON) $out[] = ['label' => $a['label'], 'datei' => $f];
         }
@@ -178,7 +181,7 @@ final class Ki {
         self::bereit($k, 'umwandeln');
         $e = self::laden();
         $v = self::vorgang($k, $id);
-        $teile = self::aufnahmen($v);
+        $teile = self::aufnahmen($v, $e['namen']);
         if (!$teile) throw new \InvalidArgumentException('Zu diesem Anliegen gibt es keine Aufnahme, die umgewandelt werden kann.');
         $zeilen = [];
         $dateien = [];   // Text je Aufnahme, damit das Anliegen ihn bei der Aufnahme zeigt
@@ -254,7 +257,7 @@ final class Ki {
                 if (in_array($art, $vorhanden, true)) continue;
                 $s = $stand[$schl] ?? ['n' => 0, 't' => 0];
                 if ($s['n'] >= self::AUTO_VERSUCHE || ($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE)) continue;
-                if ($art === 'kitext' && !self::aufnahmen($v)) continue;   // ohne Aufnahme nichts umzuwandeln
+                if ($art === 'kitext' && !self::aufnahmen($v, $e['namen'])) continue;   // ohne Aufnahme nichts umzuwandeln
                 if ($art === 'ki' && !self::teile($v, $ton)) continue;   // Whisper arbeitet noch
                 $todo[] = [$art, $v['id'], $schl, $s];
             }
