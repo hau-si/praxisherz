@@ -63,7 +63,11 @@ class Dateien(unittest.TestCase):
         self.assertNotIn('cloud-init', e)
         self.assertIn('--timeout=30', (VM / 'erststart/wait-online.conf').read_text())
         g = (VM / 'erststart/grub.cfg').read_text()
-        self.assertIn('modprobe.blacklist=vmwgfx', g)     # vmvga (Synology VMM) hing sonst
+        self.assertIn('modprobe.blacklist=vmwgfx', g)
+        gd = (VM / 'erststart/gastdienste.sh').read_text()
+        for teil in ('qemu-guest-agent', 'linux-cloud-tools-virtual', 'nameserver', 'stub-resolv.conf'):
+            self.assertIn(teil, gd)
+        self.assertEqual(subprocess.run(['bash', '-n', str(VM / 'erststart/gastdienste.sh')]).returncode, 0)     # vmvga (Synology VMM) hing sonst
         self.assertIn('GRUB_TERMINAL=console', g)
         self.assertNotIn('ttyS0', g)
         n = yaml.safe_load((VM / 'erststart/01-praxisherz.yaml').read_text())
@@ -77,7 +81,7 @@ class Dateien(unittest.TestCase):
         # in VirtualBox/VMware extrem langsam oder hängt (Meldung des Nutzers 16.12.2026, Start bei 434 s, „Starting systemd-journald“).
         self.assertIn('console=ttyS0', s)
         self.assertIn('update-grub', s)
-        for teil in ('--truncate /etc/machine-id', 'rm -f /etc/ssh/ssh_host_*', 'passwd -l praxisadmin', 'virt-customize -a vm.qcow2 --network', 'qemu-guest-agent', 'linux-cloud-tools-virtual', 'gpgv', '[ -z "${GITHUB_ACTIONS:-}" ]'):
+        for teil in ('--truncate /etc/machine-id', 'rm -f /etc/ssh/ssh_host_*', 'passwd -l praxisadmin', 'virt-customize -a vm.qcow2 --network', 'praxisherz-gastdienste', 'gpgv', '[ -z "${GITHUB_ACTIONS:-}" ]'):
             self.assertIn(teil, s)
 
 

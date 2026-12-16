@@ -61,7 +61,8 @@ virt-customize -a vm.qcow2 --network \
   --run-command 'chmod 0600 /etc/netplan/01-praxisherz.yaml && chmod 0755 /usr/local/sbin/praxisherz-holen /usr/local/sbin/praxisherz-konto /usr/local/sbin/praxisherz-vorbereiten' \
   --run-command 'rm -f /etc/ssh/sshd_config.d/60-cloudimg-settings.conf /etc/netplan/50-cloud-init.yaml' \
   --run-command 'useradd -m -s /bin/bash -G sudo,adm praxisadmin && passwd -l praxisadmin' \
-  --run-command 'DEBIAN_FRONTEND=noninteractive apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends qemu-guest-agent linux-cloud-tools-virtual && apt-get clean' \
+  --run-command 'bash /usr/local/sbin/praxisherz-gastdienste' \
+  --run-command 'rm -f /usr/local/sbin/praxisherz-gastdienste' \
   --run-command 'sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"de\"/" /etc/default/keyboard' \
   --run-command 'grep -q "praxisherz" /etc/hosts || printf "127.0.1.1 praxisherz\n" >> /etc/hosts' \
   --run-command 'systemctl enable praxisherz-vorbereiten.service praxisherz-erststart.service' \
