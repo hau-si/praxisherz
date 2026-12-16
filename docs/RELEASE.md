@@ -1,5 +1,28 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.346
+
+- **Erster Admin direkt im Browser, ohne Ubuntu-Anmeldung und ohne Code** (Wunsch des Nutzers 17.12.2026: „erstanmeldung muss direkt funktionieren, auch ohne
+  ubuntukrams“, „auch von anderem netz erlauben“): Solange es keinen aktiven Admin gibt und der Einrichtungslink des Installers noch gilt (3 Tage nach der
+  Installation), leitet `/anmelden` zu `/einrichten` und das Formular „Ersten Admin anlegen“ geht ohne `?t=` – aus jedem Netz (der Server hat ohnehin keine
+  offenen Ports nach außen). Danach ist der Weg zu (`Users::ersteEinrichtungSchliessen` löscht alle Links für den ersten Admin); zwei Browser gleichzeitig: nur
+  der erste legt an. Protokoll `erster-admin-angelegt-ohne-link <IP>`. Nach den 3 Tagen bleibt `sudo praxisherz-admin einrichtungslink`. **Risiko:** In dieser Zeit
+  kann jeder, der die Seite erreicht, den ersten Admin anlegen – also gleich nach der Installation einrichten. Test `tests/php/erste_einrichtung.php`.
+- **Fertige VM: Wartungspasswort steht auf dem Schlüsselblatt und muss nicht geändert werden** (Wunsch des Nutzers 17.12.2026): `praxisherz-konto` setzt das
+  Passwort von `praxisadmin` (= Ubuntu-Anmeldung, Konsole und SSH) ohne `passwd -e` und legt es nur für root in `/etc/praxisherz/wartungszugang.json` ab
+  (mit dem Hash aus `/etc/shadow`). Das Schlüsselblatt der Sicherung zeigt es im Abschnitt „Wartungszugang (Anmeldung am Server)“, solange es nicht von Hand
+  geändert wurde; nach „gedruckt bestätigt“ verschwindet es vom Anmeldebildschirm. Ändert jemand das Passwort, entfernt `praxisherz-konto --pruefen`
+  (bei jedem Start über `praxisherz-vorbereiten`) Ablage und Hinweis. Bestehende VMs: unverändert (keine Ablage, nichts auf dem Blatt).
+- **Fertige VM: Grafikkarte `vmvga` geht jetzt** (Synology VMM, Meldung des Nutzers 16.12.2026: Konsole fror ein): Kernel-Option `modprobe.blacklist=vmwgfx`
+  in `/etc/default/grub.d/99-praxisherz.cfg`; die Konsole läuft über die einfache Grafik. `vga` geht weiter.
+- **Fertige VM: QEMU-Gastagent und Hyper-V-Dienste** (Wunsch des Nutzers 17.12.2026) im Abbild: `qemu-guest-agent` (Synology VMM, Proxmox) und
+  `linux-cloud-tools-virtual` (Hyper-V-Datenaustausch/KVP, für das VHDX-Abbild). Damit zeigen die Verwaltungen die IP, fahren die VM sauber herunter und
+  können für Snapshots die Dateisysteme anhalten. Die übrigen Punkte oben gelten für OVA und Hyper-V gleich (gleiches Abbild).
+- **Start-ISO:** Der erste Admin im Browser gilt auch dort (Basis). Das Ubuntu-Passwort wählt man bei der ISO selbst im Installationsprogramm; es steht
+  daher nicht auf dem Schlüsselblatt.
+- Anmeldebildschirm der VM: „im Browser öffnen und ersten Admin anlegen“.
+- Tests `vm/tests/test_vm.py`, `tests/core/test_sicherung.py`. **Abbild hier nicht gebaut und nicht gestartet**; neue Abbilder entstehen aus `main`.
+
 ## 0.22.0-beta.345
 
 - **Fertige VM und Start-ISO: Einrichtungsseite über die IP-Adresse ging nicht** (Meldung des Nutzers 17.12.2026, Synology VMM: „421 Misdirected Request“

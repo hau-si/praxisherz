@@ -9,6 +9,7 @@ import os
 import shutil
 import sqlite3
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -46,6 +47,7 @@ class Umgebung(unittest.TestCase):
                'PRAXISHERZ_SICHERUNG_ZIELE': self.t / 'etc/praxisherz/verbindungen/konfiguration.json', 'PRAXISHERZ_SICHERUNG_MNT': self.t / 'mnt',
                'PRAXISHERZ_SICHERUNG_TIMER': self.t / 'timer.d/zeitplan.conf', 'PRAXISHERZ_SYSTEMCTL': self.t / 'fehlt',
                'PRAXISHERZ_SICHERUNG_CA': self.t / 'etc/praxisherz/ca/ca.crt',
+               'PRAXISHERZ_WARTUNG': self.t / 'etc/praxisherz/wartungszugang.json', 'PRAXISHERZ_WARTUNG_HINWEIS': self.t / 'issue.d/praxisherz-passwort.issue',
                'PRAXISHERZ_ABLAGE_SCHLUESSEL': self.t / 'data/ablage/.ssh/id_ed25519',
                'PRAXISHERZ_SICHERUNG_UID': os.getuid(), 'PRAXISHERZ_SICHERUNG_CHOWN': '0', 'FAKE_MOUNT_LOG': self.t / 'mount.log'}
         patcher = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
@@ -522,6 +524,21 @@ class Onlinespeicher(Umgebung):
             self.s.online_setup(dict(self.ANGABEN, geheim='FalscherGeheimerSchluessel99'), 'Praxis Beispiel')
         self.assertFalse((self.t / 'etc/praxisherz/sicherung/passwort-online').exists(), 'Passwort bleibt nach Fehlschlag liegen')
         self.assertNotIn('online', self.s.settings())
+
+    def test_wartungszugang_auf_blatt(self):
+        w = self.t / 'etc/praxisherz/wartungszugang.json'
+        w.parent.mkdir(parents=True, exist_ok=True)
+        w.write_text(json.dumps({'konto': 'praxisadmin', 'passwort': 'abcd-efgh-ijkm-npqr', 'shadow': '$y$alt'}))
+        lauf = lambda h: (lambda *a, **k: subprocess.CompletedProcess(a, 0, f'praxisadmin:{h}:20440:0:99999:7:::\n', ''))  # noqa: E731
+        teil = self.s.wartung_section(lauf=lauf('$y$alt'))
+        self.assertIn('abcd-efgh-ijkm-npqr', teil)
+        self.assertIn('praxisadmin', teil)
+        self.assertEqual(self.s.wartung_section(lauf=lauf('$y$neu')), '', 'von Hand geändertes Passwort nicht aufs Blatt')
+        h = self.t / 'issue.d/praxisherz-passwort.issue'
+        h.parent.mkdir(parents=True, exist_ok=True)
+        h.write_text('x')
+        self.s.dispatch({'action': 'blatt-gedruckt'})
+        self.assertFalse(h.exists(), 'Hinweis am Bildschirm bleibt nach dem Druck')
 
     def test_einrichten_blatt_und_status(self):
         self.assertIn('Onlinespeicher eingerichtet', self.online())

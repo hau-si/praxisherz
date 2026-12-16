@@ -25,10 +25,6 @@ fi
 # 2. SSH-Hostschlüssel (beim Bauen gelöscht, damit jede VM eigene bekommt).
 ssh-keygen -A || log 'ssh-keygen fehlgeschlagen.'
 
-# 3. Erstes Passwort vom Anmeldebildschirm nehmen, sobald praxisadmin es geändert hat (Tag der letzten Änderung nicht mehr 0).
-hinweis=/etc/issue.d/praxisherz-passwort.issue
-if [ -e "$hinweis" ]; then
-  tag=$(getent shadow praxisadmin | cut -d: -f3)
-  if [ -n "$tag" ] && [ "$tag" != 0 ]; then rm -f "$hinweis"; log 'Erstes Passwort vom Anmeldebildschirm entfernt.'; fi
-fi
+# 3. Wartungspasswort von Hand geändert? Dann Hinweis und Ablage fürs Schlüsselblatt entfernen (siehe konto.py).
+/usr/bin/python3 /usr/local/sbin/praxisherz-konto --pruefen || log 'Prüfung des Wartungspassworts fehlgeschlagen.'
 exit 0

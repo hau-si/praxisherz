@@ -42,6 +42,9 @@ MOUNT = E('PRAXISHERZ_MOUNT', '/usr/bin/mount')
 UMOUNT = E('PRAXISHERZ_UMOUNT', '/usr/bin/umount')
 ETC = Path(E('PRAXISHERZ_SICHERUNG_ETC', '/etc/praxisherz/sicherung'))
 STATE = Path(E('PRAXISHERZ_SICHERUNG_STATE', '/var/lib/praxisherz/sicherung'))
+# Wartungszugang der fertigen VM (vm/erststart/konto.py): steht mit auf dem Schlüsselblatt (Wunsch des Nutzers 17.12.2026).
+WARTUNG = Path(E('PRAXISHERZ_WARTUNG', '/etc/praxisherz/wartungszugang.json'))
+WARTUNG_HINWEIS = Path(E('PRAXISHERZ_WARTUNG_HINWEIS', '/etc/issue.d/praxisherz-passwort.issue'))
 CACHE = Path(E('PRAXISHERZ_SICHERUNG_CACHE', '/var/cache/praxisherz-sicherung'))
 REQUEST = Path(E('PRAXISHERZ_SICHERUNG_REQUEST', '/var/lib/praxisherz/core/anfragen/sicherung.json'))
 PRAXISHERZ_ETC = Path(E('PRAXISHERZ_SICHERUNG_PRAXISHERZ_ETC', '/etc/praxisherz'))
@@ -463,6 +466,25 @@ def online_section() -> str:
             'mit den Umgebungsvariablen AWS_ACCESS_KEY_ID und AWS_SECRET_ACCESS_KEY.</p>')
 
 
+def wartung_section(lauf=subprocess.run) -> str:
+    """Benutzer und Passwort für die Anmeldung am Server (Ubuntu), solange es das Passwort vom ersten Start ist."""
+    from html import escape as h
+    try:
+        d = json.loads(WARTUNG.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return ''
+    konto, pw = str(d.get('konto', '')), str(d.get('passwort', ''))
+    if not konto or not pw:
+        return ''
+    r = lauf(['getent', 'shadow', konto], capture_output=True, text=True)
+    teile = r.stdout.split(':')
+    if r.returncode != 0 or len(teile) < 2 or teile[1] != d.get('shadow'):
+        return ''    # inzwischen geändert: kein veraltetes Passwort aufs Blatt
+    return ('<h2>Wartungszugang (Anmeldung am Server)</h2><p>Für die Konsole des Servers (schwarzer Bildschirm) und SSH. Wird nur für Wartung gebraucht, '
+            'nicht für das Webinterface.</p><table>'
+            f'<tr><td>Benutzer</td><td><code>{h(konto)}</code></td></tr><tr><td>Passwort</td><td><code>{h(pw)}</code></td></tr></table>')
+
+
 def sheet(password: str, ziel: dict, repo_id: str, practice: str) -> str:
     """Schlüsselblatt für den Admin (HTML zum Drucken): Passwort der Sicherung, Ablage, SSH-Schlüssel, Fingerabdrücke.
     Wird nach der Bestätigung „gedruckt“ vom Server gelöscht."""
@@ -476,7 +498,7 @@ def sheet(password: str, ziel: dict, repo_id: str, practice: str) -> str:
             'Wer dieses Blatt hat, kann die Sicherung lesen.</p>'
             f'<table><tr><td>Passwort</td><td><code>{h(password)}</code></td></tr><tr><td>Ablage</td><td>{h(where)}</td></tr>'
             f'<tr><td>Repository-ID</td><td><code>{h(repo_id)}</code></td></tr><tr><td>Programm</td><td>restic (https://restic.net)</td></tr></table>'
-            + key_section(ziel) + online_section() +
+            + key_section(ziel) + online_section() + wartung_section() +
             '<h2>Nach einem Totalausfall</h2><ol><li>Neue VM mit Ubuntu Server 26.04 anlegen, Praxisherz herunterladen.</li>'
             '<li><code>sudo bash installer/install.sh --wiederherstellen</code> und die Angaben von diesem Blatt eingeben.</li></ol>'
             '<h2>Von Hand (ohne Praxisherz)</h2><p>Auf einem Rechner mit restic: <code>restic -r &lt;Ablage&gt; snapshots</code>, Passwort von oben eingeben, '
@@ -1369,6 +1391,7 @@ def dispatch(req: dict) -> str:
         return new_sheet(str(req.get('praxis', ''))[:80])
     if a == 'blatt-gedruckt':
         (STATE / 'blatt.html').unlink(missing_ok=True)
+        WARTUNG_HINWEIS.unlink(missing_ok=True)    # Wartungspasswort steht jetzt auf dem Ausdruck, nicht mehr am Bildschirm
         return 'Schlüsselblatt entfernt. Das Passwort steht nur noch auf dem Ausdruck und auf dem Server (nur root).'
     if a == 'wiederherstellen':
         part = str(req.get('teil', ''))
