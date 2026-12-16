@@ -284,4 +284,11 @@ $html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v4, 'e
 check(str_contains($html, 'tf-ki-dringend') && str_contains($html, 'Auto-Zusammenfassung.') && str_contains($html, 'data-ton-knopf') && str_contains($html, 'data-akte-teil="erledigt"')
     && !str_contains($html, 'KI-Zusammenfassung: '), 'Ansicht B: roter Kasten, Kachel, Akte');
 
+// Markdown der KI: in der Anzeige fett, im Akteneintrag ohne Sterne (Meldung des Nutzers 16.12.2026)
+$md = "**Art:** Rezept\n**Medikament:** Bisoprolol <b>\n## Hinweis\n__Dringend:__ nein";
+check(Ki::alsHtml($md) === "<strong>Art:</strong> Rezept<br />\n<strong>Medikament:</strong> Bisoprolol &lt;b&gt;<br />\nHinweis<br />\n<strong>Dringend:</strong> nein", 'Anzeige fett: ' . Ki::alsHtml($md));
+check(Ki::ohneMarkdown($md) === "Art: Rezept\nMedikament: Bisoprolol <b>\nHinweis\nDringend: nein" && Ki::ohneMarkdown('2 * 3 = 6') === '2 * 3 = 6', 'Akte ohne Sterne');
+$bs = Akte::bausteine(['zeit' => '2026-12-16T10:00:00+01:00', 'daten' => [], 'kommentare' => [['art' => 'ki', 'text' => $md]]]);
+check(!str_contains($bs['ki'] ?? '', '*') && str_contains($bs['ki'] ?? '', 'Art: Rezept'), 'Akteneintrag ohne Sterne: ' . ($bs['ki'] ?? ''));
+
 echo "Telefon KI und einfacher Ablauf: alles in Ordnung.\n";

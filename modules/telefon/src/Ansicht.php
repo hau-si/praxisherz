@@ -798,7 +798,7 @@ class Ansicht {
             $rechts = '<aside class="tf-ki-box' . ($st['dringend'] ? ' tf-ki-dringend' : '') . '">'
                 . ($st['dringend'] ? '<div class="tf-ki-marke">' . self::sym('flagge') . ' Dringend</div>' : '');
             if ($ki !== null) {
-                $rechts .= '<div class="tf-ki-marke">' . self::sym('stern') . ' KI-Zusammenfassung</div><p class="tf-ki-text">' . nl2br($h((string)$ki['text'])) . '</p>';
+                $rechts .= '<div class="tf-ki-marke">' . self::sym('stern') . ' KI-Zusammenfassung</div><p class="tf-ki-text">' . Ki::alsHtml((string)$ki['text']) . '</p>';
             } elseif ($kiAn) {
                 $rechts .= '<div class="tf-ki-marke">' . self::sym('stern') . ' KI-Zusammenfassung</div><p class="muted">Noch keine Zusammenfassung.</p>'
                     . $formular('vorgang-ki', '<button class="small secondary" type="submit" data-wartet="KI arbeitet …">' . self::sym('stern') . ' Mit KI zusammenfassen</button>', 'tf-form tf-ki');

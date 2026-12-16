@@ -14,6 +14,20 @@ namespace PraxisherzTelefon;
  * Einstellungen in <daten>/ki.json; Inhalte kommen nie ins Protokoll.
  */
 final class Ki {
+    /**
+     * Markdown der KI (**fett**, __fett__, # Überschrift) ohne Zeichen: für Akteneintrag und SMS (Meldung des Nutzers 16.12.2026: Sterne statt Fettschrift).
+     */
+    public static function ohneMarkdown(string $t): string {
+        $t = (string)preg_replace('/\*\*(.+?)\*\*|__(.+?)__/u', '$1$2', $t);
+        return (string)preg_replace('/^[ \t]*#{1,6}[ \t]+/mu', '', $t);
+    }
+
+    /** Zur Anzeige: HTML-sicher, **fett** bzw. __fett__ als <strong>, Überschriften ohne #, Zeilen mit <br>. */
+    public static function alsHtml(string $t): string {
+        $h = htmlspecialchars((string)preg_replace('/^[ \t]*#{1,6}[ \t]+/mu', '', $t), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        return nl2br((string)preg_replace('/\*\*(.+?)\*\*|__(.+?)__/u', '<strong>$1$2</strong>', $h));
+    }
+
     /** Aufgaben, für die je ein Anbieter der Basis gewählt wird: Einstellung => Titel. */
     public const AUFGABEN = ['zusammen' => 'Anliegen zusammenfassen', 'umwandeln' => 'Aufnahmen in Text umwandeln'];
     public const TON = ['lokal' => 'Text von Whisper auf diesem Server (Aufnahme bleibt hier)', 'anbieter' => 'Aufnahme vorher vom Anbieter für „Aufnahmen in Text umwandeln“ umwandeln lassen'];

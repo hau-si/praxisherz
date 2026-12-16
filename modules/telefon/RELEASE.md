@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.123
+
+- **Fettschrift statt Sternen in der KI-Zusammenfassung** (Meldung des Nutzers 16.12.2026: „**Art:** Rezept“): Die KI schreibt Markdown. Die Anzeige am Anliegen macht daraus Fettschrift (`Ki::alsHtml`: HTML-sicher, `**…**`/`__…__` fett, `#`-Überschriften ohne Zeichen), der Akteneintrag für T2med lässt die Zeichen weg (`Ki::ohneMarkdown`). Gilt auch für schon vorhandene Zusammenfassungen. Test `tests/ki.php`.
+
 ## 0.1.0-beta.122
 
 - **GDT-Eintrag ohne Aufruf nur an den PC dieses Browsers** (Wunsch des Nutzers 16.12.2026): „In die Akte“ ohne Aufruf aus T2med ging auf dem Zugang GDT ohne erkannten PC an den nächsten beliebigen Agent (Gefahr: Eintrag landet an einem PC, an dem T2med ihn nicht übernimmt). Jetzt `Akte::gdtPlatz`: nur an den PC des Browsers; ohne erkannten PC Meldung mit „Diesen PC erkennen“, bei Agent ohne Verbindung Meldung – das Anliegen bleibt dann ohne Vermerk. Test `tests/antworten.php`. Nicht mit T2med, nicht unter Windows, nicht auf der VM geprüft.

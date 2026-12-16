@@ -241,7 +241,7 @@ final class Akte {
         $quelle = ($d['quelle'] ?? '') === 'homepage' ? 'Online-Anfrage' : 'Telefon';
         $out = ['kopf' => trim($quelle . ' ' . $zeit) . ' – ' . Vorgaenge::typText($v)];
         $ki = self::kiKommentar($v, 'ki');
-        if ($ki !== null && trim((string)$ki['text']) !== '') $out['ki'] = 'Zusammenfassung: ' . preg_replace('/\s*\n\s*/', ' ', trim((string)$ki['text']));
+        if ($ki !== null && trim((string)$ki['text']) !== '') $out['ki'] = 'Zusammenfassung: ' . preg_replace('/\s*\n\s*/', ' ', trim(Ki::ohneMarkdown((string)$ki['text'])));
         $kitext = (array)(self::kiKommentar($v, 'kitext')['dateien'] ?? []);
         foreach ((array)($d['_kienzlefon']['audio'] ?? []) as $a) {
             $datei = is_array($a) ? (string)($a['datei'] ?? '') : '';
