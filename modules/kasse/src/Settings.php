@@ -218,10 +218,11 @@ final class Settings {
             };
             if ($values[$key] === null) unset($values[$key]);
         }
-        if ($section === 'fhir' && ($values['mode'] ?? '') === 'live' && !Suite::connected('t2med')) {
+        // Auf dem GDT-Weg (Einrichtung → T2med → Zugang je Modul) gibt es keine FHIR-Verbindung und keinen Schlüssel: live geht trotzdem.
+        if ($section === 'fhir' && ($values['mode'] ?? '') === 'live' && !Suite::gdt() && !Suite::connected('t2med')) {
             throw new Problem('Für den Live-Betrieb zuerst unter Einrichtung → T2med die T2med-Verbindung einrichten.', 422);
         }
-        if ($section === 'fhir' && ($values['mode'] ?? '') === 'live' && (string)(Suite::modul()->verbindung('t2med')['api_key'] ?? '') === '') throw new Problem(self::T2MED_OHNE_SCHLUESSEL, 422);
+        if ($section === 'fhir' && ($values['mode'] ?? '') === 'live' && !Suite::gdt() && (string)(Suite::modul()->verbindung('t2med')['api_key'] ?? '') === '') throw new Problem(self::T2MED_OHNE_SCHLUESSEL, 422);
         if ($section === 'mail' && ($values['enabled'] ?? false) && !Suite::connected('mail')) {
             throw new Problem('Für den E-Mail-Versand zuerst unter Einrichtung → Verbindungen den E-Mail-Versand einrichten.', 422);
         }

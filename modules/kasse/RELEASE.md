@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.136
+
+- **T2med-Anbindung „Live“ auch auf dem GDT-Weg:** Steht die Kasse unter Einrichtung → T2med → Zugang je Modul auf GDT, gibt es keine FHIR-Verbindung; das Speichern auf „Live“ wurde trotzdem abgelehnt (Meldung des Nutzers 16.12.2026). Jetzt geht es, und die Einstellungen sowie der Einrichtungsüberblick zeigen „über GDT angebunden“ statt „nicht eingerichtet“ (`Suite::gdt`). Nicht mit T2med, nicht auf der VM geprüft.
+
 ## 2.3.4-beta.135
 
 - **GDT ohne Auftrag:** Mit Zugang „GDT“ geht die Zahlung einer freien Eingabe mit Patient aus dem Telefonbuch (Patientennummer) nach der

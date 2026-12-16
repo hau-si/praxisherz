@@ -191,6 +191,11 @@ final class Suite {
         try { return self::modul()->verbindung($art) !== null; } catch (\RuntimeException) { return false; }
     }
 
+    /** Steht die Kasse auf dem GDT-Weg zu T2med (Einrichtung → T2med → Zugang je Modul)? */
+    public static function gdt(): bool {
+        try { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv(self::modul()); } catch (\RuntimeException) { return false; }
+    }
+
     /** Zertifikat der T2med-Verbindung als Datei für den FHIR-Client (nur wenn gesetzt). */
     private static function caFile(string $pem): string {
         $pem = trim($pem);
