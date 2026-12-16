@@ -32,6 +32,8 @@ VERBINDUNG = Path(os.environ.get('PRAXISHERZ_VERBINDUNG', '/etc/praxisherz/verbi
 ID = re.compile(r'^[a-f0-9]{8}$')
 MODELL = re.compile(r'^[A-Za-z0-9._:/@-]{1,80}$')
 WANN = {'immer': 'Immer', 'zu': 'Nur außerhalb der Telefonzeit', 'offen': 'Nur während der Telefonzeit'}
+# Empfohlene Modelle bei IONOS, wenn im Modul keines eingetragen ist (gleich PraxisherzModul::KI_EMPFEHLUNG der Basis, Test).
+EMPFEHLUNG = {'ionos': {'gespraech': 'mistralai/Mistral-Small-24B-Instruct', 'ton': 'openai/whisper-large-v3'}}
 RUNDEN = (3, 12, 8)               # kleinste, größte Zahl von Wortwechseln, Vorgabe
 MAX_TEXT = 600
 MAX_ANWEISUNG = 2000
@@ -149,6 +151,11 @@ def verbindung() -> dict:
 
 def _anbieter(verb: dict, aid: str) -> dict | None:
     return next((a for a in verb.get('anbieter') or [] if isinstance(a, dict) and a.get('id') == aid), None)
+
+
+def modell(eigenes: str, anbieter: dict | None, aufgabe: str) -> str:
+    """Eingetragenes Modell, sonst die Empfehlung für die Aufgabe (bei IONOS), sonst '' = Modell des Anbieters."""
+    return eigenes or EMPFEHLUNG.get(str((anbieter or {}).get('art') or ''), {}).get(aufgabe, '')
 
 
 def externe(e: dict, verb: dict, engine: str) -> list[str]:
@@ -372,6 +379,8 @@ class Gespraech:
         self.daten = daten
         self.kzf = kzf
         self.ki = Auftraege(Path(str(verb.get('ausgang'))))
+        self.modell = modell(e['modell'], _anbieter(verb, e['anbieter']), 'gespraech')
+        self.modell_ton = modell(e['modell_ton'], _anbieter(verb, e['anbieter_ton']), 'ton')
         self.zahl = plaetze(e, verb)
         self.platz = None
         self.probe: str | None = None
@@ -397,7 +406,7 @@ class Gespraech:
         if self.platz is None:
             return False
         try:
-            self.probe = self.ki.text(self.e['anbieter'], 'Antworten Sie nur mit dem Wort: bereit', 'Test der Verbindung.', self.e['modell'])
+            self.probe = self.ki.text(self.e['anbieter'], 'Antworten Sie nur mit dem Wort: bereit', 'Test der Verbindung.', self.modell)
         except OSError:
             self.ende()
             return False
@@ -442,7 +451,7 @@ class Gespraech:
         zeilen = '\n'.join(f'{wer}: {was}' for wer, was in self.verlauf)
         schluss = ' Das ist der letzte Wortwechsel: Setzen Sie "fertig" auf true.' if runde >= self.e['runden'] else ''
         inhalt = f'Bisheriges Gespräch:\n{zeilen}\n\nAntworten Sie jetzt als Assistenz (Wortwechsel {runde} von höchstens {self.e["runden"]}).{schluss}'
-        name = self.ki.text(self.e['anbieter'], self._anweisung(), inhalt, self.e['modell'], als_json=True)
+        name = self.ki.text(self.e['anbieter'], self._anweisung(), inhalt, self.modell, als_json=True)
         return antwort_lesen(self.ki.warten(name, WARTEN_TEXT))
 
     def _hoeren(self, nr: int) -> tuple[str, str]:
@@ -454,7 +463,7 @@ class Gespraech:
         if r.status == 'ERROR' or not r.present:
             return 'text', ''
         self.aufnahmen.append(pfad)
-        name = self.ki.ton(self.e['anbieter_ton'], pfad, self.e['modell_ton'])
+        name = self.ki.ton(self.e['anbieter_ton'], pfad, self.modell_ton)
         gesagt = re.sub(r'\s+', ' ', STEUER.sub(' ', self.ki.warten(name, WARTEN_TON))).strip()[:MAX_WORTMELDUNG]
         if len(re.sub(r'[\W_]+', '', gesagt)) < 2 or LEER.search(gesagt):
             self.aufnahmen.pop()        # Stille oder Rauschen gehört nicht ans Anliegen

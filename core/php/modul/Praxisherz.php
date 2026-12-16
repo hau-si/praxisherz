@@ -396,6 +396,40 @@ final class PraxisherzModul {
         return null;
     }
 
+    /**
+     * Empfohlene Modelle je Aufgabe, wenn der gewählte Anbieter IONOS ist (Basis ab 0.22.0-beta.332; Wahl des Nutzers 16.12.2026):
+     * kurz = kurze Texte (Anliegen am Telefon), lang = lange Dokumente (Arztbriefe), gespraech = Antworten am Telefon (schnell), ton = Sprache in Text.
+     * Gleich halten mit KiSeite::IONOS_TEXT|IONOS_TON und EMPFEHLUNG in modules/telefon/lib/kzf_live.py (Test).
+     */
+    public const KI_EMPFEHLUNG = ['ionos' => ['kurz' => 'mistralai/Mistral-Small-24B-Instruct', 'lang' => 'meta-llama/Llama-3.3-70B-Instruct',
+        'gespraech' => 'mistralai/Mistral-Small-24B-Instruct', 'ton' => 'openai/whisper-large-v3']];
+
+    /** Modelle, die Praxisherz bei IONOS zur Auswahl vorschlägt (gleich KiSeite::IONOS_TEXT|IONOS_TON, Test). */
+    public const KI_VORSCHLAEGE = ['text' => ['mistralai/Mistral-Small-24B-Instruct', 'meta-llama/Llama-3.3-70B-Instruct', 'Qwen/Qwen3.5-397B-A17B', 'Qwen/Qwen3.5-9B'],
+        'ton' => ['openai/whisper-large-v3']];
+
+    /** Vorschlagsliste (datalist) für ein Modellfeld: $art text|ton; das Feld bekommt list="$id". */
+    public static function kiVorschlagsliste(string $id, string $art): string {
+        $o = '';
+        foreach (self::KI_VORSCHLAEGE[$art] ?? [] as $m) $o .= '<option value="' . htmlspecialchars($m, ENT_QUOTES) . '">';
+        return '<datalist id="' . htmlspecialchars($id, ENT_QUOTES) . '">' . $o . '</datalist>';
+    }
+
+    /** Hinweis unter einem Modellfeld: was gilt, wenn es leer bleibt. */
+    public static function kiLeerText(string $aufgabe): string {
+        return 'Leer = bei IONOS die Empfehlung ' . self::KI_EMPFEHLUNG['ionos'][$aufgabe] . ', sonst das Modell, das beim Anbieter in der Basis eingetragen ist.';
+    }
+
+    /** Empfohlenes Modell für eine Aufgabe beim Anbieter $a (Eintrag aus kiAnbieter); '' = keine Empfehlung, dann gilt das Modell des Anbieters. */
+    public static function kiEmpfehlung(?array $a, string $aufgabe): string {
+        return (string)(self::KI_EMPFEHLUNG[(string)($a['art'] ?? '')][$aufgabe] ?? '');
+    }
+
+    /** Modell für einen Auftrag: das im Modul eingetragene, sonst die Empfehlung für die Aufgabe, sonst '' (= Modell des Anbieters). */
+    public static function kiModell(string $eigenes, ?array $a, string $aufgabe): string {
+        return trim($eigenes) !== '' ? trim($eigenes) : self::kiEmpfehlung($a, $aufgabe);
+    }
+
     /** Text an die KI: $anweisung = Auftrag an das Modell, $text = Inhalt. Optionen: modell (sonst das des Anbieters), json (Antwort als JSON erbitten). Liefert die Auftragskennung. */
     public function kiText(string $anbieter, string $anweisung, string $text, array $opt = []): string {
         if (trim($anweisung) === '' || mb_strlen($anweisung) > 8000) throw new InvalidArgumentException('Anweisung an die KI fehlt oder ist zu lang.');

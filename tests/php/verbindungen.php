@@ -143,6 +143,8 @@ function test_zugang_je_modul(): void {
         && $g['gdtAbsender'] === 'T2MED_PX' && $g['satzart'] === 1 && $g['betriebsmodus'] === 1, 'Gerätedatei: Kennungen');
     check(($j['geraet']['stationZuordnung']['importverzeichnis'] ?? '') === 'C:\\Praxisherz\\GDT' && $j['geraet']['stationZuordnung']['programm'] === null
         && $j['geraet']['konfiguration']['telefonUebertragen'] === true, 'Gerätedatei: Station');
+    // Je Gerät eine eigene Gerätegruppe (T2med nimmt je Arbeitsplatz nur ein Gerät je Gruppe)
+    check(($j['geraet']['konfiguration']['gruppe'] ?? '') === $j['geraet']['konfiguration']['name'] && $j['geraet']['konfiguration']['gruppe'] !== 'Praxisherz', 'Gerätedatei: eigene Gruppe');
     check($b->get('/verwaltung/t2med/gdt/gibt-es-nicht.json')->status === 404, 'unbekanntes Gerät');
     // Speichern: ohne Aufruf ohne Datum abgelehnt, mit Datum als Auftrag an den root-Dienst
     anfragen_v_leeren($env);
@@ -346,6 +348,13 @@ function test_uebersetzung(): void {
 }
 
 function test_ki_anbieter(): void {
+    // Empfehlungen je Aufgabe der Modulhilfe = Vorschläge der Seite KI-Anbieter
+    check(PraxisherzModul::KI_VORSCHLAEGE['text'] === array_keys(\Praxisherz\Core\KiSeite::IONOS_TEXT) && PraxisherzModul::KI_VORSCHLAEGE['ton'] === array_keys(\Praxisherz\Core\KiSeite::IONOS_TON), 'Vorschläge ungleich KiSeite');
+    foreach (PraxisherzModul::KI_EMPFEHLUNG['ionos'] as $aufgabe => $m)
+        check(in_array($m, PraxisherzModul::KI_VORSCHLAEGE[$aufgabe === 'ton' ? 'ton' : 'text'], true), 'Empfehlung nicht in den Vorschlägen: ' . $aufgabe);
+    check(PraxisherzModul::kiModell('', ['art' => 'ionos'], 'lang') === 'meta-llama/Llama-3.3-70B-Instruct' && PraxisherzModul::kiModell('eigenes', ['art' => 'ionos'], 'lang') === 'eigenes'
+        && PraxisherzModul::kiModell('', ['art' => 'lokal'], 'lang') === '' && PraxisherzModul::kiModell('', null, 'kurz') === '', 'kiModell');
+    check(str_contains(PraxisherzModul::kiVorschlagsliste('x', 'ton'), '<datalist id="x"><option value="openai/whisper-large-v3">'), 'Vorschlagsliste');
     [$env, $c] = con_env(['ki' => ['anbieter' => [
         ['id' => 'a1b2c3d4', 'name' => 'KI-Server', 'art' => 'lokal', 'url' => 'http://192.0.2.20:11434/v1', 'ziel' => 'http://192.0.2.20:11434/v1', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bestaetigt' => null, 'schluessel_gesetzt' => false],
         ['id' => '0a0a0a0a', 'name' => 'Extern <b>', 'art' => 'openai', 'url' => '', 'ziel' => 'https://api.openai.com/v1', 'extern' => true, 'modell' => 'gpt-4.1', 'modell_ton' => '', 'bestaetigt' => ['von' => 'admin', 'name' => 'Erika Beispiel', 'zeit' => time(), 'ziel' => 'https://api.openai.com/v1'], 'schluessel_gesetzt' => true]],

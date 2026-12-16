@@ -642,7 +642,9 @@ final class Ansicht {
                 . 'Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.</p>')
             . self::einstForm('ki', '<h3>Dokumente erfassen mit</h3>' . $anbieter
                 . self::haken('nur_lokal', 'Nur KI im Praxisnetz erlauben', (bool)$ki['nur_lokal'], 'Eingeschaltet lässt sich für Dokumente kein externer Anbieter wählen; ein schon gewählter wird nicht mehr benutzt. Kein Text eines Dokuments verlässt dann die Praxis.')
-                . self::feld('Anderes Modell für diese Aufgabe (freiwillig; leer = das Modell des Anbieters)', 'modell', (string)$ki['modell'], 'maxlength="80"')
+                . self::feld('Anderes Modell für diese Aufgabe (freiwillig)', 'modell', (string)$ki['modell'], 'maxlength="80" list="dk-ki-modelle"')
+                . (method_exists(\PraxisherzModul::class, 'kiVorschlagsliste') ? \PraxisherzModul::kiVorschlagsliste('dk-ki-modelle', 'text')
+                    . '<p class="dk-klein">' . dk_h(\PraxisherzModul::kiLeerText('lang')) . '</p>' : '<p class="dk-klein">Leer = das Modell des Anbieters.</p>')
                 . '<details class="dk-prompt"><summary>Anweisung an die KI ansehen und ändern</summary><label class="dk-feld"><span>Anweisung (Prompt)' . ($ki['prompt'] !== '' ? ' <span class="tag warn">geändert</span>' : ' <span class="tag">Vorgabe</span>') . '</span>'
                 . '<textarea name="prompt" rows="16" maxlength="' . Ki::PROMPT_MAX . '" spellcheck="false">' . dk_h($ki['prompt'] !== '' ? (string)$ki['prompt'] : Ki::PROMPT) . '</textarea></label>'
                 . '<p class="dk-klein">Die Feldnamen in Anführungszeichen ("art", "kurz", "betreff" …) und die Werte der Art müssen so bleiben, sonst kann Praxisherz die Antwort nicht lesen. '

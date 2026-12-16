@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.22
+
+- **Modell bei IONOS vorbelegt** (Wahl des Nutzers 16.12.2026): Bleibt das Modellfeld unter Einstellungen → KI leer und ist IONOS gewählt, liest Llama 3.3 70B die Dokumente (genauer bei langen Arztbriefen; `Ki::modell`, Empfehlung der Basis). Das Feld bietet die IONOS-Modelle zur Auswahl. Nicht gegen echtes IONOS geprüft.
+
 ## 0.1.0-beta.21
 
 - **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.

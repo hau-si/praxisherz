@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.332",
+    "punkte": [
+      {
+        "titel": "Passende KI-Modelle je Aufgabe",
+        "text": "Mit IONOS als KI-Anbieter nimmt Praxisherz für jede Aufgabe ein passendes Modell: Mistral Small für Telefon-Anliegen und das Gespräch am Telefon, Llama 3.3 für eingegangene Dokumente und Whisper für Sprache in Text. Ein eigenes Modell lässt sich in den Einstellungen des Moduls eintragen.",
+        "link": "/verwaltung/verbindungen?v=ki",
+        "modul": "admin"
+      },
+      {
+        "titel": "GDT-Geräte einzeln importierbar",
+        "text": "Die Gerätedateien für T2med haben jetzt je Gerät eine eigene Gerätegruppe. T2med meldete sonst beim zweiten Gerät, dass für die Gruppe schon eines eingerichtet ist.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.330",
     "punkte": [
       {

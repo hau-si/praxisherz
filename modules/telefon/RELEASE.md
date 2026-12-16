@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.118
+
+- **Modell je Aufgabe bei IONOS vorbelegt** (Wahl des Nutzers 16.12.2026: ein IONOS-Eintrag, Modell je Aufgabe): Bleibt ein Modellfeld leer und ist der gewählte Anbieter IONOS, nimmt das Telefon die Empfehlung der Basis – Zusammenfassen Mistral Small 24B, Umwandeln und Verstehen Whisper large v3, Gespräch mit der KI Mistral Small 24B (`Ki::modell`, `kzf_live.modell`/`EMPFEHLUNG`, gleich `PraxisherzModul::KI_EMPFEHLUNG`, Test). Die Modellfelder bieten die IONOS-Modelle zur Auswahl. Nicht gegen echtes IONOS, nicht mit echtem Anruf geprüft.
+
 ## 0.1.0-beta.117
 
 - **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.

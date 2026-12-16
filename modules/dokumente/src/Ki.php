@@ -164,6 +164,12 @@ final class Ki {
         return [$ok, $fehler, false];
     }
 
+    /** Eingetragenes Modell, sonst die Empfehlung der Basis für lange Dokumente (bei IONOS), sonst '' = Modell des Anbieters. */
+    public static function modell(?array $anbieter, string $eigenes): string {
+        if (trim($eigenes) !== '' || !method_exists(\PraxisherzModul::class, 'kiModell')) return trim($eigenes);
+        return \PraxisherzModul::kiModell('', $anbieter, 'lang');
+    }
+
     /** Ein Dokument von der KI erfassen lassen (Dienst oder Knopf „Neu lesen lassen“). Danach sucht das Modul den Patienten in T2med. */
     public static function erfassen(\PraxisherzModul $k, int $id): void {
         $z = self::zustand($k);
@@ -173,7 +179,7 @@ final class Ki {
         if (trim($d['text']) === '') throw new \InvalidArgumentException('Das Dokument enthält keinen lesbaren Text (Texterkennung ohne Ergebnis).');
         $e = self::laden();
         $job = $k->kiText($e['anbieter'], self::prompt($e), "Eingegangen als: " . Dokumente::QUELLEN[$d['quelle']] . "\n\nText des Dokuments:\n" . mb_substr($d['text'], 0, self::TEXT_AN_KI),
-            ['modell' => $e['modell'], 'json' => true]);
+            ['modell' => self::modell($z['anbieter'], $e['modell']), 'json' => true]);
         try {
             $antwort = $k->kiWarten($job, self::ZEIT);
         } catch (\RuntimeException $x) {

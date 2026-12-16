@@ -203,13 +203,19 @@ final class Ki {
         if (!$teile) throw new \InvalidArgumentException('Zu diesem Anliegen gibt es noch keinen Text und keine Aufnahme (Whisper arbeitet vielleicht noch).');
         $zeilen = ['Art laut Telefonmenü: ' . $typ];
         foreach ($teile as $t) $zeilen[] = $t['label'] . ': ' . ($t['art'] === 'ton' ? self::umwandeln($k, $e, $t['datei']) : $t['text']);
-        $antwort = trim($k->kiWarten($k->kiText($e['zusammen'], self::prompt($e), implode("\n", $zeilen), ['modell' => $e['modell_text']]), self::ZEIT));
+        $antwort = trim($k->kiWarten($k->kiText($e['zusammen'], self::prompt($e), implode("\n", $zeilen), ['modell' => self::modell($k, $e['zusammen'], $e['modell_text'], 'kurz')]), self::ZEIT));
         Vorgaenge::kommentieren($k, $id, mb_substr($antwort, 0, 1900), 'ki', 'KI');
         return $antwort;
     }
 
     private static function umwandeln(\PraxisherzModul $k, array $e, string $datei): string {
-        return trim($k->kiWarten($k->kiTon($e['umwandeln'], $datei, ['modell' => $e['modell_ton'], 'sprache' => 'de']), self::ZEIT));
+        return trim($k->kiWarten($k->kiTon($e['umwandeln'], $datei, ['modell' => self::modell($k, $e['umwandeln'], $e['modell_ton'], 'ton'), 'sprache' => 'de']), self::ZEIT));
+    }
+
+    /** Eingetragenes Modell, sonst die Empfehlung der Basis für die Aufgabe (bei IONOS), sonst '' = Modell des Anbieters. */
+    public static function modell(\PraxisherzModul $k, string $anbieter, string $eigenes, string $aufgabe): string {
+        if (trim($eigenes) !== '' || !method_exists(\PraxisherzModul::class, 'kiModell')) return trim($eigenes);
+        return \PraxisherzModul::kiModell('', $k->kiAnbieterMit($anbieter), $aufgabe);
     }
 
     /** Marke für den Dienst anlegen bzw. entfernen (nach dem Speichern und bei jedem Lauf). */

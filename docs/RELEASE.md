@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.332
+
+- **GDT-Gerätedateien mit eigener Gerätegruppe:** T2med lehnte den Import eines zweiten Praxisherz-Geräts ab („An dieser Station ist bereits ein Gerät für die Gerätegruppe ‚Praxisherz‘ eingerichtet worden“, Meldung des Nutzers 16.12.2026). `T2medZugang::geraetDatei` setzt `gruppe` jetzt auf den Namen des Geräts. Bereits importierte Geräte behalten ihre Gruppe; der Import der übrigen sollte jetzt gehen. Nicht mit T2med geprüft.
+- **Modell je Aufgabe bei IONOS** (Wahl des Nutzers 16.12.2026): Modulhilfe `PraxisherzModul::KI_EMPFEHLUNG` (ionos: kurz = Mistral Small 24B, lang = Llama 3.3 70B, gespraech = Mistral Small 24B, ton = Whisper large v3), `kiEmpfehlung`, `kiModell` (eigenes Modell vor Empfehlung, sonst '' = Modell des Anbieters), `KI_VORSCHLAEGE` (= `KiSeite::IONOS_TEXT|IONOS_TON`, Test), `kiVorschlagsliste`, `kiLeerText`. Genutzt von Telefon beta.118 und Dokumente beta.22 (mit `method_exists`, ältere Basis = wie bisher). core_api unverändert.
+
 ## 0.22.0-beta.331
 
 - **KI-Dienst ausgelastet (HTTP 429/529):** `ki.py` wartet nach der Vorgabe „Retry-After“ (sonst kurz) und fragt bis zu `WIEDERHOLEN` = 3-mal erneut, höchstens `WARTEN_MAX` = 20 s bzw. ein Drittel der Zeit des Auftrags (eilige Aufträge am Telefon warten also kaum). Bleibt der Dienst ausgelastet, bekommt das Modul eine Meldung mit „beschäftigt“ (= später erneut, kein Fehlversuch). Anlass: Grenzen von IONOS (5 Anfragen je Sekunde und Modell). Nicht gegen echtes IONOS geprüft.

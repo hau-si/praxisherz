@@ -109,9 +109,10 @@ final class T2medZugang {
     public static function geraetDatei(array $g): array {
         $k = self::kennungen($g['aktion']);
         $kontakt = in_array($g['modul'], self::KONTAKT, true);
+        $name = mb_substr('Praxisherz ' . $g['name'], 0, 60);
         return ['geraet' => [
             'konfiguration' => [
-                'name' => mb_substr('Praxisherz ' . $g['name'], 0, 60),
+                'name' => $name,
                 'serviceId' => 0,
                 'eintragFachinformationstyp' => self::INFOTYP[$g['modul']] ?? self::INFOTYP_VORGABE,
                 'gdtKonfiguration' => [
@@ -132,7 +133,9 @@ final class T2medZugang {
                 'zeitpunktUebernehmen' => true, 'messauftragGruppenweitSuchen' => false, 'inhaltsbeschreibungUebernehmen' => true,
                 'anzahlDerZeilen' => 5, 'messergebnisPraesentationTyp' => 1, 'freieKategorieAuswertung' => 1, 'nachtraeglicheBefundung' => 1,
                 'verwendeteMessergebnisFelder' => [2],   // Befund (6220)
-                'gruppe' => 'Praxisherz',
+                // T2med erlaubt je Arbeitsplatz nur ein Gerät je Gerätegruppe („An dieser Station ist bereits ein Gerät für die Gerätegruppe … eingerichtet“,
+                // Meldung des Nutzers 16.12.2026): jedes Gerät bekommt deshalb eine eigene Gruppe mit seinem Namen.
+                'gruppe' => $name,
             ],
             'stationZuordnung' => [
                 'importverzeichnis' => self::ORDNER, 'exportverzeichnis' => self::ORDNER, 'programm' => null, 'parameter' => '',
