@@ -66,6 +66,8 @@ type KartenAntwort struct {
 	SperrenNach int `json:"sperren_nach"`
 	// Schutz: Beim Abnehmen den Bildschirm abdecken (Sichtschutz); nil = nicht.
 	Schutz *SchutzVorgabe `json:"schutz"`
+	// T2med: Zugangsdaten für das Anmeldefenster von T2med (nur wenn eingeschaltet); nie protokollieren.
+	T2med *T2medVorgabe `json:"t2med"`
 	// Angelernt: Die Karte wurde gerade angelernt (Erfolg, aber keine Anmeldung).
 	Angelernt bool   `json:"angelernt"`
 	Meldung   string `json:"meldung"`
@@ -88,6 +90,8 @@ type Kartenwaechter struct {
 	Protokoll func(format string, args ...any)
 	// Schutz legt den Sichtschutz auf (Vorgabe) oder nimmt ihn weg (nil).
 	Schutz func(v *SchutzVorgabe)
+	// T2med übernimmt die Zugangsdaten für T2med (nil = weg). Nur im Arbeitsspeicher halten.
+	T2med func(v *T2medVorgabe)
 
 	leser     string // Leser mit der behandelten Karte ("" = keine)
 	atr       string
@@ -150,6 +154,7 @@ func (k *Kartenwaechter) abgenommen() {
 	war, sperren, nach, schutz := k.ok, k.sperren, k.nach, k.schutz
 	k.leser, k.atr, k.ok, k.sperren, k.nach, k.fehlt, k.schutz = "", "", false, false, 0, 0, nil
 	k.liegt.Store(false)
+	k.t2medSetzen(nil)
 	if !war {
 		return
 	}
@@ -183,6 +188,12 @@ func (k *Kartenwaechter) sperrenWennFaellig() {
 	}
 	if err := k.Sperren(); err != nil {
 		k.log("Rechner sperren gescheitert: %v", err)
+	}
+}
+
+func (k *Kartenwaechter) t2medSetzen(v *T2medVorgabe) {
+	if k.T2med != nil {
+		k.T2med(v)
 	}
 }
 
@@ -266,6 +277,9 @@ func (k *Kartenwaechter) aufgelegt(s Leserstand) {
 		k.geoeffnet.Store(false)
 		k.schutz = antwort.Schutz
 		k.schutzSetzen(nil)
+		k.t2medSetzen(antwort.T2med)
+	} else {
+		k.t2medSetzen(nil)
 	}
 	k.liegt.Store(k.ok)
 	switch {

@@ -74,6 +74,7 @@ final class View {
         ['Sichtschutz: Abmelden und Herunterfahren je PC', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'abmelden herunterfahren ausschalten pc windows benutzer abmelden schaltfläche knopf sichtschutz sperrbildschirm feierabend'],
         ['Sichtschutz: Ausstempeln und Pause beginnen', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'ausstempeln pause stempeln sichtschutz sperrbildschirm karte zeiterfassung gehen feierabend mittagspause'],
         ['Rechner sperren beim Abnehmen der Karte (Verzögerung)', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'sperren pc sperre windows verzögerung minuten sekunden bildschirmsperre'],
+        ['T2med-Anmeldung mit der Karte (automatisch anmelden)', '/verwaltung/sicherheit?bereich=karte#karten-t2med', 'Sicherheit', 't2med anmelden anmeldung automatisch karte mitarbeiterkarte anmeldefenster fenstertitel passwort eintippen'],
         ['Passwort zusätzlich zur Karte', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'karte passwort zweiter faktor'],
         ['Einrichtungsassistent', '/verwaltung/assistent', 'Einrichtung', 'assistent erste schritte einrichten wizard anfang'],
         ['Diagnose-Paket', '/verwaltung/sicherheit?bereich=diagnose', 'Sicherheit', 'diagnose fehler hilfe support stoerung protokoll'],
@@ -92,6 +93,7 @@ final class View {
         ['Gemerkte Geräte', '/konto#k-geraete', 'Mein Konto', 'gerät angemeldet bleiben abmelden überall'],
         ['Mein Arbeitsplatz (dieser PC)', '/konto#arbeitsplatz', 'Mein Konto', 'arbeitsplatz pc rechner akte öffnen telefon'],
         ['Name und Bild', '/konto', 'Mein Konto', 'anzeigename avatar profil name ändern'],
+        ['T2med-Anmeldung mit Karte', '/konto#k-t2med', 'Mein Konto', 't2med anmelden anmeldung karte mitarbeiterkarte automatisch passwort benutzername hinterlegen login'],
         ['Meine Farbe', '/konto#k-farbe', 'Mein Konto', 'farbe avatar farbig seitenleiste angemeldet wer ist angemeldet'],
     ];
 

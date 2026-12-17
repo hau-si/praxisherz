@@ -1,5 +1,22 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.353
+
+- **Anmeldung in T2med mit der Mitarbeiterkarte – erster Teil, noch ohne Tippen** (Wunsch des Nutzers 17.12.2026, „wie empfohlen bauen / optional einschaltbar“):
+  Jede Person hinterlegt unter Mein Konto → „T2med-Anmeldung mit Karte“ selbst Benutzername und Passwort für T2med (`core/php/T2medKarte.php`). Gespeichert
+  doppelt verschlüsselt: innen mit einem Schlüssel aus dem eigenen Praxisherz-Passwort (Argon2id), außen mit dem Schlüssel der Basis – kein Admin und keine kopierte
+  Datenbank kann es lesen. Die Anmeldung mit Passwort legt eine Tageskopie bis Mitternacht an (nicht mit Passkey); Passwort ändern verschlüsselt neu, Zurücksetzen
+  durch einen Admin löscht. Einrichtung → Sicherheit → Karten: Schalter „Anmeldung in T2med mit der Karte erlauben“ (Vorgabe aus), Fenstertitel und Programmdatei
+  des Anmeldefensters, Schalter je PC (Vorgabe aus). Bei einer am Server geprüften Karte (DESFire) bekäme der Agent die Daten über seine Verbindung mit Zertifikat
+  (`t2med` in der Antwort auf `/agent/karte`); im Protokoll steht nur „T2med-Anmeldung freigegeben“. **Noch gesperrt** (`T2medKarte::$agentBereit`, Agent
+  `t2medTippenFrei`): Das Anmeldefenster von T2med heißt nur „T2med“ und ist eine Sperrmaske mit vorgewähltem Benutzer (Bild des Nutzers) – Erkennung und
+  Tippfolge werden erst nach Rückmeldung des Nutzers festgelegt. Neue Route `POST /konto/t2med`. Tests `tests/php/karten.php` (`test_t2med_anmeldung`).
+- **Agent 2.10.6:** `t2med.go` (Daten nur im Arbeitsspeicher, solange die Karte liegt, höchstens 3 Abgaben je Auflegen; `t2med.json` ohne Geheimnisse;
+  Erkennung über Titel und Programm; je Fenster nur einmal), `t2med_windows.go` (lokale Pipe nur lesbar für Personen am PC, Gegenstelle muss dieses Programm in der
+  Sitzung am Bildschirm sein; Tippen mit SendInput, Abbruch sobald ein anderes Fenster vorn ist). Tests `t2med_test.go`. **Nicht unter Windows, nicht mit echter
+  Karte, nicht mit T2med, nicht auf der VM geprüft.**
+
+
 ## 0.22.0-beta.352
 
 - **Eigener KI-Server nur zu den Praxiszeiten** (Wunsch des Nutzers 17.12.2026: „KI-Rechner nur während Praxisöffnungszeiten, dann Abarbeitung halbe Stunde vor

@@ -394,6 +394,8 @@ final class Users {
             $this->db->query('DELETE FROM recovery_codes WHERE user_id=?', [$id]);
             $this->db->query('DELETE FROM passkeys WHERE user_id=?', [$id]);
             $this->db->query('DELETE FROM sessions WHERE user_id=?', [$id]);
+            // Hinterlegte T2med-Anmeldung hängt am alten Passwort: weg damit (T2medKarte)
+            $this->db->query('DELETE FROM settings WHERE key IN (?,?)', ['t2med.anm.' . $id, 't2med.heute.' . $id]);
         });
     }
 

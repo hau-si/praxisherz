@@ -102,28 +102,24 @@ Zusammen mit „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz brau
 - **Windows per Karte entsperren:** geht mit einem gemeinsamen lokalen Windows-Konto nicht ohne Zusatzsoftware oder Domäne.
 - **Terminalserver:** Der Leser muss am PC des Agents hängen; Sitzungen über Remotedesktop sind nicht bedacht.
 
-## Plan: Anmeldung in T2med mit der Karte (nicht gebaut)
+## Anmeldung in T2med mit der Karte (teilweise gebaut, Basis 0.22.0-beta.353, Agent 2.10.6)
 
-Ziel: Liegt die Karte auf, soll auch T2med mit dem passenden Benutzer arbeiten. Ist diese Person dort schon angemeldet, geschieht nichts; sonst
-wird der Benutzerwechsel angestoßen.
+Auf Wunsch des Nutzers (17.12.2026) gebaut, freiwillig und mit Vorgabe aus. Die frühere Entscheidung „kein Fernsteuern der T2med-Oberfläche“
+ist damit aufgehoben; T2med hat diesen Weg nicht freigegeben (Rückfrage an API@t2med.de empfohlen).
 
-Was feststeht:
+- **Hinterlegen:** jede Person selbst unter Mein Konto → „T2med-Anmeldung mit Karte“, bestätigt mit dem eigenen Praxisherz-Passwort.
+  Gespeichert in `settings` `t2med.anm.<uid>`: innen secretbox mit Schlüssel aus dem Praxisherz-Passwort (Argon2id, `sodium_crypto_pwhash`),
+  außen mit dem Schlüssel der Basis. Ohne Passwort nicht zu öffnen – auch nicht für Admins oder aus einer Sicherung.
+- **Tageskopie:** Anmeldung mit Passwort (nicht Passkey) legt `t2med.heute.<uid>` an (nur Schlüssel der Basis, gilt bis Mitternacht).
+  Passwort ändern verschlüsselt neu; Zurücksetzen durch einen Admin löscht beides; Ausschalten löscht alle Tageskopien.
+- **Freigabe:** nur bei einer am Server geprüften Karte (DESFire), allgemein erlaubt, am PC eingeschaltet und mit Tageskopie → Feld `t2med`
+  der Antwort auf `/agent/karte` (Verbindung mit Zertifikat des Agents). Protokoll nur „T2med-Anmeldung freigegeben“.
+- **Agent:** hält die Daten nur im Arbeitsspeicher, solange die Karte liegt (höchstens bis Mitternacht, höchstens 3 Abgaben je Auflegen).
+  `t2med.json` enthält nur Titel, Programm und Nummer des Auflegens. Das Symbol holt die Daten über die lokale Pipe `\\.\pipe\PraxisherzT2med`
+  (nur lesbar für Personen am PC; Gegenstelle muss dasselbe Programm in der Sitzung am Bildschirm sein) und tippt nur, solange das erkannte
+  Fenster vorn ist; je Fenster nur einmal (sonst droht eine Kontosperre in T2med).
 
-- Die dokumentierte FHIR-Schnittstelle von T2med kennt weder „wer ist am Client angemeldet“ noch „Benutzer wechseln“. Nach der Vorgabe von T2med
-  nutzt Praxisherz nur dokumentierte Funktionen.
-- Praxisherz kennt am PC bisher nur die GDT-Übergabe (Akte öffnen) und die Aufrufe aus der Funktionsleiste.
-
-Schritte:
-
-1. **Zuordnung:** Je Konto in Praxisherz das T2med-Benutzerkürzel hinterlegen (Benutzer und Gruppen). Braucht keinen Zugriff auf T2med.
-2. **Anfrage an T2med** (API@t2med.de): Gibt es einen unterstützten Weg, (a) den am Client angemeldeten Benutzer zu erfahren und (b) den
-   Benutzerwechsel von außen anzustoßen – etwa als Startparameter, Aufrufadresse oder GDT-Satz? Gibt es eine Anmeldung über einen fremden
-   Anmeldedienst (OpenID Connect; Praxisherz ist bereits Anbieter, Einrichtung → Dienste)?
-3. **Je nach Antwort:**
-   - *Aufruf oder Parameter vorhanden:* Der Agent stößt nach dem Auflegen den Wechsel an (neue Auftragsart neben `gdt`), T2med fragt selbst
-     nach dem Passwort. Kein T2med-Passwort in Praxisherz.
-   - *Anmeldung über OpenID Connect möglich:* T2med meldet über Praxisherz an; die Karte gilt dann für beide.
-   - *Nichts davon:* Praxisherz zeigt nach dem Auflegen nur einen Hinweis („In T2med ist vielleicht noch jemand anderes angemeldet“). Ein
-     Fernsteuern der T2med-Oberfläche (Tastatureingaben, gespeichertes Passwort am PC) wird **nicht** gebaut: unsicher und ohne Zusage von T2med.
-4. **Abnehmen der Karte:** Der gesperrte Windows-Bildschirm schützt auch T2med. Ein Abmelden in T2med selbst nur, wenn T2med dafür einen
-   Weg nennt.
+**Noch gesperrt** (`T2medKarte::$agentBereit`, `t2medTippenFrei`): Laut Bild des Nutzers heißt das Anmeldefenster nur „T2med“ und ist eine
+Sperrmaske mit vorgewähltem Benutzer (nur Passwortfeld, Cursor darin, darunter „Benutzer wechseln“, „Server wechseln“). Offen:
+Titel des Hauptfensters (zur Unterscheidung), Aussehen der Maske nach „Benutzer wechseln“, Tab-Reihenfolge. Ohne das könnte das Passwort einer
+Person an das Konto der angezeigten anderen Person gehen. Danach: Erkennung (Titel plus Aussehen der Maske) und Tippfolge festlegen, freischalten.

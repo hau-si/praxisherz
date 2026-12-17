@@ -280,6 +280,7 @@ final class Web {
             'POST /konto/farbe' => fn() => $this->saveFarbe($r),
             'POST /konto/email' => fn() => $this->saveEmail($r),
             'POST /konto/handy' => fn() => $this->saveHandy($r),
+            'POST /konto/t2med' => fn() => $this->saveT2med($r),
             'POST /konto/arbeitsplatz' => fn() => $this->meinArbeitsplatz($r),
             'POST /konto/name' => fn() => $this->saveName($r),
             'POST /konto/email-code' => fn() => $this->confirmEmail($r),
@@ -1127,6 +1128,8 @@ final class Web {
 
     private function karten(): Karten { return $this->karten ??= new Karten($this->db, $this->users->secrets()); }
 
+    private function t2medKarte(): T2medKarte { return new T2medKarte($this->db, $this->users->secrets()); }
+
     /**
      * Stand der Karte am Leser dieses Browsers; null, wenn die Kartenanmeldung aus ist oder der Browser mit keinem Leser verbunden wurde.
      * @return ?array{platz:string, karte:bool, abgemeldet:bool, passwort:bool, login:string, name:string, lage:?array}
@@ -1201,6 +1204,12 @@ final class Web {
                     $this->audit->write($admin, 'karten-einstellungen', ($k->an() ? 'an' : 'aus') . ', sperren ' . ($k->sperren() ? 'ja' : 'nein') . ', passwort ' . $k->passwort());
                     $this->flash('Gespeichert.');
                     break;
+                case 't2med':
+                    $t2 = $this->t2medKarte();
+                    $t2->einstellen($r->field('t2med') === '1', $r->field('titel', 200), $r->field('programm', 100));
+                    $this->audit->write($admin, 'karten-t2med', $t2->an() ? 'an' : 'aus');
+                    $this->flash('Gespeichert.');
+                    break;
                 case 'anlernen':
                     if (!$k->an()) throw new Problem('Bitte zuerst die Anmeldung mit Karte einschalten.', 409);
                     $k->anlernenStarten((int)$r->field('person', 9), $r->field('platz', 20), $r->field('name', 60));
@@ -1216,7 +1225,7 @@ final class Web {
                     break;
                 case 'platz-regel':
                     $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
-                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3), $r->field('knoepfe') === '1');
+                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3), $r->field('knoepfe') === '1', $r->field('t2med') === '1');
                     $this->audit->write($admin, 'karten-pc-einstellung', (string)$p['name']);
                     $this->flash('Gespeichert für „' . $p['name'] . '“. Gilt ab dem nächsten Auflegen einer Karte.');
                     break;
@@ -1302,6 +1311,9 @@ final class Web {
         } catch (Problem $e) {
             return $this->loginPage($e->getMessage(), $r->field('login', 64));
         }
+        // Anmeldung in T2med mit der Karte: nur das Passwort öffnet die hinterlegten Zugangsdaten, und das nur bis Mitternacht.
+        $t2 = $this->t2medKarte();
+        if ($t2->an() && $t2->hinterlegt((int)$result['user']['id'])) $t2->entsperren((int)$result['user']['id'], $r->field('password'));
         return $this->started($result, $this->next($r->get('weiter')));
     }
 
@@ -1852,6 +1864,22 @@ final class Web {
             . '<button type="button">Passkey hinzufügen</button><p class="error" hidden></p></div>');
         $folds .= $fold('Gemerkte Geräte', '<span class="tag fold-status">' . ($devices !== '' ? count($this->auth->devices($uid, $this->token)) : 0) . '</span>',
             $devices !== '' ? '<table><tr><th>Gerät</th><th>Zuletzt</th><th></th></tr>' . $devices . '</table><form method="post" action="/konto/geraete">' . $csrf . '<input type="hidden" name="id" value="all"><button class="link">Alle abmelden</button></form>' : '<p>Keine.</p>');
+        $t2 = $this->t2medKarte();
+        if ($t2->an() || $t2->hinterlegt($uid)) {
+            $hat = $t2->hinterlegt($uid);
+            $folds .= '<div id="k-t2med">' . $fold('T2med-Anmeldung mit Karte', $ok($hat, $t2->entsperrt($uid) ? 'hinterlegt, heute bereit' : 'hinterlegt', 'nicht hinterlegt'),
+                '<p class="muted">Liegt Ihre Mitarbeiterkarte auf dem Leser, meldet der Praxisherz-Agent Sie im Anmeldefenster von T2med an. Das klappt, nachdem Sie sich am selben Tag einmal mit Ihrem Praxisherz-Passwort angemeldet haben '
+                . '(nicht mit Passkey). ' . V::hilfe('Ihr T2med-Passwort wird mit Ihrem Praxisherz-Passwort verschlüsselt. Niemand sonst kann es lesen, auch kein Admin. Bis Mitternacht hält der Server eine Kopie bereit; '
+                    . 'der Agent am PC bekommt sie nur mit Ihrer geprüften Karte, hält sie nur im Arbeitsspeicher und tippt sie nur in das T2med-Anmeldefenster. Ändern Sie Ihr T2med-Passwort, tragen Sie es hier neu ein. '
+                    . 'Wird Ihr Praxisherz-Passwort von einem Admin zurückgesetzt, sind die Daten weg.') . '</p>'
+                . ($hat ? '<p>Hinterlegt am ' . date('d.m.Y', $t2->seit($uid)) . '.</p>' : '')
+                . '<form method="post" action="/konto/t2med" class="box">' . $csrf . '<input type="hidden" name="aktion" value="speichern">'
+                . V::input('benutzer', 'T2med-Benutzername', 'text', '', 'maxlength="' . T2medKarte::BENUTZER_MAX . '" autocomplete="off" required')
+                . V::input('t2passwort', 'T2med-Passwort', 'password', '', 'maxlength="' . T2medKarte::PASSWORT_MAX . '" autocomplete="new-password" required')
+                . V::input('eigenes', 'Ihr Praxisherz-Passwort (zur Bestätigung)', 'password', '', 'autocomplete="current-password" required')
+                . '<button>' . ($hat ? 'Ersetzen' : 'Hinterlegen') . '</button></form>'
+                . ($hat ? '<form method="post" action="/konto/t2med">' . $csrf . '<input type="hidden" name="aktion" value="loeschen"><button class="secondary" data-loeschen="T2med-Anmeldung entfernen?">Entfernen</button></form>' : '')) . '</div>';
+        }
         // Entwurf B (28.11.2026): links Profil und Arbeitsplatz, rechts die Anmeldewege; Abmelden oben rechts.
         $platz = $this->arbeitsplatzFold($fold, $csrf);
         $ton = $this->tonAn($uid);
@@ -1888,6 +1916,32 @@ final class Web {
         return $this->account(null, 'Farbe gespeichert.');
     }
 
+    /** Mein Konto → T2med-Anmeldung mit Karte: hinterlegen (mit dem eigenen Praxisherz-Passwort) oder entfernen. Nie etwas davon ins Protokoll. */
+    private function saveT2med(Request $r): Response {
+        $uid = (int)$this->session['user_id'];
+        $user = $this->users->find($uid);
+        $t2 = $this->t2medKarte();
+        try {
+            if ($r->field('aktion', 10) === 'loeschen') {
+                $t2->loeschen($uid);
+                $this->audit->write((string)$user['login'], 't2med-anmeldung-entfernt');
+                return $this->account(null, 'T2med-Anmeldung entfernt.');
+            }
+            if (!$t2->an()) throw new Problem('Die Anmeldung in T2med mit Karte ist ausgeschaltet.', 409);
+            $this->auth->throttle->check('login');
+            if (!$this->users->verifyPassword($user, $r->field('eigenes'))) {
+                $this->auth->throttle->fail('login');
+                $this->audit->write((string)$user['login'], 't2med-anmeldung-fehlgeschlagen');
+                throw new Problem('Ihr Praxisherz-Passwort ist falsch.', 403);
+            }
+            $t2->speichern($uid, $r->field('benutzer', 200), $r->field('t2passwort', 400), $r->field('eigenes'));
+        } catch (Problem $e) {
+            return $this->account($e->getMessage());
+        }
+        $this->audit->write((string)$user['login'], 't2med-anmeldung-hinterlegt');
+        return $this->account(null, 'T2med-Anmeldung hinterlegt. Sie gilt heute schon.');
+    }
+
     private function changePassword(Request $r): Response {
         $uid = (int)$this->session['user_id'];
         $user = $this->users->find($uid);
@@ -1900,6 +1954,7 @@ final class Web {
             }
             if ($r->field('password') !== $r->field('password2')) throw new Problem('Die neuen Passwörter stimmen nicht überein.', 422);
             $this->users->setPassword($uid, $r->field('password'));
+            $this->t2medKarte()->umschluesseln($uid, $r->field('current'), $r->field('password'));
         } catch (Problem $e) {
             return $this->account($e->getMessage());
         }

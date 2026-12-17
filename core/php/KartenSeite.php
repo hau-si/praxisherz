@@ -80,6 +80,21 @@ final class KartenSeite {
                 . '<p class="muted">Nur neue Karten nehmen. Nach „Anlernen“ haben Sie drei Minuten Zeit, die Karte aufzulegen.</p><button>Anlernen</button></form></details>';
         }
 
+        // Anmeldung in T2med mit der Karte (freiwillig, Vorgabe aus)
+        $t2 = $this->k->t2med();
+        $o .= '<h3 id="karten-t2med">Anmeldung in T2med mit der Karte</h3><p>Liegt die Karte, tippt der Agent Benutzername und Passwort in das Anmeldefenster von T2med. '
+            . V::hilfe('Jede Person hinterlegt ihre T2med-Zugangsdaten selbst unter Mein Konto; sie sind mit ihrem Praxisherz-Passwort verschlüsselt, auch Admins sehen sie nicht. '
+                . 'Freigegeben werden sie nur, wenn sich die Person am selben Tag mit Passwort angemeldet hat, die Karte am Server geprüft wurde und es an diesem PC eingeschaltet ist (Tabelle unten). '
+                . 'Der Agent tippt nur, wenn das erkannte Fenster vorn ist, und bricht ab, sobald ein anderes Fenster nach vorn kommt. T2med hat diesen Weg nicht freigegeben; fragen Sie im Zweifel dort nach.') . '</p>'
+            . (T2medKarte::$agentBereit ? '' : '<p class="notice">Noch in Vorbereitung: Der Agent tippt noch nicht, bis die Anmeldemaske von T2med sicher erkannt wird. Hinterlegen und Einstellen geht schon.</p>')
+            . '<form method="post" action="/verwaltung/karten">' . $this->hidden('t2med')
+            . V::checkbox('t2med', '1', 'Anmeldung in T2med mit der Karte erlauben', $t2->an())
+            . '<label>Titel des T2med-Anmeldefensters (oder ein Teil davon) ' . V::hilfe('Steht in der Titelzeile des Fensters, in dem T2med nach Benutzername und Passwort fragt. Nur in ein Fenster mit diesem Titel wird getippt.')
+            . '<input name="titel" value="' . V::h($t2->titel()) . '" maxlength="' . T2medKarte::TITEL_MAX . '"></label>'
+            . '<label>Programmdatei (freiwillig, z. B. javaw.exe) ' . V::hilfe('Engt die Erkennung weiter ein: Das Fenster muss zu einem Programm mit genau diesem Dateinamen gehören. Leer = nur der Titel zählt.')
+            . '<input name="programm" value="' . V::h($t2->programm()) . '" maxlength="60"></label>'
+            . '<button>Speichern</button></form>';
+
         // Browser an den Lesern
         $zahl = $this->k->browserZahl();
         $o .= '<h3 id="karten-leser">PCs mit Kartenleser</h3><p>An jedem PC mit Leser einmal hier anmelden und diesen Browser mit dem PC verbinden. Erst dann meldet die Karte dort an. '
@@ -107,6 +122,7 @@ final class KartenSeite {
                 . '<td><select name="schutz" form="' . $f . '" aria-label="Sichtschutz an ' . V::h($p['name']) . '">' . $schutzWahl . '</select></td>'
                 . '<td><select name="aussehen" form="' . $f . '" aria-label="Aussehen des Sichtschutzes an ' . V::h($p['name']) . '">' . $ausWahl . '</select></td>'
                 . '<td><label class="check"><input type="checkbox" name="knoepfe" value="1" form="' . $f . '"' . ($regel['knoepfe'] ? ' checked' : '') . ' aria-label="Schaltflächen Abmelden und Herunterfahren auf dem Sichtschutz an ' . V::h($p['name']) . '"> zeigen</label></td>'
+                . '<td><label class="check"><input type="checkbox" name="t2med" value="1" form="' . $f . '"' . ($regel['t2med'] ? ' checked' : '') . ' aria-label="Anmeldung in T2med an ' . V::h($p['name']) . '"> an</label></td>'
                 . '<td><select name="sperren" form="' . $f . '" aria-label="Sperren an ' . V::h($p['name']) . '">' . $wahl . '</select></td>'
                 . '<td><input type="number" name="verzoegerung" form="' . $f . '" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . ($regel['verzoegerung'] ?? '') . '" placeholder="wie oben" aria-label="Verzögerung in Sekunden an ' . V::h($p['name']) . '"></td>'
                 . '<td class="muted">' . ($schutz ? 'Sichtschutz (' . ($aus === 'c' ? 'Praxisfarbe' : 'schwarz') . ($knoepfe ? ', mit Abmelden und Herunterfahren' : '') . '), ' : '') . ($sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht') . '</td>'
@@ -114,7 +130,7 @@ final class KartenSeite {
                 . ($n > 0 ? '<form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
                     . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form>' : '') . '</span></td></tr>';
         }
-        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Sichtschutz</th><th>Aussehen</th><th>Abmelden, Herunterfahren ' . V::hilfe('Zeigt auf dem Sichtschutz dieses PCs unten rechts zwei kleine Schaltflächen: „Abmelden“ meldet das Windows-Konto ab, „Herunterfahren“ schaltet den PC aus. Beides fragt vorher nach. Achtung: Nicht gespeicherte Arbeit in offenen Programmen geht dabei verloren, und jede Person am PC kann die Schaltflächen bedienen. Nur mit Sichtschutz.') . '</th><th>Rechner</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
+        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Sichtschutz</th><th>Aussehen</th><th>Abmelden, Herunterfahren ' . V::hilfe('Zeigt auf dem Sichtschutz dieses PCs unten rechts zwei kleine Schaltflächen: „Abmelden“ meldet das Windows-Konto ab, „Herunterfahren“ schaltet den PC aus. Beides fragt vorher nach. Achtung: Nicht gespeicherte Arbeit in offenen Programmen geht dabei verloren, und jede Person am PC kann die Schaltflächen bedienen. Nur mit Sichtschutz.') . '</th><th>T2med ' . V::hilfe('Anmeldung in T2med mit der Karte an diesem PC. Wirkt nur, wenn sie oben erlaubt ist.') . '</th><th>Rechner</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
         return $o;
     }
 }
