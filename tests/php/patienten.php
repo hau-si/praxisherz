@@ -386,6 +386,10 @@ Verzeichnis::regelnSpeichern(['abweichend' => 'fragen', 'fehlende' => 'behalten'
 check(Verzeichnis::emailAus('Max <Max@Example.org>') === 'max@example.org' && Verzeichnis::emailAus('mailto:a@example.org; b@example.org') === 'a@example.org' && Verzeichnis::emailAus('keine') === '', 'E-Mail aus der Zelle');
 $l4 = Verzeichnis::csvLesen("Patientennummer;Vorname;Nachname;Mailadresse (privat);Telefon (Privat)\n4718;Ida;Probe;ida@example.org;030 1234588\n");
 check($l4['zeilen'][4718]['email'] === 'ida@example.org', 'Spalte „Mailadresse (privat)“');
+// Kopf der Liste aus T2med, wie ihn der Nutzer am 17.12.2026 gezeigt hat (Tabulatoren); Zeile erfunden
+$k6 = "Patientennummer\tAnrede\tTitel\tNamensvorsatz\tNamenszusatz\tVorname\tNachname\tGeburtsdatum\tGeburtsort\tGeschlecht\tStaatsangehörigkeit\tGeburtsname\tVerstorben\tSterbedatum\tStraße\tHausnummer\tZusatz\tPLZ\tOrt\tLändercode\tHinweis\tPostfach\tPostfach-PLZ\tPostfach-Ort\tPostfach-Ländercode\tE-Mail\tBevorzugter Benachrichtigungsweg\tBenachrichtigung erlaubt\tTelefon (Privat)\tTelefon (Mobil)\tTelefon (Arbeit)\tTelefon (Sonstiges)\tHausarzt\tChroniker";
+$l6 = Verzeichnis::csvLesen("$k6\n4719\tFrau\t\t\t\tErika\tMusterfrau\t12.05.1985\t\tweiblich\tdeutsch\t\tNein\t\tMusterweg\t1\t\t12345\tMusterstadt\tD\t\t\t\t\t\terika@example.org\tE-Mail\tJa\t030 1234567\t0170 1234567\t\t\t\tNein\n");
+check($l6['zeilen'][4719]['email'] === 'erika@example.org' && count($l6['zeilen'][4719]['nummern']) === 2 && Verzeichnis::emailSpalten(str_getcsv($k6, "\t", '"', '')) === ['E-Mail'], 'Kopf aus T2med: E-Mail und Telefon gelesen, nur die Spalte „E-Mail“');
 wirft(fn() => Verzeichnis::regelnSpeichern(['abweichend' => 'x']), 'falsche Regel', 'Regel');
 $k5 = 'Patientennummer;Vorname;Nachname;Geburtsdatum;E-Mail;Telefon (Privat)';
 $ein = function (string $mail) use ($k5): array { Verzeichnis::importAblegen("$k5\n7001;Ina;Regel;01.01.1980;$mail;030 1234599\n"); return Verzeichnis::abgleich(); };

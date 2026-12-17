@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.372
+
+- Test mit dem Spaltenkopf der Patientenliste aus T2med, wie ihn der Nutzer am 17.12.2026 gezeigt hat (Tabulatoren, Spalte „E-Mail“, daneben
+  „Bevorzugter Benachrichtigungsweg“; Zeile erfunden): E-Mail und Telefonnummern werden gelesen – auch mit dem Stand davor. Warum beim Nutzer keine
+  Adressen ankamen, ist offen (altes Telefonbuch, Konfliktwahl „verwerfen“ oder leere Zellen); die Vorschau zeigt jetzt die Zahl der Adressen.
+- Nur dieser Test (`tests/php/patienten.php`), kein vollständiger Testlauf (nur ein Test geändert).
+
 ## 0.22.0-beta.371
 
 - Agent 2.12.4.
