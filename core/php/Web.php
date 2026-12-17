@@ -1206,7 +1206,7 @@ final class Web {
                     break;
                 case 't2med':
                     $t2 = $this->t2medKarte();
-                    $t2->einstellen($r->field('t2med') === '1', $r->field('titel', 200), $r->field('programm', 100));
+                    $t2->einstellen($r->field('t2med') === '1', $r->field('titel', 200), $r->field('programm', 100), $r->field('wechseln') === '1');
                     $this->audit->write($admin, 'karten-t2med', $t2->an() ? 'an' : 'aus');
                     $this->flash('Gespeichert.');
                     break;

@@ -38,9 +38,14 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.353 (Agent 2.10.6), Dokumente (`dokumente`) 0.1.0-beta.29, Sono (`sono`) 0.1.0-beta.41, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.74, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.140, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.92, Telefon 0.1.0-beta.127, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.41, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.354 (Agent 2.11.0), Dokumente (`dokumente`) 0.1.0-beta.29, Sono (`sono`) 0.1.0-beta.41, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.74, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.140, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.92, Telefon 0.1.0-beta.127, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.41, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Anmeldung in T2med mit der Mitarbeiterkarte (Basis beta.353/354, Agent 2.11.0; Wunsch des Nutzers 17.12.2026 „wie empfohlen bauen / optional einschaltbar“)
+
+- `core/php/T2medKarte.php`: Zugangsdaten je Person (`settings` `t2med.anm.<uid>`, innen Argon2id aus dem Praxisherz-Passwort, außen `Secrets`), Tageskopie `t2med.heute.<uid>` nach Anmeldung mit Passwort (`Web::login`), `umschluesseln` in `changePassword`, `Users::resetCredentials` löscht. Mein Konto `#k-t2med`, `POST /konto/t2med`; Einstellungen `karte.t2med|.titel|.programm|.wechseln`, je PC `karte.platz.<id>` `t2med`; Freigabe nur in `Karten::anmeldeSchritt` (Feld `t2med` der Antwort). **Nie Geheimnisse ins Protokoll.**
+- Agent `t2med.go` (Ablage nur im Speicher, höchstens 3 Abgaben je Auflegen, `t2med.json` ohne Geheimnisse, Erkennung Titel genau + Aussehen `t2medMesspunkte`/`t2medBlau`, `T2medTipper.Was`, `t2medFolge`), `t2med_windows.go` (Pipe `\\.\pipe\PraxisherzT2med` SDDL SY/IU, Gegenstelle = eigenes Programm in der Konsolensitzung; SendInput). T2med-Maske: Titel „T2med“ wie das Hauptfenster, Knöpfe nur mit Leertaste, Strg+Umschalt+Q nur angemeldet. **Nicht unter Windows/T2med/VM geprüft.**
 
 ### Eigener KI-Server nur zu den Praxiszeiten (Basis beta.352; Wunsch des Nutzers 17.12.2026, keine Entwürfe gezeigt)
 

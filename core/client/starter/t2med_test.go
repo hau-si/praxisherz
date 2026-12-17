@@ -46,7 +46,8 @@ func TestT2medFensterErkennen(t *testing.T) {
 		ok          bool
 	}{
 		{"T2med Anmeldung", `C:\Program Files\T2med\jre\bin\javaw.exe`, true},
-		{"t2med anmeldung – Praxis", `C:\x\JAVAW.EXE`, true},
+		{"t2med anmeldung", `C:\x\JAVAW.EXE`, true},
+		{"T2med Anmeldung – Praxis", `C:\x\javaw.exe`, false},
 		{"T2med – Patient Mustermann", `C:\x\javaw.exe`, false},
 		{"T2med Anmeldung", `C:\Windows\notepad.exe`, false},
 		{"", `C:\x\javaw.exe`, false},
@@ -57,7 +58,7 @@ func TestT2medFensterErkennen(t *testing.T) {
 		}
 	}
 	f.Programm = ""
-	if !t2medPasst(f, "Anmeldung bei T2med Anmeldung", `C:\egal.exe`) {
+	if !t2medPasst(f, " T2med Anmeldung ", `C:\egal.exe`) {
 		t.Error("ohne Programm zählt nur der Titel")
 	}
 	if t2medPasst(T2medFenster{Titel: "T2med Anmeldung"}, "T2med Anmeldung", "") {
@@ -111,29 +112,65 @@ func TestT2medAblageGrenzen(t *testing.T) {
 	}
 }
 
-func TestT2medTipperNurEinmalJeFenster(t *testing.T) {
+func TestT2medTipper(t *testing.T) {
 	var tp T2medTipper
-	f := T2medFenster{An: true, Nr: 3, Titel: "T2med Anmeldung"}
-	if !tp.Soll(f, 0x10, "T2med Anmeldung", "") {
-		t.Fatal("soll tippen")
+	jetzt := time.Now()
+	f := T2medFenster{An: true, Nr: 3, Titel: "T2med"}
+	if tp.Was(f, 0x10, "T2med", "", false) != "" {
+		t.Fatal("Hauptfenster ohne Wechseln: nichts")
 	}
-	tp.Erledigt(3, 0x10, time.Now())
-	if tp.Soll(f, 0x10, "T2med Anmeldung", "") {
-		t.Fatal("dasselbe Fenster nicht zweimal")
+	if tp.Was(f, 0x10, "T2med", "", true) != "maske" {
+		t.Fatal("Maske: tippen")
 	}
-	if !tp.Soll(f, 0x11, "T2med Anmeldung", "") {
-		t.Fatal("neues Fenster darf")
+	tp.Erledigt("m", 3, 0x10, jetzt)
+	if tp.Was(f, 0x10, "T2med", "", true) != "" {
+		t.Fatal("gescheitert, Maske bleibt: kein zweiter Versuch")
+	}
+	if tp.Was(f, 0x10, "T2med", "", false) != "" || tp.Was(f, 0x10, "T2med", "", true) != "maske" {
+		t.Fatal("angemeldet, später wieder gesperrt: erneut tippen")
+	}
+	if tp.Was(f, 0x10, "T2med – Google Chrome", "", true) != "" || tp.Was(f, 0, "T2med", "", true) != "" {
+		t.Fatal("anderer Titel oder kein Fenster: nichts")
+	}
+	f.Wechseln = true
+	if tp.Was(f, 0x10, "T2med", "", false) != "wechseln" {
+		t.Fatal("mit Wechseln: im Hauptfenster wechseln")
+	}
+	tp.Erledigt("w", 3, 0x10, jetzt)
+	if tp.Was(f, 0x10, "T2med", "", false) != "" {
+		t.Fatal("Wechsel nur einmal je Auflegen")
 	}
 	f.Nr = 4
-	if !tp.Soll(f, 0x10, "T2med Anmeldung", "") {
-		t.Fatal("nach neuem Auflegen darf es wieder")
+	if tp.Was(f, 0x10, "T2med", "", false) != "wechseln" {
+		t.Fatal("neues Auflegen: wieder wechseln")
 	}
-	if tp.Soll(f, 0, "T2med Anmeldung", "") {
-		t.Fatal("kein Fenster")
+	folge := t2medFolge("maske", "u", "p")
+	if len(folge) != 10 || folge[0].Taste != "tab" || folge[2].Taste != "leer" || folge[3].Taste != "warten" || folge[5].Text != "u" ||
+		folge[7].Text != "p" || folge[9].Taste != "leer" {
+		t.Fatalf("Folge Maske: %+v", folge)
 	}
-	folge := t2medFolge("u", "p")
-	if len(folge) != 6 || folge[1].Text != "u" || folge[4].Text != "p" || folge[5].Taste != "enter" {
-		t.Fatalf("Folge: %+v", folge)
+	folge = t2medFolge("wechseln", "u", "p")
+	if folge[0].Taste != "wechseln" || folge[1].Taste != "warten" || folge[3].Text != "u" {
+		t.Fatalf("Folge Wechsel: %+v", folge)
+	}
+}
+
+func TestT2medMaskeAmAussehen(t *testing.T) {
+	// Farben wie auf den Bildern des Nutzers (Verlauf der Maske) und Flächen des Hauptfensters
+	blau := [3]uint8{40, 105, 155}
+	hellblau := [3]uint8{100, 175, 208}
+	maske := [][3]uint8{blau, blau, blau, blau, hellblau, hellblau, blau, hellblau}
+	if !t2medMaske(maske) {
+		t.Fatal("Maske nicht erkannt")
+	}
+	haupt := append([][3]uint8{}, maske...)
+	haupt[1] = [3]uint8{255, 255, 255}
+	if t2medMaske(haupt) {
+		t.Fatal("weiße Fläche = Hauptfenster")
+	}
+	haupt[1] = [3]uint8{240, 243, 246}
+	if t2medMaske(haupt) || t2medMaske(maske[:3]) {
+		t.Fatal("hellgrau oder zu wenige Punkte")
 	}
 }
 

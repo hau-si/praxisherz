@@ -1,5 +1,18 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.354
+
+- **Anmeldung in T2med mit der Karte freigeschaltet** (nach Bildern und Angaben des Nutzers 17.12.2026): Anmeldemaske und Hauptfenster heißen beide
+  „T2med“ – der Agent erkennt die Maske zusätzlich am Aussehen (acht Messpunkte neben Bild und Feldern müssen blau sein, im Hauptfenster liegen sie auf Weiß/Hellgrau;
+  `t2medMaske`, gelesen in echten Bildpunkten). Der Titel muss genau passen (Vorgabe „T2med“; ein Browser-Reiter „T2med – …“ zählt nicht). Tippfolge in der Sperrmaske:
+  Tab, Tab, Leertaste („Benutzer wechseln“; Enter löst dort nichts aus), warten bis die Maske mit Benutzername und Passwort da ist, Strg+A, Benutzername, Tab, Passwort,
+  Tab, Leertaste („Anmelden“) – so geht ein Passwort nie an das Konto der gerade gezeigten Person. Neue Einstellung „Auch wechseln, wenn in T2med schon jemand
+  angemeldet ist“ (Vorgabe aus): dann im Hauptfenster Strg+Umschalt+Q, einmal je Auflegen. In die Maske wird getippt, bis sie verschwindet; scheitert die Anmeldung,
+  kein zweiter Versuch. Allgemeiner Schalter und Schalter je PC bleiben mit Vorgabe aus.
+- **Agent 2.11.0.** **Nicht unter Windows, nicht mit T2med, nicht mit echter Karte und nicht auf der VM geprüft** – insbesondere nicht, ob T2med die
+  Tastatureingaben annimmt, ob die Messpunkte bei jeder Fenstergröße passen und wo der Cursor nach Strg+Umschalt+Q steht.
+
+
 ## 0.22.0-beta.353
 
 - **Anmeldung in T2med mit der Mitarbeiterkarte – erster Teil, noch ohne Tippen** (Wunsch des Nutzers 17.12.2026, „wie empfohlen bauen / optional einschaltbar“):

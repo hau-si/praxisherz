@@ -35,6 +35,13 @@ var (
 	pGetWindowThreadProcessId     = u32.NewProc("GetWindowThreadProcessId")
 	pSendInput                    = u32.NewProc("SendInput")
 	pGetForegroundWindowT2        = u32.NewProc("GetForegroundWindow")
+	pGetClientRectT2              = u32.NewProc("GetClientRect")
+	pClientToScreen               = u32.NewProc("ClientToScreen")
+	pGetDCT2                      = u32.NewProc("GetDC")
+	pReleaseDCT2                  = u32.NewProc("ReleaseDC")
+	pSetThreadDpiAwareness        = u32.NewProc("SetThreadDpiAwarenessContext")
+	gdi32T2                       = syscall.NewLazyDLL("gdi32.dll")
+	pGetPixel                     = gdi32T2.NewProc("GetPixel")
 )
 
 const (
@@ -48,6 +55,7 @@ const (
 	keyeventfUnicode        = 0x0004
 	vkTab, vkReturn, vkCtrl = 0x09, 0x0D, 0x11
 	vkA                     = 0x41
+	vkSpace, vkShift, vkQ   = 0x20, 0x10, 0x51
 )
 
 type securityAttributes struct {
@@ -154,12 +162,23 @@ func t2medTakt() {
 	}
 	hwnd, _, _ := pGetForegroundWindowT2.Call()
 	titel := fensterTitel(hwnd)
-	var pid uint32
-	pGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-	if !t2medTipp.Soll(f, hwnd, titel, programmPfad(pid)) {
+	nurTitel := f
+	nurTitel.Programm = ""
+	if hwnd == 0 || !t2medPasst(nurTitel, titel, "") { // erst der billige Blick auf den Titel
 		return
 	}
-	t2medTipp.Erledigt(f.Nr, hwnd, time.Now()) // auch bei Fehlschlag: nie zweimal ins selbe Fenster
+	var pid uint32
+	pGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	pfad := programmPfad(pid)
+	was := t2medTipp.Was(f, hwnd, titel, pfad, t2medMaskeVorn(hwnd))
+	if was == "" {
+		return
+	}
+	// Auch bei Fehlschlag nie zweimal: Maske bis sie verschwindet, Wechsel je Auflegen.
+	t2medTipp.Erledigt("m", f.Nr, hwnd, time.Now())
+	if was == "wechseln" {
+		t2medTipp.Erledigt("w", f.Nr, hwnd, time.Now())
+	}
 	b := t2medHolen()
 	benutzer, passwort, _, ok := t2medDaten(b)
 	for i := range b {
@@ -168,11 +187,13 @@ func t2medTakt() {
 	if !ok {
 		return
 	}
-	for _, s := range t2medFolge(benutzer, passwort) {
-		if cur, _, _ := pGetForegroundWindowT2.Call(); cur != hwnd {
+	vorn := func() bool { cur, _, _ := pGetForegroundWindowT2.Call(); return cur == hwnd }
+	for _, s := range t2medFolge(was, benutzer, passwort) {
+		if !vorn() {
 			return // anderes Fenster vorn: sofort aufhören
 		}
-		if s.Text != "" {
+		switch {
+		case s.Text != "":
 			for _, z := range syscall.StringToUTF16(s.Text) {
 				if z == 0 {
 					break
@@ -180,23 +201,68 @@ func t2medTakt() {
 				tasteSenden(0, z, keyeventfUnicode)
 				tasteSenden(0, z, keyeventfUnicode|keyeventfKeyup)
 			}
-			continue
+		case s.Taste == "warten":
+			// Die Maske mit Benutzername und Passwort muss jetzt da sein (wieder blau, wieder vorn), sonst nichts tippen.
+			for i := 0; i < 10 && !(vorn() && t2medMaskeVorn(hwnd)); i++ {
+				time.Sleep(200 * time.Millisecond)
+			}
+			time.Sleep(400 * time.Millisecond)
+			if !vorn() || !t2medMaskeVorn(hwnd) {
+				return
+			}
+		case s.Taste == "alles":
+			tasten([]uint16{vkCtrl, vkA})
+		case s.Taste == "wechseln":
+			tasten([]uint16{vkCtrl, vkShift, vkQ})
+		case s.Taste == "tab":
+			tasten([]uint16{vkTab})
+		case s.Taste == "leer":
+			tasten([]uint16{vkSpace})
 		}
-		switch s.Taste {
-		case "alles":
-			tasteSenden(vkCtrl, 0, 0)
-			tasteSenden(vkA, 0, 0)
-			tasteSenden(vkA, 0, keyeventfKeyup)
-			tasteSenden(vkCtrl, 0, keyeventfKeyup)
-		case "tab":
-			tasteSenden(vkTab, 0, 0)
-			tasteSenden(vkTab, 0, keyeventfKeyup)
-		case "enter":
-			tasteSenden(vkReturn, 0, 0)
-			tasteSenden(vkReturn, 0, keyeventfKeyup)
-		}
-		time.Sleep(60 * time.Millisecond)
+		time.Sleep(80 * time.Millisecond)
 	}
+}
+
+// tasten: Tasten nacheinander drücken und in umgekehrter Reihenfolge loslassen (z. B. Strg+A).
+func tasten(vks []uint16) {
+	for _, vk := range vks {
+		tasteSenden(vk, 0, 0)
+	}
+	for i := len(vks) - 1; i >= 0; i-- {
+		tasteSenden(vks[i], 0, keyeventfKeyup)
+	}
+}
+
+// t2medMaskeVorn: Farben an den Messpunkten der Fensterfläche lesen (in echten Bildpunkten, auch bei Bildschirmskalierung).
+func t2medMaskeVorn(hwnd uintptr) bool {
+	alt, _, _ := pSetThreadDpiAwareness.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
+	if alt != 0 {
+		defer pSetThreadDpiAwareness.Call(alt)
+	}
+	var r rect
+	if ok, _, _ := pGetClientRectT2.Call(hwnd, uintptr(unsafe.Pointer(&r))); ok == 0 || r.R-r.L < 400 || r.B-r.T < 300 {
+		return false
+	}
+	ursprung := struct{ X, Y int32 }{}
+	if ok, _, _ := pClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&ursprung))); ok == 0 {
+		return false
+	}
+	dc, _, _ := pGetDCT2.Call(0)
+	if dc == 0 {
+		return false
+	}
+	defer pReleaseDCT2.Call(0, dc)
+	farben := make([][3]uint8, 0, len(t2medMesspunkte))
+	for _, p := range t2medMesspunkte {
+		x := ursprung.X + int32(float64(r.R-r.L)*p[0])
+		y := ursprung.Y + int32(float64(r.B-r.T)*p[1])
+		c, _, _ := pGetPixel.Call(dc, uintptr(x), uintptr(y))
+		if uint32(c) == 0xFFFFFFFF { // CLR_INVALID
+			return false
+		}
+		farben = append(farben, [3]uint8{uint8(c), uint8(c >> 8), uint8(c >> 16)})
+	}
+	return t2medMaske(farben)
 }
 
 func fensterTitel(hwnd uintptr) string {

@@ -379,7 +379,7 @@ final class Karten {
         if (!T2medKarte::$agentBereit || !$t->an() || !$this->platzRegel($platz)['t2med'] || $t->titel() === '') return null;
         $d = $t->heute($uid);
         if ($d === null) return null;
-        return $d + ['titel' => $t->titel(), 'programm' => $t->programm(), 'bis' => (int)strtotime(date('Y-m-d 23:59:59', self::jetzt()))];
+        return $d + ['titel' => $t->titel(), 'programm' => $t->programm(), 'wechseln' => $t->wechseln(), 'bis' => (int)strtotime(date('Y-m-d 23:59:59', self::jetzt()))];
     }
 
     /**

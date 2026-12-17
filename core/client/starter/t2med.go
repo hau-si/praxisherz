@@ -28,7 +28,9 @@ type T2medVorgabe struct {
 	Passwort string `json:"passwort"`
 	Titel    string `json:"titel"`
 	Programm string `json:"programm"`
-	Bis      int64  `json:"bis"`
+	// Wechseln: Auch wenn T2med angemeldet ist (Hauptfenster vorn), mit Strg+Umschalt+Q auf die eigene Person wechseln.
+	Wechseln bool  `json:"wechseln"`
+	Bis      int64 `json:"bis"`
 }
 
 // T2medFenster: Inhalt von t2med.json (ohne Geheimnisse).
@@ -37,12 +39,12 @@ type T2medFenster struct {
 	Nr       int64  `json:"nr"` // je Auflegen neu: ein schon behandeltes Fenster gilt beim nächsten Auflegen wieder als neu
 	Titel    string `json:"titel"`
 	Programm string `json:"programm"`
+	Wechseln bool   `json:"wechseln"`
 	Bis      int64  `json:"bis"`
 }
 
-// t2medTippenFrei: Erst einschalten, wenn die Anmeldemaske von T2med sicher erkannt wird (Titel „T2med“ wie das Hauptfenster,
-// Sperrmaske mit vorgewähltem Benutzer; Stand 17.12.2026 in Klärung). Bis dahin tippt das Symbol nie.
-const t2medTippenFrei = false
+// t2medTippenFrei: Das Symbol darf tippen (sonst nie). Die Maske wird an Titel und Aussehen erkannt (Bilder des Nutzers 17.12.2026).
+const t2medTippenFrei = true
 
 const (
 	t2medDatei       = "t2med.json"
@@ -77,7 +79,7 @@ func t2medGueltig(v *T2medVorgabe, jetzt time.Time) bool {
 func t2medFensterSchreiben(ordner string, v *T2medVorgabe, nr int64) error {
 	f := T2medFenster{}
 	if v != nil {
-		f = T2medFenster{An: true, Nr: nr, Titel: v.Titel, Programm: v.Programm, Bis: v.Bis}
+		f = T2medFenster{An: true, Nr: nr, Titel: v.Titel, Programm: v.Programm, Wechseln: v.Wechseln, Bis: v.Bis}
 	}
 	data, _ := json.Marshal(f)
 	return schreibeAtomar(filepath.Join(ordner, t2medDatei), data, 0o644)
@@ -93,10 +95,11 @@ func T2medFensterLesen(ordner string, jetzt time.Time) T2medFenster {
 	return f
 }
 
-// t2medPasst: Ist dieses Fenster das Anmeldefenster? Titel enthält den eingestellten Text (ohne Rücksicht auf Groß-/Kleinschreibung),
-// und – wenn eingestellt – das Programm hat genau diesen Dateinamen.
+// t2medPasst: Ist dieses Fenster T2med? Titel genau wie eingestellt (ohne Rücksicht auf Groß-/Kleinschreibung; ein Browser-Reiter
+// „T2med – …“ passt also nicht), und – wenn eingestellt – das Programm hat genau diesen Dateinamen. Ob es die Anmeldemaske oder das
+// Hauptfenster ist (beide heißen „T2med“), entscheidet erst das Aussehen (t2medMaske).
 func t2medPasst(f T2medFenster, titel, programmPfad string) bool {
-	if !f.An || titel == "" || !strings.Contains(strings.ToLower(titel), strings.ToLower(strings.TrimSpace(f.Titel))) {
+	if !f.An || titel == "" || !strings.EqualFold(strings.TrimSpace(titel), strings.TrimSpace(f.Titel)) {
 		return false
 	}
 	if f.Programm == "" {
@@ -163,24 +166,61 @@ func (a *T2medAblage) Abgeben(jetzt time.Time) ([]byte, bool) {
 	return b, true
 }
 
-// T2medTipper: Merkt sich im Symbol, welches Fenster schon behandelt wurde (je Auflegen und Fenster nur einmal).
+// Messpunkte für das Aussehen der Anmeldemaske, als Anteil von Breite und Höhe der Fensterfläche. Sie liegen neben Bild, Feldern und
+// Knöpfen der Maske; im Hauptfenster liegen sie auf weißen oder hellgrauen Flächen (Kopf der Akte, Karteikarte, rechte Spalte).
+var t2medMesspunkte = [][2]float64{{0.25, 0.20}, {0.75, 0.20}, {0.25, 0.50}, {0.80, 0.50}, {0.25, 0.85}, {0.75, 0.85}, {0.92, 0.30}, {0.92, 0.80}}
+
+// t2medBlau: Farbe des Hintergrunds der Maske (Verlauf von dunkel- nach hellblau).
+func t2medBlau(r, g, b uint8) bool {
+	return b >= 110 && int(b)-int(r) >= 45 && g < b && r < 160
+}
+
+// t2medMaske: alle Messpunkte blau = Anmeldemaske von T2med.
+func t2medMaske(farben [][3]uint8) bool {
+	if len(farben) != len(t2medMesspunkte) {
+		return false
+	}
+	for _, f := range farben {
+		if !t2medBlau(f[0], f[1], f[2]) {
+			return false
+		}
+	}
+	return true
+}
+
+// T2medTipper: Merkt sich im Symbol, was schon getippt wurde.
+//   - Anmeldemaske: einmal, bis sie verschwindet (Anmeldung gelungen). Scheitert die Anmeldung, bleibt die Maske – kein zweiter Versuch
+//     (sonst droht eine Kontosperre in T2med). Sperrt T2med später wieder, wird erneut getippt, solange die Karte liegt.
+//   - Hauptfenster (nur mit Wechseln): einmal je Auflegen.
 type T2medTipper struct {
 	erledigt map[string]time.Time
 }
 
-func t2medSchluessel(nr int64, fenster uintptr) string { return fmt.Sprintf("%d:%x", nr, fenster) }
-
-// Soll: Jetzt in dieses Fenster tippen?
-func (t *T2medTipper) Soll(f T2medFenster, fenster uintptr, titel, programmPfad string) bool {
-	if fenster == 0 || !t2medPasst(f, titel, programmPfad) {
-		return false
-	}
-	_, schon := t.erledigt[t2medSchluessel(f.Nr, fenster)]
-	return !schon
+func t2medSchluessel(art string, nr int64, fenster uintptr) string {
+	return fmt.Sprintf("%s:%d:%x", art, nr, fenster)
 }
 
-// Erledigt: dieses Fenster nicht noch einmal (auch wenn die Anmeldung scheiterte – sonst droht eine Sperre in T2med).
-func (t *T2medTipper) Erledigt(nr int64, fenster uintptr, jetzt time.Time) {
+// Was: "" = nichts, "maske" = Anmeldemaske ausfüllen, "wechseln" = Strg+Umschalt+Q, dann ausfüllen.
+func (t *T2medTipper) Was(f T2medFenster, fenster uintptr, titel, programmPfad string, maske bool) string {
+	if fenster == 0 || !t2medPasst(f, titel, programmPfad) {
+		return ""
+	}
+	m := t2medSchluessel("m", f.Nr, fenster)
+	if maske {
+		if _, schon := t.erledigt[m]; !schon {
+			return "maske"
+		}
+		return ""
+	}
+	delete(t.erledigt, m) // Maske weg: angemeldet
+	if _, schon := t.erledigt[t2medSchluessel("w", f.Nr, fenster)]; f.Wechseln && !schon {
+		return "wechseln"
+	}
+	return ""
+}
+
+// Erledigt: gilt auch bei Fehlschlag. art "m" (Maske) oder "w" (Wechsel).
+func (t *T2medTipper) Erledigt(art string, nr int64, fenster uintptr, jetzt time.Time) {
 	if t.erledigt == nil {
 		t.erledigt = map[string]time.Time{}
 	}
@@ -191,18 +231,26 @@ func (t *T2medTipper) Erledigt(nr int64, fenster uintptr, jetzt time.Time) {
 			}
 		}
 	}
-	t.erledigt[t2medSchluessel(nr, fenster)] = jetzt
+	t.erledigt[t2medSchluessel(art, nr, fenster)] = jetzt
 }
 
 // t2medTaste: ein Schritt beim Tippen. Text = Zeichen einzeln (Unicode), sonst eine Taste.
 type t2medTaste struct {
 	Text  string
-	Taste string // "alles" (Strg+A), "tab", "enter"
+	Taste string // "alles" (Strg+A), "tab", "leer", "wechseln" (Strg+Umschalt+Q), "warten" (kurz warten, dann Maske erneut prüfen)
 }
 
-// t2medFolge: Feld leeren, Benutzername, Tab, Feld leeren, Passwort, Enter.
-func t2medFolge(benutzer, passwort string) []t2medTaste {
-	return []t2medTaste{{Taste: "alles"}, {Text: benutzer}, {Taste: "tab"}, {Taste: "alles"}, {Text: passwort}, {Taste: "enter"}}
+// t2medFolge: Sperrmaske (Passwortfeld der zuletzt angemeldeten Person hat den Cursor): Tab, Tab, Leertaste = „Benutzer wechseln“;
+// Hauptfenster: Strg+Umschalt+Q. Danach in der Maske mit Benutzername und Passwort (Cursor im Benutzernamen): Feld leeren,
+// Benutzername, Tab, Passwort, Tab, Leertaste = „Anmelden“ (Enter löst in T2med keine Knöpfe aus, die Leertaste schon – Angabe des Nutzers).
+// So geht ein Passwort nie an das Konto der Person, die die Sperrmaske gerade zeigt.
+func t2medFolge(art, benutzer, passwort string) []t2medTaste {
+	f := []t2medTaste{{Taste: "tab"}, {Taste: "tab"}, {Taste: "leer"}, {Taste: "warten"}}
+	if art == "wechseln" {
+		f = []t2medTaste{{Taste: "wechseln"}, {Taste: "warten"}}
+	}
+	return append(f, t2medTaste{Taste: "alles"}, t2medTaste{Text: benutzer}, t2medTaste{Taste: "tab"}, t2medTaste{Text: passwort},
+		t2medTaste{Taste: "tab"}, t2medTaste{Taste: "leer"})
 }
 
 // t2medDaten: Antwort der Pipe lesen.

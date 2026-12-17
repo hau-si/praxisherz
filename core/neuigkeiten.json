@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.354",
+    "punkte": [
+      {
+        "titel": "Mit der Mitarbeiterkarte auch in T2med anmelden",
+        "text": "Auf Wunsch meldet die Karte Sie auch in T2med an: Hinterlegen Sie unter Mein Konto Ihren T2med-Benutzernamen und Ihr T2med-Passwort. Es wird mit Ihrem Praxisherz-Passwort verschlüsselt, niemand sonst kann es lesen. Nach der ersten Anmeldung mit Passwort am Tag füllt der Praxisherz-Agent die Anmeldemaske von T2med aus, sobald Ihre Karte liegt. Ein Admin muss es unter Einrichtung → Sicherheit → Karten erlauben und je PC einschalten.",
+        "link": "/konto#k-t2med",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.344",
     "punkte": [
       {

@@ -102,7 +102,7 @@ Zusammen mit „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz brau
 - **Windows per Karte entsperren:** geht mit einem gemeinsamen lokalen Windows-Konto nicht ohne Zusatzsoftware oder Domäne.
 - **Terminalserver:** Der Leser muss am PC des Agents hängen; Sitzungen über Remotedesktop sind nicht bedacht.
 
-## Anmeldung in T2med mit der Karte (teilweise gebaut, Basis 0.22.0-beta.353, Agent 2.10.6)
+## Anmeldung in T2med mit der Karte (Basis 0.22.0-beta.354, Agent 2.11.0)
 
 Auf Wunsch des Nutzers (17.12.2026) gebaut, freiwillig und mit Vorgabe aus. Die frühere Entscheidung „kein Fernsteuern der T2med-Oberfläche“
 ist damit aufgehoben; T2med hat diesen Weg nicht freigegeben (Rückfrage an API@t2med.de empfohlen).
@@ -119,7 +119,10 @@ ist damit aufgehoben; T2med hat diesen Weg nicht freigegeben (Rückfrage an API@
   (nur lesbar für Personen am PC; Gegenstelle muss dasselbe Programm in der Sitzung am Bildschirm sein) und tippt nur, solange das erkannte
   Fenster vorn ist; je Fenster nur einmal (sonst droht eine Kontosperre in T2med).
 
-**Noch gesperrt** (`T2medKarte::$agentBereit`, `t2medTippenFrei`): Laut Bild des Nutzers heißt das Anmeldefenster nur „T2med“ und ist eine
-Sperrmaske mit vorgewähltem Benutzer (nur Passwortfeld, Cursor darin, darunter „Benutzer wechseln“, „Server wechseln“). Offen:
-Titel des Hauptfensters (zur Unterscheidung), Aussehen der Maske nach „Benutzer wechseln“, Tab-Reihenfolge. Ohne das könnte das Passwort einer
-Person an das Konto der angezeigten anderen Person gehen. Danach: Erkennung (Titel plus Aussehen der Maske) und Tippfolge festlegen, freischalten.
+**Erkennung und Tippfolge** (nach Bildern des Nutzers): Anmeldemaske und Hauptfenster heißen beide „T2med“. Die Maske ist eine ganz blaue Fläche
+(Sperrmaske mit vorgewähltem Benutzer, nur Passwortfeld mit Cursor, darunter „Benutzer wechseln“; nach „Benutzer wechseln“ Benutzername mit Cursor
+und markiertem alten Namen, Passwort, „Anmelden“). Der Agent prüft acht Messpunkte (`t2medMesspunkte`), alle müssen blau sein. Folge in der
+Sperrmaske: Tab, Tab, Leertaste, warten bis die Maske wieder erkannt ist, Strg+A, Benutzername, Tab, Passwort, Tab, Leertaste. Knöpfe reagieren
+auf die Leertaste, nicht auf Enter. Strg+Umschalt+Q (Benutzer wechseln) geht nur aus dem angemeldeten Hauptfenster; das nutzt der Agent nur mit
+der Einstellung „Auch wechseln, wenn in T2med schon jemand angemeldet ist“, einmal je Auflegen. Über das Menü unten links (Name → „Abmelden“)
+lässt sich T2med abmelden; ein Abmelden beim Abnehmen der Karte ist **nicht** gebaut (bräuchte Mausklicks im Hauptfenster).
