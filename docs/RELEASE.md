@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.363
+
+- Agent 2.12.2.
+- **T2med beim Auflegen nach vorn holen** (Wunsch des Nutzers 17.12.2026, je PC, Vorgabe aus): Unter Einrichtung → Sicherheit → Anmeldung mit
+  Mitarbeiterkarte steht in der Tabelle der PCs in der Spalte T2med zusätzlich „nach vorn holen“ (`karte.platz.<id>` `t2med_vorn`,
+  `Karten::platzSpeichern(…, $vorn)`, Feld `vorn` der T2med-Freigabe). Das Symbol sucht dann nach jedem Auflegen höchstens 15 s ein sichtbares
+  Fenster mit dem eingestellten Titel (und Programm), holt es aus der Taskleiste und nach vorn (`T2medTipper.VornFaellig|VornErledigt`,
+  `t2medFensterSuchen`, `fensterNachVorn`); danach laufen Anmeldung bzw. Benutzerwechsel wie bisher. Protokoll „T2med nach vorn geholt“ bzw.
+  „Kein T2med-Fenster … gefunden“.
+- Tests `tests/php/karten.php`, `core/client/starter/t2med_test.go` (`TestT2medVornHolen`). Nicht unter Windows und nicht mit T2med geprüft.
+
 ## 0.22.0-beta.362
 
 - Agent 2.12.1.

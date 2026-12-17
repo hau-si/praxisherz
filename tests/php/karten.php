@@ -591,7 +591,12 @@ function test_t2med_anmeldung(): void {
     $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '', 't2med' => '1']);
     $a = $auf();
     check(($a['t2med']['benutzer'] ?? '') === 'cbeispiel' && $a['t2med']['passwort'] === 'T2-Geheim-42' && $a['t2med']['titel'] === 'T2med Anmeldung'
-        && $a['t2med']['programm'] === 'javaw.exe' && $a['t2med']['wechseln'] === true && $a['t2med']['bis'] > time(), 'Freigegeben: ' . json_encode(array_keys($a['t2med'] ?? [])));
+        && $a['t2med']['programm'] === 'javaw.exe' && $a['t2med']['wechseln'] === true && $a['t2med']['vorn'] === false && $a['t2med']['bis'] > time(), 'Freigegeben: ' . json_encode(array_keys($a['t2med'] ?? [])));
+    // Nach vorn holen je PC (Vorgabe aus)
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '', 't2med' => '1', 't2med_vorn' => '1']);
+    $a = $auf();
+    check(($a['t2med']['vorn'] ?? null) === true, 'Nach vorn holen eingeschaltet');
+    check(str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'name="t2med_vorn" value="1" form="pr-' . $platz['id'] . '" checked'), 'Haken auf der Seite');
     $log = (string)file_get_contents($env->dir . '/audit.log');
     check(str_contains($log, 'T2med-Anmeldung freigegeben') && !str_contains($log, 'T2-Geheim-42') && !str_contains($log, 'cbeispiel'), 'Protokoll ohne Geheimnisse');
 

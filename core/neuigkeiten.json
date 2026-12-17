@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.363",
+    "punkte": [
+      {
+        "titel": "T2med beim Auflegen der Karte nach vorn holen",
+        "text": "Je PC einstellbar unter Einrichtung → Sicherheit → Anmeldung mit Mitarbeiterkarte (Spalte T2med, „nach vorn holen“): Beim Auflegen einer Karte holt der Arbeitsplatz T2med selbst nach vorn, auch aus der Taskleiste, damit Anmeldung oder Benutzerwechsel sofort beginnen.",
+        "link": "/verwaltung/sicherheit?bereich=karte#karten-leser",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.362",
     "punkte": [
       {

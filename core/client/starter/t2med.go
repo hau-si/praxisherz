@@ -31,8 +31,10 @@ type T2medVorgabe struct {
 	Titel    string `json:"titel"`
 	Programm string `json:"programm"`
 	// Wechseln: Auch wechseln, wenn T2med angemeldet ist und der Agent nicht weiß, wer (von Hand angemeldet, Symbol neu gestartet).
-	Wechseln bool  `json:"wechseln"`
-	Bis      int64 `json:"bis"`
+	Wechseln bool `json:"wechseln"`
+	// Vorn: Beim Auflegen das T2med-Fenster selbst nach vorn holen (Einstellung je PC).
+	Vorn bool  `json:"vorn"`
+	Bis  int64 `json:"bis"`
 }
 
 // T2medFenster: Inhalt von t2med.json (ohne Geheimnisse).
@@ -42,6 +44,7 @@ type T2medFenster struct {
 	Titel    string `json:"titel"`
 	Programm string `json:"programm"`
 	Wechseln bool   `json:"wechseln"`
+	Vorn     bool   `json:"vorn,omitempty"`
 	Bis      int64  `json:"bis"`
 	// Kennung: Prüfwert des T2med-Benutzernamens der aufgelegten Karte (t2medKennung, nie der Name selbst). Daran erkennt das Symbol,
 	// ob in T2med schon diese Person angemeldet ist.
@@ -65,7 +68,8 @@ const (
 	t2medTextMax     = 128
 	t2medPruefFrist  = 15 * time.Second // so lange gilt ein Fenster nach dem Tippen als behandelt (danach: gescheitert, nicht wieder)
 	t2medFensterMerk = 200
-	t2medHolenPause  = 3 * time.Second // nach „nichts erhalten“ von der Pipe
+	t2medHolenPause  = 3 * time.Second  // nach „nichts erhalten“ von der Pipe
+	t2medVornFrist   = 15 * time.Second // so lange nach dem Auflegen ein T2med-Fenster zum Nach-vorn-Holen suchen
 )
 
 // t2medText: tippbar? (keine Steuerzeichen, nicht leer, nicht zu lang)
@@ -91,7 +95,7 @@ func t2medGueltig(v *T2medVorgabe, jetzt time.Time) bool {
 func t2medFensterSchreiben(ordner string, v *T2medVorgabe, nr int64) error {
 	f := T2medFenster{}
 	if v != nil {
-		f = T2medFenster{An: true, Nr: nr, Titel: v.Titel, Programm: v.Programm, Wechseln: v.Wechseln, Bis: v.Bis, Kennung: t2medKennung(v.Benutzer)}
+		f = T2medFenster{An: true, Nr: nr, Titel: v.Titel, Programm: v.Programm, Wechseln: v.Wechseln, Vorn: v.Vorn, Bis: v.Bis, Kennung: t2medKennung(v.Benutzer)}
 	}
 	data, _ := json.Marshal(f)
 	return schreibeAtomar(filepath.Join(ordner, t2medDatei), data, 0o644)
@@ -218,7 +222,26 @@ type T2medTipper struct {
 	gemeldetNr int64
 	// Pause: nach einem gescheiterten Abholen der Zugangsdaten nicht sofort wieder an die Pipe.
 	pauseBis time.Time
+	// Nach vorn holen: je Auflegen einmal, höchstens t2medVornFrist lang suchen.
+	vornNr     int64
+	vornBis    time.Time
+	vornFertig bool
 }
+
+// VornFaellig: Soll das Symbol T2med jetzt nach vorn holen? Je Auflegen (Nr) einmal; findet es kein Fenster, sucht es
+// t2medVornFrist lang weiter (T2med startet vielleicht gerade).
+func (t *T2medTipper) VornFaellig(f T2medFenster, jetzt time.Time) bool {
+	if !f.An || !f.Vorn {
+		return false
+	}
+	if t.vornNr != f.Nr {
+		t.vornNr, t.vornBis, t.vornFertig = f.Nr, jetzt.Add(t2medVornFrist), false
+	}
+	return !t.vornFertig && jetzt.Before(t.vornBis)
+}
+
+// VornErledigt: Fenster gefunden und nach vorn geholt (oder war schon vorn).
+func (t *T2medTipper) VornErledigt() { t.vornFertig = true }
 
 // Melden: true = diesen Grund für dieses Auflegen (nr) noch nicht gemeldet; ins Protokoll schreibt der Aufrufer.
 func (t *T2medTipper) Melden(nr int64, grund string) bool {

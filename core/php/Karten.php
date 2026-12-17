@@ -66,18 +66,18 @@ final class Karten {
         $v = is_int($d['verzoegerung'] ?? null) ? max(0, min(self::VERZOEGERUNG_MAX, $d['verzoegerung'])) : null;
         $a = is_string($d['aussehen'] ?? null) && isset(self::AUSSEHEN[$d['aussehen']]) ? $d['aussehen'] : '';
         return ['sperren' => $jn($d['sperren'] ?? ''), 'verzoegerung' => $v, 'schutz' => $jn($d['schutz'] ?? ''), 'aussehen' => $a, 'knoepfe' => ($d['knoepfe'] ?? false) === true,
-            't2med' => ($d['t2med'] ?? false) === true];
+            't2med' => ($d['t2med'] ?? false) === true, 't2med_vorn' => ($d['t2med_vorn'] ?? false) === true];
     }
 
-    public function platzSpeichern(string $platz, string $sperren, string $verzoegerung, string $schutz = '', string $aussehen = '', bool $knoepfe = false, bool $t2med = false): void {
+    public function platzSpeichern(string $platz, string $sperren, string $verzoegerung, string $schutz = '', string $aussehen = '', bool $knoepfe = false, bool $t2med = false, bool $vorn = false): void {
         if (!$this->db->one('SELECT id FROM arbeitsplaetze WHERE id=?', [$platz])) throw new Problem('Arbeitsplatz nicht gefunden.', 404);
         if (!in_array($sperren, ['', 'ja', 'nein'], true)) throw new Problem('Unbekannte Auswahl beim Sperren.', 422);
         if (!in_array($schutz, ['', 'ja', 'nein'], true)) throw new Problem('Unbekannte Auswahl beim Sichtschutz.', 422);
         if ($aussehen !== '' && !isset(self::AUSSEHEN[$aussehen])) throw new Problem('Unbekanntes Aussehen.', 422);
         $verzoegerung = trim($verzoegerung);
         if ($verzoegerung !== '' && (!ctype_digit($verzoegerung) || (int)$verzoegerung > self::VERZOEGERUNG_MAX)) throw new Problem('Verzögerung: 0 bis ' . self::VERZOEGERUNG_MAX . ' Sekunden (leer = wie allgemein).', 422);
-        if ($sperren === '' && $verzoegerung === '' && $schutz === '' && $aussehen === '' && !$knoepfe && !$t2med) { $this->db->query('DELETE FROM settings WHERE key=?', ['karte.platz.' . $platz]); return; }
-        $this->db->store('karte.platz.' . $platz, (string)json_encode(['sperren' => $sperren, 'verzoegerung' => $verzoegerung === '' ? null : (int)$verzoegerung, 'schutz' => $schutz, 'aussehen' => $aussehen, 'knoepfe' => $knoepfe, 't2med' => $t2med]));
+        if ($sperren === '' && $verzoegerung === '' && $schutz === '' && $aussehen === '' && !$knoepfe && !$t2med && !$vorn) { $this->db->query('DELETE FROM settings WHERE key=?', ['karte.platz.' . $platz]); return; }
+        $this->db->store('karte.platz.' . $platz, (string)json_encode(['sperren' => $sperren, 'verzoegerung' => $verzoegerung === '' ? null : (int)$verzoegerung, 'schutz' => $schutz, 'aussehen' => $aussehen, 'knoepfe' => $knoepfe, 't2med' => $t2med, 't2med_vorn' => $vorn]));
     }
 
     /** Sichtschutz an diesem PC. @return array{0:bool,1:string,2:bool} an, Aussehen, Schaltflächen „Abmelden“ und „Herunterfahren“ */
@@ -376,10 +376,13 @@ final class Karten {
      */
     private function t2medFuer(int $uid, string $platz): ?array {
         $t = $this->t2med();
-        if (!T2medKarte::$agentBereit || !$t->an() || !$this->platzRegel($platz)['t2med'] || $t->titel() === '') return null;
+        $regel = $this->platzRegel($platz);
+        if (!T2medKarte::$agentBereit || !$t->an() || !$regel['t2med'] || $t->titel() === '') return null;
         $d = $t->heute($uid);
         if ($d === null) return null;
-        return $d + ['titel' => $t->titel(), 'programm' => $t->programm(), 'wechseln' => $t->wechseln(), 'bis' => (int)strtotime(date('Y-m-d 23:59:59', self::jetzt()))];
+        // vorn: Beim Auflegen holt der Agent das T2med-Fenster selbst nach vorn (je PC, Vorgabe aus).
+        return $d + ['titel' => $t->titel(), 'programm' => $t->programm(), 'wechseln' => $t->wechseln(), 'vorn' => $regel['t2med_vorn'],
+            'bis' => (int)strtotime(date('Y-m-d 23:59:59', self::jetzt()))];
     }
 
     /**

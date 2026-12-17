@@ -199,6 +199,17 @@ func t2medTakt() {
 		}
 	}
 	melden("bereit", "Zugangsdaten liegen bereit, warte auf das Fenster „%s“ im Vordergrund", f.Titel)
+	if t2medTipp.VornFaellig(f, jetzt) {
+		if w := t2medFensterSuchen(f); w != 0 {
+			t2medTipp.VornErledigt()
+			if vorn, _, _ := pGetForegroundWindowT2.Call(); vorn != w {
+				fensterNachVorn(w)
+				symbolMelden(t2medOrdner, "T2med-Anmeldung: T2med nach vorn geholt")
+			}
+		} else if !t2medTipp.VornFaellig(f, jetzt.Add(t2medTaktZeit)) {
+			melden("vorn", "Kein T2med-Fenster zum Nach-vorn-Holen gefunden (läuft T2med?)")
+		}
+	}
 	// Auch ohne Karte hinsehen: so bemerkt das Symbol Abmelden, Sperren und Anmelden von Hand (dann ist unbekannt, wer angemeldet ist).
 	erkennung := t2medTipp.Erkennung(f)
 	if !erkennung.An {
@@ -297,6 +308,56 @@ func t2medTakt() {
 	}
 	t2medTipp.Getippt(t2medKennung(benutzer), time.Now())
 	symbolMelden(t2medOrdner, "T2med-Anmeldung (%s): Benutzername und Passwort eingetippt, „Anmelden“ gedrückt", art)
+}
+
+const t2medTaktZeit = 500 * time.Millisecond
+
+var (
+	t2medSuche     T2medFenster
+	t2medGefunden  uintptr
+	t2medSucheRuf  = syscall.NewCallback(t2medSucheFenster)
+	pEnumWindowsT2 = u32.NewProc("EnumWindows")
+	pIsVisibleT2   = u32.NewProc("IsWindowVisible")
+	pIsIconicT2    = u32.NewProc("IsIconic")
+	pShowWindowT2  = u32.NewProc("ShowWindow")
+	pSetFgT2       = u32.NewProc("SetForegroundWindow")
+	pKeybdT2       = u32.NewProc("keybd_event")
+)
+
+// t2medSucheFenster: Rückruf für EnumWindows (nur im Fenster-Thread des Symbols).
+func t2medSucheFenster(hwnd, _ uintptr) uintptr {
+	if v, _, _ := pIsVisibleT2.Call(hwnd); v == 0 {
+		return 1
+	}
+	var pid uint32
+	pGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	pfad := ""
+	if t2medSuche.Programm != "" {
+		pfad = programmPfad(pid)
+	}
+	if t2medPasst(t2medSuche, fensterTitel(hwnd), pfad) {
+		t2medGefunden = hwnd
+		return 0
+	}
+	return 1
+}
+
+// t2medFensterSuchen: sichtbares Fenster von T2med (Titel und, wenn eingestellt, Programm); 0 = keins.
+func t2medFensterSuchen(f T2medFenster) uintptr {
+	t2medSuche, t2medGefunden = f, 0
+	pEnumWindowsT2.Call(t2medSucheRuf, 0)
+	return t2medGefunden
+}
+
+// fensterNachVorn: aus der Taskleiste holen und nach vorn. Windows verweigert das Programmen im Hintergrund manchmal; ein kurzer
+// Druck auf Alt hebt die Sperre auf (wie beim Sichtschutz).
+func fensterNachVorn(hwnd uintptr) {
+	if klein, _, _ := pIsIconicT2.Call(hwnd); klein != 0 {
+		pShowWindowT2.Call(hwnd, 9) // SW_RESTORE
+	}
+	pKeybdT2.Call(0x12, 0, 0, 0) // VK_MENU
+	pKeybdT2.Call(0x12, 0, 2, 0) // KEYEVENTF_KEYUP
+	pSetFgT2.Call(hwnd)
 }
 
 // textTippen: Zeichen, die es auf der Tastatur gibt (Buchstaben, Ziffern, Zeichen mit Umschalt), als echte Tastendrücke; alle

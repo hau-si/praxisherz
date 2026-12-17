@@ -329,3 +329,34 @@ func TestSymbolMeldungen(t *testing.T) {
 		t.Fatal("nichts mehr da")
 	}
 }
+
+func TestT2medVornHolen(t *testing.T) {
+	var tp T2medTipper
+	jetzt := time.Now()
+	f := T2medFenster{An: true, Nr: 1, Titel: "T2med"}
+	if tp.VornFaellig(f, jetzt) {
+		t.Fatal("ohne Einstellung nie")
+	}
+	f.Vorn = true
+	if !tp.VornFaellig(f, jetzt) || !tp.VornFaellig(f, jetzt.Add(t2medVornFrist-time.Second)) {
+		t.Fatal("nach dem Auflegen suchen")
+	}
+	if tp.VornFaellig(f, jetzt.Add(t2medVornFrist)) {
+		t.Fatal("nach der Frist nicht mehr")
+	}
+	f.Nr = 2
+	if !tp.VornFaellig(f, jetzt.Add(time.Minute)) {
+		t.Fatal("neues Auflegen = neuer Versuch")
+	}
+	tp.VornErledigt()
+	if tp.VornFaellig(f, jetzt.Add(time.Minute)) {
+		t.Fatal("je Auflegen nur einmal")
+	}
+	// Die Einstellung kommt vom Server bis in t2med.json
+	ordner := t.TempDir()
+	v := t2medTestVorgabe(jetzt)
+	v.Vorn = true
+	if err := t2medFensterSchreiben(ordner, v, 3); err != nil || !T2medFensterLesen(ordner, jetzt).Vorn {
+		t.Fatal("Vorn fehlt in t2med.json")
+	}
+}

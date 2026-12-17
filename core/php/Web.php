@@ -1333,7 +1333,7 @@ final class Web {
                     break;
                 case 'platz-regel':
                     $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
-                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3), $r->field('knoepfe') === '1', $r->field('t2med') === '1');
+                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3), $r->field('knoepfe') === '1', $r->field('t2med') === '1', $r->field('t2med_vorn') === '1');
                     $this->audit->write($admin, 'karten-pc-einstellung', (string)$p['name']);
                     $this->flash('Gespeichert für „' . $p['name'] . '“. Gilt ab dem nächsten Auflegen einer Karte.');
                     break;
