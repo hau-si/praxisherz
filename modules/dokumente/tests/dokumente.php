@@ -665,6 +665,16 @@ check(str_contains($et, 'Medikation: neu: Pantoprazol 40 mg 1-0-0; abgesetzt: Me
 check(!Dokumente::aufgabeGibtEs($md, 'Blutbild in 4 Wochen kontrollieren'), 'noch keine Aufgabe zu „Zu tun“');
 Dokumente::aufgabeNeu($md, 'Blutbild in 4 Wochen kontrollieren', '', '', $anna, $personen);
 check(Dokumente::aufgabeGibtEs($md, 'Blutbild in 4 Wochen kontrollieren') && !Dokumente::aufgabeGibtEs($md, 'Etwas anderes'), 'Aufgabe aus „Zu tun“ wird wiedererkannt');
+// Aufgaben mit Zeitangabe („in 6 Monaten“) sind erst ab dem Tag offen (Wunsch des Nutzers 16.12.2026)
+foreach (['Kontrolle PSA in 6 Monaten' => '2027-06-10', 'Wiedervorstellung nach 3 Wochen' => '2026-12-31', 'Labor in einem halben Jahr' => '2027-06-10',
+    'Kontrolle in 3-6 Monaten' => '2027-03-10', 'Echo in einem Jahr' => '2027-12-10', 'Rückruf in zwei Tagen' => '2026-12-12', 'Rezept ausstellen' => '', 'Kontrolle in 0 Monaten' => ''] as $txt => $soll) {
+    check(Dokumente::faelligAus($txt, '2026-12-10') === $soll, "Fälligkeit aus „{$txt}“: " . Dokumente::faelligAus($txt, '2026-12-10'));
+}
+$mf = array_values(array_filter(Dokumente::aufgaben($md), fn($a) => $a['text'] === 'Blutbild in 4 Wochen kontrollieren'))[0];
+check($mf['faellig'] > date('Y-m-d') && !in_array((int)$mf['id'], array_map('intval', array_column(Dokumente::aufgabenOffen('anna'), 'id')), true)
+    && in_array((int)$mf['id'], array_map('intval', array_column(Dokumente::aufgabenGeplant('anna'), 'id')), true), 'Aufgabe „in 4 Wochen“: geplant, noch nicht offen: ' . $mf['faellig']);
+check(in_array((int)$mf['id'], array_map('intval', array_column(Dokumente::aufgabenOffen('anna', $mf['faellig']), 'id')), true), 'am Tag der Fälligkeit offen');
+check(Dokumente::aufgabeNeu($md, 'Kontrolle in 6 Monaten', '', '2027-01-05', $anna, $personen) === '2027-01-05', 'eingetragenes Datum geht vor dem Text');
 
 // --- Dokument fotografieren: zuschneiden, gerade drehen, Seiten sammeln ---
 $blatt = imagecreatetruecolor(800, 1000);

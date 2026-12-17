@@ -282,8 +282,8 @@ try {
                     Dokumente::vermerken($id, $wer['name'], 'Neu lesen lassen');
                     dk_weiter($zurueck, 'neu-lesen');
                 case 'aufgabe':
-                    Dokumente::aufgabeNeu($id, $text('text'), $text('fuer'), $text('faellig'), $wer, $personen);
-                    dk_weiter($zurueck, 'aufgabe');
+                    $f = Dokumente::aufgabeNeu($id, $text('text'), $text('fuer'), $text('faellig'), $wer, $personen);
+                    dk_weiter($zurueck, $f > date('Y-m-d') ? 'aufgabe-geplant' : 'aufgabe');
                 case 'aufgabe-erledigt':
                     Dokumente::aufgabeErledigt((int)($_POST['aufgabe'] ?? 0), !empty($_POST['erledigt']), $wer['name']);
                     dk_weiter($zurueck, 'aufgabe-ok');

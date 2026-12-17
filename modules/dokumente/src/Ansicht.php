@@ -15,7 +15,7 @@ final class Ansicht {
 
     public const MELDUNGEN = ['gespeichert' => 'Gespeichert.', 'vorgelegt' => 'Vorgelegt.', 'vidiert' => 'Vidiert.', 'zurueck' => 'Die Vorlage ist zurückgeholt.', 'erledigt' => 'Erledigt.',
         'geoeffnet' => 'Das Dokument ist wieder offen.', 'papierkorb' => 'In den Papierkorb gelegt. Dort bleibt es 7 Tage.', 'wieder' => 'Wiederhergestellt.', 'geloescht' => 'Endgültig gelöscht.',
-        'aufgabe' => 'Aufgabe angelegt.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.',
+        'aufgabe' => 'Aufgabe angelegt.', 'aufgabe-geplant' => 'Aufgabe angelegt – sie erscheint erst am Tag der Fälligkeit unter „Aufgaben“.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.',
         'gefunden' => 'Patient in T2med gefunden.', 'mehrdeutig' => 'Mehrere Patienten passen. Bitte wählen Sie.', 'unbekannt' => 'Kein passender Patient in T2med gefunden.',
         'gewaehlt' => 'Patient zugeordnet.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.',
         'geteilt' => 'Geteilt. Die abgetrennten Seiten stehen als eigenes Dokument in der Liste und werden neu gelesen.', 'angehaengt' => 'Zusammengefügt. Das angehängte Dokument liegt noch 7 Tage im Papierkorb.',
@@ -527,11 +527,12 @@ final class Ansicht {
     private static function aufgabe(array $a, int $dok, bool $mitLink = false): string {
         $fertig = (int)$a['erledigt'] > 0;
         $ueber = !$fertig && $a['faellig'] !== '' && $a['faellig'] < date('Y-m-d');
+        $geplant = !$fertig && $a['faellig'] > date('Y-m-d');
         return '<li class="dk-aufgabe' . ($fertig ? ' fertig' : '') . '">' . self::form('aufgabe-erledigt', $dok, '<input type="hidden" name="aufgabe" value="' . (int)$a['id'] . '"><input type="hidden" name="erledigt" value="' . ($fertig ? 0 : 1) . '">'
             . '<button class="ib klein' . ($fertig ? ' haupt' : '') . '" title="' . ($fertig ? 'Wieder offen' : 'Erledigt') . '" aria-label="' . ($fertig ? 'Aufgabe wieder öffnen' : 'Aufgabe erledigen') . '">' . self::ico('haken') . '</button>', 'inline')
             . '<span class="dk-aufgabentext">' . ($mitLink ? '<a href="' . dk_h(self::u('/', ['id' => $dok, 'bereich' => $a['d_status'] === 'erledigt' ? 'erledigt' : ($a['d_status'] === 'arzt' ? 'arzt' : '')])) . '">' . dk_h($a['text']) . '</a>' : dk_h($a['text']))
             . '<small>' . dk_h($a['fuer_name'] !== '' ? $a['fuer_name'] : 'Alle') . ($a['faellig'] !== '' ? ' · fällig ' . dk_h(Dokumente::datumText($a['faellig'])) : '') . ' · von ' . dk_h($a['von']) . ($fertig ? ' · erledigt von ' . dk_h($a['erledigt_von']) : '') . '</small></span>'
-            . ($ueber ? '<span class="tag err">überfällig</span>' : '')
+            . ($ueber ? '<span class="tag err">überfällig</span>' : '') . ($geplant ? '<span class="tag opt" title="Erscheint erst ab diesem Tag unter „Aufgaben“.">ab ' . dk_h(Dokumente::datumText($a['faellig'])) . '</span>' : '')
             . (self::$r['eingang'] ? self::form('aufgabe-loeschen', $dok, '<input type="hidden" name="aufgabe" value="' . (int)$a['id'] . '"><button class="ib klein rot" title="Aufgabe löschen" aria-label="Aufgabe löschen" data-loeschen="Aufgabe löschen?">' . self::ico('loeschen') . '</button>', 'inline') : '') . '</li>';
     }
 
@@ -554,13 +555,24 @@ final class Ansicht {
 
     public static function aufgaben(string $meldung): string {
         $liste = Dokumente::aufgabenOffen(self::$login);
+        $geplant = Dokumente::aufgabenGeplant(self::$login);
         $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count($liste)];
         self::$zurueck = self::u('/aufgaben');
         $o = '<main class="modul dk">' . self::kopfzeile('/aufgaben', $z) . $meldung . '<section class="card"><h2>Offen für mich und für alle</h2>';
-        if (!$liste) return $o . '<p class="leerstand">' . self::ico('haken') . 'Keine offenen Aufgaben. Aufgaben legen Sie im Posteingang am Dokument an.</p></section></main>';
-        $o .= '<ul class="dk-aufgaben">';
-        foreach ($liste as $a) $o .= self::aufgabe($a, (int)$a['dokument'], true);
-        return $o . '</ul></section></main>';
+        if (!$liste) $o .= '<p class="leerstand">' . self::ico('haken') . 'Keine offenen Aufgaben. Aufgaben legen Sie im Posteingang am Dokument an.</p>';
+        else {
+            $o .= '<ul class="dk-aufgaben">';
+            foreach ($liste as $a) $o .= self::aufgabe($a, (int)$a['dokument'], true);
+            $o .= '</ul>';
+        }
+        $o .= '</section>';
+        if ($geplant) {
+            // Später fällige Aufgaben („Kontrolle in 6 Monaten“): erst am Tag der Fälligkeit offen, bis dahin hier eingeklappt.
+            $o .= '<details class="fold" id="geplant"><summary><h2>Geplant</h2><span class="tag">' . count($geplant) . '</span></summary><div class="fold-body"><ul class="dk-aufgaben">';
+            foreach ($geplant as $a) $o .= self::aufgabe($a, (int)$a['dokument'], true);
+            $o .= '</ul></div></details>';
+        }
+        return $o . '</main>';
     }
 
     // ---- Einstellungen (nur Admin) -------------------------------------------------------------------------------

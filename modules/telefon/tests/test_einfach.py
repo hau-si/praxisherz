@@ -87,11 +87,15 @@ class Zeiten(unittest.TestCase):
         jetzt = datetime.combine(MONTAG + timedelta(days=2), datetime.min.time()).replace(hour=9)
         liste = ke.abschnitte(paket(dienste=dienste), jetzt, self.e, tage=3)
         vorher = next(a for a in liste if a['von'] <= jetzt < a['bis'])
-        self.assertIn('Heute ab 13 Uhr übernimmt den ärztlichen Bereitschaftsdienst: Praxis Dr. Erika Beispiel, Musterweg 1, 12345 Musterstadt, Telefon 0 3 0, 1 2 3 4 5 6 7.',
+        self.assertIn('Heute ab 13 Uhr übernimmt den ärztlichen Bereitschaftsdienst: Praxis Dr. Erika Beispiel, Musterweg 1, 1 2 3 4 5 Musterstadt, Telefon 0 3 0, 1 2 3 4 5 6 7.',
                       vorher['text'])
         waehrend = next(a for a in liste if a['von'] <= jetzt.replace(hour=15) < a['bis'])
         self.assertIn('übernimmt bis 19 Uhr', waehrend['text'])
         self.assertIn('Wir sind morgen ab 8 Uhr', waehrend['text'])
+
+    def test_plz_einzeln(self):
+        self.assertEqual(ke.plz_sprechen('83411 Beispielstadt'), '8 3 4 1 1 Beispielstadt')
+        self.assertEqual(ke.plz_sprechen('Beispielstadt 1234'), 'Beispielstadt 1234')   # nur fünfstellig
 
     def test_urlaub_mit_vertretung(self):
         di = (MONTAG + timedelta(days=1)).isoformat()

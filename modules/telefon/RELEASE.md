@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.124
+
+- **Postleitzahl der Vertretungspraxis Ziffer für Ziffer** (Meldung des Nutzers 16.12.2026: „83Tausendvierhundertelf“): Der einfache Ablauf liest fünfstellige Zahlen im Ort einzeln vor (`kzf_einfach.plz_sprechen`, „8 3 4 1 1 Beispielstadt“), wie schon die Telefonnummer. Wirkt, sobald die Ansagen neu erzeugt werden (nach dem Update von selbst beim nächsten Abgleich der Öffnungszeiten). Test `tests/test_einfach.py`. Nicht mit echter Sprachausgabe geprüft.
+
 ## 0.1.0-beta.123
 
 - **Fettschrift statt Sternen in der KI-Zusammenfassung** (Meldung des Nutzers 16.12.2026: „**Art:** Rezept“): Die KI schreibt Markdown. Die Anzeige am Anliegen macht daraus Fettschrift (`Ki::alsHtml`: HTML-sicher, `**…**`/`__…__` fett, `#`-Überschriften ohne Zeichen), der Akteneintrag für T2med lässt die Zeichen weg (`Ki::ohneMarkdown`). Gilt auch für schon vorhandene Zusammenfassungen. Test `tests/ki.php`.

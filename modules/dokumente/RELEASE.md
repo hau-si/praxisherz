@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.28
+
+- **Aufgaben mit Zeitangabe erst zum Termin offen** (Wunsch des Nutzers 16.12.2026: „Kontrolle PSA in 6 Monaten“ soll nicht von Anfang an offen sein): Ohne eingetragenes Datum liest `Dokumente::faelligAus` die Fälligkeit aus dem Text („in/nach 6 Monaten“, „3 Wochen“, „10 Tagen“, „einem Jahr“, „einem halben Jahr“, „3–6 Monaten“ = der frühere Zeitpunkt), gerechnet ab dem Datum des Briefs (sonst ab Eingang). Aufgaben mit Fälligkeit in der Zukunft zählen nicht als offen (Zähler, Hinweise, Liste) und stehen unter Aufgaben → „Geplant“ (eingeklappt) sowie am Dokument mit „ab <Datum>“; ab dem Tag sind sie offen. Gilt auch für Aufgaben mit von Hand eingetragenem späterem Datum. Test `tests/dokumente.php`. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.27
 
 - **Betreff von eArztbriefen (KIM) schreibt die KI** (Wunsch des Nutzers 16.12.2026: Titel wie „FA Pneumologie: E-Arztbrief zu Vorname Nachname Geburtsdatum“ sind sinnlos): Der Titel aus der Arztbrief-Datei wird nicht mehr als Betreff übernommen (`Post::brief`, `Wissen::anwenden`); Absender, Datum und Patient aus der Datei bleiben. Schon eingegangene Dokumente behalten ihren Betreff (unter „Angaben ändern“ anpassbar). Test `tests/dokumente.php`. Nicht mit echtem KIM/KI-Dienst geprüft.
