@@ -150,6 +150,9 @@ function test_zugang_je_modul(): void {
     foreach (array_keys(\Praxisherz\Core\T2medZugang::KUERZEL) as $akt) $gruppen[] = 'Praxisherz ' . \Praxisherz\Core\T2medZugang::kennungen($akt)['kuerzel'];
     check(count(array_unique($gruppen)) === count($gruppen) && max(array_map('mb_strlen', $gruppen)) <= 16, 'Gerätegruppen eindeutig und kurz genug');
     check($b->get('/verwaltung/t2med/gdt/gibt-es-nicht.json')->status === 404, 'unbekanntes Gerät');
+    // Sono-Befunde haben je Organ eine Zeile: mehr Befundzeilen als die Vorgabe
+    $sono = \Praxisherz\Core\T2medZugang::geraetDatei(['aktion' => 'sono', 'modul' => 'sono', 'name' => 'Sono']);
+    check(($sono['geraet']['konfiguration']['anzahlDerZeilen'] ?? 0) >= 50 && ($j['geraet']['konfiguration']['anzahlDerZeilen'] ?? 0) === 5, 'Gerätedatei: Befundzeilen Sono');
     // Speichern: ohne Aufruf ohne Datum abgelehnt, mit Datum als Auftrag an den root-Dienst
     anfragen_v_leeren($env);
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'weg_kasse' => 'fhir', 'aufruf_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '']);

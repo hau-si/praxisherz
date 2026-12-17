@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.364
+
+- **Mehr Befundzeilen für Sono in der GDT-Gerätedatei** (Meldung des Nutzers 17.12.2026: Sono-Befund nach 5 Zeilen abgeschnitten): „Anzahl der
+  Zeilen“ (`anzahlDerZeilen`) steht für das Gerät Sono jetzt auf 99 (`T2medZugang::ZEILEN`), die anderen Geräte bleiben bei 5. Gilt erst nach erneutem
+  Import der Gerätedatei in T2med (oder Änderung des Felds dort von Hand). Höchstwert in T2med nicht bekannt; Import nicht mit T2med geprüft.
+- Test `tests/php/verbindungen.php`.
+
 ## 0.22.0-beta.363
 
 - Agent 2.12.2.

@@ -22,6 +22,12 @@ final class T2medZugang {
     /** Informationstyp in T2med (Feld eintragFachinformationstyp): 2 = Befund, 145 = Sonographie (aus Exporten von T2med abgelesen). */
     public const INFOTYP = ['sono' => 145];
     public const INFOTYP_VORGABE = 2;
+    /**
+     * „Anzahl der Zeilen“ in der Gerätedatei: so viele Befundzeilen (6220) übernimmt T2med in den Eintrag. Sono-Befunde haben je Organ eine Zeile
+     * (Meldung des Nutzers 17.12.2026: nach 5 Zeilen abgeschnitten). Höchstwert in T2med nicht bekannt.
+     */
+    public const ZEILEN = ['sono' => 99];
+    public const ZEILEN_VORGABE = 5;
 
     /** Module, die Telefon und E-Mail aus T2med brauchen (SMS, E-Mail, Platzhalter im Dokument); alle anderen bekommen sie nicht. */
     public const KONTAKT = ['kasse', 'signatur', 'fragebogen', 'telefon'];
@@ -132,7 +138,7 @@ final class T2medZugang {
                 'dokumenteUebernehmen' => true, 'kurzeintragGewuenscht' => true, 'koerpermassStrukturiertUebernehmen' => false,
                 'kostentraegerIKUebertragen' => false, 'sswUebertragen' => false, 'telefonUebertragen' => $kontakt, 'emailUebertragen' => $kontakt,
                 'zeitpunktUebernehmen' => true, 'messauftragGruppenweitSuchen' => false, 'inhaltsbeschreibungUebernehmen' => true,
-                'anzahlDerZeilen' => 5, 'messergebnisPraesentationTyp' => 1, 'freieKategorieAuswertung' => 1, 'nachtraeglicheBefundung' => 1,
+                'anzahlDerZeilen' => self::ZEILEN[$g['modul']] ?? self::ZEILEN_VORGABE, 'messergebnisPraesentationTyp' => 1, 'freieKategorieAuswertung' => 1, 'nachtraeglicheBefundung' => 1,
                 'verwendeteMessergebnisFelder' => [2],   // Befund (6220)
                 // T2med erlaubt je Arbeitsplatz nur ein Gerät je Gerätegruppe („An dieser Station ist bereits ein Gerät für die Gerätegruppe … eingerichtet“,
                 // Meldung des Nutzers 16.12.2026): jedes Gerät bekommt deshalb eine eigene Gruppe. T2med nimmt höchstens 16 Zeichen
