@@ -5,7 +5,8 @@ namespace PraxisherzDokumente;
 /** Einstellungen → E-Mail und KIM: Liste der Postfächer mit Zustand, Formular zum Anlegen und Ändern. Passwörter werden nie angezeigt. */
 final class PostAnsicht {
     public const MELDUNGEN = ['post-ok' => 'Postfach gespeichert. Die Verbindung ist in Ordnung.', 'post-aus' => 'Postfach gespeichert (ausgeschaltet, nicht geprüft).',
-        'post-geprueft' => 'Die Verbindung ist in Ordnung.', 'post-weg' => 'Postfach entfernt. Schon übernommene Dokumente bleiben.'];
+        'post-geprueft' => 'Die Verbindung ist in Ordnung.', 'post-weg' => 'Postfach entfernt. Schon übernommene Dokumente bleiben.',
+        'post-teil' => 'Als erledigt vermerkt. Die Nachrichten bleiben im Postfach (sie werden nie gelöscht).'];
 
     private static function wahl(string $text, string $name, array $werte, string $gewaehlt): string {
         $o = '';
@@ -29,6 +30,10 @@ final class PostAnsicht {
             $stand = empty($st['ok']) ? '<span class="dk-post-fehler">' . dk_h((string)($st['meldung'] ?? 'Fehler')) . '</span> (' . dk_h(Ansicht::zeit((int)($st['zeit'] ?? 0))) . ')'
                 : 'Zuletzt abgerufen ' . dk_h(Ansicht::zeit((int)($st['zeit'] ?? 0))) . ((int)($st['zuletzt'] ?? 0) > 0 ? ' · letztes Dokument ' . dk_h(Ansicht::zeit((int)$st['zuletzt'])) : ' · noch kein Dokument');
         }
+        $teil = Post::unvollstaendig()[$p['id']] ?? 0;
+        if ($teil > 0) $stand .= ($stand !== '' ? '<br>' : '') . '<span class="dk-post-fehler">' . ($teil === 1 ? '1 Nachricht' : $teil . ' Nachrichten')
+            . ' nicht vollständig übernommen</span> (zu viele oder zu große Anhänge) – bitte im Postfach von Hand ansehen; sie werden nicht gelöscht. '
+            . Ansicht::form('post-teil', 0, '<input type="hidden" name="post" value="' . $p['id'] . '"><button class="link" type="submit">Erledigt</button>', 'inline');
         return '<li class="dk-post-zeile"><div><strong>' . dk_h($p['name']) . '</strong> <span class="tag">' . Post::ARTEN[$p['art']] . '</span> ' . self::zustand($p)
             . '<br><small class="dk-klein">' . dk_h($text) . ($p['loeschen'] ? ' · löscht Übernommenes' : '') . '</small>' . ($stand !== '' ? '<br><small class="dk-klein">' . $stand . '</small>' : '') . '</div>'
             . '<div class="dk-post-knoepfe">' . Ansicht::form('post-pruefen', 0, '<input type="hidden" name="post" value="' . $p['id'] . '"><button class="ib" title="Verbindung prüfen" aria-label="Verbindung prüfen">' . Ansicht::ico('aktualisieren') . '</button>', 'inline')

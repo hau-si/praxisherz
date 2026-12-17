@@ -1,5 +1,18 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.36
+
+- **KIM und E-Mail: unvollständig übernommene Nachrichten werden nie gelöscht** (Frage und Auftrag des Nutzers 17.12.2026 „Lücke schließen“): Hat eine
+  Nachricht mehr als 10 Anhänge (`MAX_DATEIEN`), einen Anhang über 30 MB oder einen Anhang, der sich nicht als Dokument lesen lässt, übernimmt Praxisherz,
+  was geht, merkt die Nachricht als „teil“ (`lib/postabruf.py` Feld `ausgelassen`, `Post::abruf`) und löscht sie nie – auch nicht mit „nach dem Abruf löschen“.
+  Vorher fielen solche Anhänge still weg und die Nachricht wurde gelöscht. Unter Einstellungen → E-Mail und KIM steht je Postfach
+  „n Nachrichten nicht vollständig übernommen“ mit „Erledigt“ (Aktion `post-teil`, nur Admin, `Post::unvollstaendig|unvollstaendigErledigt`; auch ganze
+  Nachrichten über der Größengrenze), dazu ein Hinweis für Admins. Jeder Anhang wird weiterhin ein eigenes Dokument mit den Angaben des eArztbriefs.
+- **Chips der Liste:** „Scan“ zeigte alles außer Faxen (auch KIM, E-Mail, Hochgeladenes). Jetzt Fax, Scan und neu „KIM/E-Mail“ getrennt; mehrere Chips gelten
+  zusammen. „Ohne Patient“ zählt einen aus dem Telefonbuch oder von Hand gewählten Patienten nicht mehr mit (Meldung des Nutzers 17.12.2026: „der Filter links geht nicht“;
+  die Auswahlfelder unter „Filter“ funktionierten in der Vorschau – ob das die Ursache war, ist nicht bestätigt).
+- Tests `tests/test_postabruf.py`, `tests/post.php`, `tests/seiten.php`. Nicht mit echtem KIM-Postfach, nicht auf der VM.
+
 ## 0.1.0-beta.35
 
 - **Scaneingang: IP-Adresse statt Servername** (Rückmeldung des Nutzers 17.12.2026: am Scanner half der Pfad über die IP-Adresse): Der Hinweis unter

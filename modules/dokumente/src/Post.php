@@ -253,8 +253,9 @@ final class Post {
             $neu = 0;
             foreach ((array)($a['nachrichten'] ?? []) as $n) {
                 if (!is_array($n) || !is_string($n['kennung'] ?? null) || $n['kennung'] === '') continue;
-                $stand = in_array($n['stand'] ?? '', ['ok', 'leer', 'gross', 'warten', 'dienst'], true) ? $n['stand'] : 'leer';
-                if ($stand === 'ok') {
+                $stand = in_array($n['stand'] ?? '', ['ok', 'teil', 'leer', 'gross', 'warten', 'dienst'], true) ? $n['stand'] : 'leer';
+                if ($stand === 'ok' || $stand === 'teil') {
+                    $fehlt = 0;
                     $zeit = (int)($n['zeit'] ?? 0);
                     if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();
                     $von = self::zeile($n['von'] ?? '', 120);
@@ -262,7 +263,7 @@ final class Post {
                     $da = 0;
                     foreach ((array)($n['dateien'] ?? []) as $d) {
                         $datei = is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $ziel . '/' . $d['datei'] : '';
-                        if ($datei === '' || !is_file($datei) || is_link($datei)) continue;
+                        if ($datei === '' || !is_file($datei) || is_link($datei)) { $fehlt++; continue; }
                         try {
                             $dok = Dokumente::anlegen($p['art'], Verarbeitung::alsPdf((string)file_get_contents($datei, false, null, 0, Dokumente::MAX_PDF + 1)), $von !== '' ? $von : 'unbekanntem Absender', $zeit);
                             if ($dok > 0) {
@@ -274,11 +275,13 @@ final class Post {
                             }
                             $da++;
                         } catch (\InvalidArgumentException) {
-                            // Anhang nicht lesbar: auslassen
+                            // Anhang nicht lesbar oder zu groß: auslassen, die Nachricht aber nie löschen
+                            $fehlt++;
                         }
                         @unlink($datei);
                     }
-                    if ($da === 0) $stand = 'leer';
+                    if ($fehlt > 0) $stand = 'teil';
+                    elseif ($da === 0 && $stand === 'ok') $stand = 'leer';
                 }
                 self::merken($p['id'], $n['kennung'], $stand);
             }
@@ -332,6 +335,23 @@ final class Post {
             }
         } finally { flock($lock, LOCK_UN); fclose($lock); }
         return [$neu, $fehler];
+    }
+
+    /**
+     * Nachrichten, die nicht vollständig übernommen wurden (Stand „teil“: Anhang ausgelassen; „gross“: ganze Nachricht zu groß).
+     * Sie werden nie gelöscht; der Hinweis bleibt, bis die Nachricht vom Server verschwindet oder ein Admin „Erledigt“ wählt.
+     * @return array<string,int> Postfach → Zahl
+     */
+    public static function unvollstaendig(): array {
+        $out = [];
+        foreach (Speicher::pdo()->query("SELECT postfach, COUNT(*) n FROM post_gesehen WHERE stand IN ('teil', 'gross') GROUP BY postfach")->fetchAll(\PDO::FETCH_ASSOC) as $z) $out[(string)$z['postfach']] = (int)$z['n'];
+        return $out;
+    }
+
+    /** „Erledigt“ für die unvollständigen Nachrichten eines Postfachs (von Hand nachgesehen); gelöscht werden sie weiterhin nie. */
+    public static function unvollstaendigErledigt(string $id): void {
+        if (!preg_match('/^[0-9a-f]{8}$/D', $id)) throw new \RuntimeException('Postfach nicht gefunden.');
+        Speicher::pdo()->prepare("UPDATE post_gesehen SET stand = 'gesehen' WHERE postfach = ? AND stand IN ('teil', 'gross')")->execute([$id]);
     }
 
     /** Postfächer, deren Abruf seit längerem scheitert (für den Hinweis an Admins). */

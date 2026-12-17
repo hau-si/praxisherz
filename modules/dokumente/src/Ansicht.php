@@ -106,7 +106,7 @@ final class Ansicht {
         if ($d['p_stand'] === 'gefunden') $marken .= '<span class="tag ok">T2med</span>';
         elseif (!$wird && $d['art'] !== 'werbung' && $d['status'] !== 'erledigt') $marken .= '<span class="tag warn">' . ($patient === '' ? 'Ohne Patient' : 'Patient prüfen') . '</span>';
         if ((int)($d['aufgaben_offen'] ?? 0) > 0) $marken .= '<span class="tag warn">' . (int)$d['aufgaben_offen'] . ' Aufg.</span>';
-        return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '" data-id="' . (int)$d['id'] . '" data-dringend="' . ($dringend ? 1 : 0) . '" data-quelle="' . dk_h($d['quelle']) . '" data-ohne="' . ($d['p_stand'] === 'gefunden' ? 0 : 1) . '"'
+        return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '" data-id="' . (int)$d['id'] . '" data-dringend="' . ($dringend ? 1 : 0) . '" data-quelle="' . dk_h($d['quelle']) . '" data-ohne="' . (in_array($d['p_stand'], ['gefunden', 'telefonbuch', 'hand'], true) ? 0 : 1) . '"'
             . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf"><span><strong>' . dk_h($patient !== '' ? $patient : ($wird ? 'Neu eingegangen' : 'Ohne Patient')) . '</strong><small>' . dk_h($titel) . '</small></span>'
             . '<small>' . dk_h(self::kurz((int)$d['eingang'])) . '</small></span><span class="vg-fuss"><span class="vg-marken">' . $marken . '</span></span></a>';
     }
@@ -162,7 +162,7 @@ final class Ansicht {
             . '<input type="hidden" name="aktion" value="stapel"><strong data-dk-stapelzahl>0 gewählt</strong><input type="hidden" name="was" value=""><button class="button secondary" data-dk-was="erledigen" data-frage="Gewählte erledigen?">Erledigt</button>'
             . '<button class="button secondary" data-dk-was="papierkorb" data-loeschen="Gewählte in den Papierkorb?">Papierkorb</button></form>';
         $o .= '<div class="vg-chips" data-dk-chips><button type="button" class="vg-chip" data-dk-chip="dringend">Dringend</button><button type="button" class="vg-chip" data-dk-chip="fax">Fax</button>'
-            . '<button type="button" class="vg-chip" data-dk-chip="scan">Scan</button><button type="button" class="vg-chip" data-dk-chip="ohne">Ohne Patient</button></div>';
+            . '<button type="button" class="vg-chip" data-dk-chip="scan">Scan</button><button type="button" class="vg-chip" data-dk-chip="post">KIM/E-Mail</button><button type="button" class="vg-chip" data-dk-chip="ohne">Ohne Patient</button></div>';
         $o .= '<p class="dk-hochstand" data-dk-hochstand hidden></p><div class="vg-liste">';
         foreach ($liste as $zeile) {
             $zeile['aufgaben_offen'] = $offeneAufgaben[(int)$zeile['id']] ?? 0;

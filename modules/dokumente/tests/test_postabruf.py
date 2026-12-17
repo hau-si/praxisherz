@@ -35,6 +35,9 @@ def nachricht(betreff: str, anhaenge: list, kopf: dict | None = None) -> bytes:
     return m.as_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
 
 
+MAX_DATEIEN_TEST = 10   # = MAX_DATEIEN in lib/postabruf.py (Test prüft das)
+
+
 class Postfach:
     def __init__(self, nachrichten: dict):
         self.nachrichten = dict(nachrichten)   # kennung -> bytes
@@ -211,6 +214,19 @@ class Abruf(unittest.TestCase):
         # Ohne KIM (gewöhnliche E-Mail) wird die Datei nicht ausgewertet.
         b = self.rufen(self.auftrag(port))
         self.assertNotIn('brief', b['nachrichten'][0])
+
+    def test_zu_viele_anhaenge(self) -> None:
+        # Mehr Anhänge als MAX_DATEIEN: die ersten werden übernommen, die Nachricht gilt als „teil“ (nie löschen, Hinweis an die Praxis).
+        quelle = SKRIPT.read_text(encoding='utf-8')
+        self.assertIn(f'MAX_DATEIEN = {MAX_DATEIEN_TEST}\n', quelle)
+        anhaenge = [(f'teil{i}.pdf', PDF + b'%' + str(i).encode(), 'application/pdf') for i in range(MAX_DATEIEN_TEST + 2)]
+        box = Postfach({'v1': nachricht('Befundpaket', anhaenge), 'v2': nachricht('Zwei', anhaenge[:2])})
+        port = self.starten(Pop3, box)
+        a = self.rufen(self.auftrag(port))
+        n = {x['kennung']: x for x in a['nachrichten']}
+        self.assertEqual((n['v1']['stand'], n['v1']['ausgelassen'], len(n['v1']['dateien'])), ('teil', 2, MAX_DATEIEN_TEST))
+        self.assertEqual((n['v2']['stand'], len(n['v2']['dateien'])), ('ok', 2))
+        self.assertNotIn('ausgelassen', n['v2'])
 
     def test_pop3(self) -> None:
         box = Postfach({

@@ -28,4 +28,7 @@ for zeile in sys.stdin:   # Befehle des Tests: „neu“ legt neue Nachrichten i
         box.nachrichten['n4'] = t.nachricht('Gesperrt', [], {'X-KIM-DecryptionResult': '04'})
     elif befehl == 'entschluesselt':
         box.nachrichten['n4'] = t.nachricht('Jetzt lesbar', [('kim.pdf', pdf + b'%kim', 'application/pdf'), ('kim.xml', CDA, 'application/xml')], {'X-KIM-DecryptionResult': '00'})
+    elif befehl == 'viele':
+        # Mehr Anhänge, als das Abrufprogramm je Nachricht übernimmt (MAX_DATEIEN): teilweise übernommen, nie löschen
+        box.nachrichten['n5'] = t.nachricht('Befundpaket', [(f'teil{i}.pdf', pdf + b'%teil' + str(i).encode(), 'application/pdf') for i in range(t.MAX_DATEIEN_TEST + 1)])
     print(' '.join(sorted(box.nachrichten)), flush=True)

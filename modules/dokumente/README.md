@@ -69,7 +69,8 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
    KIM-Adresse und Passwort, den Mailserver des Anbieters mit Port, Adresse und POP3-Port des KIM-Clientmoduls im Praxisnetz und den
    Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „Befunde … löschen“ eingeschaltet
    lassen (Praxisherz übernimmt nur Arztbriefe und KIM-Mails und löscht sie danach, damit sie in T2med nicht doppelt ankommen; eAU, eEB,
-   Abrechnung, DMP und Labordaten bleiben für T2med liegen) und in T2med das Abrufintervall für KIM auf einige Minuten stellen.
+   Abrechnung, DMP und Labordaten bleiben für T2med liegen) und in T2med das Abrufintervall für KIM auf einige Minuten stellen. Jeder Anhang wird ein eigenes Dokument;
+   eine Nachricht mit mehr als 10 Anhängen oder einem zu großen Anhang wird nie gelöscht und steht dort als „nicht vollständig übernommen“.
 5. Für Fax: Dokumente → Einstellungen → Fax (Faxdrucker anlegen), danach Praxis → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
 6. Praxis → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
 

@@ -14,8 +14,10 @@
     var filtern = function () {
       var sichtbar = 0, zeilen = document.querySelectorAll('.dk-zeile');
       Array.prototype.forEach.call(zeilen, function (z) {
+        // Eingänge: gewählte Chips gelten zusammen (Fax oder Scan oder KIM/E-Mail); keiner gewählt = alle.
+        var q = z.dataset.quelle;
         var ok = (!wahl.dringend || z.dataset.dringend === '1') && (!wahl.ohne || z.dataset.ohne === '1')
-          && ((!wahl.fax && !wahl.scan) || (wahl.fax && z.dataset.quelle === 'fax') || (wahl.scan && z.dataset.quelle !== 'fax'));
+          && ((!wahl.fax && !wahl.scan && !wahl.post) || (wahl.fax && q === 'fax') || (wahl.scan && q === 'scan') || (wahl.post && (q === 'kim' || q === 'email')));
         z.hidden = !ok;
         if (ok) sichtbar++;
       });

@@ -220,14 +220,21 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
     if mit_brief and fuer_praxissoftware(m):
         aus['stand'] = 'dienst'
         return aus
+    # Anhänge, die nicht übernommen werden konnten (mehr als MAX_DATEIEN, zu groß): Die Nachricht gilt dann nur als teilweise übernommen
+    # und wird nie gelöscht (Stand „teil“), damit nichts verloren geht.
+    ausgelassen = 0
     for teil in m.walk():
-        if teil.is_multipart() or len(aus['dateien']) >= MAX_DATEIEN:
+        if teil.is_multipart():
             continue
         try:
             inhalt = teil.get_payload(decode=True)
         except (ValueError, TypeError):
             continue
-        if not isinstance(inhalt, bytes) or not inhalt or len(inhalt) > MAX_DATEI:
+        if not isinstance(inhalt, bytes) or not inhalt:
+            continue
+        if len(inhalt) > MAX_DATEI:
+            if teil.get_filename() or teil.get_content_disposition() == 'attachment' or art_von(inhalt):
+                ausgelassen += 1
             continue
         if mit_brief and 'brief' not in aus and inhalt.lstrip()[:1] == b'<':
             brief = brief_lesen(inhalt)
@@ -237,11 +244,17 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
         art = art_von(inhalt)
         if not art or (art != 'pdf' and len(inhalt) < BILD_MIN):
             continue
+        if len(aus['dateien']) >= MAX_DATEIEN:
+            ausgelassen += 1
+            continue
         datei = secrets.token_hex(8) + '.' + art
         with open(os.open(os.path.join(ziel, datei), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
             f.write(inhalt)
         aus['dateien'].append({'datei': datei, 'name': text(teil.get_filename() or '', 120)})
-    if aus['dateien']:
+    if ausgelassen:
+        aus['stand'] = 'teil'
+        aus['ausgelassen'] = ausgelassen
+    elif aus['dateien']:
         aus['stand'] = 'ok'
     else:
         # KIM: Konnte das Clientmodul nicht entschlüsseln (Karte nicht gesteckt, Konnektor nicht erreichbar), später noch einmal versuchen.

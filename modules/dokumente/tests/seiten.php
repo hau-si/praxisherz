@@ -77,6 +77,10 @@ check(code($s) === 200 && str_contains($s, '"ok":true'), 'hochgeladen: ' . $s);
 check(code(aufruf($dir, '/dokumente/hochladen', 'anna', null, $kopf, $klinik)) === 409, 'dieselbe Datei nicht doppelt');
 $s = aufruf($dir, '/dokumente/', 'anna');
 check(str_contains($s, 'Wird aufbereitet') && str_contains($s, 'Neu eingegangen'), 'neues Dokument wird aufbereitet');
+// Chips der Liste: Fax, Scan und KIM/E-Mail getrennt (vorher zeigte „Scan“ auch KIM, E-Mail und Hochgeladenes)
+check(str_contains($s, 'data-dk-chip="scan">Scan</button>') && str_contains($s, 'data-dk-chip="post">KIM/E-Mail</button>') && str_contains($s, 'data-quelle="upload"'), 'Chips je Eingang');
+$js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/dokumente.js');
+check(str_contains($js, "wahl.scan && q === 'scan'") && str_contains($js, "q === 'kim' || q === 'email'"), 'Chip „Scan“ zeigt nur Gescanntes');
 dienst($dir, 'verarbeiten');
 $s = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($s, '/dokumente/seite/1/1.png') && str_contains($s, '/dokumente/seite/1/2.png') && str_contains($s, '2 Seiten') && str_contains($s, 'Ohne Patient') && str_contains($s, 'Hochgeladen von Entlassbrief Klinik.pdf'), 'Dokument mit Seitenbildern');

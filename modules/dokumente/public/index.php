@@ -191,7 +191,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung' => 'admin',
             'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
         };
@@ -357,6 +357,9 @@ try {
                 case 'post-pruefen':
                     try { Post::pruefen($text('post'), $k); } catch (RuntimeException $e) { dk_weiter($base . '/einstellungen?post=' . (preg_match('/^[0-9a-f]{8}$/D', $text('post')) ? $text('post') : '') . '#post', '', $e->getMessage()); }
                     dk_weiter($base . '/einstellungen#post', 'post-geprueft');
+                case 'post-teil':
+                    Post::unvollstaendigErledigt($text('post'));
+                    dk_weiter($base . '/einstellungen#post', 'post-teil');
                 case 'post-entfernen':
                     Post::entfernen($text('post'));
                     dk_weiter($base . '/einstellungen#post', 'post-weg');
