@@ -65,6 +65,7 @@ const (
 	t2medTextMax     = 128
 	t2medPruefFrist  = 15 * time.Second // so lange gilt ein Fenster nach dem Tippen als behandelt (danach: gescheitert, nicht wieder)
 	t2medFensterMerk = 200
+	t2medHolenPause  = 3 * time.Second // nach „nichts erhalten“ von der Pipe
 )
 
 // t2medText: tippbar? (keine Steuerzeichen, nicht leer, nicht zu lang)
@@ -212,6 +213,36 @@ type T2medTipper struct {
 	getippt  string    // Kennung der zuletzt eingetippten Person, bis das Hauptfenster erscheint
 	seit     time.Time // Zeitpunkt dieses Tippens
 	titel    T2medFenster
+	// Protokoll: je Auflegen jeden Grund nur einmal (das Symbol sieht zweimal je Sekunde hin).
+	gemeldet   map[string]bool
+	gemeldetNr int64
+	// Pause: nach einem gescheiterten Abholen der Zugangsdaten nicht sofort wieder an die Pipe.
+	pauseBis time.Time
+}
+
+// Melden: true = diesen Grund für dieses Auflegen (nr) noch nicht gemeldet; ins Protokoll schreibt der Aufrufer.
+func (t *T2medTipper) Melden(nr int64, grund string) bool {
+	if t.gemeldet == nil || t.gemeldetNr != nr {
+		t.gemeldet, t.gemeldetNr = map[string]bool{}, nr
+	}
+	if t.gemeldet[grund] || len(t.gemeldet) >= 20 {
+		return false
+	}
+	t.gemeldet[grund] = true
+	return true
+}
+
+// Pause: Zugangsdaten gerade nicht erhalten; erst nach t2medHolenPause wieder fragen. Wartet: Pause läuft noch.
+func (t *T2medTipper) Pause(jetzt time.Time)       { t.pauseBis = jetzt.Add(t2medHolenPause) }
+func (t *T2medTipper) Wartet(jetzt time.Time) bool { return jetzt.Before(t.pauseBis) }
+
+// t2medFarbenText: gemessene Farben an den Messpunkten fürs Protokoll (keine Inhalte, nur Farbwerte), z. B. „#1E4F9C #FFFFFF …“.
+func t2medFarbenText(farben [][3]uint8) string {
+	teile := make([]string, 0, len(farben))
+	for _, f := range farben {
+		teile = append(teile, fmt.Sprintf("#%02X%02X%02X", f[0], f[1], f[2]))
+	}
+	return strings.Join(teile, " ")
 }
 
 func t2medSchluessel(art string, nr int64, fenster uintptr) string {

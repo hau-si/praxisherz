@@ -50,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.12.0"
+const version = "2.12.1"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -230,6 +230,52 @@ func (a *Agent) anstoss() {
 	_ = os.Remove(datei)
 	a.druckerH, a.druckerFehlerH, a.stand = "", "", ""
 	a.altPruefung = time.Time{}
+}
+
+// Meldungen des Symbols: Das Symbol läuft in der Sitzung der Person und darf in den Datenordner nicht schreiben, nur in „anstoss“.
+// Dort hängt es Zeilen an symbol.log an (T2med-Anmeldung: was es gesehen hat, warum es nicht getippt hat; nie Fenstertitel,
+// Benutzernamen oder Passwörter); der Dienst übernimmt sie mit „Symbol:“ davor ins Protokoll starter.log.
+const (
+	symbolLog       = "symbol.log"
+	symbolLogMax    = 32 * 1024
+	symbolLogZeilen = 50
+)
+
+// symbolMelden: eine Zeile anhängen (im Symbol); scheitert das, ins eigene Protokoll.
+func symbolMelden(ordner, format string, args ...any) {
+	zeile := kuerzen(einzeilig(fmt.Sprintf(format, args...)), 300)
+	datei := filepath.Join(ordner, "anstoss", symbolLog)
+	if st, err := os.Lstat(datei); err == nil && (!st.Mode().IsRegular() || st.Size() > symbolLogMax) {
+		return
+	}
+	f, err := os.OpenFile(datei, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
+	if err != nil {
+		protokoll(ordner, "%s", zeile)
+		return
+	}
+	_, _ = f.WriteString(nowString() + " " + zeile + "\n")
+	f.Close()
+}
+
+// symbolMeldungen: Zeilen des Symbols lesen und die Datei löschen (im Dienst).
+func symbolMeldungen(ordner string) []string {
+	datei := filepath.Join(ordner, "anstoss", symbolLog)
+	st, err := os.Lstat(datei)
+	if err != nil {
+		return nil
+	}
+	var roh []byte
+	if st.Mode().IsRegular() && st.Size() <= 2*symbolLogMax {
+		roh, _ = os.ReadFile(datei)
+	}
+	_ = os.Remove(datei)
+	var out []string
+	for _, z := range strings.Split(string(roh), "\n") {
+		if z = kuerzen(einzeilig(z), 340); z != "" && len(out) < symbolLogZeilen {
+			out = append(out, z)
+		}
+	}
+	return out
 }
 
 // altNameRe: Druckernamen, wie Windows sie erlaubt und wie sie bei alten Einrichtungen vorkommen (z. B. „SumUp-Rechnung“).
@@ -1001,6 +1047,9 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			a.zertBinden()
 			a.kartenStarten(stop)
 			a.anstoss()
+			for _, z := range symbolMeldungen(a.Ordner) {
+				protokoll(a.Ordner, "Symbol: %s", z)
+			}
 			a.anrufWahl()
 			for _, n := range aufrufeAufraeumen(a.Plattform.GDTOrdner(), time.Now()) {
 				protokoll(a.Ordner, "GDT: Aufrufdatei %s lag länger als %v (von T2med nicht übernommen), entfernt", n, AufrufAlt)

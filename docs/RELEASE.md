@@ -1,5 +1,29 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.362
+
+- Agent 2.12.1.
+- **Sichtschutz blieb beim Kartenwechsel manchmal liegen** (Meldung des Nutzers 17.12.2026): Windows setzt eine frisch aufgelegte Karte oft kurz
+  zurück. Antwortete sie gerade dann nicht, lehnte der Server mit „Bitte neu auflegen“ ab, und der Agent fragte nicht noch einmal, bis die Karte
+  abgenommen wurde. Jetzt gilt eine Karte mit gestörtem Lesen nicht als behandelt: bis zu vier Versuche im Abstand von einer Sekunde
+  (`Kartenwaechter.gestoert`, `kartenVersuche`, `kartenNeuVersuch`), danach alle fünf Sekunden. Eine fremde Karte wird weiter nur einmal gefragt.
+- **Schneller Kartenwechsel:** Alle DESFire-Karten melden dieselbe ATR; wurde in weniger als einer Sekunde gewechselt, arbeitete die zweite Person
+  unter der ersten weiter. Der Agent liest jetzt den Ereigniszähler des Lesers (obere 16 Bit von `dwEventState`, `Leserstand.Zaehler`); zwei
+  Ereignisse seit dem Auflegen ⇒ abgenommen und neu prüfen.
+- **Nach dem Sichtschutz kommt das vorher vordere Fenster wieder nach vorn** (z. B. T2med); vorher stand oft ein beliebiges Fenster vorn, und die
+  Anmeldung in T2med sah ihre Maske nicht.
+- **T2med-Anmeldung mit Protokoll:** Das Symbol schreibt je Auflegen, was es sieht und warum es nicht tippt (Programm passt nicht, Farben an den
+  Messpunkten, wenn keine Maske erkannt wird, unbekannt wer angemeldet ist, Zugangsdaten nicht erhalten, Abbruch, „eingetippt“) in
+  `anstoss/symbol.log`; der Dienst übernimmt die Zeilen mit „Symbol:“ ins Protokoll `starter.log` (`symbolMelden`, `symbolMeldungen`). Der Dienst
+  nennt, warum er die Pipe-Abfrage abgelehnt hat (andere Sitzung, anderes Programm). Nie Fenstertitel, Benutzernamen oder Passwörter.
+  Scheitert das Abholen der Zugangsdaten, versucht das Symbol es nach drei Sekunden erneut (vorher galt das Fenster sofort als erledigt).
+- **Tippen:** Zeichen, die es auf der Tastatur gibt, gehen als echte Tastendrücke (`VkKeyScanExW` mit dem Tastaturlayout von T2med, ohne tote
+  Tasten und ohne AltGr), alle anderen und bei eingeschalteter Feststelltaste wie bisher als Unicode-Zeichen – manche Java-Programme nehmen
+  Unicode-Eingaben nicht zuverlässig an.
+- Tests `core/client/starter/karte_test.go` (`TestKarteGestoertNeuerVersuch`, `TestKarteSchnellerWechsel`), `t2med_test.go`. **Nicht unter Windows,
+  nicht mit echtem Leser, echter Karte oder T2med geprüft;** ob Windows den Ereigniszähler des Omnikey-Lesers liefert, ist nicht geprüft (ohne ihn
+  bleibt es wie bisher).
+
 ## 0.22.0-beta.361
 
 - **Rückschrieb zuerst über die Anmeldung ohne Aufruf, GDT als Grundstufe** (Wunsch des Nutzers 17.12.2026: „priorisiert soll OAuth Device Flow sein,

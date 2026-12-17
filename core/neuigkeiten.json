@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.362",
+    "punkte": [
+      {
+        "titel": "Mitarbeiterkarte: Sichtschutz und T2med-Anmeldung",
+        "text": "Wird eine Karte beim Auflegen nicht sauber gelesen, prüft der Arbeitsplatz sie jetzt gleich noch einmal, statt den Sichtschutz liegen zu lassen. Nach dem Sichtschutz kommt das Fenster wieder nach vorn, das vorher vorn war. Warum die Anmeldung in T2med nicht getippt hat, steht jetzt im Protokoll des Agents (Symbol in der Taskleiste → Protokoll).",
+        "link": "",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.361",
     "punkte": [
       {

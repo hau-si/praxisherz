@@ -130,3 +130,9 @@ Maske, anderer T2med-Prozess oder Anmeldung von Hand ⇒ unbekannt. Das Symbol s
 (Kartenwechsel am Leser) ⇒ Strg+Umschalt+Q, einmal je Auflegen; dieselbe Person ⇒ nichts; unbekannt ⇒ nur mit der Einstellung „Auch wechseln,
 wenn der Agent nicht weiß, wer in T2med angemeldet ist“. Den Namen unten links im Hauptfenster liest der Agent nicht. Über das Menü unten links (Name → „Abmelden“)
 lässt sich T2med abmelden; ein Abmelden beim Abnehmen der Karte ist **nicht** gebaut (bräuchte Mausklicks im Hauptfenster).
+
+**Fehlersuche (seit Agent 2.12.1):** Im Protokoll des Agents (Symbol → Protokoll, `starter.log`) stehen je Auflegen „Karte anerkannt“, „T2med-Anmeldung
+bereit“ und mit „Symbol:“ davor, was das Symbol gesehen hat: Programm passt nicht, keine Anmeldemaske erkannt (mit den Farben an den acht Messpunkten),
+unbekannt wer angemeldet ist, Zugangsdaten nicht erhalten (dazu nennt der Dienst den Grund, z. B. Remotedesktop-Sitzung), Abbruch oder „eingetippt“.
+Fehlt „T2med-Anmeldung bereit“, hat der Server nichts freigegeben (allgemein aus, am PC aus, nichts hinterlegt oder heute nicht mit Passwort angemeldet;
+im Protokoll der Basis steht dann „karte-aufgelegt“ ohne „(T2med-Anmeldung freigegeben)“).

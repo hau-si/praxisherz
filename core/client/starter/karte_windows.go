@@ -135,7 +135,8 @@ func (w *windowsLeser) Lesen() ([]Leserstand, error) {
 	}
 	out := make([]Leserstand, 0, len(namen))
 	for i, s := range staende {
-		l := Leserstand{Name: namen[i]}
+		// Obere 16 Bit: Zahl der Ereignisse (Auflegen, Abnehmen) des Lesers.
+		l := Leserstand{Name: namen[i], Zaehler: uint16(s.ereignis >> 16)}
 		if s.ereignis&scardStatePresent != 0 && s.ereignis&scardStateMute == 0 && s.atrLaenge > 0 && s.atrLaenge <= 36 {
 			l.Karte = true
 			l.ATR = append([]byte(nil), s.atr[:s.atrLaenge]...)

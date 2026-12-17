@@ -29,6 +29,8 @@ var (
 	pGetForegroundWindow = user32.NewProc("GetForegroundWindow")
 	pSetFocus            = user32.NewProc("SetFocus")
 	pKeybdEvent          = user32.NewProc("keybd_event")
+	pIsWindow            = user32.NewProc("IsWindow")
+	pIsWindowVisibleS    = user32.NewProc("IsWindowVisible")
 )
 
 const (
@@ -58,6 +60,7 @@ type schutzFenster struct {
 	gezeichnet    string
 	x, y, w, h    int32 // Lage über alle Bildschirme
 	versuch       time.Time
+	vorher        uintptr // Fenster, das vor dem Sichtschutz vorn war (danach wieder nach vorn, z. B. T2med)
 
 	mu       sync.Mutex
 	antwort  error
@@ -110,6 +113,9 @@ func schutzTakt() {
 }
 
 func (f *schutzFenster) zeigen() {
+	if vorn, _, _ := pGetForegroundWindow.Call(); vorn != f.hwnd && (tz == nil || vorn != tz.hwnd) {
+		f.vorher = vorn
+	}
 	// Alle Bildschirme: SM_XVIRTUALSCREEN (76), SM_YVIRTUALSCREEN (77), SM_CXVIRTUALSCREEN (78), SM_CYVIRTUALSCREEN (79)
 	x, _, _ := pGetSystemMetrics.Call(76)
 	y, _, _ := pGetSystemMetrics.Call(77)
@@ -144,6 +150,16 @@ func (f *schutzFenster) verstecken() {
 		f.haken = 0
 	}
 	f.eingabe.Schliessen()
+	// Das vorher vordere Fenster zurück nach vorn holen, solange der Sichtschutz noch vorn ist (nur dann erlaubt Windows es);
+	// sonst stünde nach dem Kartenwechsel irgendein Fenster vorn, und die Anmeldung in T2med sähe ihre Maske nicht.
+	if v := f.vorher; v != 0 {
+		f.vorher = 0
+		if ok, _, _ := pIsWindow.Call(v); ok != 0 {
+			if sichtbar, _, _ := pIsWindowVisibleS.Call(v); sichtbar != 0 {
+				pSetForegroundWindow.Call(v)
+			}
+		}
+	}
 	pShowWindow.Call(f.hwnd, swHide)
 }
 

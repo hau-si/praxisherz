@@ -295,3 +295,37 @@ func TestT2medMitDerKarte(t *testing.T) {
 		t.Fatal("Geheimnis im Protokoll")
 	}
 }
+
+func TestT2medMeldenJeAuflegen(t *testing.T) {
+	var tp T2medTipper
+	if !tp.Melden(1, "pipe") || tp.Melden(1, "pipe") || !tp.Melden(1, "maske") || !tp.Melden(2, "pipe") {
+		t.Fatal("je Auflegen jeden Grund genau einmal")
+	}
+	jetzt := time.Now()
+	tp.Pause(jetzt)
+	if !tp.Wartet(jetzt.Add(time.Second)) || tp.Wartet(jetzt.Add(t2medHolenPause)) {
+		t.Fatal("Pause nach gescheitertem Abholen")
+	}
+	if got := t2medFarbenText([][3]uint8{{0x1e, 0x4f, 0x9c}, {255, 255, 255}}); got != "#1E4F9C #FFFFFF" {
+		t.Fatal(got)
+	}
+}
+
+func TestSymbolMeldungen(t *testing.T) {
+	ordner := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(ordner, "anstoss"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	symbolMelden(ordner, "T2med-Anmeldung: %s", "erste\nZeile")
+	symbolMelden(ordner, "zweite")
+	z := symbolMeldungen(ordner)
+	if len(z) != 2 || !strings.HasSuffix(z[0], "T2med-Anmeldung: erste Zeile") || !strings.HasSuffix(z[1], "zweite") {
+		t.Fatalf("%q", z)
+	}
+	if _, err := os.Stat(filepath.Join(ordner, "anstoss", symbolLog)); !os.IsNotExist(err) {
+		t.Fatal("Datei muss nach dem Übernehmen weg sein")
+	}
+	if symbolMeldungen(ordner) != nil {
+		t.Fatal("nichts mehr da")
+	}
+}

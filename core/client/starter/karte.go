@@ -19,6 +19,11 @@ var KartenTakt = 500 * time.Millisecond
 // kartenWiederholung: Pause, bevor nach einem Fehler (Server nicht erreichbar) dieselbe Karte erneut gemeldet wird.
 var kartenWiederholung = 5 * time.Second
 
+// kartenNeuVersuch: Pause, bevor eine Karte erneut geprüft wird, deren Lesen gestört war. Windows setzt eine frisch aufgelegte Karte
+// oft kurz zurück; antwortet sie gerade dann nicht, lehnt der Server ab („Bitte neu auflegen“). Ohne neuen Versuch bliebe der
+// Sichtschutz liegen, bis die Karte abgenommen und neu aufgelegt wird.
+var kartenNeuVersuch = time.Second
+
 // kartenUhr: in Tests ersetzbar.
 var kartenUhr = time.Now
 
@@ -27,6 +32,7 @@ const (
 	kartenRunden     = 12   // höchstens so viele Antworten an den Server je Auflegen
 	kartenBefehle    = 8    // höchstens so viele Befehle je Runde
 	kartenLaenge     = 300  // Byte je Befehl
+	kartenVersuche   = 4    // so oft je Auflegen neu versuchen, wenn das Lesen gestört war
 )
 
 // Leserstand: ein Leser mit dem, was gerade in ihm steckt oder auf ihm liegt.
@@ -34,6 +40,9 @@ type Leserstand struct {
 	Name  string
 	ATR   []byte
 	Karte bool
+	// Zaehler: Zahl der Karten-Ereignisse (Auflegen, Abnehmen) des Lesers, soweit das System sie meldet (Windows), sonst 0.
+	// Alle DESFire-Karten melden dieselbe ATR; nur daran sieht der Agent einen schnellen Wechsel von einer Karte zur nächsten.
+	Zaehler uint16
 }
 
 // Kartenverbindung zur Karte in einem Leser.
@@ -103,6 +112,8 @@ type Kartenwaechter struct {
 	bereit    bool        // beim ersten Blick einen liegengebliebenen Sichtschutz behandelt
 	geoeffnet atomic.Bool // Server meldet: Sichtschutz mit Passwort aufgehoben
 	fehlt     int         // so oft nacheinander nicht gesehen (ein kurzer Aussetzer ist kein Abnehmen)
+	zaehler   uint16      // Ereigniszähler des Lesers beim Auflegen der behandelten Karte
+	versuche  int         // gestörte Versuche mit der aufliegenden Karte
 	naechste  time.Time
 	liegt     atomic.Bool
 }
@@ -129,6 +140,12 @@ func (k *Kartenwaechter) Schritt() {
 	if k.leser != "" {
 		for _, s := range staende {
 			if s.Name == k.leser && s.Karte && hex.EncodeToString(s.ATR) == k.atr {
+				if s.Zaehler-k.zaehler >= 2 {
+					// Abgenommen und wieder aufgelegt, schneller als ein Blick auf den Leser: Es kann eine andere Karte sein.
+					k.log("Kartenwechsel erkannt")
+					k.abgenommen()
+					return
+				}
 				k.fehlt = 0
 				return
 			}
@@ -148,6 +165,20 @@ func (k *Kartenwaechter) Schritt() {
 			return
 		}
 	}
+	k.versuche = 0 // keine Karte: Die nächste bekommt wieder alle Versuche
+}
+
+// gestoert: Lesen der Karte gestört. Bis kartenVersuche gleich noch einmal, danach mit der üblichen Pause; die Karte gilt nicht
+// als behandelt (sonst bliebe der Sichtschutz liegen, bis jemand sie abnimmt und neu auflegt).
+func (k *Kartenwaechter) gestoert(grund error) {
+	k.versuche++
+	if k.versuche < kartenVersuche {
+		k.naechste = time.Now().Add(kartenNeuVersuch)
+		k.log("Karte nicht vollständig gelesen (%v), neuer Versuch", grund)
+		return
+	}
+	k.naechste = time.Now().Add(kartenWiederholung)
+	k.log("Karte nicht lesbar: %v", grund)
 }
 
 func (k *Kartenwaechter) abgenommen() {
@@ -229,6 +260,7 @@ func (k *Kartenwaechter) aufgelegt(s Leserstand) {
 		return
 	}
 	var v Kartenverbindung
+	var stoerung error // Fehler beim Senden an die Karte (dann prüft der Agent die Karte erneut)
 	defer func() {
 		if v != nil {
 			v.Schliessen()
@@ -242,8 +274,7 @@ func (k *Kartenwaechter) aufgelegt(s Leserstand) {
 		}
 		if v == nil {
 			if v, err = k.Leser.Verbinden(s.Name); err != nil {
-				k.naechste = time.Now().Add(kartenWiederholung)
-				k.log("Karte nicht lesbar: %v", err)
+				k.gestoert(err)
 				return
 			}
 		}
@@ -255,7 +286,9 @@ func (k *Kartenwaechter) aufgelegt(s Leserstand) {
 			}
 			r, e := v.Senden(apdu)
 			if e != nil {
-				break // Karte weg oder Leserfehler: Der Server bekommt, was bis hierher kam, und bricht ab.
+				// Karte weg oder Leserfehler: Der Server bekommt, was bis hierher kam, und bricht ab; danach neuer Versuch.
+				stoerung = e
+				break
 			}
 			antworten = append(antworten, hex.EncodeToString(r))
 		}
@@ -265,8 +298,12 @@ func (k *Kartenwaechter) aufgelegt(s Leserstand) {
 			return
 		}
 	}
+	if !antwort.Ok && stoerung != nil {
+		k.gestoert(stoerung)
+		return
+	}
 	// Behandelt: Bis diese Karte abgenommen wird, fragt der Agent nicht erneut (auch nicht bei einer fremden Karte).
-	k.leser, k.atr, k.fehlt = s.Name, hex.EncodeToString(s.ATR), 0
+	k.leser, k.atr, k.fehlt, k.zaehler, k.versuche = s.Name, hex.EncodeToString(s.ATR), 0, s.Zaehler, 0
 	// Beim Anlernen meldet der Server Erfolg, aber niemand ist angemeldet.
 	k.ok = antwort.Ok && !antwort.Angelernt
 	k.sperren = k.ok && antwort.Sperren

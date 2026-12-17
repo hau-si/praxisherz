@@ -329,3 +329,82 @@ func TestKarteSperrenMitVerzoegerung(t *testing.T) {
 		t.Fatalf("Verzögerung nicht begrenzt: %v", k.nach)
 	}
 }
+
+// Windows setzt eine frisch aufgelegte Karte oft kurz zurück: Scheitert das Senden, prüft der Agent dieselbe Karte erneut, statt
+// sie als abgelehnt zu behandeln (sonst bliebe der Sichtschutz liegen, bis jemand sie abnimmt und neu auflegt).
+func TestKarteGestoertNeuerVersuch(t *testing.T) {
+	alt := kartenNeuVersuch
+	kartenNeuVersuch = 0
+	defer func() { kartenNeuVersuch = alt }()
+	l := &testLeser{antwort: map[string]string{}, staende: []Leserstand{{Name: "L", ATR: testATR, Karte: true}}}
+	var ereignisse []string
+	server := func(a KartenAnfrage) (KartenAntwort, error) {
+		ereignisse = append(ereignisse, a.Ereignis)
+		if a.Ereignis == "aufgelegt" {
+			return KartenAntwort{Vorgang: "v", Apdus: []string{"ffca000000"}}, nil
+		}
+		if len(a.Antworten) == 0 {
+			return KartenAntwort{Fertig: true, Meldung: "Die Karte hat nicht geantwortet. Bitte neu auflegen."}, nil
+		}
+		return KartenAntwort{Fertig: true, Ok: true, Meldung: "Carla", Schutz: &SchutzVorgabe{Aussehen: "a"}}, nil
+	}
+	gesperrt := 0
+	var schutz []bool
+	k := waechter(l, server, &gesperrt)
+	k.Schutz = func(v *SchutzVorgabe) { schutz = append(schutz, v != nil) }
+	k.Schritt() // Karte antwortet nicht (zurückgesetzt)
+	if k.Liegt() || k.leser != "" || len(ereignisse) != 2 {
+		t.Fatalf("gestörte Karte darf nicht als behandelt gelten: %v", ereignisse)
+	}
+	l.antwort["ffca000000"] = "041122334455669000" // jetzt antwortet sie
+	k.Schritt()
+	if !k.Liegt() || len(ereignisse) != 4 {
+		t.Fatalf("zweiter Versuch muss anmelden: %v", ereignisse)
+	}
+	if len(schutz) == 0 || schutz[len(schutz)-1] {
+		t.Fatalf("Sichtschutz muss weg sein: %v", schutz)
+	}
+	// Bleibt das Lesen gestört, hört der Agent nach kartenVersuche auf, sofort zu wiederholen
+	l2 := &testLeser{antwort: map[string]string{}, staende: []Leserstand{{Name: "L", ATR: testATR, Karte: true}}}
+	n := 0
+	k2 := waechter(l2, func(a KartenAnfrage) (KartenAntwort, error) {
+		n++
+		if a.Ereignis == "aufgelegt" {
+			return KartenAntwort{Vorgang: "v", Apdus: []string{"ffca000000"}}, nil
+		}
+		return KartenAntwort{Fertig: true}, nil
+	}, &gesperrt)
+	for i := 0; i < 10; i++ {
+		k2.Schritt()
+	}
+	if n != 2*kartenVersuche || k2.Liegt() {
+		t.Fatalf("höchstens %d Versuche ohne Pause, waren %d Anfragen", kartenVersuche, n)
+	}
+}
+
+// Alle DESFire-Karten melden dieselbe ATR: Ein Wechsel schneller als ein Blick auf den Leser fällt nur am Ereigniszähler auf.
+func TestKarteSchnellerWechsel(t *testing.T) {
+	l := &testLeser{staende: []Leserstand{{Name: "L", ATR: testATR, Karte: true, Zaehler: 7}}}
+	var ereignisse []string
+	k := waechter(l, func(a KartenAnfrage) (KartenAntwort, error) {
+		ereignisse = append(ereignisse, a.Ereignis)
+		return KartenAntwort{Fertig: true, Ok: true}, nil
+	}, new(int))
+	k.Schritt()
+	l.staende[0].Zaehler = 8 // ein einzelnes Ereignis (z. B. Zurücksetzen) ist kein Wechsel
+	k.Schritt()
+	if strings.Join(ereignisse, ",") != "aufgelegt" {
+		t.Fatalf("kein Wechsel: %v", ereignisse)
+	}
+	l.staende[0].Zaehler = 9 // abgenommen und neu aufgelegt
+	k.Schritt()
+	k.Schritt()
+	if strings.Join(ereignisse, ",") != "aufgelegt,entfernt,aufgelegt" || !k.Liegt() {
+		t.Fatalf("Wechsel: %v", ereignisse)
+	}
+	l.staende[0].Zaehler = 9
+	k.Schritt()
+	if len(ereignisse) != 3 {
+		t.Fatalf("danach nichts mehr: %v", ereignisse)
+	}
+}

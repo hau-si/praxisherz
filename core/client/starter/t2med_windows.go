@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"syscall"
@@ -42,6 +43,10 @@ var (
 	pSetThreadDpiAwareness        = u32.NewProc("SetThreadDpiAwarenessContext")
 	gdi32T2                       = syscall.NewLazyDLL("gdi32.dll")
 	pGetPixel                     = gdi32T2.NewProc("GetPixel")
+	pGetKeyboardLayout            = u32.NewProc("GetKeyboardLayout")
+	pVkKeyScanExW                 = u32.NewProc("VkKeyScanExW")
+	pMapVirtualKeyExW             = u32.NewProc("MapVirtualKeyExW")
+	pGetKeyStateT2                = u32.NewProc("GetKeyState")
 )
 
 const (
@@ -65,7 +70,10 @@ type securityAttributes struct {
 }
 
 // ---- Dienst ---------------------------------------------------------------------------------------------------------
+var t2medPipeOrdner string // Datenordner des Dienstes (fürs Protokoll)
+
 func t2medPipeStarten(a *T2medAblage, ordner string, stop <-chan struct{}) {
+	t2medPipeOrdner = ordner
 	// Liegengebliebene Datei aus einem früheren Lauf: nichts liegt bereit.
 	_ = t2medFensterSchreiben(ordner, nil, 0)
 	var sd uintptr
@@ -102,10 +110,14 @@ func t2medPipeEinmal(a *T2medAblage, sd uintptr) {
 	}
 	defer pDisconnectNamedPipe.Call(h)
 	antwort := []byte("{}")
-	if t2medPartnerGeprueft(h) {
+	if grund := t2medPartnerGrund(h); grund == "" {
 		if b, ok := a.Abgeben(time.Now()); ok {
 			antwort = b
+		} else if a.Bereit(time.Now()) {
+			t2medPipeMelden("T2med-Anmeldung: Zugangsdaten nicht abgegeben (schon %d-mal je Auflegen oder zu kurz nacheinander)", t2medAbgabenMax)
 		}
+	} else if a.Bereit(time.Now()) {
+		t2medPipeMelden("T2med-Anmeldung: Abfrage abgelehnt – %s", grund)
 	}
 	var n uint32
 	_ = syscall.WriteFile(syscall.Handle(h), antwort, &n, nil)
@@ -115,20 +127,41 @@ func t2medPipeEinmal(a *T2medAblage, sd uintptr) {
 	}
 }
 
-// t2medPartnerGeprueft: anderes Ende = dieses Programm in der Sitzung am Bildschirm.
-func t2medPartnerGeprueft(h uintptr) bool {
+var (
+	t2medPipeZuletzt string
+	t2medPipeZeit    time.Time
+)
+
+// t2medPipeMelden: gleiche Meldung höchstens alle zehn Minuten (das Symbol fragt bei Fehlschlag alle paar Sekunden).
+func t2medPipeMelden(format string, args ...any) {
+	text := fmt.Sprintf(format, args...)
+	if text == t2medPipeZuletzt && time.Since(t2medPipeZeit) < 10*time.Minute {
+		return
+	}
+	t2medPipeZuletzt, t2medPipeZeit = text, time.Now()
+	protokoll(t2medPipeOrdner, "%s", text)
+}
+
+// t2medPartnerGrund: "" = anderes Ende ist dieses Programm in der Sitzung am Bildschirm; sonst der Grund der Ablehnung.
+func t2medPartnerGrund(h uintptr) string {
 	var pid, sitzung uint32
 	if r, _, _ := pGetNamedPipeClientProcessId.Call(h, uintptr(unsafe.Pointer(&pid))); r == 0 {
-		return false
+		return "Gegenstelle unbekannt"
 	}
 	if r, _, _ := pProcessIdToSessionId.Call(uintptr(pid), uintptr(unsafe.Pointer(&sitzung))); r == 0 {
-		return false
+		return "Sitzung der Gegenstelle unbekannt"
 	}
 	if aktiv, _, _ := pWTSGetActiveConsoleSessionId.Call(); uint32(aktiv) != sitzung {
-		return false
+		return fmt.Sprintf("Symbol läuft in Sitzung %d, am Bildschirm ist Sitzung %d (Fernzugriff wie Remotedesktop wird nicht unterstützt)", sitzung, uint32(aktiv))
 	}
 	eigen, err := os.Executable()
-	return err == nil && strings.EqualFold(programmPfad(pid), eigen)
+	if err != nil {
+		return "eigenes Programm unbekannt"
+	}
+	if andere := programmPfad(pid); !strings.EqualFold(andere, eigen) {
+		return fmt.Sprintf("Symbol läuft aus %q statt %q (bitte abmelden und neu anmelden)", andere, eigen)
+	}
+	return ""
 }
 
 func programmPfad(pid uint32) string {
@@ -151,13 +184,21 @@ var (
 	t2medOrdner string
 )
 
-// t2medTakt: aus dem Zeitgeber des Symbols (zweimal je Sekunde), nicht während der Sichtschutz liegt.
+// t2medTakt: aus dem Zeitgeber des Symbols (zweimal je Sekunde), nicht während der Sichtschutz liegt. Was es sieht und warum es
+// nicht tippt, schreibt es je Auflegen einmal ins Protokoll (symbolMelden) – nie Fenstertitel, Benutzernamen oder Passwörter.
 func t2medTakt() {
 	if !t2medTippenFrei || t2medOrdner == "" || (sf != nil && sf.sichtbar) {
 		return
 	}
-	f := T2medFensterLesen(t2medOrdner, time.Now())
+	jetzt := time.Now()
+	f := T2medFensterLesen(t2medOrdner, jetzt)
 	t2medTipp.Merken(f)
+	melden := func(grund, format string, args ...any) {
+		if f.An && t2medTipp.Melden(f.Nr, grund) {
+			symbolMelden(t2medOrdner, "T2med-Anmeldung: "+format, args...)
+		}
+	}
+	melden("bereit", "Zugangsdaten liegen bereit, warte auf das Fenster „%s“ im Vordergrund", f.Titel)
 	// Auch ohne Karte hinsehen: so bemerkt das Symbol Abmelden, Sperren und Anmelden von Hand (dann ist unbekannt, wer angemeldet ist).
 	erkennung := t2medTipp.Erkennung(f)
 	if !erkennung.An {
@@ -174,21 +215,37 @@ func t2medTakt() {
 	pGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	pfad := programmPfad(pid)
 	if !t2medPasst(erkennung, titel, pfad) {
+		name := pfad
+		if i := strings.LastIndexAny(name, `\/`); i >= 0 {
+			name = name[i+1:]
+		}
+		melden("programm", "Fenster „%s“ ist vorn, gehört aber zum Programm %q statt %q (Einstellung „Programmdatei“ prüfen)", f.Titel, name, f.Programm)
 		return
 	}
-	maske := t2medMaskeVorn(hwnd)
-	t2medTipp.Sehen(pid, maske, time.Now())
+	farben, gemessen := t2medMessen(hwnd)
+	maske := gemessen && t2medMaske(farben)
+	t2medTipp.Sehen(pid, maske, jetzt)
 	if !f.An {
 		return
 	}
 	was := t2medTipp.Was(f, hwnd, titel, pfad, maske)
 	if was == "" {
+		switch {
+		case maske:
+			// schon getippt: Die Maske ist noch da (Anmeldung gescheitert oder T2med braucht länger)
+			melden("maske-noch", "Anmeldemaske noch da; kein zweiter Versuch, solange die Karte liegt (sonst droht eine Sperre in T2med)")
+		case !gemessen:
+			melden("messen", "T2med ist vorn, die Farben des Fensters ließen sich nicht lesen (Fenster zu klein oder minimiert?)")
+		case t2medTipp.Wer() == "":
+			melden("unbekannt", "T2med ist vorn und angemeldet, aber nicht von Praxisherz – unbekannt, wer; ohne „Auch wechseln, wenn …“ wird nicht gewechselt. "+
+				"Keine Anmeldemaske erkannt (Farben: %s)", t2medFarbenText(farben))
+		case t2medTipp.Wer() == f.Kennung:
+			melden("schon", "In T2med ist schon diese Person angemeldet")
+		}
 		return
 	}
-	// Auch bei Fehlschlag nie zweimal: Maske bis sie verschwindet, Wechsel je Auflegen.
-	t2medTipp.Erledigt("m", f.Nr, hwnd, time.Now())
-	if was == "wechseln" {
-		t2medTipp.Erledigt("w", f.Nr, hwnd, time.Now())
+	if t2medTipp.Wartet(jetzt) {
+		return
 	}
 	b := t2medHolen()
 	benutzer, passwort, _, ok := t2medDaten(b)
@@ -196,22 +253,26 @@ func t2medTakt() {
 		b[i] = 0
 	}
 	if !ok {
+		// Nicht als erledigt merken: kurz warten und erneut fragen (der Dienst gibt höchstens dreimal je Auflegen ab).
+		t2medTipp.Pause(jetzt)
+		melden("pipe", "Zugangsdaten vom Agent-Dienst nicht erhalten (Dienst läuft? Mehr dazu im Protokoll des Dienstes)")
 		return
 	}
+	// Ab hier auch bei Fehlschlag nie zweimal: Maske bis sie verschwindet, Wechsel je Auflegen.
+	t2medTipp.Erledigt("m", f.Nr, hwnd, jetzt)
+	if was == "wechseln" {
+		t2medTipp.Erledigt("w", f.Nr, hwnd, jetzt)
+	}
+	art := map[string]string{"maske": "Anmeldemaske", "wechseln": "Benutzerwechsel mit Strg+Umschalt+Q"}[was]
 	vorn := func() bool { cur, _, _ := pGetForegroundWindowT2.Call(); return cur == hwnd }
 	for _, s := range t2medFolge(was, benutzer, passwort) {
 		if !vorn() {
+			symbolMelden(t2medOrdner, "T2med-Anmeldung (%s) abgebrochen: ein anderes Fenster kam nach vorn", art)
 			return // anderes Fenster vorn: sofort aufhören
 		}
 		switch {
 		case s.Text != "":
-			for _, z := range syscall.StringToUTF16(s.Text) {
-				if z == 0 {
-					break
-				}
-				tasteSenden(0, z, keyeventfUnicode)
-				tasteSenden(0, z, keyeventfUnicode|keyeventfKeyup)
-			}
+			textTippen(hwnd, s.Text)
 		case s.Taste == "warten":
 			// Die Maske mit Benutzername und Passwort muss jetzt da sein (wieder blau, wieder vorn), sonst nichts tippen.
 			for i := 0; i < 10 && !(vorn() && t2medMaskeVorn(hwnd)); i++ {
@@ -219,6 +280,8 @@ func t2medTakt() {
 			}
 			time.Sleep(400 * time.Millisecond)
 			if !vorn() || !t2medMaskeVorn(hwnd) {
+				farben, _ := t2medMessen(hwnd)
+				symbolMelden(t2medOrdner, "T2med-Anmeldung (%s) abgebrochen: danach keine Anmeldemaske erkannt (Farben: %s)", art, t2medFarbenText(farben))
 				return
 			}
 		case s.Taste == "alles":
@@ -233,6 +296,36 @@ func t2medTakt() {
 		time.Sleep(80 * time.Millisecond)
 	}
 	t2medTipp.Getippt(t2medKennung(benutzer), time.Now())
+	symbolMelden(t2medOrdner, "T2med-Anmeldung (%s): Benutzername und Passwort eingetippt, „Anmelden“ gedrückt", art)
+}
+
+// textTippen: Zeichen, die es auf der Tastatur gibt (Buchstaben, Ziffern, Zeichen mit Umschalt), als echte Tastendrücke; alle
+// anderen (AltGr, tote Tasten wie ^ oder ´, Sonderzeichen) als Unicode-Zeichen. Manche Programme (z. B. in Java) nehmen
+// Unicode-Eingaben nicht zuverlässig an.
+func textTippen(hwnd uintptr, text string) {
+	var pid uint32
+	faden, _, _ := pGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	layout, _, _ := pGetKeyboardLayout.Call(faden)
+	feststell, _, _ := pGetKeyStateT2.Call(0x14) // VK_CAPITAL: Mit Feststelltaste kämen Buchstaben vertauscht an
+	for _, z := range syscall.StringToUTF16(text) {
+		if z == 0 {
+			break
+		}
+		r, _, _ := pVkKeyScanExW.Call(uintptr(z), layout)
+		vk, mod := uint16(r&0xFF), (r>>8)&0xFF
+		if feststell&1 == 0 && int16(r) != -1 && vk != 0 && mod&^1 == 0 {
+			if zeichen, _, _ := pMapVirtualKeyExW.Call(uintptr(vk), 2, layout); zeichen&0x80000000 == 0 { // keine tote Taste
+				if mod&1 != 0 {
+					tasten([]uint16{vkShift, vk})
+				} else {
+					tasten([]uint16{vk})
+				}
+				continue
+			}
+		}
+		tasteSenden(0, z, keyeventfUnicode)
+		tasteSenden(0, z, keyeventfUnicode|keyeventfKeyup)
+	}
 }
 
 // tasten: Tasten nacheinander drücken und in umgekehrter Reihenfolge loslassen (z. B. Strg+A).
@@ -245,23 +338,29 @@ func tasten(vks []uint16) {
 	}
 }
 
-// t2medMaskeVorn: Farben an den Messpunkten der Fensterfläche lesen (in echten Bildpunkten, auch bei Bildschirmskalierung).
+// t2medMaskeVorn: Anmeldemaske von T2med in diesem Fenster?
 func t2medMaskeVorn(hwnd uintptr) bool {
+	farben, ok := t2medMessen(hwnd)
+	return ok && t2medMaske(farben)
+}
+
+// t2medMessen: Farben an den Messpunkten der Fensterfläche (in echten Bildpunkten, auch bei Bildschirmskalierung).
+func t2medMessen(hwnd uintptr) ([][3]uint8, bool) {
 	alt, _, _ := pSetThreadDpiAwareness.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
 	if alt != 0 {
 		defer pSetThreadDpiAwareness.Call(alt)
 	}
 	var r rect
 	if ok, _, _ := pGetClientRectT2.Call(hwnd, uintptr(unsafe.Pointer(&r))); ok == 0 || r.R-r.L < 400 || r.B-r.T < 300 {
-		return false
+		return nil, false
 	}
 	ursprung := struct{ X, Y int32 }{}
 	if ok, _, _ := pClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&ursprung))); ok == 0 {
-		return false
+		return nil, false
 	}
 	dc, _, _ := pGetDCT2.Call(0)
 	if dc == 0 {
-		return false
+		return nil, false
 	}
 	defer pReleaseDCT2.Call(0, dc)
 	farben := make([][3]uint8, 0, len(t2medMesspunkte))
@@ -270,11 +369,11 @@ func t2medMaskeVorn(hwnd uintptr) bool {
 		y := ursprung.Y + int32(float64(r.B-r.T)*p[1])
 		c, _, _ := pGetPixel.Call(dc, uintptr(x), uintptr(y))
 		if uint32(c) == 0xFFFFFFFF { // CLR_INVALID
-			return false
+			return farben, false
 		}
 		farben = append(farben, [3]uint8{uint8(c), uint8(c >> 8), uint8(c >> 16)})
 	}
-	return t2medMaske(farben)
+	return farben, true
 }
 
 func fensterTitel(hwnd uintptr) string {
