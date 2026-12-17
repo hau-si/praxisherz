@@ -150,6 +150,9 @@ id ph-core >/dev/null 2>&1 || useradd --system --home-dir /var/lib/praxisherz/co
 id ph-ablage >/dev/null 2>&1 || useradd --system --home-dir /var/lib/praxisherz/ablage --no-create-home --shell /usr/sbin/nologin ph-ablage
 id ph-nachrichten >/dev/null 2>&1 || useradd --system --home-dir /var/lib/praxisherz/nachrichten --no-create-home --shell /usr/sbin/nologin ph-nachrichten
 id ph-ki >/dev/null 2>&1 || useradd --system --home-dir /var/lib/praxisherz/ki --no-create-home --shell /usr/sbin/nologin ph-ki
+# Patientenverzeichnis (Praxis → Patienten): ph-core pflegt es, Module mit der Verbindung „patienten“ lesen es über diese Gruppe.
+getent group ph-patienten >/dev/null 2>&1 || groupadd --system ph-patienten
+usermod -aG ph-patienten ph-core
 install -d -m 0755 -o root -g root /etc/praxisherz /var/lib/praxisherz /opt/praxisherz /opt/praxisherz/core /opt/praxisherz/core/releases
 install -d -m 0750 -o root -g ph-core /etc/praxisherz/core
 install -d -m 0700 -o ph-core -g ph-core /var/lib/praxisherz/core /var/lib/praxisherz/core/anfragen
@@ -163,6 +166,8 @@ install -d -m 0755 -o ph-ki -g ph-ki /var/lib/praxisherz/ki
 install -d -m 0700 -o root -g root /etc/praxisherz/sicherung /var/cache/praxisherz-sicherung
 install -d -m 0755 -o root -g root /var/lib/praxisherz/sicherung /var/lib/praxisherz/ueberblick /var/lib/praxisherz/servername /var/lib/praxisherz/module /etc/praxisherz/module
 install -d -m 0700 -o ph-ablage -g ph-ablage /var/lib/praxisherz/ablage/.ssh
+install -d -m 2750 -o ph-core -g ph-patienten /var/lib/praxisherz/patienten
+install -d -m 3770 -o ph-core -g ph-patienten /var/spool/praxisherz/patienten
 # Eigener SSH-Schlüssel des Netzwerkspeicher-Dienstes (für SFTP-Ziele; der öffentliche Teil steht unter Einrichtung → Verbindungen).
 if [ ! -f /var/lib/praxisherz/ablage/.ssh/id_ed25519 ] && command -v ssh-keygen >/dev/null; then
   runuser -u ph-ablage -- ssh-keygen -q -t ed25519 -N '' -C "ph-ablage@$(hostname)" -f /var/lib/praxisherz/ablage/.ssh/id_ed25519
@@ -336,7 +341,7 @@ install -m 0644 "$vorlagen/praxisherz-zertifikat.service" "$vorlagen/praxisherz-
   "$vorlagen/praxisherz-drucker.path" "$vorlagen/praxisherz-drucker-anwenden.service" "$vorlagen/praxisherz-drucker.timer" \
   "$vorlagen/praxisherz-servername.path" "$vorlagen/praxisherz-servername-anwenden.service" "$vorlagen/praxisherz-neustart.path" "$vorlagen/praxisherz-neustart-anwenden.service" \
   "$vorlagen/praxisherz-module.path" "$vorlagen/praxisherz-module-anwenden.service" "$vorlagen/praxisherz-module-pruefen.service" "$vorlagen/praxisherz-module-pruefen.timer" "$vorlagen/praxisherz-module-auto.service" "$vorlagen/praxisherz-module-auto.timer" \
-  "$vorlagen/praxisherz-aushang.service" "$vorlagen/praxisherz-aushang.timer" \
+  "$vorlagen/praxisherz-aushang.service" "$vorlagen/praxisherz-aushang.timer" "$vorlagen/praxisherz-patienten.path" "$vorlagen/praxisherz-patienten.service" \
   "$vorlagen/praxisherz-uebersetzung-lokal.service" "$vorlagen/praxisherz-libretranslate.service" \
   /etc/systemd/system/
 chmod 0644 /etc/systemd/system/praxisherz-core-php.service
@@ -348,6 +353,8 @@ fi
 # Modulverzeichnis aus den installierten Modulen (ohne Module: nur die Basis).
 PRAXISHERZ_NGINX_RELOAD="" /opt/praxisherz/core/current/bin/praxisherz-web module || PRAXISHERZ_NGINX_RELOAD="" /opt/praxisherz/core/current/bin/praxisherz-web neu
 /opt/praxisherz/core/current/bin/praxisherz-verbindungen verteilen
+# Patientenverzeichnis: Rechte setzen; beim ersten Mal das Telefonbuch des Moduls Telefon übernehmen.
+/opt/praxisherz/core/current/bin/praxisherz-verbindungen patienten || echo "Patientenverzeichnis: Übernahme des Telefonbuchs fehlgeschlagen – bitte die Installation erneut starten."
 # Stand der Lizenz für das Webinterface ablegen (ohne Lizenzserver: „nicht eingerichtet“). Ein Fehler hält die Installation nicht auf.
 /opt/praxisherz/core/current/bin/praxisherz-lizenz pruefen || true
 # Bestätigte Firewall um neue feste Ports der Basis ergänzen (z. B. 8444 für den Agent); Netze und Wahl bleiben gleich.
@@ -360,7 +367,7 @@ if [ -z "$nosystemd" ]; then
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now praxisherz-core-php.service praxisherz-zertifikat.timer praxisherz-firewall.path
   systemctl enable praxisherz-firewall.service praxisherz-update-start.service
-  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer
+  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer
   # Die frühere Pfad-Einheit der Google-Beiträge bemerkte Aufträge in den Unterordnern der Module nicht; jetzt sieht ein Zeitgeber jede Minute nach.
   systemctl disable --now praxisherz-google-beitraege.path >/dev/null 2>&1 || true
   rm -f /etc/systemd/system/praxisherz-google-beitraege.path

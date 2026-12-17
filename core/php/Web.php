@@ -299,6 +299,8 @@ final class Web {
         if ($this->oidc && $get && preg_match('#^/oidc/fortsetzen/([0-9a-f]{32})$#D', $r->path, $m)) return Response::redirect($this->oidc->authorize($this->oidc->unpark($m[1]), $this->session));
         if ($this->oidc && $r->path === '/oidc/abmelden') return $get ? $this->oidcLogoutPage($r) : $this->oidcLogout($r);
         if ($r->path === '/verwaltung/zeiten') return $this->zeiten($r, $get);
+        if (str_starts_with($r->path, '/verwaltung/patienten')) return $this->patienten($r, $get);
+        if ($r->path === '/patienten/wahl' && $get) return $this->patientenWahl($r);
         if ($r->path === '/verwaltung/zeiten/aushang.pdf' && $get) return $this->aushangPdf($r);
         if (str_starts_with($r->path, '/verwaltung/')) return $this->admin($r, $get);
         throw new Problem('Seite nicht gefunden.', 404);
@@ -311,6 +313,105 @@ final class Web {
         $out = [];
         foreach ($this->modules->all() as $id => $m) foreach ($m['connections'] ?? [] as $c) if (($c['id'] ?? '') === 'zeiten') $out[$id] = $this->modules->name($id);
         return $out;
+    }
+
+    // ---- Patientenverzeichnis (Praxis → Patienten; Recht „core:patienten“, MFA vorgewählt) ------------------------------------
+
+    /** Module mit der Verbindung „patienten“ (lesen das Verzeichnis). @return array<string,string> */
+    private function patientenNutzer(): array {
+        $out = [];
+        foreach ($this->modules->all() as $id => $m) foreach ($m['connections'] ?? [] as $c) if (($c['id'] ?? '') === 'patienten') $out[$id] = $this->modules->name($id);
+        return $out;
+    }
+
+    private function darfPatienten(): bool { return in_array('patienten', $this->users->basisRechte((int)$this->session['user_id']), true); }
+
+    /** Patientenwahl der Module (core.js Praxisherz.telefonbuchSuche): nur Nummer, Namen und Geburtsdatum, nie Telefonnummern. */
+    private function patientenWahl(Request $r): Response {
+        if (!$this->darfPatienten()) return Response::json(['ok' => false, 'fehler' => 'Für das Patientenverzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).'], 403);
+        return Response::json(['ok' => true, 'verzeichnis' => Verzeichnis::stand()['patienten'] > 0, 'treffer' => Verzeichnis::patientWahl($r->get('q', 100), 10)]);
+    }
+
+    private function patienten(Request $r, bool $get): Response {
+        if (!$this->darfPatienten()) throw new Problem('Für das Patientenverzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        $p = PatientenSeite::PFAD;
+        $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
+        if (!$get && ($r->path === $p . '/einlesen' || $r->path === $p . '/einlesen/lesen')) {
+            try {
+                if ($r->path === $p . '/einlesen/lesen') return Response::json(['ok' => true] + Verzeichnis::importLesen(0.7));
+                return Response::json(['ok' => true] + Verzeichnis::importTeil($r->body, (int)$r->get('von', 12), (int)$r->get('gesamt', 12)));
+            } catch (\InvalidArgumentException $e) {
+                return Response::json(['ok' => false, 'fehler' => $e->getMessage()], 422);
+            }
+        }
+        if ($r->path !== $p) throw new Problem('Seite nicht gefunden.', 404);
+        $art = $r->get('art', 10) === 'fest' || $r->field('art', 10) === 'fest' ? 'fest' : 'patient';
+        $fehler = null;
+        if (!$get) {
+            $aktion = $r->field('aktion', 30);
+            $rid = (int)$r->field('rid', 12);
+            $ziel = $p . ($art === 'fest' ? '?art=fest' : '');
+            try {
+                switch ($aktion) {
+                    case 'speichern':
+                        $rid = Verzeichnis::speichern($rid, $r->post, $art, $wer);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?' . http_build_query(array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid])));
+                    case 'loeschen':
+                        Verzeichnis::entfernen($rid);
+                        $this->audit->write((string)$this->session['login'], 'verzeichnis-eintrag-geloescht', '');
+                        $this->flash('Gelöscht.');
+                        return Response::redirect($ziel);
+                    case 'einwilligung':
+                        Verzeichnis::einwilligungSetzen($rid, $r->field('stand', 12), $r->field('quelle', 12), $wer);
+                        $this->flash('Vermerkt.');
+                        return Response::redirect($p . '?id=' . $rid);
+                    case 'import-anwenden':
+                        $erg = Verzeichnis::abgleich(true, $r->field('wahl', 10) ?: 't2med', $r->field('fehlende', 2) === '1');
+                        $this->audit->write((string)$this->session['login'], 'verzeichnis-eingelesen', (string)$erg['zeilen']);
+                        $this->flash('Eingelesen: ' . $erg['neu'] . ' neu, ' . $erg['geaendert'] . ' geändert.');
+                        return Response::redirect($p);
+                    case 'import-abbrechen':
+                        Verzeichnis::importAbbrechen();
+                        return Response::redirect($p . '?ansicht=einlesen');
+                    case 'einstellungen':
+                        Verzeichnis::einstellungenSpeichern($r->post);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?ansicht=einstellungen');
+                    case 'alle-loeschen':
+                        if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Nur für Admins.', 403);
+                        Verzeichnis::loeschen();
+                        $this->audit->write((string)$this->session['login'], 'verzeichnis-patienten-geloescht', '');
+                        $this->flash('Alle Patienten gelöscht.');
+                        return Response::redirect($p . '?ansicht=einstellungen');
+                    default:
+                        throw new Problem('Unbekannte Aktion.', 400);
+                }
+            } catch (\InvalidArgumentException $e) {
+                $fehler = $e->getMessage();
+                $r = new Request('GET', $p, array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid > 0 ? (string)$rid : '', 'neu' => $rid > 0 ? '' : ($aktion === 'speichern' ? '1' : ''),
+                    'ansicht' => in_array($aktion, ['einstellungen', 'import-anwenden'], true) ? ($aktion === 'einstellungen' ? 'einstellungen' : 'pruefen') : '']));
+            }
+        }
+        $ansicht = $r->get('ansicht', 20);
+        $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1));
+        $st = Verzeichnis::stand();
+        if ($ansicht === 'pruefen' && Verzeichnis::importOffen()) {
+            try { $body = $seite->pruefen(Verzeichnis::abgleich()); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }
+        } elseif ($ansicht === 'einlesen' || $ansicht === 'pruefen') $body = $seite->einlesen($st);
+        elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($st, array_values($this->patientenNutzer()));
+        else {
+            $id = (int)$r->get('id', 12);
+            $eintrag = $id > 0 ? Verzeichnis::eintrag($id) : null;
+            if ($eintrag && $eintrag['art'] !== $art) $eintrag = null;
+            $filter = $r->get('filter', 10);
+            $d = ['art' => $art, 'q' => $r->get('q', 100), 'filter' => isset(Verzeichnis::FILTER[$filter]) ? $filter : '', 'gruppe' => $r->get('gruppe', 40), 'gruppen' => Verzeichnis::gruppen(),
+                'zahlen' => Verzeichnis::zahlen(), 'stand' => $st, 'eintrag' => $eintrag, 'neu' => $r->get('neu', 2) === '1', 'verlauf' => $eintrag ? Verzeichnis::verlauf($id) : []];
+            $d['liste'] = Verzeichnis::liste($art, $d['q'], $d['gruppe'], 200, $d['filter']);
+            $body = $seite->liste($d);
+        }
+        return Response::html(V::page('Patienten', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis',
+            ['werkzeuge' => PatientenSeite::werkzeuge($ansicht, $art), 'breit' => true]), $fehler ? 422 : 200);
     }
 
     private function zeiten(Request $r, bool $get, ?string $fehler = null, ?array $eingabe = null): Response {
@@ -3259,7 +3360,7 @@ final class Web {
             . '</section>';
         // Nutzung
         $rows = '';
-        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo'];
+        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo', 'patienten' => 'Patientenverzeichnis (Praxis → Patienten)'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
         $body .= $this->grenzenAbschnitt($st);
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';

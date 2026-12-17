@@ -5,11 +5,13 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -384,6 +386,9 @@ class KienzlefonBruecke(unittest.TestCase):
         self.a.PROGRAM = HERE.parent
         self.a.KZF_SOURCE = HERE.parent / 'kienzlefon'
         self.a.KZF_BIN = HERE.parent / 'lib' / 'kzf-bin'
+        p = mock.patch.dict(os.environ, {'PRAXISHERZ_PATIENTEN_ORDNER': str(self.tmp / 'zentral')})   # Patientenverzeichnis der Basis
+        p.start()
+        self.addCleanup(p.stop)
 
     def tearDown(self):
         subprocess.run(['rm', '-r', '--', str(self.tmp)], check=False)
@@ -555,8 +560,12 @@ class KienzlefonBruecke(unittest.TestCase):
         for gesperrt in ('0033123456789', '0900123456', '0137123456', '11833'):
             self.assertFalse(decide_number(regeln, gesperrt).allowed, gesperrt)
         # Mit Ortsvorwahl und erlaubten Zielen (Haken der Anlage) gilt beides auch mit Sprachmenü.
-        (self.tmp / 't2med').mkdir(exist_ok=True)
-        (self.tmp / 't2med' / 'einstellungen.json').write_text(json.dumps({'ortsvorwahl': '030'}))
+        (self.tmp / 'zentral').mkdir()       # Ortsvorwahl steht im Patientenverzeichnis der Basis (Praxis → Patienten)
+        con = sqlite3.connect(self.tmp / 'zentral' / 'patienten.sqlite')
+        con.execute('CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)')
+        con.execute("INSERT INTO meta VALUES ('ortsvorwahl', '030')")
+        con.commit()
+        con.close()
         b['telefon']['ausland'] = b['telefon']['sonderrufnummern'] = True
         self.a.anwenden(b)
         regeln = load_config(datei).dial_rules

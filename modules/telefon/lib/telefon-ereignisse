@@ -195,27 +195,13 @@ def plaetze_fuer(nebenstelle: str) -> list[str]:
 
 def patienten_fuer(nummer: str) -> list[dict]:
     """Ein bis drei Patienten mit dieser Nummer, sonst leer (mehr, unbekannt, ausgeschaltet)."""
-    try:
-        e = json.loads((DATA / 't2med' / 'einstellungen.json').read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        e = {}
-    if not isinstance(e, dict) or e.get('anrufakte', True) is False:
+    agi = anrufername()
+    if agi.einstellungen(DATA).get('anrufakte', True) is False:
         return []
-    vw = str(e.get('ortsvorwahl') or '')
-    k = anrufername().schluessel(nummer, vw if re.fullmatch(r'0[1-9][0-9]{1,5}', vw) else '')
-    db = DATA / 't2med' / 'patienten.sqlite'
-    if k is None or not db.is_file():
-        return []
-    con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=0.3)
     try:
-        try:
-            rows = con.execute("SELECT DISTINCT p.nummer, p.nachname, p.vorname, p.geburt FROM patienten p JOIN telefone t ON t.rid = p.rid "
-                               "WHERE t.schluessel = ? AND p.art = 'patient' LIMIT ?", (k, ANRUF_MAX + 1)).fetchall()
-        except sqlite3.OperationalError:   # Verzeichnis ohne Spalte „art“ (vor dem Telefonbuch): alle sind Patienten
-            rows = con.execute('SELECT DISTINCT p.nummer, p.nachname, p.vorname, p.geburt FROM patienten p JOIN telefone t ON t.rid = p.rid '
-                               'WHERE t.schluessel = ? LIMIT ?', (k, ANRUF_MAX + 1)).fetchall()
-    finally:
-        con.close()
+        rows = agi.treffer(nummer, grenze=ANRUF_MAX + 1, nur_patienten=True)
+    except sqlite3.Error:
+        return []
     if not 1 <= len(rows) <= ANRUF_MAX:
         return []
     out = []

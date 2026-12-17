@@ -21,7 +21,7 @@ use Praxisherz\Core\{Auth, Modules, Oidc, Response, Starter, Web};
 const K_OFFEN = 'offen';            // bewusst ohne Anmeldung erreichbar (Anmeldeseite, Passwort vergessen, Hilfe zum Zertifikat …)
 const K_SCHLUESSEL = 'schluessel';  // Schnittstelle mit eigenem Schlüssel (Agent, Starter, OpenID Connect, Prüfung für nginx); ohne Cookie-Sitzung
 const K_ANGEMELDET = 'angemeldet';  // jede vollständig angemeldete Person
-const K_ZEITEN = 'zeiten';          // Basis-Recht core:zeiten oder Basis-Admin
+const K_ZEITEN = 'zeiten';          // Basis-Recht der MFA (core:zeiten bzw. core:patienten) oder Basis-Admin
 const K_ADMIN = 'admin';            // nur Basis-Admin (mit frischer Bestätigung)
 
 /** Bekannte, noch nicht behobene Lücken: „rolle METHODE /pfad“ → Grund. Soll leer sein. */
@@ -115,6 +115,15 @@ const ROUTEN = [
         ['POST', '/verwaltung/zeiten?ansicht=urlaube', K_ZEITEN, ['post' => ['aktion' => 'praxis-loeschen', 'id' => 'gibtesnicht'], 'ausgelassen' => 'gleiche Route wie oben; hier nur die Ablehnung trotz „ansicht=urlaube“']],
     ],
     '/verwaltung/zeiten/aushang.pdf' => [['GET', '/verwaltung/zeiten/aushang.pdf?e=beispiel', K_ZEITEN]],
+    // -- Patientenverzeichnis: Basis-Recht core:patienten (Gruppe MFA hat es auch) --
+    '/verwaltung/patienten*' => [
+        ['GET', '/verwaltung/patienten', K_ZEITEN], ['GET', '/verwaltung/patienten?art=fest', K_ZEITEN], ['GET', '/verwaltung/patienten?ansicht=einlesen', K_ZEITEN],
+        ['GET', '/verwaltung/patienten?ansicht=einstellungen', K_ZEITEN], ['GET', '/verwaltung/patienten?neu=1', K_ZEITEN],
+        ['POST', '/verwaltung/patienten', K_ZEITEN, ['post' => ['aktion' => 'einstellungen', 'ortsvorwahl' => '030'], 'ok' => 303]],
+        ['POST', '/verwaltung/patienten/einlesen?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/einlesen/lesen', K_ZEITEN, ['ok' => 422]],
+        ['GET', '/verwaltung/patienten/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],
+    ],
+    '/patienten/wahl' => [['GET', '/patienten/wahl?q=muster', K_ZEITEN]],
     // -- Verwaltung: nur Basis-Admin (admin()) --
     '/verwaltung/*' => [['GET', '/verwaltung/gibt-es-nicht', K_ADMIN, ['ok' => 404]], ['POST', '/verwaltung/gibt-es-nicht', K_ADMIN, ['ausgelassen' => 'nur Ablehnung']]],
     '#^/verwaltung/(benutzer|gruppen)(/|$)#' => [],   // keine eigene Route: Wache um die Routen für Benutzer und Gruppen (siehe dort)
@@ -234,7 +243,7 @@ function rr_umgebung_bauen(): array {
     // Mitarbeiterin der Gruppe MFA: hat von Haus aus das Basis-Recht core:zeiten.
     [$zid] = $env->user('dora');
     $env->users->setRoles($zid, ['MFA']);
-    check($env->users->basisRechte($zid) === ['zeiten'], 'Gruppe MFA ohne Recht core:zeiten');
+    check($env->users->basisRechte($zid) === ['zeiten', 'patienten'], 'Gruppe MFA ohne Rechte core:zeiten und core:patienten');
     $rollen = ['admin' => $admin];
     foreach (['mitarbeiterin' => 'carla', 'zeiten' => 'dora'] as $rolle => $login) {
         $b = new Browser($env); $web($b);

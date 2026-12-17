@@ -23,8 +23,8 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Hilft beim Abarbeiten:** Sammelscans trennen und Teile zusammenfügen, Doppelte erkennen, Warnung vor der Ablage, wenn der Patient nicht
   zum Text passt, Suche über alle Bereiche mit Filtern, mehrere Dokumente auf einmal erledigen, Tasten J/K/E, Hinweis auf zu lange liegendes
   Dringendes und eine kleine Auswertung der letzten 30 Tage.
-- **Patientennummer von selbst:** Erkennt die KI einen Patienten, sucht Praxisherz Name, Vorname und Geburtsdatum im Telefonbuch des Moduls Telefon. Passt genau ein Patient, steht seine Patientennummer am Dokument (nötig für den Weg über GDT).
-- **Patient schnell finden:** Ein Suchfeld sucht im Telefonbuch des Moduls Telefon nach Namensteilen, Geburtsdatum oder Patientennummer; ein
+- **Patientennummer von selbst:** Erkennt die KI einen Patienten, sucht Praxisherz Name, Vorname und Geburtsdatum im Patientenverzeichnis der Basis (Praxis → Patienten). Passt genau ein Patient, steht seine Patientennummer am Dokument (nötig für den Weg über GDT).
+- **Patient schnell finden:** Ein Suchfeld sucht im Patientenverzeichnis der Basis nach Namensteilen, Geburtsdatum oder Patientennummer; ein
   Treffer genügt, damit das Dokument mit der Patientennummer in T2med gefunden und abgelegt werden kann. Findet es nichts, trägt man von Hand ein.
 
 - **Eingänge:** Netzwerkordner „Scaneingang“ (PDF, PNG, JPEG vom Scanner), empfangene Faxe (über die Leitung des Moduls Telefon), Hochladen im Browser

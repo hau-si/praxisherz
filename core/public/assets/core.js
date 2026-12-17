@@ -1284,15 +1284,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   /*
    * Patient im Telefonbuch suchen (Regeln: docs/MODUL-GESTALTUNG.md, „Patient wählen“): ein Suchfeld für Namensteile, Geburtsdatum (TT.MM.JJJJ) und
    * Patientennummer, Treffer mit Name, Geburtsdatum und Nummer (nie Telefonnummern), Pfeiltasten und Enter oder Klick wählen. Fragt
-   * GET <telefon>/patienten/wahl?q= (Recht „patienten“ im Modul Telefon). o.waehlen(t) bekommt {nummer, vorname, nachname, geburt};
+   * GET /patienten/wahl?q= der Basis (Recht „core:patienten“). o.waehlen(t) bekommt {nummer, vorname, nachname, geburt};
    * o.ohne(satz) meldet „nichts gefunden“, leeres Telefonbuch oder Fehler (dann bietet das Modul „Von Hand eintragen“ an, falls es das gibt).
-   * Gibt null zurück, wenn es das Modul Telefon nicht gibt.
    */
   window.Praxisherz.telefonbuchSuche = function (feld, o) {
     o = o || {};
-    var pfad = o.pfad;
-    if (!pfad) { var tel = document.querySelector('.menu-app[data-modul="telefon"]'); pfad = tel ? String(tel.getAttribute('data-app') || '').replace(/\/+$/, '') : ''; }
-    if (!feld || !/^\/[a-z0-9_-]{1,31}$/.test(pfad)) return null;
+    // Seit Basis 0.22.0-beta.358 fragt die Suche immer das Patientenverzeichnis der Basis (Praxis → Patienten, Recht „core:patienten“); o.pfad gilt nicht mehr.
+    if (!feld) return null;
     var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text != null) e.textContent = text; return e; };
     var datum = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
     var liste = o.liste;
@@ -1327,13 +1325,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var q = feld.value.trim();
       if (q.length < 2) { liste.hidden = true; return; }
       var meine = ++nr;
-      fetch(pfad + '/patienten/wahl?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      fetch('/patienten/wahl?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
         .then(function (a) {
           if (meine !== nr) return;
-          if (!a.ok) { treffer = []; zeige([], a.d.fehler || a.d.error || ('Suche im Telefonbuch nicht möglich (HTTP ' + a.status + ').'), true); return; }
+          if (!a.ok) { treffer = []; zeige([], a.d.fehler || a.d.error || ('Suche im Patientenverzeichnis nicht möglich (HTTP ' + a.status + ').'), true); return; }
           treffer = Array.isArray(a.d.treffer) ? a.d.treffer : [];
-          if (!a.d.verzeichnis) zeige([], o.leer || 'Das Telefonbuch ist noch leer (Telefon → Telefonbuch).', true);
+          if (!a.d.verzeichnis) zeige([], o.leer || 'Das Patientenverzeichnis ist noch leer (Praxis → Patienten).', true);
           else if (!treffer.length) zeige([], o.nichts || 'Nicht im Telefonbuch gefunden.', true);
           else zeige(treffer, treffer.length + ' Treffer im Telefonbuch · Pfeiltasten und Enter', false);
         })
@@ -1361,9 +1359,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (d.getFullYear() !== +m[3] || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[1] || d > new Date()) return '';
       return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
     };
-    var tel = document.querySelector('.menu-app[data-modul="telefon"]');
-    var telPfad = tel ? String(tel.getAttribute('data-app') || '').replace(/\/$/, '') : '';
-    if (!/^\/[a-z0-9-]{1,31}$/.test(telPfad)) telPfad = '';
+    // Suche nur mit Recht auf das Patientenverzeichnis der Basis (body[data-verzeichnis], gesetzt von View::page).
+    var telPfad = document.body.hasAttribute('data-verzeichnis');
     var info = function (p) { return [p.geburtsdatum ? 'geb. ' + datum(p.geburtsdatum) : '', p.nummer ? 'Patientennummer ' + p.nummer : ''].filter(Boolean).join(' · '); };
     function gewaehlt(p) {
       ziel.replaceChildren();
@@ -1383,7 +1380,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       feld.type = 'search'; feld.autocomplete = 'off'; feld.setAttribute('aria-label', 'Patient im Telefonbuch suchen');
       feld.placeholder = 'Patient suchen: Name, Geburtsdatum oder Patientennummer';
       if (telPfad) { text.appendChild(sym('suche')); text.appendChild(feld); }
-      hinweis.textContent = telPfad ? 'Oder in T2med beim Patienten aufrufen.' : 'Ohne Modul Telefon gibt es kein Telefonbuch: Patient von Hand eingeben oder in T2med aufrufen.';
+      hinweis.textContent = telPfad ? 'Oder in T2med beim Patienten aufrufen.' : 'Ohne Recht auf das Patientenverzeichnis: Patient von Hand eingeben oder in T2med aufrufen.';
       text.appendChild(hinweis); karte.appendChild(text);
       var knoepfe = el('div', 'pk-knoepfe'), hand = el('button', 'pk-knopf secondary mit-icon');
       hand.type = 'button'; hand.appendChild(sym('bearbeiten')); hand.appendChild(document.createTextNode(' Von Hand')); hand.setAttribute('aria-expanded', 'false');
@@ -1408,8 +1405,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       hand.addEventListener('click', function () { form.hidden = !form.hidden; hand.setAttribute('aria-expanded', form.hidden ? 'false' : 'true'); if (!form.hidden) { liste.hidden = true; f.nachname.focus(); } });
       ziel.appendChild(karte); ziel.appendChild(liste); ziel.appendChild(form);
       if (!telPfad) return;
-      var suche = window.Praxisherz.telefonbuchSuche(feld, { liste: liste, pfad: telPfad, nichts: 'Nichts gefunden. Bitte anders suchen oder von Hand eingeben.',
-        leer: 'Das Telefonbuch ist noch leer (Telefon → Telefonbuch). Bitte von Hand eingeben.',
+      var suche = window.Praxisherz.telefonbuchSuche(feld, { liste: liste, nichts: 'Nichts gefunden. Bitte anders suchen oder von Hand eingeben.',
+        leer: 'Das Patientenverzeichnis ist noch leer (Praxis → Patienten). Bitte von Hand eingeben.',
         waehlen: function (t) { nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer }); } });
       if (suche) feld.addEventListener('input', function () { form.hidden = true; });
     }
@@ -1707,4 +1704,67 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       });
     });
   });
+})();
+
+// Praxis → Patienten: Liste aus T2med (CSV) einlesen. Die Datei geht roh in Teilen an die Basis (Anfragen bis 1 MB), danach liest der
+// Server sie in kurzen Schritten; der Balken zeigt beides. Datei wählen oder auf die Fläche ziehen – es beginnt sofort.
+// Dazu: Patientennummer aus T2med nur nach dem Haken unter der Warnung bearbeitbar.
+(function () {
+  var nrFeld = document.querySelector('input[data-vz-nr]');
+  var nrHaken = document.querySelector('input[name="nummer_aendern"]');
+  if (nrFeld && nrHaken) nrHaken.addEventListener('change', function () { nrFeld.readOnly = !nrHaken.checked; if (nrHaken.checked) nrFeld.focus(); });
+  var ablage = document.querySelector('[data-vz-ablage]');
+  if (!ablage) return;
+  var q = function (s) { return document.querySelector(s); };
+  var wahl = ablage.querySelector('[data-vz-datei]'), lauf = q('[data-vz-lauf]'), balken = q('[data-vz-balken]'), status = q('[data-vz-status]'), fehler = q('[data-vz-fehler]');
+  var zahl = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+  var aktiv = false;
+  var zeigen = function (anteil, text) { balken.value = Math.round(anteil * 100); status.textContent = text; };
+  var senden = function (url, koerper) {
+    return fetch(url, { method: 'POST', credentials: 'same-origin', body: koerper,
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': ablage.getAttribute('data-csrf'), 'X-Praxisherz-Hintergrund': '1' } })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var j = null;
+          try { j = JSON.parse(t); } catch (e) { j = null; }
+          if (r.ok && j && j.ok) return j;
+          throw new Error((j && j.fehler) || ('Das Einlesen hat nicht geklappt (HTTP ' + r.status + '). Bitte noch einmal versuchen.'));
+        });
+      }, function () { throw new Error('Keine Verbindung zum Server. Bitte noch einmal versuchen.'); });
+  };
+  var abbruch = function (text) { aktiv = false; lauf.hidden = true; ablage.hidden = false; wahl.value = ''; fehler.textContent = text; fehler.hidden = false; };
+  // Hochladen = erste Hälfte des Balkens, Lesen = bis 95 %, Vergleich = Rest.
+  var lesen = function () {
+    return senden(ablage.getAttribute('data-ziel') + '/lesen', '').then(function (j) {
+      if (j.phase === 'bereit') { zeigen(1, 'Fertig – der Vergleich wird angezeigt …'); location.href = ablage.getAttribute('data-weiter'); return null; }
+      if (j.phase === 'vergleich') zeigen(0.95, zahl(j.patienten) + ' Patienten gelesen. Vergleich mit dem Verzeichnis …');
+      else zeigen(0.5 + 0.45 * j.anteil, 'Liste wird gelesen … ' + zahl(j.patienten) + ' Patienten');
+      return lesen();
+    });
+  };
+  var hochladen = function (datei, von) {
+    var teil = Number(ablage.getAttribute('data-teil'));
+    return senden(ablage.getAttribute('data-ziel') + '?von=' + von + '&gesamt=' + datei.size, datei.slice(von, von + teil)).then(function (j) {
+      zeigen(0.5 * j.da / datei.size, 'Wird hochgeladen … ' + Math.round(100 * j.da / datei.size) + ' %');
+      return j.phase === 'lesen' ? lesen() : hochladen(datei, j.da);
+    });
+  };
+  var start = function (datei) {
+    if (aktiv || !datei) return;
+    fehler.hidden = true;
+    var max = Number(ablage.getAttribute('data-max'));
+    if (/\.xlsx?$/i.test(datei.name)) { abbruch('Das ist eine Excel-Datei. Bitte in T2med als CSV ausgeben oder in Excel als „CSV UTF-8“ speichern.'); return; }
+    if (datei.size < 1) { abbruch('Die Datei ist leer.'); return; }
+    if (datei.size > max) { abbruch('Die Datei ist zu groß (höchstens ' + Math.floor(max / 1e6) + ' MB). Bitte die Suche in T2med in zwei Teilen ausgeben.'); return; }
+    aktiv = true; ablage.hidden = true; lauf.hidden = false;
+    zeigen(0, 'Wird hochgeladen … 0 %');
+    hochladen(datei, 0).catch(function (e) { abbruch(e.message); });
+  };
+  ablage.querySelector('[data-vz-wahl]').addEventListener('click', function () { wahl.click(); });
+  wahl.addEventListener('change', function () { start(wahl.files[0]); });
+  ['dragenter', 'dragover'].forEach(function (n) { ablage.addEventListener(n, function (e) { e.preventDefault(); ablage.classList.add('drueber'); }); });
+  ['dragleave', 'drop'].forEach(function (n) { ablage.addEventListener(n, function () { ablage.classList.remove('drueber'); }); });
+  ablage.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) start(e.dataTransfer.files[0]); });
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); });
 })();

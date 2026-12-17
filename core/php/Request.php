@@ -13,7 +13,7 @@ final class Request {
         public readonly array $cookies = [],
         public readonly array $headers = [],
         public readonly string $remote = '',
-        public readonly string $body = '',             // nur für JSON-Schnittstellen (/agent/…, /arbeitsplatz/akte), höchstens 64 KB
+        public readonly string $body = '',             // nur für JSON-Schnittstellen (/agent/…, /arbeitsplatz/akte, höchstens 64 KB) und das Einlesen der Patientenliste
         // Zertifikat, das ein Agent am Zertifikats-Port vorgelegt hat (nginx $ssl_client_escaped_cert, URL-kodiertes PEM).
         // null = Anfrage kam nicht über diesen Port; '' = dort ohne Zertifikat. Ein Browser kann den Wert nicht setzen (kein HTTP_-Kopf).
         public readonly ?string $agentZert = null,
@@ -25,6 +25,8 @@ final class Request {
         $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
         $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
         $body = $method === 'POST' && (str_starts_with($path, '/agent/') || $path === '/arbeitsplatz/akte') ? (string)file_get_contents('php://input', false, null, 0, 65536) : '';
+        // Liste aus T2med fürs Patientenverzeichnis: roh in Teilen (Verzeichnis::TEIL_MAX), nur dieser Pfad
+        if ($method === 'POST' && $path === '/verwaltung/patienten/einlesen') $body = (string)file_get_contents('php://input', false, null, 0, Verzeichnis::TEIL_MAX + 1);
         return new self($method, $path === '' ? '/' : $path,
             self::strings($_GET), self::strings($_POST), self::strings($_COOKIE), $headers, (string)($_SERVER['REMOTE_ADDR'] ?? ''), $body,
             isset($_SERVER['PRAXISHERZ_AGENT_ZERT']) && is_string($_SERVER['PRAXISHERZ_AGENT_ZERT']) ? $_SERVER['PRAXISHERZ_AGENT_ZERT'] : null);

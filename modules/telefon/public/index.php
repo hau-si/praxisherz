@@ -5,7 +5,7 @@ declare(strict_types=1);
  * (auth_request) und Benutzer, Rolle und Rechte als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Akte, Anlage, Einfach, Ki, Live, Stimmprobe, Ansicht, BuchAnsicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge};
+use PraxisherzTelefon\{Akte, Anlage, Einfach, Ki, Live, Stimmprobe, Ansicht, EinstAnsicht, StatistikAnsicht, Antworttexte, Anrufe, Sms, Statistik, T2med, Verzeichnis, Vorgaenge};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -86,11 +86,9 @@ try {
     };
     $darfPatienten = $k->recht('patienten');
     $darfStatistik = $k->recht('statistik');
-    $darfBuch = $k->recht('telefonbuch') || $admin;
     $darfRuecksprache = $k->recht('ruecksprache');
-    if (!$darfStatus && !$darfNebenstellen && !$darfSprachmenue && !$darfVorgaenge && !$darfRufgruppen && !$darfAnrufe && !$darfWaehlen && !$darfPatienten && !$darfStatistik && !$darfRuecksprache && !$darfBuch) $k->verweigern();
+    if (!$darfStatus && !$darfNebenstellen && !$darfSprachmenue && !$darfVorgaenge && !$darfRufgruppen && !$darfAnrufe && !$darfWaehlen && !$darfPatienten && !$darfStatistik && !$darfRuecksprache) $k->verweigern();
     Ansicht::$patienten = $darfPatienten;
-    Ansicht::$telefonbuch = $darfBuch;
     Ansicht::$statistik = $darfStatistik;
     Ansicht::$waehlen = $darfWaehlen;
     Ansicht::$csrf = $k->csrf();
@@ -107,11 +105,6 @@ try {
         $liste = Verzeichnis::suchen((string)($_GET['q'] ?? ''), 20);
         $json(['treffer' => array_map(fn($p) => ['name' => Verzeichnis::name($p), 'geburt' => $p['geburt'] !== '' ? date('d.m.Y', (int)strtotime($p['geburt'])) : '',
             'nummer' => $p['art'] === 'patient' ? $p['nummer'] : '', 'telefone' => $p['telefone'], 'gruppe' => $p['art'] === 'fest' ? ($p['gruppe'] !== '' ? $p['gruppe'] : 'feste Nummer') : ''], $liste), 'verzeichnis' => Verzeichnis::stand()['anzahl'] > 0]);
-    }
-    if ($rel === '/patienten/wahl') {
-        // Patientenwahl der anderen Module (Praxisherz.patientWahl der Basis): nur Patientennummer, Namen und Geburtsdatum, keine Telefonnummern.
-        if (!$darfPatienten) $json(['fehler' => 'Für die Suche im Telefonbuch fehlt das Recht „Telefon: im Telefonbuch suchen“.'], 403);
-        $json(['treffer' => Verzeichnis::patientWahl((string)($_GET['q'] ?? ''), 10), 'verzeichnis' => Verzeichnis::stand()['anzahl'] > 0]);
     }
     if (in_array($rel, ['/patient-uebergabe', '/uebergabe-einloesen', '/patient-vergessen'], true)) {
         // Patient im selben Tab an ein anderes Modul geben, von dort übernehmen oder vergessen (PraxisherzUebergabe der Basis, mit T2med-Zugang).
@@ -186,19 +179,6 @@ try {
         }
         exit;
     }
-    if (($rel === '/telefonbuch/einlesen' || $rel === '/telefonbuch/einlesen/lesen') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-        // Liste aus T2med (CSV): Die Datei kommt roh in Teilen (?von=<Stelle>&gesamt=<Größe>), danach liest „…/lesen“ sie in kurzen
-        // Schritten und rechnet den Vergleich; die Seite zeigt daraus den Fortschritt. Antwort als JSON.
-        if (!$darfBuch) $json(['fehler' => 'Dafür fehlt das Recht „Telefonbuch bearbeiten“.'], 403);
-        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
-        try {
-            if ($rel === '/telefonbuch/einlesen/lesen') $json(['ok' => true] + Verzeichnis::importLesen(0.7));
-            $bytes = (string)file_get_contents('php://input', false, null, 0, Verzeichnis::TEIL_MAX + 1);
-            $json(['ok' => true] + Verzeichnis::importTeil($bytes, (int)($_GET['von'] ?? 0), (int)($_GET['gesamt'] ?? strlen($bytes))));
-        } catch (InvalidArgumentException | RuntimeException $e) {
-            $json(['fehler' => $e->getMessage()], 422);
-        }
-    }
     if ($rel === '/firmware' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         // Firmware der Telefone (nur Admins): Die Datei kommt roh in Teilen (?modell=D735&von=<Stelle>&gesamt=<Größe>); Antwort als JSON.
         if (!$admin) $json(['fehler' => 'Das dürfen nur Admins.'], 403);
@@ -268,8 +248,7 @@ try {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
-        // Patientennummern für das Modul Dokumente nachziehen, wenn sich das Telefonbuch geändert hat (nur Prüfwerte, siehe Buchindex).
-        try { PraxisherzTelefon\Buchindex::aktualisieren(); } catch (Throwable $e) { error_log('telefon: Telefonbuch für Dokumente nicht geschrieben: ' . get_class($e)); }
+        Anlage::vorwahlNachziehen($k);      // Ortsvorwahl in Praxis → Patienten geändert: Wahlregeln der Anlage neu schreiben
         // Warteschlange: Nach der Anmeldung meldet sich ein Telefon wieder an, das das Abmelden am PC abgemeldet hat; „abmelden“ sagt der Basis,
         // wohin sie beim Abmelden melden soll (nur mit Recht, eingeschalteter Einstellung und eigenem Telefon).
         $zusatz = [];
@@ -315,9 +294,13 @@ try {
         echo json_encode(Vorgaenge::anzahl());
         exit;
     }
-    if (!in_array($rel, ['/', '/anlage', '/einstellungen', '/sprachmenue', '/vorgaenge', '/rufgruppen', '/anrufe', '/statistik', '/antworttexte', '/telefonbuch', '/sms'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
+    if ($rel === '/telefonbuch') {
+        // Das Telefonbuch steht seit Telefon beta.128 zentral in der Basis (Praxis → Patienten).
+        header('Location: /verwaltung/patienten' . (($_GET['art'] ?? '') === 'patient' ? '' : '?art=fest'), true, 303);
+        exit;
+    }
+    if (!in_array($rel, ['/', '/anlage', '/einstellungen', '/sprachmenue', '/vorgaenge', '/rufgruppen', '/anrufe', '/statistik', '/antworttexte', '/sms'], true)) { http_response_code(404); echo 'Nicht gefunden.'; exit; }
     if (in_array($rel, ['/antworttexte', '/sms'], true) && !$darfVorgaenge) $k->verweigern();
-    if ($rel === '/telefonbuch' && !$darfPatienten && !$darfBuch) $k->verweigern();
     $startseite = $darfVorgaenge || $darfRuecksprache;   // Startseite = Anliegen; sonst zeigt „/“ den Zustand der Anlage
     if ($rel === '/anlage' && !$darfStatus && !$darfNebenstellen && !$admin) $k->verweigern();
     if ($rel === '/statistik' && !$darfStatistik) $k->verweigern();
@@ -326,7 +309,7 @@ try {
     if ($rel === '/vorgaenge' && !$startseite) $k->verweigern();
     if ($rel === '/einstellungen' && !$darfNebenstellen) $k->verweigern();
     if ($rel === '/sprachmenue' && !$darfSprachmenue) $k->verweigern();
-    if ($rel === '/' && !$darfStatus && !$darfNebenstellen && !$darfSprachmenue && !$startseite && !$darfRufgruppen && !$darfAnrufe && !$darfPatienten && !$darfStatistik) { if ($darfBuch) { header('Location: ' . $base . '/telefonbuch', true, 303); exit; } $k->verweigern(); }
+    if ($rel === '/' && !$darfStatus && !$darfNebenstellen && !$darfSprachmenue && !$startseite && !$darfRufgruppen && !$darfAnrufe && !$darfPatienten && !$darfStatistik) $k->verweigern();
     header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
 
     $meldung = $fehler = null;
@@ -348,7 +331,7 @@ try {
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen',
                 'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-patient'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
-            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'];
+            $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern'];
             // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
             $rsStatus = $vorgang ? Vorgaenge::stand((string)($_POST['id'] ?? ''))['status'] : '';
             $vorgangErlaubt = $darfVorgaenge ? ($aktion !== 'vorgang-zurueck' || $darfRuecksprache || $admin)
@@ -362,14 +345,13 @@ try {
                 $aktion === 'mein-telefon' => ($darfWaehlen || $darfAnrufe || $darfSchlange) && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'warteschlange' => $darfSchlange && in_array($rel, ['/', '/anrufe', '/vorgaenge'], true),
                 $aktion === 'antworttexte-speichern' => $darfVorgaenge && $rel === '/antworttexte',
-                in_array($aktion, ['buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen'], true) => $darfBuch && $rel === '/telefonbuch',
                 in_array($aktion, ['sprachmenue-texte', 'einfach-speichern', 'wartemusik'], true) => $darfSprachmenue && $rel === '/sprachmenue',
                 $aktion === 'ki-speichern', $aktion === 'live-speichern', $aktion === 'ws-abmelden' => $admin && $rel === '/einstellungen',
                 default => $darfNebenstellen,
             };
             if (!$erlaubt) throw new InvalidArgumentException('Dafür fehlt das Recht.');
             $neu = match ($aktion) {
-                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rufgruppe-schalten', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern', 'buch-speichern', 'buch-loeschen', 'import-anwenden', 'import-abbrechen' => null,
+                'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rufgruppe-schalten', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
                 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-patient' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
@@ -392,28 +374,10 @@ try {
                 'prov-schluessel-neu' => Anlage::provisionierungSchluesselNeu($cfg),
                 'nebenstelle-loeschen' => Anlage::nebenstelleLoeschen($cfg, (string)($_POST['nummer'] ?? '')),
                 'passwort-neu' => Anlage::nebenstellePasswortNeu($cfg, (string)($_POST['nummer'] ?? ''), $k),
-                'zugang-zeigen', 'verzeichnis-speichern', 'verzeichnis-loeschen', 'kanaele-beenden' => null,
+                'zugang-zeigen', 'verzeichnis-speichern', 'kanaele-beenden' => null,
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
             };
-            if ($aktion === 'buch-speichern') {
-                $_GET['id'] = (string)Verzeichnis::speichern((int)($_POST['rid'] ?? 0), $_POST, (string)($_POST['art'] ?? ''));
-                unset($_GET['neu']);
-                $meldung = 'Gespeichert.';
-            } elseif ($aktion === 'buch-loeschen') {
-                Verzeichnis::entfernen((int)($_POST['rid'] ?? 0));
-                unset($_GET['id']);
-                $meldung = 'Eintrag gelöscht.';
-            } elseif ($aktion === 'import-abbrechen') {
-                Verzeichnis::importAbbrechen();
-                $meldung = 'Abgebrochen. Am Telefonbuch wurde nichts geändert.';
-            } elseif ($aktion === 'import-anwenden') {
-                $entfernen = !empty($_POST['fehlende']);
-                $v = Verzeichnis::abgleich(true, (string)($_POST['wahl'] ?? 't2med'), $entfernen);
-                $teile = [$v['neu'] . ' neu', $v['geaendert'] . ' aus T2med geändert'];
-                if ($v['abweichend'] > 0) $teile[] = $v['abweichend'] . ' abweichende ' . ['t2med' => 'aus T2med übernommen', 'hand' => 'unverändert gelassen', 'beide' => 'zusammengeführt'][(string)($_POST['wahl'] ?? 't2med')];
-                if ($v['fehlen'] > 0) $teile[] = $v['fehlen'] . ' fehlende ' . ($entfernen ? 'entfernt' : 'behalten');
-                $meldung = 'Liste eingelesen: ' . implode(', ', $teile) . '.';
-            } elseif ($aktion === 'antworttexte-speichern') {
+            if ($aktion === 'antworttexte-speichern') {
                 Antworttexte::speichern($_POST);
                 if ($admin) {
                     Akte::ohneAkteSetzen(($_POST['ohne_akte'] ?? '') === '1');
@@ -523,17 +487,8 @@ try {
                 if ($rel !== '/anlage') throw new InvalidArgumentException('Nur auf der Seite „Telefonanlage“.');
                 $meldung = Anlage::kanaeleBeenden();
             } elseif ($aktion === 'verzeichnis-speichern') {
-                $vorher = Verzeichnis::einstellungen()['ortsvorwahl'];
                 Verzeichnis::einstellungenSpeichern($_POST);
-                $meldung = 'Gespeichert. Eine geänderte Ortsvorwahl gilt beim nächsten Einlesen der Liste.';
-                // Mit Sprachmenü wählt die Anlage Nummern ohne 0 mit dieser Vorwahl: Wahlregeln gleich neu schreiben.
-                if ($vorher !== Verzeichnis::einstellungen()['ortsvorwahl'] && (Anlage::laden()['kienzlefon']['aktiv'] ?? false)) {
-                    try { Anlage::anwenden($k); $meldung .= ' Die Telefonanlage wählt Nummern ohne 0 ab sofort mit dieser Vorwahl.'; }
-                    catch (\Throwable) { $meldung .= ' Für die Telefonanlage bitte unter Einstellungen → Telefonanlage einmal „Speichern“ wählen.'; }
-                }
-            } elseif ($aktion === 'verzeichnis-loeschen') {
-                Verzeichnis::loeschen();
-                $meldung = 'Alle Patienten aus dem Telefonbuch gelöscht. Feste Nummern sind geblieben.';
+                $meldung = 'Gespeichert.';
             } elseif ($aktion === 'firmware-loeschen') {
                 Anlage::firmwareLoeschen((string)($_POST['modell'] ?? ''), $k);
                 $meldung = 'Firmware gelöscht. Die Telefone dieses Modells bekommen keine Firmware-Adresse mehr.';
@@ -587,19 +542,7 @@ try {
     Ansicht::$cfg = $cfg;
     Ansicht::$laeuft = (bool)($status['laeuft'] ?? false);
     Ansicht::$admin = $admin;
-    if ($rel === '/telefonbuch') {
-        $art = ($_POST['art'] ?? $_GET['art'] ?? '') === 'patient' ? 'patient' : 'fest';
-        $q = mb_substr(trim((string)($_GET['q'] ?? '')), 0, 100);
-        $gruppe = $art === 'fest' ? mb_substr((string)($_GET['gruppe'] ?? ''), 0, 40) : '';
-        $eintrag = isset($_GET['id']) ? Verzeichnis::eintrag((int)$_GET['id']) : null;
-        if ($eintrag !== null && $eintrag['art'] !== $art) $eintrag = null;
-        $import = null;
-        if ($darfBuch && $art === 'patient' && $eintrag === null && Verzeichnis::importOffen()) {
-            try { $import = Verzeichnis::abgleich(); } catch (InvalidArgumentException $e) { $fehler ??= $e->getMessage(); Verzeichnis::importAbbrechen(); }
-        }
-        $inhalt = BuchAnsicht::telefonbuch(['art' => $art, 'q' => $q, 'gruppe' => $gruppe, 'liste' => Verzeichnis::liste($art, $q, $gruppe), 'gruppen' => Verzeichnis::gruppen(), 'stand' => Verzeichnis::stand(),
-            'eintrag' => $eintrag, 'neu' => $darfBuch && isset($_GET['neu']) && $eintrag === null, 'einlesen' => isset($_GET['einlesen']), 'import' => $import, 'darf' => $darfBuch, 'csrf' => $k->csrf()], $meldung, $fehler);
-    } elseif ($rel === '/sms') {
+    if ($rel === '/sms') {
         $akte = Akte::aktuell($k);
         // Ohne Aufruf aus T2med: Patient aus dem Telefonbuch (Patientenwahl der Basis, ?nr=<Patientennummer>) liefert seine Handynummern.
         $nr = is_string($_GET['nr'] ?? null) ? (string)$_GET['nr'] : '';

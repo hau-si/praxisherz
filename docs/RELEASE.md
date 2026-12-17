@@ -1,5 +1,27 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.358
+
+- **Patientenverzeichnis in der Basis: Praxis → Patienten** (Wunsch des Nutzers 17.12.2026 „ja zentralisieren“, Wahl: Entwurf A = Liste links,
+  Eintrag rechts). Das Telefonbuch des Moduls Telefon (Patienten aus der CSV-Liste der T2med-Patientensuche, feste Nummern, Ortsvorwahl) zieht
+  in die Basis um; dazu je Patient Handy und E-Mail, die Wünsche für Rechnungen (Post, Post + Duplikat, E-Mail) und Dokumente (nur in der Praxis,
+  per E-Mail), der Weg des Passworts (SMS, Geburtsdatum) und die **Einwilligung in den Versand per E-Mail**: schriftlich nur aus Fragebogen oder
+  Signatur (dann ohne Rückfrage), sonst mündlich mit Person und Zeit festgehalten (vor jedem Versand eine Warnung). Die Patientennummer aus T2med
+  steht im Feld und lässt sich nur nach einer Warnung ändern. Verlauf je Eintrag ohne Inhalte. Liste aus T2med einlesen wie bisher im Telefon
+  (in Teilen, mit Fortschritt, Vergleich, eine Wahl für alle). `core/php/Verzeichnis.php`, `core/php/PatientenSeite.php`, Route
+  `/verwaltung/patienten…`, neues Recht der Basis „Patienten“ (`core:patienten`, MFA hat es; Datenbank 8 gibt es einmal allen Gruppen und
+  Personen, die im Telefon das Telefonbuch durchsuchen oder bearbeiten durften).
+- **Datei und Zugang:** `/var/lib/praxisherz/patienten/patienten.sqlite` (ph-core, Gruppe ph-patienten, 0640). Module mit der neuen Verbindung
+  `patienten` (**core_api 11**) kommen in die Gruppe, lesen nur (`PraxisherzPatienten::verzeichnis|finden`) und melden Änderungen als Datei in
+  `/var/spool/praxisherz/patienten` (`PraxisherzPatienten::melden`); der Dienst `praxisherz-patienten.path|service` (ph-core) übernimmt sie und
+  erkennt das Modul am Besitzer der Datei. Format in `docs/MODUL-SCHNITTSTELLE.md` („Patientenverzeichnis“).
+- **Übernahme:** `install.sh` (über `praxisherz-verbindungen patienten`) kopiert das Telefonbuch des Moduls Telefon einmal stimmig in die Basis
+  (samt Ortsvorwahl) und stellt es gleich um; das Telefon löscht seine alte Datei erst, wenn die Basis mindestens so viele Einträge hat.
+- **Patientenwahl aller Module** fragt jetzt die Basis (`GET /patienten/wahl`), nicht mehr das Telefon; die Suche der Seitenleiste kennt
+  „Patienten“, „Feste Nummern“, „Liste einlesen“, „Ortsvorwahl“. Die Sicherung nimmt das Verzeichnis mit (`stand/patienten`).
+- **Nach dem Update einmal `sudo bash installer/install.sh`** (Gruppe, Ordner, Dienst, Übernahme). Tests `tests/php/patienten.php` (auch mit
+  80 000 erfundenen Patienten), `tests/core/test_patienten.py`, Bild `patienten.png`. **Nicht auf der VM und nicht mit echter Liste aus T2med geprüft.**
+
 ## 0.22.0-beta.355
 
 - **E-Mails der Module mit Anhang** (für „E-Mail an Patienten“ im Modul Dokumente, Wunsch des Nutzers 17.12.2026): `PraxisherzModul::mailSenden($an, $betreff, $text, $anhang)`

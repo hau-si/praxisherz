@@ -85,6 +85,16 @@ $r = $admin->get('/verwaltung/zeiten?ansicht=feiertage&jahr=2027'); echo str_pad
 foreach (['aushang' => '/verwaltung/zeiten?ansicht=aushang', 'karten' => '/verwaltung/sicherheit?bereich=karte'] as $name => $url) {
     $r = $admin->get($url); echo str_pad($name, 14) . $r->status . "\n"; if ($r->status === 200) seite($name, $r->body, $out, $css);
 }
+// Praxis → Patienten: erfundenes Verzeichnis (Telefonbuch, Kontakte, Versandwünsche)
+Praxisherz\Core\Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '030']);
+$pid = Praxisherz\Core\Verzeichnis::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'tel' => ['030 1234580', '0170 1234567'],
+    'tel_art' => ['', 'Mobil'], 'email' => 'max.mustermann@example.org', 'rechnung' => 'mail', 'dokumente' => 'mail', 'passwort' => 'sms'], 'patient', 'Clara Beispiel');
+Praxisherz\Core\Verzeichnis::einwilligungSetzen($pid, 'ja', 'muendlich', 'Clara Beispiel');
+foreach ([['4712', 'Erika', 'Musterfrau', '12.05.1985', '030 1234590'], ['4713', 'Erik', 'Musterfrau', '30.09.1983', '030 1234590'], ['4714', 'Jonas', 'Beispiel', '03.02.1992', '0171 7654321']] as [$nr, $v, $n, $g, $t]) {
+    Praxisherz\Core\Verzeichnis::speichern(0, ['nummer' => $nr, 'vorname' => $v, 'nachname' => $n, 'geburt' => $g, 'tel' => [$t]], 'patient', 'Clara Beispiel');
+}
+Praxisherz\Core\Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234591']], 'fest', 'Clara Beispiel');
+$r = $admin->get('/verwaltung/patienten?art=patient&id=' . $pid); echo str_pad('patienten', 14) . $r->status . "\n"; if ($r->status === 200) seite('patienten', $r->body, $out, $css);
 $anon = new Browser($env);
 seite('anmelden', $anon->get('/anmelden')->body, $out, $css);
 echo "Seiten in $out\n";

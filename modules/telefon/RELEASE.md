@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.128
+
+- **Telefonbuch steht jetzt in der Basis** (Praxis → Patienten, Basis 0.22.0-beta.358; Wunsch des Nutzers 17.12.2026): Patienten, feste Nummern,
+  Liste aus T2med einlesen und die Ortsvorwahl pflegt die Basis. Das Telefon liest nur (Verbindung `patienten`, `core_api = "11"`): Suche oben,
+  Namen in „Anrufe“, Zuordnung der Anliegen, Anrufername am Telefon und „Akte öffnen“ beim Klingeln (`lib/anrufername.agi`, `kzf_einfach`,
+  `telefon-ereignisse` lesen dieselbe Datei). Die Seite `/telefon/telefonbuch` leitet in die Basis weiter; das Recht „Telefonbuch bearbeiten“, das
+  Einlesen im Telefon, „Alle Patienten löschen“ und der Index für Dokumente (`Buchindex`) sind entfallen. Unter Einstellungen bleiben „Name des
+  Anrufers am Telefon“ und „Akte des Anrufers am PC anbieten“.
+- Die alte Datei `t2med/patienten.sqlite` löscht der Haken nach dem Update erst, wenn das Verzeichnis der Basis lesbar ist und mindestens so viele
+  Einträge hat (`Verzeichnis::altesEntfernen`). Ändert sich die Ortsvorwahl in der Basis, schreibt das Telefon die Wahlregeln der Anlage mit
+  Sprachmenü beim nächsten Hinweis-Abruf neu (`Anlage::vorwahlNachziehen`).
+- Tests angepasst (`tests/zentral.php` beschreibt ein Testverzeichnis wie die Basis). Nicht mit echter Anlage, echten Telefonen oder auf der VM geprüft.
+
 ## 0.1.0-beta.127
 
 - **Postleitzahl der Vertretungspraxis Ziffer für Ziffer** (Meldung des Nutzers 16.12.2026: „83Tausendvierhundertelf“): Der einfache Ablauf liest fünfstellige Zahlen im Ort einzeln vor (`kzf_einfach.plz_sprechen`, „8 3 4 1 1 Beispielstadt“), wie schon die Telefonnummer. Wirkt, sobald die Ansagen neu erzeugt werden (nach dem Update von selbst beim nächsten Abgleich der Öffnungszeiten). Test `tests/test_einfach.py`. Nicht mit echter Sprachausgabe geprüft.

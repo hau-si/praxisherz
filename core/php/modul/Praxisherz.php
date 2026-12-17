@@ -1559,3 +1559,53 @@ final class PraxisherzDatei {
         exit;
     }
 }
+
+/**
+ * Patientenverzeichnis der Basis (Praxis → Patienten) für Module mit `[[connections]] id = "patienten"` (ab core_api 11, Basis 0.22.0-beta.358):
+ * Telefonbuch (Patienten und feste Nummern), Handy, E-Mail, Wünsche für Rechnungen und Dokumente, Einwilligung in den Versand per E-Mail.
+ * Lesen: verzeichnis() liefert die Klasse Praxisherz\Core\Verzeichnis der Basis, nur lesend (finden, nachPatientennummer, patientWahl, suchen,
+ * nachNummer, eintrag, ohneRueckfrage, handyVon …). Ändern nur über melden(): eine Datei im Ordner der Meldungen, die Basis übernimmt sie
+ * (Format in docs/MODUL-SCHNITTSTELLE.md, „Patientenverzeichnis“). Das Modul gehört dafür zur Gruppe ph-patienten (Modulverwaltung).
+ */
+final class PraxisherzPatienten {
+    /** Tests: anderer Ordner des Verzeichnisses bzw. der Meldungen (sonst die der Basis). */
+    public static ?string $ordner = null;
+    public static ?string $meldungen = null;
+
+    /** @return class-string<\Praxisherz\Core\Verzeichnis>|null Klasse der Basis (nur lesend) oder null, wenn es kein Verzeichnis gibt. */
+    public static function verzeichnis(): ?string {
+        if (!class_exists('Praxisherz\\Core\\Verzeichnis', false)) {
+            $datei = dirname(__DIR__) . '/Verzeichnis.php';
+            if (!is_file($datei)) return null;
+            require_once $datei;
+        }
+        $k = 'Praxisherz\\Core\\Verzeichnis';
+        $ordner = self::$ordner ?? (getenv('PRAXISHERZ_PATIENTEN_ORDNER') ?: '/var/lib/praxisherz/patienten');
+        if ($k::$ordner !== $ordner || !$k::$nurLesen) { $k::$ordner = $ordner; $k::$nurLesen = true; $k::zuruecksetzen(); }
+        return @is_file($ordner . '/patienten.sqlite') ? $k : null;
+    }
+
+    /** Eintrag zu Angaben des Moduls (Patientennummer, sonst Name + Geburtsdatum), null = keiner oder nicht eindeutig. */
+    public static function finden(string $nummer, string $vorname = '', string $nachname = '', string $geburtsdatum = ''): ?array {
+        $k = self::verzeichnis();
+        if (!$k) return null;
+        try { return $k::finden($nummer, $vorname, $nachname, $geburtsdatum); } catch (\PDOException) { return null; }
+    }
+
+    /**
+     * Änderung melden (Kontakt, Wünsche, Einwilligung). $m = ['patient' => [nummer, vorname, nachname, geburtsdatum], 'email', 'handy',
+     * 'rechnung' (post|postdup|mail), 'dokumente' (nein|mail), 'passwort' (sms|geb), 'einwilligung' (geschickt|ja|nein), 'einw_quelle'
+     * ('muendlich' bei mündlicher Zustimmung), 'wer' (Name der Person), 'anlegen' (true = unbekannten Patienten anlegen)]. Schriftliche
+     * Einwilligungen nimmt die Basis nur von Fragebogen und Signatur an. false = Ordner fehlt (Verbindung nicht angemeldet).
+     */
+    public static function melden(array $m): bool {
+        $dir = self::$meldungen ?? (getenv('PRAXISHERZ_PATIENTEN_MELDUNGEN') ?: '/var/spool/praxisherz/patienten');
+        if (!@is_dir($dir)) return false;
+        $json = (string)json_encode(['format' => 1] + $m, JSON_UNESCAPED_UNICODE);
+        if (strlen($json) > 16000) throw new RuntimeException('Meldung an das Patientenverzeichnis zu groß.');
+        $name = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
+        if (@file_put_contents("$dir/.$name.neu", $json) !== strlen($json)) { @unlink("$dir/.$name.neu"); return false; }
+        @chmod("$dir/.$name.neu", 0640);                  // Gruppe ph-patienten: die Basis (ph-core) liest sie
+        return @rename("$dir/.$name.neu", "$dir/$name.json");
+    }
+}

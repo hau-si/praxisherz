@@ -3,6 +3,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -28,19 +29,27 @@ ereignisse = lade('telefon_ereignisse', 'telefon-ereignisse')
 
 
 def verzeichnis(daten: Path, ortsvorwahl='030', anrufername=True):
+    """Einstellungen des Telefons und ein Verzeichnis wie das der Basis (nur die gelesenen Spalten) unter <daten>/zentral."""
     d = daten / 't2med'
     d.mkdir(parents=True)
-    (d / 'einstellungen.json').write_text(json.dumps({'ortsvorwahl': ortsvorwahl, 'anrufername': anrufername}))
-    con = sqlite3.connect(d / 'patienten.sqlite')
-    con.executescript('''CREATE TABLE patienten (rid INTEGER PRIMARY KEY, id TEXT, nummer TEXT, vorname TEXT, nachname TEXT, geburt TEXT, suchname TEXT);
+    (d / 'einstellungen.json').write_text(json.dumps({'anrufername': anrufername}))
+    z = daten / 'zentral'
+    z.mkdir()
+    con = sqlite3.connect(z / 'patienten.sqlite')
+    con.executescript('''CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT);
+        CREATE TABLE patienten (rid INTEGER PRIMARY KEY, nummer TEXT, vorname TEXT, nachname TEXT, geburt TEXT, art TEXT DEFAULT 'patient');
         CREATE TABLE telefone (rid INTEGER, original TEXT, schluessel TEXT);''')
-    con.execute("INSERT INTO patienten VALUES (1, 'p1', '4711', 'Max', 'Mustermann', '1970-01-01', 'max mustermann')")
-    con.execute("INSERT INTO patienten VALUES (2, 'p2', '4712', 'Maria', 'Mustermann', '', 'maria mustermann')")
-    con.execute("INSERT INTO patienten VALUES (3, 'p3', '4713', 'Erika \"X\"', 'Beispiel', '', 'erika beispiel')")
+    con.execute("INSERT INTO meta VALUES ('ortsvorwahl', ?)", (ortsvorwahl,))
+    con.execute("INSERT INTO patienten VALUES (1, '4711', 'Max', 'Mustermann', '1970-01-01', 'patient')")
+    con.execute("INSERT INTO patienten VALUES (2, '4712', 'Maria', 'Mustermann', '', 'patient')")
+    con.execute("INSERT INTO patienten VALUES (3, '4713', 'Erika \"X\"', 'Beispiel', '', 'patient')")
     con.executemany('INSERT INTO telefone VALUES (?, ?, ?)', [(1, '0170 1234567', '491701234567'), (1, '030 1234567', '49301234567'),
                                                               (2, '030 1234567', '49301234567'), (3, '040 9876543', '49409876543')])
     con.commit()
     con.close()
+    p = mock.patch.dict('os.environ', {'PRAXISHERZ_PATIENTEN_ORDNER': str(z)})
+    p.start()
+    return p
 
 
 class Nummern(unittest.TestCase):
@@ -52,7 +61,7 @@ class Nummern(unittest.TestCase):
 class Anrufername(unittest.TestCase):
     def setUp(self):
         self.t = Path(tempfile.mkdtemp())
-        verzeichnis(self.t)
+        self.addCleanup(verzeichnis(self.t).stop)
 
     def test_name(self):
         self.assertEqual(agi.name_fuer(self.t, '+491701234567'), 'Mustermann, Max')
@@ -65,11 +74,12 @@ class Anrufername(unittest.TestCase):
         self.assertIsNone(agi.name_fuer(self.t, '+491701234567'))
 
     def test_agi_protokoll(self):
-        r = subprocess.run([sys.executable, '-B', str(LIB / 'anrufername.agi'), str(self.t)], input='agi_callerid: 01701234567\nagi_channel: Local/x\n\n200 result=1\n',
-                           capture_output=True, text=True, timeout=10)
+        r = subprocess.run([sys.executable, '-B', str(LIB / 'anrufername.agi'), str(self.t)], env=dict(os.environ),
+                           input='agi_callerid: 01701234567\nagi_channel: Local/x\n\n200 result=1\n', capture_output=True, text=True, timeout=10)
         self.assertEqual(r.stdout, 'SET VARIABLE "CALLERID(name)" "Mustermann, Max"\n')
         r = subprocess.run([sys.executable, '-B', str(LIB / 'anrufername.agi'), str(self.t / 'fehlt')],
-                           input='agi_callerid: 01701234567\n\n', capture_output=True, text=True, timeout=10)
+                           env=dict(os.environ, PRAXISHERZ_PATIENTEN_ORDNER=str(self.t / 'fehlt')), input='agi_callerid: 01701234567\n\n',
+                           capture_output=True, text=True, timeout=10)
         self.assertEqual((r.returncode, r.stdout), (0, ''), 'ohne Verzeichnis nichts tun')
 
 
@@ -157,7 +167,7 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
 
     def setUp(self):
         self.t = Path(tempfile.mkdtemp())
-        verzeichnis(self.t)
+        self.addCleanup(verzeichnis(self.t).stop)
         (self.t / 'plaetze.json').write_text(json.dumps({'@platz-empfang': '201', '@platz-labor': '201', '@platz-arzt': '202', 'carla': '201', '@../x': '201'}))
         self.ordner = self.t / 'arbeitsplatz'
         self.ordner.mkdir()
@@ -193,15 +203,15 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         self.klingeln('01701234567', ziel='PJSIP/299-00000001')
         self.klingeln('anonymous')
         self.assertEqual(list(self.ordner.iterdir()), [], 'unbekannte Nummer, Telefon ohne Arbeitsplatz, unterdrückte Nummer: nichts')
-        con = sqlite3.connect(self.t / 't2med' / 'patienten.sqlite')
+        con = sqlite3.connect(self.t / 'zentral' / 'patienten.sqlite')
         for i in range(4, 8):
-            con.execute('INSERT INTO patienten VALUES (?, ?, ?, ?, ?, ?, ?)', (i, f'p{i}', str(4700 + i), 'Anna', 'Muster', '', 'anna muster'))
+            con.execute('INSERT INTO patienten VALUES (?, ?, ?, ?, ?, ?)', (i, str(4700 + i), 'Anna', 'Muster', '', 'patient'))
             con.execute('INSERT INTO telefone VALUES (?, ?, ?)', (i, '040 1111111', '49401111111'))
         con.commit()
         con.close()
         self.klingeln('0401111111')
         self.assertEqual(list(self.ordner.iterdir()), [], 'mehr als drei Patienten: nichts')
-        (self.t / 't2med' / 'einstellungen.json').write_text(json.dumps({'ortsvorwahl': '030', 'anrufakte': False}))
+        (self.t / 't2med' / 'einstellungen.json').write_text(json.dumps({'anrufakte': False}))
         self.klingeln('01701234567')
         self.assertEqual(list(self.ordner.iterdir()), [], 'ausgeschaltet')
 

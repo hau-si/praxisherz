@@ -89,24 +89,26 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         Vorgaenge::kommentieren($tk, $heute . '_081200_000001', 'Rezept: Ramipril 5 mg, 100 Stück (N3). Abholung in der Praxis, nicht dringend.', 'ki', 'KI');
         Vorgaenge::kommentieren($tk, $heute . '_084500_000002', 'Termin zur Blutdruckkontrolle gewünscht, möglichst vormittags. Klingt dringend (Kopfschmerzen seit gestern).', 'ki', 'KI');
     }
-    // Telefonverzeichnis (erfunden, Aufbau wie Verzeichnis::schritt): Max über Nummer und Name, Erika mit gemeinsamer Festnetznummer.
-    @mkdir("$ziel/telefon/t2med", 0700, true);
-    $vz = new PDO('sqlite:' . "$ziel/telefon/t2med/patienten.sqlite");
-    $vz->exec('CREATE TABLE IF NOT EXISTS patienten (rid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, nummer TEXT NOT NULL, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, suchname TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS telefone (rid INTEGER NOT NULL, original TEXT NOT NULL, schluessel TEXT NOT NULL); CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);');
-    \PraxisherzTelefon\Verzeichnis::einfuegen($vz, [
-        ['id' => 'v1', 'nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1970-04-01', 'telefone' => ['030 1234580']],
-        ['id' => 'v2', 'nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1985-05-12', 'telefone' => ['0170 1234567', '030 1234590']],
-        ['id' => 'v3', 'nummer' => '4713', 'vorname' => 'Erik', 'nachname' => 'Musterfrau', 'geburt' => '1983-09-30', 'telefone' => ['030 1234590']]], '030');
-    $vz->exec("INSERT OR REPLACE INTO meta VALUES ('anzahl', '3'), ('stand', '" . time() . "')");
-    $vz = null;
-    // Feste Nummern des Telefonbuchs (erfunden)
-    foreach ([['Apotheke am Markt', 'Apotheke', 'Botendienst bis 17 Uhr', ['030 1234591', '030 1234592'], ['', 'Fax']], ['Adler-Apotheke', 'Apotheke', '', ['030 1234593'], ['']],
-        ['Labor Beispiel', 'Labor', 'Befundauskunft', ['030 1234594'], ['']], ['Pflegedienst Sonnenschein', 'Pflege', '', ['030 1234595'], ['']],
-        ['Dr. med. Erika Beispiel', 'Kollegen', 'Kardiologie', ['030 1234596'], ['']]] as [$name, $gruppe, $notiz, $tel, $arten]) {
-        \PraxisherzTelefon\Verzeichnis::speichern(0, ['name' => $name, 'gruppe' => $gruppe, 'notiz' => $notiz, 'tel' => $tel, 'tel_art' => $arten], 'fest');
+    // Telefonbuch = Patientenverzeichnis der Basis (erfunden): Max über Nummer und Name, Erika und Erik mit gemeinsamer Festnetznummer, feste Nummern.
+    require_once $root . '/core/php/Verzeichnis.php';
+    $vz = Praxisherz\Core\Verzeichnis::class;
+    $vz::$ordner = "$ziel/patienten";
+    $vz::$nurLesen = false;
+    $vz::zuruecksetzen();
+    if ($vz::stand()['anzahl'] === 0) {
+        $vz::einstellungenSpeichern(['ortsvorwahl' => '030']);
+        foreach ([['4711', 'Max', 'Mustermann', '01.04.1970', ['030 1234580']], ['4712', 'Erika', 'Musterfrau', '12.05.1985', ['0170 1234567', '030 1234590']],
+            ['4713', 'Erik', 'Musterfrau', '30.09.1983', ['030 1234590']]] as [$nr, $vor, $nach, $geb, $tel]) {
+            $vz::speichern(0, ['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburt' => $geb, 'tel' => $tel], 'patient', 'Vorschau');
+        }
+        foreach ([['Apotheke am Markt', 'Apotheke', 'Botendienst bis 17 Uhr', ['030 1234591', '030 1234592'], ['', 'Fax']], ['Adler-Apotheke', 'Apotheke', '', ['030 1234593'], ['']],
+            ['Labor Beispiel', 'Labor', 'Befundauskunft', ['030 1234594'], ['']], ['Pflegedienst Sonnenschein', 'Pflege', '', ['030 1234595'], ['']],
+            ['Dr. med. Erika Beispiel', 'Kollegen', 'Kardiologie', ['030 1234596'], ['']]] as [$name, $gruppe, $notiz, $tel, $arten]) {
+            $vz::speichern(0, ['name' => $name, 'gruppe' => $gruppe, 'notiz' => $notiz, 'tel' => $tel, 'tel_art' => $arten], 'fest', 'Vorschau');
+        }
     }
-    \PraxisherzTelefon\Verzeichnis::zuruecksetzen();
+    $vz::zuruecksetzen();
+    putenv("PRAXISHERZ_PATIENTEN_ORDNER=$ziel/patienten");
     // Anrufstatistik (gleiches Schema wie lib/telefon-ereignisse): zufällige, aber feste Anrufe der letzten 30 Tage
     if (!is_dir("$ziel/telefon/statistik")) mkdir("$ziel/telefon/statistik", 0700, true);
     $db = new PDO('sqlite:' . "$ziel/telefon/statistik/statistik.sqlite");

@@ -24,8 +24,6 @@ class Ansicht {
     public static bool $startseite = false;
     /** Recht „patienten“: Suchfeld oben auf jeder Seite (Telefonverzeichnis aus T2med, Akte öffnen). */
     public static bool $patienten = false;
-    /** Recht „telefonbuch“: Telefonbuch bearbeiten und Liste aus T2med einlesen. */
-    public static bool $telefonbuch = false;
     /** Recht „statistik“: Reiter „Statistik“ oben. */
     public static bool $statistik = false;
     /** CSRF-Marke des Moduls (für „Akte öffnen“ über die Basis und Wählen aus der Suche). */
@@ -64,7 +62,7 @@ class Ansicht {
         'sprachmenue-speichern' => 'sprachmenue', 'piper-einrichten' => 'sprachmenue', 'piper-entfernen' => 'sprachmenue', 'kokoro-einrichten' => 'sprachmenue', 'kokoro-entfernen' => 'sprachmenue',
         'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
         'nebenstelle-mac' => 'telefone', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'einrichtung', 'tasten-speichern' => 'tasten', 'nebenstelle-tasten' => 'tasten',
-        'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'verzeichnis-loeschen' => 'verzeichnis', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki', 'live-speichern' => 'ki',
+        'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki', 'live-speichern' => 'ki',
         'einfach-speichern' => 'e-ablauf'];
     /** Gewählter Bereich (?b=…), Einstellungen der Anlage und Zustand für die Punkte der Leiste, Admin. */
     public static string $bereich = '';
@@ -96,7 +94,7 @@ class Ansicht {
     /** Darf der Benutzer die Unterseite sehen (Knopf im Seitenkopf bzw. Reiter unter „Einstellungen“)? */
     protected static function sichtbar(string $route): bool {
         return match ($route) {
-            '/' => true, '/sms' => self::$antworttexte, '/anrufe' => self::$anrufe, '/telefonbuch' => self::$patienten || self::$telefonbuch, '/rufgruppen' => self::$rufgruppen, '/anlage' => self::$anlage,
+            '/' => true, '/sms' => self::$antworttexte, '/anrufe' => self::$anrufe, '/telefonbuch' => self::$patienten, '/rufgruppen' => self::$rufgruppen, '/anlage' => self::$anlage,
             '/sprachmenue' => self::$sprachmenue, '/statistik' => self::$statistik,
             '/einstellungen' => self::$einstellungen, '/antworttexte' => self::$antworttexte, default => false,
         };
@@ -894,7 +892,7 @@ class Ansicht {
         $h = 'tf_h';
         tf_modul();
         $o = '<section class="tf-patient" data-meldung-hier><h3>' . self::sym('adressbuch') . ' Patient</h3>';
-        if (!$verzeichnis) return $o . '<p class="muted">Das Telefonbuch ist noch leer (Telefon → Telefonbuch → Liste aus T2med einlesen).</p></section>';
+        if (!$verzeichnis) return $o . '<p class="muted">Das Telefonbuch ist noch leer (Praxis → Patienten → Liste einlesen).</p></section>';
         $darf = $darf && $formular !== null;
         $name = trim(self::wert($v['daten']['vorname'] ?? '') . ' ' . self::wert($v['daten']['nachname'] ?? ''));
         $zeile = static function (array $p, string $info, string $knopf) use ($h): string {
@@ -1182,19 +1180,15 @@ class Ansicht {
         $h = 'tf_h';
         $st = Verzeichnis::stand();
         $e = Verzeichnis::einstellungen();
-        $zustand = $st['patienten'] > 0 ? self::tag('ok', number_format($st['patienten'], 0, ',', '.') . ' Patienten') : self::tag('opt', 'nicht geladen');
-        $i = '<p><strong>Patienten kommen über die Seite <a href="' . $h(tf_basis()) . '/telefonbuch?art=patient">Telefonbuch</a> hinein:</strong> in T2med die Patientensuche als CSV-Liste ausgeben und dort einlesen. '
-            . 'Hier stehen Ortsvorwahl und Anrufername.</p><p class="muted">Namen der Anrufer am Telefon und in „Anrufe“, Patientensuche oben auf jeder Seite, „Akte öffnen“ in T2med am eigenen PC (Praxisherz-Agent). '
-            . 'Das Verzeichnis enthält Name, Geburtsdatum, Telefonnummern und Patientennummer und bleibt auf diesem Server.</p>';
-        $i .= '<p class="muted">Ein Abgleich direkt mit T2med (über die FHIR-Schnittstelle) ist nicht vorgesehen: T2med bietet keinen Abruf aller oder geänderter Patienten an. '
-            . 'Neue Patienten und geänderte Nummern kommen mit der nächsten CSV-Liste hinein.</p>';
+        $zustand = $st['patienten'] > 0 ? self::tag('ok', number_format($st['patienten'], 0, ',', '.') . ' Patienten') : self::tag('opt', 'leer');
+        $i = '<p><strong>Das Telefonbuch steht zentral unter <a href="/verwaltung/patienten">Praxis → Patienten</a></strong> (Patienten, feste Nummern, Liste aus T2med einlesen, '
+            . 'Ortsvorwahl). Das Telefon liest es für die Namen der Anrufer am Telefon und in „Anrufe“, die Patientensuche und die Zuordnung der Anliegen.</p>';
         if ($t2med['eingerichtet'] && ($t2med['ohne_schluessel'] ?? false)) $i .= '<p class="error">' . $h(T2med::OHNE_SCHLUESSEL) . '</p>';
-        if ($st['zeit'] > 0) $i .= '<p>Zuletzt eingelesen: ' . $h(date('d.m.Y H:i', $st['zeit'])) . '.</p>';
-        $form = self::feld('ortsvorwahl', 'Ortsvorwahl der Praxis', $e['ortsvorwahl'], 'Für Telefonnummern ohne Vorwahl in T2med, z. B. 030. Gilt beim nächsten Laden. Mit Sprachmenü wählt auch die Telefonanlage Nummern ohne 0 mit dieser Vorwahl; ohne Eintrag lehnt sie solche Nummern ab.', 'text', ' maxlength="7" inputmode="tel"')
-            . self::haken('anrufername', 'Name des Anrufers am Telefon anzeigen', $e['anrufername'], 'Bei eingehenden Anrufen zeigt das Telefon „Nachname, Vorname“, wenn die Nummer genau zu einem Patienten passt.')
+        if ($st['zeit'] > 1) $i .= '<p>Liste aus T2med zuletzt eingelesen: ' . $h(date('d.m.Y H:i', $st['zeit'])) . '.</p>';
+        $i .= '<p class="muted">Ortsvorwahl: ' . ($e['ortsvorwahl'] !== '' ? $h($e['ortsvorwahl']) : 'nicht eingetragen – mit Sprachmenü lehnt die Anlage Nummern ohne 0 dann ab') . ' (Praxis → Patienten → Einstellungen).</p>';
+        $form = self::haken('anrufername', 'Name des Anrufers am Telefon anzeigen', $e['anrufername'], 'Bei eingehenden Anrufen zeigt das Telefon „Nachname, Vorname“, wenn die Nummer genau zu einem Patienten passt.')
             . self::haken('anrufakte', 'Akte des Anrufers am PC anbieten', $e['anrufakte'], 'Klingelt das Telefon eines Arbeitsplatzes (Zuordnung unter „Anrufe“ → „Mein Telefon“ für diesen Arbeitsplatz), zeigt der Praxisherz-Agent am PC ein kleines Fenster mit „Akte öffnen“: bei genau einem passenden Patienten diesen, bei zwei oder drei Patienten mit derselben Nummer alle zur Auswahl. Bei mehr Treffern oder unbekannter Nummer erscheint nichts.');
         $i .= self::formular($csrf, 'verzeichnis-speichern', $form, 'Speichern', 'tf-form tf-schmal');
-        if ($st['patienten'] > 0) $i .= '<form method="post" class="tf-inline"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="verzeichnis-loeschen">' . self::loeschKnopf('Patienten löschen', 'Alle Patienten löschen?') . ' <span class="muted">Alle Patienten aus dem Telefonbuch löschen (feste Nummern bleiben)</span></form>';
-        return self::karte('verzeichnis', 'Patienten aus T2med (Telefonverzeichnis)', $zustand, $i);
+        return self::karte('verzeichnis', 'Telefonbuch (Praxis → Patienten)', $zustand, $i);
     }
 }

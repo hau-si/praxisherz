@@ -5,6 +5,7 @@
   praxisherz-verbindungen verteilen   Zugangsdaten neu an die Module verteilen (nach Installation oder Entfernen eines Moduls)
   praxisherz-verbindungen t2med-geraet  Anmeldung ohne Aufruf aus der Akte: abfragen und Token erneuern (praxisherz-t2med-geraet.timer)
   praxisherz-verbindungen google-beitraege [auffrischen]   Beiträge der Module im Google-Profil abgleichen (praxisherz-google-beitraege.timer)
+  praxisherz-verbindungen patienten   Patientenverzeichnis: Ordner und Rechte, einmal das Telefonbuch des Moduls Telefon übernehmen (Installer)
   praxisherz-verbindungen uebersetzung-lokal   lokale Übersetzung (LibreTranslate) einrichten oder entfernen (praxisherz-uebersetzung-lokal.service)
 """
 import sys
@@ -23,6 +24,12 @@ if __name__ == '__main__':
     if sys.argv[1:2] == ['google-beitraege'] and sys.argv[2:] in ([], ['auffrischen']):
         from praxisherz import google_beitraege
         google_beitraege.lauf(auffrischen=sys.argv[2:] == ['auffrischen'])
+        sys.exit(0)
+    if sys.argv[1:] == ['patienten']:
+        from praxisherz import patienten
+        hinweis = patienten.einrichten()
+        if hinweis:
+            print(hinweis)
         sys.exit(0)
     if sys.argv[1:] == ['uebersetzung-lokal']:
         from praxisherz import uebersetzung_lokal

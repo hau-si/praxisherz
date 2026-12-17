@@ -213,7 +213,7 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   - Ohne Patient darf die Karte das Eingabefeld für den Namen tragen.
   - **Ohne Patienten aus T2med: Patientenwahl der Basis** (Entwurf A, gewählt am 11.12.2026; Basis ab 0.22.0-beta.264), in allen Modulen gleich:
     `Praxisherz.patientWahl(ziel, {modul, csrf, ablage, waehlen(p, beimLaden), entfernen()})`. Die leere Karte ist selbst das Suchfeld
-    (Name, Geburtsdatum TT.MM.JJJJ oder Patientennummer), die Treffer aus dem Telefonbuch des Moduls Telefon klappen darunter auf
+    (Name, Geburtsdatum TT.MM.JJJJ oder Patientennummer), die Treffer aus dem Patientenverzeichnis der Basis (Praxis → Patienten) klappen darunter auf
     (Pfeiltasten, Enter), daneben „Von Hand“ (Nachname, Vorname, Geburtsdatum, Patientennummer freiwillig). Nach der Wahl steht die Karte
     mit Etikett „Telefonbuch“ bzw. „Von Hand“ da; mit Patientennummer öffnet ein Klick die Akte. `ablage` = Satz unter der Karte, wenn das
     Modul mit Nummer und Geburtsdatum auch ohne Aufruf aus der Akte ablegen kann (Einstellung „ohne Akte“). Der gewählte Patient gilt für
@@ -223,8 +223,8 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   Telefon-Anliegen). Gilt überall, wo ein Patient zu einem Dokument, Anliegen oder Vorgang gesucht wird:
   1. **Automatisch** gilt ein Patient aus dem Telefonbuch nur, wenn genau ein Treffer zwei Merkmale erfüllt (Telefonnummer, Name,
      Geburtsdatum); sonst wählt ein Mensch.
-  2. **Ein Suchfeld** über das Telefonbuch des Moduls Telefon, immer das Bauteil der Basis `Praxisherz.telefonbuchSuche(feld, {waehlen(t),
-     ohne(satz), nichts, leer, pfad, nach, liste})` (core.js; Anfrage `GET <telefon>/patienten/wahl?q=`, Recht `patienten`). Gesucht wird nach
+  2. **Ein Suchfeld** über das Patientenverzeichnis der Basis, immer das Bauteil der Basis `Praxisherz.telefonbuchSuche(feld, {waehlen(t),
+     ohne(satz), nichts, leer, nach, liste})` (core.js; Anfrage `GET /patienten/wahl?q=` an die Basis, Recht der Basis „Patienten“). Gesucht wird nach
      Namensteilen, Geburtsdatum (TT.MM.JJJJ) und Patientennummer, vorbelegt mit dem bekannten Namen.
   3. **Treffer** zeigen Name, Geburtsdatum und Patientennummer, **nie Telefonnummern**. Wählen mit Klick oder Pfeiltasten und Enter; die
      Wahl wird sofort gespeichert (kein zweiter Knopf). Vorhandene Kandidaten stehen als Zeilen mit „Diesen wählen“ darüber.

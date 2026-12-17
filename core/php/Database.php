@@ -4,7 +4,7 @@ namespace Praxisherz\Core;
 
 /** SQLite-Datenbank der Basis (Datei core.sqlite im Datenordner, Schema in schema.sql, Stand in PRAGMA user_version). */
 final class Database {
-    public const VERSION = 7;
+    public const VERSION = 8;
     private const DATEI = 'core.sqlite';
     /** Einstellungen je Verbindung: Fremdschlüssel prüfen, bei Sperren warten, WAL, sicheres Schreiben. */
     private const PRAGMAS = ['foreign_keys' => 'ON', 'busy_timeout' => '5000', 'journal_mode' => 'WAL', 'synchronous' => 'FULL'];
@@ -42,6 +42,7 @@ final class Database {
             $schema = file_get_contents(__DIR__ . '/schema.sql');
             $this->pdo->exec($schema === false ? '' : $schema);
             if ($stand > 0 && $stand < 3) $this->modulrechteUebernehmen();
+            if ($stand > 0 && $stand < 8) $this->patientenRechtGeben();
             $this->pdo->exec('PRAGMA user_version=' . self::VERSION);
         });
     }
@@ -58,6 +59,25 @@ final class Database {
             }
             foreach ($rechte as $recht) $eintragen->execute([$zeile['user_id'], $zeile['module'] . ':' . $recht]);
         }
+    }
+
+    /**
+     * Version 8 (Basis 0.22.0-beta.358): Das Telefonbuch steht jetzt in der Basis (Praxis → Patienten, Recht „core:patienten“). Gespeicherte
+     * Gruppen und Einzelrechte, die im Telefon das Telefonbuch durchsuchen oder bearbeiten durften, bekommen das Recht der Basis dazu –
+     * sonst fände z. B. eine angepasste MFA-Gruppe in keinem Modul mehr einen Patienten.
+     */
+    private function patientenRechtGeben(): void {
+        $alt = ['telefon:patienten', 'telefon:telefonbuch'];
+        $gruppen = json_decode((string)$this->setting('benutzer.gruppen'), true);
+        if (is_array($gruppen)) {
+            foreach ($gruppen as $name => $g) {
+                $rechte = is_array($g) ? (array)($g['rechte'] ?? []) : [];
+                if (array_intersect($alt, $rechte) && !in_array('core:patienten', $rechte, true)) $gruppen[$name]['rechte'][] = 'core:patienten';
+            }
+            $this->query('UPDATE settings SET value=?, updated_at=? WHERE key=?', [json_encode($gruppen, JSON_UNESCAPED_UNICODE), time(), 'benutzer.gruppen']);
+        }
+        $this->pdo->exec("INSERT OR IGNORE INTO user_overrides(user_id,perm,allow) SELECT DISTINCT user_id,'core:patienten',1 FROM user_overrides
+            WHERE perm IN ('telefon:patienten','telefon:telefonbuch') AND allow=1");
     }
 
     /** Vorbereitete Anweisung mit Parametern, bereits ausgeführt. */

@@ -5,8 +5,8 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.127"
-core_api = "9"
+version = "0.1.0-beta.128"
+core_api = "11"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung bereit: Gefaxt wird im Modul Dokumente (Posteingang und Ausgang)."
 
 [system]
@@ -96,11 +96,6 @@ label = "Telefon: im Telefonbuch suchen und Akte in T2med öffnen"
 mfa = true
 
 [[rights]]
-id = "telefonbuch"
-label = "Telefon: Telefonbuch bearbeiten und Liste aus T2med einlesen"
-mfa = true
-
-[[rights]]
 id = "statistik"
 label = "Telefon: Anrufstatistik sehen (ohne Nummern und Namen)"
 
@@ -111,6 +106,11 @@ label = "SMS an Patienten"
 [[connections]]
 id = "zeiten"
 purpose = "Öffnungs- und Telefonzeiten sowie Ansagen bei Urlaub, Feiertagen und Vertretung aus Praxis → Öffnungszeiten"
+required = false
+
+[[connections]]
+id = "patienten"
+purpose = "Telefonbuch der Basis (Praxis → Patienten): Namen der Anrufer, Patientensuche, Zuordnung der Anliegen"
 required = false
 
 [[connections]]

@@ -11,12 +11,20 @@ final class View {
      * „Praxis“ = was täglich gebraucht wird, „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften. Nur Admins sehen beides ganz.
      */
     public const MENU = [
-        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
+        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/patienten' => 'Patienten', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
         'Einrichtung' => [
             'Praxis und Geräte' => ['/verwaltung/praxis' => 'Praxisdaten', '/hilfe/arbeitsplatz' => 'Arbeitsplätze', '/verwaltung/server' => 'Server'],
             'Anbindungen' => ['/verwaltung/t2med' => 'T2med', '/verwaltung/verbindungen' => 'Verbindungen', '/verwaltung/sso' => 'Dienste'],
             'System' => ['/verwaltung/sicherung' => 'Sicherung', '/verwaltung/updates' => 'Updates', '/verwaltung/module' => 'Module', '/verwaltung/sicherheit' => 'Sicherheit'],
         ],
+    ];
+
+    /** Suchziele des Patientenverzeichnisses (für Admins in SUCHE_BASIS, sonst mit dem Recht „patienten“). */
+    public const SUCHE_PATIENTEN = [
+        ['Patienten', '/verwaltung/patienten', 'Praxis', 'telefonbuch patientenverzeichnis adressbuch kontakte handy e-mail versand einwilligung'],
+        ['Feste Nummern', '/verwaltung/patienten?art=fest', 'Praxis → Patienten', 'telefonbuch apotheke labor krankenhaus pflegedienst kurzwahl'],
+        ['Patientenliste aus T2med einlesen', '/verwaltung/patienten?ansicht=einlesen', 'Praxis → Patienten', 'csv import telefonbuch t2med patientensuche'],
+        ['Ortsvorwahl des Verzeichnisses', '/verwaltung/patienten?ansicht=einstellungen', 'Praxis → Patienten', 'vorwahl anruferkennung telefonbuch'],
     ];
 
     /** Suche der Seitenleiste: weitere Ziele der Basis (Reiter, Einstellungen) als [Titel, Pfad, Ort, Suchwörter]; nur für Basis-Admins. */
@@ -112,7 +120,6 @@ final class View {
             ['Gültigkeit von Einwilligungen', 'einstellungen#einwilligungen', 'einwilligung monate ablauf gültig']],
             'vorgaenge' => ['Vorgänge der Signatur', 'vorgaenge?suche=%s']],
         'telefon' => ['seiten' => [['Anliegen', '?bereich=neu', 'vorgänge rückruf rezept termin rücksprache arzt'], ['SMS an Patienten', 'sms', 'sms nachricht schreiben rezept versandt kurznachricht handy text zeichen zeichenzahl länge anzahl'], ['Anrufe', 'anrufe', 'wählen live'], ['Zustand der Anlage', 'anlage', 'leitungen angemeldet'],
-            ['Telefonbuch', 'telefonbuch', 'telefonnummern feste nummern apotheke labor kontakte adressbuch'], ['Liste aus T2med einlesen', 'telefonbuch?art=patient&einlesen=1', 'import csv patienten telefonverzeichnis einlesen export'],
             ['Rufgruppen', 'rufgruppen', 'warteschlange'], ['Klingeln gleichzeitig oder nacheinander', 'rufgruppen#klingeln', 'klingeln nacheinander gleichzeitig reihenfolge rufreihenfolge sekunden rufstufe weiterleiten der reihe nach'], ['Meine Rufgruppen folgen mir', 'rufgruppen#folgen', 'rufgruppe folgen arbeitsplatz platzwechsel hot desking normal rot klingeln'], ['Sprachablauf', 'sprachmenue', 'sprachmenü ansage wartemusik begrüßung tasten zeiten'], ['Statistik', 'statistik', 'auswertung'], ['Einstellungen', 'einstellungen', 'einstellungen leitung nebenstelle telefon sip rufnummern netz'],
                 ['Rufnummern', 'einstellungen?b=rufnummern', 'nummer durchwahl faxnummer zweck'], ['Leitungen (Anbieter)', 'einstellungen?b=leitungen', 'sip anbieter provider zugangsdaten registrierung'], ['Kanäle und Warteschlange', 'einstellungen?b=kanaele', 'gleichzeitig gespräche warten'],
                 ['Netz', 'einstellungen?b=netz', 'ports rtp nat adresse'], ['Telefone (Nebenstellen)', 'einstellungen?b=telefone', 'nebenstelle apparat passwort mac'], ['Warteschlange: beim Abmelden am PC abmelden', 'einstellungen?b=kanaele', 'warteschlange abmelden anmelden pc feierabend ausstempeln klingelt automatisch kanäle'], ['Tasten und Kurzwahlen (Snom)', 'einstellungen?b=tasten', 'taste tasten kurzwahl kurzwahlen blf lampe besetztlampe snom funktionstaste warteschlange anmelden abmelden nicht stören ruhe dnd rufumleitung umleiten heranholen pickup parken parkplatz'], ['Firmware der Telefone', 'einstellungen?b=einrichtung', 'firmware snom update aktualisieren telefon software'], ['Einrichtung der Telefone', 'einstellungen?b=einrichtung', 'provisionierung automatisch'],
@@ -187,10 +194,11 @@ final class View {
         if (!empty($nav['admin'])) {
             foreach (self::MENU as $gruppe => $teile) foreach ($teile as $items) foreach ($items as $href => $label) $seiten[] = [$label, $href, $gruppe, ''];
             foreach (self::SUCHE_BASIS as $e) $einst[] = $e;
-        } elseif (in_array('zeiten', (array)($nav['basis'] ?? []), true)) {
-            $seiten[] = ['Öffnungszeiten', '/verwaltung/zeiten', 'Praxis', 'urlaub feiertage vertretung'];
+            foreach (array_slice(self::SUCHE_PATIENTEN, 1) as $e) $einst[] = $e;
         } elseif (isset($nav['basis'])) {
-            $seiten[] = ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Praxis', 'urlaub schließung vertretung'];
+            $b = (array)$nav['basis'];
+            $seiten[] = in_array('zeiten', $b, true) ? ['Öffnungszeiten', '/verwaltung/zeiten', 'Praxis', 'urlaub feiertage vertretung'] : ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Praxis', 'urlaub schließung vertretung'];
+            if (in_array('patienten', $b, true)) foreach (self::SUCHE_PATIENTEN as $e) $seiten[] = $e;
         }
         return (string)json_encode(['seiten' => $seiten, 'einstellungen' => $einst, 'vorgaenge' => $vorg], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
     }
@@ -203,7 +211,7 @@ final class View {
     /**
      * Frühere Namen der Basis → gemeinsame Symbole (core/php/Symbole.php). Neue Stellen nennen das Symbol direkt beim Namen, z. B. icon('loeschen').
      */
-    private const ALIAS = ['stift' => 'bearbeiten', '/' => 'start', '/konto' => 'person', 'settings' => 'einstellungen', 'st:zeit' => 'uhr', '/verwaltung/zeiten' => 'uhr', 'st:post' => 'senden', 'st:sms' => 'sms', 'st:aktualisieren' => 'aktualisieren', '/verwaltung/updates' => 'aktualisieren', 'st:oeffnen' => 'oeffnen', 'st:mehr' => 'mehr', 'st:papierkorb' => 'loeschen', 'st:schloss' => 'schloss', 'st:plus' => 'plus', 'st:euro' => 'euro', 'st:kalender' => 'kalender', 'st:stern' => 'stern', 'st:haken' => 'haken', 'st:zahnrad' => 'einstellungen', 'st:liste' => 'liste', 'st:hoch' => 'hoch', 'st:herunter' => 'herunter'];
+    private const ALIAS = ['stift' => 'bearbeiten', '/' => 'start', '/konto' => 'person', 'settings' => 'einstellungen', 'st:zeit' => 'uhr', '/verwaltung/zeiten' => 'uhr', '/verwaltung/patienten' => 'adressbuch', 'st:post' => 'senden', 'st:sms' => 'sms', 'st:aktualisieren' => 'aktualisieren', '/verwaltung/updates' => 'aktualisieren', 'st:oeffnen' => 'oeffnen', 'st:mehr' => 'mehr', 'st:papierkorb' => 'loeschen', 'st:schloss' => 'schloss', 'st:plus' => 'plus', 'st:euro' => 'euro', 'st:kalender' => 'kalender', 'st:stern' => 'stern', 'st:haken' => 'haken', 'st:zahnrad' => 'einstellungen', 'st:liste' => 'liste', 'st:hoch' => 'hoch', 'st:herunter' => 'herunter'];
 
     /** Symbole, die nur die Basis braucht (Menüpunkte, Module, Rollen, Serverwerte). Alles Allgemeine steht in Symbole::ALLE. */
     private const ICONS = [
@@ -364,8 +372,9 @@ final class View {
         $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=92"><script src="/assets/core.js?v=43" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
-            . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '') . ($extra['body'] ?? '') . '>';
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=93"><script src="/assets/core.js?v=44" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '')
+            . ($nav !== null && (!empty($nav['admin']) || in_array('patienten', (array)($nav['basis'] ?? []), true)) ? ' data-verzeichnis="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';
         }
@@ -419,12 +428,13 @@ final class View {
                 $menu .= '</details>';
             }
         }
-        elseif (in_array('zeiten', (array)($nav['basis'] ?? []), true)) {
-            // Ohne Basis-Admin: nur die Seiten der Basis, für die ein Recht besteht (z. B. MFA: Öffnungszeiten).
-            $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>' . $link('/verwaltung/zeiten', 'Öffnungszeiten') . '</details>';
-        } elseif (isset($nav['basis'])) {
-            // Alle Angemeldeten sehen wenigstens die Urlaube (nur lesen; Wunsch des Nutzers).
-            $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>' . $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube') . '</details>';
+        elseif (isset($nav['basis'])) {
+            // Ohne Basis-Admin: nur die Seiten der Basis, für die ein Recht besteht (z. B. MFA: Öffnungszeiten, Patienten);
+            // alle Angemeldeten sehen wenigstens die Urlaube (nur lesen; Wunsch des Nutzers).
+            $b = (array)$nav['basis'];
+            $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>'
+                . (in_array('zeiten', $b, true) ? $link('/verwaltung/zeiten', 'Öffnungszeiten') : $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube'))
+                . (in_array('patienten', $b, true) ? $link('/verwaltung/patienten', 'Patienten') : '') . '</details>';
         }
         $menu .= '</nav>';
         $restart = '';

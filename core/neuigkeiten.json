@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.358",
+    "punkte": [
+      {
+        "titel": "Patienten an einer Stelle: Praxis → Patienten",
+        "text": "Das Telefonbuch steht jetzt unter Praxis → Patienten und gilt für alle Module: Patienten aus der Liste von T2med, feste Nummern wie Apotheke und Labor, Handy und E-Mail. Dazu halten Sie fest, wie ein Patient Rechnungen und Dokumente bekommen möchte und ob er dem Versand per E-Mail zugestimmt hat. Die Liste aus T2med lesen Sie jetzt dort ein.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.355",
     "punkte": [
       {

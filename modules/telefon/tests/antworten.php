@@ -4,7 +4,8 @@ declare(strict_types=1);
 // T2med ist nachgestellt. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Akte, Anlage, Ansicht, Antworttexte, Sms, T2med, Verzeichnis, Vorgaenge};
+require __DIR__ . '/zentral.php';
+use PraxisherzTelefon\{Akte, Anlage, Ansicht, Antworttexte, Sms, T2med, Vorgaenge};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -189,7 +190,7 @@ check(!str_contains($html, 'Diesen wählen') && !str_contains($html, 'data-tf-ps
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb]], null, null);
 check(!str_contains($html, 'Diesen wählen') && str_contains($html, '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>') && str_contains($html, 'pk-marke pk-akte neutral buch')
     && str_contains($html, 'passt: ') && !str_contains($html, 'title="Wahl aufheben"'), 'eindeutig: Karte „Telefonbuch“, Suche zugeklappt');
-Verzeichnis::speichern(0, ['vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '06.05.1962', 'nummer' => '815', 'tel' => ['0170 7654321']], 'patient');
+zentral("$dir/patienten", static fn($z) => $z::speichern(0, ['vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '06.05.1962', 'nummer' => '815', 'tel' => ['0170 7654321']], 'patient'));
 wirft(fn() => Vorgaenge::patientWaehlen($k, $id, '999'), 'unbekannte Nummer', 'nicht (eindeutig) im Telefonbuch');
 check(Vorgaenge::patientWaehlen($k, $id, '0815') === 'Mustermann, Moritz (Nr. 815)', 'gewählt');
 $roh = (string)file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/$id.stand.json") ? "$dir/daten/kienzlefon/vorgaenge/$id.stand.json" : (glob("$dir/daten/kienzlefon/vorgaenge/*/$id.stand.json")[0] ?? ''));

@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import fcntl
+import grp
 import json
 import os
 import re
@@ -728,6 +729,15 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
             con.execute('VACUUM INTO ?', (str(stand / 'core' / 'core.sqlite'),))
         finally:
             con.close()
+    # Patientenverzeichnis der Basis (Praxis → Patienten): ebenfalls als stimmige Kopie, die laufende Datei nie.
+    vz = DATA / 'patienten' / 'patienten.sqlite'
+    if vz.is_file() and not vz.is_symlink():
+        (stand / 'patienten').mkdir(mode=0o700)
+        con = sqlite3.connect(f'file:{vz}?mode=ro', uri=True, timeout=30)
+        try:
+            con.execute('VACUUM INTO ?', (str(stand / 'patienten' / 'patienten.sqlite'),))
+        finally:
+            con.close()
     # Der SSH-Schlüssel des Netzwerkspeichers kommt mit: Nach einem Totalausfall erreicht die neue VM das NAS sofort wieder.
     paths = [str(stand), str(PRAXISHERZ_ETC), str(DATA / 'core')] + ([str(DATA / 'ablage' / '.ssh')] if (DATA / 'ablage' / '.ssh').is_dir() else [])
     # Nie in die Sicherung: das Passwort selbst, das Blatt mit dem Passwort, die laufende Datenbank (dafür der Stand oben).
@@ -891,7 +901,9 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
         raise Fehler('Schnappschuss ungültig.')
     s = settings()
     if part == 'core':
-        includes, mapping = [str(STATE / 'stand' / 'core'), str(DATA / 'core')], [(STATE / 'stand' / 'core' / 'core.sqlite', DATA / 'core' / 'core.sqlite')]
+        includes = [str(STATE / 'stand' / 'core'), str(STATE / 'stand' / 'patienten'), str(DATA / 'core')]
+        mapping = [(STATE / 'stand' / 'core' / 'core.sqlite', DATA / 'core' / 'core.sqlite'),
+                   (STATE / 'stand' / 'patienten' / 'patienten.sqlite', DATA / 'patienten' / 'patienten.sqlite')]
     else:
         m = next((x for x in _registry() if x['module']['id'] == part and x.get('backup')), None)
         if not m:
@@ -925,10 +937,13 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
         for src, dest in mapping:
             restored = tmp / str(src).lstrip('/')
             if restored.is_file():
-                for side in ('-wal', '-shm'):
+                for side in ('-wal', '-shm', '-journal'):
                     Path(str(dest) + side).unlink(missing_ok=True)
+                dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(restored, dest)
         _fix_owner(part)
+        if part == 'core':
+            _patienten_rechte()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
         for cmd in start:
@@ -961,6 +976,24 @@ def _fix_owner(part: str) -> None:
     if part == 'core' and MODULES.is_file() and not MODULES.is_symlink():
         shutil.chown(MODULES, 'root', user)
         os.chmod(MODULES, 0o640)
+
+
+def _patienten_rechte() -> None:
+    """Patientenverzeichnis nach dem Zurückspielen: Ordner 2750, Datei 0640, ph-core:ph-patienten (Module der Gruppe lesen es)."""
+    base = DATA / 'patienten'
+    if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') != '1' or not base.is_dir() or base.is_symlink():
+        return
+    try:
+        grp.getgrnam('ph-patienten')
+        gruppe = 'ph-patienten'
+    except KeyError:
+        gruppe = 'ph-core'
+    shutil.chown(base, 'ph-core', gruppe)
+    os.chmod(base, 0o2750)
+    for p in base.iterdir():
+        if p.is_file() and not p.is_symlink():
+            shutil.chown(p, 'ph-core', gruppe)
+            os.chmod(p, 0o640)
 
 
 def install_ssh_key(text: str) -> None:
@@ -1043,6 +1076,7 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
         for part in ('core', 'ablage'):
             if (DATA / part).is_dir():
                 _fix_owner(part)
+        _patienten_rechte()
         _system_zurueck(stand / SYSTEM, settings_now)
     except BaseException:
         pwfile.unlink(missing_ok=True)

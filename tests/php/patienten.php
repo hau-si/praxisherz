@@ -1,0 +1,348 @@
+<?php
+declare(strict_types=1);
+// Praxis → Patienten: zentrales Verzeichnis der Basis (Telefonbuch, Kontakt, Wünsche, Einwilligung), Liste aus T2med (CSV), Meldungen der Module,
+// Seite mit Recht „core:patienten“ (MFA). Nur erfundene Daten.
+require __DIR__ . '/lib.php';
+require __DIR__ . '/browser.php';
+
+use Praxisherz\Core\{Groups, Verzeichnis};
+
+function wirft(callable $f, string $msg, string $teil): void {
+    try { $f(); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), $teil), "$msg: " . $e->getMessage()); return; }
+    check(false, "$msg: keine Ausnahme");
+}
+$dir = tmpdir();
+Verzeichnis::$ordner = $dir . '/patienten';
+Verzeichnis::$meldungen = $dir . '/spool';
+mkdir(Verzeichnis::$meldungen, 0770);
+$dir = Verzeichnis::$ordner;
+check(Verzeichnis::stand()['anzahl'] === 0 && Verzeichnis::patientWahl('mustermann') === [], 'ohne Datei: leer, kein Fehler');
+Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '030']);
+check(Verzeichnis::einstellungen()['ortsvorwahl'] === '030' && (fileperms(Verzeichnis::datei()) & 0777) === 0640 && (fileperms($dir) & 0777) === 0750, 'Datei 0640, Ordner 0750');
+wirft(fn() => Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '30']), 'Vorwahl ohne 0', 'Ortsvorwahl');
+
+// ---- Datei des früheren Telefonbuchs (Fassung 1/2 aus dem Modul Telefon) bekommt die neuen Spalten, Inhalt bleibt ----------------
+unlink(Verzeichnis::datei());
+Verzeichnis::zuruecksetzen();
+$alt = new PDO('sqlite:' . Verzeichnis::datei());
+$alt->exec("PRAGMA journal_mode=WAL; CREATE TABLE patienten (rid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, nummer TEXT NOT NULL, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, suchname TEXT NOT NULL);
+    CREATE TABLE telefone (rid INTEGER NOT NULL, original TEXT NOT NULL, schluessel TEXT NOT NULL); CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+    INSERT INTO patienten VALUES (1, 'fhir-1', '4711', 'Max', 'Mustermann', '1970-01-01', 'max mustermann'), (2, 'fhir-2', '4799', 'Paul', 'Probe', '1955-11-30', 'paul probe');
+    INSERT INTO telefone VALUES (1, '030 1234580', '49301234580'), (2, '030 1234582', '49301234582'); INSERT INTO meta VALUES ('anzahl', '2'), ('stand', '1'), ('ortsvorwahl', '030');");
+$alt = null;
+$st = Verzeichnis::stand();
+check($st['anzahl'] === 2 && $st['patienten'] === 2 && $st['fest'] === 0, 'altes Verzeichnis gelesen: ' . json_encode($st));
+check(Verzeichnis::nachNummer('030 1234580')['nachname'] === 'Mustermann' && Verzeichnis::eintrag(1)['quelle'] === 't2med' && Verzeichnis::eintrag(1)['einw'] === '', 'alte Einträge gelten als aus T2med, neue Spalten leer');
+Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '030']);
+check(strtolower((string)(new PDO('sqlite:' . Verzeichnis::datei()))->query('PRAGMA journal_mode')->fetchColumn()) === 'delete', 'kein WAL (Module öffnen die Datei nur lesend)');
+
+// ---- Feste Nummern ----------------------------------------------------------------------------------------------------
+wirft(fn() => Verzeichnis::speichern(0, ['name' => '', 'tel' => ['030 1234590']], 'fest'), 'ohne Namen', 'Namen');
+wirft(fn() => Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'tel' => ['']], 'fest'), 'ohne Nummer', 'mindestens eine');
+wirft(fn() => Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'tel' => ['abc']], 'fest'), 'Buchstaben', 'nur Ziffern');
+$apo = Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'notiz' => 'Botendienst bis 17 Uhr', 'tel' => ['030 1234590', '030 1234591', ''], 'tel_art' => ['Telefon', 'Fax', '']], 'fest');
+$lab = Verzeichnis::speichern(0, ['name' => 'Labor Beispiel', 'gruppe' => 'Labor', 'tel' => ['1234593']], 'fest');
+$e = Verzeichnis::eintrag($apo);
+check($e['art'] === 'fest' && $e['nachname'] === 'Apotheke am Markt' && $e['gruppe'] === 'Apotheke' && $e['nummern'] === [['original' => '030 1234590', 'art' => 'Telefon'], ['original' => '030 1234591', 'art' => 'Fax']], 'feste Nummer gespeichert: ' . json_encode($e));
+check(Verzeichnis::gruppen() === ['Apotheke' => 1, 'Labor' => 1] && count(Verzeichnis::liste('fest')) === 2 && count(Verzeichnis::liste('fest', '', 'Labor')) === 1, 'Gruppen und Liste');
+check(Verzeichnis::name(Verzeichnis::nachNummer('+49 30 1234590')) === 'Apotheke am Markt', 'Anrufer: feste Nummer erkannt');
+check(Verzeichnis::name(Verzeichnis::nachNummer('030 1234593')) === 'Labor Beispiel', 'Nummer ohne Vorwahl mit der Ortsvorwahl');
+check(array_column(Verzeichnis::suchen('apotheke'), 'nachname') === ['Apotheke am Markt'] && Verzeichnis::suchen('apotheke', 30, 'patient') === [], 'Suche findet feste Nummern, nach Art getrennt');
+Verzeichnis::speichern($apo, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234590']], 'fest');
+check(count(Verzeichnis::eintrag($apo)['nummern']) === 1 && Verzeichnis::nachNummer('030 1234591') === null, 'feste Nummer geändert');
+wirft(fn() => Verzeichnis::speichern($apo, ['nachname' => 'X'], 'patient'), 'Art passt nicht', 'gibt es nicht');
+
+// ---- CSV aus T2med ----------------------------------------------------------------------------------------------------
+$kopf = 'Patientennummer;Anrede;Titel;Namensvorsatz;Namenszusatz;Vorname;Nachname;Geburtsdatum;Geburtsort;Geschlecht;Verstorben;Sterbedatum;"E-Mail";"Telefon (Privat)";"Telefon (Mobil)";"Telefon (Arbeit)";"Telefon (Sonstiges)";Hausarzt';
+$zeile = fn(string $nr, string $vor, string $nach, string $geb, string $privat = '', string $mobil = '', string $arbeit = '', string $tot = '', string $vorsatz = '', string $mail = 'test@example.org') =>
+    "$nr;;;$vorsatz;;$vor;\"$nach\";\"$geb\";;;;$tot;\"$mail\";\"$privat\";\"$mobil\";\"$arbeit\";;";
+$csv = fn(array $z) => "\xEF\xBB\xBF" . $kopf . "\n" . implode("\n", $z) . "\n";
+wirft(fn() => Verzeichnis::csvLesen("Name;Telefon\nA;1\n"), 'fremde Datei', 'Patientennummer');
+wirft(fn() => Verzeichnis::csvLesen("PK\x03\x04xx"), 'Excel-Datei', 'CSV');
+wirft(fn() => Verzeichnis::csvLesen("Patientennummer;Vorname;Nachname\n1;A;B\n"), 'ohne Telefonspalten', 'Telefonnummern');
+$l = Verzeichnis::csvLesen($csv([$zeile('4711', 'Max', 'Mustermann', '01.01.1970', '030 1234580', '0170 1234567'), $zeile('4712', 'Erika', 'Musterfrau; geb. "Beispiel"', '03.09.1978', '', '2345678901'),
+    $zeile('4713', 'Tom', 'Tot', '01.01.1930', '030 1', '', '', '01.02.2026'), $zeile('', 'Ohne', 'Nummer', ''), $zeile('4714', 'Anna', 'Berg', '21.01.1990', '', '', '', '', 'von')]));
+check(array_keys($l['zeilen']) === [4711, 4712, 4714] && $l['verstorben'] === 1 && $l['ohne_nummer'] === 1, 'CSV gelesen: ' . json_encode(array_keys($l['zeilen'])));
+check($l['zeilen'][4711]['geburt'] === '1970-01-01' && $l['zeilen'][4711]['nummern'] === [['original' => '030 1234580', 'art' => 'Privat'], ['original' => '0170 1234567', 'art' => 'Mobil']], 'Felder und Nummern mit Art');
+check($l['zeilen'][4712]['nachname'] === 'Musterfrau; geb. "Beispiel"' || str_contains($l['zeilen'][4712]['nachname'], 'Musterfrau'), 'Anführungszeichen');
+check($l['zeilen'][4712]['nummern'][0]['original'] === '2345678901', 'Nummer bleibt, wie sie in T2med steht (keine 0 ergänzt)');
+check($l['zeilen'][4714]['nachname'] === 'von Berg', 'Namensvorsatz');
+check($l['zeilen'][4711]['email'] === 'test@example.org', 'E-Mail-Adresse gelesen');
+$l2 = Verzeichnis::csvLesen($csv([$zeile('4715', 'Ida', 'Ohne', '01.01.1980', '030 1234589', '', '', '', '', 'keine-adresse'), $zeile('4716', 'Ben', 'Gross', '01.01.1981', '030 1234588', '', '', '', '', 'Ben.Gross@Example.org')]));
+check($l2['zeilen'][4715]['email'] === '' && $l2['zeilen'][4716]['email'] === 'ben.gross@example.org', 'ungültige E-Mail fällt weg, gültige klein geschrieben');
+$l3 = Verzeichnis::csvLesen("Patientennummer;Vorname;Nachname;E-Mail-Adresse;Telefon (Privat)\n4717;Lea;Probe;lea@example.org;030 1234587\n");
+check($l3['zeilen'][4717]['email'] === 'lea@example.org', 'Spalte „E-Mail-Adresse“');
+$win = mb_convert_encoding($kopf . "\n" . $zeile('4720', 'Jürgen', 'Groß', '02.02.1960', '030 1234599') . "\n", 'Windows-1252', 'UTF-8');
+check(Verzeichnis::csvLesen($win)['zeilen'][4720]['vorname'] === 'Jürgen', 'Windows-Zeichensatz (aus Excel gespeichert)');
+
+// ---- Erstes Einlesen: alte Einträge werden abgeglichen, neue ergänzt, fehlende bleiben --------------------------------
+wirft(fn() => Verzeichnis::abgleich(), 'ohne Datei', 'keine Liste');
+$erste = $csv([$zeile('4711', 'Max', 'Mustermann', '01.01.1970', '030 1234580', '0170 1234567'), $zeile('4712', 'Erika', 'Musterfrau', '03.09.1978', '', '2345678901'), $zeile('4714', 'Anna', 'Berg', '21.01.1990')]);
+check(Verzeichnis::importAblegen($erste) === 3 && Verzeichnis::importOffen() && (fileperms("$dir/import.json") & 0777) === 0600 && !is_file("$dir/import.csv"), 'Liste gelesen, Datei gelöscht, Stand 0600');
+$v = Verzeichnis::abgleich();
+check([$v['neu'], $v['gleich'], $v['geaendert'], $v['abweichend'], $v['fehlen'], $v['ohne_telefon'], $v['unklar']] === [2, 0, 1, 0, 1, 1, 1], 'Vorschau: ' . json_encode($v));
+check($v['fehlende'][0]['nachname'] === 'Probe' && Verzeichnis::stand()['patienten'] === 2, 'Vorschau ändert nichts');
+$v = Verzeichnis::abgleich(true);
+check(Verzeichnis::stand()['patienten'] === 4 && Verzeichnis::stand()['fest'] === 2 && !Verzeichnis::importOffen() && Verzeichnis::stand()['zeit'] > 1, 'eingelesen, feste Nummern unberührt, Datei gelöscht');
+check(Verzeichnis::nachNummer('0170 1234567')['nummer'] === '4711' && Verzeichnis::eintrag(1)['id'] === 'fhir-1', 'bestehender Eintrag ergänzt, nicht doppelt');
+check(Verzeichnis::nachNummer('030 1234582')['nachname'] === 'Probe', 'fehlender Patient bleibt');
+check(Verzeichnis::suchen('berg')[0]['email'] === 'test@example.org' && Verzeichnis::eintrag((int)Verzeichnis::nachNummer('0170 1234567')['rid'])['email'] === 'test@example.org', 'E-Mail-Adresse im Telefonbuch gespeichert');
+
+// ---- Von Hand ändern, erneut einlesen ---------------------------------------------------------------------------------
+$max = (int)Verzeichnis::nachNummer('0170 1234567')['rid'];
+Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.01.1970', 'tel' => ['030 1234580', '0170 1234567', '0171 1234500'], 'tel_art' => ['Privat', 'Mobil', 'Tochter']], 'patient');
+$e = Verzeichnis::eintrag($max);
+check((int)$e['hand'] === 1 && $e['nummer'] === '4711' && count($e['nummern']) === 3, 'von Hand geändert, Patientennummer aus T2med bleibt');
+wirft(fn() => Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1.13.1970'], 'patient'), 'falsches Datum', 'TT.MM.JJJJ');
+wirft(fn() => Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'email' => 'kein@'], 'patient'), 'falsche E-Mail', 'E-Mail');
+$neu = Verzeichnis::speichern(0, ['vorname' => 'Nora', 'nachname' => 'Neu', 'geburt' => '02.02.2001', 'nummer' => '', 'email' => 'nora@example.org', 'tel' => ['0172 1234571']], 'patient');
+check(Verzeichnis::eintrag($neu)['email'] === 'nora@example.org', 'E-Mail von Hand eingetragen');
+wirft(fn() => Verzeichnis::speichern(0, ['vorname' => 'Doppelt', 'nachname' => 'Nummer', 'nummer' => '4712'], 'patient'), 'Patientennummer doppelt', 'gibt es schon');
+// T2med unverändert: keine Rückfrage, eigene Nummer bleibt
+Verzeichnis::importAblegen($erste);
+$v = Verzeichnis::abgleich(true);
+check([$v['neu'], $v['gleich'], $v['geaendert'], $v['abweichend']] === [0, 3, 0, 0] && count(Verzeichnis::eintrag($max)['nummern']) === 3, 'gleiche Liste noch einmal: nichts zu fragen: ' . json_encode($v));
+check(Verzeichnis::eintrag($neu) !== null && Verzeichnis::eintrag($neu)['quelle'] === 'hand', 'von Hand angelegter Patient bleibt');
+// Patientenwahl der anderen Module: nur Patienten, nur Nummer/Namen/Geburtsdatum, alle Wörter müssen passen
+$w = Verzeichnis::patientWahl('mustermann');
+check(count($w) === 1 && $w[0]['nachname'] === 'Mustermann' && array_keys($w[0]) === ['nummer', 'vorname', 'nachname', 'geburt'], 'Patientenwahl nach Name ohne Telefonnummern: ' . json_encode($w));
+$w = Verzeichnis::patientWahl('Neu 02.02.2001');
+check(count($w) === 1 && $w[0]['vorname'] === 'Nora' && $w[0]['geburt'] === '2001-02-02', 'Patientenwahl nach Name und Geburtsdatum');
+check(Verzeichnis::patientWahl('Neu 03.02.2001') === [] && Verzeichnis::patientWahl('Apotheke') === [] && Verzeichnis::patientWahl('x') === [], 'Patientenwahl: falsches Datum, feste Nummern und zu kurze Wörter finden nichts');
+$nr = (string)Verzeichnis::eintrag($max)['nummer'];
+check($nr !== '' && count(Verzeichnis::patientWahl($nr)) === 1 && count(Verzeichnis::patientWahl('0' . $nr)) === 1, 'Patientenwahl nach Patientennummer, auch mit führender Null');
+$np = Verzeichnis::nachPatientennummer('00' . $nr);
+check($np !== null && $np['nachname'] === 'Mustermann' && count($np['telefone']) === 3 && Verzeichnis::nachPatientennummer('99999') === null && Verzeichnis::nachPatientennummer('1a') === null,
+    'SMS-Seite: Patient mit Telefonnummern nach Patientennummer');
+// T2med ändert denselben Patienten: abweichend
+$zweite = $csv([$zeile('4711', 'Max', 'Mustermann', '01.01.1970', '030 1234580', '0170 1234570'), $zeile('4712', 'Erika', 'Musterfrau-Beispiel', '03.09.1978', '', '2345678901'), $zeile('4714', 'Anna', 'Berg', '21.01.1990')]);
+Verzeichnis::importAblegen($zweite);
+$v = Verzeichnis::abgleich();
+check([$v['geaendert'], $v['abweichend'], $v['gleich']] === [1, 1, 1] && $v['beispiele'][0]['hier']['telefone'][2] === '0171 1234500' && $v['beispiele'][0]['t2med']['telefone'][1] === '0170 1234570', 'abweichend erkannt: ' . json_encode($v));
+wirft(fn() => Verzeichnis::abgleich(true, 'irgendwas'), 'unbekannte Wahl', 'Bitte wählen');
+// verwerfen: eigene Fassung bleibt, T2med-Änderung der anderen kommt trotzdem; danach keine erneute Rückfrage
+Verzeichnis::abgleich(true, 'hand');
+check(array_column(Verzeichnis::eintrag($max)['nummern'], 'original') === ['030 1234580', '0170 1234567', '0171 1234500'] && Verzeichnis::nachNummer('2345678901') === null, 'verwerfen: eigene Nummern bleiben');
+check(Verzeichnis::suchen('musterfrau-beispiel')[0]['nummer'] === '4712', 'nicht von Hand geänderte Einträge folgen T2med');
+Verzeichnis::importAblegen($zweite);
+check(Verzeichnis::abgleich()['abweichend'] === 0, 'dieselbe Fassung aus T2med wird nicht noch einmal gefragt');
+// zusammenführen
+$dritte = $csv([$zeile('4711', 'Maximilian', 'Mustermann', '01.01.1970', '030 1234580', '0170 1234571'), $zeile('4712', 'Erika', 'Musterfrau-Beispiel', '03.09.1978', '', '2345678901')]);
+Verzeichnis::importAblegen($dritte);
+$v = Verzeichnis::abgleich(true, 'beide');
+$e = Verzeichnis::eintrag($max);
+check($e['vorname'] === 'Maximilian' && array_column($e['nummern'], 'original') === ['030 1234580', '0170 1234571', '0170 1234567', '0171 1234500'] && (int)$e['hand'] === 1 && $e['email'] === 'test@example.org', 'zusammenführen: Name und E-Mail aus T2med, Nummern beider Seiten: ' . json_encode($e));
+check($v['fehlen'] === 2 && Verzeichnis::suchen('berg') !== [], 'fehlende bleiben ohne Haken');
+// übernehmen + Fehlende entfernen
+$vierte = $csv([$zeile('4711', 'Max', 'Mustermann', '01.01.1970', '030 1234580'), $zeile('4712', 'Erika', 'Musterfrau-Beispiel', '03.09.1978', '', '2345678901')]);
+Verzeichnis::importAblegen($vierte);
+$v = Verzeichnis::abgleich(true, 't2med', true);
+$e = Verzeichnis::eintrag($max);
+check($v['abweichend'] === 1 && array_column($e['nummern'], 'original') === ['030 1234580'] && (int)$e['hand'] === 0, 'übernehmen: T2med gilt');
+check(Verzeichnis::suchen('berg') === [] && Verzeichnis::suchen('probe') === [] && Verzeichnis::eintrag($neu) !== null && Verzeichnis::stand()['fest'] === 2, 'Fehlende entfernt; Handeinträge und feste Nummern bleiben');
+// Frist
+Verzeichnis::importAblegen($vierte);
+check(!Verzeichnis::importOffen(time() + Verzeichnis::IMPORT_FRIST + 5) && !is_file("$dir/import.json"), 'liegengebliebene Liste wird gelöscht');
+// ---- Hochladen in Teilen ----------------------------------------------------------------------------------------------
+wirft(fn() => Verzeichnis::importTeil('', 0, 0), 'leere Datei', 'leer');
+wirft(fn() => Verzeichnis::importTeil('x', 0, Verzeichnis::IMPORT_MAX + 1), 'zu groß', 'zu groß');
+wirft(fn() => Verzeichnis::importTeil("PK\x03\x04xx", 0, 6), 'Excel-Datei wird beim ersten Teil erkannt', 'CSV');
+wirft(fn() => Verzeichnis::importTeil("Name;Telefon\nA;1\n", 0, 500), 'fremde Datei wird beim ersten Teil erkannt', 'Patientennummer');
+wirft(fn() => Verzeichnis::importLesen(), 'Lesen ohne Liste', 'keine Liste');
+$halb = intdiv(strlen($vierte), 2);
+$r = Verzeichnis::importTeil(substr($vierte, 0, $halb), 0, strlen($vierte));
+check($r === ['phase' => 'hochladen', 'da' => $halb] && !Verzeichnis::importOffen(), 'erster Teil angenommen, noch nichts zu entscheiden');
+wirft(fn() => Verzeichnis::importLesen(), 'Lesen vor dem letzten Teil', 'keine Liste');
+wirft(fn() => Verzeichnis::importTeil(substr($vierte, $halb), $halb + 1, strlen($vierte)), 'Teil an falscher Stelle', 'durcheinander');
+$r = Verzeichnis::importTeil(substr($vierte, $halb), $halb, strlen($vierte));
+check($r['phase'] === 'lesen' && (fileperms("$dir/import.csv") & 0777) === 0600, 'letzter Teil: Datei vollständig (0600)');
+check(Verzeichnis::importLesen()['phase'] === 'vergleich' && !is_file("$dir/import.csv") && !Verzeichnis::importOffen(), 'gelesen: Datei gelöscht, Vergleich steht noch aus');
+check(Verzeichnis::importLesen()['phase'] === 'bereit' && Verzeichnis::importOffen() && Verzeichnis::abgleich()['zeilen'] === 2, 'Vergleich gerechnet');
+// Der vorgerechnete Vergleich gilt nur, bis sich am Telefonbuch etwas ändert.
+check(Verzeichnis::abgleich()['abweichend'] === 0, 'Vergleich: nichts abweichend');
+Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.01.1970', 'tel' => ['030 1234580', '0171 1234500']], 'patient');
+Verzeichnis::importAbbrechen();
+$fuenfte = $csv([$zeile('4711', 'Max', 'Mustermann', '01.01.1970', '030 1234581')]);
+Verzeichnis::importAblegen($fuenfte);
+check(Verzeichnis::abgleich()['abweichend'] === 1, 'abweichend');
+Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.01.1970', 'email' => 'test@example.org', 'tel' => ['030 1234581']], 'patient');
+check(Verzeichnis::abgleich()['abweichend'] === 0 && Verzeichnis::abgleich()['gleich'] === 1, 'nach einer Änderung von Hand wird neu verglichen');
+Verzeichnis::importAbbrechen();
+check(!Verzeichnis::importOffen() && !is_file("$dir/import.json"), 'abgebrochen');
+
+// ---- Große Liste: 80 000 erfundene Patienten im Spaltenformat der T2med-Patientensuche --------------------------------
+$gross = static function (int $n, int $geaendert = 0): string {
+    $vor = ['Max', 'Erika', 'Jürgen', 'Anna', 'Paul', 'Carla', 'Björn', 'Zoë'];
+    $nach = ['Mustermann', 'Musterfrau', 'Beispiel', 'Probe', 'Groß', 'Müller-Beispiel', 'Test'];
+    $o = "\xEF\xBB\xBF" . 'Patientennummer;Anrede;Titel;Namensvorsatz;Namenszusatz;Vorname;Nachname;Geburtsdatum;Geburtsort;Geschlecht;Staatsangehörigkeit;Geburtsname;Verstorben;Sterbedatum;Straße;Hausnummer;Zusatz;PLZ;Ort;Ländercode;Hinweis;'
+        . 'Postfach;Postfach-PLZ;Postfach-Ort;Postfach-Ländercode;"E-Mail";"Bevorzugter Benachrichtigungsweg";"Benachrichtigung erlaubt";"Telefon (Privat)";"Telefon (Mobil)";"Telefon (Arbeit)";"Telefon (Sonstiges)";Hausarzt;Chroniker' . "\r\n";
+    for ($i = 1; $i <= $n; $i++) {
+        $o .= sprintf("%d;Herr;;%s;;%s;\"%s\";\"%02d.%02d.%04d\";\"Musterstadt\";M;D;;%s;;\"Beispielweg\";\"%d\";;\"12345\";\"Musterstadt\";D;\"Hinweis; mit \"\"Zeichen\"\" und\nZeilenumbruch\";;;;;\"patient%d@example.org\";;Ja;\"%s\";\"%s\";;;\"Dr. med. Erika Beispiel\";Nein\r\n",
+            $i, $i % 50 === 0 ? 'von' : '', $vor[$i % 8], $nach[$i % 7], $i % 28 + 1, $i % 12 + 1, 1930 + $i % 90, $i % 400 === 0 ? 'Ja' : 'Nein', $i % 200, $i,
+            $i % 3 === 0 ? sprintf('030 %07d', 1000000 + $i) : '', $i % 7 === 0 ? '' : sprintf('0170 %07d', $i + ($i <= $geaendert ? 5000000 : 0)));
+    }
+    return $o;
+};
+$hoch = static function (string $bytes): array {
+    $schritte = 0;
+    for ($von = 0, $g = strlen($bytes); $von < $g; $von += Verzeichnis::TEIL_MAX) Verzeichnis::importTeil(substr($bytes, $von, Verzeichnis::TEIL_MAX), $von, $g);
+    do { $r = Verzeichnis::importLesen(0.3); $schritte++; check($schritte < 2000, 'Lesen kommt nicht voran'); } while ($r['phase'] !== 'bereit');
+    return $r + ['schritte' => $schritte];
+};
+Verzeichnis::loeschen();
+$liste = $gross(80000);
+check(strlen($liste) > 8_000_000, 'Liste größer als eine einzelne Anfrage an ein Modul (8 MB)');
+$start = microtime(true);
+$r = $hoch($liste);
+unset($liste);
+check($r['patienten'] === 79800 && $r['schritte'] >= 3, 'große Liste in mehreren Schritten gelesen: ' . json_encode($r));
+$v = Verzeichnis::abgleich();
+check([$v['zeilen'], $v['neu'], $v['gleich'], $v['verstorben'], $v['fehlen']] === [79800, 79800, 0, 200, 0], 'große Liste: Vorschau ' . json_encode(array_diff_key($v, ['beispiele' => 1, 'fehlende' => 1])));
+Verzeichnis::abgleich(true);
+check(Verzeichnis::stand()['patienten'] === 79800 && Verzeichnis::stand()['fest'] === 2, 'große Liste eingelesen, feste Nummern bleiben');
+check(Verzeichnis::nachNummer('0170 0000010')['nummer'] === '10' && Verzeichnis::nachNummer('030 1079998')['nummer'] === '79998' && Verzeichnis::eintrag((int)Verzeichnis::nachNummer('0170 0000050')['rid'])['nachname'] === 'von Musterfrau', 'Anrufer aus der großen Liste');
+// Zweite Fassung: 3000 Patienten mit neuer Mobilnummer, die letzten 500 fehlen.
+$r = $hoch($gross(79500, 3000));
+$v = Verzeichnis::abgleich(true, 't2med', true);
+check($v['neu'] === 0 && $v['geaendert'] === 2566 && $v['gleich'] === 79500 - 198 - 2566 && $v['fehlen'] === 498, 'große Liste erneut: ' . json_encode(array_diff_key($v, ['beispiele' => 1, 'fehlende' => 1])));
+check(Verzeichnis::stand()['patienten'] === 79302 && Verzeichnis::nachNummer('0170 5000010')['nummer'] === '10' && Verzeichnis::nachNummer('0170 0000010') === null && Verzeichnis::nachNummer('0170 0079999') === null, 'Änderungen übernommen, Fehlende entfernt');
+$dauer = microtime(true) - $start;
+check($dauer < 100, sprintf('große Liste dauert zu lange: %.1f s', $dauer));
+check(memory_get_peak_usage(true) < 200 * 1048576, 'Speicher: ' . intdiv(memory_get_peak_usage(true), 1048576) . ' MB');
+
+// Löschen
+Verzeichnis::entfernen($lab);
+check(Verzeichnis::eintrag($lab) === null && Verzeichnis::nachNummer('030 1234593') === null, 'Eintrag gelöscht');
+Verzeichnis::loeschen();
+check(Verzeichnis::stand()['patienten'] === 0 && Verzeichnis::stand()['fest'] === 1, '„Patienten löschen“ lässt feste Nummern stehen');
+
+// ---- Kontakt, Wünsche, Patientennummer aus T2med -----------------------------------------------------------------------------
+$t2 = Verzeichnis::speichern(0, ['vorname' => 'Lena', 'nachname' => 'Beispiel', 'geburt' => '04.05.1966', 'nummer' => '5001', 'tel' => ['030 1234570']], 'patient', 'Carla');
+Verzeichnis::importAblegen($csv([$zeile('5001', 'Lena', 'Beispiel', '04.05.1966', '030 1234570', '0170 7654321')]));
+Verzeichnis::abgleich(true, 't2med');
+$e = Verzeichnis::eintrag($t2);
+check($e['quelle'] === 't2med' && Verzeichnis::handyVon($e) === '+491707654321', 'Handy aus den Telefonnummern erkannt: ' . Verzeichnis::handyVon($e));
+wirft(fn() => Verzeichnis::speichern($t2, ['vorname' => 'Lena', 'nachname' => 'Beispiel', 'nummer' => '5002'], 'patient'), 'Nummer aus T2med ohne Bestätigung', 'Warnung bestätigen');
+wirft(fn() => Verzeichnis::speichern($t2, ['vorname' => 'Lena', 'nachname' => 'Beispiel', 'handy' => '030 1234570'], 'patient'), 'Festnetz als Handy', 'keine Handynummer');
+wirft(fn() => Verzeichnis::speichern($t2, ['vorname' => 'Lena', 'nachname' => 'Beispiel', 'rechnung' => 'fax'], 'patient'), 'unbekannter Wunsch', 'Ungültig');
+Verzeichnis::speichern($t2, ['vorname' => 'Lena', 'nachname' => 'Beispiel', 'geburt' => '04.05.1966', 'nummer' => '5002', 'nummer_aendern' => '1', 'handy' => '0170 7654321', 'rechnung' => 'mail', 'dokumente' => 'mail', 'passwort' => 'sms',
+    'tel' => ['030 1234570']], 'patient', 'Carla');
+$e = Verzeichnis::eintrag($t2);
+check($e['nummer'] === '5002' && $e['handy'] === '+491707654321' && $e['rechnung'] === 'mail' && $e['dokumente'] === 'mail' && $e['passwort'] === 'sms', 'Nummer nach Bestätigung, Handy, Wünsche: ' . json_encode($e));
+check(Verzeichnis::herkunft($e)['handy'][0] === 'hand' && Verzeichnis::herkunft($e)['wunsch'][0] === 'hand', 'Herkunft von Hand');
+$vl = Verzeichnis::verlauf($t2);
+check(count($vl) >= 1 && $vl[0]['wer'] === 'Carla' && str_contains($vl[0]['text'], 'Patientennummer') && !str_contains(json_encode($vl), '7654321') && !str_contains(json_encode($vl), '5002'), 'Verlauf ohne Werte: ' . json_encode($vl));
+check(count(Verzeichnis::liste('patient', '', '', 200, 'wunsch')) === 1 && Verzeichnis::zahlen()['wunsch'] === 1, 'Filter E-Mail-Wunsch');
+
+// ---- Einwilligung -------------------------------------------------------------------------------------------------------------
+check(!Verzeichnis::ohneRueckfrage($e), 'ohne Einwilligung nur mit Rückfrage');
+Verzeichnis::einwilligungSetzen($t2, 'ja', 'muendlich', 'Carla');
+$e = Verzeichnis::eintrag($t2);
+check($e['einw'] === 'ja' && $e['einw_quelle'] === 'muendlich' && $e['einw_wer'] === 'Carla' && !Verzeichnis::ohneRueckfrage($e), 'mündlich: vermerkt, aber weiter mit Rückfrage');
+wirft(fn() => Verzeichnis::einwilligungSetzen($t2, 'vielleicht', 'hand', 'Carla'), 'falscher Stand', 'Ungültig');
+
+// ---- Meldungen der Module (Besitzer der Datei = Modul) --------------------------------------------------------------------------
+$m = fn(array $x) => ['format' => 1, 'patient' => ['nummer' => '', 'vorname' => 'Lena', 'nachname' => 'Beispiel', 'geburtsdatum' => '1966-05-04']] + $x;
+check(Verzeichnis::melden($m(['einwilligung' => 'geschickt']), 'fragebogen') === 'gleich' && Verzeichnis::eintrag($t2)['einw_quelle'] === 'muendlich', '„geschickt“ lässt eine mündliche Zustimmung stehen');
+check(Verzeichnis::melden($m(['einwilligung' => 'ja', 'email' => 'Lena.Beispiel@Example.org', 'rechnung' => 'postdup', 'wer' => 'Patient']), 'fragebogen') === 'ok', 'Einwilligung aus dem Fragebogen');
+$e = Verzeichnis::eintrag($t2);
+check(Verzeichnis::ohneRueckfrage($e) && $e['email'] === 'lena.beispiel@example.org' && $e['rechnung'] === 'postdup' && Verzeichnis::herkunft($e)['email'][0] === 'fragebogen', 'schriftlich: ohne Rückfrage, E-Mail und Wunsch übernommen: ' . json_encode($e));
+check(Verzeichnis::melden($m(['einwilligung' => 'geschickt']), 'fragebogen') === 'gleich' && Verzeichnis::eintrag($t2)['einw'] === 'ja', '„geschickt“ überschreibt keine Einwilligung');
+check(Verzeichnis::melden($m(['einwilligung' => 'ja', 'einw_quelle' => 'muendlich']), 'dokumente') === 'gleich' && Verzeichnis::eintrag($t2)['einw_quelle'] === 'fragebogen', 'mündlich überschreibt keine schriftliche');
+check(Verzeichnis::melden($m(['einwilligung' => 'ja']), 'kasse') === 'gleich' && Verzeichnis::eintrag($t2)['einw_quelle'] === 'fragebogen', 'andere Module setzen keine schriftliche Einwilligung');
+check(Verzeichnis::melden(['format' => 1, 'patient' => ['nummer' => '005002'], 'handy' => '0171 1112223'], 'kasse') === 'ok' && Verzeichnis::eintrag($t2)['handy'] === '+491711112223', 'nach Patientennummer mit Nullen');
+check(Verzeichnis::melden(['format' => 1, 'patient' => ['vorname' => 'Dr. Lena', 'nachname' => 'Beispiel', 'geburtsdatum' => '04.05.1966'], 'dokumente' => 'nein'], 'signatur') === 'ok'
+    && Verzeichnis::eintrag($t2)['dokumente'] === 'nein', 'nach Name mit Titel und Geburtsdatum');
+check(Verzeichnis::melden(['format' => 1, 'patient' => ['vorname' => 'Ole', 'nachname' => 'Neumann', 'geburtsdatum' => '1999-09-09'], 'email' => 'ole@example.org'], 'kasse') === 'unbekannt', 'unbekannt ohne anlegen');
+check(Verzeichnis::melden(['format' => 1, 'patient' => ['vorname' => 'Ole', 'nachname' => 'Neumann', 'geburtsdatum' => '1999-09-09'], 'email' => 'ole@example.org', 'anlegen' => true], 'kasse') === 'neu'
+    && Verzeichnis::suchen('neumann')[0]['email'] === 'ole@example.org', 'mit anlegen: neuer Patient');
+check(Verzeichnis::melden(['format' => 2], 'kasse') === 'format' && Verzeichnis::melden(['format' => 1, 'patient' => ['nummer' => '12a']], 'kasse') === 'nummer', 'falsches Format');
+// über den Ordner
+Verzeichnis::$besitzerVon = fn(string $d) => str_starts_with(basename($d), 'k-') ? 'kasse' : 'fremd';
+file_put_contents(Verzeichnis::$meldungen . '/k-1.json', json_encode(['format' => 1, 'patient' => ['nummer' => '5002'], 'passwort' => 'geb']));
+file_put_contents(Verzeichnis::$meldungen . '/x-1.json', json_encode(['format' => 1, 'patient' => ['nummer' => '5002'], 'passwort' => 'sms']));
+file_put_contents(Verzeichnis::$meldungen . '/k-2.json', 'kein json');
+$erg = Verzeichnis::meldungen(['kasse']);
+check($erg === ['ok' => 1, 'fremd' => 1, 'format' => 1] || ($erg['ok'] ?? 0) === 1 && ($erg['fremd'] ?? 0) === 1 && ($erg['format'] ?? 0) === 1, 'Meldungen: ' . json_encode($erg));
+check(Verzeichnis::eintrag($t2)['passwort'] === 'geb' && glob(Verzeichnis::$meldungen . '/*') === [], 'nur erlaubte Module, alle Dateien gelöscht');
+Verzeichnis::$besitzerVon = null;
+Verzeichnis::entfernen($t2);
+check(Verzeichnis::verlauf($t2) === [], 'Verlauf mit dem Eintrag gelöscht');
+
+// ---- Seite Praxis → Patienten mit Recht „core:patienten“ (MFA) ---------------------------------------------------------------
+$env = new Env();
+check(in_array('core:patienten', (new Groups($env->db, $env->modules))->get('MFA')['rechte'], true), 'MFA ohne Recht Patienten');
+[$cid] = $env->user('carla');
+$env->users->setRoles($cid, ['MFA']);
+$b = new Browser($env);
+$b->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+$b->get('/konto');
+$p = $b->get('/verwaltung/patienten');
+check($p->status === 200 && str_contains($p->body, 'href="/verwaltung/patienten"') && str_contains($p->body, 'data-verzeichnis="1"') && str_contains($p->body, 'Liste einlesen'), 'MFA: Seite ' . $p->status);
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patient', 'rid' => '0', 'vorname' => 'Mia', 'nachname' => 'Muster', 'geburt' => '01.02.2003', 'nummer' => '6001',
+    'email' => 'mia@example.org', 'rechnung' => 'mail', 'tel' => ['0170 2223334'], 'tel_art' => ['Mobil']]);
+check($r->status === 303 && preg_match('/id=(\d+)/', (string)$r->header('Location'), $x) === 1, 'Patient anlegen: ' . $r->status . ' ' . substr($r->body, 0, 300));
+$mia = (int)$x[1];
+$p = $b->follow();
+check(str_contains($p->body, 'Mia Muster') && str_contains($p->body, 'Einwilligung in den Versand') && str_contains($p->body, 'Mündlich zugestimmt') && str_contains($p->body, 'Gespeichert.'), 'Patient angezeigt');
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$mia, 'stand' => 'ja', 'quelle' => 'muendlich']);
+check($r->status === 303 && Verzeichnis::eintrag($mia)['einw_wer'] === 'Carla' && str_contains($b->follow()->body, 'vor jedem Versand per E-Mail kommt eine Warnung'), 'mündlich vermerkt mit Namen');
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patient', 'rid' => (string)$mia, 'vorname' => 'Mia', 'nachname' => 'Muster', 'geburt' => '31.02.2003']);
+check($r->status === 422 && str_contains($r->body, 'TT.MM.JJJJ') && str_contains($r->body, 'Mia Muster'), 'Fehler bleibt auf der Seite: ' . $r->status);
+$j = json_decode($b->get('/patienten/wahl?q=muster')->body, true);
+check($j['ok'] === true && $j['verzeichnis'] === true && $j['treffer'][0]['nummer'] === '6001' && !str_contains(json_encode($j), '2223334'), 'Patientenwahl der Module ohne Telefonnummern: ' . json_encode($j));
+// Liste einlesen über die Seite (roh in Teilen, CSRF im Kopf)
+$liste = $csv([$zeile('6001', 'Mia', 'Muster', '01.02.2003', '', '0170 2223334'), $zeile('6002', 'Tom', 'Muster', '05.06.2007', '030 1234555')]);
+$t = $b->req('POST', '/verwaltung/patienten/einlesen?von=0&gesamt=' . strlen($liste), [], ['x-praxisherz-csrf' => $b->csrf, 'content-type' => 'application/octet-stream']);
+check($t->status === 422, 'ohne Körper abgelehnt: ' . $t->status);
+check(($b->req('POST', '/verwaltung/patienten/einlesen?von=0&gesamt=5', [], ['content-type' => 'application/octet-stream']))->status === 403, 'ohne CSRF abgelehnt');
+Verzeichnis::importAbbrechen();
+Verzeichnis::importTeil($liste, 0, strlen($liste));
+$l = json_decode($b->req('POST', '/verwaltung/patienten/einlesen/lesen', [], ['x-praxisherz-csrf' => $b->csrf])->body, true);
+check($l['ok'] === true && $l['phase'] === 'vergleich', 'lesen: ' . json_encode($l));
+$b->req('POST', '/verwaltung/patienten/einlesen/lesen', [], ['x-praxisherz-csrf' => $b->csrf]);
+$p = $b->get('/verwaltung/patienten?ansicht=pruefen');
+check(str_contains($p->body, 'Noch ist nichts geändert') && str_contains($p->body, 'value="import-anwenden"'), 'Vorschau');
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'import-anwenden', 'wahl' => 't2med']);
+check($r->status === 303 && Verzeichnis::eintrag($mia)['quelle'] === 't2med' && Verzeichnis::suchen('tom')[0]['nummer'] === '6002', 'eingelesen über die Seite');
+$p = $b->get('/verwaltung/patienten?id=' . $mia);
+check(str_contains($p->body, 'data-vz-nr') && str_contains($p->body, 'name="nummer_aendern"'), 'Nummer aus T2med nur nach Warnung');
+check($b->post('/verwaltung/patienten', ['aktion' => 'alle-loeschen'])->status === 403 && Verzeichnis::stand()['patienten'] > 0, 'alle löschen nur Admin');
+// ohne Recht
+[$did] = $env->user('dora');
+$env->users->setRoles($did, ['MFA']);
+$env->users->setBasisRechte($did, []);
+$d = new Browser($env);
+$d->post('/anmelden', ['login' => 'dora', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+$d->get('/konto');
+check($d->get('/verwaltung/patienten')->status === 403 && $d->get('/patienten/wahl?q=muster')->status === 403 && !str_contains($d->get('/konto')->body, 'data-verzeichnis'), 'ohne Recht kein Zugriff');
+
+// ---- Modulhilfe PraxisherzPatienten: nur lesen, Änderungen als Meldung ---------------------------------------------------------
+require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
+$ord = Verzeichnis::$ordner;
+PraxisherzPatienten::$ordner = $ord;
+PraxisherzPatienten::$meldungen = Verzeichnis::$meldungen;
+@mkdir(Verzeichnis::$meldungen, 0770, true);
+check(PraxisherzPatienten::verzeichnis() === Verzeichnis::class && Verzeichnis::$nurLesen, 'Modul liest nur');
+$tom = PraxisherzPatienten::finden('', 'Tom', 'Muster', '2007-06-05');
+check($tom !== null && $tom['nummer'] === '6002' && PraxisherzPatienten::finden('6001')['vorname'] === 'Mia', 'Modul findet nach Name/Geburtsdatum und Nummer');
+try { Verzeichnis::speichern((int)$tom['rid'], ['nachname' => 'X'], 'patient'); check(false, 'Modul schreibt'); } catch (LogicException) {}
+check(PraxisherzPatienten::melden(['patient' => ['nummer' => '6002'], 'handy' => '0170 9998887', 'wer' => 'Carla']) && count(glob(Verzeichnis::$meldungen . '/*.json')) === 1, 'Meldung abgelegt');
+Verzeichnis::$nurLesen = false; Verzeichnis::zuruecksetzen();
+Verzeichnis::$besitzerVon = fn() => 'kasse';
+check(Verzeichnis::meldungen(['kasse']) === ['ok' => 1] && Verzeichnis::eintrag((int)$tom['rid'])['handy'] === '+491709998887', 'Basis übernimmt die Meldung des Moduls');
+check(str_contains(Verzeichnis::verlauf((int)$tom['rid'])[0]['wer'], 'Carla (kasse)'), 'Verlauf nennt Person und Modul');
+PraxisherzPatienten::$ordner = $dir . '/fehlt';
+check(PraxisherzPatienten::verzeichnis() === null && PraxisherzPatienten::finden('6002') === null, 'ohne Verzeichnis: null');
+// Datenbank 8: Gruppen und Einzelrechte, die das Telefonbuch im Telefon durchsuchen durften, bekommen „core:patienten“ (einmal).
+$env = new Env();
+$env->db->store(Groups::KEY, json_encode(['MFA' => ['admin' => [], 'rechte' => ['telefon:patienten', 'kasse:kassieren']], 'Empfang' => ['admin' => [], 'rechte' => ['core:zeiten']]]));
+[$u] = $env->user('ute');
+$env->db->query("INSERT INTO user_overrides(user_id,perm,allow) VALUES(?, 'telefon:telefonbuch', 1)", [$u]);
+$env->db->query('PRAGMA user_version=7');
+$env->db->migrate();
+$g = json_decode((string)$env->db->setting(Groups::KEY), true);
+check(in_array('core:patienten', $g['MFA']['rechte'], true) && !in_array('core:patienten', $g['Empfang']['rechte'], true), 'Gruppe mit Telefonbuch-Recht bekommt Patienten: ' . json_encode($g));
+check((int)($env->db->one("SELECT allow FROM user_overrides WHERE user_id=? AND perm='core:patienten'", [$u])['allow'] ?? 0) === 1, 'Einzelrecht übernommen');
+check((int)$env->db->query('PRAGMA user_version')->fetchColumn() === Praxisherz\Core\Database::VERSION, 'Version 8');
+echo "patienten ok\n";

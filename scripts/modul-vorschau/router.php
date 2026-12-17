@@ -34,6 +34,7 @@ putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_TASKS_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_ASTERISK=' . $root . '/scripts/modul-vorschau/asterisk-vorschau');   // Ersatz: meldet eine laufende Anlage (erfunden)
 putenv('PRAXISHERZ_PROGRAMM=' . $root . '/modules/telefon');
+putenv('PRAXISHERZ_PATIENTEN_ORDNER=' . $daten . '/patienten');      // Patientenverzeichnis der Basis (Telefonbuch), angelegt von init-fax-telefon.php
 if ($modul === 'telefon') {
     require_once $root . '/core/php/modul/Praxisherz.php';
     $GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');

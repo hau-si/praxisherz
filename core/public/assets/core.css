@@ -983,3 +983,48 @@ img.praxis-logo { max-width: 320px; max-height: 110px; border: 1px solid var(--g
 input[type="file"] { font: inherit; font-size: 14px; color: var(--grau-9); }
 input[type="file"]::file-selector-button { font: inherit; font-size: 14px; font-weight: 650; border: 0; border-radius: 10px; padding: 8px 14px; margin-right: 10px; background: var(--soft); color: var(--gruen-9); cursor: pointer; }
 input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }
+
+/* Praxis → Patienten (Verzeichnis der Basis, Entwurf A: Liste links, Eintrag rechts) */
+.vz { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
+.vz-liste { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.vz-suche input { width: 100%; }
+.vz-zeilen { display: flex; flex-direction: column; gap: 2px; max-height: 70vh; overflow-y: auto; }
+.vz-zeile { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 8px; color: inherit; text-decoration: none; border-left: 4px solid transparent; }
+.vz-zeile:hover { background: var(--grau-2); }
+.vz-zeile.an { background: var(--gruen-2); border-left-color: var(--teal); }
+.vz-z1, .vz-z2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.vz-z1 small, .vz-z2 small { color: var(--muted); }
+.vz-marken { display: flex; gap: 4px; align-items: center; color: var(--muted); }
+.vz-marken .ico { width: 14px; height: 14px; }
+.vz-mehr { font-size: 13px; padding: 6px 10px; }
+.vz-rechts { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.vz-rechts > .card { margin: 0; }
+.vz-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.vz-form h4 { margin: 16px 0 6px; }
+.vz-her { display: block; margin: -8px 0 10px; color: var(--muted); font-size: 12px; }
+.vz-nummern { border: 0; padding: 0; margin: 4px 0 12px; }
+.vz-nummern legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
+.vz-nr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.vz-nr input { margin: 0; }
+.vz-wunsch { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.vz-wt { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.vz-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.vz-seg label { margin: 0; cursor: pointer; }
+.vz-seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.vz-seg span { display: block; padding: 6px 12px; font-size: 13px; border-right: 1px solid var(--line); background: var(--weiss); }
+.vz-seg label:last-child span { border-right: 0; }
+.vz-seg input:checked + span { background: var(--teal); color: var(--weiss); font-weight: 700; }
+.vz-seg input:focus-visible + span { outline: 2px solid var(--blau-3); outline-offset: -2px; }
+.vz-nr-aendern { margin: -6px 0 10px; font-size: 13px; }
+.vz-nr-aendern summary { cursor: pointer; color: var(--teal); }
+.vz-nr-aendern .warn-text { display: flex; gap: 6px; align-items: flex-start; background: var(--gelb-1); border: 1px solid var(--gelb-3); border-radius: 8px; padding: 8px 10px; color: var(--gelb-6); }
+.vz-reihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.vz-reihe form { margin: 0; }
+.vz-verlauf { margin: 0; padding-left: 18px; font-size: 13px; }
+.vz-ablage { border: 2px dashed var(--grau-7); border-radius: 12px; padding: 22px; text-align: center; background: var(--grau-1); }
+.vz-ablage.drueber { border-color: var(--teal); background: var(--gruen-1); }
+.vz-tab { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+.vz-tab td, .vz-tab th { padding: 6px 8px; border-bottom: 1px solid var(--grau-4); text-align: left; vertical-align: top; }
+.vz-wahl { display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 1000px) { .vz { grid-template-columns: 1fr; } .vz-zeilen { max-height: 40vh; } }
+@media (max-width: 760px) { .vz-zwei, .vz-nr { grid-template-columns: 1fr; } }

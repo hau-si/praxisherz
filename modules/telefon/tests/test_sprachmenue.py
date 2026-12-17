@@ -226,12 +226,12 @@ class T2med(unittest.TestCase):
                'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24, 'warteschlange': True}], 'kienzlefon': {'aktiv': True, 'tts': 'piper'}}
         r = subprocess.run(['/usr/bin/python3', '-B', str(MODUL / 'lib/anlage.py'), 'anwenden'], input=json.dumps(cfg), capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        php = ('require $argv[1] . "/src/bootstrap.php"; use PraxisherzTelefon\\{Anlage, Verzeichnis};'
-               ' $f = Verzeichnis::datei(); $pdo = new PDO("sqlite:" . $f); $r = new ReflectionMethod(Verzeichnis::class, "neueDb"); $pdo = $r->invoke(null, $f);'
-               ' Verzeichnis::einfuegen($pdo, [["id" => "p1", "nummer" => "4711", "vorname" => "Max", "nachname" => "Mustermann", '
-               '"geburt" => "1970-01-01", "telefone" => ["030 1234567"]]]);'
+        # Patient im Verzeichnis der Basis (Praxis → Patienten); Anrufername und Ereignisdienst lesen es über PRAXISHERZ_PATIENTEN_ORDNER.
+        env['PRAXISHERZ_PATIENTEN_ORDNER'] = str(t / 'zentral')
+        php = ('require $argv[1] . "/core/php/Verzeichnis.php"; $v = Praxisherz\\Core\\Verzeichnis::class; $v::$ordner = $argv[2]; $v::$nurLesen = false;'
+               ' $v::speichern(0, ["vorname" => "Max", "nachname" => "Mustermann", "geburt" => "01.01.1970", "nummer" => "4711", "tel" => ["030 1234567"]], "patient");'
                ' echo "ok";')
-        r = subprocess.run(['php', '-r', php, str(MODUL)], capture_output=True, text=True, env=env, timeout=30)
+        r = subprocess.run(['php', '-r', php, str(MODUL.parents[1]), str(t / 'zentral')], capture_output=True, text=True, env=env, timeout=30)
         self.assertEqual(r.stdout, 'ok', r.stderr)
         conf = str(t / 'asterisk/etc/asterisk.conf')
         p = subprocess.Popen([ASTERISK, '-f', '-n', '-C', conf], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

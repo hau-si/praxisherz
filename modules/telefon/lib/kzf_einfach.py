@@ -434,23 +434,9 @@ def nummer_bekannt(daten: Path, nummer: str | None) -> bool:
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
     try:
-        einst = json.loads((daten / 't2med' / 'einstellungen.json').read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        einst = {}
-    vw = str(einst.get('ortsvorwahl') or '')
-    k = mod.schluessel(nummer, vw if re.fullmatch(r'0[1-9][0-9]{1,5}', vw) else '')
-    db = daten / 't2med' / 'patienten.sqlite'
-    if k is None or not db.is_file():
+        return bool(mod.treffer(nummer, grenze=1, nur_patienten=True))
+    except sqlite3.Error:
         return False
-    con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=0.3)
-    try:
-        sql = 'SELECT 1 FROM patienten p JOIN telefone t ON t.rid = p.rid WHERE t.schluessel = ?'
-        try:
-            return con.execute(sql + " AND COALESCE(p.art, 'patient') = 'patient' LIMIT 1", (k,)).fetchone() is not None
-        except sqlite3.OperationalError:          # ältere Fassung ohne Spalte „art“
-            return con.execute(sql + ' LIMIT 1', (k,)).fetchone() is not None
-    finally:
-        con.close()
 
 
 # ---- Der Ablauf am Telefon -----------------------------------------------------------------------------------------------

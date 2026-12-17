@@ -1086,12 +1086,17 @@ OHNE_ORTSVORWAHL = '0199'
 
 
 def ortsvorwahl() -> str:
-    """Ortsvorwahl der Praxis (Telefon → Einstellungen → Telefonbuch, Datei t2med/einstellungen.json) oder ''."""
+    """Ortsvorwahl der Praxis (Praxis → Patienten → Einstellungen, steht im Verzeichnis der Basis) oder ''."""
+    import importlib.machinery
+    import importlib.util
+    pfad = Path(__file__).resolve().parent / 'anrufername.agi'
+    loader = importlib.machinery.SourceFileLoader('anrufername', str(pfad))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader('anrufername', loader))
+    loader.exec_module(mod)
     try:
-        wert = str(json.loads((DATA / 't2med' / 'einstellungen.json').read_text(encoding='utf-8')).get('ortsvorwahl', ''))
-    except (OSError, ValueError, AttributeError):
+        return mod.ortsvorwahl()
+    except Exception:          # nie die Anlage aufhalten: dann ohne Ortsvorwahl
         return ''
-    return wert if re.fullmatch(r'0[1-9][0-9]{1,5}', wert) else ''
 
 
 def national(nummer: str) -> str:

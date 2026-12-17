@@ -514,13 +514,44 @@ früheren Modul Fax). Das Modul Dokumente legt Sendeaufträge ab, der Faxdienst 
 empfangene Faxe nach `empfang/` (`<name>.pdf`, zuletzt `<name>.json`). Das vollständige Format steht in
 `modules/telefon/docs/AUSTAUSCH-FAX.md`. Den früheren Ordner `dokumente_fax` gibt es nicht mehr.
 
-**Patientennummer aus dem Telefonbuch** (Telefon 0.1.0-beta.119, Dokumente 0.1.0-beta.23): Telefon schreibt `telefonbuch/index.sqlite`
-(0660) neu, wenn sich das Telefonbuch geändert hat (beim Abruf der Hinweise und nach dem Update). Tabelle `p (k, v, n)`: `k` = SHA-256 über
-`praxisherz-telefonbuch-v1|n|<Nachname>|<JJJJ-MM-TT>` (Nachname kleingeschrieben, Umlaute als ae/oe/ue/ss, nur a–z; je Patient der ganze
-Nachname und – wenn anders – sein letztes Wort), `v` = SHA-256 über `praxisherz-telefonbuch-v1|v|<erstes Wort des Vornamens>`, `n` =
-Patientennummer ohne führende Nullen. Nur Patienten mit Nummer, Vorname und Geburtsdatum; keine Namen, keine Telefonnummern. Dokumente
-übernimmt eine Nummer nur, wenn Nachname, Vorname und Geburtsdatum genau eine Nummer ergeben (`PraxisherzDokumente\Telefonbuch`, gleich
-`PraxisherzTelefon\Buchindex`, Test).
+**Patientennummer aus dem Telefonbuch:** Seit Basis 0.22.0-beta.358 liest Dokumente sie aus dem Patientenverzeichnis der Basis
+(Abschnitt „Patientenverzeichnis“); den früheren Index `telefonbuch/index.sqlite` im Austauschordner gibt es nicht mehr.
+
+## Patientenverzeichnis (Verbindung `patienten`, ab `core_api = "11"`, Basis ab 0.22.0-beta.358)
+
+Praxis → Patienten ist das eine Verzeichnis für alle Module: Telefonbuch (Patienten aus der CSV-Liste der T2med-Patientensuche oder von
+Hand, feste Nummern wie Apotheke und Labor), Handy, E-Mail, Wünsche für Rechnungen und Dokumente und die Einwilligung in den Versand
+per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die Basis hat die Datei beim Update einmal übernommen.
+
+- **Anmelden:** `[[connections]] id = "patienten"` (Zweck nennen). Die Modulverwaltung nimmt den Modulbenutzer in die Gruppe
+  `ph-patienten` auf und erlaubt PHP und den Diensten des Moduls den Ordner der Datei (lesen) und den der Meldungen (schreiben).
+- **Lesen:** `\PraxisherzPatienten::verzeichnis()` liefert die Klasse `Praxisherz\Core\Verzeichnis` der Basis, fest auf „nur lesen“
+  gestellt (oder `null`, wenn es noch kein Verzeichnis gibt). Nützlich: `finden`, `nachPatientennummer`, `patientWahl`, `suchen`,
+  `nachNummer`, `alleNachNummer`, `eintrag` (mit `email`, `handy`, `rechnung`, `dokumente`, `passwort`, `einw`, `einw_quelle`,
+  `einw_zeit`, `einw_wer`), `handyVon`, `ohneRueckfrage`, `einstellungen` (Ortsvorwahl). Kurzform `\PraxisherzPatienten::finden($nummer,
+  $vorname, $nachname, $geburtsdatum)`: Patientennummer (führende Nullen egal), sonst Geburtsdatum JJJJ-MM-TT und dieselben Namensteile
+  (ohne Titel, Reihenfolge egal; zweiter Vorname oder „von“ nur auf einer Seite geht auch); `null` = keiner oder nicht eindeutig.
+  Python (Hilfsprogramme ohne PHP) liest die Datei `/var/lib/praxisherz/patienten/patienten.sqlite` selbst nur mit `mode=ro`
+  (Beispiel `modules/telefon/lib/anrufername.agi`); Tests setzen den Ordner über `PRAXISHERZ_PATIENTEN_ORDNER`.
+- **Schreiben** nie in die Datei, nur als Meldung: `\PraxisherzPatienten::melden($m)` legt eine Datei `<JJJJMMTT-HHMMSS>-<12 Hex>.json`
+  (0640) in `/var/spool/praxisherz/patienten` ab; die Basis übernimmt sie (`praxisherz-patienten.path`) und löscht sie. Das meldende
+  Modul ergibt sich aus dem Besitzer der Datei (`ph-<modul>`), nie aus dem Inhalt. Aufbau (höchstens 16 KB):
+
+  ```json
+  {"format": 1, "patient": {"nummer": "4711", "vorname": "Max", "nachname": "Mustermann", "geburtsdatum": "1970-04-01"},
+   "email": "max@example.org", "handy": "+491701234567", "rechnung": "mail", "dokumente": "mail", "passwort": "sms",
+   "einwilligung": "ja", "einw_quelle": "muendlich", "wer": "Carla Muster", "anlegen": false}
+  ```
+
+  Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `rechnung` post|postdup|mail,
+  `dokumente` nein|mail, `passwort` sms|geb, `einwilligung` geschickt|ja|nein. Den Patienten sucht die Basis wie `finden`; unbekannt
+  bleibt die Meldung ohne Wirkung, außer `anlegen` ist `true` (dann mit Nachname und Geburtsdatum als Eintrag „Von Hand“).
+- **Einwilligung:** Als schriftlich gilt sie nur aus den Modulen `fragebogen` und `signatur` (der Patient hat dort selbst gewählt und
+  unterschrieben); nur dann ist `ohneRueckfrage()` wahr. Andere Module melden eine Zustimmung nur mit `einw_quelle = muendlich` und `wer`;
+  sie überschreibt keine schriftliche. `geschickt` (Fragebogen zur Einwilligung verschickt) überschreibt kein erteiltes „ja“. Ohne
+  schriftliche Einwilligung darf ein Modul per E-Mail nur nach einer Warnung an die Person am Bildschirm verschicken.
+- **Recht:** Die Seite Praxis → Patienten und die Patientenwahl aller Module (`GET /patienten/wahl?q=`, nur Nummer, Namen, Geburtsdatum)
+  brauchen das Recht der Basis „Patienten“ (`core:patienten`, MFA hat es).
 
 ## KI-Anbieter der Basis (Verbindung `ki`, ab `core_api = "7"`)
 
@@ -609,9 +640,9 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
   und mit allen anderen anmelden.
 - **Patient aus dem Telefonbuch oder von Hand (Basis ab 0.22.0-beta.264):** `Praxisherz.patient.waehlen({quelle: telefonbuch|hand, vorname, nachname,
   geburtsdatum JJJJ-MM-TT, nummer})` speichert in `ph-patient` zusätzlich `quelle`, `vorname`, `nachname` (ohne `modul`, `pfad`, `ref`, `csrf`); `holen()` übergibt
-  so einen Patienten nie. Die Suche fragt das Telefon direkt aus dem Browser: `GET /telefon/patienten/wahl?q=<Text>` (Recht `patienten`, sonst 403 mit `fehler`)
-  → `{treffer: [{nummer, vorname, nachname, geburt}], verzeichnis}` (höchstens 10, nur Patienten, nie Telefonnummern; jedes Wort muss passen). Den Pfad des
-  Telefons findet core.js an `.menu-app[data-modul="telefon"]` der Seitenleiste. Mit Patientennummer legen Signatur (`vorgaenge.nummer`, DB 16) und Fragebogen
+  so einen Patienten nie. Die Suche fragt seit Basis 0.22.0-beta.358 die Basis: `GET /patienten/wahl?q=<Text>` (Recht der Basis „Patienten“, sonst 403 mit `fehler`)
+  → `{treffer: [{nummer, vorname, nachname, geburt}], verzeichnis}` (höchstens 10, nur Patienten, nie Telefonnummern; jedes Wort muss passen). Ob es ein Verzeichnis
+  gibt, sagt `body[data-verzeichnis]`. Mit Patientennummer legen Signatur (`vorgaenge.nummer`, DB 16) und Fragebogen
   (`einladungen.nummer`, DB 12) bei eingeschalteter Einstellung „ohne Akte“ über `PraxisherzFhir::kontextOhneAkte` ab (Suche nach Nachname + Geburtsdatum, die
   Patientennummer muss genau passen); Sono übernimmt sie in den Auftrag.
 

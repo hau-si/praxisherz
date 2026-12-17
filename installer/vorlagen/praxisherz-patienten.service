@@ -1,0 +1,26 @@
+# Praxisherz, Basis: Meldungen der Module (Kontakt, Wünsche, Einwilligung) ins Patientenverzeichnis übernehmen.
+[Unit]
+Description=Praxisherz Patientenverzeichnis: Meldungen übernehmen
+
+[Service]
+Type=oneshot
+User=ph-core
+Group=ph-core
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-patienten
+TimeoutStartSec=120
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/patienten /var/spool/praxisherz/patienten

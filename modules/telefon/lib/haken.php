@@ -14,7 +14,8 @@ try {
         if (Anlage::eingerichtet() && (Anlage::laden()['kienzlefon']['aktiv'] ?? false) && Anlage::ttsBereit()) {
             try { Anlage::auftrag('erzeugen'); } catch (InvalidArgumentException) {}
         }
-        try { PraxisherzTelefon\Buchindex::aktualisieren(true); } catch (Throwable) { /* nächster Abruf der Hinweise holt es nach */ }
+        // Das Telefonbuch steht seit beta.128 in der Basis (Praxis → Patienten), die die Datei beim Update übernommen hat.
+        if (PraxisherzTelefon\Verzeichnis::altesEntfernen()) echo "Altes Telefonbuch entfernt (steht jetzt unter Praxis → Patienten).\n";
         echo "Telefon bereit.\n";
         exit(0);
     }

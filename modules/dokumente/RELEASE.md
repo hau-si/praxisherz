@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.31
+
+- **Patientennummer aus dem Patientenverzeichnis der Basis** (Praxis → Patienten, Basis 0.22.0-beta.358): statt des Index im Austauschordner des
+  Telefons liest Dokumente das Verzeichnis selbst (Verbindung `patienten`, `core_api = "11"`, `PraxisherzPatienten::finden`: Patientennummer,
+  sonst Geburtsdatum und Name; zweiter Vorname oder „von“ nur auf einer Seite gehen auch). Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.30
 
 - **E-Mail an Patienten** (Wunsch des Nutzers 17.12.2026, Wahl: Entwurf A = ein Ausgang, je Eintrag Fax oder E-Mail; Weg nach Eingang vorbelegt): Der Ausgang

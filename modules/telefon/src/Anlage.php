@@ -58,9 +58,28 @@ final class Anlage {
         $cfg ??= self::laden();
         // Schlüsselpaar für die Vorgänge vor dem ersten Start des Whisper-Workers (der braucht den öffentlichen Teil).
         if ($cfg['kienzlefon']['aktiv'] ?? false) Vorgaenge::schluesselSicherstellen($k);
+        $vw = Verzeichnis::einstellungen()['ortsvorwahl'];
         $r = self::python('anwenden', self::klartext($cfg, $k));
         if (($r['ok'] ?? false) !== true) throw new \RuntimeException((string)($r['fehler'] ?? 'Die Anlage ließ sich nicht neu laden.'));
+        @file_put_contents(self::vorwahlDatei(), $vw);
         return $r;
+    }
+
+    private static function vorwahlDatei(): string { return self::$data . '/vorwahl-angewendet'; }
+
+    /**
+     * Die Ortsvorwahl steht im Patientenverzeichnis der Basis (Praxis → Patienten). Ändert sie sich dort, schreibt das Telefon die Wahlregeln
+     * mit Sprachmenü beim nächsten Hinweis-Abruf neu (sonst wählt die Anlage Nummern ohne 0 mit der alten Vorwahl). true = neu angewendet.
+     */
+    public static function vorwahlNachziehen(\PraxisherzModul $k): bool {
+        if (!self::eingerichtet() || !(self::laden()['kienzlefon']['aktiv'] ?? false)) return false;
+        $vw = Verzeichnis::einstellungen()['ortsvorwahl'];
+        $alt = @file_get_contents(self::vorwahlDatei());
+        if ($alt === $vw) return false;
+        @file_put_contents(self::vorwahlDatei(), $vw);      // zuerst merken: nur ein Abruf wendet an
+        try { self::anwenden($k); }
+        catch (\Throwable $e) { @unlink(self::vorwahlDatei()); error_log('telefon: Wahlregeln nach neuer Ortsvorwahl nicht geschrieben: ' . get_class($e)); return false; }
+        return true;
     }
 
     /** Offene Kanäle der Anlage (Name, Kontext, Zustand, Dauer); leer, wenn sie nicht läuft oder nicht antwortet. */
@@ -684,7 +703,7 @@ final class Anlage {
         if (self::$runner) return (self::$runner)($aktion, $eingabe);
         $script = dirname(__DIR__) . '/lib/anlage.py';
         $env = ['PRAXISHERZ_DATEN' => self::$data, 'PATH' => '/usr/bin:/bin', 'LANG' => 'C.UTF-8'];
-        foreach (['PRAXISHERZ_ASTERISK', 'PRAXISHERZ_PROGRAMM', 'PRAXISHERZ_AUSTAUSCH'] as $v) if (getenv($v) !== false) $env[$v] = (string)getenv($v);   // nur Tests und Haken
+        foreach (['PRAXISHERZ_ASTERISK', 'PRAXISHERZ_PROGRAMM', 'PRAXISHERZ_AUSTAUSCH', 'PRAXISHERZ_PATIENTEN_ORDNER'] as $v) if (getenv($v) !== false) $env[$v] = (string)getenv($v);   // nur Tests und Haken
         $p = proc_open(['/usr/bin/python3', '-B', $script, $aktion], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, self::$data, $env);
         if (!is_resource($p)) throw new \RuntimeException('Die Telefonanlage ist nicht erreichbar.');
         fwrite($pipes[0], $eingabe === null ? '' : (string)json_encode($eingabe, JSON_UNESCAPED_UNICODE));
