@@ -1,0 +1,4 @@
+#!/bin/sh
+# Drucker „vPatient“: Der Druckauftrag wird zum Entwurf im Ausgang des Moduls Dokumente, Weg „E-Mail an Patienten“.
+# Gestartet vom virtuellen Drucker der Basis als ph-dokumente.
+exec /usr/bin/php "$(dirname "$0")/../lib/druckauftrag.php" vPatient "$@"

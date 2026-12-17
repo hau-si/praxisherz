@@ -46,6 +46,9 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   Empfänger und Versuche. Telefonbuch mit Favoriten (das Telefonbuch des früheren Moduls Fax wird übernommen), bis zu fünf Empfänger je Fax (jeder bekommt ein eigenes), mehrere Entwürfe zu einem Fax,
   Faxdrucker mit fester Nummer (senden sofort), Bericht je Fax mit jedem Versuch, „Erneut senden“, Abbrechen. Sonderrufnummern sind gesperrt,
   das Ausland nur nach Freigabe durch den Admin. Auf Wunsch E-Mail bei jedem empfangenen Fax.
+- **E-Mail an Patienten (ebenfalls im Ausgang):** auf den Drucker „vPatient“ drucken, in den Netzwerkordner „Patienten-Ausgang“ legen, am Dokument
+  „An Patienten“ wählen oder einen Fax-Entwurf umschalten. Patient aus dem Telefonbuch oder von Hand, E-Mail und Handy eintragen; das Dokument geht als
+  ZIP-Datei oder PDF mit Passwort, das Passwort per SMS (erst nach der E-Mail) oder als Geburtsdatum (TTMMJJJJ). Betreff und Dateiname verraten den Inhalt nicht.
 - **Ablage in T2med:** das Dokument als PDF in die Akte, auf Wunsch mit einem Karteieintrag aus Titel, Zusammenfassung und Vermerk.
 
 ## Was man braucht
@@ -72,7 +75,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 ## Rechte
 
 - **Posteingang bearbeiten** (`eingang`, für MFA vorgewählt): Dokumente sehen, Angaben ändern, Aufgaben, vorlegen, ablegen, erledigen.
-- **Faxe senden** (`fax`, für MFA vorgewählt): Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch.
+- **Faxe senden** (`fax`, für MFA vorgewählt): Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch, auch E-Mails an Patienten.
 - **Dokumente vidieren** (`vidieren`): vorgelegte und dringende Dokumente ansehen und als gesehen vermerken.
 - Einstellungen nur Admins. Aufgaben abhaken dürfen alle mit Zugang zum Modul.
 

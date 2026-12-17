@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 6;
+    public const VERSION = 7;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -165,6 +165,14 @@ final class Speicher {
             $pdo->exec("ALTER TABLE dokumente ADD COLUMN kern TEXT NOT NULL DEFAULT ''");
             $pdo->exec("ALTER TABLE dokumente ADD COLUMN wieder TEXT NOT NULL DEFAULT ''");
             $pdo->exec("ALTER TABLE dokumente ADD COLUMN wieder_notiz TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 7) {
+            // Ausgang: weg fax | mail (an Patienten per E-Mail); patient (JSON: nachname, vorname, geburtsdatum, nummer, quelle); mail (JSON: E-Mail,
+            // Handy, Passwortweg, Form, Aufträge an den Nachrichten-Ausgang, Stand der Anfrage an die Kasse); geheim: Passwort bis zur SMS (verschlüsselt).
+            $pdo->exec("ALTER TABLE faxe ADD COLUMN weg TEXT NOT NULL DEFAULT 'fax'");
+            $pdo->exec("ALTER TABLE faxe ADD COLUMN patient TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("ALTER TABLE faxe ADD COLUMN mail TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("ALTER TABLE faxe ADD COLUMN geheim TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

@@ -312,15 +312,31 @@ final class PraxisherzModul {
         return $this->nachrichtAblegen(['art' => 'sms', 'an' => $an, 'text' => $text]);
     }
 
-    /** @param string|list<string> $an */
-    public function mailSenden(string|array $an, string $betreff, string $text): string {
+    /** Höchstgröße eines Anhangs (gleich MAX_ANHANG in core/lib/praxisherz/nachrichten.py). */
+    public const ANHANG_MAX = 8 * 1024 * 1024;
+
+    /**
+     * E-Mail über den Nachrichten-Ausgang der Basis. $anhang (seit core_api 10): ['name' => 'Befund.zip', 'typ' => 'application/zip'|'application/pdf',
+     * 'daten' => Inhalt] – eine Datei, höchstens ANHANG_MAX. Dokumente für Patienten nur verschlüsselt anhängen (ZIP oder PDF mit Passwort).
+     * @param string|list<string> $an
+     */
+    public function mailSenden(string|array $an, string $betreff, string $text, ?array $anhang = null): string {
         $an = array_values(array_filter((array)$an, fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL)));
         if (!$an || count($an) > 5) throw new InvalidArgumentException('Ein bis fünf gültige E-Mail-Adressen.');
         if (trim($betreff) === '' || mb_strlen($betreff) > 150 || trim($text) === '' || mb_strlen($text) > 20000) throw new InvalidArgumentException('Betreff oder Text fehlt oder ist zu lang.');
-        return $this->nachrichtAblegen(['art' => 'mail', 'an' => $an, 'betreff' => $betreff, 'text' => $text]);
+        $auftrag = ['art' => 'mail', 'an' => $an, 'betreff' => $betreff, 'text' => $text];
+        if ($anhang === null) return $this->nachrichtAblegen($auftrag);
+        $typ = (string)($anhang['typ'] ?? '');
+        $name = (string)($anhang['name'] ?? '');
+        $daten = (string)($anhang['daten'] ?? '');
+        $endung = ['application/pdf' => '.pdf', 'application/zip' => '.zip'][$typ] ?? throw new InvalidArgumentException('Anhang nur als PDF oder ZIP.');
+        if (!preg_match('/^[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß ._-]{0,79}$/uD', $name) || str_contains($name, '..') || !str_ends_with(strtolower($name), $endung)) throw new InvalidArgumentException('Dateiname des Anhangs ungültig.');
+        if (!str_starts_with($daten, $typ === 'application/pdf' ? '%PDF-' : "PK\x03\x04")) throw new InvalidArgumentException('Anhang passt nicht zur angegebenen Art.');
+        if (strlen($daten) > self::ANHANG_MAX) throw new InvalidArgumentException('Anhang zu groß (höchstens ' . intdiv(self::ANHANG_MAX, 1048576) . ' MB).');
+        return $this->nachrichtAblegen($auftrag + ['anhang' => ['name' => $name, 'typ' => $typ]], $daten);
     }
 
-    private function nachrichtAblegen(array $auftrag): string {
+    private function nachrichtAblegen(array $auftrag, ?string $anhang = null): string {
         $n = $this->verbindung('nachrichten');
         if (!$n || !is_dir((string)($n['ausgang'] ?? ''))) throw new RuntimeException('Der Nachrichten-Ausgang der Basis ist für dieses Modul nicht eingerichtet.');
         if (!($n[$auftrag['art']] ?? false)) throw new RuntimeException($auftrag['art'] === 'sms' ? 'SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).'
@@ -328,7 +344,13 @@ final class PraxisherzModul {
         $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
         $dir = (string)$n['ausgang'];
         $json = (string)json_encode($auftrag, JSON_UNESCAPED_UNICODE);
-        if (file_put_contents("$dir/.$job.neu", $json) !== strlen($json)) throw new RuntimeException('Nachricht konnte nicht abgelegt werden.');
+        if ($anhang !== null) {
+            // Anhang zuerst und vollständig, damit der Dienst ihn beim Auftrag findet
+            if (file_put_contents("$dir/.$job.anhang.neu", $anhang) !== strlen($anhang)) { @unlink("$dir/.$job.anhang.neu"); throw new RuntimeException('Anhang konnte nicht abgelegt werden (Speicherplatz?).'); }
+            chmod("$dir/.$job.anhang.neu", 0640);
+            rename("$dir/.$job.anhang.neu", "$dir/$job.anhang");
+        }
+        if (file_put_contents("$dir/.$job.neu", $json) !== strlen($json)) { @unlink("$dir/$job.anhang"); throw new RuntimeException('Nachricht konnte nicht abgelegt werden.'); }
         chmod("$dir/.$job.neu", 0640);
         rename("$dir/.$job.neu", "$dir/$job.json");   // erst vollständig sichtbar machen
         return $job;

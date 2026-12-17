@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -68,6 +68,7 @@ try {
     if ($rel === '/ausgang/stand') {
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         Faxen::abgleichen();   // Stand der Faxe, die unterwegs sind, von der Telefonanlage holen
+        Patientenpost::abgleichen($k);   // E-Mails an Patienten: Stand beim Nachrichten-Ausgang der Basis
         $json(['stand' => Faxen::stand()]);
     }
     if (preg_match('#^/ausgang/seite/([0-9]{1,9})/([0-9]{1,3})\.png$#D', $rel, $m)) {
@@ -191,7 +192,7 @@ try {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung' => 'admin',
-            'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen' => 'fax',
+            'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
@@ -293,9 +294,24 @@ try {
                 case 'fax-entwurf':
                     $d = Dokumente::eins($id);
                     if (!$d || !is_file(Dokumente::pfad($d)) || in_array($d['status'], ['neu', 'papierkorb'], true)) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht faxen.');
-                    $fax = Faxen::entwurf((string)file_get_contents(Dokumente::pfad($d)), 'dokument', Dokumente::titel($d), $wer['name']);
-                    Dokumente::vermerken($id, $wer['name'], 'Als Fax-Entwurf in den Ausgang gelegt');
-                    dk_weiter($base . '/ausgang?id=' . $fax, 'fax-entwurf');
+                    // weg=mail: „An Patienten“ – der Patient des Dokuments wird übernommen
+                    $mail = ($_POST['weg'] ?? '') === 'mail';
+                    $patient = $mail && $d['p_nachname'] !== '' ? ['nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => Dokumente::datumText((string)$d['p_geb']), 'nummer' => $d['p_nummer'], 'quelle' => 'dokument'] : [];
+                    $fax = Faxen::entwurf((string)file_get_contents(Dokumente::pfad($d)), 'dokument', Dokumente::titel($d), $wer['name'], [], false, '', $mail ? 'mail' : 'fax', $patient);
+                    Dokumente::vermerken($id, $wer['name'], $mail ? 'Als E-Mail an den Patienten in den Ausgang gelegt' : 'Als Fax-Entwurf in den Ausgang gelegt');
+                    dk_weiter($base . '/ausgang?id=' . $fax, $mail ? 'pp-entwurf' : 'fax-entwurf');
+                case 'pp-weg':
+                    Patientenpost::wegSetzen($id, $text('weg'), $wer['name']);
+                    dk_weiter($base . '/ausgang?id=' . $id, '');
+                case 'pp-patient':
+                    Patientenpost::patientSetzen($id, $_POST, $wer['name']);
+                    dk_weiter($base . '/ausgang?id=' . $id, '');
+                case 'pp-senden':
+                    Patientenpost::senden($k, $id, $_POST, $wer);
+                    dk_weiter($base . '/ausgang?id=' . $id, 'pp-gesendet');
+                case 'pp-nochmal':
+                    Patientenpost::nochmal($id, $wer['name']);
+                    dk_weiter($base . '/ausgang?id=' . $id, 'pp-nochmal');
                 case 'fax-senden':
                     $n = Faxen::senden($id, is_array($_POST['empf'] ?? null) ? $_POST['empf'] : [], is_array($_POST['anhang'] ?? null) ? $_POST['anhang'] : [], $wer, !empty($_POST['merken']));
                     dk_weiter($base . '/ausgang?id=' . $id, $n > 1 ? 'fax-mehrere' : 'fax-gesendet');
@@ -379,7 +395,7 @@ try {
     if ($rel === '/' && !$r['eingang']) { $ziel = $base . ($r['vidieren'] ? '/vidieren' : '/ausgang'); header('Location: ' . $ziel, true, 303); $GLOBALS['dk_ort'] = $ziel; exit; }
     if ($rel === '/aufgaben' && !$r['eingang'] && !$r['vidieren']) $k->verweigern();
     if ($rel === '/foto' && !$r['eingang']) $k->verweigern();
-    if ($rel === '/ausgang') Faxen::abgleichen();
+    if ($rel === '/ausgang') { Faxen::abgleichen(); Patientenpost::abgleichen($k); }
 
     header('Cache-Control: no-store');
     header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");

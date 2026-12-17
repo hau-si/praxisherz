@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki, post.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Dokumente, Faxen, Foto, Ki, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Dokumente, Faxen, Foto, Ki, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -11,6 +11,7 @@ try {
         Speicher::ordner('dateien');
         Speicher::ordner('scan');
         Speicher::ordner('faxablage');
+        Speicher::ordner('patientenablage');
         Speicher::ordner('ausgang');
         Faxen::druckerDatei();
         Ki::markeSetzen();
@@ -28,6 +29,9 @@ try {
         $faxNeu = Faxen::ordnerHolen();
         $faxLos = Faxen::sofortSenden();
         $faxFertig = Faxen::abgleichen();
+        // E-Mails an Patienten: nach verschickter E-Mail das Passwort per SMS
+        $mailFertig = Patientenpost::abgleichen(dk_modul());
+        if ($mailFertig) echo "E-Mails an Patienten: $mailFertig fertig.\n";
         if (Verarbeitung::$neueFaxe > 0 && Faxen::mailAdressen()) Faxen::eingangMelden(dk_modul(), Verarbeitung::$neueFaxe);
         if ($regel) echo "Regeln: $regel Dokumente vorgelegt oder abgelaufen.\n";
         if ($neu || $fertig || $weg) echo "Dokumente: $neu neu, $fertig aufbereitet, $weg aufgeräumt.\n";

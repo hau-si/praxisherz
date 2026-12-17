@@ -293,6 +293,19 @@ function test_nachrichten(): void {
     }
     try { $k->mailSenden('fax@example.org', 'Neues Fax', 'Text'); throw new LogicException('Mail ohne Zugang angenommen'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'E-Mail ist in der Basis nicht eingerichtet'), 'Meldung'); }
     try { (new PraxisherzModul('fax', ['X' => '1'], $dir, $dir))->smsSenden('+491701234567', 'x'); throw new LogicException('ohne Verbindung angenommen'); } catch (RuntimeException) {}
+    // E-Mail mit Anhang (core_api 10): Anhang liegt vor dem Auftrag als <auftrag>.anhang; Grenze gleich der des Dienstes
+    check(preg_match('/^MAX_ANHANG = (\\d+) \\* 1024 \\* 1024/m', (string)file_get_contents(dirname(__DIR__, 2) . '/core/lib/praxisherz/nachrichten.py'), $m) === 1 && (int)$m[1] * 1048576 === PraxisherzModul::ANHANG_MAX, 'ANHANG_MAX gleich MAX_ANHANG');
+    file_put_contents("$dir/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => true, 'mail' => true]]));
+    $k = new PraxisherzModul('telefon', ['X' => '1'], $dir, $dir);
+    $zip = "PK\x03\x04" . str_repeat('x', 50);
+    $job = $k->mailSenden('patient@example.org', 'Ihr Dokument', 'Im Anhang.', ['name' => 'Laborbefund 17.12.2026.zip', 'typ' => 'application/zip', 'daten' => $zip]);
+    $a = json_decode((string)file_get_contents("$dir/ausgang/$job.json"), true);
+    check($a['anhang'] === ['name' => 'Laborbefund 17.12.2026.zip', 'typ' => 'application/zip'] && !isset($a['anhang']['daten']), 'Auftrag mit Anhang');
+    check(file_get_contents("$dir/ausgang/$job.anhang") === $zip && decoct(fileperms("$dir/ausgang/$job.anhang") & 0777) === '640', 'Anhang abgelegt');
+    foreach ([['name' => 'a.exe', 'typ' => 'application/zip', 'daten' => $zip], ['name' => '../a.zip', 'typ' => 'application/zip', 'daten' => $zip], ['name' => 'a.pdf', 'typ' => 'application/pdf', 'daten' => $zip],
+              ['name' => 'a.zip', 'typ' => 'text/plain', 'daten' => 'x'], ['name' => 'a.zip', 'typ' => 'application/zip', 'daten' => $zip . str_repeat('0', PraxisherzModul::ANHANG_MAX)]] as $falsch) {
+        try { $k->mailSenden('patient@example.org', 'x', 'x', $falsch); throw new LogicException('falscher Anhang angenommen: ' . $falsch['name']); } catch (InvalidArgumentException) {}
+    }
 }
 
 // Scheitert der Versand für die Module (z. B. abgelaufene Google-Anmeldung), sieht man es sofort: rot unter Verbindungen und im Überblick.

@@ -122,6 +122,20 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
   .dk .vg-spalte { position: static; max-height: 320px; }
   .dk-zwei { grid-template-columns: 1fr; }
 }
+/* Ausgang: Umschalter Fax | E-Mail an Patienten (Entwurf A) */
+.dk-weg { display: flex; border: 1px solid #cad8d2; border-radius: 10px; overflow: hidden; margin: 0 0 12px; }
+.dk-weg form { flex: 1; display: flex; }
+.dk-weg button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 0; background: #ffffff; color: #4f635e; font-weight: 600; font-size: 14px; padding: 9px 8px; cursor: pointer; }
+.dk-weg button.on { background: #1f6f5c; color: #ffffff; cursor: default; opacity: 1; }
+.dk-weg button svg { width: 16px; height: 16px; }
+.dk-weg form + form button { border-left: 1px solid #cad8d2; }
+.dk-pp .pk-karte { margin: 0 0 10px; }
+.dk-pp .dk-pkform { border-top: 1px solid #e3ebe8; margin: 10px 0 0; padding-top: 10px; }
+.dk-pp .dk-pkform h3 { margin: 0 0 8px; font-size: 15px; }
+.dk-kassehinweis { background: #f1f5f4; border-radius: 10px; padding: 8px 10px; margin: 10px 0; font-size: 14px; }
+.dk-fs { border: 0; margin: 10px 0 0; padding: 0; }
+.dk-fs legend { font-size: 13px; font-weight: 600; color: #4f635e; padding: 0; margin: 0 0 4px; }
+.dk-wahl { display: flex; flex-direction: column; gap: 2px; }
 /* Fax-Ausgang */
 .dk-fxchips { margin: 0 0 4px; }
 .dk-empf { align-items: end; }

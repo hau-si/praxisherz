@@ -47,13 +47,13 @@ def main(argv: list[str]) -> int:
         # Das Verzeichnis liegt im Ordner der Weboberfläche: nur übernehmen, wenn es root gehört; sonst aus den installierten Modulen neu aufbauen.
         try:
             existing = manifest.registry_lesen(REGISTRY)
-            existing.setdefault('core_api', sorted(manifest.supported_api()))
+            existing.setdefault('core_api', sorted(manifest.supported_api(), key=int))
         except manifest.Unsicher as e:
             print(f'{e} Es wird aus den installierten Modulen neu aufgebaut.', file=sys.stderr)
             try:
                 existing = manifest.check_list(manifest.installed_folders(PROGRAMS))
             except manifest.Invalid:
-                existing = {'core_api': sorted(manifest.supported_api()), 'modules': []}
+                existing = {'core_api': sorted(manifest.supported_api(), key=int), 'modules': []}
         return write_all(existing)
     if argv == ['module']:
         try:
@@ -66,7 +66,7 @@ def main(argv: list[str]) -> int:
         print(__doc__.strip(), file=sys.stderr)
         return 2
     try:
-        registry = manifest.check_all(argv[1]) if len(argv) == 2 else {'core_api': sorted(manifest.supported_api()), 'modules': []}
+        registry = manifest.check_all(argv[1]) if len(argv) == 2 else {'core_api': sorted(manifest.supported_api(), key=int), 'modules': []}
     except manifest.Invalid as e:
         print('Module ungültig, nichts geändert:\n  - ' + '\n  - '.join(e.errors), file=sys.stderr)
         return 1

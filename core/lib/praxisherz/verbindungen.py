@@ -1039,8 +1039,9 @@ def test_mail(c: dict) -> str:
     return 'Anmeldung am SMTP-Server erfolgreich (keine Nachricht gesendet).'
 
 
-def send_mail(c: dict | None, to: list[str], subject: str, body: str) -> None:  # noqa: C901
-    """Nachricht von Praxisherz über die zentrale E-Mail-Verbindung (nur Text, keine Patientendaten)."""
+def send_mail(c: dict | None, to: list[str], subject: str, body: str, anhang: dict | None = None) -> None:  # noqa: C901
+    """Nachricht über die zentrale E-Mail-Verbindung. $anhang {name, typ, daten}: eine Datei (vom Modul verschlüsselt, z. B. Dokument
+    für einen Patienten als ZIP mit Passwort); der Text selbst enthält keine Patientendaten."""
     from email.message import EmailMessage
     if not c:
         raise Fehler('E-Mail ist nicht eingerichtet.')
@@ -1051,6 +1052,9 @@ def send_mail(c: dict | None, to: list[str], subject: str, body: str) -> None:  
     msg['From'], msg['To'], msg['Subject'] = c['absender'], ', '.join(to), CONTROL.sub('', subject)[:150]
     msg['Auto-Submitted'] = 'auto-generated'
     msg.set_content(body[:20000])
+    if anhang:
+        haupt, _, unter = str(anhang['typ']).partition('/')
+        msg.add_attachment(anhang['daten'], maintype=haupt, subtype=unter, filename=str(anhang['name']))
     if c.get('art') == 'gmail':
         import base64
         raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()

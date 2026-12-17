@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.355
+## 0.22.0-beta.356
 
 - **T2med bei Kartenwechsel auf die richtige Person wechseln** (Wunsch des Nutzers 17.12.2026): Der Agent merkt sich, wen er selbst in T2med angemeldet hat
   (nach dem Tippen erscheint das Hauptfenster; Maske, Neustart von T2med oder Anmeldung von Hand = unbekannt). Legt eine andere Person ihre Karte auf, während
@@ -8,6 +8,14 @@
   bleibt angemeldet. Die Einstellung „Auch wechseln …“ gilt jetzt nur noch, wenn unbekannt ist, wer angemeldet ist. Der Name im Hauptfenster wird nicht gelesen.
 - **Agent 2.12.0** (`t2medKennung`, `T2medTipper.Sehen|Getippt|Merken`; `t2med.json` mit Prüfwert des Benutzernamens). Test `TestT2medWerIstAngemeldet`.
   **Nicht unter Windows, nicht mit T2med, nicht mit echter Karte und nicht auf der VM geprüft.**
+
+## 0.22.0-beta.355
+
+- **E-Mails der Module mit Anhang** (für „E-Mail an Patienten“ im Modul Dokumente, Wunsch des Nutzers 17.12.2026): `PraxisherzModul::mailSenden($an, $betreff, $text, $anhang)`
+  nimmt eine Datei mit (PDF oder ZIP, höchstens `ANHANG_MAX` = 8 MB; Name, Art und Anfang der Datei werden geprüft). Die Modulhilfe legt sie als `<auftrag>.anhang`
+  neben den Auftrag, `nachrichten.py` prüft sie noch einmal (kein Verweis, Größe, `%PDF-`/`PK`) und hängt sie an die E-Mail (`verbindungen.send_mail(…, anhang)`);
+  liegengebliebene Anhänge ohne Auftrag löscht der Dienst nach einem Tag. **core_api 10** (Module mit 1–9 laufen weiter; die Liste der Fassungen ist jetzt nach Zahlen sortiert). Tests `test_ablage.Nachrichten.test_anhang`,
+  `tests/php/verbindungen.php`. Nicht mit echtem Mailversand und nicht auf der VM geprüft.
 
 ## 0.22.0-beta.354
 

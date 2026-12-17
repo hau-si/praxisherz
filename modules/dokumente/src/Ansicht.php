@@ -26,7 +26,7 @@ final class Ansicht {
     public const STATUS_TEXT = ['neu' => 'Offen', 'lesen' => 'Offen', 'offen' => 'Offen', 'vidiert' => 'Offen', 'arzt' => 'Beim Arzt', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
 
     /** Pfad → [Knopftext, Titel, Symbol, Recht] */
-    public const SEITEN = ['/' => ['Posteingang', 'Posteingang', 'start', 'eingang'], '/ausgang' => ['Ausgang', 'Fax-Ausgang', 'fax', 'fax'], '/vidieren' => ['Zu vidieren', 'Zu vidieren', 'arzt', 'vidieren'],
+    public const SEITEN = ['/' => ['Posteingang', 'Posteingang', 'start', 'eingang'], '/ausgang' => ['Ausgang', 'Ausgang', 'fax', 'fax'], '/vidieren' => ['Zu vidieren', 'Zu vidieren', 'arzt', 'vidieren'],
         '/aufgaben' => ['Aufgaben', 'Aufgaben zu Dokumenten', 'checkliste', 'alle'], '/einstellungen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'admin']];
 
     public static function kopf(string $base, string $csrf): string {
@@ -428,6 +428,7 @@ final class Ansicht {
                 . '<div class="dk-zwei"><label class="dk-feld"><span>Für</span><select name="fuer">' . $fuer . '</select></label><label class="dk-feld"><span>Fällig</span><input type="date" name="faellig"></label></div><button class="button secondary">Anlegen</button>'));
         }
         if (self::$r['fax'] && !in_array($status, ['neu', 'papierkorb'], true)) $o .= self::form('fax-entwurf', $id, '<button class="button secondary mit-icon" title="Legt eine Kopie als Entwurf in den Fax-Ausgang; dort wählen Sie den Empfänger.">' . self::ico('fax') . 'Als Fax</button>', 'inline');
+        if (self::$r['fax'] && !in_array($status, ['neu', 'papierkorb'], true)) $o .= self::form('fax-entwurf', $id, '<input type="hidden" name="weg" value="mail"><button class="button secondary mit-icon" title="Legt eine Kopie als Entwurf in den Ausgang, Weg E-Mail an den Patienten (verschlüsselt, Passwort per SMS oder Geburtsdatum).">' . self::ico('mail') . 'An Patienten</button>', 'inline');
         if ($aktiv && !(int)$d['dok_ok']) {
             $andere = '';
             foreach (Dokumente::liste('offen', '', '', 60) as $x) if ((int)$x['id'] !== $id && in_array($x['status'], ['lesen', 'offen', 'vidiert'], true) && !(int)$x['dok_ok'])

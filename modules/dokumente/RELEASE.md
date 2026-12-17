@@ -1,5 +1,18 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.30
+
+- **E-Mail an Patienten** (Wunsch des Nutzers 17.12.2026, Wahl: Entwurf A = ein Ausgang, je Eintrag Fax oder E-Mail; Weg nach Eingang vorbelegt): Der Ausgang
+  nimmt neben Faxen jetzt E-Mails an Patienten auf. Eigener Drucker **„vPatient“** und eigener Netzwerkordner **„Patienten-Ausgang“** legen Entwürfe mit dem Weg
+  E-Mail an (Faxdrucker und „Fax-Ausgang“ weiter mit Fax); am Dokument im Posteingang Knopf „An Patienten“; oben im rechten Feld Umschalter Fax | E-Mail an Patienten.
+  Patient aus dem Telefonbuch oder von Hand, dazu E-Mail und Handy. Verschickt wird als **ZIP-Datei (AES-256)** oder **verschlüsseltes PDF** (qpdf, AES-256) über den
+  Nachrichten-Ausgang der Basis (Anhang, Basis beta.355); Passwort **zufällig per SMS** (erst wenn die E-Mail verschickt ist; bis dahin nur verschlüsselt gespeichert,
+  danach gelöscht) oder das **Geburtsdatum** (TTMMJJJJ). Betreff, Text und Dateiname nennen weder Titel noch Inhalt („Dokument TT.MM.JJJJ“). Stand je Eintrag
+  (E-Mail wird verschickt → SMS → gesendet), Fehler mit Grund, „Erneut senden“. `src/Patientenpost.php`, `src/PatientenpostAnsicht.php`, Spalten `faxe.weg|patient|mail|geheim`
+  (DB 7), höchstens 9 Faxdrucker (einer der zehn Drucker ist vPatient). Braucht `php-zip` (Update des Moduls installiert es) und die E-Mail der Basis, für das
+  Passwort per SMS auch die SMS. Kontaktdaten aus der Kasse kommen später über die zentralen Patientenkontakte der Basis. Test `tests/patientenpost.php`,
+  `tests/seiten.php`. **Nicht mit echtem Mail- und SMS-Versand, nicht mit dem Drucker vPatient unter Windows und nicht auf der VM geprüft.**
+
 ## 0.1.0-beta.29
 
 - **Aufgaben mit Zeitangabe erst zum Termin offen** (Wunsch des Nutzers 16.12.2026: „Kontrolle PSA in 6 Monaten“ soll nicht von Anfang an offen sein): Ohne eingetragenes Datum liest `Dokumente::faelligAus` die Fälligkeit aus dem Text („in/nach 6 Monaten“, „3 Wochen“, „10 Tagen“, „einem Jahr“, „einem halben Jahr“, „3–6 Monaten“ = der frühere Zeitpunkt), gerechnet ab dem Datum des Briefs (sonst ab Eingang). Aufgaben mit Fälligkeit in der Zukunft zählen nicht als offen (Zähler, Hinweise, Liste) und stehen unter Aufgaben → „Geplant“ (eingeklappt) sowie am Dokument mit „ab <Datum>“; ab dem Tag sind sie offen. Gilt auch für Aufgaben mit von Hand eingetragenem späterem Datum. Test `tests/dokumente.php`. Nicht auf der VM geprüft.

@@ -13,14 +13,15 @@ namespace PraxisherzDokumente;
 final class Faxen {
     public static string $austausch = '/var/spool/praxisherz/austausch/dokumente_telefon';
     public const VORSATZ = 'vFax';                 // Faxdrucker heißen vFax, vFax2, vFaxLabor … (module.toml [printer_list])
-    public const MAX_DRUCKER = 10;
+    public const MAX_DRUCKER = 9;                  // zusammen mit dem festen Drucker vPatient höchstens 10 (Basis)
     public const MAX_EMPFAENGER = 5;
     public const MAX_ANHAENGE = 10;
     public const ENTWURF_TAGE = 14;                // nie gesendete Entwürfe verschwinden danach
     public const VERLOREN_NACH = 900;              // Auftrag ist weder in der Warteschlange noch als Bericht da
     /** Vorwahlen hinter der 0, die nie angewählt werden (teure Sonderrufnummern, Auskunft). Gleiche Liste: FAX_GESPERRT in telefon/lib/anlage.py. */
     public const GESPERRT = ['900', '137', '138', '118', '19'];
-    public const QUELLEN = ['drucker' => 'Gedruckt', 'upload' => 'Hochgeladen', 'ordner' => 'Aus dem Ordner „Fax-Ausgang“', 'dokument' => 'Aus dem Posteingang'];
+    public const QUELLEN = ['drucker' => 'Gedruckt', 'upload' => 'Hochgeladen', 'ordner' => 'Aus dem Ordner „Fax-Ausgang“', 'dokument' => 'Aus dem Posteingang',
+        'patientordner' => 'Aus dem Ordner „Patienten-Ausgang“'];
     /** Ergebnis des Fax-Dienstes in Alltagssprache. */
     public const GRUND = ['OK' => 'gesendet', 'BUSY' => 'besetzt', 'BELEGT' => 'Leitung der Praxis belegt', 'NOANSWER' => 'niemand hat abgenommen', 'CONGESTION' => 'Netz überlastet oder Nummer nicht erreichbar',
         'CHANUNAVAIL' => 'Leitung nicht verfügbar', 'FAX' => 'Übertragung abgebrochen (Gegenstelle oder Leitung)', 'OTHER' => 'unbekannter Fehler', 'GESPERRT' => 'Nummer gesperrt',
@@ -148,7 +149,8 @@ final class Faxen {
     public static function versuche(array $f): array { $v = json_decode((string)$f['versuche'], true); return is_array($v) ? array_values(array_filter($v, 'is_array')) : []; }
 
     /** Neuer Entwurf aus einer PDF. $empf: vorbelegter Empfänger (Faxdrucker mit fester Nummer), $sofort: der Dienst sendet ihn von selbst. */
-    public static function entwurf(string $pdf, string $quelle, string $titel, string $wer = '', array $empf = [], bool $sofort = false, string $herkunft = ''): int {
+    public static function entwurf(string $pdf, string $quelle, string $titel, string $wer = '', array $empf = [], bool $sofort = false, string $herkunft = '', string $weg = 'fax', array $patient = []): int {
+        if (!in_array($weg, ['fax', 'mail'], true)) throw new \InvalidArgumentException('Unbekannter Weg.');
         if (!isset(self::QUELLEN[$quelle])) throw new \InvalidArgumentException('Unbekannte Quelle.');
         if (!str_starts_with($pdf, '%PDF-') || strlen($pdf) > Dokumente::MAX_PDF) throw new \InvalidArgumentException('Keine PDF-Datei oder zu groß (höchstens 30 MB).');
         $name = date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.pdf';
@@ -161,10 +163,13 @@ final class Faxen {
         $titel = self::zeile(preg_replace('/\.(pdf|ps|png|jpe?g)$/i', '', $titel), 100);
         $n = self::nummer((string)($empf['nummer'] ?? ''));
         $pdo = Speicher::pdo();
-        $pdo->prepare('INSERT INTO faxe (status, datei, titel, seiten, groesse, quelle, herkunft, erstellt, von, name, nummer, sofort, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        if ($weg === 'mail') $n = '';
+        $pdo->prepare('INSERT INTO faxe (status, datei, titel, seiten, groesse, quelle, herkunft, erstellt, von, name, nummer, sofort, geaendert, weg) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute(['entwurf', $name, $titel !== '' ? $titel : 'Dokument', $seiten, strlen($pdf), $quelle, self::zeile($herkunft, 60), time(), mb_substr($wer, 0, 80),
-                $n !== '' ? self::zeile($empf['name'] ?? '', 80) : '', $n, $sofort && $n !== '' ? 1 : 0, time()]);
-        return (int)$pdo->lastInsertId();
+                $n !== '' ? self::zeile($empf['name'] ?? '', 80) : '', $n, $sofort && $n !== '' ? 1 : 0, time(), $weg]);
+        $id = (int)$pdo->lastInsertId();
+        if ($weg === 'mail' && $patient) Patientenpost::patientSetzen($id, $patient, $wer);
+        return $id;
     }
 
     /** Bereich: offen (Entwürfe, unterwegs, Fehler), gesendet (gesendet und abgebrochen). */
@@ -256,6 +261,7 @@ final class Faxen {
     public static function senden(int $id, array $empfaenger, array $anhaenge, array $wer, bool $merken = false): int {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
         if ($f['status'] !== 'entwurf') throw new \InvalidArgumentException('Dieses Fax ist schon unterwegs oder gesendet.');
+        if ($f['weg'] !== 'fax') throw new \InvalidArgumentException('Dieser Entwurf geht per E-Mail an den Patienten.');
         if (!self::bereit()) throw new \RuntimeException('Die Telefonanlage ist nicht erreichbar. Zum Faxen muss das Modul Telefon installiert sein (Einrichtung → Module).');
         $empf = self::empfaenger($empfaenger);
         $dazu = [];
@@ -296,7 +302,7 @@ final class Faxen {
     /** Ein fertiges Fax (gesendet, fehlgeschlagen, abgebrochen) noch einmal an denselben Empfänger senden. */
     public static function erneut(int $id, array $wer): void {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
-        if (!in_array($f['status'], ['fehler', 'abgebrochen', 'gesendet'], true)) throw new \InvalidArgumentException('Dieses Fax lässt sich gerade nicht erneut senden.');
+        if (!in_array($f['status'], ['fehler', 'abgebrochen', 'gesendet'], true) || $f['weg'] !== 'fax') throw new \InvalidArgumentException('Dieses Fax lässt sich gerade nicht erneut senden.');
         if (($grund = self::gesperrt((string)$f['nummer'])) !== '') throw new \InvalidArgumentException($grund);
         self::losschicken($f, $wer, 'Erneut gesendet');
     }
@@ -304,7 +310,7 @@ final class Faxen {
     /** Fehlgeschlagenes oder abgebrochenes Fax wieder zum Entwurf machen (anderer Empfänger, andere Nummer). */
     public static function alsEntwurf(int $id, string $wer): void {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
-        if (!in_array($f['status'], ['fehler', 'abgebrochen'], true) || !is_file(self::pfad($f))) throw new \InvalidArgumentException('Dieses Fax lässt sich nicht mehr ändern.');
+        if (!in_array($f['status'], ['fehler', 'abgebrochen'], true) || !is_file(self::pfad($f)) || $f['weg'] !== 'fax') throw new \InvalidArgumentException('Dieses Fax lässt sich nicht mehr ändern.');
         self::setzen($id, ['status' => 'entwurf', 'job' => '', 'stand' => '', 'verlauf' => self::vermerken($f, $wer, 'Zurück zu den Entwürfen')]);
     }
 
@@ -327,7 +333,7 @@ final class Faxen {
 
     public static function loeschen(int $id): void {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
-        if ($f['status'] === 'wartet') throw new \InvalidArgumentException('Das Fax ist unterwegs. Bitte erst abbrechen.');
+        if ($f['status'] === 'wartet') throw new \InvalidArgumentException($f['weg'] === 'mail' ? 'Die E-Mail wird gerade verschickt. Bitte kurz warten.' : 'Das Fax ist unterwegs. Bitte erst abbrechen.');
         self::entfernen($f);
     }
 
@@ -363,7 +369,7 @@ final class Faxen {
     public static function abgleichen(?int $jetzt = null): int {
         $jetzt ??= time();
         $fertig = 0;
-        foreach (Speicher::pdo()->query("SELECT * FROM faxe WHERE status = 'wartet'")->fetchAll() as $f) {
+        foreach (Speicher::pdo()->query("SELECT * FROM faxe WHERE status = 'wartet' AND weg = 'fax'")->fetchAll() as $f) {
             $job = (string)$f['job'];
             if (!preg_match('/^JOB-[0-9]{8}-[0-9]{6}-[a-z0-9]{6}$/D', $job)) { self::setzen((int)$f['id'], ['status' => 'fehler', 'grund' => 'VERLOREN', 'fertig' => $jetzt]); continue; }
             $bericht = null;
@@ -402,22 +408,24 @@ final class Faxen {
     }
 
     // ---- Dienst (jede Minute) ------------------------------------------------------------------------------------
-    /** Dateien aus dem Ordner „Fax-Ausgang“ (Windows-Freigabe) als Entwürfe übernehmen. */
+    /** Dateien aus den Ordnern „Fax-Ausgang“ (Weg Fax) und „Patienten-Ausgang“ (Weg E-Mail an Patienten) als Entwürfe übernehmen. */
     public static function ordnerHolen(): int {
         $n = 0;
-        foreach (glob(Speicher::ordner('faxablage') . '/*') ?: [] as $d) {
-            $name = basename($d);
-            clearstatcache(true, $d);
-            if (!is_file($d) || is_link($d) || str_starts_with($name, '.') || time() - (int)@filemtime($d) < 3) continue;
-            try {
-                $roh = @file_get_contents($d, false, null, 0, Dokumente::MAX_PDF + 1);
-                if ($roh === false) continue;
-                self::entwurf(Verarbeitung::alsPdf($roh), 'ordner', mb_check_encoding($name, 'UTF-8') ? $name : 'Dokument');
-                $n++;
-            } catch (\Throwable $e) {
-                error_log('dokumente: Fax-Ausgang: eine Datei ließ sich nicht übernehmen: ' . $e->getMessage());
+        foreach (['faxablage' => ['ordner', 'fax'], 'patientenablage' => ['patientordner', 'mail']] as $ordner => [$quelle, $weg]) {
+            foreach (glob(Speicher::ordner($ordner) . '/*') ?: [] as $d) {
+                $name = basename($d);
+                clearstatcache(true, $d);
+                if (!is_file($d) || is_link($d) || str_starts_with($name, '.') || time() - (int)@filemtime($d) < 3) continue;
+                try {
+                    $roh = @file_get_contents($d, false, null, 0, Dokumente::MAX_PDF + 1);
+                    if ($roh === false) continue;
+                    self::entwurf(Verarbeitung::alsPdf($roh), $quelle, mb_check_encoding($name, 'UTF-8') ? $name : 'Dokument', '', [], false, '', $weg);
+                    $n++;
+                } catch (\Throwable $e) {
+                    error_log('dokumente: Ausgang: eine Datei ließ sich nicht übernehmen: ' . $e->getMessage());
+                }
+                @unlink($d);
             }
-            @unlink($d);
         }
         return $n;
     }
@@ -501,6 +509,7 @@ final class Faxen {
 
     /** Druckauftrag eines Faxdruckers als Entwurf ablegen (lib/druckauftrag.php). */
     public static function druckAblegen(string $drucker, string $pdf, string $titel): int {
+        if ($drucker === Patientenpost::DRUCKER) return self::entwurf($pdf, 'drucker', $titel, '', [], false, $drucker, 'mail');
         foreach (self::drucker() as $d) {
             if ($d['name'] !== $drucker) continue;
             return self::entwurf($pdf, 'drucker', $titel, '', $d['nummer'] !== '' ? ['name' => $d['bezeichnung'] !== '' ? $d['bezeichnung'] : self::anzeige($d['nummer']), 'nummer' => $d['nummer']] : [], $d['sofort'], $d['name']);

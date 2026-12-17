@@ -7,6 +7,10 @@ Die Zugänge (SMS über seven.io, E-Mail über SMTP oder Gmail) bekommt nur er: 
 Ein Modul legt in seinen Ausgang /var/spool/praxisherz/nachrichten/<modul>/ (Besitzer ph-<modul>, Gruppe ph-nachrichten, 2770):
   <auftrag>.json   {"art": "sms", "an": "+491701234567", "text": "…"}
                    {"art": "mail", "an": ["a@example.org"], "betreff": "…", "text": "…"}
+                   {"art": "mail", …, "anhang": {"name": "Befund.zip", "typ": "application/zip"}}  (seit core_api 10)
+  <auftrag>.anhang  Inhalt des Anhangs (nur mit „anhang“ im Auftrag; PDF oder ZIP, höchstens MAX_ANHANG). Das Modul legt ihn vor der
+                   .json ab; der Dienst löscht ihn zusammen mit dem Auftrag. Anhänge sind Dokumente für Patienten: verschlüsselt (ZIP oder PDF
+                   mit Passwort) verschickt sie das Modul selbst.
 Der Dienst verschickt, löscht den Auftrag und schreibt <auftrag>.ergebnis ({"stand": "gesendet"|"fehler", "meldung", "zeit"}, 0644).
 Fehlschläge beim Versand werden 30 Minuten lang erneut versucht. Je Modul höchstens GRENZE Nachrichten je Stunde und Art.
 Ob der Versand je Art gerade funktioniert, steht in STATE/stand.json (0644, ohne Empfänger und Inhalte): Die Basis zeigt einen
@@ -38,6 +42,9 @@ GRENZE = {'sms': 60, 'mail': 120}       # je Modul und Stunde
 WIEDERHOLEN = 30 * 60                   # so lange werden Fehlschläge erneut versucht
 ERGEBNIS_TAGE = 7
 MAX_AUFTRAG = 64 * 1024
+MAX_ANHANG = 8 * 1024 * 1024            # Gmail nimmt über die Schnittstelle nicht beliebig große Nachrichten an
+ANHANG_TYPEN = {'application/pdf': '.pdf', 'application/zip': '.zip'}
+ANHANG_NAME = re.compile(r'^[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß ._-]{0,79}$')
 SMS_TEXT = 320                          # wie send_sms der Basis (zwei SMS-Teile)
 MAIL_TEXT = 20000
 # Aus Fehlermeldungen für die Stand-Datei entfernen: E-Mail-Adressen und Telefonnummern (Empfänger stehen sonst womöglich darin).
@@ -77,7 +84,16 @@ def pruefen(job: dict) -> dict:
             raise Fehler('Betreff fehlt oder ist ungültig (höchstens 150 Zeichen).')
         if len(text) > MAIL_TEXT:
             raise Fehler(f'E-Mail-Text höchstens {MAIL_TEXT} Zeichen.')
-        return {'art': 'mail', 'an': an, 'betreff': betreff, 'text': text}
+        out = {'art': 'mail', 'an': an, 'betreff': betreff, 'text': text}
+        anhang = job.get('anhang')
+        if anhang is not None:
+            if not isinstance(anhang, dict) or anhang.get('typ') not in ANHANG_TYPEN:
+                raise Fehler('Anhang nur als PDF oder ZIP.')
+            name = anhang.get('name')
+            if not isinstance(name, str) or not ANHANG_NAME.match(name) or '..' in name or not name.lower().endswith(ANHANG_TYPEN[anhang['typ']]):
+                raise Fehler('Dateiname des Anhangs ungültig.')
+            out['anhang'] = {'name': name, 'typ': anhang['typ']}
+        return out
     raise Fehler('Art muss „sms“ oder „mail“ sein.')
 
 
@@ -86,7 +102,7 @@ def senden(cfg: dict, job: dict) -> None:
         if job['art'] == 'sms':
             verbindungen.send_sms(cfg.get('sms'), job['an'], job['text'])
         else:
-            verbindungen.send_mail(cfg.get('mail'), job['an'], job['betreff'], job['text'])
+            verbindungen.send_mail(cfg.get('mail'), job['an'], job['betreff'], job['text'], job.get('anhang'))
     except verbindungen.Fehler as e:
         raise Fehler(str(e)) from None
 
@@ -111,6 +127,23 @@ def _schreiben(path: Path, data: dict, mode: int) -> None:
 
 def _ergebnis(ordner: Path, name: str, stand: str, meldung: str) -> None:
     _schreiben(ordner / f'{name}.ergebnis', {'stand': stand, 'meldung': meldung[:300], 'zeit': int(time.time())}, 0o644)
+    (ordner / f'{name}.anhang').unlink(missing_ok=True)   # Auftrag erledigt: Anhang (Dokument eines Patienten) nicht liegen lassen
+
+
+def _anhang_lesen(ordner: Path, name: str, job: dict) -> None:
+    """Inhalt des Anhangs zum Auftrag lesen (in job['anhang']['daten']); prüft Art und Größe."""
+    if 'anhang' not in job:
+        return
+    p = ordner / f'{name}.anhang'
+    if p.is_symlink() or not p.is_file():
+        raise Fehler('Anhang fehlt.')
+    with p.open('rb') as f:
+        daten = f.read(MAX_ANHANG + 1)
+    if len(daten) > MAX_ANHANG:
+        raise Fehler(f'Anhang zu groß (höchstens {MAX_ANHANG // 1024 // 1024} MB).')
+    if not daten.startswith(b'%PDF-' if job['anhang']['typ'] == 'application/pdf' else b'PK\x03\x04'):
+        raise Fehler('Anhang passt nicht zur angegebenen Art.')
+    job['anhang']['daten'] = daten
 
 
 def stand_merken(art: str, ok: bool, meldung: str = '', now: float | None = None) -> None:
@@ -211,6 +244,7 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
             try:
                 alter = now - p.stat().st_mtime
                 job = pruefen(_lesen(p))
+                _anhang_lesen(ordner, name, job)
             except (Fehler, OSError) as e:
                 _ergebnis(ordner, name, 'fehler', str(e))
                 p.unlink(missing_ok=True)
@@ -262,9 +296,11 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
             p.unlink(missing_ok=True)
             out['gesendet'] += 1
             log(f'{mid}: {job["art"]} verschickt.')
-        for r in ordner.glob('*.ergebnis'):
+        for r in [*ordner.glob('*.ergebnis'), *ordner.glob('*.anhang')]:
             try:
-                if not r.is_symlink() and r.stat().st_mtime < now - ERGEBNIS_TAGE * 86400:
+                # Ergebnisse nach ERGEBNIS_TAGE; Anhänge ohne Auftrag (Modul brach vor der .json ab) nach einem Tag
+                frist = ERGEBNIS_TAGE * 86400 if r.suffix == '.ergebnis' else 86400
+                if not r.is_symlink() and r.stat().st_mtime < now - frist and not (r.suffix == '.anhang' and r.with_suffix('.json').exists()):
                     r.unlink()
             except OSError:
                 pass

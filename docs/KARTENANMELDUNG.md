@@ -102,7 +102,7 @@ Zusammen mit „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz brau
 - **Windows per Karte entsperren:** geht mit einem gemeinsamen lokalen Windows-Konto nicht ohne Zusatzsoftware oder Domäne.
 - **Terminalserver:** Der Leser muss am PC des Agents hängen; Sitzungen über Remotedesktop sind nicht bedacht.
 
-## Anmeldung in T2med mit der Karte (Basis 0.22.0-beta.355, Agent 2.12.0)
+## Anmeldung in T2med mit der Karte (Basis 0.22.0-beta.356, Agent 2.12.0)
 
 Auf Wunsch des Nutzers (17.12.2026) gebaut, freiwillig und mit Vorgabe aus. Die frühere Entscheidung „kein Fernsteuern der T2med-Oberfläche“
 ist damit aufgehoben; T2med hat diesen Weg nicht freigegeben (Rückfrage an API@t2med.de empfohlen).
