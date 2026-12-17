@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.355",
+    "punkte": [
+      {
+        "titel": "T2med wechselt beim Kartenwechsel die Person",
+        "text": "Legt eine andere Person ihre Mitarbeiterkarte auf, während T2med angemeldet ist, meldet der Praxisherz-Agent T2med auf diese Person um. Liegt die Karte derselben Person, bleibt alles, wie es ist.",
+        "link": "/verwaltung/sicherheit?bereich=karte#karten-t2med",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.354",
     "punkte": [
       {

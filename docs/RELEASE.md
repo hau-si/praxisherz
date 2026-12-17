@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.355
+
+- **T2med bei Kartenwechsel auf die richtige Person wechseln** (Wunsch des Nutzers 17.12.2026): Der Agent merkt sich, wen er selbst in T2med angemeldet hat
+  (nach dem Tippen erscheint das Hauptfenster; Maske, Neustart von T2med oder Anmeldung von Hand = unbekannt). Legt eine andere Person ihre Karte auf, während
+  das Hauptfenster vorn ist, wechselt er mit Strg+Umschalt+Q (Cursor steht danach im Benutzernamen – Angabe des Nutzers) und meldet sie an; dieselbe Person
+  bleibt angemeldet. Die Einstellung „Auch wechseln …“ gilt jetzt nur noch, wenn unbekannt ist, wer angemeldet ist. Der Name im Hauptfenster wird nicht gelesen.
+- **Agent 2.12.0** (`t2medKennung`, `T2medTipper.Sehen|Getippt|Merken`; `t2med.json` mit Prüfwert des Benutzernamens). Test `TestT2medWerIstAngemeldet`.
+  **Nicht unter Windows, nicht mit T2med, nicht mit echter Karte und nicht auf der VM geprüft.**
+
 ## 0.22.0-beta.354
 
 - **Anmeldung in T2med mit der Karte freigeschaltet** (nach Bildern und Angaben des Nutzers 17.12.2026): Anmeldemaske und Hauptfenster heißen beide
