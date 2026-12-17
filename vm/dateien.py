@@ -19,9 +19,14 @@ WURZEL = HIER.parent
 DATEIEN = {
     'iso/holen.py': 'usr/local/sbin/praxisherz-holen',
     'vm/erststart/konto.py': 'usr/local/sbin/praxisherz-konto',
+    'vm/erststart/gastdienste.sh': 'usr/local/sbin/praxisherz-gastdienste',
     'installer/lizenz/server.json': 'usr/share/praxisherz-iso/lizenz/server.json',
     'vm/erststart/praxisherz-erststart.service': 'etc/systemd/system/praxisherz-erststart.service',
-    'vm/erststart/99-praxisherz.cfg': 'etc/cloud/cloud.cfg.d/99-praxisherz.cfg',
+    'vm/erststart/vorbereiten.sh': 'usr/local/sbin/praxisherz-vorbereiten',
+    'vm/erststart/praxisherz-vorbereiten.service': 'etc/systemd/system/praxisherz-vorbereiten.service',
+    'vm/erststart/praxisherz-gastdienste.service': 'etc/systemd/system/praxisherz-gastdienste.service',
+    'vm/erststart/wait-online.conf': 'etc/systemd/system/systemd-networkd-wait-online.service.d/10-praxisherz.conf',
+    'vm/erststart/grub.cfg': 'etc/default/grub.d/99-praxisherz.cfg',
     'vm/erststart/01-praxisherz.yaml': 'etc/netplan/01-praxisherz.yaml',
     'vm/erststart/10-praxisherz.conf': 'etc/ssh/sshd_config.d/10-praxisherz.conf',
     'vm/erststart/praxisherz.issue': 'etc/issue.d/praxisherz.issue',
@@ -35,10 +40,11 @@ def optionen(kanal: str) -> str:
     """Startoptionen des Erststart-Programms: stabil = Endversionen (Abbilder aus main), unsigniert oder ohne Endversion nur nach Warnung; beta = Vorabversionen."""
     if kanal not in ('stabil', 'beta'):
         raise SystemExit(f'Kanal unbekannt: {kanal}')
-    # Unsigniert nur nach Warnung und Rückfrage am Bildschirm (Wunsch des Nutzers); ohne Endversion nimmt stabil die neueste Vorabversion.
+    # Unsigniert nur nach Warnung; ohne Endversion nimmt stabil die neueste Vorabversion.
     # --lokal: die beim Bauen hineingelegte Basis (vm/bauen.sh, BASIS_ORDNER) ohne Download und ohne Lizenzschlüssel installieren;
     # den Schlüssel trägt die Praxis danach im Browser ein (Wunsch des Nutzers 16.12.2026). Fehlt sie, fragt der Server wie früher am Bildschirm.
-    lokal = ' --lokal ' + LOKAL
+    # --ohne-rueckfrage: nicht signierte Versionen nur mit Warnung, damit der erste Start ohne Eingabe durchläuft (Wunsch des Nutzers 16.12.2026).
+    lokal = ' --ohne-rueckfrage --lokal ' + LOKAL
     return ('--kanal stabil --unsigniert-erlauben --vorabversion-erlauben' if kanal == 'stabil' else '--kanal beta --unsigniert-erlauben') + lokal
 
 

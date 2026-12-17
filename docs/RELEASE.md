@@ -1,5 +1,117 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.353
+
+- **Anmeldung in T2med mit der Mitarbeiterkarte – erster Teil, noch ohne Tippen** (Wunsch des Nutzers 17.12.2026, „wie empfohlen bauen / optional einschaltbar“):
+  Jede Person hinterlegt unter Mein Konto → „T2med-Anmeldung mit Karte“ selbst Benutzername und Passwort für T2med (`core/php/T2medKarte.php`). Gespeichert
+  doppelt verschlüsselt: innen mit einem Schlüssel aus dem eigenen Praxisherz-Passwort (Argon2id), außen mit dem Schlüssel der Basis – kein Admin und keine kopierte
+  Datenbank kann es lesen. Die Anmeldung mit Passwort legt eine Tageskopie bis Mitternacht an (nicht mit Passkey); Passwort ändern verschlüsselt neu, Zurücksetzen
+  durch einen Admin löscht. Einrichtung → Sicherheit → Karten: Schalter „Anmeldung in T2med mit der Karte erlauben“ (Vorgabe aus), Fenstertitel und Programmdatei
+  des Anmeldefensters, Schalter je PC (Vorgabe aus). Bei einer am Server geprüften Karte (DESFire) bekäme der Agent die Daten über seine Verbindung mit Zertifikat
+  (`t2med` in der Antwort auf `/agent/karte`); im Protokoll steht nur „T2med-Anmeldung freigegeben“. **Noch gesperrt** (`T2medKarte::$agentBereit`, Agent
+  `t2medTippenFrei`): Das Anmeldefenster von T2med heißt nur „T2med“ und ist eine Sperrmaske mit vorgewähltem Benutzer (Bild des Nutzers) – Erkennung und
+  Tippfolge werden erst nach Rückmeldung des Nutzers festgelegt. Neue Route `POST /konto/t2med`. Tests `tests/php/karten.php` (`test_t2med_anmeldung`).
+- **Agent 2.10.6:** `t2med.go` (Daten nur im Arbeitsspeicher, solange die Karte liegt, höchstens 3 Abgaben je Auflegen; `t2med.json` ohne Geheimnisse;
+  Erkennung über Titel und Programm; je Fenster nur einmal), `t2med_windows.go` (lokale Pipe nur lesbar für Personen am PC, Gegenstelle muss dieses Programm in der
+  Sitzung am Bildschirm sein; Tippen mit SendInput, Abbruch sobald ein anderes Fenster vorn ist). Tests `t2med_test.go`. **Nicht unter Windows, nicht mit echter
+  Karte, nicht mit T2med, nicht auf der VM geprüft.**
+
+
+## 0.22.0-beta.352
+
+- **Eigener KI-Server nur zu den Praxiszeiten** (Wunsch des Nutzers 17.12.2026: „KI-Rechner nur während Praxisöffnungszeiten, dann Abarbeitung halbe Stunde vor
+  Praxisöffnung“, „einstellbar wie lange vor Praxisbeginn“): Beim Anbieter der Art „Eigener oder anderer Server“ unter Einrichtung → Verbindungen → KI-Anbieter
+  „Wann läuft der eigene Server?“ = Immer | Nur zu den Praxiszeiten, dazu „Arbeit beginnt so viele Minuten vor Praxisbeginn“ (0–240, Vorgabe 30) und freiwillig
+  eine MAC-Adresse zum Wecken. Neues `core/lib/praxisherz/ki_zeiten.py`: Wachfenster je Tag = erster Beginn der Sprechzeiten minus Vorlauf bis letztes Ende
+  (Mittagspause eingeschlossen; Sonderöffnung, Feiertage und ganztägige Schließungen aus Praxis → Öffnungszeiten). Außerhalb antwortet der KI-Dienst sofort mit
+  einer Meldung mit „beschäftigt“ und der nächsten Startzeit – Telefon und Dokumente versuchen es dann später erneut, ohne Fehlversuch (wie bisher bei voller KI);
+  eilige Aufträge (Gespräch am Telefon) scheitern dann gleich, das Telefon nimmt das Tastenmenü. Mit MAC schickt der Dienst zu Beginn des Fensters ein
+  Wake-on-LAN-Paket (Broadcast, Port 9) und, solange der Server im Fenster nicht antwortet, alle 10 Minuten erneut. Ohne gespeicherte Öffnungszeiten gilt der
+  Server immer als wach. `ki.json` bekommt die Öffnungszeiten (`fuer_dienst(…, zeiten)`), Module erfahren MAC und Zeiten nicht. Ausschalten nach Praxisende
+  macht der Rechner selbst. Tests `tests/core/test_ki_zeiten.py`, `test_ablage.Ki.test_nur_praxiszeiten`, `tests/php/verbindungen.php`.
+  **Nicht mit echtem Rechner geprüft** (Wake-on-LAN aus der VM: Netzwerkbrücke nötig, Broadcast muss die VM verlassen dürfen).
+
+## 0.22.0-beta.351
+
+- **Fertige VM: Anmeldebildschirm aufgeräumt** (Meldung des Nutzers 17.12.2026 mit Bild aus Synology VMM: Zeilen umgebrochen, `[ OK ]`-Meldungen unter dem
+  Anmeldebildschirm, Adresse nicht zuletzt): alle Hinweise unter 80 Zeichen, die Browser-Adresse eingerückt ganz unten; Kernel-Optionen `quiet loglevel=3
+  systemd.show_status=auto` (Startmeldungen nur noch bei Fehlern oder Verzögerung). Vom Bild bestätigt: `vmvga`, Gastagent und die Hinweise aus beta.346 laufen.
+
+## 0.22.0-beta.350
+
+- Workflow „Fertige VM“: Text des Releases „vm-abbild“ passt zu beta.346 (erster Admin im Browser ohne Code, Wartungspasswort muss nicht geändert werden).
+  Lizenzserver 0.1.0-beta.20 (Download-Seite mit Uhrzeit in deutscher Zeit).
+
+## 0.22.0-beta.349
+
+- **Fertige VM: Bau hing bei der Installation des Gastagenten** (Bau nach beta.348 stand minutenlang bei `praxisherz-gastdienste`): Die Gastdienste werden
+  nicht mehr beim Bauen installiert, sondern beim ersten Start der VM mit Netz durch `praxisherz-gastdienste.service` – nach der Installation von Praxisherz,
+  ohne Start oder Anmeldung aufzuhalten, je nach Virtualisierung (`systemd-detect-virt`): KVM/QEMU (Synology VMM, Proxmox) `qemu-guest-agent`, Hyper-V
+  `linux-cloud-tools-virtual`; apt höchstens 10 Minuten, bei Fehlschlag erneut beim nächsten Start. `--network` beim Bauen entfällt wieder.
+  Test `vm/tests/test_vm.py`; nicht gebaut.
+
+## 0.22.0-beta.348
+
+- **Fertige VM: Bau brach weiter ab** (auch mit `--network`: „Temporary failure resolving archive.ubuntu.com“): `/etc/resolv.conf` des Cloud-Abbilds zeigt
+  auf systemd-resolved, das in der Hilfs-VM von `virt-customize` nicht läuft. Neues Hilfsprogramm `vm/erststart/gastdienste.sh` (nur beim Bauen): eigene
+  resolv.conf, `qemu-guest-agent` und `linux-cloud-tools-virtual` installieren, alte resolv.conf zurück, Hilfsprogramm wieder löschen. Klappt die Installation
+  nicht, entsteht die VM trotzdem (Warnung im Bauprotokoll) statt gar keiner. Test `vm/tests/test_vm.py`; nicht gebaut.
+
+## 0.22.0-beta.347
+
+- **Fertige VM: Bau brach ab** (Workflow „Fertige VM“ nach beta.346: „Unable to locate package qemu-guest-agent“): `virt-customize` startet seine
+  Hilfs-VM ohne Netz, `apt-get update` lief daher ins Leere. Jetzt mit `--network`. Test `vm/tests/test_vm.py`.
+
+## 0.22.0-beta.346
+
+- **Erster Admin direkt im Browser, ohne Ubuntu-Anmeldung und ohne Code** (Wunsch des Nutzers 17.12.2026: „erstanmeldung muss direkt funktionieren, auch ohne
+  ubuntukrams“, „auch von anderem netz erlauben“): Solange es keinen aktiven Admin gibt und der Einrichtungslink des Installers noch gilt (3 Tage nach der
+  Installation), leitet `/anmelden` zu `/einrichten` und das Formular „Ersten Admin anlegen“ geht ohne `?t=` – aus jedem Netz (der Server hat ohnehin keine
+  offenen Ports nach außen). Danach ist der Weg zu (`Users::ersteEinrichtungSchliessen` löscht alle Links für den ersten Admin); zwei Browser gleichzeitig: nur
+  der erste legt an. Protokoll `erster-admin-angelegt-ohne-link <IP>`. Nach den 3 Tagen bleibt `sudo praxisherz-admin einrichtungslink`. **Risiko:** In dieser Zeit
+  kann jeder, der die Seite erreicht, den ersten Admin anlegen – also gleich nach der Installation einrichten. Test `tests/php/erste_einrichtung.php`.
+- **Fertige VM: Wartungspasswort steht auf dem Schlüsselblatt und muss nicht geändert werden** (Wunsch des Nutzers 17.12.2026): `praxisherz-konto` setzt das
+  Passwort von `praxisadmin` (= Ubuntu-Anmeldung, Konsole und SSH) ohne `passwd -e` und legt es nur für root in `/etc/praxisherz/wartungszugang.json` ab
+  (mit dem Hash aus `/etc/shadow`). Das Schlüsselblatt der Sicherung zeigt es im Abschnitt „Wartungszugang (Anmeldung am Server)“, solange es nicht von Hand
+  geändert wurde; nach „gedruckt bestätigt“ verschwindet es vom Anmeldebildschirm. Ändert jemand das Passwort, entfernt `praxisherz-konto --pruefen`
+  (bei jedem Start über `praxisherz-vorbereiten`) Ablage und Hinweis. Bestehende VMs: unverändert (keine Ablage, nichts auf dem Blatt).
+- **Fertige VM: Grafikkarte `vmvga` geht jetzt** (Synology VMM, Meldung des Nutzers 16.12.2026: Konsole fror ein): Kernel-Option `modprobe.blacklist=vmwgfx`
+  in `/etc/default/grub.d/99-praxisherz.cfg`; die Konsole läuft über die einfache Grafik. `vga` geht weiter.
+- **Fertige VM: QEMU-Gastagent und Hyper-V-Dienste** (Wunsch des Nutzers 17.12.2026) im Abbild: `qemu-guest-agent` (Synology VMM, Proxmox) und
+  `linux-cloud-tools-virtual` (Hyper-V-Datenaustausch/KVP, für das VHDX-Abbild). Damit zeigen die Verwaltungen die IP, fahren die VM sauber herunter und
+  können für Snapshots die Dateisysteme anhalten. Die übrigen Punkte oben gelten für OVA und Hyper-V gleich (gleiches Abbild).
+- **Start-ISO:** Der erste Admin im Browser gilt auch dort (Basis). Das Ubuntu-Passwort wählt man bei der ISO selbst im Installationsprogramm; es steht
+  daher nicht auf dem Schlüsselblatt.
+- Anmeldebildschirm der VM: „im Browser öffnen und ersten Admin anlegen“.
+- Tests `vm/tests/test_vm.py`, `tests/core/test_sicherung.py`. **Abbild hier nicht gebaut und nicht gestartet**; neue Abbilder entstehen aus `main`.
+
+## 0.22.0-beta.345
+
+- **Fertige VM und Start-ISO: Einrichtungsseite über die IP-Adresse ging nicht** (Meldung des Nutzers 17.12.2026, Synology VMM: „421 Misdirected Request“
+  unter `https://<IP>`, der Adresse, die der Anmeldebildschirm nennt): `praxisherz-holen` übergab dem Installer nur `--name praxisherz`, die IP fehlte
+  daher unter den Servernamen und nginx antwortete mit 421. Jetzt zuerst die IPv4-Adressen der VM (`ipv4_adressen` wie `hostname -I`, ohne 127.x und
+  169.254.x, höchstens 5), dann der Name. Ändert sich die IP später (DHCP), gilt weiter 421: feste IP oder DHCP-Reservierung, sonst Einrichtung → Server
+  bzw. `sudo praxisherz-servername setzen <IP> praxisherz`. Test `iso/tests/test_holen.py`. Nicht in einer VM gestartet; neue Abbilder entstehen aus `main`.
+- **Hinweis Synology VMM:** Mit der Grafikkarte `vmvga` friert die Konsole beim Start ein (die VM läuft weiter); in VMM unter Bearbeiten → Andere → Grafikkarte
+  `vga` wählen (nur Hinweis, keine Änderung am Abbild).
+
+## 0.22.0-beta.344
+
+- **Zwei weitere feste KI-Anbieter: STACKIT und noirdoc** (Auftrag des Nutzers 16.12.2026, nach seinem Preisvergleich von Anbietern mit Verschwiegenheit nach § 203 StGB):
+  - **STACKIT AI Model Serving** (`ki.py` `ARTEN`/`FEST`, Adresse `https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1`, Schlüssel = Auth-Token aus dem STACKIT-Portal). Vorschläge `KiSeite::STACKIT_TEXT` (Llama 3.3 70B = Vorgabe, gpt-oss 120B/20B, Qwen3-VL 235B), Empfehlung je Aufgabe in `PraxisherzModul::KI_EMPFEHLUNG['stackit']` (lang = gpt-oss 120B) und `kzf_live.EMPFEHLUNG`. STACKIT hat kein Modell für Sprache in Text – Aufnahmen weiter über Whisper in der Praxis oder einen zweiten Anbieter.
+  - **noirdoc** (Adresse `https://api.noirdoc.de/v1`, Schlüssel beginnt mit „px-“): ohne vorgeschlagene Modelle; die Seite weist darauf hin, dass Ort und § 203 bei noirdoc je Modell gelten (Whisper über Azure laut noirdoc mit § 203-Vereinbarung, faster-whisper über Regolo ohne).
+  - `KiSeite::ionosVorgaben` heißt jetzt `KiSeite::vorgaben` (Tabelle `VORGABEN` je Art), `core.js` belegt leere Modellfelder nach der Art und wechselt die Vorschlagsliste; AVV-Leiste und Suche kennen beide Namen.
+  - **Nicht gegen den echten Dienst geprüft** (aus der Sitzung gesperrt); die Modellnamen bei STACKIT stammen aus deren Anleitungen und Preisliste, nicht aus der Liste der freigegebenen Modelle – bitte bei „Verbindung prüfen“ kontrollieren. Ob § 203 bei STACKIT für alle Modelle gilt, steht laut Anbieter in den allgemeinen Vertragsbedingungen; nicht am Vertragstext geprüft.
+
+## 0.22.0-beta.343
+
+- **Fertige VM (OVA) startet ohne Hänger und ohne Eingabe** (Meldung des Nutzers 16.12.2026: Start hing bei „cloud-init-main.service – Cloud-init: Single Process“, auch mit serieller Schnittstelle; Wunsch: „möglichst stabil ohne Nachfragen, egal ob serielle Schnittstelle“):
+  - **Kein cloud-init mehr im Abbild** (`vm/bauen.sh`: `apt-get purge` von `cloud-init`/`cloud-init-base`, `/etc/cloud/cloud-init.disabled`; `vm/erststart/99-praxisherz.cfg` entfällt). Seine zwei Aufgaben übernimmt `praxisherz-vorbereiten.service` (`vm/erststart/vorbereiten.sh`, bei jedem Start vor SSH und Erststart, hält den Start nie auf): Wurzelpartition mit `growpart` und Dateisystem mit `resize2fs` vergrößern, fehlende SSH-Hostschlüssel mit `ssh-keygen -A` erzeugen.
+  - **Netz:** `systemd-networkd-wait-online` wartet höchstens 30 s und auf irgendeine Karte (`--any`), statt bis zu 2 Minuten ohne DHCP.
+  - **Keine serielle Konsole, auch nicht in GRUB** (`/etc/default/grub.d/99-praxisherz.cfg`: `GRUB_TERMINAL=console`, `console=tty1`); das GRUB-Menü steht 3 Sekunden für den Notfall. Der Bau bricht ab, wenn `grub.cfg` noch `ttyS0` oder eine serielle Ausgabe enthält.
+  - **Keine Rückfragen:** `praxisherz-konto` setzt ein zufälliges erstes Passwort für `praxisadmin` (vier Gruppen zu vier Zeichen), läuft es ab (`passwd -e`, beim ersten Anmelden ändern) und zeigt es auf der ersten Konsole und am Anmeldebildschirm (`/etc/issue.d/praxisherz-passwort.issue`, 0600), bis es geändert ist. `praxisherz-holen --ohne-rueckfrage` (nur die VM) installiert eine nicht signierte Version mit Warnung, ohne „Trotzdem installieren? (j/n)“; die Start-ISO fragt weiter.
+  - Tests `vm/tests/test_vm.py`. **Das Abbild wurde hier nicht gebaut und nicht gestartet**; neue Abbilder entstehen mit dem Workflow „VM“ aus `main`.
+
 ## 0.22.0-beta.342
 
 - **Fertige VM (OVA) blieb beim Start hängen** (Meldung des Nutzers 16.12.2026: OVA mit 8 GB, Start erst bei 434 s, steht bei „Starting systemd-journald.service“): Das Ubuntu-Cloud-Abbild startet mit `console=ttyS0`; die OVA hat keine serielle Schnittstelle, VirtualBox/VMware werden dadurch extrem langsam oder hängen. `vm/bauen.sh` entfernt `console=ttyS0` aus den Grub-Einstellungen, ruft `update-grub` und bricht ab, wenn es danach noch in `grub.cfg` steht. Test `vm/tests/test_vm.py`. **Das Abbild wurde hier nicht gebaut und nicht gestartet** (Ubuntu-Cloud-Abbilder sind aus der Sitzung nicht erreichbar); neue Abbilder entstehen mit dem Workflow „VM“ aus `main`.

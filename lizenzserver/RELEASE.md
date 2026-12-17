@@ -1,5 +1,15 @@
 # Lizenzserver – Release-Notizen
 
+## 0.1.0-beta.20
+
+- Download-Seite: **Stand mit Datum und Uhrzeit in deutscher Zeit** (Meldung des Nutzers 17.12.2026: Ein Bau um 0:56 Uhr stand als „16.12.2026“ da, weil GitHub
+  UTC liefert; neue und alte Datei waren so nicht zu unterscheiden).
+- Erster Start: Wartungspasswort muss nicht mehr geändert werden (steht auf dem Schlüsselblatt), erster Admin direkt im Browser ohne Code (Basis 0.22.0-beta.346).
+
+## 0.1.0-beta.19
+
+- Download-Seite: Die fertige VM fragt beim ersten Start nichts mehr ab; das erste Wartungspasswort steht am Bildschirm und wird beim ersten Anmelden geändert (Basis 0.22.0-beta.343).
+
 ## 0.1.0-beta.18
 
 - Download-Seite: Auch bei der Start-ISO trägt man den Lizenzschlüssel nach der Installation im Browser ein (Basis 0.22.0-beta.324).

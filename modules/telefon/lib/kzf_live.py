@@ -32,8 +32,9 @@ VERBINDUNG = Path(os.environ.get('PRAXISHERZ_VERBINDUNG', '/etc/praxisherz/verbi
 ID = re.compile(r'^[a-f0-9]{8}$')
 MODELL = re.compile(r'^[A-Za-z0-9._:/@-]{1,80}$')
 WANN = {'immer': 'Immer', 'zu': 'Nur außerhalb der Telefonzeit', 'offen': 'Nur während der Telefonzeit'}
-# Empfohlene Modelle bei IONOS, wenn im Modul keines eingetragen ist (gleich PraxisherzModul::KI_EMPFEHLUNG der Basis, Test).
-EMPFEHLUNG = {'ionos': {'gespraech': 'mistralai/Mistral-Small-24B-Instruct', 'ton': 'openai/whisper-large-v3'}}
+# Empfohlene Modelle bei IONOS und STACKIT, wenn im Modul keines eingetragen ist (gleich PraxisherzModul::KI_EMPFEHLUNG der Basis, Test).
+EMPFEHLUNG = {'ionos': {'gespraech': 'mistralai/Mistral-Small-24B-Instruct', 'ton': 'openai/whisper-large-v3'},
+              'stackit': {'gespraech': 'cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic'}}
 RUNDEN = (3, 12, 8)               # kleinste, größte Zahl von Wortwechseln, Vorgabe
 MAX_TEXT = 600
 MAX_ANWEISUNG = 2000
@@ -47,8 +48,8 @@ MAX_WORTMELDUNG = 800
 UNVERSTANDEN = 2                  # so oft „nicht verstanden“, dann Tastenmenü bzw. Abschluss
 ARTEN = ('rezept', 'ueberweisung', 'termin', 'rueckruf', 'sonstiges')
 TEXTE = {
-    'begruessung': ('Die KI meldet sich', 'Sie sprechen mit dem KI-Assistenten der Praxis. Bitte sagen Sie mir nach dieser Ansage kurz, worum es geht. '
-                    'Für das Tastenmenü drücken Sie jederzeit eine beliebige Taste.'),
+    'begruessung': ('Die KI meldet sich', 'Sie sprechen mit dem KI-Assistenten der Praxis, das Gespräch wird aufgezeichnet. Wenn Sie das nicht möchten, legen Sie bitte auf. '
+                    'Sagen Sie mir kurz, worum es geht, oder drücken Sie eine Taste für das Tastenmenü.'),
     'nochmal': ('Nicht verstanden', 'Das habe ich leider nicht verstanden. Bitte sagen Sie es noch einmal.'),
     'menue': ('Wechsel ins Tastenmenü', 'Ich leite Sie weiter in unser Tastenmenü.'),
     'aufnahme': ('Die KI antwortet nicht mehr', 'Vielen Dank. Ich habe Ihr Anliegen aufgenommen und gebe es an das Praxisteam weiter.'),

@@ -16,7 +16,7 @@ final class Einfach {
         'termin_menue' => ['Menü: Terminwunsch', 'Für einen Terminwunsch drücken Sie die {taste}.'],
         'praxis_menue' => ['Menü: Mit der Praxis sprechen', 'Um persönlich mit uns zu sprechen, drücken Sie die {taste}.'],
         'fach_menue' => ['Menü: Medizinisches Fachpersonal', 'Medizinisches Fachpersonal, Kliniken und Rettungsdienst drücken die {taste}.'],
-        'hinweis' => ['Hinweis vor den Fragen', 'Bitte sprechen Sie jeweils nach der Frage. Mit einer beliebigen Taste geht es weiter.'],
+        'hinweis' => ['Hinweis auf die Aufnahme (vor den Fragen)', 'Ihre Angaben werden aufgezeichnet. Wenn Sie das nicht möchten, legen Sie bitte auf. Sprechen Sie bitte jeweils nach der Frage.'],
         'name' => ['Frage: Name', 'Bitte nennen Sie Ihren Vor- und Nachnamen.'],
         'geburtsdatum' => ['Frage: Geburtsdatum (nur bei unbekannter Nummer)', 'Bitte nennen Sie Ihr Geburtsdatum.'],
         'rueckrufnummer' => ['Frage: Rückrufnummer (nur ohne übertragene Nummer)', 'Ihre Rufnummer wurde nicht übertragen. Bitte nennen Sie eine Rückrufnummer.'],

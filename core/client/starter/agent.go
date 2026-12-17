@@ -50,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.10.5"
+const version = "2.10.6"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -155,6 +155,7 @@ type Agent struct {
 	// Mitarbeiterkarte: Leser (nil = dieses System hat keinen), Wächter und Schalter aus dem Sollzustand.
 	Kartenleser Kartenleser
 	karten      *Kartenwaechter
+	t2med       *T2medAblage // Zugangsdaten für T2med, nur im Arbeitsspeicher
 	karteAn     atomic.Bool
 	// Eigenes Zertifikat: Client mit Zertifikat und letzter Versuch, es einzutragen.
 	mtls          *http.Client
@@ -1033,6 +1034,7 @@ func (a *Agent) kartenStarten(stop <-chan struct{}) {
 	if a.karten != nil || a.Kartenleser == nil {
 		return
 	}
+	a.t2med = &T2medAblage{}
 	a.karten = &Kartenwaechter{
 		Leser:     a.Kartenleser,
 		Server:    kartenServer(a.verbindung, a.ac.Token),
@@ -1043,7 +1045,20 @@ func (a *Agent) kartenStarten(stop <-chan struct{}) {
 				protokoll(a.Ordner, "Sichtschutz: %v", err)
 			}
 		},
+		T2med: func(v *T2medVorgabe) {
+			nr := a.t2med.Setzen(v, time.Now())
+			bereit := a.t2med.Bereit(time.Now())
+			if !bereit {
+				v = nil
+			}
+			if err := t2medFensterSchreiben(a.Ordner, v, nr); err != nil {
+				protokoll(a.Ordner, "T2med-Anmeldung: %v", err)
+			} else if bereit {
+				protokoll(a.Ordner, "T2med-Anmeldung bereit, bis die Karte abgenommen wird")
+			}
+		},
 	}
+	t2medPipeStarten(a.t2med, a.Ordner, stop)
 	go a.karten.Schleife(stop, a.karteAn.Load)
 }
 

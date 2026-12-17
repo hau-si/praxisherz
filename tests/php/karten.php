@@ -6,7 +6,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 
-use Praxisherz\Core\{Auth, Desfire, Karten, Request, Response, Starter, Web};
+use Praxisherz\Core\{Auth, Desfire, Karten, Request, Response, Starter, T2medKarte, Web};
 
 /** Nachgebaute DESFire-Karte samt Leser: beantwortet die Befehle, die der Agent durchreicht. */
 final class Testkarte {
@@ -550,6 +550,95 @@ function test_stempeln_am_sichtschutz(): void {
     $env->db->store('karte.stempelwuensche', (string)json_encode([['id' => str_repeat('a', 16), 'login' => 'carla', 'art' => 'geht', 'zeit' => time() - 8 * 86400]]));
     check($kopf($admin) === null, 'Alte Wünsche werden nicht mehr geliefert');
     Karten::$stempelModul = 'personal';
+}
+
+function test_t2med_anmeldung(): void {
+    // Anmeldung in T2med mit der Karte: Vorgabe aus, nur mit Passwort-Anmeldung am selben Tag, nur an eingeschalteten PCs, nie im Protokoll.
+    [$env, $st, $admin, $platz, $karte, $pc, $uid] = k_fertig('nie');
+    $pw = 'Wiesen-Blume-Fahrrad-7';
+    T2medKarte::$agentBereit = true;
+    $auf = static function () use ($admin, $platz, $karte): array {
+        $a = k_auflegen($admin, $platz['token'], $karte);
+        k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+        return $a;
+    };
+    check(!isset($auf()['t2med']), 'Vorgabe aus');
+    check(!str_contains($admin->get('/konto')->body, 'id="k-t2med"'), 'Ohne Erlaubnis kein Bereich im Konto');
+    $admin->post('/verwaltung/karten', ['aktion' => 't2med', 't2med' => '1', 'titel' => '']);
+    check($admin->last->status === 422, 'Erlauben nur mit Fenstertitel');
+    $admin->post('/verwaltung/karten', ['aktion' => 't2med', 't2med' => '1', 'titel' => "Anmeldung\nT2med"]);
+    check($admin->last->status === 422, 'Kein Zeilenumbruch im Titel');
+    $admin->post('/verwaltung/karten', ['aktion' => 't2med', 't2med' => '1', 'titel' => 'T2med Anmeldung', 'programm' => 'evil;rm']);
+    check($admin->last->status === 422, 'Programmname geprüft');
+    $admin->post('/verwaltung/karten', ['aktion' => 't2med', 't2med' => '1', 'titel' => 'T2med Anmeldung', 'programm' => 'javaw.exe']);
+    check($admin->last->status === 303, 'Erlaubt');
+
+    // Carla hinterlegt ihre Daten selbst (Browser ohne Karte)
+    $carla = new Browser($env, '192.0.2.60'); k_web($env, $st, $carla);
+    $carla->post('/anmelden', ['login' => 'carla', 'password' => $pw]);
+    check(str_contains($carla->get('/konto')->body, 'id="k-t2med"'), 'Bereich im Konto');
+    $carla->post('/konto/t2med', ['aktion' => 'speichern', 'benutzer' => 'cbeispiel', 't2passwort' => 'T2-Geheim-42', 'eigenes' => 'falsch']);
+    check($carla->last->status === 422 && str_contains($carla->last->body, 'Praxisherz-Passwort ist falsch'), 'Nur mit dem eigenen Passwort');
+    $carla->post('/konto/t2med', ['aktion' => 'speichern', 'benutzer' => 'cbeispiel', 't2passwort' => "zwei\nZeilen", 'eigenes' => $pw]);
+    check($carla->last->status === 422, 'Steuerzeichen abgelehnt');
+    $carla->post('/konto/t2med', ['aktion' => 'speichern', 'benutzer' => 'cbeispiel', 't2passwort' => 'T2-Geheim-42', 'eigenes' => $pw]);
+    check($carla->last->status === 200 && str_contains($carla->last->body, 'hinterlegt'), 'Hinterlegt');
+    $roh = (string)$env->db->setting('t2med.anm.' . $uid) . (string)$env->db->setting('t2med.heute.' . $uid);
+    check(!str_contains($roh, 'T2-Geheim-42') && !str_contains($roh, 'cbeispiel'), 'Nur verschlüsselt gespeichert');
+    check(!str_contains($carla->get('/konto')->body, 'T2-Geheim-42') && !str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'cbeispiel'), 'Nirgends angezeigt');
+
+    // PC noch nicht eingeschaltet: nichts
+    check(!isset($auf()['t2med']), 'PC nicht eingeschaltet');
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '', 't2med' => '1']);
+    $a = $auf();
+    check(($a['t2med']['benutzer'] ?? '') === 'cbeispiel' && $a['t2med']['passwort'] === 'T2-Geheim-42' && $a['t2med']['titel'] === 'T2med Anmeldung'
+        && $a['t2med']['programm'] === 'javaw.exe' && $a['t2med']['bis'] > time(), 'Freigegeben: ' . json_encode(array_keys($a['t2med'] ?? [])));
+    $log = (string)file_get_contents($env->dir . '/audit.log');
+    check(str_contains($log, 'T2med-Anmeldung freigegeben') && !str_contains($log, 'T2-Geheim-42') && !str_contains($log, 'cbeispiel'), 'Protokoll ohne Geheimnisse');
+
+    // Nächster Tag: erst wieder nach Anmeldung mit Passwort
+    Auth::$now = time() + 86400;
+    check(!isset($auf()['t2med']), 'Am nächsten Tag gesperrt');
+    $carla2 = new Browser($env, '192.0.2.61'); k_web($env, $st, $carla2);
+    $carla2->post('/anmelden', ['login' => 'carla', 'password' => $pw]);
+    check(($auf()['t2med']['passwort'] ?? '') === 'T2-Geheim-42', 'Nach Anmeldung mit Passwort wieder bereit');
+    Auth::$now = null;
+    [$admin] = admin_browser($env, 'bert'); k_web($env, $st, $admin);   // die alte Admin-Sitzung lief beim Tagessprung ab
+
+    // Kopierte Datenbank ohne Passwort: Tageskopie weg, dauerhafter Teil nicht zu öffnen
+    $t2 = new T2medKarte($env->db, $env->secrets);
+    $env->db->query('DELETE FROM settings WHERE key=?', ['t2med.heute.' . $uid]);
+    check($t2->hinterlegt($uid) && !$t2->entsperren($uid, 'falsch') && $t2->heute($uid) === null, 'Ohne Passwort nicht zu öffnen');
+
+    // Passwort ändern: neu verschlüsselt, altes Passwort öffnet nicht mehr
+    $carla = new Browser($env, '192.0.2.63'); k_web($env, $st, $carla);
+    $carla->post('/anmelden', ['login' => 'carla', 'password' => $pw]);
+    $carla->get('/konto');
+    $carla->post('/konto/passwort', ['current' => $pw, 'password' => 'Berg-Fluss-Laterne-91', 'password2' => 'Berg-Fluss-Laterne-91']);
+    check($carla->last->status === 200 && str_contains($carla->last->body, 'Passwort geändert'), 'Passwort geändert: ' . $carla->last->status);
+    check(!$t2->entsperren($uid, $pw) && $t2->entsperren($uid, 'Berg-Fluss-Laterne-91'), 'Mit neuem Passwort umgeschlüsselt');
+
+    // Allgemein aus: Tageskopien weg, nichts mehr frei
+    $admin->post('/verwaltung/karten', ['aktion' => 't2med', 'titel' => 'T2med Anmeldung']);
+    check($admin->last->status === 303 && !$t2->an(), 'Ausgeschaltet');
+    check(!isset($auf()['t2med']) && $t2->heute($uid) === null && $t2->hinterlegt($uid), 'Ausgeschaltet: nichts frei, Hinterlegtes bleibt');
+
+    // Admin setzt das Konto zurück: Daten weg
+    $env->users->resetCredentials($uid);
+    check(!$t2->hinterlegt($uid), 'Zurücksetzen löscht die T2med-Anmeldung');
+    // Entfernen durch die Person selbst
+    $admin->post('/verwaltung/karten', ['aktion' => 't2med', 't2med' => '1', 'titel' => 'T2med Anmeldung']);
+    $t2->speichern($uid, 'cbeispiel', 'T2-Geheim-42', 'Berg-Fluss-Laterne-91');
+    $env->users->setPassword($uid, 'Berg-Fluss-Laterne-91');
+    $carla3 = new Browser($env, '192.0.2.62'); k_web($env, $st, $carla3);
+    $carla3->post('/anmelden', ['login' => 'carla', 'password' => 'Berg-Fluss-Laterne-91']);
+    $carla3->get('/konto');
+    $carla3->post('/konto/t2med', ['aktion' => 'loeschen']);
+    check(!$t2->hinterlegt($uid) && $t2->heute($uid) === null, 'Selbst entfernt');
+    // Solange der Agent nicht tippen darf, gibt der Server nichts heraus
+    $t2->speichern($uid, 'cbeispiel', 'T2-Geheim-42', 'Berg-Fluss-Laterne-91');
+    T2medKarte::$agentBereit = false;
+    check(!isset($auf()['t2med']), 'Vor der Freigabe des Agents: nichts heraus');
 }
 
 run_tests();

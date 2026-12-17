@@ -280,6 +280,7 @@ final class Web {
             'POST /konto/farbe' => fn() => $this->saveFarbe($r),
             'POST /konto/email' => fn() => $this->saveEmail($r),
             'POST /konto/handy' => fn() => $this->saveHandy($r),
+            'POST /konto/t2med' => fn() => $this->saveT2med($r),
             'POST /konto/arbeitsplatz' => fn() => $this->meinArbeitsplatz($r),
             'POST /konto/name' => fn() => $this->saveName($r),
             'POST /konto/email-code' => fn() => $this->confirmEmail($r),
@@ -1082,6 +1083,8 @@ final class Web {
     // ---- Anmeldung ----------------------------------------------------------------------------------------------
     private function loginPage(?string $error = null, string $login = ''): Response {
         if (($this->session['stage'] ?? '') === 'full') return Response::redirect($this->next($this->req?->get('weiter') ?? ''));
+        // Frisch installiert, noch kein Admin: gleich zur Einrichtung (ohne Link aus der Konsole).
+        if ($error === null && $this->ersteEinrichtung()) return Response::redirect('/einrichten');
         $weiter = $this->next($this->req?->get('weiter') ?? '');
         $q = '?weiter=' . rawurlencode($weiter);
         if (($this->req?->get('vergessen') ?? '') === '1') return Response::redirect('/anmelden' . $q)->with('Set-Cookie', self::PERSONEN_COOKIE . '=; Path=/anmelden; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
@@ -1124,6 +1127,8 @@ final class Web {
     private ?Karten $karten = null;
 
     private function karten(): Karten { return $this->karten ??= new Karten($this->db, $this->users->secrets()); }
+
+    private function t2medKarte(): T2medKarte { return new T2medKarte($this->db, $this->users->secrets()); }
 
     /**
      * Stand der Karte am Leser dieses Browsers; null, wenn die Kartenanmeldung aus ist oder der Browser mit keinem Leser verbunden wurde.
@@ -1199,6 +1204,12 @@ final class Web {
                     $this->audit->write($admin, 'karten-einstellungen', ($k->an() ? 'an' : 'aus') . ', sperren ' . ($k->sperren() ? 'ja' : 'nein') . ', passwort ' . $k->passwort());
                     $this->flash('Gespeichert.');
                     break;
+                case 't2med':
+                    $t2 = $this->t2medKarte();
+                    $t2->einstellen($r->field('t2med') === '1', $r->field('titel', 200), $r->field('programm', 100));
+                    $this->audit->write($admin, 'karten-t2med', $t2->an() ? 'an' : 'aus');
+                    $this->flash('Gespeichert.');
+                    break;
                 case 'anlernen':
                     if (!$k->an()) throw new Problem('Bitte zuerst die Anmeldung mit Karte einschalten.', 409);
                     $k->anlernenStarten((int)$r->field('person', 9), $r->field('platz', 20), $r->field('name', 60));
@@ -1214,7 +1225,7 @@ final class Web {
                     break;
                 case 'platz-regel':
                     $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
-                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3), $r->field('knoepfe') === '1');
+                    $k->platzSpeichern($p['id'], $r->field('sperren', 5), $r->field('verzoegerung', 6), $r->field('schutz', 5), $r->field('aussehen', 3), $r->field('knoepfe') === '1', $r->field('t2med') === '1');
                     $this->audit->write($admin, 'karten-pc-einstellung', (string)$p['name']);
                     $this->flash('Gespeichert für „' . $p['name'] . '“. Gilt ab dem nächsten Auflegen einer Karte.');
                     break;
@@ -1300,6 +1311,9 @@ final class Web {
         } catch (Problem $e) {
             return $this->loginPage($e->getMessage(), $r->field('login', 64));
         }
+        // Anmeldung in T2med mit der Karte: nur das Passwort öffnet die hinterlegten Zugangsdaten, und das nur bis Mitternacht.
+        $t2 = $this->t2medKarte();
+        if ($t2->an() && $t2->hinterlegt((int)$result['user']['id'])) $t2->entsperren((int)$result['user']['id'], $r->field('password'));
         return $this->started($result, $this->next($r->get('weiter')));
     }
 
@@ -1401,8 +1415,13 @@ final class Web {
     }
 
     // ---- Einrichtungslink ---------------------------------------------------------------------------------------
+    /** Erste Einrichtung direkt im Browser: kein Admin, Installation höchstens 3 Tage her; aus jedem Netz (Wunsch des Nutzers 17.12.2026). */
+    private function ersteEinrichtung(): bool {
+        return $this->req !== null && $this->users->ersteEinrichtungOffen();
+    }
+
     private function setupPage(string $token, ?string $error = null): Response {
-        $info = $this->users->setupInfo($token);
+        $info = $token === '' && $this->ersteEinrichtung() ? ['user_id' => null] : $this->users->setupInfo($token);
         if (!$info) return Response::html(V::page('Einrichtungslink ungültig', '<p>Der Link ist abgelaufen oder wurde schon verwendet. '
             . 'Einen neuen Link erzeugt ein Admin (für Mitarbeiter) oder an der Server-Konsole: <code>sudo praxisherz-admin zuruecksetzen &lt;anmeldename&gt;</code></p>', null, $this->config->practice), 404);
         $user = $info['user_id'] ? $this->users->find($info['user_id']) : null;
@@ -1419,23 +1438,26 @@ final class Web {
 
     private function setup(Request $r): Response {
         $token = $r->field('t', 60);
-        $info = $this->users->setupInfo($token);
+        $ohneLink = $token === '' && $this->ersteEinrichtung();
+        $info = $ohneLink ? ['user_id' => null] : $this->users->setupInfo($token);
         if (!$info) return $this->setupPage($token);
         try {
             if ($r->field('password') !== $r->field('password2')) throw new Problem('Die Passwörter stimmen nicht überein.', 422);
-            $id = $this->db->transaction(function () use ($info, $r, $token): int {
+            $id = $this->db->transaction(function () use ($info, $r, $token, $ohneLink): int {
+                // Zwei Browser gleichzeitig: nur der erste legt den Admin an.
+                if ($info['user_id'] === null && $this->users->activeAdmins() > 0) throw new Problem('Es gibt schon einen Admin. Bitte anmelden.', 409);
                 $id = $info['user_id'] ?? $this->users->create($r->field('login', 64), $r->field('display', 80), true);
                 // Link aus „Passwort vergessen“ (Konto hat noch Passwort, App, Passkeys): wie beim Admin-Link alles zurücksetzen und alle Geräte abmelden
                 if ($info['user_id'] && $this->users->find($id)['password_hash'] !== '') $this->users->resetCredentials($id);
                 $this->users->setPassword($id, $r->field('password'));
-                $this->users->redeemSetup($token);
+                if ($ohneLink || $info['user_id'] === null) $this->users->ersteEinrichtungSchliessen(); else $this->users->redeemSetup($token);
                 return $id;
             });
         } catch (Problem $e) {
             return $this->setupPage($token, $e->getMessage());
         }
         $user = $this->users->find($id);
-        $this->audit->write($user['login'], $info['user_id'] ? 'passwort-ueber-link' : 'erster-admin-angelegt');
+        $this->audit->write($user['login'], $info['user_id'] ? 'passwort-ueber-link' : ($ohneLink ? 'erster-admin-angelegt-ohne-link ' . $r->remote : 'erster-admin-angelegt'));
         $stage = !$this->users->needsOtp($user) ? 'full' : ($this->users->hasOtp($user) ? 'otp' : 'enroll');
         if ($stage === 'otp') return Response::redirect('/anmelden');    // OTP vorhanden: normal anmelden
         $result = $this->auth->login($user['login'], $r->field('password'), false, $r->header('user-agent'));
@@ -1842,6 +1864,22 @@ final class Web {
             . '<button type="button">Passkey hinzufügen</button><p class="error" hidden></p></div>');
         $folds .= $fold('Gemerkte Geräte', '<span class="tag fold-status">' . ($devices !== '' ? count($this->auth->devices($uid, $this->token)) : 0) . '</span>',
             $devices !== '' ? '<table><tr><th>Gerät</th><th>Zuletzt</th><th></th></tr>' . $devices . '</table><form method="post" action="/konto/geraete">' . $csrf . '<input type="hidden" name="id" value="all"><button class="link">Alle abmelden</button></form>' : '<p>Keine.</p>');
+        $t2 = $this->t2medKarte();
+        if ($t2->an() || $t2->hinterlegt($uid)) {
+            $hat = $t2->hinterlegt($uid);
+            $folds .= '<div id="k-t2med">' . $fold('T2med-Anmeldung mit Karte', $ok($hat, $t2->entsperrt($uid) ? 'hinterlegt, heute bereit' : 'hinterlegt', 'nicht hinterlegt'),
+                '<p class="muted">Liegt Ihre Mitarbeiterkarte auf dem Leser, meldet der Praxisherz-Agent Sie im Anmeldefenster von T2med an. Das klappt, nachdem Sie sich am selben Tag einmal mit Ihrem Praxisherz-Passwort angemeldet haben '
+                . '(nicht mit Passkey). ' . V::hilfe('Ihr T2med-Passwort wird mit Ihrem Praxisherz-Passwort verschlüsselt. Niemand sonst kann es lesen, auch kein Admin. Bis Mitternacht hält der Server eine Kopie bereit; '
+                    . 'der Agent am PC bekommt sie nur mit Ihrer geprüften Karte, hält sie nur im Arbeitsspeicher und tippt sie nur in das T2med-Anmeldefenster. Ändern Sie Ihr T2med-Passwort, tragen Sie es hier neu ein. '
+                    . 'Wird Ihr Praxisherz-Passwort von einem Admin zurückgesetzt, sind die Daten weg.') . '</p>'
+                . ($hat ? '<p>Hinterlegt am ' . date('d.m.Y', $t2->seit($uid)) . '.</p>' : '')
+                . '<form method="post" action="/konto/t2med" class="box">' . $csrf . '<input type="hidden" name="aktion" value="speichern">'
+                . V::input('benutzer', 'T2med-Benutzername', 'text', '', 'maxlength="' . T2medKarte::BENUTZER_MAX . '" autocomplete="off" required')
+                . V::input('t2passwort', 'T2med-Passwort', 'password', '', 'maxlength="' . T2medKarte::PASSWORT_MAX . '" autocomplete="new-password" required')
+                . V::input('eigenes', 'Ihr Praxisherz-Passwort (zur Bestätigung)', 'password', '', 'autocomplete="current-password" required')
+                . '<button>' . ($hat ? 'Ersetzen' : 'Hinterlegen') . '</button></form>'
+                . ($hat ? '<form method="post" action="/konto/t2med">' . $csrf . '<input type="hidden" name="aktion" value="loeschen"><button class="secondary" data-loeschen="T2med-Anmeldung entfernen?">Entfernen</button></form>' : '')) . '</div>';
+        }
         // Entwurf B (28.11.2026): links Profil und Arbeitsplatz, rechts die Anmeldewege; Abmelden oben rechts.
         $platz = $this->arbeitsplatzFold($fold, $csrf);
         $ton = $this->tonAn($uid);
@@ -1878,6 +1916,32 @@ final class Web {
         return $this->account(null, 'Farbe gespeichert.');
     }
 
+    /** Mein Konto → T2med-Anmeldung mit Karte: hinterlegen (mit dem eigenen Praxisherz-Passwort) oder entfernen. Nie etwas davon ins Protokoll. */
+    private function saveT2med(Request $r): Response {
+        $uid = (int)$this->session['user_id'];
+        $user = $this->users->find($uid);
+        $t2 = $this->t2medKarte();
+        try {
+            if ($r->field('aktion', 10) === 'loeschen') {
+                $t2->loeschen($uid);
+                $this->audit->write((string)$user['login'], 't2med-anmeldung-entfernt');
+                return $this->account(null, 'T2med-Anmeldung entfernt.');
+            }
+            if (!$t2->an()) throw new Problem('Die Anmeldung in T2med mit Karte ist ausgeschaltet.', 409);
+            $this->auth->throttle->check('login');
+            if (!$this->users->verifyPassword($user, $r->field('eigenes'))) {
+                $this->auth->throttle->fail('login');
+                $this->audit->write((string)$user['login'], 't2med-anmeldung-fehlgeschlagen');
+                throw new Problem('Ihr Praxisherz-Passwort ist falsch.', 403);
+            }
+            $t2->speichern($uid, $r->field('benutzer', 200), $r->field('t2passwort', 400), $r->field('eigenes'));
+        } catch (Problem $e) {
+            return $this->account($e->getMessage());
+        }
+        $this->audit->write((string)$user['login'], 't2med-anmeldung-hinterlegt');
+        return $this->account(null, 'T2med-Anmeldung hinterlegt. Sie gilt heute schon.');
+    }
+
     private function changePassword(Request $r): Response {
         $uid = (int)$this->session['user_id'];
         $user = $this->users->find($uid);
@@ -1890,6 +1954,7 @@ final class Web {
             }
             if ($r->field('password') !== $r->field('password2')) throw new Problem('Die neuen Passwörter stimmen nicht überein.', 422);
             $this->users->setPassword($uid, $r->field('password'));
+            $this->t2medKarte()->umschluesseln($uid, $r->field('current'), $r->field('password'));
         } catch (Problem $e) {
             return $this->account($e->getMessage());
         }
@@ -3016,7 +3081,7 @@ final class Web {
         'Letterxpress (Briefversand)' => ['letterxpress', '/verwaltung/drucker', 'Rechnungen und Briefe per Post'],
         'Übersetzung (DeepL)' => ['uebersetzung', 'st:link', 'Vorlagen in andere Sprachen übersetzen'],
         'Übersetzung auf diesem Server' => ['lokal', 'st:server', 'Antworten von Patienten übersetzen, ohne dass Texte den Server verlassen'],
-        'KI-Anbieter' => ['ki', 'st:cpu', 'Zusammenfassen und Erfassen in den Modulen: eigener Server, IONOS, OpenAI'],
+        'KI-Anbieter' => ['ki', 'st:cpu', 'Zusammenfassen und Erfassen in den Modulen: eigener Server, IONOS, STACKIT, noirdoc, OpenAI'],
         'Netzwerkspeicher' => ['ablage', 'st:backup', 'Ablage und Datensicherung auf dem NAS'],
         'Google-Unternehmensprofil' => ['google', '/verwaltung/zeiten', 'Öffnungszeiten und Schließtage bei Google'],
         'Monatsgrenzen' => ['grenzen', 'st:euro', 'Höchstens so viele SMS, Briefe und KI-Anfragen im Monat, mit Warnung per E-Mail'],
@@ -3370,7 +3435,7 @@ final class Web {
                 case 'uebersetzung': $c->saveUebersetzung(['api_key' => $f('api_key', 200)]); $what = 'uebersetzung'; break;
                 case 'ki':
                     $c->saveKi(['id' => $f('id', 8), 'name' => $f('name', 60), 'art' => $f('art', 10), 'url' => $f('url', 220), 'modell' => $f('modell', 90), 'modell_ton' => $f('modell_ton', 90),
-                        'plaetze' => $f('plaetze', 2), 'schluessel' => $f('schluessel', 4200), 'schluessel_entfernen' => $f('schluessel_entfernen') === '1', 'datenschutz' => $f('datenschutz') === '1'],
+                        'plaetze' => $f('plaetze', 2), 'zeiten' => $f('zeiten', 10), 'vorlauf' => $f('vorlauf', 4), 'wol' => $f('wol', 20), 'schluessel' => $f('schluessel', 4200), 'schluessel_entfernen' => $f('schluessel_entfernen') === '1', 'datenschutz' => $f('datenschutz') === '1'],
                         ['login' => (string)$this->session['login'], 'name' => (string)($this->session['display'] ?? '')]);
                     $what = 'ki'; break;
                 case 'ki-entfernen': $c->removeKi($f('id', 8)); $what = 'ki-entfernt'; break;

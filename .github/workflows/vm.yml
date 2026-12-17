@@ -48,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
-            printf 'Fertige VM Praxisherz (Ubuntu Server 26.04 LTS). Beim ersten Start: Passwort für den Wartungszugang „praxisadmin“; danach installiert sie Praxisherz, den Lizenzschlüssel tragen Sie im Browser ein.\n\n'
+            printf 'Fertige VM Praxisherz (Ubuntu Server 26.04 LTS). Der erste Start läuft ohne Eingabe: sie installiert Praxisherz. Danach im Browser https://<IP> öffnen und den ersten Admin anlegen (ohne Code), den Lizenzschlüssel tragen Sie dort ein. Das Wartungspasswort für „praxisadmin“ steht am Bildschirm und auf dem Schlüsselblatt der Sicherung.\n\n'
             printf 'Bauzweig: %s, Stand: %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA"
             for f in vm-aus/praxisherz-vm.ova vm-aus/praxisherz-vm-hyperv.zip; do printf 'SHA-256 %s: %s\n' "$(basename "$f")" "$(sha256sum "$f" | cut -d' ' -f1)"; done
           } > notizen.md

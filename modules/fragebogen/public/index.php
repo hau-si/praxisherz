@@ -578,6 +578,11 @@ try {
                     $darf($r['admin']);
                     $e = Pruefung::jetzt();
                     fb_weiter($base . '/einstellungen#briefkasten', $e['stufe'] === 'ok' ? 'bk-echt' : '', $e['stufe'] === 'ok' ? '' : $e['meldung']);
+                case 'briefkasten-rechtliches':
+                    $darf($r['admin']);
+                    Postfach::rechtlichesSpeichern($_POST);
+                    $s = Postfach::eingerichtet() ? Einladungen::abgleichen($k, $praxis) : ['ok' => true];
+                    fb_weiter($base . '/einstellungen', $s['ok'] ? 'einst' : '', $s['ok'] ? '' : 'Gespeichert, aber der Abgleich scheiterte: ' . $s['meldung']);
                 case 'briefkasten-trennen':
                     $darf($r['admin']);
                     Postfach::trennen();

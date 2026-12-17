@@ -224,6 +224,7 @@ func tray(ordner string) error {
 	pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&tz.nid)))
 	pSetTimer.Call(tz.hwnd, 1, 3000, 0)
 	schutzStarten(ordner, inst)
+	t2medOrdner = ordner
 	anrufStarten(ordner, inst)
 	pSetTimer.Call(tz.hwnd, 2, 500, 0) // Sichtschutz: zweimal je Sekunde nachsehen
 	var m2 msg
@@ -356,6 +357,7 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 	case wmTimer:
 		if wparam == 2 {
 			schutzTakt()
+			t2medTakt()
 			anrufTakt()
 			if t.gdtTakt++; t.gdtTakt%2 == 0 { // GDT-Aufträge von T2med: jede Sekunde nachsehen, Arbeit im Hintergrund
 				go gdtPruefen(t.ordner, neuePlattform(t.ordner).GDTOrdner())

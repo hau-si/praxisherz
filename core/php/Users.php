@@ -367,6 +367,21 @@ final class Users {
         return ['user_id' => $row['user_id'] === null ? null : (int)$row['user_id']];
     }
 
+    /**
+     * Erste Einrichtung ohne Link (Wunsch des Nutzers 17.12.2026: „Erstanmeldung muss direkt funktionieren, ohne Ubuntu“): offen, solange es keinen
+     * aktiven Admin gibt und der Einrichtungslink des Installers noch gilt (3 Tage nach der Installation).
+     * Aus jedem Netz (Wunsch des Nutzers 17.12.2026); der Server ist von außen ohnehin nicht erreichbar (keine offenen Ports).
+     */
+    public function ersteEinrichtungOffen(): bool {
+        if ($this->activeAdmins() > 0) return false;
+        return (bool)$this->db->one('SELECT 1 AS x FROM setup_tokens WHERE user_id IS NULL AND expires_at>?', [time()]);
+    }
+
+    /** Nach dem ersten Admin: alle Links für den ersten Admin ungültig machen. */
+    public function ersteEinrichtungSchliessen(): void {
+        $this->db->query('DELETE FROM setup_tokens WHERE user_id IS NULL');
+    }
+
     public function redeemSetup(string $token): void {
         $this->db->query('DELETE FROM setup_tokens WHERE token_hash=?', [hash('sha256', $token)]);
     }
@@ -379,6 +394,8 @@ final class Users {
             $this->db->query('DELETE FROM recovery_codes WHERE user_id=?', [$id]);
             $this->db->query('DELETE FROM passkeys WHERE user_id=?', [$id]);
             $this->db->query('DELETE FROM sessions WHERE user_id=?', [$id]);
+            // Hinterlegte T2med-Anmeldung hängt am alten Passwort: weg damit (T2medKarte)
+            $this->db->query('DELETE FROM settings WHERE key IN (?,?)', ['t2med.anm.' . $id, 't2med.heute.' . $id]);
         });
     }
 

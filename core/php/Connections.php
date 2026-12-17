@@ -64,6 +64,8 @@ final class Connections {
         $d = ['id' => (string)($in['id'] ?? ''), 'name' => trim((string)($in['name'] ?? '')), 'art' => (string)($in['art'] ?? ''), 'url' => trim((string)($in['url'] ?? '')),
             'modell' => trim((string)($in['modell'] ?? '')), 'modell_ton' => trim((string)($in['modell_ton'] ?? '')), 'schluessel' => trim((string)($in['schluessel'] ?? '')),
             'schluessel_entfernen' => ($in['schluessel_entfernen'] ?? false) === true, 'datenschutz' => ($in['datenschutz'] ?? false) === true];
+        // Eigener Server nur zu den Praxiszeiten (Wunsch des Nutzers 17.12.2026); geprüft wird in ki.py.
+        if (($in['zeiten'] ?? '') === 'praxis') $d += ['zeiten' => 'praxis', 'vorlauf' => trim((string)($in['vorlauf'] ?? '')), 'wol' => trim((string)($in['wol'] ?? ''))];
         $plaetze = trim((string)($in['plaetze'] ?? ''));
         if ($plaetze !== '') {
             if (!preg_match('/^[1-8]$/D', $plaetze)) throw new Problem('Gleichzeitige Anfragen: eine Zahl von 1 bis 8.', 422);
@@ -71,7 +73,7 @@ final class Connections {
         }
         if ($d['id'] !== '' && !preg_match('/^[a-f0-9]{8}$/D', $d['id'])) throw new Problem('Unbekannter KI-Anbieter.', 422);
         if (!isset(KiSeite::ARTEN[$d['art']])) throw new Problem('Bitte die Art des Anbieters wählen.', 422);
-        $d = KiSeite::ionosVorgaben($d);
+        $d = KiSeite::vorgaben($d);
         if ($d['modell'] === '') throw new Problem('Modell für Texte fehlt.', 422);
         $this->write(['action' => 'ki', 'daten' => $d, 'wer' => ['login' => (string)($wer['login'] ?? ''), 'name' => (string)($wer['name'] ?? '')]]);
     }

@@ -55,7 +55,7 @@ final class View {
         ['Letterxpress (Briefversand)', '/verwaltung/verbindungen?v=letterxpress', 'Verbindungen', 'post brief'],
         ['Übersetzung (DeepL)', '/verwaltung/verbindungen?v=uebersetzung', 'Verbindungen', 'deepl sprache'],
         ['Auftragsverarbeitung (AVV)', '/verwaltung/verbindungen', 'Verbindungen', 'avv auftragsverarbeitung vertrag dsgvo datenschutz art 28'],
-        ['KI-Anbieter', '/verwaltung/verbindungen?v=ki', 'Verbindungen', 'ki künstliche intelligenz openai ionos chatgpt llm ollama sprachmodell zusammenfassung gleichzeitige anfragen plätze slots parallel'],
+        ['KI-Anbieter', '/verwaltung/verbindungen?v=ki', 'Verbindungen', 'ki künstliche intelligenz openai ionos stackit noirdoc chatgpt llm ollama sprachmodell zusammenfassung gleichzeitige anfragen plätze slots parallel'],
         ['Netzwerkspeicher (NAS)', '/verwaltung/verbindungen?v=ablage', 'Verbindungen', 'nas sftp smb ablage'],
         ['Google-Unternehmensprofil', '/verwaltung/verbindungen?v=google', 'Verbindungen', 'google maps öffnungszeiten'],
         ['Dienst hinzufügen (Anmeldung über Praxisherz)', '/verwaltung/sso?neu=1', 'Dienste', 'oidc sso openid'],
@@ -74,6 +74,7 @@ final class View {
         ['Sichtschutz: Abmelden und Herunterfahren je PC', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'abmelden herunterfahren ausschalten pc windows benutzer abmelden schaltfläche knopf sichtschutz sperrbildschirm feierabend'],
         ['Sichtschutz: Ausstempeln und Pause beginnen', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'ausstempeln pause stempeln sichtschutz sperrbildschirm karte zeiterfassung gehen feierabend mittagspause'],
         ['Rechner sperren beim Abnehmen der Karte (Verzögerung)', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'sperren pc sperre windows verzögerung minuten sekunden bildschirmsperre'],
+        ['T2med-Anmeldung mit der Karte (automatisch anmelden)', '/verwaltung/sicherheit?bereich=karte#karten-t2med', 'Sicherheit', 't2med anmelden anmeldung automatisch karte mitarbeiterkarte anmeldefenster fenstertitel passwort eintippen'],
         ['Passwort zusätzlich zur Karte', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'karte passwort zweiter faktor'],
         ['Einrichtungsassistent', '/verwaltung/assistent', 'Einrichtung', 'assistent erste schritte einrichten wizard anfang'],
         ['Diagnose-Paket', '/verwaltung/sicherheit?bereich=diagnose', 'Sicherheit', 'diagnose fehler hilfe support stoerung protokoll'],
@@ -92,6 +93,7 @@ final class View {
         ['Gemerkte Geräte', '/konto#k-geraete', 'Mein Konto', 'gerät angemeldet bleiben abmelden überall'],
         ['Mein Arbeitsplatz (dieser PC)', '/konto#arbeitsplatz', 'Mein Konto', 'arbeitsplatz pc rechner akte öffnen telefon'],
         ['Name und Bild', '/konto', 'Mein Konto', 'anzeigename avatar profil name ändern'],
+        ['T2med-Anmeldung mit Karte', '/konto#k-t2med', 'Mein Konto', 't2med anmelden anmeldung karte mitarbeiterkarte automatisch passwort benutzername hinterlegen login'],
         ['Meine Farbe', '/konto#k-farbe', 'Mein Konto', 'farbe avatar farbig seitenleiste angemeldet wer ist angemeldet'],
     ];
 
@@ -140,7 +142,7 @@ final class View {
             ['KI: Anbieter und Anweisung (Prompt)', 'einstellungen#ki', 'dokumente ki prompt anweisung anbieter modell zusammenfassung betreff erfassen'],
             ['Fax: Drucker, Sperren, E-Mail bei neuem Fax', 'einstellungen#fax', 'fax faxdrucker vfax drucker ausland sperren sonderrufnummer aufbewahrung e-mail benachrichtigung faxeingang netzwerkordner fax-ausgang'],
             ['Scaneingang und Fax', 'einstellungen#eingaenge', 'scanner scannen netzwerkordner freigabe fax posteingang eingang'], ['Aufbereitung (leere Seiten, Texterkennung)', 'einstellungen#aufbereitung', 'ocr texterkennung drehen leere seiten verkleinern pdf'],
-            ['KI für Dokumente', 'einstellungen#ki', 'ki künstliche intelligenz zusammenfassung erfassen dringend openai ionos lokal server modell'], ['Dokumente in die T2med-Akte', 'einstellungen#t2med', 't2med akte ablegen patient suchen eintrag kürzel'],
+            ['KI für Dokumente', 'einstellungen#ki', 'ki künstliche intelligenz zusammenfassung erfassen dringend openai ionos stackit noirdoc lokal server modell'], ['Dokumente in die T2med-Akte', 'einstellungen#t2med', 't2med akte ablegen patient suchen eintrag kürzel'],
             ['Papierkorb und Aufbewahrung', 'einstellungen#ablauf', 'löschen aufbewahren papierkorb tage vidieren dringend']], 'vorgaenge' => '?q=%s'],
         'sono' => ['seiten' => [['Vorgänge (alle Untersuchungen)', 'vorgaenge', 'sono ultraschall sonographie voruntersuchung befund archiv abgeschlossen alt importiert übernommen liste tabelle zeitraum'], ['Fertige Untersuchungen', '?bereich=fertig', 'sono ultraschall sonographie voruntersuchung befund archiv abgeschlossen'], ['Neue Untersuchung', '?neu=1', 'ultraschall sonographie warteliste worklist auftrag patient anlegen echo abdomen carotis'],
             ['Bausteine', 'bausteine', 'befundbausteine normalbefund textbausteine organ abdomen echokardiographie carotis beinvenen urogenital schilddrüse struma knoten leistung leistungsziffern ziffern ebm goä kasse privat abrechnung aortenscreening aorta bauchaortenaneurysma schallbedingungen thorax thoraxsonographie lunge pleura pleuraerguss pneumothorax vorlage diagnose icd dauerdiagnose procedere kontrolle seite seitenangabe seitenlokalisation rechts links beidseits abschnitt tabelle sortieren'], ['Sonogeräte (Einrichten, Anleitung)', 'einstellungen#geraete', 'arbeitsplatz anmeldung gerät wählen vorwahl ohne festes gerät ultraschallgerät dicom ae-titel port worklist storage samsung siemens ge philips canon mindray esaote arbeitsplatz'],

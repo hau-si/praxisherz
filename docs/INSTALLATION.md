@@ -62,13 +62,16 @@ und `praxisherz-vm-hyperv.zip` (Festplatte `praxisherz.vhdx` für Hyper-V Genera
 Schritte je Programm. Grundlage ist das offizielle Ubuntu-Server-26.04-Cloud-Abbild mit 50 GB Festplatte; wer sie vor dem ersten Start vergrößert (empfohlen 200 GB),
 bekommt den Platz beim Start von selbst. Gebaut wird nur aus `main` (`.github/workflows/vm.yml`, Release „vm-abbild“, monatlich neu); die VM installiert dann den
 Kanal „stabil“. Ist die gefundene Version nicht signiert oder gibt es noch keine Endversion (dann die neueste Vorabversion), erscheint am Bildschirm eine
-Warnung mit der Frage „Trotzdem installieren? (j/n)“; bei „n“ wird nach zwei Minuten erneut gefragt. Dasselbe gilt für nicht signierte Versionen der Start-ISO.
+Warnung; die fertige VM installiert ohne Rückfrage weiter (`--ohne-rueckfrage`). Die Start-ISO fragt bei nicht signierten Versionen „Trotzdem installieren? (j/n)“.
 
-Beim ersten Start fragt der Server auf der ersten Konsole nur ein Passwort für den Wartungszugang `praxisadmin` (für Konsole und SSH). Danach installiert
+Der erste Start läuft ohne Eingabe durch. Die VM enthält kein cloud-init (es hing beim ersten Start); `praxisherz-vorbereiten.service` vergrößert bei jedem Start
+Partition und Dateisystem auf die Plattengröße und erzeugt fehlende SSH-Hostschlüssel. Auf das Netz wartet sie höchstens 30 Sekunden, eine serielle Schnittstelle
+braucht sie nicht, und das GRUB-Menü steht 3 Sekunden (Notfall: `e`, Startoptionen ändern). Der Wartungszugang `praxisadmin` (Konsole und SSH) bekommt ein
+zufälliges erstes Passwort, das auf der ersten Konsole und am Anmeldebildschirm steht und beim ersten Anmelden geändert werden muss; danach verschwindet der Hinweis. Danach installiert
 er die beim Bauen mitgelieferte Basis (`/usr/share/praxisherz-iso/basis`, aus `vm/basis_holen.py`; kein Download, `praxisherz-erststart.service`, Fortschritt mit
 `journalctl -fu praxisherz-erststart`). Den **Lizenzschlüssel** trägt die Praxis danach im Browser ein (Einrichtung → Lizenz; bis dahin 21 Tage Frist,
 der Überblick zeigt den Punkt rot). Updates kommen erst mit Schlüssel. Fehlt die mitgelieferte Basis, fragt der Server wie früher am Bildschirm nach dem Schlüssel. Netz per DHCP, Servername `praxisherz`, Tastatur deutsch, Zeitzone Berlin. Arbeitsspeicher wie im Betrieb (4 GB genügen).
-Geprüft in einer Test-VM (QEMU): Passwortabfrage, Anmeldung, Netz, Vergrößern der Platte; nicht mit VMware, Hyper-V, VirtualBox oder Proxmox selbst.
+Geprüft in einer Test-VM (QEMU), noch mit cloud-init und Passwortabfrage: Anmeldung, Netz, Vergrößern der Platte; der Stand ohne cloud-init ist noch nicht gestartet, nicht mit VMware, Hyper-V, VirtualBox oder Proxmox selbst.
 
 ## Start-ISO (iso/)
 

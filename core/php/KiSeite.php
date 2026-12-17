@@ -5,7 +5,7 @@ namespace Praxisherz\Core;
 use Praxisherz\Core\View as V;
 
 /**
- * Einrichtung → Verbindungen → KI-Anbieter: mehrere Anbieter (eigener Server im Praxisnetz, IONOS, OpenAI), je mit Modell, Schlüssel,
+ * Einrichtung → Verbindungen → KI-Anbieter: mehrere Anbieter (eigener Server im Praxisnetz, IONOS, STACKIT, noirdoc, OpenAI), je mit Modell, Schlüssel,
  * Prüfung und Datenschutz-Bestätigung. Module mit der Verbindung „ki“ wählen je Aufgabe einen davon; gefragt wird nur vom Dienst
  * praxisherz-ki der Basis (core/lib/praxisherz/ki.py), Adresse und Schlüssel verlassen die Basis nie.
  */
@@ -21,9 +21,23 @@ final class KiSeite {
         'Qwen/Qwen3.5-9B' => 'Qwen 3.5 9B – sehr günstig, für einfache Aufgaben',
     ];
     public const IONOS_TON = ['openai/whisper-large-v3' => 'Whisper large v3 – Sprache in Text (Vorgabe)'];
+    /**
+     * Vorgeschlagene Modelle von STACKIT AI Model Serving (Wunsch des Nutzers 16.12.2026; Namen aus Beispielen der Dokumentation, nicht gegen die Schnittstelle geprüft).
+     * STACKIT bietet kein Modell für Sprache in Text an: Aufnahmen wandelt Whisper in der Praxis oder ein anderer Anbieter um.
+     */
+    public const STACKIT_TEXT = [
+        'cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic' => 'Llama 3.3 70B – schnell, gut für Telefon und Dokumente (Vorgabe)',
+        'openai/gpt-oss-120b' => 'gpt-oss 120B – gründlich, denkt vor der Antwort (langsamer)',
+        'openai/gpt-oss-20b' => 'gpt-oss 20B – sehr günstig, für einfache Aufgaben',
+        'Qwen/Qwen3-VL-235B-A22B-Instruct-FP8' => 'Qwen3-VL 235B – am gründlichsten, teurer',
+    ];
+    /** Vorgaben je Art für leere Modellfelder: [Texte, Aufnahmen]. */
+    public const VORGABEN = ['ionos' => ['mistralai/Mistral-Small-24B-Instruct', 'openai/whisper-large-v3'], 'stackit' => ['cortecs/Llama-3.3-70B-Instruct-FP8-Dynamic', '']];
 
-    public const ARTEN = ['lokal' => 'Eigener oder anderer Server (OpenAI-kompatibel)', 'ionos' => 'IONOS AI Model Hub (extern, Rechenzentrum in Deutschland)', 'openai' => 'OpenAI (extern, USA)'];
-    public const WARNUNG = 'Bei einem externen Dienst (IONOS, OpenAI oder ein Server außerhalb des Praxisnetzes) verlassen Inhalte die Praxis und werden in einem Rechenzentrum '
+    public const ARTEN = ['lokal' => 'Eigener oder anderer Server (OpenAI-kompatibel)', 'ionos' => 'IONOS AI Model Hub (extern, Rechenzentrum in Deutschland)',
+        'stackit' => 'STACKIT AI Model Serving (extern, Rechenzentrum in Deutschland)',
+        'noirdoc' => 'noirdoc (extern, Vermittler zu vielen Modellen; Ort und § 203 je Modell prüfen)', 'openai' => 'OpenAI (extern, USA)'];
+    public const WARNUNG = 'Bei einem externen Dienst (IONOS, STACKIT, noirdoc, OpenAI oder ein Server außerhalb des Praxisnetzes) verlassen Inhalte die Praxis und werden in einem Rechenzentrum '
         . 'außerhalb Ihrer Kontrolle verarbeitet (bei OpenAI möglicherweise außerhalb der EU). Das können Gesundheitsdaten sein, je nach Modul auch Namen (z. B. in eingegangenen Arztbriefen). '
         . 'Vor dem Einschalten brauchen Sie: einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) mit dem Anbieter samt geeigneter Garantien für Übermittlungen in Drittländer, '
         . 'eine Rechtsgrundlage für Gesundheitsdaten (Art. 9 DSGVO, ggf. Einwilligung) und die Wahrung der ärztlichen Schweigepflicht (§ 203 StGB), einen Eintrag im Verzeichnis der '
@@ -49,7 +63,8 @@ final class KiSeite {
             $extern = (bool)($a['extern'] ?? true);
             $fehler = $stand[$id] ?? null;
             $o .= '<details class="fold"' . ($fehler ? ' open' : '') . '><summary><h3>' . V::h((string)($a['name'] ?? '')) . ' '
-                . ($extern ? '<span class="tag warn">extern</span>' : '<span class="tag ok">im Praxisnetz</span>') . '</h3></summary>'
+                . ($extern ? '<span class="tag warn">extern</span>' : '<span class="tag ok">im Praxisnetz</span>')
+                . (($a['zeiten'] ?? '') === 'praxis' ? ' <span class="tag">nur Praxiszeiten, ab ' . (int)($a['vorlauf'] ?? 30) . ' Min. vorher</span>' : '') . '</h3></summary>'
                 . ($fehler ? '<p class="error">Anfragen der Module scheitern' . ($fehler['seit'] ? ' (seit ' . V::h(V::date($fehler['seit'])) . ')' : '') . ': ' . V::h($fehler['meldung']) . '</p>' : '')
                 . self::formular($a, $hidden)
                 . (is_array($a['bestaetigt'] ?? null) ? '<p class="muted">Datenschutz-Hinweise bestätigt von ' . V::h((string)($a['bestaetigt']['name'] ?? '')) . ' am '
@@ -61,7 +76,7 @@ final class KiSeite {
                 . '<button class="danger" data-loeschen="KI-Anbieter entfernen?">Entfernen</button></form></div></details>';
         }
         $o .= '<details class="fold"' . (!$anbieter ? ' open' : '') . '><summary><h3>KI-Anbieter hinzufügen</h3></summary>' . self::formular([], $hidden) . '</details>'
-            . self::liste('ki-ionos-text', self::IONOS_TEXT) . self::liste('ki-ionos-ton', self::IONOS_TON);
+            . self::liste('ki-ionos-text', self::IONOS_TEXT) . self::liste('ki-ionos-ton', self::IONOS_TON) . self::liste('ki-stackit-text', self::STACKIT_TEXT);
         if (count($module) > 1) {
             $o .= '<details class="fold"><summary><h3>Reihenfolge</h3></summary><p class="muted">Wenn mehrere Module gleichzeitig etwas von der KI wollen, kommt zuerst das Modul, das weiter oben steht '
                 . '(wichtig, wenn ein Anbieter nur eine Anfrage auf einmal bekommt). Gespräche in Echtzeit, etwa am Telefon, kommen immer zuerst.</p><ol class="ki-folge">';
@@ -88,17 +103,32 @@ final class KiSeite {
         return $o . '</datalist>';
     }
 
-    /** Leere Modellfelder bei IONOS mit den Vorgaben füllen (beim Speichern). */
-    public static function ionosVorgaben(array $d): array {
-        if (($d['art'] ?? '') !== 'ionos') return $d;
-        if (trim((string)($d['modell'] ?? '')) === '') $d['modell'] = (string)array_key_first(self::IONOS_TEXT);
-        if (trim((string)($d['modell_ton'] ?? '')) === '') $d['modell_ton'] = (string)array_key_first(self::IONOS_TON);
+    /** Leere Modellfelder bei IONOS und STACKIT mit den Vorgaben füllen (beim Speichern). */
+    public static function vorgaben(array $d): array {
+        $v = self::VORGABEN[(string)($d['art'] ?? '')] ?? null;
+        if (!$v) return $d;
+        if (trim((string)($d['modell'] ?? '')) === '') $d['modell'] = $v[0];
+        if (trim((string)($d['modell_ton'] ?? '')) === '' && $v[1] !== '') $d['modell_ton'] = $v[1];
         return $d;
+    }
+
+    /** Nur bei eigenem Server: läuft er nur zu den Praxiszeiten, wartet die Arbeit bis kurz vor Praxisbeginn (Wunsch des Nutzers 17.12.2026). */
+    private static function zeitenFelder(array $a): string {
+        $praxis = ($a['zeiten'] ?? '') === 'praxis';
+        return '<fieldset class="ki-zeiten"><legend>Wann läuft der eigene Server?</legend>'
+            . '<label class="check"><input type="radio" name="zeiten" value=""' . ($praxis ? '' : ' checked') . '> Immer</label>'
+            . '<label class="check"><input type="radio" name="zeiten" value="praxis"' . ($praxis ? ' checked' : '') . '> Nur zu den Praxiszeiten (Praxis → Öffnungszeiten)</label>'
+            . V::input('vorlauf', 'Arbeit beginnt so viele Minuten vor Praxisbeginn (0 bis 240)', 'number', (string)(int)($a['vorlauf'] ?? 30), 'min="0" max="240"')
+            . V::input('wol', 'MAC-Adresse zum Wecken (Wake-on-LAN, freiwillig)', 'text', (string)($a['wol'] ?? ''), 'maxlength="20" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off"')
+            . '<p class="hint">Außerhalb dieser Zeit warten Anrufe und Dokumente, bis der Server wieder läuft; Gespräche mit der KI am Telefon gibt es dann nicht. '
+            . 'Mit MAC-Adresse schaltet Praxisherz den Rechner zur eingestellten Zeit ein (im BIOS und in der Netzwerkkarte „Wake-on-LAN“ einschalten). '
+            . 'Ohne MAC-Adresse muss der Rechner bis dahin von selbst laufen. Ausschalten nach Praxisende macht der Rechner selbst.</p></fieldset>';
     }
 
     private static function formular(array $a, callable $hidden): string {
         $neu = !$a;
         $art = (string)($a['art'] ?? 'lokal');
+        $liste = isset(self::VORGABEN[$art]) ? $art : 'ionos';
         $opt = '';
         foreach (self::ARTEN as $k => $t) $opt .= '<option value="' . $k . '"' . ($k === $art ? ' selected' : '') . '>' . V::h($t) . '</option>';
         $gesetzt = (bool)($a['schluessel_gesetzt'] ?? false);
@@ -106,15 +136,19 @@ final class KiSeite {
             . V::input('name', 'Name (so erscheint der Anbieter in den Modulen)', 'text', (string)($a['name'] ?? ''), 'maxlength="40" placeholder="z. B. KI-Server im Keller"')
             . '<label>Art<select name="art">' . $opt . '</select></label>'
             . V::input('url', 'Adresse (nur bei eigenem oder anderem Server)', 'text', (string)($a['url'] ?? ''), 'maxlength="200" placeholder="http://192.0.2.20:11434/v1"')
-            . V::input('modell', 'Modell für Texte', 'text', (string)($a['modell'] ?? ''), 'maxlength="80" placeholder="z. B. llama3.1:8b oder gpt-4.1-mini" list="ki-ionos-text"'
-                . ' data-ki-ionos="' . V::h(array_key_first(self::IONOS_TEXT)) . '"')
+            . V::input('modell', 'Modell für Texte', 'text', (string)($a['modell'] ?? ''), 'maxlength="80" placeholder="z. B. llama3.1:8b oder gpt-4.1-mini" list="ki-' . $liste . '-text"'
+                . ' data-ki-vorgabe="' . V::h((string)json_encode(array_map(fn($v) => $v[0], self::VORGABEN))) . '"')
             . V::input('modell_ton', 'Modell für Aufnahmen (freiwillig; wandelt Sprache in Text um)', 'text', (string)($a['modell_ton'] ?? ''), 'maxlength="80" placeholder="z. B. whisper-1" list="ki-ionos-ton"'
-                . ' data-ki-ionos="' . V::h(array_key_first(self::IONOS_TON)) . '"')
-            . '<p class="hint">Bei IONOS schlägt Praxisherz passende Modelle vor (Feld anklicken); leer gelassen gelten die Vorgaben '
-            . V::h(array_key_first(self::IONOS_TEXT)) . ' und ' . V::h(array_key_first(self::IONOS_TON)) . '.</p>'
+                . ' data-ki-vorgabe="' . V::h((string)json_encode(array_filter(array_map(fn($v) => $v[1], self::VORGABEN)))) . '"')
+            . '<p class="hint">Bei IONOS und STACKIT schlägt Praxisherz passende Modelle vor (Feld anklicken); leer gelassen gelten bei IONOS '
+            . V::h(self::VORGABEN['ionos'][0]) . ' und ' . V::h(self::VORGABEN['ionos'][1]) . ', bei STACKIT ' . V::h(self::VORGABEN['stackit'][0])
+            . '. STACKIT wandelt keine Aufnahmen um – dafür Whisper in der Praxis oder einen zweiten Anbieter nehmen. '
+            . 'Bei noirdoc tragen Sie die Modelle selbst ein, so wie sie in der Modellübersicht von noirdoc stehen; nehmen Sie nur Modelle, bei denen noirdoc '
+            . 'die Verschwiegenheit nach § 203 StGB und einen Ort in der EU ausweist (gilt dort je Modell, nicht für alle).</p>'
+            . self::zeitenFelder($a)
             . V::input('plaetze', 'Gleichzeitige Anfragen (1 bis 8)', 'number', (string)max(1, (int)($a['plaetze'] ?? 1)), 'min="1" max="8" required title="Ein eigener KI-Server schafft meist nur eine Anfrage auf einmal, mit genug Grafikspeicher auch zwei; externe Dienste mehrere. So viele Gespräche kann die KI am Telefon auch gleichzeitig führen."')
             . V::input('schluessel', 'API-Schlüssel', 'password', '', 'autocomplete="new-password" placeholder="' . ($gesetzt ? 'gespeichert – leer lassen für unverändert' : 'bei eigenem Server oft nicht nötig') . '"')
-            . '<p class="hint">Bei IONOS hier den Token-Wert (das lange Geheimnis) eintragen, nicht die Token-ID.</p>'
+            . '<p class="hint">Bei IONOS hier den Token-Wert (das lange Geheimnis) eintragen, nicht die Token-ID; bei STACKIT den Auth-Token von AI Model Serving aus dem STACKIT-Portal; bei noirdoc den Schlüssel, der mit „px-“ beginnt.</p>'
             . ($gesetzt ? '<label class="check"><input type="checkbox" name="schluessel_entfernen" value="1"> Gespeicherten Schlüssel entfernen</label>' : '')
             . '<details class="how"><summary>Datenschutz-Hinweise für externe Dienste</summary><p>' . V::h(self::WARNUNG) . '</p></details>'
             . '<label class="check"><input type="checkbox" name="datenschutz" value="1"> Ich habe die Datenschutz-Hinweise gelesen und die Voraussetzungen geprüft '

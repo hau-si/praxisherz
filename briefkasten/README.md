@@ -18,6 +18,11 @@ Praxisserver sie abholt (jede Minute), danach werden sie gelöscht.
 4. **Abholen:** Der Praxisserver fragt jede Minute nach, holt den Geheimtext ab, entschlüsselt ihn und quittiert. Danach löscht der Briefkasten
    die Antwort. Einladungen enden mit ihrem Ablauf, nicht abgeholte Antworten nach 30 Tagen. Protokolliert werden nur Fehler, ohne Inhalt.
 
+**Datenschutz und Impressum:** Unten auf jeder Seite stehen Links zur Datenschutzerklärung und zum Impressum der Praxis. Die Adressen trägt die Praxis
+im Modul Fragebogen ein (Einstellungen → Briefkasten → Datenschutz und Impressum), sie kommen mit dem Abgleich (`rechtliches`). Am Tablet der Praxis
+stehen dort keine Links, sondern „Hinweise zum Datenschutz erhalten Sie an der Anmeldung.“ Die Prüfung auf Veränderung lässt Links nur in genau
+dieser Fußzeile mit genau diesen Adressen zu.
+
 Der Praxisserver prüft die ausgelieferten Dateien in zufälligen Abständen auf Veränderung (Fragebogen → Einstellungen → Briefkasten, `scripts/briefkasten-soll.py` erzeugt die Soll-Prüfsummen; bei jeder Änderung an `briefkasten/public` neu ausführen). Restrisiko: Wer den Webspace übernimmt, könnte die Seite so verändern, dass künftige Eingaben abfließen. Darum liegt der Briefkasten auf einer
 eigenen Subdomain ohne WordPress und ohne andere Programme.
 

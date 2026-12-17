@@ -8,7 +8,8 @@
 # die Release-Schlüssel, die Adressen des Lizenzservers, die Dateien aus vm/erststart und – mit BASIS_ORDNER (vm/basis_holen.py) – die neueste Basis
 # nach /usr/share/praxisherz-iso/basis. Damit installiert der erste Start ohne Download und ohne Lizenzschlüssel; den Schlüssel trägt die Praxis
 # danach im Browser ein (Einrichtung → Lizenz, 21 Tage Frist). Ohne BASIS_ORDNER lädt die VM Praxisherz beim ersten Start mit Lizenzschlüssel.
-# Kein Geheimnis im Abbild.
+# Kein Geheimnis im Abbild. Ohne cloud-init (hing beim ersten Start, Meldung des Nutzers 16.12.2026): Platte und SSH-Schlüssel macht
+# praxisherz-vorbereiten; QEMU-Gastagent bzw. Hyper-V-Dienste installiert praxisherz-gastdienste beim ersten Start mit Netz (beim Bauen hing apt in der Hilfs-VM, 17.12.2026); das Wartungspasswort setzt praxisherz-konto ohne Eingabe; Netz-Wartezeit höchstens 30 s; keine serielle Konsole.
 # Braucht: qemu-img, virt-customize und virt-sparsify (libguestfs-tools), gpg, curl, python3.
 set -euo pipefail
 here=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -57,14 +58,14 @@ virt-customize -a vm.qcow2 \
   --timezone Europe/Berlin \
   --upload praxisherz.tar:/tmp/praxisherz.tar \
   --run-command 'tar -xf /tmp/praxisherz.tar -C / --no-same-owner --no-overwrite-dir && rm /tmp/praxisherz.tar' \
-  --run-command 'chmod 0600 /etc/netplan/01-praxisherz.yaml && chmod 0755 /usr/local/sbin/praxisherz-holen /usr/local/sbin/praxisherz-konto' \
+  --run-command 'chmod 0600 /etc/netplan/01-praxisherz.yaml && chmod 0755 /usr/local/sbin/praxisherz-holen /usr/local/sbin/praxisherz-konto /usr/local/sbin/praxisherz-vorbereiten /usr/local/sbin/praxisherz-gastdienste' \
   --run-command 'rm -f /etc/ssh/sshd_config.d/60-cloudimg-settings.conf /etc/netplan/50-cloud-init.yaml' \
   --run-command 'useradd -m -s /bin/bash -G sudo,adm praxisadmin && passwd -l praxisadmin' \
   --run-command 'sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"de\"/" /etc/default/keyboard' \
   --run-command 'grep -q "praxisherz" /etc/hosts || printf "127.0.1.1 praxisherz\n" >> /etc/hosts' \
-  --run-command 'systemctl enable praxisherz-erststart.service' \
-  --run-command 'for f in /etc/default/grub /etc/default/grub.d/*.cfg; do [ -f "$f" ] && sed -i -E "s/ ?console=ttyS0[^ \"]*//g" "$f"; done; update-grub && sed -i -E "s/ console=ttyS0[^ ]*//g" /boot/grub/grub.cfg && ! grep -q console=ttyS0 /boot/grub/grub.cfg' \
-  --run-command 'cloud-init clean --logs || true' \
+  --run-command 'systemctl enable praxisherz-vorbereiten.service praxisherz-erststart.service praxisherz-gastdienste.service' \
+  --run-command 'for f in /etc/default/grub /etc/default/grub.d/*.cfg; do [ -f "$f" ] && sed -i -E "s/ ?console=ttyS0[^ \"]*//g" "$f"; done; update-grub && sed -i -E "s/ console=ttyS0[^ ]*//g" /boot/grub/grub.cfg && ! grep -q console=ttyS0 /boot/grub/grub.cfg && ! grep -q "terminal_output.*serial" /boot/grub/grub.cfg' \
+  --run-command 'apt-mark manual cloud-guest-utils && ci=$(for p in cloud-init cloud-init-base; do dpkg -s $p >/dev/null 2>&1 && echo $p; done; true) && DEBIAN_FRONTEND=noninteractive apt-get purge -y $ci && rm -rf /etc/cloud /var/lib/cloud /var/log/cloud-init* && install -d /etc/cloud && touch /etc/cloud/cloud-init.disabled && command -v growpart >/dev/null' \
   --run-command 'rm -f /etc/ssh/ssh_host_*' \
   --truncate /etc/machine-id
 virt-sparsify --in-place vm.qcow2

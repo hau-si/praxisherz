@@ -1,5 +1,14 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.74
+
+- **Datenschutz und Impressum im Briefkasten (Auftrag des Nutzers 16.12.2026):** Einstellungen → Briefkasten → „Datenschutz und Impressum“
+  (`#rechtliches`, Aktion `briefkasten-rechtliches`, nur Admin, gleich danach ein Abgleich): Adressen der Datenschutzerklärung und des Impressums der
+  Praxis (nur https, `Postfach::rechtliches|rechtlichesSpeichern`, Speicher `bk_rechtliches`); sie gehen mit jedem Abgleich als `rechtliches` an den
+  Briefkasten (ab Briefkasten 0.1.0-beta.16; ältere übergehen den Schlüssel). Die Prüfung auf Veränderung lässt Links nur in genau dieser Fußzeile zu
+  (`Pruefung::fuss`, gleich halten mit `$fuss` in `briefkasten/public/index.php`). Soll-Prüfsummen für Briefkasten 0.1.0-beta.16 eingetragen.
+  Die Adressen werden nicht aus dem Modul Homepage übernommen (dafür gibt es keinen Weg); einmal von Hand eintragen. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.73
 
 - **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.

@@ -137,7 +137,9 @@ final class Pruefung {
         foreach (['default-src' => "'none'", 'script-src' => "'self'", 'connect-src' => "'self'", 'form-action' => "'none'", 'base-uri' => "'none'"] as $n => $w) {
             if (($dirs[$n] ?? null) !== $w) $f[] = 'Sicherheitsregel ' . $n . ' (Seite ' . $art . ')';
         }
-        $html = $a['text'];
+        // Die Fußzeile mit Datenschutz und Impressum (Briefkasten ab 0.1.0-beta.16) ist die einzige erlaubte Stelle mit Links – und nur genau mit den
+        // hier eingestellten Adressen. Jeder andere Link bleibt eine Abweichung.
+        $html = str_replace(self::fuss(Postfach::rechtliches()), '', $a['text']);
         $roh = strtolower($html);
         foreach (['<iframe', '<object', '<embed', '<form', '<base', '<img', '<a ', '<svg', 'javascript:', 'http-equiv', 'srcdoc', 'data:text'] as $verboten) {
             if (str_contains($roh, $verboten)) $f[] = 'unerwartetes Element „' . trim($verboten, '<') . '“ (Seite ' . $art . ')';
@@ -170,6 +172,16 @@ final class Pruefung {
         }
         if ($sk === []) $f[] = 'kein Skript gefunden (Seite ' . $art . ')';
         return ['fehler' => $f, 'dateien' => $d, 'versionen' => array_values(array_unique($v))];
+    }
+
+    /** Fußzeile genau so, wie der Briefkasten sie baut ($fuss in briefkasten/public/index.php; gleich halten, Test). */
+    public static function fuss(array $r): string {
+        $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $links = [];
+        if (($r['datenschutz'] ?? '') !== '') $links[] = '<a href="' . $h($r['datenschutz']) . '" target="_blank" rel="noopener noreferrer">Datenschutz</a>';
+        if (($r['impressum'] ?? '') !== '') $links[] = '<a href="' . $h($r['impressum']) . '" target="_blank" rel="noopener noreferrer">Impressum</a>';
+        return '<footer class="rechtliches" data-tablet-text="Hinweise zum Datenschutz erhalten Sie an der Anmeldung.">'
+            . ($links ? implode(' · ', $links) : 'Hinweise zum Datenschutz erhalten Sie in Ihrer Praxis.') . '</footer>';
     }
 
     /** @return array{code:int,kopf:array<string,string>,text:string}|null */

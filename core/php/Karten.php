@@ -30,6 +30,9 @@ final class Karten {
 
     private static function jetzt(): int { return Auth::$now ?? time(); }
 
+    /** Anmeldung in T2med mit der Karte (Einstellungen und Zugangsdaten). */
+    public function t2med(): T2medKarte { return new T2medKarte($this->db, $this->secrets); }
+
     // ---- Einstellungen ----------------------------------------------------------------------------------------------
     public function an(): bool { return $this->db->setting('karte.an') === '1'; }
 
@@ -62,18 +65,19 @@ final class Karten {
         $jn = static fn(mixed $w): string => in_array($w, ['ja', 'nein'], true) ? $w : '';
         $v = is_int($d['verzoegerung'] ?? null) ? max(0, min(self::VERZOEGERUNG_MAX, $d['verzoegerung'])) : null;
         $a = is_string($d['aussehen'] ?? null) && isset(self::AUSSEHEN[$d['aussehen']]) ? $d['aussehen'] : '';
-        return ['sperren' => $jn($d['sperren'] ?? ''), 'verzoegerung' => $v, 'schutz' => $jn($d['schutz'] ?? ''), 'aussehen' => $a, 'knoepfe' => ($d['knoepfe'] ?? false) === true];
+        return ['sperren' => $jn($d['sperren'] ?? ''), 'verzoegerung' => $v, 'schutz' => $jn($d['schutz'] ?? ''), 'aussehen' => $a, 'knoepfe' => ($d['knoepfe'] ?? false) === true,
+            't2med' => ($d['t2med'] ?? false) === true];
     }
 
-    public function platzSpeichern(string $platz, string $sperren, string $verzoegerung, string $schutz = '', string $aussehen = '', bool $knoepfe = false): void {
+    public function platzSpeichern(string $platz, string $sperren, string $verzoegerung, string $schutz = '', string $aussehen = '', bool $knoepfe = false, bool $t2med = false): void {
         if (!$this->db->one('SELECT id FROM arbeitsplaetze WHERE id=?', [$platz])) throw new Problem('Arbeitsplatz nicht gefunden.', 404);
         if (!in_array($sperren, ['', 'ja', 'nein'], true)) throw new Problem('Unbekannte Auswahl beim Sperren.', 422);
         if (!in_array($schutz, ['', 'ja', 'nein'], true)) throw new Problem('Unbekannte Auswahl beim Sichtschutz.', 422);
         if ($aussehen !== '' && !isset(self::AUSSEHEN[$aussehen])) throw new Problem('Unbekanntes Aussehen.', 422);
         $verzoegerung = trim($verzoegerung);
         if ($verzoegerung !== '' && (!ctype_digit($verzoegerung) || (int)$verzoegerung > self::VERZOEGERUNG_MAX)) throw new Problem('Verzögerung: 0 bis ' . self::VERZOEGERUNG_MAX . ' Sekunden (leer = wie allgemein).', 422);
-        if ($sperren === '' && $verzoegerung === '' && $schutz === '' && $aussehen === '' && !$knoepfe) { $this->db->query('DELETE FROM settings WHERE key=?', ['karte.platz.' . $platz]); return; }
-        $this->db->store('karte.platz.' . $platz, (string)json_encode(['sperren' => $sperren, 'verzoegerung' => $verzoegerung === '' ? null : (int)$verzoegerung, 'schutz' => $schutz, 'aussehen' => $aussehen, 'knoepfe' => $knoepfe]));
+        if ($sperren === '' && $verzoegerung === '' && $schutz === '' && $aussehen === '' && !$knoepfe && !$t2med) { $this->db->query('DELETE FROM settings WHERE key=?', ['karte.platz.' . $platz]); return; }
+        $this->db->store('karte.platz.' . $platz, (string)json_encode(['sperren' => $sperren, 'verzoegerung' => $verzoegerung === '' ? null : (int)$verzoegerung, 'schutz' => $schutz, 'aussehen' => $aussehen, 'knoepfe' => $knoepfe, 't2med' => $t2med]));
     }
 
     /** Sichtschutz an diesem PC. @return array{0:bool,1:string,2:bool} an, Aussehen, Schaltflächen „Abmelden“ und „Herunterfahren“ */
@@ -344,7 +348,7 @@ final class Karten {
         if (count($antworten) !== 1 || !self::bestaetigt($z, Desfire::schluessel($this->haupt(), $uid), $antworten[0])) {
             return $this->ende($id, $z, $platz, false, 'Die Karte ist nicht echt oder wurde anderswo angelernt.', ['_protokoll' => ['karte-abgelehnt', (string)$platz['name']]]);
         }
-        $wer = $this->db->one('SELECT u.login, u.display FROM karten k JOIN users u ON u.id=k.user_id WHERE k.id=?', [$z['karte']]);
+        $wer = $this->db->one('SELECT u.id, u.login, u.display FROM karten k JOIN users u ON u.id=k.user_id WHERE k.id=?', [$z['karte']]);
         if (!$wer) throw new Problem('Diese Karte ist nicht angelernt.', 404);
         $jetzt = self::jetzt();
         $this->db->transaction(function () use ($z, $platz, $jetzt): void {
@@ -360,7 +364,22 @@ final class Karten {
         $mehr = [];
         if ($schutz) $mehr['schutz'] = ['aussehen' => $aussehen, 'marke' => $this->schutzMarke((string)$platz['id'], (string)$wer['login']), 'knoepfe' => $knoepfe, 'stempel' => $this->stempel()];
         else $this->db->query('DELETE FROM settings WHERE key=?', ['karte.schutzstand.' . $platz['id']]);
-        return $this->ende($id, $z, $platz, true, $name, $mehr + ['sperren' => $sperren, 'sperren_nach' => $nach, '_protokoll' => ['karte-aufgelegt', $wer['login'] . ' an ' . $platz['name']]]);
+        $t2 = $this->t2medFuer((int)$wer['id'], (string)$platz['id']);
+        if ($t2 !== null) $mehr['t2med'] = $t2;
+        return $this->ende($id, $z, $platz, true, $name, $mehr + ['sperren' => $sperren, 'sperren_nach' => $nach,
+            '_protokoll' => ['karte-aufgelegt', $wer['login'] . ' an ' . $platz['name'] . ($t2 !== null ? ' (T2med-Anmeldung freigegeben)' : '')]]);
+    }
+
+    /**
+     * Zugangsdaten für die Anmeldung in T2med, wenn allgemein und an diesem PC eingeschaltet und die Person heute mit Passwort angemeldet war.
+     * Gilt für den Agent höchstens bis Mitternacht (bis) und nur, solange die Karte liegt. @return array|null
+     */
+    private function t2medFuer(int $uid, string $platz): ?array {
+        $t = $this->t2med();
+        if (!T2medKarte::$agentBereit || !$t->an() || !$this->platzRegel($platz)['t2med'] || $t->titel() === '') return null;
+        $d = $t->heute($uid);
+        if ($d === null) return null;
+        return $d + ['titel' => $t->titel(), 'programm' => $t->programm(), 'bis' => (int)strtotime(date('Y-m-d 23:59:59', self::jetzt()))];
     }
 
     /**

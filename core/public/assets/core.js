@@ -1644,14 +1644,19 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   });
 })();
 
-// KI-Anbieter (Einrichtung → Verbindungen → KI): Wahl „IONOS“ trägt die vorgeschlagenen Modelle in leere Felder ein.
+// KI-Anbieter (Einrichtung → Verbindungen → KI): Wahl „IONOS“ oder „STACKIT“ zeigt deren Modelle zur Auswahl und trägt die Vorgaben in leere Felder ein.
 (function () {
   document.querySelectorAll('form select[name="art"]').forEach(function (wahl) {
     var form = wahl.form;
-    if (!form || !form.querySelector('[data-ki-ionos]')) return;
+    if (!form || !form.querySelector('[data-ki-vorgabe]')) return;
     wahl.addEventListener('change', function () {
-      if (wahl.value !== 'ionos') return;
-      form.querySelectorAll('[data-ki-ionos]').forEach(function (feld) { if (!feld.value.trim()) feld.value = feld.getAttribute('data-ki-ionos'); });
+      var text = form.querySelector('input[name="modell"]');
+      if (text && document.getElementById('ki-' + wahl.value + '-text')) text.setAttribute('list', 'ki-' + wahl.value + '-text');
+      form.querySelectorAll('[data-ki-vorgabe]').forEach(function (feld) {
+        var v = {};
+        try { v = JSON.parse(feld.getAttribute('data-ki-vorgabe')) || {}; } catch (e) { v = {}; }
+        if (!feld.value.trim() && typeof v[wahl.value] === 'string') feld.value = v[wahl.value];
+      });
     });
   });
 })();

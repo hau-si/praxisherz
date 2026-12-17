@@ -845,6 +845,36 @@ class Ki(Verbindungen):
     def ergebnis(self, name, ordner=None):
         return json.loads((ordner or self.aus).joinpath(f'{name}.ergebnis').read_text())
 
+    def test_nur_praxiszeiten(self):
+        """Eigener Server nur zu den Praxiszeiten: außerhalb antwortet der Dienst mit „beschäftigt“ (Module versuchen es später), ohne den Server zu fragen."""
+        zeiten = {'format': 1, 'stand': 'ab' * 16, 'woche': {'sprech': {t: ['08:00-12:00'] for t in ('mo', 'di', 'mi', 'do', 'fr')}}, 'ereignisse': []}
+        self.request({'action': 'zeiten', 'daten': zeiten})
+        st = self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'zeiten': 'praxis', 'vorlauf': 45, 'wol': 'AA-BB-CC-DD-EE-01'}})
+        self.assertTrue(st['letzte']['ok'], st['letzte'])
+        a = st['ki']['anbieter'][0]
+        self.assertEqual((a['zeiten'], a['vorlauf'], a['wol']), ('praxis', 45, 'aa:bb:cc:dd:ee:01'))
+        dienst = json.loads((self.t / 'etc/ki.json').read_text())
+        self.assertEqual(dienst['zeiten']['woche']['sprech']['mo'], ['08:00-12:00'])
+        self.assertNotIn('wol', json.dumps(json.loads((self.t / 'etc/module/zeit.json').read_text())['ki']))   # Module erfahren die MAC nicht
+        for falsch in ({'vorlauf': 300}, {'wol': 'aa:bb'}):
+            with self.subTest(falsch):
+                self.assertFalse(self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'zeiten': 'praxis', **falsch}})['letzte']['ok'])
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        nachts = datetime(2027, 1, 4, 3, 0, tzinfo=ZoneInfo('Europe/Berlin')).timestamp()
+        morgens = datetime(2027, 1, 4, 7, 20, tzinfo=ZoneInfo('Europe/Berlin')).timestamp()
+        (self.t / 'state-ki').mkdir(exist_ok=True)
+        self.auftrag('20270104-0300-a', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x'})
+        self.ki._einer(self.ki._anbieter(dienst), 'zeit', self.aus, '20270104-0300-a', 0, self.http(), 0, dienst['zeiten'], nachts)
+        e = self.ergebnis('20270104-0300-a')
+        self.assertEqual(e['stand'], 'fehler')
+        self.assertIn('beschäftigt', e['meldung'])
+        self.assertIn('heute ab 07:15', e['meldung'])
+        self.assertEqual(self.anfragen, [])
+        self.auftrag('20270104-0720-b', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x'})
+        self.ki._einer(self.ki._anbieter(dienst), 'zeit', self.aus, '20270104-0720-b', 0, self.http(), 0, dienst['zeiten'], morgens)
+        self.assertEqual(self.ergebnis('20270104-0720-b')['stand'], 'fertig')
+
     def test_anbieter_pruefen_und_verteilen(self):
         st = self.request({'action': 'ki', 'daten': self.OPENAI})
         self.assertFalse(st['letzte']['ok'])                                   # externer Dienst nur mit bestätigten Datenschutz-Hinweisen
@@ -886,6 +916,9 @@ class Ki(Verbindungen):
                           ('https://ki.praxis.internal/v1', False), ('https://ki.example.org/v1', True), ('http://[fd00::1]/v1', False)):
             self.assertEqual(self.ki.extern({'art': 'lokal', 'url': url}), soll, url)
         self.assertTrue(self.ki.extern({'art': 'ionos'}))
+        self.assertTrue(self.ki.extern({'art': 'stackit'}) and self.ki.extern({'art': 'noirdoc'}))
+        self.assertEqual(self.ki.FEST['noirdoc'], 'https://api.noirdoc.de/v1')
+        self.assertTrue(self.ki.FEST['stackit'].startswith('https://') and 'onstackit.cloud' in self.ki.FEST['stackit'])
 
     def test_auftraege(self):
         self.auftrag('20261212-0900-text1', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'Fassen Sie zusammen.', 'text': 'Bitte ein Rezept für Ramipril.'})

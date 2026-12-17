@@ -55,11 +55,11 @@ final class Download {
 
     /** Erster Start der fertigen VM. */
     public const ERSTSTART = [
-        'Am Bildschirm ein Passwort für den Wartungszugang wählen (Benutzer <code>praxisadmin</code>, zweimal eingeben, gut aufbewahren).',
-        'Der Server richtet Praxisherz ein (Praxisherz liegt schon in der VM, kein Download; einige Minuten). Eine vergrößerte Festplatte übernimmt er dabei von selbst.',
-        'Gibt es noch keine signierte Endversion, erscheint eine <b>Warnung</b>: Dann wird nach Ihrer Bestätigung (<code>j</code>) die neueste Vorabversion installiert, die nicht signiert ist.',
-        'Die Adresse für den Browser steht danach am Bildschirm (<code>https://…</code>). Die weitere Einrichtung geschieht im Browser eines Praxis-PCs; '
-        . 'dort tragen Sie auch den <b>Lizenzschlüssel</b> ein (Einrichtung → Lizenz, innerhalb von 21 Tagen).',
+        'Nichts eingeben: Der Server richtet Praxisherz von selbst ein (Praxisherz liegt schon in der VM, kein Download; einige Minuten). Eine vergrößerte Festplatte übernimmt er dabei von selbst.',
+        'Am Bildschirm steht das Passwort für den Wartungszugang (Benutzer <code>praxisadmin</code>, nur für Wartung an der Konsole oder per SSH). Es muss nicht geändert werden und steht später auch auf dem Schlüsselblatt der Sicherung.',
+        'Gibt es noch keine signierte Endversion, erscheint eine <b>Warnung</b>, und die neueste Vorabversion wird installiert, die nicht signiert ist.',
+        'Die Adresse für den Browser steht danach am Bildschirm (<code>https://…</code>). Dort im Browser eines Praxis-PCs die Zertifikatswarnung bestätigen und '
+        . 'den <b>ersten Admin anlegen</b> (ohne Code, in den ersten 3 Tagen); dort tragen Sie auch den <b>Lizenzschlüssel</b> ein (Einrichtung → Lizenz, innerhalb von 21 Tagen).',
     ];
 
     /** Nach dem Start der ISO. */
@@ -71,8 +71,15 @@ final class Download {
     public static function megabyte(int $bytes): string { return number_format($bytes / 1048576, 0, ',', '.') . ' MB'; }
 
     /** Datum aus GitHub (2026-11-30T19:47:31Z) als 30.11.2026. */
+    /** Datum und Uhrzeit in deutscher Zeit (GitHub liefert UTC: ein Bau um 0:56 Uhr stand sonst mit dem Vortag da, Meldung des Nutzers 17.12.2026). */
     public static function datum(string $iso): string {
-        return preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $iso, $m) ? "$m[3].$m[2].$m[1]" : '';
+        if ($iso === '') return '';
+        try {
+            $t = new \DateTimeImmutable($iso);
+        } catch (\Exception) {
+            return '';
+        }
+        return $t->setTimezone(new \DateTimeZone('Europe/Berlin'))->format(strlen($iso) > 10 ? 'd.m.Y, H:i \\U\\h\\r' : 'd.m.Y');
     }
 
     /**
