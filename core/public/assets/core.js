@@ -1525,6 +1525,39 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   form.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-zt-plus]')) spaeter() })
 })();
 
+// Jahresplaner der Öffnungszeiten: Tage mit der Maus überstreichen = Zeitraum wählen (danach rechts „Praxis geschlossen | Wir vertreten“).
+// Ohne Ziehen bleibt es ein Klick auf den Tag (Link). Am Handy: Tag antippen, Zeitraum dann im Formular ändern.
+(() => {
+  const jahr = document.querySelector('[data-zt-jahr]')
+  if (!jahr) return
+  let start = null, ende = null, gezogen = false
+  const tagVon = el => { const t = el && el.closest ? el.closest('a.t[data-d]') : null; return t && jahr.contains(t) ? t.dataset.d : null }
+  const zeigen = () => {
+    const [a, b] = start < ende ? [start, ende] : [ende, start]
+    jahr.querySelectorAll('a.t[data-d]').forEach(t => t.classList.toggle('zieh', start !== null && t.dataset.d >= a && t.dataset.d <= b))
+  }
+  jahr.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    const d = tagVon(e.target)
+    if (!d) return
+    start = ende = d; gezogen = false
+    e.preventDefault()
+  })
+  document.addEventListener('pointermove', e => {
+    if (start === null) return
+    const d = tagVon(document.elementFromPoint(e.clientX, e.clientY))
+    if (d && d !== ende) { ende = d; gezogen = true; zeigen() }
+  })
+  document.addEventListener('pointerup', () => {
+    if (start === null) return
+    const [a, b] = start < ende ? [start, ende] : [ende, start]
+    start = null
+    if (!gezogen) { zeigen(); return }
+    location.href = jahr.dataset.ztJahr + '&von=' + a + '&bis=' + b
+  })
+  jahr.addEventListener('click', e => { if (gezogen) { e.preventDefault(); gezogen = false } })
+})();
+
 // Ladezustand nach dem Klick (Paket 2): Der Absendeknopf eines POST-Formulars zeigt „arbeitet“ und nimmt keinen zweiten Klick an,
 // bis die nächste Seite da ist. Formulare, die ein Skript selbst abschickt (preventDefault), und data-ohne-warten bleiben unberührt.
 (function () {

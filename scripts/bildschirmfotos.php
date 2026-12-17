@@ -78,7 +78,12 @@ $pc = $zt->praxisSpeichern(['name' => 'Bereitschaftspraxis am Klinikum', 'ort' =
 $zt->dienstSpeichern(['wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $pc]);
 $zt->dienstSpeichern(['wann' => 'fr', 'von' => '14:00', 'bis' => '19:00', 'praxis' => $pa]);
 $zt->dienstSpeichern(['wann' => 'feiertag', 'von' => '08:00', 'bis' => '20:00', 'praxis' => $pc]);
+$pd = $zt->praxisSpeichern(['name' => 'Hausarztpraxis Erika Muster', 'ort' => '12345 Musterstadt', 'telefon' => '01234 55555', 'fax' => '01234 55556', 'hzv' => '1']);
+$zt->vertretenEintragen('2027-01-04', '2027-01-08', [$pa]);
+$zt->vertretenEintragen('2027-01-07', '2027-01-15', [$pd]);
+$zt->vertretenEintragen('2027-03-01', '2027-03-05', [$pb]);
 $admin->web = null;
+$r = $admin->get('/verwaltung/zeiten?ab=2026-12&von=2027-02-08&bis=2027-02-12'); echo str_pad('planer', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-planer', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?e=' . $zid); echo str_pad('zeiten', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ansicht=dienst'); echo str_pad('bereitschaft', 14) . $r->status . "\n"; if ($r->status === 200) seite('bereitschaftsdienst', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ansicht=feiertage&jahr=2027'); echo str_pad('feiertage', 14) . $r->status . "\n"; if ($r->status === 200) seite('feiertage', $r->body, $out, $css);

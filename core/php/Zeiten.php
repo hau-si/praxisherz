@@ -15,6 +15,8 @@ final class Zeiten {
     public const SCHLIESSUNGEN = ['urlaub', 'fortbildung', 'geschlossen'];
     public const MAX_EREIGNISSE = 60;
     public const MAX_PRAXEN = 30;
+    /** Ton der Vertretungsanfrage je Praxis (Wunsch des Nutzers 17.12.2026: freundlich-kollegial, gern persönlich). */
+    public const STILE = ['kollegial' => 'Kollegial', 'persoenlich' => 'Persönlich (mit eigener Anrede)', 'foermlich' => 'Förmlich'];
     public const MAX_ABSCHNITTE = 8;
     public const MAX_DIENSTE = 100;
     public const NOTDIENST = 'Ärztlicher Bereitschaftsdienst: 116 117';
@@ -51,7 +53,7 @@ final class Zeiten {
 
     /** @return list<array> Vertretungspraxen (id, name, strasse, ort, telefon, zusatz), nach Name */
     public function praxen(): array {
-        $out = array_values(array_map(fn($p) => $p + ['email' => '', 'fax' => ''], array_filter($this->lesen('praxen', []), 'is_array')));
+        $out = array_values(array_map(fn($p) => $p + ['email' => '', 'fax' => '', 'hzv' => false, 'stil' => 'kollegial', 'anrede' => ''], array_filter($this->lesen('praxen', []), 'is_array')));
         usort($out, fn($a, $b) => strcasecmp((string)$a['name'], (string)$b['name']));
         return $out;
     }
@@ -156,7 +158,12 @@ final class Zeiten {
         $p = ['id' => $id !== '' ? $id : bin2hex(random_bytes(8)), 'name' => self::text($in['name'] ?? '', 'Name', 100, true), 'strasse' => self::text($in['strasse'] ?? '', 'Straße', 80),
             'ort' => self::text($in['ort'] ?? '', 'PLZ und Ort', 80), 'telefon' => self::text($in['telefon'] ?? '', 'Telefon', 40), 'zusatz' => self::text($in['zusatz'] ?? '', 'Zusatz', 120),
             // Für die Vertretungsanfrage (E-Mail mit Link zur Antwortseite oder Fax mit Ankreuzbogen); gehen nicht an die Homepage.
-            'email' => mb_strtolower(self::text($in['email'] ?? '', 'E-Mail', 120)), 'fax' => self::text($in['fax'] ?? '', 'Fax', 40)];
+            'email' => mb_strtolower(self::text($in['email'] ?? '', 'E-Mail', 120)), 'fax' => self::text($in['fax'] ?? '', 'Fax', 40),
+            // HZV: unsere HZV-Patienten müssen in der Vertretung dorthin (bleibt dauerhaft gesetzt, wird bei der Vertretung angezeigt).
+            'hzv' => ($in['hzv'] ?? '') === '1',
+            // Ton der Vertretungsanfrage je Praxis; „persönlich“ mit eigener Anrede („Liebe Erika“).
+            'stil' => isset(self::STILE[$in['stil'] ?? '']) ? (string)$in['stil'] : 'kollegial', 'anrede' => self::text($in['anrede'] ?? '', 'Anrede', 80)];
+        if ($p['stil'] === 'persoenlich' && $p['anrede'] === '') throw new Problem('Persönlicher Ton: bitte die Anrede eintragen, z. B. „Liebe Erika“.', 422);
         if ($p['telefon'] !== '' && !preg_match('#^[0-9+ /()-]{3,40}$#D', $p['telefon'])) throw new Problem('Telefon: nur Ziffern, Leerzeichen, +, /, ( ) und -.', 422);
         if ($p['fax'] !== '' && !preg_match('#^\+?[0-9 /()-]{5,40}$#D', $p['fax'])) throw new Problem('Fax: nur Ziffern, Leerzeichen, +, /, ( ) und -.', 422);
         if ($p['email'] !== '' && filter_var($p['email'], FILTER_VALIDATE_EMAIL) === false) throw new Problem('E-Mail: Adresse ungültig.', 422);
@@ -667,6 +674,57 @@ final class Zeiten {
         $this->schreiben('vertreten', array_values(array_filter($this->vertretungen(), fn($x) => $x['id'] !== $id)));
     }
 
+    /** Zeiträume vereinigen (überlappende und direkt aneinander grenzende werden einer). */
+    public static function vereinigen(array $z): array {
+        usort($z, fn($a, $b) => [$a['von'], $a['bis']] <=> [$b['von'], $b['bis']]);
+        $out = [];
+        foreach ($z as $x) {
+            $i = count($out) - 1;
+            if ($i >= 0 && $x['von'] <= self::plus($out[$i]['bis'], 1)) $out[$i]['bis'] = max($out[$i]['bis'], $x['bis']);
+            else $out[] = ['von' => $x['von'], 'bis' => $x['bis']];
+        }
+        return $out;
+    }
+
+    /**
+     * Jahresplaner „Wir vertreten“: Zeitraum für eine oder mehrere Praxen eintragen. Je Praxis gibt es einen Eintrag; der Zeitraum kommt dazu
+     * (mit vorhandenen vereinigt). $neuePraxis = Name einer noch nicht angelegten Praxis (wird angelegt). @return list<string> Kennungen der Praxen
+     */
+    public function vertretenEintragen(string $von, string $bis, array $praxen, string $neuePraxis = '', string $notiz = ''): array {
+        $von = self::datum($von, 'Von');
+        $bis = self::datum($bis, 'Bis');
+        if ($bis < $von) [$von, $bis] = [$bis, $von];
+        $ids = array_values(array_unique(array_filter(array_map('strval', $praxen), fn($x) => $x !== '')));
+        foreach ($ids as $pid) if (!$this->praxis($pid)) throw new Problem('Praxis nicht gefunden.', 422);
+        if (trim($neuePraxis) !== '') $ids[] = $this->praxisSpeichern(['name' => $neuePraxis]);
+        if (!$ids) throw new Problem('Bitte mindestens eine Praxis wählen.', 422);
+        foreach ($ids as $pid) {
+            $alt = null;
+            foreach ($this->vertretungen() as $v) if ($v['praxis'] === $pid) { $alt = $v; break; }
+            $z = self::vereinigen(array_merge($alt['zeitraeume'] ?? [], [['von' => $von, 'bis' => $bis]]));
+            // Vergangenes fällt heraus, damit die Zahl der Zeiträume nicht wächst.
+            $z = array_values(array_filter($z, fn($x) => $x['bis'] >= self::plus(self::heute(), -60)));
+            $this->vertretungSpeichern(['id' => $alt['id'] ?? '', 'praxis' => $pid, 'z_von' => array_column($z, 'von'), 'z_bis' => array_column($z, 'bis'),
+                'notiz' => $notiz !== '' ? $notiz : ($alt['notiz'] ?? '')]);
+        }
+        return $ids;
+    }
+
+    /** Einen Zeitraum einer Praxis entfernen; ohne Zeitraum verschwindet der Eintrag. */
+    public function vertretenZeitraumLoeschen(string $id, string $von, string $bis): void {
+        $v = $this->vertretung($id) ?? throw new Problem('Eintrag nicht gefunden.', 404);
+        $rest = array_values(array_filter($v['zeitraeume'], fn($z) => !($z['von'] === $von && $z['bis'] === $bis)));
+        if (count($rest) === count($v['zeitraeume'])) throw new Problem('Zeitraum nicht gefunden.', 404);
+        if (!$rest) { $this->vertretungLoeschen($id); return; }
+        $this->vertretungSpeichern(['id' => $id, 'praxis' => $v['praxis'], 'z_von' => array_column($rest, 'von'), 'z_bis' => array_column($rest, 'bis'), 'notiz' => $v['notiz']]);
+    }
+
+    /** Notiz zu einer Vertretung ändern. */
+    public function vertretenNotiz(string $id, string $notiz): void {
+        $v = $this->vertretung($id) ?? throw new Problem('Eintrag nicht gefunden.', 404);
+        $this->vertretungSpeichern(['id' => $id, 'praxis' => $v['praxis'], 'z_von' => array_column($v['zeitraeume'], 'von'), 'z_bis' => array_column($v['zeitraeume'], 'bis'), 'notiz' => $notiz]);
+    }
+
     /** Für welche Praxen wir an einem Tag vertreten. @return list<array{id:string,name:string}> */
     public function vertretenAm(string $d): array {
         $out = [];
@@ -686,7 +744,7 @@ final class Zeiten {
     /**
      * Stand ab heute für Startseite und Kalender: Zahl der Praxen mit laufender oder kommender Vertretung, deren Namen,
      * verbleibende Werktage, ob heute vertreten wird und der nächste bzw. laufende Block (von, bis, Praxen).
-     * @return array{praxen:int, namen:list<string>, tage:int, heute:bool, block:?array{von:string,bis:string,namen:list<string>,tage:int}}
+     * @return array{praxen:int, namen:list<string>, tage:int, heute:bool, block:?array{von:string,bis:string,namen:list<string>,tage:int,je:array<string,int>}}
      */
     public function vertretenLage(int $voraus = 366): array {
         $heute = self::heute();
@@ -705,10 +763,12 @@ final class Zeiten {
         $block = null;
         foreach ($tage as $d => $ps) {
             if ($block !== null && $d !== self::plus($block['bis'], 1)) break;   // erster zusammenhängender Block ab dem ersten Tag
-            $block ??= ['von' => $d, 'bis' => $d, 'namen' => [], 'tage' => 0];
+            $block ??= ['von' => $d, 'bis' => $d, 'namen' => [], 'tage' => 0, 'je' => []];
             $block['bis'] = $d;
             $block['namen'] = array_values(array_unique(array_merge($block['namen'], array_values($ps))));
-            if ($this->werktag($d)) $block['tage']++;
+            $werk = $this->werktag($d);
+            if ($werk) $block['tage']++;
+            foreach ($ps as $name) $block['je'][$name] = ($block['je'][$name] ?? 0) + ($werk ? 1 : 0);
         }
         $werk = count(array_filter(array_keys($tage), fn($d) => $this->werktag((string)$d)));
         $n = array_values($namen);

@@ -130,6 +130,26 @@ function test_seite_und_recht(): void {
     check($vf['ok'] === false && str_contains($vf['fehler'], 'liegt vor'), 'Vorschau mit Fehler');
     $neuSeite = $m->get('/verwaltung/zeiten?neu=1')->body;
     check(str_contains($neuSeite, 'data-zt-vorschau') && str_contains($neuSeite, 'So hört es der Anrufer'), 'Vorschau auch bei neuem Eintrag');
+    // Jahresplaner (Entwurf C): Zeitraum wählen, „Wir vertreten“ eintragen, Tag öffnen, Zeitraum entfernen, „Praxis geschlossen“
+    $jp = $m->get('/verwaltung/zeiten?von=2027-01-22&bis=2027-01-18')->body;
+    check(str_contains($jp, 'data-zt-jahr') && str_contains($jp, 'zt-umschalter') && str_contains($jp, 'name="praxen[]" value="' . $pid . '"') && str_contains($jp, 'value="2027-01-18"')
+        && str_contains($jp, 'class="t sel" data-d="2027-01-18"'), 'Auswahl im Jahresplaner');
+    $r = $m->post('/verwaltung/zeiten', ['aktion' => 'vertreten', 'von' => '2027-01-18', 'bis' => '2027-01-22', 'praxen' => [$pid], 'neue_praxis' => 'Praxis am Markt', 'notiz' => '']);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/zeiten?tag=2027-01-18' && count((new Zeiten($env->db))->vertretungen()) === 2, 'Wir vertreten eintragen: ' . $r->status);
+    req_v($env);
+    $vt = $m->follow()->body;
+    check(str_contains($vt, 'Wir vertreten am 18.01.2027') && str_contains($vt, 'Praxis am Markt') && str_contains($vt, 'class="t v') && str_contains($vt, 'Vertretung für 2 Praxen eingetragen.'), 'Tag mit Vertretung');
+    $start = $m->get('/')->body;
+    check(str_contains($start, 'id="praxiskalender"') && str_contains($start, 'Vertretung für 2 Praxen: 5 Tage') && str_contains($start, 'ab 18.01.') && str_contains($start, 'Weihnachtsurlaub'), 'Startseite: Praxiskalender');
+    $v = (new Zeiten($env->db))->vertretungen()[0];
+    $r = $m->post('/verwaltung/zeiten', ['aktion' => 'vertreten-weg', 'id' => $v['id'], 'von' => '2027-01-18', 'bis' => '2027-01-22']);
+    check($r->status === 303 && count((new Zeiten($env->db))->vertretungen()) === 1, 'Zeitraum entfernt');
+    req_v($env);
+    $r = $m->post('/verwaltung/zeiten', ['aktion' => 'schliessen', 'art' => 'fortbildung', 'von' => '2027-03-15', 'bis' => '2027-03-16', 'titel' => '', 'homepage' => '1']);
+    $neuE = array_values(array_filter((new Zeiten($env->db))->ereignisse(), fn($x) => $x['art'] === 'fortbildung'));
+    check($r->status === 303 && count($neuE) === 1 && $r->header('Location') === '/verwaltung/zeiten?e=' . $neuE[0]['id'] && $neuE[0]['homepage'] && !$neuE[0]['telefon'], 'Praxis geschlossen aus dem Planer');
+    req_v($env);
+    check($m->post('/verwaltung/zeiten', ['aktion' => 'vertreten', 'von' => '2027-01-18', 'bis' => '2027-01-22'])->status === 422, 'ohne Praxis abgelehnt');
     $f = $m->post('/verwaltung/zeiten', ['aktion' => 'ereignis', 'art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2026-12-01', 'titel' => '<b>x']);
     check($f->status === 422 && str_contains($f->body, 'liegt vor') && str_contains($f->body, '&lt;b&gt;x'), 'Fehler mit Eingabe zurück');
     $w = $m->post('/verwaltung/zeiten', ['aktion' => 'woche', 'sprech' => ['08:00-12:00', '08-12', '', '', '', '', ''], 'telefon' => array_fill(0, 7, '')]);
@@ -277,6 +297,10 @@ function test_wir_vertreten(): void {
     check($z->praxis($a)['email'] === 'praxis@example.org' && $z->praxis($b)['fax'] === '+49 30 1234571' && $z->praxis($c)['email'] === '', 'E-Mail und Fax der Praxis');
     problem(fn() => $z->praxisSpeichern(['name' => 'X', 'email' => 'keine-adresse']), 422, 'E-Mail ungültig');
     problem(fn() => $z->praxisSpeichern(['name' => 'X', 'fax' => 'per Fax']), 422, 'Fax ungültig');
+    $h = $z->praxisSpeichern(['name' => 'Praxis Erika Freundin', 'hzv' => '1', 'stil' => 'persoenlich', 'anrede' => 'Liebe Erika']);
+    check($z->praxis($h)['hzv'] === true && $z->praxis($h)['stil'] === 'persoenlich' && $z->praxis($a)['stil'] === 'kollegial' && $z->praxis($a)['hzv'] === false, 'HZV und Ton');
+    problem(fn() => $z->praxisSpeichern(['name' => 'X', 'stil' => 'persoenlich']), 422, 'persönlich ohne Anrede');
+    $z->praxisLoeschen($h);
     check(!isset($z->paket()['praxen'][0]['email']) && !isset($z->paket()['praxen'][0]['fax']), 'E-Mail und Fax gehen nicht an die Homepage');
     problem(fn() => $z->vertretungSpeichern(['praxis' => 'gibtsnicht', 'z_von' => ['2026-12-21']]), 422, 'unbekannte Praxis');
     problem(fn() => $z->vertretungSpeichern(['praxis' => $a]), 422, 'ohne Zeitraum');

@@ -497,6 +497,28 @@ final class Web {
                         $ziel .= '?ansicht=praxen';
                         $text = 'Vertretungspraxis gelöscht.';
                         break;
+                    case 'schliessen':
+                        // Jahresplaner: Zeitraum gewählt, „Praxis geschlossen“ – danach öffnet der Eintrag (Vertretung, Aushang).
+                        $id = $z->ereignisSpeichern(['art' => $r->field('art', 20), 'von' => $r->field('von', 20), 'bis' => $r->field('bis', 20), 'titel' => $r->field('titel', 100),
+                            'homepage' => $r->field('homepage') === '1' ? '1' : '', 'telefon' => $r->field('telefon') === '1' ? '1' : '', 'google' => $r->field('google') === '1' ? '1' : '']);
+                        $ziel .= '?e=' . $id;
+                        $text = 'Eingetragen. Vertretung und Aushang können Sie jetzt ergänzen.';
+                        break;
+                    case 'vertreten':
+                        $ids = $z->vertretenEintragen($r->field('von', 20), $r->field('bis', 20), $r->list('praxen'), $r->field('neue_praxis', 120), $r->field('notiz', 220));
+                        $ziel .= '?tag=' . Zeiten::datum($r->field('von', 20), 'Von');
+                        $text = count($ids) === 1 ? 'Vertretung eingetragen.' : 'Vertretung für ' . count($ids) . ' Praxen eingetragen.';
+                        break;
+                    case 'vertreten-weg':
+                        $z->vertretenZeitraumLoeschen($r->field('id', 40), $r->field('von', 20), $r->field('bis', 20));
+                        $text = 'Zeitraum entfernt.';
+                        break;
+                    case 'vertreten-notiz':
+                        $z->vertretenNotiz($r->field('id', 40), $r->field('notiz', 220));
+                        $v = $z->vertretung($r->field('id', 40));
+                        if ($v) $ziel .= '?tag=' . $v['zeitraeume'][0]['von'];
+                        $text = 'Notiz gespeichert.';
+                        break;
                     case 'aushang':
                         (new Aushang($this->db, $z))->speichern($r->post, $this->aushangDrucker());
                         $ziel .= '?ansicht=aushang';
@@ -509,11 +531,14 @@ final class Web {
                 if ($e->http >= 500 || $e->http === 400) throw $e;
                 $q = match ($aktion) { 'woche' => ['ansicht' => 'woche'], 'feiertage' => ['ansicht' => 'feiertage'], 'aushang' => ['ansicht' => 'aushang'], 'praxis', 'praxis-loeschen' => ['ansicht' => 'praxen', 'p' => $r->field('id', 40)],
                     'dienst', 'dienst-loeschen', 'notdienst' => ['ansicht' => 'dienst', 'd' => $r->field('id', 40)],
+                    'schliessen', 'vertreten' => ['von' => $r->field('von', 20), 'bis' => $r->field('bis', 20)],
+                    'vertreten-weg', 'vertreten-notiz' => [],
                     default => ['e' => $r->field('id', 40)] };
                 $ein = match ($aktion) {
                     'woche' => ['sprech' => $this->tageListe($r->list('sprech')), 'telefon' => $this->tageListe($r->list('telefon'))],
                     'dienst' => ['id' => $r->field('id', 40), 'wann' => $r->field('wann', 20), 'datum' => $r->field('datum', 20), 'von' => $r->field('von', 10), 'bis' => $r->field('bis', 10), 'praxis' => $r->field('praxis', 40)],
-                    'praxis' => ['id' => $r->field('id', 40), 'name' => $r->field('name', 120), 'strasse' => $r->field('strasse', 100), 'ort' => $r->field('ort', 100), 'telefon' => $r->field('telefon', 60), 'zusatz' => $r->field('zusatz', 150)],
+                    'praxis' => ['id' => $r->field('id', 40), 'name' => $r->field('name', 120), 'strasse' => $r->field('strasse', 100), 'ort' => $r->field('ort', 100), 'telefon' => $r->field('telefon', 60), 'zusatz' => $r->field('zusatz', 150),
+                        'email' => $r->field('email', 140), 'fax' => $r->field('fax', 60), 'hzv' => $r->field('hzv') === '1', 'stil' => $r->field('stil', 20), 'anrede' => $r->field('anrede', 100)],
                     'ereignis' => ['id' => $r->field('id', 40), 'art' => $r->field('art', 20), 'titel' => $r->field('titel', 100), 'von' => $r->field('von', 20), 'bis' => $r->field('bis', 20),
                         'zeiten' => $r->field('zeiten', 80), 'stunden' => $r->field('stunden', 80), 'aushang' => (string)($r->post['aushang'] ?? ''), 'hinweis' => $r->field('hinweis', 220), 'homepage' => $r->field('homepage') === '1', 'telefon' => $r->field('telefon') === '1',
                         'google' => $r->field('google') === '1', 'vertretung' => []],
@@ -1732,7 +1757,7 @@ final class Web {
         // nur der Praxisleitung (Tasks: Recht „listen“, QM: Recht „vorlegen“). Ohne Kacheln bleibt die Karte verborgen.
         if ($meldet) $body = '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'
             . '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' . $body;
-        $body = $this->neuKarte() . $this->ersteSchritte() . $body;
+        $body = $this->neuKarte() . $this->ersteSchritte() . $this->kalenderKarte($uid) . $body;
         if ((int)$this->session['user_admin'] === 1) {
             $server = '';
             try {
@@ -1766,6 +1791,35 @@ final class Web {
      * Karte „Neu in Praxisherz“ nach einem Update: Hinweise aus core/neuigkeiten.json, die dieses Konto noch nicht als gelesen bestätigt hat
      * (nur zu Modulen, auf die es Zugriff hat). Verschwindet mit „Gelesen“.
      */
+    /**
+     * Startseite: was der Praxiskalender in nächster Zeit bringt (Wunsch des Nutzers 17.12.2026): „Vertretung für 2 Praxen: noch 9 Tage –
+     * Dr. Beispiel (4), Praxis Muster (5)“ und die nächste eigene Schließung. Nur für die kommenden 60 Tage; ohne Einträge keine Karte.
+     */
+    private function kalenderKarte(int $uid): string {
+        try {
+            $z = new Zeiten($this->db);
+            $heute = Zeiten::heute();
+            $bald = Zeiten::plus($heute, 60);
+            $recht = in_array('zeiten', $this->users->basisRechte($uid), true);
+            $zeilen = '';
+            $t = ZeitenSeite::vertretenText($z->vertretenLage());
+            if ($t !== null && $t['von'] <= $bald) {
+                $zeilen .= '<li><a href="' . ($recht ? '/verwaltung/zeiten?tag=' . $t['von'] : '/verwaltung/zeiten?ansicht=urlaube') . '">' . V::icon('arzt') . '<span>' . V::h($t['text']) . '</span></a><span class="muted">' . V::h($t['wann']) . '</span></li>';
+            }
+            foreach ($z->ereignisse() as $e) {
+                if (!in_array($e['art'], Zeiten::SCHLIESSUNGEN, true) || $e['bis'] < $heute || $e['von'] > $bald) continue;
+                $tage = (int)(new \DateTimeImmutable($heute))->diff(new \DateTimeImmutable($e['von']))->days;
+                $wann = $e['von'] <= $heute ? 'läuft bis ' . Zeiten::kurz($e['bis']) : ($tage === 1 ? 'morgen' : 'in ' . $tage . ' Tagen');
+                $titel = $e['art'] === 'urlaub' && $e['titel'] === '' ? 'Praxisurlaub' : Zeiten::titel($e);
+                $zeilen .= '<li><a href="' . ($recht ? '/verwaltung/zeiten?e=' . rawurlencode($e['id']) : '/verwaltung/zeiten?ansicht=urlaube') . '">' . V::icon('st:kalender') . '<span>' . V::h($titel . ' ' . Zeiten::spanne($e['von'], $e['bis'])) . '</span></a><span class="muted">' . V::h($wann) . '</span></li>';
+                break;
+            }
+            return $zeilen === '' ? '' : '<section class="card" id="praxiskalender"><h2>Praxiskalender</h2><ul class="pk-zeilen">' . $zeilen . '</ul></section>';
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
     private function neuKarte(): string {
         $uid = (int)$this->session['user_id'];
         $neu = new Neuigkeiten($this->config->root . '/neuigkeiten.json');

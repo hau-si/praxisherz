@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.375
+
+- **Jahresplaner im Kalender der Öffnungszeiten** (Entwurf C, Wahl des Nutzers 17.12.2026): zwölf Monate (‹ › je sechs Monate), Tage mit der Maus
+  überstreichen (core.js, `data-zt-jahr`) oder einen Tag anklicken, rechts „Praxis geschlossen | Wir vertreten“ (`ZeitenSeite::jahr|auswahl|vertretenKarte`).
+  Rot = unsere Schließungen, gelb = Feiertage, blau umrandet = wir vertreten. „Praxis geschlossen“ legt den Eintrag an und öffnet ihn
+  (Aktion `schliessen`), „Wir vertreten“ für eine oder mehrere Praxen, auch eine neue per Name (Aktion `vertreten`, `Zeiten::vertretenEintragen`
+  vereinigt Zeiträume je Praxis); Zeiträume einzeln entfernen (`vertreten-weg`), Notiz (`vertreten-notiz`). „Als Nächstes“ zeigt
+  „Vertretung für 2 Praxen: noch 9 Tage – … (4), … (5)“. Der Monatskalender ist ersetzt.
+- **Startseite:** Karte „Praxiskalender“ (`Web::kalenderKarte`) mit dieser Zeile und der nächsten eigenen Schließung, nur für die kommenden 60 Tage.
+- **Vertretungspraxen:** Haken „HZV-Vertretung“ (dauerhaft, Marke „HZV“) und Ton der Anfrage (`Zeiten::STILE` kollegial|persönlich mit Anrede|förmlich).
+- Nur Tests und Vorschau (Chromium), nicht auf der VM; Ziehen mit der Maus nicht auf Touch-Geräten (dort Tag antippen und Datum im Formular ändern).
+
 ## 0.22.0-beta.374
 
 - **Vertretungspraxen mit E-Mail und Fax** (Praxis → Öffnungszeiten → Einstellungen → Vertretungspraxen; für die geplante Vertretungsanfrage,

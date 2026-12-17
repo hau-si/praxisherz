@@ -578,6 +578,45 @@ button.pk-name { display: block; width: auto; align-self: flex-start; border: 0;
 .zt-leg i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -2px; margin-right: 5px; }
 .zt-leg i.u { background: var(--rot-3); } .zt-leg i.f { background: var(--gelb-2); } .zt-leg i.s { background: var(--blau-1); }
 .tag.zt-zu { background: var(--rot-3); color: var(--rot-10); } .tag.zt-sonder { background: var(--blau-1); color: var(--blau-5); }
+ul.pk-zeilen { list-style: none; margin: 0; padding: 0; }
+ul.pk-zeilen li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--grau-3); }
+ul.pk-zeilen li:last-child { border-bottom: 0; }
+ul.pk-zeilen a { display: inline-flex; gap: 8px; align-items: center; color: var(--grau-12); text-decoration: none; }
+ul.pk-zeilen a:hover span { text-decoration: underline; }
+.tag.zt-vt { background: var(--blau-1); color: var(--blau-5); } .tag.zt-hzv { background: var(--gruen-2); color: var(--gruen-10); }
+/* Jahresplaner (Entwurf C, 17.12.2026): zwölf Monate, Tage überstreichen (core.js), rechts „Praxis geschlossen | Wir vertreten“ */
+.zt-grid.zt-planer { grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); }
+.zt-jahr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 18px; user-select: none; }
+.zt-mon h3 { font-size: 14px; margin: 0 0 4px; }
+.zt-jahr .zt-kal { gap: 2px; font-size: 12px; }
+.zt-jahr .zt-kal .h { padding: 0; }
+.zt-jahr .zt-kal a.t { padding: 3px 0; border-radius: 4px; }
+.zt-kal a.v { background: var(--blau-1); color: var(--blau-5); box-shadow: inset 0 0 0 2px var(--blau-4); font-weight: 700; }
+.zt-kal a.u.v { background: var(--rot-3); color: var(--rot-10); } .zt-kal a.f.v { background: var(--gelb-2); color: var(--gelb-5); }
+.zt-kal a.zieh { outline: 2px solid var(--teal); background: var(--gruen-2); color: var(--grau-12); }
+.zt-leg i.v { background: var(--blau-1); box-shadow: inset 0 0 0 2px var(--blau-4); }
+.zt-wahl-kopf { font-size: 13px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin: 0; }
+.zt-umschalter { position: relative; display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--gruen-7); border-radius: 10px; overflow: hidden; margin: 8px 0 14px; }
+.zt-umschalter input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.zt-umschalter label { margin: 0; text-align: center; padding: 8px; font-weight: 700; color: var(--gruen-9); cursor: pointer; }
+.zt-umschalter input:checked + label { background: var(--gruen-7); color: var(--weiss); }
+.zt-umschalter #zt-art-vt:checked + label { background: var(--blau-5); }
+.zt-umschalter input:focus-visible + label { outline: 2px solid var(--teal); outline-offset: -4px; }
+.zt-wahl:has(#zt-art-vt:checked) .zt-teil-zu, .zt-wahl:has(#zt-art-zu:checked) .zt-teil-vt { display: none; }
+.zt-label { font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin: 10px 0 6px; }
+.zt-reihe.zt-zwei { grid-template-columns: 1fr 1fr; }
+.zt-wahlchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.zt-wahlchips input[type=text] { flex: 1 1 180px; width: auto; margin: 0; border-radius: 999px; }
+label.zt-chip { position: relative; margin: 0; display: inline-flex; }
+label.zt-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+label.zt-chip span { border: 1px solid var(--grau-6); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--gruen-9); background: var(--weiss); cursor: pointer; font-weight: 600; }
+label.zt-chip em { font-style: normal; font-size: 12px; color: var(--gruen-10); background: var(--gruen-2); border-radius: 4px; padding: 0 4px; }
+label.zt-chip input:checked + span { background: var(--blau-1); border-color: var(--blau-4); color: var(--blau-5); }
+label.zt-chip input:checked + span::before { content: '✓ '; }
+label.zt-chip input:focus-visible + span { outline: 2px solid var(--teal); }
+li.zt-zr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+@media (max-width: 1300px) { .zt-jahr { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1000px) { .zt-grid.zt-planer { grid-template-columns: 1fr; } .zt-jahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tabelle-scroll { overflow-x: auto; position: relative; }
 nav.zt-unter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
 nav.zt-unter a { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--gruen-9); text-decoration: none; background: var(--weiss); }

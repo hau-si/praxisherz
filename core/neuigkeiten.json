@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.375",
+    "punkte": [
+      {
+        "titel": "Jahresplaner und „Wir vertreten“",
+        "text": "Unter Praxis → Öffnungszeiten sehen Sie jetzt zwölf Monate auf einmal. Tage mit der Maus überstreichen und wählen: Praxis geschlossen oder wir vertreten eine andere Praxis. Auf der Startseite steht, wie viele Tage Vertretung noch anstehen.",
+        "link": "/verwaltung/zeiten",
+        "modul": ""
+      },
+      {
+        "titel": "Vertretungspraxen mit HZV, E-Mail und Fax",
+        "text": "Bei den Vertretungspraxen können Sie E-Mail, Fax, den Ton für Anfragen und „HZV-Vertretung“ eintragen.",
+        "link": "/verwaltung/zeiten?ansicht=praxen",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.373",
     "punkte": [
       {
