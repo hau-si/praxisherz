@@ -24,11 +24,12 @@ final class Muster {
         foreach (self::DATEIEN as $schluessel) {
             $d = json_decode((string)@file_get_contents(dirname(__DIR__) . '/muster/' . $schluessel . '.json'), true);
             if (!is_array($d) || ($d['format'] ?? '') !== 'praxisherz-fragebogen' || !is_array($d['daten'] ?? null)) continue;
-            $aus[$schluessel] = ['titel' => (string)($d['titel'] ?? ''), 'kurz' => (string)($d['kurz'] ?? ''), 'aktiv' => false] + $d['daten'];
+            // Ausgeschaltet, außer die Datei sagt es anders (Versand und Einwilligung: wird auf Anforderung von selbst verschickt).
+            $aus[$schluessel] = ['titel' => (string)($d['titel'] ?? ''), 'kurz' => (string)($d['kurz'] ?? ''), 'aktiv' => ($d['aktiv'] ?? false) === true] + $d['daten'];
         }
         return $aus;
     }
-    public const DATEIEN = ['aufnahmelang', 'privat', 'rgversand', 'reise', 'kopfschmerz', 'act', 'dmpasthma', 'dmpcopd', 'dmpkhk', 'dmpdm2', 'dmposteo', 'vertretung', 'lehrpraxis'];
+    public const DATEIEN = ['aufnahmelang', 'privat', 'rgversand', 'reise', 'kopfschmerz', 'act', 'dmpasthma', 'dmpcopd', 'dmpkhk', 'dmpdm2', 'dmposteo', 'vertretung', 'lehrpraxis', 'einwilligung'];
 
     private static function eingebaut(): array {
         return [

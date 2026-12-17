@@ -1,0 +1,142 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzFragebogen;
+
+/**
+ * Patientenverzeichnis der Basis (Praxis → Patienten, Verbindung „patienten“): Was der Patient im Fragebogen zu Rechnungen, Dokumenten,
+ * Passwort, E-Mail-Adresse, Handynummer und Einwilligung in den Versand per E-Mail angibt, geht als Meldung an die Basis
+ * (PraxisherzPatienten::melden). Eine Einwilligung aus dem Fragebogen gilt dort als schriftlich (ohne Rückfrage), deshalb nur mit
+ * beantworteter Unterschrift und passendem Geburtsdatum (bzw. nach der Freigabe durch die Praxis).
+ *
+ * Dazu schickt der Abgleich jede Minute die Fragebögen „Versand und Einwilligung“, die jemand angefordert hat (Knopf in Praxis → Patienten
+ * oder in Dokumente): zuerst per E-Mail, sonst per SMS (Wahl des Nutzers 17.12.2026), und meldet das Ergebnis zurück.
+ */
+final class Zentral {
+    /** Schlüssel des mitgelieferten Musters „Versand und Einwilligung“ (muster/einwilligung.json). */
+    public const MUSTER = 'einwilligung';
+    /** So viele Anforderungen schickt ein Abgleich höchstens. */
+    public const JE_LAUF = 10;
+
+    /**
+     * Angaben des Patienten für das Verzeichnis, leer ohne passende Fragen. Schlüssel wie in der Meldung: rechnung (post|postdup|mail),
+     * passwort (sms|geb), dokumente (mail|nein), einwilligung (ja|nein), email, handy.
+     */
+    public static function wahl(array $e, array $inhalt): array {
+        $antworten = is_array($inhalt['antworten'] ?? null) ? $inhalt['antworten'] : [];
+        $bausteine = is_array($e['bogen']['bausteine'] ?? null) ? $e['bogen']['bausteine'] : [];
+        $m = [];
+        $rv = Rechnungsversand::wahl($e, $inhalt);
+        if ($rv !== null) {
+            $m['rechnung'] = $rv['weg'] === 'mail' ? 'mail' : ($rv['duplikat'] ? 'postdup' : 'post');
+            if (($rv['passwort'] ?? '') !== '') $m['passwort'] = $rv['passwort'] === 'sms' ? 'sms' : 'geb';
+        }
+        $unterschrieben = false;
+        foreach ($bausteine as $b) {
+            $w = $antworten[$b['id'] ?? ''] ?? null;
+            if (($b['typ'] ?? '') === 'unterschrift' && is_string($w) && $w !== '') $unterschrieben = true;
+            if (($b['typ'] ?? '') !== 'auswahl' || !is_int($w)) continue;
+            $d = (string)($b['dokversand'][$w] ?? '');
+            if (isset(Boegen::DOKVERSAND[$d]) && !isset($m['dokumente'])) $m['dokumente'] = $d;
+            $x = (string)($b['einwilligung'][$w] ?? '');
+            if (isset(Boegen::EINWILLIGUNG[$x]) && !isset($m['einwilligung'])) $m['einwilligung'] = $x;
+        }
+        // Ohne Unterschrift ist ein „Ja“ keine schriftliche Einwilligung: dann nur die Wünsche melden.
+        if (($m['einwilligung'] ?? '') === 'ja' && !$unterschrieben) unset($m['einwilligung']);
+        // Kontakt: zuerst die Angaben zur Versandfrage (Rechnungsversand::wahl), sonst die erste E-Mail-Adresse bzw. Handynummer des Bogens.
+        $mail = $rv['email'] ?? ''; $handy = $rv['handy'] ?? '';
+        foreach ($bausteine as $b) {
+            $w = $antworten[$b['id'] ?? ''] ?? null;
+            if (!is_string($w) || $w === '') continue;
+            if (($b['typ'] ?? '') === 'email' && $mail === '') $mail = $w;
+            if (($b['typ'] ?? '') === 'telefon' && $handy === '' && Rechnungsversand::mobil($w)) $handy = $w;
+        }
+        if (!$m) return [];
+        if ($mail !== '') $m['email'] = $mail;
+        if ($handy !== '') $m['handy'] = $handy;
+        return $m;
+    }
+
+    /** Patient der Einladung für die Meldung (Name „Vorname Nachname“: das letzte Wort gilt als Nachname). */
+    private static function patient(array $e, array $inhalt = []): ?array {
+        $teile = preg_split('/\s+/u', trim((string)($e['name'] ?? ''))) ?: [];
+        $nach = (string)array_pop($teile);
+        $geb = (string)($e['geburtsdatum'] ?? '') !== '' ? (string)$e['geburtsdatum'] : (string)($inhalt['geburtsdatum'] ?? '');
+        if ($nach === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb)) return null;
+        return ['nummer' => (string)($e['nummer'] ?? ''), 'vorname' => implode(' ', $teile), 'nachname' => $nach, 'geburtsdatum' => $geb];
+    }
+
+    /**
+     * Angaben ins Verzeichnis melden (nach dem Ausfüllen mit richtigem Geburtsdatum bzw. nach der Freigabe; gleiche Stellen wie
+     * Rechnungsversand::melden). false: nichts zu melden oder das Modul hat die Verbindung „patienten“ (noch) nicht.
+     */
+    public static function melden(array $e, array $inhalt): bool {
+        if (!class_exists('PraxisherzPatienten')) return false;
+        $m = self::wahl($e, $inhalt);
+        $p = self::patient($e, $inhalt);
+        if (!$m || !$p) return false;
+        try { return \PraxisherzPatienten::melden(['patient' => $p, 'anlegen' => true, 'wer' => 'Patient (Fragebogen)'] + $m); }
+        catch (\Throwable) { return false; }
+    }
+
+    /** Bogen für „Versand und Einwilligung“: Einstellung, sonst das mitgelieferte Muster. */
+    public static function bogenId(): int {
+        $id = (int)Speicher::wert('einw_bogen', '0');
+        if ($id > 0 && Boegen::eins($id)) return $id;
+        $s = Speicher::pdo()->prepare('SELECT id FROM boegen WHERE muster = ? ORDER BY id LIMIT 1');
+        $s->execute([self::MUSTER]);
+        return (int)($s->fetchColumn() ?: 0);
+    }
+
+    public static function bogenSetzen(int $id): void {
+        if ($id !== 0 && !Boegen::eins($id)) throw new \InvalidArgumentException('Diesen Fragebogen gibt es nicht.');
+        Speicher::setzen('einw_bogen', (string)$id);
+    }
+
+    /**
+     * Angeforderte Fragebögen zur Einwilligung schicken (aus dem Abgleich, jede Minute). Jede Anforderung (Patient + Zeit) genau einmal;
+     * das Ergebnis geht als Meldung an die Basis, die die Anforderung dann löscht. @return int Zahl der verschickten Fragebögen
+     */
+    public static function auftraege(\PraxisherzModul $k, string $praxis, ?int $jetzt = null): int {
+        $v = class_exists('PraxisherzPatienten') ? \PraxisherzPatienten::verzeichnis() : null;
+        if (!$v || !method_exists($v, 'anfragen')) return 0;
+        $jetzt ??= time();
+        $erledigt = json_decode(Speicher::wert('einw_erledigt', '{}'), true);
+        $erledigt = is_array($erledigt) ? array_filter($erledigt, 'is_int') : [];
+        $n = 0;
+        foreach ($v::anfragen(self::JE_LAUF) as $p) {
+            $schluessel = $p['rid'] . ':' . $p['anfrage'];
+            if (isset($erledigt[$schluessel])) continue;           // schon geschickt, die Basis hat die Rückmeldung noch nicht übernommen
+            $erledigt[$schluessel] = $jetzt;
+            $patient = ['nummer' => (string)$p['nummer'], 'vorname' => (string)$p['vorname'], 'nachname' => (string)$p['nachname'], 'geburtsdatum' => (string)$p['geburt']];
+            $mail = (string)$p['email'];
+            $handy = $v::handyVon($p);
+            $grund = '';
+            if ((string)$p['nachname'] === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$p['geburt'])) $grund = 'daten';
+            elseif ($mail === '' && $handy === '') $grund = 'adresse';
+            elseif (($bogen = self::bogenId()) === 0) $grund = 'bogen';
+            if ($grund === '') {
+                try {
+                    $neu = Einladungen::anlegen($k, $bogen, ['name' => trim($p['vorname'] . ' ' . $p['nachname']), 'geburtsdatum' => (string)$p['geburt'], 'telefon' => $handy,
+                        'email' => $mail, 'nummer' => (string)$p['nummer']], false, 'Patientenverzeichnis', $jetzt);
+                    Einladungen::verschicken($k, (array)Einladungen::eins($neu['id']), [$mail !== '' ? 'email' : 'sms'], $neu['code'], $praxis);
+                    $n++;
+                } catch (\Throwable) {
+                    $grund = 'versand';
+                }
+            }
+            try {
+                \PraxisherzPatienten::melden(['patient' => $patient, 'wer' => 'Modul Fragebogen']
+                    + ($grund === '' ? ['einwilligung' => 'geschickt', 'anfrage' => 'erledigt'] : ['anfrage' => 'fehler', 'anfrage_grund' => $grund]));
+            } catch (\Throwable) {}
+        }
+        arsort($erledigt);
+        Speicher::setzen('einw_erledigt', (string)json_encode(array_slice($erledigt, 0, 500, true)));
+        return $n;
+    }
+
+    /** Ist das der Bogen zur Einwilligung (für den Text der E-Mail bzw. SMS)? */
+    public static function istEinwilligung(array $bogen): bool {
+        foreach (is_array($bogen['bausteine'] ?? null) ? $bogen['bausteine'] : [] as $b) if (is_array($b['einwilligung'] ?? null)) return true;
+        return false;
+    }
+}

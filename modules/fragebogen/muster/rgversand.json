@@ -4,7 +4,7 @@
  "titel": "Rechnungsversand (Privatpatienten)",
  "kurz": "Für bekannte Privatpatienten: nur der Rechnungsversand, E-Mail mit Passwort per SMS vorgewählt, etwa 1 Minute",
  "daten": {
-  "einleitung": "Wir möchten Ihnen Ihre Rechnungen künftig auf dem Weg schicken, der für Sie am bequemsten ist. Bitte wählen Sie aus.",
+  "einleitung": "Wir möchten Ihnen Rechnungen und Dokumente künftig auf dem Weg schicken, der für Sie am bequemsten ist. Dokumente wie Befunde können wir Ihnen nur mit Ihrer Einwilligung elektronisch schicken. Bitte wählen Sie aus.",
   "bausteine": [
    {
     "id": "rgversand",
@@ -39,6 +39,30 @@
     ],
     "vorwahl": 0,
     "kurz": "Rechnungsversand"
+   },
+   {
+    "id": "dokversand",
+    "typ": "auswahl",
+    "frage": "Wie möchten Sie Dokumente wie Befunde, Arztbriefe und Atteste von uns bekommen?",
+    "hilfe": "Per E-Mail kommt das Dokument als verschlüsselte Datei; das Passwort bekommen Sie wie bei den Rechnungen.",
+    "pflicht": true,
+    "akte": true,
+    "kurz": "Dokumentenversand",
+    "optionen": [
+     {
+      "text": "Per E-Mail (verschlüsselt)",
+      "punkte": 0
+     },
+     {
+      "text": "Nur in der Praxis (abholen oder beim nächsten Termin)",
+      "punkte": 0
+     }
+    ],
+    "dokversand": [
+     "mail",
+     "nein"
+    ],
+    "vorwahl": 0
    },
    {
     "id": "rgemail",
@@ -76,6 +100,34 @@
      "id": "rgversand",
      "wert": 1
     }
+   },
+   {
+    "id": "einwinfo",
+    "typ": "info",
+    "frage": "Einwilligung in den Versand per E-Mail",
+    "text": "Ich willige ein, dass mir die Praxis Rechnungen und – wenn ich es oben gewählt habe – medizinische Dokumente (z. B. Befunde, Arztbriefe, Atteste) per E-Mail schickt. Die Dateien sind verschlüsselt (ZIP-Datei oder PDF mit Passwort); das Passwort kommt getrennt per SMS oder ist mein Geburtsdatum (TTMMJJJJ), je nach meiner Wahl.\n\nMir ist bekannt, dass E-Mails über Server anderer Anbieter laufen und dass dabei erkennbar sein kann, dass ich Patientin oder Patient dieser Praxis bin. Den Inhalt der Dateien kann ohne Passwort niemand lesen.\n\nDiese Einwilligung ist freiwillig. Ich kann sie jederzeit ohne Angabe von Gründen für die Zukunft widerrufen, z. B. am Empfang, telefonisch oder per E-Mail. Dann bekomme ich Rechnungen per Brief und Dokumente in der Praxis."
+   },
+   {
+    "id": "einw",
+    "typ": "auswahl",
+    "frage": "Willigen Sie in den Versand per E-Mail ein?",
+    "pflicht": true,
+    "akte": true,
+    "kurz": "Einwilligung E-Mail",
+    "optionen": [
+     {
+      "text": "Ja, ich willige ein",
+      "punkte": 0
+     },
+     {
+      "text": "Nein, bitte nichts per E-Mail",
+      "punkte": 0
+     }
+    ],
+    "einwilligung": [
+     "ja",
+     "nein"
+    ]
    },
    {
     "id": "unterschrift",

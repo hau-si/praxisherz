@@ -12,7 +12,7 @@ use Praxisherz\Core\View as V;
 final class PatientenSeite {
     public const PFAD = '/verwaltung/patienten';
 
-    public function __construct(private string $csrf, private bool $admin) {}
+    public function __construct(private string $csrf, private bool $admin, private bool $fragebogen = false) {}
 
     public static function werkzeuge(string $ansicht, string $art): string {
         return V::reiter(self::PFAD, 'Patienten', 'person', $ansicht === '' && $art !== 'fest')
@@ -175,10 +175,24 @@ final class PatientenSeite {
             . '<button class="secondary" data-frage="Mündliche Zustimmung vermerken? Sie gilt nicht als schriftliche Einwilligung.">Mündlich zugestimmt</button>', '', 'inline');
         if ($stand !== 'nein') $knoepfe .= $this->form('einwilligung', $rid . '<input type="hidden" name="stand" value="nein"><input type="hidden" name="quelle" value="hand"><button class="secondary">Abgelehnt</button>', '', 'inline');
         if ($stand !== '') $knoepfe .= $this->form('einwilligung', $rid . '<input type="hidden" name="stand" value=""><input type="hidden" name="quelle" value="hand"><button class="secondary" data-frage="Einwilligung zurücksetzen?">Zurücksetzen</button>', '', 'inline');
+        // Fragebogen „Versand und Einwilligung“ über das Modul Fragebogen (zuerst E-Mail, sonst SMS)
+        $anfrage = '';
+        if ((int)($e['anfrage'] ?? 0) > 0) {
+            $anfrage = '<p><span class="tag warn">Angefordert</span> Fragebogen zur Einwilligung am ' . date('d.m.Y H:i', (int)$e['anfrage']) . ' angefordert – das Modul Fragebogen schickt ihn in der nächsten Minute.</p>';
+        } elseif (!Verzeichnis::ohneRueckfrage($e)) {
+            if ((string)($e['anfrage_stand'] ?? '') !== '') $anfrage = '<p class="error">Fragebogen nicht geschickt: ' . V::h(Verzeichnis::ANFRAGE_GRUND[$e['anfrage_stand']] ?? 'unbekannter Grund') . '.</p>';
+            if ($this->fragebogen && ((string)$e['email'] !== '' || Verzeichnis::handyVon($e) !== '')) {
+                $weg = (string)$e['email'] !== '' ? 'per E-Mail' : 'per SMS';
+                $knoepfe = $this->form('anfordern', $rid . '<button class="primary mit-icon">' . V::icon('mail') . 'Fragebogen zur Einwilligung schicken</button>', '', 'inline') . $knoepfe;
+                $anfrage .= '<p class="muted">Der Fragebogen geht ' . $weg . ' an den Patienten; er wählt dort, wie er Rechnungen und Dokumente bekommt, und unterschreibt.</p>';
+            } elseif ($this->fragebogen) {
+                $anfrage .= '<p class="muted">Für den Fragebogen zur Einwilligung bitte zuerst E-Mail-Adresse oder Handynummer eintragen.</p>';
+            }
+        }
         return '<section class="card"><h3>Einwilligung in den Versand per E-Mail ' . V::hilfe('Ohne Rückfrage verschicken Kasse und Dokumente per E-Mail nur, wenn der Patient im Fragebogen oder am Unterschriftenpad eingewilligt und unterschrieben hat. '
             . 'Sonst warnen sie vor dem Versand; wer dann trotzdem sendet (z. B. nach mündlicher Zustimmung), wird hier vermerkt.') . '</h3>'
             . '<p>' . ($text[0] !== '' ? '<span class="tag ' . $text[0] . '">' . ($text[0] === 'ok' ? 'Ja' : ($text[0] === 'err' ? 'Nein' : 'Offen')) . '</span> ' : '') . V::h($text[1]) . '</p>'
-            . '<div class="vz-reihe">' . $knoepfe . '</div></section>';
+            . $anfrage . '<div class="vz-reihe">' . $knoepfe . '</div></section>';
     }
 
     /** Liste aus T2med einlesen: Datei wählen (Hochladen in Teilen über core.js, [data-vz-ablage]). */

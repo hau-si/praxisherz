@@ -49,6 +49,7 @@ class Ablage {
             }
             Seite::einwilligungMerken($v, $jetzt);
             if (Rechnungsversand::melden($v)) $log[] = "Vorgang $vid: Rechnungsversand an die Kasse gemeldet";
+            if (Zentral::melden($v)) $log[] = "Vorgang $vid: Wünsche und Einwilligung an das Patientenverzeichnis gemeldet";
             try {
                 if ($v['quelle'] === 'kasse') {
                     if (!self::anKasse($v, (string)file_get_contents($pdf), $jetzt)) { self::setzen($vid, 'unterschrieben', 'manuell', 'Die Kasse ist nicht erreichbar (Austauschordner fehlt). Das PDF liegt in der Signatur.'); continue; }

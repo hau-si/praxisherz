@@ -368,6 +368,10 @@ final class Web {
                         Verzeichnis::einwilligungSetzen($rid, $r->field('stand', 12), $r->field('quelle', 12), $wer);
                         $this->flash('Vermerkt.');
                         return Response::redirect($p . '?id=' . $rid);
+                    case 'anfordern':
+                        Verzeichnis::anfordern($rid, $wer);
+                        $this->flash('Angefordert. Das Modul Fragebogen schickt den Fragebogen in der nächsten Minute.');
+                        return Response::redirect($p . '?id=' . $rid);
                     case 'import-anwenden':
                         $erg = Verzeichnis::abgleich(true, $r->field('wahl', 10) ?: 't2med', $r->field('fehlende', 2) === '1');
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eingelesen', (string)$erg['zeilen']);
@@ -396,7 +400,7 @@ final class Web {
             }
         }
         $ansicht = $r->get('ansicht', 20);
-        $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1));
+        $seite = new PatientenSeite((string)$this->session['csrf'], ((int)$this->session['user_admin'] === 1), isset($this->patientenNutzer()['fragebogen']));
         $st = Verzeichnis::stand();
         if ($ansicht === 'pruefen' && Verzeichnis::importOffen()) {
             try { $body = $seite->pruefen(Verzeichnis::abgleich()); } catch (\InvalidArgumentException $e) { $fehler ??= $e->getMessage(); $body = $seite->einlesen($st); }

@@ -1,5 +1,12 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.32
+
+- **E-Mail an Patienten mit Einwilligung** (Wünsche des Nutzers 17.12.2026): E-Mail, Handy und Passwortweg kommen beim Wählen des Patienten
+  aus Praxis → Patienten. Ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) oder mit dem Wunsch „Dokumente nur in der Praxis“
+  steht ein gelber Hinweis; Senden geht dann nur mit dem Haken „mündlich zugestimmt“ (wird mit Ihrem Namen vermerkt). Daneben **„Fragebogen zur
+  Einwilligung schicken“** mit einem Klick: Das Modul Fragebogen schickt ihn in der nächsten Minute (E-Mail, sonst SMS). Nicht auf der VM, nicht mit echtem Versand (E-Mail, SMS) geprüft; der Text der Einwilligung ist ein Entwurf und nicht rechtlich geprüft.
+
 ## 0.1.0-beta.31
 
 - **Patientennummer aus dem Patientenverzeichnis der Basis** (Praxis → Patienten, Basis 0.22.0-beta.358): statt des Index im Austauschordner des

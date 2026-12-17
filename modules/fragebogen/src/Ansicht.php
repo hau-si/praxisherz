@@ -720,6 +720,13 @@ final class Ansicht {
             . '“ davor (Angabe des Patienten). Vorbelegt sind die Kürzel, die T2med für diese Karteikartentypen mitbringt (fa, soz, alc); heißen sie in Ihrem T2med anders, tragen Sie hier Ihr Kürzel ein. Ohne Kürzel bleibt die Antwort im Akteneintrag des Fragebogens.</p><div class="fb-raster">';
         foreach (Boegen::EINTRAEGE as $s => $name) $o .= '<label>' . fb_h($name) . ' (Kürzel)<input name="eintrag_' . $s . '" maxlength="10" pattern="[A-Za-z0-9ÄÖÜäöü]{1,10}" autocomplete="off" value="' . fb_h($kz[$s] ?? '') . '"></label>';
         $o .= '</div><button class="primary">Speichern</button></form></section>';
+        // Versand und Einwilligung: Bogen, den „Fragebogen zur Einwilligung schicken“ (Praxis → Patienten, Dokumente) verschickt
+        $eb = Zentral::bogenId();
+        $o .= '<section class="card" id="einwilligung">' . self::form('einw-bogen') . '<h2>Versand und Einwilligung' . self::hilfe('Fordert jemand unter Praxis → Patienten oder im Modul Dokumente den Fragebogen zur Einwilligung an, schickt dieses Modul ihn innerhalb einer Minute – per E-Mail, ohne E-Mail-Adresse per SMS. Was der Patient wählt (Rechnungen, Dokumente, Passwort) und seine unterschriebene Einwilligung gehen ins Patientenverzeichnis.') . '</h2>'
+            . '<label>Fragebogen zur Einwilligung<select name="bogen"><option value="0"' . ($eb === 0 ? ' selected' : '') . '>– keiner –</option>';
+        foreach (Boegen::alle() as $b) $o .= '<option value="' . (int)$b['id'] . '"' . ((int)$b['id'] === $eb ? ' selected' : '') . (!$b['aktiv'] ? ' disabled' : '') . '>' . fb_h($b['titel']) . (!$b['aktiv'] ? ' (ausgeschaltet)' : '') . '</option>';
+        $o .= '</select></label><p class="muted klein">Der Bogen braucht eine Frage mit der Bedeutung „Einwilligung“ und eine Unterschrift (wie das Muster „Versand und Einwilligung“). '
+            . 'Der Text des Musters ist ein Vorschlag und nicht rechtlich geprüft.</p><button class="primary">Speichern</button></form></section>';
         $o .= ScoreAnsicht::einstellungenKarte();
         return $o . '</div>';
     }

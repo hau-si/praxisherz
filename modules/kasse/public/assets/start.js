@@ -342,10 +342,13 @@ function versandLeiste() {
     const post = plan('post'), mail = plan('mail'), aus = wahl.length - post.length - mail.length;
     const zeilen = [['Per Post', post.length + (post.some(i => i.versand.duplikat) ? ' (davon ' + post.filter(i => i.versand.duplikat).length + ' mit Duplikat)' : '')], ['Per E-Mail', String(mail.length) + (mail.length ? ' (verschlüsselt)' : '')]];
     if (aus) zeilen.push(['Ausgelassen', aus + ' (kein Versandweg gespeichert oder Versand nicht möglich)']);
+    // Per E-Mail ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad): nur nach dieser Warnung; gilt dann als mündlich (Praxis → Patienten).
+    const ohne = mail.filter(i => i.versand.ohne_einwilligung).length;
+    if (ohne) zeilen.push(['Achtung', ohne + ' per E-Mail ohne schriftliche Einwilligung – nur senden, wenn diese Patienten mündlich zugestimmt haben; das wird mit Ihrem Namen vermerkt.']);
     zeilen.push(['Folge', versand.live ? 'Post kostet Porto und Druck; ein zweiter Versand derselben Rechnung ist nicht möglich.' : 'Testmodus der Kasse: E-Mails werden nicht verschickt.']);
-    if (!(await window.ksRueckfrage(leiste, {titel: wahl.length + (wahl.length === 1 ? ' Rechnung' : ' Rechnungen') + ' versenden?', ja: 'Ja, versenden', zeilen}))) return;
+    if (!(await window.ksRueckfrage(leiste, {titel: wahl.length + (wahl.length === 1 ? ' Rechnung' : ' Rechnungen') + ' versenden?', ja: 'Ja, versenden', zeilen, rot: ohne > 0}))) return;
     los.disabled = true; los.setAttribute('aria-busy', 'true');
-    try { const r = await api('versand_senden', {ids: wahl.map(i => i.id)}); markiert.clear(); meldung(r.message, r.fehler === 0); } catch (error) { meldung(error.message); }
+    try { const r = await api('versand_senden', {ids: wahl.map(i => i.id), muendlich: ohne > 0}); markiert.clear(); meldung(r.message, r.fehler === 0); } catch (error) { meldung(error.message); }
     await liste();
   };
   leiste.replaceChildren(alle, el('span', markiert.size ? markiert.size + ' markiert' : 'Sammelversand', 'muted small'), los);

@@ -4,8 +4,8 @@
 [module]
 id = "signatur"
 name = "Signatur"
-version = "0.1.0-beta.92"
-core_api = "9"
+version = "0.1.0-beta.93"
+core_api = "11"
 description = "Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen, auch zeitversetzt, und als PDF in T2med ablegen."
 
 [system]
@@ -66,6 +66,11 @@ required = false
 [[connections]]
 id = "t2med"
 purpose = "Unterschriebenes PDF in die T2med-Akte schreiben (FHIR)"
+
+[[connections]]
+id = "patienten"
+purpose = "Nach der Unterschrift Versandwunsch, Kontakt und Einwilligung in den E-Mail-Versand ins Patientenverzeichnis geben"
+required = false
 
 [[connections]]
 id = "uebersetzung"

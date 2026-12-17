@@ -42,6 +42,53 @@ final class Patientenpost {
 
     public static function patientName(array $p): string { return trim($p['vorname'] . ' ' . $p['nachname']); }
 
+    // ---- Patientenverzeichnis der Basis: Kontakt, Wunsch und Einwilligung -------------------------------------------
+    /** Tests: Ersatz für das Verzeichnis (Patient → Eintrag oder null). */
+    public static ?\Closure $verzeichnis = null;
+
+    /** Eintrag des Patienten im Patientenverzeichnis der Basis (Praxis → Patienten), sonst null. */
+    public static function zentral(array $p): ?array {
+        if ($p['nachname'] === '') return null;
+        try {
+            if (self::$verzeichnis) return (self::$verzeichnis)($p);
+            return class_exists('PraxisherzPatienten') ? \PraxisherzPatienten::finden($p['nummer'], $p['vorname'], $p['nachname'], $p['geburtsdatum']) : null;
+        } catch (\Throwable) { return null; }
+    }
+
+    /** Schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) und kein Wunsch „nur in der Praxis“: dann ohne Rückfrage per E-Mail. */
+    public static function ohneRueckfrage(?array $z): bool {
+        return $z !== null && ($z['einw'] ?? '') === 'ja' && in_array($z['einw_quelle'] ?? '', ['fragebogen', 'signatur'], true) && ($z['dokumente'] ?? '') !== 'nein';
+    }
+
+    /** An das Patientenverzeichnis melden (wirft nie); false ohne Verbindung. */
+    private static function melden(array $p, array $m): bool {
+        if ($p['nachname'] === '' || !class_exists('PraxisherzPatienten')) return false;
+        try {
+            return \PraxisherzPatienten::melden(['patient' => ['nummer' => $p['nummer'], 'vorname' => $p['vorname'], 'nachname' => $p['nachname'], 'geburtsdatum' => $p['geburtsdatum']],
+                'anlegen' => $p['geburtsdatum'] !== ''] + $m);
+        } catch (\Throwable) { return false; }
+    }
+
+    /**
+     * Fragebogen „Versand und Einwilligung“ anfordern (ein Klick, Wunsch des Nutzers 17.12.2026): Die Basis merkt die Anforderung, das Modul
+     * Fragebogen schickt ihn in der nächsten Minute – per E-Mail, sonst per SMS. E-Mail und Handy aus dem Entwurf gehen mit.
+     */
+    public static function einwilligungAnfordern(int $id, array $e, array $wer): void {
+        $f = self::entwurf($id);
+        $p = self::patient($f);
+        if ($p['nachname'] === '' || $p['geburtsdatum'] === '') throw new \InvalidArgumentException('Für den Fragebogen braucht der Patient Name und Geburtsdatum.');
+        $d = self::daten($f);
+        $email = trim((string)($e['email'] ?? $d['email']));
+        if ($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254)) $email = '';
+        $handy = \PraxisherzModul::handy(trim((string)($e['handy'] ?? $d['handy'])));
+        $z = self::zentral($p);
+        if ($email === '' && $handy === '' && (string)($z['email'] ?? '') === '' && (string)($z['handy'] ?? '') === '') throw new \InvalidArgumentException('Für den Fragebogen bitte zuerst E-Mail-Adresse oder Handynummer eintragen.');
+        if (!self::melden($p, array_filter(['email' => $email, 'handy' => $handy], 'strlen') + ['anfordern' => true, 'wer' => (string)$wer['name']])) {
+            throw new \RuntimeException('Das Patientenverzeichnis der Basis ist nicht erreichbar.');
+        }
+        self::speichern($id, ['mail' => self::datenSetzen($f, ['email' => $email, 'handy' => $handy]), 'verlauf' => self::vermerk($f, (string)$wer['name'], 'Fragebogen zur Einwilligung angefordert')]);
+    }
+
     private static function speichern(int $id, array $felder): void {
         $felder['geaendert'] = time();
         Speicher::pdo()->prepare('UPDATE faxe SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE id = ?')->execute([...array_values($felder), $id]);
@@ -90,6 +137,12 @@ final class Patientenpost {
         $alt = self::patient($f);
         $anders = Telefonbuch::norm($alt['nachname'] . $alt['vorname']) !== Telefonbuch::norm($nach . $vor) || $alt['geburtsdatum'] !== $geb;
         $mail = $anders ? self::datenSetzen($f, ['email' => '', 'handy' => '', 'passwort' => '', 'form' => '']) : (string)$f['mail'];
+        // Kontakt und Passwortweg aus dem Patientenverzeichnis der Basis vorbelegen (nur leere Felder)
+        if ($nach !== '' && ($z = self::zentral($neu)) !== null) {
+            $d = self::daten(['mail' => $mail]);
+            $mail = self::datenSetzen(['mail' => $mail], array_filter(['email' => $d['email'] === '' ? (string)($z['email'] ?? '') : '', 'handy' => $d['handy'] === '' ? (string)($z['handy'] ?? '') : '',
+                'passwort' => $d['passwort'] === '' && isset(self::PASSWORT[(string)($z['passwort'] ?? '')]) ? (string)$z['passwort'] : ''], 'strlen'));
+        }
         self::speichern($id, ['patient' => $neu['nachname'] === '' ? '' : (string)json_encode($neu, JSON_UNESCAPED_UNICODE), 'name' => self::patientName($neu), 'mail' => $mail,
             'verlauf' => self::vermerk($f, $wer, $nach === '' ? 'Patient entfernt' : 'Patient: ' . self::patientName($neu))]);
     }
@@ -202,6 +255,13 @@ final class Patientenpost {
         self::speichern($id, ['mail' => self::datenSetzen($f, ['email' => mb_substr($email, 0, 254), 'handy' => $handy !== '' ? $handy : mb_substr($handyRoh, 0, 40), 'passwort' => $passwort, 'form' => $form])]);
         $grund = self::hindernis($k, $p, $email, $handy, $passwort);
         if ($grund !== '') throw new \InvalidArgumentException($grund);
+        // Ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach der Warnung; das gilt dann als mündliche Einwilligung.
+        $z = self::zentral($p);
+        $muendlich = !self::ohneRueckfrage($z);
+        if ($muendlich && empty($e['muendlich'])) {
+            throw new \InvalidArgumentException(($z['dokumente'] ?? '') === 'nein' ? 'Der Patient möchte Dokumente nur in der Praxis bekommen. Nur senden, wenn er jetzt mündlich zugestimmt hat (Haken setzen).'
+                : 'Der Patient hat nicht schriftlich in den Versand per E-Mail eingewilligt. Nur senden, wenn er mündlich zugestimmt hat (Haken setzen) – oder den Fragebogen zur Einwilligung schicken.');
+        }
         $pdfPfad = Faxen::pfad($f);
         $pdf = is_file($pdfPfad) ? (string)file_get_contents($pdfPfad) : '';
         if ($pdf === '') throw new \RuntimeException('Das Dokument ist nicht mehr gespeichert.');
@@ -214,6 +274,9 @@ final class Patientenpost {
         $job = $k->mailSenden($email, 'Dokument aus Ihrer Praxis', self::mailText($k, $passwort, $form), $anhang);
         $f = Faxen::eins($id) ?? $f;
         $text = 'Per E-Mail an ' . $email . ' (' . ($form === 'zip' ? 'ZIP' : 'PDF') . ', Passwort ' . ($passwort === 'geb' ? '= Geburtsdatum' : 'per SMS an ' . $handy) . ')';
+        // Kontakt (und bei Bestätigung die mündliche Einwilligung) ins Patientenverzeichnis
+        self::melden($p, array_filter(['email' => $email, 'handy' => $handy, 'wer' => (string)$wer['name']], 'strlen')
+            + ($muendlich ? ['einwilligung' => 'ja', 'einw_quelle' => 'muendlich', 'dokumente' => 'mail'] : []));
         self::speichern($id, ['status' => 'wartet', 'stand' => 'mail', 'auftrag_zeit' => time(), 'fertig' => 0, 'grund' => '', 'fehlertext' => '', 'von' => mb_substr((string)$wer['name'], 0, 80),
             'geheim' => $passwort === 'sms' ? $k->verschluesseln($geheim, 'patientenpost') : '',
             'mail' => self::datenSetzen($f, ['mail_job' => $job, 'sms_job' => '', 'an' => $email, 'praxis' => self::praxis($k)]), 'verlauf' => self::vermerk($f, (string)$wer['name'], $text)]);

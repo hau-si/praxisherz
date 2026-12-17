@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use PraxisherzDokumente\{Faxen, Patientenpost, Speicher};
+use PraxisherzDokumente\{Faxen, Patientenpost, PatientenpostAnsicht, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -22,6 +22,16 @@ $GLOBALS['dk_test_modul'] = $k;
 Speicher::$data = "$dir/daten";
 Faxen::$austausch = "$dir/austausch";
 $anna = ['login' => 'anna', 'name' => 'Anna Muster'];
+// Patientenverzeichnis der Basis (nachgestellt): für die bisherigen Abläufe hat der Patient schriftlich eingewilligt
+$zentral = ['einw' => 'ja', 'einw_quelle' => 'fragebogen', 'dokumente' => 'mail', 'email' => '', 'handy' => '', 'passwort' => '', 'anfrage' => 0, 'anfrage_stand' => ''];
+Patientenpost::$verzeichnis = static function () use (&$zentral): array { return $zentral; };
+mkdir("$dir/patienten-spool", 0770);
+PraxisherzPatienten::$meldungen = "$dir/patienten-spool";
+$meldungen = static function () use ($dir): array {
+    $o = [];
+    foreach (glob("$dir/patienten-spool/*.json") ?: [] as $f) { $o[] = json_decode((string)file_get_contents($f), true); unlink($f); }
+    return $o;
+};
 $brief = dk_text_pdf([['Laborbefund', 'Herrn Max Mustermann, geb. 01.04.1970', 'HbA1c 6,1 %']]);
 
 /** Nachgestellter Nachrichten-Dienst der Basis: Auftrag erledigen (gesendet oder Fehler), Anhang mitnehmen. */
@@ -132,5 +142,32 @@ Patientenpost::senden($k, $mail, ['email' => 'max.mustermann@example.org', 'pass
 Faxen::abgleichen();
 check(Faxen::eins($mail)['status'] === 'wartet', 'Fax-Abgleich lässt E-Mails in Ruhe');
 check(str_contains(wirft(fn() => Faxen::loeschen($mail), 'unterwegs löschen'), 'gerade verschickt'), 'unterwegs nicht löschbar');
+
+// --- Einwilligung laut Patientenverzeichnis der Basis ---
+$meldungen();
+$ew = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, 'Befund Beispiel');
+$zentral = ['einw' => '', 'einw_quelle' => '', 'dokumente' => '', 'email' => 'erika@example.org', 'handy' => '+491701112223', 'passwort' => 'geb', 'anfrage' => 0, 'anfrage_stand' => ''];
+Patientenpost::patientSetzen($ew, ['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '12.05.1985', 'quelle' => 'telefonbuch'], 'Anna Muster');
+$ewD = Patientenpost::daten(Faxen::eins($ew));
+check($ewD['email'] === 'erika@example.org' && $ewD['handy'] === '+491701112223' && $ewD['passwort'] === 'geb', 'E-Mail, Handy und Passwortweg aus dem Verzeichnis vorbelegt');
+$s = PatientenpostAnsicht::rechts(Faxen::eins($ew), $k, '');
+check(str_contains($s, 'Keine schriftliche Einwilligung') && str_contains($s, 'name="muendlich"') && !str_contains($s, 'value="pp-einwilligung"'), 'Warnung und Haken; ohne Modul Fragebogen kein Knopf');
+check(str_contains(wirft(fn() => Patientenpost::senden($k, $ew, ['email' => 'erika@example.org', 'passwort' => 'geb', 'form' => 'zip'], $anna), 'ohne Einwilligung'), 'nicht schriftlich'), 'ohne Einwilligung nicht ohne Haken');
+// Ein Klick: Fragebogen zur Einwilligung anfordern (die Basis merkt es, das Modul Fragebogen schickt)
+$kf = new PraxisherzModul('dokumente', ['PRAXISHERZ_MENUE' => rawurlencode(json_encode(['apps' => ['/fragebogen/' => 'Fragebogen'], 'ids' => ['/fragebogen/' => 'fragebogen']]))], "$dir/verbindungen", "$dir/schluessel");
+check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf, ''), 'value="pp-einwilligung"'), 'Knopf „Fragebogen zur Einwilligung schicken“');
+Patientenpost::einwilligungAnfordern($ew, [], $anna);
+$m = $meldungen();
+check(count($m) === 1 && $m[0]['anfordern'] === true && $m[0]['email'] === 'erika@example.org' && $m[0]['patient']['geburtsdatum'] === '1985-05-12' && $m[0]['wer'] === 'Anna Muster', 'Anforderung an die Basis: ' . json_encode($m));
+$zentral['anfrage'] = time();
+check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf, ''), 'angefordert am') && !str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf, ''), 'value="pp-einwilligung"'), 'angefordert: kein zweiter Knopf');
+// Mündlich zugestimmt: geht raus, die Basis vermerkt die mündliche Einwilligung mit Namen
+Patientenpost::senden($k, $ew, ['email' => 'erika@example.org', 'passwort' => 'geb', 'form' => 'zip', 'muendlich' => '1'], $anna);
+$m = $meldungen();
+check(Faxen::eins($ew)['status'] === 'wartet' && count($m) === 1 && $m[0]['einwilligung'] === 'ja' && $m[0]['einw_quelle'] === 'muendlich' && $m[0]['wer'] === 'Anna Muster', 'mündlich: gesendet und gemeldet: ' . json_encode($m));
+// Schriftlich, aber „Dokumente nur in der Praxis“: wieder nur nach Haken
+$zentral = ['einw' => 'ja', 'einw_quelle' => 'signatur', 'dokumente' => 'nein'] + $zentral;
+check(!Patientenpost::ohneRueckfrage($zentral) && Patientenpost::ohneRueckfrage(['dokumente' => 'mail'] + $zentral), 'Wunsch „nur in der Praxis“ geht vor');
+Patientenpost::$verzeichnis = null; PraxisherzPatienten::$meldungen = null;
 
 echo "dokumente: E-Mail an Patienten ok\n";

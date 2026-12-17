@@ -50,6 +50,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   „An Patienten“ wählen oder einen Fax-Entwurf umschalten. Patient aus dem Telefonbuch oder von Hand, E-Mail und Handy eintragen; das Dokument geht als
   ZIP-Datei oder PDF mit Passwort, das Passwort per SMS (erst nach der E-Mail) oder als Geburtsdatum (TTMMJJJJ). Betreff und Dateiname verraten den Inhalt nicht.
 - **Ablage in T2med:** das Dokument als PDF in die Akte, auf Wunsch mit einem Karteieintrag aus Titel, Zusammenfassung und Vermerk.
+- **Einwilligung beim E-Mail-Versand:** E-Mail, Handy und Passwortweg kommen aus Praxis → Patienten. Ohne schriftliche Einwilligung erscheint ein Hinweis mit „Fragebogen zur Einwilligung schicken“ (ein Klick); senden geht dann nur mit dem Haken „mündlich zugestimmt“.
 
 ## Was man braucht
 

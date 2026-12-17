@@ -299,3 +299,9 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 /* Patient im Telefonbuch suchen (ein Feld, Trefferliste darunter) */
 .dk-psuche { margin-bottom: 10px; }
 .dk-psuche [hidden] { display: none; }
+/* E-Mail an Patienten ohne schriftliche Einwilligung: Hinweis mit Knopf „Fragebogen zur Einwilligung schicken“ und Haken „mündlich zugestimmt“ */
+.dk-hinweis-warn { border: 1px solid #ecd28a; background: #fff8e6; color: #6b4d00; border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+.dk-hinweis-warn p { margin: 4px 0; }
+.dk-hinweis-warn strong { display: inline-flex; align-items: center; gap: 6px; }
+.dk-hinweis-warn form { margin-top: 8px; }
+.dk-warnhaken { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: #fff8e6; border: 1px solid #ecd28a; }

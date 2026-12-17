@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 18;
+    public const VERSION = 19;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -236,6 +236,7 @@ final class Speicher {
             $spalten = array_column($pdo->query('PRAGMA table_info(starts)')->fetchAll(), 'name');
             if (!in_array('nummer', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN nummer TEXT NOT NULL DEFAULT ''");
         }
+        if ($v < 19) self::einwilligungsMuster($pdo);   // Muster „Versand und Einwilligung“ (Basis beta.359), neu und vorhanden je einmal
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();
     }
@@ -243,5 +244,14 @@ final class Speicher {
     private static function musterAnlegen(\PDO $pdo): void {
         $st = $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert) VALUES (?, ?, ?, 1, 1, ?)');
         foreach ([...Seite::muster(), Seite::TEAM_MUSTER] as [$art, $titel, $text]) $st->execute([$art, $titel, $text, time()]);
+    }
+
+    /** Muster „Versand und Einwilligung“ mit Bausteinen: Wahl von Rechnungen und Dokumenten, Einwilligung in den E-Mail-Versand (Patientenverzeichnis). */
+    public static function einwilligungsMuster(\PDO $pdo): void {
+        $spalten = array_column($pdo->query('PRAGMA table_info(vorlagen)')->fetchAll(), 'name');
+        if (!in_array('bloecke', $spalten, true)) return;
+        $bl = Bausteine::pruefen(Zentral::musterBloecke());
+        $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert, bloecke) VALUES (?, ?, ?, 1, 1, ?, ?)')
+            ->execute(['datenschutz', 'Versand und Einwilligung (Muster)', Bausteine::alsText($bl), time(), json_encode($bl, JSON_UNESCAPED_UNICODE)]);
     }
 }

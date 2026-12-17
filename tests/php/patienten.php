@@ -332,6 +332,34 @@ Verzeichnis::$nurLesen = false; Verzeichnis::zuruecksetzen();
 Verzeichnis::$besitzerVon = fn() => 'kasse';
 check(Verzeichnis::meldungen(['kasse']) === ['ok' => 1] && Verzeichnis::eintrag((int)$tom['rid'])['handy'] === '+491709998887', 'Basis übernimmt die Meldung des Moduls');
 check(str_contains(Verzeichnis::verlauf((int)$tom['rid'])[0]['wer'], 'Carla (kasse)'), 'Verlauf nennt Person und Modul');
+// Fragebogen zur Einwilligung anfordern (Seite oder Modul), das Modul Fragebogen meldet zurück
+$tomRid = (int)$tom['rid'];
+Verzeichnis::anfordern($tomRid, 'Carla', 1_800_000_000);
+check((int)Verzeichnis::eintrag($tomRid)['anfrage'] === 1_800_000_000 && array_column(Verzeichnis::anfragen(), 'rid') === [$tomRid], 'angefordert und in der Liste für den Fragebogen');
+Verzeichnis::$besitzerVon = fn() => 'kasse';
+file_put_contents(Verzeichnis::$meldungen . '/a-1.json', json_encode(['format' => 1, 'patient' => ['nummer' => '6002'], 'anfrage' => 'erledigt']));
+Verzeichnis::meldungen(['kasse', 'fragebogen']);
+check((int)Verzeichnis::eintrag($tomRid)['anfrage'] > 0, 'nur der Fragebogen meldet die Anforderung als erledigt');
+Verzeichnis::$besitzerVon = fn() => 'fragebogen';
+file_put_contents(Verzeichnis::$meldungen . '/a-2.json', json_encode(['format' => 1, 'patient' => ['nummer' => '6002'], 'anfrage' => 'fehler', 'anfrage_grund' => 'adresse']));
+Verzeichnis::meldungen(['kasse', 'fragebogen']);
+$tomE = Verzeichnis::eintrag($tomRid);
+check((int)$tomE['anfrage'] === 0 && $tomE['anfrage_stand'] === 'adresse' && Verzeichnis::anfragen() === [], 'Fehler mit Grund zurückgemeldet');
+Verzeichnis::$besitzerVon = fn() => 'dokumente';
+file_put_contents(Verzeichnis::$meldungen . '/a-3.json', json_encode(['format' => 1, 'patient' => ['nummer' => '6002'], 'anfordern' => true, 'wer' => 'Anna']));
+Verzeichnis::meldungen(['dokumente', 'fragebogen']);
+check((int)Verzeichnis::eintrag($tomRid)['anfrage'] > 0 && Verzeichnis::eintrag($tomRid)['anfrage_stand'] === '', 'Modul fordert mit einem Klick an');
+Verzeichnis::$besitzerVon = fn() => 'fragebogen';
+file_put_contents(Verzeichnis::$meldungen . '/a-4.json', json_encode(['format' => 1, 'patient' => ['nummer' => '6002'], 'einwilligung' => 'geschickt', 'anfrage' => 'erledigt']));
+file_put_contents(Verzeichnis::$meldungen . '/a-5.json', json_encode(['format' => 1, 'patient' => ['nummer' => '6002'], 'einwilligung' => 'ja']));
+Verzeichnis::meldungen(['fragebogen']);
+$tomE = Verzeichnis::eintrag($tomRid);
+check((int)$tomE['anfrage'] === 0 && Verzeichnis::ohneRueckfrage($tomE), 'geschickt und ausgefüllt: schriftliche Einwilligung');
+try { Verzeichnis::anfordern($tomRid, 'Carla'); check(false, 'nach schriftlicher Einwilligung angefordert'); } catch (InvalidArgumentException) {}
+Verzeichnis::$besitzerVon = null;
+$seite = new Praxisherz\Core\PatientenSeite('x', false, true);
+$mia = Verzeichnis::nachPatientennummer('6001');
+check(str_contains((new ReflectionMethod($seite, 'einwilligung'))->invoke($seite, $mia), 'value="anfordern"') === ((string)$mia['email'] !== '' || Verzeichnis::handyVon($mia) !== ''), 'Knopf nur mit Adresse');
 PraxisherzPatienten::$ordner = $dir . '/fehlt';
 check(PraxisherzPatienten::verzeichnis() === null && PraxisherzPatienten::finden('6002') === null, 'ohne Verzeichnis: null');
 // Datenbank 8: Gruppen und Einzelrechte, die das Telefonbuch im Telefon durchsuchen durften, bekommen „core:patienten“ (einmal).

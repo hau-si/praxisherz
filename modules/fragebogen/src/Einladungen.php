@@ -156,15 +156,21 @@ final class Einladungen {
         $gesendet = [];
         $jobs = [];
         $ohneGeb = (string)$e['geburtsdatum'] === '';     // Anmeldung zur Lehrpraxis: kein Termin, kein Geburtsdatum
+        // Fragebogen „Versand und Einwilligung“: kein Termin; der Text sagt, warum er kommt (Wunsch des Nutzers 17.12.2026).
+        $einw = Zentral::istEinwilligung((array)$e['bogen']);
         if (in_array('sms', $wege, true)) {
             $nr = self::handy((string)$e['telefon']);
             if ($nr === '') throw new \InvalidArgumentException('Für die SMS fehlt eine gültige Handynummer.');
-            $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, mb_substr($praxis, 0, 60) . ($ohneGeb ? ': Bitte füllen Sie den Fragebogen aus (gültig bis ' : ': Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis ') . $bis . '): ' . $link), 'zeit' => time()];
+            $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, mb_substr($praxis, 0, 60) . ($einw ? ': Dokumente können wir Ihnen nur mit Ihrer Einwilligung elektronisch schicken. Bitte wählen Sie hier, wie Sie Rechnungen und Dokumente bekommen möchten (gültig bis '
+                : ($ohneGeb ? ': Bitte füllen Sie den Fragebogen aus (gültig bis ' : ': Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis ')) . $bis . '): ' . $link), 'zeit' => time()];
             $gesendet[] = 'SMS';
         }
         if (in_array('email', $wege, true)) {
             if ((string)$e['email'] === '') throw new \InvalidArgumentException('Für die E-Mail fehlt die Adresse.');
-            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], 'Fragebogen von ' . mb_substr($praxis, 0, 100), "Guten Tag,\n\nbitte füllen Sie " . ($ohneGeb ? '' : 'vor Ihrem Termin ') . self::welche($e) . " aus:\n\n" . $link
+            $anfang = $einw ? "Guten Tag,\n\nDokumente wie Befunde, Arztbriefe und Atteste können wir Ihnen nur mit Ihrer Einwilligung elektronisch (per E-Mail) schicken. "
+                . "Bitte wählen Sie in " . self::welche($e) . ", wie Sie Rechnungen und Dokumente von uns bekommen möchten, und unterschreiben Sie:\n\n"
+                : "Guten Tag,\n\nbitte füllen Sie " . ($ohneGeb ? '' : 'vor Ihrem Termin ') . self::welche($e) . " aus:\n\n";
+            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], ($einw ? 'Versand von Rechnungen und Dokumenten – ' : 'Fragebogen von ') . mb_substr($praxis, 0, 100), $anfang . $link
                 . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal." . ($ohneGeb ? '' : ' Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt.') . " Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.\n\nMit freundlichen Grüßen\n" . $praxis)];
             $gesendet[] = 'E-Mail';
         }
@@ -430,7 +436,7 @@ final class Einladungen {
         }
         Speicher::pdo()->prepare('UPDATE einladungen SET status = \'ausgefuellt\', ausgefuellt = ?, antworten = ?, geb_ok = ?, punkte = ?, geheim = \'\', sms_hash = \'\', tablet = \'\', geaendert = ? WHERE id = ?')
             ->execute([$zeit, $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), $gebOk, Boegen::punkte($e['bogen'], $antworten), time(), $e['id']]);
-        if ($gebOk === 1) Rechnungsversand::melden($e, $inhalt);   // Versandwahl an die Kasse; bei falschem Geburtsdatum erst nach der Freigabe
+        if ($gebOk === 1) { Rechnungsversand::melden($e, $inhalt); Zentral::melden($e, $inhalt); }   // Versandwahl an Kasse und Verzeichnis; bei falschem Geburtsdatum erst nach der Freigabe
         if ($gebOk !== 0) Lehranmeldung::melden($e, $inhalt);     // ohne Geburtsdatum (Lehrpraxis) gleich, sonst nur bei passendem
         if ($gebOk === -1) self::nameAusBogen($e['id'], $e, $inhalt);
     }
@@ -475,7 +481,7 @@ final class Einladungen {
         if ($gebOk === 0) return;
         foreach ($neu as [$id, $hier]) {
             if (($x = self::eins($id)) === null) continue;
-            if ($gebOk === 1) Rechnungsversand::melden($x, $hier);
+            if ($gebOk === 1) { Rechnungsversand::melden($x, $hier); Zentral::melden($x, $hier); }
             Lehranmeldung::melden($x, $hier);
             if ($gebOk === -1) self::nameAusBogen($id, $x, $hier);
         }

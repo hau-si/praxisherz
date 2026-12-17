@@ -624,6 +624,30 @@
                 "kurz": "Rechnungsversand"
             },
             {
+                "id": "dokversand",
+                "typ": "auswahl",
+                "frage": "Wie möchten Sie Dokumente wie Befunde, Arztbriefe und Atteste von uns bekommen?",
+                "hilfe": "Per E-Mail kommt das Dokument als verschlüsselte Datei; das Passwort bekommen Sie wie bei den Rechnungen.",
+                "pflicht": true,
+                "akte": true,
+                "kurz": "Dokumentenversand",
+                "optionen": [
+                    {
+                        "text": "Per E-Mail (verschlüsselt)",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Nur in der Praxis (abholen oder beim nächsten Termin)",
+                        "punkte": 0
+                    }
+                ],
+                "dokversand": [
+                    "mail",
+                    "nein"
+                ],
+                "vorwahl": 0
+            },
+            {
                 "id": "hinweisgoae",
                 "typ": "info",
                 "frage": "Hinweis zur Abrechnung",
@@ -653,6 +677,34 @@
                     "id": "pvs",
                     "wert": "ja"
                 }
+            },
+            {
+                "id": "einwinfo",
+                "typ": "info",
+                "frage": "Einwilligung in den Versand per E-Mail",
+                "text": "Ich willige ein, dass mir die Praxis Rechnungen und – wenn ich es oben gewählt habe – medizinische Dokumente (z. B. Befunde, Arztbriefe, Atteste) per E-Mail schickt. Die Dateien sind verschlüsselt (ZIP-Datei oder PDF mit Passwort); das Passwort kommt getrennt per SMS oder ist mein Geburtsdatum (TTMMJJJJ), je nach meiner Wahl.\n\nMir ist bekannt, dass E-Mails über Server anderer Anbieter laufen und dass dabei erkennbar sein kann, dass ich Patientin oder Patient dieser Praxis bin. Den Inhalt der Dateien kann ohne Passwort niemand lesen.\n\nDiese Einwilligung ist freiwillig. Ich kann sie jederzeit ohne Angabe von Gründen für die Zukunft widerrufen, z. B. am Empfang, telefonisch oder per E-Mail. Dann bekomme ich Rechnungen per Brief und Dokumente in der Praxis."
+            },
+            {
+                "id": "einw",
+                "typ": "auswahl",
+                "frage": "Willigen Sie in den Versand per E-Mail ein?",
+                "pflicht": true,
+                "akte": true,
+                "kurz": "Einwilligung E-Mail",
+                "optionen": [
+                    {
+                        "text": "Ja, ich willige ein",
+                        "punkte": 0
+                    },
+                    {
+                        "text": "Nein, bitte nichts per E-Mail",
+                        "punkte": 0
+                    }
+                ],
+                "einwilligung": [
+                    "ja",
+                    "nein"
+                ]
             },
             {
                 "id": "unterschrift",
@@ -880,6 +932,25 @@
                     },
                     "unterschrift": {
                         "frage": "Please confirm your details by signing below"
+                    },
+                    "dokversand": {
+                        "frage": "How would you like to receive documents such as findings, doctor's letters and certificates from us?",
+                        "hilfe": "By e-mail, the document comes as an encrypted file; you receive the password the same way as for invoices.",
+                        "optionen": [
+                            "By e-mail (encrypted)",
+                            "Only at the practice (collect or at your next appointment)"
+                        ]
+                    },
+                    "einwinfo": {
+                        "frage": "Consent to sending by e-mail",
+                        "text": "I consent to the practice sending me invoices and – if I have chosen this above – medical documents (e.g. findings, doctor's letters, certificates) by e-mail. The files are encrypted (ZIP file or PDF with password); the password comes separately by text message (SMS) or is my date of birth (DDMMYYYY), as I have chosen.\n\nI am aware that e-mails pass through servers of other providers and that it may be visible that I am a patient of this practice. Without the password, nobody can read the content of the files.\n\nThis consent is voluntary. I can withdraw it at any time for the future without giving reasons, e.g. at the reception, by phone or by e-mail. I will then receive invoices by letter and documents at the practice."
+                    },
+                    "einw": {
+                        "frage": "Do you consent to sending by e-mail?",
+                        "optionen": [
+                            "Yes, I consent",
+                            "No, please nothing by e-mail"
+                        ]
                     }
                 }
             },
@@ -1094,6 +1165,25 @@
                     },
                     "unterschrift": {
                         "frage": "Будь ласка, підтвердьте свої дані своїм підписом"
+                    },
+                    "dokversand": {
+                        "frage": "Як ви бажаєте отримувати від нас документи, наприклад результати обстежень, листи лікаря та довідки?",
+                        "hilfe": "Електронною поштою документ надходить як зашифрований файл; пароль ви отримуєте так само, як і для рахунків.",
+                        "optionen": [
+                            "Електронною поштою (зашифровано)",
+                            "Лише в практиці (забрати або під час наступного прийому)"
+                        ]
+                    },
+                    "einwinfo": {
+                        "frage": "Згода на надсилання електронною поштою",
+                        "text": "Я погоджуюся, що практика надсилатиме мені рахунки та – якщо я обрав(-ла) це вище – медичні документи (наприклад, результати обстежень, листи лікаря, довідки) електронною поштою. Файли зашифровані (ZIP-файл або PDF з паролем); пароль надходить окремо SMS-повідомленням або є моєю датою народження (ДДММРРРР), відповідно до мого вибору.\n\nМені відомо, що електронні листи проходять через сервери інших провайдерів і що може бути видно, що я є пацієнтом цієї практики. Без пароля ніхто не може прочитати вміст файлів.\n\nЦя згода є добровільною. Я можу будь-коли відкликати її на майбутнє без зазначення причин, наприклад на реєстрації, телефоном або електронною поштою. Тоді я отримуватиму рахунки листом, а документи – у практиці."
+                    },
+                    "einw": {
+                        "frage": "Чи погоджуєтеся ви на надсилання електронною поштою?",
+                        "optionen": [
+                            "Так, я погоджуюся",
+                            "Ні, будь ласка, нічого електронною поштою"
+                        ]
                     }
                 }
             }

@@ -20,29 +20,29 @@ $k = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/
 // ---- Fragebögen ---------------------------------------------------------------------------------------------------------
 Boegen::musterAnlegen();
 $alle = Boegen::alle();
-check(count($alle) === 17 && count(Boegen::alle(true)) === 3, 'siebzehn Muster; CAT und alle Muster aus Dateien ausgeschaltet');
+check(count($alle) === 18 && count(Boegen::alle(true)) === 4, 'achtzehn Muster; CAT und alle Muster aus Dateien außer „Versand und Einwilligung“ ausgeschaltet');
 $titel = array_column($alle, 'titel');
 foreach (['Aufnahmebogen', 'Datenschutzerklärung', 'Gesundheitsuntersuchung', 'CAT-Test (COPD)', 'Aufnahmebogen (ausführlich)', 'Aufnahmebogen Privatpatienten', 'Rechnungsversand (Privatpatienten)', 'Reisemedizinische Beratung',
     'Kopfschmerz-Fragebogen', 'ACT – Asthmakontrolltest', 'DMP Asthma – Verlaufsbogen', 'DMP COPD – Verlaufsbogen', 'DMP KHK – Verlaufsbogen', 'DMP Diabetes mellitus Typ 2 – Verlaufsbogen', 'DMP Osteoporose – Verlaufsbogen', 'Aufnahmebogen Vertretung'] as $t) check(in_array($t, $titel, true), "Muster $t");
 Boegen::loeschen($alle[0]['id']);
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 16, 'gelöschte Muster kommen nicht wieder');
+check(count(Boegen::alle()) === 17, 'gelöschte Muster kommen nicht wieder');
 // Vorhandene Installation (Merkliste kennt nur die ersten beiden Dateien): neue Muster kommen einmal dazu, ausgeschaltet; Gelöschte und Vorhandene nicht wieder
 $mvWeg = array_values(array_filter(Boegen::alle(), fn($b) => in_array($b['muster'], ['reise', 'kopfschmerz', 'dmpkhk'], true)));
 foreach ($mvWeg as $b) Boegen::loeschen($b['id']);
 Speicher::setzen('muster_dateien', json_encode(['aufnahmelang', 'privat', 'dmpkhk', 'act']));
 Boegen::musterAnlegen();
 $mvDa = array_column(Boegen::alle(), 'aktiv', 'muster');
-check(count($mvWeg) === 3 && count(Boegen::alle()) === 15 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
+check(count($mvWeg) === 3 && count(Boegen::alle()) === 16 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
     'neue Muster kommen in vorhandene Installationen, jede Kennung einmal');
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 15, 'kein zweites Mal');
-foreach (array_filter(Boegen::alle(), fn($b) => !in_array($b['muster'], ['aufnahme', 'datenschutz', 'checkup', 'cat', 'aufnahmelang', 'privat', ''], true)) as $b) Boegen::loeschen($b['id']);
+check(count(Boegen::alle()) === 16, 'kein zweites Mal');
+foreach (array_filter(Boegen::alle(), fn($b) => !in_array($b['muster'], ['aufnahme', 'datenschutz', 'checkup', 'cat', 'aufnahmelang', 'privat', 'einwilligung', ''], true)) as $b) Boegen::loeschen($b['id']);
 // Muster aus Dateien: vollständig lesbar, mit englischer Fassung für jeden Baustein, Bedingungen und Unterschriften bleiben erhalten
 check(array_keys(Muster::dateien()) === Muster::DATEIEN, 'alle Musterdateien lesbar');
 foreach (Muster::dateien() as $schluessel => $m) {
     $p = Boegen::pruefen($m);
-    check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && ($m['aktiv'] ?? true) === false && $p['kuerzel'] !== '' && mb_strlen($m['kurz']) <= 120 && mb_strlen($m['titel'] . ' (neues Muster)') <= 80, "Muster $schluessel: gültig, Kennungen bleiben, ausgeschaltet");
+    check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && (($m['aktiv'] ?? true) === false || $schluessel === 'einwilligung') && $p['kuerzel'] !== '' && mb_strlen($m['kurz']) <= 120 && mb_strlen($m['titel'] . ' (neues Muster)') <= 80, "Muster $schluessel: gültig, Kennungen bleiben, ausgeschaltet");
     if (!in_array($schluessel, ['aufnahmelang', 'privat', 'vertretung'], true)) continue;
     check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && count($p['sprachen']['en']['bausteine']) === count($p['bausteine']), "Muster $schluessel: Kennungen und englische Fassung vollständig");
     check(($m['aktiv'] ?? true) === false && end($p['bausteine'])['typ'] === 'unterschrift', "Muster $schluessel: ausgeschaltet, endet mit Unterschrift");
@@ -1220,5 +1220,58 @@ check(count($lpDatei) === 1 && $lpJ['name'] === 'Lea Marie Probe' && $lpJ['adres
 check(Einladungen::eins($lpEin['id'])['name'] === 'Lea Marie Probe' && (int)Einladungen::eins($lpEin['id'])['geb_ok'] === -1, 'Name aus dem Bogen in der Liste');
 exec('rm -r ' . escapeshellarg($lpDir));
 \PraxisherzFragebogen\Lehranmeldung::$heute = null;
+
+// ---- Patientenverzeichnis der Basis: Wahl und Einwilligung melden, angeforderte Fragebögen zur Einwilligung schicken ----
+require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+$Z = \PraxisherzFragebogen\Zentral::class;
+$V = \Praxisherz\Core\Verzeichnis::class;
+$ewId = $Z::bogenId();
+$ewB = Boegen::eins($ewId);
+check($ewId > 0 && $ewB['aktiv'] && $ewB['titel'] === 'Versand und Einwilligung' && $Z::istEinwilligung($ewB['daten']), 'Muster „Versand und Einwilligung“ eingeschaltet und gefunden');
+check(!isset(array_values(array_filter(Boegen::fuerBriefkasten($ewB['daten'])['bausteine'], fn($b) => $b['id'] === 'einw'))[0]['einwilligung']), 'Bedeutung geht nicht an den Briefkasten');
+foreach (['rgversand', 'privat'] as $mu) {
+    $ids = array_column(json_decode((string)file_get_contents(dirname(__DIR__) . "/muster/$mu.json"), true)['daten']['bausteine'], 'id');
+    check(in_array('dokversand', $ids, true) && in_array('einw', $ids, true) && array_search('einw', $ids, true) < array_search('unterschrift', $ids, true), "Muster $mu fragt Dokumente und Einwilligung vor der Unterschrift");
+}
+$ewE = ['id' => 'ew-einladung-1', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711', 'telefon' => '', 'email' => '', 'bogen' => $ewB['daten']];
+$ewA = ['rgversand' => 0, 'dokversand' => 0, 'ewmail' => 'max@example.org', 'ewhandy' => '0170 1234567', 'einw' => 0, 'unterschrift' => 'data:image/png;base64,AAAA'];
+check($Z::wahl($ewE, ['antworten' => $ewA]) === ['rechnung' => 'mail', 'passwort' => 'sms', 'dokumente' => 'mail', 'einwilligung' => 'ja', 'email' => 'max@example.org', 'handy' => '0170 1234567'],
+    'Wahl aus dem Bogen: ' . json_encode($Z::wahl($ewE, ['antworten' => $ewA])));
+check(!isset($Z::wahl($ewE, ['antworten' => ['unterschrift' => ''] + $ewA])['einwilligung']) && $Z::wahl($ewE, ['antworten' => ['einw' => 1] + $ewA])['einwilligung'] === 'nein', 'Ja nur mit Unterschrift');
+check($Z::wahl($ewE, ['antworten' => ['ewmail' => 'x@example.org']]) === [], 'ohne Wahl nichts zu melden');
+$ewDir = sys_get_temp_dir() . '/fb-zentral-' . bin2hex(random_bytes(4));
+mkdir("$ewDir/spool", 0770, true);
+$V::$ordner = "$ewDir/patienten"; $V::$meldungen = "$ewDir/spool"; $V::$nurLesen = false; $V::zuruecksetzen();
+$ewRid = $V::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'email' => 'max@example.org'], 'patient', 'Test');
+$ewOhne = $V::speichern(0, ['nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'tel' => ['0151 2345678']], 'patient', 'Test');
+$V::anfordern($ewRid, 'Carla'); $V::anfordern($ewOhne, 'Carla');
+$V::zuruecksetzen();
+\PraxisherzPatienten::$ordner = "$ewDir/patienten"; \PraxisherzPatienten::$meldungen = "$ewDir/spool";
+$vorher = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn();
+check($Z::auftraege($k, 'Praxis Dr. Beispiel') === 2 && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === $vorher + 2, 'beide angeforderten Fragebögen angelegt und geschickt');
+$ewNeu = Speicher::pdo()->query("SELECT * FROM einladungen ORDER BY erstellt DESC, rowid DESC LIMIT 2")->fetchAll();
+$wege = array_column($ewNeu, 'wege', 'email');
+check(($wege['max@example.org'] ?? '') === 'email' && in_array('sms', $wege, true), 'zuerst per E-Mail, ohne E-Mail-Adresse per SMS: ' . json_encode($wege));
+$mails = array_filter(glob("$dir/ausgang/*/*.json") ?: glob("$dir/ausgang/*.json") ?: [], fn($f) => str_contains((string)file_get_contents($f), 'Einwilligung'));
+check($mails && str_contains((string)file_get_contents(array_values($mails)[0]), 'nur mit Ihrer Einwilligung elektronisch'), 'Text: Dokumente nur nach Einwilligung elektronisch');
+check($Z::auftraege($k, 'Praxis') === 0, 'jede Anforderung nur einmal, auch bevor die Basis zurückgemeldet hat');
+$V::$nurLesen = false; $V::zuruecksetzen(); $V::$besitzerVon = fn() => 'fragebogen';
+check(($V::meldungen(['fragebogen'])['ok'] ?? 0) === 2, 'Rückmeldungen übernommen');
+$ewP = $V::eintrag($ewRid);
+check((int)$ewP['anfrage'] === 0 && $ewP['einw'] === 'geschickt' && $ewP['einw_quelle'] === 'fragebogen', 'Anforderung erledigt, „Fragebogen geschickt“ vermerkt');
+// Ausgefüllt mit Unterschrift: schriftliche Einwilligung, Wünsche und Kontakt im Verzeichnis
+check($Z::melden($ewE, ['antworten' => $ewA]) === true, 'Wahl gemeldet');
+$V::meldungen(['fragebogen']);
+$ewP = $V::eintrag($ewRid);
+check($V::ohneRueckfrage($ewP) && $ewP['rechnung'] === 'mail' && $ewP['dokumente'] === 'mail' && $ewP['passwort'] === 'sms' && $ewP['handy'] === '+491701234567', 'Einwilligung aus dem Fragebogen gilt ohne Rückfrage: ' . json_encode(array_intersect_key($ewP, array_flip(['einw', 'einw_quelle', 'rechnung', 'dokumente', 'passwort', 'handy']))));
+// Ohne Adresse: Rückmeldung mit Grund
+$V::speichern($ewOhne, ['nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'tel' => [], 'handy' => ''], 'patient', 'Test');
+$pdoZ = new PDO("sqlite:$ewDir/patienten/patienten.sqlite"); $pdoZ->exec("UPDATE patienten SET anfrage = 5 WHERE rid = $ewOhne"); $pdoZ = null;
+$V::$nurLesen = true; $V::zuruecksetzen();
+check($Z::auftraege($k, 'Praxis') === 0, 'ohne E-Mail und Handy nichts geschickt');
+$V::$nurLesen = false; $V::zuruecksetzen(); $V::meldungen(['fragebogen']);
+check($V::eintrag($ewOhne)['anfrage_stand'] === 'adresse' && (int)$V::eintrag($ewOhne)['anfrage'] === 0, 'Grund zurückgemeldet');
+$V::$besitzerVon = null;
+exec('rm -r ' . escapeshellarg($ewDir));
 
 echo "Fragebogen: alle Tests bestanden\n";

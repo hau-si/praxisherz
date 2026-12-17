@@ -530,10 +530,10 @@ final class App {
     }
     public function versandWahl(string $id): array { return $this->versand->wahlZurRechnung($id); }
     public function versandMerken(string $id, array $eingabe): array {
-        return !empty($eingabe['vergessen']) ? $this->versand->vergessen($id) : $this->versand->merken($id, $eingabe);
+        return !empty($eingabe['vergessen']) ? $this->versand->vergessen($id) : $this->versand->merken($id, ['wer' => self::wer()] + $eingabe);
     }
     /** Sammelversand markierter Rechnungen nach dem Versandweg je Patient bzw. der Regel der Einstellungen. */
-    public function versandSenden(array $ids): array { $this->versand->uebernehmen(); return $this->versand->sammel($ids); }
+    public function versandSenden(array $ids, bool $muendlich = false): array { $this->versand->uebernehmen(); return $this->versand->sammel($ids, $muendlich, self::wer()); }
     /** Offene T2med-Rechnung des Patienten an der Kasse verschlüsselt per E-Mail schicken; auf Wunsch den Weg für den Patienten merken. */
     public function invoiceEmail(array $visit, array $input): array {
         $rechnungId = $this->rechnungFuerBesuch($visit, $input);
@@ -541,9 +541,13 @@ final class App {
         $handy = trim((string)($input['handy'] ?? ''));
         if (strlen($handy) > 40) throw new Problem('Ungültige Handynummer.', 422);
         $bisher = $this->versand->wahlZurRechnung($rechnungId);
+        // Ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach der Warnung an der Kasse; das gilt dann als mündliche Einwilligung.
+        if (!$bisher['schriftlich'] && empty($input['muendlich'])) throw new Problem('Der Patient hat nicht schriftlich in den Versand per E-Mail eingewilligt. Bitte bestätigen, dass er mündlich zugestimmt hat.', 409);
         $wunsch = $bisher['weg'] === 'mail' ? $bisher['passwort'] : '';   // vom Patienten gewählter Weg des Passworts geht der Einstellung vor
-        if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat']]);
-        return $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch, !empty($input['nochmal']));
+        if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat'], 'wer' => self::wer()]);
+        $ergebnis = $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch, !empty($input['nochmal']));
+        if (!$bisher['schriftlich'] && ($ergebnis['status'] ?? '') !== 'unknown') $this->versand->muendlich($this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$rechnungId]) ?? [], self::wer());
+        return $ergebnis;
     }
     /** Was ansteht, für Seitenleiste und Startseite der Basis: offene Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Nur Zahlen. */
     public function hinweise(string $base): array {
@@ -1620,6 +1624,8 @@ final class App {
         if ($status === 'simulated') $text = 'Testdruck erfolgreich simuliert. Es wurde nichts an den Drucker gesendet.';
         return ['status' => $status, 'message' => $text];
     }
+    /** Wer gerade arbeitet, für Vermerke im Patientenverzeichnis ('' ohne Anmeldung, z. B. im Hintergrund). */
+    private static function wer(): string { try { return self::bestaetigtVon(); } catch (\Throwable) { return ''; } }
     /** Name und Anmeldename der angemeldeten Person für den Vermerk „ohne Unterschrift bestätigt“. */
     public static function bestaetigtVon(): string {
         $k = Suite::modul(); $login = $k->benutzer(); $name = trim($k->name());

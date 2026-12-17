@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.359
+
+- **Fragebogen zur Einwilligung mit einem Klick** (Wünsche des Nutzers 17.12.2026: Einwilligung über einen Fragebogen, in dem der Patient den
+  Versand von Rechnungen und Dokumenten wählt und unterschreibt; zuerst per E-Mail, sonst per SMS): Praxis → Patienten zeigt beim Patienten den
+  Knopf „Fragebogen zur Einwilligung schicken“ (mit Modul Fragebogen und E-Mail-Adresse oder Handynummer). Die Basis merkt die Anforderung
+  (`Verzeichnis::anfordern|anfragen`, Fassung 5 mit `anfrage`, `anfrage_stand`), das Modul Fragebogen schickt den Bogen in der nächsten Minute
+  und meldet zurück; Gründe, warum es nicht ging, stehen beim Patienten. Module fordern über die Meldung `anfordern` an (Dokumente).
+- **Einwilligung:** Ohne Rückfrage verschicken Kasse und Dokumente per E-Mail nur nach schriftlicher Einwilligung aus Fragebogen oder Signatur;
+  sonst warnen sie, und wer trotzdem sendet, vermerkt damit eine mündliche Zustimmung (mit Name und Zeit). Nach dem Update stellt
+  `install.sh` die Datei des Verzeichnisses jedes Mal auf die Fassung der Basis um (`patienten.einrichten`).
+- Tests `tests/php/patienten.php`, Fragebogen, Signatur, Kasse, Dokumente. Nicht auf der VM, nicht mit echtem Versand (E-Mail, SMS) geprüft; der Text der Einwilligung ist ein Entwurf und nicht rechtlich geprüft.
+
 ## 0.22.0-beta.358
 
 - **Patientenverzeichnis in der Basis: Praxis → Patienten** (Wunsch des Nutzers 17.12.2026 „ja zentralisieren“, Wahl: Entwurf A = Liste links,

@@ -1,5 +1,20 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.75
+
+- **Versand und Einwilligung ins Patientenverzeichnis der Basis** (Wunsch des Nutzers 17.12.2026; Verbindung `patienten`, `core_api = "11"`):
+  Was der Patient zu Rechnungen, Dokumenten, Passwort, E-Mail und Handy wählt, geht nach dem Ausfüllen (richtiges Geburtsdatum bzw. nach der
+  Freigabe) als Meldung an Praxis → Patienten (`src/Zentral.php`). Neue Bedeutungen je Antwort einer Auswahlfrage im Editor: **Dokumentenversand**
+  (per E-Mail | nur in der Praxis) und **Einwilligung in den Versand per E-Mail** (ja | nein; gilt nur mit Unterschrift im Bogen als schriftlich).
+- **Neues Muster „Versand und Einwilligung“** (eingeschaltet, Kategorie Aufnahme und Verwaltung): Rechnungen, Dokumente, E-Mail, Handy,
+  Einwilligungstext (Entwurf, nicht rechtlich geprüft), Ja/Nein, Unterschrift. Die Muster **„Rechnungsversand (Privatpatienten)“** und
+  **„Aufnahmebogen Privatpatienten“** fragen jetzt auch nach Dokumenten und der Einwilligung (Privatbogen auch Englisch und Ukrainisch).
+  Vorhandene Installationen bekommen das neue Muster einmal; geänderte Muster kommen über „Muster neu hinzufügen“.
+- **Angeforderte Fragebögen verschicken:** Der Abgleich (jede Minute) schickt die unter Praxis → Patienten oder in Dokumente angeforderten
+  Fragebögen zur Einwilligung – per E-Mail, ohne E-Mail-Adresse per SMS – und meldet das Ergebnis zurück. Text der E-Mail/SMS: Dokumente kann die
+  Praxis nur mit Einwilligung elektronisch schicken. Welcher Bogen: Einstellungen → „Versand und Einwilligung“ (Vorgabe: das Muster).
+- Nicht auf der VM, nicht mit echtem Versand (E-Mail, SMS) geprüft; der Text der Einwilligung ist ein Entwurf und nicht rechtlich geprüft.
+
 ## 0.1.0-beta.74
 
 - **Datenschutz und Impressum im Briefkasten (Auftrag des Nutzers 16.12.2026):** Einstellungen → Briefkasten → „Datenschutz und Impressum“

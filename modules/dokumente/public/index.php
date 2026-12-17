@@ -192,7 +192,7 @@ try {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung' => 'admin',
-            'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal' => 'fax',
+            'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
@@ -309,6 +309,9 @@ try {
                 case 'pp-senden':
                     Patientenpost::senden($k, $id, $_POST, $wer);
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-gesendet');
+                case 'pp-einwilligung':
+                    Patientenpost::einwilligungAnfordern($id, $_POST, $wer);
+                    dk_weiter($base . '/ausgang?id=' . $id, 'pp-einwilligung');
                 case 'pp-nochmal':
                     Patientenpost::nochmal($id, $wer['name']);
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-nochmal');

@@ -115,15 +115,64 @@ final class Versand {
         return $this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$id]) ?? throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
     }
 
+    /** Tests: Ersatz für das Patientenverzeichnis der Basis (Name, Geburtsdatum → Eintrag oder null). */
+    public static ?\Closure $verzeichnis = null;
+
     /**
-     * Versandweg des Patienten dieser Rechnung: gespeichert oder die Vorgabe aus den Einstellungen.
-     * @return array{weg:string,duplikat:bool,email:string,handy:string,gespeichert:bool}
+     * Eintrag im Patientenverzeichnis der Basis (Praxis → Patienten) zum Patienten dieser Rechnung (Name und Geburtsdatum), sonst null.
+     * Nur lesen; Änderungen gehen als Meldung an die Basis (melden()).
+     */
+    public function zentral(array $row): ?array {
+        $name = trim((string)$row['patient_name']);
+        $geb = (string)$row['patient_birthdate'];
+        if ($name === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb)) return null;
+        // „Mustermann, Max“ (Rechnung aus T2med) oder „Max Mustermann“: Nachname und Vorname für die Suche im Verzeichnis
+        [$nach, $vor] = str_contains($name, ',') ? array_map('trim', explode(',', $name, 2)) : [(string)preg_replace('/^.*\s/u', '', $name), trim((string)preg_replace('/\s*\S+$/u', '', $name))];
+        try {
+            if (self::$verzeichnis) return (self::$verzeichnis)($vor, $nach, $geb);
+            return class_exists('PraxisherzPatienten') ? \PraxisherzPatienten::finden('', $vor, $nach, $geb) : null;
+        } catch (\Throwable) { return null; }
+    }
+
+    /** Hat der Patient schriftlich (Fragebogen oder Unterschrift am Pad) in den Versand per E-Mail eingewilligt? */
+    public static function schriftlich(?array $z): bool {
+        return $z !== null && ($z['einw'] ?? '') === 'ja' && in_array($z['einw_quelle'] ?? '', ['fragebogen', 'signatur'], true);
+    }
+
+    /** Änderung an das Patientenverzeichnis der Basis melden (Wunsch, Kontakt, mündliche Einwilligung). Wirft nie. */
+    private function melden(array $row, array $m): void {
+        $name = trim((string)$row['patient_name']);
+        $geb = (string)$row['patient_birthdate'];
+        if ($name === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) || !class_exists('PraxisherzPatienten')) return;
+        [$nach, $vor] = str_contains($name, ',') ? array_map('trim', explode(',', $name, 2)) : [(string)preg_replace('/^.*\s/u', '', $name), trim((string)preg_replace('/\s*\S+$/u', '', $name))];
+        try { \PraxisherzPatienten::melden(['patient' => ['nummer' => '', 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb]] + $m); } catch (\Throwable) {}
+    }
+
+    /**
+     * Versandweg des Patienten dieser Rechnung: zuerst sein Wunsch im Patientenverzeichnis der Basis, sonst der hier gespeicherte, sonst die
+     * Vorgabe aus den Einstellungen. E-Mail und Handy fehlen hier, kommen sie aus dem Verzeichnis. schriftlich = Versand per E-Mail ohne
+     * Rückfrage (Einwilligung aus Fragebogen oder Signatur; auch ein hier aus Fragebogen oder Signatur übernommener Wunsch „E-Mail“).
+     * @return array{weg:string,duplikat:bool,email:string,handy:string,passwort:string,gespeichert:bool,quelle:string,schriftlich:bool,abgelehnt:bool}
      */
     public function wahl(array $row): array {
+        $z = $this->zentral($row);
         $g = $this->zeile((string)$row['patient_name'], (string)$row['patient_birthdate']);
-        if ($g !== null) return ['weg' => (string)$g['weg'], 'duplikat' => (bool)$g['duplikat'], 'gespeichert' => true, 'quelle' => (string)($g['quelle'] ?? '')] + $this->kontaktLesen((string)$g['kontakt']);
+        $einw = ['schriftlich' => self::schriftlich($z), 'abgelehnt' => ($z['einw'] ?? '') === 'nein'];
+        if ($z !== null && in_array((string)($z['rechnung'] ?? ''), ['post', 'postdup', 'mail'], true)) {
+            $handy = (string)($z['handy'] ?? '');
+            if ($handy === '') foreach ((array)($z['telefone'] ?? []) as $t) if (RechnungMail::mobil(RechnungMail::handy((string)$t))) { $handy = RechnungMail::handy((string)$t); break; }
+            return ['weg' => $z['rechnung'] === 'mail' ? 'mail' : 'post', 'duplikat' => $z['rechnung'] === 'postdup', 'email' => (string)($z['email'] ?? ''), 'handy' => $handy,
+                'passwort' => ['sms' => 'sms', 'geb' => 'birthdate'][(string)($z['passwort'] ?? '')] ?? '', 'gespeichert' => true, 'quelle' => 'verzeichnis'] + $einw;
+        }
+        $kontakt = ['email' => (string)($z['email'] ?? ''), 'handy' => (string)($z['handy'] ?? '')];
+        if ($g !== null) {
+            $w = ['weg' => (string)$g['weg'], 'duplikat' => (bool)$g['duplikat'], 'gespeichert' => true, 'quelle' => (string)($g['quelle'] ?? '')] + $this->kontaktLesen((string)$g['kontakt']);
+            foreach ($kontakt as $f => $wert) if ($w[$f] === '') $w[$f] = $wert;
+            if ($w['weg'] === 'mail' && in_array($w['quelle'], ['fragebogen', 'signatur'], true) && !$einw['abgelehnt']) $einw['schriftlich'] = true;
+            return $w + $einw;
+        }
         return ['weg' => $this->config->get('versand', 'standard', 'none') === 'post' ? 'post' : '', 'duplikat' => (bool)$this->config->get('versand', 'duplikat', false),
-            'email' => '', 'handy' => '', 'passwort' => '', 'gespeichert' => false, 'quelle' => ''];
+            'passwort' => '', 'gespeichert' => false, 'quelle' => ''] + $kontakt + $einw;
     }
 
     public function wahlZurRechnung(string $id): array { return $this->wahl($this->rechnung($id)); }
@@ -147,6 +196,9 @@ final class Versand {
         if ($weg === 'mail' && array_key_exists('passwort', $eingabe)) $wunsch = isset(RechnungMail::WEGE[(string)$eingabe['passwort']]) ? (string)$eingabe['passwort'] : '';   // von Hand gewählt (leer = Einstellung der Kasse)
         if ($weg === 'mail' && $this->mail->wegFuer($wunsch) === 'sms' && $handy === '') throw new Problem('Für das Passwort per SMS fehlt die Handynummer.', 422);
         $this->speichern((string)$row['patient_name'], (string)$row['patient_birthdate'], $weg, !empty($eingabe['duplikat']), $email, $handy, '', $wunsch);
+        // Auch ins Patientenverzeichnis der Basis (gilt dann für alle Module); ohne Weg nur der Kontakt.
+        $this->melden($row, array_filter(['rechnung' => $weg === 'mail' ? 'mail' : ($weg === 'post' ? (!empty($eingabe['duplikat']) ? 'postdup' : 'post') : ''), 'email' => $email,
+            'handy' => $handy, 'passwort' => ['sms' => 'sms', 'birthdate' => 'geb'][$wunsch] ?? '', 'wer' => (string)($eingabe['wer'] ?? '')], 'strlen'));
         return $this->wahl($row);
     }
 
@@ -163,7 +215,8 @@ final class Versand {
      */
     public function plan(array $row, ?array $w = null): array {
         $w ??= $this->wahl($row);
-        $aus = fn(string $weg, string $grund = ''): array => ['weg' => $weg, 'duplikat' => $weg === 'post' && $w['duplikat'], 'grund' => $grund, 'gespeichert' => $w['gespeichert']];
+        $aus = fn(string $weg, string $grund = ''): array => ['weg' => $weg, 'duplikat' => $weg === 'post' && $w['duplikat'], 'grund' => $grund, 'gespeichert' => $w['gespeichert'],
+            'ohne_einwilligung' => $weg === 'mail' && !($w['schriftlich'] ?? false), 'abgelehnt' => $weg === 'mail' && ($w['abgelehnt'] ?? false)];
         $postGrund = match (true) {
             !$this->post->enabled() => 'Versand per Post ist nicht eingeschaltet.',
             $row['pdf'] === null => 'Original-PDF liegt nicht mehr vor.',
@@ -191,18 +244,31 @@ final class Versand {
         return $this->plan($row, $w) + ['wunsch' => $w['weg']];
     }
 
-    /** Eine Rechnung nach Plan versenden. */
-    public function senden(string $id): array {
+    public const OHNE_EINWILLIGUNG = 'keine schriftliche Einwilligung in den Versand per E-Mail (nur nach Bestätigung, z. B. mündlich zugestimmt).';
+
+    /**
+     * Eine Rechnung nach Plan versenden. Per E-Mail ohne schriftliche Einwilligung nur mit $muendlich (die Person am Bildschirm hat die Warnung
+     * bestätigt); das wird mit ihrem Namen als mündliche Einwilligung ins Patientenverzeichnis gemeldet.
+     */
+    public function senden(string $id, bool $muendlich = false, string $wer = ''): array {
         $row = $this->rechnung($id);
         $plan = $this->plan($row);
         if ($plan['weg'] === '') throw new Problem('Rechnung ' . $row['invoice_number'] . ': ' . $plan['grund'], 409);
         if ($plan['weg'] === 'post') return ['weg' => 'post'] + $this->post->send($id, $plan['duplikat']);
+        if ($plan['ohne_einwilligung'] && !$muendlich) throw new Problem('Rechnung ' . $row['invoice_number'] . ': ' . self::OHNE_EINWILLIGUNG, 409);
         $w = $this->wahl($row);
-        return ['weg' => 'mail'] + $this->mail->send($id, $w['email'], $w['handy'], $w['passwort']);
+        $e = ['weg' => 'mail'] + $this->mail->send($id, $w['email'], $w['handy'], $w['passwort']);
+        if ($plan['ohne_einwilligung']) $this->muendlich($row, $wer);
+        return $e;
+    }
+
+    /** Versand per E-Mail ohne schriftliche Einwilligung bestätigt: als mündliche Einwilligung ins Patientenverzeichnis (mit Person und Zeit). */
+    public function muendlich(array $row, string $wer): void {
+        $this->melden($row, ['einwilligung' => 'ja', 'einw_quelle' => 'muendlich', 'wer' => $wer !== '' ? $wer : 'Kasse']);
     }
 
     /** Sammelversand: jede Rechnung einzeln, Fehler werden gesammelt statt abzubrechen. */
-    public function sammel(array $ids): array {
+    public function sammel(array $ids, bool $muendlich = false, string $wer = ''): array {
         $ids = array_values(array_unique(array_filter($ids, 'is_string')));
         if (!$ids) throw new Problem('Keine Rechnung ausgewählt.', 422);
         if (count($ids) > self::MAX) throw new Problem('Bitte höchstens ' . self::MAX . ' Rechnungen auf einmal auswählen.', 422);
@@ -210,7 +276,7 @@ final class Versand {
         $fehler = [];
         foreach ($ids as $id) {
             try {
-                $e = $this->senden($id);
+                $e = $this->senden($id, $muendlich, $wer);
                 if (($e['status'] ?? '') === 'unknown') $fehler[] = (string)$e['message'];
                 elseif ($e['weg'] === 'post') $post++;
                 else $mail++;

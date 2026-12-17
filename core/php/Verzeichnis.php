@@ -16,7 +16,7 @@ namespace Praxisherz\Core;
  */
 final class Verzeichnis {
     public const MAX_PATIENTEN = 200000;
-    public const FASSUNG = 4;
+    public const FASSUNG = 5;
     /** Wünsche des Patienten: Rechnungen, Dokumente, Passwort der verschlüsselten E-Mail. */
     public const RECHNUNG = ['' => 'Nicht festgelegt', 'post' => 'Post', 'postdup' => 'Post + Duplikat', 'mail' => 'E-Mail'];
     public const DOKUMENTE = ['' => 'Nicht festgelegt', 'nein' => 'Nur in der Praxis', 'mail' => 'Per E-Mail'];
@@ -24,6 +24,9 @@ final class Verzeichnis {
     /** Einwilligung in den Versand per E-Mail: Stand und woher. Ohne Rückfrage versenden die Module nur mit „ja“ aus Fragebogen oder Signatur. */
     public const EINW = ['' => 'Keine', 'geschickt' => 'Fragebogen geschickt', 'ja' => 'Eingewilligt', 'nein' => 'Abgelehnt'];
     public const EINW_QUELLE = ['fragebogen' => 'Fragebogen', 'signatur' => 'Unterschrift am Pad', 'muendlich' => 'Mündlich', 'hand' => 'Von Hand'];
+    /** Warum das Modul Fragebogen einen angeforderten Fragebogen zur Einwilligung nicht schicken konnte (anfrage_stand). */
+    public const ANFRAGE_GRUND = ['adresse' => 'Keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'Im Fragebogen ist kein Bogen zur Einwilligung eingestellt',
+        'versand' => 'Versand gescheitert (E-Mail/SMS der Basis prüfen)', 'daten' => 'Name oder Geburtsdatum fehlt'];
     /** Ordner des Verzeichnisses (Tests setzen ihn). */
     public static string $ordner = '/var/lib/praxisherz/patienten';
     /** Ordner der Meldungen der Module (Tests setzen ihn). */
@@ -117,14 +120,16 @@ final class Verzeichnis {
      * Fassung 4 (Basis beta.358, zentral): Handy, Wünsche (rechnung, dokumente, passwort), Einwilligung (einw, einw_quelle, einw_zeit, einw_wer),
      * herkunft (JSON: Feld → [Quelle, Zeit]), geaendert, Tabelle verlauf (wer hat was geändert, ohne Inhalte). Journal statt WAL, damit die
      * Module die Datei nur lesend öffnen können.
+     * Fassung 5 (Basis beta.359): anfrage = Zeit, zu der jemand den Fragebogen zur Einwilligung angefordert hat (0 = keine; das Modul Fragebogen
+     * schickt ihn und meldet zurück), anfrage_stand = Grund, wenn es nicht ging (ANFRAGE_GRUND).
      */
     private static function schema(\PDO $pdo): void {
         if ((int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG) return;
         $hat = static fn(string $tabelle): array => array_column($pdo->query("PRAGMA table_info($tabelle)")->fetchAll(), 'name');
         $p = $hat('patienten');
         foreach (['art' => "'patient'", 'quelle' => "'t2med'", 'hand' => '0', 'gruppe' => "''", 'notiz' => "''", 't2stand' => "''", 'email' => "''", 'handy' => "''", 'rechnung' => "''",
-            'dokumente' => "''", 'passwort' => "''", 'einw' => "''", 'einw_quelle' => "''", 'einw_zeit' => '0', 'einw_wer' => "''", 'herkunft' => "''", 'geaendert' => '0'] as $spalte => $vorgabe) {
-            if (!in_array($spalte, $p, true)) $pdo->exec("ALTER TABLE patienten ADD COLUMN $spalte " . (in_array($spalte, ['hand', 'einw_zeit', 'geaendert'], true) ? 'INTEGER' : 'TEXT') . " NOT NULL DEFAULT $vorgabe");
+            'dokumente' => "''", 'passwort' => "''", 'einw' => "''", 'einw_quelle' => "''", 'einw_zeit' => '0', 'einw_wer' => "''", 'herkunft' => "''", 'geaendert' => '0', 'anfrage' => '0', 'anfrage_stand' => "''"] as $spalte => $vorgabe) {
+            if (!in_array($spalte, $p, true)) $pdo->exec("ALTER TABLE patienten ADD COLUMN $spalte " . (in_array($spalte, ['hand', 'einw_zeit', 'geaendert', 'anfrage'], true) ? 'INTEGER' : 'TEXT') . " NOT NULL DEFAULT $vorgabe");
         }
         $pdo->exec('CREATE TABLE IF NOT EXISTS verlauf (rid INTEGER NOT NULL, zeit INTEGER NOT NULL, wer TEXT NOT NULL, text TEXT NOT NULL)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS verlauf_rid ON verlauf(rid)');
@@ -562,6 +567,33 @@ final class Verzeichnis {
         return ($e['einw'] ?? '') === 'ja' && in_array($e['einw_quelle'] ?? '', ['fragebogen', 'signatur'], true);
     }
 
+    /**
+     * Fragebogen zur Einwilligung (Versand und Einwilligung) anfordern: Das Modul Fragebogen schickt ihn beim nächsten Abgleich (jede Minute)
+     * per E-Mail, sonst per SMS, und meldet zurück. Nie bei schon schriftlicher Einwilligung.
+     */
+    public static function anfordern(int $rid, string $wer, ?int $zeit = null): void {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        if (self::ohneRueckfrage($e)) throw new \InvalidArgumentException('Der Patient hat schon schriftlich eingewilligt.');
+        if ((string)$e['email'] === '' && self::handyVon($e) === '') throw new \InvalidArgumentException('Für den Fragebogen fehlt eine E-Mail-Adresse oder Handynummer.');
+        $zeit ??= time();
+        $db = self::schreiben();
+        $db->beginTransaction();
+        $db->prepare("UPDATE patienten SET anfrage = ?, anfrage_stand = '', geaendert = ? WHERE rid = ?")->execute([$zeit, $zeit, $rid]);
+        self::vermerk($db, $rid, $wer, 'Fragebogen zur Einwilligung angefordert', $zeit);
+        $db->commit();
+    }
+
+    /** Angeforderte Fragebögen zur Einwilligung (für das Modul Fragebogen, nur lesend), älteste zuerst. */
+    public static function anfragen(int $max = 20): array {
+        $db = self::db();
+        if (!$db) return [];
+        $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND anfrage > 0 ORDER BY anfrage LIMIT ?");
+        $st->bindValue(1, $max, \PDO::PARAM_INT);
+        $st->execute();
+        return array_values(array_filter(array_map(fn($z) => self::eintrag((int)$z['rid']), $st->fetchAll())));
+    }
+
     // ---- Meldungen der Module --------------------------------------------------------------------------------------
     private const TITEL = ['dr', 'med', 'prof', 'dent', 'herr', 'frau', 'dipl', 'ing'];
 
@@ -654,9 +686,21 @@ final class Verzeichnis {
             $schriftlich = $e['einw'] === 'ja' && in_array($e['einw_quelle'], self::EINW_MODULE, true);
             if ($quelle !== '' && !($einw === 'geschickt' && $e['einw'] === 'ja') && !($quelle === 'muendlich' && $schriftlich)) {
                 $felder += ['einw' => $einw, 'einw_quelle' => $quelle, 'einw_zeit' => $jetzt, 'einw_wer' => self::text($m['wer'] ?? '', 80)];
+                if ($einw !== 'geschickt' && (int)$e['anfrage'] > 0) $felder += ['anfrage' => 0, 'anfrage_stand' => ''];   // beantwortet: nichts mehr zu schicken
                 $h['einw'] = [$modul, $jetzt];
                 $was[] = $einw === 'geschickt' ? 'Fragebogen zur Einwilligung geschickt' : ($einw === 'ja' ? 'Einwilligung' : 'Einwilligung abgelehnt') . ' (' . self::EINW_QUELLE[$quelle] . ')';
             }
+        }
+        // Fragebogen zur Einwilligung anfordern (jedes Modul, z. B. Dokumente mit einem Klick) bzw. Rückmeldung des Fragebogens dazu
+        if (($m['anfordern'] ?? false) === true && !self::ohneRueckfrage($e) && ((int)$e['anfrage'] === 0 || (string)$e['anfrage_stand'] !== '')) {
+            $felder += ['anfrage' => $jetzt, 'anfrage_stand' => ''];
+            $was[] = 'Fragebogen zur Einwilligung angefordert';
+        }
+        $antwort = is_string($m['anfrage'] ?? null) ? $m['anfrage'] : '';
+        if ($modul === 'fragebogen' && (int)$e['anfrage'] > 0 && ($antwort === 'erledigt' || ($antwort === 'fehler' && isset(self::ANFRAGE_GRUND[(string)($m['anfrage_grund'] ?? '')])))) {
+            $felder['anfrage'] = 0;
+            $felder['anfrage_stand'] = $antwort === 'fehler' ? (string)$m['anfrage_grund'] : '';
+            if ($antwort === 'fehler') $was[] = 'Fragebogen zur Einwilligung nicht geschickt: ' . self::ANFRAGE_GRUND[(string)$m['anfrage_grund']];
         }
         if (!$felder) return $neu ? 'neu' : 'gleich';
         $felder['herkunft'] = (string)json_encode($h);

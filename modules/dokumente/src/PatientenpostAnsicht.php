@@ -31,6 +31,31 @@ final class PatientenpostAnsicht {
                 . Ansicht::feld('Patientennummer', 'nummer', $p['nummer'], 'maxlength="12" inputmode="numeric"') . '</div><button class="button secondary">Übernehmen</button></div>') . '</section>';
     }
 
+    /** Stand der Einwilligung in den Versand per E-Mail und Knopf „Fragebogen zur Einwilligung schicken“. */
+    private static function einwilligung(\PraxisherzModul $k, array $f, ?array $z, bool $frei): string {
+        if ($frei) return '<p class="dk-klein"><span class="tag ok">Einwilligung</span> ' . dk_h(($z['einw_quelle'] ?? '') === 'signatur' ? 'Unterschrieben am Pad' : 'Im Fragebogen unterschrieben')
+            . ' am ' . dk_h(date('d.m.Y', (int)($z['einw_zeit'] ?? 0))) . ' – Versand ohne Rückfrage.</p>';
+        $text = match (true) {
+            ($z['dokumente'] ?? '') === 'nein' => 'Der Patient möchte Dokumente nur in der Praxis bekommen.',
+            ($z['einw'] ?? '') === 'nein' => 'Der Patient hat den Versand per E-Mail abgelehnt.',
+            ($z['einw'] ?? '') === 'ja' => 'Nur mündlich zugestimmt (' . date('d.m.Y', (int)($z['einw_zeit'] ?? 0)) . ').',
+            default => 'Keine schriftliche Einwilligung in den Versand per E-Mail.',
+        };
+        $o = '<div class="dk-hinweis-warn" role="note"><p><strong>' . Ansicht::ico('warnung') . dk_h($text) . '</strong> Dokumente gehen elektronisch nur mit Einwilligung des Patienten; '
+            . 'ohne schriftliche nur nach dem Haken unten.</p>';
+        $id = (int)$f['id'];
+        $fb = in_array('fragebogen', array_values($k->menue()['ids'] ?? []), true);
+        if ((int)($z['anfrage'] ?? 0) > 0) $o .= '<p class="dk-klein">Fragebogen zur Einwilligung angefordert am ' . dk_h(date('d.m.Y H:i', (int)$z['anfrage'])) . ' – geht in der nächsten Minute hinaus.</p>';
+        elseif (($z['einw'] ?? '') === 'geschickt') $o .= '<p class="dk-klein">Fragebogen zur Einwilligung geschickt am ' . dk_h(date('d.m.Y', (int)($z['einw_zeit'] ?? 0))) . ', noch nicht ausgefüllt.</p>';
+        if ($fb && (int)($z['anfrage'] ?? 0) === 0) {
+            $gruende = ['adresse' => 'keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'im Fragebogen ist kein Bogen zur Einwilligung eingestellt', 'versand' => 'Versand gescheitert', 'daten' => 'Name oder Geburtsdatum fehlt'];
+            if ((string)($z['anfrage_stand'] ?? '') !== '') $o .= '<p class="dk-klein">Letzter Versuch ging nicht: ' . dk_h($gruende[(string)$z['anfrage_stand']] ?? 'unbekannter Grund') . '.</p>';
+            $o .= Ansicht::form('pp-einwilligung', $id, '<button class="button secondary mit-icon" title="Der Patient bekommt den Fragebogen „Versand und Einwilligung“ per E-Mail, ohne E-Mail-Adresse per SMS, und unterschreibt dort.">'
+                . Ansicht::ico('mail') . (($z['einw'] ?? '') === 'geschickt' ? 'Fragebogen erneut schicken' : 'Fragebogen zur Einwilligung schicken') . '</button>');
+        }
+        return $o . '</div>';
+    }
+
     private static function wahl(string $name, array $werte, string $an): string {
         $o = '<div class="dk-wahl" role="radiogroup">';
         foreach ($werte as $w => $text) $o .= '<label class="dk-haken"><input type="radio" name="' . $name . '" value="' . dk_h($w) . '"' . ($w === $an ? ' checked' : '') . '> ' . dk_h($text) . '</label>';
@@ -49,10 +74,15 @@ final class PatientenpostAnsicht {
             $bereit = $k->nachrichtenBereit();
             if (!$bereit['mail']) $o .= '<p class="error">E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen). Ohne sie lässt sich nichts senden.</p>';
             $passwort = $d['passwort'] !== '' ? $d['passwort'] : ($bereit['sms'] ? 'sms' : 'geb');
+            // Einwilligung laut Patientenverzeichnis der Basis: ohne schriftliche nur nach Haken „mündlich zugestimmt“; Fragebogen mit einem Klick
+            $z = $p['nachname'] !== '' ? Patientenpost::zentral($p) : null;
+            $frei = Patientenpost::ohneRueckfrage($z);
+            if ($p['nachname'] !== '') $o .= self::einwilligung($k, $f, $z, $frei);
             $o .= Ansicht::form('pp-senden', $id, Ansicht::feld('E-Mail', 'email', $d['email'], 'type="email" maxlength="254" autocomplete="off" placeholder="name@example.org"')
                 . Ansicht::feld('Handy (für das Passwort per SMS)', 'handy', $d['handy'], 'type="tel" maxlength="40" autocomplete="off" placeholder="0170 1234567"')
                 . '<fieldset class="dk-fs"><legend>Passwort</legend>' . self::wahl('passwort', Patientenpost::PASSWORT, $passwort) . '</fieldset>'
                 . '<fieldset class="dk-fs"><legend>Anhang</legend>' . self::wahl('form', Patientenpost::FORM, $d['form'] !== '' ? $d['form'] : 'zip') . '</fieldset>'
+                . ($p['nachname'] !== '' && !$frei ? '<label class="dk-haken dk-warnhaken"><input type="checkbox" name="muendlich" value="1" required> Der Patient hat dem Versand per E-Mail mündlich zugestimmt <span class="dk-klein">(wird mit Ihrem Namen im Patientenverzeichnis vermerkt)</span></label>' : '')
                  . '<button class="button primary mit-icon"' . ($bereit['mail'] && $p['nachname'] !== '' ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Per E-Mail senden</button>'
                 . '<p class="dk-klein">Betreff und Text nennen weder Titel noch Inhalt des Dokuments; die Datei heißt „Dokument ' . date('d.m.Y') . '“.</p>', 'dk-faxform')
                 . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')

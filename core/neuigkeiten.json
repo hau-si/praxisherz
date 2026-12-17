@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.359",
+    "punkte": [
+      {
+        "titel": "Einwilligung in den E-Mail-Versand per Fragebogen",
+        "text": "Unter Praxis → Patienten und beim E-Mail-Versand in Dokumente schicken Sie dem Patienten mit einem Klick den Fragebogen „Versand und Einwilligung“ – per E-Mail, sonst per SMS. Dort wählt er, wie er Rechnungen und Dokumente bekommt, und unterschreibt. Ohne diese Einwilligung warnen Kasse und Dokumente vor dem Versand per E-Mail; senden Sie trotzdem, wird das als mündliche Zustimmung mit Ihrem Namen vermerkt.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.358",
     "punkte": [
       {

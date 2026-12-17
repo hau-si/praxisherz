@@ -488,6 +488,9 @@ keine Anmerkungen, keine Schlüssel in diesem Ordner. Ziele und Maßnahmen liege
 
 ## Rechnungsversand laut Patient (Fragebogen → Kasse, Signatur → Kasse)
 
+Seit Basis 0.22.0-beta.359 geht derselbe Wunsch zusätzlich ins Patientenverzeichnis der Basis (Abschnitt „Patientenverzeichnis“); die Kasse
+liest zuerst dort und nimmt diesen Austausch nur noch für Patienten ohne Wunsch im Verzeichnis.
+
 Austauschordner `fragebogen_kasse` (beide Module melden ihn mit `[[exchange]]` an). Hat eine Auswahlfrage des Fragebogens die Bedeutung
 „Rechnungsversand“ (Baustein-Feld `versand`: je Antwort `post`, `postdup`, `emailsms`, `emailgeb`, `email` oder leer; Feld `vorwahl` = Nummer der vorbelegten Antwort), schreibt der Fragebogen nach dem Ausfüllen – bei
 falschem Geburtsdatum erst nach der Freigabe durch die Praxis – `versand/<16 Hex>.json` (erst unter anderem Namen, dann umbenennen, 0660):
@@ -543,13 +546,20 @@ per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die
    "einwilligung": "ja", "einw_quelle": "muendlich", "wer": "Carla Muster", "anlegen": false}
   ```
 
-  Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `rechnung` post|postdup|mail,
+  Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `anfordern: true` (jedes Modul, z. B. Dokumente
+  mit einem Klick) fordert den Fragebogen „Versand und Einwilligung“ an; nur das Modul Fragebogen meldet dazu `anfrage: "erledigt"` bzw.
+  `anfrage: "fehler"` mit `anfrage_grund` adresse|bogen|versand|daten (Basis ab 0.22.0-beta.359). `rechnung` post|postdup|mail,
   `dokumente` nein|mail, `passwort` sms|geb, `einwilligung` geschickt|ja|nein. Den Patienten sucht die Basis wie `finden`; unbekannt
   bleibt die Meldung ohne Wirkung, außer `anlegen` ist `true` (dann mit Nachname und Geburtsdatum als Eintrag „Von Hand“).
 - **Einwilligung:** Als schriftlich gilt sie nur aus den Modulen `fragebogen` und `signatur` (der Patient hat dort selbst gewählt und
   unterschrieben); nur dann ist `ohneRueckfrage()` wahr. Andere Module melden eine Zustimmung nur mit `einw_quelle = muendlich` und `wer`;
   sie überschreibt keine schriftliche. `geschickt` (Fragebogen zur Einwilligung verschickt) überschreibt kein erteiltes „ja“. Ohne
   schriftliche Einwilligung darf ein Modul per E-Mail nur nach einer Warnung an die Person am Bildschirm verschicken.
+- **Fragebogen zur Einwilligung (Basis ab 0.22.0-beta.359):** Der Knopf unter Praxis → Patienten bzw. die Meldung `anfordern` setzt am Eintrag
+  `anfrage` (Zeit). Das Modul Fragebogen liest `Verzeichnis::anfragen()` jede Minute, legt eine Einladung mit dem eingestellten Bogen an
+  (Vorgabe: Muster „Versand und Einwilligung“), schickt sie per E-Mail, ohne E-Mail-Adresse per SMS, und meldet `einwilligung: "geschickt"` +
+  `anfrage: "erledigt"`. Ausgefüllt und unterschrieben meldet es Wünsche, Kontakt und `einwilligung` (gilt dann als schriftlich).
+  Bedeutungen je Antwort: Fragebogen `auswahl` mit `versand`, `dokversand` (mail|nein), `einwilligung` (ja|nein); Signatur `einzel` genauso.
 - **Recht:** Die Seite Praxis → Patienten und die Patientenwahl aller Module (`GET /patienten/wahl?q=`, nur Nummer, Namen, Geburtsdatum)
   brauchen das Recht der Basis „Patienten“ (`core:patienten`, MFA hat es).
 

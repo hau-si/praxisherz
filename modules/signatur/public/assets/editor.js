@@ -213,6 +213,22 @@
           });
           p.appendChild(el('p', 'muted klein-text', 'Für E-Mail braucht die Kasse die E-Mail-Adresse und – beim Passwort per SMS – die Handynummer: am besten davor einen Baustein „Patientendaten“ mit E-Mail und Telefon setzen, den der Patient am Pad bestätigt oder ändert. Mit seiner Unterschrift unter dem Dokument bestätigt der Patient auch diese Wahl; schreiben Sie den Wunsch deshalb am besten in die Möglichkeit selbst („Per E-Mail als geschützte Datei, Passwort per SMS“).'));
         }
+        // Dokumentenversand und Einwilligung in den Versand per E-Mail: gehen ins Patientenverzeichnis der Basis (Praxis → Patienten).
+        [['dokversand', 'Dokumentenversand: Die Antwort legt im Patientenverzeichnis fest, ob der Patient Dokumente per E-Mail bekommt', [['', '– keine Bedeutung –'], ['mail', 'Dokumente per E-Mail'], ['nein', 'Dokumente nur in der Praxis']], ['mail', 'nein']],
+         ['einwilligung', 'Einwilligung in den Versand per E-Mail (gilt mit der Unterschrift am Pad als schriftlich)', [['', '– keine Bedeutung –'], ['ja', 'Willigt ein'], ['nein', 'Willigt nicht ein']], ['ja', 'nein']]].forEach(function (art) {
+          var name = art[0];
+          p.appendChild(haken(art[1], Array.isArray(b[name]), function (an) {
+            if (an) b[name] = (b.optionen || []).map(function (o, n) { return art[3][n] || ''; }); else delete b[name];
+            eigenschaften();
+          }));
+          if (!Array.isArray(b[name])) return;
+          (b.optionen || []).forEach(function (o, n) {
+            var s = el('select');
+            art[2].forEach(function (w) { var x = el('option', '', w[1]); x.value = w[0]; x.selected = (b[name][n] || '') === w[0]; s.appendChild(x); });
+            s.addEventListener('change', function () { b[name][n] = s.value; aendern(); });
+            p.appendChild(feld('„' + o + '“ bedeutet', s));
+          });
+        });
       }
     }
     if (b.typ === 'liste') {

@@ -275,7 +275,9 @@ check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-patient', 'id' => '
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
 check(str_contains($s, 'Max Mustermann') && str_contains($s, 'Patient ändern'), 'Patientenkarte');
 check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max@example.org'])), 'fehler='), 'Senden nur mit Recht');
-$o = ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max.mustermann@example.org', 'handy' => '0170 1234567', 'passwort' => 'sms', 'form' => 'zip']));
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max.mustermann@example.org', 'handy' => '0170 1234567', 'passwort' => 'sms', 'form' => 'zip'])), 'nicht+schriftlich'),
+    'ohne schriftliche Einwilligung (kein Patientenverzeichnis) nur mit Haken „mündlich zugestimmt“');
+$o = ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max.mustermann@example.org', 'handy' => '0170 1234567', 'passwort' => 'sms', 'form' => 'zip', 'muendlich' => '1']));
 check(str_contains($o, 'ok=pp-gesendet') && count(glob("$dir/nachrichten/*.json")) === 1 && count(glob("$dir/nachrichten/*.anhang")) === 1, 'E-Mail mit Anhang im Nachrichten-Ausgang: ' . $o);
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
 check(str_contains($s, 'E-Mail wird verschickt') && str_contains($s, 'max.mustermann@example.org') && str_contains($s, 'ZIP mit Passwort, Passwort per SMS'), 'unterwegs');

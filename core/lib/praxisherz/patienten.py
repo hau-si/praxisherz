@@ -105,12 +105,11 @@ def mitglied(benutzer: str, soll: bool) -> None:
 
 
 def einrichten() -> str:
-    """Ordner und Rechte; beim ersten Mal das Telefonbuch übernehmen und gleich als ph-core auf die neue Fassung umstellen (sonst lesen
-    die Module die Datei erst nach dem ersten Öffnen durch die Basis)."""
+    """Ordner und Rechte; beim ersten Mal das Telefonbuch übernehmen. Danach die Datei als ph-core auf die Fassung der Basis umstellen
+    (nach jedem Update – sonst lesen die Module eine ältere Datei nicht, bis die Basis sie das erste Mal öffnet)."""
     ordner()
-    if not uebernehmen():
-        return ''
+    neu = uebernehmen()
     programm = Path(__file__).resolve().parents[2] / 'bin' / 'praxisherz-patienten'
-    if CHOWN and os.geteuid() == 0 and programm.is_file():
+    if (DATA / 'patienten.sqlite').is_file() and CHOWN and os.geteuid() == 0 and programm.is_file():
         subprocess.run(['/usr/sbin/runuser', '-u', 'ph-core', '--', str(programm)], capture_output=True, timeout=300)
-    return 'Telefonbuch des Moduls Telefon übernommen.'
+    return 'Telefonbuch des Moduls Telefon übernommen.' if neu else ''

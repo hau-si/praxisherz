@@ -13,11 +13,11 @@ mkdir($dir, 0700);
 Speicher::$data = $dir;
 register_shutdown_function(function () use ($dir) { Speicher::zuruecksetzen(); foreach (array_merge(glob("$dir/unterschriften/*") ?: [], glob("$dir/*") ?: []) as $f) @unlink($f); @rmdir("$dir/unterschriften"); @rmdir($dir); });
 
-// Erster Start: vier Mustervorlagen (drei für Patienten, eine für Team und Praktikum), Schemaversion gesetzt
+// Erster Start: fünf Mustervorlagen (vier für Patienten – darunter „Versand und Einwilligung“ mit Bausteinen –, eine für Team und Praktikum), Schemaversion gesetzt
 $vl = Seite::vorlagen();
-check(count($vl) === 4 && count(array_unique(array_column($vl, 'art'))) === 4, 'vier Mustervorlagen erwartet');
+check(count($vl) === 5 && count(array_unique(array_column($vl, 'art'))) === 4 && in_array('Versand und Einwilligung (Muster)', array_column($vl, 'titel'), true), 'fünf Mustervorlagen erwartet');
 check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'Schemaversion');
-check(count(Seite::vorlagen()) === 4, 'Muster dürfen nicht doppelt angelegt werden');
+check(count(Seite::vorlagen()) === 5, 'Muster dürfen nicht doppelt angelegt werden');
 check(Seite::ueberblick()[2]['state'] === 'open', 'Überblick: Mustertexte offen');
 
 // Platzhalter
@@ -674,6 +674,24 @@ Speicher::pdo()->prepare('UPDATE vorgaenge SET bloecke=?, antworten=?, geburtsda
 \PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 $rvD = glob("$dir/austausch/versand/*.json") ?: [];
 check(count($rvD) === 1 && json_decode((string)file_get_contents($rvD[0]), true)['weg'] === 'post', 'Rechnungsversand: Ablage meldet an die Kasse');
+// Patientenverzeichnis der Basis: nach der Unterschrift Wünsche, Kontakt und Einwilligung melden (gilt dort als schriftlich)
+$ewB = Bausteine::pruefen(\PraxisherzSignatur\Zentral::musterBloecke());
+$ewIds = array_column($ewB, 'id');
+check(in_array('einw', $ewIds, true) && $ewB[array_search('einw', $ewIds, true)]['einwilligung'] === ['ja', 'nein'] && $ewB[array_search('dokversand', $ewIds, true)]['dokversand'] === ['mail', 'nein'], 'Muster: Bedeutungen bleiben beim Prüfen');
+$ewV = ['id' => 77, 'patient' => 'Max Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'email' => '', 'telefon' => '', 'bloecke' => json_encode($ewB),
+    'antworten' => json_encode(['kontakt' => ['email' => 'max@example.org', 'telefon' => '0170 1234567'], 'rgversand' => 1, 'dokversand' => 0, 'einw' => 0])];
+check(\PraxisherzSignatur\Zentral::wahl($ewV) === ['rechnung' => 'mail', 'passwort' => 'geb', 'dokumente' => 'mail', 'einwilligung' => 'ja', 'email' => 'max@example.org', 'handy' => '0170 1234567'],
+    'Wahl am Pad: ' . json_encode(\PraxisherzSignatur\Zentral::wahl($ewV)));
+$ewSpool = "$dir/patienten-spool"; mkdir($ewSpool, 0770);
+\PraxisherzPatienten::$meldungen = "$dir/nicht-da";
+check(!\PraxisherzSignatur\Zentral::melden($ewV), 'ohne Verbindung nichts gemeldet');
+\PraxisherzPatienten::$meldungen = $ewSpool;
+check(\PraxisherzSignatur\Zentral::melden($ewV) && !\PraxisherzSignatur\Zentral::melden(['geburtsdatum' => ''] + $ewV), 'gemeldet, ohne Geburtsdatum nicht');
+$ewM = json_decode((string)file_get_contents((glob("$ewSpool/*.json") ?: [''])[0]), true);
+check(($ewM['patient'] ?? null) === ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01'] && $ewM['einwilligung'] === 'ja' && $ewM['anlegen'] === true, 'Meldung an die Basis: ' . json_encode($ewM));
+array_map('unlink', glob("$ewSpool/*.json") ?: []);
+\PraxisherzPatienten::$meldungen = null;
+
 // Akteneintrag: direkt nach dem PDF als Freitext mit Kürzel; über die Kasse im Auftrag
 $mitAkte = $neuerSignierter('kontext-1');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET akte='Einwilligung: ja', kuerzel='EINW' WHERE id=?")->execute([$mitAkte]);

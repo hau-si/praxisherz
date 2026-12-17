@@ -296,7 +296,8 @@ try {
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
                     if (!$e || (int)$e['geb_ok'] !== 1) throw new InvalidArgumentException('Erst das Geburtsdatum prüfen und freigeben.');
-                    if (!\PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e))) throw new InvalidArgumentException('Nicht an die Kasse gegeben: keine Wahl im Bogen, kein Geburtsdatum oder die Kasse ist nicht erreichbar.');
+                    $zentral = \PraxisherzFragebogen\Zentral::melden($e, Einladungen::antworten($k, $e));
+                    if (!\PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)) && !$zentral) throw new InvalidArgumentException('Nicht weitergegeben: keine Wahl im Bogen, kein Geburtsdatum oder Kasse und Patientenverzeichnis sind nicht erreichbar.');
                     fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'versand-gemeldet');
                 case 'ablegen':
                     $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : []);
@@ -435,7 +436,7 @@ try {
                 case 'freigeben':
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);
-                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
+                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Zentral::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
                     // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
                     if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
                     // kein break: weiter mit „ablegen“
@@ -565,6 +566,10 @@ try {
                     $darf($r['admin']);
                     Einladungen::einstellungenSpeichern($_POST);
                     fb_weiter($base . '/einstellungen', 'einst');
+                case 'einw-bogen':
+                    $darf($r['admin']);
+                    \PraxisherzFragebogen\Zentral::bogenSetzen((int)($_POST['bogen'] ?? 0));
+                    fb_weiter($base . '/einstellungen#einwilligung', 'einst');
                 case 'eintragstypen':
                     $darf($r['admin']);
                     Boegen::eintragKuerzelSpeichern($_POST);

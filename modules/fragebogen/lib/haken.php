@@ -18,6 +18,11 @@ try {
         Speicher::pdo();
         // Abgleich und Ablage sind getrennte Schritte: Scheitert der Abgleich unerwartet, läuft die Ablage trotzdem (und umgekehrt beim nächsten Lauf).
         $abgleichFehler = null;
+        // Angeforderte Fragebögen „Versand und Einwilligung“ (Praxis → Patienten, Dokumente) vor dem Abgleich anlegen und verschicken.
+        try {
+            $n = PraxisherzFragebogen\Zentral::auftraege(fb_modul(), Speicher::wert('praxis'));
+            if ($n > 0) echo 'Einwilligung: ' . $n . " Fragebögen geschickt\n";
+        } catch (Throwable $x) { echo 'Einwilligung: Fehler ' . get_class($x) . "\n"; }
         try {
             $s = Einladungen::abgleichen(fb_modul(), Speicher::wert('praxis'));
             if ($s['neu'] > 0 || $s['verworfen'] > 0 || !$s['ok']) echo ($s['ok'] ? 'Fragebögen: ' . $s['neu'] . ' neu, ' . $s['verworfen'] . ' verworfen' : 'Briefkasten: ' . $s['meldung']) . "\n";
