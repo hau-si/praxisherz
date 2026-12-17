@@ -21,7 +21,7 @@ function aufruf(string $dir, string $uri, string $wer, string $rechte, string $r
     $code = '$_SERVER = ' . var_export($server, true) . ' + $_SERVER; $_GET = ' . var_export($get, true) . '; $_POST = ' . var_export($post ?? [], true) . ';'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200) . "\n#ORT=" . ($GLOBALS["tk_ort"] ?? ""); });'
         . ' require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin'];
+    $env = ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin', 'PRAXISHERZ_TASKS_WURZEL' => "$dir/austausch"];
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . BASEDIR, '-r', $code], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
     if ($roh !== null) fwrite($pipes[0], $roh);
     fclose($pipes[0]);
@@ -87,6 +87,24 @@ check(str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', $po
 $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
 check(str_contains($o, 'Kühlschrank-Temperatur') && !str_contains($o, 'Kasse zählen') && str_contains($o, 'Labor · täglich · morgens') && str_contains($o, 'href="/qm/dokument/7"') && str_contains($o, 'Wahl zurücknehmen')
     && str_contains($o, '0 von 2 Pflichtaufgaben'), 'Aufgaben des gewählten Arbeitsplatzes');
+// Aus anderen Modulen (nur Zahlen mit Link): Telefon, Dokumente und QM legen fuer-aufgaben.json ab, Aufgaben legt plaetze.json hin
+foreach (['telefon_tasks', 'dokumente_tasks', 'qm_tasks'] as $ax) mkdir("$dir/austausch/$ax", 0770, true);
+$heute = date('Y-m-d');
+$morgen = date('Y-m-d', time() + 86400);
+file_put_contents("$dir/austausch/telefon_tasks/fuer-aufgaben.json", json_encode(['format' => 1, 'eintraege' => [['ab' => $heute, 'fuer' => 'p:2', 'art' => 'wiedervorlage', 'n' => 2],
+    ['ab' => '2026-01-01', 'fuer' => 'p:2', 'art' => 'wiedervorlage', 'n' => 1], ['ab' => $morgen, 'fuer' => 'p:2', 'art' => 'wiedervorlage', 'n' => 5],
+    ['ab' => $heute, 'fuer' => 'p:1', 'art' => 'wiedervorlage', 'n' => 4], ['ab' => $heute, 'fuer' => 'u:ben', 'art' => 'wiedervorlage', 'n' => 4]]]));
+file_put_contents("$dir/austausch/dokumente_tasks/fuer-aufgaben.json", json_encode(['format' => 1, 'eintraege' => [['ab' => $heute, 'fuer' => 'u:anna', 'art' => 'aufgabe', 'n' => 1],
+    ['ab' => $heute, 'fuer' => '', 'art' => 'aufgabe', 'n' => 2], ['ab' => $heute, 'fuer' => '', 'art' => '<script>', 'n' => 9], ['ab' => $heute, 'fuer' => '', 'art' => 'aufgabe', 'n' => '7']]]));
+file_put_contents("$dir/austausch/qm_tasks/fuer-aufgaben.json", '{kaputt');
+$o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
+preg_match('#<section class="card tk-andere">(.*?)</section>#s', $o, $am);
+$andere = strip_tags(str_replace('</li>', "\n", $am[1] ?? ''));
+check(str_contains($andere, 'Aus anderen Modulen') && str_contains($andere, 'Telefon3 Wiedervorlagenfür Labor') && str_contains($andere, 'Dokumente1 Aufgabefür Sie')
+    && str_contains($andere, 'Dokumente2 Aufgabenfür alle') && !str_contains($andere, '4') && !str_contains($andere, 'QM') && !str_contains($o, '<script>')
+    && str_contains($am[1] ?? '', 'href="/telefon/"') && str_contains($am[1] ?? '', 'href="/dokumente/aufgaben"'), 'Aus anderen Modulen: ' . $andere);
+$pl = json_decode((string)file_get_contents("$dir/austausch/telefon_tasks/plaetze.json"), true);
+check(($pl['format'] ?? 0) === 1 && in_array('Labor', array_column($pl['plaetze'], 'name'), true) && is_file("$dir/austausch/qm_tasks/plaetze.json"), 'Arbeitsplätze an die Module');
 check(str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken'), 'laut Wochenplan') && str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken'), 'Kasse zählen'), 'Arbeitsplatz aus dem Wochenplan');
 // Bereich je PC (Einstellungen → Arbeitsplätze): zuordnen am PC selbst, gilt vor dem Wochenplan
 $pcKopf = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['id' => str_repeat('c', 16), 'name' => 'PC-Labor', 'online' => true]))];

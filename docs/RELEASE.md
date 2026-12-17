@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.373
+
+- Schnittstelle „Aus anderen Modulen in ‚Mein Tag‘“ beschrieben (`docs/MODUL-SCHNITTSTELLE.md`): Telefon, Dokumente und QM legen nur Zahlen je Tag
+  und Ziel ab, Aufgaben zeigt sie (Wunsch des Nutzers 17.12.2026: Aufgaben nicht doppelt führen). Neuigkeiten-Eintrag, Gesamttestlauf um
+  `modules/telefon/tests/wiedervorlage.php` ergänzt. Telefon beta.131, Dokumente beta.39, QM beta.25, Aufgaben beta.42.
+- Nur Tests und Vorschau, nicht auf der VM.
+
 ## 0.22.0-beta.372
 
 - Test mit dem Spaltenkopf der Patientenliste aus T2med, wie ihn der Nutzer am 17.12.2026 gezeigt hat (Tabulatoren, Spalte „E-Mail“, daneben

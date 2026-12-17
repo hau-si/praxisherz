@@ -424,7 +424,14 @@ final class Ansicht {
         if ($status === 'arzt') $o .= self::form('zurueckholen', $id, '<button class="button secondary mit-icon">' . self::ico('zurueck') . 'Vorlage zurückholen</button>', 'inline');
         if ($status !== 'papierkorb') {
             $fuer = '<option value="">Alle</option>';
+            $plaetze = AufgabenModul::plaetze();
+            if ($plaetze) {
+                $fuer .= '<optgroup label="Arbeitsplatz">';
+                foreach ($plaetze as $pid => $pname) $fuer .= '<option value="p:' . (int)$pid . '">' . dk_h($pname) . '</option>';
+                $fuer .= '</optgroup><optgroup label="Person">';
+            }
             foreach ($personen as $p) $fuer .= '<option value="' . dk_h($p['login']) . '">' . dk_h($p['name']) . '</option>';
+            if ($plaetze) $fuer .= '</optgroup>';
             $o .= $auf('checkliste', 'Aufgabe', self::form('aufgabe', $id, '<label class="dk-feld"><span>Was ist zu tun?</span><input name="text" maxlength="' . Dokumente::AUFGABE_MAX . '" required placeholder="z. B. Patient anrufen, Termin vereinbaren"></label>'
                 . '<div class="dk-zwei"><label class="dk-feld"><span>Für</span><select name="fuer">' . $fuer . '</select></label><label class="dk-feld"><span>Fällig</span><input type="date" name="faellig"></label></div><button class="button secondary">Anlegen</button>'));
         }

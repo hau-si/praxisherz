@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, AufgabenModul, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -43,6 +43,7 @@ try {
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
     Ansicht::$login = $wer['login'];
+    try { AufgabenModul::melden(); } catch (Throwable) { /* nur Zahlen für „Mein Tag“ in Aufgaben; nie die Seite stören */ }
     $personen = $k->personen();
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);

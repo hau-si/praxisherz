@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.130"
+version = "0.1.0-beta.131"
 core_api = "11"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung bereit: Gefaxt wird im Modul Dokumente (Posteingang und Ausgang)."
 
@@ -161,6 +161,11 @@ purpose = "Faxaufträge des Moduls Dokumente senden und empfangene Faxe an desse
 [[exchange]]
 module = "homepage"
 purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) verschlüsselt als Anliegen übernehmen"
+
+# Aufgaben: Arbeitsplätze als Ziel einer Wiedervorlage; Zahl offener Wiedervorlagen je Tag und Ziel für „Mein Tag“ (nie Patientendaten).
+[[exchange]]
+module = "tasks"
+purpose = "Wiedervorlagen auch an einen Arbeitsplatz geben und in „Mein Tag“ des Moduls Aufgaben zählen"
 
 [backup]
 paths = ["/var/lib/praxisherz/telefon/anlage.json", "/var/lib/praxisherz/telefon/ami.json"]

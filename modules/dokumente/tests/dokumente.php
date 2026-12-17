@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use PraxisherzDokumente\{Akte, Benennung, Dokumente, Fhir, Foto, Ki, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, AufgabenModul, Benennung, Dokumente, Fhir, Foto, Ki, Speicher, Verarbeitung, Wissen};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -390,6 +390,22 @@ check(count($h) === 2 && $h[0]['stufe'] === 'err' && $h[0]['marke'] === '1 dring
 foreach ($h as $x) check(!preg_match('/Muster|Beispiel|Heim/u', $x['titel'] . $x['text'] . $x['marke']), 'Hinweise ohne Namen und Inhalte');
 check(Dokumente::hinweise(['eingang' => false, 'vidieren' => true], 'erika', '/dokumente')[0]['link'] === '/dokumente/aufgaben', 'Ärztin: nur die Aufgabe für alle');
 check(Dokumente::aufgabeErledigt((int)$a[0]['id'], true, 'Anna Muster') === $idFax && count(Dokumente::aufgabenOffen('anna')) === 1, 'Aufgabe erledigt');
+// Arbeitsplatz aus dem Modul Aufgaben als Ziel; Zahlen für „Mein Tag“ ohne Text oder Patient
+AufgabenModul::$austausch = "$dir/dokumente_tasks";
+wirft(fn() => Dokumente::aufgabeNeu($idFax, 'x', 'p:3', '', $anna, $personen), 'Platz ohne Modul Aufgaben');
+mkdir("$dir/dokumente_tasks", 0770);
+file_put_contents("$dir/dokumente_tasks/plaetze.json", json_encode(['format' => 1, 'plaetze' => [['id' => 3, 'name' => 'Anmeldung'], ['id' => 0, 'name' => 'falsch'], ['id' => 4, 'name' => '']]]));
+check(AufgabenModul::plaetze() === [3 => 'Anmeldung'], 'Arbeitsplätze geprüft');
+Dokumente::aufgabeNeu($idFax, 'Befund am Empfang ausdrucken', 'p:3', '', $anna, $personen);
+wirft(fn() => Dokumente::aufgabeNeu($idFax, 'x', 'p:9', '', $anna, $personen), 'unbekannter Platz');
+$pa = array_values(array_filter(Dokumente::aufgabenOffen('erika'), fn($x) => $x['fuer'] === 'p:3'));
+check(count($pa) === 1 && $pa[0]['fuer_name'] === 'Anmeldung', 'Aufgabe für einen Arbeitsplatz sehen alle');
+AufgabenModul::melden();
+$fa = (string)file_get_contents("$dir/dokumente_tasks/fuer-aufgaben.json");
+$ziele = array_column(json_decode($fa, true)['eintraege'], 'fuer');
+sort($ziele);
+check($ziele === ['', 'p:3'] && !preg_match('/Befund|Medikament|Heim|Muster/u', $fa), 'Zahlen für Aufgaben ohne Inhalte: ' . $fa);
+Dokumente::aufgabeLoeschen((int)$pa[0]['id']);
 Dokumente::aufgabeErledigt((int)$a[0]['id'], false, 'Anna Muster');
 Dokumente::aufgabeLoeschen((int)$a[0]['id']);
 check(count(Dokumente::aufgaben($idFax)) === 1, 'Aufgabe gelöscht');

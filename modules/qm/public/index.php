@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzQm\{Ansicht, Befragung, BefragungAnsicht, Dokumente, Gerueste, Import, Konflikt};
+use PraxisherzQm\{Ansicht, AufgabenModul, Befragung, BefragungAnsicht, Dokumente, Gerueste, Import, Konflikt};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -50,6 +50,7 @@ try {
     $r = ['lesen' => true, 'schreiben' => $recht('schreiben'), 'vidieren' => $recht('vidieren'), 'vorlegen' => $recht('vorlegen'), 'befragung' => $recht('befragung'), 'admin' => $k->istAdmin()];
     if (!$k->recht('lesen') && !$r['schreiben'] && !$r['vidieren'] && !$r['vorlegen'] && !$r['befragung']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
+    try { AufgabenModul::melden(); } catch (Throwable) { /* nur Zahlen für „Mein Tag“ in Aufgaben; nie die Seite stören */ }
     if ($wer['login'] === '') $k->verweigern();
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();

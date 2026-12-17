@@ -359,3 +359,29 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-klreihe .tf-griff { cursor: grab; color: #5c6e69; display: inline-flex; }
 .tf-klreihe .tf-klreihe-name { flex: 1; min-width: 0; }
 .tf-klreihe .tf-klreihe-zeit { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+/* Wiedervorlage (Entwurf B, Wahl des Nutzers 17.12.2026): geteilter Knopf, Auswahl unter dem Pfeil, Hinweis oben im Anliegen */
+.tf-wv { position: relative; display: inline-flex; align-items: stretch; }
+.tf-wv-form { margin: 0; display: inline-flex; }
+.tf-wv-haupt { border-radius: 10px 0 0 10px !important; margin: 0; }
+.tf-wv-mehr { display: inline-flex; }
+.tf-wv-mehr > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 0 10px 10px 0; border: 0; border-left: 1px solid #cad8d2; background: #eef4f1; width: 36px; height: auto; min-height: 38px; cursor: pointer; }
+.tf-wv-mehr > summary::-webkit-details-marker { display: none; }
+.tf-wv-mehr[open] > summary { background: #e5f3ed; }
+.tf-wv-pop { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: 360px; max-width: 90vw; background: #ffffff; border: 1px solid #cad8d2; border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .12); }
+.tf-wv-pop form { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.tf-wv-pop fieldset { border: 0; margin: 0; padding: 0; }
+.tf-wv-pop legend { font-size: 13px; font-weight: 600; color: #5c6e69; padding: 0; margin: 0 0 4px; }
+.tf-wvchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tf-wvchip { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; }
+.tf-wvchip > input[type="radio"] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.tf-wvchip > span { display: inline-block; padding: 6px 11px; border: 1px solid #cad8d2; border-radius: 999px; background: #ffffff; color: #12695d; font-size: 13px; font-weight: 600; }
+.tf-wvchip > input:checked + span { background: #12695d; border-color: #12695d; color: #ffffff; }
+.tf-wvchip > input:focus-visible + span { outline: 3px solid #12695d; outline-offset: 2px; }
+.tf-wvchip input[type="date"], .tf-wvchip select { margin: 0; padding: 5px 8px; font-size: 13px; width: auto; }
+.tf-wv-notiz { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #5c6e69; margin: 0; }
+.tf-wv-notiz input { margin: 0; }
+.tf-wv-klein { font-size: 12px; margin: 8px 0 0; }
+.tf-wv-hinweis { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #e6eefb; border: 1px solid #b7d3ef; color: #1f4f82; border-radius: 12px; padding: 9px 12px; margin: 0 0 12px; font-size: 14px; }
+.tf-wv-hinweis > span { flex: 1; min-width: 0; }
+.tf-wv-hinweis form { margin: 0; }
+.tf-wv-hinweis.dran { background: #fff8e6; border-color: #ecd28a; color: #6b4d00; }

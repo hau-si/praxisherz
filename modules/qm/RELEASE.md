@@ -1,5 +1,11 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.25
+
+- **„Mein Tag“ im Modul Aufgaben** zeigt je Person die Zahl der Dokumente zum Lesen mit Link in die Lesemappe (Wunsch des Nutzers 17.12.2026).
+  Übertragen werden nur Tag der Vorlage, Anmeldename und Zahl (Austauschordner `qm_tasks`), nie Titel.
+- Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.24
 
 - **Interne Namen umgezogen (Basis 0.22.0-beta.289):** Systembenutzer heißt jetzt `ph-qm` (vorher `ks-qm`), Datenordner `/var/lib/praxisherz/qm`, Dienste `praxisherz-qm-…`, Programm unter `/opt/praxisherz/qm`, Kopfzeilen und Umgebungswerte der Basis `X-Praxisherz-…`/`PRAXISHERZ_…`, Modulhilfe `PraxisherzModul` (core_api 8). Bestehende Installationen zieht der Installer der Basis um (`sudo bash installer/install.sh`); Daten und Einstellungen bleiben. Nur mit Tests geprüft, nicht auf der VM.

@@ -1,5 +1,17 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.131
+
+- **Wiedervorlage** (Wunsch des Nutzers 17.12.2026, Wahl: Entwurf B): Am Anliegen legt „Morgen wieder vorlegen“ es mit einem Klick auf den nächsten
+  Praxistag; geschlossene Tage, Feiertage und Wochenenden ohne Sprechzeiten (aus den Öffnungszeiten der Basis) werden übersprungen – ist morgen zu,
+  heißt der Knopf z. B. „Am Mi, 23.12. wieder vorlegen“. Der Pfeil daneben öffnet die Auswahl: nächster, übernächster Praxistag, nächste Woche oder
+  ein Datum; für alle, einen Arbeitsplatz aus dem Modul Aufgaben (z. B. Anmeldung), nur mich oder eine Person; dazu eine Notiz (verschlüsselt im
+  Verlauf). Bis zum Tag steht das Anliegen unter dem neuen Reiter „Später“, am Tag kommt es mit der Marke „Wiedervorlage“ oben in seinen Reiter zurück.
+  Oben im Anliegen steht, wann und für wen, mit „Aufheben“. Erledigen oder Löschen beendet die Wiedervorlage.
+- **In Aufgaben nur als Zahl** (Wunsch des Nutzers: nichts doppelt führen): „Mein Tag“ zeigt „Telefon: 3 Wiedervorlagen für Anmeldung“ mit Link
+  hierher; abgehakt wird hier. Übertragen werden nur Tag, Ziel und Zahl (Austauschordner `telefon_tasks`), nie Patientendaten.
+- Nur Tests und Vorschau (Chromium), nicht auf der VM.
+
 ## 0.1.0-beta.130
 
 - **Verlauf als eigene Fläche** (Wunsch des Nutzers 17.12.2026: Kommentare verschwanden unten in einem Reiter): Die Kommentare eines Anliegens stehen jetzt

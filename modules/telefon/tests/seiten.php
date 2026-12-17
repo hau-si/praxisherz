@@ -272,6 +272,17 @@ $o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutz
 check(str_contains($o, 'class="tf-verlauf"') && !str_contains($o, 'data-tab="kom"') && strpos($o, 'class="tf-verlauf"') < (strpos($o, 'data-tf-tabs') ?: PHP_INT_MAX), 'Verlauf als eigene Fläche vor den Reitern');
 check(str_contains($o, 'Kommentar gespeichert') && str_contains($o, 'Rezept liegt am Empfang') && str_contains($o, 'tf-dringend'), 'Kommentar und dringend');
 check(!str_contains((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/20261126_091400_000001.kommentare"), 'Empfang'), 'Kommentar verschlüsselt');
+// Wiedervorlage (Entwurf B): Knopf mit Auswahl, danach unter „Später“ mit Hinweis
+check(str_contains($o, 'class="secondary mit-icon tf-wv-haupt"') && str_contains($o, 'wieder vorlegen</button>') && str_contains($o, 'name="wann"') && str_contains($o, 'value="vorgang-wv"')
+    && !str_contains($o, 'Später<span'), 'Knopf „wieder vorlegen“ mit Auswahl; Reiter „Später“ erst mit Inhalt');
+$wvTag = date('Y-m-d', strtotime('+3 days'));
+$o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-wv', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'wann' => 'datum', 'datum' => $wvTag, 'notiz' => 'Mo nicht erreicht']);
+check(str_contains($o, 'Wiedervorlage ') && str_contains($o, 'unter „Später“') && str_contains($o, 'Später<span class="n">1</span>'), 'Wiedervorlage gesetzt');
+$o = aufruf($dir, '/telefon/vorgaenge?bereich=spaeter&id=20261126_091400_000001', 'vorgaenge');
+check(str_contains($o, 'class="tf-wv-hinweis"') && str_contains($o, 'für alle') && str_contains($o, 'value="vorgang-wv-weg"') && str_contains($o, 'Mo nicht erreicht'), 'Hinweis oben im Anliegen');
+check(str_contains(aufruf($dir, '/telefon/?id=20261126_091400_000001', 'vorgaenge'), 'class="tf-wv-hinweis"'), 'Verweis ohne Reiter findet das Anliegen unter „Später“');
+aufruf($dir, '/telefon/vorgaenge?bereich=spaeter', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-wv-weg', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
+check(!str_contains(aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge'), 'Später<span'), 'aufgehoben');
 aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
 check(is_file("$dir/daten/kienzlefon/vorgaenge/erledigt/20261126_091400_000001.kommentare") && is_file("$dir/daten/kienzlefon/vorgaenge/erledigt/20261126_091400_000001.stand.json"), 'Stand und Kommentare wandern mit');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge'), 'Rezept liegt am Empfang'), 'Kommentar im Reiter Erledigt');
@@ -439,7 +450,7 @@ $personen = ['PRAXISHERZ_PERSONEN' => rawurlencode(json_encode([['l' => 'admin',
 $arzt = ['PRAXISHERZ_BENUTZER' => 'drbeispiel'] + $personen;
 $id = '20261126_091400_000001';
 $o = aufruf($dir, '/telefon/', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
-check($rc === 0 && str_contains($o, 'Rücksprache mit Arzt') && str_contains($o, '<option value="drbeispiel" selected>Dr. med. Erika Beispiel</option>') && !str_contains($o, 'value="mfa2"'), 'Rücksprache: nur Ärzte zur Wahl');
+check($rc === 0 && str_contains($o, 'Rücksprache mit Arzt') && str_contains($o, '<option value="drbeispiel" selected>Dr. med. Erika Beispiel</option>') && preg_match('#<select name="an" required>(.*?)</select>#s', $o, $rsWahl) && !str_contains($rsWahl[1], 'value="mfa2"'), 'Rücksprache: nur Ärzte zur Wahl');
 check(str_contains($o, 'class="tf-patient"') && str_contains($o, 'Max Mustermann') && str_contains($o, 'data-pk-nummer="4711"') && str_contains($o, 'pk-marke pk-akte neutral buch') && !str_contains($o, 'Maria Mustermann') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
 check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', [], 0, $personen), 'class="tf-patient"'), 'Patientenkasten nur mit Recht patienten');
 $o = aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-ruecksprache', 'praxisherz-csrf' => $csrf, 'id' => $id, 'an' => 'mfa2', 'frage' => 'x'], 0, $personen);

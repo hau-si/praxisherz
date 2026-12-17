@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.373",
+    "punkte": [
+      {
+        "titel": "Anliegen wieder vorlegen",
+        "text": "Im Telefon legt „Morgen wieder vorlegen“ ein Anliegen mit einem Klick auf den nächsten Praxistag – geschlossene Tage und Wochenenden werden übersprungen. Über den Pfeil daneben wählen Sie den Tag und ob es für alle, einen Arbeitsplatz wie die Anmeldung oder eine Person ist.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Aus anderen Modulen in „Mein Tag“",
+        "text": "Unter Aufgaben → Start sehen Sie, wie viele Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und Dokumente zum Lesen im QM heute für Sie oder Ihren Arbeitsplatz anstehen – mit einem Klick dorthin. Erledigt wird dort.",
+        "link": "/tasks/",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.371",
     "punkte": [
       {

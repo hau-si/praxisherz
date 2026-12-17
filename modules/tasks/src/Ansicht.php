@@ -242,6 +242,15 @@ final class Ansicht {
         if ($stand['gesamt'] > 0) $o .= self::balken($stand['gesamt'] - $stand['offen'], $stand['gesamt']) . '<p class="muted tk-klein">' . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' Pflichtaufgaben für heute und diese Woche erledigt.</p>';
         $o .= '</section>';
 
+        // Aus anderen Modulen (nur Zahlen mit Link; abgehakt wird dort): Wiedervorlagen im Telefon, Aufgaben zu Dokumenten, QM-Lesepflichten
+        $andere = AndereModule::zeilen(self::$login, array_values(array_unique(array_filter(array_merge([(int)$pv['platz']], array_map('intval', $filter['plaetze']))))));
+        if ($andere) {
+            $o .= '<section class="card tk-andere"><h2>Aus anderen Modulen</h2><ul class="tk-andere-liste">';
+            foreach ($andere as $z) $o .= '<li><a href="' . tk_h($z['link']) . '"><strong>' . tk_h($z['titel']) . '</strong><span>' . tk_h($z['text']) . '</span><small class="muted">' . tk_h($z['fuer']) . '</small>'
+                . self::ico('weiter') . '</a></li>';
+            $o .= '</ul></section>';
+        }
+
         $pins = $pv['platz'] > 0 ? (Notizen::offen()[$pv['platz']] ?? []) : [];
         if ($pins) {
             $o .= '<section class="card tk-meinepins"><h2>Notizen an meinem Arbeitsplatz ' . self::tag((string)count($pins), 'warn') . ' <a class="tk-klein" href="' . tk_h(self::u('/team')) . '#pinnwand">zur Pinnwand</a></h2>';

@@ -517,6 +517,8 @@ class Ansicht {
     protected static function zeilenArt(array $v, string $ich): array {
         $st = $v['stand'];
         if (($v['ort'] ?? 'offen') !== 'offen') return ['grau', '', ($v['ort'] ?? '') === 'papierkorb' ? 'gelöscht' : 'erledigt'];
+        if (Wiedervorlage::spaeter($st)) return ['grau', '', Wiedervorlage::tagText((string)$st['wv']['tag'])];
+        if (Wiedervorlage::faellig($st) && !$st['dringend']) return ['blau', 'warn', 'Wiedervorlage'];
         if ($st['status'] === 'ruecksprache') return [$st['dringend'] ? 'rot' : 'blau', 'warn', 'bei ' . (string)($st['rs']['an_name'] ?? 'Arzt')];
         if ($st['dringend']) return ['rot', 'err', 'dringend'];
         if ($st['status'] === 'bearbeitung') {
@@ -543,6 +545,7 @@ class Ansicht {
         foreach (Vorgaenge::BEREICHE as $k => $titel) {
             if ($nur && $k !== 'ruecksprache') continue;
             $n = (int)($anzahl[$k] ?? 0);
+            if ($k === 'spaeter' && $n === 0 && $bereich !== 'spaeter') continue;
             // Papierkorb nur als Symbol, damit die Reiter in die Spalte passen.
             $o .= '<a class="vg-tab' . ($bereich === $k ? ' on' : '') . '" href="' . $b . '/?bereich=' . $k . '"' . ($bereich === $k ? ' aria-current="page"' : '')
                 . ($k === 'papierkorb' ? ' title="Papierkorb" aria-label="Papierkorb">' . self::sym('loeschen') . '' : '>' . $h($titel))
@@ -560,7 +563,7 @@ class Ansicht {
             $o .= '</div>';
         }
         $o .= '<div class="vg-liste" id="tf-liste">';
-        if (!$liste) $o .= '<p class="vg-leer">' . (['neu' => 'Keine neuen Anliegen.', 'bearbeitung' => 'Niemand bearbeitet gerade ein Anliegen.', 'ruecksprache' => 'Keine Anliegen zur Rücksprache.',
+        if (!$liste) $o .= '<p class="vg-leer">' . (['neu' => 'Keine neuen Anliegen.', 'bearbeitung' => 'Niemand bearbeitet gerade ein Anliegen.', 'ruecksprache' => 'Keine Anliegen zur Rücksprache.', 'spaeter' => 'Nichts auf Wiedervorlage.',
             'erledigt' => 'Keine erledigten Anliegen.', 'papierkorb' => 'Der Papierkorb ist leer.'][$bereich] ?? 'Keine Anliegen.') . '</p>';
         foreach ($liste as $v) {
             [$farbe, $marke, $text] = self::zeilenArt($v, (string)($c['ich'] ?? ''));
@@ -613,6 +616,50 @@ class Ansicht {
         return $o . '</aside>';
     }
 
+    /**
+     * Wiedervorlage (Entwurf B): großer Teil = ein Klick auf den nächsten Praxistag an das zuletzt gewählte Ziel, Pfeil = Auswahl (wann, für wen, Notiz).
+     * $wv: vorschlaege [{tag, text}], plaetze [{id, name}], wahl, personen [{login, name}], ich.
+     */
+    protected static function wvKnopf(array $wv, \Closure $formular): string {
+        $h = 'tf_h';
+        $vor = (array)($wv['vorschlaege'] ?? []);
+        if (!$vor) return '';
+        $wahl = (string)($wv['wahl'] ?? '');
+        $ziele = ['' => 'Alle'];
+        foreach ((array)($wv['plaetze'] ?? []) as $p) $ziele['p:' . (int)$p['id']] = (string)$p['name'];
+        $ziele['u:' . (string)($wv['ich'] ?? '')] = 'Nur ich';
+        if (!isset($ziele[$wahl])) $wahl = '';
+        $erster = (string)$vor[0]['tag'];
+        $o = '<div class="tf-wv">' . $formular('vorgang-wv', '<button class="secondary mit-icon tf-wv-haupt" type="submit" title="' . $h('Für: ' . $ziele[$wahl] . ' – Auswahl über den Pfeil') . '">'
+            . self::sym('kalender') . $h(Wiedervorlage::knopfText($erster)) . '</button>', 'tf-wv-form', ['tag' => $erster, 'fuer' => $wahl]);
+        $chips = '';
+        foreach ($vor as $i => $x) $chips .= '<label class="tf-wvchip"><input type="radio" name="wann" value="' . $h((string)$x['tag']) . '"' . ($i === 0 ? ' checked' : '') . '><span>' . $h((string)$x['text']) . '</span></label>';
+        $chips .= '<label class="tf-wvchip tf-wvchip-datum"><input type="radio" name="wann" value="datum"><span>Datum</span><input type="date" name="datum" min="' . $h(date('Y-m-d', strtotime(Wiedervorlage::heute() . ' +1 day'))) . '" aria-label="Datum der Wiedervorlage"></label>';
+        $fuer = '';
+        foreach ($ziele as $w => $text) $fuer .= '<label class="tf-wvchip"><input type="radio" name="fuer" value="' . $h($w) . '"' . ($w === $wahl ? ' checked' : '') . '><span>' . $h($text) . '</span></label>';
+        $personen = '';
+        foreach ((array)($wv['personen'] ?? []) as $p) if ((string)$p['login'] !== (string)($wv['ich'] ?? '')) $personen .= '<option value="' . $h((string)$p['login']) . '">' . $h((string)$p['name']) . '</option>';
+        if ($personen !== '') $fuer .= '<label class="tf-wvchip tf-wvchip-person"><input type="radio" name="fuer" value="person"><span>Person</span><select name="person" aria-label="Person">' . $personen . '</select></label>';
+        $o .= '<details class="tf-wv-mehr"><summary class="ib" title="Wann und für wen wählen" aria-label="Wiedervorlage: wann und für wen wählen">' . self::sym('runter') . '</summary><div class="tf-wv-pop">'
+            . $formular('vorgang-wv', '<fieldset><legend>Wann</legend><div class="tf-wvchips">' . $chips . '</div></fieldset>'
+                . '<fieldset><legend>Für</legend><div class="tf-wvchips">' . $fuer . '</div></fieldset>'
+                . '<label class="tf-wv-notiz">Notiz (freiwillig)<input type="text" name="notiz" maxlength="' . Wiedervorlage::NOTIZ_MAX . '" placeholder="z. B. Mo nicht erreicht, nochmal anrufen"></label>'
+                . '<button class="primary mit-icon" type="submit">' . self::sym('kalender') . 'Wieder vorlegen</button>', 'tf-wv-auswahl')
+            . '<p class="muted tf-wv-klein">Geschlossene Tage und Wochenenden ohne Sprechzeiten werden übersprungen. Bis zum Tag steht das Anliegen unter „Später“.</p></div></details></div>';
+        return $o;
+    }
+
+    /** Hinweis oben im Anliegen: wann, für wen, von wem; mit „Aufheben“. */
+    protected static function wvHinweis(array $wv, ?\Closure $formular): string {
+        $h = 'tf_h';
+        $tag = (string)$wv['tag'];
+        $dran = $tag <= Wiedervorlage::heute();
+        $text = $dran ? 'Wiedervorlage ' . ($tag === Wiedervorlage::heute() ? 'heute' : 'seit ' . Wiedervorlage::tagText($tag)) : 'Wiedervorlage ' . Wiedervorlage::tagText($tag);
+        return '<div class="tf-wv-hinweis' . ($dran ? ' dran' : '') . '">' . self::sym('kalender') . '<span><strong>' . $h($text) . '</strong>'
+            . ((string)($wv['fuer_name'] ?? '') !== '' ? ' · für ' . $h((string)$wv['fuer_name']) : ' · für alle') . ' <span class="muted">(von ' . $h((string)($wv['von_name'] ?? '')) . ')</span></span>'
+            . ($formular ? $formular('vorgang-wv-weg', '<button class="small secondary" type="submit">' . ($dran ? 'Wiedervorlage beenden' : 'Aufheben') . '</button>', 'tf-inline') : '') . '</div>';
+    }
+
     /** Mittlere Spalte der Startseite: ein Anliegen mit allen Knöpfen. */
     protected static function anliegen(array $v, string $bereich, array $c): string {
         $h = 'tf_h';
@@ -642,6 +689,7 @@ class Ansicht {
         if (($c['waehlen'] ?? false) && $rueckruf !== null && !$nur) $k .= $textKnopf('anrufen', '/anrufe', 'Zurückrufen', 'primary', ['nummer' => $rueckruf]);
         if ($offen && !$nur) {
             $k .= $textKnopf('vorgang-erledigt', 'haken', 'Erledigt', 'secondary');
+            if (is_array($c['wv'] ?? null)) $k .= self::wvKnopf((array)$c['wv'], $formular);
             $eigen = $st['status'] === 'bearbeitung' && $st['bearbeiter'] === $ich;
             if (!$eigen) $k .= $rund('vorgang-uebernehmen', 'person', $st['status'] === 'ruecksprache' ? 'Rücksprache zurückholen und selbst bearbeiten' : 'Übernehmen');
             $k .= $rund('vorgang-dringend', 'flagge', $st['dringend'] ? 'Nicht mehr dringend' : 'Als dringend markieren', $st['dringend'] ? 'haupt' : '', ['an' => $st['dringend'] ? '0' : '1']);
@@ -653,6 +701,7 @@ class Ansicht {
         $o = array_key_exists('patienten', $c) && $c['patienten'] !== null && !Vorgaenge::systemfehler($v) ? self::patientKasten($v, (array)$c['patienten'], (bool)($c['verzeichnis'] ?? false), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null,
             (bool)($c['darf_waehlen_patient'] ?? false), $formular) : '';
         $o .= '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header>' . $kopf . '<div class="tf-knoepfe">' . $k . '</div></header>';
+        if ($offen && is_array($st['wv'] ?? null)) $o .= self::wvHinweis($st['wv'], $nur ? null : $formular);
         // Stand: in Bearbeitung, zur Rücksprache, Antwort zurück
         if ($offen && $st['status'] === 'bearbeitung') {
             $o .= '<div class="tf-bearbeiter">In Bearbeitung von <strong>' . $h($st['name']) . '</strong> seit ' . $h(self::uhr($st['seit']))

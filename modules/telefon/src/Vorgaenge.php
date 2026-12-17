@@ -86,7 +86,7 @@ final class Vorgaenge {
      */
     private static function gesperrt(callable $tun): mixed { return Anlage::gesperrt('vorgaenge', $tun); }
 
-    public const BEREICHE = ['neu' => 'Neu', 'bearbeitung' => 'In Bearbeitung', 'ruecksprache' => 'Rücksprache', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
+    public const BEREICHE = ['neu' => 'Neu', 'bearbeitung' => 'In Bearbeitung', 'ruecksprache' => 'Rücksprache', 'spaeter' => 'Später', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
     /** Bereiche, die aus dem Bearbeitungsstand offener Anliegen kommen. */
     private const STATUS = ['neu', 'bearbeitung', 'ruecksprache'];
     private const ORTE = ['offen' => '', 'erledigt' => '/erledigt', 'papierkorb' => '/papierkorb'];
@@ -121,7 +121,32 @@ final class Vorgaenge {
         return ['status' => $status, 'rs' => $status === 'ruecksprache' ? $rs : null, 'antwort' => is_array($d['antwort'] ?? null) ? $d['antwort'] : null, 'bearbeiter' => (string)($d['bearbeiter'] ?? ''), 'name' => (string)($d['name'] ?? ''),
             'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1)),
             'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null, 'erledigt' => is_array($d['erledigt'] ?? null) ? $d['erledigt'] : null,
-            'patient' => is_array($d['patient'] ?? null) && is_string($d['patient']['n'] ?? null) ? $d['patient'] : null];
+            'patient' => is_array($d['patient'] ?? null) && is_string($d['patient']['n'] ?? null) ? $d['patient'] : null,
+            'wv' => is_array($d['wv'] ?? null) && is_string($d['wv']['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['wv']['tag']) ? $d['wv'] : null];
+    }
+
+    /** Wiedervorlage im Stand setzen oder (null) entfernen; liefert die vorige. Nur offene Anliegen. */
+    public static function wiedervorlageSetzen(string $id, ?array $wv): ?array {
+        return self::gesperrt(static function () use ($id, $wv): ?array {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen lassen sich wieder vorlegen.');
+            $s = self::stand($id, 'offen');
+            $alt = $s['wv'];
+            self::standSchreiben($id, 'offen', ['wv' => $wv] + $s);
+            Wiedervorlage::melden();
+            return $alt;
+        });
+    }
+
+    /** Alle offenen Wiedervorlagen (nur der Stand: tag, fuer …; ohne Patientendaten). @return list<array> */
+    public static function wiedervorlagen(): array {
+        $out = [];
+        foreach (glob(self::ordner() . '/*.stand.json') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.stand.json'));
+            if (!preg_match(self::ID, $id) || !is_file(self::pfad($id, 'offen'))) continue;
+            $wv = self::stand($id, 'offen')['wv'];
+            if ($wv !== null) $out[] = $wv;
+        }
+        return $out;
     }
 
     /**
@@ -255,24 +280,39 @@ final class Vorgaenge {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
             if (!preg_match(self::ID, $id) || is_link($f)) continue;
             $stand = self::stand($id, $ort);
-            if ($ort === 'offen' && in_array($bereich, self::STATUS, true) && $stand['status'] !== $bereich) continue;
-            $eintrag = ['id' => $id, 'zeit' => '', 'typ' => '', 'daten' => [], 'ort' => $ort, 'stand' => $stand, 'kommentare' => self::kommentare($k, $id, $ort),
-                'geaendert' => (int)filemtime($f)];
-            try {
-                $r = self::entschluesseln((string)file_get_contents($f, false, null, 0, self::MAX_DATEI), $geheim);
-                $p = self::nameTeilen(self::kiNamen(is_array($r['payload'] ?? null) ? $r['payload'] : [], $eintrag['kommentare']));
-                $out[] = ['zeit' => (string)($p['_kienzlefon']['erstellt_am'] ?? $r['received_at'] ?? ''), 'typ' => (string)($r['typ'] ?? ''), 'daten' => $p] + $eintrag;
-            } catch (\Throwable) {
-                error_log('telefon: Vorgang ' . $id . ' ließ sich nicht entschlüsseln.');
-                $out[] = ['fehler' => 'Ließ sich nicht entschlüsseln.'] + $eintrag;
-            }
+            // Wiedervorlage: bis zum Tag nur unter „Später“, danach wieder im Reiter ihres Bearbeitungsstands
+            $spaeter = $ort === 'offen' && Wiedervorlage::spaeter($stand);
+            if ($bereich === 'spaeter' ? !$spaeter : ($ort === 'offen' && in_array($bereich, self::STATUS, true) && ($spaeter || $stand['status'] !== $bereich))) continue;
+            $out[] = self::lesen($k, $id, $ort, $stand, $geheim, $f);
         }
         // Offene Anliegen: älteste zuerst (wer am längsten wartet, steht oben); Erledigte und Papierkorb: neueste zuerst. Dringende immer oben.
         $alter = fn($v) => ($t = strtotime((string)$v['zeit'])) !== false ? $t : $v['geaendert'];
         $aufsteigend = $ort === 'offen';
-        usort($out, fn($a, $b) => [$b['stand']['dringend'], $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
-            <=> [$a['stand']['dringend'], $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
+        $wv = fn($v) => $bereich === 'spaeter' ? (string)($v['stand']['wv']['tag'] ?? '') : '';
+        $dran = fn($v) => $ort === 'offen' && $bereich !== 'spaeter' && Wiedervorlage::faellig($v['stand']);
+        usort($out, fn($a, $b) => [$b['stand']['dringend'], $dran($b), $wv($a), $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
+            <=> [$a['stand']['dringend'], $dran($a), $wv($b), $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
         return $out;
+    }
+
+    private static function lesen(\PraxisherzModul $k, string $id, string $ort, array $stand, \OpenSSLAsymmetricKey $geheim, string $f): array {
+        $eintrag = ['id' => $id, 'zeit' => '', 'typ' => '', 'daten' => [], 'ort' => $ort, 'stand' => $stand, 'kommentare' => self::kommentare($k, $id, $ort),
+            'geaendert' => (int)filemtime($f)];
+        try {
+            $r = self::entschluesseln((string)file_get_contents($f, false, null, 0, self::MAX_DATEI), $geheim);
+            $p = self::nameTeilen(self::kiNamen(is_array($r['payload'] ?? null) ? $r['payload'] : [], $eintrag['kommentare']));
+            return ['zeit' => (string)($p['_kienzlefon']['erstellt_am'] ?? $r['received_at'] ?? ''), 'typ' => (string)($r['typ'] ?? ''), 'daten' => $p] + $eintrag;
+        } catch (\Throwable) {
+            error_log('telefon: Vorgang ' . $id . ' ließ sich nicht entschlüsseln.');
+            return ['fehler' => 'Ließ sich nicht entschlüsseln.'] + $eintrag;
+        }
+    }
+
+    /** Ein Anliegen (wie ein Eintrag von liste()), null wenn es es nicht gibt. */
+    public static function eins(\PraxisherzModul $k, string $id): ?array {
+        $ort = self::ort($id);
+        if ($ort === null) return null;
+        return self::lesen($k, $id, $ort, self::stand($id, $ort), self::geheimerSchluessel($k), self::pfad($id, $ort));
     }
 
     /** Systemfehler ohne Anruf (z. B. ein Dienst, der beim Start abstürzt)? Fehler zu einem Anruf tragen dessen Art in „ursprungstyp“. */
@@ -321,8 +361,11 @@ final class Vorgaenge {
     /** Anzahl je Bereich (ohne Schlüssel, nur aus dem Bearbeitungsstand). */
     public static function anzahl(): array {
         self::einsammeln();
-        $n = ['neu' => 0, 'bearbeitung' => 0, 'ruecksprache' => 0, 'erledigt' => count(glob(self::ordner() . '/erledigt/*.json.enc') ?: []), 'papierkorb' => count(glob(self::ordner() . '/papierkorb/*.json.enc') ?: [])];
-        foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) $n[self::stand(substr(basename($f), 0, -strlen('.json.enc')), 'offen')['status']]++;
+        $n = ['neu' => 0, 'bearbeitung' => 0, 'ruecksprache' => 0, 'spaeter' => 0, 'erledigt' => count(glob(self::ordner() . '/erledigt/*.json.enc') ?: []), 'papierkorb' => count(glob(self::ordner() . '/papierkorb/*.json.enc') ?: [])];
+        foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
+            $st = self::stand(substr(basename($f), 0, -strlen('.json.enc')), 'offen');
+            $n[Wiedervorlage::spaeter($st) ? 'spaeter' : $st['status']]++;
+        }
         return $n;
     }
 
@@ -371,6 +414,12 @@ final class Vorgaenge {
                 if (!is_file(self::pfad($id, $von, $e))) continue;
                 rename(self::pfad($id, $von, $e), self::pfad($id, $nach, $e));
                 touch(self::pfad($id, $nach, $e));   // Löschfrist (erledigt, Papierkorb) zählt ab jetzt
+            }
+            // Erledigt oder gelöscht: die Wiedervorlage endet
+            $s = self::stand($id, $nach);
+            if ($nach !== 'offen' && $s['wv'] !== null) {
+                self::standSchreiben($id, $nach, ['wv' => null] + $s);
+                Wiedervorlage::melden();
             }
         });
     }

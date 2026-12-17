@@ -37,7 +37,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   aus dem Pflegeheim, geänderter Medikamentenplan). Die KI schlägt nur vor; alles lässt sich ändern. Daraus entsteht ein einheitlicher Name nach den Benennungsregeln der Praxis (Einstellungen → Benennung: Muster, Kürzel je Art wie FA/KH/APH/PD, Abkürzungen wie „Reichenhall = REI“; die Anweisung an die KI lässt sich unter Einstellungen → KI ändern). Ohne Regeln: ein Name
   („Krankenhausbrief Klinikum Beispielstadt 08.12.2026“).
 - **Patient in T2med:** Suche mit Nachname, Vorname und Geburtsdatum; bei mehreren Treffern wählt die Anmeldung.
-- **Arbeiten am Dokument:** Aufgaben anlegen (für eine Person oder alle, mit Fälligkeit), Akte in T2med öffnen, einer Ärztin oder einem Arzt zur
+- **Arbeiten am Dokument:** Aufgaben anlegen (für eine Person, einen Arbeitsplatz aus dem Modul Aufgaben oder alle, mit Fälligkeit; „Mein Tag“ in Aufgaben zeigt ihre Zahl), Akte in T2med öffnen, einer Ärztin oder einem Arzt zur
   Ansicht schicken, erledigen, Papierkorb (7 Tage).
 - **Vidieren:** Vorgelegte Dokumente stehen unter „Zu vidieren“; Dringendes liegt dort von selbst zusätzlich, bis es ärztlich gesehen ist.
   Der Vermerk der Ärztin oder des Arztes geht zurück an die Anmeldung.

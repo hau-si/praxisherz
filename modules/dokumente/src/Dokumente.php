@@ -416,11 +416,11 @@ final class Dokumente {
     }
 
     /**
-     * Offene Aufgaben für $login (eigene und die für alle), mit dem Dokument; für die Übersicht und die Hinweise. Aufgaben mit Fälligkeit
+     * Offene Aufgaben für $login (eigene, die für alle und die für einen Arbeitsplatz), mit dem Dokument; für die Übersicht und die Hinweise. Aufgaben mit Fälligkeit
      * in der Zukunft sind noch nicht offen (z. B. „Kontrolle PSA in 6 Monaten“, Wunsch des Nutzers 16.12.2026), sondern erst ab dem Tag.
      */
     public static function aufgabenOffen(string $login, ?string $heute = null): array {
-        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ?)
+        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ? OR a.fuer LIKE 'p:%')
             AND (a.faellig = '' OR a.faellig <= ?) ORDER BY a.faellig = '', a.faellig, a.id");
         $s->execute([$login, $heute ?? date('Y-m-d')]);
         return $s->fetchAll();
@@ -428,7 +428,7 @@ final class Dokumente {
 
     /** Geplante Aufgaben für $login: Fälligkeit nach heute, frühere zuerst. */
     public static function aufgabenGeplant(string $login, ?string $heute = null): array {
-        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ?)
+        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ? OR a.fuer LIKE 'p:%')
             AND a.faellig > ? ORDER BY a.faellig, a.id");
         $s->execute([$login, $heute ?? date('Y-m-d')]);
         return $s->fetchAll();
@@ -464,7 +464,11 @@ final class Dokumente {
         $text = self::zeile($text, self::AUFGABE_MAX);
         if ($text === '') throw new \InvalidArgumentException('Bitte schreiben Sie, was zu tun ist.');
         $name = '';
-        if ($fuer !== '') {
+        if (preg_match('/^p:([0-9]{1,9})$/D', $fuer, $m)) {
+            // Arbeitsplatz aus dem Modul Aufgaben (z. B. Anmeldung): die Aufgabe sehen alle, in „Mein Tag“ zählt sie für diesen Platz
+            $name = AufgabenModul::plaetze()[(int)$m[1]] ?? '';
+            if ($name === '') throw new \InvalidArgumentException('Diesen Arbeitsplatz gibt es im Modul Aufgaben nicht (mehr).');
+        } elseif ($fuer !== '') {
             foreach ($personen as $p) if ($p['login'] === $fuer) $name = $p['name'];
             if ($name === '') throw new \InvalidArgumentException('Diese Person gibt es nicht (mehr).');
         }

@@ -1,5 +1,12 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.39
+
+- **Aufgabe zum Dokument auch für einen Arbeitsplatz** (z. B. Anmeldung, aus dem Modul Aufgaben; Wunsch des Nutzers 17.12.2026). Solche Aufgaben sehen alle.
+- **„Mein Tag“ im Modul Aufgaben** zeigt die Zahl offener Aufgaben zu Dokumenten („für Sie“, „für Anmeldung“, „für alle“) mit Link hierher;
+  erledigt wird weiter hier. Übertragen werden nur Tag, Ziel und Zahl (Austauschordner `dokumente_tasks`), nie Text, Absender oder Patient.
+- Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.38
 
 - **Gleiche Breite auf allen Seiten** (Meldung des Nutzers 17.12.2026: beim Wechsel zwischen Posteingang, Ausgang und „Zu vidieren“ springen Breite und Knöpfe

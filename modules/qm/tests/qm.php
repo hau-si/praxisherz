@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul qm: HTML-Reinigung, Word-Import, Ordner, Ablauf Entwurf → Prüfung → Vidieren → Vorlegen → Gelesen, Suche, Wiedervorlage. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzQm\{Docx, Dokumente, Gerueste, Html, Import, Speicher};
+use PraxisherzQm\{AufgabenModul, Docx, Dokumente, Gerueste, Html, Import, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): void { try { $f(); } catch (InvalidArgumentException) { return; } fwrite(STDERR, "FEHLER: $msg\n"); exit(1); }
@@ -77,6 +77,16 @@ check(Dokumente::vorlegen([$id], ['anna'], $personen, '2026-01-20', $arzt) === 0
 wirft(fn() => Dokumente::vorlegen([$id], [], $personen, '', $arzt), 'niemand gewählt');
 wirft(fn() => Dokumente::vorlegen([$id], ['anna'], $personen, '15.01.2026', $arzt), 'Frist im falschen Format');
 check(count(Dokumente::lesemappe('anna')) === 1 && Dokumente::offeneLesepflicht($id, 'anna') !== null, 'Lesemappe');
+// Zahl offener Lesepflichten je Person für „Mein Tag“ im Modul Aufgaben (nie Titel); ohne Ordner geschieht nichts
+AufgabenModul::$austausch = "$dir/qm_tasks";
+AufgabenModul::melden();
+check(!is_dir("$dir/qm_tasks"), 'ohne Modul Aufgaben kein Ordner');
+mkdir("$dir/qm_tasks", 0770);
+AufgabenModul::melden();
+$fa = (string)file_get_contents("$dir/qm_tasks/fuer-aufgaben.json");
+$fe = json_decode($fa, true)['eintraege'] ?? [];
+check(count($fe) === 2 && $fe[0]['fuer'] === 'u:anna' && $fe[0]['art'] === 'lesen' && $fe[0]['n'] === 1 && $fe[1]['fuer'] === 'u:ben' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fe[0]['ab']) === 1
+    && !str_contains($fa, (string)Dokumente::lesemappe('anna')[0]['titel']), 'Lesepflichten für Aufgaben: ' . $fa);
 Dokumente::gelesen($id, (int)$v1['id'], $anna, $t0 + 300);
 check(!Dokumente::lesemappe('anna') && (int)Dokumente::lesestand((int)$v1['id'])[1]['gelesen'] === $t0 + 300, 'gelesen bestätigt');
 wirft(fn() => Dokumente::gelesen($id, (int)$v1['id'], $anna), 'doppelt bestätigen');

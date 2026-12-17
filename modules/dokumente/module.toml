@@ -5,7 +5,7 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.38"
+version = "0.1.0-beta.39"
 core_api = "11"
 description = "Posteingang und Ausgang der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen, vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker (braucht das Modul Telefon); Dokumente verschlüsselt per E-Mail an Patienten."
 
@@ -117,6 +117,11 @@ purpose = "Faxe über die Telefonanlage senden und empfangene Faxe in den Postei
 [[exchange]]
 module = "personal"
 purpose = "Vorgelegte Dokumente abwesender Ärztinnen und Ärzte der Vertretung zeigen"
+
+# Aufgaben: Arbeitsplätze als Ziel einer Aufgabe zum Dokument; Zahlen offener Aufgaben für „Mein Tag“ (nie Inhalte).
+[[exchange]]
+module = "tasks"
+purpose = "Aufgaben zum Dokument auch an einen Arbeitsplatz geben und in „Mein Tag“ des Moduls Aufgaben zählen"
 
 [backup]
 paths = ["/var/lib/praxisherz/dokumente"]

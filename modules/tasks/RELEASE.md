@@ -1,5 +1,13 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.42
+
+- **„Aus anderen Modulen“ in „Mein Tag“** (Wunsch des Nutzers 17.12.2026: nichts doppelt führen): je Modul eine Zeile mit Zahl und Link –
+  Wiedervorlagen im Telefon, Aufgaben zu Dokumenten, Dokumente zum Lesen im QM –, für Sie, Ihren Arbeitsplatz von heute oder alle. Abgehakt wird
+  im jeweiligen Modul. Aufgaben gibt dafür seine Arbeitsplätze an Telefon und Dokumente (als Ziel einer Wiedervorlage bzw. Aufgabe).
+  Austauschordner `telefon_tasks`, `dokumente_tasks`, `qm_tasks`; nur Zahlen, nie Inhalte.
+- Nur Tests und Vorschau, nicht auf der VM.
+
 ## 0.1.0-beta.41
 
 - **Bereich je PC (Wunsch des Nutzers 16.12.2026 „ja, so bauen“):** Unter Einstellungen → Arbeitsplätze ordnet man am PC selbst zu: „Dieser PC (…) gehört zu: [Bereich]“
