@@ -269,7 +269,7 @@ class _Checker:
         api = self.pattern(t, 'core_api', 'module', API, '"1" (als Text)')
         if api is not None and api not in supported_api():
             self.error('module.core_api', f'Version {api} wird von dieser Basis nicht unterstützt '
-                                          f'(unterstützt: {", ".join(sorted(supported_api()))}).')
+                                          f'(unterstützt: {", ".join(sorted(supported_api(), key=int))}).')
         out['core_api'] = api
         out['description'] = self.text(t, 'description', 'module', required=False, limit=300)
         # Module, die vorher installiert sein müssen (z. B. Fax braucht Telefon); erst ab core_api 2.
@@ -765,4 +765,4 @@ def check_list(folders: list) -> dict:
             ports.append((mid, f))
     if errors:
         raise Invalid(errors)
-    return {'core_api': sorted(supported_api()), 'modules': manifests}
+    return {'core_api': sorted(supported_api(), key=int), 'modules': manifests}

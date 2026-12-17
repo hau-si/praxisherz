@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.355",
+    "punkte": [
+      {
+        "titel": "Dokumente verschlüsselt per E-Mail an Patienten",
+        "text": "Im Modul Dokumente können Sie unter „Ausgang“ ein Dokument per E-Mail an einen Patienten schicken: als ZIP-Datei oder PDF mit Passwort. Das Passwort geht danach per SMS an sein Handy oder ist sein Geburtsdatum (TTMMJJJJ). Drucken Sie dazu auf den Drucker „vPatient“, legen Sie die Datei in den Netzwerkordner „Patienten-Ausgang“ oder nehmen Sie ein Dokument aus dem Posteingang mit „An Patienten“.",
+        "link": "/dokumente/ausgang",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.354",
     "punkte": [
       {

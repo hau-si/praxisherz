@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.355
+
+- **E-Mails der Module mit Anhang** (für „E-Mail an Patienten“ im Modul Dokumente, Wunsch des Nutzers 17.12.2026): `PraxisherzModul::mailSenden($an, $betreff, $text, $anhang)`
+  nimmt eine Datei mit (PDF oder ZIP, höchstens `ANHANG_MAX` = 8 MB; Name, Art und Anfang der Datei werden geprüft). Die Modulhilfe legt sie als `<auftrag>.anhang`
+  neben den Auftrag, `nachrichten.py` prüft sie noch einmal (kein Verweis, Größe, `%PDF-`/`PK`) und hängt sie an die E-Mail (`verbindungen.send_mail(…, anhang)`);
+  liegengebliebene Anhänge ohne Auftrag löscht der Dienst nach einem Tag. **core_api 10** (Module mit 1–9 laufen weiter; die Liste der Fassungen ist jetzt nach Zahlen sortiert). Tests `test_ablage.Nachrichten.test_anhang`,
+  `tests/php/verbindungen.php`. Nicht mit echtem Mailversand und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.354
 
 - **Anmeldung in T2med mit der Karte freigeschaltet** (nach Bildern und Angaben des Nutzers 17.12.2026): Anmeldemaske und Hauptfenster heißen beide

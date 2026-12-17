@@ -170,6 +170,8 @@ $bereit = $k->nachrichtenBereit();                     // ['sms' => bool, 'mail'
 $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt zur Abholung bereit.');      // höchstens 320 Zeichen
 $job = $k->mailSenden(['empfang@example.org'], 'Neues Fax eingegangen', $text);       // 1–5 Adressen, nur Text
 $k->nachricht($job);                                    // ['stand' => 'wartet'|'gesendet'|'fehler'|'unbekannt', 'meldung' => …]
+// Ab core_api 10 (Basis 0.22.0-beta.355): eine Datei anhängen, PDF oder ZIP, höchstens PraxisherzModul::ANHANG_MAX (8 MB)
+$job = $k->mailSenden('patient@example.org', 'Ihr Dokument', $text, ['name' => 'Befund.zip', 'typ' => 'application/zip', 'daten' => $zip]);
 // Ab Basis 0.22.0-beta.109: letzte Benachrichtigung eines Zwecks merken und anzeigen (Datei im eigenen Datenordner)
 $k->nachrichtMerken($daten . '/melden-letzte.json', $job);            // oder ('', 'Grund'), wenn schon das Ablegen scheiterte
 $k->nachrichtGemerkt($daten . '/melden-letzte.json');                 // wie nachricht() plus 'zeit'; null = noch keine
@@ -181,7 +183,10 @@ die Google-Anmeldung der Basis abgelaufen ist. Die Basis selbst zeigt einen Fehl
 und im Einrichtungs-Überblick (`/var/lib/praxisherz/nachrichten/stand.json`). Ein Auftrag, der länger als zwei Minuten liegt, meldet
 `wartet` mit dem Hinweis, dass der Versand gerade scheitert.
 
-Texte so knapp wie möglich und **ohne Befunde, Diagnosen oder Anhänge**; SMS und E-Mail sind nicht Ende-zu-Ende verschlüsselt.
+Texte so knapp wie möglich und **ohne Befunde oder Diagnosen**; SMS und E-Mail sind nicht Ende-zu-Ende verschlüsselt. Dokumente für
+Patienten gehen nur **verschlüsselt** als Anhang (ZIP mit AES-256 oder PDF mit Passwort), das Passwort auf einem zweiten Weg (SMS) oder als
+Geburtsdatum (so im Modul Dokumente). Im Ausgang liegt der Anhang als `<auftrag>.anhang` neben `<auftrag>.json` (zuerst der Anhang, dann der
+Auftrag); der Dienst löscht beide nach dem Versand oder Fehlschlag, verwaiste Anhänge nach einem Tag.
 Eigene Dienste des Moduls, die Nachrichten ablegen, tragen `-/var/spool/praxisherz/nachrichten/<id>` in `ReadWritePaths` ein.
 
 ## Beiträge im Google-Unternehmensprofil (seit Basis 0.22.0-beta.241)

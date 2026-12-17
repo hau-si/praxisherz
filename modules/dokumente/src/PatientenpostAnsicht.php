@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+
+namespace PraxisherzDokumente;
+
+/**
+ * Rechte Spalte des Ausgangs für den Weg „E-Mail an Patienten“ (Entwurf A, Wahl des Nutzers 17.12.2026): oben der Umschalter Fax | E-Mail,
+ * darunter Patientenkarte (Telefonbuch-Suche oder von Hand), E-Mail, Handy, Passwortweg, Anhang und Senden.
+ */
+final class PatientenpostAnsicht {
+    private static function patientKarte(array $f, string $mehr = ''): string {
+        $p = Patientenpost::patient($f);
+        $info = implode(' · ', array_filter([$p['geburtsdatum'] !== '' ? 'geb. ' . Dokumente::datumText($p['geburtsdatum']) : '', $p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']));
+        return \PraxisherzModul::patientKarte(['name' => Patientenpost::patientName($p), 'info' => $info, 'quelle' => $p['quelle'] === 'telefonbuch' ? 'telefonbuch' : 'hand',
+            'akte' => $p['nummer'] !== '', 'nummer' => $p['nummer'], 'modul' => 'dokumente', 'csrf' => self::csrf(),
+            'etikett' => ['telefonbuch' => 'Telefonbuch', 'dokument' => 'Aus dem Dokument'][$p['quelle']] ?? 'Von Hand'], $mehr);
+    }
+
+    private static function csrf(): string { return dk_modul()->csrf(); }
+
+    /** Patient wählen: Suche im Telefonbuch (dokumente.js, gleiche Bausteine wie im Posteingang), sonst von Hand. */
+    private static function patientForm(array $f, bool $auf): string {
+        $p = Patientenpost::patient($f);
+        $id = (int)$f['id'];
+        return '<section class="dk-pkform" data-dk-pkform' . ($auf ? '' : ' hidden') . '><h3>' . ($p['nachname'] === '' ? 'Patient eintragen' : 'Patient ändern') . '</h3>'
+            . '<div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Im Telefonbuch suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h(trim($p['nachname'] . ' ' . $p['vorname'])) . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
+            . '<p class="dk-klein" data-dk-pstand aria-live="polite"></p><button type="button" class="dk-link" data-dk-phand>Von Hand eintragen</button></div>'
+            . Ansicht::form('pp-patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle><div data-dk-phandfelder><div class="dk-zwei">'
+                . Ansicht::feld('Nachname', 'nachname', $p['nachname'], 'maxlength="80" required') . Ansicht::feld('Vorname', 'vorname', $p['vorname'], 'maxlength="80"')
+                . Ansicht::feld('Geburtsdatum', 'geburtsdatum', Dokumente::datumText($p['geburtsdatum']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"')
+                . Ansicht::feld('Patientennummer', 'nummer', $p['nummer'], 'maxlength="12" inputmode="numeric"') . '</div><button class="button secondary">Übernehmen</button></div>') . '</section>';
+    }
+
+    private static function wahl(string $name, array $werte, string $an): string {
+        $o = '<div class="dk-wahl" role="radiogroup">';
+        foreach ($werte as $w => $text) $o .= '<label class="dk-haken"><input type="radio" name="' . $name . '" value="' . dk_h($w) . '"' . ($w === $an ? ' checked' : '') . '> ' . dk_h($text) . '</label>';
+        return $o . '</div>';
+    }
+
+    public static function rechts(array $f, \PraxisherzModul $k, string $umschalter): string {
+        $id = (int)$f['id'];
+        $status = (string)$f['status'];
+        $d = Patientenpost::daten($f);
+        $p = Patientenpost::patient($f);
+        if ($status === 'entwurf') {
+            $mehr = '<button type="button" class="button secondary mit-icon" data-dk-pkauf aria-expanded="' . ($p['nachname'] === '' ? 'true' : 'false') . '">' . Ansicht::ico('bearbeiten') . ($p['nachname'] === '' ? 'Patient eintragen' : 'Patient ändern') . '</button>';
+            $o = '<section class="card dk-karte dk-pp">' . $umschalter . ($p['nachname'] !== '' ? self::patientKarte($f, $mehr) : '<p class="muted">Noch kein Patient. ' . $mehr . '</p>')
+                . self::patientForm($f, $p['nachname'] === '');
+            $bereit = $k->nachrichtenBereit();
+            if (!$bereit['mail']) $o .= '<p class="error">E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen). Ohne sie lässt sich nichts senden.</p>';
+            $passwort = $d['passwort'] !== '' ? $d['passwort'] : ($bereit['sms'] ? 'sms' : 'geb');
+            $o .= Ansicht::form('pp-senden', $id, Ansicht::feld('E-Mail', 'email', $d['email'], 'type="email" maxlength="254" autocomplete="off" placeholder="name@example.org"')
+                . Ansicht::feld('Handy (für das Passwort per SMS)', 'handy', $d['handy'], 'type="tel" maxlength="40" autocomplete="off" placeholder="0170 1234567"')
+                . '<fieldset class="dk-fs"><legend>Passwort</legend>' . self::wahl('passwort', Patientenpost::PASSWORT, $passwort) . '</fieldset>'
+                . '<fieldset class="dk-fs"><legend>Anhang</legend>' . self::wahl('form', Patientenpost::FORM, $d['form'] !== '' ? $d['form'] : 'zip') . '</fieldset>'
+                 . '<button class="button primary mit-icon"' . ($bereit['mail'] && $p['nachname'] !== '' ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Per E-Mail senden</button>'
+                . '<p class="dk-klein">Betreff und Text nennen weder Titel noch Inhalt des Dokuments; die Datei heißt „Dokument ' . date('d.m.Y') . '“.</p>', 'dk-faxform')
+                . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
+                . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';
+            return $o;
+        }
+        $wie = ($d['form'] === 'pdf' ? 'PDF mit Passwort' : 'ZIP mit Passwort') . ', ' . ($d['passwort'] === 'geb' ? 'Passwort = Geburtsdatum' : 'Passwort per SMS');
+        $o = '<section class="card dk-karte"><h3>E-Mail an</h3>' . self::patientKarte($f) . '<dl class="dk-dl"><dt>E-Mail</dt><dd>' . dk_h($d['an'] !== '' ? $d['an'] : $d['email']) . '</dd>'
+            . ($d['passwort'] !== 'geb' ? '<dt>Handy</dt><dd>' . dk_h($d['handy']) . '</dd>' : '') . '<dt>Versand</dt><dd>' . dk_h($wie) . '</dd></dl></section>';
+        if ($status === 'wartet') {
+            return $o . '<div class="dk-vorlage" role="status"><strong>' . dk_h(FaxAnsicht::STAND[$f['stand']] ?? 'Unterwegs') . '</strong><p class="dk-klein">Seit ' . dk_h(Ansicht::zeit((int)$f['auftrag_zeit']))
+                . '. Die Seite aktualisiert sich von selbst.</p></div>';
+        }
+        if ($status === 'gesendet') $o .= '<div class="dk-vidiert"><strong>' . Ansicht::ico('haken') . 'Gesendet</strong><p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig']))
+            . ($d['passwort'] === 'geb' ? ' · Passwort: Geburtsdatum' : ' · Passwort per SMS verschickt') . '</p></div>';
+        else $o .= '<div class="dk-dringend" role="alert"><strong>' . Ansicht::ico('warnung') . 'Nicht gesendet</strong><p>' . dk_h((string)$f['fehlertext']) . '</p><p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig'])) . '</p></div>';
+        $o .= '<div class="dk-reihe">';
+        if (is_file(Faxen::pfad($f))) $o .= Ansicht::form('pp-nochmal', $id, '<button class="button ' . ($status === 'gesendet' ? 'secondary' : 'primary') . ' mit-icon"' . ($status === 'gesendet' ? ' data-frage="Noch einmal senden?"' : '') . '>'
+            . Ansicht::ico('senden') . ($status === 'gesendet' ? 'Noch einmal senden' : 'Erneut senden') . '</button>');
+        return $o . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Löschen" aria-label="Löschen" data-loeschen="Eintrag löschen?">' . Ansicht::ico('loeschen') . '</button>') . '</div>';
+    }
+}

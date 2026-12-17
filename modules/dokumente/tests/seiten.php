@@ -9,7 +9,8 @@ $dir = sys_get_temp_dir() . '/dokumente-seiten-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'austausch'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
-file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['ki' => ['ausgang' => "$dir/ki", 'anbieter' => [
+@mkdir("$dir/nachrichten", 0700);
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'mail' => true, 'sms' => true], 'ki' => ['ausgang' => "$dir/ki", 'anbieter' => [
     ['id' => 'a1b2c3d4', 'name' => 'KI-Server im Keller', 'art' => 'lokal', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bereit' => true],
     ['id' => '0b0b0b0b', 'name' => 'IONOS', 'art' => 'ionos', 'extern' => true, 'modell' => 'meta-llama/Llama-3.3-70B-Instruct', 'modell_ton' => '', 'bereit' => true]]]]));
 const CSRF = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -261,6 +262,25 @@ $s = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($s, 'Als Fax</button>'), 'Knopf „Als Fax senden“ am Dokument');
 $o = ort(aktion($dir, 'anna', ['aktion' => 'fax-entwurf', 'id' => '1']));
 check(str_contains($o, '/dokumente/ausgang?id=2&ok=fax-entwurf') && str_contains(aufruf($dir, $o, 'anna'), 'Aus dem Posteingang'), 'Dokument aus dem Posteingang als Fax-Entwurf');
+// E-Mail an Patienten (Entwurf A): Umschalter, Patient, Senden
+check(str_contains($s, 'An Patienten</button>') && str_contains($s, 'name="weg" value="mail"'), 'Knopf „An Patienten“ am Dokument');
+$s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
+check(str_contains($s, 'class="dk-weg"') && str_contains($s, 'E-Mail an Patienten') && str_contains($s, 'name="empf[0][name]"'), 'Umschalter über dem Fax-Formular');
+check(str_ends_with(ort(aktion($dir, 'anna', ['aktion' => 'pp-weg', 'id' => '2', 'weg' => 'mail'])), '/dokumente/ausgang?id=2'), 'auf E-Mail umgeschaltet');
+$s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
+check(str_contains($s, 'value="pp-patient"') && str_contains($s, 'data-dk-psuche') && str_contains($s, 'value="pp-senden"') && str_contains($s, 'name="passwort" value="sms" checked') && str_contains($s, 'name="form" value="zip" checked')
+    && !str_contains($s, 'name="empf[0][name]"') && str_contains($s, 'Noch kein Patient') && !str_contains($s, 'Kasse'), 'E-Mail-Formular ohne Patient');
+check(preg_match('/style="|onclick=|<style/i', $s) === 0, 'E-Mail-Formular ohne Inline-Stile');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-patient', 'id' => '2', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '12345', 'quelle' => 'telefonbuch'])), 'ausgang?id=2'), 'Patient gewählt');
+$s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
+check(str_contains($s, 'Max Mustermann') && str_contains($s, 'Patient ändern'), 'Patientenkarte');
+check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max@example.org'])), 'fehler='), 'Senden nur mit Recht');
+$o = ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max.mustermann@example.org', 'handy' => '0170 1234567', 'passwort' => 'sms', 'form' => 'zip']));
+check(str_contains($o, 'ok=pp-gesendet') && count(glob("$dir/nachrichten/*.json")) === 1 && count(glob("$dir/nachrichten/*.anhang")) === 1, 'E-Mail mit Anhang im Nachrichten-Ausgang: ' . $o);
+$s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
+check(str_contains($s, 'E-Mail wird verschickt') && str_contains($s, 'max.mustermann@example.org') && str_contains($s, 'ZIP mit Passwort, Passwort per SMS'), 'unterwegs');
+$s = aufruf($dir, '/dokumente/ausgang', 'anna');
+check(str_contains($s, 'E-Mail</span>'), 'Marke „E-Mail“ in der Liste');
 // Einstellungen
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'id="fax"') && str_contains($s, 'name="drucker[0][name]" value="vFax"') && str_contains($s, 'Telefonanlage verbunden') && str_contains($s, 'name="fax_ausland"'), 'Einstellungen: Fax');

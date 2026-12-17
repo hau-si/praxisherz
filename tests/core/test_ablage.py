@@ -745,6 +745,43 @@ class Nachrichten(Verbindungen):
             r = self.na.abarbeiten(send=lambda cfg, job: None)
         self.assertEqual((r['gesendet'], r['wartet']), (self.na.GRENZE['sms'], 1))
 
+    def test_anhang(self):
+        """E-Mail mit Anhang (core_api 10): <auftrag>.anhang wird gelesen, geprüft, angehängt und mit dem Auftrag gelöscht."""
+        gesendet = []
+        zip_daten = b'PK\x03\x04' + b'x' * 100
+        self.auftrag('20261217-0900-zip1', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'Ihr Dokument', 'text': 'Im Anhang.',
+                                           'anhang': {'name': 'Laborbefund 2026-12-17.zip', 'typ': 'application/zip'}})
+        (self.aus / '20261217-0900-zip1.anhang').write_bytes(zip_daten)
+        self.auftrag('20261217-0900-fehlt', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'x', 'text': 'x', 'anhang': {'name': 'a.pdf', 'typ': 'application/pdf'}})
+        self.auftrag('20261217-0900-falsch', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'x', 'text': 'x', 'anhang': {'name': 'a.pdf', 'typ': 'application/pdf'}})
+        (self.aus / '20261217-0900-falsch.anhang').write_bytes(zip_daten)            # ZIP-Inhalt als PDF angegeben
+        self.auftrag('20261217-0900-name', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'x', 'text': 'x', 'anhang': {'name': '../a.zip', 'typ': 'application/zip'}})
+        self.auftrag('20261217-0900-exe', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'x', 'text': 'x', 'anhang': {'name': 'a.exe', 'typ': 'application/x-msdownload'}})
+        (self.aus / '20261217-0900-waise.anhang').write_bytes(zip_daten)             # Anhang ohne Auftrag
+        alt = time.time() - 2 * 86400
+        os.utime(self.aus / '20261217-0900-waise.anhang', (alt, alt))
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = self.na.abarbeiten(send=lambda cfg, job: gesendet.append(job))
+        self.assertEqual((r['gesendet'], r['fehler']), (1, 4))
+        self.assertEqual(gesendet[0]['anhang'], {'name': 'Laborbefund 2026-12-17.zip', 'typ': 'application/zip', 'daten': zip_daten})
+        self.assertEqual(self.ergebnis('20261217-0900-fehlt')['meldung'], 'Anhang fehlt.')
+        self.assertIn('passt nicht', self.ergebnis('20261217-0900-falsch')['meldung'])
+        self.assertIn('Dateiname', self.ergebnis('20261217-0900-name')['meldung'])
+        self.assertIn('PDF oder ZIP', self.ergebnis('20261217-0900-exe')['meldung'])
+        self.assertEqual(list(self.aus.glob('*.anhang')), [], 'Anhänge gehen mit dem Auftrag, verwaiste nach einem Tag')
+        # zu groß
+        self.auftrag('20261217-0900-gross', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'x', 'text': 'x', 'anhang': {'name': 'a.zip', 'typ': 'application/zip'}})
+        (self.aus / '20261217-0900-gross.anhang').write_bytes(b'PK\x03\x04' + b'0' * self.na.MAX_ANHANG)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.na.abarbeiten(send=lambda cfg, job: gesendet.append(job))
+        self.assertIn('zu groß', self.ergebnis('20261217-0900-gross')['meldung'])
+        # Aufbau der Nachricht über SMTP (ohne Netz): Anhang mit Dateiname und Art
+        nachrichten = []
+        with mock.patch.object(self.vb, '_smtp', lambda c, f: f(mock.Mock(send_message=nachrichten.append))):
+            self.vb.send_mail(self.MAIL, ['patient@example.org'], 'Ihr Dokument', 'Text', {'name': 'Befund.zip', 'typ': 'application/zip', 'daten': zip_daten})
+        teile = [x for x in nachrichten[0].iter_attachments()]
+        self.assertEqual((len(teile), teile[0].get_filename(), teile[0].get_content_type(), teile[0].get_content()), (1, 'Befund.zip', 'application/zip', zip_daten))
+
     def test_stand_fuer_die_basis(self):
         """Ein Fehlschlag steht sofort (beim ersten Versuch) in stand.json, ohne Empfänger; ein Erfolg hebt ihn wieder auf."""
         def abgelaufen(cfg, job):
