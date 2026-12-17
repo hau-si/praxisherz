@@ -415,15 +415,52 @@ final class Dokumente {
         return $s->fetchAll();
     }
 
-    /** Offene Aufgaben für $login (eigene und die für alle), mit dem Dokument; für die Übersicht und die Hinweise. */
-    public static function aufgabenOffen(string $login): array {
-        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ?) ORDER BY a.faellig = '', a.faellig, a.id");
-        $s->execute([$login]);
+    /**
+     * Offene Aufgaben für $login (eigene und die für alle), mit dem Dokument; für die Übersicht und die Hinweise. Aufgaben mit Fälligkeit
+     * in der Zukunft sind noch nicht offen (z. B. „Kontrolle PSA in 6 Monaten“, Wunsch des Nutzers 16.12.2026), sondern erst ab dem Tag.
+     */
+    public static function aufgabenOffen(string $login, ?string $heute = null): array {
+        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ?)
+            AND (a.faellig = '' OR a.faellig <= ?) ORDER BY a.faellig = '', a.faellig, a.id");
+        $s->execute([$login, $heute ?? date('Y-m-d')]);
         return $s->fetchAll();
     }
 
-    public static function aufgabeNeu(int $id, string $text, string $fuer, string $faellig, array $wer, array $personen): void {
-        if (!self::eins($id)) throw new \InvalidArgumentException('Dokument nicht gefunden.');
+    /** Geplante Aufgaben für $login: Fälligkeit nach heute, frühere zuerst. */
+    public static function aufgabenGeplant(string $login, ?string $heute = null): array {
+        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ?)
+            AND a.faellig > ? ORDER BY a.faellig, a.id");
+        $s->execute([$login, $heute ?? date('Y-m-d')]);
+        return $s->fetchAll();
+    }
+
+    /**
+     * Fälligkeit aus dem Text einer Aufgabe: „in 6 Monaten“, „nach 3 Wochen“, „in einem Jahr“, „in einem halben Jahr“, „in 3–6 Monaten“
+     * (der frühere Zeitpunkt), gerechnet ab $ab (Datum des Briefs). '' = keine Zeitangabe im Text.
+     */
+    public static function faelligAus(string $text, string $ab): string {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $ab)) return '';
+        $t = mb_strtolower($text);
+        $zahl = '(\d{1,3}|eine[mnr]?|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|achtzehn|vierundzwanzig)';
+        $worte = ['ein' => 1, 'eine' => 1, 'einem' => 1, 'einen' => 1, 'einer' => 1, 'zwei' => 2, 'drei' => 3, 'vier' => 4, 'fünf' => 5, 'sechs' => 6, 'sieben' => 7, 'acht' => 8,
+            'neun' => 9, 'zehn' => 10, 'elf' => 11, 'zwölf' => 12, 'achtzehn' => 18, 'vierundzwanzig' => 24];
+        $wert = static fn(string $w): int => ctype_digit($w) ? (int)$w : ($worte[$w] ?? 0);
+        if (preg_match('/\b(?:in|nach|binnen|innerhalb von)\s+(?:ca\.\s*|etwa\s+|circa\s+)?(?:einem\s+)?halben\s+jahr/u', $t)) {
+            $menge = 6; $einheit = 'month';
+        } elseif (preg_match('/\b(?:in|nach|binnen|innerhalb von)\s+(?:ca\.\s*|etwa\s+|circa\s+)?' . $zahl . '(?:\s*(?:-|–|bis)\s*' . $zahl . ')?\s+(tag|tagen|woche|wochen|monat|monaten|jahr|jahren)\b/u', $t, $m)) {
+            $menge = $wert($m[1]);
+            $einheit = ['tag' => 'day', 'woc' => 'week', 'mon' => 'month', 'jah' => 'year'][mb_substr($m[3], 0, 3)];
+        } else {
+            return '';
+        }
+        if ($menge < 1 || $menge > 120) return '';
+        $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $ab);
+        return $d ? $d->modify('+' . $menge . ' ' . $einheit)->format('Y-m-d') : '';
+    }
+
+    /** Legt die Aufgabe an; liefert die Fälligkeit (ohne Angabe aus dem Text ab dem Datum des Briefs, sonst ab Eingang). */
+    public static function aufgabeNeu(int $id, string $text, string $fuer, string $faellig, array $wer, array $personen): string {
+        $d = self::eins($id) ?: throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $text = self::zeile($text, self::AUFGABE_MAX);
         if ($text === '') throw new \InvalidArgumentException('Bitte schreiben Sie, was zu tun ist.');
         $name = '';
@@ -432,10 +469,15 @@ final class Dokumente {
             if ($name === '') throw new \InvalidArgumentException('Diese Person gibt es nicht (mehr).');
         }
         if ($faellig !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $faellig)) throw new \InvalidArgumentException('Fälligkeit bitte als Datum wählen.');
+        if ($faellig === '') {
+            $ab = preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$d['datum']) && $d['datum'] <= date('Y-m-d') ? (string)$d['datum'] : date('Y-m-d', (int)$d['eingang']);
+            $faellig = self::faelligAus($text, $ab);
+        }
         Speicher::pdo()->prepare('INSERT INTO aufgaben (dokument, text, fuer, fuer_name, faellig, erstellt, von) VALUES (?, ?, ?, ?, ?, ?, ?)')
             ->execute([$id, $text, $fuer, $name, $faellig, time(), mb_substr($wer['name'], 0, 80)]);
-        self::vermerken($id, $wer['name'], 'Aufgabe angelegt');
+        self::vermerken($id, $wer['name'], $faellig > date('Y-m-d') ? 'Aufgabe angelegt, offen ab ' . self::datumText($faellig) : 'Aufgabe angelegt');
         Speicher::pdo()->prepare('UPDATE dokumente SET geaendert = ? WHERE id = ?')->execute([time(), $id]);
+        return $faellig;
     }
 
     public static function aufgabeErledigt(int $aufgabe, bool $erledigt, string $wer): int {

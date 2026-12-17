@@ -224,10 +224,15 @@ def wann(tag: date, bezug: date) -> str:
     return s if (tag - bezug).days < 7 else f'{s}, den {tag.day}. {MONATE[tag.month - 1]},'
 
 
+def plz_sprechen(text: str) -> str:
+    """Postleitzahl Ziffer für Ziffer („8 3 4 1 1 Beispielstadt“), sonst liest die Sprachausgabe „dreiundachtzigtausend…“ (Meldung des Nutzers 16.12.2026)."""
+    return re.sub(r'(?<!\d)(\d{5})(?!\d)', lambda m: ' '.join(m.group(1)), text)
+
+
 def _praxis_text(x: dict, mit_ort: bool) -> str:
     teile = [str(x.get('name') or '').strip()]
     if mit_ort:
-        teile += [str(x.get(k) or '').strip() for k in ('strasse', 'ort')]
+        teile += [str(x.get('strasse') or '').strip(), plz_sprechen(str(x.get('ort') or '').strip())]
     s = ', '.join(t for t in teile if t)
     if str(x.get('telefon') or '').strip():
         s += f', Telefon {nummer_sprechen(x["telefon"])}'
