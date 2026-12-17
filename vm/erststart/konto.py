@@ -70,8 +70,9 @@ def pruefen(ziel: Path = ABLAGE, hinweis: Path = HINWEIS, lauf=subprocess.run) -
 
 
 def hinweis_text(passwort: str) -> str:
-    return (f'Wartungszugang (Ubuntu, hier oder per SSH): Benutzer {KONTO}, Passwort  {passwort}\n'
-            'Es steht auch auf dem Schlüsselblatt der Sicherung. Dieser Hinweis verschwindet, sobald das Schlüsselblatt als gedruckt bestätigt ist.\n\n')
+    # Zeilen unter 80 Zeichen (Konsole der VM, Meldung des Nutzers 17.12.2026); die Browser-Adresse steht danach ganz unten (praxisherz.issue).
+    return (f'Wartung (Konsole/SSH): Benutzer {KONTO}, Passwort {passwort}\n'
+            '(steht auch auf dem Schlüsselblatt; verschwindet nach „gedruckt“)\n\n')
 
 
 def hinweis_schreiben(passwort: str, ziel: Path = HINWEIS) -> None:
