@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.377
+
+- **Vertretungsanfrage mit Antwortseite** (Wunsch des Nutzers 17.12.2026: Rückmeldung automatisch in den Urlaub): Ist das Modul Fragebogen
+  (ab beta.77) installiert, gibt die Basis E-Mail-Anfragen als Auftrag über das Paket `zeiten` (`anfragen`, `Vertretungsanfrage::auftrag|fuerPaket`)
+  an den Fragebogen; der verschickt das Anschreiben im Ton der Praxis mit Link zu einer Antwortseite im Briefkasten (ohne Geburtsdatum, je Urlaub
+  ganz / an einzelnen Tagen / leider nicht, Notiz, Name). Stand und Antwort holt die Basis beim Öffnen der Öffnungszeiten und der Startseite
+  (`Vertretungsanfrage::einsammeln`) und trägt sie in den Urlaub ein; die Matrix zeigt „E-Mail mit Antwortseite verschickt“ und „neu“,
+  die Startseite „Neue Antwort auf Ihre Vertretungsanfrage“. Ohne Fragebogen bleibt es bei der E-Mail der Basis. Format in
+  `docs/MODUL-SCHNITTSTELLE.md` „Vertretungsanfrage“; `ZEITEN_FELDER` um `anfragen` ergänzt.
+- Nur Tests (Fragebogen mit echtem Briefkasten über `php -S`), nicht auf der VM, kein echter E-Mail-Versand.
+
 ## 0.22.0-beta.376
 
 - **Reiter „Vertretung“: Vertretung für unsere Urlaube anfragen** (Übersicht als Matrix Urlaube × Praxen, Entwurf C, Wahl des Nutzers 17.12.2026):

@@ -620,6 +620,23 @@ Dokumente bieten die Arbeitsplätze als Ziel an. Das Modul schreibt `fuer-aufgab
 Aufgaben zählt je Modul, Art und Ziel, was heute fällig ist und die Person selbst, einen ihrer heutigen Arbeitsplätze oder alle betrifft.
 Fehlt ein Modul, fehlt sein Ordner; dann geschieht auf beiden Seiten nichts.
 
+## Vertretungsanfrage (Basis → Fragebogen → Basis, Basis ab 0.22.0-beta.377)
+
+Die Basis fragt für ihre Urlaube bei Vertretungspraxen an (Praxis → Öffnungszeiten → Vertretung). Hat das Modul Fragebogen die Verbindungen
+`zeiten` und `arbeitsplatz`, schickt es die E-Mail mit einem Link zu einer Antwortseite im Briefkasten (ohne Geburtsdatum); sonst schreibt die
+Basis selbst (Antwort per E-Mail, Eintrag von Hand).
+
+- **Auftrag:** im Paket `zeiten` das Feld `anfragen` (höchstens 8, je höchstens 3 Tage lang): `kennung` (16 Hex), `email`, `name`/`praxis`
+  (Name der angefragten Praxis), `von` (unsere Praxis), `betreff`, `text` (Anschreiben ohne Link), `text_online` (mit Platzhalter `{{link}}`),
+  `urlaube` [{`id` (16 Hex, Kennung des Urlaubs der Basis), `titel`, `zeitraum` (Text), `notiz`, `tage` = Praxistage JJJJ-MM-TT}]. Keine Patientendaten.
+- **Fragebogen:** je Kennung einmal (Merkliste `vt_erledigt`): Einladung (Spalte `vertretung`, nie in den Listen) mit Antwortseite – je Urlaub
+  `vu<i>` Auswahl ganz | an einzelnen Tagen | leider nicht, `vt<i>` Tage (bei „an einzelnen Tagen“), `vnotiz`, `vname` –, E-Mail über den
+  Nachrichten-Ausgang. Ohne Briefkasten geht `text` hinaus.
+- **Rückmeldung** in den Ordner der Verbindung `arbeitsplatz` (`/var/spool/praxisherz/arbeitsplatz/fragebogen`, Dateien 0660):
+  `vertretung-<kennung>.stand.json` {format 1, kennung, ok, online, meldung, zeit} und nach dem Ausfüllen `vertretung-<kennung>.json`
+  {format 1, kennung, antworten [{urlaub, stand ganz|teil|nein, tage}], notiz, name, zeit}. Die Basis liest und löscht beide beim Öffnen der
+  Öffnungszeiten und der Startseite (`Vertretungsanfrage::einsammeln`) und trägt die Antwort in den Urlaub ein (nur Tage, die noch Praxistage sind).
+
 ## Patientenübergabe zwischen Modulen
 
 Ein Patient, der in einem Modul aus T2med geöffnet wurde (mit T2med-Kontext und Zugriffstoken), lässt sich an ein anderes Modul

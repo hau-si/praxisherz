@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 12;
+    public const VERSION = 13;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -164,6 +164,11 @@ final class Speicher {
             // Patient aus dem Telefonbuch (Patientenwahl der Basis): Patientennummer für die Ablage ohne Aufruf aus der Akte.
             $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
             if (!in_array('nummer', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN nummer TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 13) {
+            // Vertretungsanfrage der Basis: Einladung an eine andere Praxis (Kennung des Auftrags, Urlaube mit Praxistagen; JSON). Nie in den Listen.
+            $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
+            if (!in_array('vertretung', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN vertretung TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

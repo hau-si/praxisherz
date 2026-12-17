@@ -85,6 +85,8 @@ final class Vertretungsanfrage {
         } + [
             'hzv' => 'Wie bisher geht es dabei auch um unsere HZV-Patientinnen und -Patienten.',
             'mail' => $du ? 'Eine kurze Antwort auf diese Mail reicht: ganz, an welchen Tagen oder leider nicht.' : 'Eine kurze Antwort auf diese E-Mail genügt: ganz, an welchen Tagen oder leider nicht.',
+            'online' => ($du ? "Am einfachsten antwortet ihr online – ein Klick je Zeitraum, ohne Anmeldung:\n{{link}}\nOder antwortet einfach auf diese Mail."
+                : "Am einfachsten antworten Sie online – ein Klick je Zeitraum, ohne Anmeldung:\n{{link}}\nOder antworten Sie einfach auf diese E-Mail."),
             'fax' => $du ? 'Kreuzt auf dem Bogen einfach an, was passt, und schickt ihn per Fax zurück%s. Ein Stempel ist nicht nötig, euer Name reicht.'
                 : 'Kreuzen Sie auf dem Bogen einfach an, was passt, und schicken Sie ihn per Fax zurück%s. Ein Stempel ist nicht nötig, Ihr Name genügt.',
             'frist' => $du ? 'Schön wäre eine Rückmeldung bis %s.' : 'Über eine Rückmeldung bis %s freuen wir uns.',
@@ -111,9 +113,9 @@ final class Vertretungsanfrage {
         }
         $schluss = [];
         if ($p['hzv']) $schluss[] = $s['hzv'];
-        $schluss[] = $weg === 'mail' ? $s['mail'] : sprintf($s['fax'], $antwortFax !== '' ? ' an ' . $antwortFax : '');
+        $schluss[] = match ($weg) { 'mail' => $s['mail'], 'online' => "\n\n" . $s['online'] . "\n\n", default => sprintf($s['fax'], $antwortFax !== '' ? ' an ' . $antwortFax : '') };
         if ($frist !== '') $schluss[] = sprintf($s['frist'], self::tag($frist));
-        $text = $s['anrede'] . "\n\n" . $s['bitte'] . "\n\n" . implode("\n", $liste) . "\n\n" . implode(' ', $schluss) . "\n\n" . $s['dank'] . "\n\n"
+        $text = $s['anrede'] . "\n\n" . $s['bitte'] . "\n\n" . implode("\n", $liste) . "\n\n" . trim((string)preg_replace('/ ?\n\n ?/', "\n\n", implode(' ', $schluss))) . "\n\n" . $s['dank'] . "\n\n"
             . $s['gruss'] . "\n" . $absender . "\n" . $praxisName;
         return ['betreff' => self::betreff($urlaube), 'text' => $text];
     }
@@ -186,5 +188,108 @@ final class Vertretungsanfrage {
         $pdf->text($rand, $y, $s['gruss'], 11);
         $pdf->text($rand, $y - 15, $absender, 11, true, self::DUNKEL);
         return $pdf->ausgabe('Vertretungsanfrage');
+    }
+    // ---- Online-Antwort über den Fragebogen (Briefkasten): Aufträge im Paket „zeiten“, Stand und Antworten aus dessen Ordner ----
+
+    /** Ordner, in den der Fragebogen Stand und Antworten legt (seine Verbindung „arbeitsplatz“; Gruppe ph-core darf lesen und löschen). */
+    public static ?string $ordner = null;
+    /** So lange bleibt ein Auftrag im Paket, wenn der Fragebogen nicht antwortet (dann gilt er als gescheitert). */
+    public const AUFTRAG_TAGE = 3;
+
+    public static function ordner(): string {
+        return self::$ordner ?? (((string)getenv('PRAXISHERZ_ARBEITSPLATZ_SPOOL') ?: '/var/spool/praxisherz/arbeitsplatz') . '/fragebogen');
+    }
+
+    /** Kann der Fragebogen die E-Mail mit Antwortseite übernehmen? (Modul installiert, mit den Verbindungen „zeiten“ und „arbeitsplatz“) */
+    public static function fragebogenDa(Modules $m): bool {
+        $f = $m->all()['fragebogen'] ?? null;
+        if (!is_array($f)) return false;
+        $ids = array_column(is_array($f['connections'] ?? null) ? $f['connections'] : [], 'id');
+        return in_array('zeiten', $ids, true) && in_array('arbeitsplatz', $ids, true);
+    }
+
+    /** @return array<string,array> Aufträge an den Fragebogen (Kennung → Auftrag mit stand wartet|verschickt|fehler) */
+    public function auftraege(): array {
+        $d = json_decode((string)$this->db->setting('zeiten.mailauftraege'), true);
+        return is_array($d) ? array_filter($d, fn($a) => is_array($a) && is_string($a['kennung'] ?? null)) : [];
+    }
+
+    private function auftraegeSpeichern(array $a): void {
+        // Erledigte nach 60 Tagen weg
+        $a = array_filter($a, fn($x) => (int)($x['seit'] ?? 0) > time() - 60 * 86400);
+        $this->db->store('zeiten.mailauftraege', json_encode($a, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    }
+
+    /** Auftrag anlegen: Anschreiben mit und ohne Link, Urlaube mit Praxistagen. @return string Kennung */
+    public function auftrag(array $p, array $urlaube, string $absender, string $frist, string $praxisName, string $antwortFax): string {
+        $kennung = bin2hex(random_bytes(8));
+        $mit = $this->brief($p, $urlaube, 'online', $absender, $frist, $praxisName, $antwortFax);
+        $ohne = $this->brief($p, $urlaube, 'mail', $absender, $frist, $praxisName, $antwortFax);
+        $a = $this->auftraege();
+        $a[$kennung] = ['kennung' => $kennung, 'praxis' => $p['id'], 'email' => $p['email'], 'name' => $p['name'], 'von' => $praxisName, 'betreff' => $ohne['betreff'],
+            'text' => $ohne['text'], 'text_online' => $mit['text'], 'urlaube' => array_map(fn($e) => ['id' => $e['id'], 'titel' => $e['titel'] !== '' ? $e['titel'] : (Zeiten::ARTEN[$e['art']] ?? ''),
+                'zeitraum' => self::zeitraum($e), 'notiz' => trim((string)($e['vnotiz'] ?? '')), 'tage' => $this->z->praxistageIn($e)], $urlaube),
+            'seit' => time(), 'stand' => 'wartet', 'online' => false, 'meldung' => ''];
+        $this->auftraegeSpeichern($a);
+        return $kennung;
+    }
+
+    /** Für das Paket „zeiten“: wartende Aufträge (höchstens AUFTRAG_TAGE alt), ohne die Kennung der Praxis. */
+    public function fuerPaket(): array {
+        $out = [];
+        foreach ($this->auftraege() as $a) {
+            if ($a['stand'] !== 'wartet' || (int)$a['seit'] < time() - self::AUFTRAG_TAGE * 86400) continue;
+            $out[] = array_intersect_key($a, array_flip(['kennung', 'email', 'name', 'von', 'betreff', 'text', 'text_online', 'urlaube'])) + ['praxis' => $a['name']];
+        }
+        return array_slice($out, 0, 8);   // das Paket ist auf 60 000 Zeichen begrenzt
+    }
+
+    /**
+     * Stand und Antworten aus dem Ordner des Fragebogens übernehmen (beim Öffnen der Öffnungszeiten und der Startseite):
+     * `vertretung-<kennung>.stand.json` = verschickt (online ja/nein) oder Fehler; `vertretung-<kennung>.json` = Antwort der Praxis → in den Urlaub.
+     * Liefert true, wenn sich etwas geändert hat (dann neu verteilen). Ungültiges wird gelöscht.
+     */
+    public function einsammeln(): bool {
+        $ordner = self::ordner();
+        $dateien = @glob($ordner . '/vertretung-*.json') ?: [];
+        if (!$dateien) return false;
+        $a = $this->auftraege();
+        $geaendert = false;
+        foreach ($dateien as $f) {
+            $name = basename($f);
+            $d = json_decode((string)@file_get_contents($f, false, null, 0, 65536), true);
+            @unlink($f);
+            if (!is_array($d) || ($d['format'] ?? 0) !== 1 || !isset($a[$d['kennung'] ?? ''])) continue;
+            $auftrag = &$a[$d['kennung']];
+            if (preg_match('/^vertretung-[0-9a-f]{16}\.stand\.json$/D', $name)) {
+                $auftrag['stand'] = ($d['ok'] ?? false) === true ? 'verschickt' : 'fehler';
+                $auftrag['online'] = ($d['online'] ?? false) === true;
+                $auftrag['meldung'] = is_string($d['meldung'] ?? null) ? mb_substr($d['meldung'], 0, 200) : '';
+                $geaendert = true;
+            } elseif (preg_match('/^vertretung-[0-9a-f]{16}\.json$/D', $name)) {
+                $notiz = trim((is_string($d['notiz'] ?? null) ? mb_substr($d['notiz'], 0, 240) : '') . (is_string($d['name'] ?? null) && trim($d['name']) !== '' ? ' (' . mb_substr(trim($d['name']), 0, 50) . ')' : ''));
+                foreach (array_slice(is_array($d['antworten'] ?? null) ? $d['antworten'] : [], 0, 12) as $x) {
+                    if (!is_array($x) || !in_array($x['urlaub'] ?? '', array_column($auftrag['urlaube'], 'id'), true)) continue;
+                    // Nur Tage, die heute noch Praxistage des Urlaubs sind (der Urlaub kann sich seit der Anfrage geändert haben).
+                    $e = $this->z->ereignis((string)$x['urlaub']);
+                    $tage = $e ? array_values(array_intersect(array_filter((array)($x['tage'] ?? []), 'is_string'), $this->z->praxistageIn($e))) : [];
+                    try {
+                        $this->z->antwortEintragen((string)$x['urlaub'], $auftrag['praxis'], (string)($x['stand'] ?? ''), $tage, $notiz, 'mail', true);
+                    } catch (Problem) { /* Urlaub inzwischen geändert oder gelöscht: diese Antwort bleibt offen, die Praxis trägt sie von Hand ein */ }
+                }
+                $auftrag['stand'] = 'beantwortet';
+                $geaendert = true;
+            }
+            unset($auftrag);
+        }
+        if ($geaendert) $this->auftraegeSpeichern($a);
+        return $geaendert;
+    }
+
+    /** Neue Antworten (noch nicht in der Übersicht angesehen). */
+    public function neueAntworten(): int {
+        $n = 0;
+        foreach ($this->urlaube() as $e) foreach (Zeiten::anfragen($e) as $x) if (($x['neu'] ?? false) === true) $n++;
+        return $n;
     }
 }

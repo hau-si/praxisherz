@@ -1,5 +1,16 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.77
+
+- **Vertretungsanfrage der Basis** (Basis beta.377): `src/Vertretung.php` übernimmt Aufträge aus dem Paket `zeiten` (Feld `anfragen`), legt je
+  Auftrag eine Einladung ohne Geburtsdatum an (`Einladungen::anlegenVertretung`, Spalte `vertretung`, DB 13; nie in den Listen und Zählern),
+  schickt das Anschreiben mit Link per E-Mail und meldet Versand und Antwort an die Basis (Verbindung `arbeitsplatz`). Antwortseite: je Urlaub
+  „Ja, den ganzen Zeitraum“, „An einzelnen Tagen“ (mit den Praxistagen) oder „Leider nicht möglich“, Notiz, Name – kein Stempel.
+  Neue Verbindungen `zeiten` und `arbeitsplatz` in `module.toml`.
+- **Behoben:** Dem Hintergrunddienst `praxisherz-fragebogen-abgleich` fehlte der Nachrichten-Ausgang in `ReadWritePaths`; E-Mails und SMS aus dem
+  Abgleich (z. B. angeforderte Einwilligungsbögen) konnten deshalb nicht abgelegt werden. Nicht auf der VM bestätigt.
+- Nur Tests (echter Briefkasten über `php -S`), nicht auf der VM, kein echter E-Mail-Versand.
+
 ## 0.1.0-beta.76
 
 - **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen und weitergeben (wie Signatur); FHIR-Übergaben tragen den Patienten mit. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.

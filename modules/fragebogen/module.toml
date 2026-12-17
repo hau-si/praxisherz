@@ -5,7 +5,7 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.76"
+version = "0.1.0-beta.77"
 core_api = "11"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
@@ -112,6 +112,16 @@ required = false
 [[connections]]
 id = "patienten"
 purpose = "Versandwunsch und unterschriebene Einwilligung ins Patientenverzeichnis; angeforderte Einwilligungsbögen schicken"
+required = false
+
+[[connections]]
+id = "zeiten"
+purpose = "Vertretungsanfragen der Basis: Antwortseite für die andere Praxis anlegen, Anschreiben per E-Mail schicken"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Versand und Antworten der Vertretungsanfragen an die Basis melden (Antwort geht in den Urlaub)"
 required = false
 
 [[connections]]

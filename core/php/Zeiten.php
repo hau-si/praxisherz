@@ -572,7 +572,7 @@ final class Zeiten {
             if ($z['bis'] >= $heute && isset($praxen[$v['praxis']])) $vertreten[] = ['von' => $z['von'], 'bis' => $z['bis'], 'praxis' => $praxen[$v['praxis']]['name']];
         }
         usort($vertreten, fn($a, $b) => [$a['von'], $a['praxis']] <=> [$b['von'], $b['praxis']]);
-        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst(), 'feiertage' => $feiertage, 'vertreten' => $vertreten];
+        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst(), 'feiertage' => $feiertage, 'vertreten' => $vertreten, 'anfragen' => (new Vertretungsanfrage($this, $this->db))->fuerPaket()];
         $d['stand'] = substr(hash('sha256', json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32);
         return $d;
     }
@@ -805,6 +805,16 @@ final class Zeiten {
         $this->schreiben('ereignisse', array_values(array_merge(array_filter($this->ereignisse(), fn($x) => $x['id'] !== $e['id']), [$e])));
     }
 
+    /** Neue Antworten als gesehen markieren (beim Öffnen der Übersicht „Vertretung“). */
+    public function antwortenGesehen(): void {
+        foreach ($this->ereignisse() as $e) {
+            $liste = self::anfragen($e);
+            if (!array_filter($liste, fn($a) => ($a['neu'] ?? false) === true)) continue;
+            $e['anfragen'] = array_map(fn($a) => array_diff_key($a, ['neu' => 1]), $liste);
+            $this->ereignisErsetzen($e);
+        }
+    }
+
     /** Notiz für die vertretenden Praxen (geht mit der Anfrage mit). */
     public function vertretungsNotiz(string $eid, string $notiz): void {
         $e = $this->ereignis($eid) ?? throw new Problem('Eintrag nicht gefunden.', 404);
@@ -813,7 +823,7 @@ final class Zeiten {
     }
 
     /** Anfrage an eine Praxis vermerken (Stand „offen“; eine frühere Antwort bleibt, bis eine neue kommt). */
-    public function anfrageMerken(string $eid, string $praxis, string $weg): void {
+    public function anfrageMerken(string $eid, string $praxis, string $weg, string $kennung = ''): void {
         $e = $this->ereignis($eid) ?? throw new Problem('Eintrag nicht gefunden.', 404);
         if (!in_array($e['art'], self::SCHLIESSUNGEN, true)) throw new Problem('Vertretung anfragen geht nur bei Schließungen.', 422);
         if (!$this->praxis($praxis)) throw new Problem('Praxis nicht gefunden.', 422);
@@ -822,11 +832,11 @@ final class Zeiten {
         $da = false;
         foreach ($liste as &$a) if ($a['praxis'] === $praxis) {
             $da = true;
-            $a['weg'] = $weg; $a['gefragt'] = time();
+            $a['weg'] = $weg; $a['gefragt'] = time(); $a['kennung'] = $kennung;
             if ($a['stand'] === 'nein') $a['stand'] = 'offen';
         }
         unset($a);
-        if (!$da) $liste[] = ['praxis' => $praxis, 'stand' => 'offen', 'tage' => [], 'notiz' => '', 'weg' => $weg, 'gefragt' => time(), 'antwort' => 0];
+        if (!$da) $liste[] = ['praxis' => $praxis, 'stand' => 'offen', 'tage' => [], 'notiz' => '', 'weg' => $weg, 'gefragt' => time(), 'antwort' => 0, 'kennung' => $kennung];
         $e['anfragen'] = $liste;
         $this->ereignisErsetzen($e);
     }
@@ -836,7 +846,7 @@ final class Zeiten {
      * aufeinanderfolgende Tage – auch über Wochenende und Feiertage hinweg – werden ein Zeitraum), „nein“ = diese Praxis vertritt nicht.
      * Die Vertretung der Praxis im Urlaub wird dabei ersetzt; andere Praxen bleiben unverändert.
      */
-    public function antwortEintragen(string $eid, string $praxis, string $stand, array $tage, string $notiz, string $weg): array {
+    public function antwortEintragen(string $eid, string $praxis, string $stand, array $tage, string $notiz, string $weg, bool $neu = false): array {
         $e = $this->ereignis($eid) ?? throw new Problem('Eintrag nicht gefunden.', 404);
         if (!in_array($e['art'], self::SCHLIESSUNGEN, true)) throw new Problem('Vertretung gibt es nur bei Schließungen.', 422);
         if (!$this->praxis($praxis)) throw new Problem('Praxis nicht gefunden.', 422);
@@ -884,7 +894,7 @@ final class Zeiten {
         $alt = null;
         foreach (self::anfragen($e) as $a) if ($a['praxis'] === $praxis) $alt = $a;
         $liste[] = ['praxis' => $praxis, 'stand' => $stand, 'tage' => $stand === 'teil' ? $gewaehlt : [], 'notiz' => self::text($notiz, 'Notiz', 300),
-            'weg' => $weg, 'gefragt' => (int)($alt['gefragt'] ?? 0), 'antwort' => time()];
+            'weg' => $weg, 'gefragt' => (int)($alt['gefragt'] ?? 0), 'antwort' => time(), 'kennung' => (string)($alt['kennung'] ?? '')] + ($neu ? ['neu' => true] : []);
         $e['anfragen'] = $liste;
         $this->ereignisErsetzen($e);
         return $e;

@@ -347,6 +347,9 @@ final class ZeitenSeite {
 
     // ---- Vertretung anfragen (Matrix Urlaube × Praxen, Entwurf C vom 17.12.2026) -------------------------------------------
 
+    /** Aufträge an den Fragebogen (Kennung → Stand), für die Zellen der Matrix. */
+    private array $auftraege = [];
+
     /** Zelle der Matrix: Stand der Anfrage dieser Praxis für diesen Urlaub, sonst Haken „anfragen“. */
     private function zelle(array $e, array $p, bool $erreichbar): string {
         $a = null;
@@ -362,13 +365,18 @@ final class ZeitenSeite {
                 . ($p['email'] !== '' ? 'E-Mail-Versand fehlt' : 'ohne E-Mail/Fax') . '</span> ' . $antwort . 'Antwort eintragen</a>';
             return $haken('anfragen') . ' ' . $antwort . 'Antwort eintragen</a>';
         }
+        $neu = ($a['neu'] ?? false) === true ? ' <span class="tag zt-vt">neu</span>' : '';
         if ($a['stand'] === 'offen') {
             $tage = (int)floor((time() - (int)$a['gefragt']) / 86400);
-            return '<span class="tag warn">offen' . ($tage > 0 ? ' seit ' . $tage . ($tage === 1 ? ' Tag' : ' Tagen') : '') . '</span> ' . $antwort . 'Antwort eintragen</a>'
+            $job = $this->auftraege[(string)($a['kennung'] ?? '')] ?? null;
+            $versand = $job === null ? '' : '<div class="muted small">' . V::h(match ($job['stand']) {
+                'wartet' => 'E-Mail wird verschickt …', 'verschickt' => $job['online'] ? 'E-Mail mit Antwortseite verschickt' : 'E-Mail verschickt (Antwort per E-Mail)',
+                'fehler' => 'E-Mail nicht verschickt: ' . $job['meldung'], default => '' }) . '</div>';
+            return '<span class="tag ' . (($job['stand'] ?? '') === 'fehler' ? 'err' : 'warn') . '">offen' . ($tage > 0 ? ' seit ' . $tage . ($tage === 1 ? ' Tag' : ' Tagen') : '') . '</span> ' . $antwort . 'Antwort eintragen</a>' . $versand
                 . ($erreichbar ? '<div>' . $haken('erneut') . '</div>' : '');
         }
-        if ($a['stand'] === 'nein') return '<span class="tag err">nein</span> ' . $antwort . 'ändern</a>' . ($a['notiz'] !== '' ? '<div class="muted small">' . V::h($a['notiz']) . '</div>' : '');
-        return '<span class="tag ok">' . V::h($zr ? implode(', ', $zr) : 'zugesagt') . '</span> ' . $antwort . 'ändern</a>' . ($a['notiz'] !== '' ? '<div class="muted small">' . V::h($a['notiz']) . '</div>' : '');
+        if ($a['stand'] === 'nein') return '<span class="tag err">nein</span>' . $neu . ' ' . $antwort . 'ändern</a>' . ($a['notiz'] !== '' ? '<div class="muted small">' . V::h($a['notiz']) . '</div>' : '');
+        return '<span class="tag ok">' . V::h($zr ? implode(', ', $zr) : 'zugesagt') . '</span>' . $neu . ' ' . $antwort . 'ändern</a>' . ($a['notiz'] !== '' ? '<div class="muted small">' . V::h($a['notiz']) . '</div>' : '');
     }
 
     /** Antwort einer Praxis von Hand eintragen (E-Mail-Antwort, Fax-Bogen, Anruf): ganz, einzelne Praxistage oder nicht möglich. */
@@ -400,6 +408,7 @@ final class ZeitenSeite {
      */
     public function vertretungSeite(array $q, ?string $fehler, Vertretungsanfrage $va, bool $mailBereit, bool $faxModul, string $ich): string {
         $urlaube = $va->urlaube();
+        $this->auftraege = $va->auftraege();
         // Spalten: Praxen mit E-Mail oder Fax und solche, die in einem kommenden Urlaub schon vorkommen; die übrigen nur als Hinweis.
         $kommt = [];
         foreach ($urlaube as $e) {
@@ -452,6 +461,7 @@ final class ZeitenSeite {
             . '<p class="muted small">Nur die Notizen speichern: ohne Haken auf „Gewählte anfragen“ klicken.'
             . ($ohne ? ' ' . $ohne . ($ohne === 1 ? ' Vertretungspraxis ohne E-Mail und Fax ist' : ' Vertretungspraxen ohne E-Mail und Fax sind') . ' ausgeblendet (<a href="' . self::PFAD . '?ansicht=praxen">Vertretungspraxen</a>).' : '') . '</p>');
         $o .= '</section>';
+        $this->z->antwortenGesehen();   // Marke „neu“ einmal gezeigt
         // Anschreiben je Praxis ansehen (Ton steht bei der Praxis)
         $o .= '<details class="fold card"><summary>So klingt die Anfrage</summary>';
         foreach ($praxen as $p) {

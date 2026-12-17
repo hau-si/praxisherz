@@ -1274,4 +1274,39 @@ check($V::eintrag($ewOhne)['anfrage_stand'] === 'adresse' && (int)$V::eintrag($e
 $V::$besitzerVon = null;
 exec('rm -r ' . escapeshellarg($ewDir));
 
+// ---- Vertretungsanfrage der Basis: Auftrag im Paket „zeiten“, Antwortseite ohne Geburtsdatum, Antwort als Datei an die Basis ----
+$vtDir = "$dir/vt"; mkdir($vtDir);
+\PraxisherzFragebogen\Vertretung::$ordner = $vtDir;
+$vtK = 'a1b2c3d4e5f6a7b8';
+$vtAuftrag = ['kennung' => $vtK, 'email' => 'praxis@example.org', 'praxis' => 'Hausarztpraxis Erika Muster', 'von' => 'Praxis Dr. med. Erika Beispiel',
+    'betreff' => 'Vertretung gesucht: 23.12. – 03.01.', 'text' => "Liebe Kolleginnen und Kollegen,\n\nAntwort per E-Mail.", 'text_online' => "Liebe Kolleginnen und Kollegen,\n\nOnline: {{link}}",
+    'urlaube' => [['id' => 'aaaaaaaaaaaaaaaa', 'titel' => 'Winterurlaub', 'zeitraum' => 'Mi 23.12.2026 – So 03.01.2027', 'notiz' => 'Labor bitte nur Notfälle', 'tage' => ['2026-12-23', '2026-12-24', '2026-12-28']],
+        ['id' => 'bbbbbbbbbbbbbbbb', 'titel' => 'Fortbildung', 'zeitraum' => 'Mo 15.03.2027', 'notiz' => '', 'tage' => ['2027-03-15']]]];
+check(\PraxisherzFragebogen\Vertretung::auftrag(['kennung' => 'x'] + $vtAuftrag) === null && \PraxisherzFragebogen\Vertretung::auftrag(['email' => 'kaputt'] + $vtAuftrag) === null, 'ungültige Aufträge verworfen');
+$vtVerb = json_decode((string)file_get_contents("$dir/verbindungen/fragebogen.json"), true);
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode($vtVerb + ['zeiten' => ['format' => 1, 'anfragen' => [$vtAuftrag]]]));
+$vtK2 = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
+$vorher = count(glob("$dir/ausgang/*.json"));
+check(Einladungen::abgleichen($vtK2, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Abgleich mit Vertretungsanfrage');
+$vtStand = json_decode((string)file_get_contents("$vtDir/vertretung-$vtK.stand.json"), true);
+check(($vtStand['ok'] ?? false) === true && $vtStand['online'] === true && substr(sprintf('%o', fileperms("$vtDir/vertretung-$vtK.stand.json")), -3) === '660', 'Stand an die Basis: ' . json_encode($vtStand));
+$vtMails = array_values(array_filter(array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/ausgang/*.json")), fn($m) => ($m['betreff'] ?? '') === 'Vertretung gesucht: 23.12. – 03.01.'));
+check(count(glob("$dir/ausgang/*.json")) === $vorher + 1 && count($vtMails) === 1 && $vtMails[0]['an'] === ['praxis@example.org'] && str_contains($vtMails[0]['text'], $url . '/f/') && !str_contains($vtMails[0]['text'], '{{link}}'), 'Anschreiben mit Link verschickt');
+check(Einladungen::abgleichen($vtK2, 'Praxis Dr. med. Erika Beispiel')['ok'] && count(glob("$dir/ausgang/*.json")) === $vorher + 1, 'jeder Auftrag nur einmal');
+$vtE = Speicher::pdo()->query("SELECT * FROM einladungen WHERE vertretung <> ''")->fetch();
+check($vtE && $vtE['status'] === 'offen' && $vtE['geburtsdatum'] === '' && !in_array($vtE['id'], array_column(array_merge(...array_map(fn($r) => Einladungen::liste($r), array_keys(Einladungen::REITER))), 'id'), true), 'Einladung im Briefkasten, nicht in den Listen');
+[$code, $auf] = bk($url, '/f/' . $vtE['id'] . '/oeffnen', ['code' => '']);
+$vtIds = array_column($auf['bogen']['bausteine'], 'id');
+check($code === 200 && ($auf['bogen']['ohne_geb'] ?? false) === true && $vtIds === ['vtinfo', 'vu0', 'vt0', 'vu1', 'vt1', 'vnotiz', 'vname'], 'Antwortseite ohne Geburtsdatum: ' . json_encode($vtIds));
+$b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $vtE['id'], 'geburtsdatum' => '', 'antworten' => ['vu0' => 1, 'vt0' => [0, 2], 'vu1' => 0, 'vnotiz' => 'Sprechstunde nur vormittags', 'vname' => 'Max Muster']],
+    $auf['schluessel'], $vtE['id']);
+[$code, $j] = bk($url, '/f/' . $vtE['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+check($code === 200 && ($j['ok'] ?? false), 'Antwort abgeschickt');
+check(Einladungen::abgleichen($vtK2, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Antwort abgeholt');
+$vtA = json_decode((string)@file_get_contents("$vtDir/vertretung-$vtK.json"), true);
+check(is_array($vtA) && $vtA['antworten'] === [['urlaub' => 'aaaaaaaaaaaaaaaa', 'stand' => 'teil', 'tage' => ['2026-12-23', '2026-12-28']], ['urlaub' => 'bbbbbbbbbbbbbbbb', 'stand' => 'ganz', 'tage' => []]]
+    && $vtA['notiz'] === 'Sprechstunde nur vormittags' && $vtA['name'] === 'Max Muster' && Einladungen::eins($vtE['id'])['status'] === 'abgelegt', 'Antwort an die Basis: ' . json_encode($vtA, JSON_UNESCAPED_UNICODE));
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode($vtVerb));
+\PraxisherzFragebogen\Vertretung::$ordner = null;
+
 echo "Fragebogen: alle Tests bestanden\n";

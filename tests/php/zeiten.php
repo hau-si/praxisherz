@@ -389,4 +389,44 @@ function test_vertretungsanfrage(): void {
     Zeiten::$heute = null;
 }
 
+function test_vertretung_ueber_fragebogen(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('BY', [], [], true, true, false);
+    $z->wocheSpeichern(['mo' => '8-12', 'di' => '8-12', 'mi' => '8-12', 'do' => '8-12', 'fr' => '8-12'], []);
+    $p = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Max Beispiel', 'email' => 'praxis@example.org', 'stil' => 'foermlich']);
+    $eid = $z->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Winterurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'vnotiz' => 'Labor bitte nur Notfälle']);
+    $va = new Praxisherz\Core\Vertretungsanfrage($z, $env->db);
+    Praxisherz\Core\Vertretungsanfrage::$ordner = $env->dir . '/fb';
+    mkdir($env->dir . '/fb');
+    $mods = [];
+    foreach ($env->modules->all() as $id => $m) $mods[] = $m;
+    $mods[] = ['module' => ['id' => 'fragebogen', 'name' => 'Fragebogen'], 'connections' => [['id' => 'zeiten'], ['id' => 'arbeitsplatz']]];
+    check(Praxisherz\Core\Vertretungsanfrage::fragebogenDa(Praxisherz\Core\Modules::fromArray($mods)) && !Praxisherz\Core\Vertretungsanfrage::fragebogenDa($env->modules), 'Fragebogen erkannt');
+    $z->anfrageMerken($eid, $p, 'mail');
+    $k = $va->auftrag($z->praxis($p), $va->offeneFuer($p), 'Carla Muster', '2026-12-15', 'Praxis Beispiel', '030 1234567');
+    $z->anfrageMerken($eid, $p, 'mail', $k);
+    $pk = $z->paket('Praxis Beispiel')['anfragen'];
+    check(count($pk) === 1 && $pk[0]['kennung'] === $k && $pk[0]['email'] === 'praxis@example.org' && str_contains($pk[0]['text_online'], '{{link}}') && str_contains($pk[0]['text_online'], 'Sehr geehrte Damen und Herren')
+        && !str_contains($pk[0]['text'], '{{link}}') && $pk[0]['urlaube'][0]['tage'] === ['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'] && $pk[0]['urlaube'][0]['notiz'] === 'Labor bitte nur Notfälle'
+        && !isset($pk[0]['seit']), 'Auftrag im Paket: ' . json_encode($pk, JSON_UNESCAPED_UNICODE));
+    check(!$va->einsammeln(), 'nichts einzusammeln');
+    file_put_contents($env->dir . "/fb/vertretung-$k.stand.json", json_encode(['format' => 1, 'kennung' => $k, 'ok' => true, 'online' => true]));
+    file_put_contents($env->dir . '/fb/vertretung-ffffffffffffffff.json', json_encode(['format' => 1, 'kennung' => 'ffffffffffffffff', 'antworten' => []]));
+    check($va->einsammeln() && $va->auftraege()[$k]['stand'] === 'verschickt' && $va->auftraege()[$k]['online'] && $z->paket()['anfragen'] === [] && glob($env->dir . '/fb/*') === [], 'Stand übernommen, Fremdes gelöscht');
+    file_put_contents($env->dir . "/fb/vertretung-$k.json", json_encode(['format' => 1, 'kennung' => $k, 'antworten' => [['urlaub' => $eid, 'stand' => 'teil', 'tage' => ['2026-12-23', '2026-12-24', '2026-12-25']],
+        ['urlaub' => 'gibtsnicht', 'stand' => 'ganz']], 'notiz' => 'nur vormittags', 'name' => 'Max Muster']));
+    check($va->einsammeln(), 'Antwort eingesammelt');
+    $e = $z->ereignis($eid);
+    $a = Zeiten::anfragen($e)[0];
+    check($a['stand'] === 'teil' && $a['weg'] === 'mail' && ($a['neu'] ?? false) && $a['notiz'] === 'nur vormittags (Max Muster)' && $e['vertretung'] === [['von' => '2026-12-23', 'bis' => '2026-12-24', 'praxen' => [$p]]],
+        'Antwort im Urlaub (Feiertag 25.12. fällt weg): ' . json_encode($a, JSON_UNESCAPED_UNICODE) . json_encode($e['vertretung']));
+    check($va->neueAntworten() === 1 && $va->auftraege()[$k]['stand'] === 'beantwortet', 'neue Antwort gezählt');
+    $z->antwortenGesehen();
+    check($va->neueAntworten() === 0, 'gesehen');
+    Praxisherz\Core\Vertretungsanfrage::$ordner = null;
+    Zeiten::$heute = null;
+}
+
 run_tests();

@@ -146,6 +146,23 @@ final class Einladungen {
     }
 
     /**
+     * Einladung für eine Vertretungsanfrage der Basis (Vertretung::auftraege): ohne Geburtsdatum, ohne SMS-Code; Name = Praxis, E-Mail = Praxis.
+     * Gilt 30 Tage. Spalte „vertretung“ = Kennung des Auftrags und die Urlaube mit Praxistagen (für die Antwort an die Basis).
+     */
+    public static function anlegenVertretung(\PraxisherzModul $k, array $a, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $bogen = Vertretung::bogen($a);
+        [$schluessel, $geheimText] = self::schluesselPaar();
+        $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
+        $name = $a['praxis'] !== '' ? mb_substr($a['praxis'], 0, 80) : mb_substr($a['email'], 0, 80);
+        $v = (string)json_encode(['kennung' => $a['kennung'], 'urlaube' => array_map(static fn($u) => ['id' => $u['id'], 'tage' => $u['tage']], $a['urlaube'])]);
+        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, vertretung)
+            VALUES (?, 0, ?, ?, \'\', ?, \'\', \'\', ?, ?, ?, \'\', \'neu\', ?, ?, ?, ?, \'\', \'\', \'\', ?)')->execute([$id, 'Vertretungsanfrage', (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            $name, $a['email'], $schluessel, $k->verschluesseln($geheimText, 'einladung'), $jetzt + 30 * 86400, $jetzt, 'Vertretungsanfrage', $jetzt, $v]);
+        return self::eins($id) ?? throw new \RuntimeException('Einladung nicht angelegt.');
+    }
+
+    /**
      * Link per SMS und/oder E-Mail verschicken (über den Nachrichten-Ausgang der Basis); den SMS-Code immer in einer eigenen SMS.
      * Texte ohne Gesundheitsangaben. @return list<string> was verschickt wurde (für die Meldung)
      */
@@ -250,7 +267,7 @@ final class Einladungen {
     public static function liste(string $reiter): array {
         $archiv = $reiter === 'archiv';
         $st = $archiv ? array_merge(...array_values(self::STATUS)) : (self::STATUS[$reiter] ?? self::STATUS['ausgefuellt']);
-        $s = Speicher::pdo()->prepare('SELECT id, bogen_id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler, tablet FROM einladungen WHERE archiviert = '
+        $s = Speicher::pdo()->prepare('SELECT id, bogen_id, titel, name, geburtsdatum, pid, status, wege, ablauf, erstellt, ausgefuellt, abgelegt, geb_ok, punkte, telefon, email, archiviert, kontakt_offen, auto_fehler, tablet FROM einladungen WHERE vertretung = \'\' AND archiviert = '
             . ($archiv ? '1' : '0') . ' AND status IN (' . implode(',', array_fill(0, count($st), '?')) . ') ORDER BY CASE status WHEN \'ausgefuellt\' THEN ausgefuellt WHEN \'abgelegt\' THEN abgelegt ELSE geaendert END DESC LIMIT 300');
         $s->execute($st);
         return $s->fetchAll();
@@ -259,7 +276,7 @@ final class Einladungen {
     /** @return array<string,int> Anzahl je Reiter */
     public static function zaehler(): array {
         $o = array_fill_keys(array_keys(self::REITER), 0);
-        foreach (Speicher::pdo()->query('SELECT status, archiviert, COUNT(*) AS n FROM einladungen GROUP BY status, archiviert') as $z) $o[self::reiter($z['status'], (int)$z['archiviert'])] += (int)$z['n'];
+        foreach (Speicher::pdo()->query('SELECT status, archiviert, COUNT(*) AS n FROM einladungen WHERE vertretung = \'\' GROUP BY status, archiviert') as $z) $o[self::reiter($z['status'], (int)$z['archiviert'])] += (int)$z['n'];
         return $o;
     }
 
@@ -429,6 +446,12 @@ final class Einladungen {
         $inhalt = ['antworten' => $antworten, 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '',
             'sprache' => isset($e['bogen']['sprachen'][$sprache]) ? $sprache : 'de'];
         if ($unklar) $inhalt['unklar'] = $unklar;     // nicht übernommene Eingaben mit ihrem Text: die Praxis prüft sie
+        if ((string)($e['vertretung'] ?? '') !== '') {
+            // Vertretungsanfrage der Basis: Antwort an die Basis melden; die Einladung ist damit erledigt (keine Ablage, nicht in den Listen).
+            Vertretung::antwort($k, $e, $antworten);
+            Speicher::pdo()->prepare('UPDATE einladungen SET status = \'abgelegt\', ausgefuellt = ?, abgelegt = ?, geheim = \'\', geaendert = ? WHERE id = ?')->execute([$zeit, time(), time(), $e['id']]);
+            return;
+        }
         $teile = json_decode((string)($e['teile'] ?? ''), true);
         if (is_array($teile) && $teile) {
             self::aufteilen($k, $e, $teile, $inhalt, $gebOk, $zeit);
@@ -500,6 +523,7 @@ final class Einladungen {
      */
     public static function abgleichen(\PraxisherzModul $k, string $praxis): array {
         self::aufraeumen();
+        try { Vertretung::auftraege($k, $praxis); } catch (\Throwable) { /* Vertretungsanfragen nie den Abgleich der Patientenbögen stören lassen */ }
         if (!Postfach::eingerichtet()) return ['ok' => true, 'meldung' => 'aus', 'neu' => 0, 'verworfen' => 0];
         $pdo = Speicher::pdo();
         $quittung = json_decode(Speicher::wert('quittung'), true);
@@ -585,7 +609,7 @@ final class Einladungen {
     /** Für Seitenleiste und Startseite der Basis: ausgefüllte, noch nicht abgelegte Bögen; gestörter Abgleich. Ohne Namen. */
     public static function hinweise(string $base): array {
         $o = [];
-        $n = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen WHERE status = \'ausgefuellt\' AND archiviert = 0')->fetchColumn();
+        $n = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen WHERE status = \'ausgefuellt\' AND archiviert = 0 AND vertretung = \'\'')->fetchColumn();
         if ($n > 0) $o[] = ['titel' => 'Fragebogen: ' . $n . ($n === 1 ? ' ausgefüllt' : ' ausgefüllt'), 'text' => 'Bitte ansehen und in T2med ablegen', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n,
             'link' => $base . '/?reiter=ausgefuellt', 'ton' => true];
         $kf = Uebertragung::offeneEntscheidungen();

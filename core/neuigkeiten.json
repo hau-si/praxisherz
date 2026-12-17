@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.377",
+    "punkte": [
+      {
+        "titel": "Antworten auf Vertretungsanfragen kommen von selbst",
+        "text": "Mit dem Modul Fragebogen enthält die E-Mail an die Vertretungspraxis einen Link: Dort klickt die Praxis je Urlaub „ganz“, „an einzelnen Tagen“ oder „leider nicht“ an. Die Antwort steht danach von selbst in Ihrem Urlaub, und die Startseite zeigt sie als neu.",
+        "link": "/verwaltung/zeiten?ansicht=vertretung",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.376",
     "punkte": [
       {

@@ -607,12 +607,21 @@ final class Web {
         if (!$gruppen) return [$notizen ? 'Notizen gespeichert.' : 'Nichts gewählt.', []];
         $ein = $va->einstellungenSpeichern($r->field('absender', 100), $r->field('fax', 60), (int)$r->field('tage', 3));
         $mailBereit = $this->connections !== null && $this->connections->status()['mail'] !== null;
+        // Mit dem Modul Fragebogen geht die E-Mail mit Link zur Antwortseite (Antwort kommt von selbst in den Urlaub); sonst schreibt die Basis selbst.
+        $ueberFragebogen = $mailBereit && Vertretungsanfrage::fragebogenDa($this->modules);
         $frist = Zeiten::plus(Zeiten::heute(), $ein['tage']);
         $mails = 0; $faxe = [];
         foreach ($gruppen as $pid => $eids) {
             $p = $z->praxis((string)$pid);
             $weg = $p['email'] !== '' && $mailBereit ? 'mail' : ($p['fax'] !== '' ? 'fax' : '');
             if ($weg === '') throw new Problem($p['name'] . ': keine E-Mail-Adresse' . ($p['email'] !== '' ? ' (E-Mail-Versand nicht eingerichtet)' : '') . ' und keine Faxnummer.', 422);
+            if ($weg === 'mail' && $ueberFragebogen) {
+                foreach (array_keys($eids) as $eid) $z->anfrageMerken((string)$eid, (string)$pid, $weg);
+                $kennung = $va->auftrag($p, $va->offeneFuer((string)$pid), $ein['absender'], $frist, $this->config->practice, $ein['fax']);
+                foreach (array_keys($eids) as $eid) $z->anfrageMerken((string)$eid, (string)$pid, $weg, $kennung);
+                $mails++;
+                continue;
+            }
             foreach (array_keys($eids) as $eid) $z->anfrageMerken((string)$eid, (string)$pid, $weg);
             if ($weg === 'mail') {
                 $b = $va->brief($p, $va->offeneFuer((string)$pid), 'mail', $ein['absender'], $frist, $this->config->practice, $ein['fax']);
@@ -622,7 +631,7 @@ final class Web {
                 $faxe[] = (string)$pid;
             }
         }
-        $text = implode(' ', array_filter([$mails ? ($mails === 1 ? 'Eine E-Mail' : $mails . ' E-Mails') . ' verschickt.' : '',
+        $text = implode(' ', array_filter([$mails ? ($mails === 1 ? 'Eine E-Mail' : $mails . ' E-Mails') . ($ueberFragebogen ? ' mit Antwortseite gehen in einer Minute hinaus.' : ' verschickt.') : '',
             $faxe ? (count($faxe) === 1 ? 'Ein Fax-Bogen' : count($faxe) . ' Fax-Bögen') . ' bereit – bitte unten faxen.' : '']));
         return [$text, $faxe];
     }
@@ -646,6 +655,8 @@ final class Web {
     }
 
     private function zeitenSeite(Zeiten $z, Request $r, ?string $fehler, ?array $eingabe): Response {
+        // Stand und Antworten der Vertretungsanfragen (über den Fragebogen) übernehmen; geänderte Aufträge neu verteilen.
+        if ((new Vertretungsanfrage($z, $this->db))->einsammeln() && $this->connections) $z->verteilen($this->connections, $this->config->practice);
         // Wartende Verteilung (anderer Auftrag lief gerade) oder neuer Tag: still nachholen.
         $googleDa = $this->connections && is_array($this->connections->status()['google']) && ($this->connections->status()['google']['ort'] ?? '') !== '';
         if ($this->connections && ($z->ausstehend() || $this->db->setting('zeiten.verteilt') === null) && ($this->zeitenNutzer() || $googleDa)) $z->verteilen($this->connections, $this->config->practice);
@@ -1158,7 +1169,9 @@ final class Web {
         if (!$access) return new Response(403);
         // Lizenz abgelaufen und Frist vorbei: Module außer Telefon und Fax sind gesperrt; nginx leitet dann auf /gesperrt (Kopfzeile X-Praxisherz-Gesperrt).
         if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Praxisherz-Gesperrt', 'lizenz');
-        (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
+        $zt = new Zeiten($this->db);
+        if ((new Vertretungsanfrage($zt, $this->db))->einsammeln() && $this->connections) $zt->verteilen($this->connections, $this->config->practice);
+        $zt->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $res = new Response(204);
         if ($this->modules->wantsPersons($module)) $res = $res->with('X-Praxisherz-Personen', $this->modulePersons($module));
         return $res
@@ -1885,6 +1898,8 @@ final class Web {
                 $zeilen .= '<li><a href="' . ($recht ? '/verwaltung/zeiten?e=' . rawurlencode($e['id']) : '/verwaltung/zeiten?ansicht=urlaube') . '">' . V::icon('st:kalender') . '<span>' . V::h($titel . ' ' . Zeiten::spanne($e['von'], $e['bis'])) . '</span></a><span class="muted">' . V::h($wann) . '</span></li>';
                 break;
             }
+            $neu = (new Vertretungsanfrage($z, $this->db))->neueAntworten();
+            if ($neu > 0 && $recht) $zeilen = '<li><a href="/verwaltung/zeiten?ansicht=vertretung">' . V::icon('mail') . '<span>' . ($neu === 1 ? 'Neue Antwort' : $neu . ' neue Antworten') . ' auf Ihre Vertretungsanfrage</span></a><span class="tag zt-vt">neu</span></li>' . $zeilen;
             return $zeilen === '' ? '' : '<section class="card" id="praxiskalender"><h2>Praxiskalender</h2><ul class="pk-zeilen">' . $zeilen . '</ul></section>';
         } catch (\Throwable) {
             return '';
