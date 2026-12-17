@@ -23,7 +23,7 @@ func TestT2medDateiOhneGeheimnisse(t *testing.T) {
 		t.Fatalf("Geheimnis in der Datei: %s", b)
 	}
 	f := T2medFensterLesen(ordner, jetzt)
-	if !f.An || f.Nr != 7 || f.Titel != "T2med Anmeldung" || f.Programm != "javaw.exe" {
+	if !f.An || f.Nr != 7 || f.Titel != "T2med Anmeldung" || f.Programm != "javaw.exe" || f.Kennung != t2medKennung(t2medTestVorgabe(jetzt).Benutzer) {
 		t.Fatalf("gelesen: %+v", f)
 	}
 	if T2medFensterLesen(ordner, jetzt.Add(2*time.Hour)).An {
@@ -134,7 +134,7 @@ func TestT2medTipper(t *testing.T) {
 	}
 	f.Wechseln = true
 	if tp.Was(f, 0x10, "T2med", "", false) != "wechseln" {
-		t.Fatal("mit Wechseln: im Hauptfenster wechseln")
+		t.Fatal("mit Wechseln und unbekannt, wer angemeldet ist: im Hauptfenster wechseln")
 	}
 	tp.Erledigt("w", 3, 0x10, jetzt)
 	if tp.Was(f, 0x10, "T2med", "", false) != "" {
@@ -144,6 +144,79 @@ func TestT2medTipper(t *testing.T) {
 	if tp.Was(f, 0x10, "T2med", "", false) != "wechseln" {
 		t.Fatal("neues Auflegen: wieder wechseln")
 	}
+}
+
+func TestT2medWerIstAngemeldet(t *testing.T) {
+	var tp T2medTipper
+	jetzt := time.Now()
+	anna, bert := t2medKennung("anna"), t2medKennung(" Bert ")
+	if anna == bert || t2medKennung("BERT") != bert || len(anna) != 24 || strings.Contains(anna, "anna") {
+		t.Fatal("Kennung")
+	}
+	f := T2medFenster{An: true, Nr: 1, Titel: "T2med", Kennung: anna}
+	// Anna legt auf, Maske vorn: tippen
+	tp.Sehen(100, true, jetzt)
+	if tp.Was(f, 0x10, "T2med", "", true) != "maske" {
+		t.Fatal("Maske")
+	}
+	tp.Erledigt("m", 1, 0x10, jetzt)
+	tp.Getippt(anna, jetzt)
+	tp.Sehen(100, true, jetzt.Add(time.Second)) // T2med lädt noch
+	tp.Sehen(100, false, jetzt.Add(2*time.Second))
+	if tp.Wer() != anna {
+		t.Fatal("nach dem Tippen angemeldet: Anna")
+	}
+	if tp.Was(f, 0x10, "T2med", "", false) != "" {
+		t.Fatal("Anna ist schon angemeldet: nichts")
+	}
+	// Kartenwechsel am Leser: Bert legt auf (ohne Einstellung Wechseln)
+	f = T2medFenster{An: true, Nr: 2, Titel: "T2med", Kennung: bert}
+	if tp.Was(f, 0x10, "T2med", "", false) != "wechseln" {
+		t.Fatal("andere Person angemeldet: wechseln")
+	}
+	tp.Erledigt("m", 2, 0x10, jetzt)
+	tp.Erledigt("w", 2, 0x10, jetzt)
+	tp.Getippt(bert, jetzt)
+	if tp.Was(f, 0x10, "T2med", "", false) != "" {
+		t.Fatal("während der Anmeldung nicht erneut")
+	}
+	tp.Sehen(100, false, jetzt.Add(3*time.Second))
+	if tp.Wer() != bert {
+		t.Fatal("nach dem Wechsel: Bert")
+	}
+	// Anmeldung gescheitert und erst viel später von Hand: unbekannt
+	tp.Getippt(anna, jetzt)
+	tp.Sehen(100, true, jetzt.Add(time.Second))
+	tp.Sehen(100, false, jetzt.Add(time.Minute))
+	if tp.Wer() != "" {
+		t.Fatal("von Hand angemeldet: unbekannt")
+	}
+	f = T2medFenster{An: true, Nr: 3, Titel: "T2med", Kennung: anna}
+	if tp.Was(f, 0x10, "T2med", "", false) != "" {
+		t.Fatal("unbekannt ohne Einstellung Wechseln: nichts")
+	}
+	// Abmelden (Maske) und T2med neu gestartet: unbekannt
+	tp.Getippt(anna, jetzt)
+	tp.Sehen(100, false, jetzt.Add(time.Second))
+	tp.Sehen(100, true, jetzt.Add(2*time.Second))
+	if tp.Wer() != "" {
+		t.Fatal("Maske: abgemeldet")
+	}
+	tp.Getippt(anna, jetzt)
+	tp.Sehen(100, false, jetzt.Add(time.Second))
+	tp.Sehen(200, false, jetzt.Add(2*time.Second))
+	if tp.Wer() != "" {
+		t.Fatal("anderer Prozess: unbekannt")
+	}
+	// ohne Karte bleiben die Merkmale zum Hinsehen
+	tp.Merken(T2medFenster{An: true, Nr: 9, Titel: "T2med", Programm: "javaw.exe", Kennung: anna})
+	e := tp.Erkennung(T2medFenster{})
+	if !e.An || e.Titel != "T2med" || e.Programm != "javaw.exe" || e.Kennung != "" || e.Nr != 0 {
+		t.Fatalf("Erkennung ohne Karte: %+v", e)
+	}
+}
+
+func TestT2medFolgeAufbau(t *testing.T) {
 	folge := t2medFolge("maske", "u", "p")
 	if len(folge) != 10 || folge[0].Taste != "tab" || folge[2].Taste != "leer" || folge[3].Taste != "warten" || folge[5].Text != "u" ||
 		folge[7].Text != "p" || folge[9].Taste != "leer" {

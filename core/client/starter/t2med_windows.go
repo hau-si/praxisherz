@@ -157,12 +157,15 @@ func t2medTakt() {
 		return
 	}
 	f := T2medFensterLesen(t2medOrdner, time.Now())
-	if !f.An {
+	t2medTipp.Merken(f)
+	// Auch ohne Karte hinsehen: so bemerkt das Symbol Abmelden, Sperren und Anmelden von Hand (dann ist unbekannt, wer angemeldet ist).
+	erkennung := t2medTipp.Erkennung(f)
+	if !erkennung.An {
 		return
 	}
 	hwnd, _, _ := pGetForegroundWindowT2.Call()
 	titel := fensterTitel(hwnd)
-	nurTitel := f
+	nurTitel := erkennung
 	nurTitel.Programm = ""
 	if hwnd == 0 || !t2medPasst(nurTitel, titel, "") { // erst der billige Blick auf den Titel
 		return
@@ -170,7 +173,15 @@ func t2medTakt() {
 	var pid uint32
 	pGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	pfad := programmPfad(pid)
-	was := t2medTipp.Was(f, hwnd, titel, pfad, t2medMaskeVorn(hwnd))
+	if !t2medPasst(erkennung, titel, pfad) {
+		return
+	}
+	maske := t2medMaskeVorn(hwnd)
+	t2medTipp.Sehen(pid, maske, time.Now())
+	if !f.An {
+		return
+	}
+	was := t2medTipp.Was(f, hwnd, titel, pfad, maske)
 	if was == "" {
 		return
 	}
@@ -221,6 +232,7 @@ func t2medTakt() {
 		}
 		time.Sleep(80 * time.Millisecond)
 	}
+	t2medTipp.Getippt(t2medKennung(benutzer), time.Now())
 }
 
 // tasten: Tasten nacheinander drücken und in umgekehrter Reihenfolge loslassen (z. B. Strg+A).

@@ -15,7 +15,7 @@ namespace Praxisherz\Core;
  * und tippt sie nur in das erkannte Anmeldefenster von T2med. Geheimnisse stehen nie im Protokoll.
  */
 final class T2medKarte {
-    /** Gibt der Server die Zugangsdaten an den Agent? (Ab Agent 2.11.0 erkennt er die Maske an Titel und Aussehen.) Tests schalten es ab. */
+    /** Gibt der Server die Zugangsdaten an den Agent? (Ab Agent 2.11.0 erkennt er die Maske an Titel und Aussehen, ab 2.12.0 wechselt er bei Kartenwechsel.) Tests schalten es ab. */
     public static bool $agentBereit = true;
     public const TITEL_VORGABE = 'T2med';
     public const BENUTZER_MAX = 80;
@@ -36,7 +36,7 @@ final class T2medKarte {
     /** Titel des T2med-Fensters, genau (Groß-/Kleinschreibung egal). Anmeldemaske und Hauptfenster heißen beide „T2med“; der Agent unterscheidet am Aussehen. */
     public function titel(): string { return (string)($this->db->setting('karte.t2med.titel') ?? self::TITEL_VORGABE); }
 
-    /** Auch wechseln, wenn T2med schon angemeldet ist (Strg+Umschalt+Q im Hauptfenster). Vorgabe aus. */
+    /** Auch wechseln, wenn unbekannt ist, wer in T2med angemeldet ist (Strg+Umschalt+Q im Hauptfenster). Vorgabe aus. Bei Kartenwechsel wechselt der Agent immer. */
     public function wechseln(): bool { return $this->db->setting('karte.t2med.wechseln') === '1'; }
 
     /** Name des Programms (z. B. „javaw.exe“), leer = beliebig. */

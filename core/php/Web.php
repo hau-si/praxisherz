@@ -255,6 +255,8 @@ final class Web {
             case '/hilfe/arbeitsplatz': if ($get) return $this->workstationHelp(); break;
             case '/arbeitsplatz/koppeln': if ($get) return $this->arbeitsplatzKoppeln($r); break;
             case '/uhrzeit/korrigieren': if (!$get && $this->session) return $this->clockFix($r); break;
+            case '/uhrzeit/abgleichen': if (!$get && $this->session) return $this->uhrAktion($r); break;
+            case '/uhrzeit/stellen': if (!$get && $this->session) return $this->uhrAktion($r); break;
             case '/oidc/authorize': if ($get && $this->oidc && $stage !== 'full') return Response::redirect('/anmelden?weiter=/oidc/fortsetzen/' . $this->oidc->park($r->query)); break;
             case '/oidc/abmelden': if ($this->oidc && $stage !== 'full') return Response::redirect($this->oidc->logoutTarget($r->get('client_id', 100) ?: $this->oidc->clientFromIdToken($r->get('id_token_hint', 4000)), $r->get('post_logout_redirect_uri', 300)) ?? '/anmelden'); break;
         }
@@ -700,7 +702,8 @@ final class Web {
             $kacheln = '';
             $warten = false;
             try { [$kacheln, $warten] = $this->statusTiles(); } catch (\Throwable) { /* ohne Werte nur der Hinweis */ }
-            $r = Response::html(V::page('Server', '<section class="card" id="server-zustand"><h2>Server-Zustand</h2>' . ($kacheln !== '' ? $kacheln : '<p class="muted leerstand">Keine Werte verfügbar.</p>') . '</section>',
+            $r = Response::html(V::page('Server', '<section class="card" id="server-zustand"><h2>Server-Zustand</h2>' . ($kacheln !== '' ? $kacheln : '<p class="muted leerstand">Keine Werte verfügbar.</p>') . '</section>'
+                . '<section class="card" id="server-uhr"><h2>Uhrzeit</h2>' . $this->uhrHilfe('/verwaltung/server?bereich=zustand', true) . '</section>',
                 $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]));
             return $warten ? $r->with('Refresh', '3; url=/verwaltung/server?bereich=zustand') : $r;
         }
@@ -1421,6 +1424,8 @@ final class Web {
     /** Nach Passwort oder Passkey: Cookie setzen und je nach Stufe weiter. */
     private function started(array $result, string $next): Response {
         $target = match ($result['stage']) { 'otp' => '/anmelden/code', 'enroll' => '/konto/otp', default => $next };
+        // Admin ohne Authenticator-App: bei jeder Anmeldung zuerst die dringende Empfehlung (überspringbar, außer die App ist Pflicht).
+        if ($result['stage'] === 'full' && $this->users->otpFehlt($result['user'])) $target = '/konto/otp?empfohlen=1&weiter=' . rawurlencode($this->next($next));
         if ($result['stage'] !== 'full') {
             $this->db->query("DELETE FROM settings WHERE key LIKE 'next:%' AND updated_at<?", [time() - Auth::STEP_SECONDS]);
             $this->db->store('next:' . hash('sha256', $result['token']), $next);
@@ -1441,6 +1446,60 @@ final class Web {
         return '<form method="post" action="/uhrzeit/korrigieren" class="box notice">' . V::csrf($this->session['csrf'])
             . '<p>Server-Zeit jetzt: <strong>' . date('d.m.Y H:i:s') . '</strong>, laut Ihrem Telefon etwa <strong>' . date('d.m.Y H:i:s', time() + $e->skew) . '</strong>.</p>'
             . '<button>Uhrzeit des Servers korrigieren</button></form>';
+    }
+
+    /**
+     * Uhr prüfen und stellen, wenn der Code der App nicht passt (Wunsch des Nutzers 17.12.2026: sonst sperrt man sich aus). Angeboten auf der Code-Seite
+     * nach einem falschen Code (Passwort war richtig) und für Basis-Admins unter Einrichtung → Server. Abgleich mit dem Zeitserver bewegt die Uhr nur
+     * zur richtigen Zeit; von Hand höchstens alle 5 Minuten, protokolliert. Alte Codes werden dadurch nicht wieder gültig (totp_last_step).
+     */
+    private function uhrHilfe(string $zurueck, bool $aufgeklappt = false): string {
+        $csrf = V::csrf((string)$this->session['csrf']);
+        $uhr = $this->srv()->uhr();
+        $weiter = '<input type="hidden" name="weiter" value="' . V::h($zurueck) . '">';
+        return '<details class="box" id="uhr-hilfe"' . ($aufgeklappt ? ' open' : '') . '><summary><strong>Code wird nicht angenommen? Uhrzeit des Servers prüfen</strong></summary>'
+            . '<p>Die Codes der App hängen an der Uhrzeit. Server-Zeit jetzt: <strong>' . date('d.m.Y H:i', $uhr['zeit']) . ' Uhr</strong>'
+            . ($uhr['sync'] === false ? ' <span class="tag err">nicht mit dem Zeitserver abgeglichen</span>' : ($uhr['sync'] === true ? ' <span class="tag ok">mit Zeitserver abgeglichen</span>' : '')) . '. '
+            . 'Weicht sie von Ihrem Telefon ab, stellen Sie die Uhr hier.</p>'
+            . '<form method="post" action="/uhrzeit/abgleichen">' . $csrf . $weiter . '<button class="secondary">Mit dem Zeitserver abgleichen</button></form>'
+            . '<form method="post" action="/uhrzeit/stellen" class="box">' . $csrf . $weiter
+            . '<label>Uhrzeit von Hand (ohne Internet) <input type="datetime-local" name="zeit" required data-browserzeit value="' . date('Y-m-d\TH:i', $uhr['zeit']) . '"></label>'
+            . '<p class="muted klein">Vorbelegt mit der Uhrzeit dieses PCs. Bitte mit Ihrem Telefon vergleichen.</p><button class="secondary">Uhrzeit stellen</button></form>'
+            . '<p class="muted klein">Kommen Sie gar nicht mehr hinein: an der Server-Konsole <code>sudo praxisherz-admin uhrzeit</code> (Zeitserver) oder '
+            . '<code>sudo praxisherz-admin uhrzeit "' . date('Y-m-d H:i', $uhr['zeit']) . '"</code> (von Hand).</p></details>';
+    }
+
+    private function uhrAktion(Request $r): Response {
+        $this->checkCsrf($r);
+        $stage = (string)$this->session['stage'];
+        // Vor dem Code (Passwort war richtig, nur Admin-Rollen kommen in diese Stufe) oder angemeldeter Basis-Admin.
+        if (!($stage === 'otp' || ($stage === 'full' && (int)$this->session['user_admin'] === 1))) throw new Problem('Die Uhrzeit des Servers stellt nur ein Admin.', 403);
+        $zurueck = $this->next($r->field('weiter', 200) ?: ($stage === 'otp' ? '/anmelden/code' : '/verwaltung/server?bereich=zustand'));
+        if ($stage === 'otp') $zurueck = '/anmelden/code';
+        $wer = (string)$this->session['login'];
+        try {
+            if ($r->path === '/uhrzeit/abgleichen') {
+                $this->srv()->uhrAbgleichen();
+                $this->audit->write($wer, 'uhrzeit-abgleich', $stage === 'otp' ? 'vor dem code' : '');
+                $text = 'Die Uhr wird mit dem Zeitserver abgeglichen (bis 20 Sekunden). Danach den aktuellen Code aus der App eingeben.';
+            } else {
+                $letzte = (int)($this->db->setting('uhr.von_hand') ?? 0);
+                if (time() - $letzte >= 0 && time() - $letzte < 300) throw new Problem('Die Uhr wurde eben erst von Hand gestellt. Bitte 5 Minuten warten.', 429);
+                $zeit = $r->field('zeit', 20);
+                $ziel = preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D', $zeit) ? strtotime($zeit) : false;
+                if ($ziel === false) throw new Problem('Bitte Datum und Uhrzeit angeben.', 422);
+                $this->srv()->uhrSetzen($ziel);
+                $this->db->store('uhr.von_hand', (string)time());
+                $this->audit->write($wer, 'uhrzeit-von-hand', date('Y-m-d H:i', $ziel) . ' (vorher ' . date('Y-m-d H:i') . ')' . ($stage === 'otp' ? ' vor dem code' : ''));
+                $text = 'Die Uhrzeit wird auf ' . date('d.m.Y H:i', $ziel) . ' Uhr gestellt. Danach den aktuellen Code aus der App eingeben.';
+            }
+        } catch (Problem $e) {
+            if (!in_array($e->http, [422, 429, 503], true)) throw $e;
+            $body = V::error($e->getMessage()) . '<p><a class="button" href="' . V::h($zurueck) . '">Zurück</a></p>';
+            return Response::html(V::page('Uhrzeit', $body, $stage === 'full' ? $this->nav() : null, $this->config->practice), $e->http);
+        }
+        $body = V::notice($text) . '<p><a class="button" href="' . V::h($zurueck) . '">Weiter</a></p>';
+        return Response::html(V::page('Uhrzeit', $body, $stage === 'full' ? $this->nav() : null, $this->config->practice))->with('Refresh', '20; url=' . $zurueck);
     }
 
     private function clockFix(Request $r): Response {
@@ -1484,7 +1543,8 @@ final class Web {
 
     private function codePage(?string $error = null, ?\Throwable $e = null, ?string $notice = null): Response {
         $uid = (int)($this->session['user_id'] ?? 0);
-        $body = V::error($error) . V::notice($notice) . $this->clockOffer($e) . '<form method="post" action="/anmelden/code" class="box">'
+        $body = V::error($error) . V::notice($notice) . $this->clockOffer($e) . ($error !== null && !$e instanceof ClockProblem ? $this->uhrHilfe('/anmelden/code', true) : '')
+            . '<form method="post" action="/anmelden/code" class="box">'
             . V::input('code', 'Code aus der Authenticator-App (oder Wiederherstellungscode oder SMS-Code)', 'text', '', 'autocomplete="one-time-code" inputmode="text" required autofocus')
             . '<button>Weiter</button></form>'
             . ($this->smsReady($uid) ? '<form method="post" action="/anmelden/code/sms"><button class="link">Code per SMS senden</button></form>'
@@ -1528,7 +1588,7 @@ final class Web {
         $user = $info['user_id'] ? $this->users->find($info['user_id']) : null;
         $body = V::error($error) . '<form method="post" action="/einrichten" class="box"><input type="hidden" name="t" value="' . V::h($token) . '">'
             . ($user ? '<p>Konto: <strong>' . V::h($user['login']) . '</strong></p>'
-                : '<p>Ersten Admin anlegen. Er verwaltet Benutzer, Firewall, Updates und Sicherung und meldet sich mit Passwort und Code aus einer Authenticator-App an.</p>'
+                : '<p>Ersten Admin anlegen. Er verwaltet Benutzer, Firewall, Updates und Sicherung Danach wird dringend empfohlen, eine Authenticator-App einzurichten (Anmeldung mit Passwort und Code).</p>'
                 . V::input('login', 'Anmeldename', 'text', $this->req?->field('login', 64) ?? '', 'autocomplete="username" autocapitalize="none" required')
                 . V::input('display', 'Name (optional)', 'text', $this->req?->field('display', 80) ?? ''))
             . V::input('password', 'Neues Passwort (mindestens ' . PasswordPolicy::load($this->db)['min'] . ' Zeichen)', 'password', '', 'autocomplete="new-password" required ' . $this->passwordAttrs($user ? $user['login'] : '', $user ? '' : 'login'))
@@ -1559,7 +1619,7 @@ final class Web {
         }
         $user = $this->users->find($id);
         $this->audit->write($user['login'], $info['user_id'] ? 'passwort-ueber-link' : ($ohneLink ? 'erster-admin-angelegt-ohne-link ' . $r->remote : 'erster-admin-angelegt'));
-        $stage = !$this->users->needsOtp($user) ? 'full' : ($this->users->hasOtp($user) ? 'otp' : 'enroll');
+        $stage = $this->users->stufe($user);
         if ($stage === 'otp') return Response::redirect('/anmelden');    // OTP vorhanden: normal anmelden
         $result = $this->auth->login($user['login'], $r->field('password'), false, $r->header('user-agent'));
         return $this->started($result, '/');
@@ -1572,13 +1632,19 @@ final class Web {
         if ($session['stage'] === 'full' && $this->users->hasOtp($user) && !$this->auth->confirmedRecently($session)) return $this->needConfirm('/konto/otp');
         $start = $this->auth->enrollStart($session, $this->issuer());
         $svg = ($this->qr)($start['uri']);
+        $weiter = $this->next((string)($this->req?->query['weiter'] ?? '/konto'));
+        $empfehlung = $session['stage'] === 'full' && $this->users->otpFehlt($user);
         $body = ($session['stage'] === 'enroll' ? '<p>Dieses Konto hat Admin-Rechte. Admins melden sich mit Passwort <strong>und</strong> einem Code aus einer Authenticator-App an '
-                . '(z. B. Aegis, 2FAS, Google oder Microsoft Authenticator).</p>' : '<p>Neues Telefon oder neue App: Nach der Bestätigung gilt nur noch der neue Code; die Wiederherstellungscodes werden erneuert.</p>')
+                . '(z. B. Aegis, 2FAS, Google oder Microsoft Authenticator).</p>'
+            : ($empfehlung ? '<div class="error" id="otp-empfehlung"><p><strong>Dringend empfohlen: Zwei-Faktor-Anmeldung für dieses Admin-Konto.</strong> Wer nur das Passwort kennt, kann sonst die ganze Praxis-Software verwalten. '
+                . 'Richten Sie dazu eine Authenticator-App ein (z. B. Aegis, 2FAS, Google oder Microsoft Authenticator); danach melden Sie sich mit Passwort <strong>und</strong> Code an.</p>'
+                . '<p><a class="button secondary" href="' . V::h($weiter) . '">Später einrichten</a></p></div>'
+            : '<p>Neues Telefon oder neue App: Nach der Bestätigung gilt nur noch der neue Code; die Wiederherstellungscodes werden erneuert.</p>'))
             . V::error($error) . $this->clockOffer($e)
             . '<ol><li>App öffnen und den QR-Code scannen' . ($svg ? '' : ' (QR-Code nicht verfügbar)') . ' oder den Schlüssel eintippen.</li><li>Den angezeigten 6-stelligen Code eingeben.</li></ol>'
             . ($svg ? '<p><img class="qr" alt="QR-Code für die Authenticator-App" src="data:image/svg+xml;base64,' . base64_encode($svg) . '"></p>' : '')
             . '<p>Schlüssel: <code class="secret">' . V::h(Totp::grouped($start['secret'])) . '</code></p>'
-            . '<form method="post" action="/konto/otp" class="box">' . V::csrf($session['csrf'])
+            . '<form method="post" action="/konto/otp" class="box">' . V::csrf($session['csrf']) . '<input type="hidden" name="weiter" value="' . V::h($weiter) . '">'
             . V::input('code', 'Code aus der App', 'text', '', 'autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]{6,7}" required autofocus')
             . '<button>Bestätigen</button></form>';
         return Response::html(V::page('Authenticator-App einrichten', $body, $session['stage'] === 'full' ? $this->nav() : null, $this->config->practice), $error ? 422 : 200);
@@ -1594,7 +1660,7 @@ final class Web {
         } catch (Problem $e) {
             return $this->enrollPage($e->getMessage(), $e);
         }
-        $next = $session['stage'] === 'enroll' ? $this->takeNext($this->token) : '/konto';
+        $next = $session['stage'] === 'enroll' ? $this->takeNext($this->token) : $this->next($r->field('weiter') ?: '/konto');
         $this->token = $result['token'];
         $this->session = $this->auth->session($result['token']);
         $body = V::notice('Die Authenticator-App ist eingerichtet.') . V::codes($result['codes']) . '<p><a class="button" href="' . V::h($next) . '">Weiter</a></p>';
@@ -1953,10 +2019,11 @@ final class Web {
             . V::input('password', 'Neues Passwort', 'password', '', 'autocomplete="new-password" required ' . $this->passwordAttrs((string)($this->session['login'] ?? '')))
             . V::input('password2', 'Neues Passwort wiederholen', 'password', '', 'autocomplete="new-password" required')
             . '<button>Ändern</button></form>');
-        $folds .= $fold('Authenticator-App', $ok($otp, 'eingerichtet', 'nicht eingerichtet'),
-            '<p>' . ($otp ? 'Eingerichtet. Übrige Wiederherstellungscodes: ' . $this->users->recoveryLeft($uid) . '.' : 'Nicht eingerichtet' . ($needsOtp ? ' (für Admins Pflicht).' : '.')) . '</p>'
+        $folds .= $fold('Authenticator-App', $otp ? $ok(true, 'eingerichtet', '') : ($needsOtp ? '<span class="tag err fold-status">dringend empfohlen</span>' : $ok(false, '', 'nicht eingerichtet')),
+            '<p>' . ($otp ? 'Eingerichtet. Übrige Wiederherstellungscodes: ' . $this->users->recoveryLeft($uid) . '.'
+                : 'Nicht eingerichtet' . ($needsOtp ? ($this->users->otpPflichtAn() ? ' (für Admins Pflicht).' : '. <strong>Für Admin-Konten dringend empfohlen:</strong> Ohne App genügt das Passwort, um die Praxis-Software zu verwalten.') : '.')) . '</p>'
             . '<p><a class="button" href="/konto/otp">' . ($otp ? 'Neu einrichten' : 'Einrichten') . '</a></p>'
-            . ($otp ? '<form method="post" action="/konto/codes">' . $csrf . '<button class="secondary">Neue Wiederherstellungscodes erzeugen</button></form>' : ''));
+            . ($otp ? '<form method="post" action="/konto/codes">' . $csrf . '<button class="secondary">Neue Wiederherstellungscodes erzeugen</button></form>' : ''), $needsOtp && !$otp);
         if ($this->passkeys) $folds .= $fold('Passkeys', $ok($keys !== '', 'eingerichtet', 'nicht eingerichtet'),
             '<p class="muted">Anmelden ohne Passwort mit Fingerabdruck, Gesicht oder PIN des Geräts. Funktioniert nur unter der Adresse <code>' . V::h($this->passkeys->origin()) . '</code>.'
             . ($needsOtp ? ' Die Authenticator-App bleibt als Rückfall nötig.' : '') . '</p>'
@@ -2146,7 +2213,7 @@ final class Web {
         $body = '<p>Diese Aktion ist geschützt. Bitte einmal bestätigen; das gilt dann 24 Stunden auf diesem Gerät.</p>' . V::error($error)
             . '<form method="post" action="/bestaetigen" class="box">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="weiter" value="' . V::h($weiter) . '">'
             . V::input('password', 'Passwort', 'password', '', 'autocomplete="current-password" required autofocus')
-            . ($this->users->needsOtp($user) ? V::input('code', 'Code aus der Authenticator-App', 'text', '', 'autocomplete="one-time-code" inputmode="numeric" required') : '')
+            . ($this->users->codeNoetig($user) ? V::input('code', 'Code aus der Authenticator-App', 'text', '', 'autocomplete="one-time-code" inputmode="numeric" required') : '')
             . '<button>Bestätigen</button></form>'
             . ($pk ? '<div class="box" data-passkey-confirm data-csrf="' . V::h($this->session['csrf']) . '" data-next="' . V::h($weiter) . '"><button type="button">Mit Passkey bestätigen</button><p class="error" hidden></p></div>' : '');
         return Response::html(V::page('Bestätigen', $body, $this->nav(), $this->config->practice), $error ? 403 : 200);
@@ -2167,7 +2234,7 @@ final class Web {
     /** Kontonummern, die den zweiten Faktor brauchen (irgendeine Admin-Rolle). @return list<int> */
     private function otpPflichtige(): array {
         $out = [];
-        foreach ($this->users->all() as $u) if ($this->users->needsOtp(['id' => $u['id'], 'admin' => $u['admin'] ? 1 : 0])) $out[] = (int)$u['id'];
+        foreach ($this->users->all() as $u) if ($this->users->otpPflicht(['id' => $u['id'], 'admin' => $u['admin'] ? 1 : 0])) $out[] = (int)$u['id'];
         return $out;
     }
 
@@ -2267,7 +2334,7 @@ final class Web {
             $rows .= '<a class="benutzer-zeile" href="/verwaltung/benutzer/' . $u['id'] . '">' . V::avatar($u['display'] ?: $u['login'], $u['roles'], (bool)$u['admin'], true, $this->users->farbe((int)$u['id']))
                 . '<span><strong>' . V::h($u['login']) . '</strong><small class="muted">' . V::h($u['display']) . '</small></span>'
                 . '<span class="muted bz-zugang">' . $icons . ' ' . V::h(implode(', ', $roles) ?: '–') . '</span><span>' . ($gruppen ?: '<span class="muted">–</span>') . '</span>'
-                . '<span class="muted">' . ($u['active'] ? ($u['password'] ? ($u['otp'] ? 'Passwort + App' : 'Passwort') : '<span class="tag warn">Einrichtung offen</span>') : '<span class="tag err">gesperrt</span>') . '</span>'
+                . '<span class="muted">' . ($u['active'] ? ($u['password'] ? ($u['otp'] ? 'Passwort + App' : ($u['admin'] || array_filter($u['access'], fn($a) => $a['admin']) ? 'Passwort <span class="tag err">ohne App – dringend empfohlen</span>' : 'Passwort')) : '<span class="tag warn">Einrichtung offen</span>') : '<span class="tag err">gesperrt</span>') . '</span>'
                 . '<span class="muted" aria-hidden="true">›</span></a>';
         }
         $kacheln = '';
@@ -2305,7 +2372,7 @@ final class Web {
         $body = V::error($error) . '<form method="post" action="/verwaltung/benutzer" class="box">' . V::csrf($this->session['csrf'])
             . V::input('login', 'Anmeldename', 'text', $this->req->field('login', 64), 'autocapitalize="none" required')
             . V::input('display', 'Name', 'text', $this->req->field('display', 80))
-            . V::checkbox('admin', '1', 'Basis-Admin (Benutzer, Firewall, Updates, Sicherung; braucht Authenticator-App)', $this->req->field('admin') === '1')
+            . V::checkbox('admin', '1', 'Basis-Admin (Benutzer, Firewall, Updates, Sicherung; Authenticator-App dringend empfohlen)', $this->req->field('admin') === '1')
             . '<p>Das Passwort legt die Person selbst fest: Nach dem Anlegen erscheint ein einmaliger Einrichtungslink. Zugang zu Modulen danach beim Benutzer einstellen.</p>'
             . '<button>Anlegen</button></form>';
         return Response::html(V::page('Benutzer anlegen', $body, $this->nav(), $this->config->practice), $error ? 422 : 200);
@@ -2341,7 +2408,7 @@ final class Web {
             $head = '<th>Recht</th>';
             foreach ($groups as $name => $_) $head .= '<th class="gcol" data-gcol="' . V::h($name) . '">' . V::role($name) . '<span class="gname">' . V::h($name) . '</span></th>';
             $head .= '<th>Für ' . V::h($this->users->find($id)['login']) . '</th>';
-            $rows = $mid === 'core' ? [] : [['@admin', 'Admin dieses Moduls (braucht Authenticator-App)', 'modul_admin[]', $mid, $a['admin']]];
+            $rows = $mid === 'core' ? [] : [['@admin', 'Admin dieses Moduls (Authenticator-App dringend empfohlen)', 'modul_admin[]', $mid, $a['admin']]];
             foreach ($mid === 'core' ? array_map(fn($k, $v) => ['id' => $k, 'label' => $v], array_keys(Groups::BASIS_RECHTE), Groups::BASIS_RECHTE) : $this->modules->rights($mid) as $right) $rows[] = [$right['id'], $right['label'], 'recht[]', $mid . ':' . $right['id'], in_array($right['id'], $a['rights'], true)];
             $body = '';
             foreach ($rows as [$rid, $label, $field, $value, $on]) {
@@ -2480,7 +2547,7 @@ final class Web {
         foreach ($this->users->access($id) as $m => $a) $summary[] = $m . ($a['admin'] ? ':admin' : '') . ($a['rights'] ? ':' . implode('/', $a['rights']) : '');
         $this->audit->write($admin, 'benutzer-geaendert', $after['login'] . ' ' . ((int)$after['active'] ? '' : 'gesperrt ') . implode(',', $summary));
         // Neue Admin-Rolle ohne OTP: offene Sitzungen beenden, damit die nächste Anmeldung die App-Einrichtung verlangt.
-        if ($this->users->needsOtp($after) && !$this->users->hasOtp($after) && $id !== (int)$this->session['user_id']) $this->db->query('DELETE FROM sessions WHERE user_id=?', [$id]);
+        if ($this->users->otpPflicht($after) && !$this->users->hasOtp($after) && $id !== (int)$this->session['user_id']) $this->db->query('DELETE FROM sessions WHERE user_id=?', [$id]);
         return $this->userList('Gespeichert: ' . $after['login'] . '.');
     }
 
@@ -2536,6 +2603,8 @@ final class Web {
         return V::error($error) . V::notice($notice) . $this->tlsZeile() . '<form method="post" action="/verwaltung/zugang">' . V::csrf($this->session['csrf'])
             . $this->durationField('idle', 'Abmelden nach … ohne Aktion (5 Minuten bis 1 Jahr)', $this->auth->idleSeconds(), ['min', 'h', 'd'])
             . $this->durationField('max', 'Höchstdauer einer Sitzung (1 Stunde bis 1 Jahr)', $this->auth->maxSeconds(), ['h', 'd'])
+            . V::checkbox('otp_pflicht', '1', 'Authenticator-App für Admin-Konten verlangen (ohne App kein Zugang, bis sie eingerichtet ist)', $this->users->otpPflichtAn())
+            . '<p class="muted">Ohne diesen Haken ist die App für Admins dringend empfohlen und rot markiert, aber nicht Pflicht – etwa für die Ersteinrichtung.</p>'
             . V::checkbox('personen', '1', 'Auf der Anmeldeseite die Personen zeigen, die zuletzt an diesem PC angemeldet waren (nur Namen, je PC im Browser gemerkt)', ($this->db->setting('login_personen') ?? '1') === '1')
             . '<p class="muted">Zwei Minuten vor der Abmeldung erscheint oben eine Leiste mit „Angemeldet bleiben“. Unten in der Seitenleiste steht „Benutzer wechseln“.</p>'
             . '<p>Gemerkte Geräte bleiben bis zu 30 Tage ohne Nutzung und höchstens 6 Monate angemeldet, nur aus dem Netz der Anmeldung.</p><button>Speichern</button></form>';
@@ -2553,10 +2622,17 @@ final class Web {
             if ($idle % 60 !== 0 || $max % 3600 !== 0) throw new Problem('Die Höchstdauer einer Sitzung gibt es nur in ganzen Stunden oder Tagen.', 422);
             $this->auth->saveTimes(intdiv($idle, 60), intdiv($max, 3600));
             $this->db->store('login_personen', $r->field('personen') === '1' ? '1' : '0');
+            $pflicht = $r->field('otp_pflicht') === '1';
+            if ($pflicht && !$this->users->otpPflichtAn()) {
+                // Ab jetzt Pflicht: offene Sitzungen von Admins ohne App enden (außer der eigenen), die nächste Anmeldung verlangt die Einrichtung.
+                $ich = (int)$this->session['user_id'];
+                foreach ($this->users->all() as $u) if ((int)$u['id'] !== $ich && !$u['otp'] && $this->users->needsOtp(['id' => $u['id'], 'admin' => $u['admin'] ? 1 : 0])) $this->db->query('DELETE FROM sessions WHERE user_id=?', [(int)$u['id']]);
+            }
+            $this->db->store('sicherheit.otp_pflicht', $pflicht ? '1' : '0');
         } catch (Problem $e) {
             return $this->securityPage($e->getMessage(), null, 'zugang');
         }
-        $this->audit->write($admin, 'zugang-gespeichert', 'abmeldezeiten');
+        $this->audit->write($admin, 'zugang-gespeichert', 'abmeldezeiten, app ' . ($this->users->otpPflichtAn() ? 'pflicht' : 'empfohlen'));
         return $this->securityPage(null, 'Gespeichert.', 'zugang');
     }
 

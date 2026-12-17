@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -28,7 +30,7 @@ type T2medVorgabe struct {
 	Passwort string `json:"passwort"`
 	Titel    string `json:"titel"`
 	Programm string `json:"programm"`
-	// Wechseln: Auch wenn T2med angemeldet ist (Hauptfenster vorn), mit Strg+Umschalt+Q auf die eigene Person wechseln.
+	// Wechseln: Auch wechseln, wenn T2med angemeldet ist und der Agent nicht weiß, wer (von Hand angemeldet, Symbol neu gestartet).
 	Wechseln bool  `json:"wechseln"`
 	Bis      int64 `json:"bis"`
 }
@@ -41,6 +43,15 @@ type T2medFenster struct {
 	Programm string `json:"programm"`
 	Wechseln bool   `json:"wechseln"`
 	Bis      int64  `json:"bis"`
+	// Kennung: Prüfwert des T2med-Benutzernamens der aufgelegten Karte (t2medKennung, nie der Name selbst). Daran erkennt das Symbol,
+	// ob in T2med schon diese Person angemeldet ist.
+	Kennung string `json:"kennung"`
+}
+
+// t2medKennung: Prüfwert eines T2med-Benutzernamens (ohne Rücksicht auf Groß-/Kleinschreibung und Leerzeichen am Rand).
+func t2medKennung(benutzer string) string {
+	h := sha256.Sum256([]byte("praxisherz-t2med-benutzer|" + strings.ToLower(strings.TrimSpace(benutzer))))
+	return hex.EncodeToString(h[:12])
 }
 
 // t2medTippenFrei: Das Symbol darf tippen (sonst nie). Die Maske wird an Titel und Aussehen erkannt (Bilder des Nutzers 17.12.2026).
@@ -79,7 +90,7 @@ func t2medGueltig(v *T2medVorgabe, jetzt time.Time) bool {
 func t2medFensterSchreiben(ordner string, v *T2medVorgabe, nr int64) error {
 	f := T2medFenster{}
 	if v != nil {
-		f = T2medFenster{An: true, Nr: nr, Titel: v.Titel, Programm: v.Programm, Wechseln: v.Wechseln, Bis: v.Bis}
+		f = T2medFenster{An: true, Nr: nr, Titel: v.Titel, Programm: v.Programm, Wechseln: v.Wechseln, Bis: v.Bis, Kennung: t2medKennung(v.Benutzer)}
 	}
 	data, _ := json.Marshal(f)
 	return schreibeAtomar(filepath.Join(ordner, t2medDatei), data, 0o644)
@@ -188,16 +199,63 @@ func t2medMaske(farben [][3]uint8) bool {
 	return true
 }
 
-// T2medTipper: Merkt sich im Symbol, was schon getippt wurde.
+// T2medTipper: Merkt sich im Symbol, was schon getippt wurde und wer in T2med angemeldet ist.
 //   - Anmeldemaske: einmal, bis sie verschwindet (Anmeldung gelungen). Scheitert die Anmeldung, bleibt die Maske – kein zweiter Versuch
 //     (sonst droht eine Kontosperre in T2med). Sperrt T2med später wieder, wird erneut getippt, solange die Karte liegt.
-//   - Hauptfenster (nur mit Wechseln): einmal je Auflegen.
+//   - Hauptfenster: Wer angemeldet ist, weiß das Symbol aus dem eigenen Verlauf (zuletzt selbst angemeldet, danach keine Maske mehr).
+//     Liegt die Karte einer anderen Person (Kartenwechsel am Leser), wechselt es mit Strg+Umschalt+Q auf sie – einmal je Auflegen.
+//     Ist unbekannt, wer angemeldet ist (von Hand angemeldet, Symbol oder T2med neu gestartet), nur mit der Einstellung Wechseln.
 type T2medTipper struct {
 	erledigt map[string]time.Time
+	wer      string    // Kennung der Person, die das Symbol in T2med angemeldet hat ("" = unbekannt oder abgemeldet)
+	pid      uint32    // Prozess von T2med, zu dem wer gehört
+	getippt  string    // Kennung der zuletzt eingetippten Person, bis das Hauptfenster erscheint
+	seit     time.Time // Zeitpunkt dieses Tippens
+	titel    T2medFenster
 }
 
 func t2medSchluessel(art string, nr int64, fenster uintptr) string {
 	return fmt.Sprintf("%s:%d:%x", art, nr, fenster)
+}
+
+// Merken: Erkennungsmerkmale (Titel, Programm) für Zeiten ohne Karte, damit das Symbol Abmelden und Anmelden von Hand weiter bemerkt.
+func (t *T2medTipper) Merken(f T2medFenster) {
+	if f.An {
+		t.titel = T2medFenster{An: true, Titel: f.Titel, Programm: f.Programm}
+	}
+}
+
+// Erkennung: Merkmale aus der Datei oder – ohne Karte – die zuletzt bekannten.
+func (t *T2medTipper) Erkennung(f T2medFenster) T2medFenster {
+	if f.An {
+		return f
+	}
+	return t.titel
+}
+
+// Wer: Kennung der angemeldeten Person laut Verlauf ("" = unbekannt).
+func (t *T2medTipper) Wer() string { return t.wer }
+
+// Sehen: T2med-Fenster vorn (pid = Prozess, maske = Anmeldemaske). Hält den Verlauf aktuell, auch ohne Karte.
+func (t *T2medTipper) Sehen(pid uint32, maske bool, jetzt time.Time) {
+	if pid != t.pid {
+		t.wer, t.pid = "", pid // T2med neu gestartet: unbekannt
+	}
+	if maske {
+		t.wer = "" // gesperrt oder abgemeldet
+		return
+	}
+	if t.getippt != "" {
+		if jetzt.Sub(t.seit) <= t2medPruefFrist {
+			t.wer = t.getippt // eigene Anmeldung gelungen
+		}
+		t.getippt = ""
+	}
+}
+
+// Getippt: Benutzername und Passwort dieser Person sind eingetippt (ob es geklappt hat, zeigt erst das Hauptfenster).
+func (t *T2medTipper) Getippt(kennung string, jetzt time.Time) {
+	t.getippt, t.seit, t.wer = kennung, jetzt, ""
 }
 
 // Was: "" = nichts, "maske" = Anmeldemaske ausfüllen, "wechseln" = Strg+Umschalt+Q, dann ausfüllen.
@@ -213,8 +271,16 @@ func (t *T2medTipper) Was(f T2medFenster, fenster uintptr, titel, programmPfad s
 		return ""
 	}
 	delete(t.erledigt, m) // Maske weg: angemeldet
-	if _, schon := t.erledigt[t2medSchluessel("w", f.Nr, fenster)]; f.Wechseln && !schon {
-		return "wechseln"
+	if _, schon := t.erledigt[t2medSchluessel("w", f.Nr, fenster)]; schon || t.getippt != "" {
+		return ""
+	}
+	switch {
+	case f.Kennung != "" && t.wer == f.Kennung:
+		return "" // diese Person ist schon angemeldet
+	case t.wer != "":
+		return "wechseln" // eine andere Person ist angemeldet (Kartenwechsel)
+	case f.Wechseln:
+		return "wechseln" // unbekannt, wer angemeldet ist
 	}
 	return ""
 }

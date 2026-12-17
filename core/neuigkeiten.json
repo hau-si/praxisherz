@@ -11,6 +11,34 @@
     ]
   },
   {
+    "version": "0.22.0-beta.357",
+    "punkte": [
+      {
+        "titel": "Authenticator-App für Admins: dringend empfohlen statt Pflicht",
+        "text": "Admin-Konten kommen jetzt auch ohne Authenticator-App hinein, etwa bei der Ersteinrichtung. Solange die App fehlt, ist das Konto rot markiert und nach jeder Anmeldung erscheint die Empfehlung, sie einzurichten. Wer die App weiter verlangen will, schaltet das unter Einrichtung → Sicherheit → Zugang ein.",
+        "link": "/konto#k-otp",
+        "modul": "admin"
+      },
+      {
+        "titel": "Code der App passt nicht? Uhrzeit des Servers stellen",
+        "text": "Wird der Code aus der Authenticator-App bei der Anmeldung nicht angenommen, bietet die Code-Seite an, die Uhr des Servers mit dem Zeitserver abzugleichen oder von Hand zu stellen. Kommen Sie gar nicht mehr hinein, hilft an der Server-Konsole: sudo praxisherz-admin uhrzeit",
+        "link": "/verwaltung/server?bereich=zustand#server-uhr",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.356",
+    "punkte": [
+      {
+        "titel": "T2med wechselt beim Kartenwechsel die Person",
+        "text": "Legt eine andere Person ihre Mitarbeiterkarte auf, während T2med angemeldet ist, meldet der Praxisherz-Agent T2med auf diese Person um. Liegt die Karte derselben Person, bleibt alles, wie es ist.",
+        "link": "/verwaltung/sicherheit?bereich=karte#karten-t2med",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.355",
     "punkte": [
       {

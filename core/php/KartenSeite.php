@@ -94,8 +94,9 @@ final class KartenSeite {
             . '<input name="titel" value="' . V::h($t2->titel()) . '" maxlength="' . T2medKarte::TITEL_MAX . '"></label>'
             . '<label>Programmdatei (freiwillig, z. B. javaw.exe) ' . V::hilfe('Engt die Erkennung weiter ein: Das Fenster muss zu einem Programm mit genau diesem Dateinamen gehören. Leer = nur der Titel zählt.')
             . '<input name="programm" value="' . V::h($t2->programm()) . '" maxlength="60"></label>'
-            . V::checkbox('wechseln', '1', 'Auch wechseln, wenn in T2med schon jemand angemeldet ist (Strg+Umschalt+Q beim Auflegen der Karte)', $t2->wechseln())
-            . '<p class="muted">Vorsicht mit dieser Wahl: Der Agent weiß nicht, wer in T2med angemeldet ist, und wechselt beim Auflegen auch, wenn es dieselbe Person ist. Ob dabei geöffnete Patienten erhalten bleiben, entscheidet T2med.</p>'
+            . '<p class="muted">Ist in T2med schon jemand angemeldet, den der Agent selbst angemeldet hat, und legt eine andere Person ihre Karte auf, wechselt er mit Strg+Umschalt+Q auf sie. Liegt die Karte derselben Person, tut er nichts. Ob dabei geöffnete Patienten erhalten bleiben, entscheidet T2med.</p>'
+            . V::checkbox('wechseln', '1', 'Auch wechseln, wenn der Agent nicht weiß, wer in T2med angemeldet ist (von Hand angemeldet oder PC neu gestartet)', $t2->wechseln())
+            . '<p class="muted">Vorsicht mit dieser Wahl: Dann meldet er beim Auflegen auch dieselbe Person neu an.</p>'
             . '<button>Speichern</button></form>';
 
         // Browser an den Lesern

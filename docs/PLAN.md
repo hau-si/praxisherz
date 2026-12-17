@@ -104,7 +104,7 @@ Die Musterprüfungen (Portbereiche, Namen) folgen `scripts/firewall-apply.py` (`
   - Einrichtung per QR-Code (Paket `qrencode`, SVG) oder Code zum Abtippen.
 - **Wiederherstellungscodes:** 10 Codes, nur als Prüfsumme gespeichert, je einmal gültig. Sie werden einmal angezeigt, mit Druckseite.
 - **Zurücksetzen nur an der Konsole:** `sudo praxisherz-admin zuruecksetzen <benutzer>` setzt OTP und Passwort zurück und gibt einen einmaligen Einrichtungslink aus.
-- **Ersteinrichtung:** Der Installer gibt einen einmaligen Link aus; über ihn wird der erste Admin angelegt, mit Pflicht-OTP.
+- **Ersteinrichtung:** Der Installer gibt einen einmaligen Link aus; über ihn wird der erste Admin angelegt, OTP danach dringend empfohlen (seit Basis 0.22.0-beta.357 keine Pflicht mehr, einstellbar).
 - **Sitzungen:**
   - Leerlauf- und Höchstdauer einstellbar.
   - „Gerät merken“ gilt nur aus dem Netz der Anmeldung, ist einsehbar und widerrufbar.

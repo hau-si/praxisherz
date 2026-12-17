@@ -102,7 +102,7 @@ Zusammen mit „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz brau
 - **Windows per Karte entsperren:** geht mit einem gemeinsamen lokalen Windows-Konto nicht ohne Zusatzsoftware oder Domäne.
 - **Terminalserver:** Der Leser muss am PC des Agents hängen; Sitzungen über Remotedesktop sind nicht bedacht.
 
-## Anmeldung in T2med mit der Karte (Basis 0.22.0-beta.354, Agent 2.11.0)
+## Anmeldung in T2med mit der Karte (Basis 0.22.0-beta.356, Agent 2.12.0)
 
 Auf Wunsch des Nutzers (17.12.2026) gebaut, freiwillig und mit Vorgabe aus. Die frühere Entscheidung „kein Fernsteuern der T2med-Oberfläche“
 ist damit aufgehoben; T2med hat diesen Weg nicht freigegeben (Rückfrage an API@t2med.de empfohlen).
@@ -123,6 +123,10 @@ ist damit aufgehoben; T2med hat diesen Weg nicht freigegeben (Rückfrage an API@
 (Sperrmaske mit vorgewähltem Benutzer, nur Passwortfeld mit Cursor, darunter „Benutzer wechseln“; nach „Benutzer wechseln“ Benutzername mit Cursor
 und markiertem alten Namen, Passwort, „Anmelden“). Der Agent prüft acht Messpunkte (`t2medMesspunkte`), alle müssen blau sein. Folge in der
 Sperrmaske: Tab, Tab, Leertaste, warten bis die Maske wieder erkannt ist, Strg+A, Benutzername, Tab, Passwort, Tab, Leertaste. Knöpfe reagieren
-auf die Leertaste, nicht auf Enter. Strg+Umschalt+Q (Benutzer wechseln) geht nur aus dem angemeldeten Hauptfenster; das nutzt der Agent nur mit
-der Einstellung „Auch wechseln, wenn in T2med schon jemand angemeldet ist“, einmal je Auflegen. Über das Menü unten links (Name → „Abmelden“)
+auf die Leertaste, nicht auf Enter. Strg+Umschalt+Q (Benutzer wechseln) geht nur aus dem angemeldeten Hauptfenster und setzt den Cursor ins
+Feld Benutzername (Angabe des Nutzers). **Wer angemeldet ist**, weiß das Symbol aus dem eigenen Verlauf (`T2medTipper.Sehen|Getippt|Wer`): nach dem
+eigenen Tippen erscheint innerhalb von 15 s das Hauptfenster ⇒ diese Person (Prüfwert `t2medKennung` des T2med-Benutzernamens, auch in `t2med.json`);
+Maske, anderer T2med-Prozess oder Anmeldung von Hand ⇒ unbekannt. Das Symbol sieht auch ohne Karte hin. Liegt die Karte einer anderen Person
+(Kartenwechsel am Leser) ⇒ Strg+Umschalt+Q, einmal je Auflegen; dieselbe Person ⇒ nichts; unbekannt ⇒ nur mit der Einstellung „Auch wechseln,
+wenn der Agent nicht weiß, wer in T2med angemeldet ist“. Den Namen unten links im Hauptfenster liest der Agent nicht. Über das Menü unten links (Name → „Abmelden“)
 lässt sich T2med abmelden; ein Abmelden beim Abnehmen der Karte ist **nicht** gebaut (bräuchte Mausklicks im Hauptfenster).

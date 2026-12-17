@@ -7,8 +7,33 @@ require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 
 use Praxisherz\Core\{Auth, Connections, PasswordPolicy, Totp};
 
+function test_ersteinrichtung_ohne_app_mit_empfehlung(): void {
+    // Vorgabe (Wunsch des Nutzers 17.12.2026): App für Admins dringend empfohlen und rot markiert, aber keine Pflicht.
+    $env = new Env();
+    $token = $env->users->setupToken(null);
+    $b = new Browser($env);
+    $b->post('/einrichten', ['t' => $token, 'login' => 'anna', 'display' => 'Anna Beispiel', 'password' => 'Wiesen-Blume-Fahrrad-7', 'password2' => 'Wiesen-Blume-Fahrrad-7']);
+    check($b->last->header('Location') === '/konto/otp?empfohlen=1&weiter=%2F', 'Empfehlung nicht gezeigt: ' . $b->last->header('Location'));
+    $page = $b->get('/konto/otp?empfohlen=1&weiter=%2F');
+    check($page->status === 200 && str_contains($page->body, 'id="otp-empfehlung"') && str_contains($page->body, 'Später einrichten') && str_contains($page->body, 'href="/"'), 'Empfehlungsseite');
+    check($b->get('/')->status === 200 && str_contains($b->last->body, 'Anna Beispiel'), 'ohne App nicht angemeldet');
+    check(str_contains($b->get('/konto')->body, 'dringend empfohlen'), 'Mein Konto ohne rote Markierung');
+    $b->post('/bestaetigen', ['password' => 'Wiesen-Blume-Fahrrad-7', 'weiter' => '/verwaltung/benutzer']);
+    check($b->last->header('Location') === '/verwaltung/benutzer', 'Bestätigung ohne App nicht möglich');
+    check(str_contains($b->get('/verwaltung/benutzer')->body, 'ohne App – dringend empfohlen'), 'Benutzerliste ohne rote Markierung');
+    // Nach dem Einrichten verlangt die Anmeldung den Code.
+    $page = $b->get('/konto/otp');
+    preg_match('/<code class="secret">([A-Z2-7 ]+)<\/code>/', $page->body, $m);
+    $b->post('/konto/otp', ['code' => code_now(str_replace(' ', '', $m[1])), 'weiter' => '/']);
+    check($b->last->status === 200 && str_contains($b->last->body, 'href="/"'), 'Einrichtung aus der Empfehlung');
+    $c = new Browser($env);
+    $c->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($c->last->header('Location') === '/anmelden/code', 'mit App kein Code verlangt');
+}
+
 function test_ersteinrichtung_mit_link_und_otp(): void {
     $env = new Env();
+    $env->db->store('sicherheit.otp_pflicht', '1');
     $token = $env->users->setupToken(null);
     $b = new Browser($env);
     check($b->get('/einrichten?t=' . $token)->status === 200, 'Einrichtungsseite fehlt');
@@ -183,6 +208,7 @@ function test_anzeigename_im_konto_aendern(): void {
 
 function test_modul_admin_braucht_otp(): void {
     $env = new Env();
+    $env->db->store('sicherheit.otp_pflicht', '1');
     [$id] = $env->user('bert');
     $env->users->setAccess($id, 'kasse', true, []);
     $b = new Browser($env);
@@ -512,6 +538,7 @@ function test_passkey_bestaetigt_heikle_aktion(): void {
 
 function test_admin_mit_passkey_ohne_otp_muss_otp_einrichten(): void {
     $env = new Env();
+    $env->db->store('sicherheit.otp_pflicht', '1');
     [$id] = $env->user('dora', true);
     $user = $env->users->find($id);
     $device = new SoftAuthenticator();
