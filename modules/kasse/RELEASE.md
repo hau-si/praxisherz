@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.143
+
+- Hintergrunddienste (Buchhaltung, Signatur-Ablage, Zahlungen) dürfen in den Meldeordner des Patientenverzeichnisses schreiben
+  (`ReadWritePaths`), wie die Web-Einheit. Vorsorglich, kein bekannter Fehler. Nicht auf der VM geprüft.
+
 ## 2.3.4-beta.142
 
 - **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen (`uebergabeEinloesen`, `launchGdt` mit übernommenem Kontext; Zahlung geht ohne Messauftrag an das GDT-Gerät der Kasse) und weitergeben; FHIR-Übergaben tragen den Patienten mit. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.

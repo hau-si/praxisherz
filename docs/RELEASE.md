@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.378
+
+- Test `tests/core/test_dienst_ordner.py`: Hintergrunddienste von Modulen, die ins Patientenverzeichnis melden, brauchen
+  `-/var/spool/praxisherz/patienten` in `ReadWritePaths` (Fragebogen beta.78, Signatur beta.95, Kasse beta.143, Dokumente beta.41 –
+  Einwilligungen aus Fragebogen und Pad gingen still verloren, Meldung des Nutzers 17.12.2026). Nur Tests, nicht auf der VM.
+
 ## 0.22.0-beta.377
 
 - **Vertretungsanfrage mit Antwortseite** (Wunsch des Nutzers 17.12.2026: Rückmeldung automatisch in den Urlaub): Ist das Modul Fragebogen

@@ -1,5 +1,15 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.78
+
+- **Einwilligung kam nicht im Patientenverzeichnis an:** Antworten holt meist der Dienst `praxisherz-fragebogen-abgleich`.
+  Der Hintergrunddienst durfte nicht in den Meldeordner des Patientenverzeichnisses (`/var/spool/praxisherz/patienten`) schreiben; nur die Web-Einheit
+  bekommt ihn von der Basis. Meldungen aus dem Hintergrund gingen dadurch still verloren (Meldung des Nutzers 17.12.2026: Dokumente zeigt trotz
+  zurückgekommenem Einwilligungsbogen „Keine schriftliche Einwilligung“). Ordner in `ReadWritePaths` ergänzt; Test `tests/core/test_dienst_ordner.py`.
+  Neu: `Zentral::meldenMerken` merkt eine gescheiterte Meldung an der Einladung (Spalte `zentral_offen`, DB 14), `Zentral::nachholen` meldet sie im
+  Abgleich nach; DB 14 markiert ausgefüllte Bögen der letzten 60 Tage einmal zum Nachmelden (ohne Wahl im Bogen passiert nichts).
+- Nach dem Update auf der VM einmal `sudo bash installer/install.sh` (neue Dienstdatei). Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.77
 
 - **Vertretungsanfrage der Basis** (Basis beta.377): `src/Vertretung.php` übernimmt Aufträge aus dem Paket `zeiten` (Feld `anfragen`), legt je

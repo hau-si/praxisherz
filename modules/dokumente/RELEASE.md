@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.41
+
+- Hintergrunddienste (Verarbeiten, Post, KI) dürfen in den Meldeordner des Patientenverzeichnisses schreiben (`ReadWritePaths`), wie die
+  Web-Einheit. Vorsorglich. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.40
 
 - Hochladen in den Fax-Ausgang nimmt freiwillig Faxnummer und Name des Empfängers mit (Köpfe `X-Dokumente-Nummer`, `X-Dokumente-Name`): so legt

@@ -78,6 +78,38 @@ final class Zentral {
         catch (\Throwable) { return false; }
     }
 
+    /**
+     * Melden und bei einem Fehlschlag (Meldeordner nicht beschreibbar, Basis nicht erreichbar) an der Einladung merken; der Abgleich holt es
+     * nach (nachholen). Früher ging eine solche Meldung still verloren: Der Hintergrunddienst durfte nicht in den Meldeordner schreiben.
+     */
+    public static function meldenMerken(array $e, array $inhalt): bool {
+        if (self::melden($e, $inhalt)) { self::offen((string)$e['id'], false); return true; }
+        if (class_exists('PraxisherzPatienten') && self::wahl($e, $inhalt) && self::patient($e, $inhalt)) self::offen((string)$e['id'], true);
+        return false;
+    }
+
+    private static function offen(string $id, bool $an): void {
+        Speicher::pdo()->prepare('UPDATE einladungen SET zentral_offen = ? WHERE id = ?')->execute([$an ? 1 : 0, $id]);
+    }
+
+    /** Liegengebliebene Meldungen nachholen (im Abgleich). @return int nachgemeldete Fragebögen */
+    public static function nachholen(\PraxisherzModul $k, int $max = 20): int {
+        if (!class_exists('PraxisherzPatienten')) return 0;
+        $s = Speicher::pdo()->prepare('SELECT id FROM einladungen WHERE zentral_offen = 1 ORDER BY ausgefuellt LIMIT ?');
+        $s->execute([$max]);
+        $n = 0;
+        foreach ($s->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+            $e = Einladungen::eins((string)$id);
+            if ($e === null || (int)$e['geb_ok'] !== 1) { self::offen((string)$id, false); continue; }
+            try { $in = Einladungen::antworten($k, $e); } catch (\Throwable) { self::offen((string)$id, false); continue; }
+            if (!self::wahl($e, $in) || !self::patient($e, $in)) { self::offen((string)$id, false); continue; }
+            if (!self::melden($e, $in)) break;          // Meldeordner weiter nicht erreichbar: beim nächsten Abgleich erneut
+            self::offen((string)$id, false);
+            $n++;
+        }
+        return $n;
+    }
+
     /** Bogen für „Versand und Einwilligung“: Einstellung, sonst das mitgelieferte Muster. */
     public static function bogenId(): int {
         $id = (int)Speicher::wert('einw_bogen', '0');

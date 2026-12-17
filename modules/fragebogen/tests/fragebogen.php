@@ -1260,6 +1260,17 @@ check(($V::meldungen(['fragebogen'])['ok'] ?? 0) === 2, 'Rückmeldungen übernom
 $ewP = $V::eintrag($ewRid);
 check((int)$ewP['anfrage'] === 0 && $ewP['einw'] === 'geschickt' && $ewP['einw_quelle'] === 'fragebogen', 'Anforderung erledigt, „Fragebogen geschickt“ vermerkt');
 // Ausgefüllt mit Unterschrift: schriftliche Einwilligung, Wünsche und Kontakt im Verzeichnis
+// Meldeordner nicht beschreibbar (Hintergrunddienst bis beta.77): die Meldung bleibt an der Einladung offen und wird im Abgleich nachgeholt
+$ewId = 'EwNachholen0123456789A';
+Speicher::pdo()->prepare("INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, geb_ok, ausgefuellt, antworten)
+    VALUES (?, 0, 'Versand und Einwilligung', ?, '', 'Max Mustermann', '1970-04-01', '', '', '', '', '', 'ausgefuellt', ?, ?, 'test', ?, '', '', '4711', 1, ?, ?)")
+    ->execute([$ewId, json_encode($ewB['daten']), time() + 86400, time(), time(), time(), $k->verschluesseln((string)json_encode(['antworten' => $ewA]), 'antworten')]);
+\PraxisherzPatienten::$meldungen = "$ewDir/gibtsnicht";
+check($Z::meldenMerken(Einladungen::eins($ewId), ['antworten' => $ewA]) === false && (int)Einladungen::eins($ewId)['zentral_offen'] === 1, 'gescheiterte Meldung gemerkt');
+check($Z::nachholen($k) === 0 && (int)Einladungen::eins($ewId)['zentral_offen'] === 1, 'Ordner weiter nicht erreichbar: bleibt offen');
+\PraxisherzPatienten::$meldungen = "$ewDir/spool";
+check($Z::nachholen($k) === 1 && (int)Einladungen::eins($ewId)['zentral_offen'] === 0 && $Z::nachholen($k) === 0, 'nachgemeldet');
+Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$ewId]);
 check($Z::melden($ewE, ['antworten' => $ewA]) === true, 'Wahl gemeldet');
 $V::meldungen(['fragebogen']);
 $ewP = $V::eintrag($ewRid);

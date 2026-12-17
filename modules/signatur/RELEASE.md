@@ -1,5 +1,14 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.95
+
+- **Einwilligung vom Pad kam nicht im Patientenverzeichnis an:** Die Ablage läuft im Dienst `praxisherz-signatur-pad`.
+  Der Hintergrunddienst durfte nicht in den Meldeordner des Patientenverzeichnisses (`/var/spool/praxisherz/patienten`) schreiben; nur die Web-Einheit
+  bekommt ihn von der Basis. Meldungen aus dem Hintergrund gingen dadurch still verloren (Meldung des Nutzers 17.12.2026: Dokumente zeigt trotz
+  zurückgekommenem Einwilligungsbogen „Keine schriftliche Einwilligung“). Ordner in `ReadWritePaths` ergänzt; Test `tests/core/test_dienst_ordner.py`.
+  Bereits verlorene Einwilligungen werden nicht nachgemeldet (bitte im Patientenverzeichnis eintragen oder erneut unterschreiben lassen).
+- Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.94
 
 - **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen (`Start::ausUebergabe` mit Art „gdt“ bzw. Patient, `ausGdt` mit übernommenem Kontext) und weitergeben (Datenordner an `PraxisherzUebergabe`); Rückschrieb ohne Messauftrag an das GDT-Gerät der Signatur. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.

@@ -25,6 +25,9 @@ try {
         } catch (Throwable $x) { echo 'Einwilligung: Fehler ' . get_class($x) . "\n"; }
         try {
             $s = Einladungen::abgleichen(fb_modul(), Speicher::wert('praxis'));
+            // Liegengebliebene Meldungen an das Patientenverzeichnis (Einwilligung, Versandwunsch) nachholen.
+            $nach = PraxisherzFragebogen\Zentral::nachholen(fb_modul());
+            if ($nach > 0) echo 'Patientenverzeichnis: ' . $nach . " nachgemeldet\n";
             if ($s['neu'] > 0 || $s['verworfen'] > 0 || !$s['ok']) echo ($s['ok'] ? 'Fragebögen: ' . $s['neu'] . ' neu, ' . $s['verworfen'] . ' verworfen' : 'Briefkasten: ' . $s['meldung']) . "\n";
         } catch (Throwable $x) {
             $abgleichFehler = $x;
