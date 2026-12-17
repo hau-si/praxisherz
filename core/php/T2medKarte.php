@@ -15,11 +15,9 @@ namespace Praxisherz\Core;
  * und tippt sie nur in das erkannte Anmeldefenster von T2med. Geheimnisse stehen nie im Protokoll.
  */
 final class T2medKarte {
-    /**
-     * Der Agent tippt erst, wenn die Anmeldemaske von T2med sicher erkannt wird (Sperrmaske mit vorgewähltem Benutzer, Fenstertitel nur
-     * „T2med“ – Stand 17.12.2026 noch in Klärung). Bis dahin gibt der Server die Zugangsdaten nicht heraus. Tests schalten es ein.
-     */
-    public static bool $agentBereit = false;
+    /** Gibt der Server die Zugangsdaten an den Agent? (Ab Agent 2.11.0 erkennt er die Maske an Titel und Aussehen.) Tests schalten es ab. */
+    public static bool $agentBereit = true;
+    public const TITEL_VORGABE = 'T2med';
     public const BENUTZER_MAX = 80;
     public const PASSWORT_MAX = 128;
     public const TITEL_MAX = 80;
@@ -35,20 +33,24 @@ final class T2medKarte {
     /** Grundsätzlich erlaubt? Zusätzlich muss es je PC eingeschaltet sein (Karten::platzRegel). */
     public function an(): bool { return $this->db->setting('karte.t2med') === '1'; }
 
-    /** Text, der im Titel des Anmeldefensters von T2med steht (Teil genügt, Groß-/Kleinschreibung egal). */
-    public function titel(): string { return (string)($this->db->setting('karte.t2med.titel') ?? ''); }
+    /** Titel des T2med-Fensters, genau (Groß-/Kleinschreibung egal). Anmeldemaske und Hauptfenster heißen beide „T2med“; der Agent unterscheidet am Aussehen. */
+    public function titel(): string { return (string)($this->db->setting('karte.t2med.titel') ?? self::TITEL_VORGABE); }
+
+    /** Auch wechseln, wenn T2med schon angemeldet ist (Strg+Umschalt+Q im Hauptfenster). Vorgabe aus. */
+    public function wechseln(): bool { return $this->db->setting('karte.t2med.wechseln') === '1'; }
 
     /** Name des Programms (z. B. „javaw.exe“), leer = beliebig. */
     public function programm(): string { return (string)($this->db->setting('karte.t2med.programm') ?? ''); }
 
-    public function einstellen(bool $an, string $titel, string $programm): void {
+    public function einstellen(bool $an, string $titel, string $programm, bool $wechseln = false): void {
         $titel = trim($titel);
         $programm = trim($programm);
         if ($titel !== '' && (mb_strlen($titel) > self::TITEL_MAX || !preg_match(self::TEXT, $titel))) throw new Problem('Fenstertitel: höchstens ' . self::TITEL_MAX . ' Zeichen, ohne Zeilenumbruch.', 422);
         if (!preg_match(self::PROGRAMM, $programm)) throw new Problem('Programmname: nur Buchstaben, Ziffern, Punkt, Bindestrich (z. B. javaw.exe).', 422);
-        if ($an && mb_strlen($titel) < 3) throw new Problem('Bitte den Titel des T2med-Anmeldefensters eintragen (mindestens 3 Zeichen). Ohne ihn tippt der Agent nirgends.', 422);
+        if ($an && mb_strlen($titel) < 3) throw new Problem('Bitte den Titel des T2med-Fensters eintragen (mindestens 3 Zeichen, Vorgabe „T2med“).', 422);
         $this->db->store('karte.t2med.titel', $titel);
         $this->db->store('karte.t2med.programm', $programm);
+        $this->db->store('karte.t2med.wechseln', $wechseln ? '1' : '0');
         $this->db->store('karte.t2med', $an ? '1' : '0');
         if (!$an) $this->db->query("DELETE FROM settings WHERE key LIKE 't2med.heute.%'");
     }

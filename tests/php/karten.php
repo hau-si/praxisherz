@@ -556,7 +556,6 @@ function test_t2med_anmeldung(): void {
     // Anmeldung in T2med mit der Karte: Vorgabe aus, nur mit Passwort-Anmeldung am selben Tag, nur an eingeschalteten PCs, nie im Protokoll.
     [$env, $st, $admin, $platz, $karte, $pc, $uid] = k_fertig('nie');
     $pw = 'Wiesen-Blume-Fahrrad-7';
-    T2medKarte::$agentBereit = true;
     $auf = static function () use ($admin, $platz, $karte): array {
         $a = k_auflegen($admin, $platz['token'], $karte);
         k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
@@ -570,7 +569,7 @@ function test_t2med_anmeldung(): void {
     check($admin->last->status === 422, 'Kein Zeilenumbruch im Titel');
     $admin->post('/verwaltung/karten', ['aktion' => 't2med', 't2med' => '1', 'titel' => 'T2med Anmeldung', 'programm' => 'evil;rm']);
     check($admin->last->status === 422, 'Programmname geprüft');
-    $admin->post('/verwaltung/karten', ['aktion' => 't2med', 't2med' => '1', 'titel' => 'T2med Anmeldung', 'programm' => 'javaw.exe']);
+    $admin->post('/verwaltung/karten', ['aktion' => 't2med', 't2med' => '1', 'titel' => 'T2med Anmeldung', 'programm' => 'javaw.exe', 'wechseln' => '1']);
     check($admin->last->status === 303, 'Erlaubt');
 
     // Carla hinterlegt ihre Daten selbst (Browser ohne Karte)
@@ -592,7 +591,7 @@ function test_t2med_anmeldung(): void {
     $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '', 't2med' => '1']);
     $a = $auf();
     check(($a['t2med']['benutzer'] ?? '') === 'cbeispiel' && $a['t2med']['passwort'] === 'T2-Geheim-42' && $a['t2med']['titel'] === 'T2med Anmeldung'
-        && $a['t2med']['programm'] === 'javaw.exe' && $a['t2med']['bis'] > time(), 'Freigegeben: ' . json_encode(array_keys($a['t2med'] ?? [])));
+        && $a['t2med']['programm'] === 'javaw.exe' && $a['t2med']['wechseln'] === true && $a['t2med']['bis'] > time(), 'Freigegeben: ' . json_encode(array_keys($a['t2med'] ?? [])));
     $log = (string)file_get_contents($env->dir . '/audit.log');
     check(str_contains($log, 'T2med-Anmeldung freigegeben') && !str_contains($log, 'T2-Geheim-42') && !str_contains($log, 'cbeispiel'), 'Protokoll ohne Geheimnisse');
 
@@ -638,7 +637,11 @@ function test_t2med_anmeldung(): void {
     // Solange der Agent nicht tippen darf, gibt der Server nichts heraus
     $t2->speichern($uid, 'cbeispiel', 'T2-Geheim-42', 'Berg-Fluss-Laterne-91');
     T2medKarte::$agentBereit = false;
-    check(!isset($auf()['t2med']), 'Vor der Freigabe des Agents: nichts heraus');
+    check(!isset($auf()['t2med']), 'Ohne Freigabe des Agents: nichts heraus');
+    T2medKarte::$agentBereit = true;
+    check($t2->titel() === 'T2med Anmeldung', 'Titel wie eingestellt');
+    $env->db->query('DELETE FROM settings WHERE key=?', ['karte.t2med.titel']);
+    check($t2->titel() === 'T2med', 'Vorgabe des Titels: T2med');
 }
 
 run_tests();
