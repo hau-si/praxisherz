@@ -23,7 +23,9 @@ class Vorlagen(unittest.TestCase):
         self.assertEqual(re.findall(r'^\[(\w+)\]', text, re.M), ['global'])
         self.assertIn('load printers = no', text)
         self.assertTrue(text.rstrip().endswith('include = /etc/samba/praxisherz-drucker.conf'))
-        self.assertIn('server min protocol = SMB3', text)
+        self.assertIn('server min protocol = SMB2', text)   # Scanner können oft kein SMB 3
+        self.assertNotIn('SMB1', text)
+        self.assertNotIn('NT1', text)
         self.assertIn('disable netbios = yes', text)
 
     def test_cups(self):

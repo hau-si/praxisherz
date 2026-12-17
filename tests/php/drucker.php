@@ -166,4 +166,16 @@ function test_dateifreigabe(): void {
     check(str_contains(implode("\n", $env->audit->recent()), 'drucker-dateifreigabe fax/ablage an'), 'Freigabe protokolliert');
 }
 
+function test_freigabe_pfad_mit_ip(): void {
+    // Eingeschaltete Freigabe: Pfad mit der IP-Adresse des Servers zum Kopieren (Scanner finden den Namen oft nicht; Wunsch des Nutzers 17.12.2026)
+    [$env, $p] = pr_env(['dateifreigaben' => [['key' => 'dokumente/scan', 'name' => 'Scaneingang', 'label' => 'Scaneingang', 'modul' => 'dokumente', 'an' => true]]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, null, null, $p);
+    $_SERVER['SERVER_ADDR'] = '192.0.2.10';
+    $page = $b->get('/verwaltung/drucker')->body;
+    unset($_SERVER['SERVER_ADDR']);
+    check(str_contains($page, '<code>\\\\192.0.2.10\\Scaneingang</code>') && str_contains($page, 'data-copy="\\\\192.0.2.10\\Scaneingang"'), 'Pfad mit IP zum Kopieren');
+    check(str_contains($page, 'Benutzer <code>ph-dokumente</code>') && str_contains($page, 'NTLMv2'), 'Benutzer und Hinweis zum Scanner');
+}
+
 run_tests();

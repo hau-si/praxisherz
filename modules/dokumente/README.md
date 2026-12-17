@@ -62,7 +62,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 ## Einrichten
 
 1. Einrichtung → Module → „Dokumente“ installieren.
-2. Praxis → Drucker → „Ordner zum Ablegen (Windows-Freigabe)“: Freigabe „Scaneingang“ einschalten, Kennwort vergeben und am Scanner als Ziel eintragen.
+2. Praxis → Drucker → „Ordner zum Ablegen (Windows-Freigabe)“: Freigabe „Scaneingang“ einschalten, Kennwort vergeben; am Scanner den dort gezeigten Pfad mit der IP-Adresse (z. B. `\\192.0.2.10\Scaneingang`) als Ziel und die Anmeldung NTLMv2 eintragen.
 3. Für die KI: Einrichtung → Verbindungen → KI-Anbieter anlegen.
 4. Dokumente → Einstellungen: Eingänge, Aufbereitung, KI (Anbieter wählen) und T2med nach Bedarf einschalten.
 5. Für E-Mail, eFax oder KIM: Dokumente → Einstellungen → E-Mail und KIM → Postfach hinzufügen, „Speichern und prüfen“. Für KIM brauchen Sie

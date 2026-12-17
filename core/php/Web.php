@@ -3975,6 +3975,23 @@ final class Web {
      * oder in der hosts-Datei), verbinden Agent und Starter über diese Adressen; geprüft wird das Zertifikat weiter auf den Namen.
      * @return list<string>
      */
+    /**
+     * Pfade einer Windows-Freigabe zum Kopieren: zuerst mit der IP-Adresse des Servers (Scanner und Multifunktionsgeräte finden den
+     * Servernamen oft nicht), dann mit dem Namen.
+     */
+    private function freigabePfade(string $name): string {
+        $ips = $this->serverIps();
+        // Adresse, über die dieser Browser den Server erreicht (nginx: $server_addr), wenn sie nicht im Zertifikat steht.
+        $hier = (string)($_SERVER['SERVER_ADDR'] ?? '');
+        if (filter_var($hier, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false && !str_starts_with($hier, '127.') && !in_array($hier, $ips, true)) $ips[] = $hier;
+        $pfade = [];
+        foreach ($ips as $ip) $pfade[] = ['\\\\' . $ip . '\\' . $name, 'IP-Adresse (für Scanner)'];
+        if (!in_array($this->printerHost(), $ips, true)) $pfade[] = ['\\\\' . $this->printerHost() . '\\' . $name, 'Servername'];
+        $o = '';
+        foreach ($pfade as [$pfad, $was]) $o .= '<div class="vp-adresse"><code>' . V::h($pfad) . '</code><button type="button" class="link" data-copy="' . V::h($pfad) . '" title="Pfad kopieren">Kopieren</button> <small class="muted">' . V::h($was) . '</small></div>';
+        return $o . '<small class="muted">Am Scanner als Ziel die IP-Adresse des Servers eintragen (Server: IP-Adresse, Pfad/Freigabe: ' . V::h($name) . '), Anmeldung NTLMv2.</small>';
+    }
+
     private function serverIps(): array {
         return array_values(array_slice(array_filter($this->config->hostnames, fn($n) => filter_var($n, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false), 0, 5));
     }
@@ -4573,7 +4590,7 @@ final class Web {
                     $user = 'ph-' . $f['modul'];
                     $fs .= '<form method="post" action="/verwaltung/drucker" class="box">' . $this->hidden('dateifreigabe', ['key' => $f['key']])
                         . '<p><strong>' . V::h($f['name']) . '</strong> – ' . V::h($f['label']) . ' <small>(Modul ' . V::h($f['modul']) . ')</small><br>'
-                        . ($f['on'] ? 'Eingeschaltet: <code>\\\\' . V::h($this->printerHost()) . '\\' . V::h($f['name']) . '</code>, Benutzer <code>' . V::h($user) . '</code>'
+                        . ($f['on'] ? 'Eingeschaltet, Benutzer <code>' . V::h($user) . '</code>.' . $this->freigabePfade((string)$f['name'])
                             : 'Ausgeschaltet. Benutzer für die Anmeldung wird <code>' . V::h($user) . '</code>.') . '</p>'
                         . V::input('kennwort', $f['on'] ? 'Neues Kennwort (leer = unverändert)' : 'Kennwort', 'password', '', 'autocomplete="new-password" minlength="8" maxlength="64"' . ($f['on'] ? '' : ' required'))
                         . '<button name="an" value="1"' . $dis . '>' . ($f['on'] ? 'Kennwort ändern' : 'Einschalten') . '</button>'

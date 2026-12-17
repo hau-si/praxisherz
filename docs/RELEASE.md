@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.368
+
+- **Scanner an den Ordnern zum Ablegen** (Rückmeldung des Nutzers 17.12.2026: Multifunktionsgerät meldete erst „Server-Zeitlimit“, nach Öffnen der Firewall
+  und Eintrag der IP-Adresse „STATUS_NOT_SUPPORTED“):
+  - Samba nimmt jetzt ab SMB 2 an (`server min protocol = SMB2` in `installer/vorlagen/smb.conf`); viele Scanner können kein SMB 3. Windows-PCs verhandeln weiter
+    SMB 3 mit Verschlüsselung, SMB 1 bleibt aus. Gilt nach dem Update (install.sh schreibt die Datei neu).
+  - Praxis → Drucker → „Ordner zum Ablegen“: Eingeschaltete Freigaben zeigen den Pfad mit der IP-Adresse des Servers zum Kopieren (`Web::freigabePfade`,
+    Adressen aus dem Zertifikat und die Adresse, über die der Browser den Server erreicht), danach mit dem Servernamen, und den Hinweis „IP-Adresse, NTLMv2“.
+- Tests `tests/php/drucker.php` (`test_freigabe_pfad_mit_ip`), `tests/core/test_installer.py`. Nicht mit echtem Scanner oder auf der VM geprüft.
+
 ## 0.22.0-beta.367
 
 - **Kartenwechsel meldet zuverlässiger um** (Meldung des Nutzers 17.12.2026: „beim Kartenwechsel wird nicht immer in Praxisherz umgemeldet“). Zwei Ursachen behoben:

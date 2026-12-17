@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.35
+
+- **Scaneingang: IP-Adresse statt Servername** (Rückmeldung des Nutzers 17.12.2026: am Scanner half der Pfad über die IP-Adresse): Der Hinweis unter
+  Einstellungen → Eingänge sagt, dass am Scanner die IP-Adresse des Servers und die Anmeldung NTLMv2 einzutragen sind; den Pfad zum Kopieren zeigt die Basis
+  (Basis 0.22.0-beta.368). README angepasst. Nur in Tests geprüft.
+
 ## 0.1.0-beta.34
 
 - **Direkter Link zum Scaneingang** (Wunsch des Nutzers 17.12.2026): Unter Einstellungen → Eingänge und beim Ordner „Fax-Ausgang“ führt ein Link direkt zu

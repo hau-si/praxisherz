@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.368",
+    "punkte": [
+      {
+        "titel": "Scanner speichern in den Scaneingang",
+        "text": "Praxisherz nimmt jetzt auch Scanner an, die nur SMB 2 können. Unter Praxis → Drucker → Ordner zum Ablegen steht der Pfad mit der IP-Adresse des Servers zum Kopieren – am Scanner diesen Pfad und die Anmeldung NTLMv2 eintragen.",
+        "link": "/verwaltung/drucker#ablage",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.367",
     "punkte": [
       {
