@@ -76,6 +76,48 @@ function test_weg_und_ablage(): void {
     try { PraxisherzUebergabe::schreiben('sono', 'kasse', $g['kontext'], 'x', time() + 60); check(false, 'GDT-Kontext übergeben'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'GDT'), 'Übergabe mit GDT ohne Datenordner abgelehnt'); }
 }
 
+/** Rückschrieb mit Vorrang Device Flow (Basis beta.361): nur wenn für das Modul „ohne Aufruf“ freigegeben und die Anmeldung da ist; sonst GDT. */
+function test_vorrang_device_flow(): void {
+    $dir = tmpdir();
+    mkdir("$dir/erg", 0770); mkdir("$dir/zugang", 0700);
+    $zugang = ['weg' => 'gdt', 'aufruf' => false, 'ohne' => true, 'ordner' => "$dir/erg"];
+    $schreiben = static function (array $z, bool $mitToken) use ($dir): PraxisherzModul {
+        @mkdir("$dir/verb", 0700, true);
+        file_put_contents("$dir/zugang/sono.json", json_encode(['token' => $mitToken ? 'zugang-token' : '', 'bis' => time() + 600, 'base_url' => 'https://192.0.2.5/aps/fhir/api/r4']));
+        file_put_contents("$dir/verb/sono.json", json_encode(['t2med_zugang' => $z, 't2med' => ['base_url' => 'https://192.0.2.5/aps/fhir/api/r4', 'api_key' => 'x'],
+            't2med_geraet' => ['datei' => "$dir/zugang/sono.json", 'lanr' => '123456789', 'bsnr' => '']]));
+        return new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'x'], "$dir/verb");
+    };
+    $aufrufe = [];
+    $fehler = '';
+    PraxisherzGdt::$fhirFabrik = static function (array $v) use (&$aufrufe, &$fehler): PraxisherzFhir {
+        return new class($v, $aufrufe, $fehler) extends PraxisherzFhir {
+            public function __construct(array $v, private array &$a, private string &$f) { parent::__construct($v); }
+            public function kontextOhneAkte(array $zugang, array $patient): array { if ($this->f === 'kontext') throw new RuntimeException('T2med nicht erreichbar'); $this->a[] = ['kontext', $patient['nummer'], $zugang['token']]; return ['kontext' => 'kontext-df', 'patient' => []]; }
+            public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->a[] = ['pdf', $kontext, $titel]; }
+            public function transaktionSenden(string $token, array $bundle): void { if ($this->f === 'text') throw new RuntimeException('abgelehnt'); $this->a[] = ['text', $bundle['entry'][0]['resource']['valueString']]; }
+        };
+    };
+    $p = ['nummer' => '4711', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-01'];
+    $k = $schreiben($zugang, true);
+    check(PraxisherzGdt::geraetZuerst($k), 'Vorrang bei Freigabe und Anmeldung');
+    $id = PraxisherzGdt::senden($k, 'sono', $p, 'Leber: normal', '%PDF-1.4 erfunden', 'Sonographie');
+    check(str_starts_with($id, 'fhir-') && !glob("$dir/erg/gdt-*.json") && array_column($aufrufe, 0) === ['kontext', 'pdf', 'text'] && $aufrufe[0][2] === 'zugang-token'
+        && str_contains($aufrufe[2][1], 'Leber: normal'), 'über den Device Flow abgelegt, keine GDT-Datei: ' . json_encode($aufrufe));
+    // Grundstufe GDT: Device Flow scheitert, nicht aktiviert oder keine Anmeldung
+    $aufrufe = []; $fehler = 'kontext';
+    check(!str_starts_with(PraxisherzGdt::senden($k, 'sono', $p, 'Befund'), 'fhir-') && count(glob("$dir/erg/gdt-*.json")) === 1, 'Fehler im Device Flow: GDT-Datei');
+    $fehler = 'text';
+    check(str_starts_with(PraxisherzGdt::senden($k, 'sono', $p, 'Befund', '%PDF-1.4 erfunden'), 'fhir-') && count(glob("$dir/erg/gdt-*.json")) === 1, 'PDF schon in der Akte: kein zweiter Weg');
+    $fehler = '';
+    foreach ([[['ohne' => false] + $zugang, true], [$zugang, false]] as [$z, $token]) {
+        $aufrufe = [];
+        $kk = $schreiben($z, $token);
+        check(!PraxisherzGdt::geraetZuerst($kk) && !str_starts_with(PraxisherzGdt::senden($kk, 'sono', $p, 'Befund'), 'fhir-') && $aufrufe === [], 'nicht aktiviert bzw. ohne Anmeldung: nur GDT');
+    }
+    PraxisherzGdt::$fhirFabrik = null;
+}
+
 /** Patient aus GDT an ein anderes Modul weitergeben (Basis beta.360): ohne Zugang, mit Patient, Arbeitsplatz und Frist; Rückschrieb ohne Messauftrag. */
 function test_uebergabe_gdt(): void {
     $dir = tmpdir();

@@ -762,6 +762,11 @@ und enthält nie Patientendaten. Beim Import gilt „alles oder nichts“; über
 
 ## GDT-Weg zu T2med (core_api 9, Basis ab 0.22.0-beta.321)
 
+**Vorrang Device Flow (Basis ab 0.22.0-beta.361):** Ist für ein Modul mit Weg GDT zusätzlich „ohne Aufruf“ freigegeben und eingeschaltet, bekommt es
+auch die Verbindungen `t2med` und `t2med_geraet`. `PraxisherzGdt::senden` (und damit `ablegen`/`zurueck`) legt dann zuerst über den Device Flow ab
+(`kontextOhneAkte` nach Patientennummer und Geburtsdatum, PDF als DocumentReference, Text als Freitext mit Kürzel `b`) und schreibt nur, wenn das nicht
+geht, die GDT-Datei. Ohne „ohne Aufruf“ bleibt es beim GDT-Weg. Module müssen dafür nichts ändern.
+
 Unter Einrichtung → T2med → Zugang je Modul wählt die Praxis je Modul FHIR oder GDT. Bei GDT bekommt das Modul in der Verbindung
 `t2med_zugang` die Felder `weg = "gdt"` und `ordner` (Ergebnisordner `/var/spool/praxisherz/arbeitsplatz/<modul>`, Gruppe des Moduls,
 von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`). Kein `t2med`/`t2med_geraet`.

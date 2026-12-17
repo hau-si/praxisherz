@@ -6,7 +6,8 @@ namespace Praxisherz\Core;
 /**
  * Zugang je Modul zu T2med (Einrichtung → T2med → Zugang je Modul).
  *
- * Je Modul genau ein Weg, hin und zurück: FHIR (Aufruf aus der Akte und/oder ohne Aufruf) oder GDT (Dateien über den Agent).
+ * Je Modul ein Weg, hin und zurück: FHIR (Aufruf aus der Akte und/oder ohne Aufruf) oder GDT (Dateien über den Agent). „Ohne Aufruf“ (Device Flow,
+ * nur mit Freigabe) geht seit Basis beta.361 auch zusätzlich zu GDT: dann zuerst ohne Aufruf zurück, GDT als Grundstufe.
  * „Ohne Aufruf“ gilt nur mit eingetragener Freigabe durch T2med für genau dieses Modul (Vorgabe von T2med, 15.12.2026).
  * Gespeichert und an die Module verteilt wird im root-Dienst (verbindungen.py, Aktion „t2med-zugang“); hier stehen Anzeige,
  * Formular-Auswertung und die Gerätedateien für den GDT-Import in T2med.
@@ -46,7 +47,7 @@ final class T2medZugang {
         $z['weg'] = $z['weg'] === 'gdt' ? 'gdt' : 'fhir';
         $z['freigabe'] = is_string($z['freigabe']) ? $z['freigabe'] : '';
         $z['aufruf'] = $z['weg'] === 'fhir' && $z['aufruf'] === true;
-        $z['ohne'] = $z['weg'] === 'fhir' && $z['ohne'] === true && $z['freigabe'] !== '';
+        $z['ohne'] = $z['ohne'] === true && $z['freigabe'] !== '';
         return $z;
     }
 
@@ -59,8 +60,8 @@ final class T2medZugang {
             $frei = trim((string)($post['freigabe_' . $mid] ?? ''));
             if ($frei !== '' && !self::datumGueltig($frei)) throw new Problem('Datum der Freigabe (' . $module[$mid] . ') bitte als Datum eintragen.', 422);
             $ohne = ($post['ohne_' . $mid] ?? '') === '1';
-            if ($ohne && $weg === 'fhir' && $frei === '') throw new Problem('„Ohne Aufruf“ (' . $module[$mid] . ') erst mit dem Datum der Freigabe durch T2med.', 422);
-            $out[$mid] = ['weg' => $weg, 'aufruf' => ($post['aufruf_' . $mid] ?? '') === '1', 'ohne' => $ohne && $weg === 'fhir', 'freigabe' => $frei];
+            if ($ohne && $frei === '') throw new Problem('„Ohne Aufruf“ (' . $module[$mid] . ') erst mit dem Datum der Freigabe durch T2med.', 422);
+            $out[$mid] = ['weg' => $weg, 'aufruf' => ($post['aufruf_' . $mid] ?? '') === '1', 'ohne' => $ohne, 'freigabe' => $frei];
         }
         return $out;
     }

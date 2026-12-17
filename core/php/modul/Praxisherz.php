@@ -1342,8 +1342,47 @@ final class PraxisherzGdt {
         return self::senden($k, $aktion, $patient, $text, $pdf, $titel, $platz, $jetzt);
     }
 
+    /** Tests: Ersatz für den FHIR-Zugang beim Vorrang des Device Flow (bekommt die Verbindung „t2med“). */
+    public static ?\Closure $fhirFabrik = null;
+    /** Freitext-Kürzel des Akteneintrags über den Device Flow (Karteikartentyp Befund in T2med, wie Feld 6220 beim GDT-Ergebnis). */
+    public const KUERZEL = 'b';
+
+    /** Geht der Rückschrieb zuerst über den Device Flow? Weg GDT, „ohne Aufruf“ freigegeben, FHIR-Verbindung und Zugangstoken der Basis da. */
+    public static function geraetZuerst(PraxisherzModul $k): bool {
+        if (self::weg($k) !== 'gdt' || ($k->verbindung('t2med_zugang')['ohne'] ?? false) !== true) return false;
+        $v = $k->verbindung('t2med');
+        return is_array($v) && $v !== [] && $k->t2medZugang() !== null;
+    }
+
+    /** Ergebnis über den Device Flow: Kontext nach Patientennummer und Geburtsdatum, PDF als Anhang, Text als Freitext (Befund). Wirft bei jedem Fehler. */
+    private static function ueberGeraet(PraxisherzModul $k, array $patient, string $text, string $pdf, string $titel, int $jetzt): void {
+        $zugang = $k->t2medZugang() ?? throw new RuntimeException('Keine Anmeldung ohne Aufruf.');
+        $v = (array)$k->verbindung('t2med');
+        if (self::$fhirFabrik) $fhir = (self::$fhirFabrik)($v);
+        else {
+            $ca = '';
+            if (trim((string)($v['ca_pem'] ?? '')) !== '') {
+                $ca = sys_get_temp_dir() . '/praxisherz-t2med-' . $k->id . '-' . substr(hash('sha256', (string)$v['ca_pem']), 0, 16) . '.pem';
+                if (!is_file($ca)) { file_put_contents($ca, trim((string)$v['ca_pem']) . "\n"); @chmod($ca, 0600); }
+            }
+            $fhir = new PraxisherzFhir($v, $ca);
+        }
+        $r = $fhir->kontextOhneAkte($zugang, ['nummer' => (string)($patient['nummer'] ?? ''), 'vorname' => (string)($patient['vorname'] ?? ''),
+            'nachname' => (string)($patient['nachname'] ?? ''), 'geburtsdatum' => (string)($patient['geburtsdatum'] ?? '')]);
+        if ($pdf !== '') $fhir->dokumentAblegen($r['kontext'], $zugang['token'], $pdf, $titel !== '' ? $titel : 'Ergebnis', $jetzt);
+        // Steht das PDF schon in der Akte, darf ein Fehler beim Text nicht zusätzlich die GDT-Datei auslösen (sonst doppelt).
+        if ($text !== '') try { $fhir->transaktionSenden($zugang['token'], ['resourceType' => 'Bundle', 'type' => 'transaction', 'entry' => [['request' => ['method' => 'POST', 'url' => 'Observation'],
+            'resource' => ['resourceType' => 'Observation', 'meta' => ['profile' => ['https://fhir.t2med.de/StructureDefinition/FhirApiObservationFreitext|1.0.0']],
+                'identifier' => [['system' => PraxisherzFhir::KONTEXT, 'value' => $r['kontext']]],
+                'extension' => [['url' => 'https://fhir.t2med.de/StructureDefinition/FhirApiFreitextKuerzel', 'valueString' => self::KUERZEL]],
+                'status' => 'final', 'effectiveDateTime' => date(DATE_ATOM, $jetzt), 'valueString' => mb_substr(($titel !== '' ? $titel . "\n" : '') . $text, 0, 4000)]]]]); }
+        catch (\Throwable $e) { if ($pdf === '') throw $e; }
+    }
+
     /**
      * Ergebnis ohne vorherigen Auftrag (z. B. Dokumente, Fragebogen): Patient braucht mindestens Nummer und Nachname.
+     * Mit „ohne Aufruf“ (Device Flow) für dieses Modul geht es zuerst darüber, sonst bzw. bei Fehlern als GDT-Datei. Liefert die Kennung
+     * („fhir-…“ beim Device Flow).
      * $platz: Arbeitsplatz, dessen Agent die Datei schreibt ('' = der nächste Agent, der fragt).
      */
     public static function senden(PraxisherzModul $k, string $aktion, array $patient, string $text, string $pdf = '', string $titel = '', string $platz = '', ?int $jetzt = null): string {
@@ -1361,6 +1400,16 @@ final class PraxisherzGdt {
         if ($pdf !== '' && !str_starts_with($pdf, '%PDF-')) throw new RuntimeException('Anhang ist kein PDF.');
         if ($text === '' && $pdf === '') throw new RuntimeException('Nichts an T2med zu übergeben.');
         $s = static fn($x, int $n) => mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)$x)), 0, $n);
+        // Vorrang Device Flow (Wunsch des Nutzers 17.12.2026): Ist „ohne Aufruf“ für dieses Modul freigegeben und die Anmeldung da, geht das Ergebnis
+        // zuerst darüber in die Akte; geht das nicht, wie bisher als GDT-Datei (Grundstufe).
+        if (self::geraetZuerst($k)) {
+            try {
+                self::ueberGeraet($k, ['nummer' => $nr] + $patient, $text, $pdf, $s($titel, self::TITEL_MAX), $jetzt ?? time());
+                return 'fhir-' . bin2hex(random_bytes(8));
+            } catch (\Throwable) {
+                // Grundstufe GDT (Meldung ohne Patientendaten gibt es hier nicht: das Modul protokolliert den Weg)
+            }
+        }
         $id = bin2hex(random_bytes(8));
         $inhalt = json_encode(['format' => 1, 'art' => 'gdt', 'aktion' => $aktion, 'platz' => $platz, 'zeit' => $jetzt ?? time(),
             'patient' => ['nummer' => $nr, 'nachname' => $s($patient['nachname'] ?? '', 80), 'vorname' => $s($patient['vorname'] ?? '', 80),

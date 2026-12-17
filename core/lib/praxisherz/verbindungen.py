@@ -489,17 +489,18 @@ def _eigener_ordner(path: Path, user: str, group: str | None) -> None:
 
 
 # ---- Zugang je Modul (Einrichtung → T2med → Zugang je Modul) -----------------------------------------------------
-# Je Modul genau ein Weg zu T2med, hin und zurück: „fhir“ (Aufruf aus der Akte und/oder ohne Aufruf) oder „gdt“ (Dateien über den
-# Agent). „Ohne Aufruf“ (Device Flow) gilt nur mit eingetragener Freigabe durch T2med für genau dieses Modul (Vorgabe von T2med 15.12.2026).
+# Je Modul ein Weg zu T2med, hin und zurück: „fhir“ (Aufruf aus der Akte und/oder ohne Aufruf) oder „gdt“ (Dateien über den Agent).
+# „Ohne Aufruf“ (Device Flow) gilt nur mit eingetragener Freigabe durch T2med für genau dieses Modul (Vorgabe von T2med 15.12.2026); seit
+# Basis beta.361 auch zusätzlich zu GDT: dann schreibt das Modul zuerst ohne Aufruf zurück, GDT bleibt die Grundstufe (Wunsch des Nutzers 17.12.2026).
 ZUGANG_WEGE = ('fhir', 'gdt')
 ZUGANG_DATUM = re.compile(r'^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$')
 ZUGANG_VORGABE = {'weg': 'fhir', 'aufruf': True, 'ohne': False, 'freigabe': ''}
 
 
 def zugang_von(config: dict, mid: str) -> dict:
-    """Gewählter Zugang eines Moduls; „ohne“ ist nur wirksam bei FHIR und eingetragener Freigabe."""
+    """Gewählter Zugang eines Moduls; „ohne“ ist nur mit eingetragener Freigabe wirksam (bei FHIR und bei GDT)."""
     z = {**ZUGANG_VORGABE, **((config.get('t2med_zugang') or {}).get(mid) or {})}
-    z['ohne'] = bool(z['weg'] == 'fhir' and z['ohne'] and z['freigabe'])
+    z['ohne'] = bool(z['ohne'] and z['freigabe'])
     z['aufruf'] = bool(z['weg'] == 'fhir' and z['aufruf'])
     return z
 
@@ -558,8 +559,8 @@ def distribute(config: dict) -> list[str]:
                     out['t2med_zugang']['ordner'] = str(ARBEITSPLATZ_SPOOL / mid)
                 except (Fehler, OSError) as e:
                     notes.append(f'{mid}: Ordner für GDT-Ergebnisse nicht anlegbar ({getattr(e, "strerror", None) or e})')
-        if 't2med' in ids and config['t2med'] and zugang['weg'] == 'fhir':
-            out['t2med'] = config['t2med']
+        if 't2med' in ids and config['t2med'] and (zugang['weg'] == 'fhir' or zugang['ohne']):
+            out['t2med'] = config['t2med']                  # bei GDT nur mit „ohne Aufruf“: für den Rückschrieb über den Device Flow
         if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet') and zugang['ohne']:
             g = config['t2med_geraet']
             out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': g.get('client_id', ''),

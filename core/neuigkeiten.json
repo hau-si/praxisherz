@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.361",
+    "punkte": [
+      {
+        "titel": "GDT-Module: zuerst ohne Aufruf in die Akte",
+        "text": "Für Module mit Weg GDT können Sie unter Einrichtung → T2med → Zugang je Modul zusätzlich „Ohne Aufruf“ einschalten (erst mit dem Datum der Freigabe durch T2med). Dann gehen Ergebnisse zuerst über die Anmeldung ohne Aufruf in die Akte; klappt das nicht, wie bisher als GDT-Datei. Ohne diesen Haken bleibt alles wie bisher.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.360",
     "punkte": [
       {

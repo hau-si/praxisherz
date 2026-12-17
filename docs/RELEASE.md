@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.361
+
+- **Rückschrieb zuerst über die Anmeldung ohne Aufruf, GDT als Grundstufe** (Wunsch des Nutzers 17.12.2026: „priorisiert soll OAuth Device Flow sein,
+  wenn aktiviert, aber als Basisstufe GDT … aber nur wenn aktiviert“): Unter Einrichtung → T2med → Zugang je Modul lässt sich „Ohne Aufruf“ (mit
+  Datum der Freigabe durch T2med) jetzt auch bei Modulen mit Weg GDT einschalten. Nur dann – und nur mit gültiger Anmeldung ohne Aufruf – legt
+  `PraxisherzGdt::senden` (damit auch `ablegen` und `zurueck` aller Module) das Ergebnis zuerst über den Device Flow ab (Kontext nach Patientennummer
+  und Geburtsdatum, PDF als Anhang, Text als Freitext „b“); geht das nicht, wie bisher als GDT-Datei. Steht das PDF schon in der Akte, löst ein Fehler
+  beim Text keinen zweiten Weg aus. Die Basis gibt solchen Modulen dafür die Verbindung zu T2med und das Zugangstoken (`verbindungen.zugang_von`,
+  `distribute`). Ohne „Ohne Aufruf“ ändert sich nichts.
+- Tests `tests/php/gdt.php` (`test_vorrang_device_flow`), `tests/core/test_t2med_zugang.py`. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.360
 
 - **Patient aus GDT zwischen den Modulen weitergeben** (Wunsch des Nutzers 17.12.2026: „wenn er per GDT kam, kann GDT ohne Messauftrag aus anderem
