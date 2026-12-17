@@ -156,8 +156,9 @@ final class Overview {
         $after = isset($manual['name'], $manual['anmeldung'], $manual['passkeys']);
         if ($this->config) $out[] = self::item('Servername festgelegt', $named && $after ? 'done' : ($named && self::$again ? 'error' : 'open'),
             !$named ? 'Für Passkeys auf allen Arbeitsplätzen nötig' : implode(', ', $this->config->hostnames) . ($after ? '' : ' – noch offen: Namen im Router/hosts eintragen, unter dem Namen neu anmelden, Passkeys neu anlegen (jeweils unten bestätigen)'), '/verwaltung/server');
-        $out[] = self::item('Admin mit Authenticator-App', $admins && count($withOtp) === count($admins) ? 'done' : 'open',
-            $admins ? count($withOtp) . ' von ' . count($admins) . ' Admins mit OTP' : 'Noch kein Admin', '/verwaltung/benutzer');
+        // Admins ohne App: rot (dringend empfohlen, Wunsch des Nutzers 17.12.2026; Pflicht nur mit Einstellung unter Sicherheit → Zugang).
+        $out[] = self::item('Admin mit Authenticator-App', $admins && count($withOtp) === count($admins) ? 'done' : ($admins ? 'error' : 'open'),
+            $admins ? count($withOtp) . ' von ' . count($admins) . ' Admins mit Zwei-Faktor-Anmeldung' . (count($withOtp) < count($admins) ? ' – dringend empfohlen: unter Mein Konto → Authenticator-App einrichten' : '') : 'Noch kein Admin', '/verwaltung/benutzer');
         $out[] = self::item('Mindestens zwei Admins (Vertretung)', count($admins) >= 2 ? 'done' : 'open', 'Fällt ein Admin aus, kommt sonst nur noch die Konsole weiter.', '/verwaltung/benutzer');
         $out[] = self::item('Wiederherstellungscodes für jeden Admin', $admins && count($codes) === count($admins) ? 'done' : 'open', 'Unter „Mein Konto“ neu erzeugen', '/konto');
         $out[] = self::item(self::MANUAL['codes'], isset($manual['codes']) ? 'done' : 'open', 'Auf Papier ausdrucken und sicher verwahren; danach hier bestätigen', '/verwaltung/einrichtung', 'codes');

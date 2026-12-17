@@ -50,6 +50,40 @@ function test_anmeldung_mit_falscher_uhr(): void {
     check(abs($req['delta'] + 600) <= 30, 'Anfrage bei der Anmeldung');
 }
 
+/** Code passt nicht (Uhr weit daneben): Auf der Code-Seite Abgleich mit dem Zeitserver und Eingabe von Hand anbieten (Wunsch des Nutzers 17.12.2026). */
+function test_uhr_stellen_auf_der_code_seite(): void {
+    $env = new Env();
+    Server::$state = $env->dir . '/servername'; mkdir(Server::$state);
+    Server::$unit = $env->dir . '/praxisherz-servername.path'; touch(Server::$unit);
+    $env->user('anna', true, otp: true);
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check(!str_contains($b->get('/anmelden/code')->body, 'id="uhr-hilfe"'), 'Hilfe schon vor dem ersten Code');
+    $r = $b->post('/anmelden/code', ['code' => '000000']);
+    check(str_contains($r->body, 'id="uhr-hilfe"') && str_contains($r->body, 'action="/uhrzeit/abgleichen"') && str_contains($r->body, 'name="zeit"')
+        && str_contains($r->body, 'sudo praxisherz-admin uhrzeit'), 'Hilfe zur Uhrzeit fehlt nach falschem Code');
+    $r = $b->post('/uhrzeit/abgleichen', []);
+    $req = json_decode((string)file_get_contents($env->dir . '/anfragen/servername.json'), true);
+    check($r->status === 200 && $req === ['aktion' => 'ntp'], 'Abgleich: ' . json_encode($req));
+    unlink($env->dir . '/anfragen/servername.json');
+    check($b->post('/uhrzeit/stellen', ['zeit' => 'morgen'])->status === 422, 'ungültige Zeit');
+    $r = $b->post('/uhrzeit/stellen', ['zeit' => '2026-12-17T14:30']);
+    $req = json_decode((string)file_get_contents($env->dir . '/anfragen/servername.json'), true);
+    check($r->status === 200 && $req['aktion'] === 'uhrzeit_setzen' && $req['ziel'] === strtotime('2026-12-17T14:30'), 'von Hand: ' . json_encode($req));
+    check(str_contains(implode("\n", $env->audit->recent()), 'uhrzeit-von-hand'), 'nicht protokolliert');
+    check($b->post('/uhrzeit/stellen', ['zeit' => '2026-12-17T14:35'])->status === 429, 'zweimal hintereinander von Hand');
+    // Nach dem Stellen weiter nur mit Code
+    check($b->get('/')->header('Location') === '/anmelden/code', 'Uhr stellen ersetzt den Code');
+    // Fremde Herkunft
+    check($b->post('/uhrzeit/abgleichen', [], ['origin' => 'https://evil.example'])->status === 403, 'fremde Herkunft');
+    // Ohne Admin-Rolle (voll angemeldet): nicht erlaubt
+    $env->user('carla');
+    $c = new Browser($env);
+    $c->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $c->get('/konto');
+    check($c->post('/uhrzeit/stellen', ['zeit' => '2026-12-17T14:30'])->status === 403, 'Konto ohne Admin-Rolle stellt die Uhr');
+}
+
 /** Die Uhr stellt nur ein Basis-Admin: Wer seine App selbst einrichtet, wählt den Code – und könnte sonst die Server-Uhr verschieben. */
 function test_uhr_stellt_nur_ein_admin(): void {
     $env = new Env();
@@ -105,6 +139,7 @@ function test_passwort_aendern_ist_gebremst(): void {
 /** Admin-Rolle über eine Gruppe: Wer dadurch den zweiten Faktor braucht, wird abgemeldet (die offene Sitzung hatte keinen Code). */
 function test_admin_rolle_ueber_gruppe_meldet_ab(): void {
     $env = new Env();
+    $env->db->store('sicherheit.otp_pflicht', '1');
     [$carla] = $env->user('carla');
     [$b] = admin_browser($env);
     $b->post('/verwaltung/gruppen', ['aktion' => 'speichern', 'name' => 'Empfang', 'recht' => ['kasse:paid']]);

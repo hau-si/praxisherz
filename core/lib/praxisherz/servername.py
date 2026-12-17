@@ -23,6 +23,7 @@ REQUEST = Path(E('PRAXISHERZ_SERVERNAME_REQUEST', '/var/lib/praxisherz/core/anfr
 CA_DIR = E('PRAXISHERZ_CA_DIR', '/etc/praxisherz/ca')
 BIN = Path(E('PRAXISHERZ_SERVERNAME_BIN', str(Path(__file__).resolve().parents[2] / 'bin')))
 TIMEDATECTL = E('PRAXISHERZ_TIMEDATECTL', '/usr/bin/timedatectl')
+SYSTEMCTL = E('PRAXISHERZ_SYSTEMCTL', '/usr/bin/systemctl')
 HOST = re.compile(r'^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$')
 
 
@@ -119,8 +120,51 @@ def set_clock(delta) -> str:
     subprocess.run([TIMEDATECTL, 'set-ntp', 'true'], capture_output=True, timeout=30)
     if r.returncode != 0:
         raise Fehler('Uhrzeit konnte nicht gestellt werden: ' + (r.stderr.strip()[:150] or '?'))
-    status(uhr={'zeit': int(time.time()), 'delta': delta})
+    last = (json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('uhr') or {}) if (STATE / 'status.json').is_file() else {}
+    status(uhr={**last, 'zeit': int(time.time()), 'delta': delta})
     return f'Uhrzeit um {delta:+d} Sekunden korrigiert.'
+
+
+def _sync() -> bool:
+    r = subprocess.run([TIMEDATECTL, 'show', '-p', 'NTPSynchronized', '--value'], capture_output=True, text=True, timeout=10)
+    return r.stdout.strip() == 'yes'
+
+
+def zeit_abgleichen(warten: int = 20) -> str:
+    """Uhr mit dem Zeitserver abgleichen (Zeitsynchronisation aus und wieder an, Dienst neu starten). Höchstens einmal je Minute."""
+    last = (json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('uhr') or {}) if (STATE / 'status.json').is_file() else {}
+    if 0 <= time.time() - last.get('abgleich', 0) < 60:
+        raise Fehler('Der Abgleich läuft eben erst. Bitte eine Minute warten.')
+    status(uhr={**last, 'abgleich': int(time.time())})
+    subprocess.run([TIMEDATECTL, 'set-ntp', 'false'], capture_output=True, timeout=30)
+    subprocess.run([TIMEDATECTL, 'set-ntp', 'true'], capture_output=True, timeout=30)
+    subprocess.run([SYSTEMCTL, 'restart', 'systemd-timesyncd.service'], capture_output=True, timeout=30)
+    ok = False
+    for _ in range(max(1, warten)):
+        if _sync():
+            ok = True
+            break
+        time.sleep(1)
+    status(uhr={**last, 'abgleich': int(time.time()), 'sync': ok, 'geprueft': int(time.time())})
+    if not ok:
+        raise Fehler('Kein Zeitserver erreichbar (Internet oder Firewall?). Uhr bitte von Hand stellen: Einrichtung → Server oder an der Konsole '
+                     'sudo praxisherz-admin uhrzeit "JJJJ-MM-TT HH:MM".')
+    return 'Uhrzeit mit dem Zeitserver abgeglichen: ' + time.strftime('%d.%m.%Y %H:%M:%S')
+
+
+def uhr_setzen(ziel) -> str:
+    """Uhr von Hand auf eine Unix-Zeit stellen (Notweg ohne Zeitserver). Die Zeitsynchronisation bleibt eingeschaltet."""
+    if not isinstance(ziel, int) or isinstance(ziel, bool) or not 1735689600 <= ziel <= 4102444800:
+        raise Fehler('Uhrzeit ungültig.')
+    target = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(ziel))
+    subprocess.run([TIMEDATECTL, 'set-ntp', 'false'], capture_output=True, timeout=30)
+    r = subprocess.run([TIMEDATECTL, 'set-time', target], capture_output=True, text=True, timeout=30)
+    subprocess.run([TIMEDATECTL, 'set-ntp', 'true'], capture_output=True, timeout=30)
+    if r.returncode != 0:
+        raise Fehler('Uhrzeit konnte nicht gestellt werden: ' + (r.stderr.strip()[:150] or '?'))
+    last = (json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('uhr') or {}) if (STATE / 'status.json').is_file() else {}
+    status(uhr={**last, 'zeit': int(time.time()), 'von_hand': int(time.time())})
+    return 'Uhrzeit von Hand gestellt: ' + time.strftime('%d.%m.%Y %H:%M', time.localtime(ziel))
 
 
 def status(**changes) -> None:
@@ -152,8 +196,9 @@ def handle() -> None:
         req = json.loads(raw) if raw else None
         if not isinstance(req, dict):
             raise Fehler('Anfrage ungültig.')
-        if req.get('aktion') == 'uhrzeit':
-            msg = set_clock(req.get('delta'))
+        if req.get('aktion') in ('uhrzeit', 'ntp', 'uhrzeit_setzen'):
+            a = req.get('aktion')
+            msg = set_clock(req.get('delta')) if a == 'uhrzeit' else zeit_abgleichen() if a == 'ntp' else uhr_setzen(req.get('ziel'))
             status(letzte={'ok': True, 'meldung': msg, 'zeit': int(time.time())})
             return
         practice = req.get('praxis')

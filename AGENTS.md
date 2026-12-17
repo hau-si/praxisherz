@@ -38,9 +38,16 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.356 (Agent 2.12.0), Dokumente (`dokumente`) 0.1.0-beta.30, Sono (`sono`) 0.1.0-beta.41, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.74, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.140, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.92, Telefon 0.1.0-beta.127, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.41, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.357 (Agent 2.12.0), Dokumente (`dokumente`) 0.1.0-beta.30, Sono (`sono`) 0.1.0-beta.41, Personal (`personal`) 0.1.0-beta.57, Fragebogen (`fragebogen`) 0.1.0-beta.74, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.140, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.92, Telefon 0.1.0-beta.127, QM (`qm`) 0.1.0-beta.24, Aufgaben (`tasks`) 0.1.0-beta.41, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Zwei-Faktor für Admins nur empfohlen, Uhrzeit stellen (Basis beta.357; Wünsche des Nutzers 17.12.2026, keine Entwürfe gezeigt)
+
+- Authenticator-App für Admin-Rollen **dringend empfohlen, rot markiert, keine Pflicht** (Einstellung `sicherheit.otp_pflicht` unter Sicherheit → Zugang, Vorgabe aus).
+  Stufe nur über `Users::stufe` (`codeNoetig` = Admin-Rolle mit App ⇒ Code; `otpPflicht` ⇒ enroll); Admin ohne App landet nach der Anmeldung auf `/konto/otp?empfohlen=1&weiter=`.
+  **Neue Stellen, die einen Code verlangen, nur mit `codeNoetig`, nie mit `needsOtp`** (sonst sperrt sich ein Admin ohne App aus).
+- Code passt nicht ⇒ Code-Seite bietet Uhr abgleichen/von Hand (`Web::uhrHilfe|uhrAktion`, Stufe otp oder Basis-Admin); Konsole `sudo praxisherz-admin uhrzeit ["JJJJ-MM-TT HH:MM"]`.
 
 ### E-Mail an Patienten in Dokumente (Basis beta.355, core_api 10, Dokumente beta.30; Wahl des Nutzers 17.12.2026: Entwurf A, Weg nach Eingang vorbelegt)
 

@@ -1,5 +1,23 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.357
+
+- **Authenticator-App für Admins keine Pflicht mehr, sondern dringend empfohlen** (Wunsch des Nutzers 17.12.2026): Ersteinrichtung und Anmeldung von
+  Admin-Konten gehen ohne App. Nach jeder Anmeldung eines Admins ohne App kommt zuerst die Seite „Authenticator-App einrichten“ mit rotem Kasten
+  „Dringend empfohlen“ und „Später einrichten“ (`/konto/otp?empfohlen=1&weiter=…`); rot markiert außerdem unter Mein Konto, in der Benutzerliste
+  („ohne App – dringend empfohlen“) und im Einrichtungs-Überblick (Punkt „Admin mit Authenticator-App“ rot). Ist die App eingerichtet, verlangt die
+  Anmeldung wie bisher den Code. Neue Einstellung unter Einrichtung → Sicherheit → Zugang „Authenticator-App für Admin-Konten verlangen“
+  (`sicherheit.otp_pflicht`, Vorgabe aus) = alte Pflicht; Einschalten beendet offene Sitzungen anderer Admins ohne App. `Users::stufe|otpPflicht|otpFehlt|codeNoetig`.
+  Admin-Konten werden weiter nur an der Konsole zurückgesetzt.
+- **Uhrzeit stellen, wenn der Code der App nicht passt** (Wunsch des Nutzers 17.12.2026, sonst droht Aussperren): Nach einem falschen Code zeigt die Code-Seite
+  „Code wird nicht angenommen? Uhrzeit des Servers prüfen“ mit der Server-Zeit, „Mit dem Zeitserver abgleichen“ (`POST /uhrzeit/abgleichen`; Zeitsynchronisation
+  aus/an, `systemd-timesyncd` neu, bis 20 s warten, höchstens einmal je Minute) und „Uhrzeit von Hand“ (`POST /uhrzeit/stellen`, vorbelegt mit der Uhrzeit des PCs,
+  2025–2099, höchstens alle 5 Minuten, Protokoll `uhrzeit-von-hand` mit alter und neuer Zeit) – für Admins nach richtigem Passwort (Stufe „otp“) und für
+  angemeldete Basis-Admins unter Einrichtung → Server → Zustand. Alte App-Codes werden dadurch nicht wieder gültig (`totp_last_step`). Notweg an der Konsole:
+  `sudo praxisherz-admin uhrzeit` (Zeitserver) bzw. `sudo praxisherz-admin uhrzeit "JJJJ-MM-TT HH:MM"` (auch `praxisherz-servername uhrzeit`).
+  `Server::uhrAbgleichen|uhrSetzen|uhr`, `servername.zeit_abgleichen|uhr_setzen`. Die automatische Korrektur aus einem Code mit anderer Uhrzeit bleibt.
+  Nicht auf der VM und nicht mit echtem Zeitserver geprüft.
+
 ## 0.22.0-beta.356
 
 - **T2med bei Kartenwechsel auf die richtige Person wechseln** (Wunsch des Nutzers 17.12.2026): Der Agent merkt sich, wen er selbst in T2med angemeldet hat

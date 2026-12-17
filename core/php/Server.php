@@ -48,11 +48,31 @@ final class Server {
     /** Uhr des Servers um $skew Sekunden stellen (Wert nur aus einem passenden Code abgeleitet, höchstens 24 Stunden). */
     public function setClock(int $skew): void {
         if (abs($skew) > 86400) throw new Problem('Abweichung zu groß.', 422);
+        $this->uhrAnfrage(['aktion' => 'uhrzeit', 'delta' => $skew]);
+    }
+
+    /** Uhr mit dem Zeitserver (NTP) abgleichen – bewegt die Uhr nur zur richtigen Zeit hin; auch vor dem Code (Anmeldeseite). */
+    public function uhrAbgleichen(): void { $this->uhrAnfrage(['aktion' => 'ntp']); }
+
+    /** Uhr von Hand stellen (nur angemeldete Basis-Admins; Notweg ohne Internet). $ziel = Unix-Zeit. */
+    public function uhrSetzen(int $ziel): void {
+        if ($ziel < 1735689600 || $ziel > 4102444800) throw new Problem('Bitte ein Datum zwischen 2025 und 2099 angeben.', 422);
+        $this->uhrAnfrage(['aktion' => 'uhrzeit_setzen', 'ziel' => $ziel]);
+    }
+
+    /** Stand der Uhr: zeit (jetzt), sync (true|false|null = unbekannt), letzte Meldung. */
+    public function uhr(): array {
+        $s = json_decode((string)@file_get_contents(self::$state . '/status.json'), true);
+        $u = is_array($s['uhr'] ?? null) ? $s['uhr'] : [];
+        return ['zeit' => time(), 'sync' => isset($u['sync']) ? (bool)$u['sync'] : null, 'geprueft' => (int)($u['geprueft'] ?? 0)];
+    }
+
+    private function uhrAnfrage(array $anfrage): void {
         if (!is_file(self::$unit)) throw new Problem('Der Dienst für die Uhrzeit ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
         $dir = dirname($this->request());
         if (!is_dir($dir) && !mkdir($dir, 0700) && !is_dir($dir)) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
         $tmp = $dir . '/.servername.' . bin2hex(random_bytes(4));
-        if (file_put_contents($tmp, json_encode(['aktion' => 'uhrzeit', 'delta' => $skew])) === false || !rename($tmp, $this->request())) {
+        if (file_put_contents($tmp, json_encode($anfrage)) === false || !rename($tmp, $this->request())) {
             @unlink($tmp);
             throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
         }

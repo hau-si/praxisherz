@@ -26,7 +26,7 @@ class Servername(unittest.TestCase):
             (self.t / 'bin' / name).chmod(0o755)
         env = {'PRAXISHERZ_CORE_CONFIG': self.t / 'core.json', 'PRAXISHERZ_SERVERNAME_STATE': self.t / 'state', 'PRAXISHERZ_SERVERNAME_REQUEST': self.t / 'anfrage.json',
                'PRAXISHERZ_SERVERNAME_BIN': self.t / 'bin', 'PRAXISHERZ_SERVERNAME_UID': os.getuid(), 'PRAXISHERZ_SERVERNAME_CHOWN': '0',
-               'PRAXISHERZ_TIMEDATECTL': self.t / 'bin' / 'timedatectl'}
+               'PRAXISHERZ_TIMEDATECTL': self.t / 'bin' / 'timedatectl', 'PRAXISHERZ_SYSTEMCTL': self.t / 'bin' / 'systemctl'}
         p = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
         p.start()
         self.addCleanup(p.stop)
@@ -73,6 +73,38 @@ class Servername(unittest.TestCase):
         for bad in (86401, '60', True, None):
             with self.subTest(bad), self.assertRaises(self.s.Fehler):
                 self.s.set_clock(bad)
+
+    def test_uhr_abgleichen_und_von_hand(self):
+        tdc = self.t / 'bin' / 'timedatectl'
+        tdc.write_text(f'#!/bin/sh\necho "$@" >> {self.t}/uhr\n[ "$1" = show ] && cat {self.t}/sync 2>/dev/null\nexit 0\n')
+        tdc.chmod(0o755)
+        (self.t / 'bin' / 'systemctl').write_text(f'#!/bin/sh\necho "systemctl $@" >> {self.t}/uhr\n')
+        (self.t / 'bin' / 'systemctl').chmod(0o755)
+        (self.t / 'sync').write_text('yes\n')
+        (self.t / 'anfrage.json').write_text(json.dumps({'aktion': 'ntp'}))
+        self.s.handle()
+        calls = (self.t / 'uhr').read_text().splitlines()
+        self.assertEqual(calls[:3], ['set-ntp false', 'set-ntp true', 'systemctl restart systemd-timesyncd.service'])
+        st = json.loads((self.t / 'state' / 'status.json').read_text())
+        self.assertTrue(st['letzte']['ok'] and st['uhr']['sync'], st)
+        with self.assertRaisesRegex(self.s.Fehler, 'eben erst'):   # höchstens einmal je Minute
+            self.s.zeit_abgleichen(1)
+        st['uhr']['abgleich'] = 0
+        (self.t / 'state' / 'status.json').write_text(json.dumps(st))
+        (self.t / 'sync').write_text('no\n')
+        with mock.patch.object(self.s.time, 'sleep'), self.assertRaisesRegex(self.s.Fehler, 'Kein Zeitserver'):
+            self.s.zeit_abgleichen(2)
+        self.assertFalse(json.loads((self.t / 'state' / 'status.json').read_text())['uhr']['sync'])
+        (self.t / 'uhr').unlink()
+        (self.t / 'anfrage.json').write_text(json.dumps({'aktion': 'uhrzeit_setzen', 'ziel': 1797500000}))
+        self.s.handle()
+        calls = (self.t / 'uhr').read_text().splitlines()
+        self.assertEqual(calls[0], 'set-ntp false')
+        self.assertRegex(calls[1], r'^set-time 2026-12-\d\d \d\d:\d\d:\d\d$')
+        self.assertEqual(calls[2], 'set-ntp true')
+        for bad in (100, 5000000000, '1797500000', True, None):
+            with self.subTest(bad), self.assertRaises(self.s.Fehler):
+                self.s.uhr_setzen(bad)
 
     def test_eingaben(self):
         for bad in ([], ['a b'], ['127.0.0.1'], ['-x.example.org'], ['1.2.3'], ['x' * 254], ['a'] * 11, 'praxisherz', ['ok.example.org\nevil']):

@@ -236,9 +236,10 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 
 - Eine Anmeldung in der Basis; die Basis prüft die Sitzung und reicht Benutzer und Rechte an das Modul weiter
   (Reverse-Proxy). Module prüfen Rechte selbst noch einmal.
-- **Admin nur mit Passwort und OTP oder mit Passkey.** Ein Passkey (WebAuthn, nur mit Nutzerprüfung am Gerät) ersetzt
-  Passwort und OTP; OTP bleibt für Admins als Rückfall Pflicht. Wiederherstellungscodes werden einmal angezeigt und zum Ausdrucken angeboten.
-  Zurücksetzen nur lokal an der Server-Konsole (root).
+- **Admin mit Passwort und OTP (dringend empfohlen) oder mit Passkey.** Ein Passkey (WebAuthn, nur mit Nutzerprüfung am Gerät) ersetzt
+  Passwort und OTP; OTP ist für Admins dringend empfohlen und rot markiert (Pflicht nur mit der Einstellung unter Sicherheit → Zugang; Vorgabe aus seit Basis 0.22.0-beta.357); mit eingerichteter App verlangt die Anmeldung den Code. Wiederherstellungscodes werden einmal angezeigt und zum Ausdrucken angeboten.
+  Zurücksetzen nur lokal an der Server-Konsole (root). Passt der Code wegen falscher Server-Uhr nicht, lässt sich die Uhr nach richtigem Passwort auf der
+  Code-Seite abgleichen oder stellen (protokolliert); alte Codes bleiben ungültig. Notweg: `sudo praxisherz-admin uhrzeit`.
 - Mitarbeiter mit eigenen Konten und Rechten je Modul, ohne Zugriff auf Schlüssel und Einstellungen.
 - **Mitarbeiterkarte (seit Basis 0.22.0-beta.123, abschaltbar, `docs/KARTENANMELDUNG.md`):** Eine vom Server mit AES geprüfte DESFire-Karte auf dem Leser
   des PCs meldet an; Abnehmen meldet sofort ab. Nur Browser, die ein Admin mit dem Leser verbunden hat. Für Admin-Konten ersetzt die Karte Passwort und OTP

@@ -41,8 +41,8 @@ link=$(/opt/praxisherz/core/current/bin/praxisherz-admin einrichtungslink | grep
 [ -n "$link" ] || fail 'kein Einrichtungslink'
 [ "$(stat -c %U /var/lib/praxisherz/core/core.sqlite)" = ph-core ] || fail 'Datenbank gehört nicht ph-core'
 r=$(code -c "$T/anna" -b "$T/anna" -H "Origin: https://$host" --data-urlencode "t=${link##*t=}" -d login=anna --data-urlencode "password=$pw" --data-urlencode "password2=$pw" "https://$host/einrichten")
-[ "$r" = "303 https://$host/konto/otp" ] || fail "Einrichtung: $r"
-[ "$(code -b "$T/anna" "https://$host/")" = "303 https://$host/konto/otp" ] || fail 'Admin ohne OTP kommt weiter'
+[ "$r" = "303 https://$host/konto/otp?empfohlen=1&weiter=%2F" ] || fail "Einrichtung: $r"
+[ "$(code -b "$T/anna" "https://$host/")" = "200 " ] || fail 'Admin ohne OTP (App nur empfohlen) kommt nicht weiter'
 
 echo '== Modul hinter nginx'
 id ph-beispiel >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin ph-beispiel

@@ -69,6 +69,8 @@ const ROUTEN = [
     '/hilfe/arbeitsplatz' => [['GET', '/hilfe/arbeitsplatz', K_OFFEN, ['niemand' => 200]]],
     '/arbeitsplatz/koppeln' => [['GET', '/arbeitsplatz/koppeln?code=' . HEX32 . '&weiter=/', K_OFFEN, ['niemand' => 303]]],
     '/uhrzeit/korrigieren' => [['POST', '/uhrzeit/korrigieren', K_ANGEMELDET, ['ok' => 303]]],
+    '/uhrzeit/abgleichen' => [['POST', '/uhrzeit/abgleichen', K_ANGEMELDET, ['ok' => [200, 403, 503]]]],
+    '/uhrzeit/stellen' => [['POST', '/uhrzeit/stellen', K_ANGEMELDET, ['ok' => [200, 403, 422, 503]]]],
     // Ohne Anmeldung merkt die Basis die Anfrage des Dienstes vor (Tabelle oidc_pending, 10 Minuten) und schickt zur Anmeldung: 'merkt_vor'.
     '/oidc/authorize' => [['GET', '/oidc/authorize', K_ANGEMELDET, ['ok' => [303, 400], 'merkt_vor' => true]]],
     '/oidc/abmelden' => [['GET', '/oidc/abmelden', K_ANGEMELDET], ['POST', '/oidc/abmelden', K_ANGEMELDET, ['ausgelassen' => 'meldet die Testsitzung ab; ohne CSRF-Marke wird geprüft']]],
@@ -487,7 +489,7 @@ function test_admin_ohne_code_und_ohne_bestaetigung(): void {
         $p = (string)parse_url($pfad, PHP_URL_PATH);
         // Stufe „otp“: alles führt zur Code-Eingabe. Ausnahmen: die Code-Eingabe selbst, Abmelden (ohne Marke erlaubt, solange nicht
         // vollständig angemeldet), die Restzeit der Sitzung, die Uhr-Korrektur (eigener Test uhrzeit.php) und der Einstieg für OpenID Connect.
-        if (!in_array($p, ['/anmelden/code', '/anmelden/code/sms', '/abmelden', '/sitzung/stand', '/uhrzeit/korrigieren', '/oidc/authorize', '/oidc/abmelden'], true)) {
+        if (!in_array($p, ['/anmelden/code', '/anmelden/code/sms', '/abmelden', '/sitzung/stand', '/uhrzeit/korrigieren', '/uhrzeit/abgleichen', '/uhrzeit/stellen', '/oidc/authorize', '/oidc/abmelden'], true)) {
             $vor = rr_stand($env);
             $r = rr_anfrage($vorCode, $methode, $pfad, $zus);
             $bef->pruefe($r->status === 303 && $r->header('Location') === '/anmelden/code', 'admin-vor-code', $methode, $pfad, 'ohne Code erreichbar: ' . rr_kurz($r));

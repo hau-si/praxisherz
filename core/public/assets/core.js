@@ -1708,3 +1708,12 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     });
   });
 })();
+
+// Uhrzeit von Hand (Code-Seite, Einrichtung → Server): Feld mit der Uhrzeit dieses PCs vorbelegen – meist richtiger als die Server-Uhr.
+(function () {
+  document.querySelectorAll('input[data-browserzeit]').forEach(function (feld) {
+    var d = new Date();
+    var z = function (n) { return (n < 10 ? '0' : '') + n; };
+    feld.value = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes());
+  });
+})();

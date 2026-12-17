@@ -66,7 +66,7 @@ final class Auth {
             usleep(self::$failDelay);
             throw new Problem('Anmeldename oder Passwort falsch.', 401);
         }
-        $stage = !$this->users->needsOtp($user) ? 'full' : ($this->users->hasOtp($user) ? 'otp' : 'enroll');
+        $stage = $this->users->stufe($user);
         // Der Fehlzähler fällt erst mit der fertigen Anmeldung. Sonst ließe sich der zweite Faktor durchprobieren: nach jedem falschen
         // Code einmal das (bekannte) Passwort eingeben und der Zähler stünde wieder auf null.
         if ($stage === 'full') $this->throttle->clear('login');
@@ -87,7 +87,7 @@ final class Auth {
             usleep(self::$failDelay);
             throw new Problem('Anmeldename oder Passwort falsch.', 401);
         }
-        if (!$this->users->needsOtp($user)) $this->throttle->clear('login');
+        if (!$this->users->codeNoetig($user)) $this->throttle->clear('login');
         return $user;
     }
 
@@ -143,7 +143,7 @@ final class Auth {
 
     /**
      * Anmelden mit Passkey (bereits von Passkeys::finishAssertion geprüft, mit Nutzerprüfung am Gerät).
-     * Ersetzt Passwort und Code. Admin-Konten ohne OTP müssen es trotzdem einrichten (Rückfall bei Verlust).
+     * Ersetzt Passwort und Code. Admin-Konten ohne OTP müssen es trotzdem einrichten, wenn die App Pflicht ist (Rückfall bei Verlust).
      * @return array{token:string, stage:string, user:array}
      */
     public function loginWithPasskey(int $userId, bool $remember, string $agent): array {
@@ -151,7 +151,7 @@ final class Auth {
         $user = $this->users->find($userId);
         if (!$user || (int)$user['active'] !== 1) throw new Problem('Dieses Konto ist nicht aktiv.', 401);
         $this->throttle->clear('login');
-        $stage = $this->users->needsOtp($user) && !$this->users->hasOtp($user) ? 'enroll' : 'full';
+        $stage = $this->users->otpPflicht($user) && !$this->users->hasOtp($user) ? 'enroll' : 'full';
         $this->audit->write($user['login'], 'passkey-ok', $stage === 'full' ? 'angemeldet' : 'weiter: ' . $stage);
         return ['token' => $this->open($userId, $stage, $remember, $agent), 'stage' => $stage, 'user' => $user];
     }
@@ -264,7 +264,7 @@ final class Auth {
         $this->checkLock();
         $user = $this->users->find((int)$session['user_id']);
         $ok = $user && $this->users->verifyPassword($user, $password)
-            && (!$this->users->needsOtp($user) || $this->users->verifyOtp($user, $code, self::time()));
+            && (!$this->users->codeNoetig($user) || $this->users->verifyOtp($user, $code, self::time()));
         if (!$ok) {
             $this->failed('bestaetigung-fehlgeschlagen', $user['login'] ?? '');
             usleep(self::$failDelay);
