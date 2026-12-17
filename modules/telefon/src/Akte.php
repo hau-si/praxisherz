@@ -151,6 +151,15 @@ final class Akte {
         $jetzt ??= time();
         if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
         $d = \PraxisherzUebergabe::lesen($von, 'telefon', $code, $jetzt);
+        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen (nur mit Weg GDT).
+        if (($d['art'] ?? '') === 'gdt' || (isset($d['patient']) && \PraxisherzGdt::weg($k) === 'gdt')) {
+            $g = \PraxisherzGdt::uebernehmen($k, Anlage::$data, $d, $jetzt);
+            $q = $g['patient'];
+            $p = ['id' => '', 'nummer' => $q['nummer'], 'vorname' => $q['vorname'], 'nachname' => $q['nachname'], 'geburt' => $q['geburtsdatum'], 'telefone' => $q['telefon'] !== '' ? [$q['telefon']] : []];
+            self::dateiSchreiben(self::benutzerDatei($k->benutzer()), $k->verschluesseln((string)json_encode(['patient' => $p, 'kontext' => $g['kontext'], 'basis' => '',
+                'token' => '', 'seit' => $jetzt, 'bis' => min($jetzt + self::SITZUNG, $d['bis'])]), 'akte'));
+            return $p + ['kontext' => $g['kontext']];
+        }
         $basis = rtrim($d['basis'] !== '' && $t2med->erlaubt($d['basis']) ? $d['basis'] : $t2med->basisUrl(), '/');
         $p = $t2med->patientZumKontext($basis, $d['kontext'], $d['token']);
         self::dateiSchreiben(self::benutzerDatei($k->benutzer()), $k->verschluesseln((string)json_encode(['patient' => $p, 'kontext' => $d['kontext'], 'basis' => $basis,
@@ -164,7 +173,7 @@ final class Akte {
         if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
         $s = self::aktuell($k, $jetzt);
         if ($s === null || $kontext === '' || !hash_equals((string)$s['kontext'], $kontext)) throw new \InvalidArgumentException('An diesem Arbeitsplatz ist dieser Patient aus T2med nicht mehr geöffnet.');
-        return \PraxisherzUebergabe::schreiben('telefon', $ziel, (string)$s['kontext'], (string)$s['token'], (int)$s['bis'], (string)($s['basis'] ?? ''), $jetzt);
+        return \PraxisherzUebergabe::schreiben('telefon', $ziel, (string)$s['kontext'], (string)$s['token'], (int)$s['bis'], (string)($s['basis'] ?? ''), $jetzt, Anlage::$data, is_array($s['patient'] ?? null) ? $s['patient'] : []);
     }
 
     /** Patient aus T2med, der an diesem Arbeitsplatz (Browser) zuletzt aufgerufen wurde (noch gültig), sonst null. */

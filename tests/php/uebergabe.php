@@ -30,7 +30,7 @@ pruefe((fileperms($dateien[0]) & 0777) === 0660, 'Datei 0660 (Zielmodul liest un
 pruefe(wirft(fn() => PraxisherzUebergabe::lesen('signatur', 'fragebogen', $code, $jetzt), 'abgelaufen'), 'falsches abgebendes Modul abgelehnt');
 pruefe(wirft(fn() => PraxisherzUebergabe::lesen('kasse', 'fragebogen', str_repeat('0', 32), $jetzt), 'abgelaufen'), 'unbekannter Code abgelehnt');
 $d = PraxisherzUebergabe::lesen('kasse', 'fragebogen', $code, $jetzt + 5);
-pruefe($d === ['kontext' => 'ctx-1', 'token' => 'geheim-token-1', 'bis' => $jetzt + 3600, 'basis' => 'https://t2med.example.org/fhir', 'von' => 'kasse'], 'Übergabe gelesen: ' . json_encode($d));
+pruefe($d === ['art' => 'fhir', 'kontext' => 'ctx-1', 'token' => 'geheim-token-1', 'bis' => $jetzt + 3600, 'basis' => 'https://t2med.example.org/fhir', 'von' => 'kasse'], 'Übergabe gelesen: ' . json_encode($d));
 pruefe(glob("$wurzel/fragebogen_kasse/uebergabe-fragebogen/*.json") === [] && wirft(fn() => PraxisherzUebergabe::lesen('kasse', 'fragebogen', $code, $jetzt + 5), 'abgelaufen'), 'nur einmal einlösbar');
 
 $spaet = PraxisherzUebergabe::schreiben('kasse', 'fragebogen', 'ctx-2', 'tok-2', $jetzt + 3600, '', $jetzt);

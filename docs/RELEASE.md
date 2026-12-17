@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.360
+
+- **Patient aus GDT zwischen den Modulen weitergeben** (Wunsch des Nutzers 17.12.2026: „wenn er per GDT kam, kann GDT ohne Messauftrag aus anderem
+  Modul zurückgeschrieben werden“): Bisher lehnte die Übergabe im selben Tab GDT-Patienten ab. Jetzt gehen Patient, Arbeitsplatz und Frist des
+  Auftrags verschlüsselt an das andere Modul (`PraxisherzUebergabe::schreiben(…, $daten)`, `lesen()` mit `art`), das daraus einen eigenen Kontext macht
+  (`PraxisherzGdt::uebernehmen`, `patientPruefen`) und sein Ergebnis **ohne Messauftrag** an sein GDT-Gerät in T2med zurückschreibt (in den
+  Gerätedateien ist „Annahme ohne Messauftrag“ an). Ein Modul mit Weg FHIR meldet stattdessen, den Patienten dort aus T2med zu öffnen. Eine
+  FHIR-Übergabe trägt zusätzlich den Patienten (Nummer, Name, Geburtsdatum): ein Modul mit Weg GDT übernimmt ihn so ohne FHIR.
+- Tests `tests/php/gdt.php` (`test_uebergabe_gdt`), `uebergabe.php`. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.359
 
 - **Fragebogen zur Einwilligung mit einem Klick** (Wünsche des Nutzers 17.12.2026: Einwilligung über einen Fragebogen, in dem der Patient den

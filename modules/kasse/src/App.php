@@ -183,8 +183,8 @@ final class App {
      * Start aus T2med über das GDT-Gerät (Zugang „GDT“ unter Einrichtung → T2med): Patient aus der GDT-Datei, Kontext „gdt-…“. Ohne FHIR-Token;
      * die Zahlung geht als GDT-Ergebnis an den Auftrag zurück (document()). Rückgabe wie launch().
      */
-    public function launchGdt(\PraxisherzModul $k, array $input): array {
-        $g = \PraxisherzGdt::anlegen($k, $this->config->get('app', 'state_dir'), $input);
+    public function launchGdt(\PraxisherzModul $k, array $input, ?array $g = null): array {
+        $g ??= \PraxisherzGdt::anlegen($k, $this->config->get('app', 'state_dir'), $input);
         $p = $g['patient'];
         $patient = ['id' => 'gdt-' . $p['nummer'], 'name' => $p['name'], 'birthdate' => $p['geburtsdatum'], 'address' => [], 'nummer' => $p['nummer'],
             'given' => $p['vorname'], 'family' => $p['nachname'], 'gender' => $p['geschlecht'], 'phone' => $p['telefon'] ?: null, 'email' => $p['email'] ?: null];
@@ -430,6 +430,18 @@ final class App {
         if (!is_array($d) || !is_string($d['kontext'] ?? null) || !is_string($d['token'] ?? null) || (int)($d['zeit'] ?? 0) < $jetzt - $frist || (int)($d['zeit'] ?? 0) > $jetzt + 60) {
             throw $abgelaufen();
         }
+        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen (nur mit Weg GDT, Basis beta.360).
+        $gdt = ($d['art'] ?? '') === 'gdt';
+        if (!$gdt && is_array($d['patient'] ?? null) && class_exists('PraxisherzGdt')) {
+            try { $gdt = \PraxisherzGdt::weg(Suite::modul()) === 'gdt'; } catch (\RuntimeException) { $gdt = false; }
+        }
+        if ($gdt) {
+            if ((int)($d['bis'] ?? 0) <= $jetzt || !class_exists('PraxisherzGdt')) throw $abgelaufen();
+            $k = Suite::modul();
+            try { return $this->launchGdt($k, [], \PraxisherzGdt::uebernehmen($k, $this->config->get('app', 'state_dir'), $d, $jetzt)); }
+            catch (\InvalidArgumentException $e) { throw new Problem($e->getMessage(), 409); }
+        }
+        if ($d['kontext'] === '' || $d['token'] === '') throw $abgelaufen();
         $basis = $this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '');
         $result = $this->launch(['context_id' => $d['kontext'], 'oauth_token' => $d['token'], 'fhir_base_url' => (string)$basis], 'uebergabe');
         $bis = (int)($d['bis'] ?? 0);
@@ -446,7 +458,8 @@ final class App {
         }
         try {
             return \PraxisherzUebergabe::schreiben('kasse', $ziel, (string)$visit['context_id'], $this->decrypt((string)$visit['oauth_cipher']), (int)$visit['expires_at'],
-                (string)($this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '')), $jetzt);
+                (string)($this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '')), $jetzt, $this->config->get('app', 'state_dir'),
+                ['nummer' => (string)($visit['patient_nummer'] ?? ''), 'name' => (string)$visit['patient_name'], 'geburtsdatum' => (string)$visit['patient_birthdate']]);
         } catch (\InvalidArgumentException | \RuntimeException $e) {
             throw new Problem($e->getMessage(), 409);
         }

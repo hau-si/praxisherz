@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.33
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient dieses Browser-Tabs (aus T2med oder gewählt in einem anderen Modul) mit einem Klick ins Patientenfeld übernehmen („Patient aus diesem Tab übernehmen“, mit Patientennummer). Nur in Tests, nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.32
 
 - **E-Mail an Patienten mit Einwilligung** (Wünsche des Nutzers 17.12.2026): E-Mail, Handy und Passwortweg kommen beim Wählen des Patienten

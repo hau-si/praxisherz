@@ -1251,17 +1251,62 @@ final class PraxisherzGdt {
         $a = self::lesen($roh);
         $aktion = is_string($eingabe['aktion'] ?? null) && preg_match('/^[a-z][a-z0-9-]{0,30}$/D', $eingabe['aktion']) ? $eingabe['aktion'] : $k->id;
         $platz = is_string($eingabe['arbeitsplatz'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $eingabe['arbeitsplatz']) ? $eingabe['arbeitsplatz'] : '';
+        $patient = ['id' => '', 'nummer' => $a['nummer'], 'name' => $a['name'], 'vorname' => $a['vorname'], 'nachname' => $a['nachname'],
+            'geschlecht' => $a['geschlecht'], 'geburtsdatum' => $a['geburtsdatum'], 'telefon' => $a['telefon'], 'email' => $a['email'], 'adresse' => ''];
+        return self::merken($daten, $aktion, $platz, $patient, $jetzt, $jetzt);
+    }
+
+    /** Kontext „gdt-…“ im Datenordner des Moduls anlegen (Patient, Aktion, Arbeitsplatz); $zeit = Beginn der 24 Stunden. */
+    private static function merken(string $daten, string $aktion, string $platz, array $patient, int $zeit, int $jetzt): array {
         $ordner = rtrim($daten, '/') . '/gdt';
         if (!is_dir($ordner) && !@mkdir($ordner, 0700, true) && !is_dir($ordner)) throw new RuntimeException('Ordner für GDT-Aufträge nicht anlegbar.');
         foreach (glob($ordner . '/*.json') ?: [] as $alt) if (!is_link($alt) && (int)@filemtime($alt) < $jetzt - self::GUELTIG) @unlink($alt);
         $kontext = self::PRAEFIX . bin2hex(random_bytes(16));
-        $patient = ['id' => '', 'nummer' => $a['nummer'], 'name' => $a['name'], 'vorname' => $a['vorname'], 'nachname' => $a['nachname'],
-            'geschlecht' => $a['geschlecht'], 'geburtsdatum' => $a['geburtsdatum'], 'telefon' => $a['telefon'], 'email' => $a['email'], 'adresse' => ''];
-        $inhalt = json_encode(['aktion' => $aktion, 'platz' => $platz, 'zeit' => $jetzt, 'patient' => $patient], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $inhalt = json_encode(['aktion' => $aktion, 'platz' => $platz, 'zeit' => $zeit, 'patient' => $patient], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $ziel = self::datei($daten, $kontext);
         if (@file_put_contents($ziel, $inhalt, LOCK_EX) === false) throw new RuntimeException('GDT-Auftrag nicht gespeichert.');
         @chmod($ziel, 0600);
         return ['kontext' => $kontext, 'patient' => $patient];
+    }
+
+    /**
+     * Patient für die Weitergabe an ein anderes Modul (GDT-Kontext oder Angaben des abgebenden Moduls): nur bekannte Felder, Text gekürzt,
+     * Patientennummer und Nachname nötig. Nimmt auch die Schreibweisen der Module an (name statt vorname/nachname, geburt, Geschlecht w/m/d).
+     */
+    public static function patientPruefen(mixed $p): ?array {
+        if (!is_array($p)) return null;
+        if (!is_string($p['nachname'] ?? null) || trim($p['nachname']) === '') {
+            $teile = preg_split('/\s+/u', trim(is_string($p['name'] ?? null) ? $p['name'] : '')) ?: [];
+            $p['nachname'] = (string)array_pop($teile);
+            $p['vorname'] = is_string($p['vorname'] ?? null) && $p['vorname'] !== '' ? $p['vorname'] : implode(' ', $teile);
+        }
+        if (!isset($p['geburtsdatum']) && is_string($p['geburt'] ?? null)) $p['geburtsdatum'] = $p['geburt'];
+        if (!isset($p['telefon']) && is_array($p['telefone'] ?? null)) $p['telefon'] = (string)($p['telefone'][0] ?? '');
+        $s = static fn(string $k, int $n) => mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_string($p[$k] ?? null) ? $p[$k] : '')), 0, $n);
+        $nr = ltrim($s('nummer', 12), '0');
+        if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr) || $s('nachname', 80) === '') return null;
+        $geb = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $s('geburtsdatum', 10)) ? $s('geburtsdatum', 10) : '';
+        $g = ['male' => 'male', 'female' => 'female', 'other' => 'other', 'm' => 'male', 'w' => 'female', 'd' => 'other'][(string)($p['geschlecht'] ?? '')] ?? 'unknown';
+        $mail = filter_var($s('email', 254), FILTER_VALIDATE_EMAIL) ? $s('email', 254) : '';
+        $tel = preg_match('/^[0-9 +()\/.-]{3,40}$/D', $s('telefon', 40)) ? $s('telefon', 40) : '';
+        return ['id' => '', 'nummer' => $nr, 'name' => mb_substr(trim($s('vorname', 80) . ' ' . $s('nachname', 80)), 0, 80), 'vorname' => $s('vorname', 80), 'nachname' => $s('nachname', 80),
+            'geschlecht' => $g, 'geburtsdatum' => $geb, 'telefon' => $tel, 'email' => $mail, 'adresse' => ''];
+    }
+
+    /**
+     * Patient, der über GDT in ein anderes Modul kam, in diesem Modul übernehmen (PraxisherzUebergabe, Art „gdt“; Wunsch des Nutzers 17.12.2026):
+     * neuer Kontext mit der Aktion dieses Moduls, gleicher Arbeitsplatz, gleiche Frist. Das Ergebnis geht dann als Ergebnis ohne Messauftrag
+     * an das GDT-Gerät dieses Moduls (in T2med: „Annahme ohne Messauftrag“, so in den Gerätedateien der Basis). Nur mit Weg „GDT“.
+     * $u = Ergebnis von PraxisherzUebergabe::lesen(). Liefert wie anlegen() ['kontext', 'patient'].
+     */
+    public static function uebernehmen(PraxisherzModul $k, string $daten, array $u, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        if (self::weg($k) !== 'gdt') throw new InvalidArgumentException('Der Patient kam über GDT aus T2med, dieses Modul ist aber auf FHIR eingestellt. Bitte den Patienten hier aus T2med öffnen.');
+        $p = self::patientPruefen($u['patient'] ?? null);
+        $bis = (int)($u['bis'] ?? 0);
+        if ($p === null || $bis <= $jetzt) throw new InvalidArgumentException('Die Übergabe ist abgelaufen oder unvollständig. Bitte das Gerät in T2med erneut aufrufen.');
+        $platz = is_string($u['platz'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $u['platz']) ? $u['platz'] : '';
+        return self::merken($daten, $k->id, $platz, $p, min($jetzt, $bis - self::GUELTIG), $jetzt);
     }
 
     /** Gemerkter Aufruf zu einem Kontext (Patient, Aktion, Arbeitsplatz) oder null (unbekannt, älter als 24 Stunden). */
@@ -1456,12 +1501,25 @@ final class PraxisherzUebergabe {
     }
 
     /** Legt die Übergabe an und liefert den Code (32 Hex-Zeichen) für die Adresse /<ziel>/#uebergabe=<code>. */
-    public static function schreiben(string $von, string $ziel, string $kontext, string $token, int $bis, string $fhirBasis = '', ?int $jetzt = null): string {
+    public static function schreiben(string $von, string $ziel, string $kontext, string $token, int $bis, string $fhirBasis = '', ?int $jetzt = null, string $daten = '', array $patient = []): string {
         $jetzt ??= time();
-        PraxisherzFhir::kontextPruefen($kontext);
-        if (PraxisherzGdt::istKontext($kontext)) throw new InvalidArgumentException('Mit dem Zugang „GDT“ bitte das andere Modul über sein Gerät in T2med aufrufen.');
-        if ($token === '' || strlen($token) > 16000) throw new InvalidArgumentException('Der T2med-Zugang ist abgelaufen. Bitte die Akte frisch aus T2med öffnen.');
-        if ($bis <= $jetzt) throw new InvalidArgumentException('Der T2med-Zugang ist abgelaufen (höchstens 4 Stunden nach dem Aufruf). Bitte die Akte frisch aus T2med öffnen.');
+        // Patient aus GDT (Basis beta.360): ohne Zugang zu T2med; es gehen nur Patient, Arbeitsplatz und die Frist des Auftrags mit. $daten = Datenordner
+        // des abgebenden Moduls (dort liegt der Kontext). Das Zielmodul schreibt als Ergebnis ohne Messauftrag zurück (PraxisherzGdt::uebernehmen).
+        $gdt = null;
+        if (PraxisherzGdt::istKontext($kontext)) {
+            $g = $daten !== '' ? PraxisherzGdt::holen($daten, $kontext, $jetzt) : null;
+            $p = $g !== null ? PraxisherzGdt::patientPruefen($g['patient']) : null;
+            if ($p === null) throw new InvalidArgumentException('Der Auftrag aus T2med (GDT) ist abgelaufen (höchstens 24 Stunden). Bitte das Gerät in T2med erneut aufrufen.');
+            $gdt = ['art' => 'gdt', 'patient' => $p, 'platz' => (string)($g['platz'] ?? '')];
+            $bis = (int)$g['zeit'] + PraxisherzGdt::GUELTIG;
+            $kontext = $token = '';
+        } else {
+            PraxisherzFhir::kontextPruefen($kontext);
+            if ($token === '' || strlen($token) > 16000) throw new InvalidArgumentException('Der T2med-Zugang ist abgelaufen. Bitte die Akte frisch aus T2med öffnen.');
+            if ($bis <= $jetzt) throw new InvalidArgumentException('Der T2med-Zugang ist abgelaufen (höchstens 4 Stunden nach dem Aufruf). Bitte die Akte frisch aus T2med öffnen.');
+            // Angaben zum Patienten (freiwillig): Ein Zielmodul mit Weg „GDT“ hat keinen Zugang zu FHIR und übernimmt ihn damit ohne Messauftrag.
+            if (($q = PraxisherzGdt::patientPruefen($patient)) !== null) $gdt = ['patient' => $q];
+        }
         if (!self::bereit($von, $ziel)) throw new RuntimeException('Für diese Übergabe fehlt der gemeinsame Ordner der beiden Module (bitte beide Module aktualisieren).');
         $ordner = self::ordner($von, $ziel) . '/uebergabe-' . $ziel;
         if (!is_dir($ordner) && !@mkdir($ordner, 0770)) throw new RuntimeException('Übergabeordner nicht anlegbar.');
@@ -1469,7 +1527,7 @@ final class PraxisherzUebergabe {
         self::aufraeumen($ordner, $jetzt, self::GUELTIG);
         $code = bin2hex(random_bytes(16));
         $name = self::name($code);
-        $klar = json_encode(['kontext' => $kontext, 'token' => $token, 'bis' => $bis, 'zeit' => $jetzt, 'von' => $von, 'basis' => $fhirBasis], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $klar = json_encode(['kontext' => $kontext, 'token' => $token, 'bis' => $bis, 'zeit' => $jetzt, 'von' => $von, 'basis' => isset($gdt['art']) ? '' : $fhirBasis] + ($gdt ?? []), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
         $daten = json_encode(['v' => self::FASSUNG, 'von' => $von, 'zeit' => $jetzt,
             'daten' => base64_encode($nonce . sodium_crypto_secretbox($klar, $nonce, self::schluessel($code)))], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
@@ -1482,7 +1540,8 @@ final class PraxisherzUebergabe {
     }
 
     /**
-     * Übergabe einmalig einlösen: Datei lesen und sofort löschen. Liefert {kontext, token, bis, basis, von}; wirft, wenn sie fehlt,
+     * Übergabe einmalig einlösen: Datei lesen und sofort löschen. Liefert {art: fhir|gdt, kontext, token, bis, basis, von} (bei gdt zusätzlich
+     * patient und platz, kontext/token leer – dann PraxisherzGdt::uebernehmen); wirft, wenn sie fehlt,
      * abgelaufen ist oder sich nicht öffnen lässt (unbekannte Fassung oder verändert: nie raten).
      */
     public static function lesen(string $von, string $ziel, string $code, ?int $jetzt = null): array {
@@ -1502,7 +1561,15 @@ final class PraxisherzUebergabe {
         $d = $klar !== false ? json_decode($klar, true) : null;
         if (!is_array($d) || !is_string($d['kontext'] ?? null) || !is_string($d['token'] ?? null) || ($d['von'] ?? '') !== $von
             || (int)($d['zeit'] ?? 0) < $jetzt - self::GUELTIG || (int)($d['zeit'] ?? 0) > $jetzt + 60 || (int)($d['bis'] ?? 0) <= $jetzt) throw $abgelaufen;
-        return ['kontext' => $d['kontext'], 'token' => $d['token'], 'bis' => (int)$d['bis'], 'basis' => (string)($d['basis'] ?? ''), 'von' => $von];
+        if (($d['art'] ?? '') === 'gdt') {
+            $p = PraxisherzGdt::patientPruefen($d['patient'] ?? null);
+            if ($p === null) throw $abgelaufen;
+            return ['art' => 'gdt', 'kontext' => '', 'token' => '', 'bis' => (int)$d['bis'], 'basis' => '', 'von' => $von, 'patient' => $p, 'platz' => (string)($d['platz'] ?? '')];
+        }
+        if ($d['kontext'] === '' || $d['token'] === '') throw $abgelaufen;
+        $p = PraxisherzGdt::patientPruefen($d['patient'] ?? null);
+        return ['art' => 'fhir', 'kontext' => $d['kontext'], 'token' => $d['token'], 'bis' => (int)$d['bis'], 'basis' => (string)($d['basis'] ?? ''), 'von' => $von]
+            + ($p !== null ? ['patient' => $p, 'platz' => ''] : []);
     }
 }
 

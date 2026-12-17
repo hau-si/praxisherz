@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.76
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen und weitergeben (wie Signatur); FHIR-Übergaben tragen den Patienten mit. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.75
 
 - **Versand und Einwilligung ins Patientenverzeichnis der Basis** (Wunsch des Nutzers 17.12.2026; Verbindung `patienten`, `core_api = "11"`):

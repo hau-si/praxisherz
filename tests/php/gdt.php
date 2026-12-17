@@ -73,7 +73,49 @@ function test_weg_und_ablage(): void {
         fn() => PraxisherzGdt::senden($k, 'sono', ['nummer' => '1'], ''), fn() => PraxisherzGdt::senden($fhir, 'sono', ['nummer' => '1'], 'x')] as $f) {
         try { $f(); check(false, 'ungültiges Ergebnis angenommen'); } catch (RuntimeException) {}
     }
-    try { PraxisherzUebergabe::schreiben('sono', 'kasse', $g['kontext'], 'x', time() + 60); check(false, 'GDT-Kontext übergeben'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'GDT'), 'Übergabe mit GDT abgelehnt'); }
+    try { PraxisherzUebergabe::schreiben('sono', 'kasse', $g['kontext'], 'x', time() + 60); check(false, 'GDT-Kontext übergeben'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'GDT'), 'Übergabe mit GDT ohne Datenordner abgelehnt'); }
+}
+
+/** Patient aus GDT an ein anderes Modul weitergeben (Basis beta.360): ohne Zugang, mit Patient, Arbeitsplatz und Frist; Rückschrieb ohne Messauftrag. */
+function test_uebergabe_gdt(): void {
+    $dir = tmpdir();
+    mkdir("$dir/erg", 0770);
+    mkdir("$dir/austausch/kasse_sono", 0770, true);
+    PraxisherzUebergabe::$basis = "$dir/austausch";
+    $sono = gdt_modul($dir, 'gdt', "$dir/erg");
+    $jetzt = time();
+    $g = PraxisherzGdt::anlegen($sono, "$dir/sono", ['gdt' => base64_encode(gdt_auftrag()), 'aktion' => 'sono', 'arbeitsplatz' => str_repeat('ab', 8)], $jetzt - 3600);
+    $code = PraxisherzUebergabe::schreiben('sono', 'kasse', $g['kontext'], '', 0, '', $jetzt, "$dir/sono");
+    $roh = (string)file_get_contents(glob("$dir/austausch/kasse_sono/uebergabe-kasse/*.json")[0]);
+    check(!str_contains($roh, 'Müller') && !str_contains($roh, '4711'), 'Übergabe verschlüsselt');
+    $d = PraxisherzUebergabe::lesen('sono', 'kasse', $code, $jetzt);
+    check($d['art'] === 'gdt' && $d['kontext'] === '' && $d['token'] === '' && $d['patient']['nummer'] === '4711' && $d['patient']['nachname'] === 'Müller' && $d['platz'] === str_repeat('ab', 8)
+        && $d['bis'] === $jetzt - 3600 + PraxisherzGdt::GUELTIG, 'Patient, Arbeitsplatz und Frist des Auftrags: ' . json_encode($d));
+    // Zielmodul mit Weg GDT: eigener Kontext mit eigener Aktion; Ergebnis geht ohne Messauftrag an sein Gerät
+    file_put_contents("$dir/verb/kasse.json", json_encode(['t2med_zugang' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'ordner' => "$dir/erg"]]));
+    $kasse = new PraxisherzModul('kasse', ['PRAXISHERZ_BENUTZER' => 'x'], "$dir/verb");
+    $u = PraxisherzGdt::uebernehmen($kasse, "$dir/kasse", $d, $jetzt);
+    $h = PraxisherzGdt::holen("$dir/kasse", $u['kontext'], $jetzt);
+    check($h['aktion'] === 'kasse' && $h['platz'] === str_repeat('ab', 8) && $h['patient']['nummer'] === '4711' && PraxisherzGdt::holen("$dir/kasse", $u['kontext'], $jetzt + 82900) === null,
+        'übernommen mit Aktion des Zielmoduls und derselben Frist');
+    $id = PraxisherzGdt::ablegen($kasse, "$dir/kasse", $u['kontext'], 'Zahlung: 30,00 €', '', 'Zahlung', $jetzt);
+    $j = json_decode((string)file_get_contents("$dir/erg/gdt-$id.json"), true);
+    check($j['aktion'] === 'kasse' && $j['patient']['nummer'] === '4711' && $j['platz'] === str_repeat('ab', 8), 'Rückschrieb an das Gerät der Kasse, gleicher PC');
+    // Zielmodul mit Weg FHIR: deutlich abgelehnt
+    file_put_contents("$dir/verb/kasse.json", json_encode(['t2med_zugang' => ['weg' => 'fhir', 'aufruf' => true, 'ohne' => false]]));
+    try { PraxisherzGdt::uebernehmen(new PraxisherzModul('kasse', [], "$dir/verb"), "$dir/kasse", $d, $jetzt); check(false, 'FHIR-Modul übernimmt GDT'); }
+    catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'FHIR'), 'FHIR-Modul: Meldung'); }
+    try { PraxisherzUebergabe::lesen('sono', 'kasse', $code, $jetzt); check(false, 'zweimal eingelöst'); } catch (InvalidArgumentException) {}
+    // FHIR-Übergabe mit Patient: ein Zielmodul mit Weg GDT übernimmt ohne FHIR; ohne Patientennummer kommt kein Patient mit
+    $c2 = PraxisherzUebergabe::schreiben('sono', 'kasse', 'kontext-1', 'token', $jetzt + 600, 'https://t2med.example.org', $jetzt, '', ['nummer' => '0815', 'name' => 'Erika Beispiel', 'geburtsdatum' => '1985-05-12', 'geschlecht' => 'w']);
+    $d2 = PraxisherzUebergabe::lesen('sono', 'kasse', $c2, $jetzt);
+    check($d2['art'] === 'fhir' && $d2['basis'] === 'https://t2med.example.org' && $d2['patient']['nummer'] === '815' && $d2['patient']['vorname'] === 'Erika' && $d2['patient']['geschlecht'] === 'female', 'FHIR mit Patient');
+    file_put_contents("$dir/verb/kasse.json", json_encode(['t2med_zugang' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'ordner' => "$dir/erg"]]));
+    $u2 = PraxisherzGdt::uebernehmen(new PraxisherzModul('kasse', [], "$dir/verb"), "$dir/kasse", $d2, $jetzt);
+    check(PraxisherzGdt::holen("$dir/kasse", $u2['kontext'], $jetzt)['patient']['nachname'] === 'Beispiel', 'GDT-Ziel übernimmt den FHIR-Patienten ohne FHIR');
+    $c3 = PraxisherzUebergabe::schreiben('sono', 'kasse', 'kontext-1', 'token', $jetzt + 600, '', $jetzt, '', ['name' => 'Ohne Nummer']);
+    check(!isset(PraxisherzUebergabe::lesen('sono', 'kasse', $c3, $jetzt)['patient']), 'ohne Patientennummer kein Patient');
+    PraxisherzUebergabe::$basis = '/var/spool/praxisherz/austausch';
 }
 
 function test_satz_6310(): void {

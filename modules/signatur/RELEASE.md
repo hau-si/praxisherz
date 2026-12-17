@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.94
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen (`Start::ausUebergabe` mit Art „gdt“ bzw. Patient, `ausGdt` mit übernommenem Kontext) und weitergeben (Datenordner an `PraxisherzUebergabe`); Rückschrieb ohne Messauftrag an das GDT-Gerät der Signatur. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.93
 
 - **Versand und Einwilligung ins Patientenverzeichnis der Basis** (Wunsch des Nutzers 17.12.2026; Verbindung `patienten`, `core_api = "11"`):

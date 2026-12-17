@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.42
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen und weitergeben (wie Signatur); eine FHIR-Übergabe trägt den Patienten mit, damit ein Modul mit Weg GDT ihn übernehmen kann. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.41
 
 - Hinweise „PC nicht als Arbeitsplatz erkannt“ verweisen auf die Erkennung über den Agent (Basis beta.337) statt auf die Auswahl von Hand.

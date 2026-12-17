@@ -324,6 +324,14 @@ check((function () use ($cu, $fhir, $jetztU) { try { Start::ausUebergabe('kasse'
 $cw = Start::uebergeben('fragebogen', 'kontext-9', $jetztU);
 $dw = \PraxisherzUebergabe::lesen('signatur', 'fragebogen', $cw, $jetztU);
 check($dw['kontext'] === 'kontext-9' && $dw['token'] === 'tok-9' && $dw['bis'] === $jetztU + 600, 'Weitergabe an den Fragebogen mit demselben Zugang');
+// Patient aus GDT (Basis beta.360): kommt ohne Zugang; mit Weg FHIR lehnt die Signatur deutlich ab (hier ist sie auf FHIR eingestellt)
+mkdir("$uw/verb", 0700); mkdir("$uw/sono_daten", 0700); mkdir("$uw/signatur_sono", 0770);
+file_put_contents("$uw/verb/sono.json", json_encode(['t2med_zugang' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false]]));
+$gdtAuftrag = implode('', array_map(fn($z) => sprintf('%03d', strlen($z[1]) + 9) . $z[0] . $z[1] . "\r\n", [['8000', '6302'], ['9206', '2'], ['3000', '4711'], ['3101', 'Mustermann'], ['3102', 'Max'], ['3103', '01041970']]));
+$gs = \PraxisherzGdt::anlegen(new PraxisherzModul('sono', [], "$uw/verb"), "$uw/sono_daten", ['gdt' => base64_encode($gdtAuftrag)], $jetztU);
+$cg = \PraxisherzUebergabe::schreiben('sono', 'signatur', $gs['kontext'], '', 0, '', $jetztU, "$uw/sono_daten");
+check((function () use ($cg, $fhir, $jetztU) { try { Start::ausUebergabe('sono', $cg, $fhir, 'praxisherz.example.org', $jetztU); return false; } catch (\InvalidArgumentException $e) { return str_contains($e->getMessage(), 'FHIR'); } })(),
+    'Patient aus GDT: Signatur mit Weg FHIR meldet es deutlich');
 check((function () use ($jetztU) { try { Start::uebergeben('fragebogen', 'unbekannt', $jetztU); return false; } catch (\InvalidArgumentException) { return true; } })(), 'ohne T2med-Zugang keine Weitergabe');
 $a = Start::anlegen($eingabe, $fhir, 'praxisherz.example.org', 2000); preg_match('~launch=([0-9a-f]{64})~', $a['url'], $mm);
 check(Start::einloesen($mm[1], 2100) === ['patient' => 'Max Mustermann', 'geburtsdatum' => '1980-04-12', 'kontext' => 'kontext-1', 'telefon' => '0711 1234', 'email' => 'max@example.invalid', 'adresse' => 'Hauptstr. 1, 70173 Stuttgart', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geschlecht' => 'male', 'patient_id' => 'p1', 'nummer' => '4711'], 'Code einlösen (Patientennummer ohne führende Nullen)');

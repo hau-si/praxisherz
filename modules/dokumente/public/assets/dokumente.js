@@ -267,6 +267,27 @@
         if (pForm.requestSubmit) pForm.requestSubmit(); else pForm.submit();
       }
     }) : null;
+    // Patient dieses Tabs (aus T2med oder gewählt in einem anderen Modul, Praxisherz.patient): mit einem Klick übernehmen. Die Patientennummer
+    // entscheidet wie beim Telefonbuch den Abgleich mit T2med.
+    var tab = window.Praxisherz && window.Praxisherz.patient ? window.Praxisherz.patient.lesen() : null;
+    if (tab && pForm && /^[0-9]{1,12}$/.test(tab.nummer || '')) {
+      var teile = String(tab.nachname ? '' : tab.name || '').trim().split(/\s+/);
+      var nach = tab.nachname || teile.pop() || '', vor = tab.vorname || teile.join(' ');
+      var jetzt = pForm.querySelector('[name="nummer"]');
+      if (nach && (!jetzt || jetzt.value !== tab.nummer)) {
+        var knopf = document.createElement('button');
+        knopf.type = 'button'; knopf.className = 'button secondary dk-tabpatient';
+        knopf.textContent = 'Patient aus diesem Tab übernehmen: ' + (vor + ' ' + nach).trim() + (tab.geburtsdatum ? ', geb. ' + datum(tab.geburtsdatum) : '') + ' (Nr. ' + tab.nummer + ')';
+        knopf.addEventListener('click', function () {
+          var setze = function (n, v) { var f = pForm.querySelector('[name="' + n + '"]'); if (f) f.value = v; };
+          setze('nachname', nach); setze('vorname', vor); setze('geburtsdatum', datum(tab.geburtsdatum)); setze('nummer', tab.nummer);
+          quelle.value = 'telefonbuch';
+          knopf.disabled = true;
+          if (pForm.requestSubmit) pForm.requestSubmit(); else pForm.submit();
+        });
+        ps.parentNode.insertBefore(knopf, ps);
+      }
+    }
     if (suche) {
       ps.hidden = false;
       handZeigen(false);

@@ -630,6 +630,14 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 
 ### Patient für alle Module im selben Tab (Basis ab 0.22.0-beta.254)
 
+**Patient aus GDT (Basis ab 0.22.0-beta.360, Wunsch des Nutzers 17.12.2026):** Kam der Patient über das GDT-Gerät in ein Modul (Kontext `gdt-…`),
+gibt `PraxisherzUebergabe::schreiben(…, $daten)` mit dem Datenordner des abgebenden Moduls Patient, Arbeitsplatz und Frist des Auftrags weiter
+(ohne Zugang zu T2med; `lesen()` liefert `art = gdt`, `patient`, `platz`). Das Zielmodul legt mit `PraxisherzGdt::uebernehmen($k, $daten, $d)` einen
+eigenen Kontext mit seiner Aktion an und schreibt das Ergebnis als **Ergebnis ohne Messauftrag** an sein GDT-Gerät zurück (in T2med „Annahme ohne
+Messauftrag“, so in den Gerätedateien der Basis). Nur mit Weg „GDT“; mit Weg FHIR meldet das Zielmodul, den Patienten dort aus T2med zu öffnen.
+Eine FHIR-Übergabe kann zusätzlich `patient` (Nummer, Name, Geburtsdatum, Geschlecht) tragen: Ein Zielmodul mit Weg GDT übernimmt ihn dann genauso
+(Sono, Fragebogen, Telefon und Kasse geben ihn mit). Dokumente bietet den Patienten des Tabs im Patientenfeld mit einem Klick an.
+
 Kasse, Signatur, Sono, Fragebogen und (seit 0.22.0-beta.257) Telefon teilen sich den Patienten eines Browser-Tabs. Im Telefon gilt er zusätzlich nur
 für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen Browser. Gemeinsame Teile der Basis:
 

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.360",
+    "punkte": [
+      {
+        "titel": "Patient aus T2med (auch über GDT) in jedem Modul",
+        "text": "Haben Sie einen Patienten über das GDT-Gerät in einem Modul geöffnet, übernehmen die anderen Module im selben Browser-Tab ihn jetzt auch: Kasse, Signatur, Sono, Fragebogen und Telefon schreiben ihr Ergebnis dann als Ergebnis ohne Messauftrag an ihr Gerät in T2med zurück. In Dokumente übernehmen Sie den Patienten dieses Tabs mit einem Klick.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.359",
     "punkte": [
       {

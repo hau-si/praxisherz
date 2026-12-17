@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.129
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen (Akteneintrag ohne Messauftrag an das GDT-Gerät des Telefons) und weitergeben; FHIR-Übergaben tragen den Patienten mit. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.128
 
 - **Telefonbuch steht jetzt in der Basis** (Praxis → Patienten, Basis 0.22.0-beta.358; Wunsch des Nutzers 17.12.2026): Patienten, feste Nummern,
