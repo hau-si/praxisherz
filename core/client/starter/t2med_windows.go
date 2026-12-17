@@ -31,6 +31,7 @@ var (
 	pOpenProcess                  = k32.NewProc("OpenProcess")
 	pQueryFullProcessImageNameW   = k32.NewProc("QueryFullProcessImageNameW")
 	pLocalFree                    = k32.NewProc("LocalFree")
+	pWaitNamedPipeW               = k32.NewProc("WaitNamedPipeW")
 	u32                           = syscall.NewLazyDLL("user32.dll")
 	pGetWindowTextW               = u32.NewProc("GetWindowTextW")
 	pGetWindowThreadProcessId     = u32.NewProc("GetWindowThreadProcessId")
@@ -118,6 +119,9 @@ func t2medPipeEinmal(a *T2medAblage, sd uintptr) {
 		}
 	} else if a.Bereit(time.Now()) {
 		t2medPipeMelden("T2med-Anmeldung: Abfrage abgelehnt – %s", grund)
+	} else {
+		// Das Symbol fragt nur, wenn t2med.json eine Anmeldung ankündigt; liegt hier nichts, war die Karte schon wieder weg oder die Freigabe abgelaufen.
+		t2medPipeMelden("T2med-Anmeldung: Abfrage des Symbols, aber keine Zugangsdaten bereit (Karte abgenommen oder Freigabe abgelaufen)")
 	}
 	var n uint32
 	_ = syscall.WriteFile(syscall.Handle(h), antwort, &n, nil)
@@ -258,7 +262,7 @@ func t2medTakt() {
 	if t2medTipp.Wartet(jetzt) {
 		return
 	}
-	b := t2medHolen()
+	b, fehler := t2medHolen()
 	benutzer, passwort, _, ok := t2medDaten(b)
 	for i := range b {
 		b[i] = 0
@@ -266,7 +270,10 @@ func t2medTakt() {
 	if !ok {
 		// Nicht als erledigt merken: kurz warten und erneut fragen (der Dienst gibt höchstens dreimal je Auflegen ab).
 		t2medTipp.Pause(jetzt)
-		melden("pipe", "Zugangsdaten vom Agent-Dienst nicht erhalten (Dienst läuft? Mehr dazu im Protokoll des Dienstes)")
+		if fehler == "" {
+			fehler = "der Dienst hat nichts abgegeben – den Grund nennt die Zeile „T2med-Anmeldung: …“ des Dienstes kurz davor oder danach"
+		}
+		melden("pipe", "Zugangsdaten vom Agent-Dienst nicht erhalten: %s", fehler)
 		return
 	}
 	// Ab hier auch bei Fehlschlag nie zweimal: Maske bis sie verschwindet, Wechsel je Auflegen.
@@ -446,19 +453,44 @@ func fensterTitel(hwnd uintptr) string {
 	return syscall.UTF16ToString(buf[:n])
 }
 
-// t2medHolen: Daten aus der Pipe des Dienstes (leer, wenn nichts bereitliegt oder schon zu oft abgegeben).
-func t2medHolen() []byte {
-	h, err := syscall.CreateFile(w16(t2medPipe), syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+// t2medHolen: Daten aus der Pipe des Dienstes (leer, wenn nichts bereitliegt oder schon zu oft abgegeben). Der zweite Wert nennt den Grund,
+// wenn die Pipe nicht zu erreichen oder nicht zu lesen war (fürs Protokoll; ohne Inhalte).
+func t2medHolen() ([]byte, string) {
+	const fehltDatei, belegt = syscall.Errno(2), syscall.Errno(231)
+	var h syscall.Handle
+	var err error
+	for versuch := 0; versuch < 3; versuch++ {
+		h, err = syscall.CreateFile(w16(t2medPipe), syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+		// Zwischen zwei Abfragen legt der Dienst die Pipe kurz neu an (eine Instanz): dann bis zu 2 s warten und noch einmal.
+		if err == nil || (err != fehltDatei && err != belegt) {
+			break
+		}
+		pWaitNamedPipeW.Call(uintptr(unsafe.Pointer(w16(t2medPipe))), 2000)
+	}
 	if err != nil {
-		return nil
+		if e, ok := err.(syscall.Errno); ok {
+			switch e {
+			case fehltDatei:
+				return nil, "Pipe des Dienstes nicht gefunden (läuft der Agent-Dienst? Aufgabe „Praxisherz-Agent“)"
+			case belegt:
+				return nil, "Pipe des Dienstes belegt"
+			case syscall.ERROR_ACCESS_DENIED:
+				return nil, "Zugriff auf die Pipe verweigert (Windows-Fehler 5)"
+			}
+			return nil, fmt.Sprintf("Pipe nicht erreichbar (Windows-Fehler %d)", uint32(e))
+		}
+		return nil, "Pipe nicht erreichbar"
 	}
 	defer syscall.CloseHandle(h)
 	buf := make([]byte, 4096)
 	var n uint32
-	if syscall.ReadFile(h, buf, &n, nil) != nil {
-		return nil
+	if err := syscall.ReadFile(h, buf, &n, nil); err != nil {
+		if e, ok := err.(syscall.Errno); ok {
+			return nil, fmt.Sprintf("Pipe nicht lesbar (Windows-Fehler %d)", uint32(e))
+		}
+		return nil, "Pipe nicht lesbar"
 	}
-	return buf[:n]
+	return buf[:n], ""
 }
 
 type tastenEingabe struct {

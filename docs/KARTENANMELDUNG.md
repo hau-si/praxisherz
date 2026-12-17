@@ -136,6 +136,8 @@ Taskleiste und nach vorn; danach Anmeldung bzw. Benutzerwechsel wie oben.
 
 **Fehlersuche (seit Agent 2.12.1):** Im Protokoll des Agents (Symbol → Protokoll, `starter.log`) stehen je Auflegen „Karte anerkannt“, „T2med-Anmeldung
 bereit“ und mit „Symbol:“ davor, was das Symbol gesehen hat: Programm passt nicht, keine Anmeldemaske erkannt (mit den Farben an den acht Messpunkten),
-unbekannt wer angemeldet ist, Zugangsdaten nicht erhalten (dazu nennt der Dienst den Grund, z. B. Remotedesktop-Sitzung), Abbruch oder „eingetippt“.
+unbekannt wer angemeldet ist, Zugangsdaten nicht erhalten (seit Agent 2.12.3 mit Grund: Pipe nicht gefunden, belegt, Zugriff verweigert mit
+Windows-Fehlernummer – oder „der Dienst hat nichts abgegeben“; dann nennt die Zeile „T2med-Anmeldung: …“ des Dienstes ohne „Symbol:“ den Grund, z. B.
+Remotedesktop-Sitzung, anderes Programm, schon dreimal abgegeben oder keine Zugangsdaten bereit), Abbruch oder „eingetippt“.
 Fehlt „T2med-Anmeldung bereit“, hat der Server nichts freigegeben (allgemein aus, am PC aus, nichts hinterlegt oder heute nicht mit Passwort angemeldet;
 im Protokoll der Basis steht dann „karte-aufgelegt“ ohne „(T2med-Anmeldung freigegeben)“).

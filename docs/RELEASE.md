@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.369
+
+- Agent 2.12.3.
+- **T2med-Anmeldung mit Karte: genaue Ursache, wenn das Symbol keine Zugangsdaten bekommt** (Meldung des Nutzers 17.12.2026: T2med kommt nach vorn, dann
+  „Zugangsdaten vom Agent-Dienst nicht erhalten“; Praxisherz und Sichtschutz wechseln beim Kartenwechsel zuverlässig). Das Symbol nennt jetzt den Grund
+  (Pipe nicht gefunden, belegt, Zugriff verweigert, Windows-Fehlernummer oder „der Dienst hat nichts abgegeben“) und versucht es bei fehlender oder belegter
+  Pipe bis zu zweimal nach `WaitNamedPipeW` erneut (`t2medHolen`); der Dienst schreibt auch dann eine Zeile, wenn eine Abfrage kommt, aber keine Zugangsdaten
+  bereitliegen. Nie Benutzernamen oder Passwörter im Protokoll. Ursache beim Nutzer noch nicht bekannt. `docs/KARTENANMELDUNG.md` (Fehlersuche).
+- Nur `go vet` für Windows, nicht unter Windows, mit T2med oder auf der VM geprüft.
+
 ## 0.22.0-beta.368
 
 - **Scanner an den Ordnern zum Ablegen** (Rückmeldung des Nutzers 17.12.2026: Multifunktionsgerät meldete erst „Server-Zeitlimit“, nach Öffnen der Firewall
