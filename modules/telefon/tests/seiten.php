@@ -269,6 +269,7 @@ $o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge');
 check(str_contains($o, 'In Bearbeitung von <strong>admin</strong>') && !str_contains($o, 'title="Übernehmen"') && str_contains($o, '>ich</span>'), 'Bearbeiter sichtbar, eigenes Anliegen ohne Übernehmen');
 aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-dringend', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'an' => '1']);
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-kommentar', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'text' => 'Rezept liegt am Empfang']);
+check(str_contains($o, 'class="tf-verlauf"') && !str_contains($o, 'data-tab="kom"') && strpos($o, 'class="tf-verlauf"') < (strpos($o, 'data-tf-tabs') ?: PHP_INT_MAX), 'Verlauf als eigene Fläche vor den Reitern');
 check(str_contains($o, 'Kommentar gespeichert') && str_contains($o, 'Rezept liegt am Empfang') && str_contains($o, 'tf-dringend'), 'Kommentar und dringend');
 check(!str_contains((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/20261126_091400_000001.kommentare"), 'Empfang'), 'Kommentar verschlüsselt');
 aufruf($dir, '/telefon/vorgaenge?bereich=bearbeitung', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);

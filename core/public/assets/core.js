@@ -938,11 +938,12 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     };
     setInterval(fragen, 2000);
     fragen();
+    sofortBeiRueckkehr(fragen);
     return;
   }
   if (document.body.getAttribute('data-karte') !== '1' || window.top !== window) return;
   var weg = false;
-  setInterval(function () {
+  var pruefen = function () {
     if (weg) return;
     fetch('/sitzung/stand', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (r) {
@@ -951,7 +952,17 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
         location.href = '/anmelden?wechsel=1&weiter=' + encodeURIComponent(location.pathname + location.search);
       })
       .catch(function () { /* Netz kurz weg: weiter fragen */ });
-  }, 3000);
+  };
+  setInterval(pruefen, 3000);
+  sofortBeiRueckkehr(pruefen);
+
+  // Liegt der Browser hinter T2med oder ist er verkleinert, bremst er die Abfragen (bis zu einer Minute). Sobald er wieder
+  // sichtbar wird oder den Fokus bekommt, gleich nachfragen – so steht nach einem Kartenwechsel nie die vorige Person da.
+  function sofortBeiRueckkehr(f) {
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') f(); });
+    window.addEventListener('focus', f);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) f(); });
+  }
 })();
 
 // Mobile Ansicht (Entwurf B „Leiste unten“, 29.11.2026): Die Leiste unten zeigt Start, die ersten drei Anwendungen in der Reihenfolge der

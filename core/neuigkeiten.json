@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.367",
+    "punkte": [
+      {
+        "titel": "Kartenwechsel meldet zuverlässiger um",
+        "text": "Wer sich mit Passwort angemeldet hat, wird jetzt auch abgemeldet, wenn danach eine andere Person ihre Karte auflegt. Liegt der Browser hinter T2med, prüft er beim Zurückholen sofort, wer angemeldet sein soll.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.366",
     "punkte": [
       {

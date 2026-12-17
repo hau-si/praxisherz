@@ -330,6 +330,7 @@ function test_admin_und_schalter(): void {
     check(str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'Dieser Browser ist verbunden mit „EMPFANG-1“'), 'Verbindung angezeigt');
     $pc = new Browser($env, '192.0.2.50'); k_web($env, $st, $pc);
     $pc->weitere[Karten::COOKIE] = $admin->weitere[Karten::COOKIE];
+    unset($admin->weitere[Karten::COOKIE]);   // der Verwaltungs-Browser steht nicht an diesem Leser
     k_auflegen($admin, $platz['token'], $karte);
     // Der Admin war heute schon voll angemeldet (admin_browser) – aber vor dem Einschalten; deshalb zuerst Passwort und Code.
     check(k_frage($pc)['stand'] === '1|anna|0', 'Admin: Karte allein genügt nicht');
@@ -658,6 +659,53 @@ function test_t2med_anmeldung(): void {
     check($t2->titel() === 'T2med Anmeldung', 'Titel wie eingestellt');
     $env->db->query('DELETE FROM settings WHERE key=?', ['karte.t2med.titel']);
     check($t2->titel() === 'T2med', 'Vorgabe des Titels: T2med');
+}
+
+function test_sitzung_ohne_karte_folgt_dem_leser(): void {
+    // Mit Passwort angemeldet, bevor eine Karte lag (Wunsch des Nutzers 17.12.2026: beim Kartenwechsel wurde nicht immer umgemeldet)
+    [$env, $st, $admin, $platz, $karte, $pc] = k_fertig('nie');
+    $pc->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($pc->last->status === 303 && $pc->cookie !== null, 'Mit Passwort angemeldet');
+    check(str_contains($pc->get('/konto')->body, 'data-karte="1"'), 'Browser am Leser fragt regelmäßig nach');
+    check($pc->get('/sitzung/stand')->status === 200, 'Ohne Karte bleibt die Passwort-Sitzung');
+    // Eigene Karte aufgelegt: Sitzung wird nachträglich gebunden und endet beim Abnehmen
+    k_auflegen($admin, $platz['token'], $karte);
+    check($pc->get('/sitzung/stand')->status === 200, 'Eigene Karte: Sitzung bleibt');
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    check($pc->get('/sitzung/stand')->status === 401, 'Nachträglich gebunden: Abnehmen beendet die Sitzung');
+
+    // Karte einer anderen Person nach der Anmeldung: Sitzung endet, die Anmeldeseite meldet die neue Person an
+    [$dora] = $env->user('dora');
+    $admin->post('/verwaltung/karten', ['aktion' => 'anlernen', 'person' => (string)$dora, 'platz' => $platz['id'], 'name' => 'Karte 2']);
+    $karte2 = new Testkarte("\x04\x99\x88\x77\x66\x55\x44");
+    check(k_auflegen($admin, $platz['token'], $karte2)['ok'] === true, 'Zweite Karte angelernt');
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    $pc->cookie = null;
+    $pc->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($pc->cookie !== null && $pc->get('/sitzung/stand')->status === 200, 'Wieder mit Passwort angemeldet');
+    k_auflegen($admin, $platz['token'], $karte2);
+    check($pc->get('/sitzung/stand')->status === 401, 'Andere Karte aufgelegt: Sitzung beendet');
+    check((k_frage($pc)['ok'] ?? false) === true && str_contains($pc->get('/konto')->body, 'Dora'), 'Neue Person per Karte angemeldet');
+
+    // Lag die fremde Karte schon vor der Anmeldung mit Passwort, bleibt diese Anmeldung (bewusst gewählt)
+    $pc->cookie = null;
+    Auth::$now = time() + 10;
+    $pc->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($pc->cookie !== null && $pc->get('/sitzung/stand')->status === 200 && str_contains($pc->get('/konto')->body, 'Carla'), 'Ältere fremde Karte beendet die Anmeldung nicht');
+    Auth::$now = null;
+
+    // Konto ohne eigene Karte (z. B. Stempel-Terminal): aufgelegte Karten beenden die Anmeldung nicht
+    $env->user('terminal');
+    $pc->cookie = null;
+    $pc->post('/anmelden', ['login' => 'terminal', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
+    k_auflegen($admin, $platz['token'], $karte2);
+    check($pc->get('/sitzung/stand')->status === 200, 'Terminal ohne eigene Karte bleibt angemeldet');
+
+    // Browser ohne Verbindung zum Leser: wie bisher keine Nachfrage
+    $fremd = new Browser($env, '192.0.2.51'); k_web($env, $st, $fremd);
+    $fremd->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check(!str_contains($fremd->get('/konto')->body, 'data-karte="1"'), 'Fremder Browser fragt nicht nach');
 }
 
 run_tests();

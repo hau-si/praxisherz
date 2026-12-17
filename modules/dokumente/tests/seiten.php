@@ -190,7 +190,7 @@ check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'post-pruefen', 'post'
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'post-entfernen', 'post' => $m[1]])), 'fehler='), 'Entfernen nur Admin');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'post-entfernen', 'post' => $m[1]])), 'ok=post-weg'), 'Postfach entfernen');
 check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'Noch kein Postfach eingerichtet'), 'Postfach ist weg');
-check(code($s) === 200 && str_contains($s, 'data-einst') && str_contains($s, 'id="ki"') && str_contains($s, 'id="t2med"') && str_contains($s, 'Scaneingang') && str_contains($s, 'Schweigepflicht'), 'Einstellungen');
+check(code($s) === 200 && str_contains($s, 'data-einst') && str_contains($s, 'id="ki"') && str_contains($s, 'id="t2med"') && str_contains($s, 'Scaneingang') && str_contains($s, 'href="/verwaltung/drucker#ablage"') && str_contains($s, 'Schweigepflicht'), 'Einstellungen');
 check(str_contains($s, 'KI-Server im Keller') && str_contains($s, '/verwaltung/verbindungen?v=ki') && !str_contains($s, 'name="schluessel"') && !str_contains($s, 'name="url"'), 'Anbieter der Basis zur Wahl, keine Zugangsdaten im Modul');
 $o = ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => '0b0b0b0b']));
 check(str_contains($o, 'fehler=') && str_contains(aufruf($dir, $o, 'admin'), 'zustimmen'), 'externer Dienst nur mit Zustimmung');

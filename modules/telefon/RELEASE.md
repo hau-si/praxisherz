@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.130
+
+- **Verlauf als eigene Fläche** (Wunsch des Nutzers 17.12.2026: Kommentare verschwanden unten in einem Reiter): Die Kommentare eines Anliegens stehen jetzt
+  immer sichtbar als Fläche „Verlauf“ direkt unter dem Anliegen (Ältestes zuerst, Name und Zeit je Eintrag, Frage und Antwort der Rücksprache blau),
+  mit dem Feld für einen neuen Kommentar am Ende (`section.tf-verlauf`). Der Reiter „Kommentare“ entfällt; die Reiter darunter sind In die Akte, SMS und Rücksprache.
+  Nur in Tests und in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
 ## 0.1.0-beta.129
 
 - **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen (Akteneintrag ohne Messauftrag an das GDT-Gerät des Telefons) und weitergeben; FHIR-Übergaben tragen den Patienten mit. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.

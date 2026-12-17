@@ -483,6 +483,25 @@ final class Karten {
         $this->db->query('INSERT OR REPLACE INTO karten_sitzungen(token_hash,platz,karte) VALUES(?,?,?)', [hash('sha256', $token), $lage['platz'], $lage['karte']]);
     }
 
+    /**
+     * Sitzung ohne Karte in einem Browser am Leser (z. B. mit Passwort angemeldet, bevor die Karte lag): Liegt dort die Karte derselben
+     * Person, wird die Sitzung jetzt an sie gebunden (endet beim Abnehmen oder Wechsel). Hat nach dieser Anmeldung eine andere Person ihre
+     * Karte aufgelegt, endet die Sitzung; die Anmeldeseite meldet dann die neue Person an – aber nur, wenn die angemeldete Person selbst eine
+     * Karte hat (ein Stempel-Terminal ohne eigene Karte bleibt angemeldet, während dort Karten aufgelegt werden). Eine von Hand abgemeldete
+     * Karte zählt nicht.
+     */
+    public function sitzungAbgleichen(string $token, string $platz): void {
+        $h = hash('sha256', $token);
+        if ($this->db->one('SELECT 1 AS da FROM karten_sitzungen WHERE token_hash=?', [$h])) return;
+        $s = $this->db->one("SELECT user_id, created_at FROM sessions WHERE token_hash=? AND stage='full'", [$h]);
+        if (!$s) return;
+        $l = $this->lage($platz);
+        if (!$l || (int)$l['abgemeldet'] === 1) return;
+        if ((int)$l['user_id'] === (int)$s['user_id']) { $this->sitzungBinden($token, $l); return; }
+        if ((int)$l['seit'] < (int)$s['created_at'] || !$this->db->one('SELECT 1 AS da FROM karten WHERE user_id=?', [(int)$s['user_id']])) return;
+        $this->db->query('DELETE FROM sessions WHERE token_hash=?', [$h]);
+    }
+
     /** Von Hand abgemeldet, während die Karte noch liegt: nicht sofort wieder anmelden (erst nach Abnehmen und Auflegen oder auf Knopfdruck). */
     public function abgemeldet(?string $token): void {
         if (!$token) return;

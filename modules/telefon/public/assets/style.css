@@ -71,8 +71,14 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .tf .tf-haken { min-height: 0; min-width: 0; box-sizing: border-box; width: 22px; height: 22px; border: 2px solid #12695d; border-radius: 6px; background: #ffffff; color: #ffffff; font-weight: 700; line-height: 1; padding: 0; cursor: pointer; vertical-align: middle; }
 .tf .tf-haken.an { background: #12695d; }
 .tf-abgehakt > .tf-dl { opacity: .55; text-decoration: line-through; }
-.tf-kommentare ul { margin: 6px 0; padding-left: 18px; }
-.tf-kommentare li { margin: 4px 0; }
+.tf-verlauf { margin: 14px 0; padding: 12px 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; }
+.tf-verlauf h3 { margin: 0 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.tf-verlauf-liste { list-style: none; margin: 0 0 10px; padding: 0 0 0 14px; border-left: 2px solid #cad8d2; }
+.tf-verlauf-liste li { position: relative; margin: 0 0 8px; padding: 4px 8px; }
+.tf-verlauf-liste li::before { content: ""; position: absolute; left: -21px; top: 9px; width: 10px; height: 10px; border-radius: 999px; background: #8a9b96; }
+.tf-k-wer { display: block; font-size: 13px; color: #5c6e69; }
+.tf-k-text { display: block; }
+.tf-verlauf-neu { margin-top: 4px; }
 .tf-neu-hinweis { padding: 10px 14px; border-radius: 10px; background: #fff0ca; }
 .tf-ton ul { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
 .tf-ton li { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -179,7 +185,7 @@ a.vg-zeile.aktiv:hover { background: #e5f3ed; }
 .tf-psuche input { font-size: 16px; }
 .tf-patient > p.notice.nahe { margin: 6px 0 0; }
 .tf-panders summary { cursor: pointer; font-size: 13px; color: #5c6e69; }
-.tf-k-frage, .tf-k-antwort { background: #e6eefb; border-radius: 6px; padding: 2px 6px; list-style-position: inside; }
+.tf-k-frage, .tf-k-antwort { background: #e6eefb; border-radius: 6px; }
 @media (max-width: 1000px) { .tf-arbeit { grid-template-columns: 1fr; } .tf-spalte { position: static; max-height: none; } .tf-leiste-live .tf-waehlfeld { margin-left: 0; flex: 1 1 100%; } }
 .tf button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .tf-spalte .vg-reiter { gap: 12px; }
@@ -254,7 +260,6 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-zu { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
 .tf-ki-warnung p { margin: 6px 0 0; }
 .tf-form.tf-ki { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
-.tf-kommentare li.tf-k-ki, .tf-kommentare li.tf-k-kitext { background: #e6eefb; border-radius: 6px; padding: 4px 6px; }
 .tf-stimme { display: grid; gap: 6px; margin: 8px 0; }
 .tf-stimme button { justify-self: start; }
 

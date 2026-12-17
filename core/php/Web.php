@@ -237,6 +237,7 @@ final class Web {
         elseif ($r->method !== 'GET' && $r->method !== 'HEAD') throw new Problem('Methode nicht erlaubt.', 405);
 
         $this->token = $r->cookie(Auth::COOKIE);
+        $this->kartenAbgleich($r, $this->token);
         if ($r->path === '/sitzung/stand' && $r->method === 'GET') return $this->sessionState($r);
         $this->session = $this->auth->session($this->token, null);
         $stage = $this->session['stage'] ?? null;
@@ -1046,6 +1047,7 @@ final class Web {
     private function forward(Request $r, string $module): Response {
         if (!$this->modules->has($module)) return new Response(404);
         // Zähler der Seitenleiste (core.js, Kopfzeile X-Praxisherz-Hintergrund) halten die Sitzung nicht am Leben.
+        $this->kartenAbgleich($r, $r->cookie(Auth::COOKIE));
         $session = $this->auth->session($r->cookie(Auth::COOKIE), 'full', $r->header('x-praxisherz-hintergrund') !== '1');
         if (!$session) return new Response(401);
         $this->claimFirstAdmin((int)$session['user_id']);
@@ -1064,7 +1066,7 @@ final class Web {
             ->with('X-Praxisherz-Csrf', self::moduleCsrf($session['csrf'], $module))
             ->with('X-Praxisherz-Bestaetigt', (string)(int)$session['confirmed_at'])
             ->with('X-Praxisherz-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
-            ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte'])))
+            ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte']) || $this->kartenBrowser($r)))
             ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
             ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r))
             ->with('X-Praxisherz-Karte', $this->karteKopf($r, $module));
@@ -1235,6 +1237,18 @@ final class Web {
     private ?Karten $karten = null;
 
     private function karten(): Karten { return $this->karten ??= new Karten($this->db, $this->users->secrets()); }
+
+    /** Browser mit einem Leser verbunden (Cookie) und Kartenanmeldung an: Die Seite fragt dann regelmäßig nach (core.js, data-karte). */
+    private function kartenBrowser(Request $r): bool {
+        $c = $r->cookie(Karten::COOKIE);
+        return $c !== null && $c !== '' && $this->karten()->an() && $this->karten()->browserPlatz($c) !== null;
+    }
+
+    /** Vor dem Laden der Sitzung: Sitzung ohne Karte an einem Browser mit Leser an die dort liegende Karte angleichen (Karten::sitzungAbgleichen). */
+    private function kartenAbgleich(Request $r, ?string $token): void {
+        if ($token === null || $token === '' || !$this->kartenBrowser($r)) return;
+        $this->karten()->sitzungAbgleichen($token, (string)$this->karten()->browserPlatz((string)$r->cookie(Karten::COOKIE)));
+    }
 
     private function t2medKarte(): T2medKarte { return new T2medKarte($this->db, $this->users->secrets()); }
 
@@ -5097,7 +5111,7 @@ final class Web {
         $offen = $admin ? $this->openPaths() : [];
         foreach ($meta as $k => $m) $meta[$k]['todo'] = $m['settings'] !== null ? count(array_keys($offen, $m['settings'], true)) : 0;
         return ['apps' => $apps, 'appmeta' => $meta, 'settings' => $settings, 'login' => $this->session['login'], 'name' => (string)($this->session['display'] ?? ''), 'farbe' => $this->users->farbe((int)$this->session['user_id']), 'admin' => $admin, 'csrf' => $this->session['csrf'],
-            'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']), 'ton' => $this->tonAn((int)$this->session['user_id']),
+            'sitzung' => (int)$this->session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), 'karte' => !empty($this->session['karte']) || ($this->req !== null && $this->kartenBrowser($this->req)), 'ton' => $this->tonAn((int)$this->session['user_id']),
             'basis' => $this->users->basisRechte((int)$this->session['user_id']),
             'updates' => $admin && $this->updates ? $this->updates->count() : 0, 'module' => $admin && $this->store ? $this->store->count() : 0, 'sicherung' => $admin && $this->backup ? $this->backup->count() : 0,
             'pfad' => $this->req?->path ?? '', 'einrichtung' => $admin ? $this->openSteps() : 0, 'offenLogo' => $admin && $this->openSteps() > 0, 'offen' => $admin ? $this->openPaths() : []];

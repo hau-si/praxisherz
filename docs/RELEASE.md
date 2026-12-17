@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.367
+
+- **Kartenwechsel meldet zuverlässiger um** (Meldung des Nutzers 17.12.2026: „beim Kartenwechsel wird nicht immer in Praxisherz umgemeldet“). Zwei Ursachen behoben:
+  - Eine Sitzung ohne Karte (mit Passwort angemeldet, bevor die Karte lag) folgte dem Leser nicht. Jetzt gleicht der Server sie in Browsern am Leser bei jeder
+    Anfrage ab (`Karten::sitzungAbgleichen`, `Web::kartenAbgleich|kartenBrowser`): eigene Karte liegt ⇒ Sitzung wird nachträglich gebunden; nach der
+    Anmeldung hat eine andere Person ihre Karte aufgelegt ⇒ Sitzung endet und die Anmeldeseite meldet die neue Person an. Ausnahme: Konten ohne eigene Karte
+    (z. B. Stempel-Terminal) und eine vor der Anmeldung schon liegende fremde Karte. Browser am Leser fragen dafür immer nach (`data-karte`).
+  - Liegt der Browser hinter T2med, bremst er die Abfrage alle 3 s auf bis zu eine Minute. Jetzt fragt `core.js` sofort, sobald der Browser wieder sichtbar
+    wird oder den Fokus bekommt (auch auf der Anmeldeseite).
+- Test `tests/php/karten.php` (`test_sitzung_ohne_karte_folgt_dem_leser`). Nicht unter Windows, mit echter Karte oder auf der VM geprüft.
+
 ## 0.22.0-beta.366
 
 - **PCs der Kartenanmeldung mit einem Speichern-Knopf** (Wunsch des Nutzers 17.12.2026: unübersichtlich, Speichern nur einzeln je Zeile und

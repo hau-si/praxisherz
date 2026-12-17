@@ -658,7 +658,7 @@ class Ansicht {
             $o .= '<div class="tf-bearbeiter">In Bearbeitung von <strong>' . $h($st['name']) . '</strong> seit ' . $h(self::uhr($st['seit']))
                 . ($nur ? '' : ' ' . $formular('vorgang-freigeben', '<button type="submit" class="link">zurück zu „Neu“</button>', 'tf-inline')) . '</div>';
             if ($st['antwort'] !== null) $o .= '<p class="tf-rs-box">' . self::symbol('zurueck') . '<span>Von <strong>' . $h((string)($st['antwort']['von_name'] ?? '')) . '</strong> zurück zur Bearbeitung, '
-                . $h(self::uhr((int)($st['antwort']['zeit'] ?? 0))) . '. Die Antwort steht unten bei den Kommentaren.</span></p>';
+                . $h(self::uhr((int)($st['antwort']['zeit'] ?? 0))) . '. Die Antwort steht im Verlauf unter dem Anliegen.</span></p>';
         }
         $darfAntworten = $offen && $st['status'] === 'ruecksprache' && (($st['rs']['an'] ?? '') === $ich || ($c['admin'] ?? false) || ($c['ruecksprache'] ?? false));
         if ($offen && $st['status'] === 'ruecksprache') {
@@ -672,7 +672,7 @@ class Ansicht {
                 . '<button class="primary mit-icon" type="submit">' . self::symbol('zurueck') . 'Zurück zur Bearbeitung</button>', 'tf-form tf-breit');
             $o .= '</div>';
         }
-        // Die nächsten Schritte als Reiter unter dem Anliegen (Reiter aus Entwurf A): In die Akte, SMS, Rücksprache, Kommentare.
+        // Die nächsten Schritte als Reiter unter dem Anliegen (Reiter aus Entwurf A): In die Akte, SMS, Rücksprache. Der Verlauf steht davor.
         $reiter = [];
         if ($offen && !$nur && $st['status'] !== 'ruecksprache' && !Vorgaenge::systemfehler($v)) {
             $aerzte = (array)($c['aerzte'] ?? []);
@@ -704,20 +704,24 @@ class Ansicht {
             }
         }
         if (($c['akte'] ?? null) !== null && !$nur && !Vorgaenge::systemfehler($v) && !isset($v['fehler'])) $reiter = ['akte' => ['In die Akte', self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false), $offen, (string)($c['ich_name'] ?? ''), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null)]] + $reiter;
-        // Kommentare (verschlüsselt gespeichert); Frage und Antwort der Rücksprache sind gekennzeichnet.
-        // KI-Zusammenfassung und KI-Text stehen oben beim Anliegen, nicht noch einmal hier.
+        // Verlauf (Wunsch des Nutzers 17.12.2026): Kommentare als eigene Fläche unter dem Anliegen, immer sichtbar, Ältestes zuerst;
+        // Frage und Antwort der Rücksprache sind gekennzeichnet. KI-Zusammenfassung und KI-Text stehen oben beim Anliegen, nicht noch einmal hier.
         $kom = array_values(array_filter($v['kommentare'] ?? [], fn($x) => !in_array($x['art'] ?? '', ['ki', 'kitext'], true)));
         $zeilen = '';
         foreach ($kom as $x) {
-            $art = ['frage' => 'Rücksprache: ', 'antwort' => 'Antwort: ', 'ki' => 'KI-Zusammenfassung: ', 'kitext' => 'KI-Text: '][$x['art'] ?? ''] ?? '';
-            $zeilen .= '<li' . ($art !== '' ? ' class="tf-k-' . $h((string)$x['art']) . '"' : '') . '><span class="muted">' . $h(in_array($x['art'] ?? '', ['ki', 'kitext'], true) ? 'KI' : (string)($x['name'] ?? '')) . ', ' . $h(self::uhr((int)($x['zeit'] ?? 0))) . ':</span> '
-                . ($art !== '' ? '<strong>' . $h($art) . '</strong>' : '') . nl2br($h((string)($x['text'] ?? ''))) . '</li>';
+            $art = ['frage' => 'Rücksprache: ', 'antwort' => 'Antwort: '][$x['art'] ?? ''] ?? '';
+            $zeilen .= '<li' . ($art !== '' ? ' class="tf-k-' . $h((string)$x['art']) . '"' : '') . '><span class="tf-k-wer">' . $h((string)($x['name'] ?? '')) . ' · ' . $h(self::uhr((int)($x['zeit'] ?? 0))) . '</span>'
+                . '<span class="tf-k-text">' . ($art !== '' ? '<strong>' . $h($art) . '</strong>' : '') . nl2br($h((string)($x['text'] ?? ''))) . '</span></li>';
         }
-        $reiter['kom'] = ['Kommentare' . ($kom ? '<span class="n">' . count($kom) . '</span>' : ''), '<details class="how tf-kommentare"' . ($kom ? ' open' : '') . '><summary>Kommentare' . ($kom ? ' (' . count($kom) . ')' : '') . '</summary>' . ($zeilen !== '' ? '<ul>' . $zeilen . '</ul>' : '')
-            . $formular('vorgang-kommentar', '<textarea name="text" rows="2" maxlength="2000" required placeholder="z. B. „Rezept liegt am Empfang“"></textarea><button class="small secondary" type="submit">Kommentar speichern</button>', 'tf-form tf-breit')
-            . '</details>'];
-        // Vorwahl: kam eine Antwort aus der Rücksprache zurück, die Kommentare; sonst der erste Reiter.
-        $vor = $st['antwort'] !== null ? 'kom' : (string)array_key_first($reiter);
+        if (!isset($v['fehler'])) {
+            $o .= '<section class="tf-verlauf" aria-label="Verlauf"><h3>Verlauf' . ($kom ? ' <span class="zaehler">' . count($kom) . '</span>' : '') . '</h3>'
+                . ($zeilen !== '' ? '<ol class="tf-verlauf-liste">' . $zeilen . '</ol>' : '<p class="muted">Noch keine Kommentare.</p>')
+                . ($nur ? '' : $formular('vorgang-kommentar', '<textarea name="text" rows="2" maxlength="2000" required aria-label="Kommentar" placeholder="Kommentar, z. B. „Rezept liegt am Empfang“"></textarea>'
+                    . '<button class="small secondary" type="submit">Kommentar speichern</button>', 'tf-form tf-breit tf-verlauf-neu'))
+                . '</section>';
+        }
+        // Vorwahl: der erste Reiter.
+        $vor = (string)array_key_first($reiter);
         $nav = '';
         $felder = '';
         foreach ($reiter as $id => [$titel, $html]) {
@@ -725,6 +729,7 @@ class Ansicht {
             $felder .= '<div class="tf-tabfeld" data-tab-feld="' . $id . '">' . $html . '</div>';
         }
         // Ohne Skript bleiben die Teile untereinander als Ausklappzeilen (die Reiterleiste zeigt erst app.js).
+        if ($reiter === []) return $o . '</section>';
         return $o . '<div class="tf-tabs" data-tf-tabs data-vor="' . $vor . '"><div class="tf-tabnav" role="tablist" aria-label="Nächste Schritte" hidden>' . $nav . '</div>' . $felder . '</div></section>';
     }
 
