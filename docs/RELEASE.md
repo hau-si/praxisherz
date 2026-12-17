@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.350
+
+- Workflow „Fertige VM“: Text des Releases „vm-abbild“ passt zu beta.346 (erster Admin im Browser ohne Code, Wartungspasswort muss nicht geändert werden).
+  Lizenzserver 0.1.0-beta.20 (Download-Seite mit Uhrzeit in deutscher Zeit).
+
 ## 0.22.0-beta.349
 
 - **Fertige VM: Bau hing bei der Installation des Gastagenten** (Bau nach beta.348 stand minutenlang bei `praxisherz-gastdienste`): Die Gastdienste werden
