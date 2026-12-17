@@ -284,6 +284,11 @@ th .pe-dienst { display: inline-block; margin: 0; }
 .pe-frei.u, .pe-frei.k, .pe-frei.x, .pe-frei.f, .pe-frei.g, .pe-frei.s, .pe-frei.a, .pe-frei.ft, .pe-frei.zu { border-radius: 8px; padding: 4px 7px; background: #f1f5f4; }
 .pe-frei.ft { background: #e6eefb; }
 .pe-frei.zu { background: #f9e4df; }
+/* Wir vertreten andere Praxen (Paket „zeiten“ der Basis): blau „V“ */
+.pe-plan td.vt, .pe-frei.vt { background: #e6eefb; color: #1f4f82; font-weight: 700; text-align: center; }
+.pe-plan:not(.pe-plan-woche) td.vt::after { content: 'V'; font-size: 12px; }
+.pe-plan th.vt { box-shadow: inset 0 -3px 0 #2d6aa8; }
+.pe-frei.vt { border-radius: 8px; padding: 4px 7px; }
 .pe-dp-plus { display: inline-block; width: 28px; height: 28px; line-height: 26px; text-align: center; border: 1px dashed #b9c7c3; border-radius: 8px; color: #5c6e69; text-decoration: none; font-size: 16px; }
 .pe-dp-plus:hover { border-color: var(--teal); color: var(--teal); }
 .pe-dp-tag { border: 1px solid var(--line); border-left: 6px solid var(--teal); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }

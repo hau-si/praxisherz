@@ -614,6 +614,17 @@ label.zt-chip em { font-style: normal; font-size: 12px; color: var(--gruen-10); 
 label.zt-chip input:checked + span { background: var(--blau-1); border-color: var(--blau-4); color: var(--blau-5); }
 label.zt-chip input:checked + span::before { content: '✓ '; }
 label.zt-chip input:focus-visible + span { outline: 2px solid var(--teal); }
+table.zt-matrix td, table.zt-matrix th { vertical-align: top; }
+table.zt-matrix td input[type=text] { margin: 6px 0 0; min-width: 180px; }
+.zt-wege { display: flex; gap: 4px; color: var(--grau-9); margin-top: 2px; }
+.zt-wege .ico { width: 16px; height: 16px; }
+label.zt-frage { display: inline-flex; gap: 6px; align-items: center; margin: 0; font-size: 14px; font-weight: 400; }
+label.zt-frage input { width: auto; margin: 0; }
+strong.zt-voll { color: var(--gruen-10); }
+p.zt-senden { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+pre.zt-brief { white-space: pre-wrap; font-family: inherit; font-size: 14px; background: var(--grau-1); border: 1px solid var(--grau-4); border-radius: 8px; padding: 12px 14px; }
+.zt-umschalter.zt-drei { grid-template-columns: repeat(3, 1fr); }
+.zt-antwort:has(#zt-st-teil:not(:checked)) .zt-nur-teil { display: none; }
 li.zt-zr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 @media (max-width: 1300px) { .zt-jahr { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1000px) { .zt-grid.zt-planer { grid-template-columns: 1fr; } .zt-jahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

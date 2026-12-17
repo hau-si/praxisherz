@@ -117,6 +117,7 @@ const ROUTEN = [
         ['POST', '/verwaltung/zeiten?ansicht=urlaube', K_ZEITEN, ['post' => ['aktion' => 'praxis-loeschen', 'id' => 'gibtesnicht'], 'ausgelassen' => 'gleiche Route wie oben; hier nur die Ablehnung trotz „ansicht=urlaube“']],
     ],
     '/verwaltung/zeiten/aushang.pdf' => [['GET', '/verwaltung/zeiten/aushang.pdf?e=beispiel', K_ZEITEN]],
+    '/verwaltung/zeiten/vertretung.pdf' => [['GET', '/verwaltung/zeiten/vertretung.pdf?p=x', K_ZEITEN, ['ok' => 404]]],
     // -- Patientenverzeichnis: Basis-Recht core:patienten (Gruppe MFA hat es auch) --
     '/verwaltung/patienten*' => [
         ['GET', '/verwaltung/patienten', K_ZEITEN], ['GET', '/verwaltung/patienten?art=fest', K_ZEITEN], ['GET', '/verwaltung/patienten?ansicht=einlesen', K_ZEITEN],

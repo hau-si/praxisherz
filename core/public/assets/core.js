@@ -1525,6 +1525,37 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   form.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-zt-plus]')) spaeter() })
 })();
 
+// Vertretung anfragen (Matrix): Knopf zeigt „3 Anfragen an 2 Praxen (1 E-Mail, 1 Fax)“; „In den Fax-Ausgang“ legt den Bogen als Entwurf
+// mit Faxnummer in den Ausgang des Moduls Dokumente (gleiche Sitzung, CSRF der Basis gilt dort) und öffnet ihn.
+(() => {
+  const knopf = document.querySelector('[data-zt-senden]')
+  if (knopf) {
+    const form = knopf.closest('form'), text = knopf.querySelector('span')
+    const zaehlen = () => {
+      const an = Array.from(form.querySelectorAll('input[name="w[]"]:checked'))
+      const praxen = {}
+      an.forEach(x => { praxen[x.dataset.ztPraxis] = x.dataset.ztWeg })
+      const wege = Object.values(praxen), mail = wege.filter(w => w === 'mail').length, fax = wege.length - mail
+      text.textContent = an.length ? 'Senden: ' + an.length + (an.length === 1 ? ' Anfrage' : ' Anfragen') + ' an ' + wege.length + (wege.length === 1 ? ' Praxis' : ' Praxen')
+        + ' (' + [mail ? mail + ' E-Mail' + (mail > 1 ? 's' : '') : '', fax ? fax + ' Fax' : ''].filter(Boolean).join(', ') + ')' : 'Gewählte anfragen'
+    }
+    form.addEventListener('change', zaehlen)
+    zaehlen()
+  }
+  document.addEventListener('click', e => {
+    const k = e.target.closest ? e.target.closest('[data-zt-fax]') : null
+    if (!k) return
+    k.disabled = true
+    fetch(k.dataset.ztFax, { credentials: 'same-origin' })
+      .then(r => { if (!r.ok) throw new Error('Bogen nicht abrufbar (HTTP ' + r.status + ')'); return r.blob() })
+      .then(pdf => fetch('/dokumente/ausgang/hochladen', { method: 'POST', credentials: 'same-origin', body: pdf, headers: { 'Content-Type': 'application/octet-stream',
+        'X-Praxisherz-Csrf': k.dataset.csrf, 'X-Dokumente-Datei': encodeURIComponent('Vertretungsanfrage.pdf'), 'X-Dokumente-Nummer': encodeURIComponent(k.dataset.nummer),
+        'X-Dokumente-Name': encodeURIComponent(k.dataset.name) } }))
+      .then(r => r.json().then(d => { if (!r.ok || !d.ok) throw new Error(d.error || 'Ablegen fehlgeschlagen (HTTP ' + r.status + ')'); location.href = '/dokumente/ausgang?id=' + d.id }))
+      .catch(f => { k.disabled = false; if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(f.message, false, k) })
+  })
+})();
+
 // Jahresplaner der Öffnungszeiten: Tage mit der Maus überstreichen = Zeitraum wählen (danach rechts „Praxis geschlossen | Wir vertreten“).
 // Ohne Ziehen bleibt es ein Klick auf den Tag (Link). Am Handy: Tag antippen, Zeitraum dann im Formular ändern.
 (() => {

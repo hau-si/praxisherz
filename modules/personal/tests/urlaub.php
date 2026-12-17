@@ -43,6 +43,13 @@ check(isset($pt['feiertag']['2027-03-26']) && isset($pt['feiertag']['2027-05-01'
 Urlaub::abgleich(null);
 Urlaub::abgleich(['format' => 2, 'ereignisse' => []]);
 check(count(Urlaub::praxistage()['feiertag']) === 2, 'kein oder fremdes Paket ändert nichts');
+// Wir vertreten andere Praxen: Tage mit Namen, gehen mit dem nächsten Paket wieder weg; zählen nicht als Schließung
+Urlaub::abgleich(['format' => 1, 'ereignisse' => [], 'vertreten' => [['von' => '2027-04-05', 'bis' => '2027-04-06', 'praxis' => 'Praxis Dr. med. Max Beispiel'],
+    ['von' => '2027-04-06', 'bis' => '2027-04-06', 'praxis' => 'Praxis am Markt'], ['von' => 'kaputt', 'bis' => '2027-04-07']]]);
+$pt = Urlaub::praxistage();
+check($pt['vertreten'] === ['2027-04-05' => 'Praxis Dr. med. Max Beispiel', '2027-04-06' => 'Praxis Dr. med. Max Beispiel, Praxis am Markt'] && $pt['zu'] === [] && Urlaub::soll($anna, '2027-04-05') === 450, 'Wir vertreten übernommen');
+Urlaub::abgleich(['format' => 1, 'ereignisse' => []]);
+check(Urlaub::praxistage()['vertreten'] === [], 'Vertretung entfernt');
 $jetzt('2027-02-01 09:00');
 
 // Soll und Arbeitstage: Anna arbeitet Mo, Di, Do, Fr je 7,5 Std.

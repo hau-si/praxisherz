@@ -118,6 +118,14 @@ final class Urlaub {
             $name = mb_substr(is_string($e['titel'] ?? null) ? $e['titel'] : '', 0, 80);
             for ($d = max($e['von'], $heute), $n = 0; $d <= $e['bis'] && $n < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $n++) $neu[$art . '|' . $d] = [$d, $art, $name];
         }
+        // Wir vertreten andere Praxen (Basis ab 0.22.0-beta.374): Tage mit den Namen der Praxen, im Urlaubs- und Dienstplan blau „V“.
+        $vt = [];
+        foreach (is_array($paket['vertreten'] ?? null) ? $paket['vertreten'] : [] as $v) {
+            if (!is_array($v) || !is_string($v['von'] ?? null) || !is_string($v['bis'] ?? null) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $v['von']) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $v['bis'])) continue;
+            $name = mb_substr(is_string($v['praxis'] ?? null) ? $v['praxis'] : '', 0, 80);
+            for ($d = max($v['von'], $heute), $n = 0; $d <= $v['bis'] && $n < self::MAX_TAGE; $d = Zeiten::plus($d, 1), $n++) $vt[$d][] = $name;
+        }
+        foreach ($vt as $d => $namen) $neu['vertreten|' . $d] = [$d, 'vertreten', mb_substr(implode(', ', array_unique($namen)), 0, 200)];
         ksort($neu);
         $stand = $heute . ':' . sha1((string)json_encode(array_values($neu)));
         if ($stand === Speicher::einstellung('praxistage_stand')) return;
@@ -250,7 +258,7 @@ final class Urlaub {
     /** @return array{feiertag:array<string,string>, zu:array<string,string>} */
     public static function praxistage(): array {
         if (self::$praxistage === null) {
-            self::$praxistage = ['feiertag' => [], 'zu' => []];
+            self::$praxistage = ['feiertag' => [], 'zu' => [], 'vertreten' => []];
             foreach (self::pdo()->query('SELECT datum, art, name FROM praxistage') as $z) self::$praxistage[$z['art']][$z['datum']] = (string)$z['name'];
         }
         return self::$praxistage;

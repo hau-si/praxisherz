@@ -40,6 +40,7 @@ final class ZeitenSeite {
     /** Reiter oben rechts im Seitenkopf (Entwurf A, 02.12.2026): Kalender | Urlaube | Regelmäßige Zeiten | Aushang | Einstellungen, dazu „Schließung“. */
     public static function werkzeuge(string $ansicht): string {
         return V::reiter(self::PFAD, 'Kalender', 'st:kalender', $ansicht === '') . V::reiter(self::PFAD . '?ansicht=urlaube', 'Urlaube', 'st:liste', $ansicht === 'urlaube')
+            . V::reiter(self::PFAD . '?ansicht=vertretung', 'Vertretung', 'arzt', $ansicht === 'vertretung')
             . V::reiter(self::PFAD . '?ansicht=woche', 'Regelmäßige Zeiten', 'st:zeit', $ansicht === 'woche')
             . V::reiter(self::PFAD . '?ansicht=aushang', 'Aushang', '/verwaltung/drucker', $ansicht === 'aushang')
             . V::reiter(self::PFAD . '?ansicht=feiertage', 'Einstellungen', 'st:zahnrad', isset(self::EINSTELLUNGEN[$ansicht]))
@@ -342,6 +343,122 @@ final class ZeitenSeite {
         $markBis = $gewaehlt['bis'] ?? ($von !== '' ? $bis : null);
         return $this->kopf('') . V::error($fehler) . '<div class="zt-grid zt-planer"><div>' . $this->jahr($ab, $markVon, $markBis) . '</div><div>'
             . ($teil !== '' ? $teil . $this->naechste() : $this->naechste()) . '</div></div>';
+    }
+
+    // ---- Vertretung anfragen (Matrix Urlaube × Praxen, Entwurf C vom 17.12.2026) -------------------------------------------
+
+    /** Zelle der Matrix: Stand der Anfrage dieser Praxis für diesen Urlaub, sonst Haken „anfragen“. */
+    private function zelle(array $e, array $p, bool $erreichbar): string {
+        $a = null;
+        foreach (Zeiten::anfragen($e) as $x) if ($x['praxis'] === $p['id']) $a = $x;
+        $wert = V::h($e['id'] . '|' . $p['id']);
+        $antwort = '<a class="small" href="' . self::PFAD . '?ansicht=vertretung&amp;a=' . rawurlencode($e['id']) . '&amp;p=' . rawurlencode($p['id']) . '#antwort">';
+        $haken = static fn(string $text): string => '<label class="zt-frage"><input type="checkbox" name="w[]" value="' . $wert . '" data-zt-weg="' . ($p['email'] !== '' ? 'mail' : 'fax') . '" data-zt-praxis="' . V::h($p['id']) . '"> ' . $text . '</label>';
+        $zr = [];
+        foreach ($e['vertretung'] as $v) if (in_array($p['id'], $v['praxen'], true)) $zr[] = Zeiten::spanne($v['von'], $v['bis']);
+        if ($a === null) {
+            if ($zr) return '<span class="tag ok">' . V::h(implode(', ', $zr)) . '</span> ' . $antwort . 'ändern</a>';
+            if (!$erreichbar) return '<span class="muted small" title="' . ($p['email'] !== '' ? 'Der E-Mail-Versand ist noch nicht eingerichtet (Einrichtung → Verbindungen).' : 'Für diese Praxis ist weder E-Mail noch Fax eingetragen.') . '">'
+                . ($p['email'] !== '' ? 'E-Mail-Versand fehlt' : 'ohne E-Mail/Fax') . '</span> ' . $antwort . 'Antwort eintragen</a>';
+            return $haken('anfragen') . ' ' . $antwort . 'Antwort eintragen</a>';
+        }
+        if ($a['stand'] === 'offen') {
+            $tage = (int)floor((time() - (int)$a['gefragt']) / 86400);
+            return '<span class="tag warn">offen' . ($tage > 0 ? ' seit ' . $tage . ($tage === 1 ? ' Tag' : ' Tagen') : '') . '</span> ' . $antwort . 'Antwort eintragen</a>'
+                . ($erreichbar ? '<div>' . $haken('erneut') . '</div>' : '');
+        }
+        if ($a['stand'] === 'nein') return '<span class="tag err">nein</span> ' . $antwort . 'ändern</a>' . ($a['notiz'] !== '' ? '<div class="muted small">' . V::h($a['notiz']) . '</div>' : '');
+        return '<span class="tag ok">' . V::h($zr ? implode(', ', $zr) : 'zugesagt') . '</span> ' . $antwort . 'ändern</a>' . ($a['notiz'] !== '' ? '<div class="muted small">' . V::h($a['notiz']) . '</div>' : '');
+    }
+
+    /** Antwort einer Praxis von Hand eintragen (E-Mail-Antwort, Fax-Bogen, Anruf): ganz, einzelne Praxistage oder nicht möglich. */
+    private function antwortKarte(array $e, array $p): string {
+        $a = null;
+        foreach (Zeiten::anfragen($e) as $x) if ($x['praxis'] === $p['id']) $a = $x;
+        $stand = $a['stand'] ?? 'offen';
+        $tage = '';
+        foreach ($this->z->praxistageIn($e) as $d) {
+            $an = $stand === 'ganz' || in_array($d, $a['tage'] ?? [], true);
+            $tage .= '<label class="zt-chip"><input type="checkbox" name="tage[]" value="' . $d . '"' . ($an ? ' checked' : '') . '><span>' . V::h(Vertretungsanfrage::tag($d, false)) . '</span></label>';
+        }
+        $wahl = '';
+        foreach (['ganz' => 'Ganz', 'teil' => 'Teilweise', 'nein' => 'Nicht möglich'] as $k => $t) {
+            $wahl .= '<input type="radio" name="stand" id="zt-st-' . $k . '" value="' . $k . '"' . ($stand === $k || ($stand === 'offen' && $k === 'ganz') ? ' checked' : '') . '><label for="zt-st-' . $k . '">' . $t . '</label>';
+        }
+        return '<section class="card zt-antwort" id="antwort"><h2>Antwort von ' . V::h($p['name']) . '</h2><p class="muted">' . V::h(Zeiten::titel($e) . ' · ' . Vertretungsanfrage::zeitraum($e)) . '</p>'
+            . $this->form('vertretung-antwort', '<input type="hidden" name="a" value="' . V::h($e['id']) . '"><input type="hidden" name="p" value="' . V::h($p['id']) . '">'
+                . '<div class="zt-umschalter zt-drei" role="radiogroup" aria-label="Antwort">' . $wahl . '</div>'
+                . '<div class="zt-nur-teil"><p class="zt-label">An diesen Tagen</p><div class="zt-wahlchips">' . $tage . '</div></div>'
+                . V::input('notiz', 'Notiz (z. B. „Sprechstunde nur vormittags“)', 'text', (string)($a['notiz'] ?? ''), 'maxlength="300"')
+                . '<p><button>Eintragen</button> <a class="button secondary" href="' . self::PFAD . '?ansicht=vertretung">Abbrechen</a></p>')
+            . '<p class="muted small">Die Vertretung dieser Praxis im Urlaub wird damit ersetzt; Homepage, Ansage und Aushang nennen sie dann.</p></section>';
+    }
+
+    /**
+     * Reiter „Vertretung“: Zeilen = unsere kommenden Urlaube (mit Notiz für die Vertretung), Spalten = Vertretungspraxen. Zellen ankreuzen,
+     * unten „Anfragen senden“: Praxen mit E-Mail bekommen eine E-Mail im gewählten Ton, Praxen nur mit Fax einen Bogen zum Ankreuzen.
+     */
+    public function vertretungSeite(array $q, ?string $fehler, Vertretungsanfrage $va, bool $mailBereit, bool $faxModul, string $ich): string {
+        $urlaube = $va->urlaube();
+        // Spalten: Praxen mit E-Mail oder Fax und solche, die in einem kommenden Urlaub schon vorkommen; die übrigen nur als Hinweis.
+        $kommt = [];
+        foreach ($urlaube as $e) {
+            foreach ($e['vertretung'] as $v) foreach ($v['praxen'] as $pid) $kommt[$pid] = true;
+            foreach (Zeiten::anfragen($e) as $a) $kommt[$a['praxis']] = true;
+        }
+        $alle = $this->z->praxen();
+        $praxen = array_values(array_filter($alle, fn($p) => $p['email'] !== '' || $p['fax'] !== '' || isset($kommt[$p['id']])));
+        $ohne = count($alle) - count($praxen);
+        $ein = $va->einstellungen();
+        $o = $this->kopf('vertretung') . V::error($fehler);
+        // Nach dem Senden: Fax-Bögen bereit (PDF ansehen, in den Fax-Ausgang von Dokumente legen)
+        $faxe = array_filter(explode(',', (string)($q['fax'] ?? '')), fn($x) => $x !== '' && $this->z->praxis($x) !== null);
+        if ($faxe) {
+            $o .= '<section class="card"><h2>Fax-Bögen bereit</h2><ul class="zt-liste">';
+            foreach ($faxe as $pid) {
+                $p = $this->z->praxis($pid);
+                $pdf = self::PFAD . '/vertretung.pdf?p=' . rawurlencode($pid);
+                $o .= '<li class="zt-zr"><span><strong>' . V::h($p['name']) . '</strong> <span class="muted">Fax ' . V::h($p['fax']) . '</span></span><span>'
+                    . '<a class="button secondary small" href="' . V::h($pdf) . '" target="_blank" rel="noopener">Bogen ansehen</a> '
+                    . ($faxModul ? '<button type="button" class="small" data-zt-fax="' . V::h($pdf) . '" data-nummer="' . V::h($p['fax']) . '" data-name="' . V::h($p['name']) . '" data-csrf="' . V::h($this->csrf) . '">In den Fax-Ausgang</button>' : '')
+                    . '</span></li>';
+            }
+            $o .= '</ul>' . ($faxModul ? '' : '<p class="muted small">Zum Faxen aus Praxisherz braucht es das Modul Dokumente; sonst den Bogen drucken und faxen.</p>') . '</section>';
+        }
+        if (($q['a'] ?? '') !== '' && ($e = $this->z->ereignis((string)$q['a'])) !== null && ($p = $this->z->praxis((string)($q['p'] ?? ''))) !== null) $o .= $this->antwortKarte($e, $p);
+        $o .= '<section class="card"><h2>Vertretung für unsere Urlaube anfragen</h2>';
+        if (!$urlaube) return $o . '<p class="muted leerstand">Keine kommenden Urlaube. Im <a href="' . self::PFAD . '">Kalender</a> Tage überstreichen und „Praxis geschlossen“ wählen.</p></section>';
+        if (!$praxen) return $o . '<p class="muted leerstand">Noch keine Vertretungspraxis mit E-Mail oder Fax. Unter <a href="' . self::PFAD . '?ansicht=praxen">Einstellungen → Vertretungspraxen</a> anlegen (mit E-Mail oder Fax).</p></section>';
+        $kopf = '<tr><th>Urlaub</th>';
+        foreach ($praxen as $p) {
+            $kopf .= '<th>' . V::h($p['name']) . ($p['hzv'] ? ' <span class="tag zt-hzv">HZV</span>' : '') . '<div class="zt-wege">'
+                . ($p['email'] !== '' ? '<span title="E-Mail">' . V::icon('mail') . '</span>' : '') . ($p['fax'] !== '' ? '<span title="Fax">' . V::icon('fax') . '</span>' : '') . '</div></th>';
+        }
+        $kopf .= '<th>Abgedeckt</th></tr>';
+        $zeilen = '';
+        foreach ($urlaube as $e) {
+            $ab = $this->z->abgedeckt($e);
+            $zeilen .= '<tr><td><a href="' . self::PFAD . '?e=' . rawurlencode($e['id']) . '"><strong>' . V::h(Zeiten::titel($e)) . '</strong></a> ' . V::h(Zeiten::spanne($e['von'], $e['bis']))
+                . '<input type="text" name="notiz[' . V::h($e['id']) . ']" value="' . V::h((string)($e['vnotiz'] ?? '')) . '" maxlength="200" placeholder="Notiz für die Vertretung …" aria-label="Notiz für die Vertretung"></td>';
+            foreach ($praxen as $p) $zeilen .= '<td>' . $this->zelle($e, $p, ($p['email'] !== '' && $mailBereit) || $p['fax'] !== '') . '</td>';
+            $zeilen .= '<td><strong class="' . ($ab['von'] > 0 && $ab['tage'] >= $ab['von'] ? 'zt-voll' : '') . '">' . $ab['tage'] . '/' . $ab['von'] . '</strong></td></tr>';
+        }
+        $o .= $this->form('vertretung-senden', '<div class="tabelle-scroll"><table class="zt-tab zt-matrix">' . $kopf . $zeilen . '</table></div>'
+            . '<div class="zt-reihe"><label>Absender (Ihr Name)<input type="text" name="absender" maxlength="80" required value="' . V::h($ein['absender'] !== '' ? $ein['absender'] : $ich) . '"></label>'
+            . '<label>Antwort per Fax an (unsere Nummer)<input type="tel" name="fax" maxlength="40" value="' . V::h($ein['fax']) . '" placeholder="030 1234567"></label>'
+            . '<label>Antwort erbeten in<select name="tage">' . implode('', array_map(fn($t) => '<option value="' . $t . '"' . ($ein['tage'] === $t ? ' selected' : '') . '>' . $t . ' Tagen</option>', [7, 14, 21, 28])) . '</select></label></div>'
+            . '<p class="zt-senden"><button class="mit-icon" data-zt-senden>' . V::icon('senden') . '<span>Gewählte anfragen</span></button> '
+            . '<span class="muted">Jede Praxis bekommt eine Anfrage mit allen ihren Urlauben – per E-Mail, wenn eingetragen' . ($mailBereit ? '' : ' (E-Mail-Versand ist noch nicht eingerichtet: Einrichtung → Verbindungen)') . ', sonst einen Fax-Bogen zum Ankreuzen. Kein Stempel nötig, nur der Name.</span></p>'
+            . '<p class="muted small">Nur die Notizen speichern: ohne Haken auf „Gewählte anfragen“ klicken.'
+            . ($ohne ? ' ' . $ohne . ($ohne === 1 ? ' Vertretungspraxis ohne E-Mail und Fax ist' : ' Vertretungspraxen ohne E-Mail und Fax sind') . ' ausgeblendet (<a href="' . self::PFAD . '?ansicht=praxen">Vertretungspraxen</a>).' : '') . '</p>');
+        $o .= '</section>';
+        // Anschreiben je Praxis ansehen (Ton steht bei der Praxis)
+        $o .= '<details class="fold card"><summary>So klingt die Anfrage</summary>';
+        foreach ($praxen as $p) {
+            $b = $va->brief($p, $urlaube, $p['email'] !== '' ? 'mail' : 'fax', $ein['absender'] !== '' ? $ein['absender'] : $ich, Zeiten::plus(Zeiten::heute(), $ein['tage']), '(Ihre Praxis)', $ein['fax']);
+            $o .= '<h3>' . V::h($p['name']) . ' <span class="muted small">' . V::h(Zeiten::STILE[$p['stil']] ?? '') . '</span></h3><pre class="zt-brief">' . V::h($b['betreff'] . "\n\n" . $b['text']) . '</pre>';
+        }
+        return $o . '<p class="muted small">Den Ton ändern Sie je Praxis unter Einstellungen → Vertretungspraxen. Die Liste zeigt alle kommenden Urlaube; gesendet werden nur die angekreuzten.</p></details>';
     }
 
     // ---- Urlaube (Liste aller Schließungen) ---------------------------------------------------------------------------

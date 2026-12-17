@@ -88,7 +88,7 @@ function test_eingaben_und_texte(): void {
 }
 
 function test_seite_und_recht(): void {
-    [$env, $c] = con_env();
+    [$env, $c] = con_env(['mail' => ['host' => 'smtp.example.org', 'port' => 587, 'absender' => 'praxis@example.org']]);
     Zeiten::$heute = '2026-11-28';
     $mods = [];
     foreach ($env->modules->all() as $id => $m) { if ($id === 'kasse') $m['connections'][] = ['id' => 'zeiten', 'purpose' => 'Test', 'required' => false]; $mods[] = $m; }
@@ -150,6 +150,36 @@ function test_seite_und_recht(): void {
     check($r->status === 303 && count($neuE) === 1 && $r->header('Location') === '/verwaltung/zeiten?e=' . $neuE[0]['id'] && $neuE[0]['homepage'] && !$neuE[0]['telefon'], 'Praxis geschlossen aus dem Planer');
     req_v($env);
     check($m->post('/verwaltung/zeiten', ['aktion' => 'vertreten', 'von' => '2027-01-18', 'bis' => '2027-01-22'])->status === 422, 'ohne Praxis abgelehnt');
+    // Reiter „Vertretung“: Matrix, Anfrage per E-Mail (Ton der Praxis) und per Fax-Bogen, Antwort von Hand
+    $zz = new Zeiten($env->db);
+    $zz->wocheSpeichern(['mo' => '8-12', 'di' => '8-12', 'mi' => '8-12', 'do' => '8-12', 'fr' => '8-12'], []);
+    $pm = $zz->praxisSpeichern(['name' => 'Praxis Dr. med. Max Beispiel', 'email' => 'praxis@example.org', 'stil' => 'persoenlich', 'anrede' => 'Liebe Erika', 'hzv' => '1']);
+    $pf = $zz->praxisSpeichern(['name' => 'Hausarztpraxis Erika Muster', 'fax' => '030 1234571']);
+    $mx = $m->get('/verwaltung/zeiten?ansicht=vertretung')->body;
+    check(str_contains($mx, 'zt-matrix') && str_contains($mx, 'name="w[]" value="' . $eid . '|' . $pm . '"') && str_contains($mx, 'data-zt-weg="fax"') && str_contains($mx, 'Liebe Erika,')
+        && str_contains($mx, 'HZV-Patientinnen') && str_contains($mx, 'aria-current="page"'), 'Matrix mit Haken und Anschreiben');
+    $r = $m->post('/verwaltung/zeiten', ['aktion' => 'vertretung-senden', 'w' => [$eid . '|' . $pm, $eid . '|' . $pf], 'notiz' => [$eid => 'Labor bitte nur Notfälle'],
+        'absender' => 'Carla Muster', 'fax' => '030 1234567', 'tage' => '14']);
+    $mail = [];
+    foreach (anfragen_v($env) as $f) { $x = json_decode((string)file_get_contents($f), true); if ($x['action'] === 'mail-senden') $mail = $x; }
+    anfragen_v_leeren($env);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/zeiten?ansicht=vertretung&fax=' . $pf && $mail['action'] === 'mail-senden' && $mail['an'] === 'praxis@example.org'
+        && str_contains($mail['text'], 'Liebe Erika,') && str_contains($mail['text'], 'Labor bitte nur Notfälle') && str_contains($mail['text'], 'Carla Muster') && str_starts_with($mail['betreff'], 'Vertretung gesucht: 23.12.'),
+        'Anfrage per E-Mail: ' . json_encode($mail, JSON_UNESCAPED_UNICODE));
+    $st = array_column(Zeiten::anfragen((new Zeiten($env->db))->ereignis($eid)), 'weg', 'praxis');
+    check($st[$pm] === 'mail' && $st[$pf] === 'fax', 'Anfragen vermerkt');
+    $fx = $m->follow()->body;
+    check(str_contains($fx, 'Fax-Bögen bereit') && str_contains($fx, 'vertretung.pdf?p=' . $pf) && str_contains($fx, 'offen'), 'Fax-Bogen bereit');
+    $pdf = $m->get('/verwaltung/zeiten/vertretung.pdf?p=' . $pf);
+    check($pdf->status === 200 && str_starts_with($pdf->body, '%PDF-') && str_contains($pdf->body, 'Vertretungsanfrage') && str_contains($pdf->body, 'Ausgef'), 'Fax-Bogen als PDF');
+    check($m->get('/verwaltung/zeiten/vertretung.pdf?p=' . $pid)->status === 404, 'ohne offene Anfrage kein Bogen');
+    $an = $m->get('/verwaltung/zeiten?ansicht=vertretung&a=' . $eid . '&p=' . $pf)->body;
+    check(str_contains($an, 'Antwort von Hausarztpraxis Erika Muster') && str_contains($an, 'name="tage[]" value="2026-12-23"'), 'Antwort-Karte');
+    $r = $m->post('/verwaltung/zeiten', ['aktion' => 'vertretung-antwort', 'a' => $eid, 'p' => $pf, 'stand' => 'teil', 'tage' => ['2026-12-28', '2026-12-29'], 'notiz' => 'nur vormittags']);
+    anfragen_v_leeren($env);
+    $e = (new Zeiten($env->db))->ereignis($eid);
+    check($r->status === 303 && in_array(['von' => '2026-12-28', 'bis' => '2026-12-29', 'praxen' => [$pf]], $e['vertretung'], true) && array_column(Zeiten::anfragen($e), 'stand', 'praxis')[$pf] === 'teil', 'Antwort eingetragen');
+    check(str_contains($m->get('/verwaltung/zeiten?ansicht=vertretung')->body, '28.12. – 29.12.'), 'Zelle zeigt die Zusage');
     $f = $m->post('/verwaltung/zeiten', ['aktion' => 'ereignis', 'art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2026-12-01', 'titel' => '<b>x']);
     check($f->status === 422 && str_contains($f->body, 'liegt vor') && str_contains($f->body, '&lt;b&gt;x'), 'Fehler mit Eingabe zurück');
     $w = $m->post('/verwaltung/zeiten', ['aktion' => 'woche', 'sprech' => ['08:00-12:00', '08-12', '', '', '', '', ''], 'telefon' => array_fill(0, 7, '')]);
@@ -166,7 +196,7 @@ function test_seite_und_recht(): void {
         && str_contains($ein, 'href="/verwaltung/zeiten?ansicht=praxen"') && !str_contains($ein, 'mit-icon" href="/verwaltung/zeiten?ansicht=praxen"'), 'Reiter Einstellungen mit Unterreitern (Entwurf A)');
     check(!str_contains($m->get('/verwaltung/zeiten?ansicht=woche')->body, 'zt-unter'), 'Unterreiter nur unter Einstellungen');
     $ul = $m->get('/verwaltung/zeiten?ansicht=urlaube')->body;
-    check(str_contains($ul, 'Urlaube und Schließungen') && str_contains($ul, '>Weihnachtsurlaub</a>') && str_contains($ul, '12 Tage') && str_contains($ul, '<td>Praxis Dr. med. Erika Beispiel</td>')
+    check(str_contains($ul, 'Urlaube und Schließungen') && str_contains($ul, '>Weihnachtsurlaub</a>') && str_contains($ul, '12 Tage') && str_contains($ul, '<td>Praxis Dr. med. Erika Beispiel')
         && str_contains($ul, 'aria-current="page"') && str_contains($ul, '?ansicht=urlaube'), 'Reiter Urlaube mit Liste');
     $wo = $m->get('/verwaltung/zeiten?ansicht=woche')->body;
     check(str_contains($wo, 'value="08:00-12:00"') && str_contains($wo, 'data-zeiten data-tag="mo" data-art="sprech"') && str_contains($wo, 'details class="zt-kopie" data-kopie="di"')

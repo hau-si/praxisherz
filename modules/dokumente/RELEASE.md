@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.40
+
+- Hochladen in den Fax-Ausgang nimmt freiwillig Faxnummer und Name des Empfängers mit (Köpfe `X-Dokumente-Nummer`, `X-Dokumente-Name`): so legt
+  Praxis → Öffnungszeiten → Vertretung den Fax-Bogen der Vertretungsanfrage gleich adressiert als Entwurf ab (Basis beta.376).
+- Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.39
 
 - **Aufgabe zum Dokument auch für einen Arbeitsplatz** (z. B. Anmeldung, aus dem Modul Aufgaben; Wunsch des Nutzers 17.12.2026). Solche Aufgaben sehen alle.

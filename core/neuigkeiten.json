@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.376",
+    "punkte": [
+      {
+        "titel": "Vertretung für Urlaube anfragen",
+        "text": "Unter Praxis → Öffnungszeiten → Vertretung kreuzen Sie an, welche Praxis Sie für welchen Urlaub fragen möchten. Praxen mit E-Mail bekommen eine freundliche E-Mail im eingestellten Ton, Praxen nur mit Fax einen Bogen zum Ankreuzen, der gleich im Fax-Ausgang liegt. Antworten tragen Sie mit einem Klick ein – sie stehen dann im Urlaub.",
+        "link": "/verwaltung/zeiten?ansicht=vertretung",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.375",
     "punkte": [
       {

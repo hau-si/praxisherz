@@ -305,6 +305,7 @@ final class Web {
         if (str_starts_with($r->path, '/verwaltung/patienten')) return $this->patienten($r, $get);
         if ($r->path === '/patienten/wahl' && $get) return $this->patientenWahl($r);
         if ($r->path === '/verwaltung/zeiten/aushang.pdf' && $get) return $this->aushangPdf($r);
+        if ($r->path === '/verwaltung/zeiten/vertretung.pdf' && $get) return $this->vertretungPdf($r);
         if (str_starts_with($r->path, '/verwaltung/')) return $this->admin($r, $get);
         throw new Problem('Seite nicht gefunden.', 404);
     }
@@ -519,6 +520,18 @@ final class Web {
                         if ($v) $ziel .= '?tag=' . $v['zeitraeume'][0]['von'];
                         $text = 'Notiz gespeichert.';
                         break;
+                    case 'vertretung-senden':
+                        [$text, $faxe] = $this->vertretungSenden($z, $r);
+                        $ziel .= '?ansicht=vertretung' . ($faxe ? '&fax=' . implode(',', $faxe) : '');
+                        break;
+                    case 'vertretung-antwort':
+                        $e = $z->ereignis($r->field('a', 40)) ?? throw new Problem('Eintrag nicht gefunden.', 404);
+                        $weg = 'hand';
+                        foreach (Zeiten::anfragen($e) as $x) if ($x['praxis'] === $r->field('p', 40)) $weg = $x['weg'];
+                        $z->antwortEintragen($e['id'], $r->field('p', 40), $r->field('stand', 10), $r->list('tage'), $r->field('notiz', 320), $weg);
+                        $ziel .= '?ansicht=vertretung';
+                        $text = 'Antwort eingetragen.';
+                        break;
                     case 'aushang':
                         (new Aushang($this->db, $z))->speichern($r->post, $this->aushangDrucker());
                         $ziel .= '?ansicht=aushang';
@@ -533,6 +546,8 @@ final class Web {
                     'dienst', 'dienst-loeschen', 'notdienst' => ['ansicht' => 'dienst', 'd' => $r->field('id', 40)],
                     'schliessen', 'vertreten' => ['von' => $r->field('von', 20), 'bis' => $r->field('bis', 20)],
                     'vertreten-weg', 'vertreten-notiz' => [],
+                    'vertretung-senden' => ['ansicht' => 'vertretung'],
+                    'vertretung-antwort' => ['ansicht' => 'vertretung', 'a' => $r->field('a', 40), 'p' => $r->field('p', 40)],
                     default => ['e' => $r->field('id', 40)] };
                 $ein = match ($aktion) {
                     'woche' => ['sprech' => $this->tageListe($r->list('sprech')), 'telefon' => $this->tageListe($r->list('telefon'))],
@@ -571,6 +586,60 @@ final class Web {
         return new Response(200, $pdf, [['Content-Type', 'application/pdf'], ['Content-Disposition', 'inline; filename="aushang-' . $e['von'] . '.pdf"'], ['Cache-Control', 'no-store']]);
     }
 
+    /**
+     * „Gewählte anfragen“: Notizen speichern, je Praxis die angekreuzten Urlaube als offen vermerken, E-Mail im Ton der Praxis verschicken
+     * (Praxen ohne E-Mail oder ohne eingerichteten E-Mail-Versand: Fax-Bogen). @return array{0:string, 1:list<string>} Meldung, Praxen mit Fax-Bogen
+     */
+    private function vertretungSenden(Zeiten $z, Request $r): array {
+        $va = new Vertretungsanfrage($z, $this->db);
+        $notizen = is_array($r->post['notiz'] ?? null) ? $r->post['notiz'] : [];
+        foreach ($notizen as $eid => $notiz) {
+            $e = $z->ereignis((string)$eid);
+            if ($e && is_string($notiz) && trim($notiz) !== (string)($e['vnotiz'] ?? '')) $z->vertretungsNotiz($e['id'], $notiz);
+        }
+        $gruppen = [];
+        foreach ($r->list('w') as $wahl) {
+            [$eid, $pid] = array_pad(explode('|', (string)$wahl, 2), 2, '');
+            $e = $z->ereignis($eid);
+            if (!$e || !in_array($e['art'], Zeiten::SCHLIESSUNGEN, true) || !$z->praxis($pid)) throw new Problem('Auswahl ungültig – bitte die Seite neu laden.', 422);
+            $gruppen[$pid][$eid] = true;
+        }
+        if (!$gruppen) return [$notizen ? 'Notizen gespeichert.' : 'Nichts gewählt.', []];
+        $ein = $va->einstellungenSpeichern($r->field('absender', 100), $r->field('fax', 60), (int)$r->field('tage', 3));
+        $mailBereit = $this->connections !== null && $this->connections->status()['mail'] !== null;
+        $frist = Zeiten::plus(Zeiten::heute(), $ein['tage']);
+        $mails = 0; $faxe = [];
+        foreach ($gruppen as $pid => $eids) {
+            $p = $z->praxis((string)$pid);
+            $weg = $p['email'] !== '' && $mailBereit ? 'mail' : ($p['fax'] !== '' ? 'fax' : '');
+            if ($weg === '') throw new Problem($p['name'] . ': keine E-Mail-Adresse' . ($p['email'] !== '' ? ' (E-Mail-Versand nicht eingerichtet)' : '') . ' und keine Faxnummer.', 422);
+            foreach (array_keys($eids) as $eid) $z->anfrageMerken((string)$eid, (string)$pid, $weg);
+            if ($weg === 'mail') {
+                $b = $va->brief($p, $va->offeneFuer((string)$pid), 'mail', $ein['absender'], $frist, $this->config->practice, $ein['fax']);
+                $this->connections->sendMail($p['email'], $b['betreff'], $b['text']);
+                $mails++;
+            } else {
+                $faxe[] = (string)$pid;
+            }
+        }
+        $text = implode(' ', array_filter([$mails ? ($mails === 1 ? 'Eine E-Mail' : $mails . ' E-Mails') . ' verschickt.' : '',
+            $faxe ? (count($faxe) === 1 ? 'Ein Fax-Bogen' : count($faxe) . ' Fax-Bögen') . ' bereit – bitte unten faxen.' : '']));
+        return [$text, $faxe];
+    }
+
+    /** Fax-Bogen der Vertretungsanfrage an eine Praxis (alle Urlaube mit offener Anfrage an sie); Recht wie die Öffnungszeiten. */
+    private function vertretungPdf(Request $r): Response {
+        if (!in_array('zeiten', $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für die Öffnungszeiten fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        $z = new Zeiten($this->db);
+        $va = new Vertretungsanfrage($z, $this->db);
+        $p = $z->praxis($r->get('p', 40)) ?? throw new Problem('Praxis nicht gefunden.', 404);
+        $urlaube = $va->offeneFuer($p['id']);
+        if (!$urlaube) throw new Problem('An diese Praxis ist keine Anfrage offen.', 404);
+        $ein = $va->einstellungen();
+        $pdf = $va->pdf($p, $urlaube, $ein['absender'], Zeiten::plus(Zeiten::heute(), $ein['tage']), ['name' => $this->config->practice] + $this->address(), $ein['fax']);
+        return new Response(200, $pdf, [['Content-Type', 'application/pdf'], ['Content-Disposition', 'inline; filename="vertretungsanfrage.pdf"'], ['Cache-Control', 'no-store']]);
+    }
+
     /** Request ordnet Listenfelder neu (sprech[mo] … sprech[so] kommen als Liste); die Felder stehen in der Reihenfolge der Wochentage. */
     private function tageListe(array $l): array {
         return count($l) === 7 ? array_combine(array_keys(Zeiten::TAGE), array_map('strval', array_values($l))) : [];
@@ -607,9 +676,11 @@ final class Web {
             'dienst' => $seite->dienstSeite($r->query, $fehler, $eingabe),
             'aushang' => $seite->aushangSeite($fehler, $eingabe),
             'urlaube' => $seite->urlaubeSeite(),
+            'vertretung' => $seite->vertretungSeite($r->query, $fehler, new Vertretungsanfrage($z, $this->db), $this->connections !== null && $this->connections->status()['mail'] !== null,
+                $this->modules->webPath('dokumente') !== null && isset($this->users->access((int)$this->session['user_id'])['dokumente']), (string)($this->session['display'] ?: $this->session['login'])),
             default => $seite->kalenderSeite($r->query, $fehler, $eingabe),
         };
-        $reiter = in_array($ansicht, ['urlaube', 'woche', 'feiertage', 'praxen', 'dienst', 'aushang'], true) ? $ansicht : '';
+        $reiter = in_array($ansicht, ['urlaube', 'vertretung', 'woche', 'feiertage', 'praxen', 'dienst', 'aushang'], true) ? $ansicht : '';
         return Response::html(V::page('Öffnungszeiten', $body, $this->nav(), $this->config->practice, 'Praxis', ['werkzeuge' => ZeitenSeite::werkzeuge($reiter)]), $fehler ? 422 : 200);
     }
 

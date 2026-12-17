@@ -279,6 +279,7 @@ final class DienstAnsicht {
         if (isset($pt['feiertag'][$d])) return ['ft', $pt['feiertag'][$d] !== '' ? $pt['feiertag'][$d] : 'Feiertag'];
         if ($a) { [$kl, $text] = UrlaubAnsicht::sicht($a, $eigen); return [$kl, $text]; }
         if (isset($pt['zu'][$d])) return ['zu', 'Praxis geschlossen'];
+        if (isset($pt['vertreten'][$d]) && Urlaub::arbeitstag($m, $d)) return ['vt', 'V'];
         return Urlaub::arbeitstag($m, $d) ? ['', ''] : ['we', 'frei'];
     }
 
@@ -310,7 +311,7 @@ final class DienstAnsicht {
                     $zelle .= $link !== '' ? '<a class="pe-bk-l" href="' . self::h($link) . '" title="Dienst ändern">' . $in . '</a>' : '<span class="pe-bk-l">' . $in . '</span>';
                 }
                 [$kl, $text] = self::leer($m, $d, $a && ($a['halb'] === '' || !$liste) ? $a : null, (bool)$eigen);
-                if (!$liste) $zelle .= $text !== '' ? '<span class="pe-frei ' . $kl . '">' . self::h($text) . '</span>' : '';
+                if (!$liste) $zelle .= $text !== '' ? '<span class="pe-frei ' . $kl . '"' . ($kl === 'vt' ? ' title="' . self::h('Wir vertreten: ' . (Urlaub::praxistage()['vertreten'][$d] ?? '')) . '"' : '') . '>' . self::h($text) . '</span>' : '';
                 elseif ($a && $a['halb'] !== '') $zelle .= '<span class="pe-frei">' . self::h(UrlaubAnsicht::sicht($a, (bool)$eigen)[1]) . '</span>';
                 if ($leitung && !$liste && $kl !== 'ft' && !($a && $a['halb'] === '' && $a['status'] === 'genehmigt')) $zelle .= '<a class="pe-dp-plus" href="' . self::h($link) . '" title="Dienst eintragen" aria-label="Dienst eintragen für ' . self::h($m['name'] . ', ' . self::tagText($d)) . '">+</a>';
                 foreach ($pruef[$id] ?? [] as $w) if ($w['tag'] === $d) $zelle .= '<span class="pe-dp-warn" title="' . self::h($w['text']) . '">' . self::h($w['kurz']) . '</span>';

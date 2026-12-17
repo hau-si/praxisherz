@@ -404,6 +404,11 @@ $s = aufruf($dir, '/dokumente/?id=' . $fid, 'anna');
 check(str_contains($s, 'Foto') && str_contains($s, 'Fotografiert (2 Seiten)'), 'fotografiertes Dokument im Posteingang');
 aufruf($dir, '/dokumente/foto/seite', 'anna', null, $fk, $png);
 check(str_contains(aufruf($dir, '/dokumente/foto/weg', 'anna', null, $fk, ''), '"seiten":0') && str_contains(aufruf($dir, '/dokumente/foto', 'anna'), 'Noch keine Seite aufgenommen.'), 'Seiten verworfen');
+// Fax-Entwurf mit Empfänger (Vertretungsanfrage aus der Basis: Nummer und Name im Kopf)
+$s = aufruf($dir, '/dokumente/ausgang/hochladen', 'anna', null, $kopfFax + ['HTTP_X_DOKUMENTE_NUMMER' => rawurlencode('030 1234571'), 'HTTP_X_DOKUMENTE_NAME' => rawurlencode('Hausarztpraxis Erika Muster')], $klinik);
+$vid = (int)(json_decode(strstr($s, "\n#CODE", true), true)['id'] ?? 0);
+$s = aufruf($dir, '/dokumente/ausgang?id=' . $vid, 'anna');
+check($vid > 0 && str_contains($s, 'value="Hausarztpraxis Erika Muster"') && str_contains($s, '0301234571'), 'Fax-Entwurf mit Empfänger aus dem Kopf');
 // Haken des Moduls
 foreach (['verarbeiten'] as $h) dienst($dir, $h);
 foreach (['health', 'busy', 'update'] as $h) dienst($dir, $h);

@@ -105,7 +105,11 @@ try {
         if (strlen($roh) > $max) $json(['error' => 'Die Datei ist zu groß (höchstens 7 MB).'], 413);
         try {
             $name = rawurldecode((string)($_SERVER['HTTP_X_DOKUMENTE_DATEI'] ?? ''));
-            $id = Faxen::entwurf(Verarbeitung::alsPdf($roh), 'upload', mb_check_encoding($name, 'UTF-8') ? basename($name) : '', $wer['name']);
+            // Freiwillig Empfänger (z. B. Vertretungsanfrage aus Praxis → Öffnungszeiten): Nummer und Name sind im Entwurf schon eingetragen.
+            $nr = rawurldecode((string)($_SERVER['HTTP_X_DOKUMENTE_NUMMER'] ?? ''));
+            $nm = rawurldecode((string)($_SERVER['HTTP_X_DOKUMENTE_NAME'] ?? ''));
+            $empf = $nr !== '' && mb_check_encoding($nr . $nm, 'UTF-8') ? ['nummer' => $nr, 'name' => $nm] : [];
+            $id = Faxen::entwurf(Verarbeitung::alsPdf($roh), 'upload', mb_check_encoding($name, 'UTF-8') ? basename($name) : '', $wer['name'], $empf);
         } catch (InvalidArgumentException $e) {
             $json(['error' => $e->getMessage()], 422);
         }

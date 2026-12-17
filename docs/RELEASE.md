@@ -1,5 +1,20 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.376
+
+- **Reiter „Vertretung“: Vertretung für unsere Urlaube anfragen** (Übersicht als Matrix Urlaube × Praxen, Entwurf C, Wahl des Nutzers 17.12.2026):
+  Zeilen = kommende Urlaube mit „Notiz für die Vertretung“, Spalten = Vertretungspraxen mit E-Mail oder Fax (und solche, die schon vorkommen),
+  Zelle ankreuzen = anfragen; danach zeigt sie „offen seit …“, die Zusage als Zeitraum oder „nein“; „Abgedeckt“ = Praxistage mit Vertretung.
+  Knopf zählt „Senden: 3 Anfragen an 2 Praxen (1 E-Mail, 1 Fax)“ (core.js). Je Praxis eine Anfrage mit allen ihren offenen Urlauben:
+  per E-Mail im Ton der Praxis (`core/php/Vertretungsanfrage.php`, `brief`: kollegial, persönlich mit „ihr“, förmlich; HZV-Satz bei HZV-Praxen;
+  Absender, Antwort-Fax und Frist werden gemerkt, `zeiten.anfrage`), sonst Fax-Bogen zum Ankreuzen (`pdf`, Route `/verwaltung/zeiten/vertretung.pdf?p=`:
+  je Urlaub „ganz“, „leider nicht“, einzelne Praxistage; Notiz; **kein Stempel, keine Unterschrift – nur „Ausgefüllt von (Name)“**, Wunsch des
+  Nutzers). „In den Fax-Ausgang“ legt den Bogen mit Nummer und Name als Entwurf in Dokumente (Dokumente beta.40). Antworten trägt die Praxis
+  von Hand ein (`?ansicht=vertretung&a=&p=`, Aktion `vertretung-antwort`, ganz | teilweise mit Tagen | nicht möglich) – eine Erkennung des
+  Fax-Bogens gibt es bewusst nicht (Wunsch des Nutzers). „So klingt die Anfrage“ zeigt das Anschreiben je Praxis. Aktion `vertretung-senden`.
+- Personal beta.58: Tage „Wir vertreten“ blau „V“ im Urlaubs- und Dienstplan.
+- Nur Tests und Vorschau, nicht auf der VM, kein echter E-Mail- oder Faxversand; die Online-Antwortseite (automatische Übernahme) folgt.
+
 ## 0.22.0-beta.375
 
 - **Jahresplaner im Kalender der Öffnungszeiten** (Entwurf C, Wahl des Nutzers 17.12.2026): zwölf Monate (‹ › je sechs Monate), Tage mit der Maus

@@ -1,5 +1,12 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.58
+
+- **Wir vertreten andere Praxen:** Tage aus dem Paket `zeiten` der Basis (`vertreten`, ab Basis beta.374) stehen in `praxistage` (Art `vertreten`,
+  Name = Praxen) und erscheinen im Urlaubsplan (blaues „V“, Tageskopf unterstrichen, Titel mit den Praxen) und im Dienstplan (Feld ohne Dienst = „V“).
+  Kein Einfluss auf Soll, Urlaubstage oder Schließtage. Wunsch des Nutzers 17.12.2026 (Entwurf C).
+- Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.57
 
 - **Urlaub von der Startseite aus öffnen (Wunsch des Nutzers 14.12.2026):** Ein Urlaub unter „Mein Überblick“ der Startseite (genehmigt,

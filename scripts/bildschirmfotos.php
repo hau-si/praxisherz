@@ -82,7 +82,12 @@ $pd = $zt->praxisSpeichern(['name' => 'Hausarztpraxis Erika Muster', 'ort' => '1
 $zt->vertretenEintragen('2027-01-04', '2027-01-08', [$pa]);
 $zt->vertretenEintragen('2027-01-07', '2027-01-15', [$pd]);
 $zt->vertretenEintragen('2027-03-01', '2027-03-05', [$pb]);
+$zt->praxisSpeichern(['id' => $pa, 'name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789', 'email' => 'praxis@example.org', 'stil' => 'persoenlich', 'anrede' => 'Liebe Erika']);
+$zt->praxisSpeichern(['id' => $pb, 'name' => 'Hausarztpraxis Max Mustermann', 'strasse' => 'Beispielweg 7', 'ort' => '12345 Musterstadt', 'telefon' => '01234 98765', 'email' => 'info@example.org']);
+$zt->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Sommerurlaub', 'von' => '2027-08-02', 'bis' => '2027-08-20', 'homepage' => '1', 'telefon' => '1', 'vnotiz' => 'Labor bitte nur Notfälle']);
+$zt->anfrageMerken($zid, $pd, 'fax');
 $admin->web = null;
+$r = $admin->get('/verwaltung/zeiten?ansicht=vertretung'); echo str_pad('vertretung', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-vertretung', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ab=2026-12&von=2027-02-08&bis=2027-02-12'); echo str_pad('planer', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-planer', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?e=' . $zid); echo str_pad('zeiten', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ansicht=dienst'); echo str_pad('bereitschaft', 14) . $r->status . "\n"; if ($r->status === 200) seite('bereitschaftsdienst', $r->body, $out, $css);
