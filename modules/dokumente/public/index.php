@@ -307,6 +307,10 @@ try {
                     Patientenpost::patientSetzen($id, $_POST, $wer['name']);
                     dk_weiter($base . '/ausgang?id=' . $id, '');
                 case 'pp-senden':
+                    if (($_POST['dann'] ?? '') === 'einwilligung') {     // Knopf „Fragebogen zur Einwilligung schicken“ im Senden-Formular: nimmt E-Mail und Handy mit
+                        Patientenpost::einwilligungAnfordern($id, $_POST, $wer);
+                        dk_weiter($base . '/ausgang?id=' . $id, 'pp-einwilligung');
+                    }
                     Patientenpost::senden($k, $id, $_POST, $wer);
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-gesendet');
                 case 'pp-einwilligung':

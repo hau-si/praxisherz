@@ -75,7 +75,8 @@ final class FaxAnsicht {
                 . 'mit dem „+“ über der Liste hochladen, in den Netzwerkordner „Fax-Ausgang“ bzw. „Patienten-Ausgang“ legen oder im Posteingang „Als Fax“ bzw. „An Patienten“ wählen. '
                 . 'Der Weg (Fax oder E-Mail an Patienten) folgt dem Drucker bzw. Ordner und lässt sich je Entwurf umschalten.</p></section></div></main>';
         }
-        return $o . '<div class="dk-arbeit"><div class="dk-flaeche">' . self::dokument($f) . self::rechts($f, $k) . '</div></div></div></main>';
+        $oben = $f['weg'] === 'mail' ? '<div class="dk-pk">' . PatientenpostAnsicht::oben($f) . '</div>' : '';
+        return $o . '<div class="dk-arbeit">' . $oben . '<div class="dk-flaeche">' . self::dokument($f) . self::rechts($f, $k) . '</div></div></div></main>';
     }
 
     private static function dokument(array $f): string {
@@ -110,31 +111,40 @@ final class FaxAnsicht {
     }
 
     /** Umschalter oben rechts (Entwurf A): Fax | E-Mail an Patienten. */
+    /** Umschalter Fax | E-Mail an Patienten über der rechten Spalte: der gewählte Weg grün mit Haken, der andere ein normaler Knopf. */
     private static function umschalter(array $f): string {
         $o = '<div class="dk-weg" role="group" aria-label="Weg">';
-        foreach (['fax' => ['fax', 'Fax'], 'mail' => ['mail', 'E-Mail an Patienten']] as $weg => [$ico, $text]) {
-            $an = $f['weg'] === $weg;
-            $o .= Ansicht::form('pp-weg', (int)$f['id'], '<input type="hidden" name="weg" value="' . $weg . '"><button class="' . ($an ? 'on' : '') . '"' . ($an ? ' aria-pressed="true" disabled' : ' aria-pressed="false"') . '>'
-                . Ansicht::ico($ico) . $text . '</button>', 'inline');
+        foreach (['fax' => ['fax', 'Per Fax'], 'mail' => ['mail', 'Per E-Mail']] as $weg => [$ico, $text]) {
+            $o .= $f['weg'] === $weg
+                ? '<span class="dk-weg-an" aria-current="true">' . Ansicht::ico('haken') . dk_h($text) . '</span>'
+                : Ansicht::form('pp-weg', (int)$f['id'], '<input type="hidden" name="weg" value="' . $weg . '"><button title="' . ($weg === 'mail' ? 'Als E-Mail an den Patienten senden' : 'Als Fax senden') . '">' . Ansicht::ico($ico) . dk_h($text) . '</button>', 'dk-weg-form');
         }
         return $o . '</div>';
+    }
+
+    /** Symbol eines Empfängers ('' = keins). */
+    public static function kontaktSymbol(array $c): string {
+        $s = (string)($c['symbol'] ?? '');
+        return $s !== '' && isset(Faxen::SYMBOLE[$s]) ? '<span class="dk-ksym" title="' . dk_h(Faxen::SYMBOLE[$s]) . '">' . Ansicht::ico($s) . '</span>' : '';
     }
 
     private static function rechts(array $f, \PraxisherzModul $k): string {
         $id = (int)$f['id'];
         $status = (string)$f['status'];
-        $o = '<aside class="dk-rechts">';
-        if ($f['weg'] === 'mail') return $o . PatientenpostAnsicht::rechts($f, $k, $status === 'entwurf' ? self::umschalter($f) : '') . self::verlaufKarte($f) . '</aside>';
+        $o = '<aside class="dk-rechts">' . ($status === 'entwurf' ? self::umschalter($f) : '');
+        if ($f['weg'] === 'mail') return $o . PatientenpostAnsicht::rechts($f, $k) . self::verlaufKarte($f) . '</aside>';
         if ($status === 'entwurf') {
             $buch = '';
             $kontakte = Faxen::kontakte();
+            $symbolZu = array_column($kontakte, 'symbol', 'nummer');
             foreach ($kontakte as $c) $buch .= '<option value="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '">' . dk_h(Faxen::anzeige($c['nummer'])) . '</option>';
             $chips = '';
             $schon = [];
             foreach ([...array_filter($kontakte, fn($c) => (int)$c['favorit'] === 1), ...Faxen::zuletzt()] as $c) {
                 if (isset($schon[$c['nummer']]) || count($schon) >= 10) continue;
                 $schon[$c['nummer']] = true;
-                $chips .= '<button type="button" class="vg-chip" data-fx-wahl data-name="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '" title="' . dk_h(Faxen::anzeige($c['nummer'])) . '">' . dk_h($c['name']) . '</button>';
+                $chips .= '<button type="button" class="vg-chip" data-fx-wahl data-name="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '" title="' . dk_h(Faxen::anzeige($c['nummer'])) . '">'
+                    . self::kontaktSymbol(['symbol' => $symbolZu[$c['nummer']] ?? '']) . dk_h($c['name']) . '</button>';
             }
             $weitere = '';
             for ($i = 1; $i < Faxen::MAX_EMPFAENGER; $i++) $weitere .= self::empfZeile($i);
@@ -143,7 +153,7 @@ final class FaxAnsicht {
                 if ($x['status'] !== 'entwurf' || (int)$x['id'] === $id) continue;
                 $andere .= '<label class="dk-haken"><input type="checkbox" name="anhang[]" value="' . (int)$x['id'] . '"> ' . dk_h($x['titel']) . ' <small class="dk-klein">' . (int)$x['seiten'] . ' S., ' . dk_h(Ansicht::kurz((int)$x['erstellt'])) . '</small></label>';
             }
-            $o .= '<section class="card dk-karte">' . self::umschalter($f) . '<h3>Senden an</h3>' . Ansicht::form('fax-senden', $id, '<datalist id="fx-buch">' . $buch . '</datalist>'
+            $o .= '<section class="card dk-karte"><h3>Senden an</h3>' . Ansicht::form('fax-senden', $id, '<datalist id="fx-buch">' . $buch . '</datalist>'
                 . ($chips !== '' ? '<div class="vg-chips dk-fxchips" aria-label="Favoriten und zuletzt gewählt">' . $chips . '</div>' : '')
                 . self::empfZeile(0, (string)$f['name'], Faxen::anzeige((string)$f['nummer']))
                 . '<details class="dk-auf"><summary>' . Ansicht::ico('plus') . 'Weitere Empfänger (jeder bekommt ein eigenes Fax)</summary>' . $weitere . '</details>'
@@ -193,7 +203,7 @@ final class FaxAnsicht {
         $c = !$neu && (int)($q['k'] ?? 0) > 0 ? Faxen::kontakt((int)$q['k']) : null;
         if ($c === null && !$neu && $liste) $c = $liste[0];
         $o = '';
-        foreach ($liste as $x) $o .= '<a class="vg-zeile dk-zeile ' . ((int)$x['favorit'] ? 'gelb' : 'grau') . ($c && (int)$c['id'] === (int)$x['id'] ? ' aktiv' : '') . '" href="' . dk_h(self::u($param(['k' => (int)$x['id']]))) . '"><span class="vg-zeile-kopf"><span><strong>' . dk_h($x['name'])
+        foreach ($liste as $x) $o .= '<a class="vg-zeile dk-zeile ' . ((int)$x['favorit'] ? 'gelb' : 'grau') . ($c && (int)$c['id'] === (int)$x['id'] ? ' aktiv' : '') . '" href="' . dk_h(self::u($param(['k' => (int)$x['id']]))) . '"><span class="vg-zeile-kopf"><span><strong>' . self::kontaktSymbol($x) . dk_h($x['name'])
             . '</strong><small>' . dk_h(Faxen::anzeige($x['nummer'])) . ($x['notiz'] !== '' ? ' · ' . dk_h($x['notiz']) : '') . '</small></span>' . ((int)$x['favorit'] ? '<small title="Favorit">' . Ansicht::ico('stern-voll') . '</small>' : '') . '</span></a>';
         if (!$liste) $o .= '<p class="leerstand">' . Ansicht::ico($suche !== '' ? 'suche' : 'adressbuch') . ($suche !== '' ? 'Nichts gefunden.' : 'Das Telefonbuch ist leer.') . '</p>';
         $o .= '</div></aside>';
@@ -202,10 +212,18 @@ final class FaxAnsicht {
         $o .= '<section class="card dk-arbeit dk-buch"><h2>' . ($c ? dk_h($c['name']) : 'Neuer Eintrag') . '</h2>' . Ansicht::form('kontakt', $id,
             Ansicht::feld('Name', 'name', (string)($c['name'] ?? ''), 'maxlength="80" required') . Ansicht::feld('Faxnummer', 'nummer', Faxen::anzeige((string)($c['nummer'] ?? '')), 'maxlength="40" inputmode="tel" required placeholder="030 1234567"')
             . Ansicht::feld('Notiz (freiwillig)', 'notiz', (string)($c['notiz'] ?? ''), 'maxlength="200"')
+            . self::symbolWahl((string)($c['symbol'] ?? ''))
             . '<label class="dk-haken"><input type="checkbox" name="favorit" value="1"' . ($c && (int)$c['favorit'] ? ' checked' : '') . '> Favorit ' . Ansicht::hilfe('Favoriten stehen beim Senden als Knopf über dem Empfängerfeld.') . '</label>'
             . '<button class="button primary">' . ($c ? 'Speichern' : 'Hinzufügen') . '</button>', 'dk-einstform');
         if ($c) $o .= Ansicht::form('kontakt-loeschen', $id, '<button class="ib rot" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen="Eintrag löschen?">' . Ansicht::ico('loeschen') . '</button>');
         return $o . '</section></div></main>';
+    }
+
+    /** Auswahl des Symbols im Telefonbuch: kleine Knöpfe mit Bild und Namen. */
+    private static function symbolWahl(string $an): string {
+        $o = '<fieldset class="dk-fs dk-symwahl"><legend>Symbol (freiwillig)</legend><div class="dk-symwahl-reihe">';
+        foreach (Faxen::SYMBOLE as $s => $text) $o .= '<label><input type="radio" name="symbol" value="' . dk_h($s) . '"' . ($s === $an ? ' checked' : '') . '><span>' . ($s !== '' ? Ansicht::ico($s) : '') . dk_h($text) . '</span></label>';
+        return $o . '</div></fieldset>';
     }
 
     /** Bereich „Fax“ der Einstellungen (nur Admin). */

@@ -32,11 +32,11 @@ Dokumente::anArzt($c, 'anna', 'Kontrolle schon einplanen?', $anna, $personen);
 $neu('scan', [DK_BRIEF_WERBUNG], 'scan-0013.pdf', 20000, ['art' => 'werbung', 'absender' => 'Musterversand Praxisbedarf', 'betreff' => 'Angebot', 'zusammenfassung' => 'Werbung für Untersuchungsliegen.']);
 
 // ---- Fax-Ausgang: Telefonbuch, Entwürfe, ein Fax unterwegs, ein Fehler, ein gesendetes (Nummern aus dem Bereich 030 123…) ----
-Faxen::kontaktSpeichern(0, ['name' => 'Labor Beispiel', 'nummer' => '030 1234570', 'notiz' => 'Probenversand', 'favorit' => '1']);
-Faxen::kontaktSpeichern(0, ['name' => 'Klinik Musterstadt, Aufnahme', 'nummer' => '030 1234571', 'favorit' => '1']);
-Faxen::kontaktSpeichern(0, ['name' => 'Apotheke am Markt', 'nummer' => '030 1234572']);
-Faxen::kontaktSpeichern(0, ['name' => 'Dr. med. Max Beispiel (Kardiologie)', 'nummer' => '030 1234573', 'notiz' => 'Befunde']);
-Faxen::kontaktSpeichern(0, ['name' => 'Pflegedienst Muster', 'nummer' => '030 1234574']);
+Faxen::kontaktSpeichern(0, ['name' => 'Labor Beispiel', 'nummer' => '030 1234570', 'notiz' => 'Probenversand', 'favorit' => '1', 'symbol' => 'labor']);
+Faxen::kontaktSpeichern(0, ['name' => 'Klinik Musterstadt, Aufnahme', 'nummer' => '030 1234571', 'favorit' => '1', 'symbol' => 'krankenhaus']);
+Faxen::kontaktSpeichern(0, ['name' => 'Apotheke am Markt', 'nummer' => '030 1234572', 'favorit' => '1', 'symbol' => 'apotheke']);
+Faxen::kontaktSpeichern(0, ['name' => 'Dr. med. Max Beispiel (Kardiologie)', 'nummer' => '030 1234573', 'notiz' => 'Befunde', 'symbol' => 'arztpraxis']);
+Faxen::kontaktSpeichern(0, ['name' => 'Pflegedienst Muster', 'nummer' => '030 1234574', 'symbol' => 'pflegeheim']);
 Faxen::druckerSpeichern([['name' => 'vFax'], ['name' => 'vFaxLabor', 'bezeichnung' => 'Labor Beispiel', 'nummer' => '030 1234570']]);
 $fx = static function (string $titel, array $zeilen, string $quelle, array $felder) : int {
     $id = Faxen::entwurf(dk_text_pdf([$zeilen]), $quelle, $titel, 'Anna Beispiel', [], false, $quelle === 'drucker' ? 'vFax' : '');

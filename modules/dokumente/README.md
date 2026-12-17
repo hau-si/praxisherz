@@ -43,7 +43,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   Der Vermerk der Ärztin oder des Arztes geht zurück an die Anmeldung.
 - **Fax senden (Bereich „Ausgang“):** auf einen Faxdrucker (vFax1 …) drucken, eine PDF-Datei hineinziehen, in den Netzwerkordner „Fax-Ausgang“
   legen oder ein Dokument aus dem Posteingang nehmen. Links alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts
-  Empfänger und Versuche. Telefonbuch mit Favoriten (das Telefonbuch des früheren Moduls Fax wird übernommen), bis zu fünf Empfänger je Fax (jeder bekommt ein eigenes), mehrere Entwürfe zu einem Fax,
+  Empfänger und Versuche. Telefonbuch mit Favoriten und kleinen Symbolen (Arztpraxis, Krankenhaus, Apotheke, Pflegeheim, Labor; das Telefonbuch des früheren Moduls Fax wird übernommen), bis zu fünf Empfänger je Fax (jeder bekommt ein eigenes), mehrere Entwürfe zu einem Fax,
   Faxdrucker mit fester Nummer (senden sofort), Bericht je Fax mit jedem Versuch, „Erneut senden“, Abbrechen. Sonderrufnummern sind gesperrt,
   das Ausland nur nach Freigabe durch den Admin. Auf Wunsch E-Mail bei jedem empfangenen Fax.
 - **E-Mail an Patienten (ebenfalls im Ausgang):** auf den Drucker „vPatient“ drucken, in den Netzwerkordner „Patienten-Ausgang“ legen, am Dokument

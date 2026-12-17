@@ -1,5 +1,25 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.38
+
+- **Gleiche Breite auf allen Seiten** (Meldung des Nutzers 17.12.2026: beim Wechsel zwischen Posteingang, Ausgang und „Zu vidieren“ springen Breite und Knöpfe
+  oben): Posteingang und „Zu vidieren“ waren 1900 px breit, Ausgang, Aufgaben und Einstellungen 1400 px. Jetzt alle Seiten gleich breit, mit festem Platz
+  für die Bildlaufleiste (sonst verschob ihr Erscheinen alles um einige Pixel) und gleich hohem Kopf der Liste links.
+- **Ausgang, E-Mail an Patienten** (Meldungen des Nutzers 17.12.2026):
+  - Der Patient steht jetzt wie im Posteingang **oben in der Leiste** über Dokument und rechter Spalte; ohne Patient ist dort gleich die Suche im Telefonbuch
+    offen („Kein Patient“, „Patient eintragen“), vorher war sie klein in der rechten Spalte.
+  - **Umschalter „Per Fax | Per E-Mail“ eindeutig:** gewählter Weg grün mit Haken, der andere ein weißer Knopf; vorher sah der gewählte wie ausgegraut aus,
+    und neben „Fax“ stand ein weißer Balken. Der Umschalter steht über der rechten Spalte.
+  - **Von Hand eingetippte E-Mail-Adresse und Handynummer gehen nicht mehr verloren:** Der Knopf „Fragebogen zur Einwilligung schicken“ war ein eigenes
+    Formular und schickte die Felder nicht mit; jetzt gehört er zum Senden-Formular. Wurde erst die E-Mail eingetippt und danach der Patient eingetragen,
+    löschte das die Eingabe – jetzt nur noch beim Wechsel auf einen anderen Patienten.
+  - **Handynummer aus dem Telefonbuch:** Hat ein Patient im Patientenverzeichnis kein eigenes Handyfeld, nimmt Dokumente die erste Handynummer unter
+    seinen Telefonnummern (aus der eingelesenen T2med-Liste).
+- **Symbole im Fax-Telefonbuch** (Wunsch des Nutzers 17.12.2026): je Eintrag freiwillig Arztpraxis, Krankenhaus, Apotheke, Pflegeheim, Labor oder Person;
+  das Symbol steht in der Liste und auf den Favoriten-Knöpfen beim Senden. DB 8 (`fax_kontakte.symbol`). Die Symbole kommen aus der Basis (ab beta.370;
+  mit älterer Basis bleiben sie leer).
+- Nur Tests und Vorschau (Chromium), nicht auf der VM, nicht mit echtem Versand.
+
 ## 0.1.0-beta.37
 
 - **Suche links filtert beim Tippen** (Meldung des Nutzers 17.12.2026: „die Suche ging nicht“): Das Suchfeld suchte erst nach Enter; beim Tippen passierte

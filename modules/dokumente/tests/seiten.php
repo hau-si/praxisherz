@@ -233,12 +233,15 @@ check(str_contains($s, 'Befundanforderung') && str_contains($s, 'name="empf[0][n
 check(str_starts_with(aufruf($dir, '/dokumente/ausgang/seite/1/1.png?v=1', 'anna'), "\x89PNG") && code(aufruf($dir, '/dokumente/ausgang/seite/1/9.png', 'anna')) === 404 && code(aufruf($dir, '/dokumente/ausgang/seite/7/1.png', 'anna')) === 404, 'Seitenbild des Faxes');
 check(str_starts_with(aufruf($dir, '/dokumente/ausgang/datei/1', 'anna'), '%PDF-') && code(aufruf($dir, '/dokumente/ausgang/bericht/1', 'anna')) === 404, 'Fax als PDF, noch kein Bericht');
 // Telefonbuch
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1'])), 'bereich=buch&k=1&ok=kontakt'), 'Telefonbuch: Eintrag angelegt');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => 'labor'])), 'bereich=buch&k=1&ok=kontakt'), 'Telefonbuch: Eintrag angelegt');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Ohne Nummer', 'nummer' => ''])), 'fehler=') && str_contains(ort(aktion($dir, 'erika', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'x', 'nummer' => '030 1234567'])), 'fehler='), 'Telefonbuch: Prüfung und Recht');
 $s = aufruf($dir, '/dokumente/ausgang?bereich=buch', 'anna');
+check(str_contains($s, 'name="symbol" value="labor" checked') && str_contains($s, '<span class="dk-ksym" title="Labor">'), 'Telefonbuch: Symbol gewählt und angezeigt');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '1', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => '<x>'])), 'ok=kontakt') && str_contains(aufruf($dir, '/dokumente/ausgang?bereich=buch&k=1', 'anna'), 'name="symbol" value="" checked'), 'Telefonbuch: fremdes Symbol verworfen');
+aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '1', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => 'labor']);
 check(str_contains($s, 'Labor Beispiel') && str_contains($s, '0309876543') && str_contains($s, 'value="kontakt-loeschen"') && str_contains(aufruf($dir, '/dokumente/ausgang?bereich=buch&neu=1', 'anna'), 'Neuer Eintrag'), 'Telefonbuch: Seite');
 $s = aufruf($dir, '/dokumente/ausgang?id=1', 'anna');
-check(str_contains($s, 'data-fx-wahl data-name="Labor Beispiel" data-nummer="0309876543"') && str_contains($s, '<option value="Labor Beispiel"'), 'Favorit als Knopf, Telefonbuch als Vorschlag');
+check(str_contains($s, 'data-fx-wahl data-name="Labor Beispiel" data-nummer="0309876543"') && preg_match('/data-fx-wahl data-name="Labor Beispiel"[^>]*><span class="dk-ksym"/', $s) && str_contains($s, '<option value="Labor Beispiel"'), 'Favorit als Knopf mit Symbol, Telefonbuch als Vorschlag');
 // Senden
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-senden', 'id' => '1', 'empf' => [['name' => 'Teuer', 'nummer' => '0900 123456']]])), 'fehler='), 'gesperrte Nummer');
 check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'fax-senden', 'id' => '1', 'empf' => [['name' => 'Labor Beispiel', 'nummer' => '']]])), 'fehler='), 'Senden nur mit Recht');
@@ -272,12 +275,15 @@ check(str_contains($o, '/dokumente/ausgang?id=2&ok=fax-entwurf') && str_contains
 // E-Mail an Patienten (Entwurf A): Umschalter, Patient, Senden
 check(str_contains($s, 'An Patienten</button>') && str_contains($s, 'name="weg" value="mail"'), 'Knopf „An Patienten“ am Dokument');
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
-check(str_contains($s, 'class="dk-weg"') && str_contains($s, 'E-Mail an Patienten') && str_contains($s, 'name="empf[0][name]"'), 'Umschalter über dem Fax-Formular');
+check(str_contains($s, 'class="dk-weg"') && str_contains($s, '<span class="dk-weg-an" aria-current="true">') && str_contains($s, 'Per E-Mail</button>') && !preg_match('/<button[^>]*disabled[^>]*>[^<]*<svg[^>]*>.*?Per Fax/s', $s)
+    && str_contains($s, 'name="empf[0][name]"'), 'Umschalter über dem Fax-Formular, gewählter Weg markiert, nicht ausgegraut');
 check(str_ends_with(ort(aktion($dir, 'anna', ['aktion' => 'pp-weg', 'id' => '2', 'weg' => 'mail'])), '/dokumente/ausgang?id=2'), 'auf E-Mail umgeschaltet');
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
 check(str_contains($s, 'value="pp-patient"') && str_contains($s, 'data-dk-psuche') && str_contains($s, 'value="pp-senden"') && str_contains($s, 'name="passwort" value="sms" checked') && str_contains($s, 'name="form" value="zip" checked')
-    && !str_contains($s, 'name="empf[0][name]"') && str_contains($s, 'Noch kein Patient') && !str_contains($s, 'Kasse'), 'E-Mail-Formular ohne Patient');
+    && !str_contains($s, 'name="empf[0][name]"') && str_contains($s, 'Bitte oben zuerst den Patienten eintragen') && preg_match('/<div class="dk-pk">.*?Kein Patient.*?data-dk-pkform/s', $s) && !str_contains($s, 'Kasse'), 'E-Mail-Formular ohne Patient, Patient oben in der Leiste');
 check(preg_match('/style="|onclick=|<style/i', $s) === 0, 'E-Mail-Formular ohne Inline-Stile');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'dann' => 'einwilligung', 'email' => 'vorher@example.org'])), 'fehler='), 'Einwilligung ohne Patient: Fehler');
+check(str_contains(aufruf($dir, '/dokumente/ausgang?id=2', 'anna'), 'value="vorher@example.org"'), 'eingetippte E-Mail bleibt stehen');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-patient', 'id' => '2', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '12345', 'quelle' => 'telefonbuch'])), 'ausgang?id=2'), 'Patient gewählt');
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
 check(str_contains($s, 'Max Mustermann') && str_contains($s, 'Patient ändern'), 'Patientenkarte');

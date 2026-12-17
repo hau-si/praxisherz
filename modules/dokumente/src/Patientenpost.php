@@ -50,9 +50,19 @@ final class Patientenpost {
     public static function zentral(array $p): ?array {
         if ($p['nachname'] === '') return null;
         try {
-            if (self::$verzeichnis) return (self::$verzeichnis)($p);
-            return class_exists('PraxisherzPatienten') ? \PraxisherzPatienten::finden($p['nummer'], $p['vorname'], $p['nachname'], $p['geburtsdatum']) : null;
+            if (self::$verzeichnis) { $z = (self::$verzeichnis)($p); return $z === null ? null : self::handyAusTelefonen($z); }
+            $z = class_exists('PraxisherzPatienten') ? \PraxisherzPatienten::finden($p['nummer'], $p['vorname'], $p['nachname'], $p['geburtsdatum']) : null;
         } catch (\Throwable) { return null; }
+        return $z === null ? null : self::handyAusTelefonen($z);
+    }
+
+    /** Ohne eigenes Handyfeld im Verzeichnis: erste Handynummer unter den Telefonnummern (aus dem Telefonbuch eingelesen) nehmen. */
+    private static function handyAusTelefonen(array $z): array {
+        if (trim((string)($z['handy'] ?? '')) !== '') return $z;
+        foreach ((array)($z['telefone'] ?? []) as $t) {
+            if (($h = \PraxisherzModul::handy((string)$t)) !== '') { $z['handy'] = $h; break; }
+        }
+        return $z;
     }
 
     /** Schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) und kein Wunsch „nur in der Praxis“: dann ohne Rückfrage per E-Mail. */
@@ -76,11 +86,13 @@ final class Patientenpost {
     public static function einwilligungAnfordern(int $id, array $e, array $wer): void {
         $f = self::entwurf($id);
         $p = self::patient($f);
-        if ($p['nachname'] === '' || $p['geburtsdatum'] === '') throw new \InvalidArgumentException('Für den Fragebogen braucht der Patient Name und Geburtsdatum.');
         $d = self::daten($f);
         $email = trim((string)($e['email'] ?? $d['email']));
         if ($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254)) $email = '';
         $handy = \PraxisherzModul::handy(trim((string)($e['handy'] ?? $d['handy'])));
+        // Eingetippte Angaben behalten, auch wenn danach etwas fehlt
+        if (isset($e['email']) || isset($e['handy'])) { self::speichern($id, ['mail' => self::datenSetzen($f, ['email' => $email, 'handy' => $handy])]); $f = self::entwurf($id); }
+        if ($p['nachname'] === '' || $p['geburtsdatum'] === '') throw new \InvalidArgumentException('Für den Fragebogen braucht der Patient Name und Geburtsdatum.');
         $z = self::zentral($p);
         if ($email === '' && $handy === '' && (string)($z['email'] ?? '') === '' && (string)($z['handy'] ?? '') === '') throw new \InvalidArgumentException('Für den Fragebogen bitte zuerst E-Mail-Adresse oder Handynummer eintragen.');
         if (!self::melden($p, array_filter(['email' => $email, 'handy' => $handy], 'strlen') + ['anfordern' => true, 'wer' => (string)$wer['name']])) {
@@ -135,7 +147,7 @@ final class Patientenpost {
         $neu = ['nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => $geb, 'nummer' => $nummer, 'quelle' => in_array($p['quelle'] ?? '', ['telefonbuch', 'dokument'], true) ? (string)$p['quelle'] : ($nach === '' ? '' : 'hand')];
         // Anderer Patient: Kontaktangaben des vorigen nicht stehen lassen
         $alt = self::patient($f);
-        $anders = Telefonbuch::norm($alt['nachname'] . $alt['vorname']) !== Telefonbuch::norm($nach . $vor) || $alt['geburtsdatum'] !== $geb;
+        $anders = $alt['nachname'] !== '' && (Telefonbuch::norm($alt['nachname'] . $alt['vorname']) !== Telefonbuch::norm($nach . $vor) || $alt['geburtsdatum'] !== $geb);
         $mail = $anders ? self::datenSetzen($f, ['email' => '', 'handy' => '', 'passwort' => '', 'form' => '']) : (string)$f['mail'];
         // Kontakt und Passwortweg aus dem Patientenverzeichnis der Basis vorbelegen (nur leere Felder)
         if ($nach !== '' && ($z = self::zentral($neu)) !== null) {

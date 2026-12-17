@@ -4,16 +4,16 @@ declare(strict_types=1);
 namespace PraxisherzDokumente;
 
 /**
- * Rechte Spalte des Ausgangs für den Weg „E-Mail an Patienten“ (Entwurf A, Wahl des Nutzers 17.12.2026): oben der Umschalter Fax | E-Mail,
- * darunter Patientenkarte (Telefonbuch-Suche oder von Hand), E-Mail, Handy, Passwortweg, Anhang und Senden.
+ * Ausgang, Weg „E-Mail an Patienten“ (Entwurf A, Wahl des Nutzers 17.12.2026): der Patient steht wie im Posteingang oben über Dokument und rechter
+ * Spalte (oben(), mit Telefonbuch-Suche oder von Hand), rechts E-Mail, Handy, Einwilligung, Passwortweg, Anhang und Senden (rechts()).
  */
 final class PatientenpostAnsicht {
     private static function patientKarte(array $f, string $mehr = ''): string {
         $p = Patientenpost::patient($f);
         $info = implode(' · ', array_filter([$p['geburtsdatum'] !== '' ? 'geb. ' . Dokumente::datumText($p['geburtsdatum']) : '', $p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']));
-        return \PraxisherzModul::patientKarte(['name' => Patientenpost::patientName($p), 'info' => $info, 'quelle' => $p['quelle'] === 'telefonbuch' ? 'telefonbuch' : 'hand',
+        return \PraxisherzModul::patientKarte(['name' => $p['nachname'] !== '' ? Patientenpost::patientName($p) : 'Kein Patient', 'info' => $info, 'quelle' => $p['nachname'] === '' ? '' : ($p['quelle'] === 'telefonbuch' ? 'telefonbuch' : 'hand'),
             'akte' => $p['nummer'] !== '', 'nummer' => $p['nummer'], 'modul' => 'dokumente', 'csrf' => self::csrf(),
-            'etikett' => ['telefonbuch' => 'Telefonbuch', 'dokument' => 'Aus dem Dokument'][$p['quelle']] ?? 'Von Hand'], $mehr);
+            'etikett' => $p['nachname'] === '' ? 'Patient' : (['telefonbuch' => 'Telefonbuch', 'dokument' => 'Aus dem Dokument'][$p['quelle']] ?? 'Von Hand')], $mehr);
     }
 
     private static function csrf(): string { return dk_modul()->csrf(); }
@@ -22,13 +22,13 @@ final class PatientenpostAnsicht {
     private static function patientForm(array $f, bool $auf): string {
         $p = Patientenpost::patient($f);
         $id = (int)$f['id'];
-        return '<section class="dk-pkform" data-dk-pkform' . ($auf ? '' : ' hidden') . '><h3>' . ($p['nachname'] === '' ? 'Patient eintragen' : 'Patient ändern') . '</h3>'
+        return '<section class="card dk-karte dk-pkform" data-dk-pkform' . ($auf ? '' : ' hidden') . '><h3>' . ($p['nachname'] === '' ? 'Patient eintragen' : 'Patient ändern') . '</h3>'
             . '<div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Im Telefonbuch suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h(trim($p['nachname'] . ' ' . $p['vorname'])) . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
             . '<p class="dk-klein" data-dk-pstand aria-live="polite"></p><button type="button" class="dk-link" data-dk-phand>Von Hand eintragen</button></div>'
-            . Ansicht::form('pp-patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle><div data-dk-phandfelder><div class="dk-zwei">'
+            . Ansicht::form('pp-patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle><div data-dk-phandfelder><div class="dk-vier">'
                 . Ansicht::feld('Nachname', 'nachname', $p['nachname'], 'maxlength="80" required') . Ansicht::feld('Vorname', 'vorname', $p['vorname'], 'maxlength="80"')
                 . Ansicht::feld('Geburtsdatum', 'geburtsdatum', Dokumente::datumText($p['geburtsdatum']), 'placeholder="TT.MM.JJJJ" maxlength="10" inputmode="numeric"')
-                . Ansicht::feld('Patientennummer', 'nummer', $p['nummer'], 'maxlength="12" inputmode="numeric"') . '</div><button class="button secondary">Übernehmen</button></div>') . '</section>';
+                . Ansicht::feld('Patientennummer', 'nummer', $p['nummer'], 'maxlength="12" inputmode="numeric"') . '</div><button class="button primary">Übernehmen</button></div>') . '</section>';
     }
 
     /** Stand der Einwilligung in den Versand per E-Mail und Knopf „Fragebogen zur Einwilligung schicken“. */
@@ -43,15 +43,14 @@ final class PatientenpostAnsicht {
         };
         $o = '<div class="dk-hinweis-warn" role="note"><p><strong>' . Ansicht::ico('warnung') . dk_h($text) . '</strong> Dokumente gehen elektronisch nur mit Einwilligung des Patienten; '
             . 'ohne schriftliche nur nach dem Haken unten.</p>';
-        $id = (int)$f['id'];
         $fb = in_array('fragebogen', array_values($k->menue()['ids'] ?? []), true);
         if ((int)($z['anfrage'] ?? 0) > 0) $o .= '<p class="dk-klein">Fragebogen zur Einwilligung angefordert am ' . dk_h(date('d.m.Y H:i', (int)$z['anfrage'])) . ' – geht in der nächsten Minute hinaus.</p>';
         elseif (($z['einw'] ?? '') === 'geschickt') $o .= '<p class="dk-klein">Fragebogen zur Einwilligung geschickt am ' . dk_h(date('d.m.Y', (int)($z['einw_zeit'] ?? 0))) . ', noch nicht ausgefüllt.</p>';
         if ($fb && (int)($z['anfrage'] ?? 0) === 0) {
             $gruende = ['adresse' => 'keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'im Fragebogen ist kein Bogen zur Einwilligung eingestellt', 'versand' => 'Versand gescheitert', 'daten' => 'Name oder Geburtsdatum fehlt'];
             if ((string)($z['anfrage_stand'] ?? '') !== '') $o .= '<p class="dk-klein">Letzter Versuch ging nicht: ' . dk_h($gruende[(string)$z['anfrage_stand']] ?? 'unbekannter Grund') . '.</p>';
-            $o .= Ansicht::form('pp-einwilligung', $id, '<button class="button secondary mit-icon" title="Der Patient bekommt den Fragebogen „Versand und Einwilligung“ per E-Mail, ohne E-Mail-Adresse per SMS, und unterschreibt dort.">'
-                . Ansicht::ico('mail') . (($z['einw'] ?? '') === 'geschickt' ? 'Fragebogen erneut schicken' : 'Fragebogen zur Einwilligung schicken') . '</button>');
+            $o .= '<button class="button secondary mit-icon" name="dann" value="einwilligung" formnovalidate title=""Der Patient bekommt den Fragebogen „Versand und Einwilligung“ per E-Mail, ohne E-Mail-Adresse per SMS, und unterschreibt dort.">'
+                . Ansicht::ico('mail') . (($z['einw'] ?? '') === 'geschickt' ? 'Fragebogen erneut schicken' : 'Fragebogen zur Einwilligung schicken') . '</button>';
         }
         return $o . '</div>';
     }
@@ -62,35 +61,44 @@ final class PatientenpostAnsicht {
         return $o . '</div>';
     }
 
-    public static function rechts(array $f, \PraxisherzModul $k, string $umschalter): string {
+    /** Oben über Dokument und rechter Spalte: Patientenkarte, im Entwurf mit „Patient eintragen/ändern“ und dem Formular (ohne Patient offen). */
+    public static function oben(array $f): string {
+        $p = Patientenpost::patient($f);
+        if ($f['status'] !== 'entwurf') return self::patientKarte($f);
+        $ohne = $p['nachname'] === '';
+        $mehr = '<button type="button" class="button ' . ($ohne ? 'primary' : 'secondary') . ' mit-icon" data-dk-pkauf aria-expanded="' . ($ohne ? 'true' : 'false') . '">' . Ansicht::ico('bearbeiten') . ($ohne ? 'Patient eintragen' : 'Patient ändern') . '</button>';
+        return self::patientKarte($f, $mehr) . self::patientForm($f, $ohne);
+    }
+
+    public static function rechts(array $f, \PraxisherzModul $k): string {
         $id = (int)$f['id'];
         $status = (string)$f['status'];
         $d = Patientenpost::daten($f);
         $p = Patientenpost::patient($f);
         if ($status === 'entwurf') {
-            $mehr = '<button type="button" class="button secondary mit-icon" data-dk-pkauf aria-expanded="' . ($p['nachname'] === '' ? 'true' : 'false') . '">' . Ansicht::ico('bearbeiten') . ($p['nachname'] === '' ? 'Patient eintragen' : 'Patient ändern') . '</button>';
-            $o = '<section class="card dk-karte dk-pp">' . $umschalter . ($p['nachname'] !== '' ? self::patientKarte($f, $mehr) : '<p class="muted">Noch kein Patient. ' . $mehr . '</p>')
-                . self::patientForm($f, $p['nachname'] === '');
+            $o = '<section class="card dk-karte dk-pp"><h3>E-Mail an den Patienten</h3>';
+            if ($p['nachname'] === '') $o .= '<p class="dk-hinweis-warn"><strong>' . Ansicht::ico('person') . 'Bitte oben zuerst den Patienten eintragen.</strong></p>';
             $bereit = $k->nachrichtenBereit();
             if (!$bereit['mail']) $o .= '<p class="error">E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen). Ohne sie lässt sich nichts senden.</p>';
             $passwort = $d['passwort'] !== '' ? $d['passwort'] : ($bereit['sms'] ? 'sms' : 'geb');
             // Einwilligung laut Patientenverzeichnis der Basis: ohne schriftliche nur nach Haken „mündlich zugestimmt“; Fragebogen mit einem Klick
+            // (der Knopf gehört zum Formular, damit eingetippte E-Mail-Adresse und Handynummer mitgehen)
             $z = $p['nachname'] !== '' ? Patientenpost::zentral($p) : null;
             $frei = Patientenpost::ohneRueckfrage($z);
-            if ($p['nachname'] !== '') $o .= self::einwilligung($k, $f, $z, $frei);
             $o .= Ansicht::form('pp-senden', $id, Ansicht::feld('E-Mail', 'email', $d['email'], 'type="email" maxlength="254" autocomplete="off" placeholder="name@example.org"')
                 . Ansicht::feld('Handy (für das Passwort per SMS)', 'handy', $d['handy'], 'type="tel" maxlength="40" autocomplete="off" placeholder="0170 1234567"')
+                . ($p['nachname'] !== '' ? self::einwilligung($k, $f, $z, $frei) : '')
                 . '<fieldset class="dk-fs"><legend>Passwort</legend>' . self::wahl('passwort', Patientenpost::PASSWORT, $passwort) . '</fieldset>'
                 . '<fieldset class="dk-fs"><legend>Anhang</legend>' . self::wahl('form', Patientenpost::FORM, $d['form'] !== '' ? $d['form'] : 'zip') . '</fieldset>'
                 . ($p['nachname'] !== '' && !$frei ? '<label class="dk-haken dk-warnhaken"><input type="checkbox" name="muendlich" value="1" required> Der Patient hat dem Versand per E-Mail mündlich zugestimmt <span class="dk-klein">(wird mit Ihrem Namen im Patientenverzeichnis vermerkt)</span></label>' : '')
-                 . '<button class="button primary mit-icon"' . ($bereit['mail'] && $p['nachname'] !== '' ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Per E-Mail senden</button>'
+                . '<button class="button primary mit-icon"' . ($bereit['mail'] && $p['nachname'] !== '' ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Per E-Mail senden</button>'
                 . '<p class="dk-klein">Betreff und Text nennen weder Titel noch Inhalt des Dokuments; die Datei heißt „Dokument ' . date('d.m.Y') . '“.</p>', 'dk-faxform')
                 . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
                 . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';
             return $o;
         }
         $wie = ($d['form'] === 'pdf' ? 'PDF mit Passwort' : 'ZIP mit Passwort') . ', ' . ($d['passwort'] === 'geb' ? 'Passwort = Geburtsdatum' : 'Passwort per SMS');
-        $o = '<section class="card dk-karte"><h3>E-Mail an</h3>' . self::patientKarte($f) . '<dl class="dk-dl"><dt>E-Mail</dt><dd>' . dk_h($d['an'] !== '' ? $d['an'] : $d['email']) . '</dd>'
+        $o = '<section class="card dk-karte"><h3>E-Mail an</h3><dl class="dk-dl"><dt>E-Mail</dt><dd>' . dk_h($d['an'] !== '' ? $d['an'] : $d['email']) . '</dd>'
             . ($d['passwort'] !== 'geb' ? '<dt>Handy</dt><dd>' . dk_h($d['handy']) . '</dd>' : '') . '<dt>Versand</dt><dd>' . dk_h($wie) . '</dd></dl></section>';
         if ($status === 'wartet') {
             return $o . '<div class="dk-vorlage" role="status"><strong>' . dk_h(FaxAnsicht::STAND[$f['stand']] ?? 'Unterwegs') . '</strong><p class="dk-klein">Seit ' . dk_h(Ansicht::zeit((int)$f['auftrag_zeit']))

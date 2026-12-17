@@ -3,6 +3,7 @@
 .dk-arbeit { min-width: 0; }
 .dk-flaeche { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .dk .vg-spalte { position: sticky; top: 12px; max-height: calc(100vh - 24px); }
+.dk .vg-kopf { min-height: 52px; box-sizing: border-box; align-items: center; }   /* gleich hoch auf allen Seiten, mit und ohne Knöpfe */
 .dk a.vg-zeile { display: block; color: inherit; text-decoration: none; background: #fbfcfb; }
 .dk a.vg-zeile:hover { background: #eef4f1; }
 .dk a.vg-zeile.aktiv { background: #e5f3ed; }
@@ -29,8 +30,10 @@
 .dk-spiegel svg { transform: scaleX(-1); }
 .dk-rechts { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .dk-rechts > * { flex: none; }
-/* Posteingang und „Zu vidieren“ nutzen große Bildschirme ganz: das Dokument soll groß lesbar sein */
-main.modul.dk-weit, main.modul:has(> main.dk-weit) { max-width: 1900px; }
+/* Alle Seiten des Moduls gleich breit (große Bildschirme ganz: das Dokument soll groß lesbar sein); fester Platz für die Bildlaufleiste,
+   damit Breite und Knöpfe oben beim Wechsel zwischen Posteingang, Ausgang und „Zu vidieren“ nicht springen */
+main.modul.dk, main.modul:has(> main.dk) { max-width: 1900px; }
+html:has(main.dk) { scrollbar-gutter: stable; }
 .dk-karte { margin: 0; padding: 14px; }
 .dk-karte h3 { margin: 0 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dk-karte form { margin: 0 0 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
@@ -122,13 +125,15 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
   .dk .vg-spalte { position: static; max-height: 320px; }
   .dk-zwei { grid-template-columns: 1fr; }
 }
-/* Ausgang: Umschalter Fax | E-Mail an Patienten (Entwurf A) */
-.dk-weg { display: flex; border: 1px solid #cad8d2; border-radius: 10px; overflow: hidden; margin: 0 0 12px; }
-.dk-weg form { flex: 1; display: flex; }
-.dk-weg button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 0; background: #ffffff; color: #4f635e; font-weight: 600; font-size: 14px; padding: 9px 8px; cursor: pointer; }
-.dk-weg button.on { background: #1f6f5c; color: #ffffff; cursor: default; opacity: 1; }
-.dk-weg button svg { width: 16px; height: 16px; }
-.dk-weg form + form button { border-left: 1px solid #cad8d2; }
+/* Ausgang: Umschalter Fax | E-Mail an Patienten über der rechten Spalte – gewählt = grün mit Haken, sonst weißer Knopf; beide Hälften gleich breit */
+.dk-weg { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #1f6f5c; border-radius: 12px; overflow: hidden; background: #ffffff; }
+.dk-weg > form { margin: 0; display: flex; min-width: 0; }
+.dk-weg-an, .dk-weg button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none;
+  font: inherit; font-weight: 700; font-size: 14px; padding: 10px 8px; line-height: 1.2; text-align: center; }
+.dk-weg-an { background: #1f6f5c; color: #ffffff; }
+.dk-weg button { background: #ffffff; color: #315f53; cursor: pointer; }
+.dk-weg button:hover { background: #e5f3ed; color: #16503f; }
+.dk-weg-an svg, .dk-weg button svg { width: 16px; height: 16px; flex: none; }
 .dk-pp .pk-karte { margin: 0 0 10px; }
 .dk-pp .dk-pkform { border-top: 1px solid #e3ebe8; margin: 10px 0 0; padding-top: 10px; }
 .dk-pp .dk-pkform h3 { margin: 0 0 8px; font-size: 15px; }
@@ -306,3 +311,14 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 .dk-hinweis-warn form { margin-top: 8px; }
 .dk-warnhaken { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: #fff8e6; border: 1px solid #ecd28a; }
 .dk-tabpatient { display: block; width: 100%; margin: 0 0 10px; text-align: left; white-space: normal; }
+/* Fax-Telefonbuch: kleines Symbol je Empfänger (Arztpraxis, Krankenhaus …) und Auswahl im Eintrag */
+.dk-ksym { display: inline-flex; vertical-align: -3px; margin-right: 5px; color: #12695d; }
+.dk-ksym svg { width: 16px; height: 16px; }
+.dk-fxchips .vg-chip { display: inline-flex; align-items: center; }
+.dk-symwahl-reihe { display: flex; flex-wrap: wrap; gap: 6px; }
+.dk-symwahl-reihe label { display: inline-flex; margin: 0; cursor: pointer; }
+.dk-symwahl-reihe input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.dk-symwahl-reihe span { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid #cad8d2; border-radius: 999px; background: #ffffff; color: #315f53; font-size: 13px; font-weight: 600; }
+.dk-symwahl-reihe span svg { width: 16px; height: 16px; }
+.dk-symwahl-reihe input:checked + span { background: #1f6f5c; border-color: #1f6f5c; color: #ffffff; }
+.dk-symwahl-reihe input:focus-visible + span { outline: 3px solid #1f6f5c; outline-offset: 2px; }

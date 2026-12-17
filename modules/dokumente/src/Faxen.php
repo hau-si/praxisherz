@@ -96,6 +96,9 @@ final class Faxen {
         return $s->fetch() ?: null;
     }
 
+    /** Kleine Symbole für Empfänger im Telefonbuch (Namen aus der Symboltabelle der Basis); '' = keins. */
+    public const SYMBOLE = ['' => 'Ohne', 'arztpraxis' => 'Arztpraxis', 'krankenhaus' => 'Krankenhaus', 'apotheke' => 'Apotheke', 'pflegeheim' => 'Pflegeheim', 'labor' => 'Labor', 'person' => 'Person'];
+
     public static function kontaktSpeichern(int $id, array $p): int {
         $name = self::zeile($p['name'] ?? '', 80);
         $n = self::nummer(self::zeile($p['nummer'] ?? '', 40));
@@ -105,13 +108,14 @@ final class Faxen {
         $s = $pdo->prepare('SELECT id FROM fax_kontakte WHERE nummer = ? AND id != ?');
         $s->execute([$n, $id]);
         if ($s->fetchColumn() !== false) throw new \InvalidArgumentException('Diese Faxnummer steht schon im Telefonbuch.');
-        $werte = [$name, $n, self::zeile($p['notiz'] ?? '', 200), empty($p['favorit']) ? 0 : 1];
+        $symbol = (string)($p['symbol'] ?? '');
+        $werte = [$name, $n, self::zeile($p['notiz'] ?? '', 200), empty($p['favorit']) ? 0 : 1, isset(self::SYMBOLE[$symbol]) ? $symbol : ''];
         if ($id > 0) {
             if (!self::kontakt($id)) throw new \InvalidArgumentException('Eintrag nicht gefunden.');
-            $pdo->prepare('UPDATE fax_kontakte SET name = ?, nummer = ?, notiz = ?, favorit = ? WHERE id = ?')->execute([...$werte, $id]);
+            $pdo->prepare('UPDATE fax_kontakte SET name = ?, nummer = ?, notiz = ?, favorit = ?, symbol = ? WHERE id = ?')->execute([...$werte, $id]);
             return $id;
         }
-        $pdo->prepare('INSERT INTO fax_kontakte (name, nummer, notiz, favorit) VALUES (?, ?, ?, ?)')->execute($werte);
+        $pdo->prepare('INSERT INTO fax_kontakte (name, nummer, notiz, favorit, symbol) VALUES (?, ?, ?, ?, ?)')->execute($werte);
         return (int)$pdo->lastInsertId();
     }
 

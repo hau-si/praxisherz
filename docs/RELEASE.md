@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.370
+
+- **Neue Symbole „Einrichtungen“:** `arztpraxis`, `krankenhaus`, `apotheke`, `pflegeheim`, `labor` (`core/php/Symbole.php`, `symbole.svg`,
+  `docs/MODUL-GESTALTUNG.md`), z. B. für die Empfänger im Fax-Telefonbuch des Moduls Dokumente (Wunsch des Nutzers 17.12.2026).
+- Nur Tests und Vorschau.
+
 ## 0.22.0-beta.369
 
 - Agent 2.12.3.

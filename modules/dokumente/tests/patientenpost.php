@@ -150,21 +150,36 @@ $zentral = ['einw' => '', 'einw_quelle' => '', 'dokumente' => '', 'email' => 'er
 Patientenpost::patientSetzen($ew, ['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '12.05.1985', 'quelle' => 'telefonbuch'], 'Anna Muster');
 $ewD = Patientenpost::daten(Faxen::eins($ew));
 check($ewD['email'] === 'erika@example.org' && $ewD['handy'] === '+491701112223' && $ewD['passwort'] === 'geb', 'E-Mail, Handy und Passwortweg aus dem Verzeichnis vorbelegt');
-$s = PatientenpostAnsicht::rechts(Faxen::eins($ew), $k, '');
-check(str_contains($s, 'Keine schriftliche Einwilligung') && str_contains($s, 'name="muendlich"') && !str_contains($s, 'value="pp-einwilligung"'), 'Warnung und Haken; ohne Modul Fragebogen kein Knopf');
+$s = PatientenpostAnsicht::rechts(Faxen::eins($ew), $k);
+check(str_contains($s, 'Keine schriftliche Einwilligung') && str_contains($s, 'name="muendlich"') && !str_contains($s, 'name="dann" value="einwilligung"'), 'Warnung und Haken; ohne Modul Fragebogen kein Knopf');
 check(str_contains(wirft(fn() => Patientenpost::senden($k, $ew, ['email' => 'erika@example.org', 'passwort' => 'geb', 'form' => 'zip'], $anna), 'ohne Einwilligung'), 'nicht schriftlich'), 'ohne Einwilligung nicht ohne Haken');
 // Ein Klick: Fragebogen zur Einwilligung anfordern (die Basis merkt es, das Modul Fragebogen schickt)
 $kf = new PraxisherzModul('dokumente', ['PRAXISHERZ_MENUE' => rawurlencode(json_encode(['apps' => ['/fragebogen/' => 'Fragebogen'], 'ids' => ['/fragebogen/' => 'fragebogen']]))], "$dir/verbindungen", "$dir/schluessel");
-check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf, ''), 'value="pp-einwilligung"'), 'Knopf „Fragebogen zur Einwilligung schicken“');
+check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'name="dann" value="einwilligung"'), 'Knopf „Fragebogen zur Einwilligung schicken“');
 Patientenpost::einwilligungAnfordern($ew, [], $anna);
 $m = $meldungen();
 check(count($m) === 1 && $m[0]['anfordern'] === true && $m[0]['email'] === 'erika@example.org' && $m[0]['patient']['geburtsdatum'] === '1985-05-12' && $m[0]['wer'] === 'Anna Muster', 'Anforderung an die Basis: ' . json_encode($m));
 $zentral['anfrage'] = time();
-check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf, ''), 'angefordert am') && !str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf, ''), 'value="pp-einwilligung"'), 'angefordert: kein zweiter Knopf');
+check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'angefordert am') && !str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'name="dann" value="einwilligung"'), 'angefordert: kein zweiter Knopf');
 // Mündlich zugestimmt: geht raus, die Basis vermerkt die mündliche Einwilligung mit Namen
 Patientenpost::senden($k, $ew, ['email' => 'erika@example.org', 'passwort' => 'geb', 'form' => 'zip', 'muendlich' => '1'], $anna);
 $m = $meldungen();
 check(Faxen::eins($ew)['status'] === 'wartet' && count($m) === 1 && $m[0]['einwilligung'] === 'ja' && $m[0]['einw_quelle'] === 'muendlich' && $m[0]['wer'] === 'Anna Muster', 'mündlich: gesendet und gemeldet: ' . json_encode($m));
+// Verzeichnis ohne eigenes Handyfeld: erste Handynummer unter den Telefonnummern (aus dem Telefonbuch eingelesen)
+$zentral = ['handy' => '', 'email' => '', 'telefone' => ['030 1234567', '0171 2223334']] + $zentral;
+check((Patientenpost::zentral(['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '1985-05-12', 'nummer' => ''])['handy'] ?? '') === '+491712223334', 'Handy aus den Telefonnummern des Verzeichnisses');
+$tb = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, 'Befund Telefonbuch');
+Patientenpost::patientSetzen($tb, ['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '12.05.1985', 'quelle' => 'telefonbuch'], 'Anna Muster');
+check(Patientenpost::daten(Faxen::eins($tb))['handy'] === '+491712223334', 'Handy aus dem Telefonbuch vorbelegt');
+// Erst E-Mail eingetippt (Einwilligungs-Knopf im Senden-Formular), dann Patient: die Eingabe bleibt
+$vor = Faxen::druckAblegen(Patientenpost::DRUCKER, $brief, 'Befund Hand');
+wirft(fn() => Patientenpost::einwilligungAnfordern($vor, ['email' => 'hand@example.org', 'handy' => '0170 5556667'], $anna), 'ohne Patient');
+Patientenpost::$verzeichnis = fn(array $p) => null;
+Patientenpost::patientSetzen($vor, ['nachname' => 'Neu', 'vorname' => 'Nina', 'geburtsdatum' => '01.02.1990'], 'Anna Muster');
+$vd = Patientenpost::daten(Faxen::eins($vor));
+check($vd['email'] === 'hand@example.org' && $vd['handy'] === '+491705556667', 'von Hand eingetippte E-Mail und Handynummer bleiben beim Eintragen des Patienten: ' . json_encode($vd));
+Patientenpost::$verzeichnis = fn(array $p) => $zentral;
+check(str_contains(PatientenpostAnsicht::oben(Faxen::eins($vor)), 'data-dk-pkform') && str_contains(PatientenpostAnsicht::oben(Faxen::eins($vor)), 'Patient ändern'), 'Patientenleiste oben mit Formular');
 // Schriftlich, aber „Dokumente nur in der Praxis“: wieder nur nach Haken
 $zentral = ['einw' => 'ja', 'einw_quelle' => 'signatur', 'dokumente' => 'nein'] + $zentral;
 check(!Patientenpost::ohneRueckfrage($zentral) && Patientenpost::ohneRueckfrage(['dokumente' => 'mail'] + $zentral), 'Wunsch „nur in der Praxis“ geht vor');

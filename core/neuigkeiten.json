@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.370",
+    "punkte": [
+      {
+        "titel": "Symbole im Fax-Telefonbuch",
+        "text": "Jeder Eintrag im Fax-Telefonbuch kann ein kleines Symbol bekommen: Arztpraxis, Krankenhaus, Apotheke, Pflegeheim, Labor oder Person. Es steht in der Liste und auf den Favoriten-Knöpfen beim Senden.",
+        "link": "/dokumente/ausgang?bereich=buch",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "E-Mail an Patienten übersichtlicher",
+        "text": "Im Ausgang steht der Patient jetzt wie im Posteingang oben in der Leiste. Der gewählte Weg (Fax oder E-Mail) ist grün mit Haken markiert, und von Hand eingetippte E-Mail-Adressen und Handynummern bleiben erhalten.",
+        "link": "/dokumente/ausgang",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.368",
     "punkte": [
       {
