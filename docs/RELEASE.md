@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.351
+
+- **Fertige VM: Anmeldebildschirm aufgeräumt** (Meldung des Nutzers 17.12.2026 mit Bild aus Synology VMM: Zeilen umgebrochen, `[ OK ]`-Meldungen unter dem
+  Anmeldebildschirm, Adresse nicht zuletzt): alle Hinweise unter 80 Zeichen, die Browser-Adresse eingerückt ganz unten; Kernel-Optionen `quiet loglevel=3
+  systemd.show_status=auto` (Startmeldungen nur noch bei Fehlern oder Verzögerung). Vom Bild bestätigt: `vmvga`, Gastagent und die Hinweise aus beta.346 laufen.
+
+## 0.22.0-beta.350
+
+- Workflow „Fertige VM“: Text des Releases „vm-abbild“ passt zu beta.346 (erster Admin im Browser ohne Code, Wartungspasswort muss nicht geändert werden).
+  Lizenzserver 0.1.0-beta.20 (Download-Seite mit Uhrzeit in deutscher Zeit).
+
 ## 0.22.0-beta.349
 
 - **Fertige VM: Bau hing bei der Installation des Gastagenten** (Bau nach beta.348 stand minutenlang bei `praxisherz-gastdienste`): Die Gastdienste werden
