@@ -266,4 +266,73 @@ function test_google(): void {
     Zeiten::$heute = null;
 }
 
+function test_wir_vertreten(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-17';   // Donnerstag
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('BY', [], [], true, true, false);
+    $a = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Max Beispiel', 'email' => 'Praxis@Example.org', 'fax' => '030 1234570']);
+    $b = $z->praxisSpeichern(['name' => 'Hausarztpraxis Erika Muster', 'fax' => '+49 30 1234571']);
+    $c = $z->praxisSpeichern(['name' => 'Praxis am Markt']);
+    check($z->praxis($a)['email'] === 'praxis@example.org' && $z->praxis($b)['fax'] === '+49 30 1234571' && $z->praxis($c)['email'] === '', 'E-Mail und Fax der Praxis');
+    problem(fn() => $z->praxisSpeichern(['name' => 'X', 'email' => 'keine-adresse']), 422, 'E-Mail ungültig');
+    problem(fn() => $z->praxisSpeichern(['name' => 'X', 'fax' => 'per Fax']), 422, 'Fax ungültig');
+    check(!isset($z->paket()['praxen'][0]['email']) && !isset($z->paket()['praxen'][0]['fax']), 'E-Mail und Fax gehen nicht an die Homepage');
+    problem(fn() => $z->vertretungSpeichern(['praxis' => 'gibtsnicht', 'z_von' => ['2026-12-21']]), 422, 'unbekannte Praxis');
+    problem(fn() => $z->vertretungSpeichern(['praxis' => $a]), 422, 'ohne Zeitraum');
+    problem(fn() => $z->vertretungSpeichern(['praxis' => $a, 'z_von' => ['2026-12-22'], 'z_bis' => ['2026-12-21']]), 422, 'Bis vor Von');
+    $v1 = $z->vertretungSpeichern(['praxis' => $a, 'z_von' => ['2026-12-17', '2027-02-01'], 'z_bis' => ['2026-12-23', '2027-02-05'], 'notiz' => 'Schlüssel liegt bereit']);
+    $z->vertretungSpeichern(['praxis' => $b, 'z_von' => ['2026-12-21'], 'z_bis' => ['2026-12-30']]);
+    $z->vertretungSpeichern(['praxis' => $c, 'z_von' => ['2027-03-01'], 'z_bis' => ['']]);
+    check(count($z->vertretungen()) === 3 && $z->vertretung($v1)['notiz'] === 'Schlüssel liegt bereit', 'Einträge gespeichert');
+    check(array_column($z->vertretenAm('2026-12-22'), 'name') === ['Praxis Dr. med. Max Beispiel', 'Hausarztpraxis Erika Muster'] && $z->vertretenAm('2026-12-31') === [], 'wen wir an einem Tag vertreten');
+    $l = $z->vertretenLage();
+    // Block 17.12.–30.12.: Werktage 17., 18., 21.–24., 28.–30. = 9; 25./26. Feiertag, Wochenenden zählen nicht.
+    check($l['praxen'] === 3 && $l['heute'] && $l['block']['von'] === '2026-12-17' && $l['block']['bis'] === '2026-12-30' && $l['block']['tage'] === 9, 'Lage ab heute: ' . json_encode($l));
+    check(count($l['block']['namen']) === 2 && $l['tage'] === 9 + 5 + 1, 'alle kommenden Werktage');
+    $p = $z->paket();
+    check(count($p['vertreten']) === 4 && $p['vertreten'][0] === ['von' => '2026-12-17', 'bis' => '2026-12-23', 'praxis' => 'Praxis Dr. med. Max Beispiel'], 'Paket mit „Wir vertreten“');
+    problem(fn() => $z->praxisLoeschen($c), 409, 'Praxis mit kommender Vertretung nicht löschen');
+    $z->vertretungLoeschen($v1);
+    check(count($z->vertretungen()) === 2, 'gelöscht');
+    Zeiten::$heute = null;
+}
+
+function test_vertretungsanfrage(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('BY', [], [], true, true, false);
+    $z->wocheSpeichern(['mo' => '8-12', 'di' => '8-12', 'mi' => '8-12', 'do' => '8-12', 'fr' => '8-12'], []);
+    $a = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Max Beispiel', 'email' => 'praxis@example.org']);
+    $b = $z->praxisSpeichern(['name' => 'Hausarztpraxis Erika Muster', 'fax' => '030 1234571']);
+    $id = $z->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Winterurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'vnotiz' => 'Labor bitte nur Notfälle']);
+    $e = $z->ereignis($id);
+    // Praxistage: 23., 24., 28.–31.12. (25./26. Feiertag, 1.1. Feiertag, Wochenenden zu)
+    check($z->praxistageIn($e) === ['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'] && $e['vnotiz'] === 'Labor bitte nur Notfälle', 'Praxistage des Urlaubs');
+    $z->anfrageMerken($id, $a, 'mail');
+    $z->anfrageMerken($id, $b, 'fax');
+    check(array_column(Zeiten::anfragen($z->ereignis($id)), 'stand') === ['offen', 'offen'], 'Anfragen vermerkt');
+    // Speichern des Formulars behält Anfragen und Notiz
+    $z->ereignisSpeichern(['id' => $id, 'art' => 'urlaub', 'titel' => 'Winterurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03']);
+    check(count(Zeiten::anfragen($z->ereignis($id))) === 2 && $z->ereignis($id)['vnotiz'] === 'Labor bitte nur Notfälle', 'Formular behält Anfragen');
+    problem(fn() => $z->antwortEintragen($id, $a, 'teil', ['2026-12-25'], '', 'mail'), 422, 'Feiertag gehört nicht dazu');
+    problem(fn() => $z->antwortEintragen($id, $a, 'teil', [], '', 'mail'), 422, 'teilweise ohne Tage');
+    $e = $z->antwortEintragen($id, $a, 'teil', ['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-30'], 'Sprechstunde nur vormittags', 'mail');
+    // 23./24./28. hängen über Feiertage und Wochenende zusammen, 30. allein (29. fehlt)
+    check($e['vertretung'] === [['von' => '2026-12-23', 'bis' => '2026-12-28', 'praxen' => [$a]], ['von' => '2026-12-30', 'bis' => '2026-12-30', 'praxen' => [$a]]], 'Teilweise als Zeiträume: ' . json_encode($e['vertretung']));
+    check($z->abgedeckt($e) === ['tage' => 4, 'von' => 6], 'abgedeckt 4 von 6');
+    $e = $z->antwortEintragen($id, $b, 'ganz', [], '', 'fax');
+    check($z->abgedeckt($e) === ['tage' => 6, 'von' => 6] && count($e['vertretung']) === 3, 'ganz dazu');
+    $e = $z->antwortEintragen($id, $a, 'nein', [], '', 'mail');
+    check($e['vertretung'] === [['von' => '2026-12-23', 'bis' => '2027-01-03', 'praxen' => [$b]]], 'Absage entfernt nur diese Praxis');
+    $st = array_column(Zeiten::anfragen($e), 'stand', 'praxis');
+    check($st[$a] === 'nein' && $st[$b] === 'ganz', 'Stand je Praxis');
+    $e = $z->antwortEintragen($id, $a, 'teil', $z->praxistageIn($e), '', 'hand');
+    check(array_column(Zeiten::anfragen($e), 'stand', 'praxis')[$a] === 'ganz', 'alle Tage = ganz');
+    $sonder = $z->ereignisSpeichern(['art' => 'sonder', 'von' => '2026-12-12', 'zeiten' => '9-12']);
+    problem(fn() => $z->anfrageMerken($sonder, $a, 'mail'), 422, 'keine Anfrage bei Sonderöffnung');
+    Zeiten::$heute = null;
+}
+
 run_tests();

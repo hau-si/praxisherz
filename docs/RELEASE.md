@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.374
+
+- **Vertretungspraxen mit E-Mail und Fax** (Praxis → Öffnungszeiten → Einstellungen → Vertretungspraxen; für die geplante Vertretungsanfrage,
+  Wunsch des Nutzers 17.12.2026). Beides geht nicht an die Homepage.
+- **Datenteil „Wir vertreten“ und Vertretungsanfrage** (noch ohne Oberfläche – die Entwürfe liegen beim Nutzer zur Wahl): `Zeiten::vertretungen|
+  vertretungSpeichern|vertretungLoeschen|vertretenAm|vertretenLage` (Einstellung `zeiten.vertreten`: je Praxis mehrere Zeiträume und eine Notiz;
+  „noch x Tage“ = Werktage Mo–Fr ohne unsere Feiertage), Paket `zeiten` mit `vertreten` [{von, bis, praxis}] (auch im root-Dienst zugelassen);
+  am Urlaub `vnotiz` (Notiz für die Vertretung) und `anfragen` je Praxis (offen|ganz|teil|nein, Tage, Notiz, Weg mail|fax|hand) –
+  `anfrageMerken`, `antwortEintragen` (ersetzt die Vertretung dieser Praxis im Urlaub; zusammenhängende Praxistage werden ein Zeitraum,
+  auch über Wochenende und Feiertage), `praxistageIn`, `abgedeckt`. Das Formular des Urlaubs behält Anfragen und Notiz beim Speichern.
+- Nur Tests (`tests/php/zeiten.php`, `tests/core/test_zeiten.py`), nicht auf der VM.
+
 ## 0.22.0-beta.373
 
 - Schnittstelle „Aus anderen Modulen in ‚Mein Tag‘“ beschrieben (`docs/MODUL-SCHNITTSTELLE.md`): Telefon, Dokumente und QM legen nur Zahlen je Tag

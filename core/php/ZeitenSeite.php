@@ -385,14 +385,14 @@ final class ZeitenSeite {
 
     public function praxenSeite(array $q, ?string $fehler, ?array $eingabe): string {
         $bearb = ($q['p'] ?? '') !== '' ? $this->z->praxis((string)$q['p']) : null;
-        $p = $eingabe ?? $bearb ?? ['id' => '', 'name' => '', 'strasse' => '', 'ort' => '', 'telefon' => '', 'zusatz' => ''];
+        $p = $eingabe ?? $bearb ?? ['id' => '', 'name' => '', 'strasse' => '', 'ort' => '', 'telefon' => '', 'zusatz' => '', 'email' => '', 'fax' => ''];
         $neu = ($p['id'] ?? '') === '';
         $o = $this->kopf('praxen') . V::error($fehler) . '<div class="zt-grid"><div><section class="card"><h2>Vertretungspraxen</h2>';
         $alle = $this->z->praxen();
         if (!$alle) $o .= '<p class="muted leerstand">Noch keine Praxis angelegt.</p>';
         else {
             $o .= '<ul class="zt-liste">';
-            foreach ($alle as $x) $o .= '<li><a href="' . self::PFAD . '?ansicht=praxen&amp;p=' . rawurlencode($x['id']) . '">' . V::h($x['name']) . '</a> <span class="muted">' . V::h(implode(', ', array_filter([$x['ort'], $x['telefon']]))) . '</span></li>';
+            foreach ($alle as $x) $o .= '<li><a href="' . self::PFAD . '?ansicht=praxen&amp;p=' . rawurlencode($x['id']) . '">' . V::h($x['name']) . '</a> <span class="muted">' . V::h(implode(', ', array_filter([$x['ort'], $x['telefon'], $x['email'] !== '' ? 'E-Mail' : '', $x['fax'] !== '' ? 'Fax' : '']))) . '</span></li>';
             $o .= '</ul>';
         }
         $o .= '<p><a class="button secondary" href="' . self::PFAD . '?ansicht=praxen">+ Praxis anlegen</a></p></section></div><div><section class="card"><h2>' . ($neu ? 'Praxis anlegen' : V::h($p['name'])) . '</h2>'
@@ -400,7 +400,10 @@ final class ZeitenSeite {
                 . V::input('name', 'Name', 'text', $p['name'], 'maxlength="100" required placeholder="Praxis Dr. med. Erika Beispiel"')
                 . V::input('strasse', 'Straße und Hausnummer', 'text', $p['strasse'], 'maxlength="80"') . V::input('ort', 'PLZ und Ort', 'text', $p['ort'], 'maxlength="80"')
                 . V::input('telefon', 'Telefon (wird angesagt)', 'tel', $p['telefon'], 'maxlength="40"')
-                . V::input('zusatz', 'Zusatz für die Homepage (z. B. Sprechzeiten)', 'text', $p['zusatz'], 'maxlength="120"') . '<p><button>Speichern</button></p>');
+                . V::input('zusatz', 'Zusatz für die Homepage (z. B. Sprechzeiten)', 'text', $p['zusatz'], 'maxlength="120"')
+                . '<p class="muted">Für Vertretungsanfragen (nicht auf der Homepage):</p>'
+                . V::input('email', 'E-Mail', 'email', (string)($p['email'] ?? ''), 'maxlength="120" placeholder="praxis@example.org"')
+                . V::input('fax', 'Fax', 'tel', (string)($p['fax'] ?? ''), 'maxlength="40" placeholder="030 1234570"') . '<p><button>Speichern</button></p>');
         if (!$neu) $o .= $this->form('praxis-loeschen', '<input type="hidden" name="id" value="' . V::h($p['id']) . '"><button class="danger">Praxis löschen</button>', 'inline');
         return $o . '</section></div></div>';
     }

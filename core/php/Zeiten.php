@@ -51,7 +51,7 @@ final class Zeiten {
 
     /** @return list<array> Vertretungspraxen (id, name, strasse, ort, telefon, zusatz), nach Name */
     public function praxen(): array {
-        $out = array_values(array_filter($this->lesen('praxen', []), 'is_array'));
+        $out = array_values(array_map(fn($p) => $p + ['email' => '', 'fax' => ''], array_filter($this->lesen('praxen', []), 'is_array')));
         usort($out, fn($a, $b) => strcasecmp((string)$a['name'], (string)$b['name']));
         return $out;
     }
@@ -154,8 +154,12 @@ final class Zeiten {
         if ($id !== '' && !$this->praxis($id)) throw new Problem('Praxis nicht gefunden.', 404);
         if ($id === '' && count($alle) >= self::MAX_PRAXEN) throw new Problem('Höchstens ' . self::MAX_PRAXEN . ' Vertretungspraxen.', 422);
         $p = ['id' => $id !== '' ? $id : bin2hex(random_bytes(8)), 'name' => self::text($in['name'] ?? '', 'Name', 100, true), 'strasse' => self::text($in['strasse'] ?? '', 'Straße', 80),
-            'ort' => self::text($in['ort'] ?? '', 'PLZ und Ort', 80), 'telefon' => self::text($in['telefon'] ?? '', 'Telefon', 40), 'zusatz' => self::text($in['zusatz'] ?? '', 'Zusatz', 120)];
+            'ort' => self::text($in['ort'] ?? '', 'PLZ und Ort', 80), 'telefon' => self::text($in['telefon'] ?? '', 'Telefon', 40), 'zusatz' => self::text($in['zusatz'] ?? '', 'Zusatz', 120),
+            // Für die Vertretungsanfrage (E-Mail mit Link zur Antwortseite oder Fax mit Ankreuzbogen); gehen nicht an die Homepage.
+            'email' => mb_strtolower(self::text($in['email'] ?? '', 'E-Mail', 120)), 'fax' => self::text($in['fax'] ?? '', 'Fax', 40)];
         if ($p['telefon'] !== '' && !preg_match('#^[0-9+ /()-]{3,40}$#D', $p['telefon'])) throw new Problem('Telefon: nur Ziffern, Leerzeichen, +, /, ( ) und -.', 422);
+        if ($p['fax'] !== '' && !preg_match('#^\+?[0-9 /()-]{5,40}$#D', $p['fax'])) throw new Problem('Fax: nur Ziffern, Leerzeichen, +, /, ( ) und -.', 422);
+        if ($p['email'] !== '' && filter_var($p['email'], FILTER_VALIDATE_EMAIL) === false) throw new Problem('E-Mail: Adresse ungültig.', 422);
         $this->schreiben('praxen', array_values(array_merge(array_filter($alle, fn($x) => $x['id'] !== $p['id']), [$p])));
         return $p['id'];
     }
@@ -234,6 +238,9 @@ final class Zeiten {
             if ($e['bis'] < self::heute()) continue;
             foreach ($e['vertretung'] as $v) if (in_array($id, $v['praxen'], true)) throw new Problem('Die Praxis steht noch als Vertretung bei „' . $e['titel'] . '“. Bitte dort zuerst entfernen.', 409);
         }
+        foreach ($this->vertretungen() as $v) {
+            if ($v['praxis'] === $id && end($v['zeitraeume'])['bis'] >= self::heute()) throw new Problem('Wir vertreten diese Praxis noch (' . self::spanne($v['zeitraeume'][0]['von'], end($v['zeitraeume'])['bis']) . '). Bitte dort zuerst entfernen.', 409);
+        }
         $this->schreiben('praxen', array_values(array_filter($this->praxen(), fn($x) => $x['id'] !== $id)));
     }
 
@@ -245,6 +252,11 @@ final class Zeiten {
         $id = (string)($in['id'] ?? '');
         if ($id !== '' && !$this->ereignis($id)) throw new Problem('Eintrag nicht gefunden.', 404);
         $e = $this->ereignisPruefen($in);
+        // Anfragen an Vertretungspraxen und die Notiz für sie stehen nicht im Formular des Eintrags: beim Speichern behalten.
+        if ($id !== '' && ($alt = $this->ereignis($id)) !== null) {
+            if (isset($alt['anfragen'])) $e['anfragen'] = $alt['anfragen'];
+            if (!array_key_exists('vnotiz', $in) && isset($alt['vnotiz'])) $e['vnotiz'] = $alt['vnotiz'];
+        }
         $alle = array_values(array_filter($this->ereignisse(), fn($x) => $x['id'] !== $e['id'] && $x['bis'] >= self::plus(self::heute(), -60)));   // alte Einträge nach 60 Tagen weg
         if (count($alle) >= self::MAX_EREIGNISSE) throw new Problem('Höchstens ' . self::MAX_EREIGNISSE . ' Einträge.', 422);
         $alle[] = $e;
@@ -268,6 +280,7 @@ final class Zeiten {
             'aushang' => self::mehrzeilig($in['aushang'] ?? '', 'Eigener Aushangtext', 3000),
             'hinweis' => self::text($in['hinweis'] ?? '', 'Zusätzlicher Hinweis', 200), 'homepage' => ($in['homepage'] ?? '') === '1', 'telefon' => ($in['telefon'] ?? '') === '1',
             'google' => ($in['google'] ?? '') === '1', 'personal' => ($in['personal'] ?? '') === '1', 'vertretung' => []];
+        if (array_key_exists('vnotiz', $in)) $e['vnotiz'] = self::text($in['vnotiz'], 'Notiz für die Vertretung', 200);
         // Praxisurlaub für alle: das Modul Personal trägt den Zeitraum bei jeder Person als Urlaub ein (nur ganze Tage, nur Art „Urlaub“).
         if ($e['personal'] && ($art !== 'urlaub' || $e['stunden'] !== '')) throw new Problem('Urlaub bei allen Mitarbeitern eintragen: das geht nur bei der Art „Urlaub“ und ganztägiger Schließung.', 422);
         if ($art === 'sonder' && $e['zeiten'] === '') throw new Problem('Sonderöffnung: bitte die Zeiten eintragen.', 422);
@@ -546,7 +559,13 @@ final class Zeiten {
             ksort($tage);
         }
         $feiertage = ['von' => ($jahr - 1) . '-01-01', 'bis' => ($jahr + self::JAHRE - 1) . '-12-31', 'tage' => array_map(fn($dt, $n) => ['datum' => (string)$dt, 'name' => $n], array_keys($tage), $tage)];
-        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst(), 'feiertage' => $feiertage];
+        // Wir vertreten andere Praxen (für Urlaubs- und Dienstplan im Modul Personal): Zeiträume ab heute mit dem Namen der Praxis.
+        $vertreten = [];
+        foreach ($this->vertretungen() as $v) foreach ($v['zeitraeume'] as $z) {
+            if ($z['bis'] >= $heute && isset($praxen[$v['praxis']])) $vertreten[] = ['von' => $z['von'], 'bis' => $z['bis'], 'praxis' => $praxen[$v['praxis']]['name']];
+        }
+        usort($vertreten, fn($a, $b) => [$a['von'], $a['praxis']] <=> [$b['von'], $b['praxis']]);
+        $d = ['format' => 1, 'praxis' => $praxisName, 'woche' => $woche, 'ereignisse' => $out, 'praxen' => $liste, 'dienste' => $dienste, 'notdienst' => $this->notdienst(), 'feiertage' => $feiertage, 'vertreten' => $vertreten];
         $d['stand'] = substr(hash('sha256', json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)), 0, 32);
         return $d;
     }
@@ -590,5 +609,224 @@ final class Zeiten {
         if ($this->db->setting('zeiten.ausstehend') === '1') return true;
         $v = (string)$this->db->setting('zeiten.verteilt');
         return $v !== '' && !str_ends_with($v, '|' . self::heute());
+    }
+    // ---- Wir vertreten andere Praxen (Zeiträume je Praxis; schließt unsere Praxis nicht) ------------------------------
+
+    public const MAX_VERTRETEN = 30;
+
+    /** @return list<array{id:string, praxis:string, zeitraeume:list<array{von:string,bis:string}>, notiz:string}> nach erstem Beginn */
+    public function vertretungen(): array {
+        $out = [];
+        foreach ($this->lesen('vertreten', []) as $v) {
+            if (!is_array($v) || !is_string($v['id'] ?? null) || !is_string($v['praxis'] ?? null)) continue;
+            $z = array_values(array_filter((array)($v['zeitraeume'] ?? []), fn($x) => is_array($x) && is_string($x['von'] ?? null) && is_string($x['bis'] ?? null)));
+            usort($z, fn($a, $b) => [$a['von'], $a['bis']] <=> [$b['von'], $b['bis']]);
+            if ($z) $out[] = ['id' => $v['id'], 'praxis' => $v['praxis'], 'zeitraeume' => $z, 'notiz' => (string)($v['notiz'] ?? '')];
+        }
+        usort($out, fn($a, $b) => [$a['zeitraeume'][0]['von'], $a['id']] <=> [$b['zeitraeume'][0]['von'], $b['id']]);
+        return $out;
+    }
+
+    public function vertretung(string $id): ?array {
+        foreach ($this->vertretungen() as $v) if ($v['id'] === $id) return $v;
+        return null;
+    }
+
+    /** Eingabe: id, praxis (Kennung aus den Vertretungspraxen), z_von[], z_bis[] (bis leer = ein Tag), notiz. */
+    public function vertretungSpeichern(array $in): string {
+        $id = (string)($in['id'] ?? '');
+        if ($id !== '' && !$this->vertretung($id)) throw new Problem('Eintrag nicht gefunden.', 404);
+        $praxis = (string)($in['praxis'] ?? '');
+        if ($praxis === '' || !$this->praxis($praxis)) throw new Problem('Praxis: bitte aus den Vertretungspraxen wählen.', 422);
+        $z = [];
+        $vv = (array)($in['z_von'] ?? []); $vb = (array)($in['z_bis'] ?? []);
+        foreach ($vv as $i => $a) {
+            if (trim((string)$a) === '') continue;
+            $von = self::datum($a, 'Von');
+            $bis = trim((string)($vb[$i] ?? '')) === '' ? $von : self::datum($vb[$i], 'Bis');
+            if ($bis < $von) throw new Problem('„Bis“ liegt vor „Von“ (' . self::kurz($von) . ').', 422);
+            if ((new \DateTimeImmutable($von))->diff(new \DateTimeImmutable($bis))->days > 120) throw new Problem('Höchstens 120 Tage am Stück.', 422);
+            $z[$von . '|' . $bis] = ['von' => $von, 'bis' => $bis];
+        }
+        if (!$z) throw new Problem('Bitte mindestens einen Zeitraum eintragen.', 422);
+        if (count($z) > self::MAX_ABSCHNITTE) throw new Problem('Höchstens ' . self::MAX_ABSCHNITTE . ' Zeiträume je Eintrag.', 422);
+        ksort($z);
+        $e = ['id' => $id !== '' ? $id : bin2hex(random_bytes(8)), 'praxis' => $praxis, 'zeitraeume' => array_values($z),
+            'notiz' => self::text($in['notiz'] ?? '', 'Notiz', 200)];
+        // Vergangene Einträge fallen nach 60 Tagen heraus (wie Schließungen).
+        $grenze = self::plus(self::heute(), -60);
+        $alle = array_values(array_filter($this->vertretungen(), fn($x) => $x['id'] !== $e['id'] && end($x['zeitraeume'])['bis'] >= $grenze));
+        if (count($alle) >= self::MAX_VERTRETEN) throw new Problem('Höchstens ' . self::MAX_VERTRETEN . ' Einträge „Wir vertreten“.', 422);
+        $alle[] = $e;
+        $this->schreiben('vertreten', $alle);
+        return $e['id'];
+    }
+
+    public function vertretungLoeschen(string $id): void {
+        if (!$this->vertretung($id)) throw new Problem('Eintrag nicht gefunden.', 404);
+        $this->schreiben('vertreten', array_values(array_filter($this->vertretungen(), fn($x) => $x['id'] !== $id)));
+    }
+
+    /** Für welche Praxen wir an einem Tag vertreten. @return list<array{id:string,name:string}> */
+    public function vertretenAm(string $d): array {
+        $out = [];
+        foreach ($this->vertretungen() as $v) foreach ($v['zeitraeume'] as $z) {
+            if ($d >= $z['von'] && $d <= $z['bis'] && ($p = $this->praxis($v['praxis'])) !== null) { $out[$p['id']] = ['id' => $p['id'], 'name' => $p['name']]; break; }
+        }
+        return array_values($out);
+    }
+
+    /** Montag bis Freitag ohne unsere Feiertage: an diesen Tagen zählt eine Vertretung (für „noch x Tage“). */
+    public function werktag(string $d): bool {
+        if ((int)(new \DateTimeImmutable($d))->format('N') > 5) return false;
+        foreach ($this->feiertagsliste((int)substr($d, 0, 4)) as $t) if ($t['aktiv'] && $t['datum'] === $d) return false;
+        return true;
+    }
+
+    /**
+     * Stand ab heute für Startseite und Kalender: Zahl der Praxen mit laufender oder kommender Vertretung, deren Namen,
+     * verbleibende Werktage, ob heute vertreten wird und der nächste bzw. laufende Block (von, bis, Praxen).
+     * @return array{praxen:int, namen:list<string>, tage:int, heute:bool, block:?array{von:string,bis:string,namen:list<string>,tage:int}}
+     */
+    public function vertretenLage(int $voraus = 366): array {
+        $heute = self::heute();
+        $ende = self::plus($heute, $voraus);
+        $namen = []; $tage = [];
+        foreach ($this->vertretungen() as $v) {
+            $p = $this->praxis($v['praxis']);
+            if ($p === null) continue;
+            foreach ($v['zeitraeume'] as $z) {
+                if ($z['bis'] < $heute || $z['von'] > $ende) continue;
+                $namen[$p['id']] = $p['name'];
+                for ($d = max($z['von'], $heute); $d <= min($z['bis'], $ende); $d = self::plus($d, 1)) $tage[$d][$p['id']] = $p['name'];
+            }
+        }
+        ksort($tage);
+        $block = null;
+        foreach ($tage as $d => $ps) {
+            if ($block !== null && $d !== self::plus($block['bis'], 1)) break;   // erster zusammenhängender Block ab dem ersten Tag
+            $block ??= ['von' => $d, 'bis' => $d, 'namen' => [], 'tage' => 0];
+            $block['bis'] = $d;
+            $block['namen'] = array_values(array_unique(array_merge($block['namen'], array_values($ps))));
+            if ($this->werktag($d)) $block['tage']++;
+        }
+        $werk = count(array_filter(array_keys($tage), fn($d) => $this->werktag((string)$d)));
+        $n = array_values($namen);
+        sort($n, SORT_NATURAL | SORT_FLAG_CASE);
+        return ['praxen' => count($namen), 'namen' => $n, 'tage' => $werk, 'heute' => isset($tage[$heute]), 'block' => $block];
+    }
+
+    // ---- Vertretungsanfrage für unsere Urlaube: Stand je Praxis und Antwort in den Urlaub übernehmen ------------------
+
+    public const ANFRAGE_STAND = ['offen' => 'Anfrage offen', 'ganz' => 'Zugesagt', 'teil' => 'Teilweise zugesagt', 'nein' => 'Nicht möglich'];
+    public const ANFRAGE_WEGE = ['mail' => 'E-Mail', 'fax' => 'Fax', 'hand' => 'von Hand'];
+
+    /** Tage eines Urlaubs, an denen unsere Praxis sonst geöffnet hätte (ohne Feiertage und andere Schließungen). @return list<string> */
+    public function praxistageIn(array $e): array {
+        $out = [];
+        for ($d = $e['von']; $d <= $e['bis']; $d = self::plus($d, 1)) if ($this->offenAm($d, $e['id'])) $out[] = $d;
+        return $out;
+    }
+
+    /** Anfragen und Antworten am Urlaub: Liste je Praxis (praxis, stand, tage, notiz, weg, gefragt, antwort). */
+    public static function anfragen(array $e): array {
+        return array_values(array_filter((array)($e['anfragen'] ?? []), fn($a) => is_array($a) && is_string($a['praxis'] ?? null) && isset(self::ANFRAGE_STAND[$a['stand'] ?? ''])));
+    }
+
+    /** Vertretung abgedeckt: Praxistage des Urlaubs mit mindestens einer Vertretung. @return array{tage:int, von:int} */
+    public function abgedeckt(array $e): array {
+        $tage = $this->praxistageIn($e);
+        $mit = 0;
+        foreach ($tage as $d) foreach ($e['vertretung'] as $v) if ($d >= $v['von'] && $d <= $v['bis'] && $v['praxen']) { $mit++; break; }
+        return ['tage' => $mit, 'von' => count($tage)];
+    }
+
+    private function ereignisErsetzen(array $e): void {
+        $this->schreiben('ereignisse', array_values(array_merge(array_filter($this->ereignisse(), fn($x) => $x['id'] !== $e['id']), [$e])));
+    }
+
+    /** Notiz für die vertretenden Praxen (geht mit der Anfrage mit). */
+    public function vertretungsNotiz(string $eid, string $notiz): void {
+        $e = $this->ereignis($eid) ?? throw new Problem('Eintrag nicht gefunden.', 404);
+        $e['vnotiz'] = self::text($notiz, 'Notiz für die Vertretung', 200);
+        $this->ereignisErsetzen($e);
+    }
+
+    /** Anfrage an eine Praxis vermerken (Stand „offen“; eine frühere Antwort bleibt, bis eine neue kommt). */
+    public function anfrageMerken(string $eid, string $praxis, string $weg): void {
+        $e = $this->ereignis($eid) ?? throw new Problem('Eintrag nicht gefunden.', 404);
+        if (!in_array($e['art'], self::SCHLIESSUNGEN, true)) throw new Problem('Vertretung anfragen geht nur bei Schließungen.', 422);
+        if (!$this->praxis($praxis)) throw new Problem('Praxis nicht gefunden.', 422);
+        if (!isset(self::ANFRAGE_WEGE[$weg])) throw new Problem('Weg unbekannt.', 422);
+        $liste = self::anfragen($e);
+        $da = false;
+        foreach ($liste as &$a) if ($a['praxis'] === $praxis) {
+            $da = true;
+            $a['weg'] = $weg; $a['gefragt'] = time();
+            if ($a['stand'] === 'nein') $a['stand'] = 'offen';
+        }
+        unset($a);
+        if (!$da) $liste[] = ['praxis' => $praxis, 'stand' => 'offen', 'tage' => [], 'notiz' => '', 'weg' => $weg, 'gefragt' => time(), 'antwort' => 0];
+        $e['anfragen'] = $liste;
+        $this->ereignisErsetzen($e);
+    }
+
+    /**
+     * Antwort einer Praxis in den Urlaub übernehmen: „ganz“ = der ganze Zeitraum, „teil“ = nur diese Tage (aus den Praxistagen des Urlaubs,
+     * aufeinanderfolgende Tage – auch über Wochenende und Feiertage hinweg – werden ein Zeitraum), „nein“ = diese Praxis vertritt nicht.
+     * Die Vertretung der Praxis im Urlaub wird dabei ersetzt; andere Praxen bleiben unverändert.
+     */
+    public function antwortEintragen(string $eid, string $praxis, string $stand, array $tage, string $notiz, string $weg): array {
+        $e = $this->ereignis($eid) ?? throw new Problem('Eintrag nicht gefunden.', 404);
+        if (!in_array($e['art'], self::SCHLIESSUNGEN, true)) throw new Problem('Vertretung gibt es nur bei Schließungen.', 422);
+        if (!$this->praxis($praxis)) throw new Problem('Praxis nicht gefunden.', 422);
+        if (!in_array($stand, ['ganz', 'teil', 'nein'], true)) throw new Problem('Antwort: bitte „ganz“, „teilweise“ oder „nicht möglich“ wählen.', 422);
+        if (!isset(self::ANFRAGE_WEGE[$weg])) throw new Problem('Weg unbekannt.', 422);
+        $moeglich = $this->praxistageIn($e);
+        $gewaehlt = [];
+        if ($stand === 'ganz') $gewaehlt = $moeglich;
+        elseif ($stand === 'teil') {
+            foreach ($tage as $d) {
+                $d = self::datum($d, 'Tag');
+                if (!in_array($d, $moeglich, true)) throw new Problem('Tag ' . self::kurz($d) . ' gehört nicht zum Urlaub.', 422);
+                $gewaehlt[$d] = $d;
+            }
+            sort($gewaehlt);
+            $gewaehlt = array_values($gewaehlt);
+            if (!$gewaehlt) throw new Problem('Teilweise: bitte mindestens einen Tag wählen.', 422);
+            if ($gewaehlt === $moeglich) $stand = 'ganz';
+        }
+        // Zeiträume der Praxis: ganz = ganzer Urlaub; teil = zusammenhängende Praxistage (Lücken ohne Praxistag gehören dazu).
+        $neu = [];
+        if ($stand === 'ganz') $neu[] = ['von' => $e['von'], 'bis' => $e['bis']];
+        elseif ($stand === 'teil') {
+            $index = array_flip($moeglich);
+            foreach ($gewaehlt as $d) {
+                $letzter = $neu ? count($neu) - 1 : -1;
+                if ($letzter >= 0 && $index[$d] === $index[$neu[$letzter]['bis']] + 1) $neu[$letzter]['bis'] = $d;
+                else $neu[] = ['von' => $d, 'bis' => $d];
+            }
+        }
+        $abschnitte = [];
+        foreach ($e['vertretung'] as $v) {
+            $v['praxen'] = array_values(array_filter($v['praxen'], fn($p) => $p !== $praxis));
+            if ($v['praxen']) $abschnitte[$v['von'] . '|' . $v['bis']] = $v;
+        }
+        foreach ($neu as $z) {
+            $k = $z['von'] . '|' . $z['bis'];
+            $abschnitte[$k] ??= ['von' => $z['von'], 'bis' => $z['bis'], 'praxen' => []];
+            $abschnitte[$k]['praxen'][] = $praxis;
+        }
+        if (count($abschnitte) > self::MAX_ABSCHNITTE) throw new Problem('Höchstens ' . self::MAX_ABSCHNITTE . ' Vertretungszeiträume je Urlaub – bitte im Urlaub von Hand zusammenfassen.', 422);
+        ksort($abschnitte);
+        $e['vertretung'] = array_values($abschnitte);
+        $liste = array_values(array_filter(self::anfragen($e), fn($a) => $a['praxis'] !== $praxis));
+        $alt = null;
+        foreach (self::anfragen($e) as $a) if ($a['praxis'] === $praxis) $alt = $a;
+        $liste[] = ['praxis' => $praxis, 'stand' => $stand, 'tage' => $stand === 'teil' ? $gewaehlt : [], 'notiz' => self::text($notiz, 'Notiz', 300),
+            'weg' => $weg, 'gefragt' => (int)($alt['gefragt'] ?? 0), 'antwort' => time()];
+        $e['anfragen'] = $liste;
+        $this->ereignisErsetzen($e);
+        return $e;
     }
 }

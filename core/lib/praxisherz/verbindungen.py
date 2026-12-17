@@ -390,7 +390,7 @@ def test_sms_send(c: dict | None, to: str) -> str:
 
 ZEITEN_MAX = 60_000
 # Felder des Pakets aus Zeiten::paket (PHP) – gleich halten, sonst wird jedes Paket abgelehnt (Test test_felder_wie_php).
-ZEITEN_FELDER = {'format', 'stand', 'praxis', 'woche', 'ereignisse', 'praxen', 'dienste', 'notdienst', 'notruf', 'feiertage'}
+ZEITEN_FELDER = {'format', 'stand', 'praxis', 'woche', 'ereignisse', 'praxen', 'dienste', 'notdienst', 'notruf', 'feiertage', 'vertreten'}
 
 
 def set_zeiten(config: dict, d: dict) -> None:
