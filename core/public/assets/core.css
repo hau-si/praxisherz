@@ -951,7 +951,18 @@ p.leerstand svg.ico { width: 22px; height: 22px; color: var(--grau-8); }
 .karte-box svg.ico { flex: 0 0 34px; width: 34px; height: 34px; color: var(--teal); }
 .karte-box p { margin: 4px 0; }
 .tabelle-rahmen { position: relative; overflow-x: auto; }
-.karten-pcs select, .karten-pcs input[type=number] { margin: 0; width: auto; min-width: 7rem; max-width: 10rem; }
+.karten-pcs select, .karten-pcs input[type=number] { margin: 0; width: auto; min-width: 0; max-width: 8rem; padding-top: 4px; padding-bottom: 4px; font-size: 14px; }
+.karten-pcs input[type=number] { width: 5.5rem; }
+.karten-pcs td { vertical-align: middle; padding-top: 6px; padding-bottom: 6px; }
+.karten-pcs th { white-space: nowrap; }
+.karten-pcs label.check { margin: 0; white-space: nowrap; }
+.karten-pc-fuss { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.karten-pc-fuss form { margin: 0; }
+.karten-pc-fuss .ib { width: 28px; height: 28px; }
+.karten-gilt { display: block; max-width: 15rem; font-size: 13px; color: var(--grau-9); }
+/* Ein Speichern-Knopf für alle PCs, bleibt beim Blättern unten am Bildschirm sichtbar */
+.card:has(.karten-pcs-block) { overflow: visible; }
+.karten-speichern { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 10px 0; background: var(--weiss); border-top: 1px solid var(--grau-4); }
 
 /* Farbe der Person (Entwurf B, 05.12.2026): Kopf der Seitenleiste und Avatar in der selbst gewählten Farbe – man sieht sofort, wer angemeldet ist. */
 .pf-1 { --pf: var(--person-1); } .pf-2 { --pf: var(--person-2); } .pf-3 { --pf: var(--person-3); } .pf-4 { --pf: var(--person-4); } .pf-5 { --pf: var(--person-5); }

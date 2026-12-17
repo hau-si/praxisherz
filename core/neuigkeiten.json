@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.366",
+    "punkte": [
+      {
+        "titel": "PCs der Kartenanmeldung auf einmal speichern",
+        "text": "Die Tabelle der PCs unter Sicherheit → Anmeldung mit Mitarbeiterkarte hat jetzt einen Knopf „Alle PCs speichern“, der beim Blättern unten sichtbar bleibt. Die Tabelle passt ohne seitliches Blättern ins Fenster.",
+        "link": "/verwaltung/sicherheit?bereich=karte#karten-leser",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.365",
     "punkte": [
       {

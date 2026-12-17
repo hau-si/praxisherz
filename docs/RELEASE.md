@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.366
+
+- **PCs der Kartenanmeldung mit einem Speichern-Knopf** (Wunsch des Nutzers 17.12.2026: unübersichtlich, Speichern nur einzeln je Zeile und
+  nur mit Blättern erreichbar): Die Tabelle unter Einrichtung → Sicherheit → Anmeldung mit Mitarbeiterkarte ist ein Formular für alle PCs
+  (Aktion `platz-regeln`, Felder `<feld>_<platz>`, Kennzeichen `pc_<platz>`; fehlender Haken = aus). „Alle PCs speichern“ steht unter der Tabelle
+  und bleibt beim Blättern unten am Bildschirm sichtbar (`.karten-speichern`, sticky). Spalten schmaler: „Verbunden“ und „Gilt“ stehen jetzt klein
+  unter dem Namen des PCs (`KartenSeite::gilt`), damit die Tabelle ohne seitliches Blättern ins Fenster passt. Die Aktion `platz-regel` für einen
+  PC bleibt.
+- Test `tests/php/karten.php`. Nur in Chromium mit erfundenen PCs angesehen, nicht auf der VM.
+
 ## 0.22.0-beta.365
 
 - **Mehr Befundzeilen auch für den Fragebogen** (Wunsch des Nutzers 17.12.2026): In der GDT-Gerätedatei steht „Anzahl der Zeilen“

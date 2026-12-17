@@ -1337,6 +1337,19 @@ final class Web {
                     $this->audit->write($admin, 'karten-pc-einstellung', (string)$p['name']);
                     $this->flash('Gespeichert für „' . $p['name'] . '“. Gilt ab dem nächsten Auflegen einer Karte.');
                     break;
+                case 'platz-regeln':
+                    // Alle PCs der Tabelle auf einmal; nur Zeilen, die im Formular standen (Kennzeichen pc_<id>)
+                    $neu = 0;
+                    foreach ($this->ap()->liste() as $p) {
+                        $id = (string)$p['id'];
+                        if ($r->field('pc_' . $id) !== '1') continue;
+                        $k->platzSpeichern($id, $r->field('sperren_' . $id, 5), $r->field('verzoegerung_' . $id, 6), $r->field('schutz_' . $id, 5), $r->field('aussehen_' . $id, 3),
+                            $r->field('knoepfe_' . $id) === '1', $r->field('t2med_' . $id) === '1', $r->field('t2med_vorn_' . $id) === '1');
+                        $neu++;
+                    }
+                    $this->audit->write($admin, 'karten-pc-einstellung', $neu . ' PCs');
+                    $this->flash('Gespeichert für ' . $neu . ($neu === 1 ? ' PC' : ' PCs') . '. Gilt ab dem nächsten Auflegen einer Karte.');
+                    break;
                 case 'browser-verbinden':
                     $p = $this->ap()->holen($r->field('platz', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
                     $res = $res->with('Set-Cookie', Karten::cookie($k->browserVerbinden($p['id'])));

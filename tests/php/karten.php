@@ -433,7 +433,7 @@ function test_sichtschutz(): void {
     // je PC anderes Aussehen
     $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '', 'schutz' => '', 'aussehen' => 'c']);
     $seite = $admin->get('/verwaltung/sicherheit?bereich=karte')->body;
-    check(str_contains($seite, 'Sichtschutz (Praxisfarbe), sperrt nach 300 s') && str_contains($seite, 'name="schutz"') && str_contains($seite, 'name="aussehen"'), 'Seite zeigt Sichtschutz je PC');
+    check(str_contains($seite, 'Sichtschutz Farbe · sperrt nach 300 s') && str_contains($seite, 'name="schutz_' . $platz['id'] . '"') && str_contains($seite, 'name="aussehen_' . $platz['id'] . '"'), 'Seite zeigt Sichtschutz je PC');
     k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
     $a = k_auflegen($admin, $platz['token'], $karte);
     check($a['schutz']['aussehen'] === 'c' && $a['schutz']['marke'] !== $marke, 'Aussehen je PC, neue Marke je Karte');
@@ -446,7 +446,7 @@ function test_sichtschutz(): void {
     $a = k_auflegen($admin, $platz['token'], $karte);
     check(($a['schutz']['knoepfe'] ?? null) === true, 'Schaltflächen je PC eingeschaltet');
     $seite = $admin->get('/verwaltung/sicherheit?bereich=karte')->body;
-    check(str_contains($seite, 'mit Abmelden und Herunterfahren') && preg_match('/name="knoepfe" value="1"[^>]* checked/', $seite) === 1, 'Seite zeigt die Schaltflächen als eingeschaltet');
+    check(str_contains($seite, 'Sichtschutz Farbe + Knöpfe') && preg_match('/name="knoepfe_' . $platz['id'] . '" value="1"[^>]* checked/', $seite) === 1, 'Seite zeigt die Schaltflächen als eingeschaltet');
     $marke = $a['schutz']['marke'];
     k_agent($admin, '/agent/karte', ['ereignis' => 'entfernt'], $platz['token']);
 
@@ -596,7 +596,18 @@ function test_t2med_anmeldung(): void {
     $admin->post('/verwaltung/karten', ['aktion' => 'platz-regel', 'platz' => $platz['id'], 'sperren' => '', 'verzoegerung' => '', 't2med' => '1', 't2med_vorn' => '1']);
     $a = $auf();
     check(($a['t2med']['vorn'] ?? null) === true, 'Nach vorn holen eingeschaltet');
-    check(str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'name="t2med_vorn" value="1" form="pr-' . $platz['id'] . '" checked'), 'Haken auf der Seite');
+    $seite = $admin->get('/verwaltung/sicherheit?bereich=karte')->body;
+    check(str_contains($seite, 'name="t2med_vorn_' . $platz['id'] . '" value="1" form="pc-regeln" checked'), 'Haken auf der Seite');
+    // Ein Formular und ein Speichern-Knopf für alle PCs (kein Knopf je Zeile)
+    check(substr_count($seite, 'id="pc-regeln"') === 1 && substr_count($seite, 'Alle PCs speichern') === 1 && !str_contains($seite, 'class="small secondary" form="pr-'), 'Ein Speichern für alle PCs');
+    // Alles auf einmal speichern: nur Zeilen mit Kennzeichen werden geändert, fehlende Haken = aus
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regeln', 'pc_' . $platz['id'] => '1', 'sperren_' . $platz['id'] => 'nein', 'verzoegerung_' . $platz['id'] => '',
+        'schutz_' . $platz['id'] => '', 'aussehen_' . $platz['id'] => '', 't2med_' . $platz['id'] => '1']);
+    $a = $auf();
+    check(isset($a['t2med']) && ($a['t2med']['vorn'] ?? null) === false && (json_decode((string)$env->db->setting('karte.platz.' . $platz['id']), true)['sperren'] ?? '') === 'nein', 'Sammelspeichern: Werte übernommen');
+    check(str_contains($admin->get('/verwaltung/sicherheit?bereich=karte')->body, 'Gespeichert für 1 PC.'), 'Meldung nach Sammelspeichern');
+    $admin->post('/verwaltung/karten', ['aktion' => 'platz-regeln', 'pc_' . $platz['id'] => '1', 'sperren_' . $platz['id'] => '', 'verzoegerung_' . $platz['id'] => '',
+        'schutz_' . $platz['id'] => '', 'aussehen_' . $platz['id'] => '', 't2med_' . $platz['id'] => '1', 't2med_vorn_' . $platz['id'] => '1']);
     $log = (string)file_get_contents($env->dir . '/audit.log');
     check(str_contains($log, 'T2med-Anmeldung freigegeben') && !str_contains($log, 'T2-Geheim-42') && !str_contains($log, 'cbeispiel'), 'Protokoll ohne Geheimnisse');
 
