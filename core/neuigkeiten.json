@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.365",
+    "punkte": [
+      {
+        "titel": "Fragebogen-Ergebnisse per GDT vollständig",
+        "text": "Auch die GDT-Gerätedateien für Fragebogen und Scores lassen jetzt bis zu 99 Befundzeilen zu (bisher 5). Bitte die Gerätedateien unter Einrichtung → T2med → Zugang je Modul neu herunterladen und in T2med neu importieren.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.364",
     "punkte": [
       {
