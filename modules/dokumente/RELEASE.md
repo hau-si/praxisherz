@@ -1,5 +1,13 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.37
+
+- **Suche links filtert beim Tippen** (Meldung des Nutzers 17.12.2026: „die Suche ging nicht“): Das Suchfeld suchte erst nach Enter; beim Tippen passierte
+  nichts, anders als in den Listen der anderen Module. Jetzt blendet die Liste beim Tippen im Browser alles aus, was nicht passt (Patient, Geburtsdatum,
+  Patientennummer, Titel, Absender; ä = a), zusammen mit den Chips. Enter sucht wie bisher auf dem Server auch im Text aller Dokumente in Offen, Beim Arzt
+  und Erledigt; passt beim Tippen nichts, steht dieser Hinweis unter der Liste. Gilt auch unter „Zu vidieren“. Ob das die Ursache beim Nutzer war, ist nicht
+  bestätigt. Nur in der Vorschau (Chromium) und mit Tests geprüft.
+
 ## 0.1.0-beta.36
 
 - **KIM und E-Mail: unvollständig übernommene Nachrichten werden nie gelöscht** (Frage und Auftrag des Nutzers 17.12.2026 „Lücke schließen“): Hat eine

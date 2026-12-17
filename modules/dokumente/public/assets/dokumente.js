@@ -6,37 +6,46 @@
     if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(text, !!ok, bei || null);
   };
 
-  // Chips: nur im Browser filtern (die Suche fragt den Server, weil sie auch den Text der Dokumente durchsucht).
+  // Liste filtern, im Browser: Chips (Dringend, Eingänge, Ohne Patient) und das Suchfeld beim Tippen (Patient, Absender, Titel). Enter schickt die
+  // Suche an den Server, der auch den Text aller Dokumente durchsucht (Offen, Beim Arzt, Erledigt).
   var chips = document.querySelector('[data-dk-chips]');
+  var suchfeld = document.querySelector('.dk .vg-spalte input[type="search"][data-dk-q]');
+  var wahl = {};
   if (chips) {
-    var wahl = {};
     try { wahl = JSON.parse(sessionStorage.getItem('dk-chips') || '{}') || {}; } catch (e) { wahl = {}; }
-    var filtern = function () {
-      var sichtbar = 0, zeilen = document.querySelectorAll('.dk-zeile');
-      Array.prototype.forEach.call(zeilen, function (z) {
-        // Eingänge: gewählte Chips gelten zusammen (Fax oder Scan oder KIM/E-Mail); keiner gewählt = alle.
-        var q = z.dataset.quelle;
-        var ok = (!wahl.dringend || z.dataset.dringend === '1') && (!wahl.ohne || z.dataset.ohne === '1')
-          && ((!wahl.fax && !wahl.scan && !wahl.post) || (wahl.fax && q === 'fax') || (wahl.scan && q === 'scan') || (wahl.post && (q === 'kim' || q === 'email')));
-        z.hidden = !ok;
-        if (ok) sichtbar++;
-      });
-      var keine = document.querySelector('[data-dk-keine]');
-      if (keine) keine.hidden = sichtbar > 0 || zeilen.length === 0;
-      Array.prototype.forEach.call(chips.querySelectorAll('[data-dk-chip]'), function (c) {
-        c.classList.toggle('on', !!wahl[c.dataset.dkChip]);
-        c.setAttribute('aria-pressed', wahl[c.dataset.dkChip] ? 'true' : 'false');
-      });
-    };
-    chips.addEventListener('click', function (e) {
-      var c = e.target.closest('[data-dk-chip]');
-      if (!c) return;
-      wahl[c.dataset.dkChip] = !wahl[c.dataset.dkChip];
-      try { sessionStorage.setItem('dk-chips', JSON.stringify(wahl)); } catch (e2) { /* ohne Speicher gilt die Wahl nur bis zum Neuladen */ }
-      filtern();
-    });
-    filtern();
   }
+  var grund = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  var filtern = function () {
+    // Was der Server schon gesucht hat, nicht noch einmal im Browser filtern (dort zählt auch der Text der Dokumente).
+    var text = suchfeld && suchfeld.value.trim() !== suchfeld.dataset.dkQ.trim() ? grund(suchfeld.value).split(/\s+/).filter(Boolean) : [];
+    var sichtbar = 0, zeilen = document.querySelectorAll('.dk-zeile[data-id]');
+    Array.prototype.forEach.call(zeilen, function (z) {
+      // Eingänge: gewählte Chips gelten zusammen (Fax oder Scan oder KIM/E-Mail); keiner gewählt = alle.
+      var q = z.dataset.quelle, hier = grund(z.dataset.suche);
+      var ok = (!wahl.dringend || z.dataset.dringend === '1') && (!wahl.ohne || z.dataset.ohne === '1')
+        && ((!wahl.fax && !wahl.scan && !wahl.post) || (wahl.fax && q === 'fax') || (wahl.scan && q === 'scan') || (wahl.post && (q === 'kim' || q === 'email')))
+        && text.every(function (w) { return hier.indexOf(w) >= 0; });
+      z.hidden = !ok;
+      if (ok) sichtbar++;
+    });
+    var keine = document.querySelector('[data-dk-keine]');
+    if (keine) keine.hidden = sichtbar > 0 || zeilen.length === 0;
+    var enter = document.querySelector('[data-dk-enter]');
+    if (enter) enter.hidden = text.length === 0;
+    if (chips) Array.prototype.forEach.call(chips.querySelectorAll('[data-dk-chip]'), function (c) {
+      c.classList.toggle('on', !!wahl[c.dataset.dkChip]);
+      c.setAttribute('aria-pressed', wahl[c.dataset.dkChip] ? 'true' : 'false');
+    });
+  };
+  if (chips) chips.addEventListener('click', function (e) {
+    var c = e.target.closest('[data-dk-chip]');
+    if (!c) return;
+    wahl[c.dataset.dkChip] = !wahl[c.dataset.dkChip];
+    try { sessionStorage.setItem('dk-chips', JSON.stringify(wahl)); } catch (e2) { /* ohne Speicher gilt die Wahl nur bis zum Neuladen */ }
+    filtern();
+  });
+  if (suchfeld) suchfeld.addEventListener('input', filtern);
+  if (chips || suchfeld) filtern();
 
   // Filter unter dem Suchfeld: Die Auswahl gilt sofort.
   document.addEventListener('change', function (e) {
