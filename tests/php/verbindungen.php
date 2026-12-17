@@ -376,6 +376,12 @@ function test_ki_anbieter(): void {
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => ' Praxis-KI ', 'art' => 'lokal', 'url' => 'http://192.0.2.21:8000/v1', 'modell' => 'modell-a', 'schluessel' => ' geheim-beispiel ']);
     $a = req_v($env);
     check($r->status === 303 && $a['action'] === 'ki' && $a['daten']['name'] === 'Praxis-KI' && $a['daten']['schluessel'] === 'geheim-beispiel' && $a['daten']['datenschutz'] === false && $a['wer']['login'] !== '', 'KI: Speicher-Anfrage falsch: ' . json_encode($a));
+    check(str_contains($seite, 'name="zeiten" value="praxis"') && str_contains($seite, 'name="vorlauf"') && str_contains($seite, 'name="wol"'), 'Felder „Nur zu den Praxiszeiten“ fehlen');
+    // Eigener Server nur zu den Praxiszeiten (17.12.2026): Felder gehen an ki.py, ohne Wahl nicht
+    check(!isset($a['daten']['zeiten']), 'zeiten ohne Wahl gesetzt');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'Keller', 'art' => 'lokal', 'url' => 'http://192.0.2.21:8000/v1', 'modell' => 'modell-a', 'zeiten' => 'praxis', 'vorlauf' => '45', 'wol' => 'AA:BB:CC:DD:EE:01']);
+    $a = req_v($env);
+    check(($a['daten']['zeiten'] ?? '') === 'praxis' && $a['daten']['vorlauf'] === '45' && $a['daten']['wol'] === 'AA:BB:CC:DD:EE:01', 'KI: Praxiszeiten nicht übergeben: ' . json_encode($a));
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'id' => '0a0a0a0a', 'name' => 'Extern', 'art' => 'openai', 'modell' => 'gpt-4.1', 'datenschutz' => '1']);
     $a = req_v($env);
     check($a['daten']['id'] === '0a0a0a0a' && $a['daten']['datenschutz'] === true && $a['daten']['schluessel'] === '', 'KI: Bestätigung wird nicht übergeben');

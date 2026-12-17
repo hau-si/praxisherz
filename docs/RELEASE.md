@@ -1,5 +1,19 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.352
+
+- **Eigener KI-Server nur zu den Praxiszeiten** (Wunsch des Nutzers 17.12.2026: „KI-Rechner nur während Praxisöffnungszeiten, dann Abarbeitung halbe Stunde vor
+  Praxisöffnung“, „einstellbar wie lange vor Praxisbeginn“): Beim Anbieter der Art „Eigener oder anderer Server“ unter Einrichtung → Verbindungen → KI-Anbieter
+  „Wann läuft der eigene Server?“ = Immer | Nur zu den Praxiszeiten, dazu „Arbeit beginnt so viele Minuten vor Praxisbeginn“ (0–240, Vorgabe 30) und freiwillig
+  eine MAC-Adresse zum Wecken. Neues `core/lib/praxisherz/ki_zeiten.py`: Wachfenster je Tag = erster Beginn der Sprechzeiten minus Vorlauf bis letztes Ende
+  (Mittagspause eingeschlossen; Sonderöffnung, Feiertage und ganztägige Schließungen aus Praxis → Öffnungszeiten). Außerhalb antwortet der KI-Dienst sofort mit
+  einer Meldung mit „beschäftigt“ und der nächsten Startzeit – Telefon und Dokumente versuchen es dann später erneut, ohne Fehlversuch (wie bisher bei voller KI);
+  eilige Aufträge (Gespräch am Telefon) scheitern dann gleich, das Telefon nimmt das Tastenmenü. Mit MAC schickt der Dienst zu Beginn des Fensters ein
+  Wake-on-LAN-Paket (Broadcast, Port 9) und, solange der Server im Fenster nicht antwortet, alle 10 Minuten erneut. Ohne gespeicherte Öffnungszeiten gilt der
+  Server immer als wach. `ki.json` bekommt die Öffnungszeiten (`fuer_dienst(…, zeiten)`), Module erfahren MAC und Zeiten nicht. Ausschalten nach Praxisende
+  macht der Rechner selbst. Tests `tests/core/test_ki_zeiten.py`, `test_ablage.Ki.test_nur_praxiszeiten`, `tests/php/verbindungen.php`.
+  **Nicht mit echtem Rechner geprüft** (Wake-on-LAN aus der VM: Netzwerkbrücke nötig, Broadcast muss die VM verlassen dürfen).
+
 ## 0.22.0-beta.351
 
 - **Fertige VM: Anmeldebildschirm aufgeräumt** (Meldung des Nutzers 17.12.2026 mit Bild aus Synology VMM: Zeilen umgebrochen, `[ OK ]`-Meldungen unter dem

@@ -649,7 +649,7 @@ def distribute(config: dict) -> list[str]:
            'ph-nachrichten' if _group_exists('ph-nachrichten') else None)
     # Zugänge für den KI-Dienst (nur ph-ki liest sie), Reihenfolge und die Liste der Module, deren Ausgang er abarbeitet.
     g = grenzen_mod.normal(config.get('grenzen'))
-    _write(ETC / 'ki.json', {**ki_dienst.fuer_dienst(config.get('ki'), fragen), 'grenze': g['ki']}, 0o640, 'ph-ki' if _group_exists('ph-ki') else None)
+    _write(ETC / 'ki.json', {**ki_dienst.fuer_dienst(config.get('ki'), fragen, config.get('zeiten')), 'grenze': g['ki']}, 0o640, 'ph-ki' if _group_exists('ph-ki') else None)
     geraet_verteilen(config)
     return notes
 

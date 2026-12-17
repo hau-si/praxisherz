@@ -63,7 +63,8 @@ final class KiSeite {
             $extern = (bool)($a['extern'] ?? true);
             $fehler = $stand[$id] ?? null;
             $o .= '<details class="fold"' . ($fehler ? ' open' : '') . '><summary><h3>' . V::h((string)($a['name'] ?? '')) . ' '
-                . ($extern ? '<span class="tag warn">extern</span>' : '<span class="tag ok">im Praxisnetz</span>') . '</h3></summary>'
+                . ($extern ? '<span class="tag warn">extern</span>' : '<span class="tag ok">im Praxisnetz</span>')
+                . (($a['zeiten'] ?? '') === 'praxis' ? ' <span class="tag">nur Praxiszeiten, ab ' . (int)($a['vorlauf'] ?? 30) . ' Min. vorher</span>' : '') . '</h3></summary>'
                 . ($fehler ? '<p class="error">Anfragen der Module scheitern' . ($fehler['seit'] ? ' (seit ' . V::h(V::date($fehler['seit'])) . ')' : '') . ': ' . V::h($fehler['meldung']) . '</p>' : '')
                 . self::formular($a, $hidden)
                 . (is_array($a['bestaetigt'] ?? null) ? '<p class="muted">Datenschutz-Hinweise bestätigt von ' . V::h((string)($a['bestaetigt']['name'] ?? '')) . ' am '
@@ -111,6 +112,19 @@ final class KiSeite {
         return $d;
     }
 
+    /** Nur bei eigenem Server: läuft er nur zu den Praxiszeiten, wartet die Arbeit bis kurz vor Praxisbeginn (Wunsch des Nutzers 17.12.2026). */
+    private static function zeitenFelder(array $a): string {
+        $praxis = ($a['zeiten'] ?? '') === 'praxis';
+        return '<fieldset class="ki-zeiten"><legend>Wann läuft der eigene Server?</legend>'
+            . '<label class="check"><input type="radio" name="zeiten" value=""' . ($praxis ? '' : ' checked') . '> Immer</label>'
+            . '<label class="check"><input type="radio" name="zeiten" value="praxis"' . ($praxis ? ' checked' : '') . '> Nur zu den Praxiszeiten (Praxis → Öffnungszeiten)</label>'
+            . V::input('vorlauf', 'Arbeit beginnt so viele Minuten vor Praxisbeginn (0 bis 240)', 'number', (string)(int)($a['vorlauf'] ?? 30), 'min="0" max="240"')
+            . V::input('wol', 'MAC-Adresse zum Wecken (Wake-on-LAN, freiwillig)', 'text', (string)($a['wol'] ?? ''), 'maxlength="20" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off"')
+            . '<p class="hint">Außerhalb dieser Zeit warten Anrufe und Dokumente, bis der Server wieder läuft; Gespräche mit der KI am Telefon gibt es dann nicht. '
+            . 'Mit MAC-Adresse schaltet Praxisherz den Rechner zur eingestellten Zeit ein (im BIOS und in der Netzwerkkarte „Wake-on-LAN“ einschalten). '
+            . 'Ohne MAC-Adresse muss der Rechner bis dahin von selbst laufen. Ausschalten nach Praxisende macht der Rechner selbst.</p></fieldset>';
+    }
+
     private static function formular(array $a, callable $hidden): string {
         $neu = !$a;
         $art = (string)($a['art'] ?? 'lokal');
@@ -131,6 +145,7 @@ final class KiSeite {
             . '. STACKIT wandelt keine Aufnahmen um – dafür Whisper in der Praxis oder einen zweiten Anbieter nehmen. '
             . 'Bei noirdoc tragen Sie die Modelle selbst ein, so wie sie in der Modellübersicht von noirdoc stehen; nehmen Sie nur Modelle, bei denen noirdoc '
             . 'die Verschwiegenheit nach § 203 StGB und einen Ort in der EU ausweist (gilt dort je Modell, nicht für alle).</p>'
+            . self::zeitenFelder($a)
             . V::input('plaetze', 'Gleichzeitige Anfragen (1 bis 8)', 'number', (string)max(1, (int)($a['plaetze'] ?? 1)), 'min="1" max="8" required title="Ein eigener KI-Server schafft meist nur eine Anfrage auf einmal, mit genug Grafikspeicher auch zwei; externe Dienste mehrere. So viele Gespräche kann die KI am Telefon auch gleichzeitig führen."')
             . V::input('schluessel', 'API-Schlüssel', 'password', '', 'autocomplete="new-password" placeholder="' . ($gesetzt ? 'gespeichert – leer lassen für unverändert' : 'bei eigenem Server oft nicht nötig') . '"')
             . '<p class="hint">Bei IONOS hier den Token-Wert (das lange Geheimnis) eintragen, nicht die Token-ID; bei STACKIT den Auth-Token von AI Model Serving aus dem STACKIT-Portal; bei noirdoc den Schlüssel, der mit „px-“ beginnt.</p>'
