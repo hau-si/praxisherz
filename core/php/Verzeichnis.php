@@ -55,6 +55,36 @@ final class Verzeichnis {
         return ['ortsvorwahl' => preg_match('/^0[1-9][0-9]{1,5}$/D', $vw) ? $vw : ''];
     }
 
+    /**
+     * Regeln für das erneute Einlesen der Liste aus T2med (Einstellungen, nur Admin): abweichend = Vorwahl für Patienten, die hier von Hand
+     * geändert wurden und in T2med anders sind (fragen = jedes Mal wählen); fehlende = Patienten, die in der neuen Liste fehlen;
+     * kontakt = E-Mail-Adressen, die in Praxisherz eingetragen wurden (von Hand, Fragebogen, Signatur …): eigen = bleiben, T2med füllt
+     * nur Lücken; t2med = eine Adresse aus T2med ersetzt sie. Eine leere Adresse in T2med löscht nie eine in Praxisherz eingetragene.
+     */
+    public const REGELN = [
+        'abweichend' => ['fragen' => 'Jedes Mal fragen', 't2med' => 'T2med übernehmen', 'hand' => 'Meine Fassung behalten', 'beide' => 'Zusammenführen'],
+        'fehlende' => ['behalten' => 'Im Verzeichnis behalten', 'entfernen' => 'Aus dem Verzeichnis entfernen'],
+        'kontakt' => ['eigen' => 'In Praxisherz eingetragene Adresse behalten', 't2med' => 'Adresse aus T2med übernehmen'],
+    ];
+
+    public static function regeln(): array {
+        $db = self::db();
+        $r = $db ? json_decode((string)$db->query("SELECT v FROM meta WHERE k = 'regeln'")->fetchColumn(), true) : null;
+        $o = [];
+        foreach (self::REGELN as $k => $werte) $o[$k] = is_array($r) && isset($werte[$r[$k] ?? '']) ? (string)$r[$k] : array_key_first($werte);
+        return $o;
+    }
+
+    public static function regelnSpeichern(array $p): void {
+        $neu = [];
+        foreach (self::REGELN as $k => $werte) {
+            if (!isset($werte[(string)($p[$k] ?? '')])) throw new \InvalidArgumentException('Bitte zu jeder Regel eine Wahl treffen.');
+            $neu[$k] = (string)$p[$k];
+        }
+        self::schreiben()->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['regeln', (string)json_encode($neu)]);
+        self::vorschauVerwerfen();
+    }
+
     public static function einstellungenSpeichern(array $p): void {
         $vw = preg_replace('/\D/', '', (string)($p['ortsvorwahl'] ?? '')) ?? '';
         if ($vw !== '' && !preg_match('/^0[1-9][0-9]{1,5}$/D', $vw)) throw new \InvalidArgumentException('Ortsvorwahl: mit 0 beginnen, z. B. 030 oder 02331.');
@@ -400,6 +430,13 @@ final class Verzeichnis {
         $roh = trim($roh);
         if ($roh === '' || strlen($roh) > self::EMAIL_MAX) return '';
         return filter_var($roh, FILTER_VALIDATE_EMAIL) !== false ? mb_strtolower($roh) : '';
+    }
+
+    /** Erste gültige Adresse aus einer Zelle („max@example.org“, „Max <max@example.org>“, „mailto:…“, mehrere mit ; oder ,). */
+    public static function emailAus(string $zelle): string {
+        if (($m = self::email(self::text($zelle, self::EMAIL_MAX))) !== '') return $m;
+        if (preg_match_all('/[^\s<>;,:"\'()\[\]]+@[^\s<>;,:"\'()\[\]]+/u', mb_substr($zelle, 0, 1000), $t)) foreach ($t[0] as $kandidat) if (($m = self::email($kandidat)) !== '') return $m;
+        return '';
     }
 
     private static function text(mixed $v, int $max): string {
@@ -801,7 +838,8 @@ final class Verzeichnis {
         foreach ($kopf as $i => $name) if (preg_match('/^Telefon\s*\((.+)\)$/u', (string)$name, $m)) $tel[$i] = self::text($m[1], 30);
         if (!$tel) throw new \InvalidArgumentException('In der Datei fehlen die Spalten mit den Telefonnummern („Telefon (Privat)“, „Telefon (Mobil)“ …).');
         $mail = [];
-        foreach ($kopf as $i => $name) if (preg_match('/^e-?mail(-?adresse)?(\s*\(.*\))?$/iu', trim((string)$name))) $mail[] = $i;
+        // Jede Spalte mit „mail“ im Namen (E-Mail, Email, E-Mail-Adresse, Mailadresse, E-Mail (privat) …); die erste gültige Adresse gilt
+        foreach ($kopf as $i => $name) if (!isset($tel[$i]) && preg_match('/mail/iu', (string)$name)) $mail[] = $i;
         $spalte["\0email"] = $mail;
         return [$spalte, $tel];
     }
@@ -819,7 +857,7 @@ final class Verzeichnis {
             if ($n !== '' && preg_match('/[0-9]{3}/', $n)) $nummern[preg_replace('/\D/', '', $n)] ??= ['original' => $n, 'art' => $art];
         }
         $mail = '';
-        foreach ((array)($spalte["\0email"] ?? []) as $i) if (($mail = self::email(self::text(self::utf8((string)($z[$i] ?? '')), self::EMAIL_MAX))) !== '') break;
+        foreach ((array)($spalte["\0email"] ?? []) as $i) if (($mail = self::emailAus(self::utf8((string)($z[$i] ?? '')))) !== '') break;
         return ['nummer' => $nr, 'vorname' => $feld('Vorname'), 'nachname' => trim($feld('Namensvorsatz') . ' ' . $feld('Nachname')),
             'geburt' => self::datum($feld('Geburtsdatum')), 'nummern' => array_slice(array_values($nummern), 0, self::MAX_TELEFONE), 'email' => $mail];
     }
@@ -1012,7 +1050,16 @@ final class Verzeichnis {
         $zu = "p.rid = (SELECT MIN(x.rid) FROM patienten x WHERE x.art = 'patient' AND x.nummer = i.nummer)";
         $o = ['zeilen' => $zahl('SELECT COUNT(*) FROM imp'), 'neu' => 0, 'gleich' => $zahl("SELECT COUNT(*) FROM imp i JOIN patienten p ON $zu WHERE p.t2stand = i.stand"),
             'geaendert' => 0, 'abweichend' => 0, 'fehlen' => 0, 'verstorben' => (int)$s['verstorben'], 'ohne_nummer' => (int)$s['ohne_nummer'], 'doppelt' => (int)$s['doppelt'],
-            'ohne_telefon' => $zahl("SELECT COUNT(*) FROM imp WHERE nummern = '[]'"), 'unklar' => $zahl('SELECT IFNULL(SUM(unklar), 0) FROM imp'), 'beispiele' => [], 'fehlende' => []];
+            'ohne_telefon' => $zahl("SELECT COUNT(*) FROM imp WHERE nummern = '[]'"), 'unklar' => $zahl('SELECT IFNULL(SUM(unklar), 0) FROM imp'), 'beispiele' => [], 'fehlende' => [],
+            'mit_email' => $zahl("SELECT COUNT(*) FROM imp WHERE email <> ''"), 'email_spalten' => self::emailSpalten((array)($s['kopf'] ?? [])), 'kontakt_bleibt' => 0];
+        $kontakt = self::regeln()['kontakt'];
+        // E-Mail nach der Regel: in Praxisherz eingetragene (Herkunft vermerkt) bleibt bei „eigen“; eine leere Adresse aus T2med löscht sie nie.
+        $mailWahl = static function (string $hier, array $h, string $t2) use ($kontakt): array {
+            $eigen = $hier !== '' && isset($h['email']);
+            if ($eigen && $hier !== $t2 && ($t2 === '' || $kontakt === 'eigen')) return [$hier, $h, $t2 !== ''];
+            if ($t2 !== $hier) unset($h['email']);
+            return [$t2, $h, false];
+        };
         $fehlt = "FROM patienten p WHERE p.art = 'patient' AND p.quelle = 't2med' AND p.nummer <> '' AND NOT EXISTS (SELECT 1 FROM imp i WHERE i.nummer = p.nummer)";
         // Vor dem Einlesen bestimmen: von Hand angelegte Patienten bleiben immer, auch wenn sie gleich zu T2med-Einträgen werden.
         $o['fehlen'] = $zahl("SELECT COUNT(*) $fehlt");
@@ -1025,10 +1072,10 @@ final class Verzeichnis {
             }
         }
         $neuP = $db->prepare("INSERT INTO patienten (id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email) VALUES (?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?)");
-        $aendern = $db->prepare("UPDATE patienten SET vorname = ?, nachname = ?, geburt = ?, suchname = ?, quelle = 't2med', hand = ?, t2stand = ?, email = ? WHERE rid = ?");
+        $aendern = $db->prepare("UPDATE patienten SET vorname = ?, nachname = ?, geburt = ?, suchname = ?, quelle = 't2med', hand = ?, t2stand = ?, email = ?, herkunft = ? WHERE rid = ?");
         $merken = $db->prepare("UPDATE patienten SET quelle = 't2med', hand = ?, t2stand = ? WHERE rid = ?");
         $telefone = $db->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
-        $stapel = $db->prepare("SELECT i.rowid AS zeile, i.nummer, i.vorname, i.nachname, i.geburt, i.nummern, i.stand, i.email, p.rid, p.vorname AS p_vorname, p.nachname AS p_nachname, p.geburt AS p_geburt, p.email AS p_email, p.quelle, p.hand, p.t2stand
+        $stapel = $db->prepare("SELECT i.rowid AS zeile, i.nummer, i.vorname, i.nachname, i.geburt, i.nummern, i.stand, i.email, p.rid, p.vorname AS p_vorname, p.nachname AS p_nachname, p.geburt AS p_geburt, p.email AS p_email, p.herkunft AS p_herkunft, p.quelle, p.hand, p.t2stand
             FROM imp i LEFT JOIN patienten p ON $zu WHERE i.rowid > CAST(? AS INTEGER) AND (p.rid IS NULL OR p.t2stand <> i.stand) ORDER BY i.rowid LIMIT 1000");
         for ($nach = 0; ; ) {
             $stapel->execute([$nach]);
@@ -1051,6 +1098,11 @@ final class Verzeichnis {
                 $telefone->execute([$rid]);
                 $a = ['vorname' => $z['p_vorname'], 'nachname' => $z['p_nachname'], 'geburt' => $z['p_geburt'], 'email' => (string)$z['p_email'], 'nummern' => $telefone->fetchAll()];
                 $eigen = (int)$z['hand'] === 1 || $z['quelle'] === 'hand';
+                $herkunft = self::herkunft(['herkunft' => $z['p_herkunft']]);
+                // Bleibt die eigene Adresse nach der Regel, zählt sie beim Vergleich nicht als Unterschied
+                [$mailRegel, , $bleibt] = $mailWahl($a['email'], $herkunft, $c['email']);
+                if ($bleibt) $o['kontakt_bleibt']++;
+                $c['email'] = $mailRegel;
                 if (self::gleich($a, $c)) {
                     $o['gleich']++;
                     if ($anwenden) $merken->execute([0, $stand, $rid]);
@@ -1058,8 +1110,9 @@ final class Verzeichnis {
                 }
                 if (!$eigen) {
                     $o['geaendert']++;
+                    [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
                     if ($anwenden) {
-                        $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), 0, $stand, $c['email'], $rid]);
+                        $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                         self::nummernSchreiben($db, $rid, $c['nummern'], $vorwahl);
                     }
                     continue;
@@ -1075,9 +1128,10 @@ final class Verzeichnis {
                     foreach ($a['nummern'] as $t) if (!in_array(preg_replace('/\D/', '', $t['original']), $da, true)) $nummern[] = $t;
                     $nummern = array_slice($nummern, 0, self::MAX_TELEFONE);
                 }
-                // Zusammenführen: E-Mail aus T2med, fehlt sie dort, bleibt die eigene
-                $mail = $wahl === 'beide' && $c['email'] === '' ? $a['email'] : $c['email'];
-                $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && (count($nummern) > count($c['nummern']) || $mail !== $c['email']) ? 1 : 0, $stand, $mail, $rid]);
+                // E-Mail nach der Regel; beim Zusammenführen bleibt die eigene auch ohne vermerkte Herkunft, wenn T2med keine hat
+                [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
+                if ($wahl === 'beide' && $c['email'] === '' && $a['email'] !== '') $mail = $a['email'];
+                $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && (count($nummern) > count($c['nummern']) || $mail !== $c['email']) ? 1 : 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                 self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
             }
         }
@@ -1085,6 +1139,13 @@ final class Verzeichnis {
             $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['stand', (string)time()]);
             $db->commit();
         }
+        return $o;
+    }
+
+    /** Namen der Spalten, aus denen die E-Mail-Adresse gelesen wird (für die Anzeige beim Prüfen). */
+    public static function emailSpalten(array $kopf): array {
+        $o = [];
+        foreach ($kopf as $name) if (!preg_match('/^Telefon\s*\(/u', (string)$name) && preg_match('/mail/iu', (string)$name)) $o[] = self::text($name, 40);
         return $o;
     }
 

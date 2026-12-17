@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.371",
+    "punkte": [
+      {
+        "titel": "Patientenliste erneut einlesen",
+        "text": "Unter Praxis → Patienten → Einstellungen steht jetzt, was beim erneuten Einlesen der Liste aus T2med passiert. Admins legen fest, was bei Konflikten vorgewählt ist und ob in Praxisherz eingetragene E-Mail-Adressen bleiben. Die Vorschau zeigt, aus welcher Spalte E-Mail-Adressen kommen.",
+        "link": "/verwaltung/patienten?ansicht=einstellungen#regeln",
+        "modul": ""
+      },
+      {
+        "titel": "Alle Patienten löschen nur mit Bestätigung",
+        "text": "Zum Löschen aller Patienten muss ein Admin „Alle Patienten löschen“ eintippen.",
+        "link": "",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.370",
     "punkte": [
       {

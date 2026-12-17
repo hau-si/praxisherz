@@ -1,5 +1,27 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.371
+
+- Agent 2.12.4.
+- **T2med-Anmeldung beim Kartenwechsel** (Protokoll des Nutzers 17.12.2026: T2med kommt nach vorn und zeigt die Anmeldemaske, getippt wird aber nichts;
+  „danach keine Anmeldemaske erkannt (Farben: )“, danach „der Dienst hat nichts abgegeben“; erneutes Auflegen derselben Karte meldet an): Nach
+  Strg+Umschalt+Q zeigt T2med die Maske offenbar als eigenes, neues Fenster; das Symbol prüfte weiter das alte (leere Farben) und brach ab, der zweite
+  Versuch kam in die 10-Sekunden-Sperre des Dienstes. Jetzt übernimmt das Symbol ein neues Fenster desselben T2med-Prozesses mit Anmeldemaske und tippt
+  mit denselben Zugangsdaten weiter (`t2medNeuesFenster`), wartet bis zu 6 s auf die Maske und bricht beim Warten nicht mehr ab, nur weil das neue Fenster
+  vorn ist. Ursache aus dem Protokoll geschlossen, nicht unter Windows/T2med geprüft.
+- **Patientenverzeichnis: erneut einlesen mit Regeln** (Wünsche des Nutzers 17.12.2026): Unter Praxis → Patienten → Einstellungen steht, wie erneutes
+  Einlesen geht (Patientennummer als Schlüssel; neu = ergänzen, unverändert = bleibt, in T2med geändert = übernehmen, hier bearbeitet und in T2med anders =
+  Konflikt; Handy, Wünsche, Einwilligungen und Verlauf ändert das Einlesen nie). Admins stellen die Regeln ein: Vorauswahl bei Konflikten (jedes Mal fragen,
+  T2med, meine Fassung, zusammenführen), bei fehlenden Patienten (behalten, entfernen) und für E-Mail-Adressen, die in Praxisherz eingetragen wurden
+  (behalten oder durch T2med ersetzen). **Eine leere Adresse in T2med löscht nie mehr eine in Praxisherz eingetragene** (vorher überschrieb das
+  Einlesen z. B. eine Adresse aus dem Fragebogen mit „leer“). Bleibt eine Adresse nach der Regel, zählt das nicht als Konflikt.
+- **E-Mail-Adressen aus der Liste** (Meldung des Nutzers 17.12.2026: beim letzten Einlesen kamen keine E-Mails an): Erkannt wurde nur eine Spalte
+  „E-Mail“, „Email“ oder „E-Mail-Adresse“ mit genau einer Adresse. Jetzt zählt jede Spalte mit „mail“ im Namen, und aus der Zelle wird die erste gültige
+  Adresse genommen („Name <adresse>“, „mailto:…“, mehrere). Die Vorschau nennt die Spalte und die Zahl der Adressen – oder sagt, dass die Datei keine
+  E-Mail-Spalte hat (dann in der Patientensuche von T2med die Spalte einblenden). Wie die Spalte in der Ausgabe von T2med heißt, ist nicht bekannt.
+- **Alle Patienten löschen** nur für Admins und erst, wenn „Alle Patienten löschen“ eingetippt ist (geprüft auch auf dem Server).
+- Nur Tests (`tests/php/patienten.php`), nicht mit einer echten Liste aus T2med, nicht auf der VM.
+
 ## 0.22.0-beta.370
 
 - **Neue Symbole „Einrichtungen“:** `arztpraxis`, `krankenhaus`, `apotheke`, `pflegeheim`, `labor` (`core/php/Symbole.php`, `symbole.svg`,

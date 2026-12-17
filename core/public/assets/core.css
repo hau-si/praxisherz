@@ -1037,5 +1037,7 @@ input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }
 .vz-tab { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
 .vz-tab td, .vz-tab th { padding: 6px 8px; border-bottom: 1px solid var(--grau-4); text-align: left; vertical-align: top; }
 .vz-wahl { display: flex; flex-direction: column; gap: 2px; }
+.vz-regel { border: 0; margin: 0 0 14px; padding: 0; }
+.vz-regel legend { font-weight: 650; padding: 0; margin: 0 0 4px; }
 @media (max-width: 1000px) { .vz { grid-template-columns: 1fr; } .vz-zeilen { max-height: 40vh; } }
 @media (max-width: 760px) { .vz-zwei, .vz-nr { grid-template-columns: 1fr; } }

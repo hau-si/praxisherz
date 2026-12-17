@@ -12,6 +12,9 @@ use Praxisherz\Core\View as V;
 final class PatientenSeite {
     public const PFAD = '/verwaltung/patienten';
 
+    /** Diesen Text muss ein Admin eintippen, bevor alle Patienten gelöscht werden. */
+    public const LOESCHEN_TEXT = 'Alle Patienten löschen';
+
     public function __construct(private string $csrf, private bool $admin, private bool $fragebogen = false) {}
 
     public static function werkzeuge(string $ansicht, string $art): string {
@@ -206,20 +209,28 @@ final class PatientenSeite {
             . '<p class="muted">Auch große Listen (80 000 Patienten und mehr, bis ' . intdiv(Verzeichnis::IMPORT_MAX, 1_000_000) . ' MB).</p></div>'
             . '<div data-vz-lauf hidden><progress class="progress" data-vz-balken max="100" value="0"></progress><p data-vz-status role="status" aria-live="polite"></p></div>'
             . '<p class="error" data-vz-fehler role="alert" hidden></p>'
-            . '<p class="muted">Gebraucht werden die Spalten Patientennummer, Vorname, Nachname, Geburtsdatum, „E-Mail“ und „Telefon (…)“. Alles andere in der Datei wird nicht gespeichert; '
+            . '<p class="muted">Gebraucht werden die Spalten Patientennummer, Vorname, Nachname, Geburtsdatum, „E-Mail“ und „Telefon (…)“ – in der Patientensuche von T2med vor dem Ausgeben einblenden. Alles andere in der Datei wird nicht gespeichert; '
             . 'die Datei selbst wird nach dem Einlesen gelöscht. Die Nummern bleiben, wie sie in T2med stehen.'
             . ($st['zeit'] > 1 ? ' Zuletzt eingelesen am ' . date('d.m.Y, H:i', $st['zeit']) . ' Uhr.' : '') . '</p></section>';
     }
 
     /** Vergleich der hochgeladenen Liste mit dem Verzeichnis und die Entscheidung für alle abweichenden Einträge. */
     public function pruefen(array $v): string {
+        $regel = Verzeichnis::regeln();
+        $wahl = static fn(string $w, string $text) => '<label class="check"><input type="radio" name="wahl" value="' . $w . '" required' . ($regel['abweichend'] === $w ? ' checked' : '') . '> ' . $text . '</label>';
         $o = '<section class="card"><h3>Liste aus T2med einlesen <span class="tag warn">Prüfen</span></h3><p class="muted">' . self::zahl($v['zeilen']) . ' Patienten in der Datei. Noch ist nichts geändert.</p>';
         $zeile = static fn(string $marke, int $n, string $text, string $rechts = '') => '<tr><td><span class="tag ' . $marke . '">' . self::zahl($n) . '</span></td><td>' . $text . '</td><td>' . $rechts . '</td></tr>';
         $t = '<table class="vz-tab"><tbody>' . $zeile('ok', $v['neu'], 'neue Patienten', 'werden ergänzt') . $zeile('', $v['gleich'], 'unverändert') . $zeile('opt', $v['geaendert'], 'in T2med geändert', 'werden übernommen');
         if ($v['abweichend'] > 0) $t .= $zeile('warn', $v['abweichend'], 'hier von Hand geändert und in T2med anders', '<span class="vz-wahl">'
-            . '<label class="check"><input type="radio" name="wahl" value="t2med" required> T2med übernehmen</label><label class="check"><input type="radio" name="wahl" value="hand"> verwerfen (meine Fassung bleibt)</label>'
-            . '<label class="check"><input type="radio" name="wahl" value="beide"> zusammenführen ' . V::hilfe('Name und Geburtsdatum kommen aus T2med, die Telefonnummern beider Seiten bleiben.') . '</label></span>');
-        if ($v['fehlen'] > 0) $t .= $zeile('err', $v['fehlen'], 'stehen im Verzeichnis, fehlen in der Datei', V::checkbox('fehlende', '1', 'aus dem Verzeichnis entfernen', false));
+            . $wahl('t2med', 'T2med übernehmen') . $wahl('hand', 'verwerfen (meine Fassung bleibt)')
+            . $wahl('beide', 'zusammenführen ' . V::hilfe('Name und Geburtsdatum kommen aus T2med, die Telefonnummern beider Seiten bleiben.')) . '</span>');
+        if ($v['fehlen'] > 0) $t .= $zeile('err', $v['fehlen'], 'stehen im Verzeichnis, fehlen in der Datei', V::checkbox('fehlende', '1', 'aus dem Verzeichnis entfernen', $regel['fehlende'] === 'entfernen'));
+        // E-Mail: aus welcher Spalte, wie viele – fehlt die Spalte, sagt die Seite es (vorher kamen dann still keine Adressen an)
+        $spalten = (array)($v['email_spalten'] ?? []);
+        $t .= $spalten ? $zeile(($v['mit_email'] ?? 0) > 0 ? 'ok' : 'warn', (int)($v['mit_email'] ?? 0), 'mit E-Mail-Adresse (Spalte „' . V::h(implode('“, „', $spalten)) . '“)',
+                ($v['kontakt_bleibt'] ?? 0) > 0 ? self::zahl((int)$v['kontakt_bleibt']) . ' in Praxisherz eingetragene Adressen bleiben (Regel unter Einstellungen)' : '')
+            : '<tr><td><span class="tag warn">!</span></td><td colspan="2">Die Datei hat keine Spalte mit E-Mail-Adressen. In T2med in der Patientensuche die Spalte „E-Mail“ einblenden und die Liste neu ausgeben, '
+                . 'dann kommen auch die Adressen mit. Vorhandene Adressen in Praxisherz bleiben.</td></tr>';
         $t .= '</tbody></table>';
         $neben = [];
         if ($v['verstorben'] > 0) $neben[] = self::zahl($v['verstorben']) . ' Verstorbene werden ausgelassen';
@@ -246,8 +257,37 @@ final class PatientenSeite {
             . '<input type="text" name="ortsvorwahl" maxlength="6" inputmode="numeric" value="' . V::h(Verzeichnis::einstellungen()['ortsvorwahl']) . '" placeholder="z. B. 030"></label><button class="primary">Speichern</button>') . '</section>';
         $o .= '<section class="card"><h3>Wer das Verzeichnis nutzt</h3><p>' . ($nutzer ? 'Lesen dürfen die Module: ' . V::h(implode(', ', $nutzer)) . '. Sie ändern nur Kontaktdaten, Wünsche und Einwilligungen und vermerken das im Verlauf.'
             : 'Noch kein Modul nutzt das Verzeichnis.') . '</p><p class="muted">' . self::zahl($st['patienten']) . ' Patienten, ' . self::zahl($st['fest']) . ' feste Nummern.</p></section>';
-        if ($this->admin && $st['patienten'] > 0) $o .= '<section class="card"><h3>Alle Patienten löschen</h3><p>Entfernt alle Patienten mit Kontaktdaten, Wünschen und Einwilligungen; feste Nummern bleiben.</p>'
-            . $this->form('alle-loeschen', '<button class="danger" data-loeschen="Alle ' . self::zahl($st['patienten']) . ' Patienten löschen?">Alle Patienten löschen</button>') . '</section>';
+        $o .= $this->regelnKarte();
+        if ($this->admin && $st['patienten'] > 0) $o .= '<section class="card" id="alle-loeschen"><h3>Alle Patienten löschen</h3><p>Entfernt alle ' . self::zahl($st['patienten'])
+            . ' Patienten mit Kontaktdaten, Wünschen und Einwilligungen; feste Nummern bleiben. Das lässt sich nicht rückgängig machen (nur über die Sicherung).</p>'
+            . $this->form('alle-loeschen', '<label>Zur Bestätigung „' . self::LOESCHEN_TEXT . '“ eintippen<input type="text" name="bestaetigung" maxlength="40" autocomplete="off" required pattern="\\s*' . self::LOESCHEN_TEXT . '\\s*" '
+                . 'title="Genau „' . self::LOESCHEN_TEXT . '“ eintippen" placeholder="' . self::LOESCHEN_TEXT . '"></label><button class="danger">Löschen</button>') . '</section>';
         return $o;
+    }
+
+    /** So geht erneutes Einlesen, und die Regeln dafür (ändern nur Admins). */
+    private function regelnKarte(): string {
+        $r = Verzeichnis::regeln();
+        $o = '<section class="card" id="regeln"><h3>Erneut einlesen: so geht es</h3><ul>'
+            . '<li>Neue Liste aus T2med einfach wieder unter „Liste einlesen“ hochladen (z. B. einmal im Monat). Erkannt wird jeder Patient an seiner <strong>Patientennummer</strong>.</li>'
+            . '<li><strong>Neu</strong> in T2med: wird ergänzt. <strong>Unverändert</strong> seit dem letzten Einlesen: bleibt, wie er ist – auch mit Ihren Änderungen.</li>'
+            . '<li><strong>In T2med geändert</strong> und hier nicht von Hand bearbeitet: Name, Geburtsdatum, Telefonnummern und E-Mail kommen aus T2med.</li>'
+            . '<li><strong>Konflikt:</strong> hier von Hand bearbeitet und in T2med anders – es gilt die Regel unten (oder Ihre Wahl beim Einlesen).</li>'
+            . '<li>Handynummer für SMS, Wünsche (Rechnung, Dokumente, Passwort), Einwilligungen und Verlauf ändert das Einlesen nie.</li>'
+            . '<li>Vor dem Übernehmen zeigt Praxisherz immer, was sich ändern würde; eingelesen wird erst nach Ihrer Bestätigung.</li></ul>';
+        if (!$this->admin) {
+            $o .= '<p class="muted">Regeln: ' . V::h(implode(' · ', array_map(fn($k) => Verzeichnis::REGELN[$k][$r[$k]], array_keys(Verzeichnis::REGELN)))) . ' (ändern können Admins).</p>';
+            return $o . '</section>';
+        }
+        $titel = ['abweichend' => ['Konflikt: hier bearbeitet, in T2med anders', 'Vorauswahl beim Einlesen; „Jedes Mal fragen“ lässt die Wahl offen.'],
+            'fehlende' => ['Patient fehlt in der neuen Liste', 'Vorauswahl beim Einlesen. Von Hand angelegte Patienten bleiben immer.'],
+            'kontakt' => ['E-Mail in Praxisherz eingetragen, in T2med eine andere', 'Gilt für Adressen von Hand, aus Fragebogen oder Signatur. Eine leere Adresse in T2med löscht nie eine eingetragene.']];
+        $felder = '';
+        foreach (Verzeichnis::REGELN as $k => $werte) {
+            $felder .= '<fieldset class="vz-regel"><legend>' . V::h($titel[$k][0]) . ' ' . V::hilfe($titel[$k][1]) . '</legend><span class="vz-wahl">';
+            foreach ($werte as $w => $text) $felder .= '<label class="check"><input type="radio" name="' . $k . '" value="' . $w . '"' . ($r[$k] === $w ? ' checked' : '') . '> ' . V::h($text) . '</label>';
+            $felder .= '</span></fieldset>';
+        }
+        return $o . '<h3>Regeln</h3>' . $this->form('regeln', $felder . '<button class="primary">Regeln speichern</button>') . '</section>';
     }
 }

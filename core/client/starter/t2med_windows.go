@@ -284,7 +284,7 @@ func t2medTakt() {
 	art := map[string]string{"maske": "Anmeldemaske", "wechseln": "Benutzerwechsel mit Strg+Umschalt+Q"}[was]
 	vorn := func() bool { cur, _, _ := pGetForegroundWindowT2.Call(); return cur == hwnd }
 	for _, s := range t2medFolge(was, benutzer, passwort) {
-		if !vorn() {
+		if s.Taste != "warten" && !vorn() { // beim Warten darf die Maske als neues Fenster nach vorn kommen
 			symbolMelden(t2medOrdner, "T2med-Anmeldung (%s) abgebrochen: ein anderes Fenster kam nach vorn", art)
 			return // anderes Fenster vorn: sofort aufhören
 		}
@@ -292,8 +292,15 @@ func t2medTakt() {
 		case s.Text != "":
 			textTippen(hwnd, s.Text)
 		case s.Taste == "warten":
-			// Die Maske mit Benutzername und Passwort muss jetzt da sein (wieder blau, wieder vorn), sonst nichts tippen.
-			for i := 0; i < 10 && !(vorn() && t2medMaskeVorn(hwnd)); i++ {
+			// Die Maske mit Benutzername und Passwort muss jetzt da sein (wieder blau, wieder vorn), sonst nichts tippen. T2med zeigt sie nach
+			// dem Abmelden als eigenes, neues Fenster desselben Programms (Meldung des Nutzers 17.12.2026: „Farben: “ leer, Maske aber sichtbar):
+			// dann dieses Fenster übernehmen und mit denselben Zugangsdaten weitermachen (kein zweites Abholen beim Dienst).
+			for i := 0; i < 30 && !(vorn() && t2medMaskeVorn(hwnd)); i++ {
+				if neu := t2medNeuesFenster(hwnd, pid); neu != 0 {
+					hwnd = neu
+					symbolMelden(t2medOrdner, "T2med-Anmeldung (%s): Anmeldemaske ist ein neues Fenster, übernommen", art)
+					continue
+				}
 				time.Sleep(200 * time.Millisecond)
 			}
 			time.Sleep(400 * time.Millisecond)
@@ -407,6 +414,20 @@ func tasten(vks []uint16) {
 }
 
 // t2medMaskeVorn: Anmeldemaske von T2med in diesem Fenster?
+// t2medNeuesFenster: anderes Fenster vorn, das zum selben T2med-Prozess gehört und die Anmeldemaske zeigt (sonst 0).
+func t2medNeuesFenster(alt uintptr, pid uint32) uintptr {
+	cur, _, _ := pGetForegroundWindowT2.Call()
+	if cur == 0 || cur == alt {
+		return 0
+	}
+	var p uint32
+	pGetWindowThreadProcessId.Call(cur, uintptr(unsafe.Pointer(&p)))
+	if p != pid || !t2medMaskeVorn(cur) {
+		return 0
+	}
+	return cur
+}
+
 func t2medMaskeVorn(hwnd uintptr) bool {
 	farben, ok := t2medMessen(hwnd)
 	return ok && t2medMaske(farben)

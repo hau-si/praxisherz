@@ -374,7 +374,8 @@ final class Web {
                         $this->flash('Angefordert. Das Modul Fragebogen schickt den Fragebogen in der nächsten Minute.');
                         return Response::redirect($p . '?id=' . $rid);
                     case 'import-anwenden':
-                        $erg = Verzeichnis::abgleich(true, $r->field('wahl', 10) ?: 't2med', $r->field('fehlende', 2) === '1');
+                        $regel = Verzeichnis::regeln()['abweichend'];
+                        $erg = Verzeichnis::abgleich(true, $r->field('wahl', 10) ?: ($regel !== 'fragen' ? $regel : 't2med'), $r->field('fehlende', 2) === '1');
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eingelesen', (string)$erg['zeilen']);
                         $this->flash('Eingelesen: ' . $erg['neu'] . ' neu, ' . $erg['geaendert'] . ' geändert.');
                         return Response::redirect($p);
@@ -385,8 +386,14 @@ final class Web {
                         Verzeichnis::einstellungenSpeichern($r->post);
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?ansicht=einstellungen');
+                    case 'regeln':
+                        if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Nur für Admins.', 403);
+                        Verzeichnis::regelnSpeichern($r->post);
+                        $this->flash('Regeln gespeichert.');
+                        return Response::redirect($p . '?ansicht=einstellungen#regeln');
                     case 'alle-loeschen':
                         if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Nur für Admins.', 403);
+                        if (trim($r->field('bestaetigung', 40)) !== PatientenSeite::LOESCHEN_TEXT) throw new \InvalidArgumentException('Zum Löschen bitte genau „' . PatientenSeite::LOESCHEN_TEXT . '“ eintippen.');
                         Verzeichnis::loeschen();
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-patienten-geloescht', '');
                         $this->flash('Alle Patienten gelöscht.');
@@ -397,7 +404,7 @@ final class Web {
             } catch (\InvalidArgumentException $e) {
                 $fehler = $e->getMessage();
                 $r = new Request('GET', $p, array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid > 0 ? (string)$rid : '', 'neu' => $rid > 0 ? '' : ($aktion === 'speichern' ? '1' : ''),
-                    'ansicht' => in_array($aktion, ['einstellungen', 'import-anwenden'], true) ? ($aktion === 'einstellungen' ? 'einstellungen' : 'pruefen') : '']));
+                    'ansicht' => in_array($aktion, ['einstellungen', 'regeln', 'alle-loeschen', 'import-anwenden'], true) ? ($aktion === 'import-anwenden' ? 'pruefen' : 'einstellungen') : '']));
             }
         }
         $ansicht = $r->get('ansicht', 20);
