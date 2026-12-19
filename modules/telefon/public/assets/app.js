@@ -530,3 +530,22 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   const auf = ps.closest('details');
   if (auf) auf.addEventListener('toggle', () => { if (auf.open) { feld.focus(); feld.select(); } });
 })();
+
+// Andere Stimme, anderes Tempo oder andere Sprachausgabe: Rückfrage vor dem Speichern, denn danach werden alle Ansagen neu gesprochen
+// (auch Urlaub, Vertretung, Feiertage; Wunsch des Nutzers 19.12.2026). Die Rückfrage selbst stellt core.js (data-frage am Formular).
+(() => {
+  const felder = document.querySelectorAll('select[name="google_stimme"], input[name="google_tempo"], select[name="tts"]');
+  felder.forEach((f) => {
+    const form = f.form;
+    if (!form) return;
+    const vorher = f.value;
+    const pruefen = () => {
+      const geaendert = Array.from(form.querySelectorAll('select[name="google_stimme"], input[name="google_tempo"], select[name="tts"]')).some((x) => x.dataset.vorher !== undefined && x.value !== x.dataset.vorher);
+      if (geaendert) form.setAttribute('data-frage', 'Stimme geändert: Alle Ansagen werden neu gesprochen, auch Urlaub, Vertretung und Feiertage. Das dauert einige Minuten (bei Google viele Anfragen). Speichern?');
+      else form.removeAttribute('data-frage');
+    };
+    f.dataset.vorher = vorher;
+    f.addEventListener('change', pruefen);
+    f.addEventListener('input', pruefen);
+  });
+})();

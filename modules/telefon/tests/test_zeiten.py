@@ -134,6 +134,19 @@ class Zeiten(unittest.TestCase):
         self.assertEqual(len(cfg_k.scheduled_overrides), 2)
         self.assertTrue(list((kzf / 'ansagen').glob(f'override_{next(iter(metas))}.*')))
         self.assertEqual(self.lauf(), 'unverändert')
+        # Andere Stimme gewählt (Hinweis des Nutzers 19.12.2026): Ansagen aus den Öffnungszeiten werden neu gesprochen, nicht wiederverwendet
+        self.assertTrue(all(len(m['stimme']) == 16 for m in metas.values()))
+        d0 = root / next(iter(metas))
+        m0 = json.loads((d0 / 'metadata.json').read_text())
+        (d0 / 'tts.wav').write_bytes(b'alt')
+        toml_pfad = kzf / 'kienzlefon.toml'
+        toml_alt = toml_pfad.read_text()
+        toml_pfad.write_text(toml_alt.replace('stimme = "de_DE-thorsten-high"', 'stimme = "de_DE-thorsten-medium"', 1))
+        self.assertIn('2 Ansagen', self.lauf())
+        self.assertNotEqual((d0 / 'tts.wav').read_bytes(), b'alt')
+        self.assertNotEqual(json.loads((d0 / 'metadata.json').read_text())['stimme'], m0['stimme'])
+        toml_pfad.write_text(toml_alt)
+        self.assertIn('2 Ansagen', self.lauf())
         # Andere (eigene) Sonderansage bleibt, Feiertag fällt weg
         # Kienzlefon verlangt eindeutige Prioritäten: die eigene Sonderansage liegt auf 899, die der Praxisherz-Ansage wechselt auf 898
         for d in root.iterdir():

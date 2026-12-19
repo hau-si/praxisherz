@@ -138,7 +138,12 @@ def erzeugen(alle: bool) -> str:
     out = laufen(cmd, 3600, {**os.environ, 'PRAXISHERZ_DATEN': str(DATA)})
     zeilen = [z for z in out.splitlines() if z.strip()]
     # Einfacher Ablauf (lib/kzf_einfach.py): eigene Ansagen gleich mit erzeugen.
-    einfach = laufen([str(HERE / 'einfach-erzeugen')], 3600, {**os.environ, 'PRAXISHERZ_DATEN': str(DATA)}).strip().splitlines()
+    if alle:
+        # Alle: auch die Ansagen aus den Öffnungszeiten (Urlaub, Vertretung, Feiertage) und den einfachen Ablauf neu sprechen
+        env = {**os.environ, 'PRAXISHERZ_DATEN': str(DATA), 'PRAXISHERZ_ALLE_NEU': '1'}
+        einfach = laufen([str(HERE / 'zeiten-abgleich')], 3600, env).strip().splitlines()
+    else:
+        einfach = laufen([str(HERE / 'einfach-erzeugen')], 3600, {**os.environ, 'PRAXISHERZ_DATEN': str(DATA)}).strip().splitlines()
     return '. '.join(x for x in ((zeilen[-1] if zeilen else 'Ansagen erzeugt'), (einfach[-1] if einfach else '')) if x)
 
 

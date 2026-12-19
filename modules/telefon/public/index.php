@@ -331,6 +331,30 @@ try {
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen',
                 'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-patient', 'vorgang-wv', 'vorgang-wv-weg'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
+            // Beim Erledigen (auch nach einer SMS) gleich in die Akte schreiben (Wunsch des Nutzers 19.12.2026): nur mit passendem Patienten aus T2med
+            // oder eindeutigem Patienten ohne Aufruf aus der Akte; Text wie im Feld „In die Akte“ (Vorgabe), dazu die SMS. Liefert den Zusatz zur Meldung.
+            $akteNebenbei = function (string $id, string $zusatz) use ($k): string {
+                try {
+                    $v = null;
+                    foreach (Vorgaenge::liste($k, 'erledigt') as $x) if ($x['id'] === $id) $v = $x;
+                    if ($v === null || isset($v['fehler'])) return '';
+                    $text = Akte::zusammensetzen(Akte::bausteine($v)) . ($zusatz !== '' ? "\n" . mb_substr($zusatz, 0, 400) : '');
+                    $gewaehlt = Vorgaenge::gewaehlt($k, $v);
+                    $kuerzel = Antworttexte::laden()['kuerzel'];
+                    $akte = Akte::aktuell($k);
+                    if ($akte !== null && Akte::passtZu($v, $akte['patient'], $gewaehlt)) {
+                        Akte::schreiben($k, tf_t2med($k), $id, $v, $text, $kuerzel, null, $gewaehlt);
+                        return ' Akteneintrag in T2med geschrieben.';
+                    }
+                    $treffer = Verzeichnis::zumAnliegen($v['daten'], 8);
+                    $p = (Akte::gdt($k) || Akte::ohneAkteAn()) ? Akte::ohneAkteTreffer($v, $treffer, $gewaehlt) : null;
+                    if ($p === null) return ' Kein Akteneintrag: Patient nicht eindeutig (Akte in T2med öffnen und „SMS an Patienten“ klicken).';
+                    Akte::schreibenOhneAkte($k, tf_t2med($k), $id, $v, $treffer, (string)$p['nummer'], $text, $kuerzel, null, $gewaehlt);
+                    return ' Akteneintrag in T2med geschrieben.';
+                } catch (Throwable $e) {
+                    return ' Akteneintrag nicht geschrieben: ' . $e->getMessage();
+                }
+            };
             $nur = ['nebenstelle-speichern', 'sprachmenue-texte', 'einfach-speichern', 'wartemusik', ...$vorgaengeAktionen, 'rufgruppe-schalten', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern'];
             // Wer nur Rücksprachen bekommt (Recht „ruecksprache“ ohne „vorgaenge“), darf nur antworten und kommentieren – und nur bei Anliegen zur Rücksprache.
             $rsStatus = $vorgang ? Vorgaenge::stand((string)($_POST['id'] ?? ''))['status'] : '';
@@ -404,7 +428,10 @@ try {
             } elseif ($vorgang) {
                 $id = (string)($_POST['id'] ?? '');
                 $meldung = match ($aktion) {
-                    'vorgang-erledigt' => (function () use ($k, $id) { Vorgaenge::erledigen($k, $id); return 'Als erledigt markiert. Erledigte Anliegen werden nach 7 Tagen gelöscht.'; })(),
+                    'vorgang-erledigt' => (function () use ($k, $id, $akteNebenbei) {
+                        Vorgaenge::erledigen($k, $id);
+                        return 'Als erledigt markiert. Erledigte Anliegen werden nach 7 Tagen gelöscht.' . (!empty($_POST['akte']) ? $akteNebenbei($id, '') : '');
+                    })(),
                     'vorgang-ruecksprache' => 'Zur Rücksprache an ' . Vorgaenge::ruecksprache($k, $id, (string)($_POST['an'] ?? ''), $k->personen(), (string)($_POST['frage'] ?? '')) . ' geschickt.',
                     'vorgang-zurueck' => 'Zurück zur Bearbeitung an ' . Vorgaenge::zurueckschicken($k, $id, (string)($_POST['antwort'] ?? '')) . '.',
                     'vorgang-offen' => (function () use ($id) { Vorgaenge::verschieben($id, 'offen'); return 'Wieder offen.'; })(),
@@ -444,7 +471,11 @@ try {
                     'vorgang-ki-text' => (function () use ($k, $id) { Ki::inText($k, $id); return 'Der KI-Text steht bei den Aufnahmen.'; })(),
                     default => (function () use ($k, $id) { Vorgaenge::anliegenAbhaken($k, $id, (int)($_POST['nr'] ?? -1), ($_POST['an'] ?? '') === '1'); return 'Gespeichert.'; })(),
                 };
-                if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) { Vorgaenge::erledigen($k, $id); $meldung .= ' Anliegen als erledigt markiert.'; }
+                if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) {
+                    Vorgaenge::erledigen($k, $id);
+                    $meldung .= ' Anliegen als erledigt markiert.';
+                    if (!empty($_POST['akte'])) $meldung .= $akteNebenbei($id, 'SMS an ' . trim((string)($_POST['an'] ?? '')) . ': ' . trim((string)($_POST['text'] ?? '')));
+                }
             } elseif ($aktion === 'whisper-einrichten') {
                 Anlage::speichern($neu, $k);
                 $cfg = $neu;
