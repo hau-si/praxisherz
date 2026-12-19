@@ -1,6 +1,16 @@
 # Release-Notizen Signatur
 
-## 0.1.0-beta.97
+## 0.1.0-beta.98
+
+- **Startseite wie im Fragebogen** (Wahl des Nutzers 19.12.2026: Entwurf A): Die Vorlagen stehen in Abschnitten zum Aufklappen – Favoriten zuerst, dann je Gruppe –
+  mit Symbol und Farbe je Vorlage; rechts eine feste Spalte mit dem gewählten Dokument, Pad, Druck-Haken und dem Knopf „Ans Pad schicken“. Die Filter-Chips
+  entfallen (die Suche findet auch Gruppen), „Zuletzt“ bleibt. Symbol und Farbe wählt man im Editor unter „Weitere Einstellungen“; ohne Wahl gilt ein Symbol je
+  Dokumentart (`vorlagen.symbol|farbe`, DB 20, `Seite::aussehen`). Die Live-Vorschau des Pads in der Vorgangsliste bleibt.
+- **Am Pad blättern vom PC aus** (Wunsch des Nutzers 19.12.2026): Unter der Live-Vorschau stehen „Zurück“ und „Weiter“; die Praxis kann damit für den Patienten
+  blättern (`POST /signatur/pad-taste`, `Seite::padTaste`, `vorgaenge.fern`, `padauftrag.fern_taste`). Unterschreiben und „OK“ bleiben beim Patienten; fehlen
+  Pflichtangaben, springt „Weiter“ wie am Pad zur ersten offenen Angabe. Der Pad-Dienst übernimmt den Wunsch innerhalb etwa einer Sekunde.
+- Nur mit Tests und in der Vorschau (Chromium) geprüft, **nicht am echten Pad** und nicht auf der VM. Symbol und Farbe stehen nicht im Export der Vorlagen.
+
 
 - Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). Auf der Startseite gab es vorher zwei Größen. Nur Vorschau.
 

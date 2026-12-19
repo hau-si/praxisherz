@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 19;
+    public const VERSION = 20;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -237,6 +237,14 @@ final class Speicher {
             if (!in_array('nummer', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN nummer TEXT NOT NULL DEFAULT ''");
         }
         if ($v < 19) self::einwilligungsMuster($pdo);   // Muster „Versand und Einwilligung“ (Basis beta.359), neu und vorhanden je einmal
+        if ($v < 20) {
+            // Symbol und Farbe je Vorlage (Startseite wie im Fragebogen, Wahl des Nutzers 19.12.2026: Entwurf A); leer = Vorgabe nach Dokumentart.
+            $spalten = array_column($pdo->query('PRAGMA table_info(vorlagen)')->fetchAll(), 'name');
+            if (!in_array('symbol', $spalten, true)) $pdo->exec("ALTER TABLE vorlagen ADD COLUMN symbol TEXT NOT NULL DEFAULT ''");
+            if (!in_array('farbe', $spalten, true)) $pdo->exec('ALTER TABLE vorlagen ADD COLUMN farbe INTEGER NOT NULL DEFAULT 0');
+            // Blättern vom PC aus: die Praxis drückt „Weiter“/„Zurück“ für den Patienten; der Pad-Dienst liest die Spalte und leert sie.
+            if (!in_array('fern', array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE vorgaenge ADD COLUMN fern TEXT NOT NULL DEFAULT ''");
+        }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();
     }

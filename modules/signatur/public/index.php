@@ -111,7 +111,8 @@ try {
             }
             $in = json_decode((string)file_get_contents('php://input', false, null, 0, 300000), true);
             if (!is_array($in)) $antwort(['error' => 'Ungültige Anfrage.'], 400);
-            $id = Seite::vorlageSpeichern(['id' => (int)($in['id'] ?? 0), 'art' => (string)($in['art'] ?? ''), 'titel' => (string)($in['titel'] ?? ''), 'aktiv' => !empty($in['aktiv']), 'kuerzel' => (string)($in['kuerzel'] ?? ''), 'gruppen' => (string)($in['gruppen'] ?? ''), 'leistungen' => (string)($in['leistungen'] ?? ''), 'ablauf' => !empty($in['ablauf']), 'zweite' => (string)($in['zweite'] ?? ''), 'bloecke' => $in['bloecke'] ?? null]);
+            $id = Seite::vorlageSpeichern(['id' => (int)($in['id'] ?? 0), 'art' => (string)($in['art'] ?? ''), 'titel' => (string)($in['titel'] ?? ''), 'aktiv' => !empty($in['aktiv']), 'kuerzel' => (string)($in['kuerzel'] ?? ''), 'gruppen' => (string)($in['gruppen'] ?? ''), 'leistungen' => (string)($in['leistungen'] ?? ''), 'ablauf' => !empty($in['ablauf']), 'zweite' => (string)($in['zweite'] ?? ''), 'bloecke' => $in['bloecke'] ?? null]
+                + (array_key_exists('symbol', $in) ? ['symbol' => (string)$in['symbol']] : []) + (array_key_exists('farbe', $in) ? ['farbe' => (int)$in['farbe']] : []));
             $v = Seite::vorlage($id);
             $antwort(['ok' => true, 'id' => $id, 'version' => (int)$v['version']]);
         } catch (InvalidArgumentException $e) {
@@ -180,6 +181,20 @@ try {
         if (!$darfVorgang) { http_response_code(403); echo '{"error":"Keine Berechtigung."}'; exit; }
         $s = Seite::patientSchluessel(mb_substr(trim((string)($_GET['patient_id'] ?? '')), 0, 64), mb_substr((string)($_GET['name'] ?? ''), 0, 80), mb_substr((string)($_GET['geb'] ?? ''), 0, 20));
         echo json_encode(['einwilligungen' => array_map(fn($e) => ['vorlage' => $e['vorlage_id'], 'bis' => date('d.m.Y', $e['bis']), 'gueltig' => $e['gueltig']], Seite::einwilligungen($s))], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($rel === '/pad-taste') {
+        // Am Pad weiterblättern vom PC aus. JSON {id, taste: weiter|zurueck}, Suite-CSRF im Kopf, Recht auf Vorgänge.
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { http_response_code(405); echo '{"error":"Nur POST."}'; exit; }
+        if (!$darfVorgang) { http_response_code(403); echo '{"error":"Keine Berechtigung."}'; exit; }
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) { http_response_code(403); echo json_encode(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], JSON_UNESCAPED_UNICODE); exit; }
+        $in = json_decode((string)file_get_contents('php://input', false, null, 0, 1000), true);
+        try {
+            Seite::padTaste((int)($in['id'] ?? 0), (string)($in['taste'] ?? ''));
+            echo '{"ok":true}';
+        } catch (InvalidArgumentException $e) { http_response_code(409); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); }
         exit;
     }
     if ($rel === '/favorit') {

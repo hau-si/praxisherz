@@ -185,6 +185,22 @@ final class Seite {
     /** Vorschläge für Gruppen der Vorlagen (frei erweiterbar). */
     public const GRUPPEN = ['Aufklärungen', 'Administratives', 'IGeL'];
 
+    /** Symbole je Vorlage (nur Namen aus der Symboltabelle der Basis), wie im Fragebogen nach Gruppen. */
+    public const SYMBOLE = ['Medizin' => ['herz', 'puls', 'lunge', 'magen', 'niere', 'gehirn', 'knochen', 'tropfen', 'spritze', 'tablette', 'virus', 'thermometer', 'schmerz',
+            'waage', 'ernaehrung', 'bewegung', 'schlaf', 'rauchen', 'glas', 'stimmung', 'kind', 'reise', 'schutz', 'arzt'],
+        'Sonographie' => ['sono-abdomen', 'sono-schilddruese', 'sono-echo', 'sono-carotis', 'sono-venen'],
+        'Allgemein' => ['dokument', 'checkliste', 'unterschrift', 'person', 'team', 'kalender', 'sprache', 'stern', 'info', 'euro']];
+    public const ART_SYMBOL = ['igel' => 'euro', 'aufklaerung' => 'arzt', 'datenschutz' => 'schutz', 'sonstige' => 'dokument', 'team' => 'team'];
+    public const FARBEN = 20;
+
+    /** Symbol und Farbe einer Vorlage; ohne Wahl das Symbol der Dokumentart, Farbe 0 = Vorgabe. @return array{symbol:string,farbe:int} */
+    public static function aussehen(array $vorlage): array {
+        $s = (string)($vorlage['symbol'] ?? '');
+        $bekannt = array_merge(...array_values(self::SYMBOLE));
+        $f = (int)($vorlage['farbe'] ?? 0);
+        return ['symbol' => in_array($s, $bekannt, true) ? $s : (self::ART_SYMBOL[(string)($vorlage['art'] ?? '')] ?? 'dokument'), 'farbe' => $f >= 1 && $f <= self::FARBEN ? $f : 0];
+    }
+
     public static function gruppeZurArt(string $art): string {
         return match ($art) { 'igel' => 'IGeL', 'aufklaerung' => 'Aufklärungen', default => 'Administratives' };
     }
@@ -213,6 +229,16 @@ final class Seite {
         $alle = [];
         foreach (array_merge(self::GRUPPEN, ...array_map([self::class, 'gruppenVon'], $vorlagen ?: [[]])) as $g) $alle[mb_strtolower($g)] ??= $g;
         return array_values($alle);
+    }
+
+    public const FERN = ['weiter' => 'Weiter', 'zurueck' => 'Zurück'];
+
+    /** Am Pad blättern vom PC aus (Wunsch des Nutzers 19.12.2026): nur „Weiter“ und „Zurück“, nie „OK“ – unterschreiben und bestätigen kann nur der Patient. */
+    public static function padTaste(int $id, string $taste): void {
+        if (!isset(self::FERN[$taste])) throw new \InvalidArgumentException('Unbekannte Taste.');
+        $st = self::pdo()->prepare("UPDATE vorgaenge SET fern=? WHERE id=? AND status='am_pad'");
+        $st->execute([self::FERN[$taste], $id]);
+        if ($st->rowCount() !== 1) throw new \InvalidArgumentException('Der Vorgang ist nicht mehr am Pad.');
     }
 
     public static function favorit(int $id, bool $an): void {
@@ -305,6 +331,14 @@ final class Seite {
         if (array_key_exists('leistungen', $in)) $extra['leistungen'] = self::leistungenListe($in['leistungen']);
         if (array_key_exists('ablauf', $in)) $extra['ablauf'] = !empty($in['ablauf']) ? 1 : 0;
         if (array_key_exists('zweite', $in)) $extra['zweite'] = self::zeile($in['zweite'], 'Zweite Unterschrift', 60, false);
+        if (array_key_exists('symbol', $in)) {
+            $extra['symbol'] = (string)$in['symbol'];
+            if ($extra['symbol'] !== '' && !in_array($extra['symbol'], array_merge(...array_values(self::SYMBOLE)), true)) throw new \InvalidArgumentException('Unbekanntes Symbol.');
+        }
+        if (array_key_exists('farbe', $in)) {
+            $extra['farbe'] = (int)$in['farbe'];
+            if ($extra['farbe'] < 0 || $extra['farbe'] > self::FARBEN) throw new \InvalidArgumentException('Unbekannte Farbe.');
+        }
         if (array_key_exists('bloecke', $in)) {
             $bloecke = Bausteine::pruefen($in['bloecke']);
         } else {

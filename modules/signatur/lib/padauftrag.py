@@ -108,6 +108,24 @@ class Abbruch(Exception):
     """Der Vorgang wurde auf der Seite abgebrochen oder zurückgenommen: Pad räumen, nichts mehr eintragen."""
 
 
+FERN_TASTEN = ('Weiter', 'Zurück')
+
+
+def fern_taste(c: sqlite3.Connection, vid: int, namen: dict) -> str | None:
+    """Blättern vom PC aus: Die Seite der Praxis schreibt „Weiter“ oder „Zurück“ in vorgaenge.fern. Gilt nur, wenn die Seite am Pad diese
+    Taste gerade hat (nie auf der Tastatur), und nie für „OK“ – unterschreiben und bestätigen kann nur der Patient. Der Wunsch wird immer geleert."""
+    try:
+        z = c.execute('SELECT fern FROM vorgaenge WHERE id=?', (vid,)).fetchone()
+    except sqlite3.OperationalError:      # ältere Datenbank ohne die Spalte
+        return None
+    fern = str(z['fern'] or '') if z else ''
+    if fern == '':
+        return None
+    c.execute("UPDATE vorgaenge SET fern='' WHERE id=?", (vid,))
+    c.commit()
+    return fern if fern in FERN_TASTEN and fern in namen.values() else None
+
+
 def ablauf(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, jetzt=time.time, leerlauf: int = LEERLAUF) -> str:
     """Führt den Vorgang am Gerät aus. Rückgabe: 'unterschrieben', 'zurueck' (am Pad abgebrochen/Zeit abgelaufen), 'abgebrochen' (Seite) oder 'fehler'."""
     vorschau = Vorschau(os.path.join(os.path.dirname(os.path.abspath(ausgabe)), 'vorschau'), int(vorgang['id']))
@@ -162,17 +180,22 @@ def _ablauf(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, j
             return 'zurueck'
         ev = geraet.ereignis(1.0)
         vorschau.punkte(int((getattr(geraet, 'stift', None) or {}).get('n', 0)))
-        if ev is None:
+        fern = fern_taste(c, vid, namen) if ev is None else None
+        if ev is None and fern is None:
             continue
-        art, wert = ev
         zuletzt = jetzt()
-        if art == EV_DISCONNECT:
-            status_setzen(c, vid, 'fehler', 'Verbindung zum Pad getrennt.')
-            return 'fehler'
-        if art != EV_HOTSPOT or wert not in namen:
-            log(f'Vorgang {vid}: Ereignis {art}/{wert} ignoriert (bekannte Tasten: {sorted(namen)})')
-            continue
-        taste = namen[wert]
+        if fern is not None:
+            taste = fern
+            log(f'Vorgang {vid}: {taste} vom PC aus')
+        else:
+            art, wert = ev
+            if art == EV_DISCONNECT:
+                status_setzen(c, vid, 'fehler', 'Verbindung zum Pad getrennt.')
+                return 'fehler'
+            if art != EV_HOTSPOT or wert not in namen:
+                log(f'Vorgang {vid}: Ereignis {art}/{wert} ignoriert (bekannte Tasten: {sorted(namen)})')
+                continue
+            taste = namen[wert]
         log(f'Vorgang {vid}: Taste {taste} (Seite {idx + 1} von {len(seiten)})')
         if taste == 'Abbrechen':
             geraet.raeumen()
@@ -294,16 +317,20 @@ def _formular(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str,
             return 'zurueck'
         ev = geraet.ereignis(1.0)
         vorschau.punkte(int((getattr(geraet, 'stift', None) or {}).get('n', 0)))
-        if ev is None:
+        fern = fern_taste(c, vid, namen) if ev is None else None
+        if ev is None and fern is None:
             continue
-        art, wert = ev
         zuletzt = jetzt()
-        if art == EV_DISCONNECT:
-            status_setzen(c, vid, 'fehler', 'Verbindung zum Pad getrennt.')
-            return 'fehler'
-        if art != EV_HOTSPOT or wert not in namen:
-            continue
-        taste = namen[wert]
+        if fern is not None:
+            taste = fern
+        else:
+            art, wert = ev
+            if art == EV_DISCONNECT:
+                status_setzen(c, vid, 'fehler', 'Verbindung zum Pad getrennt.')
+                return 'fehler'
+            if art != EV_HOTSPOT or wert not in namen:
+                continue
+            taste = namen[wert]
         if tastatur is not None:
             if taste == 'k:Abbrechen':
                 tastatur = None

@@ -229,7 +229,7 @@
       if (r.getAttribute('data-leistungen').split('|').some(function (e) { return e && schluessel.indexOf(e) >= 0; })) treffer.push(r);
     });
     var wahl = treffer[0] || document.querySelector('input[name="vorlage_id"][data-standard]') || document.querySelector('input[name="vorlage_id"][data-art="igel"]');
-    if (wahl) wahl.checked = true;
+    if (wahl) { wahl.checked = true; if (window.sgDokZeigen) window.sgDokZeigen(); }
     patientZeigen('kasse', d);
     return treffer;
   }
@@ -245,7 +245,7 @@
     }
     var titel = function (r) { var t = r.closest('.us-dok').querySelector('strong'); return t ? t.textContent : 'Vorlage'; };
     var senden = function (r) {
-      r.checked = true;
+      r.checked = true; if (window.sgDokZeigen) window.sgDokZeigen();
       if (pad && !pad.value) { hinweis.textContent = 'Vorlage „' + titel(r) + '“ gewählt. Bitte das Pad wählen und „Vorgang anlegen und ans Pad senden“ klicken.'; pad.focus(); return; }
       hinweis.textContent = 'Vorlage „' + titel(r) + '“ wird ans Pad geschickt …';
       if (form.requestSubmit) form.requestSubmit(); else form.submit();
@@ -415,6 +415,18 @@
   // Solange ein Vorgang am Pad unterschrieben wird, die Liste alle 5 Sekunden neu laden (ohne das Formular erneut zu senden).
   // Liegt ein Vorgang am Pad: Mit Live-Vorschau (Startseite) Bild und Stand alle 2 s holen und neu laden, sobald der Vorgang
   // das Pad verlässt (Vorschau weg); sonst wie bisher alle 5 s neu laden. Im Hintergrund-Tab wird nicht gefragt.
+  // Am Pad blättern vom PC aus: „Weiter“/„Zurück“ unter der Vorschau; unterschreiben und „OK“ bleiben beim Patienten.
+  document.querySelectorAll('[data-pad-tasten] [data-pad-taste]').forEach(function (kn) {
+    kn.addEventListener('click', function () {
+      var meta = document.querySelector('meta[name="praxisherz-csrf"]'), basisPfad = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
+      kn.disabled = true;
+      fetch(basisPfad + '/pad-taste', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-CSRF': meta ? meta.content : '' },
+        body: JSON.stringify({ id: parseInt(kn.parentNode.getAttribute('data-pad-tasten'), 10), taste: kn.getAttribute('data-pad-taste') }) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Nicht möglich.'); }); })
+        .catch(function (e) { if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(e.message || 'Nicht möglich.', false, kn); })
+        .then(function () { setTimeout(function () { kn.disabled = false; }, 1200); });
+    });
+  });
   var vorschau = document.querySelector('.us-padvorschau[data-vorschau]');
   if (vorschau) {
     var basis = vorschau.getAttribute('data-vorschau'), bild = vorschau.querySelector('img'), text = vorschau.querySelector('.us-pv-text'), zuletzt = '', fehlt = 0, gesehen = false;
@@ -424,7 +436,7 @@
         if (!j) { fehlt++; if (gesehen || fehlt > 15) { location.replace(location.pathname + location.search); return; } setTimeout(holen, 2000); return; }
         gesehen = true; fehlt = 0;
         var marke = j.seite + '/' + j.seiten + '/' + j.zeit;
-        if (j.seite + '/' + j.seiten !== zuletzt.split('/').slice(0, 2).join('/')) { bild.src = basis + '.png?t=' + Date.now(); bild.hidden = false; }
+        if (marke !== zuletzt && (j.seite + '/' + j.seiten !== zuletzt.split('/').slice(0, 2).join('/') || j.art !== 'unterschrift')) { bild.src = basis + '.png?t=' + Date.now(); bild.hidden = false; }
         zuletzt = marke;
         vorschau.classList.add('live');
         text.textContent = 'Live · ' + (j.art === 'unterschrift' ? 'Unterschriftsseite' : 'Seite') + ' ' + j.seite + ' von ' + j.seiten + (j.art === 'unterschrift' ? (j.punkte > 0 ? ' · wird unterschrieben' : ' · noch keine Unterschrift') : '');
@@ -468,37 +480,56 @@
   // Dokumentliste: Suche nach Namensteilen, Gruppenfilter, Favoriten (Stern), zuletzt gewählte (wie im Fax).
   var dokSuche = document.getElementById('dok-suche'), dokFilter = '';
   var dokBasis = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
+  // Abschnitte (Entwurf A wie im Fragebogen): Zahl je Abschnitt, leere Abschnitte ausblenden; bei der Suche alle Treffer aufklappen.
+  function dokAbschnitte(suche) {
+    document.querySelectorAll('[data-us-abschnitt]').forEach(function (a) {
+      var alle = a.querySelectorAll('.us-dokzeile'), sichtbar = 0;
+      alle.forEach(function (z) { if (!z.hidden) sichtbar++; });
+      var zahl = a.querySelector('[data-us-zahl]'); if (zahl) zahl.textContent = String(suche ? sichtbar : alle.length);
+      a.hidden = sichtbar === 0;
+      if (suche && sichtbar) { if (!a.hasAttribute('data-vorher')) a.setAttribute('data-vorher', a.open ? '1' : '0'); a.open = true; }
+      else if (!suche && a.hasAttribute('data-vorher')) { a.open = a.getAttribute('data-vorher') === '1' || !!a.querySelector('input[name="vorlage_id"]:checked'); a.removeAttribute('data-vorher'); }
+    });
+  }
   function dokFiltern() {
     var q = dokSuche ? dokSuche.value.trim().toLowerCase() : '', n = 0;
     document.querySelectorAll('.us-dokzeile').forEach(function (z) {
-      var ja = (!q || (z.getAttribute('data-name') || '').indexOf(q) >= 0)
-        && (!dokFilter || (dokFilter === 'fav' ? z.getAttribute('data-fav') === '1' : ('|' + (z.getAttribute('data-gruppen') || '') + '|').indexOf('|' + dokFilter.slice(2) + '|') >= 0));
+      var ja = !q || (z.getAttribute('data-name') || '').indexOf(q) >= 0 || (z.getAttribute('data-gruppen') || '').indexOf(q) >= 0;
       z.hidden = !ja; if (ja) n++;
     });
+    dokAbschnitte(q !== '');
     var leer = document.getElementById('dok-leer'); if (leer) leer.hidden = n > 0;
   }
   if (dokSuche) dokSuche.addEventListener('input', dokFiltern);
-  document.querySelectorAll('.us-chip[data-filter]').forEach(function (c) {
-    c.addEventListener('click', function () {
-      dokFilter = c.getAttribute('data-filter');
-      document.querySelectorAll('.us-chip[data-filter]').forEach(function (x) { x.classList.toggle('an', x === c); });
-      dokFiltern();
-    });
-  });
+  // Rechte Spalte: das gewählte Dokument mit seinem Symbol.
+  var dokGewaehlt = document.getElementById('n-gewaehlt-dok');
+  function dokZeigen() {
+    if (!dokGewaehlt) return;
+    var r = document.querySelector('input[name="vorlage_id"]:checked');
+    dokGewaehlt.textContent = '';
+    dokGewaehlt.classList.toggle('leer', !r);
+    if (!r) { dokGewaehlt.textContent = dokGewaehlt.getAttribute('data-leer') || ''; return; }
+    var bild = r.parentNode.querySelector('.us-sym');
+    if (bild) dokGewaehlt.appendChild(bild.cloneNode(true));
+    var t = document.createElement('strong'); t.textContent = r.getAttribute('data-titel') || ''; dokGewaehlt.appendChild(t);
+    var a = r.closest('[data-us-abschnitt]'); if (a) { a.hidden = false; a.open = true; }
+  }
+  document.addEventListener('change', function (e) { if (e.target && e.target.name === 'vorlage_id') dokZeigen(); });
+  dokZeigen();
+  window.sgDokZeigen = dokZeigen;
   document.querySelectorAll('.us-chip[data-waehle]').forEach(function (c) {
     c.addEventListener('click', function () {
-      var r = document.querySelector('input[name="vorlage_id"][value="' + c.getAttribute('data-waehle') + '"]');
+      var r = document.querySelector('input[name="vorlage_id"][data-original="' + c.getAttribute('data-waehle') + '"]') || document.querySelector('input[name="vorlage_id"][value="' + c.getAttribute('data-waehle') + '"]');
       if (!r) return;
       if (dokSuche) dokSuche.value = '';
-      dokFilter = ''; document.querySelectorAll('.us-chip[data-filter]').forEach(function (x) { x.classList.toggle('an', x.getAttribute('data-filter') === ''); });
-      dokFiltern(); r.checked = true; r.focus();
+      dokFiltern(); r.checked = true; dokZeigen(); r.focus();
     });
   });
   // Sprachfassung wählen: Der Auswahlpunkt der Zeile bekommt die ID der gewählten Fassung.
   document.querySelectorAll('select.us-sprache').forEach(function (s) {
     s.addEventListener('change', function () {
       var r = s.closest('.us-dokzeile').querySelector('input[name="vorlage_id"]');
-      if (r) { r.value = s.value; r.checked = true; }
+      if (r) { r.value = s.value; r.checked = true; dokZeigen(); }
     });
   });
   document.querySelectorAll('.us-stern[data-favorit]').forEach(function (s) {
@@ -508,7 +539,16 @@
         body: JSON.stringify({ id: parseInt(s.getAttribute('data-favorit'), 10), an: an }) })
         .then(function (r) { if (!r.ok) throw new Error(); s.classList.toggle('an', an); s.setAttribute('aria-pressed', an ? 'true' : 'false');
           s.title = an ? 'Favorit entfernen' : 'Als Favorit oben anzeigen';
-          var z = s.closest('.us-dokzeile'); if (an) z.setAttribute('data-fav', '1'); else z.removeAttribute('data-fav'); dokFiltern(); })
+          var z = s.closest('.us-dokzeile'); if (an) z.setAttribute('data-fav', '1'); else z.removeAttribute('data-fav');
+          // Favoriten stehen nur im Abschnitt Favoriten, sonst in ihrer Gruppe (data-heim); nach Namen einsortieren.
+          var ziel = document.querySelector('[data-us-abschnitt="' + (an ? 'fav' : (z.getAttribute('data-heim') || '').replace(/"/g, '')) + '"] [data-us-liste]');
+          if (ziel) {
+            var nach = null, name = z.getAttribute('data-name') || '';
+            ziel.querySelectorAll('.us-dokzeile').forEach(function (x) { if (!nach && (x.getAttribute('data-name') || '').localeCompare(name, 'de') > 0) nach = x; });
+            ziel.insertBefore(z, nach);
+            ziel.parentNode.hidden = false; ziel.parentNode.open = true;
+          }
+          dokFiltern(); })
         .catch(function () {
           var t = 'Favorit konnte nicht gespeichert werden. Bitte die Seite neu laden.';
           if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(t, false, s); else s.title = t;

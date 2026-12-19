@@ -290,7 +290,13 @@
   Object.keys(D.arten).forEach(function (k) { art.appendChild(new Option(D.arten[k], k)); });
   $('ed-titel').value = vorlage.titel; art.value = vorlage.art; $('ed-aktiv').checked = vorlage.aktiv; $('ed-kuerzel').value = vorlage.kuerzel || ''; $('ed-gruppen').value = vorlage.gruppen || '';
   $('ed-leistungen').value = vorlage.leistungen || ''; $('ed-ablauf').checked = !!vorlage.ablauf; $('ed-zweite').value = vorlage.zweite || '';
-  if (vorlage.leistungen || vorlage.ablauf || vorlage.zweite) $('ed-mehr').open = true;
+  // Symbol und Farbe der Vorlage (Startseite): Auswahlknöpfe vom Server, hier vorbelegt.
+  function wahlWert(name) { var r = document.querySelector('input[name="' + name + '"]:checked'); return r ? r.value : ''; }
+  ['ed-symbol', 'ed-farbe'].forEach(function (name) {
+    var soll = name === 'ed-symbol' ? (vorlage.symbol || '') : String(vorlage.farbe || 0);
+    document.querySelectorAll('input[name="' + name + '"]').forEach(function (r) { r.checked = r.value === soll; r.addEventListener('change', aendern); });
+  });
+  if (vorlage.leistungen || vorlage.ablauf || vorlage.zweite || vorlage.symbol || vorlage.farbe) $('ed-mehr').open = true;
   // Sprachfassungen: Übersetzen mit DeepL (Verbindung der Basis), Ergebnis als inaktive Vorlage zum Prüfen.
   (function () {
     var box = $('ed-sprachen'); if (!box || !vorlage.id) return;
@@ -364,7 +370,7 @@
     var knopf = $('ed-speichern'); knopf.disabled = true; meldung('Wird gespeichert …');
     fetch(D.basis + '/editor/speichern', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-CSRF': csrf },
       body: JSON.stringify({ id: vorlage.id, titel: $('ed-titel').value, art: art.value, aktiv: $('ed-aktiv').checked, kuerzel: $('ed-kuerzel').value.trim(), gruppen: $('ed-gruppen').value,
-        leistungen: $('ed-leistungen').value, ablauf: $('ed-ablauf').checked, zweite: $('ed-zweite').value.trim(), bloecke: bloecke }) })
+        leistungen: $('ed-leistungen').value, ablauf: $('ed-ablauf').checked, zweite: $('ed-zweite').value.trim(), symbol: wahlWert('ed-symbol'), farbe: parseInt(wahlWert('ed-farbe') || '0', 10), bloecke: bloecke }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (r) {
         knopf.disabled = false;

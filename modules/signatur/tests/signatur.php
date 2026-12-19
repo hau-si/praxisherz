@@ -457,8 +457,28 @@ check(Seite::vorlage($vid)['gruppen'] === 'Administratives, Hautarzt' && (int)Se
 Seite::favorit($vid, true);
 check(Seite::zuletzt()[0] === (int)$vg['vorlage_id'] || Seite::zuletzt() !== [], 'zuletzt gewählte Vorlagen');
 $st = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null);
-check(str_contains($st, 'id="dok-suche"') && str_contains($st, 'data-filter="g:hautarzt"') && str_contains($st, 'data-favorit="' . $vid . '" aria-pressed="true"') && str_contains($st, 'class="us-chips us-zuletzt"')
-    && strpos($st, 'data-favorit="' . $vid . '"') < strpos($st, 'data-favorit="', strpos($st, 'data-favorit="' . $vid . '"') + 5), 'Startseite: Suche, Gruppen, Favorit oben, Zuletzt');
+check(str_contains($st, 'id="dok-suche"') && str_contains($st, 'data-us-abschnitt="fav" open') && str_contains($st, 'data-heim="g:Administratives"') && str_contains($st, 'class="us-korb"') && str_contains($st, 'class="us-sym"') && !str_contains($st, 'data-filter=') && str_contains($st, 'data-favorit="' . $vid . '" aria-pressed="true"') && str_contains($st, 'class="us-chips us-zuletzt"')
+    && strpos($st, 'data-favorit="' . $vid . '"') < strpos($st, 'data-favorit="', strpos($st, 'data-favorit="' . $vid . '"') + 5), 'Startseite: Suche, Abschnitte, Favorit oben, Zuletzt, rechte Spalte');
+// Symbol und Farbe je Vorlage: ohne Wahl das Symbol der Dokumentart, gewählt gilt die Wahl; Unbekanntes wird abgelehnt
+check(Seite::aussehen(Seite::vorlage($vid)) === ['symbol' => 'schutz', 'farbe' => 0], 'Symbol nach Dokumentart');
+Seite::vorlageSpeichern(['id' => $vid, 'art' => 'datenschutz', 'titel' => 'Bausteine', 'aktiv' => 1, 'symbol' => 'spritze', 'farbe' => 7, 'bloecke' => json_encode(Seite::bloeckeVon(Seite::vorlage($vid)))]);
+check(Seite::aussehen(Seite::vorlage($vid)) === ['symbol' => 'spritze', 'farbe' => 7] && (int)Seite::vorlage($vid)['version'] === 2, 'Symbol und Farbe gespeichert, Fassung bleibt');
+check(str_contains(Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null), 'class="us-sym pf-7"'), 'Symbol in der Farbe auf der Startseite');
+wirft(fn() => Seite::vorlageSpeichern(['id' => $vid, 'art' => 'datenschutz', 'titel' => 'Bausteine', 'aktiv' => 1, 'symbol' => 'gibt-es-nicht', 'bloecke' => json_encode(Seite::bloeckeVon(Seite::vorlage($vid)))]), 'unbekanntes Symbol');
+wirft(fn() => Seite::vorlageSpeichern(['id' => $vid, 'art' => 'datenschutz', 'titel' => 'Bausteine', 'aktiv' => 1, 'farbe' => 21, 'bloecke' => json_encode(Seite::bloeckeVon(Seite::vorlage($vid)))]), 'unbekannte Farbe');
+check(str_contains(Ansicht::seite('/editor', 'tok', [], Seite::vorlagen(), true, true, null, null), 'id="ed-symwahl"'), 'Editor: Symbolwahl');
+// Am Pad blättern vom PC aus: nur für Vorgänge am Pad, nur Weiter/Zurück
+wirft(fn() => Seite::padTaste((int)$vg['id'], 'ok'), 'OK vom PC aus gibt es nicht');
+$pdoT = \PraxisherzSignatur\Speicher::pdo();
+$amPad = (int)$pdoT->query("SELECT id FROM vorgaenge ORDER BY id DESC LIMIT 1")->fetchColumn();
+$altStatus = (string)$pdoT->query("SELECT status FROM vorgaenge WHERE id=$amPad")->fetchColumn();
+$pdoT->exec("UPDATE vorgaenge SET status='wartet' WHERE id=$amPad");
+wirft(fn() => Seite::padTaste($amPad, 'weiter'), 'nicht am Pad');
+$pdoT->exec("UPDATE vorgaenge SET status='am_pad' WHERE id=$amPad");
+Seite::padTaste($amPad, 'weiter');
+check($pdoT->query("SELECT fern FROM vorgaenge WHERE id=$amPad")->fetchColumn() === 'Weiter', 'Weiter für den Pad-Dienst vorgemerkt');
+check(str_contains(Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null), 'data-pad-taste="weiter"'), 'Knöpfe unter der Vorschau');
+$pdoT->prepare("UPDATE vorgaenge SET status=?, fern='' WHERE id=$amPad")->execute([$altStatus]);
 Ansicht::$editorVorlage = (string)$vid;
 $ed2 = Ansicht::seite('/editor', 'tok', [], Seite::vorlagen(), true, true, null, null);
 check(str_contains($ed2, 'id="ed-vsuche"') && str_contains($ed2, 'class="ed-vgkopf">Administratives') && str_contains($ed2, 'id="ed-gruppen"') && str_contains($ed2, '<option value="Hautarzt">'), 'Editor: Suche, Gruppen');

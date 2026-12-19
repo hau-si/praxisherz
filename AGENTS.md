@@ -38,9 +38,14 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.393 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.47, Signatur 0.1.0-beta.97, Telefon 0.1.0-beta.141, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.47, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.393 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.47, Signatur 0.1.0-beta.98, Telefon 0.1.0-beta.141, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.47, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Signatur-Startseite wie im Fragebogen, Blättern vom PC (Signatur beta.98; Wahl des Nutzers 19.12.2026: Entwurf A, „am Pad weiter Vorschau“, „weiter klicken erlauben von Personal“)
+
+- `Ansicht::seite`: im Formular `#n-form` `div.us-ws` = links `details.us-abschnitt[data-us-abschnitt=fav|g:<Gruppe>]` → `[data-us-liste]` → `.us-dokzeile[data-heim]` (Favoriten nur im Abschnitt `fav`, immer vorhanden, leer versteckt; `app.js` verschiebt beim Stern; Suche klappt Treffer auf; keine Filter-Chips mehr, „Zuletzt“ bleibt), rechts `aside.us-korb` (gewähltes Dokument `#n-gewaehlt-dok`, Pad, Druck-Haken, „Ans Pad schicken“, Weitere Patientendaten). Symbol und Farbe je Vorlage: `vorlagen.symbol|farbe` (DB 20), `Seite::SYMBOLE|ART_SYMBOL|aussehen`, `Ansicht::vorlageSymbol` (`span.us-sym[.pf-N]`), Wahl im Editor unter „Weitere Einstellungen“ (`#ed-symwahl`, Radios `ed-symbol`/`ed-farbe`, '' = nach Dokumentart); nicht im Export.
+- **Blättern vom PC:** Knöpfe `[data-pad-taste=weiter|zurueck]` unter der Live-Vorschau → `POST /signatur/pad-taste` (JSON, Kopf `X-Praxisherz-CSRF`, Recht `vorgaenge`) → `Seite::padTaste` schreibt `vorgaenge.fern` (nur Status `am_pad`) → `padauftrag.fern_taste` (je Sekunde, nur wenn die Seite am Pad die Taste gerade hat, leert immer). **Nie „OK“ oder Unterschrift vom PC aus – `Seite::FERN`/`FERN_TASTEN` nicht erweitern.** Vorschaubild lädt jetzt bei jedem neuen Stand außer auf der Unterschriftsseite. Nur Tests und Vorschau, nicht am Pad.
 
 ### Eingaben bleiben nach einer Fehlermeldung (Basis beta.393; Meldung des Nutzers 19.12.2026 „viele Masken löschen alle Eingaben, z. B. Verbindungen“)
 
