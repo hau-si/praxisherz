@@ -1,10 +1,16 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.382
+## 0.22.0-beta.383
 
 - Durchsicht aller Module auf Einheitlichkeit (Auftrag des Nutzers 19.12.2026), kleine Punkte: Knöpfe mit Symbol (`button.mit-icon`) haben jetzt denselben
   Abstand wie `.button.mit-icon`; QM beta.26 und Homepage beta.45 (Knopfleiste auf gleicher Höhe), Aufgaben beta.43 („Neue Aufgabe“ als rundes „+“),
   Sono beta.44 (Marken, Suchfeld). Nur Tests und Vorschau.
+
+## 0.22.0-beta.382
+
+- **Gerätedateien für T2med im Reiter „GDT“** (Wunsch des Nutzers 19.12.2026): Einrichtung → T2med → GDT zeigt oben „Gerätedateien für T2med“ mit allen Modulen,
+  die auf GDT stehen (Gerät, GDT-ID, Auftrags-/Ergebnisdatei, Download je Gerät) und „Alle Gerätedateien (ZIP)“ (`Web::t2medGdtDownloads`). Ohne Modul mit GDT ein
+  Hinweis auf „Zugang je Modul“. Die Links unter „Zugang je Modul“ bleiben. Import in T2med nicht geprüft.
 
 ## 0.22.0-beta.381
 

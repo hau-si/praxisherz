@@ -3960,7 +3960,8 @@ final class Web {
             $plaetze = $this->ap()->liste();
             $zeilen = '';
             foreach ($plaetze as $p) $zeilen .= '<tr><td>' . V::h((string)$p['name']) . '</td><td>' . ($p['online'] ? '<span class="tag ok">verbunden</span>' : '<span class="tag warn">nicht verbunden</span>') . '</td></tr>';
-            $body .= '<h2>Akte öffnen per GDT</h2>'
+            $body .= $this->t2medGdtDownloads($st)
+                . '<h2>Akte öffnen per GDT</h2>'
                 . '<p>Mit „Akte öffnen“ springen die Module (z. B. Telefon, Kasse) in T2med zum Patienten. Praxisherz schickt dafür eine kleine GDT-Datei an den Praxisherz-Agent des PCs, an dem gerade gearbeitet wird; T2med liest sie ein und öffnet die Akte. Die Datei enthält nur die Patientennummer.</p>'
                 . '<h3>In T2med einrichten (einmal je PC bzw. Station)</h3><ol class="steps">'
                 . '<li>In T2med ein GDT-Gerät anlegen oder bearbeiten (z. B. „Praxisherz“ oder das vorhandene Gerät „Telefonaufruf“).</li>'
@@ -4564,6 +4565,25 @@ final class Web {
             . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag). Noch nicht mit T2med unter Windows geprüft.</p>';
         V::$status['Zugang je Modul'] = [true, count($module) . ' Module', ''];
         return $o;
+    }
+
+    /** Reiter GDT: Gerätedateien aller Module mit Weg GDT zum Herunterladen (Wunsch des Nutzers 19.12.2026). */
+    private function t2medGdtDownloads(array $st): string {
+        $stand = $st['t2med_zugang'] ?? [];
+        $zeilen = '';
+        foreach (T2medZugang::module($this->modules) as $mid => $name) {
+            if (T2medZugang::von($stand, $mid)['weg'] !== 'gdt') continue;
+            foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
+                $k = T2medZugang::kennungen($g['aktion']);
+                $zeilen .= '<tr><td>' . V::h($name) . '</td><td>' . V::h($g['name']) . '</td><td><code>' . V::h($k['gdt_id']) . '</code></td><td><code>' . V::h($k['auftrag'] . ' / ' . $k['ergebnis']) . '</code></td>'
+                    . '<td><a class="ib" href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download title="Gerätedatei herunterladen" aria-label="Gerätedatei ' . V::h($g['name']) . ' herunterladen">' . V::icon('herunter') . '</a></td></tr>';
+            }
+        }
+        $o = '<h2 id="gdt-dateien">Gerätedateien für T2med</h2>';
+        if ($zeilen === '') return $o . '<p class="leerstand">Noch kein Modul nutzt GDT. Den Weg je Modul wählen Sie im Reiter <a href="/verwaltung/t2med?reiter=zugang">Zugang je Modul</a>; danach stehen die Gerätedateien hier.</p>';
+        return $o . '<p>Jede Datei in T2med unter „Externe Aufträge“ → „Geräteverwaltung“ importieren (Administratorrechte). Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</p>'
+            . '<div class="tabelle-rollen"><table><thead><tr><th>Modul</th><th>Gerät</th><th>GDT-ID</th><th>Auftrag / Ergebnis</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<p><a class="button mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a></p>';
     }
 
     /** Gerätedatei eines Moduls (bzw. eines Einstiegs) zum Import in T2med. */

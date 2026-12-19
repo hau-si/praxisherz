@@ -58,7 +58,7 @@ final class View {
         ['Uhrzeit des Servers stellen', '/verwaltung/server?bereich=zustand#server-uhr', 'Server', 'uhr zeit zeitserver ntp authenticator code falsch'],
         ['Zwei-Faktor für Admins verlangen', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'authenticator otp pflicht zwei faktor 2fa'],
         ['T2med: FHIR-Verbindung, Schlüssel', '/verwaltung/t2med', 'T2med', 'api key schlüssel fhir'],
-        ['T2med: GDT, Akte öffnen', '/verwaltung/t2med?reiter=gdt', 'T2med', 'gdt akte'],
+        ['T2med: GDT, Akte öffnen', '/verwaltung/t2med?reiter=gdt', 'T2med', 'gdt akte gerätedatei geräteverwaltung import export json download'],
         ['T2med: Zugang je Modul (FHIR, ohne Aufruf, GDT)', '/verwaltung/t2med?reiter=zugang', 'T2med', 'zugang gdt fhir ohne aufruf freigabe geraet geraetedatei import json'],
         ['T2med: Drittanbieter-Anbindung, Aufrufadressen', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'aufruf adresse drittanbieter fhir url'],
         ['T2med: Funktionsleiste', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'knopf aktion leiste'],

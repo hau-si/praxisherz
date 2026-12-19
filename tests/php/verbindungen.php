@@ -102,6 +102,7 @@ function test_seite(): void {
     check(!str_contains($p->body, 'IGeL <b>') && str_contains($p->body, 'IGeL &lt;b&gt;'), 'Kontext nicht maskiert');
     $p = $b->get('/verwaltung/t2med?reiter=gdt');
     check(str_contains($p->body, 'C:\\Praxisherz\\GDT\\AUFRUFi.gdt') && str_contains($p->body, 'T2MED_PX') && str_contains($p->body, 'Noch kein Arbeitsplatz'), 'GDT: Anleitung fehlt');
+    check(str_contains($p->body, 'id="gdt-dateien"') && str_contains($p->body, 'Noch kein Modul nutzt GDT') && !str_contains($p->body, 'gdt/alle.zip'), 'GDT ohne Modul: Hinweis fehlt');
     check($b->get('/verwaltung/t2med?reiter=<x>')->status === 200, 'unbekannter Reiter → FHIR');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 't2med', 'zurueck' => 't2med']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med', 'Rückweg zur Seite T2med');
@@ -134,6 +135,9 @@ function test_zugang_je_modul(): void {
     $p = $b->get('/verwaltung/t2med?reiter=zugang');
     check($p->status === 200 && str_contains($p->body, 'Zugang je Modul') && str_contains($p->body, 'name="weg_kasse" value="gdt" checked'), 'Zugang: GDT der Kasse nicht gewählt');
     check(str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'PHKAT2MD.gdt'), 'Zugang: Gerätedatei fehlt');
+    $p = $b->get('/verwaltung/t2med?reiter=gdt');
+    check(str_contains($p->body, 'id="gdt-dateien"') && str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'href="/verwaltung/t2med/gdt/alle.zip"')
+        && str_contains($p->body, 'PRAXHZKA'), 'Reiter GDT: Gerätedateien zum Herunterladen fehlen');
     // Gerätedatei im Aufbau der Exporte von T2med
     $r = $b->get('/verwaltung/t2med/gdt/kasse.json');
     $j = json_decode($r->body, true);
