@@ -1,5 +1,12 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.47
+
+- **Abweichende Uhr: Meldungen nennen die Uhr der Homepage** (Angabe des Nutzers 19.12.2026: der Praxisserver geht richtig, der Webspace womöglich falsch).
+  Nach einer Ablehnung steht jetzt „Die Uhr der Homepage geht um … vor/nach“, mit beiden Uhrzeiten, dem Hinweis, dass Praxisherz umrechnet und nur der Anbieter
+  des Webspaces sie stellen kann; der Weg zur Uhr des Praxisservers nur noch als „Nur falls …“. Der Hinweis in der Übersicht heißt „Uhr der Homepage weicht ab“,
+  ist leise und ohne Zahl (nichts zu tun) und bleibt unter 160 Zeichen. Rechnung unverändert. Nicht mit echtem WordPress geprüft.
+
 ## 0.1.0-beta.46
 
 - **Abgelehnt wegen abweichender Uhrzeit: Meldung sagt, welche Uhr falsch geht** (Meldung des Nutzers 19.12.2026 nach der Installation: „Uhrzeit weicht mehr als
