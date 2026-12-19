@@ -1,5 +1,16 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.135
+
+- **Zweiter Port 5062 für Telefone im VPN** (Fall des Nutzers 19.12.2026: Snom im Homeoffice über WireGuard hinter einem UniFi-Router; Einrichtung per HTTP
+  klappte, die Anmeldung auf UDP 5060 kam nie an der Anlage an, weil der Router SIP auf 5060 abfängt – SIP-ALG). Unter Einstellungen → Telefone steht neben
+  der MAC-Adresse die Wahl „Port 5060“ / „Port 5062 (VPN)“. Mit 5062 bekommt das Telefon einen eigenen Transport `transport-kfx-phone-vpn` (bind 5062,
+  gleiche `local_net`), die Einstellungsdatei trägt `{{HOST}}:5062` als Server und für die Lampen-Tasten ein, „Zugang“ zeigt den Port, die Firewall gibt
+  5062/udp für die Praxisnetze frei. Der zusätzliche Transport startet Asterisk einmal neu (wie jede Transportänderung, erst ohne laufendes Gespräch).
+  Außerdem leert die Einstellungsdatei den **Outbound-Proxy** des Telefons (`user_outbound`): Ein von früher eingetragener Proxy (im Fall des Nutzers die alte
+  Anlage) blieb sonst stehen, das Telefon schickte die Anmeldung dorthin und fragte nach dem Passwort.
+  Tests `test_anlage.EinrichtungTelefone.test_zweiter_port_fuer_vpn`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
 ## 0.1.0-beta.134
 
 - Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). Betrifft die Telefone auf der Seite Rufgruppen. Nur Tests.

@@ -43,6 +43,8 @@ LOG_KEEP_DAYS = 7
 
 PROVIDER_PORT = 5070
 PHONE_PORT = 5060
+PHONE_PORT_VPN = 5062   # zweiter Port für Telefone hinter Routern, die SIP auf 5060 abfangen (SIP-ALG, z. B. UniFi im VPN)
+PHONE_PORTS = (PHONE_PORT, PHONE_PORT_VPN)
 TLS_PORT = 5061
 RTP_START, RTP_END = 12000, 12999
 AMI_PORT = 5038
@@ -306,8 +308,14 @@ def check(cfg: dict) -> dict:
         modell = str(raw.get('modell') or '').strip().upper()
         if modell and not MODELL.match(modell):
             raise Fehler(f'Nebenstelle {num}: Modell ungültig (z. B. D735).')
+        try:
+            port = int(raw.get('port') or PHONE_PORT)
+        except (TypeError, ValueError):
+            port = 0
+        if port not in PHONE_PORTS:
+            raise Fehler(f'Nebenstelle {num}: Port {PHONE_PORT} oder {PHONE_PORT_VPN}.')
         out['nebenstellen'].append({'nummer': num, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
-                                    'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell,
+                                    'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell, 'port': port,
                                     'tasten': raw.get('tasten')})
     if len(out['nebenstellen']) > 100:
         raise Fehler('Höchstens 100 Nebenstellen.')
@@ -479,6 +487,8 @@ def render_pjsip(c: dict) -> tuple[str, str]:
     phone = '; Erzeugt vom Modul telefon (Telefone wie Kienzlefax telefonie-queue.sh).\n'
     if c['nebenstellen'] or c['kienzlefon']['aktiv']:
         phone += f'\n[transport-kfx-phone]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{PHONE_PORT}\n' + ''.join(f'local_net={n}\n' for n in lokal)
+        if any(x.get('port') == PHONE_PORT_VPN for x in c['nebenstellen']):
+            phone += f'\n[transport-kfx-phone-vpn]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{PHONE_PORT_VPN}\n' + ''.join(f'local_net={n}\n' for n in lokal)
     carries = fax_line(c)
     for line in c['leitungen']:
         out += render_line(line, line['id'] in carries, line['id'] in carries and bool(c['fax'].get('t38')))
@@ -490,7 +500,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
                                                   + 'contact_deny=0.0.0.0/0.0.0.0\n' + ''.join(f'contact_permit={a}\n' for a in allowed))
         phone += (f'\n[{n}-auth]\ntype=auth\nauth_type=userpass\nusername={n}\npassword={cfg_value(x["passwort"])}\n'
                 f'\n[{n}]\ntype=aor\nmax_contacts=1\nremove_existing=yes\nqualify_frequency=30\n'
-                f'\n[{n}]\ntype=endpoint\ntransport=transport-kfx-phone\ncontext=kfx-phone-local\ndisallow=all\nallow=g722,alaw,ulaw\n'
+                f'\n[{n}]\ntype=endpoint\ntransport={phone_transport(x)}\ncontext=kfx-phone-local\ndisallow=all\nallow=g722,alaw,ulaw\n'
                 f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\n'
                 f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n{acl}')
     return out, phone
@@ -1406,6 +1416,11 @@ def _tasten(raw, wo: str, namen: dict) -> list:
     return out
 
 
+def phone_transport(x: dict) -> str:
+    """Transport eines Telefons: Port 5062 für Telefone, deren Router SIP auf 5060 abfängt (Antworten der Anlage gehen dann auch von 5062)."""
+    return 'transport-kfx-phone-vpn' if x.get('port') == PHONE_PORT_VPN else 'transport-kfx-phone'
+
+
 def transports(text: str) -> str:
     """Abschnitte der Transporte: ändern sie sich, muss Asterisk neu starten (PJSIP lädt Transporte nicht neu)."""
     return '\n'.join(re.findall(r'^\[transport-[^\]]+\][^\[]*', text, flags=re.M))
@@ -1417,9 +1432,10 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <user_active idx="1" perm="R">on</user_active>
     <user_realname idx="1" perm="R">{name}</user_realname>
     <user_name idx="1" perm="R">{nummer}</user_name>
-    <user_host idx="1" perm="R">{{{{HOST}}}}</user_host>
+    <user_host idx="1" perm="R">{{{{HOST}}}}{port}</user_host>
     <user_pname idx="1" perm="R">{nummer}</user_pname>
     <user_pass idx="1" perm="R">{passwort}</user_pass>
+    <user_outbound idx="1" perm="R"></user_outbound>
     <language perm="">Deutsch</language>
     <timezone perm="">GER+1</timezone>
     <tone_scheme perm="">GER</tone_scheme>{update}
@@ -1437,6 +1453,7 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '') -> str
     """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
     Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
     from xml.sax.saxutils import escape, quoteattr
+    port = f':{PHONE_PORT_VPN}' if x.get('port') == PHONE_PORT_VPN else ''
     zeilen = ''
     for i, t in enumerate(tasten or []):
         if t['art'] == 'leer' or (t['art'] == 'warteschlange' and not x.get('warteschlange')):
@@ -1447,7 +1464,7 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '') -> str
             t = {**t, 'art': 'kurzwahl', 'ziel': HOLEN_CODE}
         elif t['art'] == 'parken':
             t = {**t, 'art': 'blf'}
-        wert = f'blf sip:{t["ziel"]}@{{{{HOST}}}}' if t['art'] == 'blf' else f'speed {t["ziel"]}'
+        wert = f'blf sip:{t["ziel"]}@{{{{HOST}}}}{port}' if t['art'] == 'blf' else f'speed {t["ziel"]}'
         zeilen += f'\n    <fkey idx="{i}" context="active" label={quoteattr(t["name"])} perm="">{escape(wert)}</fkey>'
     block = f'\n  <functionKeys e="2">{zeilen}\n  </functionKeys>' if zeilen else ''
     firmware = update = ''
@@ -1456,7 +1473,7 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '') -> str
         firmware = (f'\n  <firmware-settings e="2">\n    <firmware perm="">http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin</firmware>'
                     '\n  </firmware-settings>')
         update = '\n    <update_policy perm="">auto_update</update_policy>'
-    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware, update=update)
+    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware, update=update, port=port)
 
 
 def provisionierung_schreiben(c: dict) -> list[str]:
