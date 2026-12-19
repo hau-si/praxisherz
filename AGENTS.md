@@ -38,9 +38,13 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.392 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.47, Signatur 0.1.0-beta.97, Telefon 0.1.0-beta.141, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.47, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.393 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.47, Signatur 0.1.0-beta.97, Telefon 0.1.0-beta.141, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.47, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Eingaben bleiben nach einer Fehlermeldung (Basis beta.393; Meldung des Nutzers 19.12.2026 „viele Masken löschen alle Eingaben, z. B. Verbindungen“)
+
+- `core.js` `eingabenBehalten`: merkt beim Absenden jedes POST-Formulars die Eingaben im `sessionStorage` des Tabs (`praxisherz.eingaben`, 60 s; **nie** Passwortfelder, versteckte Felder, Dateien und Felder, deren Name nach Geheimnis klingt – Muster `GEHEIM`; nicht auf `/anmelden|/einrichten|/passwort`) und trägt sie nach dem Laden wieder ein, wenn die Seite eine sichtbare Fehlermeldung (`p.error`/`div.error`) und keine Erfolgsmeldung (`p.notice[role=status]`) zeigt; Formular = gleiche `action` + verstecktes `aktion` + `id`. Gilt für Basis und alle Module im Rahmen (nicht die Kasse im iframe – dort bleiben Eingaben ohnehin). **Fehlermeldungen deshalb immer als `p.error` (sichtbar), Erfolg als `p.notice role="status"`; Formulare, die sich nichts merken sollen, mit `data-nicht-merken`.** Test `tests/browser/test_eingaben.py` (Playwright für Node, sonst übersprungen). Nicht auf der VM.
 
 ### Durchsicht der Basis-Seiten (Basis beta.384; Auftrag des Nutzers 19.12.2026 „alle sieben bauen“)
 

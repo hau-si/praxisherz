@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.393
+
+- **Eingaben bleiben nach einer Fehlermeldung stehen** (Meldung des Nutzers 19.12.2026: viele Masken der Einstellungen waren nach einer Fehlermeldung
+  leer, z. B. unter Einrichtung → Verbindungen). Gemeinsame Lösung für die Basis und alle Module im Rahmen: `core.js` (`eingabenBehalten`) merkt beim
+  Absenden die Eingaben des Formulars im Tab und trägt sie nach dem Laden wieder ein, wenn die Seite eine Fehlermeldung und keine Erfolgsmeldung zeigt.
+  Passwörter, Schlüssel, Codes, versteckte Felder und Dateien werden nie gemerkt und müssen neu eingegeben werden; die Anmeldeseiten sind ausgenommen.
+  Felder, die beim Ändern von selbst absenden, lösen dabei nichts aus. Im echten Browser geprüft (`tests/browser/test_eingaben.py`, Chromium), nicht jede
+  Maske einzeln und nicht auf der VM.
+
 ## 0.22.0-beta.392
 
 - **Durchsicht Drucker, Sicherung, Module, T2med** (Auftrag des Nutzers 19.12.2026 „alle neun bauen“):

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.393",
+    "punkte": [
+      {
+        "titel": "Eingaben bleiben nach einer Fehlermeldung",
+        "text": "Meldet eine Seite nach dem Speichern einen Fehler, stehen Ihre Eingaben wieder im Formular. Nur Passwörter und Schlüssel geben Sie neu ein.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.392",
     "punkte": [
       {

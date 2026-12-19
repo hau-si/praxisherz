@@ -112,6 +112,74 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   })();
 
+  // Eingaben behalten (Wunsch des Nutzers 19.12.2026): Lehnt der Server ein Formular mit einer Fehlermeldung ab, baut er die Seite neu
+  // auf und die getippten Werte wären weg. Vor dem Absenden merkt sich der Tab die Eingaben (nie Passwörter, Schlüssel, Codes, versteckte
+  // Felder oder Dateien), nach dem Laden trägt er sie wieder ein – nur wenn die Seite eine Fehlermeldung und keine Erfolgsmeldung zeigt.
+  (function eingabenBehalten() {
+    const KEY = 'praxisherz.eingaben';
+    const GEHEIM = /pass|pw|schluessel|schlüssel|secret|geheim|key|token|code|pin|otp|csrf/i;
+    const felder = (form) => Array.prototype.filter.call(form.elements, (el) => {
+      if (!el.name || el.disabled || el.readOnly || el.hasAttribute('data-nicht-merken')) return false;
+      if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return !GEHEIM.test(el.name);
+      if (el.tagName !== 'INPUT') return false;
+      const t = (el.type || 'text').toLowerCase();
+      if (['password', 'hidden', 'file', 'submit', 'button', 'image', 'reset'].indexOf(t) !== -1) return false;
+      return !GEHEIM.test(el.name) && !/password|one-time-code/.test(el.getAttribute('autocomplete') || '');
+    });
+    const kennung = (form) => {
+      const a = form.querySelector('input[type=hidden][name=aktion]');
+      const id = form.querySelector('input[type=hidden][name=id]');
+      return (form.getAttribute('action') || '') + '|' + (a ? a.value : '') + '|' + (id ? id.value : '');
+    };
+    document.addEventListener('submit', (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post' || form.hasAttribute('data-nicht-merken')) return;
+      if (/^\/(anmelden|einrichten|passwort)/.test(location.pathname)) return;
+      try {
+        const zahl = {};
+        const werte = felder(form).map((el) => {
+          const n = zahl[el.name] = (zahl[el.name] || 0) + 1;
+          if (el.type === 'checkbox' || el.type === 'radio') return [el.name, n, 'c', el.checked, el.value];
+          if (el.tagName === 'SELECT' && el.multiple) return [el.name, n, 'm', Array.prototype.filter.call(el.options, (o) => o.selected).map((o) => o.value)];
+          return [el.name, n, 'v', String(el.value).slice(0, 20000)];
+        });
+        if (!werte.length || JSON.stringify(werte).length > 200000) { sessionStorage.removeItem(KEY); return; }
+        sessionStorage.setItem(KEY, JSON.stringify({ k: kennung(form), at: Date.now(), werte: werte }));
+      } catch (err) { /* ohne sessionStorage bleibt es beim alten Verhalten */ }
+    }, true);
+    const start = () => {
+      let alt = null;
+      try { alt = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (err) { return; }
+      if (!alt || Date.now() - alt.at > 60000 || !Array.isArray(alt.werte)) return;
+      if (!document.querySelector('p.error:not([hidden]), div.error:not([hidden])') || document.querySelector('main p.notice[role=status]:not(.err), main div.notice[role=status]:not(.err)')) return;
+      const form = Array.prototype.find.call(document.forms, (f) => kennung(f) === alt.k);
+      if (!form) return;
+      const zahl = {};
+      const da = {};
+      felder(form).forEach((el) => { const n = zahl[el.name] = (zahl[el.name] || 0) + 1; da[el.name + '#' + n] = el; });
+      // Felder, die beim Ändern von selbst absenden, dürfen das hier nicht tun (sonst: Fehler → eintragen → absenden → Fehler …).
+      form.submit = function () {};
+      form.requestSubmit = function () {};
+      const halt = (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+      form.addEventListener('submit', halt, true);
+      alt.werte.forEach((w) => {
+        const el = da[w[0] + '#' + w[1]];
+        if (!el) return;
+        let neu = false;
+        if (w[2] === 'c') { if ((el.type === 'checkbox' || el.type === 'radio') && el.value === w[4] && el.checked !== !!w[3]) { el.checked = !!w[3]; neu = true; } }
+        else if (w[2] === 'm') { if (el.tagName === 'SELECT') Array.prototype.forEach.call(el.options, (o) => { const an = w[3].indexOf(o.value) !== -1; if (o.selected !== an) { o.selected = an; neu = true; } }); }
+        else if (el.type !== 'checkbox' && el.type !== 'radio' && el.value !== w[3]) { el.value = w[3]; neu = el.value === w[3]; }
+        if (neu) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+      });
+      form.removeEventListener('submit', halt, true);
+      delete form.submit;
+      delete form.requestSubmit;
+      const zu = form.closest('details');
+      if (zu) zu.open = true;
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  })();
+
   // Arbeitsplatz-Starter (T2med → Modul): Der Starter öffnet https://<server>/#launch=<einmaliger Code>[&m=<Modul>].
   // Ohne Anmeldung den Code bis nach der Anmeldung im Tab merken, danach an das Modul weitergeben
   // (data-starter-map: Modul → Pfad).
