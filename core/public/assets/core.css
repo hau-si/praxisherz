@@ -1228,6 +1228,31 @@ details.es-wozu dd { margin: 0; }
 .tour-punkte i { width: 8px; height: 8px; border-radius: 999px; background: var(--grau-6); }
 .tour-punkte i.an { background: var(--teal); }
 .tour-blase button.link { color: var(--muted); font-size: 13px; margin-top: 10px; padding: 0; }
+/* Sicherung → Aufbewahrung: Felder mit Erklärung und Zeitstrahl (heute rechts, logarithmisch zurück) */
+.aufb-felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; }
+.aufb-feld input { max-width: 120px; }
+.aufb-strahl { margin: 14px 0 4px; }
+.aufb-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.aufb-svg text { font-size: 24px; fill: var(--grau-9); }
+.aufb-linie, .aufb-strich { stroke: var(--grau-6); stroke-width: 2; }
+.aufb-svg .aufb-tag { fill: var(--gruen-6); }
+.aufb-svg .aufb-woche { fill: var(--blau-4); }
+.aufb-svg .aufb-monat { fill: var(--gelb-4); }
+.aufb-svg .aufb-jahr { fill: var(--rot-7); }
+.aufb-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--grau-9); }
+.aufb-l::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.aufb-l.aufb-tag::before { background: var(--gruen-6); }
+.aufb-l.aufb-woche::before { background: var(--blau-4); }
+.aufb-l.aufb-monat::before { background: var(--gelb-4); }
+.aufb-l.aufb-jahr::before { background: var(--rot-7); }
+/* Sicherung → Platzbedarf je Teil */
+.platz-tabelle { width: 100%; border-collapse: collapse; }
+.platz-tabelle td { padding: 4px 8px 4px 0; vertical-align: middle; }
+.platz-tabelle td.zahl { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.platz-balken { width: 50%; }
+.platz-balken svg { width: 100%; height: 10px; display: block; }
+.platz-leer { fill: var(--grau-3); }
+.platz-voll { fill: var(--gruen-6); }
 
 /* „Mit KI erstellen“: Assistent in drei Schritten (Praxisherz.kiAssistent in core.js) */
 .ki-as { border-color: var(--gruen-8); margin: 12px 0; }

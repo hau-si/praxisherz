@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.402
+## 0.22.0-beta.403
 
 - **„Mit KI erstellen“ für Module** (Wunsch des Nutzers 19.12.2026, Wahl: Entwurf B): gemeinsamer Assistent in drei Schritten – beschreiben, prüfen (mit
   „Ändern lassen“), übernehmen. `Praxisherz.kiAssistent` in `core.js` (Knopf `[data-ki-entwurf]`), Klasse `PraxisherzKiEntwurf` in der Modulhilfe
@@ -8,6 +8,18 @@
   beim Übernehmen, und die Module speichern ausgeschaltet. Den Anbieter wählt man im Assistenten aus den KI-Verbindungen der Basis (zuletzt gewählter je Browser gemerkt).
   Genutzt von Fragebogen 0.1.0-beta.81 (Bögen und Scores), Signatur 0.1.0-beta.100 und Homepage 0.1.0-beta.48. Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.
 - Nur mit Tests und im Browser mit nachgestellten Antworten geprüft, **nicht mit einem echten KI-Dienst** und nicht auf der VM.
+
+## 0.22.0-beta.402
+
+- **Aufbewahrung der Sicherungen erklärt, mit Zeitstrahl** (Wunsch des Nutzers 20.12.2026): Unter Verwaltung → Sicherung → Aufbewahrung je Feld (Tägliche,
+  Wöchentliche, Monatliche, Jährliche) ein Fragezeichen mit Erklärung, ein Einleitungssatz und ein Zeitstrahl (SVG, heute rechts, logarithmisch zurück
+  bis mindestens drei Jahre) mit einem farbigen Punkt je behaltener Sicherung; darunter „Zurückholen lässt sich: … – höchstens N Sicherungen bleiben.“
+  `core.js` zeichnet beim Ändern neu. Behoben: Das Formular zeigte immer die Vorgaben (7/4/12/3) statt der gespeicherten Zahlen; `sicherung.set_status`
+  schreibt jetzt `aufbewahren` in den Status (Speichern aktualisiert ihn), `Backup::status()['aufbewahren']`.
+- **Platzbedarf der Sicherung** (Wunsch des Nutzers 20.12.2026): Neuer Abschnitt „Platzbedarf“: je Teil (Basis, Module) die Datenmenge der letzten
+  Sicherung vor Kompression als Balken, größter zuerst (`sicherung.teile_groesse`, Status `platz.teile`); darunter „Alle vorhandenen Sicherungen“ je Ziel
+  (NAS, Onlinespeicher): Anzahl, belegter Platz (`restic stats --mode raw-data`) und „einzeln zusammen“ (`--mode restore-size`), mit Erklärung.
+  Gemessen nach jeder Sicherung; vorher steht „Steht nach der nächsten Sicherung hier.“
 
 ## 0.22.0-beta.401
 

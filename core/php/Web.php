@@ -5198,10 +5198,8 @@ final class Web {
             . '<p>Verschickt über die <a href="/verwaltung/verbindungen">zentrale E-Mail-Verbindung</a>, wenn Sicherung, Prüfung oder Probe fehlschlagen.</p>'
             . ($st['letzte_mail'] && !($st['letzte_mail']['ok'] ?? false) ? '<p class="error">Letzter Versand fehlgeschlagen: ' . V::h((string)($st['letzte_mail']['meldung'] ?? '')) . '</p>' : '')
             . '<button' . $dis . '>Speichern</button></form>', !empty($st['mail_an']) ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag opt">nicht eingerichtet</span>');
-        $body .= $fold('aufbewahrung', 'Aufbewahrung', '<form method="post" action="/verwaltung/sicherung" class="box">' . $this->hidden('aufbewahren')
-            . V::input('daily', 'Tägliche', 'number', '7', 'min="0" max="1000"') . V::input('weekly', 'Wöchentliche', 'number', '4', 'min="0" max="1000"')
-            . V::input('monthly', 'Monatliche', 'number', '12', 'min="0" max="1000"') . V::input('yearly', 'Jährliche', 'number', '3', 'min="0" max="1000"')
-            . '<button' . $dis . '>Speichern</button></form>');
+        $body .= $fold('platz', 'Platzbedarf', self::platzTeil($st['platz'], (array)$st['teile']), ($st['platz']['ziel'] ?? null) ? '<span class="tag opt">' . V::h(self::groesse($st['platz']['ziel']['belegt'])) . ' belegt</span>' : '');
+        $body .= $fold('aufbewahrung', 'Aufbewahrung', $this->aufbewahrungTeil((array)$st['aufbewahren'], $dis));
         $body .= $fold('blatt', 'Schlüsselblatt', '<p>Passwort der Sicherung, SSH-Schlüssel für das NAS, Zugangsdaten und Passwort des Onlinespeichers und Fingerabdrücke zum Ausdrucken für den Tresor.</p>'
             // Solange das Blatt auf dem Server liegt, steht hier (aufgeklappt) der einzige Ort zum Drucken – kein zweiter Kasten oben auf der Seite.
             . ($st['blatt'] ? '<p><strong>Jetzt drucken</strong> und im Praxistresor aufbewahren.</p><p><a class="button" href="/verwaltung/sicherung/blatt" target="_blank" rel="noopener">Blatt anzeigen und drucken</a> '
@@ -5224,6 +5222,86 @@ final class Web {
     }
 
     /** Onlinespeicher: zweite, getrennt verschlüsselte Sicherung bei einem Anbieter mit Rechenzentrum in Deutschland (S3-Schnittstelle). */
+    /**
+     * Aufbewahrung der Sicherungen (Wunsch des Nutzers 20.12.2026): Zahlen mit Erklärung und ein Zeitstrahl, welche Sicherungen erhalten bleiben
+     * (core.js zeichnet ihn beim Ändern neu). Gilt für NAS und Onlinespeicher gleich; ältere Sicherungen löscht das Aufräumen.
+     */
+    private function aufbewahrungTeil(array $k, string $dis): string {
+        $feld = fn(string $name, string $label, string $hilfe) => '<label class="aufb-feld"><span class="hilfe-zeile">' . V::h($label) . V::hilfe($hilfe) . '</span>'
+            . '<input type="number" name="' . $name . '" value="' . (int)$k[$name] . '" min="0" max="1000" data-aufb="' . $name . '"></label>';
+        return '<form method="post" action="/verwaltung/sicherung" class="box" data-aufbewahrung>' . $this->hidden('aufbewahren')
+            . '<p>Praxisherz sichert nach dem Zeitplan. Damit der Speicher nicht voll läuft, löscht das Aufräumen alte Sicherungen – bis auf die, die hier behalten werden. '
+            . 'Je weiter zurück, desto weniger bleiben: erst jeder Tag, dann eine je Woche, dann eine je Monat, dann eine je Jahr.</p>'
+            . '<div class="aufb-felder">'
+            . $feld('daily', 'Tägliche', 'Von den letzten so vielen Tagen, an denen gesichert wurde, bleibt je Tag die letzte Sicherung. 7 = eine Woche lang lässt sich jeder Tag zurückholen.')
+            . $feld('weekly', 'Wöchentliche', 'Von den letzten so vielen Wochen bleibt je Woche die letzte Sicherung (die jüngste ist oft zugleich eine tägliche). 4 = rund ein Monat zurück, je eine Woche Abstand.')
+            . $feld('monthly', 'Monatliche', 'Von den letzten so vielen Monaten bleibt je Monat die letzte Sicherung. 12 = ein Jahr zurück, je ein Monat Abstand.')
+            . $feld('yearly', 'Jährliche', 'Von den letzten so vielen Jahren bleibt je Jahr die letzte Sicherung. 3 = drei Jahre zurück. 0 = keine.')
+            . '</div>'
+            . '<div class="aufb-strahl" data-aufb-strahl aria-hidden="true">' . self::aufbewahrungStrahl($k) . '</div>'
+            . '<p class="muted" data-aufb-text>' . V::h(self::aufbewahrungText($k)) . '</p>'
+            . '<p class="muted">Eine Sicherung kann mehrfach zählen (die letzte des Tages kann zugleich die der Woche und des Monats sein). Gilt für NAS und Onlinespeicher. '
+            . 'Die schreibgeschützten Schnappschüsse am NAS folgen ihren eigenen Regeln am NAS.</p>'
+            . '<button' . $dis . '>Speichern</button></form>';
+    }
+
+    /** Zeitstrahl: heute rechts, zurück nach links (logarithmisch, damit Tage und Jahre zugleich sichtbar sind); je behaltener Sicherung ein Punkt. */
+    public static function aufbewahrungStrahl(array $k): string {
+        $max = max(365 * 3, 365 * (int)$k['yearly'], 30 * (int)$k['monthly'], 7 * (int)$k['weekly'], (int)$k['daily']) + 1;
+        // x von 20 (ganz alt) bis 980 (heute); SVG statt Stilangaben (Sicherheitsregel style-src 'self')
+        $x = fn(int $tage): string => number_format(980 - 960 * log(1 + $tage) / log(1 + $max), 1, '.', '');
+        $o = '<svg viewBox="0 0 1000 74" class="aufb-svg"><line x1="20" y1="30" x2="980" y2="30" class="aufb-linie"/>';
+        foreach (['yearly' => [365, 'jahr', 18], 'monthly' => [30, 'monat', 24], 'weekly' => [7, 'woche', 36], 'daily' => [1, 'tag', 42]] as $art => [$tage, $klasse, $y]) {
+            for ($i = 0; $i < min((int)$k[$art], 60); $i++) $o .= '<circle cx="' . $x($i * $tage) . '" cy="' . $y . '" r="5" class="aufb-' . $klasse . '"/>';
+        }
+        foreach ([[0, 'heute'], [7, '1 Woche'], [30, '1 Monat'], [365, '1 Jahr'], [365 * 3, '3 Jahre'], [365 * 10, '10 Jahre']] as [$tage, $text]) {
+            if ($tage <= $max) $o .= '<line x1="' . $x($tage) . '" y1="50" x2="' . $x($tage) . '" y2="56" class="aufb-strich"/><text x="' . $x($tage) . '" y="70" text-anchor="' . ($tage === 0 ? 'end' : 'middle') . '">' . V::h($text) . '</text>';
+        }
+        return $o . '</svg><div class="aufb-legende"><span class="aufb-l aufb-tag">täglich</span><span class="aufb-l aufb-woche">wöchentlich</span><span class="aufb-l aufb-monat">monatlich</span><span class="aufb-l aufb-jahr">jährlich</span></div>';
+    }
+
+    /** Platzbedarf der Sicherung (Wunsch des Nutzers 20.12.2026): je Teil die Datenmenge der letzten Sicherung als Balken, dazu der belegte Platz im Ziel. */
+    public static function platzTeil(?array $p, array $namen): string {
+        if ($p === null || !$p['teile']) return '<p class="muted">Steht nach der nächsten Sicherung hier.</p>';
+        $summe = array_sum($p['teile']);
+        $max = max(1, max($p['teile']));
+        $o = '<p>Datenmenge der letzten Sicherung (' . V::h(date('d.m.Y H:i', $p['zeit'])) . ') je Teil, vor Kompression: zusammen <strong>' . V::h(self::groesse($summe)) . '</strong>.'
+            . V::hilfe('So viel geht bei jeder Sicherung durch. Gespeichert wird davon nur, was sich seit der letzten Sicherung geändert hat – gleiche Daten liegen nur einmal im Speicher und werden komprimiert. Viel Platz brauchen meist Aufnahmen, Bilder und Dokumente der Module.') . '</p>'
+            . '<table class="platz-tabelle"><tbody>';
+        foreach ($p['teile'] as $id => $b) {
+            $o .= '<tr><td>' . V::h((string)($namen[$id] ?? $id)) . '</td><td class="platz-balken"><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="8" rx="2" class="platz-leer"/>'
+                . '<rect width="' . number_format(max(0.5, 100 * $b / $max), 1, '.', '') . '" height="8" rx="2" class="platz-voll"/></svg></td><td class="zahl">' . V::h(self::groesse($b)) . '</td></tr>';
+        }
+        $o .= '</tbody></table>';
+        // Alle vorhandenen Sicherungen zusammen (Wunsch des Nutzers 20.12.2026): belegter Platz je Ziel, dazu die Summe ihrer vollen Größen
+        $zeilen = '';
+        foreach (['ziel' => 'Netzwerkspeicher (NAS)', 'online' => 'Onlinespeicher'] as $k => $wo) {
+            $z = $p[$k] ?? null;
+            if (!$z) continue;
+            $zeilen .= '<tr><td>' . V::h($wo) . '</td><td>' . ($z['anzahl'] > 0 ? V::h((string)$z['anzahl']) . ' Sicherungen' : '') . '</td><td class="zahl"><strong>' . V::h(self::groesse($z['belegt'])) . '</strong> belegt</td>'
+                . '<td class="zahl muted">' . ($z['voll'] > 0 ? 'einzeln zusammen ' . V::h(self::groesse($z['voll'])) : '') . '</td></tr>';
+        }
+        if ($zeilen !== '') {
+            $o .= '<h3 class="hilfe-zeile">Alle vorhandenen Sicherungen' . V::hilfe('„Belegt“ ist der tatsächliche Platz im Speicher für alle Sicherungen, die die Aufbewahrung behält – komprimiert, gleiche Daten nur einmal. '
+                . '„Einzeln zusammen“ wäre der Platz, wenn jede Sicherung eine volle Kopie wäre; der Unterschied ist die Ersparnis. Weniger behalten (Aufbewahrung) spart Platz nach dem nächsten Aufräumen.') . '</h3>'
+                . '<table class="platz-tabelle"><tbody>' . $zeilen . '</tbody></table>';
+        }
+        return $o;
+    }
+
+    public static function groesse(int $b): string {
+        foreach ([[1 << 40, 'TB'], [1 << 30, 'GB'], [1 << 20, 'MB'], [1 << 10, 'KB']] as [$f, $e]) if ($b >= $f) return number_format($b / $f, $b >= 10 * $f ? 0 : 1, ',', '.') . ' ' . $e;
+        return $b . ' Bytes';
+    }
+
+    public static function aufbewahrungText(array $k): string {
+        $t = [];
+        foreach (['daily' => ['Tag', 'Tage'], 'weekly' => ['Woche', 'Wochen'], 'monthly' => ['Monat', 'Monate'], 'yearly' => ['Jahr', 'Jahre']] as $art => [$e, $m]) {
+            if ((int)$k[$art] > 0) $t[] = (int)$k[$art] . ' ' . ((int)$k[$art] === 1 ? $e : $m);
+        }
+        return $t ? 'Zurückholen lässt sich: ' . implode(', ', $t) . ' – höchstens ' . array_sum(array_map('intval', $k)) . ' Sicherungen bleiben.' : 'Keine Sicherung bliebe erhalten.';
+    }
+
     private function onlineSection(array $st, string $dis, \Closure $form): string {
         $o = $st['online'];
         $text = '<p>Zusätzlich zur Sicherung auf dem Netzwerkspeicher legt Praxisherz eine zweite Sicherung außer Haus ab – für den Fall, dass Server <strong>und</strong> NAS '

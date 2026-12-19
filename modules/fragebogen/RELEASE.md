@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.81
 
-- **Fragebögen und Scores mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.402, core_api 12): Unter Vorlagen steht bei
+- **Fragebögen und Scores mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.403, core_api 12): Unter Vorlagen steht bei
   Fragebögen und bei Scores der Knopf „Mit KI“. Sie beschreiben, was gebraucht wird, wählen den KI-Anbieter, sehen das Ergebnis, lassen nachbessern und
   übernehmen es als **ausgeschalteten** Entwurf in den Editor. An die KI geht nur Ihre Beschreibung. Die Antwort läuft durch dieselbe Prüfung wie ein Import
   (`KiEntwurf::bogen|score`, Route `POST /fragebogen/ki-entwurf[?art=score]`, Recht „Vorlagen“); Fragebögen ohne Unterschrift, Bedingungen und Rechenfelder,

@@ -52,6 +52,16 @@ function test_seite(): void {
     check(!str_contains($p->body, '<script>') && !str_contains($p->body, '<b>kaputt') && str_contains($p->body, 'pack &lt;b&gt;kaputt'), 'nicht maskiert');
     check(str_contains($p->body, '<code>abcdef12</code>') && !str_contains($p->body, '&lt;x&gt;'), 'Liste der Sicherungen falsch gefiltert');
     check(!str_contains($p->body, 'abcde-fghij'), 'Passwort auf der Übersichtsseite');
+    // Aufbewahrung: gespeicherte Werte, Erklärung je Feld, Zeitstrahl (Wunsch des Nutzers 20.12.2026)
+    check(str_contains($p->body, 'name="daily" value="7"') && substr_count($p->body, 'data-hilfe="Von den letzten so vielen') === 4 && str_contains($p->body, '<svg viewBox="0 0 1000 74" class="aufb-svg"')
+        && substr_count($p->body, 'class="aufb-tag"') === 7 && str_contains($p->body, 'höchstens 26 Sicherungen bleiben'), 'Aufbewahrung mit Erklärung und Zeitstrahl');
+    check(str_contains($p->body, 'Steht nach der nächsten Sicherung hier.'), 'Platzbedarf vor der ersten Sicherung');
+    file_put_contents(Backup::$state . '/status.json', json_encode(json_decode((string)file_get_contents(Backup::$state . '/status.json'), true) + ['aufbewahren' => ['daily' => 14, 'weekly' => 0, 'monthly' => 24, 'yearly' => 'x'],
+        'platz' => ['teile' => ['core' => 3 * 1048576, 'telefon' => 5 * 1073741824, '<x>' => 1], 'zeit' => time(), 'ziel' => ['belegt' => 2 * 1073741824, 'voll' => 40 * 1073741824, 'anzahl' => 23], 'online' => ['belegt' => 'x']]]));
+    $p2 = $b->get('/verwaltung/sicherung');
+    check(str_contains($p2->body, 'name="daily" value="14"') && str_contains($p2->body, 'name="weekly" value="0"') && str_contains($p2->body, 'name="yearly" value="3"') && substr_count($p2->body, 'class="aufb-monat"') === 24, 'gespeicherte Aufbewahrung angezeigt');
+    check(str_contains($p2->body, '<td>Basis</td>') && str_contains($p2->body, '5,0 GB') && str_contains($p2->body, '3,0 MB') && str_contains($p2->body, '23 Sicherungen') && str_contains($p2->body, '<strong>2,0 GB</strong> belegt') && str_contains($p2->body, 'einzeln zusammen 40 GB') && !str_contains($p2->body, 'Onlinespeicher</td>')
+        && !str_contains($p2->body, '&lt;x&gt;') && strpos($p2->body, '5,0 GB') < strpos($p2->body, '3,0 MB'), 'Platzbedarf je Teil, größter zuerst');
     $s = $b->get('/verwaltung/sicherung/blatt');
     check($s->status === 200 && str_contains($s->body, 'abcde-fghij') && $s->header('Cache-Control') === 'no-store', 'Blatt fehlt oder wird zwischengespeichert');
     check(str_contains((string)$s->header('Content-Security-Policy'), "default-src 'none'"), 'Blatt ohne strenge CSP');

@@ -2136,3 +2136,36 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   document.querySelectorAll('[data-tour-start]').forEach(function (k) { k.hidden = false; k.addEventListener('click', start); });
   if (daten.getAttribute('data-auto') === '1') start();
 })();
+
+// Sicherung → Aufbewahrung: Zeitstrahl und Satz beim Ändern der Zahlen neu zeichnen (gleiche Rechnung wie Web::aufbewahrungStrahl).
+(function () {
+  'use strict';
+  var form = document.querySelector('form[data-aufbewahrung]');
+  if (!form) return;
+  var NS = 'http://www.w3.org/2000/svg';
+  function wert(n) { var f = form.querySelector('[data-aufb="' + n + '"]'); var v = parseInt(f && f.value, 10); return isNaN(v) || v < 0 ? 0 : Math.min(v, 1000); }
+  function el(name, attrs, text) { var e = document.createElementNS(NS, name); for (var a in attrs) e.setAttribute(a, attrs[a]); if (text) e.textContent = text; return e; }
+  function zeichnen() {
+    var k = { daily: wert('daily'), weekly: wert('weekly'), monthly: wert('monthly'), yearly: wert('yearly') };
+    var max = Math.max(365 * 3, 365 * k.yearly, 30 * k.monthly, 7 * k.weekly, k.daily) + 1;
+    var x = function (t) { return (980 - 960 * Math.log(1 + t) / Math.log(1 + max)).toFixed(1); };
+    var svg = form.querySelector('.aufb-svg');
+    if (!svg) return;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    svg.appendChild(el('line', { x1: 20, y1: 30, x2: 980, y2: 30, 'class': 'aufb-linie' }));
+    [['yearly', 365, 'jahr', 18], ['monthly', 30, 'monat', 24], ['weekly', 7, 'woche', 36], ['daily', 1, 'tag', 42]].forEach(function (a) {
+      for (var i = 0; i < Math.min(k[a[0]], 60); i++) svg.appendChild(el('circle', { cx: x(i * a[1]), cy: a[3], r: 5, 'class': 'aufb-' + a[2] }));
+    });
+    [[0, 'heute'], [7, '1 Woche'], [30, '1 Monat'], [365, '1 Jahr'], [1095, '3 Jahre'], [3650, '10 Jahre']].forEach(function (m) {
+      if (m[0] > max) return;
+      svg.appendChild(el('line', { x1: x(m[0]), y1: 50, x2: x(m[0]), y2: 56, 'class': 'aufb-strich' }));
+      svg.appendChild(el('text', { x: x(m[0]), y: 70, 'text-anchor': m[0] === 0 ? 'end' : 'middle' }, m[1]));
+    });
+    var namen = { daily: ['Tag', 'Tage'], weekly: ['Woche', 'Wochen'], monthly: ['Monat', 'Monate'], yearly: ['Jahr', 'Jahre'] };
+    var teile = [];
+    Object.keys(namen).forEach(function (n) { if (k[n] > 0) teile.push(k[n] + ' ' + (k[n] === 1 ? namen[n][0] : namen[n][1])); });
+    var p = form.querySelector('[data-aufb-text]');
+    if (p) p.textContent = teile.length ? 'Zurückholen lässt sich: ' + teile.join(', ') + ' – höchstens ' + (k.daily + k.weekly + k.monthly + k.yearly) + ' Sicherungen bleiben.' : 'Keine Sicherung bliebe erhalten.';
+  }
+  form.addEventListener('input', zeichnen);
+})();
