@@ -358,6 +358,8 @@ final class Ansicht {
             $liste .= '</div>';
         }
         $liste .= '<a class="ed-vorlage neu' . ($neu ? ' an' : '') . '" href="' . $h(sg_basis() . '/editor?vorlage=neu') . '">+ Neue Vorlage</a>';
+        $liste .= '<button type="button" class="ed-vorlage neu" data-ki-entwurf="' . $h(sg_basis() . '/ki-entwurf') . '" data-ki-ziel=".ed-kopf" data-ki-titel="Vorlage" '
+            . 'data-ki-platz="Welches Dokument? z. B. „Einwilligung in eine Reiseimpfberatung als Selbstzahlerleistung mit Hinweis auf die Kosten“">' . self::sym('stern') . ' Mit KI erstellen</button>';
         // Export/Import (JSON-Datei, Bilder eingebettet; Import legt nur neue Vorlagen an).
         $liste .= '<div class="ed-austausch"><a class="button klein" href="' . $h(sg_basis() . '/editor/export') . '" download>Alle exportieren</a>'
             . '<label class="button klein" for="ed-import">Importieren …</label><input type="file" id="ed-import" accept=".json,application/json" hidden></div>'

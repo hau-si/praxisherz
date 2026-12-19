@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.402",
+    "punkte": [
+      {
+        "titel": "Vorlagen mit KI erstellen",
+        "text": "Fragebögen, Scores, Vorlagen der Signatur und Mitteilungen für die Homepage können Sie von der KI entwerfen lassen: Knopf „Mit KI“, kurz beschreiben, Anbieter wählen, Ergebnis ansehen und nachbessern lassen. Übernommen wird immer ausgeschaltet – bitte prüfen, bevor Sie einschalten. An die KI geht nur Ihre Beschreibung.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Telefon: Antworten von der KI vorbereitet",
+        "text": "Zu Anliegen der Art „Sonstiges“ kann die KI bis zu drei kurze Antworten vorbereiten. Sie stehen über dem SMS-Feld; antippen übernimmt den Text, geschickt wird erst von Ihnen. Einschalten: Telefon → Einstellungen → KI, „Antworten vorschlagen mit“.",
+        "link": "",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.401",
     "punkte": [
       {

@@ -141,6 +141,16 @@ try {
         echo $json;
         exit;
     }
+    if ($rel === '/ki-entwurf') {
+        // Vorlage von der KI entwerfen lassen (Assistent der Basis). JSON, Suite-CSRF im Kopf, Recht „vorlagen“.
+        $antwort = static function (array $d, int $code): never { header('Content-Type: application/json; charset=utf-8'); http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; };
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $antwort(['error' => 'Nur POST.'], 405);
+        if (!$darfVorlage) $antwort(['error' => 'Keine Berechtigung für Vorlagen.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!class_exists('PraxisherzKiEntwurf')) $antwort(['error' => 'Dafür ist eine neuere Basis nötig (Einrichtung → Updates).'], 422);
+        $ki = \PraxisherzSignatur\KiEntwurf::class;
+        \PraxisherzKiEntwurf::route($k, $ki::ANWEISUNG, [$ki, 'pruefen'], static fn(array $e): string => $base . '/editor?vorlage=' . $ki::speichern($e) . '&ki=1');
+    }
     if ($rel === '/editor/uebersetzen') {
         // Sprachfassung mit DeepL anlegen/erneuern (inaktiv, zum Prüfen). JSON {id, sprache}, Suite-CSRF im Kopf, Recht „vorlagen“.
         header('Content-Type: application/json; charset=utf-8');

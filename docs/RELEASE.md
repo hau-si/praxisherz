@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.402
+
+- **„Mit KI erstellen“ für Module** (Wunsch des Nutzers 19.12.2026, Wahl: Entwurf B): gemeinsamer Assistent in drei Schritten – beschreiben, prüfen (mit
+  „Ändern lassen“), übernehmen. `Praxisherz.kiAssistent` in `core.js` (Knopf `[data-ki-entwurf]`), Klasse `PraxisherzKiEntwurf` in der Modulhilfe
+  (**core_api 12**; `anfrage`, `route`, `json`). Hinaus geht nur die Beschreibung; externe Anbieter nur mit Haken bei jeder Anfrage; gespeichert wird erst
+  beim Übernehmen, und die Module speichern ausgeschaltet. Den Anbieter wählt man im Assistenten aus den KI-Verbindungen der Basis (zuletzt gewählter je Browser gemerkt).
+  Genutzt von Fragebogen 0.1.0-beta.81 (Bögen und Scores), Signatur 0.1.0-beta.100 und Homepage 0.1.0-beta.48. Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.
+- Nur mit Tests und im Browser mit nachgestellten Antworten geprüft, **nicht mit einem echten KI-Dienst** und nicht auf der VM.
+
 ## 0.22.0-beta.401
 
 - **Sichtschutz und Symbol für Linux und macOS (Agent 2.15.0; Wunsch des Nutzers 19.12.2026, keine Entwürfe gezeigt – Aussehen wie unter Windows):**
