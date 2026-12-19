@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.387",
+    "punkte": [
+      {
+        "titel": "Praxiskalender übersichtlicher",
+        "text": "Unter Öffnungszeiten sehen Sie links die nächsten Schließungen mit einem Balken, wie viele Tage schon vertreten sind, und fragen von dort die Vertretung an. Das „+“ oben fragt, ob die Praxis geschlossen ist oder ob Sie eine andere Praxis vertreten.",
+        "link": "/verwaltung/zeiten",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.386",
     "punkte": [
       {

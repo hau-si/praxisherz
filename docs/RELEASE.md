@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.387
+
+- **Praxiskalender, erste Stufe** (Wünsche und Wahl des Nutzers 19.12.2026: Karten links, Jahreskalender rechts): Die Seite Öffnungszeiten hat im
+  Kopf nur noch Kalender · Zeiten · Einstellungen (Aushang steht jetzt unter den Einstellungen) und ein „+“, das „Praxis geschlossen“ oder
+  „Wir vertreten“ zur Wahl stellt. Links stehen die nächsten Schließungen als Karten mit einem Balken, wie viele Praxistage vertreten sind,
+  den zugesagten Tagen je Praxis und offenen Anfragen; von dort geht es mit „Vertretung anfragen“ bzw. „Offene Tage anfragen“ direkt zur
+  Anfrage dieses Urlaubs. Darunter die Liste „Wir vertreten“. Der weitere Ausbau (Ebenen Team und Lehrpraxis, Monats- und Wochenraster,
+  Tagesansicht, Patiententermine mit T2med, Buchung über Homepage und Telefon) steht in `docs/PLAN-KALENDER.md`. Nur Tests und Vorschau.
+
 ## 0.22.0-beta.386
 
 - **Praxisdaten: ein Formular in zwei Spalten** (Wahl des Nutzers 19.12.2026: Entwurf 5A): Name und Anschrift stehen links in einer Karte mit einem

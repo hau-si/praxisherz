@@ -588,6 +588,28 @@ ul.pk-zeilen a:hover span { text-decoration: underline; }
 .tag.zt-vt { background: var(--blau-1); color: var(--blau-5); } .tag.zt-hzv { background: var(--gruen-2); color: var(--gruen-10); }
 /* Jahresplaner (Entwurf C, 17.12.2026): zwölf Monate, Tage überstreichen (core.js), rechts „Praxis geschlossen | Wir vertreten“ */
 .zt-grid.zt-planer { grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); }
+/* Kalender (19.12.2026): links die nächsten Schließungen mit Abdeckung, rechts das Jahr; „+“ mit Auswahl */
+.zt-grid.zt-kal { grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); }
+@media (max-width: 1000px) { .zt-grid.zt-kal { grid-template-columns: 1fr; } }
+.zt-urlaub { border: 1px solid var(--grau-4); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; background: var(--weiss); }
+.zt-urlaub.aktiv, .zt-urlaub:target { border-color: var(--teal); box-shadow: 0 0 0 2px var(--gruen-2); }
+.zt-urlaub h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0; font-size: 15px; }
+.zt-urlaub h3 a { color: var(--grau-12); text-decoration: none; } .zt-urlaub h3 a:hover { text-decoration: underline; }
+.zt-urlaub h3 small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.zt-deckung { display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin: 8px 0 4px; background: var(--grau-3); }
+.zt-deckung i { display: block; } .zt-deckung i.ok { background: var(--teal); } .zt-deckung i.frage { background: var(--gelb-5); } .zt-deckung i.offen { background: var(--rot-10); }
+.zt-deckung i.w1 { flex: 1 1 0; } .zt-deckung i.w2 { flex: 2 1 0; } .zt-deckung i.w3 { flex: 3 1 0; } .zt-deckung i.w4 { flex: 4 1 0; } .zt-deckung i.w5 { flex: 5 1 0; } .zt-deckung i.w6 { flex: 6 1 0; } .zt-deckung i.w7 { flex: 7 1 0; } .zt-deckung i.w8 { flex: 8 1 0; } .zt-deckung i.w9 { flex: 9 1 0; } .zt-deckung i.w10 { flex: 10 1 0; } .zt-deckung i.w11 { flex: 11 1 0; } .zt-deckung i.w12 { flex: 12 1 0; } .zt-deckung i.w13 { flex: 13 1 0; } .zt-deckung i.w14 { flex: 14 1 0; } .zt-deckung i.w15 { flex: 15 1 0; } .zt-deckung i.w16 { flex: 16 1 0; } .zt-deckung i.w17 { flex: 17 1 0; } .zt-deckung i.w18 { flex: 18 1 0; } .zt-deckung i.w19 { flex: 19 1 0; } .zt-deckung i.w20 { flex: 20 1 0; } 
+.zt-stand { margin: 0 0 4px; color: var(--muted); text-align: left; } .zt-fehlt { color: var(--rot-10); }
+ul.zt-praxen { list-style: none; margin: 4px 0; padding: 0; font-size: 13px; }
+ul.zt-praxen li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
+.zt-urlaub-knoepfe { margin: 8px 0 0; display: flex; gap: 6px; flex-wrap: wrap; }
+ul.zt-wir li { display: flex; justify-content: space-between; gap: 8px; }
+details.plus-menue { position: relative; }
+details.plus-menue > summary { list-style: none; cursor: pointer; } details.plus-menue > summary::-webkit-details-marker { display: none; }
+.plus-menue-liste { position: absolute; right: 0; top: 42px; z-index: 20; min-width: 250px; padding: 6px; border: 1px solid var(--grau-5); border-radius: 12px; background: var(--weiss); box-shadow: 0 6px 18px rgba(32, 60, 67, .14); }
+.plus-menue-liste a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--grau-12); text-decoration: none; font-weight: 600; font-size: 14px; }
+.plus-menue-liste a:hover, .plus-menue-liste a:focus-visible { background: var(--grau-3); }
+.plus-menue-liste a small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
 .zt-jahr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 18px; user-select: none; }
 .zt-mon h3 { font-size: 14px; margin: 0 0 4px; }
 .zt-jahr .zt-kal { gap: 2px; font-size: 12px; }

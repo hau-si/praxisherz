@@ -197,7 +197,15 @@ function test_seite_und_recht(): void {
     check(!str_contains($m->get('/verwaltung/zeiten?ansicht=woche')->body, 'zt-unter'), 'Unterreiter nur unter Einstellungen');
     $ul = $m->get('/verwaltung/zeiten?ansicht=urlaube')->body;
     check(str_contains($ul, 'Urlaube und Schließungen') && str_contains($ul, '>Weihnachtsurlaub</a>') && str_contains($ul, '12 Tage') && str_contains($ul, '<td>Praxis Dr. med. Erika Beispiel')
-        && str_contains($ul, 'aria-current="page"') && str_contains($ul, '?ansicht=urlaube'), 'Reiter Urlaube mit Liste');
+        && str_contains($ul, 'aria-current="page"') && !str_contains($ul, 'mit-icon" href="/verwaltung/zeiten?ansicht=urlaube"'), 'Urlaube als Liste, gehört zum Reiter Kalender');
+    // Kalender (19.12.2026): höchstens fünf Knöpfe, „+“ fragt „Praxis geschlossen“ oder „Wir vertreten“, links die nächsten Schließungen mit Abdeckung
+    $kal = $m->get('/verwaltung/zeiten')->body;
+    check(substr_count($kal, 'class="button primary mit-icon"') + substr_count($kal, 'class="button secondary mit-icon" href="/verwaltung/zeiten?ansicht=') === 3
+        && str_contains($kal, 'class="plus-menue"') && str_contains($kal, 'href="/verwaltung/zeiten?neu=1"') && str_contains($kal, 'href="/verwaltung/zeiten?wir=1"'), 'Kopf: Kalender, Zeiten, Einstellungen und das „+“ mit Auswahl');
+    check(str_contains($kal, 'Nächste Schließungen') && str_contains($kal, 'class="zt-deckung"') && str_contains($kal, '>Weihnachtsurlaub</a>') && str_contains($kal, 'Praxistagen vertreten')
+        && str_contains($kal, '?ansicht=vertretung#u-') && str_contains($kal, '<h2>Wir vertreten</h2>') && str_contains($kal, 'class="zt-grid zt-kal"'), 'Kalender: Karten mit Abdeckung und Weg zum Anfragen');
+    check(str_contains($m->get('/verwaltung/zeiten?wir=1')->body, 'id="zt-art-vt" checked'), '„+“ → Wir vertreten wählt den Teil vor');
+    check(str_contains($m->get('/verwaltung/zeiten?ansicht=aushang')->body, 'zt-unter') && str_contains($m->get('/verwaltung/zeiten?ansicht=vertretung')->body, ' id="u-'), 'Aushang unter Einstellungen, Urlaubszeilen der Anfrage anspringbar');
     $wo = $m->get('/verwaltung/zeiten?ansicht=woche')->body;
     check(str_contains($wo, 'value="08:00-12:00"') && str_contains($wo, 'data-zeiten data-tag="mo" data-art="sprech"') && str_contains($wo, 'details class="zt-kopie" data-kopie="di"')
         && substr_count($wo, 'data-kopie-ziel') === 42, 'Wochenansicht mit Kopieren');

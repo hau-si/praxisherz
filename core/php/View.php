@@ -36,7 +36,8 @@ final class View {
         ['Feiertage', '/verwaltung/zeiten?ansicht=feiertage', 'Öffnungszeiten', 'feiertag bundesland brückentag'],
         ['Vertretungspraxen', '/verwaltung/zeiten?ansicht=praxen', 'Öffnungszeiten', 'vertretung urlaub hzv fax e-mail'],
         ['Vertretung anfragen', '/verwaltung/zeiten?ansicht=vertretung', 'Öffnungszeiten', 'vertretungsanfrage urlaub vertreten anfrage fax bogen'],
-        ['Jahresplaner (Wir vertreten)', '/verwaltung/zeiten', 'Öffnungszeiten', 'kalender jahr vertreten vertretung andere praxis jahresplaner'],
+        ['Praxiskalender (Jahresplaner)', '/verwaltung/zeiten', 'Öffnungszeiten', 'kalender praxiskalender jahr vertreten vertretung jahresplaner nächste schließungen wie werden wir vertreten'],
+        ['Wir vertreten eine andere Praxis (eintragen)', '/verwaltung/zeiten?wir=1', 'Öffnungszeiten', 'vertreten vertretung andere praxis kollegen urlaub eintragen'],
         ['Bereitschaftsdienst', '/verwaltung/zeiten?ansicht=dienst', 'Öffnungszeiten', 'notdienst bereitschaft'],
         ['Schließung eintragen (Urlaub, Fortbildung)', '/verwaltung/zeiten?neu=1', 'Öffnungszeiten', 'urlaub geschlossen sonderöffnung stundenweise'],
         ['Praxisaushang', '/verwaltung/zeiten?ansicht=aushang', 'Öffnungszeiten', 'aushang pdf drucken urlaub schild'],
@@ -376,7 +377,7 @@ final class View {
         $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=100"><script src="/assets/core.js?v=47" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=102"><script src="/assets/core.js?v=47" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
             . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '')
             . ($nav !== null && (!empty($nav['admin']) || in_array('patienten', (array)($nav['basis'] ?? []), true)) ? ' data-verzeichnis="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
