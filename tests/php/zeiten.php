@@ -241,6 +241,22 @@ function test_seite_und_recht(): void {
     $aw = $m->get('/verwaltung/zeiten?zeit=woche&von=' . $t1 . '&bis=' . $t2)->body;
     check(str_contains($aw, 'data-d="' . $t1 . '"') && str_contains($aw, 'href="/verwaltung/zeiten?zeit=woche&amp;woche=' . $t1 . '">Abbrechen'), 'Auswahl in der Woche: „Abbrechen“ führt in dieselbe Woche zurück');
     check(str_contains($m->get('/verwaltung/zeiten?zeit=unsinn')->body, 'class="zt-jahr"'), 'unbekannte Ansicht zeigt das Jahr');
+    // Dienste aus dem Dienstplan in der Woche: Balken je Person, Warnung bei zu wenig Personal während der Sprechzeit
+    $K = '\\Praxisherz\\Core\\Kalenderebenen';
+    $dz = fn(string $n, string $art, int $von, int $bis) => ['name' => $n, 'login' => '', 'art' => $art, 'tag' => '2027-01-04', 'von' => $von, 'bis' => $bis, 'platz' => ''];
+    check($K::knapp([$dz('A', 'mfa', 450, 780), $dz('B', 'mfa', 480, 600), $dz('C', 'arzt', 480, 1080)], [[480, 720], [900, 1080]], [['art' => 'mfa', 'name' => 'MFA', 'zahl' => 2]])
+        === ['10:00–12:00 nur 1 MFA', '15:00–18:00 ohne MFA'], 'knapp: Zeiten unter der Mindestbesetzung, nur in der Sprechzeit');
+    check($K::knapp([$dz('A', 'mfa', 450, 780)], [[480, 720]], []) === [] && $K::knapp([], [[480, 540]], [['art' => '', 'name' => 'Personen', 'zahl' => 1]]) === ['8:00–9:00 niemand im Dienst'], 'knapp: ohne Vorgabe keine Warnung; niemand im Dienst');
+    $eb3 = json_decode((string)file_get_contents($eo . '/kalender.json'), true);
+    $eb3['dienste'] = [['name' => 'Carla Beispiel', 'login' => 'carla', 'art' => 'mfa', 'tag' => $t1, 'von' => 450, 'bis' => 780, 'platz' => 'Empfang'], ['name' => 'Kaputt', 'tag' => $t1, 'von' => 900, 'bis' => 800], 'x'];
+    $eb3['mindest'] = [['art' => 'mfa', 'name' => 'MFA', 'zahl' => 2], ['art' => 'mfa', 'name' => 'MFA', 'zahl' => 0]];
+    file_put_contents($eo . '/kalender.json', json_encode($eb3));
+    $gel = \Praxisherz\Core\Kalenderebenen::lesen();
+    check(count($gel['dienste']) === 1 && count($gel['mindest']) === 1, 'Dienste und Mindestbesetzung geprüft');
+    $wo = $m->get('/verwaltung/zeiten?zeit=woche&woche=' . $t2)->body;
+    check(str_contains($wo, 'data-ebene="dienst"') && str_contains($wo, 'class="zt-db zt-e-dienst"') && str_contains($wo, 'title="Carla Beispiel 7:30–13:00 · Empfang">Carla</i>')
+        && str_contains($wo, '<small class="knapp zt-e-dienst">') && str_contains($wo, 'nur 1 MFA'), 'Woche: Balken mit Zeit und Arbeitsplatz, Warnung im Tageskopf');
+    check(!str_contains($m->get('/verwaltung/zeiten?zeit=woche&woche=' . \Praxisherz\Core\Zeiten::plus($t2, 14))->body, 'data-ebene="dienst"'), 'Woche ohne Dienste: kein Chip');
     file_put_contents($eo . '/kalender.json', '{"format":2}');
     check(\Praxisherz\Core\Kalenderebenen::lesen() === null, 'unbekanntes Format wird nicht gelesen');
     unlink($eo . '/kalender.json'); rmdir($eo);

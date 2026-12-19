@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.391",
+    "punkte": [
+      {
+        "titel": "Dienste im Praxiskalender",
+        "text": "Die Wochenansicht unter Öffnungszeiten zeigt jetzt die veröffentlichten Dienste aus dem Dienstplan als Balken je Person. Ist während der Sprechzeit zu wenig Personal eingeteilt, steht das rot über dem Tag.",
+        "link": "/verwaltung/zeiten?zeit=woche",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.390",
     "punkte": [
       {

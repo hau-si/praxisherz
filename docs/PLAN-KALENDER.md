@@ -37,7 +37,8 @@ später Patiententermine mit Schnittstelle zu T2med, buchbar über die Homepage 
 - **Monat als Zeitstrahl:** je Zeile eine Ebene bzw. eine Person (Geschlossen, Wir vertreten, Sonderöffnung, Team, Lehrpraxis), je Tag eine Spalte.
 - **Woche als Zeitraster:** Spalte je Tag (Wochenende nur mit Sprechzeiten), Zeile je halbe Stunde, Sprechzeiten hell (Sonderöffnungen und
   stundenweise Schließungen eingerechnet); im Tageskopf Schließung, Vertretung, Team und Lehrpraxis. Dieses Raster ist die Grundlage für Termine.
-- Noch nicht: Tagesansicht (erst mit Terminen sinnvoll), Dienste aus dem Dienstplan in der Woche, Bereitschaftsdienst im Raster.
+- Seit Basis beta.391/Personal beta.62: veröffentlichte Dienste aus dem Dienstplan als Balken je Person, Warnung im Tageskopf bei zu wenig Personal.
+- Noch nicht: Tagesansicht (erst mit Terminen sinnvoll), Bereitschaftsdienst im Raster.
 
 ## Stufe 4 – Patiententermine (wartet auf T2med)
 

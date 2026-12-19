@@ -35,7 +35,19 @@ final class Kalenderebenen {
         if (!@is_file($datei) || (int)@filesize($datei) > self::MAX_BYTES) return null;
         $d = json_decode((string)@file_get_contents($datei), true);
         if (!is_array($d) || ($d['format'] ?? 0) !== 1) return null;
-        $o = ['team' => [], 'lehr' => [], 'personen' => []];
+        $o = ['team' => [], 'lehr' => [], 'personen' => [], 'dienste' => [], 'mindest' => []];
+        foreach (array_slice(is_array($d['dienste'] ?? null) ? $d['dienste'] : [], 0, 6000) as $z) {
+            if (!is_array($z)) continue;
+            $tag = self::tag($z['tag'] ?? null); $name = self::text($z['name'] ?? null, 120);
+            $von = $z['von'] ?? null; $bis = $z['bis'] ?? null;
+            if ($tag === null || $name === '' || !is_int($von) || !is_int($bis) || $von < 0 || $bis > 1440 || $von >= $bis) continue;
+            $o['dienste'][] = ['name' => $name, 'login' => is_string($z['login'] ?? null) && preg_match('/^[a-z0-9._-]{1,64}$/D', $z['login']) ? $z['login'] : '',
+                'art' => is_string($z['art'] ?? null) && preg_match('/^[a-z]{1,12}$/D', $z['art']) ? $z['art'] : '', 'tag' => $tag, 'von' => $von, 'bis' => $bis, 'platz' => self::text($z['platz'] ?? null, 40)];
+        }
+        foreach (array_slice(is_array($d['mindest'] ?? null) ? $d['mindest'] : [], 0, 10) as $z) {
+            if (!is_array($z) || !is_int($z['zahl'] ?? null) || $z['zahl'] < 1 || $z['zahl'] > 50) continue;
+            $o['mindest'][] = ['art' => is_string($z['art'] ?? null) && preg_match('/^[a-z]{0,12}$/D', $z['art']) ? $z['art'] : '', 'name' => self::text($z['name'] ?? null, 40) ?: 'Personen', 'zahl' => $z['zahl']];
+        }
         foreach (array_slice(is_array($d['personen'] ?? null) ? $d['personen'] : [], 0, 300) as $z) {
             $name = is_array($z) ? self::text($z['name'] ?? null, 120) : '';
             if ($name !== '') $o['personen'][] = ['name' => $name, 'login' => is_string($z['login'] ?? null) && preg_match('/^[a-z0-9._-]{1,64}$/D', $z['login']) ? $z['login'] : ''];
@@ -72,6 +84,38 @@ final class Kalenderebenen {
             }
         }
         return $o;
+    }
+
+    /** „7:30“ aus Minuten seit Mitternacht. */
+    public static function uhr(int $m): string { return intdiv($m, 60) . ':' . sprintf('%02d', $m % 60); }
+
+    /**
+     * Zeiten eines Tages, in denen während der Sprechzeit weniger Personen im Dienst sind als die Mindestbesetzung verlangt.
+     * @param list<array> $dienste Dienste dieses Tages  @param list<array{0:int,1:int}> $offen Sprechzeiten in Minuten  @param list<array> $mindest
+     * @return list<string> z. B. „15:00–18:00 nur 1 MFA“
+     */
+    public static function knapp(array $dienste, array $offen, array $mindest): array {
+        $out = [];
+        foreach ($mindest as $mi) {
+            $lauf = null;
+            $fertig = function () use (&$lauf, &$out, $mi): void {
+                if ($lauf !== null) $out[] = self::uhr($lauf[0]) . '–' . self::uhr($lauf[1]) . ($lauf[2] === 0 ? ($mi['art'] === '' ? ' niemand im Dienst' : ' ohne ' . $mi['name']) : ' nur ' . $lauf[2] . ' ' . $mi['name']);
+                $lauf = null;
+            };
+            foreach ($offen as [$a, $b]) {
+                for ($m = intdiv($a, 30) * 30; $m < $b; $m += 30) {
+                    $mitte = max($a, $m) + 10;
+                    $namen = [];
+                    foreach ($dienste as $z) if (($mi['art'] === '' || $z['art'] === $mi['art']) && $z['von'] <= $mitte && $mitte < $z['bis']) $namen[$z['name']] = true;
+                    $n = count($namen);
+                    if ($n >= $mi['zahl']) { $fertig(); continue; }
+                    if ($lauf !== null && $lauf[2] === $n && $lauf[1] >= max($a, $m)) $lauf[1] = min($b, $m + 30);
+                    else { $fertig(); $lauf = [max($a, $m), min($b, $m + 30), $n]; }
+                }
+                $fertig();
+            }
+        }
+        return $out;
     }
 
     /** Wortlaut für einen Tag oder Zeitraum, z. B. „Urlaub: Carla Beispiel · abwesend: Ben Beispiel · Lehrpraxis: Mia Beispiel (Famulatur)“. */

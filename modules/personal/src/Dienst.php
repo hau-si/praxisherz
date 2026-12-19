@@ -228,6 +228,7 @@ final class Dienst {
      * Schreibt nur bei geändertem Inhalt; ohne Austauschordner geschieht nichts.
      */
     public static function melden(): void {
+        Kalender::melden();   // veröffentlichte Dienste in der Wochenansicht des Praxiskalenders der Basis
         if (!@is_dir(self::$austausch)) return;
         $heute = Zeiten::heute();
         $st = self::pdo()->prepare('SELECT d.datum, d.von, d.bis, d.platz, d.pausen, d.plaetze, m.login FROM dienste d JOIN mitarbeiter m ON m.id = d.mitarbeiter

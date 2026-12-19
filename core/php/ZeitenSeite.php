@@ -157,10 +157,11 @@ final class ZeitenSeite {
     private string $zurueck = self::PFAD;
     private const WT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-    private function ebenenChips(): string {
+    private function ebenenChips(bool $dienste = false): string {
         return $this->ebenen === null ? '' : '<p class="vg-chips zt-ebenen" data-zt-ebenen><span class="zt-ebenen-titel">Einblenden:</span>'
             . '<button type="button" class="vg-chip on" data-ebene="team" aria-pressed="true">Team</button>'
-            . '<button type="button" class="vg-chip on" data-ebene="lehr" aria-pressed="true">Lehrpraxis</button></p>';
+            . '<button type="button" class="vg-chip on" data-ebene="lehr" aria-pressed="true">Lehrpraxis</button>'
+            . ($dienste ? '<button type="button" class="vg-chip on" data-ebene="dienst" aria-pressed="true">Dienste</button>' : '') . '</p>';
     }
 
     /** Umschalter Jahr | Monat | Woche; $tag = ein Tag, der in der neuen Ansicht zu sehen sein soll. */
@@ -270,11 +271,23 @@ final class ZeitenSeite {
         }
         $eb = $this->ebenen !== null ? Kalenderebenen::tage($this->ebenen, $montag, Zeiten::plus($montag, 6)) : [];
         $ende = Zeiten::plus($montag, 6);
+        // Veröffentlichte Dienste aus dem Dienstplan (Modul Personal): je Tag die Personen in fester Reihenfolge, jede als Balken in ihrer Farbe
+        $di = []; $leute = [];
+        foreach ($this->ebenen['dienste'] ?? [] as $z) {
+            if (!in_array($z['tag'], $tage, true)) continue;
+            $di[$z['tag']][$z['name']][] = $z;
+            $leute[$z['name']] = $z['login'];
+            $min = min($min, intdiv($z['von'], 60) * 60); $max = max($max, (int)ceil($z['bis'] / 60) * 60);
+        }
+        $kurz = static function (string $name): string {
+            $w = preg_split('/\s+/u', trim($name)) ?: [$name];
+            return mb_substr(str_ends_with($w[0], '.') && count($w) > 1 ? $w[count($w) - 1] : $w[0], 0, 7);
+        };
         $o = '<section class="card"><div class="zt-monat"><a class="button secondary small" href="' . self::PFAD . '?zeit=woche&amp;woche=' . Zeiten::plus($montag, -7) . '" aria-label="Eine Woche zurück">‹</a>'
             . '<h2>' . V::h(Zeiten::spanne($montag, $tage[count($tage) - 1])) . substr($ende, 0, 4) . '</h2>'
             . (!($heute >= $montag && $heute <= $ende) ? '<a class="button secondary small" href="' . self::PFAD . '?zeit=woche">Heute</a>' : '')
             . '<a class="button secondary small" href="' . self::PFAD . '?zeit=woche&amp;woche=' . Zeiten::plus($montag, 7) . '" aria-label="Eine Woche weiter">›</a>'
-            . $this->zeitwahl('woche', $heute >= $montag && $heute <= $ende ? $heute : $montag) . '</div>' . $this->ebenenChips()
+            . $this->zeitwahl('woche', $heute >= $montag && $heute <= $ende ? $heute : $montag) . '</div>' . $this->ebenenChips($di !== [])
             . '<div class="zt-rollen"><div class="zt-wo spalten-' . count($tage) . '" data-zt-jahr="' . $hier . '"><span class="h"></span>';
         foreach ($tage as $d) {
             $l = $this->tagLage($d);
@@ -287,6 +300,7 @@ final class ZeitenSeite {
             foreach ($l['s'] as $x) $zeilen .= '<small class="so">' . V::h($x) . '</small>';
             if ($l['v']) $zeilen .= '<small class="vt">Wir vertreten: ' . V::h(implode(', ', $l['v'])) . '</small>';
             if (isset($eb[$d]) && $eb[$d]['team']) $zeilen .= '<small class="zt-e-team">' . V::h(Kalenderebenen::wortlaut(['team' => $eb[$d]['team']])) . '</small>';
+            if (isset($di[$d])) foreach (Kalenderebenen::knapp(array_merge(...array_values($di[$d])), $offen[$d], $this->ebenen['mindest'] ?? []) as $x) $zeilen .= '<small class="knapp zt-e-dienst">' . V::h($x) . '</small>';
             if (isset($eb[$d]) && $eb[$d]['lehr']) $zeilen .= '<small class="zt-e-lehr">' . V::h(Kalenderebenen::wortlaut(['lehr' => $eb[$d]['lehr']])) . '</small>';
             $o .= '<a class="' . implode(' ', $k) . '" data-d="' . $d . '" href="' . $hier . '&amp;tag=' . $d . '"><b>' . self::WT[(int)(new \DateTimeImmutable($d))->format('N') - 1] . ' ' . V::h(Zeiten::kurz($d)) . '</b>' . $zeilen . '</a>';
         }
@@ -295,10 +309,23 @@ final class ZeitenSeite {
             foreach ($tage as $d) {
                 $auf = false;
                 foreach ($offen[$d] as [$a, $b]) if ($m + 15 >= $a && $m + 15 < $b) $auf = true;
-                $o .= '<span class="c' . ($auf ? ' o' : '') . ($m % 60 === 0 ? '' : ' hb') . '"></span>';
+                $balken = '';
+                foreach ($di[$d] ?? [] as $name => $bloecke) {
+                    $hier = null;
+                    foreach ($bloecke as $z) if ($z['von'] < $m + 30 && $z['bis'] > $m && $z['von'] <= $m + 15 && $m + 15 < $z['bis']) $hier = $z;
+                    if ($hier === null) { $balken .= '<i></i>'; continue; }
+                    $erst = $hier['von'] > $m - 15;
+                    $f = $this->farben[$hier['login']] ?? 0;
+                    $balken .= '<i class="an' . ($f > 0 ? ' pf-' . $f : '') . ($erst ? ' erst' : '') . ($hier['bis'] <= $m + 45 ? ' letzt' : '') . '" title="' . V::h($name . ' ' . Kalenderebenen::uhr($hier['von']) . '–' . Kalenderebenen::uhr($hier['bis']) . ($hier['platz'] !== '' ? ' · ' . $hier['platz'] : '')) . '">'
+                        . ($erst ? V::h($kurz((string)$name)) : '') . '</i>';
+                }
+                $o .= '<span class="c' . ($auf ? ' o' : '') . ($m % 60 === 0 ? '' : ' hb') . '">' . ($balken !== '' ? '<span class="zt-db zt-e-dienst">' . $balken . '</span>' : '') . '</span>';
             }
         }
-        return $o . '</div></div><p class="zt-leg"><span><i class="offen"></i>Sprechzeit</span><span><i class="zuzeit"></i>geschlossen</span></p>'
+        $leg = '';
+        foreach ($leute as $name => $login) $leg .= '<span class="zt-e-dienst"><i class="person' . (($this->farben[$login] ?? 0) > 0 ? ' pf-' . $this->farben[$login] : '') . '"></i>' . V::h((string)$name) . '</span>';
+        return $o . '</div></div><p class="zt-leg"><span><i class="offen"></i>Sprechzeit</span><span><i class="zuzeit"></i>geschlossen</span>' . $leg . '</p>'
+            . ($di !== [] ? '<p class="muted small zt-e-dienst">Balken = veröffentlichte Dienste aus dem Dienstplan; mit der Maus darüber stehen Zeit und Arbeitsplatz.</p>' : '')
             . '<p class="muted small">Tage oben anklicken oder überstreichen zum Eintragen. Patiententermine erscheinen in diesem Raster, sobald T2med die Schnittstelle dafür freigibt.</p></section>';
     }
 

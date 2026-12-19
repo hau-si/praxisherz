@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.391
+
+- **Praxiskalender: Dienste in der Woche** (Wahl des Nutzers 19.12.2026: Balken je Person mit Warnung im Tageskopf): Mit dem Modul Personal
+  (ab beta.62) zeigt die Wochenansicht unter Praxis → Öffnungszeiten die veröffentlichten Dienste aus dem Dienstplan – je Person ein Balken in
+  ihrer Farbe, beim Überfahren mit Zeit und Arbeitsplatz. Sind während der Sprechzeit weniger Personen im Dienst, als die Mindestbesetzung
+  verlangt (Personal → Einstellungen → Urlaub), steht das rot im Kopf des Tages, z. B. „15:00–18:00 nur 1 MFA“. Über den Chip „Dienste“
+  ausblendbar. Entwürfe des Dienstplans erscheinen nicht. Nur Tests und Vorschau, nicht auf der VM.
+
 ## 0.22.0-beta.390
 
 - **Praxiskalender, dritte Stufe: Monat und Woche** (Wahl des Nutzers 19.12.2026: Monat als Zeitstrahl, Woche als Zeitraster): Über dem Kalender

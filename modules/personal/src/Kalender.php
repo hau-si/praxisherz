@@ -14,6 +14,9 @@ final class Kalender {
     /** Zeitraum der Datei: so viele Tage zurück und voraus. */
     public const VOR = 62;
     public const NACH = 730;
+    /** Dienste: so viele Tage zurück und voraus (der Dienstplan wird wochenweise veröffentlicht). */
+    public const DIENST_VOR = 14;
+    public const DIENST_NACH = 70;
 
     /** @return array{format:int,von:string,bis:string,personen:list<array>,team:list<array>,lehr:list<array>} */
     public static function daten(): array {
@@ -50,10 +53,28 @@ final class Kalender {
         foreach (Lehrpraxis::imPlan($von, $bis) as $p) {
             foreach ($p['zeiten'] as [$a, $b]) $lehr[] = ['name' => $p['name'], 'art' => Lehrpraxis::ARTEN[$p['art']] ?? 'Lehrpraxis', 'von' => max($a, $von), 'bis' => min($b, $bis)];
         }
+        // Veröffentlichte Dienste (nie Entwürfe): je Block zwischen den Pausen eine Zeile mit Arbeitsplatz, dazu die Mindestbesetzung.
+        $dvon = Zeiten::plus($heute, -self::DIENST_VOR); $dbis = Zeiten::plus($heute, self::DIENST_NACH);
+        $st = Speicher::pdo()->prepare('SELECT d.*, m.vorname, m.nachname, m.login, m.art AS mart FROM dienste d JOIN mitarbeiter m ON m.id = d.mitarbeiter
+            WHERE d.datum >= ? AND d.datum <= ? ORDER BY d.datum, m.nachname, m.vorname, m.id, d.von');
+        $st->execute([$dvon, $dbis]);
+        $plaetze = Dienst::plaetze();
+        $offen = []; $dienste = [];
+        foreach ($st->fetchAll() as $z) {
+            $mo = Zeiten::montag((string)$z['datum']);
+            $offen[$mo] ??= Dienst::veroeffentlicht($mo) !== null;
+            if (!$offen[$mo]) continue;
+            foreach (Dienst::bloecke($z) as $b) {
+                $dienste[] = ['name' => trim($z['vorname'] . ' ' . $z['nachname']), 'login' => (string)$z['login'], 'art' => (string)$z['mart'], 'tag' => (string)$z['datum'],
+                    'von' => (int)$b['von'], 'bis' => (int)$b['bis'], 'platz' => (string)($plaetze[(int)$b['platz']] ?? '')];
+            }
+        }
+        $mindest = [];
+        foreach (Urlaub::mindest() as $art => $n) $mindest[] = ['art' => (string)$art, 'name' => (string)$art === '' ? 'Personen' : Personal::ARTEN[$art], 'zahl' => $n];
         // Alle aktiven Personen (auch ohne Abwesenheit): der Monat des Kalenders zeigt je Person eine Zeile.
         $alle = [];
         foreach (Personal::liste(true, $heute) as $m) $alle[] = ['name' => trim($m['vorname'] . ' ' . $m['nachname']), 'login' => (string)$m['login']];
-        return ['format' => 1, 'von' => $von, 'bis' => $bis, 'personen' => $alle, 'team' => $team, 'lehr' => $lehr];
+        return ['format' => 1, 'von' => $von, 'bis' => $bis, 'personen' => $alle, 'team' => $team, 'lehr' => $lehr, 'dienste' => $dienste, 'mindest' => $mindest];
     }
 
     /** Datei schreiben, wenn sich etwas geändert hat. Ohne den Ordner (ältere Basis, Verbindung noch nicht verteilt) geschieht nichts. Wirft nie. */

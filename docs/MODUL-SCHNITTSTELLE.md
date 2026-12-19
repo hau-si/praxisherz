@@ -850,4 +850,7 @@ prüft jede Angabe und speichert nichts.
 - `team`: genehmigte Abwesenheiten aktiver Personen; `art` nur `urlaub` oder `abwesend` (alles andere, auch krank, heißt „abwesend“ – krank im
   Urlaub bleibt „urlaub“), `halb` leer, `vm` oder `nm`, `login` für die Farbe der Person (darf leer sein). Praxisurlaub fehlt.
 - `lehr`: geplante und geleistete Zeiten der Lehrpraxis mit der Art im Klartext.
+- `dienste` (ab Personal 0.1.0-beta.62, darf fehlen): Dienste veröffentlichter Wochen, je Block zwischen den Pausen
+  `{"name", "login", "art": "mfa", "tag": "2027-02-08", "von": 450, "bis": 780, "platz": "Empfang"}` (Minuten seit Mitternacht).
+- `mindest` (darf fehlen): Mindestbesetzung `[{"art": "mfa", "name": "MFA", "zahl": 2}]`, `art` leer = alle zusammen.
 - Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.

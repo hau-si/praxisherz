@@ -1,5 +1,10 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.62
+
+- **Dienste im Praxiskalender der Basis** (ab Basis beta.391): Das Modul meldet die Dienste veröffentlichter Wochen (Name, Zeit, Arbeitsplatz,
+  Berufsgruppe) und die Mindestbesetzung an den Kalender; Entwürfe nie. Nur Tests.
+
 ## 0.1.0-beta.61
 
 - **Praxiskalender der Basis:** Die Meldung an den Kalender enthält jetzt auch die Liste aller aktiven Personen (Name und Anmeldename), damit
