@@ -354,7 +354,8 @@ class Anlage(unittest.TestCase):
         echt = self.a.rx
         try:
             self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (0, antworten[befehl]))[1]
-            self.assertEqual(self.a.status(), {'laeuft': True, 'leitungen': {'l1': 'Registered'}, 'telefone': {'201': 'Avail'}, 'gespraeche': 1, 'wartend': 3})
+            self.assertEqual(self.a.status(), {'laeuft': True, 'leitungen': {'l1': 'Registered'}, 'telefone': {'201': 'Avail'},
+                                               'adressen': {'201': '192.0.2.21:5060'}, 'gespraeche': 1, 'wartend': 3})
             self.assertEqual(len(aufrufe), 4)
             aufrufe.clear()
             self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (1, 'Unable to connect to remote asterisk'))[1]
@@ -808,6 +809,22 @@ class EinrichtungTelefone(unittest.TestCase):
             self.assertIn('{{HOST}}:5062</user_host>', xml)
             self.assertIn('blf sip:202@{{HOST}}:5062', xml)
             self.assertIn('<user_outbound idx="1" perm="R"></user_outbound>', xml)   # alter Outbound-Proxy wird geleert
+            self.assertNotIn('http_pass', xml)
+            cfg['nebenstellen'][0]['admin'] = 'abcdefghijkmnpqr2345:12345678'
+            c = a.check(cfg)
+            xml = a.snom_datei(c['nebenstellen'][0], [], 'k', 'ntp.example.org')
+            self.assertIn('<http_pass perm="R">abcdefghijkmnpqr2345</http_pass>', xml)
+            self.assertIn('<admin_mode_password perm="R">12345678</admin_mode_password>', xml)
+            self.assertIn('<ntp_server perm="R">ntp.example.org</ntp_server>', xml)
+            cfg['nebenstellen'][0]['admin'] = 'kurz:1'
+            with self.assertRaises(a.Fehler):
+                a.check(cfg)
+            cfg['nebenstellen'][0]['admin'] = ''
+            cfg['provisionierung'] = {'zeitserver': 'kaputt server'}
+            with self.assertRaises(a.Fehler):
+                a.check(cfg)
+            self.assertEqual(a.parse_contact_addresses('  Contact:  201/sip:201@192.0.2.7:5062;line=x  abc Avail 1.0\n  Contact:  202/sip:202@192.0.2.8  abc Avail 1.0\n'),
+                             {'201': '192.0.2.7:5062', '202': '192.0.2.8'})
             self.assertIn('{{HOST}}</user_host>', a.snom_datei(c['nebenstellen'][1]))
             cfg['nebenstellen'][0]['port'] = 5070
             with self.assertRaises(a.Fehler):
@@ -821,7 +838,7 @@ class EinrichtungTelefone(unittest.TestCase):
             cfg['nebenstellen'][1]['mac'] = '000413-a1b2c4'
             c = a.check(cfg)
             self.assertEqual([x['mac'] for x in c['nebenstellen']], ['000413a1b2c3', '000413a1b2c4', ''])
-            self.assertEqual(c['provisionierung'], {'aktiv': False, 'schluessel': ''})
+            self.assertEqual(c['provisionierung'], {'aktiv': False, 'schluessel': '', 'zeitserver': 'de.pool.ntp.org'})
             for schlecht, text in (('00:04:13', 'MAC-Adresse ungültig'), ('zz0413a1b2c3', 'MAC-Adresse ungültig')):
                 cfg = beispiel()
                 cfg['nebenstellen'][0]['mac'] = schlecht

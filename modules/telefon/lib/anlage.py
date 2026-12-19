@@ -73,6 +73,8 @@ NUMMER = re.compile(r'^\+?[0-9]{3,20}$')
 NEBENSTELLE = re.compile(r'^[1-8][0-9]{2,3}$')
 MAC = re.compile(r'^[0-9a-f]{12}$')
 PROV_SCHLUESSEL = re.compile(r'^[0-9a-f]{32}$')
+TELEFON_ADMIN = re.compile(r'^([A-Za-z0-9]{16,64}):([0-9]{6,12})$')   # Webmenü-Passwort:Admin-PIN eines Telefons (vergibt die Seite)
+ZEITSERVER_VORGABE = 'de.pool.ntp.org'
 PROV_PORT = 8780   # Einrichtung der Telefone (lib/prov-dienst), nur aus den Praxisnetzen (Firewall)
 HOST = re.compile(r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::[0-9]{1,5})?$')
 SIP_USER = re.compile(r'^[A-Za-z0-9_.+@-]{1,80}$')
@@ -314,8 +316,11 @@ def check(cfg: dict) -> dict:
             port = 0
         if port not in PHONE_PORTS:
             raise Fehler(f'Nebenstelle {num}: Port {PHONE_PORT} oder {PHONE_PORT_VPN}.')
+        admin = str(raw.get('admin') or '')
+        if admin and not TELEFON_ADMIN.match(admin):
+            raise Fehler(f'Nebenstelle {num}: Admin-Zugang des Telefons ungültig.')
         out['nebenstellen'].append({'nummer': num, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
-                                    'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell, 'port': port,
+                                    'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell, 'port': port, 'admin': admin,
                                     'tasten': raw.get('tasten')})
     if len(out['nebenstellen']) > 100:
         raise Fehler('Höchstens 100 Nebenstellen.')
@@ -330,7 +335,8 @@ def check(cfg: dict) -> dict:
         raise Fehler('Einrichtung der Telefone: Schlüssel ungültig.')
     if pv.get('aktiv') is True and not schluessel:
         raise Fehler('Einrichtung der Telefone: Schlüssel fehlt.')
-    out['provisionierung'] = {'aktiv': pv.get('aktiv') is True, 'schluessel': schluessel}
+    zeitserver = _pattern(pv.get('zeitserver'), HOST, 'Zeitserver der Telefone', ZEITSERVER_VORGABE) or ZEITSERVER_VORGABE
+    out['provisionierung'] = {'aktiv': pv.get('aktiv') is True, 'schluessel': schluessel, 'zeitserver': zeitserver}
 
     kz = cfg.get('kienzlefon') or {}
     tts = str(kz.get('tts') or 'piper')
@@ -1311,6 +1317,7 @@ def grundgeruest() -> list[str]:
     geaendert = []
     for d in (ETC, AST / 'lib', AST / 'lib' / 'keys', AST / 'spool' / 'fax-empfang', AST / 'run', AST / 'log', AST / 'cache'):
         d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    (DATA / 'prov-stand').mkdir(mode=0o770, parents=True, exist_ok=True)   # letzter Abruf je Telefon (lib/prov-dienst schreibt)
     for name, text in base_files().items():
         # features.conf und musiconhold.conf ergänzt Kienzlefon um Einbindungen; die schreibt nur „anwenden“ neu.
         if (name not in ('features.conf', 'musiconhold.conf') or not (ETC / name).exists()) and write(ETC / name, text):
@@ -1440,7 +1447,7 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <user_outbound idx="1" perm="R"></user_outbound>
     <language perm="">Deutsch</language>
     <timezone perm="">GER+1</timezone>
-    <tone_scheme perm="">GER</tone_scheme>{update}
+    <tone_scheme perm="">GER</tone_scheme>{zeit}{admin}{update}
   </phone-settings>{tasten}{firmware}
 </settings>
 '''
@@ -1451,11 +1458,16 @@ def firmware_ordner() -> Path:
     return DATA / 'firmware'
 
 
-def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '') -> str:
+def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '') -> str:
     """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
     Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
     from xml.sax.saxutils import escape, quoteattr
     port = f':{PHONE_PORT_VPN}' if x.get('port') == PHONE_PORT_VPN else ''
+    zeit = f'\n    <ntp_server perm="R">{escape(zeitserver)}</ntp_server>' if zeitserver else ''
+    adm = TELEFON_ADMIN.match(x.get('admin') or '')
+    # Eigener Admin-Zugang je Telefon: Webmenü (Benutzer admin) und Admin-PIN am Gerät; ersetzt die Abfrage beim ersten Start.
+    admin = (f'\n    <http_user perm="R">admin</http_user>\n    <http_pass perm="R">{adm.group(1)}</http_pass>'
+             f'\n    <admin_mode_password perm="R">{adm.group(2)}</admin_mode_password>') if adm else ''
     zeilen = ''
     for i, t in enumerate(tasten or []):
         if t['art'] == 'leer' or (t['art'] == 'warteschlange' and not x.get('warteschlange')):
@@ -1475,7 +1487,8 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '') -> str
         firmware = (f'\n  <firmware-settings e="2">\n    <firmware perm="">http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin</firmware>'
                     '\n  </firmware-settings>')
         update = '\n    <update_policy perm="">auto_update</update_policy>'
-    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware, update=update, port=port)
+    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware,
+                               update=update, port=port, zeit=zeit, admin=admin)
 
 
 def provisionierung_schreiben(c: dict) -> list[str]:
@@ -1486,7 +1499,7 @@ def provisionierung_schreiben(c: dict) -> list[str]:
     if pv['aktiv']:
         for x in c['nebenstellen']:
             if x['mac']:
-                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'])
+                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'], pv['zeitserver'])
     written = []
     if root.is_dir():
         for folder in root.iterdir():
@@ -1560,6 +1573,15 @@ def parse_registrations(text: str) -> dict[str, str]:
         if len(parts) >= 3 and parts[0].startswith('kfx-leitung-') and '-registration/' in parts[0]:
             lid = parts[0].split('-registration/')[0].removeprefix('kfx-leitung-')
             out[lid] = parts[2]
+    return out
+
+
+def parse_contact_addresses(text: str) -> dict[str, str]:
+    """Adresse (IP:Port), unter der ein Telefon angemeldet ist, aus „pjsip show contacts“ (für die Telefonliste)."""
+    out = {}
+    for m in re.finditer(r'Contact:\s+([0-9]{2,8})/sips?:[^@\s]*@\[?([0-9a-fA-F.:]+?)\]?(?::([0-9]{1,5}))?[;>\s]', text):
+        if NEBENSTELLE.match(m.group(1)):
+            out[m.group(1)] = m.group(2) + (':' + m.group(3) if m.group(3) else '')
     return out
 
 
@@ -1639,7 +1661,7 @@ def status() -> dict:
     _, queue = rx('queue show praxis')
     m = re.search(r'(\d+) active call', chans)
     q = re.search(r'has (\d+) calls?', queue)
-    return {'laeuft': True, 'leitungen': parse_registrations(reg), 'telefone': parse_contacts(con),
+    return {'laeuft': True, 'leitungen': parse_registrations(reg), 'telefone': parse_contacts(con), 'adressen': parse_contact_addresses(con),
             'gespraeche': int(m.group(1)) if m else 0, 'wartend': int(q.group(1)) if q else 0}
 
 
