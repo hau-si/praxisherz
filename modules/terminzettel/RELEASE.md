@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.48
+
+- `LICENSE`: Hinweis auf die Bibliothek purego im Praxisherz-Agent für macOS ergänzt (Basis 0.22.0-beta.399); die Datei muss in allen Teilen gleich sein. Keine Änderung am Modul selbst.
+
 ## 1.3.0-beta.47
 
 - **Seite neu aufgebaut (Wahl des Nutzers 19.12.2026: Entwurf B, „Einrichtung nur anfangs“):** Oben „Einrichtung“ in drei Schritten (Bondrucker zugeordnet, Terminliste aus T2med angekommen, Probedruck) – solange etwas fehlt, offen über dem Zettel, danach zugeklappt darunter; Protokoll der Druckaufträge und die Anleitung von Hand stehen darin. Kalender-QR, Absage per E-Mail und Nächste Urlaube haben den Ein/Aus-Schalter im Kopf des Bausteins. Schriftgröße als „Klein · Mittel · Groß · Sehr groß“ (1×1, 1×2, 2×2, 3×3) statt sieben Kürzeln; ein früher gewählter anderer Wert bleibt wählbar, bis er geändert wird (2×1, 2×3 und 4×4 sind neu nicht mehr wählbar). „Bon abschneiden“ steht im Endtext, der Erklärtext hinter dem „?“. Überschrift „Zettel gestalten“. Nur Tests und Vorschau, nicht mit Bondrucker.

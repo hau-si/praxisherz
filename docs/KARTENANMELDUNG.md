@@ -101,7 +101,7 @@ Zusammen mit „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz brau
 - **Kartenleser unter Linux (Agent 2.13.0):** Der Agent läuft dort als Dienst `praxisherz-agent` und spricht den Kartendienst `pcscd` über dessen
   Socket an (`karte_linux.go`, ohne C-Bibliothek; Pakete `pcscd` und `libccid` der Distribution). An- und Abmelden mit der Karte und „Rechner sperren“
   (`loginctl lock-sessions`) gehen damit; den Sichtschutz und das Symbol in der Taskleiste gibt es unter Linux nicht.
-- **Kartenleser unter macOS:** fehlt weiter. Der Agent wird ohne C gebaut und kann die Bibliothek von macOS (PCSC.framework) so nicht laden.
+- **Kartenleser unter macOS (Agent 2.14.0):** `karte_darwin.go` lädt PCSC.framework über purego (Apache 2.0, `vendor`). Nur gebaut, **nicht an einem Mac ausgeführt**; Sichtschutz gibt es dort nicht.
 - **Windows per Karte entsperren:** geht mit einem gemeinsamen lokalen Windows-Konto nicht ohne Zusatzsoftware oder Domäne.
 - **Terminalserver:** Der Leser muss am PC des Agents hängen; Sitzungen über Remotedesktop sind nicht bedacht.
 

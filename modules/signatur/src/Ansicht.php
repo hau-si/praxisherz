@@ -62,6 +62,7 @@ final class Ansicht {
         if ($links) {
             // Linke Spalte der Startseite (Vorgangsspalte, docs/MODUL-GESTALTUNG.md): alle Aktionen als runde Symbolknöpfe.
             $o = '<a class="ib" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener" title="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '" aria-label="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '">' . self::sym('ansehen') . '</a> ';
+            $o .= self::druckKnopf($v, $pdf);
             if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::symbolKnopf($csrfFeld, 'am-pad', (int)$v['id'], self::sym('senden'), 'Zum Pad senden', '', false, true);
             if ($v['status'] === 'am_pad') $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::sym('rueckgaengig'), 'Vom Pad nehmen (bleibt offen)', '');
         } else {
@@ -102,6 +103,7 @@ final class Ansicht {
             $o .= '<div data-einst>';
             if ($admin) $o .= self::pads($csrfFeld, $pads) . self::pad($csrfFeld, $pad);
             if ($darfVorlage || $admin) $o .= self::einwilligungsZeit($csrfFeld);
+            if ($darfVorlage || $admin) $o .= self::druckVorwahl($csrfFeld);
             if ($admin) $o .= self::ohneAkte($csrfFeld);
             $o .= '</div>';
             if (!$admin) $o .= '<section class="card"><p class="muted">Vorlagen bearbeiten Sie unter „Editor“. Pads richtet ein Admin ein.</p></section>';
@@ -228,8 +230,7 @@ final class Ansicht {
                     . '<div id="n-liste" class="us-liste" hidden><strong>Leistungen aus der Kasse</strong><ul id="n-liste-eintraege"></ul><p class="muted" id="n-liste-summe"></p></div>'
                     // Leistung und Betrag nur noch aus der Kasse (Übergabe); eigene Texte gehören in die Vorlage (Editor).
                     . '<input type="hidden" id="n-leistung" name="leistung" value=""><input type="hidden" id="n-betrag" name="betrag" value="">'
-                    . '<label class="check"><input type="checkbox" name="druck_vorher" value="1"> Vorher für den Patienten drucken</label>'
-                    . '<label class="check"><input type="checkbox" name="druck_nachher" value="1"> Danach unterschrieben drucken</label>'
+                    . self::druckWeg(Druck::vorwahl())
                     . '<button class="primary mit-icon us-korb-los" type="submit">' . self::sym('senden') . ' Ans Pad schicken</button>'
                     . '<details class="fold us-kontakt" id="n-kontakt"><summary>Weitere Patientendaten</summary><div class="us-body">'
                     . '<p class="muted klein-text">Für Platzhalter im Dokument.</p>'
@@ -409,6 +410,38 @@ final class Ansicht {
         return '<details class="fold" id="ohne-akte"><summary><h2>Ablage nach mehr als 4 Stunden' . self::hilfe('Nur nach Freigabe durch T2med. Ist der Aufruf aus der Akte älter als 4 Stunden, legt die Signatur das unterschriebene Dokument trotzdem ab: über die Anmeldung der Basis (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Der Patient wird über seine T2med-ID gelesen; nur wenn das Geburtsdatum passt, entsteht ein neuer Kontext.') . '</h2><span class="tag ' . ($an ? 'ok">ein' : 'warn">aus') . '</span></summary><div class="us-body">'
             . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="ohne-akte">'
             . '<label class="check"><input type="checkbox" name="ohne_akte" value="1"' . ($an ? ' checked' : '') . '> Auch ohne gültigen Aufruf aus der Akte ablegen</label>'
+            . '<button type="submit" class="primary">Speichern</button></form></div></details>';
+    }
+
+    /**
+     * Drucken (ein Drucker-Knopf, gleich wie in der Kasse): Klick druckt das gewählte Dokument sofort zum Mitlesen; ohne Klick kommt das
+     * unterschriebene PDF danach von selbst, wenn „danach drucken“ an ist (Vorwahl in den Einstellungen). app.js bedient beides.
+     */
+    private static function druckWeg(bool $danach): string {
+        return '<div class="dw" role="group" aria-label="Drucken" data-dw>'
+            . '<button type="button" class="dw-p" data-dw-vor title="Dokument jetzt drucken (zum Mitlesen)" aria-label="Dokument jetzt drucken (zum Mitlesen)">' . self::sym('drucken') . '</button>'
+            . '<span class="dw-txt"><b data-dw-titel>Jetzt drucken</b><span data-dw-text></span></span>'
+            . '<button type="button" class="dw-x" data-dw-nach aria-pressed="' . ($danach ? 'true' : 'false') . '"></button>'
+            . '<input type="checkbox" name="druck_nachher" value="1" hidden' . ($danach ? ' checked' : '') . '></div>';
+    }
+
+    /** Drucker-Knopf an einem Vorgang: offen = Dokument zum Mitlesen, unterschrieben = PDF mit Unterschrift; schon gedruckt ⇒ app.js fragt nach. */
+    private static function druckKnopf(array $v, bool $pdf): string {
+        if (in_array($v['status'], ['abgebrochen'], true)) return '';
+        $zeit = (int)($v[$pdf ? 'gedruckt_nach' : 'gedruckt_vor'] ?? 0);
+        $bald = $pdf && $zeit === 0 && (int)($v['druck_nachher'] ?? 0) === 1;
+        $titel = $zeit > 0 ? 'Gedruckt um ' . date('H:i', $zeit) . ' – noch einmal drucken' : ($zeit < 0 ? 'Druck fehlgeschlagen – erneut drucken' : ($bald ? 'Wird gleich von selbst gedruckt' : ($pdf ? 'Unterschrieben drucken' : 'Zum Mitlesen drucken')));
+        $frage = $zeit > 0 ? 'Schon gedruckt um ' . date('H:i', $zeit) . ' Uhr. Noch einmal drucken?' : ($bald ? 'Wird gleich von selbst gedruckt. Trotzdem jetzt drucken?' : '');
+        return '<button type="button" class="ib' . ($zeit > 0 ? ' an' : ($zeit < 0 ? ' rot' : '')) . '" data-druck="' . (int)$v['id'] . '"' . ($frage !== '' ? ' data-druck-frage="' . sg_h($frage) . '"' : '')
+            . ' title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '">' . self::sym('drucken') . '</button> ';
+    }
+
+    private static function druckVorwahl(string $csrfFeld): string {
+        $an = Druck::vorwahl();
+        return '<details class="fold" id="drucken"><summary><h2>Drucken nach der Unterschrift' . self::hilfe('Ist das an, kommt das unterschriebene Dokument von selbst aus dem Praxisdrucker; beim Schicken ans Pad lässt es sich für den einzelnen Vorgang ab- oder anwählen. '
+            . 'Vor der Unterschrift druckt ein Klick auf das Drucker-Symbol sofort ein Exemplar zum Mitlesen; danach wird dann nicht von selbst noch einmal gedruckt. Gedruckt wird am Praxisdrucker (Praxis → Drucker).') . '</h2><span class="tag ' . ($an ? 'ok">an' : '">aus') . '</span></summary><div class="us-body">'
+            . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="druck-vorwahl">'
+            . '<label class="check"><input type="checkbox" name="druck_nachher" value="1"' . ($an ? ' checked' : '') . '> Unterschriebenes Dokument von selbst drucken (vorgewählt)</label>'
             . '<button type="submit" class="primary">Speichern</button></form></div></details>';
     }
 

@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.22.0-beta.400",
+    "punkte": [
+      {
+        "titel": "Drucken vor oder nach Zahlung und Unterschrift",
+        "text": "In Kasse und Signatur sieht das Drucken jetzt gleich aus: Ein Klick auf den Drucker druckt sofort – die Rechnung vor dem Bezahlen oder das Dokument zum Mitlesen. Ohne Klick druckt Praxisherz danach von selbst, wenn Sie das in den Einstellungen des Moduls vorgewählt haben; „nicht drucken“ wählt es für den einzelnen Vorgang ab. Vor einem zweiten Ausdruck fragt Praxisherz nach.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.399",
+    "punkte": [
+      {
+        "titel": "Mitarbeiterkarte am Mac",
+        "text": "Der Praxisherz-Agent für den Mac kann jetzt einen Kartenleser ansprechen; damit ist das An- und Abmelden mit der Mitarbeiterkarte auch am Mac vorgesehen. Das ist noch nicht an einem Mac erprobt – bitte zuerst an einem Gerät ausprobieren.",
+        "link": "/hilfe/arbeitsplatz?einrichten=1",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.398",
     "punkte": [
       {

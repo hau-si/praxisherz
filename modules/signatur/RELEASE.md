@@ -1,5 +1,20 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.99
+
+- **Drucken vor und nach der Unterschrift** (Wünsche des Nutzers 19.12.2026, ein Drucker-Knopf gleich wie in der Kasse; Basis ab 0.22.0-beta.400). Bisher wurden die beiden
+  Haken nur gespeichert, gedruckt hat die Signatur nichts. Jetzt in der rechten Spalte ein Drucker: Ein Klick druckt das gewählte Dokument mit den
+  Angaben des Patienten sofort am Praxisdrucker (Exemplar zum Mitlesen, ohne Vorgang anzulegen). Ohne Klick gilt „danach drucken“ (daneben ab- oder anwählbar): Das
+  unterschriebene PDF kommt dann von selbst aus dem Praxisdrucker, je Vorgang einmal (Pad-Dienst oder die nächste geöffnete Seite). Die Vorwahl dafür steht
+  unter Einstellungen → „Drucken nach der Unterschrift“ (Vorgabe aus); die Merkfunktion je Browser entfällt. Wurde vorher gedruckt, schaltet „Danach“ von selbst aus
+  (kein doppelter Ausdruck); wer das unterschriebene Exemplar zusätzlich möchte, schaltet es wieder ein oder druckt es am Vorgang.
+- **Drucker-Symbol an jedem Vorgang** der linken Liste: offen = Dokument zum Mitlesen, unterschrieben = PDF mit Unterschrift. Wurde schon gedruckt (oder druckt
+  „Danach“ gleich von selbst), fragt der Knopf nach; ein Fehlschlag steht rot am Vorgang.
+- Technik: `src/Druck.php` (`vorher|vorgang|lauf|danachSetzen|vorwahl`), `POST /signatur/druck`, `Seite::entwurf`, `padpdf.py` als Aufruf mit `entwurf`,
+  `vorgaenge.gedruckt_vor|gedruckt_nach` (DB 21; alte Haken werden nicht nachträglich gedruckt), Druckaufträge ohne Patientendaten im Titel.
+- Gedruckt wird am Praxisdrucker aus Praxis → Drucker. Nur mit Tests und in der Vorschau geprüft, **nicht mit echtem Drucker, nicht am Pad, nicht auf der VM**
+  (ob der Pad-Dienst im Hintergrund drucken darf, zeigt erst die VM; sonst druckt die nächste geöffnete Seite der Signatur).
+
 ## 0.1.0-beta.98
 
 - **Startseite wie im Fragebogen** (Wahl des Nutzers 19.12.2026: Entwurf A): Die Vorlagen stehen in Abschnitten zum Aufklappen – Favoriten zuerst, dann je Gruppe –

@@ -1,5 +1,23 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.400
+
+- **Gestaltungsregel „Drucken vor und nach einem Vorgang“** (Wunsch des Nutzers 19.12.2026; Kasse 2.3.4-beta.146, Signatur 0.1.0-beta.99): ein Drucker-Knopf `.dw` –
+  Klick druckt sofort, sonst danach von selbst nach der Vorwahl in den Einstellungen, daneben „nicht drucken“; vorher gedruckt heißt danach nicht noch einmal, vor jedem
+  zweiten Druck eine Rückfrage. Beschrieben in
+  `docs/MODUL-GESTALTUNG.md`, Eintrag unter „Neu in Praxisherz“. Die Basis selbst ist sonst unverändert.
+
+## 0.22.0-beta.399
+
+- **Mitarbeiterkarte am Mac (Agent 2.14.0; Entscheidung des Nutzers 19.12.2026: Bibliothek purego einbinden):** `karte_darwin.go` spricht den
+  Kartenleser über die Bibliothek von macOS an (PCSC.framework), geladen über purego 0.10.2 (The Ebitengine Authors, Apache-Lizenz 2.0), weil der
+  Agent ohne C gebaut wird. Aufbau wie der Windows-Leser; je Aufruf wird ein Leser abgefragt (der Satz von macOS ist dicht gepackt). Damit sind
+  An- und Abmelden mit der Karte und „Rechner sperren“ (`pmset displaysleepnow`) auch am Mac vorgesehen.
+- purego liegt unverändert in `core/client/starter/vendor` (1,2 MB, `go.mod`/`go.sum`; gebaut wird damit ohne Netz, auch vom Installer auf dem
+  Server). Hinweis und Urhebervermerk stehen im Anhang der `LICENSE` (alle fünf Kopien).
+- **Nur gebaut, nicht ausgeführt:** Es gab keinen Mac. Ungeprüft sind der Kartenleser selbst, ob der Dienst (root, LaunchDaemon) den Kartendienst
+  von macOS nutzen darf, und ob die übrigen Funktionen des Mac-Agents mit purego unverändert laufen (purego greift beim Start in die Laufzeit ein).
+
 ## 0.22.0-beta.398
 
 - **Warnung bei niedrigem Guthaben** (Wunsch des Nutzers 19.12.2026): Unter Einrichtung → Verbindungen → Monatsgrenzen gibt es je Anbieter eine
