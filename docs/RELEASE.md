@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.382
+
+- **Gerätedateien für T2med im Reiter „GDT“** (Wunsch des Nutzers 19.12.2026): Einrichtung → T2med → GDT zeigt oben „Gerätedateien für T2med“ mit allen Modulen,
+  die auf GDT stehen (Gerät, GDT-ID, Auftrags-/Ergebnisdatei, Download je Gerät) und „Alle Gerätedateien (ZIP)“ (`Web::t2medGdtDownloads`). Ohne Modul mit GDT ein
+  Hinweis auf „Zugang je Modul“. Die Links unter „Zugang je Modul“ bleiben. Import in T2med nicht geprüft.
+
 ## 0.22.0-beta.381
 
 - Telefon beta.133: Anliegen neu aufgebaut (links lesen, rechts antworten), SMS nur mit Handynummer, Handynummer ins Patientenverzeichnis, Symbol je Art,
