@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.387 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.59, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.47, Signatur 0.1.0-beta.97, Telefon 0.1.0-beta.134, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.47, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.388 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.59, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.47, Signatur 0.1.0-beta.97, Telefon 0.1.0-beta.134, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.47, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -108,6 +108,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 
 ### Eigener KI-Server nur zu den Praxiszeiten (Basis beta.352; Wunsch des Nutzers 17.12.2026, keine Entwürfe gezeigt)
 
+- **KI-Rechner-Karte (Basis beta.388, Entwurf B):** `ki_rechner.py` (Rechner = eigene Server gleicher Adresse; `Steuerung.schritt` alle 30 s im KI-Dienst, `befehl` aus `/var/spool/praxisherz/ki/_rechner/befehl.json`; SSH als `ph-aus` mit Schlüssel in `/var/lib/praxisherz/ki/ssh`, auf dem Rechner nur `command=… poweroff,restrict`). Eigene Server ohne Denkmodus (`reasoning_effort: none`, Haken `denken`, beta.385).
 - `core/lib/praxisherz/ki_zeiten.py` (`wach`, `fenster`, `schlaf_text` mit „beschäftigt“, `Wecker` = Wake-on-LAN), Anbieterfelder `zeiten` ''|praxis, `vorlauf` 0–240 (Vorgabe 30), `wol` (MAC) nur bei Art `lokal`; Prüfung in `_einer` vor der Altersgrenze. **Module verlassen sich darauf, dass jede „später erneut“-Ablehnung „beschäftigt“ enthält.**
 
 ### KI-Anbieter STACKIT und noirdoc (Basis beta.344, Telefon beta.125, Dokumente beta.28; Auftrag des Nutzers 16.12.2026)

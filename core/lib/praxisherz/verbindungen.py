@@ -1351,10 +1351,23 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Monatsgrenzen gespeichert.'
-    if action in ('ki', 'ki-entfernen', 'ki-vorrang'):
+    if action == 'ki-rechner-befehl':          # Einschalten/Herunterfahren von Hand: der KI-Dienst führt aus (er hat den SSH-Schlüssel)
+        if str(req.get('host') or '') not in ki_dienst.ki_rechner.gruppen(ki_dienst.normal(config.get('ki'))['anbieter']):
+            raise Fehler('Diesen KI-Rechner gibt es nicht.')
+        try:
+            KI_SPOOL.mkdir(mode=0o755, parents=True, exist_ok=True)
+            ordner = KI_SPOOL / '_rechner'
+            _eigener_ordner(ordner, 'ph-ki', 'ph-ki' if CHOWN and _group_exists('ph-ki') else None)
+            ki_dienst.ki_rechner.befehl_schreiben(ordner, str(req.get('host')), str(req.get('tun') or ''))
+        except ValueError as e:
+            raise Fehler(str(e)) from None
+        return 'Wird eingeschaltet …' if req.get('tun') == 'ein' else 'Wird heruntergefahren …'
+    if action in ('ki', 'ki-entfernen', 'ki-vorrang', 'ki-rechner'):
         try:
             if action == 'ki':
                 config['ki'], meldung = ki_dienst.anbieter_setzen(config.get('ki'), d, req.get('wer'))
+            elif action == 'ki-rechner':
+                config['ki'], meldung = ki_dienst.rechner_setzen(config.get('ki'), req.get('host'), req.get('aus')), 'Gespeichert.'
             elif action == 'ki-entfernen':
                 config['ki'], meldung = ki_dienst.anbieter_entfernen(config.get('ki'), req.get('id')), 'KI-Anbieter entfernt.'
             else:
