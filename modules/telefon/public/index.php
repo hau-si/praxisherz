@@ -500,7 +500,8 @@ try {
                 // Heikle Anzeige: Passwort eines Telefons nur nach frischer Bestätigung (Passwort+OTP oder Passkey).
                 if (!$k->frischBestaetigt(900)) { header('Location: ' . $k->bestaetigenAdresse($base . '/einstellungen?b=telefone'), true, 303); exit; }
                 $nr = (string)($_POST['nummer'] ?? '');
-                $zugang = ['nummer' => $nr, 'passwort' => Anlage::nebenstellePasswort($cfg, $nr, $k)];
+                $zugang = ['nummer' => $nr, 'passwort' => Anlage::nebenstellePasswort($cfg, $nr, $k), 'admin' => Anlage::nebenstelleAdmin($cfg, $nr, $k)];
+                foreach ($cfg['nebenstellen'] as $n) if ($n['nummer'] === $nr) $zugang['port'] = (int)($n['port'] ?? 5060);
             } else {
                 $r = Anlage::speichern($neu, $k);
                 $stimmeAlt = ($cfg['kienzlefon']['google']['stimme'] ?? '') . '|' . ($cfg['kienzlefon']['google']['tempo'] ?? '');

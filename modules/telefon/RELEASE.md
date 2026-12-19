@@ -1,5 +1,16 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.137
+
+- **Admin-Zugang je Telefon** (Wahl des Nutzers 19.12.2026, Punkt 1): Jedes Telefon bekommt ein eigenes Webmenü-Passwort (Benutzer `admin`, 20 Zeichen) und
+  eine Admin-PIN (8 Ziffern), verschlüsselt in `anlage.json` (`nebenstellen[].admin`, Zweck `telefon-admin`; ältere Telefone bekommen ihn beim nächsten
+  Anwenden). Die Einstellungsdatei setzt `http_user`, `http_pass` und `admin_mode_password`; „Zugang“ zeigt beides nur nach frischer Bestätigung.
+- **Zeitserver** (Punkt 2): Einstellung „Zeitserver der Telefone“ unter Einrichtung (Vorgabe `de.pool.ntp.org`), in der Einstellungsdatei `ntp_server`.
+- **Telefonliste mit Einzelheiten** (Punkt 3, nur Admins): unter „Angemeldet“ die Adresse der Anmeldung (IP:Port aus `pjsip show contacts`, Status `adressen`),
+  Modell und Firmware aus der Kennung des Telefons und der letzte Abruf der Einstellungen (`lib/prov-dienst` schreibt `<Daten>/prov-stand/<mac>.json`,
+  Dienst mit `ReadWritePaths=-…/prov-stand`).
+  Tests in `test_anlage.py` und `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
 ## 0.1.0-beta.136
 
 - **Telefone aus Praxisherz neu einrichten** (Wunsch des Nutzers 19.12.2026): Unter Einstellungen → Telefone hat jedes Telefon den Knopf **„Neu einrichten“**,
