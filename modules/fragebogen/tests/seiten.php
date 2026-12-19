@@ -103,6 +103,11 @@ check(str_contains($o, 'class="fb-sym pf-9 klein"'), 'Symbol in den Kacheln');
 check(str_contains($o, 'data-fb-ws') && str_contains($o, 'data-fb-korb') && str_contains($o, 'fb-pk-kontakt') && str_contains($o, 'form="fb-einladen" data-fb-feld="email"') && str_contains($o, 'id="fb-einladen"')
     && substr_count($o, 'name="name"') === 1 && !str_contains($o, 'von Hand – oder in T2med') && str_contains($o, 'vg-kopf-knoepfe') && str_contains($o, 'data-fb-abschnitt="fav"') && str_contains($o, 'data-fb-abschnitt="k:Aufnahme und Verwaltung"'), 'Abschnitte, Zeilen und gewählte Bögen');
 $wahlApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/auswahl', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
+// Vorbelegung von Handynummer und E-Mail aus dem Patientenverzeichnis: nur mit CSRF-Marke und Recht, ohne Verzeichnis leere Antwort
+$kontaktApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/kontakt', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
+$o = $kontaktApi(['nummer' => '4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']);
+check(str_contains($o, '#CODE=200') && str_contains($o, '"telefon":""') && str_contains($o, '"email":""'), 'Kontakt-Abfrage ohne Verzeichnis: leer');
+check(str_contains($kontaktApi(['nummer' => '4711'], 'einladen', []), '#CODE=403') && str_contains($kontaktApi(['nummer' => '4711'], 'lesen'), '#CODE=403'), 'Kontakt-Abfrage nur mit CSRF-Marke und Recht');
 $aufn = (int)db($dir)->query("SELECT id FROM boegen WHERE muster = 'aufnahme'")->fetchColumn();
 check(str_contains($wahlApi(['aktion' => 'favorit', 'id' => $aufn, 'an' => true], 'einladen', []), '#CODE=403'), 'Auswahl ohne CSRF');
 check(str_contains($wahlApi(['aktion' => 'favorit', 'id' => $aufn, 'an' => true], 'lesen'), '#CODE=403'), 'Auswahl ohne Recht');

@@ -1,5 +1,9 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.80
+
+- **Handynummer und E-Mail aus dem Patientenverzeichnis vorbelegt** (Wunsch des Nutzers 19.12.2026): Ist oben ein Patient gewählt (Telefonbuch, von Hand oder aus T2med), fragt die Seite `POST /fragebogen/kontakt` (JSON, CSRF-Marke im Kopf, Recht „einladen“) und trägt Handynummer und E-Mail in die leeren Felder unter der Patientenkarte ein (`Zentral::kontakt`: über die Patientennummer, sonst Name und Geburtsdatum bei genau einem Treffer; ohne eigenes Handyfeld die erste Handynummer unter den Telefonnummern, Festnetz nie). Was Sie selbst eingetragen haben, bleibt; beim Entfernen des Patienten werden beide Felder geleert. Nur Tests und Vorschau (dort mit nachgestellter Antwort), nicht auf der VM.
+
 ## 0.1.0-beta.79
 
 - **Patient nur noch oben (Durchsicht der Gestaltung, Wahl des Nutzers 19.12.2026: Entwurf B):** Auf „Schicken“ gab es den Patienten zweimal – oben die Patientenkarte, rechts noch einmal Name, Geburtsdatum und Geschlecht. Der zweite Kasten ist weg. Handynummer und E-Mail (dazu Geburtsdatum und Geschlecht nur, solange sie fehlen) hängen jetzt unten an der Patientenkarte (`Ansicht::kontaktFelder`, Felder mit `form="fb-einladen"`); ohne Patienten meldet „Schicken“: „Bitte oben einen Patienten wählen.“ Bei der Anmeldung zur Lehrpraxis erscheint dort nur die E-Mail.

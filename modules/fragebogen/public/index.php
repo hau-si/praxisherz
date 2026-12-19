@@ -225,6 +225,17 @@ try {
         }
         $json(['ok' => true, 'url' => $base . '/vorlagen?art=scores&ok=' . (count($ids) === 1 ? 'score-import' : 'scores-import')]);
     }
+    if ($rel === '/kontakt') {
+        // Handynummer und E-Mail des gewählten Patienten aus dem Patientenverzeichnis der Basis (Vorbelegung beim Schicken). JSON, Suite-CSRF im Kopf.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$r['einladen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 2001);
+        $d = strlen($roh) <= 2000 ? json_decode($roh, true) : null;
+        if (!is_array($d)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        $text = static fn(string $f): string => is_string($d[$f] ?? null) ? $d[$f] : '';
+        $json(['ok' => true] + \PraxisherzFragebogen\Zentral::kontakt($text('nummer'), $text('name'), $text('geburtsdatum')));
+    }
     if ($rel === '/auswahl') {
         // Kacheln beim Einladen: Stern und Reihenfolge je Benutzer, gespeicherte Gruppen für alle. JSON, Suite-CSRF im Kopf.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);

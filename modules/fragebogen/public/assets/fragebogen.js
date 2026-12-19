@@ -77,6 +77,23 @@
       if (satz) satz.hidden = !(fest && !p && nr && nr.value !== '' && g && g.value !== '');
     };
     kurz();
+    // Handynummer und E-Mail aus dem Patientenverzeichnis der Basis vorbelegen (nur leere Felder; Wunsch des Nutzers 19.12.2026).
+    // Die Antwort gilt nur, solange noch derselbe Patient gewählt ist.
+    var kontaktHolen = function (wer) {
+      var n = document.querySelector('[data-fb-feld="name"]');
+      if (!wer || !wer.name || !n || !window.fetch) return;
+      fetch(basis + '/kontakt', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf, 'X-Praxisherz-Hintergrund': '1'},
+        body: JSON.stringify({nummer: wer.nummer || '', name: wer.name, geburtsdatum: wer.geburtsdatum || ''})})
+        .then(function (a) { return a.ok ? a.json() : null; })
+        .then(function (j) {
+          if (!j || !j.ok || n.value !== wer.name) return;
+          ['telefon', 'email'].forEach(function (f) {
+            var i = document.querySelector('[data-fb-feld="' + f + '"]');
+            if (i && !i.value && j[f]) { i.value = j[f]; i.dispatchEvent(new Event('input', {bubbles: true})); }
+          });
+        }).catch(function () { /* ohne Vorbelegung weiter */ });
+    };
+    if (p) kontaktHolen(p);
     // Ohne Patienten aus T2med: dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand), füllt die Felder zum Schicken.
     if (!p && karte && karte.hasAttribute('data-wahl') && window.Praxisherz && window.Praxisherz.patientWahl) {
       var feld = function (n) { return document.querySelector('[data-fb-feld="' + n + '"]'); };
@@ -85,10 +102,12 @@
           if (feld('name')) feld('name').value = w.name;
           if (feld('geburtsdatum')) { feld('geburtsdatum').value = w.geburtsdatum; feld('geburtsdatum').readOnly = !!w.geburtsdatum; }
           document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = w.nummer || ''; });
+          ['telefon', 'email'].forEach(function (n) { var i = feld(n); if (i) i.value = ''; });
           kurz();
+          kontaktHolen(w);
         },
         entfernen: function () {
-          ['name', 'geburtsdatum', 'telefon', 'email'].forEach(function (n) { var i = feld(n); if (i) { i.value = ''; i.readOnly = false; } });
+          ['name', 'geburtsdatum', 'telefon', 'email'].forEach(function (n) { var i = feld(n); if (i) { i.value = ''; i.readOnly = false; i.dispatchEvent(new Event('input', {bubbles: true})); } });
           document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = ''; });
           kurz();
         }});

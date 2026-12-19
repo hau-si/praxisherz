@@ -66,6 +66,24 @@ final class Zentral {
     }
 
     /**
+     * Handynummer und E-Mail aus dem Patientenverzeichnis der Basis, zum Vorbelegen beim Schicken (Wunsch des Nutzers 19.12.2026).
+     * Gesucht wird über die Patientennummer, sonst über Name und Geburtsdatum (nur ein eindeutiger Treffer). Ohne eigenes Handyfeld
+     * gilt die erste Handynummer unter den Telefonnummern. Leer, wenn es nichts gibt oder das Verzeichnis fehlt.
+     * @return array{telefon: string, email: string}
+     */
+    public static function kontakt(string $nummer, string $name, string $geburtsdatum): array {
+        $leer = ['telefon' => '', 'email' => ''];
+        $nummer = ltrim(trim($nummer), '0');
+        if (!class_exists('PraxisherzPatienten') || ($nummer !== '' && !preg_match('/^[0-9]{1,12}$/D', $nummer))) return $leer;
+        try { $z = \PraxisherzPatienten::finden($nummer, '', trim(mb_substr($name, 0, 160)), $geburtsdatum); } catch (\Throwable) { return $leer; }
+        if ($z === null) return $leer;
+        $handy = Einladungen::handy((string)($z['handy'] ?? ''));
+        if ($handy === '') foreach ((array)($z['telefone'] ?? []) as $t) { if (($handy = Einladungen::handy((string)$t)) !== '') break; }
+        $mail = trim((string)($z['email'] ?? ''));
+        return ['telefon' => $handy, 'email' => filter_var($mail, FILTER_VALIDATE_EMAIL) !== false ? $mail : ''];
+    }
+
+    /**
      * Angaben ins Verzeichnis melden (nach dem Ausfüllen mit richtigem Geburtsdatum bzw. nach der Freigabe; gleiche Stellen wie
      * Rechnungsversand::melden). false: nichts zu melden oder das Modul hat die Verbindung „patienten“ (noch) nicht.
      */

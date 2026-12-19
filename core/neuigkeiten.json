@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.380",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Handynummer und E-Mail stehen schon da",
+        "text": "Wählen Sie beim Schicken oben einen Patienten, trägt Praxisherz Handynummer und E-Mail aus dem Patientenverzeichnis ein. Sie können beides vor dem Senden ändern.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.379",
     "punkte": [
       {

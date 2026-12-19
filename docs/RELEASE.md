@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.380
+
+- Fragebogen beta.80 belegt Handynummer und E-Mail beim Schicken aus dem Patientenverzeichnis vor (Wunsch des Nutzers 19.12.2026); in der Basis nur
+  der Eintrag unter „Neu in Praxisherz“ und die Hinweise für neue Sitzungen. Nur Tests und Vorschau.
+
 ## 0.22.0-beta.379
 
 - **Durchsicht der Gestaltung (Wünsche des Nutzers 19.12.2026):** `html { scrollbar-gutter: stable; }` – der Platz für den Rollbalken bleibt auf jeder Seite

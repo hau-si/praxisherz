@@ -1247,6 +1247,10 @@ $ewOhne = $V::speichern(0, ['nummer' => '4712', 'vorname' => 'Erika', 'nachname'
 $V::anfordern($ewRid, 'Carla'); $V::anfordern($ewOhne, 'Carla');
 $V::zuruecksetzen();
 \PraxisherzPatienten::$ordner = "$ewDir/patienten"; \PraxisherzPatienten::$meldungen = "$ewDir/spool";
+// Vorbelegung beim Schicken: Handynummer und E-Mail aus dem Verzeichnis (Nummer, sonst Name + Geburtsdatum; Festnetz nie)
+check($Z::kontakt('4711', '', '') === ['telefon' => '', 'email' => 'max@example.org'] && $Z::kontakt('004712', 'egal', '') === ['telefon' => '+491512345678', 'email' => ''], 'Kontakt über die Patientennummer');
+check($Z::kontakt('', 'Erika Musterfrau', '1985-05-12')['telefon'] === '+491512345678' && $Z::kontakt('', 'Musterfrau Erika', '1985-05-12')['telefon'] === '+491512345678', 'Kontakt über Name und Geburtsdatum');
+check($Z::kontakt('', 'Erika Musterfrau', '1985-05-13') === ['telefon' => '', 'email' => ''] && $Z::kontakt('9999', '', '') === ['telefon' => '', 'email' => ''] && $Z::kontakt("47'11", '', '') === ['telefon' => '', 'email' => ''], 'unbekannt oder ungültig: nichts');
 $vorher = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn();
 check($Z::auftraege($k, 'Praxis Dr. Beispiel') === 2 && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === $vorher + 2, 'beide angeforderten Fragebögen angelegt und geschickt');
 $ewNeu = Speicher::pdo()->query("SELECT * FROM einladungen ORDER BY erstellt DESC, rowid DESC LIMIT 2")->fetchAll();
