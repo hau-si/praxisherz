@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.398",
+    "punkte": [
+      {
+        "titel": "Drucken vor oder nach Zahlung und Unterschrift",
+        "text": "In Kasse und Signatur sieht das Drucken jetzt gleich aus: Ein Klick auf den Drucker druckt sofort – die Rechnung vor dem Bezahlen oder das Dokument zum Mitlesen. Ohne Klick druckt Praxisherz danach von selbst, wenn Sie das in den Einstellungen des Moduls vorgewählt haben; „nicht drucken“ wählt es für den einzelnen Vorgang ab. Vor einem zweiten Ausdruck fragt Praxisherz nach.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.397",
     "punkte": [
       {

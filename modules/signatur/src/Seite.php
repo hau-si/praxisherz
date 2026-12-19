@@ -404,7 +404,15 @@ final class Seite {
      * Legt einen Vorgang an. Der Text wird jetzt eingesetzt und fest gespeichert: Spätere Änderungen an der Vorlage
      * ändern nichts an dem, was der Patient unterschreibt. $kontext ist die T2med-Kontext-ID (leer, wenn nicht aus T2med).
      */
-    public static function vorgangAnlegen(array $in, string $benutzer, array $praxis = [], string $kontext = '', ?int $jetzt = null): int {
+    /** Das eingesetzte Dokument, ohne einen Vorgang anzulegen (für den Druck vor der Unterschrift): titel, text, patient, geburtsdatum, praxis. */
+    public static function entwurf(array $in, array $praxis = [], string $kontext = '', ?int $jetzt = null): array {
+        self::$entwurf = null;
+        self::vorgangAnlegen($in, '', $praxis, $kontext, $jetzt, true);
+        return self::$entwurf ?? throw new \InvalidArgumentException('Das Dokument konnte nicht aufbereitet werden.');
+    }
+    private static ?array $entwurf = null;
+
+    public static function vorgangAnlegen(array $in, string $benutzer, array $praxis = [], string $kontext = '', ?int $jetzt = null, bool $nurEntwurf = false): int {
         $jetzt ??= time();
         $vorlage = self::vorlage((int)($in['vorlage_id'] ?? 0));
         if (!$vorlage || !(int)$vorlage['aktiv']) throw new \InvalidArgumentException('Bitte eine aktive Vorlage wählen.');
@@ -471,7 +479,7 @@ final class Seite {
         $aktivePads = self::pads(true);
         $padId = 0;
         if (count($aktivePads) === 1) $padId = (int)$aktivePads[0]['id'];
-        elseif ($aktivePads) {
+        elseif ($aktivePads && !$nurEntwurf) {
             $padId = (int)($in['pad_id'] ?? 0);
             if (!in_array($padId, array_map(fn($p) => (int)$p['id'], $aktivePads), true)) throw new \InvalidArgumentException('Bitte das Pad wählen, an dem unterschrieben wird.');
         }
@@ -483,11 +491,16 @@ final class Seite {
         // Bausteine mit eingesetzten Platzhaltern fest am Vorgang (der Patient unterschreibt genau diese Fassung).
         $bloecke = Bausteine::einsetzen(self::bloeckeVon($vorlage), $werte);
         $text = Bausteine::alsText($bloecke);
+        if ($nurEntwurf) {
+            self::$entwurf = ['titel' => (string)$vorlage['titel'], 'text' => $text, 'patient' => $patient, 'geburtsdatum' => $geburtsdatum,
+                'praxis' => array_map('strval', array_intersect_key($praxis, array_flip(['name', 'street', 'city', 'contact']))), 'zweite' => (string)$vorlage['zweite']];
+            return 0;
+        }
         self::aufraeumen($jetzt);
         self::pdo()->prepare('INSERT INTO vorgaenge (vorlage_id, art, titel, text, patient, kontext, kontext_bis, status, druck_vorher, druck_nachher, erstellt, erstellt_von, pad_id, quelle, quelle_ref, leistungen, patient_id, kontakt_alt, kontakt_neu, kontakt_status, geburtsdatum, praxis, bloecke, vorlage_version, kuerzel, zweite, sprache, ablauf, patient_schluessel, nummer, vorname, nachname)
             VALUES (?, ?, ?, ?, ?, ?, ?, "wartet", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([(int)$vorlage['id'], $vorlage['art'], $vorlage['titel'], $text, $patient, $kontext, $kontext === '' ? 0 : $jetzt + 4 * 3600,
-                !empty($in['druck_vorher']) ? 1 : 0, !empty($in['druck_nachher']) ? 1 : 0, $jetzt, self::zeile($benutzer, 'Benutzer', 80, false), $padId, $quelle, $quelleRef, $liste ? json_encode($liste, JSON_UNESCAPED_UNICODE) : '',
+                0, !empty($in['druck_nachher']) ? 1 : 0, $jetzt, self::zeile($benutzer, 'Benutzer', 80, false), $padId, $quelle, $quelleRef, $liste ? json_encode($liste, JSON_UNESCAPED_UNICODE) : '',
                 $kontaktStatus !== '' ? $patientId : '', $kontaktStatus !== '' ? json_encode(['telefon' => $telAlt, 'email' => $mailAlt], JSON_UNESCAPED_UNICODE) : '', $kontaktStatus !== '' ? json_encode($kontaktNeu, JSON_UNESCAPED_UNICODE) : '', $kontaktStatus,
                 $geburtsdatum, json_encode(array_map('strval', array_intersect_key($praxis, array_flip(['name', 'street', 'city', 'contact']))), JSON_UNESCAPED_UNICODE),
                 json_encode($bloecke, JSON_UNESCAPED_UNICODE), (int)($vorlage['version'] ?? 1), (string)($vorlage['kuerzel'] ?? ''),

@@ -142,6 +142,20 @@ try {
     $lp = $app->poll($v4, $app->startInvoice($v4, ['request_id' => App::id(), 'invoice_id' => $lid])['id']);
     $app->invoicePrint($v4, ['payment_id' => $lp['id']]);
     check(count($office->jobs) === 5 && str_contains((string)($app->db->one('SELECT print_info FROM payments WHERE id=?', [$lp['id']])['print_info']), 'Schon vor der Zahlung'), 'Nach Später-Druck erneut gedruckt');
+    // 4d. Schalter „Danach“ an der Rechnung: nein = kein Druck trotz Einstellung; schon vorher gedruckt = nie noch einmal, auch mit „ja“.
+    [$v5, $b5] = visit($app, 'print-wunsch');
+    $app->storeInvoice(['number' => 'RE2026-0146'] + $parsed, $pdf);
+    $wid = $app->state($v5, $b5)['invoices'][0]['id'];
+    $wp = $app->poll($v5, $app->startInvoice($v5, ['request_id' => App::id(), 'invoice_id' => $wid, 'druck_danach' => 'nein'])['id']);
+    check(empty($wp['invoice_print']) && count($office->jobs) === 5, 'Schalter „Danach: aus“ druckt trotzdem');
+    [$v6, $b6] = visit($app, 'print-nochmal');
+    $app->storeInvoice(['number' => 'RE2026-0147'] + $parsed, $pdf);
+    $nid = $app->state($v6, $b6)['invoices'][0]['id'];
+    $app->rechnungVorab($v6, ['invoice_id' => $nid]);
+    check(count($office->jobs) === 6, 'Druck vor der Zahlung nicht ausgeführt');
+    $np = $app->poll($v6, $app->startInvoice($v6, ['request_id' => App::id(), 'invoice_id' => $nid, 'druck_danach' => 'ja'])['id']);
+    $app->invoicePrint($v6, ['payment_id' => $np['id']]);
+    check(count($office->jobs) === 6, 'Nach dem Druck vorher wurde nach der Zahlung noch einmal gedruckt');
     // Einstellung aus: weder automatisch noch bei „Später“.
     $off = values(); $off['ablauf'] = ['rechnung' => 'nie']; $offCfg = new Config($off); $dirs[] = $offCfg->get('app', 'state_dir');
     $offOffice = new FakeOffice($offCfg); $offApp = new App($offCfg, new PrintHttp(), null, new FakeReceipt($offCfg), null, $offOffice); $offApp->db->migrate();

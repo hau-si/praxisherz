@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 20;
+    public const VERSION = 21;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -244,6 +244,14 @@ final class Speicher {
             if (!in_array('farbe', $spalten, true)) $pdo->exec('ALTER TABLE vorlagen ADD COLUMN farbe INTEGER NOT NULL DEFAULT 0');
             // Blättern vom PC aus: die Praxis drückt „Weiter“/„Zurück“ für den Patienten; der Pad-Dienst liest die Spalte und leert sie.
             if (!in_array('fern', array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE vorgaenge ADD COLUMN fern TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 21) {
+            // Drucken vor und nach der Unterschrift (Wunsch des Nutzers 19.12.2026): Zeit des Drucks; gedruckt_nach −1 = fehlgeschlagen.
+            $spalten = array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name');
+            if (!in_array('gedruckt_vor', $spalten, true)) $pdo->exec('ALTER TABLE vorgaenge ADD COLUMN gedruckt_vor INTEGER NOT NULL DEFAULT 0');
+            if (!in_array('gedruckt_nach', $spalten, true)) $pdo->exec('ALTER TABLE vorgaenge ADD COLUMN gedruckt_nach INTEGER NOT NULL DEFAULT 0');
+            // Bisher wurde nie gedruckt: alte Haken nicht nachträglich ausführen.
+            $pdo->exec('UPDATE vorgaenge SET druck_nachher = 0, druck_vorher = 0');
         }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();

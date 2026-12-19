@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.398
+
+- **Gestaltungsregel „Drucken vor und nach einem Vorgang“** (Wunsch des Nutzers 19.12.2026; Kasse 2.3.4-beta.145, Signatur 0.1.0-beta.99): ein Drucker-Knopf `.dw` –
+  Klick druckt sofort, sonst danach von selbst nach der Vorwahl in den Einstellungen, daneben „nicht drucken“; vorher gedruckt heißt danach nicht noch einmal, vor jedem
+  zweiten Druck eine Rückfrage. Beschrieben in
+  `docs/MODUL-GESTALTUNG.md`, Eintrag unter „Neu in Praxisherz“. Die Basis selbst ist sonst unverändert.
+
 ## 0.22.0-beta.397
 
 - **Praxisherz-Agent für Linux (Agent 2.13.0; Wunsch des Nutzers 19.12.2026):** Bisher richtete das Linux-Paket nur den Starter für einen Benutzer ein.

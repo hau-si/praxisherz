@@ -97,5 +97,4 @@ html:has(body.embed), body.embed { overflow-x: hidden; }
 .pay-ico { flex: none; }
 @media (max-width: 640px) { .embed.rechnung .invoice { grid-template-columns: minmax(0, 1fr); } .embed.rechnung .invoice > .invoice-pay-box { grid-column: 1; } }
 .embed.rechnung .invoice-line { position: relative; }
-.embed.rechnung .invoice-line .vorab-druck { position: absolute; top: 12px; right: 14px; }
 .embed .payment-card.fertig { background: #f3faf7; border: 1px solid #a3d0c2; border-radius: 16px; padding: 22px 20px; margin-top: 12px; }
