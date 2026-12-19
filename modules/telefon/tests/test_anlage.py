@@ -789,6 +789,30 @@ class MehrereNetze(unittest.TestCase):
 class EinrichtungTelefone(unittest.TestCase):
     """MAC-Adressen der Telefone und Einstellungsdateien für die automatische Einrichtung (Snom)."""
 
+    def test_zweiter_port_fuer_vpn(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = load(Path(d))
+            cfg = beispiel()
+            c = a.check(cfg)
+            self.assertEqual({x['port'] for x in c['nebenstellen']}, {5060})
+            self.assertNotIn('5062', a.render_pjsip(c)[1])
+            cfg['nebenstellen'][0]['port'] = '5062'
+            c = a.check(cfg)
+            phone = a.render_pjsip(c)[1]
+            self.assertIn('[transport-kfx-phone-vpn]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:5062\n', phone)
+            n0, n1 = c['nebenstellen'][0]['nummer'], c['nebenstellen'][1]['nummer']
+            self.assertIn(f'[{n0}]\ntype=endpoint\ntransport=transport-kfx-phone-vpn\n', phone)
+            self.assertIn(f'[{n1}]\ntype=endpoint\ntransport=transport-kfx-phone\n', phone)
+            self.assertEqual(c['nebenstellen'][0]['port'], 5062)
+            xml = a.snom_datei(c['nebenstellen'][0], [{'art': 'blf', 'ziel': '202', 'name': 'B'}])
+            self.assertIn('{{HOST}}:5062</user_host>', xml)
+            self.assertIn('blf sip:202@{{HOST}}:5062', xml)
+            self.assertIn('<user_outbound idx="1" perm="R"></user_outbound>', xml)   # alter Outbound-Proxy wird geleert
+            self.assertIn('{{HOST}}</user_host>', a.snom_datei(c['nebenstellen'][1]))
+            cfg['nebenstellen'][0]['port'] = 5070
+            with self.assertRaises(a.Fehler):
+                a.check(cfg)
+
     def test_mac_und_schluessel_pruefen(self):
         with tempfile.TemporaryDirectory() as d:
             a = load(Path(d))

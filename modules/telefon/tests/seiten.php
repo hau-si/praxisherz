@@ -61,6 +61,12 @@ check(preg_match('#http://praxisherz\.praxis\.example\.org:8780/[0-9a-f]{32}/\{m
 preg_match('#8780/([0-9a-f]{32})/#', $o, $m1);
 $datei = glob($dir . '/daten/prov/*/000413a1b2c3.xml');
 check(count($datei) === 1 && str_contains((string)file_get_contents($datei[0]), '<user_name idx="1" perm="R">201</user_name>'), 'Einstellungsdatei erzeugt');
+// Zweiter Port für Telefone im VPN (Router mit SIP-ALG fangen 5060 ab)
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'nebenstelle-mac', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5062']);
+$datei = glob($dir . '/daten/prov/*/000413a1b2c3.xml');
+check(str_contains($o, '<option value="5062" selected>') && str_contains((string)file_get_contents($datei[0]), '{{HOST}}:5062</user_host>'), 'Port 5062 gespeichert und in der Einstellungsdatei');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'nebenstelle-mac', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060']);
+check(str_contains((string)file_get_contents($datei[0]), '{{HOST}}</user_host>'), 'Port zurück auf 5060');
 // Tasten und Kurzwahlen (Snom): gemeinsame Liste, eigene Liste je Telefon, Modell; Firmware je Modell
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=tasten', 'nebenstellen', 'benutzer', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['kurzwahl'], 'ziel' => ['112'], 'name' => ['x']]), 'nur Admins'), 'Tasten nur Admins');
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['blf', 'leer', 'kurzwahl', 'leer'], 'ziel' => ['202', '', '030 1234567', ''], 'name' => ['', '', 'Labor', '']]);

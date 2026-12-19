@@ -536,6 +536,7 @@ final class Anlage {
             $mac = trim((string)($p['mac'] ?? ''));
             $roh = strtolower(preg_replace('/[\s:.\-]/', '', $mac) ?? '');
             $cfg['nebenstellen'][$i]['mac'] = preg_match('/^[0-9a-f]{12}$/D', $roh) ? $roh : $mac;
+            if (isset($p['port'])) $cfg['nebenstellen'][$i]['port'] = (string)$p['port'] === '5062' ? 5062 : 5060;
             return $cfg;
         }
         throw new \InvalidArgumentException('Nebenstelle unbekannt.');
