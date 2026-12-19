@@ -1,6 +1,6 @@
 [
   {
-    "version": "0.22.0-beta.394",
+    "version": "0.22.0-beta.395",
     "punkte": [
       {
         "titel": "Einführungstour und „Ihr Start“",
@@ -12,6 +12,17 @@
         "titel": "Neuer PC: Servername wird von selbst eingetragen",
         "text": "Kennt ein neuer PC den Namen des Servers noch nicht, trägt das Einrichtungspaket ihn jetzt selbst ein. Öffnen Sie Praxisherz an dem PC dafür über die IP-Adresse des Servers und laden Sie das Paket dort.",
         "link": "/hilfe/arbeitsplatz?einrichten=1",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.394",
+    "punkte": [
+      {
+        "titel": "E-Mail-Versand über eigenen Mailserver speichern",
+        "text": "Der Zugang zu einem eigenen Mailserver (SMTP) ließ sich auf der Seite nicht speichern. Das ist behoben. Die Seiten Verbindungen, Dienste, Updates und Sicherheit sind außerdem übersichtlicher: Formulare in zwei Spalten, Erklärungen hinter dem „?“.",
+        "link": "/verwaltung/verbindungen?v=mail",
         "modul": "admin"
       }
     ]

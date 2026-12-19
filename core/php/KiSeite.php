@@ -194,22 +194,25 @@ final class KiSeite {
         foreach (self::ARTEN as $k => $t) $opt .= '<option value="' . $k . '"' . ($k === $art ? ' selected' : '') . '>' . V::h($t) . '</option>';
         $gesetzt = (bool)($a['schluessel_gesetzt'] ?? false);
         return '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $hidden('ki', $neu ? [] : ['id' => (string)$a['id']])
+            . '<div class="form-zwei"><div>'
             . V::input('name', 'Name (so erscheint der Anbieter in den Modulen)', 'text', (string)($a['name'] ?? ''), 'maxlength="40" placeholder="z. B. KI-Server im Keller"')
             . '<label>Art<select name="art">' . $opt . '</select></label>'
             . V::input('url', 'Adresse (nur bei eigenem oder anderem Server)', 'text', (string)($a['url'] ?? ''), 'maxlength="200" placeholder="http://192.0.2.20:11434/v1"')
+            . V::input('schluessel', 'API-Schlüssel', 'password', '', 'autocomplete="new-password" placeholder="' . ($gesetzt ? 'gespeichert – leer lassen für unverändert' : 'bei eigenem Server oft nicht nötig') . '"')
+            . '<p class="muted small hilfe-zeile">Welcher Schlüssel?' . V::hilfe('Bei IONOS hier den Token-Wert (das lange Geheimnis) eintragen, nicht die Token-ID; bei STACKIT den Auth-Token von AI Model Serving aus dem STACKIT-Portal; bei noirdoc den Schlüssel, der mit „px-“ beginnt.') . '</p>'
+            . '</div><div>'
             . V::input('modell', 'Modell für Texte', 'text', (string)($a['modell'] ?? ''), 'maxlength="80" placeholder="z. B. llama3.1:8b oder gpt-4.1-mini" list="ki-' . $liste . '-text"'
                 . ' data-ki-vorgabe="' . V::h((string)json_encode(array_map(fn($v) => $v[0], self::VORGABEN))) . '"')
             . V::input('modell_ton', 'Modell für Aufnahmen (freiwillig; wandelt Sprache in Text um)', 'text', (string)($a['modell_ton'] ?? ''), 'maxlength="80" placeholder="z. B. whisper-1" list="ki-ionos-ton"'
                 . ' data-ki-vorgabe="' . V::h((string)json_encode(array_filter(array_map(fn($v) => $v[1], self::VORGABEN)))) . '"')
-            . '<p class="hint">Bei IONOS und STACKIT schlägt Praxisherz passende Modelle vor (Feld anklicken); leer gelassen gelten bei IONOS '
-            . V::h(self::VORGABEN['ionos'][0]) . ' und ' . V::h(self::VORGABEN['ionos'][1]) . ', bei STACKIT ' . V::h(self::VORGABEN['stackit'][0])
+            . '<p class="muted small hilfe-zeile">Welches Modell?' . V::hilfe('Bei IONOS und STACKIT schlägt Praxisherz passende Modelle vor (Feld anklicken); leer gelassen gelten bei IONOS '
+            . self::VORGABEN['ionos'][0] . ' und ' . self::VORGABEN['ionos'][1] . ', bei STACKIT ' . self::VORGABEN['stackit'][0]
             . '. STACKIT wandelt keine Aufnahmen um – dafür Whisper in der Praxis oder einen zweiten Anbieter nehmen. '
             . 'Bei noirdoc tragen Sie die Modelle selbst ein, so wie sie in der Modellübersicht von noirdoc stehen; nehmen Sie nur Modelle, bei denen noirdoc '
-            . 'die Verschwiegenheit nach § 203 StGB und einen Ort in der EU ausweist (gilt dort je Modell, nicht für alle).</p>'
-            . self::zeitenFelder($a)
+            . 'die Verschwiegenheit nach § 203 StGB und einen Ort in der EU ausweist (gilt dort je Modell, nicht für alle).') . '</p>'
             . V::input('plaetze', 'Gleichzeitige Anfragen (1 bis 8)', 'number', (string)max(1, (int)($a['plaetze'] ?? 1)), 'min="1" max="8" required title="Ein eigener KI-Server schafft meist nur eine Anfrage auf einmal, mit genug Grafikspeicher auch zwei; externe Dienste mehrere. So viele Gespräche kann die KI am Telefon auch gleichzeitig führen."')
-            . V::input('schluessel', 'API-Schlüssel', 'password', '', 'autocomplete="new-password" placeholder="' . ($gesetzt ? 'gespeichert – leer lassen für unverändert' : 'bei eigenem Server oft nicht nötig') . '"')
-            . '<p class="hint">Bei IONOS hier den Token-Wert (das lange Geheimnis) eintragen, nicht die Token-ID; bei STACKIT den Auth-Token von AI Model Serving aus dem STACKIT-Portal; bei noirdoc den Schlüssel, der mit „px-“ beginnt.</p>'
+            . '</div></div>'
+            . self::zeitenFelder($a)
             . ($gesetzt ? '<label class="check"><input type="checkbox" name="schluessel_entfernen" value="1"> Gespeicherten Schlüssel entfernen</label>' : '')
             . '<details class="how"><summary>Datenschutz-Hinweise für externe Dienste</summary><p>' . V::h(self::WARNUNG) . '</p></details>'
             . '<label class="check"><input type="checkbox" name="datenschutz" value="1"> Ich habe die Datenschutz-Hinweise gelesen und die Voraussetzungen geprüft '

@@ -1131,10 +1131,10 @@ final class Web {
                 . V::checkbox('public', '1', 'öffentlicher Dienst ohne Geheimnis (App im Browser; nur mit PKCE)', false)
                 . '<button>Anlegen</button> <a class="button secondary" href="/verwaltung/sso">Abbrechen</a></form></section>';
         }
-        $body .= $zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted leerstand">Noch keine Dienste eingetragen.</p></section>';
-        $body .= '<p class="muted">Dienste mit eigener Anmeldung (z. B. Oberfläche der Telefonanlage, NAS) können Benutzer über Praxisherz anmelden '
-            . '(OpenID Connect). Es gelten dieselben Konten, Authenticator-Apps und Passkeys. Die Arbeitsplätze müssen der '
-            . '<a href="/ca.crt">Zertifizierungsstelle</a> vertrauen, der Dienst ebenfalls. Anbieter: <code>' . V::h($o->issuer()) . '</code></p>';
+        $body .= '<p class="muted hilfe-zeile">Andere Programme melden ihre Benutzer über Praxisherz an. Anbieter: <code>' . V::h($o->issuer()) . '</code>'
+            . V::hilfe('Dienste mit eigener Anmeldung (z. B. Oberfläche der Telefonanlage, NAS) können Benutzer über Praxisherz anmelden (OpenID Connect). Es gelten dieselben Konten, Authenticator-Apps und Passkeys. '
+                . 'Die Arbeitsplätze müssen der Zertifizierungsstelle von Praxisherz vertrauen, der Dienst ebenfalls (Zertifikat: Adresse des Servers mit /ca.crt).') . '</p>'
+            . ($zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted leerstand">Noch keine Dienste eingetragen.</p></section>');
         $werkzeuge = '<a class="button mit-icon" href="/verwaltung/sso?neu=1#neu">' . V::icon('st:plus') . 'Dienst hinzufügen</a>';
         return Response::html(V::page('Dienste', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
     }
@@ -2877,11 +2877,11 @@ final class Web {
         return V::error($error) . V::notice($notice) . $this->tlsZeile() . '<form method="post" action="/verwaltung/zugang">' . V::csrf($this->session['csrf'])
             . $this->durationField('idle', 'Abmelden nach … ohne Aktion (5 Minuten bis 1 Jahr)', $this->auth->idleSeconds(), ['min', 'h', 'd'])
             . $this->durationField('max', 'Höchstdauer einer Sitzung (1 Stunde bis 1 Jahr)', $this->auth->maxSeconds(), ['h', 'd'])
-            . V::checkbox('otp_pflicht', '1', 'Authenticator-App für Admin-Konten verlangen (ohne App kein Zugang, bis sie eingerichtet ist)', $this->users->otpPflichtAn())
-            . '<p class="muted">Ohne diesen Haken ist die App für Admins dringend empfohlen und rot markiert, aber nicht Pflicht – etwa für die Ersteinrichtung.</p>'
-            . V::checkbox('personen', '1', 'Auf der Anmeldeseite die Personen zeigen, die zuletzt an diesem PC angemeldet waren (nur Namen, je PC im Browser gemerkt)', ($this->db->setting('login_personen') ?? '1') === '1')
-            . '<p class="muted">Zwei Minuten vor der Abmeldung erscheint oben eine Leiste mit „Angemeldet bleiben“. Unten in der Seitenleiste steht „Benutzer wechseln“.</p>'
-            . '<p>Gemerkte Geräte bleiben bis zu 30 Tage ohne Nutzung und höchstens 6 Monate angemeldet, nur aus dem Netz der Anmeldung.</p><button>Speichern</button></form>';
+            . '<div class="hilfe-zeile">' . V::checkbox('otp_pflicht', '1', 'Authenticator-App für Admin-Konten verlangen', $this->users->otpPflichtAn())
+            . V::hilfe('Mit Haken: ohne App kein Zugang, bis sie eingerichtet ist. Ohne diesen Haken ist die App für Admins dringend empfohlen und rot markiert, aber nicht Pflicht – etwa für die Ersteinrichtung.') . '</div>'
+            . '<div class="hilfe-zeile">' . V::checkbox('personen', '1', 'Auf der Anmeldeseite die zuletzt an diesem PC angemeldeten Personen zeigen', ($this->db->setting('login_personen') ?? '1') === '1')
+            . V::hilfe('Nur Namen, je PC im Browser gemerkt. Zwei Minuten vor der Abmeldung erscheint oben eine Leiste mit „Angemeldet bleiben“. Unten in der Seitenleiste steht „Benutzer wechseln“. '
+                . 'Gemerkte Geräte bleiben bis zu 30 Tage ohne Nutzung und höchstens 6 Monate angemeldet, nur aus dem Netz der Anmeldung.') . '</div><button>Speichern</button></form>';
     }
 
     private static function seconds(Request $r, string $name, int $default): int {
@@ -2932,13 +2932,13 @@ final class Web {
         foreach (PasswordPolicy::STAERKE as $i => $t) $opt .= '<option value="' . $i . '"' . ($p['staerke'] === $i ? ' selected' : '') . '>' . V::h($t) . '</option>';
         $kl = '';
         foreach ([1 => '1 (keine Vorgabe)', 2 => '2 Zeichenarten', 3 => '3 Zeichenarten', 4 => 'alle 4 Zeichenarten'] as $i => $t) $kl .= '<option value="' . $i . '"' . ($p['klassen'] === $i ? ' selected' : '') . '>' . V::h($t) . '</option>';
-        return $o . '<form method="post" action="/verwaltung/passwortregeln">' . V::csrf($this->session['csrf'])
+        return $o . '<form method="post" action="/verwaltung/passwortregeln">' . V::csrf($this->session['csrf']) . '<div class="form-zwei">'
             . V::input('min', 'Mindestlänge in Zeichen (6 bis 64, empfohlen 12 oder mehr)', 'number', (string)$p['min'], 'min="6" max="64" required')
             . '<label>Zeichenarten (Kleinbuchstaben, Großbuchstaben, Ziffern, Sonderzeichen)<select name="klassen">' . $kl . '</select></label>'
-            . '<label>Mindeststärke (der Balken beim Festlegen eines Passworts)<select name="staerke">' . $opt . '</select></label>'
+            . '<label>Mindeststärke (der Balken beim Festlegen eines Passworts)<select name="staerke">' . $opt . '</select></label></div>'
             . '<label class="check"><input type="checkbox" name="schwach" value="1"' . ($p['schwach'] ? ' checked' : '') . '> Häufige Passwörter und Muster („passwort“, „123456“, „qwertz“) ablehnen</label>'
             . '<label class="check"><input type="checkbox" name="login" value="1"' . ($p['login'] ? ' checked' : '') . '> Passwörter mit dem Anmeldenamen ablehnen</label>'
-            . '<p class="muted">Die Regeln gelten für neue und geänderte Passwörter. Bestehende Passwörter bleiben gültig, bis sie geändert werden.</p><button>Speichern</button></form>';
+            . '<p class="row-buttons hilfe-zeile"><button>Speichern</button>' . V::hilfe('Die Regeln gelten für neue und geänderte Passwörter. Bestehende Passwörter bleiben gültig, bis sie geändert werden.') . '</p></form>';
     }
 
     private function passwordRulesSave(Request $r, string $admin): Response {
@@ -3170,7 +3170,9 @@ final class Web {
         $csrf = V::csrf($this->session['csrf']);
         $labels = ['off' => 'aus', 'requested' => 'wird geladen …', 'pending' => 'geladen, wartet auf Bestätigung', 'active' => 'aktiv',
             'reverted' => 'zurückgesetzt (nicht bestätigt)', 'failed' => 'Fehler'];
-        $body = V::error($error) . '<p>Zustand: <strong>' . V::h($labels[$st['state']] ?? $st['state']) . '</strong>' . ($st['message'] !== '' ? ' – ' . V::h($st['message']) : '') . '</p>';
+        // „Zustand: aus“ stand doppelt unter der Marke der Überschrift; die Zeile erscheint nur noch, wenn sie mehr sagt (lädt, wartet, Fehler, Meldung).
+        $body = V::error($error) . (in_array($st['state'], ['off', 'active'], true) && $st['message'] === '' ? ''
+            : '<p>Zustand: <strong>' . V::h($labels[$st['state']] ?? $st['state']) . '</strong>' . ($st['message'] !== '' ? ' – ' . V::h($st['message']) : '') . '</p>');
         if ($st['state'] === 'pending') {
             $body .= '<form method="post" action="/verwaltung/firewall/bestaetigen" class="box notice">' . $csrf
                 . '<p><strong>Diese Seite ist mit den neuen Regeln erreichbar?</strong> Dann jetzt bestätigen – sonst werden die vorherigen Regeln um '
@@ -3184,7 +3186,8 @@ final class Web {
         foreach ($nets as $n => $where) $netBoxes .= V::checkbox('networks[]', $n, $n . ' (' . $where . ')' . ($o['client']['network'] === $n ? ' – hier ist dieses Gerät' : ''), in_array($n, $c['cidrs'], true));
         $ports = '';
         foreach ($o['catalog'] as $id => $p) {
-            $ports .= V::checkbox('modules[]', $id, $p['module'] . ': ' . $p['name'] . ' (' . $p['proto'] . ' ' . $p['ports'] . ($p['scope'] === 'any' ? ', von überall' : '') . ')', in_array($id, $c['modules'], true));
+            $pname = str_starts_with((string)$p['name'], $p['module'] . ': ') ? substr((string)$p['name'], strlen($p['module'] . ': ')) : (string)$p['name'];   // Modulname nicht doppelt
+            $ports .= V::checkbox('modules[]', $id, $p['module'] . ': ' . $pname . ' (' . $p['proto'] . ' ' . $p['ports'] . ($p['scope'] === 'any' ? ', von überall' : '') . ')', in_array($id, $c['modules'], true));
         }
         // Feste Ports der Basis einzeln zeigen, mit Zustand aus den geladenen Regeln (status.json des root-Dienstes).
         $geladen = array_map('intval', (array)($st['ports'] ?? []));
@@ -3452,7 +3455,7 @@ final class Web {
             $body .= '<details class="fold"><summary><h2>Zurück auf eine frühere Version</h2></summary><form method="post" action="/verwaltung/updates" class="box">' . $csrf . '<input type="hidden" name="aktion" value="zurueck">'
                 . '<p><strong>Achtung:</strong> Die Daten werden auf den Stand beim damaligen Update zurückgesetzt; spätere Änderungen gehen verloren.</p>';
             foreach ($older as $v) $body .= '<label class="check"><input type="radio" name="version" value="' . V::h($v) . '"> Basis ' . V::h($v) . '</label>';
-            $body .= '<button class="danger"' . ($busy ? ' disabled' : '') . '>Zurück auf diese Version</button></form></details>';
+            $body .= '<button class="danger" data-loeschen="Daten zurücksetzen?" title="Setzt Praxisherz und die Daten auf den Stand dieser Version zurück"' . ($busy ? ' disabled' : '') . '>Zurück auf diese Version</button></form></details>';
         }
         $response = Response::html(V::page('Updates', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
         return $busy ? $response->with('Refresh', '5') : $response;
@@ -3568,8 +3571,8 @@ final class Web {
                 : ($st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : ''))
             . implode('', array_map(fn($n) => '<p class="error">' . V::h($n) . '</p>', $st['hinweise']))
             . (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
-            . '<p>Zugänge, die mehrere Module brauchen, werden hier einmal eingetragen. Ein Modul bekommt nur die Verbindungen, die es anmeldet; '
-            . 'Passwörter und Schlüssel werden nach dem Speichern nie wieder angezeigt. Die Verbindung zu T2med (FHIR) steht unter <a href="/verwaltung/t2med">Einrichtung → T2med</a>.</p>';
+            . '<p class="muted hilfe-zeile verb-intro">Zugänge, die mehrere Module brauchen – einmal eintragen.'
+            . V::hilfe('Ein Modul bekommt nur die Verbindungen, die es anmeldet. Passwörter und Schlüssel werden nach dem Speichern nie wieder angezeigt. Die Verbindung zu T2med (FHIR) steht unter Einrichtung → T2med.') . '</p>';
         // E-Mail
         $sec = (string)($mail['sicherheit'] ?? 'starttls');
         $gmail = ($mail['art'] ?? '') === 'gmail';
@@ -3583,7 +3586,7 @@ final class Web {
             . ($versand[$art]['seit'] ? ' (seit ' . V::h(V::date($versand[$art]['seit'])) . ')' : '') . ': ' . V::h($versand[$art]['meldung']) . '</p>' : '';
         $body .= '<section><h2>E-Mail-Versand</h2>' . $fehlerZeile('mail') . $lead
             . '<details class="fold"' . (!$gmail ? ' open' : '') . '><summary><h3>SMTP-Server (eigener Mailserver, z. B. Praxis-Domain)' . ($mail && !$gmail ? ' <span class="tag ok">✓ eingerichtet</span>' : ' <span class="tag opt">nicht eingerichtet</span>') . '</h3></summary>'
-            . 'form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('mail')
+            . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('mail') . '<div class="form-zwei">'
             . V::input('host', 'SMTP-Server', 'text', (string)($mail['host'] ?? ''), 'placeholder="smtp.example.org"')
             . V::input('port', 'Port', 'number', (string)($mail['port'] ?? '587'), 'min="1" max="65535"')
             . '<label>Verschlüsselung<select name="sicherheit"><option value="starttls"' . ($sec === 'starttls' ? ' selected' : '') . '>STARTTLS (meist 587)</option>'
@@ -3591,7 +3594,7 @@ final class Web {
             . V::input('benutzer', 'Benutzername', 'text', (string)($mail['benutzer'] ?? ''), 'autocomplete="off"')
             . V::input('passwort', 'Passwort', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($mail['passwort_gesetzt'] ?? false))) . '"')
             . V::input('absender', 'Absender', 'email', (string)($mail['absender'] ?? ''), 'placeholder="praxis@example.org"')
-            . '<button>Speichern</button></form>' . '</details>'
+            . '</div><button>Speichern</button></form>' . '</details>'
             . '<details class="fold"' . (($gmail && !$connected) || $pending ? ' open' : '') . '><summary><h3>Gmail-Konto (OAuth, ohne Passwort im Klartext)' . ($connected ? ' <span class="tag ok">✓ eingerichtet</span>' : ' <span class="tag opt">nicht eingerichtet</span>') . '</h3></summary>'
             . ($reconnect ? '<details class="fold"><summary><h3>Erneut einrichten oder anderes Konto verbinden</h3></summary>' : '')
             . '<p class="muted">Gilt für ein normales Gmail-Konto. Jede Praxis legt dafür einmalig einen eigenen Zugang bei Google an (kostenlos, ca. 10 Minuten). Gesendet wird nur über die Gmail-Schnittstelle mit der Berechtigung „E-Mails senden“; Praxisherz kann keine Postfächer lesen.</p>'
@@ -3687,13 +3690,14 @@ final class Web {
         $f = static fn(string $name, string $label, string $tip, string $type = 'text', string $value = '', string $extra = '', string $nur = '') => '<label' . ($nur !== '' ? ' data-nur="' . $nur . '"' : '') . '>'
             . V::h($label) . V::hilfe($tip)
             . '<input type="' . $type . '" name="' . $name . '" value="' . V::h($value) . '" ' . $extra . '></label>';
-        $body .= '<form method="post" action="/verwaltung/verbindungen" class="box wide" id="ziel-form"><h3>Ziel anlegen oder ändern</h3>' . $this->hidden('ziel')
-            . '<p>Hier steht, wohin Module Dateien ablegen (z. B. Sicherungen, Export für das Steuerbüro). Beispiel: ein Synology-NAS. '
-            . '<strong>SFTP</strong> ist besser: Es meldet sich mit einem Schlüssel statt eines Passworts an, die Verbindung ist verschlüsselt und es braucht keine Windows-Freigabe. '
-            . '<strong>SMB</strong> nimmt man, wenn das Gerät nur Windows-Freigaben kann.</p>'
-            . '<p class="muted">Synology: SFTP unter Systemsteuerung → Dateidienste → FTP → „SFTP-Dienst aktivieren“ (Port 22), einen eigenen Benutzer mit Zugriff auf den Ordner anlegen und den öffentlichen Schlüssel von unten eintragen. '
-            . 'Für SMB genügt die Freigabe unter Systemsteuerung → Gemeinsamer Ordner. Menünamen können je nach DSM-Version abweichen und sind nicht gegen Ihr Gerät geprüft.</p>'
-            . '<label>Art' . V::hilfe('SFTP: Anmeldung per Schlüssel, empfohlen. SMB: Windows-Freigabe mit Benutzer und Passwort.') . ''
+        // Zugeklappt, sobald es ein Ziel gibt (19.12.2026): das Formular stand immer offen unter den vorhandenen Zielen.
+        $body .= '<details class="fold" id="ziel-neu"' . ($st['ablage'] && $error === null ? '' : ' open') . '><summary><h3>Ziel hinzufügen oder ändern</h3></summary>'
+            . '<form method="post" action="/verwaltung/verbindungen" class="box wide" id="ziel-form">' . $this->hidden('ziel')
+            . '<p class="muted hilfe-zeile">Wohin Module Dateien ablegen, z. B. ein Synology-NAS.'
+            . V::hilfe('Zum Beispiel Sicherungen oder der Export für das Steuerbüro. SFTP ist besser: Es meldet sich mit einem Schlüssel statt eines Passworts an, die Verbindung ist verschlüsselt und es braucht keine Windows-Freigabe. '
+                . 'SMB nimmt man, wenn das Gerät nur Windows-Freigaben kann. Synology: SFTP unter Systemsteuerung → Dateidienste → FTP → „SFTP-Dienst aktivieren“ (Port 22), einen eigenen Benutzer mit Zugriff auf den Ordner anlegen und den öffentlichen Schlüssel von unten eintragen. '
+                . 'Für SMB genügt die Freigabe unter Systemsteuerung → Gemeinsamer Ordner. Menünamen können je nach DSM-Version abweichen und sind nicht gegen Ihr Gerät geprüft.') . '</p>'
+            . '<div class="form-zwei"><label>Art' . V::hilfe('SFTP: Anmeldung per Schlüssel, empfohlen. SMB: Windows-Freigabe mit Benutzer und Passwort.') . ''
             . '<select name="art"><option value="sftp">SFTP (empfohlen, z. B. Synology-NAS)</option><option value="smb">SMB (Windows-Freigabe)</option></select></label>'
             . $f('id', 'Kennung', 'Kurzer interner Name ohne Leerzeichen, nur kleine Buchstaben, Ziffern und Bindestrich, z. B. „steuerbuero“ oder „nas-sicherung“. Module merken sich das Ziel unter dieser Kennung. Mit gleicher Kennung ändert man ein vorhandenes Ziel (leeres Passwort = unverändert).', 'text', '', 'pattern="[a-z][a-z0-9-]{1,30}" required placeholder="nas-sicherung"')
             . $f('name', 'Bezeichnung', 'Anzeigename für Sie und die Mitarbeiter, frei wählbar, z. B. „Synology im Serverraum“. Erscheint in den Auswahllisten der Module.', 'text', '', 'required placeholder="Synology im Serverraum"')
@@ -3705,7 +3709,7 @@ final class Web {
             . $f('passwort', 'Passwort', 'Passwort des NAS-Benutzers für SMB. Wird nach dem Speichern nie wieder angezeigt; leer lassen = unverändert. SFTP braucht kein Passwort, sondern den Schlüssel unten.', 'password', '', 'autocomplete="new-password"', 'smb')
             . $f('domaene', 'Domäne (optional)', 'Nur bei einer Windows-Domäne nötig, sonst leer lassen.', 'text', '', '', 'smb')
             . '<label class="check" data-nur="smb"><input type="checkbox" name="gast" value="1"> Gastzugang (nicht empfohlen)' . V::hilfe('Ohne Benutzer und Passwort, jeder im Netz kann dort schreiben. Nur für ein abgeschottetes Testgerät.') . '</label>'
-            . '<button>Ziel speichern</button></form>'
+            . '</div><button>Ziel speichern</button></form></details>'
             . ($st['sftp_schluessel'] !== '' ? '<p>Für SFTP diesen öffentlichen Schlüssel beim NAS-Benutzer eintragen (z. B. <code>~/.ssh/authorized_keys</code>):</p><pre class="notes">' . V::h($st['sftp_schluessel']) . '</pre>' : '')
             . '</section>';
         // Nutzung
@@ -3714,7 +3718,6 @@ final class Web {
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
         $body .= $this->grenzenAbschnitt($st);
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
-        $body = preg_replace('#(<p>Zugänge, die mehrere Module brauchen.*?</p>)#s', '<section class="card">$1</section>', $body, 1);
         // Jeder Abschnitt klappt zu; eingerichtete tragen ein grünes „✓ eingerichtet“, offene und fehlerhafte bleiben aufgeklappt.
         $done = ['E-Mail-Versand' => $mail !== null && $mail !== [],
             'SMS (seven.io)' => !empty($st['sms']), 'Letterxpress (Briefversand)' => !empty($st['letterxpress']), 'Übersetzung (DeepL)' => !empty($st['uebersetzung']),
@@ -3744,7 +3747,7 @@ final class Web {
                 . (isset($avvBedarf[$key]) ? '<div class="verb-kachel avv-einzeln">' . $this->avvLeiste($key, $avvBedarf[$key], $avvStand[$key] ?? null, true) . '</div>' : '') . $m[2] . '</section>';
         }
         if ($gewaehlt !== '') {
-            $body = (string)preg_replace('#<section class="card"><p>Zugänge, die mehrere Module brauchen.*?</section>#s', '', $kopf) . $gewaehlt;
+            $body = (string)preg_replace('#<p class="muted hilfe-zeile verb-intro">.*?</p>#s', '', $kopf) . $gewaehlt;
             $werkzeuge = '<a class="button secondary mit-icon" href="/verwaltung/verbindungen">' . V::icon('st:liste') . 'Alle Verbindungen</a>';
         } else {
             $body = $kopf . '<div class="gruppen-raster verb-raster">' . $tiles . '</div>';
@@ -5349,6 +5352,14 @@ final class Web {
             $punkte = $this->ov()->openOn($req->path);
         } catch (\Throwable) {
             return $response;
+        }
+        // Sicherheit hat sechs Reiter: ein Punkt erscheint nur auf dem Reiter, auf den sein Link zeigt (19.12.2026: „Firewall …“ stand auch bei Passwörtern und Diagnose).
+        if ($req->path === '/verwaltung/sicherheit') {
+            $hier = (string)($req->query['bereich'] ?? '') ?: 'firewall';
+            $punkte = array_values(array_filter($punkte, static function (array $i) use ($hier): bool {
+                parse_str((string)parse_url((string)$i['link'], PHP_URL_QUERY), $q);
+                return ((string)($q['bereich'] ?? '') ?: 'firewall') === $hier;
+            }));
         }
         if (!$punkte) return $response;
         $csrf = V::csrf($this->session['csrf']);
