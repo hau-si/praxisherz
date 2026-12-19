@@ -53,11 +53,12 @@ final class KiSeite {
      * @param callable $hidden  fn(string $aktion, array $extra = []): string – CSRF und Aktion
      * @param callable $testLine fn(array $tests, string $key): string
      */
-    public static function abschnitt(array $ki, array $tests, array $stand, array $module, callable $hidden, callable $testLine): string {
+    public static function abschnitt(array $ki, array $tests, array $stand, array $module, array $rechner, callable $hidden, callable $testLine): string {
         $anbieter = array_values(array_filter((array)($ki['anbieter'] ?? []), 'is_array'));
         $o = '<section><h2>KI-Anbieter</h2><p class="muted">Hier tragen Sie einen oder mehrere KI-Dienste ein. In den Modulen (z. B. Telefon, Dokumente) wählen Sie dann je Aufgabe, '
             . 'welcher Anbieter sie erledigt. Adresse und Schlüssel kennt nur ein eigener Dienst der Basis; die Module geben ihm ihre Aufträge. '
-            . 'Wie viele Anfragen ein Anbieter gleichzeitig bekommt, stellen Sie bei ihm ein; wer zuerst bedient wird, steht unten bei „Reihenfolge“.</p>';
+            . 'Wie viele Anfragen ein Anbieter gleichzeitig bekommt, stellen Sie bei ihm ein; wer zuerst bedient wird, steht unten bei „Reihenfolge“.</p>'
+            . self::rechnerKarten($ki, $rechner, $hidden);
         foreach ($anbieter as $a) {
             $id = (string)($a['id'] ?? '');
             $extern = (bool)($a['extern'] ?? true);
@@ -87,6 +88,64 @@ final class KiSeite {
             $o .= '</ol></details>';
         }
         return $o . '</section>';
+    }
+
+    /** Uhrzeit in deutscher Zeit. */
+    private static function uhr(?int $t): string {
+        return $t ? (new \DateTimeImmutable('@' . $t))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('H:i') : '–';
+    }
+
+    /**
+     * Eine Karte je KI-Rechner (eigene Server mit derselben Adresse; Wahl des Nutzers 19.12.2026: Entwurf B): Zustand, wartende Aufträge,
+     * heutige Zeiten, Einschalten/Herunterfahren, automatisch aus nach Praxisende und die Einrichtung des Herunterfahrens auf dem Rechner.
+     */
+    public static function rechnerKarten(array $ki, array $stand, callable $hidden): string {
+        $o = '';
+        $einst = (array)($ki['rechner'] ?? []);
+        foreach ((array)($stand['rechner'] ?? []) as $host => $r) {
+            if (!is_array($r)) continue;
+            $host = (string)$host;
+            $an = ($r['an'] ?? false) === true;
+            $n = (int)($r['wartend'] ?? 0);
+            $auto = ($einst[$host]['aus'] ?? false) === true;
+            $letzte = is_array($r['letzte'] ?? null) ? $r['letzte'] : null;
+            $o .= '<div class="card ki-rechner" id="rechner-' . V::h(preg_replace('/[^a-z0-9]/', '-', $host)) . '">'
+                . '<div class="ki-rechner-kopf"><span class="ki-rechner-punkt ' . ($an ? 'an' : 'aus') . '">' . Symbole::svg('geraet') . '</span><div>'
+                . '<h3>KI-Rechner ' . V::h($host) . ' ' . ($an ? '<span class="tag ok">läuft</span>' : '<span class="tag">aus</span>') . '</h3>'
+                . '<p class="muted">' . ($n ? $n . ($n === 1 ? ' Auftrag wartet' : ' Aufträge warten') : 'Nichts wartet') . ' · für ' . V::h(implode(', ', array_map('strval', (array)($r['anbieter'] ?? [])))) . '</p></div></div>'
+                . '<div class="ki-rechner-zeiten"><div><small>Heute an</small><b>' . V::h(self::uhr(isset($r['heute_an']) ? (int)$r['heute_an'] : null)) . '</b></div>'
+                . '<div><small>Aus ab</small><b>' . ($auto ? V::h(self::uhr(isset($r['heute_aus']) ? (int)$r['heute_aus'] : null)) . ', wenn leer' : 'von Hand') . '</b></div></div>'
+                . ($letzte ? '<p class="' . (($letzte['ok'] ?? false) ? 'notice' : 'error') . '">' . V::h(V::date((int)($letzte['zeit'] ?? 0))) . ': '
+                    . V::h((string)($letzte['meldung'] ?? '')) . '</p>' : '')
+                . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'ein'])
+                . '<button class="secondary"' . (($r['mac'] ?? '') === '' ? ' title="Erst beim Anbieter eine MAC-Adresse eintragen"' : '') . '>Einschalten</button></form> '
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'aus'])
+                . '<button class="secondary" data-frage="KI-Rechner herunterfahren?">Herunterfahren</button></form></div>'
+                . '<form method="post" action="/verwaltung/verbindungen">' . $hidden('ki-rechner', ['host' => $host])
+                . '<label class="check"><input type="checkbox" name="aus" value="1"' . ($auto ? ' checked' : '') . '> Nach Praxisende automatisch herunterfahren, sobald nichts mehr wartet</label> '
+                . '<button class="secondary">Speichern</button></form>'
+                . self::rechnerEinrichten((string)($stand['schluessel'] ?? ''), (string)($stand['nutzer'] ?? 'ph-aus'))
+                . '</div>';
+        }
+        return $o;
+    }
+
+    /** Einmalige Einrichtung auf dem KI-Rechner: eigener Benutzer, der mit dem Schlüssel von Praxisherz nur herunterfahren kann. */
+    private static function rechnerEinrichten(string $schluessel, string $nutzer): string {
+        if (!preg_match('/^ssh-ed25519 [A-Za-z0-9+\/=]{40,100}( [\w.@-]{1,40})?$/D', $schluessel) || !preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $nutzer)) {
+            return '<p class="muted">Der Schlüssel zum Herunterfahren wird gerade erzeugt; die Einrichtung erscheint hier in einer Minute.</p>';
+        }
+        $b = fn(string $t): string => '<pre class="ki-befehl"><code>' . V::h($t) . '</code></pre>';
+        return '<details class="fold"><summary><h3>Herunterfahren einrichten (einmal auf dem KI-Rechner)</h3></summary>'
+            . '<p>Praxisherz fährt den Rechner per SSH herunter. Der Schlüssel unten kann <b>nur</b> herunterfahren – keine Anmeldung, keine anderen Befehle. '
+            . 'Die vier Befehle einzeln auf dem KI-Rechner eingeben:</p>'
+            . $b('sudo useradd -m -s /bin/sh ' . $nutzer)
+            . $b("echo '" . $nutzer . " ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff' | sudo tee /etc/sudoers.d/" . $nutzer . ' >/dev/null && sudo chmod 0440 /etc/sudoers.d/' . $nutzer)
+            . $b('sudo install -d -m 700 -o ' . $nutzer . ' -g ' . $nutzer . ' /home/' . $nutzer . '/.ssh')
+            . $b("echo 'command=\"sudo /usr/bin/systemctl poweroff\",restrict " . $schluessel . "' | sudo tee /home/" . $nutzer . '/.ssh/authorized_keys >/dev/null && sudo chown '
+                . $nutzer . ': /home/' . $nutzer . '/.ssh/authorized_keys')
+            . '<p class="muted">SSH muss auf dem KI-Rechner von Praxisherz aus erreichbar sein (Firewall: <code>sudo ufw allow OpenSSH</code>). '
+            . 'Einen eigenen Zeitplan zum Herunterfahren auf dem Rechner (z. B. <code>/etc/cron.d/ki-aus</code>) danach entfernen.</p></details>';
     }
 
     /** Gleiche Reihenfolge wie ki.reihenfolge im Dienst: erst die eingestellten Module, dann Telefon, dann nach der Kennung. */

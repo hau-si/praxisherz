@@ -3464,7 +3464,7 @@ final class Web {
             $teil === 'letterxpress' => 'letterxpress',
             $teil === 'uebersetzung' => 'uebersetzung',
             $teil === 'grenzen' => 'grenzen',
-            in_array($teil, ['ki', 'ki-entfernen', 'ki-vorrang'], true) => 'ki',
+            in_array($teil, ['ki', 'ki-entfernen', 'ki-vorrang', 'ki-rechner', 'ki-rechner-befehl'], true) => 'ki',
             in_array($teil, ['uebersetzung-lokal', 'uebersetzung-lokal-weg'], true) => 'lokal',
             str_starts_with($teil, 'google') => 'google',
             in_array($teil, ['ziel', 'ziel-loeschen', 'hostkey-holen', 'hostkey-uebernehmen', 'ablage', 'smb', 'sftp'], true) => 'ablage',
@@ -3578,7 +3578,7 @@ final class Web {
         $body .= $this->uebersetzungLokalAbschnitt($st);
         $kiModule = [];
         foreach ($st['nutzung'] as $u) if (($u['verbindung'] ?? '') === 'ki') $kiModule[(string)$u['modul']] = (string)$u['name'];
-        $body .= KiSeite::abschnitt($st['ki'], $st['tests'], $this->con()->kiFehler(), $kiModule, fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k));
+        $body .= KiSeite::abschnitt($st['ki'], $st['tests'], $this->con()->kiFehler(), $kiModule, $this->con()->kiRechnerStand(), fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k));
         // Netzwerkspeicher
         $body .= '<section><h2>Netzwerkspeicher</h2>';
         foreach ($st['ablage'] as $t) {
@@ -3806,6 +3806,8 @@ final class Web {
                     $what = 'ki'; break;
                 case 'ki-entfernen': $c->removeKi($f('id', 8)); $what = 'ki-entfernt'; break;
                 case 'ki-vorrang': $c->kiVorrang($f('modul', 31)); $what = 'ki-vorrang'; break;
+                case 'ki-rechner': $c->kiRechner($f('host', 253), $f('aus') === '1'); $what = 'ki-rechner'; break;
+                case 'ki-rechner-befehl': $c->kiRechnerBefehl($f('host', 253), $f('tun', 3)); $what = 'ki-rechner-' . ($f('tun', 3) === 'ein' ? 'ein' : 'aus'); break;
                 case 'uebersetzung-lokal':
                     $c->saveUebersetzungLokal(array_map('strval', array_slice(is_array($r->post['sprachen'] ?? null) ? $r->post['sprachen'] : [], 0, 20)));
                     $what = 'uebersetzung-lokal'; break;

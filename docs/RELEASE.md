@@ -1,5 +1,19 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.388
+
+- **KI-Rechner ein- und ausschalten aus Praxisherz** (Wunsch des Nutzers 19.12.2026, Wahl: Entwurf B = eigene Karte je Rechner): Unter Einrichtung →
+  Verbindungen → KI-Anbieter steht je KI-Rechner (alle eigenen Server mit derselben Adresse, z. B. Ollama und Whisper) eine Karte mit Zustand
+  (läuft/aus, Prüfung der Ports), wartenden Aufträgen, „Heute an“/„Aus ab“, den Knöpfen **Einschalten** (Wake-on-LAN an die MAC der Anbieter) und
+  **Herunterfahren** sowie dem Haken **„Nach Praxisende automatisch herunterfahren, sobald nichts mehr wartet“** (frühestens 5 Minuten nach Ende der
+  Praxiszeit, nur ohne wartende oder laufende Aufträge, einmal am Tag). Herunterfahren per SSH mit einem eigenen Schlüssel des KI-Dienstes
+  (`/var/lib/praxisherz/ki/ssh`, eigene known_hosts) als Benutzer `ph-aus`, auf dem KI-Rechner mit `command="sudo /usr/bin/systemctl poweroff",restrict`
+  eingetragen – der Schlüssel kann nur herunterfahren. Die vier Befehle zum Einrichten zeigt die Karte mit dem öffentlichen Schlüssel.
+  Neu: `core/lib/praxisherz/ki_rechner.py` (Steuerung im KI-Dienst, Stand `/var/lib/praxisherz/ki/rechner.json` ohne Inhalte), Einstellung `ki.rechner`
+  (`ki.rechner_setzen`), Aktionen `ki-rechner` und `ki-rechner-befehl` (Befehl als Datei `/var/spool/praxisherz/ki/_rechner/befehl.json`, Ordner gehört
+  ph-ki), `Connections::kiRechner|kiRechnerBefehl|kiRechnerStand`, `KiSeite::rechnerKarten`. Tests `tests/core/test_ki_rechner.py`,
+  `test_ablage.Ki.test_ki_rechner_einstellen_und_befehl`, `tests/php/verbindungen.php`. **Nicht mit echtem Rechner, SSH oder Wake-on-LAN geprüft.**
+
 ## 0.22.0-beta.387
 
 - **Praxiskalender, erste Stufe** (Wünsche und Wahl des Nutzers 19.12.2026: Karten links, Jahreskalender rechts): Die Seite Öffnungszeiten hat im

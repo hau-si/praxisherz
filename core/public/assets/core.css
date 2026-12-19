@@ -1129,3 +1129,16 @@ input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }
 .vz-regel legend { font-weight: 650; padding: 0; margin: 0 0 4px; }
 @media (max-width: 1000px) { .vz { grid-template-columns: 1fr; } .vz-zeilen { max-height: 40vh; } }
 @media (max-width: 760px) { .vz-zwei, .vz-nr { grid-template-columns: 1fr; } }
+
+/* KI-Rechner (Einrichtung → Verbindungen → KI, Entwurf B vom 19.12.2026) */
+.ki-rechner { margin: 0 0 16px; }
+.ki-rechner-kopf { display: flex; gap: 12px; align-items: center; margin: 0 0 10px; }
+.ki-rechner-kopf h3 { margin: 0; }
+.ki-rechner-kopf p { margin: 2px 0 0; }
+.ki-rechner-punkt { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; background: var(--grau-3); color: var(--grau-9); }
+.ki-rechner-punkt.an { background: var(--gruen-2); color: var(--gruen-7); }
+.ki-rechner-zeiten { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.ki-rechner-zeiten div { background: var(--grau-2); border-radius: 8px; padding: 8px 10px; }
+.ki-rechner-zeiten small { display: block; color: var(--grau-9); }
+.ki-rechner .actions { margin: 0 0 10px; }
+pre.ki-befehl { white-space: pre-wrap; word-break: break-all; background: var(--grau-2); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
