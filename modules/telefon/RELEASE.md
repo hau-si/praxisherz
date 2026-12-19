@@ -1,15 +1,7 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.145
+## 0.1.0-beta.146
 
-<<<<<<< HEAD
-- **Bis zu drei vorbereitete Antworten der KI bei „Sonstiges“** (Wunsch des Nutzers 19.12.2026, Entwurf C): Unter Einstellungen → KI gibt es die dritte Aufgabe
-  „Antworten vorschlagen“ mit eigener Wahl des Anbieters. Ist einer gewählt, bereitet der Dienst `praxisherz-telefon-ki` zu jedem neuen Anliegen „Sonstiges“
-  bis zu drei kurze Antworten vor; sie stehen als Vorschläge über dem SMS-Feld, Antippen übernimmt den Text. Geschickt wird nichts von selbst. Fehlen sie,
-  holt der Knopf „Antworten vorschlagen (KI)“ sie auf Wunsch. An die KI geht nur der Text des Anliegens (`Ki::FELDER`), nie Name, Geburtsdatum oder Nummern;
-  externe Anbieter nur mit der Zustimmung in den Einstellungen (`Ki::vorschlagen|antworten|fuerAntwort`, Kommentar-Art `kisms`, Aktion `vorgang-ki-antwort`).
-- Jede vorbereitete Antwort ist eine KI-Anfrage und zählt auf die Monatsgrenze der Basis. Nicht mit einem echten KI-Dienst oder Anruf, nicht auf der VM.
-=======
 - **SMS mit dem Namen des zugeordneten Patienten** (Hinweis des Nutzers 20.12.2026): Ohne Whisper stand in der SMS „Guten Tag (Aufnahme anhören) (Aufnahme anhören)“,
   obwohl der Patient zugeordnet war. Die Antworttexte nehmen Vor- und Nachname jetzt vom gewählten oder sicher erkannten Patienten aus dem Telefonbuch
   (`Antworttexte::einsetzen(..., $patient)`); „(Aufnahme anhören)“ gilt nie als Name. Test `tests/antworten.php`.
@@ -17,7 +9,15 @@
   Firmware holt das Telefon jetzt direkt dort per **https** (neuere Snom-Firmware lehnt Updates über http teils ab); hochgeladene weiter vom
   Einrichtungsdienst. In der Firmware-Tabelle je Modell der Knopf **„Jetzt installieren“** (Rückfrage): alle Telefone dieses Modells holen ihre
   Einstellungen und starten neu (`Anlage::telefoneNeu('modell:D735')`). Nicht mit echtem Telefon geprüft.
->>>>>>> 431b7290 (Telefon 0.1.0-beta.145: SMS mit Namen des zugeordneten Patienten, Firmware per https von snom.com, Knopf „Jetzt installieren“)
+
+## 0.1.0-beta.145
+
+- **Bis zu drei vorbereitete Antworten der KI bei „Sonstiges“** (Wunsch des Nutzers 19.12.2026, Entwurf C): Unter Einstellungen → KI gibt es die dritte Aufgabe
+  „Antworten vorschlagen“ mit eigener Wahl des Anbieters. Ist einer gewählt, bereitet der Dienst `praxisherz-telefon-ki` zu jedem neuen Anliegen „Sonstiges“
+  bis zu drei kurze Antworten vor; sie stehen als Vorschläge über dem SMS-Feld, Antippen übernimmt den Text. Geschickt wird nichts von selbst. Fehlen sie,
+  holt der Knopf „Antworten vorschlagen (KI)“ sie auf Wunsch. An die KI geht nur der Text des Anliegens (`Ki::FELDER`), nie Name, Geburtsdatum oder Nummern;
+  externe Anbieter nur mit der Zustimmung in den Einstellungen (`Ki::vorschlagen|antworten|fuerAntwort`, Kommentar-Art `kisms`, Aktion `vorgang-ki-antwort`).
+- Jede vorbereitete Antwort ist eine KI-Anfrage und zählt auf die Monatsgrenze der Basis. Nicht mit einem echten KI-Dienst oder Anruf, nicht auf der VM.
 
 ## 0.1.0-beta.144
 
